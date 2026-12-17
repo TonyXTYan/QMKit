@@ -1,0 +1,107 @@
+"""The two Python tracks agree with each other, beyond the oracle: same inputs, outputs compared directly.
+
+Needs both `qmkit` and `qmkit_rs`; skipped when either is missing, unless QMKIT_STRICT=1.
+"""
+
+import importlib
+import os
+
+import numpy as np
+import pytest
+
+
+def _load(name):
+    try:
+        return importlib.import_module(name)
+    except ImportError as exc:
+        if os.environ.get("QMKIT_STRICT") == "1":
+            raise
+        pytest.skip(f"{name} is not built: {exc}")
+
+
+@pytest.fixture(scope="module")
+def pair():
+    return _load("qmkit"), _load("qmkit_rs")
+
+
+def close(a, b, rtol=1e-12, atol=1e-13):
+    np.testing.assert_allclose(np.asarray(a), np.asarray(b), rtol=rtol, atol=atol)
+
+
+def test_transforms(pair):
+    py, rs = pair
+    r = np.random.default_rng(3)
+    for n in (8, 31, 100, 256, 300):
+        gp, gr = py.Grid.periodic(n, 7.5, 0.4), rs.Grid.periodic(n, 7.5, 0.4)
+        close(gp.x, gr.x, atol=0)
+        close(gp.k, gr.k, atol=1e-14)
+        psi = r.normal(size=n) + 1j * r.normal(size=n)
+        close(gp.to_k(psi), gr.to_k(psi))
+        close(gp.from_k(psi), gr.from_k(psi))
+        mp, mr = gp.moments(psi), gr.moments(psi)
+        for key in mp:
+            close(mp[key], mr[key])
+
+
+def test_wells_and_superposition(pair):
+    py, rs = pair
+    for V0, a in [(10, 1), (50, 0.5), (3, 2)]:
+        fp, fr = py.wells.finite(V0, a), rs.wells.finite(V0, a)
+        assert fp.count == fr.count
+        for sp, sr in zip(fp.bound_states(), fr.bound_states()):
+            assert sp["parity"] == sr["parity"]
+            close(sp["E"], sr["E"])
+        x = np.linspace(-3 * a, 3 * a, 101)
+        close(fp.psi(1, x), fr.psi(1, x))
+    c = [1, 2j, -0.5, 0.25]
+    sp, sr = py.superpose(py.wells.infinite(2.0), c), rs.superpose(rs.wells.infinite(2.0), c)
+    close(sp.mean_energy, sr.mean_energy)
+    close(sp.delta_energy, sr.delta_energy)
+    for t in (0.0, 0.37, 5.0):
+        close(sp.mean_x(t), sr.mean_x(t))
+        close(sp.psi(np.linspace(0, 2, 41), t), sr.psi(np.linspace(0, 2, 41), t))
+
+
+def test_scattering(pair):
+    py, rs = pair
+    edges, V = [-1.0, 0.0, 0.3, 1.2], [0.0, 2.0, -1.0, 5.0, 0.5]
+    for E in (0.6, 1.9, 2.5, 7.0):
+        a, b = py.scatter.piecewise(edges, V).solve(E), rs.scatter.piecewise(edges, V).solve(E)
+        close(a.r, b.r, rtol=1e-11, atol=1e-12)
+        close(a.t, b.t, rtol=1e-11, atol=1e-12)
+        x = np.linspace(-2, 2, 33)
+        close(a.psi(x), b.psi(x), rtol=1e-11, atol=1e-12)
+
+
+def test_gaussian(pair):
+    py, rs = pair
+    gp, gr = py.packets.free_gaussian(0.7, -1.0, 3.0, 2.0, 1.5), rs.packets.free_gaussian(0.7, -1.0, 3.0, 2.0, 1.5)
+    x = np.linspace(-5, 5, 51)
+    for t in (0.0, 0.8, 3.0):
+        close(gp.psi(x, t), gr.psi(x, t))
+        close(gp.phi(x, t), gr.phi(x, t))
+
+
+def test_eigen(pair):
+    """Different algorithms (LAPACK eigh against Sturm bisection), so the tolerance is the solvers' accuracy."""
+    py, rs = pair
+    gp, gr = py.Grid.dirichlet(400, -6, 6), rs.Grid.dirichlet(400, -6, 6)
+    V = 0.5 * gp.x**2
+    ep, er = py.solve1d.eigen(V, gp, count=6), rs.solve1d.eigen(V, gr, count=6)
+    close(ep["energies"], er["energies"], rtol=1e-10, atol=1e-10)
+    for a, b in zip(ep["states"], er["states"]):
+        close(a, b, rtol=0, atol=1e-8)
+    sp, sr = py.solve1d.shoot(V, gp, 1.5), rs.solve1d.shoot(V, gr, 1.5)
+    close(sp["mismatch"], sr["mismatch"], rtol=1e-11)
+
+
+def test_split_step(pair):
+    py, rs = pair
+    gp, gr = py.Grid.periodic(256, 40.0), rs.Grid.periodic(256, 40.0)
+    V = np.where(np.abs(gp.x) < 1, 2.0, 0.0)
+    psi0 = py.packets.free_gaussian(1.5, -8, 2).psi(gp.x)
+    mask = py.evolve1d.absorbing_mask(gp, 5.0)
+    close(mask, rs.evolve1d.absorbing_mask(gr, 5.0))
+    a = py.evolve1d.split_step(gp, V, 0.01, mask=mask).step(psi0, 200)
+    b = rs.evolve1d.split_step(gr, V, 0.01, mask=mask).step(psi0, 200)
+    close(a, b, rtol=0, atol=1e-11)

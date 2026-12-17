@@ -192,6 +192,11 @@ Undecided while the repository is private. Options: MIT (matches SRKit), BSD-3-C
 5. Run the comparison in section 3 and decide which track continues.
 6. The notation data files.
 
+Status, 2026-12-17: step 1 is built on branch `step1-teaching`, narrowed to what the course needs (weeks 1–6, plus the
+harmonic oscillator from section 9). It has the NATURAL, SI and eV–nm–fs units, the 1D Grid, wells, scattering,
+packets, superpositions, `solve1d` and a 1D split-step, on both tracks, against one oracle. The lab-atom units, the
+N-D grid, `System`, `Hamiltonian` and anything from `halo_simulations` are left for step 2.
+
 ## 11. Open decisions
 
 1. GPU: NumPy, FFTW and Numba only for v0, or try JAX or MLX early on the Python track.

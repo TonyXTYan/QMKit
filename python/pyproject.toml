@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "qmkit"
+description = "Shared quantum mechanics core: grids, transforms and the 1D teaching toolkit (Python track)"
+version = "0.1.0"
+requires-python = ">=3.10"
+license = { text = "Undecided (private repository)" }
+authors = [{ name = "Tony Yan" }, { name = "Claude Code (Anthropic)" }]
+# Not on PyPI: the published name is not settled, so this classifier stops an upload.
+classifiers = ["Private :: Do Not Upload", "Programming Language :: Python :: 3", "Topic :: Scientific/Engineering :: Physics"]
+dependencies = ["numpy>=1.24"]
+
+[project.optional-dependencies]
+test = ["pytest>=7", "hypothesis>=6"]
+
+[tool.setuptools]
+packages = ["qmkit"]

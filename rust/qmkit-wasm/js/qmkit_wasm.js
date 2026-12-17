@@ -1,0 +1,384 @@
+// QMKit, Rust track's browser half: a loader that wraps the qmkit-wasm module in the same API as js/qmkit.js.
+//
+//     import { load } from "./qmkit_wasm.js";
+//     const qm = load(bytes);          // bytes of qmkit_wasm.wasm; instantiates synchronously, imports nothing
+//     qm.wells.infinite({ L: 1 }).energy(2);
+//
+// Every number is computed in WebAssembly; this file only moves numbers in and out of the module's buffers and
+// builds the same objects js/qmkit.js returns. The op codes and buffer layouts are documented in src/lib.rs.
+
+const ABI = 1;
+const OP = {
+  gridAxes: 1, toK: 2, fromK: 3, norm: 4, normalize: 5, overlap: 6, moments: 7, momentsK: 8, integrate: 9,
+  units: 10, infinite: 20, finite: 21, harmonic: 22, barrier: 30, well: 31, step: 32, piecewise: 33, gaussian: 40, box: 50,
+  superpose: 60, eigen: 70, shoot: 71, splitStep: 80, mask: 81,
+};
+
+function cplx(c) {
+  if (typeof c === "number") return [c, 0];
+  if (Array.isArray(c)) return [c[0], c[1]];
+  return [c.re, c.im];
+}
+function complexParts(psi) {
+  if (psi && psi.re !== undefined && psi.im !== undefined) return [psi.re, psi.im];
+  return [psi, new Float64Array(psi.length)];
+}
+function positiveInt(obj) {
+  for (const [k, v] of Object.entries(obj)) {
+    if (!Number.isInteger(v) || v < 1) throw new RangeError(`${k} must be a positive integer, got ${v}`);
+  }
+}
+
+export function load(bytes) {
+  const x = new WebAssembly.Instance(new WebAssembly.Module(bytes), {}).exports;
+  if (x.qmkit_abi_version() !== ABI) {
+    throw new Error(`qmkit-wasm: the module (ABI ${x.qmkit_abi_version()}) does not match this loader (ABI ${ABI})`);
+  }
+  const decoder = new TextDecoder();
+
+  // Flattens numbers, typed arrays and nested plain arrays into the input buffer, runs the op, and returns a copy
+  // of the output.
+  function flatten(parts, out) {
+    for (const p of parts) {
+      if (typeof p === "number") out.push(p);
+      else if (Array.isArray(p)) flatten(p, out);
+      else out.push(p);
+    }
+    return out;
+  }
+  function call(op, ...parts) {
+    const flat = flatten(parts, []);
+    let len = 0;
+    for (const p of flat) len += typeof p === "number" ? 1 : p.length;
+    const ptr = x.qmkit_in(len);
+    const buf = new Float64Array(x.memory.buffer, ptr, len);
+    let i = 0;
+    for (const p of flat) {
+      if (typeof p === "number") buf[i++] = p;
+      else {
+        buf.set(p, i);
+        i += p.length;
+      }
+    }
+    const status = x.qmkit_call(op);
+    if (status === 2) {
+      const msg = decoder.decode(new Uint8Array(x.memory.buffer, x.qmkit_err(), x.qmkit_err_len()));
+      throw new RangeError(msg);
+    }
+    if (status !== 0) throw new Error(`qmkit-wasm: unknown op ${op}`);
+    return new Float64Array(x.memory.buffer, x.qmkit_out(), x.qmkit_out_len()).slice();
+  }
+  const one = (op, ...parts) => call(op, ...parts)[0];
+  const halves = (v) => {
+    const n = v.length / 2;
+    return { re: v.slice(0, n), im: v.slice(n) };
+  };
+  const scalarOrArray = (x, v) => (typeof x === "number" ? v[0] : v);
+  const complexOut = (x, v) => {
+    const h = halves(v);
+    return typeof x === "number" ? { re: h.re[0], im: h.im[0] } : h;
+  };
+  const xs = (x) => (typeof x === "number" ? [x] : Array.from(x, Number));
+
+  // --- units ---
+  const UNIT_META = [
+    ["NATURAL", "natural", "1", "1", "1", "1"],
+    ["SI", "SI", "m", "s", "J", "kg"],
+    ["EV_NM_FS", "eV-nm-fs", "nm", "fs", "eV", "eV fs^2/nm^2"],
+  ];
+  const units = {};
+  UNIT_META.forEach(([key, name, length, time, energy, mass], i) => {
+    const [hbar, h, c, mE] = call(OP.units, i);
+    units[key] = Object.freeze({ name, hbar, h, c, mE, length, time, energy, mass });
+  });
+
+  // --- Grid ---
+  class Grid {
+    constructor(kind, n, p, q) {
+      this.kind = kind;
+      this.n = n;
+      this._hdr = [kind === "periodic" ? 0 : 1, n, p, q];
+      const v = call(OP.gridAxes, this._hdr);
+      this.dx = v[0];
+      this.x = v.slice(2, 2 + n);
+      if (kind === "periodic") {
+        this.length = p;
+        this.dk = v[1];
+        this.k = v.slice(2 + n, 2 + 2 * n);
+      } else {
+        this.xMin = p;
+        this.xMax = q;
+      }
+    }
+    static periodic({ n, length, center = 0 }) {
+      positiveInt({ n });
+      return new Grid("periodic", n, length, center);
+    }
+    static dirichlet({ n, xMin, xMax }) {
+      positiveInt({ n });
+      return new Grid("dirichlet", n, xMin, xMax);
+    }
+    #c(psi) {
+      const [re, im] = complexParts(psi);
+      if (re.length !== this.n) throw new RangeError(`expected ${this.n} values, got ${re.length}`);
+      return [re, im];
+    }
+    toK(psi) {
+      return halves(call(OP.toK, this._hdr, ...this.#c(psi)));
+    }
+    fromK(phi) {
+      return halves(call(OP.fromK, this._hdr, ...this.#c(phi)));
+    }
+    integrate(f) {
+      return one(OP.integrate, this._hdr, f);
+    }
+    norm(psi) {
+      return one(OP.norm, this._hdr, ...this.#c(psi));
+    }
+    normalize(psi) {
+      return halves(call(OP.normalize, this._hdr, ...this.#c(psi)));
+    }
+    overlap(a, b) {
+      const v = call(OP.overlap, this._hdr, ...this.#c(a), ...this.#c(b));
+      return { re: v[0], im: v[1] };
+    }
+    moments(psi) {
+      const v = call(OP.moments, this._hdr, ...this.#c(psi));
+      return { norm: v[0], mean: v[1], sigma: v[2] };
+    }
+    momentsK(phi) {
+      const v = call(OP.momentsK, this._hdr, ...this.#c(phi));
+      return { norm: v[0], mean: v[1], sigma: v[2] };
+    }
+  }
+
+  // --- wells ---
+  class InfiniteWell {
+    constructor({ L, m = 1, hbar = 1 }) {
+      this._p = [L, m, hbar];
+      call(OP.infinite, this._p, 7);
+      Object.assign(this, { L, m, hbar });
+      this.nMin = 1;
+    }
+    k(n) { return one(OP.infinite, this._p, 0, n); }
+    energy(n) { return one(OP.infinite, this._p, 1, n); }
+    psi(n, x) { return scalarOrArray(x, call(OP.infinite, this._p, 2, n, xs(x))); }
+    meanX(n) { return one(OP.infinite, this._p, 3, n); }
+    sigmaX(n) { return one(OP.infinite, this._p, 4, n); }
+    sigmaP(n) { return one(OP.infinite, this._p, 5, n); }
+    xMatrix(i, j) { return one(OP.infinite, this._p, 6, i, j); }
+  }
+
+  class FiniteWell {
+    constructor({ V0, a, m = 1, hbar = 1 }) {
+      this._p = [V0, a, m, hbar];
+      const v = call(OP.finite, this._p, 0);
+      Object.assign(this, { V0, a, m, hbar });
+      this.nMin = 1;
+      this.gamma0 = v[0];
+      this.count = v[1];
+      this._states = [];
+      for (let i = 0; i < this.count; i++) {
+        const [n, parity, E, gamma, l, kappa] = v.slice(2 + 6 * i, 8 + 6 * i);
+        this._states.push(Object.freeze({ n, parity: parity === 0 ? "even" : "odd", E, gamma, l, kappa }));
+      }
+    }
+    boundStates() { return this._states.map((s) => ({ ...s })); }
+    energy(n) { return one(OP.finite, this._p, 1, n); }
+    psi(n, x) { return scalarOrArray(x, call(OP.finite, this._p, 2, n, xs(x))); }
+  }
+
+  class Harmonic {
+    constructor({ omega, m = 1, hbar = 1 }) {
+      this._p = [omega, m, hbar];
+      this.x0 = one(OP.harmonic, this._p, 0);
+      Object.assign(this, { omega, m, hbar });
+      this.nMin = 0;
+    }
+    energy(n) { return one(OP.harmonic, this._p, 1, n); }
+    psi(n, x) { return scalarOrArray(x, call(OP.harmonic, this._p, 2, n, xs(x))); }
+    meanX(n) { return one(OP.harmonic, this._p, 3, n); }
+    sigmaX(n) { return one(OP.harmonic, this._p, 4, n); }
+    sigmaP(n) { return one(OP.harmonic, this._p, 5, n); }
+    xMatrix(i, j) { return one(OP.harmonic, this._p, 6, i, j); }
+  }
+
+  const wells = Object.freeze({
+    infinite: (opts) => new InfiniteWell(opts),
+    finite: (opts) => new FiniteWell(opts),
+    harmonic: (opts) => new Harmonic(opts),
+  });
+
+  // --- scatter ---
+  class Barrier {
+    constructor({ V0, a, m = 1, hbar = 1 }) {
+      this._p = [V0, a, m, hbar];
+      call(OP.barrier, this._p, 3);
+      Object.assign(this, { V0, a, m, hbar });
+    }
+    T(E) { return one(OP.barrier, this._p, 0, E); }
+    R(E) { return one(OP.barrier, this._p, 1, E); }
+    TWide(E) { return one(OP.barrier, this._p, 2, E); }
+  }
+  class Well {
+    constructor({ V0, a, m = 1, hbar = 1 }) {
+      this._p = [V0, a, m, hbar];
+      call(OP.well, this._p, 3);
+      Object.assign(this, { V0, a, m, hbar });
+    }
+    T(E) { return one(OP.well, this._p, 0, E); }
+    R(E) { return one(OP.well, this._p, 1, E); }
+  }
+  class Step {
+    constructor({ V0, m = 1, hbar = 1 }) {
+      this._p = [V0, m, hbar];
+      call(OP.step, this._p, 3);
+      Object.assign(this, { V0, m, hbar });
+    }
+    T(E) { return one(OP.step, this._p, 0, E); }
+    R(E) { return one(OP.step, this._p, 1, E); }
+  }
+  class Piecewise {
+    constructor({ edges, V, m = 1, hbar = 1 }) {
+      this.edges = Array.from(edges, Number);
+      this.V = Array.from(V, Number);
+      this.m = m;
+      this.hbar = hbar;
+      if (this.V.length !== this.edges.length + 1) {
+        throw new RangeError("need at least one edge and V.length == edges.length + 1");
+      }
+      this._p = [m, hbar, this.edges.length, this.edges, this.V];
+      call(OP.piecewise, this._p, 0);
+    }
+    solve(E) {
+      const v = call(OP.piecewise, this._p, 1, E);
+      const p = this._p;
+      return {
+        r: { re: v[0], im: v[1] },
+        t: { re: v[2], im: v[3] },
+        T: v[4],
+        R: v[5],
+        psi: (x) => complexOut(x, call(OP.piecewise, p, 1, E, xs(x)).slice(6)),
+      };
+    }
+  }
+  const scatter = Object.freeze({
+    barrier: (opts) => new Barrier(opts),
+    well: (opts) => new Well(opts),
+    step: (opts) => new Step(opts),
+    piecewise: (opts) => new Piecewise(opts),
+  });
+
+  // --- packets ---
+  class FreeGaussian {
+    constructor({ sigma0, x0 = 0, k0 = 0, m = 1, hbar = 1 }) {
+      this._p = [sigma0, x0, k0, m, hbar];
+      this.sigmaK = one(OP.gaussian, this._p, 0);
+      Object.assign(this, { sigma0, x0, k0, m, hbar });
+    }
+    psi(x, t = 0) { return complexOut(x, call(OP.gaussian, this._p, 1, t, xs(x))); }
+    density(x, t = 0) { return scalarOrArray(x, call(OP.gaussian, this._p, 2, t, xs(x))); }
+    phi(k, t = 0) { return complexOut(k, call(OP.gaussian, this._p, 3, t, xs(k))); }
+    sigma(t = 0) { return one(OP.gaussian, this._p, 4, t); }
+    meanX(t = 0) { return one(OP.gaussian, this._p, 5, t); }
+  }
+  const packets = Object.freeze({ freeGaussian: (opts) => new FreeGaussian(opts) });
+
+  // --- fourier ---
+  class Box {
+    constructor({ a }) {
+      call(OP.box, a, 0);
+      this.a = a;
+    }
+    psi(x) { return scalarOrArray(x, call(OP.box, this.a, 1, xs(x))); }
+    phi(k) { return scalarOrArray(k, call(OP.box, this.a, 2, xs(k))); }
+    seriesCoeff(n, L) {
+      if (!Number.isInteger(n)) throw new RangeError("n must be an integer");
+      return one(OP.box, this.a, 3, n, L);
+    }
+  }
+  const fourier = Object.freeze({ box: (opts) => new Box(opts) });
+
+  // --- superpose ---
+  class Superposition {
+    constructor({ basis, coeffs, normalize = true }) {
+      let head;
+      if (basis instanceof InfiniteWell) head = [0, basis.L, basis.m, basis.hbar, 0];
+      else if (basis instanceof FiniteWell) head = [1, basis.V0, basis.a, basis.m, basis.hbar];
+      else if (basis instanceof Harmonic) head = [2, basis.omega, basis.m, basis.hbar, 0];
+      else throw new RangeError("the wasm build superposes wells made by this module");
+      const c = Array.from(coeffs, cplx);
+      this._p = [head, normalize ? 1 : 0, c.length, c.map((v) => v[0]), c.map((v) => v[1])];
+      const v = call(OP.superpose, this._p, 0);
+      const n = c.length;
+      this.basis = basis;
+      this.nMin = basis.nMin;
+      this.coeffs = Array.from({ length: n }, (_, i) => ({ re: v[i], im: v[n + i] }));
+      this.probabilities = v.slice(2 * n, 3 * n);
+      this.energies = v.slice(3 * n, 4 * n);
+      this.meanEnergy = v[4 * n];
+      this.deltaEnergy = v[4 * n + 1];
+    }
+    psi(x, t = 0) { return complexOut(x, call(OP.superpose, this._p, 1, t, xs(x))); }
+    density(x, t = 0) { return scalarOrArray(x, call(OP.superpose, this._p, 2, t, xs(x))); }
+    meanX(t = 0) { return one(OP.superpose, this._p, 3, t); }
+    beatPeriod(i, j) { return one(OP.superpose, this._p, 4, i, j); }
+  }
+  const superpose = (opts) => new Superposition(opts);
+
+  // --- solve1d ---
+  const gridHeader = (grid) => {
+    if (!(grid instanceof Grid)) throw new RangeError("pass a grid made by this module");
+    return grid._hdr;
+  };
+  function eigen({ V, grid, m = 1, hbar = 1, count = 5 }) {
+    positiveInt({ count });
+    const v = call(OP.eigen, gridHeader(grid), m, hbar, count, V);
+    const n = grid.n;
+    const states = [];
+    for (let i = 0; i < count; i++) states.push(v.slice(count + i * n, count + (i + 1) * n));
+    return { energies: v.slice(0, count), states };
+  }
+  function shoot({ V, grid, E, m = 1, hbar = 1 }) {
+    const v = call(OP.shoot, gridHeader(grid), E, m, hbar, V);
+    return { psi: v.slice(1), mismatch: v[0] };
+  }
+  const solve1d = Object.freeze({ eigen, shoot });
+
+  // --- evolve1d ---
+  class SplitStep {
+    constructor({ grid, V, dt, m = 1, hbar = 1, mask = null }) {
+      this.grid = grid;
+      this.dt = dt;
+      this._hdr = gridHeader(grid);
+      this._p = [dt, m, hbar];
+      this._v = Float64Array.from(V);
+      this._mask = mask ? Float64Array.from(mask) : null;
+      if (this._v.length !== grid.n) throw new RangeError(`V must have one value per grid point (${grid.n})`);
+      // Construct once to check the arguments now rather than at the first step.
+      this.step(new Float64Array(grid.n), 1);
+    }
+    step(psi, steps = 1) {
+      positiveInt({ steps });
+      const [re, im] = complexParts(psi);
+      const mask = this._mask ? [1, this._v, this._mask] : [0, this._v];
+      return halves(call(OP.splitStep, this._hdr, this._p, steps, ...mask, re, im));
+    }
+  }
+  const absorbingMask = ({ grid, width }) => call(OP.mask, gridHeader(grid), width);
+  const evolve1d = Object.freeze({ splitStep: (opts) => new SplitStep(opts), absorbingMask });
+
+  return Object.freeze({
+    units: Object.freeze(units),
+    Grid,
+    wells,
+    scatter,
+    packets,
+    fourier,
+    superpose,
+    solve1d,
+    evolve1d,
+    version: "0.1.0",
+    abi: ABI,
+  });
+}

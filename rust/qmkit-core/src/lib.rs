@@ -1,0 +1,72 @@
+//! QMKit, Rust track: units, 1D grids and measure-aware transforms, and the 1D teaching toolkit.
+//!
+//! The API is specified in `spec/api.md` and the conventions in `spec/conventions.md`; this crate follows them
+//! name for name, in `snake_case`. The WebAssembly binding (`qmkit-wasm`) and the Python binding (`qmkit-py`,
+//! module `qmkit_rs`) both sit on this crate.
+#![forbid(unsafe_code)]
+// Comparisons are written `!(x > 0.0)` on purpose: unlike `x <= 0.0` they also reject a NaN.
+#![allow(clippy::neg_cmp_op_on_partial_ord, clippy::nonminimal_bool)]
+
+pub mod evolve1d;
+pub mod fourier;
+pub mod grid;
+pub mod packets;
+pub mod scatter;
+pub mod solve1d;
+pub mod superpose;
+pub mod units;
+pub mod wells;
+
+pub use grid::{Grid, GridKind, Moments};
+pub use rustfft::num_complex::Complex64 as C64;
+
+/// Every failure is invalid input; the message says which.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Error(pub String);
+
+impl std::fmt::Display for Error {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for Error {}
+
+pub type Result<T> = std::result::Result<T, Error>;
+
+pub(crate) fn invalid<T>(msg: impl Into<String>) -> Result<T> {
+    Err(Error(msg.into()))
+}
+
+pub(crate) fn positive(pairs: &[(&str, f64)]) -> Result<()> {
+    for (name, v) in pairs {
+        // `!(v > 0)` also rejects NaN.
+        if !(*v > 0.0) {
+            return invalid(format!("{name} must be positive, got {v}"));
+        }
+    }
+    Ok(())
+}
+
+pub(crate) fn positive_int(name: &str, v: i64) -> Result<()> {
+    if v < 1 {
+        return invalid(format!("{name} must be a positive integer, got {v}"));
+    }
+    Ok(())
+}
+
+/// Root of an increasing function on (lo, hi) with f(lo) < 0 < f(hi), bisected to the last bit.
+pub(crate) fn bisect(f: impl Fn(f64) -> f64, mut lo: f64, mut hi: f64) -> f64 {
+    for _ in 0..200 {
+        let mid = 0.5 * (lo + hi);
+        if mid <= lo || mid >= hi {
+            break;
+        }
+        if f(mid) < 0.0 {
+            lo = mid;
+        } else {
+            hi = mid;
+        }
+    }
+    0.5 * (lo + hi)
+}

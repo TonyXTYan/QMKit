@@ -1,0 +1,20 @@
+# Rust
+rust/target/
+rust/qmkit-py/target/
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.hypothesis/
+dist/
+*.so
+
+# Node
+node_modules/
+
+# Editors and OS
+.DS_Store
+.vscode/
+.idea/

@@ -1,0 +1,34 @@
+[package]
+name = "qmkit-py"
+description = "Python bindings for QMKit's Rust track: the module qmkit_rs, with the same API as the Python track"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.85"
+authors = ["Tony Yan", "Claude Code (Anthropic)"]
+publish = false
+repository = "https://github.com/TonyXTYan/QMKit"
+
+# This crate needs a Python toolchain (PyO3 + maturin), so the QMKit workspace excludes it and it is its own
+# workspace root. The empty table stops cargo from looking upwards. The Rust toolchain is still the one pinned by
+# `../rust-toolchain.toml`, which rustup finds from here.
+[workspace]
+
+[lib]
+name = "_qmkit_rs"
+crate-type = ["cdylib"]
+# The tests are pytest (tests/python), run against the built wheel.
+test = false
+doctest = false
+
+[dependencies]
+# The same ops the wasm build exports, so the two hosts of the Rust track run identical code.
+qmkit-wasm = { path = "../qmkit-wasm" }
+# abi3-py39: one wheel serves CPython 3.9 and later.
+pyo3 = { version = "0.30.1", features = ["abi3-py39"] }
+
+# As the QMKit workspace, except that a panic unwinds: PyO3 turns it into a Python exception instead of ending
+# the interpreter.
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1

@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+# Everything that must pass before a change is committed. There is no CI while the repository is private.
+#     tools/check_all.sh            all checks, both tracks
+#     tools/check_all.sh --oracle   also regenerate oracle/oracle.csv and fail if it changed
+# Run from anywhere. Needs the pinned Rust toolchain (rust/rust-toolchain.toml, with the wasm32 target), Python 3 with
+# NumPy, pytest, Hypothesis and maturin (mpmath for --oracle), and Node 18 or later. The Rust track's Python module is
+# built into a throwaway virtual environment under rust/target/, so nothing is installed into your own Python.
+set -euo pipefail
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+step() { printf '\n== %s\n' "$*"; }
+py="${PYTHON:-python3}"
+
+if [[ "${1:-}" == "--oracle" ]]; then
+  step "oracle regenerates unchanged"
+  "$py" -I "$root/oracle/generate.py"
+  git -C "$root" diff --exit-code -- oracle/oracle.csv
+fi
+
+cd "$root/rust"
+step "format";       cargo fmt --all -- --check && (cd qmkit-py && cargo fmt -- --check)
+step "lint";         cargo clippy --workspace --all-targets --locked -- -D warnings
+                     cargo clippy -p qmkit-wasm --target wasm32-unknown-unknown --locked -- -D warnings
+                     (cd qmkit-py && cargo clippy --locked -- -D warnings)
+step "Rust tests";   cargo test --workspace --locked -q
+step "wasm build";   cargo build --release --locked --target wasm32-unknown-unknown -p qmkit-wasm
+step "qmkit_rs";
+venv="$root/rust/target/check-venv"
+[[ -x "$venv/bin/python" ]] || "$py" -m venv --system-site-packages "$venv"
+(cd qmkit-py && maturin build -q --release --locked -i "$venv/bin/python" -o "$root/rust/target/wheels")
+"$venv/bin/python" -m pip install -q --force-reinstall --no-deps "$root"/rust/target/wheels/qmkit_rs-*.whl
+
+cd "$root"
+step "Python suite: qmkit and qmkit_rs"; QMKIT_STRICT=1 "$venv/bin/python" -m pytest -q tests/python
+step "JS suite: qmkit.js and wasm";     QMKIT_STRICT=1 node tests/js/test.mjs
+
+printf '\nall checks passed\n'

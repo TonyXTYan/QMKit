@@ -1,0 +1,25 @@
+[workspace]
+members = ["qmkit-core", "qmkit-wasm"]
+# qmkit-py needs a Python toolchain (PyO3 + maturin), so it is its own workspace; build it with maturin.
+exclude = ["qmkit-py"]
+resolver = "2"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.85"
+authors = ["Tony Yan", "Claude Code (Anthropic)"]
+publish = false
+repository = "https://github.com/TonyXTYan/QMKit"
+
+[workspace.dependencies]
+rustfft = "=6.4.1"
+qmkit-core = { path = "qmkit-core" }
+
+# No fast-math and one codegen unit, so the wasm build is reproducible from the pinned toolchain and lockfile.
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

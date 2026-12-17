@@ -1,0 +1,521 @@
+//! WebAssembly bindings for QMKit.
+//!
+//! A plain C ABI with no generated glue, in the style of SRKit's: the caller writes numbers into a shared input
+//! buffer, calls `qmkit_call(op)`, and reads numbers back from a shared output buffer. Calls are stateless (a grid
+//! or a well is sent again with every call), so the module needs no handles and imports nothing; it instantiates
+//! synchronously from bytes in a browser, a worker or Node. The hand-written loader `js/qmkit_wasm.js` wraps the
+//! calls in objects with the same API as `js/qmkit.js`, so one test suite runs on both.
+//!
+//! * `qmkit_in(len)`: makes the input buffer `len` doubles long and returns its address.
+//! * `qmkit_out()`, `qmkit_out_len()`: the results of the last call.
+//! * `qmkit_err()`, `qmkit_err_len()`: the UTF-8 message of the last failure.
+//! * `qmkit_call(op) -> status`: 0 ok, 2 invalid input (the message says which), 3 unknown op.
+//!
+//! The input layout of each op is documented on its function below. A grid is always the four slots
+//! `kind (0 periodic, 1 dirichlet), n, length or x_min, center or x_max`. Integers travel as doubles and are
+//! checked to be whole. There are no `unsafe` blocks: the exports hand out addresses of thread-local buffers.
+// Comparisons are written `!(x > 0.0)` on purpose: unlike `x <= 0.0` they also reject a NaN.
+#![allow(clippy::neg_cmp_op_on_partial_ord, clippy::nonminimal_bool)]
+
+use std::cell::RefCell;
+
+use qmkit_core::evolve1d::{absorbing_mask, SplitStep};
+use qmkit_core::fourier::Box as FBox;
+use qmkit_core::packets::FreeGaussian;
+use qmkit_core::scatter::{Barrier, Piecewise, Step, Well};
+use qmkit_core::superpose::{AnyWell, Superposition};
+use qmkit_core::wells::{FiniteWell, Harmonic, InfiniteWell, Parity};
+use qmkit_core::{solve1d, units, Error, Grid, Result, C64};
+
+/// Bumped whenever an op's meaning or layout changes.
+pub const ABI_VERSION: u32 = 1;
+
+thread_local! {
+    static IN: RefCell<Vec<f64>> = const { RefCell::new(Vec::new()) };
+    static OUT: RefCell<Vec<f64>> = const { RefCell::new(Vec::new()) };
+    static ERR: RefCell<Vec<u8>> = const { RefCell::new(Vec::new()) };
+}
+
+#[no_mangle]
+pub extern "C" fn qmkit_abi_version() -> u32 {
+    ABI_VERSION
+}
+
+#[no_mangle]
+pub extern "C" fn qmkit_in(len: usize) -> *mut f64 {
+    IN.with(|b| {
+        let mut b = b.borrow_mut();
+        b.clear();
+        b.resize(len, 0.0);
+        b.as_mut_ptr()
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn qmkit_out() -> *const f64 {
+    OUT.with(|b| b.borrow().as_ptr())
+}
+
+#[no_mangle]
+pub extern "C" fn qmkit_out_len() -> usize {
+    OUT.with(|b| b.borrow().len())
+}
+
+#[no_mangle]
+pub extern "C" fn qmkit_err() -> *const u8 {
+    ERR.with(|b| b.borrow().as_ptr())
+}
+
+#[no_mangle]
+pub extern "C" fn qmkit_err_len() -> usize {
+    ERR.with(|b| b.borrow().len())
+}
+
+#[no_mangle]
+pub extern "C" fn qmkit_call(op: u32) -> u32 {
+    let input = IN.with(|b| b.borrow().clone());
+    let result = dispatch(op, &input);
+    match result {
+        Some(Ok(out)) => {
+            OUT.with(|b| *b.borrow_mut() = out);
+            0
+        }
+        Some(Err(e)) => {
+            ERR.with(|b| *b.borrow_mut() = e.0.into_bytes());
+            2
+        }
+        None => 3,
+    }
+}
+
+/// Runs one op on a slice of inputs; `None` for an unknown op. Public so native tests can drive the ABI.
+pub fn dispatch(op: u32, input: &[f64]) -> Option<Result<Vec<f64>>> {
+    let mut a = Args { v: input, i: 0 };
+    let f = match op {
+        1 => grid_axes,
+        2 => grid_to_k,
+        3 => grid_from_k,
+        4 => grid_norm,
+        5 => grid_normalize,
+        6 => grid_overlap,
+        7 => grid_moments,
+        8 => grid_moments_k,
+        9 => grid_integrate,
+        10 => unit_system,
+        20 => infinite_well,
+        21 => finite_well,
+        22 => harmonic,
+        30 => barrier,
+        31 => well,
+        32 => step,
+        33 => piecewise,
+        40 => gaussian,
+        50 => box_pair,
+        60 => superpose,
+        70 => eigen,
+        71 => shoot,
+        80 => split_step,
+        81 => mask,
+        _ => return None,
+    };
+    Some(f(&mut a))
+}
+
+fn bad<T>(msg: impl Into<String>) -> Result<T> {
+    Err(Error(msg.into()))
+}
+
+/// A cursor over the input buffer.
+struct Args<'a> {
+    v: &'a [f64],
+    i: usize,
+}
+
+impl<'a> Args<'a> {
+    fn f(&mut self) -> Result<f64> {
+        match self.v.get(self.i) {
+            Some(&x) => {
+                self.i += 1;
+                Ok(x)
+            }
+            None => bad("input buffer too short"),
+        }
+    }
+    fn whole(&mut self, name: &str) -> Result<i64> {
+        let x = self.f()?;
+        if x.fract() != 0.0 || !x.is_finite() || x.abs() > 9.0e15 {
+            return bad(format!("{name} must be an integer, got {x}"));
+        }
+        Ok(x as i64)
+    }
+    /// A count of 1 or more.
+    fn count(&mut self, name: &str) -> Result<usize> {
+        let x = self.f()?;
+        if x.fract() != 0.0 || !(x >= 1.0) || x > 9.0e15 {
+            return bad(format!("{name} must be a positive integer, got {x}"));
+        }
+        Ok(x as usize)
+    }
+    /// An integer of 0 or more.
+    fn nonneg(&mut self, name: &str) -> Result<usize> {
+        let x = self.f()?;
+        if x.fract() != 0.0 || !(x >= 0.0) || x > 9.0e15 {
+            return bad(format!("{name} must be a non-negative integer, got {x}"));
+        }
+        Ok(x as usize)
+    }
+    /// A length that may be zero.
+    fn len(&mut self) -> Result<usize> {
+        let x = self.f()?;
+        if x.fract() != 0.0 || !(x >= 0.0) || x > 9.0e15 {
+            return bad("bad length in input buffer");
+        }
+        Ok(x as usize)
+    }
+    fn slice(&mut self, n: usize) -> Result<&'a [f64]> {
+        if self.i + n > self.v.len() {
+            return bad("input buffer too short");
+        }
+        let s = &self.v[self.i..self.i + n];
+        self.i += n;
+        Ok(s)
+    }
+    /// The rest of the buffer.
+    fn rest(&mut self) -> &'a [f64] {
+        let s = &self.v[self.i.min(self.v.len())..];
+        self.i = self.v.len();
+        s
+    }
+    fn complex(&mut self, n: usize) -> Result<Vec<C64>> {
+        let re = self.slice(n)?;
+        let im = self.slice(n)?;
+        Ok(re.iter().zip(im).map(|(&r, &i)| C64::new(r, i)).collect())
+    }
+    fn grid(&mut self) -> Result<Grid> {
+        let kind = self.f()?;
+        let n = self.count("n")?;
+        let (p, q) = (self.f()?, self.f()?);
+        if kind == 0.0 {
+            Grid::periodic(n, p, q)
+        } else {
+            Grid::dirichlet(n, p, q)
+        }
+    }
+}
+
+fn split(z: &[C64]) -> Vec<f64> {
+    z.iter()
+        .map(|c| c.re)
+        .chain(z.iter().map(|c| c.im))
+        .collect()
+}
+
+/// grid → dx, dk, x (n), k (n, periodic only).
+fn grid_axes(a: &mut Args) -> Result<Vec<f64>> {
+    let g = a.grid()?;
+    let mut out = vec![g.dx, g.dk];
+    out.extend(&g.x);
+    out.extend(&g.k);
+    Ok(out)
+}
+
+/// grid, ψ re (n), ψ im (n) → φ re, φ im.
+fn grid_to_k(a: &mut Args) -> Result<Vec<f64>> {
+    let g = a.grid()?;
+    let psi = a.complex(g.n)?;
+    Ok(split(&g.to_k(&psi)?))
+}
+
+fn grid_from_k(a: &mut Args) -> Result<Vec<f64>> {
+    let g = a.grid()?;
+    let phi = a.complex(g.n)?;
+    Ok(split(&g.from_k(&phi)?))
+}
+
+fn grid_norm(a: &mut Args) -> Result<Vec<f64>> {
+    let g = a.grid()?;
+    let psi = a.complex(g.n)?;
+    Ok(vec![g.norm(&psi)])
+}
+
+fn grid_normalize(a: &mut Args) -> Result<Vec<f64>> {
+    let g = a.grid()?;
+    let psi = a.complex(g.n)?;
+    Ok(split(&g.normalize(&psi)?))
+}
+
+/// grid, a re, a im, b re, b im → ⟨a|b⟩ re, im.
+fn grid_overlap(a: &mut Args) -> Result<Vec<f64>> {
+    let g = a.grid()?;
+    let p = a.complex(g.n)?;
+    let q = a.complex(g.n)?;
+    let o = g.overlap(&p, &q);
+    Ok(vec![o.re, o.im])
+}
+
+fn grid_moments(a: &mut Args) -> Result<Vec<f64>> {
+    let g = a.grid()?;
+    let psi = a.complex(g.n)?;
+    let m = g.moments(&psi)?;
+    Ok(vec![m.norm, m.mean, m.sigma])
+}
+
+fn grid_moments_k(a: &mut Args) -> Result<Vec<f64>> {
+    let g = a.grid()?;
+    let phi = a.complex(g.n)?;
+    let m = g.moments_k(&phi)?;
+    Ok(vec![m.norm, m.mean, m.sigma])
+}
+
+fn grid_integrate(a: &mut Args) -> Result<Vec<f64>> {
+    let g = a.grid()?;
+    let f = a.slice(g.n)?;
+    Ok(vec![g.integrate(f)])
+}
+
+/// which (0 NATURAL, 1 SI, 2 EV_NM_FS) → hbar, h, c, m_e.
+fn unit_system(a: &mut Args) -> Result<Vec<f64>> {
+    let u = match a.whole("which")? {
+        0 => units::NATURAL,
+        1 => units::SI,
+        2 => units::EV_NM_FS,
+        w => return bad(format!("no unit system {w}")),
+    };
+    Ok(vec![u.hbar, u.h, u.c, u.m_e])
+}
+
+/// L, m, hbar, what, then: 0 k(n), 1 energy(n), 2 psi(n, x…), 3 mean_x(n), 4 sigma_x(n), 5 sigma_p(n),
+/// 6 x_matrix(i, j), 7 nothing (construct only).
+fn infinite_well(a: &mut Args) -> Result<Vec<f64>> {
+    let w = InfiniteWell::new(a.f()?, a.f()?, a.f()?)?;
+    Ok(match a.whole("what")? {
+        0 => vec![w.k(a.count("n")?)?],
+        1 => vec![w.energy(a.count("n")?)?],
+        2 => {
+            let n = a.count("n")?;
+            a.rest()
+                .iter()
+                .map(|&x| w.psi(n, x))
+                .collect::<Result<_>>()?
+        }
+        3 => vec![w.mean_x(a.count("n")?)?],
+        4 => vec![w.sigma_x(a.count("n")?)?],
+        5 => vec![w.sigma_p(a.count("n")?)?],
+        6 => vec![w.x_matrix(a.count("i")?, a.count("j")?)?],
+        _ => vec![],
+    })
+}
+
+/// V0, a, m, hbar, what, then: 0 → gamma0, count, and per state n, parity (0 even, 1 odd), E, gamma, l, kappa;
+/// 1 energy(n); 2 psi(n, x…).
+fn finite_well(a: &mut Args) -> Result<Vec<f64>> {
+    let w = FiniteWell::new(a.f()?, a.f()?, a.f()?, a.f()?)?;
+    Ok(match a.whole("what")? {
+        0 => {
+            let mut out = vec![w.gamma0, w.count() as f64];
+            for s in w.bound_states() {
+                let p = if s.parity == Parity::Even { 0.0 } else { 1.0 };
+                out.extend([s.n as f64, p, s.e, s.gamma, s.l, s.kappa]);
+            }
+            out
+        }
+        1 => vec![w.energy(a.count("n")?)?],
+        _ => {
+            let n = a.count("n")?;
+            a.rest()
+                .iter()
+                .map(|&x| w.psi(n, x))
+                .collect::<Result<_>>()?
+        }
+    })
+}
+
+/// omega, m, hbar, what, then: 0 → x0; 1 energy(n); 2 psi(n, x…); 3 mean_x(n); 4 sigma_x(n); 5 sigma_p(n);
+/// 6 x_matrix(i, j). Levels count from 0.
+fn harmonic(a: &mut Args) -> Result<Vec<f64>> {
+    let w = Harmonic::new(a.f()?, a.f()?, a.f()?)?;
+    let what = a.whole("what")?;
+    if what == 0 {
+        return Ok(vec![w.x0]);
+    }
+    let n = a.nonneg(if what == 6 { "i" } else { "n" })?;
+    Ok(match what {
+        1 => vec![w.energy(n)],
+        2 => a.rest().iter().map(|&x| w.psi(n, x)).collect(),
+        3 => vec![w.mean_x(n)],
+        4 => vec![w.sigma_x(n)],
+        5 => vec![w.sigma_p(n)],
+        _ => {
+            let j = a.nonneg("j")?;
+            vec![w.x_matrix(n, j)]
+        }
+    })
+}
+
+/// V0, a, m, hbar, what (0 T, 1 R, 2 T_wide, 3 construct only), E.
+fn barrier(a: &mut Args) -> Result<Vec<f64>> {
+    let b = Barrier::new(a.f()?, a.f()?, a.f()?, a.f()?)?;
+    Ok(match a.whole("what")? {
+        0 => vec![b.T(a.f()?)?],
+        1 => vec![b.R(a.f()?)?],
+        2 => vec![b.T_wide(a.f()?)?],
+        _ => vec![],
+    })
+}
+
+/// V0, a, m, hbar, what (0 T, 1 R, 3 construct only), E.
+fn well(a: &mut Args) -> Result<Vec<f64>> {
+    let w = Well::new(a.f()?, a.f()?, a.f()?, a.f()?)?;
+    Ok(match a.whole("what")? {
+        0 => vec![w.T(a.f()?)?],
+        1 => vec![w.R(a.f()?)?],
+        _ => vec![],
+    })
+}
+
+/// V0, m, hbar, what (0 T, 1 R, 3 construct only), E.
+fn step(a: &mut Args) -> Result<Vec<f64>> {
+    let s = Step::new(a.f()?, a.f()?, a.f()?)?;
+    Ok(match a.whole("what")? {
+        0 => vec![s.T(a.f()?)?],
+        1 => vec![s.R(a.f()?)?],
+        _ => vec![],
+    })
+}
+
+/// m, hbar, number of edges, edges…, V… (edges + 1), solve (0 construct only, 1 solve), E, x… →
+/// r re, r im, t re, t im, T, R, ψ(x) re…, ψ(x) im….
+fn piecewise(a: &mut Args) -> Result<Vec<f64>> {
+    let (m, hbar) = (a.f()?, a.f()?);
+    let ne = a.len()?;
+    let edges = a.slice(ne)?.to_vec();
+    let v = a.slice(ne + 1)?.to_vec();
+    let p = Piecewise::new(edges, v, m, hbar)?;
+    if a.whole("solve")? == 0 {
+        return Ok(vec![]);
+    }
+    let s = p.solve(a.f()?)?;
+    let psi: Vec<C64> = a.rest().iter().map(|&x| s.psi(x)).collect();
+    let mut out = vec![s.r.re, s.r.im, s.t.re, s.t.im, s.T, s.R];
+    out.extend(split(&psi));
+    Ok(out)
+}
+
+/// sigma0, x0, k0, m, hbar, what, t, x or k…: 0 construct (→ sigma_k), 1 psi (→ re…, im…), 2 density,
+/// 3 phi (→ re…, im…), 4 sigma(t), 5 mean_x(t).
+fn gaussian(a: &mut Args) -> Result<Vec<f64>> {
+    let g = FreeGaussian::new(a.f()?, a.f()?, a.f()?, a.f()?, a.f()?)?;
+    let what = a.whole("what")?;
+    let t = a.f().unwrap_or(0.0);
+    let xs = a.rest();
+    Ok(match what {
+        1 => split(&xs.iter().map(|&x| g.psi(x, t)).collect::<Vec<_>>()),
+        2 => xs.iter().map(|&x| g.density(x, t)).collect(),
+        3 => split(&xs.iter().map(|&k| g.phi(k, t)).collect::<Vec<_>>()),
+        4 => vec![g.sigma(t)],
+        5 => vec![g.mean_x(t)],
+        _ => vec![g.sigma_k],
+    })
+}
+
+/// a, what: 0 construct, 1 psi(x…), 2 phi(k…), 3 series_coeff(n, L).
+fn box_pair(a: &mut Args) -> Result<Vec<f64>> {
+    let b = FBox::new(a.f()?)?;
+    Ok(match a.whole("what")? {
+        1 => a.rest().iter().map(|&x| b.psi(x)).collect(),
+        2 => a.rest().iter().map(|&k| b.phi(k)).collect(),
+        3 => {
+            let n = a.whole("n")?;
+            vec![b.series_coeff(n, a.f()?)?]
+        }
+        _ => vec![],
+    })
+}
+
+/// basis (0 infinite: L, m, hbar, 0; 1 finite: V0, a, m, hbar; 2 harmonic: omega, m, hbar, 0), normalize, count, c re…, c im…, what, then:
+/// 0 → coeffs re…, coeffs im…, probabilities…, energies…, mean_energy, delta_energy;
+/// 1 t, x… → ψ re…, ψ im…; 2 t, x… → density…; 3 t → mean_x; 4 i, j → beat_period.
+fn superpose(a: &mut Args) -> Result<Vec<f64>> {
+    let kind = a.whole("basis")?;
+    let p = [a.f()?, a.f()?, a.f()?, a.f()?];
+    let basis = match kind {
+        0 => AnyWell::Infinite(InfiniteWell::new(p[0], p[1], p[2])?),
+        1 => AnyWell::Finite(FiniteWell::new(p[0], p[1], p[2], p[3])?),
+        _ => AnyWell::Harmonic(Harmonic::new(p[0], p[1], p[2])?),
+    };
+    let normalize = a.f()? != 0.0;
+    let nc = a.len()?;
+    let c = a.complex(nc)?;
+    let s = Superposition::new(basis, &c, normalize)?;
+    Ok(match a.whole("what")? {
+        0 => {
+            let mut out = split(&s.coeffs);
+            out.extend(&s.probabilities);
+            out.extend(&s.energies);
+            out.extend([s.mean_energy, s.delta_energy]);
+            out
+        }
+        1 => {
+            let t = a.f()?;
+            let psi = a
+                .rest()
+                .iter()
+                .map(|&x| s.psi(x, t))
+                .collect::<Result<Vec<_>>>()?;
+            split(&psi)
+        }
+        2 => {
+            let t = a.f()?;
+            a.rest()
+                .iter()
+                .map(|&x| s.density(x, t))
+                .collect::<Result<_>>()?
+        }
+        3 => vec![s.mean_x(a.f()?)?],
+        _ => vec![s.beat_period(a.nonneg("i")?, a.nonneg("j")?)?],
+    })
+}
+
+/// grid, m, hbar, count, V (n) → energies (count), states (count × n).
+fn eigen(a: &mut Args) -> Result<Vec<f64>> {
+    let g = a.grid()?;
+    let (m, hbar) = (a.f()?, a.f()?);
+    let count = a.count("count")?;
+    let v = a.slice(g.n)?;
+    let e = solve1d::eigen(v, &g, m, hbar, count)?;
+    let mut out = e.energies;
+    for s in e.states {
+        out.extend(s);
+    }
+    Ok(out)
+}
+
+/// grid, E, m, hbar, V (n) → mismatch, ψ (n).
+fn shoot(a: &mut Args) -> Result<Vec<f64>> {
+    let g = a.grid()?;
+    let (e, m, hbar) = (a.f()?, a.f()?, a.f()?);
+    let v = a.slice(g.n)?;
+    let s = solve1d::shoot(v, &g, e, m, hbar)?;
+    let mut out = vec![s.mismatch];
+    out.extend(s.psi);
+    Ok(out)
+}
+
+/// grid, dt, m, hbar, steps, has mask (0 or 1), V (n), mask (n, if any), ψ re (n), ψ im (n) → ψ re, ψ im.
+fn split_step(a: &mut Args) -> Result<Vec<f64>> {
+    let g = a.grid()?;
+    let (dt, m, hbar) = (a.f()?, a.f()?, a.f()?);
+    let steps = a.count("steps")?;
+    let has_mask = a.f()? != 0.0;
+    let v = a.slice(g.n)?;
+    let mk = if has_mask { Some(a.slice(g.n)?) } else { None };
+    let psi = a.complex(g.n)?;
+    let s = SplitStep::new(&g, v, dt, m, hbar, mk)?;
+    Ok(split(&s.step(&psi, steps)?))
+}
+
+/// grid, width → mask (n).
+fn mask(a: &mut Args) -> Result<Vec<f64>> {
+    let g = a.grid()?;
+    absorbing_mask(&g, a.f()?)
+}
