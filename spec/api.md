@@ -3,7 +3,7 @@
 Status: contract for step 1 of the order of work in [`docs/design.md`](../docs/design.md), narrowed to what the
 interactive course needs in its first six weeks, plus what the demo gallery needs: one particle on a 2D grid (`Grid2D`,
 `evolve2d`, with a vector potential), `phase_space`, `hydrogen`, `qubit`, `bell`, `eraser`, `ghost`, `paths`, `hom`, `frames`,
-`lattice` and `zeno`. Nothing here comes from the halo simulations yet: N-D grids, `System`, `Hamiltonian`, Bragg potentials and
+`lattice`, `grover`, `shor`, `ions` and `zeno`. Nothing here comes from the halo simulations yet: N-D grids, `System`, `Hamiltonian`, Bragg potentials and
 the lab-atom unit system wait for step 2.
 
 Every implementation (Python `qmkit`, JavaScript `qmkit.js`, Rust through `qmkit_rs` and the wasm build) exposes
@@ -400,6 +400,67 @@ Bands count from 0. A wavenumber `k` may lie outside `−π/d … π/d`; it is f
 `packet` and `populations` need a periodic grid that holds a whole number of periods. A constant force is a term `−force·x` in the potential
 given to `evolve1d`.
 
+## `grover`
+
+Searching `items` places, `marked` of which are right, after Grover. The state starts as the even sum over all places. A step has two
+halves: the oracle turns the marked amplitudes over, and then every amplitude is reflected about the mean.
+
+`grover.search(items, marked=1)`:
+
+| Member | Value |
+|---|---|
+| `angle` | `θ = asin √(marked/items)` |
+| `best` | the number of whole steps that brings the state nearest the top of its first rise: `(2k + 1)θ` nearest `π/2`, the smaller `k` of two that tie |
+| `amplitudes(steps)` | `{marked, rest}`: the complex amplitude of one marked place and of one other. After `k` whole steps `sin((2k + 1)θ)/√marked` and `cos((2k + 1)θ)/√(items − marked)`. In between, the first half of a step is `e^{iφP}` with `P` onto the marked places and the second `e^{−iφ(1 − \|s⟩⟨s\|)}` with `s` the even sum, each with `φ` going from 0 to `π`, so the state in between is a real one too |
+| `success(steps)` | the chance that a look finds a marked place |
+| `classical(looks)` | the chance to have found one after opening so many different places at random |
+
+## `shor`
+
+Shor's algorithm for small numbers, computed classically. `base` is `a`, `modulus` is `N` (2 to 8192), and `qubits` is the length `t` of the
+register that holds the exponent, 1 to 26, with `size = 2^t`.
+
+| Function | Value |
+|---|---|
+| `power(base, exponent, modulus)` | `aˣ mod N` |
+| `order(base, modulus)` | the period `r`: the smallest `r ≥ 1` with `a^r = 1 mod N`, found by trying. It needs `gcd(a, N) = 1` |
+| `qubits(modulus)` | the smallest `t` with `2^t ≥ N²` |
+| `convergents(reading, qubits, modulus)` | the convergents `[p, q]` of the continued fraction of `reading/size` with `q < N`, in order |
+| `period(reading, qubits, base, modulus)` | the smallest of those `q` with `a^q = 1 mod N`, or 0 where there is none |
+| `factors(base, period, modulus)` | `[f, N/f]`, the smaller one first, from `gcd(a^{period/2} ∓ 1, N)`; empty for a period that is odd or 0, or where both are trivial |
+| `chance(base, modulus, qubits=…)` | the chance that one run, read as above and with no second try, gives factors |
+
+`shor.register(period, qubits)`: the exponent's register once the values `aˣ` have been computed beside it. Finding one value leaves the comb
+`offset, offset + r, offset + 2r, …`, and the Fourier transform takes `\|x⟩` to `Σ_c e^{2πixc/size}\|c⟩/√size`.
+
+| Member | Value |
+|---|---|
+| `size` | `2^t` |
+| `teeth(offset=0)` | how many teeth that comb has |
+| `amplitude(reading, offset=0, teeth=all)` | of `reading` after the transform, for the comb's first `teeth` alone, normalised |
+| `probability(reading)` | averaged over the offsets as they turn up |
+| `probabilities()` | all of them |
+
+## `ions`
+
+The gate of Sørensen and Mølmer on two ions that share one mode of motion, in the Lamb–Dicke limit:
+`H = ħ·coupling·J (a† e^{iδt} + a e^{−iδt})`, with `J = (σx₁ + σx₂)/2` and `δ = detuning`, starting from both ions in 0. The part of the
+state with `J = m` is pushed round a circle in phase space, and picks up a phase that goes with the area.
+
+`ions.gate(coupling, detuning, nbar=0, heating=0)`: the mode starts thermal with `nbar` quanta and gains `heating` quanta per unit of time from
+a noisy field.
+
+| Member | Value |
+|---|---|
+| `radius`, `loop_time` | of the circle for `m = 1`: `coupling/\|δ\|` and `2π/\|δ\|` |
+| `displacement(t)` | `α = −(coupling/δ)(e^{iδt} − 1)`; the part `m` sits at `mα` |
+| `phase(t)` | `Θ = radius²(δt − sin δt)`; the part `m` has turned by `m²Θ` |
+| `blur(t)` | `Γ`: what the motion still knows of the spins. The coherence between `m` and `m′` is down by `e^{−Γ(m − m′)²}`, `Γ = \|α\|²(nbar + ½) + heating·∫\|α(s) − α(t)\|² ds` |
+| `populations(t)` | `{both0, odd, both1}` |
+| `fidelity(t)` | with the entangled state that a closed loop with `\|Θ\| = π/2` makes, `(\|00⟩ + i\|11⟩)/√2` up to a phase for `δ > 0`: `(3 + e^{−4Γ} + 4e^{−Γ} sin\|Θ\|)/8`. Above ½ the ions are entangled |
+
+`ions.design(coupling, loops=1)`: `{detuning, time}` for a gate of so many loops, `δ = 2·coupling·√loops` and `2π·loops/δ`.
+
 ## `zeno`
 
 A state that is looked at `n` times at equal intervals, each look asking only whether it is still there.
@@ -427,5 +488,6 @@ of two; a momentum past `πħ/(2dx)` in `wigner`; a negative `kappa`; hydrogen n
 `|m| ≤ l`; a `visibility` or `coherence` outside `[0, 1]`; slits wider than their separation; an object with no openings or an empty one;
 an unknown plane; `classical` pairs with `delta > 2 spread`; an `overlap`, `purity` or `reflectivity` outside its range; unknown
 `statistics`; an opening with `y0 ≥ y1`; a path of fewer than two points; a `psi` that is not square with an even side in `frames`; a negative lattice `depth`, a zero force,
-a band outside 0 to 12 or a grid with a broken period in `lattice`; `n < 1` looks in `zeno`; negative counts; `n < 1` in the square wells or `n < 0` in the oscillator; a transform on a Dirichlet grid; `series_coeff` with
+a band outside 0 to 12 or a grid with a broken period in `lattice`; more marked places than items, negative steps or looks in `grover`; a number outside its range, or a `base`
+that shares a factor with the modulus where an order is asked for, in `shor`; a zero `detuning` or a negative `nbar` or `heating` in `ions`; `n < 1` looks in `zeno`; negative counts; `n < 1` in the square wells or `n < 0` in the oscillator; a transform on a Dirichlet grid; `series_coeff` with
 `L < 2a`; `superpose` with all-zero coefficients; `T` of the finite well at `E ≤ 0`.

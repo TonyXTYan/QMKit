@@ -4,7 +4,7 @@ Shared quantum mechanics core library.
 The design is in [`docs/design.md`](docs/design.md) and the API every track implements is in [`spec/api.md`](spec/api.md).
 Units, the 1D grid, the 1D teaching toolkit, 2D wavepacket evolution with a vector potential, phase space, hydrogen, a
 driven qubit, a Bell test, a quantum eraser, ghost imaging, paths, two-photon interference, quantum reference frames, a lattice
-under a force and the quantum Zeno effect are built twice, so the two tracks can be compared:
+under a force, Grover's search, Shor's algorithm, a trapped-ion gate and the quantum Zeno effect are built twice, so the two tracks can be compared:
 
 | Path | What |
 |---|---|

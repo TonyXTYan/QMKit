@@ -8,7 +8,7 @@ const BUNDLE = QMKitBundle;
 const m_js_qmkit_js = (() => {
 // QMKit, Python track's browser half: the 1D teaching toolkit, 2D evolution and the demo gallery's
 // physics (phase space, hydrogen, a driven qubit, a Bell test, a quantum eraser, ghost imaging, paths, two-photon interference,
-// quantum reference frames, a tilted lattice, the quantum Zeno effect) as one zero-dependency ES module.
+// quantum reference frames, a tilted lattice, Grover's search, Shor's algorithm, a trapped-ion gate, the quantum Zeno effect) as one zero-dependency ES module.
 //
 // The API is specified in spec/api.md and the conventions in spec/conventions.md. Names are the Python names in
 // camelCase; module functions and constructors take one options object, methods take positional arguments.
@@ -2104,6 +2104,209 @@ class Optical {
 }
 const lattice = Object.freeze({ optical: (opts) => new Optical(opts) });
 
+// --- Grover's search ------------------------------------------------------------------------------------------------------------
+function countOf(obj, least, most = Infinity) {
+  for (const [k, v] of Object.entries(obj)) {
+    if (!Number.isInteger(v) || v < least || v > most) {
+      throw new RangeError(`${k} must be a whole number ${most === Infinity ? `from ${least}` : `from ${least} to ${most}`}, got ${v}`);
+    }
+  }
+}
+class Search {
+  constructor({ items, marked = 1 }) {
+    countOf({ items }, 1);
+    countOf({ marked }, 1, items);
+    const angle = Math.asin(Math.sqrt(marked / items));
+    // The nearest whole step to the top of the first hump; of two that tie, the earlier.
+    Object.assign(this, { items, marked, angle, best: Math.max(0, Math.ceil(PI / (4 * angle) - 1 - 1e-9)) });
+  }
+  amplitudes(steps) {
+    if (!(steps >= 0)) throw new RangeError(`steps must not be negative, got ${steps}`);
+    const whole = Math.floor(steps);
+    const part = steps - whole;
+    const [c, s] = [Math.cos(this.angle), Math.sin(this.angle)];
+    const a = (2 * whole + 1) * this.angle;
+    // Along the even sum of the other items, and along that of the marked ones.
+    let rest = [Math.cos(a), 0];
+    let marked = C.scale(C.expi(2 * PI * Math.min(part, 0.5)), Math.sin(a));
+    if (part > 0.5) {
+      const along = C.add(C.scale(rest, c), C.scale(marked, s));
+      const turn = C.expi(-2 * PI * (part - 0.5));
+      const go = (v, on) => C.add(C.scale(along, on), C.mul(turn, C.sub(v, C.scale(along, on))));
+      [rest, marked] = [go(rest, c), go(marked, s)];
+    }
+    const each = (v, n) => (n ? { re: v[0] / Math.sqrt(n), im: v[1] / Math.sqrt(n) } : { re: 0, im: 0 });
+    return { marked: each(marked, this.marked), rest: each(rest, this.items - this.marked) };
+  }
+  success(steps) {
+    const { re, im } = this.amplitudes(steps).marked;
+    return this.marked * (re * re + im * im);
+  }
+  classical(looks) {
+    countOf({ looks }, 0);
+    let missed = 1;
+    for (let i = 0; i < looks && missed > 0; i++) missed *= Math.max(this.items - this.marked - i, 0) / (this.items - i);
+    return 1 - missed;
+  }
+}
+const grover = Object.freeze({ search: (opts) => new Search(opts) });
+
+// --- Shor's algorithm -------------------------------------------------------------------------------------------------------------
+const gcd = (a, b) => (b ? gcd(b, a % b) : a);
+const MOST_QUBITS = 26; // products of two readings stay exact in a double
+function power(base, exponent, modulus) {
+  let [out, b] = [1 % modulus, base % modulus];
+  for (let e = exponent; e > 0; e = Math.floor(e / 2)) {
+    if (e % 2) out = (out * b) % modulus;
+    b = (b * b) % modulus;
+  }
+  return out;
+}
+function moduli({ base, modulus }) {
+  countOf({ modulus }, 2, 2 ** (MOST_QUBITS / 2));
+  countOf({ base }, 1);
+}
+class Register {
+  constructor({ period, qubits }) {
+    countOf({ qubits }, 1, MOST_QUBITS);
+    const size = 2 ** qubits;
+    countOf({ period }, 1, size);
+    Object.assign(this, { period, qubits, size });
+  }
+  teeth(offset = 0) {
+    countOf({ offset }, 0, this.period - 1);
+    return Math.ceil((this.size - offset) / this.period);
+  }
+  /** Σ e^{2πi·j·y/size} over so many teeth: its size with a sign, and the phase that goes with it. */
+  #sum(reading, teeth) {
+    const y = (this.period * reading) % this.size;
+    if (y === 0) return [teeth, 0];
+    const turn = (n) => (PI * ((n * y) % (2 * this.size))) / this.size;
+    return [Math.sin(turn(teeth)) / Math.sin(turn(1)), turn(teeth - 1)];
+  }
+  amplitude(reading, { offset = 0, teeth = null } = {}) {
+    countOf({ reading }, 0, this.size - 1);
+    const all = this.teeth(offset);
+    const n = teeth ?? all;
+    countOf({ teeth: n }, 1, all);
+    const [size, phase] = this.#sum(reading, n);
+    const [re, im] = C.scale(C.expi(phase + (2 * PI * ((offset * reading) % this.size)) / this.size), size / Math.sqrt(this.size * n));
+    return { re, im };
+  }
+  probability(reading) {
+    countOf({ reading }, 0, this.size - 1);
+    const few = Math.floor(this.size / this.period);
+    const longer = this.size - few * this.period; // so many offsets have one tooth more
+    return (longer * this.#sum(reading, few + 1)[0] ** 2 + (this.period - longer) * this.#sum(reading, few)[0] ** 2) / this.size ** 2;
+  }
+  probabilities() {
+    return Float64Array.from({ length: this.size }, (_, c) => this.probability(c));
+  }
+}
+const shor = Object.freeze({
+  power({ base, exponent, modulus }) {
+    moduli({ base, modulus });
+    countOf({ exponent }, 0);
+    return power(base, exponent, modulus);
+  },
+  order({ base, modulus }) {
+    moduli({ base, modulus });
+    if (gcd(base, modulus) !== 1) throw new RangeError(`${base} and ${modulus} share a factor, so no power of one is 1 modulo the other`);
+    let r = 1;
+    for (let v = base % modulus; v !== 1; v = (v * (base % modulus)) % modulus) r++;
+    return r;
+  },
+  qubits({ modulus }) {
+    moduli({ base: 1, modulus });
+    let t = 1;
+    while (2 ** t < modulus * modulus) t++;
+    return t;
+  },
+  register: (opts) => new Register(opts),
+  convergents({ reading, qubits, modulus }) {
+    countOf({ qubits }, 1, MOST_QUBITS);
+    moduli({ base: 1, modulus });
+    const size = 2 ** qubits;
+    countOf({ reading }, 0, size - 1);
+    const out = [];
+    let [p0, q0, p1, q1] = [0, 1, 1, 0];
+    for (let [a, b] = [reading, size]; b; ) {
+      const n = Math.floor(a / b);
+      [p0, q0, p1, q1] = [p1, q1, n * p1 + p0, n * q1 + q0];
+      [a, b] = [b, a - n * b];
+      if (q1 >= modulus) break;
+      out.push([p1, q1]);
+    }
+    return out;
+  },
+  period({ reading, qubits, base, modulus }) {
+    moduli({ base, modulus });
+    return shor.convergents({ reading, qubits, modulus }).find(([, q]) => power(base, q, modulus) === 1 % modulus)?.[1] ?? 0;
+  },
+  factors({ base, period, modulus }) {
+    moduli({ base, modulus });
+    countOf({ period }, 0);
+    if (period === 0 || period % 2) return [];
+    const half = power(base, period / 2, modulus);
+    for (const v of [half - 1, half + 1]) {
+      const f = gcd(v, modulus);
+      if (f > 1 && f < modulus) return [Math.min(f, modulus / f), Math.max(f, modulus / f)];
+    }
+    return [];
+  },
+  chance({ base, modulus, qubits = shor.qubits({ modulus }) }) {
+    const register = new Register({ period: shor.order({ base, modulus }), qubits });
+    let sum = 0;
+    for (let reading = 0; reading < register.size; reading++) {
+      const p = register.probability(reading);
+      if (p > 1e-15 && shor.factors({ base, period: shor.period({ reading, qubits, base, modulus }), modulus }).length) sum += p;
+    }
+    return sum;
+  },
+});
+
+// --- two trapped ions and the motion they share --------------------------------------------------------------------------------------
+class Gate {
+  constructor({ coupling, detuning, nbar = 0, heating = 0 }) {
+    positive({ coupling, detuning: Math.abs(detuning) });
+    for (const [k, v] of Object.entries({ nbar, heating })) if (!(v >= 0)) throw new RangeError(`${k} must not be negative, got ${v}`);
+    Object.assign(this, { coupling, detuning, nbar, heating, radius: coupling / Math.abs(detuning), loopTime: (2 * PI) / Math.abs(detuning) });
+  }
+  displacement(t) {
+    const r = -this.coupling / this.detuning;
+    return mapXc(t, (v) => [r * (Math.cos(this.detuning * v) - 1), r * Math.sin(this.detuning * v)]);
+  }
+  phase(t) {
+    return mapX(t, (v) => this.radius ** 2 * (this.detuning * v - Math.sin(this.detuning * v)));
+  }
+  blur(t) {
+    return mapX(t, (v) => {
+      const turn = this.detuning * v;
+      const size = 4 * (this.radius * Math.sin(turn / 2)) ** 2;
+      return size * (this.nbar + 0.5) + 2 * this.heating * this.radius ** 2 * (v - Math.sin(turn) / this.detuning);
+    });
+  }
+  populations(t) {
+    const b = this.blur(t);
+    const even = (3 + Math.exp(-4 * b)) / 8;
+    const swing = (Math.exp(-b) * Math.cos(this.phase(t))) / 2;
+    return { both0: even + swing, odd: (1 - Math.exp(-4 * b)) / 4, both1: even - swing };
+  }
+  fidelity(t) {
+    const b = this.blur(t);
+    return (3 + Math.exp(-4 * b) + 4 * Math.exp(-b) * Math.sin(Math.abs(this.phase(t)))) / 8;
+  }
+}
+const ions = Object.freeze({
+  gate: (opts) => new Gate(opts),
+  design({ coupling, loops = 1 }) {
+    positive({ coupling });
+    positiveInt({ loops });
+    const detuning = 2 * coupling * Math.sqrt(loops);
+    return { detuning, time: (2 * PI * loops) / detuning };
+  },
+});
+
 // --- the quantum Zeno effect ------------------------------------------------------------------------------------------------------
 class Decay {
   constructor({ rate, width, detuning = 0 }) {
@@ -2149,7 +2352,7 @@ const zeno = Object.freeze({
 });
 
 const version = "0.1.0";
-return { fft, units, Grid, Grid2D, wells, scatter, packets, fourier, superpose, solve1d, evolve1d, evolve2d, phaseSpace, hydrogen, qubit, bell, eraser, ghost, paths, hom, frames, lattice, zeno, version };
+return { fft, units, Grid, Grid2D, wells, scatter, packets, fourier, superpose, solve1d, evolve1d, evolve2d, phaseSpace, hydrogen, qubit, bell, eraser, ghost, paths, hom, frames, lattice, grover, shor, ions, zeno, version };
 })();
 
 // demos/kit/draw.js

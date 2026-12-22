@@ -118,6 +118,19 @@ function evaluate(qm, func, p) {
       return func === "frames.purity" ? qm.frames.purity(seen) : seen.re[p.at[0] * p.re.length + p.at[1]];
     }
     case "lattice.energy": return qm.lattice.optical(p).energy(p.k, p.band);
+    case "grover.success": return qm.grover.search(p).success(p.steps);
+    case "grover.classical": return qm.grover.search(p).classical(p.looks);
+    case "grover.marked_re":
+    case "grover.marked_im":
+    case "grover.rest_re":
+    case "grover.rest_im": return qm.grover.search(p).amplitudes(p.steps)[func.slice(7, -3)][func.slice(-2)];
+    case "shor.probability": return qm.shor.register(p).probability(p.reading);
+    case "shor.amplitude_re":
+    case "shor.amplitude_im": return qm.shor.register(p).amplitude(p.reading, p)[func.slice(-2)];
+    case "shor.chance": return qm.shor.chance(p);
+    case "ions.both0":
+    case "ions.both1": return qm.ions.gate(p).populations(p.t)[func.slice(5)];
+    case "ions.fidelity": return qm.ions.gate(p).fidelity(p.t);
     case "zeno.driven": return qm.zeno.driven(p);
     case "zeno.population": return qm.zeno.population(p);
     case "zeno.watched": return qm.zeno.decay(p).watched(p.t, p.n);
@@ -737,6 +750,26 @@ if (loaded["qmkit.js"] && loaded.wasm) {
       ];
     });
     a.forEach((v, i) => near(v, b[i], 1e-10, 1e-11));
+  });
+
+  test("qmkit.js and wasm agree on Grover's search, Shor's algorithm and the ions", () => {
+    const [a, b] = [js, rs].map((qm) => {
+      const s = qm.grover.search({ items: 1024, marked: 3 });
+      const r = qm.shor.register({ period: 12, qubits: 14 });
+      const g = qm.ions.gate({ coupling: 0.3, detuning: -0.7, nbar: 2, heating: 0.01 });
+      const both = (z) => (z.re.length ? [...z.re, ...z.im] : [z.re, z.im]);
+      const N = { modulus: 91, qubits: 14 };
+      return [
+        [s.angle, s.best, s.success(7.8), s.classical(100), qm.grover.search({ items: 5, marked: 5 }).success(1)], both(s.amplitudes(2.3).marked), both(s.amplitudes(9.7).rest),
+        [r.size, r.teeth(), r.teeth(11), r.probability(1366)], r.probabilities(), both(r.amplitude(1365, { offset: 5 })), both(r.amplitude(77, { offset: 5, teeth: 9 })),
+        [3, 5, 2].map((base) => qm.shor.order({ base, modulus: 91 })), [qm.shor.qubits(N), qm.shor.power({ base: 5, exponent: 1000, modulus: 91 })],
+        qm.shor.convergents({ reading: 6827, ...N }).flat(), [6827, 0, 8192].map((reading) => qm.shor.period({ reading, base: 2, ...N })),
+        qm.shor.factors({ base: 2, period: 12, modulus: 91 }), qm.shor.factors({ base: 3, period: 0, modulus: 91 }), [qm.shor.chance({ base: 7, modulus: 15 })],
+        both(g.displacement([0, 1, 5])), both(g.displacement(2)), g.phase([0, 1, 5]), g.blur([0, 1, 5]), Object.values(g.populations(3)), [g.fidelity(4), g.radius, g.loopTime, g.blur(1)],
+        Object.values(qm.ions.design({ coupling: 0.2, loops: 3 })),
+      ];
+    });
+    a.forEach((v, i) => near(v, b[i], 1e-11, 1e-12));
   });
 
   test("qmkit.js and wasm agree in 2D", () => {
