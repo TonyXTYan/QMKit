@@ -3,7 +3,8 @@ Shared quantum mechanics core library.
 
 The design is in [`docs/design.md`](docs/design.md) and the API every track implements is in [`spec/api.md`](spec/api.md).
 Units, the 1D grid, the 1D teaching toolkit, 2D wavepacket evolution with a vector potential, phase space, hydrogen, a
-driven qubit, a Bell test, a quantum eraser and ghost imaging are built twice, so the two tracks can be compared:
+driven qubit, a Bell test, a quantum eraser, ghost imaging, paths, two-photon interference, quantum reference frames, a lattice
+under a force and the quantum Zeno effect are built twice, so the two tracks can be compared:
 
 | Path | What |
 |---|---|
@@ -14,7 +15,7 @@ driven qubit, a Bell test, a quantum eraser and ghost imaging are built twice, s
 | `rust/qmkit-core/` | Rust track core |
 | `rust/qmkit-wasm/` | the core compiled to WebAssembly, with its loader `js/qmkit_wasm.js` |
 | `rust/qmkit-py/` | the core as the Python module `qmkit_rs`, built with maturin |
-| `demos/` | a gallery that runs on `js/qmkit.js`: tunnelling, a double slit, Aharonov–Bohm, a quantum carpet, a cat state, hydrogen, the Bloch sphere, a Bell test, a quantum eraser and ghost imaging |
+| `demos/` | a gallery that runs on `js/qmkit.js`: tunnelling, a double slit, Aharonov–Bohm, a quantum carpet, a cat state, hydrogen, the Bloch sphere, a Bell test, a quantum eraser, ghost imaging, the path integral, Hong–Ou–Mandel, quantum reference frames, Bloch oscillations and the quantum Zeno effect |
 | `demos/kit/` | what runs and draws them, in the gallery or in another project |
 | `dist/` | the same as plain scripts for other projects: `qmkit-demos.js` and `qmkit.js`, written by `tools/bundle.mjs` |
 | `examples/texcast/` | three demos on TeXCast slides |
@@ -40,8 +41,8 @@ still("bell", { time: 5000, width: 480, height: 280 });                // SVG te
 
 [`docs/demos.md`](docs/demos.md) is the guide, also to writing a new one, and `examples/texcast/` is a deck that works.
 
-A demo is one file in `demos/`, its physics is in `demos/sim.js` with no drawing, and `demos/kit/` is what they share. The
-surfaces and hydrogen's cloud use WebGL 2 where there is one and a flat 2D canvas where there is not. The rest are 2D.
+A demo is one file in `demos/`, its simulation there or in `demos/sim.js` with no drawing in it, and `demos/kit/` is what they
+share. The surfaces and hydrogen's cloud use WebGL 2 where there is one and a flat 2D canvas where there is not. The rest are 2D.
 
 ## Checks
 

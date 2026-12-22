@@ -36,6 +36,7 @@ step "Python suite: qmkit and qmkit_rs"; QMKIT_STRICT=1 "$venv/bin/python" -m py
 step "JS suite: qmkit.js and wasm";     QMKIT_STRICT=1 node tests/js/test.mjs
 step "Bundles";                         node tools/bundle.mjs --check
 step "Demo physics";                    node tests/js/demos.test.mjs
+step "Demo physics, the later five";    node tests/js/more-demos.test.mjs
 step "Demos anywhere";                  node tests/js/kit.test.mjs
 step "Demo page";                       node tests/js/gallery.test.mjs
 

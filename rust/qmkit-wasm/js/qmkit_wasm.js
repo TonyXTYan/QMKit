@@ -7,13 +7,14 @@
 // Every number is computed in WebAssembly; this file only moves numbers in and out of the module's buffers and
 // builds the same objects js/qmkit.js returns. The op codes and buffer layouts are documented in src/lib.rs.
 
-const ABI = 4;
+const ABI = 5;
 const OP = {
   gridAxes: 1, toK: 2, fromK: 3, norm: 4, normalize: 5, overlap: 6, moments: 7, momentsK: 8, integrate: 9,
   units: 10, coverage: 11, infinite: 20, finite: 21, harmonic: 22, barrier: 30, well: 31, step: 32, piecewise: 33, gaussian: 40, box: 50,
   superpose: 60, eigen: 70, shoot: 71, splitStep: 80, mask: 81,
   splitStep2D: 90, mask2D: 91, norm2D: 92, overlap2D: 93, marginals2D: 94, moments2D: 95, product2D: 96,
   fluxTube: 97, wigner: 100, cat: 101, hydrogen: 110, qubit: 120, bell: 130, eraser: 140, ghost: 150,
+  paths: 160, hom: 170, frames: 180, lattice: 190, zeno: 200,
 };
 
 function cplx(c) {
@@ -596,6 +597,101 @@ export function load(bytes) {
     thermal: (opts) => new PairSource(2, opts),
   });
 
+  // --- paths ---
+  const thirds = (v) => {
+    const n = v.length / 3;
+    return [v.slice(0, n), v.slice(n)];
+  };
+  const complexOne = (v) => ({ re: v[0], im: v[1] });
+  class Free {
+    constructor({ t, m = 1, hbar = 1 }) {
+      this._p = [t, m, hbar];
+      Object.assign(this, { t, m, hbar });
+      call(OP.paths, 2, this._p, 0); // checks the numbers
+    }
+    action(a, b) { return scalarOrArray(b, thirds(call(OP.paths, 2, this._p, a, xs(b)))[0]); }
+    kernel(a, b) { return complexOut(b, thirds(call(OP.paths, 2, this._p, a, xs(b)))[1]); }
+  }
+  class Kinked {
+    constructor({ t1, t2, m = 1, hbar = 1 }) {
+      this._p = [t1, t2, m, hbar];
+      Object.assign(this, { t1, t2, m, hbar, zone: one(OP.paths, 3, this._p), whole: new Free({ t: t1 + t2, m, hbar }) });
+    }
+    straight(a, b) { return one(OP.paths, 4, this._p, a, b); }
+    action(a, y, b) { return scalarOrArray(y, thirds(call(OP.paths, 5, this._p, a, b, xs(y)))[0]); }
+    arrow(a, y, b) { return complexOut(y, thirds(call(OP.paths, 5, this._p, a, b, xs(y)))[1]); }
+    opening(a, b, y0, y1) { return complexOne(call(OP.paths, 6, this._p, a, b, y0, y1)); }
+  }
+  const paths = Object.freeze({
+    free: (opts) => new Free(opts),
+    kinked: (opts) => new Kinked(opts),
+    action({ x, dt, m = 1, V = null }) {
+      if (V && V.length !== x.length) throw new RangeError(`V must have one value per point of the path (${x.length})`);
+      return one(OP.paths, 1, dt, m, x.length, xs(x), V ? xs(V) : []);
+    },
+    meanArrow: ({ kinks, spread }) => complexOne(call(OP.paths, 0, kinks, spread)),
+  });
+
+  // --- two particles at a beam splitter ---
+  const hom = Object.freeze({
+    overlap: (delay, { sigma, detuning = 0, angle = 0, purity = 1 }) => scalarOrArray(delay, call(OP.hom, 0, sigma, detuning, angle, purity, xs(delay))),
+    probabilities(overlap, { reflectivity = 0.5, statistics = "bosons" } = {}) {
+      const kind = ["bosons", "fermions"].indexOf(statistics);
+      if (kind < 0) throw new RangeError(`statistics must be "bosons" or "fermions", got ${statistics}`);
+      const [coincidence, first, second] = call(OP.hom, 1, overlap, reflectivity, kind);
+      return { coincidence, first, second };
+    },
+    visibility: (overlap, { reflectivity = 0.5 } = {}) => one(OP.hom, 2, overlap, reflectivity),
+    classical: (overlap, { reflectivity = 0.5 } = {}) => one(OP.hom, 3, overlap, reflectivity),
+  });
+
+  // --- quantum reference frames ---
+  const frames = Object.freeze({
+    change: (psi) => halves(call(OP.frames, 0, ...complexParts(psi))),
+    purity: (psi) => one(OP.frames, 1, ...complexParts(psi)),
+  });
+
+  // --- a lattice, and a force along it ---
+  class Optical {
+    constructor({ depth, d = 1, m = 1, hbar = 1 }) {
+      this._p = [depth, d, m, hbar];
+      const [recoil, width, gap] = call(OP.lattice, this._p, 0);
+      Object.assign(this, { depth, d, m, hbar, recoil, width, gap });
+    }
+    potential(x) { return scalarOrArray(x, call(OP.lattice, this._p, 1, xs(x))); }
+    energy(k, band = 0) { return scalarOrArray(k, call(OP.lattice, this._p, 2, band, xs(k))); }
+    velocity(k, band = 0) { return scalarOrArray(k, call(OP.lattice, this._p, 3, band, xs(k))); }
+    blochPeriod(force) { return call(OP.lattice, this._p, 4, force)[0]; }
+    swing(force) { return call(OP.lattice, this._p, 4, force)[1]; }
+    zener(force) { return call(OP.lattice, this._p, 4, force)[2]; }
+    packet({ grid, x0 = 0, sigma = 1, k0 = 0, band = 0 }) {
+      return halves(call(OP.lattice, this._p, 5, gridHeader(grid), x0, sigma, k0, band));
+    }
+    populations(psi, grid, count = 3) { return call(OP.lattice, this._p, 6, gridHeader(grid), count, ...complexParts(psi)); }
+  }
+  const lattice = Object.freeze({ optical: (opts) => new Optical(opts) });
+
+  // --- the quantum Zeno effect ---
+  class Decay {
+    constructor({ rate, width, detuning = 0 }) {
+      this._p = [rate, width, detuning];
+      const [golden, zenoTime] = call(OP.zeno, 2, this._p);
+      Object.assign(this, { rate, width, detuning, golden, zenoTime });
+    }
+    amplitude(t) { return complexOne(call(OP.zeno, 3, this._p, t)); }
+    survival(t) {
+      const { re, im } = halves(call(OP.zeno, 3, this._p, xs(t)));
+      return scalarOrArray(t, re.map((v, i) => v * v + im[i] * im[i]));
+    }
+    watched(t, n) { return one(OP.zeno, 4, this._p, t, n); }
+    watchedRate(interval) { return one(OP.zeno, 5, this._p, interval); }
+  }
+  const zeno = Object.freeze({
+    driven: ({ n, angle = Math.PI }) => one(OP.zeno, 0, n, angle),
+    population: ({ n, angle = Math.PI }) => one(OP.zeno, 1, n, angle),
+    decay: (opts) => new Decay(opts),
+  });
+
   return Object.freeze({
     units: Object.freeze(units),
     Grid,
@@ -614,6 +710,11 @@ export function load(bytes) {
     bell,
     eraser,
     ghost,
+    paths,
+    hom,
+    frames,
+    lattice,
+    zeno,
     version: "0.1.0",
     abi: ABI,
   });

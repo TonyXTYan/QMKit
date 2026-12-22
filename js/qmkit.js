@@ -1,5 +1,6 @@
 // QMKit, Python track's browser half: the 1D teaching toolkit, 2D evolution and the demo gallery's
-// physics (phase space, hydrogen, a driven qubit, a Bell test, a quantum eraser, ghost imaging) as one zero-dependency ES module.
+// physics (phase space, hydrogen, a driven qubit, a Bell test, a quantum eraser, ghost imaging, paths, two-photon interference,
+// quantum reference frames, a tilted lattice, the quantum Zeno effect) as one zero-dependency ES module.
 //
 // The API is specified in spec/api.md and the conventions in spec/conventions.md. Names are the Python names in
 // camelCase; module functions and constructors take one options object, methods take positional arguments.
@@ -997,14 +998,9 @@ function fixSign(v) {
   return v;
 }
 
-function eigen({ V, grid, m = 1, hbar = 1, count = 5 }) {
-  const Vg = dirichletV(grid, V);
-  positive({ m, hbar });
-  positiveInt({ count });
-  const n = grid.n;
-  if (count > n) throw new RangeError("count is larger than the number of grid points");
-  const t = (hbar * hbar) / (2 * m * grid.dx * grid.dx);
-  const d = Float64Array.from(Vg, (v) => v + 2 * t);
+/** The lowest `count` eigenpairs of the tridiagonal matrix with diagonal d and constant off-diagonal −t, with Σv²·step = 1. */
+function lowest(d, t, count, step = 1) {
+  const n = d.length;
   let lo0 = Infinity;
   let hi0 = -Infinity;
   for (const v of d) {
@@ -1034,12 +1030,22 @@ function eigen({ V, grid, m = 1, hbar = 1, count = 5 }) {
       solveTridiagonal(dl, dd, du, v);
       let s = 0;
       for (const x of v) s += x * x;
-      const inv = 1 / Math.sqrt(s * grid.dx);
+      const inv = 1 / Math.sqrt(s * step);
       for (let j = 0; j < n; j++) v[j] *= inv;
     }
     states.push(fixSign(v));
   }
   return { energies, states };
+}
+
+function eigen({ V, grid, m = 1, hbar = 1, count = 5 }) {
+  const Vg = dirichletV(grid, V);
+  positive({ m, hbar });
+  positiveInt({ count });
+  const n = grid.n;
+  if (count > n) throw new RangeError("count is larger than the number of grid points");
+  const t = (hbar * hbar) / (2 * m * grid.dx * grid.dx);
+  return lowest(Float64Array.from(Vg, (v) => v + 2 * t), t, count, grid.dx);
 }
 
 function shoot({ V, grid, E, m = 1, hbar = 1 }) {
@@ -1821,6 +1827,317 @@ export const ghost = Object.freeze({
     const k = 1 / (4 * v) + 1 / (2 * d);
     return new PairSource({ position: parts(v, d), momentum: parts(k, (d * k) / v) });
   },
+});
+
+// --- the path integral of a free particle --------------------------------------------------------------------------------------
+/** C(x) + iS(x), the integral of e^{iπu²/2} from 0 to x. */
+function fresnel(x) {
+  const a = Math.abs(x);
+  let out;
+  if (a === Infinity) out = [0.5, 0.5];
+  else if (a < 1.6) {
+    // The Taylor series, whose terms stay of order one here.
+    const z = [0, (PI * a * a) / 2];
+    let term = [1, 0];
+    out = [1, 0];
+    for (let n = 1; C.abs2(term) > 1e-36; n++) {
+      term = C.scale(C.mul(term, z), 1 / n);
+      out = C.add(out, C.scale(term, 1 / (2 * n + 1)));
+    }
+    out = C.scale(out, a);
+  } else {
+    // The continued fraction of the complementary error function.
+    let b = [1, -PI * a * a];
+    let c = [1e300, 0];
+    let d = C.div([1, 0], b);
+    let h = d;
+    for (let i = 0, n = 1; i < 200; i++, n += 2) {
+      const step = [-n * (n + 1), 0];
+      b = [b[0] + 4, b[1]];
+      d = C.div([1, 0], C.add(C.mul(step, d), b));
+      c = C.add(b, C.div(step, c));
+      const turn = C.mul(c, d);
+      h = C.mul(h, turn);
+      if (Math.hypot(turn[0] - 1, turn[1]) < 1e-16) break;
+    }
+    out = C.mul([0.5, 0.5], C.sub([1, 0], C.mul(C.mul(C.expi((PI * a * a) / 2), [a, -a]), h)));
+  }
+  return x < 0 ? C.scale(out, -1) : out;
+}
+class Free {
+  constructor({ t, m = 1, hbar = 1 }) {
+    positive({ t, m, hbar });
+    Object.assign(this, { t, m, hbar });
+  }
+  action(a, b) {
+    return mapX(b, (v) => (this.m * (v - a) ** 2) / (2 * this.t));
+  }
+  kernel(a, b) {
+    const size = Math.sqrt(this.m / (2 * PI * this.hbar * this.t));
+    return mapXc(b, (v) => C.scale(C.expi(this.action(a, v) / this.hbar - PI / 4), size));
+  }
+}
+/** Straight from a at time 0 to y at t1, then straight to b at t1 + t2. */
+class Kinked {
+  constructor({ t1, t2, m = 1, hbar = 1 }) {
+    positive({ t1, t2, m, hbar });
+    const stiff = (m * (t1 + t2)) / (t1 * t2); // S = S_straight + ½ stiff (y − y_straight)²
+    Object.assign(this, { t1, t2, m, hbar, zone: Math.sqrt((2 * PI * hbar) / stiff), whole: new Free({ t: t1 + t2, m, hbar }) });
+  }
+  straight(a, b) {
+    return (a * this.t2 + b * this.t1) / (this.t1 + this.t2);
+  }
+  action(a, y, b) {
+    return mapX(y, (v) => (this.m / 2) * ((v - a) ** 2 / this.t1 + (b - v) ** 2 / this.t2));
+  }
+  arrow(a, y, b) {
+    const size = this.m / (2 * PI * this.hbar * Math.sqrt(this.t1 * this.t2));
+    return mapXc(y, (v) => C.scale(C.expi(this.action(a, v, b) / this.hbar - PI / 2), size));
+  }
+  opening(a, b, y0, y1) {
+    if (!(y0 < y1)) throw new RangeError("an opening needs y0 < y1");
+    const [scale, at] = [Math.SQRT2 / this.zone, this.straight(a, b)];
+    const share = C.div(C.sub(fresnel((y1 - at) * scale), fresnel((y0 - at) * scale)), [1, 1]);
+    const [re, im] = C.mul(cplx(this.whole.kernel(a, b)), share);
+    return { re, im };
+  }
+}
+export const paths = Object.freeze({
+  free: (opts) => new Free(opts),
+  kinked: (opts) => new Kinked(opts),
+  action({ x, dt, m = 1, V = null }) {
+    positive({ dt, m });
+    if (x.length < 2) throw new RangeError("a path needs at least two points");
+    if (V && V.length !== x.length) throw new RangeError(`V must have one value per point of the path (${x.length})`);
+    let out = 0;
+    for (let j = 1; j < x.length; j++) out += (m * (x[j] - x[j - 1]) ** 2) / (2 * dt) - (V ? (dt * (V[j] + V[j - 1])) / 2 : 0);
+    return out;
+  },
+  meanArrow({ kinks, spread }) {
+    if (!Number.isInteger(kinks) || kinks < 0) throw new RangeError(`kinks must be a whole number from 0, got ${kinks}`);
+    positive({ spread });
+    const size = Math.hypot(1, spread) ** (-kinks / 2);
+    const turn = (kinks / 2) * Math.atan(spread);
+    return { re: size * Math.cos(turn), im: size * Math.sin(turn) };
+  },
+});
+
+// --- two particles at a beam splitter -------------------------------------------------------------------------------------------
+function share(obj) {
+  for (const [k, v] of Object.entries(obj)) if (!(v >= 0 && v <= 1)) throw new RangeError(`${k} must lie in [0, 1], got ${v}`);
+}
+export const hom = Object.freeze({
+  overlap(delay, { sigma, detuning = 0, angle = 0, purity = 1 }) {
+    positive({ sigma, purity });
+    share({ purity });
+    return mapX(delay, (t) => purity * Math.cos(angle) ** 2 * Math.exp(-((purity * sigma * t) ** 2) - (detuning / sigma) ** 2 / 4));
+  },
+  probabilities(overlap, { reflectivity = 0.5, statistics = "bosons" } = {}) {
+    share({ overlap, reflectivity });
+    if (statistics !== "bosons" && statistics !== "fermions") throw new RangeError(`statistics must be "bosons" or "fermions", got ${statistics}`);
+    const s = statistics === "bosons" ? overlap : -overlap;
+    const [R, T] = [reflectivity, 1 - reflectivity];
+    return { coincidence: R * R + T * T - 2 * R * T * s, first: R * T * (1 + s), second: R * T * (1 + s) };
+  },
+  visibility(overlap, { reflectivity = 0.5 } = {}) {
+    share({ overlap, reflectivity });
+    const [R, T] = [reflectivity, 1 - reflectivity];
+    return (2 * R * T * overlap) / (R * R + T * T);
+  },
+  classical(overlap, { reflectivity = 0.5 } = {}) {
+    share({ overlap, reflectivity });
+    return 1 - 2 * reflectivity * (1 - reflectivity) * overlap;
+  },
+});
+
+// --- quantum reference frames ----------------------------------------------------------------------------------------------------
+function squareSide(psi) {
+  const n = Math.round(Math.sqrt(psi.re.length));
+  if (n * n !== psi.re.length || n < 2 || n % 2) throw new RangeError(`psi must be square with an even side, got ${psi.re.length} values`);
+  return n;
+}
+export const frames = Object.freeze({
+  change(psi) {
+    const p = asComplex(psi);
+    const n = squareSide(p);
+    const out = { re: new Float64Array(n * n), im: new Float64Array(n * n) };
+    for (let b = 0, q = 0; b < n; b++) {
+      for (let c = 0; c < n; c++, q++) {
+        // ψ(x_a = −c, x_b = b − c), with x_i = (i − n/2) dx.
+        const from = ((n - c) % n) * n + ((b - c + n / 2 + n) % n);
+        out.re[q] = p.re[from];
+        out.im[q] = p.im[from];
+      }
+    }
+    return out;
+  },
+  purity(psi) {
+    const p = asComplex(psi);
+    const n = squareSide(p);
+    let total = 0;
+    let sum = 0;
+    for (let i = 0; i < n; i++) {
+      for (let k = 0; k <= i; k++) {
+        let re = 0;
+        let im = 0;
+        for (let j = 0, u = i * n, v = k * n; j < n; j++, u++, v++) {
+          re += p.re[u] * p.re[v] + p.im[u] * p.im[v];
+          im += p.im[u] * p.re[v] - p.re[u] * p.im[v];
+        }
+        if (i === k) total += re;
+        sum += (i === k ? 1 : 2) * (re * re + im * im);
+      }
+    }
+    if (total === 0) throw new RangeError("the zero state has no purity");
+    return sum / (total * total);
+  },
+});
+
+// --- a lattice, and a force along it ------------------------------------------------------------------------------------------------
+const WAVES = 12; // plane waves k + 2πj/d with |j| up to this
+
+class Optical {
+  constructor({ depth, d = 1, m = 1, hbar = 1 }) {
+    positive({ d, m, hbar });
+    if (!(depth >= 0)) throw new RangeError(`depth must not be negative, got ${depth}`);
+    Object.assign(this, { depth, d, m, hbar, recoil: ((PI * hbar) / d) ** 2 / (2 * m) });
+    this._solved = new Map();
+    const edge = this.energy(PI / d, 0);
+    this.width = edge - this.energy(0, 0);
+    this.gap = this.energy(PI / d, 1) - edge;
+  }
+  potential(x) {
+    return mapX(x, (v) => this.depth * Math.sin((PI * v) / this.d) ** 2);
+  }
+  /** The lowest `count` energies and plane-wave amplitudes at one crystal momentum. */
+  _solve(k, count) {
+    const G = (2 * PI) / this.d;
+    const reduced = k - G * Math.floor(k / G + 0.5); // into −π/d ≤ k < π/d
+    let it = this._solved.get(reduced);
+    if (!it || it.energies.length < count) {
+      const q = Float64Array.from({ length: 2 * WAVES + 1 }, (_, j) => reduced + G * (j - WAVES));
+      it = { q, ...lowest(q.map((v) => (this.hbar * v) ** 2 / (2 * this.m) + this.depth / 2), this.depth / 4, count) };
+      if (this._solved.size > 4096) this._solved.clear();
+      this._solved.set(reduced, it);
+    }
+    return it;
+  }
+  #band(band) {
+    if (!Number.isInteger(band) || band < 0 || band > WAVES) throw new RangeError(`band must be a whole number from 0 to ${WAVES}, got ${band}`);
+  }
+  energy(k, band = 0) {
+    this.#band(band);
+    return mapX(k, (v) => this._solve(v, band + 1).energies[band]);
+  }
+  velocity(k, band = 0) {
+    this.#band(band);
+    return mapX(k, (v) => {
+      const { q, states } = this._solve(v, band + 1);
+      return (this.hbar / this.m) * q.reduce((s, p, j) => s + p * states[band][j] ** 2, 0);
+    });
+  }
+  blochPeriod(force) {
+    positive({ force: Math.abs(force) });
+    return (2 * PI * this.hbar) / (Math.abs(force) * this.d);
+  }
+  swing(force) {
+    positive({ force: Math.abs(force) });
+    return this.width / Math.abs(force);
+  }
+  zener(force) {
+    positive({ force: Math.abs(force) });
+    return Math.exp((-(this.gap ** 2) * this.m * this.d) / (4 * this.hbar ** 2 * Math.abs(force)));
+  }
+  /** Calls `visit(k, on)` for each crystal momentum r·dk of the grid, `on` listing where its plane waves sit on grid.k. */
+  #cells(grid, visit) {
+    if (grid.kind !== "periodic") throw new RangeError("lattice states need a periodic grid");
+    const M = Math.round(grid.length / this.d);
+    if (M < 1 || Math.abs(grid.length / this.d - M) > 1e-9 * M) throw new RangeError("the grid must hold a whole number of lattice periods");
+    for (let r = -Math.floor(M / 2); r < M - Math.floor(M / 2); r++) {
+      const on = [];
+      for (let j = 0; j <= 2 * WAVES; j++) {
+        const at = r + Math.floor(grid.n / 2) + M * (j - WAVES);
+        if (at >= 0 && at < grid.n) on.push([j, at]);
+      }
+      visit(r * grid.dk, on);
+    }
+  }
+  packet({ grid, x0 = 0, sigma = 1, k0 = 0, band = 0 }) {
+    positive({ sigma });
+    this.#band(band);
+    const G = (2 * PI) / this.d;
+    const phi = { re: new Float64Array(grid.n), im: new Float64Array(grid.n) };
+    this.#cells(grid, (k, on) => {
+      const u = k - k0 - G * Math.floor((k - k0) / G + 0.5);
+      const c = this._solve(k, band + 1).states[band];
+      const [re, im] = C.scale(C.expi(-k * x0), Math.exp(-((sigma * u) ** 2)));
+      for (const [j, at] of on) [phi.re[at], phi.im[at]] = [re * c[j], im * c[j]];
+    });
+    return grid.normalize(grid.fromK(phi));
+  }
+  populations(psi, grid, count = 3) {
+    if (!Number.isInteger(count) || count < 1 || count > WAVES + 1) throw new RangeError(`count must be a whole number from 1 to ${WAVES + 1}, got ${count}`);
+    const phi = grid.toK(psi);
+    const out = new Float64Array(count);
+    this.#cells(grid, (k, on) => {
+      const { states } = this._solve(k, count);
+      for (let b = 0; b < count; b++) {
+        let re = 0;
+        let im = 0;
+        for (const [j, at] of on) {
+          re += states[b][j] * phi.re[at];
+          im += states[b][j] * phi.im[at];
+        }
+        out[b] += (re * re + im * im) * grid.dk;
+      }
+    });
+    return out;
+  }
+}
+export const lattice = Object.freeze({ optical: (opts) => new Optical(opts) });
+
+// --- the quantum Zeno effect ------------------------------------------------------------------------------------------------------
+class Decay {
+  constructor({ rate, width, detuning = 0 }) {
+    positive({ rate, width });
+    Object.assign(this, { rate, width, detuning, golden: rate / (1 + (detuning / width) ** 2), zenoTime: Math.sqrt(2 / (rate * width)) });
+  }
+  amplitude(t) {
+    const mu = [this.width, -this.detuning];
+    const d = C.sqrt(C.sub(C.mul(mu, mu), [2 * this.rate * this.width, 0]));
+    // Written with e^{−(μ ∓ d)t/2}, which cannot overflow; near d = 0 the ratio sinh(z)/d goes over to t/2.
+    const up = C.exp(C.scale(C.sub(mu, d), -t / 2));
+    const down = C.exp(C.scale(C.add(mu, d), -t / 2));
+    const z = C.scale(d, t / 2);
+    const z2 = C.mul(z, z);
+    const ratio = C.abs2(z) < 1e-4
+      ? C.mul(C.scale(C.exp(C.scale(mu, -t / 2)), t / 2), C.add([1, 0], C.mul(C.scale(z2, 1 / 6), C.add([1, 0], C.scale(z2, 1 / 20)))))
+      : C.div(C.sub(up, down), C.scale(d, 2));
+    const [re, im] = C.add(C.scale(C.add(up, down), 0.5), C.mul(mu, ratio));
+    return { re, im };
+  }
+  survival(t) {
+    return mapX(t, (v) => C.abs2(cplx(this.amplitude(v))));
+  }
+  watched(t, n) {
+    positiveInt({ n });
+    return this.survival(t / n) ** n;
+  }
+  watchedRate(interval) {
+    positive({ interval });
+    return -Math.log(this.survival(interval)) / interval;
+  }
+}
+export const zeno = Object.freeze({
+  driven({ n, angle = PI }) {
+    positiveInt({ n });
+    return Math.cos(angle / (2 * n)) ** (2 * n);
+  },
+  population({ n, angle = PI }) {
+    positiveInt({ n });
+    return (1 + Math.cos(angle / n) ** n) / 2;
+  },
+  decay: (opts) => new Decay(opts),
 });
 
 export const version = "0.1.0";

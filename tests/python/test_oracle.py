@@ -5,6 +5,7 @@ import json
 import math
 import pathlib
 
+import numpy as np
 import pytest
 
 ROWS = list(csv.DictReader((pathlib.Path(__file__).resolve().parents[2] / "oracle" / "oracle.csv").open()))
@@ -109,6 +110,31 @@ def evaluate(qm, func, p):
             return getattr(qm.ghost, p["kind"])(p["delta"], p["spread"]).joint(p["plane"], p["first"], p["second"])
         case "ghost.image":
             return getattr(qm.ghost, p["kind"])(p["delta"], p["spread"]).image(p["plane"], p["rects"], p["x"], p["y"])[0, 0]
+        case "paths.kernel_re" | "paths.kernel_im":
+            v = qm.paths.free(p["t"], p["m"], p["hbar"]).kernel(p["a"], p["b"])
+            return v.real if func.endswith("re") else v.imag
+        case "paths.opening_re" | "paths.opening_im":
+            v = qm.paths.kinked(p["t1"], p["t2"], p["m"], p["hbar"]).opening(p["a"], p["b"], p["y0"], p["y1"])
+            return v.real if func.endswith("re") else v.imag
+        case "paths.mean_arrow_re" | "paths.mean_arrow_im":
+            v = qm.paths.mean_arrow(p["kinks"], p["spread"])
+            return v.real if func.endswith("re") else v.imag
+        case "hom.coincidence":
+            v = qm.hom.overlap(p["delay"], p["sigma"], p["detuning"], p["angle"])
+            return qm.hom.probabilities(v, p["reflectivity"], p["statistics"])["coincidence"]
+        case "hom.overlap":
+            return qm.hom.overlap(p["delay"], p["sigma"], p["detuning"], purity=p["purity"])
+        case "hom.classical":
+            return qm.hom.classical(p["overlap"], p["reflectivity"])
+        case "frames.change" | "frames.purity":
+            v = qm.frames.change(np.array(p["re"]) + 1j * np.array(p["im"]))
+            return qm.frames.purity(v) if func.endswith("purity") else v[tuple(p["at"])].real
+        case "lattice.energy":
+            return qm.lattice.optical(p["depth"], p["d"], p["m"], p["hbar"]).energy(p["k"], p["band"])
+        case "zeno.driven" | "zeno.population":
+            return getattr(qm.zeno, func[5:])(p["n"], p["angle"])
+        case "zeno.watched":
+            return qm.zeno.decay(p["rate"], p["width"], p["detuning"]).watched(p["t"], p["n"])
     raise KeyError(func)
 
 
@@ -123,5 +149,6 @@ def test_oracle(qm, row):
 def test_every_function_is_covered():
     assert {r["func"].split(".")[0] for r in ROWS} >= {"infinite", "finite", "barrier", "well", "step", "piecewise",
                                                         "gaussian", "box", "superpose", "units", "cat",
-                                                        "hydrogen", "qubit", "bell", "eraser", "ghost"}
+                                                        "hydrogen", "qubit", "bell", "eraser", "ghost", "paths",
+                                                        "hom", "frames", "lattice", "zeno"}
     assert not math.isnan(len(ROWS))

@@ -748,3 +748,196 @@ def test_ghost_directions_and_errors(qm):
                  lambda: s.click("position", [[1, 0, 0, 1]]), lambda: s.image("position", [[0, 1, 0]], 0.0, 0.0)):
         with pytest.raises(ValueError):
             call()
+
+
+# --- paths --------------------------------------------------------------------------------------------------------------------
+def test_paths_add_up_to_the_propagator(qm):
+    k = qm.paths.kinked(0.8, 1.7, 1.2, 0.4)
+    a, b = 0.3, -0.9
+    want = k.whole.kernel(a, b)
+    assert abs(k.opening(a, b, -math.inf, math.inf) - want) < 1e-13 * abs(want)
+    # Arrows on a grid of kinks, faded out softly far from the straight path. A sharp end leaves an error that dies only as 1/reach.
+    at = k.straight(a, b)
+    errors = []
+    for reach in (6, 12, 24):
+        y = at + k.zone * np.arange(-reach, reach, 0.004)
+        fade = np.cos(math.pi * (y - at) / (2 * reach * k.zone)) ** 2
+        errors.append(abs(np.sum(k.arrow(a, y, b) * fade) * 0.004 * k.zone / want - 1))
+        sharp = abs(k.opening(a, b, at - reach * k.zone, at + reach * k.zone) / want - 1)
+        assert 0.15 / reach < sharp < 0.35 / reach
+    assert errors[2] < 1e-3 and errors[0] > 3 * errors[1] > 9 * errors[2]
+    # Two openings are the sum of two, and the straight path has the least action.
+    parts = k.opening(a, b, -2, 0.1) + k.opening(a, b, 0.1, 3)
+    assert abs(parts - k.opening(a, b, -2, 3)) < 1e-14
+    assert k.action(a, at, b) == pytest.approx(k.whole.action(a, b), rel=1e-14) and k.action(a, at + k.zone, b) == pytest.approx(k.whole.action(a, b) + math.pi * 0.4)
+
+
+def test_random_paths_average_to_the_closed_form(qm):
+    kinks, spread, hbar, m, dt = 5, 0.7, 0.3, 1.4, 0.2
+    r = np.random.default_rng(11)
+    t = np.arange(kinks + 2) * dt
+    straight = 0.4 + (1.1 - 0.4) * t / t[-1]
+    total = 0
+    N = 4000
+    for _ in range(N):
+        walk = np.concatenate([[0], np.cumsum(r.normal(size=kinks + 1))]) * math.sqrt(hbar * spread * dt / m)
+        x = straight + walk - walk[-1] * t / t[-1]
+        extra = qm.paths.action(x, dt, m) - qm.paths.action(straight, dt, m)
+        assert extra >= 0
+        total += np.exp(1j * extra / hbar)
+    assert abs(total / N - qm.paths.mean_arrow(kinks, spread)) < 4 / math.sqrt(N)
+
+
+def test_action_of_a_fine_zigzag_in_a_spring(qm):
+    omega, T, n = 1.3, 0.9, 2000
+    t = np.linspace(0, T, n + 1)
+    x = (0.5 * np.sin(omega * (T - t)) - 0.8 * np.sin(omega * t)) / math.sin(omega * T)
+    want = omega / (2 * math.sin(omega * T)) * ((0.5**2 + 0.8**2) * math.cos(omega * T) + 2 * 0.5 * 0.8)
+    assert qm.paths.action(x, T / n, V=omega**2 * x**2 / 2) == pytest.approx(want, rel=1e-6)
+
+
+# --- two particles at a beam splitter -----------------------------------------------------------------------------------------
+@FAST
+@given(st.floats(0, 1), st.floats(0, 1))
+def test_beam_splitter_outcomes(qm, overlap, R):
+    for statistics in ("bosons", "fermions"):
+        p = qm.hom.probabilities(overlap, R, statistics)
+        assert min(p.values()) >= -1e-15 and math.isclose(sum(p.values()), 1, rel_tol=1e-14)
+    p, plain = (qm.hom.probabilities(o, R)["coincidence"] for o in (overlap, 0))
+    assert math.isclose(p, plain * (1 - qm.hom.visibility(overlap, R)), abs_tol=1e-14)
+    # Pulses with a random phase never dip below a half.
+    assert 0.5 <= qm.hom.classical(overlap, R) <= 1
+
+
+def test_the_dip_is_as_deep_as_the_photons_are_alike(qm):
+    h = qm.hom
+    assert h.probabilities(h.overlap(0, 2.0))["coincidence"] == 0
+    assert h.probabilities(1, statistics="fermions")["coincidence"] == 1
+    assert h.visibility(h.overlap(0, 1.0, purity=0.6)) == pytest.approx(0.6)
+    assert h.visibility(h.overlap(0, 1.0, angle=math.pi / 3)) == pytest.approx(0.25)
+    assert h.classical(1) == 0.5
+    # A less pure photon of the same colour is longer, so its dip is wider as well as shallower.
+    assert h.overlap(1.0, 1.0, purity=0.5) / 0.5 == pytest.approx(h.overlap(0.5, 1.0))
+    for call in (lambda: h.overlap(0, 0), lambda: h.overlap(0, 1, purity=1.2), lambda: h.probabilities(1.1), lambda: h.probabilities(1, 2),
+                 lambda: h.probabilities(1, 0.5, "anyons"), lambda: h.visibility(-0.1), lambda: h.classical(0.5, -1)):
+        with pytest.raises(ValueError):
+            call()
+
+
+# --- quantum reference frames ---------------------------------------------------------------------------------------------------
+def _spread(psi, dx, distance):
+    """How likely each value of an integer combination of the two positions is."""
+    n = psi.shape[0]
+    i, j = np.meshgrid(np.arange(n) - n // 2, np.arange(n) - n // 2, indexing="ij")
+    return np.bincount((distance(i, j) % n).ravel(), (abs(psi) ** 2).ravel(), n)
+
+
+def test_jumping_between_frames(qm):
+    r = np.random.default_rng(2)
+    n = 32
+    psi = r.normal(size=(n, n)) + 1j * r.normal(size=(n, n))
+    seen = qm.frames.change(psi)
+    assert math.isclose(np.sum(abs(seen) ** 2), np.sum(abs(psi) ** 2), rel_tol=1e-13)
+    # From the lab to A, on to B, and back to the lab.
+    assert np.array_equal(qm.frames.change(qm.frames.change(seen)), psi)
+    # Every distance is as likely in one frame as in the other: B from A, and A from the lab.
+    assert np.allclose(_spread(psi, 1, lambda a, b: b - a), _spread(seen, 1, lambda b, c: b), rtol=1e-12)
+    assert np.allclose(_spread(psi, 1, lambda a, b: a), _spread(seen, 1, lambda b, c: -c), rtol=1e-12)
+    assert np.allclose(_spread(psi, 1, lambda a, b: b), _spread(seen, 1, lambda b, c: b - c), rtol=1e-12)
+
+
+def test_superposition_and_entanglement_trade_places(qm):
+    g = qm.Grid2D.periodic(128, 16.0)
+    lump = lambda at: qm.packets.free_gaussian(0.3, at).psi(g.x)
+    # A in two places and B in one: no entanglement in the lab, and B entangled with the lab as seen from A.
+    psi = g.normalize(g.product(lump(-2) + lump(2), lump(1)))
+    seen = qm.frames.change(psi)
+    assert qm.frames.purity(psi) == pytest.approx(1, rel=1e-12)
+    assert qm.frames.purity(seen) < 0.5
+    # A and B in two places together: entangled in the lab. A finds B in one place, and only the lab in two.
+    sharp = np.zeros((128, 128))
+    sharp[64 - 16, 64 - 8] = sharp[64 + 16, 64 + 24] = 1
+    assert qm.frames.purity(sharp) == pytest.approx(0.5)
+    seen = qm.frames.change(sharp)
+    assert qm.frames.purity(seen) == pytest.approx(1)
+    assert seen[64 + 8, 64 + 16] == seen[64 + 8, 64 - 16] == 1
+    for bad in (np.ones((3, 3)), np.ones((4, 6)), np.zeros((4, 4))):
+        with pytest.raises(ValueError):
+            qm.frames.purity(bad)
+
+
+# --- a lattice, and a force along it ----------------------------------------------------------------------------------------------
+def test_lattice_bands(qm):
+    free, deep = qm.lattice.optical(0.0), qm.lattice.optical(30 * math.pi**2 / 2)
+    k = np.linspace(-3, 3, 13)
+    assert np.allclose(free.energy(k), k**2 / 2, rtol=1e-12, atol=1e-12) and free.gap < 1e-12
+    # Deep wells are nearly springs, and nearly flat bands.
+    assert deep.energy(0.0) == pytest.approx(math.sqrt(30) * deep.recoil, rel=0.06) and deep.width < 1e-2 * deep.recoil
+    l = qm.lattice.optical(12.0, 1.3, 0.8, 1.1)
+    h = 1e-5
+    for band in (0, 1):
+        slope = (l.energy(0.9 + h, band) - l.energy(0.9 - h, band)) / (2 * h)
+        assert l.velocity(0.9, band) == pytest.approx(slope / 1.1, rel=1e-7)
+        assert l.energy(0.9, band) == pytest.approx(l.energy(0.9 + 4 * math.pi / 1.3, band), rel=1e-12)
+    g = qm.Grid.periodic(1024, 64 * 1.3)
+    for band in (0, 1):
+        psi = l.packet(g, 1.3 * 4, 3.0, 0.2, band)
+        assert g.norm(psi) == pytest.approx(1) and l.populations(psi, g, 3)[band] == pytest.approx(1, abs=1e-12)
+    m = g.moments(l.packet(g, 1.3 * 4, 3.0))
+    assert m["mean"] == pytest.approx(5.2, abs=1e-9) and m["sigma"] == pytest.approx(3.0, rel=0.02)
+
+
+@pytest.mark.parametrize("push", [0.1, 0.3, 1.0])
+def test_bloch_oscillation_and_zener_tunnelling(qm, push):
+    """A wave packet carried by the full Schrödinger equation, against the band's own predictions."""
+    l = qm.lattice.optical(math.pi**2)
+    force = push * l.gap**2 / 4
+    period, n = l.bloch_period(force), 1500
+    g = qm.Grid.periodic(2048, 128.0)
+    psi = l.packet(g, 0.0, 3.0)
+    s = qm.evolve1d.split_step(g, l.potential(g.x) - force * g.x, period / n)
+    half = s.step(psi, n // 2)
+    end = s.step(half, n // 2)
+    lost = 1 - l.populations(end, g, 1)[0]
+    assert lost == pytest.approx(l.zener(force), abs=0.004)
+    if push == 0.1:   # hardly anything tunnels, so it swings out by width/force and comes back
+        assert g.moments(half)["mean"] == pytest.approx(l.swing(force), rel=0.05)
+        assert abs(g.moments(end)["mean"]) < 0.02 * l.swing(force)
+
+
+def test_lattice_errors(qm):
+    l, g = qm.lattice.optical(5.0), qm.Grid.periodic(64, 8.0)
+    for call in (lambda: qm.lattice.optical(-1), lambda: qm.lattice.optical(1, 0), lambda: l.energy(0.0, -1), lambda: l.energy(0.0, 13), lambda: l.zener(0),
+                 lambda: l.packet(qm.Grid.periodic(64, 8.5)), lambda: l.packet(qm.Grid.dirichlet(64, 0, 8)), lambda: l.packet(g, 0, 0), lambda: l.populations(np.ones(64), g, 0)):
+        with pytest.raises(ValueError):
+            call()
+
+
+# --- the quantum Zeno effect -------------------------------------------------------------------------------------------------------
+def test_watching_a_driven_atom(qm):
+    z = qm.zeno
+    assert z.driven(1) == pytest.approx(0, abs=1e-15) and z.population(1) == pytest.approx(0, abs=1e-15)
+    for n in (2, 5, 64, 10**6):
+        assert z.driven(n) == pytest.approx(math.cos(math.pi / (2 * n)) ** (2 * n), rel=1e-9)
+        assert z.driven(n) == pytest.approx(math.exp(-(math.pi**2) / (4 * n)), rel=1.1 / n)   # 1 − π²/4n for many looks
+        assert z.population(n) >= z.driven(n) - 1e-9   # some leave and come back
+
+
+def test_watching_a_decay(qm):
+    # Slow looks change nothing; looks inside the memory of the band slow the decay in proportion to their spacing.
+    d = qm.zeno.decay(1.0, 200.0)
+    assert d.watched(2.0, 10) == pytest.approx(d.survival(2.0), rel=0.06) and d.survival(2.0) == pytest.approx(math.exp(-2), rel=0.02)
+    t = 1e-3 / 200
+    assert d.watched_rate(t) == pytest.approx(200 * t / 2, rel=1e-2)
+    assert 1 - d.survival(t) == pytest.approx((t / d.zeno_time) ** 2, rel=1e-2)
+    # Off resonance, looking at the right pace speeds the decay up.
+    off = qm.zeno.decay(0.2, 1.0, 5.0)
+    assert off.watched_rate(0.4) > 3 * off.golden > 0 and off.watched_rate(1e-3) < off.golden
+    # Critical damping, where the two rates of the closed form meet.
+    c = qm.zeno.decay(0.5, 1.0)
+    assert c.amplitude(3.0) == pytest.approx(math.exp(-1.5) * 2.5, rel=1e-12)
+    assert qm.zeno.decay(0.5 * (1 + 1e-9), 1.0).amplitude(3.0) == pytest.approx(c.amplitude(3.0), rel=1e-8)
+    for call in (lambda: qm.zeno.driven(0), lambda: qm.zeno.population(1.5), lambda: qm.zeno.decay(0, 1), lambda: qm.zeno.decay(1, -1),
+                 lambda: d.watched(1, 0), lambda: d.watched_rate(0)):
+        with pytest.raises(ValueError):
+            call()

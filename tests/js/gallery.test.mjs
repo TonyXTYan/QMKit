@@ -12,12 +12,13 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { $, all, clock, frames, go, heard, observers, parse, past, run, settle } from "./page.mjs";
+import { demos } from "../../demos/all.js";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
 
 parse(readFileSync(join(root, "demos/index.html"), "utf8"));
 
-const NAMES = ["tunnelling", "double-slit", "aharonov-bohm", "carpet", "cat", "hydrogen", "bloch", "bell", "eraser", "ghost"];
+const NAMES = demos.map((demo) => demo.name);
 const opened = () => NAMES.filter((name) => !$(`demo-${name}`).hidden);
 const section = (name) => $(`demo-${name}`);
 /** The parts of a demo's panel, by what they say. */
@@ -317,7 +318,7 @@ test("each tab shows its own demo and notes, and Back goes to the one before", a
     assert.ok(notes.length && notes.every((e) => e.dataset.for === name && e.textContent.length > 40));
   }
   go(past.pop(), false);
-  assert.deepEqual(opened(), ["eraser"]);
+  assert.deepEqual(opened(), [NAMES.at(-2)]);
   go("#nowhere");
   assert.deepEqual(opened(), ["tunnelling"], "an address that is no demo's opens the first");
 });
@@ -326,7 +327,7 @@ test("the arrow keys move along the tabs, round the ends, and leave no steps for
   const steps = past.length;
   const press = (key, more) => document.activeElement.fire("keydown", { key, ...more });
   $("tab-tunnelling").focus();
-  const visited = [["ArrowRight", "double-slit"], ["ArrowLeft", "tunnelling"], ["ArrowLeft", "ghost"], ["ArrowRight", "tunnelling"], ["End", "ghost"], ["Home", "tunnelling"]];
+  const visited = [["ArrowRight", NAMES[1]], ["ArrowLeft", "tunnelling"], ["ArrowLeft", NAMES.at(-1)], ["ArrowRight", "tunnelling"], ["End", NAMES.at(-1)], ["Home", "tunnelling"]];
   for (const [key, name] of visited) {
     assert.ok(press(key).stopped);
     assert.deepEqual(opened(), [name]);
@@ -349,6 +350,11 @@ test("changing tabs far down a demo goes up to the top of the next, and not abov
 
 test("going round every tab again and again builds nothing twice, runs one demo at a time and frees the others' canvases", async () => {
   const made = () => [observers.length, all().length, heard.hashchange.length];
+  for (const name of NAMES) { // once round first, as a heavy demo has no figures until its first frame is back
+    $(`tab-${name}`).click();
+    settle([section(name)]);
+    await run(2);
+  }
   const was = made();
   assert.equal(was[0], NAMES.length);
   for (let round = 0; round < 6; round++) {

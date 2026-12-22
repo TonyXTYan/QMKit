@@ -103,6 +103,24 @@ function evaluate(qm, func, p) {
     case "eraser.minus": return qm.eraser.slits(p).joint(p.x, p)[func.slice(7)];
     case "ghost.joint": return qm.ghost[p.kind](p).joint(p.plane, p.first, p.second);
     case "ghost.image": return qm.ghost[p.kind](p).image(p.plane, p.rects, [p.x], [p.y])[0];
+    case "paths.kernel_re":
+    case "paths.kernel_im": return qm.paths.free(p).kernel(p.a, p.b)[func.slice(-2)];
+    case "paths.opening_re":
+    case "paths.opening_im": return qm.paths.kinked(p).opening(p.a, p.b, p.y0, p.y1)[func.slice(-2)];
+    case "paths.mean_arrow_re":
+    case "paths.mean_arrow_im": return qm.paths.meanArrow(p)[func.slice(-2)];
+    case "hom.coincidence": return qm.hom.probabilities(qm.hom.overlap(p.delay, p), p).coincidence;
+    case "hom.overlap": return qm.hom.overlap(p.delay, p);
+    case "hom.classical": return qm.hom.classical(p.overlap, p);
+    case "frames.change":
+    case "frames.purity": {
+      const seen = qm.frames.change({ re: p.re.flat(), im: p.im.flat() });
+      return func === "frames.purity" ? qm.frames.purity(seen) : seen.re[p.at[0] * p.re.length + p.at[1]];
+    }
+    case "lattice.energy": return qm.lattice.optical(p).energy(p.k, p.band);
+    case "zeno.driven": return qm.zeno.driven(p);
+    case "zeno.population": return qm.zeno.population(p);
+    case "zeno.watched": return qm.zeno.decay(p).watched(p.t, p.n);
     case "gaussian.sigma": return qm.packets.freeGaussian({ sigma0: p.sigma0, ...mh }).sigma(p.t);
     case "gaussian.psi_re":
     case "gaussian.psi_im": {
@@ -536,6 +554,60 @@ for (const name of wanted) {
     assert.throws(() => qm.ghost.classical({ delta: 3, spread: 1 }), RangeError);
   });
 
+  test(`${name}: paths, two photons and quantum reference frames`, () => {
+    const k = qm.paths.kinked({ t1: 0.8, t2: 1.7, m: 1.2, hbar: 0.4 });
+    const want = k.whole.kernel(0.3, -0.9);
+    const all = k.opening(0.3, -0.9, -Infinity, Infinity);
+    assert.ok(close(all.re, want.re, 0, 1e-14) && close(all.im, want.im, 0, 1e-14));
+    assert.ok(close(k.action(0.3, k.straight(0.3, -0.9) + k.zone, -0.9), k.whole.action(0.3, -0.9) + Math.PI * 0.4, 1e-13));
+    // A sum of arrows across an opening is its closed form.
+    const y = Float64Array.from({ length: 4000 }, (_, i) => -0.5 + (i + 0.5) / 2000);
+    const sum = k.arrow(0.3, y, -0.9).re.reduce((s, v) => s + v / 2000, 0);
+    assert.ok(close(sum, k.opening(0.3, -0.9, -0.5, 1.5).re, 1e-5));
+    assert.ok(close(qm.paths.action({ x: [0, 1, 0.5], dt: 0.5, m: 2, V: [1, 2, 3] }), 2 * 1.25 - 0.5 * (1.5 + 2.5), 1e-14));
+    const { hom, frames } = qm;
+    assert.equal(hom.probabilities(1).coincidence, 0);
+    assert.equal(hom.probabilities(1, { statistics: "fermions" }).coincidence, 1);
+    assert.equal(hom.classical(1), 0.5);
+    assert.ok(close(hom.visibility(0.6, { reflectivity: 0.3 }), 1 - hom.probabilities(0.6, { reflectivity: 0.3 }).coincidence / hom.probabilities(0, { reflectivity: 0.3 }).coincidence, 1e-13));
+    const n = 16;
+    const psi = { re: Float64Array.from({ length: n * n }, (_, i) => Math.sin(i * i)), im: Float64Array.from({ length: n * n }, (_, i) => Math.cos(3 * i)) };
+    assert.deepEqual(frames.change(frames.change(frames.change(psi))), psi);
+    const two = new Float64Array(n * n); // A at −2 or 2, B at 1
+    two[6 * n + 9] = two[10 * n + 9] = 1;
+    const seen = frames.change(two);
+    assert.ok(close(frames.purity(two), 1, 1e-14) && close(frames.purity(seen), 0.5, 1e-14));
+    assert.ok(seen.re[11 * n + 10] === 1 && seen.re[7 * n + 6] === 1);
+    for (const f of [() => qm.paths.kinked({ t1: 0, t2: 1 }), () => k.opening(0, 0, 1, 1), () => qm.paths.action({ x: [1], dt: 1 }), () => qm.paths.action({ x: [1, 2], dt: 1, V: [1] }),
+      () => qm.paths.meanArrow({ kinks: -1, spread: 1 }), () => hom.overlap(0, { sigma: 0 }), () => hom.probabilities(1.2), () => hom.probabilities(1, { statistics: "anyons" }),
+      () => frames.change([1, 2, 3]), () => frames.purity(new Float64Array(9)), () => frames.purity(new Float64Array(16))]) assert.throws(f, RangeError);
+  });
+
+  test(`${name}: Bloch oscillation, Zener tunnelling and the Zeno effect`, () => {
+    const PI = Math.PI;
+    const l = qm.lattice.optical({ depth: PI * PI });
+    const force = (0.25 * l.gap ** 2) / 4;
+    const grid = qm.Grid.periodic({ n: 1024, length: 64 });
+    const psi = l.packet({ grid, sigma: 2.5 });
+    assert.ok(close(l.populations(psi, grid)[0], 1, 1e-12));
+    const V = l.potential(grid.x).map((v, i) => v - force * grid.x[i]);
+    const step = qm.evolve1d.splitStep({ grid, V, dt: l.blochPeriod(force) / 1200 });
+    const half = step.step(psi, 600);
+    const end = step.step(half, 600);
+    assert.ok(close(grid.moments(half).mean, l.swing(force), 0.06));
+    assert.ok(close(1 - l.populations(end, grid, 1)[0], l.zener(force), 0, 0.004));
+    const h = 1e-5;
+    assert.ok(close(l.velocity(0.9, 1), (l.energy(0.9 + h, 1) - l.energy(0.9 - h, 1)) / (2 * h), 1e-7));
+    const { zeno } = qm;
+    assert.ok(zeno.driven({ n: 1 }) < 1e-30 && close(zeno.driven({ n: 1000 }), Math.exp((-PI * PI) / 4000), 1e-6));
+    assert.ok(close(zeno.population({ n: 3, angle: PI }), (1 + 0.5 ** 3) / 2, 1e-14));
+    const d = zeno.decay({ rate: 1, width: 200 });
+    assert.ok(close(d.watchedRate(5e-6), 100 * 5e-6, 1e-2) && close(d.survival(2), Math.exp(-2), 0.02));
+    assert.ok(close(zeno.decay({ rate: 0.5, width: 1 }).amplitude(3).re, 2.5 * Math.exp(-1.5), 1e-12));
+    for (const f of [() => qm.lattice.optical({ depth: -1 }), () => l.energy(0, 13), () => l.zener(0), () => l.packet({ grid: qm.Grid.periodic({ n: 64, length: 8.5 }) }),
+      () => l.populations(psi, grid, 0), () => zeno.driven({ n: 0 }), () => zeno.decay({ rate: 0, width: 1 }), () => d.watchedRate(0)]) assert.throws(f, RangeError);
+  });
+
   test(`${name}: what the 2D mask absorbs is counted exactly`, () => {
     const g = qm.Grid2D.periodic({ n: 64, length: 24 });
     const mask = qm.evolve2d.absorbingMask({ grid: g, width: [6, 4] });
@@ -643,6 +715,28 @@ if (loaded["qmkit.js"] && loaded.wasm) {
       ];
     });
     a.forEach((v, i) => near(v, b[i], 1e-11, 1e-12));
+  });
+
+  test("qmkit.js and wasm agree on paths, photons, frames, the lattice and Zeno", () => {
+    const [a, b] = [js, rs].map((qm) => {
+      const x = [-1.3, 0, 0.2, 2.9];
+      const k = qm.paths.kinked({ t1: 0.7, t2: 1.9, m: 1.2, hbar: 0.3 });
+      const l = qm.lattice.optical({ depth: 9, d: 1.3, m: 0.8, hbar: 1.1 });
+      const d = qm.zeno.decay({ rate: 0.7, width: 1.4, detuning: 2 });
+      const g = qm.Grid.periodic({ n: 256, length: 32 * 1.3 });
+      const p = l.packet({ grid: g, x0: 1.3, sigma: 2, k0: 0.4, band: 1 });
+      const psi = { re: Float64Array.from({ length: 64 }, (_, i) => Math.sin(i * i)), im: Float64Array.from({ length: 64 }, (_, i) => Math.cos(3 * i)) };
+      const both = (z) => (z.re.length ? [...z.re, ...z.im] : [z.re, z.im]);
+      return [
+        both(k.arrow(0.2, x, -0.5)), k.action(0.2, x, -0.5), both(k.whole.kernel(0.2, x)), both(k.opening(0.2, -0.5, -9, 9)), [k.zone, k.straight(0.2, -0.5), k.action(0.1, 0.2, 0.3)],
+        both(k.opening(0.2, -0.5, -Infinity, 0.3)), both(qm.paths.meanArrow({ kinks: 5, spread: 0.7 })), [qm.paths.action({ x, dt: 0.1, m: 2, V: x })],
+        qm.hom.overlap(x, { sigma: 1.3, detuning: 0.5, angle: 0.2, purity: 0.7 }), Object.values(qm.hom.probabilities(0.7, { reflectivity: 0.3, statistics: "fermions" })),
+        both(qm.frames.change(psi)), [qm.frames.purity(psi), qm.hom.visibility(0.4), qm.hom.classical(0.4)],
+        l.energy(x, 2), l.velocity(x, 1), l.potential(x), [l.recoil, l.width, l.gap, l.blochPeriod(-2), l.swing(2), l.zener(2), l.energy(0.3)], both(p), l.populations(p, g, 4),
+        d.survival(x.map(Math.abs)), [d.watched(3, 7), d.watchedRate(0.5), d.golden, d.zenoTime, d.survival(1)], both(d.amplitude(0.4)),
+      ];
+    });
+    a.forEach((v, i) => near(v, b[i], 1e-10, 1e-11));
   });
 
   test("qmkit.js and wasm agree in 2D", () => {
