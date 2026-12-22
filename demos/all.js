@@ -3,6 +3,7 @@
 import bell from "./bell.js";
 import blochOscillations from "./bloch-oscillations.js";
 import bloch from "./bloch.js";
+import bowling from "./bowling.js";
 import carpet from "./carpet.js";
 import cat from "./cat.js";
 import eraser from "./eraser.js";
@@ -12,11 +13,13 @@ import hydrogen from "./hydrogen.js";
 import pathIntegral from "./path-integral.js";
 import referenceFrames from "./reference-frames.js";
 import { aharonovBohm, doubleSlit } from "./slits.js";
+import sandbox from "./sandbox.js";
 import tunnelling from "./tunnelling.js";
 import zeno from "./zeno.js";
 
 export const demos = [
   tunnelling, doubleSlit, pathIntegral, aharonovBohm, carpet, blochOscillations, cat, hydrogen,
   bloch, zeno, bell, eraser, ghost, hongOuMandel, referenceFrames,
+  sandbox, bowling,
 ];
 export const find = (name) => demos.find((demo) => demo.name === name);

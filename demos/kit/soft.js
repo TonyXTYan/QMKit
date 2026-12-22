@@ -2,7 +2,7 @@
 // JavaScript, for stills. A second or two for each, and the same picture as on the screen.
 
 import { phaseColour } from "./colour.js";
-import { camera, glass, looks, MESH, project } from "./surface.js";
+import { camera, glass, looks, MESH, project, turnedBody } from "./surface.js";
 import { Cloud, GAIN } from "./volume.js";
 
 const encode = (v) => 255 * (v <= 0.0031308 ? 12.92 * Math.max(v, 0) : 1.055 * Math.min(v, 1) ** (1 / 2.4) - 0.055);
@@ -144,8 +144,15 @@ export function softSurface(out, { width, height, view, relief, gain, look = loo
       }
     }
   };
-  for (const { outline, height: h, light: own = 0.1 } of solids) {
+  for (const { outline, height: h, light: own = 0.1, ...body } of solids) {
     const tint = glass(look, own);
+    if (body.lathe) {
+      const { faces, rims } = turnedBody(body);
+      const point = (a, i) => a.slice(3 * i, 3 * i + 3);
+      for (let i = 0; i < faces.length / 3; i += 3) face([point(faces, i), point(faces, i + 1), point(faces, i + 2)], tint, own);
+      for (let i = 0; i < rims.length / 3; i += 2) edge(point(rims, i), point(rims, i + 1), look.rim, 0.55);
+      continue;
+    }
     const n = outline.length;
     face(outline.map((p) => [...p, h]), tint, own);
     outline.forEach((p, i) => {

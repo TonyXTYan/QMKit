@@ -15,6 +15,11 @@ import { Cloud } from "./volume.js";
  *   low, high  how far it tips
  *   above      true if it also has a view from straight above; `home` then gives the turn there too, as `above`
  *   touch      (x, y, state) => a time to go to, or null, for a press or a drag at that place
+ *   hand       what a hand can do on it: functions `down`, `move`, `up`, `cancel`, `over` (no button pressed) and `leave`, each
+ *              called with a point { x, y, touch } in the picture, and `key` with a key's name. Then come the state, with `floor(x, y)`
+ *              for the place on the floor of a 3D picture, and the view, to `act` on or `set`. What they return false for goes on to
+ *              turn the view as usual. `scroll: true` leaves a finger's up and down strokes to the page. What a hand is in the middle
+ *              of belongs in `state.keep`, where `draw` finds it
  *   dense      the most pixels it is drawn with for each point, 2 by default
  */
 
@@ -106,7 +111,18 @@ export const surface = (scene, { cut, lines, signed, ...more }) => ({
       again,
     });
     let [on, data, solids, screen] = [];
+    let seen = null; // the camera of the last picture
     return {
+      /** The point of the floor under a point of the picture, given as shares of its width and height. */
+      floor(u, v) {
+        if (g.flat) {
+          const [a, b, c, d, e, f] = g.made?.at ?? [];
+          const [x, y] = [u * element.width - e, v * element.height - f];
+          return a === undefined ? null : [(d * x - c * y) / (a * d - b * c), (a * y - b * x) / (a * d - b * c)];
+        }
+        return seen && onFloor(seen, 2 * u - 1, 1 - 2 * v);
+      },
+      get at() { return g.made?.at; },
       get flat() { return g.flat; },
       get failed() { return g.failed; },
       draw(state) {
@@ -130,6 +146,7 @@ export const surface = (scene, { cut, lines, signed, ...more }) => ({
           return (s.pins ?? []).map(({ text, at: [x, y] }) => ({ text, at: [(m[0] * x + m[2] * y + m[4]) / width, (m[1] * x + m[3] * y + m[5]) / height] }));
         }
         const { view, relief } = eye(s, state);
+        seen = view.matrix;
         g.made.draw({ width, height, view, relief, gain: s.gain, dotSize, look });
         return pinned(s.pins, view.matrix);
       },
@@ -153,6 +170,14 @@ export const surface = (scene, { cut, lines, signed, ...more }) => ({
 });
 function eye(s, { angle: { yaw, pitch, flat }, w, h }) {
   return { view: fit(s.corners(1 - flat), { yaw, pitch, aspect: w / h }), relief: s.relief * (1 - flat) };
+}
+/** Where the line of sight through (u, v), each from −1 to 1, meets the floor. Null where it does not. */
+export function onFloor(m, u, v) {
+  const [a, b, e] = [m[0] - u * m[3], m[4] - u * m[7], u * m[15] - m[12]];
+  const [c, d, f] = [m[1] - v * m[3], m[5] - v * m[7], v * m[15] - m[13]];
+  const det = a * d - b * c;
+  const at = [(e * d - b * f) / det, (a * f - e * c) / det];
+  return Math.abs(det) > 1e-12 && m[3] * at[0] + m[7] * at[1] + m[15] > 0 ? at : null;
 }
 const pinned = (pins = [], matrix) => pins.map(({ text, at }) => {
   const [x, y] = project(matrix, at);

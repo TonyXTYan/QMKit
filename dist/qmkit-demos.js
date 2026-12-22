@@ -2783,6 +2783,31 @@ function fit(points, { yaw, pitch, aspect, margin = 0.94 }) {
 /** Glass that carries light of its own, as a coil with a current does, is brighter. */
 const glass = (look, light) => [look.glass[0] + light / 4, look.glass[1] + light / 4, look.glass[2]];
 
+/**
+ * A body of revolution as triangles and lines: `lathe` is its outline, [[radius, height], …] from the bottom up, and it stands at
+ * `at`. `lean` tips it over the edge of its foot, from 0 upright to π/2 lying down, in the direction `toward`.
+ */
+function turnedBody({ lathe, at: [x, y], lean = 0, toward = 0, sides = 14, rings = [] }) {
+  const foot = lathe[0][0];
+  const [c, s, ct, st] = [Math.cos(lean), Math.sin(lean), Math.cos(toward), Math.sin(toward)];
+  const place = (r, h, k) => {
+    const a = (2 * Math.PI * k) / sides;
+    const [u, v] = [r * Math.cos(a) - foot, r * Math.sin(a)];
+    const along = foot + u * c + h * s;
+    return [x + along * ct - v * st, y + along * st + v * ct, Math.max(h * c - u * s, 0)];
+  };
+  const faces = [];
+  const rims = [];
+  for (let i = 0; i + 1 < lathe.length; i++) {
+    for (let k = 0; k < sides; k++) {
+      const [p, q, r, t] = [place(...lathe[i], k), place(...lathe[i], k + 1), place(...lathe[i + 1], k + 1), place(...lathe[i + 1], k)];
+      faces.push(...p, ...q, ...r, ...p, ...r, ...t);
+    }
+  }
+  for (const i of rings) for (let k = 0; k < sides; k++) rims.push(...place(...lathe[i], k), ...place(...lathe[i], k + 1));
+  return { faces, rims };
+}
+
 // --- the surface --------------------------------------------------------------------------------------------------------------
 class Surface {
   /**
@@ -2822,13 +2847,25 @@ class Surface {
     this.grid = grid;
     upload(this.gl, this.texture, grid.ny, grid.nx, data);
   }
-  /** Prisms `{ outline: [[x, y], …], height, light = 0.1 }` with convex outlines: glass walls with bright edges. */
+  /**
+   * Prisms `{ outline: [[x, y], …], height, light = 0.1 }` with convex outlines: glass walls with bright edges. Or bodies of
+   * revolution, as turnedBody takes them. Those that stay as they were keep their buffers.
+   */
   setSolids(prisms) {
     const { gl } = this;
-    for (const s of this.solids) for (const b of [s.faces, s.rims]) gl.deleteBuffer(b);
-    this.solids = prisms.map(({ outline, height, light = 0.1 }) => {
-      const faces = [];
-      const rims = [];
+    const old = new Map(this.solids.map((s) => [s.key, s]));
+    this.solids = prisms.map((it) => {
+      const key = JSON.stringify(it);
+      const same = old.get(key);
+      old.delete(key);
+      return same ?? { key, ...this.#solid(it) };
+    });
+    for (const s of old.values()) for (const b of [s.faces, s.rims]) gl.deleteBuffer(b);
+  }
+  #solid({ outline, height, light = 0.1, ...body }) {
+    const { gl } = this;
+    const { faces, rims } = body.lathe ? turnedBody(body) : { faces: [], rims: [] };
+    if (outline) {
       const n = outline.length;
       outline.forEach(([x0, y0], i) => {
         const [x1, y1] = outline[(i + 1) % n];
@@ -2837,11 +2874,11 @@ class Surface {
         rims.push(x0, y0, height, x1, y1, height, x0, y0, 0, x1, y1, 0);
         if (n <= 8) rims.push(x0, y0, 0, x0, y0, height);
       });
-      return {
-        light, faces: buffer(gl, new Float32Array(faces)), faceCount: faces.length / 3,
-        rims: buffer(gl, new Float32Array(rims)), rimCount: rims.length / 3,
-      };
-    });
+    }
+    return {
+      light, faces: buffer(gl, new Float32Array(faces)), faceCount: faces.length / 3,
+      rims: buffer(gl, new Float32Array(rims)), rimCount: rims.length / 3,
+    };
   }
   /** The upright detector screen at x, from y0 to y1 and up to `height`. */
   setScreen(x, y0, y1, height) {
@@ -2925,7 +2962,7 @@ class Surface {
     gl.depthMask(true);
   }
 }
-return { program, MESH, buffer, camera, project, looks, fit, glass, Surface };
+return { program, MESH, buffer, camera, project, looks, fit, glass, turnedBody, Surface };
 })();
 
 // demos/kit/plain.js
@@ -2995,6 +3032,19 @@ function fromAbove([x0, x1, y0, y1], { width, height, yaw, margin = 0.94 }) {
   const k = margin * Math.min(width / across, height / up);
   const [mx, my] = [(x0 + x1) / 2, (y0 + y1) / 2];
   return [k * c, k * s, k * s, -k * c, width / 2 - k * (c * mx + s * my), height / 2 - k * (s * mx - c * my)];
+}
+
+/** What a body of revolution covers on the floor: a disc, or a strip as long as it is tall once it lies down. */
+function shadow({ lathe, at: [x, y], lean = 0, toward = 0 }) {
+  const wide = Math.max(...lathe.map(([r]) => r));
+  const long = lathe.at(-1)[1] * Math.sin(lean);
+  const [c, s] = [Math.cos(toward), Math.sin(toward)];
+  return Array.from({ length: 24 }, (_, i) => {
+    const a = (2 * Math.PI * (i + 0.5)) / 24;
+    const u = wide * Math.cos(a) + (Math.cos(a) > 0 ? long : 0);
+    const v = wide * Math.sin(a);
+    return [x + u * c - v * s, y + u * s + v * c];
+  });
 }
 
 const rgb = (tint) => tint.map((v) => Math.round(255 * v)).join(" ");
@@ -3074,7 +3124,7 @@ class PlainSurface {
       c.strokeStyle = stroke;
       c.stroke();
     };
-    for (const s of this.solids) outline(s.outline, `rgb(${rgb(look.glass)} / ${0.15 + (s.light ?? 0.1)})`, `rgb(${rgb(look.rim)} / 0.7)`);
+    for (const s of this.solids) outline(s.outline ?? shadow(s), `rgb(${rgb(look.glass)} / ${0.15 + (s.light ?? 0.1)})`, `rgb(${rgb(look.rim)} / 0.7)`);
     if (screen) {
       const { x, y0, y1, height: tall } = screen;
       outline([[x, y0], [x + tall, y0], [x + tall, y1], [x, y1]], `rgb(${rgb(look.glass)} / 0.09)`, `rgb(${rgb(look.rim)} / 0.55)`);
@@ -3102,7 +3152,7 @@ class PlainSurface {
     c.drawImage(canvas, 0, 0);
   }
 }
-return { paint, fromAbove, PlainSurface };
+return { HUES, hues, level, paint, fromAbove, PlainSurface };
 })();
 
 // demos/kit/volume.js
@@ -3256,7 +3306,7 @@ const m_demos_kit_soft_js = (() => {
 // JavaScript, for stills. A second or two for each, and the same picture as on the screen.
 
 const { phaseColour } = m_demos_kit_colour_js;
-const { camera, glass, looks, MESH, project } = m_demos_kit_surface_js;
+const { camera, glass, looks, MESH, project, turnedBody } = m_demos_kit_surface_js;
 const { Cloud, GAIN } = m_demos_kit_volume_js;
 
 const encode = (v) => 255 * (v <= 0.0031308 ? 12.92 * Math.max(v, 0) : 1.055 * Math.min(v, 1) ** (1 / 2.4) - 0.055);
@@ -3398,8 +3448,15 @@ function softSurface(out, { width, height, view, relief, gain, look = looks.dark
       }
     }
   };
-  for (const { outline, height: h, light: own = 0.1 } of solids) {
+  for (const { outline, height: h, light: own = 0.1, ...body } of solids) {
     const tint = glass(look, own);
+    if (body.lathe) {
+      const { faces, rims } = turnedBody(body);
+      const point = (a, i) => a.slice(3 * i, 3 * i + 3);
+      for (let i = 0; i < faces.length / 3; i += 3) face([point(faces, i), point(faces, i + 1), point(faces, i + 2)], tint, own);
+      for (let i = 0; i < rims.length / 3; i += 2) edge(point(rims, i), point(rims, i + 1), look.rim, 0.55);
+      continue;
+    }
     const n = outline.length;
     face(outline.map((p) => [...p, h]), tint, own);
     outline.forEach((p, i) => {
@@ -3520,6 +3577,11 @@ const { Cloud } = m_demos_kit_volume_js;
  *   low, high  how far it tips
  *   above      true if it also has a view from straight above; `home` then gives the turn there too, as `above`
  *   touch      (x, y, state) => a time to go to, or null, for a press or a drag at that place
+ *   hand       what a hand can do on it: functions `down`, `move`, `up`, `cancel`, `over` (no button pressed) and `leave`, each
+ *              called with a point { x, y, touch } in the picture, and `key` with a key's name. Then come the state, with `floor(x, y)`
+ *              for the place on the floor of a 3D picture, and the view, to `act` on or `set`. What they return false for goes on to
+ *              turn the view as usual. `scroll: true` leaves a finger's up and down strokes to the page. What a hand is in the middle
+ *              of belongs in `state.keep`, where `draw` finds it
  *   dense      the most pixels it is drawn with for each point, 2 by default
  */
 
@@ -3611,7 +3673,18 @@ const surface = (scene, { cut, lines, signed, ...more }) => ({
       again,
     });
     let [on, data, solids, screen] = [];
+    let seen = null; // the camera of the last picture
     return {
+      /** The point of the floor under a point of the picture, given as shares of its width and height. */
+      floor(u, v) {
+        if (g.flat) {
+          const [a, b, c, d, e, f] = g.made?.at ?? [];
+          const [x, y] = [u * element.width - e, v * element.height - f];
+          return a === undefined ? null : [(d * x - c * y) / (a * d - b * c), (a * y - b * x) / (a * d - b * c)];
+        }
+        return seen && onFloor(seen, 2 * u - 1, 1 - 2 * v);
+      },
+      get at() { return g.made?.at; },
       get flat() { return g.flat; },
       get failed() { return g.failed; },
       draw(state) {
@@ -3635,6 +3708,7 @@ const surface = (scene, { cut, lines, signed, ...more }) => ({
           return (s.pins ?? []).map(({ text, at: [x, y] }) => ({ text, at: [(m[0] * x + m[2] * y + m[4]) / width, (m[1] * x + m[3] * y + m[5]) / height] }));
         }
         const { view, relief } = eye(s, state);
+        seen = view.matrix;
         g.made.draw({ width, height, view, relief, gain: s.gain, dotSize, look });
         return pinned(s.pins, view.matrix);
       },
@@ -3658,6 +3732,14 @@ const surface = (scene, { cut, lines, signed, ...more }) => ({
 });
 function eye(s, { angle: { yaw, pitch, flat }, w, h }) {
   return { view: fit(s.corners(1 - flat), { yaw, pitch, aspect: w / h }), relief: s.relief * (1 - flat) };
+}
+/** Where the line of sight through (u, v), each from −1 to 1, meets the floor. Null where it does not. */
+function onFloor(m, u, v) {
+  const [a, b, e] = [m[0] - u * m[3], m[4] - u * m[7], u * m[15] - m[12]];
+  const [c, d, f] = [m[1] - v * m[3], m[5] - v * m[7], v * m[15] - m[13]];
+  const det = a * d - b * c;
+  const at = [(e * d - b * f) / det, (a * f - e * c) / det];
+  return Math.abs(det) > 1e-12 && m[3] * at[0] + m[7] * at[1] + m[15] > 0 ? at : null;
 }
 const pinned = (pins = [], matrix) => pins.map(({ text, at }) => {
   const [x, y] = project(matrix, at);
@@ -3764,7 +3846,7 @@ function draw(demo, { frame, params, t }, { picture = "stage", width = 640, heig
   p.still(c, state);
   return c.svg(width, height, { title: p.label, paper: theme.paper });
 }
-return { canvas, surface, cloud, Turntable, draw };
+return { canvas, surface, onFloor, cloud, Turntable, draw };
 })();
 
 // demos/sim.js
@@ -5654,6 +5736,880 @@ function chart(c, { frame: { time, history, dots }, params, theme, w, h }) {
 return { default: it_ };
 })();
 
+// demos/pins.js
+const m_demos_pins_js = (() => {
+// Ten pins and a ball after the first touch: discs that slide and knock one another over, and the score of a game. All of it is
+// ordinary mechanics and arithmetic. What decides the first touch is in bowling.js.
+
+/** Pin spots, from the head pin back, with x down the lane. The pins stand 3 apart, as real ones stand 12 inches apart. */
+const SPACING = 3;
+const PINS = [0, 1, 2, 3].flatMap((row) => Array.from({ length: row + 1 }, (_, i) => [row * SPACING * Math.sqrt(0.75), (row / 2 - i) * SPACING]));
+
+/**
+ * `ball` and `pin` are radii for what touches what. A falling pin sweeps up more than its own width, so between two pins `reach`
+ * counts in place of `pin`. Masses are as in the real game, 15 lb against 3.5 lb. `bounce` is how much of the speed of approach a
+ * knock gives back.
+ */
+const BODIES = { ball: 0.35, pin: 0.55, reach: 0.86, mass: 4.3, bounce: 0.65, slide: 0.55, dt: 0.01, time: 5 };
+
+/**
+ * What falls once the ball touches pin `first`, at the angle `at` round that pin, on its way in the direction `heading` at `speed`.
+ * `standing` lists the pins that are up. A pin that is hit at all falls. Gives the pins that went down in order, each as
+ * { pin, time, heading }, and with `trace` where everything was, every `every` steps.
+ */
+function topple({ standing, first, at, heading, speed }, { trace = false, every = 2 } = {}) {
+  const { ball, pin, reach, mass, bounce, slide, dt, time } = BODIES;
+  const [px, py] = PINS[first];
+  const touch = ball + pin;
+  // Body 0 is the ball.
+  const bodies = [{ x: px + touch * Math.cos(at), y: py + touch * Math.sin(at), vx: speed * Math.cos(heading), vy: speed * Math.sin(heading), m: mass, up: false }];
+  for (const i of standing) bodies.push({ pin: i, x: PINS[i][0], y: PINS[i][1], vx: 0, vy: 0, m: 1, up: true });
+  const down = [];
+  const path = [];
+  const note = () => path.push(bodies.map(({ x, y }) => [x, y]));
+  const steps = Math.round(time / dt);
+  for (let s = 0; s <= steps; s++) {
+    let moving = false;
+    for (let i = 0; i < bodies.length; i++) {
+      const a = bodies[i];
+      for (let j = i + 1; j < bodies.length; j++) {
+        const b = bodies[j];
+        if (a.up && b.up) continue;
+        const [dx, dy] = [b.x - a.x, b.y - a.y];
+        const gap = i === 0 ? touch : 2 * reach;
+        // The first touch is a touch by the rules of the game, however the rounding falls.
+        const forced = s === 0 && i === 0 && b.pin === first;
+        const d = Math.hypot(dx, dy) || 1e-9;
+        if (d > gap && !forced) continue;
+        const [nx, ny] = [dx / d, dy / d];
+        const closing = (a.vx - b.vx) * nx + (a.vy - b.vy) * ny;
+        if (closing <= 0 && !forced) continue;
+        const push = (Math.max(closing, 0) * (1 + bounce)) / (1 / a.m + 1 / b.m);
+        a.vx -= (push / a.m) * nx;
+        a.vy -= (push / a.m) * ny;
+        b.vx += (push / b.m) * nx;
+        b.vy += (push / b.m) * ny;
+        for (const it of [a, b]) {
+          if (!it.up) continue;
+          it.up = false;
+          const still = Math.hypot(it.vx, it.vy) < 1e-9;
+          down.push({ pin: it.pin, time: s * dt, heading: still ? Math.atan2(ny, nx) : Math.atan2(it.vy, it.vx) });
+        }
+      }
+    }
+    if (trace && s % every === 0) note();
+    bodies.forEach((it, i) => {
+      if (it.up) return;
+      const keep = i === 0 ? 1 : Math.exp(-slide * dt);
+      it.vx *= keep;
+      it.vy *= keep;
+      it.x += it.vx * dt;
+      it.y += it.vy * dt;
+      moving ||= it.x < 12 && Math.abs(it.y) < 8 && Math.hypot(it.vx, it.vy) > 0.3;
+    });
+    if (!moving && !trace) break;
+  }
+  return trace ? { down, path, step: every * dt, order: standing } : { down };
+}
+
+// --- the score --------------------------------------------------------------------------------------------------------------------------
+/**
+ * A game of ten frames from the pins that fell with each ball: the frames so far as { balls, total }, with `total` null while it
+ * waits for later balls, the running `score`, whether the game is `over`, and the frame and ball that come next.
+ */
+function score(balls) {
+  const frames = [];
+  let at = 0;
+  let sum = 0;
+  for (let f = 0; f < 10 && at < balls.length; f++) {
+    const last = f === 9;
+    const [a, b, c] = balls.slice(at, at + 3);
+    const strike = a === 10;
+    const spare = !strike && b !== undefined && a + b === 10;
+    const need = strike || spare ? 3 : 2;
+    const take = last ? need : strike ? 1 : 2;
+    const known = balls.length >= at + need;
+    const worth = [a, b, c].slice(0, need).reduce((s, v) => s + (v ?? 0), 0);
+    if (known && sum !== null) sum += worth;
+    else sum = null;
+    const own = balls.slice(at, at + take);
+    frames.push({ balls: own, total: sum, done: own.length === take });
+    at += take;
+  }
+  const over = frames.length === 10 && frames[9].done;
+  const open = frames.length && !frames.at(-1).done ? frames.at(-1) : null;
+  return {
+    frames, over,
+    score: frames.reduce((s, f) => f.total ?? s, 0),
+    frame: over ? 10 : open ? frames.length : Math.min(frames.length + 1, 10),
+    ball: over ? 0 : open ? open.balls.length + 1 : 1,
+  };
+}
+/** Whether all ten pins stand again before the next ball, given those thrown so far. */
+function freshRack(balls) {
+  const { frames, over } = score(balls);
+  const last = frames.at(-1);
+  if (!last || over || last.done) return true;
+  const [a, b] = last.balls;
+  // Only in the tenth frame can a frame go on after all ten have fallen.
+  return last.balls.length === 1 ? a === 10 : a === 10 ? b === 10 : a + b === 10;
+}
+
+/** A ball's mark on the score sheet: X, / or a number. */
+function marks(balls) {
+  let first = null; // what the ball before took of the same ten pins
+  return balls.map((n) => {
+    const all = (first ?? 0) + n === 10;
+    const mark = all ? (first === null ? "X" : "/") : n === 0 ? "–" : String(n);
+    first = all || first !== null ? null : n;
+    return mark;
+  });
+}
+return { SPACING, PINS, BODIES, topple, score, freshRack, marks };
+})();
+
+// demos/table.js
+const m_demos_table_js = (() => {
+// One particle on a table whose ground can change while it moves: what the sandbox and the games on a table run on. No drawing here.
+//
+// Natural units, ħ = m = 1. The grid is periodic, so a strip along its edges absorbs what reaches it, as if the table went on for
+// ever. What is absorbed has left: `lost` is the chance of that, and it stays in the books through every measurement.
+
+const qm = m_js_qmkit_js;
+
+/** A step from 1 inside to 0 outside, over about a cell. `d` is the distance out from the edge. */
+const soft = (d, over) => 1 / (1 + Math.exp(Math.min(Math.max(d / over, -40), 40)));
+
+/** How far a point is from the stretch between two others. */
+function toSegment(x, y, [ax, ay], [bx, by]) {
+  const [ux, uy] = [bx - ax, by - ay];
+  const s = Math.min(Math.max(((x - ax) * ux + (y - ay) * uy) / (ux * ux + uy * uy || 1), 0), 1);
+  return Math.hypot(x - ax - s * ux, y - ay - s * uy);
+}
+
+/** A standard normal number out of two uniform ones. */
+const normal = (random) => Math.sqrt(-2 * Math.log(1 - random())) * Math.cos(2 * Math.PI * random());
+
+class Table {
+  #stepper = null;
+  constructor({ n, length, edge = 3.5, dt }) {
+    this.grid = qm.Grid2D.periodic({ n, length });
+    this.dt = dt;
+    this.mask = edge ? qm.evolve2d.absorbingMask({ grid: this.grid, width: edge }) : null;
+    this.V = new Float64Array(this.grid.size);
+    this.version = 0; // counts changes of the ground
+    this.changed();
+    this.empty();
+    const { nx, ny, dx, dy } = this.grid;
+    const [a, b] = [Math.ceil(edge / dx), Math.ceil(edge / dy)];
+    this.crop = { i0: a, i1: nx - a + 1, j0: b, j1: ny - b + 1 }; // what is not in the strip
+  }
+  /** The part of the table that shows, from the first cell's point to the last one's. */
+  get extent() {
+    const { grid: { x, y }, crop: { i0, i1, j0, j1 } } = this;
+    return { x0: x[i0], x1: x[i1 - 1], y0: y[j0], y1: y[j1 - 1] };
+  }
+  /** Say so after writing to V. */
+  changed() {
+    this.version++;
+    this.#stepper = null;
+  }
+  empty() {
+    this.psi = { re: new Float64Array(this.grid.size), im: new Float64Array(this.grid.size) };
+    this.lost = 0;
+    this.waves = 0; // how many have been thrown into the one there is
+  }
+  /** Sets V to f(x, y) everywhere. */
+  shape(f) {
+    const { grid: { x, y, nx, ny }, V } = this;
+    for (let i = 0, q = 0; i < nx; i++) for (let j = 0; j < ny; j++, q++) V[q] = f(x[i], y[j]);
+    this.changed();
+  }
+  /** A Gaussian wave of width `sigma` (that of |ψ|²) round (x, y), moving with momentum (kx, ky). */
+  wave({ x, y, kx = 0, ky = 0, sigma = 1.5 }) {
+    const { grid } = this;
+    const [sx, sy] = [sigma].flat().length === 2 ? sigma : [sigma, sigma];
+    const px = qm.packets.freeGaussian({ sigma0: sx, x0: x, k0: kx }).psi(grid.x);
+    const py = qm.packets.freeGaussian({ sigma0: sy, x0: y, k0: ky }).psi(grid.y);
+    return grid.normalize(grid.product(px, py));
+  }
+  /**
+   * Throws a wave in. With `add` it joins what is there already: still one particle, now with one more way to be, each as likely
+   * as the others were when they were thrown. Either way all chances add up to 1 again.
+   */
+  throwIn(packet, { add = false } = {}) {
+    const wave = this.wave(packet);
+    const { psi } = this;
+    if (!add || !this.waves || this.norm() < 1e-6) {
+      this.psi = wave;
+      this.waves = 1;
+    } else {
+      const old = Math.sqrt(this.waves / this.norm());
+      for (let q = 0; q < wave.re.length; q++) {
+        wave.re[q] += old * psi.re[q];
+        wave.im[q] += old * psi.im[q];
+      }
+      this.psi = this.grid.normalize(wave);
+      this.waves++;
+    }
+    this.lost = 0;
+  }
+  advance(steps) {
+    if (steps < 1) return;
+    if (!this.waves) return;
+    this.#stepper ??= qm.evolve2d.splitStep({ grid: this.grid, V: this.V, dt: this.dt, mask: this.mask });
+    this.psi = this.#stepper.step(this.psi, steps);
+    this.lost = Math.max(1 - this.norm(), 0);
+  }
+  /** The chance that the particle is on the table. */
+  norm() {
+    return this.grid.norm(this.psi) ** 2;
+  }
+  /** Changes the ground along a stroke from `from` to `to`: up to at least `height`, or down to it if that is negative, or back to 0. */
+  stroke({ from, to, radius, height }) {
+    const { grid: { x, y, nx, ny, dx }, V } = this;
+    for (let i = 0, q = 0; i < nx; i++) {
+      for (let j = 0; j < ny; j++, q++) {
+        const d = toSegment(x[i], y[j], from, to) - radius;
+        if (d > 5 * dx) continue;
+        const s = soft(d, 0.35 * dx);
+        if (height > 0) V[q] = Math.max(V[q], height * s);
+        else if (height < 0) V[q] = Math.min(V[q], height * s);
+        else V[q] *= 1 - s;
+      }
+    }
+    this.changed();
+  }
+  /** Multiplies ψ by f(q) and makes all chances add up to 1 again, with what has left in the same proportion. */
+  #weigh(f, lost) {
+    const { psi: { re, im }, grid } = this;
+    let s = 0;
+    for (let q = 0; q < re.length; q++) {
+      const w = f(q);
+      re[q] *= w;
+      im[q] *= w;
+      s += re[q] * re[q] + im[q] * im[q];
+    }
+    const all = s * grid.dA + lost;
+    const k = 1 / Math.sqrt(all);
+    for (let q = 0; q < re.length; q++) {
+      re[q] *= k;
+      im[q] *= k;
+    }
+    this.lost = lost / all;
+  }
+  /** The chance that a look at (x, y) finds the particle there: a soft spot whose sensitivity falls to 0.61 at `radius`. */
+  chanceAt(x, y, radius) {
+    const { grid, psi: { re, im } } = this;
+    let s = 0;
+    for (let i = 0, q = 0; i < grid.nx; i++) {
+      for (let j = 0; j < grid.ny; j++, q++) {
+        const d = (grid.x[i] - x) ** 2 + (grid.y[j] - y) ** 2;
+        s += Math.exp(-d / (2 * radius * radius)) * (re[q] * re[q] + im[q] * im[q]);
+      }
+    }
+    return s * grid.dA;
+  }
+  /**
+   * Looks at one spot: is it there? Yes leaves the part of ψ inside the spot, and no leaves the rest, with a hole in it. The spot
+   * is soft, E = e^{−r²/2w²}, and the two answers multiply ψ by √E and √(1 − E).
+   */
+  lookAt(x, y, radius, random) {
+    const { grid } = this;
+    const chance = this.chanceAt(x, y, radius);
+    const yes = random() < chance;
+    const at = (q) => Math.exp(-((grid.x[Math.floor(q / grid.ny)] - x) ** 2 + (grid.y[q % grid.ny] - y) ** 2) / (2 * radius * radius));
+    this.#weigh(yes ? (q) => Math.sqrt(at(q)) : (q) => Math.sqrt(1 - at(q)), yes ? 0 : this.lost);
+    if (yes) this.waves = 1;
+    return { yes, chance };
+  }
+  /**
+   * Asks where it is, to within `blur`: a place drawn from |ψ|² blurred by that much, and ψ narrowed to round it, which is the
+   * measurement with operators ∝ e^{−(r−r₀)²/4w²}. Null if the particle turns out to have left.
+   */
+  find(blur, random) {
+    const { grid, psi: { re, im } } = this;
+    let u = random();
+    let q = 0;
+    let s = 0;
+    for (; q < re.length; q++) {
+      s += (re[q] * re[q] + im[q] * im[q]) * grid.dA;
+      if (s > u) break;
+    }
+    if (q === re.length) {
+      this.empty();
+      this.lost = 1;
+      return null;
+    }
+    const x = grid.x[Math.floor(q / grid.ny)] + (random() - 0.5) * grid.dx + blur * normal(random);
+    const y = grid.y[q % grid.ny] + (random() - 0.5) * grid.dy + blur * normal(random);
+    this.#weigh((p) => Math.exp(-((grid.x[Math.floor(p / grid.ny)] - x) ** 2 + (grid.y[p % grid.ny] - y) ** 2) / (4 * blur * blur)), 0);
+    this.waves = 1;
+    return { x, y };
+  }
+  /** ψ as re, im pairs, with `unit` as 1. */
+  texture(unit = 1) {
+    const { psi: { re, im } } = this;
+    const out = new Float32Array(2 * re.length);
+    for (let q = 0; q < re.length; q++) {
+      out[2 * q] = re[q] / unit;
+      out[2 * q + 1] = im[q] / unit;
+    }
+    return out;
+  }
+  /** The mean energy of what is on the table, and its two parts, by the grid's own derivatives. */
+  energy() {
+    const { grid: { nx, ny, dx, dy, dA }, psi: { re, im }, V } = this;
+    const p = this.norm();
+    if (p < 1e-9) return null;
+    let [kinetic, potential] = [0, 0];
+    // −ψ*∇²ψ/2 with fourth-order differences.
+    for (let i = 0, q = 0; i < nx; i++) {
+      for (let j = 0; j < ny; j++, q++) {
+        const at = (a, k, l) => a[((i + k + nx) % nx) * ny + ((j + l + ny) % ny)];
+        const second = (a) => (16 * (at(a, 1, 0) + at(a, -1, 0)) - at(a, 2, 0) - at(a, -2, 0) - 30 * a[q]) / (12 * dx * dx)
+          + (16 * (at(a, 0, 1) + at(a, 0, -1)) - at(a, 0, 2) - at(a, 0, -2) - 30 * a[q]) / (12 * dy * dy);
+        if (re[q] || im[q]) kinetic -= 0.5 * (re[q] * second(re) + im[q] * second(im));
+        potential += V[q] * (re[q] * re[q] + im[q] * im[q]);
+      }
+    }
+    return { kinetic: (kinetic * dA) / p, potential: (potential * dA) / p };
+  }
+}
+
+/** A clock of whole steps: `count(t)` is how many steps of `dt` fit in t, the same however the time was cut into frames. */
+const count = (t, dt) => Math.floor(t / dt + 1e-6);
+return { soft, toSegment, normal, Table, count };
+})();
+
+// demos/bowling.js
+const m_demos_bowling_js = (() => {
+// Bowling with a wave: it rolls down the lane at ten pins, goes round and between them all at once, and then one of them is asked
+// whether it was hit. The simulation first, then the picture.
+
+const { STORY, choice, define, range } = m_demos_kit_define_js;
+const { percent, polyline } = m_demos_kit_draw_js;
+const { canvas, surface } = m_demos_kit_pictures_js;
+const { BODIES, PINS, freshRack, marks, score, topple } = m_demos_pins_js;
+const { count, soft } = m_demos_table_js;
+const { slab } = m_demos_tunnelling_js;
+const qm = m_js_qmkit_js;
+
+const LANE = {
+  n: [256, 128], length: [40, 16], center: [-3, 0], half: 5.25, start: -15, long: 1.4, dt: 0.01, chunk: 4,
+  front: 2.5, pit: 10, soak: 14, push: 0.7, turns: 48, trip: 42,
+};
+const RADIUS = BODIES.ball + BODIES.pin; // from the ball's centre to the pin's when they touch
+const ALL = PINS.map((_, i) => i);
+const SPLIT = [6, 9]; // the back corners, as places in PINS
+const { cos, sin, tan, atan2, hypot, abs, PI } = Math;
+
+/** The packet's middle, `ahead` down the lane from where it starts. `side` is the way it is pushed: 1, 0 or −1. */
+const path = ({ stand, aim, speed }, side, ahead) => {
+  const a = (aim * PI) / 180;
+  const time = ahead / (speed * cos(a));
+  return stand + ahead * tan(a) + (side * LANE.push * time * time) / 2;
+};
+const sides = { none: [0], left: [1], right: [-1], both: [1, -1] };
+
+/** One ball on its way: a wave for each way its spin can point, and pins that soak up what reaches them. */
+class Throw {
+  constructor({ stand, aim, waist, speed, spin }, standing) {
+    const { n, length, center, start, long, dt, front, pit, soak, push, half, trip } = LANE;
+    const grid = qm.Grid2D.periodic({ n, length, center });
+    const a = (aim * PI) / 180;
+    const [vx, vy] = [speed * cos(a), speed * sin(a)];
+    const flight = -start / vx; // until the packet's middle is level with the head pin
+    const along = qm.packets.freeGaussian({ sigma0: long, x0: start, k0: vx }).psi(grid.x);
+    // Across the lane it is thrown so as to be narrowest at the head pin, which makes it wide here.
+    const across = qm.packets.freeGaussian({ sigma0: waist, x0: stand + vy * flight, k0: vy });
+    this.width = across.sigma(-flight);
+    const wave = grid.normalize(grid.product(along, across.psi(grid.y, -flight)));
+    const thin = qm.evolve1d.absorbingMask({ grid: grid.gx, width: front });
+    const deep = qm.evolve1d.absorbingMask({ grid: grid.gx, width: center[0] + length[0] / 2 - pit });
+    const gutters = qm.evolve1d.absorbingMask({ grid: grid.gy, width: length[1] / 2 - half });
+    const mask = grid.product(grid.x.map((x, i) => (x < center[0] ? thin[i] : deep[i])), gutters);
+    this.cells = []; // of each standing pin: [pin, cell]
+    for (const pin of standing) {
+      const [px, py] = PINS[pin];
+      for (let i = 0; i < grid.nx; i++) {
+        if (abs(grid.x[i] - px) > RADIUS + 1) continue;
+        for (let j = 0; j < grid.ny; j++) {
+          const s = soft(hypot(grid.x[i] - px, grid.y[j] - py) - RADIUS, 0.3 * grid.dy);
+          if (s < 1e-3) continue;
+          const q = i * grid.ny + j;
+          mask[q] *= Math.exp(-soak * dt * s);
+          this.cells.push([pin, q]);
+        }
+      }
+    }
+    Object.assign(this, { grid, standing, speed, start, done: 0, steps: Math.ceil(trip / vx / dt / LANE.chunk) });
+    this.taken = new Float64Array(grid.size); // the chance soaked up in each cell so far
+    this.flow = [new Float64Array(grid.size), new Float64Array(grid.size)]; // and the momentum it came with, times that chance
+    this.parts = sides[spin].map((side) => {
+      const V = new Float64Array(grid.size);
+      if (side) for (let i = 0, q = 0; i < grid.nx; i++) for (let j = 0; j < grid.ny; j++, q++) V[q] = -side * push * grid.y[j];
+      return {
+        side, weight: 1 / sides[spin].length, absorbed: new Float64Array(grid.size),
+        psi: { re: wave.re.slice(), im: wave.im.slice() }, stepper: qm.evolve2d.splitStep({ grid, V, dt, mask }),
+      };
+    });
+    this.unit = Math.sqrt(wave.re.reduce((m, v, q) => Math.max(m, v * v + wave.im[q] ** 2), 0));
+  }
+  /** Goes on to a share of the trip, from 0 to 1. */
+  to(share) {
+    const { grid: { ny, dx, dy, dA }, cells, taken, flow } = this;
+    const goal = Math.min(count(share, 1 / this.steps), this.steps);
+    for (; this.done < goal; this.done++) {
+      for (const part of this.parts) {
+        const { absorbed, weight } = part;
+        const { re, im } = (part.psi = part.stepper.step(part.psi, LANE.chunk, absorbed));
+        for (const [, q] of cells) {
+          // What this cell took since last time, and Im(ψ*∇ψ)/|ψ|², the local momentum of what is there.
+          const p = re[q] * re[q] + im[q] * im[q];
+          const more = absorbed[q] - (part.before?.[q] ?? 0);
+          if (p < 1e-14 || more <= 0) continue;
+          const slope = (d) => (re[q] * (im[q + d] - im[q - d]) - im[q] * (re[q + d] - re[q - d])) / p;
+          flow[0][q] += weight * more * dA * (slope(ny) / (2 * dx));
+          flow[1][q] += weight * more * dA * (slope(1) / (2 * dy));
+        }
+        part.before ??= new Float64Array(absorbed.length);
+        for (const [, q] of cells) part.before[q] = absorbed[q];
+      }
+    }
+    taken.fill(0);
+    for (const { absorbed, weight } of this.parts) for (let q = 0; q < taken.length; q++) taken[q] += weight * absorbed[q] * dA;
+  }
+  /** The chance that each pin was touched first, by place in PINS. */
+  touched() {
+    const out = new Array(10).fill(0);
+    for (const [pin, q] of this.cells) out[pin] += this.taken[q];
+    return out;
+  }
+  /** The chance that is still on its way. */
+  left() {
+    return this.parts.reduce((s, { psi, weight }) => s + weight * this.grid.norm(psi) ** 2, 0);
+  }
+  /**
+   * Every way it can turn out, with its chance: a touch of a pin at one of `turns` places round it, or a miss. The place and the
+   * direction of a touch are those of the flow that the pin soaked up, traced back to its rim.
+   */
+  outcomes() {
+    const { grid, taken, flow, parts } = this;
+    const { half, pit, turns, front } = LANE;
+    const at = (q) => [grid.x[Math.floor(q / grid.ny)], grid.y[q % grid.ny]];
+    const touches = new Map();
+    const pinned = new Uint8Array(grid.size);
+    for (const [pin, q] of this.cells) {
+      pinned[q] = 1;
+      const p = taken[q];
+      if (p < 1e-12) continue;
+      const long = hypot(flow[0][q], flow[1][q]) || 1;
+      const [u, v] = [flow[0][q] / long, flow[1][q] / long];
+      const [x, y] = at(q);
+      const [dx, dy] = [x - PINS[pin][0], y - PINS[pin][1]];
+      const b = dx * u + dy * v;
+      const back = b + Math.sqrt(Math.max(b * b - dx * dx - dy * dy + RADIUS * RADIUS, 0));
+      const turn = (atan2(dy - back * v, dx - back * u) / (2 * PI) + 1) % 1;
+      const key = pin * turns + (Math.floor(turn * turns) % turns);
+      const it = touches.get(key) ?? { kind: "pin", pin, at: ((key % turns) + 0.5) * ((2 * PI) / turns), p: 0, u: 0, v: 0 };
+      it.p += p;
+      it.u += p * u;
+      it.v += p * v;
+      touches.set(key, it);
+    }
+    const miss = Object.fromEntries(["left", "right", "through", "back"].map((kind) => [kind, { kind, p: 0, y: 0 }]));
+    const tally = (q, p) => {
+      if (pinned[q] || !p) return;
+      const [x, y] = at(q);
+      const it = miss[y > half && x < pit ? "left" : y < -half && x < pit ? "right" : x < grid.x[0] + front + 6 ? "back" : "through"];
+      it.p += p;
+      it.y += p * y;
+    };
+    for (let q = 0; q < taken.length; q++) tally(q, taken[q]);
+    // The little that is still between the pins when the clock runs out counts by where it is.
+    for (const { psi: { re, im }, weight } of parts) for (let q = 0; q < re.length; q++) tally(q, weight * (re[q] ** 2 + im[q] ** 2) * grid.dA);
+    return [
+      ...[...touches.entries()].sort(([a], [b]) => a - b).map(([, { u, v, ...it }]) => ({ ...it, heading: atan2(v, u) })),
+      ...Object.values(miss).map(({ y, ...it }) => ({ ...it, y: it.p ? y / it.p : 0 })),
+    ];
+  }
+  /** The wave in units of its peak at the start. With two ways of the spin: the size of both, in the colour of the larger. */
+  texture(fade = 1) {
+    const { parts, unit, grid } = this;
+    const out = new Float32Array(2 * grid.size);
+    const k = fade / unit;
+    if (parts.length === 1) {
+      const { re, im } = parts[0].psi;
+      for (let q = 0; q < re.length; q++) {
+        out[2 * q] = k * re[q];
+        out[2 * q + 1] = k * im[q];
+      }
+      return out;
+    }
+    const [a, b] = parts.map((p) => p.psi);
+    for (let q = 0; q < a.re.length; q++) {
+      const [p, r] = [a.re[q] ** 2 + a.im[q] ** 2, b.re[q] ** 2 + b.im[q] ** 2];
+      const by = p >= r ? a : b;
+      const more = k * Math.sqrt((p + r) / 2 / (Math.max(p, r) || 1));
+      out[2 * q] = more * by.re[q];
+      out[2 * q + 1] = more * by.im[q];
+    }
+    return out;
+  }
+}
+
+/** Picks one of several things that have a chance `p` each. */
+function draw(list, random) {
+  let u = random() * list.reduce((s, it) => s + it.p, 0);
+  return list.find((it) => (u -= it.p) < 0) ?? list.at(-1);
+}
+
+// --- the game -------------------------------------------------------------------------------------------------------------------------
+/** Seconds: a ball rolls, its pins fall, the result stands. `quick` is how much of the pins' own time goes by in one of them. */
+const TIMES = { roll: 5, fall: 2.6, rest: 1.6, quick: 1.9 };
+
+/**
+ * The lane with its clock, in seconds. Until somebody bowls it throws warm-up balls by itself, which do not count. Then it is a game
+ * and waits for each ball.
+ */
+class Game {
+  t = 0;
+  constructor(params, { random }) {
+    Object.assign(this, { random, params, warm: true, balls: [], tries: 0, made: 0, result: null });
+    this.#rack();
+    this.#roll();
+  }
+  get split() {
+    return this.params.play === "split";
+  }
+  #rack() {
+    this.standing = this.split ? [...SPLIT] : [...ALL];
+  }
+  #enter(phase) {
+    this.phase = phase;
+    this.since = 0;
+  }
+  #ready() {
+    this.ball = new Throw(this.params, this.standing);
+    this.result = null;
+  }
+  #roll() {
+    this.#ready();
+    this.#enter("roll");
+  }
+  /** Asks the pins. */
+  #measure() {
+    const { ball, standing } = this;
+    const ways = ball.outcomes();
+    const speed = ball.speed;
+    const fell = new Map(ways.map((w) => [w, w.kind === "pin" ? topple({ standing, first: w.pin, at: w.at, heading: w.heading, speed }).down.length : 0]));
+    const hit = draw(ways, this.random);
+    const odds = new Array(standing.length + 1).fill(0);
+    for (const [w, n] of fell) odds[n] += w.p;
+    const whole = odds.reduce((s, v) => s + v, 0);
+    const play = hit.kind === "pin" ? topple({ standing, first: hit.pin, at: hit.at, heading: hit.heading, speed }, { trace: true }) : null;
+    this.result = { hit, n: fell.get(hit), odds: odds.map((v) => v / whole), touched: ball.touched(), play };
+    if (!this.warm) {
+      if (this.split) {
+        this.tries++;
+        if (this.result.n === 2) this.made++;
+      } else this.balls = [...this.balls, this.result.n];
+    }
+    this.#enter("fall");
+  }
+  /** Clears the lane for the next ball. */
+  #next() {
+    if (this.warm || this.split) this.#rack();
+    else if (freshRack(this.balls)) this.#rack();
+    else {
+      const down = this.result?.play?.down.map((d) => d.pin) ?? [];
+      this.standing = this.standing.filter((pin) => !down.includes(pin));
+    }
+    if (this.warm) return this.#roll();
+    this.#ready();
+    this.#enter("aim");
+  }
+  get over() {
+    return !this.split && score(this.balls).over;
+  }
+  advance(by) {
+    this.t += by;
+    for (let left = by; left > 1e-9;) {
+      if (this.phase === "aim") return;
+      const go = Math.min(left, TIMES[this.phase] - this.since);
+      this.since += go;
+      left -= go;
+      const full = this.since >= TIMES[this.phase] - 1e-9;
+      if (this.phase === "roll") {
+        this.ball.to(full ? 1 : this.since / TIMES.roll);
+        if (full) this.#measure();
+      } else if (full && this.phase === "fall") this.#enter("rest");
+      else if (full) this.#next();
+    }
+  }
+  /** A new ball, thrown as the settings are. The first one starts the game. */
+  bowl() {
+    if (this.warm || this.over) this.newGame();
+    else if (this.phase === "roll") return;
+    else if (this.phase !== "aim") this.#next();
+    this.#roll();
+  }
+  newGame() {
+    Object.assign(this, { warm: false, balls: [], tries: 0, made: 0 });
+    this.#rack();
+    this.#ready();
+    this.#enter("aim");
+  }
+  set(params, changed) {
+    this.params = params;
+    if (changed.includes("play")) return false;
+    if (this.phase === "aim") this.#ready();
+    else if (this.warm && this.phase === "roll") this.#roll();
+    return true;
+  }
+  frame() {
+    const { ball, phase, since, result, standing, warm, balls, tries, made } = this;
+    const { x, y, nx, ny, dx, dy } = ball.grid;
+    // Once somebody has looked, the wave is gone.
+    const fade = phase === "roll" || phase === "aim" ? 1 : phase === "fall" ? Math.max(1 - since / 0.25, 0) : 0;
+    const data = ball.texture(fade);
+    const now = phase === "fall" ? since * TIMES.quick : phase === "rest" ? TIMES.fall * TIMES.quick : 0;
+    const play = result?.play;
+    const spot = (i) => play.path[Math.min(Math.round(now / play.step), play.path.length - 1)][i];
+    const pins = standing.map((pin, i) => {
+      const fallen = play?.down.find((d) => d.pin === pin && d.time <= now);
+      if (!fallen) return { pin, at: PINS[pin], lean: 0, toward: 0 };
+      const s = Math.min((now - fallen.time) / 0.75, 1);
+      return { pin, at: spot(i + 1), lean: (PI / 2) * s * s, toward: fallen.heading };
+    });
+    const miss = result && !play ? { left: [2, 6.6], right: [2, -6.6], through: [11, result.hit.y], back: [-19, 0] }[result.hit.kind] : null;
+    return {
+      grid: { x, y, nx, ny, dx, dy }, data, phase, warm, pins, standing,
+      touched: result?.touched ?? ball.touched(),
+      marble: result ? (play ? spot(0) : miss) : null,
+      result: result && { kind: result.hit.kind, pin: result.hit.pin ?? null, n: result.n, odds: result.odds, before: standing.length },
+      balls, tries, made, width: ball.width, spare: [data],
+    };
+  }
+}
+
+// --- the picture ------------------------------------------------------------------------------------------------------------------------
+const PIN = [[0.3, 0], [0.5, 0.45], [0.58, 1.0], [0.5, 1.6], [0.27, 2.25], [0.25, 2.5], [0.34, 2.9], [0.27, 3.25], [0.05, 3.4]];
+const MARBLE = Array.from({ length: 9 }, (_, i) => [0.55 * sin((PI * i) / 8) + 0.001, 0.55 - 0.55 * cos((PI * i) / 8)]);
+/** The name a bowler gives the pins: 1 is the head pin, and they count from left to right. */
+const called = (pin) => String(pin + 1);
+
+const limits = (name, v) => {
+  const { min, max } = bowling.params[name];
+  return Math.min(Math.max(v, min), max);
+};
+/** The angle that brings the ball from where it stands to a place on the lane, spin and all. */
+function aimAt({ stand, speed, spin }, [x, y]) {
+  const ahead = Math.max(x - LANE.start, 2);
+  const [side] = spin === "both" ? [0] : sides[spin];
+  const drift = path({ stand: 0, aim: 0, speed }, side, ahead);
+  return Math.round(((atan2(y - drift - stand, ahead) * 180) / PI) * 4) / 4;
+}
+const hand = {
+  cursor: "pointer",
+  scroll: true,
+  down(p, state, view) {
+    const at = state.floor(p.x, p.y);
+    if (!at || abs(at[1]) > LANE.half + 0.8 || at[0] < LANE.start - 6 || at[0] > LANE.pit) return false;
+    state.keep.moves = abs(at[0] - LANE.start) < 4 ? "stand" : "aim";
+    return this.move(p, state, view);
+  },
+  move(p, { floor, params, keep }, view) {
+    const at = floor(p.x, p.y);
+    if (!at) return true;
+    if (keep.moves === "stand") view.set({ stand: limits("stand", Math.round(10 * at[1]) / 10) });
+    else view.set({ aim: limits("aim", aimAt(params, at)) });
+    return true;
+  },
+  up: () => true,
+  cancel: () => true,
+  key(key, { params }, view) {
+    if (key === "ArrowLeft" || key === "ArrowRight") view.set({ aim: limits("aim", params.aim + (key === "ArrowLeft" ? 0.5 : -0.5)) });
+    else if (key === " " || key === "Enter") {
+      view.act("bowl");
+      view.play();
+    } else return false;
+    return true;
+  },
+};
+
+/** Marks on the lane along the way the middle of the packet will go. */
+function trail(params) {
+  const out = [];
+  for (const side of sides[params.spin]) {
+    for (let ahead = 3; ahead < 14.5; ahead += 1.6) {
+      const [y, on] = [path(params, side, ahead), path(params, side, ahead + 0.1)];
+      if (abs(y) > LANE.half) break;
+      const [x, a] = [LANE.start + ahead, atan2(on - y, 0.1)];
+      const point = (u, v) => [x + u * cos(a) - v * sin(a), y + u * sin(a) + v * cos(a)];
+      out.push({ outline: [point(0.5, 0), point(-0.35, 0.3), point(-0.35, -0.3)], height: 0.03, light: 0.45 });
+    }
+  }
+  return out;
+}
+
+function scene({ frame, params }) {
+  const { pins, touched, marble, phase, warm } = frame;
+  const { half, pit } = LANE;
+  const [x0, x1] = [-21.5, pit + 1];
+  const shows = phase === "roll" || phase === "fall";
+  return {
+    field: { grid: frame.grid, data: frame.data },
+    relief: 2.8,
+    gain: 3,
+    corners: (up) => [[-17.5, -4.5, 0], [-17.5, 4.5, 0], [pit, -6, 0], [pit, 6, 0], [8, -5, 5 * up], [8, 5, 5 * up]],
+    solids: [
+      slab(x0, x1, half, half + 0.18, 0.12), slab(x0, x1, -half - 0.18, -half, 0.12),
+      ...(phase === "aim" || (warm && phase === "roll") ? trail(params) : []),
+      ...pins.map(({ pin, at, lean, toward }) => ({
+        lathe: PIN, rings: [0, 2, 4, 5, 7], at, lean, toward, light: 0.12 + 0.35 * Math.sqrt(shows ? touched[pin] : 0),
+      })),
+      ...(marble ? [{ lathe: MARBLE, rings: [2, 4, 6], at: marble, light: 0.4 }] : []),
+    ],
+    pins: phase === "roll" ? pins.filter(({ pin }) => touched[pin] >= 0.03).map(({ pin, at }) => ({ text: `${Math.round(100 * touched[pin])}%`, at: [...at, 4.1] })) : [],
+  };
+}
+
+/** The score sheet, and under it the chance of each number of pins. */
+function sheet(c, { frame, params, theme, w, h }) {
+  const { balls, warm, result, tries, made } = frame;
+  const top = 44;
+  c.textAlign = "center";
+  if (params.play === "split") {
+    c.font = c.font.replace("13px", "14px");
+    c.fillStyle = theme.ink;
+    c.fillText(tries ? `${made} of ${tries} splits picked up` : "Both corner pins, one ball", w / 2, 25);
+  } else {
+    const { frames } = score(balls);
+    const wide = (w - 1) / 10.6;
+    for (let f = 0; f < 10; f++) {
+      const x = 0.5 + f * wide;
+      const own = f === 9 ? 1.6 * wide : wide;
+      c.strokeStyle = theme.rule;
+      c.lineWidth = 1;
+      c.strokeRect(x, 0.5, own, top - 4);
+      const it = frames[f];
+      if (!it) continue;
+      c.fillStyle = theme.ink;
+      marks(it.balls).forEach((m, i) => c.fillText(m, x + (own * (i + 0.5)) / (f === 9 ? 3 : 2) + (m === "X" && f < 9 ? own / 2 : 0), 16));
+      c.fillStyle = theme.soft;
+      if (it.total !== null) c.fillText(String(it.total), x + own / 2, 34);
+    }
+  }
+  const odds = result?.odds;
+  const n = (odds?.length ?? (params.play === "split" ? 3 : 11));
+  const wide = w / n;
+  const [y0, y1] = [top + 14, h - 16];
+  polyline(c, [[0, y1], [w, y1]], theme.rule, 1);
+  const most = Math.max(...(odds ?? [1]), 0.05);
+  for (let i = 0; i < n; i++) {
+    const tall = odds ? ((y1 - y0) * odds[i]) / most : 0;
+    const it = result && result.n === i;
+    c.fillStyle = it ? theme.strong : theme.bar;
+    c.fillRect(i * wide + 2, y1 - tall, wide - 4, tall);
+    c.fillStyle = it ? theme.ink : theme.soft;
+    c.fillText(String(i), (i + 0.5) * wide, h - 3);
+    if (it) c.fillText(`${Math.round(100 * odds[i])}%`, (i + 0.5) * wide, y1 - tall - 4);
+  }
+  if (!odds) {
+    c.fillStyle = theme.soft;
+    c.fillText(warm ? "The odds come with the first ball" : "The odds come with the ball", w / 2, (y0 + y1) / 2 + 6);
+  }
+}
+
+const place = (v, [plus, minus], unit, digits = 1) => (abs(v) < 1e-9 ? (unit ? "straight" : "middle") : `${abs(v).toFixed(digits)}${unit} ${v > 0 ? plus : minus}`);
+const words = (n) => ["no pins", "one pin"][n] ?? `${n} pins`;
+/** What the ball did, once it has been found. */
+function said({ kind, pin, n, before }, split) {
+  if (kind === "left" || kind === "right") return `Gutter ball: this time it was found in the ${kind} gutter.`;
+  if (kind === "through") return "It slipped between the pins without touching one.";
+  if (kind === "back") return "It came back up the lane, turned round by the pins without touching one.";
+  if (split) return n === 2 ? `Found at pin ${called(pin)}, which slid right across the lane and took the other with it. That is a split picked up.` : `The wave went to both corners. The particle was found at pin ${called(pin)}, so the other one still stands.`;
+  if (n === 10) return `Strike! It was found at pin ${called(pin)}, and that was enough for all ten.`;
+  if (n === before) return `Found at pin ${called(pin)}, and everything that was left went down.`;
+  return `It was found at pin ${called(pin)}. ${n === 1 ? "That one fell and touched no other." : `That one took ${n - 1 === 1 ? "one other" : `${n - 1} others`} with it.`}`;
+}
+
+const bowling = define({
+  name: "bowling",
+  title: "Wavefunction bowling",
+  tab: "Bowling",
+  params: {
+    play: choice("Play", [["game", "A game"], ["split", "7–10 split"]], "game"),
+    aim: range("Aim", [-12, 12, 0.25], 0, { text: (v) => place(v, ["left", "right"], "°") }),
+    stand: range("Where you stand", [-4, 4, 0.1], 0, { text: (v) => place(v, ["left", "right"], "") }),
+    waist: range("Width of the wave at the pins", [0.4, 2.2, 0.1], 0.9, { text: (v) => v.toFixed(1) }),
+    speed: range("Speed", [5, 8, 0.1], 6.5, { text: (v) => v.toFixed(1) }),
+    spin: choice("Spin", [["none", "None"], ["left", "Hooks left"], ["right", "Hooks right"], ["both", "Both at once"]], "none"),
+  },
+  clock: { unit: "s", step: 0.25, most: 0.12, pace: () => 1 },
+  still: 2,
+  heavy: true,
+  simulate: (params, { random }) => new Game(params, { random }),
+  readings: ({ balls, touched, tries, made }) => ({ score: score(balls).score, balls: balls.length, touched, tries, made }),
+  again: { label: "New game", act: "newGame", play: false },
+  buttons: [{ label: "Bowl", act: "bowl", main: true, play: true, off: ({ phase, warm }) => phase === "roll" && !warm }],
+  pictures: {
+    stage: surface(scene, {
+      lines: 4,
+      above: true,
+      hand,
+      home: (aspect) => (aspect > 1 ? { yaw: -PI / 2 + 0.16, pitch: 0.3, above: 0 } : { yaw: -PI / 2, pitch: 0.55, above: -PI / 2 }),
+      label: "A bowling lane with ten glass pins and a wave rolling towards them. Press on the lane to aim, or on the ball to move it. Left and right arrows aim, Enter bowls.",
+      flatLabel: "A bowling lane from above, with ten pins and a wave rolling towards them. Press on the lane to aim, or on the ball to move it. Left and right arrows aim, Enter bowls.",
+      flatNotice: "No WebGL 2 in this browser, so this is the view from above.",
+    }),
+    chart: canvas(sheet, { label: "The score sheet, and the computed chance of each number of pins for the last ball" }),
+  },
+  presets: {
+    Straight: { play: "game", aim: 0, stand: 0, spin: "none", waist: 0.9 },
+    "Into the pocket": { play: "game", aim: 0, stand: -2.6, spin: "left", waist: 0.7 },
+    "Both corners": { play: "split", aim: 0, stand: 0, spin: "both", waist: 0.9 },
+  },
+  words: [
+    STORY,
+    "The wave goes round and between the pins, and the number over each one is the chance that it was touched first. When the wave has passed, one touch is drawn from those chances. From there on the pins fall like ordinary pins.",
+    "Press on the lane to aim, or on the ball to move it. A wave that is narrow at the pins has to start out wide, and then the gutters take their share.",
+  ],
+  tell: (frame, params) => {
+    const { warm, phase, balls, result, touched, width, tries, made } = frame;
+    const split = params.play === "split";
+    const { score: total, frame: at, ball, over } = score(balls);
+    const any = touched.reduce((s, v) => s + v, 0);
+    return {
+      story: phase === "aim"
+        ? over ? `That was the tenth frame. You finished on ${total}.` : split ? "Pins 7 and 10, as far apart as they get. Set your ball and press Bowl." : `Frame ${at}, ball ${ball}. Set your ball and press Bowl.`
+        : phase === "roll"
+          ? warm ? "This is a warm-up ball. Change anything you like, then press Bowl to start your game." : params.spin === "both" ? "One ball, hooking left and right at once." : "One ball, on every way through the pins at once."
+          : said(result, split),
+      figure: split ? [warm ? "–" : `${made} of ${tries}`, "splits picked up"] : [warm ? "–" : String(total), warm ? "your score, once you bowl" : over ? "final score" : "points so far"],
+      key: "Bars: the computed chance of each number of pins. White: what this ball did.",
+      rows: [
+        ["Chance that it touched a pin", phase === "aim" ? "–" : percent(any)],
+        ["Pins to expect", result ? result.odds.reduce((s, p, n) => s + p * n, 0).toFixed(1) : null],
+        ["This ball", result ? words(result.n) : "–"],
+        ["Width when thrown", width.toFixed(1)],
+      ],
+    };
+  },
+  notes: [
+    ["What is quantum here", "The ball, up to its first touch. Its wave obeys the Schrödinger equation in two dimensions on 32,768 points, and each pin and each gutter soaks up what reaches it, as a detector does. The draw from those chances is the measurement. Asking the pins at once instead of at the end would change no chance."],
+    ["Where the game takes a liberty", "A particle that light would not topple anything. After the touch the ball is an ordinary one of 4.3 pin masses, at the place and in the direction in which the wave flowed into that pin, and ball and pins are discs that slide and bounce. A falling pin reaches further than its foot."],
+    ["Narrow here, wide there", "The wave is thrown like a focused beam: narrowest at the head pin, and wider before it by the usual law of a Gaussian packet. The setting is the width there, as the standard deviation of |ψ|²."],
+    ["Spin", "The ball has spin ½ on a lane with a magnetic gradient, so spin up is pushed left and spin down right, as in a Stern–Gerlach magnet. Both at once is two waves that do not interfere, because the spin tells them apart. Where they overlap, the picture shows the size of both in the colour of the larger."],
+    ["The lane", "Pins stand 3 units apart, as real ones stand 12 inches, and the lane is as wide as a real one beside them but much shorter. The ball is small enough to pass between two pins. Scores follow the usual rules."],
+  ],
+});
+const it_ = bowling;
+return { default: it_, LANE, SPLIT, path, Throw, draw, TIMES, Game };
+})();
+
 // demos/carpet.js
 const m_demos_carpet_js = (() => {
 // A quantum carpet: a particle in a box, with position along one axis and time along the other.
@@ -7288,6 +8244,456 @@ function chart(c, { frame, w, h, theme }) {
 return { default: it_, BINS, lumps, carry, eased, Frames };
 })();
 
+// demos/kit/field.js
+const m_demos_kit_field_js = (() => {
+// A wave on a table seen from straight above, with the ground under it: hills and hollows of the potential as shaded relief, and ψ
+// in colour on top. On a 2D canvas or in a still, so it needs no WebGL 2 and looks the same everywhere.
+
+const { pixels } = m_demos_kit_draw_js;
+const { HUES, hues, level } = m_demos_kit_plain_js;
+
+/**
+ * Where a table that spans `x0` to `x1` and `y0` to `y1` goes in the picture: as large as fits between the rows of buttons, with x
+ * to the right, or up where the picture is taller than it is wide. `put(x, y)` is a place in the picture and `find(px, py)` the
+ * place on the table under it.
+ */
+function lay({ x0, x1, y0, y1 }, { w, h, room = 0, head = 0 }, margin = 12) {
+  const top = head ? head + 14 : margin;
+  const free = [w - 2 * margin, h - top - (room ? room + 14 : margin)];
+  const size = [x1 - x0, y1 - y0];
+  const turned = free[1] > free[0];
+  const k = turned ? Math.min(free[0] / size[1], free[1] / size[0]) : Math.min(free[0] / size[0], free[1] / size[1]);
+  const [wide, tall] = turned ? [size[1] * k, size[0] * k] : [size[0] * k, size[1] * k];
+  const [left, up] = [(w - wide) / 2, top + (free[1] - tall) / 2];
+  return {
+    k, turned, at: [left, up, wide, tall],
+    put: (x, y) => (turned ? [left + (y1 - y) * k, up + (x1 - x) * k] : [left + (x - x0) * k, up + (y1 - y) * k]),
+    find: (px, py) => (turned ? [x1 - (py - up) / k, y1 - (px - left) / k] : [x0 + (px - left) / k, y1 - (py - up) / k]),
+    inside: (px, py) => px >= left && py >= up && px <= left + wide && py <= up + tall,
+  };
+}
+
+/** One value halfway between each pair along both axes, by Catmull-Rom, so that a wave of five points a turn stays round. */
+function finer(a, stride, offset, { ny }, { i0, i1, j0, j1 }, keep) {
+  const [ni, nj] = [i1 - i0, j1 - j0];
+  const [W, H] = [2 * ni - 1, 2 * nj - 1];
+  const out = keep?.length === W * H ? keep : new Float32Array(W * H);
+  for (let i = 0; i < ni; i++) {
+    for (let j = 0, q = (i + i0) * ny + j0, p = 2 * i * H; j < nj; j++, q++, p += 2) {
+      const v = a[stride * q + offset];
+      out[p] = v;
+      if (j === nj - 1) continue;
+      const next = a[stride * (q + 1) + offset];
+      const [before, after] = [j ? a[stride * (q - 1) + offset] : v, j < nj - 2 ? a[stride * (q + 2) + offset] : next];
+      out[p + 1] = 0.5625 * (v + next) - 0.0625 * (before + after);
+    }
+  }
+  for (let i = 0; i < ni - 1; i++) {
+    const [b, c] = [2 * i * H, 2 * (i + 1) * H];
+    const [a_, d] = [i ? b - 2 * H : b, i < ni - 2 ? c + 2 * H : c];
+    for (let j = 0, p = b + H; j < H; j++, p++) out[p] = 0.5625 * (out[b + j] + out[c + j]) - 0.0625 * (out[a_ + j] + out[d + j]);
+  }
+  return out;
+}
+
+/** How light the bare ground is: grey, lit from the upper left of the picture, so that hills stand up and hollows sink. */
+function relief(V, grid, crop, turned, tallest) {
+  const h = finer(V, 1, 0, grid, crop);
+  const H = 2 * (crop.j1 - crop.j0) - 1;
+  const W = h.length / H;
+  const out = new Float32Array(h.length);
+  const f = (v) => Math.sign(v) * (1 - Math.exp((-2.2 * Math.abs(v)) / tallest));
+  for (let q = 0; q < h.length; q++) h[q] = f(h[q]);
+  const [lx, ly] = turned ? [0.7, 0.7] : [-0.7, 0.7]; // towards the lamp, in the table's own directions
+  for (let i = 0, q = 0; i < W; i++) {
+    for (let j = 0; j < H; j++, q++) {
+      const v = h[q];
+      const sx = h[i < W - 1 ? q + H : q] - h[i ? q - H : q];
+      const sy = h[j < H - 1 ? q + 1 : q] - h[j ? q - 1 : q];
+      const slope = -(sx * lx + sy * ly);
+      const flat = v > 0 ? 0.13 * v : 0.012 * v;
+      out[q] = Math.max(flat + 0.42 * Math.max(slope, 0) - 0.1 * Math.max(-slope, 0) + 0.05 * Math.hypot(sx, sy), 0);
+    }
+  }
+  return out;
+}
+
+/**
+ * Draws `data` (re, im pairs on `grid`) over the ground `V` at the place `on`, which `lay` made. `crop` is the part of the grid that
+ * shows, as { i0, i1, j0, j1 }; `tallest` the height of ground that counts as high; `version` changes when V does.
+ */
+function table(c, { grid, data, V, version, crop, on, theme, keep, gain = 3, tallest = 20 }) {
+  const { turned } = on;
+  const [W, H] = [2 * (crop.i1 - crop.i0) - 1, 2 * (crop.j1 - crop.j0) - 1];
+  const key = `${version} ${turned} ${tallest}`;
+  if (keep.ground !== key) {
+    keep.ground = key;
+    keep.shade = relief(V, grid, crop, turned, tallest);
+  }
+  keep.re = finer(data, 2, 0, grid, crop, keep.re);
+  keep.im = finer(data, 2, 1, grid, crop, keep.im);
+  const { re, im, shade } = keep;
+  const light = theme.name === "light";
+  const turn = HUES / (2 * Math.PI);
+  const strength = light ? 0.88 : 1;
+  const bright = gain * (light ? 1.6 : 1);
+  const [width, height] = turned ? [H, W] : [W, H];
+  pixels(c, {
+    width, height, at: on.at, keep: (keep.sheet ??= {}),
+    fill: (out) => {
+      for (let i = 0, q = 0; i < W; i++) {
+        for (let j = 0; j < H; j++, q++) {
+          const p = 4 * (turned ? (W - 1 - i) * width + (H - 1 - j) : (H - 1 - j) * width + i);
+          const [a, b] = [re[q], im[q]];
+          const shown = 1 - Math.exp(-bright * Math.sqrt(a * a + b * b));
+          const hue = 3 * ((Math.round(Math.atan2(b, a) * turn) + HUES) % HUES);
+          const ground = light ? Math.max(1 - 1.5 * shade[q], 0) : shade[q];
+          const rest = (1 - shown) * ground;
+          out[p] = level(rest + hues[hue] * strength * shown);
+          out[p + 1] = level(rest + hues[hue + 1] * strength * shown);
+          out[p + 2] = level(rest + hues[hue + 2] * strength * shown);
+          out[p + 3] = 255;
+        }
+      }
+    },
+  });
+}
+return { lay, table };
+})();
+
+// demos/sandbox.js
+const m_demos_sandbox_js = (() => {
+// A table to play on: paint hills and hollows, throw waves at them, and look for the particle.
+
+const { STORY, choice, define, range } = m_demos_kit_define_js;
+const { disc, percent, polyline } = m_demos_kit_draw_js;
+const { lay, table: drawTable } = m_demos_kit_field_js;
+const { canvas } = m_demos_kit_pictures_js;
+const { Table, count, soft, toSegment } = m_demos_table_js;
+
+const SANDBOX = { n: [256, 128], length: [57.6, 32], edge: 3.6, dt: 0.02, fastest: 5, pull: 0.45, still: 0.6, look: 1.3, blur: 0.6, undo: 40 };
+const HARD = 40; // walls nothing here gets over
+
+const { cos, sin, PI, hypot, abs } = Math;
+/** What the table starts with: its ground, and the wave that is thrown at it. */
+const SCENES = {
+  pinball: {
+    words: "Pinball",
+    ground: (x, y, over) => {
+      let v = 0;
+      for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) v = Math.max(v, HARD * soft(hypot(x - 2 - 5.2 * i, y - 4.8 * (j + (i & 1) / 2)) - 1.1, over));
+      return v;
+    },
+    packet: { x: -17, y: 0.6, kx: 3.2, ky: 0.35, sigma: 1.7 },
+  },
+  empty: { words: "Empty", ground: () => 0, packet: { x: -14, y: 0, kx: 2.5, ky: 0, sigma: 1.5 } },
+  slits: {
+    words: "Two slits",
+    ground: (x, y, over) => HARD * soft(abs(x + 3) - 0.45, over) * (1 - soft(abs(abs(y) - 2.6) - 0.75, over)),
+    packet: { x: -14, y: 0, kx: 3.8, ky: 0, sigma: 2.4 },
+  },
+  wall: {
+    words: "Thin wall",
+    ground: (x, y, over) => 7.5 * soft(abs(x) - 0.4, over),
+    packet: { x: -13, y: 0, kx: 3.4, ky: 0, sigma: 2 },
+  },
+  ring: {
+    words: "Ring",
+    ground: (x, y, over) => HARD * soft(abs(hypot(x, y) - 10) - 0.6, over),
+    packet: { x: -4.5, y: 0, kx: 0, ky: 2.4, sigma: 1.2 },
+  },
+  stadium: {
+    words: "Stadium",
+    ground: (x, y, over) => HARD * soft(abs(toSegment(x, y, [-8, 0], [8, 0]) - 9.5) - 0.6, over),
+    packet: { x: -8, y: 2, kx: 3, ky: 1.6, sigma: 1.2 },
+  },
+  bowl: {
+    words: "Round bowl", // V = ω²r²/2, in which this very width neither spreads nor shrinks
+    omega: 0.35,
+    ground: (x, y) => Math.min(0.5 * 0.35 ** 2 * (x * x + y * y), 22),
+    packet: { x: -8, y: 0, kx: 0, ky: 1.6, sigma: Math.sqrt(1 / (2 * 0.35)) },
+  },
+};
+
+const TOOLS = [["throw", "Throw"], ["wall", "Hill"], ["well", "Hollow"], ["erase", "Flatten"], ["look", "Look"]];
+const paints = (tool) => tool === "wall" || tool === "well" || tool === "erase";
+
+/** The table with its clock, what happened last on it, and what can be undone. */
+class SandboxRun {
+  t = 0;
+  constructor(params, { random }) {
+    this.random = random;
+    this.params = params;
+    this.table = new Table(SANDBOX);
+    this.steps = 0;
+    this.past = [];
+    const { ground, packet } = SCENES[params.scene];
+    const over = 0.35 * this.table.grid.dx;
+    this.table.shape((x, y) => ground(x, y, over));
+    this.put(packet, "scene");
+  }
+  set(params, changed) {
+    this.params = params;
+    return !changed.includes("scene");
+  }
+  advance(by) {
+    this.t += by;
+    const to = count(this.t, this.table.dt);
+    this.table.advance(to - this.steps);
+    this.steps = to;
+  }
+  put(packet, by = "hand") {
+    const add = by === "hand" && this.params.join === "add";
+    this.table.throwIn(packet, { add });
+    const { kx, ky, sigma } = packet;
+    this.thrown = { energy: (kx * kx + ky * ky) / 2 + 1 / (4 * sigma * sigma) };
+    this.event = { kind: by === "scene" ? "start" : this.table.waves > 1 ? "joined" : "thrown", waves: this.table.waves };
+  }
+  // --- what a hand can do ---
+  /** Before a stroke: from here on is one thing to undo. */
+  mark() {
+    this.past.push(Float32Array.from(this.table.V));
+    if (this.past.length > SANDBOX.undo) this.past.shift();
+  }
+  paint(tool, from, to) {
+    const { strength, brush } = this.params;
+    this.table.stroke({ from, to, radius: brush / 2, height: { wall: strength, well: -strength, erase: 0 }[tool] });
+  }
+  undo() {
+    if (!this.past.length) return;
+    this.table.V.set(this.past.pop());
+    this.table.changed();
+  }
+  lookAt(x, y) {
+    if (!this.table.waves) return;
+    const { yes, chance } = this.table.lookAt(x, y, SANDBOX.look, this.random);
+    this.event = { kind: yes ? "here" : "not", x, y, chance, at: this.t };
+  }
+  find() {
+    if (!this.table.waves) return;
+    const { lost } = this.table;
+    const at = this.table.find(SANDBOX.blur, this.random);
+    this.event = at ? { kind: "found", ...at, chance: 1 - lost, at: this.t } : { kind: "gone", chance: lost };
+  }
+  clear() {
+    this.table.empty();
+    this.event = { kind: "cleared" };
+  }
+  frame() {
+    const { table } = this;
+    const { grid: { x, y, nx, ny, dx, dy }, crop, extent, version, lost, waves, V } = table;
+    const data = table.texture();
+    let peak = 0;
+    for (let q = 0; q < data.length; q += 2) peak = Math.max(peak, data[q] * data[q] + data[q + 1] * data[q + 1]);
+    return {
+      grid: { x, y, nx, ny, dx, dy }, crop, extent, data, V: Float32Array.from(V), version,
+      peak: Math.sqrt(peak), on: waves ? 1 - lost : 0, waves, event: this.event, energy: this.thrown.energy, undo: this.past.length, spare: [data],
+    };
+  }
+}
+
+// --- hands ---------------------------------------------------------------------------------------------------------------------------
+const layout = (frame, state) => lay(frame.extent, state);
+const clampTo = ({ x0, x1, y0, y1 }, [x, y]) => [Math.min(Math.max(x, x0), x1), Math.min(Math.max(y, y0), y1)];
+/** The packet that a pull from `from` to `to` throws: a short one leaves it standing still. */
+function pulled({ from, to }, width) {
+  const [dx, dy] = [to[0] - from[0], to[1] - from[1]];
+  const long = hypot(dx, dy);
+  const k = long < SANDBOX.still ? 0 : Math.min(SANDBOX.pull * long, SANDBOX.fastest);
+  return { x: from[0], y: from[1], kx: (k * dx) / (long || 1), ky: (k * dy) / (long || 1), sigma: width };
+}
+const hand = {
+  down(p, state, view) {
+    const { frame, params: { tool }, keep } = state;
+    const on = layout(frame, state);
+    if (!on.inside(p.x, p.y)) return false;
+    const at = on.find(p.x, p.y);
+    if (tool === "look") {
+      keep.cursor = p.touch ? null : at;
+      view.act("lookAt", ...at);
+    } else if (paints(tool)) {
+      view.act("mark");
+      view.act("paint", tool, at, at);
+      keep.draft = { tool, last: at };
+      keep.cursor = at;
+    } else keep.draft = { tool, from: at, to: at };
+    return true;
+  },
+  move(p, state, view) {
+    const { frame, keep } = state;
+    const at = clampTo(frame.extent, layout(frame, state).find(p.x, p.y));
+    const { draft } = keep;
+    if (!draft) return true;
+    if (draft.tool === "throw") draft.to = at;
+    else {
+      view.act("paint", draft.tool, draft.last, at);
+      draft.last = keep.cursor = at;
+    }
+    return true;
+  },
+  up(p, { params, keep }, view) {
+    const { draft } = keep;
+    keep.draft = null;
+    if (p?.touch) keep.cursor = null;
+    if (draft?.tool === "throw") view.act("put", pulled(draft, params.width));
+    return true;
+  },
+  cancel(p, { keep }) {
+    keep.draft = null;
+    keep.cursor = null;
+    return true;
+  },
+  over(p, state) {
+    const on = layout(state.frame, state);
+    state.keep.cursor = on.inside(p.x, p.y) ? on.find(p.x, p.y) : null;
+    return true;
+  },
+  leave(p, { keep }) {
+    keep.cursor = null;
+    keep.draft = null;
+    return true;
+  },
+  /** The arrow keys move the pointer, and Enter or the space bar puts it down and lifts it. */
+  key(key, state, view) {
+    const { frame, keep } = state;
+    const on = layout(frame, state);
+    const step = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[key];
+    const spot = (at) => ({ x: on.put(...at)[0], y: on.put(...at)[1], touch: false });
+    keep.cursor ??= [0, 0];
+    if (step) {
+      const [a, b] = on.turned ? [step[1], -step[0]] : step;
+      const { from, to } = keep.draft ?? {};
+      const at = clampTo(frame.extent, [(to ?? keep.cursor)[0] + 0.8 * a, (to ?? keep.cursor)[1] + 0.8 * b]);
+      if (!from) keep.cursor = at;
+      if (keep.draft) this.move(spot(at), state, view);
+      return true;
+    }
+    if (key === "Escape" && keep.draft) {
+      keep.draft = null;
+      return true;
+    }
+    if (key !== "Enter" && key !== " ") return false;
+    if (keep.draft) return this.up(null, state, view);
+    return this.down(spot(keep.cursor), state, view);
+  },
+};
+
+// --- the picture ----------------------------------------------------------------------------------------------------------------------
+function draw(c, state) {
+  const { frame, params, theme, keep, t } = state;
+  const on = layout(frame, state);
+  // A wave that has spread out all over the table is faint, so the picture opens up a little, as an eye does.
+  const gain = 9 * Math.min(Math.max(0.16 / Math.max(frame.peak, 1e-3), 0.6), 2.4);
+  drawTable(c, { ...frame, on, theme, keep, gain, tallest: 22 });
+  c.strokeStyle = theme.line;
+  c.lineWidth = 1;
+  c.strokeRect(...on.at);
+
+  const { event } = frame;
+  if (event.at !== undefined && t - event.at < 1.6) {
+    const [x, y] = on.put(event.x, event.y);
+    const r = (event.kind === "found" ? 1 + 2 * (t - event.at) : SANDBOX.look) * on.k;
+    const line = theme.veil(Math.max(0.95 - 0.6 * (t - event.at), 0));
+    c.setLineDash(event.kind === "not" ? [5, 5] : []);
+    disc(c, x, y, r, null, line, 2);
+    c.setLineDash([]);
+    const words = { here: "Here", not: "Not here", found: "Found" }[event.kind];
+    label(c, on, theme, words, x, y - r - 8);
+  }
+  const { draft, cursor } = keep;
+  if (draft?.tool === "throw") aim(c, on, theme, draft, params.width);
+  else if (cursor) {
+    const [x, y] = on.put(...cursor);
+    const r = { throw: params.width, look: SANDBOX.look }[params.tool] ?? params.brush / 2;
+    c.setLineDash(paints(params.tool) ? [] : [4, 4]);
+    disc(c, x, y, r * on.k, null, theme.veil(0.75), 1.25);
+    c.setLineDash([]);
+  }
+}
+function label(c, on, theme, words, x, y) {
+  const [left, top, wide] = on.at;
+  c.fillStyle = theme.ink;
+  c.textAlign = "center";
+  c.fillText(words, Math.min(Math.max(x, left + 34), left + wide - 34), Math.max(y, top + 15));
+}
+function aim(c, on, theme, draft, width) {
+  const packet = pulled(draft, width);
+  const [x, y] = on.put(packet.x, packet.y);
+  disc(c, x, y, width * on.k, theme.veil(0.12), theme.veil(0.9), 1.5);
+  const k = hypot(packet.kx, packet.ky);
+  if (!k) return;
+  const reach = k / SANDBOX.pull;
+  const [u, v] = on.put(packet.x + (packet.kx / k) * reach, packet.y + (packet.ky / k) * reach);
+  polyline(c, [[x, y], [u, v]], theme.strong, 2);
+  const a = Math.atan2(v - y, u - x);
+  polyline(c, [2.6, -2.6].map((s) => [u + 11 * cos(a + s), v + 11 * sin(a + s)]).toSpliced(1, 0, [u, v]), theme.strong, 2);
+  label(c, on, theme, `energy ${(k * k / 2 + 1 / (4 * width * width)).toFixed(1)}`, u, v - 12);
+}
+
+const one = (v) => v.toFixed(1);
+const it_ = define({
+  name: "sandbox",
+  title: "Wavefunction sandbox",
+  tab: "Sandbox",
+  shape: "tall",
+  modes: "tool",
+  params: {
+    tool: choice("What a press on the table does", TOOLS, "throw", { look: true }),
+    scene: choice("Start from", Object.entries(SCENES).map(([name, { words }]) => [name, words]), "pinball"),
+    strength: range("Height of a hill, depth of a hollow", [1, 40, 0.5], 12, { text: one }),
+    brush: range("Brush", [0.6, 5, 0.1], 1.4, { text: one }),
+    width: range("Width of a thrown wave", [0.7, 3, 0.1], 1.5, { text: one }),
+    join: choice("Another throw", [["add", "Joins the wave"], ["replace", "Starts over"]], "add"),
+  },
+  clock: { unit: "ħ/E", step: 0.25, most: 0.12, pace: () => 2.6 },
+  still: 5,
+  heavy: true,
+  simulate: (params, { random }) => new SandboxRun(params, { random }),
+  readings: ({ on, waves, energy }) => ({ on, waves, energy }),
+  again: { label: "Clear the wave", act: "clear", play: false },
+  buttons: [
+    { label: "Find it", act: "find", main: true, off: ({ on }) => on === 0 },
+    { label: "Undo", act: "undo", off: ({ undo }) => undo === 0 },
+  ],
+  pictures: {
+    stage: canvas(draw, {
+      hand,
+      label: "A table seen from above, with a wave on it. Hills and hollows are shaded in grey. Drag to throw a wave or to paint. With the keyboard, the arrow keys move the pointer and Enter puts it down and lifts it.",
+    }),
+  },
+  words: [
+    "Drag on the table to throw a wave: press where it starts, pull the way it should go, and let go. The longer the pull, the faster. Pick Hill or Hollow to paint what stands in its way, even while it moves.",
+    STORY,
+  ],
+  tell: ({ on, waves, event, energy }, { strength, tool }) => ({
+    story: {
+      start: "There is one particle on this table, and the wave is all the places where it might be.",
+      thrown: "One particle, thrown once. It goes round both sides of whatever you put in its way.",
+      joined: `Still one particle, now thrown in ${waves === 2 ? "two" : waves} ways at once. Where the waves meet, they interfere.`,
+      here: `It was there. The chance of that was ${percent(event.chance ?? 0)}, and now the whole wave is where you looked. Pinned down that tightly, it spreads out fast.`,
+      not: `Not there. The chance of finding it was ${percent(event.chance ?? 0)}. Even so the look left a hole in the wave, although nothing was touched.`,
+      found: "Found. Of all the places on the table it turned up at one, picked by chance with weight |ψ|², and the rest of the wave is gone.",
+      gone: `It had already left the table. The chance of that was ${percent(event.chance ?? 0)}.`,
+      cleared: "The table is clear. Throw something in.",
+    }[event.kind],
+    figure: [waves ? percent(on) : "–", "chance that it is still on the table"],
+    bar: { value: on, mark: null },
+    rows: [
+      ["Energy of the last throw", one(energy)],
+      ["Hills you paint", tool === "erase" ? "flattened" : `${one(strength)}, ${energy < strength ? "higher than it can climb" : "low enough to climb"}`],
+      ["Left over the edges", waves ? percent(1 - on) : "–"],
+    ],
+  }),
+  notes: [
+    ["What is computed", "The time-dependent Schrödinger equation in two dimensions, by split-step Fourier evolution on 32,768 points, with ħ and the mass set to 1. Hills and hollows are its potential, and painting changes that at once. The edges absorb, as if the table went on for ever."],
+    ["Look and Find it", "Look asks one question: is the particle in this soft spot? Yes keeps the part of the wave inside it, and no keeps the rest. Find it asks where the particle is, to within 0.6 units, and takes the answer from |ψ|². Both change the wave exactly as the rules of measurement say."],
+    ["Several throws", "A second throw does not add a second particle. It adds another way for the same particle to have been thrown, and all chances are scaled to add up to 1 again. In a lab that would take a beam splitter before the table."],
+    ["Colour and shade", "Colour is the phase of ψ. Brightness follows |ψ|, and opens up a little as the wave thins out. Grey is the ground, lit from the upper left, on a scale that flattens the highest hills."],
+  ],
+});
+return { default: it_, SANDBOX, SCENES, SandboxRun };
+})();
+
 // demos/zeno.js
 const m_demos_zeno_js = (() => {
 // Many atoms at once, each asked at every look whether it is still where it started. In greys: only counts here.
@@ -7525,6 +8931,7 @@ const m_demos_all_js = (() => {
 const bell = m_demos_bell_js.default;
 const blochOscillations = m_demos_bloch_oscillations_js.default;
 const bloch = m_demos_bloch_js.default;
+const bowling = m_demos_bowling_js.default;
 const carpet = m_demos_carpet_js.default;
 const cat = m_demos_cat_js.default;
 const eraser = m_demos_eraser_js.default;
@@ -7534,12 +8941,14 @@ const hydrogen = m_demos_hydrogen_js.default;
 const pathIntegral = m_demos_path_integral_js.default;
 const referenceFrames = m_demos_reference_frames_js.default;
 const { aharonovBohm, doubleSlit } = m_demos_slits_js;
+const sandbox = m_demos_sandbox_js.default;
 const tunnelling = m_demos_tunnelling_js.default;
 const zeno = m_demos_zeno_js.default;
 
 const demos = [
   tunnelling, doubleSlit, pathIntegral, aharonovBohm, carpet, blochOscillations, cat, hydrogen,
   bloch, zeno, bell, eraser, ghost, hongOuMandel, referenceFrames,
+  sandbox, bowling,
 ];
 const find = (name) => demos.find((demo) => demo.name === name);
 return { demos, find };
@@ -7708,6 +9117,9 @@ const STYLE = `
 :where(.qmkit-notice) { position: absolute; inset: 0 0 auto; margin: 0; padding: 4px 8px; font: calc(14px * var(--qmkit-size, 1))/1.4 system-ui, sans-serif; }
 :where(.qmkit-buttons) { position: absolute; left: 12px; right: 12px; bottom: 12px; display: flex; flex-wrap: wrap; gap: 8px; pointer-events: none; }
 :where(.qmkit-buttons button) { pointer-events: auto; min-height: 44px; padding: 0 16px; font: 15px system-ui, sans-serif; color: inherit; background: none; border: 1px solid currentcolor; border-radius: 6px; cursor: pointer; }
+:where(.qmkit-buttons.qmkit-tools) { top: 12px; bottom: auto; }
+:where(.qmkit-buttons button[aria-pressed="true"], .qmkit-buttons button.qmkit-main) { color: var(--qmkit-paper); background: var(--qmkit-ink); }
+:where(.qmkit-buttons button:disabled) { opacity: 0.4; cursor: default; }
 :where(.qmkit-buttons button.qmkit-hold) { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 :where(.qmkit-caption) { margin: 0.5em 0 0; font: calc(14px * var(--qmkit-size, 1))/1.45 system-ui, sans-serif; }
 :where(.qmkit-picture, .qmkit-buttons, .qmkit-caption) [hidden], :where(.qmkit-notice)[hidden] { display: none; }`;
@@ -7728,7 +9140,7 @@ class Shown {
   constructor(view, element, name, { units = null, hands = true, notices = true, yaw = null, pitch = null, above = false }) {
     const picture = view.demo.pictures[name];
     if (!picture) throw new RangeError(`demo ${view.demo.name}: its pictures are ${Object.keys(view.demo.pictures).join(", ")}, not "${name}"`);
-    Object.assign(this, { view, picture, units, dirty: true, keep: {}, room: 0 });
+    Object.assign(this, { view, picture, units, dirty: true, keep: {}, room: 0, head: 0 });
     this.style = make("style", "", element, STYLE);
     this.box = make("div", "qmkit-picture", element);
     this.canvas = make("canvas", "", this.box);
@@ -7755,6 +9167,7 @@ class Shown {
     const { canvas, picture, view } = this;
     const { signal } = this.#gone;
     const on = (type, f) => canvas.addEventListener(type, f, { signal });
+    if (picture.hand) this.#hand(picture.hand, on);
     if (picture.touch) {
       const go = (e) => {
         const r = canvas.getBoundingClientRect();
@@ -7781,6 +9194,7 @@ class Shown {
     canvas.style.cursor = "grab";
     let from = null;
     on("pointerdown", (e) => {
+      if (this.busy) return; // a hand of the picture's own took it
       from = [e.clientX, e.clientY];
       canvas.setPointerCapture(e.pointerId);
       canvas.style.cursor = "grabbing";
@@ -7792,11 +9206,57 @@ class Shown {
     });
     for (const end of ["pointerup", "pointercancel"]) on(end, () => (from = null, canvas.style.cursor = "grab"));
     on("keydown", (e) => {
+      if (e.defaultPrevented) return;
       const by = { ArrowLeft: [0.1, 0], ArrowRight: [-0.1, 0], ArrowUp: [0, 0.07], ArrowDown: [0, -0.07] }[e.key];
       if (!by || e.altKey || e.ctrlKey || e.metaKey) return;
       e.preventDefault();
       this.turn(...by);
     });
+  }
+  /** What a picture lets a hand do on it: draw, throw, aim. See `hand` in pictures.js. */
+  #hand(hand, on) {
+    const { canvas, view } = this;
+    canvas.tabIndex = 0;
+    canvas.style.cursor = hand.cursor ?? "crosshair";
+    canvas.style.touchAction = hand.scroll ? "pan-y" : "none";
+    const tell = (name, what) => {
+      if (!hand[name] || !view.shown) return false;
+      const state = { ...view.shown, params: view.params, ...this.#points(), room: this.room, head: this.head, keep: this.keep, floor: (x, y) => this.#floor(x, y) };
+      const took = hand[name](what, state, view);
+      if (took !== false) this.dirty = true;
+      return took !== false;
+    };
+    const spot = (e) => {
+      const r = canvas.getBoundingClientRect();
+      const { w, h } = this.#points();
+      return { x: ((e.clientX - r.left) / r.width) * w, y: ((e.clientY - r.top) / r.height) * h, touch: e.pointerType === "touch" };
+    };
+    on("pointerdown", (e) => {
+      if (this.busy || (e.button ?? 0) > 0) return;
+      this.busy = tell("down", spot(e));
+      if (this.busy) canvas.setPointerCapture(e.pointerId);
+      this.finger = e.pointerId;
+    });
+    on("pointermove", (e) => {
+      if (this.busy ? e.pointerId === this.finger : e.pointerType !== "touch") tell(this.busy ? "move" : "over", spot(e));
+    });
+    const end = (name) => (e) => {
+      if (!this.busy || e.pointerId !== this.finger) return;
+      this.busy = false;
+      tell(name, spot(e));
+    };
+    on("pointerup", end("up"));
+    on("pointercancel", end("cancel"));
+    on("pointerleave", () => !this.busy && tell("leave", null));
+    on("blur", () => tell("leave", null));
+    on("keydown", (e) => {
+      if (!e.altKey && !e.ctrlKey && !e.metaKey && tell("key", e.key)) e.preventDefault();
+    });
+  }
+  /** The point of the floor that shows at a point of a picture with depth, or null. */
+  #floor(x, y) {
+    const { w, h } = this.#points();
+    return this.drawn.floor?.(x / w, y / h) ?? null;
   }
   turn(dx, dy) {
     if (this.table?.turn(dx, dy)) this.dirty = true;
@@ -7823,7 +9283,7 @@ class Shown {
     const { w, h } = this.#points();
     if (!w || !h) return; // nothing to see yet, so it stays due
     this.dirty = false;
-    const state = { ...view.shown, w, h, theme: view.theme, keep: this.keep, still: false, room: this.room, ratio: canvas.width / w };
+    const state = { ...view.shown, w, h, theme: view.theme, keep: this.keep, still: false, room: this.room, head: this.head, ratio: canvas.width / w };
     if (table) {
       state.home = picture.home(w / h, state);
       state.angle = table.angles(state.home);
@@ -7834,6 +9294,8 @@ class Shown {
     if (size !== this.#size) {
       this.#size = size;
       this.box.style.setProperty("--qmkit-size", size.split(" ")[0]);
+      this.box.style.setProperty("--qmkit-ink", view.theme.ink);
+      this.box.style.setProperty("--qmkit-paper", view.theme.paper);
       this.box.style.color = view.theme.ink;
       this.box.style.background = view.theme.paper;
       this.notice.style.color = view.theme.soft;
@@ -7909,6 +9371,7 @@ class View {
     if (look.buttons) {
       buttons(this, this.main.box, this.#gone.signal);
       this.main.room = 50;
+      if (demo.modes) this.main.head = 50;
     }
     if (look.caption) {
       const p = make("p", "qmkit-caption", element);
@@ -8149,11 +9612,20 @@ class View {
 function buttons(view, box, signal) {
   const { demo } = view;
   const row = make("div", "qmkit-buttons", box);
-  const add = (text, press) => {
-    const b = make("button", "", row, text);
+  const add = (text, press, parent = row) => {
+    const b = make("button", "", parent, text);
     b.type = "button";
     if (press) b.addEventListener("click", press, { signal });
     return b;
+  };
+  let top = null;
+  const bar = () => {
+    if (!top) {
+      top = make("div", "qmkit-buttons qmkit-tools", box);
+      top.setAttribute("role", "group");
+      top.setAttribute("aria-label", demo.params[demo.modes].label);
+    }
+    return top;
   };
   const play = playButton(view, row, signal);
   const again = { label: "Start again", play: true, ...demo.again };
@@ -8172,11 +9644,18 @@ function buttons(view, box, signal) {
     above.setAttribute("aria-pressed", String(view.main.table.goal === 1));
   }
   const own = demo.buttons.map((it) => {
-    const b = add(it.label, it.act && (() => view.act(...[it.act].flat())));
+    const b = add(it.label, it.act && (() => {
+      view.act(...[it.act].flat());
+      if (it.play) view.play();
+    }));
+    if (it.main) b.classList.add("qmkit-main");
     if (it.hold) holdButton(view, b, it, signal);
     return [b, it];
   });
+  // The setting that says what a press on the picture does, as a row of its own along the top.
+  const modes = demo.modes ? demo.params[demo.modes].options.map(([value, words]) => [add(words, () => (view.set({ [demo.modes]: value }), show()), bar()), value]) : [];
   const show = () => {
+    for (const [b, value] of modes) b.setAttribute("aria-pressed", String(view.params[demo.modes] === value));
     for (const [b, it] of own) {
       b.hidden = Boolean(it.when && !it.when(view.params));
       b.disabled = Boolean(view.shown && it.off?.(view.shown.frame, view.shown.params));
