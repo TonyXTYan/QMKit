@@ -2,7 +2,7 @@
 // surface.js, so what uses them need not care which it has.
 
 import { phaseColour } from "./colour.js";
-import { looks } from "./surface.js";
+import { GREY, looks } from "./surface.js";
 
 // Hue and brightness are looked up rather than computed: a frame has 65,000 points and this runs on the page's own thread.
 export const HUES = 1024;
@@ -19,15 +19,24 @@ for (let i = 0; i <= LEVELS; i++) {
 }
 export const level = (c) => encoded[Math.min(LEVELS, Math.round(c * LEVELS))];
 
-/** Colours `data` (re, im pairs) into the bytes `out`. `size` turns |ψ|² into what brightness follows. */
-export function paint(data, out, { gain, size = Math.sqrt, phase = true, look = looks.dark }) {
+/** Colours `data` (re, im pairs) into the bytes `out`. `size` turns |ψ|² into what brightness follows.
+ * With a `hue`, `data` is a height and the share of it that has that phase, as in a `part` surface. */
+export function paint(data, out, { gain, size = Math.sqrt, phase = true, hue = null, look = looks.dark }) {
   const turn = HUES / (2 * Math.PI);
   const { paper, strength } = look;
   gain *= look.gain;
   const grey = paper ? [0.03, 0.03, 0.05] : [0.92, 0.94, 1];
+  const own = hue === null ? null : phaseColour(Math.cos(hue), Math.sin(hue));
   for (let i = 0, n = data.length / 2; i < n; i++) {
     const re = data[2 * i];
     const im = data[2 * i + 1];
+    if (own) {
+      const glow = 1 - Math.exp(-gain * Math.abs(re));
+      const share = Math.min(Math.max(im, 0), 1);
+      for (let k = 0; k < 3; k++) out[4 * i + k] = level(paper * (1 - glow) + (GREY[k] * (1 - share) + own[k] * share) * strength * glow);
+      out[4 * i + 3] = 255;
+      continue;
+    }
     const glow = 1 - Math.exp(-gain * size(re * re + im * im));
     if (phase) {
       const h = 3 * ((Math.round(Math.atan2(im, re) * turn) + HUES) % HUES);
@@ -82,8 +91,8 @@ const rgb = (tint) => tint.map((v) => Math.round(255 * v)).join(" ");
 
 export class PlainSurface {
   flat = true;
-  constructor(context, { cut = 1e9, lines = 10 } = {}) {
-    Object.assign(this, { context, cut, lines });
+  constructor(context, { cut = 1e9, lines = 10, part = false } = {}) {
+    Object.assign(this, { context, cut, lines, part });
     this.solids = [];
     this.dots = { xyz: null, count: 0, drawn: 0, layer: null, key: "" };
   }
@@ -102,19 +111,20 @@ export class PlainSurface {
     if (count < this.dots.count) this.dots.key = ""; // cleared, so start the layer again
     Object.assign(this.dots, { xyz, count });
   }
-  draw({ width, height, yaw, points, gain = 2.2, dotSize = 3, look = looks.dark }) {
+  draw({ width, height, yaw, points, gain = 2.2, dotSize = 3, hue = 0, look = looks.dark }) {
     const { context: c, grid, screen } = this;
     const dark = look.paper === 0;
     c.setTransform(1, 0, 0, 1, 0, 0);
     c.fillStyle = dark ? "#000" : "#fff";
     c.fillRect(0, 0, width, height);
     if (!grid) return;
-    if (this.stale || this.look !== look) {
+    if (this.stale || this.look !== look || this.hue !== hue) {
       this.stale = false;
       this.look = look;
+      this.hue = hue;
       // The field's rows are x and its columns y, so the sheet has y across and x down.
       this.field = sheet(this.field, grid.ny, grid.nx);
-      paint(this.data, this.field.image.data, { gain, look });
+      paint(this.data, this.field.image.data, { gain, hue: this.part ? hue : null, look });
       this.field.context.putImageData(this.field.image, 0, 0);
     }
     const [xs, ys] = [0, 1].map((i) => points.map((p) => p[i]));

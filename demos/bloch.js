@@ -2,7 +2,8 @@
 
 import { css, phaseColour } from "./kit/colour.js";
 import { STORY, choice, define, range } from "./kit/define.js";
-import { SERIF, disc, percent, pixels, polyline, signed } from "./kit/draw.js";
+import { disc, percent, polyline, signed } from "./kit/draw.js";
+import { Globe } from "./kit/globe.js";
 import { canvas } from "./kit/pictures.js";
 import { BLOCH, BlochRun, rabiCurve, ramseyCurve, sequence } from "./sim.js";
 
@@ -66,75 +67,14 @@ export default define({
   ],
 });
 
-/** The ball itself, shaded for one view: hue is the angle round the equator, which is the phase between the two states. */
-function ball(size, { right, up, back }, theme) {
-  const light = [-0.4, 0.62, 0.67];
-  const dark = theme.name === "dark";
-  const encode = (v) => 255 * (v <= 0.0031308 ? 12.92 * v : 1.055 * Math.min(v, 1) ** (1 / 2.4) - 0.055);
-  const paper = dark ? 0 : 255;
-  return (out) => {
-    for (let j = 0, q = 0; j < size; j++) {
-      for (let i = 0; i < size; i++, q += 4) {
-        out[q] = out[q + 1] = out[q + 2] = paper;
-        out[q + 3] = 255;
-        const a = (2 * i + 1) / size - 1;
-        const b = 1 - (2 * j + 1) / size;
-        const r2 = a * a + b * b;
-        if (r2 >= 1) continue;
-        const d = Math.sqrt(1 - r2);
-        const n = [0, 1, 2].map((k) => a * right[k] + b * up[k] + d * back[k]);
-        const round = n[0] * n[0] + n[1] * n[1]; // sin²θ: a pole has no phase, so it has no colour
-        const lit = Math.max(a * light[0] + b * light[1] + d * light[2], 0);
-        const edge = Math.min(1, (1 - Math.sqrt(r2)) * size * 0.5);
-        phaseColour(n[0], n[1]).forEach((v, k) => {
-          const colour = v * round + 0.5 * (1 - round);
-          const shade = dark ? (0.05 + 0.16 * lit + 0.34 * (1 - d) ** 2) * colour : 1 - (0.16 + 0.3 * (1 - lit) + 0.3 * (1 - d) ** 2) * (1 - 0.8 * colour);
-          out[q + k] = paper + (encode(shade) - paper) * edge;
-        });
-      }
-    }
-  };
-}
-
 function draw(c, state) {
-  const { frame: { v, trail, on, held }, params, angle: { yaw, pitch }, theme, w, h, keep, room } = state;
-  c.textBaseline = "middle";
-  const [cy, sy, cp, sp] = [Math.cos(yaw), Math.sin(yaw), Math.cos(pitch), Math.sin(pitch)];
-  const frame = { right: [cy, sy, 0], up: [-sy * sp, cy * sp, cp], back: [sy * cp, -cy * cp, sp] };
-  const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const { frame: { v, trail, on, held }, params, angle, theme, w, h, keep, room } = state;
   // Buttons run under the ball, on a narrow screen in more than one row.
   const [share, middle] = !room ? [0.42, 0.5] : w >= 620 ? [0.37, 0.475] : byHand(params) ? [0.26, 0.33] : [0.33, 0.43];
-  const radius = Math.min(w * 0.36, h * share);
-  const [x0, y0] = [w / 2, h * middle];
-  const put = (p) => [x0 + radius * dot(p, frame.right), y0 - radius * dot(p, frame.up)];
-  const near = (p) => dot(p, frame.back) >= 0;
-
-  const size = Math.round(Math.min(2 * radius, 300));
-  pixels(c, { width: size, height: size, at: [x0 - radius, y0 - radius, 2 * radius, 2 * radius], keep, key: [yaw, pitch, size, theme.name].join(), fill: ball(size, frame, theme) });
-
-  // Circles: the far half faint, the near half clear.
-  const circle = (f) => {
-    let side = near(f(0));
-    let points = [put(f(0))];
-    for (let i = 1; i <= 96; i++) {
-      const p = f((i * Math.PI) / 48);
-      points.push(put(p));
-      if (near(p) !== side || i === 96) {
-        polyline(c, points, theme.veil(side ? 0.32 : 0.1), 1);
-        points = [put(p)];
-        side = near(p);
-      }
-    }
-  };
-  circle((a) => [Math.cos(a), Math.sin(a), 0]);
-  circle((a) => [Math.cos(a), 0, Math.sin(a)]);
-  circle((a) => [0, Math.cos(a), Math.sin(a)]);
-  c.textAlign = "center";
-  c.font = `17px ${SERIF}`;
-  for (const [text, p, gap] of [["|0⟩", [0, 0, 1], 1.13], ["|1⟩", [0, 0, -1], 1.13], ["x", [1, 0, 0], 1.16], ["y", [0, 1, 0], 1.16]]) {
-    c.fillStyle = near(p) ? theme.ink : theme.bar;
-    c.fillText(text, ...put(p.map((q) => q * gap)));
-  }
+  const ball = new Globe(angle, [w / 2, h * middle], Math.min(w * 0.36, h * share));
+  ball.skin(c, { theme, keep });
+  ball.circles(c, theme);
+  ball.letters(c, theme, [["|0⟩", [0, 0, 1], 1.13], ["|1⟩", [0, 0, -1], 1.13], ["x", [1, 0, 0]], ["y", [0, 1, 0]]]);
 
   // The axis the state turns about, which tilts while the drive is on.
   const omega = on ? params.rabi : 0;
@@ -142,17 +82,15 @@ function draw(c, state) {
   if (speed > 0) {
     const phase = held ?? 0;
     const axis = [omega * Math.cos(phase), omega * Math.sin(phase), params.detuning].map((q) => q / speed);
-    polyline(c, [put(axis.map((q) => -q)), put(axis)], theme.veil(0.5), 1.5, [6, 6]);
+    polyline(c, [ball.put(axis.map((q) => -q)), ball.put(axis)], theme.veil(0.5), 1.5, [6, 6]);
   }
   for (let i = 1; i < trail.length; i++) {
     const [a, b] = [trail[i - 1], trail[i]];
-    c.globalAlpha = (near(b) ? 1 : 0.35) * (1 - (trail.length - i) / BLOCH.trail) ** 1.5;
-    polyline(c, [put(a), put(b)], css(phaseColour(b[0], b[1])), b[3] ? 3 : 2);
+    c.globalAlpha = (ball.near(b) ? 1 : 0.35) * (1 - (trail.length - i) / BLOCH.trail) ** 1.5;
+    polyline(c, [ball.put(a), ball.put(b)], css(phaseColour(b[0], b[1])), b[3] ? 3 : 2);
   }
   c.globalAlpha = 1;
-  const tip = put(v);
-  polyline(c, [[x0, y0], tip], theme.strong, 3);
-  disc(c, ...tip, 9, flat(v) < POLE ? theme.strong : css(phaseColour(v[0], v[1])), theme.strong, 2);
+  ball.arrow(c, theme, v);
 }
 
 function chart(c, { frame: { time, history, dots }, params, theme, w, h }) {

@@ -7,7 +7,7 @@
 // Every number is computed in WebAssembly; this file only moves numbers in and out of the module's buffers and
 // builds the same objects js/qmkit.js returns. The op codes and buffer layouts are documented in src/lib.rs.
 
-const ABI = 6;
+const ABI = 7;
 const OP = {
   gridAxes: 1, toK: 2, fromK: 3, norm: 4, normalize: 5, overlap: 6, moments: 7, momentsK: 8, integrate: 9,
   units: 10, coverage: 11, infinite: 20, finite: 21, harmonic: 22, barrier: 30, well: 31, step: 32, piecewise: 33, gaussian: 40, box: 50,
@@ -15,7 +15,7 @@ const OP = {
   splitStep2D: 90, mask2D: 91, norm2D: 92, overlap2D: 93, marginals2D: 94, moments2D: 95, product2D: 96,
   fluxTube: 97, wigner: 100, cat: 101, hydrogen: 110, qubit: 120, bell: 130, eraser: 140, ghost: 150,
   paths: 160, hom: 170, frames: 180, lattice: 190, zeno: 200,
-  grover: 300, shor: 310, ions: 320,
+  grover: 300, shor: 310, ions: 320, hbt: 330, spin: 340, condensate: 350, teleport: 360,
 };
 
 function cplx(c) {
@@ -763,6 +763,65 @@ export function load(bytes) {
     decay: (opts) => new Decay(opts),
   });
 
+  // --- atoms that arrive together or apart ---
+  const hbt = Object.freeze({
+    length: ({ size, t, m = 1, hbar = 1 }) => one(OP.hbt, 0, size, t, m, hbar),
+    g2(distance, { length, statistics = "bosons", blur = 0, axes = 1 }) {
+      const kind = ["bosons", "fermions", "coherent"].indexOf(statistics);
+      if (kind < 0) throw new RangeError(`statistics must be one of bosons, fermions, coherent, got ${statistics}`);
+      return scalarOrArray(distance, call(OP.hbt, 1, length, kind, blur, axes, xs(distance)));
+    },
+    filling: ({ density, length, axes = 1 }) => one(OP.hbt, 2, density, length, axes),
+  });
+
+  // --- a spin of any size ---
+  const spin = Object.freeze({
+    rotation: ({ j, angle }) => call(OP.spin, 0, j, angle),
+    kernel: (j) => call(OP.spin, 1, j),
+    twisted: ({ n, angle }) => halves(call(OP.spin, 2, n, angle)),
+    twist({ n, angle }) {
+      const [mean, least, most, tilt, wineland] = call(OP.spin, 3, n, angle);
+      return { mean, least, most, tilt, wineland };
+    },
+  });
+
+  // --- a condensate ---
+  class Trap {
+    constructor({ atoms, axial, radial, a = 0, m = 1, hbar = 1 }) {
+      this._p = [atoms, axial, radial, a, m, hbar];
+      const [omega, length, kTc, eta] = call(OP.condensate, 1, this._p);
+      Object.assign(this, { atoms, axial, radial, a, m, hbar, omega, length, kTc, eta });
+    }
+    chemical(share) { return one(OP.condensate, 8, this._p, share); }
+    fraction(t) { return one(OP.condensate, 2, this._p, t); }
+    fugacity(t) { return one(OP.condensate, 3, this._p, t); }
+    scales(flight) { return Array.from(call(OP.condensate, 4, this._p, flight)); }
+    cloud(t, flight = 0) { return Array.from(call(OP.condensate, 5, this._p, t, flight)); }
+    core(t, flight = 0) { return Array.from(call(OP.condensate, 6, this._p, t, flight)); }
+    column(x, y, { t, flight = 0 }) {
+      const { re, im } = halves(call(OP.condensate, 7, this._p, t, flight, x.length, xs(x), xs(y)));
+      return { thermal: re, core: im };
+    }
+  }
+  const condensate = Object.freeze({
+    trap: (opts) => new Trap(opts),
+    polylog: (order, z) => scalarOrArray(z, call(OP.condensate, 0, order, xs(z))),
+  });
+
+  // --- teleportation ---
+  const arrowOf = (v) => {
+    if (v.length !== 3) throw new RangeError("a state is an arrow of three numbers, no longer than 1");
+    return xs(v);
+  };
+  const teleport = Object.freeze({
+    arrows(v, { quality = 1 } = {}) {
+      const out = Array.from(call(OP.teleport, 0, arrowOf(v), quality));
+      return [0, 3, 6, 9].map((i) => out.slice(i, i + 3));
+    },
+    fix: (v, answer) => Array.from(call(OP.teleport, 1, arrowOf(v), answer)),
+    fidelity: (quality = 1) => one(OP.teleport, 2, quality),
+  });
+
   return Object.freeze({
     units: Object.freeze(units),
     Grid,
@@ -789,6 +848,10 @@ export function load(bytes) {
     shor,
     ions,
     zeno,
+    hbt,
+    spin,
+    condensate,
+    teleport,
     version: "0.1.0",
     abi: ABI,
   });

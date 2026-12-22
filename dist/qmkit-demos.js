@@ -2351,8 +2351,249 @@ const zeno = Object.freeze({
   decay: (opts) => new Decay(opts),
 });
 
+// --- atoms that arrive together or apart ----------------------------------------------------------------------------------------
+const SOURCES = { bosons: 1, fermions: -1, coherent: 0 };
+const hbt = Object.freeze({
+  length({ size, t, m = 1, hbar = 1 }) {
+    positive({ size, t, m, hbar });
+    return (hbar * t) / (m * size);
+  },
+  g2(distance, { length, statistics = "bosons", blur = 0, axes = 1 }) {
+    positive({ length });
+    positiveInt({ axes });
+    if (!(blur >= 0)) throw new RangeError(`blur must not be negative, got ${blur}`);
+    if (!Object.hasOwn(SOURCES, statistics)) throw new RangeError(`statistics must be one of ${Object.keys(SOURCES).join(", ")}, got ${statistics}`);
+    const wide = length ** 2 + 4 * blur ** 2;
+    const top = SOURCES[statistics] * (length / Math.sqrt(wide)) ** axes;
+    return mapX(distance, (d) => 1 + top * Math.exp(-(d * d) / wide));
+  },
+  filling({ density, length, axes = 1 }) {
+    positive({ density, length });
+    positiveInt({ axes });
+    return density * (Math.sqrt(2 * PI) * length) ** axes;
+  },
+});
+
+// --- a spin of any size ---------------------------------------------------------------------------------------------------------
+const MOST_SPIN = 400; // the largest 2j
+function twiceSpin(j) {
+  const n = 2 * j;
+  if (!(Number.isInteger(n) && n >= 0 && n <= MOST_SPIN)) throw new RangeError(`j must be 0, 1/2, 1, … up to ${MOST_SPIN / 2}, got ${j}`);
+  return n;
+}
+function manySpins(n) {
+  if (!(Number.isInteger(n) && n >= 2 && n <= 1000)) throw new RangeError(`n must be a whole number from 2 to 1000, got ${n}`);
+}
+const spin = Object.freeze({
+  rotation({ j, angle }) {
+    const n = twiceSpin(j);
+    const [c, s] = [Math.cos(angle / 2), Math.sin(angle / 2)];
+    let d = Float64Array.of(1);
+    // A spin of k halves is k spins of one half, symmetrised: each step adds one more.
+    for (let k = 1; k <= n; k++) {
+      const up = (i) => Math.sqrt(k - i); // √(j + m), where a parent has this half up
+      const down = (i) => Math.sqrt(i + 1); // √(j − m), where it has it down
+      const next = new Float64Array((k + 1) ** 2);
+      for (let a = 0; a < k; a++) {
+        for (let b = 0; b < k; b++) {
+          const v = d[a * k + b] / k;
+          const at = a * (k + 1) + b;
+          next[at] += c * up(a) * up(b) * v;
+          next[at + k + 1] += s * down(a) * up(b) * v;
+          next[at + 1] -= s * up(a) * down(b) * v;
+          next[at + k + 2] += c * down(a) * down(b) * v;
+        }
+      }
+      d = next;
+    }
+    return d;
+  },
+  kernel(j) {
+    const n = twiceSpin(j);
+    const dot = (a, b) => a.reduce((sum, v, i) => sum + v * b[i], 0);
+    const p = [new Float64Array(n + 1).fill(1 / Math.sqrt(n + 1))];
+    const out = new Float64Array(n + 1).fill(1 / (n + 1));
+    // The polynomials in m that are orthonormal over its values, each made from the one before and cleaned twice.
+    for (let k = 1; k <= n; k++) {
+      let v = p[k - 1].map((x, i) => x * (n / 2 - i));
+      for (let pass = 0; pass < 2; pass++) {
+        for (const q of p) {
+          const along = dot(q, v);
+          v = v.map((x, i) => x - along * q[i]);
+        }
+      }
+      const norm = Math.sqrt(dot(v, v));
+      v = v.map((x) => x / norm);
+      p.push(v);
+      const weight = Math.sqrt((2 * k + 1) / (n + 1));
+      for (let i = 0; i <= n; i++) out[i] += weight * v[i];
+    }
+    return out;
+  },
+  twisted({ n, angle }) {
+    manySpins(n);
+    const [re, im] = [new Float64Array(n + 1), new Float64Array(n + 1)];
+    let size = 2 ** (-n / 2);
+    for (let k = 0; k <= n; k++) {
+      const m = n / 2 - k;
+      re[k] = size * Math.cos(angle * m * m);
+      im[k] = -size * Math.sin(angle * m * m);
+      size *= Math.sqrt((n - k) / (k + 1));
+    }
+    return { re, im };
+  },
+  twist({ n, angle }) {
+    manySpins(n);
+    const a = 1 - Math.cos(2 * angle) ** (n - 2);
+    const b = 4 * Math.sin(angle) * Math.cos(angle) ** (n - 2);
+    const root = Math.hypot(a, b);
+    const q = (n - 1) / 4;
+    const mean = Math.cos(angle) ** (n - 1);
+    const square = mean * mean;
+    // 1 + q(a − root), written so that nothing is lost where the two nearly cancel. For two spins it is 1 − |sin|, which vanishes along with the mean.
+    const least = n === 2 ? square / (1 + Math.abs(Math.sin(angle))) : a + root > 0 ? 1 - (q * b * b) / (a + root) : 1;
+    return { mean, least, most: 1 + q * (a + root), tilt: root > 0 ? Math.atan2(b, a) / 2 : PI / 4, wineland: square > 0 ? least / square : Infinity };
+  },
+});
+
+// --- a condensate -----------------------------------------------------------------------------------------------------------------
+const ZETA2 = PI ** 2 / 6;
+const ZETA3 = 1.2020569031595942;
+// ζ(0), ζ(−1), ζ(−3), … over the factorials that go with them, by power of ln z.
+const LI2 = [[2, -1 / 4], [3, -1 / 72], [5, 1 / 14400], [7, -1 / 1270080], [9, 1 / 87091200], [11, -1 / 5269017600], [13, 691 / 32760 / 6227020800]];
+const LI3 = [[3, -1 / 12], [4, -1 / 288], [6, 1 / 86400], [8, -1 / 10160640], [10, 1 / 870912000], [12, -1 / 63228211200]];
+function li(order, z) {
+  if (z < 0.5) {
+    let out = 0;
+    for (let k = 1, power = z; power > 1e-18 * z && k < 80; k++, power *= z) out += power / (order === 2 ? k * k : k * k * k);
+    return out;
+  }
+  const u = Math.log(z);
+  if (u === 0) return order === 2 ? ZETA2 : ZETA3;
+  let tail = 0;
+  for (const [k, c] of order === 2 ? LI2 : LI3) tail += c * u ** k;
+  return order === 2 ? ZETA2 + u * (1 - Math.log(-u)) + tail : ZETA3 + ZETA2 * u + ((u * u) / 2) * (1.5 - Math.log(-u)) + tail;
+}
+function flown(flight) {
+  if (!(flight >= 0)) throw new RangeError(`flight must not be negative, got ${flight}`);
+}
+class Trap {
+  constructor({ atoms, axial, radial, a = 0, m = 1, hbar = 1 }) {
+    positive({ atoms, axial, radial, m, hbar });
+    if (!(a >= 0)) throw new RangeError(`a must not be negative, got ${a}`);
+    const omega = Math.cbrt(axial * radial * radial);
+    Object.assign(this, { atoms, axial, radial, a, m, hbar, omega, length: Math.sqrt(hbar / (m * omega)), kTc: hbar * omega * Math.cbrt(atoms / ZETA3) });
+    this.eta = this.chemical(1) / this.kTc;
+  }
+  /** The Thomas–Fermi chemical potential with this share of the atoms condensed. */
+  chemical(share) {
+    return 0.5 * this.hbar * this.omega * ((15 * share * this.atoms * this.a) / this.length) ** 0.4;
+  }
+  fraction(t) {
+    positive({ t });
+    if (t >= 1) return 0;
+    const k = (ZETA2 / ZETA3) * this.eta * t * t;
+    const most = 1 - t ** 3;
+    return k > 0 ? bisect((f) => f + k * f ** 0.4 - most, 0, most) : most;
+  }
+  fugacity(t) {
+    positive({ t });
+    return t <= 1 ? 1 : bisect((z) => li(3, z) - ZETA3 / t ** 3, 0, 1);
+  }
+  /** How many times the condensate has grown along the axis and across it, after Castin and Dum. */
+  scales(flight) {
+    flown(flight);
+    const [wa, wr] = [this.axial, this.radial];
+    if (this.a === 0) return [Math.hypot(1, wa * flight), Math.hypot(1, wr * flight)];
+    const n = Math.max(1, Math.ceil(50 * Math.max(wa, wr) * flight));
+    const h = flight / n;
+    const pull = (p, q) => {
+      const volume = p * q * q;
+      return [(wa * wa) / (p * volume), (wr * wr) / (q * volume)];
+    };
+    let [p, q, u, v] = [1, 1, 0, 0];
+    for (let i = 0; i < n; i++) {
+      const [a1, b1] = pull(p, q);
+      const [a2, b2] = pull(p + (h / 2) * u, q + (h / 2) * v);
+      const [a3, b3] = pull(p + (h / 2) * u + ((h * h) / 4) * a1, q + (h / 2) * v + ((h * h) / 4) * b1);
+      const [a4, b4] = pull(p + h * u + ((h * h) / 2) * a2, q + h * v + ((h * h) / 2) * b2);
+      p += h * u + ((h * h) / 6) * (a1 + a2 + a3);
+      u += (h / 6) * (a1 + 2 * a2 + 2 * a3 + a4);
+      q += h * v + ((h * h) / 6) * (b1 + b2 + b3);
+      v += (h / 6) * (b1 + 2 * b2 + 2 * b3 + b4);
+    }
+    return [p, q];
+  }
+  cloud(t, flight = 0) {
+    positive({ t });
+    flown(flight);
+    const speed = Math.sqrt((t * this.kTc) / this.m);
+    return [this.axial, this.radial].map((w) => (speed / w) * Math.hypot(1, w * flight));
+  }
+  core(t, flight = 0) {
+    const share = this.fraction(t);
+    const [p, q] = this.scales(flight);
+    if (this.a === 0) {
+      const rest = (w) => Math.sqrt(this.hbar / (2 * this.m * w));
+      return [rest(this.axial) * p, rest(this.radial) * q];
+    }
+    const speed = Math.sqrt((2 * this.chemical(share)) / this.m);
+    return [(speed / this.axial) * p, (speed / this.radial) * q];
+  }
+  column(x, y, { t, flight = 0 }) {
+    const [share, z] = [this.fraction(t), this.fugacity(t)];
+    const [sa, sr] = this.cloud(t, flight);
+    const over = (f) => {
+      const out = new Float64Array(x.length * y.length);
+      for (let i = 0, q = 0; i < x.length; i++) for (let j = 0; j < y.length; j++) out[q++] = f(x[i], y[j]);
+      return out;
+    };
+    const level = ((1 - share) * this.atoms) / (2 * PI * sa * sr * li(3, z));
+    const thermal = over((u, v) => level * li(2, z * Math.exp(-((u / sa) ** 2 + (v / sr) ** 2) / 2)));
+    if (share === 0) return { thermal, core: new Float64Array(thermal.length) };
+    const [ra, rr] = this.core(t, flight);
+    const r2 = (u, v) => (u / ra) ** 2 + (v / rr) ** 2;
+    const most = (share * this.atoms) / (2 * PI * ra * rr);
+    const core = over(this.a === 0 ? (u, v) => most * Math.exp(-r2(u, v) / 2) : (u, v) => 5 * most * Math.max(1 - r2(u, v), 0) ** 1.5);
+    return { thermal, core };
+  }
+}
+const condensate = Object.freeze({
+  trap: (opts) => new Trap(opts),
+  polylog(order, z) {
+    if (order !== 2 && order !== 3) throw new RangeError(`order must be 2 or 3, got ${order}`);
+    return mapX(z, (v) => {
+      if (!(v >= 0 && v <= 1)) throw new RangeError(`z must lie in [0, 1], got ${v}`);
+      return li(order, v);
+    });
+  },
+});
+
+// --- teleportation ----------------------------------------------------------------------------------------------------------------
+// What each of Alice's four answers has done to Bob's arrow: nothing, or half a turn about z, x or y.
+const TURNS = [[1, 1, 1], [-1, -1, 1], [1, -1, -1], [-1, 1, -1]];
+function arrowOf(v) {
+  if (v.length !== 3 || !(v[0] ** 2 + v[1] ** 2 + v[2] ** 2 <= 1 + 1e-9)) throw new RangeError("a state is an arrow of three numbers, no longer than 1");
+  return v;
+}
+const teleport = Object.freeze({
+  arrows(v, { quality = 1 } = {}) {
+    share({ quality });
+    arrowOf(v);
+    return TURNS.map((turn) => turn.map((s, i) => quality * s * v[i]));
+  },
+  fix(v, answer) {
+    if (!TURNS[answer]) throw new RangeError(`answer must be 0, 1, 2 or 3, got ${answer}`);
+    return TURNS[answer].map((s, i) => s * arrowOf(v)[i]);
+  },
+  fidelity(quality = 1) {
+    share({ quality });
+    return (1 + quality) / 2;
+  },
+});
+
 const version = "0.1.0";
-return { fft, units, Grid, Grid2D, wells, scatter, packets, fourier, superpose, solve1d, evolve1d, evolve2d, phaseSpace, hydrogen, qubit, bell, eraser, ghost, paths, hom, frames, lattice, grover, shor, ions, zeno, version };
+return { fft, units, Grid, Grid2D, wells, scatter, packets, fourier, superpose, solve1d, evolve1d, evolve2d, phaseSpace, hydrogen, qubit, bell, eraser, ghost, paths, hom, frames, lattice, grover, shor, ions, zeno, hbt, spin, condensate, teleport, version };
 })();
 
 // demos/kit/draw.js
@@ -2792,6 +3033,9 @@ const m_demos_kit_surface_js = (() => {
 
 const { GLSL_COLOUR } = m_demos_kit_colour_js;
 
+/** Linear light of what has no phase, where it stands beside what has one. */
+const GREY = [0.44, 0.45, 0.5];
+
 // ψ is a two-channel half-float texture: every WebGL2 device can read one, and none needs an extension to do it.
 // Catmull-Rom through 16 texels keeps the phase smooth at a few points per wavelength.
 const GLSL_FIELD = `#version 300 es
@@ -2821,13 +3065,14 @@ uniform vec4 extent;   // x min, y min, x size, y size
 uniform vec2 cells;    // grid points along x and y
 uniform float relief;
 uniform float sign_;   // 1 where the field is real and its sign goes below the floor, 0 where height is |ψ|
+uniform float part;    // 1 where the field is a height and the share of it that has a phase
 in vec2 corner;
 out vec2 at;
 void main() {
   at = corner;
   // The texture's rows are x and its columns y.
   vec2 z = sampleField(vec2(corner.y * cells.y, corner.x * cells.x));
-  float height = relief * mix(length(z), z.x, sign_);
+  float height = relief * mix(length(z), z.x, max(sign_, part));
   gl_Position = view * vec4(extent.xy + corner * extent.zw, height, 1.0);
 }`;
 
@@ -2840,17 +3085,19 @@ uniform float relief;
 uniform float gain;
 uniform float cut;     // nothing is drawn past this x
 uniform float sign_;
+uniform float part;
+uniform vec2 hue;      // the phase of that share
 uniform float lines;   // floor lines are this far apart
 uniform vec3 paper;    // the background from 0 (black) to 1 (white), then how strong colours and shadows are on it
 in vec2 at;
 out vec4 colour;
 vec2 field_(vec2 p) { return sampleField(vec2(p.y * cells.y, p.x * cells.x)); }
-float tall(vec2 z) { return mix(length(z), z.x, sign_); }
+float tall(vec2 z) { return mix(length(z), z.x, max(sign_, part)); }
 void main() {
   vec2 world = extent.xy + at * extent.zw;
   if (world.x > cut) discard;
   vec2 z = field_(at);
-  float size = length(z);
+  float size = mix(length(z), abs(z.x), part);
   vec2 d = 1.0 / cells;
   vec2 slope = relief * vec2(tall(field_(at + vec2(d.x, 0.0))) - tall(field_(at - vec2(d.x, 0.0))),
                              tall(field_(at + vec2(0.0, d.y))) - tall(field_(at - vec2(0.0, d.y)))) / (2.0 * d * extent.zw);
@@ -2863,7 +3110,8 @@ void main() {
   // Floor lines one pixel wide at any distance.
   vec2 g = abs(fract(world / lines + 0.5) - 0.5) * lines / fwidth(world);
   float line = mix(0.022, -0.16, paper.x) * (1.0 - min(min(g.x, g.y), 1.0));
-  vec3 wave = phaseColour(z) * lit * paper.y + 0.45 * shine;
+  vec3 tone = part > 0.5 ? mix(vec3(${GREY.map((v) => v.toFixed(2)).join(", ")}), phaseColour(hue), clamp(z.y, 0.0, 1.0)) : phaseColour(z);
+  vec3 wave = tone * lit * paper.y + 0.45 * shine;
   colour = vec4(encode(mix(vec3(paper.x + line), wave, glow)), 1.0);
 }`;
 
@@ -3015,10 +3263,11 @@ function turnedBody({ lathe, at: [x, y], lean = 0, toward = 0, sides = 14, rings
 class Surface {
   /**
    * `mesh` is the number of quads along x and y; `cut` hides the field past that x; floor lines are `lines` apart. A `signed`
-   * field is real, and rises above the floor where it is positive and sinks below it where it is negative.
+   * field is real, and rises above the floor where it is positive and sinks below it where it is negative. In a `part` one the first number is
+   * a height and the second the share of it that is one wave, with the phase `hue` given to draw(); the rest is grey.
    */
-  constructor(gl, { mesh = MESH, cut = 1e9, lines = 10, signed = false } = {}) {
-    Object.assign(this, { gl, lines, signed });
+  constructor(gl, { mesh = MESH, cut = 1e9, lines = 10, signed = false, part = false } = {}) {
+    Object.assign(this, { gl, lines, signed, part });
     this.cut = cut;
     this.surface = program(gl, SURFACE_VERTEX, SURFACE_FRAGMENT, "corner");
     this.solid = program(gl, SOLID_VERTEX, SOLID_FRAGMENT, "position");
@@ -3114,7 +3363,7 @@ class Surface {
     gl.uniform1i(solid.at("round_"), round);
     gl.drawArrays(mode, 0, count);
   }
-  draw({ width, height, view, relief, gain = 2.2, dotSize = 3, look = looks.dark }) {
+  draw({ width, height, view, relief, gain = 2.2, dotSize = 3, hue = 0, look = looks.dark }) {
     const { gl, grid, surface, solid } = this;
     gl.viewport(0, 0, width, height);
     gl.clearColor(look.paper, look.paper, look.paper, 1);
@@ -3136,6 +3385,8 @@ class Surface {
     gl.uniform1f(surface.at("gain"), gain * look.gain);
     gl.uniform1f(surface.at("cut"), this.cut);
     gl.uniform1f(surface.at("sign_"), this.signed ? 1 : 0);
+    gl.uniform1f(surface.at("part"), this.part ? 1 : 0);
+    gl.uniform2f(surface.at("hue"), Math.cos(hue), Math.sin(hue));
     gl.uniform1f(surface.at("lines"), this.lines);
     gl.uniform3f(surface.at("paper"), look.paper, look.strength, look.shadow);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.corners);
@@ -3165,7 +3416,7 @@ class Surface {
     gl.depthMask(true);
   }
 }
-return { program, MESH, buffer, camera, project, looks, fit, glass, turnedBody, Surface };
+return { GREY, program, MESH, buffer, camera, project, looks, fit, glass, turnedBody, Surface };
 })();
 
 // demos/kit/plain.js
@@ -3174,7 +3425,7 @@ const m_demos_kit_plain_js = (() => {
 // surface.js, so what uses them need not care which it has.
 
 const { phaseColour } = m_demos_kit_colour_js;
-const { looks } = m_demos_kit_surface_js;
+const { GREY, looks } = m_demos_kit_surface_js;
 
 // Hue and brightness are looked up rather than computed: a frame has 65,000 points and this runs on the page's own thread.
 const HUES = 1024;
@@ -3191,15 +3442,24 @@ for (let i = 0; i <= LEVELS; i++) {
 }
 const level = (c) => encoded[Math.min(LEVELS, Math.round(c * LEVELS))];
 
-/** Colours `data` (re, im pairs) into the bytes `out`. `size` turns |ψ|² into what brightness follows. */
-function paint(data, out, { gain, size = Math.sqrt, phase = true, look = looks.dark }) {
+/** Colours `data` (re, im pairs) into the bytes `out`. `size` turns |ψ|² into what brightness follows.
+ * With a `hue`, `data` is a height and the share of it that has that phase, as in a `part` surface. */
+function paint(data, out, { gain, size = Math.sqrt, phase = true, hue = null, look = looks.dark }) {
   const turn = HUES / (2 * Math.PI);
   const { paper, strength } = look;
   gain *= look.gain;
   const grey = paper ? [0.03, 0.03, 0.05] : [0.92, 0.94, 1];
+  const own = hue === null ? null : phaseColour(Math.cos(hue), Math.sin(hue));
   for (let i = 0, n = data.length / 2; i < n; i++) {
     const re = data[2 * i];
     const im = data[2 * i + 1];
+    if (own) {
+      const glow = 1 - Math.exp(-gain * Math.abs(re));
+      const share = Math.min(Math.max(im, 0), 1);
+      for (let k = 0; k < 3; k++) out[4 * i + k] = level(paper * (1 - glow) + (GREY[k] * (1 - share) + own[k] * share) * strength * glow);
+      out[4 * i + 3] = 255;
+      continue;
+    }
     const glow = 1 - Math.exp(-gain * size(re * re + im * im));
     if (phase) {
       const h = 3 * ((Math.round(Math.atan2(im, re) * turn) + HUES) % HUES);
@@ -3254,8 +3514,8 @@ const rgb = (tint) => tint.map((v) => Math.round(255 * v)).join(" ");
 
 class PlainSurface {
   flat = true;
-  constructor(context, { cut = 1e9, lines = 10 } = {}) {
-    Object.assign(this, { context, cut, lines });
+  constructor(context, { cut = 1e9, lines = 10, part = false } = {}) {
+    Object.assign(this, { context, cut, lines, part });
     this.solids = [];
     this.dots = { xyz: null, count: 0, drawn: 0, layer: null, key: "" };
   }
@@ -3274,19 +3534,20 @@ class PlainSurface {
     if (count < this.dots.count) this.dots.key = ""; // cleared, so start the layer again
     Object.assign(this.dots, { xyz, count });
   }
-  draw({ width, height, yaw, points, gain = 2.2, dotSize = 3, look = looks.dark }) {
+  draw({ width, height, yaw, points, gain = 2.2, dotSize = 3, hue = 0, look = looks.dark }) {
     const { context: c, grid, screen } = this;
     const dark = look.paper === 0;
     c.setTransform(1, 0, 0, 1, 0, 0);
     c.fillStyle = dark ? "#000" : "#fff";
     c.fillRect(0, 0, width, height);
     if (!grid) return;
-    if (this.stale || this.look !== look) {
+    if (this.stale || this.look !== look || this.hue !== hue) {
       this.stale = false;
       this.look = look;
+      this.hue = hue;
       // The field's rows are x and its columns y, so the sheet has y across and x down.
       this.field = sheet(this.field, grid.ny, grid.nx);
-      paint(this.data, this.field.image.data, { gain, look });
+      paint(this.data, this.field.image.data, { gain, hue: this.part ? hue : null, look });
       this.field.context.putImageData(this.field.image, 0, 0);
     }
     const [xs, ys] = [0, 1].map((i) => points.map((p) => p[i]));
@@ -3577,7 +3838,7 @@ const m_demos_kit_soft_js = (() => {
 // JavaScript, for stills. A second or two for each, and the same picture as on the screen.
 
 const { phaseColour } = m_demos_kit_colour_js;
-const { camera, glass, looks, MESH, project, turnedBody } = m_demos_kit_surface_js;
+const { camera, glass, GREY, looks, MESH, project, turnedBody } = m_demos_kit_surface_js;
 const { Cloud, GAIN } = m_demos_kit_volume_js;
 
 const encode = (v) => 255 * (v <= 0.0031308 ? 12.92 * Math.max(v, 0) : 1.055 * Math.min(v, 1) ** (1 / 2.4) - 0.055);
@@ -3610,12 +3871,14 @@ function sampler({ nx, ny }, data) {
 }
 
 /** What Surface.draw draws, into the RGBA bytes `out`. */
-function softSurface(out, { width, height, view, relief, gain, look = looks.dark, dotSize, grid, data, solids = [], screen = null, dots = null, cut = 1e9, lines = 10, signed = false }) {
+function softSurface(out, { width, height, view, relief, gain, look = looks.dark, dotSize, grid, data, solids = [], screen = null, dots = null, cut = 1e9, lines = 10, signed = false, part = false, hue = 0 }) {
   const { matrix: m } = view;
   const at = sampler(grid, data);
   const [x0, y0, sx, sy] = [grid.x[0], grid.y[0], grid.nx * grid.dx, grid.ny * grid.dy];
   const field = (p, q) => at(q * grid.ny, p * grid.nx);
-  const tall = (z) => (signed ? z[0] : Math.hypot(z[0], z[1]));
+  const tall = (z) => (signed || part ? z[0] : Math.hypot(z[0], z[1]));
+  const own = phaseColour(Math.cos(hue), Math.sin(hue));
+  const tone = (z) => (part ? own.map((v, k) => mix(GREY[k], v, Math.min(Math.max(z[1], 0), 1))) : phaseColour(z[0], z[1]));
   /** Pixel across, pixel down, 1/w (largest for what is nearest), for a point of the scene. */
   const put = (x, y, z) => {
     const w = m[3] * x + m[7] * y + m[11] * z + m[15];
@@ -3675,7 +3938,7 @@ function softSurface(out, { width, height, view, relief, gain, look = looks.dark
       if (!near[pixel]) continue;
       const [p, q] = [place[2 * pixel], place[2 * pixel + 1]];
       const z = field(p, q);
-      const size = Math.hypot(z[0], z[1]);
+      const size = part ? Math.abs(z[0]) : Math.hypot(z[0], z[1]);
       const shown = 1 - Math.exp(-gain * look.gain * size);
       const [x, y] = world(pixel);
       const normal = unit([
@@ -3693,7 +3956,7 @@ function softSurface(out, { width, height, view, relief, gain, look = looks.dark
       const reach = [0, 1].map((k) => Math.abs(steps[0][k] - [x, y][k]) + Math.abs(steps[1][k] - [x, y][k]) || 1e-6);
       const g = [x, y].map((v, k) => (Math.abs(v / lines - Math.round(v / lines)) * lines) / reach[k]);
       const line = mix(0.022, -0.16, paper) * (1 - Math.min(g[0], g[1], 1));
-      phaseColour(z[0], z[1]).forEach((hue, k) => (rgb[3 * pixel + k] = encode(mix(paper + line, hue * lit * strength + 0.45 * shine, shown))));
+      tone(z).forEach((v, k) => (rgb[3 * pixel + k] = encode(mix(paper + line, v * lit * strength + 0.45 * shine, shown))));
     }
   }
 
@@ -3952,14 +4215,15 @@ function graphics(element, { gpu, plain, again }) {
  *   relief       the height of |ψ| = 1; `gain` is how fast brightness follows
  *   solids       prisms { outline, height, light }; `screen` an upright one { x, y0, y1, height }; `dots` x, y, z triples on it
  *   pins         words at points of the scene, [{ text, at }]. Those with a `rank` give way to a higher one that they would cover
- * `cut`, `lines` and `signed` are as in surface.js.
+ *   hue          for a `part` surface, the phase of the share that has one
+ * `cut`, `lines`, `signed` and `part` are as in surface.js.
  */
-const surface = (scene, { cut, lines, signed, ...more }) => ({
+const surface = (scene, { cut, lines, signed, part, ...more }) => ({
   high: 1.45, low: 0.12, ...more,
   live(element, again) {
     const g = graphics(element, {
-      gpu: (gl) => new Surface(gl, { cut, lines, signed }),
-      plain: (c) => new PlainSurface(c, { cut, lines }),
+      gpu: (gl) => new Surface(gl, { cut, lines, signed, part }),
+      plain: (c) => new PlainSurface(c, { cut, lines, part }),
       again,
     });
     let [on, data, solids, screen] = [];
@@ -3993,13 +4257,13 @@ const surface = (scene, { cut, lines, signed, ...more }) => ({
         const look = looks[state.theme.name] ?? looks.dark;
         const dotSize = (2.6 * width) / state.w;
         if (g.flat) {
-          g.made.draw({ width, height, yaw: state.home.above ?? 0, points: s.corners(0), gain: s.gain, dotSize, look });
+          g.made.draw({ width, height, yaw: state.home.above ?? 0, points: s.corners(0), gain: s.gain, hue: s.hue, dotSize, look });
           const m = g.made.at;
           return (s.pins ?? []).map(({ text, at: [x, y] }) => ({ text, at: [(m[0] * x + m[2] * y + m[4]) / width, (m[1] * x + m[3] * y + m[5]) / height] }));
         }
         const { view, relief } = eye(s, state);
         seen = view.matrix;
-        g.made.draw({ width, height, view, relief, gain: s.gain, dotSize, look });
+        g.made.draw({ width, height, view, relief, gain: s.gain, hue: s.hue, dotSize, look });
         return pinned(s.pins, view.matrix, state);
       },
       destroy: g.destroy,
@@ -4014,7 +4278,7 @@ const surface = (scene, { cut, lines, signed, ...more }) => ({
       width, height, at: [0, 0, state.w, state.h],
       fill: (out) => softSurface(out, {
         width, height, view, relief, gain: s.gain, look: looks[state.theme.name], dotSize: 2.6 * fine,
-        ...s.field, solids: s.solids, screen: s.screen, dots: s.dots, cut, lines, signed,
+        ...s.field, hue: s.hue, solids: s.solids, screen: s.screen, dots: s.dots, cut, lines, signed, part,
       }),
     });
     letter(c, pinned(s.pins, view.matrix, state), state);
@@ -5874,13 +6138,119 @@ function chart(c, { frame, w, h, theme }) {
 return { default: it_, PERIODS, Tilted };
 })();
 
+// demos/kit/globe.js
+const m_demos_kit_globe_js = (() => {
+// A ball seen from an angle, for pictures drawn in 2D: where its points fall, its circles, its shaded skin and an arrow in it.
+
+const { css, phaseColour } = m_demos_kit_colour_js;
+const { SERIF, disc, pixels, polyline } = m_demos_kit_draw_js;
+
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const POLE = 0.02; // nearer the axis than this, there is no phase to speak of
+const encode = (v) => 255 * (v <= 0.0031308 ? 12.92 * v : 1.055 * Math.min(v, 1) ** (1 / 2.4) - 0.055);
+
+class Globe {
+  /** `angle` is the picture's own { yaw, pitch }; the ball's middle is at `[x, y]` on the picture. */
+  constructor({ yaw, pitch }, [x, y], radius) {
+    const [cy, sy, cp, sp] = [Math.cos(yaw), Math.sin(yaw), Math.cos(pitch), Math.sin(pitch)];
+    Object.assign(this, { yaw, pitch, x, y, radius, right: [cy, sy, 0], up: [-sy * sp, cy * sp, cp], back: [sy * cp, -cy * cp, sp] });
+  }
+  put(p) {
+    return [this.x + this.radius * dot(p, this.right), this.y - this.radius * dot(p, this.up)];
+  }
+  near(p) {
+    return dot(p, this.back) >= 0;
+  }
+  /** A closed curve on the ball, `f(angle)`: the far half faint, the near half clear. */
+  circle(c, theme, f, [clear, faint] = [0.32, 0.1]) {
+    let side = this.near(f(0));
+    let points = [this.put(f(0))];
+    for (let i = 1; i <= 96; i++) {
+      const p = f((i * Math.PI) / 48);
+      points.push(this.put(p));
+      if (this.near(p) !== side || i === 96) {
+        polyline(c, points, theme.veil(side ? clear : faint), 1);
+        points = [this.put(p)];
+        side = this.near(p);
+      }
+    }
+  }
+  circles(c, theme) {
+    this.circle(c, theme, (a) => [Math.cos(a), Math.sin(a), 0]);
+    this.circle(c, theme, (a) => [Math.cos(a), 0, Math.sin(a)]);
+    this.circle(c, theme, (a) => [0, Math.cos(a), Math.sin(a)]);
+  }
+  /** Letters just outside the ball: `[[text, point, how far out], …]`. */
+  letters(c, theme, list, size = 17) {
+    c.textAlign = "center";
+    c.textBaseline = "middle";
+    c.font = `${size}px ${SERIF}`;
+    for (const [text, p, gap = 1.16] of list) {
+      c.fillStyle = this.near(p) ? theme.ink : theme.bar;
+      c.fillText(text, ...this.put(p.map((q) => q * gap)));
+    }
+  }
+  /**
+   * The ball's face as pixels. `colour(n)` gives linear light for the point `n` of the unit ball, and with `own` that is all; without
+   * it the ball is lit from above, as glass. `keep` and `key` are as in `pixels`.
+   */
+  skin(c, { theme, colour = byPhase, own = false, keep, key = "", most = 300 }) {
+    const { radius, right, up, back } = this;
+    const size = Math.max(1, Math.round(Math.min(2 * radius, most)));
+    const light = [-0.4, 0.62, 0.67];
+    const dark = theme.name === "dark";
+    const paper = dark ? 0 : 255;
+    const fill = (out) => {
+      for (let j = 0, q = 0; j < size; j++) {
+        for (let i = 0; i < size; i++, q += 4) {
+          out[q] = out[q + 1] = out[q + 2] = paper;
+          out[q + 3] = 255;
+          const a = (2 * i + 1) / size - 1;
+          const b = 1 - (2 * j + 1) / size;
+          const r2 = a * a + b * b;
+          if (r2 >= 1) continue;
+          const d = Math.sqrt(1 - r2);
+          const n = [0, 1, 2].map((k) => a * right[k] + b * up[k] + d * back[k]);
+          const edge = Math.min(1, (1 - Math.sqrt(r2)) * size * 0.5);
+          const lit = Math.max(a * light[0] + b * light[1] + d * light[2], 0);
+          const linear = colour(n, lit, d);
+          for (let k = 0; k < 3; k++) {
+            const shade = own ? linear[k]
+              : dark ? (0.05 + 0.16 * lit + 0.34 * (1 - d) ** 2) * linear[k] : 1 - (0.16 + 0.3 * (1 - lit) + 0.3 * (1 - d) ** 2) * (1 - 0.8 * linear[k]);
+            out[q + k] = paper + (encode(shade) - paper) * edge;
+          }
+        }
+      }
+    };
+    pixels(c, { width: size, height: size, at: [this.x - radius, this.y - radius, 2 * radius, 2 * radius], keep, key: [this.yaw, this.pitch, size, theme.name, key].join(), fill });
+  }
+  /** A qubit's arrow. Its tip has the colour of its phase. */
+  arrow(c, theme, v, { strength = 1, tip = 9, width = 3 } = {}) {
+    const end = this.put(v);
+    const was = c.globalAlpha;
+    c.globalAlpha = was * strength;
+    polyline(c, [[this.x, this.y], end], theme.strong, width);
+    disc(c, ...end, tip, Math.hypot(v[0], v[1]) < POLE ? theme.strong : css(phaseColour(v[0], v[1])), theme.strong, 2);
+    c.globalAlpha = was;
+  }
+}
+
+/** Hue is the angle round the equator, which is the phase between a qubit's two states. A pole has no phase, so it has no colour. */
+function byPhase(n) {
+  const round = n[0] * n[0] + n[1] * n[1];
+  return phaseColour(n[0], n[1]).map((v) => v * round + 0.5 * (1 - round));
+}
+return { Globe, byPhase };
+})();
+
 // demos/bloch.js
 const m_demos_bloch_js = (() => {
 // A qubit on the Bloch sphere, driven by hand or through the two textbook pulse sequences.
 
 const { css, phaseColour } = m_demos_kit_colour_js;
 const { STORY, choice, define, range } = m_demos_kit_define_js;
-const { SERIF, disc, percent, pixels, polyline, signed } = m_demos_kit_draw_js;
+const { disc, percent, polyline, signed } = m_demos_kit_draw_js;
+const { Globe } = m_demos_kit_globe_js;
 const { canvas } = m_demos_kit_pictures_js;
 const { BLOCH, BlochRun, rabiCurve, ramseyCurve, sequence } = m_demos_sim_js;
 
@@ -5944,75 +6314,14 @@ const it_ = define({
   ],
 });
 
-/** The ball itself, shaded for one view: hue is the angle round the equator, which is the phase between the two states. */
-function ball(size, { right, up, back }, theme) {
-  const light = [-0.4, 0.62, 0.67];
-  const dark = theme.name === "dark";
-  const encode = (v) => 255 * (v <= 0.0031308 ? 12.92 * v : 1.055 * Math.min(v, 1) ** (1 / 2.4) - 0.055);
-  const paper = dark ? 0 : 255;
-  return (out) => {
-    for (let j = 0, q = 0; j < size; j++) {
-      for (let i = 0; i < size; i++, q += 4) {
-        out[q] = out[q + 1] = out[q + 2] = paper;
-        out[q + 3] = 255;
-        const a = (2 * i + 1) / size - 1;
-        const b = 1 - (2 * j + 1) / size;
-        const r2 = a * a + b * b;
-        if (r2 >= 1) continue;
-        const d = Math.sqrt(1 - r2);
-        const n = [0, 1, 2].map((k) => a * right[k] + b * up[k] + d * back[k]);
-        const round = n[0] * n[0] + n[1] * n[1]; // sin²θ: a pole has no phase, so it has no colour
-        const lit = Math.max(a * light[0] + b * light[1] + d * light[2], 0);
-        const edge = Math.min(1, (1 - Math.sqrt(r2)) * size * 0.5);
-        phaseColour(n[0], n[1]).forEach((v, k) => {
-          const colour = v * round + 0.5 * (1 - round);
-          const shade = dark ? (0.05 + 0.16 * lit + 0.34 * (1 - d) ** 2) * colour : 1 - (0.16 + 0.3 * (1 - lit) + 0.3 * (1 - d) ** 2) * (1 - 0.8 * colour);
-          out[q + k] = paper + (encode(shade) - paper) * edge;
-        });
-      }
-    }
-  };
-}
-
 function draw(c, state) {
-  const { frame: { v, trail, on, held }, params, angle: { yaw, pitch }, theme, w, h, keep, room } = state;
-  c.textBaseline = "middle";
-  const [cy, sy, cp, sp] = [Math.cos(yaw), Math.sin(yaw), Math.cos(pitch), Math.sin(pitch)];
-  const frame = { right: [cy, sy, 0], up: [-sy * sp, cy * sp, cp], back: [sy * cp, -cy * cp, sp] };
-  const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const { frame: { v, trail, on, held }, params, angle, theme, w, h, keep, room } = state;
   // Buttons run under the ball, on a narrow screen in more than one row.
   const [share, middle] = !room ? [0.42, 0.5] : w >= 620 ? [0.37, 0.475] : byHand(params) ? [0.26, 0.33] : [0.33, 0.43];
-  const radius = Math.min(w * 0.36, h * share);
-  const [x0, y0] = [w / 2, h * middle];
-  const put = (p) => [x0 + radius * dot(p, frame.right), y0 - radius * dot(p, frame.up)];
-  const near = (p) => dot(p, frame.back) >= 0;
-
-  const size = Math.round(Math.min(2 * radius, 300));
-  pixels(c, { width: size, height: size, at: [x0 - radius, y0 - radius, 2 * radius, 2 * radius], keep, key: [yaw, pitch, size, theme.name].join(), fill: ball(size, frame, theme) });
-
-  // Circles: the far half faint, the near half clear.
-  const circle = (f) => {
-    let side = near(f(0));
-    let points = [put(f(0))];
-    for (let i = 1; i <= 96; i++) {
-      const p = f((i * Math.PI) / 48);
-      points.push(put(p));
-      if (near(p) !== side || i === 96) {
-        polyline(c, points, theme.veil(side ? 0.32 : 0.1), 1);
-        points = [put(p)];
-        side = near(p);
-      }
-    }
-  };
-  circle((a) => [Math.cos(a), Math.sin(a), 0]);
-  circle((a) => [Math.cos(a), 0, Math.sin(a)]);
-  circle((a) => [0, Math.cos(a), Math.sin(a)]);
-  c.textAlign = "center";
-  c.font = `17px ${SERIF}`;
-  for (const [text, p, gap] of [["|0⟩", [0, 0, 1], 1.13], ["|1⟩", [0, 0, -1], 1.13], ["x", [1, 0, 0], 1.16], ["y", [0, 1, 0], 1.16]]) {
-    c.fillStyle = near(p) ? theme.ink : theme.bar;
-    c.fillText(text, ...put(p.map((q) => q * gap)));
-  }
+  const ball = new Globe(angle, [w / 2, h * middle], Math.min(w * 0.36, h * share));
+  ball.skin(c, { theme, keep });
+  ball.circles(c, theme);
+  ball.letters(c, theme, [["|0⟩", [0, 0, 1], 1.13], ["|1⟩", [0, 0, -1], 1.13], ["x", [1, 0, 0]], ["y", [0, 1, 0]]]);
 
   // The axis the state turns about, which tilts while the drive is on.
   const omega = on ? params.rabi : 0;
@@ -6020,17 +6329,15 @@ function draw(c, state) {
   if (speed > 0) {
     const phase = held ?? 0;
     const axis = [omega * Math.cos(phase), omega * Math.sin(phase), params.detuning].map((q) => q / speed);
-    polyline(c, [put(axis.map((q) => -q)), put(axis)], theme.veil(0.5), 1.5, [6, 6]);
+    polyline(c, [ball.put(axis.map((q) => -q)), ball.put(axis)], theme.veil(0.5), 1.5, [6, 6]);
   }
   for (let i = 1; i < trail.length; i++) {
     const [a, b] = [trail[i - 1], trail[i]];
-    c.globalAlpha = (near(b) ? 1 : 0.35) * (1 - (trail.length - i) / BLOCH.trail) ** 1.5;
-    polyline(c, [put(a), put(b)], css(phaseColour(b[0], b[1])), b[3] ? 3 : 2);
+    c.globalAlpha = (ball.near(b) ? 1 : 0.35) * (1 - (trail.length - i) / BLOCH.trail) ** 1.5;
+    polyline(c, [ball.put(a), ball.put(b)], css(phaseColour(b[0], b[1])), b[3] ? 3 : 2);
   }
   c.globalAlpha = 1;
-  const tip = put(v);
-  polyline(c, [[x0, y0], tip], theme.strong, 3);
-  disc(c, ...tip, 9, flat(v) < POLE ? theme.strong : css(phaseColour(v[0], v[1])), theme.strong, 2);
+  ball.arrow(c, theme, v);
 }
 
 function chart(c, { frame: { time, history, dots }, params, theme, w, h }) {
@@ -7913,6 +8220,202 @@ const it_ = define({
 return { default: it_, CHASE, jitter, worth, Chase };
 })();
 
+// demos/condensate.js
+const m_demos_condensate_js = (() => {
+// A cloud of metastable helium-4, cooled until it condenses, or let go to fly. The hill is what a camera beside the cloud would see. Only the
+// condensate has a phase, so only the condensate has a colour.
+
+const qm = m_js_qmkit_js;
+const { STORY, choice, define, range } = m_demos_kit_define_js;
+const { disc, percent, polyline } = m_demos_kit_draw_js;
+const { canvas, surface } = m_demos_kit_pictures_js;
+
+const SI = qm.units.SI;
+const BOLTZMANN = 1.380649e-23;
+const HELIUM = { m: 6.6464731e-27, a: 7.512e-9 }; // kg, and the scattering length of two atoms with their spins alike, m
+const ATOMS = 5e5;
+const RADIAL = 2 * Math.PI * 400;
+const N = 160;
+const SIDE = 20; // of the floor, in the scene's own units
+const RELIEF = 11;
+const RAMP = [1.35, 0.12]; // shares of the critical temperature, from the start of the cooling to its end
+
+const trapOf = ({ shape, push }) => qm.condensate.trap({ atoms: ATOMS, axial: shape * RADIAL, radial: RADIAL, a: push === "yes" ? HELIUM.a : 0, m: HELIUM.m, hbar: SI.hbar });
+
+class Cooling {
+  t = 0;
+  constructor(params, { random = Math.random } = {}) {
+    this.phase = 2 * Math.PI * random(); // which one a condensate gets is chance, and only differences between two can be seen
+    this.#take(params);
+  }
+  #take(params) {
+    this.params = params;
+    this.trap = trapOf(params);
+    this.wide = this.#window(params.mode === "cool" ? params.flight : 0);
+    // While it cools, every picture is on one scale, or the spike would not grow.
+    this.peak = this.#peak(RAMP[1], params.flight);
+  }
+  set(params) {
+    this.#take(params);
+    return true;
+  }
+  seek(t) {
+    this.t = t;
+  }
+  advance(by) {
+    this.t += by;
+  }
+  get now() {
+    const { mode, temperature, flight } = this.params;
+    const s = this.t;
+    return mode === "cool" ? { t: RAMP[0] + s * (RAMP[1] - RAMP[0]), flight } : { t: temperature / 100, flight: flight * s };
+  }
+  /** Half the side of the picture, in metres. */
+  #window(flight) {
+    const { mode, temperature } = this.params;
+    if (mode === "cool") return 3.1 * Math.max(...this.trap.cloud(1, flight / 1000));
+    const t = temperature / 100;
+    const core = t < 1 ? Math.max(...this.trap.core(t, flight / 1000)) * (this.trap.a ? 1.25 : 3) : 0;
+    return Math.max(core, 1.7 * Math.max(...this.trap.cloud(t, flight / 1000)));
+  }
+  #peak(t, flight) {
+    const { thermal, core } = this.trap.column([0], [0], { t, flight: flight / 1000 });
+    return thermal[0] + core[0];
+  }
+  frame() {
+    const { trap, params, phase } = this;
+    const { t, flight } = this.now;
+    const flying = params.mode === "fly";
+    const half = flying ? this.#window(flight) : this.wide;
+    const axis = Float64Array.from({ length: N }, (_, i) => (2 * (i + 0.5)) / N - 1);
+    const metres = axis.map((v) => v * half);
+    const { thermal, core } = trap.column(metres, metres, { t, flight: flight / 1000 });
+    const peak = flying ? this.#peak(t, flight) : this.peak;
+    const data = new Float32Array(2 * N * N);
+    for (let i = 0; i < N * N; i++) {
+      const all = thermal[i] + core[i];
+      data[2 * i] = Math.sqrt(all / peak);
+      data[2 * i + 1] = all > 0 ? core[i] / all : 0;
+    }
+    const share = trap.fraction(t);
+    const ratio = ([a, r]) => a / r;
+    const places = axis.map((v) => (v * SIDE) / 2);
+    const step = SIDE / N;
+    return {
+      grid: { nx: N, ny: N, dx: step, dy: step, x: [places[0]], y: [places[0]] }, data, phase, t, flight, half, share, kelvin: (trap.kTc * t) / BOLTZMANN,
+      core: share > 0 ? ratio(trap.core(t, flight / 1000)) : null, cloud: ratio(trap.cloud(t, flight / 1000)), critical: trap.kTc / BOLTZMANN,
+      fractions: flying ? null : Array.from({ length: 71 }, (_, i) => [0.02 * (i + 1), trap.fraction(0.02 * (i + 1))]),
+      ratios: flying ? Array.from({ length: 49 }, (_, i) => {
+        const at = (params.flight * i) / 48000;
+        return [i / 48, share > 0 ? ratio(trap.core(t, at)) : null, ratio(trap.cloud(t, at))];
+      }) : null,
+    };
+  }
+}
+
+const long = (metres) => (metres < 1e-3 ? `${Math.round(metres * 1e6)} µm` : `${(metres * 1e3).toFixed(1)} mm`);
+
+const it_ = define({
+  name: "condensate",
+  title: "Bose–Einstein condensation",
+  tab: "Condensation",
+  thumb: { from: 0, to: 1, seconds: 6, hold: 1 },
+  line: "Cool a cloud of helium and one sharp wave rises out of the hill.",
+  params: {
+    mode: choice("Watch it", [["cool", "Cool down"], ["fly", "Fly apart"]], "cool"),
+    push: choice("The atoms", [["yes", "Push each other away"], ["no", "Ignore each other"]], "yes"),
+    temperature: range("Temperature", [10, 140, 1], 45, { text: (v) => `${Math.round(v)}% of critical`, off: (p) => p.mode === "cool" }),
+    flight: range("Time of flight", [1, 20, 0.5], 10, { text: (v) => `${v.toFixed(1)} ms` }),
+    shape: range("Pull along the axis, against across it", [0.1, 3, 0.05], 0.2, { text: (v) => v.toFixed(2) }),
+  },
+  presets: { "The famous picture": { mode: "cool", push: "yes", flight: 10, shape: 0.2 }, "Inside out": { mode: "fly", temperature: 30, shape: 0.2, flight: 12, push: "yes" } },
+  clock: { unit: "of the run", end: 1, rest: 2.5, step: 0.05, pace: () => 1 / 11 },
+  still: 0.85,
+  scrub: { label: "How far along", step: 0.002, text: (t) => `${Math.round(100 * t)}%` },
+  simulate: (p, more) => new Cooling(p, more),
+  readings: ({ t, flight, share, kelvin, core, cloud }) => ({ temperature: t, flight, fraction: share, kelvin, core, cloud }),
+
+  pictures: {
+    stage: surface(({ frame }) => ({
+      field: frame,
+      hue: frame.phase,
+      relief: RELIEF,
+      gain: 3.4,
+      corners: (up) => [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([x, y]) => [x * SIDE * 0.5, y * SIDE * 0.5, 0]).concat([[0, 0, RELIEF * up], [-0.62 * SIDE, 0, 0], [0, -0.58 * SIDE, 0]]),
+      pins: [{ text: "along the axis", at: [0, -0.56 * SIDE, 0] }, { text: "across", at: [-0.56 * SIDE, 0, 0] }],
+    }), {
+      lines: SIDE / 10,
+      part: true,
+      above: true,
+      home: () => ({ yaw: -0.62, pitch: 0.42, above: 0 }),
+      spin: 0.05,
+      label: "The density of a cloud of atoms as a landscape: a low grey hill, out of which a sharp coloured peak rises as it cools. Arrow keys turn the view.",
+      flatLabel: "The density of a cloud of atoms from straight above, grey where it is thermal and coloured where it has condensed.",
+      flatNotice: "No WebGL 2 in this browser, so this is the cloud from straight above.",
+    }),
+    chart: canvas(chart, { label: "While cooling, the condensed share against temperature. While flying, how long the cloud is along the axis against across it, over time." }),
+  },
+
+  words: [STORY, "The colour is the condensate's phase. A thermal cloud has none, so it stays grey. In the trap all the condensed atoms share a single one, and which one is a matter of chance, new in every run."],
+  tell: ({ t, flight, half, share, kelvin, core, critical }, p) => {
+    const flying = p.mode === "fly";
+    return {
+      story: flying
+        ? share === 0
+          ? "Above the critical temperature there is only the thermal cloud. Let go, it flies apart the same way in every direction and ends up round, whatever the shape of the trap."
+          : Math.abs(Math.log(p.shape)) < 0.12
+            ? "This trap pulls almost equally in every direction, so there is no narrow way out, and the condensate stays round. Give the trap a longer shape to see it turn inside out."
+          : Math.log(core) / Math.log(1 / p.shape) > 0.8
+            ? "The trap has just been switched off, and the condensate still has the trap's shape."
+            : p.push === "yes"
+              ? "The atoms push hardest where they were squeezed most. So the condensate shoots out the narrow way, and its shape turns inside out. An ordinary warm cloud ends up round, so this was one of the first signs that atoms had condensed."
+              : "Even without any push, a wave that was squeezed more in one direction spreads faster that way, by the uncertainty principle. So the shape still turns inside out."
+        : t > 1
+          ? "Too warm to condense. The atoms spread over very many states of the trap, and after the flight they make one smooth, round hill."
+          : share < 0.12
+            ? "Below the critical temperature the atoms crowd into the lowest state of the trap, although each of them could have the energy for many others. A spike starts to grow out of the hill."
+            : share < 0.8
+              ? "A peak on a hill: two clouds in one place. The peak is a single wave with hundreds of thousands of atoms in it. The hill is the rest, still warm."
+              : "Nearly every atom is in the one wave now. What is left of the hill hardly shows.",
+      figure: [percent(share), "of the atoms are condensed"],
+      key: flying ? "Length along the axis over length across. Line: condensate. Dashed: thermal cloud. The faint line is a round cloud." : "Condensed share against temperature. Line: these atoms. Dashed: atoms that ignore each other, 1 − (T/Tc)³.",
+      rows: [
+        ["Temperature", `${(1e6 * kelvin).toFixed(2)} µK, ${Math.round(100 * t)}% of critical`],
+        ["Critical temperature", `${(1e6 * critical).toFixed(2)} µK`],
+        ["Time of flight", `${flight.toFixed(1)} ms`],
+        ["Side of the picture", long(2 * half)],
+        ["Condensate, along over across", core === null ? "none yet" : core.toFixed(2)],
+      ],
+    };
+  },
+  notes: [
+    ["The atoms", "Half a million helium-4 atoms in their metastable state, in a trap of 400 Hz across its axis. The thermal cloud is an ideal Bose gas. The condensate has its Thomas–Fermi shape, and grows in flight by the equations of Castin and Dum (Physical Review Letters 77, 5315, 1996)."],
+    ["What is left out", "Interactions push some atoms out of the condensate, and that is counted to first order. They also move the critical temperature down a little and dent the thermal cloud, and that is not. Nor is the small effect of having half a million atoms rather than infinitely many, or the loss of atoms that real cooling needs."],
+    ["The picture", "Height is the square root of the number of atoms in line with the camera, so that the hill still shows beside the peak. While the cloud cools all pictures share one scale. While it flies each is scaled to its own peak, and the frame grows with the cloud. The flight also winds the condensate's phase up from its middle outwards, in rings far too fine to show, so the colour is that of the middle. Anderson and others made the first such pictures, with rubidium, in 1995 (Science 269, 198)."],
+  ],
+});
+
+function chart(c, { frame, params, w, h, theme }) {
+  const { fractions, ratios, t, share, core, cloud } = frame;
+  if (fractions) {
+    const [x, y] = [(v) => 5 + (v / 1.4) * (w - 10), (v) => h - 5 - v * (h - 12)];
+    polyline(c, [[0, y(0)], [w, y(0)]], theme.rule, 1);
+    polyline(c, Array.from({ length: 51 }, (_, i) => [x(i / 50), y(1 - (i / 50) ** 3)]), theme.soft, 1.5, [5, 5]);
+    polyline(c, fractions.map(([a, b]) => [x(a), y(b)]), theme.strong, 2);
+    disc(c, x(t), y(share), 5, theme.strong);
+    return;
+  }
+  const values = ratios.flatMap(([, a, b]) => (a === null ? [b] : [a, b]));
+  const [low, high] = [Math.log(Math.min(...values, 0.8)), Math.log(Math.max(...values, 1.25))];
+  const [x, y] = [(s) => 5 + s * (w - 10), (v) => h - 7 - ((Math.log(v) - low) / (high - low)) * (h - 14)];
+  polyline(c, [[0, y(1)], [w, y(1)]], theme.rule, 1);
+  polyline(c, ratios.map(([s, , b]) => [x(s), y(b)]), theme.soft, 1.5, [5, 5]);
+  if (core !== null) polyline(c, ratios.map(([s, a]) => [x(s), y(a)]), theme.strong, 2);
+  disc(c, x(frame.flight / params.flight), y(core ?? cloud), 5, theme.strong);
+}
+return { default: it_, HELIUM, ATOMS, RAMP, trapOf, Cooling };
+})();
+
 // demos/eraser.js
 const m_demos_eraser_js = (() => {
 // A quantum eraser, one simulated pair at a time: every signal photon on the screen, and below it the same dots sorted by what
@@ -9320,6 +9823,427 @@ function chart(c, { frame, params, w, h, theme }) {
   }
 }
 return { default: it_, Hunt };
+})();
+
+// demos/hanbury-brown-twiss.js
+const m_demos_hanbury_brown_twiss_js = (() => {
+// Atoms of both isotopes of helium, shot after shot, landing on a detector. Every shot is drawn from the many-atom state itself, so the
+// bunching is there to be counted and is never put in. The wave behind the bosons has colour; the atoms are only counts.
+
+const qm = m_js_qmkit_js;
+const { phaseColour } = m_demos_kit_colour_js;
+const { STORY, choice, define, range } = m_demos_kit_define_js;
+const { SANS, count, disc, pixels, polyline } = m_demos_kit_draw_js;
+const { canvas } = m_demos_kit_pictures_js;
+
+const HBAR = qm.units.SI.hbar;
+const MASS = { four: 6.6464731e-27, three: 5.0082344e-27 }; // kg
+const FIELD = 96; // points of the drawn wave, each way
+const REACH = 2.5; // mm, how far apart pairs are counted
+const BINS = 20;
+const SWEEP = 0.55; // of a slow shot, the share in which its atoms arrive
+
+/** The length over which atoms of this mass know of each other, in mm. */
+const lengthOf = (kind, { size, fall }) => 1e3 * qm.hbt.length({ size: 1e-6 * size, t: 1e-3 * fall, m: MASS[kind], hbar: HBAR });
+
+/** Plane waves on a square of side `side` that repeats, each filled `top·e^{−k²l²/2}` on average, so that pairs know of each other over l. */
+function modes({ side, length, top }) {
+  const unit = (2 * Math.PI) / side;
+  const most = Math.ceil(Math.sqrt(2 * Math.log(1e6)) / (unit * length));
+  const list = [];
+  for (let i = -most; i <= most; i++) {
+    for (let j = -most; j <= most; j++) {
+      const filled = top * Math.exp(-(((i * i + j * j) * (unit * length) ** 2) / 2));
+      if (filled > 1e-7) list.push([i, j, filled]);
+    }
+  }
+  return { list, most, unit, side };
+}
+const normal = (random) => Math.sqrt(-2 * Math.log(1 - random())) * Math.cos(2 * Math.PI * random());
+function poisson(mean, random) {
+  let n = 0;
+  for (let left = mean; ; n++) {
+    left += Math.log(1 - random());
+    if (left < 0) return n;
+  }
+}
+
+/** Fermions: each wave holds one atom or none, and the atoms then fall where a Slater determinant of the full ones puts them. */
+function fermions({ list, unit, side }, random) {
+  const full = list.filter(([, , filled]) => random() < filled);
+  const n = full.length;
+  const wave = (x, y) => {
+    const v = new Float64Array(2 * n);
+    full.forEach(([i, j], k) => {
+      const phase = unit * (i * x + j * y);
+      v[2 * k] = Math.cos(phase);
+      v[2 * k + 1] = Math.sin(phase);
+    });
+    return v;
+  };
+  const taken = []; // orthonormal directions that earlier atoms have used up
+  const atoms = [];
+  while (atoms.length < n) {
+    const [x, y] = [side * random(), side * random()];
+    const v = wave(x, y);
+    const room = n * (1 - random());
+    let used = 0;
+    for (const e of taken) {
+      let [re, im] = [0, 0];
+      for (let k = 0; k < 2 * n; k += 2) {
+        re += e[k] * v[k] + e[k + 1] * v[k + 1];
+        im += e[k] * v[k + 1] - e[k + 1] * v[k];
+      }
+      used += re * re + im * im;
+      if (used >= room) break;
+    }
+    if (used >= room) continue;
+    atoms.push([x, y]);
+    for (let pass = 0; pass < 2; pass++) {
+      for (const e of taken) {
+        let [re, im] = [0, 0];
+        for (let k = 0; k < 2 * n; k += 2) {
+          re += e[k] * v[k] + e[k + 1] * v[k + 1];
+          im += e[k] * v[k + 1] - e[k + 1] * v[k];
+        }
+        for (let k = 0; k < 2 * n; k += 2) {
+          v[k] -= re * e[k] - im * e[k + 1];
+          v[k + 1] -= re * e[k + 1] + im * e[k];
+        }
+      }
+    }
+    const size = Math.sqrt(v.reduce((s, q) => s + q * q, 0));
+    taken.push(v.map((q) => q / size));
+  }
+  return atoms;
+}
+
+/** Bosons: thermal light and thermal atoms alike are a wave with a random amplitude in each mode, and atoms fall by its brightness. */
+function bosons({ list, most, unit, side }, random) {
+  const wide = 2 * most + 1;
+  const [re, im] = [new Float64Array(wide * wide), new Float64Array(wide * wide)];
+  for (const [i, j, filled] of list) {
+    const q = (i + most) * wide + j + most;
+    re[q] = Math.sqrt(filled / 2) * normal(random);
+    im[q] = Math.sqrt(filled / 2) * normal(random);
+  }
+  const turns = (x) => Float64Array.from({ length: 2 * wide }, (_, k) => (k % 2 ? Math.sin : Math.cos)(unit * ((k >> 1) - most) * x));
+  /** The wave along a line of constant x, as amplitudes of its waves in y. */
+  const line = (ex) => {
+    const out = new Float64Array(2 * wide);
+    for (let i = 0, q = 0; i < wide; i++) {
+      const [c, s] = [ex[2 * i], ex[2 * i + 1]];
+      for (let j = 0; j < wide; j++, q++) {
+        out[2 * j] += c * re[q] - s * im[q];
+        out[2 * j + 1] += c * im[q] + s * re[q];
+      }
+    }
+    return out;
+  };
+  const at = (row, ey) => {
+    let [a, b] = [0, 0];
+    for (let j = 0; j < 2 * wide; j += 2) {
+      a += row[j] * ey[j] - row[j + 1] * ey[j + 1];
+      b += row[j] * ey[j + 1] + row[j + 1] * ey[j];
+    }
+    return [a, b];
+  };
+  const places = Array.from({ length: FIELD }, (_, i) => turns(((i + 0.5) * side) / FIELD));
+  const field = new Float32Array(2 * FIELD * FIELD); // its mean square is the mean number of atoms
+  const bright = new Float64Array(FIELD * FIELD);
+  let mean = 0;
+  places.forEach((ex, i) => {
+    const row = line(ex);
+    places.forEach((ey, j) => {
+      const q = i * FIELD + j;
+      const [a, b] = at(row, ey);
+      field[2 * q] = a;
+      field[2 * q + 1] = b;
+      mean += bright[q] = (a * a + b * b) / FIELD ** 2;
+    });
+  });
+  // More atoms than there are, cell by cell, and then only those that the wave's true brightness at their place lets through.
+  const atoms = [];
+  for (let i = 0; i < FIELD; i++) {
+    for (let j = 0; j < FIELD; j++) {
+      let top = 0.03 * (mean / FIELD ** 2);
+      for (const di of [FIELD - 1, 0, 1]) for (const dj of [FIELD - 1, 0, 1]) top = Math.max(top, 1.3 * bright[((i + di) % FIELD) * FIELD + ((j + dj) % FIELD)]);
+      for (let n = poisson(top, random); n > 0; n--) {
+        const [x, y] = [((i + random()) * side) / FIELD, ((j + random()) * side) / FIELD];
+        const [a, b] = at(line(turns(x)), turns(y));
+        if (random() * top * FIELD ** 2 < a * a + b * b) atoms.push([x, y]);
+      }
+    }
+  }
+  return { atoms, field };
+}
+
+/** Pairs by distance on a square that repeats. */
+function pairs(atoms, side) {
+  const out = new Array(BINS).fill(0);
+  for (let i = 1; i < atoms.length; i++) {
+    for (let j = 0; j < i; j++) {
+      const [dx, dy] = [0, 1].map((k) => {
+        const d = Math.abs(atoms[i][k] - atoms[j][k]);
+        return Math.min(d, side - d);
+      });
+      const bin = Math.floor((Math.hypot(dx, dy) * BINS) / REACH);
+      if (bin < BINS) out[bin]++;
+    }
+  }
+  return out;
+}
+
+class Shots {
+  t = 0;
+  done = 0;
+  constructor(params, { random = Math.random } = {}) {
+    this.params = params;
+    this.random = random;
+    this.length = { four: lengthOf("four", params), three: lengthOf("three", params) };
+    this.side = Math.min(16, 30 * this.length.three); // mm; tighter correlations are looked at from closer, so that a shot stays countable
+    const top = params.crowd / 100;
+    // The same number of atoms of each kind on the same area, so that nothing but their kind tells the two pictures apart.
+    this.three = modes({ side: this.side, length: this.length.three, top });
+    this.four = params.four === "condensate" ? null : modes({ side: this.side, length: this.length.four, top: top * (this.length.four / this.length.three) ** 2 });
+    this.mean = {
+      three: this.three.list.reduce((s, [, , f]) => s + f, 0),
+      four: (this.four ?? this.three).list.reduce((s, [, , f]) => s + f, 0),
+    };
+    this.tally = {};
+    for (const k of ["four", "three"]) this.tally[k] = { atoms: 0, sum: new Array(BINS).fill(0), squares: new Array(BINS).fill(0) };
+    this.#next();
+  }
+  set(params, changed) {
+    if (changed.some((k) => k !== "rate")) return false;
+    this.params = params;
+    return true;
+  }
+  #next() {
+    this.last = this.shot;
+    const { random, side } = this;
+    let four;
+    if (this.four) four = bosons(this.four, random);
+    else {
+      // Every atom of a condensate is in the one wave, which has one phase and is equally bright everywhere here.
+      const phase = 2 * Math.PI * random();
+      const size = Math.sqrt(this.mean.four);
+      const field = new Float32Array(2 * FIELD * FIELD).map((_, k) => size * (k % 2 ? Math.sin(phase) : Math.cos(phase)));
+      four = { atoms: Array.from({ length: poisson(this.mean.four, random) }, () => [side * random(), side * random()]), field };
+    }
+    const blur = this.params.blur / 1000;
+    const seen = (atoms) => atoms.map((p) => p.map((v) => (((v + (blur ? blur * normal(random) : 0)) % side) + side) % side));
+    this.shot = { four: seen(four.atoms), three: seen(fermions(this.three, random)), field: four.field };
+  }
+  advance(by) {
+    this.t += by;
+    while (this.done < Math.floor(this.t + 1e-9)) {
+      this.done++;
+      for (const k of ["four", "three"]) {
+        const found = pairs(this.shot[k], this.side);
+        this.tally[k].atoms += this.shot[k].length;
+        found.forEach((v, i) => {
+          this.tally[k].sum[i] += v;
+          this.tally[k].squares[i] += v * v;
+        });
+      }
+      this.#next();
+    }
+  }
+  /** g⁽²⁾ in each bin with its error, from how much the shots differ among themselves. */
+  measured(kind) {
+    const { atoms, sum, squares } = this.tally[kind];
+    const n = this.done;
+    if (n < 3 || !atoms) return sum.map(() => ({ value: null, error: null }));
+    return sum.map((s, i) => {
+      const area = Math.PI * (REACH / BINS) ** 2 * ((i + 1) ** 2 - i ** 2);
+      const alone = ((atoms / n / this.side) ** 2 * area) / 2; // pairs in a shot if the atoms were strangers
+      const spread = Math.max(squares[i] / n - (s / n) ** 2, (s + 1) / (n * n));
+      return { value: s / n / alone, error: Math.sqrt(spread / (n - 1)) / alone };
+    });
+  }
+  frame() {
+    const { t, done, side, length, params } = this;
+    const s = t - done;
+    const early = params.rate === 1 && s < 0.04 && this.last;
+    const shot = early ? this.last : this.shot;
+    const field = shot.field.slice();
+    return {
+      shots: done, side, length, field, shown: early || params.rate > 1 ? 1 : Math.min(1, s / SWEEP), four: shot.four, three: shot.three, mean: this.mean.three,
+      measured: { four: this.measured("four"), three: this.measured("three") }, bright: this.mean.four, spare: [field],
+    };
+  }
+}
+
+const SIGNS = { thermal: "bosons", condensate: "coherent" };
+const curve = (kind, { four, blur }, length) => (d) => qm.hbt.g2(d, { length: length[kind], statistics: kind === "three" ? "fermions" : SIGNS[four], blur: blur / 1000, axes: 2 });
+/** The same, averaged over a bin as the counts are. */
+const inBin = (g, i) => {
+  const [a, b] = [(i * REACH) / BINS, ((i + 1) * REACH) / BINS];
+  let [sum, all] = [0, 0];
+  for (let k = 0; k < 16; k++) {
+    const d = a + ((k + 0.5) * (b - a)) / 16;
+    sum += d * g(d);
+    all += d;
+  }
+  return sum / all;
+};
+/** The first quarter of a correlation length or so, as one number: nearest neighbours against strangers. */
+const close = (measured) => {
+  const used = measured.slice(0, 2).filter((m) => m.value !== null);
+  if (!used.length) return null;
+  const weights = used.map((_, i) => 2 * i + 1);
+  const all = weights.reduce((a, b) => a + b, 0);
+  return { value: used.reduce((s, m, i) => s + weights[i] * m.value, 0) / all, error: Math.sqrt(used.reduce((s, m, i) => s + (weights[i] * m.error) ** 2, 0)) / all };
+};
+
+const it_ = define({
+  name: "hanbury-brown-twiss",
+  title: "Hanbury Brown–Twiss",
+  thumb: { from: 0, to: 40, seconds: 6, hold: 1, params: { rate: 10 }, width: 520 },
+  line: "Helium-4 atoms land in clumps, and helium-3 atoms keep their distance.",
+  params: {
+    four: choice("The helium-4", [["thermal", "Just above condensing"], ["condensate", "A condensate"]], "thermal"),
+    rate: choice("Shots each second", [[1, "1"], [10, "10"]], 1),
+    size: range("Size of the source", [8, 18, 0.5], 12, { text: (v) => `${v.toFixed(1)} µm` }),
+    fall: range("Time they fall", [250, 500, 1], 358, { text: (v) => `${Math.round(v)} ms` }),
+    crowd: range("How full the fullest helium-3 state is", [20, 100, 1], 90, { text: (v) => `${Math.round(v)}%` }),
+    blur: range("Blur of the detector", [0, 500, 10], 0, { text: (v) => `${Math.round(v)} µm` }),
+  },
+  presets: { "A bigger source": { size: 18 }, "Blurred away": { blur: 400 }, "Condense the helium-4": { four: "condensate", rate: 10 } },
+  clock: { unit: "shots", step: 1, pace: (p) => p.rate, most: 2 },
+  still: 60.9,
+  heavy: true,
+  simulate: (p, { random }) => new Shots(p, { random }),
+  readings: ({ shots, length, measured }) => ({ shots, lengthFour: length.four, lengthThree: length.three, four: close(measured.four)?.value ?? null, three: close(measured.three)?.value ?? null }),
+
+  pictures: {
+    stage: canvas(draw, { label: "Two squares of a detector. On the left helium-4 atoms land in clumps on a patchy coloured wave, on the right helium-3 atoms land spread out. Beside them, how often two atoms land at each distance, against unrelated ones." }),
+  },
+
+  words: [STORY, "Hanbury Brown and Twiss first saw this with starlight, and sized up a star by it. Here the smaller the source, the farther apart two atoms can land and still know of each other."],
+  tell: ({ shots, length, measured }, p) => {
+    const [a, b] = [close(measured.four), close(measured.three)];
+    const told = (m) => (m ? `${m.value.toFixed(2)} ± ${m.error.toFixed(2)}` : "after a few shots");
+    const goal = (kind) => ((inBin(curve(kind, p, length), 0) + 3 * inBin(curve(kind, p, length), 1)) / 4).toFixed(2);
+    return {
+      story: p.blur >= length.four * 400
+        ? "The detector smears each atom by as much as the atoms know of each other. The clumps and the gaps are still there, but hardly show. This is why the first experiments with helium saw only a few per cent."
+        : p.four === "condensate"
+          ? "In a condensate every atom is in the same wave, with one phase throughout. There are no brighter patches to land in, so its atoms fall like raindrops, independent of each other. The helium-3 still spreads out."
+          : "Two helium-4 atoms are bosons and like to land together. Two helium-3 atoms are fermions and never land in the same place. Nothing pushes or pulls them: the atoms do not touch on the way down.",
+      figure: [a ? a.value.toFixed(2) : "–", `helium-4 pairs within ${((2 * REACH) / BINS).toFixed(2)} mm, for each pair of strangers`],
+      key: "White dots are atoms. The colour behind the helium-4 is the wave they are drawn from, a new one in every shot. No detector sees it.",
+      rows: [
+        ["Helium-4, counted", `${told(a)}, expected ${goal("four")}`],
+        ["Helium-3, counted", `${told(b)}, expected ${goal("three")}`],
+        ["Correlation length, helium-4", p.four === "condensate" ? "none" : `${length.four.toFixed(2)} mm`],
+        ["Correlation length, helium-3", `${length.three.toFixed(2)} mm`],
+        ["Shots so far", count(shots)],
+      ],
+    };
+  },
+  notes: [
+    ["How a shot is made", "The atoms are an ideal gas, and each shot is one draw from its full many-atom state. For helium-3 every plane wave holds one atom or none, and the places follow from the Slater determinant of the full ones. For helium-4 every plane wave has a random amplitude, and atoms fall by the brightness of the sum. The curves are 1 ± exp(−d²/l²), and nothing in the draws knows about them."],
+    ["The length", "Two atoms know of each other over l = ħt/ms, with t the time they fall, m the mass and s the size of the source. Helium-3 is lighter, so its length is 4/3 of that of helium-4. The settings start near those of Jeltes and others, who compared the two isotopes in 2007 (Nature 445, 402): a source 12 µm across that falls 63 cm. Schellekens and others saw the helium-4 bunch, and a condensate not, in 2005 (Science 310, 648)."],
+    ["What is left out", "The squares show one thin slice in time from the middle of the cloud, as if the cloud were even there, and their edges wrap round. All the helium-3 has its spin the same way. Real clouds are far less crowded, so there are fewer pairs to count, but the curves are the same. The crowding of the helium-4 is set to give as many atoms as the helium-3."],
+  ],
+});
+
+function draw(c, { frame, params, w, h, theme, keep, room }) {
+  const { side, field, shown, length, measured, bright } = frame;
+  const small = w < 620;
+  const stacked = w < 1.25 * h;
+  const gutter = small ? 14 : Math.min(48, 0.04 * w);
+  const bottom = h - 26 - room;
+  const top = 28;
+  const gap = small ? 12 : 24;
+  // Two squares and a chart: all in a row where there is room, and the chart below them where there is not.
+  const square = stacked ? Math.min((w - 2 * gutter - gap) / 2, (bottom - top) * 0.56) : Math.min(bottom - top, (w - 2 * gutter) * 0.32);
+  const y0 = stacked ? top : top + (bottom - top - square) / 2;
+  const from = stacked ? (w - 2 * square - gap) / 2 : gutter;
+  const dark = theme.name === "dark";
+  c.font = `13px ${SANS}`;
+  [["four", params.four === "condensate" && square > 170 ? "Helium-4, condensed" : "Helium-4", from], ["three", "Helium-3", from + square + gap]].forEach(([kind, name, x0]) => {
+    c.fillStyle = theme.soft;
+    c.textAlign = "left";
+    c.fillText(name, x0, y0 - 10);
+    if (kind === "four") {
+      pixels(c, {
+        width: FIELD, height: FIELD, at: [x0, y0, square, square], keep: (keep.wave ??= {}),
+        fill: (out) => {
+          for (let q = 0; q < FIELD * FIELD; q++) {
+            const [i, j] = [q % FIELD, Math.floor(q / FIELD)]; // x runs across and y up
+            const k = 2 * (i * FIELD + (FIELD - 1 - j));
+            const [re, im] = [field[k], field[k + 1]];
+            const glow = 0.62 * (1 - Math.exp((-0.9 * (re * re + im * im)) / bright));
+            phaseColour(re, im).forEach((v, n) => (out[4 * q + n] = encode(dark ? v * glow : 1 - glow * 1.25 * (1 - v))));
+            out[4 * q + 3] = 255;
+          }
+        },
+      });
+    }
+    c.strokeStyle = theme.rule;
+    c.lineWidth = 1;
+    c.strokeRect(x0, y0, square, square);
+    const atoms = frame[kind];
+    const r = Math.min(3.4, Math.max(1.6, square / 95));
+    for (let n = 0; n < atoms.length * shown; n++) {
+      const [x, y] = atoms[n];
+      const p = [x0 + (x / side) * square, y0 + square - (y / side) * square];
+      if (kind === "four") disc(c, ...p, r + 1.2, theme.paper);
+      disc(c, ...p, r, theme.strong);
+    }
+  });
+  const ruler = side >= 8 ? 2 : 1;
+  const long = (ruler / side) * square;
+  const end = from + 2 * square + gap;
+  polyline(c, [[end - long, y0 + square + 10], [end, y0 + square + 10]], theme.soft, 2);
+  c.fillStyle = theme.soft;
+  c.textAlign = "right";
+  c.textBaseline = "middle";
+  c.fillText(`${ruler} mm`, end - long - 8, y0 + square + 11);
+
+  // Pairs at each distance, against strangers.
+  const left = stacked ? gutter + 26 : end + (small ? 36 : 64);
+  const right = w - gutter - 4;
+  const roof = stacked ? y0 + square + 48 : y0;
+  const base = stacked ? bottom : y0 + square;
+  const x = (d) => left + (d / REACH) * (right - left);
+  const y = (g) => base - (Math.min(g, 2.3) / 2.3) * (base - roof);
+  for (const g of [0, 1, 2]) {
+    c.fillText(String(g), left - 8, y(g));
+    polyline(c, [[left, y(g)], [right, y(g)]], g === 1 ? theme.rule : theme.line, 1, g === 1 ? [5, 5] : []);
+  }
+  c.textAlign = "left";
+  c.textBaseline = "alphabetic";
+  c.fillText(right - left > 170 ? "Pairs, against strangers" : "Pairs", left, roof - 10);
+  for (const kind of ["four", "three"]) {
+    const g = curve(kind, params, length);
+    polyline(c, Array.from({ length: 101 }, (_, i) => [x((i * REACH) / 100), y(g((i * REACH) / 100))]), kind === "four" ? theme.strong : theme.soft, 1.5);
+    measured[kind].forEach((m, i) => {
+      if (m.value === null) return;
+      const at = x(((i + 0.5) * REACH) / BINS);
+      if (m.value - m.error < 2.3) polyline(c, [[at, y(m.value + m.error)], [at, y(Math.max(m.value - m.error, 0))]], kind === "four" ? theme.strong : theme.soft, 1.5);
+      if (m.value > 2.3) return;
+      if (kind === "four") disc(c, at, y(m.value), small ? 2.4 : 3.2, theme.strong);
+      else disc(c, at, y(m.value), small ? 2.4 : 3.2, theme.paper, theme.soft, 1.5);
+    });
+  }
+  c.textBaseline = "middle";
+  const [high, low] = [y(curve("four", params, length)(0.12 * REACH)), y(curve("three", params, length)(0.1 * REACH))];
+  c.textAlign = "left";
+  if (right - left > 170) {
+    c.fillStyle = theme.ink;
+    c.fillText("helium-4", x(0.3 * REACH), Math.min(high, y(1) - 26));
+    c.fillStyle = theme.soft;
+    c.fillText("helium-3", x(0.3 * REACH), Math.max(low, y(1) + 26));
+  }
+  c.textAlign = "center";
+  for (const d of [0, 1, 2]) c.fillText(d && (right - left > 170 || d === 2) ? `${d} mm` : String(d), x(d), base + 14);
+}
+const encode = (v) => 255 * (v <= 0.0031308 ? 12.92 * Math.max(v, 0) : 1.055 * Math.min(v, 1) ** (1 / 2.4) - 0.055);
+return { default: it_, REACH, BINS, lengthOf, modes, fermions, bosons, pairs, Shots, inBin };
 })();
 
 // demos/hong-ou-mandel.js
@@ -11139,6 +12063,994 @@ function chart(c, { frame, w, h, theme }) {
 return { default: it_, PARTS, bases, baseFor, chances, Runs, verdict };
 })();
 
+// demos/squeezing.js
+const m_demos_squeezing_js = (() => {
+// Many atoms as one large spin, twisted until its noise is squeezed, and then too far. The ball shows the spin's Wigner function, or its
+// Husimi function; both come from the exact state of the whole ensemble.
+
+const qm = m_js_qmkit_js;
+const { phaseColour } = m_demos_kit_colour_js;
+const { STORY, choice, define, range } = m_demos_kit_define_js;
+const { SANS, disc, polyline, signed } = m_demos_kit_draw_js;
+const { Globe } = m_demos_kit_globe_js;
+const { canvas } = m_demos_kit_pictures_js;
+
+const ROWS = 65; // from pole to pole
+const COLUMNS = 128; // round the equator
+const decibels = (v) => 10 * Math.log10(v);
+
+/** The twist after which an angle can be read best. */
+function bestTwist(n) {
+  let [a, b] = [0, 4 * n ** (-2 / 3)];
+  const f = (v) => qm.spin.twist({ n, angle: v }).wineland;
+  const golden = (Math.sqrt(5) - 1) / 2;
+  for (let i = 0; i < 60; i++) {
+    const [p, q] = [b - golden * (b - a), a + golden * (b - a)];
+    if (f(p) < f(q)) b = q;
+    else a = p;
+  }
+  return (a + b) / 2;
+}
+
+/** A picture on the sphere of a spin made of n halves: what does not change while the state does. */
+class SpinMap {
+  constructor(n) {
+    this.n = n;
+    this.size = n + 1;
+    const delta = qm.spin.kernel(n / 2);
+    this.turns = Array.from({ length: ROWS }, (_, i) => qm.spin.rotation({ j: n / 2, angle: (Math.PI * i) / (ROWS - 1) }));
+    // ⟨m|R Δ R†|m′⟩ for a tilt by each θ. The turn by φ goes in as a phase later.
+    this.kernels = this.turns.map((d) => {
+      const { size } = this;
+      const out = new Float64Array(size * size);
+      for (let a = 0; a < size; a++) {
+        for (let b = 0; b <= a; b++) {
+          let sum = 0;
+          for (let k = 0; k < size; k++) sum += d[a * size + k] * delta[k] * d[b * size + k];
+          out[a * size + b] = out[b * size + a] = sum;
+        }
+      }
+      return out;
+    });
+    this.waves = Array.from({ length: COLUMNS }, (_, j) => Float64Array.from({ length: 2 * this.size }, (_, q) => (q % 2 ? Math.sin : Math.cos)(((q >> 1) * 2 * Math.PI * j) / COLUMNS)));
+  }
+  wigner({ re, im }) {
+    const { size, waves } = this;
+    const out = new Float32Array(ROWS * COLUMNS);
+    this.kernels.forEach((kernel, i) => {
+      const parts = new Float64Array(2 * size); // the share that turns q times round the axis
+      for (let q = 0; q < size; q++) {
+        // m runs down the list, so the entry q places earlier has m larger by q.
+        for (let b = q; b < size; b++) {
+          const k = kernel[(b - q) * size + b];
+          parts[2 * q] += k * (re[b - q] * re[b] + im[b - q] * im[b]);
+          parts[2 * q + 1] += k * (im[b - q] * re[b] - re[b - q] * im[b]);
+        }
+      }
+      for (let j = 0; j < COLUMNS; j++) {
+        let sum = parts[0];
+        for (let q = 1; q < size; q++) sum += 2 * (parts[2 * q] * waves[j][2 * q] - parts[2 * q + 1] * waves[j][2 * q + 1]);
+        out[i * COLUMNS + j] = sum;
+      }
+    });
+    return out;
+  }
+  /** The chance to find every atom pointing along each direction. */
+  husimi({ re, im }) {
+    const { size, waves } = this;
+    const out = new Float32Array(ROWS * COLUMNS);
+    this.turns.forEach((d, i) => {
+      for (let j = 0; j < COLUMNS; j++) {
+        let [a, b] = [0, 0];
+        for (let k = 0; k < size; k++) {
+          const v = d[k * size]; // the turned state with all spins up
+          const [c, s] = [waves[j][2 * k], waves[j][2 * k + 1]]; // e^{−iφk}, apart from a phase that all share
+          a += v * (re[k] * c + im[k] * s);
+          b += v * (im[k] * c - re[k] * s);
+        }
+        out[i * COLUMNS + j] = a * a + b * b;
+      }
+    });
+    return out;
+  }
+}
+
+/** How likely each result is when the spin is measured along (0, cos a, sin a), an axis across the way it points. */
+function results({ re, im }, n, a) {
+  const d = qm.spin.rotation({ j: n / 2, angle: Math.PI / 2 - a });
+  const out = new Float64Array(n + 1);
+  for (let k = 0; k <= n; k++) {
+    let [x, y] = [0, 0];
+    for (let m = 0; m <= n; m++) {
+      // e^{iφm} with φ = π/2, apart from a phase that all share: down the list, each step is a factor −i.
+      const [c, s] = [[1, 0], [0, -1], [-1, 0], [0, 1]][m % 4];
+      const v = d[m * (n + 1) + k];
+      x += v * (re[m] * c - im[m] * s);
+      y += v * (im[m] * c + re[m] * s);
+    }
+    out[k] = x * x + y * y;
+  }
+  return out;
+}
+
+class Twisting {
+  t = 0; // χt, for H = ħχJ_z²
+  constructor(params) {
+    this.params = params;
+    this.map = new SpinMap(params.atoms);
+    this.best = bestTwist(params.atoms);
+    this.end = params.reach === "cat" ? Math.PI / 2 : 3 * this.best;
+    const { best, end } = this;
+    this.curve = Array.from({ length: 161 }, (_, i) => [(i / 160) * 3 * best, decibels(qm.spin.twist({ n: params.atoms, angle: (i / 160) * 3 * best }).wineland)]);
+    this.speed = params.reach === "cat" ? end / 26 : end / 13;
+  }
+  set(params, changed) {
+    if (changed.some((k) => k !== "show" && k !== "along")) return false;
+    this.params = params;
+    return true;
+  }
+  seek(t) {
+    this.t = t;
+  }
+  advance(by) {
+    this.t += by;
+  }
+  frame() {
+    const { t, params: { atoms: n, show, along }, best, curve, end } = this;
+    const state = qm.spin.twisted({ n, angle: t });
+    const now = qm.spin.twist({ n, angle: t });
+    const axis = now.tilt + (along === "quiet" ? Math.PI / 2 : 0);
+    const chances = results(state, n, axis);
+    const still = results(qm.spin.twisted({ n, angle: 0 }), n, axis);
+    return {
+      map: this.map[show](state), n, t, best, end, axis, ...now, wineland: now.wineland < 1e6 ? now.wineland : null, top: decibels(qm.spin.twist({ n, angle: best }).wineland),
+      chances: Array.from(chances), still: Array.from(still), curve,
+    };
+  }
+}
+
+const it_ = define({
+  name: "squeezing",
+  title: "Spin squeezing",
+  thumb: { from: 0, to: (p, end) => end, seconds: 7, params: { reach: "cat", atoms: 24 }, hold: 1 },
+  line: "Twist the noise of many atoms until they beat the standard quantum limit.",
+  params: {
+    reach: choice("Twist", [["squeeze", "To the best and past it"], ["cat", "All the way to a cat"]], "squeeze"),
+    atoms: range("Atoms", [6, 60, 2], 40),
+    show: choice("On the ball", [["wigner", "Wigner function"], ["husimi", "Husimi function"]], "wigner"),
+    along: choice("Measure along", [["quiet", "The quiet direction"], ["loud", "The loud one"]], "quiet"),
+  },
+  clock: { unit: "of twist", rest: 1.5, pace: (_, sim) => sim.speed },
+  scrub: { label: "Twist", step: 0.0005, text: (t) => `χt = ${t.toFixed(3)}` },
+  still: (p) => (p.reach === "cat" ? Math.PI / 2 : bestTwist(p.atoms)),
+  simulate: (p) => new Twisting(p),
+  readings: ({ wineland, least, most, mean, best, axis }) => ({ wineland, least, most, mean, best, axis }),
+
+  pictures: {
+    stage: canvas(draw, {
+      home: () => ({ yaw: Math.PI / 2 - 0.45, pitch: 0.3 }),
+      low: -1.2,
+      high: 1.2,
+      label: "A ball with the state of many atoms on it: a round spot that is sheared into a thin tilted ellipse, and later into fringes. Beside it, how likely each result of a measurement is. Arrow keys turn the view.",
+    }),
+    chart: canvas(chart, { label: "Noise of an angle read from the atoms, in decibels against the standard quantum limit, as the twist grows" }),
+  },
+
+  words: ["Each atom is a qubit, and together they are one long arrow. Its tip is never sharp: atoms that know nothing of each other leave a round spot of noise, and that is the standard quantum limit.", STORY],
+  tell: ({ n, t, best, wineland, least, most, mean, axis, top }) => {
+    const db = wineland === null ? null : decibels(wineland);
+    return {
+      story: t < 0.03 * best
+        ? "To begin with every atom points the same way, and no direction across the arrow is quieter than any other."
+        : t < 1.25 * best
+          ? "The twist turns the top of the spot one way and the bottom the other, because each atom's turn depends on where all the others point. The spot is sheared into a thin ellipse, quieter than independent atoms can be along one direction."
+          : t < Math.max(0.32, 2 * best)
+            ? "Now the ellipse is so long that it bends round the ball. It is thinner in the middle, but no straight cut through it is, so the gain is lost again. This is twisting too far."
+            : t < 1.5
+              ? "Wrapped all the way round, the state meets itself and interferes. The two colours are the Wigner function above and below zero, which no cloud of ordinary arrows can give. At simple fractions of a turn it gathers into several spots."
+              : "Every atom points one way and every atom points the opposite way, both at once: a cat state. The stripes between the two spots are what tells it from a mere either-or.",
+      figure: [db === null ? "–" : `${signed(db, 1)} dB`, db === null ? "the arrow has no length left to read" : db < -0.05 ? "below the standard quantum limit in noise" : db < 0.05 ? "at the standard quantum limit" : "above the standard quantum limit in noise"],
+      key: "Line: closed form, against the twist. Dashed: independent atoms, the standard quantum limit. Lower is better.",
+      rows: [
+        ["Best that twisting reaches", `${signed(top, 1)} dB at χt = ${best.toFixed(3)}`],
+        ["Variance along the quiet direction", `${(100 * least).toFixed(least < 0.1 ? 1 : 0)}% of independent atoms'`],
+        ["Along the loud one", `${most.toFixed(1)} times theirs`],
+        ["Length of the arrow", `${(100 * mean).toFixed(1)}%`],
+        ["As good as this many independent atoms", wineland === null ? "none" : `${(n / wineland).toFixed(0)}`],
+        ["Direction measured", `${Math.round((((axis * 180) / Math.PI) % 180 + 180) % 180)}° from the equator`],
+      ],
+    };
+  },
+  notes: [
+    ["The model", "Atoms of spin one half that only act together, under H = ħχJ_z², which is one-axis twisting. Interactions between atoms do this in a condensate, and light in a cavity does it for cold atoms. Kitagawa and Ueda worked it out in 1993 (Physical Review A 47, 5138). Nothing is lost here, and the state is exact at every moment."],
+    ["The number", "What counts is the noise along the quiet direction against the length of the arrow, both squared, and against independent atoms: ξ² = n·(ΔJ)²/⟨J⟩², after Wineland and others. An angle, and so the phase of a clock or an atom interferometer, is read with an error √(ξ²/n). For many atoms the best that this twist can do falls as n to the power −2/3."],
+    ["The ball", "The Wigner function of a spin: averaged over the rings round any axis, it gives the chances along that axis. Its colour is that of its sign, one hue above zero and the opposite one below. The Husimi function is the chance to find every atom pointing the same given way. It is never negative, and so it hides the interference."],
+    ["The bars", "How likely each result is when the atoms are measured along the dashed line on the ball. The outline is what independent atoms would give."],
+  ],
+});
+
+function draw(c, state) {
+  const { frame, params, angle, theme, w, h, keep, room } = state;
+  const { map, chances, still, axis, n, t } = frame;
+  const stacked = w < 1.05 * h;
+  const gutter = w < 620 ? 14 : Math.min(48, 0.04 * w);
+  const bottom = h - 14 - room;
+  const split = stacked ? 0.66 * bottom : bottom;
+  const radius = Math.min(stacked ? w * 0.36 : w * 0.24, (split - 30) * 0.42);
+  const ball = new Globe(angle, [stacked ? w / 2 : gutter + 24 + Math.max(radius * 1.15, w * 0.25), 10 + (split - 10) / 2], radius);
+  const dark = theme.name === "dark";
+  const [plus, minus] = [phaseColour(1, 0), phaseColour(-1, 0)];
+  const gain = params.show === "husimi" ? 3.2 : 1.1;
+  ball.skin(c, {
+    theme, keep, own: true, most: 340, key: `${params.show} ${n} ${t}`,
+    colour: (p, lit, d) => {
+      const u = (Math.acos(Math.min(Math.max(p[2], -1), 1)) / Math.PI) * (ROWS - 1);
+      const v = ((Math.atan2(p[1], p[0]) / (2 * Math.PI) + 1) % 1) * COLUMNS;
+      const [i, j] = [Math.min(Math.floor(u), ROWS - 2), Math.floor(v) % COLUMNS];
+      const [a, b] = [u - i, v - Math.floor(v)];
+      const at = (r, s) => map[r * COLUMNS + (s % COLUMNS)];
+      const value = (1 - a) * ((1 - b) * at(i, j) + b * at(i, j + 1)) + a * ((1 - b) * at(i + 1, j) + b * at(i + 1, j + 1));
+      const glow = 1 - Math.exp(-gain * Math.abs(value));
+      const hue = value > 0 ? plus : minus;
+      const glass = dark ? 0.02 + 0.03 * lit + 0.1 * (1 - d) ** 2 : 1 - (0.06 + 0.1 * (1 - lit) + 0.2 * (1 - d) ** 2);
+      return hue.map((q) => glass * (1 - glow) + (dark ? q : 0.85 * q) * glow * (0.88 + 0.3 * lit));
+    },
+  });
+  ball.circles(c, theme);
+  ball.letters(c, theme, [["x", [1, 0, 0]], ["y", [0, 1, 0]], ["z", [0, 0, 1], 1.12]]);
+  const across = [0, Math.cos(axis), Math.sin(axis)];
+  polyline(c, [ball.put(across.map((v) => -1.02 * v)), ball.put(across.map((v) => 1.02 * v))], theme.strong, 1.5, [6, 6]);
+
+  // What a measurement along the dashed line finds.
+  const left = stacked ? gutter + 6 : ball.x + radius * 1.15 + (w < 620 ? 26 : 70);
+  const right = w - gutter;
+  const roof = stacked ? split + 24 : Math.max(44, bottom / 2 - 130);
+  const base = stacked ? bottom - 20 : Math.min(bottom - 24, bottom / 2 + 130);
+  c.font = `13px ${SANS}`;
+  c.textAlign = "left";
+  c.textBaseline = "alphabetic";
+  c.fillStyle = theme.soft;
+  c.fillText(right - left > 310 ? "Atoms up less atoms down, along the dashed line" : right - left > 210 ? "Up less down, along the line" : "Atoms up less down", left, roof - 12);
+  // Near its middle only every other result can come up once the state is a cat, so the scale follows the tallest bar.
+  const top = Math.max(...chances, ...still) * 1.06;
+  const cell = (right - left) / (n + 1);
+  const x = (k) => left + (n - k) * cell;
+  const y = (v) => base - (v / top) * (base - roof);
+  c.fillStyle = theme.bar;
+  chances.forEach((v, k) => c.fillRect(x(k) + Math.min(0.12 * cell, 1.5), y(v), cell - Math.min(0.24 * cell, 3), base - y(v)));
+  polyline(c, still.flatMap((_, i) => [[x(n - i), y(still[n - i])], [x(n - i) + cell, y(still[n - i])]]), theme.strong, 1.5);
+  polyline(c, [[left, base], [right, base]], theme.rule, 1);
+  c.fillStyle = theme.soft;
+  c.textBaseline = "middle";
+  c.fillText(signed(-n, 0), left, base + 13);
+  c.textAlign = "center";
+  c.fillText("0", (left + right) / 2, base + 13);
+  c.textAlign = "right";
+  c.fillText(String(n), right, base + 13);
+}
+
+function chart(c, { frame: { curve, wineland, t, best }, w, h, theme }) {
+  const far = 3 * best;
+  const low = Math.min(...curve.map((p) => p[1])) - 1.2;
+  const x = (v) => 5 + (v / far) * (w - 10);
+  const y = (db) => 6 + ((4 - Math.min(db, 4)) / (4 - low)) * (h - 12);
+  polyline(c, [[0, y(0)], [w, y(0)]], theme.soft, 1.5, [5, 5]);
+  polyline(c, curve.filter((p) => p[1] <= 4).map(([a, b]) => [x(a), y(b)]), theme.strong, 2);
+  if (t <= far && wineland !== null && decibels(wineland) <= 4) disc(c, x(t), y(decibels(wineland)), 5, theme.strong);
+}
+return { default: it_, decibels, bestTwist, SpinMap, results, Twisting };
+})();
+
+// demos/stern-gerlach.js
+const m_demos_stern_gerlach_js = (() => {
+// Atoms go one by one through a chain of Stern–Gerlach magnets, each turned to an angle of its own, and land on a screen. In greys: only counts here.
+
+const qm = m_js_qmkit_js;
+const { STORY, choice, define, range } = m_demos_kit_define_js;
+const { SANS, count, disc, percent, polyline } = m_demos_kit_draw_js;
+const { Globe } = m_demos_kit_globe_js;
+const { canvas } = m_demos_kit_pictures_js;
+
+const SPOT = 0.13; // how wide a spot is, against how far the outer ones are from the middle
+const DOTS = 1200;
+const FLIGHT = 2.4; // seconds that a drawn atom takes
+const DRAWN = 3; // atoms drawn each second at most
+const BINS = 45;
+const EDGE = 1.6;
+const radians = (v) => (v * Math.PI) / 180;
+const SPINS = { half: 0.5, one: 1 };
+
+/** The magnets of a chain: their angles, and what is done with the beams between them. */
+function chainOf({ chain, second, third, middle }) {
+  const angles = [0, radians(second), radians(third)].slice(0, chain);
+  return angles.map((angle, i) => ({ angle, after: i === chain - 1 ? "screen" : i === 0 ? "keep" : middle }));
+}
+/**
+ * For a spin j: the chance that an atom gets through each selection, and where the last magnet sends those that do, from the upper spot down.
+ * Beams that are kept apart, or looked at, count by their chances. Beams that come together again unseen leave the state as it was.
+ */
+function chances(params) {
+  const j = SPINS[params.atoms];
+  const n = 2 * j + 1;
+  const magnets = chainOf(params);
+  const turn = (from, to) => qm.spin.rotation({ j, angle: to - from }).map((v) => v * v); // chances to go from beam m (column) to m′ (row)
+  let state = null; // chances of the beams of the magnet at `at`, or null for atoms fresh from the oven
+  let at = 0;
+  let through = 1;
+  const passed = [];
+  const fans = []; // how the atoms that reach each magnet divide there
+  const spread = (angle) => {
+    if (!state) return new Array(n).fill(1 / n);
+    const d = turn(at, angle);
+    return state.map((_, row) => state.reduce((s, p, column) => s + p * d[row * n + column], 0));
+  };
+  for (const { angle, after } of magnets) {
+    const beams = spread(angle);
+    fans.push(beams);
+    if (after === "screen") return { beams, through, passed, fans };
+    if (after === "rejoin") {
+      passed.push(1);
+      continue;
+    }
+    if (after === "look") {
+      passed.push(1);
+      state = beams;
+    } else {
+      passed.push(beams[0]);
+      through *= beams[0];
+      state = beams.map((_, i) => (i ? 0 : 1));
+    }
+    at = angle;
+  }
+  throw new Error("a chain ends at a screen");
+}
+
+const FAN = [1, 0.6, 0.2, -0.2, -0.6, -1]; // the beams that stand for a smear
+const along = (angle) => [-Math.sin(angle), Math.cos(angle)]; // across the beam: y, then z. A magnet at 90° leans to the right for an atom
+const normal = (random) => Math.sqrt(-2 * Math.log(1 - random())) * Math.cos(2 * Math.PI * random());
+
+/** What little classical magnets would do, from points spread evenly over the sphere: the share that gets through, and where those land. */
+function classical(params) {
+  const magnets = chainOf(params);
+  const points = 40000;
+  const bins = new Array(BINS).fill(0);
+  const fans = magnets.map(() => new Array(FAN.length).fill(0));
+  let [through, upper] = [0, 0];
+  for (let i = 0; i < points; i++) {
+    const z = 1 - (2 * i + 1) / points;
+    const phi = i * Math.PI * (3 - Math.sqrt(5));
+    const s = [Math.sqrt(1 - z * z) * Math.cos(phi), z];
+    const lean = ({ angle }) => s[0] * along(angle)[0] + s[1] * along(angle)[1];
+    const gone = magnets.findIndex((m) => m.after === "keep" && lean(m) <= 0);
+    magnets.slice(0, gone < 0 ? magnets.length : gone + 1).forEach((m, k) => fans[k][Math.min(FAN.length - 1, Math.floor(((1 - lean(m)) / 2) * FAN.length))]++);
+    if (gone >= 0) continue;
+    through++;
+    const u = lean(magnets.at(-1));
+    if (u > 0) upper++;
+    bins[Math.floor(((u + EDGE) / (2 * EDGE)) * BINS)]++;
+  }
+  return { through: through / points, upper: upper / Math.max(through, 1), density: bins.map((v) => v / Math.max(through, 1)), fans: fans.map((f) => f.map((v) => v / Math.max(f.reduce((a, b) => a + b), 1))) };
+}
+
+class Beam {
+  t = 0;
+  n = 0;
+  landed = 0;
+  upper = 0;
+  dots = [];
+  latest = [];
+  constructor(params, { random = Math.random } = {}) {
+    this.random = random;
+    this.params = params;
+    this.magnets = chainOf(params);
+    this.j = SPINS[params.atoms] ?? null;
+    this.bins = new Array(BINS).fill(0);
+    if (this.j === null) this.smear = classical(params);
+    else {
+      this.odds = chances(params);
+      this.spots = this.odds.beams.map(() => 0);
+      this.turns = new Map();
+    }
+    this.#pace();
+  }
+  #pace() {
+    this.every = Math.max(1, Math.ceil(this.params.rate / DRAWN));
+  }
+  set(params, changed) {
+    if (changed.some((k) => k !== "rate")) return false;
+    this.params = params;
+    this.#pace();
+    return true;
+  }
+  #turn(angle) {
+    if (!this.turns.has(angle)) this.turns.set(angle, qm.spin.rotation({ j: this.j, angle }).map((v) => v * v));
+    return this.turns.get(angle);
+  }
+  /** One atom's way: where each magnet sends it, from 1 for the upper beam to −1, with null for both at once. It ends early at a stop. */
+  #fly() {
+    const { random, magnets, j } = this;
+    const way = [];
+    if (j === null) {
+      const z = 2 * random() - 1;
+      const phi = 2 * Math.PI * random();
+      const s = [Math.sqrt(1 - z * z) * Math.cos(phi), z];
+      for (const { angle, after } of magnets) {
+        const [a, b] = along(angle);
+        way.push(s[0] * a + s[1] * b);
+        if (after === "keep" && way.at(-1) <= 0) break;
+      }
+      return way;
+    }
+    const n = 2 * j + 1;
+    let [state, at] = [Math.floor(random() * n), null];
+    for (const { angle, after } of magnets) {
+      if (after === "rejoin") {
+        way.push(null);
+        continue;
+      }
+      if (at !== null) {
+        const d = this.#turn(angle - at);
+        let u = random();
+        let row = 0;
+        while (row < n - 1 && (u -= d[row * n + state]) >= 0) row++;
+        state = row;
+      }
+      at = angle;
+      way.push(1 - state / j);
+      if (after === "keep" && state > 0) break;
+    }
+    return way;
+  }
+  advance(by) {
+    this.t += by;
+    const { random, magnets } = this;
+    while (this.n < Math.floor(this.t + 1e-6)) {
+      this.n++;
+      const way = this.#fly();
+      if (way.length === magnets.length) {
+        const u = way.at(-1);
+        const [a, b] = along(magnets.at(-1).angle);
+        const [p, q] = [u + SPOT * normal(random), SPOT * normal(random)]; // along the last magnet, and across it
+        this.landed++;
+        if (this.spots) this.spots[Math.round((1 - u) * this.j)]++;
+        if (u > (this.j === null ? 0 : 0.99)) this.upper++;
+        const bin = Math.floor(((p + EDGE) / (2 * EDGE)) * BINS);
+        if (bin >= 0 && bin < BINS) this.bins[bin]++;
+        this.dots.push([p * a - q * b, p * b + q * a]);
+        if (this.dots.length > 2 * DOTS) this.dots.splice(0, DOTS);
+      }
+      if (this.n % this.every === 0) this.latest = [...this.latest.slice(-7), { n: this.n, way }];
+    }
+  }
+  frame() {
+    const { n, landed, upper, dots, latest, bins, spots, odds, smear, j } = this;
+    const share = landed ? upper / landed : null;
+    const mean = (upper + 1) / (landed + 2);
+    const { through } = smear ?? odds;
+    const none = through < 1e-12; // a second magnet upside down lets nothing on to the third, and then there is nothing to expect of it
+    const shape = Array.from({ length: BINS }, (_, i) => {
+      const u = -EDGE + ((i + 0.5) * 2 * EDGE) / BINS;
+      const bump = (v) => Math.exp(-(((u - v) / SPOT) ** 2) / 2) / (SPOT * Math.sqrt(2 * Math.PI));
+      if (none) return 0;
+      return j === null
+        ? smear.density.reduce((s, v, k) => s + v * bump(-EDGE + ((k + 0.5) * 2 * EDGE) / BINS), 0)
+        : odds.beams.reduce((s, v, k) => s + v * bump(1 - k / j), 0);
+    });
+    return {
+      n, landed, share, error: Math.sqrt((mean * (1 - mean)) / (landed + 3)), dots: dots.slice(-DOTS), latest, bins: bins.slice(), shape, spots: spots ? spots.slice() : null,
+      expected: none ? null : j === null ? smear.upper : odds.beams[0], through, beams: j === null ? null : odds.beams, passed: odds?.passed ?? null, fans: (smear ?? odds).fans,
+    };
+  }
+}
+
+const three = (p) => p.chain === 3;
+const it_ = define({
+  name: "stern-gerlach",
+  title: "Stern–Gerlach",
+  thumb: { from: 20, to: 6000, log: true, hold: 1, width: 620 },
+  line: "A magnet splits a beam of atoms in two, and a second one makes them forget it.",
+  params: {
+    atoms: choice("Atoms", [["half", "Silver, spin ½"], ["one", "Metastable helium, spin 1"], ["classical", "Little classical magnets"]], "half"),
+    chain: choice("Magnets", [[1, "One"], [2, "Two"], [3, "Three"]], 3),
+    second: range("Angle of the second", [0, 180, 5], 90, { text: (v) => `${Math.round(v)}°`, off: (p) => p.chain < 2 }),
+    middle: choice("After the second", [["keep", "Keep its upper beam"], ["rejoin", "Bring its beams together"], ["look", "Look, then together"]], "keep", { off: (p) => !three(p) }),
+    third: range("Angle of the third", [0, 180, 5], 0, { text: (v) => `${Math.round(v)}°`, off: (p) => !three(p) }),
+    rate: choice("Atoms each second", [[4, "4"], [100, "100"], [4000, "4,000"]], 100),
+  },
+  presets: { "1922": { atoms: "half", chain: 1 }, "Scramble it": { atoms: "half", chain: 3, second: 90, third: 0, middle: "keep" }, "Undo it": { atoms: "half", chain: 3, second: 90, third: 0, middle: "rejoin" } },
+  clock: { unit: "atoms", step: 1, pace: (p) => p.rate },
+  still: 4000,
+  simulate: (p, more) => new Beam(p, more),
+  readings: ({ n, landed, share, error, expected, through }) => ({ n, landed, share, error, expected, through }),
+
+  pictures: {
+    stage: canvas(draw, {
+      home: () => ({ yaw: -0.5, pitch: 0.3 }),
+      low: -0.3,
+      high: 1.2,
+      label: "A beam of atoms goes through a row of magnets, each turned to its own angle, and splits at each. The atoms leave separate spots on a screen at the end. Arrow keys turn the view.",
+    }),
+    chart: canvas(chart, { label: "Atoms counted along the direction of the last magnet, in separate peaks" }),
+  },
+
+  words: [STORY, "A magnet with a pointed pole pulls an atom up or down by how its spin stands along that magnet. Whatever its angle, it never finds anything in between."],
+  tell: ({ n, landed, share, error, expected, through }, p) => {
+    const upper = p.atoms === "classical" ? "upper half" : "upper spot";
+    const same = p.chain === 3 && p.third === 0;
+    return {
+      story: p.atoms === "classical"
+        ? p.chain === 1
+          ? "This is what was expected before 1922. Little magnets that point every way are pulled by every amount, and smear out evenly from top to bottom."
+          : "Classical magnets keep their direction. Sorting them by one magnet and then by another narrows down where they point, and nothing learned at the first is ever lost at the second."
+        : p.chain === 1
+          ? p.atoms === "half"
+            ? "The beam comes out in two, with nothing in between. Stern and Gerlach saw this in 1922, before anyone knew that electrons have spin."
+            : "Metastable helium has spin 1, so its beam splits in three: up, down, and one that is not pulled at all."
+          : p.chain === 2
+            ? "Only the upper beam of the first magnet goes on. The second one splits it again, unless both stand at the same angle. How the atoms divide depends only on the angle between the two."
+            : p.middle === "keep"
+              ? same
+                ? `Every atom here was up at the first magnet. After ${p.second === 0 ? "a second one at the same angle they all still are" : p.second === 180 ? "a second one upside down none is left to ask" : "the second one some are found down. Asking along another direction has made them forget the first answer"}.`
+                : "Each magnet asks along its own direction, and the last answer is the only one that an atom still has."
+              : p.middle === "rejoin"
+                ? "The second magnet splits the beam and brings it together again, and nothing tells which way an atom took. Then it is as if that magnet were not there, and the first answer still stands."
+                : "The beams come together just as before, but now something noted which way each atom took. That alone is enough to make it forget, though nothing was blocked.",
+      figure: [share === null ? "–" : percent(share), share === null ? (expected === null ? "none get as far as the screen" : `in the ${upper}, once some land`) : `of those that land are in the ${upper}, ± ${(100 * error).toFixed(1)}%`],
+      key: `Atoms counted along the last magnet. Line: expected. ${p.atoms === "classical" ? "" : "A classical magnet would fill the space between."}`,
+      rows: [
+        [`Expected in the ${upper}`, expected === null ? "–" : percent(expected)],
+        ["Expected to reach the screen", percent(through)],
+        ["Atoms sent", count(n)],
+        ["Atoms on the screen", count(landed)],
+      ],
+    };
+  },
+  notes: [
+    ["The chances", "An atom that left one magnet in a given beam goes to each beam of the next with the square of an element of the rotation matrix for the angle between them. For spin ½ that is cos²(θ/2) for the same beam. Each atom's way is drawn from these chances, magnet by magnet."],
+    ["The atoms", "A silver atom has one outer electron, and its spin ½ is all that the magnet feels. Metastable helium, the 2³S₁ state used in experiments with single atoms, has spin 1. From the oven they come unpolarised: every beam of the first magnet is equally full."],
+    ["The picture", "The beams are drawn far wider apart than they are: Stern and Gerlach's were 0.2 mm apart. The magnets are ideal, and the way between them turns no spin. The classical magnets are imagined to keep their direction in flight; real ones would also turn round the field."],
+  ],
+});
+
+// --- the scene -------------------------------------------------------------------------------------------------------------------------
+const LONG = 1.3; // of a magnet
+const DRIFT = 1.45; // from its end to the next stop
+const WIDE = 0.62; // how far the outer beams have moved by then
+/** Where everything stands along the beam. A kept beam goes on where it is, so later magnets stand a little to its side. */
+function layout(params) {
+  let x = 1.1;
+  let at = [0, 0];
+  const stands = chainOf(params).map(({ angle, after }) => {
+    const n = along(angle);
+    const it = { angle, after, n, from: at, x0: x, x1: x + LONG + DRIFT };
+    if (after === "keep") at = [at[0] + WIDE * n[0], at[1] + WIDE * n[1]];
+    x = it.x1 + (after === "screen" ? 0 : 0.35);
+    return it;
+  });
+  return { stands, end: x };
+}
+/** How far a beam has moved aside, as a share, at a share s of the way from a magnet's front to the next stop. */
+const aside = (s, after) => {
+  if (after === "rejoin" || after === "look") return 0.75 * Math.sin(Math.PI * Math.min(s, 1)) ** 2;
+  const a = LONG / (LONG + DRIFT);
+  return s < a ? (s * s) / (a * (2 - a)) : (2 * s - a) / (2 - a);
+};
+const NORTH = [[-0.3, 1.02], [0.3, 1.02], [0.3, 0.76], [0, 0.46], [-0.3, 0.76]];
+const SOUTH = [[-0.3, -1.02], [0.3, -1.02], [0.3, -0.5], [0.14, -0.5], [0, -0.68], [-0.14, -0.5], [-0.3, -0.5]];
+
+function draw(c, { frame, params, t, angle, theme, w, h, still, room }) {
+  const { latest, dots, fans } = frame;
+  const small = w < 620;
+  const stacked = w < 1.25 * h;
+  const gutter = small ? 14 : Math.min(48, 0.04 * w);
+  const bottom = h - 12 - room;
+  const side = stacked ? Math.min(w * 0.62, bottom * 0.42) : Math.min(bottom - 52, w * 0.27);
+  const box = { x: stacked ? (w - side) / 2 : w - gutter - side, y: stacked ? bottom - side - 4 : (bottom - side) / 2 + 12 };
+  const { stands, end } = layout(params);
+  const place = [gutter, 10, (stacked ? w : box.x - 18) - gutter, stacked ? box.y - 34 : bottom];
+
+  // Turned and moved so that the whole row fits.
+  const middle = end / 2;
+  const D = 1.02; // half the screen
+  const last = stands.at(-1);
+  const corners = [[-D, -D], [D, -D], [D, D], [-D, D]].map(([y, z]) => [end, last.from[0] + y, last.from[1] + z]);
+  const points = [[-0.3, -0.3, 0], ...corners];
+  for (const s of stands) for (const x of [s.x0, s.x0 + LONG]) for (const y of [-1.05, 1.05]) for (const z of [-1.4, 1.05]) points.push([x, s.from[0] + y, s.from[1] + z]);
+  const flat = new Globe(angle, [0, 0], 1);
+  const seen = points.map(([x, y, z]) => flat.put([x - middle, y, z]));
+  const [xs, ys] = [0, 1].map((k) => [Math.min(...seen.map((p) => p[k])), Math.max(...seen.map((p) => p[k]))]);
+  const scale = Math.min((place[2] - place[0]) / (xs[1] - xs[0]), (place[3] - place[1]) / (ys[1] - ys[0]));
+  const eye = new Globe(angle, [(place[0] + place[2]) / 2 - (scale * (xs[0] + xs[1])) / 2, (place[1] + place[3]) / 2 - (scale * (ys[0] + ys[1])) / 2], scale);
+  const put = (x, y, z) => eye.put([x - middle, y, z]);
+  const face = (corners, fill, edge) => {
+    c.beginPath();
+    corners.forEach((p, i) => c[i ? "lineTo" : "moveTo"](...put(...p)));
+    c.closePath();
+    if (fill) {
+      c.fillStyle = theme.veil(fill);
+      c.fill();
+    }
+    if (edge) {
+      c.strokeStyle = theme.veil(edge);
+      c.lineWidth = 1;
+      c.stroke();
+    }
+  };
+  const beam = (path, strength) => {
+    const line = path.map((p) => put(...p));
+    for (const [width, a] of [[8, 0.09], [4, 0.2], [1.6, 0.85]]) polyline(c, line, theme.veil(a * strength), small ? 0.7 * width : width);
+  };
+  const steps = Array.from({ length: 25 }, (_, i) => i / 24);
+  const way = (s, u) => steps.map((v) => {
+    const off = WIDE * u * aside(v, s.after);
+    return [s.x0 + v * (s.x1 - s.x0), s.from[0] + off * s.n[0], s.from[1] + off * s.n[1]];
+  });
+  const pole = (s, outline) => {
+    const across = [s.n[1], -s.n[0]];
+    const at = ([p, q], x) => [x, s.from[0] + p * across[0] + q * s.n[0], s.from[1] + p * across[1] + q * s.n[1]];
+    const long = s.after === "rejoin" || s.after === "look" ? LONG + DRIFT - 0.1 : LONG;
+    outline.forEach((p, i) => {
+      const q = outline[(i + 1) % outline.length];
+      face([at(p, s.x0), at(q, s.x0), at(q, s.x0 + long), at(p, s.x0 + long)], 0.045, 0.3);
+    });
+    for (const x of [s.x0, s.x0 + long]) face(outline.map((p) => at(p, x)), 0.08, 0.6);
+  };
+
+  // The screen at the end, behind everything.
+  face(corners, 0.05, 0.45);
+  const every = Math.ceil(dots.length / 260);
+  dots.forEach(([y, z], i) => i % every === 0 && Math.max(Math.abs(y), Math.abs(z)) * WIDE < D && disc(c, ...put(end, last.from[0] + WIDE * y, last.from[1] + WIDE * z), small ? 0.8 : 1.3, theme.veil(0.6)));
+
+  // The oven, and the beams with the magnets they run through.
+  const levels = params.atoms === "half" ? [1, -1] : params.atoms === "one" ? [1, 0, -1] : FAN;
+  face([[-0.3, -0.22, -0.22], [-0.3, 0.22, -0.22], [-0.3, 0.22, 0.22], [-0.3, -0.22, 0.22]], 0.12, 0.5);
+  face([[0, -0.22, -0.22], [0, 0.22, -0.22], [0, 0.22, 0.22], [0, -0.22, 0.22]], 0.2, 0.7);
+  for (const [y, z] of [[-0.22, -0.22], [0.22, -0.22], [0.22, 0.22], [-0.22, 0.22]]) polyline(c, [put(-0.3, y, z), put(0, y, z)], theme.veil(0.5), 1);
+  beam([[0, 0, 0], [stands[0].x0, 0, 0]], 1);
+  let strength = 1;
+  stands.forEach((s, i) => {
+    pole(s, SOUTH);
+    levels.forEach((u, k) => {
+      const share = fans[i][k] * levels.length;
+      const path = way(s, u);
+      if (share > 0.004 && strength) beam(path, Math.min(1, strength * (params.atoms === "classical" ? 0.45 : 1) * Math.sqrt(share)));
+      if (s.after === "keep" && (params.atoms === "classical" ? u < 0 : k > 0)) { // a stop
+        const [x, y, z] = path.at(-1);
+        face([[x, y - 0.17, z - 0.17], [x, y + 0.17, z - 0.17], [x, y + 0.17, z + 0.17], [x, y - 0.17, z + 0.17]], 0.4, 0.8);
+      }
+      if (s.after === "look") disc(c, ...put(...path[12]), small ? 4 : 7, null, theme.strong, 1.5);
+    });
+    pole(s, NORTH);
+    const next = stands[i + 1];
+    strength *= s.after === "keep" && levels.every((u, k) => !(params.atoms === "classical" ? u > 0 : k === 0) || fans[i][k] < 1e-12) ? 0 : 0.85;
+    if (next && strength) beam([[s.x1, ...next.from], [next.x0, ...next.from]], strength);
+    c.font = `${small ? 11 : 13}px ${SANS}`;
+    c.fillStyle = theme.soft;
+    c.textAlign = "center";
+    c.textBaseline = "middle";
+    c.fillText(`${Math.round((s.angle * 180) / Math.PI)}°`, ...put(s.x0 + LONG / 2, s.from[0], s.from[1] - 1.28));
+  });
+
+  // Single atoms on their way.
+  if (!still) {
+    for (const { n, way: turns } of latest) {
+      const s = (t - n) / params.rate / FLIGHT;
+      if (s < 0 || s > 1) continue;
+      const x = s * end;
+      const k = stands.findIndex((it) => x < it.x1 + (it.after === "screen" ? 1 : 0.35));
+      if (k < 0 || k >= turns.length) continue;
+      const it = stands[k];
+      const v = (x - it.x0) / (it.x1 - it.x0);
+      if (v > 1 && it.after === "keep" && turns[k] < 0.99 && params.atoms !== "classical") continue;
+      const blob = (u, a) => {
+        const off = v < 0 ? 0 : WIDE * u * aside(Math.min(v, 1), it.after);
+        disc(c, ...put(x, it.from[0] + off * it.n[0], it.from[1] + off * it.n[1]), small ? 3 : 5, theme.veil(a));
+      };
+      if (turns[k] === null && v > 0 && v < 1) for (const u of levels) blob(u, 0.55);
+      else blob(turns[k] ?? 0, 1);
+    }
+  }
+
+  // The screen, seen by an atom that is about to hit it.
+  c.strokeStyle = theme.rule;
+  c.lineWidth = 1;
+  c.strokeRect(box.x, box.y, side, side);
+  c.font = `13px ${SANS}`;
+  c.fillStyle = theme.soft;
+  c.textAlign = "left";
+  c.textBaseline = "alphabetic";
+  c.fillText(side > 130 ? "The screen, face on" : "The screen", box.x, box.y - 9);
+  const [mx, my, k] = [box.x + side / 2, box.y + side / 2, side / (2 * EDGE)];
+  const [a, b] = last.n;
+  polyline(c, [[mx + 1.5 * k * a, my + 1.5 * k * b], [mx - 1.5 * k * a, my - 1.5 * k * b]], theme.line, 1, [4, 5]);
+  const r = small ? 1 : 1.5;
+  for (const [y, z] of dots) if (Math.max(Math.abs(y), Math.abs(z)) < EDGE - 0.03) disc(c, mx - k * y, my - k * z, r, theme.veil(0.55));
+}
+
+function chart(c, { frame: { bins, shape, landed }, w, h, theme }) {
+  const base = h - 4;
+  const wide = (2 * EDGE) / BINS;
+  const expected = shape.map((v) => v * wide * landed);
+  const top = Math.max(...expected, ...bins, 1) * 1.05;
+  const cell = w / BINS;
+  const y = (v) => base - (v / top) * (h - 10);
+  c.fillStyle = theme.bar;
+  bins.forEach((v, i) => c.fillRect(i * cell + 0.5, y(v), cell - 1, base - y(v)));
+  polyline(c, shape.map((v, i) => [(i + 0.5) * cell, landed ? y(expected[i]) : base - (v / (Math.max(...shape, 1e-9) * 1.05)) * (h - 10)]), theme.strong, 1.5);
+  polyline(c, [[0, base], [w, base]], theme.rule, 1);
+}
+return { default: it_, BINS, chainOf, chances, Beam };
+})();
+
+// demos/teleportation.js
+const m_demos_teleportation_js = (() => {
+// A qubit's state is sent from Alice to Bob with half a pair each and two bits, run after run. What Bob holds at every moment is worked out
+// from the state of all three qubits; only Alice's answers and the check at the end are chance.
+
+const qm = m_js_qmkit_js;
+const { STORY, choice, define, range } = m_demos_kit_define_js;
+const { SANS, count, disc, glow, percent, polyline } = m_demos_kit_draw_js;
+const { Globe } = m_demos_kit_globe_js;
+const { canvas } = m_demos_kit_pictures_js;
+
+const SHOWN = 6; // seconds that a drawn run takes
+/** The steps of a drawn run, as shares of it. */
+const STEPS = { ask: 0.2, send: 0.34, turn: 0.64, there: 0.8 };
+const AXES = [null, [0, 0, 1], [1, 0, 0], [0, 1, 0]]; // what Bob turns about after each answer
+const BITS = ["00", "01", "10", "11"];
+const CLASSICAL = 2 / 3;
+
+const arrowOf = ({ tilt, turn }) => {
+  const [a, b] = [(tilt * Math.PI) / 180, (turn * Math.PI) / 180];
+  return [Math.sin(a) * Math.cos(b), Math.sin(a) * Math.sin(b), Math.cos(a)];
+};
+/** `v` turned by `angle` about the unit vector `k`. */
+const turned = (v, k, angle) => {
+  const [c, s] = [Math.cos(angle), Math.sin(angle)];
+  const along = (1 - c) * (k[0] * v[0] + k[1] * v[1] + k[2] * v[2]);
+  return [v[0] * c + (k[1] * v[2] - k[2] * v[1]) * s + k[0] * along, v[1] * c + (k[2] * v[0] - k[0] * v[2]) * s + k[1] * along, v[2] * c + (k[0] * v[1] - k[1] * v[0]) * s + k[2] * along];
+};
+
+class Teleporting {
+  t = 0;
+  n = 0; // runs drawn, one ahead of those that are over
+  passed = 0;
+  answers = [0, 0, 0, 0];
+  results = {}; // quality and what Bob does → runs, and how many arrived
+  constructor(params, { random = Math.random } = {}) {
+    this.random = random;
+    this.#take(params);
+    this.#run();
+  }
+  #take(params) {
+    this.params = params;
+    this.v = arrowOf(params);
+    this.arrows = qm.teleport.arrows(this.v, { quality: params.quality / 100 });
+    this.every = Math.max(1, Math.round(params.rate * SHOWN));
+  }
+  /** Another state, pair or pace: the count starts afresh, and the chart keeps what other pairs gave. */
+  set(params, changed) {
+    const count = changed.some((k) => k !== "rate");
+    this.#take(params);
+    if (count) {
+      this.passed = 0;
+      this.answers = [0, 0, 0, 0];
+      this.from = this.n - 1;
+      const { answer } = this.now;
+      this.now = this.#check(answer);
+    }
+    return true;
+  }
+  /** Bob's qubit is measured along the arrow that was sent. Does it come out as that state would? */
+  #check(answer) {
+    const { arrows, params, v } = this;
+    const held = params.bits === "use" ? qm.teleport.fix(arrows[answer], answer) : arrows[answer];
+    const chance = (1 + held[0] * v[0] + held[1] * v[1] + held[2] * v[2]) / 2;
+    return { answer, passed: this.random() < chance };
+  }
+  #run() {
+    this.now = this.#check(Math.floor(this.random() * 4));
+    this.n++;
+    if (this.shown === undefined || (this.n - 1) % this.every === 0) this.shown = this.now.answer;
+  }
+  advance(by) {
+    this.t += by;
+    while (this.n <= Math.floor(this.t + 1e-9)) {
+      const { answer, passed } = this.now;
+      this.answers[answer]++;
+      this.passed += passed;
+      const { quality, bits } = this.params;
+      const it = (this.results[`${quality} ${bits}`] ??= { quality: quality / 100, bits, runs: 0, passed: 0 });
+      it.runs++;
+      it.passed += passed;
+      this.#run();
+    }
+  }
+  frame() {
+    const { t, n, from = 0, every, shown, v, arrows, answers, passed, params, results } = this;
+    const runs = n - 1 - from;
+    const s = (t / every) % 1;
+    const told = params.bits === "use";
+    const axis = AXES[shown];
+    const spun = s <= STEPS.turn ? 0 : Math.min(1, (s - STEPS.turn) / (STEPS.there - STEPS.turn));
+    const quality = params.quality / 100;
+    const mean = (passed + 1) / (runs + 2);
+    return {
+      s, answer: s >= STEPS.ask ? shown : null, v, arrows, runs, answers: answers.slice(), share: runs > 0 ? passed / runs : null, error: Math.sqrt((mean * (1 - mean)) / (runs + 3)),
+      held: told && s >= STEPS.turn ? (axis ? turned(arrows[shown], axis, Math.PI * spun * spun * (3 - 2 * spun)) : arrows[shown]) : null,
+      expected: told ? qm.teleport.fidelity(quality) : 0.5, quality,
+      results: Object.values(results).filter((r) => r.bits === params.bits && r.runs >= 20).map(({ quality, runs, passed }) => {
+        const p = (passed + 1) / (runs + 2);
+        return { quality, value: passed / runs, error: Math.sqrt((p * (1 - p)) / (runs + 3)) };
+      }),
+    };
+  }
+}
+
+const it_ = define({
+  name: "teleportation",
+  title: "Teleportation",
+  thumb: { from: 0, to: 1, seconds: 7, hold: 0.6, width: 640 },
+  line: "Send an unknown quantum state across with one shared pair and two bits.",
+  params: {
+    tilt: range("Tilt of Alice's arrow", [0, 180, 5], 60, { text: (v) => `${Math.round(v)}°` }),
+    turn: range("Its phase", [0, 355, 5], 130, { text: (v) => `${Math.round(v)}°` }),
+    quality: range("Quality of the shared pair", [0, 100, 1], 100, { text: (v) => `${Math.round(v)}%` }),
+    bits: choice("When the two bits arrive", [["use", "Bob does what they say"], ["ignore", "Bob never hears them"]], "use"),
+    rate: choice("Runs each second", [[1 / SHOWN, "One at a time"], [50, "50"], [2000, "2,000"]], 1 / SHOWN),
+  },
+  presets: { "A worn-out pair": { quality: 33, rate: 2000 }, "Cut the line": { bits: "ignore", rate: 2000 } },
+  clock: { unit: "runs", step: 0.1, pace: (p) => p.rate },
+  still: 60.72,
+  simulate: (p, more) => new Teleporting(p, more),
+  readings: ({ runs, share, error, expected, quality }) => ({ runs, share, error, expected, quality }),
+
+  pictures: {
+    stage: canvas(draw, {
+      home: () => ({ yaw: 2.6, pitch: 0.3 }),
+      low: -1.2,
+      high: 1.2,
+      label: "Two balls. On the left Alice's qubit as an arrow, on the right Bob's. A shared pair links them, and two bits travel along a wire. At the end Bob's arrow points as Alice's did. Arrow keys turn both.",
+    }),
+    chart: canvas(chart, { label: "How well the state arrives, against the quality of the pair, with the best that works without a pair" }),
+  },
+
+  words: [STORY, "Nothing travels but the two bits, and they say nothing about the state: all four answers are equally likely whatever Alice sends. Until they arrive Bob's qubit is pure chance to him, so this is never faster than light."],
+  tell: ({ s, answer, runs, share, error, expected, answers, quality }, p) => {
+    const slow = p.rate < 1;
+    return {
+      story: p.bits === "ignore"
+        ? "Without the two bits Bob has one of four arrows and no way to know which. Over many runs they cancel out. Whatever he measures, he gets a coin toss, and Alice's state has not reached him."
+        : !slow
+          ? quality < 1 / 3 + 0.005
+            ? "This pair is so worn that Alice might as well measure her qubit and phone Bob the result. A pair has to be better than this to be of any use."
+            : quality < 0.995
+              ? "A worn pair makes Bob's arrow shorter than Alice's was. Some runs then fail the check, and more often the worse the pair is."
+              : "With a perfect pair the state arrives every time. Each run is checked by measuring Bob's qubit along the arrow that Alice sent."
+          : s < STEPS.ask
+            ? "Alice has a qubit in a state that she does not know. She and Bob each hold half of an entangled pair, and neither half has an arrow of its own."
+            : s < STEPS.send
+              ? "Alice measures her qubit together with her half of the pair. Her arrow is gone: a quantum state can be moved, but never copied. Bob's qubit is now one of four arrows."
+              : s < STEPS.turn
+                ? `Her answer is one of four, so two bits hold it: ${BITS[answer]}. They travel to Bob like any message, no faster than light. Until then he cannot tell his four arrows apart.`
+                : answer === 0
+                  ? "The bits say 00, so Bob does nothing. His arrow is already the one that Alice had."
+                  : `The bits say ${BITS[answer]}, so Bob gives his qubit half a turn about ${"zxy"[answer - 1]}. Now it is the state that Alice had.`,
+      figure: [share === null ? "–" : percent(share), share === null ? "of runs pass the check, once the first ends" : `of runs pass the check, ± ${(100 * error).toFixed(1)}%`],
+      key: "Line: expected. Dots: runs so far, for each pair that was tried. Dashed: two thirds, the best on average with no pair at all.",
+      rows: [
+        ["Expected", percent(expected)],
+        ["Alice's answers 00, 01, 10, 11", runs ? answers.map((a) => `${Math.round((100 * a) / runs)}%`).join(", ") : "–"],
+        ["Length of Bob's arrow before the bits", "0"],
+        ["and after", p.bits === "use" ? quality.toFixed(2) : "0"],
+        ["Runs", count(runs)],
+      ],
+    };
+  },
+  notes: [
+    ["The steps", "The pair starts as (|00⟩ + |11⟩)/√2. Alice's measurement asks which of the four entangled states of this kind her two qubits are in. Each answer leaves Bob's qubit turned by nothing, or by half a turn about z, x or y. Bennett and others proposed it in 1993 (Physical Review Letters 70, 1895)."],
+    ["The pair", "Its quality is the share of its correlation that is left after white noise. Bob's arrow then has that share of its length, and the state arrives with a fidelity of (1 + quality)/2. Measuring the qubit and telling Bob the result reaches 2/3 on average over all states, so a pair helps only above a quality of 1/3."],
+    ["The check", "Each run ends with Bob's qubit measured along the arrow that was sent, and each outcome is drawn from the quantum probability. Alice's answers are drawn with equal chance, as the state of the three qubits has it. The gates and the measurement are perfect."],
+  ],
+});
+
+function draw(c, { frame, params, angle, theme, w, h, keep, room }) {
+  const { s, answer, v, arrows, held } = frame;
+  const fast = params.rate > 1;
+  const small = w < 620;
+  const stacked = w < 0.95 * h;
+  const bottom = h - room;
+  const radius = stacked ? Math.min(w * 0.27, bottom * 0.16) : Math.min(w * 0.17, bottom * 0.34, 210);
+  const [ax, ay] = stacked ? [w * 0.5, bottom * 0.07 + 24 + radius] : [Math.max(w * 0.2, radius * 1.25), bottom * 0.52];
+  const [bx, by] = stacked ? [w * 0.5, bottom - 24 - radius * 1.12] : [w - ax, ay];
+  const size = small ? 15 : 17;
+  c.textBaseline = "middle";
+  for (const [name, x, y, part] of [["Alice", ax, ay, "alice"], ["Bob", bx, by, "bob"]]) {
+    const ball = new Globe(angle, [x, y], radius);
+    ball.skin(c, { theme, keep: (keep[part] ??= {}) });
+    ball.circles(c, theme);
+    ball.letters(c, theme, [["|0⟩", [0, 0, 1], 1.14], ["|1⟩", [0, 0, -1], 1.14]], size);
+    c.font = `${small ? 13 : 15}px ${SANS}`;
+    c.fillStyle = theme.soft;
+    c.textAlign = "left";
+    if (stacked) c.fillText(name, 14, y);
+    else {
+      c.textAlign = "center";
+      c.fillText(name, x, y - radius * 1.14 - 26);
+    }
+    if (part === "alice") {
+      if (answer === null) ball.arrow(c, theme, v, { tip: small ? 7 : 9 });
+      else { // where it was
+        const fade = Math.max(0, 1 - (s - STEPS.ask) / 0.06);
+        if (fade > 0) ball.arrow(c, theme, v, { strength: fade, tip: small ? 7 : 9 });
+        disc(c, x, y, 4, theme.soft);
+      }
+    } else if (held) ball.arrow(c, theme, held, { tip: small ? 7 : 9 });
+    else if (answer !== null) {
+      const come = Math.min(1, (s - STEPS.ask) / 0.05);
+      for (const a of arrows) ball.arrow(c, theme, a, { strength: 0.5 * come, tip: small ? 5 : 6, width: 2 });
+      disc(c, x, y, 4, theme.strong);
+    } else disc(c, x, y, small ? 5 : 6, theme.strong);
+  }
+
+  // The pair that they share, while it lasts, and the wire for the bits.
+  const gap = radius * 1.32;
+  const ends = stacked ? [[ax, ay + gap], [bx, by - gap]] : [[ax + gap, ay], [bx - gap, by]];
+  const at = (u, off) => [ends[0][0] + u * (ends[1][0] - ends[0][0]) + (stacked ? off : 0), ends[0][1] + u * (ends[1][1] - ends[0][1]) + (stacked ? 0 : off)];
+  const pair = (stacked ? -0.16 * w : -0.16 * bottom);
+  const wire = -pair * 0.8;
+  c.font = `13px ${SANS}`;
+  const linked = Math.max(0, 1 - Math.max(0, s - STEPS.ask) / 0.05) * (0.25 + 0.75 * frame.quality);
+  const wave = Array.from({ length: 81 }, (_, i) => at(i / 80, pair + (small ? 5 : 8) * Math.sin((i / 80) * 10 * Math.PI) * Math.sin((Math.PI * i) / 80)));
+  if (linked > 0) {
+    polyline(c, wave, theme.veil(0.85 * linked), 2);
+    for (const u of [0, 1]) glow(c, ...at(u, pair), small ? 10 : 16, theme);
+  }
+  const word = (text, off, side) => {
+    c.fillStyle = theme.soft;
+    c.textAlign = stacked ? (side < 0 ? "right" : "left") : "center";
+    c.fillText(text, ...(stacked ? [ends[0][0] + off + side * 24, (ends[0][1] + ends[1][1]) / 2] : [w / 2, ay + off + side * 24]));
+  };
+  if (linked > 0.05) word(small ? "pair" : "one shared pair", pair, -1);
+  const cut = params.bits === "ignore";
+  polyline(c, [at(0, wire), at(cut ? 0.55 : 1, wire)], theme.rule, 1.5);
+  if (cut) polyline(c, [at(0.7, wire), at(1, wire)], theme.rule, 1.5);
+  word(cut ? "wire cut" : small ? "two bits" : "two ordinary bits", wire, 1);
+  if (answer !== null && !fast && s < STEPS.turn + 0.02) {
+    const u = Math.min(Math.max((s - STEPS.send) / (STEPS.turn - STEPS.send), 0), cut ? 0.5 : 1);
+    const [x, y] = at(u, wire);
+    const half = small ? 13 : 17;
+    c.fillStyle = theme.paper;
+    c.fillRect(x - half, y - half * 0.75, 2 * half, 1.5 * half);
+    c.strokeStyle = theme.strong;
+    c.lineWidth = 1.5;
+    c.strokeRect(x - half, y - half * 0.75, 2 * half, 1.5 * half);
+    c.fillStyle = theme.ink;
+    c.textAlign = "center";
+    c.fillText(BITS[answer], x, y + 0.5);
+  }
+}
+
+function chart(c, { frame: { results, quality }, params, w, h, theme }) {
+  const [x, y] = [(q) => 6 + q * (w - 12), (f) => h - 6 - ((f - 0.4) / 0.62) * (h - 12)];
+  polyline(c, [[0, y(0.4) + 5], [w, y(0.4) + 5]], theme.rule, 1);
+  polyline(c, [[0, y(CLASSICAL)], [w, y(CLASSICAL)]], theme.soft, 1.5, [5, 5]);
+  c.font = `12px ${SANS}`;
+  c.fillStyle = theme.soft;
+  c.fillText("no pair needed", 4, y(CLASSICAL) - 6);
+  c.textAlign = "right";
+  c.fillText("a perfect pair", w - 4, h - 10);
+  const line = (q) => (params.bits === "use" ? qm.teleport.fidelity(q) : 0.5);
+  polyline(c, [[x(0), y(line(0))], [x(1), y(line(1))]], theme.strong, 1.5);
+  polyline(c, [[x(quality), 0], [x(quality), h]], theme.line, 1);
+  for (const r of results) {
+    polyline(c, [[x(r.quality), y(Math.min(r.value + r.error, 1.02))], [x(r.quality), y(Math.max(r.value - r.error, 0.4))]], theme.strong, 1.5);
+    disc(c, x(r.quality), y(Math.max(r.value, 0.4)), 4, theme.strong);
+  }
+}
+return { default: it_, SHOWN, STEPS, BITS, arrowOf, Teleporting };
+})();
+
 // demos/zeno.js
 const m_demos_zeno_js = (() => {
 // Many atoms at once, each asked at every look whether it is still where it started. In greys: only counts here.
@@ -11382,11 +13294,13 @@ const bowling = m_demos_bowling_js.default;
 const carpet = m_demos_carpet_js.default;
 const cat = m_demos_cat_js.default;
 const catchElectron = m_demos_catch_js.default;
+const condensate = m_demos_condensate_js.default;
 const eraser = m_demos_eraser_js.default;
 const galton = m_demos_galton_js.default;
 const ghost = m_demos_ghost_js.default;
 const golf = m_demos_golf_js.default;
 const grover = m_demos_grover_js.default;
+const hanburyBrownTwiss = m_demos_hanbury_brown_twiss_js.default;
 const hongOuMandel = m_demos_hong_ou_mandel_js.default;
 const hydrogen = m_demos_hydrogen_js.default;
 const ionGate = m_demos_ion_gate_js.default;
@@ -11396,6 +13310,9 @@ const sandbox = m_demos_sandbox_js.default;
 const sculptor = m_demos_sculptor_js.default;
 const shor = m_demos_shor_js.default;
 const { aharonovBohm, doubleSlit } = m_demos_slits_js;
+const squeezing = m_demos_squeezing_js.default;
+const sternGerlach = m_demos_stern_gerlach_js.default;
+const teleportation = m_demos_teleportation_js.default;
 const tunnelling = m_demos_tunnelling_js.default;
 const zeno = m_demos_zeno_js.default;
 
@@ -11403,6 +13320,7 @@ const demos = [
   tunnelling, doubleSlit, pathIntegral, aharonovBohm, carpet, blochOscillations, cat, hydrogen,
   bloch, zeno, bell, eraser, ghost, hongOuMandel, referenceFrames,
   grover, shor, ionGate,
+  hanburyBrownTwiss, condensate, sternGerlach, squeezing, teleportation,
   sandbox, bowling, golf, galton, sculptor, catchElectron,
 ];
 const find = (name) => demos.find((demo) => demo.name === name);

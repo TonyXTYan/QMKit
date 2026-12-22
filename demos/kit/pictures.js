@@ -100,14 +100,15 @@ function graphics(element, { gpu, plain, again }) {
  *   relief       the height of |ψ| = 1; `gain` is how fast brightness follows
  *   solids       prisms { outline, height, light }; `screen` an upright one { x, y0, y1, height }; `dots` x, y, z triples on it
  *   pins         words at points of the scene, [{ text, at }]. Those with a `rank` give way to a higher one that they would cover
- * `cut`, `lines` and `signed` are as in surface.js.
+ *   hue          for a `part` surface, the phase of the share that has one
+ * `cut`, `lines`, `signed` and `part` are as in surface.js.
  */
-export const surface = (scene, { cut, lines, signed, ...more }) => ({
+export const surface = (scene, { cut, lines, signed, part, ...more }) => ({
   high: 1.45, low: 0.12, ...more,
   live(element, again) {
     const g = graphics(element, {
-      gpu: (gl) => new Surface(gl, { cut, lines, signed }),
-      plain: (c) => new PlainSurface(c, { cut, lines }),
+      gpu: (gl) => new Surface(gl, { cut, lines, signed, part }),
+      plain: (c) => new PlainSurface(c, { cut, lines, part }),
       again,
     });
     let [on, data, solids, screen] = [];
@@ -141,13 +142,13 @@ export const surface = (scene, { cut, lines, signed, ...more }) => ({
         const look = looks[state.theme.name] ?? looks.dark;
         const dotSize = (2.6 * width) / state.w;
         if (g.flat) {
-          g.made.draw({ width, height, yaw: state.home.above ?? 0, points: s.corners(0), gain: s.gain, dotSize, look });
+          g.made.draw({ width, height, yaw: state.home.above ?? 0, points: s.corners(0), gain: s.gain, hue: s.hue, dotSize, look });
           const m = g.made.at;
           return (s.pins ?? []).map(({ text, at: [x, y] }) => ({ text, at: [(m[0] * x + m[2] * y + m[4]) / width, (m[1] * x + m[3] * y + m[5]) / height] }));
         }
         const { view, relief } = eye(s, state);
         seen = view.matrix;
-        g.made.draw({ width, height, view, relief, gain: s.gain, dotSize, look });
+        g.made.draw({ width, height, view, relief, gain: s.gain, hue: s.hue, dotSize, look });
         return pinned(s.pins, view.matrix, state);
       },
       destroy: g.destroy,
@@ -162,7 +163,7 @@ export const surface = (scene, { cut, lines, signed, ...more }) => ({
       width, height, at: [0, 0, state.w, state.h],
       fill: (out) => softSurface(out, {
         width, height, view, relief, gain: s.gain, look: looks[state.theme.name], dotSize: 2.6 * fine,
-        ...s.field, solids: s.solids, screen: s.screen, dots: s.dots, cut, lines, signed,
+        ...s.field, hue: s.hue, solids: s.solids, screen: s.screen, dots: s.dots, cut, lines, signed, part,
       }),
     });
     letter(c, pinned(s.pins, view.matrix, state), state);

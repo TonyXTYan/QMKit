@@ -126,6 +126,8 @@ then the grid shows a still, and `tools/check_all.sh` fails. `demos/bell.js` is 
 A picture is `canvas(draw, more)` for 2D, `surface(scene, more)` for a landscape or `cloud(scene, slice, more)` for a fog, from
 `kit/pictures.js`. `more` can have `label` (for screen readers), `home(aspect)` (where a 3D one is seen from), `spin` (radians a
 second while it plays), `dense` (the most pixels to a point) and `touch(x, y, state)` (the time a press on the picture stands for).
+A `surface` with `part: true` shows a height of which only a share has a phase: `demos/condensate.js` is the pattern. A ball in a 2D picture,
+with its circles, letters, arrow and skin, is `Globe` in `kit/globe.js`.
 
 A picture that is played with has a `hand`: `down`, `move`, `up`, `cancel`, `over`, `leave` and `key`, each called with a point (or a key's
 name), the state and the view. They call `view.act(…)` or `view.set(…)`, and keep what is only half done in `state.keep`, where the

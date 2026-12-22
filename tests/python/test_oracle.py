@@ -153,6 +153,23 @@ def evaluate(qm, func, p):
             return getattr(qm.zeno, func[5:])(p["n"], p["angle"])
         case "zeno.watched":
             return qm.zeno.decay(p["rate"], p["width"], p["detuning"]).watched(p["t"], p["n"])
+        case "hbt.g2":
+            return qm.hbt.g2(p["distance"], qm.hbt.length(p["size"], p["t"], p["m"], p["hbar"]), p["statistics"], p["blur"], p["axes"])
+        case "spin.rotation":
+            return qm.spin.rotation(p["j"], p["angle"])[tuple(p["at"])]
+        case "spin.kernel":
+            return qm.spin.kernel(p["j"])[p["at"]]
+        case "teleport.arrow":
+            return qm.teleport.arrows(p["v"], p["quality"])[p["answer"], "xyz".index(p["axis"])]
+        case "condensate.polylog":
+            return qm.condensate.polylog(p["order"], p["z"])
+    if func.startswith("spin.twist."):
+        return qm.spin.twist(p["n"], p["angle"])[func[11:]]
+    if func.startswith("condensate."):
+        trap = qm.condensate.trap(p["atoms"], p["axial"], p["radial"], p["a"], p["m"], p["hbar"])
+        if func.endswith("scales"):
+            return trap.scales(p["flight"])[("axial", "radial").index(p["along"])]
+        return trap.fraction(p["t"]) if func.endswith("fraction") else trap.column(p["x"], p["y"], p["t"])[func[11:]][0, 0]
     raise KeyError(func)
 
 
@@ -168,5 +185,5 @@ def test_every_function_is_covered():
     assert {r["func"].split(".")[0] for r in ROWS} >= {"infinite", "finite", "barrier", "well", "step", "piecewise",
                                                         "gaussian", "box", "superpose", "units", "cat",
                                                         "hydrogen", "qubit", "bell", "eraser", "ghost", "paths",
-                                                        "hom", "frames", "lattice", "grover", "shor", "ions", "zeno"}
+                                                        "hom", "frames", "lattice", "grover", "shor", "ions", "zeno", "hbt", "spin", "condensate", "teleport"}
     assert not math.isnan(len(ROWS))

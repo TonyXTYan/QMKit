@@ -1,7 +1,8 @@
 //! QMKit, Rust track: units, 1D grids and measure-aware transforms, the 1D teaching toolkit, 2D
 //! evolution, and the physics behind the demo gallery (phase space, hydrogen, a driven qubit, a Bell test, a
 //! quantum eraser, ghost imaging, paths, two-photon interference, quantum reference frames, a tilted lattice,
-//! Grover's search, Shor's algorithm, a trapped-ion gate, the quantum Zeno effect).
+//! Grover's search, Shor's algorithm, a trapped-ion gate, the quantum Zeno effect, correlated atoms, large spins,
+//! a condensate and teleportation).
 //!
 //! The API is specified in `spec/api.md` and the conventions in `spec/conventions.md`; this crate follows them
 //! name for name, in `snake_case`. The WebAssembly binding (`qmkit-wasm`) and the Python binding (`qmkit-py`,
@@ -11,6 +12,7 @@
 #![allow(clippy::neg_cmp_op_on_partial_ord, clippy::nonminimal_bool)]
 
 pub mod bell;
+pub mod condensate;
 pub mod eraser;
 pub mod evolve1d;
 pub mod evolve2d;
@@ -20,6 +22,7 @@ pub mod ghost;
 pub mod grid;
 pub mod grid2d;
 pub mod grover;
+pub mod hbt;
 pub mod hom;
 pub mod hydrogen;
 pub mod ions;
@@ -31,7 +34,9 @@ pub mod qubit;
 pub mod scatter;
 pub mod shor;
 pub mod solve1d;
+pub mod spin;
 pub mod superpose;
+pub mod teleport;
 pub mod units;
 pub mod wells;
 pub mod zeno;
