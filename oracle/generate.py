@@ -565,7 +565,7 @@ for n, angle in [(1, 1.0), (4, 3.141592653589793), (9, 2.5)]:
     add("zeno.population", {"n": n, "angle": angle}, mp.re(rho[0, 0]), 1e-12, 1e-15)
 for rate, width, detuning, t, n in [(1.0, 5.0, 0.0, 0.8, 1), (1.0, 0.4, 0.0, 6.0, 3), (1.0, 1.0, 6.0, 2.0, 5), (0.5, 1.0, 0.0, 3.0, 1)]:
     g = mp.sqrt(mp.mpf(rate) * width / 2)
-    M = mp.matrix([[0, -1j * g], [-1j * g, -mp.mpc(width, -detuning)]])     # the level, and the damped mode that stands for a Lorentzian band
+    M = mp.matrix([[0, -1j * g], [-1j * g, -mp.mpc(width, -detuning)]])     # the level, and the damped mode that stands for a Lorentz-shaped band
     step = mp.expm(M * mp.mpf(t) / n)
     add("zeno.watched", {"rate": rate, "width": width, "detuning": detuning, "t": t, "n": n}, abs(step[0, 0]) ** (2 * n), 1e-10, 1e-14)
 

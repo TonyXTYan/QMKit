@@ -408,7 +408,7 @@ A state that is looked at `n` times at equal intervals, each look asking only wh
 |---|---|
 | `driven(n, angle=π)` | a two-level atom driven through `angle` in all: found in its first state at every look, `cos^{2n}(angle/2n)` |
 | `population(n, angle=π)` | found there at the last look, whatever the others said: `(1 + cosⁿ(angle/n))/2`, as in Itano and others, *Physical Review A* 41, 2295 (1990) |
-| `decay(rate, width, detuning=0)` | a level that decays into a Lorentzian band of half-width `width` whose centre lies `detuning` away, at `rate` where that band is wide and centred |
+| `decay(rate, width, detuning=0)` | a level that decays into a Lorentz-shaped band of half-width `width` whose centre lies `detuning` away, at `rate` where that band is wide and centred |
 
 | Member of `decay` | Value |
 |---|---|

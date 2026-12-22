@@ -7442,7 +7442,7 @@ const it_ = define({
   },
   notes: [
     ["Driven atoms", "A steady resonant drive turns the atom over once in a round, so the chance to be in place falls as cos² of the elapsed angle. With N equal looks, it is found in place every time with probability cos²ᴺ(π/2N). Itano and others measured the populations at the end, which also count atoms that left and came back (Physical Review A 41, 2295, 1990)."],
-    ["Decaying atoms", "The atom is coupled to a band with a Lorentzian profile, for which the decay is known exactly. Γ is the rate for a wide band at its centre, and a round lasts 2/Γ. The width of the band is one over its memory. An atom found decayed stays so."],
+    ["Decaying atoms", "The atom is coupled to a band with a Lorentz profile, for which the decay is known exactly. Γ is the rate for a wide band at its centre, and a round lasts 2/Γ. The width of the band is one over its memory. An atom found decayed stays so."],
     ["What a look is", "An ideal, instant yes or no. Each answer is drawn at random with the quantum probability. Nothing disturbs the atom beyond the answer itself, and the answers need not be read by anyone. Whether looking slows a decay or speeds it up is worked out by Kofman and Kurizki, Nature 405, 546 (2000)."],
   ],
 });
