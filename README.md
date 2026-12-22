@@ -24,8 +24,9 @@ driven qubit and a Bell test are built twice, so the two tracks can be compared:
 from Google Fonts and works without it. `demos/sim.js` holds the physics and nothing else, and
 `tests/js/demos.test.mjs` checks it against closed forms. The pictures use WebGL 2 where there is one (`demos/surface.js`)
 and a flat 2D canvas where there is not (`demos/plain.js`); `tests/js/gallery.test.mjs` runs the page itself the second way.
-Hydrogen's cloud is in `demos/volume.js`. The Bloch sphere and the Bell test are drawn on a 2D canvas everywhere. A demo is
-built when its section comes near the screen and runs only while some of it shows.
+Hydrogen's cloud is in `demos/volume.js`. The Bloch sphere and the Bell test are drawn on a 2D canvas everywhere. Each demo
+has a tab with its own address, `#hydrogen` for one. It is built when first opened, runs only while it shows, and keeps its
+settings and its place while another tab is open.
 
 ## Checks
 

@@ -4,13 +4,14 @@ import "./bloch.js";
 import "./cat.js";
 import "./hydrogen.js";
 import { PlainMap } from "./plain.js";
-import { $, Stage, box, graphics, onChange, percent, picked, playButton, resize, slab, still, whenNear, whileVisible } from "./page.js";
+import { $, Stage, box, graphics, onChange, percent, picked, playButton, resize, slab, still, whileVisible } from "./page.js";
 import { TUNNEL, carpetState, carpetTexture, electron, returned } from "./sim.js";
 import { slitDemo } from "./slits.js";
 import { FlatMap } from "./surface.js";
+import { demo, start } from "./tabs.js";
 
 // --- tunnelling -----------------------------------------------------------------------------------------------------------------------
-whenNear("tunnelling", () => {
+demo("tunnelling", () => {
   const read = () => ({
     shape: picked("t-shape"),
     energy: +$("t-energy").value,
@@ -80,11 +81,11 @@ whenNear("tunnelling", () => {
 });
 
 // --- the double slit, and the same with a flux tube behind it ------------------------------------------------------------------
-whenNear("double-slit", () => slitDemo("s"));
-whenNear("aharonov-bohm", () => slitDemo("f"));
+demo("double-slit", () => slitDemo("s"));
+demo("aharonov-bohm", () => slitDemo("f"));
 
 // --- quantum carpet -------------------------------------------------------------------------------------------------------------------------
-whenNear("carpet", () => {
+demo("carpet", () => {
   const COLUMNS = 256;
   const GAIN = 0.38;
   const upright = matchMedia("(max-width: 640px)");
@@ -228,3 +229,5 @@ whenNear("carpet", () => {
   $("n-energy").textContent = e.energy.toFixed(4);
   $("n-time").textContent = e.time.toFixed(2);
 }
+
+start();

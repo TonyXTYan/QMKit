@@ -1,14 +1,15 @@
 // A cat state in phase space: its Wigner function as a surface that sinks below the floor where it is negative.
 
-import { $, Turntable, chartOn, graphics, onlyFlat, percent, picked, pin, playButton, polyline, resize, still, whenNear, whileVisible } from "./page.js";
+import { $, Turntable, chartOn, graphics, onlyFlat, percent, picked, pin, playButton, polyline, resize, still, whileVisible } from "./page.js";
 import { PlainSurface } from "./plain.js";
 import { CAT, CatState } from "./sim.js";
 import { Surface, fit, project } from "./surface.js";
+import { demo } from "./tabs.js";
 
 const SECONDS = 6.5; // one turn of the oscillator on the page
 const RELIEF = 4.2;
 
-whenNear("cat", () => {
+demo("cat", () => {
   const canvas = $("w-view");
   const slider = $("w-time");
   const chart = $("w-chart");

@@ -1,12 +1,13 @@
 // A Bell test, one simulated pair at a time. Drawn on a 2D canvas everywhere, in greys, because nothing here is a phase.
 
-import { $, chartOn, count, percent, picked, playButton, polyline, resize, still, whenNear, whileVisible } from "./page.js";
+import { $, chartOn, count, percent, picked, playButton, polyline, resize, still, whileVisible } from "./page.js";
 import { BELL, BellRun } from "./sim.js";
+import { demo } from "./tabs.js";
 
 const FLIGHT = 0.55; // seconds a drawn pair takes to reach its detectors
 const DRAWN = 5; // pairs drawn each second at most; the rest are only counted
 
-whenNear("bell", () => {
+demo("bell", () => {
   const canvas = $("p-view");
   const sliders = ["p-a", "p-a2", "p-b", "p-b2"].map($);
   let test;

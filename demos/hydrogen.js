@@ -1,14 +1,15 @@
 // Hydrogen's electron in one state or two at once, as a cloud coloured by phase.
 
-import { $, Turntable, chartOn, graphics, onlyFlat, picked, pin, playButton, polyline, resize, still, whenNear, whileVisible } from "./page.js";
+import { $, Turntable, chartOn, graphics, onlyFlat, picked, pin, playButton, polyline, resize, still, whileVisible } from "./page.js";
 import { PlainMap } from "./plain.js";
 import { Atom, atomicUnits } from "./sim.js";
 import { camera, project } from "./surface.js";
+import { demo } from "./tabs.js";
 import { Cloud } from "./volume.js";
 
 const SECONDS = 4.5; // one swing on the page, whatever its real length
 
-whenNear("hydrogen", () => {
+demo("hydrogen", () => {
   const canvas = $("h-view");
   const chart = $("h-chart");
   const units = atomicUnits();

@@ -14,20 +14,21 @@
 <header class="top">
   <h1>QMKit demos</h1>
   <p>Quantum mechanics, solved in your browser while you watch. <canvas id="wheel" width="72" height="72" role="img" aria-label="Colour wheel: hue runs once round as the phase goes from 0 to 2π"></canvas> Colour is the phase of ψ, and brightness is its size.</p>
-  <nav aria-label="Demos">
-    <a href="#tunnelling">Tunnelling</a>
-    <a href="#double-slit">Double slit</a>
-    <a href="#aharonov-bohm">Aharonov–Bohm</a>
-    <a href="#carpet">Quantum carpet</a>
-    <a href="#cat">Cat state</a>
-    <a href="#hydrogen">Hydrogen</a>
-    <a href="#bloch">Bloch sphere</a>
-    <a href="#bell">Bell test</a>
-  </nav>
 </header>
 
+<div class="tabs" role="tablist" aria-label="Demos">
+  <a role="tab" id="tab-tunnelling" href="#tunnelling" aria-controls="demo-tunnelling" aria-selected="true">Tunnelling</a>
+  <a role="tab" id="tab-double-slit" href="#double-slit" aria-controls="demo-double-slit" aria-selected="false">Double slit</a>
+  <a role="tab" id="tab-aharonov-bohm" href="#aharonov-bohm" aria-controls="demo-aharonov-bohm" aria-selected="false">Aharonov–Bohm</a>
+  <a role="tab" id="tab-carpet" href="#carpet" aria-controls="demo-carpet" aria-selected="false">Quantum carpet</a>
+  <a role="tab" id="tab-cat" href="#cat" aria-controls="demo-cat" aria-selected="false">Cat state</a>
+  <a role="tab" id="tab-hydrogen" href="#hydrogen" aria-controls="demo-hydrogen" aria-selected="false">Hydrogen</a>
+  <a role="tab" id="tab-bloch" href="#bloch" aria-controls="demo-bloch" aria-selected="false">Bloch sphere</a>
+  <a role="tab" id="tab-bell" href="#bell" aria-controls="demo-bell" aria-selected="false">Bell test</a>
+</div>
+
 <main>
-<section id="tunnelling" class="demo">
+<section id="demo-tunnelling" class="demo" role="tabpanel" aria-labelledby="tab-tunnelling">
   <div class="stage">
     <canvas id="t-view" tabindex="0" role="img" aria-label="A wavepacket meets a wall. Its height is the size of ψ and its colour the phase. Arrow keys turn the view." data-flat="A wavepacket meets a wall, seen from above. Its brightness is the size of ψ and its colour the phase."></canvas>
     <p class="notice" id="t-notice" data-flat="No WebGL 2 in this browser, so this is the view from above." hidden></p>
@@ -67,7 +68,7 @@
   </div>
 </section>
 
-<section id="double-slit" class="demo">
+<section id="demo-double-slit" class="demo" role="tabpanel" aria-labelledby="tab-double-slit" hidden>
   <div class="stage">
     <canvas id="s-view" tabindex="0" role="img" aria-label="A wavepacket passes two slits and reaches an upright screen, where detections build up as dots. Arrow keys turn the view." data-flat="A wavepacket passes two slits, seen from above, and reaches a screen laid flat, where detections build up as dots."></canvas>
     <p class="notice" id="s-notice" data-flat="No WebGL 2 in this browser, so this is the view from above, with the detector screen laid flat." hidden></p>
@@ -110,7 +111,7 @@
   </div>
 </section>
 
-<section id="aharonov-bohm" class="demo">
+<section id="demo-aharonov-bohm" class="demo" role="tabpanel" aria-labelledby="tab-aharonov-bohm" hidden>
   <div class="stage">
     <canvas id="f-view" tabindex="0" role="img" aria-label="A wavepacket passes two slits on either side of a shielded coil and reaches an upright screen, where detections build up as dots. Arrow keys turn the view." data-flat="A wavepacket passes two slits on either side of a shielded coil, seen from above, and reaches a screen laid flat, where detections build up as dots."></canvas>
     <p class="notice" id="f-notice" data-flat="No WebGL 2 in this browser, so this is the view from above, with the detector screen laid flat." hidden></p>
@@ -150,7 +151,7 @@
   </div>
 </section>
 
-<section id="carpet" class="demo">
+<section id="demo-carpet" class="demo" role="tabpanel" aria-labelledby="tab-carpet" hidden>
   <div class="stage weave" id="c-stage">
     <canvas id="c-now" role="img" aria-label="The probability density across the box at the chosen time"></canvas>
     <div class="cloth">
@@ -196,7 +197,7 @@
   </div>
 </section>
 
-<section id="cat" class="demo">
+<section id="demo-cat" class="demo" role="tabpanel" aria-labelledby="tab-cat" hidden>
   <div class="stage">
     <canvas id="w-view" tabindex="0" role="img" aria-label="The Wigner function of a cat state over position and momentum: two hills, and between them ripples that dip below zero. Arrow keys turn the view." data-flat="The Wigner function of a cat state over position and momentum, seen from above: two bright patches, and between them stripes of alternating sign."></canvas>
     <span class="pin" id="w-x">x</span><span class="pin" id="w-p">p</span>
@@ -243,7 +244,7 @@
   </div>
 </section>
 
-<section id="hydrogen" class="demo">
+<section id="demo-hydrogen" class="demo" role="tabpanel" aria-labelledby="tab-hydrogen" hidden>
   <div class="stage">
     <canvas id="h-view" tabindex="0" role="img" aria-label="The electron of a hydrogen atom as a glowing cloud, coloured by phase. Arrow keys turn the view." data-flat="A slice through a hydrogen atom, with the electron's wavefunction coloured by phase."></canvas>
     <span class="pin" id="h-z">z</span>
@@ -303,7 +304,7 @@
   </div>
 </section>
 
-<section id="bloch" class="demo">
+<section id="demo-bloch" class="demo" role="tabpanel" aria-labelledby="tab-bloch" hidden>
   <div class="stage">
     <canvas id="b-view" tabindex="0" role="img" aria-label="The Bloch sphere of a qubit, with its state as an arrow and the path it has taken. Arrow keys turn the view."></canvas>
     <div class="buttons">
@@ -342,7 +343,7 @@
   </div>
 </section>
 
-<section id="bell" class="demo">
+<section id="demo-bell" class="demo" role="tabpanel" aria-labelledby="tab-bell" hidden>
   <div class="stage tall">
     <canvas id="p-view" class="fixed" role="img" aria-label="A source sends pairs of spins to two detectors. Below, the value of S as pairs are counted, against the local bound of 2 and the quantum bound of 2√2."></canvas>
     <div class="buttons">
@@ -393,31 +394,81 @@
 <section class="notes" id="notes">
   <h2>What is computed, and what is drawn</h2>
   <div class="columns">
-    <div>
+    <div data-for="tunnelling double-slit aharonov-bohm carpet">
       <h3>Units</h3>
-      <p>In the first four demos ħ and the particle's mass are 1. For an electron with lengths in nanometres, one unit of energy is <span id="n-energy"></span> eV and one unit of time is <span id="n-time"></span> fs. Flux is in units of h/e, about 4.14 × 10⁻¹⁵ Wb. Hydrogen, the qubit and the cat state carry their own units.</p>
+      <p>ħ and the particle's mass are 1. For an electron with lengths in nanometres, one unit of energy is <span id="n-energy"></span> eV and one unit of time is <span id="n-time"></span> fs.</p>
+    </div>
+    <div data-for="tunnelling double-slit aharonov-bohm">
+      <h3>Method</h3>
+      <p>This solves the time-dependent Schrödinger equation in two dimensions, by split-step Fourier evolution on about 65,000 points. Waves that reach the edge are absorbed and still counted.</p>
+    </div>
+    <div data-for="tunnelling double-slit aharonov-bohm">
       <h3>Height and brightness</h3>
-      <p>In the wavepacket demos both follow |ψ|, not |ψ|², so that faint waves stay visible. Glass walls are drawn taller for a higher potential, but on their own scale. Floor lines are 10 units apart, or 2 under the cat state.</p>
-      <h3>Tunnelling and double slits</h3>
-      <p>These solve the time-dependent Schrödinger equation in two dimensions, by split-step Fourier evolution on about 65,000 points. Waves that reach the edge are absorbed and still counted. The closed-form tunnelling figure averages the exact transmission of a straight wall over the packet's spread of momentum, and the simulation agrees to about half a percentage point.</p>
+      <p>Both follow |ψ|, not |ψ|², so that faint waves stay visible. Glass walls are drawn taller for a higher potential, but on their own scale. Floor lines are 10 units apart.</p>
+    </div>
+    <div data-for="tunnelling">
+      <h3>The closed-form figure</h3>
+      <p>It averages the exact transmission of a straight wall over the packet's spread of momentum. The simulation agrees to about half a percentage point.</p>
+    </div>
+    <div data-for="double-slit aharonov-bohm" hidden>
       <h3>Detections</h3>
       <p>The screen is an absorbing layer. Each dot's position along it is drawn at random from the probability absorbed there. Its height on the screen means nothing and only keeps dots from overlapping, because the simulation has no third dimension. Most particles hit the wall and leave no dot.</p>
     </div>
-    <div>
-      <h3>Aharonov–Bohm</h3>
-      <p>The electron's vector potential is in the equation, the flux is not put into the fringes by hand. The coil's field is uniform out to a radius of 0.5, inside a sleeve of radius 1.1. The colour of ψ depends on the choice of gauge, here the symmetric one, but its brightness and the dots do not. The coil and sleeve are drawn at the right width and an arbitrary height.</p>
-      <h3>Carpet</h3>
-      <p>This one is a sum of exact energy states, up to 100 of them, with the average energy's phase taken out. A flat start would need infinitely many, so its sharpest edges are rounded.</p>
-      <h3>Cat state</h3>
-      <p>The model is a harmonic oscillator that loses quanta one at a time to surroundings at zero temperature, as light leaks from a cavity, solved in closed form. Height is πħW. W is a real number, so its phase is 0 where it is positive and π where it is negative, and it takes those two colours. Other surroundings, warm ones for example, would wash the ripples out at other rates.</p>
+    <div data-for="aharonov-bohm" hidden>
+      <h3>The coil</h3>
+      <p>The electron's vector potential is in the equation, and the flux is not put into the fringes by hand. The coil's field is uniform out to a radius of 0.5, inside a sleeve of radius 1.1. Both are drawn at the right width and an arbitrary height. Flux is in units of h/e, about 4.14 × 10⁻¹⁵ Wb.</p>
     </div>
-    <div>
-      <h3>Hydrogen</h3>
-      <p>Exact states of an electron round a fixed nucleus, without spin or relativity. The small numbers are m, the turns of phase round z. Brightness follows |ψ|², counted from its value where the electron is likeliest to be, so the bright centre of an s state is cut short. The phase that both states share is taken out. The beat is slowed down to 4.5 seconds.</p>
-      <h3>Bloch sphere</h3>
-      <p>An ideal qubit in the frame that turns with the drive, so nothing here decoheres. Frequencies are ordinary ones, not angular, and a microsecond takes about 2.2 seconds. Dots in the Ramsey chart are simulated measurements.</p>
-      <h3>Bell test</h3>
-      <p>These are simulated spins in the singlet state, so the test shows what quantum mechanics predicts and proves nothing about nature. Every pair gets settings chosen at random and one outcome drawn from the quantum probabilities. The band is one standard error. Quality below 100% mixes in pairs with random answers. Agreement is the mean product of the two answers.</p>
+    <div data-for="aharonov-bohm" hidden>
+      <h3>Colour and gauge</h3>
+      <p>The colour of ψ depends on the choice of gauge, here the symmetric one. Its brightness and the dots do not.</p>
+    </div>
+    <div data-for="carpet" hidden>
+      <h3>Method</h3>
+      <p>A sum of exact energy states, up to 100 of them, with the average energy's phase taken out. A flat start would need infinitely many, so its sharpest edges are rounded.</p>
+    </div>
+    <div data-for="cat" hidden>
+      <h3>The model</h3>
+      <p>A harmonic oscillator that loses quanta one at a time to surroundings at zero temperature, as light leaks from a cavity, solved in closed form. Other surroundings, warm ones for example, would wash the ripples out at other rates.</p>
+    </div>
+    <div data-for="cat" hidden>
+      <h3>The picture</h3>
+      <p>Height is πħW. W is a real number, so its phase is 0 where it is positive and π where it is negative, and it takes those two colours.</p>
+    </div>
+    <div data-for="cat" hidden>
+      <h3>Units</h3>
+      <p>Lengths are in x₀ = √(ħ/mω) and momenta in ħ/x₀, so the ground state is a round hill. Floor lines are 2 units apart. A turn is one period of the oscillator.</p>
+    </div>
+    <div data-for="hydrogen" hidden>
+      <h3>The states</h3>
+      <p>Exact states of an electron round a fixed nucleus, without spin or relativity. The small numbers are m, the turns of phase round z.</p>
+    </div>
+    <div data-for="hydrogen" hidden>
+      <h3>The picture</h3>
+      <p>Brightness follows |ψ|², counted from its value where the electron is likeliest to be, so the bright centre of an s state is cut short. The phase that both states share is taken out.</p>
+    </div>
+    <div data-for="hydrogen" hidden>
+      <h3>Time</h3>
+      <p>One beat is slowed down to 4.5 seconds, whatever its real length.</p>
+    </div>
+    <div data-for="bloch" hidden>
+      <h3>The model</h3>
+      <p>An ideal qubit in the frame that turns with the drive, so nothing here decoheres. Every step is an exact rotation.</p>
+    </div>
+    <div data-for="bloch" hidden>
+      <h3>Units</h3>
+      <p>Frequencies are ordinary ones, not angular, and a microsecond takes about 2.2 seconds.</p>
+    </div>
+    <div data-for="bloch" hidden>
+      <h3>The dots</h3>
+      <p>Dots in the Ramsey chart are simulated measurements: 100 random outcomes each, drawn from the computed probability.</p>
+    </div>
+    <div data-for="bell" hidden>
+      <h3>The pairs</h3>
+      <p>These are simulated spins in the singlet state, so the test shows what quantum mechanics predicts and proves nothing about nature. Every pair gets settings chosen at random and one outcome drawn from the quantum probabilities.</p>
+    </div>
+    <div data-for="bell" hidden>
+      <h3>The numbers</h3>
+      <p>The band is one standard error. Agreement is the mean product of the two answers. Quality below 100% mixes in pairs with random answers.</p>
     </div>
   </div>
 </section>

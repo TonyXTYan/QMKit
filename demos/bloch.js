@@ -1,8 +1,9 @@
 // A qubit on the Bloch sphere, driven by hand or through the two textbook pulse sequences. Drawn on a 2D canvas everywhere.
 
 import { css, phaseColour } from "./colour.js";
-import { $, Turntable, chartOn, percent, picked, playButton, polyline, resize, still, whenNear, whileVisible } from "./page.js";
+import { $, Turntable, chartOn, percent, picked, playButton, polyline, resize, still, whileVisible } from "./page.js";
 import { Qubit, measure, rabiCurve, ramseyCurve, sequence } from "./sim.js";
+import { demo } from "./tabs.js";
 
 const PACE = 0.45; // µs of the qubit's time in each second of ours
 const WINDOW = 4; // µs of Rabi drive before starting again, and of history kept in the hand-driven chart
@@ -41,7 +42,7 @@ function ball(size, { right, up, back }) {
   return canvas;
 }
 
-whenNear("bloch", () => {
+demo("bloch", () => {
   const canvas = $("b-view");
   const chart = $("b-chart");
   const qubit = new Qubit();

@@ -24,15 +24,33 @@ class Element {
     this.dataset = Object.fromEntries(Object.entries(attributes).filter(([k]) => k.startsWith("data-")).map(([k, v]) => [k.slice(5), v]));
     this.classes = new Set((attributes.class ?? "").split(" "));
     this.classList = { add: (c) => this.classes.add(c), toggle: (c, on) => this.classes[on ? "add" : "delete"](c) };
-    [this.clientWidth, this.clientHeight] = [300, 200];
   }
+  get showing() {
+    for (let e = this; e; e = e.parent) if (e.hidden) return false;
+    return true;
+  }
+  get clientWidth() { return this.showing ? 300 : 0; }
+  get clientHeight() { return this.showing ? 200 : 0; }
+  get offsetWidth() { return this.clientWidth; }
+  get offsetHeight() { return this.clientHeight; }
+  get offsetLeft() { return 300 * this.parent.children.indexOf(this); }
+  get parentElement() { return this.parent; }
+  get previousElementSibling() { return this.parent.children[this.parent.children.indexOf(this) - 1]; }
+  focus() { document.activeElement = this; }
+  querySelectorAll(tag) { return elements.filter((e) => e.tag === tag && e.within(this)); }
   get type() { return this.attributes.type; }
   get name() { return this.attributes.name; }
   setPointerCapture() {}
   setAttribute(k, v) { this.attributes[k] = v; }
   removeAttribute(k) { delete this.attributes[k]; }
   addEventListener(type, f) { (this.listeners[type] ??= []).push(f); }
-  click() { for (const f of this.listeners.click ?? []) f({}); }
+  /** Tells this element's listeners and then its parents', as a browser does. */
+  fire(type, more = {}) {
+    const event = { type, target: this, preventDefault() { this.stopped = true; }, ...more };
+    for (let e = this; e; e = e.parent) for (const f of e.listeners[type] ?? []) f(event);
+    return event;
+  }
+  click() { if (!this.fire("click").stopped && this.tag === "a") go(this.attributes.href); }
   replaceChildren(...all) { this.children = all; }
   closest(what) {
     for (let e = this; e; e = e.parent) if (what[0] === "." ? e.classes.has(what.slice(1)) : e.tag === what) return e;
@@ -63,13 +81,14 @@ class Context {
 function parse(html) {
   const all = [];
   let at = new Element("#document");
-  for (const [, close, tag, rest] of html.matchAll(/<(\/?)([a-z]\w*)((?:\s+[\w-]+(?:="[^"]*")?)*)\s*>/g)) {
+  for (const [, close, tag, rest, text] of html.matchAll(/<(\/?)([a-z]\w*)((?:\s+[\w-]+(?:="[^"]*")?)*)\s*>([^<]*)/g)) {
     if (close) {
       at = at.parent;
       continue;
     }
     const e = new Element(tag, Object.fromEntries([...rest.matchAll(/([\w-]+)(?:="([^"]*)")?/g)].map(([, k, v]) => [k, v ?? ""])));
     e.parent = at;
+    e.textContent = text.trim();
     at.children.push(e);
     all.push(e);
     if (!["meta", "link", "input"].includes(tag)) at = e;
@@ -83,20 +102,29 @@ const $ = (id) => elements.find((e) => e.id === id) ?? null;
 let clock = 0;
 let frames = new Map();
 const observers = [];
+const sizes = [];
+const heard = {};
+const past = []; // what Back goes to
 const set = (name, value) => Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 set("document", {
   getElementById: $,
   createElement: (tag) => new Element(tag),
-  querySelectorAll: () => elements.filter((e) => e.tag === "input" && e.closest(".controls")),
-  querySelector: (s) => elements.find((e) => e.name === /name="(.*?)"/.exec(s)[1] && e.checked),
+  querySelectorAll: (s) => elements.filter((e) => (s === "[data-for]" ? "for" in e.dataset : e.tag === "input" && e.closest(".controls"))),
+  querySelector: (s) => elements.find((e) => (s === '[role="tablist"]' ? e.attributes.role === "tablist" : e.name === /name="(.*?)"/.exec(s)[1] && e.checked)),
 });
 set("performance", { now: () => clock });
 set("devicePixelRatio", 1);
 set("matchMedia", () => ({ matches: false, addEventListener() {} }));
 set("sessionStorage", { getItem: () => null, setItem() {} });
-set("addEventListener", () => {});
+set("addEventListener", (type, f) => (heard[type] ??= []).push(f));
+set("location", { hash: "", replace(hash) { go(hash, false); } });
+set("scrollY", 0);
+set("scrollTo", (x, y) => (globalThis.scrollY = y));
 set("Worker", undefined);
-set("ResizeObserver", class { observe() {} });
+set("ResizeObserver", class {
+  constructor(tell) { this.tell = tell; }
+  observe(element) { sizes.push({ element, tell: this.tell, width: 0 }); }
+});
 set("IntersectionObserver", class {
   constructor(tell) { this.tell = tell; }
   observe(element) { observers.push(this.entry = { element, tell: this.tell }); }
@@ -106,13 +134,29 @@ let next = 1;
 set("requestAnimationFrame", (f) => (frames.set(next, f), next++));
 set("cancelAnimationFrame", (id) => frames.delete(id));
 
-/** Scrolls so that only these elements show. An observer hears about its element if any part of it does. */
-const showOnly = (...ids) => {
-  const seen = ids.map($);
-  // A demo is built when it first shows, and then starts watching for itself, so go round until nothing new is watching.
-  const told = new Set();
-  for (let o; (o = observers.find((e) => !told.has(e))); told.add(o)) o.tell([{ isIntersecting: seen.some((e) => e.within(o.element) || o.element.within(e)) }]);
+/** Follows a link to a part of the page. */
+function go(hash, keep = true) {
+  if (hash === location.hash) return;
+  if (keep) past.push(location.hash);
+  location.hash = hash;
+  for (const f of heard.hashchange) f();
+}
+/** What a browser tells the page after its layout changed: which demos show any of these elements, and which boxes changed size. */
+const settle = (seen) => {
+  for (const o of observers) o.tell([{ isIntersecting: o.element.showing && seen.some((e) => e.within(o.element) || o.element.within(e)) }]);
+  for (const s of sizes) {
+    if (s.width === s.element.clientWidth) continue;
+    s.width = s.element.clientWidth;
+    s.tell();
+  }
 };
+/** Opens the tab that holds these elements, and scrolls so that only they show. */
+const showOnly = (...ids) => {
+  if (ids.length) go(`#${$(ids[0]).closest(".demo").id.slice("demo-".length)}`);
+  settle(ids.map($));
+};
+const NAMES = ["tunnelling", "double-slit", "aharonov-bohm", "carpet", "cat", "hydrogen", "bloch", "bell"];
+const opened = () => NAMES.filter((name) => !$(`demo-${name}`).hidden);
 const run = async (n, until = () => false) => {
   for (let i = 0; i < n && !until(); i++) {
     clock += 100;
@@ -127,6 +171,12 @@ const number = (id) => Number($(id).textContent.replace(/[,%]/g, ""));
 await import("../../demos/main.js");
 
 // --- what it should do ------------------------------------------------------------------------------------------------------
+test("the page opens on the first demo and builds no other", async () => {
+  assert.deepEqual(opened(), ["tunnelling"]);
+  assert.equal(observers.length, 1);
+  assert.equal(document.title, "Tunnelling · QMKit demos");
+});
+
 test("dots build up while only the double slit's numbers are on screen", async () => {
   showOnly("s-hits");
   await run(3);
@@ -269,6 +319,87 @@ test("only the demo on screen runs", async () => {
   assert.equal(frames.size, 1);
   await run(5);
   assert.deepEqual(["w-time-o", "b-clock", "s-fired", "t-beyond"].map((id) => $(id).value + $(id).textContent), was);
+});
+
+test("each tab shows its own demo and notes, and Back goes to the one before", async () => {
+  for (const name of NAMES) {
+    $(`tab-${name}`).click();
+    assert.equal(location.hash, `#${name}`);
+    assert.deepEqual(opened(), [name]);
+    assert.deepEqual(NAMES.filter((n) => $(`tab-${n}`).attributes["aria-selected"] === "true"), [name]);
+    assert.deepEqual(NAMES.filter((n) => $(`tab-${n}`).tabIndex === 0), [name]);
+    const notes = elements.filter((e) => e.dataset.for && !e.hidden);
+    assert.ok(notes.length && notes.every((e) => e.dataset.for.split(" ").includes(name)));
+  }
+  go(past.pop(), false);
+  assert.deepEqual(opened(), ["bloch"]);
+  go("#nowhere");
+  assert.deepEqual(opened(), ["tunnelling"], "an address that is no demo's opens the first");
+  for (const e of elements.filter((e) => e.dataset.for)) for (const n of e.dataset.for.split(" ")) assert.ok(NAMES.includes(n), n);
+});
+
+test("the arrow keys move along the tabs, round the ends, and leave no steps for Back", async () => {
+  $("tab-tunnelling").click();
+  const steps = past.length;
+  const press = (key, more) => document.activeElement.fire("keydown", { key, ...more });
+  $("tab-tunnelling").focus();
+  const visited = [["ArrowRight", "double-slit"], ["ArrowLeft", "tunnelling"], ["ArrowLeft", "bell"], ["ArrowRight", "tunnelling"], ["End", "bell"], ["Home", "tunnelling"]];
+  for (const [key, name] of visited) {
+    assert.ok(press(key).stopped);
+    assert.deepEqual(opened(), [name]);
+    assert.equal(document.activeElement, $(`tab-${name}`));
+    assert.equal(location.hash, `#${name}`);
+  }
+  assert.ok(!press("ArrowLeft", { altKey: true }).stopped, "Alt and an arrow is the browser's own Back");
+  assert.ok(!press("Tab").stopped);
+  assert.equal(past.length, steps);
+});
+
+test("changing tabs far down a demo goes up to the top of the next, and not above the tabs", () => {
+  scrollTo(0, 900);
+  $("tab-cat").click();
+  assert.equal(scrollY, 200);
+  scrollTo(0, 50);
+  $("tab-bell").click();
+  assert.equal(scrollY, 50);
+});
+
+test("going round every tab again and again builds nothing twice, runs one demo at a time and frees the others' canvases", async () => {
+  const made = [observers.length, sizes.length, heard.pointerup.length];
+  assert.equal(made[0], NAMES.length);
+  const canvases = elements.filter((e) => e.tag === "canvas" && e.closest(".demo"));
+  for (let round = 0; round < 12; round++) {
+    for (const name of NAMES) {
+      $(`tab-${name}`).click();
+      if (round % 2) await run(1); // a frame that was already due when the tab changed
+      settle([$(`demo-${name}`)]);
+      await run(2);
+      assert.equal(frames.size, 1);
+      for (const c of canvases) {
+        if (c.within($(`demo-${name}`))) assert.ok(c.width > 1 && c.height > 1, `${c.id} in ${name}`);
+        else assert.ok(c.width === undefined || c.width * c.height === 1, `${c.id} while ${name} is open: ${c.width} × ${c.height}`);
+      }
+    }
+  }
+  assert.deepEqual([observers.length, sizes.length, heard.pointerup.length], made);
+});
+
+test("a demo keeps its settings and its place while another tab is open", async () => {
+  showOnly("w-view");
+  $("w-play").click();
+  $("w-time").value = "1.25";
+  for (const f of $("w-time").listeners.input) f({ target: $("w-time") });
+  await run(2);
+  const was = [$("w-time-o").value, $("w-left").textContent];
+  showOnly("h-view");
+  await run(10);
+  showOnly("w-view");
+  await run(3);
+  assert.deepEqual([$("w-time-o").value, $("w-left").textContent], was);
+  assert.equal($("w-play").textContent, "Play");
+  $("w-play").click();
+  await run(3);
+  assert.notEqual($("w-time-o").value, was[0]);
 });
 
 test("nothing runs while no demo is on screen", async () => {

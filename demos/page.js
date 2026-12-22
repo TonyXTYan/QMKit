@@ -69,16 +69,18 @@ export function graphics(canvas, notice, build, plain) {
   return it;
 }
 /**
- * Calls `tick(seconds)` every frame while any part of the demo that `canvas` belongs to is on screen and the tab is showing.
+ * Calls `tick(seconds)` every frame while any part of the demo that `canvas` belongs to is on screen.
  * The whole demo and not just its picture: on a narrow screen the numbers sit below the picture, and must run while they are read.
  */
 export function whileVisible(canvas, tick) {
+  const demo = canvas.closest(".demo");
   let id = 0;
   let last;
   const loop = (now) => {
     id = requestAnimationFrame(loop);
     // Time is counted from the first frame: a frame's own clock can read earlier than the moment that asked for it.
-    tick(Math.min((now - (last ?? now)) / 1000, 0.1));
+    // A demo whose tab has just closed can get a frame or two before the observer hears of it.
+    if (!demo.hidden) tick(Math.min((now - (last ?? now)) / 1000, 0.1));
     last = now;
   };
   new IntersectionObserver((entries) => {
@@ -90,16 +92,7 @@ export function whileVisible(canvas, tick) {
       cancelAnimationFrame(id);
       id = 0;
     }
-  }).observe(canvas.closest(".demo"));
-}
-/** Builds a demo when its section comes near the screen, so that a page of eight costs no more to open than what is looked at. */
-export function whenNear(section, build) {
-  const watch = new IntersectionObserver((entries) => {
-    if (!entries.some((e) => e.isIntersecting)) return;
-    watch.disconnect();
-    build();
-  }, { rootMargin: "600px 0px" });
-  watch.observe($(section));
+  }).observe(demo);
 }
 export function playButton(button, playing, change) {
   const show = () => (button.textContent = playing ? "Pause" : "Play");
