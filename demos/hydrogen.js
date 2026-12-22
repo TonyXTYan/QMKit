@@ -1,137 +1,97 @@
 // Hydrogen's electron in one state or two at once, as a cloud coloured by phase.
 
-import { $, Turntable, chartOn, graphics, onlyFlat, picked, pin, playButton, polyline, resize, still, whileVisible } from "./page.js";
-import { PlainMap } from "./plain.js";
-import { Atom, atomicUnits } from "./sim.js";
-import { camera, project } from "./surface.js";
-import { demo } from "./tabs.js";
-import { Cloud } from "./volume.js";
+import { STORY, choice, define, range } from "./kit/define.js";
+import { disc, pixels, polyline } from "./kit/draw.js";
+import { canvas, cloud } from "./kit/pictures.js";
+import { paint } from "./kit/plain.js";
+import { AtomRun, atomicUnits } from "./sim.js";
 
-const SECONDS = 4.5; // one swing on the page, whatever its real length
+const units = atomicUnits();
+const NAMES = [["1s", "1s"], ["2s", "2s"], ["2p0", "2p₀"], ["2p1", "2p₁"], ["3p0", "3p₀"], ["3d0", "3d₀"], ["3d1", "3d₁"], ["3d2", "3d₂"], ["4f0", "4f₀"], ["4f2", "4f₂"]];
+const single = (p) => p.second === "none" || p.second === p.first;
+const swingOf = (atom) => (atom.swing ? Math.max(...atom.swing.map((v) => Math.hypot(v.re, v.im))) : 0);
+const femtoseconds = (atom) => atom.period && atom.period * units.time;
+const nanometres = (atom) => units.hc / (Math.abs(atom.turn) * units.energy);
 
-demo("hydrogen", () => {
-  const canvas = $("h-view");
-  const chart = $("h-chart");
-  const units = atomicUnits();
-  const numbers = (text) => (text === "none" ? null : text.split(",").map(Number));
-  let atom;
-  let at = still ? 0.15 : 0; // swings since the start
-  let playing = !still;
-  let dirty = true;
-  const g = graphics(canvas, $("h-notice"), (gl) => {
-    const cloud = new Cloud(gl);
-    if (atom) cloud.setAtom(atom);
-    dirty = true;
-    return cloud;
-  }, (context) => Object.assign(new PlainMap(context), { flat: true }));
-  const table = new Turntable(canvas, { moved: () => (dirty = true) });
-  Object.assign(table, { low: -1.45 });
-  if (g.made?.flat) onlyFlat(canvas, $("h-notice"));
-
-  const build = () => {
-    const first = numbers(picked("h-first"));
-    let second = numbers(picked("h-second"));
-    const same = second && String(first) === String(second);
-    if (same) second = null;
-    atom = new Atom({ first, second, share: +$("h-share").value / 100 });
-    $("h-share-o").value = second ? `${+$("h-share").value}%` : "";
-    $("h-share").disabled = !second;
-    $("h-share").closest("label").classList.toggle("off", !second);
-    g.made?.setAtom?.(atom);
-
-    const swings = second && atom.swing.some((v) => Math.hypot(v.re, v.im) > 1e-9);
-    const fs = atom.period && atom.period * units.time;
-    $("h-period").textContent = fs ? fs.toFixed(fs < 1 ? 3 : 2) : "still";
-    $("h-period-name").textContent = fs ? "femtoseconds for one full beat" : second ? "the two energies are equal" : "one energy, so nothing beats";
-    const ev = (e) => `−${Math.abs(e * units.energy).toFixed(2)} eV`;
-    $("h-levels").textContent = [...new Set(atom.energies.map(ev))].join(" and ");
-    const nm = fs && units.hc / (Math.abs(atom.turn) * units.energy);
-    $("h-light").textContent = fs ? `${nm.toFixed(nm < 200 ? 1 : 0)} nm` : "none";
-    $("h-across").textContent = `${Math.round(2 * atom.radius)} a₀, or ${(2 * atom.radius * units.length).toFixed(1)} nm`;
-    $("h-story").textContent = same || !second
-      ? "In a state of one energy only the phase turns, all of it together, so the cloud stands still for ever. Its colour still shows how the phase winds round the atom."
-      : !atom.period
-        ? "Both states have the same energy, so they never slip out of step. The cloud stays lopsided and still, which is how an electric field deforms an atom."
-        : swings
-          ? "Two energies at once, and the cloud swings from side to side. The moving charge is a tiny aerial, and it swings at exactly the frequency of the light the atom gives off when it drops from one level to the other."
-          : "The cloud changes shape as the two states slip past each other, but its middle never moves. With no swinging charge, this jump gives off almost no light: it is a forbidden one.";
-    dirty = true;
-  };
-  const drawChart = () => {
-    const { c, w, h } = chartOn(chart);
-    const swing = atom.swing ? Math.max(...atom.swing.map((v) => Math.hypot(v.re, v.im))) : 0;
-    const top = Math.max(swing * 1.15, 1e-3 * atom.radius);
-    const y = (v) => h / 2 - (v / top) * (h / 2 - 3);
-    polyline(c, [[0, h / 2], [w, h / 2]], "#5d5a6b", 1);
-    const curve = (axis) => Array.from({ length: 161 }, (_, i) => [(i / 160) * w, y(atom.mean((i / 160) * (atom.period ?? 0))[axis])]);
-    polyline(c, curve(0), "#a9a6b6", 2, [5, 5]);
-    polyline(c, curve(2), "#fff", 2);
-    if (!atom.period) {
-      const off = Math.hypot(...atom.mean(0));
-      $("h-mean").textContent = off > 1e-9 ? `none, it stays ${off.toFixed(2)} a₀ off centre` : "none";
-      return;
-    }
-    const x = (at % 1) * w;
-    polyline(c, [[x, 0], [x, h]], "rgb(255 255 255 / 0.45)", 1);
-    const mean = atom.mean(at * atom.period);
-    for (const [axis, style] of [[0, "#a9a6b6"], [2, "#fff"]]) {
-      c.beginPath();
-      c.arc(x, y(mean[axis]), 4.5, 0, 2 * Math.PI);
-      c.fillStyle = style;
-      c.fill();
-    }
-    $("h-mean").textContent = swing > 1e-9 ? `${swing.toFixed(2)} a₀ either way` : "none";
-  };
-  const draw = () => {
-    dirty = false;
-    const { width, height } = canvas;
-    const t = atom.period ? at * atom.period : 0;
-    drawChart();
-    if (!g.made) return;
-    if (g.made.flat) {
-      // The slice is square: draw it in the middle of the stage.
-      const n = 180;
-      const side = Math.min(width, height) * 0.96;
-      const { context: c } = g.made;
-      c.setTransform(1, 0, 0, 1, 0, 0);
-      c.fillStyle = "#000";
-      c.fillRect(0, 0, width, height);
-      g.made.setField(n, n, atom.slice(t, n));
-      // PlainMap runs rows down the page; z has to run up it.
-      g.made.draw({ width: side, height: -side, upright: true, phase: true, gain: 3.2, left: (width - side) / 2, top: (height + side) / 2 });
-      pin([[$("h-z"), [0, 0.93]]]);
-      return;
-    }
-    const aspect = width / height;
-    const { yaw, pitch } = table.angles({ yaw: 0.45, pitch: 0.2 });
-    g.made.draw({ width, height, yaw, pitch, beat: -atom.turn * t });
-    const { distance, lens } = Cloud.frame(aspect);
-    const { matrix } = camera({ target: [0, 0, 0], yaw, pitch, distance, aspect: lens[0] / lens[1], fov: 2 * Math.atan(lens[1]) });
-    pin([[$("h-z"), project(matrix, [0, 0, 0.78])]]);
-  };
-  playButton($("h-play"), playing, (p) => (playing = p));
-  $("h-again").addEventListener("click", () => {
-    table.yaw = null;
-    table.pitch = null;
-    dirty = true;
-  });
-  $("h-form").addEventListener("submit", (e) => e.preventDefault());
-  $("h-form").addEventListener("input", build);
-  new ResizeObserver(() => (dirty = true)).observe(chart);
-  build();
-  whileVisible(canvas, (seconds) => {
-    // Every pixel is a walk through the atom, so this picture is drawn a little coarser than the others.
-    if (resize(canvas, 1.25)) dirty = true;
-    if (playing) {
-      if (atom.period) {
-        at = (at + seconds / SECONDS) % 1000;
-        dirty = true;
-      }
-      if (!g.made?.flat && !still) {
-        table.yaw = (table.yaw ?? 0.45) + seconds * 0.1;
-        dirty = true;
-      }
-    }
-    if (dirty) draw();
-  });
+export default define({
+  name: "hydrogen",
+  title: "Hydrogen",
+  params: {
+    first: choice("One state", NAMES, "2p0"),
+    second: choice("Plus another", [["none", "None"], ...NAMES], "3d0"),
+    share: range("Share of the second", [5, 95, 5], 50, { text: (v, p) => (single(p) ? "" : `${Math.round(v)}%`), off: single }),
+  },
+  // One swing takes 4.5 seconds to watch, whatever its real length. A single energy has nothing to count.
+  clock: { unit: "beats", step: 0.05, pace: (p, run) => (run.atom.period ? 1 / 4.5 : 0) },
+  still: 0.15,
+  simulate: (params) => new AtomRun(params),
+  readings: ({ atom, mean }) => ({ energies: atom.energies.map((e) => e * units.energy), period: femtoseconds(atom), swing: swingOf(atom), x: mean[0], z: mean[2] }),
+  again: { label: "Straighten the view", straighten: true },
+  pictures: {
+    stage: cloud(({ frame: { atom, beat } }) => ({ atom, beat, pins: [{ text: "z", at: [0, 0, 0.78] }] }), slice, {
+      home: () => ({ yaw: 0.45, pitch: 0.2 }),
+      spin: 0.1, // radians a second, while it plays
+      label: "The electron of a hydrogen atom as a glowing cloud, coloured by phase. Arrow keys turn the view.",
+      flatLabel: "A slice through a hydrogen atom, with the electron's wavefunction coloured by phase.",
+      flatNotice: "No WebGL 2 in this browser, so this is a slice through the nucleus, with x across and z up.",
+    }),
+    chart: canvas(chart, { label: "The electron's mean position along z and x over one beat" }),
+  },
+  words: [STORY, "The electron is a cloud of possible places. Opposite colours have opposite sign, and where they meet the electron is never found."],
+  tell: ({ atom, alone, mean }) => {
+    const swing = swingOf(atom);
+    const fs = femtoseconds(atom);
+    const off = Math.hypot(...mean);
+    const nm = fs && nanometres(atom);
+    return {
+      story: alone
+        ? "In a state of one energy only the phase turns, all of it together, so the cloud stands still for ever. Its colour still shows how the phase winds round the atom."
+        : !fs
+          ? "Both states have the same energy, so they never slip out of step. The cloud stays lopsided and still, which is how an electric field deforms an atom."
+          : swing > 1e-9
+            ? "Two energies at once, and the cloud swings from side to side. The moving charge is a tiny aerial, and it swings at exactly the frequency of the light the atom gives off when it drops from one level to the other."
+            : "The cloud changes shape as the two states slip past each other, but its middle never moves. With no swinging charge, this jump gives off almost no light: it is a forbidden one.",
+      figure: fs ? [fs.toFixed(fs < 1 ? 3 : 2), "femtoseconds for one full beat"] : ["still", alone ? "one energy, so nothing beats" : "the two energies are equal"],
+      key: "The electron's mean position over one beat. Line: along z. Dashed: along x.",
+      rows: [
+        ["Energies", [...new Set(atom.energies.map((e) => `−${Math.abs(e * units.energy).toFixed(2)} eV`))].join(" and ")],
+        ["Light of the same frequency", fs ? `${nm.toFixed(nm < 200 ? 1 : 0)} nm` : "none"],
+        ["Swing of the mean position", fs ? (swing > 1e-9 ? `${swing.toFixed(2)} a₀ either way` : "none") : off > 1e-9 ? `none, it stays ${off.toFixed(2)} a₀ off centre` : "none"],
+        ["Width of the cloud shown", `${Math.round(2 * atom.radius)} a₀, or ${(2 * atom.radius * units.length).toFixed(1)} nm`],
+      ],
+    };
+  },
+  notes: [
+    ["The states", "Exact states of an electron round a fixed nucleus, without spin or relativity. The small numbers are m, the turns of phase round z."],
+    ["The picture", "Brightness follows |ψ|², counted from its value where the electron is likeliest to be, so the bright centre of an s state is cut short. The phase that both states share is taken out."],
+    ["Time", "One beat is slowed down to 4.5 seconds, whatever its real length."],
+  ],
 });
+
+/** Without WebGL 2: the plane through the nucleus that holds x and z, as a square in the middle. */
+function slice(c, { frame: { atom, at }, look, keep }, [width, height]) {
+  const n = 180;
+  const side = Math.min(width, height) * 0.96;
+  const rows = atom.slice(at, n);
+  const up = new Float32Array(rows.length); // its rows run up from the bottom, and a picture's run down
+  for (let j = 0; j < n; j++) up.set(rows.subarray(2 * n * j, 2 * n * (j + 1)), 2 * n * (n - 1 - j));
+  pixels(c, {
+    width: n, height: n, at: [(width - side) / 2, (height - side) / 2, side, side], keep,
+    fill: (out) => paint(up, out, { gain: 3.2, size: (v) => v, look }),
+  });
+  return [{ text: "z", at: [0.5, 0.035] }];
+}
+
+function chart(c, { frame: { atom, mean }, t, theme, w, h }) {
+  const top = Math.max(swingOf(atom) * 1.15, 1e-3 * atom.radius);
+  const y = (v) => h / 2 - (v / top) * (h / 2 - 3);
+  polyline(c, [[0, h / 2], [w, h / 2]], theme.rule, 1);
+  const curve = (axis) => Array.from({ length: 161 }, (_, i) => [(i / 160) * w, y(atom.mean((i / 160) * (atom.period ?? 0))[axis])]);
+  polyline(c, curve(0), theme.soft, 2, [5, 5]);
+  polyline(c, curve(2), theme.strong, 2);
+  if (!atom.period) return;
+  const x = (t % 1) * w;
+  polyline(c, [[x, 0], [x, h]], theme.veil(0.45), 1);
+  disc(c, x, y(mean[0]), 4.5, theme.soft);
+  disc(c, x, y(mean[2]), 4.5, theme.strong);
+}

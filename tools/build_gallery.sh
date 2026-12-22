@@ -5,10 +5,11 @@
 set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 out="${1:?usage: tools/build_gallery.sh OUT}"
-mkdir -p "$out"
-for f in index.html style.css main.js tabs.js page.js slits.js cat.js hydrogen.js bloch.js bell.js eraser.js ghost.js worker.js sim.js \
-  surface.js volume.js plain.js colour.js; do
-  sed 's#"\.\./js/qmkit\.js"#"./qmkit.js"#' "$root/demos/$f" > "$out/$f"
+mkdir -p "$out/kit"
+cd "$root/demos"
+for f in index.html style.css *.js kit/*.js; do
+  case "$f" in index.js|bundle.js|texcast.js) continue ;; esac # for other projects, not for this page
+  sed 's#"\.\./js/qmkit\.js"#"./qmkit.js"#' "$f" > "$out/$f"
 done
 cp "$root/js/qmkit.js" "$out/qmkit.js"
 printf 'gallery written to %s\n' "$out"

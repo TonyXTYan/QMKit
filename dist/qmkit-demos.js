@@ -1903,9 +1903,10 @@ function glow(c, x, y, r, theme) {
 
 /**
  * Pixels made by a function: `fill(data)` gets the RGBA bytes, row by row from the top. It draws on any context that pictures are
- * drawn on, the SVG one included. `keep`, an object of the caller's, spares a new canvas for every frame.
+ * drawn on, the SVG one included. `keep`, an object of the caller's, spares a new canvas for every frame, and with a `key` even the
+ * work of filling it for as long as that stays the same.
  */
-function pixels(c, { width, height, fill, at: [x, y, w, h], smooth = true, keep = {} }) {
+function pixels(c, { width, height, fill, at: [x, y, w, h], smooth = true, keep = {}, key = null }) {
   if (c instanceof Recorder) {
     const data = new Uint8ClampedArray(4 * width * height);
     fill(data);
@@ -1916,9 +1917,13 @@ function pixels(c, { width, height, fill, at: [x, y, w, h], smooth = true, keep 
     keep.canvas = Object.assign(document.createElement("canvas"), { width, height });
     keep.context = keep.canvas.getContext("2d");
     keep.image = keep.context.createImageData(width, height);
+    keep.key = null;
   }
-  fill(keep.image.data);
-  keep.context.putImageData(keep.image, 0, 0);
+  if (key === null || key !== keep.key) {
+    keep.key = key;
+    fill(keep.image.data);
+    keep.context.putImageData(keep.image, 0, 0);
+  }
   c.imageSmoothingEnabled = smooth;
   c.drawImage(keep.canvas, x, y, w, h);
   c.imageSmoothingEnabled = true;
@@ -3182,7 +3187,8 @@ return { camera, project, softSurface, softCloud };
 // demos/kit/pictures.js
 const m_demos_kit_pictures_js = (() => {
 // The kinds of picture a demo can have. Each one draws on a canvas in a page and writes the same picture as SVG for a still, from
-// the same state: { frame, params, t, w, h, theme, angle, keep, still }. None of them knows where its canvas is or what else is there.
+// the same state: { frame, params, t, w, h, theme, angle, keep, still, room, ratio }. None of them knows where its canvas is. `room` is
+// how much of the height buttons take up at the bottom, and `ratio` how many pixels go to a point.
 
 const { Recorder, SANS, SERIF, pixels } = m_demos_kit_draw_js;
 const { PlainSurface } = m_demos_kit_plain_js;
@@ -3190,7 +3196,7 @@ const { softCloud, softSurface } = m_demos_kit_soft_js;
 const { Surface, camera, fit, looks, project } = m_demos_kit_surface_js;
 const { Cloud } = m_demos_kit_volume_js;
 
-/**
+/*
  * What all of them may say about themselves:
  *   label      what the picture shows, for someone who cannot see it
  *   home       (aspect, state) => { yaw, pitch }, in radians: it can be turned, and this is how it starts
@@ -3199,7 +3205,9 @@ const { Cloud } = m_demos_kit_volume_js;
  *   touch      (x, y, state) => a time to go to, or null, for a press or a drag at that place
  *   dense      the most pixels it is drawn with for each point, 2 by default
  */
-const DOTS_PER_POINT = 2.4; // in the parts of a still that are pixels
+
+/** Pixels to a point in the parts of a still that are pixels: about `fine`, but no more than programs that read SVG take in one picture. */
+const density = (fine, { w, h }) => Math.min(fine, Math.sqrt(2.2e6 / (w * h)));
 
 /**
  * A picture drawn with a 2D context: `draw(c, state)`, on `state.w` by `state.h` points. The background is there already. A
@@ -3319,11 +3327,12 @@ const surface = (scene, { cut, lines, signed, ...more }) => ({
   still(c, state) {
     const s = scene(state);
     const { view, relief } = eye(s, state);
-    const [width, height] = [state.w, state.h].map((v) => Math.round(v * DOTS_PER_POINT));
+    const fine = density(2.4, state);
+    const [width, height] = [state.w, state.h].map((v) => Math.round(v * fine));
     pixels(c, {
       width, height, at: [0, 0, state.w, state.h],
       fill: (out) => softSurface(out, {
-        width, height, view, relief, gain: s.gain, look: looks[state.theme.name], dotSize: 2.6 * DOTS_PER_POINT,
+        width, height, view, relief, gain: s.gain, look: looks[state.theme.name], dotSize: 2.6 * fine,
         ...s.field, solids: s.solids, screen: s.screen, dots: s.dots, cut, lines, signed,
       }),
     });
@@ -3382,7 +3391,7 @@ const cloud = (scene, slice, more) => ({
   still(c, state) {
     const s = scene(state);
     const { yaw, pitch } = state.angle;
-    const [width, height] = [state.w, state.h].map((v) => Math.round(v * 1.6));
+    const [width, height] = [state.w, state.h].map((v) => Math.round(v * density(1.6, state)));
     pixels(c, { width, height, at: [0, 0, state.w, state.h], fill: (out) => softCloud(out, { width, height, ...s, yaw, pitch, look: looks[state.theme.name] }) });
     letter(c, pinned(s.pins, across(state)), state);
   },
@@ -3429,7 +3438,7 @@ class Turntable {
 function draw(demo, { frame, params, t }, { picture = "stage", width = 640, height = 360, theme, yaw = null, pitch = null, above = 0 }) {
   const p = demo.pictures[picture];
   const c = new Recorder(`${demo.name}-`);
-  const state = { frame, params, t, w: width, h: height, theme, keep: {}, still: true };
+  const state = { frame, params, t, w: width, h: height, theme, keep: {}, still: true, room: 0, ratio: 1 };
   if (p.home) {
     const table = Object.assign(new Turntable(p), { yaw, pitch, above });
     state.home = p.home(width / height, state);
@@ -3467,6 +3476,13 @@ class Scene {
     let peak = 0;
     for (let q = 0; q < grid.size; q++) peak = Math.max(peak, psi.re[q] ** 2 + psi.im[q] ** 2);
     this.peak = Math.sqrt(peak); // |ψ| at the start, the unit of height and brightness
+    this.start = { re: psi.re.slice(), im: psi.im.slice() };
+  }
+  /** Back to the start, without working out the potential again. */
+  rewind() {
+    this.psi = { re: this.start.re.slice(), im: this.start.im.slice() };
+    this.absorbed.fill(0);
+    this.t = 0;
   }
   advance(steps) {
     this.psi = this.stepper.step(this.psi, steps, this.absorbed);
@@ -3697,7 +3713,103 @@ function sampleRow(weights, total, y, dy, random = Math.random) {
   return y[j] + (random() - 0.5) * dy;
 }
 
-const scenes = { tunnelling: Tunnelling, slits: DoubleSlit };
+/** The detector screen: half its width, the height of the picture of it, bars along it, and dots kept one by one. */
+const SCREEN = { reach: 24, tall: 9, bins: 72, room: 60000 };
+const PAUSE = 0.0974; // between two passes, as a share of one
+
+/**
+ * Particles fired at a double slit in passes, `rate` of them in each, and the dots they leave. The clock counts passes. The wave does
+ * the same in every pass, so from the second one on the dots need no more of it than what was noted down in the first.
+ */
+class SlitRun {
+  end = Infinity;
+  constructor(params, { rate = 1000, random = Math.random } = {}) {
+    Object.assign(this, { rate, random });
+    this.scene = new DoubleSlit(params);
+    this.steps = Math.ceil(this.scene.tEnd / this.scene.dt);
+    this.period = Math.round(this.steps * (1 + PAUSE));
+    this.arrivals = []; // what each step of a pass brings to each row of the screen
+    this.whole = null; // and all of them together
+    this.waved = 0; // steps the wave itself has made in the pass it is in
+    this.clear();
+  }
+  /** Wipes the screen and starts a new pass. */
+  clear() {
+    this.t = 0;
+    this.done = 0;
+    this.hits = 0;
+    this.fired = 0;
+    this.dots = new Float32Array(3 * SCREEN.room);
+    this.bins = new Float64Array(SCREEN.bins);
+    this.#begin();
+    this.#wave(0);
+  }
+  #begin() {
+    // Each particle fired gets a number, and leaves its dot when the total chance of arrival passes it.
+    this.left = Array.from({ length: Math.round(this.rate) }, () => this.random()).sort((p, q) => q - p);
+    this.fired += this.left.length;
+    this.sum = 0;
+    this.landed = false;
+    this.arrived = this.whole ?? new Float64Array(this.scene.grid.ny);
+  }
+  /** Brings the wave to this step of a pass. */
+  #wave(step) {
+    if (step < this.waved) {
+      this.scene.rewind();
+      this.waved = 0;
+    }
+    if (step > this.waved) this.scene.advance(step - this.waved);
+    this.waved = step;
+  }
+  advance(passes) {
+    this.t += passes;
+    const to = Math.floor(this.t * this.period + 1e-6);
+    for (; this.done < to; this.done++) {
+      const step = this.done % this.period;
+      if (step === 0 && this.done > 0) this.#begin();
+      if (step >= this.steps) continue;
+      if (!this.arrivals[step]) {
+        const before = step === 0 ? new Float64Array(this.scene.grid.ny) : this.arrived;
+        this.#wave(step + 1);
+        this.arrived = this.scene.clicks();
+        this.arrivals.push(this.arrived.map((v, j) => Math.max(v - before[j], 0)));
+        if (step === this.steps - 1) this.whole = this.arrived;
+      }
+      this.#land(this.arrivals[step]);
+    }
+    this.#wave(Math.min(this.done % this.period, this.steps));
+  }
+  #land(fresh) {
+    const { reach, tall, bins, room } = SCREEN;
+    const { y, dy } = this.scene.grid;
+    const total = sum(fresh, 0, fresh.length);
+    this.sum += total;
+    while (this.left.length && this.left[this.left.length - 1] < this.sum) {
+      this.left.pop();
+      this.landed = true;
+      const at = sampleRow(fresh, total, y, dy, this.random);
+      const up = 0.35 + (tall - 0.7) * this.random(); // means nothing, and only keeps dots apart
+      if (Math.abs(at) > reach) continue; // beyond the ends of the screen: a miss
+      if (this.hits < room) this.dots.set([SLITS.screen, at, up], 3 * this.hits);
+      this.bins[Math.min(bins - 1, Math.floor(((at + reach) / (2 * reach)) * bins))]++;
+      this.hits++;
+    }
+  }
+  frame() {
+    const { scene, whole, hits, fired } = this;
+    const { grid: { x, y, nx, ny, dx, dy }, slits, fringe } = scene;
+    const { inTube, without } = scene.report();
+    const data = scene.texture();
+    const dots = this.dots.slice(0, 3 * Math.min(hits, SCREEN.room));
+    return {
+      grid: { x, y, nx, ny, dx, dy }, data, slits, fringe, hits, fired, dots, bins: this.bins.slice(), inTube, without,
+      flying: !this.landed && this.done % this.period < this.steps, // fired, and none of this pass has arrived yet
+      curve: whole ?? this.arrived, finished: whole !== null, // the chance of a dot in each row, complete after one pass
+      shift: whole && without ? fringePhase(whole, without, y, fringe) : null,
+      spare: [data, dots],
+    };
+  }
+}
 
 // --- quantum carpet -----------------------------------------------------------------------------------------------------------
 /** A packet in a box of width 1, as a sum of its energy eigenstates. `period` is the full revival time 2πħ/E₁. */
@@ -3717,6 +3829,36 @@ function carpetState({ start = "packet", x0 = 0.3, sigma = 0.05, momentum = 0, c
   }
   const state = qm.superpose({ basis: well, coeffs });
   return { state, period: (2 * Math.PI) / well.energy(1), kept: kept / all };
+}
+
+/** A carpet as something to look at: the clock counts revival periods, up to the `window` that shows. */
+const CARPET = { columns: 256, rows: 1400, now: 240 };
+class CarpetRun {
+  t = 0;
+  constructor(params) {
+    this.set(params, ["start"]);
+  }
+  set({ start, place, width, push, window }, changed) {
+    if (window !== this.end) {
+      this.t *= window / (this.end ?? window); // the same place on the picture
+      this.end = window;
+    }
+    if (!this.made || changed.some((k) => k !== "window")) this.made = carpetState({ start, x0: place, sigma: width, momentum: push });
+    const { state, period } = this.made;
+    this.map = carpetTexture(state, 0, window * period, CARPET.rows, CARPET.columns);
+    return true;
+  }
+  seek(t) {
+    this.t = t;
+  }
+  advance(by) {
+    this.t += by;
+  }
+  frame() {
+    const { map, end: window, made: { state, period } } = this;
+    const t = this.t * period;
+    return { map, window, now: carpetTexture(state, t, t, 1, CARPET.now), back: returned(state, t), levels: state.coeffs.length };
+  }
 }
 
 /** |⟨Ψ(0)|Ψ(t)⟩|², 1 at a full revival. */
@@ -3779,6 +3921,28 @@ class CatState {
     if (this.kappa === 0) return null;
     const left = 1 - Math.LN2 / (2 * this.alpha ** 2);
     return { interference: left > 0 ? -Math.log(left) / this.kappa / (2 * Math.PI) : Infinity, energy: Math.LN2 / this.kappa / (2 * Math.PI) };
+  }
+}
+
+/** A cat state fading, with a clock that counts turns of the oscillator. */
+class CatRun {
+  t = 0;
+  constructor(params) {
+    this.set(params);
+  }
+  set({ alpha, loss, phase, watch }) {
+    this.cat = new CatState({ alpha, phase: (phase * Math.PI) / 180, loss: loss / 100 });
+    this.riding = watch === "riding";
+    return true;
+  }
+  seek(t) {
+    this.t = t;
+  }
+  advance(by) {
+    this.t += by;
+  }
+  frame() {
+    return { ...this.cat.at(this.t, this.riding), grid: this.cat.grid, halves: this.cat.halves() };
   }
 }
 
@@ -3864,6 +4028,35 @@ class Atom {
   }
 }
 
+/** The states a picture can be asked for, as [n, l, m]. */
+const STATES = {
+  "1s": [1, 0, 0], "2s": [2, 0, 0], "2p0": [2, 1, 0], "2p1": [2, 1, 1], "3p0": [3, 1, 0], "3d0": [3, 2, 0], "3d1": [3, 2, 1], "3d2": [3, 2, 2],
+  "4f0": [4, 3, 0], "4f2": [4, 3, 2],
+};
+/** One or two states of hydrogen, with a clock that counts beats between them. */
+class AtomRun {
+  t = 0;
+  constructor(params) {
+    this.set(params);
+  }
+  set({ first, second, share }) {
+    this.alone = second === "none" || second === first;
+    this.atom = new Atom({ first: STATES[first], second: this.alone ? null : STATES[second], share: share / 100 });
+    return true;
+  }
+  seek(t) {
+    this.t = t;
+  }
+  advance(by) {
+    this.t += by;
+  }
+  frame() {
+    const { atom, alone, t } = this;
+    const at = t * (atom.period ?? 0);
+    return { atom, alone, at, beat: -atom.turn * at, mean: atom.mean(at) };
+  }
+}
+
 // --- a driven qubit ------------------------------------------------------------------------------------------------------------
 /** Frequencies in MHz, not angular, and times in µs. The drive's axis lies in the equator, at `phase` from x. */
 class Qubit {
@@ -3906,6 +4099,87 @@ function measure(p, shots, random = Math.random) {
   let ones = 0;
   for (let i = 0; i < shots; i++) if (random() < p) ones++;
   return ones / shots;
+}
+
+/** `shots` measurements to a dot, `window` µs of Rabi drive before it starts again, and the pause before that. */
+const BLOCH = { shots: 100, window: 4, pause: 0.63, tick: 0.008, trail: 900, history: 1400 };
+/**
+ * A qubit in one of three modes: "rabi" and "ramsey" run their sequence over and over, and in "hand" it is driven while `drive` says so.
+ * The clock counts µs, and starts again when a setting does.
+ */
+class BlochRun {
+  constructor(params, { random = Math.random } = {}) {
+    this.random = random;
+    this.qubit = new Qubit();
+    this.dots = []; // Ramsey runs measured: [detuning, share found in 1]
+    this.held = null; // the phase of the drive a hand is on
+    this.set(params, ["mode"]);
+  }
+  set({ mode, rabi, detuning, wait }, changed) {
+    const fresh = changed.includes("mode");
+    Object.assign(this, { mode, rabi, detuning });
+    this.plan = mode === "hand" ? null : sequence(mode, { rabi, wait, window: BLOCH.window });
+    if (mode === "ramsey") {
+      if (fresh || changed.includes("rabi") || changed.includes("wait")) this.dots = [];
+      else this.#take(ramseyCurve({ rabi, wait }, detuning));
+    }
+    if (mode !== "hand" || fresh) this.#restart();
+    return true;
+  }
+  #restart() {
+    this.t = 0;
+    this.ticks = 0;
+    this.#again();
+  }
+  #again() {
+    this.qubit.reset();
+    this.trail = [[...this.qubit.v, false]];
+    this.history = [[0, 0]]; // [t, P₁]
+  }
+  #take(p) {
+    this.dots = [...this.dots.slice(-399), [this.detuning, measure(p, BLOCH.shots, this.random)]];
+  }
+  /** Starts the runs and the dots over. */
+  again() {
+    this.dots = [];
+    this.#restart();
+  }
+  drive(phase) {
+    this.held = phase;
+  }
+  #turn(time, on, phase = 0) {
+    this.qubit.advance(time, { rabi: on ? this.rabi : 0, detuning: this.detuning, phase });
+    this.trail.push([...this.qubit.v, on]);
+    this.history.push([this.qubit.t, this.qubit.p1]);
+  }
+  advance(by) {
+    this.t += by;
+    const { tick, pause } = BLOCH;
+    const { plan, qubit } = this;
+    const last = Math.floor(this.t / tick + 1e-6);
+    const round = plan && Math.ceil((plan.total + pause) / tick);
+    for (; this.ticks < last; this.ticks++) {
+      if (!plan) {
+        this.#turn(tick, this.held !== null, this.held ?? 0);
+        continue;
+      }
+      if (this.ticks && this.ticks % round === 0) this.#again();
+      let left = tick;
+      for (let piece = plan.along(qubit.t); piece && left > 1e-12; piece = plan.along(qubit.t)) {
+        const step = Math.min(left, piece.left);
+        this.#turn(step, piece.on);
+        left -= step;
+        if (this.mode === "ramsey" && !plan.along(qubit.t)) this.#take(qubit.p1);
+      }
+    }
+    this.trail = this.trail.slice(-BLOCH.trail);
+    this.history = this.history.slice(-BLOCH.history);
+  }
+  frame() {
+    const { qubit, trail, history, dots, mode, plan, held } = this;
+    const on = mode === "hand" ? held !== null : Boolean(plan.along(qubit.t)?.on);
+    return { v: qubit.v, p1: qubit.p1, time: qubit.t, trail, history, dots, on, held };
+  }
 }
 
 // --- a Bell test ---------------------------------------------------------------------------------------------------------------
@@ -3989,8 +4263,12 @@ const WAITING = 2;
  */
 class EraserRun {
   /** `turn` is the angle of the partner's polariser in degrees: 0 or 90 reads the path, 45 erases it. `phase` is in degrees. */
-  constructor({ separation = 0.4, coherence = 1, turn = 45, phase = 0 } = {}) {
+  constructor({ separation = 0.4, coherence = 1, turn = 45, phase = 0, later = false } = {}, { random = Math.random } = {}) {
     const { width, wavelength, distance, room, reach } = ERASER;
+    Object.assign(this, { later, random });
+    this.asked = 0; // how often dots already there have been sorted anew
+    this.every = 1; // each pair whose number this divides is remembered in `latest`, for a picture to show it one by one
+    this.points = Float64Array.from({ length: 401 }, (_, i) => (i / 200 - 1) * reach); // where the curves are worked out
     this.slits = qm.eraser.slits({ separation, width, wavelength, distance });
     this.coherence = coherence;
     this.x = new Float32Array(room);
@@ -4018,6 +4296,8 @@ class EraserRun {
     this.all = new Float64Array(ERASER.bins);
     this.sorted = [new Float64Array(ERASER.bins), new Float64Array(ERASER.bins)];
     this.n = 0;
+    this.t = 0;
+    this.latest = []; // { n, x, answer }, oldest first
     this.answered = [0, 0];
     this.sums = { all: 0, sorted: 0 }; // of cos(2πx/Λ − φ), and of the same times ±1 for the answer
   }
@@ -4042,19 +4322,22 @@ class EraserRun {
     return answer;
   }
   /** Fires pairs. With `later`, their partners are kept waiting, and no more fit once `room` of them are. */
-  fire(count, { later = false, random = Math.random } = {}) {
+  fire(count, { later = this.later, random = this.random } = {}) {
     for (let i = 0; i < count && !(later && this.kept === ERASER.room); i++) {
       let x;
       do x = ERASER.reach * (2 * random() - 1); while (random() * this.peak > this.slits.total(x));
       this.#land(x);
       const answer = later ? WAITING : this.#answer(x, random);
+      if (this.n % this.every === 0) this.latest = [...this.latest.slice(-1), { n: this.n, x, answer }];
       if (this.kept === ERASER.room) continue;
       this.x[this.kept] = x;
       this.answer[this.kept++] = answer;
     }
   }
   /** Measures every partner still waiting. */
-  measure(random = Math.random) {
+  measure(random = this.random) {
+    this.asked++;
+    this.latest = [];
     for (let i = 0; i < this.kept; i++) if (this.answer[i] === WAITING) this.answer[i] = this.#answer(this.x[i], random);
   }
   /** Asks something else from now on. Pairs already answered are spent, so they go; those still waiting stay where they landed. */
@@ -4069,6 +4352,22 @@ class EraserRun {
       this.#land(this.x[i]);
     }
     this.kept = kept;
+    this.asked++;
+    this.t = this.n;
+  }
+  /** Its clock counts pairs. */
+  advance(pairs) {
+    const from = Math.floor(this.t + 1e-6);
+    this.t += pairs;
+    this.fire(Math.floor(this.t + 1e-6) - from);
+  }
+  frame() {
+    const { x, answer, kept, asked, n, waiting, answered, all, sorted, latest, visibility, distinguishability, phase } = this;
+    const curves = this.curves(this.points, n - waiting);
+    return {
+      x, answer, kept, asked, n, waiting, answered, counts: [all, ...sorted], latest, visibility, distinguishability, phase,
+      full: waiting === ERASER.room, points: this.points, curves: [this.curves(this.points, n).all, curves.plus, curves.minus], contrast: this.contrast(),
+    };
   }
   /** The contrast of the fringes, measured from the dots: among the sorted ones, and in all of them together. Each with its error. */
   contrast() {
@@ -4100,8 +4399,13 @@ const OBJECTS = {
 /** Pairs sent one at a time: one of each to the object and the detector behind it, the other to a camera. */
 class GhostRun {
   /** `source` is entangled, classical or thermal, `plane` position or momentum, and `delta` how close a pair's two places are. */
-  constructor({ source = "entangled", plane = "position", object = "F", delta = 0.12 } = {}) {
+  constructor({ source = "entangled", plane = "position", object = "F", delta = 0.12 } = {}, { random = Math.random } = {}) {
     const { spread, reach, pixels } = GHOST;
+    this.random = random;
+    this.t = 0;
+    this.shown = 1; // each pair whose number this divides is remembered in `latest`, for a picture to show it one by one
+    this.latest = null; // { n, first, second, click }
+    this.clicked = -Infinity; // the number of the last pair that clicked
     this.pairs = qm.ghost[source]({ delta, spread });
     this.plane = plane;
     // In the far field a lens turns wavenumber into place, 2·delta·spread mm for each rad/mm: with that, entangled pairs make a beam
@@ -4155,13 +4459,25 @@ class GhostRun {
       click: this.object.some(([x0, x1, y0, y1]) => first[0] > x0 && first[0] < x1 && first[1] > y0 && first[1] < y1),
     };
   }
-  fire(count, random = Math.random) {
+  /** Its clock counts pairs. */
+  advance(pairs) {
+    this.t += pairs;
+    this.fire(Math.floor(this.t + 1e-6) - this.sent);
+  }
+  frame() {
+    const { sent, clicks, every, kept, object, latest, clicked, blur, genuine, byChance, pairs: { product } } = this;
+    const { counted, expected } = this.columns();
+    return { sent, clicks, every, kept, object, latest, clicked, blur, genuine, product, byChance, counted, expected, all: this.columns(every).counted };
+  }
+  fire(count, random = this.random) {
     const { reach, pixels } = GHOST;
     let last = null;
     for (let i = 0; i < count; i++) {
       last = this.#pair(random);
       this.sent++;
       this.clicks += last.click;
+      if (last.click) this.clicked = this.sent;
+      if (this.sent % this.shown === 0) this.latest = { n: this.sent, ...last };
       const [x, y] = last.second.map((v) => Math.floor(((v + reach) / (2 * reach)) * pixels));
       if (x < 0 || y < 0 || x >= pixels || y >= pixels) continue; // it misses the camera
       this.every[x * pixels + y]++;
@@ -4191,7 +4507,255 @@ function electron(nm = 1) {
   const u = qm.units.EV_NM_FS;
   return { time: (u.mE * nm * nm) / u.hbar, energy: (u.hbar * u.hbar) / (u.mE * nm * nm) };
 }
-return { Pass, averageT, TUNNEL, Tunnelling, SLITS, DoubleSlit, fringePhase, sampleRow, scenes, carpetState, returned, carpetTexture, CAT, CatState, atomicUnits, Atom, Qubit, sequence, rabiCurve, ramseyCurve, measure, BELL, BellRun, ERASER, WAITING, EraserRun, GHOST, OBJECTS, GhostRun, electron };
+return { Pass, averageT, TUNNEL, Tunnelling, SLITS, DoubleSlit, fringePhase, sampleRow, SCREEN, SlitRun, carpetState, CARPET, CarpetRun, returned, carpetTexture, CAT, CatState, CatRun, atomicUnits, Atom, STATES, AtomRun, Qubit, sequence, rabiCurve, ramseyCurve, measure, BLOCH, BlochRun, BELL, BellRun, ERASER, WAITING, EraserRun, GHOST, OBJECTS, GhostRun, electron };
+})();
+
+// demos/tunnelling.js
+const m_demos_tunnelling_js = (() => {
+// A wavepacket meets a wall, two walls or a pillar.
+
+const { STORY, choice, define, range } = m_demos_kit_define_js;
+const { percent } = m_demos_kit_draw_js;
+const { surface } = m_demos_kit_pictures_js;
+const { Pass, TUNNEL, Tunnelling, electron } = m_demos_sim_js;
+
+const { energy, time } = electron(1);
+const UNITS = ["Units", `ħ and the particle's mass are 1. For an electron with lengths in nanometres, one unit of energy is ${energy.toFixed(4)} eV and one unit of time is ${time.toFixed(2)} fs.`];
+const METHOD = ["Method", "This solves the time-dependent Schrödinger equation in two dimensions, by split-step Fourier evolution on about 65,000 points. Waves that reach the edge are absorbed and still counted."];
+const HEIGHT = ["Height and brightness", "Both follow |ψ|, not |ψ|², so that faint waves stay visible. Glass walls are drawn taller for a higher potential, but on their own scale. Floor lines are 10 units apart."];
+
+/** The corners of a box, for what must fit in a picture. */
+const box = (x0, x1, y0, y1, h0, h1 = h0) => [y0, y1].flatMap((y) => [[x0, y, 0], [x0, y, h0], [x1, y, 0], [x1, y, h1]]);
+const slab = (x0, x1, y0, y1, height) => ({ outline: [[x0, y0], [x1, y0], [x1, y1], [x0, y1]], height });
+
+/** The outline of something round. */
+const ring = ([x, y], r, n = 48) => Array.from({ length: n }, (_, i) => [x + r * Math.cos((2 * Math.PI * i) / n), y + r * Math.sin((2 * Math.PI * i) / n)]);
+
+const it_ = define({
+  name: "tunnelling",
+  title: "Tunnelling",
+  params: {
+    shape: choice("Obstacle", [["wall", "Wall"], ["double", "Two walls"], ["pillar", "Pillar"]], "wall"),
+    energy: range("Packet energy", [1.5, 9, 0.1], 4.5, { text: (v) => v.toFixed(1) }),
+    height: range("Wall height", [0, 16, 0.25], 6, { text: (v) => v.toFixed(2) }),
+    size: range((p) => (p.shape === "pillar" ? "Pillar radius" : "Wall thickness"), [0.2, 3, 0.05], 0.5, { text: (v) => v.toFixed(2) }),
+    angle: range("Angle", [0, 40, 1], 0, { text: (v) => `${Math.round(v)}°` }),
+  },
+  // The clock runs from 0 to 1 over one pass, and about the same distance is covered on screen each second, whatever the energy.
+  clock: { unit: "passes", end: 1, rest: 0.8, most: 0.03, pace: (p, run) => 5.2 / Math.sqrt(2 * p.energy) / run.scene.tEnd },
+  still: 0.38,
+  heavy: true,
+  simulate: (params) => new Pass(new Tunnelling(params)),
+  readings: ({ shares, expected }) => ({ ...shares, expected }),
+
+  pictures: {
+    stage: surface(({ frame, params }) => {
+      const { edges } = frame;
+      const tall = 0.8 + 0.45 * params.height;
+      const reach = TUNNEL.length[1] / 2;
+      return {
+        field: frame,
+        relief: 6,
+        gain: 2.2,
+        corners: (up) => box(-18, 18, -11, 11, 4.5 * up),
+        solids: params.height === 0
+          ? []
+          : params.shape === "pillar"
+            ? [{ outline: ring([0, 0], edges[1], 64), height: tall }]
+            : edges.flatMap((e, i) => (i % 2 ? [] : [slab(e, edges[i + 1], -reach, reach, tall)])),
+      };
+    }, {
+      label: "A wavepacket meets a wall. Its height is the size of ψ and its colour the phase. Arrow keys turn the view.",
+      flatLabel: "A wavepacket meets a wall, seen from above. Its brightness is the size of ψ and its colour the phase.",
+      flatNotice: "No WebGL 2 in this browser, so this is the view from above.",
+      above: true,
+      home: (aspect) => (aspect > 1 ? { yaw: -0.5, pitch: 0.6, above: 0 } : { yaw: -0.95, pitch: 0.72, above: -Math.PI / 2 }),
+    }),
+  },
+
+  tell: ({ shares, expected }, { shape, energy, height, angle }) => {
+    const pillar = shape === "pillar";
+    const forward = energy * Math.cos((angle * Math.PI) / 180) ** 2;
+    return {
+      story: height === 0
+        ? "With no wall there is nothing to tunnel through. The packet only spreads as it moves."
+        : pillar
+          ? "The wave splits round the pillar and the two halves interfere behind it, while rings spread out from the front."
+          : shape === "double"
+            ? "Two thin walls make a trap. At the right energy the waves inside build up, and the pair lets through more than you would expect from one wall after another."
+            : forward < height
+              ? "The packet has too little energy to climb the wall, so a classical particle would always bounce. Part of the wave gets through anyway."
+              : "The packet has enough energy to clear the wall, so a classical particle would never bounce. Part of the wave turns back anyway.",
+      figure: [percent(shares.beyond), pillar ? "past the pillar" : shape === "double" ? "through both walls" : "through the wall"],
+      bar: { value: shares.beyond, mark: expected },
+      rows: [
+        ["Closed form for this packet", expected === null ? null : percent(expected)],
+        ["Still inside", percent(shares.inside)],
+        ["In front", percent(shares.before)],
+      ],
+    };
+  },
+  words: [STORY, "In front of the wall, the incoming and reflected waves overlap and stand in ridges half a wavelength apart."],
+  notes: [UNITS, METHOD, HEIGHT, ["The closed-form figure", "It averages the exact transmission of a straight wall over the packet's spread of momentum. The simulation agrees to about half a percentage point."]],
+});
+return { default: it_, UNITS, METHOD, HEIGHT, box, slab, ring };
+})();
+
+// demos/slits.js
+const m_demos_slits_js = (() => {
+// The double slit, built up one detection at a time: on its own, and with a solenoid behind its wall whose field no electron ever enters.
+
+const { STORY, choice, define, range } = m_demos_kit_define_js;
+const { count, percent, polyline } = m_demos_kit_draw_js;
+const { canvas, surface } = m_demos_kit_pictures_js;
+const { SCREEN, SLITS, SlitRun } = m_demos_sim_js;
+const { HEIGHT, METHOD, UNITS, box, ring, slab } = m_demos_tunnelling_js;
+
+const { reach: REACH, tall: TALL, bins: BINS } = SCREEN;
+
+const two = (v) => v.toFixed(2);
+const wave = range("Wavelength", [1.1, 2.4, 0.05], 1.25, { text: two });
+const fired = (words, rates) => choice(words, rates.map((n) => [n, count(n)]), 1000);
+
+const DETECTIONS = ["Detections", "The screen is an absorbing layer. Each dot's position along it is drawn at random from the probability absorbed there. Its height on the screen means nothing and only keeps dots from overlapping, because the simulation has no third dimension. Most particles hit the wall and leave no dot."];
+
+/** What both have in common. `tube` says whether the coil is there. */
+const slits = (tube, { settings, ...more }) => define({
+  // A pass takes about nine seconds to watch, whatever the wavelength.
+  clock: { unit: "passes", step: 0.05, most: 0.03, whole: true, pace: (p, run) => (5.6 * p.wave) / (2 * Math.PI) / (run.period * run.scene.dt) },
+  still: 0.35,
+  print: 3.4, // by then there are dots
+  heavy: true,
+  simulate: (p, { random }) => {
+    const run = new SlitRun(settings(p), { rate: p.rate, random });
+    run.set = (now, changed) => {
+      run.rate = now.rate; // from the next pass on
+      return changed.every((k) => k === "rate");
+    };
+    return run;
+  },
+  readings: ({ hits, fired, fringe, shift, inTube }) => ({ hits, fired, fringe, ...(tube && { shift, inTube }) }),
+  again: { label: "Clear the screen", act: "clear", play: false },
+  pictures: {
+    stage: surface(({ frame, params }) => {
+      const [a, b] = SLITS.wall;
+      const solids = [];
+      let from = -REACH;
+      for (const [lo, hi] of [...frame.slits].sort((p, q) => p[0] - q[0])) {
+        solids.push(slab(a, b, from, lo, 5));
+        from = hi;
+      }
+      solids.push(slab(a, b, from, REACH, 5));
+      if (tube) {
+        const { at, radius, shield } = SLITS.tube;
+        solids.push({ outline: ring(at, shield), height: 7.5 });
+        solids.push({ outline: ring(at, radius), height: 9, light: 0.12 + 0.3 * Math.min(Math.abs(params.flux), 2) });
+      }
+      return {
+        field: frame, solids, dots: frame.dots,
+        screen: { x: SLITS.screen, y0: -REACH, y1: REACH, height: TALL },
+        relief: 5,
+        gain: 4,
+        corners: (up) => [...box(-15, 0, -REACH + 6, REACH - 6, (tube ? 5 : 2) * up), ...box(SLITS.screen, SLITS.screen, -REACH, REACH, TALL * up)],
+      };
+    }, {
+      cut: SLITS.screen,
+      above: true,
+      home: (aspect) => (aspect > 1 ? { yaw: -0.78, pitch: 0.5, above: 0 } : { yaw: -0.9, pitch: 0.62, above: -Math.PI / 2 }),
+      label: `A wavepacket passes two slits${tube ? " on either side of a shielded coil" : ""} and reaches an upright screen, where detections build up as dots. Arrow keys turn the view.`,
+      flatLabel: `A wavepacket passes two slits${tube ? " on either side of a shielded coil" : ""}, seen from above, and reaches a screen laid flat, where detections build up as dots.`,
+      flatNotice: "No WebGL 2 in this browser, so this is the view from above, with the detector screen laid flat.",
+    }),
+    chart: canvas(chart, {
+      label: `Dots counted along the screen, with the computed probability as a line${tube ? " and the same with no flux as a dashed line" : ""}`,
+    }),
+  },
+  ...more,
+});
+
+/** Bars for the dots counted, and as a line the chance they are drawn from, scaled to them. */
+function chart(c, { frame, theme, w, h }) {
+  const { grid, curve, bins, hits, without, finished } = frame;
+  const total = curve.reduce((s, v) => s + v, 0);
+  const scale = ((hits || 1) / Math.max(total, 1e-12)) * ((2 * REACH) / BINS / grid.dy);
+  const trace = (p) => {
+    const out = [];
+    for (let j = 0; j < grid.ny; j++) if (Math.abs(grid.y[j]) <= REACH) out.push([((grid.y[j] + REACH) / (2 * REACH)) * w, p[j] * scale]);
+    return out;
+  };
+  const line = trace(curve);
+  const other = without && finished ? trace(without) : [];
+  const top = Math.max(...bins, ...line.map((p) => p[1]), ...other.map((p) => p[1]), 1e-9) * 1.06;
+  const y = (v) => h - 1 - (v / top) * (h - 4);
+  const step = w / BINS;
+  c.fillStyle = theme.rule;
+  c.fillRect(0, h - 1, w, 1);
+  c.fillStyle = theme.bar;
+  bins.forEach((n, i) => c.fillRect(i * step + 0.5, y(n), step - 1, h - 1 - y(n)));
+  if (total < 1e-6) return;
+  const place = (points) => points.map(([x, v]) => [x, y(v)]);
+  if (other.length) polyline(c, place(other), theme.soft, 1.5, [4, 4]);
+  polyline(c, place(line), theme.strong, 2);
+}
+const dotted = ({ hits, fired, flying }) => [count(hits), `dots from ${count(fired)} fired${flying ? ", the latest still in flight" : ""}`];
+const key = ({ finished }) => `Bars count dots along the screen. The line is the probability they are drawn from${finished ? "" : ", still arriving"}.`;
+
+const doubleSlit = slits(false, {
+  name: "double-slit",
+  title: "Double slit",
+  settings: (p) => ({ open: p.open, separation: p.separation, width: p.width, k: (2 * Math.PI) / p.wave }),
+  params: {
+    open: choice("Slits open", [["both", "Both"], ["upper", "Far one"], ["lower", "Near one"]], "both"),
+    rate: fired("Particles fired each pass", [10, 100, 1000, 10000]),
+    separation: range("Slit separation", [3, 10, 0.25], 6, { text: two }),
+    width: range("Slit width", [0.5, 2.5, 0.1], 1.2, { text: (v) => v.toFixed(1) }),
+    wave,
+  },
+  words: ["Every dot is one particle, found at a random place with probability |ψ|². No dot shows a pattern. The fringes only appear as the dots pile up.", STORY],
+  tell: (frame, { open }) => ({
+    story: "Close one slit and the dark bands fill in.",
+    figure: dotted(frame),
+    key: key(frame),
+    rows: [["Fringe spacing, λD/d", open === "both" ? frame.fringe.toFixed(1) : "one slit, no fringes"]],
+  }),
+  notes: [UNITS, METHOD, HEIGHT, DETECTIONS],
+});
+
+const aharonovBohm = slits(true, {
+  name: "aharonov-bohm",
+  title: "Aharonov–Bohm effect",
+  tab: "Aharonov–Bohm",
+  settings: (p) => ({ flux: p.flux, separation: p.separation, k: (2 * Math.PI) / p.wave }),
+  params: {
+    flux: range("Flux in the coil", [0, 2, 0.05], 0.5, { text: (v) => `${v.toFixed(2)} h/e` }),
+    separation: range("Slit separation", [4, 10, 0.25], 6, { text: two }),
+    wave,
+    rate: fired("Electrons fired each pass", [100, 1000, 10000]),
+  },
+  words: ["A long coil stands inside the wall, between the slits, in a sleeve the electron cannot enter. All of its magnetic field is inside the coil. Where the electron goes there is none, and yet the flux moves the fringes.", STORY],
+  tell: (frame, { flux }) => ({
+    story: flux === 0
+      ? "With no current in the coil this is an ordinary double slit."
+      : flux % 1 === 0
+        ? "A whole number of flux quanta turns the two paths against each other by full circles, so the fringes are back where they were."
+        : flux % 1 === 0.5
+          ? "Half a flux quantum puts the two paths exactly out of step. Where the brightest band was, there is now a dark one."
+          : "The two paths pick up different phases as they pass the coil on either side, so the fringes slide along under the same envelope.",
+    figure: dotted(frame),
+    key: `${key(frame)} Dashed: the same with no flux.`,
+    rows: [
+      ["Phase between the paths, 2πΦe/h", `${Math.round(360 * flux) % 360}°`],
+      ["Fringe shift in the simulation", frame.finished ? `${Math.round(frame.shift ?? 0) % 360}°` : "after one pass"],
+      ["Chance of being in the field", frame.inTube < 1e-6 ? "less than 1 in a million" : percent(frame.inTube)],
+    ],
+  }),
+  notes: [
+    UNITS, METHOD, HEIGHT, DETECTIONS,
+    ["The coil", "The electron's vector potential is in the equation, and the flux is not put into the fringes by hand. The coil's field is uniform out to a radius of 0.5, inside a sleeve of radius 1.1. Both are drawn at the right width and an arbitrary height. Flux is in units of h/e, about 4.14 × 10⁻¹⁵ Wb."],
+    ["Colour and gauge", "The colour of ψ depends on the choice of gauge, here the symmetric one. Its brightness and the dots do not."],
+  ],
+});
+return { doubleSlit, aharonovBohm };
 })();
 
 // demos/bell.js
@@ -4265,7 +4829,7 @@ const it_ = define({
   ],
 });
 
-function draw(c, { frame, params, t, theme, w, h, still }) {
+function draw(c, { frame, params, t, theme, w, h, still, room }) {
   const { n, history, S, sigmaS, latest } = frame;
   const small = w < 620;
   const gutter = small ? 16 : Math.min(48, 0.04 * w);
@@ -4318,7 +4882,7 @@ function draw(c, { frame, params, t, theme, w, h, still }) {
 
   // S against the number of pairs, from 10 on a logarithmic scale.
   const top = beam + dial + 40;
-  const bottom = h - (still ? 34 : 84); // on a page there may be buttons under it
+  const bottom = h - 34 - room;
   const left = gutter + 34;
   const right = w - gutter - (small ? 4 : 120);
   const [low, high] = [0.8, 4.05];
@@ -4358,94 +4922,946 @@ function draw(c, { frame, params, t, theme, w, h, still }) {
 return { default: it_ };
 })();
 
-// demos/tunnelling.js
-const m_demos_tunnelling_js = (() => {
-// A wavepacket meets a wall, two walls or a pillar.
+// demos/bloch.js
+const m_demos_bloch_js = (() => {
+// A qubit on the Bloch sphere, driven by hand or through the two textbook pulse sequences.
 
+const { css, phaseColour } = m_demos_kit_colour_js;
 const { STORY, choice, define, range } = m_demos_kit_define_js;
-const { percent } = m_demos_kit_draw_js;
-const { surface } = m_demos_kit_pictures_js;
-const { Pass, TUNNEL, Tunnelling, electron } = m_demos_sim_js;
+const { SERIF, disc, percent, pixels, polyline, signed } = m_demos_kit_draw_js;
+const { canvas } = m_demos_kit_pictures_js;
+const { BLOCH, BlochRun, rabiCurve, ramseyCurve, sequence } = m_demos_sim_js;
 
-const { energy, time } = electron(1);
-const UNITS = ["Units", `ħ and the particle's mass are 1. For an electron with lengths in nanometres, one unit of energy is ${energy.toFixed(4)} eV and one unit of time is ${time.toFixed(2)} fs.`];
-const METHOD = ["Method", "This solves the time-dependent Schrödinger equation in two dimensions, by split-step Fourier evolution on about 65,000 points. Waves that reach the edge are absorbed and still counted."];
-const HEIGHT = ["Height and brightness", "Both follow |ψ|, not |ψ|², so that faint waves stay visible. Glass walls are drawn taller for a higher potential, but on their own scale. Floor lines are 10 units apart."];
+const SPAN = 1.5; // MHz of detuning either side in the Ramsey chart
+const POLE = 0.02; // nearer the axis than this, there is no phase to speak of
+const flat = (v) => Math.hypot(v[0], v[1]);
 
-/** The corners of a box, for what must fit in a picture. */
-const box = (x0, x1, y0, y1, h0, h1 = h0) => [y0, y1].flatMap((y) => [[x0, y, 0], [x0, y, h0], [x1, y, 0], [x1, y, h1]]);
-const slab = (x0, x1, y0, y1, height) => ({ outline: [[x0, y0], [x1, y0], [x1, y1], [x0, y1]], height });
-
-const round = (r, n = 64) => Array.from({ length: n }, (_, i) => [r * Math.cos((2 * Math.PI * i) / n), r * Math.sin((2 * Math.PI * i) / n)]);
+const STORIES = {
+  hand: "Hold a button to shine the drive on the qubit, and let go to leave it alone. With some detuning it keeps turning about the poles while it waits. Try to land it on state 1.",
+  rabi: "A steady drive walks the state from 0 to 1 and back. Detune the drive and the circle tilts, so it turns faster and no longer reaches 1.",
+  ramsey: "A quarter turn, a wait, and another quarter turn. The wait turns any detuning into an angle, and the second pulse turns that angle into a probability. This is how atomic clocks are read.",
+};
+const KEYS = {
+  hand: "How likely state 1 has been over the last few microseconds.",
+  rabi: "Line: closed form. Bold: this run.",
+  ramsey: `Line: closed form against detuning. Dots: runs measured ${BLOCH.shots} times each. Drag the detuning to take more.`,
+};
+const byHand = (p) => p.mode === "hand";
+const drive = (axis, phase) => ({ label: `Hold: drive about ${axis}`, hold: ["drive", phase], release: ["drive", null], when: byHand });
 
 const it_ = define({
-  name: "tunnelling",
-  title: "Tunnelling",
+  name: "bloch",
+  title: "Bloch sphere",
   params: {
-    shape: choice("Obstacle", [["wall", "Wall"], ["double", "Two walls"], ["pillar", "Pillar"]], "wall"),
-    energy: range("Packet energy", [1.5, 9, 0.1], 4.5, { text: (v) => v.toFixed(1) }),
-    height: range("Wall height", [0, 16, 0.25], 6, { text: (v) => v.toFixed(2) }),
-    size: range((p) => (p.shape === "pillar" ? "Pillar radius" : "Wall thickness"), [0.2, 3, 0.05], 0.5, { text: (v) => v.toFixed(2) }),
-    angle: range("Angle", [0, 40, 1], 0, { text: (v) => `${Math.round(v)}°` }),
+    mode: choice("Pulses", [["rabi", "Rabi"], ["ramsey", "Ramsey"], ["hand", "By hand"]], "rabi"),
+    rabi: range("Strength of the drive", [0.25, 2, 0.05], 1, { text: (v) => `${v.toFixed(2)} MHz` }),
+    detuning: range("Detuning", [-1.5, 1.5, 0.05], 0.4, { text: (v) => `${signed(v, 2)} MHz` }),
+    wait: range("Wait between the pulses", [0.5, 4, 0.1], 2, { text: (v) => `${v.toFixed(1)} µs`, off: (p) => p.mode !== "ramsey" }),
   },
-  // The clock runs from 0 to 1 over one pass, and about the same distance is covered on screen each second, whatever the energy.
-  clock: { unit: "passes", end: 1, rest: 0.8, most: 0.03, pace: (p, run) => 5.2 / Math.sqrt(2 * p.energy) / run.scene.tEnd },
-  still: 0.38,
-  heavy: true,
-  simulate: (params) => new Pass(new Tunnelling(params)),
-  readings: ({ shares, expected }) => ({ ...shares, expected }),
+  clock: { unit: "µs", step: 0.1, pace: () => 0.45 },
+  still: (p) => (byHand(p) ? 0 : 0.6 * sequence(p.mode, { ...p, window: BLOCH.window }).total),
+  simulate: (params, more) => new BlochRun(params, more),
+  readings: ({ v, p1, time }) => ({ x: v[0], y: v[1], z: v[2], p1, time }),
+  again: { act: "again" },
+  buttons: [drive("x", 0), drive("y", Math.PI / 2)],
+  pictures: {
+    stage: canvas(draw, {
+      home: () => ({ yaw: 2.6, pitch: 0.32 }),
+      low: -1.2,
+      high: 1.2,
+      label: "The Bloch sphere of a qubit, with its state as an arrow and the path it has taken. Arrow keys turn the view.",
+    }),
+    chart: canvas(chart, { label: "The chance of finding state 1, against time or against detuning" }),
+  },
+  words: ["Every pure state of a qubit is a point on this ball. State 0 is at the top, state 1 at the bottom, and equal superpositions of the two run round the middle, where the colour is the phase between them.", STORY],
+  tell: ({ v, p1, time }, { mode }) => ({
+    story: STORIES[mode],
+    key: KEYS[mode],
+    figure: [percent(p1), "chance of finding state 1"],
+    rows: [
+      ["Phase between the two states", flat(v) < POLE ? "none at a pole" : `${Math.round(((Math.atan2(v[1], v[0]) * 180) / Math.PI + 360) % 360)}°`],
+      ["Time in the pulse sequence", `${time.toFixed(2)} µs`],
+    ],
+  }),
+  notes: [
+    ["The model", "An ideal qubit in the frame that turns with the drive, so nothing here decoheres. Every step is an exact rotation."],
+    ["Units", "Frequencies are ordinary ones, not angular, and a microsecond takes about 2.2 seconds."],
+    ["The dots", "Dots in the Ramsey chart are simulated measurements: 100 random outcomes each, drawn from the computed probability."],
+  ],
+});
 
+/** The ball itself, shaded for one view: hue is the angle round the equator, which is the phase between the two states. */
+function ball(size, { right, up, back }, theme) {
+  const light = [-0.4, 0.62, 0.67];
+  const dark = theme.name === "dark";
+  const encode = (v) => 255 * (v <= 0.0031308 ? 12.92 * v : 1.055 * Math.min(v, 1) ** (1 / 2.4) - 0.055);
+  const paper = dark ? 0 : 255;
+  return (out) => {
+    for (let j = 0, q = 0; j < size; j++) {
+      for (let i = 0; i < size; i++, q += 4) {
+        out[q] = out[q + 1] = out[q + 2] = paper;
+        out[q + 3] = 255;
+        const a = (2 * i + 1) / size - 1;
+        const b = 1 - (2 * j + 1) / size;
+        const r2 = a * a + b * b;
+        if (r2 >= 1) continue;
+        const d = Math.sqrt(1 - r2);
+        const n = [0, 1, 2].map((k) => a * right[k] + b * up[k] + d * back[k]);
+        const round = n[0] * n[0] + n[1] * n[1]; // sin²θ: a pole has no phase, so it has no colour
+        const lit = Math.max(a * light[0] + b * light[1] + d * light[2], 0);
+        const edge = Math.min(1, (1 - Math.sqrt(r2)) * size * 0.5);
+        phaseColour(n[0], n[1]).forEach((v, k) => {
+          const colour = v * round + 0.5 * (1 - round);
+          const shade = dark ? (0.05 + 0.16 * lit + 0.34 * (1 - d) ** 2) * colour : 1 - (0.16 + 0.3 * (1 - lit) + 0.3 * (1 - d) ** 2) * (1 - 0.8 * colour);
+          out[q + k] = paper + (encode(shade) - paper) * edge;
+        });
+      }
+    }
+  };
+}
+
+function draw(c, state) {
+  const { frame: { v, trail, on, held }, params, angle: { yaw, pitch }, theme, w, h, keep, room } = state;
+  c.textBaseline = "middle";
+  const [cy, sy, cp, sp] = [Math.cos(yaw), Math.sin(yaw), Math.cos(pitch), Math.sin(pitch)];
+  const frame = { right: [cy, sy, 0], up: [-sy * sp, cy * sp, cp], back: [sy * cp, -cy * cp, sp] };
+  const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  // Buttons run under the ball, on a narrow screen in more than one row.
+  const [share, middle] = !room ? [0.42, 0.5] : w >= 620 ? [0.37, 0.475] : byHand(params) ? [0.26, 0.33] : [0.33, 0.43];
+  const radius = Math.min(w * 0.36, h * share);
+  const [x0, y0] = [w / 2, h * middle];
+  const put = (p) => [x0 + radius * dot(p, frame.right), y0 - radius * dot(p, frame.up)];
+  const near = (p) => dot(p, frame.back) >= 0;
+
+  const size = Math.round(Math.min(2 * radius, 300));
+  pixels(c, { width: size, height: size, at: [x0 - radius, y0 - radius, 2 * radius, 2 * radius], keep, key: [yaw, pitch, size, theme.name].join(), fill: ball(size, frame, theme) });
+
+  // Circles: the far half faint, the near half clear.
+  const circle = (f) => {
+    let side = near(f(0));
+    let points = [put(f(0))];
+    for (let i = 1; i <= 96; i++) {
+      const p = f((i * Math.PI) / 48);
+      points.push(put(p));
+      if (near(p) !== side || i === 96) {
+        polyline(c, points, theme.veil(side ? 0.32 : 0.1), 1);
+        points = [put(p)];
+        side = near(p);
+      }
+    }
+  };
+  circle((a) => [Math.cos(a), Math.sin(a), 0]);
+  circle((a) => [Math.cos(a), 0, Math.sin(a)]);
+  circle((a) => [0, Math.cos(a), Math.sin(a)]);
+  c.textAlign = "center";
+  c.font = `17px ${SERIF}`;
+  for (const [text, p, gap] of [["|0⟩", [0, 0, 1], 1.13], ["|1⟩", [0, 0, -1], 1.13], ["x", [1, 0, 0], 1.16], ["y", [0, 1, 0], 1.16]]) {
+    c.fillStyle = near(p) ? theme.ink : theme.bar;
+    c.fillText(text, ...put(p.map((q) => q * gap)));
+  }
+
+  // The axis the state turns about, which tilts while the drive is on.
+  const omega = on ? params.rabi : 0;
+  const speed = Math.hypot(omega, params.detuning);
+  if (speed > 0) {
+    const phase = held ?? 0;
+    const axis = [omega * Math.cos(phase), omega * Math.sin(phase), params.detuning].map((q) => q / speed);
+    polyline(c, [put(axis.map((q) => -q)), put(axis)], theme.veil(0.5), 1.5, [6, 6]);
+  }
+  for (let i = 1; i < trail.length; i++) {
+    const [a, b] = [trail[i - 1], trail[i]];
+    c.globalAlpha = (near(b) ? 1 : 0.35) * (1 - (trail.length - i) / BLOCH.trail) ** 1.5;
+    polyline(c, [put(a), put(b)], css(phaseColour(b[0], b[1])), b[3] ? 3 : 2);
+  }
+  c.globalAlpha = 1;
+  const tip = put(v);
+  polyline(c, [[x0, y0], tip], theme.strong, 3);
+  disc(c, ...tip, 9, flat(v) < POLE ? theme.strong : css(phaseColour(v[0], v[1])), theme.strong, 2);
+}
+
+function chart(c, { frame: { time, history, dots }, params, theme, w, h }) {
+  const y = (p) => h - 3 - p * (h - 8);
+  polyline(c, [[0, y(0)], [w, y(0)]], theme.rule, 1);
+  const curve = (f) => Array.from({ length: 401 }, (_, i) => [(i / 400) * w, y(f(i / 400))]);
+  if (params.mode === "ramsey") {
+    const x = (d) => ((d + SPAN) / (2 * SPAN)) * w;
+    for (const [d, p] of dots) disc(c, x(d), y(p), 3, theme.bar);
+    polyline(c, curve((s) => ramseyCurve(params, (2 * s - 1) * SPAN)), theme.strong, 2);
+    polyline(c, [[x(params.detuning), 0], [x(params.detuning), h]], theme.veil(0.45), 1);
+    return;
+  }
+  const from = byHand(params) ? Math.max(0, time - BLOCH.window) : 0;
+  if (!byHand(params)) polyline(c, curve((s) => rabiCurve(params, s * BLOCH.window)), theme.soft, 1.5);
+  polyline(c, history.filter(([t]) => t >= from).map(([t, p]) => [((t - from) / BLOCH.window) * w, y(p)]), theme.strong, byHand(params) ? 2 : 3.5);
+}
+return { default: it_ };
+})();
+
+// demos/carpet.js
+const m_demos_carpet_js = (() => {
+// A quantum carpet: a particle in a box, with position along one axis and time along the other.
+
+const { choice, define, range } = m_demos_kit_define_js;
+const { css, phaseColour } = m_demos_kit_colour_js;
+const { SERIF, percent, pixels, polyline } = m_demos_kit_draw_js;
+const { canvas } = m_demos_kit_pictures_js;
+const { paint } = m_demos_kit_plain_js;
+const { looks } = m_demos_kit_surface_js;
+const { CARPET, CarpetRun } = m_demos_sim_js;
+const { UNITS } = m_demos_tunnelling_js;
+
+const GAIN = 0.38;
+const FINE = 512; // pixels across the box; ψ is worked out at half as many places and is smooth between them
+const MARKS = { 1: ["0", "¼ T", "½ T", "¾ T", "T"], 0.5: ["0", "⅛ T", "¼ T", "⅜ T", "½ T"], 0.125: ["0", "T/16", "⅛ T"] };
+const flat = (p) => p.start === "flat";
+
+const it_ = define({
+  name: "carpet",
+  title: "Quantum carpet",
+  shape: "weave",
+  bare: true, // the picture fills its place to the edges, so its button goes with the figures
+  params: {
+    start: choice("Start as", [["packet", "A packet"], ["flat", "A flat wave"]], "packet"),
+    window: choice("Show", [[1, "All of T"], [0.5, "Half"], [0.125, "An eighth"]], 1),
+    colour: choice("Colour by", [["phase", "Phase"], ["density", "Density only"]], "phase", { look: true }),
+    place: range("Starting place", [0.15, 0.85, 0.01], 0.3, { text: (v) => v.toFixed(2), off: flat }),
+    width: range("Packet width", [0.015, 0.1, 0.005], 0.025, { text: (v) => v.toFixed(3), off: flat }),
+    push: range("Push", [0, 20, 1], 0, { text: (v) => `${Math.round(v)} πħ/L`, off: flat }),
+  },
+  clock: { unit: "T, the revival period", rest: 0, pace: (p) => p.window / 28 },
+  still: (p) => p.window / 4,
+  scrub: { step: 0.0005, text: (t) => `${t.toFixed(3)} T` },
+  simulate: (params) => new CarpetRun(params),
+  readings: ({ back, levels }) => ({ back, levels }),
+  pictures: { stage: canvas(draw, {
+    label: "Space and time map of the wavefunction in a box, with the probability density at the chosen time beside it",
+    touch: (x, y, state) => {
+      const { map: [left, top, wide, tall], upright } = place(state);
+      if (x < left || y < top || x > left + wide || y > top + tall) return null;
+      return state.end * (upright ? (y - top) / tall : (x - left) / wide);
+    },
+  }) },
+  words: [
+    "A particle is released inside a box with hard walls. One axis is position and the other is time, so the whole history lies flat. The packet spreads, breaks into smaller copies of itself, and comes back whole.",
+    "Energies in a box go as n², so every phase realigns after one revival period T. Halfway there, the packet stands mirrored on the other side.",
+  ],
+  tell: ({ back, levels }) => ({ figure: [percent(back), "overlap with the start"], rows: [["Energy levels in the sum", String(levels)]] }),
+  notes: [
+    UNITS,
+    ["Method", "A sum of exact energy states, up to 100 of them, with the average energy's phase taken out. A flat start would need infinitely many, so its sharpest edges are rounded."],
+  ],
+});
+
+/** Time runs across, or down where the picture is taller than wide. The density stands along the same edge as position. */
+function place({ w, h }) {
+  const upright = h > w;
+  const gutter = Math.min(Math.max(16, 0.04 * w), 48);
+  const inner = w - 2 * gutter;
+  if (upright) return { upright, strip: [gutter, 0, inner - 34, 96], map: [gutter, 96, inner - 34, h - 96] };
+  const strip = Math.max(Math.min(90, inner / 4), 0.15 * inner);
+  return { upright, strip: [gutter, 0, strip, h - 30], map: [gutter + strip, 0, inner - strip, h - 30] };
+}
+
+/** The map's values at every pixel, with time along the longer side of the picture. */
+function weave(map, upright) {
+  const { columns, rows } = CARPET;
+  const out = new Float32Array(2 * FINE * rows);
+  const weights = Array.from({ length: FINE }, (_, i) => {
+    const x = ((i + 0.5) * columns) / FINE - 0.5;
+    const t = x - Math.floor(x);
+    return [Math.floor(x) - 1, ((-0.5 * t + 1) * t - 0.5) * t, (1.5 * t - 2.5) * t * t + 1, ((-1.5 * t + 2) * t + 0.5) * t, (0.5 * t - 0.5) * t * t];
+  });
+  for (let r = 0; r < rows; r++) {
+    for (let i = 0; i < FINE; i++) {
+      const [first, ...four] = weights[i];
+      let re = 0;
+      let im = 0;
+      for (let k = 0; k < 4; k++) {
+        const q = 2 * (r * columns + Math.min(Math.max(first + k, 0), columns - 1));
+        re += four[k] * map[q];
+        im += four[k] * map[q + 1];
+      }
+      const to = 2 * (upright ? r * FINE + i : (FINE - 1 - i) * rows + r);
+      out[to] = re;
+      out[to + 1] = im;
+    }
+  }
+  return out;
+}
+
+const names = new WeakMap(); // so that a map can be told from the next by a short key
+let named = 0;
+const nameOf = (map) => names.get(map) ?? (names.set(map, ++named), named);
+
+function draw(c, state) {
+  const { frame: { map, now, window }, params, t, theme, keep } = state;
+  const { upright, strip, map: at } = place(state);
+  const phase = params.colour === "phase";
+  const [width, height] = upright ? [FINE, CARPET.rows] : [CARPET.rows, FINE];
+  pixels(c, {
+    width, height, at, keep: (keep.map ??= {}), key: [nameOf(map), upright, phase, theme.name].join(),
+    fill: (out) => paint(weave(map, upright), out, { gain: GAIN, size: (v) => v, phase, look: looks[theme.name] }),
+  });
+
+  // |Ψ|² at the chosen time, along the same edge of the carpet that position runs along.
+  const n = CARPET.now;
+  const [long, deep] = upright ? [strip[2] / n, strip[3]] : [strip[3] / n, strip[2]];
+  for (let i = 0; i < n; i++) {
+    const [re, im] = [now[2 * i], now[2 * i + 1]];
+    const reach = deep * (1 - Math.exp(-0.16 * (re * re + im * im))) * 0.97;
+    c.fillStyle = phase ? css(phaseColour(re, im)) : theme.ink;
+    if (upright) c.fillRect(strip[0] + i * long, strip[1] + deep - reach, long + 0.6, reach);
+    else c.fillRect(strip[0] + deep - reach, strip[3] - (i + 1) * long, reach, long + 0.6);
+  }
+  const [x, y, wide, tall] = at;
+  const share = Math.min(t / window, 1);
+  const line = upright ? [[x, y + share * tall], [x + wide, y + share * tall]] : [[x + share * wide, y], [x + share * wide, y + tall]];
+  polyline(c, line, theme.paper, 4);
+  polyline(c, line, theme.strong, 2);
+
+  c.font = `15px ${SERIF}`;
+  c.fillStyle = theme.soft;
+  c.textBaseline = "middle";
+  const marks = MARKS[window] ?? ["0", `${window.toFixed(2)} T`];
+  marks.forEach((text, i) => {
+    const s = i / (marks.length - 1);
+    const end = i === 0 ? "left" : i === marks.length - 1 ? "right" : "center";
+    c.textAlign = upright ? "left" : end;
+    if (upright) c.fillText(text, x + wide + 8, y + s * tall + { left: 8, right: -8, center: 0 }[end]);
+    else c.fillText(text, x + s * wide, y + tall + 17);
+  });
+}
+return { default: it_ };
+})();
+
+// demos/cat.js
+const m_demos_cat_js = (() => {
+// A cat state in phase space: its Wigner function as a surface that sinks below the floor where it is negative.
+
+const { choice, define, range } = m_demos_kit_define_js;
+const { percent, polyline } = m_demos_kit_draw_js;
+const { canvas, surface } = m_demos_kit_pictures_js;
+const { CAT, CatRun } = m_demos_sim_js;
+const { ring } = m_demos_tunnelling_js;
+
+const RELIEF = 4.2;
+const turns = (v) => (v === Infinity ? "never" : `${v < 10 ? v.toFixed(2) : Math.round(v)} turns`);
+
+const it_ = define({
+  name: "cat",
+  title: "A cat state fading",
+  tab: "Cat state",
+  params: {
+    alpha: range("Distance between the two places", [0.8, 3, 0.1], 2.4, { text: (v) => `${(2 * Math.SQRT2 * v).toFixed(1)} x₀` }),
+    loss: range("Energy lost each turn", [0, 30, 1], 4, { text: (v) => `${Math.round(v)}%` }),
+    phase: choice("Phase between them", [[0, "0°"], [90, "90°"], [180, "180°"]], 0),
+    watch: choice("Watch", [["still", "Standing still"], ["riding", "Riding along"]], "still"),
+  },
+  clock: { unit: "turns", end: CAT.turns, rest: 1.5, step: 0.125, pace: () => 1 / 6.5 },
+  still: 0.12,
+  scrub: { step: 0.005, text: (t) => `${t.toFixed(2)} turns` },
+  simulate: (params) => new CatRun(params),
+  readings: ({ coherence, energy, lowest, purity }) => ({ coherence, energy, lowest, purity }),
   pictures: {
     stage: surface(({ frame, params }) => {
-      const { edges } = frame;
-      const tall = 0.8 + 0.45 * params.height;
-      const reach = TUNNEL.length[1] / 2;
+      // The state goes round in a disc, so that is what has to fit.
+      const edge = Math.SQRT2 * params.alpha + 2;
       return {
         field: frame,
-        relief: 6,
-        gain: 2.2,
-        corners: (up) => box(-18, 18, -11, 11, 4.5 * up),
-        solids: params.height === 0
-          ? []
-          : params.shape === "pillar"
-            ? [{ outline: round(edges[1]), height: tall }]
-            : edges.flatMap((e, i) => (i % 2 ? [] : [slab(e, edges[i + 1], -reach, reach, tall)])),
+        relief: RELIEF,
+        gain: 4,
+        corners: (up) => [...ring([0, 0], edge, 24).map((p) => [...p, 0]), [0, 0, RELIEF * up]],
+        pins: [{ text: "x", at: [edge, 0, 0] }, { text: "p", at: [0, edge, 0] }],
       };
     }, {
-      label: "A wavepacket meets a wall. Its height is the size of ψ and its colour the phase. Arrow keys turn the view.",
-      flatLabel: "A wavepacket meets a wall, seen from above. Its brightness is the size of ψ and its colour the phase.",
-      flatNotice: "No WebGL 2 in this browser, so this is the view from above.",
+      lines: 2,
+      signed: true,
       above: true,
-      home: (aspect) => (aspect > 1 ? { yaw: -0.5, pitch: 0.6, above: 0 } : { yaw: -0.95, pitch: 0.72, above: -Math.PI / 2 }),
+      home: () => ({ yaw: -0.5, pitch: 0.72, above: 0 }),
+      label: "The Wigner function of a cat state over position and momentum: two hills, and between them ripples that dip below zero. Arrow keys turn the view.",
+      flatLabel: "The Wigner function of a cat state over position and momentum, seen from above: two bright patches, and between them stripes of alternating sign.",
+      flatNotice: "No WebGL 2 in this browser, so this is the view from above.",
     }),
+    chart: canvas((c, { frame: { density }, theme, w, h }) => {
+      const points = Array.from(density, (v, i) => [(i / (density.length - 1)) * w, h - 1 - (v / 1.16) * (h - 4)]);
+      c.beginPath();
+      c.moveTo(0, h);
+      for (const [x, y] of points) c.lineTo(x, y);
+      c.lineTo(w, h);
+      c.fillStyle = theme.line;
+      c.fill();
+      polyline(c, points, theme.strong, 2);
+    }, { label: "The probability density of position at this moment" }),
   },
+  words: [
+    "An oscillator is in two places at once. Its Wigner function is the nearest thing to a map of position and momentum together: two hills for the two places, and ripples between them that dip below zero, which no ordinary probability can do.",
+    "Leaking a little energy hardly moves the hills, but it wipes out the ripples. The further apart the two places are, the faster they go. What is left is an ordinary either-or.",
+  ],
+  tell: ({ coherence, energy, lowest, halves }) => ({
+    figure: [percent(coherence), "of the interference left"],
+    key: "Where the oscillator would be found now: the map added up along p. It shows fringes each time the two hills line up.",
+    rows: [
+      ["Energy above the ground state left", percent(energy)],
+      ["Half the interference is gone in", halves ? turns(halves.interference) : "never, with no loss"],
+      ["Half the energy is gone in", halves ? turns(halves.energy) : "never, with no loss"],
+      ["Lowest point, where −1 is the limit", lowest > -5e-4 ? "nowhere negative" : `−${Math.abs(lowest).toFixed(2)}`],
+    ],
+  }),
+  notes: [
+    ["The model", "A harmonic oscillator that loses quanta one at a time to surroundings at zero temperature, as light leaks from a cavity, solved in closed form. Other surroundings, warm ones for example, would wash the ripples out at other rates."],
+    ["The picture", "Height is πħW. W is a real number, so its phase is 0 where it is positive and π where it is negative, and it takes those two colours."],
+    ["Units", "Lengths are in x₀ = √(ħ/mω) and momenta in ħ/x₀, so the ground state is a round hill. Floor lines are 2 units apart. A turn is one period of the oscillator."],
+  ],
+});
+return { default: it_ };
+})();
 
-  tell: ({ shares, expected }, { shape, energy, height, angle }) => {
-    const pillar = shape === "pillar";
-    const forward = energy * Math.cos((angle * Math.PI) / 180) ** 2;
+// demos/eraser.js
+const m_demos_eraser_js = (() => {
+// A quantum eraser, one simulated pair at a time: every signal photon on the screen, and below it the same dots sorted by what
+// their partners answered. The colour of a sorted dot is the phase between the two paths that its partner's answer picks out, and it
+// fades to grey where the answer says nothing about the phase.
+
+const { css, phaseColour } = m_demos_kit_colour_js;
+const { STORY, choice, define, range } = m_demos_kit_define_js;
+const { count, disc, glow, polyline, signed } = m_demos_kit_draw_js;
+const { canvas } = m_demos_kit_pictures_js;
+const { ERASER, EraserRun, WAITING } = m_demos_sim_js;
+
+const FLIGHT = 0.7; // seconds a drawn pair takes
+const APART = 0.95; // seconds from one drawn pair to the next
+const DOTS = 12000; // pairs drawn as dots; the rest are only counted
+
+const reads = (turn) => turn === 0 || turn === 90;
+const later = (p) => p.when === "later";
+const setPace = (run, { rate }) => Object.assign(run, { every: Math.max(1, Math.ceil(rate * APART)) });
+
+const it_ = define({
+  name: "eraser",
+  title: "Quantum eraser",
+  shape: "tall",
+  params: {
+    turn: range("Partner's polariser", [0, 90, 1], 45, { text: (v) => `${Math.round(v)}°, ${reads(v) ? "reads the path" : v === 45 ? "erases the path" : "a bit of each"}` }),
+    when: choice("Measure the partner", [["now", "At once"], ["later", "Later, when I say"]], "now"),
+    rate: choice("Pairs each second", [[3, "3"], [200, "200"], [5000, "5,000"]], 200),
+    phase: range("Phase the partner is asked about", [0, 360, 5], 0, { text: (v) => `${Math.round(v)}°` }),
+    coherence: range("Entanglement of the pair", [0, 100, 1], 100, { text: (v) => `${Math.round(v)}%` }),
+    separation: range("Slit separation", [0.25, 0.6, 0.01], 0.4, { text: (v) => `${v.toFixed(2)} mm` }),
+  },
+  clock: { unit: "pairs", step: 1, pace: (p) => p.rate },
+  still: 3000,
+  simulate: (p, { random }) => {
+    const run = new EraserRun({ ...p, coherence: p.coherence / 100, later: later(p) }, { random });
+    run.set = (now, changed) => {
+      setPace(run, now);
+      const asked = changed.filter((k) => k !== "rate");
+      // Another question: the dots whose partners wait stay where they are. Pairs already answered are spent, so it is a new count.
+      if (asked.some((k) => k !== "turn" && k !== "phase") || (asked.length && !later(now))) return false;
+      if (asked.length) run.ask(now.turn, now.phase);
+      return true;
+    };
+    return setPace(run, p);
+  },
+  readings: ({ n, waiting, visibility, distinguishability, contrast }) => ({ n, waiting, visibility, distinguishability, sorted: contrast.sorted.value, all: contrast.all.value }),
+  buttons: [{ label: "Measure the partners", act: "measure", when: later, off: ({ waiting }) => waiting === 0 }],
+  pictures: {
+    stage: canvas(draw, {
+      label: "Dots of signal photons along a screen behind two slits. All of them together make one wide band. Sorted by their partners' answers, the same dots make two piles, with fringes in one where the other has gaps.",
+    }),
+    chart: canvas(bound, { label: "Fringe contrast against how well the partner's answer names the slit, with the quarter circle they cannot pass" }),
+  },
+  words: [
+    "Photons are made in pairs. One of each pair, the signal, passes two slits and lands on the screen. Its partner's polarisation holds a record of the slit, and with that record in existence the screen shows no fringes.",
+    STORY,
+    "The top row looks the same whatever you ask the partners, early or late, so nothing is sent to the screen or back in time.",
+  ],
+  tell: ({ n, waiting, full, contrast: { sorted, all }, visibility, distinguishability }, p) => {
+    const share = (v) => `${signed(Math.abs(v) < 0.0005 ? 0 : 100 * v, 1)}%`;
+    const enough = n - waiting >= 50;
     return {
-      story: height === 0
-        ? "With no wall there is nothing to tunnel through. The packet only spreads as it moves."
-        : pillar
-          ? "The wave splits round the pillar and the two halves interfere behind it, while rings spread out from the front."
-          : shape === "double"
-            ? "Two thin walls make a trap. At the right energy the waves inside build up, and the pair lets through more than you would expect from one wall after another."
-            : forward < height
-              ? "The packet has too little energy to climb the wall, so a classical particle would always bounce. Part of the wave gets through anyway."
-              : "The packet has enough energy to clear the wall, so a classical particle would never bounce. Part of the wave turns back anyway.",
-      figure: [percent(shares.beyond), pillar ? "past the pillar" : shape === "double" ? "through both walls" : "through the wall"],
-      bar: { value: shares.beyond, mark: expected },
+      story: p.coherence === 0
+        ? "These pairs share the path and nothing more, like two copies of one note. You can read a copy, but no question put to it brings fringes back."
+        : later(p)
+          ? "The dots are already on the screen while their partners wait. Pick a polariser angle, then measure the partners. No dot moves. Your choice only decides how they sort."
+          : reads(p.turn)
+            ? "At this angle the partner's answer names the slit, and neither pile of dots has fringes."
+            : p.turn === 45
+              ? "At this angle the partner's answer says nothing about the slit, only about the phase between the two paths. Sorted by it, the same dots make fringes in one pile and the opposite fringes in the other."
+              : "At this angle the answer says a little about the slit and a little about the phase. The surer the slit, the fainter the fringes.",
+      figure: [enough ? `${Math.round(100 * Math.min(Math.max(sorted.value, 0), 1))}%` : "–", `fringe contrast in the sorted dots${enough ? ` ± ${(100 * sorted.error).toFixed(1)}%` : ""}`],
+      key: "V is the fringe contrast and D is how well the answer names the slit. No setting gets past the arc. Ring: computed. Dot: measured.",
       rows: [
-        ["Closed form for this packet", expected === null ? null : percent(expected)],
-        ["Still inside", percent(shares.inside)],
-        ["In front", percent(shares.before)],
+        ["Contrast in all the dots together", n >= 50 ? `${share(all.value)} ± ${(100 * all.error).toFixed(1)}%` : "too few dots yet"],
+        ["Contrast expected when sorted", share(visibility)],
+        ["Answer names the right slit", share((1 + distinguishability) / 2)],
+        ["Pairs so far", count(n)],
+        ["Partners still waiting", `${count(waiting)}${full ? ", no room for more" : ""}`],
       ],
     };
   },
-  words: [STORY, "In front of the wall, the incoming and reflected waves overlap and stand in ridges half a wavelength apart."],
-  notes: [UNITS, METHOD, HEIGHT, ["The closed-form figure", "It averages the exact transmission of a straight wall over the packet's spread of momentum. The simulation agrees to about half a percentage point."]],
+  notes: [
+    ["The order of things", "The code draws where each signal lands before it looks at the partner's setting, and the partner's answer afterwards, given that place. The results are exactly those of quantum mechanics, so the fringes need no message to the screen."],
+    ["The setting", "Light of 810 nm, slits 0.1 mm wide and a screen 1 m away, with ideal detectors. A dot's height in its row means nothing. All three rows share one scale. When you turn the polariser, pairs already measured are dropped, because a partner can only be measured once."],
+    ["Colour and entanglement", "A sorted dot's colour is the phase between the two paths that the answer picks out, faded towards grey as V falls. Entanglement is the concurrence of the pair, its coherence between the two paths. At 0% only the record of the path is left."],
+  ],
 });
-return { default: it_, UNITS, METHOD, HEIGHT, box, slab };
+
+/** The colours of the two sorted piles. */
+const colours = ({ phase, visibility }, theme) => {
+  const grey = theme.name === "dark" ? 0.58 : 0.25;
+  const strength = theme.name === "dark" ? 1 : 0.8;
+  return [0, Math.PI].map((more) => css(phaseColour(Math.cos(phase + more), Math.sin(phase + more)).map((v) => grey + (strength * v - grey) * visibility)));
+};
+
+/** Draws the dots from number `from` on. `pens` has a context for each row, which gives it from 0 to `wide` and from 0 to `tall`. */
+function dots({ x, answer, kept }, from, pens, [wide, tall], size) {
+  const to = Math.min(kept, DOTS);
+  for (let i = from; i < to; i++) {
+    const across = ((x[i] + ERASER.reach) / (2 * ERASER.reach)) * wide - size / 2;
+    const up = ((i * 0.6180339887) % 1) * (tall - size); // spread up the band, which means nothing
+    pens[0](across, up, size);
+    if (answer[i] !== WAITING) pens[1 + answer[i]](across, up, size);
+  }
+  return to;
+}
+
+function draw(c, state) {
+  const { frame, params, t, theme, w, h, keep, still, room, ratio } = state;
+  const { n, waiting, answered, counts, points, curves, latest } = frame;
+  const { turn, separation, rate } = params;
+  c.textBaseline = "middle";
+  const small = w < 620;
+  const gutter = small ? 16 : Math.min(48, 0.04 * w);
+  const strip = small ? Math.min(118, 0.34 * h) : Math.min(150, 0.22 * h);
+  const left = small ? gutter : gutter + 150;
+  const right = w - gutter;
+  const gap = small ? 22 : 12;
+  const height = (h - strip - 20 - room - 2 * gap) / 3;
+  const rows = [0, 1, 2].map((i) => {
+    const top = strip + i * (height + gap);
+    return { top, bottom: top + height, split: top + 0.42 * height }; // dots above the split, bars below it
+  });
+  const colour = colours(frame, theme);
+  const ink = [theme.name === "dark" ? "#c9c6d4" : theme.rule, ...colour];
+
+  // The apparatus: the partner's polariser on the left, the pair's source, and on the right the slits and the screen seen from above.
+  const beam = small ? 38 : strip * 0.42;
+  const dial = small ? 28 : Math.min(strip * 0.3, 38);
+  const dialX = gutter + dial + 2;
+  const source = left + (right - left) * (small ? 0.42 : 0.36);
+  const wall = right - (small ? 92 : 170);
+  const screen = right - 4;
+  const half = Math.max(9, separation * 34);
+  polyline(c, [[dialX + dial, beam], [wall, beam]], theme.line, 1);
+  for (const s of [-1, 1]) polyline(c, [[source, beam], [wall, beam + (s * half) / 2], [screen, beam]], theme.line, 1);
+  for (const [y0, y1] of [[-dial, -half / 2 - 3], [-half / 2 + 3, half / 2 - 3], [half / 2 + 3, dial]]) {
+    polyline(c, [[wall, beam + y0], [wall, beam + y1]], theme.soft, 3);
+  }
+  polyline(c, [[screen, beam - dial], [screen, beam + dial]], theme.ink, 2);
+  glow(c, source, beam, 20, theme);
+  disc(c, dialX, beam, dial, theme.well, theme.rule);
+  const [dx, dy] = [Math.sin((turn * Math.PI) / 180) * dial * 0.8, Math.cos((turn * Math.PI) / 180) * dial * 0.8];
+  polyline(c, [[dialX - dx, beam + dy], [dialX + dx, beam - dy]], theme.strong, 2.5);
+  c.fillStyle = theme.soft;
+  const caption = beam + dial + 14;
+  c.textAlign = "left";
+  c.fillText(later(params) && waiting ? `${count(waiting)} partners wait` : "partner's polariser", gutter, caption);
+  c.textAlign = "center";
+  c.fillText("source", source, caption);
+  c.textAlign = "right";
+  c.fillText(small ? "slits, 16 mm of screen" : "slits and screen", right, caption);
+  const age = (pair) => (still ? Infinity : (t - pair.n) / rate);
+  const flying = latest.findLast((pair) => age(pair) < FLIGHT + 0.25);
+  if (flying && age(flying) < FLIGHT) {
+    const s = age(flying) / FLIGHT;
+    const photon = (x, y) => disc(c, x, y, 4, theme.strong);
+    // The signal goes by both slits. With a late question the partner stops short of the polariser.
+    const gone = s * (screen - source);
+    for (const side of [-1, 1]) {
+      const y = gone < wall - source ? (gone / (wall - source)) * (side * half) / 2 : (1 - (gone - wall + source) / (screen - wall)) * (side * half) / 2;
+      photon(source + gone, beam + y);
+    }
+    photon(source - s * (source - dialX - dial - (later(params) ? 16 : 0)), beam);
+  }
+
+  // Three rows of the same dots along the screen: all of them, and the two piles.
+  const band = [right - left, rows[0].split - rows[0].top - 2];
+  for (const { top, bottom } of rows) {
+    c.fillStyle = theme.well;
+    c.fillRect(left, top, right - left, bottom - top);
+  }
+  if (still) {
+    c.globalAlpha = 0.75;
+    dots(frame, 0, rows.map(({ top }, i) => (x, y, size) => {
+      c.fillStyle = ink[i];
+      c.fillRect(left + x, top + 2 + y, size, size);
+    }), band, 1.5);
+    c.globalAlpha = 1;
+  } else layers(c, frame, keep, rows.map(({ top }) => [left, top + 2, ...band]), ink, ratio);
+  const x = (mm) => left + ((mm + ERASER.reach) / (2 * ERASER.reach)) * (right - left);
+  const highest = Math.max(...counts[0], ...curves[0], 4) * 1.04;
+  const names = ["Every signal photon", reads(turn) ? "Partner says one slit" : "Partner answers +", reads(turn) ? "Partner says the other" : "Partner answers −"];
+  rows.forEach(({ top, bottom, split }, i) => {
+    const under = split + 4;
+    const y = (v) => Math.max(bottom - (v / highest) * (bottom - under), under);
+    const step = (right - left) / ERASER.bins;
+    c.globalAlpha = 0.55;
+    c.fillStyle = i === 0 ? theme.bar : colour[i - 1];
+    counts[i].forEach((n, b) => c.fillRect(left + b * step + 0.5, y(n), step - 1, bottom - y(n)));
+    c.globalAlpha = 1;
+    polyline(c, Array.from(points, (p, k) => [x(p), y(curves[i][k])]), theme.strong, 1.5);
+    polyline(c, [[left, bottom], [right, bottom]], theme.rule, 1);
+    const total = count(i === 0 ? n : answered[i - 1]);
+    c.fillStyle = theme.ink;
+    c.textAlign = "left";
+    c.fillText(names[i], small ? left : gutter, small ? top - 10 : (top + bottom) / 2 - 9);
+    c.fillStyle = theme.soft;
+    c.textAlign = small ? "right" : "left";
+    c.fillText(total, small ? right : gutter, small ? top - 10 : (top + bottom) / 2 + 9);
+  });
+  c.textAlign = "right";
+  if (!small) c.fillText("16 mm of screen", right, rows[2].bottom + 14); // on a phone the buttons reach that far
+  if (flying && age(flying) >= FLIGHT) {
+    const mark = ({ top, split }) => disc(c, x(flying.x), (top + split) / 2, 6, null, theme.strong, 2);
+    mark(rows[0]);
+    if (flying.answer !== WAITING) mark(rows[1 + flying.answer]);
+  }
+}
+
+/** On a page, dots stay where they land, so each is drawn once, on a layer of its row's own. */
+function layers(c, frame, keep, places, ink, ratio) {
+  const [wide, tall] = places[0].slice(2).map((v) => Math.max(1, Math.round(v * ratio)));
+  const key = [wide, tall, frame.asked, ...ink].join();
+  if (keep.key !== key || keep.x !== frame.x) { // another size, theme or question, or another run: start again
+    if (!keep.rows) keep.rows = places.map(() => document.createElement("canvas"));
+    for (const layer of keep.rows) Object.assign(layer, { width: wide, height: tall }); // which also wipes it
+    Object.assign(keep, { key, x: frame.x, drawn: 0 });
+  }
+  const pens = keep.rows.map((layer, i) => {
+    const pen = layer.getContext("2d");
+    pen.fillStyle = ink[i];
+    pen.globalAlpha = 0.75;
+    return (x, y, size) => pen.fillRect(x, y, size, size);
+  });
+  keep.drawn = dots(frame, keep.drawn, pens, [wide, tall], Math.max(1.5, 1.8 * ratio));
+  keep.rows.forEach((layer, i) => c.drawImage(layer, ...places[i]));
+}
+
+/** What the answer tells of the slit against what it leaves of the fringes, inside the quarter circle that bounds them. */
+function bound(c, { frame: { n, waiting, contrast: { sorted }, visibility, distinguishability }, theme, w, h }) {
+  const size = h - 30; // leaves room for the ring at the top
+  const [ox, oy] = [Math.min(38, w * 0.12), h - 20];
+  c.fillStyle = theme.veil(0.06);
+  c.beginPath();
+  c.moveTo(ox, oy);
+  c.arc(ox, oy, size, -Math.PI / 2, 0);
+  c.closePath();
+  c.fill();
+  polyline(c, Array.from({ length: 61 }, (_, i) => [ox + size * Math.sin((i * Math.PI) / 120), oy - size * Math.cos((i * Math.PI) / 120)]), theme.soft, 1.5);
+  polyline(c, [[ox, oy - size], [ox, oy], [ox + size, oy]], theme.rule, 1);
+  const [px, py] = [ox + size * distinguishability, oy - size * visibility];
+  disc(c, px, py, 7, null, theme.soft);
+  if (n - waiting >= 50) {
+    const v = Math.max(sorted.value, 0);
+    polyline(c, [[px, oy - size * Math.min(v + sorted.error, 1.05)], [px, oy - size * Math.max(v - sorted.error, 0)]], theme.strong, 2);
+    disc(c, px, oy - size * v, 3.5, theme.strong);
+  }
+  c.textBaseline = "middle";
+  c.fillStyle = theme.soft;
+  c.textAlign = "center";
+  c.fillText("D", ox + size, oy + 11);
+  c.textAlign = "right";
+  c.fillText("V", ox - 14, oy - size + 5);
+  c.textAlign = "left";
+  c.fillStyle = theme.ink;
+  c.fillText(`V² + D² = ${(visibility ** 2 + distinguishability ** 2).toFixed(2)}`, ox + size + 24, oy - size / 2);
+}
+return { default: it_ };
+})();
+
+// demos/ghost.js
+const m_demos_ghost_js = (() => {
+// Ghost imaging, one simulated pair at a time: an object in one beam with a detector behind it that only clicks, and a camera in the
+// other beam. In greys, because nothing here is a phase.
+
+const { STORY, choice, define, range } = m_demos_kit_define_js;
+const { count, disc, glow, pixels, polyline } = m_demos_kit_draw_js;
+const { canvas } = m_demos_kit_pictures_js;
+const { GHOST, GhostRun } = m_demos_sim_js;
+
+const DRAWN = 6; // pairs drawn each second at most; the rest are only counted
+const SHOWN = 0.45; // seconds a drawn pair stays
+const { pixels: SIDE, reach } = GHOST;
+
+const STORIES = {
+  entangled: {
+    position: "Here the two photons of a pair always turn up at almost the same place, so a click behind the object marks its shape on the camera.",
+    momentum: "In the far field the same pairs turn up opposite each other, and the image is upside down. It is as sharp as before. Pairs that are sharp both ways like this have to be entangled.",
+  },
+  classical: {
+    position: "These pairs also turn up side by side, but with no entanglement. In this plane they make the very same image, so an image here proves nothing quantum.",
+    momentum: "Here the same pairs head off in unrelated directions. The clicks still come, but they say nothing about the camera, and the image is gone.",
+  },
+  thermal: {
+    position: "Photons from a hot source tend to arrive in bunches, so a click makes a photon at the same place a little likelier. The image is there on top of many chance coincidences. Take those away, send plenty of pairs, and it shows. A larger distance between the two places brings it out sooner.",
+    momentum: "Thermal light keeps its faint image in the far field too, and the right way up. The chance coincidences stay with it, and that is what sets it apart from entangled pairs.",
+  },
+};
+const setPace = (run, { rate }) => Object.assign(run, { shown: Math.max(1, Math.ceil(rate / DRAWN)) });
+const less = (p) => p.show === "less";
+
+const it_ = define({
+  name: "ghost",
+  title: "Ghost imaging",
+  shape: "tall",
+  params: {
+    source: choice("Light", [["entangled", "Entangled pairs"], ["classical", "Same-place pairs"], ["thermal", "Thermal light"]], "entangled"),
+    plane: choice("Object and camera are in", [["position", "An image of the source"], ["momentum", "The far field"]], "position"),
+    object: choice("Object", [["F", "F"], ["psi", "ψ"], ["slits", "Two slits"]], "F"),
+    show: choice("Show with a click", [["all", "Every photon kept"], ["less", "Less those by chance"]], "all", { look: true }),
+    rate: choice("Pairs each second", [[10, "10"], [1000, "1,000"], [10000, "10,000"], [200000, "200,000"]], 1000),
+    delta: range("Distance between a pair's two places", [0.05, 0.5, 0.01], 0.12, { text: (v) => `${v.toFixed(2)} mm` }),
+  },
+  clock: { unit: "pairs", step: 1, pace: (p) => p.rate },
+  still: 100000,
+  simulate: (p, more) => {
+    const run = new GhostRun(p, more);
+    run.set = (now, changed) => changed.every((k) => k === "rate") && Boolean(setPace(run, now));
+    return setPace(run, p);
+  },
+  readings: ({ sent, clicks, blur, genuine, product }) => ({ sent, clicks, blur, genuine, product }),
+  pictures: {
+    stage: canvas(draw, {
+      label: "Three squares: an object with a detector behind it, a camera's picture of every photon, which is a round blur, and the same camera's picture with only the photons whose partners passed the object, which shows its shape.",
+    }),
+    chart: canvas(chart, { label: "Kept photons in each column of the camera, with what they tend to as a line" }),
+  },
+  words: [
+    "The photons that meet the object end in a detector that only clicks and cannot tell where. The photons that reach the camera never went near the object. Neither one has a picture. Keep only the camera's photons that came with a click, and the object appears.",
+    STORY,
+  ],
+  tell: ({ sent, clicks, blur, genuine, product }, p) => ({
+    story: STORIES[p.source][p.plane],
+    figure: [count(clicks), `clicks from ${count(sent)} pairs`],
+    key: less(p)
+      ? "Bars: kept photons in each column of the camera, less those expected by chance. Line: what they tend to."
+      : "Bars: kept photons in each column of the camera. Line: what they tend to. Dashed: what chance alone would give.",
+    rows: [
+      ["Blur of the image", blur ? `${blur.toFixed(2)} mm` : "no image"],
+      ["Kept photons that carry the image", `${(100 * genuine).toFixed(genuine > 0 && genuine < 0.1 ? 1 : 0)}%`],
+      ["Δ(x₁ − x₂) · Δ(k₁ + k₂)", product.toFixed(2)],
+      ["These pairs are", product < 0.995 ? "below 1, so entangled" : product < 1.005 ? "at the limit of 1" : "above 1"],
+    ],
+  }),
+  notes: [
+    ["The pairs", "Textbook models with Gaussian beams, 1 mm wide at the source, and ideal detectors. Each pair is drawn from the model's joint probability, and the first photon then passes the object or does not. Real pairs from a crystal are close to the entangled model, not equal to it."],
+    ["Less those by chance", "Chance would keep the camera's own count times the share of pairs that click. The sum is over the same pairs, so more than chance in one place means a little less than chance in others."],
+    ["The far field", "A lens turns each photon's direction into a place. The lens is chosen so that the picture from entangled pairs keeps its size, whatever the distance between a pair's two places. The object and its size are the same in both planes."],
+    ["The test of entanglement", "Δ is a standard deviation along one direction, over all pairs, before the object. For pairs that are not entangled the product of the two is never below 1. Same-place pairs are two separate packets round one random centre, the best that such pairs can do."],
+  ],
+});
+
+/** A picture of the camera with a pixel for each of its own, scaled to its brightest ones. Counts are light, whatever the theme. */
+const exposure = (picture) => (out) => {
+  const top = Math.max(Float64Array.from(picture).sort()[Math.floor(0.997 * picture.length)], 1);
+  for (let i = 0; i < SIDE; i++) {
+    for (let j = 0; j < SIDE; j++) {
+      const v = Math.min(Math.max(picture[i * SIDE + j] / top, 0), 1);
+      const q = 4 * ((SIDE - 1 - j) * SIDE + i);
+      out[q] = out[q + 1] = out[q + 2] = Math.round(255 * v ** 0.8);
+      out[q + 3] = 255;
+    }
+  }
+};
+/** Where the three squares go, each as [left, top, side]. */
+function place(w, h, room) {
+  const small = w < 620 && h > 0.8 * w;
+  const gutter = w < 620 ? 16 : Math.min(48, 0.04 * w);
+  const space = h - 20 - room; // above the buttons
+  if (small) {
+    const gap = 14;
+    const lower = Math.min(space * 0.56 - 26, w - 2 * gutter);
+    const upper = Math.min(space * 0.44 - 26, (w - 2 * gutter - gap) / 2);
+    const middle = (w - gap) / 2;
+    return { small, object: [middle - upper, 28, upper], every: [middle + gap, 28, upper], kept: [(w - lower) / 2, 28 + upper + 30, lower] };
+  }
+  const side = Math.min(space - 44, (w - 2 * gutter) / 3.35);
+  const spare = w - 2 * gutter - 3 * side;
+  const top = 32 + (space - 44 - side) / 2;
+  const gap = Math.min(spare * 0.3, 40);
+  const between = Math.min(spare - gap, side * 0.6);
+  const left = (w - 3 * side - gap - between) / 2;
+  return { small, object: [left, top, side], every: [left + side + between, top, side], kept: [left + 2 * side + between + gap, top, side] };
+}
+
+function draw(c, { frame, params, t, theme, w, h, keep, still, room }) {
+  const { every, kept, object, latest, clicked, clicks, sent } = frame;
+  const { rate } = params;
+  const at = place(w, h, room);
+  const inside = ([x0, y0, side], [x, y]) => [x0 + ((x + reach) / (2 * reach)) * side, y0 + ((reach - y) / (2 * reach)) * side];
+  const age = (n) => (still ? Infinity : (t - n) / rate);
+
+  // The source stands between the object and the camera, where there is room to show it.
+  if (!at.small) {
+    const y = at.object[1] + at.object[2] / 2;
+    const [from, to] = [at.object[0] + at.object[2], at.every[0]];
+    polyline(c, [[from, y], [to, y]], theme.line, 1);
+    glow(c, (from + to) / 2, y, Math.min(22, (to - from) / 2), theme);
+  }
+  // The object is a plate with openings. Behind it, one detector takes whatever comes through.
+  const [ox, oy, side] = at.object;
+  c.fillStyle = theme.name === "dark" ? "#26242f" : theme.soft;
+  c.fillRect(ox, oy, side, side);
+  c.fillStyle = theme.name === "dark" ? "#b9b5c6" : theme.paper;
+  for (const [x0, x1, y0, y1] of object) {
+    const [a, b] = [inside(at.object, [x0, y1]), inside(at.object, [x1, y0])];
+    c.fillRect(a[0] - 0.25, a[1] - 0.25, b[0] - a[0] + 0.5, b[1] - a[1] + 0.5); // touching openings leave no seam
+  }
+  const share = clicks / Math.max(sent, 1);
+  const shown = less(params) ? kept.map((v, i) => v - share * every[i]) : kept;
+  [["every", every], ["kept", shown]].forEach(([name, picture]) => {
+    const [x, y, size] = at[name];
+    pixels(c, { width: SIDE, height: SIDE, at: [x, y, size, size], smooth: false, keep: (keep[name] ??= {}), fill: exposure(picture) });
+    polyline(c, [[x, y], [x + size, y], [x + size, y + size], [x, y + size], [x, y]], theme.line, 1);
+  });
+  if (latest && age(latest.n) < SHOWN) {
+    const mark = (box, spot, bright) => {
+      const [x, y] = inside(box, spot);
+      if (x < box[0] || x > box[0] + box[2] || y < box[1] || y > box[1] + box[2]) return;
+      disc(c, x, y, 5, null, "#000000", 5);
+      disc(c, x, y, 5, null, bright ? "#ffffff" : "#8b8798", 2);
+    };
+    mark(at.object, latest.first, latest.click);
+    mark(at.every, latest.second, latest.click);
+    if (latest.click) mark(at.kept, latest.second, true);
+  }
+  c.fillStyle = theme.ink;
+  const names = side < 250 ? ["The object", "Camera, every photon", "Camera, with a click"] : ["The object, and a detector behind it", "The camera, every photon", "The camera, with a click"];
+  [at.object, at.every, at.kept].forEach(([x, y, size], i) => {
+    c.fillStyle = theme.ink;
+    c.fillText(i === 2 && less(params) ? `${names[i]}, less chance` : names[i], x, y - 9);
+    if (i === 0) disc(c, x + size - 6, y - 13, 5, age(clicked) < 0.12 ? theme.strong : theme.line); // the lamp lights with each click
+  });
+}
+
+function chart(c, { frame: { counted, expected, all, clicks, sent, byChance }, params, theme, w, h }) {
+  const net = less(params);
+  const chance = all.map((v) => (v * clicks) / Math.max(sent, 1));
+  const bars = net ? counted.map((v, i) => v - chance[i]) : counted;
+  const line = net ? expected.map((v, i) => v - byChance[i] * sent) : expected;
+  const top = Math.max(...bars, ...line, 1) * 1.06;
+  const low = Math.min(0, net ? Math.max(Math.min(...bars, ...line), -top) : 0);
+  const y = (v) => h - 2 - ((Math.max(v, low) - low) / (top - low)) * (h - 6);
+  const step = w / SIDE;
+  c.fillStyle = theme.bar;
+  bars.forEach((v, i) => c.fillRect(i * step + 0.5, Math.min(y(v), y(0)), step - 1, Math.abs(y(v) - y(0))));
+  polyline(c, [[0, y(0)], [w, y(0)]], theme.rule, 1);
+  if (!net) polyline(c, Array.from(byChance, (v, i) => [(i + 0.5) * step, y(v * sent)]), theme.soft, 1.5, [4, 4]);
+  polyline(c, Array.from(line, (v, i) => [(i + 0.5) * step, y(v)]), theme.strong, 2);
+}
+return { default: it_ };
+})();
+
+// demos/hydrogen.js
+const m_demos_hydrogen_js = (() => {
+// Hydrogen's electron in one state or two at once, as a cloud coloured by phase.
+
+const { STORY, choice, define, range } = m_demos_kit_define_js;
+const { disc, pixels, polyline } = m_demos_kit_draw_js;
+const { canvas, cloud } = m_demos_kit_pictures_js;
+const { paint } = m_demos_kit_plain_js;
+const { AtomRun, atomicUnits } = m_demos_sim_js;
+
+const units = atomicUnits();
+const NAMES = [["1s", "1s"], ["2s", "2s"], ["2p0", "2p₀"], ["2p1", "2p₁"], ["3p0", "3p₀"], ["3d0", "3d₀"], ["3d1", "3d₁"], ["3d2", "3d₂"], ["4f0", "4f₀"], ["4f2", "4f₂"]];
+const single = (p) => p.second === "none" || p.second === p.first;
+const swingOf = (atom) => (atom.swing ? Math.max(...atom.swing.map((v) => Math.hypot(v.re, v.im))) : 0);
+const femtoseconds = (atom) => atom.period && atom.period * units.time;
+const nanometres = (atom) => units.hc / (Math.abs(atom.turn) * units.energy);
+
+const it_ = define({
+  name: "hydrogen",
+  title: "Hydrogen",
+  params: {
+    first: choice("One state", NAMES, "2p0"),
+    second: choice("Plus another", [["none", "None"], ...NAMES], "3d0"),
+    share: range("Share of the second", [5, 95, 5], 50, { text: (v, p) => (single(p) ? "" : `${Math.round(v)}%`), off: single }),
+  },
+  // One swing takes 4.5 seconds to watch, whatever its real length. A single energy has nothing to count.
+  clock: { unit: "beats", step: 0.05, pace: (p, run) => (run.atom.period ? 1 / 4.5 : 0) },
+  still: 0.15,
+  simulate: (params) => new AtomRun(params),
+  readings: ({ atom, mean }) => ({ energies: atom.energies.map((e) => e * units.energy), period: femtoseconds(atom), swing: swingOf(atom), x: mean[0], z: mean[2] }),
+  again: { label: "Straighten the view", straighten: true },
+  pictures: {
+    stage: cloud(({ frame: { atom, beat } }) => ({ atom, beat, pins: [{ text: "z", at: [0, 0, 0.78] }] }), slice, {
+      home: () => ({ yaw: 0.45, pitch: 0.2 }),
+      spin: 0.1, // radians a second, while it plays
+      label: "The electron of a hydrogen atom as a glowing cloud, coloured by phase. Arrow keys turn the view.",
+      flatLabel: "A slice through a hydrogen atom, with the electron's wavefunction coloured by phase.",
+      flatNotice: "No WebGL 2 in this browser, so this is a slice through the nucleus, with x across and z up.",
+    }),
+    chart: canvas(chart, { label: "The electron's mean position along z and x over one beat" }),
+  },
+  words: [STORY, "The electron is a cloud of possible places. Opposite colours have opposite sign, and where they meet the electron is never found."],
+  tell: ({ atom, alone, mean }) => {
+    const swing = swingOf(atom);
+    const fs = femtoseconds(atom);
+    const off = Math.hypot(...mean);
+    const nm = fs && nanometres(atom);
+    return {
+      story: alone
+        ? "In a state of one energy only the phase turns, all of it together, so the cloud stands still for ever. Its colour still shows how the phase winds round the atom."
+        : !fs
+          ? "Both states have the same energy, so they never slip out of step. The cloud stays lopsided and still, which is how an electric field deforms an atom."
+          : swing > 1e-9
+            ? "Two energies at once, and the cloud swings from side to side. The moving charge is a tiny aerial, and it swings at exactly the frequency of the light the atom gives off when it drops from one level to the other."
+            : "The cloud changes shape as the two states slip past each other, but its middle never moves. With no swinging charge, this jump gives off almost no light: it is a forbidden one.",
+      figure: fs ? [fs.toFixed(fs < 1 ? 3 : 2), "femtoseconds for one full beat"] : ["still", alone ? "one energy, so nothing beats" : "the two energies are equal"],
+      key: "The electron's mean position over one beat. Line: along z. Dashed: along x.",
+      rows: [
+        ["Energies", [...new Set(atom.energies.map((e) => `−${Math.abs(e * units.energy).toFixed(2)} eV`))].join(" and ")],
+        ["Light of the same frequency", fs ? `${nm.toFixed(nm < 200 ? 1 : 0)} nm` : "none"],
+        ["Swing of the mean position", fs ? (swing > 1e-9 ? `${swing.toFixed(2)} a₀ either way` : "none") : off > 1e-9 ? `none, it stays ${off.toFixed(2)} a₀ off centre` : "none"],
+        ["Width of the cloud shown", `${Math.round(2 * atom.radius)} a₀, or ${(2 * atom.radius * units.length).toFixed(1)} nm`],
+      ],
+    };
+  },
+  notes: [
+    ["The states", "Exact states of an electron round a fixed nucleus, without spin or relativity. The small numbers are m, the turns of phase round z."],
+    ["The picture", "Brightness follows |ψ|², counted from its value where the electron is likeliest to be, so the bright centre of an s state is cut short. The phase that both states share is taken out."],
+    ["Time", "One beat is slowed down to 4.5 seconds, whatever its real length."],
+  ],
+});
+
+/** Without WebGL 2: the plane through the nucleus that holds x and z, as a square in the middle. */
+function slice(c, { frame: { atom, at }, look, keep }, [width, height]) {
+  const n = 180;
+  const side = Math.min(width, height) * 0.96;
+  const rows = atom.slice(at, n);
+  const up = new Float32Array(rows.length); // its rows run up from the bottom, and a picture's run down
+  for (let j = 0; j < n; j++) up.set(rows.subarray(2 * n * j, 2 * n * (j + 1)), 2 * n * (n - 1 - j));
+  pixels(c, {
+    width: n, height: n, at: [(width - side) / 2, (height - side) / 2, side, side], keep,
+    fill: (out) => paint(up, out, { gain: 3.2, size: (v) => v, look }),
+  });
+  return [{ text: "z", at: [0.5, 0.035] }];
+}
+
+function chart(c, { frame: { atom, mean }, t, theme, w, h }) {
+  const top = Math.max(swingOf(atom) * 1.15, 1e-3 * atom.radius);
+  const y = (v) => h / 2 - (v / top) * (h / 2 - 3);
+  polyline(c, [[0, h / 2], [w, h / 2]], theme.rule, 1);
+  const curve = (axis) => Array.from({ length: 161 }, (_, i) => [(i / 160) * w, y(atom.mean((i / 160) * (atom.period ?? 0))[axis])]);
+  polyline(c, curve(0), theme.soft, 2, [5, 5]);
+  polyline(c, curve(2), theme.strong, 2);
+  if (!atom.period) return;
+  const x = (t % 1) * w;
+  polyline(c, [[x, 0], [x, h]], theme.veil(0.45), 1);
+  disc(c, x, y(mean[0]), 4.5, theme.soft);
+  disc(c, x, y(mean[2]), 4.5, theme.strong);
+}
+return { default: it_ };
 })();
 
 // demos/all.js
@@ -4453,9 +5869,16 @@ const m_demos_all_js = (() => {
 // Every demo, in the order of the gallery's tabs. A new one is a file of its own and a line in each list here.
 
 const bell = m_demos_bell_js.default;
+const bloch = m_demos_bloch_js.default;
+const carpet = m_demos_carpet_js.default;
+const cat = m_demos_cat_js.default;
+const eraser = m_demos_eraser_js.default;
+const ghost = m_demos_ghost_js.default;
+const hydrogen = m_demos_hydrogen_js.default;
+const { aharonovBohm, doubleSlit } = m_demos_slits_js;
 const tunnelling = m_demos_tunnelling_js.default;
 
-const demos = [tunnelling, bell];
+const demos = [tunnelling, doubleSlit, aharonovBohm, carpet, cat, hydrogen, bloch, bell, eraser, ghost];
 const find = (name) => demos.find((demo) => demo.name === name);
 return { demos, find };
 })();
@@ -4510,7 +5933,7 @@ class Run {
   }
   /**
    * Changes some settings. Says what it took: "look" if the simulation was not concerned, "kept" if it took the change in its
-   * stride, and "fresh" if it had to start again from time 0.
+   * stride, and "fresh" if it started again from time 0.
    */
   set(given) {
     const before = this.params;
@@ -4519,7 +5942,8 @@ class Run {
     if (changed.length) this.#frame = null;
     const deep = changed.filter((k) => !this.demo.params[k].look);
     if (!deep.length) return "look";
-    if (this.#sim.set?.(this.params, deep)) return "kept";
+    const t = this.t;
+    if (this.#sim.set?.(this.params, deep)) return this.t < t && this.t === 0 ? "fresh" : "kept";
     this.reset();
     return "fresh";
   }
@@ -4642,7 +6066,7 @@ class Shown {
   constructor(view, element, name, { units = null, hands = true, notices = true, yaw = null, pitch = null, above = false }) {
     const picture = view.demo.pictures[name];
     if (!picture) throw new RangeError(`demo ${view.demo.name}: its pictures are ${Object.keys(view.demo.pictures).join(", ")}, not "${name}"`);
-    Object.assign(this, { view, picture, units, dirty: true, keep: {} });
+    Object.assign(this, { view, picture, units, dirty: true, keep: {}, room: 0 });
     this.style = make("style", "", element, STYLE);
     this.box = make("div", "qmkit-picture", element);
     this.canvas = make("canvas", "", this.box);
@@ -4737,7 +6161,7 @@ class Shown {
     const { w, h } = this.#points();
     if (!w || !h) return; // nothing to see yet, so it stays due
     this.dirty = false;
-    const state = { ...view.shown, w, h, theme: view.theme, keep: this.keep, still: false };
+    const state = { ...view.shown, w, h, theme: view.theme, keep: this.keep, still: false, room: this.room, ratio: canvas.width / w };
     if (table) {
       state.home = picture.home(w / h, state);
       state.angle = table.angles(state.home);
@@ -4817,7 +6241,10 @@ class View {
     this.#pinned = time;
     this.#post = connect(demo, (m) => this.#receive(m), off);
     this.main = this.show(element, picture, look);
-    if (look.buttons) buttons(this, this.main.box, this.#gone.signal);
+    if (look.buttons) {
+      buttons(this, this.main.box, this.#gone.signal);
+      this.main.room = 50;
+    }
     if (look.caption) {
       const p = make("p", "qmkit-caption", element);
       this.main.box.style.height = "auto";
@@ -5372,13 +6799,14 @@ function numbers(view, parent) {
     make("span", "", row, demo.scrub.label ?? "Time");
     const output = make("output", "", row);
     const input = make("input", "", row);
-    Object.assign(input, { type: "range", min: 0, max: demo.clock.end, step: demo.scrub.step });
+    Object.assign(input, { type: "range", min: 0, step: demo.scrub.step });
     input.dataset.param = "time";
     input.addEventListener("input", () => view.seek(+input.value));
     input.addEventListener("pointerdown", () => view.hold(true));
     for (const end of ["pointerup", "pointercancel", "change"]) input.addEventListener(end, () => view.hold(false));
     time = () => {
       output.value = demo.scrub.text(view.t);
+      input.max = view.end;
       input.value = view.t;
     };
   }

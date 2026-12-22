@@ -1,120 +1,77 @@
 // A cat state in phase space: its Wigner function as a surface that sinks below the floor where it is negative.
 
-import { $, Turntable, chartOn, graphics, onlyFlat, percent, picked, pin, playButton, polyline, resize, still, whileVisible } from "./page.js";
-import { PlainSurface } from "./plain.js";
-import { CAT, CatState } from "./sim.js";
-import { Surface, fit, project } from "./surface.js";
-import { demo } from "./tabs.js";
+import { choice, define, range } from "./kit/define.js";
+import { percent, polyline } from "./kit/draw.js";
+import { canvas, surface } from "./kit/pictures.js";
+import { CAT, CatRun } from "./sim.js";
+import { ring } from "./tunnelling.js";
 
-const SECONDS = 6.5; // one turn of the oscillator on the page
 const RELIEF = 4.2;
+const turns = (v) => (v === Infinity ? "never" : `${v < 10 ? v.toFixed(2) : Math.round(v)} turns`);
 
-demo("cat", () => {
-  const canvas = $("w-view");
-  const slider = $("w-time");
-  const chart = $("w-chart");
-  const { turns } = CAT;
-  let cat;
-  let now; // the state on show
-  let at = still ? 0.12 : 0; // turns since the start
-  let playing = !still;
-  let held = false;
-  let moved = true;
-  let dirty = true;
-  let rest = 0;
-  const g = graphics(canvas, $("w-notice"), (gl) => {
-    moved = true;
-    return new Surface(gl, { lines: 2, signed: true });
-  }, (context) => new PlainSurface(context, { lines: 2 }));
-  const table = new Turntable(canvas, { above: $("w-above"), moved: () => (dirty = true) });
-  if (g.made?.flat) onlyFlat(canvas, $("w-notice"), $("w-above"));
-
-  const turnsOf = (v) => (v === Infinity ? "never" : `${v < 10 ? v.toFixed(2) : Math.round(v)} turns`);
-  const build = () => {
-    const loss = +$("w-loss").value / 100;
-    const alpha = +$("w-alpha").value;
-    const phase = { even: 0, between: Math.PI / 2, odd: Math.PI }[picked("w-kind")];
-    cat = new CatState({ alpha, phase, loss });
-    $("w-alpha-o").value = `${(2 * Math.SQRT2 * alpha).toFixed(1)} x₀`;
-    $("w-loss-o").value = `${+$("w-loss").value}%`;
-    const halves = cat.halves();
-    $("w-half").textContent = halves ? turnsOf(halves.interference) : "never, with no loss";
-    $("w-half-energy").textContent = halves ? turnsOf(halves.energy) : "never, with no loss";
-    moved = true;
-  };
-  const show = () => {
-    now = cat.at(at, picked("w-frame") === "riding");
-    g.made?.setField(cat.grid, now.data);
-    $("w-left").textContent = percent(now.coherence);
-    $("w-energy").textContent = percent(now.energy);
-    $("w-lowest").textContent = now.lowest > -5e-4 ? "nowhere negative" : `−${Math.abs(now.lowest).toFixed(2)}`;
-    $("w-time-o").value = `${at.toFixed(2)} turns`;
-    slider.value = at;
-    drawChart();
-    dirty = true;
-  };
-  const drawChart = () => {
-    const { c, w, h } = chartOn(chart);
-    const x = (i) => (i / (now.density.length - 1)) * w;
-    const y = (v) => h - 1 - (v / 1.16) * (h - 4);
-    c.beginPath();
-    c.moveTo(0, h);
-    now.density.forEach((v, i) => c.lineTo(x(i), y(v)));
-    c.lineTo(w, h);
-    c.fillStyle = "#34323f";
-    c.fill();
-    polyline(c, Array.from(now.density, (v, i) => [x(i), y(v)]), "#fff", 2);
-  };
-  const draw = () => {
-    dirty = false;
-    const { width, height } = canvas;
-    const surface = g.made;
-    if (!surface) return;
-    const aspect = width / height;
-    // The state goes round in a disc, so that is what has to fit.
-    const edge = Math.SQRT2 * cat.alpha + 2;
-    const disc = Array.from({ length: 24 }, (_, i) => [edge * Math.cos((i * Math.PI) / 12), edge * Math.sin((i * Math.PI) / 12), 0]);
-    const corners = (up) => [...disc, [0, 0, RELIEF * up]];
-    const ends = [[$("w-x"), [edge, 0, 0]], [$("w-p"), [0, edge, 0]]];
-    if (surface.flat) {
-      surface.draw({ width, height, yaw: 0, points: corners(0), gain: 4 });
-      const m = surface.at;
-      pin(ends.map(([e, [x, y]]) => [e, [(2 * (m[0] * x + m[2] * y + m[4])) / width - 1, 1 - (2 * (m[1] * x + m[3] * y + m[5])) / height]]));
-      return;
-    }
-    const { yaw, pitch, flat } = table.angles({ yaw: -0.5, pitch: 0.72, above: 0 });
-    const view = fit(corners(1 - flat), { yaw, pitch, aspect });
-    surface.draw({ width, height, view, relief: RELIEF * (1 - flat), gain: 4 });
-    pin(ends.map(([e, p]) => [e, project(view.matrix, p)]));
-  };
-
-  playButton($("w-play"), playing, (p) => (playing = p));
-  $("w-again").addEventListener("click", () => {
-    at = 0;
-    moved = true;
-  });
-  $("w-form").addEventListener("submit", (e) => e.preventDefault());
-  $("w-form").addEventListener("input", build);
-  slider.addEventListener("input", () => {
-    at = +slider.value;
-    moved = true;
-  });
-  slider.addEventListener("pointerdown", () => (held = true));
-  addEventListener("pointerup", () => (held = false));
-  new ResizeObserver(() => now && drawChart()).observe(chart);
-  build();
-  whileVisible(canvas, (seconds) => {
-    if (resize(canvas)) dirty = true;
-    if (playing && !held) {
-      if (at >= turns) {
-        rest += seconds;
-        if (rest > 1.5) [at, rest] = [0, 0];
-      } else at = Math.min(at + seconds / SECONDS, turns);
-      moved = true;
-    }
-    table.advance(seconds);
-    if (moved) show();
-    moved = false;
-    if (dirty) draw();
-  });
+export default define({
+  name: "cat",
+  title: "A cat state fading",
+  tab: "Cat state",
+  params: {
+    alpha: range("Distance between the two places", [0.8, 3, 0.1], 2.4, { text: (v) => `${(2 * Math.SQRT2 * v).toFixed(1)} x₀` }),
+    loss: range("Energy lost each turn", [0, 30, 1], 4, { text: (v) => `${Math.round(v)}%` }),
+    phase: choice("Phase between them", [[0, "0°"], [90, "90°"], [180, "180°"]], 0),
+    watch: choice("Watch", [["still", "Standing still"], ["riding", "Riding along"]], "still"),
+  },
+  clock: { unit: "turns", end: CAT.turns, rest: 1.5, step: 0.125, pace: () => 1 / 6.5 },
+  still: 0.12,
+  scrub: { step: 0.005, text: (t) => `${t.toFixed(2)} turns` },
+  simulate: (params) => new CatRun(params),
+  readings: ({ coherence, energy, lowest, purity }) => ({ coherence, energy, lowest, purity }),
+  pictures: {
+    stage: surface(({ frame, params }) => {
+      // The state goes round in a disc, so that is what has to fit.
+      const edge = Math.SQRT2 * params.alpha + 2;
+      return {
+        field: frame,
+        relief: RELIEF,
+        gain: 4,
+        corners: (up) => [...ring([0, 0], edge, 24).map((p) => [...p, 0]), [0, 0, RELIEF * up]],
+        pins: [{ text: "x", at: [edge, 0, 0] }, { text: "p", at: [0, edge, 0] }],
+      };
+    }, {
+      lines: 2,
+      signed: true,
+      above: true,
+      home: () => ({ yaw: -0.5, pitch: 0.72, above: 0 }),
+      label: "The Wigner function of a cat state over position and momentum: two hills, and between them ripples that dip below zero. Arrow keys turn the view.",
+      flatLabel: "The Wigner function of a cat state over position and momentum, seen from above: two bright patches, and between them stripes of alternating sign.",
+      flatNotice: "No WebGL 2 in this browser, so this is the view from above.",
+    }),
+    chart: canvas((c, { frame: { density }, theme, w, h }) => {
+      const points = Array.from(density, (v, i) => [(i / (density.length - 1)) * w, h - 1 - (v / 1.16) * (h - 4)]);
+      c.beginPath();
+      c.moveTo(0, h);
+      for (const [x, y] of points) c.lineTo(x, y);
+      c.lineTo(w, h);
+      c.fillStyle = theme.line;
+      c.fill();
+      polyline(c, points, theme.strong, 2);
+    }, { label: "The probability density of position at this moment" }),
+  },
+  words: [
+    "An oscillator is in two places at once. Its Wigner function is the nearest thing to a map of position and momentum together: two hills for the two places, and ripples between them that dip below zero, which no ordinary probability can do.",
+    "Leaking a little energy hardly moves the hills, but it wipes out the ripples. The further apart the two places are, the faster they go. What is left is an ordinary either-or.",
+  ],
+  tell: ({ coherence, energy, lowest, halves }) => ({
+    figure: [percent(coherence), "of the interference left"],
+    key: "Where the oscillator would be found now: the map added up along p. It shows fringes each time the two hills line up.",
+    rows: [
+      ["Energy above the ground state left", percent(energy)],
+      ["Half the interference is gone in", halves ? turns(halves.interference) : "never, with no loss"],
+      ["Half the energy is gone in", halves ? turns(halves.energy) : "never, with no loss"],
+      ["Lowest point, where −1 is the limit", lowest > -5e-4 ? "nowhere negative" : `−${Math.abs(lowest).toFixed(2)}`],
+    ],
+  }),
+  notes: [
+    ["The model", "A harmonic oscillator that loses quanta one at a time to surroundings at zero temperature, as light leaks from a cavity, solved in closed form. Other surroundings, warm ones for example, would wash the ripples out at other rates."],
+    ["The picture", "Height is πħW. W is a real number, so its phase is 0 where it is positive and π where it is negative, and it takes those two colours."],
+    ["Units", "Lengths are in x₀ = √(ħ/mω) and momenta in ħ/x₀, so the ground state is a round hill. Floor lines are 2 units apart. A turn is one period of the oscillator."],
+  ],
 });

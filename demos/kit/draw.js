@@ -64,9 +64,10 @@ export function glow(c, x, y, r, theme) {
 
 /**
  * Pixels made by a function: `fill(data)` gets the RGBA bytes, row by row from the top. It draws on any context that pictures are
- * drawn on, the SVG one included. `keep`, an object of the caller's, spares a new canvas for every frame.
+ * drawn on, the SVG one included. `keep`, an object of the caller's, spares a new canvas for every frame, and with a `key` even the
+ * work of filling it for as long as that stays the same.
  */
-export function pixels(c, { width, height, fill, at: [x, y, w, h], smooth = true, keep = {} }) {
+export function pixels(c, { width, height, fill, at: [x, y, w, h], smooth = true, keep = {}, key = null }) {
   if (c instanceof Recorder) {
     const data = new Uint8ClampedArray(4 * width * height);
     fill(data);
@@ -77,9 +78,13 @@ export function pixels(c, { width, height, fill, at: [x, y, w, h], smooth = true
     keep.canvas = Object.assign(document.createElement("canvas"), { width, height });
     keep.context = keep.canvas.getContext("2d");
     keep.image = keep.context.createImageData(width, height);
+    keep.key = null;
   }
-  fill(keep.image.data);
-  keep.context.putImageData(keep.image, 0, 0);
+  if (key === null || key !== keep.key) {
+    keep.key = key;
+    fill(keep.image.data);
+    keep.context.putImageData(keep.image, 0, 0);
+  }
   c.imageSmoothingEnabled = smooth;
   c.drawImage(keep.canvas, x, y, w, h);
   c.imageSmoothingEnabled = true;

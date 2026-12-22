@@ -35,7 +35,7 @@ class Shown {
   constructor(view, element, name, { units = null, hands = true, notices = true, yaw = null, pitch = null, above = false }) {
     const picture = view.demo.pictures[name];
     if (!picture) throw new RangeError(`demo ${view.demo.name}: its pictures are ${Object.keys(view.demo.pictures).join(", ")}, not "${name}"`);
-    Object.assign(this, { view, picture, units, dirty: true, keep: {} });
+    Object.assign(this, { view, picture, units, dirty: true, keep: {}, room: 0 });
     this.style = make("style", "", element, STYLE);
     this.box = make("div", "qmkit-picture", element);
     this.canvas = make("canvas", "", this.box);
@@ -130,7 +130,7 @@ class Shown {
     const { w, h } = this.#points();
     if (!w || !h) return; // nothing to see yet, so it stays due
     this.dirty = false;
-    const state = { ...view.shown, w, h, theme: view.theme, keep: this.keep, still: false };
+    const state = { ...view.shown, w, h, theme: view.theme, keep: this.keep, still: false, room: this.room, ratio: canvas.width / w };
     if (table) {
       state.home = picture.home(w / h, state);
       state.angle = table.angles(state.home);
@@ -210,7 +210,10 @@ export class View {
     this.#pinned = time;
     this.#post = connect(demo, (m) => this.#receive(m), off);
     this.main = this.show(element, picture, look);
-    if (look.buttons) buttons(this, this.main.box, this.#gone.signal);
+    if (look.buttons) {
+      buttons(this, this.main.box, this.#gone.signal);
+      this.main.room = 50;
+    }
     if (look.caption) {
       const p = make("p", "qmkit-caption", element);
       this.main.box.style.height = "auto";

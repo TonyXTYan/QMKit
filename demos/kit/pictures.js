@@ -1,5 +1,6 @@
 // The kinds of picture a demo can have. Each one draws on a canvas in a page and writes the same picture as SVG for a still, from
-// the same state: { frame, params, t, w, h, theme, angle, keep, still }. None of them knows where its canvas is or what else is there.
+// the same state: { frame, params, t, w, h, theme, angle, keep, still, room, ratio }. None of them knows where its canvas is. `room` is
+// how much of the height buttons take up at the bottom, and `ratio` how many pixels go to a point.
 
 import { Recorder, SANS, SERIF, pixels } from "./draw.js";
 import { PlainSurface } from "./plain.js";
@@ -7,7 +8,7 @@ import { softCloud, softSurface } from "./soft.js";
 import { Surface, camera, fit, looks, project } from "./surface.js";
 import { Cloud } from "./volume.js";
 
-/**
+/*
  * What all of them may say about themselves:
  *   label      what the picture shows, for someone who cannot see it
  *   home       (aspect, state) => { yaw, pitch }, in radians: it can be turned, and this is how it starts
@@ -16,7 +17,9 @@ import { Cloud } from "./volume.js";
  *   touch      (x, y, state) => a time to go to, or null, for a press or a drag at that place
  *   dense      the most pixels it is drawn with for each point, 2 by default
  */
-const DOTS_PER_POINT = 2.4; // in the parts of a still that are pixels
+
+/** Pixels to a point in the parts of a still that are pixels: about `fine`, but no more than programs that read SVG take in one picture. */
+const density = (fine, { w, h }) => Math.min(fine, Math.sqrt(2.2e6 / (w * h)));
 
 /**
  * A picture drawn with a 2D context: `draw(c, state)`, on `state.w` by `state.h` points. The background is there already. A
@@ -136,11 +139,12 @@ export const surface = (scene, { cut, lines, signed, ...more }) => ({
   still(c, state) {
     const s = scene(state);
     const { view, relief } = eye(s, state);
-    const [width, height] = [state.w, state.h].map((v) => Math.round(v * DOTS_PER_POINT));
+    const fine = density(2.4, state);
+    const [width, height] = [state.w, state.h].map((v) => Math.round(v * fine));
     pixels(c, {
       width, height, at: [0, 0, state.w, state.h],
       fill: (out) => softSurface(out, {
-        width, height, view, relief, gain: s.gain, look: looks[state.theme.name], dotSize: 2.6 * DOTS_PER_POINT,
+        width, height, view, relief, gain: s.gain, look: looks[state.theme.name], dotSize: 2.6 * fine,
         ...s.field, solids: s.solids, screen: s.screen, dots: s.dots, cut, lines, signed,
       }),
     });
@@ -199,7 +203,7 @@ export const cloud = (scene, slice, more) => ({
   still(c, state) {
     const s = scene(state);
     const { yaw, pitch } = state.angle;
-    const [width, height] = [state.w, state.h].map((v) => Math.round(v * 1.6));
+    const [width, height] = [state.w, state.h].map((v) => Math.round(v * density(1.6, state)));
     pixels(c, { width, height, at: [0, 0, state.w, state.h], fill: (out) => softCloud(out, { width, height, ...s, yaw, pitch, look: looks[state.theme.name] }) });
     letter(c, pinned(s.pins, across(state)), state);
   },
@@ -246,7 +250,7 @@ export class Turntable {
 export function draw(demo, { frame, params, t }, { picture = "stage", width = 640, height = 360, theme, yaw = null, pitch = null, above = 0 }) {
   const p = demo.pictures[picture];
   const c = new Recorder(`${demo.name}-`);
-  const state = { frame, params, t, w: width, h: height, theme, keep: {}, still: true };
+  const state = { frame, params, t, w: width, h: height, theme, keep: {}, still: true, room: 0, ratio: 1 };
   if (p.home) {
     const table = Object.assign(new Turntable(p), { yaw, pitch, above });
     state.home = p.home(width / height, state);

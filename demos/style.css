@@ -40,24 +40,18 @@ a:hover { text-decoration-color: var(--ink); }
 .demo { padding-bottom: 56px; }
 dd { text-align: right; }
 .stage { position: relative; height: clamp(320px, 62svh, 760px); background: #000; overflow: hidden; }
-.stage > canvas { width: 100%; height: 100%; touch-action: pan-y; cursor: grab; }
-.stage > canvas:active { cursor: grabbing; }
-.stage > canvas:focus-visible, .cloth canvas:focus-visible { outline-offset: -3px; }
-.buttons { position: absolute; left: var(--gutter); right: var(--gutter); bottom: 12px; display: flex; flex-wrap: wrap; gap: 8px; }
-.stage .buttons { pointer-events: none; }
-.stage .buttons button { pointer-events: auto; }
+.stage canvas:focus-visible { outline-offset: -3px; }
 .stage.tall { height: clamp(440px, 74svh, 780px); }
-.stage > canvas.fixed { cursor: default; }
-.pin { position: absolute; transform: translate(-50%, -50%); pointer-events: none; font: italic 19px/1 var(--serif); color: var(--ink); text-shadow: 0 0 6px #000, 0 0 2px #000; }
-#b-hands { display: flex; flex-wrap: wrap; gap: 8px; }
-#b-hands[hidden] { display: none; }
-#b-hands button { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
-.buttons.inline { position: static; margin-top: 8px; }
+/* The carpet is wider than tall on a wide screen, with time across, and the other way round on a narrow one. */
+.stage.weave { height: clamp(340px, 62svh, 700px); }
+.qmkit-pin { text-shadow: 0 0 6px #000, 0 0 2px #000; }
+.qmkit-notice { inset: 0 var(--gutter) auto; padding: 2px 6px 2px 0; background: rgb(0 0 0 / 0.6); }
+.buttons, .qmkit-buttons { left: var(--gutter); right: var(--gutter); display: flex; flex-wrap: wrap; gap: 8px; }
+.buttons.inline { margin-top: 8px; }
+.qmkit-buttons button { font: inherit; font-size: 15px; background: rgb(0 0 0 / 0.55); border: 1px solid #5d5a6b; }
 button { font: inherit; font-size: 15px; color: var(--ink); background: rgb(0 0 0 / 0.55); border: 1px solid #5d5a6b; border-radius: 6px; min-height: 44px; padding: 0 16px; cursor: pointer; }
-button:hover { border-color: #fff; }
-button[aria-pressed="true"] { background: var(--ink); color: #000; border-color: var(--ink); }
-.notice { position: absolute; inset: 0; margin: auto; height: fit-content; width: fit-content; max-width: min(46ch, 88%); padding: 0 16px; text-align: center; color: var(--ink); }
-.notice.small { inset: 0 var(--gutter) auto; margin: 0; padding: 2px 6px 2px 0; max-width: none; text-align: left; font-size: 14px; line-height: 1.4; color: var(--soft); background: rgb(0 0 0 / 0.6); }
+button:hover, .qmkit-buttons button:hover { border-color: #fff; }
+button[aria-pressed="true"], .qmkit-buttons button[aria-pressed="true"] { background: var(--ink); color: #000; border-color: var(--ink); }
 .panel { padding: 24px var(--gutter) 0; display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr) minmax(0, 0.9fr); gap: 28px clamp(28px, 4vw, 64px); max-width: 1500px; margin: 0 auto; align-items: start; }
 
 .controls { display: grid; gap: 10px; }
@@ -69,7 +63,6 @@ button[aria-pressed="true"] { background: var(--ink); color: #000; border-color:
 .choice label:hover span { border-color: var(--soft); }
 .choice input:checked + span { background: var(--ink); border-color: var(--ink); color: #000; }
 .choice input:focus-visible + span { outline: 2px solid #fff; outline-offset: 3px; }
-.slide > span { color: inherit; }
 .slide { display: grid; grid-template-columns: minmax(0, 1fr) auto; font-size: 15px; color: var(--soft); }
 .slide output { color: var(--ink); font-variant-numeric: tabular-nums; }
 .slide input { grid-column: 1 / -1; width: 100%; height: 32px; margin: 0; background: none; -webkit-appearance: none; appearance: none; cursor: pointer; }
@@ -97,17 +90,6 @@ dd { margin: 0; font-variant-numeric: tabular-nums; }
 .chart { width: 100%; height: 120px; margin-top: 10px; }
 .key { font-size: 14px; margin-top: 6px; }
 
-/* --- the carpet: position up the side and time across; on a narrow screen, position across and time downwards --- */
-.weave { display: grid; grid-template: minmax(0, 1fr) 30px / minmax(90px, 15%) minmax(0, 1fr); padding: 0 var(--gutter); height: clamp(340px, 62svh, 700px); }
-.weave > canvas { cursor: default; }
-.cloth { position: relative; overflow: hidden; }
-.cloth canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: pan-y; cursor: ew-resize; }
-#c-line { position: absolute; background: #fff; pointer-events: none; top: 0; bottom: 0; left: 0; width: 2px; margin-left: -1px; box-shadow: 0 0 0 1px rgb(0 0 0 / 0.5); }
-.ticks { grid-column: 2; position: relative; list-style: none; margin: 0; padding: 0; font: 15px/1 var(--serif); color: var(--soft); }
-.ticks li { position: absolute; top: 9px; transform: translateX(-50%); white-space: nowrap; }
-.ticks li:first-child { transform: none; }
-.ticks li:last-child { transform: translateX(-100%); }
-
 .notes { padding: 40px var(--gutter) 72px; border-top: 1px solid var(--line); max-width: 1500px; margin: 0 auto; }
 .columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 0 clamp(28px, 4vw, 64px); }
 .columns p { font-size: 15px; }
@@ -121,14 +103,6 @@ dd { margin: 0; font-variant-numeric: tabular-nums; }
   .top { padding-top: 20px; gap: 6px; }
   .stage { height: clamp(320px, 58svh, 560px); }
   .panel { grid-template-columns: minmax(0, 1fr); padding-top: 18px; }
-  .buttons button { padding: 0 12px; }
-  .weave { grid-template: 96px minmax(0, 1fr) / minmax(0, 1fr) 34px; height: clamp(440px, 78svh, 720px); }
-  .weave > canvas { grid-column: 1; }
-  .cloth { grid-column: 1; grid-row: 2; }
-  .cloth canvas { cursor: ns-resize; }
-  #c-line { inset: 0 0 auto 0; width: auto; height: 2px; margin: -1px 0 0; }
-  .ticks { grid-column: 2; grid-row: 2; }
-  .ticks li { left: 8px; top: 0; transform: translateY(-50%); }
-  .ticks li:first-child { transform: none; }
-  .ticks li:last-child { transform: translateY(-100%); }
+  .buttons button, .qmkit-buttons button { padding: 0 12px; }
+  .stage.weave { height: clamp(440px, 78svh, 720px); }
 }

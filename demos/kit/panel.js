@@ -107,13 +107,14 @@ export function numbers(view, parent) {
     make("span", "", row, demo.scrub.label ?? "Time");
     const output = make("output", "", row);
     const input = make("input", "", row);
-    Object.assign(input, { type: "range", min: 0, max: demo.clock.end, step: demo.scrub.step });
+    Object.assign(input, { type: "range", min: 0, step: demo.scrub.step });
     input.dataset.param = "time";
     input.addEventListener("input", () => view.seek(+input.value));
     input.addEventListener("pointerdown", () => view.hold(true));
     for (const end of ["pointerup", "pointercancel", "change"]) input.addEventListener(end, () => view.hold(false));
     time = () => {
       output.value = demo.scrub.text(view.t);
+      input.max = view.end;
       input.value = view.t;
     };
   }
