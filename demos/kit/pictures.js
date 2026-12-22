@@ -6,7 +6,7 @@ import { Recorder, SANS, SERIF, pixels } from "./draw.js";
 import { PlainSurface } from "./plain.js";
 import { softCloud, softSurface } from "./soft.js";
 import { Surface, camera, fit, looks, project } from "./surface.js";
-import { Cloud } from "./volume.js";
+import { Cloud, Fog } from "./volume.js";
 
 /*
  * What all of them may say about themselves:
@@ -15,6 +15,11 @@ import { Cloud } from "./volume.js";
  *   low, high  how far it tips
  *   above      true if it also has a view from straight above; `home` then gives the turn there too, as `above`
  *   touch      (x, y, state) => a time to go to, or null, for a press or a drag at that place
+ *   hand       what a hand can do on it: functions `down`, `move`, `up`, `cancel`, `over` (no button pressed) and `leave`, each
+ *              called with a point { x, y, touch } in the picture, and `key` with a key's name. Then come the state, with `floor(x, y)`
+ *              for the place on the floor of a 3D picture, and the view, to `act` on or `set`. What they return false for goes on to
+ *              turn the view as usual. `scroll: true` leaves a finger's up and down strokes to the page. What a hand is in the middle
+ *              of belongs in `state.keep`, where `draw` finds it
  *   dense      the most pixels it is drawn with for each point, 2 by default
  */
 
@@ -94,7 +99,7 @@ function graphics(element, { gpu, plain, again }) {
  *   corners(up)  the points that must fit in the picture, with heights times `up`
  *   relief       the height of |ψ| = 1; `gain` is how fast brightness follows
  *   solids       prisms { outline, height, light }; `screen` an upright one { x, y0, y1, height }; `dots` x, y, z triples on it
- *   pins         words at points of the scene, [{ text, at }]
+ *   pins         words at points of the scene, [{ text, at }]. Those with a `rank` give way to a higher one that they would cover
  *   hue          for a `part` surface, the phase of the share that has one
  * `cut`, `lines`, `signed` and `part` are as in surface.js.
  */
@@ -107,7 +112,18 @@ export const surface = (scene, { cut, lines, signed, part, ...more }) => ({
       again,
     });
     let [on, data, solids, screen] = [];
+    let seen = null; // the camera of the last picture
     return {
+      /** The point of the floor under a point of the picture, given as shares of its width and height. */
+      floor(u, v) {
+        if (g.flat) {
+          const [a, b, c, d, e, f] = g.made?.at ?? [];
+          const [x, y] = [u * element.width - e, v * element.height - f];
+          return a === undefined ? null : [(d * x - c * y) / (a * d - b * c), (a * y - b * x) / (a * d - b * c)];
+        }
+        return seen && onFloor(seen, 2 * u - 1, 1 - 2 * v);
+      },
+      get at() { return g.made?.at; },
       get flat() { return g.flat; },
       get failed() { return g.failed; },
       draw(state) {
@@ -131,8 +147,9 @@ export const surface = (scene, { cut, lines, signed, part, ...more }) => ({
           return (s.pins ?? []).map(({ text, at: [x, y] }) => ({ text, at: [(m[0] * x + m[2] * y + m[4]) / width, (m[1] * x + m[3] * y + m[5]) / height] }));
         }
         const { view, relief } = eye(s, state);
+        seen = view.matrix;
         g.made.draw({ width, height, view, relief, gain: s.gain, hue: s.hue, dotSize, look });
-        return pinned(s.pins, view.matrix);
+        return pinned(s.pins, view.matrix, state);
       },
       destroy: g.destroy,
     };
@@ -149,16 +166,31 @@ export const surface = (scene, { cut, lines, signed, part, ...more }) => ({
         ...s.field, hue: s.hue, solids: s.solids, screen: s.screen, dots: s.dots, cut, lines, signed, part,
       }),
     });
-    letter(c, pinned(s.pins, view.matrix), state);
+    letter(c, pinned(s.pins, view.matrix, state), state);
   },
 });
 function eye(s, { angle: { yaw, pitch, flat }, w, h }) {
   return { view: fit(s.corners(1 - flat), { yaw, pitch, aspect: w / h }), relief: s.relief * (1 - flat) };
 }
-const pinned = (pins = [], matrix) => pins.map(({ text, at }) => {
-  const [x, y] = project(matrix, at);
-  return { text, at: [(1 + x) / 2, (1 - y) / 2] };
-});
+/** Where the line of sight through (u, v), each from −1 to 1, meets the floor. Null where it does not. */
+export function onFloor(m, u, v) {
+  const [a, b, e] = [m[0] - u * m[3], m[4] - u * m[7], u * m[15] - m[12]];
+  const [c, d, f] = [m[1] - v * m[3], m[5] - v * m[7], v * m[15] - m[13]];
+  const det = a * d - b * c;
+  const at = [(e * d - b * f) / det, (a * f - e * c) / det];
+  return Math.abs(det) > 1e-12 && m[3] * at[0] + m[7] * at[1] + m[15] > 0 ? at : null;
+}
+const pinned = (pins = [], matrix, { w, h } = {}) => {
+  const out = [];
+  for (const { text, at, rank } of ranked(pins)) {
+    const [x, y] = project(matrix, at);
+    const it = { text, at: [(1 + x) / 2, (1 - y) / 2] };
+    const covers = ({ text: other, at: [a, b] }) => Math.abs(a - it.at[0]) * w < 4.8 * (text.length + other.length) && Math.abs(b - it.at[1]) * h < 17;
+    if (rank === undefined || !w || !out.some(covers)) out.push(it);
+  }
+  return out;
+};
+const ranked = (pins) => (pins.some(({ rank }) => rank !== undefined) ? [...pins].sort((a, b) => (b.rank ?? Infinity) - (a.rank ?? Infinity)) : pins);
 /** Pins as words in a still; on a page they are elements over the canvas. */
 function letter(c, pins, { w, h, theme }) {
   c.font = `italic 19px ${SERIF}`;
@@ -168,11 +200,15 @@ function letter(c, pins, { w, h, theme }) {
   for (const { text, at: [x, y] } of pins) if (Math.min(x, y, 1 - x, 1 - y) >= 0) c.fillText(text, x * w, y * h);
 }
 
-/** A hydrogen state as a glowing cloud, from the tables of an Atom: `scene(state)` gives { atom, beat }, and `slice(state, n)` a plane of it. */
+/**
+ * A glowing cloud in three dimensions. `scene(state)` gives { atom, beat } for hydrogen states from the tables of an Atom, or, with
+ * `block: true` among the rest, { block, n } for any ψ as a block of values (see Fog in volume.js). `slice(c, state, size)` draws a
+ * plane of it where there is no WebGL 2. `cut` hides what is thinner than that, and `gain` is how fast the rest becomes solid.
+ */
 export const cloud = (scene, slice, more) => ({
   high: 1.45, low: -1.45, dense: 1.25, ...more, // every pixel is a walk through the atom, so it is drawn a little coarser
   live(element, again) {
-    const g = graphics(element, { gpu: (gl) => new Cloud(gl), plain: (c) => c, again });
+    const g = graphics(element, { gpu: (gl) => (more.block ? new Fog(gl) : new Cloud(gl)), plain: (c) => c, again });
     let [on, atom] = [];
     return {
       get flat() { return g.flat; },
@@ -190,12 +226,14 @@ export const cloud = (scene, slice, more) => ({
           return slice(c, { ...state, look }, [width, height]);
         }
         if (on !== g.made) [on, atom] = [g.made];
-        if (atom !== s.atom.radial) {
+        if (s.block) {
+          if (atom !== s.block) g.made.setBlock((atom = s.block), s.n);
+        } else if (atom !== s.atom.radial) {
           atom = s.atom.radial;
           g.made.setAtom(s.atom);
         }
         const { yaw, pitch } = state.angle;
-        g.made.draw({ width, height, yaw, pitch, beat: s.beat, look });
+        g.made.draw({ width, height, yaw, pitch, beat: s.beat, gain: s.gain, cut: s.cut, look });
         return pinned(s.pins, across(state));
       },
       destroy: g.destroy,

@@ -15,7 +15,7 @@ under a force, Grover's search, Shor's algorithm, a trapped-ion gate, the quantu
 | `rust/qmkit-core/` | Rust track core |
 | `rust/qmkit-wasm/` | the core compiled to WebAssembly, with its loader `js/qmkit_wasm.js` |
 | `rust/qmkit-py/` | the core as the Python module `qmkit_rs`, built with maturin |
-| `demos/` | a gallery that runs on `js/qmkit.js`: tunnelling, a double slit, Aharonov–Bohm, a quantum carpet, a cat state, hydrogen, the Bloch sphere, a Bell test, a quantum eraser, ghost imaging, the path integral, Hong–Ou–Mandel, quantum reference frames, Bloch oscillations, the quantum Zeno effect, Grover's search, Shor's algorithm, a trapped-ion gate, Hanbury Brown–Twiss, Bose–Einstein condensation, Stern–Gerlach, spin squeezing and teleportation |
+| `demos/` | a gallery that runs on `js/qmkit.js`: tunnelling, a double slit, Aharonov–Bohm, a quantum carpet, a cat state, hydrogen, the Bloch sphere, a Bell test, a quantum eraser, ghost imaging, the path integral, Hong–Ou–Mandel, quantum reference frames, Bloch oscillations, the quantum Zeno effect, Grover's search, Shor's algorithm, a trapped-ion gate, Hanbury Brown–Twiss, Bose–Einstein condensation, Stern–Gerlach, spin squeezing and teleportation; and six to play with: a wavefunction sandbox, bowling, mini golf, a Galton board, an orbital sculptor and catch the electron |
 | `demos/kit/` | what runs and draws them, on the site or in another project |
 | `dist/` | the same as plain scripts for other projects: `qmkit-demos.js` and `qmkit.js`, written by `tools/bundle.mjs` |
 | `examples/texcast/` | three demos on TeXCast slides |
