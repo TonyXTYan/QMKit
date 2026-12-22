@@ -1,0 +1,138 @@
+# Using and writing demos
+
+A demo is one file in `demos/`. It holds three things that can be used apart:
+
+| Layer | What it is | Needs |
+|---|---|---|
+| physics | `js/qmkit.js`, the library | nothing |
+| simulation | settings, a clock and a state, with no drawing: `run()` | nothing, so it runs in Node or a worker |
+| view | pictures of a simulation: `mount()` in a page, `still()` as SVG | a page only for `mount()` |
+
+Load whichever fits. Neither needs a build step.
+
+```html
+<script type="module">
+  import { mount } from "./demos/index.js";      // modules
+</script>
+
+<script src="dist/qmkit-demos.js"></script>      <!-- or one plain script, also from a folder: window.QMKitDemos -->
+<script src="dist/qmkit.js"></script>            <!-- the library alone: window.QMKit -->
+```
+
+## In a page
+
+```js
+const view = mount(element, "tunnelling", { params: { height: 8 }, theme: "light", caption: true });
+```
+
+`element` needs a size. Everything else is optional. Any number of demos can share a page.
+
+| Option | |
+|---|---|
+| `params` | settings by name; a wrong name or value is refused with a list of what there is |
+| `time` | stand at this time. Without it the demo plays |
+| `play` | whether it plays; `false` by itself where the reader has asked for less motion |
+| `seed` | a whole number. The same settings, seed and time give the same picture every time |
+| `theme` | `"dark"` or `"light"` |
+| `picture` | `"stage"`, or another that the demo has, such as `"chart"` |
+| `units` | lay the picture out this many points wide, so that its words scale with it. Otherwise they keep their size |
+| `yaw`, `pitch`, `above` | where a 3D picture is seen from: radians, and 0 to 1 towards straight above |
+| `buttons`, `caption` | `true` for the demo's buttons on the picture, and for a sentence under it |
+| `hands` | `false` leaves pointers and keys alone |
+| `watch` | the element whose being on screen keeps it running |
+| `worker` | `false` keeps heavy work on the page's thread |
+
+| The view | |
+|---|---|
+| `set(params, { time })` | change settings, and where to stand |
+| `play()`, `pause()`, `step(n)`, `reset()` | |
+| `seek(t)` | go to a time; its promise is kept once that is on the screen |
+| `params`, `t`, `end`, `playing`, `readings`, `caption` | what it is doing; `readings` are numbers by name |
+| `theme = "light"`, `look({ yaw, pitch, above })`, `turn(dyaw, dpitch)`, `resize()` | it follows its element's size by itself |
+| `still({ width, height, theme })` | what shows now, as SVG text |
+| `show(element, "chart")` | another picture of the same run, elsewhere |
+| `on("frame", f)`, `on("play", f)` | returns what stops the calls |
+| `act(name, …)` | something the simulation can be told, such as the eraser's `measure` |
+| `destroy()` | stops everything, frees the graphics memory and empties the element |
+
+`panel(view, element)` adds the words, controls and figures the gallery shows, as plain elements with class names.
+
+## Without a page
+
+```js
+import { run, still } from "./demos/index.js";
+
+const test = run("bell", { quality: 90 }, { seed: 1 });
+test.seek(5000);                       // the Bell test's clock counts pairs
+test.readings.S;                       // 2.5 or so
+
+still("bell", { time: 5000, width: 480, height: 280 });   // SVG text, on the light theme
+```
+
+A still is drawn by the same code as the live picture. The 3D ones are worked out without a graphics card, in a second or two.
+
+## On a TeXCast slide
+
+Copy or point to `dist/qmkit-demos.js`. Each demo is a component called `qmkit-<name>`:
+
+```latex
+\Component[in=figure,align=center,script=qmkit-demos.js,width=100,height=60,
+  params={shape=double,energy=3,time=0.15},
+  at={2}{time=0.45,duration=5},
+  at={3}{time=0.8,duration=5}]{qmkit-tunnelling}
+```
+
+`params` takes the demo's settings and, for every demo:
+
+| | |
+|---|---|
+| `time` | stand at this time, and move with the steps. Left out, the demo plays by itself, and the PDF shows a typical moment |
+| `play=off` | hold still without a `time` |
+| `theme` | `light` (default), which TeXCast's dark mode turns over with the slide, or `dark` |
+| `yaw`, `pitch`, `above` | in degrees, and 0 to 1. They move between steps too |
+| `picture`, `seed` | as above |
+| `points` | points to the millimetre, 4.4 by default. Fewer makes the words larger |
+
+A setting that starts the simulation again is better switched than moved: `types={height=switch}`. The PDF needs no Chrome.
+`examples/texcast/` is a deck that uses all of this.
+
+## Writing a demo
+
+A file in `demos/` that ends in `export default define({ … })`, and a line for it in `demos/all.js`. The gallery makes its tab,
+picture, controls, figures and notes from that. `demos/bell.js` is the pattern for a picture drawn in 2D, and
+`demos/tunnelling.js` for a surface in 3D.
+
+| Part | |
+|---|---|
+| `name`, `title` | `name` is its address, and its TeXCast component |
+| `params` | `range(label, [min, max, step], value, more)` and `choice(label, [[value, words], …], value, more)` |
+| `clock` | `unit`; `pace(params, run)`, units a second; and if it ends, `end` and the `rest` in seconds before it starts over |
+| `simulate(params, { random })` | returns the simulation |
+| `pictures` | `stage`, and `chart` if there is one |
+| `tell(frame, params)` | the words that change: `story`, `figure: [value, text]`, `bar`, `key`, `rows: [[name, text], …]` |
+| `readings(frame, params)` | the same as numbers, for other code |
+| `still`, `print` | the time to show when it does not play, and in a PDF if another suits that better |
+| `words`, `notes` | paragraphs, `STORY` among them for `tell().story`; and `[title, text]` pairs |
+| `presets`, `buttons`, `again` | `{ words: settings }`; `[{ label, act }]` or `[{ label, hold, release }]`; what "Start again" says and does |
+| `scrub`, `bare`, `shape`, `heavy` | a slider for the time; no buttons on the picture; `"tall"`; run it in a worker |
+
+**The simulation** is any object with `t`, `advance(by)` and `frame()`. `frame()` returns plain data, which is all that pictures and
+`tell` ever see. It may also have
+
+- `set(params, changed)`, which returns true if it took the change without starting again. Without it, any change starts it again
+- `seek(t)`, if it can go to any time at once
+- `end`, if that depends on the settings
+- methods of its own, for `act`
+
+**Rules that keep a demo usable elsewhere**
+
+- Chance comes from `random` only, never `Math.random`. Let what happens depend on the time reached and not on how many calls it
+  took: count in the clock's own unit, as the Bell test fires `floor(t)` pairs.
+- A picture is a function of its state: `draw(c, { frame, params, t, w, h, theme, keep, still })`. No clocks, no elements, no globals.
+  What moves by itself is worked out from `t`. `keep` is an empty object of the picture's own, for what is costly to make twice.
+- Colours come from `theme` (`ink`, `soft`, `strong`, `rule`, …) or, for a phase, `phaseColour`. Never `#fff`.
+- Lay out in `w` and `h`, which are points. On a slide they are often around 440 by 260.
+- `c` may be the SVG recorder in `kit/draw.js`, which has the usual calls. For a picture made of pixels, use `pixels()` there.
+- Nothing at the top of a file may touch the page, because the file is also loaded in Node and in a worker.
+
+`node tools/bundle.mjs` writes `dist/` again. `tools/check_all.sh` fails if that was forgotten.

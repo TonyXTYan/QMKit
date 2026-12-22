@@ -4,6 +4,9 @@
 
 import * as qm from "../js/qmkit.js";
 
+// Each demo's simulation keeps to one form, which kit/run.js drives: `t` is its clock, `advance(by)` moves that on, and `frame()` is
+// what there is to see and to read. Some also have `end`, `set`, `seek` or something that can be asked of them by name.
+
 const sum = (a, from, to) => {
   let s = 0;
   for (let i = from; i < to; i++) s += a[i];
@@ -43,6 +46,28 @@ class Scene {
     const p = this.grid.marginals(this.psi).x;
     for (let i = 0; i < nx; i++) p[i] = p[i] * dx + sum(this.absorbed, i * ny, (i + 1) * ny) * dA;
     return p;
+  }
+}
+
+/** A scene from its start to its end, on a clock that runs from 0 to 1. */
+export class Pass {
+  t = 0;
+  end = 1;
+  constructor(scene) {
+    this.scene = scene;
+    this.steps = Math.ceil(scene.tEnd / scene.dt);
+    this.done = 0;
+  }
+  advance(by) {
+    this.t = Math.min(this.t + by, this.end);
+    const to = Math.floor(this.t * this.steps + 1e-6);
+    if (to > this.done) this.scene.advance(to - this.done);
+    this.done = to;
+  }
+  frame() {
+    const { grid: { x, y, nx, ny, dx, dy }, edges, expected } = this.scene;
+    const data = this.scene.texture();
+    return { grid: { x, y, nx, ny, dx, dy }, data, edges, expected, ...this.scene.report(), spare: [data] };
   }
 }
 
@@ -443,7 +468,11 @@ export const BELL = { local: 2, quantum: 2 * Math.SQRT2, best: [0, 90, 45, 135] 
 
 /** Spin pairs measured one at a time, each side choosing one of its two settings at random. Angles are a, a′, b, b′ in degrees. */
 export class BellRun {
-  constructor({ angles = BELL.best, visibility = 1, source = "quantum" } = {}) {
+  constructor({ angles = BELL.best, visibility = 1, source = "quantum" } = {}, { random = Math.random } = {}) {
+    this.random = random;
+    this.due = 0;
+    this.every = 1; // each pair whose number this divides is remembered in `latest`, for a picture to show it one by one
+    this.latest = []; // { n, setting, outcome }, oldest first
     const [a, a2, b, b2] = angles.map((d) => (d * Math.PI) / 180);
     this.source = source;
     this.pairs = [[a, b], [a, b2], [a2, b], [a2, b2]];
@@ -454,6 +483,20 @@ export class BellRun {
     this.n = 0;
     this.history = [];
     this.mark = 10;
+  }
+  /** Its clock counts pairs. */
+  get t() {
+    return this.due;
+  }
+  advance(pairs) {
+    this.due += pairs;
+    this.fire(Math.floor(this.due + 1e-6) - this.n);
+  }
+  frame() {
+    return {
+      n: this.n, counts: this.counts, expected: this.expected, limit: this.limit, history: this.history, ...this.estimate(),
+      latest: this.latest,
+    };
   }
   /** One pair: which settings were chosen, and what each side found. */
   #pair(random) {
@@ -470,12 +513,13 @@ export class BellRun {
     }
     return { setting, outcome };
   }
-  fire(count, random = Math.random) {
+  fire(count, random = this.random) {
     let last = null;
     for (let i = 0; i < count; i++) {
       last = this.#pair(random);
       this.counts[last.setting][last.outcome]++;
       this.n++;
+      if (this.n % this.every === 0) this.latest = [...this.latest.slice(-7), { n: this.n, ...last }];
       if (this.n >= this.mark) {
         const { S, sigmaS } = this.estimate();
         this.history.push([this.n, S, sigmaS]);

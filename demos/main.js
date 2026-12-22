@@ -1,86 +1,19 @@
 import { css, phaseColour } from "./colour.js";
-import "./bell.js";
+import { demos } from "./all.js";
 import "./bloch.js";
 import "./cat.js";
 import "./eraser.js";
 import "./ghost.js";
 import "./hydrogen.js";
+import { place } from "./gallery.js";
 import { PlainMap } from "./plain.js";
-import { $, Stage, box, graphics, onChange, percent, picked, playButton, resize, slab, still, whileVisible } from "./page.js";
-import { TUNNEL, carpetState, carpetTexture, electron, returned } from "./sim.js";
+import { $, graphics, percent, picked, playButton, resize, still, whileVisible } from "./page.js";
+import { carpetState, carpetTexture, electron, returned } from "./sim.js";
 import { slitDemo } from "./slits.js";
 import { FlatMap } from "./surface.js";
 import { demo, start } from "./tabs.js";
 
-// --- tunnelling -----------------------------------------------------------------------------------------------------------------------
-demo("tunnelling", () => {
-  const read = () => ({
-    shape: picked("t-shape"),
-    energy: +$("t-energy").value,
-    height: +$("t-height").value,
-    size: +$("t-size").value,
-    angle: +$("t-angle").value,
-  });
-  const show = () => {
-    const { shape, energy, height, size, angle } = read();
-    const pillar = shape === "pillar";
-    const forward = energy * Math.cos((angle * Math.PI) / 180) ** 2;
-    $("t-energy-o").value = energy.toFixed(1);
-    $("t-height-o").value = height.toFixed(2);
-    $("t-size-o").value = size.toFixed(2);
-    $("t-angle-o").value = `${angle}°`;
-    $("t-size-name").textContent = pillar ? "Pillar radius" : "Wall thickness";
-    $("t-beyond-name").textContent = pillar ? "past the pillar" : shape === "double" ? "through both walls" : "through the wall";
-    $("t-expected-row").hidden = pillar;
-    $("t-mark").hidden = pillar;
-    $("t-story").textContent = height === 0
-      ? "With no wall there is nothing to tunnel through. The packet only spreads as it moves."
-      : pillar
-        ? "The wave splits round the pillar and the two halves interfere behind it, while rings spread out from the front."
-        : shape === "double"
-          ? "Two thin walls make a trap. At the right energy the waves inside build up, and the pair lets through more than you would expect from one wall after another."
-          : forward < height
-            ? "The packet has too little energy to climb the wall, so a classical particle would always bounce. Part of the wave gets through anyway."
-            : "The packet has enough energy to clear the wall, so a classical particle would never bounce. Part of the wave turns back anyway.";
-  };
-  const stage = new Stage({
-    key: "t",
-    kind: "tunnelling",
-    // About the same distance on screen each second, whatever the energy.
-    speed: () => 5.2 / Math.sqrt(2 * read().energy),
-    view: (aspect) => (aspect > 1 ? { yaw: -0.5, pitch: 0.6, above: 0 } : { yaw: -0.95, pitch: 0.72, above: -Math.PI / 2 }),
-    relief: 6,
-    gain: 2.2,
-    corners: (h) => box(-18, 18, -11, 11, 4.5 * h),
-    params: read,
-    onScene: ({ edges, expected }) => {
-      const { shape, height } = read();
-      $("t-expected").textContent = expected === null ? "" : percent(expected);
-      $("t-mark").style.left = percent(expected ?? 0);
-      if (height === 0) return [];
-      const tall = 0.8 + 0.45 * height;
-      if (shape === "pillar") {
-        const r = edges[1];
-        const outline = Array.from({ length: 64 }, (_, i) => [r * Math.cos((i * Math.PI) / 32), r * Math.sin((i * Math.PI) / 32)]);
-        return [{ outline, height: tall }];
-      }
-      const reach = TUNNEL.length[1] / 2;
-      return edges.flatMap((e, i) => (i % 2 ? [] : [slab(e, edges[i + 1], -reach, reach, tall)]));
-    },
-    onFrame: ({ shares }) => {
-      $("t-beyond").textContent = percent(shares.beyond);
-      $("t-inside").textContent = percent(shares.inside);
-      $("t-before").textContent = percent(shares.before);
-      $("t-bar").style.width = percent(shares.beyond);
-    },
-  });
-  onChange($("t-form"), stage, show);
-  $("t-again").addEventListener("click", () => {
-    stage.play(true);
-    stage.restart();
-  });
-  show();
-});
+for (const it of demos) place(it);
 
 // --- the double slit, and the same with a flux tube behind it ------------------------------------------------------------------
 demo("double-slit", () => slitDemo("s"));

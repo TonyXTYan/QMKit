@@ -1,0 +1,164 @@
+// What a page can put beside a demo's picture: what it means, what to change and what comes out, made from the demo's own words and
+// settings. Plain elements with class names and no styles; the gallery's style.css is one way to dress them.
+
+import { STORY } from "./define.js";
+import { playButton } from "./mount.js";
+
+const make = (tag, name, parent, text) => {
+  const e = document.createElement(tag);
+  if (name) e.className = name;
+  if (text !== undefined) e.textContent = text;
+  parent?.append(e);
+  return e;
+};
+/** Sets a text only where it changed, so that a selection in it survives. */
+const put = (e, text) => e.textContent !== text && (e.textContent = text);
+const follow = (view, show) => {
+  view.on("frame", show);
+  if (view.shown) show();
+};
+
+/** The title and a few sentences, one of which follows what is going on. */
+export function words(view, parent) {
+  const box = make("div", "words", parent);
+  make("h2", "", box, view.demo.title);
+  for (const text of view.demo.words) {
+    const p = make("p", "", box, text === STORY ? "" : text);
+    if (text === STORY) follow(view, () => put(p, view.caption));
+  }
+  return box;
+}
+
+let forms = 0;
+/** A form with a control for each setting. It follows the settings when something else changes them. */
+export function controls(view, parent) {
+  const { demo } = view;
+  const form = make("form", "controls", parent);
+  const id = `qmkit${++forms}`;
+  form.addEventListener("submit", (e) => e.preventDefault());
+  const rows = Object.entries(demo.params).map(([name, p]) => {
+    const label = () => (typeof p.label === "function" ? p.label(view.params) : p.label);
+    const off = () => Boolean(p.off?.(view.params));
+    if (p.kind === "choice") {
+      const set = make("fieldset", "choice", form);
+      const legend = make("legend", "", set, label());
+      const inputs = p.options.map(([value, text]) => {
+        const l = make("label", "", set);
+        const input = Object.assign(make("input", "", l), { type: "radio", name: `${id}-${name}`, value: String(value) });
+        input.dataset.param = name;
+        make("span", "", l, text);
+        input.addEventListener("input", () => change({ [name]: value }));
+        return [input, value];
+      });
+      return () => {
+        put(legend, label());
+        set.disabled = off();
+        for (const [input, value] of inputs) input.checked = view.params[name] === value;
+      };
+    }
+    const row = make("label", "slide", form);
+    const words = make("span", "", row);
+    const output = make("output", "", row);
+    const input = make("input", "", row);
+    Object.assign(input, { type: "range", min: p.min, max: p.max, step: p.step });
+    input.dataset.param = name;
+    input.addEventListener("input", () => change({ [name]: +input.value }));
+    return () => {
+      const v = view.params[name];
+      put(words, label());
+      output.value = p.text(v, view.params);
+      if (+input.value !== v) input.value = v;
+      input.disabled = off();
+      row.classList.toggle("off", input.disabled);
+    };
+  });
+  const show = () => rows.forEach((f) => f());
+  const change = (params) => {
+    view.set(params);
+    show();
+  };
+  const presets = Object.entries(demo.presets);
+  if (presets.length) {
+    const row = make("div", "buttons inline", form);
+    for (const [text, params] of presets) {
+      const b = make("button", "", row, text);
+      b.type = "button";
+      b.addEventListener("click", () => change(params));
+    }
+  }
+  show();
+  view.on("frame", show);
+  return form;
+}
+
+/** The result in large, a chart where there is one, the time where it can be chosen, and a list of figures. */
+export function numbers(view, parent) {
+  const { demo } = view;
+  const box = make("div", "numbers", parent);
+  const figure = make("div", "figure", box);
+  const [value, unit] = [make("b", "", figure), make("span", "", figure)];
+  figure.insertBefore(document.createTextNode(" "), unit);
+  let bar = null;
+  if (demo.pictures.chart) view.show(make("div", "chart", box), "chart");
+  const key = make("p", "key", box);
+  let time = null;
+  if (demo.scrub) {
+    const row = make("label", "slide", box);
+    make("span", "", row, demo.scrub.label ?? "Time");
+    const output = make("output", "", row);
+    const input = make("input", "", row);
+    Object.assign(input, { type: "range", min: 0, max: demo.clock.end, step: demo.scrub.step });
+    input.dataset.param = "time";
+    input.addEventListener("input", () => view.seek(+input.value));
+    input.addEventListener("pointerdown", () => view.hold(true));
+    for (const end of ["pointerup", "pointercancel", "change"]) input.addEventListener(end, () => view.hold(false));
+    time = () => {
+      output.value = demo.scrub.text(view.t);
+      input.value = view.t;
+    };
+  }
+  if (demo.bare) playButton(view, make("div", "buttons inline", box));
+  const list = make("dl", "", box);
+  const rows = new Map();
+  follow(view, () => {
+    const { frame, params } = view.shown;
+    const told = demo.tell(frame, params);
+    put(value, told.figure?.[0] ?? "");
+    put(unit, told.figure?.[1] ?? "");
+    if (told.bar) {
+      if (!bar) {
+        const e = make("div", "bar");
+        e.setAttribute("aria-hidden", "true");
+        figure.after(e);
+        bar = [make("i", "", e), make("u", "", e)];
+      }
+      const share = (v) => `${(100 * Math.min(Math.max(v, 0), 1)).toFixed(1)}%`;
+      bar[0].style.width = share(told.bar.value);
+      bar[1].hidden = told.bar.mark === null;
+      bar[1].style.left = share(told.bar.mark ?? 0);
+    }
+    key.hidden = !told.key;
+    put(key, told.key ?? "");
+    for (const [name, text] of told.rows ?? []) {
+      if (!rows.has(name)) {
+        const row = make("div", "", list);
+        make("dt", "", row, name);
+        rows.set(name, [row, make("dd", "", row)]);
+      }
+      const [row, dd] = rows.get(name);
+      row.hidden = text === null;
+      put(dd, text ?? "");
+    }
+    time?.();
+  });
+  return box;
+}
+
+/** All three side by side. */
+export function panel(view, parent) {
+  const box = make("div", "panel", parent);
+  words(view, box);
+  controls(view, box);
+  numbers(view, box);
+  return box;
+}

@@ -1,0 +1,57 @@
+// What a demo is: settings, a simulation and pictures of it, written down as plain data and functions. docs/demos.md is the guide.
+// Nothing in here touches a page, so a demo can be loaded, run and checked anywhere JavaScript runs.
+
+/**
+ * A setting on a slider: `[least, most, step]`, then its starting value.
+ *   text(value, params)   how its value reads, "4.5" by default
+ *   off(params)           true while it means nothing, so that a control for it is greyed out
+ *   look: true            it changes only what is drawn, never the simulation
+ */
+export const range = (label, [min, max, step], value, more = {}) => ({ kind: "range", label, min, max, step, value, text: String, ...more });
+
+/** A setting picked from a few: `[[value, words], …]`, then its starting value. Takes `off` and `look` as a slider does. */
+export const choice = (label, options, value, more = {}) => ({
+  kind: "choice", label, options, value, ...more, text: (v) => options.find(([o]) => o === v)?.[1] ?? String(v),
+});
+
+/** Where `tell().story` goes among a demo's `words`. */
+export const STORY = Symbol("story");
+
+/** Checks a demo's parts when it is written rather than when it is first drawn, and fills in what may be left out. */
+export function define(demo) {
+  for (const need of ["name", "title", "params", "clock", "simulate", "pictures"]) {
+    if (!demo[need]) throw new TypeError(`demo ${demo.name ?? "with no name"}: it needs ${need}`);
+  }
+  if (!demo.pictures.stage) throw new TypeError(`demo ${demo.name}: one of its pictures must be called stage`);
+  for (const [name, p] of Object.entries(demo.params)) {
+    if (settleOne(demo, name, p.value) !== p.value) throw new TypeError(`demo ${demo.name}: ${name} cannot start at ${p.value}`);
+  }
+  return Object.freeze({ still: 0, readings: () => ({}), tell: () => ({}), presets: {}, buttons: [], words: [STORY], notes: [], ...demo });
+}
+
+function settleOne(demo, name, given) {
+  const p = demo.params[name];
+  const wrong = (why) => new RangeError(`demo ${demo.name}: ${name} ${why}`);
+  if (!p) throw wrong(`is not one of its settings, which are ${Object.keys(demo.params).join(", ")}`);
+  if (p.kind === "range") {
+    const v = Number(given);
+    if (given === "" || !Number.isFinite(v)) throw wrong(`must be a number, not "${given}"`);
+    return Math.min(Math.max(v, p.min), p.max);
+  }
+  const found = p.options.find(([o]) => String(o) === String(given));
+  if (found) return found[0];
+  // Between numbers, as when a slide moves from one to the next, anything within their range will do.
+  const all = p.options.map(([o]) => o);
+  const v = Number(given);
+  if (all.every((o) => typeof o === "number") && given !== "" && Number.isFinite(v)) return Math.min(Math.max(v, Math.min(...all)), Math.max(...all));
+  throw wrong(`can be ${all.join(", ")}, not "${given}"`);
+}
+
+export const defaults = (demo) => Object.fromEntries(Object.entries(demo.params).map(([k, p]) => [k, p.value]));
+
+/** `given` on top of `from`: names checked, text turned into numbers, and numbers kept in range. */
+export function settle(demo, given = {}, from = defaults(demo)) {
+  const out = { ...from };
+  for (const [name, value] of Object.entries(given)) if (value !== undefined) out[name] = settleOne(demo, name, value);
+  return out;
+}

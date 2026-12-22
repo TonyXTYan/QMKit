@@ -1,0 +1,257 @@
+// The kinds of picture a demo can have. Each one draws on a canvas in a page and writes the same picture as SVG for a still, from
+// the same state: { frame, params, t, w, h, theme, angle, keep, still }. None of them knows where its canvas is or what else is there.
+
+import { Recorder, SANS, SERIF, pixels } from "./draw.js";
+import { PlainSurface } from "./plain.js";
+import { softCloud, softSurface } from "./soft.js";
+import { Surface, camera, fit, looks, project } from "./surface.js";
+import { Cloud } from "./volume.js";
+
+/**
+ * What all of them may say about themselves:
+ *   label      what the picture shows, for someone who cannot see it
+ *   home       (aspect, state) => { yaw, pitch }, in radians: it can be turned, and this is how it starts
+ *   low, high  how far it tips
+ *   above      true if it also has a view from straight above; `home` then gives the turn there too, as `above`
+ *   touch      (x, y, state) => a time to go to, or null, for a press or a drag at that place
+ *   dense      the most pixels it is drawn with for each point, 2 by default
+ */
+const DOTS_PER_POINT = 2.4; // in the parts of a still that are pixels
+
+/**
+ * A picture drawn with a 2D context: `draw(c, state)`, on `state.w` by `state.h` points. The background is there already. A
+ * still is made by the same function on a context that writes SVG, which has the calls listed in draw.js.
+ */
+export const canvas = (draw, more = {}) => ({
+  ...more,
+  live(element) {
+    const c = element.getContext("2d");
+    return {
+      draw(state) {
+        const [kx, ky] = [element.width / state.w, element.height / state.h];
+        c.setTransform(kx, 0, 0, ky, 0, 0);
+        c.globalAlpha = 1;
+        c.fillStyle = state.theme.paper;
+        c.fillRect(0, 0, state.w, state.h);
+        begin(c);
+        draw(c, state);
+      },
+      destroy() {},
+    };
+  },
+  still(c, state) {
+    begin(c);
+    draw(c, state);
+  },
+});
+function begin(c) {
+  c.lineJoin = "round";
+  c.lineCap = "butt";
+  c.textAlign = "left";
+  c.textBaseline = "alphabetic";
+  c.font = `13px ${SANS}`;
+}
+
+/** Keeps a WebGL 2 picture through a lost context, and gives a plain one instead where there is no WebGL 2. */
+function graphics(element, { gpu, plain, again }) {
+  const gl = element.getContext("webgl2", { antialias: true, alpha: false, powerPreference: "high-performance" });
+  if (!gl) return { flat: true, made: plain(element.getContext("2d", { alpha: false })), destroy() {} };
+  const it = { flat: false, made: null, failed: false };
+  const make = () => {
+    try {
+      it.made = gpu(gl);
+    } catch (e) {
+      console.error(e);
+      it.failed = true;
+    }
+  };
+  const lost = (e) => {
+    e.preventDefault();
+    it.made = null;
+  };
+  const back = () => {
+    make();
+    again();
+  };
+  element.addEventListener("webglcontextlost", lost);
+  element.addEventListener("webglcontextrestored", back);
+  make();
+  it.destroy = () => {
+    element.removeEventListener("webglcontextlost", lost);
+    element.removeEventListener("webglcontextrestored", back);
+    it.made = null;
+    gl.getExtension("WEBGL_lose_context")?.loseContext(); // a page may only have a few of these, so it goes back at once
+  };
+  return it;
+}
+
+/**
+ * A complex field over a floor, as a lit surface with glass standing in it. `scene(state)` says what there is now:
+ *   field        { grid, data }: re, im pairs, and the grid they are on
+ *   corners(up)  the points that must fit in the picture, with heights times `up`
+ *   relief       the height of |ψ| = 1; `gain` is how fast brightness follows
+ *   solids       prisms { outline, height, light }; `screen` an upright one { x, y0, y1, height }; `dots` x, y, z triples on it
+ *   pins         words at points of the scene, [{ text, at }]
+ * `cut`, `lines` and `signed` are as in surface.js.
+ */
+export const surface = (scene, { cut, lines, signed, ...more }) => ({
+  high: 1.45, low: 0.12, ...more,
+  live(element, again) {
+    const g = graphics(element, {
+      gpu: (gl) => new Surface(gl, { cut, lines, signed }),
+      plain: (c) => new PlainSurface(c, { cut, lines }),
+      again,
+    });
+    let [on, data, solids, screen] = [];
+    return {
+      get flat() { return g.flat; },
+      get failed() { return g.failed; },
+      draw(state) {
+        if (!g.made) return [];
+        if (on !== g.made) [on, data, solids, screen] = [g.made];
+        const s = scene(state);
+        if (data !== s.field.data) g.made.setField(s.field.grid, (data = s.field.data));
+        const [now, wall] = [JSON.stringify(s.solids ?? []), JSON.stringify(s.screen ?? null)];
+        if (now !== solids) g.made.setSolids(JSON.parse((solids = now)));
+        if (wall !== screen) {
+          screen = wall;
+          if (s.screen) g.made.setScreen(s.screen.x, s.screen.y0, s.screen.y1, s.screen.height);
+        }
+        if (s.dots) g.made.setDots(s.dots, s.dots.length / 3);
+        const { width, height } = element;
+        const look = looks[state.theme.name] ?? looks.dark;
+        const dotSize = (2.6 * width) / state.w;
+        if (g.flat) {
+          g.made.draw({ width, height, yaw: state.home.above ?? 0, points: s.corners(0), gain: s.gain, dotSize, look });
+          const m = g.made.at;
+          return (s.pins ?? []).map(({ text, at: [x, y] }) => ({ text, at: [(m[0] * x + m[2] * y + m[4]) / width, (m[1] * x + m[3] * y + m[5]) / height] }));
+        }
+        const { view, relief } = eye(s, state);
+        g.made.draw({ width, height, view, relief, gain: s.gain, dotSize, look });
+        return pinned(s.pins, view.matrix);
+      },
+      destroy: g.destroy,
+    };
+  },
+  still(c, state) {
+    const s = scene(state);
+    const { view, relief } = eye(s, state);
+    const [width, height] = [state.w, state.h].map((v) => Math.round(v * DOTS_PER_POINT));
+    pixels(c, {
+      width, height, at: [0, 0, state.w, state.h],
+      fill: (out) => softSurface(out, {
+        width, height, view, relief, gain: s.gain, look: looks[state.theme.name], dotSize: 2.6 * DOTS_PER_POINT,
+        ...s.field, solids: s.solids, screen: s.screen, dots: s.dots, cut, lines, signed,
+      }),
+    });
+    letter(c, pinned(s.pins, view.matrix), state);
+  },
+});
+function eye(s, { angle: { yaw, pitch, flat }, w, h }) {
+  return { view: fit(s.corners(1 - flat), { yaw, pitch, aspect: w / h }), relief: s.relief * (1 - flat) };
+}
+const pinned = (pins = [], matrix) => pins.map(({ text, at }) => {
+  const [x, y] = project(matrix, at);
+  return { text, at: [(1 + x) / 2, (1 - y) / 2] };
+});
+/** Pins as words in a still; on a page they are elements over the canvas. */
+function letter(c, pins, { w, h, theme }) {
+  c.font = `italic 19px ${SERIF}`;
+  c.textAlign = "center";
+  c.textBaseline = "middle";
+  c.fillStyle = theme.ink;
+  for (const { text, at: [x, y] } of pins) if (Math.min(x, y, 1 - x, 1 - y) >= 0) c.fillText(text, x * w, y * h);
+}
+
+/** A hydrogen state as a glowing cloud, from the tables of an Atom: `scene(state)` gives { atom, beat }, and `slice(state, n)` a plane of it. */
+export const cloud = (scene, slice, more) => ({
+  high: 1.45, low: -1.45, dense: 1.25, ...more, // every pixel is a walk through the atom, so it is drawn a little coarser
+  live(element, again) {
+    const g = graphics(element, { gpu: (gl) => new Cloud(gl), plain: (c) => c, again });
+    let [on, atom] = [];
+    return {
+      get flat() { return g.flat; },
+      get failed() { return g.failed; },
+      draw(state) {
+        if (!g.made) return [];
+        const { width, height } = element;
+        const s = scene(state);
+        const look = looks[state.theme.name] ?? looks.dark;
+        if (g.flat) {
+          const c = g.made;
+          c.setTransform(1, 0, 0, 1, 0, 0);
+          c.fillStyle = state.theme.paper;
+          c.fillRect(0, 0, width, height);
+          return slice(c, { ...state, look }, [width, height]);
+        }
+        if (on !== g.made) [on, atom] = [g.made];
+        if (atom !== s.atom.radial) {
+          atom = s.atom.radial;
+          g.made.setAtom(s.atom);
+        }
+        const { yaw, pitch } = state.angle;
+        g.made.draw({ width, height, yaw, pitch, beat: s.beat, look });
+        return pinned(s.pins, across(state));
+      },
+      destroy: g.destroy,
+    };
+  },
+  still(c, state) {
+    const s = scene(state);
+    const { yaw, pitch } = state.angle;
+    const [width, height] = [state.w, state.h].map((v) => Math.round(v * 1.6));
+    pixels(c, { width, height, at: [0, 0, state.w, state.h], fill: (out) => softCloud(out, { width, height, ...s, yaw, pitch, look: looks[state.theme.name] }) });
+    letter(c, pinned(s.pins, across(state)), state);
+  },
+});
+function across({ angle: { yaw, pitch }, w, h }) {
+  const { distance, lens } = Cloud.frame(w / h);
+  return camera({ target: [0, 0, 0], yaw, pitch, distance, aspect: lens[0] / lens[1], fov: 2 * Math.atan(lens[1]) }).matrix;
+}
+
+/** Where a picture is seen from: its own first view, turned by hand or by the page, or straight from above. */
+export class Turntable {
+  yaw = null;
+  pitch = null;
+  above = 0; // on the way from 0, the turned view, to 1
+  goal = 0;
+  constructor({ low = 0.12, high = 1.45 }) {
+    Object.assign(this, { low, high });
+  }
+  turn(dx, dy) {
+    if (this.yaw === null || this.above > 0) return false;
+    this.yaw += dx;
+    this.pitch = Math.min(Math.max(this.pitch + dy, this.low), this.high);
+    return true;
+  }
+  /** Moves on towards the view it is going to. True while it is on the way. */
+  advance(seconds) {
+    if (this.above === this.goal) return false;
+    const step = seconds / 0.7;
+    this.above = this.goal > this.above ? Math.min(this.goal, this.above + step) : Math.max(this.goal, this.above - step);
+    return true;
+  }
+  angles(home) {
+    this.yaw ??= home.yaw;
+    this.pitch ??= home.pitch;
+    const s = this.above * this.above * (3 - 2 * this.above);
+    return { yaw: this.yaw * (1 - s) + (home.above ?? 0) * s, pitch: this.pitch * (1 - s) + (Math.PI / 2 - 2e-4) * s, flat: s };
+  }
+}
+
+/**
+ * One of a demo's pictures as SVG text, drawn from a frame with no page and no graphics card. `width` and `height` are in points.
+ * `yaw`, `pitch` and `above` turn it as they do a live one.
+ */
+export function draw(demo, { frame, params, t }, { picture = "stage", width = 640, height = 360, theme, yaw = null, pitch = null, above = 0 }) {
+  const p = demo.pictures[picture];
+  const c = new Recorder(`${demo.name}-`);
+  const state = { frame, params, t, w: width, h: height, theme, keep: {}, still: true };
+  if (p.home) {
+    const table = Object.assign(new Turntable(p), { yaw, pitch, above });
+    state.home = p.home(width / height, state);
+    state.angle = table.angles(state.home);
+  }
+  p.still(c, state);
+  return c.svg(width, height, { title: p.label, paper: theme.paper });
+}

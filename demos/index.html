@@ -30,46 +30,6 @@
 </div>
 
 <main>
-<section id="demo-tunnelling" class="demo" role="tabpanel" aria-labelledby="tab-tunnelling">
-  <div class="stage">
-    <canvas id="t-view" tabindex="0" role="img" aria-label="A wavepacket meets a wall. Its height is the size of ψ and its colour the phase. Arrow keys turn the view." data-flat="A wavepacket meets a wall, seen from above. Its brightness is the size of ψ and its colour the phase."></canvas>
-    <p class="notice" id="t-notice" data-flat="No WebGL 2 in this browser, so this is the view from above." hidden></p>
-    <div class="buttons">
-      <button type="button" id="t-play">Pause</button>
-      <button type="button" id="t-again">Start again</button>
-      <button type="button" id="t-above" aria-pressed="false">From above</button>
-    </div>
-  </div>
-  <div class="panel">
-    <div class="words">
-      <h2>Tunnelling</h2>
-      <p id="t-story">The packet has less energy than the wall is high, so a classical particle would always bounce. Part of the wave gets through anyway.</p>
-      <p>In front of the wall, the incoming and reflected waves overlap and stand in ridges half a wavelength apart.</p>
-    </div>
-    <form class="controls" id="t-form">
-      <fieldset class="choice">
-        <legend>Obstacle</legend>
-        <label><input type="radio" name="t-shape" value="wall" checked><span>Wall</span></label>
-        <label><input type="radio" name="t-shape" value="double"><span>Two walls</span></label>
-        <label><input type="radio" name="t-shape" value="pillar"><span>Pillar</span></label>
-      </fieldset>
-      <label class="slide">Packet energy <output id="t-energy-o"></output><input type="range" id="t-energy" min="1.5" max="9" step="0.1" value="4.5"></label>
-      <label class="slide">Wall height <output id="t-height-o"></output><input type="range" id="t-height" min="0" max="16" step="0.25" value="6"></label>
-      <label class="slide"><span id="t-size-name">Wall thickness</span> <output id="t-size-o"></output><input type="range" id="t-size" min="0.2" max="3" step="0.05" value="0.5"></label>
-      <label class="slide">Angle <output id="t-angle-o"></output><input type="range" id="t-angle" min="0" max="40" step="1" value="0"></label>
-    </form>
-    <div class="numbers">
-      <div class="figure"><b id="t-beyond">0.0%</b> <span id="t-beyond-name">through the wall</span></div>
-      <div class="bar" aria-hidden="true"><i id="t-bar"></i><u id="t-mark"></u></div>
-      <dl>
-        <div id="t-expected-row"><dt>Closed form for this packet</dt><dd id="t-expected"></dd></div>
-        <div><dt>Still inside</dt><dd id="t-inside">0.0%</dd></div>
-        <div><dt>In front</dt><dd id="t-before">100.0%</dd></div>
-      </dl>
-    </div>
-  </div>
-</section>
-
 <section id="demo-double-slit" class="demo" role="tabpanel" aria-labelledby="tab-double-slit" hidden>
   <div class="stage">
     <canvas id="s-view" tabindex="0" role="img" aria-label="A wavepacket passes two slits and reaches an upright screen, where detections build up as dots. Arrow keys turn the view." data-flat="A wavepacket passes two slits, seen from above, and reaches a screen laid flat, where detections build up as dots."></canvas>
@@ -345,54 +305,6 @@
   </div>
 </section>
 
-<section id="demo-bell" class="demo" role="tabpanel" aria-labelledby="tab-bell" hidden>
-  <div class="stage tall">
-    <canvas id="p-view" class="fixed" role="img" aria-label="A source sends pairs of spins to two detectors. Below, the value of S as pairs are counted, against the local bound of 2 and the quantum bound of 2√2."></canvas>
-    <div class="buttons">
-      <button type="button" id="p-play">Pause</button>
-      <button type="button" id="p-again">Start again</button>
-    </div>
-  </div>
-  <div class="panel">
-    <div class="words">
-      <h2>Bell test</h2>
-      <p id="p-story"></p>
-      <p>S adds up how well the answers agree over the four pairs of settings. If the answers were fixed at the source, S could not pass 2 except by luck. Quantum pairs reach 2√2, about 2.83.</p>
-    </div>
-    <form class="controls" id="p-form">
-      <fieldset class="choice">
-        <legend>What the pairs share</legend>
-        <label><input type="radio" name="p-source" value="quantum" checked><span>Entanglement</span></label>
-        <label><input type="radio" name="p-source" value="local"><span>A hidden direction</span></label>
-      </fieldset>
-      <fieldset class="choice">
-        <legend>Pairs each second</legend>
-        <label><input type="radio" name="p-rate" value="2"><span>2</span></label>
-        <label><input type="radio" name="p-rate" value="20" checked><span>20</span></label>
-        <label><input type="radio" name="p-rate" value="200"><span>200</span></label>
-        <label><input type="radio" name="p-rate" value="2000"><span>2,000</span></label>
-      </fieldset>
-      <label class="slide">Left detector, a <output id="p-a-o"></output><input type="range" id="p-a" min="0" max="180" step="5" value="0"></label>
-      <label class="slide">Left detector, a′ <output id="p-a2-o"></output><input type="range" id="p-a2" min="0" max="180" step="5" value="90"></label>
-      <label class="slide">Right detector, b <output id="p-b-o"></output><input type="range" id="p-b" min="0" max="180" step="5" value="45"></label>
-      <label class="slide">Right detector, b′ <output id="p-b2-o"></output><input type="range" id="p-b2" min="0" max="180" step="5" value="135"></label>
-      <label class="slide">Quality of the entanglement <output id="p-quality-o"></output><input type="range" id="p-quality" min="0" max="100" step="1" value="100"></label>
-      <div class="buttons inline"><button type="button" id="p-best">Best angles for S</button></div>
-    </form>
-    <div class="numbers">
-      <div class="figure"><b id="p-s">–</b> <span><span id="p-error"></span>, from <span id="p-n">0</span> pairs</span></div>
-      <dl>
-        <div><dt>This run is</dt><dd id="p-verdict"></dd></div>
-        <div><dt>S these settings tend to</dt><dd id="p-limit"></dd></div>
-        <div><dt>Agreement at a, b</dt><dd id="p-e0"></dd></div>
-        <div><dt>Agreement at a, b′</dt><dd id="p-e1"></dd></div>
-        <div><dt>Agreement at a′, b</dt><dd id="p-e2"></dd></div>
-        <div><dt>Agreement at a′, b′</dt><dd id="p-e3"></dd></div>
-      </dl>
-    </div>
-  </div>
-</section>
-
 <section id="demo-eraser" class="demo" role="tabpanel" aria-labelledby="tab-eraser" hidden>
   <div class="stage tall">
     <canvas id="e-view" class="fixed" role="img" aria-label="Dots of signal photons along a screen behind two slits. All of them together make one wide band. Sorted by their partners' answers, the same dots make two piles, with fringes in one where the other has gaps."></canvas>
@@ -504,21 +416,17 @@
 <section class="notes" id="notes">
   <h2>What is computed, and what is drawn</h2>
   <div class="columns">
-    <div data-for="tunnelling double-slit aharonov-bohm carpet">
+    <div data-for="double-slit aharonov-bohm carpet" hidden>
       <h3>Units</h3>
       <p>ħ and the particle's mass are 1. For an electron with lengths in nanometres, one unit of energy is <span id="n-energy"></span> eV and one unit of time is <span id="n-time"></span> fs.</p>
     </div>
-    <div data-for="tunnelling double-slit aharonov-bohm">
+    <div data-for="double-slit aharonov-bohm" hidden>
       <h3>Method</h3>
       <p>This solves the time-dependent Schrödinger equation in two dimensions, by split-step Fourier evolution on about 65,000 points. Waves that reach the edge are absorbed and still counted.</p>
     </div>
-    <div data-for="tunnelling double-slit aharonov-bohm">
+    <div data-for="double-slit aharonov-bohm" hidden>
       <h3>Height and brightness</h3>
       <p>Both follow |ψ|, not |ψ|², so that faint waves stay visible. Glass walls are drawn taller for a higher potential, but on their own scale. Floor lines are 10 units apart.</p>
-    </div>
-    <div data-for="tunnelling">
-      <h3>The closed-form figure</h3>
-      <p>It averages the exact transmission of a straight wall over the packet's spread of momentum. The simulation agrees to about half a percentage point.</p>
     </div>
     <div data-for="double-slit aharonov-bohm" hidden>
       <h3>Detections</h3>
@@ -571,14 +479,6 @@
     <div data-for="bloch" hidden>
       <h3>The dots</h3>
       <p>Dots in the Ramsey chart are simulated measurements: 100 random outcomes each, drawn from the computed probability.</p>
-    </div>
-    <div data-for="bell" hidden>
-      <h3>The pairs</h3>
-      <p>These are simulated spins in the singlet state, so the test shows what quantum mechanics predicts and proves nothing about nature. Every pair gets settings chosen at random and one outcome drawn from the quantum probabilities.</p>
-    </div>
-    <div data-for="bell" hidden>
-      <h3>The numbers</h3>
-      <p>The band is one standard error. Agreement is the mean product of the two answers. Quality below 100% mixes in pairs with random answers.</p>
     </div>
     <div data-for="eraser" hidden>
       <h3>The order of things</h3>
