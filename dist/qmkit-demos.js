@@ -2245,10 +2245,11 @@ const spin = Object.freeze({
     const b = 4 * Math.sin(angle) * Math.cos(angle) ** (n - 2);
     const root = Math.hypot(a, b);
     const q = (n - 1) / 4;
-    // 1 + q(a − root), written so that nothing is lost where the two nearly cancel.
-    const least = a + root > 0 ? 1 - (q * b * b) / (a + root) : 1;
     const mean = Math.cos(angle) ** (n - 1);
-    return { mean, least, most: 1 + q * (a + root), tilt: root > 0 ? Math.atan2(b, a) / 2 : PI / 4, wineland: mean !== 0 ? least / mean ** 2 : Infinity };
+    const square = mean * mean;
+    // 1 + q(a − root), written so that nothing is lost where the two nearly cancel. For two spins it is 1 − |sin|, which vanishes along with the mean.
+    const least = n === 2 ? square / (1 + Math.abs(Math.sin(angle))) : a + root > 0 ? 1 - (q * b * b) / (a + root) : 1;
+    return { mean, least, most: 1 + q * (a + root), tilt: root > 0 ? Math.atan2(b, a) / 2 : PI / 4, wineland: square > 0 ? least / square : Infinity };
   },
 });
 
@@ -8550,6 +8551,7 @@ function chances(params) {
   let at = 0;
   let through = 1;
   const passed = [];
+  const fans = []; // how the atoms that reach each magnet divide there
   const spread = (angle) => {
     if (!state) return new Array(n).fill(1 / n);
     const d = turn(at, angle);
@@ -8557,7 +8559,8 @@ function chances(params) {
   };
   for (const { angle, after } of magnets) {
     const beams = spread(angle);
-    if (after === "screen") return { beams, through, passed };
+    fans.push(beams);
+    if (after === "screen") return { beams, through, passed, fans };
     if (after === "rejoin") {
       passed.push(1);
       continue;
@@ -8575,6 +8578,7 @@ function chances(params) {
   throw new Error("a chain ends at a screen");
 }
 
+const FAN = [1, 0.6, 0.2, -0.2, -0.6, -1]; // the beams that stand for a smear
 const along = (angle) => [-Math.sin(angle), Math.cos(angle)]; // across the beam: y, then z. A magnet at 90° leans to the right for an atom
 const normal = (random) => Math.sqrt(-2 * Math.log(1 - random())) * Math.cos(2 * Math.PI * random());
 
@@ -8583,19 +8587,22 @@ function classical(params) {
   const magnets = chainOf(params);
   const points = 40000;
   const bins = new Array(BINS).fill(0);
+  const fans = magnets.map(() => new Array(FAN.length).fill(0));
   let [through, upper] = [0, 0];
   for (let i = 0; i < points; i++) {
     const z = 1 - (2 * i + 1) / points;
     const phi = i * Math.PI * (3 - Math.sqrt(5));
     const s = [Math.sqrt(1 - z * z) * Math.cos(phi), z];
     const lean = ({ angle }) => s[0] * along(angle)[0] + s[1] * along(angle)[1];
-    if (!magnets.every((m) => m.after !== "keep" || lean(m) > 0)) continue;
+    const gone = magnets.findIndex((m) => m.after === "keep" && lean(m) <= 0);
+    magnets.slice(0, gone < 0 ? magnets.length : gone + 1).forEach((m, k) => fans[k][Math.min(FAN.length - 1, Math.floor(((1 - lean(m)) / 2) * FAN.length))]++);
+    if (gone >= 0) continue;
     through++;
     const u = lean(magnets.at(-1));
     if (u > 0) upper++;
     bins[Math.floor(((u + EDGE) / (2 * EDGE)) * BINS)]++;
   }
-  return { through: through / points, upper: upper / through, density: bins.map((v) => v / through) };
+  return { through: through / points, upper: upper / Math.max(through, 1), density: bins.map((v) => v / Math.max(through, 1)), fans: fans.map((f) => f.map((v) => v / Math.max(f.reduce((a, b) => a + b), 1))) };
 }
 
 class Beam {
@@ -8692,16 +8699,19 @@ class Beam {
     const { n, landed, upper, dots, latest, bins, spots, odds, smear, j } = this;
     const share = landed ? upper / landed : null;
     const mean = (upper + 1) / (landed + 2);
+    const { through } = smear ?? odds;
+    const none = through < 1e-12; // a second magnet upside down lets nothing on to the third, and then there is nothing to expect of it
     const shape = Array.from({ length: BINS }, (_, i) => {
       const u = -EDGE + ((i + 0.5) * 2 * EDGE) / BINS;
       const bump = (v) => Math.exp(-(((u - v) / SPOT) ** 2) / 2) / (SPOT * Math.sqrt(2 * Math.PI));
+      if (none) return 0;
       return j === null
         ? smear.density.reduce((s, v, k) => s + v * bump(-EDGE + ((k + 0.5) * 2 * EDGE) / BINS), 0)
         : odds.beams.reduce((s, v, k) => s + v * bump(1 - k / j), 0);
     });
     return {
       n, landed, share, error: Math.sqrt((mean * (1 - mean)) / (landed + 3)), dots: dots.slice(-DOTS), latest, bins: bins.slice(), shape, spots: spots ? spots.slice() : null,
-      expected: j === null ? smear.upper : odds.beams[0], through: j === null ? smear.through : odds.through, beams: j === null ? null : odds.beams, passed: odds?.passed ?? null,
+      expected: none ? null : j === null ? smear.upper : odds.beams[0], through, beams: j === null ? null : odds.beams, passed: odds?.passed ?? null, fans: (smear ?? odds).fans,
     };
   }
 }
@@ -8758,10 +8768,10 @@ const it_ = define({
               : p.middle === "rejoin"
                 ? "The second magnet splits the beam and brings it together again, and nothing tells which way an atom took. Then it is as if that magnet were not there, and the first answer still stands."
                 : "The beams come together just as before, but now something noted which way each atom took. That alone is enough to make it forget, though nothing was blocked.",
-      figure: [share === null ? "–" : percent(share), share === null ? `in the ${upper}, once some land` : `of those that land are in the ${upper}, ± ${(100 * error).toFixed(1)}%`],
+      figure: [share === null ? "–" : percent(share), share === null ? (expected === null ? "none get as far as the screen" : `in the ${upper}, once some land`) : `of those that land are in the ${upper}, ± ${(100 * error).toFixed(1)}%`],
       key: `Atoms counted along the last magnet. Line: expected. ${p.atoms === "classical" ? "" : "A classical magnet would fill the space between."}`,
       rows: [
-        [`Expected in the ${upper}`, percent(expected)],
+        [`Expected in the ${upper}`, expected === null ? "–" : percent(expected)],
         ["Expected to reach the screen", percent(through)],
         ["Atoms sent", count(n)],
         ["Atoms on the screen", count(landed)],
@@ -8802,7 +8812,7 @@ const NORTH = [[-0.3, 1.02], [0.3, 1.02], [0.3, 0.76], [0, 0.46], [-0.3, 0.76]];
 const SOUTH = [[-0.3, -1.02], [0.3, -1.02], [0.3, -0.5], [0.14, -0.5], [0, -0.68], [-0.14, -0.5], [-0.3, -0.5]];
 
 function draw(c, { frame, params, t, angle, theme, w, h, still, room }) {
-  const { latest, dots, beams } = frame;
+  const { latest, dots, fans } = frame;
   const small = w < 620;
   const stacked = w < 1.25 * h;
   const gutter = small ? 14 : Math.min(48, 0.04 * w);
@@ -8865,7 +8875,7 @@ function draw(c, { frame, params, t, angle, theme, w, h, still, room }) {
   dots.forEach(([y, z], i) => i % every === 0 && Math.max(Math.abs(y), Math.abs(z)) * WIDE < D && disc(c, ...put(end, last.from[0] + WIDE * y, last.from[1] + WIDE * z), small ? 0.8 : 1.3, theme.veil(0.6)));
 
   // The oven, and the beams with the magnets they run through.
-  const levels = params.atoms === "half" ? [1, -1] : params.atoms === "one" ? [1, 0, -1] : [1, 0.6, 0.2, -0.2, -0.6, -1];
+  const levels = params.atoms === "half" ? [1, -1] : params.atoms === "one" ? [1, 0, -1] : FAN;
   face([[-0.3, -0.22, -0.22], [-0.3, 0.22, -0.22], [-0.3, 0.22, 0.22], [-0.3, -0.22, 0.22]], 0.12, 0.5);
   face([[0, -0.22, -0.22], [0, 0.22, -0.22], [0, 0.22, 0.22], [0, -0.22, 0.22]], 0.2, 0.7);
   for (const [y, z] of [[-0.22, -0.22], [0.22, -0.22], [0.22, 0.22], [-0.22, 0.22]]) polyline(c, [put(-0.3, y, z), put(0, y, z)], theme.veil(0.5), 1);
@@ -8874,10 +8884,9 @@ function draw(c, { frame, params, t, angle, theme, w, h, still, room }) {
   stands.forEach((s, i) => {
     pole(s, SOUTH);
     levels.forEach((u, k) => {
-      const share = s.after === "screen" && beams ? beams[k] * levels.length : 1;
-      if (share < 0.004) return;
+      const share = fans[i][k] * levels.length;
       const path = way(s, u);
-      beam(path, Math.min(1, strength * (params.atoms === "classical" ? 0.45 : 1) * Math.sqrt(share)));
+      if (share > 0.004 && strength) beam(path, Math.min(1, strength * (params.atoms === "classical" ? 0.45 : 1) * Math.sqrt(share)));
       if (s.after === "keep" && (params.atoms === "classical" ? u < 0 : k > 0)) { // a stop
         const [x, y, z] = path.at(-1);
         face([[x, y - 0.17, z - 0.17], [x, y + 0.17, z - 0.17], [x, y + 0.17, z + 0.17], [x, y - 0.17, z + 0.17]], 0.4, 0.8);
@@ -8886,7 +8895,8 @@ function draw(c, { frame, params, t, angle, theme, w, h, still, room }) {
     });
     pole(s, NORTH);
     const next = stands[i + 1];
-    if (next) beam([[s.x1, ...next.from], [next.x0, ...next.from]], (strength *= 0.85));
+    strength *= s.after === "keep" && levels.every((u, k) => !(params.atoms === "classical" ? u > 0 : k === 0) || fans[i][k] < 1e-12) ? 0 : 0.85;
+    if (next && strength) beam([[s.x1, ...next.from], [next.x0, ...next.from]], strength);
     c.font = `${small ? 11 : 13}px ${SANS}`;
     c.fillStyle = theme.soft;
     c.textAlign = "center";
@@ -8939,7 +8949,7 @@ function chart(c, { frame: { bins, shape, landed }, w, h, theme }) {
   const y = (v) => base - (v / top) * (h - 10);
   c.fillStyle = theme.bar;
   bins.forEach((v, i) => c.fillRect(i * cell + 0.5, y(v), cell - 1, base - y(v)));
-  polyline(c, shape.map((v, i) => [(i + 0.5) * cell, landed ? y(expected[i]) : base - (v / (Math.max(...shape) * 1.05)) * (h - 10)]), theme.strong, 1.5);
+  polyline(c, shape.map((v, i) => [(i + 0.5) * cell, landed ? y(expected[i]) : base - (v / (Math.max(...shape, 1e-9) * 1.05)) * (h - 10)]), theme.strong, 1.5);
   polyline(c, [[0, base], [w, base]], theme.rule, 1);
 }
 return { default: it_, BINS, chainOf, chances, Beam };

@@ -631,6 +631,7 @@ for (const name of wanted) {
     assert.ok(close(spin.kernel(10).reduce((a, b) => a + b, 0), 1, 1e-12));
     const t = spin.twist({ n: 40, angle: 0.1 });
     assert.ok(t.wineland < 0.2 && t.least * t.most > 1, "quieter than the standard limit one way, and louder by more the other way");
+    assert.ok(spin.twist({ n: 1000, angle: 0.9 }).wineland === Infinity && close(spin.twist({ n: 2, angle: Math.PI / 2 }).wineland, 0.5, 1e-12));
     const psi = spin.twisted({ n: 40, angle: 0.1 });
     assert.ok(close(psi.re.reduce((a, v, i) => a + v * v + psi.im[i] ** 2, 0), 1, 1e-12));
     const trap = condensate.trap({ atoms: 1e5, axial: 0.25, radial: 1, a: 0.002 });

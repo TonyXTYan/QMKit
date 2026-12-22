@@ -70,8 +70,12 @@ def twist(n, angle):
     b = 4 * math.sin(angle) * math.cos(angle) ** (n - 2)
     root = math.hypot(a, b)
     q = (n - 1) / 4
-    # 1 + q(a − root), written so that nothing is lost where the two nearly cancel.
-    least = 1 - q * b * b / (a + root) if a + root > 0 else 1.0
     mean = math.cos(angle) ** (n - 1)
+    square = mean * mean
+    # 1 + q(a − root), written so that nothing is lost where the two nearly cancel. For two spins it is 1 − |sin|, which vanishes along with the mean.
+    if n == 2:
+        least = square / (1 + abs(math.sin(angle)))
+    else:
+        least = 1 - q * b * b / (a + root) if a + root > 0 else 1.0
     return {"mean": mean, "least": least, "most": 1 + q * (a + root), "tilt": math.atan2(b, a) / 2 if root > 0 else math.pi / 4,
-            "wineland": least / mean**2 if mean != 0 else math.inf}
+            "wineland": least / square if square > 0 else math.inf}

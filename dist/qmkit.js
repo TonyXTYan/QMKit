@@ -2245,10 +2245,11 @@ const spin = Object.freeze({
     const b = 4 * Math.sin(angle) * Math.cos(angle) ** (n - 2);
     const root = Math.hypot(a, b);
     const q = (n - 1) / 4;
-    // 1 + q(a − root), written so that nothing is lost where the two nearly cancel.
-    const least = a + root > 0 ? 1 - (q * b * b) / (a + root) : 1;
     const mean = Math.cos(angle) ** (n - 1);
-    return { mean, least, most: 1 + q * (a + root), tilt: root > 0 ? Math.atan2(b, a) / 2 : PI / 4, wineland: mean !== 0 ? least / mean ** 2 : Infinity };
+    const square = mean * mean;
+    // 1 + q(a − root), written so that nothing is lost where the two nearly cancel. For two spins it is 1 − |sin|, which vanishes along with the mean.
+    const least = n === 2 ? square / (1 + Math.abs(Math.sin(angle))) : a + root > 0 ? 1 - (q * b * b) / (a + root) : 1;
+    return { mean, least, most: 1 + q * (a + root), tilt: root > 0 ? Math.atan2(b, a) / 2 : PI / 4, wineland: square > 0 ? least / square : Infinity };
   },
 });
 

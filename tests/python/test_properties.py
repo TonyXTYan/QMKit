@@ -985,6 +985,8 @@ def test_twisting(qm):
         assert np.sum(flat) == pytest.approx(1) and flat @ z**2 == pytest.approx(n / 4)
         t = s.twist(n, 0.0)
         assert (t["mean"], t["least"], t["most"], t["wineland"]) == (1, 1, 1, 1)
+    assert s.twist(1000, 0.9)["wineland"] == math.inf  # a mean so small that its square is no double
+    assert s.twist(2, math.pi / 2)["wineland"] == pytest.approx(0.5)
     # The best that twisting does falls as n^(−2/3): Kitagawa and Ueda find (n/3)^(−2/3)/2 for many spins, at an angle 12^(1/6) (n/2)^(−2/3)/2.
     n = 1000
     a = np.linspace(0.005, 0.03, 500)

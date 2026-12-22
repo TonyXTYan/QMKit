@@ -105,13 +105,16 @@ pub fn twist(n: i64, angle: f64) -> Result<Twist> {
     let b = 4.0 * angle.sin() * angle.cos().powi(n - 2);
     let root = a.hypot(b);
     let q = (n - 1) as f64 / 4.0;
-    // 1 + q(a − root), written so that nothing is lost where the two nearly cancel.
-    let least = if a + root > 0.0 {
+    let mean = angle.cos().powi(n - 1);
+    let square = mean * mean;
+    // 1 + q(a − root), written so that nothing is lost where the two nearly cancel. For two spins it is 1 − |sin|, which vanishes along with the mean.
+    let least = if n == 2 {
+        square / (1.0 + angle.sin().abs())
+    } else if a + root > 0.0 {
         1.0 - q * b * b / (a + root)
     } else {
         1.0
     };
-    let mean = angle.cos().powi(n - 1);
     Ok(Twist {
         mean,
         least,
@@ -121,8 +124,8 @@ pub fn twist(n: i64, angle: f64) -> Result<Twist> {
         } else {
             std::f64::consts::FRAC_PI_4
         },
-        wineland: if mean != 0.0 {
-            least / (mean * mean)
+        wineland: if square > 0.0 {
+            least / square
         } else {
             f64::INFINITY
         },

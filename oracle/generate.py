@@ -619,7 +619,7 @@ for n in (1, 6, 15):
     for i in (0, 1, n // 2):
         value = sum(mp.mpf(2 * k + 1) / (n + 1) * clebsch(j, j - i, k) for k in range(n + 1))
         add("spin.kernel", {"j": n / 2, "at": i}, value, 1e-11, 1e-13)
-for n, angle in [(2, 0.4), (9, 0.25), (30, 0.11), (30, 0.9)]:
+for n, angle in [(2, 0.4), (2, 1.5707963167948966), (3, 1.5707), (9, 0.25), (30, 0.11), (30, 0.9)]:
     x, y, z = spin_matrices(n)
     j = mp.mpf(n) / 2
     state = mp.expm(-1j * (pi / 2) * y) * mp.matrix([1] + [0] * n)          # every spin along x

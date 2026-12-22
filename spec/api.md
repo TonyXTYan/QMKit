@@ -448,7 +448,7 @@ A spin `j`, or `n = 2j` spins of one half that act as one. States and matrices r
 | `mean` | `⟨J_x⟩/j = cos^{n−1}(angle)` |
 | `least`, `most` | the variances across x along the quietest and the noisiest direction, over `n/4`, that of independent spins |
 | `tilt` | the angle of the noisiest direction from y towards z |
-| `wineland` | `least/mean²`: the squared error of an angle read from these spins, against `1/n` for independent ones. Below 1 it beats the standard quantum limit. Infinite where `mean` vanishes |
+| `wineland` | `least/mean²`: the squared error of an angle read from these spins, against `1/n` for independent ones. Below 1 it beats the standard quantum limit. Infinite where `mean²` vanishes or is too small for a double; for two spins it is `1/(1+\|sin(angle)\|)` right up to there |
 
 `j` goes up to 200, and `n` from 2 to 1000.
 

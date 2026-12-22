@@ -94,8 +94,20 @@ for (const more of [{}, { second: 60, third: 120 }, { middle: "rejoin", second: 
     near(f.share, f.expected, 4 * f.error);
     if (f.spots) f.spots.forEach((v, i) => near(v / f.landed, f.beams[i], 4 * Math.sqrt((f.beams[i] * (1 - f.beams[i]) + 1e-9) / f.landed)));
     near(total(f.shape) * ((2 * 1.6) / f.shape.length), 1, 0.01);
+    f.fans.forEach((fan) => near(total(fan), 1, 1e-12, "the beams drawn at each magnet share out all that reach it,"));
     const wide = (2 * 1.6) / f.bins.length;
     f.bins.forEach((v, i) => near(v / f.landed, f.shape[i] * wide, 0.012));
+  });
+}
+for (const atoms of ["half", "one", "classical"]) {
+  test(`with the second magnet upside down nothing gets through, and nothing is expected: ${atoms}`, () => {
+    const run = new Beam(settings("stern-gerlach", { atoms, second: 180, third: 60 }), { random: randomFrom(6) });
+    run.advance(5000);
+    const f = run.frame();
+    assert.deepEqual([f.landed, f.share, f.expected], [0, null, null]);
+    assert.ok(f.shape.every((v) => v === 0) && f.through < 1e-12 && Number.isFinite(f.error));
+    const { figure, rows } = find("stern-gerlach").tell(f, run.params);
+    assert.ok(!/NaN|null|undefined/.test(JSON.stringify([figure, rows])));
   });
 }
 test("a classical smear is flat, where quantum atoms leave a gap", () => {
