@@ -162,7 +162,7 @@ demo("eraser", () => {
     c.textAlign = "center";
     c.fillText("source", source, caption);
     c.textAlign = "right";
-    c.fillText(small ? "slits, screen" : "slits and screen", right, caption);
+    c.fillText(small ? "slits, 16 mm of screen" : "slits and screen", right, caption);
     if (flying && flying.age < FLIGHT) {
       const s = flying.age / FLIGHT;
       const photon = (x, y) => {
@@ -220,7 +220,7 @@ demo("eraser", () => {
     });
     c.fillStyle = "#a9a6b6";
     c.textAlign = "right";
-    c.fillText("16 mm of screen", right, rows[2].bottom + 14);
+    if (!small) c.fillText("16 mm of screen", right, rows[2].bottom + 14); // on a phone the buttons reach that far
     if (flying && flying.age >= FLIGHT) {
       const ring = (row) => {
         c.beginPath();
@@ -237,8 +237,8 @@ demo("eraser", () => {
   /** What the answer tells of the slit against what it leaves of the fringes, inside the quarter circle that bounds them. */
   const drawBound = () => {
     const { c, w, h } = chartOn($("e-chart"));
-    const size = h - 26;
-    const [ox, oy] = [Math.min(34, w * 0.1), h - 20];
+    const size = h - 30; // leaves room for the ring at the top
+    const [ox, oy] = [Math.min(38, w * 0.12), h - 20];
     const { sorted } = run.contrast();
     c.fillStyle = "rgb(255 255 255 / 0.06)";
     c.beginPath();
@@ -267,7 +267,7 @@ demo("eraser", () => {
     c.textAlign = "center";
     c.fillText("D", ox + size, oy + 11);
     c.textAlign = "right";
-    c.fillText("V", ox - 8, oy - size + 5);
+    c.fillText("V", ox - 14, oy - size + 5);
     c.textAlign = "left";
     c.fillStyle = "#f1eff6";
     c.fillText(`V² + D² = ${(run.visibility ** 2 + run.distinguishability ** 2).toFixed(2)}`, ox + size + 24, oy - size / 2);
