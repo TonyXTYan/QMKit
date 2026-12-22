@@ -1,0 +1,51 @@
+% qmkit-slides.tex: QMKit's demos on TeXCast slides, with every setting written here in the source.
+% Build, with TeXCast's own tools (github.com/TonyXTYan/TeXCast) and nothing from it copied here:
+%     path/to/texcast/tools/texcast -m slides -H -S examples/texcast/qmkit-slides.tex
+% In the HTML the demos run live. In the PDF each step is a still that the same script draws, so no browser is needed.
+\documentclass[aspectratio=169]{beamer}
+\usepackage[short]{texcast}
+\begin{document}
+
+% The clock stands where the step puts it. The next step runs it on, and going back runs it back.
+\begin{tcslide}[steps=3,name=tunnelling]{A packet meets a wall it cannot climb}
+  \Component[in=figure,align=center,script=../../dist/qmkit-demos.js,width=88,height=56,
+    params={energy=4.5,height=6,shape=wall,time=0.12},
+    types={shape=switch},
+    at={2}{time=0.5,duration=4},
+    at={3}{time=0.66,yaw=-50,duration=3}]{qmkit-tunnelling}
+  \Column{
+    \From{1}{The packet carries less energy than the wall is high: $E = 4.5$ and $V = 6$.}
+
+    \From{2}{Part of it goes through all the same. A wider or higher wall lets less through.}
+
+    \From{3}{The rest comes back. Colour is the phase of $\psi$.}}
+\end{tcslide}
+
+% Counting: the time is a number of pairs. The third step changes a setting and keeps the number.
+\begin{tcslide}[steps=3,name=bell]{The Bell test, one pair at a time}
+  \Component[in=figure,align=center,script=../../dist/qmkit-demos.js,width=88,height=56,
+    params={source=quantum,quality=100,time=30},
+    types={source=switch},
+    at={2}{time=5000,duration=5},
+    at={3}{source=local}]{qmkit-bell}
+  \Column{
+    \From{1}{After 30 pairs $S$ is still mostly luck.}
+
+    \From{2}{After 5000 it has settled at $2\sqrt2$, well above the bound.}
+
+    \From{3}{With answers fixed at the source it settles at 2, the most they allow.}}
+\end{tcslide}
+
+% Without a time it plays by itself. A control sets one of its parameters.
+\begin{tcslide}[steps=2,name=cat]{A cat state fading}
+  \Component[in=figure,align=north,script=../../dist/qmkit-demos.js,width=88,height=48,id=cat,
+    params={alpha=2.4,loss=4},
+    at={2}{alpha=3.2,loss=12}]{qmkit-cat}
+  \Control[in=figure,align=south west,width=40,label={Loss each turn},label above,min=0,max=20,by=1,digits=0,unit=percent]{cat}{loss}
+  \Column{
+    \From{1}{This one plays by itself, and the slider sets how much energy it loses.}
+
+    \From{2}{Further apart and leaking faster, the ripples are nearly gone within one turn.}}
+\end{tcslide}
+
+\end{document}

@@ -94,7 +94,7 @@ Copy or point to `dist/qmkit-demos.js`. Each demo is a component called `qmkit-<
 | `points` | points to the millimetre, 4.4 by default. Fewer makes the words larger |
 
 A setting that starts the simulation again is better switched than moved: `types={height=switch}`. The PDF needs no Chrome.
-`examples/texcast/` is a deck that uses all of this.
+`examples/texcast/qmkit-slides.tex` is a deck that steps through a time, changes a setting, turns the view, and has a slider.
 
 ## Writing a demo
 
@@ -106,7 +106,7 @@ picture, controls, figures and notes from that. `demos/bell.js` is the pattern f
 |---|---|
 | `name`, `title` | `name` is its address, and its TeXCast component |
 | `params` | `range(label, [min, max, step], value, more)` and `choice(label, [[value, words], …], value, more)` |
-| `clock` | `unit`; `pace(params, run)`, units a second; and if it ends, `end` and the `rest` in seconds before it starts over |
+| `clock` | `unit`; `pace(params, run)`, units a second; `step`, for one press of a step key; if it ends, `end` and the `rest` in seconds before it starts over; and for slow ones, `most`, the longest stretch to work out between two frames (with `whole`, whole units go at once and `most` is for the rest) |
 | `simulate(params, { random })` | returns the simulation |
 | `pictures` | `stage`, and `chart` if there is one |
 | `tell(frame, params)` | the words that change: `story`, `figure: [value, text]`, `bar`, `key`, `rows: [[name, text], …]` |
@@ -115,6 +115,10 @@ picture, controls, figures and notes from that. `demos/bell.js` is the pattern f
 | `words`, `notes` | paragraphs, `STORY` among them for `tell().story`; and `[title, text]` pairs |
 | `presets`, `buttons`, `again` | `{ words: settings }`; `[{ label, act }]` or `[{ label, hold, release }]`; what "Start again" says and does |
 | `scrub`, `bare`, `shape`, `heavy` | a slider for the time; no buttons on the picture; `"tall"`; run it in a worker |
+
+A picture is `canvas(draw, more)` for 2D, `surface(scene, more)` for a landscape or `cloud(scene, slice, more)` for a fog, from
+`kit/pictures.js`. `more` can have `label` (for screen readers), `home(aspect)` (where a 3D one is seen from), `spin` (radians a
+second while it plays), `dense` (the most pixels to a point) and `touch(x, y, state)` (the time a press on the picture stands for).
 
 **The simulation** is any object with `t`, `advance(by)` and `frame()`. `frame()` returns plain data, which is all that pictures and
 `tell` ever see. It may also have
@@ -130,9 +134,12 @@ picture, controls, figures and notes from that. `demos/bell.js` is the pattern f
   took: count in the clock's own unit, as the Bell test fires `floor(t)` pairs.
 - A picture is a function of its state: `draw(c, { frame, params, t, w, h, theme, keep, still })`. No clocks, no elements, no globals.
   What moves by itself is worked out from `t`. `keep` is an empty object of the picture's own, for what is costly to make twice.
+  `room` is the height that buttons take at the bottom, and `ratio` how many pixels a point has.
+- A heavy demo's `frame()` may list arrays it made for that frame alone as `spare`. They are then handed over, not copied.
 - Colours come from `theme` (`ink`, `soft`, `strong`, `rule`, …) or, for a phase, `phaseColour`. Never `#fff`.
 - Lay out in `w` and `h`, which are points. On a slide they are often around 440 by 260.
 - `c` may be the SVG recorder in `kit/draw.js`, which has the usual calls. For a picture made of pixels, use `pixels()` there.
 - Nothing at the top of a file may touch the page, because the file is also loaded in Node and in a worker.
 
-`node tools/bundle.mjs` writes `dist/` again. `tools/check_all.sh` fails if that was forgotten.
+`node tests/js/kit.test.mjs` checks these for every demo in `demos/all.js`. `node tools/bundle.mjs` writes `dist/` again, and
+`tools/check_all.sh` fails if that was forgotten.

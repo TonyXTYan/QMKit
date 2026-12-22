@@ -223,6 +223,32 @@ test("on a TeXCast slide it follows the steps, turns when dragged, and goes when
   free.destroy();
 });
 
+test("a time and a setting that glide together on a slide are both followed on the way", async () => {
+  const { view, update, destroy } = component(demos.find((d) => d.name === "tunnelling")).mount($("a"), { time: 0, angle: 0 }, { width: 80, height: 50 });
+  await shown();
+  const seen = new Set();
+  view.on("frame", () => seen.add(view.t.toFixed(3)));
+  for (let i = 1; i <= 20; i++) {
+    update({ time: i / 200, angle: 0, yaw: i });
+    await pass(1);
+  }
+  assert.ok(seen.size > 10, `${[...seen]}`);
+  await view.settled();
+  assert.equal(view.t, 0.1);
+  destroy();
+  const cat = component(demos.find((d) => d.name === "cat")).mount($("a"), { time: 0, alpha: 1 }, { width: 80, height: 50 });
+  await shown();
+  for (let i = 1; i <= 20; i++) {
+    cat.update({ time: i / 20, alpha: 1 + i / 10 });
+    cat.update({ time: i / 20, alpha: 1 + i / 10 + 0.05 }); // more often than it answers
+    await pass(1);
+    assert.ok(cat.view.t > (i - 3) / 20, `${cat.view.t} at ${i}`);
+  }
+  await cat.view.settled();
+  assert.deepEqual([cat.view.t, cat.view.shown.params.alpha], [1, 3]);
+  cat.destroy();
+});
+
 test("a demo of one's own needs no more than this", async () => {
   const mine = define({
     name: "mine",

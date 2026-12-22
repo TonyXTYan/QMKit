@@ -15,18 +15,33 @@ driven qubit, a Bell test, a quantum eraser and ghost imaging are built twice, s
 | `rust/qmkit-wasm/` | the core compiled to WebAssembly, with its loader `js/qmkit_wasm.js` |
 | `rust/qmkit-py/` | the core as the Python module `qmkit_rs`, built with maturin |
 | `demos/` | a gallery that runs on `js/qmkit.js`: tunnelling, a double slit, Aharonov–Bohm, a quantum carpet, a cat state, hydrogen, the Bloch sphere, a Bell test, a quantum eraser and ghost imaging |
+| `demos/kit/` | what runs and draws them, in the gallery or in another project |
+| `dist/` | the same as plain scripts for other projects: `qmkit-demos.js` and `qmkit.js`, written by `tools/bundle.mjs` |
+| `examples/texcast/` | three demos on TeXCast slides |
 | `tests/` | one Python suite and one JS suite, each run against both of its implementations |
 
 ## Demos
 
 `python3 -m http.server` from the root of the repository, then open `/demos/`. There is no build step;
 `tools/build_gallery.sh OUT` copies the page and `qmkit.js` into one folder for a static host. The page loads one font
-from Google Fonts and works without it. `demos/sim.js` holds the physics and nothing else, and
-`tests/js/demos.test.mjs` checks it against closed forms. The pictures use WebGL 2 where there is one (`demos/surface.js`)
-and a flat 2D canvas where there is not (`demos/plain.js`); `tests/js/gallery.test.mjs` runs the page itself the second way.
-Hydrogen's cloud is in `demos/volume.js`. The Bloch sphere, the Bell test, the eraser and ghost imaging are drawn on a 2D canvas everywhere. Each demo
-has a tab with its own address, `#hydrogen` for one. It is built when first opened, runs only while it shows, and keeps its
-settings and its place while another tab is open.
+from Google Fonts and works without it. Each demo has a tab with its own address, `#hydrogen` for one. It is built when first
+opened, runs only while it shows, and keeps its settings and its place while another tab is open.
+
+The gallery is only the first user of the demos. Each one can also run in any page, as SVG without a page, or on a
+[TeXCast](https://github.com/TonyXTYan/TeXCast) slide, with its settings in the slide's `.tex`:
+
+```js
+mount(element, "bell", { params: { quality: 90 }, theme: "light" });   // live
+still("bell", { time: 5000, width: 480, height: 280 });                // SVG text
+```
+```latex
+\Component[script=qmkit-demos.js,width=88,height=56,params={time=30},at={2}{time=5000}]{qmkit-bell}
+```
+
+[`docs/demos.md`](docs/demos.md) is the guide, also to writing a new one, and `examples/texcast/` is a deck that works.
+
+A demo is one file in `demos/`, its physics is in `demos/sim.js` with no drawing, and `demos/kit/` is what they share. The
+surfaces and hydrogen's cloud use WebGL 2 where there is one and a flat 2D canvas where there is not. The rest are 2D.
 
 ## Checks
 
@@ -34,6 +49,7 @@ settings and its place while another tab is open.
 tools/check_all.sh
 ```
 
-runs formatting, lints, the Rust tests, the wasm and `qmkit_rs` builds, and both suites. `QMKIT_STRICT=1` (set by the
+runs formatting, lints, the Rust tests, the wasm and `qmkit_rs` builds, both suites, the demos' physics, what every demo
+promises to a project that uses it (`tests/js/kit.test.mjs`), and the gallery page. `QMKIT_STRICT=1` (set by the
 script) makes a suite fail rather than skip when one of its implementations can't be loaded. There is no CI while the
 repository is private, so run this before pushing.

@@ -6222,6 +6222,7 @@ class View {
   #post;
   #busy = false;
   #due = {}; // what to tell the run next: set, reset, acts
+  #took = false; // whether the last thing it was told was news, and not a time to go to
   #goal = null; // the time to be at, while it is not
   #pinned = null; // a time asked for while it stands still, which a change of settings does not lose
   #owed = 0; // time played that the run has not been given yet
@@ -6271,8 +6272,10 @@ class View {
    * with them, for a picture that stands still.
    */
   set(params, { time = null } = {}) {
-    this.params = settle(this.demo, params, this.params);
-    this.#due.set = { ...this.#due.set, ...params };
+    const now = settle(this.demo, params, this.params);
+    const changed = Object.keys(now).filter((name) => now[name] !== this.params[name]);
+    this.params = now;
+    if (changed.length) this.#due.set = { ...this.#due.set, ...Object.fromEntries(changed.map((name) => [name, now[name]])) };
     if (time !== null) this.#goal = this.#pinned = Math.max(time, 0);
     this.#ask();
   }
@@ -6393,9 +6396,12 @@ class View {
   /** Gives the run what is due, if it is free: one message is on its way at a time, and what piles up meanwhile goes as one. */
   #ask() {
     if (this.#busy || this.#gone.signal.aborted) return;
-    const message = this.#due;
-    this.#due = {};
-    if (!Object.keys(message).length) {
+    // Settings that change on every frame, as in a slide's glide, take turns with the way to a time, or it would never get there.
+    const onward = this.#goal !== null && this.#took && !this.#due.reset;
+    const message = onward ? {} : this.#due;
+    if (!onward) this.#due = {};
+    this.#took = Boolean(Object.keys(message).length);
+    if (!this.#took) {
       if (this.#goal !== null) {
         const { most = Infinity, whole = false } = this.demo.clock;
         const goal = Math.min(this.#goal, this.end);
