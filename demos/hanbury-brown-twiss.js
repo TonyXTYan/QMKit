@@ -146,6 +146,11 @@ export function bosons({ list, most, unit, side }, random) {
       }
     }
   }
+  // They came cell by cell, but no atom lands before another, so mix them before anyone watches them arrive.
+  for (let i = atoms.length - 1; i > 0; i--) {
+    const j = Math.floor((i + 1) * random());
+    [atoms[i], atoms[j]] = [atoms[j], atoms[i]];
+  }
   return { atoms, field };
 }
 

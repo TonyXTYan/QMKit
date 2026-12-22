@@ -37,14 +37,16 @@ a:hover { text-decoration-color: var(--ink); }
 .motion { justify-self: end; }
 
 /* --- links to the other demos: one row that stays at the top, and scrolls sideways where it does not fit --- */
-.tabs { position: sticky; top: 0; z-index: 2; display: flex; gap: 4px; padding: 0; overflow-x: auto; scrollbar-width: none; background: #000; border-bottom: 1px solid var(--line); }
+.tabs { position: sticky; top: 0; z-index: 2; display: flex; gap: 4px; padding: 0; scroll-padding: 0 56px 0 calc(var(--gutter) + 120px); overflow-x: auto; scrollbar-width: none; background: #000; border-bottom: 1px solid var(--line); }
 .tabs::-webkit-scrollbar { display: none; }
 /* Fades the row out at the right edge while more tabs follow. After the last tab it lies on empty space.
    The row has no padding on that side, which would hold the fade short of the edge. The way back to the grid stays at the left. */
 .tabs::after { content: ""; flex: none; position: sticky; right: 0; width: 56px; background: linear-gradient(to right, transparent, #000 85%); pointer-events: none; }
 .tabs a { flex: none; padding: 11px 12px 9px; border-bottom: 3px solid transparent; color: var(--soft); text-decoration: none; white-space: nowrap; }
 .tabs a:hover { color: var(--ink); }
-.tabs .all { position: sticky; left: 0; z-index: 1; padding-left: var(--gutter); margin-right: 12px; color: var(--ink); background: linear-gradient(to left, transparent, #000 14px); }
+.tabs .all { position: sticky; left: 0; z-index: 1; padding: 11px 8px 9px var(--gutter); margin-right: 16px; color: var(--ink); background: #000; }
+/* Tabs that scroll under it fade out before they reach its words. The fade takes no clicks from them. */
+.tabs .all::after { content: ""; position: absolute; left: 100%; top: 0; bottom: -3px; width: 28px; background: linear-gradient(to right, #000, transparent); pointer-events: none; }
 .tabs a[aria-current="page"] { color: var(--ink); border-color: var(--ink); }
 .tabs a:focus-visible { outline-offset: -3px; border-radius: 6px; }
 
@@ -61,7 +63,7 @@ dd { text-align: right; }
 /* The carpet is wider than tall on a wide screen, with time across, and the other way round on a narrow one. */
 .stage.weave { height: clamp(340px, 62svh, 700px); }
 .qmkit-pin { text-shadow: 0 0 6px #000, 0 0 2px #000; }
-.qmkit-notice { inset: 0 var(--gutter) auto; padding: 2px 6px 2px 0; background: rgb(0 0 0 / 0.6); }
+.qmkit-notice { inset: 0 var(--gutter) auto; width: fit-content; padding: 2px 6px 2px 0; background: rgb(0 0 0 / 0.6); }
 .buttons, .qmkit-buttons { left: var(--gutter); right: var(--gutter); display: flex; flex-wrap: wrap; gap: 8px; }
 .buttons.inline { margin-top: 8px; }
 .qmkit-buttons button { font: inherit; font-size: 15px; background: rgb(0 0 0 / 0.55); border: 1px solid #5d5a6b; }

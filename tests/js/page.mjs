@@ -60,6 +60,7 @@ class Element {
     this.children.splice(at, 0, e);
   }
   append(...them) { for (const e of them) this.#place(e, this.children.length); }
+  prepend(e) { this.#place(e, 0); }
   insertBefore(e, other) { this.#place(e, this.children.indexOf(other)); }
   before(e) { this.parent.insertBefore(e, this); }
   after(e) { this.parent.#place(e, this.parent.children.indexOf(this) + 1); }

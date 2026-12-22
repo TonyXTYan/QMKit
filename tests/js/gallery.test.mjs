@@ -305,6 +305,19 @@ test("the ghost image is there with a click, and says what kind of light made it
   assert.match(section("ghost").querySelector(".key").textContent, /less those expected by chance/);
 });
 
+test("a figure that goes by another name for another choice takes its place in the list, and the old one goes", async () => {
+  show("hong-ou-mandel");
+  await run(3);
+  const names = () => section("hong-ou-mandel").querySelectorAll("dl div").filter((e) => !e.hidden).map((e) => e.children[0].textContent);
+  const wanted = (one) => ["Expected at this delay", "How alike the two are here", one, "Pairs counted at this delay", "Pairs in all"];
+  assert.deepEqual(names(), wanted("Depth of the dip"));
+  for (const [kind, one] of [["fermions", "Height of the peak"], ["bosons", "Depth of the dip"], ["fermions", "Height of the peak"]]) {
+    change("hong-ou-mandel", "kind", kind);
+    await run(2);
+    assert.deepEqual(names(), wanted(one));
+  }
+});
+
 test("a demo's own tools get a place between its picture and its panel, and the view to work on", () => {
   open("bell");
   let given;

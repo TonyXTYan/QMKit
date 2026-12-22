@@ -9643,7 +9643,7 @@ const it_ = define({
         : best === 0
           ? "So many of the places are right that a step cannot help. Just look."
           : after < 0.75
-            ? "Each step moves a little amplitude from all the wrong places to the right one. Look now and you will most likely find a wrong one."
+            ? `Each step moves a little amplitude from all the wrong places to ${M === 1 ? "the right one" : "the right ones"}. ${success < 0.5 ? "Look now and you will most likely find a wrong one." : `A look now would more likely than not find ${M === 1 ? "it" : "one"}, and at the best time it is likelier still.`}`
             : after < 1.2
               ? "Now is the time to look. Nearly all the amplitude stands at the right answer."
               : after < 2
@@ -9974,6 +9974,11 @@ function bosons({ list, most, unit, side }, random) {
         if (random() * top * FIELD ** 2 < a * a + b * b) atoms.push([x, y]);
       }
     }
+  }
+  // They came cell by cell, but no atom lands before another, so mix them before anyone watches them arrive.
+  for (let i = atoms.length - 1; i > 0; i--) {
+    const j = Math.floor((i + 1) * random());
+    [atoms[i], atoms[j]] = [atoms[j], atoms[i]];
   }
   return { atoms, field };
 }
@@ -12256,7 +12261,7 @@ const it_ = define({
             : t < 1.5
               ? "Wrapped all the way round, the state meets itself and interferes. The two colours are the Wigner function above and below zero, which no cloud of ordinary arrows can give. At simple fractions of a turn it gathers into several spots."
               : "Every atom points one way and every atom points the opposite way, both at once: a cat state. The stripes between the two spots are what tells it from a mere either-or.",
-      figure: [db === null ? "–" : `${signed(db, 1)} dB`, db === null ? "the arrow has no length left to read" : db < -0.05 ? "below the standard quantum limit in noise" : db < 0.05 ? "at the standard quantum limit" : "above the standard quantum limit in noise"],
+      figure: [db === null ? "–" : `${Math.abs(db).toFixed(1)} dB`, db === null ? "the arrow has no length left to read" : db < -0.05 ? "below the standard quantum limit in noise" : db < 0.05 ? "at the standard quantum limit" : "above the standard quantum limit in noise"],
       key: "Line: closed form, against the twist. Dashed: independent atoms, the standard quantum limit. Lower is better.",
       rows: [
         ["Best that twisting reaches", `${signed(top, 1)} dB at χt = ${best.toFixed(3)}`],
@@ -14383,15 +14388,22 @@ function numbers(view, parent) {
     }
     key.hidden = !told.key;
     put(key, told.key ?? "");
-    for (const [name, text] of told.rows ?? []) {
+    const now = told.rows ?? [];
+    const named = new Set(now.map(([name]) => name));
+    for (const [name, [row]] of rows) if (!named.has(name)) row.hidden = true; // a row whose name has changed, for one
+    let above = null;
+    for (const [name, text] of now) {
       if (!rows.has(name)) {
         const row = make("div", "", list);
+        if (above) above.after(row);
+        else list.prepend(row);
         make("dt", "", row, name);
         rows.set(name, [row, make("dd", "", row)]);
       }
       const [row, dd] = rows.get(name);
       row.hidden = text === null;
       put(dd, text ?? "");
+      above = row;
     }
     time?.();
   });

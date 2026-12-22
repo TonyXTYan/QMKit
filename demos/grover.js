@@ -106,7 +106,7 @@ export default define({
         : best === 0
           ? "So many of the places are right that a step cannot help. Just look."
           : after < 0.75
-            ? "Each step moves a little amplitude from all the wrong places to the right one. Look now and you will most likely find a wrong one."
+            ? `Each step moves a little amplitude from all the wrong places to ${M === 1 ? "the right one" : "the right ones"}. ${success < 0.5 ? "Look now and you will most likely find a wrong one." : `A look now would more likely than not find ${M === 1 ? "it" : "one"}, and at the best time it is likelier still.`}`
             : after < 1.2
               ? "Now is the time to look. Nearly all the amplitude stands at the right answer."
               : after < 2

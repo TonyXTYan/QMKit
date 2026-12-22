@@ -140,15 +140,22 @@ export function numbers(view, parent) {
     }
     key.hidden = !told.key;
     put(key, told.key ?? "");
-    for (const [name, text] of told.rows ?? []) {
+    const now = told.rows ?? [];
+    const named = new Set(now.map(([name]) => name));
+    for (const [name, [row]] of rows) if (!named.has(name)) row.hidden = true; // a row whose name has changed, for one
+    let above = null;
+    for (const [name, text] of now) {
       if (!rows.has(name)) {
         const row = make("div", "", list);
+        if (above) above.after(row);
+        else list.prepend(row);
         make("dt", "", row, name);
         rows.set(name, [row, make("dd", "", row)]);
       }
       const [row, dd] = rows.get(name);
       row.hidden = text === null;
       put(dd, text ?? "");
+      above = row;
     }
     time?.();
   });
