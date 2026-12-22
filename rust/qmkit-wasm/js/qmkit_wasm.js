@@ -7,12 +7,13 @@
 // Every number is computed in WebAssembly; this file only moves numbers in and out of the module's buffers and
 // builds the same objects js/qmkit.js returns. The op codes and buffer layouts are documented in src/lib.rs.
 
-const ABI = 2;
+const ABI = 3;
 const OP = {
   gridAxes: 1, toK: 2, fromK: 3, norm: 4, normalize: 5, overlap: 6, moments: 7, momentsK: 8, integrate: 9,
   units: 10, coverage: 11, infinite: 20, finite: 21, harmonic: 22, barrier: 30, well: 31, step: 32, piecewise: 33, gaussian: 40, box: 50,
   superpose: 60, eigen: 70, shoot: 71, splitStep: 80, mask: 81,
   splitStep2D: 90, mask2D: 91, norm2D: 92, overlap2D: 93, marginals2D: 94, moments2D: 95, product2D: 96,
+  fluxTube: 97, wigner: 100, cat: 101, hydrogen: 110, qubit: 120, bell: 130,
 };
 
 function cplx(c) {
@@ -437,7 +438,7 @@ export function load(bytes) {
 
   // --- evolve2d ---
   class SplitStep2D {
-    constructor({ grid, V, dt, m = 1, hbar = 1, mask = null }) {
+    constructor({ grid, V, dt, m = 1, hbar = 1, mask = null, A = null }) {
       if (!(grid instanceof Grid2D)) throw new RangeError("evolve2d needs a Grid2D");
       this.grid = grid;
       this.dt = dt;
@@ -447,6 +448,10 @@ export function load(bytes) {
       for (const [name, a] of [["V", this._v], ["mask", this._mask ?? this._v]]) {
         if (a.length !== grid.size) throw new RangeError(`${name} must have one value per grid point (${grid.size})`);
       }
+      if (A && (A.length !== 2 || A[0].length !== grid.size || A[1].length !== grid.size)) {
+        throw new RangeError(`A must be a pair of arrays with one value per grid point (${grid.size})`);
+      }
+      this._a = A ? [Float64Array.from(A[0]), Float64Array.from(A[1])] : [];
       // Construct once to check the arguments now rather than at the first step.
       this.step(new Float64Array(grid.size), 1);
     }
@@ -456,8 +461,8 @@ export function load(bytes) {
       const [re, im] = complexParts(psi);
       if (re.length !== size) throw new RangeError(`expected ${size} values, got ${re.length}`);
       if (absorbed && absorbed.length !== size) throw new RangeError(`absorbed must have ${size} values`);
-      const mask = this._mask ? [1, this._v, this._mask] : [0, this._v];
-      const v = call(OP.splitStep2D, _hdr, this._p, steps, ...mask, re, im);
+      const fields = [this._v, ...(this._mask ? [this._mask] : []), ...this._a];
+      const v = call(OP.splitStep2D, _hdr, this._p, steps, this._mask ? 1 : 0, this._a.length ? 1 : 0, ...fields, re, im);
       if (absorbed && this._mask) for (let q = 0; q < size; q++) absorbed[q] += v[2 * size + q];
       return { re: v.slice(0, size), im: v.slice(size, 2 * size) };
     }
@@ -465,6 +470,84 @@ export function load(bytes) {
   const evolve2d = Object.freeze({
     splitStep: (opts) => new SplitStep2D(opts),
     absorbingMask: ({ grid, width }) => call(OP.mask2D, grid._hdr, pair(width, "width")),
+    fluxTube({ grid, flux, radius, center = 0, hbar = 1 }) {
+      const v = call(OP.fluxTube, grid._hdr, flux, radius, pair(center, "center"), hbar);
+      return [v.slice(0, grid.size), v.slice(grid.size)];
+    },
+  });
+
+  // --- phase space ---
+  class Cat {
+    constructor({ alpha, phase = 0, kappa = 0, omega = 1, m = 1, hbar = 1 }) {
+      const [re, im] = cplx(alpha);
+      this._p = [re, im, phase, kappa, omega, m, hbar];
+      Object.assign(this, { alpha: { re, im }, phase, kappa, omega, m, hbar, x0: one(OP.cat, this._p, 0) });
+    }
+    amplitude(t = 0) {
+      const [re, im] = call(OP.cat, this._p, 1, t);
+      return { re, im };
+    }
+    coherence(t = 0) { return one(OP.cat, this._p, 2, t); }
+    meanN(t = 0) { return one(OP.cat, this._p, 3, t); }
+    purity(t = 0) { return one(OP.cat, this._p, 4, t); }
+    density(x, t = 0) { return scalarOrArray(x, call(OP.cat, this._p, 5, t, xs(x))); }
+    wigner(x, p, t = 0) { return call(OP.cat, this._p, 6, t, x.length, xs(x), xs(p)); }
+  }
+  const phaseSpace = Object.freeze({
+    wigner({ psi, grid, p, hbar = 1 }) {
+      const [re, im] = complexParts(psi);
+      if (re.length !== grid.n) throw new RangeError(`expected ${grid.n} values, got ${re.length}`);
+      return call(OP.wigner, gridHeader(grid), hbar, re, im, xs(p));
+    },
+    cat: (opts) => new Cat(opts),
+  });
+
+  // --- hydrogen ---
+  class Hydrogen {
+    constructor({ Z = 1, m = 1, k = 1, hbar = 1 } = {}) {
+      this._p = [Z, m, k, hbar];
+      Object.assign(this, { Z, m, k, hbar, a: one(OP.hydrogen, this._p, 0) });
+    }
+    energy(n) { return one(OP.hydrogen, this._p, 1, n); }
+    radial(n, l, r) { return scalarOrArray(r, call(OP.hydrogen, this._p, 2, n, l, xs(r))); }
+    polar(l, m, u) { return scalarOrArray(u, call(OP.hydrogen, this._p, 3, l, m, xs(u))); }
+    psi(state, x, y, z) {
+      if (y.length !== x.length || z.length !== x.length) throw new RangeError("x, y and z must have the same length");
+      return complexOut(x, call(OP.hydrogen, this._p, 4, state, xs(x), xs(y), xs(z)));
+    }
+    meanR(n, l) { return one(OP.hydrogen, this._p, 5, n, l); }
+    rMatrix(n1, l1, n2, l2) { return one(OP.hydrogen, this._p, 6, n1, l1, n2, l2); }
+    positionMatrix(s1, s2) {
+      const v = call(OP.hydrogen, this._p, 7, s1, s2);
+      return [0, 2, 4].map((i) => ({ re: v[i], im: v[i + 1] }));
+    }
+  }
+  const hydrogen = (opts) => new Hydrogen(opts);
+
+  // --- qubit and bell ---
+  const qubit = Object.freeze({
+    bloch: (c0, c1) => Array.from(call(OP.qubit, 0, cplx(c0), cplx(c1))),
+    rotate: (v, { omega = 0, delta = 0, phase = 0, t }) => Array.from(call(OP.qubit, 1, Array.from(v), omega, delta, phase, t)),
+    rabi: ({ omega, delta = 0, t }) => one(OP.qubit, 2, omega, delta, t),
+    ramsey: ({ omega, delta = 0, wait }) => one(OP.qubit, 3, omega, delta, wait),
+    p1: (v) => one(OP.qubit, 4, Array.from(v)),
+  });
+  const bell = Object.freeze({
+    correlation: (a, b, visibility = 1) => one(OP.bell, 0, a, b, visibility),
+    probabilities(a, b, visibility = 1) {
+      const [pp, pm, mp, mm] = call(OP.bell, 1, a, b, visibility);
+      return { pp, pm, mp, mm };
+    },
+    localCorrelation: (a, b) => one(OP.bell, 2, a, b),
+    chsh(E) {
+      if (E.length !== 4) throw new RangeError("chsh needs four correlations");
+      return one(OP.bell, 3, Array.from(E));
+    },
+    estimate(counts) {
+      if (counts.length !== 4 || counts.some((row) => row.length !== 4)) throw new RangeError("estimate needs four rows of four counts");
+      const v = Array.from(call(OP.bell, 4, counts.map((row) => Array.from(row))));
+      return { E: v.slice(0, 4), sigmaE: v.slice(4, 8), S: v[8], sigmaS: v[9] };
+    },
   });
 
   return Object.freeze({
@@ -479,6 +562,10 @@ export function load(bytes) {
     solve1d,
     evolve1d,
     evolve2d,
+    phaseSpace,
+    hydrogen,
+    qubit,
+    bell,
     version: "0.1.0",
     abi: ABI,
   });

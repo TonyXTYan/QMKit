@@ -26,8 +26,10 @@ step "wasm build";   cargo build --release --locked --target wasm32-unknown-unkn
 step "qmkit_rs";
 venv="$root/rust/target/check-venv"
 [[ -x "$venv/bin/python" ]] || "$py" -m venv --system-site-packages "$venv"
-(cd qmkit-py && maturin build -q --release --locked -i "$venv/bin/python" -o "$root/rust/target/wheels")
-"$venv/bin/python" -m pip install -q --force-reinstall --no-deps "$root"/rust/target/wheels/qmkit_rs-*.whl
+mkdir -p "$root/rust/target/wheels"
+wheels="$(mktemp -d "$root/rust/target/wheels/XXXXXX")"   # a folder of its own: pip refuses two wheels of one version
+(cd qmkit-py && maturin build -q --release --locked -i "$venv/bin/python" -o "$wheels")
+"$venv/bin/python" -m pip install -q --force-reinstall --no-deps "$wheels"/qmkit_rs-*.whl
 
 cd "$root"
 step "Python suite: qmkit and qmkit_rs"; QMKIT_STRICT=1 "$venv/bin/python" -m pytest -q tests/python

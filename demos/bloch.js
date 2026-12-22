@@ -135,10 +135,10 @@ whenNear("bloch", () => {
     const [cy, sy, cp, sp] = [Math.cos(yaw), Math.sin(yaw), Math.cos(pitch), Math.sin(pitch)];
     const frame = { right: [cy, sy, 0], up: [-sy * sp, cy * sp, cp], back: [sy * cp, -cy * cp, sp] };
     const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-    // Driven by hand on a narrow screen, two more rows of buttons need room below.
-    const crowded = mode === "hand" && w < 620;
-    const radius = Math.min(w * 0.36, h * (crowded ? 0.28 : 0.37));
-    const [x0, y0] = [w / 2, h * (crowded ? 0.36 : 0.475)];
+    // On a narrow screen the buttons run under the ball, in more rows when it is driven by hand.
+    const [share, middle] = w >= 620 ? [0.37, 0.475] : mode === "hand" ? [0.26, 0.33] : [0.33, 0.43];
+    const radius = Math.min(w * 0.36, h * share);
+    const [x0, y0] = [w / 2, h * middle];
     const put = (v) => [x0 + radius * dot(v, frame.right), y0 - radius * dot(v, frame.up)];
     const near = (v) => dot(v, frame.back) >= 0;
 

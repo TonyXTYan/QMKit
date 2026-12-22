@@ -23,14 +23,16 @@ use std::cell::RefCell;
 use qmkit_core::evolve1d::{absorbing_mask, SplitStep};
 use qmkit_core::evolve2d;
 use qmkit_core::fourier::Box as FBox;
+use qmkit_core::hydrogen::{Hydrogen, State};
 use qmkit_core::packets::FreeGaussian;
+use qmkit_core::phase_space::{self, Cat};
 use qmkit_core::scatter::{Barrier, Piecewise, Step, Well};
 use qmkit_core::superpose::{AnyWell, Superposition};
 use qmkit_core::wells::{FiniteWell, Harmonic, InfiniteWell, Parity};
-use qmkit_core::{solve1d, units, Error, Grid, Grid2D, Result, C64};
+use qmkit_core::{bell, qubit, solve1d, units, Error, Grid, Grid2D, Result, C64};
 
 /// Bumped whenever an op's meaning or layout changes.
-pub const ABI_VERSION: u32 = 2;
+pub const ABI_VERSION: u32 = 3;
 
 thread_local! {
     static IN: RefCell<Vec<f64>> = const { RefCell::new(Vec::new()) };
@@ -126,6 +128,12 @@ pub fn dispatch(op: u32, input: &[f64]) -> Option<Result<Vec<f64>>> {
         94 => grid2d_marginals,
         95 => grid2d_moments,
         96 => grid2d_product,
+        97 => flux_tube,
+        100 => wigner,
+        101 => cat,
+        110 => hydrogen,
+        120 => qubit_op,
+        130 => bell_op,
         _ => return None,
     };
     Some(f(&mut a))
@@ -547,18 +555,24 @@ fn mask(a: &mut Args) -> Result<Vec<f64>> {
     absorbing_mask(&g, a.f()?)
 }
 
-/// 2D grid, dt, m, hbar, steps, has mask (0 or 1), V (nx·ny), mask (nx·ny, if any), ψ re, ψ im →
-/// ψ re, ψ im, absorbed density (nx·ny, only with a mask).
+/// 2D grid, dt, m, hbar, steps, has mask (0 or 1), has A (0 or 1), V (nx·ny), mask (nx·ny, if any), A_x, A_y (if any),
+/// ψ re, ψ im → ψ re, ψ im, absorbed density (nx·ny, only with a mask).
 fn split_step_2d(a: &mut Args) -> Result<Vec<f64>> {
     let g = a.grid2d()?;
     let size = g.size();
     let (dt, m, hbar) = (a.f()?, a.f()?, a.f()?);
     let steps = a.count("steps")?;
     let has_mask = a.f()? != 0.0;
+    let has_a = a.f()? != 0.0;
     let v = a.slice(size)?;
     let mk = if has_mask { Some(a.slice(size)?) } else { None };
+    let potential = if has_a {
+        Some([a.slice(size)?, a.slice(size)?])
+    } else {
+        None
+    };
     let psi = a.complex(size)?;
-    let s = evolve2d::SplitStep::new(&g, v, dt, m, hbar, mk)?;
+    let s = evolve2d::SplitStep::new(&g, v, dt, m, hbar, mk, potential)?;
     let mut absorbed = vec![0.0; if has_mask { size } else { 0 }];
     let track = if has_mask {
         Some(absorbed.as_mut_slice())
@@ -613,4 +627,106 @@ fn grid2d_product(a: &mut Args) -> Result<Vec<f64>> {
     let g = a.grid2d()?;
     let (fx, fy) = (a.complex(g.gx.n)?, a.complex(g.gy.n)?);
     Ok(split(&g.product(&fx, &fy)?))
+}
+
+/// 2D grid, flux, radius, center x, center y, hbar → A_x, A_y (nx·ny each).
+fn flux_tube(a: &mut Args) -> Result<Vec<f64>> {
+    let g = a.grid2d()?;
+    let (flux, radius, center) = (a.f()?, a.f()?, [a.f()?, a.f()?]);
+    Ok(evolve2d::flux_tube(&g, flux, radius, center, a.f()?)?.concat())
+}
+
+/// grid, hbar, ψ re (n), ψ im (n), p… → W, one row of p for each x.
+fn wigner(a: &mut Args) -> Result<Vec<f64>> {
+    let g = a.grid()?;
+    let hbar = a.f()?;
+    let psi = a.complex(g.n)?;
+    phase_space::wigner(&psi, &g, a.rest(), hbar)
+}
+
+/// alpha re, alpha im, phase, kappa, omega, m, hbar, what, then: 0 → x0; and with t: 1 amplitude re, im; 2 coherence;
+/// 3 mean_n; 4 purity; 5 density at x…; 6 number of x, x…, p… → W, one row of p for each x.
+fn cat(a: &mut Args) -> Result<Vec<f64>> {
+    let alpha = C64::new(a.f()?, a.f()?);
+    let c = Cat::new(alpha, a.f()?, a.f()?, a.f()?, a.f()?, a.f()?)?;
+    let what = a.whole("what")?;
+    if what == 0 {
+        return Ok(vec![c.x0]);
+    }
+    let t = a.f()?;
+    Ok(match what {
+        1 => {
+            let b = c.amplitude(t);
+            vec![b.re, b.im]
+        }
+        2 => vec![c.coherence(t)],
+        3 => vec![c.mean_n(t)],
+        4 => vec![c.purity(t)],
+        5 => a.rest().iter().map(|&x| c.density(x, t)).collect(),
+        _ => {
+            let n = a.len()?;
+            let x = a.slice(n)?;
+            c.wigner(x, a.rest(), t)
+        }
+    })
+}
+
+/// Z, m, k, hbar, what, then: 0 → a; 1 energy(n); 2 radial(n, l, r…); 3 polar(l, m, u…); 4 n, l, m, x…, y…, z… (as
+/// many of each) → ψ re…, ψ im…; 5 mean_r(n, l); 6 r_matrix(n, l, n, l); 7 two states n, l, m → ⟨x⟩, ⟨y⟩, ⟨z⟩ as re, im pairs.
+fn hydrogen(a: &mut Args) -> Result<Vec<f64>> {
+    let h = Hydrogen::new(a.f()?, a.f()?, a.f()?, a.f()?)?;
+    let state =
+        |a: &mut Args| -> Result<State> { Ok([a.whole("n")?, a.whole("l")?, a.whole("m")?]) };
+    Ok(match a.whole("what")? {
+        0 => vec![h.a],
+        1 => vec![h.energy(a.whole("n")?)?],
+        2 => h.radial(a.whole("n")?, a.whole("l")?, a.rest())?,
+        3 => h.polar(a.whole("l")?, a.whole("m")?, a.rest())?,
+        4 => {
+            let s = state(a)?;
+            let points = a.rest();
+            let n = points.len() / 3;
+            let (x, yz) = points.split_at(n);
+            let (y, z) = yz.split_at(n);
+            split(&h.psi(s, x, y, z)?)
+        }
+        5 => vec![h.mean_r(a.whole("n")?, a.whole("l")?)?],
+        6 => vec![h.r_matrix(a.whole("n")?, a.whole("l")?, a.whole("n")?, a.whole("l")?)?],
+        _ => h
+            .position_matrix(state(a)?, state(a)?)?
+            .iter()
+            .flat_map(|v| [v.re, v.im])
+            .collect(),
+    })
+}
+
+/// what, then: 0 bloch(c0 re, im, c1 re, im); 1 rotate(x, y, z, omega, delta, phase, t); 2 rabi(omega, delta, t);
+/// 3 ramsey(omega, delta, wait); 4 p1(x, y, z).
+fn qubit_op(a: &mut Args) -> Result<Vec<f64>> {
+    Ok(match a.whole("what")? {
+        0 => qubit::bloch(C64::new(a.f()?, a.f()?), C64::new(a.f()?, a.f()?))?.to_vec(),
+        1 => {
+            let v = [a.f()?, a.f()?, a.f()?];
+            qubit::rotate(v, a.f()?, a.f()?, a.f()?, a.f()?).to_vec()
+        }
+        2 => vec![qubit::rabi(a.f()?, a.f()?, a.f()?)],
+        3 => vec![qubit::ramsey(a.f()?, a.f()?, a.f()?)?],
+        _ => vec![qubit::p1([a.f()?, a.f()?, a.f()?])],
+    })
+}
+
+/// what, then: 0 correlation(a, b, visibility); 1 probabilities(a, b, visibility) → ++, +−, −+, −−;
+/// 2 local_correlation(a, b); 3 chsh(four correlations); 4 estimate(four rows of ++, +−, −+, −−) → E (4), sigma_E (4), S, sigma_S.
+fn bell_op(a: &mut Args) -> Result<Vec<f64>> {
+    let four = |a: &mut Args| -> Result<[f64; 4]> { Ok([a.f()?, a.f()?, a.f()?, a.f()?]) };
+    Ok(match a.whole("what")? {
+        0 => vec![bell::correlation(a.f()?, a.f()?, a.f()?)?],
+        1 => bell::probabilities(a.f()?, a.f()?, a.f()?)?.to_vec(),
+        2 => vec![bell::local_correlation(a.f()?, a.f()?)],
+        3 => vec![bell::chsh(four(a)?)],
+        _ => {
+            let r = bell::estimate([four(a)?, four(a)?, four(a)?, four(a)?])?;
+            [&r.e[..], &r.sigma_e, &[r.s, r.sigma_s]].concat()
+        }
+    })
 }

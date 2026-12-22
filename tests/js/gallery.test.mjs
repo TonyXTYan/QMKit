@@ -220,7 +220,9 @@ test("hydrogen says what its two states do", async () => {
   assert.equal($("h-period").textContent, "still");
   assert.equal($("h-mean").textContent, "none");
   choose("h-second", "2,0,0");
+  await run(2);
   assert.match($("h-story").textContent, /same energy/);
+  assert.equal($("h-mean").textContent, "none, it stays 3.00 a₀ off centre"); // ⟨2s|z|2p₀⟩ = −3 a₀
   choose("h-second", "3,2,0");
 });
 

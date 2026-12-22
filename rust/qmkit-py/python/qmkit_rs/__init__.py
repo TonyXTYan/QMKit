@@ -12,13 +12,14 @@ import numpy as np
 from . import _qmkit_rs
 
 __version__ = _qmkit_rs.__version__
-__all__ = ["Grid", "Grid2D", "Superposition", "evolve1d", "evolve2d", "fourier", "packets", "scatter", "solve1d",
-           "superpose", "units", "wells"]
+__all__ = ["Grid", "Grid2D", "Hydrogen", "Superposition", "bell", "evolve1d", "evolve2d", "fourier", "hydrogen", "packets",
+           "phase_space", "qubit", "scatter", "solve1d", "superpose", "units", "wells"]
 
 _OP = dict(grid_axes=1, to_k=2, from_k=3, norm=4, normalize=5, overlap=6, moments=7, moments_k=8, integrate=9,
            units=10, coverage=11, infinite=20, finite=21, harmonic=22, barrier=30, well=31, step=32, piecewise=33, gaussian=40, box=50,
            superpose=60, eigen=70, shoot=71, split_step=80, mask=81,
-           split_step_2d=90, mask_2d=91, norm_2d=92, overlap_2d=93, marginals_2d=94, moments_2d=95, product_2d=96)
+           split_step_2d=90, mask_2d=91, norm_2d=92, overlap_2d=93, marginals_2d=94, moments_2d=95, product_2d=96, flux_tube=97,
+           wigner=100, cat=101, hydrogen=110, qubit=120, bell=130)
 
 
 def _flat(parts, out):
@@ -605,12 +606,15 @@ evolve1d = _Evolve1d()
 
 # --- evolve2d ----------------------------------------------------------------------------------------------------------
 class SplitStep2D:
-    def __init__(self, grid, V, dt, m=1.0, hbar=1.0, mask=None):
+    def __init__(self, grid, V, dt, m=1.0, hbar=1.0, mask=None, A=None):
         if not isinstance(grid, Grid2D):
             raise ValueError("evolve2d needs a Grid2D made by qmkit_rs")
         self.grid, self.dt, self.m, self.hbar = grid, float(dt), float(m), float(hbar)
         self._v = grid._check(np.asarray(V, dtype=float))
         self._mask = None if mask is None else grid._check(np.asarray(mask, dtype=float))
+        if A is not None and len(A) != 2:
+            raise ValueError("A must be a pair of arrays")
+        self._a = [] if A is None else [grid._check(np.asarray(a, dtype=float)) for a in A]
         self.step(np.zeros(grid.shape), 1)  # check the arguments now rather than at the first step
 
     def step(self, psi, steps=1, absorbed=None):
@@ -618,8 +622,9 @@ class SplitStep2D:
         g = self.grid
         if absorbed is not None:
             g._check(absorbed)
-        mask = [0.0, self._v] if self._mask is None else [1.0, self._v, self._mask]
-        v = _call("split_step_2d", g._hdr, self.dt, self.m, self.hbar, steps, mask, _parts(g._check(psi)))
+        fields = [self._v] + ([] if self._mask is None else [self._mask]) + self._a
+        flags = [float(self._mask is not None), float(bool(self._a))]
+        v = _call("split_step_2d", g._hdr, self.dt, self.m, self.hbar, steps, flags, fields, _parts(g._check(psi)))
         size = g.nx * g.ny
         if absorbed is not None and self._mask is not None:
             absorbed += v[2 * size:].reshape(g.shape)
@@ -630,12 +635,152 @@ class _Evolve2d:
     SplitStep = SplitStep2D
 
     @staticmethod
-    def split_step(grid, V, dt, m=1.0, hbar=1.0, mask=None):
-        return SplitStep2D(grid, V, dt, m, hbar, mask)
+    def split_step(grid, V, dt, m=1.0, hbar=1.0, mask=None, A=None):
+        return SplitStep2D(grid, V, dt, m, hbar, mask, A)
 
     @staticmethod
     def absorbing_mask(grid, width):
         return _call("mask_2d", grid._hdr, list(_pair(width, "width"))).reshape(grid.shape)
 
+    @staticmethod
+    def flux_tube(grid, flux, radius, center=0.0, hbar=1.0):
+        v = _call("flux_tube", grid._hdr, flux, radius, list(_pair(center, "center")), hbar)
+        return tuple(v.reshape((2,) + tuple(grid.shape)))
+
 
 evolve2d = _Evolve2d()
+
+
+# --- phase space -------------------------------------------------------------------------------------------------------
+class Cat:
+    def __init__(self, alpha, phase=0.0, kappa=0.0, omega=1.0, m=1.0, hbar=1.0):
+        self.alpha = complex(alpha)
+        self.phase, self.kappa, self.omega, self.m, self.hbar = (float(v) for v in (phase, kappa, omega, m, hbar))
+        self._p = [self.alpha.real, self.alpha.imag, self.phase, self.kappa, self.omega, self.m, self.hbar]
+        self.x0 = _one("cat", self._p, 0)
+
+    def amplitude(self, t=0.0):
+        return complex(*_call("cat", self._p, 1, t))
+
+    def coherence(self, t=0.0):
+        return _one("cat", self._p, 2, t)
+
+    def mean_n(self, t=0.0):
+        return _one("cat", self._p, 3, t)
+
+    def purity(self, t=0.0):
+        return _one("cat", self._p, 4, t)
+
+    def density(self, x, t=0.0):
+        return _real_or_array(x, _call("cat", self._p, 5, t, np.asarray(x, dtype=float)))
+
+    def wigner(self, x, p, t=0.0):
+        x, p = (np.atleast_1d(np.asarray(v, dtype=float)) for v in (x, p))
+        return _call("cat", self._p, 6, t, x.size, x, p).reshape(x.size, p.size)
+
+
+class _PhaseSpace:
+    Cat = Cat
+    cat = Cat
+
+    @staticmethod
+    def wigner(psi, grid, p, hbar=1.0):
+        p = np.atleast_1d(np.asarray(p, dtype=float))
+        if np.shape(psi) != (grid.n,):
+            raise ValueError(f"expected {grid.n} values, got {np.shape(psi)}")
+        return _call("wigner", _grid(grid), hbar, _parts(psi), p).reshape(grid.n, p.size)
+
+
+phase_space = _PhaseSpace()
+
+
+# --- hydrogen ----------------------------------------------------------------------------------------------------------
+class Hydrogen:
+    def __init__(self, Z=1.0, m=1.0, k=1.0, hbar=1.0):
+        self.Z, self.m, self.k, self.hbar = float(Z), float(m), float(k), float(hbar)
+        self._p = [self.Z, self.m, self.k, self.hbar]
+        self.a = _one("hydrogen", self._p, 0)
+
+    def energy(self, n):
+        return _one("hydrogen", self._p, 1, n)
+
+    def radial(self, n, l, r):
+        return _real_or_array(r, _call("hydrogen", self._p, 2, n, l, np.asarray(r, dtype=float)))
+
+    def polar(self, l, m, u):
+        return _real_or_array(u, _call("hydrogen", self._p, 3, l, m, np.asarray(u, dtype=float)))
+
+    def psi(self, state, x, y, z):
+        x, y, z = np.broadcast_arrays(*(np.asarray(v, dtype=float) for v in (x, y, z)))
+        return _complex_or_array(x, _call("hydrogen", self._p, 4, list(state), x, y, z))
+
+    def mean_r(self, n, l):
+        return _one("hydrogen", self._p, 5, n, l)
+
+    def r_matrix(self, n1, l1, n2, l2):
+        return _one("hydrogen", self._p, 6, n1, l1, n2, l2)
+
+    def position_matrix(self, s1, s2):
+        v = _call("hydrogen", self._p, 7, list(s1), list(s2))
+        return tuple(complex(v[i], v[i + 1]) for i in (0, 2, 4))
+
+
+def hydrogen(Z=1.0, m=1.0, k=1.0, hbar=1.0):
+    return Hydrogen(Z, m, k, hbar)
+
+
+# --- qubit and bell ----------------------------------------------------------------------------------------------------
+class _Qubit:
+    @staticmethod
+    def bloch(c0, c1):
+        c0, c1 = complex(c0), complex(c1)
+        return tuple(float(v) for v in _call("qubit", 0, c0.real, c0.imag, c1.real, c1.imag))
+
+    @staticmethod
+    def rotate(v, omega, delta, phase, t):
+        return tuple(float(c) for c in _call("qubit", 1, list(v), omega, delta, phase, t))
+
+    @staticmethod
+    def rabi(omega, delta, t):
+        return _one("qubit", 2, omega, delta, t)
+
+    @staticmethod
+    def ramsey(omega, delta, wait):
+        return _one("qubit", 3, omega, delta, wait)
+
+    @staticmethod
+    def p1(v):
+        return _one("qubit", 4, list(v))
+
+
+qubit = _Qubit()
+
+
+class _Bell:
+    @staticmethod
+    def correlation(a, b, visibility=1.0):
+        return _one("bell", 0, a, b, visibility)
+
+    @staticmethod
+    def probabilities(a, b, visibility=1.0):
+        return dict(zip(("pp", "pm", "mp", "mm"), (float(v) for v in _call("bell", 1, a, b, visibility))))
+
+    @staticmethod
+    def local_correlation(a, b):
+        return _one("bell", 2, a, b)
+
+    @staticmethod
+    def chsh(E):
+        if len(E) != 4:
+            raise ValueError("chsh needs four correlations")
+        return _one("bell", 3, list(E))
+
+    @staticmethod
+    def estimate(counts):
+        if len(counts) != 4 or any(len(row) != 4 for row in counts):
+            raise ValueError("estimate needs four rows of four counts")
+        v = [float(x) for x in _call("bell", 4, [list(row) for row in counts])]
+        return {"E": v[:4], "sigma_E": v[4:8], "S": v[8], "sigma_S": v[9]}
+
+
+bell = _Bell()

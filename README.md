@@ -2,8 +2,8 @@
 Shared quantum mechanics core library.
 
 The design is in [`docs/design.md`](docs/design.md) and the API every track implements is in [`spec/api.md`](spec/api.md).
-Units, the 1D grid, the 1D teaching toolkit and 2D wavepacket evolution are built twice, so the two tracks can be
-compared:
+Units, the 1D grid, the 1D teaching toolkit, 2D wavepacket evolution with a vector potential, phase space, hydrogen, a
+driven qubit and a Bell test are built twice, so the two tracks can be compared:
 
 | Path | What |
 |---|---|
@@ -14,7 +14,7 @@ compared:
 | `rust/qmkit-core/` | Rust track core |
 | `rust/qmkit-wasm/` | the core compiled to WebAssembly, with its loader `js/qmkit_wasm.js` |
 | `rust/qmkit-py/` | the core as the Python module `qmkit_rs`, built with maturin |
-| `demos/` | a gallery that runs on `js/qmkit.js`: 2D tunnelling, a double slit, a quantum carpet |
+| `demos/` | a gallery that runs on `js/qmkit.js`: tunnelling, a double slit, Aharonov–Bohm, a quantum carpet, a cat state, hydrogen, the Bloch sphere and a Bell test |
 | `tests/` | one Python suite and one JS suite, each run against both of its implementations |
 
 ## Demos
@@ -24,6 +24,8 @@ compared:
 from Google Fonts and works without it. `demos/sim.js` holds the physics and nothing else, and
 `tests/js/demos.test.mjs` checks it against closed forms. The pictures use WebGL 2 where there is one (`demos/surface.js`)
 and a flat 2D canvas where there is not (`demos/plain.js`); `tests/js/gallery.test.mjs` runs the page itself the second way.
+Hydrogen's cloud is in `demos/volume.js`. The Bloch sphere and the Bell test are drawn on a 2D canvas everywhere. A demo is
+built when its section comes near the screen and runs only while some of it shows.
 
 ## Checks
 

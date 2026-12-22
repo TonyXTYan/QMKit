@@ -20,6 +20,55 @@ pub struct SplitStep {
     ky: Vec<C64>,
     fx: [Arc<dyn Fft<f64>>; 2],
     fy: [Arc<dyn Fft<f64>>; 2],
+    gauge: Option<Gauge>,
+}
+
+/// What a vector potential adds. Along one axis A is a pure gauge, so each axis is exact in the gauge that takes its own
+/// component away; the state is kept in the x axis's.
+struct Gauge {
+    /// e^{iΛx/ħ}, which puts A_x back.
+    x: Vec<C64>,
+    /// From the x axis's gauge to the y axis's, e^{i(Λx − Λy)/ħ}.
+    swap: Vec<C64>,
+    /// e^{−i(p − mean)²dt/2mħ}/n of each line: half a step along x, one line for each y, and a whole one along y.
+    kx: Vec<C64>,
+    ky: Vec<C64>,
+}
+
+/// One axis of e^{−i dt (p − A)²/2mħ}: the gauge e^{iΛ/ħ}, laid out as `at(i, line)`, and the phases, line by line in FFT
+/// order. Λ is the running integral of A less its mean, so that it is periodic, and the mean shifts p.
+fn axis_kinetic(
+    g: &Grid,
+    a: &[f64],
+    at: impl Fn(usize, usize) -> usize,
+    [dt, m, hbar]: [f64; 3],
+) -> (Vec<C64>, Vec<C64>) {
+    let n = g.n;
+    let lines = a.len() / n;
+    let mut turn = vec![C64::new(0.0, 0.0); a.len()];
+    let mut phase = Vec::with_capacity(a.len());
+    for b in 0..lines {
+        let v = |i: usize| a[at(i % n, b)];
+        let link: Vec<f64> = (0..n)
+            .map(|i| g.dx * (13.0 * (v(i) + v(i + 1)) - v(i + n - 1) - v(i + 2)) / 24.0)
+            .collect();
+        let mean = link.iter().sum::<f64>() / g.length;
+        let mut run = 0.0;
+        for (i, l) in link.iter().enumerate() {
+            turn[at(i, b)] = C64::from_polar(1.0, (run - mean * g.dx * i as f64) / hbar);
+            run += l;
+        }
+        phase.extend((0..n).map(|j| {
+            let j = if j < n / 2 {
+                j as f64
+            } else {
+                j as f64 - n as f64
+            };
+            let p = hbar * j * g.dk - mean;
+            C64::from_polar(1.0 / n as f64, -p * p * dt / (2.0 * m * hbar))
+        }));
+    }
+    (turn, phase)
 }
 
 /// e^{−iħk²dt/2m}/n on one axis, in FFT order.
@@ -60,6 +109,7 @@ impl SplitStep {
         m: f64,
         hbar: f64,
         mask: Option<&[f64]>,
+        a: Option<[&[f64]; 2]>,
     ) -> Result<Self> {
         positive(&[("m", m), ("hbar", hbar)])?;
         let (nx, ny) = (grid.gx.n, grid.gy.n);
@@ -74,6 +124,17 @@ impl SplitStep {
         if let Some(mk) = mask {
             grid.check("mask", mk.len())?;
         }
+        let gauge = match a {
+            None => None,
+            Some([ax, ay]) => {
+                grid.check("A", ax.len())?;
+                grid.check("A", ay.len())?;
+                let (x, kx) = axis_kinetic(&grid.gx, ax, |i, j| i * ny + j, [dt / 2.0, m, hbar]);
+                let (y, ky) = axis_kinetic(&grid.gy, ay, |j, i| i * ny + j, [dt, m, hbar]);
+                let swap = x.iter().zip(&y).map(|(x, y)| x * y.conj()).collect();
+                Some(Gauge { x, swap, kx, ky })
+            }
+        };
         let phase = |share: f64| -> Vec<C64> {
             v.iter()
                 .map(|x| C64::from_polar(1.0, -share * x * dt / hbar))
@@ -97,6 +158,7 @@ impl SplitStep {
             ky: kinetic(&grid.gy, dt, m, hbar),
             fx: [planner.plan_fft_forward(nx), planner.plan_fft_inverse(nx)],
             fy: [planner.plan_fft_forward(ny), planner.plan_fft_inverse(ny)],
+            gauge,
         })
     }
 
@@ -116,18 +178,16 @@ impl SplitStep {
         }
         let mut a = psi.to_vec();
         let mut b = vec![C64::new(0.0, 0.0); size];
+        // V commutes with the change of gauge, so that is made once at each end and not at every step.
+        if let Some(g) = &self.gauge {
+            a.iter_mut().zip(&g.x).for_each(|(p, w)| *p *= w.conj());
+        }
         multiply(&mut a, &self.half_v);
         for s in 1..=steps {
-            // rustfft transforms every contiguous row of the buffer; x is contiguous only in the transposed one.
-            self.fy[0].process(&mut a);
-            transpose(&a, &mut b, self.nx, self.ny);
-            self.fx[0].process(&mut b);
-            for (row, w) in b.chunks_exact_mut(self.nx).zip(&self.ky) {
-                row.iter_mut().zip(&self.kx).for_each(|(p, u)| *p *= u * w);
+            match &self.gauge {
+                Some(g) => self.kinetic_a(g, &mut a, &mut b),
+                None => self.kinetic(&mut a, &mut b),
             }
-            self.fx[1].process(&mut b);
-            transpose(&b, &mut a, self.ny, self.nx);
-            self.fy[1].process(&mut a);
             // The potential only turns phases, so |ψ|² here is already its value at the end of the step.
             if let Some(out) = absorbed.as_deref_mut() {
                 for ((o, l), p) in out.iter_mut().zip(&self.loss).zip(&a) {
@@ -143,8 +203,66 @@ impl SplitStep {
                 },
             );
         }
+        if let Some(g) = &self.gauge {
+            multiply(&mut a, &g.x);
+        }
         Ok(a)
     }
+
+    fn kinetic(&self, a: &mut [C64], b: &mut [C64]) {
+        // rustfft transforms every contiguous row of the buffer; x is contiguous only in the transposed one.
+        self.fy[0].process(a);
+        transpose(a, b, self.nx, self.ny);
+        self.fx[0].process(b);
+        for (row, w) in b.chunks_exact_mut(self.nx).zip(&self.ky) {
+            row.iter_mut().zip(&self.kx).for_each(|(p, u)| *p *= u * w);
+        }
+        self.fx[1].process(b);
+        transpose(b, a, self.ny, self.nx);
+        self.fy[1].process(a);
+    }
+
+    /// The same with a vector potential: x/2, y, x/2.
+    fn kinetic_a(&self, g: &Gauge, a: &mut [C64], b: &mut [C64]) {
+        self.along_x(g, a, b);
+        multiply(a, &g.swap);
+        self.fy[0].process(a);
+        multiply(a, &g.ky);
+        self.fy[1].process(a);
+        a.iter_mut().zip(&g.swap).for_each(|(p, w)| *p *= w.conj());
+        self.along_x(g, a, b);
+    }
+
+    fn along_x(&self, g: &Gauge, a: &mut [C64], b: &mut [C64]) {
+        transpose(a, b, self.nx, self.ny);
+        self.fx[0].process(b);
+        multiply(b, &g.kx);
+        self.fx[1].process(b);
+        transpose(b, a, self.ny, self.nx);
+    }
+}
+
+/// The vector potential, times the charge, of a straight tube of uniform field: `flux` in units of h/q.
+pub fn flux_tube(
+    grid: &Grid2D,
+    flux: f64,
+    radius: f64,
+    center: [f64; 2],
+    hbar: f64,
+) -> Result<[Vec<f64>; 2]> {
+    positive(&[("radius", radius), ("hbar", hbar)])?;
+    let mut out = [
+        Vec::with_capacity(grid.size()),
+        Vec::with_capacity(grid.size()),
+    ];
+    for x in grid.gx.x.iter().map(|x| x - center[0]) {
+        for y in grid.gy.x.iter().map(|y| y - center[1]) {
+            let w = hbar * flux / (x * x + y * y).max(radius * radius);
+            out[0].push(-w * y);
+            out[1].push(w * x);
+        }
+    }
+    Ok(out)
 }
 
 /// The product of the 1D masks of the two axes.

@@ -1,4 +1,5 @@
-//! QMKit, Rust track: units, 1D grids and measure-aware transforms, the 1D teaching toolkit, and 2D evolution.
+//! QMKit, Rust track: units, 1D grids and measure-aware transforms, the 1D teaching toolkit, 2D
+//! evolution, and the physics behind the demo gallery (phase space, hydrogen, a driven qubit, a Bell test).
 //!
 //! The API is specified in `spec/api.md` and the conventions in `spec/conventions.md`; this crate follows them
 //! name for name, in `snake_case`. The WebAssembly binding (`qmkit-wasm`) and the Python binding (`qmkit-py`,
@@ -7,12 +8,16 @@
 // Comparisons are written `!(x > 0.0)` on purpose: unlike `x <= 0.0` they also reject a NaN.
 #![allow(clippy::neg_cmp_op_on_partial_ord, clippy::nonminimal_bool)]
 
+pub mod bell;
 pub mod evolve1d;
 pub mod evolve2d;
 pub mod fourier;
 pub mod grid;
 pub mod grid2d;
+pub mod hydrogen;
 pub mod packets;
+pub mod phase_space;
+pub mod qubit;
 pub mod scatter;
 pub mod solve1d;
 pub mod superpose;

@@ -198,8 +198,9 @@ packets, superpositions, `solve1d` and a 1D split-step, on both tracks, against 
 N-D grid, `System`, `Hamiltonian` and anything from `halo_simulations` are left for step 2.
 
 Status, 2026-12-22: one particle on a periodic 2D grid (`Grid2D`, `evolve2d`) is built ahead of step 2, on both tracks,
-for the demo gallery in `demos/`. It keeps the array layout of the planned N-D grid, x first. Still step 2: `System`,
-`Hamiltonian`, more than two dimensions, and the lab-atom units.
+for the demo gallery in `demos/`. It keeps the array layout of the planned N-D grid, x first. Five more demos followed the
+same day, and with them, on both tracks: a vector potential in `evolve2d`, and `phase_space`, `hydrogen`, `qubit` and `bell`.
+Still step 2: `System`, `Hamiltonian`, more than two dimensions, and the lab-atom units.
 
 ## 11. Open decisions
 

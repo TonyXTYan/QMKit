@@ -2,8 +2,8 @@
 //! wasm build (tests/python, tests/js).
 
 use qmkit_core::{
-    evolve1d, evolve2d, packets::FreeGaussian, scatter, solve1d, superpose::Superposition, wells,
-    Grid, Grid2D, C64,
+    bell, evolve1d, evolve2d, hydrogen, packets::FreeGaussian, phase_space, qubit, scatter,
+    solve1d, superpose::Superposition, wells, Grid, Grid2D, C64,
 };
 use std::f64::consts::PI;
 
@@ -89,7 +89,49 @@ fn evolve2d_is_exact_for_a_free_packet() {
         let fy: Vec<C64> = g.gy.x.iter().map(|&y| py.psi(y, t)).collect();
         g.product(&fx, &fy).unwrap()
     };
-    let s = evolve2d::SplitStep::new(&g, &vec![0.0; g.size()], 0.02, 1.0, 1.0, None).unwrap();
+    let s = evolve2d::SplitStep::new(&g, &vec![0.0; g.size()], 0.02, 1.0, 1.0, None, None).unwrap();
     let out = s.step(&at(0.0), 50, None).unwrap();
     assert!(at(1.0).iter().zip(&out).all(|(a, b)| (a - b).norm() < 1e-7));
+}
+
+#[test]
+fn a_whole_flux_quantum_is_a_change_of_gauge() {
+    // A packet that never comes near the tube: with one quantum it is the free one times e^{iθ}.
+    let g = Grid2D::periodic([64, 64], [32.0, 32.0], [0.0, 0.0]).unwrap();
+    let px = FreeGaussian::new(1.2, -7.0, 0.5, 1.0, 1.0).unwrap();
+    let py = FreeGaussian::new(1.2, 0.0, 1.0, 1.0, 1.0).unwrap();
+    let fx: Vec<C64> = g.gx.x.iter().map(|&x| px.psi(x, 0.0)).collect();
+    let fy: Vec<C64> = g.gy.x.iter().map(|&y| py.psi(y, 0.0)).collect();
+    let psi = g.product(&fx, &fy).unwrap();
+    let turn: Vec<C64> = (0..g.size())
+        .map(|q| C64::from_polar(1.0, g.gy.x[q % 64].atan2(g.gx.x[q / 64])))
+        .collect();
+    let zero = vec![0.0; g.size()];
+    let [ax, ay] = evolve2d::flux_tube(&g, 1.0, 0.5, [0.0, 0.0], 1.0).unwrap();
+    let run = |a, psi: &[C64]| {
+        let s = evolve2d::SplitStep::new(&g, &zero, 0.02, 1.0, 1.0, None, a).unwrap();
+        s.step(psi, 50, None).unwrap()
+    };
+    let free = run(None, &psi);
+    let start: Vec<C64> = psi.iter().zip(&turn).map(|(p, w)| p * w).collect();
+    let tube = run(Some([&ax, &ay]), &start);
+    let worst = (0..g.size())
+        .map(|q| (tube[q] - free[q] * turn[q]).norm())
+        .fold(0.0, f64::max);
+    assert!(worst < 1e-3, "{worst}");
+}
+
+#[test]
+fn demo_physics_landmarks() {
+    let h = hydrogen::Hydrogen::new(1.0, 1.0, 1.0, 1.0).unwrap();
+    assert!((h.energy(2).unwrap() + 0.125).abs() < 1e-15);
+    let z = h.position_matrix([2, 1, 0], [1, 0, 0]).unwrap()[2].re;
+    assert!((z - 128.0 * 2f64.sqrt() / 243.0).abs() < 1e-12);
+    assert!((qubit::rabi(1.0, 0.0, std::f64::consts::PI) - 1.0).abs() < 1e-15);
+    let q = std::f64::consts::FRAC_PI_4;
+    let e = [(0.0, q), (0.0, 3.0 * q), (2.0 * q, q), (2.0 * q, 3.0 * q)]
+        .map(|(a, b)| bell::correlation(a, b, 1.0).unwrap());
+    assert!((bell::chsh(e) - 8f64.sqrt()).abs() < 1e-12);
+    let cat = phase_space::Cat::new(C64::new(1.5, 0.0), 0.0, 0.1, 1.0, 1.0, 1.0).unwrap();
+    assert!((cat.purity(0.0) - 1.0).abs() < 1e-12 && cat.purity(3.0) < 0.7);
 }

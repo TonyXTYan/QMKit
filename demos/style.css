@@ -21,9 +21,9 @@ a { color: var(--ink); text-underline-offset: 0.25em; text-decoration-color: var
 a:hover { text-decoration-color: var(--ink); }
 :focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
 
-.top { padding: 28px var(--gutter) 20px; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 8px 40px; align-items: center; }
+.top { padding: 28px var(--gutter) 20px; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px 40px; align-items: center; }
 .top p { margin: 0; }
-.top nav { display: flex; flex-wrap: wrap; gap: 0 24px; }
+.top nav { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 0 24px; }
 .top nav a { padding: 10px 0; }
 #wheel { display: inline-block; width: 26px; height: 26px; vertical-align: -7px; margin: 0 4px; }
 

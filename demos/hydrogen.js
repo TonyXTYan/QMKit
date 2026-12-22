@@ -62,10 +62,14 @@ whenNear("hydrogen", () => {
     const top = Math.max(swing * 1.15, 1e-3 * atom.radius);
     const y = (v) => h / 2 - (v / top) * (h / 2 - 3);
     polyline(c, [[0, h / 2], [w, h / 2]], "#5d5a6b", 1);
-    const curve = (axis) => Array.from({ length: 161 }, (_, i) => [(i / 160) * w, y(atom.period ? atom.mean((i / 160) * atom.period)[axis] : 0)]);
+    const curve = (axis) => Array.from({ length: 161 }, (_, i) => [(i / 160) * w, y(atom.mean((i / 160) * (atom.period ?? 0))[axis])]);
     polyline(c, curve(0), "#a9a6b6", 2, [5, 5]);
     polyline(c, curve(2), "#fff", 2);
-    if (!atom.period) return;
+    if (!atom.period) {
+      const off = Math.hypot(...atom.mean(0));
+      $("h-mean").textContent = off > 1e-9 ? `none, it stays ${off.toFixed(2)} a₀ off centre` : "none";
+      return;
+    }
     const x = (at % 1) * w;
     polyline(c, [[x, 0], [x, h]], "rgb(255 255 255 / 0.45)", 1);
     const mean = atom.mean(at * atom.period);
@@ -75,14 +79,13 @@ whenNear("hydrogen", () => {
       c.fillStyle = style;
       c.fill();
     }
-    $("h-mean").textContent = `${swing.toFixed(2)} a₀ either way`;
+    $("h-mean").textContent = swing > 1e-9 ? `${swing.toFixed(2)} a₀ either way` : "none";
   };
   const draw = () => {
     dirty = false;
     const { width, height } = canvas;
     const t = atom.period ? at * atom.period : 0;
     drawChart();
-    if (!atom.period) $("h-mean").textContent = "none";
     if (!g.made) return;
     if (g.made.flat) {
       // The slice is square: draw it in the middle of the stage.
