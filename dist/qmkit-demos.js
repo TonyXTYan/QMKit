@@ -12894,6 +12894,29 @@ class Teleporting {
   }
 }
 
+/** One run, step by step. What Bob ends up with is only as good as the pair: his arrow has the direction of Alice's and `quality` of its length. */
+function slowly(s, answer, quality) {
+  const whole = quality > 0.995;
+  if (s < STEPS.ask) {
+    // White noise leaves a pair entangled only while more than a third of its correlation is left.
+    const pair = whole ? "an entangled pair" : quality > 1 / 3 ? "a worn pair, which is still entangled" : quality ? "a pair too worn to be entangled" : "a pair that is nothing but noise";
+    return `Alice has a qubit in a state that she does not know. She and Bob each hold half of ${pair}, and neither half has an arrow of its own.`;
+  }
+  if (s < STEPS.send) {
+    return `Alice measures her qubit together with her half of the pair. Her arrow is gone: a quantum state can be moved, but never copied. ${
+      whole ? "Bob's qubit is now one of four arrows." : quality ? "Bob's qubit is now one of four arrows, all of them shorter than hers was." : "Nothing of it has reached Bob's qubit, which still has no arrow."}`;
+  }
+  if (s < STEPS.turn) {
+    return `Her answer is one of four, so two bits hold it: ${BITS[answer]}. They travel to Bob like any message, no faster than light. ${
+      quality ? "Until then he cannot tell his four arrows apart." : "This time there is nothing for them to put right."}`;
+  }
+  const does = answer === 0 ? "so Bob does nothing" : `so Bob gives his qubit half a turn about ${"zxy"[answer - 1]}`;
+  const has = whole ? (answer === 0 ? "His arrow is already the one that Alice had." : "Now it is the state that Alice had.")
+    : quality ? `His arrow ${answer === 0 ? "already points" : "now points"} as Alice's did, but it has only ${Math.round(100 * quality)}% of the length. The noise of the pair stays in it.`
+      : "It makes no difference. His qubit has no arrow, and the check is a coin toss.";
+  return `The bits say ${BITS[answer]}, ${does}. ${has}`;
+}
+
 const it_ = define({
   name: "teleportation",
   title: "Teleportation",
@@ -12927,22 +12950,14 @@ const it_ = define({
     const slow = p.rate < 1;
     return {
       story: p.bits === "ignore"
-        ? "Without the two bits Bob has one of four arrows and no way to know which. Over many runs they cancel out. Whatever he measures, he gets a coin toss, and Alice's state has not reached him."
+        ? `${quality ? "Without the two bits Bob has one of four arrows and no way to know which. Over many runs they cancel out." : "Nothing is left of the link between the pair, and the two bits never arrive."} Whatever he measures, he gets a coin toss, and Alice's state has not reached him.`
         : !slow
           ? quality < 1 / 3 + 0.005
             ? "This pair is so worn that Alice might as well measure her qubit and phone Bob the result. A pair has to be better than this to be of any use."
             : quality < 0.995
               ? "A worn pair makes Bob's arrow shorter than Alice's was. Some runs then fail the check, and more often the worse the pair is."
               : "With a perfect pair the state arrives every time. Each run is checked by measuring Bob's qubit along the arrow that Alice sent."
-          : s < STEPS.ask
-            ? "Alice has a qubit in a state that she does not know. She and Bob each hold half of an entangled pair, and neither half has an arrow of its own."
-            : s < STEPS.send
-              ? "Alice measures her qubit together with her half of the pair. Her arrow is gone: a quantum state can be moved, but never copied. Bob's qubit is now one of four arrows."
-              : s < STEPS.turn
-                ? `Her answer is one of four, so two bits hold it: ${BITS[answer]}. They travel to Bob like any message, no faster than light. Until then he cannot tell his four arrows apart.`
-                : answer === 0
-                  ? "The bits say 00, so Bob does nothing. His arrow is already the one that Alice had."
-                  : `The bits say ${BITS[answer]}, so Bob gives his qubit half a turn about ${"zxy"[answer - 1]}. Now it is the state that Alice had.`,
+          : slowly(s, answer, quality),
       figure: [share === null ? "–" : percent(share), share === null ? "of runs pass the check, once the first ends" : `of runs pass the check, ± ${(100 * error).toFixed(1)}%`],
       key: "Line: expected. Dots: runs so far, for each pair that was tried. Dashed: two thirds, the best on average with no pair at all.",
       rows: [

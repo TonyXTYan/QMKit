@@ -197,3 +197,28 @@ test("one run: Bob has no arrow, then four that cancel out, and at the end Alice
     run.frame().held.forEach((x, k) => near(x, v[k], 1e-12));
   }
 });
+test("the story of one run promises Bob no more than the pair gives him", () => {
+  const demo = find("teleportation");
+  const said = (quality, s, seed) => {
+    const p = settings("teleportation", { quality });
+    const run = new Teleporting(p, { random: randomFrom(seed) });
+    run.advance(s);
+    const frame = run.frame();
+    return { story: demo.tell(frame, p).story, held: frame.held && Math.hypot(...frame.held), expected: frame.expected };
+  };
+  const answers = new Set();
+  for (let seed = 1; seed <= 24; seed++) {
+    for (const [quality, words] of [[100, /the one that Alice had|the state that Alice had/], [50, /points as Alice's did, but it has only 50% of the length/], [0, /no arrow, and the check is a coin toss/]]) {
+      const { story, held, expected } = said(quality, 0.95, seed);
+      assert.match(story, words);
+      assert.equal(/(one|state) that Alice had/.test(story), quality === 100);
+      near(held, quality / 100, 1e-12);
+      near(expected, (1 + quality / 100) / 2, 1e-12);
+      answers.add(/say (\d\d)/.exec(story)[1]);
+    }
+  }
+  assert.equal(answers.size, 4, "every answer has been heard");
+  // White noise leaves the pair entangled only while more than a third of its correlation is left.
+  for (const [quality, words] of [[100, /half of an entangled pair/], [34, /still entangled/], [33, /too worn to be entangled/], [0, /nothing but noise/]]) assert.match(said(quality, 0.1, 1).story, words);
+  assert.match(said(0, STEPS.ask + 0.05, 1).story, /still has no arrow/);
+});
