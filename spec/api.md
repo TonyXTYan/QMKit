@@ -3,7 +3,7 @@
 Status: contract for step 1 of the order of work in [`docs/design.md`](../docs/design.md), narrowed to what the
 interactive course needs in its first six weeks, plus what the demo gallery needs: one particle on a 2D grid (`Grid2D`,
 `evolve2d`, with a vector potential), `phase_space`, `hydrogen`, `qubit`, `bell`, `eraser`, `ghost`, `paths`, `hom`, `frames`,
-`lattice` and `zeno`. Nothing here comes from the halo simulations yet: N-D grids, `System`, `Hamiltonian`, Bragg potentials and
+`lattice`, `grover`, `shor`, `ions` and `zeno`. Nothing here comes from the halo simulations yet: N-D grids, `System`, `Hamiltonian`, Bragg potentials and
 the lab-atom unit system wait for step 2.
 
 Every implementation (Python `qmkit`, JavaScript `qmkit.js`, Rust through `qmkit_rs` and the wasm build) exposes
