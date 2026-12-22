@@ -78,6 +78,18 @@ test("the columns hold a whole state at every moment, and the best moment is whe
   near(new Hunt({ items: 16, marked: 4 }).frame().top, 1, 1e-12);
   near(new Hunt({ items: 1024, marked: 1 }).frame().top, 0.99946, 1e-5);
 });
+test("the chart's curve runs through the state that is shown, between the steps too", () => {
+  for (const time of [0.5, 0.8, 1.3, 2.7]) {
+    const svg = still(find("grover"), { params: { items: 16, marked: 4 }, picture: "chart", time, width: 400, height: 120, theme: "dark" });
+    const numbers = (d) => [...d.matchAll(/[ML](-?[\d.]+) (-?[\d.]+)/g)].map((m) => [+m[1], +m[2]]);
+    const [curve] = [...svg.matchAll(/<path d="([^"]*)" fill="none"/g)].map((m) => numbers(m[1])).sort((a, b) => b.length - a.length);
+    const [, tip] = numbers([...svg.matchAll(/<path d="([^"]*)" fill="none"/g)].at(-1)[1]); // the line up to the present chance
+    const i = curve.findIndex(([x]) => x >= tip[0] - 1e-9);
+    const [a, b] = [curve[Math.max(i - 1, 0)], curve[i]];
+    const s = b[0] === a[0] ? 0 : (tip[0] - a[0]) / (b[0] - a[0]);
+    near(a[1] + s * (b[1] - a[1]), tip[1], 0.6, `after ${time} steps`);
+  }
+});
 test("looks find what they should as often as they should, and each one ends its search", () => {
   const run = new Hunt({ items: 64, marked: 2 }, { random: randomFrom(9) });
   let wanted = 0;

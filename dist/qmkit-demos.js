@@ -6670,7 +6670,7 @@ const it_ = define({
   },
   notes: [
     ["The model", "An ideal quantum computer, worked out here on an ordinary one. Grover's method (Physical Review Letters 79, 325, 1997) takes some (π/4)√N steps for one right place among N, and (π/4)√(N/M) for M of them. No quantum method can do it in far fewer."],
-    ["Between the steps", "Colour is the phase of an amplitude. In the first half of a step the phase of the right answers turns by half a turn, and in the second half so does everything that differs from the even start. Each moment on the way is a state that the machine could really be in."],
+    ["Between the steps", "Colour is the phase of an amplitude. In the first half of a step the phase of the right answers turns by half a turn, and in the second half so does everything that differs from the even start. Each moment on the way is a state that the machine could really be in, and the chart follows it: turning a sign changes no chance, so the curve rests in the first half and moves in the second."],
     ["The arrow", "All the right places together make one direction and all the wrong ones the other, so the state is an arrow in a plane. Two mirrors make a turn: each step takes the arrow round by twice the angle it started at. While a mirror is at work the arrow is seen turning about it, from the side."],
   ],
 });
@@ -6820,12 +6820,12 @@ function chart(c, { frame, params, w, h, theme }) {
   const end = Math.max(4, Math.ceil(2.4 * (search.best + 1)), Math.ceil(steps / 4) * 4);
   const [x, y] = [(k) => 5 + (k / end) * (w - 10), (v) => h - 5 - v * (h - 12)];
   polyline(c, [[0, y(0)], [w, y(0)]], theme.rule, 1);
-  const at = (k) => Math.sin((2 * k + 1) * search.angle) ** 2;
-  const fine = Math.min(400, 40 * end);
-  polyline(c, Array.from({ length: fine + 1 }, (_, i) => [x((i / fine) * end), y(at((i / fine) * end))]), theme.soft, 1.5);
+  // Between two steps as well: turning a sign changes no chance, and the reflection does all of it.
+  const each = Math.max(8, Math.ceil(240 / end));
+  polyline(c, Array.from({ length: each * end + 1 }, (_, i) => [x(i / each), y(search.success(i / each))]), theme.soft, 1.5);
   polyline(c, Array.from({ length: end + 1 }, (_, k) => [x(k), y(search.classical(Math.min(k, search.items)))]), theme.soft, 1.5, [5, 5]);
   const every = Math.ceil(end / 60);
-  for (let k = 0; k <= end; k += every) disc(c, x(k), y(at(k)), k === best ? 4 : 2.5, k === best ? theme.strong : theme.bar);
+  for (let k = 0; k <= end; k += every) disc(c, x(k), y(search.success(k)), k === best ? 4 : 2.5, k === best ? theme.strong : theme.bar);
   if (!found) {
     polyline(c, [[x(steps), y(0)], [x(steps), y(success)]], theme.strong, 1.5);
     disc(c, x(steps), y(success), 4.5, theme.strong);
