@@ -16,19 +16,27 @@ under a force, Grover's search, Shor's algorithm, a trapped-ion gate and the qua
 | `rust/qmkit-wasm/` | the core compiled to WebAssembly, with its loader `js/qmkit_wasm.js` |
 | `rust/qmkit-py/` | the core as the Python module `qmkit_rs`, built with maturin |
 | `demos/` | a gallery that runs on `js/qmkit.js`: tunnelling, a double slit, Aharonov–Bohm, a quantum carpet, a cat state, hydrogen, the Bloch sphere, a Bell test, a quantum eraser, ghost imaging, the path integral, Hong–Ou–Mandel, quantum reference frames, Bloch oscillations, the quantum Zeno effect, Grover's search, Shor's algorithm and a trapped-ion gate |
-| `demos/kit/` | what runs and draws them, in the gallery or in another project |
+| `demos/kit/` | what runs and draws them, on the site or in another project |
 | `dist/` | the same as plain scripts for other projects: `qmkit-demos.js` and `qmkit.js`, written by `tools/bundle.mjs` |
 | `examples/texcast/` | three demos on TeXCast slides |
 | `tests/` | one Python suite and one JS suite, each run against both of its implementations |
 
 ## Demos
 
-`python3 -m http.server` from the root of the repository, then open `/demos/`. There is no build step;
-`tools/build_gallery.sh OUT` copies the page and `qmkit.js` into one folder for a static host. The page loads one font
-from Google Fonts and works without it. Each demo has a tab with its own address, `#hydrogen` for one. It is built when first
-opened, runs only while it shows, and keeps its settings and its place while another tab is open.
+The site is a grid with a moving thumbnail for every demo, and a page of its own for each, such as `hydrogen/`. To build it and look
+at it:
 
-The gallery is only the first user of the demos. Each one can also run in any page, as SVG without a page, or on a
+```
+tools/build_gallery.sh /tmp/site/demo /tmp/site/demos && python3 -m http.server -d /tmp/site
+```
+
+The first folder is the site, which any static host can serve. The second, which can be left out, holds one page that sends the old
+addresses, where the demos were tabs (`#hydrogen`), on to the new ones. All pages are written from `demos/all.js` by `tools/pages.mjs`, so a
+new demo needs no other change. The grid runs no simulation: its thumbnails in `demos/thumbs/` are recorded ahead by
+`tools/thumbs.mjs`, load as they are scrolled to, and stand still for readers who ask for less motion. A demo runs only while it is on
+screen, and keeps its settings while another is looked at. The pages load one font from Google Fonts and work without it.
+
+The site is only the first user of the demos. Each one can also run in any page, as SVG without a page, or on a
 [TeXCast](https://github.com/TonyXTYan/TeXCast) slide, with its settings in the slide's `.tex`:
 
 ```js
@@ -51,6 +59,6 @@ tools/check_all.sh
 ```
 
 runs formatting, lints, the Rust tests, the wasm and `qmkit_rs` builds, both suites, the demos' physics, what every demo
-promises to a project that uses it (`tests/js/kit.test.mjs`), and the gallery page. `QMKIT_STRICT=1` (set by the
+promises to a project that uses it (`tests/js/kit.test.mjs`), and the site's pages. `QMKIT_STRICT=1` (set by the
 script) makes a suite fail rather than skip when one of its implementations can't be loaded. There is no CI while the
 repository is private, so run this before pushing.

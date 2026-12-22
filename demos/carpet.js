@@ -17,6 +17,8 @@ const flat = (p) => p.start === "flat";
 export default define({
   name: "carpet",
   title: "Quantum carpet",
+  line: "A particle in a box spreads, splits into copies of itself and comes back whole.",
+  thumb: { from: 0, to: 1, fade: 0 },
   shape: "weave",
   bare: true, // the picture fills its place to the edges, so its button goes with the figures
   params: {

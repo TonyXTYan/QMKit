@@ -134,6 +134,8 @@ const two = (v) => (Math.abs(v) < 0.005 ? 0 : v).toFixed(2).replace("-", "−");
 export default define({
   name: "path-integral",
   title: "Path integral",
+  line: "Every path adds an arrow. Most of them cancel, and what is left is the answer.",
+  thumb: { from: 0, to: (p, end) => end, hold: 1 },
   params: {
     paths: choice("Paths", [["open", "One kink"], ["one", "One slit"], ["two", "Two slits"], ["wild", "Many kinks"]], "open"),
     hbar: range("Size of ħ", [0.05, 1, 0.01], 0.3, { text: two }),

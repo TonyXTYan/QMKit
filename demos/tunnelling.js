@@ -20,6 +20,8 @@ export const ring = ([x, y], r, n = 48) => Array.from({ length: n }, (_, i) => [
 export default define({
   name: "tunnelling",
   title: "Tunnelling",
+  line: "A wave meets a wall too high to climb, and some of it gets through.",
+  thumb: { from: 0.05, to: 0.95 },
   params: {
     shape: choice("Obstacle", [["wall", "Wall"], ["double", "Two walls"], ["pillar", "Pillar"]], "wall"),
     energy: range("Packet energy", [1.5, 9, 0.1], 4.5, { text: (v) => v.toFixed(1) }),

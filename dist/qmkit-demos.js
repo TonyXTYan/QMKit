@@ -2703,7 +2703,7 @@ function define(demo) {
   for (const [name, p] of Object.entries(demo.params)) {
     if (settleOne(demo, name, p.value) !== p.value) throw new TypeError(`demo ${demo.name}: ${name} cannot start at ${p.value}`);
   }
-  return Object.freeze({ still: 0, readings: () => ({}), tell: () => ({}), presets: {}, buttons: [], words: [STORY], notes: [], ...demo });
+  return Object.freeze({ line: "", thumb: {}, still: 0, readings: () => ({}), tell: () => ({}), presets: {}, buttons: [], words: [STORY], notes: [], ...demo });
 }
 
 function settleOne(demo, name, given) {
@@ -5054,6 +5054,8 @@ const ring = ([x, y], r, n = 48) => Array.from({ length: n }, (_, i) => [x + r *
 const it_ = define({
   name: "tunnelling",
   title: "Tunnelling",
+  line: "A wave meets a wall too high to climb, and some of it gets through.",
+  thumb: { from: 0.05, to: 0.95 },
   params: {
     shape: choice("Obstacle", [["wall", "Wall"], ["double", "Two walls"], ["pillar", "Pillar"]], "wall"),
     energy: range("Packet energy", [1.5, 9, 0.1], 4.5, { text: (v) => v.toFixed(1) }),
@@ -5223,6 +5225,8 @@ const key = ({ finished }) => `Bars count dots along the screen. The line is the
 const doubleSlit = slits(false, {
   name: "double-slit",
   title: "Double slit",
+  line: "Particles land one at a time, and fringes build up out of the dots.",
+  thumb: { from: 2, to: 4, seconds: 7 },
   settings: (p) => ({ open: p.open, separation: p.separation, width: p.width, k: (2 * Math.PI) / p.wave }),
   params: {
     open: choice("Slits open", [["both", "Both"], ["upper", "Far one"], ["lower", "Near one"]], "both"),
@@ -5245,6 +5249,8 @@ const aharonovBohm = slits(true, {
   name: "aharonov-bohm",
   title: "Aharonov–Bohm effect",
   tab: "Aharonov–Bohm",
+  line: "A magnetic field that the electron never meets still moves its fringes.",
+  thumb: { from: 2, to: 4, seconds: 7 },
   settings: (p) => ({ flux: p.flux, separation: p.separation, k: (2 * Math.PI) / p.wave }),
   params: {
     flux: range("Flux in the coil", [0, 2, 0.05], 0.5, { text: (v) => `${v.toFixed(2)} h/e` }),
@@ -5299,6 +5305,8 @@ const setPace = (run, { rate }) => Object.assign(run, { every: Math.max(1, Math.
 const it_ = define({
   name: "bell",
   title: "Bell test",
+  line: "Pairs of spins agree more than any answers fixed in advance could.",
+  thumb: { from: 12, to: 9000, log: true, hold: 1 },
   params: {
     source: choice("What the pairs share", [["quantum", "Entanglement"], ["local", "A hidden direction"]], "quantum"),
     rate: choice("Pairs each second", [[2, "2"], [20, "20"], [200, "200"], [2000, "2,000"]], 20),
@@ -5541,6 +5549,8 @@ class Tilted {
 const it_ = define({
   name: "bloch-oscillations",
   title: "Bloch oscillations",
+  line: "A steady push on a wave in a lattice only makes it swing to and fro.",
+  thumb: { from: 0, to: 3, seconds: 7 },
   params: {
     depth: range("Depth of the lattice", [1, 10, 0.25], 2.5, { text: (v) => `${v.toFixed(2)} E_R` }),
     force: range("Force along it", [0.02, 0.5, 0.01], 0.06, { text: (v) => `${v.toFixed(2)} E_R/d` }),
@@ -5712,6 +5722,8 @@ const drive = (axis, phase) => ({ label: `Hold: drive about ${axis}`, hold: ["dr
 const it_ = define({
   name: "bloch",
   title: "Bloch sphere",
+  line: "The state of one qubit is a point on a ball, and pulses drive it round.",
+  thumb: { from: 0, to: (p) => sequence(p.mode, { ...p, window: BLOCH.window }).total, width: 440 },
   params: {
     mode: choice("Pulses", [["rabi", "Rabi"], ["ramsey", "Ramsey"], ["hand", "By hand"]], "rabi"),
     rabi: range("Strength of the drive", [0.25, 2, 0.05], 1, { text: (v) => `${v.toFixed(2)} MHz` }),
@@ -5878,6 +5890,8 @@ const flat = (p) => p.start === "flat";
 const it_ = define({
   name: "carpet",
   title: "Quantum carpet",
+  line: "A particle in a box spreads, splits into copies of itself and comes back whole.",
+  thumb: { from: 0, to: 1, fade: 0 },
   shape: "weave",
   bare: true, // the picture fills its place to the edges, so its button goes with the figures
   params: {
@@ -6011,6 +6025,8 @@ const it_ = define({
   name: "cat",
   title: "A cat state fading",
   tab: "Cat state",
+  line: "In two places at once, until a little lost energy makes it one or the other.",
+  thumb: { from: 0, to: 5, seconds: 7 },
   params: {
     alpha: range("Distance between the two places", [0.8, 3, 0.1], 2.4, { text: (v) => `${(2 * Math.SQRT2 * v).toFixed(1)} x₀` }),
     loss: range("Energy lost each turn", [0, 30, 1], 4, { text: (v) => `${Math.round(v)}%` }),
@@ -6099,6 +6115,8 @@ const setPace = (run, { rate }) => Object.assign(run, { every: Math.max(1, Math.
 const it_ = define({
   name: "eraser",
   title: "Quantum eraser",
+  line: "Sort the same dots by what their partners answered, and fringes appear.",
+  thumb: { from: 30, to: 4000, log: true, hold: 1, width: 560 },
   shape: "tall",
   params: {
     turn: range("Partner's polariser", [0, 90, 1], 45, { text: (v) => `${Math.round(v)}°, ${reads(v) ? "reads the path" : v === 45 ? "erases the path" : "a bit of each"}` }),
@@ -6373,6 +6391,8 @@ const less = (p) => p.show === "less";
 const it_ = define({
   name: "ghost",
   title: "Ghost imaging",
+  line: "A camera pictures an object that none of its own photons went near.",
+  thumb: { from: 200, to: 100000, log: true, hold: 1, width: 560 },
   shape: "tall",
   params: {
     source: choice("Light", [["entangled", "Entangled pairs"], ["classical", "Same-place pairs"], ["thermal", "Thermal light"]], "entangled"),
@@ -6598,7 +6618,8 @@ class Hunt {
 const it_ = define({
   name: "grover",
   title: "Grover's search",
-  field: "A quantum computer finds one place out of a thousand in 25 steps.",
+  line: "A quantum computer finds one place out of a thousand in 25 steps.",
+  thumb: { from: 0, to: 24, seconds: 8, width: 520 },
   params: {
     items: choice("Places to search", [[16, "16"], [64, "64"], [256, "256"], [1024, "1,024"]], 256),
     marked: range("Right answers among them", [1, 8, 1], 1),
@@ -6899,6 +6920,8 @@ class PairCount {
 const it_ = define({
   name: "hong-ou-mandel",
   title: "Hong–Ou–Mandel",
+  line: "Two identical photons that meet at a half mirror leave it together.",
+  thumb: { from: 200, to: 60000, log: true, hold: 1 },
   params: {
     kind: choice("What meets", [["bosons", "Two photons"], ["fermions", "Two fermions"], ["laser", "Two laser pulses"]], "bosons"),
     scan: choice("Delay", [["sweep", "Sweeps"], ["hold", "By hand"]], "sweep"),
@@ -7075,6 +7098,8 @@ const nanometres = (atom) => units.hc / (Math.abs(atom.turn) * units.energy);
 const it_ = define({
   name: "hydrogen",
   title: "Hydrogen",
+  line: "In a mix of two states the electron's cloud swings from side to side.",
+  thumb: { from: 0, to: 1, fade: 0 },
   params: {
     first: choice("One state", NAMES, "2p0"),
     second: choice("Plus another", [["none", "None"], ...NAMES], "3d0"),
@@ -7216,7 +7241,8 @@ class IonGate {
 const it_ = define({
   name: "ion-gate",
   title: "Trapped-ion gate",
-  field: "Two ions share a wobble, trace a loop with it and come out entangled.",
+  line: "Two ions share a wobble, trace a loop with it and come out entangled.",
+  thumb: { from: 0, to: (p, end) => end, seconds: 6, hold: 1, width: 560 },
   params: {
     loops: range("Loops", [1, 5, 1], 1),
     off: range("Error in the detuning", [-SPAN, SPAN, 0.1], 0, { text: (v) => `${signed(v, 1)} kHz` }),
@@ -7564,6 +7590,8 @@ const two = (v) => (Math.abs(v) < 0.005 ? 0 : v).toFixed(2).replace("-", "−");
 const it_ = define({
   name: "path-integral",
   title: "Path integral",
+  line: "Every path adds an arrow. Most of them cancel, and what is left is the answer.",
+  thumb: { from: 0, to: (p, end) => end, hold: 1 },
   params: {
     paths: choice("Paths", [["open", "One kink"], ["one", "One slit"], ["two", "Two slits"], ["wild", "Many kinks"]], "open"),
     hbar: range("Size of ħ", [0.05, 1, 0.01], 0.3, { text: two }),
@@ -7855,6 +7883,8 @@ const metres = (v) => v.toFixed(2).replace("-", "−");
 const it_ = define({
   name: "reference-frames",
   title: "Reference frames",
+  line: "Seen from a particle in two places, the lab is what is in two places.",
+  thumb: { from: 0, to: 3, seconds: 8, fade: 0, width: 520 },
   params: {
     state: choice("The state, as the lab puts it", [["split", "A in two places"], ["together", "A and B two places, together"], ["both", "Each in two places"]], "split"),
     separation: range("Between the two places", [1, 4, 0.1], 3, { text: (v) => v.toFixed(1) }),
@@ -8164,7 +8194,8 @@ const raised = (n) => String(n).replace(/\d/g, (d) => "⁰¹²³⁴⁵⁶⁷⁸�
 const it_ = define({
   name: "shor",
   title: "Shor's algorithm",
-  field: "A hidden period turns into sharp lines of interference, and they split a number.",
+  line: "A hidden period turns into sharp lines of interference, and they split a number.",
+  thumb: { params: { base: 2 }, from: 1.02, to: 1.99, seconds: 8, hold: 1, width: 600 },
   shape: "tall",
   params: {
     modulus: choice("Number to split", NUMBERS.map((n) => [n, String(n)]), 21),
@@ -8172,7 +8203,7 @@ const it_ = define({
   },
   presets: { "Sharpest peaks": { modulus: 15, base: 7 }, "A base that never works": { modulus: 21, base: 4 }, "The largest": { modulus: 91, base: 2 } },
   clock: { unit: "runs", step: 1, pace: () => PACE },
-  still: 0.98,
+  still: 1.98,
   simulate: (p, more) => new Runs(p, more),
   readings: ({ modulus, base, period, reading, read, factors, tried, hits }) => ({ modulus, base, period, reading, read, factors, tried, hits }),
   pictures: {
@@ -8495,6 +8526,8 @@ const decays = (p) => p.kind === "decay";
 const it_ = define({
   name: "zeno",
   title: "Quantum Zeno",
+  line: "Look at an atom often enough and it hardly ever leaves.",
+  thumb: { from: 0, to: 1, hold: 1 },
   params: {
     kind: choice("The atoms", [["driven", "Driven from one state to another"], ["decay", "Left to decay"]], "driven"),
     looks: range("Looks in each round", [1, MOST, 1], 8),
@@ -8625,7 +8658,7 @@ return { default: it_, ATOMS, staying, Watched };
 
 // demos/all.js
 const m_demos_all_js = (() => {
-// Every demo, in the order of the gallery's tabs. A new one is a file of its own and a line in each list here.
+// Every demo, in the order of the grid. A new one is a file of its own and a line in each list here; its page follows by itself.
 
 const bell = m_demos_bell_js.default;
 const blochOscillations = m_demos_bloch_oscillations_js.default;
@@ -9488,9 +9521,9 @@ const follow = (view, show) => {
 };
 
 /** The title and a few sentences, one of which follows what is going on. */
-function words(view, parent) {
+function words(view, parent, { heading = "h2" } = {}) {
   const box = make("div", "words", parent);
-  make("h2", "", box, view.demo.title);
+  make(heading, "", box, view.demo.title);
   for (const text of view.demo.words) {
     const p = make("p", "", box, text === STORY ? "" : text);
     if (text === STORY) follow(view, () => put(p, view.caption));
@@ -9624,10 +9657,10 @@ function numbers(view, parent) {
   return box;
 }
 
-/** All three side by side. */
-function panel(view, parent) {
+/** All three side by side. `heading` is the element of the title, "h2" unless told otherwise. */
+function panel(view, parent, options) {
   const box = make("div", "panel", parent);
-  words(view, box);
+  words(view, box, options);
   controls(view, box);
   numbers(view, box);
   return box;

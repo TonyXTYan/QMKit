@@ -55,7 +55,8 @@ export class IonGate {
 export default define({
   name: "ion-gate",
   title: "Trapped-ion gate",
-  field: "Two ions share a wobble, trace a loop with it and come out entangled.",
+  line: "Two ions share a wobble, trace a loop with it and come out entangled.",
+  thumb: { from: 0, to: (p, end) => end, seconds: 6, hold: 1, width: 560 },
   params: {
     loops: range("Loops", [1, 5, 1], 1),
     off: range("Error in the detuning", [-SPAN, SPAN, 0.1], 0, { text: (v) => `${signed(v, 1)} kHz` }),

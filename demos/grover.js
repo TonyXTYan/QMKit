@@ -72,7 +72,8 @@ export class Hunt {
 export default define({
   name: "grover",
   title: "Grover's search",
-  field: "A quantum computer finds one place out of a thousand in 25 steps.",
+  line: "A quantum computer finds one place out of a thousand in 25 steps.",
+  thumb: { from: 0, to: 24, seconds: 8, width: 520 },
   params: {
     items: choice("Places to search", [[16, "16"], [64, "64"], [256, "256"], [1024, "1,024"]], 256),
     marked: range("Right answers among them", [1, 8, 1], 1),

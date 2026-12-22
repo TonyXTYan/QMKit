@@ -109,7 +109,8 @@ const raised = (n) => String(n).replace(/\d/g, (d) => "⁰¹²³⁴⁵⁶⁷⁸�
 export default define({
   name: "shor",
   title: "Shor's algorithm",
-  field: "A hidden period turns into sharp lines of interference, and they split a number.",
+  line: "A hidden period turns into sharp lines of interference, and they split a number.",
+  thumb: { params: { base: 2 }, from: 1.02, to: 1.99, seconds: 8, hold: 1, width: 600 },
   shape: "tall",
   params: {
     modulus: choice("Number to split", NUMBERS.map((n) => [n, String(n)]), 21),
@@ -117,7 +118,7 @@ export default define({
   },
   presets: { "Sharpest peaks": { modulus: 15, base: 7 }, "A base that never works": { modulus: 21, base: 4 }, "The largest": { modulus: 91, base: 2 } },
   clock: { unit: "runs", step: 1, pace: () => PACE },
-  still: 0.98,
+  still: 1.98,
   simulate: (p, more) => new Runs(p, more),
   readings: ({ modulus, base, period, reading, read, factors, tried, hits }) => ({ modulus, base, period, reading, read, factors, tried, hits }),
   pictures: {
