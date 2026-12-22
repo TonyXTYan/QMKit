@@ -350,6 +350,11 @@ test("changing tabs far down a demo goes up to the top of the next, and not abov
 
 test("going round every tab again and again builds nothing twice, runs one demo at a time and frees the others' canvases", async () => {
   const made = () => [observers.length, all().length, heard.hashchange.length];
+  for (const name of NAMES) { // once round first, as a heavy demo has no figures until its first frame is back
+    $(`tab-${name}`).click();
+    settle([section(name)]);
+    await run(2);
+  }
   const was = made();
   assert.equal(was[0], NAMES.length);
   for (let round = 0; round < 6; round++) {
