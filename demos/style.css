@@ -41,6 +41,7 @@ button { font: inherit; font-size: 15px; color: var(--ink); background: rgb(0 0 
 button:hover { border-color: #fff; }
 button[aria-pressed="true"] { background: var(--ink); color: #000; border-color: var(--ink); }
 .notice { position: absolute; inset: 0; margin: auto; height: fit-content; width: fit-content; max-width: min(46ch, 88%); padding: 0 16px; text-align: center; color: var(--ink); }
+.notice.small { inset: 0 var(--gutter) auto; margin: 0; padding: 2px 6px 2px 0; max-width: none; text-align: left; font-size: 14px; line-height: 1.4; color: var(--soft); background: rgb(0 0 0 / 0.6); }
 .panel { padding: 24px var(--gutter) 0; display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr) minmax(0, 0.9fr); gap: 28px clamp(28px, 4vw, 64px); max-width: 1500px; margin: 0 auto; align-items: start; }
 
 .controls { display: grid; gap: 10px; }

@@ -1,5 +1,6 @@
 import { css, phaseColour } from "./colour.js";
 import { SLITS, TUNNEL, carpetState, carpetTexture, electron, returned, sampleRow } from "./sim.js";
+import { PlainMap, PlainSurface } from "./plain.js";
 import { FlatMap, Surface, fit } from "./surface.js";
 import { engine } from "./worker.js";
 
@@ -38,10 +39,17 @@ function resize(canvas) {
   canvas.height = h;
   return true;
 }
-/** A WebGL2 context and whatever `build` makes in it, rebuilt if the browser drops the context. */
-function graphics(canvas, notice, build) {
+/**
+ * What draws on a canvas: `build` makes it from a WebGL 2 context, again if the browser drops the context, and `plain` makes
+ * a stand-in from a 2D context where there is no WebGL 2.
+ */
+function graphics(canvas, notice, build, plain) {
   const gl = canvas.getContext("webgl2", { antialias: true, alpha: false, powerPreference: "high-performance" });
-  const it = { gl, made: null };
+  const it = { made: null };
+  if (!gl) {
+    it.made = plain(canvas.getContext("2d", { alpha: false }));
+    return it;
+  }
   const make = () => {
     try {
       it.made = build(gl);
@@ -51,11 +59,6 @@ function graphics(canvas, notice, build) {
       notice.textContent = "This demo's graphics did not start in this browser. The numbers below still run.";
     }
   };
-  if (!gl) {
-    notice.hidden = false;
-    notice.textContent = "This demo draws with WebGL 2, which is off or missing in this browser. The numbers below still run.";
-    return it;
-  }
   canvas.addEventListener("webglcontextlost", (e) => {
     e.preventDefault();
     it.made = null;
@@ -64,8 +67,11 @@ function graphics(canvas, notice, build) {
   make();
   return it;
 }
-/** Calls `tick(seconds)` every frame while the element is on screen and the tab is showing. */
-function whileVisible(element, tick) {
+/**
+ * Calls `tick(seconds)` every frame while any part of the demo that `canvas` belongs to is on screen and the tab is showing.
+ * The whole demo and not just its picture: on a narrow screen the numbers sit below the picture, and must run while they are read.
+ */
+function whileVisible(canvas, tick) {
   let id = 0;
   let last = 0;
   const loop = (now) => {
@@ -73,7 +79,8 @@ function whileVisible(element, tick) {
     tick(Math.min((now - last) / 1000, 0.1));
     last = now;
   };
-  new IntersectionObserver(([entry]) => {
+  new IntersectionObserver((entries) => {
+    const entry = entries.at(-1); // several can arrive together, oldest first
     if (entry.isIntersecting && !id) {
       last = performance.now();
       id = requestAnimationFrame(loop);
@@ -81,7 +88,7 @@ function whileVisible(element, tick) {
       cancelAnimationFrame(id);
       id = 0;
     }
-  }).observe(element);
+  }).observe(canvas.closest(".demo"));
 }
 function playButton(button, playing, change) {
   const show = () => (button.textContent = playing ? "Pause" : "Play");
@@ -132,12 +139,13 @@ class Stage {
   constructor({ key, kind, speed, view, relief, gain, cut, corners, params, onScene, onFrame, onPass }) {
     Object.assign(this, { kind, speed, view, relief, gain, corners, params, onScene, onFrame, onPass });
     this.canvas = $(`${key}-view`);
-    this.graphics = graphics(this.canvas, $(`${key}-notice`), (gl) => {
+    const notice = $(`${key}-notice`);
+    this.graphics = graphics(this.canvas, notice, (gl) => {
       const surface = new Surface(gl, { cut });
       this.dirty = true;
       if (this.scene) queueMicrotask(() => this.#dress());
       return surface;
-    });
+    }, (context) => new PlainSurface(context, { cut }));
     this.yaw = null;
     this.above = 0; // 0 is the turned view, 1 straight down
     this.aboveGoal = 0;
@@ -156,6 +164,16 @@ class Stage {
       if (still) this.above = this.aboveGoal;
       this.dirty = true;
     });
+    if (this.surface?.flat) {
+      // Only one view, so nothing to turn. The words for it are in the page.
+      above.hidden = true;
+      this.canvas.removeAttribute("tabindex");
+      this.canvas.setAttribute("aria-label", this.canvas.dataset.flat);
+      this.canvas.style.cursor = "default";
+      notice.textContent = notice.dataset.flat;
+      notice.classList.add("small");
+      notice.hidden = false;
+    }
     this.restart();
     whileVisible(this.canvas, (s) => this.#tick(s));
   }
@@ -233,13 +251,18 @@ class Stage {
     if (!this.surface || !this.scene) return;
     const aspect = width / height;
     const home = this.view(aspect);
+    const dotSize = 2.6 * Math.min(devicePixelRatio || 1, 2);
+    if (this.surface.flat) {
+      this.surface.draw({ width, height, yaw: home.above, points: this.corners(0), gain: this.gain, dotSize });
+      return;
+    }
     this.yaw ??= home.yaw;
     this.pitch ??= home.pitch;
     const s = this.above * this.above * (3 - 2 * this.above);
     const yaw = this.yaw * (1 - s) + home.above * s;
     const pitch = this.pitch * (1 - s) + 1.5706 * s;
     const view = fit(this.corners(1 - s), { yaw, pitch, aspect });
-    this.surface.draw({ width, height, view, relief: this.relief * (1 - s), gain: this.gain, dotSize: 2.6 * Math.min(devicePixelRatio || 1, 2) });
+    this.surface.draw({ width, height, view, relief: this.relief * (1 - s), gain: this.gain, dotSize });
   }
   #steer() {
     const { canvas } = this;
@@ -482,11 +505,14 @@ const slab = (x0, x1, y0, y1, height) => ({ outline: [[x0, y0], [x1, y0], [x1, y
         n++;
       }
       land(fresh, total, n, grid);
+      pass.landed ||= n > 0;
+      $("s-flight").hidden = pass.landed;
       if (n) stage.surface?.setDots(dots, Math.min(hits, ROOM));
       $("s-line-note").hidden = whole !== null;
       tell();
     },
     onPass: ({ clicks }) => {
+      $("s-flight").hidden = true;
       whole = clicks;
       $("s-line-note").hidden = true;
       chart();
@@ -510,7 +536,7 @@ const slab = (x0, x1, y0, y1, height) => ({ outline: [[x0, y0], [x1, y0], [x1, y
   const now = $("c-now");
   const line = $("c-line");
   const slider = $("c-time");
-  const g = graphics(view, $("c-notice"), (gl) => new FlatMap(gl));
+  const g = graphics(view, $("c-notice"), (gl) => new FlatMap(gl), (context) => new PlainMap(context));
   let playing = !still;
   let at = still ? 0.25 : 0; // the time shown, as a share of the window
   let state;
@@ -614,7 +640,7 @@ const slab = (x0, x1, y0, y1, height) => ({ outline: [[x0, y0], [x1, y0], [x1, y
   upright.addEventListener("change", () => (stale = true));
   view.addEventListener("webglcontextrestored", () => (stale = true));
   show();
-  whileVisible($("c-stage"), (seconds) => {
+  whileVisible(view, (seconds) => {
     if (resize(view)) stale = true;
     if (resize(now)) moved = true;
     if (playing && !held) {

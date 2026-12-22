@@ -6,7 +6,7 @@ set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 out="${1:?usage: tools/build_gallery.sh OUT}"
 mkdir -p "$out"
-for f in index.html style.css main.js worker.js sim.js surface.js colour.js; do
+for f in index.html style.css main.js worker.js sim.js surface.js plain.js colour.js; do
   sed 's#"\.\./js/qmkit\.js"#"./qmkit.js"#' "$root/demos/$f" > "$out/$f"
 done
 cp "$root/js/qmkit.js" "$out/qmkit.js"

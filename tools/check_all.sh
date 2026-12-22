@@ -33,5 +33,6 @@ cd "$root"
 step "Python suite: qmkit and qmkit_rs"; QMKIT_STRICT=1 "$venv/bin/python" -m pytest -q tests/python
 step "JS suite: qmkit.js and wasm";     QMKIT_STRICT=1 node tests/js/test.mjs
 step "Demo physics";                    node tests/js/demos.test.mjs
+step "Demo page";                       node tests/js/gallery.test.mjs
 
 printf '\nall checks passed\n'

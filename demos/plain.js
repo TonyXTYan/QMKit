@@ -1,0 +1,188 @@
+// The same pictures without WebGL 2, on an ordinary 2D canvas: the scene straight from above, and the flat map.
+// PlainSurface and PlainMap take the same calls as Surface and FlatMap in surface.js, so the page need not care which it has.
+
+import { phaseColour } from "./colour.js";
+
+// Hue and brightness are looked up rather than computed: a frame has 65,000 points and this runs on the page's own thread.
+const HUES = 1024;
+const hues = new Float32Array(3 * HUES);
+for (let i = 0; i < HUES; i++) {
+  const a = (2 * Math.PI * i) / HUES;
+  hues.set(phaseColour(Math.cos(a), Math.sin(a)), 3 * i);
+}
+const LEVELS = 4096;
+const encoded = new Uint8ClampedArray(LEVELS + 1);
+for (let i = 0; i <= LEVELS; i++) {
+  const c = i / LEVELS;
+  encoded[i] = Math.round(255 * (c <= 0.0031308 ? 12.92 * c : 1.055 * c ** (1 / 2.4) - 0.055));
+}
+const level = (c) => encoded[Math.min(LEVELS, Math.round(c * LEVELS))];
+
+/** Colours `data` (re, im pairs) into the bytes `out`. `size` turns |ψ|² into what brightness follows. */
+export function paint(data, out, { gain, size = Math.sqrt, phase = true }) {
+  const turn = HUES / (2 * Math.PI);
+  for (let i = 0, n = data.length / 2; i < n; i++) {
+    const re = data[2 * i];
+    const im = data[2 * i + 1];
+    const glow = 1 - Math.exp(-gain * size(re * re + im * im));
+    if (phase) {
+      const h = 3 * ((Math.round(Math.atan2(im, re) * turn) + HUES) % HUES);
+      out[4 * i] = level(hues[h] * glow);
+      out[4 * i + 1] = level(hues[h + 1] * glow);
+      out[4 * i + 2] = level(hues[h + 2] * glow);
+    } else {
+      out[4 * i] = level(0.92 * glow);
+      out[4 * i + 1] = level(0.94 * glow);
+      out[4 * i + 2] = level(glow);
+    }
+    out[4 * i + 3] = 255;
+  }
+}
+
+function layer(width, height) {
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  return { canvas, context: canvas.getContext("2d") };
+}
+/** A hidden canvas with one pixel per value of a field `width` across and `height` down. */
+function sheet(old, width, height) {
+  if (old?.canvas.width === width && old.canvas.height === height) return old;
+  const it = layer(width, height);
+  return { ...it, image: it.context.createImageData(width, height) };
+}
+
+/**
+ * The map from the floor to a `width` by `height` canvas, as setTransform's six numbers. `yaw` turns the view as the camera's
+ * does: at 0 x runs to the right, at -π/2 it runs up. `bounds` is what must fit: x min, x max, y min, y max.
+ */
+export function fromAbove([x0, x1, y0, y1], { width, height, yaw, margin = 0.94 }) {
+  const [c, s] = [Math.cos(yaw), Math.sin(yaw)];
+  const across = Math.abs(c) * (x1 - x0) + Math.abs(s) * (y1 - y0);
+  const up = Math.abs(s) * (x1 - x0) + Math.abs(c) * (y1 - y0);
+  const k = margin * Math.min(width / across, height / up);
+  const [mx, my] = [(x0 + x1) / 2, (y0 + y1) / 2];
+  return [k * c, k * s, k * s, -k * c, width / 2 - k * (c * mx + s * my), height / 2 - k * (s * mx - c * my)];
+}
+
+export class PlainSurface {
+  flat = true;
+  constructor(context, { cut = 1e9 } = {}) {
+    this.context = context;
+    this.cut = cut;
+    this.solids = [];
+    this.dots = { xyz: null, count: 0, drawn: 0, layer: null, key: "" };
+  }
+  setField(grid, data) {
+    this.grid = grid;
+    this.data = data;
+    this.stale = true;
+  }
+  setSolids(prisms) {
+    this.solids = prisms;
+  }
+  setScreen(x, y0, y1, height) {
+    this.screen = { x, y0, y1, height };
+  }
+  setDots(xyz, count) {
+    if (count < this.dots.count) this.dots.key = ""; // cleared, so start the layer again
+    Object.assign(this.dots, { xyz, count });
+  }
+  draw({ width, height, yaw, points, gain = 2.2, dotSize = 3 }) {
+    const { context: c, grid, screen } = this;
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    c.fillStyle = "#000";
+    c.fillRect(0, 0, width, height);
+    if (!grid) return;
+    if (this.stale) {
+      this.stale = false;
+      // The field's rows are x and its columns y, so the sheet has y across and x down.
+      this.field = sheet(this.field, grid.ny, grid.nx);
+      paint(this.data, this.field.image.data, { gain });
+      this.field.context.putImageData(this.field.image, 0, 0);
+    }
+    const [xs, ys] = [0, 1].map((i) => points.map((p) => p[i]));
+    // The upright screen is a line from here, so it is laid on its back, away from the slits.
+    const bounds = [Math.min(...xs), Math.max(...xs, screen ? screen.x + screen.height : -Infinity), Math.min(...ys), Math.max(...ys)];
+    const at = fromAbove(bounds, { width, height, yaw });
+    const pixel = 1 / Math.hypot(at[0], at[1]);
+    c.setTransform(...at);
+
+    const rows = Math.min(grid.nx, Math.ceil((this.cut - grid.x[0]) / grid.dx));
+    c.save();
+    c.transform(0, grid.dy, grid.dx, 0, grid.x[0] - grid.dx / 2, grid.y[0] - grid.dy / 2);
+    c.imageSmoothingEnabled = true;
+    c.drawImage(this.field.canvas, 0, 0, grid.ny, rows, 0, 0, grid.ny, rows);
+    c.restore();
+
+    // Floor lines every 10 units, only where the wave is fainter than they are.
+    const [xa, xb] = [grid.x[0], grid.x[0] + rows * grid.dx];
+    const [ya, yb] = [grid.y[0], grid.y[0] + grid.ny * grid.dy];
+    c.globalCompositeOperation = "lighten";
+    c.beginPath();
+    for (let x = 10 * Math.ceil(xa / 10); x < xb; x += 10) c.moveTo(x, ya), c.lineTo(x, yb);
+    for (let y = 10 * Math.ceil(ya / 10); y < yb; y += 10) c.moveTo(xa, y), c.lineTo(xb, y);
+    c.lineWidth = pixel;
+    c.strokeStyle = "#282828";
+    c.stroke();
+    c.globalCompositeOperation = "source-over";
+
+    const outline = (corners, fill, stroke) => {
+      c.beginPath();
+      corners.forEach(([x, y], i) => c[i ? "lineTo" : "moveTo"](x, y));
+      c.closePath();
+      c.fillStyle = fill;
+      c.fill();
+      c.lineWidth = 1.5 * pixel;
+      c.strokeStyle = stroke;
+      c.stroke();
+    };
+    for (const s of this.solids) outline(s.outline, "rgb(184 194 219 / 0.25)", "rgb(217 224 242 / 0.7)");
+    if (screen) {
+      const { x, y0, y1, height: tall } = screen;
+      outline([[x, y0], [x + tall, y0], [x + tall, y1], [x, y1]], "rgb(153 163 191 / 0.1)", "rgb(217 224 242 / 0.55)");
+      this.#dots(width, height, at, dotSize);
+    }
+  }
+  /** Dots stay where they land, so each is drawn once, on a layer of its own. */
+  #dots(width, height, at, size) {
+    const { dots, screen, context: c } = this;
+    const key = [width, height, ...at].join();
+    if (dots.key !== key) {
+      dots.key = key;
+      dots.drawn = 0;
+      dots.layer = layer(width, height);
+      dots.layer.context.fillStyle = "rgb(255 255 255 / 0.8)";
+    }
+    const { context: l, canvas } = dots.layer;
+    for (let i = dots.drawn; i < dots.count; i++) {
+      const x = screen.x + dots.xyz[3 * i + 2];
+      const y = dots.xyz[3 * i + 1];
+      l.fillRect(at[0] * x + at[2] * y + at[4] - size / 2, at[1] * x + at[3] * y + at[5] - size / 2, size, size);
+    }
+    dots.drawn = dots.count;
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    c.drawImage(canvas, 0, 0);
+  }
+}
+
+export class PlainMap {
+  constructor(context) {
+    this.context = context;
+  }
+  setField(columns, rows, data) {
+    this.sheet = sheet(this.sheet, columns, rows);
+    this.data = data;
+  }
+  draw({ width, height, upright, phase, gain }) {
+    const { context: c, sheet: s, data } = this;
+    const [columns, rows] = [s.canvas.width, s.canvas.height];
+    paint(data, s.image.data, { gain, phase, size: (v) => v });
+    s.context.putImageData(s.image, 0, 0);
+    // Position runs across and time down, or position up and time across.
+    if (upright) c.setTransform(width / columns, 0, 0, height / rows, 0, 0);
+    else c.setTransform(0, -height / columns, width / rows, 0, 0, height);
+    c.imageSmoothingEnabled = true;
+    c.drawImage(s.canvas, 0, 0);
+  }
+}

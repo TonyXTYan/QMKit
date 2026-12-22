@@ -22,7 +22,8 @@ compared:
 `python3 -m http.server` from the root of the repository, then open `/demos/`. There is no build step;
 `tools/build_gallery.sh OUT` copies the page and `qmkit.js` into one folder for a static host. The page loads one font
 from Google Fonts and works without it. `demos/sim.js` holds the physics and nothing else, and
-`tests/js/demos.test.mjs` checks it against closed forms.
+`tests/js/demos.test.mjs` checks it against closed forms. The pictures use WebGL 2 where there is one (`demos/surface.js`)
+and a flat 2D canvas where there is not (`demos/plain.js`); `tests/js/gallery.test.mjs` runs the page itself the second way.
 
 ## Checks
 
