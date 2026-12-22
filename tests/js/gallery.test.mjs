@@ -169,6 +169,16 @@ test("the carpet runs from its numbers alone, and is drawn", async () => {
   assert.equal($("c-notice").hidden, true, "it looks the same, so there is nothing to explain");
 });
 
+test("the carpet's clock never runs backwards, even when a frame is stamped before it was asked for", async () => {
+  showOnly();
+  const before = Number($("c-time").value);
+  clock += 500;
+  showOnly("c-back");
+  clock -= 480;
+  await run(1);
+  assert.ok(Number($("c-time").value) >= before, `from ${before} to ${$("c-time").value}`);
+});
+
 test("nothing runs while no demo is on screen", async () => {
   showOnly();
   assert.equal(frames.size, 0);

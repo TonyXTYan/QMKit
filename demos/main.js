@@ -73,16 +73,17 @@ function graphics(canvas, notice, build, plain) {
  */
 function whileVisible(canvas, tick) {
   let id = 0;
-  let last = 0;
+  let last;
   const loop = (now) => {
     id = requestAnimationFrame(loop);
-    tick(Math.min((now - last) / 1000, 0.1));
+    // Time is counted from the first frame: a frame's own clock can read earlier than the moment that asked for it.
+    tick(Math.min((now - (last ?? now)) / 1000, 0.1));
     last = now;
   };
   new IntersectionObserver((entries) => {
     const entry = entries.at(-1); // several can arrive together, oldest first
     if (entry.isIntersecting && !id) {
-      last = performance.now();
+      last = undefined;
       id = requestAnimationFrame(loop);
     } else if (!entry.isIntersecting) {
       cancelAnimationFrame(id);
