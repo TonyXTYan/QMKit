@@ -129,9 +129,9 @@ export class SandboxRun {
 
 // --- hands ---------------------------------------------------------------------------------------------------------------------------
 const layout = (frame, state) => lay(frame.extent, state);
-const clampTo = ({ x0, x1, y0, y1 }, [x, y]) => [Math.min(Math.max(x, x0), x1), Math.min(Math.max(y, y0), y1)];
+export const clampTo = ({ x0, x1, y0, y1 }, [x, y]) => [Math.min(Math.max(x, x0), x1), Math.min(Math.max(y, y0), y1)];
 /** The packet that a pull from `from` to `to` throws: a short one leaves it standing still. */
-function pulled({ from, to }, width) {
+export function pulled({ from, to }, width) {
   const [dx, dy] = [to[0] - from[0], to[1] - from[1]];
   const long = hypot(dx, dy);
   const k = long < SANDBOX.still ? 0 : Math.min(SANDBOX.pull * long, SANDBOX.fastest);
@@ -245,13 +245,15 @@ function draw(c, state) {
     c.setLineDash([]);
   }
 }
-function label(c, on, theme, words, x, y) {
+/** Words centred on a place, kept inside the table. */
+export function label(c, on, theme, words, x, y) {
   const [left, top, wide] = on.at;
   c.fillStyle = theme.ink;
   c.textAlign = "center";
   c.fillText(words, Math.min(Math.max(x, left + 34), left + wide - 34), Math.max(y, top + 15));
 }
-function aim(c, on, theme, draft, width) {
+/** The wave that is about to be thrown: its width, its way and its energy. */
+export function aim(c, on, theme, draft, width) {
   const packet = pulled(draft, width);
   const [x, y] = on.put(packet.x, packet.y);
   disc(c, x, y, width * on.k, theme.veil(0.12), theme.veil(0.9), 1.5);

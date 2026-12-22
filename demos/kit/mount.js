@@ -542,8 +542,9 @@ function buttons(view, box, signal) {
     above.setAttribute("aria-pressed", String(view.main.table.goal === 1));
   }
   const own = demo.buttons.map((it) => {
-    const b = add(it.label, it.act && (() => {
-      view.act(...[it.act].flat());
+    const b = add(it.label, (it.act || it.set) && (() => {
+      if (it.set) view.set(it.set(view.params));
+      if (it.act) view.act(...[it.act].flat());
       if (it.play) view.play();
     }));
     if (it.main) b.classList.add("qmkit-main");
