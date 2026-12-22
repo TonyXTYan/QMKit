@@ -1,4 +1,4 @@
-//! QMKit, Rust track: units, 1D grids and measure-aware transforms, and the 1D teaching toolkit.
+//! QMKit, Rust track: units, 1D grids and measure-aware transforms, the 1D teaching toolkit, and 2D evolution.
 //!
 //! The API is specified in `spec/api.md` and the conventions in `spec/conventions.md`; this crate follows them
 //! name for name, in `snake_case`. The WebAssembly binding (`qmkit-wasm`) and the Python binding (`qmkit-py`,
@@ -8,8 +8,10 @@
 #![allow(clippy::neg_cmp_op_on_partial_ord, clippy::nonminimal_bool)]
 
 pub mod evolve1d;
+pub mod evolve2d;
 pub mod fourier;
 pub mod grid;
+pub mod grid2d;
 pub mod packets;
 pub mod scatter;
 pub mod solve1d;
@@ -18,6 +20,7 @@ pub mod units;
 pub mod wells;
 
 pub use grid::{Grid, GridKind, Moments};
+pub use grid2d::{Grid2D, Moments2D};
 pub use rustfft::num_complex::Complex64 as C64;
 
 /// Every failure is invalid input; the message says which.

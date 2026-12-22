@@ -293,3 +293,138 @@ def test_packet_on_barrier_transmits_about_T(qm):
     assert abs(transmitted - qm.scatter.barrier(V0, a).T(k0**2 / 2)) < 0.01
     m = np.asarray(mask)
     assert m.max() == 1.0 and m[0] < 0.02 and m[g.n // 2] == 1.0
+
+
+# --- 2D ----------------------------------------------------------------------------------------------------------------------
+def _packet2d(qm, g, t=0.0, x=(1.2, -4.0, 2.0), y=(1.5, 1.0, -1.0), m=1.0, hbar=1.0):
+    """The product of two free 1D packets, (σ₀, start, k₀) along each axis: a closed form at every t."""
+    fx, fy = (qm.packets.free_gaussian(s, x0=c, k0=k, m=m, hbar=hbar) for s, c, k in (x, y))
+    return g.product(fx.psi(g.x, t), fy.psi(g.y, t))
+
+
+def test_grid_coverage(qm):
+    errs = []
+    for n in (64, 128, 256):
+        g = qm.Grid.periodic(n, 16.0)
+        x, worst = np.asarray(g.x), 0.0
+        for a in np.linspace(-1.5, -1.2, 23):                               # edges anywhere between grid points
+            b = a + 3.47
+            c = np.asarray(g.coverage(a, b))
+            assert math.isclose(np.sum(c) * g.dx, b - a, rel_tol=1e-13)     # the width survives whatever the spacing
+            assert np.allclose(c[(x > a + 2 * g.dx) & (x < b - 2 * g.dx)], 1)
+            assert np.all(c[(x < a - 2 * g.dx) | (x > b + 2 * g.dx)] == 0)
+            exact = (math.sin(1.3 * b) - math.sin(1.3 * a)) / 1.3
+            worst = max(worst, abs(np.sum(c * np.cos(1.3 * x)) * g.dx - exact))
+        errs.append(worst)
+    assert errs[0] < 1e-3 and errs[0] / errs[1] > 6 and errs[1] / errs[2] > 6       # third order
+    with pytest.raises(ValueError):
+        g.coverage(1.0, 1.0)
+
+
+def test_grid2d_measures(qm):
+    g = qm.Grid2D.periodic((64, 128), (24.0, 30.0), (0.5, 0.0))
+    psi = _packet2d(qm, g)
+    assert psi.shape == g.shape == (64, 128)
+    m = g.moments(psi)
+    want = {"norm": 1, "mean_x": -4, "sigma_x": 1.2, "mean_y": 1, "sigma_y": 1.5}
+    for key, v in want.items():
+        assert math.isclose(m[key], v, rel_tol=1e-8), key
+    d = g.marginals(psi)
+    fx = qm.packets.free_gaussian(1.2, x0=-4.0, k0=2.0)
+    assert np.allclose(d["x"], fx.density(g.x), atol=1e-9)
+    assert math.isclose(np.sum(d["y"]) * g.dy, 1, rel_tol=1e-9)
+    assert math.isclose(g.norm(g.normalize(3 * psi)), 1, rel_tol=1e-13)
+    assert abs(g.overlap(psi, 2j * psi) - 2j * g.norm(psi) ** 2) < 1e-13
+    assert math.isclose(g.integrate(np.abs(psi) ** 2), g.norm(psi) ** 2, rel_tol=1e-13)
+    for bad in (np.zeros((128, 64)), np.zeros(64 * 128 + 1)):
+        with pytest.raises(ValueError):
+            g.norm(bad)
+
+
+def test_evolve2d_free_packet_matches_closed_form(qm):
+    for m, hbar in ((1.0, 1.0), (0.7, 1.3)):
+        g = qm.Grid2D.periodic((128, 256), (56.0, 64.0))
+        psi0 = _packet2d(qm, g, m=m, hbar=hbar)
+        psi = qm.evolve2d.split_step(g, np.zeros(g.shape), dt=0.02, m=m, hbar=hbar).step(psi0, 50)
+        assert np.max(abs(psi - _packet2d(qm, g, 1.0, m=m, hbar=hbar))) < 1e-9
+
+
+def test_evolve2d_norm_reversibility_and_order(qm):
+    g = qm.Grid2D.periodic((64, 64), (20.0, 20.0))
+    X, Y = np.meshgrid(g.x, g.y, indexing="ij")
+    V = 0.3 * X**2 + 0.2 * Y**2 + 2.0 * np.exp(-((X - 1) ** 2) - Y**2)      # not separable
+    psi0 = _packet2d(qm, g, x=(1.0, -2.0, 1.0), y=(1.0, 0.5, 0.0))
+    n0 = g.norm(psi0)
+    fwd = qm.evolve2d.split_step(g, V, dt=0.01).step(psi0, 100)
+    assert math.isclose(g.norm(fwd), n0, rel_tol=1e-12)
+    assert np.max(abs(qm.evolve2d.split_step(g, V, dt=-0.01).step(fwd, 100) - psi0)) < 1e-11
+    ref = qm.evolve2d.split_step(g, V, dt=0.001).step(psi0, 1000)
+    e1 = np.max(abs(qm.evolve2d.split_step(g, V, dt=0.02).step(psi0, 50) - ref))
+    e2 = np.max(abs(fwd - ref))
+    assert 3.5 < e1 / e2 < 4.5
+
+
+def test_evolve2d_absorbed_density_closes_the_books(qm):
+    """What the mask removes is counted exactly: |ψ|² left on the grid plus the absorbed density stays 1."""
+    g = qm.Grid2D.periodic((64, 64), (24.0, 24.0))
+    mask = qm.evolve2d.absorbing_mask(g, (6.0, 4.0))
+    assert np.allclose(mask, np.multiply.outer(qm.evolve1d.absorbing_mask(g.gx, 6.0),
+                                               qm.evolve1d.absorbing_mask(g.gy, 4.0)), rtol=1e-15)
+    psi0 = g.normalize(_packet2d(qm, g, x=(1.2, 0.0, 3.0), y=(1.5, 0.0, 1.0)))
+    s = qm.evolve2d.split_step(g, np.zeros(g.shape), dt=0.02, mask=mask)
+    lost = np.zeros(g.shape)
+    psi = s.step(psi0, 150, lost)
+    psi = s.step(psi, 100, lost)                                            # adds to what is there
+    left = g.norm(psi) ** 2
+    assert left < 0.2 and lost.min() >= 0
+    assert math.isclose(left + g.integrate(lost), 1, rel_tol=1e-12)
+    assert np.sum(lost[np.asarray(g.x) > 6]) > 0.9 * np.sum(lost)           # it was moving to the right
+    again = psi0
+    for _ in range(3):
+        again = s.step(again)
+    assert np.max(abs(s.step(psi0, 3) - again)) < 1e-14                     # one call of n steps is n calls of one
+
+
+def test_evolve2d_transmission_through_a_wall(qm):
+    """A straight wall separates: transmission is the closed form averaged over the packet's spread of k_x."""
+    g = qm.Grid2D.periodic((256, 32), (64.0, 40.0))
+    V0, a, k0, sx = 6.0, 0.5, 3.0, 2.0
+    V = V0 * np.multiply.outer(g.gx.coverage(0.0, a), np.ones(g.ny))
+    px = qm.packets.free_gaussian(sx, x0=-14.0, k0=k0)
+    py = qm.packets.free_gaussian(3.0)
+    psi = qm.evolve2d.split_step(g, V, dt=0.01).step(g.product(px.psi(g.x), py.psi(g.y)), 900)
+    through = np.sum(g.marginals(psi)["x"][np.asarray(g.x) > a]) * g.dx
+    k = np.linspace(0.02, 6, 3000)
+    T = np.array([qm.scatter.barrier(V0, a).T(q * q / 2) for q in k])
+    want = np.sum(np.abs(px.phi(k)) ** 2 * T) * (k[1] - k[0])
+    assert abs(through - want) < 0.005
+
+
+def test_evolve2d_rejects_bad_input(qm):
+    g = qm.Grid2D.periodic(16, 8.0)
+    zero = np.zeros(g.shape)
+    for call in (lambda: qm.evolve2d.split_step(g, np.zeros(256), dt=0.1),
+                 lambda: qm.evolve2d.split_step(g, zero, dt=0.1, m=0.0),
+                 lambda: qm.evolve2d.split_step(g, zero, dt=0.1).step(zero, 0),
+                 lambda: qm.evolve2d.split_step(g, zero, dt=0.1).step(np.zeros((8, 32))),
+                 lambda: qm.evolve2d.split_step(qm.Grid2D.periodic((12, 16), 8.0), np.zeros((12, 16)), dt=0.1),
+                 lambda: qm.evolve2d.split_step(qm.Grid.periodic(16, 8.0), zero, dt=0.1),
+                 lambda: qm.evolve2d.absorbing_mask(g, 0.0),
+                 lambda: qm.Grid2D.periodic((16, 16, 16), 8.0)):
+        with pytest.raises(ValueError):
+            call()
+
+
+# --- the quantum carpet ------------------------------------------------------------------------------------------------------
+def test_psi_map_and_revivals(qm):
+    w = qm.wells.infinite(2.0, m=1.5, hbar=0.8)
+    s = qm.superpose(w, [0.3, 0, 1j, -0.5, 0.2 + 0.1j, 0.7])
+    x = np.linspace(0, 2, 41)
+    T = 2 * math.pi * w.hbar / w.energy(1)                                  # every phase returns: E_n = n² E_1
+    t = np.array([0.0, 0.137, T / 2, T])
+    rows = s.psi_map(x, t)
+    assert rows.shape == (4, 41)
+    for r, tr in zip(rows, t):
+        assert np.max(abs(r - s.psi(x, tr))) < 1e-12
+    assert np.max(abs(rows[3] - rows[0])) < 1e-11                           # full revival
+    assert np.max(abs(rows[2] + rows[0][::-1])) < 1e-11                     # mirror image at half time

@@ -141,6 +141,31 @@ impl Grid {
         Ok(buf.into_iter().map(|v| v.conj() * s).collect())
     }
 
+    /// The indicator function of [a, b], sampled so that sums against it are ∫_a^b to third order in dx.
+    pub fn coverage(&self, a: f64, b: f64) -> Result<Vec<f64>> {
+        positive(&[("width", b - a)])?;
+        let ramp = |u: f64| {
+            if u <= -1.0 {
+                0.0
+            } else if u < 0.0 {
+                0.5 * (1.0 + u) * (1.0 + u)
+            } else if u < 1.0 {
+                1.0 - 0.5 * (1.0 - u) * (1.0 - u)
+            } else {
+                1.0
+            }
+        };
+        // Hat-function weights are exact for linear integrands; the second difference removes their next error, in dx².
+        Ok(self
+            .x
+            .iter()
+            .map(|x| {
+                let hat = |s: f64| ramp((b - x) / self.dx - s) - ramp((a - x) / self.dx - s);
+                (14.0 * hat(0.0) - hat(-1.0) - hat(1.0)) / 12.0
+            })
+            .collect())
+    }
+
     pub fn integrate(&self, f: &[f64]) -> f64 {
         f.iter().sum::<f64>() * self.dx
     }
@@ -161,7 +186,7 @@ impl Grid {
         a.iter().zip(b).map(|(p, q)| p.conj() * q).sum::<C64>() * self.dx
     }
 
-    fn moments_on(axis: &[f64], psi: &[C64], step: f64) -> Result<Moments> {
+    pub(crate) fn moments_on(axis: &[f64], psi: &[C64], step: f64) -> Result<Moments> {
         let total: f64 = psi.iter().map(|v| v.norm_sqr()).sum();
         if total == 0.0 {
             return invalid("zero density");

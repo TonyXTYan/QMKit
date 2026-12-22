@@ -105,3 +105,21 @@ def test_split_step(pair):
     a = py.evolve1d.split_step(gp, V, 0.01, mask=mask).step(psi0, 200)
     b = rs.evolve1d.split_step(gr, V, 0.01, mask=mask).step(psi0, 200)
     close(a, b, rtol=0, atol=1e-11)
+
+
+def test_evolve2d(pair):
+    py, rs = pair
+    out = []
+    for qm in (py, rs):
+        g = qm.Grid2D.periodic((64, 32), (20.0, 16.0), (0.3, -0.2))
+        V = 5 * np.multiply.outer(g.gx.coverage(0.1, 1.2), 1 - g.gy.coverage(-1.0, 0.7))
+        psi = g.product(qm.packets.free_gaussian(1.1, -4, 2.5).psi(g.x), qm.packets.free_gaussian(1.4, 0, 0.5).psi(g.y))
+        mask = qm.evolve2d.absorbing_mask(g, (4.0, 3.0))
+        lost = np.zeros(g.shape)
+        psi = qm.evolve2d.split_step(g, V, dt=0.02, mask=mask).step(psi, 200, lost)
+        out.append((V, mask, psi, lost, g.marginals(psi)["x"], g.marginals(psi)["y"], list(g.moments(psi).values())))
+    for a, b in zip(*out):
+        close(a, b, rtol=1e-11, atol=1e-12)
+    sp, sr = (qm.superpose(qm.wells.infinite(1.0), [1, 0, 2j, 0.4]) for qm in pair)
+    x, t = np.linspace(0, 1, 33), np.linspace(0, 1.3, 20)
+    close(sp.psi_map(x, t), sr.psi_map(x, t), atol=1e-12)

@@ -330,6 +330,91 @@ for (const name of wanted) {
     for (let j = 0; j < g.n; j++) if (g.x[j] > a) tr += psi.re[j] ** 2 + psi.im[j] ** 2;
     assert.ok(Math.abs(tr * g.dx - qm.scatter.barrier({ V0, a }).T((k0 * k0) / 2)) < 0.01);
   });
+
+  // --- 2D ---
+  const packet2d = (g, t, [sx, x0, kx], [sy, y0, ky]) =>
+    g.product(
+      qm.packets.freeGaussian({ sigma0: sx, x0, k0: kx }).psi(g.x, t),
+      qm.packets.freeGaussian({ sigma0: sy, x0: y0, k0: ky }).psi(g.y, t),
+    );
+
+  test(`${name}: Grid2D measures and cell coverage`, () => {
+    const g = qm.Grid2D.periodic({ n: [64, 128], length: [24, 30], center: [0.5, 0] });
+    const psi = packet2d(g, 0, [1.2, -4, 2], [1.5, 1, -1]);
+    const m = g.moments(psi);
+    for (const [key, v] of Object.entries({ norm: 1, meanX: -4, sigmaX: 1.2, meanY: 1, sigmaY: 1.5 })) {
+      assert.ok(close(m[key], v, 1e-8), key);
+    }
+    const fx = qm.packets.freeGaussian({ sigma0: 1.2, x0: -4, k0: 2 }).density(g.x);
+    g.marginals(psi).x.forEach((v, i) => assert.ok(Math.abs(v - fx[i]) < 1e-9));
+    // x is the first axis: element i * ny + j belongs to (x_i, y_j).
+    assert.ok(close(psi.re[20 * 128 + 70] ** 2 + psi.im[20 * 128 + 70] ** 2,
+      fx[20] * qm.packets.freeGaussian({ sigma0: 1.5, x0: 1 }).density(g.y[70]), 1e-12));
+    const o = g.overlap(psi, psi);
+    assert.ok(close(o.re, g.norm(psi) ** 2, 1e-12) && Math.abs(o.im) < 1e-14);
+    assert.ok(close(g.norm(g.normalize({ re: psi.re.map((v) => 3 * v), im: psi.im.map((v) => 3 * v) })), 1, 1e-12));
+    assert.ok(close(g.gx.integrate(g.gx.coverage(-1.3, 2.17)), 3.47, 1e-13));
+    assert.throws(() => g.gx.coverage(1, 1), RangeError);
+    assert.throws(() => g.norm(new Float64Array(10)), RangeError);
+  });
+
+  test(`${name}: 2D free packet matches its closed form`, () => {
+    for (const [n, length] of [[[128, 64], [56, 44]], [[64, 256], [36, 64]]]) {
+      const g = qm.Grid2D.periodic({ n, length });
+      const px = [1, -1, 1];
+      const py = [1.5, 1, -1];
+      const psi = qm.evolve2d.splitStep({ grid: g, V: new Float64Array(g.size), dt: 0.02 }).step(packet2d(g, 0, px, py), 25);
+      assert.ok(maxAbsDiff(psi, packet2d(g, 0.5, px, py)) < 1e-9);
+    }
+  });
+
+  test(`${name}: 2D norm, reversibility and Strang order`, () => {
+    const g = qm.Grid2D.periodic({ n: 64, length: 20 });
+    const V = new Float64Array(g.size);
+    for (let i = 0; i < 64; i++) {
+      for (let j = 0; j < 64; j++) {
+        const [x, y] = [g.x[i], g.y[j]];
+        V[i * 64 + j] = 0.3 * x * x + 0.2 * y * y + 2 * Math.exp(-((x - 1) ** 2) - y * y);
+      }
+    }
+    const psi0 = packet2d(g, 0, [1, -2, 1], [1, 0.5, 0]);
+    const run = (dt, steps, psi = psi0) => qm.evolve2d.splitStep({ grid: g, V, dt }).step(psi, steps);
+    const fwd = run(0.01, 100);
+    assert.ok(close(g.norm(fwd), g.norm(psi0), 1e-12));
+    assert.ok(maxAbsDiff(run(-0.01, 100, fwd), psi0) < 1e-11);
+    const ref = run(0.002, 500);
+    const ratio = maxAbsDiff(run(0.02, 50), ref) / maxAbsDiff(fwd, ref);
+    assert.ok(ratio > 3.5 && ratio < 4.6, `Strang order: ratio ${ratio}`);
+  });
+
+  test(`${name}: what the 2D mask absorbs is counted exactly`, () => {
+    const g = qm.Grid2D.periodic({ n: 64, length: 24 });
+    const mask = qm.evolve2d.absorbingMask({ grid: g, width: [6, 4] });
+    const s = qm.evolve2d.splitStep({ grid: g, V: new Float64Array(g.size), dt: 0.02, mask });
+    const psi0 = g.normalize(packet2d(g, 0, [1.2, 0, 3], [1.5, 0, 1]));
+    const lost = new Float64Array(g.size);
+    const psi = s.step(s.step(psi0, 150, lost), 100, lost);
+    const left = g.norm(psi) ** 2;
+    assert.ok(left < 0.2 && close(left + g.integrate(lost), 1, 1e-12));
+    assert.ok(maxAbsDiff(s.step(psi0, 3), s.step(s.step(s.step(psi0)))) < 1e-14);
+    const flat = new Float64Array(12 * 16);
+    assert.throws(() => qm.evolve2d.splitStep({ grid: qm.Grid2D.periodic({ n: [12, 16], length: 8 }), V: flat, dt: 0.1 }), RangeError);
+    assert.throws(() => qm.evolve2d.splitStep({ grid: g, V: flat, dt: 0.1 }), RangeError);
+  });
+
+  test(`${name}: psiMap rows are psi, with a full revival and a mirrored one`, () => {
+    const w = qm.wells.infinite({ L: 2 });
+    const s = qm.superpose({ basis: w, coeffs: [0.3, 0, { re: 0, im: 1 }, -0.5, 0.7] });
+    const x = Float64Array.from({ length: 41 }, (_, i) => i / 20);
+    const T = (2 * Math.PI) / w.energy(1);
+    const t = [0, 0.137, T / 2, T];
+    const map = s.psiMap(x, t);
+    const row = (r) => ({ re: map.re.slice(r * 41, (r + 1) * 41), im: map.im.slice(r * 41, (r + 1) * 41) });
+    t.forEach((v, r) => assert.ok(maxAbsDiff(row(r), s.psi(x, v)) < 1e-12));
+    assert.ok(maxAbsDiff(row(3), row(0)) < 1e-11);
+    const mirror = { re: row(0).re.reverse().map((v) => -v), im: row(0).im.reverse().map((v) => -v) };
+    assert.ok(maxAbsDiff(row(2), mirror) < 1e-11);
+  });
 }
 
 // --- the two JavaScript implementations agree with each other, beyond the oracle --------------------------------------------
@@ -388,5 +473,28 @@ if (loaded["qmkit.js"] && loaded.wasm) {
       0,
       1e-11,
     );
+  });
+
+  test("qmkit.js and wasm agree in 2D", () => {
+    const [a, b] = [js, rs].map((qm) => {
+      const g = qm.Grid2D.periodic({ n: [64, 32], length: [20, 16], center: [0.3, -0.2] });
+      const wall = g.gx.coverage(0.1, 1.2).map((v) => 5 * v);
+      const V = g.product(wall, g.gy.coverage(-1, 0.7).map((v) => 1 - v));
+      const psi0 = g.product(
+        qm.packets.freeGaussian({ sigma0: 1.1, x0: -4, k0: 2.5 }).psi(g.x),
+        qm.packets.freeGaussian({ sigma0: 1.4, k0: 0.5 }).psi(g.y),
+      );
+      const mask = qm.evolve2d.absorbingMask({ grid: g, width: [4, 3] });
+      const lost = new Float64Array(g.size);
+      const psi = qm.evolve2d.splitStep({ grid: g, V, dt: 0.02, mask }).step(psi0, 200, lost);
+      const map = qm.superpose({ basis: qm.wells.infinite({ L: 1 }), coeffs: [1, 0, 0.4] }).psiMap([0.1, 0.5], [0, 0.3, 2]);
+      return { V, mask, psi, lost, map, m: Object.values(g.moments(psi)) };
+    });
+    near(a.V, b.V, 1e-14, 0);
+    near(a.mask, b.mask, 1e-14, 0);
+    nearC(a.psi, b.psi, 0, 1e-12);
+    near(a.lost, b.lost, 0, 1e-12);
+    nearC(a.map, b.map, 0, 1e-12);
+    near(a.m, b.m, 1e-11, 1e-12);
   });
 }

@@ -12,12 +12,13 @@ import numpy as np
 from . import _qmkit_rs
 
 __version__ = _qmkit_rs.__version__
-__all__ = ["Grid", "Superposition", "evolve1d", "fourier", "packets", "scatter", "solve1d", "superpose", "units",
-           "wells"]
+__all__ = ["Grid", "Grid2D", "Superposition", "evolve1d", "evolve2d", "fourier", "packets", "scatter", "solve1d",
+           "superpose", "units", "wells"]
 
 _OP = dict(grid_axes=1, to_k=2, from_k=3, norm=4, normalize=5, overlap=6, moments=7, moments_k=8, integrate=9,
-           units=10, infinite=20, finite=21, harmonic=22, barrier=30, well=31, step=32, piecewise=33, gaussian=40, box=50,
-           superpose=60, eigen=70, shoot=71, split_step=80, mask=81)
+           units=10, coverage=11, infinite=20, finite=21, harmonic=22, barrier=30, well=31, step=32, piecewise=33, gaussian=40, box=50,
+           superpose=60, eigen=70, shoot=71, split_step=80, mask=81,
+           split_step_2d=90, mask_2d=91, norm_2d=92, overlap_2d=93, marginals_2d=94, moments_2d=95, product_2d=96)
 
 
 def _flat(parts, out):
@@ -124,6 +125,9 @@ class Grid:
     def from_k(self, phi):
         return _halves(_call("from_k", self._hdr, _parts(phi)))
 
+    def coverage(self, a, b):
+        return _call("coverage", self._hdr, a, b)
+
     def integrate(self, f):
         return _one("integrate", self._hdr, np.asarray(f, dtype=float))
 
@@ -154,6 +158,73 @@ def _positive_int(name, v):
     if isinstance(v, bool) or int(v) != v or v < 1:
         raise ValueError(f"{name} must be a positive integer, got {v!r}")
     return int(v)
+
+
+# --- Grid2D ------------------------------------------------------------------------------------------------------------
+def _pair(v, name):
+    if np.ndim(v) == 0:
+        return v, v
+    if len(v) != 2:
+        raise ValueError(f"{name} must be a number or a pair")
+    return v[0], v[1]
+
+
+class Grid2D:
+    """Build with `Grid2D.periodic`. Arrays have shape (nx, ny): x is the first axis."""
+
+    kind = "periodic"
+
+    def __init__(self, gx, gy):
+        self.gx, self.gy = gx, gy
+        self.nx, self.ny, self.dx, self.dy, self.x, self.y = gx.n, gy.n, gx.dx, gy.dx, gx.x, gy.x
+        self.shape = (self.nx, self.ny)
+        self.dA = self.dx * self.dy
+        self._hdr = gx._hdr[1:] + gy._hdr[1:]
+
+    @classmethod
+    def periodic(cls, n, length, center=0.0):
+        (nx, ny), (lx, ly), (cx, cy) = _pair(n, "n"), _pair(length, "length"), _pair(center, "center")
+        return cls(Grid.periodic(nx, lx, cx), Grid.periodic(ny, ly, cy))
+
+    def _check(self, f):
+        f = np.asarray(f)
+        if f.shape != self.shape:
+            raise ValueError(f"expected an array of shape {self.shape}, got {f.shape}")
+        return f
+
+    def product(self, fx, fy):
+        fx, fy = np.asarray(fx), np.asarray(fy)
+        if fx.shape != (self.nx,) or fy.shape != (self.ny,):
+            raise ValueError(f"product needs {self.nx} and {self.ny} values")
+        out = _halves(_call("product_2d", self._hdr, _parts(fx), _parts(fy))).reshape(self.shape)
+        return out if np.iscomplexobj(fx) or np.iscomplexobj(fy) else out.real
+
+    def integrate(self, f):
+        return np.sum(self._check(f)) * self.dA
+
+    def norm(self, psi):
+        return _one("norm_2d", self._hdr, _parts(self._check(psi)))
+
+    def normalize(self, psi):
+        nrm = self.norm(psi)
+        if nrm == 0:
+            raise ValueError("cannot normalise a zero wavefunction")
+        return np.asarray(psi) / nrm
+
+    def overlap(self, a, b):
+        v = _call("overlap_2d", self._hdr, _parts(self._check(a)), _parts(self._check(b)))
+        return complex(v[0], v[1])
+
+    def marginals(self, psi):
+        v = _call("marginals_2d", self._hdr, _parts(self._check(psi)))
+        return {"x": v[:self.nx].copy(), "y": v[self.nx:].copy()}
+
+    def moments(self, psi):
+        v = _call("moments_2d", self._hdr, _parts(self._check(psi)))
+        return dict(zip(("norm", "mean_x", "sigma_x", "mean_y", "sigma_y"), (float(q) for q in v)))
+
+    def __repr__(self):
+        return f"Grid2D.periodic(n={self.shape}, dx={self.dx:g}, dy={self.dy:g})"
 
 
 # --- wells -------------------------------------------------------------------------------------------------------------
@@ -458,6 +529,10 @@ class Superposition:
     def density(self, x, t=0.0):
         return _real_or_array(x, _call("superpose", self._p, 2, t, np.asarray(x, dtype=float)))
 
+    def psi_map(self, x, t):
+        x, t = np.asarray(x, dtype=float), np.asarray(t, dtype=float)
+        return _halves(_call("superpose", self._p, 5, t.size, t, x)).reshape(t.size, x.size)
+
     def mean_x(self, t=0.0):
         return _one("superpose", self._p, 3, t)
 
@@ -526,3 +601,41 @@ class _Evolve1d:
 
 
 evolve1d = _Evolve1d()
+
+
+# --- evolve2d ----------------------------------------------------------------------------------------------------------
+class SplitStep2D:
+    def __init__(self, grid, V, dt, m=1.0, hbar=1.0, mask=None):
+        if not isinstance(grid, Grid2D):
+            raise ValueError("evolve2d needs a Grid2D made by qmkit_rs")
+        self.grid, self.dt, self.m, self.hbar = grid, float(dt), float(m), float(hbar)
+        self._v = grid._check(np.asarray(V, dtype=float))
+        self._mask = None if mask is None else grid._check(np.asarray(mask, dtype=float))
+        self.step(np.zeros(grid.shape), 1)  # check the arguments now rather than at the first step
+
+    def step(self, psi, steps=1, absorbed=None):
+        steps = _positive_int("steps", steps)
+        g = self.grid
+        if absorbed is not None:
+            g._check(absorbed)
+        mask = [0.0, self._v] if self._mask is None else [1.0, self._v, self._mask]
+        v = _call("split_step_2d", g._hdr, self.dt, self.m, self.hbar, steps, mask, _parts(g._check(psi)))
+        size = g.nx * g.ny
+        if absorbed is not None and self._mask is not None:
+            absorbed += v[2 * size:].reshape(g.shape)
+        return _halves(v[:2 * size]).reshape(g.shape)
+
+
+class _Evolve2d:
+    SplitStep = SplitStep2D
+
+    @staticmethod
+    def split_step(grid, V, dt, m=1.0, hbar=1.0, mask=None):
+        return SplitStep2D(grid, V, dt, m, hbar, mask)
+
+    @staticmethod
+    def absorbing_mask(grid, width):
+        return _call("mask_2d", grid._hdr, list(_pair(width, "width"))).reshape(grid.shape)
+
+
+evolve2d = _Evolve2d()

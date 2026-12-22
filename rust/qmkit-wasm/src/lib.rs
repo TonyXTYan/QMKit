@@ -12,7 +12,8 @@
 //! * `qmkit_call(op) -> status`: 0 ok, 2 invalid input (the message says which), 3 unknown op.
 //!
 //! The input layout of each op is documented on its function below. A grid is always the four slots
-//! `kind (0 periodic, 1 dirichlet), n, length or x_min, center or x_max`. Integers travel as doubles and are
+//! `kind (0 periodic, 1 dirichlet), n, length or x_min, center or x_max`, and a 2D grid is the six slots
+//! `nx, length x, center x, ny, length y, center y`, with x as the first axis of every array. Integers travel as doubles and are
 //! checked to be whole. There are no `unsafe` blocks: the exports hand out addresses of thread-local buffers.
 // Comparisons are written `!(x > 0.0)` on purpose: unlike `x <= 0.0` they also reject a NaN.
 #![allow(clippy::neg_cmp_op_on_partial_ord, clippy::nonminimal_bool)]
@@ -20,15 +21,16 @@
 use std::cell::RefCell;
 
 use qmkit_core::evolve1d::{absorbing_mask, SplitStep};
+use qmkit_core::evolve2d;
 use qmkit_core::fourier::Box as FBox;
 use qmkit_core::packets::FreeGaussian;
 use qmkit_core::scatter::{Barrier, Piecewise, Step, Well};
 use qmkit_core::superpose::{AnyWell, Superposition};
 use qmkit_core::wells::{FiniteWell, Harmonic, InfiniteWell, Parity};
-use qmkit_core::{solve1d, units, Error, Grid, Result, C64};
+use qmkit_core::{solve1d, units, Error, Grid, Grid2D, Result, C64};
 
 /// Bumped whenever an op's meaning or layout changes.
-pub const ABI_VERSION: u32 = 1;
+pub const ABI_VERSION: u32 = 2;
 
 thread_local! {
     static IN: RefCell<Vec<f64>> = const { RefCell::new(Vec::new()) };
@@ -102,6 +104,7 @@ pub fn dispatch(op: u32, input: &[f64]) -> Option<Result<Vec<f64>>> {
         8 => grid_moments_k,
         9 => grid_integrate,
         10 => unit_system,
+        11 => grid_coverage,
         20 => infinite_well,
         21 => finite_well,
         22 => harmonic,
@@ -116,6 +119,13 @@ pub fn dispatch(op: u32, input: &[f64]) -> Option<Result<Vec<f64>>> {
         71 => shoot,
         80 => split_step,
         81 => mask,
+        90 => split_step_2d,
+        91 => mask_2d,
+        92 => grid2d_norm,
+        93 => grid2d_overlap,
+        94 => grid2d_marginals,
+        95 => grid2d_moments,
+        96 => grid2d_product,
         _ => return None,
     };
     Some(f(&mut a))
@@ -201,6 +211,11 @@ impl<'a> Args<'a> {
             Grid::dirichlet(n, p, q)
         }
     }
+    fn grid2d(&mut self) -> Result<Grid2D> {
+        let (nx, lx, cx) = (self.count("n")?, self.f()?, self.f()?);
+        let (ny, ly, cy) = (self.count("n")?, self.f()?, self.f()?);
+        Grid2D::periodic([nx, ny], [lx, ly], [cx, cy])
+    }
 }
 
 fn split(z: &[C64]) -> Vec<f64> {
@@ -271,6 +286,12 @@ fn grid_integrate(a: &mut Args) -> Result<Vec<f64>> {
     let g = a.grid()?;
     let f = a.slice(g.n)?;
     Ok(vec![g.integrate(f)])
+}
+
+/// grid, a, b → the sampled indicator function of [a, b] (n).
+fn grid_coverage(a: &mut Args) -> Result<Vec<f64>> {
+    let g = a.grid()?;
+    g.coverage(a.f()?, a.f()?)
 }
 
 /// which (0 NATURAL, 1 SI, 2 EV_NM_FS) → hbar, h, c, m_e.
@@ -434,7 +455,8 @@ fn box_pair(a: &mut Args) -> Result<Vec<f64>> {
 
 /// basis (0 infinite: L, m, hbar, 0; 1 finite: V0, a, m, hbar; 2 harmonic: omega, m, hbar, 0), normalize, count, c re…, c im…, what, then:
 /// 0 → coeffs re…, coeffs im…, probabilities…, energies…, mean_energy, delta_energy;
-/// 1 t, x… → ψ re…, ψ im…; 2 t, x… → density…; 3 t → mean_x; 4 i, j → beat_period.
+/// 1 t, x… → ψ re…, ψ im…; 2 t, x… → density…; 3 t → mean_x; 4 i, j → beat_period;
+/// 5 number of times, t…, x… → ψ re…, ψ im…, one row of x per time.
 fn superpose(a: &mut Args) -> Result<Vec<f64>> {
     let kind = a.whole("basis")?;
     let p = [a.f()?, a.f()?, a.f()?, a.f()?];
@@ -472,6 +494,11 @@ fn superpose(a: &mut Args) -> Result<Vec<f64>> {
                 .collect::<Result<_>>()?
         }
         3 => vec![s.mean_x(a.f()?)?],
+        5 => {
+            let nt = a.len()?;
+            let t = a.slice(nt)?;
+            split(&s.psi_map(a.rest(), t)?)
+        }
         _ => vec![s.beat_period(a.nonneg("i")?, a.nonneg("j")?)?],
     })
 }
@@ -518,4 +545,72 @@ fn split_step(a: &mut Args) -> Result<Vec<f64>> {
 fn mask(a: &mut Args) -> Result<Vec<f64>> {
     let g = a.grid()?;
     absorbing_mask(&g, a.f()?)
+}
+
+/// 2D grid, dt, m, hbar, steps, has mask (0 or 1), V (nx·ny), mask (nx·ny, if any), ψ re, ψ im →
+/// ψ re, ψ im, absorbed density (nx·ny, only with a mask).
+fn split_step_2d(a: &mut Args) -> Result<Vec<f64>> {
+    let g = a.grid2d()?;
+    let size = g.size();
+    let (dt, m, hbar) = (a.f()?, a.f()?, a.f()?);
+    let steps = a.count("steps")?;
+    let has_mask = a.f()? != 0.0;
+    let v = a.slice(size)?;
+    let mk = if has_mask { Some(a.slice(size)?) } else { None };
+    let psi = a.complex(size)?;
+    let s = evolve2d::SplitStep::new(&g, v, dt, m, hbar, mk)?;
+    let mut absorbed = vec![0.0; if has_mask { size } else { 0 }];
+    let track = if has_mask {
+        Some(absorbed.as_mut_slice())
+    } else {
+        None
+    };
+    let mut out = split(&s.step(&psi, steps, track)?);
+    out.extend(absorbed);
+    Ok(out)
+}
+
+/// 2D grid, width x, width y → mask (nx·ny).
+fn mask_2d(a: &mut Args) -> Result<Vec<f64>> {
+    let g = a.grid2d()?;
+    evolve2d::absorbing_mask(&g, [a.f()?, a.f()?])
+}
+
+/// 2D grid, ψ re, ψ im → norm.
+fn grid2d_norm(a: &mut Args) -> Result<Vec<f64>> {
+    let g = a.grid2d()?;
+    let psi = a.complex(g.size())?;
+    Ok(vec![g.norm(&psi)?])
+}
+
+/// 2D grid, a re, a im, b re, b im → ⟨a|b⟩ re, im.
+fn grid2d_overlap(a: &mut Args) -> Result<Vec<f64>> {
+    let g = a.grid2d()?;
+    let (p, q) = (a.complex(g.size())?, a.complex(g.size())?);
+    let o = g.overlap(&p, &q)?;
+    Ok(vec![o.re, o.im])
+}
+
+/// 2D grid, ψ re, ψ im → density of x (nx), density of y (ny).
+fn grid2d_marginals(a: &mut Args) -> Result<Vec<f64>> {
+    let g = a.grid2d()?;
+    let psi = a.complex(g.size())?;
+    let (mut x, y) = g.marginals(&psi)?;
+    x.extend(y);
+    Ok(x)
+}
+
+/// 2D grid, ψ re, ψ im → norm, mean x, sigma x, mean y, sigma y.
+fn grid2d_moments(a: &mut Args) -> Result<Vec<f64>> {
+    let g = a.grid2d()?;
+    let psi = a.complex(g.size())?;
+    let m = g.moments(&psi)?;
+    Ok(vec![m.norm, m.mean_x, m.sigma_x, m.mean_y, m.sigma_y])
+}
+
+/// 2D grid, f re, f im (nx), g re, g im (ny) → f(x)g(y) re, im (nx·ny).
+fn grid2d_product(a: &mut Args) -> Result<Vec<f64>> {
+    let g = a.grid2d()?;
+    let (fx, fy) = (a.complex(g.gx.n)?, a.complex(g.gy.n)?);
+    Ok(split(&g.product(&fx, &fy)?))
 }

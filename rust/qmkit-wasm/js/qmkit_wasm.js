@@ -7,11 +7,12 @@
 // Every number is computed in WebAssembly; this file only moves numbers in and out of the module's buffers and
 // builds the same objects js/qmkit.js returns. The op codes and buffer layouts are documented in src/lib.rs.
 
-const ABI = 1;
+const ABI = 2;
 const OP = {
   gridAxes: 1, toK: 2, fromK: 3, norm: 4, normalize: 5, overlap: 6, moments: 7, momentsK: 8, integrate: 9,
-  units: 10, infinite: 20, finite: 21, harmonic: 22, barrier: 30, well: 31, step: 32, piecewise: 33, gaussian: 40, box: 50,
+  units: 10, coverage: 11, infinite: 20, finite: 21, harmonic: 22, barrier: 30, well: 31, step: 32, piecewise: 33, gaussian: 40, box: 50,
   superpose: 60, eigen: 70, shoot: 71, splitStep: 80, mask: 81,
+  splitStep2D: 90, mask2D: 91, norm2D: 92, overlap2D: 93, marginals2D: 94, moments2D: 95, product2D: 96,
 };
 
 function cplx(c) {
@@ -129,6 +130,9 @@ export function load(bytes) {
     fromK(phi) {
       return halves(call(OP.fromK, this._hdr, ...this.#c(phi)));
     }
+    coverage(a, b) {
+      return call(OP.coverage, this._hdr, a, b);
+    }
     integrate(f) {
       return one(OP.integrate, this._hdr, f);
     }
@@ -149,6 +153,66 @@ export function load(bytes) {
     momentsK(phi) {
       const v = call(OP.momentsK, this._hdr, ...this.#c(phi));
       return { norm: v[0], mean: v[1], sigma: v[2] };
+    }
+  }
+
+  // --- Grid2D ---
+  function pair(v, name) {
+    if (typeof v === "number") return [v, v];
+    if (!v || v.length !== 2) throw new RangeError(`${name} must be a number or a pair`);
+    return [v[0], v[1]];
+  }
+  class Grid2D {
+    constructor(gx, gy, hdr) {
+      Object.assign(this, { kind: "periodic", gx, gy, nx: gx.n, ny: gy.n, dx: gx.dx, dy: gy.dx, x: gx.x, y: gy.x });
+      this.size = this.nx * this.ny;
+      this.dA = this.dx * this.dy;
+      this._hdr = hdr;
+    }
+    static periodic({ n, length, center = 0 }) {
+      const [nx, ny] = pair(n, "n");
+      const [lx, ly] = pair(length, "length");
+      const [cx, cy] = pair(center, "center");
+      const gx = Grid.periodic({ n: nx, length: lx, center: cx });
+      const gy = Grid.periodic({ n: ny, length: ly, center: cy });
+      return new Grid2D(gx, gy, [nx, lx, cx, ny, ly, cy]);
+    }
+    #c(psi) {
+      const [re, im] = complexParts(psi);
+      if (re.length !== this.size) throw new RangeError(`expected ${this.size} values, got ${re.length}`);
+      return [re, im];
+    }
+    product(fx, fy) {
+      if ((fx.re ?? fx).length !== this.nx || (fy.re ?? fy).length !== this.ny) {
+        throw new RangeError(`product needs ${this.nx} and ${this.ny} values`);
+      }
+      const v = halves(call(OP.product2D, this._hdr, ...complexParts(fx), ...complexParts(fy)));
+      return fx.re !== undefined || fy.re !== undefined ? v : v.re;
+    }
+    integrate(f) {
+      if (f.length !== this.size) throw new RangeError(`expected ${this.size} values, got ${f.length}`);
+      return f.reduce((s, v) => s + v, 0) * this.dA;
+    }
+    norm(psi) {
+      return one(OP.norm2D, this._hdr, ...this.#c(psi));
+    }
+    normalize(psi) {
+      const nrm = this.norm(psi);
+      if (nrm === 0) throw new RangeError("cannot normalise a zero wavefunction");
+      const [re, im] = this.#c(psi);
+      return { re: Float64Array.from(re, (v) => v / nrm), im: Float64Array.from(im, (v) => v / nrm) };
+    }
+    overlap(a, b) {
+      const v = call(OP.overlap2D, this._hdr, ...this.#c(a), ...this.#c(b));
+      return { re: v[0], im: v[1] };
+    }
+    marginals(psi) {
+      const v = call(OP.marginals2D, this._hdr, ...this.#c(psi));
+      return { x: v.slice(0, this.nx), y: v.slice(this.nx) };
+    }
+    moments(psi) {
+      const [norm, meanX, sigmaX, meanY, sigmaY] = call(OP.moments2D, this._hdr, ...this.#c(psi));
+      return { norm, meanX, sigmaX, meanY, sigmaY };
     }
   }
 
@@ -321,6 +385,9 @@ export function load(bytes) {
     }
     psi(x, t = 0) { return complexOut(x, call(OP.superpose, this._p, 1, t, xs(x))); }
     density(x, t = 0) { return scalarOrArray(x, call(OP.superpose, this._p, 2, t, xs(x))); }
+    psiMap(x, t) {
+      return halves(call(OP.superpose, this._p, 5, t.length, Array.from(t), xs(x)));
+    }
     meanX(t = 0) { return one(OP.superpose, this._p, 3, t); }
     beatPeriod(i, j) { return one(OP.superpose, this._p, 4, i, j); }
   }
@@ -368,9 +435,42 @@ export function load(bytes) {
   const absorbingMask = ({ grid, width }) => call(OP.mask, gridHeader(grid), width);
   const evolve1d = Object.freeze({ splitStep: (opts) => new SplitStep(opts), absorbingMask });
 
+  // --- evolve2d ---
+  class SplitStep2D {
+    constructor({ grid, V, dt, m = 1, hbar = 1, mask = null }) {
+      if (!(grid instanceof Grid2D)) throw new RangeError("evolve2d needs a Grid2D");
+      this.grid = grid;
+      this.dt = dt;
+      this._p = [dt, m, hbar];
+      this._v = Float64Array.from(V);
+      this._mask = mask ? Float64Array.from(mask) : null;
+      for (const [name, a] of [["V", this._v], ["mask", this._mask ?? this._v]]) {
+        if (a.length !== grid.size) throw new RangeError(`${name} must have one value per grid point (${grid.size})`);
+      }
+      // Construct once to check the arguments now rather than at the first step.
+      this.step(new Float64Array(grid.size), 1);
+    }
+    step(psi, steps = 1, absorbed = null) {
+      positiveInt({ steps });
+      const { size, _hdr } = this.grid;
+      const [re, im] = complexParts(psi);
+      if (re.length !== size) throw new RangeError(`expected ${size} values, got ${re.length}`);
+      if (absorbed && absorbed.length !== size) throw new RangeError(`absorbed must have ${size} values`);
+      const mask = this._mask ? [1, this._v, this._mask] : [0, this._v];
+      const v = call(OP.splitStep2D, _hdr, this._p, steps, ...mask, re, im);
+      if (absorbed && this._mask) for (let q = 0; q < size; q++) absorbed[q] += v[2 * size + q];
+      return { re: v.slice(0, size), im: v.slice(size, 2 * size) };
+    }
+  }
+  const evolve2d = Object.freeze({
+    splitStep: (opts) => new SplitStep2D(opts),
+    absorbingMask: ({ grid, width }) => call(OP.mask2D, grid._hdr, pair(width, "width")),
+  });
+
   return Object.freeze({
     units: Object.freeze(units),
     Grid,
+    Grid2D,
     wells,
     scatter,
     packets,
@@ -378,6 +478,7 @@ export function load(bytes) {
     superpose,
     solve1d,
     evolve1d,
+    evolve2d,
     version: "0.1.0",
     abi: ABI,
   });

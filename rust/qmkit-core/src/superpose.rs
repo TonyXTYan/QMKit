@@ -123,6 +123,30 @@ impl<B: Basis> Superposition<B> {
         Ok(self.psi(x, t)?.norm_sqr())
     }
 
+    /// Ψ(x_i, t_r), one row of `x.len()` values per time.
+    pub fn psi_map(&self, x: &[f64], t: &[f64]) -> Result<Vec<C64>> {
+        let zero = C64::new(0.0, 0.0);
+        let mut out = vec![zero; x.len() * t.len()];
+        if x.is_empty() {
+            return Ok(out);
+        }
+        for (i, (c, e)) in self.coeffs.iter().zip(&self.energies).enumerate() {
+            if *c == zero {
+                continue;
+            }
+            let n = i + self.basis.n_min();
+            let f = x
+                .iter()
+                .map(|&v| self.basis.psi(n, v))
+                .collect::<Result<Vec<f64>>>()?;
+            for (row, tr) in out.chunks_exact_mut(x.len()).zip(t) {
+                let w = c * C64::from_polar(1.0, -e * tr / self.basis.hbar());
+                row.iter_mut().zip(&f).for_each(|(p, v)| *p += w * v);
+            }
+        }
+        Ok(out)
+    }
+
     pub fn mean_x(&self, t: f64) -> Result<f64> {
         let hb = self.basis.hbar();
         let c = &self.coeffs;

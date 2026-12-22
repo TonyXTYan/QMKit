@@ -52,6 +52,20 @@ class Grid:
         return np.fft.ifft(np.fft.ifftshift(np.asarray(phi, dtype=complex) / self._phase)) * (
             self.n * self.dk / _SQRT_2PI)
 
+    def coverage(self, a, b):
+        """The indicator function of [a, b], sampled so that sums against it are ∫_a^b to third order in dx."""
+        positive(width=b - a)
+
+        def ramp(u):
+            u = np.clip(u, -1.0, 1.0)
+            return np.where(u < 0, 0.5 * (1 + u) ** 2, 1 - 0.5 * (1 - u) ** 2)
+
+        def hat(s):
+            return ramp((b - self.x) / self.dx - s) - ramp((a - self.x) / self.dx - s)
+
+        # Hat-function weights are exact for linear integrands; the second difference removes their next error, in dx².
+        return (14 * hat(0) - hat(-1) - hat(1)) / 12
+
     def integrate(self, f):
         return np.sum(f) * self.dx
 

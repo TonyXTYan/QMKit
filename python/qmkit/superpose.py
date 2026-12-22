@@ -30,6 +30,14 @@ class Superposition:
     def density(self, x, t=0.0):
         return np.abs(self.psi(x, t)) ** 2 if np.ndim(x) else abs(self.psi(x, t)) ** 2
 
+    def psi_map(self, x, t):
+        """Ψ(x_i, t_r) as an array of shape (len(t), len(x)), one row per time."""
+        x, t = np.asarray(x, dtype=float), np.asarray(t, dtype=float)
+        keep = [i for i, c in enumerate(self.coeffs) if c != 0]
+        states = np.array([self.basis.psi(i + self.n_min, x) for i in keep])
+        phases = np.exp(-1j * np.multiply.outer(t, self.energies[keep]) / self.basis.hbar)
+        return (phases * self.coeffs[keep]) @ states
+
     def mean_x(self, t=0.0):
         if not hasattr(self.basis, "x_matrix"):
             raise ValueError("mean_x needs a basis with x_matrix")

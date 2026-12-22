@@ -1,4 +1,4 @@
-// QMKit, Python track's browser half: the 1D teaching toolkit as one zero-dependency ES module.
+// QMKit, Python track's browser half: the 1D teaching toolkit and 2D evolution as one zero-dependency ES module.
 //
 // The API is specified in spec/api.md and the conventions in spec/conventions.md. Names are the Python names in
 // camelCase; module functions and constructors take one options object, methods take positional arguments.
@@ -293,6 +293,17 @@ export class Grid {
     }
     return { re: gRe, im: gIm };
   }
+  coverage(a, b) {
+    positive({ width: b - a });
+    // Hat-function weights are exact for linear integrands; the second difference removes their next error, in dx².
+    const ramp = (u) => (u <= -1 ? 0 : u < 0 ? 0.5 * (1 + u) * (1 + u) : u < 1 ? 1 - 0.5 * (1 - u) * (1 - u) : 1);
+    return this.x.map((x) => {
+      const ua = (a - x) / this.dx;
+      const ub = (b - x) / this.dx;
+      const hat = (s) => ramp(ub - s) - ramp(ua - s);
+      return (14 * hat(0) - hat(-1) - hat(1)) / 12;
+    });
+  }
   integrate(f) {
     let s = 0;
     for (let i = 0; i < f.length; i++) s += f[i];
@@ -348,6 +359,102 @@ export class Grid {
   momentsK(phi) {
     this.#periodicOnly();
     return Grid.#moments(this.k, asComplex(phi), this.dk);
+  }
+}
+
+// --- Grid2D ----------------------------------------------------------------------------------------------------------------
+// Arrays are flat with x as the first axis: the value at (x_i, y_j) sits at i * ny + j.
+function pair(v, name) {
+  if (typeof v === "number") return [v, v];
+  if (!v || v.length !== 2) throw new RangeError(`${name} must be a number or a pair`);
+  return [v[0], v[1]];
+}
+
+export class Grid2D {
+  constructor(gx, gy) {
+    Object.assign(this, { kind: "periodic", gx, gy, nx: gx.n, ny: gy.n, dx: gx.dx, dy: gy.dx, x: gx.x, y: gy.x });
+    this.size = this.nx * this.ny;
+    this.dA = this.dx * this.dy;
+  }
+  static periodic({ n, length, center = 0 }) {
+    const [nx, ny] = pair(n, "n");
+    const [lx, ly] = pair(length, "length");
+    const [cx, cy] = pair(center, "center");
+    return new Grid2D(Grid.periodic({ n: nx, length: lx, center: cx }), Grid.periodic({ n: ny, length: ly, center: cy }));
+  }
+  #complex(psi) {
+    const p = asComplex(psi);
+    if (p.re.length !== this.size) throw new RangeError(`expected ${this.size} values, got ${p.re.length}`);
+    return p;
+  }
+  product(fx, fy) {
+    const { nx, ny } = this;
+    const isC = (f) => f.re !== undefined;
+    const a = asComplex(fx);
+    const b = asComplex(fy);
+    if (a.re.length !== nx || b.re.length !== ny) throw new RangeError(`product needs ${nx} and ${ny} values`);
+    const re = new Float64Array(this.size);
+    const im = new Float64Array(this.size);
+    for (let i = 0, q = 0; i < nx; i++) {
+      for (let j = 0; j < ny; j++, q++) {
+        re[q] = a.re[i] * b.re[j] - a.im[i] * b.im[j];
+        im[q] = a.re[i] * b.im[j] + a.im[i] * b.re[j];
+      }
+    }
+    return isC(fx) || isC(fy) ? { re, im } : re;
+  }
+  integrate(f) {
+    if (f.length !== this.size) throw new RangeError(`expected ${this.size} values, got ${f.length}`);
+    let s = 0;
+    for (let q = 0; q < f.length; q++) s += f[q];
+    return s * this.dA;
+  }
+  norm(psi) {
+    const p = this.#complex(psi);
+    let s = 0;
+    for (let q = 0; q < this.size; q++) s += p.re[q] * p.re[q] + p.im[q] * p.im[q];
+    return Math.sqrt(s * this.dA);
+  }
+  normalize(psi) {
+    const nrm = this.norm(psi);
+    if (nrm === 0) throw new RangeError("cannot normalise a zero wavefunction");
+    const p = this.#complex(psi);
+    for (let q = 0; q < this.size; q++) {
+      p.re[q] /= nrm;
+      p.im[q] /= nrm;
+    }
+    return p;
+  }
+  overlap(a, b) {
+    const p = this.#complex(a);
+    const r = this.#complex(b);
+    let re = 0;
+    let im = 0;
+    for (let q = 0; q < this.size; q++) {
+      re += p.re[q] * r.re[q] + p.im[q] * r.im[q];
+      im += p.re[q] * r.im[q] - p.im[q] * r.re[q];
+    }
+    return { re: re * this.dA, im: im * this.dA };
+  }
+  marginals(psi) {
+    const p = this.#complex(psi);
+    const { nx, ny, dx, dy } = this;
+    const x = new Float64Array(nx);
+    const y = new Float64Array(ny);
+    for (let i = 0, q = 0; i < nx; i++) {
+      for (let j = 0; j < ny; j++, q++) {
+        const d = p.re[q] * p.re[q] + p.im[q] * p.im[q];
+        x[i] += d * dy;
+        y[j] += d * dx;
+      }
+    }
+    return { x, y };
+  }
+  moments(psi) {
+    const m = this.marginals(psi);
+    const mx = this.gx.moments(m.x.map(Math.sqrt));
+    const my = this.gy.moments(m.y.map(Math.sqrt));
+    return { norm: mx.norm, meanX: mx.mean, sigmaX: mx.sigma, meanY: my.mean, sigmaY: my.sigma };
   }
 }
 
@@ -778,6 +885,27 @@ class Superposition {
     for (let i = 0; i < x.length; i++) out[i] = p.re[i] * p.re[i] + p.im[i] * p.im[i];
     return out;
   }
+  psiMap(x, t) {
+    const { hbar } = this.basis;
+    const nx = x.length;
+    const terms = [];
+    this._c.forEach((cn, i) => {
+      if (cn[0] !== 0 || cn[1] !== 0) terms.push([cn, this.energies[i], this.basis.psi(i + this.nMin, x)]);
+    });
+    const re = new Float64Array(t.length * nx);
+    const im = new Float64Array(t.length * nx);
+    for (let r = 0; r < t.length; r++) {
+      const o = r * nx;
+      for (const [cn, E, f] of terms) {
+        const w = C.mul(cn, C.expi((-E * t[r]) / hbar));
+        for (let i = 0; i < nx; i++) {
+          re[o + i] += w[0] * f[i];
+          im[o + i] += w[1] * f[i];
+        }
+      }
+    }
+    return { re, im };
+  }
   meanX(t = 0) {
     if (typeof this.basis.xMatrix !== "function") throw new RangeError("meanX needs a basis with xMatrix");
     const c = this._c;
@@ -1001,5 +1129,215 @@ function absorbingMask({ grid, width }) {
 }
 
 export const evolve1d = Object.freeze({ splitStep: (opts) => new SplitStep(opts), absorbingMask });
+
+// --- evolve2d ---------------------------------------------------------------------------------------------------------------
+// Transforms along the first axis of an n × b array with contiguous rows, for n a power of two. The forward transform is
+// decimation in frequency and leaves its output in bit-reversed order; the inverse is decimation in time and takes that
+// order back, so neither permutes. Two radix-2 stages at a time; the inner loop runs along a row, which keeps it in cache.
+function rowsPlan(n) {
+  const key = `r${n}`;
+  let p = fftCache.get(key);
+  if (!p) {
+    p = { cos: new Float64Array(n), sin: new Float64Array(n), rev: new Uint32Array(n), odd: Math.log2(n) % 2 === 1 };
+    for (let k = 0; k < n; k++) {
+      p.cos[k] = Math.cos((2 * PI * k) / n);
+      p.sin[k] = -Math.sin((2 * PI * k) / n);
+      p.rev[k] = k & 1 ? (p.rev[k >> 1] >> 1) | (n >> 1) : p.rev[k >> 1] >> 1;
+    }
+    fftCache.set(key, p);
+  }
+  return p;
+}
+function radix2Rows(re, im, n, b) {
+  for (let blk = 0; blk < n; blk += 2) {
+    let p = blk * b;
+    const end = p + b;
+    for (let q = end; p < end; p++, q++) {
+      const r = re[q];
+      const i = im[q];
+      re[q] = re[p] - r;
+      im[q] = im[p] - i;
+      re[p] += r;
+      im[p] += i;
+    }
+  }
+}
+function forwardRows(re, im, n, b, { cos, sin, odd }) {
+  for (let len = n; len >= 4; len >>= 2) {
+    const quarter = len >> 2;
+    const st = n / len;
+    for (let blk = 0; blk < n; blk += len) {
+      for (let k = 0; k < quarter; k++) {
+        const w1r = cos[k * st], w1i = sin[k * st];
+        const w2r = cos[2 * k * st], w2i = sin[2 * k * st];
+        const w3r = cos[3 * k * st], w3i = sin[3 * k * st];
+        let i0 = (blk + k) * b;
+        let i1 = i0 + quarter * b, i2 = i1 + quarter * b, i3 = i2 + quarter * b;
+        for (const end = i0 + b; i0 < end; i0++, i1++, i2++, i3++) {
+          const s0r = re[i0] + re[i2], s0i = im[i0] + im[i2], d0r = re[i0] - re[i2], d0i = im[i0] - im[i2];
+          const s1r = re[i1] + re[i3], s1i = im[i1] + im[i3], d1r = re[i1] - re[i3], d1i = im[i1] - im[i3];
+          re[i0] = s0r + s1r;
+          im[i0] = s0i + s1i;
+          let r = s0r - s1r, i = s0i - s1i;
+          re[i1] = r * w2r - i * w2i;
+          im[i1] = r * w2i + i * w2r;
+          r = d0r + d1i;
+          i = d0i - d1r;
+          re[i2] = r * w1r - i * w1i;
+          im[i2] = r * w1i + i * w1r;
+          r = d0r - d1i;
+          i = d0i + d1r;
+          re[i3] = r * w3r - i * w3i;
+          im[i3] = r * w3i + i * w3r;
+        }
+      }
+    }
+  }
+  if (odd) radix2Rows(re, im, n, b);
+}
+function inverseRows(re, im, n, b, { cos, sin, odd }) {
+  if (odd) radix2Rows(re, im, n, b);
+  for (let len = odd ? 8 : 4; len <= n; len *= 4) {
+    const quarter = len >> 2;
+    const st = n / len;
+    for (let blk = 0; blk < n; blk += len) {
+      for (let k = 0; k < quarter; k++) {
+        const w1r = cos[k * st], w1i = -sin[k * st];
+        const w2r = cos[2 * k * st], w2i = -sin[2 * k * st];
+        const w3r = cos[3 * k * st], w3i = -sin[3 * k * st];
+        let i0 = (blk + k) * b;
+        let i1 = i0 + quarter * b, i2 = i1 + quarter * b, i3 = i2 + quarter * b;
+        for (const end = i0 + b; i0 < end; i0++, i1++, i2++, i3++) {
+          const c1r = re[i1] * w2r - im[i1] * w2i, c1i = re[i1] * w2i + im[i1] * w2r;
+          const c2r = re[i2] * w1r - im[i2] * w1i, c2i = re[i2] * w1i + im[i2] * w1r;
+          const c3r = re[i3] * w3r - im[i3] * w3i, c3i = re[i3] * w3i + im[i3] * w3r;
+          const s0r = re[i0] + c1r, s0i = im[i0] + c1i, s1r = re[i0] - c1r, s1i = im[i0] - c1i;
+          const d0r = c2r + c3r, d0i = c2i + c3i, d1r = c2r - c3r, d1i = c2i - c3i;
+          re[i0] = s0r + d0r;
+          im[i0] = s0i + d0i;
+          re[i1] = s1r - d1i;
+          im[i1] = s1i + d1r;
+          re[i2] = s0r - d0r;
+          im[i2] = s0i - d0i;
+          re[i3] = s1r + d1i;
+          im[i3] = s1i - d1r;
+        }
+      }
+    }
+  }
+}
+/** out[j * n + i] = a[i * b + j], in blocks so that both sides stay in cache. */
+function transpose(a, out, n, b) {
+  for (let i0 = 0; i0 < n; i0 += 16) {
+    const i1 = Math.min(i0 + 16, n);
+    for (let j0 = 0; j0 < b; j0 += 16) {
+      const j1 = Math.min(j0 + 16, b);
+      for (let i = i0; i < i1; i++) for (let j = j0; j < j1; j++) out[j * n + i] = a[i * b + j];
+    }
+  }
+}
+
+/** The kinetic phases e^{−iħk²dt/2m}/n of one axis, in bit-reversed order. */
+function kineticPhases(g, dt, m, hbar, rev) {
+  const c = new Float64Array(g.n);
+  const s = new Float64Array(g.n);
+  for (let j = 0; j < g.n; j++) {
+    const f = rev[j];
+    const k = (f < g.n / 2 ? f : f - g.n) * g.dk;
+    const ph = (-hbar * k * k * dt) / (2 * m);
+    c[j] = Math.cos(ph) / g.n;
+    s[j] = Math.sin(ph) / g.n;
+  }
+  return { c, s };
+}
+
+class SplitStep2D {
+  constructor({ grid, V, dt, m = 1, hbar = 1, mask = null }) {
+    if (!(grid instanceof Grid2D)) throw new RangeError("evolve2d needs a Grid2D");
+    positive({ m, hbar });
+    const { nx, ny, size } = grid;
+    for (const n of [nx, ny]) {
+      if (n < 2 || (n & (n - 1)) !== 0) throw new RangeError(`evolve2d needs a power of two along each axis, got ${n}`);
+    }
+    if (V.length !== size) throw new RangeError(`V must have one value per grid point (${size})`);
+    if (mask && mask.length !== size) throw new RangeError(`mask must have one value per grid point (${size})`);
+    this.grid = grid;
+    this.dt = dt;
+    this._px = rowsPlan(nx);
+    this._py = rowsPlan(ny);
+    this._kx = kineticPhases(grid.gx, dt, m, hbar, this._px.rev);
+    this._ky = kineticPhases(grid.gy, dt, m, hbar, this._py.rev);
+    // The first half step of the potential, the half step that closes a run (with the mask), and the two merged between steps.
+    this._half = { c: new Float64Array(size), s: new Float64Array(size) };
+    this._last = { c: new Float64Array(size), s: new Float64Array(size) };
+    this._full = { c: new Float64Array(size), s: new Float64Array(size) };
+    this._loss = mask ? Float64Array.from(mask, (w) => 1 - w * w) : null;
+    for (let q = 0; q < size; q++) {
+      const ph = (-0.5 * V[q] * dt) / hbar;
+      const w = mask ? mask[q] : 1;
+      this._half.c[q] = Math.cos(ph);
+      this._half.s[q] = Math.sin(ph);
+      this._last.c[q] = w * this._half.c[q];
+      this._last.s[q] = w * this._half.s[q];
+      this._full.c[q] = w * Math.cos(2 * ph);
+      this._full.s[q] = w * Math.sin(2 * ph);
+    }
+    this._tr = new Float64Array(size);
+    this._ti = new Float64Array(size);
+  }
+  static #multiply(re, im, { c, s }) {
+    for (let q = 0; q < re.length; q++) {
+      const r = re[q];
+      re[q] = r * c[q] - im[q] * s[q];
+      im[q] = r * s[q] + im[q] * c[q];
+    }
+  }
+  #kinetic(re, im) {
+    const { nx, ny } = this.grid;
+    const { _kx: kx, _ky: ky, _tr: tr, _ti: ti } = this;
+    forwardRows(re, im, nx, ny, this._px);
+    transpose(re, tr, nx, ny);
+    transpose(im, ti, nx, ny);
+    forwardRows(tr, ti, ny, nx, this._py);
+    for (let j = 0, q = 0; j < ny; j++) {
+      const cy = ky.c[j];
+      const sy = ky.s[j];
+      for (let i = 0; i < nx; i++, q++) {
+        const c = kx.c[i] * cy - kx.s[i] * sy;
+        const s = kx.c[i] * sy + kx.s[i] * cy;
+        const r = tr[q];
+        tr[q] = r * c - ti[q] * s;
+        ti[q] = r * s + ti[q] * c;
+      }
+    }
+    inverseRows(tr, ti, ny, nx, this._py);
+    transpose(tr, re, ny, nx);
+    transpose(ti, im, ny, nx);
+    inverseRows(re, im, nx, ny, this._px);
+  }
+  step(psi, steps = 1, absorbed = null) {
+    positiveInt({ steps });
+    const { re, im } = asComplex(psi);
+    const { size } = this.grid;
+    if (re.length !== size) throw new RangeError(`expected ${size} values, got ${re.length}`);
+    if (absorbed && absorbed.length !== size) throw new RangeError(`absorbed must have ${size} values`);
+    const loss = this._loss;
+    SplitStep2D.#multiply(re, im, this._half);
+    for (let s = 1; s <= steps; s++) {
+      this.#kinetic(re, im);
+      // The potential only turns phases, so |ψ|² here is already |ψ|² at the end of the step, before the mask.
+      if (absorbed && loss) for (let q = 0; q < size; q++) absorbed[q] += loss[q] * (re[q] * re[q] + im[q] * im[q]);
+      SplitStep2D.#multiply(re, im, s < steps ? this._full : this._last);
+    }
+    return { re, im };
+  }
+}
+
+function absorbingMask2D({ grid, width }) {
+  const [wx, wy] = pair(width, "width");
+  return grid.product(absorbingMask({ grid: grid.gx, width: wx }), absorbingMask({ grid: grid.gy, width: wy }));
+}
+
+export const evolve2d = Object.freeze({ splitStep: (opts) => new SplitStep2D(opts), absorbingMask: absorbingMask2D });
 
 export const version = "0.1.0";

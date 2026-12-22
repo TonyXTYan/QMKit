@@ -2,7 +2,8 @@
 Shared quantum mechanics core library.
 
 The design is in [`docs/design.md`](docs/design.md) and the API every track implements is in [`spec/api.md`](spec/api.md).
-Step 1 (units, the 1D grid and the 1D teaching toolkit) is built twice, so the two tracks can be compared:
+Units, the 1D grid, the 1D teaching toolkit and 2D wavepacket evolution are built twice, so the two tracks can be
+compared:
 
 | Path | What |
 |---|---|

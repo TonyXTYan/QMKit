@@ -2,7 +2,8 @@
 //! wasm build (tests/python, tests/js).
 
 use qmkit_core::{
-    evolve1d, packets::FreeGaussian, scatter, solve1d, superpose::Superposition, wells, Grid, C64,
+    evolve1d, evolve2d, packets::FreeGaussian, scatter, solve1d, superpose::Superposition, wells,
+    Grid, Grid2D, C64,
 };
 use std::f64::consts::PI;
 
@@ -76,4 +77,19 @@ fn superposition_beats() {
     let s = Superposition::new(w, &c, true).unwrap();
     let period = s.beat_period(1, 2).unwrap();
     assert!((s.mean_x(0.0).unwrap() - s.mean_x(period).unwrap()).abs() < 1e-12);
+}
+
+#[test]
+fn evolve2d_is_exact_for_a_free_packet() {
+    let g = Grid2D::periodic([64, 128], [40.0, 48.0], [0.0, 0.0]).unwrap();
+    let px = FreeGaussian::new(1.3, -2.0, 1.5, 1.0, 1.0).unwrap();
+    let py = FreeGaussian::new(1.6, 1.0, -1.0, 1.0, 1.0).unwrap();
+    let at = |t: f64| {
+        let fx: Vec<C64> = g.gx.x.iter().map(|&x| px.psi(x, t)).collect();
+        let fy: Vec<C64> = g.gy.x.iter().map(|&y| py.psi(y, t)).collect();
+        g.product(&fx, &fy).unwrap()
+    };
+    let s = evolve2d::SplitStep::new(&g, &vec![0.0; g.size()], 0.02, 1.0, 1.0, None).unwrap();
+    let out = s.step(&at(0.0), 50, None).unwrap();
+    assert!(at(1.0).iter().zip(&out).all(|(a, b)| (a - b).norm() < 1e-7));
 }

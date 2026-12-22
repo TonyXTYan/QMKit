@@ -1,8 +1,9 @@
-# QMKit API, step 1 (1D teaching toolkit)
+# QMKit API: 1D teaching toolkit and 2D evolution
 
 Status: contract for step 1 of the order of work in [`docs/design.md`](../docs/design.md), narrowed to what the
-interactive course needs in its first six weeks. Nothing here comes from the halo simulations yet: N-D grids,
-`System`, `Hamiltonian`, Bragg potentials and the lab-atom unit system wait for step 2.
+interactive course needs in its first six weeks, plus one particle on a 2D grid (`Grid2D`, `evolve2d`), added for the
+demo gallery. Nothing here comes from the halo simulations yet: N-D grids, `System`, `Hamiltonian`, Bragg potentials and
+the lab-atom unit system wait for step 2.
 
 Every implementation (Python `qmkit`, JavaScript `qmkit.js`, Rust through `qmkit_rs` and the wasm build) exposes
 the names below and must reproduce [`oracle/oracle.csv`](../oracle/oracle.csv). Conventions (units, grids,
@@ -49,11 +50,34 @@ Methods:
 
 * `to_k(psi)` and `from_k(phi)`: the discrete version of the symmetric transform (conventions, section 3). Unitary
   with the measures: `Σ|φ|² dk = Σ|ψ|² dx` exactly, with no correction factor. Periodic grids only.
+* `coverage(a, b)`: the indicator function of `[a, b]` sampled for walls and slits, so that `Σ coverage·f dx` is
+  `∫_a^b f dx` to third order in `dx` wherever the edges fall between grid points (a sharp or cell-averaged wall is only
+  second order, which shifts a tunnelling probability by several per cent at a few points per wavelength). With
+  `h_s = hat weight of cell j + s`, it is `(14h₀ − h₋₁ − h₊₁)/12`. It is 1 inside, 0 outside, and overshoots by up to
+  about 0.05 in a wide wall (0.09 in one only two cells wide) next to an edge. The interval must lie inside the grid.
 * `integrate(f)`: `Σ f dx` (exact for band-limited periodic functions; the trapezoid rule with zero ends on a
   Dirichlet grid).
 * `norm(psi)`, `normalize(psi)`, `overlap(a, b) = Σ conj(a) b dx`.
 * `moments(psi)` and `moments_k(phi)`: `{norm, mean, sigma}` of `|ψ|²` on `x` and of `|φ|²` on `k`. `sigma` is
   the standard deviation of the normalised density.
+
+## `Grid2D`
+
+`Grid2D.periodic(n, length, center=0)`: a periodic grid in `x` and `y`. Each argument is a pair, or one number for both
+axes. The axes are ordinary 1D grids.
+
+Layout: `x` is the first axis. Python arrays have shape `(nx, ny)`; JavaScript and Rust arrays are flat, with the value
+at `(x_i, y_j)` in element `i·ny + j`. This is NumPy's order, so a later N-D grid can take these arrays unchanged.
+
+Fields: `nx`, `ny`, `dx`, `dy`, `dA = dx·dy`, `x`, `y`, `gx`, `gy` (the 1D grids), `kind` (`"periodic"`); `shape` in
+Python and `size` in JavaScript.
+
+| Method | Value |
+|---|---|
+| `product(fx, fy)` | `f(x)g(y)` on the grid, for product states and walls; real if both factors are |
+| `integrate(f)`, `norm(psi)`, `normalize(psi)`, `overlap(a, b)` | as in 1D, with the measure `dA` |
+| `marginals(psi)` | `{x, y}`: the densities of `x` alone and of `y` alone |
+| `moments(psi)` | `{norm, mean_x, sigma_x, mean_y, sigma_y}` |
 
 ## `wells`
 
@@ -144,6 +168,7 @@ with those members.
 | `coeffs`, `probabilities` | the (normalised) `c_n` and `|c_n|²` |
 | `mean_energy`, `delta_energy` | `Σ|c_n|²E_n`, `√(⟨E²⟩ − ⟨E⟩²)` |
 | `psi(x, t=0)`, `density(x, t=0)` | `Σ c_n ψ_n(x) e^{−iE_nt/ħ}` and its modulus squared |
+| `psi_map(x, t)` | `Ψ(x_i, t_r)` for arrays of both, one row per time: shape `(len(t), len(x))` in Python, flat `{re, im}` with element `r·len(x) + i` in JavaScript |
 | `mean_x(t)` | `Σ c_m* c_n x_mn e^{i(E_m−E_n)t/ħ}` (needs `basis.x_matrix`) |
 | `beat_period(m, n)` | `2πħ/|E_m − E_n|` |
 
@@ -167,8 +192,19 @@ On a Dirichlet grid, with `V` sampled on `grid.x`:
 * `evolve1d.absorbing_mask(grid, width)`: 1 in the interior and `cos(πs/2)^{1/8}` across a layer of `width` at each
   end, `s` running from 0 at the inner edge to 1 at the boundary.
 
+## `evolve2d`
+
+* `evolve2d.split_step(grid, V, dt, m=1, hbar=1, mask=None)`: the same Strang splitting on a `Grid2D`, with `V` and
+  `mask` sampled on the grid. Both axes need a power-of-two number of points.
+* `step(psi, steps=1, absorbed=None)` returns the evolved state. `absorbed`, if given, is a real array on the grid that
+  gains `|ψ|²(1 − mask²)` at every step: the density the mask removed, and where. So `norm² + ∫absorbed dA` stays at its
+  starting value to round-off, and an absorbing layer works as a detector: `absorbed·dA` is the probability of a click in
+  each cell.
+* `evolve2d.absorbing_mask(grid, width)`: the product of the 1D masks of the two axes; `width` is a pair or one number.
+
 ## Errors
 
 Invalid input raises (`ValueError` in Python, `RangeError` in JavaScript): a non-positive width, mass, `hbar`,
-`omega` or `V0`; `n < 1` in the square wells or `n < 0` in the oscillator; a transform on a Dirichlet grid; `series_coeff` with `L < 2a`; `superpose` with all-zero coefficients;
-`T` of the finite well at `E ≤ 0`.
+`omega` or `V0`; an empty interval in `coverage`; an array of the wrong shape; a 2D split-step whose axes are not powers
+of two; `n < 1` in the square wells or `n < 0` in the oscillator; a transform on a Dirichlet grid; `series_coeff` with
+`L < 2a`; `superpose` with all-zero coefficients; `T` of the finite well at `E ≤ 0`.
