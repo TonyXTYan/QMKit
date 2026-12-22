@@ -15,14 +15,13 @@ const tab = (name) => document.getElementById(`tab-${name}`);
 function open(name) {
   if (name === current) return;
   if (current) {
-    panel(current).hidden = true;
     // A canvas keeps its pixels while it is hidden, some tens of megabytes for a WebGL one on a sharp screen. Each demo sizes
     // and draws its own again as soon as it shows.
     for (const canvas of panel(current).querySelectorAll("canvas")) canvas.width = canvas.height = 1;
   }
   current = name;
-  panel(name).hidden = false;
   for (const other of builders.keys()) {
+    panel(other).hidden = other !== name;
     tab(other).setAttribute("aria-selected", String(other === name));
     tab(other).tabIndex = other === name ? 0 : -1;
   }

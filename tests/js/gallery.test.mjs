@@ -5,11 +5,12 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
 
@@ -117,7 +118,7 @@ set("devicePixelRatio", 1);
 set("matchMedia", () => ({ matches: false, addEventListener() {} }));
 set("sessionStorage", { getItem: () => null, setItem() {} });
 set("addEventListener", (type, f) => (heard[type] ??= []).push(f));
-set("location", { hash: "", replace(hash) { go(hash, false); } });
+set("location", { hash: process.env.QMKIT_OPEN_AT ?? "", replace(hash) { go(hash, false); } });
 set("scrollY", 0);
 set("scrollTo", (x, y) => (globalThis.scrollY = y));
 set("Worker", undefined);
@@ -170,11 +171,31 @@ const number = (id) => Number($(id).textContent.replace(/[,%]/g, ""));
 
 await import("../../demos/main.js");
 
+// Started again by the test below, at one address: say what the page looks like and stop.
+if ("QMKIT_OPEN_AT" in process.env) {
+  settle(elements.filter((e) => e.classes.has("demo")));
+  await run(3);
+  const drawn = elements.filter((e) => e.tag === "canvas" && e.closest(".demo")?.hidden === false && e.context).length;
+  console.log(JSON.stringify({ opened: opened(), built: observers.map((o) => o.element.id), running: frames.size, drawn: drawn > 0 }));
+  process.exit(0);
+}
+
 // --- what it should do ------------------------------------------------------------------------------------------------------
 test("the page opens on the first demo and builds no other", async () => {
   assert.deepEqual(opened(), ["tunnelling"]);
   assert.equal(observers.length, 1);
   assert.equal(document.title, "Tunnelling · QMKit demos");
+});
+
+test("each address opened cold shows and runs its own demo and no other", async () => {
+  const cold = async (hash) => {
+    const { stdout } = await promisify(execFile)(process.execPath, [fileURLToPath(import.meta.url)], { env: { ...process.env, QMKIT_OPEN_AT: hash } });
+    return JSON.parse(stdout);
+  };
+  const seen = await Promise.all([...NAMES.map((name) => `#${name}`), "", "#nowhere"].map(cold));
+  [...NAMES, "tunnelling", "tunnelling"].forEach((name, i) => {
+    assert.deepEqual(seen[i], { opened: [name], built: [`demo-${name}`], running: 1, drawn: true });
+  });
 });
 
 test("dots build up while only the double slit's numbers are on screen", async () => {
