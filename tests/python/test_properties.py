@@ -941,3 +941,117 @@ def test_watching_a_decay(qm):
                  lambda: d.watched(1, 0), lambda: d.watched_rate(0)):
         with pytest.raises(ValueError):
             call()
+
+
+# --- atoms that arrive together or apart --------------------------------------------------------------------------------------------
+def test_bunching(qm):
+    h = qm.hbt
+    # Metastable helium from a source 12 µm across, 0.36 s later: half a millimetre, and a third more for the lighter isotope.
+    hbar, m4 = 1.054571817e-34, 6.6464731e-27
+    four = h.length(12e-6, 0.358, m4, hbar)
+    assert four == pytest.approx(0.47e-3, rel=0.01) and h.length(12e-6, 0.358, 0.75 * m4, hbar) == pytest.approx(4 / 3 * four)
+    assert h.g2(0.0, 1.0) == 2 and h.g2(0.0, 1.0, "fermions") == 0 and h.g2(0.3, 1.0, "coherent") == 1
+    # A blurred detector keeps the area under the bump, in one dimension and in two.
+    d = np.linspace(-20, 20, 4001)
+    for axes, weight in ((1, np.ones_like(d)), (2, np.abs(d))):
+        area = [np.sum((h.g2(d, 1.0, "bosons", blur, axes) - 1) * weight) for blur in (0.0, 1.5)]
+        assert area[1] == pytest.approx(area[0], rel=1e-4)
+    for call in (lambda: h.length(0, 1), lambda: h.g2(0, 0), lambda: h.g2(0, 1, "anyons"), lambda: h.g2(0, 1, "bosons", -1), lambda: h.g2(0, 1, "bosons", 0, 0),
+                 lambda: h.filling(-1, 1)):
+        with pytest.raises(ValueError):
+            call()
+
+
+# --- a spin of any size -------------------------------------------------------------------------------------------------------------
+@pytest.mark.parametrize("j", [0, 0.5, 1, 7.5, 40])
+def test_turning_a_spin(qm, j):
+    n = int(2 * j + 1)
+    d, e = qm.spin.rotation(j, 0.9), qm.spin.rotation(j, 0.4)
+    assert np.allclose(d @ d.T, np.eye(n), atol=1e-12)
+    assert np.allclose(d @ e, qm.spin.rotation(j, 1.3), atol=1e-12)
+    m = j - np.arange(n)
+    assert np.allclose((d**2).T @ m, m * math.cos(0.9), atol=1e-11)      # the mean of what is found turns like an arrow
+    k = qm.spin.kernel(j)
+    assert np.sum(k) == pytest.approx(1)
+    # The kernel is a traceable operator with Tr Δ² = 2j + 1, which is what makes overlaps of states overlaps of pictures.
+    assert np.sum(k**2) == pytest.approx(n)
+
+
+def test_twisting(qm):
+    s = qm.spin
+    for n in (2, 5, 40):
+        z = n / 2 - np.arange(n + 1)
+        flat = np.abs(s.twisted(n, 0.3)) ** 2
+        assert np.sum(flat) == pytest.approx(1) and flat @ z**2 == pytest.approx(n / 4)
+        t = s.twist(n, 0.0)
+        assert (t["mean"], t["least"], t["most"], t["wineland"]) == (1, 1, 1, 1)
+    # The best that twisting does falls as n^(−2/3): Kitagawa and Ueda find (n/3)^(−2/3)/2 for many spins, at an angle 24^(1/6) (n/2)^(−2/3)/2.
+    n = 1000
+    a = np.linspace(0.005, 0.03, 500)
+    best = min(a, key=lambda v: s.twist(n, v)["least"])
+    assert s.twist(n, best)["least"] == pytest.approx((n / 3) ** (-2 / 3) / 2, rel=0.08)
+    assert best == pytest.approx(24 ** (1 / 6) * (n / 2) ** (-2 / 3) / 2, rel=0.13)     # slow to get there
+    for call in (lambda: s.rotation(0.3, 1), lambda: s.rotation(-1, 1), lambda: s.kernel(201), lambda: s.twisted(1, 1), lambda: s.twist(2.5, 1), lambda: s.twist(1001, 1)):
+        with pytest.raises(ValueError):
+            call()
+
+
+# --- a condensate --------------------------------------------------------------------------------------------------------------------
+def test_condensation(qm):
+    c = qm.condensate
+    ideal, real = c.trap(1e5, 0.25, 1.0), c.trap(1e5, 0.25, 1.0, 0.002)
+    assert ideal.fraction(0.5) == 0.875 and ideal.fraction(1.0) == ideal.fraction(1.4) == 0
+    assert real.eta == pytest.approx(1.57 * (1e5 ** (1 / 6) * 0.002 / real.length) ** 0.4, rel=0.002)
+    assert 0 < real.fraction(0.5) < 0.875 and real.fraction(0.999) < 0.01
+    assert c.polylog(3, ideal.fugacity(1.3)) == pytest.approx(c.polylog(3, 1.0) / 1.3**3)
+    for trap in (ideal, real):
+        for t in (0.4, 1.2):
+            for flight in (0.0, 9.0):
+                (sa, sr), (ra, rr) = trap.cloud(t, flight), trap.core(min(t, 0.9), flight)
+                x, y = np.linspace(-8 * sa, 8 * sa, 401), np.linspace(-8 * sr, 8 * sr, 401)
+                cell = (x[1] - x[0]) * (y[1] - y[0])
+                assert np.sum(trap.column(x, y, t, flight)["thermal"]) * cell == pytest.approx((1 - trap.fraction(t)) * 1e5, rel=1e-6)
+                x, y = np.linspace(-7 * ra, 7 * ra, 1401), np.linspace(-7 * rr, 7 * rr, 1401)
+                cell = (x[1] - x[0]) * (y[1] - y[0])
+                assert np.sum(trap.column(x, y, t, flight)["core"]) * cell == pytest.approx(trap.fraction(t) * 1e5, rel=1e-4)
+        # In the trap the long axis is the weak one. After a long flight the core is longer across it, and the cloud is round.
+        assert trap.core(0.5)[0] > trap.core(0.5)[1] and trap.core(0.5, 400.0)[0] < trap.core(0.5, 400.0)[1]
+        cloud = trap.cloud(0.5, 400.0)
+        assert cloud[0] == pytest.approx(cloud[1], rel=1e-3)
+    # Castin and Dum for a long cigar: b_radial = √(1 + ω²t²), and the axis hardly grows.
+    cigar = c.trap(1e5, 0.001, 1.0, 0.002)
+    assert np.allclose(cigar.scales(30.0), [1, math.hypot(1, 30)], rtol=2e-3)
+    for call in (lambda: c.trap(0, 1, 1), lambda: c.trap(1, 1, 1, -1), lambda: ideal.fraction(0), lambda: ideal.scales(-1), lambda: c.polylog(4, 0.5), lambda: c.polylog(2, 1.1)):
+        with pytest.raises(ValueError):
+            call()
+
+
+def test_interactions_push_atoms_out_of_the_condensate(qm):
+    """The first-order term against the integral it comes from: thermal atoms in the trap plus twice the mean field of the core."""
+    c = qm.condensate
+    g32 = lambda z: sum(z**k / k**1.5 for k in range(1, 4001))
+    v = (np.arange(6000) + 0.5) * 40 / 6000
+    lost = lambda mu: 2 / math.sqrt(math.pi) * np.sum(np.sqrt(v) * g32(np.exp(-np.abs(v - mu)))) * 40 / 6000
+    small = 0.004
+    # The part inside the core adds a term of order mu^(3/2), so mu has to be small to see the slope ζ(2) alone.
+    slope = (lost(small) - lost(0.0)) / small
+    assert slope == pytest.approx(math.pi**2 / 6, rel=0.2)
+    t = 0.6
+    trap = c.trap(1e6, 1.0, 1.0, 1e-9)
+    f = trap.fraction(t)
+    assert (1 - f) == pytest.approx(t**3 + math.pi**2 / 6 / c.polylog(3, 1.0) * trap.chemical(f) / trap.kTc * t**2, rel=1e-9)
+
+
+# --- teleportation -----------------------------------------------------------------------------------------------------------------------
+def test_teleportation(qm):
+    v = [0.36, -0.48, 0.8]
+    got = qm.teleport.arrows(v)
+    assert np.allclose(np.mean(got, axis=0), 0, atol=1e-16)       # until the bits arrive Bob's qubit says nothing
+    for answer in range(4):
+        assert np.allclose(qm.teleport.fix(got[answer], answer), v)
+        noisy = qm.teleport.fix(qm.teleport.arrows(v, 0.6)[answer], answer)
+        assert (1 + np.dot(noisy, v)) / 2 == pytest.approx(qm.teleport.fidelity(0.6))
+    assert qm.teleport.fidelity(1 / 3) == pytest.approx(2 / 3)    # as well as measuring and telling does
+    for call in (lambda: qm.teleport.arrows([1, 1, 0]), lambda: qm.teleport.arrows([1, 0]), lambda: qm.teleport.arrows(v, 1.1), lambda: qm.teleport.fix(v, 4), lambda: qm.teleport.fidelity(-0.1)):
+        with pytest.raises(ValueError):
+            call()

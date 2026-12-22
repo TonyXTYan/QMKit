@@ -121,6 +121,20 @@ function evaluate(qm, func, p) {
     case "zeno.driven": return qm.zeno.driven(p);
     case "zeno.population": return qm.zeno.population(p);
     case "zeno.watched": return qm.zeno.decay(p).watched(p.t, p.n);
+    case "hbt.g2": return qm.hbt.g2(p.distance, { ...p, length: qm.hbt.length(p) });
+    case "spin.rotation": return qm.spin.rotation(p)[p.at[0] * (2 * p.j + 1) + p.at[1]];
+    case "spin.kernel": return qm.spin.kernel(p.j)[p.at];
+    case "spin.twist.mean":
+    case "spin.twist.least":
+    case "spin.twist.most":
+    case "spin.twist.tilt":
+    case "spin.twist.wineland": return qm.spin.twist(p)[func.slice(11)];
+    case "condensate.polylog": return qm.condensate.polylog(p.order, p.z);
+    case "condensate.fraction": return qm.condensate.trap(p).fraction(p.t);
+    case "condensate.core":
+    case "condensate.thermal": return qm.condensate.trap(p).column([p.x], [p.y], p)[func.slice(11)][0];
+    case "condensate.scales": return qm.condensate.trap(p).scales(p.flight)[p.along === "axial" ? 0 : 1];
+    case "teleport.arrow": return qm.teleport.arrows(p.v, p)[p.answer]["xyz".indexOf(p.axis)];
     case "gaussian.sigma": return qm.packets.freeGaussian({ sigma0: p.sigma0, ...mh }).sigma(p.t);
     case "gaussian.psi_re":
     case "gaussian.psi_im": {
@@ -608,6 +622,31 @@ for (const name of wanted) {
       () => l.populations(psi, grid, 0), () => zeno.driven({ n: 0 }), () => zeno.decay({ rate: 0, width: 1 }), () => d.watchedRate(0)]) assert.throws(f, RangeError);
   });
 
+  test(`${name}: atoms that bunch, spins that are squeezed, a condensate and teleportation`, () => {
+    const { hbt, spin, condensate, teleport } = qm;
+    assert.deepEqual(["bosons", "fermions", "coherent"].map((statistics) => hbt.g2(0, { length: 1, statistics })), [2, 0, 1]);
+    assert.ok(close(hbt.g2(0, { length: 1, blur: 0.5, axes: 2 }), 1.5, 1e-14) && close(hbt.filling({ density: 1 / (2 * Math.PI), length: 1, axes: 2 }), 1, 1e-14));
+    const d = spin.rotation({ j: 1, angle: Math.PI / 2 });
+    [0.25, 0.5, 0.25].forEach((v, i) => assert.ok(close(d[3 * i] ** 2, v, 1e-14)));
+    assert.ok(close(spin.kernel(10).reduce((a, b) => a + b, 0), 1, 1e-12));
+    const t = spin.twist({ n: 40, angle: 0.1 });
+    assert.ok(t.wineland < 0.2 && t.least * t.most > 1, "quieter than the standard limit one way, and louder by more the other way");
+    const psi = spin.twisted({ n: 40, angle: 0.1 });
+    assert.ok(close(psi.re.reduce((a, v, i) => a + v * v + psi.im[i] ** 2, 0), 1, 1e-12));
+    const trap = condensate.trap({ atoms: 1e5, axial: 0.25, radial: 1, a: 0.002 });
+    const [x, y] = [0, 1].map((i) => Float64Array.from({ length: 200 }, (_, k) => ((k + 0.5) / 100 - 1) * 8 * trap.cloud(0.5, 9)[i]));
+    const cell = (x[1] - x[0]) * (y[1] - y[0]);
+    const seen = trap.column(x, y, { t: 0.5, flight: 9 });
+    const atoms = (a) => a.reduce((s, v) => s + v, 0) * cell;
+    assert.ok(close(atoms(seen.core) / 1e5, trap.fraction(0.5), 1e-2) && close(atoms(seen.thermal) + atoms(seen.core), 1e5, 1e-2));
+    assert.ok(trap.core(0.5)[0] > trap.core(0.5)[1] && trap.core(0.5, 100)[0] < trap.core(0.5, 100)[1], "the aspect ratio turns over");
+    const v = [0.6, 0, -0.8];
+    teleport.arrows(v).forEach((a, i) => assert.deepEqual(teleport.fix(a, i).map((c) => c + 0), v));
+    for (const f of [() => hbt.g2(0, { length: 1, statistics: "anyons" }), () => hbt.g2(0, { length: 1, blur: -1 }), () => hbt.length({ size: 0, t: 1 }), () => spin.rotation({ j: 0.3, angle: 1 }),
+      () => spin.kernel(-1), () => spin.twist({ n: 1, angle: 1 }), () => condensate.trap({ atoms: 1, axial: 0, radial: 1 }), () => trap.fraction(0), () => trap.scales(-1),
+      () => condensate.polylog(1, 0.5), () => condensate.polylog(2, 2), () => teleport.arrows([1, 1, 1]), () => teleport.arrows([1]), () => teleport.fix(v, 4), () => teleport.fidelity(2)]) assert.throws(f, RangeError);
+  });
+
   test(`${name}: what the 2D mask absorbs is counted exactly`, () => {
     const g = qm.Grid2D.periodic({ n: 64, length: 24 });
     const mask = qm.evolve2d.absorbingMask({ grid: g, width: [6, 4] });
@@ -734,6 +773,25 @@ if (loaded["qmkit.js"] && loaded.wasm) {
         both(qm.frames.change(psi)), [qm.frames.purity(psi), qm.hom.visibility(0.4), qm.hom.classical(0.4)],
         l.energy(x, 2), l.velocity(x, 1), l.potential(x), [l.recoil, l.width, l.gap, l.blochPeriod(-2), l.swing(2), l.zener(2), l.energy(0.3)], both(p), l.populations(p, g, 4),
         d.survival(x.map(Math.abs)), [d.watched(3, 7), d.watchedRate(0.5), d.golden, d.zenoTime, d.survival(1)], both(d.amplitude(0.4)),
+      ];
+    });
+    a.forEach((v, i) => near(v, b[i], 1e-10, 1e-11));
+  });
+
+  test("qmkit.js and wasm agree on atoms that bunch, spins, a condensate and teleportation", () => {
+    const [a, b] = [js, rs].map((qm) => {
+      const x = [0, 0.2, 0.7, 1];
+      const both = (z) => [...z.re, ...z.im];
+      return [
+        qm.hbt.g2(x, { length: 0.8, statistics: "fermions", blur: 0.3, axes: 2 }), [qm.hbt.length({ size: 2, t: 3 }), qm.hbt.g2(0.2, { length: 1 })],
+        qm.spin.rotation({ j: 7.5, angle: -1.2 }), qm.spin.kernel(20), both(qm.spin.twisted({ n: 33, angle: 0.4 })), Object.values(qm.spin.twist({ n: 33, angle: 0.4 })),
+        qm.condensate.polylog(2, x), qm.condensate.polylog(3, x),
+        ...[0, 0.003].flatMap((a) => {
+          const t = qm.condensate.trap({ atoms: 2e4, axial: 0.3, radial: 1.2, a, m: 0.9, hbar: 1.1 });
+          return [[t.omega, t.length, t.kTc, t.eta, t.chemical(0.4), t.fraction(0.6), t.fugacity(1.3)], t.scales(7), t.cloud(0.6, 2), t.core(0.6, 2),
+            ...[0.6, 1.3].flatMap((share) => Object.values(t.column(x, [0, 0.5], { t: share, flight: 2 })))];
+        }),
+        qm.teleport.arrows([0.1, -0.5, 0.7], { quality: 0.8 }).flat(), qm.teleport.fix([0.1, -0.5, 0.7], 3), [qm.teleport.fidelity(0.4)],
       ];
     });
     a.forEach((v, i) => near(v, b[i], 1e-10, 1e-11));

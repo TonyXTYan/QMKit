@@ -3,7 +3,7 @@
 Status: contract for step 1 of the order of work in [`docs/design.md`](../docs/design.md), narrowed to what the
 interactive course needs in its first six weeks, plus what the demo gallery needs: one particle on a 2D grid (`Grid2D`,
 `evolve2d`, with a vector potential), `phase_space`, `hydrogen`, `qubit`, `bell`, `eraser`, `ghost`, `paths`, `hom`, `frames`,
-`lattice` and `zeno`. Nothing here comes from the halo simulations yet: N-D grids, `System`, `Hamiltonian`, Bragg potentials and
+`lattice`, `zeno`, `hbt`, `spin`, `condensate` and `teleport`. Nothing here comes from the halo simulations yet: N-D grids, `System`, `Hamiltonian`, Bragg potentials and
 the lab-atom unit system wait for step 2.
 
 Every implementation (Python `qmkit`, JavaScript `qmkit.js`, Rust through `qmkit_rs` and the wasm build) exposes
@@ -18,7 +18,9 @@ JavaScript. So `mean_energy` in Python is `meanEnergy` in JavaScript. Module pat
 `qm.wells.infinite(L=1, m=1)` is `qm.wells.infinite({ L: 1, m: 1 })`. The `qubit` functions take the state first and then one
 options object, `rotate(v, { omega, delta, phase, t })`; the angles of the `bell` functions stay positional,
 and so do `x`, `y`, planes and objects in `eraser` and `ghost`: `slits.joint(x, { theta, phase, coherence })`. In `paths`, `hom` and
-`lattice`, places, delays, overlaps, wavenumbers, bands, forces and states are positional, and the rest is an options object.
+`lattice`, places, delays, overlaps, wavenumbers, bands, forces and states are positional, and the rest is an options object. So are
+distances in `hbt`, temperatures and flights in `condensate`, arrows and answers in `teleport`, and the `j` of `spin.kernel`; `spin`'s other
+functions take an options object, and so does what follows `x, y` in `column`.
 
 Every physics constructor takes `m` and `hbar`, both defaulting to 1. Nothing reads a global unit system: pass
 `m=u.m_e, hbar=u.hbar` from one of the unit systems.
@@ -419,6 +421,71 @@ A state that is looked at `n` times at equal intervals, each look asking only wh
 | `watched(t, n)` | still there at each of `n` looks up to `t`: `survival(t/n)ⁿ` |
 | `watched_rate(interval)` | the decay rate that looks so far apart give, `−ln(survival(interval))/interval` |
 
+## `hbt`
+
+Atoms counted in pairs after they have flown from a small source, after Hanbury Brown and Twiss. The source is Gaussian and thermal, far
+from condensing, and the flight long enough that the cloud has outgrown it many times.
+
+| Function | Value |
+|---|---|
+| `length(size, t, m=1, hbar=1)` | how far apart two atoms still show their kind, `ħt/(m·size)`, with `size` the standard deviation of the source along that axis |
+| `g2(distance, length, statistics="bosons", blur=0, axes=1)` | pairs at this distance against pairs of unrelated atoms: `1 ± e^{−distance²/length²}`, plus for `"bosons"`, minus for `"fermions"`, and 1 for `"coherent"` atoms from a condensate. With each position off by a normal error `blur` along each of `axes` axes, `length²` in the exponent goes to `w² = length² + 4·blur²` and the bump is `(length/w)^axes` as high |
+| `filling(density, length, axes=1)` | how full the fullest state is on average, `density·(√(2π)·length)^axes`. For fermions it cannot exceed 1 |
+
+## `spin`
+
+A spin `j`, or `n = 2j` spins of one half that act as one. States and matrices run from `m = j` down to `−j`.
+
+| Function | Value |
+|---|---|
+| `rotation(j, angle)` | the real matrix `⟨j m′\|e^{−i·angle·J_y}\|j m⟩`, rows `m′`; row by row in JavaScript. Its squares are the chances to find `m′` along an axis tilted by `angle` |
+| `kernel(j)` | `Δ_m`, for which the Wigner function on the sphere is `W(θ, φ) = Σ_m Δ_m p_m(θ, φ)`, with `p_m` the chance to find `m` along that direction. `W` averages to `1/(2j + 1)` over the sphere, and `Σ Δ_m = 1` |
+| `twisted(n, angle)` | the state after `e^{−i·angle·J_z²}` on `n` spins that all point along x |
+| `twist(n, angle)` | its moments, in closed form (Kitagawa and Ueda, *Physical Review A* 47, 5138 (1993)), below |
+
+| Of `twist` | |
+|---|---|
+| `mean` | `⟨J_x⟩/j = cos^{n−1}(angle)` |
+| `least`, `most` | the variances across x along the quietest and the noisiest direction, over `n/4`, that of independent spins |
+| `tilt` | the angle of the noisiest direction from y towards z |
+| `wineland` | `least/mean²`: the squared error of an angle read from these spins, against `1/n` for independent ones. Below 1 it beats the standard quantum limit. Infinite where `mean` vanishes |
+
+`j` goes up to 200, and `n` from 2 to 1000.
+
+## `condensate`
+
+`condensate.trap(atoms, axial, radial, a=0, m=1, hbar=1)`: bosons in a harmonic trap with the angular frequencies `axial` along one axis and
+`radial` across it, for many atoms. `a` is the scattering length. With `a = 0` the gas is ideal. Otherwise the condensate has its
+Thomas–Fermi shape and interactions act on the condensed share to first order; the thermal cloud keeps the shape of an ideal one.
+Temperatures `t` are shares of the ideal gas's critical temperature.
+
+| Member | Value |
+|---|---|
+| `omega`, `length` | `ω̄ = (axial·radial²)^{1/3}` and `√(ħ/mω̄)` |
+| `kTc` | `ħω̄(atoms/ζ(3))^{1/3}` |
+| `chemical(share)` | `μ = ½ħω̄(15·share·atoms·a/length)^{2/5}` |
+| `eta` | `chemical(1)/kTc` |
+| `fraction(t)` | the condensed share `f`: `f = 1 − t³ − (ζ(2)/ζ(3))·eta·t²·f^{2/5}`, and 0 from `t = 1` |
+| `fugacity(t)` | 1 up to `t = 1`, then `Li₃(z) = ζ(3)/t³` |
+| `scales(flight)` | how many times the condensate has grown along the axis and across it since the trap went off: `√(1 + ω²·flight²)` each when ideal, and otherwise `b̈ᵢ = ωᵢ²/(bᵢ·b_axial·b_radial²)` (Castin and Dum, *Physical Review Letters* 77, 5315 (1996)) |
+| `cloud(t, flight=0)` | the thermal cloud's two widths, `√(kT/m)·√(1 + ω²·flight²)/ω` |
+| `core(t, flight=0)` | the condensate's: Thomas–Fermi radii, or standard deviations when ideal |
+| `column(x, y, t, flight=0)` | atoms per area seen from the side, `{thermal, core}`, with `x` along the axis: a row for each `x` |
+
+`condensate.polylog(order, z)`: `Li₂` or `Li₃` for `0 ≤ z ≤ 1`.
+
+## `teleport`
+
+Alice holds a qubit with the arrow `v` and half of a pair in the state `(|00⟩ + |11⟩)/√2`, mixed with white noise so that a share `quality` of
+its correlation is left. She measures her two qubits together and gets one of four answers, each with chance ¼ whatever `v` is: 0 for
+`|00⟩ + |11⟩`, 1 for `|00⟩ − |11⟩`, 2 for `|01⟩ + |10⟩`, 3 for `|01⟩ − |10⟩`.
+
+| Function | Value |
+|---|---|
+| `arrows(v, quality=1)` | Bob's arrow after each answer, before he does anything: `quality·v`, turned half round about nothing, z, x or y. They add up to zero, so without the answer his qubit says nothing |
+| `fix(v, answer)` | the same half turn again, which is what Bob does when he hears the answer |
+| `fidelity(quality=1)` | how well the state that arrives matches a pure one that was sent, `(1 + quality)/2`. Measuring and telling reaches 2/3, so a pair is of use from `quality = 1/3` |
+
 ## Errors
 
 Invalid input raises (`ValueError` in Python, `RangeError` in JavaScript): a non-positive width, mass, `hbar`,
@@ -427,5 +494,5 @@ of two; a momentum past `πħ/(2dx)` in `wigner`; a negative `kappa`; hydrogen n
 `|m| ≤ l`; a `visibility` or `coherence` outside `[0, 1]`; slits wider than their separation; an object with no openings or an empty one;
 an unknown plane; `classical` pairs with `delta > 2 spread`; an `overlap`, `purity` or `reflectivity` outside its range; unknown
 `statistics`; an opening with `y0 ≥ y1`; a path of fewer than two points; a `psi` that is not square with an even side in `frames`; a negative lattice `depth`, a zero force,
-a band outside 0 to 12 or a grid with a broken period in `lattice`; `n < 1` looks in `zeno`; negative counts; `n < 1` in the square wells or `n < 0` in the oscillator; a transform on a Dirichlet grid; `series_coeff` with
+a band outside 0 to 12 or a grid with a broken period in `lattice`; `n < 1` looks in `zeno`; a negative `blur` in `hbt`; a `j` that is not a whole number of halves, or sizes past their limits in `spin`; a temperature of 0 or a negative flight or `a` in `condensate`; an arrow longer than 1, a `quality` outside `[0, 1]` or an unknown answer in `teleport`; negative counts; `n < 1` in the square wells or `n < 0` in the oscillator; a transform on a Dirichlet grid; `series_coeff` with
 `L < 2a`; `superpose` with all-zero coefficients; `T` of the finite well at `E ≤ 0`.
