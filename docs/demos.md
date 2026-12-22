@@ -55,7 +55,8 @@ const view = mount(element, "tunnelling", { params: { height: 8 }, theme: "light
 | `act(name, …)` | something the simulation can be told, such as the eraser's `measure` |
 | `destroy()` | stops everything, frees the graphics memory and empties the element |
 
-`panel(view, element)` adds the words, controls and figures the gallery shows, as plain elements with class names.
+`panel(view, element)` adds the words, controls and figures the site shows, as plain elements with class names.
+`{ heading: "h1" }` after them makes the title the page's own.
 
 ## Without a page
 
@@ -98,13 +99,17 @@ A setting that starts the simulation again is better switched than moved: `types
 
 ## Writing a demo
 
-A file in `demos/` that ends in `export default define({ … })`, and a line for it in `demos/all.js`. The gallery makes its tab,
-picture, controls, figures and notes from that. `demos/bell.js` is the pattern for a picture drawn in 2D, and
+A file in `demos/` that ends in `export default define({ … })`, and a line for it in each list in `demos/all.js`. Its card in the grid and its
+page, with its picture, controls, figures and notes, are made from that: no page is edited by hand. Then record its thumbnail with
+`node tools/thumbs.mjs --with /tmp/thumbs <name>` (the top of that file says what it needs) and commit the two files it writes. Until
+then the grid shows a still, and `tools/check_all.sh` fails. `demos/bell.js` is the pattern for a picture drawn in 2D, and
 `demos/tunnelling.js` for a surface in 3D.
 
 | Part | |
 |---|---|
-| `name`, `title` | `name` is its address, and its TeXCast component |
+| `name`, `title` | `name` is its address, `demo/<name>/`, and its TeXCast component, so it stays once it is public. `tab` is a shorter title for the row of links |
+| `line` | what it shows, in one sentence of at most 90 letters, for its card |
+| `thumb` | what its thumbnail shows, if not the first stretch of the clock: `from`, `to`, `log`, `params`, `seconds`, `hold`, `fade`, `width`, as `tools/thumbs.mjs` has them |
 | `params` | `range(label, [min, max, step], value, more)` and `choice(label, [[value, words], …], value, more)` |
 | `clock` | `unit`; `pace(params, run)`, units a second; `step`, for one press of a step key; if it ends, `end` and the `rest` in seconds before it starts over; and for slow ones, `most`, the longest stretch to work out between two frames (with `whole`, whole units go at once and `most` is for the rest) |
 | `simulate(params, { random })` | returns the simulation |
@@ -114,7 +119,8 @@ picture, controls, figures and notes from that. `demos/bell.js` is the pattern f
 | `still`, `print` | the time to show when it does not play, and in a PDF if another suits that better |
 | `words`, `notes` | paragraphs, `STORY` among them for `tell().story`; and `[title, text]` pairs |
 | `presets`, `buttons`, `again` | `{ words: settings }`; `[{ label, act }]` or `[{ label, hold, release }]`; what "Start again" says and does |
-| `scrub`, `bare`, `shape`, `heavy` | a slider for the time; no buttons on the picture; `"tall"`; run it in a worker |
+| `scrub`, `bare`, `shape`, `heavy` | a slider for the time; no buttons on the picture; a stage that is `"tall"`, or `"full"` for the whole window; run it in a worker |
+| `tools(view, element)` | for a demo that is worked in: puts controls of its own, which settings and buttons cannot be, into an element between its picture and the panel. Only the site calls it |
 
 A picture is `canvas(draw, more)` for 2D, `surface(scene, more)` for a landscape or `cloud(scene, slice, more)` for a fog, from
 `kit/pictures.js`. `more` can have `label` (for screen readers), `home(aspect)` (where a 3D one is seen from), `spin` (radians a
