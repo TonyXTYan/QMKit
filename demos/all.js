@@ -11,19 +11,23 @@ import eraser from "./eraser.js";
 import galton from "./galton.js";
 import ghost from "./ghost.js";
 import golf from "./golf.js";
+import grover from "./grover.js";
 import hongOuMandel from "./hong-ou-mandel.js";
 import hydrogen from "./hydrogen.js";
+import ionGate from "./ion-gate.js";
 import pathIntegral from "./path-integral.js";
 import referenceFrames from "./reference-frames.js";
-import { aharonovBohm, doubleSlit } from "./slits.js";
 import sandbox from "./sandbox.js";
 import sculptor from "./sculptor.js";
+import shor from "./shor.js";
+import { aharonovBohm, doubleSlit } from "./slits.js";
 import tunnelling from "./tunnelling.js";
 import zeno from "./zeno.js";
 
 export const demos = [
   tunnelling, doubleSlit, pathIntegral, aharonovBohm, carpet, blochOscillations, cat, hydrogen,
   bloch, zeno, bell, eraser, ghost, hongOuMandel, referenceFrames,
+  grover, shor, ionGate,
   sandbox, bowling, golf, galton, sculptor, catchElectron,
 ];
 export const find = (name) => demos.find((demo) => demo.name === name);

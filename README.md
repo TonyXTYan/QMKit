@@ -4,7 +4,7 @@ Shared quantum mechanics core library.
 The design is in [`docs/design.md`](docs/design.md) and the API every track implements is in [`spec/api.md`](spec/api.md).
 Units, the 1D grid, the 1D teaching toolkit, 2D wavepacket evolution with a vector potential, phase space, hydrogen, a
 driven qubit, a Bell test, a quantum eraser, ghost imaging, paths, two-photon interference, quantum reference frames, a lattice
-under a force and the quantum Zeno effect are built twice, so the two tracks can be compared:
+under a force, Grover's search, Shor's algorithm, a trapped-ion gate and the quantum Zeno effect are built twice, so the two tracks can be compared:
 
 | Path | What |
 |---|---|
@@ -15,7 +15,7 @@ under a force and the quantum Zeno effect are built twice, so the two tracks can
 | `rust/qmkit-core/` | Rust track core |
 | `rust/qmkit-wasm/` | the core compiled to WebAssembly, with its loader `js/qmkit_wasm.js` |
 | `rust/qmkit-py/` | the core as the Python module `qmkit_rs`, built with maturin |
-| `demos/` | a gallery that runs on `js/qmkit.js`: tunnelling, a double slit, Aharonov–Bohm, a quantum carpet, a cat state, hydrogen, the Bloch sphere, a Bell test, a quantum eraser, ghost imaging, the path integral, Hong–Ou–Mandel, quantum reference frames, Bloch oscillations and the quantum Zeno effect; and six to play with: a wavefunction sandbox, bowling, mini golf, a Galton board, an orbital sculptor and catch the electron |
+| `demos/` | a gallery that runs on `js/qmkit.js`: tunnelling, a double slit, Aharonov–Bohm, a quantum carpet, a cat state, hydrogen, the Bloch sphere, a Bell test, a quantum eraser, ghost imaging, the path integral, Hong–Ou–Mandel, quantum reference frames, Bloch oscillations, the quantum Zeno effect, Grover's search, Shor's algorithm and a trapped-ion gate; and six to play with: a wavefunction sandbox, bowling, mini golf, a Galton board, an orbital sculptor and catch the electron |
 | `demos/kit/` | what runs and draws them, on the site or in another project |
 | `dist/` | the same as plain scripts for other projects: `qmkit-demos.js` and `qmkit.js`, written by `tools/bundle.mjs` |
 | `examples/texcast/` | three demos on TeXCast slides |
