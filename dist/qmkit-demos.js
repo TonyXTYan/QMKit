@@ -5880,9 +5880,10 @@ function topple({ standing, first, at, heading, speed }, { trace = false, every 
   const path = [];
   const note = () => path.push(bodies.map(({ x, y }) => [x, y]));
   const steps = Math.round(time / dt);
+  let over = false; // nothing moves fast enough any more to knock anything down, whether or not the picture still follows it
   for (let s = 0; s <= steps; s++) {
     let moving = false;
-    for (let i = 0; i < bodies.length; i++) {
+    for (let i = 0; i < bodies.length && !over; i++) {
       const a = bodies[i];
       for (let j = i + 1; j < bodies.length; j++) {
         const b = bodies[j];
@@ -5919,7 +5920,8 @@ function topple({ standing, first, at, heading, speed }, { trace = false, every 
       it.y += it.vy * dt;
       moving ||= it.x < 12 && Math.abs(it.y) < 8 && Math.hypot(it.vx, it.vy) > 0.3;
     });
-    if (!moving && !trace) break;
+    over ||= !moving;
+    if (over && !trace) break;
   }
   return trace ? { down, path, step: every * dt, order: standing } : { down };
 }
@@ -6004,12 +6006,12 @@ const normal = (random) => Math.sqrt(-2 * Math.log(1 - random())) * Math.cos(2 *
 
 class Table {
   #stepper = null;
+  #version = null;
   constructor({ n, length, edge = 3.5, dt }) {
     this.grid = qm.Grid2D.periodic({ n, length });
     this.dt = dt;
     this.mask = edge ? qm.evolve2d.absorbingMask({ grid: this.grid, width: edge }) : null;
     this.V = new Float64Array(this.grid.size);
-    this.version = 0; // counts changes of the ground
     this.changed();
     this.empty();
     const { nx, ny, dx, dy } = this.grid;
@@ -6021,9 +6023,18 @@ class Table {
     const { grid: { x, y }, crop: { i0, i1, j0, j1 } } = this;
     return { x0: x[i0], x1: x[i1 - 1], y0: y[j0], y1: y[j1 - 1] };
   }
+  /** A number that goes with what is in V: another table with the same ground has the same one, and any other ground another. */
+  get version() {
+    if (this.#version === null) {
+      let h = 2166136261;
+      for (const v of new Uint32Array(Float32Array.from(this.V).buffer)) h = Math.imul(h ^ v ^ (v >>> 15), 16777619);
+      this.#version = h >>> 0;
+    }
+    return this.#version;
+  }
   /** Say so after writing to V. */
   changed() {
-    this.version++;
+    this.#version = null;
     this.#stepper = null;
   }
   empty() {
@@ -7024,7 +7035,7 @@ function relief(V, grid, crop, turned, tallest) {
 
 /**
  * Draws `data` (re, im pairs on `grid`) over the ground `V` at the place `on`, which `lay` made. `crop` is the part of the grid that
- * shows, as { i0, i1, j0, j1 }; `tallest` the height of ground that counts as high; `version` changes when V does.
+ * shows, as { i0, i1, j0, j1 }; `tallest` the height of ground that counts as high; `version` goes with what is in V.
  */
 function table(c, { grid, data, V, version, crop, on, theme, keep, gain = 3, tallest = 20 }) {
   const { turned } = on;
@@ -8634,7 +8645,7 @@ class Golf {
 
 // --- hands and picture --------------------------------------------------------------------------------------------------------------
 /** The ball is putted towards the pointer: the further away, the harder. */
-const from = ({ show, ball }, { hole }) => (show ? holeOf(hole).tee : ball);
+const from = ({ show, phase, ball }, { hole }) => (show || phase === "in" ? holeOf(hole).tee : ball);
 const ready = ({ show, phase }) => show || phase !== "roll";
 const hand = {
   down(p, state, view) {

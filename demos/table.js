@@ -20,12 +20,12 @@ export const normal = (random) => Math.sqrt(-2 * Math.log(1 - random())) * Math.
 
 export class Table {
   #stepper = null;
+  #version = null;
   constructor({ n, length, edge = 3.5, dt }) {
     this.grid = qm.Grid2D.periodic({ n, length });
     this.dt = dt;
     this.mask = edge ? qm.evolve2d.absorbingMask({ grid: this.grid, width: edge }) : null;
     this.V = new Float64Array(this.grid.size);
-    this.version = 0; // counts changes of the ground
     this.changed();
     this.empty();
     const { nx, ny, dx, dy } = this.grid;
@@ -37,9 +37,18 @@ export class Table {
     const { grid: { x, y }, crop: { i0, i1, j0, j1 } } = this;
     return { x0: x[i0], x1: x[i1 - 1], y0: y[j0], y1: y[j1 - 1] };
   }
+  /** A number that goes with what is in V: another table with the same ground has the same one, and any other ground another. */
+  get version() {
+    if (this.#version === null) {
+      let h = 2166136261;
+      for (const v of new Uint32Array(Float32Array.from(this.V).buffer)) h = Math.imul(h ^ v ^ (v >>> 15), 16777619);
+      this.#version = h >>> 0;
+    }
+    return this.#version;
+  }
   /** Say so after writing to V. */
   changed() {
-    this.version++;
+    this.#version = null;
     this.#stepper = null;
   }
   empty() {

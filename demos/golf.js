@@ -180,7 +180,7 @@ export class Golf {
 
 // --- hands and picture --------------------------------------------------------------------------------------------------------------
 /** The ball is putted towards the pointer: the further away, the harder. */
-const from = ({ show, ball }, { hole }) => (show ? holeOf(hole).tee : ball);
+const from = ({ show, phase, ball }, { hole }) => (show || phase === "in" ? holeOf(hole).tee : ball);
 const ready = ({ show, phase }) => show || phase !== "roll";
 const hand = {
   down(p, state, view) {

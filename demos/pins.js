@@ -28,9 +28,10 @@ export function topple({ standing, first, at, heading, speed }, { trace = false,
   const path = [];
   const note = () => path.push(bodies.map(({ x, y }) => [x, y]));
   const steps = Math.round(time / dt);
+  let over = false; // nothing moves fast enough any more to knock anything down, whether or not the picture still follows it
   for (let s = 0; s <= steps; s++) {
     let moving = false;
-    for (let i = 0; i < bodies.length; i++) {
+    for (let i = 0; i < bodies.length && !over; i++) {
       const a = bodies[i];
       for (let j = i + 1; j < bodies.length; j++) {
         const b = bodies[j];
@@ -67,7 +68,8 @@ export function topple({ standing, first, at, heading, speed }, { trace = false,
       it.y += it.vy * dt;
       moving ||= it.x < 12 && Math.abs(it.y) < 8 && Math.hypot(it.vx, it.vy) > 0.3;
     });
-    if (!moving && !trace) break;
+    over ||= !moving;
+    if (over && !trace) break;
   }
   return trace ? { down, path, step: every * dt, order: standing } : { down };
 }

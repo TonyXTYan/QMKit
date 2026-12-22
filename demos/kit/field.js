@@ -72,7 +72,7 @@ function relief(V, grid, crop, turned, tallest) {
 
 /**
  * Draws `data` (re, im pairs on `grid`) over the ground `V` at the place `on`, which `lay` made. `crop` is the part of the grid that
- * shows, as { i0, i1, j0, j1 }; `tallest` the height of ground that counts as high; `version` changes when V does.
+ * shows, as { i0, i1, j0, j1 }; `tallest` the height of ground that counts as high; `version` goes with what is in V.
  */
 export function table(c, { grid, data, V, version, crop, on, theme, keep, gain = 3, tallest = 20 }) {
   const { turned } = on;

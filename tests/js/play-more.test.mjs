@@ -374,7 +374,7 @@ const shown = async (n = 3) => {
   await pass(n);
 };
 const spot = ([clientX, clientY], more = {}) => ({ clientX, clientY, pointerId: 1, pointerType: "mouse", button: 0, ...more });
-const over = (view) => lay(view.shown.frame.extent, { w: 300, h: 200, room: 50, head: 50 });
+const over = (view) => lay(view.shown.frame.extent, { w: 300, h: 200, room: 50, head: 0 }); // neither has a row of tools
 const button = (text) => $("a").querySelectorAll("button").find((b) => b.textContent === text);
 test("on the green a pull putts from the ball, and the keys do too", async () => {
   const view = mount($("a"), "golf", { seed: 2, buttons: true, play: false });
@@ -397,6 +397,25 @@ test("on the green a pull putts from the ball, and the keys do too", async () =>
   for (const key of ["ArrowRight", "ArrowRight", "ArrowUp", "Enter"]) assert.ok(canvas.fire("keydown", { key }).stopped, key);
   await view.settled();
   assert.equal(view.readings.strokes, 1);
+  view.destroy();
+});
+test("a new hole shows its own ground, and after a hole the line starts from the tee again", async () => {
+  const view = mount($("a"), "golf", { seed: 2, buttons: true, play: false });
+  await shown();
+  const { canvas, keep } = view.main;
+  const first = keep.shade;
+  view.set({ hole: 2 });
+  await shown();
+  assert.notEqual(keep.shade, first);
+  // In the cup from a place on the way, then a tap on the tee: the ball stands still there.
+  const { frame } = view.shown;
+  Object.assign(frame, { show: false, phase: "in", ball: [-6, 1], event: { kind: "in", chance: 0.5 } });
+  const { tee } = HOLES[1];
+  canvas.fire("pointerdown", spot(over(view).put(...tee)));
+  assert.deepEqual(keep.draft.from, tee);
+  canvas.fire("pointerup", spot(over(view).put(...tee)));
+  await view.settled();
+  assert.equal(view.readings.strokes, 0, "a tap is no putt");
   view.destroy();
 });
 test("a press starts the chase, the trap follows, and a second press squeezes", async () => {

@@ -304,6 +304,27 @@ test("warm-up balls do not count, a game waits for each ball, and pins that fell
   assert.ok(it.balls[1] <= 10 - first);
   assert.equal(it.standing.length, 10);
 });
+test("following the pins for the picture changes nothing about which fall, or when", () => {
+  for (let first = 0; first < 10; first++) {
+    for (let k = 0; k < 48; k++) {
+      const at = (2 * Math.PI * (k + 0.5)) / 48;
+      for (const lean of [0, 0.5, -0.9]) {
+        const throwing = { standing: ALL, first, at, heading: at + Math.PI + lean, speed: 5 };
+        assert.deepEqual(topple(throwing, { trace: true }).down, topple(throwing).down, `${first}, ${k}, ${lean}`);
+      }
+    }
+  }
+});
+test("two tables have the same version only if their grounds are the same", () => {
+  const [a, b] = [table(), table()];
+  assert.equal(a.version, b.version);
+  a.shape((x) => (Math.abs(x) < 1 ? 5 : 0));
+  b.shape((x, y) => (Math.abs(y) < 1 ? 5 : 0));
+  assert.notEqual(a.version, b.version);
+  const was = a.version;
+  a.stroke({ from: [5, 5], to: [6, 5], radius: 1, height: 8 });
+  assert.notEqual(a.version, was);
+});
 test("a game ends after its tenth frame, and the next ball starts another", () => {
   const it = game({ speed: 8 });
   it.bowl();
