@@ -78,6 +78,30 @@ def evaluate(qm, func, p):
             return qm.superpose(qm.wells.infinite(p["L"]), p["coeffs"]).delta_energy
         case "superpose.mean_x":
             return qm.superpose(qm.wells.infinite(p["L"]), p["coeffs"]).mean_x(p["t"])
+        case "cat.wigner" | "cat.density" | "cat.mean_n" | "cat.purity":
+            c = qm.phase_space.cat(complex(*p["alpha"]), p["phase"], p["kappa"], p["omega"], p["m"], p["hbar"])
+            if func == "cat.wigner":
+                return c.wigner([p["x"]], [p["p"]], p["t"])[0, 0]
+            return c.density(p["x"], p["t"]) if func == "cat.density" else getattr(c, func[4:])(p["t"])
+        case "hydrogen.energy" | "hydrogen.mean_r" | "hydrogen.radial":
+            h = qm.hydrogen(p["Z"], p["m"], p["k"], p["hbar"])
+            return getattr(h, func[9:])(*(p[key] for key in ("n", "l", "r") if key in p))
+        case "hydrogen.polar":
+            return qm.hydrogen().polar(p["l"], p["m"], p["u"])
+        case "hydrogen.x_matrix" | "hydrogen.z_matrix":
+            v = qm.hydrogen().position_matrix(p["s1"], p["s2"])["xyz".index(func[9])]
+            assert v.imag == 0
+            return v.real
+        case "qubit.rabi":
+            return qm.qubit.rabi(p["omega"], p["delta"], p["t"])
+        case "qubit.ramsey":
+            return qm.qubit.ramsey(p["omega"], p["delta"], p["wait"])
+        case "qubit.rotate":
+            return qm.qubit.rotate(p["v"], p["omega"], p["delta"], p["phase"], p["t"])["xyz".index(p["axis"])]
+        case "bell.pp":
+            return qm.bell.probabilities(p["a"], p["b"], p["visibility"])["pp"]
+        case "bell.local_correlation":
+            return qm.bell.local_correlation(p["a"], p["b"])
     raise KeyError(func)
 
 
@@ -91,5 +115,6 @@ def test_oracle(qm, row):
 
 def test_every_function_is_covered():
     assert {r["func"].split(".")[0] for r in ROWS} >= {"infinite", "finite", "barrier", "well", "step", "piecewise",
-                                                        "gaussian", "box", "superpose", "units"}
+                                                        "gaussian", "box", "superpose", "units", "cat",
+                                                        "hydrogen", "qubit", "bell"}
     assert not math.isnan(len(ROWS))

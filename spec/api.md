@@ -1,8 +1,8 @@
-# QMKit API: 1D teaching toolkit and 2D evolution
+# QMKit API: 1D teaching toolkit, 2D evolution, and the demo physics
 
 Status: contract for step 1 of the order of work in [`docs/design.md`](../docs/design.md), narrowed to what the
-interactive course needs in its first six weeks, plus one particle on a 2D grid (`Grid2D`, `evolve2d`), added for the
-demo gallery. Nothing here comes from the halo simulations yet: N-D grids, `System`, `Hamiltonian`, Bragg potentials and
+interactive course needs in its first six weeks, plus what the demo gallery needs: one particle on a 2D grid (`Grid2D`,
+`evolve2d`, with a vector potential), `phase_space`, `hydrogen`, `qubit` and `bell`. Nothing here comes from the halo simulations yet: N-D grids, `System`, `Hamiltonian`, Bragg potentials and
 the lab-atom unit system wait for step 2.
 
 Every implementation (Python `qmkit`, JavaScript `qmkit.js`, Rust through `qmkit_rs` and the wasm build) exposes
@@ -14,7 +14,8 @@ transforms, geometries) are in [`conventions.md`](conventions.md).
 One name per concept, spelled in each language's style: `snake_case` in Python and Rust, `camelCase` in
 JavaScript. So `mean_energy` in Python is `meanEnergy` in JavaScript. Module paths are the same everywhere:
 `qm.wells.infinite(...)` in both. Keyword arguments in Python become one options object in JavaScript:
-`qm.wells.infinite(L=1, m=1)` is `qm.wells.infinite({ L: 1, m: 1 })`.
+`qm.wells.infinite(L=1, m=1)` is `qm.wells.infinite({ L: 1, m: 1 })`. The `qubit` functions take the state first and then one
+options object, `rotate(v, { omega, delta, phase, t })`; the angles of the `bell` functions stay positional.
 
 Every physics constructor takes `m` and `hbar`, both defaulting to 1. Nothing reads a global unit system: pass
 `m=u.m_e, hbar=u.hbar` from one of the unit systems.
@@ -194,17 +195,89 @@ On a Dirichlet grid, with `V` sampled on `grid.x`:
 
 ## `evolve2d`
 
-* `evolve2d.split_step(grid, V, dt, m=1, hbar=1, mask=None)`: the same Strang splitting on a `Grid2D`, with `V` and
-  `mask` sampled on the grid. Both axes need a power-of-two number of points.
+* `evolve2d.split_step(grid, V, dt, m=1, hbar=1, mask=None, A=None)`: the same Strang splitting on a `Grid2D`, with `V`
+  and `mask` sampled on the grid. Both axes need a power-of-two number of points.
+* `A`, if given, is a pair of real arrays on the grid, the vector potential times the charge (`qA`, a momentum), and the
+  Hamiltonian is `(p − A)²/2m + V`. The two components of the kinetic energy no longer commute, so each step is
+  `V/2, x/2, y, x/2, V/2`. Along one axis `A` is a pure gauge, so each of those factors is exact, and the step is unitary
+  and gauge covariant. The phase between neighbouring points is the fourth-order rule
+  `∫A dx ≈ dx (13(A_j + A_{j+1}) − A_{j−1} − A_{j+2})/24`.
+* `evolve2d.flux_tube(grid, flux, radius, center=0, hbar=1)`: such a pair for a straight tube of uniform field through
+  `center`, in the symmetric gauge: `|A| = ħ·flux/r` outside `radius` and `ħ·flux·r/radius²` inside, running
+  anticlockwise. `flux` is in units of `h/q`. Outside the tube the field is zero and `A = ħ·flux·∇θ`, so a wave packet
+  that starts in a region without the tube is the free one times `e^{i·flux·θ}`.
 * `step(psi, steps=1, absorbed=None)` returns the evolved state. `absorbed`, if given, is a real array on the grid that
   gains `|ψ|²(1 − mask²)` at every step: the density the mask removed, and where. So `norm² + ∫absorbed dA` stays at its
   starting value to round-off, and an absorbing layer works as a detector: `absorbed·dA` is the probability of a click in
   each cell.
 * `evolve2d.absorbing_mask(grid, width)`: the product of the 1D masks of the two axes; `width` is a pair or one number.
 
+## `phase_space`
+
+* `phase_space.wigner(psi, grid, p, hbar=1)`: `W(x, p) = (1/πħ) ∫ ψ*(x+y) ψ(x−y) e^{2ipy/ħ} dy` of a wavefunction on a
+  periodic grid, at every grid point and every momentum in the array `p`: shape `(n, len(p))` in Python, flat with element
+  `i·len(p) + j` in JavaScript. ψ counts as zero outside the grid. The sum over `y = s·dx` repeats in `p` with period
+  `πħ/dx`, so `|p|` must not exceed `πħ/(2dx)`.
+* `phase_space.cat(alpha, phase=0, kappa=0, omega=1, m=1, hbar=1)`: the oscillator state
+  `N(|α⟩ + e^{iφ}|−α⟩)`, then left to lose energy into a bath at zero temperature, by the master equation
+  `ρ̇ = −iω[a†a, ρ] + κ(aρa† − ½{a†a, ρ})`. `alpha` is real or complex, with `α = (x/x₀ + i x₀p/ħ)/√2` and `x₀ = √(ħ/mω)`.
+  Everything is a closed form:
+
+| Member | Value |
+|---|---|
+| `x0` | `√(ħ/(mω))` |
+| `amplitude(t)` | `β = α e^{−iωt − κt/2}` |
+| `coherence(t)` | `f = exp(−2|α|²(1 − e^{−κt}))`: what is left of the interference between the two parts |
+| `wigner(x, p, t=0)` | `W` on the points `(x_i, p_j)`, laid out as above: `N²/πħ` times the Gaussians `e^{−|ζ∓√2β|²}` and `2f e^{−|ζ|²} cos(φ + 2(ηξ₀ − ξη₀))`, with `ζ = ξ + iη = x/x₀ + i x₀p/ħ` and `ξ₀ + iη₀ = √2β` |
+| `density(x, t=0)` | `∫W dp` |
+| `mean_n(t)` | `⟨a†a⟩ = e^{−κt}|α|²(1 − c cos φ)/(1 + c cos φ)`, `c = e^{−2|α|²}` |
+| `purity(t)` | `Tr ρ²` |
+
+## `hydrogen`
+
+`hydrogen(Z=1, m=1, k=1, hbar=1)`: one electron and a fixed point charge, `V = −Zk/r`, with `k = e²/4πε₀`. The defaults are
+atomic units: lengths in Bohr radii, energies in hartrees.
+
+| Member | Value |
+|---|---|
+| `a` | `ħ²/(mkZ)` |
+| `energy(n)` | `−mk²Z²/(2ħ²n²)` |
+| `radial(n, l, r)` | `R_nl(r)`, positive near the origin, with `∫R²r²dr = 1` |
+| `polar(l, m, u)` | the part of `Y_lm` that depends on `u = cos θ`, normalisation and Condon–Shortley sign included, so `Y_lm = polar(l, m, cos θ) e^{imφ}` |
+| `psi(state, x, y, z)` | `R_nl Y_lm` for `state = [n, l, m]` at points given by three numbers or three arrays of one shape |
+| `mean_r(n, l)` | `a(3n² − l(l+1))/2` |
+| `r_matrix(n1, l1, n2, l2)` | `∫ R₁ r³ R₂ dr`, by the trapezoid rule in `ln r`, which converges exponentially |
+| `position_matrix(s1, s2)` | `⟨s1|(x, y, z)|s2⟩`, three complex numbers |
+
+## `qubit`
+
+A spin-½ or any two-level system in the frame that turns with the drive, without decoherence:
+`H = (ħ/2)(Δσ_z + Ω(cos φ σ_x + sin φ σ_y))`. State 0 is the north pole of the Bloch sphere.
+
+| Function | Value |
+|---|---|
+| `bloch(c0, c1)` | the Bloch vector `(x, y, z)` of a state, normalised first |
+| `rotate(v, omega, delta, phase, t)` | `v` after a time `t`: an exact turn about `(Ω cos φ, Ω sin φ, Δ)` |
+| `p1(v)` | the probability of state 1, `(1 − z)/2` |
+| `rabi(omega, delta, t)` | `p1` from state 0: `Ω²/W² sin²(Wt/2)`, `W = √(Ω² + Δ²)` |
+| `ramsey(omega, delta, wait)` | `p1` from state 0 after two pulses of length `τ = π/(2Ω)` about x, `wait` apart: `(4Ω²/W²) sin²(Wτ/2) [cos(Δ·wait/2) cos(Wτ/2) − (Δ/W) sin(Δ·wait/2) sin(Wτ/2)]²` |
+
+## `bell`
+
+Two spins in the singlet state, measured along directions at angles `a` and `b` in one plane. Outcomes are ±1.
+
+| Function | Value |
+|---|---|
+| `probabilities(a, b, visibility=1)` | `{pp, pm, mp, mm}`: `(1 ± E)/4`, for the singlet mixed with a share `1 − visibility` of white noise |
+| `correlation(a, b, visibility=1)` | `E = −visibility·cos(a − b)` |
+| `local_correlation(a, b)` | `−1 + 2θ/π`, `θ` in `[0, π]` the angle between the settings: the local model in which each pair shares a random direction in the plane and each side reports which half it lies in, with opposite signs |
+| `chsh(E)` | `|E₀ − E₁ + E₂ + E₃|` for the correlations at `(a, b), (a, b′), (a′, b), (a′, b′)` |
+| `estimate(counts)` | from four rows of counts `[pp, pm, mp, mm]` in that order: `{E, sigma_E, S, sigma_S}`. `E` is `(same − different)/N`, 0 where nothing was counted. `sigma_E` is the posterior spread under a uniform prior, `√((1 − Ẽ²)/(N + 3))` with `Ẽ = (same − different)/(N + 2)`, which stays honest for few counts; the four add in quadrature to `sigma_S` |
+
 ## Errors
 
 Invalid input raises (`ValueError` in Python, `RangeError` in JavaScript): a non-positive width, mass, `hbar`,
 `omega` or `V0`; an empty interval in `coverage`; an array of the wrong shape; a 2D split-step whose axes are not powers
-of two; `n < 1` in the square wells or `n < 0` in the oscillator; a transform on a Dirichlet grid; `series_coeff` with
+of two; a momentum past `πħ/(2dx)` in `wigner`; a negative `kappa`; hydrogen numbers outside `n ≥ 1`, `0 ≤ l < n`,
+`|m| ≤ l`; a `visibility` outside `[0, 1]`; negative counts; `n < 1` in the square wells or `n < 0` in the oscillator; a transform on a Dirichlet grid; `series_coeff` with
 `L < 2a`; `superpose` with all-zero coefficients; `T` of the finite well at `E ≤ 0`.

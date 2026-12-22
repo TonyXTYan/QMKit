@@ -80,6 +80,25 @@ function evaluate(qm, func, p) {
     case "well.T": return qm.scatter.well({ V0: p.V0, a: p.a }).T(p.E);
     case "step.T": return qm.scatter.step({ V0: p.V0 }).T(p.E);
     case "piecewise.T": return qm.scatter.piecewise({ edges: p.edges, V: p.V }).solve(p.E).T;
+    case "cat.wigner":
+    case "cat.density":
+    case "cat.mean_n":
+    case "cat.purity": {
+      const c = qm.phaseSpace.cat({ alpha: p.alpha, phase: p.phase, kappa: p.kappa, omega: p.omega, ...mh });
+      if (func === "cat.wigner") return c.wigner([p.x], [p.p], p.t)[0];
+      return func === "cat.density" ? c.density(p.x, p.t) : c[func === "cat.mean_n" ? "meanN" : "purity"](p.t);
+    }
+    case "hydrogen.energy": return qm.hydrogen({ Z: p.Z, k: p.k, ...mh }).energy(p.n);
+    case "hydrogen.mean_r": return qm.hydrogen({ Z: p.Z, k: p.k, ...mh }).meanR(p.n, p.l);
+    case "hydrogen.radial": return qm.hydrogen({ Z: p.Z, k: p.k, ...mh }).radial(p.n, p.l, p.r);
+    case "hydrogen.polar": return qm.hydrogen().polar(p.l, p.m, p.u);
+    case "hydrogen.x_matrix": return qm.hydrogen().positionMatrix(p.s1, p.s2)[0].re;
+    case "hydrogen.z_matrix": return qm.hydrogen().positionMatrix(p.s1, p.s2)[2].re;
+    case "qubit.rabi": return qm.qubit.rabi(p);
+    case "qubit.ramsey": return qm.qubit.ramsey(p);
+    case "qubit.rotate": return qm.qubit.rotate(p.v, p)["xyz".indexOf(p.axis)];
+    case "bell.pp": return qm.bell.probabilities(p.a, p.b, p.visibility).pp;
+    case "bell.local_correlation": return qm.bell.localCorrelation(p.a, p.b);
     case "gaussian.sigma": return qm.packets.freeGaussian({ sigma0: p.sigma0, ...mh }).sigma(p.t);
     case "gaussian.psi_re":
     case "gaussian.psi_im": {
@@ -387,6 +406,96 @@ for (const name of wanted) {
     assert.ok(ratio > 3.5 && ratio < 4.6, `Strang order: ratio ${ratio}`);
   });
 
+  test(`${name}: cyclotron motion in a uniform field`, () => {
+    const g = qm.Grid2D.periodic({ n: [128, 64], length: [32, 20] });
+    const [B, m, v] = [1.5, 1.2, 2];
+    const A = [new Float64Array(g.size), new Float64Array(g.size)];
+    for (let i = 0, q = 0; i < g.nx; i++) for (let j = 0; j < g.ny; j++, q++) [A[0][q], A[1][q]] = [(-B * g.y[j]) / 2, (B * g.x[i]) / 2];
+    const V = new Float64Array(g.size);
+    const psi0 = packet2d(g, 0, [0.8, 0, m * v], [0.8, 0, 0]);
+    const s = qm.evolve2d.splitStep({ grid: g, V, dt: 0.01, m, A });
+    const psi = s.step(s.step(psi0, 60), 60);
+    const at = g.moments(psi);
+    const w = B / m;
+    assert.ok(Math.abs(at.meanX - (v / w) * Math.sin(1.2 * w)) < 1e-4);
+    assert.ok(Math.abs(at.meanY + (v / w) * (1 - Math.cos(1.2 * w))) < 1e-4);
+    assert.ok(maxAbsDiff(qm.evolve2d.splitStep({ grid: g, V, dt: -0.01, m, A }).step(psi, 120), psi0) < 1e-11);
+    const free = qm.evolve2d.splitStep({ grid: g, V, dt: 0.01, m }).step(psi0, 30);
+    assert.ok(maxAbsDiff(qm.evolve2d.splitStep({ grid: g, V, dt: 0.01, m, A: [V, V] }).step(psi0, 30), free) < 1e-12);
+    assert.throws(() => qm.evolve2d.splitStep({ grid: g, V, dt: 0.01, A: [V] }), RangeError);
+    assert.throws(() => qm.evolve2d.splitStep({ grid: g, V, dt: 0.01, A: [V, V.slice(1)] }), RangeError);
+  });
+
+  test(`${name}: half a flux quantum behind a shield darkens the axis, and a whole one changes nothing`, () => {
+    const g = qm.Grid2D.periodic({ n: 128, length: [32, 30] });
+    const V = new Float64Array(g.size);
+    const turn = new Float64Array(g.size);
+    for (let i = 0, q = 0; i < 128; i++) {
+      for (let j = 0; j < 128; j++, q++) {
+        const [x, y] = [g.x[i], g.y[j]];
+        V[q] = 60 / (1 + Math.exp((Math.hypot(x, y) - 2) / 0.3));
+        turn[q] = ((Math.atan2(y, x) + 2 * Math.PI) % (2 * Math.PI)) - Math.PI;
+      }
+    }
+    const packet = packet2d(g, 0, [1.2, -5, 3], [2.2, 0, 0]);
+    const mask = qm.evolve2d.absorbingMask({ grid: g, width: 4 });
+    const dens = [0, 0.5, 1].map((flux) => {
+      const A = qm.evolve2d.fluxTube({ grid: g, flux, radius: 0.6 });
+      const [c, s] = [turn.map((a) => Math.cos(flux * a)), turn.map((a) => Math.sin(flux * a))];
+      const psi = { re: packet.re.map((r, q) => r * c[q] - packet.im[q] * s[q]), im: packet.re.map((r, q) => r * s[q] + packet.im[q] * c[q]) };
+      const out = qm.evolve2d.splitStep({ grid: g, V, dt: 0.02, mask, A }).step(psi, 175);
+      return out.re.map((r, q) => r * r + out.im[q] ** 2);
+    });
+    const peak = Math.max(...dens[0]);
+    dens[2].forEach((v, q) => assert.ok(Math.abs(v - dens[0][q]) < 4e-3 * peak));
+    const axis = (d) => g.x.reduce((sum, x, i) => sum + (x > 3 && x < 9 ? d[i * 128 + 64] : 0), 0);
+    assert.ok(axis(dens[1]) < 1e-3 * axis(dens[0]));
+    assert.throws(() => qm.evolve2d.fluxTube({ grid: g, flux: 1, radius: 0 }), RangeError);
+  });
+
+  test(`${name}: phase space, hydrogen, the qubit and the Bell test`, () => {
+    const g = qm.Grid.periodic({ n: 256, length: 24 });
+    const c = qm.phaseSpace.cat({ alpha: { re: 1.5, im: -0.6 }, phase: 0.8 });
+    const [a0, b0] = [1.5 * Math.SQRT2, -0.6 * Math.SQRT2];
+    const parts = Array.from(g.x, (x) => {
+      const [u, v] = [Math.exp(-((x - a0) ** 2) / 2), Math.exp(-((x + a0) ** 2) / 2)];
+      return [u * Math.cos(b0 * x) + v * Math.cos(0.8 - b0 * x), u * Math.sin(b0 * x) + v * Math.sin(0.8 - b0 * x)];
+    });
+    const psi = g.normalize({ re: Float64Array.from(parts, (z) => z[0]), im: Float64Array.from(parts, (z) => z[1]) });
+    const p = Float64Array.from({ length: 41 }, (_, j) => (j - 20) / 4);
+    const W = qm.phaseSpace.wigner({ psi, grid: g, p });
+    c.wigner(g.x, p).forEach((v, q) => assert.ok(Math.abs(v - W[q]) < 1e-10));
+    c.density(g.x).forEach((v, i) => assert.ok(Math.abs(v - psi.re[i] ** 2 - psi.im[i] ** 2) < 1e-10));
+    assert.throws(() => qm.phaseSpace.cat({ alpha: 0, phase: Math.PI }), RangeError);
+    assert.throws(() => qm.phaseSpace.wigner({ psi, grid: g, p: [99] }), RangeError);
+
+    const h = qm.hydrogen();
+    const at = h.psi([3, 2, -1], [0.5], [-1.1], [2]);
+    const r = Math.hypot(0.5, 1.1, 2);
+    const size = h.radial(3, 2, r) * h.polar(2, -1, 2 / r);
+    assert.ok(Math.abs(at.re[0] - size * Math.cos(Math.atan2(-1.1, 0.5))) < 1e-15 && Math.abs(at.im[0] + size * Math.sin(Math.atan2(-1.1, 0.5))) < 1e-15);
+    assert.ok(close(h.positionMatrix([2, 1, 0], [1, 0, 0])[2].re, (128 * Math.SQRT2) / 243, 1e-12));
+    assert.throws(() => h.radial(2, 2, 1), RangeError);
+    assert.throws(() => h.psi([1, 0, 1], 0, 0, 0), RangeError);
+
+    const north = [0, 0, 1];
+    const pulse = { omega: 2, delta: 0.7, t: Math.PI / 4 };
+    const twice = qm.qubit.rotate(qm.qubit.rotate(qm.qubit.rotate(north, pulse), { delta: 0.7, t: 3 }), pulse);
+    assert.ok(Math.abs(qm.qubit.p1(twice) - qm.qubit.ramsey({ omega: 2, delta: 0.7, wait: 3 })) < 1e-13);
+    assert.ok(Math.abs(qm.qubit.p1(qm.qubit.rotate(north, pulse)) - qm.qubit.rabi(pulse)) < 1e-13);
+    assert.deepEqual(Array.from(qm.qubit.bloch(1, { re: 0, im: 1 })), [0, 1, 0]);
+
+    const quarter = Math.PI / 4;
+    const pairs = [[0, quarter], [0, 3 * quarter], [2 * quarter, quarter], [2 * quarter, 3 * quarter]];
+    assert.ok(close(qm.bell.chsh(pairs.map((s) => qm.bell.correlation(...s))), 2 * Math.SQRT2, 1e-12));
+    assert.ok(close(qm.bell.chsh(pairs.map((s) => qm.bell.localCorrelation(...s))), 2, 1e-12));
+    const e = qm.bell.estimate([[1, 5, 4, 0], [6, 1, 1, 7], [0, 0, 0, 0], [2, 3, 4, 5]]);
+    [-0.8, 11 / 15, 0, 0].forEach((v, i) => assert.ok(Math.abs(e.E[i] - v) < 1e-15));
+    assert.ok(close(e.sigmaE[2], Math.sqrt(1 / 3), 1e-15) && close(e.sigmaS, Math.hypot(...e.sigmaE), 1e-15));
+    assert.throws(() => qm.bell.estimate([[1, 1, 1, 1]]), RangeError);
+    assert.throws(() => qm.bell.correlation(0, 1, 2), RangeError);
+  });
+
   test(`${name}: what the 2D mask absorbs is counted exactly`, () => {
     const g = qm.Grid2D.periodic({ n: 64, length: 24 });
     const mask = qm.evolve2d.absorbingMask({ grid: g, width: [6, 4] });
@@ -473,6 +582,27 @@ if (loaded["qmkit.js"] && loaded.wasm) {
       0,
       1e-11,
     );
+  });
+
+  test("qmkit.js and wasm agree on the demo physics", () => {
+    const [a, b] = [js, rs].map((qm) => {
+      const g = qm.Grid.periodic({ n: 64, length: 16, center: 0.4 });
+      const p = [-1.3, 0, 0.2, 2.9];
+      const cat = qm.phaseSpace.cat({ alpha: { re: 1.2, im: -0.4 }, phase: 0.7, kappa: 0.3, omega: 1.4, m: 0.8, hbar: 1.1 });
+      const h = qm.hydrogen({ Z: 1.5 });
+      const psi = h.psi([4, 3, -2], [0.1, 2, -3], [1, 0, 4], [0, 5, -1]);
+      const q = qm.Grid2D.periodic({ n: [32, 16], length: [16, 10] });
+      const A = qm.evolve2d.fluxTube({ grid: q, flux: 0.35, radius: 0.7, center: [0.2, -0.3] });
+      const start = q.product(qm.packets.freeGaussian({ sigma0: 1, x0: -3, k0: 2 }).psi(q.x), qm.packets.freeGaussian({ sigma0: 1.2 }).psi(q.y));
+      const moved = qm.evolve2d.splitStep({ grid: q, V: new Float64Array(q.size), dt: 0.02, A }).step(start, 50);
+      return [
+        qm.phaseSpace.wigner({ psi: qm.packets.freeGaussian({ sigma0: 0.9, k0: 1 }).psi(g.x), grid: g, p, hbar: 1.1 }),
+        cat.wigner([-2, 0.3, 1], p, 0.6), cat.density([-2, 0.3, 1], 0.6), Object.values(cat.amplitude(0.6)), [cat.coherence(0.6), cat.meanN(0.6), cat.purity(0.6), cat.x0],
+        psi.re, psi.im, h.radial(5, 2, [0, 1, 7]), h.polar(3, -1, [-1, 0.2, 1]), [h.a, h.energy(3), h.meanR(3, 1), h.rMatrix(3, 1, 2, 0)],
+        h.positionMatrix([3, 2, 1], [2, 1, 0]).flatMap((v) => [v.re, v.im]), qm.qubit.bloch({ re: 1, im: 2 }, 0.5), ...A, moved.re, moved.im,
+      ];
+    });
+    a.forEach((v, i) => near(v, b[i], 1e-11, 1e-12));
   });
 
   test("qmkit.js and wasm agree in 2D", () => {

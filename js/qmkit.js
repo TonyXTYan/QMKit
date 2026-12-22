@@ -1,4 +1,5 @@
-// QMKit, Python track's browser half: the 1D teaching toolkit and 2D evolution as one zero-dependency ES module.
+// QMKit, Python track's browser half: the 1D teaching toolkit, 2D evolution and the demo gallery's
+// physics (phase space, hydrogen, a driven qubit, a Bell test) as one zero-dependency ES module.
 //
 // The API is specified in spec/api.md and the conventions in spec/conventions.md. Names are the Python names in
 // camelCase; module functions and constructors take one options object, methods take positional arguments.
@@ -1251,8 +1252,41 @@ function kineticPhases(g, dt, m, hbar, rev) {
   return { c, s };
 }
 
+/**
+ * One axis of e^{−i dt (p − A)²/2mħ}. Along a single axis A is a pure gauge: `turn` is e^{iΛ/ħ}, with Λ the running integral of
+ * A less its mean so that it is periodic, and `phase` turns each p − mean, with the axis first and in bit-reversed order.
+ */
+function axisKinetic(g, A, lines, at, dt, m, hbar, rev) {
+  const { n, dx } = g;
+  const turn = { c: new Float64Array(n * lines), s: new Float64Array(n * lines) };
+  const phase = { c: new Float64Array(n * lines), s: new Float64Array(n * lines) };
+  const link = new Float64Array(n);
+  for (let b = 0; b < lines; b++) {
+    let mean = 0;
+    for (let i = 0; i < n; i++) {
+      const a = (j) => A[at(j & (n - 1), b)];
+      link[i] = (dx * (13 * (a(i) + a(i + 1)) - a(i - 1) - a(i + 2))) / 24;
+      mean += link[i];
+    }
+    mean /= g.length;
+    let run = 0;
+    for (let i = 0; i < n; i++) {
+      const lam = (run - mean * dx * i) / hbar;
+      run += link[i];
+      turn.c[at(i, b)] = Math.cos(lam);
+      turn.s[at(i, b)] = Math.sin(lam);
+      const f = rev[i];
+      const p = hbar * (f < n / 2 ? f : f - n) * g.dk - mean;
+      const ph = (-p * p * dt) / (2 * m * hbar);
+      phase.c[i * lines + b] = Math.cos(ph) / n;
+      phase.s[i * lines + b] = Math.sin(ph) / n;
+    }
+  }
+  return { turn, phase };
+}
+
 class SplitStep2D {
-  constructor({ grid, V, dt, m = 1, hbar = 1, mask = null }) {
+  constructor({ grid, V, dt, m = 1, hbar = 1, mask = null, A = null }) {
     if (!(grid instanceof Grid2D)) throw new RangeError("evolve2d needs a Grid2D");
     positive({ m, hbar });
     const { nx, ny, size } = grid;
@@ -1261,6 +1295,9 @@ class SplitStep2D {
     }
     if (V.length !== size) throw new RangeError(`V must have one value per grid point (${size})`);
     if (mask && mask.length !== size) throw new RangeError(`mask must have one value per grid point (${size})`);
+    if (A && (A.length !== 2 || A[0].length !== size || A[1].length !== size)) {
+      throw new RangeError(`A must be a pair of arrays with one value per grid point (${size})`);
+    }
     this.grid = grid;
     this.dt = dt;
     this._px = rowsPlan(nx);
@@ -1284,6 +1321,19 @@ class SplitStep2D {
     }
     this._tr = new Float64Array(size);
     this._ti = new Float64Array(size);
+    this._gauge = null;
+    if (A) {
+      const x = axisKinetic(grid.gx, A[0], ny, (i, j) => i * ny + j, dt / 2, m, hbar, this._px.rev);
+      const y = axisKinetic(grid.gy, A[1], nx, (j, i) => i * ny + j, dt, m, hbar, this._py.rev);
+      // Between the two axes one gauge is undone and the other put on: e^{i(Λx − Λy)/ħ}, and back again.
+      const swap = { c: new Float64Array(size), s: new Float64Array(size) };
+      for (let q = 0; q < size; q++) {
+        swap.c[q] = x.turn.c[q] * y.turn.c[q] + x.turn.s[q] * y.turn.s[q];
+        swap.s[q] = x.turn.s[q] * y.turn.c[q] - x.turn.c[q] * y.turn.s[q];
+      }
+      const back = (f) => ({ c: f.c, s: f.s.map((v) => -v) });
+      this._gauge = { on: back(x.turn), off: x.turn, x: x.phase, y: y.phase, toY: swap, toX: back(swap) };
+    }
   }
   static #multiply(re, im, { c, s }) {
     for (let q = 0; q < re.length; q++) {
@@ -1315,20 +1365,45 @@ class SplitStep2D {
     transpose(ti, im, ny, nx);
     inverseRows(re, im, nx, ny, this._px);
   }
+  /** The same with a vector potential, on ψ in the gauge that takes A_x away: x/2, y, x/2. */
+  #kineticA(re, im) {
+    const { nx, ny } = this.grid;
+    const { _px: px, _py: py, _tr: tr, _ti: ti, _gauge: g } = this;
+    const alongX = () => {
+      forwardRows(re, im, nx, ny, px);
+      SplitStep2D.#multiply(re, im, g.x);
+      inverseRows(re, im, nx, ny, px);
+    };
+    alongX();
+    SplitStep2D.#multiply(re, im, g.toY);
+    transpose(re, tr, nx, ny);
+    transpose(im, ti, nx, ny);
+    forwardRows(tr, ti, ny, nx, py);
+    SplitStep2D.#multiply(tr, ti, g.y);
+    inverseRows(tr, ti, ny, nx, py);
+    transpose(tr, re, ny, nx);
+    transpose(ti, im, ny, nx);
+    SplitStep2D.#multiply(re, im, g.toX);
+    alongX();
+  }
   step(psi, steps = 1, absorbed = null) {
     positiveInt({ steps });
     const { re, im } = asComplex(psi);
     const { size } = this.grid;
     if (re.length !== size) throw new RangeError(`expected ${size} values, got ${re.length}`);
     if (absorbed && absorbed.length !== size) throw new RangeError(`absorbed must have ${size} values`);
-    const loss = this._loss;
+    const { _loss: loss, _gauge: gauge } = this;
+    // V commutes with the change of gauge, so it is made once at each end and not at every step.
+    if (gauge) SplitStep2D.#multiply(re, im, gauge.on);
     SplitStep2D.#multiply(re, im, this._half);
     for (let s = 1; s <= steps; s++) {
-      this.#kinetic(re, im);
+      if (gauge) this.#kineticA(re, im);
+      else this.#kinetic(re, im);
       // The potential only turns phases, so |ψ|² here is already |ψ|² at the end of the step, before the mask.
       if (absorbed && loss) for (let q = 0; q < size; q++) absorbed[q] += loss[q] * (re[q] * re[q] + im[q] * im[q]);
       SplitStep2D.#multiply(re, im, s < steps ? this._full : this._last);
     }
+    if (gauge) SplitStep2D.#multiply(re, im, gauge.off);
     return { re, im };
   }
 }
@@ -1338,6 +1413,289 @@ function absorbingMask2D({ grid, width }) {
   return grid.product(absorbingMask({ grid: grid.gx, width: wx }), absorbingMask({ grid: grid.gy, width: wy }));
 }
 
-export const evolve2d = Object.freeze({ splitStep: (opts) => new SplitStep2D(opts), absorbingMask: absorbingMask2D });
+function fluxTube({ grid, flux, radius, center = 0, hbar = 1 }) {
+  positive({ radius, hbar });
+  const [cx, cy] = pair(center, "center");
+  const Ax = new Float64Array(grid.size);
+  const Ay = new Float64Array(grid.size);
+  for (let i = 0, q = 0; i < grid.nx; i++) {
+    const x = grid.x[i] - cx;
+    for (let j = 0; j < grid.ny; j++, q++) {
+      const y = grid.y[j] - cy;
+      const w = (hbar * flux) / Math.max(x * x + y * y, radius * radius);
+      Ax[q] = -w * y;
+      Ay[q] = w * x;
+    }
+  }
+  return [Ax, Ay];
+}
+
+export const evolve2d = Object.freeze({ splitStep: (opts) => new SplitStep2D(opts), absorbingMask: absorbingMask2D, fluxTube });
+
+// --- phase space ---------------------------------------------------------------------------------------------------------------
+function wigner({ psi, grid, p, hbar = 1 }) {
+  if (grid.kind !== "periodic") throw new RangeError("wigner needs a periodic grid");
+  positive({ hbar });
+  const { re, im } = asComplex(psi);
+  const { n, dx } = grid;
+  if (re.length !== n) throw new RangeError(`expected ${n} values, got ${re.length}`);
+  const np = p.length;
+  if (Array.from(p).some((v) => !(Math.abs(v) <= ((PI * hbar) / (2 * dx)) * (1 + 1e-12)))) {
+    throw new RangeError("|p| must not exceed pi hbar / (2 dx)");
+  }
+  const out = new Float64Array(n * np);
+  const scale = dx / (PI * hbar);
+  for (let i = 0; i < n; i++) {
+    const reach = Math.min(i, n - 1 - i);
+    for (let j = 0; j < np; j++) {
+      // The terms at y and −y are conjugates, so the sum is real.
+      let sum = re[i] * re[i] + im[i] * im[i];
+      for (let s = 1; s <= reach; s++) {
+        const [a, b] = [i + s, i - s];
+        const ph = (2 * p[j] * s * dx) / hbar;
+        sum += 2 * ((re[a] * re[b] + im[a] * im[b]) * Math.cos(ph) - (re[a] * im[b] - im[a] * re[b]) * Math.sin(ph));
+      }
+      out[i * np + j] = sum * scale;
+    }
+  }
+  return out;
+}
+
+class Cat {
+  constructor({ alpha, phase = 0, kappa = 0, omega = 1, m = 1, hbar = 1 }) {
+    positive({ omega, m, hbar });
+    if (!(kappa >= 0)) throw new RangeError(`kappa must not be negative, got ${kappa}`);
+    const [re, im] = cplx(alpha);
+    Object.assign(this, { alpha: { re, im }, phase, kappa, omega, m, hbar, x0: Math.sqrt(hbar / (m * omega)) });
+    this._n = re * re + im * im;
+    this._c = Math.exp(-2 * this._n) * Math.cos(phase);
+    if (!(1 + this._c > 0)) throw new RangeError("an odd cat needs a non-zero alpha");
+  }
+  amplitude(t = 0) {
+    const [re, im] = C.mul([this.alpha.re, this.alpha.im], C.exp([(-this.kappa * t) / 2, -this.omega * t]));
+    return { re, im };
+  }
+  coherence(t = 0) {
+    return Math.exp(2 * this._n * Math.expm1(-this.kappa * t));
+  }
+  wigner(x, p, t = 0) {
+    const b = this.amplitude(t);
+    const [b0, b1] = [Math.SQRT2 * b.re, Math.SQRT2 * b.im];
+    const f = 2 * this.coherence(t);
+    const scale = 1 / (2 * (1 + this._c) * PI * this.hbar);
+    const np = p.length;
+    // Every term is a product of a function of x and one of p, the cosine after one use of the addition theorem.
+    const col = (g) => Float64Array.from(p, (v) => g((v * this.x0) / this.hbar));
+    const up = col((e) => Math.exp(-((e - b1) ** 2)));
+    const down = col((e) => Math.exp(-((e + b1) ** 2)));
+    const cos = col((e) => Math.exp(-e * e) * Math.cos(this.phase + 2 * e * b0));
+    const sin = col((e) => Math.exp(-e * e) * Math.sin(this.phase + 2 * e * b0));
+    const out = new Float64Array(x.length * np);
+    for (let i = 0, q = 0; i < x.length; i++) {
+      const xi = x[i] / this.x0;
+      const u = scale * Math.exp(-((xi - b0) ** 2));
+      const d = scale * Math.exp(-((xi + b0) ** 2));
+      const g = scale * f * Math.exp(-xi * xi);
+      const c = g * Math.cos(2 * xi * b1);
+      const s = g * Math.sin(2 * xi * b1);
+      for (let j = 0; j < np; j++, q++) out[q] = u * up[j] + d * down[j] + c * cos[j] + s * sin[j];
+    }
+    return out;
+  }
+  density(x, t = 0) {
+    const b = this.amplitude(t);
+    const [b0, b1] = [Math.SQRT2 * b.re, Math.SQRT2 * b.im];
+    const f = 2 * this.coherence(t);
+    const scale = 1 / (2 * (1 + this._c) * Math.sqrt(PI) * this.x0);
+    return mapX(x, (v) => {
+      const xi = v / this.x0;
+      return scale * (Math.exp(-((xi - b0) ** 2)) + Math.exp(-((xi + b0) ** 2))
+        + f * Math.exp(-xi * xi - b0 * b0) * Math.cos(this.phase - 2 * xi * b1));
+    });
+  }
+  meanN(t = 0) {
+    return (Math.exp(-this.kappa * t) * this._n * (1 - this._c)) / (1 + this._c);
+  }
+  purity(t = 0) {
+    const s = Math.exp(-2 * this._n * Math.exp(-this.kappa * t));
+    const g = C.scale(C.expi(this.phase), this.coherence(t));
+    const one = [1 + g[0] * s, g[1] * s];
+    return (2 * C.mul(one, one)[0] + 2 * C.abs2([s + g[0], g[1]])) / (4 * (1 + this._c) ** 2);
+  }
+}
+
+export const phaseSpace = Object.freeze({ wigner, cat: (opts) => new Cat(opts) });
+
+// --- hydrogen ------------------------------------------------------------------------------------------------------------------
+function quantumNumbers(n, l, m = 0) {
+  if (![n, l, m].every(Number.isInteger) || n < 1 || l < 0 || l >= n || Math.abs(m) > l) {
+    throw new RangeError(`need n >= 1, 0 <= l < n and |m| <= l, got ${n}, ${l}, ${m}`);
+  }
+}
+
+class Hydrogen {
+  constructor({ Z = 1, m = 1, k = 1, hbar = 1 } = {}) {
+    positive({ Z, m, k, hbar });
+    Object.assign(this, { Z, m, k, hbar, a: (hbar * hbar) / (m * k * Z) });
+  }
+  energy(n) {
+    quantumNumbers(n, 0);
+    return (-this.k * this.Z) / (2 * this.a * n * n);
+  }
+  radial(n, l, r) {
+    quantumNumbers(n, l);
+    // (n−l−1)!/(n+l)! as a product, so nothing overflows.
+    let ratio = 1;
+    for (let j = n - l; j <= n + l; j++) ratio /= j;
+    const norm = Math.sqrt(((2 / (n * this.a)) ** 3 * ratio) / (2 * n));
+    return mapX(r, (v) => {
+      const rho = (2 * v) / (n * this.a);
+      // Associated Laguerre L_q^{2l+1} by its recurrence in q.
+      let prev = 0;
+      let lag = 1;
+      for (let q = 0; q < n - l - 1; q++) {
+        [prev, lag] = [lag, ((2 * q + 2 * l + 2 - rho) * lag - (q + 2 * l + 1) * prev) / (q + 1)];
+      }
+      return norm * Math.exp(-rho / 2) * rho ** l * lag;
+    });
+  }
+  polar(l, m, u) {
+    quantumNumbers(l + 1, l, m);
+    const q = Math.abs(m);
+    let norm = 1 / Math.sqrt(4 * PI);
+    for (let j = 1; j <= q; j++) norm *= -Math.sqrt((2 * j + 1) / (2 * j));
+    if (m < 0 && q % 2) norm = -norm;
+    return mapX(u, (c) => {
+      let prev = 0;
+      let now = norm * Math.sqrt(Math.max(1 - c * c, 0)) ** q;
+      for (let j = q + 1; j <= l; j++) {
+        const back = Math.sqrt(((j - 1) ** 2 - q * q) / (4 * (j - 1) ** 2 - 1));
+        [prev, now] = [now, Math.sqrt((4 * j * j - 1) / (j * j - q * q)) * (c * now - back * prev)];
+      }
+      return now;
+    });
+  }
+  psi([n, l, m], x, y, z) {
+    quantumNumbers(n, l, m);
+    const at = (a, b, c) => {
+      const r = Math.sqrt(a * a + b * b + c * c);
+      const size = this.radial(n, l, r) * this.polar(l, m, r > 0 ? c / r : 1);
+      const ph = m * Math.atan2(b, a);
+      return [size * Math.cos(ph), size * Math.sin(ph)];
+    };
+    if (typeof x === "number") {
+      const v = at(x, y, z);
+      return { re: v[0], im: v[1] };
+    }
+    if (y.length !== x.length || z.length !== x.length) throw new RangeError("x, y and z must have the same length");
+    const out = { re: new Float64Array(x.length), im: new Float64Array(x.length) };
+    for (let i = 0; i < x.length; i++) [out.re[i], out.im[i]] = at(x[i], y[i], z[i]);
+    return out;
+  }
+  meanR(n, l) {
+    quantumNumbers(n, l);
+    return (this.a * (3 * n * n - l * (l + 1))) / 2;
+  }
+  rMatrix(n1, l1, n2, l2) {
+    const n = Math.max(n1, n2);
+    const last = Math.ceil(64 * Math.log(n * (4 * n + 80)));
+    const r = Float64Array.from({ length: last + 641 }, (_, i) => this.a * Math.exp((i - 640) / 64));
+    const f = this.radial(n1, l1, r);
+    const g = this.radial(n2, l2, r);
+    let sum = 0;
+    for (let i = 0; i < r.length; i++) sum += f[i] * g[i] * r[i] ** 4;
+    return sum / 64;
+  }
+  positionMatrix([n1, l1, m1], [n2, l, m]) {
+    quantumNumbers(n1, l1, m1);
+    quantumNumbers(n2, l, m);
+    const vector = (x = [0, 0], y = [0, 0], z = 0) => [{ re: x[0], im: x[1] }, { re: y[0], im: y[1] }, { re: z, im: 0 }];
+    if (Math.abs(l1 - l) !== 1 || Math.abs(m1 - m) > 1) return vector();
+    const up = l1 === l + 1;
+    const den = up ? (2 * l + 1) * (2 * l + 3) : (2 * l - 1) * (2 * l + 1);
+    const R = this.rMatrix(n1, l1, n2, l);
+    if (m1 === m) return vector(undefined, undefined, R * Math.sqrt((up ? (l + 1) ** 2 - m * m : l * l - m * m) / den));
+    // From (x ± iy)/r, which raises or lowers m by one.
+    const s = m1 - m;
+    const w = up ? -s * Math.sqrt(((l + s * m + 1) * (l + s * m + 2)) / den) : s * Math.sqrt(((l - s * m) * (l - s * m - 1)) / den);
+    return vector([(R * w) / 2, 0], [0, (-s * R * w) / 2]);
+  }
+}
+
+export function hydrogen(opts) {
+  return new Hydrogen(opts);
+}
+
+// --- a driven qubit ------------------------------------------------------------------------------------------------------------
+function rotate(v, { omega = 0, delta = 0, phase = 0, t }) {
+  const [x, y, z] = v;
+  const w = Math.hypot(omega, delta);
+  if (w === 0) return [x, y, z];
+  const ax = (omega * Math.cos(phase)) / w;
+  const ay = (omega * Math.sin(phase)) / w;
+  const az = delta / w;
+  const c = Math.cos(w * t);
+  const s = Math.sin(w * t);
+  const d = (ax * x + ay * y + az * z) * (1 - c);
+  return [x * c + (ay * z - az * y) * s + ax * d, y * c + (az * x - ax * z) * s + ay * d, z * c + (ax * y - ay * x) * s + az * d];
+}
+export const qubit = Object.freeze({
+  bloch(c0, c1) {
+    const [a, b] = [cplx(c0), cplx(c1)];
+    const total = C.abs2(a) + C.abs2(b);
+    if (total === 0) throw new RangeError("the zero state has no Bloch vector");
+    const w = C.mul([a[0], -a[1]], b);
+    return [(2 * w[0]) / total, (2 * w[1]) / total, (C.abs2(a) - C.abs2(b)) / total];
+  },
+  rotate,
+  p1: (v) => (1 - v[2]) / 2,
+  rabi({ omega, delta = 0, t }) {
+    const w = Math.hypot(omega, delta);
+    return w === 0 ? 0 : ((omega / w) * Math.sin((w * t) / 2)) ** 2;
+  },
+  ramsey({ omega, delta = 0, wait }) {
+    positive({ omega });
+    const w = Math.hypot(omega, delta);
+    const half = (w * PI) / (4 * omega);
+    const turn = (delta * wait) / 2;
+    const inner = Math.cos(turn) * Math.cos(half) - (delta / w) * Math.sin(turn) * Math.sin(half);
+    return (((2 * omega) / w) * Math.sin(half) * inner) ** 2;
+  },
+});
+
+// --- a Bell test ---------------------------------------------------------------------------------------------------------------
+function correlation(a, b, visibility = 1) {
+  if (!(visibility >= 0 && visibility <= 1)) throw new RangeError(`visibility must lie in [0, 1], got ${visibility}`);
+  return -visibility * Math.cos(a - b);
+}
+function chsh(E) {
+  if (E.length !== 4) throw new RangeError("chsh needs four correlations");
+  return Math.abs(E[0] - E[1] + E[2] + E[3]);
+}
+export const bell = Object.freeze({
+  correlation,
+  probabilities(a, b, visibility = 1) {
+    const e = correlation(a, b, visibility);
+    return { pp: (1 + e) / 4, pm: (1 - e) / 4, mp: (1 - e) / 4, mm: (1 + e) / 4 };
+  },
+  localCorrelation(a, b) {
+    const d = Math.abs(a - b) % (2 * PI);
+    return -1 + (2 * Math.min(d, 2 * PI - d)) / PI;
+  },
+  chsh,
+  estimate(counts) {
+    if (counts.length !== 4 || counts.some((row) => row.length !== 4)) throw new RangeError("estimate needs four rows of four counts");
+    const E = [];
+    const sigmaE = [];
+    for (const [pp, pm, mp, mm] of counts) {
+      if (!(Math.min(pp, pm, mp, mm) >= 0)) throw new RangeError("counts must not be negative");
+      const n = pp + pm + mp + mm;
+      const d = pp + mm - pm - mp;
+      E.push(n ? d / n : 0);
+      sigmaE.push(Math.sqrt((1 - (d / (n + 2)) ** 2) / (n + 3)));
+    }
+    return { E, sigmaE, S: chsh(E), sigmaS: Math.hypot(...sigmaE) };
+  },
+});
 
 export const version = "0.1.0";

@@ -428,3 +428,217 @@ def test_psi_map_and_revivals(qm):
         assert np.max(abs(r - s.psi(x, tr))) < 1e-12
     assert np.max(abs(rows[3] - rows[0])) < 1e-11                           # full revival
     assert np.max(abs(rows[2] + rows[0][::-1])) < 1e-11                     # mirror image at half time
+
+
+# --- evolution with a vector potential -----------------------------------------------------------------------------------------
+def test_evolve2d_pure_gauge_changes_only_the_phase(qm):
+    """A = ħ∇χ has no field: evolving e^{iχ}ψ in it gives e^{iχ} times the free evolution."""
+    g = qm.Grid2D.periodic((128, 64), (30.0, 24.0))
+    X, Y = np.meshgrid(g.x, g.y, indexing="ij")
+    hbar, m = 1.3, 0.8
+    kx, ky = 2 * math.pi / 30, 2 * math.pi / 24
+    chi = 1.5 * np.sin(kx * X) * np.cos(ky * Y) + 2 * np.pi * X / 30
+    A = (hbar * (1.5 * kx * np.cos(kx * X) * np.cos(ky * Y) + 2 * np.pi / 30), -hbar * 1.5 * ky * np.sin(kx * X) * np.sin(ky * Y))
+    psi0 = _packet2d(qm, g, x=(1.2, -2.0, 1.5), y=(1.5, 0.5, -1.0), m=m, hbar=hbar)
+    zero = np.zeros(g.shape)
+    free = qm.evolve2d.split_step(g, zero, dt=0.02, m=m, hbar=hbar).step(psi0, 60)
+    got = qm.evolve2d.split_step(g, zero, dt=0.02, m=m, hbar=hbar, A=A).step(np.exp(1j * chi) * psi0, 60)
+    assert np.max(abs(got - np.exp(1j * chi) * free)) < 2e-5
+    none = qm.evolve2d.split_step(g, zero, dt=0.02, m=m, hbar=hbar, A=(zero, zero)).step(psi0, 60)
+    assert np.max(abs(none - free)) < 1e-12
+
+
+def test_evolve2d_cyclotron_motion(qm):
+    """In a uniform field the mean position runs round a circle at qB/m, whatever the packet's shape."""
+    g = qm.Grid2D.periodic((128, 128), (32.0, 32.0))
+    X, Y = np.meshgrid(g.x, g.y, indexing="ij")
+    B, m, v = 1.5, 1.2, 2.0
+    psi = _packet2d(qm, g, x=(0.8, 0.0, m * v), y=(0.8, 0.0, 0.0), m=m)      # A = 0 at the start, so mv = ħk
+    s = qm.evolve2d.split_step(g, np.zeros(g.shape), dt=0.01, m=m, A=(-B * Y / 2, B * X / 2))
+    w = B / m
+    for steps in (100, 100):
+        psi = s.step(psi, steps)
+    mean = g.moments(psi)
+    # m dv/dt = v × B with B along z: clockwise.
+    assert abs(mean["mean_x"] - v / w * math.sin(2 * w)) < 1e-4
+    assert abs(mean["mean_y"] + v / w * (1 - math.cos(2 * w))) < 1e-4
+    assert math.isclose(mean["norm"], 1, rel_tol=1e-9)
+    ref = g.normalize(_packet2d(qm, g))
+    fwd = s.step(ref, 40)
+    back = qm.evolve2d.split_step(g, np.zeros(g.shape), dt=-0.01, m=m, A=(-B * Y / 2, B * X / 2)).step(fwd, 40)
+    assert np.max(abs(back - ref)) < 1e-12
+
+
+def test_flux_tube_and_the_aharonov_bohm_effect(qm):
+    """A shielded tube: one flux quantum changes nothing, and half of one darkens the axis behind it."""
+    g = qm.Grid2D.periodic((128, 128), (32.0, 30.0))
+    X, Y = np.meshgrid(g.x, g.y, indexing="ij")
+    # Round a loop outside the tube the integral of A is ħ·2π·flux, wherever the loop's centre is.
+    Ax, Ay = qm.evolve2d.flux_tube(g, 0.3, 0.5, center=(1.0, -0.5), hbar=1.1)
+    i, j = np.argmin(abs(g.x - 5)), np.argmin(abs(g.y + 6))
+    r2 = (g.x[i] - 1) ** 2 + (g.y[j] + 0.5) ** 2
+    assert math.isclose(Ax[i, j], -1.1 * 0.3 * (g.y[j] + 0.5) / r2, rel_tol=1e-12)
+    assert math.isclose(Ay[i, j], 1.1 * 0.3 * (g.x[i] - 1) / r2, rel_tol=1e-12)
+    inside = np.argmin(abs(g.x - 1)), np.argmin(abs(g.y + 0.5))
+    assert abs(Ax[inside]) <= 1.1 * 0.3 * abs(g.y[inside[1]] + 0.5) / 0.25 + 1e-15
+
+    shield = 60.0 / (1 + np.exp((np.hypot(X, Y) - 2.0) / 0.3))             # an edge the grid resolves
+    packet = _packet2d(qm, g, x=(1.2, -5.0, 3.0), y=(2.2, 0.0, 0.0))
+    mask = qm.evolve2d.absorbing_mask(g, 4.0)
+    turn = np.mod(np.arctan2(Y, X), 2 * math.pi) - math.pi                   # smooth where the packet starts
+    dens = {}
+    for flux in (0.0, 0.5, 1.0):
+        A = qm.evolve2d.flux_tube(g, flux, 0.6)
+        s = qm.evolve2d.split_step(g, shield, dt=0.01, mask=mask, A=A)
+        dens[flux] = np.abs(s.step(np.exp(1j * flux * turn) * packet, 350)) ** 2
+    assert np.max(abs(dens[1.0] - dens[0.0])) < 4e-3 * np.max(dens[0.0])          # falls with the grid spacing
+    behind = (np.asarray(g.x) > 3) & (np.asarray(g.x) < 9)
+    axis = np.argmin(abs(np.asarray(g.y)))
+    assert g.y[axis] == 0
+    assert np.sum(dens[0.5][behind, axis]) < 1e-3 * np.sum(dens[0.0][behind, axis])
+
+
+def test_vector_potential_rejects_bad_input(qm):
+    g = qm.Grid2D.periodic(16, 8.0)
+    zero = np.zeros(g.shape)
+    for call in (lambda: qm.evolve2d.split_step(g, zero, dt=0.1, A=(zero, np.zeros((8, 32)))),
+                 lambda: qm.evolve2d.split_step(g, zero, dt=0.1, A=(zero,)),
+                 lambda: qm.evolve2d.flux_tube(g, 1.0, 0.0),
+                 lambda: qm.evolve2d.flux_tube(g, 1.0, 1.0, hbar=-1.0)):
+        with pytest.raises(ValueError):
+            call()
+
+
+# --- phase space -----------------------------------------------------------------------------------------------------------------
+def test_wigner_of_a_packet_and_its_marginals(qm):
+    g = qm.Grid.periodic(128, 24.0, center=0.5)
+    hbar = 1.2
+    pk = qm.packets.free_gaussian(0.9, x0=1.0, k0=-0.8, hbar=hbar)
+    p = np.linspace(-6, 6, 121)
+    W = qm.phase_space.wigner(pk.psi(g.x), g, p, hbar=hbar)
+    want = np.exp(-(np.asarray(g.x)[:, None] - 1) ** 2 / (2 * 0.81) - 2 * 0.81 * (p[None, :] / hbar + 0.8) ** 2) / (math.pi * hbar)
+    assert W.shape == (128, 121) and np.max(abs(W - want)) < 1e-9
+    # Any state: ∫W dp = |ψ|² and ∫∫W² = 1/(2πħ), and an excited state goes negative.
+    ho = qm.wells.harmonic(1.0, hbar=hbar)
+    W = qm.phase_space.wigner(ho.psi(3, g.x - 0.5), g, p, hbar=hbar)
+    dp = p[1] - p[0]
+    assert np.max(abs(W.sum(1) * dp - ho.psi(3, g.x - 0.5) ** 2)) < 1e-6
+    assert math.isclose(np.sum(W**2) * dp * g.dx, 1 / (2 * math.pi * hbar), rel_tol=1e-6)
+    assert math.isclose(W[64, 60], -1 / (math.pi * hbar), rel_tol=1e-9)      # parity at the centre: (−1)³
+
+
+def test_cat_state(qm):
+    c = qm.phase_space.cat(1.5 - 0.6j, phase=0.8, kappa=0.0, omega=1.3, m=0.7, hbar=1.1)
+    g = qm.Grid.periodic(256, 24.0)
+    p = np.linspace(-6, 6, 61)
+    b = c.amplitude(0.0)
+    xi0, eta0 = math.sqrt(2) * b.real, math.sqrt(2) * b.imag
+    xi = np.asarray(g.x) / c.x0
+    psi = np.exp(-(xi - xi0) ** 2 / 2 + 1j * eta0 * xi) + np.exp(0.8j - (xi + xi0) ** 2 / 2 - 1j * eta0 * xi)
+    assert np.max(abs(c.wigner(g.x, p) - qm.phase_space.wigner(g.normalize(psi), g, p, hbar=1.1))) < 1e-10
+    # Losing energy: the coherence dies 2|α|² times faster than the energy, and the total stays 1.
+    d = qm.phase_space.cat(2.0, kappa=0.1)
+    assert math.isclose(d.coherence(0.01), math.exp(-8 * (1 - math.exp(-0.001))), rel_tol=1e-12)
+    x, q = np.linspace(-9, 9, 181), np.linspace(-9, 9, 181)
+    for t in (0.0, 1.0, 30.0):
+        W = d.wigner(x, q, t)
+        assert math.isclose(W.sum() * 0.01, 1, rel_tol=1e-9)
+        assert np.max(abs(W.sum(1) * 0.1 - d.density(x, t))) < 1e-9
+        assert math.isclose(2 * math.pi * np.sum(W**2) * 0.01, d.purity(t), rel_tol=1e-9)
+        n = (np.sum(W * (x[:, None] ** 2 + q[None, :] ** 2)) * 0.01 - 1) / 2
+        assert math.isclose(n, d.mean_n(t), rel_tol=1e-9)
+    assert math.isclose(qm.phase_space.cat(1.7, phase=1.0).purity(), 1, rel_tol=1e-12)
+    for call in (lambda: qm.phase_space.cat(0.0, phase=math.pi), lambda: qm.phase_space.cat(1.0, kappa=-0.1),
+                 lambda: qm.phase_space.wigner(np.ones(256), g, [100.0]), lambda: qm.phase_space.wigner(np.ones(8), g, [0.0]),
+                 lambda: qm.phase_space.wigner(np.ones(16), qm.Grid.dirichlet(16, 0, 1), [0.0])):
+        with pytest.raises(ValueError):
+            call()
+
+
+# --- hydrogen ----------------------------------------------------------------------------------------------------------------------
+def test_hydrogen_states_are_orthonormal_and_solve_the_equation(qm):
+    h = qm.hydrogen()
+    n_, edge = 60, 30.0                                                      # midpoints of a cube round the nucleus
+    ax = (np.arange(n_) + 0.5) * 2 * edge / n_ - edge
+    X, Y, Z = np.meshgrid(ax, ax, ax, indexing="ij")
+    dv = (2 * edge / n_) ** 3
+    states = [(2, 1, 1), (2, 1, 0), (2, 1, -1), (3, 2, 2), (3, 2, -1), (3, 1, 1)]
+    psis = [h.psi(s, X, Y, Z) for s in states]
+    for i, a in enumerate(psis):
+        for j, b in enumerate(psis):
+            assert abs(np.sum(np.conj(a) * b) * dv - (i == j)) < 2e-3, (states[i], states[j])
+    # ⟨1s|z|2p₀⟩ from the sum over space, against the matrix element.
+    assert abs(np.sum(np.conj(psis[0]) * X * h.psi((3, 2, 2), X, Y, Z)) * dv - h.position_matrix((2, 1, 1), (3, 2, 2))[0]) < 3e-3
+    d = 1e-3                                                                 # Hψ = Eψ by finite differences
+    for s in [(1, 0, 0), (3, 1, -1), (4, 2, 1)]:
+        x, y, z = 0.9, -1.4, 1.1
+        f = lambda *at: h.psi(s, *at)
+        lap = sum(f(x + a, y + b, z + c) for a, b, c in ((d, 0, 0), (-d, 0, 0), (0, d, 0), (0, -d, 0), (0, 0, d), (0, 0, -d))) - 6 * f(x, y, z)
+        got = -lap / d**2 / 2 - f(x, y, z) / math.sqrt(x * x + y * y + z * z)
+        assert abs(got - h.energy(s[0]) * f(x, y, z)) < 1e-6
+
+
+def test_hydrogen_numbers(qm):
+    h = qm.hydrogen()
+    assert h.energy(1) == -0.5 and h.mean_r(1, 0) == 1.5 and h.a == 1
+    assert math.isclose(h.position_matrix((2, 1, 0), (1, 0, 0))[2].real, 128 * math.sqrt(2) / 243, rel_tol=1e-12)
+    a, b = h.position_matrix((2, 1, 1), (1, 0, 0)), h.position_matrix((1, 0, 0), (2, 1, 1))
+    assert np.allclose(a, np.conj(b)) and abs(a[1]) == abs(a[0]) > 0
+    assert np.allclose(h.position_matrix((3, 2, 0), (1, 0, 0)), 0)           # Δl = 2 is forbidden
+    assert math.isclose(h.r_matrix(8, 3, 8, 3), h.mean_r(8, 3), rel_tol=1e-12)
+    for call in (lambda: h.energy(0), lambda: h.radial(2, 2, 1.0), lambda: h.polar(1, 2, 0.0), lambda: h.psi((1, 0, 1), 0, 0, 0),
+                 lambda: qm.hydrogen(Z=0.0)):
+        with pytest.raises(ValueError):
+            call()
+
+
+# --- a driven qubit, and a Bell test --------------------------------------------------------------------------------------------------
+@FAST
+@given(st.floats(0.1, 5), st.floats(-5, 5), st.floats(0, 6), st.floats(0, 4))
+def test_qubit_closed_forms_follow_from_rotations(qm, omega, delta, phase, t):
+    q = qm.qubit
+    v = q.rotate((0, 0, 1), omega, delta, phase, t)
+    assert math.isclose(math.hypot(*v), 1, rel_tol=1e-12)
+    assert math.isclose(q.p1(v), q.rabi(omega, delta, t), abs_tol=1e-12)
+    half = math.pi / (2 * omega)
+    v = q.rotate((0, 0, 1), omega, delta, 0, half)
+    v = q.rotate(q.rotate(v, 0, delta, 0, t), omega, delta, 0, half)
+    assert math.isclose(q.p1(v), q.ramsey(omega, delta, t), abs_tol=1e-11)
+
+
+def test_qubit_directions(qm):
+    q = qm.qubit
+    assert np.allclose(q.bloch(1, 1j), (0, 1, 0)) and np.allclose(q.bloch(0, 3), (0, 0, -1))
+    assert np.allclose(q.rotate((0, 0, 1), 1, 0, 0, math.pi / 2), (0, -1, 0))   # a quarter turn about x
+    assert np.allclose(q.rotate((1, 0, 0), 0, 1, 0, math.pi / 2), (0, 1, 0))    # waiting turns x towards y
+    assert q.rotate((0.1, 0.2, 0.3), 0, 0, 0, 9) == (0.1, 0.2, 0.3) and q.rabi(0, 0, 1) == 0
+    with pytest.raises(ValueError):
+        q.bloch(0, 0)
+    with pytest.raises(ValueError):
+        q.ramsey(0, 1, 1)
+
+
+def test_bell(qm):
+    b = qm.bell
+    settings_ = [(0, math.pi / 4), (0, 3 * math.pi / 4), (math.pi / 2, math.pi / 4), (math.pi / 2, 3 * math.pi / 4)]
+    assert math.isclose(b.chsh([b.correlation(*s) for s in settings_]), 2 * math.sqrt(2), rel_tol=1e-12)
+    assert math.isclose(b.chsh([b.local_correlation(*s) for s in settings_]), 2, rel_tol=1e-12)
+    rng = np.random.default_rng(1)
+    for _ in range(300):                                                     # neither model passes its own bound
+        a0, a1, b0, b1 = rng.uniform(-7, 7, 4)
+        pairs = [(a0, b0), (a0, b1), (a1, b0), (a1, b1)]
+        assert b.chsh([b.correlation(*s) for s in pairs]) <= 2 * math.sqrt(2) + 1e-12
+        assert b.chsh([b.local_correlation(*s) for s in pairs]) <= 2 + 1e-12
+    p = b.probabilities(0.4, 1.0, 0.7)
+    assert math.isclose(sum(p.values()), 1, rel_tol=1e-12)
+    assert math.isclose(p["pp"] + p["mm"] - p["pm"] - p["mp"], b.correlation(0.4, 1.0, 0.7), rel_tol=1e-12)
+    # The quoted error is the real one: over many runs of 200 pairs, S scatters by about sigma_S.
+    runs = [b.estimate([rng.multinomial(50, list(b.probabilities(*s).values())).tolist() for s in settings_]) for _ in range(2000)]
+    S = np.array([r["S"] for r in runs])
+    assert abs(S.mean() - 2 * math.sqrt(2)) < 0.02 and abs(S.std() / np.mean([r["sigma_S"] for r in runs]) - 1) < 0.08
+    none = b.estimate([[0, 0, 0, 0]] * 4)
+    assert none["S"] == 0 and math.isclose(none["sigma_S"], 2 / math.sqrt(3))
+    for call in (lambda: b.correlation(0, 1, 1.5), lambda: b.estimate([[1, 2, 3, 4]]), lambda: b.estimate([[1, 2, 3, -4]] * 4),
+                 lambda: b.chsh([1, 2])):
+        with pytest.raises(ValueError):
+            call()

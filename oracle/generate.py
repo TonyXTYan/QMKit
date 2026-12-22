@@ -4,7 +4,8 @@
 
 Everything here is evaluated with mpmath at 40 digits, and wherever a closed form is being checked the value comes
 from a different route: integrals by quadrature, bound states by root finding on the matching conditions, the
-Gaussian packet by integrating its Fourier components, piecewise scattering by matching plane waves at every edge.
+Gaussian packet by integrating its Fourier components, piecewise scattering by matching plane waves at every edge, damped
+cat states by a Kraus sum in the number basis, the qubit by matrix exponentials.
 Each row is `id,func,params,expected,rtol,atol`; `params` is JSON. A test passes when
 `|got − expected| ≤ atol + rtol·|expected|`.
 """
@@ -238,6 +239,133 @@ for t in (0.0, 0.7):
     Psi = lambda x: (ho_psi(1, 1, 1, 0, x) * mp.exp(-0.5j * t) + ho_psi(1, 1, 1, 1, x) * mp.exp(-1.5j * t)) / mp.sqrt(2)
     add("superpose_harmonic.mean_x", {"omega": 1.0, "coeffs": [1, 1], "t": t},
         mp.quad(lambda x: x * abs(Psi(x)) ** 2, [-14, 0, 14]), 1e-12, 1e-15)
+
+# --- damped cat states: amplitude damping applied to the density matrix in the number basis, not the closed form -------------
+def cat_rho(alpha, phase, kappa, omega, t, size=36):
+    """ρ_mn(t) of N(|α⟩ + e^{iφ}|−α⟩), from the Kraus sum of a zero-temperature loss channel."""
+    alpha, phase = mp.mpc(alpha), mp.mpf(phase)
+    c = [mp.exp(-abs(alpha) ** 2 / 2) * alpha**n / mp.sqrt(mp.factorial(n)) * (1 + mp.exp(1j * phase) * (-1) ** n)
+         for n in range(2 * size)]
+    nrm = mp.sqrt(sum(abs(v) ** 2 for v in c))
+    c = [v / nrm * mp.exp(-1j * omega * n * t) for n, v in enumerate(c)]
+    eta = mp.exp(-mp.mpf(kappa) * t)
+    w = [[mp.sqrt(mp.binomial(n + k, k) * (1 - eta) ** k * eta**n) for k in range(size)] for n in range(size)]
+    return [[sum(w[a][k] * w[b][k] * c[a + k] * mp.conj(c[b + k]) for k in range(size)) for b in range(size)] for a in range(size)]
+
+
+def oscillator_row(size, xi):
+    """ψ_0 … ψ_{size−1} at ξ = x/x₀, in units of 1/√x₀."""
+    row = [pi ** mp.mpf(-0.25) * mp.exp(-xi**2 / 2), 0]
+    row[1] = mp.sqrt(2) * xi * row[0]
+    for n in range(1, size - 1):
+        row.append(mp.sqrt(mp.mpf(2) / (n + 1)) * xi * row[n] - mp.sqrt(mp.mpf(n) / (n + 1)) * row[n - 1])
+    return row
+
+
+for alpha, phase, kappa, omega, m, hb, t, x, p_ in [
+        ([1.3, 0.0], 0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.2, 0.5), ([1.3, 0.4], 0.9, 0.35, 1.0, 1.0, 1.0, 0.8, 0.3, -0.6),
+        ([1.1, -0.5], 3.141592653589793, 0.2, 1.7, 0.6, 1.3, 1.9, -0.4, 0.7)]:
+    size = 36
+    rho = cat_rho(mp.mpc(*alpha), phase, kappa, mp.mpf(omega), mp.mpf(t), size)
+    x0 = mp.sqrt(mp.mpf(hb) / (mp.mpf(m) * omega))
+    xi, eta = x / x0, p_ * x0 / hb
+
+    def between(a, b):
+        ra, rb = oscillator_row(size, a), oscillator_row(size, b)
+        return sum(ra[i] * sum(rho[i][j] * rb[j] for j in range(size)) for i in range(size))
+
+    # The integrand is entire and dies like a Gaussian, so the trapezoid rule converges faster than any power of the step.
+    h_, reach = mp.mpf(1) / 12, 108
+    W = sum(mp.re(between(xi - s * h_, xi + s * h_) * mp.exp(2j * eta * s * h_)) for s in range(-reach, reach + 1)) * h_ / (pi * hb)
+    p = {"alpha": alpha, "phase": phase, "kappa": kappa, "omega": omega, "m": m, "hbar": hb, "t": t}
+    add("cat.wigner", {**p, "x": x, "p": p_}, W, 1e-11, 1e-14)
+    add("cat.density", {**p, "x": x}, mp.re(between(xi, xi)) / x0, 1e-11, 1e-14)
+    add("cat.mean_n", p, mp.re(sum(n * rho[n][n] for n in range(size))), 1e-11)
+    add("cat.purity", p, sum(abs(v) ** 2 for row in rho for v in row), 1e-11)
+
+# --- hydrogen: mpmath's Laguerre and Legendre functions, moments by quadrature -------------------------------------------------
+def hyd_R(n, l, r, a=1):
+    rho = 2 * r / (n * mp.mpf(a))
+    c = mp.sqrt((2 / (n * mp.mpf(a))) ** 3 * mp.factorial(n - l - 1) / (2 * n * mp.factorial(n + l)))
+    return c * mp.exp(-rho / 2) * rho**l * mp.laguerre(n - l - 1, 2 * l + 1, rho)
+
+
+def hyd_Y(l, m, u):
+    """The θ part of Y_lm by Rodrigues' formula, with the Condon–Shortley sign."""
+    q = abs(m)
+    poly = mp.taylor(lambda v: (v * v - 1) ** l, 0, 2 * l)
+    for _ in range(l + q):
+        poly = [k * c for k, c in enumerate(poly)][1:]
+    P = (-1) ** q * (1 - u * u) ** (mp.mpf(q) / 2) * mp.polyval(poly[::-1], u) / (2**l * mp.factorial(l))
+    v = mp.sqrt((2 * l + 1) / (4 * pi) * mp.factorial(l - q) / mp.factorial(l + q)) * P
+    return v * (-1) ** q if m < 0 else v
+
+
+for Z, m, k, hb in [(1.0, 1.0, 1.0, 1.0), (2.0, 0.9, 1.4, 1.1)]:
+    a = mp.mpf(hb) ** 2 / (mp.mpf(m) * k * Z)
+    p = {"Z": Z, "m": m, "k": k, "hbar": hb}
+    for n, l in [(1, 0), (2, 1), (3, 1), (4, 0)]:
+        cuts = [0, 2 * a, 8 * a, 20 * a, 60 * a, 160 * a]
+        f = lambda r: r * hyd_R(n, l, r, a)
+        H = mp.quad(lambda r: mp.mpf(hb) ** 2 / (2 * mp.mpf(m)) * mp.diff(f, r) ** 2
+                    + (mp.mpf(hb) ** 2 * l * (l + 1) / (2 * mp.mpf(m) * r**2) - mp.mpf(Z) * k / r) * f(r) ** 2, cuts)
+        add("hydrogen.energy", {**p, "n": n}, H, 1e-12)
+        add("hydrogen.mean_r", {**p, "n": n, "l": l}, mp.quad(lambda r: r * f(r) ** 2, cuts), 1e-12)
+        add("hydrogen.radial", {**p, "n": n, "l": l, "r": 1.7}, hyd_R(n, l, mp.mpf(1.7), a), 1e-12, 1e-15)
+for l, m, u in [(0, 0, 0.3), (1, 1, 0.3), (2, -1, -0.8), (3, 0, 0.45), (4, 3, 0.1), (5, -5, 0.6)]:
+    add("hydrogen.polar", {"l": l, "m": m, "u": u}, hyd_Y(l, m, mp.mpf(u)), 1e-12, 1e-15)
+for s1, s2 in [([2, 1, 0], [1, 0, 0]), ([1, 0, 0], [2, 1, 1]), ([3, 2, 1], [2, 1, 0]), ([3, 0, 0], [2, 1, -1]), ([4, 3, -2], [3, 2, -1]),
+               ([2, 1, 0], [2, 0, 0]), ([3, 2, 0], [1, 0, 0])]:
+    (n1, l1, m1), (n2, l2, m2) = s1, s2
+    cuts = [0, 5, 20, 60, 160]
+    R = mp.quad(lambda r: hyd_R(n1, l1, r) * r**3 * hyd_R(n2, l2, r), cuts)
+    if m1 == m2:
+        ang = 2 * pi * mp.quad(lambda u: hyd_Y(l1, m1, u) * u * hyd_Y(l2, m2, u), [-1, 0, 1])
+        x, z = mp.mpf(0), R * ang
+    else:   # cos φ joins m to m ± 1 with ∫ e^{−im₁φ} cos φ e^{im₂φ} dφ = π; θ = arccos u keeps the integrand smooth
+        ang = pi * mp.quad(lambda th: hyd_Y(l1, m1, mp.cos(th)) * mp.sin(th) ** 2 * hyd_Y(l2, m2, mp.cos(th)), [0, pi / 2, pi])
+        x, z = R * ang, mp.mpf(0)
+    add("hydrogen.x_matrix", {"s1": s1, "s2": s2}, x, 1e-12, 1e-14)
+    add("hydrogen.z_matrix", {"s1": s1, "s2": s2}, z, 1e-12, 1e-14)
+
+# --- a driven qubit: matrix exponentials of the 2 × 2 Hamiltonian ---------------------------------------------------------------
+def qubit_u(omega, delta, phase, t):
+    omega, delta, phase, t = map(mp.mpf, (omega, delta, phase, t))
+    H = mp.matrix([[delta, omega * mp.exp(-1j * phase)], [omega * mp.exp(1j * phase), -delta]]) / 2
+    return mp.expm(-1j * H * t)
+
+
+for omega, delta, t in [(1.0, 0.0, 3.141592653589793), (1.0, 0.7, 2.2), (2.5, -4.0, 1.3)]:
+    add("qubit.rabi", {"omega": omega, "delta": delta, "t": t}, abs((qubit_u(omega, delta, 0, t) * mp.matrix([1, 0]))[1]) ** 2, 1e-12, 1e-15)
+for omega, delta, wait in [(5.0, 0.0, 2.0), (5.0, 0.6, 3.0), (2.0, -1.5, 1.2)]:
+    half = pi / (2 * mp.mpf(omega))
+    out = qubit_u(omega, delta, 0, half) * qubit_u(0, delta, 0, wait) * qubit_u(omega, delta, 0, half) * mp.matrix([1, 0])
+    add("qubit.ramsey", {"omega": omega, "delta": delta, "wait": wait}, abs(out[1]) ** 2, 1e-12, 1e-15)
+for v, omega, delta, phase, t in [((0.6, 0.0, 0.8), 1.3, 0.4, 0.9, 1.7), ((0.0, -1.0, 0.0), 0.5, -2.0, 4.0, 2.1)]:
+    out = qubit_u(omega, delta, phase, t)
+    rho = (mp.eye(2) + mp.matrix([[v[2], v[0] - 1j * v[1]], [v[0] + 1j * v[1], -v[2]]])) / 2
+    rho = out * rho * out.H
+    p = {"v": list(v), "omega": omega, "delta": delta, "phase": phase, "t": t}
+    for axis, value in (("x", 2 * mp.re(rho[1, 0])), ("y", 2 * mp.im(rho[1, 0])), ("z", mp.re(rho[0, 0] - rho[1, 1]))):
+        add("qubit.rotate", {**p, "axis": axis}, value, 1e-12, 1e-14)
+
+# --- the singlet: projectors on the 4 × 4 state, and the local model by integrating over its hidden direction --------------------
+def spin_up(angle):
+    """Projector on spin up along `angle` from z, in the x–z plane."""
+    c, s = mp.cos(angle), mp.sin(angle)
+    return mp.matrix([[1 + c, s], [s, 1 - c]]) / 2
+
+
+for a, b, v in [(0.0, 0.0, 1.0), (0.3, 1.9, 1.0), (1.5707963267948966, 0.7853981633974483, 0.8)]:
+    psi = [0, 1 / mp.sqrt(2), -1 / mp.sqrt(2), 0]
+    A, B = spin_up(mp.mpf(a)), spin_up(mp.mpf(b))
+    pure = sum(psi[2 * i + j] * A[i, k] * B[j, l] * psi[2 * k + l] for i in range(2) for j in range(2) for k in range(2) for l in range(2))
+    add("bell.pp", {"a": a, "b": b, "visibility": v}, v * pure + (1 - mp.mpf(v)) / 4, 1e-12, 1e-15)
+for a, b in [(0.0, 0.785), (0.4, 3.9), (-1.0, 5.0)]:
+    # −sign cos(a − λ) sign cos(b − λ) changes only where a cosine vanishes, so each piece between those is constant.
+    cuts = sorted([mp.mpf(0), 2 * pi] + [(mp.mpf(s) + pi / 2 + k * pi) % (2 * pi) for s in (a, b) for k in (0, 1)])
+    E = -sum((hi - lo) * mp.sign(mp.cos(a - (lo + hi) / 2)) * mp.sign(mp.cos(b - (lo + hi) / 2)) for lo, hi in zip(cuts, cuts[1:]))
+    add("bell.local_correlation", {"a": a, "b": b}, E / (2 * pi), 1e-12, 1e-15)
 
 out = pathlib.Path(__file__).with_name("oracle.csv")
 with out.open("w", newline="") as fh:
