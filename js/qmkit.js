@@ -1,5 +1,5 @@
 // QMKit, Python track's browser half: the 1D teaching toolkit, 2D evolution and the demo gallery's
-// physics (phase space, hydrogen, a driven qubit, a Bell test) as one zero-dependency ES module.
+// physics (phase space, hydrogen, a driven qubit, a Bell test, a quantum eraser, ghost imaging) as one zero-dependency ES module.
 //
 // The API is specified in spec/api.md and the conventions in spec/conventions.md. Names are the Python names in
 // camelCase; module functions and constructors take one options object, methods take positional arguments.
@@ -1695,6 +1695,131 @@ export const bell = Object.freeze({
       sigmaE.push(Math.sqrt((1 - (d / (n + 2)) ** 2) / (n + 3)));
     }
     return { E, sigmaE, S: chsh(E), sigmaS: Math.hypot(...sigmaE) };
+  },
+});
+
+// --- a quantum eraser --------------------------------------------------------------------------------------------------------
+function visibility(theta, coherence = 1) {
+  if (!(coherence >= 0 && coherence <= 1)) throw new RangeError(`coherence must lie in [0, 1], got ${coherence}`);
+  return coherence * Math.abs(Math.sin(theta));
+}
+class Slits {
+  constructor({ separation, width, wavelength = 1, distance = 1 }) {
+    positive({ separation, width, wavelength, distance });
+    if (width > separation) throw new RangeError("the slits overlap: width must not exceed separation");
+    Object.assign(this, { separation, width, wavelength, distance, fringe: (wavelength * distance) / separation });
+  }
+  total(x) {
+    const s = this.width / (this.wavelength * this.distance);
+    return mapX(x, (v) => {
+      const u = PI * s * v;
+      return u === 0 ? s : s * (Math.sin(u) / u) ** 2;
+    });
+  }
+  joint(x, { theta, phase = 0, coherence = 1 }) {
+    visibility(theta, coherence);
+    const contrast = coherence * Math.sin(theta);
+    const side = (sign) => mapX(x, (v) => (this.total(v) / 2) * (1 + sign * contrast * Math.cos((2 * PI * v) / this.fringe - phase)));
+    return { plus: side(1), minus: side(-1) };
+  }
+}
+export const eraser = Object.freeze({
+  slits: (opts) => new Slits(opts),
+  visibility,
+  distinguishability: (theta) => Math.abs(Math.cos(theta)),
+});
+
+// --- ghost imaging -----------------------------------------------------------------------------------------------------------
+function erf(x) {
+  const a = Math.abs(x);
+  if (a >= 6) return Math.sign(x);
+  let term = a;
+  let sum = a;
+  for (let n = 1; term > 1e-17 * sum; n++) sum += term *= (2 * a * a) / (2 * n + 1); // every term is positive, so none cancel
+  return Math.sign(x) * Math.min((2 / Math.sqrt(PI)) * Math.exp(-a * a) * sum, 1);
+}
+const gauss = (x, v) => Math.exp((-x * x) / (2 * v)) / Math.sqrt(2 * PI * v);
+
+class PairSource {
+  /** `parts` maps each plane to its Gaussian parts: weight, variance on each side and covariance, the same along x and y. */
+  constructor(parts) {
+    this._parts = parts;
+    const sum = (plane, f) => parts[plane].reduce((s, p) => s + p.weight * 2 * f(p), 0);
+    this.product = Math.sqrt(sum("position", (p) => p.var - p.cov) * sum("momentum", (p) => p.var + p.cov));
+  }
+  parts(plane) {
+    if (!Object.hasOwn(this._parts, plane)) throw new RangeError(`plane must be "position" or "momentum", got ${plane}`);
+    return this._parts[plane].map((p) => ({ ...p }));
+  }
+  joint(plane, first, second) {
+    return this.parts(plane).reduce((total, { weight, var: v, cov }) => {
+      const along = (i) => gauss(first[i], v) * gauss(second[i] - (cov / v) * first[i], v - (cov * cov) / v);
+      return total + weight * along(0) * along(1);
+    }, 0);
+  }
+  beam(plane, x, y) {
+    const out = new Float64Array(x.length * y.length);
+    for (const { weight, var: v } of this.parts(plane)) {
+      const across = mapX(y, (q) => gauss(q, v));
+      for (let i = 0, q = 0; i < x.length; i++) {
+        const w = weight * gauss(x[i], v);
+        for (let j = 0; j < y.length; j++) out[q++] += w * across[j];
+      }
+    }
+    return out;
+  }
+  click(plane, rects) {
+    checkRects(rects);
+    return this.parts(plane).reduce((total, { weight, var: v }) => {
+      const share = (a, b) => (erf(b / Math.sqrt(2 * v)) - erf(a / Math.sqrt(2 * v))) / 2;
+      return total + weight * rects.reduce((s, [x0, x1, y0, y1]) => s + share(x0, x1) * share(y0, y1), 0);
+    }, 0);
+  }
+  image(plane, rects, x, y) {
+    checkRects(rects);
+    const out = new Float64Array(x.length * y.length);
+    for (const { weight, var: v, cov } of this.parts(plane)) {
+      const width = Math.sqrt(2 * (v - (cov * cov) / v));
+      // The density at q on the camera's side, along with the partner between a and b.
+      const side = (at, a, b) => mapX(at, (q) => (gauss(q, v) * (erf((b - (cov / v) * q) / width) - erf((a - (cov / v) * q) / width))) / 2);
+      for (const [x0, x1, y0, y1] of rects) {
+        const [along, across] = [side(x, x0, x1), side(y, y0, y1)];
+        for (let i = 0, q = 0; i < x.length; i++) for (let j = 0; j < y.length; j++) out[q++] += weight * along[i] * across[j];
+      }
+    }
+    return out;
+  }
+}
+function checkRects(rects) {
+  if (!rects.length || rects.some((r) => r.length !== 4 || !(r[0] < r[1] && r[2] < r[3]))) {
+    throw new RangeError("an object is a list of rectangles [x0, x1, y0, y1] with x0 < x1 and y0 < y1");
+  }
+}
+export const ghost = Object.freeze({
+  entangled({ delta, spread }) {
+    positive({ delta, spread });
+    const [d, s] = [delta ** 2, spread ** 2];
+    return new PairSource({
+      position: [{ weight: 1, var: s + d / 4, cov: s - d / 4 }],
+      momentum: [{ weight: 1, var: 1 / (16 * s) + 1 / (4 * d), cov: 1 / (16 * s) - 1 / (4 * d) }],
+    });
+  },
+  classical({ delta, spread }) {
+    positive({ delta, spread });
+    const [d, s] = [delta ** 2, spread ** 2];
+    if (d > 4 * s) throw new RangeError("classical pairs need delta <= 2 spread");
+    return new PairSource({ position: [{ weight: 1, var: s + d / 4, cov: s - d / 4 }], momentum: [{ weight: 1, var: 1 / (2 * d), cov: 0 }] });
+  },
+  thermal({ delta, spread }) {
+    positive({ delta, spread });
+    const parts = (v, grain) => {
+      const [minus, plus] = [(2 * v * grain) / (2 * v + grain), v / 2]; // of the bunched pairs: x₁ − x₂ and (x₁ + x₂)/2
+      const r = minus / (2 * v);
+      return [{ weight: 1 / (1 + r), var: v, cov: 0 }, { weight: r / (1 + r), var: plus + minus / 4, cov: plus - minus / 4 }];
+    };
+    const [d, v] = [delta ** 2, spread ** 2];
+    const k = 1 / (4 * v) + 1 / (2 * d);
+    return new PairSource({ position: parts(v, d), momentum: parts(k, (d * k) / v) });
   },
 });
 

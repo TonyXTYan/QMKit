@@ -2,7 +2,7 @@
 
 Status: contract for step 1 of the order of work in [`docs/design.md`](../docs/design.md), narrowed to what the
 interactive course needs in its first six weeks, plus what the demo gallery needs: one particle on a 2D grid (`Grid2D`,
-`evolve2d`, with a vector potential), `phase_space`, `hydrogen`, `qubit` and `bell`. Nothing here comes from the halo simulations yet: N-D grids, `System`, `Hamiltonian`, Bragg potentials and
+`evolve2d`, with a vector potential), `phase_space`, `hydrogen`, `qubit`, `bell`, `eraser` and `ghost`. Nothing here comes from the halo simulations yet: N-D grids, `System`, `Hamiltonian`, Bragg potentials and
 the lab-atom unit system wait for step 2.
 
 Every implementation (Python `qmkit`, JavaScript `qmkit.js`, Rust through `qmkit_rs` and the wasm build) exposes
@@ -15,7 +15,8 @@ One name per concept, spelled in each language's style: `snake_case` in Python a
 JavaScript. So `mean_energy` in Python is `meanEnergy` in JavaScript. Module paths are the same everywhere:
 `qm.wells.infinite(...)` in both. Keyword arguments in Python become one options object in JavaScript:
 `qm.wells.infinite(L=1, m=1)` is `qm.wells.infinite({ L: 1, m: 1 })`. The `qubit` functions take the state first and then one
-options object, `rotate(v, { omega, delta, phase, t })`; the angles of the `bell` functions stay positional.
+options object, `rotate(v, { omega, delta, phase, t })`; the angles of the `bell` functions stay positional,
+and so do `x`, `y`, planes and objects in `eraser` and `ghost`: `slits.joint(x, { theta, phase, coherence })`.
 
 Every physics constructor takes `m` and `hbar`, both defaulting to 1. Nothing reads a global unit system: pass
 `m=u.m_e, hbar=u.hbar` from one of the unit systems.
@@ -274,10 +275,58 @@ Two spins in the singlet state, measured along directions at angles `a` and `b` 
 | `chsh(E)` | `|E₀ − E₁ + E₂ + E₃|` for the correlations at `(a, b), (a, b′), (a′, b), (a′, b′)` |
 | `estimate(counts)` | from four rows of counts `[pp, pm, mp, mm]` in that order: `{E, sigma_E, S, sigma_S}`. `E` is `(same − different)/N`, 0 where nothing was counted. `sigma_E` is the posterior spread under a uniform prior, `√((1 − Ẽ²)/(N + 3))` with `Ẽ = (same − different)/(N + 2)`, which stays honest for few counts; the four add in quadrature to `sigma_S` |
 
+## `eraser`
+
+A particle (the signal) passes two slits, and a partner made with it carries a record of the path: `(|A⟩|0⟩ + |B⟩|1⟩)/√2`, with
+slit A at `+separation/2`. The signal lands on a screen at `distance`, far enough for Fraunhofer diffraction, at `x`. The partner
+is measured in the basis `|+⟩ = cos(θ/2)|0⟩ + e^{iφ} sin(θ/2)|1⟩` and the state orthogonal to it: `theta = 0` reads the path,
+`theta = π/2` erases it. `coherence` multiplies the off-diagonal terms between the two paths, so at 0 the pair shares only the
+path, as two classical records would.
+
+`eraser.slits(separation, width, wavelength=1, distance=1)`:
+
+| Member | Value |
+|---|---|
+| `fringe` | `Λ = λL/separation` |
+| `total(x)` | the signal's density whatever is done with the partner, `(a/λL) sinc²(πax/λL)`; it integrates to 1 |
+| `joint(x, theta, phase=0, coherence=1)` | `{plus, minus}`: the densities of the signal at `x` with the partner found in each state, `½ total(x) (1 ± coherence·sin θ·cos(2πx/Λ − φ))`. They add up to `total(x)` for every setting, so the setting cannot be read off the screen |
+
+| Function | Value |
+|---|---|
+| `visibility(theta, coherence=1)` | `V = coherence·|sin θ|`, the contrast of the fringes among the signals with one answer |
+| `distinguishability(theta)` | `D = |cos θ|`: the partner's answer names the slit correctly with probability `(1 + D)/2`. `V² + D² ≤ 1`, with equality at `coherence = 1` |
+
+## `ghost`
+
+Pairs of particles in two transverse dimensions, `x` and `y` alike, in one of two planes: `"position"`, an image of the source,
+or `"momentum"`, its far field, where a place stands for a wavenumber. The first particle of a pair meets an object with a
+detector behind it that only says whether something came through; the second goes to a camera and never meets the object.
+
+`ghost.entangled(delta, spread)`, `ghost.classical(delta, spread)` and `ghost.thermal(delta, spread)`:
+
+* entangled: the pure state `ψ ∝ e^{−(x₁−x₂)²/4δ²} e^{−(x₁+x₂)²/16s²}`, so `delta` is the standard deviation of `x₁ − x₂` and
+  `spread` that of `(x₁ + x₂)/2` (a product state at `δ = 2s`).
+* classical: two separate minimum-uncertainty packets, each of variance `δ²/2`, round one centre drawn at random. Its joint density
+  in the position plane is exactly that of the entangled state. Needs `δ ≤ 2s`.
+* thermal: two photons at a time from a chaotic beam of standard deviation `spread` and squared coherence
+  `|g(x₁−x₂)|² = e^{−(x₁−x₂)²/2δ²}`: `P ∝ I(1)I(2)(1 + |g|²)`, in the far field too, whose own coherence follows from the source's.
+
+Each joint density is a sum of Gaussians, with the same variance on both sides and one covariance:
+
+| Member | Value |
+|---|---|
+| `parts(plane)` | list of `{weight, var, cov}`, the weights adding up to 1. Pairs of a part with `cov = 0` are coincidences by chance |
+| `joint(plane, first, second)` | the density of the pair at two points `(x, y)` |
+| `beam(plane, x, y)` | the density of either particle alone at the points `(x_i, y_j)`, laid out as on a `Grid2D` |
+| `click(plane, rects)` | the probability that the first particle passes an object made of openings `[x0, x1, y0, y1]`, which must not overlap |
+| `image(plane, rects, x, y)` | the density of the second particle at `(x_i, y_j)` together with a click: the ghost image. Over all places it adds up to `click`, and the images of an object and of its complement add up to `beam` |
+| `product` | `Δ(x₁ − x₂)·Δ(k₁ + k₂)`: `δ/2s` for the entangled pairs and 1 for the classical ones. Pairs that are not entangled cannot go below 1 |
+
 ## Errors
 
 Invalid input raises (`ValueError` in Python, `RangeError` in JavaScript): a non-positive width, mass, `hbar`,
 `omega` or `V0`; an empty interval in `coverage`; an array of the wrong shape; a 2D split-step whose axes are not powers
 of two; a momentum past `πħ/(2dx)` in `wigner`; a negative `kappa`; hydrogen numbers outside `n ≥ 1`, `0 ≤ l < n`,
-`|m| ≤ l`; a `visibility` outside `[0, 1]`; negative counts; `n < 1` in the square wells or `n < 0` in the oscillator; a transform on a Dirichlet grid; `series_coeff` with
+`|m| ≤ l`; a `visibility` or `coherence` outside `[0, 1]`; slits wider than their separation; an object with no openings or an empty one;
+an unknown plane; `classical` pairs with `delta > 2 spread`; negative counts; `n < 1` in the square wells or `n < 0` in the oscillator; a transform on a Dirichlet grid; `series_coeff` with
 `L < 2a`; `superpose` with all-zero coefficients; `T` of the finite well at `E ≤ 0`.

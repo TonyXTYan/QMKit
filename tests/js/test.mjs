@@ -99,6 +99,10 @@ function evaluate(qm, func, p) {
     case "qubit.rotate": return qm.qubit.rotate(p.v, p)["xyz".indexOf(p.axis)];
     case "bell.pp": return qm.bell.probabilities(p.a, p.b, p.visibility).pp;
     case "bell.local_correlation": return qm.bell.localCorrelation(p.a, p.b);
+    case "eraser.plus":
+    case "eraser.minus": return qm.eraser.slits(p).joint(p.x, p)[func.slice(7)];
+    case "ghost.joint": return qm.ghost[p.kind](p).joint(p.plane, p.first, p.second);
+    case "ghost.image": return qm.ghost[p.kind](p).image(p.plane, p.rects, [p.x], [p.y])[0];
     case "gaussian.sigma": return qm.packets.freeGaussian({ sigma0: p.sigma0, ...mh }).sigma(p.t);
     case "gaussian.psi_re":
     case "gaussian.psi_im": {
@@ -494,6 +498,42 @@ for (const name of wanted) {
     assert.ok(close(e.sigmaE[2], Math.sqrt(1 / 3), 1e-15) && close(e.sigmaS, Math.hypot(...e.sigmaE), 1e-15));
     assert.throws(() => qm.bell.estimate([[1, 1, 1, 1]]), RangeError);
     assert.throws(() => qm.bell.correlation(0, 1, 2), RangeError);
+  });
+
+  test(`${name}: the eraser never signals, and ghost images belong to their beams`, () => {
+    const slits = qm.eraser.slits({ separation: 0.4, width: 0.1, wavelength: 8.1e-4, distance: 1000 });
+    assert.ok(close(slits.fringe, 2.025, 1e-14));
+    const x = Float64Array.from({ length: 801 }, (_, i) => (i - 400) / 20);
+    const all = slits.total(x);
+    for (const [theta, phase, coherence] of [[0, 0, 1], [Math.PI / 2, 1, 1], [2, 4, 0.3]]) {
+      const { plus, minus } = slits.joint(x, { theta, phase, coherence });
+      assert.ok(plus.every((p, i) => p >= 0 && Math.abs(p + minus[i] - all[i]) < 1e-16));
+      const [V, D] = [qm.eraser.visibility(theta, coherence), qm.eraser.distinguishability(theta)];
+      assert.ok(V * V + D * D <= 1 + 1e-15);
+    }
+    assert.ok(close(slits.joint(0.7, { theta: 1 }).plus, slits.total(0.7) / 2 * (1 + Math.sin(1) * Math.cos((2 * Math.PI * 0.7) / 2.025)), 1e-13));
+    assert.throws(() => qm.eraser.slits({ separation: 1, width: 2 }), RangeError);
+    assert.throws(() => slits.joint(0, { theta: 1, coherence: 2 }), RangeError);
+
+    const at = Float64Array.from({ length: 161 }, (_, i) => (i - 80) / 10);
+    const wide = [[-99, 99, -99, 99]];
+    const object = [[-0.9, -0.3, -1, 1], [0.3, 0.9, -1, 0.5]];
+    for (const [kind, product] of [["entangled", 0.15], ["classical", 1], ["thermal", null]]) {
+      const s = qm.ghost[kind]({ delta: 0.3, spread: 1 });
+      if (product) assert.ok(close(s.product, product, 1e-12));
+      else assert.ok(s.product > 1);
+      const beam = s.beam("position", at, at);
+      assert.ok(close(beam.reduce((a, b) => a + b, 0) / 100, 1, 1e-10));
+      s.image("position", wide, at, at).forEach((v, i) => assert.ok(Math.abs(v - beam[i]) < 1e-15));
+      assert.ok(close(s.image("position", object, at, at).reduce((a, b) => a + b, 0) / 100, s.click("position", object), 1e-9));
+      const weights = s.parts("momentum").reduce((a, p) => a + p.weight, 0);
+      assert.ok(close(weights, 1, 1e-14));
+    }
+    const s = qm.ghost.entangled({ delta: 0.3, spread: 1 });
+    assert.ok(s.joint("momentum", [1, -1], [-1, 1]) > 100 * s.joint("momentum", [1, -1], [1, -1]));
+    assert.throws(() => s.beam("time", at, at), RangeError);
+    assert.throws(() => s.click("position", []), RangeError);
+    assert.throws(() => qm.ghost.classical({ delta: 3, spread: 1 }), RangeError);
   });
 
   test(`${name}: what the 2D mask absorbs is counted exactly`, () => {

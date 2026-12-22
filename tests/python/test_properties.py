@@ -642,3 +642,109 @@ def test_bell(qm):
                  lambda: b.chsh([1, 2])):
         with pytest.raises(ValueError):
             call()
+
+
+# --- the quantum eraser -----------------------------------------------------------------------------------------------------------------
+@FAST
+@given(st.floats(0.05, 1), st.floats(-7, 7), st.floats(-7, 7), st.floats(0, 1))
+def test_eraser_never_signals(qm, ratio, theta, phase, coherence):
+    """Whatever is asked of the partner, the two sorted patterns add up to the same one, and neither answer is favoured."""
+    s = qm.eraser.slits(0.4, 0.4 * ratio, 8.1e-4, 1000.0)
+    x = np.linspace(-40, 40, 8001)
+    p = s.joint(x, theta, phase, coherence)
+    assert np.all(p["plus"] >= 0) and np.all(p["minus"] >= 0)
+    assert np.max(abs(p["plus"] + p["minus"] - s.total(x))) < 1e-15 * 1000
+    v, d = qm.eraser.visibility(theta, coherence), qm.eraser.distinguishability(theta)
+    assert v * v + d * d <= 1 + 1e-12
+    assert math.isclose(qm.eraser.visibility(theta) ** 2 + d * d, 1, rel_tol=1e-12)
+
+
+def test_eraser_pattern(qm):
+    s = qm.eraser.slits(3.0, 1.0)
+    assert math.isclose(s.fringe, 1 / 3) and math.isclose(s.total(0.0), 1.0)
+    x = np.linspace(-400, 400, 1_600_001)
+    p = s.joint(x, 1.1, 0.6)
+    dx = x[1] - x[0]
+    assert abs(np.sum(p["plus"]) * dx - 0.5) < 1e-3 and abs(np.sum(p["minus"]) * dx - 0.5) < 1e-3
+    # The contrast of the sorted fringes, read off the curve near the middle, and where the bright ones stand.
+    near = np.linspace(-0.5, 0.5, 100_001)
+    ratio = 2 * s.joint(near, 1.1, 0.6)["plus"] / s.total(near) - 1
+    assert math.isclose(ratio.max(), qm.eraser.visibility(1.1), rel_tol=1e-6) and math.isclose(ratio.min(), -ratio.max(), rel_tol=1e-6)
+    assert math.isclose(2 * s.joint(0.6 / (2 * math.pi) * s.fringe, 1.1, 0.6)["plus"], s.total(0.6 / (2 * math.pi) * s.fringe) * (1 + math.sin(1.1)))
+    path = s.joint(x, 0.0, 2.0)
+    assert np.allclose(path["plus"], path["minus"], rtol=0, atol=1e-16)
+    for call in (lambda: qm.eraser.slits(1.0, 1.5), lambda: qm.eraser.slits(1.0, 0.0), lambda: s.joint(0.0, 1.0, 0.0, 1.2),
+                 lambda: qm.eraser.visibility(1.0, -0.1)):
+        with pytest.raises(ValueError):
+            call()
+
+
+# --- ghost imaging ------------------------------------------------------------------------------------------------------------------------
+SOURCES = ("entangled", "classical", "thermal")
+
+
+@pytest.mark.parametrize("plane", ["position", "momentum"])
+@pytest.mark.parametrize("kind", SOURCES)
+def test_ghost_densities_belong_together(qm, kind, plane):
+    s = getattr(qm.ghost, kind)(0.4, 0.8)
+    parts = s.parts(plane)
+    assert math.isclose(sum(p["weight"] for p in parts), 1, rel_tol=1e-14)
+    reach = 9 * math.sqrt(max(p["var"] for p in parts))
+    x = np.linspace(-reach, reach, 401)
+    dA = (x[1] - x[0]) ** 2
+    unit = math.sqrt(parts[0]["var"])
+    rects = np.array([[-0.8, -0.2, -1.1, 0.9], [0.1, 1.0, -0.3, 0.4]]) * unit
+    beam, image = s.beam(plane, x, x), s.image(plane, rects, x, x)
+    assert math.isclose(beam.sum() * dA, 1, rel_tol=1e-9)
+    assert math.isclose(image.sum() * dA, s.click(plane, rects), rel_tol=1e-9)
+    assert np.allclose(s.image(plane, [[-9 * reach, 9 * reach, -9 * reach, 9 * reach]], x, x), beam, rtol=1e-12, atol=1e-14)
+    # What the camera sees does not depend on the object: with it and with its complement add up to the bare beam.
+    far = 9 * reach
+    hole, rest = [[-0.8, 0.5, -1.0, 0.3]], [[-far, -0.8, -far, far], [0.5, far, -far, far], [-0.8, 0.5, -far, -1.0], [-0.8, 0.5, 0.3, far]]
+    assert np.allclose(s.image(plane, hole, x, x) + s.image(plane, rest, x, x), beam, rtol=1e-12, atol=1e-14)
+    # The image is the joint density added up over the openings.
+    fine = 201
+    total = 0.0
+    for x0, x1, y0, y1 in rects:
+        w = np.ones(fine)
+        w[1:-1:2], w[2:-1:2] = 4, 2
+        u, v = np.linspace(x0, x1, fine), np.linspace(y0, y1, fine)
+        for p in parts:
+            c, left = p["cov"] / p["var"], p["var"] - p["cov"] ** 2 / p["var"]
+            g = lambda q, var: np.exp(-q * q / (2 * var)) / math.sqrt(2 * math.pi * var)
+            fx = np.sum(w * g(u, p["var"]) * g(0.3 * unit - c * u, left)) * (x1 - x0) / (3 * (fine - 1))
+            fy = np.sum(w * g(v, p["var"]) * g(-0.5 * unit - c * v, left)) * (y1 - y0) / (3 * (fine - 1))
+            total += p["weight"] * fx * fy
+    assert math.isclose(total, s.image(plane, rects, 0.3 * unit, -0.5 * unit)[0, 0], rel_tol=1e-8)
+
+
+@FAST
+@given(st.floats(0.02, 1), st.floats(0.1, 3))
+def test_ghost_bound(qm, ratio, spread):
+    delta = 2 * spread * ratio
+    g = qm.ghost
+    assert math.isclose(g.entangled(delta, spread).product, ratio, rel_tol=1e-9)
+    assert math.isclose(g.classical(delta, spread).product, 1, rel_tol=1e-9)
+    assert g.thermal(delta, spread).product >= 1
+    one, other = g.entangled(delta, spread).parts("position")[0], g.classical(delta, spread).parts("position")[0]
+    assert all(math.isclose(one[k], other[k], rel_tol=1e-12) for k in one)
+
+
+def test_ghost_directions_and_errors(qm):
+    g = qm.ghost
+    F = [[0.2, 0.6, 0.1, 0.9]]
+    for kind, plane, where in [("entangled", "position", 1), ("entangled", "momentum", -1), ("thermal", "momentum", 1), ("classical", "momentum", 0)]:
+        s = getattr(g, kind)(0.1, 1.0)
+        unit = 1 if plane == "position" else 5
+        x = np.linspace(-1.5, 1.5, 61) * unit
+        extra = s.image(plane, np.array(F) * unit, x, x) / s.click(plane, np.array(F) * unit) - s.beam(plane, x, x)
+        i, j = np.unravel_index(np.argmax(extra), extra.shape)
+        if where:
+            assert 0.2 <= where * x[i] / unit <= 0.6 and 0.1 <= where * x[j] / unit <= 0.9
+        else:
+            assert abs(extra).max() < 1e-12
+    s = g.entangled(0.1, 1.0)
+    for call in (lambda: g.entangled(0, 1), lambda: g.classical(2.1, 1), lambda: g.thermal(1, -1), lambda: s.parts("time"),
+                 lambda: s.click("position", [[1, 0, 0, 1]]), lambda: s.image("position", [[0, 1, 0]], 0.0, 0.0)):
+        with pytest.raises(ValueError):
+            call()

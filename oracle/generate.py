@@ -5,7 +5,8 @@
 Everything here is evaluated with mpmath at 40 digits, and wherever a closed form is being checked the value comes
 from a different route: integrals by quadrature, bound states by root finding on the matching conditions, the
 Gaussian packet by integrating its Fourier components, piecewise scattering by matching plane waves at every edge, damped
-cat states by a Kraus sum in the number basis, the qubit by matrix exponentials.
+cat states by a Kraus sum in the number basis, the qubit by matrix exponentials, the eraser by projecting its
+two-particle state, ghost imaging by Fourier sums of the two-particle wavefunction or field correlation.
 Each row is `id,func,params,expected,rtol,atol`; `params` is JSON. A test passes when
 `|got − expected| ≤ atol + rtol·|expected|`.
 """
@@ -366,6 +367,77 @@ for a, b in [(0.0, 0.785), (0.4, 3.9), (-1.0, 5.0)]:
     cuts = sorted([mp.mpf(0), 2 * pi] + [(mp.mpf(s) + pi / 2 + k * pi) % (2 * pi) for s in (a, b) for k in (0, 1)])
     E = -sum((hi - lo) * mp.sign(mp.cos(a - (lo + hi) / 2)) * mp.sign(mp.cos(b - (lo + hi) / 2)) for lo, hi in zip(cuts, cuts[1:]))
     add("bell.local_correlation", {"a": a, "b": b}, E / (2 * pi), 1e-12, 1e-15)
+
+# --- the quantum eraser: light from each slit by quadrature over its opening, then the partner's state projected at x ----------------------
+for d, a, wave, L, x, theta, phase, coh in [(1.0, 0.25, 1.0, 1.0, 0.37, 1.2, 0.8, 1.0), (0.4, 0.1, 0.00081, 1000.0, 1.3, 1.5707963267948966, 4.0, 0.7),
+                                            (0.5, 0.5, 2.0, 3.0, -4.4, 0.0, 0.3, 1.0), (3.0, 1.0, 1.0, 1.0, 0.0, 2.6, 3.0, 0.25)]:
+    d_, a_, x_, lam = mp.mpf(d), mp.mpf(a), mp.mpf(x), mp.mpf(wave) * mp.mpf(L)
+    light = lambda at: mp.quad(lambda q: mp.expj(-2 * pi * x_ * q / lam), [at - a_ / 2, at + a_ / 2]) / mp.sqrt(a_ * lam)
+    A, B = light(d_ / 2), light(-d_ / 2)
+    rho = mp.matrix([[abs(A) ** 2, coh * A * mp.conj(B)], [coh * B * mp.conj(A), abs(B) ** 2]]) / 2
+    up = mp.matrix([mp.cos(mp.mpf(theta) / 2), mp.expj(phase) * mp.sin(mp.mpf(theta) / 2)])
+    down = mp.matrix([mp.sin(mp.mpf(theta) / 2), -mp.expj(phase) * mp.cos(mp.mpf(theta) / 2)])
+    p = {"separation": d, "width": a, "wavelength": wave, "distance": L, "x": x, "theta": theta, "phase": phase, "coherence": coh}
+    for name, v in (("plus", up), ("minus", down)):
+        add(f"eraser.{name}", p, mp.re((v.H * rho * v)[0]), 1e-12, 1e-14)
+
+# --- ghost imaging: each source from its own definition along one axis, far plane by Fourier sums ------------------------------------------
+def fourier_sum(f, k, reach, n=120):
+    """(1/√2π) ∫ f(x) e^{−ikx} dx by the trapezoid rule, which converges faster than any power for these Gaussians."""
+    h = mp.mpf(reach) / n
+    return h / mp.sqrt(2 * pi) * mp.fsum(f(j * h) * mp.expj(-k * j * h) for j in range(-n, n + 1))
+
+
+def normal(x, v):
+    return mp.exp(-x * x / (2 * v)) / mp.sqrt(2 * pi * v)
+
+
+def ghost_axis(kind, plane, delta, spread):
+    """Along one axis: the parts of the joint density, as functions of the two particles' places or momenta."""
+    d, s = mp.mpf(delta), mp.mpf(spread)
+    if kind == "entangled":
+        psi = lambda a, b: mp.sqrt(normal(a - b, d * d) * normal((a + b) / 2, s * s))
+        if plane == "position":
+            return [lambda a, b: psi(a, b) ** 2]
+        # ψ factorises in u = x₁ − x₂ and v = (x₁ + x₂)/2, whose momenta are (k₁ − k₂)/2 and k₁ + k₂.
+        return [lambda a, b: abs(fourier_sum(lambda u: mp.sqrt(normal(u, d * d)), (a - b) / 2, 20 * d)
+                                 * fourier_sum(lambda v: mp.sqrt(normal(v, s * s)), a + b, 20 * s)) ** 2]
+    if kind == "classical":
+        packet, centre = d * d / 2, s * s - d * d / 4      # two packets round one centre, and the centre's variance
+        if plane == "position":
+            return [lambda a, b: mp.quad(lambda c: normal(c, centre) * normal(a - c, packet) * normal(b - c, packet), mp.linspace(-9 * s, 9 * s, 25))]
+        one = lambda k: abs(fourier_sum(lambda x: mp.sqrt(normal(x, packet)), k, 20 * mp.sqrt(packet))) ** 2
+        return [lambda a, b: one(a) * one(b)]
+    G = lambda a, b: mp.sqrt(normal(a, s * s) * normal(b, s * s)) * mp.exp(-((a - b) / d) ** 2 / 4)   # ⟨E*(a)E(b)⟩
+    if plane == "momentum":
+        near = G
+        def G(p, q):
+            h, n = s / 12, 150
+            first = [mp.expj(p * j * h) for j in range(-n, n + 1)]
+            second = [mp.expj(-q * j * h) for j in range(-n, n + 1)]
+            return h * h / (2 * pi) * mp.fsum(near(i * h, j * h) * first[i + n] * second[j + n]
+                                              for i in range(-n, n + 1) for j in range(max(-n, i - 90), min(n, i + 90) + 1))
+    return [lambda a, b: mp.re(G(a, a)) * mp.re(G(b, b)), lambda a, b: abs(G(a, b)) ** 2]
+
+
+mp.mp.dps = 25
+for kind, delta, spread in [("entangled", 0.3, 1.1), ("classical", 0.6, 0.9), ("thermal", 0.8, 1.0)]:
+    for plane, first, second in [("position", (0.4, -0.7), (0.55, -0.3)), ("momentum", (0.4, -0.7), (0.1, 0.9))]:
+        parts = ghost_axis(kind, plane, delta, spread)
+        along = [[f(mp.mpf(p), mp.mpf(q)) for f in parts] for p, q in zip(first, second)]
+        bunched = 0
+        if kind == "thermal":        # what the bunched part adds up to, by its sum over both places; the same in either plane
+            G2 = ghost_axis(kind, "position", delta, spread)[1]
+            bunched = mp.fsum(G2(i * mp.mpf("0.1"), j * mp.mpf("0.1")) for i in range(-70, 71) for j in range(-70, 71)) / 100
+        value = mp.fsum(x * y for x, y in zip(*along)) / (1 + bunched**2)
+        add("ghost.joint", {"kind": kind, "delta": delta, "spread": spread, "plane": plane, "first": first, "second": second}, value, 1e-11, 1e-14)
+        if plane == "position" and kind != "classical":
+            rects = [[-0.7, -0.2, -1.0, 0.8], [0.3, 0.9, -1.0, 0.1]]
+            image = lambda q: [[mp.quad(lambda a: f(a, mp.mpf(q)), mp.linspace(lo, hi, 5)) for f in parts] for lo, hi in ((-0.7, -0.2), (-1.0, 0.8), (0.3, 0.9), (-1.0, 0.1))]
+            xs, ys = image(0.45), image(-0.35)
+            value = mp.fsum(xs[2 * r][i] * ys[2 * r + 1][i] for r in (0, 1) for i in range(len(parts))) / (1 + bunched**2)
+            add("ghost.image", {"kind": kind, "delta": delta, "spread": spread, "plane": plane, "rects": rects, "x": 0.45, "y": -0.35}, value, 1e-11, 1e-14)
+mp.mp.dps = 40
 
 out = pathlib.Path(__file__).with_name("oracle.csv")
 with out.open("w", newline="") as fh:

@@ -1,5 +1,6 @@
 //! QMKit, Rust track: units, 1D grids and measure-aware transforms, the 1D teaching toolkit, 2D
-//! evolution, and the physics behind the demo gallery (phase space, hydrogen, a driven qubit, a Bell test).
+//! evolution, and the physics behind the demo gallery (phase space, hydrogen, a driven qubit, a Bell test, a
+//! quantum eraser, ghost imaging).
 //!
 //! The API is specified in `spec/api.md` and the conventions in `spec/conventions.md`; this crate follows them
 //! name for name, in `snake_case`. The WebAssembly binding (`qmkit-wasm`) and the Python binding (`qmkit-py`,
@@ -9,9 +10,11 @@
 #![allow(clippy::neg_cmp_op_on_partial_ord, clippy::nonminimal_bool)]
 
 pub mod bell;
+pub mod eraser;
 pub mod evolve1d;
 pub mod evolve2d;
 pub mod fourier;
+pub mod ghost;
 pub mod grid;
 pub mod grid2d;
 pub mod hydrogen;

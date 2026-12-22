@@ -7,13 +7,13 @@
 // Every number is computed in WebAssembly; this file only moves numbers in and out of the module's buffers and
 // builds the same objects js/qmkit.js returns. The op codes and buffer layouts are documented in src/lib.rs.
 
-const ABI = 3;
+const ABI = 4;
 const OP = {
   gridAxes: 1, toK: 2, fromK: 3, norm: 4, normalize: 5, overlap: 6, moments: 7, momentsK: 8, integrate: 9,
   units: 10, coverage: 11, infinite: 20, finite: 21, harmonic: 22, barrier: 30, well: 31, step: 32, piecewise: 33, gaussian: 40, box: 50,
   superpose: 60, eigen: 70, shoot: 71, splitStep: 80, mask: 81,
   splitStep2D: 90, mask2D: 91, norm2D: 92, overlap2D: 93, marginals2D: 94, moments2D: 95, product2D: 96,
-  fluxTube: 97, wigner: 100, cat: 101, hydrogen: 110, qubit: 120, bell: 130,
+  fluxTube: 97, wigner: 100, cat: 101, hydrogen: 110, qubit: 120, bell: 130, eraser: 140, ghost: 150,
 };
 
 function cplx(c) {
@@ -550,6 +550,52 @@ export function load(bytes) {
     },
   });
 
+  // --- the eraser and ghost imaging ---
+  class Slits {
+    constructor({ separation, width, wavelength = 1, distance = 1 }) {
+      this._p = [separation, width, wavelength, distance];
+      Object.assign(this, { separation, width, wavelength, distance, fringe: one(OP.eraser, 2, this._p) });
+    }
+    total(x) { return scalarOrArray(x, call(OP.eraser, 3, this._p, xs(x))); }
+    joint(x, { theta, phase = 0, coherence = 1 }) {
+      const v = call(OP.eraser, 4, this._p, theta, phase, coherence, xs(x));
+      return { plus: scalarOrArray(x, v.slice(0, v.length / 2)), minus: scalarOrArray(x, v.slice(v.length / 2)) };
+    }
+  }
+  const eraser = Object.freeze({
+    slits: (opts) => new Slits(opts),
+    visibility: (theta, coherence = 1) => one(OP.eraser, 0, theta, coherence),
+    distinguishability: (theta) => one(OP.eraser, 1, theta),
+  });
+  const planeOf = (plane) => {
+    const at = ["position", "momentum"].indexOf(plane);
+    if (at < 0) throw new RangeError(`plane must be "position" or "momentum", got ${plane}`);
+    return at;
+  };
+  const rectangles = (rects) => {
+    if (rects.some((r) => r.length !== 4)) throw new RangeError("a rectangle is [x0, x1, y0, y1]");
+    return rects.map((r) => Array.from(r));
+  };
+  class PairSource {
+    constructor(kind, { delta, spread }) {
+      this._p = [kind, delta, spread];
+      this.product = one(OP.ghost, this._p, 0);
+    }
+    parts(plane) {
+      const v = call(OP.ghost, this._p, 1, planeOf(plane));
+      return Array.from({ length: v.length / 3 }, (_, i) => ({ weight: v[3 * i], var: v[3 * i + 1], cov: v[3 * i + 2] }));
+    }
+    joint(plane, first, second) { return one(OP.ghost, this._p, 2, planeOf(plane), first, second); }
+    beam(plane, x, y) { return call(OP.ghost, this._p, 3, planeOf(plane), x.length, xs(x), xs(y)); }
+    click(plane, rects) { return one(OP.ghost, this._p, 4, planeOf(plane), rectangles(rects)); }
+    image(plane, rects, x, y) { return call(OP.ghost, this._p, 5, planeOf(plane), x.length, xs(x), y.length, xs(y), rectangles(rects)); }
+  }
+  const ghost = Object.freeze({
+    entangled: (opts) => new PairSource(0, opts),
+    classical: (opts) => new PairSource(1, opts),
+    thermal: (opts) => new PairSource(2, opts),
+  });
+
   return Object.freeze({
     units: Object.freeze(units),
     Grid,
@@ -566,6 +612,8 @@ export function load(bytes) {
     hydrogen,
     qubit,
     bell,
+    eraser,
+    ghost,
     version: "0.1.0",
     abi: ABI,
   });

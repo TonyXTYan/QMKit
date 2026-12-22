@@ -12,14 +12,14 @@ import numpy as np
 from . import _qmkit_rs
 
 __version__ = _qmkit_rs.__version__
-__all__ = ["Grid", "Grid2D", "Hydrogen", "Superposition", "bell", "evolve1d", "evolve2d", "fourier", "hydrogen", "packets",
-           "phase_space", "qubit", "scatter", "solve1d", "superpose", "units", "wells"]
+__all__ = ["Grid", "Grid2D", "Hydrogen", "Superposition", "bell", "eraser", "evolve1d", "evolve2d", "fourier", "ghost",
+           "hydrogen", "packets", "phase_space", "qubit", "scatter", "solve1d", "superpose", "units", "wells"]
 
 _OP = dict(grid_axes=1, to_k=2, from_k=3, norm=4, normalize=5, overlap=6, moments=7, moments_k=8, integrate=9,
            units=10, coverage=11, infinite=20, finite=21, harmonic=22, barrier=30, well=31, step=32, piecewise=33, gaussian=40, box=50,
            superpose=60, eigen=70, shoot=71, split_step=80, mask=81,
            split_step_2d=90, mask_2d=91, norm_2d=92, overlap_2d=93, marginals_2d=94, moments_2d=95, product_2d=96, flux_tube=97,
-           wigner=100, cat=101, hydrogen=110, qubit=120, bell=130)
+           wigner=100, cat=101, hydrogen=110, qubit=120, bell=130, eraser=140, ghost=150)
 
 
 def _flat(parts, out):
@@ -784,3 +784,89 @@ class _Bell:
 
 
 bell = _Bell()
+
+
+# --- the eraser and ghost imaging --------------------------------------------------------------------------------------
+class Slits:
+    def __init__(self, separation, width, wavelength=1.0, distance=1.0):
+        self.separation, self.width, self.wavelength, self.distance = (float(v) for v in (separation, width, wavelength, distance))
+        self._p = [self.separation, self.width, self.wavelength, self.distance]
+        self.fringe = _one("eraser", 2, self._p)
+
+    def total(self, x):
+        return _real_or_array(x, _call("eraser", 3, self._p, np.asarray(x, dtype=float)))
+
+    def joint(self, x, theta, phase=0.0, coherence=1.0):
+        v = _call("eraser", 4, self._p, theta, phase, coherence, np.asarray(x, dtype=float))
+        return {"plus": _real_or_array(x, v[:v.size // 2]), "minus": _real_or_array(x, v[v.size // 2:])}
+
+
+class _Eraser:
+    Slits = Slits
+    slits = Slits
+
+    @staticmethod
+    def visibility(theta, coherence=1.0):
+        return _one("eraser", 0, theta, coherence)
+
+    @staticmethod
+    def distinguishability(theta):
+        return _one("eraser", 1, theta)
+
+
+eraser = _Eraser()
+
+
+def _plane(plane):
+    if plane not in ("position", "momentum"):
+        raise ValueError(f"plane must be 'position' or 'momentum', got {plane!r}")
+    return int(plane == "momentum")
+
+
+def _rects(rects):
+    if np.ndim(rects) != 2 or np.shape(rects)[1] != 4:
+        raise ValueError("an object is a list of rectangles [x0, x1, y0, y1]")
+    return np.asarray(rects, dtype=float)
+
+
+class Source:
+    def __init__(self, kind, delta, spread):
+        self._p = [kind, float(delta), float(spread)]
+        self.product = _one("ghost", self._p, 0)
+
+    def parts(self, plane):
+        v = _call("ghost", self._p, 1, _plane(plane)).reshape(-1, 3)
+        return [dict(zip(("weight", "var", "cov"), (float(x) for x in row))) for row in v]
+
+    def joint(self, plane, first, second):
+        return _one("ghost", self._p, 2, _plane(plane), list(first), list(second))
+
+    def beam(self, plane, x, y):
+        x, y = (np.atleast_1d(np.asarray(v, dtype=float)) for v in (x, y))
+        return _call("ghost", self._p, 3, _plane(plane), x.size, x, y).reshape(x.size, y.size)
+
+    def click(self, plane, rects):
+        return _one("ghost", self._p, 4, _plane(plane), _rects(rects))
+
+    def image(self, plane, rects, x, y):
+        x, y = (np.atleast_1d(np.asarray(v, dtype=float)) for v in (x, y))
+        return _call("ghost", self._p, 5, _plane(plane), x.size, x, y.size, y, _rects(rects)).reshape(x.size, y.size)
+
+
+class _Ghost:
+    Source = Source
+
+    @staticmethod
+    def entangled(delta, spread):
+        return Source(0, delta, spread)
+
+    @staticmethod
+    def classical(delta, spread):
+        return Source(1, delta, spread)
+
+    @staticmethod
+    def thermal(delta, spread):
+        return Source(2, delta, spread)
+
+
+ghost = _Ghost()

@@ -23,16 +23,17 @@ use std::cell::RefCell;
 use qmkit_core::evolve1d::{absorbing_mask, SplitStep};
 use qmkit_core::evolve2d;
 use qmkit_core::fourier::Box as FBox;
+use qmkit_core::ghost::{Plane, Rect, Source};
 use qmkit_core::hydrogen::{Hydrogen, State};
 use qmkit_core::packets::FreeGaussian;
 use qmkit_core::phase_space::{self, Cat};
 use qmkit_core::scatter::{Barrier, Piecewise, Step, Well};
 use qmkit_core::superpose::{AnyWell, Superposition};
 use qmkit_core::wells::{FiniteWell, Harmonic, InfiniteWell, Parity};
-use qmkit_core::{bell, qubit, solve1d, units, Error, Grid, Grid2D, Result, C64};
+use qmkit_core::{bell, eraser, qubit, solve1d, units, Error, Grid, Grid2D, Result, C64};
 
 /// Bumped whenever an op's meaning or layout changes.
-pub const ABI_VERSION: u32 = 3;
+pub const ABI_VERSION: u32 = 4;
 
 thread_local! {
     static IN: RefCell<Vec<f64>> = const { RefCell::new(Vec::new()) };
@@ -134,6 +135,8 @@ pub fn dispatch(op: u32, input: &[f64]) -> Option<Result<Vec<f64>>> {
         110 => hydrogen,
         120 => qubit_op,
         130 => bell_op,
+        140 => eraser_op,
+        150 => ghost_op,
         _ => return None,
     };
     Some(f(&mut a))
@@ -727,6 +730,85 @@ fn bell_op(a: &mut Args) -> Result<Vec<f64>> {
         _ => {
             let r = bell::estimate([four(a)?, four(a)?, four(a)?, four(a)?])?;
             [&r.e[..], &r.sigma_e, &[r.s, r.sigma_s]].concat()
+        }
+    })
+}
+
+/// what, then: 0 visibility(theta, coherence); 1 distinguishability(theta); or separation, width, wavelength, distance and: 2 → the
+/// fringe spacing; 3 total(x…); 4 joint(theta, phase, coherence, x…) → every +, then every −.
+fn eraser_op(a: &mut Args) -> Result<Vec<f64>> {
+    let what = a.whole("what")?;
+    match what {
+        0 => return Ok(vec![eraser::visibility(a.f()?, a.f()?)?]),
+        1 => return Ok(vec![eraser::distinguishability(a.f()?)]),
+        _ => {}
+    }
+    let s = eraser::Slits::new(a.f()?, a.f()?, a.f()?, a.f()?)?;
+    Ok(match what {
+        2 => vec![s.fringe],
+        3 => a.rest().iter().map(|&x| s.total(x)).collect(),
+        _ => {
+            let (theta, phase, coherence) = (a.f()?, a.f()?, a.f()?);
+            eraser::visibility(theta, coherence)?;
+            let both = a
+                .rest()
+                .iter()
+                .map(|&x| s.joint(x, theta, phase, coherence))
+                .collect::<Result<Vec<_>>>()?;
+            let side = |i: usize| both.iter().map(move |v| v[i]);
+            side(0).chain(side(1)).collect()
+        }
+    })
+}
+
+/// kind (0 entangled, 1 classical, 2 thermal), delta, spread, what, then: 0 → the product of spreads; or a plane (0 position, 1
+/// momentum) and: 1 → weight, var, cov of each part; 2 joint(x1, y1, x2, y2); 3 beam(nx, x…, y…); 4 click(rectangles…);
+/// 5 image(nx, x…, ny, y…, rectangles…). A rectangle is x0, x1, y0, y1.
+fn ghost_op(a: &mut Args) -> Result<Vec<f64>> {
+    let make = match a.whole("kind")? {
+        0 => Source::entangled,
+        1 => Source::classical,
+        2 => Source::thermal,
+        _ => return bad("unknown kind of source"),
+    };
+    let s = make(a.f()?, a.f()?)?;
+    let what = a.whole("what")?;
+    if what == 0 {
+        return Ok(vec![s.product()]);
+    }
+    let plane = match a.whole("plane")? {
+        0 => Plane::Position,
+        1 => Plane::Momentum,
+        _ => return bad("unknown plane"),
+    };
+    let object = |a: &mut Args| -> Result<Vec<Rect>> {
+        let v = a.rest();
+        if v.len() % 4 != 0 {
+            return bad("a rectangle is four numbers");
+        }
+        Ok(v.chunks_exact(4)
+            .map(|r| [r[0], r[1], r[2], r[3]])
+            .collect())
+    };
+    Ok(match what {
+        1 => s
+            .parts(plane)
+            .iter()
+            .flat_map(|p| [p.weight, p.var, p.cov])
+            .collect(),
+        2 => vec![s.joint(plane, [a.f()?, a.f()?], [a.f()?, a.f()?])],
+        3 => {
+            let n = a.len()?;
+            let x = a.slice(n)?;
+            s.beam(plane, x, a.rest())
+        }
+        4 => vec![s.click(plane, &object(a)?)?],
+        _ => {
+            let n = a.len()?;
+            let x = a.slice(n)?;
+            let n = a.len()?;
+            let y = a.slice(n)?;
+            s.image(plane, &object(a)?, x, y)?
         }
     })
 }

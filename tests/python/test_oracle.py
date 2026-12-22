@@ -102,6 +102,13 @@ def evaluate(qm, func, p):
             return qm.bell.probabilities(p["a"], p["b"], p["visibility"])["pp"]
         case "bell.local_correlation":
             return qm.bell.local_correlation(p["a"], p["b"])
+        case "eraser.plus" | "eraser.minus":
+            s = qm.eraser.slits(p["separation"], p["width"], p["wavelength"], p["distance"])
+            return s.joint(p["x"], p["theta"], p["phase"], p["coherence"])[func[7:]]
+        case "ghost.joint":
+            return getattr(qm.ghost, p["kind"])(p["delta"], p["spread"]).joint(p["plane"], p["first"], p["second"])
+        case "ghost.image":
+            return getattr(qm.ghost, p["kind"])(p["delta"], p["spread"]).image(p["plane"], p["rects"], p["x"], p["y"])[0, 0]
     raise KeyError(func)
 
 
@@ -116,5 +123,5 @@ def test_oracle(qm, row):
 def test_every_function_is_covered():
     assert {r["func"].split(".")[0] for r in ROWS} >= {"infinite", "finite", "barrier", "well", "step", "piecewise",
                                                         "gaussian", "box", "superpose", "units", "cat",
-                                                        "hydrogen", "qubit", "bell"}
+                                                        "hydrogen", "qubit", "bell", "eraser", "ghost"}
     assert not math.isnan(len(ROWS))

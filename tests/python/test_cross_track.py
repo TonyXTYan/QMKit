@@ -123,3 +123,18 @@ def test_evolve2d(pair):
     sp, sr = (qm.superpose(qm.wells.infinite(1.0), [1, 0, 2j, 0.4]) for qm in pair)
     x, t = np.linspace(0, 1, 33), np.linspace(0, 1.3, 20)
     close(sp.psi_map(x, t), sr.psi_map(x, t), atol=1e-12)
+
+
+def test_eraser_and_ghost(pair):
+    x, y = np.linspace(-6, 6, 97), np.linspace(-5, 5, 41)
+    out = []
+    for qm in pair:
+        p = qm.eraser.slits(0.4, 0.1, 8.1e-4, 1000.0).joint(x, 1.1, 0.4, 0.8)
+        row = [p["plus"], p["minus"]]
+        for kind in ("entangled", "classical", "thermal"):
+            s = getattr(qm.ghost, kind)(0.2, 1.0)
+            for plane in ("position", "momentum"):
+                row += [s.beam(plane, x, y), s.image(plane, [[-1, 0.3, -2, 1.2], [0.5, 4, 0, 1]], x, y)]
+        out.append(row)
+    for a, b in zip(*out):
+        close(a, b)
