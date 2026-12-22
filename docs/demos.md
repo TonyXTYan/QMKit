@@ -118,13 +118,21 @@ then the grid shows a still, and `tools/check_all.sh` fails. `demos/bell.js` is 
 | `readings(frame, params)` | the same as numbers, for other code |
 | `still`, `print` | the time to show when it does not play, and in a PDF if another suits that better |
 | `words`, `notes` | paragraphs, `STORY` among them for `tell().story`; and `[title, text]` pairs |
-| `presets`, `buttons`, `again` | `{ words: settings }`; `[{ label, act }]` or `[{ label, hold, release }]`; what "Start again" says and does |
+| `presets`, `buttons`, `again` | `{ words: settings }`; `[{ label, act }]` or `[{ label, hold, release }]`; what "Start again" says and does. A button may also `set` (settings => settings), `play`, be `main`, and be `off` or shown only `when` |
+| `modes` | the name of a choice that says what a press on the picture does. It becomes a row of buttons along the top |
 | `scrub`, `bare`, `shape`, `heavy` | a slider for the time; no buttons on the picture; a stage that is `"tall"`, or `"full"` for the whole window; run it in a worker |
 | `tools(view, element)` | for a demo that is worked in: puts controls of its own, which settings and buttons cannot be, into an element between its picture and the panel. Only the site calls it |
 
 A picture is `canvas(draw, more)` for 2D, `surface(scene, more)` for a landscape or `cloud(scene, slice, more)` for a fog, from
 `kit/pictures.js`. `more` can have `label` (for screen readers), `home(aspect)` (where a 3D one is seen from), `spin` (radians a
 second while it plays), `dense` (the most pixels to a point) and `touch(x, y, state)` (the time a press on the picture stands for).
+
+A picture that is played with has a `hand`: `down`, `move`, `up`, `cancel`, `over`, `leave` and `key`, each called with a point (or a key's
+name), the state and the view. They call `view.act(…)` or `view.set(…)`, and keep what is only half done in `state.keep`, where the
+drawing finds it. `demos/sandbox.js` is the pattern on a canvas, and `demos/bowling.js` on a surface, where `state.floor(x, y)` is the place on
+the floor under the pointer. Leave room for the buttons: `state.head` at the top and `state.room` at the bottom. A demo that waits
+for a hand should do something by itself until there is one, for its thumbnail, a slide and a still.
+`demos/table.js` is the 2D table they run on: changing ground, waves thrown in, and measurements. `demos/kit/field.js` draws it.
 
 **The simulation** is any object with `t`, `advance(by)` and `frame()`. `frame()` returns plain data, which is all that pictures and
 `tell` ever see. It may also have

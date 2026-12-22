@@ -197,6 +197,31 @@ export function fit(points, { yaw, pitch, aspect, margin = 0.94 }) {
 /** Glass that carries light of its own, as a coil with a current does, is brighter. */
 export const glass = (look, light) => [look.glass[0] + light / 4, look.glass[1] + light / 4, look.glass[2]];
 
+/**
+ * A body of revolution as triangles and lines: `lathe` is its outline, [[radius, height], …] from the bottom up, and it stands at
+ * `at`. `lean` tips it over the edge of its foot, from 0 upright to π/2 lying down, in the direction `toward`.
+ */
+export function turnedBody({ lathe, at: [x, y], lean = 0, toward = 0, sides = 14, rings = [] }) {
+  const foot = lathe[0][0];
+  const [c, s, ct, st] = [Math.cos(lean), Math.sin(lean), Math.cos(toward), Math.sin(toward)];
+  const place = (r, h, k) => {
+    const a = (2 * Math.PI * k) / sides;
+    const [u, v] = [r * Math.cos(a) - foot, r * Math.sin(a)];
+    const along = foot + u * c + h * s;
+    return [x + along * ct - v * st, y + along * st + v * ct, Math.max(h * c - u * s, 0)];
+  };
+  const faces = [];
+  const rims = [];
+  for (let i = 0; i + 1 < lathe.length; i++) {
+    for (let k = 0; k < sides; k++) {
+      const [p, q, r, t] = [place(...lathe[i], k), place(...lathe[i], k + 1), place(...lathe[i + 1], k + 1), place(...lathe[i + 1], k)];
+      faces.push(...p, ...q, ...r, ...p, ...r, ...t);
+    }
+  }
+  for (const i of rings) for (let k = 0; k < sides; k++) rims.push(...place(...lathe[i], k), ...place(...lathe[i], k + 1));
+  return { faces, rims };
+}
+
 // --- the surface --------------------------------------------------------------------------------------------------------------
 export class Surface {
   /**
@@ -236,13 +261,25 @@ export class Surface {
     this.grid = grid;
     upload(this.gl, this.texture, grid.ny, grid.nx, data);
   }
-  /** Prisms `{ outline: [[x, y], …], height, light = 0.1 }` with convex outlines: glass walls with bright edges. */
+  /**
+   * Prisms `{ outline: [[x, y], …], height, light = 0.1 }` with convex outlines: glass walls with bright edges. Or bodies of
+   * revolution, as turnedBody takes them. Those that stay as they were keep their buffers.
+   */
   setSolids(prisms) {
     const { gl } = this;
-    for (const s of this.solids) for (const b of [s.faces, s.rims]) gl.deleteBuffer(b);
-    this.solids = prisms.map(({ outline, height, light = 0.1 }) => {
-      const faces = [];
-      const rims = [];
+    const old = new Map(this.solids.map((s) => [s.key, s]));
+    this.solids = prisms.map((it) => {
+      const key = JSON.stringify(it);
+      const same = old.get(key);
+      old.delete(key);
+      return same ?? { key, ...this.#solid(it) };
+    });
+    for (const s of old.values()) for (const b of [s.faces, s.rims]) gl.deleteBuffer(b);
+  }
+  #solid({ outline, height, light = 0.1, ...body }) {
+    const { gl } = this;
+    const { faces, rims } = body.lathe ? turnedBody(body) : { faces: [], rims: [] };
+    if (outline) {
       const n = outline.length;
       outline.forEach(([x0, y0], i) => {
         const [x1, y1] = outline[(i + 1) % n];
@@ -251,11 +288,11 @@ export class Surface {
         rims.push(x0, y0, height, x1, y1, height, x0, y0, 0, x1, y1, 0);
         if (n <= 8) rims.push(x0, y0, 0, x0, y0, height);
       });
-      return {
-        light, faces: buffer(gl, new Float32Array(faces)), faceCount: faces.length / 3,
-        rims: buffer(gl, new Float32Array(rims)), rimCount: rims.length / 3,
-      };
-    });
+    }
+    return {
+      light, faces: buffer(gl, new Float32Array(faces)), faceCount: faces.length / 3,
+      rims: buffer(gl, new Float32Array(rims)), rimCount: rims.length / 3,
+    };
   }
   /** The upright detector screen at x, from y0 to y1 and up to `height`. */
   setScreen(x, y0, y1, height) {

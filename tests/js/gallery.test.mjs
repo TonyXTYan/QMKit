@@ -184,6 +184,7 @@ test("hydrogen says what its two states do", async () => {
   assert.equal(row("hydrogen", "Light of the same frequency"), "656 nm");
   assert.equal(figure("hydrogen"), "2.19");
   assert.ok(lit(drawing("hydrogen").images.at(-1)));
+  assert.match(section("hydrogen").querySelector(".qmkit-pin").style.top, /, 200px \+/, "its letter stays under the notice");
   change("hydrogen", "second", "none");
   await run(2);
   assert.equal(figure("hydrogen"), "still");
