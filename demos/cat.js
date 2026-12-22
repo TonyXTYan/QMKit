@@ -13,6 +13,8 @@ export default define({
   name: "cat",
   title: "A cat state fading",
   tab: "Cat state",
+  line: "In two places at once, until a little lost energy makes it one or the other.",
+  thumb: { from: 0, to: 5, seconds: 7 },
   params: {
     alpha: range("Distance between the two places", [0.8, 3, 0.1], 2.4, { text: (v) => `${(2 * Math.SQRT2 * v).toFixed(1)} x₀` }),
     loss: range("Energy lost each turn", [0, 30, 1], 4, { text: (v) => `${Math.round(v)}%` }),

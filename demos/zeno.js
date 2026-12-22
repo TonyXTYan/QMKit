@@ -98,6 +98,8 @@ const decays = (p) => p.kind === "decay";
 export default define({
   name: "zeno",
   title: "Quantum Zeno",
+  line: "Look at an atom often enough and it hardly ever leaves.",
+  thumb: { from: 0, to: 1, hold: 1 },
   params: {
     kind: choice("The atoms", [["driven", "Driven from one state to another"], ["decay", "Left to decay"]], "driven"),
     looks: range("Looks in each round", [1, MOST, 1], 8),

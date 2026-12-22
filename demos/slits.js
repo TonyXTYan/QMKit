@@ -98,6 +98,8 @@ const key = ({ finished }) => `Bars count dots along the screen. The line is the
 export const doubleSlit = slits(false, {
   name: "double-slit",
   title: "Double slit",
+  line: "Particles land one at a time, and fringes build up out of the dots.",
+  thumb: { from: 2, to: 4, seconds: 7 },
   settings: (p) => ({ open: p.open, separation: p.separation, width: p.width, k: (2 * Math.PI) / p.wave }),
   params: {
     open: choice("Slits open", [["both", "Both"], ["upper", "Far one"], ["lower", "Near one"]], "both"),
@@ -120,6 +122,8 @@ export const aharonovBohm = slits(true, {
   name: "aharonov-bohm",
   title: "Aharonov–Bohm effect",
   tab: "Aharonov–Bohm",
+  line: "A magnetic field that the electron never meets still moves its fringes.",
+  thumb: { from: 2, to: 4, seconds: 7 },
   settings: (p) => ({ flux: p.flux, separation: p.separation, k: (2 * Math.PI) / p.wave }),
   params: {
     flux: range("Flux in the coil", [0, 2, 0.05], 0.5, { text: (v) => `${v.toFixed(2)} h/e` }),

@@ -1,20 +1,6 @@
-// The gallery's page: a tab for every demo in all.js, and the colour wheel at the top. Everything else comes from the demos.
+// The script of every demo's own page, which names its demo on <body data-demo="…">. tools/pages.mjs writes those pages.
 
-import { demos } from "./all.js";
-import { place } from "./gallery.js";
-import { css, phaseColour } from "./kit/colour.js";
-import { start } from "./tabs.js";
+import { find } from "./all.js";
+import { place } from "./page.js";
 
-for (const demo of demos) place(demo);
-start();
-
-const c = document.getElementById("wheel").getContext("2d");
-const r = 36;
-for (let i = 0; i < 180; i++) {
-  const a = (i * Math.PI) / 90;
-  c.beginPath();
-  c.arc(r, r, r - 7, -a - 0.03, -a + 0.03);
-  c.strokeStyle = css(phaseColour(Math.cos(a), Math.sin(a)));
-  c.lineWidth = 13;
-  c.stroke();
-}
+place(find(document.body.dataset.demo), document.querySelector(".demo"));

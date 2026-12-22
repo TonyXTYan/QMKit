@@ -1,4 +1,4 @@
-// Every demo, in the order of the gallery's tabs. A new one is a file of its own and a line in each list here.
+// Every demo, in the order of the grid. A new one is a file of its own and a line in each list here; its page follows by itself.
 
 import bell from "./bell.js";
 import blochOscillations from "./bloch-oscillations.js";

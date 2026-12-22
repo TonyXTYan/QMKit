@@ -17,6 +17,8 @@ const setPace = (run, { rate }) => Object.assign(run, { every: Math.max(1, Math.
 export default define({
   name: "bell",
   title: "Bell test",
+  line: "Pairs of spins agree more than any answers fixed in advance could.",
+  thumb: { from: 12, to: 9000, log: true, hold: 1 },
   params: {
     source: choice("What the pairs share", [["quantum", "Entanglement"], ["local", "A hidden direction"]], "quantum"),
     rate: choice("Pairs each second", [[2, "2"], [20, "20"], [200, "200"], [2000, "2,000"]], 20),
