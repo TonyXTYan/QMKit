@@ -985,12 +985,12 @@ def test_twisting(qm):
         assert np.sum(flat) == pytest.approx(1) and flat @ z**2 == pytest.approx(n / 4)
         t = s.twist(n, 0.0)
         assert (t["mean"], t["least"], t["most"], t["wineland"]) == (1, 1, 1, 1)
-    # The best that twisting does falls as n^(−2/3): Kitagawa and Ueda find (n/3)^(−2/3)/2 for many spins, at an angle 24^(1/6) (n/2)^(−2/3)/2.
+    # The best that twisting does falls as n^(−2/3): Kitagawa and Ueda find (n/3)^(−2/3)/2 for many spins, at an angle 12^(1/6) (n/2)^(−2/3)/2.
     n = 1000
     a = np.linspace(0.005, 0.03, 500)
     best = min(a, key=lambda v: s.twist(n, v)["least"])
     assert s.twist(n, best)["least"] == pytest.approx((n / 3) ** (-2 / 3) / 2, rel=0.08)
-    assert best == pytest.approx(24 ** (1 / 6) * (n / 2) ** (-2 / 3) / 2, rel=0.13)     # slow to get there
+    assert best == pytest.approx(12 ** (1 / 6) * (n / 2) ** (-2 / 3) / 2, rel=0.02)
     for call in (lambda: s.rotation(0.3, 1), lambda: s.rotation(-1, 1), lambda: s.kernel(201), lambda: s.twisted(1, 1), lambda: s.twist(2.5, 1), lambda: s.twist(1001, 1)):
         with pytest.raises(ValueError):
             call()

@@ -2,7 +2,7 @@
 // JavaScript, for stills. A second or two for each, and the same picture as on the screen.
 
 import { phaseColour } from "./colour.js";
-import { camera, glass, looks, MESH, project } from "./surface.js";
+import { camera, glass, GREY, looks, MESH, project } from "./surface.js";
 import { Cloud, GAIN } from "./volume.js";
 
 const encode = (v) => 255 * (v <= 0.0031308 ? 12.92 * Math.max(v, 0) : 1.055 * Math.min(v, 1) ** (1 / 2.4) - 0.055);
@@ -35,12 +35,14 @@ function sampler({ nx, ny }, data) {
 }
 
 /** What Surface.draw draws, into the RGBA bytes `out`. */
-export function softSurface(out, { width, height, view, relief, gain, look = looks.dark, dotSize, grid, data, solids = [], screen = null, dots = null, cut = 1e9, lines = 10, signed = false }) {
+export function softSurface(out, { width, height, view, relief, gain, look = looks.dark, dotSize, grid, data, solids = [], screen = null, dots = null, cut = 1e9, lines = 10, signed = false, part = false, hue = 0 }) {
   const { matrix: m } = view;
   const at = sampler(grid, data);
   const [x0, y0, sx, sy] = [grid.x[0], grid.y[0], grid.nx * grid.dx, grid.ny * grid.dy];
   const field = (p, q) => at(q * grid.ny, p * grid.nx);
-  const tall = (z) => (signed ? z[0] : Math.hypot(z[0], z[1]));
+  const tall = (z) => (signed || part ? z[0] : Math.hypot(z[0], z[1]));
+  const own = phaseColour(Math.cos(hue), Math.sin(hue));
+  const tone = (z) => (part ? own.map((v, k) => mix(GREY[k], v, Math.min(Math.max(z[1], 0), 1))) : phaseColour(z[0], z[1]));
   /** Pixel across, pixel down, 1/w (largest for what is nearest), for a point of the scene. */
   const put = (x, y, z) => {
     const w = m[3] * x + m[7] * y + m[11] * z + m[15];
@@ -100,7 +102,7 @@ export function softSurface(out, { width, height, view, relief, gain, look = loo
       if (!near[pixel]) continue;
       const [p, q] = [place[2 * pixel], place[2 * pixel + 1]];
       const z = field(p, q);
-      const size = Math.hypot(z[0], z[1]);
+      const size = part ? Math.abs(z[0]) : Math.hypot(z[0], z[1]);
       const shown = 1 - Math.exp(-gain * look.gain * size);
       const [x, y] = world(pixel);
       const normal = unit([
@@ -118,7 +120,7 @@ export function softSurface(out, { width, height, view, relief, gain, look = loo
       const reach = [0, 1].map((k) => Math.abs(steps[0][k] - [x, y][k]) + Math.abs(steps[1][k] - [x, y][k]) || 1e-6);
       const g = [x, y].map((v, k) => (Math.abs(v / lines - Math.round(v / lines)) * lines) / reach[k]);
       const line = mix(0.022, -0.16, paper) * (1 - Math.min(g[0], g[1], 1));
-      phaseColour(z[0], z[1]).forEach((hue, k) => (rgb[3 * pixel + k] = encode(mix(paper + line, hue * lit * strength + 0.45 * shine, shown))));
+      tone(z).forEach((v, k) => (rgb[3 * pixel + k] = encode(mix(paper + line, v * lit * strength + 0.45 * shine, shown))));
     }
   }
 
