@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>QMKit demos</title>
-<meta name="description" content="Three wavefunctions solved live in the browser with QMKit: tunnelling through a wall in 2D, a double slit built up one detection at a time, and a quantum carpet with its revivals.">
+<meta name="description" content="Eight pieces of quantum mechanics solved live in the browser with QMKit: tunnelling, a double slit, the Aharonov-Bohm effect, a quantum carpet, a cat state in phase space, hydrogen, the Bloch sphere and a Bell test.">
 <meta name="theme-color" content="#000000">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=STIX+Two+Text:ital,wght@0,400;0,500;1,400&display=swap">
 <link rel="stylesheet" href="style.css">
@@ -13,11 +13,16 @@
 
 <header class="top">
   <h1>QMKit demos</h1>
-  <p>Three wavefunctions, solved in your browser while you watch. <canvas id="wheel" width="72" height="72" role="img" aria-label="Colour wheel: hue runs once round as the phase goes from 0 to 2π"></canvas> Colour is the phase of ψ, and brightness is its size.</p>
+  <p>Quantum mechanics, solved in your browser while you watch. <canvas id="wheel" width="72" height="72" role="img" aria-label="Colour wheel: hue runs once round as the phase goes from 0 to 2π"></canvas> Colour is the phase of ψ, and brightness is its size.</p>
   <nav aria-label="Demos">
     <a href="#tunnelling">Tunnelling</a>
     <a href="#double-slit">Double slit</a>
+    <a href="#aharonov-bohm">Aharonov–Bohm</a>
     <a href="#carpet">Quantum carpet</a>
+    <a href="#cat">Cat state</a>
+    <a href="#hydrogen">Hydrogen</a>
+    <a href="#bloch">Bloch sphere</a>
+    <a href="#bell">Bell test</a>
   </nav>
 </header>
 
@@ -105,6 +110,46 @@
   </div>
 </section>
 
+<section id="aharonov-bohm" class="demo">
+  <div class="stage">
+    <canvas id="f-view" tabindex="0" role="img" aria-label="A wavepacket passes two slits on either side of a shielded coil and reaches an upright screen, where detections build up as dots. Arrow keys turn the view." data-flat="A wavepacket passes two slits on either side of a shielded coil, seen from above, and reaches a screen laid flat, where detections build up as dots."></canvas>
+    <p class="notice" id="f-notice" data-flat="No WebGL 2 in this browser, so this is the view from above, with the detector screen laid flat." hidden></p>
+    <div class="buttons">
+      <button type="button" id="f-play">Pause</button>
+      <button type="button" id="f-again">Clear the screen</button>
+      <button type="button" id="f-above" aria-pressed="false">From above</button>
+    </div>
+  </div>
+  <div class="panel">
+    <div class="words">
+      <h2>Aharonov–Bohm effect</h2>
+      <p>A long coil stands inside the wall, between the slits, in a sleeve the electron cannot enter. All of its magnetic field is inside the coil. Where the electron goes there is none, and yet the flux moves the fringes.</p>
+      <p id="f-story"></p>
+    </div>
+    <form class="controls" id="f-form">
+      <label class="slide">Flux in the coil <output id="f-flux-o"></output><input type="range" id="f-flux" min="0" max="2" step="0.05" value="0.5"></label>
+      <label class="slide">Slit separation <output id="f-separation-o"></output><input type="range" id="f-separation" min="4" max="10" step="0.25" value="6"></label>
+      <label class="slide">Wavelength <output id="f-wave-o"></output><input type="range" id="f-wave" min="1.1" max="2.4" step="0.05" value="1.25"></label>
+      <fieldset class="choice">
+        <legend>Electrons fired each pass</legend>
+        <label><input type="radio" name="f-rate" value="100"><span>100</span></label>
+        <label><input type="radio" name="f-rate" value="1000" checked><span>1,000</span></label>
+        <label><input type="radio" name="f-rate" value="10000"><span>10,000</span></label>
+      </fieldset>
+    </form>
+    <div class="numbers">
+      <div class="figure"><b id="f-hits">0</b> <span>dots from <span id="f-fired">0</span> fired<span id="f-flight" hidden>, the latest still in flight</span></span></div>
+      <canvas id="f-chart" class="chart" role="img" aria-label="Dots counted along the screen, with the computed probability as a line and the same with no flux as a dashed line"></canvas>
+      <p class="key">Bars count dots along the screen. The line is the probability they are drawn from<span id="f-line-note">, still arriving</span>. Dashed: the same with no flux.</p>
+      <dl>
+        <div><dt>Phase between the paths, 2πΦe/h</dt><dd id="f-expected"></dd></div>
+        <div><dt>Fringe shift in the simulation</dt><dd id="f-measured">after one pass</dd></div>
+        <div><dt>Chance of being in the field</dt><dd id="f-inside"></dd></div>
+      </dl>
+    </div>
+  </div>
+</section>
+
 <section id="carpet" class="demo">
   <div class="stage weave" id="c-stage">
     <canvas id="c-now" role="img" aria-label="The probability density across the box at the chosen time"></canvas>
@@ -151,25 +196,228 @@
   </div>
 </section>
 
+<section id="cat" class="demo">
+  <div class="stage">
+    <canvas id="w-view" tabindex="0" role="img" aria-label="The Wigner function of a cat state over position and momentum: two hills, and between them ripples that dip below zero. Arrow keys turn the view." data-flat="The Wigner function of a cat state over position and momentum, seen from above: two bright patches, and between them stripes of alternating sign."></canvas>
+    <span class="pin" id="w-x">x</span><span class="pin" id="w-p">p</span>
+    <p class="notice" id="w-notice" data-flat="No WebGL 2 in this browser, so this is the view from above." hidden></p>
+    <div class="buttons">
+      <button type="button" id="w-play">Pause</button>
+      <button type="button" id="w-again">Start again</button>
+      <button type="button" id="w-above" aria-pressed="false">From above</button>
+    </div>
+  </div>
+  <div class="panel">
+    <div class="words">
+      <h2>A cat state fading</h2>
+      <p>An oscillator is in two places at once. Its Wigner function is the nearest thing to a map of position and momentum together: two hills for the two places, and ripples between them that dip below zero, which no ordinary probability can do.</p>
+      <p>Leaking a little energy hardly moves the hills, but it wipes out the ripples. The further apart the two places are, the faster they go. What is left is an ordinary either-or.</p>
+    </div>
+    <form class="controls" id="w-form">
+      <label class="slide">Distance between the two places <output id="w-alpha-o"></output><input type="range" id="w-alpha" min="0.8" max="3" step="0.1" value="2.4"></label>
+      <label class="slide">Energy lost each turn <output id="w-loss-o"></output><input type="range" id="w-loss" min="0" max="30" step="1" value="4"></label>
+      <fieldset class="choice">
+        <legend>Phase between them</legend>
+        <label><input type="radio" name="w-kind" value="even" checked><span>0°</span></label>
+        <label><input type="radio" name="w-kind" value="between"><span>90°</span></label>
+        <label><input type="radio" name="w-kind" value="odd"><span>180°</span></label>
+      </fieldset>
+      <fieldset class="choice">
+        <legend>Watch</legend>
+        <label><input type="radio" name="w-frame" value="still" checked><span>Standing still</span></label>
+        <label><input type="radio" name="w-frame" value="riding"><span>Riding along</span></label>
+      </fieldset>
+    </form>
+    <div class="numbers">
+      <div class="figure"><b id="w-left">100%</b> <span>of the interference left</span></div>
+      <canvas id="w-chart" class="chart" role="img" aria-label="The probability density of position at this moment"></canvas>
+      <p class="key">Where the oscillator would be found now: the map added up along p. It shows fringes each time the two hills line up.</p>
+      <label class="slide">Time <output id="w-time-o"></output><input type="range" id="w-time" min="0" max="8" step="0.005" value="0"></label>
+      <dl>
+        <div><dt>Energy above the ground state left</dt><dd id="w-energy"></dd></div>
+        <div><dt>Half the interference is gone in</dt><dd id="w-half"></dd></div>
+        <div><dt>Half the energy is gone in</dt><dd id="w-half-energy"></dd></div>
+        <div><dt>Lowest point, where −1 is the limit</dt><dd id="w-lowest"></dd></div>
+      </dl>
+    </div>
+  </div>
+</section>
+
+<section id="hydrogen" class="demo">
+  <div class="stage">
+    <canvas id="h-view" tabindex="0" role="img" aria-label="The electron of a hydrogen atom as a glowing cloud, coloured by phase. Arrow keys turn the view." data-flat="A slice through a hydrogen atom, with the electron's wavefunction coloured by phase."></canvas>
+    <span class="pin" id="h-z">z</span>
+    <p class="notice" id="h-notice" data-flat="No WebGL 2 in this browser, so this is a slice through the nucleus, with x across and z up." hidden></p>
+    <div class="buttons">
+      <button type="button" id="h-play">Pause</button>
+      <button type="button" id="h-again">Straighten the view</button>
+    </div>
+  </div>
+  <div class="panel">
+    <div class="words">
+      <h2>Hydrogen</h2>
+      <p id="h-story"></p>
+      <p>The electron is a cloud of possible places. Opposite colours have opposite sign, and where they meet the electron is never found.</p>
+    </div>
+    <form class="controls" id="h-form">
+      <fieldset class="choice">
+        <legend>One state</legend>
+        <label><input type="radio" name="h-first" value="1,0,0"><span>1s</span></label>
+        <label><input type="radio" name="h-first" value="2,0,0"><span>2s</span></label>
+        <label><input type="radio" name="h-first" value="2,1,0" checked><span>2p₀</span></label>
+        <label><input type="radio" name="h-first" value="2,1,1"><span>2p₁</span></label>
+        <label><input type="radio" name="h-first" value="3,1,0"><span>3p₀</span></label>
+        <label><input type="radio" name="h-first" value="3,2,0"><span>3d₀</span></label>
+        <label><input type="radio" name="h-first" value="3,2,1"><span>3d₁</span></label>
+        <label><input type="radio" name="h-first" value="3,2,2"><span>3d₂</span></label>
+        <label><input type="radio" name="h-first" value="4,3,0"><span>4f₀</span></label>
+        <label><input type="radio" name="h-first" value="4,3,2"><span>4f₂</span></label>
+      </fieldset>
+      <fieldset class="choice">
+        <legend>Plus another</legend>
+        <label><input type="radio" name="h-second" value="none"><span>None</span></label>
+        <label><input type="radio" name="h-second" value="1,0,0"><span>1s</span></label>
+        <label><input type="radio" name="h-second" value="2,0,0"><span>2s</span></label>
+        <label><input type="radio" name="h-second" value="2,1,0"><span>2p₀</span></label>
+        <label><input type="radio" name="h-second" value="2,1,1"><span>2p₁</span></label>
+        <label><input type="radio" name="h-second" value="3,1,0"><span>3p₀</span></label>
+        <label><input type="radio" name="h-second" value="3,2,0" checked><span>3d₀</span></label>
+        <label><input type="radio" name="h-second" value="3,2,1"><span>3d₁</span></label>
+        <label><input type="radio" name="h-second" value="3,2,2"><span>3d₂</span></label>
+        <label><input type="radio" name="h-second" value="4,3,0"><span>4f₀</span></label>
+        <label><input type="radio" name="h-second" value="4,3,2"><span>4f₂</span></label>
+      </fieldset>
+      <label class="slide">Share of the second <output id="h-share-o"></output><input type="range" id="h-share" min="5" max="95" step="5" value="50"></label>
+    </form>
+    <div class="numbers">
+      <div class="figure"><b id="h-period"></b> <span id="h-period-name"></span></div>
+      <canvas id="h-chart" class="chart" role="img" aria-label="The electron's mean position along z and x over one beat"></canvas>
+      <p class="key">The electron's mean position over one beat. Line: along z. Dashed: along x.</p>
+      <dl>
+        <div><dt>Energies</dt><dd id="h-levels"></dd></div>
+        <div><dt>Light of the same frequency</dt><dd id="h-light"></dd></div>
+        <div><dt>Swing of the mean position</dt><dd id="h-mean"></dd></div>
+        <div><dt>Width of the cloud shown</dt><dd id="h-across"></dd></div>
+      </dl>
+    </div>
+  </div>
+</section>
+
+<section id="bloch" class="demo">
+  <div class="stage">
+    <canvas id="b-view" tabindex="0" role="img" aria-label="The Bloch sphere of a qubit, with its state as an arrow and the path it has taken. Arrow keys turn the view."></canvas>
+    <div class="buttons">
+      <button type="button" id="b-play">Pause</button>
+      <button type="button" id="b-again">Start again</button>
+      <span id="b-hands"><button type="button" id="b-drive-x" aria-pressed="false">Hold: drive about x</button>
+      <button type="button" id="b-drive-y" aria-pressed="false">Hold: drive about y</button></span>
+    </div>
+  </div>
+  <div class="panel">
+    <div class="words">
+      <h2>Bloch sphere</h2>
+      <p>Every state of a qubit is a point on this ball. State 0 is at the top, state 1 at the bottom, and equal mixtures run round the middle, where the colour is the phase between them.</p>
+      <p id="b-story"></p>
+    </div>
+    <form class="controls" id="b-form">
+      <fieldset class="choice">
+        <legend>Pulses</legend>
+        <label><input type="radio" name="b-mode" value="rabi" checked><span>Rabi</span></label>
+        <label><input type="radio" name="b-mode" value="ramsey"><span>Ramsey</span></label>
+        <label><input type="radio" name="b-mode" value="hand"><span>By hand</span></label>
+      </fieldset>
+      <label class="slide">Strength of the drive <output id="b-rabi-o"></output><input type="range" id="b-rabi" min="0.25" max="2" step="0.05" value="1"></label>
+      <label class="slide">Detuning <output id="b-detuning-o"></output><input type="range" id="b-detuning" min="-1.5" max="1.5" step="0.05" value="0.4"></label>
+      <label class="slide">Wait between the pulses <output id="b-wait-o"></output><input type="range" id="b-wait" min="0.5" max="4" step="0.1" value="2"></label>
+    </form>
+    <div class="numbers">
+      <div class="figure"><b id="b-p1"></b> <span>chance of finding state 1</span></div>
+      <canvas id="b-chart" class="chart" role="img" aria-label="The chance of finding state 1, against time or against detuning"></canvas>
+      <p class="key" id="b-key"></p>
+      <dl>
+        <div><dt>Phase between the two states</dt><dd id="b-phase"></dd></div>
+        <div><dt>Time in the pulse sequence</dt><dd id="b-clock"></dd></div>
+      </dl>
+    </div>
+  </div>
+</section>
+
+<section id="bell" class="demo">
+  <div class="stage tall">
+    <canvas id="p-view" class="fixed" role="img" aria-label="A source sends pairs of spins to two detectors. Below, the value of S as pairs are counted, against the local bound of 2 and the quantum bound of 2√2."></canvas>
+    <div class="buttons">
+      <button type="button" id="p-play">Pause</button>
+      <button type="button" id="p-again">Start again</button>
+    </div>
+  </div>
+  <div class="panel">
+    <div class="words">
+      <h2>Bell test</h2>
+      <p id="p-story"></p>
+      <p>S adds up how well the answers agree over the four pairs of settings. If the answers were fixed at the source, S could not pass 2. Quantum pairs reach 2√2, about 2.83.</p>
+    </div>
+    <form class="controls" id="p-form">
+      <fieldset class="choice">
+        <legend>What the pairs share</legend>
+        <label><input type="radio" name="p-source" value="quantum" checked><span>Entanglement</span></label>
+        <label><input type="radio" name="p-source" value="local"><span>A hidden direction</span></label>
+      </fieldset>
+      <fieldset class="choice">
+        <legend>Pairs each second</legend>
+        <label><input type="radio" name="p-rate" value="2"><span>2</span></label>
+        <label><input type="radio" name="p-rate" value="20" checked><span>20</span></label>
+        <label><input type="radio" name="p-rate" value="200"><span>200</span></label>
+        <label><input type="radio" name="p-rate" value="2000"><span>2,000</span></label>
+      </fieldset>
+      <label class="slide">Left detector, a <output id="p-a-o"></output><input type="range" id="p-a" min="0" max="180" step="5" value="0"></label>
+      <label class="slide">Left detector, a′ <output id="p-a2-o"></output><input type="range" id="p-a2" min="0" max="180" step="5" value="90"></label>
+      <label class="slide">Right detector, b <output id="p-b-o"></output><input type="range" id="p-b" min="0" max="180" step="5" value="45"></label>
+      <label class="slide">Right detector, b′ <output id="p-b2-o"></output><input type="range" id="p-b2" min="0" max="180" step="5" value="135"></label>
+      <label class="slide">Quality of the entanglement <output id="p-quality-o"></output><input type="range" id="p-quality" min="0" max="100" step="1" value="100"></label>
+      <div class="buttons inline"><button type="button" id="p-best">Best angles for S</button></div>
+    </form>
+    <div class="numbers">
+      <div class="figure"><b id="p-s">–</b> <span><span id="p-error"></span>, from <span id="p-n">0</span> pairs</span></div>
+      <dl>
+        <div><dt>This run is</dt><dd id="p-verdict"></dd></div>
+        <div><dt>S these settings tend to</dt><dd id="p-limit"></dd></div>
+        <div><dt>Agreement at a, b</dt><dd id="p-e0"></dd></div>
+        <div><dt>Agreement at a, b′</dt><dd id="p-e1"></dd></div>
+        <div><dt>Agreement at a′, b</dt><dd id="p-e2"></dd></div>
+        <div><dt>Agreement at a′, b′</dt><dd id="p-e3"></dd></div>
+      </dl>
+    </div>
+  </div>
+</section>
+
 <section class="notes" id="notes">
   <h2>What is computed, and what is drawn</h2>
   <div class="columns">
     <div>
       <h3>Units</h3>
-      <p>ħ and the particle's mass are 1. For an electron with lengths in nanometres, one unit of energy is <span id="n-energy"></span> eV and one unit of time is <span id="n-time"></span> fs.</p>
+      <p>In the first four demos ħ and the particle's mass are 1. For an electron with lengths in nanometres, one unit of energy is <span id="n-energy"></span> eV and one unit of time is <span id="n-time"></span> fs. Flux is in units of h/e, about 4.14 × 10⁻¹⁵ Wb. Hydrogen, the qubit and the cat state carry their own units.</p>
       <h3>Height and brightness</h3>
-      <p>In the two 3D demos both follow |ψ|, not |ψ|², so that faint waves stay visible. Glass walls are drawn taller for a higher potential, but on their own scale. Floor lines are 10 units apart.</p>
-    </div>
-    <div>
-      <h3>Tunnelling and double slit</h3>
-      <p>Both solve the time-dependent Schrödinger equation in two dimensions, by split-step Fourier evolution on about 65,000 points. Waves that reach the edge are absorbed and still counted.</p>
-      <p>The closed-form figure averages the exact transmission of a straight wall over the packet's spread of momentum. The simulation agrees to about half a percentage point.</p>
-    </div>
-    <div>
+      <p>In the wavepacket demos both follow |ψ|, not |ψ|², so that faint waves stay visible. Glass walls are drawn taller for a higher potential, but on their own scale. Floor lines are 10 units apart, or 2 under the cat state.</p>
+      <h3>Tunnelling and double slits</h3>
+      <p>These solve the time-dependent Schrödinger equation in two dimensions, by split-step Fourier evolution on about 65,000 points. Waves that reach the edge are absorbed and still counted. The closed-form tunnelling figure averages the exact transmission of a straight wall over the packet's spread of momentum, and the simulation agrees to about half a percentage point.</p>
       <h3>Detections</h3>
       <p>The screen is an absorbing layer. Each dot's position along it is drawn at random from the probability absorbed there. Its height on the screen means nothing and only keeps dots from overlapping, because the simulation has no third dimension. Most particles hit the wall and leave no dot.</p>
+    </div>
+    <div>
+      <h3>Aharonov–Bohm</h3>
+      <p>The electron's vector potential is in the equation, the flux is not put into the fringes by hand. The coil's field is uniform out to a radius of 0.5, inside a sleeve of radius 1.1. The colour of ψ depends on the choice of gauge, here the symmetric one, but its brightness and the dots do not. The coil and sleeve are drawn at the right width and an arbitrary height.</p>
       <h3>Carpet</h3>
       <p>This one is a sum of exact energy states, up to 100 of them, with the average energy's phase taken out. A flat start would need infinitely many, so its sharpest edges are rounded.</p>
+      <h3>Cat state</h3>
+      <p>The model is a harmonic oscillator that loses quanta one at a time to surroundings at zero temperature, as light leaks from a cavity, solved in closed form. Height is πħW. W is a real number, so its phase is 0 where it is positive and π where it is negative, and it takes those two colours. Other surroundings, warm ones for example, would wash the ripples out at other rates.</p>
+    </div>
+    <div>
+      <h3>Hydrogen</h3>
+      <p>Exact states of an electron round a fixed nucleus, without spin or relativity. The small numbers are m, the turns of phase round z. Brightness follows |ψ|², counted from its value where the electron is likeliest to be, so the bright centre of an s state is cut short. The phase that both states share is taken out. The beat is slowed down to 4.5 seconds.</p>
+      <h3>Bloch sphere</h3>
+      <p>An ideal qubit in the frame that turns with the drive, so nothing here decoheres. Frequencies are ordinary ones, not angular, and a microsecond takes about 2.2 seconds. Dots in the Ramsey chart are simulated measurements.</p>
+      <h3>Bell test</h3>
+      <p>These are simulated spins in the singlet state, so the test shows what quantum mechanics predicts and proves nothing about nature. Every pair gets settings chosen at random and one outcome drawn from the quantum probabilities. The band is one standard error. Quality below 100% mixes in pairs with random answers. Agreement is the mean product of the two answers.</p>
     </div>
   </div>
 </section>

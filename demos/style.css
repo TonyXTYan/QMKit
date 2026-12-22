@@ -29,6 +29,7 @@ a:hover { text-decoration-color: var(--ink); }
 
 /* --- a demo: a full-width stage, then what it means, what to change, and what comes out --- */
 .demo { padding-bottom: 72px; scroll-margin-top: 0; }
+dd { text-align: right; }
 .stage { position: relative; height: clamp(320px, 62svh, 760px); background: #000; overflow: hidden; }
 .stage > canvas { width: 100%; height: 100%; touch-action: pan-y; cursor: grab; }
 .stage > canvas:active { cursor: grabbing; }
@@ -36,6 +37,12 @@ a:hover { text-decoration-color: var(--ink); }
 .buttons { position: absolute; left: var(--gutter); right: var(--gutter); bottom: 12px; display: flex; flex-wrap: wrap; gap: 8px; }
 .stage .buttons { pointer-events: none; }
 .stage .buttons button { pointer-events: auto; }
+.stage.tall { height: clamp(440px, 74svh, 780px); }
+.stage > canvas.fixed { cursor: default; }
+.pin { position: absolute; transform: translate(-50%, -50%); pointer-events: none; font: italic 19px/1 var(--serif); color: var(--ink); text-shadow: 0 0 6px #000, 0 0 2px #000; }
+#b-hands { display: flex; flex-wrap: wrap; gap: 8px; }
+#b-hands[hidden] { display: none; }
+#b-hands button { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .buttons.inline { position: static; margin-top: 8px; }
 button { font: inherit; font-size: 15px; color: var(--ink); background: rgb(0 0 0 / 0.55); border: 1px solid #5d5a6b; border-radius: 6px; min-height: 44px; padding: 0 16px; cursor: pointer; }
 button:hover { border-color: #fff; }

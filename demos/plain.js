@@ -67,9 +67,8 @@ export function fromAbove([x0, x1, y0, y1], { width, height, yaw, margin = 0.94 
 
 export class PlainSurface {
   flat = true;
-  constructor(context, { cut = 1e9 } = {}) {
-    this.context = context;
-    this.cut = cut;
+  constructor(context, { cut = 1e9, lines = 10 } = {}) {
+    Object.assign(this, { context, cut, lines });
     this.solids = [];
     this.dots = { xyz: null, count: 0, drawn: 0, layer: null, key: "" };
   }
@@ -105,6 +104,7 @@ export class PlainSurface {
     // The upright screen is a line from here, so it is laid on its back, away from the slits.
     const bounds = [Math.min(...xs), Math.max(...xs, screen ? screen.x + screen.height : -Infinity), Math.min(...ys), Math.max(...ys)];
     const at = fromAbove(bounds, { width, height, yaw });
+    this.at = at;
     const pixel = 1 / Math.hypot(at[0], at[1]);
     c.setTransform(...at);
 
@@ -115,13 +115,14 @@ export class PlainSurface {
     c.drawImage(this.field.canvas, 0, 0, grid.ny, rows, 0, 0, grid.ny, rows);
     c.restore();
 
-    // Floor lines every 10 units, only where the wave is fainter than they are.
+    // Floor lines, only where the wave is fainter than they are.
     const [xa, xb] = [grid.x[0], grid.x[0] + rows * grid.dx];
     const [ya, yb] = [grid.y[0], grid.y[0] + grid.ny * grid.dy];
     c.globalCompositeOperation = "lighten";
     c.beginPath();
-    for (let x = 10 * Math.ceil(xa / 10); x < xb; x += 10) c.moveTo(x, ya), c.lineTo(x, yb);
-    for (let y = 10 * Math.ceil(ya / 10); y < yb; y += 10) c.moveTo(xa, y), c.lineTo(xb, y);
+    const { lines } = this;
+    for (let x = lines * Math.ceil(xa / lines); x < xb; x += lines) c.moveTo(x, ya), c.lineTo(x, yb);
+    for (let y = lines * Math.ceil(ya / lines); y < yb; y += lines) c.moveTo(xa, y), c.lineTo(xb, y);
     c.lineWidth = pixel;
     c.strokeStyle = "#282828";
     c.stroke();
@@ -137,7 +138,7 @@ export class PlainSurface {
       c.strokeStyle = stroke;
       c.stroke();
     };
-    for (const s of this.solids) outline(s.outline, "rgb(184 194 219 / 0.25)", "rgb(217 224 242 / 0.7)");
+    for (const s of this.solids) outline(s.outline, `rgb(184 194 219 / ${0.15 + (s.light ?? 0.1)})`, "rgb(217 224 242 / 0.7)");
     if (screen) {
       const { x, y0, y1, height: tall } = screen;
       outline([[x, y0], [x + tall, y0], [x + tall, y1], [x, y1]], "rgb(153 163 191 / 0.1)", "rgb(217 224 242 / 0.55)");
@@ -174,13 +175,14 @@ export class PlainMap {
     this.sheet = sheet(this.sheet, columns, rows);
     this.data = data;
   }
-  draw({ width, height, upright, phase, gain }) {
+  /** `left` and `top` place it on a larger canvas; a negative height runs the rows upwards from there. */
+  draw({ width, height, upright, phase, gain, left = 0, top = 0 }) {
     const { context: c, sheet: s, data } = this;
     const [columns, rows] = [s.canvas.width, s.canvas.height];
     paint(data, s.image.data, { gain, phase, size: (v) => v });
     s.context.putImageData(s.image, 0, 0);
     // Position runs across and time down, or position up and time across.
-    if (upright) c.setTransform(width / columns, 0, 0, height / rows, 0, 0);
+    if (upright) c.setTransform(width / columns, 0, 0, height / rows, left, top);
     else c.setTransform(0, -height / columns, width / rows, 0, 0, height);
     c.imageSmoothingEnabled = true;
     c.drawImage(s.canvas, 0, 0);

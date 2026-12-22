@@ -1,6 +1,6 @@
 // The physics behind the gallery, on QMKit alone: no drawing and no DOM, so tests/js/demos.test.mjs runs it in Node.
 //
-// Natural units throughout, ħ = m = 1: a packet of wavenumber k moves at speed k with energy k²/2.
+// Natural units, ħ = m = 1, unless a demo says otherwise: a packet of wavenumber k moves at speed k with energy k²/2.
 
 import * as qm from "../js/qmkit.js";
 
@@ -12,9 +12,9 @@ const sum = (a, from, to) => {
 
 /** One particle on a 2D grid, evolved with an absorbing edge that remembers what it took. */
 class Scene {
-  constructor({ grid, V, mask, psi, dt, tEnd }) {
+  constructor({ grid, V, A = null, mask, psi, dt, tEnd }) {
     Object.assign(this, { grid, V, psi, dt, tEnd, t: 0 });
-    this.stepper = qm.evolve2d.splitStep({ grid, V, dt, mask });
+    this.stepper = qm.evolve2d.splitStep({ grid, V, dt, mask, A });
     this.absorbed = new Float64Array(grid.size);
     let peak = 0;
     for (let q = 0; q < grid.size; q++) peak = Math.max(peak, psi.re[q] ** 2 + psi.im[q] ** 2);
@@ -32,6 +32,10 @@ class Scene {
       out[2 * q + 1] = im[q] / this.peak;
     }
     return out;
+  }
+  /** What the page shows of a frame, besides the wave. */
+  report() {
+    return {};
   }
   /** Probability in each column of cells, on the grid and already absorbed, so the total stays 1. */
   columns() {
@@ -99,6 +103,9 @@ export class Tunnelling extends Scene {
       this.expected = averageT(px, qm.scatter.piecewise({ edges, V: [0, ...levels] }));
     }
   }
+  report() {
+    return { shares: this.shares() };
+  }
   /** Probability before, inside and beyond the obstacle. For a pillar, beyond means past it in x, either side. */
   shares() {
     const p = this.columns();
@@ -120,11 +127,16 @@ export class Tunnelling extends Scene {
 export const SLITS = {
   length: [52, 60], center: [-2, 0], n: [256, 256], start: -16, sigma: [2.2, 3.4],
   wall: [-5, -4.2], height: 80, screen: 18, edge: 5, dt: 0.01,
+  tube: { at: [-4.6, 0], radius: 0.5, shield: 1.1 }, // the solenoid of the Aharonov-Bohm demo, and the solid sleeve round it
 };
 
 export class DoubleSlit extends Scene {
-  constructor({ k = 5, separation = 6, width = 1.2, open = "both" } = {}) {
-    const { n, length, center, start, sigma, wall, height, screen, edge, dt } = SLITS;
+  /**
+   * `flux`, unless null, puts a long solenoid inside the wall between the slits, in a sleeve the electron cannot enter: a flux
+   * in units of h/e, pointing up. The charge is −e, so in the units of h/q that QMKit takes it counts negative.
+   */
+  constructor({ k = 5, separation = 6, width = 1.2, open = "both", flux = null } = {}) {
+    const { n, length, center, start, sigma, wall, height, screen, edge, dt, tube } = SLITS;
     const grid = qm.Grid2D.periodic({ n, length, center });
     const px = qm.packets.freeGaussian({ sigma0: sigma[0], x0: start, k0: k });
     const py = qm.packets.freeGaussian({ sigma0: sigma[1] });
@@ -139,16 +151,46 @@ export class DoubleSlit extends Scene {
     const deep = qm.evolve1d.absorbingMask({ grid: grid.gx, width: right - screen });
     const mx = grid.x.map((x, i) => (x < center[0] ? thin[i] : deep[i]));
     const my = qm.evolve1d.absorbingMask({ grid: grid.gy, width: edge });
-    super({
-      grid, dt,
-      V: grid.product(grid.gx.coverage(...wall), solid),
-      mask: grid.product(mx, my),
-      psi: grid.normalize(grid.product(px.psi(grid.x), py.psi(grid.y))),
-      tEnd: (screen - start + 12) / k,
-    });
+    const V = grid.product(grid.gx.coverage(...wall), solid);
+    const psi = grid.normalize(grid.product(px.psi(grid.x), py.psi(grid.y)));
+    let A = null;
+    const core = [];
+    if (flux !== null) {
+      A = qm.evolve2d.fluxTube({ grid, flux: -flux, radius: tube.radius, center: tube.at });
+      for (let i = 0, q = 0; i < grid.nx; i++) {
+        for (let j = 0; j < grid.ny; j++, q++) {
+          const [x, y] = [grid.x[i] - tube.at[0], grid.y[j] - tube.at[1]];
+          const r = Math.hypot(x, y);
+          V[q] = Math.max(V[q], height / (1 + Math.exp((r - tube.shield) / (0.4 * grid.dx))));
+          if (r < tube.radius) core.push(q);
+          // Off the tube A is a gradient, so the packet that starts there is the free one times e^{iθ·flux}.
+          const turn = -flux * (((Math.atan2(y, x) + 2 * Math.PI) % (2 * Math.PI)) - Math.PI);
+          const [c, s, re] = [Math.cos(turn), Math.sin(turn), psi.re[q]];
+          psi.re[q] = re * c - psi.im[q] * s;
+          psi.im[q] = re * s + psi.im[q] * c;
+        }
+      }
+    }
+    super({ grid, dt, V, A, psi, mask: grid.product(mx, my), tEnd: (screen - start + 12) / k });
+    this.core = core;
+    this.inTube = 0; // the largest probability of finding the electron where the field is, at any moment so far
+    if (flux) this.reference = noFlux({ k, separation, width, open });
     this.slits = slits;
     this.first = grid.x.findIndex((x) => x > screen);
     this.fringe = (((2 * Math.PI) / k) * (screen - wall[1])) / separation; // λD/d
+  }
+  advance(steps) {
+    super.advance(steps);
+    if (this.core.length) {
+      const { re, im } = this.psi;
+      this.inTube = Math.max(this.inTube, this.core.reduce((sum, q) => sum + re[q] ** 2 + im[q] ** 2, 0) * this.grid.dA);
+    }
+    // The same setting with no flux, run once alongside and then remembered.
+    if (this.reference && this.reference.t < this.reference.tEnd) this.reference.advance(steps);
+  }
+  report() {
+    const { reference: r } = this;
+    return { clicks: this.clicks(), inTube: this.inTube, without: r && r.t >= r.tEnd ? r.clicks() : null };
   }
   /** Probability absorbed behind the screen so far, in each row of cells along y. */
   clicks() {
@@ -157,6 +199,24 @@ export class DoubleSlit extends Scene {
     for (let i = this.first; i < nx; i++) for (let j = 0; j < ny; j++) p[j] += this.absorbed[i * ny + j] * dA;
     return p;
   }
+}
+
+const plainRuns = new Map();
+function noFlux(params) {
+  const key = JSON.stringify(params);
+  if (!plainRuns.has(key)) {
+    plainRuns.clear();
+    plainRuns.set(key, new DoubleSlit({ ...params, flux: 0 }));
+  }
+  return plainRuns.get(key);
+}
+
+/** How far the fringes of `curve` have moved against those of `reference`, as a phase in degrees from 0 to 360. */
+export function fringePhase(curve, reference, y, spacing) {
+  const q = (2 * Math.PI) / spacing;
+  const at = (p) => p.reduce(([re, im], v, j) => [re + v * Math.cos(q * y[j]), im + v * Math.sin(q * y[j])], [0, 0]);
+  const [a, b] = [at(curve), at(reference)];
+  return (((Math.atan2(a[1], a[0]) - Math.atan2(b[1], b[0])) * 180) / Math.PI + 720) % 360;
 }
 
 /** Draws one row from non-negative weights, then a point inside its cell, uniformly. `total` is the sum of the weights. */
@@ -215,6 +275,218 @@ export function carpetTexture(state, t0, t1, nt, nx) {
     }
   }
   return out;
+}
+
+// --- a cat state in phase space ----------------------------------------------------------------------------------------------
+/** An oscillator in two places at once, losing energy: lengths in x₀ = √(ħ/mω), momenta in ħ/x₀, time in turns of 2π/ω. */
+export const CAT = { reach: 7.2, n: 160, turns: 8 };
+
+export class CatState {
+  /** `loss` is the share of its energy above the ground state that the oscillator loses in each turn. */
+  constructor({ alpha = 2.5, phase = 0, loss = 0.05 } = {}) {
+    Object.assign(this, { alpha, phase, kappa: -Math.log(1 - loss) / (2 * Math.PI) });
+    const { reach, n } = CAT;
+    const step = (2 * reach) / (n - 1);
+    this.x = Float64Array.from({ length: n }, (_, i) => i * step - reach);
+    this.grid = { x: this.x, y: this.x, dx: step, dy: step, nx: n, ny: n };
+  }
+  /** `riding` turns with the oscillator, so that what is left to see is the loss alone. */
+  at(turns, riding = false) {
+    const t = 2 * Math.PI * turns;
+    const alpha = riding ? { re: this.alpha * Math.cos(t), im: this.alpha * Math.sin(t) } : this.alpha;
+    const cat = qm.phaseSpace.cat({ alpha, phase: this.phase, kappa: this.kappa });
+    const W = cat.wigner(this.x, this.x, t);
+    const data = new Float32Array(2 * W.length); // πħW, which runs from −1 to 1; it is real, so its phase is 0 or π
+    let lowest = 0;
+    W.forEach((w, q) => {
+      data[2 * q] = Math.PI * w;
+      lowest = Math.min(lowest, Math.PI * w);
+    });
+    return { data, lowest, density: cat.density(this.x, t), coherence: cat.coherence(t), energy: Math.exp(-this.kappa * t), purity: cat.purity(t) };
+  }
+  /** Turns until half the interference is gone, and until half the energy is. */
+  halves() {
+    if (this.kappa === 0) return null;
+    const left = 1 - Math.LN2 / (2 * this.alpha ** 2);
+    return { interference: left > 0 ? -Math.log(left) / this.kappa / (2 * Math.PI) : Infinity, energy: Math.LN2 / this.kappa / (2 * Math.PI) };
+  }
+}
+
+// --- hydrogen -----------------------------------------------------------------------------------------------------------------
+/** Atomic units in the everyday ones: a₀ in nm, a hartree in eV, and ħ over a hartree in fs. */
+export function atomicUnits() {
+  const u = qm.units.EV_NM_FS;
+  const fineStructure = 7.2973525643e-3; // CODATA 2022
+  const { a } = qm.hydrogen({ m: u.mE, hbar: u.hbar, k: fineStructure * u.hbar * u.c });
+  const energy = (u.hbar * u.hbar) / (u.mE * a * a);
+  return { length: a, energy, time: u.hbar / energy, hc: u.h * u.c };
+}
+
+/** One state of hydrogen, or two of them superposed, as the tables a picture is made from. States are [n, l, m]. */
+export class Atom {
+  constructor({ first = [2, 1, 0], second = null, share = 0.5 } = {}) {
+    const h = qm.hydrogen();
+    const states = second ? [first, second] : [first];
+    const size = second ? [Math.sqrt(1 - share), Math.sqrt(share)] : [1];
+    // The sphere that holds all but one part in 300 of every state in use.
+    const reach = (n, l) => {
+      const dr = 0.05 * n;
+      let sum = 0;
+      let r = dr / 2;
+      while (sum < 1 - 1 / 300) {
+        sum += (h.radial(n, l, r) * r) ** 2 * dr;
+        r += dr;
+      }
+      return r;
+    };
+    this.states = states;
+    this.size = size;
+    this.radius = Math.max(...states.map(([n, l]) => reach(n, l)));
+    this.energies = states.map(([n]) => h.energy(n));
+    const gap = second ? Math.abs(this.energies[1] - this.energies[0]) : 0;
+    this.period = gap ? (2 * Math.PI) / gap : null;
+    this.turn = second ? this.energies[1] - this.energies[0] : 0;
+    // ⟨r⟩(t) = 2 Re(c₁c₂⟨1|r|2⟩ e^{−i(E₂−E₁)t}): no state of definite l has a mean position of its own.
+    this.swing = second ? h.positionMatrix(first, second).map((v) => ({ re: 2 * size[0] * size[1] * v.re, im: 2 * size[0] * size[1] * v.im })) : null;
+
+    // ψ_i = radial[i](r) · polar[i](cos θ) · e^{imφ}, tabulated for r from 0 to `radius` and cos θ from −1 to 1.
+    const pairs = (n, f) => {
+      const out = new Float32Array(2 * n);
+      states.forEach((s, i) => f(s).forEach((v, j) => (out[2 * j + i] = v * size[i])));
+      return out;
+    };
+    const r = Float64Array.from({ length: 1024 }, (_, j) => (this.radius * j) / 1023);
+    const u = Float64Array.from({ length: 512 }, (_, j) => (2 * j) / 511 - 1);
+    this.radial = pairs(r.length, ([n, l]) => h.radial(n, l, r));
+    this.polar = new Float32Array(2 * u.length);
+    states.forEach(([, l, m], i) => h.polar(l, m, u).forEach((v, j) => (this.polar[2 * j + i] = v)));
+    // Brightness is counted from the density where the electron is likeliest to be, not at the nucleus, where it is highest.
+    let best = 0;
+    r.forEach((v, j) => (best = Math.max(best, Math.hypot(this.radial[2 * j], this.radial[2 * j + 1]) * v)));
+    this.scale = best / (0.42 * this.radius);
+  }
+  mean(t) {
+    if (!this.swing) return [0, 0, 0];
+    const [c, s] = [Math.cos(this.turn * t), Math.sin(this.turn * t)];
+    return this.swing.map((v) => v.re * c + v.im * s);
+  }
+  /** ψ on the plane through the nucleus that holds the x and z axes, over the first state's own phase, in units of `scale`. */
+  slice(t, n = 180) {
+    const [c, s] = [Math.cos(this.turn * t), -Math.sin(this.turn * t)];
+    const out = new Float32Array(2 * n * n);
+    this.plane ??= this.#plane(n);
+    for (let q = 0; q < n * n; q++) {
+      const [a, b] = [this.plane[2 * q], this.plane[2 * q + 1]];
+      out[2 * q] = a + b * c;
+      out[2 * q + 1] = b * s;
+    }
+    return out;
+  }
+  /** Row by row from the bottom: z is the first axis and x the second. */
+  #plane(n) {
+    const h = qm.hydrogen();
+    const at = Float64Array.from({ length: n }, (_, i) => this.radius * ((2 * i + 1) / n - 1));
+    const x = Float64Array.from({ length: n * n }, (_, q) => at[q % n]);
+    const z = Float64Array.from({ length: n * n }, (_, q) => at[Math.floor(q / n)]);
+    const out = new Float32Array(2 * n * n);
+    this.states.forEach((s, i) => h.psi(s, x, new Float64Array(n * n), z).re.forEach((v, q) => (out[2 * q + i] = (v * this.size[i]) / this.scale)));
+    return out;
+  }
+}
+
+// --- a driven qubit ------------------------------------------------------------------------------------------------------------
+/** Frequencies in MHz, not angular, and times in µs. The drive's axis lies in the equator, at `phase` from x. */
+export class Qubit {
+  constructor() {
+    this.reset();
+  }
+  reset() {
+    this.v = [0, 0, 1];
+    this.t = 0;
+  }
+  advance(dt, { rabi = 0, detuning = 0, phase = 0 }) {
+    this.v = qm.qubit.rotate(this.v, { omega: 2 * Math.PI * rabi, delta: 2 * Math.PI * detuning, phase, t: dt });
+    this.t += dt;
+  }
+  get p1() {
+    return qm.qubit.p1(this.v);
+  }
+}
+/** The drive through a sequence: `[length, on]` pieces. `along(t)` is the piece running at t and what is left of it. */
+export function sequence(mode, { rabi, wait, window }) {
+  const quarter = 1 / (4 * rabi);
+  const pieces = mode === "ramsey" ? [[quarter, true], [wait, false], [quarter, true]] : [[window, true]];
+  const total = pieces.reduce((s, [length]) => s + length, 0);
+  return {
+    pieces, total,
+    along(t) {
+      let from = 0;
+      for (const [length, on] of pieces) {
+        if (t < from + length - 1e-12) return { on, left: from + length - t };
+        from += length;
+      }
+      return null;
+    },
+  };
+}
+export const rabiCurve = ({ rabi, detuning }, t) => qm.qubit.rabi({ omega: 2 * Math.PI * rabi, delta: 2 * Math.PI * detuning, t });
+export const ramseyCurve = ({ rabi, wait }, detuning) => qm.qubit.ramsey({ omega: 2 * Math.PI * rabi, delta: 2 * Math.PI * detuning, wait });
+/** The share of `shots` measurements that find state 1. */
+export function measure(p, shots, random = Math.random) {
+  let ones = 0;
+  for (let i = 0; i < shots; i++) if (random() < p) ones++;
+  return ones / shots;
+}
+
+// --- a Bell test ---------------------------------------------------------------------------------------------------------------
+export const BELL = { local: 2, quantum: 2 * Math.SQRT2, best: [0, 90, 45, 135] };
+
+/** Spin pairs measured one at a time, each side choosing one of its two settings at random. Angles are a, a′, b, b′ in degrees. */
+export class BellRun {
+  constructor({ angles = BELL.best, visibility = 1, source = "quantum" } = {}) {
+    const [a, a2, b, b2] = angles.map((d) => (d * Math.PI) / 180);
+    this.source = source;
+    this.pairs = [[a, b], [a, b2], [a2, b], [a2, b2]];
+    this.expected = this.pairs.map(([p, q]) => (source === "quantum" ? qm.bell.correlation(p, q, visibility) : qm.bell.localCorrelation(p, q)));
+    this.limit = qm.bell.chsh(this.expected);
+    this.chances = this.pairs.map(([p, q]) => Object.values(qm.bell.probabilities(p, q, visibility)));
+    this.counts = this.pairs.map(() => [0, 0, 0, 0]); // ++, +−, −+, −−
+    this.n = 0;
+    this.history = [];
+    this.mark = 10;
+  }
+  /** One pair: which settings were chosen, and what each side found. */
+  #pair(random) {
+    const setting = Math.floor(4 * random());
+    let outcome = 0;
+    if (this.source === "quantum") {
+      let u = random();
+      while (outcome < 3 && (u -= this.chances[setting][outcome]) >= 0) outcome++;
+    } else {
+      // Both carry one hidden direction, drawn at the source, and each side answers from it and its own setting alone.
+      const hidden = 2 * Math.PI * random();
+      const [a, b] = this.pairs[setting].map((angle) => Math.cos(angle - hidden) > 0);
+      outcome = (a ? 0 : 2) + (b ? 1 : 0);
+    }
+    return { setting, outcome };
+  }
+  fire(count, random = Math.random) {
+    let last = null;
+    for (let i = 0; i < count; i++) {
+      last = this.#pair(random);
+      this.counts[last.setting][last.outcome]++;
+      this.n++;
+      if (this.n >= this.mark) {
+        const { S, sigmaS } = this.estimate();
+        this.history.push([this.n, S, sigmaS]);
+        this.mark = Math.max(this.n + 1, Math.ceil(this.n * 1.02));
+      }
+    }
+    return last;
+  }
+  estimate() {
+    return qm.bell.estimate(this.counts);
+  }
 }
 
 /** An electron in the same setting, for a sense of scale: lengths in nm, so time and energy come out in fs and eV. */

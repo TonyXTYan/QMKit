@@ -31,12 +31,14 @@ uniform mat4 view;
 uniform vec4 extent;   // x min, y min, x size, y size
 uniform vec2 cells;    // grid points along x and y
 uniform float relief;
+uniform float sign_;   // 1 where the field is real and its sign goes below the floor, 0 where height is |ψ|
 in vec2 corner;
 out vec2 at;
 void main() {
   at = corner;
   // The texture's rows are x and its columns y.
-  float height = relief * length(sampleField(vec2(corner.y * cells.y, corner.x * cells.x)));
+  vec2 z = sampleField(vec2(corner.y * cells.y, corner.x * cells.x));
+  float height = relief * mix(length(z), z.x, sign_);
   gl_Position = view * vec4(extent.xy + corner * extent.zw, height, 1.0);
 }`;
 
@@ -48,25 +50,28 @@ uniform vec3 eye;
 uniform float relief;
 uniform float gain;
 uniform float cut;     // nothing is drawn past this x
+uniform float sign_;
+uniform float lines;   // floor lines are this far apart
 in vec2 at;
 out vec4 colour;
 vec2 field_(vec2 p) { return sampleField(vec2(p.y * cells.y, p.x * cells.x)); }
+float tall(vec2 z) { return mix(length(z), z.x, sign_); }
 void main() {
   vec2 world = extent.xy + at * extent.zw;
   if (world.x > cut) discard;
   vec2 z = field_(at);
   float size = length(z);
   vec2 d = 1.0 / cells;
-  vec2 slope = relief * vec2(length(field_(at + vec2(d.x, 0.0))) - length(field_(at - vec2(d.x, 0.0))),
-                             length(field_(at + vec2(0.0, d.y))) - length(field_(at - vec2(0.0, d.y)))) / (2.0 * d * extent.zw);
+  vec2 slope = relief * vec2(tall(field_(at + vec2(d.x, 0.0))) - tall(field_(at - vec2(d.x, 0.0))),
+                             tall(field_(at + vec2(0.0, d.y))) - tall(field_(at - vec2(0.0, d.y)))) / (2.0 * d * extent.zw);
   vec3 normal = normalize(vec3(-slope, 1.0));
-  vec3 look = normalize(eye - vec3(world, relief * size));
+  vec3 look = normalize(eye - vec3(world, relief * tall(z)));
   vec3 light = normalize(vec3(-0.35, 0.55, 0.9));
-  float lit = mix(1.0, 0.35 + 0.85 * max(dot(normal, light), 0.0), min(relief, 1.0));
+  float lit = mix(1.0, mix(0.35, 0.6, sign_) + mix(0.85, 0.7, sign_) * max(dot(normal, light), 0.0), min(relief, 1.0));
   float shine = min(relief, 1.0) * pow(max(dot(normal, normalize(light + look)), 0.0), 60.0);
   float glow = 1.0 - exp(-gain * size);
-  // Floor lines every 10 units, one pixel wide at any distance.
-  vec2 g = abs(fract(world / 10.0 + 0.5) - 0.5) * 10.0 / fwidth(world);
+  // Floor lines one pixel wide at any distance.
+  vec2 g = abs(fract(world / lines + 0.5) - 0.5) * lines / fwidth(world);
   float line = 0.022 * (1.0 - min(min(g.x, g.y), 1.0));
   colour = vec4(encode(phaseColour(z) * glow * lit + vec3(0.45 * shine * glow) + line * (1.0 - glow)), 1.0);
 }`;
@@ -111,7 +116,7 @@ void main() {
   colour = vec4(tint.rgb * a, a);
 }`;
 
-function program(gl, vertex, fragment, attribute) {
+export function program(gl, vertex, fragment, attribute) {
   const p = gl.createProgram();
   for (const [type, source] of [[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, fragment]]) {
     const s = gl.createShader(type);
@@ -140,7 +145,7 @@ function upload(gl, texture, width, height, data) {
   gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RG16F, width, height, 0, gl.RG, gl.FLOAT, data);
 }
-function buffer(gl, data, target = gl.ARRAY_BUFFER) {
+export function buffer(gl, data, target = gl.ARRAY_BUFFER) {
   const b = gl.createBuffer();
   gl.bindBuffer(target, b);
   gl.bufferData(target, data, gl.STATIC_DRAW);
@@ -201,9 +206,12 @@ export function fit(points, { yaw, pitch, aspect, margin = 0.94 }) {
 
 // --- the surface --------------------------------------------------------------------------------------------------------------
 export class Surface {
-  /** `mesh` is the number of quads along x and y; `cut` hides the field past that x. */
-  constructor(gl, { mesh = [320, 220], cut = 1e9 } = {}) {
-    this.gl = gl;
+  /**
+   * `mesh` is the number of quads along x and y; `cut` hides the field past that x; floor lines are `lines` apart. A `signed`
+   * field is real, and rises above the floor where it is positive and sinks below it where it is negative.
+   */
+  constructor(gl, { mesh = [320, 220], cut = 1e9, lines = 10, signed = false } = {}) {
+    Object.assign(this, { gl, lines, signed });
     this.cut = cut;
     this.surface = program(gl, SURFACE_VERTEX, SURFACE_FRAGMENT, "corner");
     this.solid = program(gl, SOLID_VERTEX, SOLID_FRAGMENT, "position");
@@ -230,17 +238,16 @@ export class Surface {
     this.count = index.length;
     this.solids = [];
     this.dots = { buffer: gl.createBuffer(), count: 0, room: 0 };
-    this.lines = [];
   }
   setField(grid, data) {
     this.grid = grid;
     upload(this.gl, this.texture, grid.ny, grid.nx, data);
   }
-  /** Prisms `{ outline: [[x, y], …], height, edges = true }` with convex outlines: glass walls with bright edges. */
+  /** Prisms `{ outline: [[x, y], …], height, light = 0.1 }` with convex outlines: glass walls with bright edges. */
   setSolids(prisms) {
     const { gl } = this;
     for (const s of this.solids) for (const b of [s.faces, s.rims]) gl.deleteBuffer(b);
-    this.solids = prisms.map(({ outline, height }) => {
+    this.solids = prisms.map(({ outline, height, light = 0.1 }) => {
       const faces = [];
       const rims = [];
       const n = outline.length;
@@ -252,7 +259,7 @@ export class Surface {
         if (n <= 8) rims.push(x0, y0, 0, x0, y0, height);
       });
       return {
-        faces: buffer(gl, new Float32Array(faces)), faceCount: faces.length / 3,
+        light, faces: buffer(gl, new Float32Array(faces)), faceCount: faces.length / 3,
         rims: buffer(gl, new Float32Array(rims)), rimCount: rims.length / 3,
       };
     });
@@ -304,6 +311,8 @@ export class Surface {
     gl.uniform1f(surface.at("relief"), relief);
     gl.uniform1f(surface.at("gain"), gain);
     gl.uniform1f(surface.at("cut"), this.cut);
+    gl.uniform1f(surface.at("sign_"), this.signed ? 1 : 0);
+    gl.uniform1f(surface.at("lines"), this.lines);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.corners);
     gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.index);
@@ -317,7 +326,7 @@ export class Surface {
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     gl.depthMask(false);
     for (const s of this.solids) {
-      this.#draw(s.faces, gl.TRIANGLES, s.faceCount, [0.72, 0.76, 0.86, 0.1]);
+      this.#draw(s.faces, gl.TRIANGLES, s.faceCount, [0.72 + s.light / 4, 0.76 + s.light / 4, 0.86, s.light]);
       this.#draw(s.rims, gl.LINES, s.rimCount, [0.85, 0.88, 0.95, 0.55]);
     }
     if (this.screen) {

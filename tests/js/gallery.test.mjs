@@ -28,6 +28,7 @@ class Element {
   }
   get type() { return this.attributes.type; }
   get name() { return this.attributes.name; }
+  setPointerCapture() {}
   setAttribute(k, v) { this.attributes[k] = v; }
   removeAttribute(k) { delete this.attributes[k]; }
   addEventListener(type, f) { (this.listeners[type] ??= []).push(f); }
@@ -49,10 +50,12 @@ class Element {
 /** Notes what is drawn and draws nothing. */
 class Context {
   constructor(canvas) {
-    Object.assign(this, { canvas, rects: 0, images: [], put: null });
-    for (const f of ["setTransform", "transform", "save", "restore", "beginPath", "closePath", "moveTo", "lineTo", "arc", "fill", "stroke", "clearRect"]) this[f] = () => {};
+    Object.assign(this, { canvas, rects: 0, images: [], put: null, words: [] });
+    for (const f of ["setTransform", "transform", "save", "restore", "beginPath", "closePath", "moveTo", "lineTo", "arc", "fill", "stroke", "clearRect", "setLineDash"]) this[f] = () => {};
+    for (const f of ["createLinearGradient", "createRadialGradient"]) this[f] = () => ({ addColorStop() {} });
   }
   fillRect() { this.rects++; }
+  fillText(text) { this.words.push(text); }
   drawImage(image) { this.images.push(image); }
   createImageData(width, height) { return { width, height, data: new Uint8ClampedArray(4 * width * height) }; }
   putImageData(image) { this.put = image; }
@@ -96,7 +99,8 @@ set("Worker", undefined);
 set("ResizeObserver", class { observe() {} });
 set("IntersectionObserver", class {
   constructor(tell) { this.tell = tell; }
-  observe(element) { observers.push({ element, tell: this.tell }); }
+  observe(element) { observers.push(this.entry = { element, tell: this.tell }); }
+  disconnect() { observers.splice(observers.indexOf(this.entry), 1); }
 });
 let next = 1;
 set("requestAnimationFrame", (f) => (frames.set(next, f), next++));
@@ -105,7 +109,9 @@ set("cancelAnimationFrame", (id) => frames.delete(id));
 /** Scrolls so that only these elements show. An observer hears about its element if any part of it does. */
 const showOnly = (...ids) => {
   const seen = ids.map($);
-  for (const { element, tell } of observers) tell([{ isIntersecting: seen.some((e) => e.within(element) || element.within(e)) }]);
+  // A demo is built when it first shows, and then starts watching for itself, so go round until nothing new is watching.
+  const told = new Set();
+  for (let o; (o = observers.find((e) => !told.has(e))); told.add(o)) o.tell([{ isIntersecting: seen.some((e) => e.within(o.element) || o.element.within(e)) }]);
 };
 const run = async (n, until = () => false) => {
   for (let i = 0; i < n && !until(); i++) {
@@ -179,6 +185,90 @@ test("the carpet's clock never runs backwards, even when a frame is stamped befo
   assert.ok(Number($("c-time").value) >= before, `from ${before} to ${$("c-time").value}`);
 });
 
+test("the coil's page shows the shift it computes", async () => {
+  showOnly("f-hits");
+  assert.equal($("f-expected").textContent, "180°");
+  await run(900, () => $("f-measured").textContent.endsWith("°"));
+  assert.equal($("f-measured").textContent, "180°");
+  assert.match($("f-inside").textContent, /less than/);
+  assert.ok(number("f-hits") > 50);
+});
+
+test("the cat's interference fades and its map is drawn", async () => {
+  showOnly("w-left");
+  await run(2);
+  const early = number("w-left");
+  await run(120);
+  assert.ok(early > 95 && number("w-left") < early - 10, `${early}% then ${number("w-left")}%`);
+  assert.ok(number("w-energy") > 90);
+  assert.ok($("w-view").context.images.at(-1).context.put.data.some((v, i) => i % 4 < 3 && v > 60));
+  assert.equal($("w-above").hidden, true);
+});
+
+test("hydrogen says what its two states do", async () => {
+  showOnly("h-view");
+  await run(3);
+  assert.equal($("h-light").textContent, "656 nm");
+  assert.equal($("h-period").textContent, "2.19");
+  assert.ok($("h-view").context.images.at(-1).context.put.data.some((v, i) => i % 4 < 3 && v > 60));
+  const choose = (name, value) => {
+    for (const e of elements) if (e.name === name) e.checked = e.value === value;
+    for (const f of $("h-form").listeners.input) f({ target: $("h-share") });
+  };
+  choose("h-second", "none");
+  await run(2);
+  assert.equal($("h-period").textContent, "still");
+  assert.equal($("h-mean").textContent, "none");
+  choose("h-second", "2,0,0");
+  assert.match($("h-story").textContent, /same energy/);
+  choose("h-second", "3,2,0");
+});
+
+test("the qubit runs its sequences, and turns only while a hand is on the button", async () => {
+  const mode = (value) => {
+    for (const e of elements) if (e.name === "b-mode") e.checked = e.value === value;
+    for (const f of $("b-form").listeners.input) f({ target: { id: "", name: "b-mode" } });
+  };
+  showOnly("b-p1");
+  await run(8);
+  assert.ok(number("b-p1") > 5);
+  mode("ramsey");
+  await run(3);
+  assert.equal($("b-wait").disabled, false);
+  mode("hand");
+  assert.equal($("b-hands").hidden, false);
+  await run(5);
+  assert.equal(number("b-p1"), 0, "left alone, state 0 stays put");
+  for (const f of $("b-drive-x").listeners.pointerdown) f({});
+  await run(5);
+  assert.ok(number("b-p1") > 5);
+  for (const f of $("b-drive-x").listeners.pointerup) f({});
+  await run(1);
+  const held = number("b-p1");
+  await run(5);
+  assert.equal(number("b-p1"), held);
+});
+
+test("the Bell test counts pairs and gives S with its error", async () => {
+  showOnly("p-s");
+  await run(100);
+  assert.ok(Math.abs(number("p-n") - 200) <= 3, `${number("p-n")} pairs in ten seconds at 20 a second`);
+  const S = number("p-s");
+  const error = Number($("p-error").textContent.slice(2));
+  assert.ok(Math.abs(S - 2.83) < 5 * error && error > 0.15 && error < 0.25, `${S} ± ${error}`);
+  assert.equal($("p-limit").textContent, "2.828");
+  assert.ok($("p-view").context.words.some((w) => w.includes("2√2")));
+});
+
+test("only the demo on screen runs", async () => {
+  showOnly("p-s");
+  await run(2);
+  const was = ["w-time-o", "b-clock", "s-fired", "t-beyond"].map((id) => $(id).value + $(id).textContent);
+  assert.equal(frames.size, 1);
+  await run(5);
+  assert.deepEqual(["w-time-o", "b-clock", "s-fired", "t-beyond"].map((id) => $(id).value + $(id).textContent), was);
+});
+
 test("nothing runs while no demo is on screen", async () => {
   showOnly();
   assert.equal(frames.size, 0);
@@ -210,7 +300,7 @@ test("tools/build_gallery.sh collects every file the page loads", { skip: proces
   try {
     execFileSync("bash", [join(root, "tools/build_gallery.sh"), out], { stdio: "ignore" });
     for (const file of readdirSync(out).filter((f) => f.endsWith(".js"))) {
-      for (const [, needed] of readFileSync(join(out, file), "utf8").matchAll(/^(?:import|export) .*?from "(.*?)"/gm)) {
+      for (const [, needed] of readFileSync(join(out, file), "utf8").matchAll(/^(?:import|export|}) ?(?:.*?from )?"(.*?)"/gm)) {
         assert.ok(existsSync(join(out, needed)), `${file} needs ${needed}`);
       }
     }

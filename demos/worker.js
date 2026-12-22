@@ -3,20 +3,16 @@
 import { scenes } from "./sim.js";
 
 export function engine(send) {
-  let kind;
   let scene;
   let run;
   const frame = (data) => {
-    const message = { run, t: scene.t, data: scene.texture(data), done: scene.t >= scene.tEnd };
-    if (kind === "tunnelling") message.shares = scene.shares();
-    else message.clicks = scene.clicks();
+    const message = { run, t: scene.t, data: scene.texture(data), done: scene.t >= scene.tEnd, ...scene.report() };
     send(message, [message.data.buffer]);
   };
   return ({ start, steps, data, run: id }) => {
     if (start) {
       run = id;
-      kind = start.kind;
-      scene = new scenes[kind](start.params);
+      scene = new scenes[start.kind](start.params);
       const { x, y, nx, ny, dx, dy } = scene.grid;
       const { edges, slits, expected, fringe, dt, tEnd } = scene;
       send({ run, scene: { grid: { x, y, nx, ny, dx, dy }, edges, slits, expected, fringe, dt, tEnd } }, []);
