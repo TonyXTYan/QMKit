@@ -199,7 +199,8 @@ N-D grid, `System`, `Hamiltonian` and anything from `halo_simulations` are left 
 
 Status, 2026-12-22: one particle on a periodic 2D grid (`Grid2D`, `evolve2d`) is built ahead of step 2, on both tracks,
 for the demo gallery in `demos/`. It keeps the array layout of the planned N-D grid, x first. Five more demos followed the
-same day, and with them, on both tracks: a vector potential in `evolve2d`, and `phase_space`, `hydrogen`, `qubit` and `bell`.
+same day, and with them, on both tracks: a vector potential in `evolve2d`, and `phase_space`, `hydrogen`, `qubit` and `bell`. The
+quantum eraser and ghost imaging followed on 2026-12-22, with `eraser` and `ghost` on both tracks.
 Still step 2: `System`, `Hamiltonian`, more than two dimensions, and the lab-atom units.
 
 ## 11. Open decisions

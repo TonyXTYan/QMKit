@@ -5,7 +5,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  Atom, BELL, BellRun, CAT, CatState, DoubleSlit, Qubit, Tunnelling, atomicUnits, carpetState, carpetTexture, fringePhase, measure, rabiCurve, ramseyCurve,
+  Atom, BELL, BellRun, CAT, CatState, DoubleSlit, ERASER, EraserRun, GHOST, GhostRun, OBJECTS, Qubit, Tunnelling, atomicUnits, carpetState, carpetTexture, fringePhase, measure, rabiCurve, ramseyCurve,
   returned, sampleRow, sequence,
 } from "../../demos/sim.js";
 import * as qm from "../../js/qmkit.js";
@@ -208,4 +208,115 @@ test("simulated pairs reach 2√2, and a hidden direction stops at 2", () => {
   assert.ok(Math.abs(noisy.limit - Math.SQRT2) < 1e-12);
   const marks = quantum.history.map(([n]) => n);
   assert.ok(marks[0] === 10 && marks.length < 500 && marks.every((n, i) => i === 0 || n > marks[i - 1]));
+});
+
+// --- the quantum eraser ----------------------------------------------------------------------------------------------------------
+/** χ² per bin of counts against what they tend to, over the bins that expect at least five. */
+const misfit = (counted, expected) => {
+  const use = [...counted.keys()].filter((i) => expected[i] >= 5);
+  return use.reduce((s, i) => s + (counted[i] - expected[i]) ** 2 / expected[i], 0) / use.length;
+};
+
+test("sorted by the partner's answer the dots make fringes and anti-fringes, which add back to none", () => {
+  const run = new EraserRun({ separation: 0.35, turn: 30, phase: 70, coherence: 0.9 });
+  run.fire(40000, { random: seeded(11) });
+  const { sorted, all } = run.contrast();
+  assert.ok(Math.abs(run.visibility - 0.9 * Math.sin(Math.PI / 3)) < 1e-12);
+  assert.ok(Math.abs(sorted.value - run.visibility) < 4 * sorted.error && sorted.error < 0.01, `${sorted.value} ± ${sorted.error}`);
+  assert.ok(Math.abs(all.value) < 4 * all.error, `${all.value} ± ${all.error}`);
+  run.all.forEach((v, i) => assert.equal(v, run.sorted[0][i] + run.sorted[1][i]));
+  const step = (2 * ERASER.reach) / ERASER.bins;
+  const fine = Float64Array.from({ length: ERASER.bins * 20 }, (_, i) => ((i + 0.5) * step) / 20 - ERASER.reach);
+  const c = run.curves(fine, run.n);
+  const perBin = (v) => Float64Array.from({ length: ERASER.bins }, (_, i) => total(v.subarray(20 * i, 20 * i + 20)) / 20);
+  for (const [counted, curve] of [[run.all, c.all], [run.sorted[0], c.plus], [run.sorted[1], c.minus]]) {
+    const off = misfit(counted, perBin(curve));
+    assert.ok(off > 0.5 && off < 1.6, `χ² per bin ${off}`);
+  }
+});
+
+test("every signal lands before its partner is asked anything, so no question moves a dot", () => {
+  const landed = [[0, 0], [45, 0], [45, 180], [20, 77]].map(([turn, phase]) => {
+    const run = new EraserRun({ turn, phase });
+    run.fire(3000, { later: true, random: seeded(5) });
+    return run;
+  });
+  for (const run of landed) assert.deepEqual(run.x, landed[0].x);
+  // The same dots, asked for the path or for the phase: only their sorting differs.
+  const [run] = landed;
+  run.ask(45, 90);
+  const before = run.x.slice(0, run.kept);
+  assert.deepEqual([run.waiting, run.kept, run.n], [3000, 3000, 3000]);
+  run.measure(seeded(9));
+  assert.equal(run.waiting, 0);
+  assert.deepEqual(run.x.slice(0, run.kept), before);
+  const { sorted, all } = run.contrast();
+  assert.ok(Math.abs(sorted.value - 1) < 4 * sorted.error + 0.02 && Math.abs(all.value) < 4 * all.error);
+  assert.deepEqual(total(run.all), 3000);
+  run.fire(100, { later: true });
+  run.ask(0, 0);
+  assert.deepEqual([run.waiting, run.kept, total(run.all)], [100, 100, 100], "answered pairs are spent, waiting ones stay");
+});
+
+test("with the path only copied, or read, nothing brings the fringes out", () => {
+  for (const settings of [{ coherence: 0, turn: 45 }, { coherence: 1, turn: 0 }, { coherence: 1, turn: 90 }]) {
+    const run = new EraserRun(settings);
+    run.fire(20000, { random: seeded(21) });
+    const { sorted } = run.contrast();
+    assert.ok(run.visibility < 1e-12 && Math.abs(sorted.value) < 4 * sorted.error, JSON.stringify(settings));
+  }
+});
+
+test("partners wait only while there is room for them", () => {
+  const run = new EraserRun();
+  run.fire(ERASER.room + 500, { later: true });
+  assert.deepEqual([run.n, run.kept, run.waiting], [ERASER.room, ERASER.room, ERASER.room]);
+  run.measure();
+  run.fire(500);
+  assert.deepEqual([run.n, run.kept, run.waiting], [ERASER.room + 500, ERASER.room, 0], "counted, though no longer kept one by one");
+});
+
+// --- ghost imaging -----------------------------------------------------------------------------------------------------------------
+for (const [source, plane] of [["entangled", "position"], ["entangled", "momentum"], ["classical", "position"], ["classical", "momentum"], ["thermal", "position"], ["thermal", "momentum"]]) {
+  test(`ghost imaging counts what the closed form expects: ${source}, ${plane}`, () => {
+    const run = new GhostRun({ source, plane, delta: 0.2 });
+    run.fire(source === "thermal" ? 1500000 : 120000, seeded(31));
+    assert.ok(Math.abs(run.clicks / run.sent - run.chance) < 4 * Math.sqrt(run.chance / run.sent));
+    const { counted, expected } = run.columns();
+    const off = misfit(counted, expected);
+    assert.ok(off > 0.5 && off < 1.7, `χ² per column ${off}`);
+    // How much more light the camera keeps where the object is open than the beam alone would put there.
+    const { pixels } = GHOST;
+    const inside = (x, y) => OBJECTS.F.some(([x0, x1, y0, y1]) => x > x0 && x < x1 && y > y0 && y < y1);
+    const share = (image, way) => {
+      let part = 0;
+      run.centres.forEach((x, i) => run.centres.forEach((y, j) => (part += inside(way * x, way * y) ? image[i * pixels + j] : 0)));
+      return part / total(image);
+    };
+    const gain = (way) => share(run.kept, way) / share(run.every, way);
+    const [upright, inverted] = [gain(1), gain(-1)];
+    if (plane === "momentum" && source === "entangled") assert.ok(inverted > 3 && upright < inverted / 2 && run.upsideDown);
+    else if (plane === "momentum" && source === "classical") assert.ok(Math.abs(upright - 1) < 0.05 && Math.abs(inverted - 1) < 0.05 && run.genuine === 0);
+    else if (source === "thermal") {
+      // Every kept photon counts here, most of them by chance, so the image is a few per cent on top of the beam.
+      const beam = run.pairs.beam(plane, run.centres.map((v) => v / run.lens), run.centres.map((v) => v / run.lens));
+      const should = share(run.expected, 1) / share(beam, 1);
+      assert.ok(Math.abs(upright - should) < 0.012 && should > 1.05 && should < 1.2, `gain ${upright}, expected ${should}`);
+      assert.ok(run.genuine > 0.02 && run.genuine < 0.1 && !run.upsideDown);
+      const extra = run.picture(true);
+      const [on, off] = [true, false].map((want) => {
+        const all = [];
+        run.centres.forEach((x, i) => run.centres.forEach((y, j) => Math.hypot(x, y) < 1.4 && inside(x, y) === want && all.push(extra[i * pixels + j])));
+        return total(all) / all.length;
+      });
+      assert.ok(on > 4 * Math.abs(off), `less chance: ${on} where it is open and ${off} where it is not`);
+    } else assert.ok(upright > 3 && run.genuine === 1);
+  });
+}
+
+test("only entanglement beats the bound that a sharp image in both planes sets", () => {
+  assert.ok(Math.abs(new GhostRun({ source: "entangled", delta: 0.1 }).pairs.product - 0.05) < 1e-12);
+  for (const source of ["classical", "thermal"]) assert.ok(new GhostRun({ source, delta: 0.1 }).pairs.product > 1 - 1e-12);
+  const [near, far] = ["position", "momentum"].map((plane) => new GhostRun({ plane }));
+  assert.ok(Math.abs(near.blur - far.blur) < 1e-12 && Math.abs(near.chance - far.chance) < 1e-12, "the lens keeps the two pictures alike");
 });

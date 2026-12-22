@@ -3,7 +3,7 @@ Shared quantum mechanics core library.
 
 The design is in [`docs/design.md`](docs/design.md) and the API every track implements is in [`spec/api.md`](spec/api.md).
 Units, the 1D grid, the 1D teaching toolkit, 2D wavepacket evolution with a vector potential, phase space, hydrogen, a
-driven qubit and a Bell test are built twice, so the two tracks can be compared:
+driven qubit, a Bell test, a quantum eraser and ghost imaging are built twice, so the two tracks can be compared:
 
 | Path | What |
 |---|---|
@@ -14,7 +14,7 @@ driven qubit and a Bell test are built twice, so the two tracks can be compared:
 | `rust/qmkit-core/` | Rust track core |
 | `rust/qmkit-wasm/` | the core compiled to WebAssembly, with its loader `js/qmkit_wasm.js` |
 | `rust/qmkit-py/` | the core as the Python module `qmkit_rs`, built with maturin |
-| `demos/` | a gallery that runs on `js/qmkit.js`: tunnelling, a double slit, Aharonov–Bohm, a quantum carpet, a cat state, hydrogen, the Bloch sphere and a Bell test |
+| `demos/` | a gallery that runs on `js/qmkit.js`: tunnelling, a double slit, Aharonov–Bohm, a quantum carpet, a cat state, hydrogen, the Bloch sphere, a Bell test, a quantum eraser and ghost imaging |
 | `tests/` | one Python suite and one JS suite, each run against both of its implementations |
 
 ## Demos
@@ -24,7 +24,7 @@ driven qubit and a Bell test are built twice, so the two tracks can be compared:
 from Google Fonts and works without it. `demos/sim.js` holds the physics and nothing else, and
 `tests/js/demos.test.mjs` checks it against closed forms. The pictures use WebGL 2 where there is one (`demos/surface.js`)
 and a flat 2D canvas where there is not (`demos/plain.js`); `tests/js/gallery.test.mjs` runs the page itself the second way.
-Hydrogen's cloud is in `demos/volume.js`. The Bloch sphere and the Bell test are drawn on a 2D canvas everywhere. Each demo
+Hydrogen's cloud is in `demos/volume.js`. The Bloch sphere, the Bell test, the eraser and ghost imaging are drawn on a 2D canvas everywhere. Each demo
 has a tab with its own address, `#hydrogen` for one. It is built when first opened, runs only while it shows, and keeps its
 settings and its place while another tab is open.
 

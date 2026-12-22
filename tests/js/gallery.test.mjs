@@ -156,7 +156,7 @@ const showOnly = (...ids) => {
   if (ids.length) go(`#${$(ids[0]).closest(".demo").id.slice("demo-".length)}`);
   settle(ids.map($));
 };
-const NAMES = ["tunnelling", "double-slit", "aharonov-bohm", "carpet", "cat", "hydrogen", "bloch", "bell"];
+const NAMES = ["tunnelling", "double-slit", "aharonov-bohm", "carpet", "cat", "hydrogen", "bloch", "bell", "eraser", "ghost"];
 const opened = () => NAMES.filter((name) => !$(`demo-${name}`).hidden);
 const run = async (n, until = () => false) => {
   for (let i = 0; i < n && !until(); i++) {
@@ -333,6 +333,74 @@ test("the Bell test counts pairs and gives S with its error", async () => {
   assert.ok($("p-view").context.words.some((w) => w.includes("2√2")));
 });
 
+/** Changes a control as a hand would. */
+const change = (control, value) => {
+  let target = $(control);
+  if (target) target.value = String(value);
+  else for (const e of elements.filter((e) => e.name === control)) if ((e.checked = e.value === value)) target = e;
+  for (const f of target.closest("form").listeners.input) f({ target });
+};
+
+test("the eraser's sorted dots have fringes, and all of them together have none", async () => {
+  showOnly("e-sorted");
+  await run(100);
+  assert.ok(Math.abs(number("e-n") - 2000) < 40, `${number("e-n")} pairs in ten seconds at 200 a second`);
+  assert.ok(number("e-sorted") > 88);
+  const [value, error] = $("e-all").textContent.replace("−", "-").split("±").map(parseFloat);
+  assert.ok(Math.abs(value) < 4.5 * error && error < 5, $("e-all").textContent);
+  assert.equal($("e-slit").textContent, "50.0%");
+  change("e-turn", 0);
+  await run(50);
+  assert.equal($("e-slit").textContent, "100.0%");
+  assert.ok(number("e-sorted") < 25 && number("e-n") > 900 && number("e-n") < 1100, "a new question starts a new count");
+  assert.match($("e-story").textContent, /names the slit/);
+});
+
+test("dots whose partners wait stay while the question changes, and sort when the partners are measured", async () => {
+  change("e-when", "later");
+  assert.equal($("e-measure").hidden, false);
+  await run(50);
+  $("e-play").click();
+  await run(1);
+  const waiting = number("e-waiting");
+  assert.ok(waiting > 900 && waiting === number("e-n"));
+  assert.equal($("e-sorted").textContent, "–");
+  change("e-turn", 45);
+  change("e-phase", 90);
+  await run(1);
+  assert.equal(number("e-waiting"), waiting);
+  $("e-measure").click();
+  await run(1);
+  assert.deepEqual([number("e-waiting"), number("e-n"), $("e-measure").disabled], [0, waiting, true]);
+  assert.ok(number("e-sorted") > 85);
+  change("e-coherence", 0);
+  $("e-play").click();
+  await run(50);
+  $("e-measure").click();
+  await run(1);
+  assert.ok(number("e-sorted") < 25);
+  assert.match($("e-story").textContent, /two copies/);
+});
+
+test("the ghost image is there with a click, and says what kind of light made it", async () => {
+  showOnly("g-kept");
+  await run(50);
+  assert.ok(Math.abs(number("g-sent") - 5000) < 150 && number("g-kept") > 700 && number("g-kept") < 1300);
+  assert.deepEqual([$("g-product").textContent, $("g-genuine").textContent], ["0.06", "100%"]);
+  const lit = () => $("g-view").context.images.at(-1).context.put.data.filter((v, i) => i % 4 === 0 && v > 100).length;
+  assert.ok(lit() > 100 && lit() < 700, `${lit()} bright pixels, the object's own number being about 310`);
+  assert.match($("g-story").textContent, /shape/);
+  change("g-source", "classical");
+  change("g-plane", "momentum");
+  await run(2);
+  assert.deepEqual([$("g-blur").textContent, $("g-genuine").textContent, $("g-product").textContent], ["no image", "0%", "1.00"]);
+  change("g-source", "thermal");
+  change("g-show", "less");
+  await run(2);
+  assert.ok(number("g-genuine") > 0.5 && number("g-genuine") < 5 && number("g-product") > 1);
+  assert.match($("g-key").textContent, /less those expected by chance/);
+});
+
 test("only the demo on screen runs", async () => {
   showOnly("p-s");
   await run(2);
@@ -353,7 +421,7 @@ test("each tab shows its own demo and notes, and Back goes to the one before", a
     assert.ok(notes.length && notes.every((e) => e.dataset.for.split(" ").includes(name)));
   }
   go(past.pop(), false);
-  assert.deepEqual(opened(), ["bloch"]);
+  assert.deepEqual(opened(), ["eraser"]);
   go("#nowhere");
   assert.deepEqual(opened(), ["tunnelling"], "an address that is no demo's opens the first");
   for (const e of elements.filter((e) => e.dataset.for)) for (const n of e.dataset.for.split(" ")) assert.ok(NAMES.includes(n), n);
@@ -364,7 +432,7 @@ test("the arrow keys move along the tabs, round the ends, and leave no steps for
   const steps = past.length;
   const press = (key, more) => document.activeElement.fire("keydown", { key, ...more });
   $("tab-tunnelling").focus();
-  const visited = [["ArrowRight", "double-slit"], ["ArrowLeft", "tunnelling"], ["ArrowLeft", "bell"], ["ArrowRight", "tunnelling"], ["End", "bell"], ["Home", "tunnelling"]];
+  const visited = [["ArrowRight", "double-slit"], ["ArrowLeft", "tunnelling"], ["ArrowLeft", "ghost"], ["ArrowRight", "tunnelling"], ["End", "ghost"], ["Home", "tunnelling"]];
   for (const [key, name] of visited) {
     assert.ok(press(key).stopped);
     assert.deepEqual(opened(), [name]);

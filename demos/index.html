@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>QMKit demos</title>
-<meta name="description" content="Eight pieces of quantum mechanics solved live in the browser with QMKit: tunnelling, a double slit, the Aharonov-Bohm effect, a quantum carpet, a cat state in phase space, hydrogen, the Bloch sphere and a Bell test.">
+<meta name="description" content="Ten pieces of quantum mechanics solved live in the browser with QMKit: tunnelling, a double slit, the Aharonov-Bohm effect, a quantum carpet, a cat state in phase space, hydrogen, the Bloch sphere, a Bell test, a quantum eraser and ghost imaging.">
 <meta name="theme-color" content="#000000">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=STIX+Two+Text:ital,wght@0,400;0,500;1,400&display=swap">
 <link rel="stylesheet" href="style.css">
@@ -25,6 +25,8 @@
   <a role="tab" id="tab-hydrogen" href="#hydrogen" aria-controls="demo-hydrogen" aria-selected="false">Hydrogen</a>
   <a role="tab" id="tab-bloch" href="#bloch" aria-controls="demo-bloch" aria-selected="false">Bloch sphere</a>
   <a role="tab" id="tab-bell" href="#bell" aria-controls="demo-bell" aria-selected="false">Bell test</a>
+  <a role="tab" id="tab-eraser" href="#eraser" aria-controls="demo-eraser" aria-selected="false">Quantum eraser</a>
+  <a role="tab" id="tab-ghost" href="#ghost" aria-controls="demo-ghost" aria-selected="false">Ghost imaging</a>
 </div>
 
 <main>
@@ -391,6 +393,114 @@
   </div>
 </section>
 
+<section id="demo-eraser" class="demo" role="tabpanel" aria-labelledby="tab-eraser" hidden>
+  <div class="stage tall">
+    <canvas id="e-view" class="fixed" role="img" aria-label="Dots of signal photons along a screen behind two slits. All of them together make one wide band. Sorted by their partners' answers, the same dots make two piles, with fringes in one where the other has gaps."></canvas>
+    <div class="buttons">
+      <button type="button" id="e-play">Pause</button>
+      <button type="button" id="e-again">Start again</button>
+      <button type="button" id="e-measure" hidden>Measure the partners</button>
+    </div>
+  </div>
+  <div class="panel">
+    <div class="words">
+      <h2>Quantum eraser</h2>
+      <p>Photons are made in pairs. One of each pair, the signal, passes two slits and lands on the screen. Its partner's polarisation holds a record of the slit, and with that record in existence the screen shows no fringes.</p>
+      <p id="e-story"></p>
+      <p>The top row looks the same whatever you ask the partners, early or late, so nothing is sent to the screen or back in time.</p>
+    </div>
+    <form class="controls" id="e-form">
+      <label class="slide">Partner's polariser <output id="e-turn-o"></output><input type="range" id="e-turn" min="0" max="90" step="1" value="45"></label>
+      <fieldset class="choice">
+        <legend>Measure the partner</legend>
+        <label><input type="radio" name="e-when" value="now" checked><span>At once</span></label>
+        <label><input type="radio" name="e-when" value="later"><span>Later, when I say</span></label>
+      </fieldset>
+      <fieldset class="choice">
+        <legend>Pairs each second</legend>
+        <label><input type="radio" name="e-rate" value="3"><span>3</span></label>
+        <label><input type="radio" name="e-rate" value="200" checked><span>200</span></label>
+        <label><input type="radio" name="e-rate" value="5000"><span>5,000</span></label>
+      </fieldset>
+      <label class="slide">Phase the partner is asked about <output id="e-phase-o"></output><input type="range" id="e-phase" min="0" max="360" step="5" value="0"></label>
+      <label class="slide">Entanglement of the pair <output id="e-coherence-o"></output><input type="range" id="e-coherence" min="0" max="100" step="1" value="100"></label>
+      <label class="slide">Slit separation <output id="e-separation-o"></output><input type="range" id="e-separation" min="0.25" max="0.6" step="0.01" value="0.4"></label>
+    </form>
+    <div class="numbers">
+      <div class="figure"><b id="e-sorted">–</b> <span>fringe contrast in the sorted dots <span id="e-sorted-error"></span></span></div>
+      <canvas id="e-chart" class="chart" role="img" aria-label="Fringe contrast against how well the partner's answer names the slit, with the quarter circle they cannot pass"></canvas>
+      <p class="key">V is the fringe contrast and D is how well the answer names the slit. No setting gets past the arc. Ring: computed. Dot: measured.</p>
+      <dl>
+        <div><dt>Contrast in all the dots together</dt><dd id="e-all"></dd></div>
+        <div><dt>Contrast expected when sorted</dt><dd id="e-expected"></dd></div>
+        <div><dt>Answer names the right slit</dt><dd id="e-slit"></dd></div>
+        <div><dt>Pairs so far</dt><dd id="e-n"></dd></div>
+        <div><dt>Partners still waiting</dt><dd id="e-waiting"></dd></div>
+      </dl>
+    </div>
+  </div>
+</section>
+
+<section id="demo-ghost" class="demo" role="tabpanel" aria-labelledby="tab-ghost" hidden>
+  <div class="stage tall">
+    <canvas id="g-view" class="fixed" role="img" aria-label="Three squares: an object with a detector behind it, a camera's picture of every photon, which is a round blur, and the same camera's picture with only the photons whose partners passed the object, which shows its shape."></canvas>
+    <div class="buttons">
+      <button type="button" id="g-play">Pause</button>
+      <button type="button" id="g-again">Start again</button>
+    </div>
+  </div>
+  <div class="panel">
+    <div class="words">
+      <h2>Ghost imaging</h2>
+      <p>The photons that meet the object end in a detector that only clicks and cannot tell where. The photons that reach the camera never went near the object. Neither one has a picture. Keep only the camera's photons that came with a click, and the object appears.</p>
+      <p id="g-story"></p>
+    </div>
+    <form class="controls" id="g-form">
+      <fieldset class="choice">
+        <legend>Light</legend>
+        <label><input type="radio" name="g-source" value="entangled" checked><span>Entangled pairs</span></label>
+        <label><input type="radio" name="g-source" value="classical"><span>Same-place pairs</span></label>
+        <label><input type="radio" name="g-source" value="thermal"><span>Thermal light</span></label>
+      </fieldset>
+      <fieldset class="choice">
+        <legend>Object and camera are in</legend>
+        <label><input type="radio" name="g-plane" value="position" checked><span>An image of the source</span></label>
+        <label><input type="radio" name="g-plane" value="momentum"><span>The far field</span></label>
+      </fieldset>
+      <fieldset class="choice">
+        <legend>Object</legend>
+        <label><input type="radio" name="g-object" value="F" checked><span>F</span></label>
+        <label><input type="radio" name="g-object" value="psi"><span>ψ</span></label>
+        <label><input type="radio" name="g-object" value="slits"><span>Two slits</span></label>
+      </fieldset>
+      <fieldset class="choice">
+        <legend>Show with a click</legend>
+        <label><input type="radio" name="g-show" value="all" checked><span>Every photon kept</span></label>
+        <label><input type="radio" name="g-show" value="less"><span>Less those by chance</span></label>
+      </fieldset>
+      <fieldset class="choice">
+        <legend>Pairs each second</legend>
+        <label><input type="radio" name="g-rate" value="10"><span>10</span></label>
+        <label><input type="radio" name="g-rate" value="1000" checked><span>1,000</span></label>
+        <label><input type="radio" name="g-rate" value="10000"><span>10,000</span></label>
+        <label><input type="radio" name="g-rate" value="200000"><span>200,000</span></label>
+      </fieldset>
+      <label class="slide">Distance between a pair's two places <output id="g-delta-o"></output><input type="range" id="g-delta" min="0.05" max="0.5" step="0.01" value="0.12"></label>
+    </form>
+    <div class="numbers">
+      <div class="figure"><b id="g-kept">0</b> <span>clicks from <span id="g-sent">0</span> pairs</span></div>
+      <canvas id="g-chart" class="chart" role="img" aria-label="Kept photons in each column of the camera, with what they tend to as a line"></canvas>
+      <p class="key" id="g-key"></p>
+      <dl>
+        <div><dt>Blur of the image</dt><dd id="g-blur"></dd></div>
+        <div><dt>Kept photons that carry the image</dt><dd id="g-genuine"></dd></div>
+        <div><dt>Δ(x₁ − x₂) · Δ(k₁ + k₂)</dt><dd id="g-product"></dd></div>
+        <div><dt>These pairs are</dt><dd id="g-verdict"></dd></div>
+      </dl>
+    </div>
+  </div>
+</section>
+
 <section class="notes" id="notes">
   <h2>What is computed, and what is drawn</h2>
   <div class="columns">
@@ -469,6 +579,34 @@
     <div data-for="bell" hidden>
       <h3>The numbers</h3>
       <p>The band is one standard error. Agreement is the mean product of the two answers. Quality below 100% mixes in pairs with random answers.</p>
+    </div>
+    <div data-for="eraser" hidden>
+      <h3>The order of things</h3>
+      <p>The code draws where each signal lands before it looks at the partner's setting, and the partner's answer afterwards, given that place. The results are exactly those of quantum mechanics, so the fringes need no message to the screen.</p>
+    </div>
+    <div data-for="eraser" hidden>
+      <h3>The setting</h3>
+      <p>Light of 810 nm, slits 0.1 mm wide and a screen 1 m away, with ideal detectors. A dot's height in its row means nothing. All three rows share one scale. When you turn the polariser, pairs already measured are dropped, because a partner can only be measured once.</p>
+    </div>
+    <div data-for="eraser" hidden>
+      <h3>Colour and entanglement</h3>
+      <p>A sorted dot's colour is the phase between the two paths that the answer picks out, faded towards grey as V falls. Entanglement is the concurrence of the pair, its coherence between the two paths. At 0% only the record of the path is left.</p>
+    </div>
+    <div data-for="ghost" hidden>
+      <h3>The pairs</h3>
+      <p>Textbook models with Gaussian beams, 1 mm wide at the source, and ideal detectors. Each pair is drawn from the model's joint probability, and the first photon then passes the object or does not. Real pairs from a crystal are close to the entangled model, not equal to it.</p>
+    </div>
+    <div data-for="ghost" hidden>
+      <h3>Less those by chance</h3>
+      <p>Chance would keep the camera's own count times the share of pairs that click. The sum is over the same pairs, so more than chance in one place means a little less than chance in others.</p>
+    </div>
+    <div data-for="ghost" hidden>
+      <h3>The far field</h3>
+      <p>A lens turns each photon's direction into a place. The lens is chosen so that the picture from entangled pairs keeps its size, whatever the distance between a pair's two places. The object and its size are the same in both planes.</p>
+    </div>
+    <div data-for="ghost" hidden>
+      <h3>The test of entanglement</h3>
+      <p>Δ is a standard deviation along one direction, over all pairs, before the object. For pairs that are not entangled the product of the two is never below 1. Same-place pairs are two separate packets round one random centre, the best that such pairs can do.</p>
     </div>
   </div>
 </section>

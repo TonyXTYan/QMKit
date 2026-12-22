@@ -489,6 +489,214 @@ export class BellRun {
   }
 }
 
+// --- a quantum eraser ----------------------------------------------------------------------------------------------------------
+/** Millimetres: light of 810 nm, slits 0.1 mm wide, and a screen 1 m away that is 16 mm across. `room` pairs are kept one by one. */
+export const ERASER = { reach: 8, width: 0.1, wavelength: 8.1e-4, distance: 1000, bins: 96, room: 60000 };
+export const WAITING = 2;
+
+/**
+ * Pairs of photons, one at a time. Each signal's place is drawn first, from the pattern that holds whatever its partner is asked, so
+ * nothing about the question can reach it. The partner's answer, 0 for + or 1 for −, is drawn afterwards, given that place.
+ */
+export class EraserRun {
+  /** `turn` is the angle of the partner's polariser in degrees: 0 or 90 reads the path, 45 erases it. `phase` is in degrees. */
+  constructor({ separation = 0.4, coherence = 1, turn = 45, phase = 0 } = {}) {
+    const { width, wavelength, distance, room, reach } = ERASER;
+    this.slits = qm.eraser.slits({ separation, width, wavelength, distance });
+    this.coherence = coherence;
+    this.x = new Float32Array(room);
+    this.answer = new Uint8Array(room);
+    this.kept = 0; // pairs held one by one; the counts below go on past `room`
+    this.peak = this.slits.total(0);
+    // The shape of light on this screen, for the estimates: a midpoint rule fine enough for the narrowest fringes.
+    const n = 4000;
+    this.at = Float64Array.from({ length: n }, (_, i) => reach * ((2 * i + 1) / n - 1));
+    this.light = this.slits.total(this.at);
+    this.#ask(turn, phase);
+    this.#clear();
+  }
+  #ask(turn, phase) {
+    this.theta = (turn * Math.PI) / 90; // half as far round for a polariser as for the state it picks out
+    this.phase = (phase * Math.PI) / 180;
+    this.visibility = qm.eraser.visibility(this.theta, this.coherence);
+    this.distinguishability = qm.eraser.distinguishability(this.theta);
+    const wave = (x) => Math.cos((2 * Math.PI * x) / this.slits.fringe - this.phase);
+    const mean = (f) => this.light.reduce((s, w, i) => s + w * f(this.at[i]), 0) / this.light.reduce((s, w) => s + w, 0);
+    this.wave = wave;
+    this.moments = [mean(wave), mean((x) => wave(x) ** 2)];
+  }
+  #clear() {
+    this.all = new Float64Array(ERASER.bins);
+    this.sorted = [new Float64Array(ERASER.bins), new Float64Array(ERASER.bins)];
+    this.n = 0;
+    this.answered = [0, 0];
+    this.sums = { all: 0, sorted: 0 }; // of cos(2πx/Λ − φ), and of the same times ±1 for the answer
+  }
+  get waiting() {
+    return this.n - this.answered[0] - this.answered[1];
+  }
+  #bin(x) {
+    return Math.min(ERASER.bins - 1, Math.floor(((x + ERASER.reach) / (2 * ERASER.reach)) * ERASER.bins));
+  }
+  #land(x) {
+    this.all[this.#bin(x)]++;
+    this.sums.all += this.wave(x);
+    this.n++;
+  }
+  /** The partner of a signal that landed at `x` is measured. */
+  #answer(x, random) {
+    const { plus, minus } = this.slits.joint(x, { theta: this.theta, phase: this.phase, coherence: this.coherence });
+    const answer = random() * (plus + minus) < plus ? 0 : 1;
+    this.sorted[answer][this.#bin(x)]++;
+    this.answered[answer]++;
+    this.sums.sorted += answer ? -this.wave(x) : this.wave(x);
+    return answer;
+  }
+  /** Fires pairs. With `later`, their partners are kept waiting, and no more fit once `room` of them are. */
+  fire(count, { later = false, random = Math.random } = {}) {
+    for (let i = 0; i < count && !(later && this.kept === ERASER.room); i++) {
+      let x;
+      do x = ERASER.reach * (2 * random() - 1); while (random() * this.peak > this.slits.total(x));
+      this.#land(x);
+      const answer = later ? WAITING : this.#answer(x, random);
+      if (this.kept === ERASER.room) continue;
+      this.x[this.kept] = x;
+      this.answer[this.kept++] = answer;
+    }
+  }
+  /** Measures every partner still waiting. */
+  measure(random = Math.random) {
+    for (let i = 0; i < this.kept; i++) if (this.answer[i] === WAITING) this.answer[i] = this.#answer(this.x[i], random);
+  }
+  /** Asks something else from now on. Pairs already answered are spent, so they go; those still waiting stay where they landed. */
+  ask(turn, phase) {
+    this.#ask(turn, phase);
+    this.#clear();
+    let kept = 0;
+    for (let i = 0; i < this.kept; i++) {
+      if (this.answer[i] !== WAITING) continue;
+      this.x[kept] = this.x[i];
+      this.answer[kept++] = WAITING;
+      this.#land(this.x[i]);
+    }
+    this.kept = kept;
+  }
+  /** The contrast of the fringes, measured from the dots: among the sorted ones, and in all of them together. Each with its error. */
+  contrast() {
+    const [mean, square] = this.moments;
+    const estimate = (sum, n, offset) => {
+      if (n < 2) return { value: 0, error: Infinity };
+      return { value: (sum / n - offset) / square, error: Math.sqrt(Math.max(square - (sum / n) ** 2, 0) / n) / square };
+    };
+    return { sorted: estimate(this.sums.sorted, this.n - this.waiting, 0), all: estimate(this.sums.all, this.n, mean) };
+  }
+  /** What the bars tend to for `n` pairs in all: the curves for all, + and −, at each of `at`. */
+  curves(at, n) {
+    const scale = (n * this.light.length) / ERASER.bins / this.light.reduce((s, w) => s + w, 0);
+    const { plus, minus } = this.slits.joint(at, { theta: this.theta, phase: this.phase, coherence: this.coherence });
+    return { all: this.slits.total(at).map((v) => v * scale), plus: plus.map((v) => v * scale), minus: minus.map((v) => v * scale) };
+  }
+}
+
+// --- ghost imaging ---------------------------------------------------------------------------------------------------------------
+/** Millimetres. `spread` is that of a pair's middle; the camera is square, `reach` from its centre to each edge, `pixels` a side. */
+export const GHOST = { spread: 1, reach: 2.4, pixels: 64 };
+/** What stands in the first beam, as openings [x0, x1, y0, y1] in mm. */
+export const OBJECTS = {
+  slits: [[-0.75, -0.35, -1, 1], [0.35, 0.75, -1, 1]],
+  F: [[-0.75, -0.35, -1.2, 1.2], [-0.35, 0.85, 0.8, 1.2], [-0.35, 0.45, -0.1, 0.3]],
+  psi: [[-0.2, 0.2, -1.3, 1.3], [-1, -0.65, -0.2, 0.9], [0.65, 1, -0.2, 0.9], [-1, -0.2, -0.55, -0.2], [0.2, 1, -0.55, -0.2]],
+};
+
+/** Pairs sent one at a time: one of each to the object and the detector behind it, the other to a camera. */
+export class GhostRun {
+  /** `source` is entangled, classical or thermal, `plane` position or momentum, and `delta` how close a pair's two places are. */
+  constructor({ source = "entangled", plane = "position", object = "F", delta = 0.12 } = {}) {
+    const { spread, reach, pixels } = GHOST;
+    this.pairs = qm.ghost[source]({ delta, spread });
+    this.plane = plane;
+    // In the far field a lens turns wavenumber into place, 2·delta·spread mm for each rad/mm: with that, entangled pairs make a beam
+    // there as wide as at the source, and with their places as sharply opposite as they were alike.
+    this.lens = plane === "momentum" ? 2 * delta * spread : 1;
+    this.object = OBJECTS[object];
+    this.rects = this.object.map((r) => r.map((v) => v / this.lens));
+    this.parts = this.pairs.parts(plane).map(({ weight, var: v, cov }) => ({
+      weight, v, cov, size: this.lens * Math.sqrt(v), slope: cov / v, blur: this.lens * Math.sqrt(v - (cov * cov) / v),
+    }));
+    this.centres = Float64Array.from({ length: pixels }, (_, i) => reach * ((2 * i + 1) / pixels - 1));
+    this.every = new Float64Array(pixels * pixels); // the camera on its own, and with a click from the other side
+    this.kept = new Float64Array(pixels * pixels);
+    this.sent = 0;
+    this.clicks = 0;
+    this.chance = this.pairs.click(plane, this.rects);
+    // What the camera's kept photons tend to, per pair sent and pixel.
+    const at = this.centres.map((v) => v / this.lens);
+    const pixel = ((2 * reach) / pixels / this.lens) ** 2;
+    this.expected = this.pairs.image(plane, this.rects, at, at).map((v) => v * pixel);
+    // What each column would keep, per pair sent, if the clicks had nothing to do with the camera.
+    const beam = this.pairs.beam(plane, at, at);
+    this.byChance = at.map((_, i) => sum(beam, i * pixels, (i + 1) * pixels) * pixel * this.chance);
+    // The share of kept photons whose partner had anything to do with them: the rest are there by chance.
+    const share = (p) => p.weight * this.#passes(p.size);
+    this.genuine = this.parts.reduce((s, p) => s + (p.cov === 0 ? 0 : share(p)), 0) / this.parts.reduce((s, p) => s + share(p), 0);
+    const real = this.parts.find((p) => p.cov !== 0);
+    this.blur = real ? real.blur / Math.abs(real.slope) : null; // in the object's own scale
+    this.upsideDown = Boolean(real && real.slope < 0);
+  }
+  /** The chance that a round Gaussian beam of this size passes the object. */
+  #passes(size) {
+    const beam = qm.ghost.classical({ delta: size, spread: size * Math.sqrt(3 / 4) }); // of variance size² on each side
+    return beam.click("position", this.object);
+  }
+  /** One pair: where each of the two arrives, and whether the first got through. */
+  #pair(random) {
+    let u = random();
+    let i = 0;
+    while (i < this.parts.length - 1 && (u -= this.parts[i].weight) >= 0) i++;
+    const { size, slope, blur } = this.parts[i];
+    const normal = () => {
+      const r = Math.sqrt(-2 * Math.log(1 - random()));
+      const a = 2 * Math.PI * random();
+      return [r * Math.cos(a), r * Math.sin(a)];
+    };
+    const [a, b] = [normal(), normal()];
+    const first = [size * a[0], size * a[1]];
+    return {
+      first, second: [slope * first[0] + blur * b[0], slope * first[1] + blur * b[1]],
+      click: this.object.some(([x0, x1, y0, y1]) => first[0] > x0 && first[0] < x1 && first[1] > y0 && first[1] < y1),
+    };
+  }
+  fire(count, random = Math.random) {
+    const { reach, pixels } = GHOST;
+    let last = null;
+    for (let i = 0; i < count; i++) {
+      last = this.#pair(random);
+      this.sent++;
+      this.clicks += last.click;
+      const [x, y] = last.second.map((v) => Math.floor(((v + reach) / (2 * reach)) * pixels));
+      if (x < 0 || y < 0 || x >= pixels || y >= pixels) continue; // it misses the camera
+      this.every[x * pixels + y]++;
+      if (last.click) this.kept[x * pixels + y]++;
+    }
+    return last;
+  }
+  /**
+   * The kept photons, or with `lessChance` how many more were kept in each pixel than if clicks and camera had nothing to do with each
+   * other: the camera's own count times the share of pairs that click is what chance alone would give.
+   */
+  picture(lessChance = false) {
+    if (!lessChance) return this.kept;
+    const share = this.clicks / Math.max(this.sent, 1);
+    return this.kept.map((v, i) => v - share * this.every[i]);
+  }
+  /** Kept photons, or another picture, in each column of pixels, and what the kept ones tend to. */
+  columns(picture = this.kept) {
+    const { pixels } = GHOST;
+    const add = (a, scale) => Float64Array.from({ length: pixels }, (_, i) => scale * sum(a, i * pixels, (i + 1) * pixels));
+    return { counted: add(picture, 1), expected: add(this.expected, this.sent) };
+  }
+}
+
 /** An electron in the same setting, for a sense of scale: lengths in nm, so time and energy come out in fs and eV. */
 export function electron(nm = 1) {
   const u = qm.units.EV_NM_FS;

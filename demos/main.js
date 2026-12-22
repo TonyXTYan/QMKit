@@ -2,6 +2,8 @@ import { css, phaseColour } from "./colour.js";
 import "./bell.js";
 import "./bloch.js";
 import "./cat.js";
+import "./eraser.js";
+import "./ghost.js";
 import "./hydrogen.js";
 import { PlainMap } from "./plain.js";
 import { $, Stage, box, graphics, onChange, percent, picked, playButton, resize, slab, still, whileVisible } from "./page.js";
