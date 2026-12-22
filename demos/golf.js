@@ -332,7 +332,7 @@ export default define({
     const { name, par } = holeOf(hole);
     const done = Object.values(card);
     const over = Object.entries(card).reduce((s, [i, v]) => s + v - holeOf(i).par, 0);
-    const extra = { 4: " No putt has the energy to climb this wall, but the wall is thin.", 5: " It goes through both doors, and the cup is where the two waves agree." }[hole] ?? "";
+    const extra = { 4: " Even the hardest putt has less energy than this wall is high, but the wall is thin.", 5: " It goes through both doors, and the cup is where the two waves agree." }[hole] ?? "";
     return {
       story: show
         ? `This is a show putt. Pull on the green to start for real.${extra}`
@@ -354,7 +354,7 @@ export default define({
   },
   notes: [
     ["What is computed", "The Schrödinger equation in two dimensions on 32,768 points, with ħ and the mass set to 1. Walls and hills are its potential. Nothing rubs the ball, so it never slows down, and the wall round the green sends all of it back."],
-    ["The cup", "The cup is a detector: a round spot of radius 1 that absorbs the wave. What it has absorbed by the end is the chance that the ball is in it. Nobody reads it before the end, which changes no chance."],
+    ["The cup", "The cup is a detector: a round spot of radius 1.4 that absorbs the wave. What it has absorbed by the end is the chance that the ball is in it. Nobody reads it before the end, which changes no chance."],
     ["Finding the ball", "If the cup is empty, the ball is found at one place, drawn from what is left of |ψ|², to within 0.6 units. The game then holds it still there, as a fresh wave of the width you chose. A real particle would need to be caught and cooled first."],
     ["Width of the ball", "A narrow ball has a wide spread of momentum, so it runs apart faster. A wide one keeps together longer but fits through less."],
   ],

@@ -386,7 +386,7 @@ function scene({ frame, params }) {
       })),
       ...(marble ? [{ lathe: MARBLE, rings: [2, 4, 6], at: marble, light: 0.4 }] : []),
     ],
-    pins: phase === "roll" ? pins.filter(({ pin }) => touched[pin] >= 0.03).map(({ pin, at }) => ({ text: `${Math.round(100 * touched[pin])}%`, at: [...at, 4.1] })) : [],
+    pins: phase === "roll" ? pins.filter(({ pin }) => touched[pin] >= 0.03).map(({ pin, at }) => ({ text: `${Math.round(100 * touched[pin])}%`, at: [...at, 4.1], rank: touched[pin] })) : [],
   };
 }
 

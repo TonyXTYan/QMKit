@@ -99,7 +99,7 @@ function graphics(element, { gpu, plain, again }) {
  *   corners(up)  the points that must fit in the picture, with heights times `up`
  *   relief       the height of |ψ| = 1; `gain` is how fast brightness follows
  *   solids       prisms { outline, height, light }; `screen` an upright one { x, y0, y1, height }; `dots` x, y, z triples on it
- *   pins         words at points of the scene, [{ text, at }]
+ *   pins         words at points of the scene, [{ text, at }]. Those with a `rank` give way to a higher one that they would cover
  * `cut`, `lines` and `signed` are as in surface.js.
  */
 export const surface = (scene, { cut, lines, signed, ...more }) => ({
@@ -148,7 +148,7 @@ export const surface = (scene, { cut, lines, signed, ...more }) => ({
         const { view, relief } = eye(s, state);
         seen = view.matrix;
         g.made.draw({ width, height, view, relief, gain: s.gain, dotSize, look });
-        return pinned(s.pins, view.matrix);
+        return pinned(s.pins, view.matrix, state);
       },
       destroy: g.destroy,
     };
@@ -165,7 +165,7 @@ export const surface = (scene, { cut, lines, signed, ...more }) => ({
         ...s.field, solids: s.solids, screen: s.screen, dots: s.dots, cut, lines, signed,
       }),
     });
-    letter(c, pinned(s.pins, view.matrix), state);
+    letter(c, pinned(s.pins, view.matrix, state), state);
   },
 });
 function eye(s, { angle: { yaw, pitch, flat }, w, h }) {
@@ -179,10 +179,17 @@ export function onFloor(m, u, v) {
   const at = [(e * d - b * f) / det, (a * f - e * c) / det];
   return Math.abs(det) > 1e-12 && m[3] * at[0] + m[7] * at[1] + m[15] > 0 ? at : null;
 }
-const pinned = (pins = [], matrix) => pins.map(({ text, at }) => {
-  const [x, y] = project(matrix, at);
-  return { text, at: [(1 + x) / 2, (1 - y) / 2] };
-});
+const pinned = (pins = [], matrix, { w, h } = {}) => {
+  const out = [];
+  for (const { text, at, rank } of ranked(pins)) {
+    const [x, y] = project(matrix, at);
+    const it = { text, at: [(1 + x) / 2, (1 - y) / 2] };
+    const covers = ({ text: other, at: [a, b] }) => Math.abs(a - it.at[0]) * w < 4.8 * (text.length + other.length) && Math.abs(b - it.at[1]) * h < 17;
+    if (rank === undefined || !w || !out.some(covers)) out.push(it);
+  }
+  return out;
+};
+const ranked = (pins) => (pins.some(({ rank }) => rank !== undefined) ? [...pins].sort((a, b) => (b.rank ?? Infinity) - (a.rank ?? Infinity)) : pins);
 /** Pins as words in a still; on a page they are elements over the canvas. */
 function letter(c, pins, { w, h, theme }) {
   c.font = `italic 19px ${SERIF}`;
