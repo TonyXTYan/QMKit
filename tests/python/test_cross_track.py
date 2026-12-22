@@ -138,3 +138,26 @@ def test_eraser_and_ghost(pair):
         out.append(row)
     for a, b in zip(*out):
         close(a, b)
+
+
+def test_paths_hom_frames_lattice_and_zeno(pair):
+    r = np.random.default_rng(5)
+    psi = r.normal(size=(24, 24)) + 1j * r.normal(size=(24, 24))
+    y, t = np.linspace(-6, 6, 97), np.linspace(-3, 3, 31)
+    out = []
+    for qm in pair:
+        k, l, d = qm.paths.kinked(0.7, 1.9, 1.2, 0.3), qm.lattice.optical(9.0, 1.3, 0.8, 1.1), qm.zeno.decay(0.7, 1.4, 2.0)
+        g = qm.Grid.periodic(512, 64 * 1.3)
+        packet = l.packet(g, 1.3, 2.5, 0.4, 1)
+        out.append([
+            k.arrow(0.2, y, -0.5), k.action(0.2, y, -0.5), k.whole.kernel(0.2, y), k.zone, k.straight(0.2, -0.5),
+            [k.opening(0.2, -0.5, *e) for e in ((-9, 9), (-np.inf, 0.3), (0.1, 0.2), (-np.inf, np.inf))],
+            qm.paths.action(y, 0.1, 1.2), qm.paths.action(y, 0.1, 1.2, y**2),
+            qm.hom.overlap(t, 1.3, 0.5, 0.2, 0.7), list(qm.hom.probabilities(0.7, 0.3, "fermions").values()), qm.hom.visibility(0.7, 0.3),
+            qm.frames.change(psi), qm.frames.purity(psi), qm.frames.purity(qm.frames.change(psi)),
+            l.energy(y, 2), l.velocity(y, 0), l.potential(y), [l.recoil, l.width, l.gap, l.bloch_period(-2), l.swing(2), l.zener(2)],
+            packet, l.populations(packet, g, 4),
+            [d.amplitude(v) for v in (0, 0.3, 2, 9)], [d.watched(3.0, n) for n in (1, 7, 400)], d.watched_rate(0.5), d.golden, d.zeno_time,
+        ])
+    for a, b in zip(*out):
+        close(a, b, rtol=1e-10, atol=1e-11)

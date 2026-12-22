@@ -93,17 +93,9 @@ pub struct Eigen {
     pub states: Vec<Vec<f64>>,
 }
 
-/// Lowest `count` eigenpairs of −(ħ²/2m) d²/dx² + V with the three-point stencil.
-pub fn eigen(v: &[f64], grid: &Grid, m: f64, hbar: f64, count: usize) -> Result<Eigen> {
-    check(grid, v)?;
-    positive(&[("m", m), ("hbar", hbar)])?;
-    positive_int("count", count as i64)?;
-    let n = grid.n;
-    if count > n {
-        return invalid("count is larger than the number of grid points");
-    }
-    let t = hbar * hbar / (2.0 * m * grid.dx * grid.dx);
-    let d: Vec<f64> = v.iter().map(|x| x + 2.0 * t).collect();
+/// The lowest `count` eigenpairs of the tridiagonal matrix with diagonal `d` and constant off-diagonal −t, with Σv²·step = 1.
+pub(crate) fn lowest(d: &[f64], t: f64, count: usize, step: f64) -> Eigen {
+    let n = d.len();
     let lo0 = d.iter().fold(f64::INFINITY, |a, x| a.min(x - 2.0 * t));
     let hi0 = d.iter().fold(f64::NEG_INFINITY, |a, x| a.max(x + 2.0 * t));
     let mut energies: Vec<f64> = Vec::with_capacity(count);
@@ -117,7 +109,7 @@ pub fn eigen(v: &[f64], grid: &Grid, m: f64, hbar: f64, count: usize) -> Result<
             if mid <= lo || mid >= hi {
                 break;
             }
-            if sturm_count(&d, t, mid) > i {
+            if sturm_count(d, t, mid) > i {
                 hi = mid;
             } else {
                 lo = mid;
@@ -135,13 +127,27 @@ pub fn eigen(v: &[f64], grid: &Grid, m: f64, hbar: f64, count: usize) -> Result<
             let mut dd: Vec<f64> = d.iter().map(|x| x - lam).collect();
             solve_tridiagonal(&mut dl, &mut dd, &mut du, &mut vec);
             let s: f64 = vec.iter().map(|x| x * x).sum();
-            let inv = 1.0 / (s * grid.dx).sqrt();
+            let inv = 1.0 / (s * step).sqrt();
             vec.iter_mut().for_each(|x| *x *= inv);
         }
         fix_sign(&mut vec);
         states.push(vec);
     }
-    Ok(Eigen { energies, states })
+    Eigen { energies, states }
+}
+
+/// Lowest `count` eigenpairs of −(ħ²/2m) d²/dx² + V with the three-point stencil.
+pub fn eigen(v: &[f64], grid: &Grid, m: f64, hbar: f64, count: usize) -> Result<Eigen> {
+    check(grid, v)?;
+    positive(&[("m", m), ("hbar", hbar)])?;
+    positive_int("count", count as i64)?;
+    let n = grid.n;
+    if count > n {
+        return invalid("count is larger than the number of grid points");
+    }
+    let t = hbar * hbar / (2.0 * m * grid.dx * grid.dx);
+    let d: Vec<f64> = v.iter().map(|x| x + 2.0 * t).collect();
+    Ok(lowest(&d, t, count, grid.dx))
 }
 
 #[derive(Debug, Clone, PartialEq)]

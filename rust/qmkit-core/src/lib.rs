@@ -1,6 +1,7 @@
 //! QMKit, Rust track: units, 1D grids and measure-aware transforms, the 1D teaching toolkit, 2D
 //! evolution, and the physics behind the demo gallery (phase space, hydrogen, a driven qubit, a Bell test, a
-//! quantum eraser, ghost imaging).
+//! quantum eraser, ghost imaging, paths, two-photon interference, quantum reference frames, a tilted lattice, the
+//! quantum Zeno effect).
 //!
 //! The API is specified in `spec/api.md` and the conventions in `spec/conventions.md`; this crate follows them
 //! name for name, in `snake_case`. The WebAssembly binding (`qmkit-wasm`) and the Python binding (`qmkit-py`,
@@ -14,11 +15,15 @@ pub mod eraser;
 pub mod evolve1d;
 pub mod evolve2d;
 pub mod fourier;
+pub mod frames;
 pub mod ghost;
 pub mod grid;
 pub mod grid2d;
+pub mod hom;
 pub mod hydrogen;
+pub mod lattice;
 pub mod packets;
+pub mod paths;
 pub mod phase_space;
 pub mod qubit;
 pub mod scatter;
@@ -26,6 +31,7 @@ pub mod solve1d;
 pub mod superpose;
 pub mod units;
 pub mod wells;
+pub mod zeno;
 
 pub use grid::{Grid, GridKind, Moments};
 pub use grid2d::{Grid2D, Moments2D};

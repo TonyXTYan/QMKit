@@ -12,14 +12,16 @@ import numpy as np
 from . import _qmkit_rs
 
 __version__ = _qmkit_rs.__version__
-__all__ = ["Grid", "Grid2D", "Hydrogen", "Superposition", "bell", "eraser", "evolve1d", "evolve2d", "fourier", "ghost",
-           "hydrogen", "packets", "phase_space", "qubit", "scatter", "solve1d", "superpose", "units", "wells"]
+__all__ = ["Grid", "Grid2D", "Hydrogen", "Superposition", "bell", "eraser", "evolve1d", "evolve2d", "fourier", "frames", "ghost",
+           "hom", "hydrogen", "lattice", "packets", "paths", "phase_space", "qubit", "scatter", "solve1d", "superpose", "units",
+           "wells", "zeno"]
 
 _OP = dict(grid_axes=1, to_k=2, from_k=3, norm=4, normalize=5, overlap=6, moments=7, moments_k=8, integrate=9,
            units=10, coverage=11, infinite=20, finite=21, harmonic=22, barrier=30, well=31, step=32, piecewise=33, gaussian=40, box=50,
            superpose=60, eigen=70, shoot=71, split_step=80, mask=81,
            split_step_2d=90, mask_2d=91, norm_2d=92, overlap_2d=93, marginals_2d=94, moments_2d=95, product_2d=96, flux_tube=97,
-           wigner=100, cat=101, hydrogen=110, qubit=120, bell=130, eraser=140, ghost=150)
+           wigner=100, cat=101, hydrogen=110, qubit=120, bell=130, eraser=140, ghost=150,
+           paths=160, hom=170, frames=180, lattice=190, zeno=200)
 
 
 def _flat(parts, out):
@@ -870,3 +872,187 @@ class _Ghost:
 
 
 ghost = _Ghost()
+
+
+# --- paths -------------------------------------------------------------------------------------------------------------
+class Free:
+    def __init__(self, t, m=1.0, hbar=1.0):
+        self.t, self.m, self.hbar = float(t), float(m), float(hbar)
+        self._p = [self.t, self.m, self.hbar]
+        _call("paths", 2, self._p, 0.0)            # checks the numbers
+
+    def _all(self, a, b):
+        v = _call("paths", 2, self._p, a, np.asarray(b, dtype=float))
+        return v[:v.size // 3], v[v.size // 3:]
+
+    def action(self, a, b):
+        return _real_or_array(b, self._all(a, b)[0])
+
+    def kernel(self, a, b):
+        return _complex_or_array(b, self._all(a, b)[1])
+
+
+class Kinked:
+    def __init__(self, t1, t2, m=1.0, hbar=1.0):
+        self.t1, self.t2, self.m, self.hbar = float(t1), float(t2), float(m), float(hbar)
+        self._p = [self.t1, self.t2, self.m, self.hbar]
+        self.zone = _one("paths", 3, self._p)
+        self.whole = Free(t1 + t2, m, hbar)
+
+    def straight(self, a, b):
+        return _one("paths", 4, self._p, a, b)
+
+    def _all(self, a, y, b):
+        v = _call("paths", 5, self._p, a, b, np.asarray(y, dtype=float))
+        return v[:v.size // 3], v[v.size // 3:]
+
+    def action(self, a, y, b):
+        return _real_or_array(y, self._all(a, y, b)[0])
+
+    def arrow(self, a, y, b):
+        return _complex_or_array(y, self._all(a, y, b)[1])
+
+    def opening(self, a, b, y0, y1):
+        return complex(*_call("paths", 6, self._p, a, b, y0, y1))
+
+
+class _Paths:
+    Free, Kinked = Free, Kinked
+    free, kinked = Free, Kinked
+
+    @staticmethod
+    def action(x, dt, m=1.0, V=None):
+        x = np.asarray(x, dtype=float)
+        if x.ndim != 1:
+            raise ValueError("a path is a 1D array of points")
+        if V is not None and np.shape(V) != x.shape:
+            raise ValueError(f"V must have one value per point of the path ({x.size})")
+        return _one("paths", 1, dt, m, x.size, x, [] if V is None else V)
+
+    @staticmethod
+    def mean_arrow(kinks, spread):
+        return complex(*_call("paths", 0, kinks, spread))
+
+
+paths = _Paths()
+
+
+# --- two particles at a beam splitter ----------------------------------------------------------------------------------
+class _Hom:
+    @staticmethod
+    def overlap(delay, sigma, detuning=0.0, angle=0.0, purity=1.0):
+        return _real_or_array(delay, _call("hom", 0, sigma, detuning, angle, purity, np.asarray(delay, dtype=float)))
+
+    @staticmethod
+    def probabilities(overlap, reflectivity=0.5, statistics="bosons"):
+        if statistics not in ("bosons", "fermions"):
+            raise ValueError(f"statistics must be 'bosons' or 'fermions', got {statistics!r}")
+        v = _call("hom", 1, overlap, reflectivity, int(statistics == "fermions"))
+        return dict(zip(("coincidence", "first", "second"), (float(x) for x in v)))
+
+    @staticmethod
+    def visibility(overlap, reflectivity=0.5):
+        return _one("hom", 2, overlap, reflectivity)
+
+    @staticmethod
+    def classical(overlap, reflectivity=0.5):
+        return _one("hom", 3, overlap, reflectivity)
+
+
+hom = _Hom()
+
+
+# --- quantum reference frames ------------------------------------------------------------------------------------------
+def _square(psi):
+    if np.ndim(psi) != 2 or np.shape(psi)[0] != np.shape(psi)[1]:
+        raise ValueError(f"psi must be square with an even side, got shape {np.shape(psi)}")
+    return _parts(psi)
+
+
+class _Frames:
+    @staticmethod
+    def change(psi):
+        return _halves(_call("frames", 0, _square(psi))).reshape(np.shape(psi))
+
+    @staticmethod
+    def purity(psi):
+        return _one("frames", 1, _square(psi))
+
+
+frames = _Frames()
+
+
+# --- a lattice, and a force along it -----------------------------------------------------------------------------------
+class Optical:
+    def __init__(self, depth, d=1.0, m=1.0, hbar=1.0):
+        self.depth, self.d, self.m, self.hbar = float(depth), float(d), float(m), float(hbar)
+        self._p = [self.depth, self.d, self.m, self.hbar]
+        self.recoil, self.width, self.gap = (float(v) for v in _call("lattice", self._p, 0))
+
+    def potential(self, x):
+        return _real_or_array(x, _call("lattice", self._p, 1, np.asarray(x, dtype=float)))
+
+    def energy(self, k, band=0):
+        return _real_or_array(k, _call("lattice", self._p, 2, band, np.asarray(k, dtype=float)))
+
+    def velocity(self, k, band=0):
+        return _real_or_array(k, _call("lattice", self._p, 3, band, np.asarray(k, dtype=float)))
+
+    def bloch_period(self, force):
+        return float(_call("lattice", self._p, 4, force)[0])
+
+    def swing(self, force):
+        return float(_call("lattice", self._p, 4, force)[1])
+
+    def zener(self, force):
+        return float(_call("lattice", self._p, 4, force)[2])
+
+    def packet(self, grid, x0=0.0, sigma=1.0, k0=0.0, band=0):
+        return _halves(_call("lattice", self._p, 5, _grid(grid), x0, sigma, k0, band))
+
+    def populations(self, psi, grid, count=3):
+        return _call("lattice", self._p, 6, _grid(grid), count, _parts(psi))
+
+
+class _Lattice:
+    Optical = Optical
+    optical = Optical
+
+
+lattice = _Lattice()
+
+
+# --- the quantum Zeno effect -------------------------------------------------------------------------------------------
+class Decay:
+    def __init__(self, rate, width, detuning=0.0):
+        self.rate, self.width, self.detuning = float(rate), float(width), float(detuning)
+        self._p = [self.rate, self.width, self.detuning]
+        self.golden, self.zeno_time = (float(v) for v in _call("zeno", 2, self._p))
+
+    def amplitude(self, t):
+        return complex(*_call("zeno", 3, self._p, t))
+
+    def survival(self, t):
+        return abs(self.amplitude(t)) ** 2
+
+    def watched(self, t, n):
+        return _one("zeno", 4, self._p, t, n)
+
+    def watched_rate(self, interval):
+        return _one("zeno", 5, self._p, interval)
+
+
+class _Zeno:
+    Decay = Decay
+    decay = Decay
+
+    @staticmethod
+    def driven(n, angle=math.pi):
+        return _one("zeno", 0, n, angle)
+
+    @staticmethod
+    def population(n, angle=math.pi):
+        return _one("zeno", 1, n, angle)
+
+
+zeno = _Zeno()

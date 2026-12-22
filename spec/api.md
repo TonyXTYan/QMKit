@@ -2,7 +2,8 @@
 
 Status: contract for step 1 of the order of work in [`docs/design.md`](../docs/design.md), narrowed to what the
 interactive course needs in its first six weeks, plus what the demo gallery needs: one particle on a 2D grid (`Grid2D`,
-`evolve2d`, with a vector potential), `phase_space`, `hydrogen`, `qubit`, `bell`, `eraser` and `ghost`. Nothing here comes from the halo simulations yet: N-D grids, `System`, `Hamiltonian`, Bragg potentials and
+`evolve2d`, with a vector potential), `phase_space`, `hydrogen`, `qubit`, `bell`, `eraser`, `ghost`, `paths`, `hom`, `frames`,
+`lattice` and `zeno`. Nothing here comes from the halo simulations yet: N-D grids, `System`, `Hamiltonian`, Bragg potentials and
 the lab-atom unit system wait for step 2.
 
 Every implementation (Python `qmkit`, JavaScript `qmkit.js`, Rust through `qmkit_rs` and the wasm build) exposes
@@ -16,7 +17,8 @@ JavaScript. So `mean_energy` in Python is `meanEnergy` in JavaScript. Module pat
 `qm.wells.infinite(...)` in both. Keyword arguments in Python become one options object in JavaScript:
 `qm.wells.infinite(L=1, m=1)` is `qm.wells.infinite({ L: 1, m: 1 })`. The `qubit` functions take the state first and then one
 options object, `rotate(v, { omega, delta, phase, t })`; the angles of the `bell` functions stay positional,
-and so do `x`, `y`, planes and objects in `eraser` and `ghost`: `slits.joint(x, { theta, phase, coherence })`.
+and so do `x`, `y`, planes and objects in `eraser` and `ghost`: `slits.joint(x, { theta, phase, coherence })`. In `paths`, `hom` and
+`lattice`, places, delays, overlaps, wavenumbers, bands, forces and states are positional, and the rest is an options object.
 
 Every physics constructor takes `m` and `hbar`, both defaulting to 1. Nothing reads a global unit system: pass
 `m=u.m_e, hbar=u.hbar` from one of the unit systems.
@@ -322,11 +324,108 @@ Each joint density is a sum of Gaussians, with the same variance on both sides a
 | `image(plane, rects, x, y)` | the density of the second particle at `(x_i, y_j)` together with a click: the ghost image. Over all places it adds up to `click`, and the images of an object and of its complement add up to `beam` |
 | `product` | `Δ(x₁ − x₂)·Δ(k₁ + k₂)`: `δ/2s` for the entangled pairs and 1 for the classical ones. Pairs that are not entangled cannot go below 1 |
 
+## `paths`
+
+The path integral of a free particle in one dimension. Every path from `a` to `b` in a given time adds an arrow `e^{iS/ħ}`.
+
+`paths.free(t, m=1, hbar=1)`: one straight run, of duration `t`.
+
+| Member | Value |
+|---|---|
+| `action(a, b)` | `m(b − a)²/2t` |
+| `kernel(a, b)` | the exact propagator, `√(m/2πiħt) e^{iS/ħ}` |
+
+`paths.kinked(t1, t2, m=1, hbar=1)`: straight from `a` to `y` in `t1`, then straight to `b` in `t2`.
+
+| Member | Value |
+|---|---|
+| `whole` | `paths.free(t1 + t2, m, hbar)` |
+| `straight(a, b)` | the `y` that the unkinked path crosses, `(a t2 + b t1)/(t1 + t2)` |
+| `zone` | the shift of `y` from there that costs an extra action `πħ`, so that the arrow points the other way: `√(2πħ t1t2/(m(t1 + t2)))` |
+| `action(a, y, b)` | the sum of the two actions |
+| `arrow(a, y, b)` | what the kinks in `dy` add, per `dy`: the product of the two kernels |
+| `opening(a, b, y0, y1)` | `∫ arrow dy` over an opening, exactly, by Fresnel integrals. Either end may be infinite; over all `y` it is `whole.kernel(a, b)` |
+
+Slits follow from `opening` with the motion towards them taken as uniform, so that `t1` and `t2` are the times to and from the slits.
+
+| Function | Value |
+|---|---|
+| `action(x, dt, m=1, V=None)` | the action of the zigzag through `x` at equal steps `dt`: `Σ m(x_{j+1} − x_j)²/2dt − dt(V_j + V_{j+1})/2`, with `V` the potential at the same points |
+| `mean_arrow(kinks, spread)` | the mean of `e^{i(S − S₀)/ħ}`, with `S₀` the straight path's action, over zigzags of so many free kinks drawn with probability `∝ e^{−(S − S₀)/(ħ·spread)}`: `(1 − i·spread)^{−kinks/2}`. Its size falls exponentially with the kinks, which is the sign problem of sampling paths |
+
+## `hom`
+
+Two particles meet at a beam splitter, one from each side, and slow detectors watch the outputs. `reflectivity` is `R`, with
+`T = 1 − R`.
+
+| Function | Value |
+|---|---|
+| `overlap(delay, sigma, detuning=0, angle=0, purity=1)` | how alike they are, `Tr ρ₁ρ₂`, for Gaussian packets with a standard deviation `sigma` in frequency, their centres `detuning` apart, polarisations at `angle`, each of the given purity `P` through jitter in arrival time: `P cos²(angle) e^{−P²σ²·delay²} e^{−detuning²/4σ²}` |
+| `probabilities(overlap, reflectivity=1/2, statistics="bosons")` | `{coincidence, first, second}`: one in each output, `R² + T² ∓ 2RT·overlap`, or both in the first or the second, `RT(1 ± overlap)` each. The lower signs are for `"fermions"` |
+| `visibility(overlap, reflectivity=1/2)` | the depth of the dip against distinguishable particles, `2RT·overlap/(R² + T²)` |
+| `classical(overlap, reflectivity=1/2)` | the same coincidences for two light pulses of equal mean energy with a random phase between them, against far-apart pulses: `1 − 2RT·overlap`, so never below a half |
+
+## `frames`
+
+A quantum reference frame for positions on a line, after Giacomini, Castro-Ruiz and Brukner, *Nature Communications* 10, 494 (2019):
+two particles A and B described from a laboratory C, or B and C described from A. Only position is taken along: a frame here has no
+velocity, no orientation and no clock.
+
+| Function | Value |
+|---|---|
+| `change(psi)` | `ψ(x_A, x_B)` to `ψ′(q_B, q_C) = ψ(x_A = −q_C, x_B = q_B − q_C)`. It is unitary, and every distance between two of the three bodies is as likely as before. Applied again, it goes on to B's frame, and a third time back to C's |
+| `purity(psi)` | of either particle alone, `Tr ρ_A² = Tr ρ_B²`: 1 for a product state, and `1/purity` counts the terms of the Schmidt sum |
+
+`psi` is a square array with an even side `n`, laid out as on a `Grid2D` centred on 0 whose axes are alike. Positions wrap round at the
+ends, so a state must stay clear of them: `|x_B − x_A|` below half the length.
+
+## `lattice`
+
+`lattice.optical(depth, d=1, m=1, hbar=1)`: a particle in `V = depth·sin²(πx/d)`, as in an optical lattice, solved in plane waves.
+Bands count from 0. A wavenumber `k` may lie outside `−π/d … π/d`; it is folded back.
+
+| Member | Value |
+|---|---|
+| `recoil` | `E_R = π²ħ²/(2md²)` |
+| `potential(x)` | `V` |
+| `energy(k, band=0)` | `E_n(k)` |
+| `velocity(k, band=0)` | `(1/ħ) dE_n/dk`, from the state's mean momentum |
+| `width`, `gap` | of the lowest band, `E₀(π/d) − E₀(0)`, and from it to the next one at `k = π/d` |
+| `bloch_period(force)` | `h/(|force|·d)` |
+| `swing(force)` | `width/|force|`, how far a packet of the lowest band swings along the force |
+| `zener(force)` | the Landau–Zener share that crosses to the next band on each pass of `k = π/d`, `e^{−gap²·m·d/(4ħ²|force|)}`: both bands taken as straight lines that would cross there, as in a weak lattice |
+| `packet(grid, x0=0, sigma=1, k0=0, band=0)` | a normalised packet within one band, with weight `e^{−σ²(k−k₀)²}` over its `k`, so about `sigma` wide round `x0` |
+| `populations(psi, grid, count=3)` | the share of `psi` in each of the lowest bands |
+
+`packet` and `populations` need a periodic grid that holds a whole number of periods. A constant force is a term `−force·x` in the potential
+given to `evolve1d`.
+
+## `zeno`
+
+A state that is looked at `n` times at equal intervals, each look asking only whether it is still there.
+
+| Function | Value |
+|---|---|
+| `driven(n, angle=π)` | a two-level atom driven through `angle` in all: found in its first state at every look, `cos^{2n}(angle/2n)` |
+| `population(n, angle=π)` | found there at the last look, whatever the others said: `(1 + cosⁿ(angle/n))/2`, as in Itano and others, *Physical Review A* 41, 2295 (1990) |
+| `decay(rate, width, detuning=0)` | a level that decays into a Lorentzian band of half-width `width` whose centre lies `detuning` away, at `rate` where that band is wide and centred |
+
+| Member of `decay` | Value |
+|---|---|
+| `amplitude(t)` | `e^{−μt/2}(cosh(Dt/2) + (μ/D) sinh(Dt/2))`, `μ = width − i·detuning`, `D = √(μ² − 2·rate·width)`; exact |
+| `survival(t)` | its modulus squared, `1 − (t/zeno_time)²` at first |
+| `zeno_time` | `√(2/(rate·width))` |
+| `golden` | the golden-rule rate, `rate/(1 + (detuning/width)²)` |
+| `watched(t, n)` | still there at each of `n` looks up to `t`: `survival(t/n)ⁿ` |
+| `watched_rate(interval)` | the decay rate that looks so far apart give, `−ln(survival(interval))/interval` |
+
 ## Errors
 
 Invalid input raises (`ValueError` in Python, `RangeError` in JavaScript): a non-positive width, mass, `hbar`,
 `omega` or `V0`; an empty interval in `coverage`; an array of the wrong shape; a 2D split-step whose axes are not powers
 of two; a momentum past `πħ/(2dx)` in `wigner`; a negative `kappa`; hydrogen numbers outside `n ≥ 1`, `0 ≤ l < n`,
 `|m| ≤ l`; a `visibility` or `coherence` outside `[0, 1]`; slits wider than their separation; an object with no openings or an empty one;
-an unknown plane; `classical` pairs with `delta > 2 spread`; negative counts; `n < 1` in the square wells or `n < 0` in the oscillator; a transform on a Dirichlet grid; `series_coeff` with
+an unknown plane; `classical` pairs with `delta > 2 spread`; an `overlap`, `purity` or `reflectivity` outside its range; unknown
+`statistics`; an opening with `y0 ≥ y1`; a path of fewer than two points; a `psi` that is not square with an even side in `frames`; a negative lattice `depth`, a zero force,
+a band outside 0 to 12 or a grid with a broken period in `lattice`; `n < 1` looks in `zeno`; negative counts; `n < 1` in the square wells or `n < 0` in the oscillator; a transform on a Dirichlet grid; `series_coeff` with
 `L < 2a`; `superpose` with all-zero coefficients; `T` of the finite well at `E ≤ 0`.

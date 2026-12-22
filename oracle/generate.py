@@ -6,7 +6,9 @@ Everything here is evaluated with mpmath at 40 digits, and wherever a closed for
 from a different route: integrals by quadrature, bound states by root finding on the matching conditions, the
 Gaussian packet by integrating its Fourier components, piecewise scattering by matching plane waves at every edge, damped
 cat states by a Kraus sum in the number basis, the qubit by matrix exponentials, the eraser by projecting its
-two-particle state, ghost imaging by Fourier sums of the two-particle wavefunction or field correlation.
+two-particle state, ghost imaging by Fourier sums of the two-particle wavefunction or field correlation, the free propagator by
+its momentum integral, two-photon interference by sums over both frequencies, frame changes by relabelling basis states, lattice
+bands by carrying the wave across one period, and decay into a band by the matrix exponential of the level and one damped mode.
 Each row is `id,func,params,expected,rtol,atol`; `params` is JSON. A test passes when
 `|got − expected| ≤ atol + rtol·|expected|`.
 """
@@ -438,6 +440,134 @@ for kind, delta, spread in [("entangled", 0.3, 1.1), ("classical", 0.6, 0.9), ("
             value = mp.fsum(xs[2 * r][i] * ys[2 * r + 1][i] for r in (0, 1) for i in range(len(parts))) / (1 + bunched**2)
             add("ghost.image", {"kind": kind, "delta": delta, "spread": spread, "plane": plane, "rects": rects, "x": 0.45, "y": -0.35}, value, 1e-11, 1e-14)
 mp.mp.dps = 40
+
+# --- paths: the propagator from its momentum integral, openings by quadrature over the kink, random paths mode by mode ----------------------
+def free_kernel(t, m, hb, a, b):
+    """(1/2π) ∫ e^{ik(b−a) − iħk²t/2m} dk along k = e^{−iπ/4}s, where the integrand is a Gaussian."""
+    t, m, hb, d = mp.mpf(t), mp.mpf(m), mp.mpf(hb), mp.mpf(b) - mp.mpf(a)
+    turn = mp.expj(-pi / 4)
+    w = 14 * mp.sqrt(m / (hb * t)) + abs(d) * m / (hb * t)
+    return turn / (2 * pi) * mp.quad(lambda s: mp.exp(1j * turn * s * d - hb * t * s * s / (2 * m)), mp.linspace(-w, w, 9))
+
+
+for t, m, hb, a, b in [(1.0, 1.0, 1.0, 0.0, 0.0), (0.7, 1.3, 0.8, -0.4, 1.1)]:
+    v = free_kernel(t, m, hb, a, b)
+    for part, f in (("re", mp.re), ("im", mp.im)):
+        add(f"paths.kernel_{part}", {"t": t, "m": m, "hbar": hb, "a": a, "b": b}, f(v), 1e-12, 1e-15)
+for t1, t2, m, hb, a, b, y0, y1 in [(1.0, 1.0, 1.0, 1.0, 0.0, 0.5, -0.4, 1.0), (0.7, 1.3, 1.1, 0.3, 0.2, 1.1, 0.9, 3.5), (0.5, 2.0, 1.0, 0.1, -1.0, 1.0, -4.0, -1.5)]:
+    arrow = lambda y: mp.mpf(m) / (2 * pi * mp.mpf(hb) * mp.sqrt(mp.mpf(t1) * t2)) * mp.expj(
+        mp.mpf(m) / (2 * mp.mpf(hb)) * ((y - a) ** 2 / mp.mpf(t1) + (mp.mpf(b) - y) ** 2 / mp.mpf(t2)) - pi / 2)
+    v = mp.quad(arrow, mp.linspace(y0, y1, 41))
+    p = {"t1": t1, "t2": t2, "m": m, "hbar": hb, "a": a, "b": b, "y0": y0, "y1": y1}
+    add("paths.opening_re", p, mp.re(v), 1e-11, 1e-14)
+    add("paths.opening_im", p, mp.im(v), 1e-11, 1e-14)
+for kinks, spread in [(1, 0.5), (4, 0.8), (7, 3.0)]:
+    # Each of the path's independent wiggles is normal, and its share of (S − S_straight)/ħ is spread/2 times its square.
+    one = mp.quad(lambda u: mp.exp(-u * u / 2) * mp.expj(mp.mpf(spread) * u * u / 2), mp.linspace(-14, 14, 57)) / mp.sqrt(2 * pi)
+    add("paths.mean_arrow_re", {"kinks": kinks, "spread": spread}, mp.re(one**kinks), 1e-12, 1e-15)
+    add("paths.mean_arrow_im", {"kinks": kinks, "spread": spread}, mp.im(one**kinks), 1e-12, 1e-15)
+
+# --- two particles at a beam splitter: the two-particle amplitude summed over both frequencies ------------------------------------------------
+def spectrum_sum(f, sigma):
+    """Trapezoid rule over a plane of two frequencies, exact to rounding for these Gaussians."""
+    h_ = mp.mpf(sigma) / 4
+    return h_ * h_ * mp.fsum(f(i * h_, j * h_) for i in range(-60, 61) for j in range(-60, 61))
+
+
+mp.mp.dps = 22
+for sigma, detuning, delay, angle, R, sign in [(1.0, 0.0, 0.0, 0.0, 0.5, 1), (1.3, 0.8, 0.6, 0.5, 0.35, 1), (0.7, 0.4, -0.9, 0.0, 0.5, -1)]:
+    s, D, tau, R_, T_ = mp.mpf(sigma), mp.mpf(detuning), mp.mpf(delay), mp.mpf(R), 1 - mp.mpf(R)
+    lobe = lambda w, at: mp.exp(-((w - at) ** 2) / (4 * s * s)) / (2 * pi * s * s) ** mp.mpf(0.25)
+    one, two = (lambda w: lobe(w, D / 2)), (lambda w: lobe(w, -D / 2) * mp.expj(w * tau))
+    same, cross = mp.cos(mp.mpf(angle)), mp.sin(mp.mpf(angle))        # the second one's polarisation along the first's, and across
+    # Out of different ports: both went straight on (T), or both were reflected (i² R = −R), summed before squaring where they match.
+    both = lambda u, v: abs(same * (T_ * one(u) * two(v) - sign * R_ * one(v) * two(u))) ** 2 + (cross * T_ * abs(one(u) * two(v))) ** 2 + (cross * R_ * abs(one(v) * two(u))) ** 2
+    p = {"sigma": sigma, "detuning": detuning, "delay": delay, "angle": angle, "reflectivity": R, "statistics": "bosons" if sign > 0 else "fermions"}
+    add("hom.coincidence", p, spectrum_sum(both, sigma), 1e-12, 1e-15)
+for sigma, detuning, delay, purity in [(1.0, 0.0, 0.7, 0.6), (0.8, 0.5, 0.0, 0.3), (1.2, 0.9, -0.8, 0.85)]:
+    s, D, tau, P = mp.mpf(sigma), mp.mpf(detuning), mp.mpf(delay), mp.mpf(purity)
+    # A mixed photon with the same spectrum: coherence between frequencies cut by a Gaussian, so that Tr ρ² = P.
+    cut = (1 / P**2 - 1) / (8 * s * s)
+    rho = lambda u, v, at: mp.exp(-((u - at) ** 2 + (v - at) ** 2) / (4 * s * s) - cut * (u - v) ** 2) / mp.sqrt(2 * pi * s * s)
+    v = mp.re(spectrum_sum(lambda u, v: rho(u, v, D / 2) * rho(v, u, -D / 2) * mp.expj((u - v) * tau), sigma))
+    add("hom.overlap", {"sigma": sigma, "detuning": detuning, "delay": delay, "purity": purity}, v, 1e-12, 1e-15)
+for overlap, R in [(1.0, 0.5), (0.4, 0.3)]:
+    # Two pulses of one mean energy and a random phase between them: the product of the two outputs' energies, averaged over the phase.
+    r, t = mp.mpf(R), 1 - mp.mpf(R)
+    swing = lambda f: 2 * mp.sqrt(r * t * mp.mpf(overlap)) * mp.cos(f)
+    add("hom.classical", {"overlap": overlap, "reflectivity": R}, mp.quad(lambda f: (1 + swing(f)) * (1 - swing(f)), [0, pi, 2 * pi]) / (2 * pi), 1e-12)
+mp.mp.dps = 40
+
+# --- quantum reference frames: every basis state |x_a, x_b⟩ relabelled by hand, then a partial trace ------------------------------------------
+for re, im in [([[1, 0, 2, 0], [0, 1, 0, 0], [3, 0, 0, 1], [0, 0, 1, 2]], [[0, 1, 0, 0], [2, 0, 0, 1], [0, 0, 1, 0], [1, 0, 0, 0]]),
+               ([[0, 0, 0, 0], [0, 0, 1, 0], [0, 0, 0, 0], [0, 0, 1, 0]], [[0] * 4] * 4)]:
+    n = 4
+    wrap = lambda x: (x + n // 2) % n - n // 2                        # positions −2, −1, 0, 1 on a ring
+    seen = {}
+    for i in range(n):
+        for j in range(n):
+            a, b = i - n // 2, j - n // 2
+            seen[wrap(b - a), wrap(-a)] = mp.mpc(re[i][j], im[i][j])
+    places = range(-(n // 2), n // 2)
+    total = mp.fsum(abs(v) ** 2 for v in seen.values())
+    reduced = [[mp.fsum(seen[p, c] * mp.conj(seen[q, c]) for c in places) / total for q in places] for p in places]
+    add("frames.purity", {"re": re, "im": im}, mp.fsum(abs(v) ** 2 for row in reduced for v in row), 1e-13)
+    for b, c in [(-1, 1), (0, -1), (1, 0), (1, 1)]:
+        add("frames.change", {"re": re, "im": im, "at": [b + n // 2, c + n // 2]}, mp.re(seen[b, c]), 0, 0)
+
+# --- lattice bands: the wave equation carried across one period by its power series, and Bloch's condition 2 cos kd = trace -----------------
+def lattice_trace(depth, d, m, hb, steps=8, order=34):
+    """A function of the energy: the trace of the matrix that carries (ψ, ψ′) from −d/2 to d/2 in V = depth·sin²(πx/d)."""
+    size, G, scale = d / steps, 2 * pi / d, 2 * m / hb**2
+    # ψ″ = (2m/ħ²)(V − E)ψ, with V(x + u) = depth/2 − (depth/2) cos(G(x + u)) expanded in u about the start of each step.
+    waves = [[-scale * depth / 2 * G**n * mp.cos(G * (-d / 2 + s * size) + n * pi / 2) / mp.factorial(n) for n in range(order)] for s in range(steps)]
+
+    def trace(E):
+        total = mp.eye(2)
+        for wave in waves:
+            pull = [wave[0] + scale * (depth / 2 - E), *wave[1:]]
+            across = mp.matrix(2, 2)
+            for i in (0, 1):
+                c = [mp.mpf(1 - i), mp.mpf(i)]
+                for n in range(order):
+                    c.append(mp.fsum(pull[j] * c[n - j] for j in range(n + 1)) / ((n + 1) * (n + 2)))
+                across[0, i], across[1, i] = mp.polyval(c[::-1], size), mp.polyval([n * v for n, v in enumerate(c)][:0:-1], size)
+            total = across * total
+        return total[0, 0] + total[1, 1]
+    return trace
+
+
+mp.mp.dps = 24
+for depth, d, m, hb, k, bands in [(4.934802200544679, 1.0, 1.0, 1.0, 0.0, 1), (14.804406601634037, 1.0, 1.0, 1.0, 1.1, 3), (8.0, 1.4, 0.7, 1.2, -0.9, 3)]:
+    trace, want = lattice_trace(*(mp.mpf(v) for v in (depth, d, m, hb))), 2 * mp.cos(mp.mpf(k) * mp.mpf(d))
+    # The trace runs one way from ±2 to ∓2 across each band, so the crossings come in order, one to a band.
+    step, lo, was = (pi * mp.mpf(hb) / mp.mpf(d)) ** 2 / (2 * mp.mpf(m)) / 5, mp.mpf("0.01"), None
+    band = 0
+    while band < bands:
+        now = trace(lo) - want
+        if was is not None and was * now < 0:
+            E = mp.findroot(lambda E: trace(E) - want, (lo - step, lo), solver="anderson")
+            add("lattice.energy", {"depth": depth, "d": d, "m": m, "hbar": hb, "k": k, "band": band}, E, 1e-11)
+            band += 1
+        was, lo = now, lo + step
+mp.mp.dps = 40
+
+# --- the Zeno effect: the state itself, projected at every look -----------------------------------------------------------------------------------
+for n, angle in [(1, 1.0), (4, 3.141592653589793), (9, 2.5)]:
+    turn = mp.expm(-1j * mp.mpf(angle) / n * mp.matrix([[0, 1], [1, 0]]) / 2)
+    kept, rho = mp.matrix([1, 0]), mp.matrix([[1, 0], [0, 0]])
+    for _ in range(n):
+        kept = turn * kept
+        kept[1] = 0
+        rho = turn * rho * turn.H
+        rho[0, 1] = rho[1, 0] = 0
+    add("zeno.driven", {"n": n, "angle": angle}, abs(kept[0]) ** 2, 1e-12, 1e-15)
+    add("zeno.population", {"n": n, "angle": angle}, mp.re(rho[0, 0]), 1e-12, 1e-15)
+for rate, width, detuning, t, n in [(1.0, 5.0, 0.0, 0.8, 1), (1.0, 0.4, 0.0, 6.0, 3), (1.0, 1.0, 6.0, 2.0, 5), (0.5, 1.0, 0.0, 3.0, 1)]:
+    g = mp.sqrt(mp.mpf(rate) * width / 2)
+    M = mp.matrix([[0, -1j * g], [-1j * g, -mp.mpc(width, -detuning)]])     # the level, and the damped mode that stands for a Lorentzian band
+    step = mp.expm(M * mp.mpf(t) / n)
+    add("zeno.watched", {"rate": rate, "width": width, "detuning": detuning, "t": t, "n": n}, abs(step[0, 0]) ** (2 * n), 1e-10, 1e-14)
 
 out = pathlib.Path(__file__).with_name("oracle.csv")
 with out.open("w", newline="") as fh:

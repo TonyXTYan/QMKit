@@ -24,16 +24,20 @@ use qmkit_core::evolve1d::{absorbing_mask, SplitStep};
 use qmkit_core::evolve2d;
 use qmkit_core::fourier::Box as FBox;
 use qmkit_core::ghost::{Plane, Rect, Source};
+use qmkit_core::hom::{self, Statistics};
 use qmkit_core::hydrogen::{Hydrogen, State};
+use qmkit_core::lattice::Optical;
 use qmkit_core::packets::FreeGaussian;
+use qmkit_core::paths::{self, Free, Kinked};
 use qmkit_core::phase_space::{self, Cat};
 use qmkit_core::scatter::{Barrier, Piecewise, Step, Well};
 use qmkit_core::superpose::{AnyWell, Superposition};
 use qmkit_core::wells::{FiniteWell, Harmonic, InfiniteWell, Parity};
-use qmkit_core::{bell, eraser, qubit, solve1d, units, Error, Grid, Grid2D, Result, C64};
+use qmkit_core::zeno::{self, Decay};
+use qmkit_core::{bell, eraser, frames, qubit, solve1d, units, Error, Grid, Grid2D, Result, C64};
 
 /// Bumped whenever an op's meaning or layout changes.
-pub const ABI_VERSION: u32 = 4;
+pub const ABI_VERSION: u32 = 5;
 
 thread_local! {
     static IN: RefCell<Vec<f64>> = const { RefCell::new(Vec::new()) };
@@ -137,6 +141,11 @@ pub fn dispatch(op: u32, input: &[f64]) -> Option<Result<Vec<f64>>> {
         130 => bell_op,
         140 => eraser_op,
         150 => ghost_op,
+        160 => paths_op,
+        170 => hom_op,
+        180 => frames_op,
+        190 => lattice_op,
+        200 => zeno_op,
         _ => return None,
     };
     Some(f(&mut a))
@@ -810,5 +819,138 @@ fn ghost_op(a: &mut Args) -> Result<Vec<f64>> {
             let y = a.slice(n)?;
             s.image(plane, &object(a)?, x, y)?
         }
+    })
+}
+
+/// what, then: 0 mean_arrow(kinks, spread) → re, im; 1 action(dt, m, number of points, x…, V… if there is one); 2 t, m, hbar, a, b… →
+/// every action, then the kernels' re…, im…; or t1, t2, m, hbar and: 3 → zone; 4 straight(a, b); 5 a, b, y… → every action, then the
+/// arrows' re…, im…; 6 opening(a, b, y0, y1) → re, im.
+fn paths_op(a: &mut Args) -> Result<Vec<f64>> {
+    let what = a.whole("what")?;
+    let with = |actions: Vec<f64>, z: Vec<C64>| [actions, split(&z)].concat();
+    match what {
+        0 => return Ok(split(&[paths::mean_arrow(a.whole("kinks")?, a.f()?)?])),
+        1 => {
+            let (dt, m, n) = (a.f()?, a.f()?, a.len()?);
+            let x = a.slice(n)?;
+            let v = a.rest();
+            return Ok(vec![paths::action(x, dt, m, (!v.is_empty()).then_some(v))?]);
+        }
+        2 => {
+            let k = Free::new(a.f()?, a.f()?, a.f()?)?;
+            let from = a.f()?;
+            let to = a.rest();
+            return Ok(with(
+                to.iter().map(|&b| k.action(from, b)).collect(),
+                to.iter().map(|&b| k.kernel(from, b)).collect(),
+            ));
+        }
+        _ => {}
+    }
+    let k = Kinked::new(a.f()?, a.f()?, a.f()?, a.f()?)?;
+    if what == 3 {
+        return Ok(vec![k.zone]);
+    }
+    let (from, to) = (a.f()?, a.f()?);
+    Ok(match what {
+        4 => vec![k.straight(from, to)],
+        5 => {
+            let y = a.rest();
+            with(
+                y.iter().map(|&y| k.action(from, y, to)).collect(),
+                y.iter().map(|&y| k.arrow(from, y, to)).collect(),
+            )
+        }
+        _ => split(&[k.opening(from, to, a.f()?, a.f()?)?]),
+    })
+}
+
+/// what, then: 0 overlap(sigma, detuning, angle, purity, delay…); 1 probabilities(overlap, reflectivity, 0 for bosons or 1 for
+/// fermions) → coincidence, first, second; 2 visibility(overlap, reflectivity); 3 classical(overlap, reflectivity).
+fn hom_op(a: &mut Args) -> Result<Vec<f64>> {
+    Ok(match a.whole("what")? {
+        0 => {
+            let (sigma, detuning, angle, purity) = (a.f()?, a.f()?, a.f()?, a.f()?);
+            let delays = a.rest().iter();
+            return delays
+                .map(|&t| hom::overlap(t, sigma, detuning, angle, purity))
+                .collect();
+        }
+        1 => {
+            let (overlap, reflectivity) = (a.f()?, a.f()?);
+            let statistics = match a.whole("statistics")? {
+                0 => Statistics::Bosons,
+                1 => Statistics::Fermions,
+                _ => return bad("unknown statistics"),
+            };
+            hom::probabilities(overlap, reflectivity, statistics)?.to_vec()
+        }
+        2 => vec![hom::visibility(a.f()?, a.f()?)?],
+        _ => vec![hom::classical(a.f()?, a.f()?)?],
+    })
+}
+
+/// what, ψ re…, ψ im… (n·n each): 0 change → ψ re, ψ im; 1 purity.
+fn frames_op(a: &mut Args) -> Result<Vec<f64>> {
+    let what = a.whole("what")?;
+    let n = (a.v.len() - a.i) / 2;
+    let psi = a.complex(n)?;
+    Ok(match what {
+        0 => split(&frames::change(&psi)?),
+        _ => vec![frames::purity(&psi)?],
+    })
+}
+
+/// depth, d, m, hbar, what, then: 0 → recoil, width, gap; 1 potential(x…); 2 energy(band, k…); 3 velocity(band, k…); 4 force →
+/// bloch_period, swing, zener; or a grid and: 5 packet(x0, sigma, k0, band) → ψ re, ψ im; 6 populations(count, ψ re, ψ im).
+fn lattice_op(a: &mut Args) -> Result<Vec<f64>> {
+    let l = Optical::new(a.f()?, a.f()?, a.f()?, a.f()?)?;
+    match a.whole("what")? {
+        0 => Ok(vec![l.recoil, l.width, l.gap]),
+        1 => Ok(a.rest().iter().map(|&x| l.potential(x)).collect()),
+        2 => {
+            let band = a.whole("band")?;
+            a.rest().iter().map(|&k| l.energy(k, band)).collect()
+        }
+        3 => {
+            let band = a.whole("band")?;
+            a.rest().iter().map(|&k| l.velocity(k, band)).collect()
+        }
+        4 => {
+            let force = a.f()?;
+            Ok(vec![
+                l.bloch_period(force)?,
+                l.swing(force)?,
+                l.zener(force)?,
+            ])
+        }
+        5 => {
+            let g = a.grid()?;
+            let (x0, sigma, k0) = (a.f()?, a.f()?, a.f()?);
+            Ok(split(&l.packet(&g, x0, sigma, k0, a.whole("band")?)?))
+        }
+        _ => {
+            let g = a.grid()?;
+            let count = a.whole("count")?;
+            l.populations(&a.complex(g.n)?, &g, count)
+        }
+    }
+}
+
+/// what, then: 0 driven(n, angle); 1 population(n, angle); or rate, width, detuning and: 2 → golden, zeno_time; 3 t… → every
+/// amplitude's re, then im; 4 watched(t, n); 5 watched_rate(interval).
+fn zeno_op(a: &mut Args) -> Result<Vec<f64>> {
+    let what = a.whole("what")?;
+    match what {
+        0 => return Ok(vec![zeno::driven(a.whole("n")?, a.f()?)?]),
+        1 => return Ok(vec![zeno::population(a.whole("n")?, a.f()?)?]),
+        _ => {}
+    }
+    let d = Decay::new(a.f()?, a.f()?, a.f()?)?;
+    Ok(match what {
+        2 => vec![d.golden, d.zeno_time],
+        3 => split(&a.rest().iter().map(|&t| d.amplitude(t)).collect::<Vec<_>>()),
+        4 => vec![d.watched(a.f()?, a.whole("n")?)?],
+        _ => vec![d.watched_rate(a.f()?)?],
     })
 }
