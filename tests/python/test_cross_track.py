@@ -161,3 +161,39 @@ def test_paths_hom_frames_lattice_and_zeno(pair):
         ])
     for a, b in zip(*out):
         close(a, b, rtol=1e-10, atol=1e-11)
+
+
+def test_grover_shor_and_ions(pair):
+    t = np.linspace(0, 9, 31)
+    out = []
+    for qm in pair:
+        s, r, g = qm.grover.search(1024, 3), qm.shor.register(12, 14), qm.ions.gate(0.3, -0.7, 2.0, 0.01)
+        out.append([
+            [s.angle, s.best, s.success(7.8), s.classical(100)], [v for k in (0, 2.3, 9.7) for v in s.amplitudes(k).values()],
+            [r.size, r.teeth(), r.teeth(11), r.probability(1366)], r.probabilities(), [r.amplitude(1365, 5), r.amplitude(77, 5, 9)],
+            [qm.shor.order(b, 91) for b in (2, 3, 5)], [qm.shor.qubits(91), qm.shor.power(5, 1000, 91)], qm.shor.convergents(6827, 14, 91),
+            [qm.shor.period(c, 14, 2, 91) for c in (6827, 0, 8192)], qm.shor.factors(2, 12, 91), qm.shor.factors(3, 0, 91), qm.shor.chance(7, 15),
+            g.displacement(t), g.displacement(2.0), g.phase(t), g.blur(t), g.blur(2.0), list(g.populations(3.0).values()), g.fidelity(4.0), g.radius, g.loop_time,
+            list(qm.ions.design(0.2, 3).values()),
+        ])
+    for a, b in zip(*out):
+        close(a, b, rtol=1e-11, atol=1e-12)
+
+
+def test_hbt_spin_condensate_and_teleport(pair):
+    d, z = np.linspace(-3, 3, 25), np.linspace(0, 1, 41)
+    out = []
+    for qm in pair:
+        row = [qm.hbt.length(0.7, 2.0, 1.3, 0.9), qm.hbt.filling(0.3, 0.8, 3)]
+        row += [qm.hbt.g2(d, 0.8, kind, 0.2, 2) for kind in ("bosons", "fermions", "coherent")]
+        row += [qm.spin.rotation(j, a) for j, a in ((0, 1), (0.5, 0.3), (6.5, -2.2), (30, 1.1))] + [qm.spin.kernel(j) for j in (0, 1, 30)]
+        row += [qm.spin.twisted(41, 0.3)] + [list(qm.spin.twist(n, a).values()) for n, a in ((2, 0.0), (41, 0.1), (400, 0.02), (9, -0.4))]
+        row += [qm.condensate.polylog(2, z), qm.condensate.polylog(3, z.reshape(-1, 1))]
+        for a in (0.0, 0.003):
+            t = qm.condensate.trap(2e4, 0.3, 1.2, a, 0.9, 1.1)
+            row += [[t.omega, t.length, t.kTc, t.eta, t.chemical(0.4), t.fraction(0.6), t.fraction(1.2), t.fugacity(1.3)], t.scales(7.0), t.cloud(0.6, 2.0), t.core(0.6, 2.0)]
+            row += [t.column(d, z, share, 2.0)[part] for share in (0.6, 1.3) for part in ("thermal", "core")]
+        row += [qm.teleport.arrows([0.1, -0.5, 0.7], 0.8), qm.teleport.fix([0.1, -0.5, 0.7], 3), qm.teleport.fidelity(0.4)]
+        out.append(row)
+    for a, b in zip(*out):
+        close(a, b, rtol=1e-10, atol=1e-11)

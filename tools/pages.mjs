@@ -1,0 +1,157 @@
+// Writes the pages of the demos' site from demos/all.js: the grid at OUT/index.html and a page for each demo at OUT/<name>/index.html.
+// Nothing here names a demo, so a new one needs no change. tools/build_gallery.sh runs it after copying the scripts.
+//
+//     node tools/pages.mjs OUT             the pages
+//     node tools/pages.mjs OUT FORWARD     and in FORWARD a page that sends old links, #hydrogen for one, to the new places
+
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { dirname, join, relative, resolve, sep } from "node:path";
+import { fileURLToPath } from "node:url";
+import { STORY } from "../demos/kit/define.js";
+import { demos } from "../demos/all.js";
+import { css, phaseColour } from "../demos/kit/colour.js";
+import { still } from "../demos/kit/still.js";
+
+const thumbs = join(dirname(fileURLToPath(import.meta.url)), "../demos/thumbs");
+const safe = (text) => String(text).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
+/** The sentence under a demo's picture in the grid: its own `line`, or how it begins to explain itself. */
+export const lineOf = (demo) => demo.line || /^.*?[.?!](?=\s|$)/.exec(demo.words.find((w) => w !== STORY) ?? "")?.[0] || demo.title;
+export const recorded = (demo) => ["webp", "still.webp"].every((end) => existsSync(join(thumbs, `${demo.name}.${end}`)));
+
+const head = ({ title, description, up = "", more = "" }) => `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${safe(title)}</title>
+<meta name="description" content="${safe(description)}">
+<meta name="theme-color" content="#000000">
+${more}<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=STIX+Two+Text:ital,wght@0,400;0,500;1,400&amp;display=swap">
+<link rel="stylesheet" href="${up}style.css">
+</head>
+`;
+
+/** The page of one demo. Everything but its picture and panel is here already, so main.js only has to start it. */
+export const page = (demo) => `${head({ title: `${demo.title} · QMKit demos`, description: lineOf(demo), up: "../" })}<body data-demo="${demo.name}">
+
+<nav class="tabs" aria-label="Demos">
+<a class="all" href="../">All demos</a>
+${demos.map((d) => `<a href="../${d.name}/"${d === demo ? ' aria-current="page"' : ""}>${safe(d.tab ?? d.title)}</a>`).join("\n")}
+</nav>
+
+<main>
+<section class="demo"></section>
+${demo.notes.length ? `<section class="notes">
+<h2>What is computed, and what is drawn</h2>
+<div class="columns">
+${demo.notes.map(([title, text]) => `<div><h3>${safe(title)}</h3><p>${safe(text)}</p></div>`).join("\n")}
+</div>
+</section>
+` : ""}</main>
+<noscript><p class="top">${safe(demo.title)}: ${safe(lineOf(demo))} It is worked out in your browser, so it needs JavaScript.</p></noscript>
+
+<script type="module" src="../main.js"></script>
+</body>
+</html>
+`;
+
+/** Sends an address with a demo's name after # on to that demo's page, under `to`. */
+const follow = (to) => `const names = ${JSON.stringify(demos.map((d) => d.name))};
+const name = location.hash.slice(1);`.concat(to);
+
+const wheel = () => {
+  const [n, r, R] = [48, 23, 36];
+  const at = (radius, i) => [Math.cos((2 * Math.PI * i) / n), -Math.sin((2 * Math.PI * i) / n)].map((v) => (radius * v).toFixed(2)).join(" ");
+  const parts = Array.from({ length: n }, (_, i) => {
+    const a = (2 * Math.PI * (i + 0.5)) / n;
+    return `<path fill="${css(phaseColour(Math.cos(a), Math.sin(a)))}" d="M${at(r, i)}L${at(R, i)}L${at(R, i + 1.15)}L${at(r, i + 1.15)}Z"/>`;
+  });
+  return `<svg class="wheel" viewBox="-36 -36 72 72" role="img" aria-label="Colour wheel: hue runs once round as the phase goes from 0 to 2π">${parts.join("")}</svg>`;
+};
+
+/** The grid. It runs no demo: its pictures are recordings from tools/thumbs.mjs, or a still where there is none yet. */
+export const grid = () => `${head({
+  title: "QMKit demos",
+  description: `Quantum mechanics solved live in the browser with QMKit, in ${demos.length} demos: ${demos.map((d) => d.title).join(", ")}.`,
+  more: `<script>
+// Demos used to be tabs of one page, with addresses such as #hydrogen.
+{
+  ${follow(`\nif (names.includes(name)) location.replace(\`\${name}/\`);`).replaceAll("\n", "\n  ")}
+}
+</script>
+`,
+})}<body>
+
+<header class="top">
+<h1>QMKit demos</h1>
+<p>Quantum mechanics, solved in your browser while you watch. ${wheel()} Colour is the phase of ψ, and brightness is its size.</p>
+<button class="motion" type="button" hidden>Pause the pictures</button>
+</header>
+
+<main>
+<ul class="grid">
+${demos.map((d) => `<li><a class="card" href="${d.name}/">${recorded(d)
+  ? `<picture><source media="(prefers-reduced-motion: reduce)" srcset="thumbs/${d.name}.still.webp"><img src="thumbs/${d.name}.webp" width="512" height="320" alt="" loading="lazy" decoding="async"></picture>`
+  : `<img src="thumbs/${d.name}.svg" width="512" height="320" alt="" loading="lazy" decoding="async">`}
+<h2>${safe(d.title)}</h2><p>${safe(lineOf(d))}</p></a></li>`).join("\n")}
+</ul>
+</main>
+
+<script>
+// Someone who asked their system for less motion gets the stills. The button is for everyone else, or to change that.
+{
+  const button = document.querySelector(".motion");
+  const stills = document.querySelectorAll("source");
+  let moving = !matchMedia(stills[0]?.media ?? "all").matches;
+  const show = () => { button.textContent = moving ? "Pause the pictures" : "Play the pictures"; };
+  button.addEventListener("click", () => {
+    moving = !moving;
+    for (const it of stills) it.media = moving ? "not all" : "all";
+    show();
+  });
+  show();
+  button.hidden = !stills.length;
+}
+</script>
+</body>
+</html>
+`;
+
+/** What stays at the old address. `to` is the way from there to the grid. */
+export const forward = (to) => `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>QMKit demos have moved</title>
+<link rel="canonical" href="${to}">
+<script>
+${follow(`\nlocation.replace("${to}" + (names.includes(name) ? \`\${name}/\` : ""));`)}
+</script>
+<noscript><meta http-equiv="refresh" content="0;url=${to}"></noscript>
+</head>
+<body><p>The demos are now <a href="${to}">in a grid</a>, each on its own page.</p></body>
+</html>
+`;
+
+export function write(out, old) {
+  const put = (file, text) => {
+    mkdirSync(dirname(join(out, file)), { recursive: true });
+    writeFileSync(join(out, file), text);
+  };
+  put("index.html", grid());
+  for (const demo of demos) {
+    put(`${demo.name}/index.html`, page(demo));
+    if (!recorded(demo)) {
+      console.error(`${demo.name} has no moving thumbnail yet, so the grid shows a still: see tools/thumbs.mjs`);
+      put(`thumbs/${demo.name}.svg`, still(demo, { theme: "dark", width: 480, height: 300 }));
+    }
+  }
+  if (!old) return;
+  mkdirSync(old, { recursive: true });
+  writeFileSync(join(old, "index.html"), forward(`${relative(resolve(old), resolve(out)).split(sep).join("/")}/`));
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  if (!process.argv[2]) throw new Error("usage: node tools/pages.mjs OUT [FORWARD]");
+  write(process.argv[2], process.argv[3]);
+}

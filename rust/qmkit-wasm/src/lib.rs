@@ -20,10 +20,12 @@
 
 use std::cell::RefCell;
 
+use qmkit_core::condensate::{self, Trap};
 use qmkit_core::evolve1d::{absorbing_mask, SplitStep};
 use qmkit_core::evolve2d;
 use qmkit_core::fourier::Box as FBox;
 use qmkit_core::ghost::{Plane, Rect, Source};
+use qmkit_core::hbt::{self, Source as Atoms};
 use qmkit_core::hom::{self, Statistics};
 use qmkit_core::hydrogen::{Hydrogen, State};
 use qmkit_core::lattice::Optical;
@@ -34,10 +36,13 @@ use qmkit_core::scatter::{Barrier, Piecewise, Step, Well};
 use qmkit_core::superpose::{AnyWell, Superposition};
 use qmkit_core::wells::{FiniteWell, Harmonic, InfiniteWell, Parity};
 use qmkit_core::zeno::{self, Decay};
-use qmkit_core::{bell, eraser, frames, qubit, solve1d, units, Error, Grid, Grid2D, Result, C64};
+use qmkit_core::{
+    bell, eraser, frames, qubit, shor, solve1d, spin, teleport, units, Error, Grid, Grid2D, Result,
+    C64,
+};
 
 /// Bumped whenever an op's meaning or layout changes.
-pub const ABI_VERSION: u32 = 5;
+pub const ABI_VERSION: u32 = 7;
 
 thread_local! {
     static IN: RefCell<Vec<f64>> = const { RefCell::new(Vec::new()) };
@@ -146,6 +151,13 @@ pub fn dispatch(op: u32, input: &[f64]) -> Option<Result<Vec<f64>>> {
         180 => frames_op,
         190 => lattice_op,
         200 => zeno_op,
+        300 => grover_op,
+        310 => shor_op,
+        320 => ions_op,
+        330 => hbt_op,
+        340 => spin_op,
+        350 => condensate_op,
+        360 => teleport_op,
         _ => return None,
     };
     Some(f(&mut a))
@@ -937,6 +949,81 @@ fn lattice_op(a: &mut Args) -> Result<Vec<f64>> {
     }
 }
 
+/// items, marked, what, then: 0 → angle, best; 1 amplitudes(steps) → marked re, rest re, marked im, rest im; 2 success(steps);
+/// 3 classical(looks).
+fn grover_op(a: &mut Args) -> Result<Vec<f64>> {
+    let s = qmkit_core::grover::Search::new(a.whole("items")?, a.whole("marked")?)?;
+    Ok(match a.whole("what")? {
+        0 => vec![s.angle, s.best as f64],
+        1 => split(&s.amplitudes(a.f()?)?),
+        2 => vec![s.success(a.f()?)?],
+        _ => vec![s.classical(a.whole("looks")?)?],
+    })
+}
+
+/// what, then: 0 power(base, exponent, modulus); 1 order(base, modulus); 2 qubits(modulus); 3 convergents(reading, qubits, modulus)
+/// → numerator, denominator, …; 4 period(reading, qubits, base, modulus); 5 factors(base, period, modulus) → two or none;
+/// 6 chance(base, modulus, qubits); or period, qubits and: 7 teeth(offset); 8 amplitude(reading, offset, teeth or 0 for all);
+/// 9 probability(reading); 10 → every probability.
+fn shor_op(a: &mut Args) -> Result<Vec<f64>> {
+    let what = a.whole("what")?;
+    let mut n = |name: &str| a.whole(name);
+    let one = |v: i64| vec![v as f64];
+    match what {
+        0 => return Ok(one(shor::power(n("base")?, n("exponent")?, n("modulus")?)?)),
+        1 => return Ok(one(shor::order(n("base")?, n("modulus")?)?)),
+        2 => return Ok(one(shor::qubits(n("modulus")?)?)),
+        3 => {
+            let all = shor::convergents(n("reading")?, n("qubits")?, n("modulus")?)?;
+            return Ok(all.iter().flatten().map(|&v| v as f64).collect());
+        }
+        4 => {
+            return Ok(one(shor::period(
+                n("reading")?,
+                n("qubits")?,
+                n("base")?,
+                n("modulus")?,
+            )?))
+        }
+        5 => {
+            let pair = shor::factors(n("base")?, n("period")?, n("modulus")?)?;
+            return Ok(pair.iter().flatten().map(|&v| v as f64).collect());
+        }
+        6 => return Ok(vec![shor::chance(n("base")?, n("modulus")?, n("qubits")?)?]),
+        _ => {}
+    }
+    let r = shor::Register::new(n("period")?, n("qubits")?)?;
+    Ok(match what {
+        7 => one(r.teeth(n("offset")?)?),
+        8 => split(&[r.amplitude(n("reading")?, n("offset")?, n("teeth")?)?]),
+        9 => vec![r.probability(n("reading")?)?],
+        _ => r.probabilities()?,
+    })
+}
+
+/// what, then: 0 design(coupling, loops) → detuning, time; or coupling, detuning, nbar, heating and: 1 → radius, loop_time;
+/// 2 displacement(t…) → every re, then im; 3 phase(t…); 4 blur(t…); 5 populations(t); 6 fidelity(t).
+fn ions_op(a: &mut Args) -> Result<Vec<f64>> {
+    let what = a.whole("what")?;
+    if what == 0 {
+        return Ok(qmkit_core::ions::design(a.f()?, a.whole("loops")?)?.to_vec());
+    }
+    let g = qmkit_core::ions::Gate::new(a.f()?, a.f()?, a.f()?, a.f()?)?;
+    Ok(match what {
+        1 => vec![g.radius, g.loop_time],
+        2 => split(
+            &a.rest()
+                .iter()
+                .map(|&t| g.displacement(t))
+                .collect::<Vec<_>>(),
+        ),
+        3 => a.rest().iter().map(|&t| g.phase(t)).collect(),
+        4 => a.rest().iter().map(|&t| g.blur(t)).collect(),
+        5 => g.populations(a.f()?).to_vec(),
+        _ => vec![g.fidelity(a.f()?)],
+    })
+}
+
 /// what, then: 0 driven(n, angle); 1 population(n, angle); or rate, width, detuning and: 2 → golden, zeno_time; 3 t… → every
 /// amplitude's re, then im; 4 watched(t, n); 5 watched_rate(interval).
 fn zeno_op(a: &mut Args) -> Result<Vec<f64>> {
@@ -952,5 +1039,90 @@ fn zeno_op(a: &mut Args) -> Result<Vec<f64>> {
         3 => split(&a.rest().iter().map(|&t| d.amplitude(t)).collect::<Vec<_>>()),
         4 => vec![d.watched(a.f()?, a.whole("n")?)?],
         _ => vec![d.watched_rate(a.f()?)?],
+    })
+}
+
+/// what, then: 0 length(size, t, m, hbar); 1 length, source (0 bosons, 1 fermions, 2 coherent), blur, axes, distances… → g2 at
+/// each; 2 filling(density, length, axes).
+fn hbt_op(a: &mut Args) -> Result<Vec<f64>> {
+    match a.whole("what")? {
+        0 => Ok(vec![hbt::length(a.f()?, a.f()?, a.f()?, a.f()?)?]),
+        1 => {
+            let length = a.f()?;
+            let source = match a.whole("statistics")? {
+                0 => Atoms::Bosons,
+                1 => Atoms::Fermions,
+                2 => Atoms::Coherent,
+                _ => return bad("unknown statistics"),
+            };
+            let (blur, axes) = (a.f()?, a.whole("axes")?);
+            hbt::g2(0.0, length, source, blur, axes)?; // checks the numbers even with no distances
+            a.rest()
+                .iter()
+                .map(|&d| hbt::g2(d, length, source, blur, axes))
+                .collect()
+        }
+        _ => Ok(vec![hbt::filling(a.f()?, a.f()?, a.whole("axes")?)?]),
+    }
+}
+
+/// what, then: 0 rotation(j, angle) → rows; 1 kernel(j); 2 twisted(n, angle) → re, then im; 3 twist(n, angle) → mean, least,
+/// most, tilt, wineland.
+fn spin_op(a: &mut Args) -> Result<Vec<f64>> {
+    Ok(match a.whole("what")? {
+        0 => spin::rotation(a.f()?, a.f()?)?,
+        1 => spin::kernel(a.f()?)?,
+        2 => split(&spin::twisted(a.whole("n")?, a.f()?)?),
+        _ => {
+            let t = spin::twist(a.whole("n")?, a.f()?)?;
+            vec![t.mean, t.least, t.most, t.tilt, t.wineland]
+        }
+    })
+}
+
+/// what = 0, then order, z… → polylogarithms. Otherwise atoms, axial, radial, a, m, hbar and: 1 → omega, length, kTc, eta;
+/// 2 fraction(t); 3 fugacity(t); 4 scales(flight); 5 cloud(t, flight); 6 core(t, flight); 7 t, flight, count of x, x…, y… → the
+/// thermal columns, then the condensed ones; 8 chemical(share).
+fn condensate_op(a: &mut Args) -> Result<Vec<f64>> {
+    let what = a.whole("what")?;
+    if what == 0 {
+        let order = a.whole("order")?;
+        condensate::polylog(order, 0.0)?;
+        return a
+            .rest()
+            .iter()
+            .map(|&z| condensate::polylog(order, z))
+            .collect();
+    }
+    let trap = Trap::new(a.f()?, a.f()?, a.f()?, a.f()?, a.f()?, a.f()?)?;
+    Ok(match what {
+        1 => vec![trap.omega, trap.length, trap.ktc, trap.eta],
+        2 => vec![trap.fraction(a.f()?)?],
+        3 => vec![trap.fugacity(a.f()?)?],
+        4 => trap.scales(a.f()?)?.to_vec(),
+        5 => trap.cloud(a.f()?, a.f()?)?.to_vec(),
+        6 => trap.core(a.f()?, a.f()?)?.to_vec(),
+        7 => {
+            let (t, flight) = (a.f()?, a.f()?);
+            let n = a.count("x")?;
+            let x = a.slice(n)?;
+            let (mut thermal, core) = trap.column(x, a.rest(), t, flight)?;
+            thermal.extend(core);
+            thermal
+        }
+        _ => vec![trap.chemical(a.f()?)],
+    })
+}
+
+/// what, then an arrow and: 0 quality → Bob's four arrows; 1 answer → the arrow put right. 2 fidelity(quality), with no arrow.
+fn teleport_op(a: &mut Args) -> Result<Vec<f64>> {
+    let what = a.whole("what")?;
+    if what == 2 {
+        return Ok(vec![teleport::fidelity(a.f()?)?]);
+    }
+    let v = [a.f()?, a.f()?, a.f()?];
+    Ok(match what {
+        0 => teleport::arrows(v, a.f()?)?.concat(),
+        _ => teleport::fix(v, a.whole("answer")?)?.to_vec(),
     })
 }

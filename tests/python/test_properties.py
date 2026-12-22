@@ -913,6 +913,135 @@ def test_lattice_errors(qm):
             call()
 
 
+# --- Grover's search ---------------------------------------------------------------------------------------------------------------
+@pytest.mark.parametrize("n, places", [(6, [37]), (8, [3, 77, 200]), (10, [0])])
+def test_grover_against_a_circuit(qm, n, places):
+    """The whole register, with Hadamards on every qubit instead of a reflection written down."""
+    def spread(psi):
+        for q in range(n):
+            a = psi.reshape(-1, 2, 2**q)
+            psi = (np.stack([a[:, 0] + a[:, 1], a[:, 0] - a[:, 1]], axis=1) / math.sqrt(2)).reshape(-1)
+        return psi
+
+    s = qm.grover.search(2**n, len(places))
+    psi = spread(np.eye(2**n)[0])
+    other = next(i for i in range(2**n) if i not in places)
+    for k in range(s.best + 4):
+        v = s.amplitudes(k)
+        assert abs(v["marked"] - psi[places[0]]) < 1e-12 and abs(v["rest"] - psi[other]) < 1e-12
+        assert s.success(k) == pytest.approx(np.sum(psi[places] ** 2), abs=1e-12)
+        psi[places] *= -1
+        psi = spread(psi)
+        psi[1:] *= -1
+        psi = spread(psi)
+
+
+@FAST
+@given(st.integers(2, 5000), st.data())
+def test_grover_between_steps_and_at_its_best(qm, items, data):
+    s = qm.grover.search(items, data.draw(st.integers(1, items)))
+    for steps in (0.2, 0.5, 0.8, 1, 3.7):
+        v = s.amplitudes(steps)
+        assert s.marked * abs(v["marked"]) ** 2 + (items - s.marked) * abs(v["rest"]) ** 2 == pytest.approx(1)
+    top = s.success(s.best)
+    assert top >= s.success(s.best + 1) - 1e-9 and top >= max(s.marked / items, 1 - s.marked / items) - 1e-9
+    assert s.best <= math.pi / 4 * math.sqrt(items / s.marked) + 1e-9
+    assert s.classical(items) == 1 and s.classical(1) == pytest.approx(s.marked / items)
+
+
+# --- Shor's algorithm ----------------------------------------------------------------------------------------------------------------
+@pytest.mark.parametrize("base, modulus", [(2, 15), (2, 21), (3, 35), (5, 33)])
+def test_shor_register_against_numpy(qm, base, modulus):
+    t = qm.shor.qubits(modulus)
+    size = 2**t
+    assert size >= modulus**2 > size / 2
+    values = np.array([pow(base, x, modulus) for x in range(size)])
+    r = len(set(values))
+    assert qm.shor.order(base, modulus) == r
+    reg = qm.shor.register(r, t)
+    total = np.zeros(size)
+    for x0 in range(r):
+        comb = values == values[x0]
+        assert reg.teeth(x0) == comb.sum()
+        psi = np.fft.ifft(comb / math.sqrt(comb.sum()), norm="ortho")
+        total += comb.mean() * abs(psi) ** 2
+        for c in (0, 1, size // r, size - 1):
+            assert abs(reg.amplitude(c, x0) - psi[c]) < 1e-12
+    assert np.allclose(reg.probabilities(), total, atol=1e-14) and total.sum() == pytest.approx(1)
+
+
+def test_shor_reads_every_good_peak(qm):
+    """At the reading nearest to s/r, with s and r without a common factor, the period always comes out."""
+    for base, modulus in [(2, 15), (2, 21), (2, 35), (3, 91)]:
+        r, t = qm.shor.order(base, modulus), qm.shor.qubits(modulus)
+        reg = qm.shor.register(r, t)
+        for s in range(r):
+            c = round(s * 2**t / r) % 2**t
+            assert reg.probability(c) > 4 / math.pi**2 / r - 1e-3
+            found = qm.shor.period(c, t, base, modulus)
+            assert found == r if math.gcd(s, r) == 1 else found in (0, r)
+    assert qm.shor.factors(7, 4, 15) == [3, 5] and qm.shor.factors(2, 12, 91) == [7, 13]
+    assert qm.shor.factors(14, 2, 15) == [] and qm.shor.factors(4, 3, 21) == [] and qm.shor.factors(2, 0, 21) == []
+    # The best period at a perfect length of register: the peaks sit on whole readings, and half of them carry the period 4.
+    assert qm.shor.chance(7, 15) == pytest.approx(0.5) and qm.shor.chance(14, 15) == 0
+
+
+def test_grover_and_shor_errors(qm):
+    s, r = qm.grover.search(16), qm.shor.register(6, 9)
+    for call in (lambda: qm.grover.search(0), lambda: qm.grover.search(4, 5), lambda: qm.grover.search(4, 0), lambda: s.amplitudes(-1), lambda: s.classical(-1),
+                 lambda: qm.shor.order(6, 21), lambda: qm.shor.order(2, 1), lambda: qm.shor.qubits(10**4), lambda: qm.shor.register(0, 4), lambda: qm.shor.register(17, 4),
+                 lambda: qm.shor.register(2, 27), lambda: r.teeth(6), lambda: r.amplitude(512), lambda: r.amplitude(0, 0, 87), lambda: r.probability(-1),
+                 lambda: qm.shor.convergents(512, 9, 21), lambda: qm.shor.factors(2, -1, 21), lambda: qm.shor.power(2, -1, 21)):
+        with pytest.raises(ValueError):
+            call()
+
+
+# --- two trapped ions ------------------------------------------------------------------------------------------------------------------
+@pytest.mark.parametrize("loops", [1, 2, 5])
+def test_ion_gate_closes_its_loops(qm, loops):
+    d = qm.ions.design(0.3, loops)
+    for nbar in (0, 4, 50):    # how warm the ions start does not matter at the end
+        g = qm.ions.gate(0.3, d["detuning"], nbar)
+        assert g.loop_time * loops == pytest.approx(d["time"]) and g.phase(d["time"]) == pytest.approx(math.pi / 2)
+        assert abs(g.displacement(d["time"])) < 1e-12 and g.fidelity(d["time"]) == pytest.approx(1)
+        assert g.fidelity(0) == pytest.approx(0.5) and g.populations(0)["both0"] == 1
+    small = 1e-3 / d["time"]
+    hot = qm.ions.gate(0.3, d["detuning"], 0, small)
+    assert 1 - hot.fidelity(d["time"]) == pytest.approx(small * d["time"] / (2 * loops), rel=1e-2)   # Γ T/2K for K loops
+
+
+def test_ion_gate_with_a_noisy_field(qm):
+    """The master equation for one block of the state at a time, with the motion in its number basis."""
+    g, delta, nbar, rate, t, n = 0.4, 0.9, 0.3, 0.15, 5.0, 26
+    a = np.diag(np.sqrt(np.arange(1, n)), 1)
+    up = a.T
+    loss = (a.T @ a + a @ a.T) / 2
+    loss[-1, -1] = (n - 1) / 2     # the last level cannot be raised
+    start = np.diag((nbar / (nbar + 1)) ** np.arange(n) / (nbar + 1)).astype(complex)
+    push = lambda s: g * (up * np.exp(1j * delta * s) + a * np.exp(-1j * delta * s))
+    traces = {}
+    for m, k in ((1, 0), (1, -1)):
+        def f(s, r):
+            H = push(s)
+            return -1j * (m * H @ r - k * r @ H) + rate * (a @ r @ up + up @ r @ a - loss @ r - r @ loss)
+        r, steps = start.copy(), 500
+        h = t / steps
+        for i in range(steps):
+            s = i * h
+            k1 = f(s, r); k2 = f(s + h / 2, r + h / 2 * k1); k3 = f(s + h / 2, r + h / 2 * k2); k4 = f(s + h, r + h * k3)
+            r = r + h / 6 * (k1 + 2 * k2 + 2 * k3 + k4)
+        traces[m - k] = np.trace(r)
+    gate = qm.ions.gate(g, delta, nbar, rate)
+    assert traces[1] == pytest.approx(np.exp(1j * gate.phase(t) - gate.blur(t)), abs=2e-5)
+    assert traces[2] == pytest.approx(math.exp(-4 * gate.blur(t)), abs=2e-5)
+
+
+def test_ion_errors(qm):
+    for call in (lambda: qm.ions.gate(0, 1), lambda: qm.ions.gate(1, 0), lambda: qm.ions.gate(1, 1, -1), lambda: qm.ions.gate(1, 1, 0, -1), lambda: qm.ions.design(1, 0), lambda: qm.ions.design(-1)):
+        with pytest.raises(ValueError):
+            call()
+
+
 # --- the quantum Zeno effect -------------------------------------------------------------------------------------------------------
 def test_watching_a_driven_atom(qm):
     z = qm.zeno
@@ -939,5 +1068,121 @@ def test_watching_a_decay(qm):
     assert qm.zeno.decay(0.5 * (1 + 1e-9), 1.0).amplitude(3.0) == pytest.approx(c.amplitude(3.0), rel=1e-8)
     for call in (lambda: qm.zeno.driven(0), lambda: qm.zeno.population(1.5), lambda: qm.zeno.decay(0, 1), lambda: qm.zeno.decay(1, -1),
                  lambda: d.watched(1, 0), lambda: d.watched_rate(0)):
+        with pytest.raises(ValueError):
+            call()
+
+
+# --- atoms that arrive together or apart --------------------------------------------------------------------------------------------
+def test_bunching(qm):
+    h = qm.hbt
+    # Metastable helium from a source 12 µm across, 0.36 s later: half a millimetre, and a third more for the lighter isotope.
+    hbar, m4 = 1.054571817e-34, 6.6464731e-27
+    four = h.length(12e-6, 0.358, m4, hbar)
+    assert four == pytest.approx(0.47e-3, rel=0.01) and h.length(12e-6, 0.358, 0.75 * m4, hbar) == pytest.approx(4 / 3 * four)
+    assert h.g2(0.0, 1.0) == 2 and h.g2(0.0, 1.0, "fermions") == 0 and h.g2(0.3, 1.0, "coherent") == 1
+    # A blurred detector keeps the area under the bump, in one dimension and in two.
+    d = np.linspace(-20, 20, 4001)
+    for axes, weight in ((1, np.ones_like(d)), (2, np.abs(d))):
+        area = [np.sum((h.g2(d, 1.0, "bosons", blur, axes) - 1) * weight) for blur in (0.0, 1.5)]
+        assert area[1] == pytest.approx(area[0], rel=1e-4)
+    for call in (lambda: h.length(0, 1), lambda: h.g2(0, 0), lambda: h.g2(0, 1, "anyons"), lambda: h.g2(0, 1, "bosons", -1), lambda: h.g2(0, 1, "bosons", 0, 0),
+                 lambda: h.filling(-1, 1)):
+        with pytest.raises(ValueError):
+            call()
+
+
+# --- a spin of any size -------------------------------------------------------------------------------------------------------------
+@pytest.mark.parametrize("j", [0, 0.5, 1, 7.5, 40])
+def test_turning_a_spin(qm, j):
+    n = int(2 * j + 1)
+    d, e = qm.spin.rotation(j, 0.9), qm.spin.rotation(j, 0.4)
+    assert np.allclose(d @ d.T, np.eye(n), atol=1e-12)
+    assert np.allclose(d @ e, qm.spin.rotation(j, 1.3), atol=1e-12)
+    m = j - np.arange(n)
+    assert np.allclose((d**2).T @ m, m * math.cos(0.9), atol=1e-11)      # the mean of what is found turns like an arrow
+    k = qm.spin.kernel(j)
+    assert np.sum(k) == pytest.approx(1)
+    # The kernel is a traceable operator with Tr Δ² = 2j + 1, which is what makes overlaps of states overlaps of pictures.
+    assert np.sum(k**2) == pytest.approx(n)
+
+
+def test_twisting(qm):
+    s = qm.spin
+    for n in (2, 5, 40):
+        z = n / 2 - np.arange(n + 1)
+        flat = np.abs(s.twisted(n, 0.3)) ** 2
+        assert np.sum(flat) == pytest.approx(1) and flat @ z**2 == pytest.approx(n / 4)
+        t = s.twist(n, 0.0)
+        assert (t["mean"], t["least"], t["most"], t["wineland"]) == (1, 1, 1, 1)
+    assert s.twist(1000, 0.9)["wineland"] == math.inf  # a mean so small that its square is no double
+    assert s.twist(2, math.pi / 2)["wineland"] == pytest.approx(0.5)
+    # The best that twisting does falls as n^(−2/3): Kitagawa and Ueda find (n/3)^(−2/3)/2 for many spins, at an angle 12^(1/6) (n/2)^(−2/3)/2.
+    n = 1000
+    a = np.linspace(0.005, 0.03, 500)
+    best = min(a, key=lambda v: s.twist(n, v)["least"])
+    assert s.twist(n, best)["least"] == pytest.approx((n / 3) ** (-2 / 3) / 2, rel=0.08)
+    assert best == pytest.approx(12 ** (1 / 6) * (n / 2) ** (-2 / 3) / 2, rel=0.02)
+    for call in (lambda: s.rotation(0.3, 1), lambda: s.rotation(-1, 1), lambda: s.kernel(201), lambda: s.twisted(1, 1), lambda: s.twist(2.5, 1), lambda: s.twist(1001, 1)):
+        with pytest.raises(ValueError):
+            call()
+
+
+# --- a condensate --------------------------------------------------------------------------------------------------------------------
+def test_condensation(qm):
+    c = qm.condensate
+    ideal, real = c.trap(1e5, 0.25, 1.0), c.trap(1e5, 0.25, 1.0, 0.002)
+    assert ideal.fraction(0.5) == 0.875 and ideal.fraction(1.0) == ideal.fraction(1.4) == 0
+    assert real.eta == pytest.approx(1.57 * (1e5 ** (1 / 6) * 0.002 / real.length) ** 0.4, rel=0.002)
+    assert 0 < real.fraction(0.5) < 0.875 and real.fraction(0.999) < 0.01
+    assert c.polylog(3, ideal.fugacity(1.3)) == pytest.approx(c.polylog(3, 1.0) / 1.3**3)
+    for trap in (ideal, real):
+        for t in (0.4, 1.2):
+            for flight in (0.0, 9.0):
+                (sa, sr), (ra, rr) = trap.cloud(t, flight), trap.core(min(t, 0.9), flight)
+                x, y = np.linspace(-8 * sa, 8 * sa, 401), np.linspace(-8 * sr, 8 * sr, 401)
+                cell = (x[1] - x[0]) * (y[1] - y[0])
+                assert np.sum(trap.column(x, y, t, flight)["thermal"]) * cell == pytest.approx((1 - trap.fraction(t)) * 1e5, rel=1e-6)
+                x, y = np.linspace(-7 * ra, 7 * ra, 1401), np.linspace(-7 * rr, 7 * rr, 1401)
+                cell = (x[1] - x[0]) * (y[1] - y[0])
+                assert np.sum(trap.column(x, y, t, flight)["core"]) * cell == pytest.approx(trap.fraction(t) * 1e5, rel=1e-4)
+        # In the trap the long axis is the weak one. After a long flight the core is longer across it, and the cloud is round.
+        assert trap.core(0.5)[0] > trap.core(0.5)[1] and trap.core(0.5, 400.0)[0] < trap.core(0.5, 400.0)[1]
+        cloud = trap.cloud(0.5, 400.0)
+        assert cloud[0] == pytest.approx(cloud[1], rel=1e-3)
+    # Castin and Dum for a long cigar: b_radial = √(1 + ω²t²), and the axis hardly grows.
+    cigar = c.trap(1e5, 0.001, 1.0, 0.002)
+    assert np.allclose(cigar.scales(30.0), [1, math.hypot(1, 30)], rtol=2e-3)
+    for call in (lambda: c.trap(0, 1, 1), lambda: c.trap(1, 1, 1, -1), lambda: ideal.fraction(0), lambda: ideal.scales(-1), lambda: ideal.cloud(0.5, -1), lambda: ideal.column([0.0], [0.0], 2, -1), lambda: c.polylog(4, 0.5), lambda: c.polylog(2, 1.1)):
+        with pytest.raises(ValueError):
+            call()
+
+
+def test_interactions_push_atoms_out_of_the_condensate(qm):
+    """The first-order term against the integral it comes from: thermal atoms in the trap plus twice the mean field of the core."""
+    c = qm.condensate
+    g32 = lambda z: sum(z**k / k**1.5 for k in range(1, 4001))
+    v = (np.arange(6000) + 0.5) * 40 / 6000
+    lost = lambda mu: 2 / math.sqrt(math.pi) * np.sum(np.sqrt(v) * g32(np.exp(-np.abs(v - mu)))) * 40 / 6000
+    small = 0.004
+    # The part inside the core adds a term of order mu^(3/2), so mu has to be small to see the slope ζ(2) alone.
+    slope = (lost(small) - lost(0.0)) / small
+    assert slope == pytest.approx(math.pi**2 / 6, rel=0.2)
+    t = 0.6
+    trap = c.trap(1e6, 1.0, 1.0, 1e-9)
+    f = trap.fraction(t)
+    assert (1 - f) == pytest.approx(t**3 + math.pi**2 / 6 / c.polylog(3, 1.0) * trap.chemical(f) / trap.kTc * t**2, rel=1e-9)
+
+
+# --- teleportation -----------------------------------------------------------------------------------------------------------------------
+def test_teleportation(qm):
+    v = [0.36, -0.48, 0.8]
+    got = qm.teleport.arrows(v)
+    assert np.allclose(np.mean(got, axis=0), 0, atol=1e-16)       # until the bits arrive Bob's qubit says nothing
+    for answer in range(4):
+        assert np.allclose(qm.teleport.fix(got[answer], answer), v)
+        noisy = qm.teleport.fix(qm.teleport.arrows(v, 0.6)[answer], answer)
+        assert (1 + np.dot(noisy, v)) / 2 == pytest.approx(qm.teleport.fidelity(0.6))
+    assert qm.teleport.fidelity(1 / 3) == pytest.approx(2 / 3)    # as well as measuring and telling does
+    for call in (lambda: qm.teleport.arrows([1, 1, 0]), lambda: qm.teleport.arrows([1, 0]), lambda: qm.teleport.arrows(v, 1.1), lambda: qm.teleport.fix(v, 4), lambda: qm.teleport.fidelity(-0.1)):
         with pytest.raises(ValueError):
             call()

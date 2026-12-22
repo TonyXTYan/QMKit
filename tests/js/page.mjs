@@ -100,6 +100,7 @@ class Element {
   get clientHeight() { return this.showing ? 200 : 0; }
   get offsetWidth() { return this.clientWidth; }
   get offsetHeight() { return this.clientHeight; }
+  get offsetTop() { return 0; }
   get offsetLeft() { return 300 * this.parent.children.indexOf(this); }
   getBoundingClientRect() { return { left: 0, top: 0, width: this.clientWidth, height: this.clientHeight }; }
   // --- what happens to it
@@ -130,10 +131,11 @@ class Element {
 class Context {
   constructor(canvas) {
     Object.assign(this, { canvas, rects: 0, images: [], put: null, words: [] });
-    for (const f of ["setTransform", "transform", "save", "restore", "beginPath", "closePath", "moveTo", "lineTo", "arc", "fill", "stroke", "clearRect", "rect", "clip", "ellipse", "translate", "rotate", "setLineDash"]) this[f] = () => {};
+    for (const f of ["setTransform", "transform", "save", "restore", "beginPath", "closePath", "moveTo", "lineTo", "arc", "fill", "stroke", "clearRect", "rect", "clip", "ellipse", "translate", "rotate", "setLineDash", "strokeRect"]) this[f] = () => {};
     for (const f of ["createLinearGradient", "createRadialGradient"]) this[f] = () => ({ addColorStop() {} });
   }
   fillRect() { this.rects++; }
+  strokeRect() {}
   fillText(text) { this.words.push(text); }
   drawImage(image) { this.images.push(image); }
   createImageData(width, height) { return { width, height, data: new Uint8ClampedArray(4 * width * height) }; }
@@ -171,6 +173,7 @@ set("document", {
   createTextNode: (text) => Object.assign(new Element("#text"), { words: text }),
   querySelectorAll: (s) => top.querySelectorAll(s),
   querySelector: (s) => top.querySelector(s),
+  get body() { return top.querySelector("body"); },
 });
 set("devicePixelRatio", 1);
 set("matchMedia", (query) => ({ matches: query.includes("reduced-motion") && process.env.QMKIT_STILL === "1" }));

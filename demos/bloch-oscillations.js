@@ -95,6 +95,8 @@ export class Tilted {
 export default define({
   name: "bloch-oscillations",
   title: "Bloch oscillations",
+  line: "A steady push on a wave in a lattice only makes it swing to and fro.",
+  thumb: { from: 0, to: 3, seconds: 7 },
   params: {
     depth: range("Depth of the lattice", [1, 10, 0.25], 2.5, { text: (v) => `${v.toFixed(2)} E_R` }),
     force: range("Force along it", [0.02, 0.5, 0.01], 0.06, { text: (v) => `${v.toFixed(2)} E_R/d` }),

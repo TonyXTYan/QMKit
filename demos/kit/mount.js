@@ -15,6 +15,9 @@ const STYLE = `
 :where(.qmkit-notice) { position: absolute; inset: 0 0 auto; margin: 0; padding: 4px 8px; font: calc(14px * var(--qmkit-size, 1))/1.4 system-ui, sans-serif; }
 :where(.qmkit-buttons) { position: absolute; left: 12px; right: 12px; bottom: 12px; display: flex; flex-wrap: wrap; gap: 8px; pointer-events: none; }
 :where(.qmkit-buttons button) { pointer-events: auto; min-height: 44px; padding: 0 16px; font: 15px system-ui, sans-serif; color: inherit; background: none; border: 1px solid currentcolor; border-radius: 6px; cursor: pointer; }
+:where(.qmkit-buttons.qmkit-tools) { top: 12px; bottom: auto; }
+:where(.qmkit-buttons button[aria-pressed="true"], .qmkit-buttons button.qmkit-main) { color: var(--qmkit-paper); background: var(--qmkit-ink); }
+:where(.qmkit-buttons button:disabled) { opacity: 0.4; cursor: default; }
 :where(.qmkit-buttons button.qmkit-hold) { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 :where(.qmkit-caption) { margin: 0.5em 0 0; font: calc(14px * var(--qmkit-size, 1))/1.45 system-ui, sans-serif; }
 :where(.qmkit-picture, .qmkit-buttons, .qmkit-caption) [hidden], :where(.qmkit-notice)[hidden] { display: none; }`;
@@ -35,7 +38,7 @@ class Shown {
   constructor(view, element, name, { units = null, hands = true, notices = true, yaw = null, pitch = null, above = false }) {
     const picture = view.demo.pictures[name];
     if (!picture) throw new RangeError(`demo ${view.demo.name}: its pictures are ${Object.keys(view.demo.pictures).join(", ")}, not "${name}"`);
-    Object.assign(this, { view, picture, units, dirty: true, keep: {}, room: 0 });
+    Object.assign(this, { view, picture, units, dirty: true, keep: {}, room: 0, head: 0 });
     this.style = make("style", "", element, STYLE);
     this.box = make("div", "qmkit-picture", element);
     this.canvas = make("canvas", "", this.box);
@@ -62,6 +65,7 @@ class Shown {
     const { canvas, picture, view } = this;
     const { signal } = this.#gone;
     const on = (type, f) => canvas.addEventListener(type, f, { signal });
+    if (picture.hand) this.#hand(picture.hand, on);
     if (picture.touch) {
       const go = (e) => {
         const r = canvas.getBoundingClientRect();
@@ -88,6 +92,7 @@ class Shown {
     canvas.style.cursor = "grab";
     let from = null;
     on("pointerdown", (e) => {
+      if (this.busy) return; // a hand of the picture's own took it
       from = [e.clientX, e.clientY];
       canvas.setPointerCapture(e.pointerId);
       canvas.style.cursor = "grabbing";
@@ -99,11 +104,63 @@ class Shown {
     });
     for (const end of ["pointerup", "pointercancel"]) on(end, () => (from = null, canvas.style.cursor = "grab"));
     on("keydown", (e) => {
+      if (e.defaultPrevented) return;
       const by = { ArrowLeft: [0.1, 0], ArrowRight: [-0.1, 0], ArrowUp: [0, 0.07], ArrowDown: [0, -0.07] }[e.key];
       if (!by || e.altKey || e.ctrlKey || e.metaKey) return;
       e.preventDefault();
       this.turn(...by);
     });
+  }
+  /** What a picture lets a hand do on it: draw, throw, aim. See `hand` in pictures.js. */
+  #hand(hand, on) {
+    const { canvas, view } = this;
+    canvas.tabIndex = 0;
+    canvas.style.cursor = hand.cursor ?? "crosshair";
+    canvas.style.touchAction = hand.scroll ? "pan-y" : "none";
+    const tell = (name, what) => {
+      if (!hand[name] || !view.shown) return false;
+      const state = { ...view.shown, params: view.params, ...this.#points(), room: this.room, head: this.head, keep: this.keep, floor: (x, y) => this.#floor(x, y) };
+      const took = hand[name](what, state, view);
+      if (took !== false) this.dirty = true;
+      return took !== false;
+    };
+    const spot = (e) => {
+      const r = canvas.getBoundingClientRect();
+      const { w, h } = this.#points();
+      return { x: ((e.clientX - r.left) / r.width) * w, y: ((e.clientY - r.top) / r.height) * h, touch: e.pointerType === "touch" };
+    };
+    on("pointerdown", (e) => {
+      if (this.busy || (e.button ?? 0) > 0) return;
+      this.busy = tell("down", spot(e));
+      if (this.busy) canvas.setPointerCapture(e.pointerId);
+      this.finger = e.pointerId;
+    });
+    on("pointermove", (e) => {
+      if (this.busy ? e.pointerId === this.finger : e.pointerType !== "touch") tell(this.busy ? "move" : "over", spot(e));
+    });
+    const end = (name) => (e) => {
+      if (!this.busy || e.pointerId !== this.finger) return;
+      this.busy = false;
+      tell(name, spot(e));
+    };
+    on("pointerup", end("up"));
+    on("pointercancel", end("cancel"));
+    on("pointerleave", () => !this.busy && tell("leave", null));
+    on("blur", () => tell("leave", null));
+    let pressed = null;
+    on("keydown", (e) => {
+      if (e.altKey || e.ctrlKey || e.metaKey) return;
+      // Held down, an arrow goes on moving. Any other key does its thing once, and must not scroll the page meanwhile.
+      const again = e.repeat && !e.key.startsWith("Arrow");
+      if (again ? e.key !== pressed : !tell("key", e.key)) return;
+      pressed = e.key;
+      e.preventDefault();
+    });
+  }
+  /** The point of the floor that shows at a point of a picture with depth, or null. */
+  #floor(x, y) {
+    const { w, h } = this.#points();
+    return this.drawn.floor?.(x / w, y / h) ?? null;
   }
   turn(dx, dy) {
     if (this.table?.turn(dx, dy)) this.dirty = true;
@@ -130,7 +187,7 @@ class Shown {
     const { w, h } = this.#points();
     if (!w || !h) return; // nothing to see yet, so it stays due
     this.dirty = false;
-    const state = { ...view.shown, w, h, theme: view.theme, keep: this.keep, still: false, room: this.room, ratio: canvas.width / w };
+    const state = { ...view.shown, w, h, theme: view.theme, keep: this.keep, still: false, room: this.room, head: this.head, ratio: canvas.width / w };
     if (table) {
       state.home = picture.home(w / h, state);
       state.angle = table.angles(state.home);
@@ -141,16 +198,20 @@ class Shown {
     if (size !== this.#size) {
       this.#size = size;
       this.box.style.setProperty("--qmkit-size", size.split(" ")[0]);
+      this.box.style.setProperty("--qmkit-ink", view.theme.ink);
+      this.box.style.setProperty("--qmkit-paper", view.theme.paper);
       this.box.style.color = view.theme.ink;
       this.box.style.background = view.theme.paper;
       this.notice.style.color = view.theme.soft;
     }
+    // Words in the picture keep clear of a notice, which lies along the top.
+    const under = this.notice.hidden || !pins.length ? 0 : this.notice.offsetTop + this.notice.offsetHeight;
     pins.forEach(({ text, at: [x, y] }, i) => {
       const pin = (this.#pins[i] ??= make("span", "qmkit-pin", this.box, text));
       if (pin.textContent !== text) pin.textContent = text;
       pin.hidden = Math.min(x, y, 1 - x, 1 - y) < 0;
       pin.style.left = `${(100 * x).toFixed(2)}%`;
-      pin.style.top = `${(100 * y).toFixed(2)}%`;
+      pin.style.top = under ? `max(${(100 * y).toFixed(2)}%, ${under}px + 0.6em)` : `${(100 * y).toFixed(2)}%`;
     });
     this.#pins.splice(pins.length).forEach((pin) => pin.remove());
   }
@@ -214,6 +275,7 @@ export class View {
     if (look.buttons) {
       buttons(this, this.main.box, this.#gone.signal);
       this.main.room = 50;
+      if (demo.modes) this.main.head = 50;
     }
     if (look.caption) {
       const p = make("p", "qmkit-caption", element);
@@ -454,11 +516,20 @@ export class View {
 function buttons(view, box, signal) {
   const { demo } = view;
   const row = make("div", "qmkit-buttons", box);
-  const add = (text, press) => {
-    const b = make("button", "", row, text);
+  const add = (text, press, parent = row) => {
+    const b = make("button", "", parent, text);
     b.type = "button";
     if (press) b.addEventListener("click", press, { signal });
     return b;
+  };
+  let top = null;
+  const bar = () => {
+    if (!top) {
+      top = make("div", "qmkit-buttons qmkit-tools", box);
+      top.setAttribute("role", "group");
+      top.setAttribute("aria-label", demo.params[demo.modes].label);
+    }
+    return top;
   };
   const play = playButton(view, row, signal);
   const again = { label: "Start again", play: true, ...demo.again };
@@ -477,11 +548,19 @@ function buttons(view, box, signal) {
     above.setAttribute("aria-pressed", String(view.main.table.goal === 1));
   }
   const own = demo.buttons.map((it) => {
-    const b = add(it.label, it.act && (() => view.act(...[it.act].flat())));
+    const b = add(it.label, (it.act || it.set) && (() => {
+      if (it.set) view.set(it.set(view.params));
+      if (it.act) view.act(...[it.act].flat());
+      if (it.play) view.play();
+    }));
+    if (it.main) b.classList.add("qmkit-main");
     if (it.hold) holdButton(view, b, it, signal);
     return [b, it];
   });
+  // The setting that says what a press on the picture does, as a row of its own along the top.
+  const modes = demo.modes ? demo.params[demo.modes].options.map(([value, words]) => [add(words, () => (view.set({ [demo.modes]: value }), show()), bar()), value]) : [];
   const show = () => {
+    for (const [b, value] of modes) b.setAttribute("aria-pressed", String(view.params[demo.modes] === value));
     for (const [b, it] of own) {
       b.hidden = Boolean(it.when && !it.when(view.params));
       b.disabled = Boolean(view.shown && it.off?.(view.shown.frame, view.shown.params));

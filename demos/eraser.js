@@ -19,6 +19,8 @@ const setPace = (run, { rate }) => Object.assign(run, { every: Math.max(1, Math.
 export default define({
   name: "eraser",
   title: "Quantum eraser",
+  line: "Sort the same dots by what their partners answered, and fringes appear.",
+  thumb: { from: 30, to: 4000, log: true, hold: 1, width: 560 },
   shape: "tall",
   params: {
     turn: range("Partner's polariser", [0, 90, 1], 45, { text: (v) => `${Math.round(v)}°, ${reads(v) ? "reads the path" : v === 45 ? "erases the path" : "a bit of each"}` }),

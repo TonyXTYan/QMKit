@@ -8,12 +8,16 @@ Gaussian packet by integrating its Fourier components, piecewise scattering by m
 cat states by a Kraus sum in the number basis, the qubit by matrix exponentials, the eraser by projecting its
 two-particle state, ghost imaging by Fourier sums of the two-particle wavefunction or field correlation, the free propagator by
 its momentum integral, two-photon interference by sums over both frequencies, frame changes by relabelling basis states, lattice
-bands by carrying the wave across one period, and decay into a band by the matrix exponential of the level and one damped mode.
+bands by carrying the wave across one period, Grover's search by matrices on the whole register, the register of Shor's algorithm gate
+by gate and its fractions by best approximation, the trapped-ion gate by exponentials in the number basis of the motion, decay into a band by
+the matrix exponential of the level and one damped mode, correlated atoms by a Fourier integral over their source, large spins by exponentials of
+their matrices, the condensate by integrals along the line of sight, and teleportation by projecting three qubits.
 Each row is `id,func,params,expected,rtol,atol`; `params` is JSON. A test passes when
 `|got − expected| ≤ atol + rtol·|expected|`.
 """
 
 import csv
+import itertools
 import json
 import pathlib
 
@@ -568,6 +572,234 @@ for rate, width, detuning, t, n in [(1.0, 5.0, 0.0, 0.8, 1), (1.0, 0.4, 0.0, 6.0
     M = mp.matrix([[0, -1j * g], [-1j * g, -mp.mpc(width, -detuning)]])     # the level, and the damped mode that stands for a Lorentz-shaped band
     step = mp.expm(M * mp.mpf(t) / n)
     add("zeno.watched", {"rate": rate, "width": width, "detuning": detuning, "t": t, "n": n}, abs(step[0, 0]) ** (2 * n), 1e-10, 1e-14)
+
+# --- Grover: the oracle and the reflection as matrices on every place, both cut short by a fraction of a step ------------------------------------
+for items, places, steps in [(8, [5], 2), (16, [3], 3), (16, [0, 7, 9], 1), (8, [2], 1.3), (6, [1, 4], 2.85), (4, [2], 1)]:
+    even = mp.matrix([1 / mp.sqrt(items)] * items)
+    away = mp.eye(items) - even * even.T
+    psi = even
+    for k in range(int(mp.ceil(steps))):
+        part = min(mp.mpf(steps) - k, 1)
+        turn = 2 * pi * min(part, mp.mpf(1) / 2)
+        for i in places:
+            psi[i] *= mp.expj(turn)
+        if part > mp.mpf(1) / 2:
+            psi = mp.expm(-2j * pi * (part - mp.mpf(1) / 2) * away) * psi
+    p = {"items": items, "marked": len(places), "steps": steps}
+    other = next(i for i in range(items) if i not in places)
+    add("grover.success", p, mp.fsum(abs(psi[i]) ** 2 for i in places), 1e-12, 1e-14)
+    for name, v in (("marked", psi[places[0]]), ("rest", psi[other])):
+        add(f"grover.{name}_re", p, mp.re(v), 1e-12, 1e-14)
+        add(f"grover.{name}_im", p, mp.im(v), 1e-12, 1e-14)
+for items, marked, looks in [(10, 1, 4), (12, 3, 5), (6, 4, 3)]:
+    drawn = list(itertools.combinations(range(items), looks))
+    add("grover.classical", {"items": items, "marked": marked, "looks": looks}, mp.mpf(sum(min(d) < marked for d in drawn)) / len(drawn), 1e-12)
+
+
+# --- Shor: the Fourier transform by its own gates, and the period by trying every denominator ----------------------------------------------------
+mp.mp.dps = 20
+
+
+def transform(psi, t):
+    """Hadamards and controlled phases, the highest qubit first, and the order of the qubits turned round at the end."""
+    psi = list(psi)
+    for q in reversed(range(t)):
+        bit = 1 << q
+        for i in range(1 << t):
+            if not i & bit:
+                a, b = psi[i], psi[i | bit]
+                psi[i], psi[i | bit] = (a + b) / mp.sqrt(2), (a - b) / mp.sqrt(2)
+        for low in range(q):
+            turn = mp.expj(pi / (1 << (q - low)))
+            for i in range(1 << t):
+                if i & bit and i & (1 << low):
+                    psi[i] *= turn
+    return [psi[int(format(c, f"0{t}b")[::-1], 2)] for c in range(1 << t)]
+
+
+for a, N, t, readings in [(7, 15, 8, (0, 64, 3)), (2, 21, 9, (85, 427, 84, 300)), (4, 21, 5, (11, 21, 1))]:
+    size, beside = 1 << t, {}
+    for x in range(size):
+        beside.setdefault(a**x % N, []).append(x)
+    chances, seen = [mp.mpf(0)] * size, {}
+    for i, (value, xs) in enumerate(beside.items()):
+        for n in (len(xs), 3) if i in (1, 2) else (len(xs),):
+            seen[value, n] = transform([1 / mp.sqrt(n) if x in xs[:n] else mp.mpf(0) for x in range(size)], t)
+        for c, v in enumerate(seen[value, len(xs)]):
+            chances[c] += mp.mpf(len(xs)) / size * abs(v) ** 2
+    r = len(beside)
+    for c in readings:
+        add("shor.probability", {"period": r, "qubits": t, "reading": c}, chances[c], 1e-11, 1e-15)
+        for value, xs in list(beside.items())[1:3]:
+            for n in (len(xs), 3):
+                p = {"period": r, "qubits": t, "reading": c, "offset": xs[0], "teeth": n}
+                add("shor.amplitude_re", p, mp.re(seen[value, n][c]), 1e-11, 1e-14)
+                add("shor.amplitude_im", p, mp.im(seen[value, n][c]), 1e-11, 1e-14)
+    good = mp.mpf(0)
+    for c in range(size):
+        # Denominators of convergents are those that come nearer to a whole number of turns than every smaller one does.
+        nearest, found = size, 0
+        for q in range(1, N):
+            off = min(q * c % size, -q * c % size)
+            if off < nearest:
+                nearest = off
+                if a**q % N == 1:
+                    found = q
+                    break
+        if found and any((a ** (found // 2) + s) % f == 0 and N % f == 0 for s in (1, -1) for f in range(2, N) if (a ** (found // 2) + s) % N) and found % 2 == 0:
+            good += chances[c]
+    add("shor.chance", {"base": a, "modulus": N, "qubits": t}, good, 1e-11, 1e-15)
+
+# --- the trapped-ion gate: each J pushes the mode, whose number states are followed one by one ------------------------------------------------------
+mp.mp.dps = 25
+LEVELS = 34
+for g, delta, nbar, t in [(0.5, 1.0, 0.0, 6.283185307179586), (0.5, 1.0, 0.0, 2.2), (0.4, 1.3, 0.35, 3.1), (0.3, -0.7, 0.2, 5.0)]:
+    ladder = mp.zeros(LEVELS)
+    for n in range(1, LEVELS):
+        ladder[n - 1, n] = mp.sqrt(n)
+    number = mp.diag(range(LEVELS))
+    # In the frame that turns with δ the push stands still: U = e^{iδnt} e^{−it(g·m·(a + a†) + δn)}.
+    back = mp.diag([mp.expj(mp.mpf(delta) * n * t) for n in range(LEVELS)])
+    U = {m: back * mp.expm(-1j * mp.mpf(t) * (m * mp.mpf(g) * (ladder + ladder.T) + mp.mpf(delta) * number)) for m in (1, 0, -1)}
+    weight = [(mp.mpf(nbar) / (nbar + 1)) ** n / (nbar + 1) for n in range(12)]
+    # The two ions along x: ++, +−, −+, −−, all with amplitude ½ at the start.
+    J = (1, 0, 0, -1)
+    rho = [[mp.fsum(w * U[a][k, n] * mp.conj(U[b][k, n]) for n, w in enumerate(weight) for k in range(LEVELS)) / 4 for b in J] for a in J]
+    ket = {"both0": [1, 1, 1, 1], "both1": [1, -1, -1, 1]}
+    chance = {name: mp.re(mp.fsum(v[i] * v[j] * rho[i][j] for i in range(4) for j in range(4))) / 4 for name, v in ket.items()}
+    goal = [(x + mp.sign(delta) * 1j * y) / (2 * mp.sqrt(2)) for x, y in zip(ket["both0"], ket["both1"])]
+    p = {"coupling": g, "detuning": delta, "nbar": nbar, "t": t}
+    for name, v in chance.items():
+        add(f"ions.{name}", p, v, 1e-6, 1e-7)
+    add("ions.fidelity", p, mp.re(mp.fsum(mp.conj(goal[i]) * goal[j] * rho[i][j] for i in range(4) for j in range(4))), 1e-6, 1e-7)
+mp.mp.dps = 40
+
+# --- atoms together or apart: the correlation as a Fourier integral over the source, smeared by a second integral ---------------------------------
+for statistics, size, t, m, hb, distance, blur, axes in [("bosons", 1.0, 1.0, 1.0, 1.0, 0.6, 0.0, 1), ("fermions", 0.7, 2.0, 1.3, 0.9, 1.1, 0.0, 2),
+                                                         ("bosons", 0.7, 2.0, 1.3, 0.9, 1.1, 0.4, 1), ("fermions", 1.2, 3.0, 0.8, 1.0, 0.5, 0.8, 2)]:
+    s, d, b = mp.mpf(size), mp.mpf(distance), mp.mpf(blur)
+    k = mp.mpf(m) / (mp.mpf(hb) * t)
+    wave = lambda x: 2 * mp.quad(lambda r: mp.exp(-r * r / (2 * s * s)) * mp.cos(k * x * r), mp.linspace(0, 12 * s, 7)) / (s * mp.sqrt(2 * pi))
+    # Each of the two positions is off by a normal error, so their distance is off by one √2 as wide.
+    smeared = (lambda x: mp.quad(lambda u: mp.exp(-u * u / (4 * b * b)) * wave(x + u) ** 2, mp.linspace(-14 * b, 14 * b, 9)) / (2 * b * mp.sqrt(pi))) if blur else (lambda x: wave(x) ** 2)
+    mp.mp.dps = 20
+    extra = smeared(d) * (smeared(mp.mpf(0)) if axes == 2 else 1)
+    mp.mp.dps = 40
+    add("hbt.g2", {"statistics": statistics, "size": size, "t": t, "m": m, "hbar": hb, "distance": distance, "blur": blur, "axes": axes},
+        1 + (1 if statistics == "bosons" else -1) * extra, 1e-12)
+
+# --- spins: matrices of the angular momentum, their exponentials, and Clebsch–Gordan coefficients from Racah's sum ---------------------------------
+def spin_matrices(n):
+    j = mp.mpf(n) / 2
+    up = mp.zeros(n + 1)
+    for i in range(n):
+        m = j - 1 - i
+        up[i, i + 1] = mp.sqrt(j * (j + 1) - m * (m + 1))
+    return (up + up.T) / 2, (up - up.T) / mp.mpc(0, 2), mp.diag([j - i for i in range(n + 1)])
+
+
+for n, angle, cells in [(1, 0.7, [(0, 1), (1, 0)]), (2, 2.1, [(0, 0), (0, 1), (2, 0)]), (7, -1.3, [(1, 5), (6, 2)]), (24, 1.9, [(3, 17), (12, 12)])]:
+    d = mp.expm(-1j * mp.mpf(angle) * spin_matrices(n)[1])
+    for at in cells:
+        add("spin.rotation", {"j": n / 2, "angle": angle, "at": list(at)}, mp.re(d[at]), 1e-11, 1e-14)
+
+
+def clebsch(j, m, k):
+    """⟨j m; k 0 | j m⟩ for j and m that may be half-integers."""
+    f = mp.factorial
+    front = mp.sqrt((2 * j + 1) * f(k) * f(k) * f(2 * j - k) / f(2 * j + k + 1)) * f(j + m) * f(j - m) * f(k)
+    total = mp.mpf(0)
+    for s in range(0, int(2 * j) + k + 1):
+        parts = [mp.mpf(s), k - mp.mpf(s), j - m - s, k - mp.mpf(s), j + m - k + s, mp.mpf(s)]
+        if min(parts) < 0:
+            continue
+        total += (-1) ** s / mp.fprod(f(p) for p in parts)
+    return front * total
+
+
+for n in (1, 6, 15):
+    j = mp.mpf(n) / 2
+    for i in (0, 1, n // 2):
+        value = sum(mp.mpf(2 * k + 1) / (n + 1) * clebsch(j, j - i, k) for k in range(n + 1))
+        add("spin.kernel", {"j": n / 2, "at": i}, value, 1e-11, 1e-13)
+for n, angle in [(2, 0.4), (2, 1.5707963167948966), (3, 1.5707), (9, 0.25), (30, 0.11), (30, 0.9)]:
+    x, y, z = spin_matrices(n)
+    j = mp.mpf(n) / 2
+    state = mp.expm(-1j * (pi / 2) * y) * mp.matrix([1] + [0] * n)          # every spin along x
+    state = mp.matrix([mp.exp(-1j * mp.mpf(angle) * (j - i) ** 2) * state[i] for i in range(n + 1)])
+    mean = lambda op: mp.re((state.H * op * state)[0])
+    vyy, vzz, vyz = mean(y * y), mean(z * z), mean((y * z + z * y) / 2)
+    half = mp.sqrt((vyy - vzz) ** 2 / 4 + vyz**2)
+    least = ((vyy + vzz) / 2 - half) * 4 / n
+    p = {"n": n, "angle": angle}
+    add("spin.twist.mean", p, mean(x) / j, 1e-11, 1e-14)
+    add("spin.twist.least", p, least, 1e-11, 1e-13)
+    add("spin.twist.most", p, ((vyy + vzz) / 2 + half) * 4 / n, 1e-11)
+    add("spin.twist.tilt", p, mp.atan2(2 * vyz, vyy - vzz) / 2, 1e-11, 1e-14)
+    add("spin.twist.wineland", p, least / (mean(x) / j) ** 2, 1e-11, 1e-13)
+
+# --- a condensate: polylogarithms, the cloud summed along the line of sight, and the growth of the core by a Taylor series solver ------------------
+for order in (2, 3):
+    for zz in (0.0, 0.03, 0.4999, 0.5, 0.9, 0.99999, 1.0):
+        add("condensate.polylog", {"order": order, "z": zz}, mp.re(mp.polylog(order, mp.mpf(zz))) if zz else 0, 1e-13)
+gas = {"atoms": 5000.0, "axial": 0.4, "radial": 1.1, "a": 0.004, "m": 0.9, "hbar": 1.2}
+A, wa, wr, sa, gm, gh = (mp.mpf(gas[key]) for key in ("atoms", "axial", "radial", "a", "m", "hbar"))
+wm = mp.cbrt(wa * wr * wr)
+ktc = gh * wm * mp.cbrt(A / mp.zeta(3))
+coupling = 4 * pi * gh**2 * sa / gm
+for t in (0.3, 0.8, 0.97):
+    # μ is what holds the core's atoms in the trap: ∫ (μ − V)/g over where that is positive, 8π/15 · (2/m)^{3/2} μ^{5/2}/(ω̄³ g).
+    size = lambda share: (share * A * 15 * wm**3 * coupling / (8 * pi) * (gm / 2) ** mp.mpf(1.5)) ** mp.mpf(0.4)
+    left = lambda f: 1 - mp.mpf(t) ** 3 * (1 + mp.zeta(2) / mp.zeta(3) * size(f) / (t * ktc)) - f
+    f = mp.findroot(left, (mp.mpf(10) ** -12, 1 - mp.mpf(t) ** 3), solver="anderson")
+    add("condensate.fraction", {**gas, "t": t}, f, 1e-11)
+    if t == 0.3:
+        mu = size(f)
+        x0, y0 = mp.mpf("0.7"), mp.mpf("-0.4")
+        room = mu - gm * (wa**2 * x0**2 + wr**2 * y0**2) / 2
+        edge = mp.sqrt(2 * room / gm) / wr
+        add("condensate.core", {**gas, "t": t, "x": 0.7, "y": -0.4}, mp.quad(lambda s: (room - gm * wr**2 * s * s / 2) / coupling, [-edge, 0, edge]), 1e-10)
+for t in (0.8, 1.4):
+    T = t * ktc
+    wave = mp.sqrt(2 * pi * gh**2 / (gm * T))
+    z = mp.mpf(1) if t < 1 else mp.findroot(lambda q: mp.polylog(3, q) - mp.zeta(3) / mp.mpf(t) ** 3, 0.4)
+    here = lambda s: mp.re(mp.polylog(mp.mpf(3) / 2, z * mp.exp(-gm * (wa**2 * mp.mpf("0.49") + wr**2 * (mp.mpf("0.16") + s * s)) / (2 * T)))) / wave**3
+    reach = 14 * mp.sqrt(T / gm) / wr
+    mp.mp.dps = 18
+    add("condensate.thermal", {**gas, "a": 0.0, "t": t, "x": 0.7, "y": -0.4}, 2 * mp.quad(here, mp.linspace(0, reach, 6)), 1e-10)
+    mp.mp.dps = 40
+for axial, radial, flight in [(0.3, 1.0, 5.0), (1.0, 0.4, 12.0), (0.05, 1.0, 2.0)]:
+    mp.mp.dps = 18
+    solve = mp.odefun(lambda s, v: [v[1], mp.mpf(axial) ** 2 / (v[0] ** 2 * v[2] ** 2), v[3], mp.mpf(radial) ** 2 / (v[0] * v[2] ** 3)], 0, [1, 0, 1, 0])
+    end = solve(flight)
+    mp.mp.dps = 40
+    for i, name in ((0, "axial"), (2, "radial")):
+        add("condensate.scales", {**gas, "axial": axial, "radial": radial, "flight": flight, "along": name}, end[i], 1e-7)
+
+# --- teleportation: three qubits as a density matrix, projected on each of Alice's four answers ------------------------------------------------------
+def kron(*ms):
+    out = mp.matrix([[1]])
+    for b in ms:
+        out = mp.matrix([[out[i // b.rows, k // b.cols] * b[i % b.rows, k % b.cols]
+                                                                                          for k in range(out.cols * b.cols)] for i in range(out.rows * b.rows)])
+    return out
+
+
+one, px, py, pz = mp.eye(2), mp.matrix([[0, 1], [1, 0]]), mp.matrix([[0, -1j], [1j, 0]]), mp.matrix([[1, 0], [0, -1]])
+r2 = 1 / mp.sqrt(2)
+answers = [mp.matrix([r2, 0, 0, r2]), mp.matrix([r2, 0, 0, -r2]), mp.matrix([0, r2, r2, 0]), mp.matrix([0, r2, -r2, 0])]
+for v, quality in [([0.36, 0.48, 0.8], 1.0), ([-0.6, 0.3, 0.2], 0.7)]:
+    unknown = (one + v[0] * px + v[1] * py + v[2] * pz) / 2
+    pair = quality * answers[0] * answers[0].H + (1 - mp.mpf(quality)) * mp.eye(4) / 4
+    rho = kron(unknown, pair)
+    for answer, bell in enumerate(answers):
+        look = kron(bell * bell.H, one)
+        seen = look * rho * look
+        chance = mp.re(sum(seen[i, i] for i in range(8)))
+        assert abs(chance - mp.mpf(1) / 4) < 1e-30
+        bob = [sum(seen[2 * a + i, 2 * a + k] for a in range(4)) / chance for i in range(2) for k in range(2)]
+        for axis, value in (("x", bob[1] + bob[2]), ("y", 1j * (bob[1] - bob[2])), ("z", bob[0] - bob[3])):
+            add("teleport.arrow", {"v": v, "quality": quality, "answer": answer, "axis": axis}, mp.re(value), 1e-12, 1e-15)
 
 out = pathlib.Path(__file__).with_name("oracle.csv")
 with out.open("w", newline="") as fh:

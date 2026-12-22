@@ -131,10 +131,45 @@ def evaluate(qm, func, p):
             return qm.frames.purity(v) if func.endswith("purity") else v[tuple(p["at"])].real
         case "lattice.energy":
             return qm.lattice.optical(p["depth"], p["d"], p["m"], p["hbar"]).energy(p["k"], p["band"])
+        case "grover.success" | "grover.marked_re" | "grover.marked_im" | "grover.rest_re" | "grover.rest_im":
+            s = qm.grover.search(p["items"], p["marked"])
+            if func == "grover.success":
+                return s.success(p["steps"])
+            v = s.amplitudes(p["steps"])[func[7:-3]]
+            return v.real if func.endswith("re") else v.imag
+        case "grover.classical":
+            return qm.grover.search(p["items"], p["marked"]).classical(p["looks"])
+        case "shor.probability":
+            return qm.shor.register(p["period"], p["qubits"]).probability(p["reading"])
+        case "shor.amplitude_re" | "shor.amplitude_im":
+            v = qm.shor.register(p["period"], p["qubits"]).amplitude(p["reading"], p["offset"], p["teeth"])
+            return v.real if func.endswith("re") else v.imag
+        case "shor.chance":
+            return qm.shor.chance(p["base"], p["modulus"], p["qubits"])
+        case "ions.both0" | "ions.both1" | "ions.fidelity":
+            g = qm.ions.gate(p["coupling"], p["detuning"], p["nbar"])
+            return g.fidelity(p["t"]) if func == "ions.fidelity" else g.populations(p["t"])[func[5:]]
         case "zeno.driven" | "zeno.population":
             return getattr(qm.zeno, func[5:])(p["n"], p["angle"])
         case "zeno.watched":
             return qm.zeno.decay(p["rate"], p["width"], p["detuning"]).watched(p["t"], p["n"])
+        case "hbt.g2":
+            return qm.hbt.g2(p["distance"], qm.hbt.length(p["size"], p["t"], p["m"], p["hbar"]), p["statistics"], p["blur"], p["axes"])
+        case "spin.rotation":
+            return qm.spin.rotation(p["j"], p["angle"])[tuple(p["at"])]
+        case "spin.kernel":
+            return qm.spin.kernel(p["j"])[p["at"]]
+        case "teleport.arrow":
+            return qm.teleport.arrows(p["v"], p["quality"])[p["answer"], "xyz".index(p["axis"])]
+        case "condensate.polylog":
+            return qm.condensate.polylog(p["order"], p["z"])
+    if func.startswith("spin.twist."):
+        return qm.spin.twist(p["n"], p["angle"])[func[11:]]
+    if func.startswith("condensate."):
+        trap = qm.condensate.trap(p["atoms"], p["axial"], p["radial"], p["a"], p["m"], p["hbar"])
+        if func.endswith("scales"):
+            return trap.scales(p["flight"])[("axial", "radial").index(p["along"])]
+        return trap.fraction(p["t"]) if func.endswith("fraction") else trap.column(p["x"], p["y"], p["t"])[func[11:]][0, 0]
     raise KeyError(func)
 
 
@@ -150,5 +185,5 @@ def test_every_function_is_covered():
     assert {r["func"].split(".")[0] for r in ROWS} >= {"infinite", "finite", "barrier", "well", "step", "piecewise",
                                                         "gaussian", "box", "superpose", "units", "cat",
                                                         "hydrogen", "qubit", "bell", "eraser", "ghost", "paths",
-                                                        "hom", "frames", "lattice", "zeno"}
+                                                        "hom", "frames", "lattice", "grover", "shor", "ions", "zeno", "hbt", "spin", "condensate", "teleport"}
     assert not math.isnan(len(ROWS))

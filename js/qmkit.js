@@ -1,6 +1,6 @@
 // QMKit, Python track's browser half: the 1D teaching toolkit, 2D evolution and the demo gallery's
 // physics (phase space, hydrogen, a driven qubit, a Bell test, a quantum eraser, ghost imaging, paths, two-photon interference,
-// quantum reference frames, a tilted lattice, the quantum Zeno effect) as one zero-dependency ES module.
+// quantum reference frames, a tilted lattice, Grover's search, Shor's algorithm, a trapped-ion gate, the quantum Zeno effect) as one zero-dependency ES module.
 //
 // The API is specified in spec/api.md and the conventions in spec/conventions.md. Names are the Python names in
 // camelCase; module functions and constructors take one options object, methods take positional arguments.
@@ -2096,6 +2096,209 @@ class Optical {
 }
 export const lattice = Object.freeze({ optical: (opts) => new Optical(opts) });
 
+// --- Grover's search ------------------------------------------------------------------------------------------------------------
+function countOf(obj, least, most = Infinity) {
+  for (const [k, v] of Object.entries(obj)) {
+    if (!Number.isInteger(v) || v < least || v > most) {
+      throw new RangeError(`${k} must be a whole number ${most === Infinity ? `from ${least}` : `from ${least} to ${most}`}, got ${v}`);
+    }
+  }
+}
+class Search {
+  constructor({ items, marked = 1 }) {
+    countOf({ items }, 1);
+    countOf({ marked }, 1, items);
+    const angle = Math.asin(Math.sqrt(marked / items));
+    // The nearest whole step to the top of the first hump; of two that tie, the earlier.
+    Object.assign(this, { items, marked, angle, best: Math.max(0, Math.ceil(PI / (4 * angle) - 1 - 1e-9)) });
+  }
+  amplitudes(steps) {
+    if (!(steps >= 0)) throw new RangeError(`steps must not be negative, got ${steps}`);
+    const whole = Math.floor(steps);
+    const part = steps - whole;
+    const [c, s] = [Math.cos(this.angle), Math.sin(this.angle)];
+    const a = (2 * whole + 1) * this.angle;
+    // Along the even sum of the other items, and along that of the marked ones.
+    let rest = [Math.cos(a), 0];
+    let marked = C.scale(C.expi(2 * PI * Math.min(part, 0.5)), Math.sin(a));
+    if (part > 0.5) {
+      const along = C.add(C.scale(rest, c), C.scale(marked, s));
+      const turn = C.expi(-2 * PI * (part - 0.5));
+      const go = (v, on) => C.add(C.scale(along, on), C.mul(turn, C.sub(v, C.scale(along, on))));
+      [rest, marked] = [go(rest, c), go(marked, s)];
+    }
+    const each = (v, n) => (n ? { re: v[0] / Math.sqrt(n), im: v[1] / Math.sqrt(n) } : { re: 0, im: 0 });
+    return { marked: each(marked, this.marked), rest: each(rest, this.items - this.marked) };
+  }
+  success(steps) {
+    const { re, im } = this.amplitudes(steps).marked;
+    return this.marked * (re * re + im * im);
+  }
+  classical(looks) {
+    countOf({ looks }, 0);
+    let missed = 1;
+    for (let i = 0; i < looks && missed > 0; i++) missed *= Math.max(this.items - this.marked - i, 0) / (this.items - i);
+    return 1 - missed;
+  }
+}
+export const grover = Object.freeze({ search: (opts) => new Search(opts) });
+
+// --- Shor's algorithm -------------------------------------------------------------------------------------------------------------
+const gcd = (a, b) => (b ? gcd(b, a % b) : a);
+const MOST_QUBITS = 26; // products of two readings stay exact in a double
+function power(base, exponent, modulus) {
+  let [out, b] = [1 % modulus, base % modulus];
+  for (let e = exponent; e > 0; e = Math.floor(e / 2)) {
+    if (e % 2) out = (out * b) % modulus;
+    b = (b * b) % modulus;
+  }
+  return out;
+}
+function moduli({ base, modulus }) {
+  countOf({ modulus }, 2, 2 ** (MOST_QUBITS / 2));
+  countOf({ base }, 1);
+}
+class Register {
+  constructor({ period, qubits }) {
+    countOf({ qubits }, 1, MOST_QUBITS);
+    const size = 2 ** qubits;
+    countOf({ period }, 1, size);
+    Object.assign(this, { period, qubits, size });
+  }
+  teeth(offset = 0) {
+    countOf({ offset }, 0, this.period - 1);
+    return Math.ceil((this.size - offset) / this.period);
+  }
+  /** Σ e^{2πi·j·y/size} over so many teeth: its size with a sign, and the phase that goes with it. */
+  #sum(reading, teeth) {
+    const y = (this.period * reading) % this.size;
+    if (y === 0) return [teeth, 0];
+    const turn = (n) => (PI * ((n * y) % (2 * this.size))) / this.size;
+    return [Math.sin(turn(teeth)) / Math.sin(turn(1)), turn(teeth - 1)];
+  }
+  amplitude(reading, { offset = 0, teeth = null } = {}) {
+    countOf({ reading }, 0, this.size - 1);
+    const all = this.teeth(offset);
+    const n = teeth ?? all;
+    countOf({ teeth: n }, 1, all);
+    const [size, phase] = this.#sum(reading, n);
+    const [re, im] = C.scale(C.expi(phase + (2 * PI * ((offset * reading) % this.size)) / this.size), size / Math.sqrt(this.size * n));
+    return { re, im };
+  }
+  probability(reading) {
+    countOf({ reading }, 0, this.size - 1);
+    const few = Math.floor(this.size / this.period);
+    const longer = this.size - few * this.period; // so many offsets have one tooth more
+    return (longer * this.#sum(reading, few + 1)[0] ** 2 + (this.period - longer) * this.#sum(reading, few)[0] ** 2) / this.size ** 2;
+  }
+  probabilities() {
+    return Float64Array.from({ length: this.size }, (_, c) => this.probability(c));
+  }
+}
+export const shor = Object.freeze({
+  power({ base, exponent, modulus }) {
+    moduli({ base, modulus });
+    countOf({ exponent }, 0);
+    return power(base, exponent, modulus);
+  },
+  order({ base, modulus }) {
+    moduli({ base, modulus });
+    if (gcd(base, modulus) !== 1) throw new RangeError(`${base} and ${modulus} share a factor, so no power of one is 1 modulo the other`);
+    let r = 1;
+    for (let v = base % modulus; v !== 1; v = (v * (base % modulus)) % modulus) r++;
+    return r;
+  },
+  qubits({ modulus }) {
+    moduli({ base: 1, modulus });
+    let t = 1;
+    while (2 ** t < modulus * modulus) t++;
+    return t;
+  },
+  register: (opts) => new Register(opts),
+  convergents({ reading, qubits, modulus }) {
+    countOf({ qubits }, 1, MOST_QUBITS);
+    moduli({ base: 1, modulus });
+    const size = 2 ** qubits;
+    countOf({ reading }, 0, size - 1);
+    const out = [];
+    let [p0, q0, p1, q1] = [0, 1, 1, 0];
+    for (let [a, b] = [reading, size]; b; ) {
+      const n = Math.floor(a / b);
+      [p0, q0, p1, q1] = [p1, q1, n * p1 + p0, n * q1 + q0];
+      [a, b] = [b, a - n * b];
+      if (q1 >= modulus) break;
+      out.push([p1, q1]);
+    }
+    return out;
+  },
+  period({ reading, qubits, base, modulus }) {
+    moduli({ base, modulus });
+    return shor.convergents({ reading, qubits, modulus }).find(([, q]) => power(base, q, modulus) === 1 % modulus)?.[1] ?? 0;
+  },
+  factors({ base, period, modulus }) {
+    moduli({ base, modulus });
+    countOf({ period }, 0);
+    if (period === 0 || period % 2) return [];
+    const half = power(base, period / 2, modulus);
+    for (const v of [half - 1, half + 1]) {
+      const f = gcd(v, modulus);
+      if (f > 1 && f < modulus) return [Math.min(f, modulus / f), Math.max(f, modulus / f)];
+    }
+    return [];
+  },
+  chance({ base, modulus, qubits = shor.qubits({ modulus }) }) {
+    const register = new Register({ period: shor.order({ base, modulus }), qubits });
+    let sum = 0;
+    for (let reading = 0; reading < register.size; reading++) {
+      const p = register.probability(reading);
+      if (p > 1e-15 && shor.factors({ base, period: shor.period({ reading, qubits, base, modulus }), modulus }).length) sum += p;
+    }
+    return sum;
+  },
+});
+
+// --- two trapped ions and the motion they share --------------------------------------------------------------------------------------
+class Gate {
+  constructor({ coupling, detuning, nbar = 0, heating = 0 }) {
+    positive({ coupling, detuning: Math.abs(detuning) });
+    for (const [k, v] of Object.entries({ nbar, heating })) if (!(v >= 0)) throw new RangeError(`${k} must not be negative, got ${v}`);
+    Object.assign(this, { coupling, detuning, nbar, heating, radius: coupling / Math.abs(detuning), loopTime: (2 * PI) / Math.abs(detuning) });
+  }
+  displacement(t) {
+    const r = -this.coupling / this.detuning;
+    return mapXc(t, (v) => [r * (Math.cos(this.detuning * v) - 1), r * Math.sin(this.detuning * v)]);
+  }
+  phase(t) {
+    return mapX(t, (v) => this.radius ** 2 * (this.detuning * v - Math.sin(this.detuning * v)));
+  }
+  blur(t) {
+    return mapX(t, (v) => {
+      const turn = this.detuning * v;
+      const size = 4 * (this.radius * Math.sin(turn / 2)) ** 2;
+      return size * (this.nbar + 0.5) + 2 * this.heating * this.radius ** 2 * (v - Math.sin(turn) / this.detuning);
+    });
+  }
+  populations(t) {
+    const b = this.blur(t);
+    const even = (3 + Math.exp(-4 * b)) / 8;
+    const swing = (Math.exp(-b) * Math.cos(this.phase(t))) / 2;
+    return { both0: even + swing, odd: (1 - Math.exp(-4 * b)) / 4, both1: even - swing };
+  }
+  fidelity(t) {
+    const b = this.blur(t);
+    return (3 + Math.exp(-4 * b) + 4 * Math.exp(-b) * Math.sin(Math.abs(this.phase(t)))) / 8;
+  }
+}
+export const ions = Object.freeze({
+  gate: (opts) => new Gate(opts),
+  design({ coupling, loops = 1 }) {
+    positive({ coupling });
+    positiveInt({ loops });
+    const detuning = 2 * coupling * Math.sqrt(loops);
+    return { detuning, time: (2 * PI * loops) / detuning };
+  },
+});
+
 // --- the quantum Zeno effect ------------------------------------------------------------------------------------------------------
 class Decay {
   constructor({ rate, width, detuning = 0 }) {
@@ -2138,6 +2341,247 @@ export const zeno = Object.freeze({
     return (1 + Math.cos(angle / n) ** n) / 2;
   },
   decay: (opts) => new Decay(opts),
+});
+
+// --- atoms that arrive together or apart ----------------------------------------------------------------------------------------
+const SOURCES = { bosons: 1, fermions: -1, coherent: 0 };
+export const hbt = Object.freeze({
+  length({ size, t, m = 1, hbar = 1 }) {
+    positive({ size, t, m, hbar });
+    return (hbar * t) / (m * size);
+  },
+  g2(distance, { length, statistics = "bosons", blur = 0, axes = 1 }) {
+    positive({ length });
+    positiveInt({ axes });
+    if (!(blur >= 0)) throw new RangeError(`blur must not be negative, got ${blur}`);
+    if (!Object.hasOwn(SOURCES, statistics)) throw new RangeError(`statistics must be one of ${Object.keys(SOURCES).join(", ")}, got ${statistics}`);
+    const wide = length ** 2 + 4 * blur ** 2;
+    const top = SOURCES[statistics] * (length / Math.sqrt(wide)) ** axes;
+    return mapX(distance, (d) => 1 + top * Math.exp(-(d * d) / wide));
+  },
+  filling({ density, length, axes = 1 }) {
+    positive({ density, length });
+    positiveInt({ axes });
+    return density * (Math.sqrt(2 * PI) * length) ** axes;
+  },
+});
+
+// --- a spin of any size ---------------------------------------------------------------------------------------------------------
+const MOST_SPIN = 400; // the largest 2j
+function twiceSpin(j) {
+  const n = 2 * j;
+  if (!(Number.isInteger(n) && n >= 0 && n <= MOST_SPIN)) throw new RangeError(`j must be 0, 1/2, 1, … up to ${MOST_SPIN / 2}, got ${j}`);
+  return n;
+}
+function manySpins(n) {
+  if (!(Number.isInteger(n) && n >= 2 && n <= 1000)) throw new RangeError(`n must be a whole number from 2 to 1000, got ${n}`);
+}
+export const spin = Object.freeze({
+  rotation({ j, angle }) {
+    const n = twiceSpin(j);
+    const [c, s] = [Math.cos(angle / 2), Math.sin(angle / 2)];
+    let d = Float64Array.of(1);
+    // A spin of k halves is k spins of one half, symmetrised: each step adds one more.
+    for (let k = 1; k <= n; k++) {
+      const up = (i) => Math.sqrt(k - i); // √(j + m), where a parent has this half up
+      const down = (i) => Math.sqrt(i + 1); // √(j − m), where it has it down
+      const next = new Float64Array((k + 1) ** 2);
+      for (let a = 0; a < k; a++) {
+        for (let b = 0; b < k; b++) {
+          const v = d[a * k + b] / k;
+          const at = a * (k + 1) + b;
+          next[at] += c * up(a) * up(b) * v;
+          next[at + k + 1] += s * down(a) * up(b) * v;
+          next[at + 1] -= s * up(a) * down(b) * v;
+          next[at + k + 2] += c * down(a) * down(b) * v;
+        }
+      }
+      d = next;
+    }
+    return d;
+  },
+  kernel(j) {
+    const n = twiceSpin(j);
+    const dot = (a, b) => a.reduce((sum, v, i) => sum + v * b[i], 0);
+    const p = [new Float64Array(n + 1).fill(1 / Math.sqrt(n + 1))];
+    const out = new Float64Array(n + 1).fill(1 / (n + 1));
+    // The polynomials in m that are orthonormal over its values, each made from the one before and cleaned twice.
+    for (let k = 1; k <= n; k++) {
+      let v = p[k - 1].map((x, i) => x * (n / 2 - i));
+      for (let pass = 0; pass < 2; pass++) {
+        for (const q of p) {
+          const along = dot(q, v);
+          v = v.map((x, i) => x - along * q[i]);
+        }
+      }
+      const norm = Math.sqrt(dot(v, v));
+      v = v.map((x) => x / norm);
+      p.push(v);
+      const weight = Math.sqrt((2 * k + 1) / (n + 1));
+      for (let i = 0; i <= n; i++) out[i] += weight * v[i];
+    }
+    return out;
+  },
+  twisted({ n, angle }) {
+    manySpins(n);
+    const [re, im] = [new Float64Array(n + 1), new Float64Array(n + 1)];
+    let size = 2 ** (-n / 2);
+    for (let k = 0; k <= n; k++) {
+      const m = n / 2 - k;
+      re[k] = size * Math.cos(angle * m * m);
+      im[k] = -size * Math.sin(angle * m * m);
+      size *= Math.sqrt((n - k) / (k + 1));
+    }
+    return { re, im };
+  },
+  twist({ n, angle }) {
+    manySpins(n);
+    const a = 1 - Math.cos(2 * angle) ** (n - 2);
+    const b = 4 * Math.sin(angle) * Math.cos(angle) ** (n - 2);
+    const root = Math.hypot(a, b);
+    const q = (n - 1) / 4;
+    const mean = Math.cos(angle) ** (n - 1);
+    const square = mean * mean;
+    // 1 + q(a − root), written so that nothing is lost where the two nearly cancel. For two spins it is 1 − |sin|, which vanishes along with the mean.
+    const least = n === 2 ? square / (1 + Math.abs(Math.sin(angle))) : a + root > 0 ? 1 - (q * b * b) / (a + root) : 1;
+    return { mean, least, most: 1 + q * (a + root), tilt: root > 0 ? Math.atan2(b, a) / 2 : PI / 4, wineland: square > 0 ? least / square : Infinity };
+  },
+});
+
+// --- a condensate -----------------------------------------------------------------------------------------------------------------
+const ZETA2 = PI ** 2 / 6;
+const ZETA3 = 1.2020569031595942;
+// ζ(0), ζ(−1), ζ(−3), … over the factorials that go with them, by power of ln z.
+const LI2 = [[2, -1 / 4], [3, -1 / 72], [5, 1 / 14400], [7, -1 / 1270080], [9, 1 / 87091200], [11, -1 / 5269017600], [13, 691 / 32760 / 6227020800]];
+const LI3 = [[3, -1 / 12], [4, -1 / 288], [6, 1 / 86400], [8, -1 / 10160640], [10, 1 / 870912000], [12, -1 / 63228211200]];
+function li(order, z) {
+  if (z < 0.5) {
+    let out = 0;
+    for (let k = 1, power = z; power > 1e-18 * z && k < 80; k++, power *= z) out += power / (order === 2 ? k * k : k * k * k);
+    return out;
+  }
+  const u = Math.log(z);
+  if (u === 0) return order === 2 ? ZETA2 : ZETA3;
+  let tail = 0;
+  for (const [k, c] of order === 2 ? LI2 : LI3) tail += c * u ** k;
+  return order === 2 ? ZETA2 + u * (1 - Math.log(-u)) + tail : ZETA3 + ZETA2 * u + ((u * u) / 2) * (1.5 - Math.log(-u)) + tail;
+}
+function flown(flight) {
+  if (!(flight >= 0)) throw new RangeError(`flight must not be negative, got ${flight}`);
+}
+class Trap {
+  constructor({ atoms, axial, radial, a = 0, m = 1, hbar = 1 }) {
+    positive({ atoms, axial, radial, m, hbar });
+    if (!(a >= 0)) throw new RangeError(`a must not be negative, got ${a}`);
+    const omega = Math.cbrt(axial * radial * radial);
+    Object.assign(this, { atoms, axial, radial, a, m, hbar, omega, length: Math.sqrt(hbar / (m * omega)), kTc: hbar * omega * Math.cbrt(atoms / ZETA3) });
+    this.eta = this.chemical(1) / this.kTc;
+  }
+  /** The Thomas–Fermi chemical potential with this share of the atoms condensed. */
+  chemical(share) {
+    return 0.5 * this.hbar * this.omega * ((15 * share * this.atoms * this.a) / this.length) ** 0.4;
+  }
+  fraction(t) {
+    positive({ t });
+    if (t >= 1) return 0;
+    const k = (ZETA2 / ZETA3) * this.eta * t * t;
+    const most = 1 - t ** 3;
+    return k > 0 ? bisect((f) => f + k * f ** 0.4 - most, 0, most) : most;
+  }
+  fugacity(t) {
+    positive({ t });
+    return t <= 1 ? 1 : bisect((z) => li(3, z) - ZETA3 / t ** 3, 0, 1);
+  }
+  /** How many times the condensate has grown along the axis and across it, after Castin and Dum. */
+  scales(flight) {
+    flown(flight);
+    const [wa, wr] = [this.axial, this.radial];
+    if (this.a === 0) return [Math.hypot(1, wa * flight), Math.hypot(1, wr * flight)];
+    const n = Math.max(1, Math.ceil(50 * Math.max(wa, wr) * flight));
+    const h = flight / n;
+    const pull = (p, q) => {
+      const volume = p * q * q;
+      return [(wa * wa) / (p * volume), (wr * wr) / (q * volume)];
+    };
+    let [p, q, u, v] = [1, 1, 0, 0];
+    for (let i = 0; i < n; i++) {
+      const [a1, b1] = pull(p, q);
+      const [a2, b2] = pull(p + (h / 2) * u, q + (h / 2) * v);
+      const [a3, b3] = pull(p + (h / 2) * u + ((h * h) / 4) * a1, q + (h / 2) * v + ((h * h) / 4) * b1);
+      const [a4, b4] = pull(p + h * u + ((h * h) / 2) * a2, q + h * v + ((h * h) / 2) * b2);
+      p += h * u + ((h * h) / 6) * (a1 + a2 + a3);
+      u += (h / 6) * (a1 + 2 * a2 + 2 * a3 + a4);
+      q += h * v + ((h * h) / 6) * (b1 + b2 + b3);
+      v += (h / 6) * (b1 + 2 * b2 + 2 * b3 + b4);
+    }
+    return [p, q];
+  }
+  cloud(t, flight = 0) {
+    positive({ t });
+    flown(flight);
+    const speed = Math.sqrt((t * this.kTc) / this.m);
+    return [this.axial, this.radial].map((w) => (speed / w) * Math.hypot(1, w * flight));
+  }
+  core(t, flight = 0) {
+    const share = this.fraction(t);
+    const [p, q] = this.scales(flight);
+    if (this.a === 0) {
+      const rest = (w) => Math.sqrt(this.hbar / (2 * this.m * w));
+      return [rest(this.axial) * p, rest(this.radial) * q];
+    }
+    const speed = Math.sqrt((2 * this.chemical(share)) / this.m);
+    return [(speed / this.axial) * p, (speed / this.radial) * q];
+  }
+  column(x, y, { t, flight = 0 }) {
+    const [share, z] = [this.fraction(t), this.fugacity(t)];
+    const [sa, sr] = this.cloud(t, flight);
+    const over = (f) => {
+      const out = new Float64Array(x.length * y.length);
+      for (let i = 0, q = 0; i < x.length; i++) for (let j = 0; j < y.length; j++) out[q++] = f(x[i], y[j]);
+      return out;
+    };
+    const level = ((1 - share) * this.atoms) / (2 * PI * sa * sr * li(3, z));
+    const thermal = over((u, v) => level * li(2, z * Math.exp(-((u / sa) ** 2 + (v / sr) ** 2) / 2)));
+    if (share === 0) return { thermal, core: new Float64Array(thermal.length) };
+    const [ra, rr] = this.core(t, flight);
+    const r2 = (u, v) => (u / ra) ** 2 + (v / rr) ** 2;
+    const most = (share * this.atoms) / (2 * PI * ra * rr);
+    const core = over(this.a === 0 ? (u, v) => most * Math.exp(-r2(u, v) / 2) : (u, v) => 5 * most * Math.max(1 - r2(u, v), 0) ** 1.5);
+    return { thermal, core };
+  }
+}
+export const condensate = Object.freeze({
+  trap: (opts) => new Trap(opts),
+  polylog(order, z) {
+    if (order !== 2 && order !== 3) throw new RangeError(`order must be 2 or 3, got ${order}`);
+    return mapX(z, (v) => {
+      if (!(v >= 0 && v <= 1)) throw new RangeError(`z must lie in [0, 1], got ${v}`);
+      return li(order, v);
+    });
+  },
+});
+
+// --- teleportation ----------------------------------------------------------------------------------------------------------------
+// What each of Alice's four answers has done to Bob's arrow: nothing, or half a turn about z, x or y.
+const TURNS = [[1, 1, 1], [-1, -1, 1], [1, -1, -1], [-1, 1, -1]];
+function arrowOf(v) {
+  if (v.length !== 3 || !(v[0] ** 2 + v[1] ** 2 + v[2] ** 2 <= 1 + 1e-9)) throw new RangeError("a state is an arrow of three numbers, no longer than 1");
+  return v;
+}
+export const teleport = Object.freeze({
+  arrows(v, { quality = 1 } = {}) {
+    share({ quality });
+    arrowOf(v);
+    return TURNS.map((turn) => turn.map((s, i) => quality * s * v[i]));
+  },
+  fix(v, answer) {
+    if (!TURNS[answer]) throw new RangeError(`answer must be 0, 1, 2 or 3, got ${answer}`);
+    return TURNS[answer].map((s, i) => s * arrowOf(v)[i]);
+  },
+  fidelity(quality = 1) {
+    share({ quality });
+    return (1 + quality) / 2;
+  },
 });
 
 export const version = "0.1.0";

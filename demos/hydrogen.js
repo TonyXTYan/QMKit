@@ -16,6 +16,8 @@ const nanometres = (atom) => units.hc / (Math.abs(atom.turn) * units.energy);
 export default define({
   name: "hydrogen",
   title: "Hydrogen",
+  line: "In a mix of two states the electron's cloud swings from side to side.",
+  thumb: { from: 0, to: 1, fade: 0 },
   params: {
     first: choice("One state", NAMES, "2p0"),
     second: choice("Plus another", [["none", "None"], ...NAMES], "3d0"),

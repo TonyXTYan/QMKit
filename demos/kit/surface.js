@@ -3,6 +3,9 @@
 
 import { GLSL_COLOUR } from "./colour.js";
 
+/** Linear light of what has no phase, where it stands beside what has one. */
+export const GREY = [0.44, 0.45, 0.5];
+
 // ψ is a two-channel half-float texture: every WebGL2 device can read one, and none needs an extension to do it.
 // Catmull-Rom through 16 texels keeps the phase smooth at a few points per wavelength.
 const GLSL_FIELD = `#version 300 es
@@ -32,13 +35,14 @@ uniform vec4 extent;   // x min, y min, x size, y size
 uniform vec2 cells;    // grid points along x and y
 uniform float relief;
 uniform float sign_;   // 1 where the field is real and its sign goes below the floor, 0 where height is |ψ|
+uniform float part;    // 1 where the field is a height and the share of it that has a phase
 in vec2 corner;
 out vec2 at;
 void main() {
   at = corner;
   // The texture's rows are x and its columns y.
   vec2 z = sampleField(vec2(corner.y * cells.y, corner.x * cells.x));
-  float height = relief * mix(length(z), z.x, sign_);
+  float height = relief * mix(length(z), z.x, max(sign_, part));
   gl_Position = view * vec4(extent.xy + corner * extent.zw, height, 1.0);
 }`;
 
@@ -51,17 +55,19 @@ uniform float relief;
 uniform float gain;
 uniform float cut;     // nothing is drawn past this x
 uniform float sign_;
+uniform float part;
+uniform vec2 hue;      // the phase of that share
 uniform float lines;   // floor lines are this far apart
 uniform vec3 paper;    // the background from 0 (black) to 1 (white), then how strong colours and shadows are on it
 in vec2 at;
 out vec4 colour;
 vec2 field_(vec2 p) { return sampleField(vec2(p.y * cells.y, p.x * cells.x)); }
-float tall(vec2 z) { return mix(length(z), z.x, sign_); }
+float tall(vec2 z) { return mix(length(z), z.x, max(sign_, part)); }
 void main() {
   vec2 world = extent.xy + at * extent.zw;
   if (world.x > cut) discard;
   vec2 z = field_(at);
-  float size = length(z);
+  float size = mix(length(z), abs(z.x), part);
   vec2 d = 1.0 / cells;
   vec2 slope = relief * vec2(tall(field_(at + vec2(d.x, 0.0))) - tall(field_(at - vec2(d.x, 0.0))),
                              tall(field_(at + vec2(0.0, d.y))) - tall(field_(at - vec2(0.0, d.y)))) / (2.0 * d * extent.zw);
@@ -74,7 +80,8 @@ void main() {
   // Floor lines one pixel wide at any distance.
   vec2 g = abs(fract(world / lines + 0.5) - 0.5) * lines / fwidth(world);
   float line = mix(0.022, -0.16, paper.x) * (1.0 - min(min(g.x, g.y), 1.0));
-  vec3 wave = phaseColour(z) * lit * paper.y + 0.45 * shine;
+  vec3 tone = part > 0.5 ? mix(vec3(${GREY.map((v) => v.toFixed(2)).join(", ")}), phaseColour(hue), clamp(z.y, 0.0, 1.0)) : phaseColour(z);
+  vec3 wave = tone * lit * paper.y + 0.45 * shine;
   colour = vec4(encode(mix(vec3(paper.x + line), wave, glow)), 1.0);
 }`;
 
@@ -197,14 +204,40 @@ export function fit(points, { yaw, pitch, aspect, margin = 0.94 }) {
 /** Glass that carries light of its own, as a coil with a current does, is brighter. */
 export const glass = (look, light) => [look.glass[0] + light / 4, look.glass[1] + light / 4, look.glass[2]];
 
+/**
+ * A body of revolution as triangles and lines: `lathe` is its outline, [[radius, height], …] from the bottom up, and it stands at
+ * `at`. `lean` tips it over the edge of its foot, from 0 upright to π/2 lying down, in the direction `toward`.
+ */
+export function turnedBody({ lathe, at: [x, y], lean = 0, toward = 0, sides = 14, rings = [] }) {
+  const foot = lathe[0][0];
+  const [c, s, ct, st] = [Math.cos(lean), Math.sin(lean), Math.cos(toward), Math.sin(toward)];
+  const place = (r, h, k) => {
+    const a = (2 * Math.PI * k) / sides;
+    const [u, v] = [r * Math.cos(a) - foot, r * Math.sin(a)];
+    const along = foot + u * c + h * s;
+    return [x + along * ct - v * st, y + along * st + v * ct, Math.max(h * c - u * s, 0)];
+  };
+  const faces = [];
+  const rims = [];
+  for (let i = 0; i + 1 < lathe.length; i++) {
+    for (let k = 0; k < sides; k++) {
+      const [p, q, r, t] = [place(...lathe[i], k), place(...lathe[i], k + 1), place(...lathe[i + 1], k + 1), place(...lathe[i + 1], k)];
+      faces.push(...p, ...q, ...r, ...p, ...r, ...t);
+    }
+  }
+  for (const i of rings) for (let k = 0; k < sides; k++) rims.push(...place(...lathe[i], k), ...place(...lathe[i], k + 1));
+  return { faces, rims };
+}
+
 // --- the surface --------------------------------------------------------------------------------------------------------------
 export class Surface {
   /**
    * `mesh` is the number of quads along x and y; `cut` hides the field past that x; floor lines are `lines` apart. A `signed`
-   * field is real, and rises above the floor where it is positive and sinks below it where it is negative.
+   * field is real, and rises above the floor where it is positive and sinks below it where it is negative. In a `part` one the first number is
+   * a height and the second the share of it that is one wave, with the phase `hue` given to draw(); the rest is grey.
    */
-  constructor(gl, { mesh = MESH, cut = 1e9, lines = 10, signed = false } = {}) {
-    Object.assign(this, { gl, lines, signed });
+  constructor(gl, { mesh = MESH, cut = 1e9, lines = 10, signed = false, part = false } = {}) {
+    Object.assign(this, { gl, lines, signed, part });
     this.cut = cut;
     this.surface = program(gl, SURFACE_VERTEX, SURFACE_FRAGMENT, "corner");
     this.solid = program(gl, SOLID_VERTEX, SOLID_FRAGMENT, "position");
@@ -236,13 +269,25 @@ export class Surface {
     this.grid = grid;
     upload(this.gl, this.texture, grid.ny, grid.nx, data);
   }
-  /** Prisms `{ outline: [[x, y], …], height, light = 0.1 }` with convex outlines: glass walls with bright edges. */
+  /**
+   * Prisms `{ outline: [[x, y], …], height, light = 0.1 }` with convex outlines: glass walls with bright edges. Or bodies of
+   * revolution, as turnedBody takes them. Those that stay as they were keep their buffers.
+   */
   setSolids(prisms) {
     const { gl } = this;
-    for (const s of this.solids) for (const b of [s.faces, s.rims]) gl.deleteBuffer(b);
-    this.solids = prisms.map(({ outline, height, light = 0.1 }) => {
-      const faces = [];
-      const rims = [];
+    const old = new Map(this.solids.map((s) => [s.key, s]));
+    this.solids = prisms.map((it) => {
+      const key = JSON.stringify(it);
+      const same = old.get(key);
+      old.delete(key);
+      return same ?? { key, ...this.#solid(it) };
+    });
+    for (const s of old.values()) for (const b of [s.faces, s.rims]) gl.deleteBuffer(b);
+  }
+  #solid({ outline, height, light = 0.1, ...body }) {
+    const { gl } = this;
+    const { faces, rims } = body.lathe ? turnedBody(body) : { faces: [], rims: [] };
+    if (outline) {
       const n = outline.length;
       outline.forEach(([x0, y0], i) => {
         const [x1, y1] = outline[(i + 1) % n];
@@ -251,11 +296,11 @@ export class Surface {
         rims.push(x0, y0, height, x1, y1, height, x0, y0, 0, x1, y1, 0);
         if (n <= 8) rims.push(x0, y0, 0, x0, y0, height);
       });
-      return {
-        light, faces: buffer(gl, new Float32Array(faces)), faceCount: faces.length / 3,
-        rims: buffer(gl, new Float32Array(rims)), rimCount: rims.length / 3,
-      };
-    });
+    }
+    return {
+      light, faces: buffer(gl, new Float32Array(faces)), faceCount: faces.length / 3,
+      rims: buffer(gl, new Float32Array(rims)), rimCount: rims.length / 3,
+    };
   }
   /** The upright detector screen at x, from y0 to y1 and up to `height`. */
   setScreen(x, y0, y1, height) {
@@ -288,7 +333,7 @@ export class Surface {
     gl.uniform1i(solid.at("round_"), round);
     gl.drawArrays(mode, 0, count);
   }
-  draw({ width, height, view, relief, gain = 2.2, dotSize = 3, look = looks.dark }) {
+  draw({ width, height, view, relief, gain = 2.2, dotSize = 3, hue = 0, look = looks.dark }) {
     const { gl, grid, surface, solid } = this;
     gl.viewport(0, 0, width, height);
     gl.clearColor(look.paper, look.paper, look.paper, 1);
@@ -310,6 +355,8 @@ export class Surface {
     gl.uniform1f(surface.at("gain"), gain * look.gain);
     gl.uniform1f(surface.at("cut"), this.cut);
     gl.uniform1f(surface.at("sign_"), this.signed ? 1 : 0);
+    gl.uniform1f(surface.at("part"), this.part ? 1 : 0);
+    gl.uniform2f(surface.at("hue"), Math.cos(hue), Math.sin(hue));
     gl.uniform1f(surface.at("lines"), this.lines);
     gl.uniform3f(surface.at("paper"), look.paper, look.strength, look.shadow);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.corners);

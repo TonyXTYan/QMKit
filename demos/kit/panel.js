@@ -19,9 +19,9 @@ const follow = (view, show) => {
 };
 
 /** The title and a few sentences, one of which follows what is going on. */
-export function words(view, parent) {
+export function words(view, parent, { heading = "h2" } = {}) {
   const box = make("div", "words", parent);
-  make("h2", "", box, view.demo.title);
+  make(heading, "", box, view.demo.title);
   for (const text of view.demo.words) {
     const p = make("p", "", box, text === STORY ? "" : text);
     if (text === STORY) follow(view, () => put(p, view.caption));
@@ -155,10 +155,10 @@ export function numbers(view, parent) {
   return box;
 }
 
-/** All three side by side. */
-export function panel(view, parent) {
+/** All three side by side. `heading` is the element of the title, "h2" unless told otherwise. */
+export function panel(view, parent, options) {
   const box = make("div", "panel", parent);
-  words(view, box);
+  words(view, box, options);
   controls(view, box);
   numbers(view, box);
   return box;

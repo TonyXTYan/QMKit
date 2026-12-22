@@ -2,7 +2,7 @@
 // JavaScript, for stills. A second or two for each, and the same picture as on the screen.
 
 import { phaseColour } from "./colour.js";
-import { camera, glass, looks, MESH, project } from "./surface.js";
+import { camera, glass, GREY, looks, MESH, project, turnedBody } from "./surface.js";
 import { Cloud, GAIN } from "./volume.js";
 
 const encode = (v) => 255 * (v <= 0.0031308 ? 12.92 * Math.max(v, 0) : 1.055 * Math.min(v, 1) ** (1 / 2.4) - 0.055);
@@ -35,12 +35,14 @@ function sampler({ nx, ny }, data) {
 }
 
 /** What Surface.draw draws, into the RGBA bytes `out`. */
-export function softSurface(out, { width, height, view, relief, gain, look = looks.dark, dotSize, grid, data, solids = [], screen = null, dots = null, cut = 1e9, lines = 10, signed = false }) {
+export function softSurface(out, { width, height, view, relief, gain, look = looks.dark, dotSize, grid, data, solids = [], screen = null, dots = null, cut = 1e9, lines = 10, signed = false, part = false, hue = 0 }) {
   const { matrix: m } = view;
   const at = sampler(grid, data);
   const [x0, y0, sx, sy] = [grid.x[0], grid.y[0], grid.nx * grid.dx, grid.ny * grid.dy];
   const field = (p, q) => at(q * grid.ny, p * grid.nx);
-  const tall = (z) => (signed ? z[0] : Math.hypot(z[0], z[1]));
+  const tall = (z) => (signed || part ? z[0] : Math.hypot(z[0], z[1]));
+  const own = phaseColour(Math.cos(hue), Math.sin(hue));
+  const tone = (z) => (part ? own.map((v, k) => mix(GREY[k], v, Math.min(Math.max(z[1], 0), 1))) : phaseColour(z[0], z[1]));
   /** Pixel across, pixel down, 1/w (largest for what is nearest), for a point of the scene. */
   const put = (x, y, z) => {
     const w = m[3] * x + m[7] * y + m[11] * z + m[15];
@@ -100,7 +102,7 @@ export function softSurface(out, { width, height, view, relief, gain, look = loo
       if (!near[pixel]) continue;
       const [p, q] = [place[2 * pixel], place[2 * pixel + 1]];
       const z = field(p, q);
-      const size = Math.hypot(z[0], z[1]);
+      const size = part ? Math.abs(z[0]) : Math.hypot(z[0], z[1]);
       const shown = 1 - Math.exp(-gain * look.gain * size);
       const [x, y] = world(pixel);
       const normal = unit([
@@ -118,7 +120,7 @@ export function softSurface(out, { width, height, view, relief, gain, look = loo
       const reach = [0, 1].map((k) => Math.abs(steps[0][k] - [x, y][k]) + Math.abs(steps[1][k] - [x, y][k]) || 1e-6);
       const g = [x, y].map((v, k) => (Math.abs(v / lines - Math.round(v / lines)) * lines) / reach[k]);
       const line = mix(0.022, -0.16, paper) * (1 - Math.min(g[0], g[1], 1));
-      phaseColour(z[0], z[1]).forEach((hue, k) => (rgb[3 * pixel + k] = encode(mix(paper + line, hue * lit * strength + 0.45 * shine, shown))));
+      tone(z).forEach((v, k) => (rgb[3 * pixel + k] = encode(mix(paper + line, v * lit * strength + 0.45 * shine, shown))));
     }
   }
 
@@ -144,8 +146,15 @@ export function softSurface(out, { width, height, view, relief, gain, look = loo
       }
     }
   };
-  for (const { outline, height: h, light: own = 0.1 } of solids) {
+  for (const { outline, height: h, light: own = 0.1, ...body } of solids) {
     const tint = glass(look, own);
+    if (body.lathe) {
+      const { faces, rims } = turnedBody(body);
+      const point = (a, i) => a.slice(3 * i, 3 * i + 3);
+      for (let i = 0; i < faces.length / 3; i += 3) face([point(faces, i), point(faces, i + 1), point(faces, i + 2)], tint, own);
+      for (let i = 0; i < rims.length / 3; i += 2) edge(point(rims, i), point(rims, i + 1), look.rim, 0.55);
+      continue;
+    }
     const n = outline.length;
     face(outline.map((p) => [...p, h]), tint, own);
     outline.forEach((p, i) => {
@@ -181,20 +190,15 @@ function spread(rgb, out) {
   }
 }
 
-/** What Cloud.draw draws, into the RGBA bytes `out`. */
-export function softCloud(out, { width, height, atom, yaw, pitch, beat, gain = GAIN, look = looks.dark }) {
-  const back = [Math.sin(yaw) * Math.cos(pitch), -Math.cos(yaw) * Math.cos(pitch), Math.sin(pitch)];
-  const right = [Math.cos(yaw), Math.sin(yaw), 0];
-  const up = [-Math.sin(yaw) * Math.sin(pitch), Math.cos(yaw) * Math.sin(pitch), Math.cos(pitch)];
-  const { distance, lens } = Cloud.frame(width / height);
-  const eye = back.map((v) => v * distance);
+/** ψ of one or two hydrogen states, from the tables of an Atom. */
+function fromTables(atom, beat) {
   const [m1, m2] = [atom.states[0][2], atom.states[1]?.[2] ?? 0];
   const [c, s] = [Math.cos(beat), Math.sin(beat)];
   const table = (t, u) => {
     const i = Math.min(Math.floor(u), t.length / 2 - 2);
     return [mix(t[2 * i], t[2 * i + 2], u - i), mix(t[2 * i + 1], t[2 * i + 3], u - i)];
   };
-  const psi = (x, y, z) => {
+  return (x, y, z) => {
     const r = Math.min(Math.hypot(x, y, z), 1);
     const R = table(atom.radial, r * 1023);
     const T = table(atom.polar, (0.5 + (0.5 * z) / Math.max(r, 1e-6)) * 511);
@@ -203,6 +207,30 @@ export function softCloud(out, { width, height, atom, yaw, pitch, beat, gain = G
     const [cu, su] = [Math.cos(m2 * phi), Math.sin(m2 * phi)];
     return [a * Math.cos(m1 * phi) + b * (c * cu - s * su), a * Math.sin(m1 * phi) + b * (c * su + s * cu)];
   };
+}
+/** ψ out of a Fog's block, between its values as a graphics card reads them. */
+function fromBlock(block, n) {
+  const place = (v) => (0.5 + 0.5 * Math.sign(v) * Math.cbrt(v * v)) * (n - 1);
+  const [across, up] = [2 * n, 2 * n * n];
+  return (x, y, z) => {
+    const [u, v, w] = [place(x), place(y), place(z)];
+    const [i, j, k] = [Math.min(Math.floor(u), n - 2), Math.min(Math.floor(v), n - 2), Math.min(Math.floor(w), n - 2)];
+    const [a, b, c] = [u - i, v - j, w - k];
+    const q = 2 * i + across * j + up * k;
+    const row = (p) => (1 - a) * block[p] + a * block[p + 2];
+    const plane = (p) => (1 - b) * row(p) + b * row(p + across);
+    return [(1 - c) * plane(q) + c * plane(q + up), (1 - c) * plane(q + 1) + c * plane(q + up + 1)];
+  };
+}
+
+/** What Cloud.draw or Fog.draw draws, into the RGBA bytes `out`. */
+export function softCloud(out, { width, height, atom, block, n, yaw, pitch, beat, gain = GAIN, cut = 0, look = looks.dark }) {
+  const back = [Math.sin(yaw) * Math.cos(pitch), -Math.cos(yaw) * Math.cos(pitch), Math.sin(pitch)];
+  const right = [Math.cos(yaw), Math.sin(yaw), 0];
+  const up = [-Math.sin(yaw) * Math.sin(pitch), Math.cos(yaw) * Math.sin(pitch), Math.cos(pitch)];
+  const { distance, lens } = Cloud.frame(width / height);
+  const eye = back.map((v) => v * distance);
+  const psi = block ? fromBlock(block, n) : fromTables(atom, beat);
   const lampward = unit(up.map((v, k) => 0.55 * v + 0.35 * back[k] - 0.75 * right[k])).map((v) => 0.07 * v);
   const { paper, strength } = look;
   const STEPS = 72;
@@ -224,11 +252,11 @@ export function softCloud(out, { width, height, atom, yaw, pitch, beat, gain = G
           const [x, y, z] = [eye[0] + at * ray[0], eye[1] + at * ray[1], eye[2] + at * ray[2]];
           if (x * x + y * y + z * z > 1) continue;
           const [re, im] = psi(x, y, z);
-          const here = re * re + im * im;
+          const here = Math.max(re * re + im * im - cut, 0);
           const shown = 1 - Math.exp(-gain * here * stride);
           if (shown < 0.002) continue;
           const lamp = psi(x + lampward[0], y + lampward[1], z + lampward[2]);
-          const open = 1 - (lamp[0] ** 2 + lamp[1] ** 2) / (here + 0.02);
+          const open = 1 - Math.max(lamp[0] ** 2 + lamp[1] ** 2 - cut, 0) / (here + 0.02);
           const f = clear * shown * strength * Math.min(Math.max(0.62 + 0.55 * open, 0.16), 1.25);
           phaseColour(re, im).forEach((hue, k) => (light[k] += f * hue));
           clear *= 1 - shown;

@@ -8,7 +8,7 @@ const BUNDLE = QMKitBundle;
 const m_js_qmkit_js = (() => {
 // QMKit, Python track's browser half: the 1D teaching toolkit, 2D evolution and the demo gallery's
 // physics (phase space, hydrogen, a driven qubit, a Bell test, a quantum eraser, ghost imaging, paths, two-photon interference,
-// quantum reference frames, a tilted lattice, the quantum Zeno effect) as one zero-dependency ES module.
+// quantum reference frames, a tilted lattice, Grover's search, Shor's algorithm, a trapped-ion gate, the quantum Zeno effect) as one zero-dependency ES module.
 //
 // The API is specified in spec/api.md and the conventions in spec/conventions.md. Names are the Python names in
 // camelCase; module functions and constructors take one options object, methods take positional arguments.
@@ -2104,6 +2104,209 @@ class Optical {
 }
 const lattice = Object.freeze({ optical: (opts) => new Optical(opts) });
 
+// --- Grover's search ------------------------------------------------------------------------------------------------------------
+function countOf(obj, least, most = Infinity) {
+  for (const [k, v] of Object.entries(obj)) {
+    if (!Number.isInteger(v) || v < least || v > most) {
+      throw new RangeError(`${k} must be a whole number ${most === Infinity ? `from ${least}` : `from ${least} to ${most}`}, got ${v}`);
+    }
+  }
+}
+class Search {
+  constructor({ items, marked = 1 }) {
+    countOf({ items }, 1);
+    countOf({ marked }, 1, items);
+    const angle = Math.asin(Math.sqrt(marked / items));
+    // The nearest whole step to the top of the first hump; of two that tie, the earlier.
+    Object.assign(this, { items, marked, angle, best: Math.max(0, Math.ceil(PI / (4 * angle) - 1 - 1e-9)) });
+  }
+  amplitudes(steps) {
+    if (!(steps >= 0)) throw new RangeError(`steps must not be negative, got ${steps}`);
+    const whole = Math.floor(steps);
+    const part = steps - whole;
+    const [c, s] = [Math.cos(this.angle), Math.sin(this.angle)];
+    const a = (2 * whole + 1) * this.angle;
+    // Along the even sum of the other items, and along that of the marked ones.
+    let rest = [Math.cos(a), 0];
+    let marked = C.scale(C.expi(2 * PI * Math.min(part, 0.5)), Math.sin(a));
+    if (part > 0.5) {
+      const along = C.add(C.scale(rest, c), C.scale(marked, s));
+      const turn = C.expi(-2 * PI * (part - 0.5));
+      const go = (v, on) => C.add(C.scale(along, on), C.mul(turn, C.sub(v, C.scale(along, on))));
+      [rest, marked] = [go(rest, c), go(marked, s)];
+    }
+    const each = (v, n) => (n ? { re: v[0] / Math.sqrt(n), im: v[1] / Math.sqrt(n) } : { re: 0, im: 0 });
+    return { marked: each(marked, this.marked), rest: each(rest, this.items - this.marked) };
+  }
+  success(steps) {
+    const { re, im } = this.amplitudes(steps).marked;
+    return this.marked * (re * re + im * im);
+  }
+  classical(looks) {
+    countOf({ looks }, 0);
+    let missed = 1;
+    for (let i = 0; i < looks && missed > 0; i++) missed *= Math.max(this.items - this.marked - i, 0) / (this.items - i);
+    return 1 - missed;
+  }
+}
+const grover = Object.freeze({ search: (opts) => new Search(opts) });
+
+// --- Shor's algorithm -------------------------------------------------------------------------------------------------------------
+const gcd = (a, b) => (b ? gcd(b, a % b) : a);
+const MOST_QUBITS = 26; // products of two readings stay exact in a double
+function power(base, exponent, modulus) {
+  let [out, b] = [1 % modulus, base % modulus];
+  for (let e = exponent; e > 0; e = Math.floor(e / 2)) {
+    if (e % 2) out = (out * b) % modulus;
+    b = (b * b) % modulus;
+  }
+  return out;
+}
+function moduli({ base, modulus }) {
+  countOf({ modulus }, 2, 2 ** (MOST_QUBITS / 2));
+  countOf({ base }, 1);
+}
+class Register {
+  constructor({ period, qubits }) {
+    countOf({ qubits }, 1, MOST_QUBITS);
+    const size = 2 ** qubits;
+    countOf({ period }, 1, size);
+    Object.assign(this, { period, qubits, size });
+  }
+  teeth(offset = 0) {
+    countOf({ offset }, 0, this.period - 1);
+    return Math.ceil((this.size - offset) / this.period);
+  }
+  /** Σ e^{2πi·j·y/size} over so many teeth: its size with a sign, and the phase that goes with it. */
+  #sum(reading, teeth) {
+    const y = (this.period * reading) % this.size;
+    if (y === 0) return [teeth, 0];
+    const turn = (n) => (PI * ((n * y) % (2 * this.size))) / this.size;
+    return [Math.sin(turn(teeth)) / Math.sin(turn(1)), turn(teeth - 1)];
+  }
+  amplitude(reading, { offset = 0, teeth = null } = {}) {
+    countOf({ reading }, 0, this.size - 1);
+    const all = this.teeth(offset);
+    const n = teeth ?? all;
+    countOf({ teeth: n }, 1, all);
+    const [size, phase] = this.#sum(reading, n);
+    const [re, im] = C.scale(C.expi(phase + (2 * PI * ((offset * reading) % this.size)) / this.size), size / Math.sqrt(this.size * n));
+    return { re, im };
+  }
+  probability(reading) {
+    countOf({ reading }, 0, this.size - 1);
+    const few = Math.floor(this.size / this.period);
+    const longer = this.size - few * this.period; // so many offsets have one tooth more
+    return (longer * this.#sum(reading, few + 1)[0] ** 2 + (this.period - longer) * this.#sum(reading, few)[0] ** 2) / this.size ** 2;
+  }
+  probabilities() {
+    return Float64Array.from({ length: this.size }, (_, c) => this.probability(c));
+  }
+}
+const shor = Object.freeze({
+  power({ base, exponent, modulus }) {
+    moduli({ base, modulus });
+    countOf({ exponent }, 0);
+    return power(base, exponent, modulus);
+  },
+  order({ base, modulus }) {
+    moduli({ base, modulus });
+    if (gcd(base, modulus) !== 1) throw new RangeError(`${base} and ${modulus} share a factor, so no power of one is 1 modulo the other`);
+    let r = 1;
+    for (let v = base % modulus; v !== 1; v = (v * (base % modulus)) % modulus) r++;
+    return r;
+  },
+  qubits({ modulus }) {
+    moduli({ base: 1, modulus });
+    let t = 1;
+    while (2 ** t < modulus * modulus) t++;
+    return t;
+  },
+  register: (opts) => new Register(opts),
+  convergents({ reading, qubits, modulus }) {
+    countOf({ qubits }, 1, MOST_QUBITS);
+    moduli({ base: 1, modulus });
+    const size = 2 ** qubits;
+    countOf({ reading }, 0, size - 1);
+    const out = [];
+    let [p0, q0, p1, q1] = [0, 1, 1, 0];
+    for (let [a, b] = [reading, size]; b; ) {
+      const n = Math.floor(a / b);
+      [p0, q0, p1, q1] = [p1, q1, n * p1 + p0, n * q1 + q0];
+      [a, b] = [b, a - n * b];
+      if (q1 >= modulus) break;
+      out.push([p1, q1]);
+    }
+    return out;
+  },
+  period({ reading, qubits, base, modulus }) {
+    moduli({ base, modulus });
+    return shor.convergents({ reading, qubits, modulus }).find(([, q]) => power(base, q, modulus) === 1 % modulus)?.[1] ?? 0;
+  },
+  factors({ base, period, modulus }) {
+    moduli({ base, modulus });
+    countOf({ period }, 0);
+    if (period === 0 || period % 2) return [];
+    const half = power(base, period / 2, modulus);
+    for (const v of [half - 1, half + 1]) {
+      const f = gcd(v, modulus);
+      if (f > 1 && f < modulus) return [Math.min(f, modulus / f), Math.max(f, modulus / f)];
+    }
+    return [];
+  },
+  chance({ base, modulus, qubits = shor.qubits({ modulus }) }) {
+    const register = new Register({ period: shor.order({ base, modulus }), qubits });
+    let sum = 0;
+    for (let reading = 0; reading < register.size; reading++) {
+      const p = register.probability(reading);
+      if (p > 1e-15 && shor.factors({ base, period: shor.period({ reading, qubits, base, modulus }), modulus }).length) sum += p;
+    }
+    return sum;
+  },
+});
+
+// --- two trapped ions and the motion they share --------------------------------------------------------------------------------------
+class Gate {
+  constructor({ coupling, detuning, nbar = 0, heating = 0 }) {
+    positive({ coupling, detuning: Math.abs(detuning) });
+    for (const [k, v] of Object.entries({ nbar, heating })) if (!(v >= 0)) throw new RangeError(`${k} must not be negative, got ${v}`);
+    Object.assign(this, { coupling, detuning, nbar, heating, radius: coupling / Math.abs(detuning), loopTime: (2 * PI) / Math.abs(detuning) });
+  }
+  displacement(t) {
+    const r = -this.coupling / this.detuning;
+    return mapXc(t, (v) => [r * (Math.cos(this.detuning * v) - 1), r * Math.sin(this.detuning * v)]);
+  }
+  phase(t) {
+    return mapX(t, (v) => this.radius ** 2 * (this.detuning * v - Math.sin(this.detuning * v)));
+  }
+  blur(t) {
+    return mapX(t, (v) => {
+      const turn = this.detuning * v;
+      const size = 4 * (this.radius * Math.sin(turn / 2)) ** 2;
+      return size * (this.nbar + 0.5) + 2 * this.heating * this.radius ** 2 * (v - Math.sin(turn) / this.detuning);
+    });
+  }
+  populations(t) {
+    const b = this.blur(t);
+    const even = (3 + Math.exp(-4 * b)) / 8;
+    const swing = (Math.exp(-b) * Math.cos(this.phase(t))) / 2;
+    return { both0: even + swing, odd: (1 - Math.exp(-4 * b)) / 4, both1: even - swing };
+  }
+  fidelity(t) {
+    const b = this.blur(t);
+    return (3 + Math.exp(-4 * b) + 4 * Math.exp(-b) * Math.sin(Math.abs(this.phase(t)))) / 8;
+  }
+}
+const ions = Object.freeze({
+  gate: (opts) => new Gate(opts),
+  design({ coupling, loops = 1 }) {
+    positive({ coupling });
+    positiveInt({ loops });
+    const detuning = 2 * coupling * Math.sqrt(loops);
+    return { detuning, time: (2 * PI * loops) / detuning };
+  },
+});
+
 // --- the quantum Zeno effect ------------------------------------------------------------------------------------------------------
 class Decay {
   constructor({ rate, width, detuning = 0 }) {
@@ -2148,8 +2351,249 @@ const zeno = Object.freeze({
   decay: (opts) => new Decay(opts),
 });
 
+// --- atoms that arrive together or apart ----------------------------------------------------------------------------------------
+const SOURCES = { bosons: 1, fermions: -1, coherent: 0 };
+const hbt = Object.freeze({
+  length({ size, t, m = 1, hbar = 1 }) {
+    positive({ size, t, m, hbar });
+    return (hbar * t) / (m * size);
+  },
+  g2(distance, { length, statistics = "bosons", blur = 0, axes = 1 }) {
+    positive({ length });
+    positiveInt({ axes });
+    if (!(blur >= 0)) throw new RangeError(`blur must not be negative, got ${blur}`);
+    if (!Object.hasOwn(SOURCES, statistics)) throw new RangeError(`statistics must be one of ${Object.keys(SOURCES).join(", ")}, got ${statistics}`);
+    const wide = length ** 2 + 4 * blur ** 2;
+    const top = SOURCES[statistics] * (length / Math.sqrt(wide)) ** axes;
+    return mapX(distance, (d) => 1 + top * Math.exp(-(d * d) / wide));
+  },
+  filling({ density, length, axes = 1 }) {
+    positive({ density, length });
+    positiveInt({ axes });
+    return density * (Math.sqrt(2 * PI) * length) ** axes;
+  },
+});
+
+// --- a spin of any size ---------------------------------------------------------------------------------------------------------
+const MOST_SPIN = 400; // the largest 2j
+function twiceSpin(j) {
+  const n = 2 * j;
+  if (!(Number.isInteger(n) && n >= 0 && n <= MOST_SPIN)) throw new RangeError(`j must be 0, 1/2, 1, … up to ${MOST_SPIN / 2}, got ${j}`);
+  return n;
+}
+function manySpins(n) {
+  if (!(Number.isInteger(n) && n >= 2 && n <= 1000)) throw new RangeError(`n must be a whole number from 2 to 1000, got ${n}`);
+}
+const spin = Object.freeze({
+  rotation({ j, angle }) {
+    const n = twiceSpin(j);
+    const [c, s] = [Math.cos(angle / 2), Math.sin(angle / 2)];
+    let d = Float64Array.of(1);
+    // A spin of k halves is k spins of one half, symmetrised: each step adds one more.
+    for (let k = 1; k <= n; k++) {
+      const up = (i) => Math.sqrt(k - i); // √(j + m), where a parent has this half up
+      const down = (i) => Math.sqrt(i + 1); // √(j − m), where it has it down
+      const next = new Float64Array((k + 1) ** 2);
+      for (let a = 0; a < k; a++) {
+        for (let b = 0; b < k; b++) {
+          const v = d[a * k + b] / k;
+          const at = a * (k + 1) + b;
+          next[at] += c * up(a) * up(b) * v;
+          next[at + k + 1] += s * down(a) * up(b) * v;
+          next[at + 1] -= s * up(a) * down(b) * v;
+          next[at + k + 2] += c * down(a) * down(b) * v;
+        }
+      }
+      d = next;
+    }
+    return d;
+  },
+  kernel(j) {
+    const n = twiceSpin(j);
+    const dot = (a, b) => a.reduce((sum, v, i) => sum + v * b[i], 0);
+    const p = [new Float64Array(n + 1).fill(1 / Math.sqrt(n + 1))];
+    const out = new Float64Array(n + 1).fill(1 / (n + 1));
+    // The polynomials in m that are orthonormal over its values, each made from the one before and cleaned twice.
+    for (let k = 1; k <= n; k++) {
+      let v = p[k - 1].map((x, i) => x * (n / 2 - i));
+      for (let pass = 0; pass < 2; pass++) {
+        for (const q of p) {
+          const along = dot(q, v);
+          v = v.map((x, i) => x - along * q[i]);
+        }
+      }
+      const norm = Math.sqrt(dot(v, v));
+      v = v.map((x) => x / norm);
+      p.push(v);
+      const weight = Math.sqrt((2 * k + 1) / (n + 1));
+      for (let i = 0; i <= n; i++) out[i] += weight * v[i];
+    }
+    return out;
+  },
+  twisted({ n, angle }) {
+    manySpins(n);
+    const [re, im] = [new Float64Array(n + 1), new Float64Array(n + 1)];
+    let size = 2 ** (-n / 2);
+    for (let k = 0; k <= n; k++) {
+      const m = n / 2 - k;
+      re[k] = size * Math.cos(angle * m * m);
+      im[k] = -size * Math.sin(angle * m * m);
+      size *= Math.sqrt((n - k) / (k + 1));
+    }
+    return { re, im };
+  },
+  twist({ n, angle }) {
+    manySpins(n);
+    const a = 1 - Math.cos(2 * angle) ** (n - 2);
+    const b = 4 * Math.sin(angle) * Math.cos(angle) ** (n - 2);
+    const root = Math.hypot(a, b);
+    const q = (n - 1) / 4;
+    const mean = Math.cos(angle) ** (n - 1);
+    const square = mean * mean;
+    // 1 + q(a − root), written so that nothing is lost where the two nearly cancel. For two spins it is 1 − |sin|, which vanishes along with the mean.
+    const least = n === 2 ? square / (1 + Math.abs(Math.sin(angle))) : a + root > 0 ? 1 - (q * b * b) / (a + root) : 1;
+    return { mean, least, most: 1 + q * (a + root), tilt: root > 0 ? Math.atan2(b, a) / 2 : PI / 4, wineland: square > 0 ? least / square : Infinity };
+  },
+});
+
+// --- a condensate -----------------------------------------------------------------------------------------------------------------
+const ZETA2 = PI ** 2 / 6;
+const ZETA3 = 1.2020569031595942;
+// ζ(0), ζ(−1), ζ(−3), … over the factorials that go with them, by power of ln z.
+const LI2 = [[2, -1 / 4], [3, -1 / 72], [5, 1 / 14400], [7, -1 / 1270080], [9, 1 / 87091200], [11, -1 / 5269017600], [13, 691 / 32760 / 6227020800]];
+const LI3 = [[3, -1 / 12], [4, -1 / 288], [6, 1 / 86400], [8, -1 / 10160640], [10, 1 / 870912000], [12, -1 / 63228211200]];
+function li(order, z) {
+  if (z < 0.5) {
+    let out = 0;
+    for (let k = 1, power = z; power > 1e-18 * z && k < 80; k++, power *= z) out += power / (order === 2 ? k * k : k * k * k);
+    return out;
+  }
+  const u = Math.log(z);
+  if (u === 0) return order === 2 ? ZETA2 : ZETA3;
+  let tail = 0;
+  for (const [k, c] of order === 2 ? LI2 : LI3) tail += c * u ** k;
+  return order === 2 ? ZETA2 + u * (1 - Math.log(-u)) + tail : ZETA3 + ZETA2 * u + ((u * u) / 2) * (1.5 - Math.log(-u)) + tail;
+}
+function flown(flight) {
+  if (!(flight >= 0)) throw new RangeError(`flight must not be negative, got ${flight}`);
+}
+class Trap {
+  constructor({ atoms, axial, radial, a = 0, m = 1, hbar = 1 }) {
+    positive({ atoms, axial, radial, m, hbar });
+    if (!(a >= 0)) throw new RangeError(`a must not be negative, got ${a}`);
+    const omega = Math.cbrt(axial * radial * radial);
+    Object.assign(this, { atoms, axial, radial, a, m, hbar, omega, length: Math.sqrt(hbar / (m * omega)), kTc: hbar * omega * Math.cbrt(atoms / ZETA3) });
+    this.eta = this.chemical(1) / this.kTc;
+  }
+  /** The Thomas–Fermi chemical potential with this share of the atoms condensed. */
+  chemical(share) {
+    return 0.5 * this.hbar * this.omega * ((15 * share * this.atoms * this.a) / this.length) ** 0.4;
+  }
+  fraction(t) {
+    positive({ t });
+    if (t >= 1) return 0;
+    const k = (ZETA2 / ZETA3) * this.eta * t * t;
+    const most = 1 - t ** 3;
+    return k > 0 ? bisect((f) => f + k * f ** 0.4 - most, 0, most) : most;
+  }
+  fugacity(t) {
+    positive({ t });
+    return t <= 1 ? 1 : bisect((z) => li(3, z) - ZETA3 / t ** 3, 0, 1);
+  }
+  /** How many times the condensate has grown along the axis and across it, after Castin and Dum. */
+  scales(flight) {
+    flown(flight);
+    const [wa, wr] = [this.axial, this.radial];
+    if (this.a === 0) return [Math.hypot(1, wa * flight), Math.hypot(1, wr * flight)];
+    const n = Math.max(1, Math.ceil(50 * Math.max(wa, wr) * flight));
+    const h = flight / n;
+    const pull = (p, q) => {
+      const volume = p * q * q;
+      return [(wa * wa) / (p * volume), (wr * wr) / (q * volume)];
+    };
+    let [p, q, u, v] = [1, 1, 0, 0];
+    for (let i = 0; i < n; i++) {
+      const [a1, b1] = pull(p, q);
+      const [a2, b2] = pull(p + (h / 2) * u, q + (h / 2) * v);
+      const [a3, b3] = pull(p + (h / 2) * u + ((h * h) / 4) * a1, q + (h / 2) * v + ((h * h) / 4) * b1);
+      const [a4, b4] = pull(p + h * u + ((h * h) / 2) * a2, q + h * v + ((h * h) / 2) * b2);
+      p += h * u + ((h * h) / 6) * (a1 + a2 + a3);
+      u += (h / 6) * (a1 + 2 * a2 + 2 * a3 + a4);
+      q += h * v + ((h * h) / 6) * (b1 + b2 + b3);
+      v += (h / 6) * (b1 + 2 * b2 + 2 * b3 + b4);
+    }
+    return [p, q];
+  }
+  cloud(t, flight = 0) {
+    positive({ t });
+    flown(flight);
+    const speed = Math.sqrt((t * this.kTc) / this.m);
+    return [this.axial, this.radial].map((w) => (speed / w) * Math.hypot(1, w * flight));
+  }
+  core(t, flight = 0) {
+    const share = this.fraction(t);
+    const [p, q] = this.scales(flight);
+    if (this.a === 0) {
+      const rest = (w) => Math.sqrt(this.hbar / (2 * this.m * w));
+      return [rest(this.axial) * p, rest(this.radial) * q];
+    }
+    const speed = Math.sqrt((2 * this.chemical(share)) / this.m);
+    return [(speed / this.axial) * p, (speed / this.radial) * q];
+  }
+  column(x, y, { t, flight = 0 }) {
+    const [share, z] = [this.fraction(t), this.fugacity(t)];
+    const [sa, sr] = this.cloud(t, flight);
+    const over = (f) => {
+      const out = new Float64Array(x.length * y.length);
+      for (let i = 0, q = 0; i < x.length; i++) for (let j = 0; j < y.length; j++) out[q++] = f(x[i], y[j]);
+      return out;
+    };
+    const level = ((1 - share) * this.atoms) / (2 * PI * sa * sr * li(3, z));
+    const thermal = over((u, v) => level * li(2, z * Math.exp(-((u / sa) ** 2 + (v / sr) ** 2) / 2)));
+    if (share === 0) return { thermal, core: new Float64Array(thermal.length) };
+    const [ra, rr] = this.core(t, flight);
+    const r2 = (u, v) => (u / ra) ** 2 + (v / rr) ** 2;
+    const most = (share * this.atoms) / (2 * PI * ra * rr);
+    const core = over(this.a === 0 ? (u, v) => most * Math.exp(-r2(u, v) / 2) : (u, v) => 5 * most * Math.max(1 - r2(u, v), 0) ** 1.5);
+    return { thermal, core };
+  }
+}
+const condensate = Object.freeze({
+  trap: (opts) => new Trap(opts),
+  polylog(order, z) {
+    if (order !== 2 && order !== 3) throw new RangeError(`order must be 2 or 3, got ${order}`);
+    return mapX(z, (v) => {
+      if (!(v >= 0 && v <= 1)) throw new RangeError(`z must lie in [0, 1], got ${v}`);
+      return li(order, v);
+    });
+  },
+});
+
+// --- teleportation ----------------------------------------------------------------------------------------------------------------
+// What each of Alice's four answers has done to Bob's arrow: nothing, or half a turn about z, x or y.
+const TURNS = [[1, 1, 1], [-1, -1, 1], [1, -1, -1], [-1, 1, -1]];
+function arrowOf(v) {
+  if (v.length !== 3 || !(v[0] ** 2 + v[1] ** 2 + v[2] ** 2 <= 1 + 1e-9)) throw new RangeError("a state is an arrow of three numbers, no longer than 1");
+  return v;
+}
+const teleport = Object.freeze({
+  arrows(v, { quality = 1 } = {}) {
+    share({ quality });
+    arrowOf(v);
+    return TURNS.map((turn) => turn.map((s, i) => quality * s * v[i]));
+  },
+  fix(v, answer) {
+    if (!TURNS[answer]) throw new RangeError(`answer must be 0, 1, 2 or 3, got ${answer}`);
+    return TURNS[answer].map((s, i) => s * arrowOf(v)[i]);
+  },
+  fidelity(quality = 1) {
+    share({ quality });
+    return (1 + quality) / 2;
+  },
+});
+
 const version = "0.1.0";
-return { fft, units, Grid, Grid2D, wells, scatter, packets, fourier, superpose, solve1d, evolve1d, evolve2d, phaseSpace, hydrogen, qubit, bell, eraser, ghost, paths, hom, frames, lattice, zeno, version };
+return { fft, units, Grid, Grid2D, wells, scatter, packets, fourier, superpose, solve1d, evolve1d, evolve2d, phaseSpace, hydrogen, qubit, bell, eraser, ghost, paths, hom, frames, lattice, grover, shor, ions, zeno, hbt, spin, condensate, teleport, version };
 })();
 
 // demos/kit/draw.js
@@ -2500,7 +2944,7 @@ function define(demo) {
   for (const [name, p] of Object.entries(demo.params)) {
     if (settleOne(demo, name, p.value) !== p.value) throw new TypeError(`demo ${demo.name}: ${name} cannot start at ${p.value}`);
   }
-  return Object.freeze({ still: 0, readings: () => ({}), tell: () => ({}), presets: {}, buttons: [], words: [STORY], notes: [], ...demo });
+  return Object.freeze({ line: "", thumb: {}, still: 0, readings: () => ({}), tell: () => ({}), presets: {}, buttons: [], words: [STORY], notes: [], ...demo });
 }
 
 function settleOne(demo, name, given) {
@@ -2589,6 +3033,9 @@ const m_demos_kit_surface_js = (() => {
 
 const { GLSL_COLOUR } = m_demos_kit_colour_js;
 
+/** Linear light of what has no phase, where it stands beside what has one. */
+const GREY = [0.44, 0.45, 0.5];
+
 // ψ is a two-channel half-float texture: every WebGL2 device can read one, and none needs an extension to do it.
 // Catmull-Rom through 16 texels keeps the phase smooth at a few points per wavelength.
 const GLSL_FIELD = `#version 300 es
@@ -2618,13 +3065,14 @@ uniform vec4 extent;   // x min, y min, x size, y size
 uniform vec2 cells;    // grid points along x and y
 uniform float relief;
 uniform float sign_;   // 1 where the field is real and its sign goes below the floor, 0 where height is |ψ|
+uniform float part;    // 1 where the field is a height and the share of it that has a phase
 in vec2 corner;
 out vec2 at;
 void main() {
   at = corner;
   // The texture's rows are x and its columns y.
   vec2 z = sampleField(vec2(corner.y * cells.y, corner.x * cells.x));
-  float height = relief * mix(length(z), z.x, sign_);
+  float height = relief * mix(length(z), z.x, max(sign_, part));
   gl_Position = view * vec4(extent.xy + corner * extent.zw, height, 1.0);
 }`;
 
@@ -2637,17 +3085,19 @@ uniform float relief;
 uniform float gain;
 uniform float cut;     // nothing is drawn past this x
 uniform float sign_;
+uniform float part;
+uniform vec2 hue;      // the phase of that share
 uniform float lines;   // floor lines are this far apart
 uniform vec3 paper;    // the background from 0 (black) to 1 (white), then how strong colours and shadows are on it
 in vec2 at;
 out vec4 colour;
 vec2 field_(vec2 p) { return sampleField(vec2(p.y * cells.y, p.x * cells.x)); }
-float tall(vec2 z) { return mix(length(z), z.x, sign_); }
+float tall(vec2 z) { return mix(length(z), z.x, max(sign_, part)); }
 void main() {
   vec2 world = extent.xy + at * extent.zw;
   if (world.x > cut) discard;
   vec2 z = field_(at);
-  float size = length(z);
+  float size = mix(length(z), abs(z.x), part);
   vec2 d = 1.0 / cells;
   vec2 slope = relief * vec2(tall(field_(at + vec2(d.x, 0.0))) - tall(field_(at - vec2(d.x, 0.0))),
                              tall(field_(at + vec2(0.0, d.y))) - tall(field_(at - vec2(0.0, d.y)))) / (2.0 * d * extent.zw);
@@ -2660,7 +3110,8 @@ void main() {
   // Floor lines one pixel wide at any distance.
   vec2 g = abs(fract(world / lines + 0.5) - 0.5) * lines / fwidth(world);
   float line = mix(0.022, -0.16, paper.x) * (1.0 - min(min(g.x, g.y), 1.0));
-  vec3 wave = phaseColour(z) * lit * paper.y + 0.45 * shine;
+  vec3 tone = part > 0.5 ? mix(vec3(${GREY.map((v) => v.toFixed(2)).join(", ")}), phaseColour(hue), clamp(z.y, 0.0, 1.0)) : phaseColour(z);
+  vec3 wave = tone * lit * paper.y + 0.45 * shine;
   colour = vec4(encode(mix(vec3(paper.x + line), wave, glow)), 1.0);
 }`;
 
@@ -2783,14 +3234,40 @@ function fit(points, { yaw, pitch, aspect, margin = 0.94 }) {
 /** Glass that carries light of its own, as a coil with a current does, is brighter. */
 const glass = (look, light) => [look.glass[0] + light / 4, look.glass[1] + light / 4, look.glass[2]];
 
+/**
+ * A body of revolution as triangles and lines: `lathe` is its outline, [[radius, height], …] from the bottom up, and it stands at
+ * `at`. `lean` tips it over the edge of its foot, from 0 upright to π/2 lying down, in the direction `toward`.
+ */
+function turnedBody({ lathe, at: [x, y], lean = 0, toward = 0, sides = 14, rings = [] }) {
+  const foot = lathe[0][0];
+  const [c, s, ct, st] = [Math.cos(lean), Math.sin(lean), Math.cos(toward), Math.sin(toward)];
+  const place = (r, h, k) => {
+    const a = (2 * Math.PI * k) / sides;
+    const [u, v] = [r * Math.cos(a) - foot, r * Math.sin(a)];
+    const along = foot + u * c + h * s;
+    return [x + along * ct - v * st, y + along * st + v * ct, Math.max(h * c - u * s, 0)];
+  };
+  const faces = [];
+  const rims = [];
+  for (let i = 0; i + 1 < lathe.length; i++) {
+    for (let k = 0; k < sides; k++) {
+      const [p, q, r, t] = [place(...lathe[i], k), place(...lathe[i], k + 1), place(...lathe[i + 1], k + 1), place(...lathe[i + 1], k)];
+      faces.push(...p, ...q, ...r, ...p, ...r, ...t);
+    }
+  }
+  for (const i of rings) for (let k = 0; k < sides; k++) rims.push(...place(...lathe[i], k), ...place(...lathe[i], k + 1));
+  return { faces, rims };
+}
+
 // --- the surface --------------------------------------------------------------------------------------------------------------
 class Surface {
   /**
    * `mesh` is the number of quads along x and y; `cut` hides the field past that x; floor lines are `lines` apart. A `signed`
-   * field is real, and rises above the floor where it is positive and sinks below it where it is negative.
+   * field is real, and rises above the floor where it is positive and sinks below it where it is negative. In a `part` one the first number is
+   * a height and the second the share of it that is one wave, with the phase `hue` given to draw(); the rest is grey.
    */
-  constructor(gl, { mesh = MESH, cut = 1e9, lines = 10, signed = false } = {}) {
-    Object.assign(this, { gl, lines, signed });
+  constructor(gl, { mesh = MESH, cut = 1e9, lines = 10, signed = false, part = false } = {}) {
+    Object.assign(this, { gl, lines, signed, part });
     this.cut = cut;
     this.surface = program(gl, SURFACE_VERTEX, SURFACE_FRAGMENT, "corner");
     this.solid = program(gl, SOLID_VERTEX, SOLID_FRAGMENT, "position");
@@ -2822,13 +3299,25 @@ class Surface {
     this.grid = grid;
     upload(this.gl, this.texture, grid.ny, grid.nx, data);
   }
-  /** Prisms `{ outline: [[x, y], …], height, light = 0.1 }` with convex outlines: glass walls with bright edges. */
+  /**
+   * Prisms `{ outline: [[x, y], …], height, light = 0.1 }` with convex outlines: glass walls with bright edges. Or bodies of
+   * revolution, as turnedBody takes them. Those that stay as they were keep their buffers.
+   */
   setSolids(prisms) {
     const { gl } = this;
-    for (const s of this.solids) for (const b of [s.faces, s.rims]) gl.deleteBuffer(b);
-    this.solids = prisms.map(({ outline, height, light = 0.1 }) => {
-      const faces = [];
-      const rims = [];
+    const old = new Map(this.solids.map((s) => [s.key, s]));
+    this.solids = prisms.map((it) => {
+      const key = JSON.stringify(it);
+      const same = old.get(key);
+      old.delete(key);
+      return same ?? { key, ...this.#solid(it) };
+    });
+    for (const s of old.values()) for (const b of [s.faces, s.rims]) gl.deleteBuffer(b);
+  }
+  #solid({ outline, height, light = 0.1, ...body }) {
+    const { gl } = this;
+    const { faces, rims } = body.lathe ? turnedBody(body) : { faces: [], rims: [] };
+    if (outline) {
       const n = outline.length;
       outline.forEach(([x0, y0], i) => {
         const [x1, y1] = outline[(i + 1) % n];
@@ -2837,11 +3326,11 @@ class Surface {
         rims.push(x0, y0, height, x1, y1, height, x0, y0, 0, x1, y1, 0);
         if (n <= 8) rims.push(x0, y0, 0, x0, y0, height);
       });
-      return {
-        light, faces: buffer(gl, new Float32Array(faces)), faceCount: faces.length / 3,
-        rims: buffer(gl, new Float32Array(rims)), rimCount: rims.length / 3,
-      };
-    });
+    }
+    return {
+      light, faces: buffer(gl, new Float32Array(faces)), faceCount: faces.length / 3,
+      rims: buffer(gl, new Float32Array(rims)), rimCount: rims.length / 3,
+    };
   }
   /** The upright detector screen at x, from y0 to y1 and up to `height`. */
   setScreen(x, y0, y1, height) {
@@ -2874,7 +3363,7 @@ class Surface {
     gl.uniform1i(solid.at("round_"), round);
     gl.drawArrays(mode, 0, count);
   }
-  draw({ width, height, view, relief, gain = 2.2, dotSize = 3, look = looks.dark }) {
+  draw({ width, height, view, relief, gain = 2.2, dotSize = 3, hue = 0, look = looks.dark }) {
     const { gl, grid, surface, solid } = this;
     gl.viewport(0, 0, width, height);
     gl.clearColor(look.paper, look.paper, look.paper, 1);
@@ -2896,6 +3385,8 @@ class Surface {
     gl.uniform1f(surface.at("gain"), gain * look.gain);
     gl.uniform1f(surface.at("cut"), this.cut);
     gl.uniform1f(surface.at("sign_"), this.signed ? 1 : 0);
+    gl.uniform1f(surface.at("part"), this.part ? 1 : 0);
+    gl.uniform2f(surface.at("hue"), Math.cos(hue), Math.sin(hue));
     gl.uniform1f(surface.at("lines"), this.lines);
     gl.uniform3f(surface.at("paper"), look.paper, look.strength, look.shadow);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.corners);
@@ -2925,7 +3416,7 @@ class Surface {
     gl.depthMask(true);
   }
 }
-return { program, MESH, buffer, camera, project, looks, fit, glass, Surface };
+return { GREY, program, MESH, buffer, camera, project, looks, fit, glass, turnedBody, Surface };
 })();
 
 // demos/kit/plain.js
@@ -2934,7 +3425,7 @@ const m_demos_kit_plain_js = (() => {
 // surface.js, so what uses them need not care which it has.
 
 const { phaseColour } = m_demos_kit_colour_js;
-const { looks } = m_demos_kit_surface_js;
+const { GREY, looks } = m_demos_kit_surface_js;
 
 // Hue and brightness are looked up rather than computed: a frame has 65,000 points and this runs on the page's own thread.
 const HUES = 1024;
@@ -2951,15 +3442,24 @@ for (let i = 0; i <= LEVELS; i++) {
 }
 const level = (c) => encoded[Math.min(LEVELS, Math.round(c * LEVELS))];
 
-/** Colours `data` (re, im pairs) into the bytes `out`. `size` turns |ψ|² into what brightness follows. */
-function paint(data, out, { gain, size = Math.sqrt, phase = true, look = looks.dark }) {
+/** Colours `data` (re, im pairs) into the bytes `out`. `size` turns |ψ|² into what brightness follows.
+ * With a `hue`, `data` is a height and the share of it that has that phase, as in a `part` surface. */
+function paint(data, out, { gain, size = Math.sqrt, phase = true, hue = null, look = looks.dark }) {
   const turn = HUES / (2 * Math.PI);
   const { paper, strength } = look;
   gain *= look.gain;
   const grey = paper ? [0.03, 0.03, 0.05] : [0.92, 0.94, 1];
+  const own = hue === null ? null : phaseColour(Math.cos(hue), Math.sin(hue));
   for (let i = 0, n = data.length / 2; i < n; i++) {
     const re = data[2 * i];
     const im = data[2 * i + 1];
+    if (own) {
+      const glow = 1 - Math.exp(-gain * Math.abs(re));
+      const share = Math.min(Math.max(im, 0), 1);
+      for (let k = 0; k < 3; k++) out[4 * i + k] = level(paper * (1 - glow) + (GREY[k] * (1 - share) + own[k] * share) * strength * glow);
+      out[4 * i + 3] = 255;
+      continue;
+    }
     const glow = 1 - Math.exp(-gain * size(re * re + im * im));
     if (phase) {
       const h = 3 * ((Math.round(Math.atan2(im, re) * turn) + HUES) % HUES);
@@ -2997,12 +3497,25 @@ function fromAbove([x0, x1, y0, y1], { width, height, yaw, margin = 0.94 }) {
   return [k * c, k * s, k * s, -k * c, width / 2 - k * (c * mx + s * my), height / 2 - k * (s * mx - c * my)];
 }
 
+/** What a body of revolution covers on the floor: a disc, or a strip as long as it is tall once it lies down. */
+function shadow({ lathe, at: [x, y], lean = 0, toward = 0 }) {
+  const wide = Math.max(...lathe.map(([r]) => r));
+  const long = lathe.at(-1)[1] * Math.sin(lean);
+  const [c, s] = [Math.cos(toward), Math.sin(toward)];
+  return Array.from({ length: 24 }, (_, i) => {
+    const a = (2 * Math.PI * (i + 0.5)) / 24;
+    const u = wide * Math.cos(a) + (Math.cos(a) > 0 ? long : 0);
+    const v = wide * Math.sin(a);
+    return [x + u * c - v * s, y + u * s + v * c];
+  });
+}
+
 const rgb = (tint) => tint.map((v) => Math.round(255 * v)).join(" ");
 
 class PlainSurface {
   flat = true;
-  constructor(context, { cut = 1e9, lines = 10 } = {}) {
-    Object.assign(this, { context, cut, lines });
+  constructor(context, { cut = 1e9, lines = 10, part = false } = {}) {
+    Object.assign(this, { context, cut, lines, part });
     this.solids = [];
     this.dots = { xyz: null, count: 0, drawn: 0, layer: null, key: "" };
   }
@@ -3021,19 +3534,20 @@ class PlainSurface {
     if (count < this.dots.count) this.dots.key = ""; // cleared, so start the layer again
     Object.assign(this.dots, { xyz, count });
   }
-  draw({ width, height, yaw, points, gain = 2.2, dotSize = 3, look = looks.dark }) {
+  draw({ width, height, yaw, points, gain = 2.2, dotSize = 3, hue = 0, look = looks.dark }) {
     const { context: c, grid, screen } = this;
     const dark = look.paper === 0;
     c.setTransform(1, 0, 0, 1, 0, 0);
     c.fillStyle = dark ? "#000" : "#fff";
     c.fillRect(0, 0, width, height);
     if (!grid) return;
-    if (this.stale || this.look !== look) {
+    if (this.stale || this.look !== look || this.hue !== hue) {
       this.stale = false;
       this.look = look;
+      this.hue = hue;
       // The field's rows are x and its columns y, so the sheet has y across and x down.
       this.field = sheet(this.field, grid.ny, grid.nx);
-      paint(this.data, this.field.image.data, { gain, look });
+      paint(this.data, this.field.image.data, { gain, hue: this.part ? hue : null, look });
       this.field.context.putImageData(this.field.image, 0, 0);
     }
     const [xs, ys] = [0, 1].map((i) => points.map((p) => p[i]));
@@ -3074,7 +3588,7 @@ class PlainSurface {
       c.strokeStyle = stroke;
       c.stroke();
     };
-    for (const s of this.solids) outline(s.outline, `rgb(${rgb(look.glass)} / ${0.15 + (s.light ?? 0.1)})`, `rgb(${rgb(look.rim)} / 0.7)`);
+    for (const s of this.solids) outline(s.outline ?? shadow(s), `rgb(${rgb(look.glass)} / ${0.15 + (s.light ?? 0.1)})`, `rgb(${rgb(look.rim)} / 0.7)`);
     if (screen) {
       const { x, y0, y1, height: tall } = screen;
       outline([[x, y0], [x + tall, y0], [x + tall, y1], [x, y1]], `rgb(${rgb(look.glass)} / 0.09)`, `rgb(${rgb(look.rim)} / 0.55)`);
@@ -3102,13 +3616,14 @@ class PlainSurface {
     c.drawImage(canvas, 0, 0);
   }
 }
-return { paint, fromAbove, PlainSurface };
+return { HUES, hues, level, paint, fromAbove, PlainSurface };
 })();
 
 // demos/kit/volume.js
 const m_demos_kit_volume_js = (() => {
-// Draws a hydrogen state, or two superposed, as a glowing cloud: WebGL 2 walks a ray through the atom for every pixel and reads ψ
-// from two small tables, one along r and one along cos θ. Takes a context, tables and sizes, and knows nothing about the page.
+// Draws a wavefunction in three dimensions as a glowing cloud: WebGL 2 walks a ray through it for every pixel. Cloud reads a hydrogen
+// state, or two superposed, from two small tables, one along r and one along cos θ. Fog reads any ψ from a block of values.
+// Both take a context, data and sizes, and know nothing about the page.
 
 const { GLSL_COLOUR } = m_demos_kit_colour_js;
 const { buffer, looks, program } = m_demos_kit_surface_js;
@@ -3120,35 +3635,19 @@ in vec2 corner;
 out vec2 at;
 void main() { at = corner; gl_Position = vec4(corner, 0.0, 1.0); }`;
 
-const FRAGMENT = `#version 300 es
+const FRAGMENT = (source) => `#version 300 es
 precision highp float;
 precision highp sampler2D;
-uniform sampler2D radial;  // R₁, R₂ against r, up to the atom's edge
-uniform sampler2D polar;   // Θ₁, Θ₂ against cos θ
-uniform ivec2 turns;       // m₁, m₂
-uniform vec2 beat;         // e^{−i(E₂−E₁)t}
-uniform vec3 eye, right, up, back; // the camera, with the atom's edge at 1
+precision highp sampler3D;
+uniform vec3 eye, right, up, back; // the camera, with the edge of what there is at 1
 uniform vec2 lens;         // half the picture's width and height at a distance of 1
 uniform float gain;
+uniform float cut;         // density below this does not show
 uniform vec2 paper;        // the background from 0 (black) to 1 (white), and how strong colours are on it
 in vec2 at;
 out vec4 colour;
 ${GLSL_COLOUR}
-vec2 times(vec2 a, vec2 b) { return vec2(a.x * b.x - a.y * b.y, a.x * b.y + a.y * b.x); }
-vec2 around(vec2 e, int m) {   // e^{imφ} from e^{iφ}
-  if (m < 0) e.y = -e.y;
-  vec2 z = vec2(1.0, 0.0);
-  for (int i = 0; i < abs(m); i++) z = times(z, e);
-  return z;
-}
-vec2 psi(vec3 p) {
-  float r = length(p);
-  // Texel centres: the tables' first and last entries sit on the ends of their ranges.
-  vec2 R = texture(radial, vec2((r * 1023.0 + 0.5) / 1024.0, 0.5)).rg;
-  vec2 T = texture(polar, vec2(((0.5 + 0.5 * p.z / max(r, 1e-6)) * 511.0 + 0.5) / 512.0, 0.5)).rg;
-  vec2 e = p.xy / max(length(p.xy), 1e-6);
-  return R.x * T.x * around(e, turns.x) + R.y * T.y * times(beat, around(e, turns.y));
-}
+${source}
 void main() {
   vec3 ray = normalize(at.x * lens.x * right + at.y * lens.y * up - back);
   float b = dot(eye, ray);
@@ -3165,12 +3664,12 @@ void main() {
       vec3 p = eye + s * ray;
       if (dot(p, p) > 1.0) continue;
       vec2 z = psi(p);
-      float here = dot(z, z);
+      float here = max(dot(z, z) - cut, 0.0);
       float glow = 1.0 - exp(-gain * here * stride);
       if (glow < 0.002) continue;
       // Shaded by whether the cloud thins out or thickens towards the lamp, which gives it a body.
       vec2 lamp = psi(p + 0.07 * normalize(0.55 * up + 0.35 * back - 0.75 * right));
-      float open_ = 1.0 - dot(lamp, lamp) / (here + 0.02);
+      float open_ = 1.0 - max(dot(lamp, lamp) - cut, 0.0) / (here + 0.02);
       light += clear * glow * paper.y * phaseColour(z) * clamp(0.62 + 0.55 * open_, 0.16, 1.25);
       clear *= 1.0 - glow;
     }
@@ -3183,6 +3682,38 @@ void main() {
   colour = vec4(encode(light + clear * paper.x), 1.0);
 }`;
 
+const ATOM = `
+uniform sampler2D radial;  // R₁, R₂ against r, up to the atom's edge
+uniform sampler2D polar;   // Θ₁, Θ₂ against cos θ
+uniform ivec2 turns;       // m₁, m₂
+uniform vec2 beat;         // e^{−i(E₂−E₁)t}
+vec2 times(vec2 a, vec2 b) { return vec2(a.x * b.x - a.y * b.y, a.x * b.y + a.y * b.x); }
+vec2 around(vec2 e, int m) {   // e^{imφ} from e^{iφ}
+  if (m < 0) e.y = -e.y;
+  vec2 z = vec2(1.0, 0.0);
+  for (int i = 0; i < abs(m); i++) z = times(z, e);
+  return z;
+}
+vec2 psi(vec3 p) {
+  float r = length(p);
+  // Texel centres: the tables' first and last entries sit on the ends of their ranges.
+  vec2 R = texture(radial, vec2((r * 1023.0 + 0.5) / 1024.0, 0.5)).rg;
+  vec2 T = texture(polar, vec2(((0.5 + 0.5 * p.z / max(r, 1e-6)) * 511.0 + 0.5) / 512.0, 0.5)).rg;
+  vec2 e = p.xy / max(length(p.xy), 1e-6);
+  return R.x * T.x * around(e, turns.x) + R.y * T.y * times(beat, around(e, turns.y));
+}
+`;
+
+/** ψ in a block of n × n × n values. The nucleus has more of them than the edge: a value at u from −1 to 1 sits at u·|u|^½. */
+const BLOCK = `
+uniform sampler3D block;
+uniform float n;
+vec2 psi(vec3 p) {
+  vec3 u = sign(p) * pow(abs(p), vec3(2.0 / 3.0));
+  return texture(block, (0.5 + 0.5 * u) * (1.0 - 1.0 / n) + 0.5 / n).rg;
+}`;
+
+
 function table(gl, width, data) {
   const t = gl.createTexture();
   gl.bindTexture(gl.TEXTURE_2D, t);
@@ -3194,25 +3725,16 @@ function table(gl, width, data) {
   return t;
 }
 
-class Cloud {
-  constructor(gl) {
+class Volume {
+  constructor(gl, source) {
     this.gl = gl;
-    this.program = program(gl, VERTEX, FRAGMENT, "corner");
+    this.program = program(gl, VERTEX, FRAGMENT(source), "corner");
     this.quad = buffer(gl, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]));
   }
-  setAtom(atom) {
-    const { gl } = this;
-    for (const t of [this.radial, this.polar]) if (t) gl.deleteTexture(t);
-    // Half floats run out near 6e-8, so the radial table is sent in units of the picture's own scale.
-    this.radial = table(gl, 1024, atom.radial.map((v) => v / atom.scale));
-    this.polar = table(gl, 512, atom.polar);
-    this.atom = atom;
-  }
-  /** `beat` is the phase of the second state against the first's, −(E₂ − E₁)t/ħ. */
-  draw({ width, height, yaw, pitch, beat, gain = GAIN, look = looks.dark }) {
-    const { gl, atom, program: { p, at } } = this;
+  /** `own(at)` sets what is particular to the kind of volume. */
+  render({ width, height, yaw, pitch, gain = GAIN, cut = 0, look = looks.dark }, own) {
+    const { gl, program: { p, at } } = this;
     gl.viewport(0, 0, width, height);
-    if (!atom) return;
     const back = [Math.sin(yaw) * Math.cos(pitch), -Math.cos(yaw) * Math.cos(pitch), Math.sin(pitch)];
     const right = [Math.cos(yaw), Math.sin(yaw), 0];
     const up = [-Math.sin(yaw) * Math.sin(pitch), Math.cos(yaw) * Math.sin(pitch), Math.cos(pitch)];
@@ -3220,20 +3742,14 @@ class Cloud {
     gl.disable(gl.DEPTH_TEST);
     gl.disable(gl.BLEND);
     gl.useProgram(p);
-    [this.radial, this.polar].forEach((t, i) => {
-      gl.activeTexture(gl.TEXTURE0 + i);
-      gl.bindTexture(gl.TEXTURE_2D, t);
-    });
-    gl.uniform1i(at("radial"), 0);
-    gl.uniform1i(at("polar"), 1);
-    gl.uniform2i(at("turns"), atom.states[0][2], atom.states[1]?.[2] ?? 0);
-    gl.uniform2f(at("beat"), Math.cos(beat), Math.sin(beat));
+    own(at);
     gl.uniform3fv(at("eye"), back.map((v) => v * distance));
     gl.uniform3fv(at("right"), right);
     gl.uniform3fv(at("up"), up);
     gl.uniform3fv(at("back"), back);
     gl.uniform2fv(at("lens"), lens);
     gl.uniform1f(at("gain"), gain);
+    gl.uniform1f(at("cut"), cut);
     gl.uniform2f(at("paper"), look.paper, look.strength);
     gl.enableVertexAttribArray(0);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.quad);
@@ -3247,7 +3763,73 @@ class Cloud {
     return { distance, lens: aspect > 1 ? [edge * aspect, edge] : [edge, edge / aspect] };
   }
 }
-return { GAIN, Cloud };
+
+class Cloud extends Volume {
+  constructor(gl) {
+    super(gl, ATOM);
+  }
+  setAtom(atom) {
+    const { gl } = this;
+    for (const t of [this.radial, this.polar]) if (t) gl.deleteTexture(t);
+    // Half floats run out near 6e-8, so the radial table is sent in units of the picture's own scale.
+    this.radial = table(gl, 1024, atom.radial.map((v) => v / atom.scale));
+    this.polar = table(gl, 512, atom.polar);
+    this.atom = atom;
+  }
+  /** `beat` is the phase of the second state against the first's, −(E₂ − E₁)t/ħ. */
+  draw({ beat, ...state }) {
+    const { gl, atom } = this;
+    if (!atom) return;
+    this.render(state, (at) => {
+      [this.radial, this.polar].forEach((t, i) => {
+        gl.activeTexture(gl.TEXTURE0 + i);
+        gl.bindTexture(gl.TEXTURE_2D, t);
+      });
+      gl.uniform1i(at("radial"), 0);
+      gl.uniform1i(at("polar"), 1);
+      gl.uniform2i(at("turns"), atom.states[0][2], atom.states[1]?.[2] ?? 0);
+      gl.uniform2f(at("beat"), Math.cos(beat), Math.sin(beat));
+    });
+  }
+}
+
+/** Where along an axis, from −1 to 1, the values of a Fog's block sit. */
+const places = (n) => Float64Array.from({ length: n }, (_, i) => {
+  const u = (2 * i) / (n - 1) - 1;
+  return u * Math.sqrt(Math.abs(u));
+});
+class Fog extends Volume {
+  constructor(gl) {
+    super(gl, BLOCK);
+  }
+  /** `data` has re, im pairs with x running fastest and z slowest, on `places(n)` along each axis. */
+  setBlock(data, n) {
+    const { gl } = this;
+    if (!this.block) {
+      this.block = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_3D, this.block);
+      for (const [k, v] of [["MIN_FILTER", "LINEAR"], ["MAG_FILTER", "LINEAR"], ["WRAP_S", "CLAMP_TO_EDGE"], ["WRAP_T", "CLAMP_TO_EDGE"], ["WRAP_R", "CLAMP_TO_EDGE"]]) {
+        gl.texParameteri(gl.TEXTURE_3D, gl[`TEXTURE_${k}`], gl[v]);
+      }
+    }
+    gl.bindTexture(gl.TEXTURE_3D, this.block);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
+    if (this.n === n) gl.texSubImage3D(gl.TEXTURE_3D, 0, 0, 0, 0, n, n, n, gl.RG, gl.FLOAT, data);
+    else gl.texImage3D(gl.TEXTURE_3D, 0, gl.RG16F, n, n, n, 0, gl.RG, gl.FLOAT, data);
+    this.n = n;
+  }
+  draw(state) {
+    const { gl, block, n } = this;
+    if (!block) return;
+    this.render(state, (at) => {
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_3D, block);
+      gl.uniform1i(at("block"), 0);
+      gl.uniform1f(at("n"), n);
+    });
+  }
+}
+return { GAIN, Cloud, places, Fog };
 })();
 
 // demos/kit/soft.js
@@ -3256,7 +3838,7 @@ const m_demos_kit_soft_js = (() => {
 // JavaScript, for stills. A second or two for each, and the same picture as on the screen.
 
 const { phaseColour } = m_demos_kit_colour_js;
-const { camera, glass, looks, MESH, project } = m_demos_kit_surface_js;
+const { camera, glass, GREY, looks, MESH, project, turnedBody } = m_demos_kit_surface_js;
 const { Cloud, GAIN } = m_demos_kit_volume_js;
 
 const encode = (v) => 255 * (v <= 0.0031308 ? 12.92 * Math.max(v, 0) : 1.055 * Math.min(v, 1) ** (1 / 2.4) - 0.055);
@@ -3289,12 +3871,14 @@ function sampler({ nx, ny }, data) {
 }
 
 /** What Surface.draw draws, into the RGBA bytes `out`. */
-function softSurface(out, { width, height, view, relief, gain, look = looks.dark, dotSize, grid, data, solids = [], screen = null, dots = null, cut = 1e9, lines = 10, signed = false }) {
+function softSurface(out, { width, height, view, relief, gain, look = looks.dark, dotSize, grid, data, solids = [], screen = null, dots = null, cut = 1e9, lines = 10, signed = false, part = false, hue = 0 }) {
   const { matrix: m } = view;
   const at = sampler(grid, data);
   const [x0, y0, sx, sy] = [grid.x[0], grid.y[0], grid.nx * grid.dx, grid.ny * grid.dy];
   const field = (p, q) => at(q * grid.ny, p * grid.nx);
-  const tall = (z) => (signed ? z[0] : Math.hypot(z[0], z[1]));
+  const tall = (z) => (signed || part ? z[0] : Math.hypot(z[0], z[1]));
+  const own = phaseColour(Math.cos(hue), Math.sin(hue));
+  const tone = (z) => (part ? own.map((v, k) => mix(GREY[k], v, Math.min(Math.max(z[1], 0), 1))) : phaseColour(z[0], z[1]));
   /** Pixel across, pixel down, 1/w (largest for what is nearest), for a point of the scene. */
   const put = (x, y, z) => {
     const w = m[3] * x + m[7] * y + m[11] * z + m[15];
@@ -3354,7 +3938,7 @@ function softSurface(out, { width, height, view, relief, gain, look = looks.dark
       if (!near[pixel]) continue;
       const [p, q] = [place[2 * pixel], place[2 * pixel + 1]];
       const z = field(p, q);
-      const size = Math.hypot(z[0], z[1]);
+      const size = part ? Math.abs(z[0]) : Math.hypot(z[0], z[1]);
       const shown = 1 - Math.exp(-gain * look.gain * size);
       const [x, y] = world(pixel);
       const normal = unit([
@@ -3372,7 +3956,7 @@ function softSurface(out, { width, height, view, relief, gain, look = looks.dark
       const reach = [0, 1].map((k) => Math.abs(steps[0][k] - [x, y][k]) + Math.abs(steps[1][k] - [x, y][k]) || 1e-6);
       const g = [x, y].map((v, k) => (Math.abs(v / lines - Math.round(v / lines)) * lines) / reach[k]);
       const line = mix(0.022, -0.16, paper) * (1 - Math.min(g[0], g[1], 1));
-      phaseColour(z[0], z[1]).forEach((hue, k) => (rgb[3 * pixel + k] = encode(mix(paper + line, hue * lit * strength + 0.45 * shine, shown))));
+      tone(z).forEach((v, k) => (rgb[3 * pixel + k] = encode(mix(paper + line, v * lit * strength + 0.45 * shine, shown))));
     }
   }
 
@@ -3398,8 +3982,15 @@ function softSurface(out, { width, height, view, relief, gain, look = looks.dark
       }
     }
   };
-  for (const { outline, height: h, light: own = 0.1 } of solids) {
+  for (const { outline, height: h, light: own = 0.1, ...body } of solids) {
     const tint = glass(look, own);
+    if (body.lathe) {
+      const { faces, rims } = turnedBody(body);
+      const point = (a, i) => a.slice(3 * i, 3 * i + 3);
+      for (let i = 0; i < faces.length / 3; i += 3) face([point(faces, i), point(faces, i + 1), point(faces, i + 2)], tint, own);
+      for (let i = 0; i < rims.length / 3; i += 2) edge(point(rims, i), point(rims, i + 1), look.rim, 0.55);
+      continue;
+    }
     const n = outline.length;
     face(outline.map((p) => [...p, h]), tint, own);
     outline.forEach((p, i) => {
@@ -3435,20 +4026,15 @@ function spread(rgb, out) {
   }
 }
 
-/** What Cloud.draw draws, into the RGBA bytes `out`. */
-function softCloud(out, { width, height, atom, yaw, pitch, beat, gain = GAIN, look = looks.dark }) {
-  const back = [Math.sin(yaw) * Math.cos(pitch), -Math.cos(yaw) * Math.cos(pitch), Math.sin(pitch)];
-  const right = [Math.cos(yaw), Math.sin(yaw), 0];
-  const up = [-Math.sin(yaw) * Math.sin(pitch), Math.cos(yaw) * Math.sin(pitch), Math.cos(pitch)];
-  const { distance, lens } = Cloud.frame(width / height);
-  const eye = back.map((v) => v * distance);
+/** ψ of one or two hydrogen states, from the tables of an Atom. */
+function fromTables(atom, beat) {
   const [m1, m2] = [atom.states[0][2], atom.states[1]?.[2] ?? 0];
   const [c, s] = [Math.cos(beat), Math.sin(beat)];
   const table = (t, u) => {
     const i = Math.min(Math.floor(u), t.length / 2 - 2);
     return [mix(t[2 * i], t[2 * i + 2], u - i), mix(t[2 * i + 1], t[2 * i + 3], u - i)];
   };
-  const psi = (x, y, z) => {
+  return (x, y, z) => {
     const r = Math.min(Math.hypot(x, y, z), 1);
     const R = table(atom.radial, r * 1023);
     const T = table(atom.polar, (0.5 + (0.5 * z) / Math.max(r, 1e-6)) * 511);
@@ -3457,6 +4043,30 @@ function softCloud(out, { width, height, atom, yaw, pitch, beat, gain = GAIN, lo
     const [cu, su] = [Math.cos(m2 * phi), Math.sin(m2 * phi)];
     return [a * Math.cos(m1 * phi) + b * (c * cu - s * su), a * Math.sin(m1 * phi) + b * (c * su + s * cu)];
   };
+}
+/** ψ out of a Fog's block, between its values as a graphics card reads them. */
+function fromBlock(block, n) {
+  const place = (v) => (0.5 + 0.5 * Math.sign(v) * Math.cbrt(v * v)) * (n - 1);
+  const [across, up] = [2 * n, 2 * n * n];
+  return (x, y, z) => {
+    const [u, v, w] = [place(x), place(y), place(z)];
+    const [i, j, k] = [Math.min(Math.floor(u), n - 2), Math.min(Math.floor(v), n - 2), Math.min(Math.floor(w), n - 2)];
+    const [a, b, c] = [u - i, v - j, w - k];
+    const q = 2 * i + across * j + up * k;
+    const row = (p) => (1 - a) * block[p] + a * block[p + 2];
+    const plane = (p) => (1 - b) * row(p) + b * row(p + across);
+    return [(1 - c) * plane(q) + c * plane(q + up), (1 - c) * plane(q + 1) + c * plane(q + up + 1)];
+  };
+}
+
+/** What Cloud.draw or Fog.draw draws, into the RGBA bytes `out`. */
+function softCloud(out, { width, height, atom, block, n, yaw, pitch, beat, gain = GAIN, cut = 0, look = looks.dark }) {
+  const back = [Math.sin(yaw) * Math.cos(pitch), -Math.cos(yaw) * Math.cos(pitch), Math.sin(pitch)];
+  const right = [Math.cos(yaw), Math.sin(yaw), 0];
+  const up = [-Math.sin(yaw) * Math.sin(pitch), Math.cos(yaw) * Math.sin(pitch), Math.cos(pitch)];
+  const { distance, lens } = Cloud.frame(width / height);
+  const eye = back.map((v) => v * distance);
+  const psi = block ? fromBlock(block, n) : fromTables(atom, beat);
   const lampward = unit(up.map((v, k) => 0.55 * v + 0.35 * back[k] - 0.75 * right[k])).map((v) => 0.07 * v);
   const { paper, strength } = look;
   const STEPS = 72;
@@ -3478,11 +4088,11 @@ function softCloud(out, { width, height, atom, yaw, pitch, beat, gain = GAIN, lo
           const [x, y, z] = [eye[0] + at * ray[0], eye[1] + at * ray[1], eye[2] + at * ray[2]];
           if (x * x + y * y + z * z > 1) continue;
           const [re, im] = psi(x, y, z);
-          const here = re * re + im * im;
+          const here = Math.max(re * re + im * im - cut, 0);
           const shown = 1 - Math.exp(-gain * here * stride);
           if (shown < 0.002) continue;
           const lamp = psi(x + lampward[0], y + lampward[1], z + lampward[2]);
-          const open = 1 - (lamp[0] ** 2 + lamp[1] ** 2) / (here + 0.02);
+          const open = 1 - Math.max(lamp[0] ** 2 + lamp[1] ** 2 - cut, 0) / (here + 0.02);
           const f = clear * shown * strength * Math.min(Math.max(0.62 + 0.55 * open, 0.16), 1.25);
           phaseColour(re, im).forEach((hue, k) => (light[k] += f * hue));
           clear *= 1 - shown;
@@ -3511,7 +4121,7 @@ const { Recorder, SANS, SERIF, pixels } = m_demos_kit_draw_js;
 const { PlainSurface } = m_demos_kit_plain_js;
 const { softCloud, softSurface } = m_demos_kit_soft_js;
 const { Surface, camera, fit, looks, project } = m_demos_kit_surface_js;
-const { Cloud } = m_demos_kit_volume_js;
+const { Cloud, Fog } = m_demos_kit_volume_js;
 
 /*
  * What all of them may say about themselves:
@@ -3520,6 +4130,11 @@ const { Cloud } = m_demos_kit_volume_js;
  *   low, high  how far it tips
  *   above      true if it also has a view from straight above; `home` then gives the turn there too, as `above`
  *   touch      (x, y, state) => a time to go to, or null, for a press or a drag at that place
+ *   hand       what a hand can do on it: functions `down`, `move`, `up`, `cancel`, `over` (no button pressed) and `leave`, each
+ *              called with a point { x, y, touch } in the picture, and `key` with a key's name. Then come the state, with `floor(x, y)`
+ *              for the place on the floor of a 3D picture, and the view, to `act` on or `set`. What they return false for goes on to
+ *              turn the view as usual. `scroll: true` leaves a finger's up and down strokes to the page. What a hand is in the middle
+ *              of belongs in `state.keep`, where `draw` finds it
  *   dense      the most pixels it is drawn with for each point, 2 by default
  */
 
@@ -3599,19 +4214,31 @@ function graphics(element, { gpu, plain, again }) {
  *   corners(up)  the points that must fit in the picture, with heights times `up`
  *   relief       the height of |ψ| = 1; `gain` is how fast brightness follows
  *   solids       prisms { outline, height, light }; `screen` an upright one { x, y0, y1, height }; `dots` x, y, z triples on it
- *   pins         words at points of the scene, [{ text, at }]
- * `cut`, `lines` and `signed` are as in surface.js.
+ *   pins         words at points of the scene, [{ text, at }]. Those with a `rank` give way to a higher one that they would cover
+ *   hue          for a `part` surface, the phase of the share that has one
+ * `cut`, `lines`, `signed` and `part` are as in surface.js.
  */
-const surface = (scene, { cut, lines, signed, ...more }) => ({
+const surface = (scene, { cut, lines, signed, part, ...more }) => ({
   high: 1.45, low: 0.12, ...more,
   live(element, again) {
     const g = graphics(element, {
-      gpu: (gl) => new Surface(gl, { cut, lines, signed }),
-      plain: (c) => new PlainSurface(c, { cut, lines }),
+      gpu: (gl) => new Surface(gl, { cut, lines, signed, part }),
+      plain: (c) => new PlainSurface(c, { cut, lines, part }),
       again,
     });
     let [on, data, solids, screen] = [];
+    let seen = null; // the camera of the last picture
     return {
+      /** The point of the floor under a point of the picture, given as shares of its width and height. */
+      floor(u, v) {
+        if (g.flat) {
+          const [a, b, c, d, e, f] = g.made?.at ?? [];
+          const [x, y] = [u * element.width - e, v * element.height - f];
+          return a === undefined ? null : [(d * x - c * y) / (a * d - b * c), (a * y - b * x) / (a * d - b * c)];
+        }
+        return seen && onFloor(seen, 2 * u - 1, 1 - 2 * v);
+      },
+      get at() { return g.made?.at; },
       get flat() { return g.flat; },
       get failed() { return g.failed; },
       draw(state) {
@@ -3630,13 +4257,14 @@ const surface = (scene, { cut, lines, signed, ...more }) => ({
         const look = looks[state.theme.name] ?? looks.dark;
         const dotSize = (2.6 * width) / state.w;
         if (g.flat) {
-          g.made.draw({ width, height, yaw: state.home.above ?? 0, points: s.corners(0), gain: s.gain, dotSize, look });
+          g.made.draw({ width, height, yaw: state.home.above ?? 0, points: s.corners(0), gain: s.gain, hue: s.hue, dotSize, look });
           const m = g.made.at;
           return (s.pins ?? []).map(({ text, at: [x, y] }) => ({ text, at: [(m[0] * x + m[2] * y + m[4]) / width, (m[1] * x + m[3] * y + m[5]) / height] }));
         }
         const { view, relief } = eye(s, state);
-        g.made.draw({ width, height, view, relief, gain: s.gain, dotSize, look });
-        return pinned(s.pins, view.matrix);
+        seen = view.matrix;
+        g.made.draw({ width, height, view, relief, gain: s.gain, hue: s.hue, dotSize, look });
+        return pinned(s.pins, view.matrix, state);
       },
       destroy: g.destroy,
     };
@@ -3650,19 +4278,34 @@ const surface = (scene, { cut, lines, signed, ...more }) => ({
       width, height, at: [0, 0, state.w, state.h],
       fill: (out) => softSurface(out, {
         width, height, view, relief, gain: s.gain, look: looks[state.theme.name], dotSize: 2.6 * fine,
-        ...s.field, solids: s.solids, screen: s.screen, dots: s.dots, cut, lines, signed,
+        ...s.field, hue: s.hue, solids: s.solids, screen: s.screen, dots: s.dots, cut, lines, signed, part,
       }),
     });
-    letter(c, pinned(s.pins, view.matrix), state);
+    letter(c, pinned(s.pins, view.matrix, state), state);
   },
 });
 function eye(s, { angle: { yaw, pitch, flat }, w, h }) {
   return { view: fit(s.corners(1 - flat), { yaw, pitch, aspect: w / h }), relief: s.relief * (1 - flat) };
 }
-const pinned = (pins = [], matrix) => pins.map(({ text, at }) => {
-  const [x, y] = project(matrix, at);
-  return { text, at: [(1 + x) / 2, (1 - y) / 2] };
-});
+/** Where the line of sight through (u, v), each from −1 to 1, meets the floor. Null where it does not. */
+function onFloor(m, u, v) {
+  const [a, b, e] = [m[0] - u * m[3], m[4] - u * m[7], u * m[15] - m[12]];
+  const [c, d, f] = [m[1] - v * m[3], m[5] - v * m[7], v * m[15] - m[13]];
+  const det = a * d - b * c;
+  const at = [(e * d - b * f) / det, (a * f - e * c) / det];
+  return Math.abs(det) > 1e-12 && m[3] * at[0] + m[7] * at[1] + m[15] > 0 ? at : null;
+}
+const pinned = (pins = [], matrix, { w, h } = {}) => {
+  const out = [];
+  for (const { text, at, rank } of ranked(pins)) {
+    const [x, y] = project(matrix, at);
+    const it = { text, at: [(1 + x) / 2, (1 - y) / 2] };
+    const covers = ({ text: other, at: [a, b] }) => Math.abs(a - it.at[0]) * w < 4.8 * (text.length + other.length) && Math.abs(b - it.at[1]) * h < 17;
+    if (rank === undefined || !w || !out.some(covers)) out.push(it);
+  }
+  return out;
+};
+const ranked = (pins) => (pins.some(({ rank }) => rank !== undefined) ? [...pins].sort((a, b) => (b.rank ?? Infinity) - (a.rank ?? Infinity)) : pins);
 /** Pins as words in a still; on a page they are elements over the canvas. */
 function letter(c, pins, { w, h, theme }) {
   c.font = `italic 19px ${SERIF}`;
@@ -3672,11 +4315,15 @@ function letter(c, pins, { w, h, theme }) {
   for (const { text, at: [x, y] } of pins) if (Math.min(x, y, 1 - x, 1 - y) >= 0) c.fillText(text, x * w, y * h);
 }
 
-/** A hydrogen state as a glowing cloud, from the tables of an Atom: `scene(state)` gives { atom, beat }, and `slice(state, n)` a plane of it. */
+/**
+ * A glowing cloud in three dimensions. `scene(state)` gives { atom, beat } for hydrogen states from the tables of an Atom, or, with
+ * `block: true` among the rest, { block, n } for any ψ as a block of values (see Fog in volume.js). `slice(c, state, size)` draws a
+ * plane of it where there is no WebGL 2. `cut` hides what is thinner than that, and `gain` is how fast the rest becomes solid.
+ */
 const cloud = (scene, slice, more) => ({
   high: 1.45, low: -1.45, dense: 1.25, ...more, // every pixel is a walk through the atom, so it is drawn a little coarser
   live(element, again) {
-    const g = graphics(element, { gpu: (gl) => new Cloud(gl), plain: (c) => c, again });
+    const g = graphics(element, { gpu: (gl) => (more.block ? new Fog(gl) : new Cloud(gl)), plain: (c) => c, again });
     let [on, atom] = [];
     return {
       get flat() { return g.flat; },
@@ -3694,12 +4341,14 @@ const cloud = (scene, slice, more) => ({
           return slice(c, { ...state, look }, [width, height]);
         }
         if (on !== g.made) [on, atom] = [g.made];
-        if (atom !== s.atom.radial) {
+        if (s.block) {
+          if (atom !== s.block) g.made.setBlock((atom = s.block), s.n);
+        } else if (atom !== s.atom.radial) {
           atom = s.atom.radial;
           g.made.setAtom(s.atom);
         }
         const { yaw, pitch } = state.angle;
-        g.made.draw({ width, height, yaw, pitch, beat: s.beat, look });
+        g.made.draw({ width, height, yaw, pitch, beat: s.beat, gain: s.gain, cut: s.cut, look });
         return pinned(s.pins, across(state));
       },
       destroy: g.destroy,
@@ -3764,7 +4413,7 @@ function draw(demo, { frame, params, t }, { picture = "stage", width = 640, heig
   p.still(c, state);
   return c.svg(width, height, { title: p.label, paper: theme.paper });
 }
-return { canvas, surface, cloud, Turntable, draw };
+return { canvas, surface, onFloor, cloud, Turntable, draw };
 })();
 
 // demos/sim.js
@@ -4851,6 +5500,8 @@ const ring = ([x, y], r, n = 48) => Array.from({ length: n }, (_, i) => [x + r *
 const it_ = define({
   name: "tunnelling",
   title: "Tunnelling",
+  line: "A wave meets a wall too high to climb, and some of it gets through.",
+  thumb: { from: 0.05, to: 0.95 },
   params: {
     shape: choice("Obstacle", [["wall", "Wall"], ["double", "Two walls"], ["pillar", "Pillar"]], "wall"),
     energy: range("Packet energy", [1.5, 9, 0.1], 4.5, { text: (v) => v.toFixed(1) }),
@@ -5020,6 +5671,8 @@ const key = ({ finished }) => `Bars count dots along the screen. The line is the
 const doubleSlit = slits(false, {
   name: "double-slit",
   title: "Double slit",
+  line: "Particles land one at a time, and fringes build up out of the dots.",
+  thumb: { from: 2, to: 4, seconds: 7 },
   settings: (p) => ({ open: p.open, separation: p.separation, width: p.width, k: (2 * Math.PI) / p.wave }),
   params: {
     open: choice("Slits open", [["both", "Both"], ["upper", "Far one"], ["lower", "Near one"]], "both"),
@@ -5042,6 +5695,8 @@ const aharonovBohm = slits(true, {
   name: "aharonov-bohm",
   title: "Aharonov–Bohm effect",
   tab: "Aharonov–Bohm",
+  line: "A magnetic field that the electron never meets still moves its fringes.",
+  thumb: { from: 2, to: 4, seconds: 7 },
   settings: (p) => ({ flux: p.flux, separation: p.separation, k: (2 * Math.PI) / p.wave }),
   params: {
     flux: range("Flux in the coil", [0, 2, 0.05], 0.5, { text: (v) => `${v.toFixed(2)} h/e` }),
@@ -5096,6 +5751,8 @@ const setPace = (run, { rate }) => Object.assign(run, { every: Math.max(1, Math.
 const it_ = define({
   name: "bell",
   title: "Bell test",
+  line: "Pairs of spins agree more than any answers fixed in advance could.",
+  thumb: { from: 12, to: 9000, log: true, hold: 1 },
   params: {
     source: choice("What the pairs share", [["quantum", "Entanglement"], ["local", "A hidden direction"]], "quantum"),
     rate: choice("Pairs each second", [[2, "2"], [20, "20"], [200, "200"], [2000, "2,000"]], 20),
@@ -5338,6 +5995,8 @@ class Tilted {
 const it_ = define({
   name: "bloch-oscillations",
   title: "Bloch oscillations",
+  line: "A steady push on a wave in a lattice only makes it swing to and fro.",
+  thumb: { from: 0, to: 3, seconds: 7 },
   params: {
     depth: range("Depth of the lattice", [1, 10, 0.25], 2.5, { text: (v) => `${v.toFixed(2)} E_R` }),
     force: range("Force along it", [0.02, 0.5, 0.01], 0.06, { text: (v) => `${v.toFixed(2)} E_R/d` }),
@@ -5479,13 +6138,119 @@ function chart(c, { frame, w, h, theme }) {
 return { default: it_, PERIODS, Tilted };
 })();
 
+// demos/kit/globe.js
+const m_demos_kit_globe_js = (() => {
+// A ball seen from an angle, for pictures drawn in 2D: where its points fall, its circles, its shaded skin and an arrow in it.
+
+const { css, phaseColour } = m_demos_kit_colour_js;
+const { SERIF, disc, pixels, polyline } = m_demos_kit_draw_js;
+
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const POLE = 0.02; // nearer the axis than this, there is no phase to speak of
+const encode = (v) => 255 * (v <= 0.0031308 ? 12.92 * v : 1.055 * Math.min(v, 1) ** (1 / 2.4) - 0.055);
+
+class Globe {
+  /** `angle` is the picture's own { yaw, pitch }; the ball's middle is at `[x, y]` on the picture. */
+  constructor({ yaw, pitch }, [x, y], radius) {
+    const [cy, sy, cp, sp] = [Math.cos(yaw), Math.sin(yaw), Math.cos(pitch), Math.sin(pitch)];
+    Object.assign(this, { yaw, pitch, x, y, radius, right: [cy, sy, 0], up: [-sy * sp, cy * sp, cp], back: [sy * cp, -cy * cp, sp] });
+  }
+  put(p) {
+    return [this.x + this.radius * dot(p, this.right), this.y - this.radius * dot(p, this.up)];
+  }
+  near(p) {
+    return dot(p, this.back) >= 0;
+  }
+  /** A closed curve on the ball, `f(angle)`: the far half faint, the near half clear. */
+  circle(c, theme, f, [clear, faint] = [0.32, 0.1]) {
+    let side = this.near(f(0));
+    let points = [this.put(f(0))];
+    for (let i = 1; i <= 96; i++) {
+      const p = f((i * Math.PI) / 48);
+      points.push(this.put(p));
+      if (this.near(p) !== side || i === 96) {
+        polyline(c, points, theme.veil(side ? clear : faint), 1);
+        points = [this.put(p)];
+        side = this.near(p);
+      }
+    }
+  }
+  circles(c, theme) {
+    this.circle(c, theme, (a) => [Math.cos(a), Math.sin(a), 0]);
+    this.circle(c, theme, (a) => [Math.cos(a), 0, Math.sin(a)]);
+    this.circle(c, theme, (a) => [0, Math.cos(a), Math.sin(a)]);
+  }
+  /** Letters just outside the ball: `[[text, point, how far out], …]`. */
+  letters(c, theme, list, size = 17) {
+    c.textAlign = "center";
+    c.textBaseline = "middle";
+    c.font = `${size}px ${SERIF}`;
+    for (const [text, p, gap = 1.16] of list) {
+      c.fillStyle = this.near(p) ? theme.ink : theme.bar;
+      c.fillText(text, ...this.put(p.map((q) => q * gap)));
+    }
+  }
+  /**
+   * The ball's face as pixels. `colour(n)` gives linear light for the point `n` of the unit ball, and with `own` that is all; without
+   * it the ball is lit from above, as glass. `keep` and `key` are as in `pixels`.
+   */
+  skin(c, { theme, colour = byPhase, own = false, keep, key = "", most = 300 }) {
+    const { radius, right, up, back } = this;
+    const size = Math.max(1, Math.round(Math.min(2 * radius, most)));
+    const light = [-0.4, 0.62, 0.67];
+    const dark = theme.name === "dark";
+    const paper = dark ? 0 : 255;
+    const fill = (out) => {
+      for (let j = 0, q = 0; j < size; j++) {
+        for (let i = 0; i < size; i++, q += 4) {
+          out[q] = out[q + 1] = out[q + 2] = paper;
+          out[q + 3] = 255;
+          const a = (2 * i + 1) / size - 1;
+          const b = 1 - (2 * j + 1) / size;
+          const r2 = a * a + b * b;
+          if (r2 >= 1) continue;
+          const d = Math.sqrt(1 - r2);
+          const n = [0, 1, 2].map((k) => a * right[k] + b * up[k] + d * back[k]);
+          const edge = Math.min(1, (1 - Math.sqrt(r2)) * size * 0.5);
+          const lit = Math.max(a * light[0] + b * light[1] + d * light[2], 0);
+          const linear = colour(n, lit, d);
+          for (let k = 0; k < 3; k++) {
+            const shade = own ? linear[k]
+              : dark ? (0.05 + 0.16 * lit + 0.34 * (1 - d) ** 2) * linear[k] : 1 - (0.16 + 0.3 * (1 - lit) + 0.3 * (1 - d) ** 2) * (1 - 0.8 * linear[k]);
+            out[q + k] = paper + (encode(shade) - paper) * edge;
+          }
+        }
+      }
+    };
+    pixels(c, { width: size, height: size, at: [this.x - radius, this.y - radius, 2 * radius, 2 * radius], keep, key: [this.yaw, this.pitch, size, theme.name, key].join(), fill });
+  }
+  /** A qubit's arrow. Its tip has the colour of its phase. */
+  arrow(c, theme, v, { strength = 1, tip = 9, width = 3 } = {}) {
+    const end = this.put(v);
+    const was = c.globalAlpha;
+    c.globalAlpha = was * strength;
+    polyline(c, [[this.x, this.y], end], theme.strong, width);
+    disc(c, ...end, tip, Math.hypot(v[0], v[1]) < POLE ? theme.strong : css(phaseColour(v[0], v[1])), theme.strong, 2);
+    c.globalAlpha = was;
+  }
+}
+
+/** Hue is the angle round the equator, which is the phase between a qubit's two states. A pole has no phase, so it has no colour. */
+function byPhase(n) {
+  const round = n[0] * n[0] + n[1] * n[1];
+  return phaseColour(n[0], n[1]).map((v) => v * round + 0.5 * (1 - round));
+}
+return { Globe, byPhase };
+})();
+
 // demos/bloch.js
 const m_demos_bloch_js = (() => {
 // A qubit on the Bloch sphere, driven by hand or through the two textbook pulse sequences.
 
 const { css, phaseColour } = m_demos_kit_colour_js;
 const { STORY, choice, define, range } = m_demos_kit_define_js;
-const { SERIF, disc, percent, pixels, polyline, signed } = m_demos_kit_draw_js;
+const { disc, percent, polyline, signed } = m_demos_kit_draw_js;
+const { Globe } = m_demos_kit_globe_js;
 const { canvas } = m_demos_kit_pictures_js;
 const { BLOCH, BlochRun, rabiCurve, ramseyCurve, sequence } = m_demos_sim_js;
 
@@ -5509,6 +6274,8 @@ const drive = (axis, phase) => ({ label: `Hold: drive about ${axis}`, hold: ["dr
 const it_ = define({
   name: "bloch",
   title: "Bloch sphere",
+  line: "The state of one qubit is a point on a ball, and pulses drive it round.",
+  thumb: { from: 0, to: (p) => sequence(p.mode, { ...p, window: BLOCH.window }).total, width: 440 },
   params: {
     mode: choice("Pulses", [["rabi", "Rabi"], ["ramsey", "Ramsey"], ["hand", "By hand"]], "rabi"),
     rabi: range("Strength of the drive", [0.25, 2, 0.05], 1, { text: (v) => `${v.toFixed(2)} MHz` }),
@@ -5547,75 +6314,14 @@ const it_ = define({
   ],
 });
 
-/** The ball itself, shaded for one view: hue is the angle round the equator, which is the phase between the two states. */
-function ball(size, { right, up, back }, theme) {
-  const light = [-0.4, 0.62, 0.67];
-  const dark = theme.name === "dark";
-  const encode = (v) => 255 * (v <= 0.0031308 ? 12.92 * v : 1.055 * Math.min(v, 1) ** (1 / 2.4) - 0.055);
-  const paper = dark ? 0 : 255;
-  return (out) => {
-    for (let j = 0, q = 0; j < size; j++) {
-      for (let i = 0; i < size; i++, q += 4) {
-        out[q] = out[q + 1] = out[q + 2] = paper;
-        out[q + 3] = 255;
-        const a = (2 * i + 1) / size - 1;
-        const b = 1 - (2 * j + 1) / size;
-        const r2 = a * a + b * b;
-        if (r2 >= 1) continue;
-        const d = Math.sqrt(1 - r2);
-        const n = [0, 1, 2].map((k) => a * right[k] + b * up[k] + d * back[k]);
-        const round = n[0] * n[0] + n[1] * n[1]; // sin²θ: a pole has no phase, so it has no colour
-        const lit = Math.max(a * light[0] + b * light[1] + d * light[2], 0);
-        const edge = Math.min(1, (1 - Math.sqrt(r2)) * size * 0.5);
-        phaseColour(n[0], n[1]).forEach((v, k) => {
-          const colour = v * round + 0.5 * (1 - round);
-          const shade = dark ? (0.05 + 0.16 * lit + 0.34 * (1 - d) ** 2) * colour : 1 - (0.16 + 0.3 * (1 - lit) + 0.3 * (1 - d) ** 2) * (1 - 0.8 * colour);
-          out[q + k] = paper + (encode(shade) - paper) * edge;
-        });
-      }
-    }
-  };
-}
-
 function draw(c, state) {
-  const { frame: { v, trail, on, held }, params, angle: { yaw, pitch }, theme, w, h, keep, room } = state;
-  c.textBaseline = "middle";
-  const [cy, sy, cp, sp] = [Math.cos(yaw), Math.sin(yaw), Math.cos(pitch), Math.sin(pitch)];
-  const frame = { right: [cy, sy, 0], up: [-sy * sp, cy * sp, cp], back: [sy * cp, -cy * cp, sp] };
-  const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const { frame: { v, trail, on, held }, params, angle, theme, w, h, keep, room } = state;
   // Buttons run under the ball, on a narrow screen in more than one row.
   const [share, middle] = !room ? [0.42, 0.5] : w >= 620 ? [0.37, 0.475] : byHand(params) ? [0.26, 0.33] : [0.33, 0.43];
-  const radius = Math.min(w * 0.36, h * share);
-  const [x0, y0] = [w / 2, h * middle];
-  const put = (p) => [x0 + radius * dot(p, frame.right), y0 - radius * dot(p, frame.up)];
-  const near = (p) => dot(p, frame.back) >= 0;
-
-  const size = Math.round(Math.min(2 * radius, 300));
-  pixels(c, { width: size, height: size, at: [x0 - radius, y0 - radius, 2 * radius, 2 * radius], keep, key: [yaw, pitch, size, theme.name].join(), fill: ball(size, frame, theme) });
-
-  // Circles: the far half faint, the near half clear.
-  const circle = (f) => {
-    let side = near(f(0));
-    let points = [put(f(0))];
-    for (let i = 1; i <= 96; i++) {
-      const p = f((i * Math.PI) / 48);
-      points.push(put(p));
-      if (near(p) !== side || i === 96) {
-        polyline(c, points, theme.veil(side ? 0.32 : 0.1), 1);
-        points = [put(p)];
-        side = near(p);
-      }
-    }
-  };
-  circle((a) => [Math.cos(a), Math.sin(a), 0]);
-  circle((a) => [Math.cos(a), 0, Math.sin(a)]);
-  circle((a) => [0, Math.cos(a), Math.sin(a)]);
-  c.textAlign = "center";
-  c.font = `17px ${SERIF}`;
-  for (const [text, p, gap] of [["|0⟩", [0, 0, 1], 1.13], ["|1⟩", [0, 0, -1], 1.13], ["x", [1, 0, 0], 1.16], ["y", [0, 1, 0], 1.16]]) {
-    c.fillStyle = near(p) ? theme.ink : theme.bar;
-    c.fillText(text, ...put(p.map((q) => q * gap)));
-  }
+  const ball = new Globe(angle, [w / 2, h * middle], Math.min(w * 0.36, h * share));
+  ball.skin(c, { theme, keep });
+  ball.circles(c, theme);
+  ball.letters(c, theme, [["|0⟩", [0, 0, 1], 1.13], ["|1⟩", [0, 0, -1], 1.13], ["x", [1, 0, 0]], ["y", [0, 1, 0]]]);
 
   // The axis the state turns about, which tilts while the drive is on.
   const omega = on ? params.rabi : 0;
@@ -5623,17 +6329,15 @@ function draw(c, state) {
   if (speed > 0) {
     const phase = held ?? 0;
     const axis = [omega * Math.cos(phase), omega * Math.sin(phase), params.detuning].map((q) => q / speed);
-    polyline(c, [put(axis.map((q) => -q)), put(axis)], theme.veil(0.5), 1.5, [6, 6]);
+    polyline(c, [ball.put(axis.map((q) => -q)), ball.put(axis)], theme.veil(0.5), 1.5, [6, 6]);
   }
   for (let i = 1; i < trail.length; i++) {
     const [a, b] = [trail[i - 1], trail[i]];
-    c.globalAlpha = (near(b) ? 1 : 0.35) * (1 - (trail.length - i) / BLOCH.trail) ** 1.5;
-    polyline(c, [put(a), put(b)], css(phaseColour(b[0], b[1])), b[3] ? 3 : 2);
+    c.globalAlpha = (ball.near(b) ? 1 : 0.35) * (1 - (trail.length - i) / BLOCH.trail) ** 1.5;
+    polyline(c, [ball.put(a), ball.put(b)], css(phaseColour(b[0], b[1])), b[3] ? 3 : 2);
   }
   c.globalAlpha = 1;
-  const tip = put(v);
-  polyline(c, [[x0, y0], tip], theme.strong, 3);
-  disc(c, ...tip, 9, flat(v) < POLE ? theme.strong : css(phaseColour(v[0], v[1])), theme.strong, 2);
+  ball.arrow(c, theme, v);
 }
 
 function chart(c, { frame: { time, history, dots }, params, theme, w, h }) {
@@ -5652,6 +6356,894 @@ function chart(c, { frame: { time, history, dots }, params, theme, w, h }) {
   polyline(c, history.filter(([t]) => t >= from).map(([t, p]) => [((t - from) / BLOCH.window) * w, y(p)]), theme.strong, byHand(params) ? 2 : 3.5);
 }
 return { default: it_ };
+})();
+
+// demos/pins.js
+const m_demos_pins_js = (() => {
+// Ten pins and a ball after the first touch: discs that slide and knock one another over, and the score of a game. All of it is
+// ordinary mechanics and arithmetic. What decides the first touch is in bowling.js.
+
+/** Pin spots, from the head pin back, with x down the lane. The pins stand 3 apart, as real ones stand 12 inches apart. */
+const SPACING = 3;
+const PINS = [0, 1, 2, 3].flatMap((row) => Array.from({ length: row + 1 }, (_, i) => [row * SPACING * Math.sqrt(0.75), (row / 2 - i) * SPACING]));
+
+/**
+ * `ball` and `pin` are radii for what touches what. A falling pin sweeps up more than its own width, so between two pins `reach`
+ * counts in place of `pin`. Masses are as in the real game, 15 lb against 3.5 lb. `bounce` is how much of the speed of approach a
+ * knock gives back.
+ */
+const BODIES = { ball: 0.35, pin: 0.55, reach: 0.86, mass: 4.3, bounce: 0.65, slide: 0.55, dt: 0.01, time: 5 };
+
+/**
+ * What falls once the ball touches pin `first`, at the angle `at` round that pin, on its way in the direction `heading` at `speed`.
+ * `standing` lists the pins that are up. A pin that is hit at all falls. Gives the pins that went down in order, each as
+ * { pin, time, heading }, and with `trace` where everything was, every `every` steps.
+ */
+function topple({ standing, first, at, heading, speed }, { trace = false, every = 2 } = {}) {
+  const { ball, pin, reach, mass, bounce, slide, dt, time } = BODIES;
+  const [px, py] = PINS[first];
+  const touch = ball + pin;
+  // Body 0 is the ball.
+  const bodies = [{ x: px + touch * Math.cos(at), y: py + touch * Math.sin(at), vx: speed * Math.cos(heading), vy: speed * Math.sin(heading), m: mass, up: false }];
+  for (const i of standing) bodies.push({ pin: i, x: PINS[i][0], y: PINS[i][1], vx: 0, vy: 0, m: 1, up: true });
+  const down = [];
+  const path = [];
+  const note = () => path.push(bodies.map(({ x, y }) => [x, y]));
+  const steps = Math.round(time / dt);
+  let over = false; // nothing moves fast enough any more to knock anything down, whether or not the picture still follows it
+  for (let s = 0; s <= steps; s++) {
+    let moving = false;
+    for (let i = 0; i < bodies.length && !over; i++) {
+      const a = bodies[i];
+      for (let j = i + 1; j < bodies.length; j++) {
+        const b = bodies[j];
+        if (a.up && b.up) continue;
+        const [dx, dy] = [b.x - a.x, b.y - a.y];
+        const gap = i === 0 ? touch : 2 * reach;
+        // The first touch is a touch by the rules of the game, however the rounding falls.
+        const forced = s === 0 && i === 0 && b.pin === first;
+        const d = Math.hypot(dx, dy) || 1e-9;
+        if (d > gap && !forced) continue;
+        const [nx, ny] = [dx / d, dy / d];
+        const closing = (a.vx - b.vx) * nx + (a.vy - b.vy) * ny;
+        if (closing <= 0 && !forced) continue;
+        const push = (Math.max(closing, 0) * (1 + bounce)) / (1 / a.m + 1 / b.m);
+        a.vx -= (push / a.m) * nx;
+        a.vy -= (push / a.m) * ny;
+        b.vx += (push / b.m) * nx;
+        b.vy += (push / b.m) * ny;
+        for (const it of [a, b]) {
+          if (!it.up) continue;
+          it.up = false;
+          const still = Math.hypot(it.vx, it.vy) < 1e-9;
+          down.push({ pin: it.pin, time: s * dt, heading: still ? Math.atan2(ny, nx) : Math.atan2(it.vy, it.vx) });
+        }
+      }
+    }
+    if (trace && s % every === 0) note();
+    bodies.forEach((it, i) => {
+      if (it.up) return;
+      const keep = i === 0 ? 1 : Math.exp(-slide * dt);
+      it.vx *= keep;
+      it.vy *= keep;
+      it.x += it.vx * dt;
+      it.y += it.vy * dt;
+      moving ||= it.x < 12 && Math.abs(it.y) < 8 && Math.hypot(it.vx, it.vy) > 0.3;
+    });
+    over ||= !moving;
+    if (over && !trace) break;
+  }
+  return trace ? { down, path, step: every * dt, order: standing } : { down };
+}
+
+// --- the score --------------------------------------------------------------------------------------------------------------------------
+/**
+ * A game of ten frames from the pins that fell with each ball: the frames so far as { balls, total }, with `total` null while it
+ * waits for later balls, the running `score`, whether the game is `over`, and the frame and ball that come next.
+ */
+function score(balls) {
+  const frames = [];
+  let at = 0;
+  let sum = 0;
+  for (let f = 0; f < 10 && at < balls.length; f++) {
+    const last = f === 9;
+    const [a, b, c] = balls.slice(at, at + 3);
+    const strike = a === 10;
+    const spare = !strike && b !== undefined && a + b === 10;
+    const need = strike || spare ? 3 : 2;
+    const take = last ? need : strike ? 1 : 2;
+    const known = balls.length >= at + need;
+    const worth = [a, b, c].slice(0, need).reduce((s, v) => s + (v ?? 0), 0);
+    if (known && sum !== null) sum += worth;
+    else sum = null;
+    const own = balls.slice(at, at + take);
+    frames.push({ balls: own, total: sum, done: own.length === take });
+    at += take;
+  }
+  const over = frames.length === 10 && frames[9].done;
+  const open = frames.length && !frames.at(-1).done ? frames.at(-1) : null;
+  return {
+    frames, over,
+    score: frames.reduce((s, f) => f.total ?? s, 0),
+    frame: over ? 10 : open ? frames.length : Math.min(frames.length + 1, 10),
+    ball: over ? 0 : open ? open.balls.length + 1 : 1,
+  };
+}
+/** Whether all ten pins stand again before the next ball, given those thrown so far. */
+function freshRack(balls) {
+  const { frames, over } = score(balls);
+  const last = frames.at(-1);
+  if (!last || over || last.done) return true;
+  const [a, b] = last.balls;
+  // Only in the tenth frame can a frame go on after all ten have fallen.
+  return last.balls.length === 1 ? a === 10 : a === 10 ? b === 10 : a + b === 10;
+}
+
+/** A ball's mark on the score sheet: X, / or a number. */
+function marks(balls) {
+  let first = null; // what the ball before took of the same ten pins
+  return balls.map((n) => {
+    const all = (first ?? 0) + n === 10;
+    const mark = all ? (first === null ? "X" : "/") : n === 0 ? "–" : String(n);
+    first = all || first !== null ? null : n;
+    return mark;
+  });
+}
+return { SPACING, PINS, BODIES, topple, score, freshRack, marks };
+})();
+
+// demos/table.js
+const m_demos_table_js = (() => {
+// One particle on a table whose ground can change while it moves: what the sandbox and the games on a table run on. No drawing here.
+//
+// Natural units, ħ = m = 1. The grid is periodic, so a strip along its edges absorbs what reaches it, as if the table went on for
+// ever. What is absorbed has left: `lost` is the chance of that, and it stays in the books through every measurement.
+
+const qm = m_js_qmkit_js;
+
+/** A step from 1 inside to 0 outside, over about a cell. `d` is the distance out from the edge. */
+const soft = (d, over) => 1 / (1 + Math.exp(Math.min(Math.max(d / over, -40), 40)));
+
+/** How far a point is from the stretch between two others. */
+function toSegment(x, y, [ax, ay], [bx, by]) {
+  const [ux, uy] = [bx - ax, by - ay];
+  const s = Math.min(Math.max(((x - ax) * ux + (y - ay) * uy) / (ux * ux + uy * uy || 1), 0), 1);
+  return Math.hypot(x - ax - s * ux, y - ay - s * uy);
+}
+
+/** A standard normal number out of two uniform ones. */
+const normal = (random) => Math.sqrt(-2 * Math.log(1 - random())) * Math.cos(2 * Math.PI * random());
+
+class Table {
+  #stepper = null;
+  #version = null;
+  constructor({ n, length, edge = 3.5, dt }) {
+    this.grid = qm.Grid2D.periodic({ n, length });
+    this.dt = dt;
+    this.mask = edge ? qm.evolve2d.absorbingMask({ grid: this.grid, width: edge }) : null;
+    this.V = new Float64Array(this.grid.size);
+    this.changed();
+    this.empty();
+    const { nx, ny, dx, dy } = this.grid;
+    const [a, b] = [Math.ceil(edge / dx), Math.ceil(edge / dy)];
+    this.crop = { i0: a, i1: nx - a + 1, j0: b, j1: ny - b + 1 }; // what is not in the strip
+  }
+  /** The part of the table that shows, from the first cell's point to the last one's. */
+  get extent() {
+    const { grid: { x, y }, crop: { i0, i1, j0, j1 } } = this;
+    return { x0: x[i0], x1: x[i1 - 1], y0: y[j0], y1: y[j1 - 1] };
+  }
+  /** A number that goes with what is in V: another table with the same ground has the same one, and any other ground another. */
+  get version() {
+    if (this.#version === null) {
+      let h = 2166136261;
+      for (const v of new Uint32Array(Float32Array.from(this.V).buffer)) h = Math.imul(h ^ v ^ (v >>> 15), 16777619);
+      this.#version = h >>> 0;
+    }
+    return this.#version;
+  }
+  /** Say so after writing to V. */
+  changed() {
+    this.#version = null;
+    this.#stepper = null;
+  }
+  empty() {
+    this.psi = { re: new Float64Array(this.grid.size), im: new Float64Array(this.grid.size) };
+    this.lost = 0;
+    this.waves = 0; // how many have been thrown into the one there is
+  }
+  /** Sets V to f(x, y) everywhere. */
+  shape(f) {
+    const { grid: { x, y, nx, ny }, V } = this;
+    for (let i = 0, q = 0; i < nx; i++) for (let j = 0; j < ny; j++, q++) V[q] = f(x[i], y[j]);
+    this.changed();
+  }
+  /** A Gaussian wave of width `sigma` (that of |ψ|²) round (x, y), moving with momentum (kx, ky). */
+  wave({ x, y, kx = 0, ky = 0, sigma = 1.5 }) {
+    const { grid } = this;
+    const [sx, sy] = [sigma].flat().length === 2 ? sigma : [sigma, sigma];
+    const px = qm.packets.freeGaussian({ sigma0: sx, x0: x, k0: kx }).psi(grid.x);
+    const py = qm.packets.freeGaussian({ sigma0: sy, x0: y, k0: ky }).psi(grid.y);
+    return grid.normalize(grid.product(px, py));
+  }
+  /**
+   * Throws a wave in. With `add` it joins what is there already: still one particle, now with one more way to be, each as likely
+   * as the others were when they were thrown. Either way all chances add up to 1 again.
+   */
+  throwIn(packet, { add = false } = {}) {
+    const wave = this.wave(packet);
+    const { psi } = this;
+    if (!add || !this.waves || this.norm() < 1e-6) {
+      this.psi = wave;
+      this.waves = 1;
+    } else {
+      const old = Math.sqrt(this.waves / this.norm());
+      for (let q = 0; q < wave.re.length; q++) {
+        wave.re[q] += old * psi.re[q];
+        wave.im[q] += old * psi.im[q];
+      }
+      this.psi = this.grid.normalize(wave);
+      this.waves++;
+    }
+    this.lost = 0;
+  }
+  advance(steps) {
+    if (steps < 1) return;
+    if (!this.waves) return;
+    this.#stepper ??= qm.evolve2d.splitStep({ grid: this.grid, V: this.V, dt: this.dt, mask: this.mask });
+    this.psi = this.#stepper.step(this.psi, steps);
+    this.lost = Math.max(1 - this.norm(), 0);
+  }
+  /** The chance that the particle is on the table. */
+  norm() {
+    return this.grid.norm(this.psi) ** 2;
+  }
+  /** Changes the ground along a stroke from `from` to `to`: up to at least `height`, or down to it if that is negative, or back to 0. */
+  stroke({ from, to, radius, height }) {
+    const { grid: { x, y, nx, ny, dx }, V } = this;
+    for (let i = 0, q = 0; i < nx; i++) {
+      for (let j = 0; j < ny; j++, q++) {
+        const d = toSegment(x[i], y[j], from, to) - radius;
+        if (d > 5 * dx) continue;
+        const s = soft(d, 0.35 * dx);
+        if (height > 0) V[q] = Math.max(V[q], height * s);
+        else if (height < 0) V[q] = Math.min(V[q], height * s);
+        else V[q] *= 1 - s;
+      }
+    }
+    this.changed();
+  }
+  /** Multiplies ψ by f(q) and makes all chances add up to 1 again, with what has left in the same proportion. */
+  #weigh(f, lost) {
+    const { psi: { re, im }, grid } = this;
+    let s = 0;
+    for (let q = 0; q < re.length; q++) {
+      const w = f(q);
+      re[q] *= w;
+      im[q] *= w;
+      s += re[q] * re[q] + im[q] * im[q];
+    }
+    const all = s * grid.dA + lost;
+    const k = 1 / Math.sqrt(all);
+    for (let q = 0; q < re.length; q++) {
+      re[q] *= k;
+      im[q] *= k;
+    }
+    this.lost = lost / all;
+  }
+  /** The chance that a look at (x, y) finds the particle there: a soft spot whose sensitivity falls to 0.61 at `radius`. */
+  chanceAt(x, y, radius) {
+    const { grid, psi: { re, im } } = this;
+    let s = 0;
+    for (let i = 0, q = 0; i < grid.nx; i++) {
+      for (let j = 0; j < grid.ny; j++, q++) {
+        const d = (grid.x[i] - x) ** 2 + (grid.y[j] - y) ** 2;
+        s += Math.exp(-d / (2 * radius * radius)) * (re[q] * re[q] + im[q] * im[q]);
+      }
+    }
+    return s * grid.dA;
+  }
+  /**
+   * Looks at one spot: is it there? Yes leaves the part of ψ inside the spot, and no leaves the rest, with a hole in it. The spot
+   * is soft, E = e^{−r²/2w²}, and the two answers multiply ψ by √E and √(1 − E).
+   */
+  lookAt(x, y, radius, random) {
+    const { grid } = this;
+    const chance = this.chanceAt(x, y, radius);
+    const yes = random() < chance;
+    const at = (q) => Math.exp(-((grid.x[Math.floor(q / grid.ny)] - x) ** 2 + (grid.y[q % grid.ny] - y) ** 2) / (2 * radius * radius));
+    this.#weigh(yes ? (q) => Math.sqrt(at(q)) : (q) => Math.sqrt(1 - at(q)), yes ? 0 : this.lost);
+    if (yes) this.waves = 1;
+    return { yes, chance };
+  }
+  /**
+   * Asks where it is, to within `blur`: a place drawn from |ψ|² blurred by that much, and ψ narrowed to round it, which is the
+   * measurement with operators ∝ e^{−(r−r₀)²/4w²}. Null if the particle turns out to have left.
+   */
+  find(blur, random) {
+    const { grid, psi: { re, im } } = this;
+    let u = random();
+    let q = 0;
+    let s = 0;
+    for (; q < re.length; q++) {
+      s += (re[q] * re[q] + im[q] * im[q]) * grid.dA;
+      if (s > u) break;
+    }
+    if (q === re.length) {
+      this.empty();
+      this.lost = 1;
+      return null;
+    }
+    const x = grid.x[Math.floor(q / grid.ny)] + (random() - 0.5) * grid.dx + blur * normal(random);
+    const y = grid.y[q % grid.ny] + (random() - 0.5) * grid.dy + blur * normal(random);
+    this.#weigh((p) => Math.exp(-((grid.x[Math.floor(p / grid.ny)] - x) ** 2 + (grid.y[p % grid.ny] - y) ** 2) / (4 * blur * blur)), 0);
+    this.waves = 1;
+    return { x, y };
+  }
+  /** ψ as re, im pairs, with `unit` as 1. */
+  texture(unit = 1) {
+    const { psi: { re, im } } = this;
+    const out = new Float32Array(2 * re.length);
+    for (let q = 0; q < re.length; q++) {
+      out[2 * q] = re[q] / unit;
+      out[2 * q + 1] = im[q] / unit;
+    }
+    return out;
+  }
+  /** The mean energy of what is on the table, and its two parts, by the grid's own derivatives. */
+  energy() {
+    const { grid: { nx, ny, dx, dy, dA }, psi: { re, im }, V } = this;
+    const p = this.norm();
+    if (p < 1e-9) return null;
+    let [kinetic, potential] = [0, 0];
+    // −ψ*∇²ψ/2 with fourth-order differences.
+    for (let i = 0, q = 0; i < nx; i++) {
+      for (let j = 0; j < ny; j++, q++) {
+        const at = (a, k, l) => a[((i + k + nx) % nx) * ny + ((j + l + ny) % ny)];
+        const second = (a) => (16 * (at(a, 1, 0) + at(a, -1, 0)) - at(a, 2, 0) - at(a, -2, 0) - 30 * a[q]) / (12 * dx * dx)
+          + (16 * (at(a, 0, 1) + at(a, 0, -1)) - at(a, 0, 2) - at(a, 0, -2) - 30 * a[q]) / (12 * dy * dy);
+        if (re[q] || im[q]) kinetic -= 0.5 * (re[q] * second(re) + im[q] * second(im));
+        potential += V[q] * (re[q] * re[q] + im[q] * im[q]);
+      }
+    }
+    return { kinetic: (kinetic * dA) / p, potential: (potential * dA) / p };
+  }
+}
+
+/** A clock of whole steps: `count(t)` is how many steps of `dt` fit in t, the same however the time was cut into frames. */
+const count = (t, dt) => Math.floor(t / dt + 1e-6);
+return { soft, toSegment, normal, Table, count };
+})();
+
+// demos/bowling.js
+const m_demos_bowling_js = (() => {
+// Bowling with a wave: it rolls down the lane at ten pins, goes round and between them all at once, and then one of them is asked
+// whether it was hit. The simulation first, then the picture.
+
+const { STORY, choice, define, range } = m_demos_kit_define_js;
+const { percent, polyline } = m_demos_kit_draw_js;
+const { canvas, surface } = m_demos_kit_pictures_js;
+const { BODIES, PINS, freshRack, marks, score, topple } = m_demos_pins_js;
+const { count, soft } = m_demos_table_js;
+const { slab } = m_demos_tunnelling_js;
+const qm = m_js_qmkit_js;
+
+const LANE = {
+  n: [256, 128], length: [40, 16], center: [-3, 0], half: 5.25, start: -15, long: 1.4, dt: 0.01, chunk: 4,
+  front: 2.5, pit: 10, soak: 14, push: 0.7, turns: 48, trip: 42,
+};
+const RADIUS = BODIES.ball + BODIES.pin; // from the ball's centre to the pin's when they touch
+const ALL = PINS.map((_, i) => i);
+const SPLIT = [6, 9]; // the back corners, as places in PINS
+const { cos, sin, tan, atan2, hypot, abs, PI } = Math;
+
+/** The packet's middle, `ahead` down the lane from where it starts. `side` is the way it is pushed: 1, 0 or −1. */
+const path = ({ stand, aim, speed }, side, ahead) => {
+  const a = (aim * PI) / 180;
+  const time = ahead / (speed * cos(a));
+  return stand + ahead * tan(a) + (side * LANE.push * time * time) / 2;
+};
+const sides = { none: [0], left: [1], right: [-1], both: [1, -1] };
+
+/** One ball on its way: a wave for each way its spin can point, and pins that soak up what reaches them. */
+class Throw {
+  constructor({ stand, aim, waist, speed, spin }, standing) {
+    const { n, length, center, start, long, dt, front, pit, soak, push, half, trip } = LANE;
+    const grid = qm.Grid2D.periodic({ n, length, center });
+    const a = (aim * PI) / 180;
+    const [vx, vy] = [speed * cos(a), speed * sin(a)];
+    const flight = -start / vx; // until the packet's middle is level with the head pin
+    const along = qm.packets.freeGaussian({ sigma0: long, x0: start, k0: vx }).psi(grid.x);
+    // Across the lane it is thrown so as to be narrowest at the head pin, which makes it wide here.
+    const across = qm.packets.freeGaussian({ sigma0: waist, x0: stand + vy * flight, k0: vy });
+    this.width = across.sigma(-flight);
+    const wave = grid.normalize(grid.product(along, across.psi(grid.y, -flight)));
+    const thin = qm.evolve1d.absorbingMask({ grid: grid.gx, width: front });
+    const deep = qm.evolve1d.absorbingMask({ grid: grid.gx, width: center[0] + length[0] / 2 - pit });
+    const gutters = qm.evolve1d.absorbingMask({ grid: grid.gy, width: length[1] / 2 - half });
+    const mask = grid.product(grid.x.map((x, i) => (x < center[0] ? thin[i] : deep[i])), gutters);
+    this.cells = []; // of each standing pin: [pin, cell]
+    for (const pin of standing) {
+      const [px, py] = PINS[pin];
+      for (let i = 0; i < grid.nx; i++) {
+        if (abs(grid.x[i] - px) > RADIUS + 1) continue;
+        for (let j = 0; j < grid.ny; j++) {
+          const s = soft(hypot(grid.x[i] - px, grid.y[j] - py) - RADIUS, 0.3 * grid.dy);
+          if (s < 1e-3) continue;
+          const q = i * grid.ny + j;
+          mask[q] *= Math.exp(-soak * dt * s);
+          this.cells.push([pin, q]);
+        }
+      }
+    }
+    Object.assign(this, { grid, standing, speed, start, done: 0, steps: Math.ceil(trip / vx / dt / LANE.chunk) });
+    this.taken = new Float64Array(grid.size); // the chance soaked up in each cell so far
+    this.flow = [new Float64Array(grid.size), new Float64Array(grid.size)]; // and the momentum it came with, times that chance
+    this.parts = sides[spin].map((side) => {
+      const V = new Float64Array(grid.size);
+      if (side) for (let i = 0, q = 0; i < grid.nx; i++) for (let j = 0; j < grid.ny; j++, q++) V[q] = -side * push * grid.y[j];
+      return {
+        side, weight: 1 / sides[spin].length, absorbed: new Float64Array(grid.size),
+        psi: { re: wave.re.slice(), im: wave.im.slice() }, stepper: qm.evolve2d.splitStep({ grid, V, dt, mask }),
+      };
+    });
+    this.unit = Math.sqrt(wave.re.reduce((m, v, q) => Math.max(m, v * v + wave.im[q] ** 2), 0));
+  }
+  /** Goes on to a share of the trip, from 0 to 1. */
+  to(share) {
+    const { grid: { ny, dx, dy, dA }, cells, taken, flow } = this;
+    const goal = Math.min(count(share, 1 / this.steps), this.steps);
+    for (; this.done < goal; this.done++) {
+      for (const part of this.parts) {
+        const { absorbed, weight } = part;
+        const { re, im } = (part.psi = part.stepper.step(part.psi, LANE.chunk, absorbed));
+        for (const [, q] of cells) {
+          // What this cell took since last time, and Im(ψ*∇ψ)/|ψ|², the local momentum of what is there.
+          const p = re[q] * re[q] + im[q] * im[q];
+          const more = absorbed[q] - (part.before?.[q] ?? 0);
+          if (p < 1e-14 || more <= 0) continue;
+          const slope = (d) => (re[q] * (im[q + d] - im[q - d]) - im[q] * (re[q + d] - re[q - d])) / p;
+          flow[0][q] += weight * more * dA * (slope(ny) / (2 * dx));
+          flow[1][q] += weight * more * dA * (slope(1) / (2 * dy));
+        }
+        part.before ??= new Float64Array(absorbed.length);
+        for (const [, q] of cells) part.before[q] = absorbed[q];
+      }
+    }
+    taken.fill(0);
+    for (const { absorbed, weight } of this.parts) for (let q = 0; q < taken.length; q++) taken[q] += weight * absorbed[q] * dA;
+  }
+  /** The chance that each pin was touched first, by place in PINS. */
+  touched() {
+    const out = new Array(10).fill(0);
+    for (const [pin, q] of this.cells) out[pin] += this.taken[q];
+    return out;
+  }
+  /** The chance that is still on its way. */
+  left() {
+    return this.parts.reduce((s, { psi, weight }) => s + weight * this.grid.norm(psi) ** 2, 0);
+  }
+  /**
+   * Every way it can turn out, with its chance: a touch of a pin at one of `turns` places round it, or a miss. The place and the
+   * direction of a touch are those of the flow that the pin soaked up, traced back to its rim.
+   */
+  outcomes() {
+    const { grid, taken, flow, parts } = this;
+    const { half, pit, turns, front } = LANE;
+    const at = (q) => [grid.x[Math.floor(q / grid.ny)], grid.y[q % grid.ny]];
+    const touches = new Map();
+    const pinned = new Uint8Array(grid.size);
+    for (const [pin, q] of this.cells) {
+      pinned[q] = 1;
+      const p = taken[q];
+      if (p < 1e-12) continue;
+      const long = hypot(flow[0][q], flow[1][q]) || 1;
+      const [u, v] = [flow[0][q] / long, flow[1][q] / long];
+      const [x, y] = at(q);
+      const [dx, dy] = [x - PINS[pin][0], y - PINS[pin][1]];
+      const b = dx * u + dy * v;
+      const back = b + Math.sqrt(Math.max(b * b - dx * dx - dy * dy + RADIUS * RADIUS, 0));
+      const turn = (atan2(dy - back * v, dx - back * u) / (2 * PI) + 1) % 1;
+      const key = pin * turns + (Math.floor(turn * turns) % turns);
+      const it = touches.get(key) ?? { kind: "pin", pin, at: ((key % turns) + 0.5) * ((2 * PI) / turns), p: 0, u: 0, v: 0 };
+      it.p += p;
+      it.u += p * u;
+      it.v += p * v;
+      touches.set(key, it);
+    }
+    const miss = Object.fromEntries(["left", "right", "through", "back"].map((kind) => [kind, { kind, p: 0, y: 0 }]));
+    const tally = (q, p) => {
+      if (pinned[q] || !p) return;
+      const [x, y] = at(q);
+      const it = miss[y > half && x < pit ? "left" : y < -half && x < pit ? "right" : x < grid.x[0] + front + 6 ? "back" : "through"];
+      it.p += p;
+      it.y += p * y;
+    };
+    for (let q = 0; q < taken.length; q++) tally(q, taken[q]);
+    // The little that is still between the pins when the clock runs out counts by where it is.
+    for (const { psi: { re, im }, weight } of parts) for (let q = 0; q < re.length; q++) tally(q, weight * (re[q] ** 2 + im[q] ** 2) * grid.dA);
+    return [
+      ...[...touches.entries()].sort(([a], [b]) => a - b).map(([, { u, v, ...it }]) => ({ ...it, heading: atan2(v, u) })),
+      ...Object.values(miss).map(({ y, ...it }) => ({ ...it, y: it.p ? y / it.p : 0 })),
+    ];
+  }
+  /** The wave in units of its peak at the start. With two ways of the spin: the size of both, in the colour of the larger. */
+  texture(fade = 1) {
+    const { parts, unit, grid } = this;
+    const out = new Float32Array(2 * grid.size);
+    const k = fade / unit;
+    if (parts.length === 1) {
+      const { re, im } = parts[0].psi;
+      for (let q = 0; q < re.length; q++) {
+        out[2 * q] = k * re[q];
+        out[2 * q + 1] = k * im[q];
+      }
+      return out;
+    }
+    const [a, b] = parts.map((p) => p.psi);
+    for (let q = 0; q < a.re.length; q++) {
+      const [p, r] = [a.re[q] ** 2 + a.im[q] ** 2, b.re[q] ** 2 + b.im[q] ** 2];
+      const by = p >= r ? a : b;
+      const more = k * Math.sqrt((p + r) / 2 / (Math.max(p, r) || 1));
+      out[2 * q] = more * by.re[q];
+      out[2 * q + 1] = more * by.im[q];
+    }
+    return out;
+  }
+}
+
+/** Picks one of several things that have a chance `p` each. */
+function draw(list, random) {
+  let u = random() * list.reduce((s, it) => s + it.p, 0);
+  return list.find((it) => (u -= it.p) < 0) ?? list.at(-1);
+}
+
+// --- the game -------------------------------------------------------------------------------------------------------------------------
+/** Seconds: a ball rolls, its pins fall, the result stands. `quick` is how much of the pins' own time goes by in one of them. */
+const TIMES = { roll: 5, fall: 2.6, rest: 1.6, quick: 1.9 };
+
+/**
+ * The lane with its clock, in seconds. Until somebody bowls it throws warm-up balls by itself, which do not count. Then it is a game
+ * and waits for each ball.
+ */
+class Game {
+  t = 0;
+  constructor(params, { random }) {
+    Object.assign(this, { random, params, warm: true, balls: [], tries: 0, made: 0, result: null });
+    this.#rack();
+    this.#roll();
+  }
+  get split() {
+    return this.params.play === "split";
+  }
+  #rack() {
+    this.standing = this.split ? [...SPLIT] : [...ALL];
+  }
+  #enter(phase) {
+    this.phase = phase;
+    this.since = 0;
+  }
+  #ready() {
+    this.ball = new Throw(this.params, this.standing);
+    this.result = null;
+  }
+  #roll() {
+    this.#ready();
+    this.#enter("roll");
+  }
+  /** Asks the pins. */
+  #measure() {
+    const { ball, standing } = this;
+    const ways = ball.outcomes();
+    const speed = ball.speed;
+    const fell = new Map(ways.map((w) => [w, w.kind === "pin" ? topple({ standing, first: w.pin, at: w.at, heading: w.heading, speed }).down.length : 0]));
+    const hit = draw(ways, this.random);
+    const odds = new Array(standing.length + 1).fill(0);
+    for (const [w, n] of fell) odds[n] += w.p;
+    const whole = odds.reduce((s, v) => s + v, 0);
+    const play = hit.kind === "pin" ? topple({ standing, first: hit.pin, at: hit.at, heading: hit.heading, speed }, { trace: true }) : null;
+    this.result = { hit, n: fell.get(hit), odds: odds.map((v) => v / whole), touched: ball.touched(), play };
+    if (!this.warm) {
+      if (this.split) {
+        this.tries++;
+        if (this.result.n === 2) this.made++;
+      } else this.balls = [...this.balls, this.result.n];
+    }
+    this.#enter("fall");
+  }
+  /** Clears the lane for the next ball. */
+  #next() {
+    if (this.warm || this.split) this.#rack();
+    else if (freshRack(this.balls)) this.#rack();
+    else {
+      const down = this.result?.play?.down.map((d) => d.pin) ?? [];
+      this.standing = this.standing.filter((pin) => !down.includes(pin));
+    }
+    if (this.warm) return this.#roll();
+    this.#ready();
+    this.#enter("aim");
+  }
+  get over() {
+    return !this.split && score(this.balls).over;
+  }
+  advance(by) {
+    this.t += by;
+    for (let left = by; left > 1e-9;) {
+      if (this.phase === "aim") return;
+      const go = Math.min(left, TIMES[this.phase] - this.since);
+      this.since += go;
+      left -= go;
+      const full = this.since >= TIMES[this.phase] - 1e-9;
+      if (this.phase === "roll") {
+        this.ball.to(full ? 1 : this.since / TIMES.roll);
+        if (full) this.#measure();
+      } else if (full && this.phase === "fall") this.#enter("rest");
+      else if (full) this.#next();
+    }
+  }
+  /** A new ball, thrown as the settings are. The first one starts the game. */
+  bowl() {
+    if (this.warm || this.over) this.newGame();
+    else if (this.phase === "roll") return;
+    else if (this.phase !== "aim") this.#next();
+    this.#roll();
+  }
+  newGame() {
+    Object.assign(this, { warm: false, balls: [], tries: 0, made: 0 });
+    this.#rack();
+    this.#ready();
+    this.#enter("aim");
+  }
+  set(params, changed) {
+    this.params = params;
+    if (changed.includes("play")) return false;
+    if (this.phase === "aim") this.#ready();
+    else if (this.warm && this.phase === "roll") this.#roll();
+    return true;
+  }
+  frame() {
+    const { ball, phase, since, result, standing, warm, balls, tries, made } = this;
+    const { x, y, nx, ny, dx, dy } = ball.grid;
+    // Once somebody has looked, the wave is gone.
+    const fade = phase === "roll" || phase === "aim" ? 1 : phase === "fall" ? Math.max(1 - since / 0.25, 0) : 0;
+    const data = ball.texture(fade);
+    const now = phase === "fall" ? since * TIMES.quick : phase === "rest" ? TIMES.fall * TIMES.quick : 0;
+    const play = result?.play;
+    const spot = (i) => play.path[Math.min(Math.round(now / play.step), play.path.length - 1)][i];
+    const pins = standing.map((pin, i) => {
+      const fallen = play?.down.find((d) => d.pin === pin && d.time <= now);
+      if (!fallen) return { pin, at: PINS[pin], lean: 0, toward: 0 };
+      const s = Math.min((now - fallen.time) / 0.75, 1);
+      return { pin, at: spot(i + 1), lean: (PI / 2) * s * s, toward: fallen.heading };
+    });
+    const miss = result && !play ? { left: [2, 6.6], right: [2, -6.6], through: [11, result.hit.y], back: [-19, 0] }[result.hit.kind] : null;
+    return {
+      grid: { x, y, nx, ny, dx, dy }, data, phase, warm, pins, standing,
+      touched: result?.touched ?? ball.touched(),
+      marble: result ? (play ? spot(0) : miss) : null,
+      result: result && { kind: result.hit.kind, pin: result.hit.pin ?? null, n: result.n, odds: result.odds, before: standing.length },
+      balls, tries, made, width: ball.width, spare: [data],
+    };
+  }
+}
+
+// --- the picture ------------------------------------------------------------------------------------------------------------------------
+const PIN = [[0.3, 0], [0.5, 0.45], [0.58, 1.0], [0.5, 1.6], [0.27, 2.25], [0.25, 2.5], [0.34, 2.9], [0.27, 3.25], [0.05, 3.4]];
+const MARBLE = Array.from({ length: 9 }, (_, i) => [0.55 * sin((PI * i) / 8) + 0.001, 0.55 - 0.55 * cos((PI * i) / 8)]);
+/** The name a bowler gives the pins: 1 is the head pin, and they count from left to right. */
+const called = (pin) => String(pin + 1);
+
+const limits = (name, v) => {
+  const { min, max } = bowling.params[name];
+  return Math.min(Math.max(v, min), max);
+};
+/** The angle that brings the ball from where it stands to a place on the lane, spin and all. */
+function aimAt({ stand, speed, spin }, [x, y]) {
+  const ahead = Math.max(x - LANE.start, 2);
+  const [side] = spin === "both" ? [0] : sides[spin];
+  const drift = path({ stand: 0, aim: 0, speed }, side, ahead);
+  return Math.round(((atan2(y - drift - stand, ahead) * 180) / PI) * 4) / 4;
+}
+const hand = {
+  cursor: "pointer",
+  scroll: true,
+  down(p, state, view) {
+    const at = state.floor(p.x, p.y);
+    if (!at || abs(at[1]) > LANE.half + 0.8 || at[0] < LANE.start - 6 || at[0] > LANE.pit) return false;
+    state.keep.moves = abs(at[0] - LANE.start) < 4 ? "stand" : "aim";
+    return this.move(p, state, view);
+  },
+  move(p, { floor, params, keep }, view) {
+    const at = floor(p.x, p.y);
+    if (!at) return true;
+    if (keep.moves === "stand") view.set({ stand: limits("stand", Math.round(10 * at[1]) / 10) });
+    else view.set({ aim: limits("aim", aimAt(params, at)) });
+    return true;
+  },
+  up: () => true,
+  cancel: () => true,
+  key(key, { params }, view) {
+    if (key === "ArrowLeft" || key === "ArrowRight") view.set({ aim: limits("aim", params.aim + (key === "ArrowLeft" ? 0.5 : -0.5)) });
+    else if (key === " " || key === "Enter") {
+      view.act("bowl");
+      view.play();
+    } else return false;
+    return true;
+  },
+};
+
+/** Marks on the lane along the way the middle of the packet will go. */
+function trail(params) {
+  const out = [];
+  for (const side of sides[params.spin]) {
+    for (let ahead = 3; ahead < 14.5; ahead += 1.6) {
+      const [y, on] = [path(params, side, ahead), path(params, side, ahead + 0.1)];
+      if (abs(y) > LANE.half) break;
+      const [x, a] = [LANE.start + ahead, atan2(on - y, 0.1)];
+      const point = (u, v) => [x + u * cos(a) - v * sin(a), y + u * sin(a) + v * cos(a)];
+      out.push({ outline: [point(0.5, 0), point(-0.35, 0.3), point(-0.35, -0.3)], height: 0.03, light: 0.45 });
+    }
+  }
+  return out;
+}
+
+function scene({ frame, params }) {
+  const { pins, touched, marble, phase, warm } = frame;
+  const { half, pit } = LANE;
+  const [x0, x1] = [-21.5, pit + 1];
+  const shows = phase === "roll" || phase === "fall";
+  return {
+    field: { grid: frame.grid, data: frame.data },
+    relief: 2.8,
+    gain: 3,
+    corners: (up) => [[-17.5, -4.5, 0], [-17.5, 4.5, 0], [pit, -6, 0], [pit, 6, 0], [8, -5, 5 * up], [8, 5, 5 * up]],
+    solids: [
+      slab(x0, x1, half, half + 0.18, 0.12), slab(x0, x1, -half - 0.18, -half, 0.12),
+      ...(phase === "aim" || (warm && phase === "roll") ? trail(params) : []),
+      ...pins.map(({ pin, at, lean, toward }) => ({
+        lathe: PIN, rings: [0, 2, 4, 5, 7], at, lean, toward, light: 0.12 + 0.35 * Math.sqrt(shows ? touched[pin] : 0),
+      })),
+      ...(marble ? [{ lathe: MARBLE, rings: [2, 4, 6], at: marble, light: 0.4 }] : []),
+    ],
+    pins: phase === "roll" ? pins.filter(({ pin }) => touched[pin] >= 0.03).map(({ pin, at }) => ({ text: `${Math.round(100 * touched[pin])}%`, at: [...at, 4.1], rank: touched[pin] })) : [],
+  };
+}
+
+/** The score sheet, and under it the chance of each number of pins. */
+function sheet(c, { frame, params, theme, w, h }) {
+  const { balls, warm, result, tries, made } = frame;
+  const top = 44;
+  c.textAlign = "center";
+  if (params.play === "split") {
+    c.font = c.font.replace("13px", "14px");
+    c.fillStyle = theme.ink;
+    c.fillText(tries ? `${made} of ${tries} splits picked up` : "Both corner pins, one ball", w / 2, 25);
+  } else {
+    const { frames } = score(balls);
+    const wide = (w - 1) / 10.6;
+    for (let f = 0; f < 10; f++) {
+      const x = 0.5 + f * wide;
+      const own = f === 9 ? 1.6 * wide : wide;
+      c.strokeStyle = theme.rule;
+      c.lineWidth = 1;
+      c.strokeRect(x, 0.5, own, top - 4);
+      const it = frames[f];
+      if (!it) continue;
+      c.fillStyle = theme.ink;
+      marks(it.balls).forEach((m, i) => c.fillText(m, x + (own * (i + 0.5)) / (f === 9 ? 3 : 2) + (m === "X" && f < 9 ? own / 2 : 0), 16));
+      c.fillStyle = theme.soft;
+      if (it.total !== null) c.fillText(String(it.total), x + own / 2, 34);
+    }
+  }
+  const odds = result?.odds;
+  const n = (odds?.length ?? (params.play === "split" ? 3 : 11));
+  const wide = w / n;
+  const [y0, y1] = [top + 14, h - 16];
+  polyline(c, [[0, y1], [w, y1]], theme.rule, 1);
+  const most = Math.max(...(odds ?? [1]), 0.05);
+  for (let i = 0; i < n; i++) {
+    const tall = odds ? ((y1 - y0) * odds[i]) / most : 0;
+    const it = result && result.n === i;
+    c.fillStyle = it ? theme.strong : theme.bar;
+    c.fillRect(i * wide + 2, y1 - tall, wide - 4, tall);
+    c.fillStyle = it ? theme.ink : theme.soft;
+    c.fillText(String(i), (i + 0.5) * wide, h - 3);
+    if (it) c.fillText(`${Math.round(100 * odds[i])}%`, (i + 0.5) * wide, y1 - tall - 4);
+  }
+  if (!odds) {
+    c.fillStyle = theme.soft;
+    c.fillText(warm ? "The odds come with the first ball" : "The odds come with the ball", w / 2, (y0 + y1) / 2 + 6);
+  }
+}
+
+const place = (v, [plus, minus], unit, digits = 1) => (abs(v) < 1e-9 ? (unit ? "straight" : "middle") : `${abs(v).toFixed(digits)}${unit} ${v > 0 ? plus : minus}`);
+const words = (n) => ["no pins", "one pin"][n] ?? `${n} pins`;
+/** What the ball did, once it has been found. */
+function said({ kind, pin, n, before }, split) {
+  if (kind === "left" || kind === "right") return `Gutter ball: this time it was found in the ${kind} gutter.`;
+  if (kind === "through") return "It slipped between the pins without touching one.";
+  if (kind === "back") return "It came back up the lane, turned round by the pins without touching one.";
+  if (split) return n === 2 ? `Found at pin ${called(pin)}, which slid right across the lane and took the other with it. That is a split picked up.` : `The wave went to both corners. The particle was found at pin ${called(pin)}, so the other one still stands.`;
+  if (n === 10) return `Strike! It was found at pin ${called(pin)}, and that was enough for all ten.`;
+  if (n === before) return `Found at pin ${called(pin)}, and everything that was left went down.`;
+  return `It was found at pin ${called(pin)}. ${n === 1 ? "That one fell and touched no other." : `That one took ${n - 1 === 1 ? "one other" : `${n - 1} others`} with it.`}`;
+}
+
+const bowling = define({
+  name: "bowling",
+  title: "Wavefunction bowling",
+  tab: "Bowling",
+  shape: "full",
+  line: "A wave rolls at ten pins, goes round all of them, and one touch decides which ones fall.",
+  thumb: { from: 0.4, to: 8.4, seconds: 7 },
+  params: {
+    play: choice("Play", [["game", "A game"], ["split", "7–10 split"]], "game"),
+    aim: range("Aim", [-12, 12, 0.25], 0, { text: (v) => place(v, ["left", "right"], "°") }),
+    stand: range("Where you stand", [-4, 4, 0.1], 0, { text: (v) => place(v, ["left", "right"], "") }),
+    waist: range("Width of the wave at the pins", [0.4, 2.2, 0.1], 0.9, { text: (v) => v.toFixed(1) }),
+    speed: range("Speed", [5, 8, 0.1], 6.5, { text: (v) => v.toFixed(1) }),
+    spin: choice("Spin", [["none", "None"], ["left", "Hooks left"], ["right", "Hooks right"], ["both", "Both at once"]], "none"),
+  },
+  clock: { unit: "s", step: 0.25, most: 0.12, pace: () => 1 },
+  still: 2,
+  heavy: true,
+  simulate: (params, { random }) => new Game(params, { random }),
+  readings: ({ balls, touched, tries, made }) => ({ score: score(balls).score, balls: balls.length, touched, tries, made }),
+  again: { label: "New game", act: "newGame", play: false },
+  buttons: [{ label: "Bowl", act: "bowl", main: true, play: true, off: ({ phase, warm }) => phase === "roll" && !warm }],
+  pictures: {
+    stage: surface(scene, {
+      lines: 4,
+      above: true,
+      hand,
+      home: (aspect) => (aspect > 1 ? { yaw: -PI / 2 + 0.16, pitch: 0.3, above: 0 } : { yaw: -PI / 2, pitch: 0.55, above: -PI / 2 }),
+      label: "A bowling lane with ten glass pins and a wave rolling towards them. Press on the lane to aim, or on the ball to move it. Left and right arrows aim, Enter bowls.",
+      flatLabel: "A bowling lane from above, with ten pins and a wave rolling towards them. Press on the lane to aim, or on the ball to move it. Left and right arrows aim, Enter bowls.",
+      flatNotice: "No WebGL 2 in this browser, so this is the view from above.",
+    }),
+    chart: canvas(sheet, { label: "The score sheet, and the computed chance of each number of pins for the last ball" }),
+  },
+  presets: {
+    Straight: { play: "game", aim: 0, stand: 0, spin: "none", waist: 0.9 },
+    "Into the pocket": { play: "game", aim: 0, stand: -2.6, spin: "left", waist: 0.7 },
+    "Both corners": { play: "split", aim: 0, stand: 0, spin: "both", waist: 0.9 },
+  },
+  words: [
+    STORY,
+    "The wave goes round and between the pins, and the number over each one is the chance that it was touched first. When the wave has passed, one touch is drawn from those chances. From there on the pins fall like ordinary pins.",
+    "Press on the lane to aim, or on the ball to move it. A wave that is narrow at the pins has to start out wide, and then the gutters take their share.",
+  ],
+  tell: (frame, params) => {
+    const { warm, phase, balls, result, touched, width, tries, made } = frame;
+    const split = params.play === "split";
+    const { score: total, frame: at, ball, over } = score(balls);
+    const any = touched.reduce((s, v) => s + v, 0);
+    return {
+      story: phase === "aim"
+        ? over ? `That was the tenth frame. You finished on ${total}.` : split ? "Pins 7 and 10, as far apart as they get. Set your ball and press Bowl." : `Frame ${at}, ball ${ball}. Set your ball and press Bowl.`
+        : phase === "roll"
+          ? warm ? "This is a warm-up ball. Change anything you like, then press Bowl to start your game." : params.spin === "both" ? "One ball, hooking left and right at once." : "One ball, on every way through the pins at once."
+          : said(result, split),
+      figure: split ? [warm ? "–" : `${made} of ${tries}`, "splits picked up"] : [warm ? "–" : String(total), warm ? "your score, once you bowl" : over ? "final score" : "points so far"],
+      key: "Bars: the computed chance of each number of pins. White: what this ball did.",
+      rows: [
+        ["Chance that it touched a pin", phase === "aim" ? "–" : percent(any)],
+        ["Pins to expect", result ? result.odds.reduce((s, p, n) => s + p * n, 0).toFixed(1) : null],
+        ["This ball", result ? words(result.n) : "–"],
+        ["Width when thrown", width.toFixed(1)],
+      ],
+    };
+  },
+  notes: [
+    ["What is quantum here", "The ball, up to its first touch. Its wave obeys the Schrödinger equation in two dimensions on 32,768 points, and each pin and each gutter soaks up what reaches it, as a detector does. The draw from those chances is the measurement. Asking the pins at once instead of at the end would change no chance."],
+    ["Where the game takes a liberty", "A particle that light would not topple anything. After the touch the ball is an ordinary one of 4.3 pin masses, at the place and in the direction in which the wave flowed into that pin, and ball and pins are discs that slide and bounce. A falling pin reaches further than its foot."],
+    ["Narrow here, wide there", "The wave is thrown like a focused beam: narrowest at the head pin, and wider before it by the usual law of a Gaussian packet. The setting is the width there, as the standard deviation of |ψ|²."],
+    ["Spin", "The ball has spin ½ on a lane with a magnetic gradient, so spin up is pushed left and spin down right, as in a Stern–Gerlach magnet. Both at once is two waves that do not interfere, because the spin tells them apart. Where they overlap, the picture shows the size of both in the colour of the larger."],
+    ["The lane", "Pins stand 3 units apart, as real ones stand 12 inches, and the lane is as wide as a real one beside them but much shorter. The ball is small enough to pass between two pins. Scores follow the usual rules."],
+  ],
+});
+const it_ = bowling;
+return { default: it_, LANE, SPLIT, path, Throw, draw, TIMES, Game };
 })();
 
 // demos/carpet.js
@@ -5675,6 +7267,8 @@ const flat = (p) => p.start === "flat";
 const it_ = define({
   name: "carpet",
   title: "Quantum carpet",
+  line: "A particle in a box spreads, splits into copies of itself and comes back whole.",
+  thumb: { from: 0, to: 1, fade: 0 },
   shape: "weave",
   bare: true, // the picture fills its place to the edges, so its button goes with the figures
   params: {
@@ -5808,6 +7402,8 @@ const it_ = define({
   name: "cat",
   title: "A cat state fading",
   tab: "Cat state",
+  line: "In two places at once, until a little lost energy makes it one or the other.",
+  thumb: { from: 0, to: 5, seconds: 7 },
   params: {
     alpha: range("Distance between the two places", [0.8, 3, 0.1], 2.4, { text: (v) => `${(2 * Math.SQRT2 * v).toFixed(1)} x₀` }),
     loss: range("Energy lost each turn", [0, 30, 1], 4, { text: (v) => `${Math.round(v)}%` }),
@@ -5873,6 +7469,953 @@ const it_ = define({
 return { default: it_ };
 })();
 
+// demos/kit/field.js
+const m_demos_kit_field_js = (() => {
+// A wave on a table seen from straight above, with the ground under it: hills and hollows of the potential as shaded relief, and ψ
+// in colour on top. On a 2D canvas or in a still, so it needs no WebGL 2 and looks the same everywhere.
+
+const { pixels } = m_demos_kit_draw_js;
+const { HUES, hues, level } = m_demos_kit_plain_js;
+
+/**
+ * Where a table that spans `x0` to `x1` and `y0` to `y1` goes in the picture: as large as fits between the rows of buttons, with x
+ * to the right, or up where the picture is taller than it is wide. `put(x, y)` is a place in the picture and `find(px, py)` the
+ * place on the table under it.
+ */
+function lay({ x0, x1, y0, y1 }, { w, h, room = 0, head = 0 }, margin = 12) {
+  const top = head ? head + 14 : margin;
+  const free = [w - 2 * margin, h - top - (room ? room + 14 : margin)];
+  const size = [x1 - x0, y1 - y0];
+  const turned = free[1] > free[0];
+  const k = turned ? Math.min(free[0] / size[1], free[1] / size[0]) : Math.min(free[0] / size[0], free[1] / size[1]);
+  const [wide, tall] = turned ? [size[1] * k, size[0] * k] : [size[0] * k, size[1] * k];
+  const [left, up] = [(w - wide) / 2, top + (free[1] - tall) / 2];
+  return {
+    k, turned, at: [left, up, wide, tall],
+    put: (x, y) => (turned ? [left + (y1 - y) * k, up + (x1 - x) * k] : [left + (x - x0) * k, up + (y1 - y) * k]),
+    find: (px, py) => (turned ? [x1 - (py - up) / k, y1 - (px - left) / k] : [x0 + (px - left) / k, y1 - (py - up) / k]),
+    inside: (px, py) => px >= left && py >= up && px <= left + wide && py <= up + tall,
+  };
+}
+
+/** One value halfway between each pair along both axes, by Catmull-Rom, so that a wave of five points a turn stays round. */
+function finer(a, stride, offset, { ny }, { i0, i1, j0, j1 }, keep) {
+  const [ni, nj] = [i1 - i0, j1 - j0];
+  const [W, H] = [2 * ni - 1, 2 * nj - 1];
+  const out = keep?.length === W * H ? keep : new Float32Array(W * H);
+  for (let i = 0; i < ni; i++) {
+    for (let j = 0, q = (i + i0) * ny + j0, p = 2 * i * H; j < nj; j++, q++, p += 2) {
+      const v = a[stride * q + offset];
+      out[p] = v;
+      if (j === nj - 1) continue;
+      const next = a[stride * (q + 1) + offset];
+      const [before, after] = [j ? a[stride * (q - 1) + offset] : v, j < nj - 2 ? a[stride * (q + 2) + offset] : next];
+      out[p + 1] = 0.5625 * (v + next) - 0.0625 * (before + after);
+    }
+  }
+  for (let i = 0; i < ni - 1; i++) {
+    const [b, c] = [2 * i * H, 2 * (i + 1) * H];
+    const [a_, d] = [i ? b - 2 * H : b, i < ni - 2 ? c + 2 * H : c];
+    for (let j = 0, p = b + H; j < H; j++, p++) out[p] = 0.5625 * (out[b + j] + out[c + j]) - 0.0625 * (out[a_ + j] + out[d + j]);
+  }
+  return out;
+}
+
+/** How light the bare ground is: grey, lit from the upper left of the picture, so that hills stand up and hollows sink. */
+function relief(V, grid, crop, turned, tallest) {
+  const h = finer(V, 1, 0, grid, crop);
+  const H = 2 * (crop.j1 - crop.j0) - 1;
+  const W = h.length / H;
+  const out = new Float32Array(h.length);
+  const f = (v) => Math.sign(v) * (1 - Math.exp((-2.2 * Math.abs(v)) / tallest));
+  for (let q = 0; q < h.length; q++) h[q] = f(h[q]);
+  const [lx, ly] = turned ? [0.7, 0.7] : [-0.7, 0.7]; // towards the lamp, in the table's own directions
+  for (let i = 0, q = 0; i < W; i++) {
+    for (let j = 0; j < H; j++, q++) {
+      const v = h[q];
+      const sx = h[i < W - 1 ? q + H : q] - h[i ? q - H : q];
+      const sy = h[j < H - 1 ? q + 1 : q] - h[j ? q - 1 : q];
+      const slope = -(sx * lx + sy * ly);
+      const flat = v > 0 ? 0.13 * v : 0.012 * v;
+      out[q] = Math.max(flat + 0.42 * Math.max(slope, 0) - 0.1 * Math.max(-slope, 0) + 0.05 * Math.hypot(sx, sy), 0);
+    }
+  }
+  return out;
+}
+
+/**
+ * Draws `data` (re, im pairs on `grid`) over the ground `V` at the place `on`, which `lay` made. `crop` is the part of the grid that
+ * shows, as { i0, i1, j0, j1 }; `tallest` the height of ground that counts as high; `version` goes with what is in V.
+ */
+function table(c, { grid, data, V, version, crop, on, theme, keep, gain = 3, tallest = 20 }) {
+  const { turned } = on;
+  const [W, H] = [2 * (crop.i1 - crop.i0) - 1, 2 * (crop.j1 - crop.j0) - 1];
+  const key = `${version} ${turned} ${tallest}`;
+  if (keep.ground !== key) {
+    keep.ground = key;
+    keep.shade = relief(V, grid, crop, turned, tallest);
+  }
+  keep.re = finer(data, 2, 0, grid, crop, keep.re);
+  keep.im = finer(data, 2, 1, grid, crop, keep.im);
+  const { re, im, shade } = keep;
+  const light = theme.name === "light";
+  const turn = HUES / (2 * Math.PI);
+  const strength = light ? 0.88 : 1;
+  const bright = gain * (light ? 1.6 : 1);
+  const [width, height] = turned ? [H, W] : [W, H];
+  pixels(c, {
+    width, height, at: on.at, keep: (keep.sheet ??= {}),
+    fill: (out) => {
+      for (let i = 0, q = 0; i < W; i++) {
+        for (let j = 0; j < H; j++, q++) {
+          const p = 4 * (turned ? (W - 1 - i) * width + (H - 1 - j) : (H - 1 - j) * width + i);
+          const [a, b] = [re[q], im[q]];
+          const shown = 1 - Math.exp(-bright * Math.sqrt(a * a + b * b));
+          const hue = 3 * ((Math.round(Math.atan2(b, a) * turn) + HUES) % HUES);
+          const ground = light ? Math.max(1 - 1.5 * shade[q], 0) : shade[q];
+          const rest = (1 - shown) * ground;
+          out[p] = level(rest + hues[hue] * strength * shown);
+          out[p + 1] = level(rest + hues[hue + 1] * strength * shown);
+          out[p + 2] = level(rest + hues[hue + 2] * strength * shown);
+          out[p + 3] = 255;
+        }
+      }
+    },
+  });
+}
+return { lay, table };
+})();
+
+// demos/sandbox.js
+const m_demos_sandbox_js = (() => {
+// A table to play on: paint hills and hollows, throw waves at them, and look for the particle.
+
+const { STORY, choice, define, range } = m_demos_kit_define_js;
+const { disc, percent, polyline } = m_demos_kit_draw_js;
+const { lay, table: drawTable } = m_demos_kit_field_js;
+const { canvas } = m_demos_kit_pictures_js;
+const { Table, count, soft, toSegment } = m_demos_table_js;
+
+const SANDBOX = { n: [256, 128], length: [57.6, 32], edge: 3.6, dt: 0.02, fastest: 5, pull: 0.45, still: 0.6, look: 1.3, blur: 0.6, undo: 40 };
+const HARD = 40; // walls nothing here gets over
+
+const { cos, sin, PI, hypot, abs } = Math;
+/** What the table starts with: its ground, and the wave that is thrown at it. */
+const SCENES = {
+  pinball: {
+    words: "Pinball",
+    ground: (x, y, over) => {
+      let v = 0;
+      for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) v = Math.max(v, HARD * soft(hypot(x - 2 - 5.2 * i, y - 4.8 * (j + (i & 1) / 2)) - 1.1, over));
+      return v;
+    },
+    packet: { x: -17, y: 0.6, kx: 3.2, ky: 0.35, sigma: 1.7 },
+  },
+  empty: { words: "Empty", ground: () => 0, packet: { x: -14, y: 0, kx: 2.5, ky: 0, sigma: 1.5 } },
+  slits: {
+    words: "Two slits",
+    ground: (x, y, over) => HARD * soft(abs(x + 3) - 0.45, over) * (1 - soft(abs(abs(y) - 2.6) - 0.75, over)),
+    packet: { x: -14, y: 0, kx: 3.8, ky: 0, sigma: 2.4 },
+  },
+  wall: {
+    words: "Thin wall",
+    ground: (x, y, over) => 7.5 * soft(abs(x) - 0.4, over),
+    packet: { x: -13, y: 0, kx: 3.4, ky: 0, sigma: 2 },
+  },
+  ring: {
+    words: "Ring",
+    ground: (x, y, over) => HARD * soft(abs(hypot(x, y) - 10) - 0.6, over),
+    packet: { x: -4.5, y: 0, kx: 0, ky: 2.4, sigma: 1.2 },
+  },
+  stadium: {
+    words: "Stadium",
+    ground: (x, y, over) => HARD * soft(abs(toSegment(x, y, [-8, 0], [8, 0]) - 9.5) - 0.6, over),
+    packet: { x: -8, y: 2, kx: 3, ky: 1.6, sigma: 1.2 },
+  },
+  bowl: {
+    words: "Round bowl", // V = ω²r²/2, in which this very width neither spreads nor shrinks
+    omega: 0.35,
+    ground: (x, y) => Math.min(0.5 * 0.35 ** 2 * (x * x + y * y), 22),
+    packet: { x: -8, y: 0, kx: 0, ky: 1.6, sigma: Math.sqrt(1 / (2 * 0.35)) },
+  },
+};
+
+const TOOLS = [["throw", "Throw"], ["wall", "Hill"], ["well", "Hollow"], ["erase", "Flatten"], ["look", "Look"]];
+const paints = (tool) => tool === "wall" || tool === "well" || tool === "erase";
+
+/** The table with its clock, what happened last on it, and what can be undone. */
+class SandboxRun {
+  t = 0;
+  constructor(params, { random }) {
+    this.random = random;
+    this.params = params;
+    this.table = new Table(SANDBOX);
+    this.steps = 0;
+    this.past = [];
+    const { ground, packet } = SCENES[params.scene];
+    const over = 0.35 * this.table.grid.dx;
+    this.table.shape((x, y) => ground(x, y, over));
+    this.put(packet, "scene");
+  }
+  set(params, changed) {
+    this.params = params;
+    return !changed.includes("scene");
+  }
+  advance(by) {
+    this.t += by;
+    const to = count(this.t, this.table.dt);
+    this.table.advance(to - this.steps);
+    this.steps = to;
+  }
+  put(packet, by = "hand") {
+    const add = by === "hand" && this.params.join === "add";
+    this.table.throwIn(packet, { add });
+    const { kx, ky, sigma } = packet;
+    this.thrown = { energy: (kx * kx + ky * ky) / 2 + 1 / (4 * sigma * sigma) };
+    this.event = { kind: by === "scene" ? "start" : this.table.waves > 1 ? "joined" : "thrown", waves: this.table.waves };
+  }
+  // --- what a hand can do ---
+  /** Before a stroke: from here on is one thing to undo. */
+  mark() {
+    this.past.push(Float32Array.from(this.table.V));
+    if (this.past.length > SANDBOX.undo) this.past.shift();
+  }
+  paint(tool, from, to) {
+    const { strength, brush } = this.params;
+    this.table.stroke({ from, to, radius: brush / 2, height: { wall: strength, well: -strength, erase: 0 }[tool] });
+  }
+  undo() {
+    if (!this.past.length) return;
+    this.table.V.set(this.past.pop());
+    this.table.changed();
+  }
+  lookAt(x, y) {
+    if (!this.table.waves) return;
+    const { yes, chance } = this.table.lookAt(x, y, SANDBOX.look, this.random);
+    this.event = { kind: yes ? "here" : "not", x, y, chance, at: this.t };
+  }
+  find() {
+    if (!this.table.waves) return;
+    const { lost } = this.table;
+    const at = this.table.find(SANDBOX.blur, this.random);
+    this.event = at ? { kind: "found", ...at, chance: 1 - lost, at: this.t } : { kind: "gone", chance: lost };
+  }
+  clear() {
+    this.table.empty();
+    this.event = { kind: "cleared" };
+  }
+  frame() {
+    const { table } = this;
+    const { grid: { x, y, nx, ny, dx, dy }, crop, extent, version, lost, waves, V } = table;
+    const data = table.texture();
+    let peak = 0;
+    for (let q = 0; q < data.length; q += 2) peak = Math.max(peak, data[q] * data[q] + data[q + 1] * data[q + 1]);
+    return {
+      grid: { x, y, nx, ny, dx, dy }, crop, extent, data, V: Float32Array.from(V), version,
+      peak: Math.sqrt(peak), on: waves ? 1 - lost : 0, waves, event: this.event, energy: this.thrown.energy, undo: this.past.length, spare: [data],
+    };
+  }
+}
+
+// --- hands ---------------------------------------------------------------------------------------------------------------------------
+const layout = (frame, state) => lay(frame.extent, state);
+const clampTo = ({ x0, x1, y0, y1 }, [x, y]) => [Math.min(Math.max(x, x0), x1), Math.min(Math.max(y, y0), y1)];
+/** The packet that a pull from `from` to `to` throws: a short one leaves it standing still. */
+function pulled({ from, to }, width) {
+  const [dx, dy] = [to[0] - from[0], to[1] - from[1]];
+  const long = hypot(dx, dy);
+  const k = long < SANDBOX.still ? 0 : Math.min(SANDBOX.pull * long, SANDBOX.fastest);
+  return { x: from[0], y: from[1], kx: (k * dx) / (long || 1), ky: (k * dy) / (long || 1), sigma: width };
+}
+const hand = {
+  down(p, state, view) {
+    const { frame, params: { tool }, keep } = state;
+    const on = layout(frame, state);
+    if (!on.inside(p.x, p.y)) return false;
+    const at = on.find(p.x, p.y);
+    if (tool === "look") {
+      keep.cursor = p.touch ? null : at;
+      view.act("lookAt", ...at);
+    } else if (paints(tool)) {
+      view.act("mark");
+      view.act("paint", tool, at, at);
+      keep.draft = { tool, last: at };
+      keep.cursor = at;
+    } else keep.draft = { tool, from: at, to: at };
+    return true;
+  },
+  move(p, state, view) {
+    const { frame, keep } = state;
+    const at = clampTo(frame.extent, layout(frame, state).find(p.x, p.y));
+    const { draft } = keep;
+    if (!draft) return true;
+    if (draft.tool === "throw") draft.to = at;
+    else {
+      view.act("paint", draft.tool, draft.last, at);
+      draft.last = keep.cursor = at;
+    }
+    return true;
+  },
+  up(p, { params, keep }, view) {
+    const { draft } = keep;
+    keep.draft = null;
+    if (p?.touch) keep.cursor = null;
+    if (draft?.tool === "throw") view.act("put", pulled(draft, params.width));
+    return true;
+  },
+  cancel(p, { keep }) {
+    keep.draft = null;
+    keep.cursor = null;
+    return true;
+  },
+  over(p, state) {
+    const on = layout(state.frame, state);
+    state.keep.cursor = on.inside(p.x, p.y) ? on.find(p.x, p.y) : null;
+    return true;
+  },
+  leave(p, { keep }) {
+    keep.cursor = null;
+    keep.draft = null;
+    return true;
+  },
+  /** The arrow keys move the pointer, and Enter or the space bar puts it down and lifts it. */
+  key(key, state, view) {
+    const { frame, keep } = state;
+    const on = layout(frame, state);
+    const step = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[key];
+    const spot = (at) => ({ x: on.put(...at)[0], y: on.put(...at)[1], touch: false });
+    keep.cursor ??= [0, 0];
+    if (step) {
+      const [a, b] = on.turned ? [step[1], -step[0]] : step;
+      const { from, to } = keep.draft ?? {};
+      const at = clampTo(frame.extent, [(to ?? keep.cursor)[0] + 0.8 * a, (to ?? keep.cursor)[1] + 0.8 * b]);
+      if (!from) keep.cursor = at;
+      if (keep.draft) this.move(spot(at), state, view);
+      return true;
+    }
+    if (key === "Escape" && keep.draft) {
+      keep.draft = null;
+      return true;
+    }
+    if (key !== "Enter" && key !== " ") return false;
+    if (keep.draft) return this.up(null, state, view);
+    return this.down(spot(keep.cursor), state, view);
+  },
+};
+
+// --- the picture ----------------------------------------------------------------------------------------------------------------------
+function draw(c, state) {
+  const { frame, params, theme, keep, t } = state;
+  const on = layout(frame, state);
+  // A wave that has spread out all over the table is faint, so the picture opens up a little, as an eye does.
+  const gain = 9 * Math.min(Math.max(0.16 / Math.max(frame.peak, 1e-3), 0.6), 2.4);
+  drawTable(c, { ...frame, on, theme, keep, gain, tallest: 22 });
+  c.strokeStyle = theme.line;
+  c.lineWidth = 1;
+  c.strokeRect(...on.at);
+
+  const { event } = frame;
+  if (event.at !== undefined && t - event.at < 1.6) {
+    const [x, y] = on.put(event.x, event.y);
+    const r = (event.kind === "found" ? 1 + 2 * (t - event.at) : SANDBOX.look) * on.k;
+    const line = theme.veil(Math.max(0.95 - 0.6 * (t - event.at), 0));
+    c.setLineDash(event.kind === "not" ? [5, 5] : []);
+    disc(c, x, y, r, null, line, 2);
+    c.setLineDash([]);
+    const words = { here: "Here", not: "Not here", found: "Found" }[event.kind];
+    label(c, on, theme, words, x, y - r - 8);
+  }
+  const { draft, cursor } = keep;
+  if (draft?.tool === "throw") aim(c, on, theme, draft, params.width);
+  else if (cursor) {
+    const [x, y] = on.put(...cursor);
+    const r = { throw: params.width, look: SANDBOX.look }[params.tool] ?? params.brush / 2;
+    c.setLineDash(paints(params.tool) ? [] : [4, 4]);
+    disc(c, x, y, r * on.k, null, theme.veil(0.75), 1.25);
+    c.setLineDash([]);
+  }
+}
+/** Words centred on a place, kept inside the table. */
+function label(c, on, theme, words, x, y) {
+  const [left, top, wide] = on.at;
+  c.fillStyle = theme.ink;
+  c.textAlign = "center";
+  c.fillText(words, Math.min(Math.max(x, left + 34), left + wide - 34), Math.max(y, top + 15));
+}
+/** The wave that is about to be thrown: its width, its way and its energy. */
+function aim(c, on, theme, draft, width) {
+  const packet = pulled(draft, width);
+  const [x, y] = on.put(packet.x, packet.y);
+  disc(c, x, y, width * on.k, theme.veil(0.12), theme.veil(0.9), 1.5);
+  const k = hypot(packet.kx, packet.ky);
+  if (!k) return;
+  const reach = k / SANDBOX.pull;
+  const [u, v] = on.put(packet.x + (packet.kx / k) * reach, packet.y + (packet.ky / k) * reach);
+  polyline(c, [[x, y], [u, v]], theme.strong, 2);
+  const a = Math.atan2(v - y, u - x);
+  polyline(c, [2.6, -2.6].map((s) => [u + 11 * cos(a + s), v + 11 * sin(a + s)]).toSpliced(1, 0, [u, v]), theme.strong, 2);
+  label(c, on, theme, `energy ${(k * k / 2 + 1 / (4 * width * width)).toFixed(1)}`, u, v - 12);
+}
+
+const one = (v) => v.toFixed(1);
+const it_ = define({
+  name: "sandbox",
+  title: "Wavefunction sandbox",
+  tab: "Sandbox",
+  shape: "full",
+  line: "Paint hills and hollows, throw waves at them, and look for the particle.",
+  thumb: { from: 0, to: 14, seconds: 6, width: 520 },
+  modes: "tool",
+  params: {
+    tool: choice("What a press on the table does", TOOLS, "throw", { look: true }),
+    scene: choice("Start from", Object.entries(SCENES).map(([name, { words }]) => [name, words]), "pinball"),
+    strength: range("Height of a hill, depth of a hollow", [1, 40, 0.5], 12, { text: one }),
+    brush: range("Brush", [0.6, 5, 0.1], 1.4, { text: one }),
+    width: range("Width of a thrown wave", [0.7, 3, 0.1], 1.5, { text: one }),
+    join: choice("Another throw", [["add", "Joins the wave"], ["replace", "Starts over"]], "add"),
+  },
+  clock: { unit: "ħ/E", step: 0.25, most: 0.12, pace: () => 2.6 },
+  still: 5,
+  heavy: true,
+  simulate: (params, { random }) => new SandboxRun(params, { random }),
+  readings: ({ on, waves, energy }) => ({ on, waves, energy }),
+  again: { label: "Clear the wave", act: "clear", play: false },
+  buttons: [
+    { label: "Find it", act: "find", main: true, off: ({ on }) => on === 0 },
+    { label: "Undo", act: "undo", off: ({ undo }) => undo === 0 },
+  ],
+  pictures: {
+    stage: canvas(draw, {
+      hand,
+      label: "A table seen from above, with a wave on it. Hills and hollows are shaded in grey. Drag to throw a wave or to paint. With the keyboard, the arrow keys move the pointer and Enter puts it down and lifts it.",
+    }),
+  },
+  words: [
+    "Drag on the table to throw a wave: press where it starts, pull the way it should go, and let go. The longer the pull, the faster. Pick Hill or Hollow to paint what stands in its way, even while it moves.",
+    STORY,
+  ],
+  tell: ({ on, waves, event, energy }, { strength, tool }) => ({
+    story: {
+      start: "There is one particle on this table, and the wave is all the places where it might be.",
+      thrown: "One particle, thrown once. It goes round both sides of whatever you put in its way.",
+      joined: `Still one particle, now thrown in ${waves === 2 ? "two" : waves} ways at once. Where the waves meet, they interfere.`,
+      here: `It was there. The chance of that was ${percent(event.chance ?? 0)}, and now the whole wave is where you looked. Pinned down that tightly, it spreads out fast.`,
+      not: `Not there. The chance of finding it was ${percent(event.chance ?? 0)}. Even so the look left a hole in the wave, although nothing was touched.`,
+      found: "Found. Of all the places on the table it turned up at one, picked by chance with weight |ψ|², and the rest of the wave is gone.",
+      gone: `It had already left the table. The chance of that was ${percent(event.chance ?? 0)}.`,
+      cleared: "The table is clear. Throw something in.",
+    }[event.kind],
+    figure: [waves ? percent(on) : "–", "chance that it is still on the table"],
+    bar: { value: on, mark: null },
+    rows: [
+      ["Energy of the last throw", one(energy)],
+      ["Hills you paint", tool === "erase" ? "flattened" : `${one(strength)}, ${energy < strength ? "higher than it can climb" : "low enough to climb"}`],
+      ["Left over the edges", waves ? percent(1 - on) : "–"],
+    ],
+  }),
+  notes: [
+    ["What is computed", "The time-dependent Schrödinger equation in two dimensions, by split-step Fourier evolution on 32,768 points, with ħ and the mass set to 1. Hills and hollows are its potential, and painting changes that at once. The edges absorb, as if the table went on for ever."],
+    ["Look and Find it", "Look asks one question: is the particle in this soft spot? Yes keeps the part of the wave inside it, and no keeps the rest. Find it asks where the particle is, to within 0.6 units, and takes the answer from |ψ|². Both change the wave exactly as the rules of measurement say."],
+    ["Several throws", "A second throw does not add a second particle. It adds another way for the same particle to have been thrown, and all chances are scaled to add up to 1 again. In a lab that would take a beam splitter before the table."],
+    ["Colour and shade", "Colour is the phase of ψ. Brightness follows |ψ|, and opens up a little as the wave thins out. Grey is the ground, lit from the upper left, on a scale that flattens the highest hills."],
+  ],
+});
+return { default: it_, SANDBOX, SCENES, SandboxRun, clampTo, pulled, label, aim };
+})();
+
+// demos/catch.js
+const m_demos_catch_js = (() => {
+// Catch the electron: a wave crosses the table and spreads as it goes, and a round trap follows your pointer. Get it round the wave,
+// slow it down, squeeze as tightly as you dare, and see whether the electron is in there when the time is up.
+
+const { STORY, define, range } = m_demos_kit_define_js;
+const { disc, percent, polyline } = m_demos_kit_draw_js;
+const { lay, table: drawTable } = m_demos_kit_field_js;
+const { canvas } = m_demos_kit_pictures_js;
+const { clampTo, label } = m_demos_sandbox_js;
+const { Table, count } = m_demos_table_js;
+
+const { cos, exp, hypot, max, min, round, sin } = Math;
+const CHASE = {
+  n: [256, 128], length: [57.6, 32], edge: 3.6, dt: 0.02, chunk: 4,
+  wide: 3, narrow: 0.35, squeeze: 0.28, open: 0.8, follow: 3, fastest: 6, // the trap's size, how fast it changes, and how it moves
+  time: 26, pace: 2.6, rounds: 5, sigma: 1.5,
+};
+const REST = 2.2;
+
+/** A trap of this size, held still, whose ground state has just this much energy above its floor, in the middle of the well. */
+const jitter = (depth, size) => Math.sqrt(depth) / size;
+/** What a catch is worth: ten for a trap of width 1, and more the tighter it is. */
+const worth = (size) => max(1, round(10 / (size * size)));
+
+class Chase {
+  t = 0;
+  constructor(params, { random }) {
+    Object.assign(this, { random, params, table: new Table(CHASE), show: true, rounds: [] });
+    this.#start();
+  }
+  /** Sends in an electron. */
+  #start() {
+    const { random, show } = this;
+    const speed = show ? 2 : 1.7 + 0.9 * random();
+    const y = show ? -5 : 14 * random() - 7;
+    const turn = show ? 0.3 : (-0.5 * y) / 7 + 0.3 * (random() - 0.5);
+    this.electron = { x: -21, y, vx: speed * cos(turn), vy: speed * sin(turn) };
+    this.table.throwIn({ x: -21, y, kx: this.electron.vx, ky: this.electron.vy, sigma: CHASE.sigma });
+    this.trap = show ? { x: -21, y } : { ...(this.target ?? { x: 0, y: 0 }) };
+    Object.assign(this, { target: this.target ?? { x: 0, y: 0 }, size: CHASE.wide, held: false, phase: "run", since: 0, steps: 0, curve: [], result: null });
+    this.#dig();
+  }
+  #dig() {
+    const { trap: { x, y }, size, table, params: { depth } } = this;
+    const key = [x, y, size, depth].join();
+    if (key === this.dug) return; // it stands still
+    this.dug = key;
+    table.shape((a, b) => {
+      const d = ((a - x) ** 2 + (b - y) ** 2) / (2 * size * size);
+      return d < 20 ? -depth * exp(-d) : 0;
+    });
+  }
+  /** What the show does: it runs along with the electron, brings it to a stop and squeezes until it bursts out. */
+  #demonstrate(now) {
+    const { x, y, vx, vy } = this.electron;
+    const [run, brake] = [6, 7];
+    const s = min(max((now - run) / brake, 0), 1);
+    const far = now < run ? now : run + brake * (s - (s * s) / 2);
+    this.target = { x: x + vx * far, y: y + vy * far };
+    this.held = now > run + brake;
+  }
+  #chunk() {
+    const { dt, chunk, wide, narrow, squeeze, open, follow, fastest } = CHASE;
+    const h = dt * chunk;
+    const { trap } = this;
+    if (this.show) this.#demonstrate(this.steps * dt);
+    const [dx, dy] = [this.target.x - trap.x, this.target.y - trap.y];
+    const k = min(1 - exp(-follow * h), (fastest * h) / (hypot(dx, dy) || 1));
+    this.trap = this.show ? { ...this.target } : { x: trap.x + k * dx, y: trap.y + k * dy };
+    this.size = min(max(this.size * exp((this.held ? -squeeze : open) * h), narrow), wide);
+    this.#dig();
+    this.table.advance(chunk);
+    this.steps += chunk;
+    if (this.steps % (5 * chunk) === 0) this.curve.push([this.inside(), this.size]);
+  }
+  /** The chance that the electron is in the trap: within twice its width. */
+  inside() {
+    const { trap: { x, y }, size, table: { grid, psi: { re, im } } } = this;
+    let s = 0;
+    for (let i = 0, q = 0; i < grid.nx; i++) {
+      for (let j = 0; j < grid.ny; j++, q++) if (hypot(grid.x[i] - x, grid.y[j] - y) < 2 * size) s += re[q] * re[q] + im[q] * im[q];
+    }
+    return s * grid.dA;
+  }
+  #whistle() {
+    const chance = this.inside();
+    const caught = this.random() < chance;
+    this.result = { caught, chance, size: this.size, points: caught ? worth(this.size) : 0 };
+    if (!this.show) this.rounds = [...this.rounds, this.result.points];
+    this.phase = "over";
+    this.since = 0;
+  }
+  advance(by) {
+    this.t += by;
+    for (let left = by; left > 1e-9;) {
+      if (this.phase === "over" && !this.show) return;
+      const whole = this.phase === "run" ? CHASE.time / CHASE.pace : REST;
+      const go = min(left, whole - this.since);
+      this.since += go;
+      left -= go;
+      if (this.phase === "run") {
+        const to = count(this.since * CHASE.pace, CHASE.dt * CHASE.chunk);
+        while (this.steps / CHASE.chunk < to) this.#chunk();
+      }
+      if (this.since < whole - 1e-9) continue;
+      if (this.phase === "run") this.#whistle();
+      else this.#start();
+    }
+  }
+  // --- what a hand can do ---
+  /** Moves the pointer that the trap follows. */
+  aim(x, y) {
+    if (!this.show) this.target = { x, y };
+    else this.waiting = { x, y };
+  }
+  /** Starts the game, or its next electron. */
+  next() {
+    if (!this.show && this.phase === "run") return;
+    if (this.show || this.rounds.length === CHASE.rounds) this.rounds = [];
+    if (this.show) this.target = this.waiting ?? { x: 0, y: 0 };
+    this.show = false;
+    this.#start();
+  }
+  squeeze(on) {
+    if (!this.show) this.held = on;
+  }
+  anew() {
+    this.show = false;
+    this.rounds = [];
+    this.#start();
+  }
+  set(params) {
+    this.params = params;
+    if (this.phase === "run") this.#dig();
+    return true;
+  }
+  frame() {
+    const { table, trap, size, held, show, phase, since, rounds, result, curve, params: { depth } } = this;
+    const { grid: { x, y, nx, ny, dx, dy }, crop, extent, version, V } = table;
+    const data = table.texture();
+    let peak = 0;
+    for (let q = 0; q < data.length; q += 2) peak = max(peak, data[q] ** 2 + data[q + 1] ** 2);
+    return {
+      grid: { x, y, nx, ny, dx, dy }, crop, extent, data, V: Float32Array.from(V), version, peak: Math.sqrt(peak),
+      trap: { ...trap, size }, held, show, phase, since, left: phase === "run" ? max(CHASE.time / CHASE.pace - since, 0) : 0,
+      rounds, result, curve: curve.slice(), inside: phase === "run" ? this.inside() : result.chance, jitter: jitter(depth, size), spare: [data],
+    };
+  }
+}
+
+// --- hands and picture ----------------------------------------------------------------------------------------------------------------
+const hand = {
+  cursor: "none",
+  down(p, state, view) {
+    const { frame } = state;
+    const on = lay(frame.extent, state);
+    if (!on.inside(p.x, p.y)) return false;
+    view.act("aim", ...on.find(p.x, p.y));
+    if (frame.show || frame.phase !== "run") {
+      view.act("next");
+      view.play();
+    } else if (!p.touch) view.act("squeeze", true); // a finger only leads, and the button squeezes
+    return true;
+  },
+  move(p, state, view) {
+    view.act("aim", ...clampTo(state.frame.extent, lay(state.frame.extent, state).find(p.x, p.y)));
+    return true;
+  },
+  over(p, state, view) {
+    state.keep.cursor = state.frame.show || state.frame.phase !== "run" ? [p.x, p.y] : null;
+    return this.move(p, state, view);
+  },
+  up(p, state, view) {
+    if (!p?.touch) view.act("squeeze", false);
+    return true;
+  },
+  cancel(p, state, view) {
+    view.act("squeeze", false);
+    return true;
+  },
+  leave(p, { keep }) {
+    keep.cursor = null;
+    return true;
+  },
+  /** Arrow keys lead the trap, the space bar squeezes until it is pressed again, and Enter sends the next electron. */
+  key(key, state, view) {
+    const { frame } = state;
+    const step = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[key];
+    if (key === "Enter" || (key === " " && (frame.show || frame.phase !== "run"))) {
+      view.act("next");
+      view.play();
+    } else if (key === " ") view.act("squeeze", !frame.held);
+    else if (step) {
+      const [a, b] = lay(frame.extent, state).turned ? [step[1], -step[0]] : step;
+      view.act("aim", ...clampTo(frame.extent, [frame.trap.x + 3.2 * a, frame.trap.y + 3.2 * b]));
+    } else return false;
+    return true;
+  },
+};
+
+function draw(c, state) {
+  const { frame, theme, keep } = state;
+  const { trap, held, phase, result, since, left, inside, show } = frame;
+  const on = lay(frame.extent, state);
+  drawTable(c, { ...frame, on, theme, keep, gain: 9 * (phase === "over" ? 0.45 : 1) * min(max(0.16 / max(frame.peak, 1e-3), 0.6), 2.4), tallest: 7 });
+  c.strokeStyle = theme.line;
+  c.lineWidth = 1;
+  c.strokeRect(...on.at);
+  const [x, y] = on.put(trap.x, trap.y);
+  const r = 2 * trap.size * on.k;
+  disc(c, x, y, r, null, theme.strong, held ? 3 : 1.75);
+  if (phase === "run") {
+    label(c, on, theme, percent(inside), x, y - r - 9);
+    // The time that is left, along the top edge.
+    const [x0, y0, wide] = on.at;
+    c.fillStyle = theme.veil(0.75);
+    c.fillRect(x0, y0, wide * (left / (CHASE.time / CHASE.pace)), 3);
+  } else {
+    disc(c, x, y, r * (1 + 1.2 * min(since, 1)), null, theme.veil(result.caught ? max(1 - since, 0) : 0), 3);
+    label(c, on, theme, result.caught ? (show ? "Caught" : `Caught, ${result.points} points`) : "It got away", x, y - r - 9);
+  }
+  if (keep.cursor) disc(c, ...keep.cursor, 4, theme.veil(0.9));
+}
+
+/** How the chance and the size of the trap have run. */
+function chart(c, { frame: { curve }, theme, w, h }) {
+  const n = CHASE.time / CHASE.dt / CHASE.chunk / 5;
+  const x = (i) => ((i + 1) / n) * w;
+  polyline(c, [[0, h - 1], [w, h - 1]], theme.rule, 1);
+  polyline(c, [[0, 3], [w, 3]], theme.line, 1, [3, 4]);
+  if (curve.length < 2) return;
+  polyline(c, curve.map(([, s], i) => [x(i), h - 1 - (s / CHASE.wide) * (h - 4)]), theme.soft, 2, [5, 5]);
+  polyline(c, curve.map(([p], i) => [x(i), h - 1 - p * (h - 4)]), theme.strong, 2);
+}
+
+const one = (v) => v.toFixed(1);
+const it_ = define({
+  name: "catch",
+  title: "Catch the electron",
+  shape: "full",
+  line: "Lead a trap to a passing electron and squeeze. Too hard, and it bursts out.",
+  thumb: { from: 0, to: 10, seconds: 7, width: 520, hold: 0.6 },
+  params: {
+    depth: range("Depth of the trap", [1.5, 10, 0.5], 5, { text: one }),
+  },
+  clock: { unit: "s", step: 0.25, most: 0.1, pace: () => 1 },
+  still: 4.4,
+  heavy: true,
+  simulate: (params, { random }) => new Chase(params, { random }),
+  readings: ({ inside, trap, rounds }) => ({ inside, size: trap.size, points: rounds.reduce((s, v) => s + v, 0), rounds: rounds.length }),
+  again: { label: "New game", act: "anew" },
+  buttons: [{ label: "Hold: squeeze", hold: ["squeeze", true], release: ["squeeze", false] }],
+  pictures: {
+    stage: canvas(draw, {
+      hand,
+      label: "A table seen from above. A wave, the electron, crosses it, and a round trap follows your pointer. Press to start, and press again to squeeze. With the keyboard, arrow keys lead the trap, the space bar squeezes and Enter sends the next electron.",
+    }),
+    chart: canvas(chart, { label: "The chance that the electron is in the trap, and the width of the trap, over this round" }),
+  },
+  words: [
+    "The trap follows your pointer. Get it round the electron while you move along with it, then slow down gently. Hold the mouse button to squeeze, or the button on the picture if you play by touch.",
+    STORY,
+    "The tighter the trap when the time is up, the more a catch is worth. But a wave in a small space has to have a lot of momentum in it, and that is what bursts out.",
+  ],
+  tell: ({ show, phase, inside, trap, rounds, result, jitter: shake }, { depth }) => {
+    const total = rounds.reduce((s, v) => s + v, 0);
+    const over = rounds.length === CHASE.rounds;
+    return {
+      story: show
+        ? "This is a show round. Press on the table to start for real."
+        : phase === "over"
+          ? `${result.caught ? `Caught, in a trap of width ${result.size.toFixed(2)}. That is ${result.points === 1 ? "one point" : `${result.points} points`}.` : `It was not in the trap. The chance that it would be was ${percent(result.chance)}.`} ${over ? `That was the last of ${CHASE.rounds}: ${total} points. Press for a new game.` : "Press for the next one."}`
+          : shake > depth
+            ? "So small a trap cannot hold it: the energy of being squeezed is more than the walls are high."
+            : inside > 0.8 ? "You have it. Now squeeze, but not too fast." : "Lead the trap to the electron, and move with it.",
+      figure: [percent(inside), "chance that it is in the trap"],
+      bar: { value: inside, mark: null },
+      key: "Line: that chance over the round. Dashed: the width of the trap.",
+      rows: [
+        ["Points", show ? "–" : String(total)],
+        ["Electron", show ? "–" : `${min(rounds.length + (phase === "run" ? 1 : 0), CHASE.rounds)} of ${CHASE.rounds}`],
+        ["Width of the trap", trap.size.toFixed(2)],
+        ["A catch now is worth", String(worth(trap.size))],
+        ["Energy of being squeezed", `${one(shake)} of ${one(depth)} deep`],
+      ],
+    };
+  },
+  notes: [
+    ["What is computed", "The Schrödinger equation in two dimensions on 32,768 points, with ħ and the mass set to 1. The trap is a Gaussian hollow in the potential, and it moves and shrinks while the wave is in it. The edges absorb what reaches them."],
+    ["Why it bursts out", "A wave held to a width w has a spread of momentum of at least 1/2w, which costs energy. In a small hollow of width w and depth V the lowest state lies about √V/w above the floor. Once that is close to V, hardly anything holds it. Squeezing or jerking too quickly shakes it loose even earlier."],
+    ["When the time is up", "Somebody looks inside the ring, whose radius is twice the trap's width. It is caught with just the chance that shows there. A catch is worth ten points at width 1, and as the inverse square of the width otherwise."],
+  ],
+});
+return { default: it_, CHASE, jitter, worth, Chase };
+})();
+
+// demos/condensate.js
+const m_demos_condensate_js = (() => {
+// A cloud of metastable helium-4, cooled until it condenses, or let go to fly. The hill is what a camera beside the cloud would see. Only the
+// condensate has a phase, so only the condensate has a colour.
+
+const qm = m_js_qmkit_js;
+const { STORY, choice, define, range } = m_demos_kit_define_js;
+const { disc, percent, polyline } = m_demos_kit_draw_js;
+const { canvas, surface } = m_demos_kit_pictures_js;
+
+const SI = qm.units.SI;
+const BOLTZMANN = 1.380649e-23;
+const HELIUM = { m: 6.6464731e-27, a: 7.512e-9 }; // kg, and the scattering length of two atoms with their spins alike, m
+const ATOMS = 5e5;
+const RADIAL = 2 * Math.PI * 400;
+const N = 160;
+const SIDE = 20; // of the floor, in the scene's own units
+const RELIEF = 11;
+const RAMP = [1.35, 0.12]; // shares of the critical temperature, from the start of the cooling to its end
+
+const trapOf = ({ shape, push }) => qm.condensate.trap({ atoms: ATOMS, axial: shape * RADIAL, radial: RADIAL, a: push === "yes" ? HELIUM.a : 0, m: HELIUM.m, hbar: SI.hbar });
+
+class Cooling {
+  t = 0;
+  constructor(params, { random = Math.random } = {}) {
+    this.phase = 2 * Math.PI * random(); // which one a condensate gets is chance, and only differences between two can be seen
+    this.#take(params);
+  }
+  #take(params) {
+    this.params = params;
+    this.trap = trapOf(params);
+    this.wide = this.#window(params.mode === "cool" ? params.flight : 0);
+    // While it cools, every picture is on one scale, or the spike would not grow.
+    this.peak = this.#peak(RAMP[1], params.flight);
+  }
+  set(params) {
+    this.#take(params);
+    return true;
+  }
+  seek(t) {
+    this.t = t;
+  }
+  advance(by) {
+    this.t += by;
+  }
+  get now() {
+    const { mode, temperature, flight } = this.params;
+    const s = this.t;
+    return mode === "cool" ? { t: RAMP[0] + s * (RAMP[1] - RAMP[0]), flight } : { t: temperature / 100, flight: flight * s };
+  }
+  /** Half the side of the picture, in metres. */
+  #window(flight) {
+    const { mode, temperature } = this.params;
+    if (mode === "cool") return 3.1 * Math.max(...this.trap.cloud(1, flight / 1000));
+    const t = temperature / 100;
+    const core = t < 1 ? Math.max(...this.trap.core(t, flight / 1000)) * (this.trap.a ? 1.25 : 3) : 0;
+    return Math.max(core, 1.7 * Math.max(...this.trap.cloud(t, flight / 1000)));
+  }
+  #peak(t, flight) {
+    const { thermal, core } = this.trap.column([0], [0], { t, flight: flight / 1000 });
+    return thermal[0] + core[0];
+  }
+  frame() {
+    const { trap, params, phase } = this;
+    const { t, flight } = this.now;
+    const flying = params.mode === "fly";
+    const half = flying ? this.#window(flight) : this.wide;
+    const axis = Float64Array.from({ length: N }, (_, i) => (2 * (i + 0.5)) / N - 1);
+    const metres = axis.map((v) => v * half);
+    const { thermal, core } = trap.column(metres, metres, { t, flight: flight / 1000 });
+    const peak = flying ? this.#peak(t, flight) : this.peak;
+    const data = new Float32Array(2 * N * N);
+    for (let i = 0; i < N * N; i++) {
+      const all = thermal[i] + core[i];
+      data[2 * i] = Math.sqrt(all / peak);
+      data[2 * i + 1] = all > 0 ? core[i] / all : 0;
+    }
+    const share = trap.fraction(t);
+    const ratio = ([a, r]) => a / r;
+    const places = axis.map((v) => (v * SIDE) / 2);
+    const step = SIDE / N;
+    return {
+      grid: { nx: N, ny: N, dx: step, dy: step, x: [places[0]], y: [places[0]] }, data, phase, t, flight, half, share, kelvin: (trap.kTc * t) / BOLTZMANN,
+      core: share > 0 ? ratio(trap.core(t, flight / 1000)) : null, cloud: ratio(trap.cloud(t, flight / 1000)), critical: trap.kTc / BOLTZMANN,
+      fractions: flying ? null : Array.from({ length: 71 }, (_, i) => [0.02 * (i + 1), trap.fraction(0.02 * (i + 1))]),
+      ratios: flying ? Array.from({ length: 49 }, (_, i) => {
+        const at = (params.flight * i) / 48000;
+        return [i / 48, share > 0 ? ratio(trap.core(t, at)) : null, ratio(trap.cloud(t, at))];
+      }) : null,
+    };
+  }
+}
+
+const long = (metres) => (metres < 1e-3 ? `${Math.round(metres * 1e6)} µm` : `${(metres * 1e3).toFixed(1)} mm`);
+
+const it_ = define({
+  name: "condensate",
+  title: "Bose–Einstein condensation",
+  tab: "Condensation",
+  thumb: { from: 0, to: 1, seconds: 6, hold: 1 },
+  line: "Cool a cloud of helium and one sharp wave rises out of the hill.",
+  params: {
+    mode: choice("Watch it", [["cool", "Cool down"], ["fly", "Fly apart"]], "cool"),
+    push: choice("The atoms", [["yes", "Push each other away"], ["no", "Ignore each other"]], "yes"),
+    temperature: range("Temperature", [10, 140, 1], 45, { text: (v) => `${Math.round(v)}% of critical`, off: (p) => p.mode === "cool" }),
+    flight: range("Time of flight", [1, 20, 0.5], 10, { text: (v) => `${v.toFixed(1)} ms` }),
+    shape: range("Pull along the axis, against across it", [0.1, 3, 0.05], 0.2, { text: (v) => v.toFixed(2) }),
+  },
+  presets: { "The famous picture": { mode: "cool", push: "yes", flight: 10, shape: 0.2 }, "Inside out": { mode: "fly", temperature: 30, shape: 0.2, flight: 12, push: "yes" } },
+  clock: { unit: "of the run", end: 1, rest: 2.5, step: 0.05, pace: () => 1 / 11 },
+  still: 0.85,
+  scrub: { label: "How far along", step: 0.002, text: (t) => `${Math.round(100 * t)}%` },
+  simulate: (p, more) => new Cooling(p, more),
+  readings: ({ t, flight, share, kelvin, core, cloud }) => ({ temperature: t, flight, fraction: share, kelvin, core, cloud }),
+
+  pictures: {
+    stage: surface(({ frame }) => ({
+      field: frame,
+      hue: frame.phase,
+      relief: RELIEF,
+      gain: 3.4,
+      corners: (up) => [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([x, y]) => [x * SIDE * 0.5, y * SIDE * 0.5, 0]).concat([[0, 0, RELIEF * up], [-0.62 * SIDE, 0, 0], [0, -0.58 * SIDE, 0]]),
+      pins: [{ text: "along the axis", at: [0, -0.56 * SIDE, 0] }, { text: "across", at: [-0.56 * SIDE, 0, 0] }],
+    }), {
+      lines: SIDE / 10,
+      part: true,
+      above: true,
+      home: () => ({ yaw: -0.62, pitch: 0.42, above: 0 }),
+      spin: 0.05,
+      label: "The density of a cloud of atoms as a landscape: a low grey hill, out of which a sharp coloured peak rises as it cools. Arrow keys turn the view.",
+      flatLabel: "The density of a cloud of atoms from straight above, grey where it is thermal and coloured where it has condensed.",
+      flatNotice: "No WebGL 2 in this browser, so this is the cloud from straight above.",
+    }),
+    chart: canvas(chart, { label: "While cooling, the condensed share against temperature. While flying, how long the cloud is along the axis against across it, over time." }),
+  },
+
+  words: [STORY, "The colour is the condensate's phase. A thermal cloud has none, so it stays grey. In the trap all the condensed atoms share a single one, and which one is a matter of chance, new in every run."],
+  tell: ({ t, flight, half, share, kelvin, core, critical }, p) => {
+    const flying = p.mode === "fly";
+    return {
+      story: flying
+        ? share === 0
+          ? "Above the critical temperature there is only the thermal cloud. Let go, it flies apart the same way in every direction and ends up round, whatever the shape of the trap."
+          : Math.abs(Math.log(p.shape)) < 0.12
+            ? "This trap pulls almost equally in every direction, so there is no narrow way out, and the condensate stays round. Give the trap a longer shape to see it turn inside out."
+          : Math.log(core) / Math.log(1 / p.shape) > 0.8
+            ? "The trap has just been switched off, and the condensate still has the trap's shape."
+            : p.push === "yes"
+              ? "The atoms push hardest where they were squeezed most. So the condensate shoots out the narrow way, and its shape turns inside out. An ordinary warm cloud ends up round, so this was one of the first signs that atoms had condensed."
+              : "Even without any push, a wave that was squeezed more in one direction spreads faster that way, by the uncertainty principle. So the shape still turns inside out."
+        : t > 1
+          ? "Too warm to condense. The atoms spread over very many states of the trap, and after the flight they make one smooth, round hill."
+          : share < 0.12
+            ? "Below the critical temperature the atoms crowd into the lowest state of the trap, although each of them could have the energy for many others. A spike starts to grow out of the hill."
+            : share < 0.8
+              ? "A peak on a hill: two clouds in one place. The peak is a single wave with hundreds of thousands of atoms in it. The hill is the rest, still warm."
+              : "Nearly every atom is in the one wave now. What is left of the hill hardly shows.",
+      figure: [percent(share), "of the atoms are condensed"],
+      key: flying ? "Length along the axis over length across. Line: condensate. Dashed: thermal cloud. The faint line is a round cloud." : "Condensed share against temperature. Line: these atoms. Dashed: atoms that ignore each other, 1 − (T/Tc)³.",
+      rows: [
+        ["Temperature", `${(1e6 * kelvin).toFixed(2)} µK, ${Math.round(100 * t)}% of critical`],
+        ["Critical temperature", `${(1e6 * critical).toFixed(2)} µK`],
+        ["Time of flight", `${flight.toFixed(1)} ms`],
+        ["Side of the picture", long(2 * half)],
+        ["Condensate, along over across", core === null ? "none yet" : core.toFixed(2)],
+      ],
+    };
+  },
+  notes: [
+    ["The atoms", "Half a million helium-4 atoms in their metastable state, in a trap of 400 Hz across its axis. The thermal cloud is an ideal Bose gas. The condensate has its Thomas–Fermi shape, and grows in flight by the equations of Castin and Dum (Physical Review Letters 77, 5315, 1996)."],
+    ["What is left out", "Interactions push some atoms out of the condensate, and that is counted to first order. They also move the critical temperature down a little and dent the thermal cloud, and that is not. Nor is the small effect of having half a million atoms rather than infinitely many, or the loss of atoms that real cooling needs."],
+    ["The picture", "Height is the square root of the number of atoms in line with the camera, so that the hill still shows beside the peak. While the cloud cools all pictures share one scale. While it flies each is scaled to its own peak, and the frame grows with the cloud. The flight also winds the condensate's phase up from its middle outwards, in rings far too fine to show, so the colour is that of the middle. Anderson and others made the first such pictures, with rubidium, in 1995 (Science 269, 198)."],
+  ],
+});
+
+function chart(c, { frame, params, w, h, theme }) {
+  const { fractions, ratios, t, share, core, cloud } = frame;
+  if (fractions) {
+    const [x, y] = [(v) => 5 + (v / 1.4) * (w - 10), (v) => h - 5 - v * (h - 12)];
+    polyline(c, [[0, y(0)], [w, y(0)]], theme.rule, 1);
+    polyline(c, Array.from({ length: 51 }, (_, i) => [x(i / 50), y(1 - (i / 50) ** 3)]), theme.soft, 1.5, [5, 5]);
+    polyline(c, fractions.map(([a, b]) => [x(a), y(b)]), theme.strong, 2);
+    disc(c, x(t), y(share), 5, theme.strong);
+    return;
+  }
+  const values = ratios.flatMap(([, a, b]) => (a === null ? [b] : [a, b]));
+  const [low, high] = [Math.log(Math.min(...values, 0.8)), Math.log(Math.max(...values, 1.25))];
+  const [x, y] = [(s) => 5 + s * (w - 10), (v) => h - 7 - ((Math.log(v) - low) / (high - low)) * (h - 14)];
+  polyline(c, [[0, y(1)], [w, y(1)]], theme.rule, 1);
+  polyline(c, ratios.map(([s, , b]) => [x(s), y(b)]), theme.soft, 1.5, [5, 5]);
+  if (core !== null) polyline(c, ratios.map(([s, a]) => [x(s), y(a)]), theme.strong, 2);
+  disc(c, x(frame.flight / params.flight), y(core ?? cloud), 5, theme.strong);
+}
+return { default: it_, HELIUM, ATOMS, RAMP, trapOf, Cooling };
+})();
+
 // demos/eraser.js
 const m_demos_eraser_js = (() => {
 // A quantum eraser, one simulated pair at a time: every signal photon on the screen, and below it the same dots sorted by what
@@ -5896,6 +8439,8 @@ const setPace = (run, { rate }) => Object.assign(run, { every: Math.max(1, Math.
 const it_ = define({
   name: "eraser",
   title: "Quantum eraser",
+  line: "Sort the same dots by what their partners answered, and fringes appear.",
+  thumb: { from: 30, to: 4000, log: true, hold: 1, width: 560 },
   shape: "tall",
   params: {
     turn: range("Partner's polariser", [0, 90, 1], 45, { text: (v) => `${Math.round(v)}°, ${reads(v) ? "reads the path" : v === 45 ? "erases the path" : "a bit of each"}` }),
@@ -6136,6 +8681,307 @@ function bound(c, { frame: { n, waiting, contrast: { sorted }, visibility, disti
 return { default: it_ };
 })();
 
+// demos/galton.js
+const m_demos_galton_js = (() => {
+// The quantum Galton board: at every peg a wave goes both ways, and where its parts meet again they interfere. Watch which way it goes
+// at some of the pegs, and the bell curve of an ordinary Galton board comes back.
+
+const { STORY, choice, define, range } = m_demos_kit_define_js;
+const { count: grouped, percent, pixels, polyline, signed } = m_demos_kit_draw_js;
+const { HUES, hues, level } = m_demos_kit_plain_js;
+const { canvas } = m_demos_kit_pictures_js;
+
+const { atan2, cos, exp, floor, max, min, round, sin, sqrt, PI } = Math;
+
+// --- the walk ------------------------------------------------------------------------------------------------------------------------
+/**
+ * A walk down `rows` rows of pegs, each a half-silvered mirror: what comes in from either side goes on with amplitude 1/√2 and is
+ * turned back with i/√2. Row n has the pegs 0 to n. A way between two pegs is numbered 2j for the one that arrives at peg (or bin) j
+ * going left, and 2j + 1 for the one that arrives there going right. `way` in gives the two amplitudes at the first peg.
+ *
+ * `watched` is the chance, at each row, that something notes which way the ball went. That multiplies what the density matrix has
+ * between two different ways by 1 − watched, which is done exactly, for all balls at once.
+ *
+ * Gives for each stage, from the way in to the bins, the chances `p` of all ways and `a`, the amplitude of the part that nobody
+ * ever noted, whose size falls as (1 − watched)^{n/2}.
+ */
+function walk({ rows, watched, way }) {
+  const h = Math.SQRT1_2;
+  let size = 2;
+  // The density matrix ρ = |a⟩⟨a|, row by row, as real and imaginary parts.
+  let re = new Float64Array(4);
+  let im = new Float64Array(4);
+  let a = way.map(([x, y]) => [x, y]);
+  for (let i = 0; i < 2; i++) {
+    for (let j = 0; j < 2; j++) {
+      re[2 * i + j] = a[i][0] * a[j][0] + a[i][1] * a[j][1];
+      im[2 * i + j] = a[i][1] * a[j][0] - a[i][0] * a[j][1];
+    }
+  }
+  const stages = [];
+  const note = () => stages.push({ p: Float64Array.from({ length: size }, (_, i) => re[i * size + i]), a: a.map((z) => [...z]) });
+  note();
+  /** One row of pegs on a list of `n` complex numbers, `step` apart: from ways into pegs to ways out of them. `sign` −1 conjugates. */
+  const split = (ar, ai, from, step, n, br, bi, to, out, sign) => {
+    for (let j = 0; j < n / 2; j++) {
+      const [l, r] = [from + 2 * j * step, from + (2 * j + 1) * step];
+      const [left, right] = [to + 2 * j * out, to + (2 * j + 3) * out]; // to peg j going left, and to peg j + 1 going right
+      br[left] = h * (ar[l] - sign * ai[r]);
+      bi[left] = h * (ai[l] + sign * ar[r]);
+      br[right] = h * (ar[r] - sign * ai[l]);
+      bi[right] = h * (ai[r] + sign * ar[l]);
+    }
+  };
+  for (let row = 0; row < rows; row++) {
+    const next = size + 2;
+    const [r1, i1] = [new Float64Array(next * size), new Float64Array(next * size)];
+    for (let j = 0; j < size; j++) split(re, im, j, size, size, r1, i1, j, size, 1); // U ρ
+    const [r2, i2] = [new Float64Array(next * next), new Float64Array(next * next)];
+    for (let i = 0; i < next; i++) split(r1, i1, i * size, 1, size, r2, i2, i * next, 1, -1); // (U ρ) U†
+    const kept = 1 - watched;
+    for (let i = 0; i < next; i++) for (let j = 0; j < next; j++) if (i !== j) (r2[i * next + j] *= kept), (i2[i * next + j] *= kept);
+    const [ar, ai] = [0, 1].map((k) => Float64Array.from(a, (z) => z[k]));
+    const [br, bi] = [new Float64Array(next), new Float64Array(next)];
+    split(ar, ai, 0, 1, size, br, bi, 0, 1, 1);
+    a = Array.from(br, (v, i) => [v * sqrt(kept), bi[i] * sqrt(kept)]);
+    [re, im, size] = [r2, i2, next];
+    note();
+  }
+  return stages;
+}
+/** The chance of each bin: from a wave that comes in from either side of it. */
+const bins = ({ p }) => Array.from({ length: p.length / 2 }, (_, j) => p[2 * j] + p[2 * j + 1]);
+/** What an ordinary board gives: n choose k over 2ⁿ. */
+function binomial(n) {
+  let row = [1];
+  for (let i = 0; i < n; i++) row = Array.from({ length: row.length + 1 }, (_, k) => ((row[k - 1] ?? 0) + (row[k] ?? 0)) / 2);
+  return row;
+}
+const spread = (p) => {
+  const mean = p.reduce((s, v, k) => s + v * k, 0);
+  return sqrt(p.reduce((s, v, k) => s + v * (k - mean) ** 2, 0));
+};
+const wayIn = ({ from, phase }) => {
+  const h = Math.SQRT1_2;
+  const a = (phase * PI) / 180;
+  return from === "one" ? [[0, 0], [1, 0]] : [[h, 0], [h * cos(a), h * sin(a)]];
+};
+
+/** Balls dropped down the board, `rate` in every drop. The clock counts drops. */
+const LANDS = 0.86; // the share of a drop after which its balls are in the bins
+class Board {
+  t = 0;
+  end = Infinity;
+  constructor(params, { random }) {
+    this.random = random;
+    this.params = params;
+    this.stages = walk({ rows: params.rows, watched: params.watched / 100, way: wayIn(params) });
+    this.odds = bins(this.stages.at(-1));
+    this.clear();
+  }
+  clear() {
+    this.t = 0;
+    this.drops = 0;
+    this.n = 0;
+    this.piles = new Array(this.odds.length).fill(0);
+    this.last = null;
+  }
+  advance(by) {
+    this.t += by;
+    for (const to = floor(this.t + 1 - LANDS + 1e-9); this.drops < to; this.drops++) {
+      for (let i = 0; i < this.params.rate; i++) {
+        let u = this.random();
+        let k = 0;
+        while (k < this.odds.length - 1 && (u -= this.odds[k]) >= 0) k++;
+        this.piles[k]++;
+        this.last = k;
+      }
+      this.n += this.params.rate;
+    }
+  }
+  set(params, changed) {
+    this.params = params;
+    return changed.every((k) => k === "rate"); // from the next drop on
+  }
+  frame() {
+    const { stages, odds, piles, n, last } = this;
+    return { stages, odds, piles: [...piles], n, last, bell: binomial(this.params.rows) };
+  }
+}
+
+// --- the picture -----------------------------------------------------------------------------------------------------------------------
+const FINE = 18; // points of the field to one row
+const WAVES = 1.25; // turns of phase on the way from one row to the next
+const WIDE = 0.15; // of a beam, in units of the rows' distance
+const ABOVE = 0.9; // how much of the way in shows above the first peg
+
+/** The light on the board, as amounts of what still has a phase (re, im) and of all there is, on a grid of FINE points to a row. */
+function field(stages, stretch) {
+  const rows = stages.length - 1;
+  // Rows are at heights 0, 1, 2 …, peg j of row n at (j − n/2)·stretch.
+  const reach = (rows / 2 + 1) * stretch;
+  const [W, H] = [round(2 * reach * FINE), round((rows + ABOVE + 0.95) * FINE)];
+  const out = { W, H, reach, re: new Float32Array(W * H), im: new Float32Array(W * H), all: new Float32Array(W * H) };
+  const long = sqrt(1 + stretch * stretch / 4);
+  const box = 3.2 * WIDE * long;
+  stages.forEach(({ p, a }, n) => {
+    for (let i = 0; i < p.length; i++) {
+      if (p[i] < 1e-7) continue;
+      const j = i >> 1;
+      const right = i & 1;
+      const x1 = (j - n / 2) * stretch; // arrives here, at height n, from half a peg to the other side
+      const x0 = x1 + ((right ? -1 : 1) * stretch) / 2;
+      const [size, phase] = [Math.hypot(...a[i]), atan2(a[i][1], a[i][0])];
+      const rest = max(p[i] - size * size, 0);
+      for (let row = max(round((n - 1 + ABOVE) * FINE), 0); row < min(round((n + ABOVE) * FINE), H); row++) {
+        const s = row / FINE - ABOVE - (n - 1); // from 0 at the peg above to 1
+        const mid = x0 + (x1 - x0) * s;
+        for (let col = max(floor((mid - box + reach) * FINE), 0); col <= min((mid + box + reach) * FINE, W - 1); col++) {
+          const d = (col / FINE - reach - mid) / long;
+          const g = exp(-(d * d) / (4 * WIDE * WIDE));
+          // Along the beam the phase runs, and it has the walk's own phase where it arrives.
+          const turn = phase + 2 * PI * WAVES * (s - 1);
+          const q = row * W + col;
+          out.re[q] += size * g * cos(turn);
+          out.im[q] += size * g * sin(turn);
+          out.all[q] += rest * g * g;
+        }
+      }
+    }
+  });
+  return out;
+}
+
+function draw(c, state) {
+  const { frame, params, theme, w, h, t, room, keep } = state;
+  const { stages, odds, piles, n, bell, last } = frame;
+  const rows = stages.length - 1;
+  const [top, bottom] = [10, h - (room ? room + 16 : 10)];
+  const tall = max((bottom - top) * 0.3, 50); // the bins
+  const down = (bottom - top - tall - 6) / (rows + ABOVE + 0.95);
+  const across = min((w - 24) / (rows + 2), down * 2.4);
+  const stretch = across / down;
+  const key = [rows, params.watched, params.from, params.phase, stretch.toFixed(2)].join();
+  if (keep.key !== key) Object.assign(keep, { key, light: field(stages, round(stretch * 100) / 100) });
+  const { light: { W, H, reach, re, im, all } } = keep;
+  const light = theme.name === "light";
+  // Each drop is a pulse that runs down the board over a faint picture of the whole way.
+  const share = (t % 1) / LANDS;
+  const at = share * (rows + 2.4) - 0.9;
+  const turn = HUES / (2 * PI);
+  const width = 2 * reach * down;
+  pixels(c, {
+    width: W, height: H, at: [w / 2 - width / 2, top, width, (H / FINE) * down], keep: (keep.sheet ??= {}),
+    fill: (data) => {
+      for (let row = 0, q = 0; row < H; row++) {
+        const y = row / FINE - ABOVE;
+        const pulse = 0.22 + 2 * exp(-((y - at) ** 2) / 1.6);
+        for (let col = 0; col < W; col++, q++) {
+          const own = re[q] * re[q] + im[q] * im[q];
+          const whole = own + all[q];
+          const p = 4 * q;
+          const shown = whole < 1e-9 ? 0 : 1 - exp(-4.2 * pulse * sqrt(whole));
+          const part = whole < 1e-9 ? 0 : own / whole; // what is left of the phase is what there is of colour
+          const hue = 3 * ((round(atan2(im[q], re[q]) * turn) + HUES) % HUES);
+          for (let k = 0; k < 3; k++) {
+            const tint = (light ? 0.88 : 1) * (part * hues[hue + k] + (1 - part) * (light ? 0.22 : 0.42));
+            data[p + k] = level((light ? 1 - shown : 0) + tint * shown);
+          }
+          data[p + 3] = 255;
+        }
+      }
+    },
+  });
+  const x = (j, row) => w / 2 + (j - row / 2) * across;
+  const y = (row) => top + (row + ABOVE) * down;
+  c.fillStyle = theme.ink;
+  for (let row = 0; row < rows; row++) {
+    for (let j = 0; j <= row; j++) {
+      c.beginPath();
+      c.arc(x(j, row), y(row), max(min(down * 0.11, 4), 1.6), 0, 2 * PI);
+      c.fill();
+    }
+  }
+
+  // The bins, scaled to the tallest thing in them.
+  const floor_ = bottom;
+  const most = max(...odds, ...bell, ...piles.map((v) => v / max(n, 1)), 0.05) * 1.08;
+  const up = (v) => floor_ - (v / most) * (tall - 4);
+  const bar = across * 0.78;
+  odds.forEach((_, k) => {
+    const v = n ? piles[k] / n : 0;
+    const fresh = last === k && share > 1 && params.rate === 1;
+    c.fillStyle = fresh ? theme.strong : theme.bar;
+    c.fillRect(x(k, rows) - bar / 2, up(v), bar, floor_ - up(v));
+  });
+  polyline(c, [[x(-0.6, rows), floor_], [x(rows + 0.6, rows), floor_]], theme.rule, 1);
+  const curve = (p) => p.map((v, k) => [x(k, rows), up(v)]);
+  polyline(c, curve(bell), theme.soft, 1.5, [5, 5]);
+  polyline(c, curve(odds), theme.strong, 2);
+}
+
+const degrees = (v) => `${round(v)}°`;
+const it_ = define({
+  name: "galton",
+  title: "Quantum Galton board",
+  tab: "Galton board",
+  shape: "tall",
+  line: "A wave goes both ways at every peg. Watch it on the way down, and the bell curve returns.",
+  thumb: { from: 0, to: 4, seconds: 7, fade: 0, params: { rate: 1000 } },
+  params: {
+    watched: range("Watched at each row", [0, 100, 1], 0, { text: (v) => `${round(v)}%` }),
+    from: choice("Dropped in", [["both", "From both sides at once"], ["one", "From one side"]], "both"),
+    phase: range("Phase between the two sides", [0, 360, 5], 0, { text: degrees, off: ({ from }) => from === "one" }),
+    rows: range("Rows of pegs", [2, 20, 1], 12, { text: (v) => String(round(v)) }),
+    rate: choice("Balls in each drop", [[1, "1"], [10, "10"], [100, "100"], [1000, "1,000"]], 10),
+  },
+  clock: { unit: "drops", step: 0.1, pace: () => 1 / 2.6 },
+  still: 3.55,
+  print: 40.55,
+  simulate: (params, { random }) => new Board({ ...params, rows: round(params.rows) }, { random }),
+  readings: ({ odds, bell, n }) => ({ n, spread: spread(odds), bell: spread(bell) }),
+  again: { label: "Empty the bins", act: "clear", play: false },
+  presets: { "Nobody watches": { watched: 0 }, "Watched a little": { watched: 15 }, "Always watched": { watched: 100 } },
+  pictures: {
+    stage: canvas(draw, {
+      label: "A triangle of pegs with beams of light between them, coloured by phase, and bins below. Bars count the balls in each bin. A line gives the chances they are drawn from, and a dashed line the bell curve of an ordinary board.",
+    }),
+  },
+  words: [
+    "An ordinary Galton board drops balls through rows of pegs. Each peg sends a ball left or right at random, and the bins fill up in a bell curve. Here every peg is a half-silvered mirror, and one ball takes both ways.",
+    STORY,
+    "Bars: the balls so far. Line: the chances they are drawn from. Dashed: the bell curve.",
+  ],
+  tell: ({ odds, bell, n }, { watched, from, phase }) => {
+    const [own, plain] = [spread(odds), spread(bell)];
+    return {
+      story: watched === 0
+        ? from === "both" && phase === 90
+          ? "At this phase the two sides cancel in one direction, right at the first peg. The whole wave starts out to one side."
+          : "Nobody watches, so the ways to each bin add up like waves. In some bins they cancel, and most balls end up far out."
+        : watched >= 100
+          ? "At every row something notes which way the ball went. The ways to a bin can no longer cancel, their chances just add up, and out comes the bell curve."
+          : "Now and then something notes which way the ball went. What was noted loses its phase, shown here as its colour, and the two peaks sink towards the bell curve.",
+      figure: [own.toFixed(2), "bins: the spread of the balls"],
+      rows: [
+        ["Spread of the bell curve", plain.toFixed(2)],
+        ["Likeliest bin", percent(max(...odds))],
+        ["Never watched on the way", percent((1 - watched / 100) ** (bell.length - 1))],
+        ["Average bin, from the middle", signed(odds.reduce((s, v, k) => s + v * k, 0) - (odds.length - 1) / 2, 2, "+")],
+        ["Balls so far", grouped(n)],
+      ],
+    };
+  },
+  notes: [
+    ["What is computed", "The wave between the pegs, exactly: two amplitudes for each peg, for a ball coming from either side. A peg lets a wave straight on with amplitude 1/√2 and turns it back with i/√2. This is called a quantum walk, and labs have built it with light and with atoms."],
+    ["Watching", "At each row, with the chance you set, something records which way the ball went. The code works that out for all balls at once with a density matrix, so nothing about it is a rough average. Whether anybody reads the record makes no difference."],
+    ["Colour", "Colour is the phase of the part of the wave that has never been recorded on its way. The rest is grey. The beams are drawn with a width and a wavelength that suit the eye. Only their strength and phase at each peg are computed."],
+    ["Spread", "The bell curve spreads as the square root of the number of rows. The quantum walk spreads in step with the number itself, so with more rows it gets ever further ahead."],
+  ],
+});
+return { default: it_, walk, bins, binomial, spread, LANDS, Board };
+})();
+
 // demos/ghost.js
 const m_demos_ghost_js = (() => {
 // Ghost imaging, one simulated pair at a time: an object in one beam with a detector behind it that only clicks, and a camera in the
@@ -6170,6 +9016,8 @@ const less = (p) => p.show === "less";
 const it_ = define({
   name: "ghost",
   title: "Ghost imaging",
+  line: "A camera pictures an object that none of its own photons went near.",
+  thumb: { from: 200, to: 100000, log: true, hold: 1, width: 560 },
   shape: "tall",
   params: {
     source: choice("Light", [["entangled", "Entangled pairs"], ["classical", "Same-place pairs"], ["thermal", "Thermal light"]], "entangled"),
@@ -6319,6 +9167,1085 @@ function chart(c, { frame: { counted, expected, all, clicks, sent, byChance }, p
 return { default: it_ };
 })();
 
+// demos/golf.js
+const m_demos_golf_js = (() => {
+// Mini golf with a wave: a putt sends it round, over and through what stands on the green, and the cup soaks up what reaches it. When
+// the wave has run its time somebody looks. Either the ball is in the cup, or it lies where it was found and is putted from there.
+
+const { STORY, choice, define, range } = m_demos_kit_define_js;
+const { disc, percent, polyline } = m_demos_kit_draw_js;
+const { lay, table: drawTable } = m_demos_kit_field_js;
+const { canvas } = m_demos_kit_pictures_js;
+const { aim, clampTo, label, pulled } = m_demos_sandbox_js;
+const { Table, count, soft } = m_demos_table_js;
+
+const { abs, hypot, max, min } = Math;
+const GREEN = { n: [256, 128], length: [57.6, 32], edge: 0, dt: 0.02, half: [24.5, 11.5], wall: 40, cup: 1.4, soak: 9, blur: 0.6, run: 14, pace: 2.8 };
+const WALL = 40;
+
+/** The holes: where the ball starts and the cup is, what stands between, par, and a putt that shows how it might be done. */
+const HOLES = [
+  { name: "Straight on", par: 2, tee: [-19, 0], cup: [15, 0], ground: () => 0, putt: [4.8, 0] },
+  {
+    name: "Off the bank", par: 3, tee: [-19, -6], cup: [17, -6], putt: [3.6, 3],
+    ground: (x, y, over) => WALL * soft(abs(x + 1) - 0.8, over) * soft(y - 2.5, over),
+  },
+  {
+    name: "Over the hill", par: 3, tee: [-19, 0], cup: [16, 0], putt: [4.7, 0], // the top is at 7.5
+    ground: (x, y) => 7.5 * Math.exp(-((x - 1) ** 2) / 18 - y ** 2 / 60),
+  },
+  {
+    name: "Through the wall", par: 4, tee: [-17, 0], cup: [13, 0], putt: [4.4, 0], // higher than any putt can climb, and thin
+    ground: (x, y, over) => 16 * soft(abs(hypot(x - 13, y) - 4) - 0.17, over),
+  },
+  {
+    name: "Two doors", par: 3, tee: [-19, 0], cup: [14, 0], putt: [4, 0],
+    ground: (x, y, over) => WALL * soft(abs(x + 3) - 0.6, over) * (1 - soft(abs(abs(y) - 3.2) - 1.3, over)),
+  },
+  {
+    name: "Pinball", par: 5, tee: [-20, 0], cup: [19, 0], putt: [4.8, 0.5],
+    ground: (x, y, over) => {
+      let v = 0;
+      for (let i = 0; i < 4; i++) for (let j = -2; j <= 2; j++) v = max(v, WALL * soft(hypot(x + 9 - 6 * i, y - 6.4 * (j + (i & 1) / 2)) - 0.9, over));
+      return v;
+    },
+  },
+];
+const holeOf = (name) => HOLES[name - 1];
+
+/** Seconds the result stands before a show putt starts over, and before the ball can be putted again. */
+const REST = 1.8;
+
+/** The green with its clock, in seconds, and the score card. Until somebody putts it shows a putt of its own, over and over. */
+class Golf {
+  t = 0;
+  constructor(params, { random }) {
+    Object.assign(this, { random, params, card: {}, show: true });
+    this.#open();
+    this.#go(this.hole.putt);
+  }
+  get hole() {
+    return holeOf(this.params.hole);
+  }
+  /** Sets up the hole with the ball on its tee. */
+  #open() {
+    const { half, cup, soak, dt } = GREEN;
+    const { ground, cup: [a, b], tee } = this.hole;
+    const table = (this.table = new Table(GREEN));
+    const { grid } = table;
+    const over = 0.35 * grid.dx;
+    table.shape((x, y) => max(ground(x, y, over), WALL * soft(min(half[0] - abs(x), half[1] - abs(y)), over)));
+    table.mask = new Float64Array(grid.size);
+    for (let i = 0, q = 0; i < grid.nx; i++) for (let j = 0; j < grid.ny; j++, q++) table.mask[q] = Math.exp(-soak * dt * soft(hypot(grid.x[i] - a, grid.y[j] - b) - cup, over));
+    const [k, l] = [half[0] + 1.4, half[1] + 1.4]; // what shows: the green and the wall round it
+    const from = (g, v) => g.x.findIndex((it) => it > -v);
+    const to = (g, v) => g.x.findLastIndex((it) => it < v) + 1;
+    table.crop = { i0: from(grid.gx, k), i1: to(grid.gx, k), j0: from(grid.gy, l), j1: to(grid.gy, l) };
+    this.strokes = 0;
+    this.#place(tee);
+    this.event = null;
+  }
+  #place(at) {
+    this.ball = at;
+    this.phase = "lie";
+    this.since = 0;
+    this.table.throwIn({ x: at[0], y: at[1], sigma: this.params.width });
+    this.curve = [];
+  }
+  #go([kx, ky]) {
+    this.table.throwIn({ x: this.ball[0], y: this.ball[1], kx, ky, sigma: this.params.width });
+    Object.assign(this, { phase: "roll", since: 0, steps: 0, curve: [0], event: null });
+  }
+  /** A putt by hand. The first one takes the ball back to the tee and starts the count. */
+  putt(kx, ky) {
+    if (this.phase === "roll" && !this.show) return;
+    if (this.show || this.phase === "in") {
+      this.#open();
+      this.show = false;
+    }
+    this.strokes++;
+    this.#go([kx, ky]);
+  }
+  /** Looks for the ball, before its time if asked to. */
+  look() {
+    if (this.phase !== "roll") return;
+    const { table, random, show } = this;
+    const chance = table.lost;
+    const at = table.find(GREEN.blur, random);
+    this.since = 0;
+    if (at) {
+      this.event = { kind: "lies", chance, at: this.#free([at.x, at.y]) };
+      this.phase = "found";
+      if (!show) this.ball = this.event.at;
+      return;
+    }
+    this.event = { kind: "in", chance };
+    this.phase = "in";
+    if (!show) this.card = { ...this.card, [this.params.hole]: this.strokes };
+  }
+  /** The nearest place where the ball can lie: not in a wall. */
+  #free([x, y]) {
+    const { grid, V } = this.table;
+    let best = [Infinity, this.ball];
+    for (let i = 0, q = 0; i < grid.nx; i++) {
+      for (let j = 0; j < grid.ny; j++, q++) {
+        if (V[q] > 5 || abs(grid.x[i]) > GREEN.half[0] - 1 || abs(grid.y[j]) > GREEN.half[1] - 1) continue;
+        const d = hypot(grid.x[i] - x, grid.y[j] - y);
+        if (d < best[0]) best = [d, [grid.x[i], grid.y[j]]];
+      }
+    }
+    return best[1];
+  }
+  advance(by) {
+    this.t += by;
+    for (let left = by; left > 1e-9;) {
+      if (this.phase === "lie" || (this.phase === "in" && !this.show)) return;
+      const whole = this.phase === "roll" ? GREEN.run / GREEN.pace : REST;
+      const go = min(left, whole - this.since);
+      this.since += go;
+      left -= go;
+      if (this.phase === "roll") {
+        const to = count(this.since * GREEN.pace, GREEN.dt);
+        while (this.steps < to) {
+          const next = min(10 - (this.steps % 10), to - this.steps);
+          this.table.advance(next);
+          this.steps += next;
+          if (this.steps % 10 === 0) this.curve.push(this.table.lost);
+        }
+      }
+      if (this.since < whole - 1e-9) continue;
+      if (this.phase === "roll") this.look();
+      else if (this.show) {
+        this.#open();
+        this.#go(this.hole.putt);
+      } else this.#place(this.ball);
+    }
+  }
+  set(params, changed) {
+    this.params = params;
+    if (changed.includes("hole") || this.show) {
+      this.#open();
+      if (this.show) this.#go(this.hole.putt);
+    } else if (this.phase === "lie") this.#place(this.ball);
+    return true;
+  }
+  /** Another go at this hole. */
+  again() {
+    this.show = false;
+    const { [this.params.hole]: gone, ...card } = this.card;
+    this.card = card;
+    this.#open();
+  }
+  frame() {
+    const { table, phase, ball, event, strokes, card, show, curve } = this;
+    const { grid: { x, y, nx, ny, dx, dy }, crop, extent, version, V, lost } = table;
+    const data = table.texture();
+    let peak = 0;
+    for (let q = 0; q < data.length; q += 2) peak = max(peak, data[q] ** 2 + data[q + 1] ** 2);
+    return {
+      grid: { x, y, nx, ny, dx, dy }, crop, extent, data, V: Float32Array.from(V), version, peak: Math.sqrt(peak),
+      phase, ball, event, strokes, card, show, holed: phase === "roll" ? lost : event?.chance ?? 0, curve: curve.slice(), since: this.since, spare: [data],
+    };
+  }
+}
+
+// --- hands and picture --------------------------------------------------------------------------------------------------------------
+/** The ball is putted towards the pointer: the further away, the harder. */
+const from = ({ show, phase, ball }, { hole }) => (show || phase === "in" ? holeOf(hole).tee : ball);
+const ready = ({ show, phase }) => show || phase !== "roll";
+const hand = {
+  down(p, state, view) {
+    const on = lay(state.frame.extent, state);
+    if (!on.inside(p.x, p.y) || !ready(state.frame)) return false;
+    return this.move(p, state, view, true);
+  },
+  move(p, { frame, params, keep, ...state }, view, start = false) {
+    if (!keep.draft && !start) return true;
+    keep.draft = { from: from(frame, params), to: clampTo(frame.extent, lay(frame.extent, state).find(p.x, p.y)) };
+    return true;
+  },
+  up(p, { params, keep }, view) {
+    const { draft } = keep;
+    keep.draft = null;
+    if (!draft) return true;
+    const { kx, ky } = pulled(draft, params.width);
+    if (kx || ky) {
+      view.act("putt", kx, ky);
+      view.play();
+    }
+    return true;
+  },
+  cancel(p, { keep }) {
+    keep.draft = null;
+    return true;
+  },
+  leave(p, { keep }) {
+    keep.draft = null;
+    return true;
+  },
+  /** Arrow keys move the far end of the line, Enter putts. */
+  key(key, { frame, params, keep, ...state }, view) {
+    const step = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[key];
+    if (step && ready(frame)) {
+      const start = from(frame, params);
+      const { to } = keep.draft ?? { to: start };
+      const [a, b] = lay(frame.extent, state).turned ? [step[1], -step[0]] : step;
+      keep.draft = { from: start, to: clampTo(frame.extent, [to[0] + 0.7 * a, to[1] + 0.7 * b]) };
+      return true;
+    }
+    if (key === "Escape") return this.cancel(null, { keep });
+    if ((key !== "Enter" && key !== " ") || !keep.draft) return false;
+    return this.up(null, { params, keep }, view);
+  },
+};
+
+function draw(c, state) {
+  const { frame, params, theme, keep } = state;
+  const { phase, event, holed, since } = frame;
+  const on = lay(frame.extent, state);
+  const seen = phase === "found" || phase === "in" ? 0.5 : 1;
+  drawTable(c, { ...frame, on, theme, keep, gain: 9 * seen * min(max(0.16 / max(frame.peak, 1e-3), 0.6), 2.4), tallest: 22 });
+  const [x, y] = on.put(...holeOf(params.hole).cup);
+  const r = GREEN.cup * on.k;
+  disc(c, x, y, r, theme.veil(0.1 + 0.6 * Math.sqrt(holed)), theme.strong, 2);
+  polyline(c, [[x, y], [x, y - 3.4 * on.k]], theme.strong, 1.5);
+  c.beginPath();
+  c.moveTo(x, y - 3.4 * on.k);
+  c.lineTo(x + 1.5 * on.k, y - 2.85 * on.k);
+  c.lineTo(x, y - 2.3 * on.k);
+  c.closePath();
+  c.fillStyle = theme.strong;
+  c.fill();
+  if (phase === "roll") label(c, on, theme, percent(holed), x, y + r + 17);
+  if (phase === "in") {
+    disc(c, x, y, r * (1.2 + 2 * min(since, 1)), null, theme.veil(max(1 - since, 0.25)), 2);
+    label(c, on, theme, "In the cup", x, y + r + 17);
+  }
+  const lie = phase === "found" ? event.at : phase === "lie" ? frame.ball : null;
+  if (lie) {
+    const [u, v] = on.put(...lie);
+    disc(c, u, v, 0.45 * on.k, theme.strong);
+    if (phase === "found") {
+      disc(c, u, v, on.k * (0.6 + 2 * min(since, 1)), null, theme.veil(max(0.9 - since, 0)), 2);
+      label(c, on, theme, "Found here", u, v - on.k - 8);
+    }
+  }
+  if (keep.draft) aim(c, on, theme, keep.draft, params.width);
+}
+
+/** The card, and under it how the chance of being in the cup has grown. */
+function sheet(c, { frame, params, theme, w, h }) {
+  const top = 46;
+  const wide = (w - 1) / HOLES.length;
+  c.textAlign = "center";
+  HOLES.forEach(({ par }, i) => {
+    const x = 0.5 + i * wide;
+    if (i + 1 === params.hole) {
+      c.fillStyle = theme.veil(0.12);
+      c.fillRect(x, 0.5, wide, top - 4);
+    }
+    c.strokeStyle = theme.rule;
+    c.lineWidth = 1;
+    c.strokeRect(x, 0.5, wide, top - 4);
+    c.fillStyle = theme.soft;
+    c.fillText(`par ${par}`, x + wide / 2, 16);
+    c.fillStyle = theme.ink;
+    const done = frame.card[i + 1];
+    c.fillText(done ? String(done) : i + 1 === params.hole && frame.strokes ? `${frame.strokes}…` : "–", x + wide / 2, 35);
+  });
+  const [y0, y1] = [top + 8, h - 2];
+  polyline(c, [[0, y1], [w, y1]], theme.rule, 1);
+  const n = GREEN.run / GREEN.dt / 10;
+  const at = (v, i) => [(i / n) * w, y1 - v * (y1 - y0)];
+  polyline(c, [[0, y0], [w, y0]], theme.line, 1, [3, 4]);
+  if (frame.curve.length > 1) {
+    polyline(c, frame.curve.map(at), theme.strong, 2);
+    const [x, y] = at(frame.curve.at(-1), frame.curve.length - 1);
+    disc(c, x, y, 4, theme.strong);
+  }
+}
+
+const against = (strokes, par) => (strokes === 1 ? "A hole in one!" : ["Two under par.", "One under par.", "Par.", "One over par."][strokes - par + 2] ?? (strokes < par ? "Far under par." : `${strokes - par} over par.`));
+const it_ = define({
+  name: "golf",
+  title: "Quantum mini golf",
+  tab: "Mini golf",
+  shape: "full",
+  line: "Putt a wave over hills and through thin walls, then see whether it is in the cup.",
+  thumb: { from: 0, to: 6.4, seconds: 6, width: 520, params: { hole: 5 } },
+  params: {
+    hole: choice("Hole", HOLES.map(({ name }, i) => [i + 1, name]), 1),
+    width: range("Width of the ball", [0.8, 3, 0.1], 1.8, { text: (v) => v.toFixed(1) }),
+  },
+  clock: { unit: "s", step: 0.25, most: 0.1, pace: () => 1 },
+  still: 3,
+  heavy: true,
+  simulate: (params, { random }) => new Golf(params, { random }),
+  readings: ({ strokes, holed, card }) => ({ strokes, holed, done: Object.keys(card).length, total: Object.values(card).reduce((s, v) => s + v, 0) }),
+  again: { label: "Back to the tee", act: "again", play: false },
+  buttons: [
+    { label: "Look now", act: "look", off: ({ phase, show }) => phase !== "roll" || show },
+    { label: "Next hole", set: ({ hole }) => ({ hole: (hole % HOLES.length) + 1 }) },
+  ],
+  pictures: {
+    stage: canvas(draw, {
+      hand,
+      label: "A mini golf green from above, with a wave rolling towards the cup. Press and pull: the ball is putted from where it lies towards your pointer. With the keyboard, arrow keys aim and Enter putts.",
+    }),
+    chart: canvas(sheet, { label: "The score card, and how the chance that the ball is in the cup has grown during this putt" }),
+  },
+  words: [
+    "Press on the green and pull: a line runs from the ball to your pointer, and the longer it is, the harder the putt. Let go to putt.",
+    STORY,
+    "The cup soaks up whatever reaches it, and its number is the chance that the ball has dropped in. After five seconds somebody looks. You can also ask sooner.",
+  ],
+  tell: ({ show, phase, strokes, event, holed, card }, { hole }) => {
+    const { name, par } = holeOf(hole);
+    const done = Object.values(card);
+    const over = Object.entries(card).reduce((s, [i, v]) => s + v - holeOf(i).par, 0);
+    const extra = { 4: " Even the hardest putt has less energy than this wall is high, but the wall is thin.", 5: " It goes through both doors, and the cup is where the two waves agree." }[hole] ?? "";
+    return {
+      story: show
+        ? `This is a show putt. Pull on the green to start for real.${extra}`
+        : phase === "lie"
+          ? `${name}, par ${par}.${strokes ? ` The ball lies where it was found. This will be stroke ${strokes + 1}.` : extra}`
+          : phase === "roll"
+            ? `Stroke ${strokes}. The ball is everywhere the wave is.`
+            : phase === "in"
+              ? `In the cup, with ${strokes === 1 ? "one stroke" : `${strokes} strokes`}. ${against(strokes, par)} The chance of it this time was ${percent(event.chance)}.`
+              : `Not in the cup. The chance was ${percent(event.chance)}, and the ball turned up elsewhere.`,
+      figure: [percent(holed), phase === "roll" ? "chance that it is in the cup" : "chance on this putt"],
+      key: "Line: the chance that the ball is in the cup, over the five seconds of a putt.",
+      rows: [
+        ["Hole", `${hole} of ${HOLES.length}, par ${par}`],
+        ["Strokes on this hole", show ? "–" : String(strokes)],
+        ["Round so far", done.length ? `${done.reduce((s, v) => s + v, 0)}, ${over === 0 ? "level with par" : `${abs(over)} ${over > 0 ? "over" : "under"} par`}` : "–"],
+      ],
+    };
+  },
+  notes: [
+    ["What is computed", "The Schrödinger equation in two dimensions on 32,768 points, with ħ and the mass set to 1. Walls and hills are its potential. Nothing rubs the ball, so it never slows down, and the wall round the green sends all of it back."],
+    ["The cup", "The cup is a detector: a round spot of radius 1.4 that absorbs the wave. What it has absorbed by the end is the chance that the ball is in it. Nobody reads it before the end, which changes no chance."],
+    ["Finding the ball", "If the cup is empty, the ball is found at one place, drawn from what is left of |ψ|², to within 0.6 units. The game then holds it still there, as a fresh wave of the width you chose. A real particle would need to be caught and cooled first."],
+    ["Width of the ball", "A narrow ball has a wide spread of momentum, so it runs apart faster. A wide one keeps together longer but fits through less."],
+  ],
+});
+return { default: it_, GREEN, HOLES, Golf };
+})();
+
+// demos/grover.js
+const m_demos_grover_js = (() => {
+// Grover's search over a floor of places: every place is a column as high as its amplitude and coloured by its phase, and beside them
+// the same state as an arrow that two mirrors turn. The state between two steps is a real one too, so nothing here is filled in.
+
+const qm = m_js_qmkit_js;
+const { css, phaseColour } = m_demos_kit_colour_js;
+const { STORY, choice, define, range } = m_demos_kit_define_js;
+const { SANS, count, disc, percent, polyline } = m_demos_kit_draw_js;
+const { canvas } = m_demos_kit_pictures_js;
+
+const SHOWN = 2.2; // seconds that the result of a look stays up
+const whole = (v, least) => Math.max(least, Math.round(v));
+const searchOf = (p) => {
+  const items = whole(p.items, 16);
+  return qm.grover.search({ items, marked: Math.min(whole(p.marked, 1), items) });
+};
+const paceOf = (search) => Math.min(Math.max(search.best / 9, 0.55), 3);
+
+class Hunt {
+  t = 0;
+  start = 0; // when the present search began
+  found = null;
+  looks = 0;
+  hits = 0;
+  constructor(params, { random = Math.random } = {}) {
+    this.random = random;
+    this.search = searchOf(params);
+    const { items, marked } = this.search;
+    const places = new Set();
+    // The first right answer stands in the open, away from the edges, so that it is easy to follow.
+    const side = Math.ceil(Math.sqrt(items));
+    const inner = () => Math.floor(side * (0.25 + 0.5 * random()));
+    places.add(Math.min(inner() * side + inner(), items - 1));
+    while (places.size < marked) places.add(Math.min(Math.floor(random() * items), items - 1));
+    this.places = [...places].sort((a, b) => a - b);
+  }
+  advance(by) {
+    this.t += by;
+    if (this.found && this.t >= this.start) this.found = null;
+  }
+  get steps() {
+    return Math.max(this.t - this.start, 0);
+  }
+  /** Opens one place, drawn with the chances of this moment. The state is gone after that, so a new search follows. */
+  look() {
+    if (this.found) return;
+    const { search, places } = this;
+    const chance = search.success(this.steps);
+    const hit = this.random() < chance || places.length === search.items;
+    let place;
+    if (hit) place = places[Math.floor(this.random() * places.length)];
+    else {
+      place = Math.floor(this.random() * (search.items - places.length));
+      for (const p of places) if (place >= p) place++;
+    }
+    this.looks++;
+    this.hits += hit ? 1 : 0;
+    this.found = { place, hit, steps: this.steps, chance };
+    this.start = this.t + SHOWN * paceOf(search);
+  }
+  frame() {
+    const { search, places, steps, found, looks, hits } = this;
+    const { items, marked, angle, best } = search;
+    const a = search.amplitudes(steps);
+    return {
+      steps, items, places, angle, best, looks, hits, found: found && { ...found },
+      marked: [a.marked.re, a.marked.im], rest: [a.rest.re, a.rest.im],
+      success: marked * (a.marked.re ** 2 + a.marked.im ** 2), top: search.success(best), next: search.success(best + 1),
+    };
+  }
+}
+
+const it_ = define({
+  name: "grover",
+  title: "Grover's search",
+  line: "A quantum computer finds one place out of a thousand in 25 steps.",
+  thumb: { from: 0, to: 24, seconds: 8, width: 520 },
+  params: {
+    items: choice("Places to search", [[16, "16"], [64, "64"], [256, "256"], [1024, "1,024"]], 256),
+    marked: range("Right answers among them", [1, 8, 1], 1),
+  },
+  presets: { "One step is enough": { items: 16, marked: 4 }, "A long search": { items: 1024, marked: 1 } },
+  clock: { unit: "steps", step: 1, pace: (p) => paceOf(searchOf(p)) },
+  still: (p) => Math.max(1, Math.round(0.62 * searchOf(p).best)),
+  simulate: (p, more) => new Hunt(p, more),
+  readings: ({ steps, success, best, top, looks, hits }) => ({ steps, success, best, top, looks, hits }),
+  buttons: [{ label: "Look now", act: "look", off: ({ found }) => Boolean(found) }],
+  pictures: {
+    stage: canvas(draw, {
+      label: "A floor with a column for every place, as high as its amplitude. The columns start level, and the one at the right answer grows. Beside it, the same state as an arrow on a circle that turns towards the right answers.",
+    }),
+    chart: canvas(chart, { label: "The chance of finding a right answer against the number of steps, which rises, falls and rises again" }),
+  },
+  words: [
+    "One place out of many holds the right answer, and there is nothing to go by. The register starts in every place at once, all with the same amplitude. A step first turns over the sign of the right answer, then reflects every amplitude about their mean.",
+    STORY,
+  ],
+  tell: ({ steps, items, places, best, success, top, looks, hits, found }) => {
+    const M = places.length;
+    const after = steps / Math.max(best, 1);
+    const steady = `${count(best)} step${best === 1 ? "" : "s"}`;
+    return {
+      story: found
+        ? found.hit
+          ? "Found it. Looking leaves the register in the one place that was opened, so the next search starts from the beginning."
+          : "Wrong place. A look opens only one, and it ends the search, so the next one starts from the beginning."
+        : best === 0
+          ? "So many of the places are right that a step cannot help. Just look."
+          : after < 0.75
+            ? "Each step moves a little amplitude from all the wrong places to the right one. Look now and you will most likely find a wrong one."
+            : after < 1.2
+              ? "Now is the time to look. Nearly all the amplitude stands at the right answer."
+              : after < 2
+                ? "Too long. The state has turned past the right answer, and every further step takes amplitude away from it."
+                : "It goes round and round. Without knowing how many answers are right, you would not know when to stop.",
+      figure: [percent(success), `chance that a look now finds ${M === 1 ? "it" : "one"}`],
+      key: "That chance against the number of steps. Dashed: opening as many places one by one.",
+      rows: [
+        ["Steps so far", steps.toFixed(1)],
+        ["Best time to look", `after ${steady}, at ${percent(top)}`],
+        ["Opening places one by one", `${((items + 1) / (M + 1)).toFixed(1)} on average`],
+        ["Your looks", looks ? `${count(hits)} of ${count(looks)} found ${M === 1 ? "it" : "one"}` : "none yet"],
+      ],
+    };
+  },
+  notes: [
+    ["The model", "An ideal quantum computer, worked out here on an ordinary one. Grover's method (Physical Review Letters 79, 325, 1997) takes some (π/4)√N steps for one right place among N, and (π/4)√(N/M) for M of them. No quantum method can do it in far fewer."],
+    ["Between the steps", "Colour is the phase of an amplitude. In the first half of a step the phase of the right answers turns by half a turn, and in the second half so does everything that differs from the even start. Each moment on the way is a state that the machine could really be in, and the chart follows it: turning a sign changes no chance, so the curve rests in the first half and moves in the second."],
+    ["The arrow", "All the right places together make one direction and all the wrong ones the other, so the state is an arrow in a plane. Two mirrors make a turn: each step takes the arrow round by twice the angle it started at. While a mirror is at work the arrow is seen turning about it, from the side."],
+  ],
+});
+
+// --- the pictures ---------------------------------------------------------------------------------------------------------------------
+/** The three faces of a column that anyone sees, darker away from the light. */
+const FACES = { dark: [1, 0.42, 0.2], light: [0.92, 0.6, 0.36] };
+
+function draw(c, state) {
+  const { frame, w, h, theme, room } = state;
+  const { items, places, marked, rest, found, best, steps } = frame;
+  const small = w < 620;
+  const stacked = w < 1.15 * (h - room);
+  const gutter = small ? 14 : Math.min(48, 0.04 * w);
+  const bottom = h - room - 12;
+  const dial = stacked ? Math.min(0.17 * bottom, 0.2 * w) : Math.min(0.17 * w, 0.33 * bottom);
+  const floor = stacked
+    ? { x: gutter, y: 2 * dial + 62, w: w - 2 * gutter, h: bottom - 2 * dial - 62 }
+    : { x: gutter, y: 26, w: w - 3 * gutter - 2 * dial - 70, h: bottom - 26 };
+  field(c, state, floor);
+  const at = stacked ? [w - gutter - dial - 34, dial + 34] : [w - gutter - dial - 34, 0.5 * bottom + 8];
+  turning(c, state, at, dial);
+
+  c.textBaseline = "alphabetic";
+  c.textAlign = "left";
+  c.fillStyle = theme.ink;
+  c.font = `600 ${small ? 17 : 20}px ${SANS}`;
+  const done = found ? Math.floor(found.steps) : Math.floor(steps + 1e-9);
+  c.fillText(found ? (found.hit ? "Found" : "Not here") : `${count(done)} step${done === 1 ? "" : "s"}`, gutter, 30);
+  c.font = `13px ${SANS}`;
+  c.fillStyle = theme.soft;
+  const part = steps - Math.floor(steps + 1e-9);
+  const say = found
+    ? [`after ${found.steps.toFixed(1)} steps,`, `at a chance of ${percent(found.chance)}`]
+    : part < 1e-6 || best === 0 ? ["best to look", `after ${best}`] : part < 0.5 ? ["turning the sign", "of the right answer"] : ["reflecting", "about the mean"];
+  say.forEach((line, i) => c.fillText(line, gutter, 50 + 17 * i));
+}
+
+function field(c, { theme, frame }, box) {
+  const { items, places, marked, rest, found } = frame;
+  const side = Math.ceil(Math.sqrt(items));
+  const half = Math.min(box.w / 2, box.h * 0.62); // from the middle of the floor to its left and right corners
+  const deep = 0.42 * half;
+  const tall = box.h - 2 * deep;
+  const [cx, top] = [box.x + box.w / 2, box.y + tall]; // the far corner of the floor
+  const [a, b] = [half / side, deep / side];
+  const at = (i, j, up = 0) => [cx + (i - j) * a, top + (i + j) * b - up];
+  const face = (points) => points.forEach(([x, y], i) => c[i ? "lineTo" : "moveTo"](x, y));
+
+  c.beginPath();
+  face([at(0, 0), at(side, 0), at(side, side), at(0, side)]);
+  c.closePath();
+  c.fillStyle = theme.well;
+  c.fill();
+  c.strokeStyle = theme.line;
+  c.lineWidth = 1;
+  c.stroke();
+
+  const right = new Set(places);
+  const m = side > 24 ? 0.06 : 0.09; // the gap round a column
+  const height = (z) => (z[0] ** 2 + z[1] ** 2) ** 0.5 * tall;
+  // Brightness is the size of the amplitude, against the most that a right answer can have.
+  const paints = (z, plain = false) => FACES[theme.name].map((g) => {
+    if (plain) return theme.veil(g);
+    const bright = 0.16 + 0.84 * Math.min(Math.hypot(...z) * Math.sqrt(places.length), 1) ** 0.8;
+    return css(phaseColour(z[0], z[1]).map((v) => (theme.name === "dark" ? v * g * bright : 1 - (1 - v * g) * (0.35 + 0.65 * bright))));
+  });
+  // Columns on one diagonal never hide each other, so each diagonal goes in one go, from the back to the front.
+  const columns = (cells, up, [lid, left, near]) => {
+    if (!cells.length || up < 0.3) return;
+    const faces = [
+      [left, (i, j) => [at(i + m, j + 1 - m), at(i + 1 - m, j + 1 - m), at(i + 1 - m, j + 1 - m, up), at(i + m, j + 1 - m, up)]],
+      [near, (i, j) => [at(i + 1 - m, j + m), at(i + 1 - m, j + 1 - m), at(i + 1 - m, j + 1 - m, up), at(i + 1 - m, j + m, up)]],
+      [lid, (i, j) => [at(i + m, j + m, up), at(i + 1 - m, j + m, up), at(i + 1 - m, j + 1 - m, up), at(i + m, j + 1 - m, up)]],
+    ];
+    for (const [paint, corners] of faces) {
+      c.beginPath();
+      for (const [i, j] of cells) {
+        face(corners(i, j));
+        c.closePath();
+      }
+      c.fillStyle = paint;
+      c.fill();
+    }
+  };
+  const most = tall / Math.sqrt(places.length); // as high as a right answer can get
+  const colours = [paints(rest), paints(found ? [1 / Math.sqrt(places.length), 0] : marked), paints([1, 0], true)];
+  for (let d = 0; d <= 2 * (side - 1); d++) {
+    const cells = [[], []];
+    for (let i = Math.max(0, d - side + 1); i <= Math.min(d, side - 1); i++) {
+      const place = i * side + d - i;
+      if (place < items) cells[right.has(place) ? 1 : 0].push([i, d - i, place]);
+    }
+    if (found) {
+      const here = cells.flat().filter(([, , place]) => place === found.place);
+      for (const [i, j] of cells[1]) polyline(c, [at(i + 0.5, j + 0.5), at(i + 0.5, j + 0.5, most)], theme.rule, 1, [3, 4]);
+      columns(here, tall, found.hit ? colours[1] : colours[2]);
+      continue;
+    }
+    columns(cells[0], height(rest), colours[0]);
+    for (const [i, j] of cells[1]) polyline(c, [at(i + 0.5, j + 0.5, height(marked)), at(i + 0.5, j + 0.5, most)], theme.soft, 1, [3, 4]);
+    columns(cells[1], height(marked), colours[1]);
+  }
+}
+
+/** The arrow of the whole state, between "all wrong" across and "all right" up. */
+function turning(c, { theme, frame }, [x, y], r) {
+  const { items, places, marked, rest, found, angle, steps } = frame;
+  const M = places.length;
+  const put = (u, v) => [x + u * r, y - v * r];
+  disc(c, x, y, r, null, theme.rule, 1);
+  polyline(c, [put(-1, 0), put(1, 0)], theme.line, 1);
+  polyline(c, [put(0, -1), put(0, 1)], theme.line, 1);
+  c.font = `13px ${SANS}`;
+  c.fillStyle = theme.soft;
+  c.textBaseline = "middle";
+  c.textAlign = "center";
+  c.fillText("right", x, y - r - 12);
+  c.textAlign = "left";
+  c.fillText("wrong", x + r + 6, y);
+  if (found) {
+    const to = found.hit ? [0, 1] : [1, 0];
+    polyline(c, [[x, y], put(...to)], theme.strong, 3);
+    disc(c, ...put(...to), 6, theme.strong);
+    return;
+  }
+  const done = Math.floor(steps + 1e-9);
+  const part = steps - done;
+  // Where it stood after each whole step.
+  for (let k = Math.max(0, done - 40); k <= done; k++) {
+    const a = (2 * k + 1) * angle;
+    polyline(c, [[x, y], put(Math.cos(a), Math.sin(a))], theme.veil(0.12 + 0.2 * (1 - (done - k) / 41) ** 3), 1.5);
+  }
+  if (part > 1e-6) {
+    const mirror = part < 0.5 ? 0 : angle;
+    const [u, v] = [Math.cos(mirror) * 1.08, Math.sin(mirror) * 1.08];
+    polyline(c, [put(-u, -v), put(u, v)], theme.soft, 1.5, [6, 5]);
+  }
+  const tip = put(rest[0] * Math.sqrt(items - M), marked[0] * Math.sqrt(M));
+  polyline(c, [[x, y], tip], theme.strong, 3);
+  disc(c, ...tip, 5, theme.strong);
+}
+
+function chart(c, { frame, params, w, h, theme }) {
+  const { steps, best, success, found } = frame;
+  const search = searchOf(params);
+  const end = Math.max(4, Math.ceil(2.4 * (search.best + 1)), Math.ceil(steps / 4) * 4);
+  const [x, y] = [(k) => 5 + (k / end) * (w - 10), (v) => h - 5 - v * (h - 12)];
+  polyline(c, [[0, y(0)], [w, y(0)]], theme.rule, 1);
+  // Between two steps as well: turning a sign changes no chance, and the reflection does all of it.
+  const each = Math.max(8, Math.ceil(240 / end));
+  polyline(c, Array.from({ length: each * end + 1 }, (_, i) => [x(i / each), y(search.success(i / each))]), theme.soft, 1.5);
+  polyline(c, Array.from({ length: end + 1 }, (_, k) => [x(k), y(search.classical(Math.min(k, search.items)))]), theme.soft, 1.5, [5, 5]);
+  const every = Math.ceil(end / 60);
+  for (let k = 0; k <= end; k += every) disc(c, x(k), y(search.success(k)), k === best ? 4 : 2.5, k === best ? theme.strong : theme.bar);
+  if (!found) {
+    polyline(c, [[x(steps), y(0)], [x(steps), y(success)]], theme.strong, 1.5);
+    disc(c, x(steps), y(success), 4.5, theme.strong);
+  }
+}
+return { default: it_, Hunt };
+})();
+
+// demos/hanbury-brown-twiss.js
+const m_demos_hanbury_brown_twiss_js = (() => {
+// Atoms of both isotopes of helium, shot after shot, landing on a detector. Every shot is drawn from the many-atom state itself, so the
+// bunching is there to be counted and is never put in. The wave behind the bosons has colour; the atoms are only counts.
+
+const qm = m_js_qmkit_js;
+const { phaseColour } = m_demos_kit_colour_js;
+const { STORY, choice, define, range } = m_demos_kit_define_js;
+const { SANS, count, disc, pixels, polyline } = m_demos_kit_draw_js;
+const { canvas } = m_demos_kit_pictures_js;
+
+const HBAR = qm.units.SI.hbar;
+const MASS = { four: 6.6464731e-27, three: 5.0082344e-27 }; // kg
+const FIELD = 96; // points of the drawn wave, each way
+const REACH = 2.5; // mm, how far apart pairs are counted
+const BINS = 20;
+const SWEEP = 0.55; // of a slow shot, the share in which its atoms arrive
+
+/** The length over which atoms of this mass know of each other, in mm. */
+const lengthOf = (kind, { size, fall }) => 1e3 * qm.hbt.length({ size: 1e-6 * size, t: 1e-3 * fall, m: MASS[kind], hbar: HBAR });
+
+/** Plane waves on a square of side `side` that repeats, each filled `top·e^{−k²l²/2}` on average, so that pairs know of each other over l. */
+function modes({ side, length, top }) {
+  const unit = (2 * Math.PI) / side;
+  const most = Math.ceil(Math.sqrt(2 * Math.log(1e6)) / (unit * length));
+  const list = [];
+  for (let i = -most; i <= most; i++) {
+    for (let j = -most; j <= most; j++) {
+      const filled = top * Math.exp(-(((i * i + j * j) * (unit * length) ** 2) / 2));
+      if (filled > 1e-7) list.push([i, j, filled]);
+    }
+  }
+  return { list, most, unit, side };
+}
+const normal = (random) => Math.sqrt(-2 * Math.log(1 - random())) * Math.cos(2 * Math.PI * random());
+function poisson(mean, random) {
+  let n = 0;
+  for (let left = mean; ; n++) {
+    left += Math.log(1 - random());
+    if (left < 0) return n;
+  }
+}
+
+/** Fermions: each wave holds one atom or none, and the atoms then fall where a Slater determinant of the full ones puts them. */
+function fermions({ list, unit, side }, random) {
+  const full = list.filter(([, , filled]) => random() < filled);
+  const n = full.length;
+  const wave = (x, y) => {
+    const v = new Float64Array(2 * n);
+    full.forEach(([i, j], k) => {
+      const phase = unit * (i * x + j * y);
+      v[2 * k] = Math.cos(phase);
+      v[2 * k + 1] = Math.sin(phase);
+    });
+    return v;
+  };
+  const taken = []; // orthonormal directions that earlier atoms have used up
+  const atoms = [];
+  while (atoms.length < n) {
+    const [x, y] = [side * random(), side * random()];
+    const v = wave(x, y);
+    const room = n * (1 - random());
+    let used = 0;
+    for (const e of taken) {
+      let [re, im] = [0, 0];
+      for (let k = 0; k < 2 * n; k += 2) {
+        re += e[k] * v[k] + e[k + 1] * v[k + 1];
+        im += e[k] * v[k + 1] - e[k + 1] * v[k];
+      }
+      used += re * re + im * im;
+      if (used >= room) break;
+    }
+    if (used >= room) continue;
+    atoms.push([x, y]);
+    for (let pass = 0; pass < 2; pass++) {
+      for (const e of taken) {
+        let [re, im] = [0, 0];
+        for (let k = 0; k < 2 * n; k += 2) {
+          re += e[k] * v[k] + e[k + 1] * v[k + 1];
+          im += e[k] * v[k + 1] - e[k + 1] * v[k];
+        }
+        for (let k = 0; k < 2 * n; k += 2) {
+          v[k] -= re * e[k] - im * e[k + 1];
+          v[k + 1] -= re * e[k + 1] + im * e[k];
+        }
+      }
+    }
+    const size = Math.sqrt(v.reduce((s, q) => s + q * q, 0));
+    taken.push(v.map((q) => q / size));
+  }
+  return atoms;
+}
+
+/** Bosons: thermal light and thermal atoms alike are a wave with a random amplitude in each mode, and atoms fall by its brightness. */
+function bosons({ list, most, unit, side }, random) {
+  const wide = 2 * most + 1;
+  const [re, im] = [new Float64Array(wide * wide), new Float64Array(wide * wide)];
+  for (const [i, j, filled] of list) {
+    const q = (i + most) * wide + j + most;
+    re[q] = Math.sqrt(filled / 2) * normal(random);
+    im[q] = Math.sqrt(filled / 2) * normal(random);
+  }
+  const turns = (x) => Float64Array.from({ length: 2 * wide }, (_, k) => (k % 2 ? Math.sin : Math.cos)(unit * ((k >> 1) - most) * x));
+  /** The wave along a line of constant x, as amplitudes of its waves in y. */
+  const line = (ex) => {
+    const out = new Float64Array(2 * wide);
+    for (let i = 0, q = 0; i < wide; i++) {
+      const [c, s] = [ex[2 * i], ex[2 * i + 1]];
+      for (let j = 0; j < wide; j++, q++) {
+        out[2 * j] += c * re[q] - s * im[q];
+        out[2 * j + 1] += c * im[q] + s * re[q];
+      }
+    }
+    return out;
+  };
+  const at = (row, ey) => {
+    let [a, b] = [0, 0];
+    for (let j = 0; j < 2 * wide; j += 2) {
+      a += row[j] * ey[j] - row[j + 1] * ey[j + 1];
+      b += row[j] * ey[j + 1] + row[j + 1] * ey[j];
+    }
+    return [a, b];
+  };
+  const places = Array.from({ length: FIELD }, (_, i) => turns(((i + 0.5) * side) / FIELD));
+  const field = new Float32Array(2 * FIELD * FIELD); // its mean square is the mean number of atoms
+  const bright = new Float64Array(FIELD * FIELD);
+  let mean = 0;
+  places.forEach((ex, i) => {
+    const row = line(ex);
+    places.forEach((ey, j) => {
+      const q = i * FIELD + j;
+      const [a, b] = at(row, ey);
+      field[2 * q] = a;
+      field[2 * q + 1] = b;
+      mean += bright[q] = (a * a + b * b) / FIELD ** 2;
+    });
+  });
+  // More atoms than there are, cell by cell, and then only those that the wave's true brightness at their place lets through.
+  const atoms = [];
+  for (let i = 0; i < FIELD; i++) {
+    for (let j = 0; j < FIELD; j++) {
+      let top = 0.03 * (mean / FIELD ** 2);
+      for (const di of [FIELD - 1, 0, 1]) for (const dj of [FIELD - 1, 0, 1]) top = Math.max(top, 1.3 * bright[((i + di) % FIELD) * FIELD + ((j + dj) % FIELD)]);
+      for (let n = poisson(top, random); n > 0; n--) {
+        const [x, y] = [((i + random()) * side) / FIELD, ((j + random()) * side) / FIELD];
+        const [a, b] = at(line(turns(x)), turns(y));
+        if (random() * top * FIELD ** 2 < a * a + b * b) atoms.push([x, y]);
+      }
+    }
+  }
+  return { atoms, field };
+}
+
+/** Pairs by distance on a square that repeats. */
+function pairs(atoms, side) {
+  const out = new Array(BINS).fill(0);
+  for (let i = 1; i < atoms.length; i++) {
+    for (let j = 0; j < i; j++) {
+      const [dx, dy] = [0, 1].map((k) => {
+        const d = Math.abs(atoms[i][k] - atoms[j][k]);
+        return Math.min(d, side - d);
+      });
+      const bin = Math.floor((Math.hypot(dx, dy) * BINS) / REACH);
+      if (bin < BINS) out[bin]++;
+    }
+  }
+  return out;
+}
+
+class Shots {
+  t = 0;
+  done = 0;
+  constructor(params, { random = Math.random } = {}) {
+    this.params = params;
+    this.random = random;
+    this.length = { four: lengthOf("four", params), three: lengthOf("three", params) };
+    this.side = Math.min(16, 30 * this.length.three); // mm; tighter correlations are looked at from closer, so that a shot stays countable
+    const top = params.crowd / 100;
+    // The same number of atoms of each kind on the same area, so that nothing but their kind tells the two pictures apart.
+    this.three = modes({ side: this.side, length: this.length.three, top });
+    this.four = params.four === "condensate" ? null : modes({ side: this.side, length: this.length.four, top: top * (this.length.four / this.length.three) ** 2 });
+    this.mean = {
+      three: this.three.list.reduce((s, [, , f]) => s + f, 0),
+      four: (this.four ?? this.three).list.reduce((s, [, , f]) => s + f, 0),
+    };
+    this.tally = {};
+    for (const k of ["four", "three"]) this.tally[k] = { atoms: 0, sum: new Array(BINS).fill(0), squares: new Array(BINS).fill(0) };
+    this.#next();
+  }
+  set(params, changed) {
+    if (changed.some((k) => k !== "rate")) return false;
+    this.params = params;
+    return true;
+  }
+  #next() {
+    this.last = this.shot;
+    const { random, side } = this;
+    let four;
+    if (this.four) four = bosons(this.four, random);
+    else {
+      // Every atom of a condensate is in the one wave, which has one phase and is equally bright everywhere here.
+      const phase = 2 * Math.PI * random();
+      const size = Math.sqrt(this.mean.four);
+      const field = new Float32Array(2 * FIELD * FIELD).map((_, k) => size * (k % 2 ? Math.sin(phase) : Math.cos(phase)));
+      four = { atoms: Array.from({ length: poisson(this.mean.four, random) }, () => [side * random(), side * random()]), field };
+    }
+    const blur = this.params.blur / 1000;
+    const seen = (atoms) => atoms.map((p) => p.map((v) => (((v + (blur ? blur * normal(random) : 0)) % side) + side) % side));
+    this.shot = { four: seen(four.atoms), three: seen(fermions(this.three, random)), field: four.field };
+  }
+  advance(by) {
+    this.t += by;
+    while (this.done < Math.floor(this.t + 1e-9)) {
+      this.done++;
+      for (const k of ["four", "three"]) {
+        const found = pairs(this.shot[k], this.side);
+        this.tally[k].atoms += this.shot[k].length;
+        found.forEach((v, i) => {
+          this.tally[k].sum[i] += v;
+          this.tally[k].squares[i] += v * v;
+        });
+      }
+      this.#next();
+    }
+  }
+  /** g⁽²⁾ in each bin with its error, from how much the shots differ among themselves. */
+  measured(kind) {
+    const { atoms, sum, squares } = this.tally[kind];
+    const n = this.done;
+    if (n < 3 || !atoms) return sum.map(() => ({ value: null, error: null }));
+    return sum.map((s, i) => {
+      const area = Math.PI * (REACH / BINS) ** 2 * ((i + 1) ** 2 - i ** 2);
+      const alone = ((atoms / n / this.side) ** 2 * area) / 2; // pairs in a shot if the atoms were strangers
+      const spread = Math.max(squares[i] / n - (s / n) ** 2, (s + 1) / (n * n));
+      return { value: s / n / alone, error: Math.sqrt(spread / (n - 1)) / alone };
+    });
+  }
+  frame() {
+    const { t, done, side, length, params } = this;
+    const s = t - done;
+    const early = params.rate === 1 && s < 0.04 && this.last;
+    const shot = early ? this.last : this.shot;
+    const field = shot.field.slice();
+    return {
+      shots: done, side, length, field, shown: early || params.rate > 1 ? 1 : Math.min(1, s / SWEEP), four: shot.four, three: shot.three, mean: this.mean.three,
+      measured: { four: this.measured("four"), three: this.measured("three") }, bright: this.mean.four, spare: [field],
+    };
+  }
+}
+
+const SIGNS = { thermal: "bosons", condensate: "coherent" };
+const curve = (kind, { four, blur }, length) => (d) => qm.hbt.g2(d, { length: length[kind], statistics: kind === "three" ? "fermions" : SIGNS[four], blur: blur / 1000, axes: 2 });
+/** The same, averaged over a bin as the counts are. */
+const inBin = (g, i) => {
+  const [a, b] = [(i * REACH) / BINS, ((i + 1) * REACH) / BINS];
+  let [sum, all] = [0, 0];
+  for (let k = 0; k < 16; k++) {
+    const d = a + ((k + 0.5) * (b - a)) / 16;
+    sum += d * g(d);
+    all += d;
+  }
+  return sum / all;
+};
+/** The first quarter of a correlation length or so, as one number: nearest neighbours against strangers. */
+const close = (measured) => {
+  const used = measured.slice(0, 2).filter((m) => m.value !== null);
+  if (!used.length) return null;
+  const weights = used.map((_, i) => 2 * i + 1);
+  const all = weights.reduce((a, b) => a + b, 0);
+  return { value: used.reduce((s, m, i) => s + weights[i] * m.value, 0) / all, error: Math.sqrt(used.reduce((s, m, i) => s + (weights[i] * m.error) ** 2, 0)) / all };
+};
+
+const it_ = define({
+  name: "hanbury-brown-twiss",
+  title: "Hanbury Brown–Twiss",
+  thumb: { from: 0, to: 40, seconds: 6, hold: 1, params: { rate: 10 }, width: 520 },
+  line: "Helium-4 atoms land in clumps, and helium-3 atoms keep their distance.",
+  params: {
+    four: choice("The helium-4", [["thermal", "Just above condensing"], ["condensate", "A condensate"]], "thermal"),
+    rate: choice("Shots each second", [[1, "1"], [10, "10"]], 1),
+    size: range("Size of the source", [8, 18, 0.5], 12, { text: (v) => `${v.toFixed(1)} µm` }),
+    fall: range("Time they fall", [250, 500, 1], 358, { text: (v) => `${Math.round(v)} ms` }),
+    crowd: range("How full the fullest helium-3 state is", [20, 100, 1], 90, { text: (v) => `${Math.round(v)}%` }),
+    blur: range("Blur of the detector", [0, 500, 10], 0, { text: (v) => `${Math.round(v)} µm` }),
+  },
+  presets: { "A bigger source": { size: 18 }, "Blurred away": { blur: 400 }, "Condense the helium-4": { four: "condensate", rate: 10 } },
+  clock: { unit: "shots", step: 1, pace: (p) => p.rate, most: 2 },
+  still: 60.9,
+  heavy: true,
+  simulate: (p, { random }) => new Shots(p, { random }),
+  readings: ({ shots, length, measured }) => ({ shots, lengthFour: length.four, lengthThree: length.three, four: close(measured.four)?.value ?? null, three: close(measured.three)?.value ?? null }),
+
+  pictures: {
+    stage: canvas(draw, { label: "Two squares of a detector. On the left helium-4 atoms land in clumps on a patchy coloured wave, on the right helium-3 atoms land spread out. Beside them, how often two atoms land at each distance, against unrelated ones." }),
+  },
+
+  words: [STORY, "Hanbury Brown and Twiss first saw this with starlight, and sized up a star by it. Here the smaller the source, the farther apart two atoms can land and still know of each other."],
+  tell: ({ shots, length, measured }, p) => {
+    const [a, b] = [close(measured.four), close(measured.three)];
+    const told = (m) => (m ? `${m.value.toFixed(2)} ± ${m.error.toFixed(2)}` : "after a few shots");
+    const goal = (kind) => ((inBin(curve(kind, p, length), 0) + 3 * inBin(curve(kind, p, length), 1)) / 4).toFixed(2);
+    return {
+      story: p.blur >= length.four * 400
+        ? "The detector smears each atom by as much as the atoms know of each other. The clumps and the gaps are still there, but hardly show. This is why the first experiments with helium saw only a few per cent."
+        : p.four === "condensate"
+          ? "In a condensate every atom is in the same wave, with one phase throughout. There are no brighter patches to land in, so its atoms fall like raindrops, independent of each other. The helium-3 still spreads out."
+          : "Two helium-4 atoms are bosons and like to land together. Two helium-3 atoms are fermions and never land in the same place. Nothing pushes or pulls them: the atoms do not touch on the way down.",
+      figure: [a ? a.value.toFixed(2) : "–", `helium-4 pairs within ${((2 * REACH) / BINS).toFixed(2)} mm, for each pair of strangers`],
+      key: "White dots are atoms. The colour behind the helium-4 is the wave they are drawn from, a new one in every shot. No detector sees it.",
+      rows: [
+        ["Helium-4, counted", `${told(a)}, expected ${goal("four")}`],
+        ["Helium-3, counted", `${told(b)}, expected ${goal("three")}`],
+        ["Correlation length, helium-4", p.four === "condensate" ? "none" : `${length.four.toFixed(2)} mm`],
+        ["Correlation length, helium-3", `${length.three.toFixed(2)} mm`],
+        ["Shots so far", count(shots)],
+      ],
+    };
+  },
+  notes: [
+    ["How a shot is made", "The atoms are an ideal gas, and each shot is one draw from its full many-atom state. For helium-3 every plane wave holds one atom or none, and the places follow from the Slater determinant of the full ones. For helium-4 every plane wave has a random amplitude, and atoms fall by the brightness of the sum. The curves are 1 ± exp(−d²/l²), and nothing in the draws knows about them."],
+    ["The length", "Two atoms know of each other over l = ħt/ms, with t the time they fall, m the mass and s the size of the source. Helium-3 is lighter, so its length is 4/3 of that of helium-4. The settings start near those of Jeltes and others, who compared the two isotopes in 2007 (Nature 445, 402): a source 12 µm across that falls 63 cm. Schellekens and others saw the helium-4 bunch, and a condensate not, in 2005 (Science 310, 648)."],
+    ["What is left out", "The squares show one thin slice in time from the middle of the cloud, as if the cloud were even there, and their edges wrap round. All the helium-3 has its spin the same way. Real clouds are far less crowded, so there are fewer pairs to count, but the curves are the same. The crowding of the helium-4 is set to give as many atoms as the helium-3."],
+  ],
+});
+
+function draw(c, { frame, params, w, h, theme, keep, room }) {
+  const { side, field, shown, length, measured, bright } = frame;
+  const small = w < 620;
+  const stacked = w < 1.25 * h;
+  const gutter = small ? 14 : Math.min(48, 0.04 * w);
+  const bottom = h - 26 - room;
+  const top = 28;
+  const gap = small ? 12 : 24;
+  // Two squares and a chart: all in a row where there is room, and the chart below them where there is not.
+  const square = stacked ? Math.min((w - 2 * gutter - gap) / 2, (bottom - top) * 0.56) : Math.min(bottom - top, (w - 2 * gutter) * 0.32);
+  const y0 = stacked ? top : top + (bottom - top - square) / 2;
+  const from = stacked ? (w - 2 * square - gap) / 2 : gutter;
+  const dark = theme.name === "dark";
+  c.font = `13px ${SANS}`;
+  [["four", params.four === "condensate" && square > 170 ? "Helium-4, condensed" : "Helium-4", from], ["three", "Helium-3", from + square + gap]].forEach(([kind, name, x0]) => {
+    c.fillStyle = theme.soft;
+    c.textAlign = "left";
+    c.fillText(name, x0, y0 - 10);
+    if (kind === "four") {
+      pixels(c, {
+        width: FIELD, height: FIELD, at: [x0, y0, square, square], keep: (keep.wave ??= {}),
+        fill: (out) => {
+          for (let q = 0; q < FIELD * FIELD; q++) {
+            const [i, j] = [q % FIELD, Math.floor(q / FIELD)]; // x runs across and y up
+            const k = 2 * (i * FIELD + (FIELD - 1 - j));
+            const [re, im] = [field[k], field[k + 1]];
+            const glow = 0.62 * (1 - Math.exp((-0.9 * (re * re + im * im)) / bright));
+            phaseColour(re, im).forEach((v, n) => (out[4 * q + n] = encode(dark ? v * glow : 1 - glow * 1.25 * (1 - v))));
+            out[4 * q + 3] = 255;
+          }
+        },
+      });
+    }
+    c.strokeStyle = theme.rule;
+    c.lineWidth = 1;
+    c.strokeRect(x0, y0, square, square);
+    const atoms = frame[kind];
+    const r = Math.min(3.4, Math.max(1.6, square / 95));
+    for (let n = 0; n < atoms.length * shown; n++) {
+      const [x, y] = atoms[n];
+      const p = [x0 + (x / side) * square, y0 + square - (y / side) * square];
+      if (kind === "four") disc(c, ...p, r + 1.2, theme.paper);
+      disc(c, ...p, r, theme.strong);
+    }
+  });
+  const ruler = side >= 8 ? 2 : 1;
+  const long = (ruler / side) * square;
+  const end = from + 2 * square + gap;
+  polyline(c, [[end - long, y0 + square + 10], [end, y0 + square + 10]], theme.soft, 2);
+  c.fillStyle = theme.soft;
+  c.textAlign = "right";
+  c.textBaseline = "middle";
+  c.fillText(`${ruler} mm`, end - long - 8, y0 + square + 11);
+
+  // Pairs at each distance, against strangers.
+  const left = stacked ? gutter + 26 : end + (small ? 36 : 64);
+  const right = w - gutter - 4;
+  const roof = stacked ? y0 + square + 48 : y0;
+  const base = stacked ? bottom : y0 + square;
+  const x = (d) => left + (d / REACH) * (right - left);
+  const y = (g) => base - (Math.min(g, 2.3) / 2.3) * (base - roof);
+  for (const g of [0, 1, 2]) {
+    c.fillText(String(g), left - 8, y(g));
+    polyline(c, [[left, y(g)], [right, y(g)]], g === 1 ? theme.rule : theme.line, 1, g === 1 ? [5, 5] : []);
+  }
+  c.textAlign = "left";
+  c.textBaseline = "alphabetic";
+  c.fillText(right - left > 170 ? "Pairs, against strangers" : "Pairs", left, roof - 10);
+  for (const kind of ["four", "three"]) {
+    const g = curve(kind, params, length);
+    polyline(c, Array.from({ length: 101 }, (_, i) => [x((i * REACH) / 100), y(g((i * REACH) / 100))]), kind === "four" ? theme.strong : theme.soft, 1.5);
+    measured[kind].forEach((m, i) => {
+      if (m.value === null) return;
+      const at = x(((i + 0.5) * REACH) / BINS);
+      if (m.value - m.error < 2.3) polyline(c, [[at, y(m.value + m.error)], [at, y(Math.max(m.value - m.error, 0))]], kind === "four" ? theme.strong : theme.soft, 1.5);
+      if (m.value > 2.3) return;
+      if (kind === "four") disc(c, at, y(m.value), small ? 2.4 : 3.2, theme.strong);
+      else disc(c, at, y(m.value), small ? 2.4 : 3.2, theme.paper, theme.soft, 1.5);
+    });
+  }
+  c.textBaseline = "middle";
+  const [high, low] = [y(curve("four", params, length)(0.12 * REACH)), y(curve("three", params, length)(0.1 * REACH))];
+  c.textAlign = "left";
+  if (right - left > 170) {
+    c.fillStyle = theme.ink;
+    c.fillText("helium-4", x(0.3 * REACH), Math.min(high, y(1) - 26));
+    c.fillStyle = theme.soft;
+    c.fillText("helium-3", x(0.3 * REACH), Math.max(low, y(1) + 26));
+  }
+  c.textAlign = "center";
+  for (const d of [0, 1, 2]) c.fillText(d && (right - left > 170 || d === 2) ? `${d} mm` : String(d), x(d), base + 14);
+}
+const encode = (v) => 255 * (v <= 0.0031308 ? 12.92 * Math.max(v, 0) : 1.055 * Math.min(v, 1) ** (1 / 2.4) - 0.055);
+return { default: it_, REACH, BINS, lengthOf, modes, fermions, bosons, pairs, Shots, inBin };
+})();
+
 // demos/hong-ou-mandel.js
 const m_demos_hong_ou_mandel_js = (() => {
 // Two particles meet at a beam splitter, pair by pair, while the delay between them is swept or set by hand. In greys: only counts here.
@@ -6405,6 +10332,8 @@ class PairCount {
 const it_ = define({
   name: "hong-ou-mandel",
   title: "Hong–Ou–Mandel",
+  line: "Two identical photons that meet at a half mirror leave it together.",
+  thumb: { from: 200, to: 60000, log: true, hold: 1 },
   params: {
     kind: choice("What meets", [["bosons", "Two photons"], ["fermions", "Two fermions"], ["laser", "Two laser pulses"]], "bosons"),
     scan: choice("Delay", [["sweep", "Sweeps"], ["hold", "By hand"]], "sweep"),
@@ -6581,6 +10510,8 @@ const nanometres = (atom) => units.hc / (Math.abs(atom.turn) * units.energy);
 const it_ = define({
   name: "hydrogen",
   title: "Hydrogen",
+  line: "In a mix of two states the electron's cloud swings from side to side.",
+  thumb: { from: 0, to: 1, fade: 0 },
   params: {
     first: choice("One state", NAMES, "2p0"),
     second: choice("Plus another", [["none", "None"], ...NAMES], "3d0"),
@@ -6661,6 +10592,276 @@ function chart(c, { frame: { atom, mean }, t, theme, w, h }) {
   disc(c, x, y(mean[2]), 4.5, theme.strong);
 }
 return { default: it_ };
+})();
+
+// demos/ion-gate.js
+const m_demos_ion_gate_js = (() => {
+// Two trapped ions become entangled through the motion they share. Light pushes the parts of their state round loops in phase space; when
+// the loops close, the motion is as it was, and only the phase that the area gave is left. That phase is the colour.
+
+const qm = m_js_qmkit_js;
+const { css, phaseColour } = m_demos_kit_colour_js;
+const { STORY, define, range } = m_demos_kit_define_js;
+const { SANS, SERIF, disc, percent, polyline, signed } = m_demos_kit_draw_js;
+const { canvas } = m_demos_kit_pictures_js;
+
+const COUPLING = 2 * Math.PI * 0.005; // radians a microsecond, so that a gate of one loop takes 100 µs
+const TREMBLE = 9; // swings of the drawn ions in a gate; real ones make a hundred and more
+const SPAN = 4; // kHz either way
+const EDGE = 2.3; // spreads from the middle of a patch to where it has faded out
+
+/** The gate with these settings, and the time that its light is on: always the one that would be right without the error. */
+function gateFor({ loops, off, warm, heating }, error = off) {
+  const { detuning, time } = qm.ions.design({ coupling: COUPLING, loops: Math.max(1, Math.round(loops)) });
+  return { gate: qm.ions.gate({ coupling: COUPLING, detuning: detuning + 2 * Math.PI * error * 1e-3, nbar: warm, heating: heating * 1e-6 }), time };
+}
+
+class IonGate {
+  t = 0;
+  constructor(params) {
+    this.set(params);
+  }
+  set(params) {
+    const { gate, time } = gateFor(params);
+    Object.assign(this, { gate, end: time, spread: Math.sqrt(params.warm + 0.5) / Math.SQRT2 });
+    const n = 160;
+    this.curves = Array.from({ length: n + 1 }, (_, i) => {
+      const { both0, odd, both1 } = gate.populations((i * time) / n);
+      return [i / n, both0, both1, odd];
+    });
+    this.t = Math.min(this.t, time);
+    return true;
+  }
+  advance(by) {
+    this.t = Math.min(this.t + by, this.end);
+  }
+  seek(t) {
+    this.t = Math.min(t, this.end);
+  }
+  frame() {
+    const { gate, t, end, curves, spread } = this;
+    const a = gate.displacement(t);
+    const points = Math.max(2, Math.ceil((t / gate.loopTime) * 72));
+    const path = Array.from({ length: points + 1 }, (_, i) => gate.displacement((i * t) / points)).map((z) => [z.re, z.im]);
+    return {
+      s: t / end, end, alpha: [a.re, a.im], path, phase: gate.phase(t), radius: gate.radius, spread, curves,
+      ...gate.populations(t), fidelity: gate.fidelity(t), last: gate.fidelity(end), apart: Math.hypot(a.re, a.im),
+    };
+  }
+}
+
+const it_ = define({
+  name: "ion-gate",
+  title: "Trapped-ion gate",
+  line: "Two ions share a wobble, trace a loop with it and come out entangled.",
+  thumb: { from: 0, to: (p, end) => end, seconds: 6, hold: 1, width: 560 },
+  params: {
+    loops: range("Loops", [1, 5, 1], 1),
+    off: range("Error in the detuning", [-SPAN, SPAN, 0.1], 0, { text: (v) => `${signed(v, 1)} kHz` }),
+    warm: range("Motion at the start", [0, 10, 0.5], 0, { text: (v) => (v ? `${v.toFixed(1)} quanta` : "none") }),
+    heating: range("Heating by stray fields", [0, 3000, 100], 0, { text: (v) => (v ? `${v} quanta/s` : "none") }),
+  },
+  presets: {
+    "Just right": { loops: 1, off: 0, warm: 0, heating: 0 },
+    "Warm, but closed": { loops: 1, off: 0, warm: 6, heating: 0 },
+    "Warm and not closed": { loops: 1, off: 1.5, warm: 6, heating: 0 },
+    "Three loops": { loops: 3, off: 0, warm: 0, heating: 0 },
+  },
+  clock: { unit: "µs", rest: 2.5, step: 5, pace: (p, run) => (run?.end ?? 100) / 8 },
+  still: (p) => 0.62 * gateFor(p).time,
+  scrub: { step: 0.5, text: (t) => `${t.toFixed(0)} µs` },
+  simulate: (params) => new IonGate(params),
+  readings: ({ both0, both1, odd, fidelity, last, phase }) => ({ both0, both1, odd, fidelity, last, phase }),
+  pictures: {
+    stage: canvas(draw, {
+      label: "Two ions side by side, and under them phase space. Two patches leave the middle in opposite directions, run round a loop each and come back, while their colour changes. To the right, the chances to find both ions in 0 or both in 1, which meet at a half.",
+    }),
+    chart: canvas(chart, { label: "How good the gate is at its end, against the error in the detuning" }),
+  },
+  words: [
+    "Two ions repel each other, so they move as one. Light that depends on their spins pushes them: one way if both point along +x, the other way if both point along −x, and not at all if they differ. Both ions start in 0, and that is all three at once, in superposition.",
+    STORY,
+  ],
+  tell: ({ s, both0, both1, odd, phase, fidelity, last, apart }, p) => {
+    const ended = s > 0.999;
+    const closed = apart < 0.03;
+    return {
+      story: !ended
+        ? s < 0.02
+          ? "Both ions start in 0. No spin has a partner yet."
+          : "The pushed parts run round their loops, and their colour shows the phase that they pick up on the way. As long as they are apart, the motion knows which way the spins point, and that spoils the entanglement."
+        : last > 0.999
+          ? `The loop${p.loops > 1 ? "s are" : " is"} closed. The motion has forgotten everything, and only the phase is left: a quarter turn. The ions are now either both 0 or both 1, and neither is until someone looks.`
+          : !closed && p.warm > 2
+            ? "The loop did not close, and the ions were warm. The warmer they start, the finer the detail that the motion keeps about the spins, so a small gap costs a lot."
+            : !closed
+              ? "The loop did not close. The motion still holds a little of what the spins did, and the phase is off as well."
+              : p.heating
+                ? "The loop closed, but stray fields kicked the ions while they were out on it, so the phase is no longer sure. Smaller loops, and more of them, suffer less from each kick."
+                : "The loops closed, but not with the right phase.",
+      figure: [percent(fidelity), "match with the fully entangled pair"],
+      key: "That match at the end of the gate, against the error in the detuning. Dashed: the same gate with cold ions and no stray fields.",
+      rows: [
+        ["Both in 0", percent(both0)],
+        ["Both in 1", percent(both1)],
+        ["One in each", percent(odd)],
+        ["Phase from the loops", `${((phase * 180) / Math.PI).toFixed(0)}°, and 90° is wanted`],
+        ["Match at the end of the gate", percent(last)],
+        ["Surely entangled now", fidelity > 0.5 + 1e-6 ? "yes, being above 50%" : "not shown, being 50% or less"],
+      ],
+    };
+  },
+  notes: [
+    ["The model", "The gate of Sørensen and Mølmer (Physical Review Letters 82, 1971, 1999; Physical Review A 62, 022311, 2000), for one shared mode and ions that stay small compared with the light's wavelength, solved in closed form. The coupling is 5 kHz, so one loop takes 100 µs and more loops take longer. The light goes off at the time that would be right without the error."],
+    ["Warm ions", "The loop is the same wherever the motion starts, so a warm start does no harm to a loop that closes. In a real trap it does some, because the push itself depends a little on the motion. That is left out here. Heating is another matter: kicks during the gate cost about the rate times the time over twice the number of loops."],
+    ["The picture", "A patch is where the shared motion may be found, in position across and momentum up, seen from a frame that turns with the trap. The filled loop has the colour of its phase, which starts at the colour of the patch that stays put. The ions above are drawn out of scale and slowed down, with a ghost for each of the three parts."],
+  ],
+});
+
+// --- the pictures ----------------------------------------------------------------------------------------------------------------------------------
+const thin = (colour, a) => colour.replace(")", ` / ${a.toFixed(3)})`);
+
+function draw(c, state) {
+  const { w, h, theme, room, frame } = state;
+  const small = w < 620;
+  const stacked = w < 1.15 * (h - room);
+  const gutter = small ? 14 : Math.min(48, 0.04 * w);
+  const bottom = h - room;
+  const hue = css(phaseColour(Math.cos(frame.phase), Math.sin(frame.phase)));
+  const still = css(phaseColour(1, 0));
+  const parts = [[0, still, 0.5], [1, hue, 0.25], [-1, hue, 0.25]];
+  if (stacked) {
+    pair(c, state, { x: 0, y: 0, w, h: 0.17 * bottom }, parts);
+    loop(c, state, { x: gutter, y: 0.17 * bottom, w: w - 2 * gutter, h: 0.46 * bottom }, parts);
+    curves(c, state, { x: gutter + 34, y: 0.68 * bottom, w: w - 2 * gutter - 34 - 34, h: 0.32 * bottom - 28 });
+    return;
+  }
+  const wide = 0.54 * w;
+  pair(c, state, { x: 0, y: 0, w: wide, h: 0.24 * bottom }, parts);
+  loop(c, state, { x: gutter, y: 0.22 * bottom, w: wide - gutter, h: 0.78 * bottom - 8 }, parts);
+  curves(c, state, { x: wide + 70, y: 44, w: w - wide - 70 - gutter - 40, h: bottom - 44 - 36 });
+}
+
+/** The ions themselves: one glow for each part of the state. */
+function pair(c, { frame, theme }, box, parts) {
+  const { alpha, s } = frame;
+  const middle = box.y + 0.56 * box.h;
+  const r = Math.min(0.2 * box.h, 17);
+  const gap = Math.min(0.17 * box.w, 88);
+  const swing = Math.min(0.28 * gap, 26);
+  const turn = 2 * Math.PI * TREMBLE * s;
+  const by = swing * (alpha[0] * Math.cos(turn) + alpha[1] * Math.sin(turn));
+  const x0 = box.x + box.w / 2;
+  polyline(c, [[x0 - 2.4 * gap, middle], [x0 + 2.4 * gap, middle]], theme.line, 1);
+  for (const side of [-1, 1]) {
+    for (const [m, colour, weight] of parts) {
+      const x = x0 + side * gap + m * by;
+      const g = c.createRadialGradient(x, middle, 0, x, middle, 2.3 * r);
+      g.addColorStop(0, thin(colour, 0.35 + weight));
+      g.addColorStop(0.3, thin(colour, 0.2 + 0.7 * weight));
+      g.addColorStop(1, thin(colour, 0));
+      c.fillStyle = g;
+      c.fillRect(x - 2.3 * r, middle - 2.3 * r, 4.6 * r, 4.6 * r);
+    }
+    for (const [m, , weight] of parts) disc(c, x0 + side * gap + m * by, middle, 0.36 * r, theme.veil(0.2 + weight));
+  }
+}
+
+function loop(c, { frame, theme }, box, parts) {
+  const { alpha, path, radius, spread, phase } = frame;
+  const reach = 2 * radius + EDGE * spread;
+  const [x0, y0] = [box.x + box.w / 2, box.y + box.h / 2];
+  const scale = Math.min(box.w / 2 / reach, box.h / 2 / (radius + EDGE * spread));
+  const put = (m, [a, b]) => [x0 + m * a * scale, y0 - m * b * scale];
+  polyline(c, [[box.x, y0], [box.x + box.w, y0]], theme.line, 1);
+  polyline(c, [[x0, box.y + 4], [x0, box.y + box.h - 4]], theme.line, 1);
+  const colour = parts[1][1];
+  // The area so far. Every loop lies on the last one, so more of them are more solid.
+  for (const m of [1, -1]) {
+    c.beginPath();
+    path.forEach((p, i) => c[i ? "lineTo" : "moveTo"](...put(m, p)));
+    c.closePath();
+    c.fillStyle = thin(colour, Math.min(0.24 + 0.05 * Math.abs(phase), 0.45));
+    c.fill();
+  }
+  for (const [m, tint, weight] of parts) {
+    const [x, y] = put(m, alpha);
+    const r = EDGE * spread * scale;
+    const g = c.createRadialGradient(x, y, 0, x, y, r);
+    const fade = (v) => (Math.exp(-((EDGE * v) ** 2) / 2) - Math.exp(-(EDGE ** 2) / 2)) / (1 - Math.exp(-(EDGE ** 2) / 2));
+    for (const v of [0, 0.12, 0.25, 0.37, 0.5, 0.65, 0.8, 1]) g.addColorStop(v, thin(tint, (0.35 + weight) * fade(v)));
+    c.fillStyle = g;
+    c.fillRect(x - r, y - r, 2 * r, 2 * r);
+  }
+  for (const [m, tint] of parts) disc(c, ...put(m, alpha), spread * scale, null, thin(tint, 0.6), 1);
+  for (const m of [1, -1]) polyline(c, path.map((p) => put(m, p)), colour, 2.5);
+  for (const [m] of parts) disc(c, ...put(m, alpha), 4, theme.strong);
+  c.font = `17px ${SERIF}`;
+  c.fillStyle = theme.ink;
+  c.textBaseline = "middle";
+  c.textAlign = "center";
+  const apart = Math.hypot(...alpha) * scale;
+  if (apart > 34) {
+    for (const [m, text] of [[1, "|++⟩"], [-1, "|−−⟩"]]) {
+      const [x, y] = put(m, alpha);
+      c.fillText(text, Math.min(Math.max(x + (m * alpha[0] >= 0 ? 28 : -28), box.x + 20), box.x + box.w - 20), y - 14);
+    }
+    c.fillStyle = theme.soft;
+    c.fillText("|+−⟩, |−+⟩", x0, y0 + 20);
+  }
+  c.font = `13px ${SANS}`;
+  c.fillStyle = theme.soft;
+  c.textAlign = "right";
+  c.fillText("position", box.x + box.w, y0 + 14);
+  c.textAlign = "left";
+  c.fillText("momentum", x0 + 8, box.y + 12);
+}
+
+function curves(c, { frame, theme }, box) {
+  const { s, curves, end, both0, both1, odd } = frame;
+  const [x, y] = [(v) => box.x + v * box.w, (v) => box.y + (1 - v) * box.h];
+  c.font = `13px ${SANS}`;
+  c.textBaseline = "middle";
+  c.fillStyle = theme.soft;
+  c.textAlign = "right";
+  for (const v of [0, 0.5, 1]) {
+    c.fillText(`${100 * v}%`, box.x - 8, y(v));
+    polyline(c, [[x(0), y(v)], [x(1), y(v)]], theme.line, 1);
+  }
+  c.textAlign = "left";
+  c.fillText("Found in", box.x, box.y - 16);
+  c.textAlign = "center";
+  c.fillText(`${Math.round(s * end)} µs`, Math.min(Math.max(x(s), box.x + 20), x(1) - 10), box.y + box.h + 16);
+  const now = [both0, both1, odd];
+  [[1, theme.strong, 3, []], [2, theme.strong, 1.5, []], [3, theme.soft, 1.5, [5, 4]]].forEach(([k, style, width, dash], i) => {
+    polyline(c, curves.map((p) => [x(p[0]), y(p[k])]), theme.line, 1);
+    polyline(c, [...curves.filter((p) => p[0] < s).map((p) => [x(p[0]), y(p[k])]), [x(s), y(now[i])]], style, width, dash);
+    disc(c, x(s), y(now[i]), i === 2 ? 3 : 4.5, i === 2 ? theme.soft : theme.strong);
+  });
+  // Names at the ends of the lines, kept from lying on each other.
+  const names = [["00", 1, theme.ink], ["11", 2, theme.ink], ["01, 10", 3, theme.soft]].map(([text, k, style]) => ({ text, style, y: y(curves.at(-1)[k]) - (k === 1 ? 1 : 0) }));
+  names.sort((a, b) => a.y - b.y);
+  for (let i = 1; i < 3; i++) names[i].y = Math.max(names[i].y, names[i - 1].y + 16);
+  c.textAlign = "left";
+  for (const it of names) {
+    c.fillStyle = it.style;
+    c.fillText(it.text, x(1) + 8, it.y);
+  }
+}
+
+function chart(c, { frame, params, w, h, theme }) {
+  const [x, y] = [(v) => 5 + ((v + SPAN) / (2 * SPAN)) * (w - 10), (v) => h - 4 - v * (h - 10)];
+  const curve = (p) => Array.from({ length: 121 }, (_, i) => -SPAN + (i * SPAN) / 60).map((v) => {
+    const { gate, time } = gateFor(p, v);
+    return [x(v), y(gate.fidelity(time))];
+  });
+  polyline(c, [[0, y(0)], [w, y(0)]], theme.rule, 1);
+  polyline(c, [[0, y(0.5)], [w, y(0.5)]], theme.line, 1);
+  if (params.warm || params.heating) polyline(c, curve({ ...params, warm: 0, heating: 0 }), theme.soft, 1.5, [5, 5]);
+  polyline(c, curve(params), theme.strong, 2);
+  disc(c, x(params.off), y(frame.last), 4.5, theme.strong);
+}
+return { default: it_, gateFor, IonGate };
 })();
 
 // demos/path-integral.js
@@ -6801,6 +11002,8 @@ const two = (v) => (Math.abs(v) < 0.005 ? 0 : v).toFixed(2).replace("-", "−");
 const it_ = define({
   name: "path-integral",
   title: "Path integral",
+  line: "Every path adds an arrow. Most of them cancel, and what is left is the answer.",
+  thumb: { from: 0, to: (p, end) => end, hold: 1 },
   params: {
     paths: choice("Paths", [["open", "One kink"], ["one", "One slit"], ["two", "Two slits"], ["wild", "Many kinks"]], "open"),
     hbar: range("Size of ħ", [0.05, 1, 0.01], 0.3, { text: two }),
@@ -7092,6 +11295,8 @@ const metres = (v) => v.toFixed(2).replace("-", "−");
 const it_ = define({
   name: "reference-frames",
   title: "Reference frames",
+  line: "Seen from a particle in two places, the lab is what is in two places.",
+  thumb: { from: 0, to: 3, seconds: 8, fade: 0, width: 520 },
   params: {
     state: choice("The state, as the lab puts it", [["split", "A in two places"], ["together", "A and B two places, together"], ["both", "Each in two places"]], "split"),
     separation: range("Between the two places", [1, 4, 0.1], 3, { text: (v) => v.toFixed(1) }),
@@ -7288,6 +11493,1586 @@ function chart(c, { frame, w, h, theme }) {
 return { default: it_, BINS, lumps, carry, eased, Frames };
 })();
 
+// demos/sculptor.js
+const m_demos_sculptor_js = (() => {
+// The orbital sculptor: eight states of hydrogen, each on a slider, added up into one glowing cloud that turns and, where its states
+// have different energies, moves.
+
+const { STORY, define, range } = m_demos_kit_define_js;
+const { disc, pixels, polyline, signed } = m_demos_kit_draw_js;
+const { canvas, cloud } = m_demos_kit_pictures_js;
+const { paint } = m_demos_kit_plain_js;
+const { places } = m_demos_kit_volume_js;
+const { atomicUnits } = m_demos_sim_js;
+const qm = m_js_qmkit_js;
+
+const units = atomicUnits();
+const { abs, cos, hypot, max, min, round, sin, sqrt, PI } = Math;
+/** What there is to mix, as [n, l, m]. */
+const CLAY = { s2: [2, 0, 0], p0: [2, 1, 0], pp: [2, 1, 1], pm: [2, 1, -1], d0: [3, 2, 0], d2: [3, 2, 2], f0: [4, 3, 0], f3: [4, 3, 3] };
+const NAMES = { s2: "2s", p0: "2p₀", pp: "2p₊₁", pm: "2p₋₁", d0: "3d₀", d2: "3d₊₂", f0: "4f₀", f3: "4f₊₃" };
+const KEYS = Object.keys(CLAY);
+const REACH = { 2: 14, 3: 26, 4: 41 }; // what of the atom shows, in Bohr radii, by the highest level in use
+const N = 56; // values along each side of the block
+
+const whole = (p) => KEYS.reduce((s, k) => s + p[k] * p[k], 0);
+/** The amplitudes, all together worth 1. */
+const amplitudes = (p) => Object.fromEntries(KEYS.map((k) => [k, p[k] / (sqrt(whole(p)) || 1)]));
+
+/** Hydrogen states sampled on the block's places, kept for as long as the block spans the same. */
+class Samples {
+  #kept = new Map();
+  constructor(reach) {
+    this.reach = reach;
+    const at = places(N).map((v) => v * reach);
+    const size = N ** 3;
+    [this.x, this.y, this.z] = [0, 1, 2].map((axis) => Float64Array.from({ length: size }, (_, q) => at[Math.floor(q / N ** axis) % N]));
+  }
+  of(key) {
+    if (!this.#kept.has(key)) this.#kept.set(key, qm.hydrogen().psi(CLAY[key], this.x, this.y, this.z));
+    return this.#kept.get(key);
+  }
+}
+
+/** The mixture with its clock, in femtoseconds. */
+class Sculpture {
+  t = 0;
+  constructor(params) {
+    this.set(params);
+  }
+  set(params) {
+    const c = (this.c = amplitudes(params));
+    const used = (this.used = KEYS.filter((k) => c[k]));
+    const h = qm.hydrogen();
+    const levels = [...new Set(used.map((k) => CLAY[k][0]))].sort();
+    const reach = REACH[levels.at(-1) ?? 2];
+    if (this.samples?.reach !== reach) this.samples = new Samples(reach);
+    this.levels = levels.map((n) => {
+      const [re, im] = [new Float32Array(N ** 3), new Float32Array(N ** 3)];
+      for (const k of used.filter((it) => CLAY[it][0] === n)) {
+        const psi = this.samples.of(k);
+        for (let q = 0; q < re.length; q++) {
+          re[q] += c[k] * psi.re[q];
+          im[q] += c[k] * psi.im[q];
+        }
+      }
+      return { n, energy: h.energy(n), share: used.reduce((s, k) => s + (CLAY[k][0] === n ? c[k] ** 2 : 0), 0), re, im };
+    });
+    // Brightness is counted from the density where the electron is likeliest to be, as for a single state.
+    const { x, y, z } = this.samples;
+    let best = 0;
+    for (let q = 0; q < N ** 3; q++) best = max(best, this.levels.reduce((s, { re, im }) => s + re[q] ** 2 + im[q] ** 2, 0) * (x[q] ** 2 + y[q] ** 2 + z[q] ** 2));
+    this.scale = (sqrt(best) * 1.9) / (0.42 * reach) || 1;
+    // The mean place: 2 Re Σ c₁c₂⟨1|r|2⟩ e^{i(E₁ − E₂)t} over pairs.
+    this.pairs = used.flatMap((a, i) => used.slice(i + 1).map((b) => ({
+      gap: (h.energy(CLAY[a][0]) - h.energy(CLAY[b][0])) / units.time, r: h.positionMatrix(CLAY[a], CLAY[b]).map((v) => ({ re: 2 * c[a] * c[b] * v.re, im: 2 * c[a] * c[b] * v.im })),
+    })));
+    const gaps = levels.slice(1).map((n, i) => (h.energy(n) - h.energy(levels[i])) / units.time);
+    this.beat = gaps.length ? (2 * PI) / min(...gaps) : null; // the slowest beat between neighbouring levels, in fs
+    return true;
+  }
+  seek(t) {
+    this.t = t;
+  }
+  advance(by) {
+    this.t += by;
+  }
+  mean(t) {
+    return [0, 1, 2].map((axis) => this.pairs.reduce((s, { gap, r }) => s + r[axis].re * cos(gap * t) - r[axis].im * sin(gap * t), 0));
+  }
+  /** ψ now, over the phase of its lowest level, in units of `scale`. */
+  block() {
+    const out = new Float32Array(2 * N ** 3);
+    const { levels, scale, t } = this;
+    for (const { energy, re, im } of levels) {
+      const a = ((levels[0].energy - energy) * t) / units.time;
+      const [c, s] = [cos(a) / scale, sin(a) / scale];
+      for (let q = 0; q < re.length; q++) {
+        out[2 * q] += re[q] * c - im[q] * s;
+        out[2 * q + 1] += re[q] * s + im[q] * c;
+      }
+    }
+    return out;
+  }
+  frame() {
+    const { levels, beat, used, c, samples: { reach }, t } = this;
+    const block = this.block();
+    const steps = 120;
+    return {
+      block, n: N, reach, beat, used: used.length, mean: this.mean(t), turn: used.reduce((s, k) => s + c[k] ** 2 * CLAY[k][2], 0),
+      levels: levels.map(({ n, energy, share }) => ({ n, share, energy: energy * units.energy })),
+      swing: beat ? Array.from({ length: steps + 1 }, (_, i) => this.mean(t + ((i / steps) - 0.5) * 2 * beat)) : [], spare: [block],
+    };
+  }
+}
+
+/** The density below which nothing shows. */
+const thin = (p) => (0.6 * p.cut) / 100;
+
+/** Without WebGL 2: the plane y = 0, with x across and z up. */
+function slice(c, { frame: { block, n }, params, look, keep }, [width, height]) {
+  const size = 160;
+  const side = min(width, height) * 0.96;
+  const row = floorOf(n);
+  const at = Array.from({ length: size }, (_, i) => {
+    const v = (2 * i + 1) / size - 1;
+    const u = (0.5 + 0.5 * Math.sign(v) * Math.cbrt(v * v)) * (n - 1);
+    return [min(Math.floor(u), n - 2), u - Math.floor(u)];
+  });
+  const value = (i, k, part) => 0.5 * (block[2 * ((k * n + row) * n + i) + part] + block[2 * ((k * n + row + 1) * n + i) + part]);
+  const plane = new Float32Array(2 * size * size);
+  for (let j = 0, q = 0; j < size; j++) {
+    const [k, b] = at[size - 1 - j];
+    for (let i = 0; i < size; i++) {
+      const [l, a] = at[i];
+      for (let part = 0; part < 2; part++, q++) {
+        plane[q] = (1 - b) * ((1 - a) * value(l, k, part) + a * value(l + 1, k, part)) + b * ((1 - a) * value(l, k + 1, part) + a * value(l + 1, k + 1, part));
+      }
+      const density = plane[q - 2] ** 2 + plane[q - 1] ** 2;
+      const left = density ? sqrt(max(1 - thin(params) / density, 0)) : 0;
+      plane[q - 2] *= left;
+      plane[q - 1] *= left;
+    }
+  }
+  pixels(c, { width: size, height: size, at: [(width - side) / 2, (height - side) / 2, side, side], keep, fill: (out) => paint(plane, out, { gain: 3.2, size: (v) => v, look }) });
+  return [{ text: "z", at: [0.5, 0.035] }];
+}
+const floorOf = (n) => n / 2 - 1; // the two rows either side of y = 0
+
+function chart(c, { frame: { swing, beat, mean }, theme, w, h }) {
+  polyline(c, [[0, h / 2], [w, h / 2]], theme.rule, 1);
+  if (!beat) return;
+  const top = max(...swing.flat().map(abs), 1e-3) * 1.1;
+  const y = (v) => h / 2 - (v / top) * (h / 2 - 3);
+  const curve = (axis) => swing.map((r, i) => [(i / (swing.length - 1)) * w, y(r[axis])]);
+  polyline(c, curve(0), theme.soft, 2, [5, 5]);
+  polyline(c, curve(2), theme.strong, 2);
+  polyline(c, [[w / 2, 0], [w / 2, h]], theme.veil(0.45), 1);
+  disc(c, w / 2, y(mean[0]), 4.5, theme.soft);
+  disc(c, w / 2, y(mean[2]), 4.5, theme.strong);
+}
+
+const much = (key) => range(NAMES[key], [-100, 100, 5], { pp: 25, d2: 65, f3: 80 }[key] ?? 0, {
+  text: (v, p) => (v ? `${round((100 * v * v) / whole(p))}%${v < 0 ? ", turned over" : ""}` : "none"),
+});
+const mix = (some) => ({ ...Object.fromEntries(KEYS.map((k) => [k, 0])), ...some });
+const it_ = define({
+  name: "sculptor",
+  title: "Orbital sculptor",
+  shape: "tall",
+  line: "Mix eight states of hydrogen into one glowing cloud, and watch it move.",
+  thumb: { from: 0, to: 8.8, seconds: 7 },
+  params: {
+    ...Object.fromEntries(KEYS.map((k) => [k, much(k)])),
+    cut: range("Leave out what is thin", [0, 60, 2], 20, { text: (v) => (v ? `below ${v}%` : "nothing"), look: true }),
+  },
+  clock: { unit: "fs", step: 0.25, pace: (p, run) => (run.beat ? run.beat / 7 : 0) },
+  still: 1,
+  heavy: true,
+  simulate: (params) => new Sculpture(params),
+  readings: ({ beat, turn, mean, levels }) => ({ beat, turn, x: mean[0], y: mean[1], z: mean[2], energy: levels.reduce((s, l) => s + l.share * l.energy, 0) }),
+  again: { label: "Straighten the view", straighten: true },
+  presets: {
+    Planet: mix({ pp: 25, d2: 65, f3: 80 }),
+    Fountain: mix({ p0: 70, d0: 70, f0: 70 }),
+    "Pointed drop": mix({ s2: 70, p0: 70 }),
+    "Lying dumb-bell": mix({ pp: -70, pm: 70 }),
+    Propeller: mix({ d2: 80, pm: 60 }),
+    "Start from nothing": mix({}),
+  },
+  pictures: {
+    stage: cloud(({ frame, params }) => ({
+      block: frame.block, n: frame.n, cut: thin(params), gain: 20 + 1.2 * params.cut, pins: [{ text: "z", at: [0, 0, 0.78] }],
+    }), slice, {
+      block: true,
+      home: () => ({ yaw: 0.45, pitch: 0.75 }),
+      spin: 0.1,
+      label: "The electron of a hydrogen atom as a glowing cloud, coloured by phase. Drag it, or use the arrow keys, to turn it.",
+      flatLabel: "A slice through a hydrogen atom, with the electron's wavefunction coloured by phase.",
+      flatNotice: "No WebGL 2 in this browser, so this is a slice through the nucleus, with x across and z up.",
+    }),
+    chart: canvas(chart, { label: "The electron's mean position along z and x, a slow beat before and after now" }),
+  },
+  words: [
+    "Each slider adds one state of hydrogen to the cloud. To the left of the middle it adds the same state turned over, with the opposite sign. Where two states agree the cloud grows, and where they disagree it goes dark.",
+    STORY,
+    "Drag the cloud to turn it.",
+  ],
+  tell: ({ used, levels, beat, turn, mean, reach }) => {
+    const off = hypot(...mean);
+    return {
+      story: !used
+        ? "There is nothing in the mixture. Move a slider."
+        : !beat
+          ? used === 1 ? "One state alone stands still. Only its phase turns, all of it together, and that is taken out here." : "All of these states have the same energy, so the shape you made stands still. This is how atoms bend their clouds to make bonds."
+          : "States of different energy turn their phases at different rates. Where they agree keeps shifting, and so the cloud moves.",
+      figure: beat ? [beat.toFixed(2), "femtoseconds for the slowest beat"] : ["still", used ? "one energy, so nothing beats" : "nothing here yet"],
+      key: "The electron's mean position, with now in the middle. Line: along z. Dashed: along x.",
+      rows: [
+        ["Mean energy", used ? `−${abs(levels.reduce((s, l) => s + l.share * l.energy, 0)).toFixed(2)} eV` : "–"],
+        ["Levels in the mixture", used ? levels.map((l) => `n = ${l.n}: ${round(100 * l.share)}%`).join(", ") : "–"],
+        ["Turning about z", used ? `${signed(abs(turn) < 5e-3 ? 0 : turn, 2)} ħ on average` : "–"],
+        ["Mean distance off centre", used ? `${off.toFixed(2)} a₀` : "–"],
+        ["Width of the cloud shown", `${2 * reach} a₀, or ${(2 * reach * units.length).toFixed(1)} nm`],
+      ],
+    };
+  },
+  notes: [
+    ["The states", "Exact states of an electron round a fixed nucleus, without spin or relativity. The first number is the level, the letter the shape, and the small number m the turns of phase round z. Together the shares always make 100%."],
+    ["The picture", "Brightness follows |ψ|², counted from its value where the electron is likeliest to be. The cloud is sampled on 56 × 56 × 56 points that crowd towards the nucleus, so the finest detail right at the centre is smoothed."],
+    ["Time", "The slowest beat between two neighbouring levels is slowed down to seven seconds. The phase of the lowest level is taken out, so what you see turn is only what turns against it."],
+    ["The planet", "The states 2p₊₁, 3d₊₂ and 4f₊₃ are the ones closest to a circular orbit. Added up, they make a lump that goes round the nucleus, which is as near as quantum mechanics comes to Bohr's picture with so few states."],
+  ],
+});
+return { default: it_, CLAY, N, amplitudes, Sculpture };
+})();
+
+// demos/shor.js
+const m_demos_shor_js = (() => {
+// Shor's algorithm on small numbers, one run after another. The powers of a number repeat, and the comb of places where one value turns
+// up is a grating: tooth by tooth its interference sharpens into peaks, and where the reading falls gives the period and the factors.
+
+const qm = m_js_qmkit_js;
+const { phaseColour } = m_demos_kit_colour_js;
+const { STORY, choice, define, range } = m_demos_kit_define_js;
+const { SANS, SERIF, count, disc, percent, pixels, polyline } = m_demos_kit_draw_js;
+const { canvas } = m_demos_kit_pictures_js;
+
+const NUMBERS = [15, 21, 35, 55, 91];
+const PACE = 0.105; // runs a second
+/** The parts of a run, as shares of it: powers appear, one value is found, the peaks form, the reading falls, and what follows from it. */
+const PARTS = { powers: 0.13, value: 0.2, peaks: 0.66, read: 0.72, period: 0.79, factors: 0.86 };
+const ROWS = 150;
+const KEPT = 300; // readings remembered for one base
+
+const gcd = (a, b) => (b ? gcd(b, a % b) : a);
+const numberOf = (p) => NUMBERS.reduce((a, b) => (Math.abs(b - p.modulus) < Math.abs(a - p.modulus) ? b : a));
+/** The bases that a run may draw: from 2 to N − 2, without those that share a factor with N and so give it away at once. */
+const bases = (N) => Array.from({ length: N - 3 }, (_, i) => i + 2).filter((a) => gcd(a, N) === 1);
+/** The base for a place of the slider: the nearest one from there on. */
+function baseFor(p) {
+  if (Math.round(p.base) <= 1) return null;
+  const all = bases(numberOf(p));
+  return all.find((a) => a >= p.base) ?? all.at(-1);
+}
+
+const known = new Map();
+/** The chance that one run splits N, for each base. It depends on the period, and on whether that one splits N at all. */
+function chances(N) {
+  if (known.has(N)) return known.get(N);
+  const same = new Map();
+  const out = bases(N).map((base) => {
+    const period = qm.shor.order({ base, modulus: N });
+    const good = qm.shor.factors({ base, period, modulus: N }).length > 0;
+    if (good && !same.has(period)) same.set(period, qm.shor.chance({ base, modulus: N }));
+    return { base, period, chance: good ? same.get(period) : 0 };
+  });
+  known.set(N, out);
+  return out;
+}
+
+class Runs {
+  t = 0;
+  done = 0; // runs whose end has been seen
+  hits = 0;
+  earlier = {}; // base → readings
+  constructor(params, { random = Math.random } = {}) {
+    this.random = random;
+    this.modulus = numberOf(params);
+    this.fixed = baseFor(params);
+    this.qubits = qm.shor.qubits(this);
+    this.#next();
+  }
+  /** Draws everything about a run when it begins. */
+  #next() {
+    const { modulus, qubits, random } = this;
+    const all = bases(modulus);
+    const base = this.fixed ?? all[Math.floor(random() * all.length)];
+    const period = qm.shor.order({ base, modulus });
+    const register = qm.shor.register({ period, qubits });
+    // Finding a value of aˣ picks the places x that have it, each x being as likely as any other.
+    const offset = Math.floor(random() * register.size) % period;
+    let u = random();
+    let reading = -1;
+    while (u >= 0 && reading < register.size - 1) {
+      const { re, im } = register.amplitude(++reading, { offset });
+      u -= re * re + im * im;
+    }
+    const read = qm.shor.period({ reading, qubits, base, modulus });
+    const fraction = qm.shor.convergents({ reading, qubits, modulus }).find(([, q]) => q === read) ?? qm.shor.convergents({ reading, qubits, modulus }).at(-1);
+    this.run = { base, period, offset, reading, read, fraction, factors: qm.shor.factors({ base, period: read, modulus }), size: register.size, teeth: register.teeth(offset) };
+  }
+  #finish() {
+    const { base, reading, factors } = this.run;
+    this.done++;
+    this.hits += factors.length ? 1 : 0;
+    const list = (this.earlier[base] ??= []);
+    list.push(reading);
+    if (list.length > KEPT) list.shift();
+  }
+  advance(by) {
+    const to = this.t + by;
+    while (Math.floor(this.t + 1e-9) < Math.floor(to + 1e-9)) {
+      this.#finish();
+      this.#next();
+      this.t = Math.floor(this.t + 1e-9) + 1;
+    }
+    this.t = to;
+  }
+  frame() {
+    const { modulus, qubits, run, done, hits, earlier } = this;
+    const at = Math.max(this.t - Math.floor(this.t + 1e-9), 0);
+    const over = at >= PARTS.factors ? 1 : 0;
+    return { modulus, qubits, ...run, at, n: done + 1, tried: done + over, hits: hits + (over && run.factors.length ? 1 : 0), earlier: [...(earlier[run.base] ?? [])], fixed: this.fixed !== null };
+  }
+}
+
+/** Why a run gave nothing, or that it did. */
+function verdict({ base, modulus, period, read, reading, factors }) {
+  if (factors.length) return "factors";
+  if (reading === 0) return "zero";
+  if (read !== period) return "missed"; // none, or a multiple
+  if (read % 2) return "odd";
+  return qm.shor.power({ base, exponent: period / 2, modulus }) === modulus - 1 ? "minus" : "missed";
+}
+const raised = (n) => String(n).replace(/\d/g, (d) => "⁰¹²³⁴⁵⁶⁷⁸⁹"[d]);
+
+const it_ = define({
+  name: "shor",
+  title: "Shor's algorithm",
+  line: "A hidden period turns into sharp lines of interference, and they split a number.",
+  thumb: { params: { base: 2 }, from: 1.02, to: 1.99, seconds: 8, hold: 1, width: 600 },
+  shape: "tall",
+  params: {
+    modulus: choice("Number to split", NUMBERS.map((n) => [n, String(n)]), 21),
+    base: range("Base a", [1, 89, 1], 1, { text: (v, p) => (baseFor({ ...p, base: v }) === null ? "drawn for each run" : String(baseFor({ ...p, base: v }))) }),
+  },
+  presets: { "Sharpest peaks": { modulus: 15, base: 7 }, "A base that never works": { modulus: 21, base: 4 }, "The largest": { modulus: 91, base: 2 } },
+  clock: { unit: "runs", step: 1, pace: () => PACE },
+  still: 1.98,
+  simulate: (p, more) => new Runs(p, more),
+  readings: ({ modulus, base, period, reading, read, factors, tried, hits }) => ({ modulus, base, period, reading, read, factors, tried, hits }),
+  pictures: {
+    stage: canvas(draw, {
+      label: "At the top, dots for the powers of a number modulo another, which repeat. Below, the interference of the places where one value turns up: a glow that sharpens downwards into narrow lines. Under them, the reading and the factors that follow from it.",
+    }),
+    chart: canvas(chart, { label: "A bar for each base: the chance that one run with it splits the number" }),
+  },
+  words: [
+    "Raise a to the power x and keep only the remainder after dividing by N. The remainders repeat, and whoever knows their period can split N. The register holds every x at once. Finding one remainder leaves only the places that have it: a comb, whose teeth stand one period apart.",
+    STORY,
+  ],
+  tell: (f) => {
+    const { modulus: N, at, base, period, reading, size, read, fraction, factors, tried, hits, teeth } = f;
+    const all = chances(N);
+    const mean = all.reduce((s, v) => s + v.chance, 0) / all.length;
+    const [p, q] = factors;
+    const why = {
+      factors: `The period is ${read}, so ${base}${raised(read / 2)} is one short of or one past a multiple of a factor of ${N}. An ordinary computer finds that factor at once: ${N} = ${p} × ${q}.`,
+      zero: "The reading was 0, the one peak that says nothing about the period. Run it again.",
+      odd: `The period came out as ${read}, which is odd, so there is no half of it to use. Run it again with another base.`,
+      minus: `The period is ${read}, but ${base}${raised(period / 2)} leaves the remainder −1, which only gives back ${N} itself. Run it again with another base.`,
+      missed: `The fraction nearest to this reading has the denominator ${fraction[1]}, which hides the period or misses it. Run it again.`,
+    };
+    return {
+      story: at < PARTS.value
+        ? `The powers of ${base} modulo ${N}. One remainder is found at random, and every x without it is gone.`
+        : at < PARTS.read
+          ? `Now the quantum Fourier transform. The comb acts like a grating with ${count(teeth)} slits: the more teeth add their waves, the narrower the lines where all of them agree.`
+          : why[verdict(f)],
+      figure: [at < PARTS.factors ? "…" : factors.length ? `${N} = ${p} × ${q}` : "No luck", at < PARTS.factors ? "still at work" : "from this run"],
+      key: `The chance that one run splits ${N}, for each base. Dashed: the mean.`,
+      rows: [
+        ["Base, and the period to be found", `${base}, ${period}`],
+        ["Reading", at < PARTS.read ? "–" : `${count(reading)} of ${count(size)}`],
+        ["As a fraction", at < PARTS.period ? "–" : `${reading * fraction[1] === size * fraction[0] ? "" : "near "}${fraction.join("/")}`],
+        ["Runs that split it", tried ? `${count(hits)} of ${count(tried)}` : "none yet"],
+        ["Chance for this base", percent(all.find((v) => v.base === base).chance)],
+        ["Chance for a base at random", percent(mean)],
+      ],
+    };
+  },
+  notes: [
+    ["What this is", "An ordinary computer worked this out, which is only possible because the numbers are small. The largest here, 91, takes a register of 14 qubits and another of 7. The numbers that keep messages secret have hundreds of digits. The reading of each run is drawn with the exact quantum probabilities."],
+    ["The picture", "Colour is the phase of the amplitude and brightness its size, on a scale that is set anew for each row. The teeth of the comb are added one after another from the top down, so that you can watch the peaks form. The quantum computer has them all there at once, and takes the transform gate by gate."],
+    ["From reading to factors", "The reading over the size of the register is close to a whole number of periods over the period. Its continued fraction gives the period, if the two have no factor in common. Each run gets one try, with the smallest denominator that proves to be a period, and no repairs. Cleverer reading makes more runs work. Bases that share a factor with the number are left out, because they give it away without any quantum computer."],
+  ],
+});
+
+// --- the pictures ----------------------------------------------------------------------------------------------------------------------------
+/** The amplitudes of the readings, across, for the comb's first few teeth, downwards on a logarithmic scale up to all of them. */
+function fringes({ period, qubits, offset, teeth, size }, wide, theme) {
+  const register = qm.shor.register({ period, qubits });
+  const dark = theme.name === "dark";
+  const encode = (v) => 255 * (v <= 0.0031308 ? 12.92 * v : 1.055 * Math.min(v, 1) ** (1 / 2.4) - 0.055);
+  // A column that covers many readings shows the one nearest to a peak, if it has one, so that no line is lost.
+  const shown = Array.from({ length: wide }, (_, i) => {
+    const [from, to] = [(i * size) / wide, ((i + 1) * size) / wide];
+    const peak = Math.round((Math.round((((from + to) / 2) * period) / size) * size) / period);
+    const has = peak >= from && peak < to;
+    return { from, peak: has, reading: Math.min(has ? peak : Math.floor((from + to) / 2), size - 1) };
+  });
+  const each = size / wide; // readings to a column
+  /** Writes one row into the RGBA bytes of the whole picture. */
+  return (j, out) => {
+    const n = Math.max(1, Math.round(teeth ** (j / (ROWS - 1))));
+    const scale = Math.sqrt(size / n);
+    for (let i = 0, q = 4 * j * wide; i < wide; i++, q += 4) {
+      const { from, peak, reading } = shown[i];
+      const { re, im } = register.amplitude(reading, { offset, teeth: n });
+      let much = re * re + im * im;
+      if (!peak && each > 2 && n * period > 0.35 * wide) {
+        // Ripples finer than a column: their mean, because single ones would make patterns that are not there.
+        much = 0;
+        for (const s of [0.07, 0.26, 0.45, 0.66, 0.87]) {
+          const v = register.amplitude(Math.min(Math.floor(from + s * each), size - 1), { offset, teeth: n });
+          much += (v.re * v.re + v.im * v.im) / 5;
+        }
+      }
+      const bright = Math.min(Math.sqrt(much) * scale, 1) ** 1.3;
+      phaseColour(re, im).forEach((v, k) => (out[q + k] = encode(dark ? v * bright : 1 - bright * (1 - 0.85 * v))));
+      out[q + 3] = 255;
+    }
+  };
+}
+
+function draw(c, state) {
+  const { frame, w, h, theme, keep, room } = state;
+  const { modulus: N, base, period, offset, reading, size, teeth, at, earlier, read, fraction, factors, n } = frame;
+  const small = w < 620;
+  const gutter = small ? 14 : Math.min(48, 0.04 * w);
+  const [left, right] = [gutter + (small ? 0 : 74), w - gutter];
+  const part = (from, to) => Math.min(Math.max((at - from) / (to - from), 0), 1);
+  const bottom = h - room;
+  c.textBaseline = "middle";
+  c.font = `13px ${SANS}`;
+
+  // The powers: every place x with its remainder, as many as can be told apart.
+  const strip = { top: small ? 48 : 38, h: 0.17 * bottom };
+  const wide = right - left;
+  const across = Math.min(size, Math.max(Math.round(wide / 11), Math.min(3 * period, Math.round(wide / 5))));
+  const x = (v) => left + ((v + 0.5) / across) * wide;
+  const y = (v) => strip.top + strip.h * (1 - v / N);
+  polyline(c, [[left, y(0)], [right, y(0)]], theme.line, 1);
+  const swept = part(0, PARTS.powers) * across;
+  const chosen = part(PARTS.powers, PARTS.value);
+  const value = qm.shor.power({ base, exponent: offset, modulus: N });
+  const dot = Math.min(4, Math.max(1.6, (0.32 * wide) / across));
+  if (chosen > 0) polyline(c, [[left, y(value)], [right, y(value)]], theme.rule, 1, [4, 5]);
+  for (let i = 0, v = 1; i < swept; i++, v = (v * base) % N) {
+    const mine = v === value && chosen > 0;
+    if (mine) polyline(c, [[x(i), y(v)], [x(i), strip.top + strip.h + 12 * chosen]], theme.veil(0.45 * chosen), 1);
+    disc(c, x(i), y(v), mine ? dot + 1 : dot, mine ? theme.strong : theme.veil(0.7 - 0.5 * chosen));
+  }
+  c.fillStyle = theme.ink;
+  c.textAlign = "left";
+  c.font = `600 ${small ? 15 : 17}px ${SANS}`;
+  c.fillText(`${base}ˣ mod ${N}`, gutter, small ? 16 : 18);
+  c.font = `13px ${SANS}`;
+  c.fillStyle = theme.soft;
+  c.textAlign = "right";
+  if (chosen > 0.5) c.fillText(small ? `found ${value}` : `remainder found: ${value}`, right, small ? 16 : 18);
+  if (small) c.textAlign = "left";
+  c.fillText(small ? `x from 0 to ${across - 1}` : `x to ${across - 1}`, small ? gutter : left - 12, small ? 34 : y(0) - 6);
+
+  // The waves of the teeth, added up.
+  const foot = small ? 96 : 84;
+  const map = { top: strip.top + strip.h + 14, bottom: bottom - foot };
+  const tall = map.bottom - map.top;
+  const cells = Math.max(16, Math.min(Math.round(wide), 720, size));
+  const shown = part(PARTS.value, PARTS.peaks);
+  if (shown > 0) {
+    // Row by row as they come into view, so that no single frame has to work out all of them.
+    const key = [N, base, offset, cells, theme.name].join();
+    if (keep.waves?.key !== key) keep.waves = { key, rows: 0, row: fringes(frame, cells, theme), data: new Uint8ClampedArray(4 * cells * ROWS) };
+    const { waves } = keep;
+    for (const need = Math.min(Math.ceil(shown * ROWS) + 1, ROWS); waves.rows < need; waves.rows++) waves.row(waves.rows, waves.data);
+    pixels(c, { width: cells, height: ROWS, at: [left, map.top, wide, tall], keep, key: `${key},${waves.rows}`, fill: (out) => out.set(waves.data) });
+    if (shown < 1) {
+      c.fillStyle = theme.paper;
+      c.fillRect(left - 1, map.top + shown * tall, wide + 2, (1 - shown) * tall + 1);
+      polyline(c, [[left, map.top + shown * tall], [right, map.top + shown * tall]], theme.veil(0.5), 1);
+    }
+  }
+  c.fillStyle = theme.soft;
+  if (!small) {
+    c.textAlign = "right";
+    const marks = [1, ...[10, 100, 1000].filter((v) => v < teeth / 2.5), teeth];
+    for (const v of marks) {
+      const s = Math.log(v) / Math.log(teeth);
+      if (s <= shown && shown > 0) c.fillText(v === 1 ? "1 tooth" : count(v), left - 12, map.top + Math.min(Math.max(s * tall, 7), tall - 7));
+    }
+  }
+
+  // What the readings can be, and the ones there were.
+  const px = (v) => left + ((v + 0.5) / size) * wide;
+  polyline(c, [[left, map.bottom], [right, map.bottom]], theme.rule, 1);
+  const stack = {};
+  for (const v of earlier) {
+    const bin = Math.round((px(v) - left) / 5);
+    stack[bin] = (stack[bin] ?? 0) + 1;
+    if (stack[bin] <= 5) disc(c, px(v), map.bottom + 1 + 4.5 * stack[bin], 1.8, theme.bar);
+  }
+  const fall = part(PARTS.peaks, PARTS.read);
+  const line = map.bottom + (small ? 46 : 50);
+  if (fall > 0) {
+    const to = map.top + (map.bottom - map.top) * fall ** 2;
+    polyline(c, [[px(reading), map.top], [px(reading), to]], theme.veil(0.5), 1);
+    disc(c, px(reading), to, 6, theme.strong, theme.paper, 2);
+  }
+  // The arithmetic, a piece at a time.
+  const pieces = [];
+  if (at >= PARTS.read) pieces.push(`${count(reading)}/${count(size)}`);
+  if (at >= PARTS.period) pieces.push(` ${reading * fraction[1] === size * fraction[0] ? "=" : "≈"} ${fraction[0]}/${fraction[1]}`);
+  const kind = verdict(frame);
+  const end = kind === "factors" ? `${N} = ${factors[0]} × ${factors[1]}`
+    : { zero: "a reading of 0 says nothing", odd: `period ${read} is odd`, minus: `period ${read}, but only ${N} comes out`, missed: "not the period" }[kind];
+  c.textAlign = "left";
+  c.fillStyle = theme.ink;
+  c.font = `${small ? 16 : 19}px ${SERIF}`;
+  const middle = small ? line : line + 6;
+  const words = pieces.join("");
+  if (words) c.fillText(words, small ? gutter : left, middle);
+  if (at >= PARTS.period && kind !== "missed" && read) {
+    c.fillStyle = theme.soft;
+    c.font = `${small ? 14 : 16}px ${SANS}`;
+    c.textAlign = small ? "right" : "center";
+    c.fillText(`period ${read}`, small ? right : (left + right) / 2, middle);
+  }
+  if (at >= PARTS.factors) {
+    c.font = `600 ${factors.length ? (small ? 21 : 26) : small ? 15 : 17}px ${SANS}`;
+    c.fillStyle = factors.length ? theme.strong : theme.soft;
+    c.textAlign = small ? "left" : "right";
+    c.fillText(end, small ? gutter : right, small ? line + 28 : middle);
+  }
+  c.font = `13px ${SANS}`;
+  c.fillStyle = theme.soft;
+  if (at < PARTS.read) {
+    c.textAlign = "left";
+    c.fillText(`run ${count(n)}`, small ? gutter : left, middle);
+  }
+}
+
+function chart(c, { frame, w, h, theme }) {
+  const all = chances(frame.modulus);
+  const [base, top] = [h - 2, 6];
+  const y = (v) => base - v * (base - top);
+  const each = w / all.length;
+  const mean = all.reduce((s, v) => s + v.chance, 0) / all.length;
+  all.forEach((v, i) => {
+    c.fillStyle = v.base === frame.base ? theme.strong : theme.bar;
+    const tall = Math.max(base - y(v.chance), v.base === frame.base ? 3 : 1);
+    c.fillRect(i * each + 0.12 * each, base - tall, 0.76 * each, tall);
+  });
+  polyline(c, [[0, base], [w, base]], theme.rule, 1);
+  polyline(c, [[0, y(mean)], [w, y(mean)]], theme.soft, 1.5, [5, 5]);
+}
+return { default: it_, PARTS, bases, baseFor, chances, Runs, verdict };
+})();
+
+// demos/squeezing.js
+const m_demos_squeezing_js = (() => {
+// Many atoms as one large spin, twisted until its noise is squeezed, and then too far. The ball shows the spin's Wigner function, or its
+// Husimi function; both come from the exact state of the whole ensemble.
+
+const qm = m_js_qmkit_js;
+const { phaseColour } = m_demos_kit_colour_js;
+const { STORY, choice, define, range } = m_demos_kit_define_js;
+const { SANS, disc, polyline, signed } = m_demos_kit_draw_js;
+const { Globe } = m_demos_kit_globe_js;
+const { canvas } = m_demos_kit_pictures_js;
+
+const ROWS = 65; // from pole to pole
+const COLUMNS = 128; // round the equator
+const decibels = (v) => 10 * Math.log10(v);
+
+/** The twist after which an angle can be read best. */
+function bestTwist(n) {
+  let [a, b] = [0, 4 * n ** (-2 / 3)];
+  const f = (v) => qm.spin.twist({ n, angle: v }).wineland;
+  const golden = (Math.sqrt(5) - 1) / 2;
+  for (let i = 0; i < 60; i++) {
+    const [p, q] = [b - golden * (b - a), a + golden * (b - a)];
+    if (f(p) < f(q)) b = q;
+    else a = p;
+  }
+  return (a + b) / 2;
+}
+
+/** A picture on the sphere of a spin made of n halves: what does not change while the state does. */
+class SpinMap {
+  constructor(n) {
+    this.n = n;
+    this.size = n + 1;
+    const delta = qm.spin.kernel(n / 2);
+    this.turns = Array.from({ length: ROWS }, (_, i) => qm.spin.rotation({ j: n / 2, angle: (Math.PI * i) / (ROWS - 1) }));
+    // ⟨m|R Δ R†|m′⟩ for a tilt by each θ. The turn by φ goes in as a phase later.
+    this.kernels = this.turns.map((d) => {
+      const { size } = this;
+      const out = new Float64Array(size * size);
+      for (let a = 0; a < size; a++) {
+        for (let b = 0; b <= a; b++) {
+          let sum = 0;
+          for (let k = 0; k < size; k++) sum += d[a * size + k] * delta[k] * d[b * size + k];
+          out[a * size + b] = out[b * size + a] = sum;
+        }
+      }
+      return out;
+    });
+    this.waves = Array.from({ length: COLUMNS }, (_, j) => Float64Array.from({ length: 2 * this.size }, (_, q) => (q % 2 ? Math.sin : Math.cos)(((q >> 1) * 2 * Math.PI * j) / COLUMNS)));
+  }
+  wigner({ re, im }) {
+    const { size, waves } = this;
+    const out = new Float32Array(ROWS * COLUMNS);
+    this.kernels.forEach((kernel, i) => {
+      const parts = new Float64Array(2 * size); // the share that turns q times round the axis
+      for (let q = 0; q < size; q++) {
+        // m runs down the list, so the entry q places earlier has m larger by q.
+        for (let b = q; b < size; b++) {
+          const k = kernel[(b - q) * size + b];
+          parts[2 * q] += k * (re[b - q] * re[b] + im[b - q] * im[b]);
+          parts[2 * q + 1] += k * (im[b - q] * re[b] - re[b - q] * im[b]);
+        }
+      }
+      for (let j = 0; j < COLUMNS; j++) {
+        let sum = parts[0];
+        for (let q = 1; q < size; q++) sum += 2 * (parts[2 * q] * waves[j][2 * q] - parts[2 * q + 1] * waves[j][2 * q + 1]);
+        out[i * COLUMNS + j] = sum;
+      }
+    });
+    return out;
+  }
+  /** The chance to find every atom pointing along each direction. */
+  husimi({ re, im }) {
+    const { size, waves } = this;
+    const out = new Float32Array(ROWS * COLUMNS);
+    this.turns.forEach((d, i) => {
+      for (let j = 0; j < COLUMNS; j++) {
+        let [a, b] = [0, 0];
+        for (let k = 0; k < size; k++) {
+          const v = d[k * size]; // the turned state with all spins up
+          const [c, s] = [waves[j][2 * k], waves[j][2 * k + 1]]; // e^{−iφk}, apart from a phase that all share
+          a += v * (re[k] * c + im[k] * s);
+          b += v * (im[k] * c - re[k] * s);
+        }
+        out[i * COLUMNS + j] = a * a + b * b;
+      }
+    });
+    return out;
+  }
+}
+
+/** How likely each result is when the spin is measured along (0, cos a, sin a), an axis across the way it points. */
+function results({ re, im }, n, a) {
+  const d = qm.spin.rotation({ j: n / 2, angle: Math.PI / 2 - a });
+  const out = new Float64Array(n + 1);
+  for (let k = 0; k <= n; k++) {
+    let [x, y] = [0, 0];
+    for (let m = 0; m <= n; m++) {
+      // e^{iφm} with φ = π/2, apart from a phase that all share: down the list, each step is a factor −i.
+      const [c, s] = [[1, 0], [0, -1], [-1, 0], [0, 1]][m % 4];
+      const v = d[m * (n + 1) + k];
+      x += v * (re[m] * c - im[m] * s);
+      y += v * (im[m] * c + re[m] * s);
+    }
+    out[k] = x * x + y * y;
+  }
+  return out;
+}
+
+class Twisting {
+  t = 0; // χt, for H = ħχJ_z²
+  constructor(params) {
+    this.params = params;
+    this.map = new SpinMap(params.atoms);
+    this.best = bestTwist(params.atoms);
+    this.end = params.reach === "cat" ? Math.PI / 2 : 3 * this.best;
+    const { best, end } = this;
+    this.curve = Array.from({ length: 161 }, (_, i) => [(i / 160) * 3 * best, decibels(qm.spin.twist({ n: params.atoms, angle: (i / 160) * 3 * best }).wineland)]);
+    this.speed = params.reach === "cat" ? end / 26 : end / 13;
+  }
+  set(params, changed) {
+    if (changed.some((k) => k !== "show" && k !== "along")) return false;
+    this.params = params;
+    return true;
+  }
+  seek(t) {
+    this.t = t;
+  }
+  advance(by) {
+    this.t += by;
+  }
+  frame() {
+    const { t, params: { atoms: n, show, along }, best, curve, end } = this;
+    const state = qm.spin.twisted({ n, angle: t });
+    const now = qm.spin.twist({ n, angle: t });
+    const axis = now.tilt + (along === "quiet" ? Math.PI / 2 : 0);
+    const chances = results(state, n, axis);
+    const still = results(qm.spin.twisted({ n, angle: 0 }), n, axis);
+    return {
+      map: this.map[show](state), n, t, best, end, axis, ...now, wineland: now.wineland < 1e6 ? now.wineland : null, top: decibels(qm.spin.twist({ n, angle: best }).wineland),
+      chances: Array.from(chances), still: Array.from(still), curve,
+    };
+  }
+}
+
+const it_ = define({
+  name: "squeezing",
+  title: "Spin squeezing",
+  thumb: { from: 0, to: (p, end) => end, seconds: 7, params: { reach: "cat", atoms: 24 }, hold: 1 },
+  line: "Twist the noise of many atoms until they beat the standard quantum limit.",
+  params: {
+    reach: choice("Twist", [["squeeze", "To the best and past it"], ["cat", "All the way to a cat"]], "squeeze"),
+    atoms: range("Atoms", [6, 60, 2], 40),
+    show: choice("On the ball", [["wigner", "Wigner function"], ["husimi", "Husimi function"]], "wigner"),
+    along: choice("Measure along", [["quiet", "The quiet direction"], ["loud", "The loud one"]], "quiet"),
+  },
+  clock: { unit: "of twist", rest: 1.5, pace: (_, sim) => sim.speed },
+  scrub: { label: "Twist", step: 0.0005, text: (t) => `χt = ${t.toFixed(3)}` },
+  still: (p) => (p.reach === "cat" ? Math.PI / 2 : bestTwist(p.atoms)),
+  simulate: (p) => new Twisting(p),
+  readings: ({ wineland, least, most, mean, best, axis }) => ({ wineland, least, most, mean, best, axis }),
+
+  pictures: {
+    stage: canvas(draw, {
+      home: () => ({ yaw: Math.PI / 2 - 0.45, pitch: 0.3 }),
+      low: -1.2,
+      high: 1.2,
+      label: "A ball with the state of many atoms on it: a round spot that is sheared into a thin tilted ellipse, and later into fringes. Beside it, how likely each result of a measurement is. Arrow keys turn the view.",
+    }),
+    chart: canvas(chart, { label: "Noise of an angle read from the atoms, in decibels against the standard quantum limit, as the twist grows" }),
+  },
+
+  words: ["Each atom is a qubit, and together they are one long arrow. Its tip is never sharp: atoms that know nothing of each other leave a round spot of noise, and that is the standard quantum limit.", STORY],
+  tell: ({ n, t, best, wineland, least, most, mean, axis, top }) => {
+    const db = wineland === null ? null : decibels(wineland);
+    return {
+      story: t < 0.03 * best
+        ? "To begin with every atom points the same way, and no direction across the arrow is quieter than any other."
+        : t < 1.25 * best
+          ? "The twist turns the top of the spot one way and the bottom the other, because each atom's turn depends on where all the others point. The spot is sheared into a thin ellipse, quieter than independent atoms can be along one direction."
+          : t < Math.max(0.32, 2 * best)
+            ? "Now the ellipse is so long that it bends round the ball. It is thinner in the middle, but no straight cut through it is, so the gain is lost again. This is twisting too far."
+            : t < 1.5
+              ? "Wrapped all the way round, the state meets itself and interferes. The two colours are the Wigner function above and below zero, which no cloud of ordinary arrows can give. At simple fractions of a turn it gathers into several spots."
+              : "Every atom points one way and every atom points the opposite way, both at once: a cat state. The stripes between the two spots are what tells it from a mere either-or.",
+      figure: [db === null ? "–" : `${signed(db, 1)} dB`, db === null ? "the arrow has no length left to read" : db < -0.05 ? "below the standard quantum limit in noise" : db < 0.05 ? "at the standard quantum limit" : "above the standard quantum limit in noise"],
+      key: "Line: closed form, against the twist. Dashed: independent atoms, the standard quantum limit. Lower is better.",
+      rows: [
+        ["Best that twisting reaches", `${signed(top, 1)} dB at χt = ${best.toFixed(3)}`],
+        ["Variance along the quiet direction", `${(100 * least).toFixed(least < 0.1 ? 1 : 0)}% of independent atoms'`],
+        ["Along the loud one", `${most.toFixed(1)} times theirs`],
+        ["Length of the arrow", `${(100 * mean).toFixed(1)}%`],
+        ["As good as this many independent atoms", wineland === null ? "none" : `${(n / wineland).toFixed(0)}`],
+        ["Direction measured", `${Math.round((((axis * 180) / Math.PI) % 180 + 180) % 180)}° from the equator`],
+      ],
+    };
+  },
+  notes: [
+    ["The model", "Atoms of spin one half that only act together, under H = ħχJ_z², which is one-axis twisting. Interactions between atoms do this in a condensate, and light in a cavity does it for cold atoms. Kitagawa and Ueda worked it out in 1993 (Physical Review A 47, 5138). Nothing is lost here, and the state is exact at every moment."],
+    ["The number", "What counts is the noise along the quiet direction against the length of the arrow, both squared, and against independent atoms: ξ² = n·(ΔJ)²/⟨J⟩², after Wineland and others. An angle, and so the phase of a clock or an atom interferometer, is read with an error √(ξ²/n). For many atoms the best that this twist can do falls as n to the power −2/3."],
+    ["The ball", "The Wigner function of a spin: averaged over the rings round any axis, it gives the chances along that axis. Its colour is that of its sign, one hue above zero and the opposite one below. The Husimi function is the chance to find every atom pointing the same given way. It is never negative, and so it hides the interference."],
+    ["The bars", "How likely each result is when the atoms are measured along the dashed line on the ball. The outline is what independent atoms would give."],
+  ],
+});
+
+function draw(c, state) {
+  const { frame, params, angle, theme, w, h, keep, room } = state;
+  const { map, chances, still, axis, n, t } = frame;
+  const stacked = w < 1.05 * h;
+  const gutter = w < 620 ? 14 : Math.min(48, 0.04 * w);
+  const bottom = h - 14 - room;
+  const split = stacked ? 0.66 * bottom : bottom;
+  const radius = Math.min(stacked ? w * 0.36 : w * 0.24, (split - 30) * 0.42);
+  const ball = new Globe(angle, [stacked ? w / 2 : gutter + 24 + Math.max(radius * 1.15, w * 0.25), 10 + (split - 10) / 2], radius);
+  const dark = theme.name === "dark";
+  const [plus, minus] = [phaseColour(1, 0), phaseColour(-1, 0)];
+  const gain = params.show === "husimi" ? 3.2 : 1.1;
+  ball.skin(c, {
+    theme, keep, own: true, most: 340, key: `${params.show} ${n} ${t}`,
+    colour: (p, lit, d) => {
+      const u = (Math.acos(Math.min(Math.max(p[2], -1), 1)) / Math.PI) * (ROWS - 1);
+      const v = ((Math.atan2(p[1], p[0]) / (2 * Math.PI) + 1) % 1) * COLUMNS;
+      const [i, j] = [Math.min(Math.floor(u), ROWS - 2), Math.floor(v) % COLUMNS];
+      const [a, b] = [u - i, v - Math.floor(v)];
+      const at = (r, s) => map[r * COLUMNS + (s % COLUMNS)];
+      const value = (1 - a) * ((1 - b) * at(i, j) + b * at(i, j + 1)) + a * ((1 - b) * at(i + 1, j) + b * at(i + 1, j + 1));
+      const glow = 1 - Math.exp(-gain * Math.abs(value));
+      const hue = value > 0 ? plus : minus;
+      const glass = dark ? 0.02 + 0.03 * lit + 0.1 * (1 - d) ** 2 : 1 - (0.06 + 0.1 * (1 - lit) + 0.2 * (1 - d) ** 2);
+      return hue.map((q) => glass * (1 - glow) + (dark ? q : 0.85 * q) * glow * (0.88 + 0.3 * lit));
+    },
+  });
+  ball.circles(c, theme);
+  ball.letters(c, theme, [["x", [1, 0, 0]], ["y", [0, 1, 0]], ["z", [0, 0, 1], 1.12]]);
+  const across = [0, Math.cos(axis), Math.sin(axis)];
+  polyline(c, [ball.put(across.map((v) => -1.02 * v)), ball.put(across.map((v) => 1.02 * v))], theme.strong, 1.5, [6, 6]);
+
+  // What a measurement along the dashed line finds.
+  const left = stacked ? gutter + 6 : ball.x + radius * 1.15 + (w < 620 ? 26 : 70);
+  const right = w - gutter;
+  const roof = stacked ? split + 24 : Math.max(44, bottom / 2 - 130);
+  const base = stacked ? bottom - 20 : Math.min(bottom - 24, bottom / 2 + 130);
+  c.font = `13px ${SANS}`;
+  c.textAlign = "left";
+  c.textBaseline = "alphabetic";
+  c.fillStyle = theme.soft;
+  c.fillText(right - left > 310 ? "Atoms up less atoms down, along the dashed line" : right - left > 210 ? "Up less down, along the line" : "Atoms up less down", left, roof - 12);
+  // Near its middle only every other result can come up once the state is a cat, so the scale follows the tallest bar.
+  const top = Math.max(...chances, ...still) * 1.06;
+  const cell = (right - left) / (n + 1);
+  const x = (k) => left + (n - k) * cell;
+  const y = (v) => base - (v / top) * (base - roof);
+  c.fillStyle = theme.bar;
+  chances.forEach((v, k) => c.fillRect(x(k) + Math.min(0.12 * cell, 1.5), y(v), cell - Math.min(0.24 * cell, 3), base - y(v)));
+  polyline(c, still.flatMap((_, i) => [[x(n - i), y(still[n - i])], [x(n - i) + cell, y(still[n - i])]]), theme.strong, 1.5);
+  polyline(c, [[left, base], [right, base]], theme.rule, 1);
+  c.fillStyle = theme.soft;
+  c.textBaseline = "middle";
+  c.fillText(signed(-n, 0), left, base + 13);
+  c.textAlign = "center";
+  c.fillText("0", (left + right) / 2, base + 13);
+  c.textAlign = "right";
+  c.fillText(String(n), right, base + 13);
+}
+
+function chart(c, { frame: { curve, wineland, t, best }, w, h, theme }) {
+  const far = 3 * best;
+  const low = Math.min(...curve.map((p) => p[1])) - 1.2;
+  const x = (v) => 5 + (v / far) * (w - 10);
+  const y = (db) => 6 + ((4 - Math.min(db, 4)) / (4 - low)) * (h - 12);
+  polyline(c, [[0, y(0)], [w, y(0)]], theme.soft, 1.5, [5, 5]);
+  polyline(c, curve.filter((p) => p[1] <= 4).map(([a, b]) => [x(a), y(b)]), theme.strong, 2);
+  if (t <= far && wineland !== null && decibels(wineland) <= 4) disc(c, x(t), y(decibels(wineland)), 5, theme.strong);
+}
+return { default: it_, decibels, bestTwist, SpinMap, results, Twisting };
+})();
+
+// demos/stern-gerlach.js
+const m_demos_stern_gerlach_js = (() => {
+// Atoms go one by one through a chain of Stern–Gerlach magnets, each turned to an angle of its own, and land on a screen. In greys: only counts here.
+
+const qm = m_js_qmkit_js;
+const { STORY, choice, define, range } = m_demos_kit_define_js;
+const { SANS, count, disc, percent, polyline } = m_demos_kit_draw_js;
+const { Globe } = m_demos_kit_globe_js;
+const { canvas } = m_demos_kit_pictures_js;
+
+const SPOT = 0.13; // how wide a spot is, against how far the outer ones are from the middle
+const DOTS = 1200;
+const FLIGHT = 2.4; // seconds that a drawn atom takes
+const DRAWN = 3; // atoms drawn each second at most
+const BINS = 45;
+const EDGE = 1.6;
+const radians = (v) => (v * Math.PI) / 180;
+const SPINS = { half: 0.5, one: 1 };
+
+/** The magnets of a chain: their angles, and what is done with the beams between them. */
+function chainOf({ chain, second, third, middle }) {
+  const angles = [0, radians(second), radians(third)].slice(0, chain);
+  return angles.map((angle, i) => ({ angle, after: i === chain - 1 ? "screen" : i === 0 ? "keep" : middle }));
+}
+/**
+ * For a spin j: the chance that an atom gets through each selection, and where the last magnet sends those that do, from the upper spot down.
+ * Beams that are kept apart, or looked at, count by their chances. Beams that come together again unseen leave the state as it was.
+ */
+function chances(params) {
+  const j = SPINS[params.atoms];
+  const n = 2 * j + 1;
+  const magnets = chainOf(params);
+  const turn = (from, to) => qm.spin.rotation({ j, angle: to - from }).map((v) => v * v); // chances to go from beam m (column) to m′ (row)
+  let state = null; // chances of the beams of the magnet at `at`, or null for atoms fresh from the oven
+  let at = 0;
+  let through = 1;
+  const passed = [];
+  const fans = []; // how the atoms that reach each magnet divide there
+  const spread = (angle) => {
+    if (!state) return new Array(n).fill(1 / n);
+    const d = turn(at, angle);
+    return state.map((_, row) => state.reduce((s, p, column) => s + p * d[row * n + column], 0));
+  };
+  for (const { angle, after } of magnets) {
+    const beams = spread(angle);
+    fans.push(beams);
+    if (after === "screen") return { beams, through, passed, fans };
+    if (after === "rejoin") {
+      passed.push(1);
+      continue;
+    }
+    if (after === "look") {
+      passed.push(1);
+      state = beams;
+    } else {
+      passed.push(beams[0]);
+      through *= beams[0];
+      state = beams.map((_, i) => (i ? 0 : 1));
+    }
+    at = angle;
+  }
+  throw new Error("a chain ends at a screen");
+}
+
+const FAN = [1, 0.6, 0.2, -0.2, -0.6, -1]; // the beams that stand for a smear
+const along = (angle) => [-Math.sin(angle), Math.cos(angle)]; // across the beam: y, then z. A magnet at 90° leans to the right for an atom
+const normal = (random) => Math.sqrt(-2 * Math.log(1 - random())) * Math.cos(2 * Math.PI * random());
+
+/** What little classical magnets would do, from points spread evenly over the sphere: the share that gets through, and where those land. */
+function classical(params) {
+  const magnets = chainOf(params);
+  const points = 40000;
+  const bins = new Array(BINS).fill(0);
+  const fans = magnets.map(() => new Array(FAN.length).fill(0));
+  let [through, upper] = [0, 0];
+  for (let i = 0; i < points; i++) {
+    const z = 1 - (2 * i + 1) / points;
+    const phi = i * Math.PI * (3 - Math.sqrt(5));
+    const s = [Math.sqrt(1 - z * z) * Math.cos(phi), z];
+    const lean = ({ angle }) => s[0] * along(angle)[0] + s[1] * along(angle)[1];
+    const gone = magnets.findIndex((m) => m.after === "keep" && lean(m) <= 0);
+    magnets.slice(0, gone < 0 ? magnets.length : gone + 1).forEach((m, k) => fans[k][Math.min(FAN.length - 1, Math.floor(((1 - lean(m)) / 2) * FAN.length))]++);
+    if (gone >= 0) continue;
+    through++;
+    const u = lean(magnets.at(-1));
+    if (u > 0) upper++;
+    bins[Math.floor(((u + EDGE) / (2 * EDGE)) * BINS)]++;
+  }
+  return { through: through / points, upper: upper / Math.max(through, 1), density: bins.map((v) => v / Math.max(through, 1)), fans: fans.map((f) => f.map((v) => v / Math.max(f.reduce((a, b) => a + b), 1))) };
+}
+
+class Beam {
+  t = 0;
+  n = 0;
+  landed = 0;
+  upper = 0;
+  dots = [];
+  latest = [];
+  constructor(params, { random = Math.random } = {}) {
+    this.random = random;
+    this.params = params;
+    this.magnets = chainOf(params);
+    this.j = SPINS[params.atoms] ?? null;
+    this.bins = new Array(BINS).fill(0);
+    if (this.j === null) this.smear = classical(params);
+    else {
+      this.odds = chances(params);
+      this.spots = this.odds.beams.map(() => 0);
+      this.turns = new Map();
+    }
+    this.#pace();
+  }
+  #pace() {
+    this.every = Math.max(1, Math.ceil(this.params.rate / DRAWN));
+  }
+  set(params, changed) {
+    if (changed.some((k) => k !== "rate")) return false;
+    this.params = params;
+    this.#pace();
+    return true;
+  }
+  #turn(angle) {
+    if (!this.turns.has(angle)) this.turns.set(angle, qm.spin.rotation({ j: this.j, angle }).map((v) => v * v));
+    return this.turns.get(angle);
+  }
+  /** One atom's way: where each magnet sends it, from 1 for the upper beam to −1, with null for both at once. It ends early at a stop. */
+  #fly() {
+    const { random, magnets, j } = this;
+    const way = [];
+    if (j === null) {
+      const z = 2 * random() - 1;
+      const phi = 2 * Math.PI * random();
+      const s = [Math.sqrt(1 - z * z) * Math.cos(phi), z];
+      for (const { angle, after } of magnets) {
+        const [a, b] = along(angle);
+        way.push(s[0] * a + s[1] * b);
+        if (after === "keep" && way.at(-1) <= 0) break;
+      }
+      return way;
+    }
+    const n = 2 * j + 1;
+    let [state, at] = [Math.floor(random() * n), null];
+    for (const { angle, after } of magnets) {
+      if (after === "rejoin") {
+        way.push(null);
+        continue;
+      }
+      if (at !== null) {
+        const d = this.#turn(angle - at);
+        let u = random();
+        let row = 0;
+        while (row < n - 1 && (u -= d[row * n + state]) >= 0) row++;
+        state = row;
+      }
+      at = angle;
+      way.push(1 - state / j);
+      if (after === "keep" && state > 0) break;
+    }
+    return way;
+  }
+  advance(by) {
+    this.t += by;
+    const { random, magnets } = this;
+    while (this.n < Math.floor(this.t + 1e-6)) {
+      this.n++;
+      const way = this.#fly();
+      if (way.length === magnets.length) {
+        const u = way.at(-1);
+        const [a, b] = along(magnets.at(-1).angle);
+        const [p, q] = [u + SPOT * normal(random), SPOT * normal(random)]; // along the last magnet, and across it
+        this.landed++;
+        if (this.spots) this.spots[Math.round((1 - u) * this.j)]++;
+        if (u > (this.j === null ? 0 : 0.99)) this.upper++;
+        const bin = Math.floor(((p + EDGE) / (2 * EDGE)) * BINS);
+        if (bin >= 0 && bin < BINS) this.bins[bin]++;
+        this.dots.push([p * a - q * b, p * b + q * a]);
+        if (this.dots.length > 2 * DOTS) this.dots.splice(0, DOTS);
+      }
+      if (this.n % this.every === 0) this.latest = [...this.latest.slice(-7), { n: this.n, way }];
+    }
+  }
+  frame() {
+    const { n, landed, upper, dots, latest, bins, spots, odds, smear, j } = this;
+    const share = landed ? upper / landed : null;
+    const mean = (upper + 1) / (landed + 2);
+    const { through } = smear ?? odds;
+    const none = through < 1e-12; // a second magnet upside down lets nothing on to the third, and then there is nothing to expect of it
+    const shape = Array.from({ length: BINS }, (_, i) => {
+      const u = -EDGE + ((i + 0.5) * 2 * EDGE) / BINS;
+      const bump = (v) => Math.exp(-(((u - v) / SPOT) ** 2) / 2) / (SPOT * Math.sqrt(2 * Math.PI));
+      if (none) return 0;
+      return j === null
+        ? smear.density.reduce((s, v, k) => s + v * bump(-EDGE + ((k + 0.5) * 2 * EDGE) / BINS), 0)
+        : odds.beams.reduce((s, v, k) => s + v * bump(1 - k / j), 0);
+    });
+    return {
+      n, landed, share, error: Math.sqrt((mean * (1 - mean)) / (landed + 3)), dots: dots.slice(-DOTS), latest, bins: bins.slice(), shape, spots: spots ? spots.slice() : null,
+      expected: none ? null : j === null ? smear.upper : odds.beams[0], through, beams: j === null ? null : odds.beams, passed: odds?.passed ?? null, fans: (smear ?? odds).fans,
+    };
+  }
+}
+
+const three = (p) => p.chain === 3;
+const it_ = define({
+  name: "stern-gerlach",
+  title: "Stern–Gerlach",
+  thumb: { from: 20, to: 6000, log: true, hold: 1, width: 620 },
+  line: "A magnet splits a beam of atoms in two, and a second one makes them forget it.",
+  params: {
+    atoms: choice("Atoms", [["half", "Silver, spin ½"], ["one", "Metastable helium, spin 1"], ["classical", "Little classical magnets"]], "half"),
+    chain: choice("Magnets", [[1, "One"], [2, "Two"], [3, "Three"]], 3),
+    second: range("Angle of the second", [0, 180, 5], 90, { text: (v) => `${Math.round(v)}°`, off: (p) => p.chain < 2 }),
+    middle: choice("After the second", [["keep", "Keep its upper beam"], ["rejoin", "Bring its beams together"], ["look", "Look, then together"]], "keep", { off: (p) => !three(p) }),
+    third: range("Angle of the third", [0, 180, 5], 0, { text: (v) => `${Math.round(v)}°`, off: (p) => !three(p) }),
+    rate: choice("Atoms each second", [[4, "4"], [100, "100"], [4000, "4,000"]], 100),
+  },
+  presets: { "1922": { atoms: "half", chain: 1 }, "Scramble it": { atoms: "half", chain: 3, second: 90, third: 0, middle: "keep" }, "Undo it": { atoms: "half", chain: 3, second: 90, third: 0, middle: "rejoin" } },
+  clock: { unit: "atoms", step: 1, pace: (p) => p.rate },
+  still: 4000,
+  simulate: (p, more) => new Beam(p, more),
+  readings: ({ n, landed, share, error, expected, through }) => ({ n, landed, share, error, expected, through }),
+
+  pictures: {
+    stage: canvas(draw, {
+      home: () => ({ yaw: -0.5, pitch: 0.3 }),
+      low: -0.3,
+      high: 1.2,
+      label: "A beam of atoms goes through a row of magnets, each turned to its own angle, and splits at each. The atoms leave separate spots on a screen at the end. Arrow keys turn the view.",
+    }),
+    chart: canvas(chart, { label: "Atoms counted along the direction of the last magnet, in separate peaks" }),
+  },
+
+  words: [STORY, "A magnet with a pointed pole pulls an atom up or down by how its spin stands along that magnet. Whatever its angle, it never finds anything in between."],
+  tell: ({ n, landed, share, error, expected, through }, p) => {
+    const upper = p.atoms === "classical" ? "upper half" : "upper spot";
+    const same = p.chain === 3 && p.third === 0;
+    return {
+      story: p.atoms === "classical"
+        ? p.chain === 1
+          ? "This is what was expected before 1922. Little magnets that point every way are pulled by every amount, and smear out evenly from top to bottom."
+          : "Classical magnets keep their direction. Sorting them by one magnet and then by another narrows down where they point, and nothing learned at the first is ever lost at the second."
+        : p.chain === 1
+          ? p.atoms === "half"
+            ? "The beam comes out in two, with nothing in between. Stern and Gerlach saw this in 1922, before anyone knew that electrons have spin."
+            : "Metastable helium has spin 1, so its beam splits in three: up, down, and one that is not pulled at all."
+          : p.chain === 2
+            ? "Only the upper beam of the first magnet goes on. The second one splits it again, unless both stand at the same angle. How the atoms divide depends only on the angle between the two."
+            : p.middle === "keep"
+              ? same
+                ? `Every atom here was up at the first magnet. After ${p.second === 0 ? "a second one at the same angle they all still are" : p.second === 180 ? "a second one upside down none is left to ask" : "the second one some are found down. Asking along another direction has made them forget the first answer"}.`
+                : "Each magnet asks along its own direction, and the last answer is the only one that an atom still has."
+              : p.middle === "rejoin"
+                ? "The second magnet splits the beam and brings it together again, and nothing tells which way an atom took. Then it is as if that magnet were not there, and the first answer still stands."
+                : "The beams come together just as before, but now something noted which way each atom took. That alone is enough to make it forget, though nothing was blocked.",
+      figure: [share === null ? "–" : percent(share), share === null ? (expected === null ? "none get as far as the screen" : `in the ${upper}, once some land`) : `of those that land are in the ${upper}, ± ${(100 * error).toFixed(1)}%`],
+      key: `Atoms counted along the last magnet. Line: expected. ${p.atoms === "classical" ? "" : "A classical magnet would fill the space between."}`,
+      rows: [
+        [`Expected in the ${upper}`, expected === null ? "–" : percent(expected)],
+        ["Expected to reach the screen", percent(through)],
+        ["Atoms sent", count(n)],
+        ["Atoms on the screen", count(landed)],
+      ],
+    };
+  },
+  notes: [
+    ["The chances", "An atom that left one magnet in a given beam goes to each beam of the next with the square of an element of the rotation matrix for the angle between them. For spin ½ that is cos²(θ/2) for the same beam. Each atom's way is drawn from these chances, magnet by magnet."],
+    ["The atoms", "A silver atom has one outer electron, and its spin ½ is all that the magnet feels. Metastable helium, the 2³S₁ state used in experiments with single atoms, has spin 1. From the oven they come unpolarised: every beam of the first magnet is equally full."],
+    ["The picture", "The beams are drawn far wider apart than they are: Stern and Gerlach's were 0.2 mm apart. The magnets are ideal, and the way between them turns no spin. The classical magnets are imagined to keep their direction in flight; real ones would also turn round the field."],
+  ],
+});
+
+// --- the scene -------------------------------------------------------------------------------------------------------------------------
+const LONG = 1.3; // of a magnet
+const DRIFT = 1.45; // from its end to the next stop
+const WIDE = 0.62; // how far the outer beams have moved by then
+/** Where everything stands along the beam. A kept beam goes on where it is, so later magnets stand a little to its side. */
+function layout(params) {
+  let x = 1.1;
+  let at = [0, 0];
+  const stands = chainOf(params).map(({ angle, after }) => {
+    const n = along(angle);
+    const it = { angle, after, n, from: at, x0: x, x1: x + LONG + DRIFT };
+    if (after === "keep") at = [at[0] + WIDE * n[0], at[1] + WIDE * n[1]];
+    x = it.x1 + (after === "screen" ? 0 : 0.35);
+    return it;
+  });
+  return { stands, end: x };
+}
+/** How far a beam has moved aside, as a share, at a share s of the way from a magnet's front to the next stop. */
+const aside = (s, after) => {
+  if (after === "rejoin" || after === "look") return 0.75 * Math.sin(Math.PI * Math.min(s, 1)) ** 2;
+  const a = LONG / (LONG + DRIFT);
+  return s < a ? (s * s) / (a * (2 - a)) : (2 * s - a) / (2 - a);
+};
+const NORTH = [[-0.3, 1.02], [0.3, 1.02], [0.3, 0.76], [0, 0.46], [-0.3, 0.76]];
+const SOUTH = [[-0.3, -1.02], [0.3, -1.02], [0.3, -0.5], [0.14, -0.5], [0, -0.68], [-0.14, -0.5], [-0.3, -0.5]];
+
+function draw(c, { frame, params, t, angle, theme, w, h, still, room }) {
+  const { latest, dots, fans } = frame;
+  const small = w < 620;
+  const stacked = w < 1.25 * h;
+  const gutter = small ? 14 : Math.min(48, 0.04 * w);
+  const bottom = h - 12 - room;
+  const side = stacked ? Math.min(w * 0.62, bottom * 0.42) : Math.min(bottom - 52, w * 0.27);
+  const box = { x: stacked ? (w - side) / 2 : w - gutter - side, y: stacked ? bottom - side - 4 : (bottom - side) / 2 + 12 };
+  const { stands, end } = layout(params);
+  const place = [gutter, 10, (stacked ? w : box.x - 18) - gutter, stacked ? box.y - 34 : bottom];
+
+  // Turned and moved so that the whole row fits.
+  const middle = end / 2;
+  const D = 1.02; // half the screen
+  const last = stands.at(-1);
+  const corners = [[-D, -D], [D, -D], [D, D], [-D, D]].map(([y, z]) => [end, last.from[0] + y, last.from[1] + z]);
+  const points = [[-0.3, -0.3, 0], ...corners];
+  for (const s of stands) for (const x of [s.x0, s.x0 + LONG]) for (const y of [-1.05, 1.05]) for (const z of [-1.4, 1.05]) points.push([x, s.from[0] + y, s.from[1] + z]);
+  const flat = new Globe(angle, [0, 0], 1);
+  const seen = points.map(([x, y, z]) => flat.put([x - middle, y, z]));
+  const [xs, ys] = [0, 1].map((k) => [Math.min(...seen.map((p) => p[k])), Math.max(...seen.map((p) => p[k]))]);
+  const scale = Math.min((place[2] - place[0]) / (xs[1] - xs[0]), (place[3] - place[1]) / (ys[1] - ys[0]));
+  const eye = new Globe(angle, [(place[0] + place[2]) / 2 - (scale * (xs[0] + xs[1])) / 2, (place[1] + place[3]) / 2 - (scale * (ys[0] + ys[1])) / 2], scale);
+  const put = (x, y, z) => eye.put([x - middle, y, z]);
+  const face = (corners, fill, edge) => {
+    c.beginPath();
+    corners.forEach((p, i) => c[i ? "lineTo" : "moveTo"](...put(...p)));
+    c.closePath();
+    if (fill) {
+      c.fillStyle = theme.veil(fill);
+      c.fill();
+    }
+    if (edge) {
+      c.strokeStyle = theme.veil(edge);
+      c.lineWidth = 1;
+      c.stroke();
+    }
+  };
+  const beam = (path, strength) => {
+    const line = path.map((p) => put(...p));
+    for (const [width, a] of [[8, 0.09], [4, 0.2], [1.6, 0.85]]) polyline(c, line, theme.veil(a * strength), small ? 0.7 * width : width);
+  };
+  const steps = Array.from({ length: 25 }, (_, i) => i / 24);
+  const way = (s, u) => steps.map((v) => {
+    const off = WIDE * u * aside(v, s.after);
+    return [s.x0 + v * (s.x1 - s.x0), s.from[0] + off * s.n[0], s.from[1] + off * s.n[1]];
+  });
+  const pole = (s, outline) => {
+    const across = [s.n[1], -s.n[0]];
+    const at = ([p, q], x) => [x, s.from[0] + p * across[0] + q * s.n[0], s.from[1] + p * across[1] + q * s.n[1]];
+    const long = s.after === "rejoin" || s.after === "look" ? LONG + DRIFT - 0.1 : LONG;
+    outline.forEach((p, i) => {
+      const q = outline[(i + 1) % outline.length];
+      face([at(p, s.x0), at(q, s.x0), at(q, s.x0 + long), at(p, s.x0 + long)], 0.045, 0.3);
+    });
+    for (const x of [s.x0, s.x0 + long]) face(outline.map((p) => at(p, x)), 0.08, 0.6);
+  };
+
+  // The screen at the end, behind everything.
+  face(corners, 0.05, 0.45);
+  const every = Math.ceil(dots.length / 260);
+  dots.forEach(([y, z], i) => i % every === 0 && Math.max(Math.abs(y), Math.abs(z)) * WIDE < D && disc(c, ...put(end, last.from[0] + WIDE * y, last.from[1] + WIDE * z), small ? 0.8 : 1.3, theme.veil(0.6)));
+
+  // The oven, and the beams with the magnets they run through.
+  const levels = params.atoms === "half" ? [1, -1] : params.atoms === "one" ? [1, 0, -1] : FAN;
+  face([[-0.3, -0.22, -0.22], [-0.3, 0.22, -0.22], [-0.3, 0.22, 0.22], [-0.3, -0.22, 0.22]], 0.12, 0.5);
+  face([[0, -0.22, -0.22], [0, 0.22, -0.22], [0, 0.22, 0.22], [0, -0.22, 0.22]], 0.2, 0.7);
+  for (const [y, z] of [[-0.22, -0.22], [0.22, -0.22], [0.22, 0.22], [-0.22, 0.22]]) polyline(c, [put(-0.3, y, z), put(0, y, z)], theme.veil(0.5), 1);
+  beam([[0, 0, 0], [stands[0].x0, 0, 0]], 1);
+  let strength = 1;
+  stands.forEach((s, i) => {
+    pole(s, SOUTH);
+    levels.forEach((u, k) => {
+      const share = fans[i][k] * levels.length;
+      const path = way(s, u);
+      if (share > 0.004 && strength) beam(path, Math.min(1, strength * (params.atoms === "classical" ? 0.45 : 1) * Math.sqrt(share)));
+      if (s.after === "keep" && (params.atoms === "classical" ? u < 0 : k > 0)) { // a stop
+        const [x, y, z] = path.at(-1);
+        face([[x, y - 0.17, z - 0.17], [x, y + 0.17, z - 0.17], [x, y + 0.17, z + 0.17], [x, y - 0.17, z + 0.17]], 0.4, 0.8);
+      }
+      if (s.after === "look") disc(c, ...put(...path[12]), small ? 4 : 7, null, theme.strong, 1.5);
+    });
+    pole(s, NORTH);
+    const next = stands[i + 1];
+    strength *= s.after === "keep" && levels.every((u, k) => !(params.atoms === "classical" ? u > 0 : k === 0) || fans[i][k] < 1e-12) ? 0 : 0.85;
+    if (next && strength) beam([[s.x1, ...next.from], [next.x0, ...next.from]], strength);
+    c.font = `${small ? 11 : 13}px ${SANS}`;
+    c.fillStyle = theme.soft;
+    c.textAlign = "center";
+    c.textBaseline = "middle";
+    c.fillText(`${Math.round((s.angle * 180) / Math.PI)}°`, ...put(s.x0 + LONG / 2, s.from[0], s.from[1] - 1.28));
+  });
+
+  // Single atoms on their way.
+  if (!still) {
+    for (const { n, way: turns } of latest) {
+      const s = (t - n) / params.rate / FLIGHT;
+      if (s < 0 || s > 1) continue;
+      const x = s * end;
+      const k = stands.findIndex((it) => x < it.x1 + (it.after === "screen" ? 1 : 0.35));
+      if (k < 0 || k >= turns.length) continue;
+      const it = stands[k];
+      const v = (x - it.x0) / (it.x1 - it.x0);
+      if (v > 1 && it.after === "keep" && turns[k] < 0.99 && params.atoms !== "classical") continue;
+      const blob = (u, a) => {
+        const off = v < 0 ? 0 : WIDE * u * aside(Math.min(v, 1), it.after);
+        disc(c, ...put(x, it.from[0] + off * it.n[0], it.from[1] + off * it.n[1]), small ? 3 : 5, theme.veil(a));
+      };
+      if (turns[k] === null && v > 0 && v < 1) for (const u of levels) blob(u, 0.55);
+      else blob(turns[k] ?? 0, 1);
+    }
+  }
+
+  // The screen, seen by an atom that is about to hit it.
+  c.strokeStyle = theme.rule;
+  c.lineWidth = 1;
+  c.strokeRect(box.x, box.y, side, side);
+  c.font = `13px ${SANS}`;
+  c.fillStyle = theme.soft;
+  c.textAlign = "left";
+  c.textBaseline = "alphabetic";
+  c.fillText(side > 130 ? "The screen, face on" : "The screen", box.x, box.y - 9);
+  const [mx, my, k] = [box.x + side / 2, box.y + side / 2, side / (2 * EDGE)];
+  const [a, b] = last.n;
+  polyline(c, [[mx + 1.5 * k * a, my + 1.5 * k * b], [mx - 1.5 * k * a, my - 1.5 * k * b]], theme.line, 1, [4, 5]);
+  const r = small ? 1 : 1.5;
+  for (const [y, z] of dots) if (Math.max(Math.abs(y), Math.abs(z)) < EDGE - 0.03) disc(c, mx - k * y, my - k * z, r, theme.veil(0.55));
+}
+
+function chart(c, { frame: { bins, shape, landed }, w, h, theme }) {
+  const base = h - 4;
+  const wide = (2 * EDGE) / BINS;
+  const expected = shape.map((v) => v * wide * landed);
+  const top = Math.max(...expected, ...bins, 1) * 1.05;
+  const cell = w / BINS;
+  const y = (v) => base - (v / top) * (h - 10);
+  c.fillStyle = theme.bar;
+  bins.forEach((v, i) => c.fillRect(i * cell + 0.5, y(v), cell - 1, base - y(v)));
+  polyline(c, shape.map((v, i) => [(i + 0.5) * cell, landed ? y(expected[i]) : base - (v / (Math.max(...shape, 1e-9) * 1.05)) * (h - 10)]), theme.strong, 1.5);
+  polyline(c, [[0, base], [w, base]], theme.rule, 1);
+}
+return { default: it_, BINS, chainOf, chances, Beam };
+})();
+
+// demos/teleportation.js
+const m_demos_teleportation_js = (() => {
+// A qubit's state is sent from Alice to Bob with half a pair each and two bits, run after run. What Bob holds at every moment is worked out
+// from the state of all three qubits; only Alice's answers and the check at the end are chance.
+
+const qm = m_js_qmkit_js;
+const { STORY, choice, define, range } = m_demos_kit_define_js;
+const { SANS, count, disc, glow, percent, polyline } = m_demos_kit_draw_js;
+const { Globe } = m_demos_kit_globe_js;
+const { canvas } = m_demos_kit_pictures_js;
+
+const SHOWN = 6; // seconds that a drawn run takes
+/** The steps of a drawn run, as shares of it. */
+const STEPS = { ask: 0.2, send: 0.34, turn: 0.64, there: 0.8 };
+const AXES = [null, [0, 0, 1], [1, 0, 0], [0, 1, 0]]; // what Bob turns about after each answer
+const BITS = ["00", "01", "10", "11"];
+const CLASSICAL = 2 / 3;
+
+const arrowOf = ({ tilt, turn }) => {
+  const [a, b] = [(tilt * Math.PI) / 180, (turn * Math.PI) / 180];
+  return [Math.sin(a) * Math.cos(b), Math.sin(a) * Math.sin(b), Math.cos(a)];
+};
+/** `v` turned by `angle` about the unit vector `k`. */
+const turned = (v, k, angle) => {
+  const [c, s] = [Math.cos(angle), Math.sin(angle)];
+  const along = (1 - c) * (k[0] * v[0] + k[1] * v[1] + k[2] * v[2]);
+  return [v[0] * c + (k[1] * v[2] - k[2] * v[1]) * s + k[0] * along, v[1] * c + (k[2] * v[0] - k[0] * v[2]) * s + k[1] * along, v[2] * c + (k[0] * v[1] - k[1] * v[0]) * s + k[2] * along];
+};
+
+class Teleporting {
+  t = 0;
+  n = 0; // runs drawn, one ahead of those that are over
+  passed = 0;
+  answers = [0, 0, 0, 0];
+  results = {}; // quality and what Bob does → runs, and how many arrived
+  constructor(params, { random = Math.random } = {}) {
+    this.random = random;
+    this.#take(params);
+    this.#run();
+  }
+  #take(params) {
+    this.params = params;
+    this.v = arrowOf(params);
+    this.arrows = qm.teleport.arrows(this.v, { quality: params.quality / 100 });
+    this.every = Math.max(1, Math.round(params.rate * SHOWN));
+  }
+  /** Another state, pair or pace: the count starts afresh, and the chart keeps what other pairs gave. */
+  set(params, changed) {
+    const count = changed.some((k) => k !== "rate");
+    this.#take(params);
+    if (count) {
+      this.passed = 0;
+      this.answers = [0, 0, 0, 0];
+      this.from = this.n - 1;
+      const { answer } = this.now;
+      this.now = this.#check(answer);
+    }
+    return true;
+  }
+  /** Bob's qubit is measured along the arrow that was sent. Does it come out as that state would? */
+  #check(answer) {
+    const { arrows, params, v } = this;
+    const held = params.bits === "use" ? qm.teleport.fix(arrows[answer], answer) : arrows[answer];
+    const chance = (1 + held[0] * v[0] + held[1] * v[1] + held[2] * v[2]) / 2;
+    return { answer, passed: this.random() < chance };
+  }
+  #run() {
+    this.now = this.#check(Math.floor(this.random() * 4));
+    this.n++;
+    if (this.shown === undefined || (this.n - 1) % this.every === 0) this.shown = this.now.answer;
+  }
+  advance(by) {
+    this.t += by;
+    while (this.n <= Math.floor(this.t + 1e-9)) {
+      const { answer, passed } = this.now;
+      this.answers[answer]++;
+      this.passed += passed;
+      const { quality, bits } = this.params;
+      const it = (this.results[`${quality} ${bits}`] ??= { quality: quality / 100, bits, runs: 0, passed: 0 });
+      it.runs++;
+      it.passed += passed;
+      this.#run();
+    }
+  }
+  frame() {
+    const { t, n, from = 0, every, shown, v, arrows, answers, passed, params, results } = this;
+    const runs = n - 1 - from;
+    const s = (t / every) % 1;
+    const told = params.bits === "use";
+    const axis = AXES[shown];
+    const spun = s <= STEPS.turn ? 0 : Math.min(1, (s - STEPS.turn) / (STEPS.there - STEPS.turn));
+    const quality = params.quality / 100;
+    const mean = (passed + 1) / (runs + 2);
+    return {
+      s, answer: s >= STEPS.ask ? shown : null, v, arrows, runs, answers: answers.slice(), share: runs > 0 ? passed / runs : null, error: Math.sqrt((mean * (1 - mean)) / (runs + 3)),
+      held: told && s >= STEPS.turn ? (axis ? turned(arrows[shown], axis, Math.PI * spun * spun * (3 - 2 * spun)) : arrows[shown]) : null,
+      expected: told ? qm.teleport.fidelity(quality) : 0.5, quality,
+      results: Object.values(results).filter((r) => r.bits === params.bits && r.runs >= 20).map(({ quality, runs, passed }) => {
+        const p = (passed + 1) / (runs + 2);
+        return { quality, value: passed / runs, error: Math.sqrt((p * (1 - p)) / (runs + 3)) };
+      }),
+    };
+  }
+}
+
+/** One run, step by step. What Bob ends up with is only as good as the pair: his arrow has the direction of Alice's and `quality` of its length. */
+function slowly(s, answer, quality) {
+  const whole = quality > 0.995;
+  if (s < STEPS.ask) {
+    // White noise leaves a pair entangled only while more than a third of its correlation is left.
+    const pair = whole ? "an entangled pair" : quality > 1 / 3 ? "a worn pair, which is still entangled" : quality ? "a pair too worn to be entangled" : "a pair that is nothing but noise";
+    return `Alice has a qubit in a state that she does not know. She and Bob each hold half of ${pair}, and neither half has an arrow of its own.`;
+  }
+  if (s < STEPS.send) {
+    return `Alice measures her qubit together with her half of the pair. Her arrow is gone: a quantum state can be moved, but never copied. ${
+      whole ? "Bob's qubit is now one of four arrows." : quality ? "Bob's qubit is now one of four arrows, all of them shorter than hers was." : "Nothing of it has reached Bob's qubit, which still has no arrow."}`;
+  }
+  if (s < STEPS.turn) {
+    return `Her answer is one of four, so two bits hold it: ${BITS[answer]}. They travel to Bob like any message, no faster than light. ${
+      quality ? "Until then he cannot tell his four arrows apart." : "This time there is nothing for them to put right."}`;
+  }
+  const does = answer === 0 ? "so Bob does nothing" : `so Bob gives his qubit half a turn about ${"zxy"[answer - 1]}`;
+  const has = whole ? (answer === 0 ? "His arrow is already the one that Alice had." : "Now it is the state that Alice had.")
+    : quality ? `His arrow ${answer === 0 ? "already points" : "now points"} as Alice's did, but it has only ${Math.round(100 * quality)}% of the length. The noise of the pair stays in it.`
+      : "It makes no difference. His qubit has no arrow, and the check is a coin toss.";
+  return `The bits say ${BITS[answer]}, ${does}. ${has}`;
+}
+
+const it_ = define({
+  name: "teleportation",
+  title: "Teleportation",
+  thumb: { from: 0, to: 1, seconds: 7, hold: 0.6, width: 640 },
+  line: "Send an unknown quantum state across with one shared pair and two bits.",
+  params: {
+    tilt: range("Tilt of Alice's arrow", [0, 180, 5], 60, { text: (v) => `${Math.round(v)}°` }),
+    turn: range("Its phase", [0, 355, 5], 130, { text: (v) => `${Math.round(v)}°` }),
+    quality: range("Quality of the shared pair", [0, 100, 1], 100, { text: (v) => `${Math.round(v)}%` }),
+    bits: choice("When the two bits arrive", [["use", "Bob does what they say"], ["ignore", "Bob never hears them"]], "use"),
+    rate: choice("Runs each second", [[1 / SHOWN, "One at a time"], [50, "50"], [2000, "2,000"]], 1 / SHOWN),
+  },
+  presets: { "A worn-out pair": { quality: 33, rate: 2000 }, "Cut the line": { bits: "ignore", rate: 2000 } },
+  clock: { unit: "runs", step: 0.1, pace: (p) => p.rate },
+  still: 60.72,
+  simulate: (p, more) => new Teleporting(p, more),
+  readings: ({ runs, share, error, expected, quality }) => ({ runs, share, error, expected, quality }),
+
+  pictures: {
+    stage: canvas(draw, {
+      home: () => ({ yaw: 2.6, pitch: 0.3 }),
+      low: -1.2,
+      high: 1.2,
+      label: "Two balls. On the left Alice's qubit as an arrow, on the right Bob's. A shared pair links them, and two bits travel along a wire. At the end Bob's arrow points as Alice's did. Arrow keys turn both.",
+    }),
+    chart: canvas(chart, { label: "How well the state arrives, against the quality of the pair, with the best that works without a pair" }),
+  },
+
+  words: [STORY, "Nothing travels but the two bits, and they say nothing about the state: all four answers are equally likely whatever Alice sends. Until they arrive Bob's qubit is pure chance to him, so this is never faster than light."],
+  tell: ({ s, answer, runs, share, error, expected, answers, quality }, p) => {
+    const slow = p.rate < 1;
+    return {
+      story: p.bits === "ignore"
+        ? `${quality ? "Without the two bits Bob has one of four arrows and no way to know which. Over many runs they cancel out." : "Nothing is left of the link between the pair, and the two bits never arrive."} Whatever he measures, he gets a coin toss, and Alice's state has not reached him.`
+        : !slow
+          ? quality < 1 / 3 + 0.005
+            ? "This pair is so worn that Alice might as well measure her qubit and phone Bob the result. A pair has to be better than this to be of any use."
+            : quality < 0.995
+              ? "A worn pair makes Bob's arrow shorter than Alice's was. Some runs then fail the check, and more often the worse the pair is."
+              : "With a perfect pair the state arrives every time. Each run is checked by measuring Bob's qubit along the arrow that Alice sent."
+          : slowly(s, answer, quality),
+      figure: [share === null ? "–" : percent(share), share === null ? "of runs pass the check, once the first ends" : `of runs pass the check, ± ${(100 * error).toFixed(1)}%`],
+      key: "Line: expected. Dots: runs so far, for each pair that was tried. Dashed: two thirds, the best on average with no pair at all.",
+      rows: [
+        ["Expected", percent(expected)],
+        ["Alice's answers 00, 01, 10, 11", runs ? answers.map((a) => `${Math.round((100 * a) / runs)}%`).join(", ") : "–"],
+        ["Length of Bob's arrow before the bits", "0"],
+        ["and after", p.bits === "use" ? quality.toFixed(2) : "0"],
+        ["Runs", count(runs)],
+      ],
+    };
+  },
+  notes: [
+    ["The steps", "The pair starts as (|00⟩ + |11⟩)/√2. Alice's measurement asks which of the four entangled states of this kind her two qubits are in. Each answer leaves Bob's qubit turned by nothing, or by half a turn about z, x or y. Bennett and others proposed it in 1993 (Physical Review Letters 70, 1895)."],
+    ["The pair", "Its quality is the share of its correlation that is left after white noise. Bob's arrow then has that share of its length, and the state arrives with a fidelity of (1 + quality)/2. Measuring the qubit and telling Bob the result reaches 2/3 on average over all states, so a pair helps only above a quality of 1/3."],
+    ["The check", "Each run ends with Bob's qubit measured along the arrow that was sent, and each outcome is drawn from the quantum probability. Alice's answers are drawn with equal chance, as the state of the three qubits has it. The gates and the measurement are perfect."],
+  ],
+});
+
+function draw(c, { frame, params, angle, theme, w, h, keep, room }) {
+  const { s, answer, v, arrows, held } = frame;
+  const fast = params.rate > 1;
+  const small = w < 620;
+  const stacked = w < 0.95 * h;
+  const bottom = h - room;
+  const radius = stacked ? Math.min(w * 0.27, bottom * 0.16) : Math.min(w * 0.17, bottom * 0.34, 210);
+  const [ax, ay] = stacked ? [w * 0.5, bottom * 0.07 + 24 + radius] : [Math.max(w * 0.2, radius * 1.25), bottom * 0.52];
+  const [bx, by] = stacked ? [w * 0.5, bottom - 24 - radius * 1.12] : [w - ax, ay];
+  const size = small ? 15 : 17;
+  c.textBaseline = "middle";
+  for (const [name, x, y, part] of [["Alice", ax, ay, "alice"], ["Bob", bx, by, "bob"]]) {
+    const ball = new Globe(angle, [x, y], radius);
+    ball.skin(c, { theme, keep: (keep[part] ??= {}) });
+    ball.circles(c, theme);
+    ball.letters(c, theme, [["|0⟩", [0, 0, 1], 1.14], ["|1⟩", [0, 0, -1], 1.14]], size);
+    c.font = `${small ? 13 : 15}px ${SANS}`;
+    c.fillStyle = theme.soft;
+    c.textAlign = "left";
+    if (stacked) c.fillText(name, 14, y);
+    else {
+      c.textAlign = "center";
+      c.fillText(name, x, y - radius * 1.14 - 26);
+    }
+    if (part === "alice") {
+      if (answer === null) ball.arrow(c, theme, v, { tip: small ? 7 : 9 });
+      else { // where it was
+        const fade = Math.max(0, 1 - (s - STEPS.ask) / 0.06);
+        if (fade > 0) ball.arrow(c, theme, v, { strength: fade, tip: small ? 7 : 9 });
+        disc(c, x, y, 4, theme.soft);
+      }
+    } else if (held) ball.arrow(c, theme, held, { tip: small ? 7 : 9 });
+    else if (answer !== null) {
+      const come = Math.min(1, (s - STEPS.ask) / 0.05);
+      for (const a of arrows) ball.arrow(c, theme, a, { strength: 0.5 * come, tip: small ? 5 : 6, width: 2 });
+      disc(c, x, y, 4, theme.strong);
+    } else disc(c, x, y, small ? 5 : 6, theme.strong);
+  }
+
+  // The pair that they share, while it lasts, and the wire for the bits.
+  const gap = radius * 1.32;
+  const ends = stacked ? [[ax, ay + gap], [bx, by - gap]] : [[ax + gap, ay], [bx - gap, by]];
+  const at = (u, off) => [ends[0][0] + u * (ends[1][0] - ends[0][0]) + (stacked ? off : 0), ends[0][1] + u * (ends[1][1] - ends[0][1]) + (stacked ? 0 : off)];
+  const pair = (stacked ? -0.16 * w : -0.16 * bottom);
+  const wire = -pair * 0.8;
+  c.font = `13px ${SANS}`;
+  const linked = Math.max(0, 1 - Math.max(0, s - STEPS.ask) / 0.05) * (0.25 + 0.75 * frame.quality);
+  const wave = Array.from({ length: 81 }, (_, i) => at(i / 80, pair + (small ? 5 : 8) * Math.sin((i / 80) * 10 * Math.PI) * Math.sin((Math.PI * i) / 80)));
+  if (linked > 0) {
+    polyline(c, wave, theme.veil(0.85 * linked), 2);
+    for (const u of [0, 1]) glow(c, ...at(u, pair), small ? 10 : 16, theme);
+  }
+  const word = (text, off, side) => {
+    c.fillStyle = theme.soft;
+    c.textAlign = stacked ? (side < 0 ? "right" : "left") : "center";
+    c.fillText(text, ...(stacked ? [ends[0][0] + off + side * 24, (ends[0][1] + ends[1][1]) / 2] : [w / 2, ay + off + side * 24]));
+  };
+  if (linked > 0.05) word(small ? "pair" : "one shared pair", pair, -1);
+  const cut = params.bits === "ignore";
+  polyline(c, [at(0, wire), at(cut ? 0.55 : 1, wire)], theme.rule, 1.5);
+  if (cut) polyline(c, [at(0.7, wire), at(1, wire)], theme.rule, 1.5);
+  word(cut ? "wire cut" : small ? "two bits" : "two ordinary bits", wire, 1);
+  if (answer !== null && !fast && s < STEPS.turn + 0.02) {
+    const u = Math.min(Math.max((s - STEPS.send) / (STEPS.turn - STEPS.send), 0), cut ? 0.5 : 1);
+    const [x, y] = at(u, wire);
+    const half = small ? 13 : 17;
+    c.fillStyle = theme.paper;
+    c.fillRect(x - half, y - half * 0.75, 2 * half, 1.5 * half);
+    c.strokeStyle = theme.strong;
+    c.lineWidth = 1.5;
+    c.strokeRect(x - half, y - half * 0.75, 2 * half, 1.5 * half);
+    c.fillStyle = theme.ink;
+    c.textAlign = "center";
+    c.fillText(BITS[answer], x, y + 0.5);
+  }
+}
+
+function chart(c, { frame: { results, quality }, params, w, h, theme }) {
+  const [x, y] = [(q) => 6 + q * (w - 12), (f) => h - 6 - ((f - 0.4) / 0.62) * (h - 12)];
+  polyline(c, [[0, y(0.4) + 5], [w, y(0.4) + 5]], theme.rule, 1);
+  polyline(c, [[0, y(CLASSICAL)], [w, y(CLASSICAL)]], theme.soft, 1.5, [5, 5]);
+  c.font = `12px ${SANS}`;
+  c.fillStyle = theme.soft;
+  c.fillText("no pair needed", 4, y(CLASSICAL) - 6);
+  c.textAlign = "right";
+  c.fillText("a perfect pair", w - 4, h - 10);
+  const line = (q) => (params.bits === "use" ? qm.teleport.fidelity(q) : 0.5);
+  polyline(c, [[x(0), y(line(0))], [x(1), y(line(1))]], theme.strong, 1.5);
+  polyline(c, [[x(quality), 0], [x(quality), h]], theme.line, 1);
+  for (const r of results) {
+    polyline(c, [[x(r.quality), y(Math.min(r.value + r.error, 1.02))], [x(r.quality), y(Math.max(r.value - r.error, 0.4))]], theme.strong, 1.5);
+    disc(c, x(r.quality), y(Math.max(r.value, 0.4)), 4, theme.strong);
+  }
+}
+return { default: it_, SHOWN, STEPS, BITS, arrowOf, Teleporting };
+})();
+
 // demos/zeno.js
 const m_demos_zeno_js = (() => {
 // Many atoms at once, each asked at every look whether it is still where it started. In greys: only counts here.
@@ -7390,6 +13175,8 @@ const decays = (p) => p.kind === "decay";
 const it_ = define({
   name: "zeno",
   title: "Quantum Zeno",
+  line: "Look at an atom often enough and it hardly ever leaves.",
+  thumb: { from: 0, to: 1, hold: 1 },
   params: {
     kind: choice("The atoms", [["driven", "Driven from one state to another"], ["decay", "Left to decay"]], "driven"),
     looks: range("Looks in each round", [1, MOST, 1], 8),
@@ -7520,26 +13307,43 @@ return { default: it_, ATOMS, staying, Watched };
 
 // demos/all.js
 const m_demos_all_js = (() => {
-// Every demo, in the order of the gallery's tabs. A new one is a file of its own and a line in each list here.
+// Every demo, in the order of the grid. A new one is a file of its own and a line in each list here; its page follows by itself.
 
 const bell = m_demos_bell_js.default;
 const blochOscillations = m_demos_bloch_oscillations_js.default;
 const bloch = m_demos_bloch_js.default;
+const bowling = m_demos_bowling_js.default;
 const carpet = m_demos_carpet_js.default;
 const cat = m_demos_cat_js.default;
+const catchElectron = m_demos_catch_js.default;
+const condensate = m_demos_condensate_js.default;
 const eraser = m_demos_eraser_js.default;
+const galton = m_demos_galton_js.default;
 const ghost = m_demos_ghost_js.default;
+const golf = m_demos_golf_js.default;
+const grover = m_demos_grover_js.default;
+const hanburyBrownTwiss = m_demos_hanbury_brown_twiss_js.default;
 const hongOuMandel = m_demos_hong_ou_mandel_js.default;
 const hydrogen = m_demos_hydrogen_js.default;
+const ionGate = m_demos_ion_gate_js.default;
 const pathIntegral = m_demos_path_integral_js.default;
 const referenceFrames = m_demos_reference_frames_js.default;
+const sandbox = m_demos_sandbox_js.default;
+const sculptor = m_demos_sculptor_js.default;
+const shor = m_demos_shor_js.default;
 const { aharonovBohm, doubleSlit } = m_demos_slits_js;
+const squeezing = m_demos_squeezing_js.default;
+const sternGerlach = m_demos_stern_gerlach_js.default;
+const teleportation = m_demos_teleportation_js.default;
 const tunnelling = m_demos_tunnelling_js.default;
 const zeno = m_demos_zeno_js.default;
 
 const demos = [
   tunnelling, doubleSlit, pathIntegral, aharonovBohm, carpet, blochOscillations, cat, hydrogen,
   bloch, zeno, bell, eraser, ghost, hongOuMandel, referenceFrames,
+  grover, shor, ionGate,
+  hanburyBrownTwiss, condensate, sternGerlach, squeezing, teleportation,
+  sandbox, bowling, golf, galton, sculptor, catchElectron,
 ];
 const find = (name) => demos.find((demo) => demo.name === name);
 return { demos, find };
@@ -7708,6 +13512,9 @@ const STYLE = `
 :where(.qmkit-notice) { position: absolute; inset: 0 0 auto; margin: 0; padding: 4px 8px; font: calc(14px * var(--qmkit-size, 1))/1.4 system-ui, sans-serif; }
 :where(.qmkit-buttons) { position: absolute; left: 12px; right: 12px; bottom: 12px; display: flex; flex-wrap: wrap; gap: 8px; pointer-events: none; }
 :where(.qmkit-buttons button) { pointer-events: auto; min-height: 44px; padding: 0 16px; font: 15px system-ui, sans-serif; color: inherit; background: none; border: 1px solid currentcolor; border-radius: 6px; cursor: pointer; }
+:where(.qmkit-buttons.qmkit-tools) { top: 12px; bottom: auto; }
+:where(.qmkit-buttons button[aria-pressed="true"], .qmkit-buttons button.qmkit-main) { color: var(--qmkit-paper); background: var(--qmkit-ink); }
+:where(.qmkit-buttons button:disabled) { opacity: 0.4; cursor: default; }
 :where(.qmkit-buttons button.qmkit-hold) { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 :where(.qmkit-caption) { margin: 0.5em 0 0; font: calc(14px * var(--qmkit-size, 1))/1.45 system-ui, sans-serif; }
 :where(.qmkit-picture, .qmkit-buttons, .qmkit-caption) [hidden], :where(.qmkit-notice)[hidden] { display: none; }`;
@@ -7728,7 +13535,7 @@ class Shown {
   constructor(view, element, name, { units = null, hands = true, notices = true, yaw = null, pitch = null, above = false }) {
     const picture = view.demo.pictures[name];
     if (!picture) throw new RangeError(`demo ${view.demo.name}: its pictures are ${Object.keys(view.demo.pictures).join(", ")}, not "${name}"`);
-    Object.assign(this, { view, picture, units, dirty: true, keep: {}, room: 0 });
+    Object.assign(this, { view, picture, units, dirty: true, keep: {}, room: 0, head: 0 });
     this.style = make("style", "", element, STYLE);
     this.box = make("div", "qmkit-picture", element);
     this.canvas = make("canvas", "", this.box);
@@ -7755,6 +13562,7 @@ class Shown {
     const { canvas, picture, view } = this;
     const { signal } = this.#gone;
     const on = (type, f) => canvas.addEventListener(type, f, { signal });
+    if (picture.hand) this.#hand(picture.hand, on);
     if (picture.touch) {
       const go = (e) => {
         const r = canvas.getBoundingClientRect();
@@ -7781,6 +13589,7 @@ class Shown {
     canvas.style.cursor = "grab";
     let from = null;
     on("pointerdown", (e) => {
+      if (this.busy) return; // a hand of the picture's own took it
       from = [e.clientX, e.clientY];
       canvas.setPointerCapture(e.pointerId);
       canvas.style.cursor = "grabbing";
@@ -7792,11 +13601,63 @@ class Shown {
     });
     for (const end of ["pointerup", "pointercancel"]) on(end, () => (from = null, canvas.style.cursor = "grab"));
     on("keydown", (e) => {
+      if (e.defaultPrevented) return;
       const by = { ArrowLeft: [0.1, 0], ArrowRight: [-0.1, 0], ArrowUp: [0, 0.07], ArrowDown: [0, -0.07] }[e.key];
       if (!by || e.altKey || e.ctrlKey || e.metaKey) return;
       e.preventDefault();
       this.turn(...by);
     });
+  }
+  /** What a picture lets a hand do on it: draw, throw, aim. See `hand` in pictures.js. */
+  #hand(hand, on) {
+    const { canvas, view } = this;
+    canvas.tabIndex = 0;
+    canvas.style.cursor = hand.cursor ?? "crosshair";
+    canvas.style.touchAction = hand.scroll ? "pan-y" : "none";
+    const tell = (name, what) => {
+      if (!hand[name] || !view.shown) return false;
+      const state = { ...view.shown, params: view.params, ...this.#points(), room: this.room, head: this.head, keep: this.keep, floor: (x, y) => this.#floor(x, y) };
+      const took = hand[name](what, state, view);
+      if (took !== false) this.dirty = true;
+      return took !== false;
+    };
+    const spot = (e) => {
+      const r = canvas.getBoundingClientRect();
+      const { w, h } = this.#points();
+      return { x: ((e.clientX - r.left) / r.width) * w, y: ((e.clientY - r.top) / r.height) * h, touch: e.pointerType === "touch" };
+    };
+    on("pointerdown", (e) => {
+      if (this.busy || (e.button ?? 0) > 0) return;
+      this.busy = tell("down", spot(e));
+      if (this.busy) canvas.setPointerCapture(e.pointerId);
+      this.finger = e.pointerId;
+    });
+    on("pointermove", (e) => {
+      if (this.busy ? e.pointerId === this.finger : e.pointerType !== "touch") tell(this.busy ? "move" : "over", spot(e));
+    });
+    const end = (name) => (e) => {
+      if (!this.busy || e.pointerId !== this.finger) return;
+      this.busy = false;
+      tell(name, spot(e));
+    };
+    on("pointerup", end("up"));
+    on("pointercancel", end("cancel"));
+    on("pointerleave", () => !this.busy && tell("leave", null));
+    on("blur", () => tell("leave", null));
+    let pressed = null;
+    on("keydown", (e) => {
+      if (e.altKey || e.ctrlKey || e.metaKey) return;
+      // Held down, an arrow goes on moving. Any other key does its thing once, and must not scroll the page meanwhile.
+      const again = e.repeat && !e.key.startsWith("Arrow");
+      if (again ? e.key !== pressed : !tell("key", e.key)) return;
+      pressed = e.key;
+      e.preventDefault();
+    });
+  }
+  /** The point of the floor that shows at a point of a picture with depth, or null. */
+  #floor(x, y) {
+    const { w, h } = this.#points();
+    return this.drawn.floor?.(x / w, y / h) ?? null;
   }
   turn(dx, dy) {
     if (this.table?.turn(dx, dy)) this.dirty = true;
@@ -7823,7 +13684,7 @@ class Shown {
     const { w, h } = this.#points();
     if (!w || !h) return; // nothing to see yet, so it stays due
     this.dirty = false;
-    const state = { ...view.shown, w, h, theme: view.theme, keep: this.keep, still: false, room: this.room, ratio: canvas.width / w };
+    const state = { ...view.shown, w, h, theme: view.theme, keep: this.keep, still: false, room: this.room, head: this.head, ratio: canvas.width / w };
     if (table) {
       state.home = picture.home(w / h, state);
       state.angle = table.angles(state.home);
@@ -7834,16 +13695,20 @@ class Shown {
     if (size !== this.#size) {
       this.#size = size;
       this.box.style.setProperty("--qmkit-size", size.split(" ")[0]);
+      this.box.style.setProperty("--qmkit-ink", view.theme.ink);
+      this.box.style.setProperty("--qmkit-paper", view.theme.paper);
       this.box.style.color = view.theme.ink;
       this.box.style.background = view.theme.paper;
       this.notice.style.color = view.theme.soft;
     }
+    // Words in the picture keep clear of a notice, which lies along the top.
+    const under = this.notice.hidden || !pins.length ? 0 : this.notice.offsetTop + this.notice.offsetHeight;
     pins.forEach(({ text, at: [x, y] }, i) => {
       const pin = (this.#pins[i] ??= make("span", "qmkit-pin", this.box, text));
       if (pin.textContent !== text) pin.textContent = text;
       pin.hidden = Math.min(x, y, 1 - x, 1 - y) < 0;
       pin.style.left = `${(100 * x).toFixed(2)}%`;
-      pin.style.top = `${(100 * y).toFixed(2)}%`;
+      pin.style.top = under ? `max(${(100 * y).toFixed(2)}%, ${under}px + 0.6em)` : `${(100 * y).toFixed(2)}%`;
     });
     this.#pins.splice(pins.length).forEach((pin) => pin.remove());
   }
@@ -7907,6 +13772,7 @@ class View {
     if (look.buttons) {
       buttons(this, this.main.box, this.#gone.signal);
       this.main.room = 50;
+      if (demo.modes) this.main.head = 50;
     }
     if (look.caption) {
       const p = make("p", "qmkit-caption", element);
@@ -8147,11 +14013,20 @@ class View {
 function buttons(view, box, signal) {
   const { demo } = view;
   const row = make("div", "qmkit-buttons", box);
-  const add = (text, press) => {
-    const b = make("button", "", row, text);
+  const add = (text, press, parent = row) => {
+    const b = make("button", "", parent, text);
     b.type = "button";
     if (press) b.addEventListener("click", press, { signal });
     return b;
+  };
+  let top = null;
+  const bar = () => {
+    if (!top) {
+      top = make("div", "qmkit-buttons qmkit-tools", box);
+      top.setAttribute("role", "group");
+      top.setAttribute("aria-label", demo.params[demo.modes].label);
+    }
+    return top;
   };
   const play = playButton(view, row, signal);
   const again = { label: "Start again", play: true, ...demo.again };
@@ -8170,11 +14045,19 @@ function buttons(view, box, signal) {
     above.setAttribute("aria-pressed", String(view.main.table.goal === 1));
   }
   const own = demo.buttons.map((it) => {
-    const b = add(it.label, it.act && (() => view.act(...[it.act].flat())));
+    const b = add(it.label, (it.act || it.set) && (() => {
+      if (it.set) view.set(it.set(view.params));
+      if (it.act) view.act(...[it.act].flat());
+      if (it.play) view.play();
+    }));
+    if (it.main) b.classList.add("qmkit-main");
     if (it.hold) holdButton(view, b, it, signal);
     return [b, it];
   });
+  // The setting that says what a press on the picture does, as a row of its own along the top.
+  const modes = demo.modes ? demo.params[demo.modes].options.map(([value, words]) => [add(words, () => (view.set({ [demo.modes]: value }), show()), bar()), value]) : [];
   const show = () => {
+    for (const [b, value] of modes) b.setAttribute("aria-pressed", String(view.params[demo.modes] === value));
     for (const [b, it] of own) {
       b.hidden = Boolean(it.when && !it.when(view.params));
       b.disabled = Boolean(view.shown && it.off?.(view.shown.frame, view.shown.params));
@@ -8379,9 +14262,9 @@ const follow = (view, show) => {
 };
 
 /** The title and a few sentences, one of which follows what is going on. */
-function words(view, parent) {
+function words(view, parent, { heading = "h2" } = {}) {
   const box = make("div", "words", parent);
-  make("h2", "", box, view.demo.title);
+  make(heading, "", box, view.demo.title);
   for (const text of view.demo.words) {
     const p = make("p", "", box, text === STORY ? "" : text);
     if (text === STORY) follow(view, () => put(p, view.caption));
@@ -8515,10 +14398,10 @@ function numbers(view, parent) {
   return box;
 }
 
-/** All three side by side. */
-function panel(view, parent) {
+/** All three side by side. `heading` is the element of the title, "h2" unless told otherwise. */
+function panel(view, parent, options) {
   const box = make("div", "panel", parent);
-  words(view, box);
+  words(view, box, options);
   controls(view, box);
   numbers(view, box);
   return box;
