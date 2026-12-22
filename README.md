@@ -14,7 +14,15 @@ compared:
 | `rust/qmkit-core/` | Rust track core |
 | `rust/qmkit-wasm/` | the core compiled to WebAssembly, with its loader `js/qmkit_wasm.js` |
 | `rust/qmkit-py/` | the core as the Python module `qmkit_rs`, built with maturin |
+| `demos/` | a gallery that runs on `js/qmkit.js`: 2D tunnelling, a double slit, a quantum carpet |
 | `tests/` | one Python suite and one JS suite, each run against both of its implementations |
+
+## Demos
+
+`python3 -m http.server` from the root of the repository, then open `/demos/`. There is no build step;
+`tools/build_gallery.sh OUT` copies the page and `qmkit.js` into one folder for a static host. The page loads one font
+from Google Fonts and works without it. `demos/sim.js` holds the physics and nothing else, and
+`tests/js/demos.test.mjs` checks it against closed forms.
 
 ## Checks
 

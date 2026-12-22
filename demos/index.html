@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>QMKit demos</title>
+<meta name="description" content="Three wavefunctions solved live in the browser with QMKit: tunnelling through a wall in 2D, a double slit built up one detection at a time, and a quantum carpet with its revivals.">
+<meta name="theme-color" content="#000000">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=STIX+Two+Text:ital,wght@0,400;0,500;1,400&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="top">
+  <h1>QMKit demos</h1>
+  <p>Three wavefunctions, solved in your browser while you watch. <canvas id="wheel" width="72" height="72" role="img" aria-label="Colour wheel: hue runs once round as the phase goes from 0 to 2π"></canvas> Colour is the phase of ψ, and brightness is its size.</p>
+  <nav aria-label="Demos">
+    <a href="#tunnelling">Tunnelling</a>
+    <a href="#double-slit">Double slit</a>
+    <a href="#carpet">Quantum carpet</a>
+  </nav>
+</header>
+
+<main>
+<section id="tunnelling" class="demo">
+  <div class="stage">
+    <canvas id="t-view" tabindex="0" role="img" aria-label="A wavepacket meets a wall. Its height is the size of ψ and its colour the phase. Arrow keys turn the view."></canvas>
+    <p class="notice" id="t-notice" hidden></p>
+    <div class="buttons">
+      <button type="button" id="t-play">Pause</button>
+      <button type="button" id="t-again">Start again</button>
+      <button type="button" id="t-above" aria-pressed="false">From above</button>
+    </div>
+  </div>
+  <div class="panel">
+    <div class="words">
+      <h2>Tunnelling</h2>
+      <p id="t-story">The packet has less energy than the wall is high, so a classical particle would always bounce. Part of the wave gets through anyway.</p>
+      <p>In front of the wall, the incoming and reflected waves overlap and stand in ridges half a wavelength apart.</p>
+    </div>
+    <form class="controls" id="t-form">
+      <fieldset class="choice">
+        <legend>Obstacle</legend>
+        <label><input type="radio" name="t-shape" value="wall" checked><span>Wall</span></label>
+        <label><input type="radio" name="t-shape" value="double"><span>Two walls</span></label>
+        <label><input type="radio" name="t-shape" value="pillar"><span>Pillar</span></label>
+      </fieldset>
+      <label class="slide">Packet energy <output id="t-energy-o"></output><input type="range" id="t-energy" min="1.5" max="9" step="0.1" value="4.5"></label>
+      <label class="slide">Wall height <output id="t-height-o"></output><input type="range" id="t-height" min="0" max="16" step="0.25" value="6"></label>
+      <label class="slide"><span id="t-size-name">Wall thickness</span> <output id="t-size-o"></output><input type="range" id="t-size" min="0.2" max="3" step="0.05" value="0.5"></label>
+      <label class="slide">Angle <output id="t-angle-o"></output><input type="range" id="t-angle" min="0" max="40" step="1" value="0"></label>
+    </form>
+    <div class="numbers">
+      <div class="figure"><b id="t-beyond">0.0%</b> <span id="t-beyond-name">through the wall</span></div>
+      <div class="bar" aria-hidden="true"><i id="t-bar"></i><u id="t-mark"></u></div>
+      <dl>
+        <div id="t-expected-row"><dt>Closed form for this packet</dt><dd id="t-expected"></dd></div>
+        <div><dt>Still inside</dt><dd id="t-inside">0.0%</dd></div>
+        <div><dt>In front</dt><dd id="t-before">100.0%</dd></div>
+      </dl>
+    </div>
+  </div>
+</section>
+
+<section id="double-slit" class="demo">
+  <div class="stage">
+    <canvas id="s-view" tabindex="0" role="img" aria-label="A wavepacket passes two slits and reaches an upright screen, where detections build up as dots. Arrow keys turn the view."></canvas>
+    <p class="notice" id="s-notice" hidden></p>
+    <div class="buttons">
+      <button type="button" id="s-play">Pause</button>
+      <button type="button" id="s-again">Clear the screen</button>
+      <button type="button" id="s-above" aria-pressed="false">From above</button>
+    </div>
+  </div>
+  <div class="panel">
+    <div class="words">
+      <h2>Double slit</h2>
+      <p>Every dot is one particle, found at a random place with probability |ψ|². No dot shows a pattern. The fringes only appear as the dots pile up.</p>
+      <p>Close one slit and the dark bands fill in.</p>
+    </div>
+    <form class="controls" id="s-form">
+      <fieldset class="choice">
+        <legend>Slits open</legend>
+        <label><input type="radio" name="s-open" value="both" checked><span>Both</span></label>
+        <label><input type="radio" name="s-open" value="upper"><span>Far one</span></label>
+        <label><input type="radio" name="s-open" value="lower"><span>Near one</span></label>
+      </fieldset>
+      <fieldset class="choice">
+        <legend>Particles fired each pass</legend>
+        <label><input type="radio" name="s-rate" value="10"><span>10</span></label>
+        <label><input type="radio" name="s-rate" value="100"><span>100</span></label>
+        <label><input type="radio" name="s-rate" value="1000" checked><span>1,000</span></label>
+        <label><input type="radio" name="s-rate" value="10000"><span>10,000</span></label>
+      </fieldset>
+      <label class="slide">Slit separation <output id="s-separation-o"></output><input type="range" id="s-separation" min="3" max="10" step="0.25" value="6"></label>
+      <label class="slide">Slit width <output id="s-width-o"></output><input type="range" id="s-width" min="0.5" max="2.5" step="0.1" value="1.2"></label>
+      <label class="slide">Wavelength <output id="s-wave-o"></output><input type="range" id="s-wave" min="1.1" max="2.4" step="0.05" value="1.25"></label>
+    </form>
+    <div class="numbers">
+      <div class="figure"><b id="s-hits">0</b> <span>dots from <span id="s-fired">0</span> fired</span></div>
+      <canvas id="s-chart" class="chart" role="img" aria-label="Dots counted along the screen, with the computed probability as a line"></canvas>
+      <p class="key">Bars count dots along the screen. The line is the probability they are drawn from<span id="s-line-note">, still arriving</span>.</p>
+      <dl><div><dt>Fringe spacing, λD/d</dt><dd id="s-fringe"></dd></div></dl>
+    </div>
+  </div>
+</section>
+
+<section id="carpet" class="demo">
+  <div class="stage weave" id="c-stage">
+    <canvas id="c-now" role="img" aria-label="The probability density across the box at the chosen time"></canvas>
+    <div class="cloth">
+      <canvas id="c-view" role="img" aria-label="Space and time map of the wavefunction in a box"></canvas>
+      <i id="c-line"></i>
+      <p class="notice" id="c-notice" hidden></p>
+    </div>
+    <ol class="ticks" id="c-ticks" aria-hidden="true"></ol>
+  </div>
+  <div class="panel">
+    <div class="words">
+      <h2>Quantum carpet</h2>
+      <p>A particle is released inside a box with hard walls. One axis is position and the other is time, so the whole history lies flat. The packet spreads, breaks into smaller copies of itself, and comes back whole.</p>
+      <p>Energies in a box go as n², so every phase realigns after one revival period T. Halfway there, the packet stands mirrored on the other side.</p>
+    </div>
+    <form class="controls" id="c-form">
+      <fieldset class="choice">
+        <legend>Start as</legend>
+        <label><input type="radio" name="c-start" value="packet" checked><span>A packet</span></label>
+        <label><input type="radio" name="c-start" value="flat"><span>A flat wave</span></label>
+      </fieldset>
+      <fieldset class="choice">
+        <legend>Show</legend>
+        <label><input type="radio" name="c-window" value="1" checked><span>All of T</span></label>
+        <label><input type="radio" name="c-window" value="0.5"><span>Half</span></label>
+        <label><input type="radio" name="c-window" value="0.125"><span>An eighth</span></label>
+      </fieldset>
+      <fieldset class="choice">
+        <legend>Colour by</legend>
+        <label><input type="radio" name="c-colour" value="phase" checked><span>Phase</span></label>
+        <label><input type="radio" name="c-colour" value="density"><span>Density only</span></label>
+      </fieldset>
+      <label class="slide">Starting place <output id="c-place-o"></output><input type="range" id="c-place" min="0.15" max="0.85" step="0.01" value="0.3"></label>
+      <label class="slide">Packet width <output id="c-width-o"></output><input type="range" id="c-width" min="0.015" max="0.1" step="0.005" value="0.025"></label>
+      <label class="slide">Push <output id="c-push-o"></output><input type="range" id="c-push" min="0" max="20" step="1" value="0"></label>
+    </form>
+    <div class="numbers">
+      <div class="figure"><b id="c-back">100%</b> <span>overlap with the start</span></div>
+      <label class="slide">Time <output id="c-time-o"></output><input type="range" id="c-time" min="0" max="1" step="0.0005" value="0"></label>
+      <div class="buttons inline"><button type="button" id="c-play">Pause</button></div>
+      <dl><div><dt>Energy levels in the sum</dt><dd id="c-levels"></dd></div></dl>
+    </div>
+  </div>
+</section>
+
+<section class="notes" id="notes">
+  <h2>What is computed, and what is drawn</h2>
+  <div class="columns">
+    <div>
+      <h3>Units</h3>
+      <p>ħ and the particle's mass are 1. For an electron with lengths in nanometres, one unit of energy is <span id="n-energy"></span> eV and one unit of time is <span id="n-time"></span> fs.</p>
+      <h3>Height and brightness</h3>
+      <p>In the two 3D demos both follow |ψ|, not |ψ|², so that faint waves stay visible. Glass walls are drawn taller for a higher potential, but on their own scale. Floor lines are 10 units apart.</p>
+    </div>
+    <div>
+      <h3>Tunnelling and double slit</h3>
+      <p>Both solve the time-dependent Schrödinger equation in two dimensions, by split-step Fourier evolution on about 65,000 points. Waves that reach the edge are absorbed and still counted.</p>
+      <p>The closed-form figure averages the exact transmission of a straight wall over the packet's spread of momentum. The simulation agrees to about half a percentage point.</p>
+    </div>
+    <div>
+      <h3>Detections</h3>
+      <p>The screen is an absorbing layer. Each dot's position along it is drawn at random from the probability absorbed there. Its height on the screen means nothing and only keeps dots from overlapping, because the simulation has no third dimension. Most particles hit the wall and leave no dot.</p>
+      <h3>Carpet</h3>
+      <p>This one is a sum of exact energy states, up to 100 of them, with the average energy's phase taken out. A flat start would need infinitely many, so its sharpest edges are rounded.</p>
+    </div>
+  </div>
+</section>
+</main>
+
+<script type="module" src="main.js"></script>
+</body>
+</html>
