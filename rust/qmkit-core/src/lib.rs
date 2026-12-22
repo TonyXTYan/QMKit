@@ -1,7 +1,8 @@
 //! QMKit, Rust track: units, 1D grids and measure-aware transforms, the 1D teaching toolkit, 2D
 //! evolution, and the physics behind the demo gallery (phase space, hydrogen, a driven qubit, a Bell test, a
-//! quantum eraser, ghost imaging, paths, two-photon interference, quantum reference frames, a tilted lattice, the
-//! quantum Zeno effect, correlated atoms, large spins, a condensate and teleportation).
+//! quantum eraser, ghost imaging, paths, two-photon interference, quantum reference frames, a tilted lattice,
+//! Grover's search, Shor's algorithm, a trapped-ion gate, the quantum Zeno effect, correlated atoms, large spins,
+//! a condensate and teleportation).
 //!
 //! The API is specified in `spec/api.md` and the conventions in `spec/conventions.md`; this crate follows them
 //! name for name, in `snake_case`. The WebAssembly binding (`qmkit-wasm`) and the Python binding (`qmkit-py`,
@@ -20,15 +21,18 @@ pub mod frames;
 pub mod ghost;
 pub mod grid;
 pub mod grid2d;
+pub mod grover;
 pub mod hbt;
 pub mod hom;
 pub mod hydrogen;
+pub mod ions;
 pub mod lattice;
 pub mod packets;
 pub mod paths;
 pub mod phase_space;
 pub mod qubit;
 pub mod scatter;
+pub mod shor;
 pub mod solve1d;
 pub mod spin;
 pub mod superpose;
@@ -72,6 +76,20 @@ pub(crate) fn positive(pairs: &[(&str, f64)]) -> Result<()> {
 pub(crate) fn positive_int(name: &str, v: i64) -> Result<()> {
     if v < 1 {
         return invalid(format!("{name} must be a positive integer, got {v}"));
+    }
+    Ok(())
+}
+
+pub(crate) fn count_of(name: &str, v: i64, least: i64, most: i64) -> Result<()> {
+    if v < least || v > most {
+        let to = if most == i64::MAX {
+            String::new()
+        } else {
+            format!(" to {most}")
+        };
+        return invalid(format!(
+            "{name} must be a whole number from {least}{to}, got {v}"
+        ));
     }
     Ok(())
 }

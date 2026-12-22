@@ -13,8 +13,8 @@ from . import _qmkit_rs
 
 __version__ = _qmkit_rs.__version__
 __all__ = ["Grid", "Grid2D", "Hydrogen", "Superposition", "bell", "condensate", "eraser", "evolve1d", "evolve2d", "fourier", "frames", "ghost",
-           "hbt", "hom", "hydrogen", "lattice", "packets", "paths", "phase_space", "qubit", "scatter", "solve1d", "spin", "superpose",
-           "teleport", "units", "wells", "zeno"]
+           "grover", "hbt", "hom", "hydrogen", "ions", "lattice", "packets", "paths", "phase_space", "qubit", "scatter", "shor", "solve1d",
+           "spin", "superpose", "teleport", "units", "wells", "zeno"]
 
 _OP = dict(grid_axes=1, to_k=2, from_k=3, norm=4, normalize=5, overlap=6, moments=7, moments_k=8, integrate=9,
            units=10, coverage=11, infinite=20, finite=21, harmonic=22, barrier=30, well=31, step=32, piecewise=33, gaussian=40, box=50,
@@ -22,7 +22,7 @@ _OP = dict(grid_axes=1, to_k=2, from_k=3, norm=4, normalize=5, overlap=6, moment
            split_step_2d=90, mask_2d=91, norm_2d=92, overlap_2d=93, marginals_2d=94, moments_2d=95, product_2d=96, flux_tube=97,
            wigner=100, cat=101, hydrogen=110, qubit=120, bell=130, eraser=140, ghost=150,
            paths=160, hom=170, frames=180, lattice=190, zeno=200,
-           hbt=300, spin=310, condensate=320, teleport=330)
+           grover=300, shor=310, ions=320, hbt=330, spin=340, condensate=350, teleport=360)
 
 
 def _flat(parts, out):
@@ -1021,6 +1021,122 @@ class _Lattice:
 
 
 lattice = _Lattice()
+
+
+# --- Grover's search ----------------------------------------------------------------------------------------------------
+class Search:
+    def __init__(self, items, marked=1):
+        self._p = [items, marked]
+        angle, best = _call("grover", self._p, 0)
+        self.items, self.marked, self.angle, self.best = int(items), int(marked), float(angle), int(best)
+
+    def amplitudes(self, steps):
+        marked, rest = _halves(_call("grover", self._p, 1, steps))
+        return {"marked": complex(marked), "rest": complex(rest)}
+
+    def success(self, steps):
+        return _one("grover", self._p, 2, steps)
+
+    def classical(self, looks):
+        return _one("grover", self._p, 3, looks)
+
+
+class _Grover:
+    Search = Search
+    search = Search
+
+
+grover = _Grover()
+
+
+# --- Shor's algorithm ----------------------------------------------------------------------------------------------------
+class Register:
+    def __init__(self, period, qubits):
+        self._p = [period, qubits]
+        _call("shor", 7, self._p, 0)
+        self.period, self.qubits, self.size = int(period), int(qubits), 2 ** int(qubits)
+
+    def teeth(self, offset=0):
+        return int(_one("shor", 7, self._p, offset))
+
+    def amplitude(self, reading, offset=0, teeth=None):
+        return complex(*_call("shor", 8, self._p, reading, offset, 0 if teeth is None else _positive_int("teeth", teeth)))
+
+    def probability(self, reading):
+        return _one("shor", 9, self._p, reading)
+
+    def probabilities(self):
+        return _call("shor", 10, self._p)
+
+
+class _Shor:
+    Register = Register
+    register = Register
+
+    @staticmethod
+    def power(base, exponent, modulus):
+        return int(_one("shor", 0, base, exponent, modulus))
+
+    @staticmethod
+    def order(base, modulus):
+        return int(_one("shor", 1, base, modulus))
+
+    @staticmethod
+    def qubits(modulus):
+        return int(_one("shor", 2, modulus))
+
+    @staticmethod
+    def convergents(reading, qubits, modulus):
+        return [(int(p), int(q)) for p, q in _call("shor", 3, reading, qubits, modulus).reshape(-1, 2)]
+
+    @staticmethod
+    def period(reading, qubits, base, modulus):
+        return int(_one("shor", 4, reading, qubits, base, modulus))
+
+    @staticmethod
+    def factors(base, period, modulus):
+        return [int(v) for v in _call("shor", 5, base, period, modulus)]
+
+    def chance(self, base, modulus, qubits=None):
+        return _one("shor", 6, base, modulus, self.qubits(modulus) if qubits is None else qubits)
+
+
+shor = _Shor()
+
+
+# --- two trapped ions ----------------------------------------------------------------------------------------------------
+class Gate:
+    def __init__(self, coupling, detuning, nbar=0.0, heating=0.0):
+        self.coupling, self.detuning, self.nbar, self.heating = float(coupling), float(detuning), float(nbar), float(heating)
+        self._p = [self.coupling, self.detuning, self.nbar, self.heating]
+        self.radius, self.loop_time = (float(v) for v in _call("ions", 1, self._p))
+
+    def displacement(self, t):
+        return _complex_or_array(t, _call("ions", 2, self._p, t))
+
+    def phase(self, t):
+        return _real_or_array(t, _call("ions", 3, self._p, t))
+
+    def blur(self, t):
+        return _real_or_array(t, _call("ions", 4, self._p, t))
+
+    def populations(self, t):
+        return dict(zip(("both0", "odd", "both1"), (float(v) for v in _call("ions", 5, self._p, t))))
+
+    def fidelity(self, t):
+        return _one("ions", 6, self._p, t)
+
+
+class _Ions:
+    Gate = Gate
+    gate = Gate
+
+    @staticmethod
+    def design(coupling, loops=1):
+        return dict(zip(("detuning", "time"), (float(v) for v in _call("ions", 0, coupling, loops))))
+
+
+ions = _Ions()
 
 
 # --- the quantum Zeno effect -------------------------------------------------------------------------------------------

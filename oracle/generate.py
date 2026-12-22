@@ -8,14 +8,16 @@ Gaussian packet by integrating its Fourier components, piecewise scattering by m
 cat states by a Kraus sum in the number basis, the qubit by matrix exponentials, the eraser by projecting its
 two-particle state, ghost imaging by Fourier sums of the two-particle wavefunction or field correlation, the free propagator by
 its momentum integral, two-photon interference by sums over both frequencies, frame changes by relabelling basis states, lattice
-bands by carrying the wave across one period, and decay into a band by the matrix exponential of the level and one damped mode, correlated atoms by a Fourier integral over their source,
-large spins by exponentials of their matrices, the condensate by integrals along the line of sight, and teleportation by projecting
-three qubits.
+bands by carrying the wave across one period, Grover's search by matrices on the whole register, the register of Shor's algorithm gate
+by gate and its fractions by best approximation, the trapped-ion gate by exponentials in the number basis of the motion, decay into a band by
+the matrix exponential of the level and one damped mode, correlated atoms by a Fourier integral over their source, large spins by exponentials of
+their matrices, the condensate by integrals along the line of sight, and teleportation by projecting three qubits.
 Each row is `id,func,params,expected,rtol,atol`; `params` is JSON. A test passes when
 `|got − expected| ≤ atol + rtol·|expected|`.
 """
 
 import csv
+import itertools
 import json
 import pathlib
 
@@ -570,6 +572,107 @@ for rate, width, detuning, t, n in [(1.0, 5.0, 0.0, 0.8, 1), (1.0, 0.4, 0.0, 6.0
     M = mp.matrix([[0, -1j * g], [-1j * g, -mp.mpc(width, -detuning)]])     # the level, and the damped mode that stands for a Lorentz-shaped band
     step = mp.expm(M * mp.mpf(t) / n)
     add("zeno.watched", {"rate": rate, "width": width, "detuning": detuning, "t": t, "n": n}, abs(step[0, 0]) ** (2 * n), 1e-10, 1e-14)
+
+# --- Grover: the oracle and the reflection as matrices on every place, both cut short by a fraction of a step ------------------------------------
+for items, places, steps in [(8, [5], 2), (16, [3], 3), (16, [0, 7, 9], 1), (8, [2], 1.3), (6, [1, 4], 2.85), (4, [2], 1)]:
+    even = mp.matrix([1 / mp.sqrt(items)] * items)
+    away = mp.eye(items) - even * even.T
+    psi = even
+    for k in range(int(mp.ceil(steps))):
+        part = min(mp.mpf(steps) - k, 1)
+        turn = 2 * pi * min(part, mp.mpf(1) / 2)
+        for i in places:
+            psi[i] *= mp.expj(turn)
+        if part > mp.mpf(1) / 2:
+            psi = mp.expm(-2j * pi * (part - mp.mpf(1) / 2) * away) * psi
+    p = {"items": items, "marked": len(places), "steps": steps}
+    other = next(i for i in range(items) if i not in places)
+    add("grover.success", p, mp.fsum(abs(psi[i]) ** 2 for i in places), 1e-12, 1e-14)
+    for name, v in (("marked", psi[places[0]]), ("rest", psi[other])):
+        add(f"grover.{name}_re", p, mp.re(v), 1e-12, 1e-14)
+        add(f"grover.{name}_im", p, mp.im(v), 1e-12, 1e-14)
+for items, marked, looks in [(10, 1, 4), (12, 3, 5), (6, 4, 3)]:
+    drawn = list(itertools.combinations(range(items), looks))
+    add("grover.classical", {"items": items, "marked": marked, "looks": looks}, mp.mpf(sum(min(d) < marked for d in drawn)) / len(drawn), 1e-12)
+
+
+# --- Shor: the Fourier transform by its own gates, and the period by trying every denominator ----------------------------------------------------
+mp.mp.dps = 20
+
+
+def transform(psi, t):
+    """Hadamards and controlled phases, the highest qubit first, and the order of the qubits turned round at the end."""
+    psi = list(psi)
+    for q in reversed(range(t)):
+        bit = 1 << q
+        for i in range(1 << t):
+            if not i & bit:
+                a, b = psi[i], psi[i | bit]
+                psi[i], psi[i | bit] = (a + b) / mp.sqrt(2), (a - b) / mp.sqrt(2)
+        for low in range(q):
+            turn = mp.expj(pi / (1 << (q - low)))
+            for i in range(1 << t):
+                if i & bit and i & (1 << low):
+                    psi[i] *= turn
+    return [psi[int(format(c, f"0{t}b")[::-1], 2)] for c in range(1 << t)]
+
+
+for a, N, t, readings in [(7, 15, 8, (0, 64, 3)), (2, 21, 9, (85, 427, 84, 300)), (4, 21, 5, (11, 21, 1))]:
+    size, beside = 1 << t, {}
+    for x in range(size):
+        beside.setdefault(a**x % N, []).append(x)
+    chances, seen = [mp.mpf(0)] * size, {}
+    for i, (value, xs) in enumerate(beside.items()):
+        for n in (len(xs), 3) if i in (1, 2) else (len(xs),):
+            seen[value, n] = transform([1 / mp.sqrt(n) if x in xs[:n] else mp.mpf(0) for x in range(size)], t)
+        for c, v in enumerate(seen[value, len(xs)]):
+            chances[c] += mp.mpf(len(xs)) / size * abs(v) ** 2
+    r = len(beside)
+    for c in readings:
+        add("shor.probability", {"period": r, "qubits": t, "reading": c}, chances[c], 1e-11, 1e-15)
+        for value, xs in list(beside.items())[1:3]:
+            for n in (len(xs), 3):
+                p = {"period": r, "qubits": t, "reading": c, "offset": xs[0], "teeth": n}
+                add("shor.amplitude_re", p, mp.re(seen[value, n][c]), 1e-11, 1e-14)
+                add("shor.amplitude_im", p, mp.im(seen[value, n][c]), 1e-11, 1e-14)
+    good = mp.mpf(0)
+    for c in range(size):
+        # Denominators of convergents are those that come nearer to a whole number of turns than every smaller one does.
+        nearest, found = size, 0
+        for q in range(1, N):
+            off = min(q * c % size, -q * c % size)
+            if off < nearest:
+                nearest = off
+                if a**q % N == 1:
+                    found = q
+                    break
+        if found and any((a ** (found // 2) + s) % f == 0 and N % f == 0 for s in (1, -1) for f in range(2, N) if (a ** (found // 2) + s) % N) and found % 2 == 0:
+            good += chances[c]
+    add("shor.chance", {"base": a, "modulus": N, "qubits": t}, good, 1e-11, 1e-15)
+
+# --- the trapped-ion gate: each J pushes the mode, whose number states are followed one by one ------------------------------------------------------
+mp.mp.dps = 25
+LEVELS = 34
+for g, delta, nbar, t in [(0.5, 1.0, 0.0, 6.283185307179586), (0.5, 1.0, 0.0, 2.2), (0.4, 1.3, 0.35, 3.1), (0.3, -0.7, 0.2, 5.0)]:
+    ladder = mp.zeros(LEVELS)
+    for n in range(1, LEVELS):
+        ladder[n - 1, n] = mp.sqrt(n)
+    number = mp.diag(range(LEVELS))
+    # In the frame that turns with δ the push stands still: U = e^{iδnt} e^{−it(g·m·(a + a†) + δn)}.
+    back = mp.diag([mp.expj(mp.mpf(delta) * n * t) for n in range(LEVELS)])
+    U = {m: back * mp.expm(-1j * mp.mpf(t) * (m * mp.mpf(g) * (ladder + ladder.T) + mp.mpf(delta) * number)) for m in (1, 0, -1)}
+    weight = [(mp.mpf(nbar) / (nbar + 1)) ** n / (nbar + 1) for n in range(12)]
+    # The two ions along x: ++, +−, −+, −−, all with amplitude ½ at the start.
+    J = (1, 0, 0, -1)
+    rho = [[mp.fsum(w * U[a][k, n] * mp.conj(U[b][k, n]) for n, w in enumerate(weight) for k in range(LEVELS)) / 4 for b in J] for a in J]
+    ket = {"both0": [1, 1, 1, 1], "both1": [1, -1, -1, 1]}
+    chance = {name: mp.re(mp.fsum(v[i] * v[j] * rho[i][j] for i in range(4) for j in range(4))) / 4 for name, v in ket.items()}
+    goal = [(x + mp.sign(delta) * 1j * y) / (2 * mp.sqrt(2)) for x, y in zip(ket["both0"], ket["both1"])]
+    p = {"coupling": g, "detuning": delta, "nbar": nbar, "t": t}
+    for name, v in chance.items():
+        add(f"ions.{name}", p, v, 1e-6, 1e-7)
+    add("ions.fidelity", p, mp.re(mp.fsum(mp.conj(goal[i]) * goal[j] * rho[i][j] for i in range(4) for j in range(4))), 1e-6, 1e-7)
+mp.mp.dps = 40
 
 # --- atoms together or apart: the correlation as a Fourier integral over the source, smeared by a second integral ---------------------------------
 for statistics, size, t, m, hb, distance, blur, axes in [("bosons", 1.0, 1.0, 1.0, 1.0, 0.6, 0.0, 1), ("fermions", 0.7, 2.0, 1.3, 0.9, 1.1, 0.0, 2),

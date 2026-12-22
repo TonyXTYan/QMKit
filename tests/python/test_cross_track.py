@@ -163,6 +163,23 @@ def test_paths_hom_frames_lattice_and_zeno(pair):
         close(a, b, rtol=1e-10, atol=1e-11)
 
 
+def test_grover_shor_and_ions(pair):
+    t = np.linspace(0, 9, 31)
+    out = []
+    for qm in pair:
+        s, r, g = qm.grover.search(1024, 3), qm.shor.register(12, 14), qm.ions.gate(0.3, -0.7, 2.0, 0.01)
+        out.append([
+            [s.angle, s.best, s.success(7.8), s.classical(100)], [v for k in (0, 2.3, 9.7) for v in s.amplitudes(k).values()],
+            [r.size, r.teeth(), r.teeth(11), r.probability(1366)], r.probabilities(), [r.amplitude(1365, 5), r.amplitude(77, 5, 9)],
+            [qm.shor.order(b, 91) for b in (2, 3, 5)], [qm.shor.qubits(91), qm.shor.power(5, 1000, 91)], qm.shor.convergents(6827, 14, 91),
+            [qm.shor.period(c, 14, 2, 91) for c in (6827, 0, 8192)], qm.shor.factors(2, 12, 91), qm.shor.factors(3, 0, 91), qm.shor.chance(7, 15),
+            g.displacement(t), g.displacement(2.0), g.phase(t), g.blur(t), g.blur(2.0), list(g.populations(3.0).values()), g.fidelity(4.0), g.radius, g.loop_time,
+            list(qm.ions.design(0.2, 3).values()),
+        ])
+    for a, b in zip(*out):
+        close(a, b, rtol=1e-11, atol=1e-12)
+
+
 def test_hbt_spin_condensate_and_teleport(pair):
     d, z = np.linspace(-3, 3, 25), np.linspace(0, 1, 41)
     out = []

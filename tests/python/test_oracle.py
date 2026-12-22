@@ -131,6 +131,24 @@ def evaluate(qm, func, p):
             return qm.frames.purity(v) if func.endswith("purity") else v[tuple(p["at"])].real
         case "lattice.energy":
             return qm.lattice.optical(p["depth"], p["d"], p["m"], p["hbar"]).energy(p["k"], p["band"])
+        case "grover.success" | "grover.marked_re" | "grover.marked_im" | "grover.rest_re" | "grover.rest_im":
+            s = qm.grover.search(p["items"], p["marked"])
+            if func == "grover.success":
+                return s.success(p["steps"])
+            v = s.amplitudes(p["steps"])[func[7:-3]]
+            return v.real if func.endswith("re") else v.imag
+        case "grover.classical":
+            return qm.grover.search(p["items"], p["marked"]).classical(p["looks"])
+        case "shor.probability":
+            return qm.shor.register(p["period"], p["qubits"]).probability(p["reading"])
+        case "shor.amplitude_re" | "shor.amplitude_im":
+            v = qm.shor.register(p["period"], p["qubits"]).amplitude(p["reading"], p["offset"], p["teeth"])
+            return v.real if func.endswith("re") else v.imag
+        case "shor.chance":
+            return qm.shor.chance(p["base"], p["modulus"], p["qubits"])
+        case "ions.both0" | "ions.both1" | "ions.fidelity":
+            g = qm.ions.gate(p["coupling"], p["detuning"], p["nbar"])
+            return g.fidelity(p["t"]) if func == "ions.fidelity" else g.populations(p["t"])[func[5:]]
         case "zeno.driven" | "zeno.population":
             return getattr(qm.zeno, func[5:])(p["n"], p["angle"])
         case "zeno.watched":
@@ -167,5 +185,5 @@ def test_every_function_is_covered():
     assert {r["func"].split(".")[0] for r in ROWS} >= {"infinite", "finite", "barrier", "well", "step", "piecewise",
                                                         "gaussian", "box", "superpose", "units", "cat",
                                                         "hydrogen", "qubit", "bell", "eraser", "ghost", "paths",
-                                                        "hom", "frames", "lattice", "zeno", "hbt", "spin", "condensate", "teleport"}
+                                                        "hom", "frames", "lattice", "grover", "shor", "ions", "zeno", "hbt", "spin", "condensate", "teleport"}
     assert not math.isnan(len(ROWS))
