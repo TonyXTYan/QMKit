@@ -6,7 +6,7 @@ import { Recorder, SANS, SERIF, pixels } from "./draw.js";
 import { PlainSurface } from "./plain.js";
 import { softCloud, softSurface } from "./soft.js";
 import { Surface, camera, fit, looks, project } from "./surface.js";
-import { Cloud } from "./volume.js";
+import { Cloud, Fog } from "./volume.js";
 
 /*
  * What all of them may say about themselves:
@@ -192,11 +192,15 @@ function letter(c, pins, { w, h, theme }) {
   for (const { text, at: [x, y] } of pins) if (Math.min(x, y, 1 - x, 1 - y) >= 0) c.fillText(text, x * w, y * h);
 }
 
-/** A hydrogen state as a glowing cloud, from the tables of an Atom: `scene(state)` gives { atom, beat }, and `slice(state, n)` a plane of it. */
+/**
+ * A glowing cloud in three dimensions. `scene(state)` gives { atom, beat } for hydrogen states from the tables of an Atom, or, with
+ * `block: true` among the rest, { block, n } for any ψ as a block of values (see Fog in volume.js). `slice(c, state, size)` draws a
+ * plane of it where there is no WebGL 2. `cut` hides what is thinner than that, and `gain` is how fast the rest becomes solid.
+ */
 export const cloud = (scene, slice, more) => ({
   high: 1.45, low: -1.45, dense: 1.25, ...more, // every pixel is a walk through the atom, so it is drawn a little coarser
   live(element, again) {
-    const g = graphics(element, { gpu: (gl) => new Cloud(gl), plain: (c) => c, again });
+    const g = graphics(element, { gpu: (gl) => (more.block ? new Fog(gl) : new Cloud(gl)), plain: (c) => c, again });
     let [on, atom] = [];
     return {
       get flat() { return g.flat; },
@@ -214,12 +218,14 @@ export const cloud = (scene, slice, more) => ({
           return slice(c, { ...state, look }, [width, height]);
         }
         if (on !== g.made) [on, atom] = [g.made];
-        if (atom !== s.atom.radial) {
+        if (s.block) {
+          if (atom !== s.block) g.made.setBlock((atom = s.block), s.n);
+        } else if (atom !== s.atom.radial) {
           atom = s.atom.radial;
           g.made.setAtom(s.atom);
         }
         const { yaw, pitch } = state.angle;
-        g.made.draw({ width, height, yaw, pitch, beat: s.beat, look });
+        g.made.draw({ width, height, yaw, pitch, beat: s.beat, gain: s.gain, cut: s.cut, look });
         return pinned(s.pins, across(state));
       },
       destroy: g.destroy,

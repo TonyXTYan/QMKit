@@ -188,20 +188,15 @@ function spread(rgb, out) {
   }
 }
 
-/** What Cloud.draw draws, into the RGBA bytes `out`. */
-export function softCloud(out, { width, height, atom, yaw, pitch, beat, gain = GAIN, look = looks.dark }) {
-  const back = [Math.sin(yaw) * Math.cos(pitch), -Math.cos(yaw) * Math.cos(pitch), Math.sin(pitch)];
-  const right = [Math.cos(yaw), Math.sin(yaw), 0];
-  const up = [-Math.sin(yaw) * Math.sin(pitch), Math.cos(yaw) * Math.sin(pitch), Math.cos(pitch)];
-  const { distance, lens } = Cloud.frame(width / height);
-  const eye = back.map((v) => v * distance);
+/** ψ of one or two hydrogen states, from the tables of an Atom. */
+function fromTables(atom, beat) {
   const [m1, m2] = [atom.states[0][2], atom.states[1]?.[2] ?? 0];
   const [c, s] = [Math.cos(beat), Math.sin(beat)];
   const table = (t, u) => {
     const i = Math.min(Math.floor(u), t.length / 2 - 2);
     return [mix(t[2 * i], t[2 * i + 2], u - i), mix(t[2 * i + 1], t[2 * i + 3], u - i)];
   };
-  const psi = (x, y, z) => {
+  return (x, y, z) => {
     const r = Math.min(Math.hypot(x, y, z), 1);
     const R = table(atom.radial, r * 1023);
     const T = table(atom.polar, (0.5 + (0.5 * z) / Math.max(r, 1e-6)) * 511);
@@ -210,6 +205,30 @@ export function softCloud(out, { width, height, atom, yaw, pitch, beat, gain = G
     const [cu, su] = [Math.cos(m2 * phi), Math.sin(m2 * phi)];
     return [a * Math.cos(m1 * phi) + b * (c * cu - s * su), a * Math.sin(m1 * phi) + b * (c * su + s * cu)];
   };
+}
+/** ψ out of a Fog's block, between its values as a graphics card reads them. */
+function fromBlock(block, n) {
+  const place = (v) => (0.5 + 0.5 * Math.sign(v) * Math.cbrt(v * v)) * (n - 1);
+  const [across, up] = [2 * n, 2 * n * n];
+  return (x, y, z) => {
+    const [u, v, w] = [place(x), place(y), place(z)];
+    const [i, j, k] = [Math.min(Math.floor(u), n - 2), Math.min(Math.floor(v), n - 2), Math.min(Math.floor(w), n - 2)];
+    const [a, b, c] = [u - i, v - j, w - k];
+    const q = 2 * i + across * j + up * k;
+    const row = (p) => (1 - a) * block[p] + a * block[p + 2];
+    const plane = (p) => (1 - b) * row(p) + b * row(p + across);
+    return [(1 - c) * plane(q) + c * plane(q + up), (1 - c) * plane(q + 1) + c * plane(q + up + 1)];
+  };
+}
+
+/** What Cloud.draw or Fog.draw draws, into the RGBA bytes `out`. */
+export function softCloud(out, { width, height, atom, block, n, yaw, pitch, beat, gain = GAIN, cut = 0, look = looks.dark }) {
+  const back = [Math.sin(yaw) * Math.cos(pitch), -Math.cos(yaw) * Math.cos(pitch), Math.sin(pitch)];
+  const right = [Math.cos(yaw), Math.sin(yaw), 0];
+  const up = [-Math.sin(yaw) * Math.sin(pitch), Math.cos(yaw) * Math.sin(pitch), Math.cos(pitch)];
+  const { distance, lens } = Cloud.frame(width / height);
+  const eye = back.map((v) => v * distance);
+  const psi = block ? fromBlock(block, n) : fromTables(atom, beat);
   const lampward = unit(up.map((v, k) => 0.55 * v + 0.35 * back[k] - 0.75 * right[k])).map((v) => 0.07 * v);
   const { paper, strength } = look;
   const STEPS = 72;
@@ -231,11 +250,11 @@ export function softCloud(out, { width, height, atom, yaw, pitch, beat, gain = G
           const [x, y, z] = [eye[0] + at * ray[0], eye[1] + at * ray[1], eye[2] + at * ray[2]];
           if (x * x + y * y + z * z > 1) continue;
           const [re, im] = psi(x, y, z);
-          const here = re * re + im * im;
+          const here = Math.max(re * re + im * im - cut, 0);
           const shown = 1 - Math.exp(-gain * here * stride);
           if (shown < 0.002) continue;
           const lamp = psi(x + lampward[0], y + lampward[1], z + lampward[2]);
-          const open = 1 - (lamp[0] ** 2 + lamp[1] ** 2) / (here + 0.02);
+          const open = 1 - Math.max(lamp[0] ** 2 + lamp[1] ** 2 - cut, 0) / (here + 0.02);
           const f = clear * shown * strength * Math.min(Math.max(0.62 + 0.55 * open, 0.16), 1.25);
           phaseColour(re, im).forEach((hue, k) => (light[k] += f * hue));
           clear *= 1 - shown;
