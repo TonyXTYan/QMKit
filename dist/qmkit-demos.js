@@ -7,7 +7,8 @@ const BUNDLE = QMKitBundle;
 // js/qmkit.js
 const m_js_qmkit_js = (() => {
 // QMKit, Python track's browser half: the 1D teaching toolkit, 2D evolution and the demo gallery's
-// physics (phase space, hydrogen, a driven qubit, a Bell test, a quantum eraser, ghost imaging) as one zero-dependency ES module.
+// physics (phase space, hydrogen, a driven qubit, a Bell test, a quantum eraser, ghost imaging, paths, two-photon interference,
+// quantum reference frames, a tilted lattice, the quantum Zeno effect) as one zero-dependency ES module.
 //
 // The API is specified in spec/api.md and the conventions in spec/conventions.md. Names are the Python names in
 // camelCase; module functions and constructors take one options object, methods take positional arguments.
@@ -1005,14 +1006,9 @@ function fixSign(v) {
   return v;
 }
 
-function eigen({ V, grid, m = 1, hbar = 1, count = 5 }) {
-  const Vg = dirichletV(grid, V);
-  positive({ m, hbar });
-  positiveInt({ count });
-  const n = grid.n;
-  if (count > n) throw new RangeError("count is larger than the number of grid points");
-  const t = (hbar * hbar) / (2 * m * grid.dx * grid.dx);
-  const d = Float64Array.from(Vg, (v) => v + 2 * t);
+/** The lowest `count` eigenpairs of the tridiagonal matrix with diagonal d and constant off-diagonal −t, with Σv²·step = 1. */
+function lowest(d, t, count, step = 1) {
+  const n = d.length;
   let lo0 = Infinity;
   let hi0 = -Infinity;
   for (const v of d) {
@@ -1042,12 +1038,22 @@ function eigen({ V, grid, m = 1, hbar = 1, count = 5 }) {
       solveTridiagonal(dl, dd, du, v);
       let s = 0;
       for (const x of v) s += x * x;
-      const inv = 1 / Math.sqrt(s * grid.dx);
+      const inv = 1 / Math.sqrt(s * step);
       for (let j = 0; j < n; j++) v[j] *= inv;
     }
     states.push(fixSign(v));
   }
   return { energies, states };
+}
+
+function eigen({ V, grid, m = 1, hbar = 1, count = 5 }) {
+  const Vg = dirichletV(grid, V);
+  positive({ m, hbar });
+  positiveInt({ count });
+  const n = grid.n;
+  if (count > n) throw new RangeError("count is larger than the number of grid points");
+  const t = (hbar * hbar) / (2 * m * grid.dx * grid.dx);
+  return lowest(Float64Array.from(Vg, (v) => v + 2 * t), t, count, grid.dx);
 }
 
 function shoot({ V, grid, E, m = 1, hbar = 1 }) {
@@ -1831,8 +1837,319 @@ const ghost = Object.freeze({
   },
 });
 
+// --- the path integral of a free particle --------------------------------------------------------------------------------------
+/** C(x) + iS(x), the integral of e^{iπu²/2} from 0 to x. */
+function fresnel(x) {
+  const a = Math.abs(x);
+  let out;
+  if (a === Infinity) out = [0.5, 0.5];
+  else if (a < 1.6) {
+    // The Taylor series, whose terms stay of order one here.
+    const z = [0, (PI * a * a) / 2];
+    let term = [1, 0];
+    out = [1, 0];
+    for (let n = 1; C.abs2(term) > 1e-36; n++) {
+      term = C.scale(C.mul(term, z), 1 / n);
+      out = C.add(out, C.scale(term, 1 / (2 * n + 1)));
+    }
+    out = C.scale(out, a);
+  } else {
+    // The continued fraction of the complementary error function.
+    let b = [1, -PI * a * a];
+    let c = [1e300, 0];
+    let d = C.div([1, 0], b);
+    let h = d;
+    for (let i = 0, n = 1; i < 200; i++, n += 2) {
+      const step = [-n * (n + 1), 0];
+      b = [b[0] + 4, b[1]];
+      d = C.div([1, 0], C.add(C.mul(step, d), b));
+      c = C.add(b, C.div(step, c));
+      const turn = C.mul(c, d);
+      h = C.mul(h, turn);
+      if (Math.hypot(turn[0] - 1, turn[1]) < 1e-16) break;
+    }
+    out = C.mul([0.5, 0.5], C.sub([1, 0], C.mul(C.mul(C.expi((PI * a * a) / 2), [a, -a]), h)));
+  }
+  return x < 0 ? C.scale(out, -1) : out;
+}
+class Free {
+  constructor({ t, m = 1, hbar = 1 }) {
+    positive({ t, m, hbar });
+    Object.assign(this, { t, m, hbar });
+  }
+  action(a, b) {
+    return mapX(b, (v) => (this.m * (v - a) ** 2) / (2 * this.t));
+  }
+  kernel(a, b) {
+    const size = Math.sqrt(this.m / (2 * PI * this.hbar * this.t));
+    return mapXc(b, (v) => C.scale(C.expi(this.action(a, v) / this.hbar - PI / 4), size));
+  }
+}
+/** Straight from a at time 0 to y at t1, then straight to b at t1 + t2. */
+class Kinked {
+  constructor({ t1, t2, m = 1, hbar = 1 }) {
+    positive({ t1, t2, m, hbar });
+    const stiff = (m * (t1 + t2)) / (t1 * t2); // S = S_straight + ½ stiff (y − y_straight)²
+    Object.assign(this, { t1, t2, m, hbar, zone: Math.sqrt((2 * PI * hbar) / stiff), whole: new Free({ t: t1 + t2, m, hbar }) });
+  }
+  straight(a, b) {
+    return (a * this.t2 + b * this.t1) / (this.t1 + this.t2);
+  }
+  action(a, y, b) {
+    return mapX(y, (v) => (this.m / 2) * ((v - a) ** 2 / this.t1 + (b - v) ** 2 / this.t2));
+  }
+  arrow(a, y, b) {
+    const size = this.m / (2 * PI * this.hbar * Math.sqrt(this.t1 * this.t2));
+    return mapXc(y, (v) => C.scale(C.expi(this.action(a, v, b) / this.hbar - PI / 2), size));
+  }
+  opening(a, b, y0, y1) {
+    if (!(y0 < y1)) throw new RangeError("an opening needs y0 < y1");
+    const [scale, at] = [Math.SQRT2 / this.zone, this.straight(a, b)];
+    const share = C.div(C.sub(fresnel((y1 - at) * scale), fresnel((y0 - at) * scale)), [1, 1]);
+    const [re, im] = C.mul(cplx(this.whole.kernel(a, b)), share);
+    return { re, im };
+  }
+}
+const paths = Object.freeze({
+  free: (opts) => new Free(opts),
+  kinked: (opts) => new Kinked(opts),
+  action({ x, dt, m = 1, V = null }) {
+    positive({ dt, m });
+    if (x.length < 2) throw new RangeError("a path needs at least two points");
+    if (V && V.length !== x.length) throw new RangeError(`V must have one value per point of the path (${x.length})`);
+    let out = 0;
+    for (let j = 1; j < x.length; j++) out += (m * (x[j] - x[j - 1]) ** 2) / (2 * dt) - (V ? (dt * (V[j] + V[j - 1])) / 2 : 0);
+    return out;
+  },
+  meanArrow({ kinks, spread }) {
+    if (!Number.isInteger(kinks) || kinks < 0) throw new RangeError(`kinks must be a whole number from 0, got ${kinks}`);
+    positive({ spread });
+    const size = Math.hypot(1, spread) ** (-kinks / 2);
+    const turn = (kinks / 2) * Math.atan(spread);
+    return { re: size * Math.cos(turn), im: size * Math.sin(turn) };
+  },
+});
+
+// --- two particles at a beam splitter -------------------------------------------------------------------------------------------
+function share(obj) {
+  for (const [k, v] of Object.entries(obj)) if (!(v >= 0 && v <= 1)) throw new RangeError(`${k} must lie in [0, 1], got ${v}`);
+}
+const hom = Object.freeze({
+  overlap(delay, { sigma, detuning = 0, angle = 0, purity = 1 }) {
+    positive({ sigma, purity });
+    share({ purity });
+    return mapX(delay, (t) => purity * Math.cos(angle) ** 2 * Math.exp(-((purity * sigma * t) ** 2) - (detuning / sigma) ** 2 / 4));
+  },
+  probabilities(overlap, { reflectivity = 0.5, statistics = "bosons" } = {}) {
+    share({ overlap, reflectivity });
+    if (statistics !== "bosons" && statistics !== "fermions") throw new RangeError(`statistics must be "bosons" or "fermions", got ${statistics}`);
+    const s = statistics === "bosons" ? overlap : -overlap;
+    const [R, T] = [reflectivity, 1 - reflectivity];
+    return { coincidence: R * R + T * T - 2 * R * T * s, first: R * T * (1 + s), second: R * T * (1 + s) };
+  },
+  visibility(overlap, { reflectivity = 0.5 } = {}) {
+    share({ overlap, reflectivity });
+    const [R, T] = [reflectivity, 1 - reflectivity];
+    return (2 * R * T * overlap) / (R * R + T * T);
+  },
+  classical(overlap, { reflectivity = 0.5 } = {}) {
+    share({ overlap, reflectivity });
+    return 1 - 2 * reflectivity * (1 - reflectivity) * overlap;
+  },
+});
+
+// --- quantum reference frames ----------------------------------------------------------------------------------------------------
+function squareSide(psi) {
+  const n = Math.round(Math.sqrt(psi.re.length));
+  if (n * n !== psi.re.length || n < 2 || n % 2) throw new RangeError(`psi must be square with an even side, got ${psi.re.length} values`);
+  return n;
+}
+const frames = Object.freeze({
+  change(psi) {
+    const p = asComplex(psi);
+    const n = squareSide(p);
+    const out = { re: new Float64Array(n * n), im: new Float64Array(n * n) };
+    for (let b = 0, q = 0; b < n; b++) {
+      for (let c = 0; c < n; c++, q++) {
+        // ψ(x_a = −c, x_b = b − c), with x_i = (i − n/2) dx.
+        const from = ((n - c) % n) * n + ((b - c + n / 2 + n) % n);
+        out.re[q] = p.re[from];
+        out.im[q] = p.im[from];
+      }
+    }
+    return out;
+  },
+  purity(psi) {
+    const p = asComplex(psi);
+    const n = squareSide(p);
+    let total = 0;
+    let sum = 0;
+    for (let i = 0; i < n; i++) {
+      for (let k = 0; k <= i; k++) {
+        let re = 0;
+        let im = 0;
+        for (let j = 0, u = i * n, v = k * n; j < n; j++, u++, v++) {
+          re += p.re[u] * p.re[v] + p.im[u] * p.im[v];
+          im += p.im[u] * p.re[v] - p.re[u] * p.im[v];
+        }
+        if (i === k) total += re;
+        sum += (i === k ? 1 : 2) * (re * re + im * im);
+      }
+    }
+    if (total === 0) throw new RangeError("the zero state has no purity");
+    return sum / (total * total);
+  },
+});
+
+// --- a lattice, and a force along it ------------------------------------------------------------------------------------------------
+const WAVES = 12; // plane waves k + 2πj/d with |j| up to this
+
+class Optical {
+  constructor({ depth, d = 1, m = 1, hbar = 1 }) {
+    positive({ d, m, hbar });
+    if (!(depth >= 0)) throw new RangeError(`depth must not be negative, got ${depth}`);
+    Object.assign(this, { depth, d, m, hbar, recoil: ((PI * hbar) / d) ** 2 / (2 * m) });
+    this._solved = new Map();
+    const edge = this.energy(PI / d, 0);
+    this.width = edge - this.energy(0, 0);
+    this.gap = this.energy(PI / d, 1) - edge;
+  }
+  potential(x) {
+    return mapX(x, (v) => this.depth * Math.sin((PI * v) / this.d) ** 2);
+  }
+  /** The lowest `count` energies and plane-wave amplitudes at one crystal momentum. */
+  _solve(k, count) {
+    const G = (2 * PI) / this.d;
+    const reduced = k - G * Math.floor(k / G + 0.5); // into −π/d ≤ k < π/d
+    let it = this._solved.get(reduced);
+    if (!it || it.energies.length < count) {
+      const q = Float64Array.from({ length: 2 * WAVES + 1 }, (_, j) => reduced + G * (j - WAVES));
+      it = { q, ...lowest(q.map((v) => (this.hbar * v) ** 2 / (2 * this.m) + this.depth / 2), this.depth / 4, count) };
+      if (this._solved.size > 4096) this._solved.clear();
+      this._solved.set(reduced, it);
+    }
+    return it;
+  }
+  #band(band) {
+    if (!Number.isInteger(band) || band < 0 || band > WAVES) throw new RangeError(`band must be a whole number from 0 to ${WAVES}, got ${band}`);
+  }
+  energy(k, band = 0) {
+    this.#band(band);
+    return mapX(k, (v) => this._solve(v, band + 1).energies[band]);
+  }
+  velocity(k, band = 0) {
+    this.#band(band);
+    return mapX(k, (v) => {
+      const { q, states } = this._solve(v, band + 1);
+      return (this.hbar / this.m) * q.reduce((s, p, j) => s + p * states[band][j] ** 2, 0);
+    });
+  }
+  blochPeriod(force) {
+    positive({ force: Math.abs(force) });
+    return (2 * PI * this.hbar) / (Math.abs(force) * this.d);
+  }
+  swing(force) {
+    positive({ force: Math.abs(force) });
+    return this.width / Math.abs(force);
+  }
+  zener(force) {
+    positive({ force: Math.abs(force) });
+    return Math.exp((-(this.gap ** 2) * this.m * this.d) / (4 * this.hbar ** 2 * Math.abs(force)));
+  }
+  /** Calls `visit(k, on)` for each crystal momentum r·dk of the grid, `on` listing where its plane waves sit on grid.k. */
+  #cells(grid, visit) {
+    if (grid.kind !== "periodic") throw new RangeError("lattice states need a periodic grid");
+    const M = Math.round(grid.length / this.d);
+    if (M < 1 || Math.abs(grid.length / this.d - M) > 1e-9 * M) throw new RangeError("the grid must hold a whole number of lattice periods");
+    for (let r = -Math.floor(M / 2); r < M - Math.floor(M / 2); r++) {
+      const on = [];
+      for (let j = 0; j <= 2 * WAVES; j++) {
+        const at = r + Math.floor(grid.n / 2) + M * (j - WAVES);
+        if (at >= 0 && at < grid.n) on.push([j, at]);
+      }
+      visit(r * grid.dk, on);
+    }
+  }
+  packet({ grid, x0 = 0, sigma = 1, k0 = 0, band = 0 }) {
+    positive({ sigma });
+    this.#band(band);
+    const G = (2 * PI) / this.d;
+    const phi = { re: new Float64Array(grid.n), im: new Float64Array(grid.n) };
+    this.#cells(grid, (k, on) => {
+      const u = k - k0 - G * Math.floor((k - k0) / G + 0.5);
+      const c = this._solve(k, band + 1).states[band];
+      const [re, im] = C.scale(C.expi(-k * x0), Math.exp(-((sigma * u) ** 2)));
+      for (const [j, at] of on) [phi.re[at], phi.im[at]] = [re * c[j], im * c[j]];
+    });
+    return grid.normalize(grid.fromK(phi));
+  }
+  populations(psi, grid, count = 3) {
+    if (!Number.isInteger(count) || count < 1 || count > WAVES + 1) throw new RangeError(`count must be a whole number from 1 to ${WAVES + 1}, got ${count}`);
+    const phi = grid.toK(psi);
+    const out = new Float64Array(count);
+    this.#cells(grid, (k, on) => {
+      const { states } = this._solve(k, count);
+      for (let b = 0; b < count; b++) {
+        let re = 0;
+        let im = 0;
+        for (const [j, at] of on) {
+          re += states[b][j] * phi.re[at];
+          im += states[b][j] * phi.im[at];
+        }
+        out[b] += (re * re + im * im) * grid.dk;
+      }
+    });
+    return out;
+  }
+}
+const lattice = Object.freeze({ optical: (opts) => new Optical(opts) });
+
+// --- the quantum Zeno effect ------------------------------------------------------------------------------------------------------
+class Decay {
+  constructor({ rate, width, detuning = 0 }) {
+    positive({ rate, width });
+    Object.assign(this, { rate, width, detuning, golden: rate / (1 + (detuning / width) ** 2), zenoTime: Math.sqrt(2 / (rate * width)) });
+  }
+  amplitude(t) {
+    const mu = [this.width, -this.detuning];
+    const d = C.sqrt(C.sub(C.mul(mu, mu), [2 * this.rate * this.width, 0]));
+    // Written with e^{−(μ ∓ d)t/2}, which cannot overflow; near d = 0 the ratio sinh(z)/d goes over to t/2.
+    const up = C.exp(C.scale(C.sub(mu, d), -t / 2));
+    const down = C.exp(C.scale(C.add(mu, d), -t / 2));
+    const z = C.scale(d, t / 2);
+    const z2 = C.mul(z, z);
+    const ratio = C.abs2(z) < 1e-4
+      ? C.mul(C.scale(C.exp(C.scale(mu, -t / 2)), t / 2), C.add([1, 0], C.mul(C.scale(z2, 1 / 6), C.add([1, 0], C.scale(z2, 1 / 20)))))
+      : C.div(C.sub(up, down), C.scale(d, 2));
+    const [re, im] = C.add(C.scale(C.add(up, down), 0.5), C.mul(mu, ratio));
+    return { re, im };
+  }
+  survival(t) {
+    return mapX(t, (v) => C.abs2(cplx(this.amplitude(v))));
+  }
+  watched(t, n) {
+    positiveInt({ n });
+    return this.survival(t / n) ** n;
+  }
+  watchedRate(interval) {
+    positive({ interval });
+    return -Math.log(this.survival(interval)) / interval;
+  }
+}
+const zeno = Object.freeze({
+  driven({ n, angle = PI }) {
+    positiveInt({ n });
+    return Math.cos(angle / (2 * n)) ** (2 * n);
+  },
+  population({ n, angle = PI }) {
+    positiveInt({ n });
+    return (1 + Math.cos(angle / n) ** n) / 2;
+  },
+  decay: (opts) => new Decay(opts),
+});
+
 const version = "0.1.0";
-return { fft, units, Grid, Grid2D, wells, scatter, packets, fourier, superpose, solve1d, evolve1d, evolve2d, phaseSpace, hydrogen, qubit, bell, eraser, ghost, version };
+return { fft, units, Grid, Grid2D, wells, scatter, packets, fourier, superpose, solve1d, evolve1d, evolve2d, phaseSpace, hydrogen, qubit, bell, eraser, ghost, paths, hom, frames, lattice, zeno, version };
 })();
 
 // demos/kit/draw.js
@@ -4358,6 +4675,1112 @@ function draw(c, { frame, params, t, theme, w, h, still }) {
 return { default: it_ };
 })();
 
+// demos/bloch-oscillations.js
+const m_demos_bloch_oscillations_js = (() => {
+// A particle in a lattice with a steady force along it: it swings instead of falling, unless it tunnels out of its band. The full
+// Schrödinger equation in one dimension, with nothing about bands put in.
+
+const qm = m_js_qmkit_js;
+const { css, phaseColour } = m_demos_kit_colour_js;
+const { STORY, define, range } = m_demos_kit_define_js;
+const { SANS, disc, percent, pixels, polyline, signed } = m_demos_kit_draw_js;
+const { canvas } = m_demos_kit_pictures_js;
+
+const N = 2048;
+const SITES = 128; // lattice periods on the grid, with ħ = m = d = 1
+const EDGE = 14; // width of the layer at each end that takes away what reaches it
+const PERIODS = 4;
+const ROWS = 240; // times kept for the map
+const COLUMNS = 320;
+const BANDS = 3;
+
+class Tilted {
+  t = 0; // in Bloch periods
+  end = PERIODS;
+  constructor({ depth, force, width }) {
+    this.grid = qm.Grid.periodic({ n: N, length: SITES });
+    const recoil = Math.PI ** 2 / 2;
+    this.lattice = qm.lattice.optical({ depth: depth * recoil });
+    this.force = force * recoil;
+    this.period = this.lattice.blochPeriod(this.force);
+    this.swing = this.lattice.swing(this.force);
+    // Room for the swing: to the right of the start, or to both sides for a packet of one well.
+    this.middle = width < 0.5 ? 0 : this.swing / 2;
+    const room = width < 0.5 ? 1.25 * this.swing + 1 : Math.max(1.1 * this.swing, 3.2 * width + this.swing / 2 + 1);
+    this.half = Math.min(Math.max(room, 6), SITES / 2 - EDGE - this.middle);
+    this.psi = this.lattice.packet({ grid: this.grid, sigma: width });
+    this.peak = this.psi.re.reduce((m, v, i) => Math.max(m, v * v + this.psi.im[i] ** 2), 0);
+    const V = this.lattice.potential(this.grid.x).map((v, i) => v - this.force * this.grid.x[i]);
+    this.steps = Math.ceil(this.period / 0.01 / ROWS) * ROWS; // to a period, so that every row falls on a step
+    const mask = qm.evolve1d.absorbingMask({ grid: this.grid, width: EDGE });
+    this.solver = qm.evolve1d.splitStep({ grid: this.grid, V, dt: this.period / this.steps, mask });
+    this.done = 0;
+    this.map = new Uint8Array(ROWS * COLUMNS);
+    this.lines = Array.from({ length: BANDS }, (_, band) => Array.from({ length: 65 }, (_, i) => this.lattice.energy(Math.PI * (i / 32 - 1), band) / recoil));
+    this.held = [];
+    // Where the lowest band alone would put the middle of the packet: its energy goes up as the particle goes down the slope.
+    const e0 = this.lattice.energy(0);
+    this.path = Array.from({ length: 65 }, (_, i) => (this.lattice.energy((2 * Math.PI * i) / 64) - e0) / this.force);
+    this.#note();
+  }
+  advance(by) {
+    this.t = Math.min(this.t + by, this.end);
+    const to = Math.floor(this.t * this.steps + 1e-6);
+    const each = (this.steps * PERIODS) / ROWS;
+    while (this.done < to) {
+      const next = Math.min(to, (Math.floor(this.done / each + 1e-9) + 1) * each);
+      this.psi = this.solver.step(this.psi, Math.round(next - this.done));
+      this.done = Math.round(next);
+      if (this.done % each === 0) this.#note();
+    }
+  }
+  /** Remembers this moment: a row of the map, and what is left in the lowest band. */
+  #note() {
+    const row = Math.min(Math.round((this.done / this.steps / PERIODS) * ROWS), ROWS);
+    if (row < ROWS) {
+      const from = this.middle - this.half;
+      const { x, dx } = this.grid;
+      const density = (i) => this.psi.re[i] ** 2 + this.psi.im[i] ** 2;
+      for (let j = 0; j < COLUMNS; j++) {
+        const at = (from + ((j + 0.5) * 2 * this.half) / COLUMNS - x[0]) / dx;
+        const i = Math.floor(at);
+        const d = density(i) + (at - i) * (density(i + 1) - density(i));
+        this.map[row * COLUMNS + j] = Math.min(255, 255 * (d / this.peak) ** 0.7);
+      }
+    }
+    if (row % 4 === 0) this.held.push([this.done / this.steps, this.lattice.populations(this.psi, this.grid, 1)[0]]);
+  }
+  frame() {
+    const { grid, psi, lattice, swing, middle, half, t, map, lines, path, period, held } = this;
+    const shown = [];
+    for (let i = 0; i < N; i++) if (Math.abs(grid.x[i] - middle) <= half) shown.push([grid.x[i], psi.re[i], psi.im[i]]);
+    const bands = Array.from(lattice.populations(psi, grid, BANDS));
+    let [near, sum] = [0, 0];
+    for (const [x, re, im] of shown) {
+      sum += re * re + im * im;
+      near += x * (re * re + im * im);
+    }
+    const k = ((((t + 0.5) % 1) + 1) % 1) - 0.5; // crystal momentum, as a share of the zone
+    // After the first pass of the zone's edge, and a while for the bands to settle, the share that crossed can be read off.
+    const crossed = t >= 1 ? 1 - held.find(([at]) => at >= 1)[1] : null;
+    return {
+      shown, peak: this.peak, swing, middle, half, map: map.slice(), rows: Math.min(Math.floor((this.done / this.steps / PERIODS) * ROWS) + 1, ROWS), lines, path, bands, k, period, t,
+      place: sum > 0 ? near / sum : 0, left: held.at(-1)[1], crossed, zener: lattice.zener(this.force),
+    };
+  }
+}
+
+const it_ = define({
+  name: "bloch-oscillations",
+  title: "Bloch oscillations",
+  params: {
+    depth: range("Depth of the lattice", [1, 10, 0.25], 2.5, { text: (v) => `${v.toFixed(2)} E_R` }),
+    force: range("Force along it", [0.02, 0.5, 0.01], 0.06, { text: (v) => `${v.toFixed(2)} E_R/d` }),
+    width: range("Width of the packet", [0.2, 6, 0.1], 2, { text: (v) => `${v.toFixed(1)} d` }),
+  },
+  presets: { "Swings": { depth: 2.5, force: 0.06, width: 2 }, "Breathes in place": { depth: 2.5, force: 0.06, width: 0.2 }, "Tunnels out": { depth: 1, force: 0.2, width: 2 } },
+  clock: { unit: "Bloch periods", end: PERIODS, rest: 1.5, pace: () => 1 / 6 },
+  still: 2.5,
+  print: PERIODS,
+  heavy: true,
+  simulate: (p) => new Tilted(p),
+  readings: ({ place, left, zener, crossed, bands, k, period }) => ({ place, inBand: left, zener, crossed, bands, k, period }),
+
+  pictures: {
+    stage: canvas(draw, { label: "Above, a wavepacket in a lattice of wells with a force to the right, coloured by phase. Below, where it was at each moment, with time running down." }),
+    chart: canvas(chart, { label: "Energy bands against crystal momentum, with a dot where the packet is" }),
+  },
+
+  words: [STORY, "The force pushes the crystal momentum along at a steady rate. At the edge of the zone the wave is as long as two wells, the lattice reflects it, and the momentum comes back in at the other edge. After each round the packet is where it started."],
+  tell: ({ place, left, swing, zener, crossed, bands, k }, p) => ({
+    story: zener > 0.12
+      ? "The force is strong against the gap between the bands. At each pass of the zone's edge part of the packet jumps the gap instead of turning back, and that part falls away down the slope. This is Zener tunnelling."
+      : p.width < 0.5
+        ? "A packet that starts in a single well holds every momentum at once. Its parts swing in opposite directions, so it breathes in place."
+        : "The force pushes to the right all the time, and yet the packet swings out and comes back. In free space it would simply fall.",
+    figure: [`${signed(place, 1)} d`, "from the start, on average"],
+    key: "The lowest three bands, and the edges of the zone at the sides. Dots: the packet's share in each band.",
+    rows: [
+      ["Width of the swing, by the band", `${swing.toFixed(1)} d`],
+      ["Still in the lowest band", percent(left)],
+      ["Crossed the gap in the first round", crossed === null ? "after one round" : percent(crossed)],
+      ["Landau–Zener formula", percent(zener)],
+    ],
+  }),
+  notes: [
+    ["Units", "Lengths are in lattice periods d and energies in recoil energies E_R = π²ħ²/2md². The Bloch period is h/Fd and depends on nothing else. For strontium-88 in a lattice of 266 nm period that hangs under gravity, Fd/h is 574 Hz."],
+    ["Method", "The one-dimensional Schrödinger equation with the lattice and the force in it, by split-step evolution on 2,048 points. No band is put in by hand. The bands in the chart, and the packet's shares in them, are worked out separately from plane waves. What runs off the ends of the grid is taken away."],
+    ["The formula", "Landau and Zener give the share that crosses as e to the power −Δ²md/4ħ²F, with Δ the gap. It takes the bands as two straight lines that would cross, which suits weak lattices best. From the second round on, the parts in different bands can meet again and interfere, so later rounds need not repeat the first."],
+  ],
+});
+
+function draw(c, { frame, params, t, w, h, theme, keep, still }) {
+  const { shown, middle, half, map, rows, path } = frame;
+  const small = w < 620;
+  const gutter = small ? 14 : Math.min(48, 0.04 * w);
+  const bottom = h - (still ? 24 : 70);
+  const [left, right] = [gutter + (small ? 26 : 40), w - gutter];
+  const top = 24;
+  const split = top + (bottom - top) * 0.4;
+  const x = (v) => left + ((v - middle + half) / (2 * half)) * (right - left);
+  c.font = `13px ${SANS}`;
+  c.fillStyle = theme.soft;
+
+  // The packet over the wells. The slope is drawn far too shallow, or the wells would not show.
+  const rise = Math.min(34, (split - top) * 0.2);
+  const deep = Math.min(16, (split - top) * 0.12);
+  const floor = (v) => split - 14 - deep + (rise * (v - middle)) / half - deep * (0.5 - 0.5 * Math.cos(2 * Math.PI * v));
+  const tall = (split - 14 - deep - rise - top) / (1.08 * Math.sqrt(frame.peak));
+  const points = [];
+  for (let v = middle - half; v <= middle + half; v += Math.min(1 / 12, half / 150)) points.push([x(v), floor(v)]);
+  const crest = ([v, re, im]) => [x(v), Math.max(floor(v) - tall * Math.hypot(re, im), top)];
+  for (let i = 1; i < shown.length; i++) {
+    const [p, q] = [shown[i - 1], shown[i]];
+    const [re, im] = [p[1] + q[1], p[2] + q[2]];
+    if (Math.hypot(re, im) < 0.008) continue;
+    const [[x0, y0], [x1, y1]] = [crest(p), crest(q)];
+    c.beginPath(); // a slice of the packet, a little too wide so that no gap shows beside the next one
+    c.moveTo(x0, floor(p[0]));
+    c.lineTo(x0, y0);
+    c.lineTo(x1 + 1, y1);
+    c.lineTo(x1 + 1, floor(q[0]));
+    c.closePath();
+    c.fillStyle = css(phaseColour(re, im), theme.name === "light" ? 0.8 : 1);
+    c.fill();
+  }
+  polyline(c, points, theme.soft, 1.5);
+  const arrow = Math.min(64, (right - left) * 0.14);
+  const ay = top - 8;
+  c.textAlign = "left";
+  c.fillStyle = theme.soft;
+  c.fillText("Force", left, ay + 4);
+  polyline(c, [[left + 42, ay], [left + 42 + arrow, ay]], theme.soft, 2);
+  polyline(c, [[left + 36 + arrow, ay - 5], [left + 42 + arrow, ay], [left + 36 + arrow, ay + 5]], theme.soft, 2);
+
+  // Where it has been, time running down.
+  const roof = split + 12;
+  const light = theme.name === "light";
+  c.save();
+  c.beginPath();
+  c.rect(left, roof, right - left, bottom - roof);
+  c.clip();
+  pixels(c, {
+    width: COLUMNS, height: ROWS, at: [left, roof, right - left, bottom - roof], keep,
+    fill: (out) => {
+      for (let q = 0; q < map.length; q++) {
+        const v = q < rows * COLUMNS ? map[q] : 0;
+        out[4 * q] = out[4 * q + 1] = out[4 * q + 2] = light ? 255 - v : v;
+        out[4 * q + 3] = 255;
+      }
+    },
+  });
+  const y = (s) => roof + (s / PERIODS) * (bottom - roof);
+  const curve = Array.from({ length: PERIODS * 32 + 1 }, (_, i) => [x(path[(2 * i) % 64]), y(i / 32)]);
+  polyline(c, curve, theme.name === "light" ? theme.soft : theme.bar, 1.5, [4, 5]);
+  c.restore();
+  polyline(c, [[left, y(t)], [right, y(t)]], theme.rule, 1);
+  c.textAlign = "right";
+  c.textBaseline = "middle";
+  for (let i = 0; i <= PERIODS; i++) c.fillText(String(i), left - 8, y(i));
+  c.textAlign = "left";
+  c.save();
+  c.translate(gutter + 2, y(PERIODS) - 4);
+  c.rotate(-Math.PI / 2);
+  if (!small || bottom - roof > 130) c.fillText("← Bloch periods", 0, 0);
+  c.restore();
+  // A ruler of whole wells.
+  const ruler = [1, 2, 5, 10, 20].findLast((v) => (v / (2 * half)) * (right - left) < 130) ?? 1;
+  const from = right - (ruler / (2 * half)) * (right - left);
+  polyline(c, [[from, bottom + 8], [right, bottom + 8]], theme.soft, 2);
+  c.textAlign = "right";
+  c.fillText(ruler === 1 ? "1 well" : `${ruler} wells`, from - 8, bottom + 8);
+}
+
+function chart(c, { frame, w, h, theme }) {
+  const { lines, bands, k } = frame;
+  const top = Math.min(Math.max(...lines[BANDS - 1]), 11) * 1.03;
+  const low = Math.min(...lines[0]) - 0.4;
+  const [x, y] = [(s) => 8 + (s + 0.5) * (w - 16), (e) => h - 8 - ((e - low) / (top - low)) * (h - 16)];
+  polyline(c, [[x(-0.5), 0], [x(-0.5), h]], theme.line, 1);
+  polyline(c, [[x(0.5), 0], [x(0.5), h]], theme.line, 1);
+  lines.forEach((band) => polyline(c, band.map((e, i) => [x(i / 64 - 0.5), y(e)]), theme.soft, 1.5));
+  bands.forEach((share, b) => {
+    if (share < 0.002) return;
+    const at = (k + 0.5) * 64;
+    const i = Math.min(Math.floor(at), 63);
+    disc(c, x(k), y(lines[b][i] + (at - i) * (lines[b][i + 1] - lines[b][i])), 2 + 6 * Math.sqrt(share), theme.strong);
+  });
+}
+return { default: it_, PERIODS, Tilted };
+})();
+
+// demos/hong-ou-mandel.js
+const m_demos_hong_ou_mandel_js = (() => {
+// Two particles meet at a beam splitter, pair by pair, while the delay between them is swept or set by hand. In greys: only counts here.
+
+const qm = m_js_qmkit_js;
+const { STORY, choice, define, range } = m_demos_kit_define_js;
+const { SANS, count, disc, percent, polyline, signed } = m_demos_kit_draw_js;
+const { canvas } = m_demos_kit_pictures_js;
+
+const SIGMA = 0.01; // the packets' spread in frequency, in radians per femtosecond
+const LIGHT = 0.299792458; // micrometres per femtosecond
+const REACH = 300; // femtoseconds either way
+const BINS = 41;
+const SWEEP = 12; // seconds from one end to the other
+const FLIGHT = 0.9; // seconds a drawn pair takes
+const DRAWN = 1.6; // pairs drawn each second at most
+
+const degrees = (v) => (v * Math.PI) / 180;
+const delayOf = (bin) => -REACH + (2 * REACH * bin) / (BINS - 1);
+const alike = (p) => (delay) => qm.hom.overlap(delay, { sigma: SIGMA, angle: degrees(p.angle), purity: p.purity / 100 });
+
+/** Chances for one pair: a click on each side, both in the first output, both in the second. */
+function chances(p, delay) {
+  const reflectivity = p.reflectivity / 100;
+  const overlap = alike(p)(delay);
+  if (p.kind !== "laser") return Object.values(qm.hom.probabilities(overlap, { reflectivity, statistics: p.kind }));
+  const apart = qm.hom.classical(overlap, { reflectivity }) / 2; // of the clicks that come in twos, half when nothing interferes
+  return [apart, (1 - apart) / 2, (1 - apart) / 2];
+}
+
+class PairCount {
+  due = 0;
+  n = 0;
+  place = 0; // how far along the sweep, from 0 to 2: there and back
+  latest = [];
+  constructor(params, { random = Math.random } = {}) {
+    this.random = random;
+    this.each = Array.from({ length: BINS }, () => [0, 0, 0]);
+    this.#take(params);
+  }
+  #take(params) {
+    this.params = params;
+    this.every = Math.max(1, Math.ceil(params.rate / DRAWN));
+    this.table = Array.from({ length: BINS }, (_, i) => chances(params, delayOf(i)));
+    this.far = chances({ ...params, angle: 90 }, 0)[0];
+  }
+  /** The delay and how it moves are the experimenter's to change while the counting goes on. */
+  set(params, changed) {
+    if (!changed.every((k) => ["delay", "scan", "rate"].includes(k))) return false;
+    this.#take(params);
+    return true;
+  }
+  get t() {
+    return this.due;
+  }
+  get bin() {
+    const s = this.params.scan === "sweep" ? (this.place < 1 ? this.place : 2 - this.place) : (this.params.delay + REACH) / (2 * REACH);
+    return Math.min(Math.max(Math.round(s * (BINS - 1)), 0), BINS - 1);
+  }
+  advance(by) {
+    this.due += by;
+    while (this.n < Math.floor(this.due + 1e-6)) {
+      this.n++;
+      const bin = this.bin;
+      const [apart, first] = this.table[bin];
+      const u = this.random();
+      const outcome = u < apart ? 0 : u < apart + first ? 1 : 2;
+      this.each[bin][outcome]++;
+      if (this.n % this.every === 0) this.latest = [...this.latest.slice(-3), { n: this.n, outcome, bin, crossed: this.random() < 0.5 }];
+      if (this.params.scan === "sweep") this.place = (this.place + 1 / (SWEEP * this.params.rate)) % 2;
+    }
+  }
+  frame() {
+    const { n, bin, each, latest, table, far } = this;
+    const share = ([a, b, c]) => {
+      const total = a + b + c;
+      const mean = (a + 1) / (total + 2);
+      return { total, value: total ? a / total : 0, error: Math.sqrt((mean * (1 - mean)) / (total + 3)) };
+    };
+    return { n, bin, delay: delayOf(bin), latest, far, measured: each.map(share), here: each[bin], expected: table.map((p) => p[0]) };
+  }
+}
+
+const it_ = define({
+  name: "hong-ou-mandel",
+  title: "Hong–Ou–Mandel",
+  params: {
+    kind: choice("What meets", [["bosons", "Two photons"], ["fermions", "Two fermions"], ["laser", "Two laser pulses"]], "bosons"),
+    scan: choice("Delay", [["sweep", "Sweeps"], ["hold", "By hand"]], "sweep"),
+    rate: choice("Pairs each second", [[2, "2"], [400, "400"], [20000, "20,000"]], 400),
+    delay: range("Delay of the second one", [-REACH, REACH, 15], 0, { text: (v) => `${signed(v, 0)} fs, ${signed(LIGHT * v, 0)} µm`, off: (p) => p.scan === "sweep" }),
+    angle: range("Angle between their polarisations", [0, 90, 1], 0, { text: (v) => `${Math.round(v)}°` }),
+    purity: range("Purity of each packet", [20, 100, 1], 100, { text: (v) => `${Math.round(v)}%` }),
+    reflectivity: range("Share the mirror reflects", [10, 90, 1], 50, { text: (v) => `${Math.round(v)}%` }),
+  },
+  clock: { unit: "pairs", step: 1, pace: (p) => p.rate },
+  still: 60000,
+  simulate: (p, { random }) => new PairCount(p, { random }),
+  readings: ({ n, delay, measured, bin, expected }) => ({ n, delay, coincidence: measured[bin].value, error: measured[bin].error, expected: expected[bin] }),
+
+  pictures: { stage: canvas(draw, { label: "Two particles meet at a half mirror with a detector on each side. Below, how often both detectors click, against the delay between the two." }) },
+
+  words: [STORY, "One click on each side can happen in two ways: both went straight on, or both were reflected. If nothing could ever tell which, the two amplitudes add before they are squared. For photons at an even mirror they are equal and opposite."],
+  tell: ({ n, bin, delay, measured, here, expected, far }, p) => {
+    const overlap = alike(p)(delay);
+    const m = measured[bin];
+    const best = expected[(BINS - 1) / 2];
+    return {
+      story: p.kind === "fermions"
+        ? "Fermions change the sign between the two ways, so the ways reinforce each other instead. Two alike fermions never leave by the same side, and the dip turns into a peak."
+        : p.kind === "laser"
+          ? "Two ordinary light pulses with a random phase between them also make a dip, because a wave that gets brighter on one side gets dimmer on the other. But it never goes below half the level far away. A deeper dip needs single photons."
+          : p.angle > 80
+            ? "Turned across each other, the photons could be told apart by their polarisation, whether or not anyone looks. The dip is gone."
+            : p.purity < 70
+              ? "Each photon's arrival jitters at random, more than its colour makes necessary. Then two photons are rarely in the same state even at zero delay, and the dip is only as deep as their purity."
+              : "Far from zero delay each photon picks a side for itself, and half the pairs split up. As the two become alike, they start to leave together, and at zero delay they always do.",
+      figure: [m.total >= 20 ? percent(m.value) : "–", `of pairs split up at ${signed(delay, 0)} fs${m.total >= 20 ? `, ± ${(100 * m.error).toFixed(1)}%` : ""}`],
+      rows: [
+        ["Expected at this delay", percent(expected[bin])],
+        ["How alike the two are here", percent(overlap)],
+        [p.kind === "fermions" ? "Height of the peak" : "Depth of the dip", percent(Math.abs(1 - best / far))],
+        ["Pairs counted at this delay", count(here[0] + here[1] + here[2])],
+        ["Pairs in all", count(n)],
+      ],
+    };
+  },
+  notes: [
+    ["The model", "Two Gaussian packets of one colour, each lasting some 100 fs, meet at a mirror without losses. The detectors are perfect and much slower than the packets, as in every experiment of this kind. Each pair's outcome is drawn from the quantum probabilities. Hong, Ou and Mandel did this in 1987 (Physical Review Letters 59, 2044)."],
+    ["Alike", "How alike two photons are is the overlap of their states, Tr ρ₁ρ₂. It sets the depth of the dip, times 2RT/(R² + T²) for a mirror that reflects a share R and passes T. Delay, colour, polarisation and purity all count, and it does not matter whether anyone checks."],
+    ["The laser pulses", "Only events with two clicks are counted, in the limit of faint pulses with equal mean energy. Far from zero delay half of them fall on opposite sides. The dashed line is half of that level."],
+  ],
+});
+
+function draw(c, { frame, params, t, w, h, theme, still }) {
+  const { latest, measured, expected, bin, delay, far } = frame;
+  const small = w < 620;
+  const gutter = small ? 14 : Math.min(48, 0.04 * w);
+  const bottom = h - (still ? 40 : 90);
+  const top = 14;
+  const split = top + (bottom - top) * (small ? 0.4 : 0.46);
+
+  // The mirror lies flat in the middle; one packet comes from above and one from below, and each side has a detector.
+  const [mx, my] = [w / 2, (top + split) / 2 - 4];
+  const [ax, ay] = [Math.min(w * 0.5 - gutter - 26, 230), (split - top) / 2 - 18];
+  const legs = [[-1, -1], [-1, 1], [1, -1], [1, 1]];
+  for (const [sx, sy] of legs) polyline(c, [[mx, my], [mx + sx * ax, my + sy * ay]], theme.line, 1);
+  const wide = Math.min(46, ax * 0.3);
+  polyline(c, [[mx - wide, my], [mx + wide, my]], theme.soft, 4);
+  c.textBaseline = "middle";
+  const pace = params.rate;
+  const age = (pair) => (still ? 0.36 : (t - pair.n) / pace / FLIGHT);
+  const shown = still ? latest.slice(-1) : latest;
+  const landed = still ? null : latest.findLast((pair) => age(pair) >= 1 && age(pair) < 1.6);
+  for (const [side, sy] of [[0, -1], [1, 1]]) {
+    const [x, y] = [mx + ax, my + sy * ay];
+    const clicks = landed ? (landed.outcome === 0 ? 1 : landed.outcome === side + 1 ? 2 : 0) : 0;
+    c.beginPath();
+    c.arc(x, y, 13, -Math.PI / 2, Math.PI / 2);
+    c.closePath();
+    c.fillStyle = clicks ? theme.strong : theme.well;
+    c.fill();
+    c.strokeStyle = theme.soft;
+    c.lineWidth = 1.5;
+    c.stroke();
+    c.font = `600 15px ${SANS}`;
+    c.textAlign = "left";
+    c.fillStyle = theme.ink;
+    if (clicks) c.fillText(clicks === 2 ? "2" : "1", x + 20, y);
+  }
+  // Where a packet is after a share s of the flight: the mirror is met at the half, by the first one.
+  const lag = (delay / REACH) * 0.16;
+  const blob = (x, y, angle, strength = 1) => {
+    // A packet is longer, not wider, when its arrival is less certain.
+    const long = 9 + 5 / Math.sqrt(params.purity / 100);
+    for (const [k, a] of [[1.7, 0.16], [1.2, 0.3], [0.7, 0.85]]) {
+      c.beginPath();
+      c.ellipse(x, y, long * k, 6 * k, angle, 0, 2 * Math.PI);
+      c.fillStyle = theme.veil(a * strength);
+      c.fill();
+    }
+  };
+  for (const pair of shown) {
+    const s = age(pair);
+    if (s < 0 || s >= 1.08) continue;
+    const slope = Math.atan2(ay, ax);
+    [[-1, 0], [1, 1]].forEach(([sy, i]) => {
+      const u = 2 * (s - (i ? lag / 2 : -lag / 2)) - 1; // from −1 at the source through 0 at the mirror to 1 at the detector
+      if (u < -1 || u > 1) return;
+      if (u < 0) return blob(mx + u * ax, my - u * sy * ay, -sy * slope);
+      // Behind the mirror a packet is in both arms until a detector finds it.
+      for (const out of [-1, 1]) blob(mx + u * ax, my + u * out * ay, out * slope, 0.5);
+    });
+  }
+  c.font = `13px ${SANS}`;
+  c.fillStyle = theme.soft;
+  c.textAlign = "left";
+  if (!small || w > 360) c.fillText("half mirror", mx + wide + 12, my);
+
+  // How often both sides click, against the delay.
+  const left = gutter + 40;
+  const right = w - gutter;
+  const roof = split + 22;
+  const x = (d) => left + ((d + REACH) / (2 * REACH)) * (right - left);
+  const y = (v) => bottom - v * (bottom - roof);
+  c.textAlign = "right";
+  for (const v of [0, 0.5, 1]) {
+    c.fillStyle = theme.soft;
+    c.fillText(`${100 * v}%`, left - 10, y(v));
+    polyline(c, [[left, y(v)], [right, y(v)]], theme.line, 1);
+  }
+  c.textAlign = "left";
+  c.fillText("Pairs that split up", left, roof - 14);
+  if (params.kind !== "fermions") polyline(c, [[left, y(far / 2)], [right, y(far / 2)]], theme.soft, 1.5, [5, 5]);
+  if (params.kind !== "fermions" && !small) {
+    c.textAlign = "right";
+    c.fillText("the lowest that light pulses reach", right, y(far / 2) - 10);
+  }
+  polyline(c, [[x(delay), y(0)], [x(delay), roof - 4]], theme.rule, 1);
+  const smooth = alike(params);
+  polyline(c, Array.from({ length: 201 }, (_, i) => {
+    const d = -REACH + (i * REACH) / 100;
+    return [x(d), y(chanceApart(params, smooth(d)))];
+  }), theme.soft, 1.5);
+  measured.forEach((m, i) => {
+    if (!m.total) return;
+    const at = x(delayOf(i));
+    const mean = m.value;
+    polyline(c, [[at, y(Math.min(mean + m.error, 1))], [at, y(Math.max(mean - m.error, 0))]], theme.strong, 1.5);
+    disc(c, at, y(mean), i === bin ? 5 : small ? 2.5 : 3.2, theme.strong);
+  });
+  c.textAlign = "center";
+  c.fillStyle = theme.soft;
+  for (const d of [-300, -150, 0, 150, 300]) c.fillText(`${signed(d, 0)}${d === 0 ? " fs" : ""}`, Math.min(Math.max(x(d), left + 12), right - 14), bottom + 16);
+}
+function chanceApart({ kind, reflectivity }, overlap) {
+  const R = { reflectivity: reflectivity / 100 };
+  return kind === "laser" ? qm.hom.classical(overlap, R) / 2 : qm.hom.probabilities(overlap, { ...R, statistics: kind }).coincidence;
+}
+return { default: it_, BINS, delayOf, chances, PairCount };
+})();
+
+// demos/path-integral.js
+const m_demos_path_integral_js = (() => {
+// The path integral of a free particle: every path adds an arrow whose direction is its action over ħ. Either every path with one kink,
+// taken in order from the straight one outwards, through open space or slits, or zigzags with many kinks drawn at random.
+
+const qm = m_js_qmkit_js;
+const { css, phaseColour } = m_demos_kit_colour_js;
+const { STORY, choice, define, range } = m_demos_kit_define_js;
+const { SANS, count, disc, percent, polyline } = m_demos_kit_draw_js;
+const { canvas } = m_demos_kit_pictures_js;
+
+const REACH = 4; // kinks up to this far from the straight path
+const HALF = 1; // time to the kink, and from it to the detector
+const SPREAD = 1; // of the random paths' extra action, in ħ, for each two kinks
+const LINES = 90; // paths drawn as lines at most
+const POINTS = 700; // places kept along the chain of arrows at most
+
+const slits = ({ paths, separation, width }) => {
+  const at = { open: null, one: [0], two: [-separation / 2, separation / 2] }[paths];
+  return at && at.map((y) => [y - width / 2, y + width / 2]);
+};
+
+/** Every path with one kink, or as many as the slits let through, added from the straight one outwards. */
+class KinkSum {
+  t = 0;
+  constructor({ paths, hbar, detector, separation, width }) {
+    this.k = qm.paths.kinked({ t1: HALF, t2: HALF, hbar });
+    this.detector = detector;
+    this.openings = slits({ paths, separation, width });
+    this.at = this.k.straight(0, detector);
+    // Midpoints close enough together that neighbours never differ by more than a tenth of a turn, and that slits hold plenty.
+    const ranges = this.openings ?? [[this.at - REACH, this.at + REACH]];
+    const fine = Math.min(0.02, (0.6 * hbar) / (2 * REACH), (ranges[0][1] - ranges[0][0]) / 120);
+    const each = Math.ceil((ranges[0][1] - ranges[0][0]) / fine);
+    const step = (ranges[0][1] - ranges[0][0]) / each;
+    this.kinks = ranges.flatMap(([from]) => Array.from({ length: each }, (_, i) => from + (i + 0.5) * step)).sort((p, q) => Math.abs(p - this.at) - Math.abs(q - this.at));
+    this.end = this.kinks.length;
+    const { re, im } = this.k.arrow(0, Float64Array.from(this.kinks), detector);
+    const whole = this.k.whole.kernel(0, detector);
+    const unit = Math.hypot(whole.re, whole.im); // everything is told against the propagator of open space
+    this.arrows = this.kinks.map((y, i) => [(re[i] * step) / unit, (im[i] * step) / unit]);
+    const total = ranges.map(([a, b]) => this.k.opening(0, detector, a, b));
+    this.goal = [total.reduce((s, z) => s + z.re, 0) / unit, total.reduce((s, z) => s + z.im, 0) / unit];
+    this.whole = [whole.re / unit, whole.im / unit];
+    // The brightness along the screen, by the closed form.
+    this.pattern = this.openings && Array.from({ length: 161 }, (_, i) => {
+      const b = -REACH + (i * REACH) / 80;
+      const z = this.openings.map(([y0, y1]) => this.k.opening(0, b, y0, y1));
+      return [b, (z.reduce((s, v) => s + v.re, 0) ** 2 + z.reduce((s, v) => s + v.im, 0) ** 2) / unit ** 2];
+    });
+    // How far the running sum is from the propagator as the kinks reach out.
+    this.sums = [[0, 0]];
+    for (const [x, y] of this.arrows) this.sums.push([this.sums.at(-1)[0] + x, this.sums.at(-1)[1] + y]);
+  }
+  advance(by) {
+    this.t = Math.min(this.t + by, this.end);
+  }
+  seek(t) {
+    this.t = Math.min(Math.max(t, 0), this.end);
+  }
+  frame() {
+    const n = Math.floor(this.t + 1e-6);
+    // The chain runs from the lowest kink so far to the highest, so that neighbours on it are neighbours in space.
+    const order = this.kinks.slice(0, n).map((y, i) => [y, i]).sort((a, b) => a[0] - b[0]);
+    const group = Math.max(1, Math.ceil(n / POINTS));
+    const chain = [[0, 0]];
+    let [x, y] = [0, 0];
+    order.forEach(([, i], j) => {
+      x += this.arrows[i][0];
+      y += this.arrows[i][1];
+      if ((j + 1) % group === 0 || j === n - 1) chain.push([x, y]);
+    });
+    const skip = Math.max(1, Math.ceil(n / LINES));
+    const lines = order.filter((_, j) => j % skip === Math.floor(skip / 2)).map(([at, i]) => ({ points: [0, at, this.detector], arrow: this.arrows[i] }));
+    const every = Math.max(1, Math.floor(this.end / 200));
+    return {
+      n, end: this.end, lines, chain, sum: this.sums[n], goal: this.goal, whole: this.whole, zone: this.k.zone, straight: [0, this.at, this.detector],
+      openings: this.openings, pattern: this.pattern, brightness: this.goal[0] ** 2 + this.goal[1] ** 2,
+      reached: n ? Math.abs(this.kinks[n - 1] - this.at) : 0,
+      trace: this.openings ? null : this.sums.filter((_, i) => i % every === 0 && i <= n).map((s, i) => [Math.abs(this.kinks[Math.max(i * every - 1, 0)] - this.at), Math.hypot(...s)]),
+    };
+  }
+}
+
+/** Zigzags with `kinks` free kinks, at random, their extra action spread over a few ħ. The clock counts paths. */
+class RandomPaths {
+  constructor({ hbar, detector, kinks }, { random = Math.random } = {}) {
+    Object.assign(this, { hbar, detector, kinks, random, due: 0, n: 0, sum: [0, 0], chain: [[0, 0]], group: 1, latest: [], trace: [], mark: 1 });
+    this.dt = (2 * HALF) / (kinks + 1);
+    this.straight = Array.from({ length: kinks + 2 }, (_, j) => (detector * j) / (kinks + 1));
+    this.least = qm.paths.action({ x: this.straight, dt: this.dt });
+    const { re, im } = qm.paths.meanArrow({ kinks, spread: SPREAD });
+    this.expected = [re, im];
+  }
+  get t() {
+    return this.due;
+  }
+  advance(by) {
+    this.due += by;
+    while (this.n < Math.floor(this.due + 1e-6)) this.#one();
+  }
+  #one() {
+    const step = Math.sqrt(this.hbar * SPREAD * this.dt);
+    const walk = [0];
+    for (let j = 0; j <= this.kinks; j++) {
+      const normal = Math.sqrt(-2 * Math.log(1 - this.random())) * Math.cos(2 * Math.PI * this.random());
+      walk.push(walk[j] + step * normal);
+    }
+    const last = walk.at(-1);
+    const points = this.straight.map((x, j) => x + walk[j] - (last * j) / (this.kinks + 1));
+    const turn = (qm.paths.action({ x: points, dt: this.dt }) - this.least) / this.hbar;
+    const arrow = [Math.cos(turn), Math.sin(turn)];
+    this.sum = [this.sum[0] + arrow[0], this.sum[1] + arrow[1]];
+    this.n++;
+    this.latest = [...this.latest.slice(1 - LINES), { points, arrow }];
+    if (this.n % this.group === 0) this.chain.push(this.sum);
+    if (this.chain.length > POINTS) {
+      this.chain = this.chain.filter((_, i) => i % 2 === 0);
+      this.group *= 2;
+    }
+    if (this.n >= this.mark) {
+      this.trace.push([this.n, Math.hypot(...this.sum) / this.n]);
+      this.mark = Math.max(this.n + 1, Math.ceil(this.n * 1.06));
+    }
+  }
+  frame() {
+    const { n, sum, expected, latest, trace, straight } = this;
+    return { n, lines: latest, chain: [...this.chain, sum], sum, expected, trace, straight, mean: Math.hypot(...sum) / Math.max(n, 1), limit: Math.hypot(...expected) };
+  }
+}
+
+const wild = (p) => p.paths === "wild";
+const inSlits = (p) => p.paths === "one" || p.paths === "two";
+const two = (v) => (Math.abs(v) < 0.005 ? 0 : v).toFixed(2).replace("-", "−");
+
+const it_ = define({
+  name: "path-integral",
+  title: "Path integral",
+  params: {
+    paths: choice("Paths", [["open", "One kink"], ["one", "One slit"], ["two", "Two slits"], ["wild", "Many kinks"]], "open"),
+    hbar: range("Size of ħ", [0.05, 1, 0.01], 0.3, { text: two }),
+    detector: range("Detector", [-3, 3, 0.05], 0.8, { text: two }),
+    separation: range("Slit separation", [0.8, 3, 0.05], 1.6, { text: two, off: (p) => p.paths !== "two" }),
+    width: range("Slit width", [0.1, 0.8, 0.05], 0.3, { text: two, off: (p) => !inSlits(p) }),
+    kinks: range("Kinks in each path", [1, 24, 1], 6, { off: (p) => !wild(p) }),
+    rate: choice("Paths each second", [[10, "10"], [200, "200"], [3000, "3,000"]], 200, { off: (p) => !wild(p) }),
+  },
+  clock: { unit: "paths", step: 1, rest: 2.5, pace: (p, run) => (wild(p) ? p.rate : run.end / 7) },
+  still: (p) => (wild(p) ? 600 : 1e6),
+  simulate: (p, { random }) => {
+    const run = wild(p) ? new RandomPaths(p, { random }) : new KinkSum(p);
+    run.set = (now, changed) => changed.every((k) => k === "rate" || (k === "kinks" && !wild(now)) || (k === "separation" && now.paths !== "two") || (k === "width" && !inSlits(now)));
+    return run;
+  },
+  readings: ({ n, sum, goal, brightness, mean, limit }) => ({ n, re: sum[0], im: sum[1], goal: goal && Math.hypot(...goal), brightness, mean, limit }),
+
+  pictures: {
+    stage: canvas(draw, { label: "Paths from a source to a detector, coloured by phase, and beside them the arrows that they add, laid end to end." }),
+    chart: canvas(chart, { label: "What the sum comes to" }),
+  },
+
+  words: [STORY, "Each path adds an arrow of one length. Its direction is the path's action divided by ħ, and its colour shows that direction. The arrow from start to end of the chain is the amplitude, and its square is the chance of arriving."],
+  tell: (f, p) => {
+    const size = Math.hypot(...f.sum);
+    if (wild(p)) {
+      const noise = 1 / Math.sqrt(Math.max(f.n, 1));
+      return {
+        story: p.kinks < 5
+          ? "With few kinks most random paths stay near the straight one, their arrows nearly agree, and the chain marches off in one direction."
+          : p.kinks < 13
+            ? "More kinks give each path more ways to add action, so the arrows agree less, and the chain staggers. The average is still there, and it takes more paths to see it."
+            : "Now almost every arrow is cancelled by another. What survives is far smaller than the scatter, so the chain looks like a drunkard's walk. This is why nobody computes real-time path integrals by drawing paths at random.",
+        figure: [f.n ? f.mean.toFixed(3) : "–", `mean arrow, from ${count(f.n)} paths`],
+        key: "White: length of the mean arrow. Dashed: what it tends to. Grey: the scatter you expect from chance alone.",
+        rows: [["It tends to", f.limit.toFixed(3)], ["Scatter from chance", noise.toFixed(3)], ["Paths needed to see it at 3 to 1", count(Math.ceil(9 / f.limit ** 2))], ["Zone the arrows agree in", null], ["Brightness here", null]],
+      };
+    }
+    const off = Math.hypot(f.sum[0] - f.whole[0], f.sum[1] - f.whole[1]);
+    return {
+      story: inSlits(p)
+        ? p.paths === "two"
+          ? "Only paths through the slits count. Each slit bends its own piece of chain, and whether the two pieces point the same way or fold back on each other decides if the detector sits in a bright or a dark band. The double slit tab shows the same thing as a wave."
+          : "Only paths through the slit count. A slit narrower than the zone passes a short, nearly straight piece of the chain, so the light spreads almost evenly. That is diffraction."
+        : p.hbar < 0.15
+          ? "With a small ħ the arrows spin fast, and all but the paths hugging the straight one cancel. That is the classical limit: the straight path wins because its neighbours agree with it, and not because the others are left out."
+          : "Near the straight path the action hardly changes, so the arrows line up and carry the sum. Further out they spin and curl into the two spirals, which add nothing but a wobble.",
+      figure: inSlits(p) ? [percent(size * size), "of the brightness without a wall"] : [size.toFixed(3), "of the exact propagator's length"],
+      key: inSlits(p) ? "Brightness along the screen, from the closed form. Dot: the detector, from the arrows added so far." : "Length of the sum as the kinks reach further from the straight path. Dashed: the exact propagator.",
+      rows: [
+        ["Paths added", `${count(f.n)} of ${count(f.end)}`],
+        ["Off from the exact propagator by", inSlits(p) ? null : `${(100 * off).toFixed(1)}%`],
+        ["Closed form for these slits", inSlits(p) ? percent(f.brightness) : null],
+        ["Zone the arrows agree in", `${two(f.zone)} either side`],
+      ],
+    };
+  },
+  notes: [
+    ["What is added up", "Source and detector are points, 2 units of time apart, for a particle with mass 1. A path runs straight to its kink at half time and straight on. For a free particle the kinks at one moment already give the exact propagator, once all of them are counted. Here they stop 4 units out, and the sum circles the exact value ever closer, with an error that falls as one over the reach."],
+    ["Many kinks", "Paths are drawn at random with probability falling as e to the minus extra action over ħ, and each still adds an arrow of length 1. With K kinks the mean arrow has length 2 to the power −K/4, so the number of paths you need doubles with every 2 kinks more."],
+    ["The slits", "Motion towards the wall is taken as steady, so all paths cross it at half time. The wall stops every path that misses a slit, and nothing else about it matters. Feynman set the method out in Reviews of Modern Physics 20, 367 (1948)."],
+  ],
+});
+
+const tint = ([x, y]) => css(phaseColour(x, y));
+/** Darker on paper, so that thin coloured lines still show. */
+const ink = (arrow, theme) => (theme.name === "light" ? css(phaseColour(...arrow), 0.62) : tint(arrow));
+
+function draw(c, { frame, params, w, h, theme, still }) {
+  const small = w < 620;
+  const stacked = w < 1.2 * h;
+  const bottom = h - (still ? 24 : 72); // on a page there are buttons under it
+  const gutter = small ? 14 : Math.min(44, 0.04 * w);
+  const space = stacked ? { x: gutter, y: 22, w: w - 2 * gutter, h: (bottom - 22) * 0.44 } : { x: gutter, y: 26, w: w * 0.5 - gutter, h: bottom - 26 };
+  const plane = stacked ? { x: gutter, y: space.y + space.h + 46, w: w - 2 * gutter, h: bottom - space.y - space.h - 34 } : { x: w * 0.54, y: 26, w: w * 0.46 - gutter, h: bottom - 26 };
+
+  // Space upwards, time to the right.
+  const y = (v) => space.y + space.h / 2 - (v / (REACH + 0.6)) * (space.h / 2);
+  const x = (s) => space.x + 10 + s * (space.w - 20);
+  c.save();
+  c.beginPath();
+  c.rect(space.x, space.y, space.w, space.h);
+  c.clip();
+  if (!wild(params)) {
+    c.fillStyle = theme.veil(0.13);
+    const [a, b] = [frame.straight[1] - frame.zone, frame.straight[1] + frame.zone];
+    c.beginPath();
+    [[0, 0], [0.5, b], [1, params.detector], [0.5, a]].forEach(([s, v], i) => c[i ? "lineTo" : "moveTo"](x(s), y(v)));
+    c.closePath();
+    c.fill();
+  }
+  c.globalAlpha = wild(params) ? 0.55 : 0.75;
+  for (const { points, arrow } of frame.lines) polyline(c, points.map((v, j) => [x(j / (points.length - 1)), y(v)]), ink(arrow, theme), 1);
+  c.globalAlpha = 1;
+  polyline(c, frame.straight.map((v, j) => [x(j / (frame.straight.length - 1)), y(v)]), theme.strong, 2, [6, 5]);
+  if (frame.openings) {
+    const edges = [-REACH - 1, ...frame.openings.flat(), REACH + 1];
+    for (let i = 0; i < edges.length; i += 2) polyline(c, [[x(0.5), y(edges[i])], [x(0.5), y(edges[i + 1])]], theme.soft, 5);
+  }
+  c.restore();
+  disc(c, x(0), y(0), 6, theme.strong);
+  disc(c, x(1), y(params.detector), 6, theme.paper, theme.strong, 2.5);
+  c.font = `13px ${SANS}`;
+  c.fillStyle = theme.soft;
+  const under = space.y + space.h + 14;
+  c.fillText("source", space.x, under);
+  c.textAlign = "center";
+  c.fillText(wild(params) ? "time →" : frame.openings ? "wall" : "kink", x(0.5), under);
+  c.textAlign = "right";
+  c.fillText("detector", space.x + space.w, under);
+  c.textAlign = "left";
+  c.fillText(wild(params) ? `The last ${Math.min(frame.n, LINES)} paths` : "Paths, in space and time", space.x, space.y - 9);
+  c.fillText("Their arrows, end to end", plane.x, plane.y - 9);
+
+  // The chain of arrows in the complex plane.
+  const chain = frame.chain;
+  let fit;
+  if (wild(params)) {
+    const [px, py] = [chain.map((p) => p[0]), chain.map((p) => p[1])];
+    const ends = [frame.expected[0] * frame.n, frame.expected[1] * frame.n];
+    fit = { x0: Math.min(...px, 0, ends[0]), x1: Math.max(...px, 1, ends[0]), y0: Math.min(...py, 0, ends[1]), y1: Math.max(...py, 1, ends[1]) };
+  } else {
+    // Centred on the middle of the propagator, and with room for the spirals round both of its ends.
+    const [mx, my] = [frame.whole[0] / 2, frame.whole[1] / 2];
+    fit = { x0: mx - 0.86, x1: mx + 0.86, y0: my - 0.86, y1: my + 0.86 };
+  }
+  const scale = Math.min((plane.w - 16) / (fit.x1 - fit.x0), (plane.h - 16) / (fit.y1 - fit.y0));
+  // Kinks are added outwards from the middle, so the chain grows at both ends and its middle stays put.
+  const from = wild(params) ? [0, 0] : [(frame.whole[0] - frame.sum[0]) / 2, (frame.whole[1] - frame.sum[1]) / 2];
+  const at = ([px, py]) => [plane.x + plane.w / 2 + (px + from[0] - (fit.x0 + fit.x1) / 2) * scale, plane.y + plane.h / 2 - (py + from[1] - (fit.y0 + fit.y1) / 2) * scale];
+  const fixed = ([px, py]) => at([px - from[0], py - from[1]]);
+  if (wild(params)) polyline(c, [fixed([0, 0]), fixed([frame.expected[0] * frame.n, frame.expected[1] * frame.n])], theme.soft, 1.5, [5, 5]);
+  else polyline(c, [fixed([0, 0]), fixed(frame.whole)], theme.soft, 1.5, [5, 5]);
+  c.lineCap = "round";
+  for (let i = 1; i < chain.length; i++) polyline(c, [at(chain[i - 1]), at(chain[i])], ink([chain[i][0] - chain[i - 1][0], chain[i][1] - chain[i - 1][1]], theme), small ? 2 : 2.5);
+  c.lineCap = "butt";
+  if (frame.n) pointer(c, at([0, 0]), at(frame.sum), theme.strong);
+}
+/** An arrow from one place to another. */
+function pointer(c, [x0, y0], [x1, y1], style) {
+  const length = Math.hypot(x1 - x0, y1 - y0);
+  if (length < 2) return;
+  const [ux, uy] = [(x1 - x0) / length, (y1 - y0) / length];
+  const head = Math.min(13, 0.5 * length);
+  polyline(c, [[x0, y0], [x1 - ux * head * 0.8, y1 - uy * head * 0.8]], style, 3);
+  c.beginPath();
+  c.moveTo(x1, y1);
+  c.lineTo(x1 - ux * head - uy * head * 0.45, y1 - uy * head + ux * head * 0.45);
+  c.lineTo(x1 - ux * head + uy * head * 0.45, y1 - uy * head - ux * head * 0.45);
+  c.closePath();
+  c.fillStyle = style;
+  c.fill();
+}
+
+function chart(c, { frame, params, w, h, theme }) {
+  const base = h - 2;
+  polyline(c, [[0, base], [w, base]], theme.rule, 1);
+  if (wild(params)) {
+    if (!frame.trace.length) return;
+    const decades = Math.max(2, Math.log10(Math.max(frame.n, 1)));
+    const [x, y] = [(n) => (Math.log10(n) / decades) * w, (v) => base - Math.min(v, 1) * (h - 8)];
+    polyline(c, Array.from({ length: 61 }, (_, i) => 10 ** ((i / 60) * decades)).map((n) => [x(n), y(1 / Math.sqrt(n))]), theme.bar, 1.5);
+    polyline(c, [[0, y(frame.limit)], [w, y(frame.limit)]], theme.soft, 1.5, [5, 5]);
+    polyline(c, [...frame.trace, [frame.n, frame.mean]].map(([n, v]) => [x(n), y(v)]), theme.strong, 2);
+    return;
+  }
+  if (frame.pattern) {
+    const top = Math.max(...frame.pattern.map((p) => p[1]), 1e-6) * 1.12;
+    const [x, y] = [(b) => ((b + REACH) / (2 * REACH)) * w, (v) => base - Math.min(v / top, 1) * (h - 10)];
+    polyline(c, frame.pattern.map(([b, v]) => [x(b), y(v)]), theme.strong, 2);
+    disc(c, x(params.detector), y(frame.sum[0] ** 2 + frame.sum[1] ** 2), 5, theme.paper, theme.strong, 2);
+    return;
+  }
+  const [x, y] = [(r) => (r / REACH) * w, (v) => base - (v / 1.45) * (h - 6)];
+  polyline(c, [[0, y(1)], [w, y(1)]], theme.soft, 1.5, [5, 5]);
+  polyline(c, frame.trace.map(([r, v]) => [x(r), y(v)]), theme.strong, 2);
+}
+return { default: it_, slits, KinkSum, RandomPaths };
+})();
+
+// demos/reference-frames.js
+const m_demos_reference_frames_js = (() => {
+// Two particles and a laboratory, described from the lab, then from one particle, then from the other. The state is only relabelled.
+
+const qm = m_js_qmkit_js;
+const { css, phaseColour } = m_demos_kit_colour_js;
+const { STORY, choice, define, range } = m_demos_kit_define_js;
+const { SANS, disc, pixels, polyline } = m_demos_kit_draw_js;
+const { canvas } = m_demos_kit_pictures_js;
+
+const GRID = { n: 160, length: 20 }; // of the state itself, on which every number is worked out
+const VIEW = 6; // half the width of the pictures
+const APART = 2.4; // from A to B where they keep together, and from the lab to B
+const SAMPLES = 3000; // measurements of the distance made in each frame
+const BINS = 60;
+
+/** The lumps of the state as the lab gives it: where A and B are, and with what amplitude. */
+function lumps({ state, separation, phase }) {
+  const [half, turn] = [separation / 2, (phase * Math.PI) / 180];
+  const other = [Math.cos(turn), Math.sin(turn)];
+  if (state === "split") return [{ a: -half, b: APART, z: [1, 0] }, { a: half, b: APART, z: other }];
+  if (state === "together") return [{ a: -half, b: APART - half, z: [1, 0] }, { a: half, b: APART + half, z: other }];
+  return [-half, half].flatMap((a, i) => [-0.3, 0.9].map((d) => ({ a, b: APART + d, z: i ? other : [1, 0] })));
+}
+/** Where a point of the lab's plane (x_A, x_B) goes, a share s of the way through the jump that takes it to (x_B − x_A, −x_A). */
+function carry([a, b], s) {
+  // The jump is a third of a turn in skewed axes: three of them make a whole one. So a share of it is a share of that turn.
+  const angle = (2 * Math.PI * s) / 3;
+  const [c, k] = [Math.cos(angle), Math.sin(angle) / (Math.sqrt(3) / 2)];
+  return [c * a + k * (-a + b + a / 2), c * b + k * (-a + b / 2)];
+}
+/** Rests at each frame, and moves between them. */
+const eased = (t) => {
+  const whole = Math.floor(t);
+  const s = Math.min(Math.max((t - whole - 0.45) / 0.55, 0), 1);
+  return whole + s * s * (3 - 2 * s);
+};
+
+class Frames {
+  t = 0;
+  end = 3;
+  constructor(params, { random = Math.random } = {}) {
+    const { n, length } = GRID;
+    this.grid = qm.Grid.periodic({ n, length });
+    this.sharp = [params.sharp, params.wide];
+    this.lumps = lumps(params);
+    const g2 = qm.Grid2D.periodic({ n, length });
+    const psi = { re: new Float64Array(n * n), im: new Float64Array(n * n) };
+    for (const { a, b, z } of this.lumps) {
+      const p = g2.product(qm.packets.freeGaussian({ sigma0: this.sharp[0], x0: a }).psi(this.grid.x), qm.packets.freeGaussian({ sigma0: this.sharp[1], x0: b }).psi(this.grid.x));
+      for (let q = 0; q < n * n; q++) {
+        psi.re[q] += z[0] * p.re[q];
+        psi.im[q] += z[1] * p.re[q];
+      }
+    }
+    // From the lab, from A, from B. Each is the library's change of frame applied to the one before.
+    this.states = [g2.normalize(psi)];
+    for (let i = 0; i < 2; i++) this.states.push(qm.frames.change(this.states[i]));
+    this.terms = this.states.map((s) => 1 / qm.frames.purity(s));
+    this.size = 1 / Math.sqrt(this.lumps.reduce((s, { z }) => s + z[0] ** 2 + z[1] ** 2, 0));
+    // How far B is from A, measured over and over by the lab, and as often by A for itself.
+    this.distance = [0, 1].map((i) => this.#measure(this.states[i], i ? (b) => b : (a, b) => b - a, random));
+    const exact = new Float64Array(n);
+    const [re, im] = [this.states[0].re, this.states[0].im];
+    for (let i = 0, q = 0; i < n; i++) for (let j = 0; j < n; j++, q++) exact[(j - i + n / 2 + n) % n] += (re[q] ** 2 + im[q] ** 2) * g2.dA;
+    this.exact = exact;
+  }
+  #measure({ re, im }, distance, random) {
+    const { n } = GRID;
+    const sums = new Float64Array(n * n);
+    let total = 0;
+    for (let q = 0; q < n * n; q++) sums[q] = total += re[q] ** 2 + im[q] ** 2;
+    const bins = new Array(BINS).fill(0);
+    let [mean, square] = [0, 0];
+    for (let k = 0; k < SAMPLES; k++) {
+      const u = random() * total;
+      let [lo, hi] = [0, n * n - 1];
+      while (lo < hi) {
+        const mid = (lo + hi) >> 1;
+        if (sums[mid] < u) lo = mid + 1;
+        else hi = mid;
+      }
+      const at = distance(this.grid.x[Math.floor(lo / n)], this.grid.x[lo % n]) + (random() - 0.5) * this.grid.dx;
+      mean += at / SAMPLES;
+      square += (at * at) / SAMPLES;
+      const bin = Math.floor(((at + VIEW) / (2 * VIEW)) * BINS);
+      if (bin >= 0 && bin < BINS) bins[bin]++;
+    }
+    return { bins, mean, spread: Math.sqrt(square - mean * mean) };
+  }
+  seek(t) {
+    this.t = Math.min(Math.max(t, 0), this.end);
+  }
+  advance(by) {
+    this.seek(this.t + by);
+  }
+  frame() {
+    const s = eased(this.t);
+    const { lumps, sharp, size, terms, distance, exact, grid } = this;
+    return { s, at: Math.round(s) % 3, resting: Math.abs(s - Math.round(s)) < 1e-9, lumps, sharp, size, terms, distance, exact: { x: grid.x, dx: grid.dx, p: exact } };
+  }
+}
+
+const WHO = ["the lab", "A", "B"];
+const AXES = [["A", "B"], ["B", "lab"], ["lab", "A"]];
+const metres = (v) => v.toFixed(2).replace("-", "−");
+
+const it_ = define({
+  name: "reference-frames",
+  title: "Reference frames",
+  params: {
+    state: choice("The state, as the lab puts it", [["split", "A in two places"], ["together", "A and B two places, together"], ["both", "Each in two places"]], "split"),
+    separation: range("Between the two places", [1, 4, 0.1], 3, { text: (v) => v.toFixed(1) }),
+    phase: range("Phase between them", [0, 360, 5], 120, { text: (v) => `${Math.round(v)}°` }),
+    sharp: range("Spread of A round each place", [0.12, 0.5, 0.01], 0.13, { text: (v) => v.toFixed(2) }),
+    wide: range("Spread of B round each place", [0.12, 0.5, 0.01], 0.3, { text: (v) => v.toFixed(2) }),
+  },
+  clock: { unit: "jumps", end: 3, rest: 0, pace: () => 0.3 },
+  still: 1.2,
+  scrub: { label: "Jump: lab, A, B, lab", step: 0.01, text: (t) => `${WHO[Math.round(eased(t)) % 3]}'s view` },
+  simulate: (p, { random }) => new Frames(p, { random }),
+  readings: ({ at, terms, distance }) => ({ frame: at, schmidtLab: terms[0], schmidtA: terms[1], schmidtB: terms[2], distanceLab: distance[0].mean, distanceA: distance[1].mean }),
+
+  pictures: {
+    stage: canvas(draw, { label: "On the left the joint wavefunction of the two bodies being described. On the right the same three bodies on a line, seen from the lab, from A and from B." }),
+    chart: canvas(chart, { label: "Distance from A to B, measured in the lab and measured by A" }),
+  },
+
+  words: [STORY, "Only distances between bodies mean anything here, so A may call itself the origin just as well as the lab may. If A is in two places for the lab, then the lab is in two places for A."],
+  tell: ({ at, resting, terms, distance, s }, p) => {
+    const near = Math.round(s) % 3;
+    const k = terms[near];
+    const story = {
+      split: [
+        "The lab finds A in two places at once and B in one. A and B share nothing: the state is one thing for A times another for B.",
+        "A is at 0 by its own account, so it is the rest of the world that is in two places. B and the lab moved together, so A finds the two of them entangled.",
+        "B finds the lab in one place and A in two. What entangles them now is B's own spread: wherever B really is, the lab and A shift together. Make B sharper and A less sharp, and it fades.",
+      ],
+      together: [
+        "The lab finds A and B in two places, always the same distance apart: entangled.",
+        "A finds B in one place, at a fixed distance. Only the lab is in two places, and the entanglement is gone.",
+        "B finds A in one place too, and the lab in two. B's own spread shifts them both alike, and that is the entanglement left.",
+      ],
+      both: [
+        "The lab finds A in two places and B in two, each for itself. There are four combinations and no entanglement.",
+        "A sees B at up to four distances, each tied to where the lab is. So B and the lab are entangled.",
+        "B sees the same from its side: the lab and A are entangled.",
+      ],
+    }[p.state][near];
+    return {
+      story,
+      figure: [k.toFixed(2), `terms in the entangled state from ${WHO[near]}${near ? "'s side" : ""}, and 1 means none`],
+      key: "Distance from A to B. Bars: 3,000 measurements by the lab. Dots: 3,000 by A. Line: the state, which gives one curve for both.",
+      rows: [
+        ["Entangled terms, seen by the lab, A and B", terms.map((v) => v.toFixed(2)).join(", ")],
+        ["Mean distance A to B, by the lab", `${metres(distance[0].mean)} ± ${metres(distance[0].spread / Math.sqrt(SAMPLES))}`],
+        ["Mean distance A to B, by A", `${metres(distance[1].mean)} ± ${metres(distance[1].spread / Math.sqrt(SAMPLES))}`],
+      ],
+    };
+  },
+  notes: [
+    ["The jump", "From the lab to A, the state ψ(x_A, x_B) becomes ψ(−q_lab, q_B − q_lab), where q is a position as A gives it. This is the transformation of Giacomini, Castro-Ruiz and Brukner, Nature Communications 10, 494 (2019), and it keeps every probability. Three jumps lead back to the start. The slide in between is only there for the eye to follow."],
+    ["What it assumes", "Only distances matter, along one line and at one moment. Each body can carry a frame without taking up space, and only position is handed over: no velocity, no turning, no clocks. The lab is treated as a quantum body like the others."],
+    ["Entangled terms", "This is one over the purity of either body, which counts the products needed to write the state. Entanglement is a statement about a split into two parts, and the lab splits the world into A and B, while A splits it into B and the lab. A frame that is itself a little spread out passes its spread on to all it sees, so the counts are not whole numbers."],
+  ],
+});
+
+function draw(c, { frame, params, w, h, theme, keep, still }) {
+  const small = w < 620;
+  const stacked = w < 1.2 * h;
+  const bottom = h - (still ? 30 : 76);
+  const gutter = small ? 14 : Math.min(48, 0.04 * w);
+  const side = stacked ? Math.min((bottom - 30) * 0.56, w - 2 * gutter - 40) : Math.min(bottom - 30, (w - 2 * gutter) * 0.44);
+  const map = { x: stacked ? (w - side) / 2 + 10 : gutter + 26, y: 28, size: side };
+  const line = stacked ? { x: gutter, y: map.y + side + 40, w: w - 2 * gutter, h: bottom - map.y - side - 40 } : { x: map.x + side + (small ? 24 : 56), y: 28, w: 0, h: bottom - 28 };
+  if (!stacked) line.w = w - gutter - line.x;
+
+  // The joint state on a plane, carried along by the jump. Its lumps are known in closed form, so it is worked out point by point.
+  const { lumps, sharp, size, s } = frame;
+  const cells = still ? 260 : 150;
+  const [sa, sb] = [1 / (4 * sharp[0] ** 2), 1 / (4 * sharp[1] ** 2)];
+  // Which lab point a pixel shows: the jump undone, which is linear.
+  const [ex, ey] = [carry([1, 0], -s), carry([0, 1], -s)];
+  const light = theme.name === "light";
+  pixels(c, {
+    width: cells, height: cells, at: [map.x, map.y, side, side], keep,
+    fill: (out) => {
+      for (let j = 0, q = 0; j < cells; j++) {
+        const v = VIEW * (1 - (2 * j + 1) / cells);
+        for (let i = 0; i < cells; i++, q += 4) {
+          const u = VIEW * ((2 * i + 1) / cells - 1);
+          const [a, b] = [u * ex[0] + v * ey[0], u * ex[1] + v * ey[1]];
+          let [re, im] = [0, 0];
+          for (const l of lumps) {
+            const g = Math.exp(-sa * (a - l.a) ** 2 - sb * (b - l.b) ** 2);
+            re += l.z[0] * g;
+            im += l.z[1] * g;
+          }
+          const glow = Math.min(1.5 * Math.hypot(re, im), 1);
+          const rgb = glow > 0.004 ? phaseColour(re, im) : [0, 0, 0];
+          for (let k = 0; k < 3; k++) {
+            const lit = light ? 1 - glow * (1 - rgb[k] * 0.8) : rgb[k] * glow;
+            out[q + k] = 255 * (lit <= 0.0031308 ? 12.92 * lit : 1.055 * Math.min(lit, 1) ** (1 / 2.4) - 0.055);
+          }
+          out[q + 3] = 255;
+        }
+      }
+    },
+  });
+  const px = (u) => map.x + ((u + VIEW) / (2 * VIEW)) * side;
+  const py = (v) => map.y + ((VIEW - v) / (2 * VIEW)) * side;
+  polyline(c, [[px(0), map.y], [px(0), map.y + side]], theme.rule, 1);
+  polyline(c, [[map.x, py(0)], [map.x + side, py(0)]], theme.rule, 1);
+  polyline(c, [[map.x, map.y], [map.x + side, map.y], [map.x + side, map.y + side], [map.x, map.y + side], [map.x, map.y]], theme.line, 1);
+  c.font = `13px ${SANS}`;
+  c.fillStyle = theme.soft;
+  const near = Math.round(s) % 3;
+  c.textAlign = "left";
+  c.fillText(`Joint state, from ${WHO[near]}${near ? "'s side" : ""}`, map.x, map.y - 10);
+  if (frame.resting) {
+    c.textAlign = "right";
+    c.fillText(`where ${AXES[near][0] === "lab" ? "the lab" : AXES[near][0]} is →`, map.x + side, map.y + side + 16);
+    c.save();
+    c.translate(map.x - 8, map.y);
+    c.rotate(-Math.PI / 2);
+    c.fillText(`where ${AXES[near][1] === "lab" ? "the lab" : AXES[near][1]} is →`, 0, 0);
+    c.restore();
+  }
+
+  // The three bodies on a line, once for each way they can be. Whoever is looking stands at 0.
+  const x = (v) => line.x + line.w / 2 + (v / VIEW) * (line.w / 2);
+  const ways = lumps.map(({ a, b, z }) => {
+    const bodies = [0, a, b];
+    const share = s - Math.floor(s);
+    const [from, to] = [bodies[Math.floor(s) % 3], bodies[(Math.floor(s) + 1) % 3]];
+    const origin = from + (to - from) * share;
+    return { z, places: bodies.map((v) => v - origin) };
+  });
+  const rows = ways.length;
+  const strip = Math.min((line.h - 8) / (rows + 1.2), 86);
+  const first = line.y + (line.h - strip * (rows + 1)) / 2 + strip * 0.5;
+  polyline(c, [[x(0), first - strip * 0.45], [x(0), first + strip * (rows + 0.35)]], theme.rule, 1, [4, 4]);
+  const names = ["lab", "A", "B"];
+  const token = (at, y, k, alpha, edge) => {
+    const r = small ? 10 : 14;
+    c.globalAlpha = alpha;
+    if (k === 0) {
+      c.fillStyle = theme.well;
+      c.fillRect(at - r * 1.35, y - r * 0.85, 2.7 * r, 1.7 * r);
+      polyline(c, [[at - r * 1.35, y - r * 0.85], [at + r * 1.35, y - r * 0.85], [at + r * 1.35, y + r * 0.85], [at - r * 1.35, y + r * 0.85], [at - r * 1.35, y - r * 0.85]], edge, 2);
+    } else disc(c, at, y, r, k === 1 ? theme.strong : theme.paper, edge, 2);
+    c.font = `600 ${small ? 11 : 13}px ${SANS}`;
+    c.textAlign = "center";
+    c.textBaseline = "middle";
+    c.fillStyle = k === 1 ? theme.paper : theme.strong;
+    c.fillText(names[k], at, y + 0.5);
+    c.globalAlpha = 1;
+  };
+  ways.forEach(({ z, places }, i) => {
+    const y = first + i * strip;
+    polyline(c, [[line.x, y], [line.x + line.w, y]], css(phaseColour(...z), light ? 0.7 : 1), 2);
+    [...places.keys()].sort((p, q) => (p === near) - (q === near)).forEach((k) => token(x(places[k]), y, k, 1, theme.strong));
+    if (i) {
+      c.font = `13px ${SANS}`;
+      c.textBaseline = "middle";
+      c.textAlign = "left";
+      c.fillStyle = theme.soft;
+      c.fillText("and", line.x, y - strip / 2);
+    }
+  });
+  // All of it at once: one place is solid, and two places are two ghosts.
+  const y = first + rows * strip;
+  polyline(c, [[line.x, y], [line.x + line.w, y]], theme.rule, 1.5);
+  for (const k of [0, 1, 2]) {
+    const seen = [];
+    for (const { places } of ways) {
+      const found = seen.find((it) => Math.abs(it.at - places[k]) < 0.05);
+      if (found) found.share += 1 / rows;
+      else seen.push({ at: places[k], share: 1 / rows });
+    }
+    for (const { at, share } of seen) token(x(at), y, k, share > 0.99 ? 1 : 0.45, theme.strong);
+  }
+  c.font = `13px ${SANS}`;
+  c.textBaseline = "alphabetic";
+  c.textAlign = "left";
+  c.fillStyle = theme.soft;
+  c.fillText(rows === 2 ? "Both at once" : "All at once", line.x, y - strip * 0.36);
+  c.fillText(`The ${rows === 2 ? "two" : "four"} parts, seen from ${WHO[near]}`, line.x, line.y - 10);
+}
+
+function chart(c, { frame, w, h, theme }) {
+  const [lab, own] = frame.distance;
+  const { x, dx, p } = frame.exact;
+  const each = (2 * VIEW) / BINS;
+  const curve = Array.from(x, (v, i) => [v, (p[i] / dx) * each * SAMPLES]).filter(([v]) => Math.abs(v) <= VIEW);
+  const top = Math.max(...lab.bins, ...own.bins, ...curve.map((q) => q[1])) * 1.06;
+  const [px, py] = [(v) => ((v + VIEW) / (2 * VIEW)) * w, (v) => h - 2 - (v / top) * (h - 8)];
+  c.fillStyle = theme.bar;
+  lab.bins.forEach((n, i) => c.fillRect((i * w) / BINS + 0.5, py(n), w / BINS - 1, h - 2 - py(n)));
+  polyline(c, curve.map(([v, n]) => [px(v), py(n)]), theme.strong, 1.5);
+  own.bins.forEach((n, i) => n && disc(c, ((i + 0.5) * w) / BINS, py(n), 2.5, theme.paper, theme.strong, 1.5));
+  polyline(c, [[0, h - 2], [w, h - 2]], theme.rule, 1);
+}
+return { default: it_, BINS, lumps, carry, eased, Frames };
+})();
+
 // demos/tunnelling.js
 const m_demos_tunnelling_js = (() => {
 // A wavepacket meets a wall, two walls or a pillar.
@@ -4448,14 +5871,249 @@ const it_ = define({
 return { default: it_, UNITS, METHOD, HEIGHT, box, slab };
 })();
 
+// demos/zeno.js
+const m_demos_zeno_js = (() => {
+// Many atoms at once, each asked at every look whether it is still where it started. In greys: only counts here.
+
+const qm = m_js_qmkit_js;
+const { STORY, choice, define, range } = m_demos_kit_define_js;
+const { SANS, count, disc, percent, polyline } = m_demos_kit_draw_js;
+const { canvas } = m_demos_kit_pictures_js;
+
+const ATOMS = 400;
+const LASTS = 2; // how long a decaying atom is followed, in lifetimes of the golden rule at zero detuning
+const MOST = 200; // looks in a round at most
+
+/** The chance that an atom found in place is found there again after a share s of the round. */
+const staying = (p) => {
+  if (p.kind === "driven") return (s) => Math.cos((Math.PI * s) / 2) ** 2;
+  const decay = qm.zeno.decay({ rate: 1, width: p.width, detuning: p.detuning });
+  return (s) => decay.survival(LASTS * s);
+};
+
+class Watched {
+  t = 0; // in rounds
+  constructor(params, { random = Math.random } = {}) {
+    this.random = random;
+    this.results = {}; // looks in a round → how many atoms were followed, and how many never left
+    this.params = params;
+    this.#round();
+  }
+  #round() {
+    this.stay = staying(this.params);
+    this.once = this.stay(1 / this.params.looks);
+    this.done = 0;
+    this.here = new Uint8Array(ATOMS).fill(1); // found in place at the last look
+    this.never = new Uint8Array(ATOMS).fill(1); // found in place at every look
+    this.marks = [[0, 1, 1]];
+  }
+  /** Another number of looks starts a new round, and keeps what earlier rounds found. */
+  set(params, changed) {
+    if (!changed.every((k) => k === "looks" || (params.kind === "driven" && k !== "kind"))) return false;
+    this.params = params;
+    this.t = Math.ceil(this.t - 1e-9);
+    this.#round();
+    return true;
+  }
+  advance(by) {
+    const to = this.t + by;
+    const { looks } = this.params;
+    for (;;) {
+      const round = Math.floor(this.t + 1e-9);
+      const next = round + (this.done + 1) / looks;
+      if (next > to + 1e-9) break;
+      this.#look();
+      this.t = next;
+      if (this.done < looks) continue;
+      const it = (this.results[looks] ??= { atoms: 0, never: 0, here: 0 });
+      it.atoms += ATOMS;
+      it.never += this.never.reduce((s, v) => s + v, 0);
+      it.here += this.here.reduce((s, v) => s + v, 0);
+      this.last = { here: this.here, never: this.never, marks: this.marks };
+      this.#round();
+    }
+    this.t = Math.max(to, this.t);
+  }
+  #look() {
+    const { kind, looks } = this.params;
+    this.done++;
+    for (let i = 0; i < ATOMS; i++) {
+      // A driven atom found in the other state may be driven back. A decayed one has lost its energy for good.
+      const chance = this.here[i] ? this.once : kind === "driven" ? 1 - this.once : 0;
+      this.here[i] = this.random() < chance ? 1 : 0;
+      this.never[i] &= this.here[i];
+    }
+    const mean = (a) => a.reduce((s, v) => s + v, 0) / ATOMS;
+    this.marks.push([this.done / looks, mean(this.never), mean(this.here)]);
+  }
+  frame() {
+    const { params, t, stay, results } = this;
+    const { looks } = params;
+    const s = t - Math.floor(t + 1e-9);
+    // Just after the end of a round there is nothing to see yet, so the end stays in view for a moment.
+    const old = this.last && s < 0.06 ? this.last : null;
+    const { here, never, marks } = old ?? this;
+    const tally = Object.entries(results).map(([n, { atoms, never, here }]) => {
+      const mean = (never + 1) / (atoms + 2);
+      return { looks: +n, atoms, value: never / atoms, back: here / atoms, error: Math.sqrt((mean * (1 - mean)) / (atoms + 3)) };
+    });
+    return {
+      s: old ? 1 : Math.max(s, 0), here: Array.from(here), never: Array.from(never), marks, looks, tally, alone: stay(1), expected: this.once ** looks,
+      ends: Array.from({ length: 61 }, (_, i) => Math.round(MOST ** (i / 60))).filter((v, i, a) => v !== a[i - 1]).map((n) => [n, stay(1 / n) ** n]),
+      free: Array.from({ length: 81 }, (_, i) => [i / 80, stay(i / 80)]),
+      between: Array.from({ length: 13 }, (_, i) => stay(i / 12 / looks)),
+      golden: params.kind === "driven" ? null : Math.exp(-LASTS * qm.zeno.decay({ rate: 1, width: params.width, detuning: params.detuning }).golden),
+      back: params.kind === "driven" ? qm.zeno.population({ n: looks }) : null,
+    };
+  }
+}
+
+const decays = (p) => p.kind === "decay";
+
+const it_ = define({
+  name: "zeno",
+  title: "Quantum Zeno",
+  params: {
+    kind: choice("The atoms", [["driven", "Driven from one state to another"], ["decay", "Left to decay"]], "driven"),
+    looks: range("Looks in each round", [1, MOST, 1], 8),
+    width: range("Width of the band it decays into", [0.2, 20, 0.2], 2, { text: (v) => `${v.toFixed(1)} Γ`, off: (p) => !decays(p) }),
+    detuning: range("How far off its centre", [0, 10, 0.2], 0, { text: (v) => `${v.toFixed(1)} Γ`, off: (p) => !decays(p) }),
+  },
+  presets: {
+    "Freeze it": { kind: "driven", looks: 100 },
+    "Short memory": { kind: "decay", looks: 3, width: 20, detuning: 0 },
+    "Speed it up": { kind: "decay", looks: 6, width: 1, detuning: 6 },
+  },
+  clock: { unit: "rounds", step: 1, pace: () => 0.28 },
+  still: 0.8,
+  print: 1,
+  simulate: (p, { random }) => new Watched(p, { random }),
+  readings: ({ looks, expected, alone, tally, golden }) => ({ looks, expected, alone, golden, measured: tally.find((r) => r.looks === looks)?.value ?? null }),
+
+  pictures: {
+    stage: canvas(draw, { label: "Four hundred atoms, bright while they have been found in place at every look, and beside them the share that never left, against time." }),
+    chart: canvas(chart, { label: "Share that never left by the end of a round, against how often it was looked at" }),
+  },
+
+  words: [STORY, "Each look asks only one thing: are you still there? A yes puts the atom back at the start of its curve, where the curve is flat. That is the whole trick, and it needs a curve that starts flat."],
+  tell: ({ looks, expected, alone, tally, golden, back }, p) => {
+    const it = tally.find((r) => r.looks === looks);
+    const faster = expected < alone - 0.02;
+    return {
+      story: !decays(p)
+        ? looks === 1
+          ? "Left alone for the whole round, every atom goes over to the other state. Look once at the end, and none is left."
+          : looks < 20
+            ? `Between looks each atom starts to turn over, but only a little. Being asked ${looks} times, more of them never make it.`
+            : "Asked this often, hardly any atom ever leaves, though the drive is on all the time."
+        : faster
+          ? "Here looking speeds the decay up. The band lies off to one side, and looks at this pace blur the atom's energy enough to reach it. This is the anti-Zeno effect."
+          : looks === 1
+            ? "One look, at the end, finds the decay as it runs by itself. Add looks along the way to see what they do."
+            : expected < alone + 0.04
+              ? "These looks change next to nothing. The curve is flat only for as long as the band remembers the atom, and they come later than that. A decay that has settled into its steady rate cannot be slowed by looking."
+            : "The band remembers the atom for a while, and for that long the decay has not settled into its steady rate. Looks inside that time keep sending it back to the slow start.",
+      figure: [it ? percent(it.value) : "–", it ? `never left, ± ${(100 * it.error).toFixed(1)}%, from ${count(it.atoms)} atoms` : "never left, once the first round ends"],
+      key: `Share that never left, against looks in a round, from 1 to ${MOST}. Dots: rounds so far. Line: closed form.${decays(p) ? " Dashed: a decay with no memory, which no looking can change." : ""}`,
+      rows: [
+        ["Closed form for this many looks", percent(expected)],
+        ["With one look, at the end", percent(alone)],
+        ["In place at the last look, returns included", back === null ? null : `${it ? percent(it.back) : "–"}, expected ${percent(back)}`],
+        ["Steady decay without memory", golden === null ? null : percent(golden)],
+      ],
+    };
+  },
+  notes: [
+    ["Driven atoms", "A steady resonant drive turns the atom over once in a round, so the chance to be in place falls as cos² of the elapsed angle. With N equal looks, it is found in place every time with probability cos²ᴺ(π/2N). Itano and others measured the populations at the end, which also count atoms that left and came back (Physical Review A 41, 2295, 1990)."],
+    ["Decaying atoms", "The atom is coupled to a band with a Lorentzian profile, for which the decay is known exactly. Γ is the rate for a wide band at its centre, and a round lasts 2/Γ. The width of the band is one over its memory. An atom found decayed stays so."],
+    ["What a look is", "An ideal, instant yes or no. Each answer is drawn at random with the quantum probability. Nothing disturbs the atom beyond the answer itself, and the answers need not be read by anyone. Whether looking slows a decay or speeds it up is worked out by Kofman and Kurizki, Nature 405, 546 (2000)."],
+  ],
+});
+
+function draw(c, { frame, w, h, theme, still }) {
+  const { here, never, marks, looks, s, free, between } = frame;
+  const small = w < 620;
+  const stacked = w < 1.2 * h;
+  const gutter = small ? 14 : Math.min(48, 0.04 * w);
+  const bottom = h - (still ? 30 : 78);
+  const top = 28;
+  const side = stacked ? Math.min((bottom - top) * 0.5, w - 2 * gutter) : Math.min(bottom - top, (w - 2 * gutter) * 0.4);
+  const box = { x: stacked ? (w - side) / 2 : gutter, y: stacked ? top : top + (bottom - top - side) / 2, size: side };
+  const across = Math.sqrt(ATOMS);
+  const cell = side / across;
+  c.font = `13px ${SANS}`;
+  c.fillStyle = theme.soft;
+  c.fillText(`${ATOMS} atoms`, box.x, box.y - 10);
+  for (let i = 0; i < ATOMS; i++) {
+    const [x, y] = [box.x + ((i % across) + 0.5) * cell, box.y + (Math.floor(i / across) + 0.5) * cell];
+    if (never[i]) disc(c, x, y, cell * 0.34, theme.strong);
+    else if (here[i]) disc(c, x, y, cell * 0.28, theme.rule);
+    else disc(c, x, y, cell * 0.26, null, theme.rule, 1);
+  }
+
+  const left = stacked ? gutter + 36 : box.x + side + (small ? 52 : 100);
+  const right = w - gutter - 6;
+  const roof = stacked ? box.y + side + 40 : top;
+  const [x, y] = [(v) => left + v * (right - left), (v) => bottom - v * (bottom - roof)];
+  c.fillStyle = theme.soft;
+  c.textAlign = "right";
+  c.textBaseline = "middle";
+  for (const v of [0, 0.5, 1]) {
+    c.fillText(`${100 * v}%`, left - 8, y(v));
+    polyline(c, [[left, y(v)], [right, y(v)]], theme.line, 1);
+  }
+  c.textAlign = "left";
+  c.textBaseline = "alphabetic";
+  c.fillText("Never left, during a round", left, roof - 10);
+  // Left alone, the chance runs down this curve to the end.
+  polyline(c, free.map(([a, b]) => [x(a), y(b)]), theme.soft, 1.5, [5, 5]);
+  // Looked at, it starts afresh on the same curve at every look.
+  let kept = 1;
+  const steps = [];
+  for (let i = 0; i < looks; i++) {
+    between.forEach((v, j) => steps.push([x((i + j / 12) / looks), y(kept * v)]));
+    kept *= between[12];
+  }
+  polyline(c, steps, theme.soft, 1.5);
+  if (looks <= 40) for (let i = 1; i <= looks; i++) polyline(c, [[x(i / looks), bottom], [x(i / looks), bottom + 6]], i / looks <= s + 1e-9 ? theme.strong : theme.rule, 2);
+  polyline(c, [[left, bottom], [right, bottom]], theme.rule, 1);
+  if (s > 0) polyline(c, [[x(s), roof], [x(s), bottom]], theme.rule, 1);
+  const line = marks.flatMap(([a, v], i) => (i ? [[x(a), y(marks[i - 1][1])], [x(a), y(v)]] : [[x(a), y(v)]]));
+  polyline(c, [...line, [x(Math.max(s, marks.at(-1)[0])), y(marks.at(-1)[1])]], theme.strong, 2.5);
+  c.fillStyle = theme.soft;
+  c.textAlign = "center";
+  c.textBaseline = "middle";
+  c.fillText(looks === 1 ? "one look, at the end" : `${looks} looks`, (left + right) / 2, bottom + 18);
+}
+
+function chart(c, { frame, params, w, h, theme }) {
+  const { ends, tally, golden } = frame;
+  const base = h - 6;
+  const [x, y] = [(n) => 6 + (Math.log(n) / Math.log(MOST)) * (w - 12), (v) => base - v * (h - 14)];
+  polyline(c, [[0, base], [w, base]], theme.rule, 1);
+  if (golden !== null) polyline(c, [[0, y(golden)], [w, y(golden)]], theme.soft, 1.5, [5, 5]);
+  polyline(c, ends.map(([n, v]) => [x(n), y(v)]), theme.soft, 1.5);
+  for (const { looks, value, error } of tally) {
+    polyline(c, [[x(looks), y(Math.min(value + error, 1))], [x(looks), y(Math.max(value - error, 0))]], theme.strong, 1.5);
+    disc(c, x(looks), y(value), looks === params.looks ? 4.5 : 3, theme.strong);
+  }
+}
+return { default: it_, ATOMS, staying, Watched };
+})();
+
 // demos/all.js
 const m_demos_all_js = (() => {
 // Every demo, in the order of the gallery's tabs. A new one is a file of its own and a line in each list here.
 
 const bell = m_demos_bell_js.default;
+const blochOscillations = m_demos_bloch_oscillations_js.default;
+const hongOuMandel = m_demos_hong_ou_mandel_js.default;
+const pathIntegral = m_demos_path_integral_js.default;
+const referenceFrames = m_demos_reference_frames_js.default;
 const tunnelling = m_demos_tunnelling_js.default;
+const zeno = m_demos_zeno_js.default;
 
-const demos = [tunnelling, bell];
+const demos = [tunnelling, bell, pathIntegral, hongOuMandel, referenceFrames, blochOscillations, zeno];
 const find = (name) => demos.find((demo) => demo.name === name);
 return { demos, find };
 })();

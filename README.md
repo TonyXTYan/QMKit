@@ -15,7 +15,7 @@ under a force and the quantum Zeno effect are built twice, so the two tracks can
 | `rust/qmkit-core/` | Rust track core |
 | `rust/qmkit-wasm/` | the core compiled to WebAssembly, with its loader `js/qmkit_wasm.js` |
 | `rust/qmkit-py/` | the core as the Python module `qmkit_rs`, built with maturin |
-| `demos/` | a gallery that runs on `js/qmkit.js`: tunnelling, a double slit, Aharonov–Bohm, a quantum carpet, a cat state, hydrogen, the Bloch sphere, a Bell test, a quantum eraser and ghost imaging |
+| `demos/` | a gallery that runs on `js/qmkit.js`: tunnelling, a double slit, Aharonov–Bohm, a quantum carpet, a cat state, hydrogen, the Bloch sphere, a Bell test, a quantum eraser, ghost imaging, the path integral, Hong–Ou–Mandel, quantum reference frames, Bloch oscillations and the quantum Zeno effect |
 | `tests/` | one Python suite and one JS suite, each run against both of its implementations |
 
 ## Demos
@@ -23,7 +23,8 @@ under a force and the quantum Zeno effect are built twice, so the two tracks can
 `python3 -m http.server` from the root of the repository, then open `/demos/`. There is no build step;
 `tools/build_gallery.sh OUT` copies the page and `qmkit.js` into one folder for a static host. The page loads one font
 from Google Fonts and works without it. `demos/sim.js` holds the physics and nothing else, and
-`tests/js/demos.test.mjs` checks it against closed forms. The pictures use WebGL 2 where there is one (`demos/surface.js`)
+`tests/js/demos.test.mjs` checks it against closed forms. The later five demos hold their simulations themselves, and
+`tests/js/more-demos.test.mjs` checks those. The pictures use WebGL 2 where there is one (`demos/surface.js`)
 and a flat 2D canvas where there is not (`demos/plain.js`); `tests/js/gallery.test.mjs` runs the page itself the second way.
 Hydrogen's cloud is in `demos/volume.js`. The Bloch sphere, the Bell test, the eraser and ghost imaging are drawn on a 2D canvas everywhere. Each demo
 has a tab with its own address, `#hydrogen` for one. It is built when first opened, runs only while it shows, and keeps its
