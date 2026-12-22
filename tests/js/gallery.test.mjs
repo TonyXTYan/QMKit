@@ -323,6 +323,12 @@ test("a demo keeps its settings while you look at another", async () => {
   show("cat");
   assert.equal(views.get("cat").params.loss, 10);
   assert.equal(JSON.parse(sessionStorage.getItem("qmkit-cat")).loss, 10);
+  show("bloch-oscillations");
+  button("bloch-oscillations", "Breathes in place").click(); // a preset changes no control by hand
+  await run(5);
+  open("cat");
+  show("bloch-oscillations");
+  assert.equal(views.get("bloch-oscillations").params.width, 0.2);
   sessionStorage.setItem("qmkit-cat", '{"nothing":1}');
   open("hydrogen");
   show("cat");

@@ -38,7 +38,11 @@ export function place(demo, section) {
   }
   demo.tools?.(view, box(section, "tools"));
   panel(view, section, { heading: "h1" });
-  section.addEventListener("change", () => store.write(name, view.params));
+  // Whatever changed them: a control, a preset, or something of the demo's own.
+  let kept = view.params;
+  view.on("frame", () => {
+    if (view.params !== kept) store.write(name, (kept = view.params));
+  });
 
   // The row of demos scrolls sideways where it does not fit. Bring this one to its middle.
   const here = document.querySelector('.tabs [aria-current="page"]');
