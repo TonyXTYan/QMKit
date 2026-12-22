@@ -6542,6 +6542,298 @@ function chart(c, { frame: { counted, expected, all, clicks, sent, byChance }, p
 return { default: it_ };
 })();
 
+// demos/grover.js
+const m_demos_grover_js = (() => {
+// Grover's search over a floor of places: every place is a column as high as its amplitude and coloured by its phase, and beside them
+// the same state as an arrow that two mirrors turn. The state between two steps is a real one too, so nothing here is filled in.
+
+const qm = m_js_qmkit_js;
+const { css, phaseColour } = m_demos_kit_colour_js;
+const { STORY, choice, define, range } = m_demos_kit_define_js;
+const { SANS, count, disc, percent, polyline } = m_demos_kit_draw_js;
+const { canvas } = m_demos_kit_pictures_js;
+
+const SHOWN = 2.2; // seconds that the result of a look stays up
+const whole = (v, least) => Math.max(least, Math.round(v));
+const searchOf = (p) => {
+  const items = whole(p.items, 16);
+  return qm.grover.search({ items, marked: Math.min(whole(p.marked, 1), items) });
+};
+const paceOf = (search) => Math.min(Math.max(search.best / 9, 0.55), 3);
+
+class Hunt {
+  t = 0;
+  start = 0; // when the present search began
+  found = null;
+  looks = 0;
+  hits = 0;
+  constructor(params, { random = Math.random } = {}) {
+    this.random = random;
+    this.search = searchOf(params);
+    const { items, marked } = this.search;
+    const places = new Set();
+    // The first right answer stands in the open, away from the edges, so that it is easy to follow.
+    const side = Math.ceil(Math.sqrt(items));
+    const inner = () => Math.floor(side * (0.25 + 0.5 * random()));
+    places.add(Math.min(inner() * side + inner(), items - 1));
+    while (places.size < marked) places.add(Math.min(Math.floor(random() * items), items - 1));
+    this.places = [...places].sort((a, b) => a - b);
+  }
+  advance(by) {
+    this.t += by;
+    if (this.found && this.t >= this.start) this.found = null;
+  }
+  get steps() {
+    return Math.max(this.t - this.start, 0);
+  }
+  /** Opens one place, drawn with the chances of this moment. The state is gone after that, so a new search follows. */
+  look() {
+    if (this.found) return;
+    const { search, places } = this;
+    const chance = search.success(this.steps);
+    const hit = this.random() < chance || places.length === search.items;
+    let place;
+    if (hit) place = places[Math.floor(this.random() * places.length)];
+    else {
+      place = Math.floor(this.random() * (search.items - places.length));
+      for (const p of places) if (place >= p) place++;
+    }
+    this.looks++;
+    this.hits += hit ? 1 : 0;
+    this.found = { place, hit, steps: this.steps, chance };
+    this.start = this.t + SHOWN * paceOf(search);
+  }
+  frame() {
+    const { search, places, steps, found, looks, hits } = this;
+    const { items, marked, angle, best } = search;
+    const a = search.amplitudes(steps);
+    return {
+      steps, items, places, angle, best, looks, hits, found: found && { ...found },
+      marked: [a.marked.re, a.marked.im], rest: [a.rest.re, a.rest.im],
+      success: marked * (a.marked.re ** 2 + a.marked.im ** 2), top: search.success(best), next: search.success(best + 1),
+    };
+  }
+}
+
+const it_ = define({
+  name: "grover",
+  title: "Grover's search",
+  line: "A quantum computer finds one place out of a thousand in 25 steps.",
+  thumb: { from: 0, to: 24, seconds: 8, width: 520 },
+  params: {
+    items: choice("Places to search", [[16, "16"], [64, "64"], [256, "256"], [1024, "1,024"]], 256),
+    marked: range("Right answers among them", [1, 8, 1], 1),
+  },
+  presets: { "One step is enough": { items: 16, marked: 4 }, "A long search": { items: 1024, marked: 1 } },
+  clock: { unit: "steps", step: 1, pace: (p) => paceOf(searchOf(p)) },
+  still: (p) => Math.max(1, Math.round(0.62 * searchOf(p).best)),
+  simulate: (p, more) => new Hunt(p, more),
+  readings: ({ steps, success, best, top, looks, hits }) => ({ steps, success, best, top, looks, hits }),
+  buttons: [{ label: "Look now", act: "look", off: ({ found }) => Boolean(found) }],
+  pictures: {
+    stage: canvas(draw, {
+      label: "A floor with a column for every place, as high as its amplitude. The columns start level, and the one at the right answer grows. Beside it, the same state as an arrow on a circle that turns towards the right answers.",
+    }),
+    chart: canvas(chart, { label: "The chance of finding a right answer against the number of steps, which rises, falls and rises again" }),
+  },
+  words: [
+    "One place out of many holds the right answer, and there is nothing to go by. The register starts in every place at once, all with the same amplitude. A step first turns over the sign of the right answer, then reflects every amplitude about their mean.",
+    STORY,
+  ],
+  tell: ({ steps, items, places, best, success, top, looks, hits, found }) => {
+    const M = places.length;
+    const after = steps / Math.max(best, 1);
+    const steady = `${count(best)} step${best === 1 ? "" : "s"}`;
+    return {
+      story: found
+        ? found.hit
+          ? "Found it. Looking leaves the register in the one place that was opened, so the next search starts from the beginning."
+          : "Wrong place. A look opens only one, and it ends the search, so the next one starts from the beginning."
+        : best === 0
+          ? "So many of the places are right that a step cannot help. Just look."
+          : after < 0.75
+            ? "Each step moves a little amplitude from all the wrong places to the right one. Look now and you will most likely find a wrong one."
+            : after < 1.2
+              ? "Now is the time to look. Nearly all the amplitude stands at the right answer."
+              : after < 2
+                ? "Too long. The state has turned past the right answer, and every further step takes amplitude away from it."
+                : "It goes round and round. Without knowing how many answers are right, you would not know when to stop.",
+      figure: [percent(success), `chance that a look now finds ${M === 1 ? "it" : "one"}`],
+      key: "That chance against the number of steps. Dashed: opening as many places one by one.",
+      rows: [
+        ["Steps so far", steps.toFixed(1)],
+        ["Best time to look", `after ${steady}, at ${percent(top)}`],
+        ["Opening places one by one", `${((items + 1) / (M + 1)).toFixed(1)} on average`],
+        ["Your looks", looks ? `${count(hits)} of ${count(looks)} found ${M === 1 ? "it" : "one"}` : "none yet"],
+      ],
+    };
+  },
+  notes: [
+    ["The model", "An ideal quantum computer, worked out here on an ordinary one. Grover's method (Physical Review Letters 79, 325, 1997) takes some (π/4)√N steps for one right place among N, and (π/4)√(N/M) for M of them. No quantum method can do it in far fewer."],
+    ["Between the steps", "Colour is the phase of an amplitude. In the first half of a step the phase of the right answers turns by half a turn, and in the second half so does everything that differs from the even start. Each moment on the way is a state that the machine could really be in, and the chart follows it: turning a sign changes no chance, so the curve rests in the first half and moves in the second."],
+    ["The arrow", "All the right places together make one direction and all the wrong ones the other, so the state is an arrow in a plane. Two mirrors make a turn: each step takes the arrow round by twice the angle it started at. While a mirror is at work the arrow is seen turning about it, from the side."],
+  ],
+});
+
+// --- the pictures ---------------------------------------------------------------------------------------------------------------------
+/** The three faces of a column that anyone sees, darker away from the light. */
+const FACES = { dark: [1, 0.42, 0.2], light: [0.92, 0.6, 0.36] };
+
+function draw(c, state) {
+  const { frame, w, h, theme, room } = state;
+  const { items, places, marked, rest, found, best, steps } = frame;
+  const small = w < 620;
+  const stacked = w < 1.15 * (h - room);
+  const gutter = small ? 14 : Math.min(48, 0.04 * w);
+  const bottom = h - room - 12;
+  const dial = stacked ? Math.min(0.17 * bottom, 0.2 * w) : Math.min(0.17 * w, 0.33 * bottom);
+  const floor = stacked
+    ? { x: gutter, y: 2 * dial + 62, w: w - 2 * gutter, h: bottom - 2 * dial - 62 }
+    : { x: gutter, y: 26, w: w - 3 * gutter - 2 * dial - 70, h: bottom - 26 };
+  field(c, state, floor);
+  const at = stacked ? [w - gutter - dial - 34, dial + 34] : [w - gutter - dial - 34, 0.5 * bottom + 8];
+  turning(c, state, at, dial);
+
+  c.textBaseline = "alphabetic";
+  c.textAlign = "left";
+  c.fillStyle = theme.ink;
+  c.font = `600 ${small ? 17 : 20}px ${SANS}`;
+  const done = found ? Math.floor(found.steps) : Math.floor(steps + 1e-9);
+  c.fillText(found ? (found.hit ? "Found" : "Not here") : `${count(done)} step${done === 1 ? "" : "s"}`, gutter, 30);
+  c.font = `13px ${SANS}`;
+  c.fillStyle = theme.soft;
+  const part = steps - Math.floor(steps + 1e-9);
+  const say = found
+    ? [`after ${found.steps.toFixed(1)} steps,`, `at a chance of ${percent(found.chance)}`]
+    : part < 1e-6 || best === 0 ? ["best to look", `after ${best}`] : part < 0.5 ? ["turning the sign", "of the right answer"] : ["reflecting", "about the mean"];
+  say.forEach((line, i) => c.fillText(line, gutter, 50 + 17 * i));
+}
+
+function field(c, { theme, frame }, box) {
+  const { items, places, marked, rest, found } = frame;
+  const side = Math.ceil(Math.sqrt(items));
+  const half = Math.min(box.w / 2, box.h * 0.62); // from the middle of the floor to its left and right corners
+  const deep = 0.42 * half;
+  const tall = box.h - 2 * deep;
+  const [cx, top] = [box.x + box.w / 2, box.y + tall]; // the far corner of the floor
+  const [a, b] = [half / side, deep / side];
+  const at = (i, j, up = 0) => [cx + (i - j) * a, top + (i + j) * b - up];
+  const face = (points) => points.forEach(([x, y], i) => c[i ? "lineTo" : "moveTo"](x, y));
+
+  c.beginPath();
+  face([at(0, 0), at(side, 0), at(side, side), at(0, side)]);
+  c.closePath();
+  c.fillStyle = theme.well;
+  c.fill();
+  c.strokeStyle = theme.line;
+  c.lineWidth = 1;
+  c.stroke();
+
+  const right = new Set(places);
+  const m = side > 24 ? 0.06 : 0.09; // the gap round a column
+  const height = (z) => (z[0] ** 2 + z[1] ** 2) ** 0.5 * tall;
+  // Brightness is the size of the amplitude, against the most that a right answer can have.
+  const paints = (z, plain = false) => FACES[theme.name].map((g) => {
+    if (plain) return theme.veil(g);
+    const bright = 0.16 + 0.84 * Math.min(Math.hypot(...z) * Math.sqrt(places.length), 1) ** 0.8;
+    return css(phaseColour(z[0], z[1]).map((v) => (theme.name === "dark" ? v * g * bright : 1 - (1 - v * g) * (0.35 + 0.65 * bright))));
+  });
+  // Columns on one diagonal never hide each other, so each diagonal goes in one go, from the back to the front.
+  const columns = (cells, up, [lid, left, near]) => {
+    if (!cells.length || up < 0.3) return;
+    const faces = [
+      [left, (i, j) => [at(i + m, j + 1 - m), at(i + 1 - m, j + 1 - m), at(i + 1 - m, j + 1 - m, up), at(i + m, j + 1 - m, up)]],
+      [near, (i, j) => [at(i + 1 - m, j + m), at(i + 1 - m, j + 1 - m), at(i + 1 - m, j + 1 - m, up), at(i + 1 - m, j + m, up)]],
+      [lid, (i, j) => [at(i + m, j + m, up), at(i + 1 - m, j + m, up), at(i + 1 - m, j + 1 - m, up), at(i + m, j + 1 - m, up)]],
+    ];
+    for (const [paint, corners] of faces) {
+      c.beginPath();
+      for (const [i, j] of cells) {
+        face(corners(i, j));
+        c.closePath();
+      }
+      c.fillStyle = paint;
+      c.fill();
+    }
+  };
+  const most = tall / Math.sqrt(places.length); // as high as a right answer can get
+  const colours = [paints(rest), paints(found ? [1 / Math.sqrt(places.length), 0] : marked), paints([1, 0], true)];
+  for (let d = 0; d <= 2 * (side - 1); d++) {
+    const cells = [[], []];
+    for (let i = Math.max(0, d - side + 1); i <= Math.min(d, side - 1); i++) {
+      const place = i * side + d - i;
+      if (place < items) cells[right.has(place) ? 1 : 0].push([i, d - i, place]);
+    }
+    if (found) {
+      const here = cells.flat().filter(([, , place]) => place === found.place);
+      for (const [i, j] of cells[1]) polyline(c, [at(i + 0.5, j + 0.5), at(i + 0.5, j + 0.5, most)], theme.rule, 1, [3, 4]);
+      columns(here, tall, found.hit ? colours[1] : colours[2]);
+      continue;
+    }
+    columns(cells[0], height(rest), colours[0]);
+    for (const [i, j] of cells[1]) polyline(c, [at(i + 0.5, j + 0.5, height(marked)), at(i + 0.5, j + 0.5, most)], theme.soft, 1, [3, 4]);
+    columns(cells[1], height(marked), colours[1]);
+  }
+}
+
+/** The arrow of the whole state, between "all wrong" across and "all right" up. */
+function turning(c, { theme, frame }, [x, y], r) {
+  const { items, places, marked, rest, found, angle, steps } = frame;
+  const M = places.length;
+  const put = (u, v) => [x + u * r, y - v * r];
+  disc(c, x, y, r, null, theme.rule, 1);
+  polyline(c, [put(-1, 0), put(1, 0)], theme.line, 1);
+  polyline(c, [put(0, -1), put(0, 1)], theme.line, 1);
+  c.font = `13px ${SANS}`;
+  c.fillStyle = theme.soft;
+  c.textBaseline = "middle";
+  c.textAlign = "center";
+  c.fillText("right", x, y - r - 12);
+  c.textAlign = "left";
+  c.fillText("wrong", x + r + 6, y);
+  if (found) {
+    const to = found.hit ? [0, 1] : [1, 0];
+    polyline(c, [[x, y], put(...to)], theme.strong, 3);
+    disc(c, ...put(...to), 6, theme.strong);
+    return;
+  }
+  const done = Math.floor(steps + 1e-9);
+  const part = steps - done;
+  // Where it stood after each whole step.
+  for (let k = Math.max(0, done - 40); k <= done; k++) {
+    const a = (2 * k + 1) * angle;
+    polyline(c, [[x, y], put(Math.cos(a), Math.sin(a))], theme.veil(0.12 + 0.2 * (1 - (done - k) / 41) ** 3), 1.5);
+  }
+  if (part > 1e-6) {
+    const mirror = part < 0.5 ? 0 : angle;
+    const [u, v] = [Math.cos(mirror) * 1.08, Math.sin(mirror) * 1.08];
+    polyline(c, [put(-u, -v), put(u, v)], theme.soft, 1.5, [6, 5]);
+  }
+  const tip = put(rest[0] * Math.sqrt(items - M), marked[0] * Math.sqrt(M));
+  polyline(c, [[x, y], tip], theme.strong, 3);
+  disc(c, ...tip, 5, theme.strong);
+}
+
+function chart(c, { frame, params, w, h, theme }) {
+  const { steps, best, success, found } = frame;
+  const search = searchOf(params);
+  const end = Math.max(4, Math.ceil(2.4 * (search.best + 1)), Math.ceil(steps / 4) * 4);
+  const [x, y] = [(k) => 5 + (k / end) * (w - 10), (v) => h - 5 - v * (h - 12)];
+  polyline(c, [[0, y(0)], [w, y(0)]], theme.rule, 1);
+  // Between two steps as well: turning a sign changes no chance, and the reflection does all of it.
+  const each = Math.max(8, Math.ceil(240 / end));
+  polyline(c, Array.from({ length: each * end + 1 }, (_, i) => [x(i / each), y(search.success(i / each))]), theme.soft, 1.5);
+  polyline(c, Array.from({ length: end + 1 }, (_, k) => [x(k), y(search.classical(Math.min(k, search.items)))]), theme.soft, 1.5, [5, 5]);
+  const every = Math.ceil(end / 60);
+  for (let k = 0; k <= end; k += every) disc(c, x(k), y(search.success(k)), k === best ? 4 : 2.5, k === best ? theme.strong : theme.bar);
+  if (!found) {
+    polyline(c, [[x(steps), y(0)], [x(steps), y(success)]], theme.strong, 1.5);
+    disc(c, x(steps), y(success), 4.5, theme.strong);
+  }
+}
+return { default: it_, Hunt };
+})();
+
 // demos/hong-ou-mandel.js
 const m_demos_hong_ou_mandel_js = (() => {
 // Two particles meet at a beam splitter, pair by pair, while the delay between them is swept or set by hand. In greys: only counts here.
@@ -6888,6 +7180,276 @@ function chart(c, { frame: { atom, mean }, t, theme, w, h }) {
   disc(c, x, y(mean[2]), 4.5, theme.strong);
 }
 return { default: it_ };
+})();
+
+// demos/ion-gate.js
+const m_demos_ion_gate_js = (() => {
+// Two trapped ions become entangled through the motion they share. Light pushes the parts of their state round loops in phase space; when
+// the loops close, the motion is as it was, and only the phase that the area gave is left. That phase is the colour.
+
+const qm = m_js_qmkit_js;
+const { css, phaseColour } = m_demos_kit_colour_js;
+const { STORY, define, range } = m_demos_kit_define_js;
+const { SANS, SERIF, disc, percent, polyline, signed } = m_demos_kit_draw_js;
+const { canvas } = m_demos_kit_pictures_js;
+
+const COUPLING = 2 * Math.PI * 0.005; // radians a microsecond, so that a gate of one loop takes 100 µs
+const TREMBLE = 9; // swings of the drawn ions in a gate; real ones make a hundred and more
+const SPAN = 4; // kHz either way
+const EDGE = 2.3; // spreads from the middle of a patch to where it has faded out
+
+/** The gate with these settings, and the time that its light is on: always the one that would be right without the error. */
+function gateFor({ loops, off, warm, heating }, error = off) {
+  const { detuning, time } = qm.ions.design({ coupling: COUPLING, loops: Math.max(1, Math.round(loops)) });
+  return { gate: qm.ions.gate({ coupling: COUPLING, detuning: detuning + 2 * Math.PI * error * 1e-3, nbar: warm, heating: heating * 1e-6 }), time };
+}
+
+class IonGate {
+  t = 0;
+  constructor(params) {
+    this.set(params);
+  }
+  set(params) {
+    const { gate, time } = gateFor(params);
+    Object.assign(this, { gate, end: time, spread: Math.sqrt(params.warm + 0.5) / Math.SQRT2 });
+    const n = 160;
+    this.curves = Array.from({ length: n + 1 }, (_, i) => {
+      const { both0, odd, both1 } = gate.populations((i * time) / n);
+      return [i / n, both0, both1, odd];
+    });
+    this.t = Math.min(this.t, time);
+    return true;
+  }
+  advance(by) {
+    this.t = Math.min(this.t + by, this.end);
+  }
+  seek(t) {
+    this.t = Math.min(t, this.end);
+  }
+  frame() {
+    const { gate, t, end, curves, spread } = this;
+    const a = gate.displacement(t);
+    const points = Math.max(2, Math.ceil((t / gate.loopTime) * 72));
+    const path = Array.from({ length: points + 1 }, (_, i) => gate.displacement((i * t) / points)).map((z) => [z.re, z.im]);
+    return {
+      s: t / end, end, alpha: [a.re, a.im], path, phase: gate.phase(t), radius: gate.radius, spread, curves,
+      ...gate.populations(t), fidelity: gate.fidelity(t), last: gate.fidelity(end), apart: Math.hypot(a.re, a.im),
+    };
+  }
+}
+
+const it_ = define({
+  name: "ion-gate",
+  title: "Trapped-ion gate",
+  line: "Two ions share a wobble, trace a loop with it and come out entangled.",
+  thumb: { from: 0, to: (p, end) => end, seconds: 6, hold: 1, width: 560 },
+  params: {
+    loops: range("Loops", [1, 5, 1], 1),
+    off: range("Error in the detuning", [-SPAN, SPAN, 0.1], 0, { text: (v) => `${signed(v, 1)} kHz` }),
+    warm: range("Motion at the start", [0, 10, 0.5], 0, { text: (v) => (v ? `${v.toFixed(1)} quanta` : "none") }),
+    heating: range("Heating by stray fields", [0, 3000, 100], 0, { text: (v) => (v ? `${v} quanta/s` : "none") }),
+  },
+  presets: {
+    "Just right": { loops: 1, off: 0, warm: 0, heating: 0 },
+    "Warm, but closed": { loops: 1, off: 0, warm: 6, heating: 0 },
+    "Warm and not closed": { loops: 1, off: 1.5, warm: 6, heating: 0 },
+    "Three loops": { loops: 3, off: 0, warm: 0, heating: 0 },
+  },
+  clock: { unit: "µs", rest: 2.5, step: 5, pace: (p, run) => (run?.end ?? 100) / 8 },
+  still: (p) => 0.62 * gateFor(p).time,
+  scrub: { step: 0.5, text: (t) => `${t.toFixed(0)} µs` },
+  simulate: (params) => new IonGate(params),
+  readings: ({ both0, both1, odd, fidelity, last, phase }) => ({ both0, both1, odd, fidelity, last, phase }),
+  pictures: {
+    stage: canvas(draw, {
+      label: "Two ions side by side, and under them phase space. Two patches leave the middle in opposite directions, run round a loop each and come back, while their colour changes. To the right, the chances to find both ions in 0 or both in 1, which meet at a half.",
+    }),
+    chart: canvas(chart, { label: "How good the gate is at its end, against the error in the detuning" }),
+  },
+  words: [
+    "Two ions repel each other, so they move as one. Light that depends on their spins pushes them: one way if both point along +x, the other way if both point along −x, and not at all if they differ. Both ions start in 0, and that is all three at once, in superposition.",
+    STORY,
+  ],
+  tell: ({ s, both0, both1, odd, phase, fidelity, last, apart }, p) => {
+    const ended = s > 0.999;
+    const closed = apart < 0.03;
+    return {
+      story: !ended
+        ? s < 0.02
+          ? "Both ions start in 0. No spin has a partner yet."
+          : "The pushed parts run round their loops, and their colour shows the phase that they pick up on the way. As long as they are apart, the motion knows which way the spins point, and that spoils the entanglement."
+        : last > 0.999
+          ? `The loop${p.loops > 1 ? "s are" : " is"} closed. The motion has forgotten everything, and only the phase is left: a quarter turn. The ions are now either both 0 or both 1, and neither is until someone looks.`
+          : !closed && p.warm > 2
+            ? "The loop did not close, and the ions were warm. The warmer they start, the finer the detail that the motion keeps about the spins, so a small gap costs a lot."
+            : !closed
+              ? "The loop did not close. The motion still holds a little of what the spins did, and the phase is off as well."
+              : p.heating
+                ? "The loop closed, but stray fields kicked the ions while they were out on it, so the phase is no longer sure. Smaller loops, and more of them, suffer less from each kick."
+                : "The loops closed, but not with the right phase.",
+      figure: [percent(fidelity), "match with the fully entangled pair"],
+      key: "That match at the end of the gate, against the error in the detuning. Dashed: the same gate with cold ions and no stray fields.",
+      rows: [
+        ["Both in 0", percent(both0)],
+        ["Both in 1", percent(both1)],
+        ["One in each", percent(odd)],
+        ["Phase from the loops", `${((phase * 180) / Math.PI).toFixed(0)}°, and 90° is wanted`],
+        ["Match at the end of the gate", percent(last)],
+        ["Surely entangled now", fidelity > 0.5 + 1e-6 ? "yes, being above 50%" : "not shown, being 50% or less"],
+      ],
+    };
+  },
+  notes: [
+    ["The model", "The gate of Sørensen and Mølmer (Physical Review Letters 82, 1971, 1999; Physical Review A 62, 022311, 2000), for one shared mode and ions that stay small compared with the light's wavelength, solved in closed form. The coupling is 5 kHz, so one loop takes 100 µs and more loops take longer. The light goes off at the time that would be right without the error."],
+    ["Warm ions", "The loop is the same wherever the motion starts, so a warm start does no harm to a loop that closes. In a real trap it does some, because the push itself depends a little on the motion. That is left out here. Heating is another matter: kicks during the gate cost about the rate times the time over twice the number of loops."],
+    ["The picture", "A patch is where the shared motion may be found, in position across and momentum up, seen from a frame that turns with the trap. The filled loop has the colour of its phase, which starts at the colour of the patch that stays put. The ions above are drawn out of scale and slowed down, with a ghost for each of the three parts."],
+  ],
+});
+
+// --- the pictures ----------------------------------------------------------------------------------------------------------------------------------
+const thin = (colour, a) => colour.replace(")", ` / ${a.toFixed(3)})`);
+
+function draw(c, state) {
+  const { w, h, theme, room, frame } = state;
+  const small = w < 620;
+  const stacked = w < 1.15 * (h - room);
+  const gutter = small ? 14 : Math.min(48, 0.04 * w);
+  const bottom = h - room;
+  const hue = css(phaseColour(Math.cos(frame.phase), Math.sin(frame.phase)));
+  const still = css(phaseColour(1, 0));
+  const parts = [[0, still, 0.5], [1, hue, 0.25], [-1, hue, 0.25]];
+  if (stacked) {
+    pair(c, state, { x: 0, y: 0, w, h: 0.17 * bottom }, parts);
+    loop(c, state, { x: gutter, y: 0.17 * bottom, w: w - 2 * gutter, h: 0.46 * bottom }, parts);
+    curves(c, state, { x: gutter + 34, y: 0.68 * bottom, w: w - 2 * gutter - 34 - 34, h: 0.32 * bottom - 28 });
+    return;
+  }
+  const wide = 0.54 * w;
+  pair(c, state, { x: 0, y: 0, w: wide, h: 0.24 * bottom }, parts);
+  loop(c, state, { x: gutter, y: 0.22 * bottom, w: wide - gutter, h: 0.78 * bottom - 8 }, parts);
+  curves(c, state, { x: wide + 70, y: 44, w: w - wide - 70 - gutter - 40, h: bottom - 44 - 36 });
+}
+
+/** The ions themselves: one glow for each part of the state. */
+function pair(c, { frame, theme }, box, parts) {
+  const { alpha, s } = frame;
+  const middle = box.y + 0.56 * box.h;
+  const r = Math.min(0.2 * box.h, 17);
+  const gap = Math.min(0.17 * box.w, 88);
+  const swing = Math.min(0.28 * gap, 26);
+  const turn = 2 * Math.PI * TREMBLE * s;
+  const by = swing * (alpha[0] * Math.cos(turn) + alpha[1] * Math.sin(turn));
+  const x0 = box.x + box.w / 2;
+  polyline(c, [[x0 - 2.4 * gap, middle], [x0 + 2.4 * gap, middle]], theme.line, 1);
+  for (const side of [-1, 1]) {
+    for (const [m, colour, weight] of parts) {
+      const x = x0 + side * gap + m * by;
+      const g = c.createRadialGradient(x, middle, 0, x, middle, 2.3 * r);
+      g.addColorStop(0, thin(colour, 0.35 + weight));
+      g.addColorStop(0.3, thin(colour, 0.2 + 0.7 * weight));
+      g.addColorStop(1, thin(colour, 0));
+      c.fillStyle = g;
+      c.fillRect(x - 2.3 * r, middle - 2.3 * r, 4.6 * r, 4.6 * r);
+    }
+    for (const [m, , weight] of parts) disc(c, x0 + side * gap + m * by, middle, 0.36 * r, theme.veil(0.2 + weight));
+  }
+}
+
+function loop(c, { frame, theme }, box, parts) {
+  const { alpha, path, radius, spread, phase } = frame;
+  const reach = 2 * radius + EDGE * spread;
+  const [x0, y0] = [box.x + box.w / 2, box.y + box.h / 2];
+  const scale = Math.min(box.w / 2 / reach, box.h / 2 / (radius + EDGE * spread));
+  const put = (m, [a, b]) => [x0 + m * a * scale, y0 - m * b * scale];
+  polyline(c, [[box.x, y0], [box.x + box.w, y0]], theme.line, 1);
+  polyline(c, [[x0, box.y + 4], [x0, box.y + box.h - 4]], theme.line, 1);
+  const colour = parts[1][1];
+  // The area so far. Every loop lies on the last one, so more of them are more solid.
+  for (const m of [1, -1]) {
+    c.beginPath();
+    path.forEach((p, i) => c[i ? "lineTo" : "moveTo"](...put(m, p)));
+    c.closePath();
+    c.fillStyle = thin(colour, Math.min(0.24 + 0.05 * Math.abs(phase), 0.45));
+    c.fill();
+  }
+  for (const [m, tint, weight] of parts) {
+    const [x, y] = put(m, alpha);
+    const r = EDGE * spread * scale;
+    const g = c.createRadialGradient(x, y, 0, x, y, r);
+    const fade = (v) => (Math.exp(-((EDGE * v) ** 2) / 2) - Math.exp(-(EDGE ** 2) / 2)) / (1 - Math.exp(-(EDGE ** 2) / 2));
+    for (const v of [0, 0.12, 0.25, 0.37, 0.5, 0.65, 0.8, 1]) g.addColorStop(v, thin(tint, (0.35 + weight) * fade(v)));
+    c.fillStyle = g;
+    c.fillRect(x - r, y - r, 2 * r, 2 * r);
+  }
+  for (const [m, tint] of parts) disc(c, ...put(m, alpha), spread * scale, null, thin(tint, 0.6), 1);
+  for (const m of [1, -1]) polyline(c, path.map((p) => put(m, p)), colour, 2.5);
+  for (const [m] of parts) disc(c, ...put(m, alpha), 4, theme.strong);
+  c.font = `17px ${SERIF}`;
+  c.fillStyle = theme.ink;
+  c.textBaseline = "middle";
+  c.textAlign = "center";
+  const apart = Math.hypot(...alpha) * scale;
+  if (apart > 34) {
+    for (const [m, text] of [[1, "|++⟩"], [-1, "|−−⟩"]]) {
+      const [x, y] = put(m, alpha);
+      c.fillText(text, Math.min(Math.max(x + (m * alpha[0] >= 0 ? 28 : -28), box.x + 20), box.x + box.w - 20), y - 14);
+    }
+    c.fillStyle = theme.soft;
+    c.fillText("|+−⟩, |−+⟩", x0, y0 + 20);
+  }
+  c.font = `13px ${SANS}`;
+  c.fillStyle = theme.soft;
+  c.textAlign = "right";
+  c.fillText("position", box.x + box.w, y0 + 14);
+  c.textAlign = "left";
+  c.fillText("momentum", x0 + 8, box.y + 12);
+}
+
+function curves(c, { frame, theme }, box) {
+  const { s, curves, end, both0, both1, odd } = frame;
+  const [x, y] = [(v) => box.x + v * box.w, (v) => box.y + (1 - v) * box.h];
+  c.font = `13px ${SANS}`;
+  c.textBaseline = "middle";
+  c.fillStyle = theme.soft;
+  c.textAlign = "right";
+  for (const v of [0, 0.5, 1]) {
+    c.fillText(`${100 * v}%`, box.x - 8, y(v));
+    polyline(c, [[x(0), y(v)], [x(1), y(v)]], theme.line, 1);
+  }
+  c.textAlign = "left";
+  c.fillText("Found in", box.x, box.y - 16);
+  c.textAlign = "center";
+  c.fillText(`${Math.round(s * end)} µs`, Math.min(Math.max(x(s), box.x + 20), x(1) - 10), box.y + box.h + 16);
+  const now = [both0, both1, odd];
+  [[1, theme.strong, 3, []], [2, theme.strong, 1.5, []], [3, theme.soft, 1.5, [5, 4]]].forEach(([k, style, width, dash], i) => {
+    polyline(c, curves.map((p) => [x(p[0]), y(p[k])]), theme.line, 1);
+    polyline(c, [...curves.filter((p) => p[0] < s).map((p) => [x(p[0]), y(p[k])]), [x(s), y(now[i])]], style, width, dash);
+    disc(c, x(s), y(now[i]), i === 2 ? 3 : 4.5, i === 2 ? theme.soft : theme.strong);
+  });
+  // Names at the ends of the lines, kept from lying on each other.
+  const names = [["00", 1, theme.ink], ["11", 2, theme.ink], ["01, 10", 3, theme.soft]].map(([text, k, style]) => ({ text, style, y: y(curves.at(-1)[k]) - (k === 1 ? 1 : 0) }));
+  names.sort((a, b) => a.y - b.y);
+  for (let i = 1; i < 3; i++) names[i].y = Math.max(names[i].y, names[i - 1].y + 16);
+  c.textAlign = "left";
+  for (const it of names) {
+    c.fillStyle = it.style;
+    c.fillText(it.text, x(1) + 8, it.y);
+  }
+}
+
+function chart(c, { frame, params, w, h, theme }) {
+  const [x, y] = [(v) => 5 + ((v + SPAN) / (2 * SPAN)) * (w - 10), (v) => h - 4 - v * (h - 10)];
+  const curve = (p) => Array.from({ length: 121 }, (_, i) => -SPAN + (i * SPAN) / 60).map((v) => {
+    const { gate, time } = gateFor(p, v);
+    return [x(v), y(gate.fidelity(time))];
+  });
+  polyline(c, [[0, y(0)], [w, y(0)]], theme.rule, 1);
+  polyline(c, [[0, y(0.5)], [w, y(0.5)]], theme.line, 1);
+  if (params.warm || params.heating) polyline(c, curve({ ...params, warm: 0, heating: 0 }), theme.soft, 1.5, [5, 5]);
+  polyline(c, curve(params), theme.strong, 2);
+  disc(c, x(params.off), y(frame.last), 4.5, theme.strong);
+}
+return { default: it_, gateFor, IonGate };
 })();
 
 // demos/path-integral.js
@@ -7519,6 +8081,349 @@ function chart(c, { frame, w, h, theme }) {
 return { default: it_, BINS, lumps, carry, eased, Frames };
 })();
 
+// demos/shor.js
+const m_demos_shor_js = (() => {
+// Shor's algorithm on small numbers, one run after another. The powers of a number repeat, and the comb of places where one value turns
+// up is a grating: tooth by tooth its interference sharpens into peaks, and where the reading falls gives the period and the factors.
+
+const qm = m_js_qmkit_js;
+const { phaseColour } = m_demos_kit_colour_js;
+const { STORY, choice, define, range } = m_demos_kit_define_js;
+const { SANS, SERIF, count, disc, percent, pixels, polyline } = m_demos_kit_draw_js;
+const { canvas } = m_demos_kit_pictures_js;
+
+const NUMBERS = [15, 21, 35, 55, 91];
+const PACE = 0.105; // runs a second
+/** The parts of a run, as shares of it: powers appear, one value is found, the peaks form, the reading falls, and what follows from it. */
+const PARTS = { powers: 0.13, value: 0.2, peaks: 0.66, read: 0.72, period: 0.79, factors: 0.86 };
+const ROWS = 150;
+const KEPT = 300; // readings remembered for one base
+
+const gcd = (a, b) => (b ? gcd(b, a % b) : a);
+const numberOf = (p) => NUMBERS.reduce((a, b) => (Math.abs(b - p.modulus) < Math.abs(a - p.modulus) ? b : a));
+/** The bases that a run may draw: from 2 to N − 2, without those that share a factor with N and so give it away at once. */
+const bases = (N) => Array.from({ length: N - 3 }, (_, i) => i + 2).filter((a) => gcd(a, N) === 1);
+/** The base for a place of the slider: the nearest one from there on. */
+function baseFor(p) {
+  if (Math.round(p.base) <= 1) return null;
+  const all = bases(numberOf(p));
+  return all.find((a) => a >= p.base) ?? all.at(-1);
+}
+
+const known = new Map();
+/** The chance that one run splits N, for each base. It depends on the period, and on whether that one splits N at all. */
+function chances(N) {
+  if (known.has(N)) return known.get(N);
+  const same = new Map();
+  const out = bases(N).map((base) => {
+    const period = qm.shor.order({ base, modulus: N });
+    const good = qm.shor.factors({ base, period, modulus: N }).length > 0;
+    if (good && !same.has(period)) same.set(period, qm.shor.chance({ base, modulus: N }));
+    return { base, period, chance: good ? same.get(period) : 0 };
+  });
+  known.set(N, out);
+  return out;
+}
+
+class Runs {
+  t = 0;
+  done = 0; // runs whose end has been seen
+  hits = 0;
+  earlier = {}; // base → readings
+  constructor(params, { random = Math.random } = {}) {
+    this.random = random;
+    this.modulus = numberOf(params);
+    this.fixed = baseFor(params);
+    this.qubits = qm.shor.qubits(this);
+    this.#next();
+  }
+  /** Draws everything about a run when it begins. */
+  #next() {
+    const { modulus, qubits, random } = this;
+    const all = bases(modulus);
+    const base = this.fixed ?? all[Math.floor(random() * all.length)];
+    const period = qm.shor.order({ base, modulus });
+    const register = qm.shor.register({ period, qubits });
+    // Finding a value of aˣ picks the places x that have it, each x being as likely as any other.
+    const offset = Math.floor(random() * register.size) % period;
+    let u = random();
+    let reading = -1;
+    while (u >= 0 && reading < register.size - 1) {
+      const { re, im } = register.amplitude(++reading, { offset });
+      u -= re * re + im * im;
+    }
+    const read = qm.shor.period({ reading, qubits, base, modulus });
+    const fraction = qm.shor.convergents({ reading, qubits, modulus }).find(([, q]) => q === read) ?? qm.shor.convergents({ reading, qubits, modulus }).at(-1);
+    this.run = { base, period, offset, reading, read, fraction, factors: qm.shor.factors({ base, period: read, modulus }), size: register.size, teeth: register.teeth(offset) };
+  }
+  #finish() {
+    const { base, reading, factors } = this.run;
+    this.done++;
+    this.hits += factors.length ? 1 : 0;
+    const list = (this.earlier[base] ??= []);
+    list.push(reading);
+    if (list.length > KEPT) list.shift();
+  }
+  advance(by) {
+    const to = this.t + by;
+    while (Math.floor(this.t + 1e-9) < Math.floor(to + 1e-9)) {
+      this.#finish();
+      this.#next();
+      this.t = Math.floor(this.t + 1e-9) + 1;
+    }
+    this.t = to;
+  }
+  frame() {
+    const { modulus, qubits, run, done, hits, earlier } = this;
+    const at = Math.max(this.t - Math.floor(this.t + 1e-9), 0);
+    const over = at >= PARTS.factors ? 1 : 0;
+    return { modulus, qubits, ...run, at, n: done + 1, tried: done + over, hits: hits + (over && run.factors.length ? 1 : 0), earlier: [...(earlier[run.base] ?? [])], fixed: this.fixed !== null };
+  }
+}
+
+/** Why a run gave nothing, or that it did. */
+function verdict({ base, modulus, period, read, reading, factors }) {
+  if (factors.length) return "factors";
+  if (reading === 0) return "zero";
+  if (read !== period) return "missed"; // none, or a multiple
+  if (read % 2) return "odd";
+  return qm.shor.power({ base, exponent: period / 2, modulus }) === modulus - 1 ? "minus" : "missed";
+}
+const raised = (n) => String(n).replace(/\d/g, (d) => "⁰¹²³⁴⁵⁶⁷⁸⁹"[d]);
+
+const it_ = define({
+  name: "shor",
+  title: "Shor's algorithm",
+  line: "A hidden period turns into sharp lines of interference, and they split a number.",
+  thumb: { params: { base: 2 }, from: 1.02, to: 1.99, seconds: 8, hold: 1, width: 600 },
+  shape: "tall",
+  params: {
+    modulus: choice("Number to split", NUMBERS.map((n) => [n, String(n)]), 21),
+    base: range("Base a", [1, 89, 1], 1, { text: (v, p) => (baseFor({ ...p, base: v }) === null ? "drawn for each run" : String(baseFor({ ...p, base: v }))) }),
+  },
+  presets: { "Sharpest peaks": { modulus: 15, base: 7 }, "A base that never works": { modulus: 21, base: 4 }, "The largest": { modulus: 91, base: 2 } },
+  clock: { unit: "runs", step: 1, pace: () => PACE },
+  still: 1.98,
+  simulate: (p, more) => new Runs(p, more),
+  readings: ({ modulus, base, period, reading, read, factors, tried, hits }) => ({ modulus, base, period, reading, read, factors, tried, hits }),
+  pictures: {
+    stage: canvas(draw, {
+      label: "At the top, dots for the powers of a number modulo another, which repeat. Below, the interference of the places where one value turns up: a glow that sharpens downwards into narrow lines. Under them, the reading and the factors that follow from it.",
+    }),
+    chart: canvas(chart, { label: "A bar for each base: the chance that one run with it splits the number" }),
+  },
+  words: [
+    "Raise a to the power x and keep only the remainder after dividing by N. The remainders repeat, and whoever knows their period can split N. The register holds every x at once. Finding one remainder leaves only the places that have it: a comb, whose teeth stand one period apart.",
+    STORY,
+  ],
+  tell: (f) => {
+    const { modulus: N, at, base, period, reading, size, read, fraction, factors, tried, hits, teeth } = f;
+    const all = chances(N);
+    const mean = all.reduce((s, v) => s + v.chance, 0) / all.length;
+    const [p, q] = factors;
+    const why = {
+      factors: `The period is ${read}, so ${base}${raised(read / 2)} is one short of or one past a multiple of a factor of ${N}. An ordinary computer finds that factor at once: ${N} = ${p} × ${q}.`,
+      zero: "The reading was 0, the one peak that says nothing about the period. Run it again.",
+      odd: `The period came out as ${read}, which is odd, so there is no half of it to use. Run it again with another base.`,
+      minus: `The period is ${read}, but ${base}${raised(period / 2)} leaves the remainder −1, which only gives back ${N} itself. Run it again with another base.`,
+      missed: `The fraction nearest to this reading has the denominator ${fraction[1]}, which hides the period or misses it. Run it again.`,
+    };
+    return {
+      story: at < PARTS.value
+        ? `The powers of ${base} modulo ${N}. One remainder is found at random, and every x without it is gone.`
+        : at < PARTS.read
+          ? `Now the quantum Fourier transform. The comb acts like a grating with ${count(teeth)} slits: the more teeth add their waves, the narrower the lines where all of them agree.`
+          : why[verdict(f)],
+      figure: [at < PARTS.factors ? "…" : factors.length ? `${N} = ${p} × ${q}` : "No luck", at < PARTS.factors ? "still at work" : "from this run"],
+      key: `The chance that one run splits ${N}, for each base. Dashed: the mean.`,
+      rows: [
+        ["Base, and the period to be found", `${base}, ${period}`],
+        ["Reading", at < PARTS.read ? "–" : `${count(reading)} of ${count(size)}`],
+        ["As a fraction", at < PARTS.period ? "–" : `${reading * fraction[1] === size * fraction[0] ? "" : "near "}${fraction.join("/")}`],
+        ["Runs that split it", tried ? `${count(hits)} of ${count(tried)}` : "none yet"],
+        ["Chance for this base", percent(all.find((v) => v.base === base).chance)],
+        ["Chance for a base at random", percent(mean)],
+      ],
+    };
+  },
+  notes: [
+    ["What this is", "An ordinary computer worked this out, which is only possible because the numbers are small. The largest here, 91, takes a register of 14 qubits and another of 7. The numbers that keep messages secret have hundreds of digits. The reading of each run is drawn with the exact quantum probabilities."],
+    ["The picture", "Colour is the phase of the amplitude and brightness its size, on a scale that is set anew for each row. The teeth of the comb are added one after another from the top down, so that you can watch the peaks form. The quantum computer has them all there at once, and takes the transform gate by gate."],
+    ["From reading to factors", "The reading over the size of the register is close to a whole number of periods over the period. Its continued fraction gives the period, if the two have no factor in common. Each run gets one try, with the smallest denominator that proves to be a period, and no repairs. Cleverer reading makes more runs work. Bases that share a factor with the number are left out, because they give it away without any quantum computer."],
+  ],
+});
+
+// --- the pictures ----------------------------------------------------------------------------------------------------------------------------
+/** The amplitudes of the readings, across, for the comb's first few teeth, downwards on a logarithmic scale up to all of them. */
+function fringes({ period, qubits, offset, teeth, size }, wide, theme) {
+  const register = qm.shor.register({ period, qubits });
+  const dark = theme.name === "dark";
+  const encode = (v) => 255 * (v <= 0.0031308 ? 12.92 * v : 1.055 * Math.min(v, 1) ** (1 / 2.4) - 0.055);
+  // A column that covers many readings shows the one nearest to a peak, if it has one, so that no line is lost.
+  const shown = Array.from({ length: wide }, (_, i) => {
+    const [from, to] = [(i * size) / wide, ((i + 1) * size) / wide];
+    const peak = Math.round((Math.round((((from + to) / 2) * period) / size) * size) / period);
+    const has = peak >= from && peak < to;
+    return { from, peak: has, reading: Math.min(has ? peak : Math.floor((from + to) / 2), size - 1) };
+  });
+  const each = size / wide; // readings to a column
+  /** Writes one row into the RGBA bytes of the whole picture. */
+  return (j, out) => {
+    const n = Math.max(1, Math.round(teeth ** (j / (ROWS - 1))));
+    const scale = Math.sqrt(size / n);
+    for (let i = 0, q = 4 * j * wide; i < wide; i++, q += 4) {
+      const { from, peak, reading } = shown[i];
+      const { re, im } = register.amplitude(reading, { offset, teeth: n });
+      let much = re * re + im * im;
+      if (!peak && each > 2 && n * period > 0.35 * wide) {
+        // Ripples finer than a column: their mean, because single ones would make patterns that are not there.
+        much = 0;
+        for (const s of [0.07, 0.26, 0.45, 0.66, 0.87]) {
+          const v = register.amplitude(Math.min(Math.floor(from + s * each), size - 1), { offset, teeth: n });
+          much += (v.re * v.re + v.im * v.im) / 5;
+        }
+      }
+      const bright = Math.min(Math.sqrt(much) * scale, 1) ** 1.3;
+      phaseColour(re, im).forEach((v, k) => (out[q + k] = encode(dark ? v * bright : 1 - bright * (1 - 0.85 * v))));
+      out[q + 3] = 255;
+    }
+  };
+}
+
+function draw(c, state) {
+  const { frame, w, h, theme, keep, room } = state;
+  const { modulus: N, base, period, offset, reading, size, teeth, at, earlier, read, fraction, factors, n } = frame;
+  const small = w < 620;
+  const gutter = small ? 14 : Math.min(48, 0.04 * w);
+  const [left, right] = [gutter + (small ? 0 : 74), w - gutter];
+  const part = (from, to) => Math.min(Math.max((at - from) / (to - from), 0), 1);
+  const bottom = h - room;
+  c.textBaseline = "middle";
+  c.font = `13px ${SANS}`;
+
+  // The powers: every place x with its remainder, as many as can be told apart.
+  const strip = { top: small ? 48 : 38, h: 0.17 * bottom };
+  const wide = right - left;
+  const across = Math.min(size, Math.max(Math.round(wide / 11), Math.min(3 * period, Math.round(wide / 5))));
+  const x = (v) => left + ((v + 0.5) / across) * wide;
+  const y = (v) => strip.top + strip.h * (1 - v / N);
+  polyline(c, [[left, y(0)], [right, y(0)]], theme.line, 1);
+  const swept = part(0, PARTS.powers) * across;
+  const chosen = part(PARTS.powers, PARTS.value);
+  const value = qm.shor.power({ base, exponent: offset, modulus: N });
+  const dot = Math.min(4, Math.max(1.6, (0.32 * wide) / across));
+  if (chosen > 0) polyline(c, [[left, y(value)], [right, y(value)]], theme.rule, 1, [4, 5]);
+  for (let i = 0, v = 1; i < swept; i++, v = (v * base) % N) {
+    const mine = v === value && chosen > 0;
+    if (mine) polyline(c, [[x(i), y(v)], [x(i), strip.top + strip.h + 12 * chosen]], theme.veil(0.45 * chosen), 1);
+    disc(c, x(i), y(v), mine ? dot + 1 : dot, mine ? theme.strong : theme.veil(0.7 - 0.5 * chosen));
+  }
+  c.fillStyle = theme.ink;
+  c.textAlign = "left";
+  c.font = `600 ${small ? 15 : 17}px ${SANS}`;
+  c.fillText(`${base}ˣ mod ${N}`, gutter, small ? 16 : 18);
+  c.font = `13px ${SANS}`;
+  c.fillStyle = theme.soft;
+  c.textAlign = "right";
+  if (chosen > 0.5) c.fillText(small ? `found ${value}` : `remainder found: ${value}`, right, small ? 16 : 18);
+  if (small) c.textAlign = "left";
+  c.fillText(small ? `x from 0 to ${across - 1}` : `x to ${across - 1}`, small ? gutter : left - 12, small ? 34 : y(0) - 6);
+
+  // The waves of the teeth, added up.
+  const foot = small ? 96 : 84;
+  const map = { top: strip.top + strip.h + 14, bottom: bottom - foot };
+  const tall = map.bottom - map.top;
+  const cells = Math.max(16, Math.min(Math.round(wide), 720, size));
+  const shown = part(PARTS.value, PARTS.peaks);
+  if (shown > 0) {
+    // Row by row as they come into view, so that no single frame has to work out all of them.
+    const key = [N, base, offset, cells, theme.name].join();
+    if (keep.waves?.key !== key) keep.waves = { key, rows: 0, row: fringes(frame, cells, theme), data: new Uint8ClampedArray(4 * cells * ROWS) };
+    const { waves } = keep;
+    for (const need = Math.min(Math.ceil(shown * ROWS) + 1, ROWS); waves.rows < need; waves.rows++) waves.row(waves.rows, waves.data);
+    pixels(c, { width: cells, height: ROWS, at: [left, map.top, wide, tall], keep, key: `${key},${waves.rows}`, fill: (out) => out.set(waves.data) });
+    if (shown < 1) {
+      c.fillStyle = theme.paper;
+      c.fillRect(left - 1, map.top + shown * tall, wide + 2, (1 - shown) * tall + 1);
+      polyline(c, [[left, map.top + shown * tall], [right, map.top + shown * tall]], theme.veil(0.5), 1);
+    }
+  }
+  c.fillStyle = theme.soft;
+  if (!small) {
+    c.textAlign = "right";
+    const marks = [1, ...[10, 100, 1000].filter((v) => v < teeth / 2.5), teeth];
+    for (const v of marks) {
+      const s = Math.log(v) / Math.log(teeth);
+      if (s <= shown && shown > 0) c.fillText(v === 1 ? "1 tooth" : count(v), left - 12, map.top + Math.min(Math.max(s * tall, 7), tall - 7));
+    }
+  }
+
+  // What the readings can be, and the ones there were.
+  const px = (v) => left + ((v + 0.5) / size) * wide;
+  polyline(c, [[left, map.bottom], [right, map.bottom]], theme.rule, 1);
+  const stack = {};
+  for (const v of earlier) {
+    const bin = Math.round((px(v) - left) / 5);
+    stack[bin] = (stack[bin] ?? 0) + 1;
+    if (stack[bin] <= 5) disc(c, px(v), map.bottom + 1 + 4.5 * stack[bin], 1.8, theme.bar);
+  }
+  const fall = part(PARTS.peaks, PARTS.read);
+  const line = map.bottom + (small ? 46 : 50);
+  if (fall > 0) {
+    const to = map.top + (map.bottom - map.top) * fall ** 2;
+    polyline(c, [[px(reading), map.top], [px(reading), to]], theme.veil(0.5), 1);
+    disc(c, px(reading), to, 6, theme.strong, theme.paper, 2);
+  }
+  // The arithmetic, a piece at a time.
+  const pieces = [];
+  if (at >= PARTS.read) pieces.push(`${count(reading)}/${count(size)}`);
+  if (at >= PARTS.period) pieces.push(` ${reading * fraction[1] === size * fraction[0] ? "=" : "≈"} ${fraction[0]}/${fraction[1]}`);
+  const kind = verdict(frame);
+  const end = kind === "factors" ? `${N} = ${factors[0]} × ${factors[1]}`
+    : { zero: "a reading of 0 says nothing", odd: `period ${read} is odd`, minus: `period ${read}, but only ${N} comes out`, missed: "not the period" }[kind];
+  c.textAlign = "left";
+  c.fillStyle = theme.ink;
+  c.font = `${small ? 16 : 19}px ${SERIF}`;
+  const middle = small ? line : line + 6;
+  const words = pieces.join("");
+  if (words) c.fillText(words, small ? gutter : left, middle);
+  if (at >= PARTS.period && kind !== "missed" && read) {
+    c.fillStyle = theme.soft;
+    c.font = `${small ? 14 : 16}px ${SANS}`;
+    c.textAlign = small ? "right" : "center";
+    c.fillText(`period ${read}`, small ? right : (left + right) / 2, middle);
+  }
+  if (at >= PARTS.factors) {
+    c.font = `600 ${factors.length ? (small ? 21 : 26) : small ? 15 : 17}px ${SANS}`;
+    c.fillStyle = factors.length ? theme.strong : theme.soft;
+    c.textAlign = small ? "left" : "right";
+    c.fillText(end, small ? gutter : right, small ? line + 28 : middle);
+  }
+  c.font = `13px ${SANS}`;
+  c.fillStyle = theme.soft;
+  if (at < PARTS.read) {
+    c.textAlign = "left";
+    c.fillText(`run ${count(n)}`, small ? gutter : left, middle);
+  }
+}
+
+function chart(c, { frame, w, h, theme }) {
+  const all = chances(frame.modulus);
+  const [base, top] = [h - 2, 6];
+  const y = (v) => base - v * (base - top);
+  const each = w / all.length;
+  const mean = all.reduce((s, v) => s + v.chance, 0) / all.length;
+  all.forEach((v, i) => {
+    c.fillStyle = v.base === frame.base ? theme.strong : theme.bar;
+    const tall = Math.max(base - y(v.chance), v.base === frame.base ? 3 : 1);
+    c.fillRect(i * each + 0.12 * each, base - tall, 0.76 * each, tall);
+  });
+  polyline(c, [[0, base], [w, base]], theme.rule, 1);
+  polyline(c, [[0, y(mean)], [w, y(mean)]], theme.soft, 1.5, [5, 5]);
+}
+return { default: it_, PARTS, bases, baseFor, chances, Runs, verdict };
+})();
+
 // demos/zeno.js
 const m_demos_zeno_js = (() => {
 // Many atoms at once, each asked at every look whether it is still where it started. In greys: only counts here.
@@ -7762,10 +8667,13 @@ const carpet = m_demos_carpet_js.default;
 const cat = m_demos_cat_js.default;
 const eraser = m_demos_eraser_js.default;
 const ghost = m_demos_ghost_js.default;
+const grover = m_demos_grover_js.default;
 const hongOuMandel = m_demos_hong_ou_mandel_js.default;
 const hydrogen = m_demos_hydrogen_js.default;
+const ionGate = m_demos_ion_gate_js.default;
 const pathIntegral = m_demos_path_integral_js.default;
 const referenceFrames = m_demos_reference_frames_js.default;
+const shor = m_demos_shor_js.default;
 const { aharonovBohm, doubleSlit } = m_demos_slits_js;
 const tunnelling = m_demos_tunnelling_js.default;
 const zeno = m_demos_zeno_js.default;
@@ -7773,6 +8681,7 @@ const zeno = m_demos_zeno_js.default;
 const demos = [
   tunnelling, doubleSlit, pathIntegral, aharonovBohm, carpet, blochOscillations, cat, hydrogen,
   bloch, zeno, bell, eraser, ghost, hongOuMandel, referenceFrames,
+  grover, shor, ionGate,
 ];
 const find = (name) => demos.find((demo) => demo.name === name);
 return { demos, find };
