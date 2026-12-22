@@ -14,7 +14,8 @@ export const HEIGHT = ["Height and brightness", "Both follow |ψ|, not |ψ|², s
 export const box = (x0, x1, y0, y1, h0, h1 = h0) => [y0, y1].flatMap((y) => [[x0, y, 0], [x0, y, h0], [x1, y, 0], [x1, y, h1]]);
 export const slab = (x0, x1, y0, y1, height) => ({ outline: [[x0, y0], [x1, y0], [x1, y1], [x0, y1]], height });
 
-const round = (r, n = 64) => Array.from({ length: n }, (_, i) => [r * Math.cos((2 * Math.PI * i) / n), r * Math.sin((2 * Math.PI * i) / n)]);
+/** The outline of something round. */
+export const ring = ([x, y], r, n = 48) => Array.from({ length: n }, (_, i) => [x + r * Math.cos((2 * Math.PI * i) / n), y + r * Math.sin((2 * Math.PI * i) / n)]);
 
 export default define({
   name: "tunnelling",
@@ -46,7 +47,7 @@ export default define({
         solids: params.height === 0
           ? []
           : params.shape === "pillar"
-            ? [{ outline: round(edges[1]), height: tall }]
+            ? [{ outline: ring([0, 0], edges[1], 64), height: tall }]
             : edges.flatMap((e, i) => (i % 2 ? [] : [slab(e, edges[i + 1], -reach, reach, tall)])),
       };
     }, {

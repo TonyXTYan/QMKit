@@ -22,6 +22,13 @@ class Scene {
     let peak = 0;
     for (let q = 0; q < grid.size; q++) peak = Math.max(peak, psi.re[q] ** 2 + psi.im[q] ** 2);
     this.peak = Math.sqrt(peak); // |ψ| at the start, the unit of height and brightness
+    this.start = { re: psi.re.slice(), im: psi.im.slice() };
+  }
+  /** Back to the start, without working out the potential again. */
+  rewind() {
+    this.psi = { re: this.start.re.slice(), im: this.start.im.slice() };
+    this.absorbed.fill(0);
+    this.t = 0;
   }
   advance(steps) {
     this.psi = this.stepper.step(this.psi, steps, this.absorbed);
@@ -252,7 +259,103 @@ export function sampleRow(weights, total, y, dy, random = Math.random) {
   return y[j] + (random() - 0.5) * dy;
 }
 
-export const scenes = { tunnelling: Tunnelling, slits: DoubleSlit };
+/** The detector screen: half its width, the height of the picture of it, bars along it, and dots kept one by one. */
+export const SCREEN = { reach: 24, tall: 9, bins: 72, room: 60000 };
+const PAUSE = 0.0974; // between two passes, as a share of one
+
+/**
+ * Particles fired at a double slit in passes, `rate` of them in each, and the dots they leave. The clock counts passes. The wave does
+ * the same in every pass, so from the second one on the dots need no more of it than what was noted down in the first.
+ */
+export class SlitRun {
+  end = Infinity;
+  constructor(params, { rate = 1000, random = Math.random } = {}) {
+    Object.assign(this, { rate, random });
+    this.scene = new DoubleSlit(params);
+    this.steps = Math.ceil(this.scene.tEnd / this.scene.dt);
+    this.period = Math.round(this.steps * (1 + PAUSE));
+    this.arrivals = []; // what each step of a pass brings to each row of the screen
+    this.whole = null; // and all of them together
+    this.waved = 0; // steps the wave itself has made in the pass it is in
+    this.clear();
+  }
+  /** Wipes the screen and starts a new pass. */
+  clear() {
+    this.t = 0;
+    this.done = 0;
+    this.hits = 0;
+    this.fired = 0;
+    this.dots = new Float32Array(3 * SCREEN.room);
+    this.bins = new Float64Array(SCREEN.bins);
+    this.#begin();
+    this.#wave(0);
+  }
+  #begin() {
+    // Each particle fired gets a number, and leaves its dot when the total chance of arrival passes it.
+    this.left = Array.from({ length: Math.round(this.rate) }, () => this.random()).sort((p, q) => q - p);
+    this.fired += this.left.length;
+    this.sum = 0;
+    this.landed = false;
+    this.arrived = this.whole ?? new Float64Array(this.scene.grid.ny);
+  }
+  /** Brings the wave to this step of a pass. */
+  #wave(step) {
+    if (step < this.waved) {
+      this.scene.rewind();
+      this.waved = 0;
+    }
+    if (step > this.waved) this.scene.advance(step - this.waved);
+    this.waved = step;
+  }
+  advance(passes) {
+    this.t += passes;
+    const to = Math.floor(this.t * this.period + 1e-6);
+    for (; this.done < to; this.done++) {
+      const step = this.done % this.period;
+      if (step === 0 && this.done > 0) this.#begin();
+      if (step >= this.steps) continue;
+      if (!this.arrivals[step]) {
+        const before = step === 0 ? new Float64Array(this.scene.grid.ny) : this.arrived;
+        this.#wave(step + 1);
+        this.arrived = this.scene.clicks();
+        this.arrivals.push(this.arrived.map((v, j) => Math.max(v - before[j], 0)));
+        if (step === this.steps - 1) this.whole = this.arrived;
+      }
+      this.#land(this.arrivals[step]);
+    }
+    this.#wave(Math.min(this.done % this.period, this.steps));
+  }
+  #land(fresh) {
+    const { reach, tall, bins, room } = SCREEN;
+    const { y, dy } = this.scene.grid;
+    const total = sum(fresh, 0, fresh.length);
+    this.sum += total;
+    while (this.left.length && this.left[this.left.length - 1] < this.sum) {
+      this.left.pop();
+      this.landed = true;
+      const at = sampleRow(fresh, total, y, dy, this.random);
+      const up = 0.35 + (tall - 0.7) * this.random(); // means nothing, and only keeps dots apart
+      if (Math.abs(at) > reach) continue; // beyond the ends of the screen: a miss
+      if (this.hits < room) this.dots.set([SLITS.screen, at, up], 3 * this.hits);
+      this.bins[Math.min(bins - 1, Math.floor(((at + reach) / (2 * reach)) * bins))]++;
+      this.hits++;
+    }
+  }
+  frame() {
+    const { scene, whole, hits, fired } = this;
+    const { grid: { x, y, nx, ny, dx, dy }, slits, fringe } = scene;
+    const { inTube, without } = scene.report();
+    const data = scene.texture();
+    const dots = this.dots.slice(0, 3 * Math.min(hits, SCREEN.room));
+    return {
+      grid: { x, y, nx, ny, dx, dy }, data, slits, fringe, hits, fired, dots, bins: this.bins.slice(), inTube, without,
+      flying: !this.landed && this.done % this.period < this.steps, // fired, and none of this pass has arrived yet
+      curve: whole ?? this.arrived, finished: whole !== null, // the chance of a dot in each row, complete after one pass
+      shift: whole && without ? fringePhase(whole, without, y, fringe) : null,
+      spare: [data, dots],
+    };
+  }
+}
 
 // --- quantum carpet -----------------------------------------------------------------------------------------------------------
 /** A packet in a box of width 1, as a sum of its energy eigenstates. `period` is the full revival time 2πħ/E₁. */
@@ -272,6 +375,36 @@ export function carpetState({ start = "packet", x0 = 0.3, sigma = 0.05, momentum
   }
   const state = qm.superpose({ basis: well, coeffs });
   return { state, period: (2 * Math.PI) / well.energy(1), kept: kept / all };
+}
+
+/** A carpet as something to look at: the clock counts revival periods, up to the `window` that shows. */
+export const CARPET = { columns: 256, rows: 1400, now: 240 };
+export class CarpetRun {
+  t = 0;
+  constructor(params) {
+    this.set(params, ["start"]);
+  }
+  set({ start, place, width, push, window }, changed) {
+    if (window !== this.end) {
+      this.t *= window / (this.end ?? window); // the same place on the picture
+      this.end = window;
+    }
+    if (!this.made || changed.some((k) => k !== "window")) this.made = carpetState({ start, x0: place, sigma: width, momentum: push });
+    const { state, period } = this.made;
+    this.map = carpetTexture(state, 0, window * period, CARPET.rows, CARPET.columns);
+    return true;
+  }
+  seek(t) {
+    this.t = t;
+  }
+  advance(by) {
+    this.t += by;
+  }
+  frame() {
+    const { map, end: window, made: { state, period } } = this;
+    const t = this.t * period;
+    return { map, window, now: carpetTexture(state, t, t, 1, CARPET.now), back: returned(state, t), levels: state.coeffs.length };
+  }
 }
 
 /** |⟨Ψ(0)|Ψ(t)⟩|², 1 at a full revival. */
@@ -334,6 +467,28 @@ export class CatState {
     if (this.kappa === 0) return null;
     const left = 1 - Math.LN2 / (2 * this.alpha ** 2);
     return { interference: left > 0 ? -Math.log(left) / this.kappa / (2 * Math.PI) : Infinity, energy: Math.LN2 / this.kappa / (2 * Math.PI) };
+  }
+}
+
+/** A cat state fading, with a clock that counts turns of the oscillator. */
+export class CatRun {
+  t = 0;
+  constructor(params) {
+    this.set(params);
+  }
+  set({ alpha, loss, phase, watch }) {
+    this.cat = new CatState({ alpha, phase: (phase * Math.PI) / 180, loss: loss / 100 });
+    this.riding = watch === "riding";
+    return true;
+  }
+  seek(t) {
+    this.t = t;
+  }
+  advance(by) {
+    this.t += by;
+  }
+  frame() {
+    return { ...this.cat.at(this.t, this.riding), grid: this.cat.grid, halves: this.cat.halves() };
   }
 }
 
@@ -419,6 +574,35 @@ export class Atom {
   }
 }
 
+/** The states a picture can be asked for, as [n, l, m]. */
+export const STATES = {
+  "1s": [1, 0, 0], "2s": [2, 0, 0], "2p0": [2, 1, 0], "2p1": [2, 1, 1], "3p0": [3, 1, 0], "3d0": [3, 2, 0], "3d1": [3, 2, 1], "3d2": [3, 2, 2],
+  "4f0": [4, 3, 0], "4f2": [4, 3, 2],
+};
+/** One or two states of hydrogen, with a clock that counts beats between them. */
+export class AtomRun {
+  t = 0;
+  constructor(params) {
+    this.set(params);
+  }
+  set({ first, second, share }) {
+    this.alone = second === "none" || second === first;
+    this.atom = new Atom({ first: STATES[first], second: this.alone ? null : STATES[second], share: share / 100 });
+    return true;
+  }
+  seek(t) {
+    this.t = t;
+  }
+  advance(by) {
+    this.t += by;
+  }
+  frame() {
+    const { atom, alone, t } = this;
+    const at = t * (atom.period ?? 0);
+    return { atom, alone, at, beat: -atom.turn * at, mean: atom.mean(at) };
+  }
+}
+
 // --- a driven qubit ------------------------------------------------------------------------------------------------------------
 /** Frequencies in MHz, not angular, and times in µs. The drive's axis lies in the equator, at `phase` from x. */
 export class Qubit {
@@ -461,6 +645,87 @@ export function measure(p, shots, random = Math.random) {
   let ones = 0;
   for (let i = 0; i < shots; i++) if (random() < p) ones++;
   return ones / shots;
+}
+
+/** `shots` measurements to a dot, `window` µs of Rabi drive before it starts again, and the pause before that. */
+export const BLOCH = { shots: 100, window: 4, pause: 0.63, tick: 0.008, trail: 900, history: 1400 };
+/**
+ * A qubit in one of three modes: "rabi" and "ramsey" run their sequence over and over, and in "hand" it is driven while `drive` says so.
+ * The clock counts µs, and starts again when a setting does.
+ */
+export class BlochRun {
+  constructor(params, { random = Math.random } = {}) {
+    this.random = random;
+    this.qubit = new Qubit();
+    this.dots = []; // Ramsey runs measured: [detuning, share found in 1]
+    this.held = null; // the phase of the drive a hand is on
+    this.set(params, ["mode"]);
+  }
+  set({ mode, rabi, detuning, wait }, changed) {
+    const fresh = changed.includes("mode");
+    Object.assign(this, { mode, rabi, detuning });
+    this.plan = mode === "hand" ? null : sequence(mode, { rabi, wait, window: BLOCH.window });
+    if (mode === "ramsey") {
+      if (fresh || changed.includes("rabi") || changed.includes("wait")) this.dots = [];
+      else this.#take(ramseyCurve({ rabi, wait }, detuning));
+    }
+    if (mode !== "hand" || fresh) this.#restart();
+    return true;
+  }
+  #restart() {
+    this.t = 0;
+    this.ticks = 0;
+    this.#again();
+  }
+  #again() {
+    this.qubit.reset();
+    this.trail = [[...this.qubit.v, false]];
+    this.history = [[0, 0]]; // [t, P₁]
+  }
+  #take(p) {
+    this.dots = [...this.dots.slice(-399), [this.detuning, measure(p, BLOCH.shots, this.random)]];
+  }
+  /** Starts the runs and the dots over. */
+  again() {
+    this.dots = [];
+    this.#restart();
+  }
+  drive(phase) {
+    this.held = phase;
+  }
+  #turn(time, on, phase = 0) {
+    this.qubit.advance(time, { rabi: on ? this.rabi : 0, detuning: this.detuning, phase });
+    this.trail.push([...this.qubit.v, on]);
+    this.history.push([this.qubit.t, this.qubit.p1]);
+  }
+  advance(by) {
+    this.t += by;
+    const { tick, pause } = BLOCH;
+    const { plan, qubit } = this;
+    const last = Math.floor(this.t / tick + 1e-6);
+    const round = plan && Math.ceil((plan.total + pause) / tick);
+    for (; this.ticks < last; this.ticks++) {
+      if (!plan) {
+        this.#turn(tick, this.held !== null, this.held ?? 0);
+        continue;
+      }
+      if (this.ticks && this.ticks % round === 0) this.#again();
+      let left = tick;
+      for (let piece = plan.along(qubit.t); piece && left > 1e-12; piece = plan.along(qubit.t)) {
+        const step = Math.min(left, piece.left);
+        this.#turn(step, piece.on);
+        left -= step;
+        if (this.mode === "ramsey" && !plan.along(qubit.t)) this.#take(qubit.p1);
+      }
+    }
+    this.trail = this.trail.slice(-BLOCH.trail);
+    this.history = this.history.slice(-BLOCH.history);
+  }
+  frame() {
+    const { qubit, trail, history, dots, mode, plan, held } = this;
+    const on = mode === "hand" ? held !== null : Boolean(plan.along(qubit.t)?.on);
+    return { v: qubit.v, p1: qubit.p1, time: qubit.t, trail, history, dots, on, held };
+  }
 }
 
 // --- a Bell test ---------------------------------------------------------------------------------------------------------------
@@ -544,8 +809,12 @@ export const WAITING = 2;
  */
 export class EraserRun {
   /** `turn` is the angle of the partner's polariser in degrees: 0 or 90 reads the path, 45 erases it. `phase` is in degrees. */
-  constructor({ separation = 0.4, coherence = 1, turn = 45, phase = 0 } = {}) {
+  constructor({ separation = 0.4, coherence = 1, turn = 45, phase = 0, later = false } = {}, { random = Math.random } = {}) {
     const { width, wavelength, distance, room, reach } = ERASER;
+    Object.assign(this, { later, random });
+    this.asked = 0; // how often dots already there have been sorted anew
+    this.every = 1; // each pair whose number this divides is remembered in `latest`, for a picture to show it one by one
+    this.points = Float64Array.from({ length: 401 }, (_, i) => (i / 200 - 1) * reach); // where the curves are worked out
     this.slits = qm.eraser.slits({ separation, width, wavelength, distance });
     this.coherence = coherence;
     this.x = new Float32Array(room);
@@ -573,6 +842,8 @@ export class EraserRun {
     this.all = new Float64Array(ERASER.bins);
     this.sorted = [new Float64Array(ERASER.bins), new Float64Array(ERASER.bins)];
     this.n = 0;
+    this.t = 0;
+    this.latest = []; // { n, x, answer }, oldest first
     this.answered = [0, 0];
     this.sums = { all: 0, sorted: 0 }; // of cos(2πx/Λ − φ), and of the same times ±1 for the answer
   }
@@ -597,19 +868,22 @@ export class EraserRun {
     return answer;
   }
   /** Fires pairs. With `later`, their partners are kept waiting, and no more fit once `room` of them are. */
-  fire(count, { later = false, random = Math.random } = {}) {
+  fire(count, { later = this.later, random = this.random } = {}) {
     for (let i = 0; i < count && !(later && this.kept === ERASER.room); i++) {
       let x;
       do x = ERASER.reach * (2 * random() - 1); while (random() * this.peak > this.slits.total(x));
       this.#land(x);
       const answer = later ? WAITING : this.#answer(x, random);
+      if (this.n % this.every === 0) this.latest = [...this.latest.slice(-1), { n: this.n, x, answer }];
       if (this.kept === ERASER.room) continue;
       this.x[this.kept] = x;
       this.answer[this.kept++] = answer;
     }
   }
   /** Measures every partner still waiting. */
-  measure(random = Math.random) {
+  measure(random = this.random) {
+    this.asked++;
+    this.latest = [];
     for (let i = 0; i < this.kept; i++) if (this.answer[i] === WAITING) this.answer[i] = this.#answer(this.x[i], random);
   }
   /** Asks something else from now on. Pairs already answered are spent, so they go; those still waiting stay where they landed. */
@@ -624,6 +898,22 @@ export class EraserRun {
       this.#land(this.x[i]);
     }
     this.kept = kept;
+    this.asked++;
+    this.t = this.n;
+  }
+  /** Its clock counts pairs. */
+  advance(pairs) {
+    const from = Math.floor(this.t + 1e-6);
+    this.t += pairs;
+    this.fire(Math.floor(this.t + 1e-6) - from);
+  }
+  frame() {
+    const { x, answer, kept, asked, n, waiting, answered, all, sorted, latest, visibility, distinguishability, phase } = this;
+    const curves = this.curves(this.points, n - waiting);
+    return {
+      x, answer, kept, asked, n, waiting, answered, counts: [all, ...sorted], latest, visibility, distinguishability, phase,
+      full: waiting === ERASER.room, points: this.points, curves: [this.curves(this.points, n).all, curves.plus, curves.minus], contrast: this.contrast(),
+    };
   }
   /** The contrast of the fringes, measured from the dots: among the sorted ones, and in all of them together. Each with its error. */
   contrast() {
@@ -655,8 +945,13 @@ export const OBJECTS = {
 /** Pairs sent one at a time: one of each to the object and the detector behind it, the other to a camera. */
 export class GhostRun {
   /** `source` is entangled, classical or thermal, `plane` position or momentum, and `delta` how close a pair's two places are. */
-  constructor({ source = "entangled", plane = "position", object = "F", delta = 0.12 } = {}) {
+  constructor({ source = "entangled", plane = "position", object = "F", delta = 0.12 } = {}, { random = Math.random } = {}) {
     const { spread, reach, pixels } = GHOST;
+    this.random = random;
+    this.t = 0;
+    this.shown = 1; // each pair whose number this divides is remembered in `latest`, for a picture to show it one by one
+    this.latest = null; // { n, first, second, click }
+    this.clicked = -Infinity; // the number of the last pair that clicked
     this.pairs = qm.ghost[source]({ delta, spread });
     this.plane = plane;
     // In the far field a lens turns wavenumber into place, 2·delta·spread mm for each rad/mm: with that, entangled pairs make a beam
@@ -710,13 +1005,25 @@ export class GhostRun {
       click: this.object.some(([x0, x1, y0, y1]) => first[0] > x0 && first[0] < x1 && first[1] > y0 && first[1] < y1),
     };
   }
-  fire(count, random = Math.random) {
+  /** Its clock counts pairs. */
+  advance(pairs) {
+    this.t += pairs;
+    this.fire(Math.floor(this.t + 1e-6) - this.sent);
+  }
+  frame() {
+    const { sent, clicks, every, kept, object, latest, clicked, blur, genuine, byChance, pairs: { product } } = this;
+    const { counted, expected } = this.columns();
+    return { sent, clicks, every, kept, object, latest, clicked, blur, genuine, product, byChance, counted, expected, all: this.columns(every).counted };
+  }
+  fire(count, random = this.random) {
     const { reach, pixels } = GHOST;
     let last = null;
     for (let i = 0; i < count; i++) {
       last = this.#pair(random);
       this.sent++;
       this.clicks += last.click;
+      if (last.click) this.clicked = this.sent;
+      if (this.sent % this.shown === 0) this.latest = { n: this.sent, ...last };
       const [x, y] = last.second.map((v) => Math.floor(((v + reach) / (2 * reach)) * pixels));
       if (x < 0 || y < 0 || x >= pixels || y >= pixels) continue; // it misses the camera
       this.every[x * pixels + y]++;

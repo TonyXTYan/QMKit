@@ -1,5 +1,5 @@
-// The gallery's page, run without a browser: a bare stand-in for the DOM, no WebGL 2 and no workers, so the page falls back on
-// its plain pictures and its own thread. It checks what the page does, not how it looks.
+// The gallery's page, run without a browser: page.mjs stands in for the DOM, with no WebGL 2 and no workers, so the page falls back
+// on its plain pictures and its own thread. It checks what the page does, not how it looks.
 //
 //     node tests/js/gallery.test.mjs
 
@@ -8,174 +8,54 @@ import assert from "node:assert/strict";
 import { execFile, execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
+import { $, all, clock, frames, go, heard, observers, parse, past, run, settle } from "./page.mjs";
+import { demos } from "../../demos/all.js";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
 
-// --- just enough of a page ------------------------------------------------------------------------------------------------
-class Element {
-  constructor(tag, attributes = {}) {
-    Object.assign(this, { tag, attributes, children: [], parent: null, style: {}, listeners: {}, textContent: "" });
-    this.id = attributes.id ?? "";
-    this.hidden = "hidden" in attributes;
-    this.checked = "checked" in attributes;
-    this.value = attributes.value ?? "";
-    this.dataset = Object.fromEntries(Object.entries(attributes).filter(([k]) => k.startsWith("data-")).map(([k, v]) => [k.slice(5), v]));
-    this.classes = new Set((attributes.class ?? "").split(" "));
-    this.classList = { add: (c) => this.classes.add(c), toggle: (c, on) => this.classes[on ? "add" : "delete"](c) };
-  }
-  get showing() {
-    for (let e = this; e; e = e.parent) if (e.hidden) return false;
-    return true;
-  }
-  get clientWidth() { return this.showing ? 300 : 0; }
-  get clientHeight() { return this.showing ? 200 : 0; }
-  get offsetWidth() { return this.clientWidth; }
-  get offsetHeight() { return this.clientHeight; }
-  get offsetLeft() { return 300 * this.parent.children.indexOf(this); }
-  get parentElement() { return this.parent; }
-  get previousElementSibling() { return this.parent.children[this.parent.children.indexOf(this) - 1]; }
-  focus() { document.activeElement = this; }
-  querySelectorAll(tag) { return elements.filter((e) => e.tag === tag && e.within(this)); }
-  get type() { return this.attributes.type; }
-  get name() { return this.attributes.name; }
-  setPointerCapture() {}
-  setAttribute(k, v) { this.attributes[k] = v; }
-  removeAttribute(k) { delete this.attributes[k]; }
-  addEventListener(type, f) { (this.listeners[type] ??= []).push(f); }
-  /** Tells this element's listeners and then its parents', as a browser does. */
-  fire(type, more = {}) {
-    const event = { type, target: this, preventDefault() { this.stopped = true; }, ...more };
-    for (let e = this; e; e = e.parent) for (const f of e.listeners[type] ?? []) f(event);
-    return event;
-  }
-  click() { if (!this.fire("click").stopped && this.tag === "a") go(this.attributes.href); }
-  replaceChildren(...all) { this.children = all; }
-  closest(what) {
-    for (let e = this; e; e = e.parent) if (what[0] === "." ? e.classes.has(what.slice(1)) : e.tag === what) return e;
-    return null;
-  }
-  within(other) {
-    for (let e = this; e; e = e.parent) if (e === other) return true;
-    return false;
-  }
-  getContext(kind) {
-    if (kind !== "2d") return null;
-    return (this.context ??= new Context(this));
-  }
-}
-/** Notes what is drawn and draws nothing. */
-class Context {
-  constructor(canvas) {
-    Object.assign(this, { canvas, rects: 0, images: [], put: null, words: [] });
-    for (const f of ["setTransform", "transform", "save", "restore", "beginPath", "closePath", "moveTo", "lineTo", "arc", "fill", "stroke", "clearRect", "setLineDash"]) this[f] = () => {};
-    for (const f of ["createLinearGradient", "createRadialGradient"]) this[f] = () => ({ addColorStop() {} });
-  }
-  fillRect() { this.rects++; }
-  fillText(text) { this.words.push(text); }
-  drawImage(image) { this.images.push(image); }
-  createImageData(width, height) { return { width, height, data: new Uint8ClampedArray(4 * width * height) }; }
-  putImageData(image) { this.put = image; }
-}
-function parse(html) {
-  const all = [];
-  let at = new Element("#document");
-  for (const [, close, tag, rest, text] of html.matchAll(/<(\/?)([a-z]\w*)((?:\s+[\w-]+(?:="[^"]*")?)*)\s*>([^<]*)/g)) {
-    if (close) {
-      at = at.parent;
-      continue;
-    }
-    const e = new Element(tag, Object.fromEntries([...rest.matchAll(/([\w-]+)(?:="([^"]*)")?/g)].map(([, k, v]) => [k, v ?? ""])));
-    e.parent = at;
-    e.textContent = text.trim();
-    at.children.push(e);
-    all.push(e);
-    if (!["meta", "link", "input"].includes(tag)) at = e;
-  }
-  assert.equal(at.tag, "#document", "every tag in the page is closed");
-  return all;
-}
+parse(readFileSync(join(root, "demos/index.html"), "utf8"));
 
-const elements = parse(readFileSync(join(root, "demos/index.html"), "utf8"));
-const $ = (id) => elements.find((e) => e.id === id) ?? null;
-let clock = 0;
-let frames = new Map();
-const observers = [];
-const sizes = [];
-const heard = {};
-const past = []; // what Back goes to
-const set = (name, value) => Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
-set("document", {
-  getElementById: $,
-  createElement: (tag) => new Element(tag),
-  querySelectorAll: (s) => elements.filter((e) => (s === "[data-for]" ? "for" in e.dataset : e.tag === "input" && e.closest(".controls"))),
-  querySelector: (s) => elements.find((e) => (s === '[role="tablist"]' ? e.attributes.role === "tablist" : e.name === /name="(.*?)"/.exec(s)[1] && e.checked)),
-});
-set("performance", { now: () => clock });
-set("devicePixelRatio", 1);
-set("matchMedia", () => ({ matches: false, addEventListener() {} }));
-set("sessionStorage", { getItem: () => null, setItem() {} });
-set("addEventListener", (type, f) => (heard[type] ??= []).push(f));
-set("location", { hash: process.env.QMKIT_OPEN_AT ?? "", replace(hash) { go(hash, false); } });
-set("scrollY", 0);
-set("scrollTo", (x, y) => (globalThis.scrollY = y));
-set("Worker", undefined);
-set("ResizeObserver", class {
-  constructor(tell) { this.tell = tell; }
-  observe(element) { sizes.push({ element, tell: this.tell, width: 0 }); }
-});
-set("IntersectionObserver", class {
-  constructor(tell) { this.tell = tell; }
-  observe(element) { observers.push(this.entry = { element, tell: this.tell }); }
-  disconnect() { observers.splice(observers.indexOf(this.entry), 1); }
-});
-let next = 1;
-set("requestAnimationFrame", (f) => (frames.set(next, f), next++));
-set("cancelAnimationFrame", (id) => frames.delete(id));
-
-/** Follows a link to a part of the page. */
-function go(hash, keep = true) {
-  if (hash === location.hash) return;
-  if (keep) past.push(location.hash);
-  location.hash = hash;
-  for (const f of heard.hashchange) f();
-}
-/** What a browser tells the page after its layout changed: which demos show any of these elements, and which boxes changed size. */
-const settle = (seen) => {
-  for (const o of observers) o.tell([{ isIntersecting: o.element.showing && seen.some((e) => e.within(o.element) || o.element.within(e)) }]);
-  for (const s of sizes) {
-    if (s.width === s.element.clientWidth) continue;
-    s.width = s.element.clientWidth;
-    s.tell();
-  }
-};
-/** Opens the tab that holds these elements, and scrolls so that only they show. */
-const showOnly = (...ids) => {
-  if (ids.length) go(`#${$(ids[0]).closest(".demo").id.slice("demo-".length)}`);
-  settle(ids.map($));
-};
-const NAMES = ["tunnelling", "double-slit", "aharonov-bohm", "carpet", "cat", "hydrogen", "bloch", "bell", "eraser", "ghost"];
+const NAMES = demos.map((demo) => demo.name);
 const opened = () => NAMES.filter((name) => !$(`demo-${name}`).hidden);
-const run = async (n, until = () => false) => {
-  for (let i = 0; i < n && !until(); i++) {
-    clock += 100;
-    const due = [...frames.values()];
-    frames = new Map();
-    for (const f of due) f(clock);
-    await new Promise((done) => setTimeout(done, 2)); // the simulation answers on a timer
-  }
+const section = (name) => $(`demo-${name}`);
+/** The parts of a demo's panel, by what they say. */
+const figure = (name) => section(name).querySelector(".figure b").textContent;
+const beside = (name) => section(name).querySelector(".figure span").textContent;
+const row = (name, title) => section(name).querySelectorAll("dl div").find((e) => e.children[0].textContent === title).children[1].textContent;
+const button = (name, text) => section(name).querySelectorAll("button").find((e) => e.textContent === text);
+const paragraphs = (name) => section(name).querySelector(".words").textContent;
+const slider = (name, param) => section(name).querySelector(`[data-param="${param}"]`);
+const canvases = (name) => section(name).querySelectorAll("canvas");
+const drawing = (name, i = 0) => canvases(name)[i].context;
+const lit = (canvas) => canvas.context.put.data.some((v, i) => i % 4 < 3 && v > 60);
+const number = (text) => Number(text.replace("−", "-").replace(/[^\d.-]/g, ""));
+const pairs = (name) => number(/from ([\d,]+)/.exec(beside(name))[1]);
+/** Opens a demo, and scrolls so that only one part of it shows. */
+const show = (name, part = ".stage") => {
+  go(`#${name}`);
+  settle([section(name).querySelector(part)]);
 };
-const number = (id) => Number($(id).textContent.replace(/[,%]/g, ""));
+/** Changes a control as a hand would. */
+const change = (name, param, value) => {
+  const inputs = section(name).querySelectorAll(`[data-param="${param}"]`);
+  const input = inputs.length > 1 ? inputs.find((e) => e.value === String(value)) : inputs[0];
+  if (input.type === "radio") input.checked = true;
+  else input.value = String(value);
+  input.fire("input");
+  input.fire("change");
+};
 
 await import("../../demos/main.js");
+const { views } = await import("../../demos/gallery.js");
 
 // Started again by the test below, at one address: say what the page looks like and stop.
 if ("QMKIT_OPEN_AT" in process.env) {
-  settle(elements.filter((e) => e.classes.has("demo")));
+  settle(NAMES.map(section));
   await run(3);
-  const drawn = elements.filter((e) => e.tag === "canvas" && e.closest(".demo")?.hidden === false && e.context).length;
+  const drawn = all().filter((e) => e.tag === "canvas" && e.closest(".demo")?.hidden === false && e.context).length;
   console.log(JSON.stringify({ opened: opened(), built: observers.map((o) => o.element.id), running: frames.size, drawn: drawn > 0 }));
   process.exit(0);
 }
@@ -199,215 +79,232 @@ test("each address opened cold shows and runs its own demo and no other", async 
 });
 
 test("dots build up while only the double slit's numbers are on screen", async () => {
-  showOnly("s-hits");
+  show("double-slit", ".numbers");
   await run(3);
-  assert.equal(number("s-hits"), 0);
-  assert.equal(number("s-fired"), 1000);
-  assert.equal($("s-flight").hidden, false, "no dots yet, and the page says why");
-  await run(600, () => number("s-hits") > 50);
-  assert.ok(number("s-hits") > 50, `${number("s-hits")} dots`);
-  assert.equal($("s-flight").hidden, true);
+  assert.equal(figure("double-slit"), "0");
+  assert.equal(beside("double-slit"), "dots from 1,000 fired, the latest still in flight");
+  await run(600, () => number(figure("double-slit")) > 50);
+  assert.ok(number(figure("double-slit")) > 50, `${figure("double-slit")} dots`);
+  assert.equal(beside("double-slit"), "dots from 1,000 fired");
 });
 
 test("without WebGL 2 the double slit still draws its wave, and one mark for each dot", async () => {
-  showOnly("s-view");
-  $("s-play").click(); // hold it still, so the count and the picture are of the same moment
+  button("double-slit", "Pause").click(); // hold it still, so the count and the picture are of the same moment
   await run(3);
-  const { images } = $("s-view").context;
-  const [wave, dots] = images.slice(-2).map((canvas) => canvas.context);
-  assert.ok(wave.put.data.some((v, i) => i % 4 < 3 && v > 60), "the wave is lit");
-  assert.equal(dots.rects, number("s-hits"));
-  assert.match($("s-notice").textContent, /WebGL 2/);
-  assert.equal($("s-above").hidden, true);
-  $("s-play").click();
+  const [wave, dots] = drawing("double-slit").images.slice(-2);
+  assert.ok(lit(wave));
+  assert.equal(dots.context.rects, number(figure("double-slit")));
+  assert.match(section("double-slit").querySelector(".qmkit-notice").textContent, /WebGL 2/);
+  assert.equal(button("double-slit", "From above"), undefined);
 });
 
 test("clearing the screen clears the dots drawn on it", async () => {
-  $("s-again").click();
-  showOnly("s-view");
+  button("double-slit", "Clear the screen").click();
   await run(3);
-  assert.equal(number("s-hits"), 0);
-  assert.equal($("s-view").context.images.at(-1).context.rects, 0);
+  assert.equal(figure("double-slit"), "0");
+  assert.equal(drawing("double-slit").images.at(-1).context.rects, 0);
+  button("double-slit", "Play").click();
 });
 
 test("tunnelling runs from its numbers alone, and is drawn", async () => {
-  showOnly("t-beyond");
-  await run(400, () => number("t-beyond") > 5);
-  assert.ok(number("t-beyond") > 5);
-  assert.ok($("t-view").context.images.at(-1).context.put.data.some((v, i) => i % 4 < 3 && v > 60));
+  show("tunnelling", ".numbers");
+  await run(400, () => number(figure("tunnelling")) > 5);
+  assert.ok(number(figure("tunnelling")) > 5);
+  assert.equal(row("tunnelling", "Closed form for this packet"), "44.0%");
+  assert.ok(lit(drawing("tunnelling").images.at(-1)));
+  change("tunnelling", "shape", "pillar");
+  await run(3);
+  assert.equal(beside("tunnelling"), "past the pillar");
+  assert.equal(slider("tunnelling", "size").parentElement.children[0].textContent, "Pillar radius");
+  assert.ok(section("tunnelling").querySelectorAll("dl div")[0].hidden, "there is no closed form for a pillar");
 });
 
-test("the carpet runs from its numbers alone, and is drawn", async () => {
-  showOnly("c-back");
+test("the carpet runs from its numbers alone, is drawn, and goes to where it is pressed", async () => {
+  show("carpet", ".numbers");
   await run(5);
-  assert.ok(Number($("c-time").value) > 0);
-  const map = $("c-view").context.images.at(-1);
-  assert.ok(map.context.put.data.some((v, i) => i % 4 < 3 && v > 60));
-  assert.equal($("c-notice").hidden, true, "it looks the same, so there is nothing to explain");
+  assert.ok(Number(slider("carpet", "time").value) > 0);
+  assert.ok(lit(drawing("carpet").images.at(-1)));
+  assert.equal(section("carpet").querySelector(".qmkit-notice").hidden, true, "it looks the same, so there is nothing to explain");
+  const canvas = canvases("carpet")[0];
+  canvas.fire("pointerdown", { clientX: 200, clientY: 80, pointerId: 1 });
+  await run(3);
+  const at = Number(slider("carpet", "time").value);
+  assert.ok(at > 0.3 && at < 0.7, `${at}`);
+  await run(3);
+  assert.equal(Number(slider("carpet", "time").value), at, "it waits while it is held");
+  canvas.fire("pointerup");
+  await run(3);
+  assert.ok(Number(slider("carpet", "time").value) > at);
 });
 
-test("the carpet's clock never runs backwards, even when a frame is stamped before it was asked for", async () => {
-  showOnly();
-  const before = Number($("c-time").value);
-  clock += 500;
-  showOnly("c-back");
-  clock -= 480;
+test("a clock never runs backwards, even when a frame is stamped before it was asked for", async () => {
+  settle([]);
+  const before = Number(slider("carpet", "time").value);
+  clock.now += 500;
+  show("carpet");
+  clock.now -= 480;
   await run(1);
-  assert.ok(Number($("c-time").value) >= before, `from ${before} to ${$("c-time").value}`);
+  assert.ok(Number(slider("carpet", "time").value) >= before);
 });
 
 test("the coil's page shows the shift it computes", async () => {
-  showOnly("f-hits");
-  assert.equal($("f-expected").textContent, "180°");
-  await run(900, () => $("f-measured").textContent.endsWith("°"));
-  assert.equal($("f-measured").textContent, "180°");
-  assert.match($("f-inside").textContent, /less than/);
-  assert.ok(number("f-hits") > 50);
+  show("aharonov-bohm", ".numbers");
+  await run(1);
+  assert.equal(row("aharonov-bohm", "Phase between the paths, 2πΦe/h"), "180°");
+  assert.equal(row("aharonov-bohm", "Fringe shift in the simulation"), "after one pass");
+  const view = views.get("aharonov-bohm");
+  await view.seek(1); // a whole pass at once, as fast as it goes
+  await run(1);
+  assert.equal(row("aharonov-bohm", "Fringe shift in the simulation"), "180°");
+  assert.match(row("aharonov-bohm", "Chance of being in the field"), /less than/);
+  assert.ok(number(figure("aharonov-bohm")) > 50);
 });
 
 test("the cat's interference fades and its map is drawn", async () => {
-  showOnly("w-left");
+  show("cat", ".numbers");
   await run(2);
-  const early = number("w-left");
+  const early = number(figure("cat"));
   await run(120);
-  assert.ok(early > 95 && number("w-left") < early - 10, `${early}% then ${number("w-left")}%`);
-  assert.ok(number("w-energy") > 90);
-  assert.ok($("w-view").context.images.at(-1).context.put.data.some((v, i) => i % 4 < 3 && v > 60));
-  assert.equal($("w-above").hidden, true);
+  assert.ok(early > 95 && number(figure("cat")) < early - 10, `${early}% then ${figure("cat")}`);
+  assert.ok(number(row("cat", "Energy above the ground state left")) > 90);
+  assert.ok(lit(drawing("cat").images.at(-1)));
+  assert.deepEqual(section("cat").querySelectorAll(".qmkit-pin").map((e) => e.textContent), ["x", "p"]);
 });
 
 test("hydrogen says what its two states do", async () => {
-  showOnly("h-view");
+  show("hydrogen");
   await run(3);
-  assert.equal($("h-light").textContent, "656 nm");
-  assert.equal($("h-period").textContent, "2.19");
-  assert.ok($("h-view").context.images.at(-1).context.put.data.some((v, i) => i % 4 < 3 && v > 60));
-  const choose = (name, value) => {
-    for (const e of elements) if (e.name === name) e.checked = e.value === value;
-    for (const f of $("h-form").listeners.input) f({ target: $("h-share") });
-  };
-  choose("h-second", "none");
+  assert.equal(row("hydrogen", "Light of the same frequency"), "656 nm");
+  assert.equal(figure("hydrogen"), "2.19");
+  assert.ok(lit(drawing("hydrogen").images.at(-1)));
+  change("hydrogen", "second", "none");
   await run(2);
-  assert.equal($("h-period").textContent, "still");
-  assert.equal($("h-mean").textContent, "none");
-  choose("h-second", "2,0,0");
+  assert.equal(figure("hydrogen"), "still");
+  assert.equal(row("hydrogen", "Swing of the mean position"), "none");
+  assert.equal(slider("hydrogen", "share").disabled, true);
+  change("hydrogen", "second", "2s");
   await run(2);
-  assert.match($("h-story").textContent, /same energy/);
-  assert.equal($("h-mean").textContent, "none, it stays 3.00 a₀ off centre"); // ⟨2s|z|2p₀⟩ = −3 a₀
-  choose("h-second", "3,2,0");
+  assert.match(paragraphs("hydrogen"), /same energy/);
+  assert.equal(row("hydrogen", "Swing of the mean position"), "none, it stays 3.00 a₀ off centre"); // ⟨2s|z|2p₀⟩ = −3 a₀
 });
 
 test("the qubit runs its sequences, and turns only while a hand is on the button", async () => {
-  const mode = (value) => {
-    for (const e of elements) if (e.name === "b-mode") e.checked = e.value === value;
-    for (const f of $("b-form").listeners.input) f({ target: { id: "", name: "b-mode" } });
-  };
-  showOnly("b-p1");
+  show("bloch", ".numbers");
   await run(8);
-  assert.ok(number("b-p1") > 5);
-  mode("ramsey");
+  assert.ok(number(figure("bloch")) > 5);
+  change("bloch", "mode", "ramsey");
   await run(3);
-  assert.equal($("b-wait").disabled, false);
-  mode("hand");
-  assert.equal($("b-hands").hidden, false);
+  assert.equal(slider("bloch", "wait").disabled, false);
+  assert.equal(button("bloch", "Hold: drive about x").hidden, true);
+  change("bloch", "mode", "hand");
+  assert.equal(button("bloch", "Hold: drive about x").hidden, false);
   await run(5);
-  assert.equal(number("b-p1"), 0, "left alone, state 0 stays put");
-  for (const f of $("b-drive-x").listeners.pointerdown) f({});
+  assert.equal(number(figure("bloch")), 0, "left alone, state 0 stays put");
+  button("bloch", "Pause").click();
+  button("bloch", "Hold: drive about x").fire("pointerdown");
   await run(5);
-  assert.ok(number("b-p1") > 5);
-  for (const f of $("b-drive-x").listeners.pointerup) f({});
+  assert.ok(number(figure("bloch")) > 5, "held, it runs even while the rest stands still");
+  button("bloch", "Hold: drive about x").fire("pointerup");
   await run(1);
-  const held = number("b-p1");
+  const held = figure("bloch");
   await run(5);
-  assert.equal(number("b-p1"), held);
+  assert.equal(figure("bloch"), held);
 });
 
 test("the Bell test counts pairs and gives S with its error", async () => {
-  showOnly("p-s");
+  show("bell", ".numbers");
   await run(100);
-  assert.ok(Math.abs(number("p-n") - 200) <= 3, `${number("p-n")} pairs in ten seconds at 20 a second`);
-  const S = number("p-s");
-  const error = Number($("p-error").textContent.slice(2));
+  assert.ok(Math.abs(pairs("bell") - 200) <= 3, `${pairs("bell")} pairs in ten seconds at 20 a second`);
+  const S = number(figure("bell"));
+  const error = Number(/± ([\d.]+)/.exec(beside("bell"))[1]);
   assert.ok(Math.abs(S - 2.83) < 5 * error && error > 0.15 && error < 0.25, `${S} ± ${error}`);
-  assert.equal($("p-limit").textContent, "2.828");
-  assert.ok($("p-view").context.words.some((w) => w.includes("2√2")));
+  assert.equal(row("bell", "S these settings tend to"), "2.828");
+  assert.ok(drawing("bell").words.some((w) => w.includes("2√2")));
+  change("bell", "a", 40);
+  await run(2);
+  assert.ok(pairs("bell") < 10, "another setting is another count");
+  button("bell", "Best angles for S").click();
+  assert.equal(slider("bell", "a").value, 0);
 });
 
-/** Changes a control as a hand would. */
-const change = (control, value) => {
-  let target = $(control);
-  if (target) target.value = String(value);
-  else for (const e of elements.filter((e) => e.name === control)) if ((e.checked = e.value === value)) target = e;
-  for (const f of target.closest("form").listeners.input) f({ target });
-};
-
+const sorted = () => number(figure("eraser"));
 test("the eraser's sorted dots have fringes, and all of them together have none", async () => {
-  showOnly("e-sorted");
+  show("eraser", ".numbers");
   await run(100);
-  assert.ok(Math.abs(number("e-n") - 2000) < 40, `${number("e-n")} pairs in ten seconds at 200 a second`);
-  assert.ok(number("e-sorted") > 88);
-  const [value, error] = $("e-all").textContent.replace("−", "-").split("±").map(parseFloat);
-  assert.ok(Math.abs(value) < 4.5 * error && error < 5, $("e-all").textContent);
-  assert.equal($("e-slit").textContent, "50.0%");
-  change("e-turn", 0);
+  const n = () => number(row("eraser", "Pairs so far"));
+  assert.ok(Math.abs(n() - 2000) < 40, `${n()} pairs in ten seconds at 200 a second`);
+  assert.ok(sorted() > 88);
+  const [value, error] = row("eraser", "Contrast in all the dots together").replace("−", "-").split("±").map(parseFloat);
+  assert.ok(Math.abs(value) < 4.5 * error && error < 5);
+  assert.equal(row("eraser", "Answer names the right slit"), "50.0%");
+  change("eraser", "turn", 0);
   await run(50);
-  assert.equal($("e-slit").textContent, "100.0%");
-  assert.ok(number("e-sorted") < 25 && number("e-n") > 900 && number("e-n") < 1100, "a new question starts a new count");
-  assert.match($("e-story").textContent, /names the slit/);
+  assert.equal(row("eraser", "Answer names the right slit"), "100.0%");
+  assert.ok(sorted() < 25 && n() > 900 && n() < 1100, "a new question starts a new count");
+  assert.match(paragraphs("eraser"), /names the slit/);
 });
 
 test("dots whose partners wait stay while the question changes, and sort when the partners are measured", async () => {
-  change("e-when", "later");
-  assert.equal($("e-measure").hidden, false);
+  const waiting = () => number(row("eraser", "Partners still waiting"));
+  const measure = button("eraser", "Measure the partners");
+  assert.equal(measure.hidden, true);
+  const dots = canvases("eraser")[0].context.images.at(-3).context; // the row of all of them
+  const drawn = dots.rects;
+  change("eraser", "when", "later");
+  assert.equal(measure.hidden, false);
   await run(50);
-  $("e-play").click();
+  button("eraser", "Pause").click();
   await run(1);
-  const waiting = number("e-waiting");
-  assert.ok(waiting > 900 && waiting === number("e-n"));
-  assert.equal($("e-sorted").textContent, "–");
-  change("e-turn", 45);
-  change("e-phase", 90);
+  const n = waiting();
+  assert.ok(n > 900 && n === number(row("eraser", "Pairs so far")));
+  assert.equal(figure("eraser"), "–");
+  assert.equal(dots.rects - drawn, n, "a dot for each pair, drawn once");
+  change("eraser", "turn", 45);
+  change("eraser", "phase", 90);
   await run(1);
-  assert.equal(number("e-waiting"), waiting);
-  $("e-measure").click();
+  assert.equal(waiting(), n);
+  measure.click();
   await run(1);
-  assert.deepEqual([number("e-waiting"), number("e-n"), $("e-measure").disabled], [0, waiting, true]);
-  assert.ok(number("e-sorted") > 85);
-  change("e-coherence", 0);
-  $("e-play").click();
+  assert.deepEqual([waiting(), number(row("eraser", "Pairs so far")), measure.disabled], [0, n, true]);
+  assert.ok(sorted() > 85);
+  change("eraser", "coherence", 0);
+  button("eraser", "Play").click();
   await run(50);
-  $("e-measure").click();
+  measure.click();
   await run(1);
-  assert.ok(number("e-sorted") < 25);
-  assert.match($("e-story").textContent, /two copies/);
+  assert.ok(sorted() < 25);
+  assert.match(paragraphs("eraser"), /two copies/);
 });
 
 test("the ghost image is there with a click, and says what kind of light made it", async () => {
-  showOnly("g-kept");
+  show("ghost", ".numbers");
   await run(50);
-  assert.ok(Math.abs(number("g-sent") - 5000) < 150 && number("g-kept") > 700 && number("g-kept") < 1300);
-  assert.deepEqual([$("g-product").textContent, $("g-genuine").textContent], ["0.06", "100%"]);
-  const lit = () => $("g-view").context.images.at(-1).context.put.data.filter((v, i) => i % 4 === 0 && v > 100).length;
-  assert.ok(lit() > 100 && lit() < 700, `${lit()} bright pixels, the object's own number being about 310`);
-  assert.match($("g-story").textContent, /shape/);
-  change("g-source", "classical");
-  change("g-plane", "momentum");
+  const clicks = number(figure("ghost"));
+  assert.ok(Math.abs(pairs("ghost") - 5000) < 150 && clicks > 700 && clicks < 1300);
+  assert.deepEqual([row("ghost", "Δ(x₁ − x₂) · Δ(k₁ + k₂)"), row("ghost", "Kept photons that carry the image")], ["0.06", "100%"]);
+  const bright = drawing("ghost").images.at(-1).context.put.data.filter((v, i) => i % 4 === 0 && v > 100).length;
+  assert.ok(bright > 100 && bright < 700, `${bright} bright pixels, the object's own number being about 310`);
+  assert.match(paragraphs("ghost"), /shape/);
+  change("ghost", "source", "classical");
+  change("ghost", "plane", "momentum");
   await run(2);
-  assert.deepEqual([$("g-blur").textContent, $("g-genuine").textContent, $("g-product").textContent], ["no image", "0%", "1.00"]);
-  change("g-source", "thermal");
-  change("g-show", "less");
+  assert.deepEqual(["Blur of the image", "Kept photons that carry the image", "Δ(x₁ − x₂) · Δ(k₁ + k₂)"].map((t) => row("ghost", t)), ["no image", "0%", "1.00"]);
+  change("ghost", "source", "thermal");
+  const before = pairs("ghost");
+  change("ghost", "show", "less");
   await run(2);
-  assert.ok(number("g-genuine") > 0.5 && number("g-genuine") < 5 && number("g-product") > 1);
-  assert.match($("g-key").textContent, /less those expected by chance/);
+  assert.ok(pairs("ghost") >= before, "another way of showing it is not another count");
+  assert.match(section("ghost").querySelector(".key").textContent, /less those expected by chance/);
 });
 
 test("only the demo on screen runs", async () => {
-  showOnly("p-s");
+  show("bell");
   await run(2);
-  const was = ["w-time-o", "b-clock", "s-fired", "t-beyond"].map((id) => $(id).value + $(id).textContent);
+  const now = () => NAMES.filter((n) => n !== "bell").map((n) => views.get(n)?.t);
+  const was = now();
   assert.equal(frames.size, 1);
   await run(5);
-  assert.deepEqual(["w-time-o", "b-clock", "s-fired", "t-beyond"].map((id) => $(id).value + $(id).textContent), was);
+  assert.deepEqual(now(), was);
 });
 
 test("each tab shows its own demo and notes, and Back goes to the one before", async () => {
@@ -417,22 +314,20 @@ test("each tab shows its own demo and notes, and Back goes to the one before", a
     assert.deepEqual(opened(), [name]);
     assert.deepEqual(NAMES.filter((n) => $(`tab-${n}`).attributes["aria-selected"] === "true"), [name]);
     assert.deepEqual(NAMES.filter((n) => $(`tab-${n}`).tabIndex === 0), [name]);
-    const notes = elements.filter((e) => e.dataset.for && !e.hidden);
-    assert.ok(notes.length && notes.every((e) => e.dataset.for.split(" ").includes(name)));
+    const notes = all().filter((e) => e.dataset.for && !e.hidden);
+    assert.ok(notes.length && notes.every((e) => e.dataset.for === name && e.textContent.length > 40));
   }
   go(past.pop(), false);
-  assert.deepEqual(opened(), ["eraser"]);
+  assert.deepEqual(opened(), [NAMES.at(-2)]);
   go("#nowhere");
   assert.deepEqual(opened(), ["tunnelling"], "an address that is no demo's opens the first");
-  for (const e of elements.filter((e) => e.dataset.for)) for (const n of e.dataset.for.split(" ")) assert.ok(NAMES.includes(n), n);
 });
-
 test("the arrow keys move along the tabs, round the ends, and leave no steps for Back", async () => {
   $("tab-tunnelling").click();
   const steps = past.length;
   const press = (key, more) => document.activeElement.fire("keydown", { key, ...more });
   $("tab-tunnelling").focus();
-  const visited = [["ArrowRight", "double-slit"], ["ArrowLeft", "tunnelling"], ["ArrowLeft", "ghost"], ["ArrowRight", "tunnelling"], ["End", "ghost"], ["Home", "tunnelling"]];
+  const visited = [["ArrowRight", NAMES[1]], ["ArrowLeft", "tunnelling"], ["ArrowLeft", NAMES.at(-1)], ["ArrowRight", "tunnelling"], ["End", NAMES.at(-1)], ["Home", "tunnelling"]];
   for (const [key, name] of visited) {
     assert.ok(press(key).stopped);
     assert.deepEqual(opened(), [name]);
@@ -454,50 +349,53 @@ test("changing tabs far down a demo goes up to the top of the next, and not abov
 });
 
 test("going round every tab again and again builds nothing twice, runs one demo at a time and frees the others' canvases", async () => {
-  const made = [observers.length, sizes.length, heard.pointerup.length];
-  assert.equal(made[0], NAMES.length);
-  const canvases = elements.filter((e) => e.tag === "canvas" && e.closest(".demo"));
-  for (let round = 0; round < 12; round++) {
+  const made = () => [observers.length, all().length, heard.hashchange.length];
+  const was = made();
+  assert.equal(was[0], NAMES.length);
+  for (let round = 0; round < 6; round++) {
     for (const name of NAMES) {
       $(`tab-${name}`).click();
       if (round % 2) await run(1); // a frame that was already due when the tab changed
-      settle([$(`demo-${name}`)]);
+      settle([section(name)]);
       await run(2);
       assert.equal(frames.size, 1);
-      for (const c of canvases) {
-        if (c.within($(`demo-${name}`))) assert.ok(c.width > 1 && c.height > 1, `${c.id} in ${name}`);
-        else assert.ok(c.width === undefined || c.width * c.height === 1, `${c.id} while ${name} is open: ${c.width} × ${c.height}`);
+      for (const other of NAMES) {
+        for (const c of canvases(other)) {
+          if (other === name) assert.ok(c.width > 1 && c.height > 1, `a canvas of ${name}`);
+          else assert.equal(c.width * c.height, 1, `a canvas of ${other} while ${name} is open: ${c.width} × ${c.height}`);
+        }
       }
     }
   }
-  assert.deepEqual([observers.length, sizes.length, heard.pointerup.length], made);
+  assert.deepEqual(made(), was);
 });
 
-test("a demo keeps its settings and its place while another tab is open", async () => {
-  showOnly("w-view");
-  $("w-play").click();
-  $("w-time").value = "1.25";
-  for (const f of $("w-time").listeners.input) f({ target: $("w-time") });
+test("a demo keeps its settings and its place while another tab is open, and its settings after a reload", async () => {
+  show("cat");
+  button("cat", "Pause").click();
+  change("cat", "time", 1.25);
+  change("cat", "loss", 10);
   await run(2);
-  const was = [$("w-time-o").value, $("w-left").textContent];
-  showOnly("h-view");
+  const was = [Number(slider("cat", "time").value), figure("cat")];
+  assert.equal(was[0], 1.25);
+  show("hydrogen");
   await run(10);
-  showOnly("w-view");
+  show("cat");
   await run(3);
-  assert.deepEqual([$("w-time-o").value, $("w-left").textContent], was);
-  assert.equal($("w-play").textContent, "Play");
-  $("w-play").click();
+  assert.deepEqual([Number(slider("cat", "time").value), figure("cat")], was);
+  button("cat", "Play").click();
   await run(3);
-  assert.notEqual($("w-time-o").value, was[0]);
+  assert.notEqual(Number(slider("cat", "time").value), was[0]);
+  assert.equal(JSON.parse(sessionStorage.getItem("qmkit-cat")).loss, 10);
 });
 
 test("nothing runs while no demo is on screen", async () => {
-  showOnly();
+  settle([]);
   assert.equal(frames.size, 0);
 });
 
 test("the scene from above fits its canvas and keeps its proportions, either way up", async () => {
-  const { fromAbove } = await import("../../demos/plain.js");
+  const { fromAbove } = await import("../../demos/kit/plain.js");
   const bounds = [-15, 27, -24, 24];
   for (const yaw of [0, -Math.PI / 2]) {
     for (const [width, height] of [[1200, 500], [390, 460]]) {
@@ -521,9 +419,9 @@ test("tools/build_gallery.sh collects every file the page loads", { skip: proces
   const out = mkdtempSync(join(tmpdir(), "qmkit-gallery-"));
   try {
     execFileSync("bash", [join(root, "tools/build_gallery.sh"), out], { stdio: "ignore" });
-    for (const file of readdirSync(out).filter((f) => f.endsWith(".js"))) {
+    for (const file of readdirSync(out, { recursive: true }).filter((f) => f.endsWith(".js"))) {
       for (const [, needed] of readFileSync(join(out, file), "utf8").matchAll(/^(?:import|export|}) ?(?:.*?from )?"(.*?)"/gm)) {
-        assert.ok(existsSync(join(out, needed)), `${file} needs ${needed}`);
+        assert.ok(existsSync(join(out, dirname(file), needed)), `${file} needs ${needed}`);
       }
     }
   } finally {

@@ -67,7 +67,7 @@ export default define({
   ],
 });
 
-function draw(c, { frame, params, t, theme, w, h, still }) {
+function draw(c, { frame, params, t, theme, w, h, still, room }) {
   const { n, history, S, sigmaS, latest } = frame;
   const small = w < 620;
   const gutter = small ? 16 : Math.min(48, 0.04 * w);
@@ -120,7 +120,7 @@ function draw(c, { frame, params, t, theme, w, h, still }) {
 
   // S against the number of pairs, from 10 on a logarithmic scale.
   const top = beam + dial + 40;
-  const bottom = h - (still ? 34 : 84); // on a page there may be buttons under it
+  const bottom = h - 34 - room;
   const left = gutter + 34;
   const right = w - gutter - (small ? 4 : 120);
   const [low, high] = [0.8, 4.05];

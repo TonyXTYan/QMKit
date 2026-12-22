@@ -1,190 +1,152 @@
-// The double slit, built up one detection at a time: on its own (key "s"), and with a solenoid behind its wall (key "f"), whose
-// field no electron ever enters.
+// The double slit, built up one detection at a time: on its own, and with a solenoid behind its wall whose field no electron ever enters.
 
-import { $, Stage, box, count, onChange, percent, picked, resize, slab } from "./page.js";
-import { SLITS, fringePhase, sampleRow } from "./sim.js";
+import { STORY, choice, define, range } from "./kit/define.js";
+import { count, percent, polyline } from "./kit/draw.js";
+import { canvas, surface } from "./kit/pictures.js";
+import { SCREEN, SLITS, SlitRun } from "./sim.js";
+import { HEIGHT, METHOD, UNITS, box, ring, slab } from "./tunnelling.js";
 
-const ring = ([x, y], r, n = 48) => Array.from({ length: n }, (_, i) => [x + r * Math.cos((2 * Math.PI * i) / n), y + r * Math.sin((2 * Math.PI * i) / n)]);
+const { reach: REACH, tall: TALL, bins: BINS } = SCREEN;
 
-export function slitDemo(key) {
-  const tube = key === "f";
-  const el = (name) => $(`${key}-${name}`);
-  const ROOM = 60000; // dots drawn; past that the chart still counts
-  const REACH = 24; // half the width of the screen
-  const TALL = 9;
-  const BINS = 72;
-  const dots = new Float32Array(3 * ROOM);
-  let hits = 0;
-  let fired = 0;
-  let bins = new Float64Array(BINS);
-  let pass = null; // where this pass has got to: thresholds still to be crossed, and what has arrived
-  let without = null; // the same distribution with no flux
-  let whole = null; // the finished distribution, once one pass has shown it
+const two = (v) => v.toFixed(2);
+const wave = range("Wavelength", [1.1, 2.4, 0.05], 1.25, { text: two });
+const fired = (words, rates) => choice(words, rates.map((n) => [n, count(n)]), 1000);
 
-  const read = () => (tube
-    ? { flux: +el("flux").value, separation: +el("separation").value, k: (2 * Math.PI) / +el("wave").value }
-    : { open: picked("s-open"), separation: +el("separation").value, width: +el("width").value, k: (2 * Math.PI) / +el("wave").value });
-  const show = () => {
-    const p = read();
-    el("separation-o").value = p.separation.toFixed(2);
-    el("wave-o").value = (+el("wave").value).toFixed(2);
-    if (!tube) {
-      el("width-o").value = p.width.toFixed(1);
-      return;
-    }
-    el("flux-o").value = `${p.flux.toFixed(2)} h/e`;
-    el("expected").textContent = `${Math.round(360 * p.flux) % 360}°`;
-    el("story").textContent = p.flux % 1 === 0
-      ? p.flux === 0
-        ? "With no current in the coil this is an ordinary double slit."
-        : `A whole number of flux quanta turns the two paths against each other by full circles, so the fringes are back where they were.`
-      : p.flux % 1 === 0.5
-        ? "Half a flux quantum puts the two paths exactly out of step. Where the brightest band was, there is now a dark one."
-        : "The two paths pick up different phases as they pass the coil on either side, so the fringes slide along under the same envelope.";
-  };
-  const clear = () => {
-    without = null;
-    if (tube) el("measured").textContent = "after one pass";
-    hits = 0;
-    fired = 0;
-    bins = new Float64Array(BINS);
-    stage?.surface?.setDots(dots, 0);
-    tell();
-  };
-  const tell = () => {
-    el("hits").textContent = count(hits);
-    el("fired").textContent = count(fired);
-    chart();
-  };
-  const land = (weights, total, n, { y, dy }) => {
-    for (let i = 0; i < n; i++) {
-      const at = sampleRow(weights, total, y, dy);
-      if (Math.abs(at) > REACH) continue; // beyond the ends of the screen: a miss
-      if (hits < ROOM) dots.set([SLITS.screen, at, 0.35 + (TALL - 0.7) * Math.random()], 3 * hits);
-      bins[Math.min(BINS - 1, Math.floor(((at + REACH) / (2 * REACH)) * BINS))]++;
-      hits++;
-    }
-  };
-  let grid = null;
-  const chart = () => {
-    const canvas = el("chart");
-    resize(canvas);
-    const c = canvas.getContext("2d");
-    const { width: w, height: h } = canvas;
-    const ratio = w / Math.max(canvas.clientWidth, 1);
-    c.clearRect(0, 0, w, h);
-    c.fillStyle = "#5d5a6b";
-    c.fillRect(0, h - ratio, w, ratio);
-    const curve = whole ?? pass?.arrived;
-    if (!grid || !curve) return;
-    // The line is the chance of a dot per bin, scaled to the dots counted so far.
-    const total = curve.reduce((s, v) => s + v, 0);
-    const scale = (hits || 1) / Math.max(total, 1e-12);
-    const perBin = (2 * REACH) / BINS / grid.dy;
-    const trace = (p, k) => {
-      const out = [];
-      for (let j = 0; j < grid.ny; j++) {
-        if (Math.abs(grid.y[j]) <= REACH) out.push([((grid.y[j] + REACH) / (2 * REACH)) * w, p[j] * k * perBin]);
-      }
-      return out;
+const DETECTIONS = ["Detections", "The screen is an absorbing layer. Each dot's position along it is drawn at random from the probability absorbed there. Its height on the screen means nothing and only keeps dots from overlapping, because the simulation has no third dimension. Most particles hit the wall and leave no dot."];
+
+/** What both have in common. `tube` says whether the coil is there. */
+const slits = (tube, { settings, ...more }) => define({
+  // A pass takes about nine seconds to watch, whatever the wavelength.
+  clock: { unit: "passes", step: 0.05, most: 0.03, whole: true, pace: (p, run) => (5.6 * p.wave) / (2 * Math.PI) / (run.period * run.scene.dt) },
+  still: 0.35,
+  print: 3.4, // by then there are dots
+  heavy: true,
+  simulate: (p, { random }) => {
+    const run = new SlitRun(settings(p), { rate: p.rate, random });
+    run.set = (now, changed) => {
+      run.rate = now.rate; // from the next pass on
+      return changed.every((k) => k === "rate");
     };
-    const line = trace(curve, scale);
-    const other = without && whole ? trace(without, scale) : [];
-    const top = Math.max(...bins, ...line.map((p) => p[1]), ...other.map((p) => p[1]), 1e-9) * 1.06;
-    c.fillStyle = "#8b8798";
-    const step = w / BINS;
-    bins.forEach((n, i) => c.fillRect(i * step + 0.5 * ratio, h - ratio - (n / top) * (h - 4 * ratio), step - ratio, (n / top) * (h - 4 * ratio)));
-    if (total < 1e-6) return;
-    c.lineJoin = "round";
-    for (const [points, style, width, dash] of [[other, "#a9a6b6", 1.5, [4, 4]], [line, "#fff", 2, []]]) {
-      c.beginPath();
-      points.forEach(([x, v], i) => c[i ? "lineTo" : "moveTo"](x, h - ratio - (v / top) * (h - 4 * ratio)));
-      c.setLineDash(dash.map((d) => d * ratio));
-      c.strokeStyle = style;
-      c.lineWidth = width * ratio;
-      c.stroke();
-    }
-    c.setLineDash([]);
-  };
-  let shape = "";
-  const stage = new Stage({
-    key,
-    kind: "slits",
-    speed: () => 5.6 / read().k,
-    view: (aspect) => (aspect > 1 ? { yaw: -0.78, pitch: 0.5, above: 0 } : { yaw: -0.9, pitch: 0.62, above: -Math.PI / 2 }),
-    relief: 5,
-    gain: 4,
-    cut: SLITS.screen,
-    corners: (h) => [...box(-15, 0, -REACH + 6, REACH - 6, (tube ? 5 : 2) * h), ...box(SLITS.screen, SLITS.screen, -REACH, REACH, TALL * h)],
-    params: read,
-    onScene: (scene, surface) => {
-      grid = scene.grid;
-      const now = JSON.stringify(read());
-      if (now !== shape) {
-        shape = now;
-        whole = null;
-        clear();
-      }
-      if (!tube) el("fringe").textContent = read().open === "both" ? scene.fringe.toFixed(1) : "one slit, no fringes";
-      surface?.setScreen(SLITS.screen, -REACH, REACH, TALL);
-      surface?.setDots(dots, Math.min(hits, ROOM));
+    return run;
+  },
+  readings: ({ hits, fired, fringe, shift, inTube }) => ({ hits, fired, fringe, ...(tube && { shift, inTube }) }),
+  again: { label: "Clear the screen", act: "clear", play: false },
+  pictures: {
+    stage: surface(({ frame, params }) => {
       const [a, b] = SLITS.wall;
-      const walls = [];
+      const solids = [];
       let from = -REACH;
-      for (const [lo, hi] of [...scene.slits].sort((p, q) => p[0] - q[0])) {
-        walls.push(slab(a, b, from, lo, 5));
+      for (const [lo, hi] of [...frame.slits].sort((p, q) => p[0] - q[0])) {
+        solids.push(slab(a, b, from, lo, 5));
         from = hi;
       }
-      walls.push(slab(a, b, from, REACH, 5));
+      solids.push(slab(a, b, from, REACH, 5));
       if (tube) {
         const { at, radius, shield } = SLITS.tube;
-        walls.push({ outline: ring(at, shield), height: 7.5 });
-        const on = Math.min(Math.abs(read().flux), 2);
-        walls.push({ outline: ring(at, radius), height: 9, light: 0.12 + 0.3 * on });
+        solids.push({ outline: ring(at, shield), height: 7.5 });
+        solids.push({ outline: ring(at, radius), height: 9, light: 0.12 + 0.3 * Math.min(Math.abs(params.flux), 2) });
       }
-      return walls;
-    },
-    onFrame: ({ clicks, inTube, without: plain }) => {
-      if (tube) el("inside").textContent = inTube < 1e-6 ? "less than 1 in a million" : percent(inTube);
-      if (plain) without = plain;
-      if (!pass || pass.run !== stage?.run) {
-        // Each particle fired gets a uniform number, and leaves its dot when the total chance of arrival passes it.
-        const n = +picked(`${key}-rate`);
-        pass = { run: stage?.run, left: Array.from({ length: n }, () => Math.random()).sort((p, q) => q - p), sum: 0, arrived: new Float64Array(grid.ny) };
-        fired += n;
-      }
-      const fresh = clicks.map((v, j) => Math.max(v - pass.arrived[j], 0));
-      const total = fresh.reduce((s, v) => s + v, 0);
-      pass.sum += total;
-      pass.arrived = clicks;
-      let n = 0;
-      while (pass.left.length && pass.left[pass.left.length - 1] < pass.sum) {
-        pass.left.pop();
-        n++;
-      }
-      land(fresh, total, n, grid);
-      pass.landed ||= n > 0;
-      el("flight").hidden = pass.landed;
-      if (n) stage.surface?.setDots(dots, Math.min(hits, ROOM));
-      el("line-note").hidden = whole !== null;
-      tell();
-    },
-    onPass: ({ clicks }, scene) => {
-      el("flight").hidden = true;
-      whole = clicks;
-      if (tube) {
-        const moved = without ? fringePhase(clicks, without, scene.grid.y, scene.fringe) : 0;
-        el("measured").textContent = `${Math.round(moved) % 360}°`;
-      }
-      el("line-note").hidden = true;
-      chart();
-    },
-  });
-  onChange(el("form"), stage, show);
-  el("again").addEventListener("click", () => {
-    clear();
-    stage.restart(); // so that the count of particles fired starts with this pass
-  });
-  new ResizeObserver(chart).observe(el("chart"));
-  show();
+      return {
+        field: frame, solids, dots: frame.dots,
+        screen: { x: SLITS.screen, y0: -REACH, y1: REACH, height: TALL },
+        relief: 5,
+        gain: 4,
+        corners: (up) => [...box(-15, 0, -REACH + 6, REACH - 6, (tube ? 5 : 2) * up), ...box(SLITS.screen, SLITS.screen, -REACH, REACH, TALL * up)],
+      };
+    }, {
+      cut: SLITS.screen,
+      above: true,
+      home: (aspect) => (aspect > 1 ? { yaw: -0.78, pitch: 0.5, above: 0 } : { yaw: -0.9, pitch: 0.62, above: -Math.PI / 2 }),
+      label: `A wavepacket passes two slits${tube ? " on either side of a shielded coil" : ""} and reaches an upright screen, where detections build up as dots. Arrow keys turn the view.`,
+      flatLabel: `A wavepacket passes two slits${tube ? " on either side of a shielded coil" : ""}, seen from above, and reaches a screen laid flat, where detections build up as dots.`,
+      flatNotice: "No WebGL 2 in this browser, so this is the view from above, with the detector screen laid flat.",
+    }),
+    chart: canvas(chart, {
+      label: `Dots counted along the screen, with the computed probability as a line${tube ? " and the same with no flux as a dashed line" : ""}`,
+    }),
+  },
+  ...more,
+});
+
+/** Bars for the dots counted, and as a line the chance they are drawn from, scaled to them. */
+function chart(c, { frame, theme, w, h }) {
+  const { grid, curve, bins, hits, without, finished } = frame;
+  const total = curve.reduce((s, v) => s + v, 0);
+  const scale = ((hits || 1) / Math.max(total, 1e-12)) * ((2 * REACH) / BINS / grid.dy);
+  const trace = (p) => {
+    const out = [];
+    for (let j = 0; j < grid.ny; j++) if (Math.abs(grid.y[j]) <= REACH) out.push([((grid.y[j] + REACH) / (2 * REACH)) * w, p[j] * scale]);
+    return out;
+  };
+  const line = trace(curve);
+  const other = without && finished ? trace(without) : [];
+  const top = Math.max(...bins, ...line.map((p) => p[1]), ...other.map((p) => p[1]), 1e-9) * 1.06;
+  const y = (v) => h - 1 - (v / top) * (h - 4);
+  const step = w / BINS;
+  c.fillStyle = theme.rule;
+  c.fillRect(0, h - 1, w, 1);
+  c.fillStyle = theme.bar;
+  bins.forEach((n, i) => c.fillRect(i * step + 0.5, y(n), step - 1, h - 1 - y(n)));
+  if (total < 1e-6) return;
+  const place = (points) => points.map(([x, v]) => [x, y(v)]);
+  if (other.length) polyline(c, place(other), theme.soft, 1.5, [4, 4]);
+  polyline(c, place(line), theme.strong, 2);
 }
+const dotted = ({ hits, fired, flying }) => [count(hits), `dots from ${count(fired)} fired${flying ? ", the latest still in flight" : ""}`];
+const key = ({ finished }) => `Bars count dots along the screen. The line is the probability they are drawn from${finished ? "" : ", still arriving"}.`;
+
+export const doubleSlit = slits(false, {
+  name: "double-slit",
+  title: "Double slit",
+  settings: (p) => ({ open: p.open, separation: p.separation, width: p.width, k: (2 * Math.PI) / p.wave }),
+  params: {
+    open: choice("Slits open", [["both", "Both"], ["upper", "Far one"], ["lower", "Near one"]], "both"),
+    rate: fired("Particles fired each pass", [10, 100, 1000, 10000]),
+    separation: range("Slit separation", [3, 10, 0.25], 6, { text: two }),
+    width: range("Slit width", [0.5, 2.5, 0.1], 1.2, { text: (v) => v.toFixed(1) }),
+    wave,
+  },
+  words: ["Every dot is one particle, found at a random place with probability |ψ|². No dot shows a pattern. The fringes only appear as the dots pile up.", STORY],
+  tell: (frame, { open }) => ({
+    story: "Close one slit and the dark bands fill in.",
+    figure: dotted(frame),
+    key: key(frame),
+    rows: [["Fringe spacing, λD/d", open === "both" ? frame.fringe.toFixed(1) : "one slit, no fringes"]],
+  }),
+  notes: [UNITS, METHOD, HEIGHT, DETECTIONS],
+});
+
+export const aharonovBohm = slits(true, {
+  name: "aharonov-bohm",
+  title: "Aharonov–Bohm effect",
+  tab: "Aharonov–Bohm",
+  settings: (p) => ({ flux: p.flux, separation: p.separation, k: (2 * Math.PI) / p.wave }),
+  params: {
+    flux: range("Flux in the coil", [0, 2, 0.05], 0.5, { text: (v) => `${v.toFixed(2)} h/e` }),
+    separation: range("Slit separation", [4, 10, 0.25], 6, { text: two }),
+    wave,
+    rate: fired("Electrons fired each pass", [100, 1000, 10000]),
+  },
+  words: ["A long coil stands inside the wall, between the slits, in a sleeve the electron cannot enter. All of its magnetic field is inside the coil. Where the electron goes there is none, and yet the flux moves the fringes.", STORY],
+  tell: (frame, { flux }) => ({
+    story: flux === 0
+      ? "With no current in the coil this is an ordinary double slit."
+      : flux % 1 === 0
+        ? "A whole number of flux quanta turns the two paths against each other by full circles, so the fringes are back where they were."
+        : flux % 1 === 0.5
+          ? "Half a flux quantum puts the two paths exactly out of step. Where the brightest band was, there is now a dark one."
+          : "The two paths pick up different phases as they pass the coil on either side, so the fringes slide along under the same envelope.",
+    figure: dotted(frame),
+    key: `${key(frame)} Dashed: the same with no flux.`,
+    rows: [
+      ["Phase between the paths, 2πΦe/h", `${Math.round(360 * flux) % 360}°`],
+      ["Fringe shift in the simulation", frame.finished ? `${Math.round(frame.shift ?? 0) % 360}°` : "after one pass"],
+      ["Chance of being in the field", frame.inTube < 1e-6 ? "less than 1 in a million" : percent(frame.inTube)],
+    ],
+  }),
+  notes: [
+    UNITS, METHOD, HEIGHT, DETECTIONS,
+    ["The coil", "The electron's vector potential is in the equation, and the flux is not put into the fringes by hand. The coil's field is uniform out to a radius of 0.5, inside a sleeve of radius 1.1. Both are drawn at the right width and an arbitrary height. Flux is in units of h/e, about 4.14 × 10⁻¹⁵ Wb."],
+    ["Colour and gauge", "The colour of ψ depends on the choice of gauge, here the symmetric one. Its brightness and the dots do not."],
+  ],
+});

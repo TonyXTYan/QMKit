@@ -150,7 +150,7 @@ export default define({
     run.set = (now, changed) => changed.every((k) => k === "rate" || (k === "kinks" && !wild(now)) || (k === "separation" && now.paths !== "two") || (k === "width" && !inSlits(now)));
     return run;
   },
-  readings: ({ n, sum, goal, brightness, mean, limit }) => ({ n, re: sum[0], im: sum[1], goal: goal && Math.hypot(...goal), brightness, mean, limit }),
+  readings: ({ n, sum, goal, brightness, mean, limit }) => ({ n, re: sum[0], im: sum[1], goal: goal ? Math.hypot(...goal) : null, brightness: brightness ?? null, mean: mean ?? null, limit: limit ?? null }),
 
   pictures: {
     stage: canvas(draw, { label: "Paths from a source to a detector, coloured by phase, and beside them the arrows that they add, laid end to end." }),
@@ -203,10 +203,10 @@ const tint = ([x, y]) => css(phaseColour(x, y));
 /** Darker on paper, so that thin coloured lines still show. */
 const ink = (arrow, theme) => (theme.name === "light" ? css(phaseColour(...arrow), 0.62) : tint(arrow));
 
-function draw(c, { frame, params, w, h, theme, still }) {
+function draw(c, { frame, params, w, h, theme, room }) {
   const small = w < 620;
   const stacked = w < 1.2 * h;
-  const bottom = h - (still ? 24 : 72); // on a page there are buttons under it
+  const bottom = h - 24 - room;
   const gutter = small ? 14 : Math.min(44, 0.04 * w);
   const space = stacked ? { x: gutter, y: 22, w: w - 2 * gutter, h: (bottom - 22) * 0.44 } : { x: gutter, y: 26, w: w * 0.5 - gutter, h: bottom - 26 };
   const plane = stacked ? { x: gutter, y: space.y + space.h + 46, w: w - 2 * gutter, h: bottom - space.y - space.h - 34 } : { x: w * 0.54, y: 26, w: w * 0.46 - gutter, h: bottom - 26 };

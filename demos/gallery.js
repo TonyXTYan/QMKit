@@ -24,6 +24,11 @@ const store = {
 export const views = new Map();
 export function place(demo) {
   const { name } = demo;
+  const tab = Object.assign(document.createElement("a"), { id: `tab-${name}`, href: `#${name}`, textContent: demo.tab ?? demo.title });
+  tab.setAttribute("role", "tab");
+  tab.setAttribute("aria-controls", `demo-${name}`);
+  tab.setAttribute("aria-selected", "false");
+  document.querySelector('[role="tablist"]').append(tab);
   const section = Object.assign(document.createElement("section"), { id: `demo-${name}`, className: "demo", hidden: true });
   section.setAttribute("role", "tabpanel");
   section.setAttribute("aria-labelledby", `tab-${name}`);

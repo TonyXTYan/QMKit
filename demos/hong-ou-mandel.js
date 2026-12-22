@@ -130,11 +130,11 @@ export default define({
   ],
 });
 
-function draw(c, { frame, params, t, w, h, theme, still }) {
+function draw(c, { frame, params, t, w, h, theme, still, room }) {
   const { latest, measured, expected, bin, delay, far } = frame;
   const small = w < 620;
   const gutter = small ? 14 : Math.min(48, 0.04 * w);
-  const bottom = h - (still ? 40 : 90);
+  const bottom = h - 40 - room;
   const top = 14;
   const split = top + (bottom - top) * (small ? 0.4 : 0.46);
 

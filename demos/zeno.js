@@ -155,12 +155,12 @@ export default define({
   ],
 });
 
-function draw(c, { frame, w, h, theme, still }) {
+function draw(c, { frame, w, h, theme, room }) {
   const { here, never, marks, looks, s, free, between } = frame;
   const small = w < 620;
   const stacked = w < 1.2 * h;
   const gutter = small ? 14 : Math.min(48, 0.04 * w);
-  const bottom = h - (still ? 30 : 78);
+  const bottom = h - 30 - room;
   const top = 28;
   const side = stacked ? Math.min((bottom - top) * 0.5, w - 2 * gutter) : Math.min(bottom - top, (w - 2 * gutter) * 0.4);
   const box = { x: stacked ? (w - side) / 2 : gutter, y: stacked ? top : top + (bottom - top - side) / 2, size: side };

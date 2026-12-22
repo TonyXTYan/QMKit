@@ -81,12 +81,13 @@ export class Tilted {
       sum += re * re + im * im;
       near += x * (re * re + im * im);
     }
+    const copy = map.slice();
     const k = ((((t + 0.5) % 1) + 1) % 1) - 0.5; // crystal momentum, as a share of the zone
     // After the first pass of the zone's edge, and a while for the bands to settle, the share that crossed can be read off.
     const crossed = t >= 1 ? 1 - held.find(([at]) => at >= 1)[1] : null;
     return {
-      shown, peak: this.peak, swing, middle, half, map: map.slice(), rows: Math.min(Math.floor((this.done / this.steps / PERIODS) * ROWS) + 1, ROWS), lines, path, bands, k, period, t,
-      place: sum > 0 ? near / sum : 0, left: held.at(-1)[1], crossed, zener: lattice.zener(this.force),
+      shown, peak: this.peak, swing, middle, half, map: copy, rows: Math.min(Math.floor((this.done / this.steps / PERIODS) * ROWS) + 1, ROWS), lines, path, bands, k, period, t,
+      place: sum > 0 ? near / sum : 0, left: held.at(-1)[1], crossed, zener: lattice.zener(this.force), spare: [copy],
     };
   }
 }
@@ -135,11 +136,11 @@ export default define({
   ],
 });
 
-function draw(c, { frame, params, t, w, h, theme, keep, still }) {
+function draw(c, { frame, params, t, w, h, theme, keep, room }) {
   const { shown, middle, half, map, rows, path } = frame;
   const small = w < 620;
   const gutter = small ? 14 : Math.min(48, 0.04 * w);
-  const bottom = h - (still ? 24 : 70);
+  const bottom = h - 24 - room;
   const [left, right] = [gutter + (small ? 26 : 40), w - gutter];
   const top = 24;
   const split = top + (bottom - top) * 0.4;

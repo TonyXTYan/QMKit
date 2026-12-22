@@ -163,10 +163,10 @@ export default define({
   ],
 });
 
-function draw(c, { frame, params, w, h, theme, keep, still }) {
+function draw(c, { frame, params, w, h, theme, keep, still, room }) {
   const small = w < 620;
   const stacked = w < 1.2 * h;
-  const bottom = h - (still ? 30 : 76);
+  const bottom = h - 30 - room;
   const gutter = small ? 14 : Math.min(48, 0.04 * w);
   const side = stacked ? Math.min((bottom - 30) * 0.56, w - 2 * gutter - 40) : Math.min(bottom - 30, (w - 2 * gutter) * 0.44);
   const map = { x: stacked ? (w - side) / 2 + 10 : gutter + 26, y: 28, size: side };

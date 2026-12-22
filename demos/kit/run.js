@@ -46,7 +46,7 @@ export class Run {
   }
   /**
    * Changes some settings. Says what it took: "look" if the simulation was not concerned, "kept" if it took the change in its
-   * stride, and "fresh" if it had to start again from time 0.
+   * stride, and "fresh" if it started again from time 0.
    */
   set(given) {
     const before = this.params;
@@ -55,7 +55,8 @@ export class Run {
     if (changed.length) this.#frame = null;
     const deep = changed.filter((k) => !this.demo.params[k].look);
     if (!deep.length) return "look";
-    if (this.#sim.set?.(this.params, deep)) return "kept";
+    const t = this.t;
+    if (this.#sim.set?.(this.params, deep)) return this.t < t && this.t === 0 ? "fresh" : "kept";
     this.reset();
     return "fresh";
   }
