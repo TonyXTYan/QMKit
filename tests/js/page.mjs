@@ -135,6 +135,7 @@ class Context {
     for (const f of ["createLinearGradient", "createRadialGradient"]) this[f] = () => ({ addColorStop() {} });
   }
   fillRect() { this.rects++; }
+  strokeRect() {}
   fillText(text) { this.words.push(text); }
   drawImage(image) { this.images.push(image); }
   createImageData(width, height) { return { width, height, data: new Uint8ClampedArray(4 * width * height) }; }

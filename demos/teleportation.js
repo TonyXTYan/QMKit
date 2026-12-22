@@ -104,7 +104,8 @@ export class Teleporting {
 export default define({
   name: "teleportation",
   title: "Teleportation",
-  field: "Send an unknown quantum state across with one shared pair and two bits.",
+  thumb: { from: 0, to: 1, seconds: 7, hold: 0.6, width: 640 },
+  line: "Send an unknown quantum state across with one shared pair and two bits.",
   params: {
     tilt: range("Tilt of Alice's arrow", [0, 180, 5], 60, { text: (v) => `${Math.round(v)}°` }),
     turn: range("Its phase", [0, 355, 5], 130, { text: (v) => `${Math.round(v)}°` }),
@@ -248,6 +249,11 @@ function chart(c, { frame: { results, quality }, params, w, h, theme }) {
   const [x, y] = [(q) => 6 + q * (w - 12), (f) => h - 6 - ((f - 0.4) / 0.62) * (h - 12)];
   polyline(c, [[0, y(0.4) + 5], [w, y(0.4) + 5]], theme.rule, 1);
   polyline(c, [[0, y(CLASSICAL)], [w, y(CLASSICAL)]], theme.soft, 1.5, [5, 5]);
+  c.font = `12px ${SANS}`;
+  c.fillStyle = theme.soft;
+  c.fillText("no pair needed", 4, y(CLASSICAL) - 6);
+  c.textAlign = "right";
+  c.fillText("a perfect pair", w - 4, h - 10);
   const line = (q) => (params.bits === "use" ? qm.teleport.fidelity(q) : 0.5);
   polyline(c, [[x(0), y(line(0))], [x(1), y(line(1))]], theme.strong, 1.5);
   polyline(c, [[x(quality), 0], [x(quality), h]], theme.line, 1);

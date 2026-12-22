@@ -15,7 +15,8 @@ import { BINS as DISTANCES, Frames, carry, eased, lumps } from "../../demos/refe
 import { ATOMS, Watched, staying } from "../../demos/zeno.js";
 import * as qm from "../../js/qmkit.js";
 
-const NAMES = ["path-integral", "hong-ou-mandel", "reference-frames", "bloch-oscillations", "zeno"];
+const NAMES = ["path-integral", "hong-ou-mandel", "reference-frames", "bloch-oscillations", "zeno",
+  "hanbury-brown-twiss", "condensate", "stern-gerlach", "squeezing", "teleportation"];
 const settings = (name, more = {}) => ({ ...defaults(find(name)), ...more });
 /** A time by which there is something to see, and no more work than that. */
 const soon = (demo, params) => Math.min(stillTime(demo, params), demo.heavy ? 0.6 : 400);
@@ -53,7 +54,7 @@ for (const name of NAMES) {
       for (const [width, height] of [[1200, 560], [440, 260], [390, 500]]) {
         for (const picture of Object.keys(demo.pictures)) {
           const svg = still(demo, { theme, width, height, picture, time: soon(demo, defaults(demo)) });
-          assert.ok(svg.length > 700 && !/NaN|undefined|Infinity/.test(svg), `${picture} at ${width} × ${height}`);
+          assert.ok(svg.length > 700 && !/NaN|undefined|Infinity/.test(svg.replace(/base64,[^"]*/g, "")), `${picture} at ${width} × ${height}`);
           for (const [, x, y] of svg.matchAll(/<text x="([-\d.]+)" y="([-\d.]+)"/g)) assert.ok(svg.includes("rotate") || (+x >= -1 && +x <= width + 1 && +y >= 0 && +y <= height + 6), `words at ${x}, ${y}`);
         }
       }

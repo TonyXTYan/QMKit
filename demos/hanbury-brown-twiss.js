@@ -271,7 +271,8 @@ const close = (measured) => {
 export default define({
   name: "hanbury-brown-twiss",
   title: "Hanbury Brown–Twiss",
-  field: "Helium-4 atoms land in clumps, and helium-3 atoms keep their distance.",
+  thumb: { from: 0, to: 40, seconds: 6, hold: 1, params: { rate: 10 }, width: 520 },
+  line: "Helium-4 atoms land in clumps, and helium-3 atoms keep their distance.",
   params: {
     four: choice("The helium-4", [["thermal", "Just above condensing"], ["condensate", "A condensate"]], "thermal"),
     rate: choice("Shots each second", [[1, "1"], [10, "10"]], 1),

@@ -193,7 +193,8 @@ const three = (p) => p.chain === 3;
 export default define({
   name: "stern-gerlach",
   title: "Stern–Gerlach",
-  field: "A magnet splits a beam of atoms in two, and a second one makes them forget it.",
+  thumb: { from: 20, to: 6000, log: true, hold: 1, width: 620 },
+  line: "A magnet splits a beam of atoms in two, and a second one makes them forget it.",
   params: {
     atoms: choice("Atoms", [["half", "Silver, spin ½"], ["one", "Metastable helium, spin 1"], ["classical", "Little classical magnets"]], "half"),
     chain: choice("Magnets", [[1, "One"], [2, "Two"], [3, "Three"]], 3),

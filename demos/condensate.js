@@ -95,7 +95,8 @@ export default define({
   name: "condensate",
   title: "Bose–Einstein condensation",
   tab: "Condensation",
-  field: "Cool a cloud of helium and one sharp wave rises out of the hill.",
+  thumb: { from: 0, to: 1, seconds: 6, hold: 1 },
+  line: "Cool a cloud of helium and one sharp wave rises out of the hill.",
   params: {
     mode: choice("Watch it", [["cool", "Cool down"], ["fly", "Fly apart"]], "cool"),
     push: choice("The atoms", [["yes", "Push each other away"], ["no", "Ignore each other"]], "yes"),
@@ -131,7 +132,7 @@ export default define({
     chart: canvas(chart, { label: "While cooling, the condensed share against temperature. While flying, how long the cloud is along the axis against across it, over time." }),
   },
 
-  words: [STORY, "The colour is the condensate's phase. A thermal cloud has none, so it stays grey. All the condensed atoms share a single one, and which one is a matter of chance, new in every run."],
+  words: [STORY, "The colour is the condensate's phase. A thermal cloud has none, so it stays grey. In the trap all the condensed atoms share a single one, and which one is a matter of chance, new in every run."],
   tell: ({ t, flight, half, share, kelvin, core, critical }, p) => {
     const flying = p.mode === "fly";
     return {
@@ -143,7 +144,7 @@ export default define({
           : Math.log(core) / Math.log(1 / p.shape) > 0.8
             ? "The trap has just been switched off, and the condensate still has the trap's shape."
             : p.push === "yes"
-              ? "The atoms push hardest where they were squeezed most. So the condensate shoots out the narrow way, and its shape turns inside out. A thermal cloud never does this, and that was the first proof of a condensate."
+              ? "The atoms push hardest where they were squeezed most. So the condensate shoots out the narrow way, and its shape turns inside out. An ordinary warm cloud ends up round, so this was one of the first signs that atoms had condensed."
               : "Even without any push, a wave that was squeezed more in one direction spreads faster that way, by the uncertainty principle. So the shape still turns inside out."
         : t > 1
           ? "Too warm to condense. The atoms spread over very many states of the trap, and after the flight they make one smooth, round hill."
@@ -166,7 +167,7 @@ export default define({
   notes: [
     ["The atoms", "Half a million helium-4 atoms in their metastable state, in a trap of 400 Hz across its axis. The thermal cloud is an ideal Bose gas. The condensate has its Thomas–Fermi shape, and grows in flight by the equations of Castin and Dum (Physical Review Letters 77, 5315, 1996)."],
     ["What is left out", "Interactions push some atoms out of the condensate, and that is counted to first order. They also move the critical temperature down a little and dent the thermal cloud, and that is not. Nor is the small effect of having half a million atoms rather than infinitely many, or the loss of atoms that real cooling needs."],
-    ["The picture", "Height is the square root of the number of atoms in line with the camera, so that the hill still shows beside the peak. While the cloud cools all pictures share one scale. While it flies each is scaled to its own peak, and the frame grows with the cloud. Anderson and others made the first such pictures, with rubidium, in 1995 (Science 269, 198)."],
+    ["The picture", "Height is the square root of the number of atoms in line with the camera, so that the hill still shows beside the peak. While the cloud cools all pictures share one scale. While it flies each is scaled to its own peak, and the frame grows with the cloud. The flight also winds the condensate's phase up from its middle outwards, in rings far too fine to show, so the colour is that of the middle. Anderson and others made the first such pictures, with rubidium, in 1995 (Science 269, 198)."],
   ],
 });
 

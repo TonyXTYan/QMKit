@@ -145,7 +145,8 @@ export class Twisting {
 export default define({
   name: "squeezing",
   title: "Spin squeezing",
-  field: "Twist the noise of many atoms until they beat the standard quantum limit.",
+  thumb: { from: 0, to: (p, end) => end, seconds: 7, params: { reach: "cat", atoms: 24 }, hold: 1 },
+  line: "Twist the noise of many atoms until they beat the standard quantum limit.",
   params: {
     reach: choice("Twist", [["squeeze", "To the best and past it"], ["cat", "All the way to a cat"]], "squeeze"),
     atoms: range("Atoms", [6, 60, 2], 40),
@@ -176,7 +177,7 @@ export default define({
         ? "To begin with every atom points the same way, and no direction across the arrow is quieter than any other."
         : t < 1.25 * best
           ? "The twist turns the top of the spot one way and the bottom the other, because each atom's turn depends on where all the others point. The spot is sheared into a thin ellipse, quieter than independent atoms can be along one direction."
-          : t < 0.32
+          : t < Math.max(0.32, 2 * best)
             ? "Now the ellipse is so long that it bends round the ball. It is thinner in the middle, but no straight cut through it is, so the gain is lost again. This is twisting too far."
             : t < 1.5
               ? "Wrapped all the way round, the state meets itself and interferes. The two colours are the Wigner function above and below zero, which no cloud of ordinary arrows can give. At simple fractions of a turn it gathers into several spots."
