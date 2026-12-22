@@ -30,6 +30,8 @@ const less = (p) => p.show === "less";
 export default define({
   name: "ghost",
   title: "Ghost imaging",
+  line: "A camera pictures an object that none of its own photons went near.",
+  thumb: { from: 200, to: 100000, log: true, hold: 1, width: 560 },
   shape: "tall",
   params: {
     source: choice("Light", [["entangled", "Entangled pairs"], ["classical", "Same-place pairs"], ["thermal", "Thermal light"]], "entangled"),

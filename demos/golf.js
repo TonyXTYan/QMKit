@@ -299,7 +299,9 @@ export default define({
   name: "golf",
   title: "Quantum mini golf",
   tab: "Mini golf",
-  shape: "tall",
+  shape: "full",
+  line: "Putt a wave over hills and through thin walls, then see whether it is in the cup.",
+  thumb: { from: 0, to: 6.4, seconds: 6, width: 520, params: { hole: 5 } },
   params: {
     hole: choice("Hole", HOLES.map(({ name }, i) => [i + 1, name]), 1),
     width: range("Width of the ball", [0.8, 3, 0.1], 1.8, { text: (v) => v.toFixed(1) }),

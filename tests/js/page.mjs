@@ -172,6 +172,7 @@ set("document", {
   createTextNode: (text) => Object.assign(new Element("#text"), { words: text }),
   querySelectorAll: (s) => top.querySelectorAll(s),
   querySelector: (s) => top.querySelector(s),
+  get body() { return top.querySelector("body"); },
 });
 set("devicePixelRatio", 1);
 set("matchMedia", (query) => ({ matches: query.includes("reduced-motion") && process.env.QMKIT_STILL === "1" }));

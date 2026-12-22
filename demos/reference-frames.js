@@ -106,6 +106,8 @@ const metres = (v) => v.toFixed(2).replace("-", "−");
 export default define({
   name: "reference-frames",
   title: "Reference frames",
+  line: "Seen from a particle in two places, the lab is what is in two places.",
+  thumb: { from: 0, to: 3, seconds: 8, fade: 0, width: 520 },
   params: {
     state: choice("The state, as the lab puts it", [["split", "A in two places"], ["together", "A and B two places, together"], ["both", "Each in two places"]], "split"),
     separation: range("Between the two places", [1, 4, 0.1], 3, { text: (v) => v.toFixed(1) }),

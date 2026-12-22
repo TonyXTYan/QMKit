@@ -82,6 +82,8 @@ export class PairCount {
 export default define({
   name: "hong-ou-mandel",
   title: "Hong–Ou–Mandel",
+  line: "Two identical photons that meet at a half mirror leave it together.",
+  thumb: { from: 200, to: 60000, log: true, hold: 1 },
   params: {
     kind: choice("What meets", [["bosons", "Two photons"], ["fermions", "Two fermions"], ["laser", "Two laser pulses"]], "bosons"),
     scan: choice("Delay", [["sweep", "Sweeps"], ["hold", "By hand"]], "sweep"),

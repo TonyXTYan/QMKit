@@ -38,7 +38,7 @@ step "Bundles";                         node tools/bundle.mjs --check
 step "Demo physics";                    node tests/js/demos.test.mjs
 step "Demo physics, the later five";    node tests/js/more-demos.test.mjs
 step "Demos anywhere";                  node tests/js/kit.test.mjs
-step "Demos to play with";                 node tests/js/play.test.mjs
-step "Demo page";                       node tests/js/gallery.test.mjs
+step "Demos to play with";              node tests/js/play.test.mjs
+step "Demo pages";                      node tests/js/gallery.test.mjs
 
 printf '\nall checks passed\n'

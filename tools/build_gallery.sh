@@ -1,15 +1,21 @@
 #!/usr/bin/env bash
-# Collects the demo gallery and the one library file it needs into a folder that any static host can serve.
-#     tools/build_gallery.sh OUT
-# To run it from the repository instead: python3 -m http.server, then open /demos/. It has no build step.
+# Builds the demos' site, a grid and a page for each demo, into a folder that any static host can serve. Needs Node 18 or later.
+#     tools/build_gallery.sh OUT             the site
+#     tools/build_gallery.sh OUT FORWARD     and in FORWARD a page that sends old links on to it
+# The two folders have to end up in the same places relative to each other as they are here. To look at it:
+#     tools/build_gallery.sh /tmp/site/demo /tmp/site/demos && python3 -m http.server -d /tmp/site
 set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-out="${1:?usage: tools/build_gallery.sh OUT}"
-mkdir -p "$out/kit"
-cd "$root/demos"
-for f in index.html style.css *.js kit/*.js; do
+out="${1:?usage: tools/build_gallery.sh OUT [FORWARD]}"
+mkdir -p "$out/kit" "$out/thumbs"
+for f in "$root"/demos/*.js "$root"/demos/kit/*.js "$root"/demos/style.css; do
+  f="${f#"$root"/demos/}"
   case "$f" in index.js|bundle.js|texcast.js) continue ;; esac # for other projects, not for this page
-  sed 's#"\.\./js/qmkit\.js"#"./qmkit.js"#' "$f" > "$out/$f"
+  sed 's#"\.\./js/qmkit\.js"#"./qmkit.js"#' "$root/demos/$f" > "$out/$f"
 done
 cp "$root/js/qmkit.js" "$out/qmkit.js"
-printf 'gallery written to %s\n' "$out"
+for f in "$root"/demos/thumbs/*.webp; do
+  if [[ -e "$f" ]]; then cp "$f" "$out/thumbs/"; fi
+done
+node "$root/tools/pages.mjs" "$@"
+printf 'site written to %s\n' "$out"
