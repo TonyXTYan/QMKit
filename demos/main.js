@@ -493,7 +493,10 @@ const slab = (x0, x1, y0, y1, height) => ({ outline: [[x0, y0], [x1, y0], [x1, y
     },
   });
   onChange($("s-form"), stage, show);
-  $("s-again").addEventListener("click", clear);
+  $("s-again").addEventListener("click", () => {
+    clear();
+    stage.restart(); // so that the count of particles fired starts with this pass
+  });
   new ResizeObserver(chart).observe($("s-chart"));
   show();
 }
@@ -587,11 +590,14 @@ const slab = (x0, x1, y0, y1, height) => ({ outline: [[x0, y0], [x1, y0], [x1, y
   };
   let held = false;
   view.addEventListener("pointerdown", (e) => {
+    // Where time runs down the page, a finger's drag is a scroll; a tap still picks a time.
+    if (e.pointerType === "touch" && upright.matches) return;
     held = true;
     view.setPointerCapture(e.pointerId);
     scrub(e);
   });
   view.addEventListener("pointermove", (e) => held && scrub(e));
+  view.addEventListener("click", scrub);
   for (const end of ["pointerup", "pointercancel"]) view.addEventListener(end, () => (held = false));
   slider.addEventListener("input", () => {
     at = +slider.value;
