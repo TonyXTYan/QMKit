@@ -26,6 +26,8 @@ const drive = (axis, phase) => ({ label: `Hold: drive about ${axis}`, hold: ["dr
 export default define({
   name: "bloch",
   title: "Bloch sphere",
+  line: "The state of one qubit is a point on a ball, and pulses drive it round.",
+  thumb: { from: 0, to: (p) => sequence(p.mode, { ...p, window: BLOCH.window }).total, width: 440 },
   params: {
     mode: choice("Pulses", [["rabi", "Rabi"], ["ramsey", "Ramsey"], ["hand", "By hand"]], "rabi"),
     rabi: range("Strength of the drive", [0.25, 2, 0.05], 1, { text: (v) => `${v.toFixed(2)} MHz` }),

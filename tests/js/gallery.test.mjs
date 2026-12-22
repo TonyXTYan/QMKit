@@ -1,26 +1,33 @@
-// The gallery's page, run without a browser: page.mjs stands in for the DOM, with no WebGL 2 and no workers, so the page falls back
-// on its plain pictures and its own thread. It checks what the page does, not how it looks.
+// The demos' site as tools/pages.mjs writes it, run without a browser: page.mjs stands in for the DOM, with no WebGL 2 and no workers,
+// so a page falls back on its plain pictures and its own thread. It checks what the pages do, not how they look.
 //
 //     node tests/js/gallery.test.mjs
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { execFile, execFileSync } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { promisify } from "node:util";
-import { $, all, clock, frames, go, heard, observers, parse, past, run, settle } from "./page.mjs";
-import { demos } from "../../demos/all.js";
+import vm from "node:vm";
+import { $, all, clock, frames, observers, parse, run, settle } from "./page.mjs";
+import { demos, find } from "../../demos/all.js";
+import { forward, grid, lineOf, page, recorded } from "../../tools/pages.mjs";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
 
-parse(readFileSync(join(root, "demos/index.html"), "utf8"));
-
 const NAMES = demos.map((demo) => demo.name);
-const opened = () => NAMES.filter((name) => !$(`demo-${name}`).hidden);
-const section = (name) => $(`demo-${name}`);
+const views = new Map(); // the one that is open
+/** Goes to a demo's page, as following a link does: everything of the page before is gone. */
+const open = (name) => {
+  for (const view of views.values()) view.destroy();
+  views.clear();
+  parse(page(find(name)));
+  assert.equal(document.querySelector("body").dataset.demo, name);
+  views.set(name, place(find(name), document.querySelector(".demo")));
+};
+const section = (name) => (assert.ok(views.has(name), `${name} is open`), document.querySelector(".demo"));
 /** The parts of a demo's panel, by what they say. */
 const figure = (name) => section(name).querySelector(".figure b").textContent;
 const beside = (name) => section(name).querySelector(".figure span").textContent;
@@ -33,9 +40,9 @@ const drawing = (name, i = 0) => canvases(name)[i].context;
 const lit = (canvas) => canvas.context.put.data.some((v, i) => i % 4 < 3 && v > 60);
 const number = (text) => Number(text.replace("−", "-").replace(/[^\d.-]/g, ""));
 const pairs = (name) => number(/from ([\d,]+)/.exec(beside(name))[1]);
-/** Opens a demo, and scrolls so that only one part of it shows. */
+/** Opens a demo's page if it is not open, and scrolls so that only one part of it shows. */
 const show = (name, part = ".stage") => {
-  go(`#${name}`);
+  if (!views.has(name)) open(name);
   settle([section(name).querySelector(part)]);
 };
 /** Changes a control as a hand would. */
@@ -48,34 +55,34 @@ const change = (name, param, value) => {
   input.fire("change");
 };
 
-await import("../../demos/main.js");
-const { views } = await import("../../demos/gallery.js");
-
-// Started again by the test below, at one address: say what the page looks like and stop.
-if ("QMKIT_OPEN_AT" in process.env) {
-  settle(NAMES.map(section));
-  await run(3);
-  const drawn = all().filter((e) => e.tag === "canvas" && e.closest(".demo")?.hidden === false && e.context).length;
-  console.log(JSON.stringify({ opened: opened(), built: observers.map((o) => o.element.id), running: frames.size, drawn: drawn > 0 }));
-  process.exit(0);
-}
+const { place } = await import("../../demos/page.js");
 
 // --- what it should do ------------------------------------------------------------------------------------------------------
-test("the page opens on the first demo and builds no other", async () => {
-  assert.deepEqual(opened(), ["tunnelling"]);
-  assert.equal(observers.length, 1);
-  assert.equal(document.title, "Tunnelling · QMKit demos");
+test("every demo's page runs its own demo and no other, with its title, notes and links to the rest", async () => {
+  for (const demo of demos) {
+    open(demo.name);
+    assert.equal(document.querySelector("title").textContent, `${demo.title} · QMKit demos`);
+    assert.deepEqual(section(demo.name).querySelectorAll("h1").map((e) => e.textContent), [demo.title]);
+    assert.equal(all().filter((e) => e.tag === "h1").length, 1);
+    assert.equal(document.querySelectorAll(".columns h3").length, demo.notes.length);
+    const links = document.querySelectorAll(".tabs a");
+    assert.deepEqual(links.map((e) => e.attributes.href), ["../", ...NAMES.map((name) => `../${name}/`)]);
+    assert.deepEqual(links.filter((e) => e.attributes["aria-current"]).map((e) => e.attributes.href), [`../${demo.name}/`]);
+    assert.ok(links[0].parentElement.scrollLeft > 0, "the row is moved to show where you are");
+    settle([section(demo.name)]);
+    await run(3);
+    assert.equal(observers.length, 1);
+    assert.equal(frames.size, 1);
+    assert.ok(canvases(demo.name).every((c) => c.context && c.width > 1), demo.name);
+  }
 });
 
-test("each address opened cold shows and runs its own demo and no other", async () => {
-  const cold = async (hash) => {
-    const { stdout } = await promisify(execFile)(process.execPath, [fileURLToPath(import.meta.url)], { env: { ...process.env, QMKIT_OPEN_AT: hash } });
-    return JSON.parse(stdout);
-  };
-  const seen = await Promise.all([...NAMES.map((name) => `#${name}`), "", "#nowhere"].map(cold));
-  [...NAMES, "tunnelling", "tunnelling"].forEach((name, i) => {
-    assert.deepEqual(seen[i], { opened: [name], built: [`demo-${name}`], running: 1, drawn: true });
-  });
+test("the page's own script starts the demo that the page names", async () => {
+  for (const view of views.values()) view.destroy();
+  views.clear();
+  parse(page(find("cat")));
+  await import("../../demos/main.js");
+  assert.equal(document.querySelector(".words h1").textContent, "A cat state fading");
 });
 
 test("dots build up while only the double slit's numbers are on screen", async () => {
@@ -297,101 +304,35 @@ test("the ghost image is there with a click, and says what kind of light made it
   assert.match(section("ghost").querySelector(".key").textContent, /less those expected by chance/);
 });
 
-test("only the demo on screen runs", async () => {
-  show("bell");
-  await run(2);
-  const now = () => NAMES.filter((n) => n !== "bell").map((n) => views.get(n)?.t);
-  const was = now();
-  assert.equal(frames.size, 1);
-  await run(5);
-  assert.deepEqual(now(), was);
+test("a demo's own tools get a place between its picture and its panel, and the view to work on", () => {
+  open("bell");
+  let given;
+  const it = { ...find("bell"), shape: "full", tools: (view, element) => (given = [view, element]) };
+  parse(page(find("bell")));
+  const view = place(it, document.querySelector(".demo"));
+  assert.deepEqual(document.querySelector(".demo").children.map((e) => e.className), ["stage full", "tools", "panel"]);
+  assert.deepEqual(given, [view, document.querySelector(".tools")]);
+  view.destroy();
 });
 
-test("each tab shows its own demo and notes, and Back goes to the one before", async () => {
-  for (const name of NAMES) {
-    $(`tab-${name}`).click();
-    assert.equal(location.hash, `#${name}`);
-    assert.deepEqual(opened(), [name]);
-    assert.deepEqual(NAMES.filter((n) => $(`tab-${n}`).attributes["aria-selected"] === "true"), [name]);
-    assert.deepEqual(NAMES.filter((n) => $(`tab-${n}`).tabIndex === 0), [name]);
-    const notes = all().filter((e) => e.dataset.for && !e.hidden);
-    assert.ok(notes.length && notes.every((e) => e.dataset.for === name && e.textContent.length > 40));
-  }
-  go(past.pop(), false);
-  assert.deepEqual(opened(), [NAMES.at(-2)]);
-  go("#nowhere");
-  assert.deepEqual(opened(), ["tunnelling"], "an address that is no demo's opens the first");
-});
-test("the arrow keys move along the tabs, round the ends, and leave no steps for Back", async () => {
-  $("tab-tunnelling").click();
-  const steps = past.length;
-  const press = (key, more) => document.activeElement.fire("keydown", { key, ...more });
-  $("tab-tunnelling").focus();
-  const visited = [["ArrowRight", NAMES[1]], ["ArrowLeft", "tunnelling"], ["ArrowLeft", NAMES.at(-1)], ["ArrowRight", "tunnelling"], ["End", NAMES.at(-1)], ["Home", "tunnelling"]];
-  for (const [key, name] of visited) {
-    assert.ok(press(key).stopped);
-    assert.deepEqual(opened(), [name]);
-    assert.equal(document.activeElement, $(`tab-${name}`));
-    assert.equal(location.hash, `#${name}`);
-  }
-  assert.ok(!press("ArrowLeft", { altKey: true }).stopped, "Alt and an arrow is the browser's own Back");
-  assert.ok(!press("Tab").stopped);
-  assert.equal(past.length, steps);
-});
-
-test("changing tabs far down a demo goes up to the top of the next, and not above the tabs", () => {
-  scrollTo(0, 900);
-  $("tab-cat").click();
-  assert.equal(scrollY, 200);
-  scrollTo(0, 50);
-  $("tab-bell").click();
-  assert.equal(scrollY, 50);
-});
-
-test("going round every tab again and again builds nothing twice, runs one demo at a time and frees the others' canvases", async () => {
-  const made = () => [observers.length, all().length, heard.hashchange.length];
-  for (const name of NAMES) { // once round first, as a heavy demo has no figures until its first frame is back
-    $(`tab-${name}`).click();
-    settle([section(name)]);
-    await run(2);
-  }
-  const was = made();
-  assert.equal(was[0], NAMES.length);
-  for (let round = 0; round < 6; round++) {
-    for (const name of NAMES) {
-      $(`tab-${name}`).click();
-      if (round % 2) await run(1); // a frame that was already due when the tab changed
-      settle([section(name)]);
-      await run(2);
-      assert.equal(frames.size, 1);
-      for (const other of NAMES) {
-        for (const c of canvases(other)) {
-          if (other === name) assert.ok(c.width > 1 && c.height > 1, `a canvas of ${name}`);
-          else assert.equal(c.width * c.height, 1, `a canvas of ${other} while ${name} is open: ${c.width} × ${c.height}`);
-        }
-      }
-    }
-  }
-  assert.deepEqual(made(), was);
-});
-
-test("a demo keeps its settings and its place while another tab is open, and its settings after a reload", async () => {
+test("a demo keeps its settings while you look at another", async () => {
   show("cat");
-  button("cat", "Pause").click();
-  change("cat", "time", 1.25);
   change("cat", "loss", 10);
   await run(2);
-  const was = [Number(slider("cat", "time").value), figure("cat")];
-  assert.equal(was[0], 1.25);
-  show("hydrogen");
-  await run(10);
+  open("hydrogen");
   show("cat");
-  await run(3);
-  assert.deepEqual([Number(slider("cat", "time").value), figure("cat")], was);
-  button("cat", "Play").click();
-  await run(3);
-  assert.notEqual(Number(slider("cat", "time").value), was[0]);
+  assert.equal(views.get("cat").params.loss, 10);
   assert.equal(JSON.parse(sessionStorage.getItem("qmkit-cat")).loss, 10);
+  show("bloch-oscillations");
+  button("bloch-oscillations", "Breathes in place").click(); // a preset changes no control by hand
+  await run(5);
+  open("cat");
+  show("bloch-oscillations");
+  assert.equal(views.get("bloch-oscillations").params.width, 0.2);
+  sessionStorage.setItem("qmkit-cat", '{"nothing":1}');
+  open("hydrogen");
+  show("cat");
+  assert.equal(views.get("cat").params.loss, 4, "settings of an older page are dropped");
 });
 
 test("nothing runs while no demo is on screen", async () => {
@@ -420,16 +361,65 @@ test("the scene from above fits its canvas and keeps its proportions, either way
   }
 });
 
-test("tools/build_gallery.sh collects every file the page loads", { skip: process.platform === "win32" }, () => {
-  const out = mkdtempSync(join(tmpdir(), "qmkit-gallery-"));
+// --- the grid, the build and the old addresses ----------------------------------------------------------------------------------
+test("the grid has every demo once, in order, with a picture, a line that fits and its page's address", () => {
+  const html = grid();
+  assert.deepEqual([...html.matchAll(/<a class="card" href="(.*?)"/g)].map((m) => m[1]), NAMES.map((name) => `${name}/`));
+  assert.equal(html.match(/<img /g).length, NAMES.length);
+  for (const demo of demos) {
+    assert.match(demo.name, /^[a-z][a-z0-9-]*$/, "a name is an address");
+    assert.ok(lineOf(demo).length <= 90, `the line of ${demo.name} is ${lineOf(demo).length} letters long`);
+  }
+  assert.doesNotMatch(html, /type="module"|\.js"/, "it runs no demo");
+});
+
+test("every demo has a line and a recorded thumbnail", () => {
+  assert.deepEqual(demos.filter((d) => !d.line).map((d) => d.name), [], "give these a line");
+  assert.deepEqual(demos.filter((d) => !recorded(d)).map((d) => d.name), [], "run node tools/thumbs.mjs for these");
+});
+
+test("a demo that has neither a line nor a thumbnail still gets a card", () => {
+  const bare = { title: "X", words: [find("bell").words[0], "It starts here. And goes on."], notes: [] };
+  assert.equal(lineOf(bare), "It starts here.");
+  assert.equal(recorded({ name: "nothing" }), false);
+});
+
+/** Where the scripts of a page send an address with this after it, or null. */
+const sent = (html, hash) => {
+  let to = null;
+  const script = /<head>[\s\S]*?<script>([\s\S]*?)<\/script>/.exec(html)[1];
+  vm.runInNewContext(script, { location: { hash, replace: (it) => (to = it) } });
+  return to;
+};
+test("old addresses lead to the new pages, from the old folder and on the grid itself", () => {
+  for (const name of NAMES) {
+    assert.equal(sent(forward("../demo/"), `#${name}`), `../demo/${name}/`);
+    assert.equal(sent(grid(), `#${name}`), `${name}/`);
+  }
+  for (const hash of ["", "#nowhere", "#//elsewhere.example"]) {
+    assert.equal(sent(forward("../demo/"), hash), "../demo/");
+    assert.equal(sent(grid(), hash), null);
+  }
+});
+
+test("tools/build_gallery.sh writes every file that the pages and scripts need", { skip: process.platform === "win32" }, () => {
+  const site = mkdtempSync(join(tmpdir(), "qmkit-site-"));
   try {
-    execFileSync("bash", [join(root, "tools/build_gallery.sh"), out], { stdio: "ignore" });
-    for (const file of readdirSync(out, { recursive: true }).filter((f) => f.endsWith(".js"))) {
-      for (const [, needed] of readFileSync(join(out, file), "utf8").matchAll(/^(?:import|export|}) ?(?:.*?from )?"(.*?)"/gm)) {
-        assert.ok(existsSync(join(out, dirname(file), needed)), `${file} needs ${needed}`);
+    const out = join(site, "demo");
+    execFileSync("bash", [join(root, "tools/build_gallery.sh"), out, join(site, "demos")], { stdio: "ignore" });
+    const files = readdirSync(site, { recursive: true });
+    assert.equal(files.filter((f) => f.endsWith("index.html")).length, NAMES.length + 2);
+    for (const file of files.filter((f) => f.endsWith(".js"))) {
+      for (const [, needed] of readFileSync(join(site, file), "utf8").matchAll(/^(?:import|export|}) ?(?:.*?from )?"(.*?)"/gm)) {
+        assert.ok(existsSync(join(site, dirname(file), needed)), `${file} needs ${needed}`);
+      }
+    }
+    for (const file of files.filter((f) => f.endsWith(".html"))) {
+      for (const [, needed] of readFileSync(join(site, file), "utf8").matchAll(/ (?:src|href|srcset)="(?!https:)(.*?)"/g)) {
+        assert.ok(existsSync(join(site, dirname(file), needed, needed.endsWith("/") ? "index.html" : "")), `${file} needs ${needed}`);
       }
     }
   } finally {
-    rmSync(out, { recursive: true });
+    rmSync(site, { recursive: true });
   }
 });
