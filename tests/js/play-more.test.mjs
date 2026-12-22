@@ -436,6 +436,33 @@ test("a press starts the chase, the trap follows, and a second press squeezes", 
   canvas.fire("keydown", { key: " " });
   await view.settled();
   assert.equal(view.shown.frame.held, true);
+  assert.ok(canvas.fire("keydown", { key: " ", repeat: true }).stopped, "nor does the page scroll");
+  await view.settled();
+  assert.equal(view.shown.frame.held, true, "held down, a key counts once");
+  const { x } = view.shown.frame.trap;
+  for (let i = 0; i < 4; i++) canvas.fire("keydown", { key: "ArrowRight", repeat: true });
+  await view.seek(view.t + 0.1 * CHASE.time / CHASE.pace);
+  assert.ok(view.shown.frame.trap.x > x + 0.5, "but an arrow goes on moving");
   view.destroy();
   assert.equal($("a").children.length, 0);
+});
+
+test("without WebGL 2 the sculptor's slice leaves out what is thin too", async () => {
+  const view = mount($("a"), "sculptor", { play: false, params: { cut: 0 } });
+  settle([$("a")]);
+  await view.settled();
+  const lit = () => {
+    const { data } = view.main.canvas.context.images.at(-1).context.put;
+    let n = 0;
+    for (let q = 0; q < data.length; q += 4) n += Math.max(data[q], data[q + 1], data[q + 2]) > 8;
+    return n;
+  };
+  const seen = [lit()];
+  for (const cut of [20, 60]) {
+    view.set({ cut });
+    await view.settled();
+    seen.push(lit());
+  }
+  assert.ok(seen[0] > seen[1] && seen[1] > seen[2] && seen[2] > 0, seen.join(", "));
+  view.destroy();
 });

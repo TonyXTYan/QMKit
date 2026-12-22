@@ -109,8 +109,11 @@ export class Sculpture {
   }
 }
 
+/** The density below which nothing shows. */
+const thin = (p) => (0.6 * p.cut) / 100;
+
 /** Without WebGL 2: the plane y = 0, with x across and z up. */
-function slice(c, { frame: { block, n }, look, keep }, [width, height]) {
+function slice(c, { frame: { block, n }, params, look, keep }, [width, height]) {
   const size = 160;
   const side = min(width, height) * 0.96;
   const row = floorOf(n);
@@ -128,6 +131,10 @@ function slice(c, { frame: { block, n }, look, keep }, [width, height]) {
       for (let part = 0; part < 2; part++, q++) {
         plane[q] = (1 - b) * ((1 - a) * value(l, k, part) + a * value(l + 1, k, part)) + b * ((1 - a) * value(l, k + 1, part) + a * value(l + 1, k + 1, part));
       }
+      const density = plane[q - 2] ** 2 + plane[q - 1] ** 2;
+      const left = density ? sqrt(max(1 - thin(params) / density, 0)) : 0;
+      plane[q - 2] *= left;
+      plane[q - 1] *= left;
     }
   }
   pixels(c, { width: size, height: size, at: [(width - side) / 2, (height - side) / 2, side, side], keep, fill: (out) => paint(plane, out, { gain: 3.2, size: (v) => v, look }) });
@@ -178,7 +185,7 @@ export default define({
   },
   pictures: {
     stage: cloud(({ frame, params }) => ({
-      block: frame.block, n: frame.n, cut: 0.6 * params.cut / 100, gain: 20 + 1.2 * params.cut, pins: [{ text: "z", at: [0, 0, 0.78] }],
+      block: frame.block, n: frame.n, cut: thin(params), gain: 20 + 1.2 * params.cut, pins: [{ text: "z", at: [0, 0, 0.78] }],
     }), slice, {
       block: true,
       home: () => ({ yaw: 0.45, pitch: 0.75 }),

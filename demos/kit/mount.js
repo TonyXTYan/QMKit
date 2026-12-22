@@ -147,8 +147,14 @@ class Shown {
     on("pointercancel", end("cancel"));
     on("pointerleave", () => !this.busy && tell("leave", null));
     on("blur", () => tell("leave", null));
+    let pressed = null;
     on("keydown", (e) => {
-      if (!e.altKey && !e.ctrlKey && !e.metaKey && tell("key", e.key)) e.preventDefault();
+      if (e.altKey || e.ctrlKey || e.metaKey) return;
+      // Held down, an arrow goes on moving. Any other key does its thing once, and must not scroll the page meanwhile.
+      const again = e.repeat && !e.key.startsWith("Arrow");
+      if (again ? e.key !== pressed : !tell("key", e.key)) return;
+      pressed = e.key;
+      e.preventDefault();
     });
   }
   /** The point of the floor that shows at a point of a picture with depth, or null. */
