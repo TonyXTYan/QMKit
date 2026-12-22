@@ -1023,7 +1023,7 @@ def test_condensation(qm):
     # Castin and Dum for a long cigar: b_radial = √(1 + ω²t²), and the axis hardly grows.
     cigar = c.trap(1e5, 0.001, 1.0, 0.002)
     assert np.allclose(cigar.scales(30.0), [1, math.hypot(1, 30)], rtol=2e-3)
-    for call in (lambda: c.trap(0, 1, 1), lambda: c.trap(1, 1, 1, -1), lambda: ideal.fraction(0), lambda: ideal.scales(-1), lambda: c.polylog(4, 0.5), lambda: c.polylog(2, 1.1)):
+    for call in (lambda: c.trap(0, 1, 1), lambda: c.trap(1, 1, 1, -1), lambda: ideal.fraction(0), lambda: ideal.scales(-1), lambda: ideal.cloud(0.5, -1), lambda: ideal.column([0.0], [0.0], 2, -1), lambda: c.polylog(4, 0.5), lambda: c.polylog(2, 1.1)):
         with pytest.raises(ValueError):
             call()
 

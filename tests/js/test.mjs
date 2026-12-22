@@ -644,7 +644,7 @@ for (const name of wanted) {
     const v = [0.6, 0, -0.8];
     teleport.arrows(v).forEach((a, i) => assert.deepEqual(teleport.fix(a, i).map((c) => c + 0), v));
     for (const f of [() => hbt.g2(0, { length: 1, statistics: "anyons" }), () => hbt.g2(0, { length: 1, blur: -1 }), () => hbt.length({ size: 0, t: 1 }), () => spin.rotation({ j: 0.3, angle: 1 }),
-      () => spin.kernel(-1), () => spin.twist({ n: 1, angle: 1 }), () => condensate.trap({ atoms: 1, axial: 0, radial: 1 }), () => trap.fraction(0), () => trap.scales(-1),
+      () => spin.kernel(-1), () => spin.twist({ n: 1, angle: 1 }), () => condensate.trap({ atoms: 1, axial: 0, radial: 1 }), () => trap.fraction(0), () => trap.scales(-1), () => trap.cloud(0.5, -1), () => trap.column([0], [0], { t: 2, flight: -1 }),
       () => condensate.polylog(1, 0.5), () => condensate.polylog(2, 2), () => teleport.arrows([1, 1, 1]), () => teleport.arrows([1]), () => teleport.fix(v, 4), () => teleport.fidelity(2)]) assert.throws(f, RangeError);
   });
 

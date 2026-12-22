@@ -51,6 +51,11 @@ def _bisect(f, lo, hi):
     return 0.5 * (lo + hi)
 
 
+def _flown(flight):
+    if not flight >= 0:
+        raise ValueError(f"flight must not be negative, got {flight}")
+
+
 class Trap:
     def __init__(self, atoms, axial, radial, a=0.0, m=1.0, hbar=1.0):
         positive(atoms=atoms, axial=axial, radial=radial, m=m, hbar=hbar)
@@ -83,8 +88,7 @@ class Trap:
 
     def scales(self, flight):
         """How many times the condensate has grown along the axis and across it, after Castin and Dum."""
-        if not flight >= 0:
-            raise ValueError(f"flight must not be negative, got {flight}")
+        _flown(flight)
         wa, wr = self.axial, self.radial
         if self.a == 0:
             return np.array([math.hypot(1, wa * flight), math.hypot(1, wr * flight)])
@@ -106,6 +110,7 @@ class Trap:
         return np.array([p, q])
 
     def cloud(self, t, flight=0.0):
+        _flown(flight)
         speed = math.sqrt(self._t(t) * self.kTc / self.m)
         return np.array([speed / w * math.hypot(1, w * flight) for w in (self.axial, self.radial)])
 

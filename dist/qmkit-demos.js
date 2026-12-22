@@ -2271,6 +2271,9 @@ function li(order, z) {
   for (const [k, c] of order === 2 ? LI2 : LI3) tail += c * u ** k;
   return order === 2 ? ZETA2 + u * (1 - Math.log(-u)) + tail : ZETA3 + ZETA2 * u + ((u * u) / 2) * (1.5 - Math.log(-u)) + tail;
 }
+function flown(flight) {
+  if (!(flight >= 0)) throw new RangeError(`flight must not be negative, got ${flight}`);
+}
 class Trap {
   constructor({ atoms, axial, radial, a = 0, m = 1, hbar = 1 }) {
     positive({ atoms, axial, radial, m, hbar });
@@ -2296,7 +2299,7 @@ class Trap {
   }
   /** How many times the condensate has grown along the axis and across it, after Castin and Dum. */
   scales(flight) {
-    if (!(flight >= 0)) throw new RangeError(`flight must not be negative, got ${flight}`);
+    flown(flight);
     const [wa, wr] = [this.axial, this.radial];
     if (this.a === 0) return [Math.hypot(1, wa * flight), Math.hypot(1, wr * flight)];
     const n = Math.max(1, Math.ceil(50 * Math.max(wa, wr) * flight));
@@ -2320,6 +2323,7 @@ class Trap {
   }
   cloud(t, flight = 0) {
     positive({ t });
+    flown(flight);
     const speed = Math.sqrt((t * this.kTc) / this.m);
     return [this.axial, this.radial].map((w) => (speed / w) * Math.hypot(1, w * flight));
   }

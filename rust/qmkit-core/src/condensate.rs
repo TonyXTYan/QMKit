@@ -73,6 +73,13 @@ pub struct Trap {
     pub eta: f64,
 }
 
+fn flown(flight: f64) -> Result<()> {
+    if !(flight >= 0.0) {
+        return invalid(format!("flight must not be negative, got {flight}"));
+    }
+    Ok(())
+}
+
 impl Trap {
     pub fn new(atoms: f64, axial: f64, radial: f64, a: f64, m: f64, hbar: f64) -> Result<Trap> {
         positive(&[
@@ -134,9 +141,7 @@ impl Trap {
 
     /// How many times the condensate has grown along the axis and across it, after Castin and Dum.
     pub fn scales(&self, flight: f64) -> Result<Pair> {
-        if !(flight >= 0.0) {
-            return invalid(format!("flight must not be negative, got {flight}"));
-        }
+        flown(flight)?;
         let (wa, wr) = (self.axial, self.radial);
         if self.a == 0.0 {
             return Ok([(wa * flight).hypot(1.0), (wr * flight).hypot(1.0)]);
@@ -166,6 +171,7 @@ impl Trap {
 
     pub fn cloud(&self, t: f64, flight: f64) -> Result<Pair> {
         positive(&[("t", t)])?;
+        flown(flight)?;
         let speed = (t * self.ktc / self.m).sqrt();
         Ok([self.axial, self.radial].map(|w| speed / w * (w * flight).hypot(1.0)))
     }
