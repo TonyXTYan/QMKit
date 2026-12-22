@@ -7838,12 +7838,14 @@ class Shown {
       this.box.style.background = view.theme.paper;
       this.notice.style.color = view.theme.soft;
     }
+    // Words in the picture keep clear of a notice, which lies along the top.
+    const under = this.notice.hidden || !pins.length ? 0 : this.notice.offsetTop + this.notice.offsetHeight;
     pins.forEach(({ text, at: [x, y] }, i) => {
       const pin = (this.#pins[i] ??= make("span", "qmkit-pin", this.box, text));
       if (pin.textContent !== text) pin.textContent = text;
       pin.hidden = Math.min(x, y, 1 - x, 1 - y) < 0;
       pin.style.left = `${(100 * x).toFixed(2)}%`;
-      pin.style.top = `${(100 * y).toFixed(2)}%`;
+      pin.style.top = under ? `max(${(100 * y).toFixed(2)}%, ${under}px + 0.6em)` : `${(100 * y).toFixed(2)}%`;
     });
     this.#pins.splice(pins.length).forEach((pin) => pin.remove());
   }

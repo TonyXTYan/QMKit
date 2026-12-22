@@ -100,6 +100,7 @@ class Element {
   get clientHeight() { return this.showing ? 200 : 0; }
   get offsetWidth() { return this.clientWidth; }
   get offsetHeight() { return this.clientHeight; }
+  get offsetTop() { return 0; }
   get offsetLeft() { return 300 * this.parent.children.indexOf(this); }
   getBoundingClientRect() { return { left: 0, top: 0, width: this.clientWidth, height: this.clientHeight }; }
   // --- what happens to it
