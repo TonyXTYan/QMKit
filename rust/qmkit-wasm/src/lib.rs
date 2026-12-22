@@ -34,10 +34,12 @@ use qmkit_core::scatter::{Barrier, Piecewise, Step, Well};
 use qmkit_core::superpose::{AnyWell, Superposition};
 use qmkit_core::wells::{FiniteWell, Harmonic, InfiniteWell, Parity};
 use qmkit_core::zeno::{self, Decay};
-use qmkit_core::{bell, eraser, frames, qubit, solve1d, units, Error, Grid, Grid2D, Result, C64};
+use qmkit_core::{
+    bell, eraser, frames, qubit, shor, solve1d, units, Error, Grid, Grid2D, Result, C64,
+};
 
 /// Bumped whenever an op's meaning or layout changes.
-pub const ABI_VERSION: u32 = 5;
+pub const ABI_VERSION: u32 = 6;
 
 thread_local! {
     static IN: RefCell<Vec<f64>> = const { RefCell::new(Vec::new()) };
@@ -146,6 +148,9 @@ pub fn dispatch(op: u32, input: &[f64]) -> Option<Result<Vec<f64>>> {
         180 => frames_op,
         190 => lattice_op,
         200 => zeno_op,
+        300 => grover_op,
+        310 => shor_op,
+        320 => ions_op,
         _ => return None,
     };
     Some(f(&mut a))
@@ -935,6 +940,81 @@ fn lattice_op(a: &mut Args) -> Result<Vec<f64>> {
             l.populations(&a.complex(g.n)?, &g, count)
         }
     }
+}
+
+/// items, marked, what, then: 0 → angle, best; 1 amplitudes(steps) → marked re, rest re, marked im, rest im; 2 success(steps);
+/// 3 classical(looks).
+fn grover_op(a: &mut Args) -> Result<Vec<f64>> {
+    let s = qmkit_core::grover::Search::new(a.whole("items")?, a.whole("marked")?)?;
+    Ok(match a.whole("what")? {
+        0 => vec![s.angle, s.best as f64],
+        1 => split(&s.amplitudes(a.f()?)?),
+        2 => vec![s.success(a.f()?)?],
+        _ => vec![s.classical(a.whole("looks")?)?],
+    })
+}
+
+/// what, then: 0 power(base, exponent, modulus); 1 order(base, modulus); 2 qubits(modulus); 3 convergents(reading, qubits, modulus)
+/// → numerator, denominator, …; 4 period(reading, qubits, base, modulus); 5 factors(base, period, modulus) → two or none;
+/// 6 chance(base, modulus, qubits); or period, qubits and: 7 teeth(offset); 8 amplitude(reading, offset, teeth or 0 for all);
+/// 9 probability(reading); 10 → every probability.
+fn shor_op(a: &mut Args) -> Result<Vec<f64>> {
+    let what = a.whole("what")?;
+    let mut n = |name: &str| a.whole(name);
+    let one = |v: i64| vec![v as f64];
+    match what {
+        0 => return Ok(one(shor::power(n("base")?, n("exponent")?, n("modulus")?)?)),
+        1 => return Ok(one(shor::order(n("base")?, n("modulus")?)?)),
+        2 => return Ok(one(shor::qubits(n("modulus")?)?)),
+        3 => {
+            let all = shor::convergents(n("reading")?, n("qubits")?, n("modulus")?)?;
+            return Ok(all.iter().flatten().map(|&v| v as f64).collect());
+        }
+        4 => {
+            return Ok(one(shor::period(
+                n("reading")?,
+                n("qubits")?,
+                n("base")?,
+                n("modulus")?,
+            )?))
+        }
+        5 => {
+            let pair = shor::factors(n("base")?, n("period")?, n("modulus")?)?;
+            return Ok(pair.iter().flatten().map(|&v| v as f64).collect());
+        }
+        6 => return Ok(vec![shor::chance(n("base")?, n("modulus")?, n("qubits")?)?]),
+        _ => {}
+    }
+    let r = shor::Register::new(n("period")?, n("qubits")?)?;
+    Ok(match what {
+        7 => one(r.teeth(n("offset")?)?),
+        8 => split(&[r.amplitude(n("reading")?, n("offset")?, n("teeth")?)?]),
+        9 => vec![r.probability(n("reading")?)?],
+        _ => r.probabilities()?,
+    })
+}
+
+/// what, then: 0 design(coupling, loops) → detuning, time; or coupling, detuning, nbar, heating and: 1 → radius, loop_time;
+/// 2 displacement(t…) → every re, then im; 3 phase(t…); 4 blur(t…); 5 populations(t); 6 fidelity(t).
+fn ions_op(a: &mut Args) -> Result<Vec<f64>> {
+    let what = a.whole("what")?;
+    if what == 0 {
+        return Ok(qmkit_core::ions::design(a.f()?, a.whole("loops")?)?.to_vec());
+    }
+    let g = qmkit_core::ions::Gate::new(a.f()?, a.f()?, a.f()?, a.f()?)?;
+    Ok(match what {
+        1 => vec![g.radius, g.loop_time],
+        2 => split(
+            &a.rest()
+                .iter()
+                .map(|&t| g.displacement(t))
+                .collect::<Vec<_>>(),
+        ),
+        3 => a.rest().iter().map(|&t| g.phase(t)).collect(),
+        4 => a.rest().iter().map(|&t| g.blur(t)).collect(),
+        5 => g.populations(a.f()?).to_vec(),
+        _ => vec![g.fidelity(a.f()?)],
+    })
 }
 
 /// what, then: 0 driven(n, angle); 1 population(n, angle); or rate, width, detuning and: 2 → golden, zeno_time; 3 t… → every
