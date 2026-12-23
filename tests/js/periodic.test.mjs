@@ -6,6 +6,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { $, parse, run as pass, settle as watch } from "./page.mjs";
 import { mount, run } from "../../demos/index.js";
+import { themes } from "../../demos/kit/draw.js";
+import { draw } from "../../demos/kit/pictures.js";
+import { randomFrom } from "../../demos/kit/run.js";
 import { HARTREE, POINTS, REACH, RULES, agrees, field, level, pictures, radius, settleField, size, step } from "../../demos/atoms.js";
 import { ELEMENTS, IONISATION, LISTED, REGULAR, SHELLS, ground, irregular, pour } from "../../demos/elements.js";
 import { Periodic, TIME, closes, depth, lay, message, place, shelves, under, written } from "../../demos/periodic.js";
@@ -180,6 +183,22 @@ test("the other two kinds of electron: any level of a shell will do, and 1s neve
   for (const key of ["1s", "1s", "2p"]) alone.drop(key);
   assert.deepEqual([alone.z, alone.slips, alone.last.what], [3, 0, "fits"]);
   assert.deepEqual([alone.next.lowest, alone.next.right], [["2s", "2p"], ["2s", "2p"]]);
+  assert.deepEqual(alone.config, { "1s": 2, "2p": 1 }, "it stays where the player put it");
+  assert.equal(written("alone", 4, { "2p": 1, "1s": 2, "2s": 1 }), "… 2s¹ 2p¹");
+  // Whatever order the levels of a row are filled in, every electron has a place of its own, and the picture can be drawn.
+  const random = randomFrom(4);
+  const free = run("periodic", { rule: "alone", clock: "calm" }, { seed: 1 });
+  free.act("begin");
+  while (!free.frame.over) {
+    const { right, levels, z } = free.frame;
+    free.act("drop", right[Math.floor(random() * right.length)]);
+    const { frame } = free;
+    assert.deepEqual([frame.z, frame.slips, total(frame.config)], [z + 1, 0, z + 1], `${levels.map(({ key }) => key)}`);
+    assert.ok(frame.seat >= 0 && frame.seat < SHELLS[frame.key].room && frame.wave.every(Number.isFinite), `${z + 1} ${frame.key} ${frame.seat}`);
+    if (z % 7 === 2) assert.doesNotMatch(draw(free.demo, free, { theme: themes.dark, width: 300, height: 180 }), /NaN|undefined/);
+  }
+  assert.deepEqual(free.frame.config, RULES.alone.config(60));
+  assert.equal(new Set(free.frame.spots.map((it) => JSON.stringify(it))).size, 60);
   const shared = game({ rule: "shared", clock: "calm" });
   shared.begin();
   for (let i = 0; i < 118; i++) shared.drop("1s");

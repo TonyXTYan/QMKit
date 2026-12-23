@@ -38,7 +38,11 @@ function regular(z) {
 /** Where element `z` goes: `row` from 1, and `column` of the long table from 0. A new row starts with each s subshell. */
 export function place(rule, z) {
   if (rule === "shared") return { row: 1, column: 0, l: 0 };
-  const { shell: { n, l }, k } = orders[rule][z - 1];
+  const { shell, k } = orders[rule][z - 1];
+  return spot(rule, z, shell, k);
+}
+/** The place that belongs to the electron `k`, from 0, of a subshell. */
+function spot(rule, z, { n, l }, k) {
   const row = rule === "real" ? n + max(l - 1, 0) : n;
   // Helium goes with the others whose row is full, as in every table on a wall.
   return z === 2 ? { row: 1, column: 31, l: 1 } : { row, column: FIRST[l] + k, l };
@@ -56,13 +60,13 @@ export class Periodic {
     this.#clear();
   }
   #clear() {
-    Object.assign(this, { z: 0, left: TIME.race, started: false, over: false, slips: 0, last: null, since: 0, tried: false });
+    Object.assign(this, { z: 0, config: {}, spots: [], left: TIME.race, started: false, over: false, slips: 0, last: null, newest: null, since: 0, tried: false });
   }
   get rule() {
     return this.params.rule;
   }
   get next() {
-    return step(this.rule, this.z + 1);
+    return step(this.rule, this.z + 1, this.config);
   }
   get racing() {
     return this.params.clock === "race" && !this.show;
@@ -82,10 +86,15 @@ export class Periodic {
     const fine = next.right.includes(key);
     const near = next.lowest.includes(key);
     const to = fine ? key : next.right[0];
-    const [before, after] = [RULES[rule].config(z), RULES[rule].config(z + 1)];
+    const before = this.config;
+    // Without repulsion the levels of a shell can fill in any order, so there it is the player's.
+    const after = rule === "alone" ? { ...before, [to]: (before[to] ?? 0) + 1 } : RULES[rule].config(z + 1);
     const from = Object.keys(before).find((k) => before[k] > (after[k] ?? 0)) ?? null;
-    this.last = { what: fine ? "fits" : near ? "near" : "fell", tried: key, key: to, from };
+    this.last = { what: fine ? "fits" : near ? "near" : "fell", tried: key, key: to, from, before };
+    this.newest = this.last;
     this.z++;
+    this.config = after;
+    this.spots = [...this.spots, rule === "alone" ? spot(rule, this.z, SHELLS[to], after[to] - 1) : place(rule, this.z)];
     if (!fine && !near) this.#slip();
     if (this.z === RULES[rule].last) this.#end();
   }
@@ -149,20 +158,18 @@ export class Periodic {
     return true;
   }
   frame() {
-    const { rule, z, next, last, since, left, started, over, show, best, slips } = this;
-    const was = z && last && last.what !== "full" ? Object.fromEntries(step(rule, z).levels.map(({ key, energy }) => [key, energy])) : {};
+    const { rule, z, config, spots, next, last, since, left, started, over, show, best, slips } = this;
+    const was = z && last && last.what !== "full" ? Object.fromEntries(step(rule, z, last.before).levels.map(({ key, energy }) => [key, energy])) : {};
     const levels = next.levels.map((it) => ({ ...it, was: was[it.key] ?? it.energy }));
-    const key = z ? newest(rule, z, last) : null;
-    const { cloud, wave } = key ? pictures(rule, z, key) : { cloud: new Float64Array(POINTS), wave: new Float64Array(POINTS) };
+    const { key = null, before } = this.newest ?? {};
+    const { cloud, wave } = key ? pictures(rule, z, key, before) : { cloud: new Float64Array(POINTS), wave: new Float64Array(POINTS) };
     const seen = { cloud: cloud.slice(), wave: wave.slice() };
     return {
-      z, levels, last, since, left, started, over, show, best, slips, key, seat: key ? RULES[rule].config(z)[key] - 1 : 0, right: next.right, ...seen,
-      size: z ? size(rule, z) * BOHR : 0, spare: [seen.cloud, seen.wave],
+      z, config, spots, levels, last, since, left, started, over, show, best, slips, key, seat: key ? config[key] - 1 : 0, right: next.right, ...seen,
+      size: z ? size(rule, z, key) * BOHR : 0, spare: [seen.cloud, seen.wave],
     };
   }
 }
-/** The subshell that the newest electron of element `z` is in. */
-const newest = (rule, z, last) => (last && last.what !== "full" ? last.key : step(rule, z).right[0]);
 
 // --- where things are ------------------------------------------------------------------------------------------------------------------------
 const DEEP = 0.8; // the share of the height for energies up to 80 eV. All the rest is squeezed into what is left
@@ -334,13 +341,12 @@ const SMALL = "⁰¹²³⁴⁵⁶⁷⁸⁹";
 const raised = (n) => [...String(n)].map((d) => SMALL[d]).join("");
 const CORES = [[86, "Rn"], [54, "Xe"], [36, "Kr"], [18, "Ar"], [10, "Ne"], [2, "He"]];
 /** A configuration in short, such as [Ar] 3d⁵ 4s¹. */
-export function written(rule, z) {
-  const config = RULES[rule].config(z);
+export function written(rule, z, config = RULES[rule].config(z)) {
   const [core, name] = (CORES.find(([n]) => n < z)) ?? [0, null];
   if (rule === "alone") {
     // Only the outermost shell, or the line would grow too long.
     const top = max(...Object.keys(config).map((key) => SHELLS[key].n));
-    return [top > 1 && "…", ...Object.keys(config).filter((key) => SHELLS[key].n === top).map((key) => key + raised(config[key]))].filter(Boolean).join(" ");
+    return [top > 1 && "…", ...Object.keys(config).filter((key) => SHELLS[key].n === top).sort((a, b) => SHELLS[a].l - SHELLS[b].l).map((key) => key + raised(config[key]))].filter(Boolean).join(" ");
   }
   const inner = core ? RULES.real.config(core) : {};
   const rest = Object.keys(config).filter((key) => !inner[key]).sort((a, b) => SHELLS[a].n - SHELLS[b].n || SHELLS[a].l - SHELLS[b].l);
@@ -442,22 +448,22 @@ function draw(c, state) {
   speak(c, L, state);
 }
 
-function tiles(c, L, { frame: { z, since, last }, params: { rule }, theme }) {
+function tiles(c, L, { frame: { z, spots, since, last }, params: { rule }, theme }) {
   const { tile } = L;
   const inset = max(0.5, 0.03 * tile);
-  const now = z ? place(rule, z) : null;
+  const now = spots[z - 1];
   const fresh = last?.what === "full" ? 1 : ease(since / 0.25);
   const flash = closes(rule, z) ? 1 - clamp(since / 0.9) : 0;
   for (let k = rule === "shared" ? z : 1; k <= z; k++) {
     if (!k) break;
-    const spot = place(rule, k);
-    const [x, y] = L.at(spot);
+    const at = spots[k - 1];
+    const [x, y] = L.at(at);
     const newest = k === z;
-    const kin = !newest && spot.column === now.column && spot.l === now.l;
+    const kin = !newest && at.column === now.column && at.l === now.l;
     const grow = newest ? 0.82 + 0.18 * fresh : 1;
     const d = (tile - 2 * inset) * grow;
     const [a, b] = [x + (tile - d) / 2, y + (tile - d) / 2];
-    c.fillStyle = newest ? theme.strong : kin ? theme.veil(0.3) : flash && spot.row === now.row ? theme.veil(0.12 + 0.6 * flash) : theme.veil(0.12);
+    c.fillStyle = newest ? theme.strong : kin ? theme.veil(0.3) : flash && at.row === now.row ? theme.veil(0.12 + 0.6 * flash) : theme.veil(0.12);
     c.fillRect(a, b, d, d);
     if (kin) {
       c.strokeStyle = theme.strong;
@@ -490,7 +496,7 @@ function tiles(c, L, { frame: { z, since, last }, params: { rule }, theme }) {
 }
 
 /** Beside the table: the element that has just been made. */
-function card(c, L, { frame: { z }, params: { rule }, theme }) {
+function card(c, L, { frame: { z, config }, params: { rule }, theme }) {
   if (!z) return;
   const { x, y, h } = L.card;
   const [symbol, name] = ELEMENTS[z - 1];
@@ -511,7 +517,7 @@ function card(c, L, { frame: { z }, params: { rule }, theme }) {
   c.fillText(name, left, y + 1.05 * line);
   c.font = `${(0.86 * line).toFixed(1)}px ${SANS}`;
   c.fillStyle = theme.ink;
-  c.fillText(rule === "shared" ? `1s, ${z} times` : written(rule, z), left, y + 2.35 * line);
+  c.fillText(rule === "shared" ? `1s, ${z} times` : written(rule, z, config), left, y + 2.35 * line);
 }
 /** The seconds that are left, in figures and as a line along the top. */
 function clock(c, L, { frame: { left, show, over, started, best }, params, theme, w }) {
@@ -772,7 +778,7 @@ export default define({
     "The rows and blocks of the table are the levels filling up: 2 states in s, 6 in p, 10 in d and 14 in f. With the buttons along the top you can switch off what makes it so, and see what is left.",
   ],
   tell: (frame, params) => {
-    const { z, best, size: across, show } = frame;
+    const { z, config, best, size: across, show } = frame;
     const { rule } = params;
     const energy = rule === "real" ? IONISATION[z - 1] : null;
     return {
@@ -780,7 +786,7 @@ export default define({
       figure: [String(z), z === 1 ? "element" : "elements"],
       key: "Columns: the energy that takes one electron away, as measured, up to hassium. It is highest where a row ends and lowest where the next begins.",
       rows: [
-        ["Electrons", z ? (rule === "shared" ? `1s, ${z} times` : written(rule, z)) : "–"],
+        ["Electrons", z ? (rule === "shared" ? `1s, ${z} times` : written(rule, z, config)) : "–"],
         ["To pull one off", energy ? `${energy.toFixed(2)} eV` : "–"],
         ["Half of the newest lies within", z ? `${across.toPrecision(2)} Å` : "–"],
         ["Your best", show && !best ? "–" : String(best)],
@@ -789,7 +795,7 @@ export default define({
   },
   notes: [
     ["What comes from quantum mechanics alone", "An electron in an atom has a shape and a spin. There is 1 shape of kind s, 3 of p, 5 of d and 7 of f, and each comes with 2 spins: 2, 6, 10 and 14 states. No two electrons can be in the same one. That is Pauli's exclusion principle, and the widths of the table's blocks follow from it."],
-    ["What needs the other electrons", "In hydrogen 2s and 2p have the same energy, and so have 3s, 3p and 3d. With no repulsion between electrons every atom would be like that, and rows would be 2, 8, 18 and 32 long: try it. In a real atom the inner electrons hide part of the nucleus. An s electron spends some time inside them, close to the nucleus, so it is held more tightly. That is why 4s fills before 3d, and why the real rows are 2, 8, 8, 18, 18, 32 and 32 long."],
+    ["What needs the other electrons", "In hydrogen 2s and 2p have the same energy, and so have 3s, 3p and 3d. With no repulsion between electrons every atom would be like that, and rows would be 2, 8, 18 and 32 long: try it, and fill the levels of a row in any order you like. In a real atom the inner electrons hide part of the nucleus. An s electron spends some time inside them, close to the nucleus, so it is held more tightly. That is why 4s fills before 3d, and why the real rows are 2, 8, 8, 18, 18, 32 and 32 long."],
     ["How the levels are worked out", "For each new element, the electrons that are already there are worked out together with the field that they make, and the picture shows how tightly that field would hold one more. Exchange is taken as in an even gas of electrons. No number is fitted, and relativity is left out. The lowest level with room is then the right one for 109 of the 118 elements. It is wrong for Mn, Tc, La, Gd, Ra, Ac, Th, Cm and Lr."],
     ["What is measured", "Which levels the atoms really fill is taken from the list of ground states of the National Institute of Standards and Technology (doi:10.18434/T42P4C), and the table always goes by that. Where the sums say otherwise, the game lets you go by either. A dot marks the 20 elements that do not follow the regular order, such as chromium and copper, where a 4s electron moves over to 3d. For the heaviest atoms the list rests on calculation, and it ends at hassium. The ten elements after that are given the regular order here."],
     ["What the picture shows", "Heights are energies, on a scale that is squeezed more and more towards the bottom. Without repulsion they are divided by Z². The two round pictures have the same scale, which is squeezed too: twice as far from the middle is four times the distance, and the edge is at 4.8 Å. On the left is the whole atom, and on the right the shape of the newest electron, with one colour for each sign of its wave. A level takes spins that point up first, one for each shape. Real atoms do that too (Hund's rule), but the sums here cannot tell."],

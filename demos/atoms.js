@@ -133,7 +133,8 @@ const sample = (of) => Float64Array.from({ length: POINTS }, (_, i) => {
 export const RULES = {
   /** As they are: they push on each other, and no two share a state. */
   real: { last: 118, config: ground },
-  /** They do not push on each other, so every atom has the levels of hydrogen, and a shell is one height. Four rows. */
+  /** They do not push on each other, so every atom has the levels of hydrogen, and a shell is one height. Four rows. Within a shell any
+   *  order is as good as another, and `config` gives one of them. */
   alone: { last: 60, config: (z) => pour(z, [...REGULAR].sort((a, b) => a.n - b.n || a.l - b.l)) },
   /** Any number may share a state. */
   shared: { last: 118, config: (z) => (z ? { "1s": z } : {}) },
@@ -147,39 +148,45 @@ const made = { real: [], alone: [], shared: [] };
  *   levels   the subshells with electrons, and in each of s, p, d and f the lowest with room: { key, count, energy } in electronvolts
  *   lowest   the ones with room where the next electron is held most tightly
  *   right    the ones that gain an electron by the time that the new atom is in its ground state
+ * Without repulsion the electrons that are there may be given as `config`, since they can be in the levels of a shell in any order.
  */
-export function step(rule, z) {
+export function step(rule, z, config) {
+  if (rule === "alone") return alone(z, config);
   const list = made[rule];
   for (let k = list.length + 1; k <= z; k++) list.push(make(rule, k, list[k - 2]));
   return list[z - 1];
 }
+function alone(z, config = RULES.alone.config(z - 1)) {
+  const it = sort("alone", z, config, ({ n }) => (-z * z) / (2 * n * n));
+  return { ...it, V: R.map((r) => -z / r), config, right: it.lowest };
+}
 function make(rule, z, before) {
   const { config: of } = RULES[rule];
   const [config, next] = [of(z - 1), of(z)];
-  const { V, cloud, energies } = rule === "alone"
-    ? { V: R.map((r) => -z / r), cloud: null, energies: {} }
-    : settleField(z, config, { exchange: rule === "real", cloud: before?.cloud, known: before?.energies });
-  const has = (key) => config[key] ?? 0;
-  const free = (it) => has(it.key) < roomOf(rule, it);
-  const shown = REGULAR.filter((it) => has(it.key) || (free(it) && !REGULAR.some((o) => o.l === it.l && o.n < it.n && free(o))));
-  const energy = (it) => HARTREE * (rule === "alone" ? (-z * z) / (2 * it.n * it.n) : has(it.key) ? energies[it.key] : level(V, it, z));
-  const levels = shown.map((it) => ({ key: it.key, count: has(it.key), energy: energy(it) })).sort((a, b) => a.energy - b.energy);
+  const { V, cloud, energies } = settleField(z, config, { exchange: rule === "real", cloud: before?.cloud, known: before?.energies });
+  const right = Object.keys(next).filter((key) => next[key] > (config[key] ?? 0));
+  return { ...sort(rule, z, config, (it) => (config[it.key] ? energies[it.key] : level(V, it, z))), V, cloud, energies, config, right };
+}
+/** The levels to show, from the lowest up. `energy` is in hartrees. */
+function sort(rule, z, config, energy) {
+  const free = (it) => (config[it.key] ?? 0) < roomOf(rule, it);
+  const shown = REGULAR.filter((it) => config[it.key] || (free(it) && !REGULAR.some((o) => o.l === it.l && o.n < it.n && free(o))));
+  const levels = shown.map((it) => ({ key: it.key, count: config[it.key] ?? 0, energy: HARTREE * energy(it) })).sort((a, b) => a.energy - b.energy);
   const open = levels.filter(({ key }) => free(SHELLS[key]));
   const best = open[0].energy;
-  const lowest = open.filter((it) => it.energy < best + 1e-9 * abs(best)).map(({ key }) => key);
-  const gains = Object.keys(next).filter((key) => next[key] > has(key));
-  return { z, V, cloud, energies, levels, lowest, right: rule === "alone" ? lowest : gains };
+  return { z, levels, lowest: open.filter((it) => it.energy < best + 1e-9 * abs(best)).map(({ key }) => key) };
 }
 const seen = new Map();
-/** For drawing: electrons per unit of √r in the whole atom, and the wave u/r of the electron that came last, scaled to at most 1. */
-export function pictures(rule, z, key) {
-  const name = `${rule} ${z} ${key}`;
+/** For drawing: electrons per unit of √r in the whole atom, and the wave u/r of the electron that came last, into `key`, scaled to at most 1. */
+export function pictures(rule, z, key, before) {
+  const name = `${rule} ${z} ${key} ${rule === "alone" ? JSON.stringify(before) : ""}`;
   if (!seen.has(name)) {
-    const { V, cloud } = step(rule, z);
+    if (seen.size > 500) seen.clear();
+    const { V, cloud, config } = step(rule, z, before);
     const waveOf = (it) => wave(V, it, level(V, it, z));
     const y = waveOf(SHELLS[key]);
     const all = Float64Array.from(cloud ?? new Float64Array(N));
-    if (!cloud) for (const [k, count] of Object.entries(RULES[rule].config(z - 1))) waveOf(SHELLS[k]).forEach((v, i) => (all[i] += count * v * v * R[i]));
+    if (!cloud) for (const [k, count] of Object.entries(config)) waveOf(SHELLS[k]).forEach((v, i) => (all[i] += count * v * v * R[i]));
     y.forEach((v, i) => (all[i] += v * v * R[i]));
     const amplitude = sample((i) => y[i] / sqrt(R[i]));
     const most = amplitude.reduce((m, v) => max(m, abs(v)), 0);
@@ -188,9 +195,9 @@ export function pictures(rule, z, key) {
   return seen.get(name);
 }
 /** The radius inside which half of the last electron's cloud lies, in Bohr radii. */
-export function size(rule, z) {
-  const { V, right } = step(rule, z);
-  const shell = SHELLS[right.at(-1)];
+export function size(rule, z, key = step(rule, z).right.at(-1)) {
+  const { V } = step(rule, z);
+  const shell = SHELLS[key];
   let sum = 0;
   return R[wave(V, shell, level(V, shell, z)).findIndex((y, i) => (sum += y * y * R[i] * R[i] * H) > 0.5)];
 }
