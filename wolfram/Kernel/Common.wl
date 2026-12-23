@@ -5,10 +5,10 @@
 QMKit::usage = "QMKit` is quantum mechanics for teaching and simulation. The API is spec/api.md in github.com/TonyXTYan/QMKit.";
 QMKit::invalid = "`1`";
 
-(* Wrong input leaves through here, from however deep, as one Failure. *)
+(* Wrong input leaves through here, from however deep, as one Failure. The far tail of a packet may underflow to 0 without a word. *)
 $inside = False;
 SetAttributes[guard, HoldAll];
-guard[body_] := If[$inside, body, Block[{$inside = True}, Catch[body, refused]]]
+guard[body_] := If[$inside, body, Block[{$inside = True}, Quiet[Catch[body, refused], {General::munfl}]]]
 refuse[text__] := With[{all = StringJoin[ToString /@ {text}]},
   Message[QMKit::invalid, all];
   Throw[Failure["InvalidInput", <|"MessageTemplate" -> all|>], refused]]
@@ -28,7 +28,7 @@ bind[what_, spec_, given_] := Module[{names, places, rules, all, odd},
   all]
 
 describe[symbol_, spec_, text_] := symbol::usage = StringJoin[
-  SymbolName[symbol], "[", StringRiffle[Replace[spec, (name_ -> default_) :> name <> ": " <> ToString[default], {1}], ", "], "] gives ", text]
+  SymbolName[symbol], "[", StringRiffle[Replace[spec, (name_ -> default_) :> name <> ": " <> ToString[default, InputForm], {1}], ", "], "] gives ", text]
 
 (* A function of the API: its settings and a function of them by name. *)
 define[symbol_, spec_, text_, body_] := (
@@ -39,11 +39,12 @@ define[symbol_, spec_, text_, body_] := (
 members[_] = <||>;
 defineObject[symbol_, spec_, text_, build_] := (
   describe[symbol, spec, text];
-  symbol[given___] /; Not[MatchQ[{given}, {_Association}]] := guard[symbol[build[bind[symbol, spec, {given}]]]];
   symbol[data_Association][name_String, given___] := guard[ask[symbol, data, name, {given}]];
   symbol /: MakeBoxes[object : symbol[data_Association], format_] := BoxForm`ArrangeSummaryBox[symbol, object, None,
     BoxForm`SummaryItem[{# <> ": ", data[#]}] & /@ Select[Keys[data], NumberQ[data[#]] || StringQ[data[#]] || AtomQ[data[#]] &],
-    {BoxForm`SummaryItem[{"members: ", StringRiffle[Keys[members[symbol]], ", "]}]}, format])
+    {BoxForm`SummaryItem[{"members: ", StringRiffle[Keys[members[symbol]], ", "]}]}, format];
+  (* Last, or the definitions above would call it. *)
+  symbol[given___] /; Not[MatchQ[{given}, {_Association}]] := guard[symbol[build[bind[symbol, spec, {given}]]]])
 
 (* What belongs to an object. The function gets the object's own values and the call's by name, and the object itself as #self. *)
 member[symbol_, name_, spec_, body_] := members[symbol] = Append[members[symbol], name -> {spec, body}]
@@ -80,3 +81,8 @@ real[v_?(VectorQ[#, NumericQ] &)] := Re[v]
 real[v_] := v
 
 abs2[v_] := Abs[v]^2
+
+(* The one root of f between two places, to the last digit that the precision has. *)
+root[f_, lo_, hi_, digits_: MachinePrecision] := Module[{v},
+  Quiet[v /. FindRoot[f[v], {v, lo, hi}, Method -> "Brent", WorkingPrecision -> digits, AccuracyGoal -> Infinity, PrecisionGoal -> digits, MaxIterations -> 500],
+    {FindRoot::brmp}]]

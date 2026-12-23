@@ -4,7 +4,7 @@
 
      Needs["QMKit`"]
      well = WellsInfinite[1];           (* wells.infinite(L=1) *)
-     well["energy", 1]                  (* Pi^2/2, exact because the input is; well["energy", 1.] or N for a number *)
+     well["energy", 1]                  (* Pi^2/2, exact because the input is; WellsInfinite[1.] gives numbers *)
      well["psi", 1, x]                  (* a formula for a symbol, a number for a number, a list for a list *)
 
    A module and a function of the API make one symbol, WellsInfinite or BellCorrelation. What belongs to an object is asked for by its name in

@@ -82,10 +82,10 @@ value["bragg", name_, p_] := Module[{out = with[BraggPulse, p, {"order", "rabi",
 (* A row's miss as a share of what it may be, and the rows whose miss is too large or no number at all. *)
 miss[row_] := With[{got = value[Sequence @@ StringSplit[row["func"], ".", 2], row["p"]]}, If[NumericQ[got],
   Abs[N[got - row["expected"]]] - row["atol"] - row["rtol"] Abs[row["expected"]], got]]
-misses[some_] := Select[AssociationMap[Reverse, Association[Map[# -> #["id"] &, some]]], Not[TrueQ[miss[#] <= 0]] &]
+misses[some_] := Select[some, Not[TrueQ[miss[#] <= 0]] &]
 
 VerificationTest[Length[rows] > 500, True, TestID -> "the reference table is there"]
 KeyValueMap[
   Function[{family, some}, If[Not[MemberQ[leftOut, family]],
-    VerificationTest[Keys[misses[some]], {}, TestID -> "reference values: " <> family <> ", " <> ToString[Length[some]]]]],
+    VerificationTest[#["id"] & /@ misses[some], {}, TestID -> "reference values: " <> family <> ", " <> ToString[Length[some]]]]],
   GroupBy[rows, First[StringSplit[#["func"], "."]] &]]

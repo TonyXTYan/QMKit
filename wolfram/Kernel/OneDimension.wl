@@ -27,7 +27,7 @@ defineObject[WellsFinite, {"V0", "a", Splice[masses]}, "the well with V = -V0 on
     If[Not[NumericQ[gamma0]], refuse["the bound states of a finite well need numbers"]];
     digits = Replace[Precision[gamma0], Infinity -> MachinePrecision];
     states = Table[
-      With[{u = u /. FindRoot[N[gamma0, digits] Sin[u] + u == n Pi/2, {u, 0, Pi/2}, WorkingPrecision -> digits, AccuracyGoal -> Infinity]},
+      With[{u = root[N[gamma0, digits] Sin[#] + # - n Pi/2 &, 0, Pi/2, digits]},
         <|"n" -> n, "parity" -> If[OddQ[n], "even", "odd"], "E" -> -p["V0"] Cos[u]^2, "gamma" -> gamma0 Sin[u],
           "l" -> gamma0 Sin[u]/p["a"], "kappa" -> gamma0 Cos[u]/p["a"]|>],
       {n, Ceiling[2 gamma0/Pi]}];
@@ -165,9 +165,9 @@ define[Solve1DEigen, {"V", "grid", Splice[masses], "count" -> 5},
     within[p, "count", 1, n];
     t = N[p["hbar"]^2/(2 p["m"] dx^2)];
     H = SparseArray[{Band[{1, 1}] -> V + 2 t, Band[{1, 2}] -> -t, Band[{2, 1}] -> -t}, {n, n}];
-    (* All levels lie above the lowest value of V, so the nearest ones to it are the lowest. *)
+    (* All levels lie above the lowest value of V, so the nearest ones to a place just below it are the lowest. (A shift of 0 would count as none.) *)
     found = If[n <= 200 || 4 p["count"] > n, Eigensystem[Normal[H]],
-      Eigensystem[H, p["count"], Method -> {"Arnoldi", "Shift" -> Min[V], "Criteria" -> "Magnitude"}]];
+      Eigensystem[H, p["count"], Method -> {"Arnoldi", "Shift" -> Min[V] - t/n^2, "Criteria" -> "Magnitude"}]];
     order = Take[Ordering[First[found]], p["count"]];
     <|"energies" -> found[[1, order]],
       "states" -> (# Sign[SelectFirst[#, Function[v, v^2 > 10^-12 Max[#^2]]]]/Sqrt[Total[#^2] dx] & /@ found[[2, order]])|>] &]

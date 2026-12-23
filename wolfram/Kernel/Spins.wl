@@ -27,10 +27,13 @@ define[QubitRamsey, {"omega", "delta", "wait"}, "the probability of state 1 afte
 halves[j_] := If[IntegerQ[Round[2 j]] && TrueQ[2 j == Round[2 j]] && 0 <= j <= 200, Round[2 j], refuse["j must be 0, 1/2, 1, ... up to 200, got ", j]]
 
 (* A spin of k halves is k spins of one half, symmetrised: each step adds one more. It stays accurate where the closed sums cancel. *)
-grow[{c_, s_}][d_] := Module[{k = Length[d], up, down, pad},
-  {up, down} = N[Sqrt[{Range[k, 1, -1], Range[k]}]];
-  pad[rows_, cols_, f_, g_] := ArrayPad[KroneckerProduct[f, g] d, {rows, cols}];
-  (c pad[{0, 1}, {0, 1}, up, up] + s pad[{1, 0}, {0, 1}, down, up] - s pad[{0, 1}, {1, 0}, up, down] + c pad[{1, 0}, {1, 0}, down, down])/k]
+grow[{c_, s_}][d_] := Module[{k = Length[d], up, down, next},
+  up = Sqrt[Range[N[k], 1, -1]]; down = Reverse[up];
+  next = Developer`ToPackedArray[ConstantArray[0., {k + 1, k + 1}]];
+  With[{first = ;; -2, last = 2 ;;, a = Transpose[up d]/k, b = Transpose[down d]/k},    (* a and b are turned over, so their rows are d's columns *)
+    next[[first, first]] += c Transpose[up a]; next[[last, first]] += s Transpose[up b];
+    next[[first, last]] -= s Transpose[down a]; next[[last, last]] += c Transpose[down b]];
+  next]
 define[SpinRotation, {"j", "angle"}, "the real matrix of e^(-i angle Jy) for a spin j, exact for exact input.",
   Module[{n = halves[#j], j = halves[#j]/2, angle = #angle},
     If[MachineNumberQ[angle] || MachineNumberQ[#j], Nest[grow[{Cos[angle/2], Sin[angle/2]}], {{1.}}, n],

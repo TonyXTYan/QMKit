@@ -31,12 +31,12 @@ defineObject[CondensateTrap, {"atoms", "axial", "radial", "a" -> 0, Splice[masse
     omega = (#axial #radial^2)^(1/3); length = Sqrt[#hbar/(#m omega)]; kTc = #hbar omega (#atoms/Zeta[3])^(1/3);
     Join[#, <|"omega" -> omega, "length" -> length, "kTc" -> kTc, "eta" -> #hbar omega/2 (15 #atoms #a/length)^(2/5)/kTc|>]] &]
 member[CondensateTrap, "chemical", {"share"}, #hbar #omega/2 (15 #share #atoms #a/#length)^(2/5) &]
-member[CondensateTrap, "fraction", {"t"}, Module[{ideal = 1 - #t^3, k = Zeta[2]/Zeta[3] #eta #t^2, f},
+member[CondensateTrap, "fraction", {"t"}, Module[{ideal = 1 - #t^3, k = Zeta[2]/Zeta[3] #eta #t^2},
   positive[#, "t"];
   (* With g = f^(1/5) the balance is a polynomial, and smooth where the condensate vanishes. *)
-  Which[TrueQ[#t >= 1], 0, TrueQ[k == 0], ideal, True, f^5 /. FindRoot[N[f^5 + k f^2 - ideal], {f, 0, 1}, AccuracyGoal -> Infinity]]] &]
-member[CondensateTrap, "fugacity", {"t"}, Module[{z, want = Zeta[3]/#t^3}, positive[#, "t"];
-  If[TrueQ[#t <= 1], 1, z /. FindRoot[PolyLog[3, z] == N[want], {z, 0, 1}, Method -> "Brent", AccuracyGoal -> Infinity]]] &]
+  Which[TrueQ[#t >= 1], 0, TrueQ[k == 0], ideal, True, root[N[#^5 + k #^2 - ideal] &, 0, 1]^5]] &]
+member[CondensateTrap, "fugacity", {"t"}, Module[{want = N[Zeta[3]/#t^3]}, positive[#, "t"];
+  If[TrueQ[#t <= 1], 1, root[PolyLog[3, #] - want &, 0, 1]]] &]
 (* Castin and Dum's equations for how many times the condensate has grown along the axis and across it. *)
 member[CondensateTrap, "scales", {"flight"}, Module[{wa = #axial, wr = #radial, end = #flight, b, c, s},
   nonnegative[#, "flight"];

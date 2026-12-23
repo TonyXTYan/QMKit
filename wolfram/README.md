@@ -1,0 +1,58 @@
+# QMKit in the Wolfram Language
+
+Everything in the [QMKit API](../spec/api.md) as a paclet with no dependencies. It reproduces the same [reference table](../oracle/oracle.csv) as the other
+implementations, and where there is a closed form, exact input gives an exact answer and a symbol gives a formula.
+
+```sh
+git clone https://github.com/TonyXTYan/QMKit
+```
+
+```wl
+PacletDirectoryLoad["QMKit/wolfram"];   (* where you cloned it to *)
+Needs["QMKit`"]
+
+WellsInfinite[1]["energy", 1]                     (* Pi^2/2, in units where hbar = m = 1 *)
+WellsInfinite[L, m, h]["energy", n]               (* (h^2 n^2 Pi^2)/(2 L^2 m) *)
+ScatterBarrier[6, 0.5]["T", 4.5]                  (* 0.439293 *)
+Hydrogen[]["position_matrix", {2, 1, 0}, {1, 0, 0}]   (* {0, 0, (128 Sqrt[2])/243} *)
+
+(* the same barrier, met by a wavepacket *)
+grid = GridPeriodic[512, 80];
+packet = PacketsFreeGaussian[1, -15, 3];
+stepper = Evolve1DSplitStep[grid, 6 grid["coverage", 0, 0.5], 0.005];
+psi = stepper["step", packet["psi", grid["x"]], 2000];
+grid["integrate", Abs[psi]^2 Boole[Thread[grid["x"] > 0.5]]]   (* 0.440896 gets through *)
+ListLinePlot[Transpose[{grid["x"], Abs[psi]^2}], PlotRange -> All]
+```
+
+## From the API to the Wolfram Language
+
+| In the API | Here |
+|---|---|
+| a function of a module, `bell.correlation(a, b)` | one symbol, `BellCorrelation[a, b]` |
+| a constructor, `wells.infinite(L=1)` | the same: `WellsInfinite[1]` |
+| what belongs to an object, `well.energy(1)`, `well.count` | its name in the API as a string: `well["energy", 1]`, `well["count"]` |
+| settings, `hbar=2` | in their order, or by name: `WellsInfinite[1, "hbar" -> 2]` |
+| `Grid.periodic`, `Grid.dirichlet`, `Grid2D.periodic` | `GridPeriodic`, `GridDirichlet`, `Grid2DPeriodic` |
+| `units.SI`, `units.EV_NM_FS` | `UnitsSI["hbar"]`, `UnitsEVNMFS["m_e"]` |
+| a record, `{plus, minus}` | an association with those keys |
+
+`?WellsInfinite` says what the settings are, and `well["properties"]` lists what an object can be asked.
+
+- **Places and times** can be one number, a list or a symbol. The maps (`psi_map`, `wigner`, `beam`, `image`, `column`) take two lists and give a matrix.
+- **Counting:** lists start at 1, so the band 0 of `"populations"` is its first entry, and Alice's answer 0 the first row of `TeleportArrows`. Numbers with a
+  meaning of their own (levels, bands, readings, answers) stay as in the API.
+- **Exact or not** follows the input, as usual: `SpinKernel[1/2]` has square roots of 3, `SpinKernel[0.5]` has machine numbers. Grids, stepping, `Solve1D`,
+  `ScatterPiecewise`, `LatticeOptical`, `BraggPulse` and Shor's register are numerical. `WellsFinite` finds its levels to as many digits as the input has.
+- **Wrong input** gives a message and a `Failure` that say what was wrong.
+- **`"step"` with an array for `"absorbed"`** gives `{psi, absorbed}`, because an argument cannot be changed in place here.
+
+## Tests
+
+```sh
+wolframscript -file wolfram/Tests/run.wls
+```
+
+They need a Wolfram kernel with a licence, or Wolfram's cloud. [`tools/check_all.sh`](../tools/check_all.sh) runs them where there is a `wolframscript`. They have passed on
+version 15.0.1; older ones are untried. A module that this paclet leaves out on purpose is named in `leftOut` in [`Tests/Oracle.wlt`](Tests/Oracle.wlt); a new one in the
+reference table that is not there fails the test.
