@@ -147,6 +147,11 @@ VerificationTest[Module[{c = CondensateTrap[5000, 0.4, 1.1, 0.004, 0.9, 1.2], xs
   {True, True, True, True}, TestID -> "no atom is lost"]
 VerificationTest[Module[{even = ZenoDecay[2, 4], d = ZenoDecay[1.3, 4, 0.7]}, {Simplify[even["amplitude", 9/10] - Exp[-9/5] (1 + 9/5)], near[d["watched_rate", 0.3], -Log[d["watched", 1.5, 5]]/1.5, 10^-12]}],
   {0, True}, TestID -> "Zeno"]
+VerificationTest[Module[{exact = N[WellsHarmonic[1]["psi", 400, {0, 1, 5}], 20], late = ZenoDecay[1/10, 1]["amplitude", {1, 25, 2000}]},
+    {near[WellsHarmonic[1.]["psi", 400, {0, 1, 5}], exact, 10^-12], near[WellsHarmonic[1.]["psi", 7, 0.3], N[WellsHarmonic[1]["psi", 7, 3/10]], 10^-14],
+     near[ZenoDecay[0.1, 1.]["amplitude", {1, 25, 2000}]/N[late, 20], 1, 10^-11]}], {True, True, True}, TestID -> "far along, in machine numbers"]
+VerificationTest[Module[{holes = {{-1, 1, -1, 1}}, g = GhostEntangled[1., 1.], ys = {-1, 0, 1}}, Dimensions[g["image", "position", holes, 0, ys]] === {1, 3} &&
+    near[First[g["image", "position", holes, 0, ys]], g["image", "position", holes, 0, #] & /@ ys, 10^-15]], True, TestID -> "a ghost image along one line"]
 VerificationTest[Module[{w = BraggEffectiveRabi[2, 0.3], p, out, area = 1.7},
     p = BraggPulse[2, 0.3, N[Pi]/w, "square", 0.1]; out = BraggPulse[2, area 10^4, 10.^-4, "square", 10^-5]["amplitudes"];
     {near[p["transfer", w/16], BraggTwoLevel[2, 0.3, p["width"], w/16], 0.02],
@@ -158,8 +163,8 @@ VerificationTest[Module[{p = BraggPulse[3, 15., 0.4], path, one}, path = p["trac
 
 VerificationTest[{refused[WellsInfinite[-1]], refused[WellsInfinite[]], refused[WellsInfinite[1, "l" -> 2]], refused[WellsInfinite[1]["energy", 0]], refused[WellsInfinite[1]["enrgy", 1]],
     refused[WellsFinite[10, 1]["energy", 9]], refused[ScatterWell[1, 1]["T", 0]], refused[ScatterPiecewise[{1, 1}, {0, 1, 0}]], refused[GridDirichlet[8, 0, 1]["to_k", Range[8]]],
-    refused[GridPeriodic[8, 1]["norm", Range[9]]], refused[Evolve2DSplitStep[Grid2DPeriodic[{12, 16}, 8], ConstantArray[0, {12, 16}], 0.1]], refused[PhaseSpaceCat[0, Pi]], refused[Hydrogen[]["radial", 2, 2, 1]],
+    refused[GridPeriodic[8, 1]["norm", Range[9]]], refused[Evolve2DSplitStep[Grid2DPeriodic[{12, 16}, 8], ConstantArray[0, {12, 16}], 0.1]], refused[Evolve2DSplitStep[Grid2DPeriodic[{16, 16}, 8], ConstantArray[0, {16, 16}], 0.1, "A" -> ConstantArray[0, {3, 16, 16}]]], refused[PhaseSpaceCat[0, Pi]], refused[Hydrogen[]["radial", 2, 2, 1]],
     refused[BellChsh[{1, 2}]], refused[EraserSlits[1, 1.5]], refused[GhostClassical[2.1, 1]], refused[HomProbabilities[1, "statistics" -> "anyons"]], refused[FramesPurity[ConstantArray[1, {3, 3}]]],
     refused[LatticeOptical[1.]["energy", 0, 13]], refused[GroverSearch[3, 4]], refused[ShorOrder[3, 15]], refused[IonsGate[1, 0]], refused[ZenoDriven[0]], refused[SpinRotation[0.3, 1]],
     refused[CondensateTrap[1, 1, 1, -1]], refused[TeleportFix[{0, 0, 1}, 4]], refused[BraggPulse[1, 1, 1, "round"]], refused[Superpose[WellsInfinite[1], {0, 0}]]},
-  ConstantArray[True, 28], TestID -> "wrong input is refused"]
+  ConstantArray[True, 29], TestID -> "wrong input is refused"]

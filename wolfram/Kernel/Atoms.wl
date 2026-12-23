@@ -11,9 +11,12 @@ define[ZenoPopulation, {"n", "angle" -> Pi}, "the chance to be found there at th
 defineObject[ZenoDecay, {"rate", "width", "detuning" -> 0}, "a level that decays into a Lorentz-shaped band whose centre lies detuning away.",
   (positive[#, "rate", "width"];
     Join[#, <|"golden" -> #rate/(1 + (#detuning/#width)^2), "zeno_time" -> Sqrt[2/(#rate #width)]|>]) &]
-(* Sinc takes care of the place where the closed form turns into a polynomial. *)
-member[ZenoDecay, "amplitude", {"t"}, With[{mu = #width - I #detuning}, With[{z = Sqrt[mu^2 - 2 #rate #width] #t/2},
-  Exp[-mu #t/2] (Cosh[z] + mu #t/2 Sinc[I z])]] &]
+(* Sinc takes care of the place where the closed form turns into a polynomial. Far from there the two exponentials are joined before they
+   are worked out, or one would vanish and the other overflow. *)
+member[ZenoDecay, "amplitude", {"t"}, With[{mu = #width - I #detuning}, With[{d = Sqrt[mu^2 - 2 #rate #width]},
+  over[Function[t, With[{z = d t/2}, If[TrueQ[Abs[z] > 1],
+    ((1 + mu/d) Exp[-(mu - d) t/2] + (1 - mu/d) Exp[-(mu + d) t/2])/2,
+    Exp[-mu t/2] (Cosh[z] + mu t/2 Sinc[I z])]]], #t]]] &]
 member[ZenoDecay, "survival", {"t"}, abs2[#self["amplitude", #t]] &]
 member[ZenoDecay, "watched", {"t", "n"}, (whole[#, 1, "n"]; #self["survival", #t/#n]^#n) &]
 member[ZenoDecay, "watched_rate", {"interval"}, (positive[#, "interval"]; -Log[#self["survival", #interval]]/#interval) &]

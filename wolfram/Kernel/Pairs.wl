@@ -73,7 +73,7 @@ Scan[Function[kind,
     out = Total[Function[g, With[{slope = g["cov"]/g["var"], left = g["var"] - g["cov"]^2/g["var"]},
       g["weight"] Transpose[gauss[x, g["var"]] between[#[[;; 2]], slope x, left] & /@ rects] .
         (gauss[y, g["var"]] between[#[[3 ;;]], slope y, left] & /@ rects)]] /@ planar[#]];
-    If[ListQ[#x], out, out[[1, 1]]]] &]],
+    If[ListQ[#x] || ListQ[#y], out, out[[1, 1]]]] &]],
   {GhostEntangled, GhostClassical, GhostThermal}]
 
 (* -- two particles at a beam splitter -- *)
