@@ -9,7 +9,8 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { $, all, heard, parse, run as pass, settle } from "./page.mjs";
+import { $, all, clock, heard, parse, run as pass, settle } from "./page.mjs";
+import { asked, canvas, encoders } from "./encoder.mjs";
 import { choice, define, demos, film, mount, panel, range, run, still } from "../../demos/index.js";
 import { asFrame, asPage, asSlide, parse as read } from "../../demos/kit/advanced.js";
 import { holds } from "../../demos/kit/define.js";
@@ -25,30 +26,11 @@ const shown = async (n = 3) => {
   settle([$("a"), $("b")]);
   await pass(n);
 };
-/** What only a browser has, and what it was asked to do. */
-const asked = { frames: [], configs: [], closed: 0 };
-const canvas = Object.getPrototypeOf(document.createElement("canvas"));
-canvas.toBlob = function (done) { done(new Blob([`png ${this.width}x${this.height} ${this.context?.rects ?? 0}`])); };
-globalThis.VideoFrame = class {
-  constructor(from, { timestamp }) { Object.assign(this, { from, timestamp }); }
-  close() { asked.closed++; }
-};
-const encoders = (yes) => {
-  asked.frames.length = asked.configs.length = asked.closed = 0;
-  globalThis.VideoEncoder = class {
-    static async isConfigSupported(config) { asked.configs.push(config); return { supported: yes(config.codec) }; }
-    state = "configured";
-    encodeQueueSize = 0;
-    constructor({ output }) { this.output = output; }
-    configure(config) { this.config = config; }
-    encode({ from, timestamp }, { keyFrame }) {
-      asked.frames.push({ size: [from.width, from.height], timestamp, keyFrame });
-      const data = new Uint8Array([asked.frames.length, 7, 7]);
-      this.output({ byteLength: 3, copyTo: (to) => to.set(data), type: keyFrame ? "key" : "delta", timestamp }, { decoderConfig: { description: new Uint8Array([1, 100, 0, 40]) } });
-    }
-    async flush() {}
-    close() { this.state = "closed"; }
-  };
+/** Real time goes by the page's frames until this is called again, so that a recording has as many on a fast machine as on a slow one. */
+const paced = () => {
+  const { now } = performance;
+  performance.now = () => clock.now;
+  return () => (performance.now = now);
 };
 /** The boxes of an MP4 file by their path, and their contents. */
 const boxes = async (blob) => {
@@ -269,6 +251,17 @@ test("another sample at a held time is kept while settings change, and let go of
   }
 });
 
+test("a held time that changes on the way there is the newest one, and a picture waits for the first", async () => {
+  const view = mount($("a"), "tunnelling", { worker: false });
+  assert.match(await (await view.picture({ width: 64, height: 48 })).text(), /^png 64x48/);
+  view.probe(0.01);
+  await new Promise((done) => setTimeout(done, 0));
+  view.probe(0.02);
+  await view.settled();
+  assert.ok(Math.abs(view.t - view.probing / view.real) < 1e-9 && Math.abs(view.t - 0.02) < 1e-9, `${view.t}`);
+  view.destroy();
+});
+
 test("while a slider moves, a run that has started gets to show, and the last value wins", async () => {
   let made = 0;
   const slow = define({
@@ -444,14 +437,16 @@ test("a view saves its own picture and film, waits meanwhile, and records what a
   assert.equal(view.playing, false);
   await making;
   assert.equal(view.playing, true);
+  const real = paced();
   const tape = await view.record();
   await pass(12);
   const n = asked.frames.length;
-  assert.ok(n > 3, `${n} frames`);
+  assert.ok(n >= 10, `${n} frames`);
   const it = await tape.stop();
   await tape.stopped;
   assert.ok(it.name === "qmkit-cat-recording.mp4" && it.frames >= n && it.blob.size > 500);
   await pass(3);
+  real();
   assert.equal(asked.frames.length, it.frames, "and no more once it has stopped");
   assert.equal(view.worked, false);
   view.destroy();
@@ -469,18 +464,18 @@ test("a recording that was left alone ends once, at its longest, with the last p
   VideoEncoder.prototype.flush = async () => void flushed++;
   const view = mount($("a"), "cat", {});
   await shown();
+  const real = paced();
   const tape = await view.record();
   await pass(3);
   const n = asked.frames.length;
-  const { now } = performance;
-  performance.now = () => now.call(performance) + 601e3;
+  clock.now += 601e3;
   try {
     await pass(2);
     await tape.stopped;
     const it = await tape.stop();
     assert.deepEqual([flushed, it.frames, asked.frames.length], [1, n + 1, n + 1]);
   } finally {
-    performance.now = now;
+    real();
     view.destroy();
   }
 });
@@ -544,8 +539,11 @@ test("the part that saves goes from its controls to a file, and offers a link to
   await until(() => link.download.endsWith("png"));
   assert.equal(link.download, "qmkit-cat-1280x720.png");
   pick("what", "film");
+  const made = asked.made;
+  button("Record what I do").click();
   button("Record what I do").click();
   await until(() => button("Stop and save"));
+  assert.equal(asked.made, made + 1, "a double click starts one recording");
   await pass(3);
   button("Stop and save").click();
   await until(() => link.download.includes("recording"));

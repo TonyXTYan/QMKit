@@ -9,6 +9,7 @@ import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "n
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { encoders } from "../js/encoder.mjs";
 import { parse, settle } from "../js/page.mjs";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
@@ -39,6 +40,7 @@ globalThis.stated = (value, text, where) => {
   if (!agree(value, text)) wrong.push(`${where} gives ${JSON.stringify(value)}, not ${text}`);
 };
 
+encoders(() => true);
 globalThis.fetch = async () => ({ arrayBuffer: async () => readFileSync(wasm).buffer });
 const kit = await import(at("demos/index.js"));
 await import(at("dist/qmkit-demos.js"));

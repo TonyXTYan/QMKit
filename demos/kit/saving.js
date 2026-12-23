@@ -33,7 +33,7 @@ export function saving(view, parent) {
     const values = () => ({ ...given, seconds: given.seconds ?? (given.what === "frames" ? Math.min(whole(), 10) : whole()) }); // each frame is a file
     const change = (more) => {
       Object.assign(given, more);
-      if (more.what && !cancel && !tape) (put(said, ""), (link.hidden = true));
+      if (more.what && !cancel && !tape && !starting) (put(said, ""), (link.hidden = true));
       show();
     };
     controls(form(settings, values, change, (type, f) => view.on(type, f)), left);
@@ -60,7 +60,7 @@ export function saving(view, parent) {
     said.setAttribute("role", "status");
     const link = make("a", "", right);
     link.hidden = true;
-    let [cancel, tape] = [null, null];
+    let [cancel, tape, starting] = [null, null, false];
 
     const size = () => {
       const { canvas } = view.main;
@@ -103,7 +103,10 @@ export function saving(view, parent) {
       show();
     };
     const record = async () => {
+      if (starting) return;
+      starting = true; // it asks the browser what it can do first, and another press meanwhile would start another
       link.hidden = true;
+      show();
       try {
         const now = (tape = await view.record());
         const clock = setInterval(() => put(said, `Recording, ${minutes(now.seconds)}. Play with the picture, and stop when you have it.`), 250);
@@ -113,6 +116,7 @@ export function saving(view, parent) {
       } catch (e) {
         put(said, `It did not work: ${e.message}`);
       }
+      starting = false;
       show();
     };
     const finish = async () => {
@@ -131,7 +135,8 @@ export function saving(view, parent) {
       const { what, seconds, fps } = values();
       const count = Math.round(seconds * fps);
       const { width, height } = size();
-      const free = !cancel && !tape;
+      const free = !cancel && !tape && !starting;
+      live.disabled = starting;
       put(go, WORDS[what]);
       go.disabled = vector.disabled = !free;
       go.hidden = Boolean(cancel);

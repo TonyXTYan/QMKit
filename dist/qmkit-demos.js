@@ -22110,7 +22110,7 @@ class View {
   #off; // whether the run may be in a worker
   #probe = null; // the time to stay at whatever is set, in units of clock.real where the demo has them
   #real = 1; // how many of those go into one unit of the clock
-  #sought = false; // whether the last thing it was told was to go all the way to its goal
+  #sought = null; // the time that the last message sent it to, if that was its goal and not a stop on the way
   #turned = -Infinity; // when a setting last changed
   #rough = null; // the settings that a quick look has taken the place of
   #acts = null; // what it was told to do last
@@ -22308,7 +22308,8 @@ class View {
     return drawStill(this.demo, this.shown, { yaw, pitch, above, ...rest, theme: themeOf(theme) });
   }
   /** What shows now as a PNG picture of any size in pixels, in a Blob: see `picture` in film.js. */
-  picture(options) {
+  async picture(options) {
+    if (!this.shown) await this.settled(); // a slow demo has its first picture a moment after it is mounted
     return picture(this.demo, this.shown, this.#looks(options));
   }
   /**
@@ -22373,7 +22374,7 @@ class View {
     const message = onward ? {} : this.#due;
     if (!onward) this.#due = {};
     this.#took = Boolean(Object.keys(message).length);
-    this.#sought = false;
+    this.#sought = null;
     if (message.set && this.#probe !== null) {
       message.anew = true; // a moment of the run that these settings give, and not of one that began with others
       this.#hurry(message);
@@ -22388,7 +22389,7 @@ class View {
         message.seek = by <= most || this.#rough ? goal : from + (whole && by >= 1 ? Math.floor(by) : most);
         if (message.seek === goal) {
           this.#goal = null;
-          this.#sought = true;
+          this.#sought = goal;
         }
       } else if (this.#owed > 0) {
         message.advance = this.#owed;
@@ -22430,7 +22431,7 @@ class View {
     else if (fresh) this.worked = false;
     if (this.#probe !== null) {
       const goal = Math.min(this.#probe / real, end);
-      const there = this.#sought || Math.abs(t - goal) <= 1e-9 * Math.max(goal, 1);
+      const there = this.#sought === goal || Math.abs(t - goal) <= 1e-9 * Math.max(goal, 1);
       this.#goal = there ? null : goal;
       if (!there && this.shown) { // the picture stays as it is until the new one is there
         this.end = end;
@@ -23129,7 +23130,7 @@ function saving(view, parent) {
     const values = () => ({ ...given, seconds: given.seconds ?? (given.what === "frames" ? Math.min(whole(), 10) : whole()) }); // each frame is a file
     const change = (more) => {
       Object.assign(given, more);
-      if (more.what && !cancel && !tape) (put(said, ""), (link.hidden = true));
+      if (more.what && !cancel && !tape && !starting) (put(said, ""), (link.hidden = true));
       show();
     };
     controls(form(settings, values, change, (type, f) => view.on(type, f)), left);
@@ -23156,7 +23157,7 @@ function saving(view, parent) {
     said.setAttribute("role", "status");
     const link = make("a", "", right);
     link.hidden = true;
-    let [cancel, tape] = [null, null];
+    let [cancel, tape, starting] = [null, null, false];
 
     const size = () => {
       const { canvas } = view.main;
@@ -23199,7 +23200,10 @@ function saving(view, parent) {
       show();
     };
     const record = async () => {
+      if (starting) return;
+      starting = true; // it asks the browser what it can do first, and another press meanwhile would start another
       link.hidden = true;
+      show();
       try {
         const now = (tape = await view.record());
         const clock = setInterval(() => put(said, `Recording, ${minutes(now.seconds)}. Play with the picture, and stop when you have it.`), 250);
@@ -23209,6 +23213,7 @@ function saving(view, parent) {
       } catch (e) {
         put(said, `It did not work: ${e.message}`);
       }
+      starting = false;
       show();
     };
     const finish = async () => {
@@ -23227,7 +23232,8 @@ function saving(view, parent) {
       const { what, seconds, fps } = values();
       const count = Math.round(seconds * fps);
       const { width, height } = size();
-      const free = !cancel && !tape;
+      const free = !cancel && !tape && !starting;
+      live.disabled = starting;
       put(go, WORDS[what]);
       go.disabled = vector.disabled = !free;
       go.hidden = Boolean(cancel);
