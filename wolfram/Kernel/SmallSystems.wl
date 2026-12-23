@@ -53,7 +53,7 @@ places[size_, dims_, keep_] := Module[{d = Flatten[{dims}], k = Flatten[{keep}],
   order = Join[k, Complement[Range[Length[d]], k]];
   ArrayReshape[Transpose[ArrayReshape[Range[size], d], Ordering[order]], {Times @@ d[[k]], size/Times @@ d[[k]]}]]
 define[DensityReduce, {"psi", "dims", "keep"}, "the density matrix of the parts keep of a state whose parts have dims states each.",
-  With[{table = amplitudes[#psi, "psi"][[#]] & /@ places[Length[#psi], #dims, #keep]}, table . ConjugateTranspose[table]] &]
+  With[{psi = amplitudes[#psi, "psi"]}, With[{table = Map[psi[[#]] &, places[Length[psi], #dims, #keep]]}, table . ConjugateTranspose[table]]] &]
 define[DensityPartialTrace, {"rho", "dims", "keep"}, "the density matrix of the parts keep of a system whose parts have dims states each.",
   With[{rho = squareMatrix[#rho, "rho"]}, Total[rho[[#, #]] & /@ Transpose[places[Length[rho], #dims, #keep]]]] &]
 define[DensityExpect, {"rho", "A"}, "the mean of A in a density matrix, or in a state.", With[{a = squareMatrix[#A, "A"]},
@@ -69,11 +69,13 @@ define[DensityConcurrence, {"psi"}, "the concurrence of a pure state of two qubi
 
 (* -- loss, heat and single runs: d rho/dt = G rho + rho G* + the sum of L rho L*, with G = -i H/hbar - (sum of L* L)/2 -- *)
 
+(* Symbols stand for real numbers here. *)
+bar[a_] := If[numeric[a], Conjugate[a], ComplexExpand[Conjugate[a]]]
 generator[p_] := Module[{h = hermitian[p["H"], "H"], jumps, loss, middle = 0, widest},
   positive[p, "hbar"];
   If[Not[ListQ[p["jumps"]]], refuse["jumps must be a list of matrices"]];
   jumps = squareMatrix[#, "each jump", Length[h]] & /@ p["jumps"];
-  loss = Total[Append[ConjugateTranspose[#] . # & /@ jumps, 0 h]];
+  loss = Total[Append[Transpose[bar[#]] . # & /@ jumps, 0 h]];
   widest[a_] := Max[Total[Abs[a], {2}]];
   <|"n" -> Length[h], "jumps" -> jumps, "loss" -> loss, "machine" -> numeric[h] && numeric[jumps], "G" -> -I h/p["hbar"] - loss/2,
     If[numeric[h] && numeric[jumps],
@@ -84,8 +86,8 @@ generator[p_] := Module[{h = hermitian[p["H"], "H"], jumps, loss, middle = 0, wi
          "act" -> (N[-I less/p["hbar"] - loss/2]), "kicks" -> N[jumps]}], {}]|>]
 (* As a matrix on the entries of rho, row by row. *)
 superoperator[gen_] := With[{one = IdentityMatrix[gen["n"], SparseArray]},
-  KroneckerProduct[SparseArray[gen["G"]], one] + KroneckerProduct[one, SparseArray[Conjugate[gen["G"]]]] +
-    Total[KroneckerProduct[SparseArray[#], SparseArray[Conjugate[#]]] & /@ gen["jumps"]]]
+  KroneckerProduct[SparseArray[gen["G"]], one] + KroneckerProduct[one, SparseArray[bar[gen["G"]]]] +
+    Total[KroneckerProduct[SparseArray[#], SparseArray[bar[#]]] & /@ gen["jumps"]]]
 startOf[rho_, gen_] := If[VectorQ[rho], KroneckerProduct[amplitudes[rho, "rho", gen["n"]], Conjugate[rho]], squareMatrix[rho, "rho", gen["n"]]]
 
 (* The terms (t act)^k v/k! until they no longer count; a step's exponent stays below 3, so that no digits cancel. *)
@@ -131,7 +133,7 @@ define[LindbladSteady, {"H", "jumps", "hbar" -> 1}, "the density matrix that no 
 drawn[random_] := With[{v = random[]}, If[TrueQ[0 <= v < 1], v, refuse["random must give numbers from 0 up to but not 1, got ", v]]]
 define[LindbladTrajectory, {"H", "jumps", "psi", "times", "random", "hbar" -> 1},
   "a single run: a state for each of the times, and when each click came and which jump it was, counted from 1. random[] gives numbers from 0 to 1, as RandomReal does.",
-  Module[{gen = generator[#], psi, now = 0., random = #random, clicks = {}, least, states, span, all, there, lo, hi, after, sums, which},
+  Module[{gen = generator[#], psi, now = 0., random = #random, clicks = {}, least, states, span, all, there, lo, hi, after, sums, pick, which},
     psi = Normalize[N[amplitudes[#psi, "psi", gen["n"]]]];
     If[Not[gen["machine"] && numeric[psi] && VectorQ[#times, NumericQ]], refuse["a run needs numbers"]];
     least = drawn[random];
@@ -146,7 +148,8 @@ define[LindbladTrajectory, {"H", "jumps", "psi", "times", "random", "hbar" -> 1}
           after = # . there[hi] & /@ gen["kicks"];
           sums = Accumulate[Total[Abs[#]^2] & /@ after];
           If[sums =!= {} && Last[sums] > 0,    (* or it was round-off that made the norm fall *)
-            which = First[FirstPosition[sums, s_ /; s > drawn[random] Last[sums], {1}, {1}, Heads -> False]];
+            pick = drawn[random] Last[sums];
+            which = LengthWhile[sums, # <= pick &] + 1;
             psi = Normalize[after[[which]]]; now += hi span;
             AppendTo[clicks, <|"t" -> now, "jump" -> which|>];
             least = drawn[random];

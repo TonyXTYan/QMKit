@@ -164,7 +164,7 @@ VerificationTest[Select[calls, #["with"] =!= <||> && Not[TrueQ[far[late[#], #] <
 (* Everything that can be asked: every function, every member, and what an object works out when it is made, except for its workings and for
    what is there only to refuse. *)
 workings = {"n_min", "kind", "cross", "smooth", "half", "kinetic", "q", "starts", "edges", "gx", "gy", "position", "momentum",
-  "whole", "bound_states"};
+  "whole", "bound_states", "gen"};
 refusals = {GridDirichlet, #} & /@ {"to_k", "from_k", "moments_k"};
 objects = DownValues[QMKit`Private`members][[All, 1, 1, 1]] // Cases[_Symbol?(Context[#] === "QMKit`" &)];
 everything = Join[List /@ Keys[settings] // Select[Not[MemberQ[objects, First[#]]] &],
