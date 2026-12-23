@@ -3,7 +3,7 @@
 Quantum mechanics for teaching and simulation: grids and transforms, wavepacket evolution in one and two dimensions, the textbook
 systems in closed form, and a gallery of demos that solve it all live in the browser.
 
-**[See the demos](https://tonyxtyan.github.io/QMKit/)**: thirty-six of them, from tunnelling and the hydrogen atom to Bell tests,
+**[See the demos](https://tonyxtyan.github.io/QMKit/)**: thirty-seven of them, from tunnelling and the hydrogen atom to Bell tests,
 Shor's algorithm and quantum mini golf.
 
 **[Read the documentation](https://tonyxtyan.github.io/QMKit/docs/)**: how to install and use it, how the methods work, the physics each module computes,
@@ -114,7 +114,7 @@ one and a flat picture where there is not. The pages load one font from Google F
 | `rust/qmkit-py/` | the core as the Python module `qmkit_rs`, built with maturin |
 | `julia/` | the Julia package, with its own tests |
 | `wolfram/` | the Wolfram Language paclet, with its own tests |
-| `demos/` | one file for each demo, the simulations several share (`sim.js`, `table.js`, `pins.js`, `ladder.js`, `spectra.js`), and recorded thumbnails |
+| `demos/` | one file for each demo, the simulations several share (`sim.js`, `table.js`, `pins.js`, `ladder.js`, `spectra.js`, `decay.js`), Wigner functions of mixed states (`phase-space.js`), and recorded thumbnails |
 | `demos/kit/` | what runs and draws them, on the site or in another project |
 | `dist/` | the library and the demos as plain scripts for other projects, written by `tools/bundle.mjs` |
 | `examples/texcast/` | three demos on TeXCast slides |
