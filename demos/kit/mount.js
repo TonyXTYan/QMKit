@@ -570,6 +570,7 @@ export class View {
     const { quick } = this.demo.clock;
     if (!quick || message.thorough) return void delete message.thorough;
     const own = Object.fromEntries(Object.keys(quick).map((name) => [name, this.params[name]]));
+    this.#rough = null; // what an earlier look still had to be followed by was for other settings
     if (Object.keys(quick).every((name) => own[name] === quick[name])) return;
     this.#rough = own;
     message.set = { ...message.set, ...quick };

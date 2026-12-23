@@ -475,28 +475,6 @@ export class CatState {
   }
 }
 
-/** A cat state fading, with a clock that counts turns of the oscillator. */
-export class CatRun {
-  t = 0;
-  constructor(params) {
-    this.set(params);
-  }
-  set({ alpha, loss, phase, watch, detail }) {
-    this.cat = new CatState({ alpha, phase: (phase * Math.PI) / 180, loss: loss / 100, points: detail });
-    this.riding = watch === "riding";
-    return true;
-  }
-  seek(t) {
-    this.t = t;
-  }
-  advance(by) {
-    this.t += by;
-  }
-  frame() {
-    return { ...this.cat.at(this.t, this.riding), grid: this.cat.grid, halves: this.cat.halves() };
-  }
-}
-
 // --- hydrogen -----------------------------------------------------------------------------------------------------------------
 /** Atomic units in the everyday ones: a₀ in nm, a hartree in eV, and ħ over a hartree in fs. */
 export function atomicUnits() {

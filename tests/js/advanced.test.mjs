@@ -220,7 +220,12 @@ test("a slow demo shows a quick look first, then the thorough one, always at tha
   await view.settled();
   assert.deepEqual(seen, [["0.1000", 256, 9], ["0.1000", 512, 9]]);
   assert.equal(view.params.grid, "usual", "the setting itself is left alone");
-  view.set({ height: 10 });
+  view.set({ height: 9.5 });
+  view.set({ grid: "coarse" });
+  for (const from = performance.now(); performance.now() - from < 130; ); // while the quick look for 9.5 takes its time
+  await view.settled();
+  assert.deepEqual([view.params.grid, view.shown.params.grid, view.shown.params.height], ["coarse", "coarse", 9.5], "the grid that was picked last stays");
+  view.set({ grid: "usual", height: 10 });
   view.probe(null);
   await view.settled();
   assert.equal(view.shown.frame.grid.nx, 512);

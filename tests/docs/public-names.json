@@ -5,7 +5,7 @@
   "aharonov-bohm": { "flux": "number", "separation": "number", "wave": "number", "rate": [100,1000,10000], "beam": "number", "grid": ["coarse","usual","fine"], "steps": "number" },
   "carpet": { "start": ["packet","flat"], "window": [1,0.5,0.125], "colour": ["phase","density"], "place": "number", "width": "number", "push": "number", "terms": "number" },
   "bloch-oscillations": { "depth": "number", "force": "number", "width": "number", "grid": ["coarse","usual","fine"], "steps": "number" },
-  "cat": { "alpha": "number", "loss": "number", "phase": [0,90,180], "watch": ["still","riding"], "detail": [80,160,320] },
+  "cat": { "alpha": "number", "loss": "number", "phase": [0,90,180], "watch": ["still","riding"], "state": ["cat","coherent","squeezed","fock","star","compass"], "squeeze": "number", "quanta": "number", "decay": ["one","warm","two","three","phase","mix"], "warmth": "number", "pairs": "number", "triples": "number", "jitter": "number", "detail": [80,160,320] },
   "hydrogen": { "first": ["1s","2s","2p0","2p1","3p0","3d0","3d1","3d2","4f0","4f2"], "second": ["none","1s","2s","2p0","2p1","3p0","3d0","3d1","3d2","4f0","4f2"], "share": "number", "gain": "number", "cut": "number" },
   "bloch": { "mode": ["rabi","ramsey","hand"], "rabi": "number", "detuning": "number", "wait": "number", "window": "number", "shots": "number" },
   "zeno": { "kind": ["driven","decay"], "looks": "number", "width": "number", "detuning": "number", "atoms": [100,400,1600,6400] },
@@ -34,5 +34,6 @@
   "starlight": { "level": ["lamp","star","blind"], "clock": [60,90,0] },
   "periodic": { "rule": ["real","alone","shared"], "clock": ["race","calm"] },
   "bragg": { "atom": ["he4","he3"], "order": [1,2,3,4], "shape": ["gaussian","sine","square"], "angle": "number", "duration": "number", "drive": ["rabi","laser"], "rabi": "number", "power": "number", "waist": "number", "laser": "number", "spin": ["mean","zeroAlong","zeroAcross","oneAlong","oneAcross"], "detuning": "number", "spread": "number" },
-  "superposed-bragg": { "atom": ["he4","he3"], "shape": ["gaussian","sinc","reburp","sine","square"], "angle": "number", "duration": "number", "zeros": "number", "rabi": "number", "separation": "number", "modulation": "number", "phase": "number", "balance": "number", "window": "number" }
+  "superposed-bragg": { "atom": ["he4","he3"], "shape": ["gaussian","sinc","reburp","sine","square"], "angle": "number", "duration": "number", "zeros": "number", "rabi": "number", "separation": "number", "modulation": "number", "phase": "number", "balance": "number", "window": "number" },
+  "qubit-decoherence": { "qubits": "number", "state": ["cat","coherent","dicke","squeezed"], "axis": ["poles","equator"], "polar": "number", "ones": "number", "decay": ["phase","relax","turns","mix"], "dephase": "number", "relax": "number", "warmth": "number", "shake": "number", "watch": ["still","riding"] }
 }
