@@ -481,8 +481,8 @@ export class CatRun {
   constructor(params) {
     this.set(params);
   }
-  set({ alpha, loss, phase, watch, points }) {
-    this.cat = new CatState({ alpha, phase: (phase * Math.PI) / 180, loss: loss / 100, points });
+  set({ alpha, loss, phase, watch, detail }) {
+    this.cat = new CatState({ alpha, phase: (phase * Math.PI) / 180, loss: loss / 100, points: detail });
     this.riding = watch === "riding";
     return true;
   }

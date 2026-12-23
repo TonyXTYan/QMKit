@@ -11,7 +11,7 @@ for f in "$root"/xr/*.js "$root"/xr/kit/*.js; do
 done
 for f in "$root"/demos/*.js "$root"/demos/kit/*.js "$root"/demos/style.css; do
   f="${f#"$root"/demos/}"
-  case "$f" in index.js|bundle.js|texcast.js|main.js|page.js) continue ;; esac # for other pages than these
+  case "$f" in index.js|bundle.js|texcast.js|main.js|page.js|embed.js) continue ;; esac # for other pages than these
   sed 's#"\.\./js/qmkit\.js"#"./qmkit.js"#' "$root/demos/$f" > "$out/demo/$f"
 done
 cp "$root/js/qmkit.js" "$out/demo/qmkit.js"

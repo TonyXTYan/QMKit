@@ -11,9 +11,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { $, all, heard, parse, run as pass, settle } from "./page.mjs";
 import { choice, define, demos, film, mount, panel, range, run, still } from "../../demos/index.js";
-import { asPage, asSlide, parse as read } from "../../demos/kit/advanced.js";
+import { asFrame, asPage, asSlide, parse as read } from "../../demos/kit/advanced.js";
 import { holds } from "../../demos/kit/define.js";
 import { codecs } from "../../demos/kit/film.js";
+import { read as readAddress } from "../../demos/kit/given.js";
 import { mp4 } from "../../demos/kit/mp4.js";
 import { Zip } from "../../demos/kit/zip.js";
 import { component } from "../../demos/texcast.js";
@@ -125,7 +126,7 @@ test("the advanced settings do what they say", () => {
   assert.equal(at("ion-gate", { strength: 10 }).end, at("ion-gate", {}).end / 2);
   assert.equal(at("zeno", { atoms: 1600 }).frame.here.length, 1600);
   assert.equal(at("ghost", { pixels: 32 }, 50).frame.kept.length, 1024);
-  assert.equal(at("sculptor", { points: 40 }).frame.block.length, 2 * 40 ** 3);
+  assert.equal(at("sculptor", { detail: 40 }).frame.block.length, 2 * 40 ** 3);
   assert.equal(at("shor", { extra: -2 }).frame.size, at("shor", {}).frame.size / 4);
   const dip = (sigma) => at("hong-ou-mandel", { sigma }).frame.expected;
   assert.ok(dip(0.02)[18] > dip(0.01)[18], "a wide spread makes a narrow dip");
@@ -138,6 +139,8 @@ test("settings go out as text and come back, for a page and for a slide", async 
   const view = mount($("a"), "cat", { params: { alpha: 2 }, time: 0.3, seed: 9 });
   await shown();
   assert.equal(asPage(view), 'mount(element, "cat", { params: { alpha: 2 }, time: 0.3, seed: 9 });');
+  const [, address] = /^<iframe src="https:\/\/tonyxtyan\.github\.io\/QMKit\/embed\/cat\/(\?[^"]*)" title="A cat state fading"/.exec(asFrame(view));
+  assert.deepEqual(readAddress(view.demo, address), { options: { params: { alpha: 2 }, time: 0.3, seed: 9 }, parts: {}, wrong: [] });
   view.turn(0.5);
   const slide = asSlide(view);
   assert.match(slide, /^\\Component\[.*script=qmkit-demos\.js.*\n {2}params=\{alpha=2,time=0\.3,seed=9,yaw=0\}\]\{qmkit-cat\}$/);
@@ -458,6 +461,58 @@ test("a view saves its own picture and film, waits meanwhile, and records what a
   await pass(2);
   assert.equal(bloch.worked, true, "a film from the settings would leave this out");
   bloch.destroy();
+});
+
+test("a recording that was left alone ends once, at its longest, with the last picture in it", async () => {
+  encoders((codec) => codec.startsWith("avc1"));
+  let flushed = 0;
+  VideoEncoder.prototype.flush = async () => void flushed++;
+  const view = mount($("a"), "cat", {});
+  await shown();
+  const tape = await view.record();
+  await pass(3);
+  const n = asked.frames.length;
+  const { now } = performance;
+  performance.now = () => now.call(performance) + 601e3;
+  try {
+    await pass(2);
+    await tape.stopped;
+    const it = await tape.stop();
+    assert.deepEqual([flushed, it.frames, asked.frames.length], [1, n + 1, n + 1]);
+  } finally {
+    performance.now = now;
+    view.destroy();
+  }
+});
+
+test("without an encoder a film is recorded from a canvas, and lets it go however it ends", async () => {
+  encoders(() => false);
+  let [stops, live] = [0, 0];
+  globalThis.HTMLCanvasElement = class {};
+  HTMLCanvasElement.prototype.captureStream = () => {};
+  canvas.captureStream = () => (live++, { getTracks: () => [{ stop: () => live-- }] });
+  globalThis.MediaRecorder = class {
+    static isTypeSupported(type) { return type === "video/webm"; }
+    state = "inactive";
+    mimeType = "video/webm";
+    start() { this.state = "recording"; }
+    stop() {
+      stops++;
+      this.state = "inactive";
+      this.ondataavailable({ data: new Blob(["film"]) });
+      this.onstop();
+    }
+  };
+  try {
+    const it = await film("cat", { seconds: 0.2, fps: 10, width: 64, height: 48 });
+    assert.deepEqual([it.name, await it.blob.text(), stops, live], ["qmkit-cat-64x48.webm", "film", 1, 0]);
+    const stop = new AbortController();
+    await assert.rejects(film("cat", { seconds: 5, fps: 10, width: 64, height: 48, signal: stop.signal, progress: (v) => v > 0.03 && stop.abort() }), { name: "AbortError" });
+    assert.deepEqual([stops, live], [2, 0]);
+  } finally {
+    for (const name of ["MediaRecorder", "HTMLCanvasElement"]) delete globalThis[name];
+    delete canvas.captureStream;
+  }
 });
 
 test("the part that saves goes from its controls to a file, and offers a link to it", async () => {

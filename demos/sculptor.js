@@ -49,7 +49,7 @@ export class Sculpture {
     const h = qm.hydrogen();
     const levels = [...new Set(used.map((k) => CLAY[k][0]))].sort();
     const reach = REACH[levels.at(-1) ?? 2];
-    const side = 2 * Math.round((params.points ?? N) / 2);
+    const side = 2 * Math.round((params.detail ?? N) / 2);
     if (this.samples?.reach !== reach || this.samples.side !== side) this.samples = new Samples(reach, side);
     const size = side ** 3;
     this.levels = levels.map((n) => {
@@ -171,7 +171,7 @@ export default define({
   params: {
     ...Object.fromEntries(KEYS.map((k) => [k, much(k)])),
     cut: range("Leave out what is thin", [0, 60, 2], 20, { text: (v) => (v ? `below ${v}%` : "nothing"), look: true }),
-    points: choice("Points along each side", [40, 56, 80].map((n) => [n, String(n)]), N, { advanced: true, note: "More make the cloud smoother and every frame slower." }),
+    detail: choice("Points along each side", [40, 56, 80].map((n) => [n, String(n)]), N, { advanced: true, note: "More make the cloud smoother and every frame slower." }),
   },
   clock: { unit: "fs", step: 0.25, pace: (p, run) => (run.beat ? run.beat / 7 : 0) },
   still: 1,

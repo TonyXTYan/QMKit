@@ -20,6 +20,18 @@ function seen({ main: { table }, shown }) {
   const home = table.start ?? {};
   return [["yaw", table.yaw], ["pitch", table.pitch]].filter(([k, v]) => Math.abs(v - (home[k] ?? v)) > 1e-3).map(([k, v]) => [k, v]).concat(table.goal ? [["above", 1]] : []);
 }
+const SITE = "https://tonyxtyan.github.io/QMKit/embed/";
+/** What `view` shows as names and values, as an address or a slide has them. */
+const pairs = (view) => [
+  ...changed(view), ...(view.playing ? [] : [["time", tidy(view.t)]]), ["seed", view.seed],
+  ...seen(view).map(([k, v]) => [k, k === "above" ? v : Math.round(v / DEGREE)]),
+];
+/** A frame for a page elsewhere that shows what `view` shows: see docs/embed.md. */
+export function asFrame(view) {
+  const all = [...pairs(view), ...(view.theme.name === "dark" ? [] : [["theme", view.theme.name]]), ...(view.probing === null ? [] : [["stay", "on"], ["controls", "on"]])];
+  const title = view.demo.title.replaceAll("&", "&amp;").replaceAll('"', "&quot;");
+  return `<iframe src="${SITE}${view.demo.name}/?${all.map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join("&")}" title="${title}"\n  style="width: 100%; height: 480px; border: 0" loading="lazy"></iframe>`;
+}
 /** The call of mount() that shows what `view` shows: its settings, the time if it stands still, and its seed. */
 export function asPage(view) {
   const params = changed(view).map(([k, v]) => `${k}: ${JSON.stringify(v)}`);
@@ -34,11 +46,7 @@ export function asPage(view) {
 }
 /** The same as a component of a TeXCast slide. */
 export function asSlide(view) {
-  const params = [
-    ...changed(view), ...(view.playing ? [] : [["time", tidy(view.t)]]), ["seed", view.seed],
-    ...seen(view).map(([k, v]) => [k, k === "above" ? v : Math.round(v / DEGREE)]),
-  ];
-  return `\\Component[in=figure,align=center,script=qmkit-demos.js,width=88,height=56,\n  params={${params.map((it) => it.join("=")).join(",")}}]{qmkit-${view.demo.name}}`;
+  return `\\Component[in=figure,align=center,script=qmkit-demos.js,width=88,height=56,\n  params={${pairs(view).map((it) => it.join("=")).join(",")}}]{qmkit-${view.demo.name}}`;
 }
 /** Settings as one writes them on a slide, `energy=3, shape=double`, by name. */
 export function parse(text) {
@@ -137,7 +145,8 @@ export function advanced(view, parent) {
         put(said, "Copy it from here.");
       }
     };
-    button(copies, "Copy for a web page", copy(asPage));
+    button(copies, "Copy as a frame", copy(asFrame));
+    button(copies, "Copy as JavaScript", copy(asPage));
     button(copies, "Copy for a TeXCast slide", copy(asSlide));
 
     let [paces, before] = [[], null];

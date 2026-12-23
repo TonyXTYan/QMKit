@@ -3,42 +3,33 @@
 //   \Component[in=figure,align=center,script=qmkit-demos.js,width=100,height=56,
 //     params={energy=4.5,height=6,time=0.2},at={2}{time=0.6,duration=5}]{qmkit-tunnelling}
 //
-// The params are the demo's own settings and a few that every demo has (OWN below). TeXCast moves them between steps, draws the demo
+// The params are the demo's own settings and a few that every demo has (OWN in kit/given.js). TeXCast moves them between steps, draws the demo
 // live in the player, and asks for the same picture as SVG for the PDF, which needs no browser.
 
 import { demos } from "./all.js";
+import { split, yes } from "./kit/given.js";
 import { mount } from "./kit/mount.js";
 import { still } from "./kit/still.js";
 
-const DEGREE = Math.PI / 180;
 const POINTS = 4.4; // points to the slide's millimetre: with 13-point words in a picture, about 8.5 pt on the slide
-const OWN = ["time", "play", "seed", "theme", "picture", "points", "yaw", "pitch", "above"];
-const yes = (v) => !["off", "false", "no", "0"].includes(String(v));
 
 /** What a slide gives, sorted into the demo's settings and the rest. */
-function sort(values) {
-  const params = { ...values };
-  const own = {};
-  for (const name of OWN) {
-    if (params[name] !== undefined && params[name] !== "") own[name] = params[name];
-    delete params[name];
-  }
-  const number = (name, by = 1) => (own[name] === undefined ? undefined : +own[name] * by);
+function sort(demo, values) {
+  const { params, own, number, angles } = split(demo, values);
   return {
     params, own, time: number("time") ?? null, seed: number("seed") ?? 1, theme: own.theme ?? "light", picture: own.picture ?? "stage",
-    points: number("points") ?? POINTS,
-    angles: Object.fromEntries([["yaw", number("yaw", DEGREE)], ["pitch", number("pitch", DEGREE)], ["above", number("above")]].filter(([, v]) => v !== undefined)),
+    points: number("points") ?? POINTS, angles,
   };
 }
 
 export const component = (demo) => ({
   svg(values, box) {
-    const { params, time, seed, theme, picture, points, angles } = sort(values);
+    const { params, time, seed, theme, picture, points, angles } = sort(demo, values);
     return still(demo, { params, seed, theme, picture, ...angles, time: time ?? undefined, width: box.width * points, height: box.height * points })
       .replace(/ width="[^"]*" height="[^"]*"/, ` width="${box.width}mm" height="${box.height}mm"`);
   },
   mount(element, values, box) {
-    let was = sort(values);
+    let was = sort(demo, values);
     const start = (it) => mount(element, demo, {
       params: it.params, time: it.time, seed: it.seed, theme: it.theme, picture: it.picture, units: box.width * it.points,
       play: it.own.play === undefined ? undefined : yes(it.own.play), hands: false, notices: false, ...it.angles,
@@ -46,7 +37,7 @@ export const component = (demo) => ({
     let view = start(was);
     return {
       update(values) {
-        const now = sort(values);
+        const now = sort(demo, values);
         if (["seed", "picture", "points"].some((k) => now[k] !== was[k])) {
           view.destroy();
           view = start(now);
