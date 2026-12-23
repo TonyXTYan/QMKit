@@ -28,9 +28,9 @@ function amplitude(d::Decay, t::Real)
     mu = complex(d.width, -d.detuning)
     D = sqrt(mu^2 - 2 * d.rate * d.width)
     z = D * t / 2
-    # Written with e^{−(μ ∓ D)t/2}, which cannot overflow; near D = 0 the ratio sinh(z)/D goes over to t/2.
-    up, down = exp(-(mu - D) * t / 2), exp(-(mu + D) * t / 2)
-    ratio = abs(z) < 1e-2 ? exp(-mu * t / 2) * t / 2 * (1 + z^2 / 6 * (1 + z^2 / 20)) : (up - down) / 2D
+    # Written with e^{−(μ ∓ D)t/2}, which cannot overflow, and μ − D as 2·rate·width/(μ + D), which keeps its digits in a slow decay.
+    up, down = exp(-d.rate * d.width * t / (mu + D)), exp(-(mu + D) * t / 2)
+    ratio = abs(z) > 1 ? (up - down) / 2D : exp(-mu * t / 2) * t / 2 * (iszero(z) ? one(z) : sinh(z) / z)
     return (up + down) / 2 + mu * ratio
 end
 

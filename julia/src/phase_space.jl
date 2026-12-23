@@ -15,7 +15,7 @@ function wigner(psi::AbstractVector, grid::PeriodicGrid, p::AbstractVector; hbar
     all(v -> abs(v) <= reach * (1 + 1e-12), p) || invalid("|p| must not exceed pi hbar / (2 dx)")
     n, half = grid.n, (grid.n - 1) ÷ 2
     waves = [cis(2 * v * s * grid.dx / hbar) for v in p, s in 0:half]
-    out = Matrix{real(eltype(waves))}(undef, n, length(p))
+    out = Matrix{float(real(promote_type(eltype(waves), eltype(psi))))}(undef, n, length(p))
     for i in 1:n
         far = min(i - 1, n - i)
         pairs = [conj(psi[i+s]) * psi[i-s] * (s == 0 ? 1 : 2) for s in 0:far]      # the sum over −s is the conjugate

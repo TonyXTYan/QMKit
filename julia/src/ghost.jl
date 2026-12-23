@@ -61,9 +61,12 @@ gauss(x, var) = exp(-x^2 / (2 * var)) / sqrt(2 * oftype(var, π) * var)
 given(p) = (left = p.var - p.cov^2 / p.var, slope = p.cov / p.var)
 
 "The density of the pair at two points `(x, y)`."
-joint(s::Source, plane, first, second) = sum(parts(s, plane)) do p
-    left, slope = given(p)
-    p.weight * prod(gauss(a, p.var) * gauss(b - slope * a, left) for (a, b) in zip(first, second))
+function joint(s::Source, plane, first, second)
+    length(first) == length(second) == 2 || invalid("each point is a pair (x, y)")
+    return sum(parts(s, plane)) do p
+        left, slope = given(p)
+        p.weight * prod(gauss(a, p.var) * gauss(b - slope * a, left) for (a, b) in zip(first, second))
+    end
 end
 
 "The density of either particle alone at `(x[i], y[j])`."

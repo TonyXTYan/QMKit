@@ -58,7 +58,7 @@ end
 "The amplitudes `c` taken from `t0` to `t1`, in equal steps."
 function carry(p::Pulse, offset, m, c, light, t0, t1)
     t1 > t0 || return c
-    steps = ceil(Int, (t1 - t0) / longest(p, offset) - 1e-9)
+    steps = max(1, ceil(Int, (t1 - t0) / longest(p, offset) - 1e-9))
     dt = (t1 - t0) / steps
     turns = [cis.(-a * dt .* (m .+ offset) .^ 2) for a in FREE]
     for k in 0:steps-1
@@ -87,8 +87,8 @@ end
 
 "`(orders, rows)`: every state's share at each of the times, which must not go back, one row for each."
 function trace(p::Pulse, times::AbstractVector, offset::Real = 0)
+    issorted(times) || invalid("times must not go back")
     stops = clamp.(times, p.start, p.end)
-    issorted(stops) || invalid("times must not go back")
     m, c, light = start(p, offset)
     rows, at = zeros(length(times), length(m)), p.start
     for (row, stop) in enumerate(stops)

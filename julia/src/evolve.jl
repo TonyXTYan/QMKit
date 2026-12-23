@@ -49,6 +49,9 @@ Base.show(io::IO, s::SplitStep) = print(io, "split_step on ", s.grid, " with dt 
 "An array like `like`, wherever that lives, with these values."
 place(like, values) = copyto!(similar(like, size(values)), convert(Array{eltype(like)}, values))
 
+"A copy of a state as an array like `like`: at once if it lives there already, and otherwise by way of `place`, since a device takes no other type."
+bring(like, psi) = Base.typename(typeof(psi)) === Base.typename(typeof(like)) ? similar(like) .= psi : place(like, psi)
+
 wavenumbers(g::PeriodicGrid) = 2 * oftype(g.dx, π) * AbstractFFTs.fftfreq(g.n, 1 / g.dx)
 free_turn(g::PeriodicGrid, dt, m, hbar) = cis.(-hbar * dt / (2m) .* wavenumbers(g) .^ 2)
 free_turn(g::Grid2D, dt, m, hbar) = free_turn(g.gx, dt, m, hbar) .* transpose(free_turn(g.gy, dt, m, hbar))
@@ -110,7 +113,7 @@ end
 The state so many steps on; [`step!`](@ref) overwrites the one it is given instead. `absorbed`, a real array on the grid, gains what the mask
 takes out at every step, `|ψ|²(1 − mask²)`.
 """
-step(s::SplitStep, psi, steps::Integer = 1; absorbed = nothing) = step!(copyto!(similar(s.half), fits(s.grid, psi)), s, steps; absorbed)
+step(s::SplitStep, psi, steps::Integer = 1; absorbed = nothing) = step!(bring(s.half, fits(s.grid, psi)), s, steps; absorbed)
 
 "Split-step evolution on a [`PeriodicGrid`](@ref)."
 module Evolve1D

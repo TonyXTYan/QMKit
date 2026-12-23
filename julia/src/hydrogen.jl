@@ -19,6 +19,7 @@ end
 
 numbers(n::Integer, l::Integer, m::Integer = 0) =
     n >= 1 && 0 <= l < n && abs(m) <= l ? (n, l, m) : invalid("need n >= 1, 0 <= l < n and |m| <= l, got $n, $l, $m")
+state_numbers(state) = length(state) == 3 ? numbers(state...) : invalid("a state is (n, l, m), got $state")
 
 energy(h::Hydrogen, n::Integer) = (numbers(n, 0); -h.k * h.Z / (2 * h.a * n^2))
 mean_r(h::Hydrogen, n::Integer, l::Integer) = (numbers(n, l); h.a * (3 * n^2 - l * (l + 1)) / 2)
@@ -39,16 +40,18 @@ function radial(h::Hydrogen, n::Integer, l::Integer, r::Real)
 end
 
 "The part of `Y_lm` that depends on `u = cos θ`, with its normalisation and the Condon–Shortley sign."
-function polar(::Hydrogen{T}, l::Integer, m::Integer, u::Real) where {T}
+function polar(h::Hydrogen, l::Integer, m::Integer, u::Real)
     numbers(l + 1, l, m)
+    u = float(first(promote(u, h.a)))
+    T = typeof(u)
     q = abs(m)
-    s = sqrt(max(1 - T(u)^2, 0))
+    s = sqrt(max(1 - u^2, 0))
     before, now, power = zero(s), one(s), zero(s)
     for j in 1:q
         before, now, power = tame(before, -now * s * sqrt(1 + 1 / T(2j)), power)
     end
     for j in q+1:l
-        back = sqrt(T((j - 1)^2 - q^2) / (4 * (j - 1)^2 - 1))
+        back = j == q + 1 ? zero(T) : sqrt(T((j - 1)^2 - q^2) / (4 * (j - 1)^2 - 1))
         before, now, power = tame(now, sqrt(T(4 * j^2 - 1) / (j^2 - q^2)) * (u * now - back * before), power)
     end
     return (m < 0 && isodd(q) ? -now : now) * exp(power) / sqrt(4 * T(π))
@@ -56,23 +59,24 @@ end
 
 "`R_nl Y_lm` for `state = (n, l, m)` at a point."
 function psi(h::Hydrogen, state, x::Real, y::Real, z::Real)
-    n, l, m = numbers(state...)
+    n, l, m = state_numbers(state)
     r = hypot(x, y, z)
     return radial(h, n, l, r) * polar(h, l, m, r > 0 ? z / r : one(r)) * cis(m * atan(y, x))
 end
 
 "`∫ R₁ r³ R₂ dr`, by the trapezoid rule in `ln r`, which converges exponentially."
 function r_matrix(h::Hydrogen, n1::Integer, l1::Integer, n2::Integer, l2::Integer)
+    numbers(n1, l1), numbers(n2, l2)
     n = max(n1, n2)
     return sum(-10*64:ceil(Int, 64 * log(n * (4n + 80)))) do j
-        r = h.a * exp(j / 64)
+        r = h.a * exp(oftype(h.a, j) / 64)
         radial(h, n1, l1, r) * radial(h, n2, l2, r) * r^4 / 64
     end
 end
 
 "`⟨s1|(x, y, z)|s2⟩` for two states `(n, l, m)`: three complex numbers."
 function position_matrix(h::Hydrogen{T}, s1, s2) where {T}
-    (n1, l1, m1), (n2, l, m) = numbers(s1...), numbers(s2...)
+    (n1, l1, m1), (n2, l, m) = state_numbers(s1), state_numbers(s2)
     none = zero(Complex{T})
     abs(l1 - l) == 1 && abs(m1 - m) <= 1 || return (none, none, none)
     up = l1 == l + 1

@@ -68,7 +68,8 @@ end
 function mean_arrow(kinks::Integer, spread)
     @nonnegative kinks
     @positive spread
-    return complex(1, -float(spread))^(-kinks / 2)
+    spread = float(spread)
+    return complex(1, -spread)^(-oftype(spread, kinks) / 2)
 end
 
 end

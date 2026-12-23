@@ -108,9 +108,10 @@ sin_over(q, d) = (z = q * d; abs(z) < 1e-4 ? d * (1 - z^2 / 6 + z^4 / 120) : sin
 carry(q, d, (value, slope)) = (c = cos(q * d); s = sin_over(q, d); (c * value + s * slope, -q^2 * s * value + c * slope))
 
 "The state at the energy `E`: `(r, t, T, R)`, with `r` referred to the first edge and `t` to the last, and [`psi`](@ref) of it."
-function solve(p::Piecewise{F}, E::Real) where {F}
+function solve(p::Piecewise, E::Real)
     E > first(p.V) || invalid("E must be above the potential on the incident (left) side")
     q = [sqrt(complex(2 * p.m * (E - v))) / p.hbar for v in p.V]
+    F = real(eltype(q))
     widths = diff(p.edges)
     # The solutions that start at the first edge with value 1 and slope 0, and with value 0 and slope 1.
     one_, slope_ = (complex(one(F)), zero(Complex{F})), (zero(Complex{F}), complex(one(F)))

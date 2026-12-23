@@ -29,7 +29,10 @@ Base.show(io::IO, s::Superposition) = print(io, "superpose(", s.basis, ", ", s.c
 "The levels that take part, as `(index, n)`."
 levels(s::Superposition) = [(i, i - 1 + n_min(s.basis)) for i in eachindex(s.coeffs) if s.coeffs[i] != 0]
 
-psi(s::Superposition, x::Real, t::Real = 0) = sum(s.coeffs[i] * psi(s.basis, n, x) * cis(-s.energies[i] * t / s.basis.hbar) for (i, n) in levels(s))
+function psi(s::Superposition, x::Real, t::Real = 0)
+    first = n_min(s.basis) - 1
+    return sum(s.coeffs[i] * psi(s.basis, first + i, x) * cis(-s.energies[i] * t / s.basis.hbar) for i in eachindex(s.coeffs) if s.coeffs[i] != 0)
+end
 density(s::Superposition, x::Real, t::Real = 0) = abs2(psi(s, x, t))
 
 """

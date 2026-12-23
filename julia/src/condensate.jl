@@ -41,12 +41,12 @@ function trap(; atoms, axial, radial, a = 0, m = 1, hbar = 1)
     omega = cbrt(axial * radial^2)
     length = sqrt(hbar / (m * omega))
     kTc = hbar * omega * cbrt(atoms / oftype(m, ZETA3))
-    eta = hbar * omega / 2 * (15 * atoms * a / length)^(2 / 5) / kTc
+    eta = hbar * omega / 2 * (15 * atoms * a / length)^(2 / oftype(m, 5)) / kTc
     return Trap(promote(atoms, axial, radial, a, m, hbar, omega, length, kTc, eta)...)
 end
 
 "The Thomas–Fermi chemical potential with this share of the atoms condensed."
-chemical(c::Trap, share::Real) = c.hbar * c.omega / 2 * (15 * share * c.atoms * c.a / c.length)^(2 / 5)
+chemical(c::Trap, share::Real) = c.hbar * c.omega / 2 * (15 * share * c.atoms * c.a / c.length)^(2 / oftype(c.m, 5))
 
 "The condensed share at the temperature `t`, a share of the ideal gas's critical one."
 function fraction(c::Trap, t::Real)

@@ -25,7 +25,7 @@ displacement(g::Gate, t::Real) = -g.coupling / g.detuning * (cis(g.detuning * t)
 phase(g::Gate, t::Real) = g.radius^2 * (g.detuning * t - sin(g.detuning * t))
 
 "What the motion still knows of the spins."
-blur(g::Gate, t::Real) = (2 * g.radius * sin(g.detuning * t / 2))^2 * (g.nbar + 1 / 2) + 2 * g.heating * g.radius^2 * (t - sin(g.detuning * t) / g.detuning)
+blur(g::Gate, t::Real) = (2 * g.radius * sin(g.detuning * t / 2))^2 * (2 * g.nbar + 1) / 2 + 2 * g.heating * g.radius^2 * (t - sin(g.detuning * t) / g.detuning)
 
 "`(both0, odd, both1)`."
 function populations(g::Gate, t::Real)
@@ -40,8 +40,8 @@ fidelity(g::Gate, t::Real) = (b = blur(g, t); (3 + exp(-4b) + 4 * exp(-b) * sin(
 "`(detuning, time)` for a gate of so many loops."
 function design(coupling; loops::Integer = 1)
     @positive coupling loops
-    detuning = 2 * coupling * sqrt(loops)
-    return (detuning = detuning, time = 2π * loops / detuning)
+    detuning = 2 * coupling * sqrt(oftype(float(coupling), loops))
+    return (detuning = detuning, time = 2 * oftype(detuning, π) * loops / detuning)
 end
 
 end

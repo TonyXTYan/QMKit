@@ -74,9 +74,10 @@ probabilities(r::Register) = [probability(r, c) for c in 0:r.size-1]
 function convergents(reading::Integer, qubits::Integer, modulus::Integer)
     @within 1 <= qubits <= MOST_QUBITS
     moduli(1, modulus)
-    @within 0 <= reading <= 2^qubits - 1
+    size = 2^Int(qubits)
+    @within 0 <= reading <= size - 1
     found = Tuple{Int,Int}[]
-    (p0, q0), (p1, q1), (a, b) = (0, 1), (1, 0), (reading, 2^qubits)
+    (p0, q0), (p1, q1), (a, b) = (0, 1), (1, 0), (Int(reading), size)
     while b != 0
         n, rest = divrem(a, b)
         (p0, q0), (p1, q1), (a, b) = (p1, q1), (n * p1 + p0, n * q1 + q0), (b, rest)

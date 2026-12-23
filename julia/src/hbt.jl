@@ -20,6 +20,6 @@ function g2(distance, length; statistics = :bosons, blur = 0, axes::Integer = 1)
 end
 
 "How full the fullest state is on average."
-filling(density, length; axes::Integer = 1) = (@positive density length axes; density * (sqrt(2π) * length)^axes)
+filling(density, length; axes::Integer = 1) = (@positive density length axes; density * (sqrt(2 * oftype(float(length), π)) * length)^axes)
 
 end

@@ -14,7 +14,7 @@ function probabilities(a, b, visibility = 1)
 end
 
 "The local model in which each pair shares a random direction in the plane."
-local_correlation(a, b) = -1 + 2 * abs(rem(float(a - b), 2π, RoundNearest)) / π
+local_correlation(a, b) = (apart = float(a - b); -1 + 2 * abs(rem(apart, 2 * oftype(apart, π), RoundNearest)) / π)
 
 "`|E₁ − E₂ + E₃ + E₄|` for the settings `(a, b), (a, b′), (a′, b), (a′, b′)`."
 chsh(E) = length(E) == 4 ? abs(E[1] - E[2] + E[3] + E[4]) : invalid("chsh needs four correlations")

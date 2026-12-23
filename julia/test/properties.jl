@@ -1,7 +1,7 @@
 # What has to hold for any input: conservation, closed forms against simulations, and errors for bad input.
 
 import QMKit as qm
-import Random
+import ForwardDiff, Random
 
 const near = (a, b, atol) -> maximum(abs, a .- b) < atol
 "The product of two free packets, `(sigma0, x0, k0)` along each axis: a closed form at every time."
@@ -440,6 +440,7 @@ end
     @test sum(shares) ≈ 1 && qm.transfer(p, 0.17) ≈ qm.transfer(p, -0.17) && qm.envelope(p, 0) == 15 && qm.envelope(p, 9) == 0
     path = qm.trace(p, [-1, 0, p.end], 0.17)
     @test near(path.rows[3, :], shares, 1e-5) && near(sum(path.rows; dims = 2), 1, 1e-12)
+    @test abs2.(qm.amplitudes(p, 0, p.start + 1e-12).psi) ≈ (qm.amplitudes(p).orders .== -3)         # a moment is no step at all
     one_(step) = qm.transfer(b.pulse(; order = 1, rabi = 6, width = 0.4, step), 0.1)
     @test 11 < abs(one_(0.08) - one_(0.005)) / abs(one_(0.04) - one_(0.005)) < 24       # fourth order
     @test qm.transfer(b.pulse(order = 1, rabi = 300, width = 0.1), 150) < 1e-9          # far off resonance nothing happens
@@ -449,7 +450,7 @@ end
     @test abs2(psi[findfirst(==(-5), m)]) ≈ 0.029 atol = 1e-3
     @test abs2(psi[findfirst(==(5), m)]) ≈ 0.94 atol = 7e-3
     for bad in (() -> b.pulse(order = 0, rabi = 1, width = 1), () -> b.pulse(order = 1, rabi = -1, width = 1), () -> b.pulse(order = 1, rabi = 1, width = 1, shape = :round),
-                () -> qm.trace(p, [0, -1]), () -> b.effective_rabi(0, 1))
+                () -> qm.trace(p, [0, -1]), () -> qm.trace(p, [p.end + 2, p.end + 1]), () -> b.effective_rabi(0, 1))
         @test_throws ArgumentError bad()
     end
 end
@@ -461,9 +462,37 @@ end
     @test qm.psi(qm.Wells.harmonic(omega = 1.0f0), 2, 0.5f0) isa Float32
     d = qm.DirichletGrid(n = 99, x_min = 0, x_max = 1)
     @test qm.Solve1D.eigen(zeros(Float32, 99), d).energies ≈ qm.Solve1D.eigen(zeros(99), d).energies
+    @test qm.Lattice.optical(depth = 1.0f0) isa qm.Lattice.Optical{Float32}
     @test qm.Lattice.optical(depth = 1.0f0).gap ≈ qm.Lattice.optical(depth = 1).gap rtol = 1e-5
     for (basis, coeffs, kind) in ((big(1), [1, 1], BigFloat), (1, big.([1, 1]), BigFloat), (1.0f0, [1, 1im], Float64), (1.0f0, Float32[1, 1], Float32))
         s = qm.superpose(qm.Wells.infinite(L = basis), coeffs)          # the wider of the two
         @test s.mean_energy isa kind && isapprox(s.mean_energy, 5π^2 / 4; rtol = 1e-5) && qm.psi(s, 0.3f0, 0.1f0) isa Complex
+    end
+    # What single precision goes in with, it comes out with.
+    h, c, gate = qm.hydrogen(Z = 1.0f0), qm.Condensate.trap(atoms = 1f3, axial = 1.0f0, radial = 1.0f0, a = 0.01f0), qm.Ions.gate(coupling = 0.1f0, detuning = 0.4f0)
+    for value in (qm.position_matrix(h, (2, 1, 0), (1, 0, 0))[3], qm.r_matrix(h, 2, 1, 1, 0), c.eta, qm.chemical(c, 0.5f0), qm.Bell.local_correlation(0.1f0, 0.4f0),
+                  qm.Paths.mean_arrow(3, 0.2f0), qm.Hbt.filling(0.1f0, 1.0f0), qm.Ions.design(0.1f0).time, qm.fidelity(gate, 3.0f0), qm.amplitude(qm.Zeno.decay(rate = 0.3f0, width = 1.0f0), 2.0f0))
+        @test real(typeof(value)) == Float32
+    end
+    # The wider of two kinds of number wins, on whichever side it comes in.
+    s = qm.Scatter.piecewise(edges = [0, 0.5], V = [0, 6, 0])
+    @test qm.solve(s, big(4.5)).T isa BigFloat
+    @test qm.polar(qm.hydrogen(), 2, 1, big(1) / 3) ≈ -sqrt(15 / (8 * big(π))) * sqrt(big(8) / 9) / 3 rtol = 1e-70
+    g = qm.PeriodicGrid(n = 32, length = 10)
+    @test eltype(qm.PhaseSpace.wigner(big.(exp.(-g.x .^ 2)), g, [0.0, 1.0])) == BigFloat
+    for (f, at) in ((E -> qm.solve(s, E).T, 4.5), (u -> qm.polar(qm.hydrogen(), 3, 1, u), 0.3), (x -> abs2(qm.psi(qm.hydrogen(), (3, 2, 1), x, 0.2, 0.3)), 1.1), (x -> qm.psi(qm.Wells.harmonic(omega = 1), 40, x), 3.0))
+        @test ForwardDiff.derivative(f, at) ≈ (f(at + 1e-5) - f(at - 1e-5)) / 2e-5 rtol = 1e-6
+    end
+end
+
+@testset "far ends and wrong shapes" begin
+    @test qm.amplitude(qm.Zeno.decay(rate = 1e-12, width = 1), 1e12) ≈ exp(-0.5) rtol = 1e-11                    # a decay that lasts, without lost digits
+    narrow, wide = qm.Zeno.decay(rate = 0.6, width = 1), qm.Zeno.decay(rate = big(6) / 10, width = 1)
+    @test all(t -> isapprox(qm.amplitude(narrow, t), qm.amplitude(wide, t); rtol = 1e-13), (0, 1e-6, 0.01, 1, 2, 5, 30))
+    @test qm.Shor.convergents(3, Int8(20), 15) == qm.Shor.convergents(3, 20, 15)
+    h, pair = qm.hydrogen(), qm.Ghost.entangled(delta = 1, spread = 1)
+    for bad in (() -> qm.psi(qm.Wells.infinite(L = 1), 0, -1.0), () -> qm.r_matrix(h, 0, 0, 0, 0), () -> qm.psi(h, (2, 1), 0.1, 0.2, 0.3), () -> qm.position_matrix(h, (2, 1), (1, 0, 0)),
+                () -> qm.joint(pair, :position, (0, 0, 1), (0, 0)), () -> qm.Qubit.rotate((0, 0, 1, 0); omega = 1, delta = 0, phase = 0, t = 1))
+        @test_throws ArgumentError bad()
     end
 end

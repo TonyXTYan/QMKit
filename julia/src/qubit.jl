@@ -13,6 +13,7 @@ end
 
 "The arrow `v` after a time `t` in a drive of strength `omega`, `delta` off resonance: an exact turn about `(Ω cos φ, Ω sin φ, Δ)`."
 function rotate(v; omega, delta, phase, t)
+    length(v) == 3 || invalid("an arrow is (x, y, z), got $v")
     x, y, z = float.(Tuple(v))
     w = hypot(omega, delta)
     w == 0 && return (x, y, z)

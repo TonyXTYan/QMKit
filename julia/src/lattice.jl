@@ -31,7 +31,7 @@ end
 potential(l::Optical, x::Real) = l.depth * sin(oftype(l.d, π) * x / l.d)^2
 
 "The wavenumber `k` brought back to `−π/d ≤ k < π/d`."
-fold(l::Optical, k) = (G = 2 * oftype(l.d, π) / l.d; k - G * floor(k / G + 1 / 2))
+fold(l::Optical, k) = (G = 2 * oftype(l.d, π) / l.d; k - G * floor((2k / G + 1) / 2))
 
 "The lowest `count` levels at one crystal momentum: the wavenumbers of the plane waves, the energies, and the amplitudes in columns."
 function bands(l::Optical, k, count)

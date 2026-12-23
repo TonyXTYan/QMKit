@@ -20,7 +20,7 @@ function k(w::Infinite, n::Integer)
     return n * oftype(w.L, π) / w.L
 end
 energy(w::Infinite, n::Integer) = (w.hbar * k(w, n))^2 / (2 * w.m)
-psi(w::Infinite, n::Integer, x::Real) = 0 < x < w.L ? sqrt(2 / w.L) * sin(k(w, n) * x) : zero(w.L * x)
+psi(w::Infinite, n::Integer, x::Real) = (q = k(w, n); 0 < x < w.L ? sqrt(2 / w.L) * sin(q * x) : zero(q * x))
 mean_x(w::Infinite, n::Integer) = (@positive n; w.L / 2)
 sigma_p(w::Infinite, n::Integer) = w.hbar * k(w, n)
 
