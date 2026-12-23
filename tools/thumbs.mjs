@@ -1,11 +1,12 @@
-// Records the moving thumbnails of the demos' grid: demos/thumbs/<name>.webp, and <name>.still.webp for readers who want less motion.
+// Records the moving thumbnails of the demos' grid: demos/thumbs/<name>.mp4, and <name>.webp, a still of it that shows until it plays.
 // They are recorded ahead so that the grid runs no simulation at all. Run it for a new demo, or when a demo's look changes, and commit
 // what it writes:
 //
 //     npm install --prefix /tmp/thumbs @resvg/resvg-js @expo-google-fonts/inter @expo-google-fonts/stix-two-text
 //     node tools/thumbs.mjs --with /tmp/thumbs hydrogen bell      or --missing for those that have none
 //
-// It also needs ffmpeg with libwebp. Neither is needed for anything else here: a demo without a thumbnail gets a still in the grid.
+// It also needs ffmpeg with libx264 and libwebp. A flat picture takes half a minute and one in 3D ten, so let a
+// few run at once. Neither is needed for anything else here: a demo without a thumbnail gets a still in the grid.
 //
 // A demo can say what its thumbnail shows, as `thumb`, all of it optional:
 //   from, to       times in the demo's own unit, or (params, end) => time. From 0 to twice its still if left out
@@ -16,9 +17,8 @@
 //   width          how many points wide it is laid out, 400 if left out. More makes words and lines smaller
 
 import { spawn } from "node:child_process";
-import { existsSync, globSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, globSync, mkdirSync, statSync } from "node:fs";
 import { createRequire } from "node:module";
-import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { demos, find } from "../demos/all.js";
@@ -27,8 +27,8 @@ import { draw } from "../demos/kit/pictures.js";
 import { Run } from "../demos/kit/run.js";
 import { stillTime } from "../demos/kit/still.js";
 
-const FPS = 10;
-const [WIDTH, HEIGHT] = [512, 320]; // pixels
+const FPS = 60;
+const [WIDTH, HEIGHT] = [1024, 640]; // pixels: two for each point of a card, as on most screens now
 const out = join(dirname(fileURLToPath(import.meta.url)), "../demos/thumbs");
 
 const args = process.argv.slice(2);
@@ -41,50 +41,23 @@ const font = {
   fontFiles: globSync(join(packages, "@expo-google-fonts/*/400Regular*/*.ttf")),
 };
 
-/** The pictures, pixels all, as WebP files of one picture each. */
-async function encode(frames, quality) {
-  const folder = mkdtempSync(join(tmpdir(), "qmkit-thumb-"));
-  try {
-    await new Promise((done, fail) => {
-      const it = spawn("ffmpeg", ["-v", "error", "-f", "rawvideo", "-pix_fmt", "rgba", "-s", `${WIDTH}x${HEIGHT}`, "-i", "-", "-pix_fmt", "yuv420p",
-        "-c:v", "libwebp", "-quality", String(quality), "-compression_level", "6", "-f", "image2", join(folder, "%05d.webp")], { stdio: ["pipe", "inherit", "inherit"] });
-      it.on("error", fail);
-      it.on("close", (code) => (code ? fail(new Error(`ffmpeg stopped with ${code}`)) : done()));
-      it.stdin.end(Buffer.concat(frames));
-    });
-    return readdirSync(folder).sort().map((file) => readFileSync(join(folder, file)));
-  } finally {
-    rmSync(folder, { recursive: true });
-  }
-}
-const u24 = (v) => Buffer.from([v & 255, (v >> 8) & 255, v >> 16]);
-const chunk = (name, ...parts) => {
-  const data = Buffer.concat(parts);
-  const size = Buffer.alloc(4);
-  size.writeUInt32LE(data.length);
-  return Buffer.concat([Buffer.from(name), size, data, Buffer.alloc(data.length % 2)]);
-};
-/**
- * One moving WebP that loops, with every picture whole. Encoders of moving WebP leave out what has changed little since the picture
- * before, and a phase that turns slowly then breaks into blocks.
- */
-function moving(pictures) {
-  const size = [u24(WIDTH - 1), u24(HEIGHT - 1)];
-  const shown = [];
-  for (const it of pictures) {
-    if (shown.at(-1)?.it.equals(it)) shown.at(-1).n++;
-    else shown.push({ it, n: 1 });
-  }
-  let at = 0;
-  let ms = 0;
-  const parts = shown.map(({ it, n }) => {
-    if (it.toString("latin1", 12, 16) !== "VP8 ") throw new Error("a picture that is not plain lossy WebP");
-    const lasts = Math.round((1000 * (at += n)) / FPS) - ms;
-    ms += lasts;
-    return chunk("ANMF", u24(0), u24(0), ...size, u24(lasts), Buffer.from([2]), it.subarray(12)); // 2: paint over what is there
+/** Something to hand pictures to, one after the other, that ffmpeg turns into a file. */
+function encoder(file, ...options) {
+  const it = spawn("ffmpeg", ["-y", "-v", "error", "-f", "rawvideo", "-pix_fmt", "rgba", "-s", `${WIDTH}x${HEIGHT}`, "-r", String(FPS), "-i", "-", ...options, file],
+    { stdio: ["pipe", "inherit", "inherit"] });
+  const closed = new Promise((done, fail) => {
+    it.on("error", fail);
+    it.on("close", (code) => (code ? fail(new Error(`ffmpeg stopped with ${code}`)) : done()));
   });
-  return chunk("RIFF", Buffer.from("WEBP"), chunk("VP8X", Buffer.from([2, 0, 0, 0]), ...size), chunk("ANIM", Buffer.from([0, 0, 0, 255, 0, 0])), ...parts);
+  return {
+    add: (picture) => new Promise((done) => (it.stdin.write(picture) ? done() : it.stdin.once("drain", done))),
+    end: () => (it.stdin.end(), closed),
+  };
 }
+// H.264, which every browser plays, with few reference pictures, as the decoders of phones like it. The colours are marked as sRGB, so that they are those of the still.
+const MOVING = ["-vf", "scale=out_color_matrix=bt709:out_range=tv,format=yuv420p", "-c:v", "libx264", "-preset", "slower", "-crf", "21", "-refs", "4",
+  "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "iec61966-2-1", "-color_range", "tv", "-movflags", "+faststart"];
+const STILL = ["-frames:v", "1", "-pix_fmt", "yuv420p", "-c:v", "libwebp", "-quality", "80", "-compression_level", "6"];
 const mix = (a, b, s) => Buffer.from(a.map((v, i) => Math.round(v + (b[i] - v) * s)));
 
 async function record(demo) {
@@ -99,25 +72,31 @@ async function record(demo) {
     const svg = draw(demo, run, { width, height: (width * HEIGHT) / WIDTH, theme: themes.dark });
     return Buffer.from(new Resvg(svg, { fitTo: { mode: "width", value: WIDTH }, font }).render().pixels);
   };
-  const frames = [];
   const faded = Math.round(fade * FPS);
+  const nearest = log ? Math.log(best / start) / Math.log(end / start) : (best - start) / (end - start);
+  const typical = Math.round(Math.min(Math.max(nearest, 0), 1) * (n - 1));
+  mkdirSync(out, { recursive: true });
+  const film = encoder(join(out, `${demo.name}.mp4`), ...MOVING);
+  let [first, last] = [];
   // Where the end turns into the beginning it needs a few frames more than it shows. Where it is the beginning, one fewer.
   for (let i = 0; i < n; i++) {
     run.seek(time(fade ? i / (n - 1) : i / n));
-    frames.push(picture());
+    last = picture();
+    first ??= last;
+    await film.add(last);
+    if (i === typical) {
+      const still = encoder(join(out, `${demo.name}.webp`), ...STILL);
+      await still.add(last);
+      await still.end();
+    }
   }
-  for (let i = 0; i < Math.round(hold * FPS); i++) frames.push(frames[n - 1]);
-  for (let i = 1; i <= faded; i++) frames.push(mix(frames[n - 1], frames[0], i / (faded + 1)));
-  mkdirSync(out, { recursive: true });
-  const nearest = log ? Math.log(best / start) / Math.log(end / start) : (best - start) / (end - start);
-  const still = frames[Math.round(Math.min(Math.max(nearest, 0), 1) * (n - 1))];
-  const file = moving(await encode(frames, 45));
-  writeFileSync(join(out, `${demo.name}.webp`), file);
-  writeFileSync(join(out, `${demo.name}.still.webp`), (await encode([still], 75))[0]);
-  console.log(`${demo.name}: ${frames.length} pictures, ${Math.round(file.length / 1024)} KB`);
+  for (let i = 0; i < Math.round(hold * FPS); i++) await film.add(last);
+  for (let i = 1; i <= faded; i++) await film.add(mix(last, first, i / (faded + 1)));
+  await film.end();
+  console.log(`${demo.name}: ${Math.round(statSync(join(out, `${demo.name}.mp4`)).size / 1024)} KB`);
 }
 
-const wanted = args.includes("--missing") ? demos.filter((d) => !existsSync(join(out, `${d.name}.webp`))) : args.map((name) => {
+const wanted = args.includes("--missing") ? demos.filter((d) => !existsSync(join(out, `${d.name}.mp4`))) : args.map((name) => {
   const demo = find(name);
   if (!demo) throw new RangeError(`no demo called "${name}"`);
   return demo;

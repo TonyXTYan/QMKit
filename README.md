@@ -3,7 +3,7 @@
 Quantum mechanics for teaching and simulation: grids and transforms, wavepacket evolution in one and two dimensions, the textbook
 systems in closed form, and a gallery of demos that solve it all live in the browser.
 
-**[See the demos](https://tonyxtyan.github.io/QMKit/demo/)**: thirty of them, from tunnelling and the hydrogen atom to Bell tests,
+**[See the demos](https://tonyxtyan.github.io/QMKit/)**: thirty of them, from tunnelling and the hydrogen atom to Bell tests,
 Shor's algorithm and quantum mini golf.
 
 **[Read the documentation](https://tonyxtyan.github.io/QMKit/docs/)**: how to install and use it, how the methods work, the physics each module computes,
@@ -64,7 +64,8 @@ qm.scatter.barrier({ V0: 6, a: 0.5 }).T(4.5);     // 0.4393
 
 ## Demos
 
-The site is a grid with a moving thumbnail for every demo, and a page of its own for each. To build it and look at it (Node 18 or later):
+The front page of the site is a grid with a moving thumbnail for every demo, and each has a page of its own. The grid has a part for each `kind`: educational,
+games and sandboxes, and utilities. To build it and look at it (Node 18 or later):
 
 ```sh
 tools/build_site.sh /tmp/site && python3 -m http.server -d /tmp/site
