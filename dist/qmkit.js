@@ -31,7 +31,7 @@ const m_js_qmkit_js = (() => {
 // QMKit, Python track's browser half: the 1D teaching toolkit, 2D evolution and the demo gallery's
 // physics (phase space, hydrogen, a driven qubit, a Bell test, a quantum eraser, ghost imaging, paths, two-photon interference,
 // quantum reference frames, a tilted lattice, Grover's search, Shor's algorithm, a trapped-ion gate, the quantum Zeno effect, bunched atoms,
-// large spins, a condensate and teleportation) as one zero-dependency ES module.
+// large spins, a condensate, teleportation, Bragg pulses) as one zero-dependency ES module.
 //
 // The API is specified in spec/api.md and the conventions in spec/conventions.md. Names are the Python names in
 // camelCase; module functions and constructors take one options object, methods take positional arguments.
@@ -2615,8 +2615,139 @@ const teleport = Object.freeze({
   },
 });
 
+// --- Bragg pulses ------------------------------------------------------------------------------------------------------------------
+// ω_r = ħk²/2M is the unit of rate, 1/ω_r of time and ħk of momentum. The lattice stands still and cos(2kz) couples m to m ± 2.
+const BRAGG_CUT = 5; // a Gaussian pulse is followed this many widths to either side
+// Six stages of fourth order (Blanes and Moan 2002): shares of a step for the free phases and, between them, for the light.
+const FREE = [0.0792036964311957, 0.353172906049774, -0.0420650803577195];
+const LIGHT = [0.209515106613362, -0.143851773179818];
+FREE.push(1 - 2 * (FREE[0] + FREE[1] + FREE[2]), FREE[2], FREE[1], FREE[0]);
+LIGHT.push(0.5 - LIGHT[0] - LIGHT[1], 0.5 - LIGHT[0] - LIGHT[1], LIGHT[1], LIGHT[0]);
+class BraggPulse {
+  constructor({ order, rabi, width, shape = "gaussian", step = 0.05 }) {
+    positiveInt({ order });
+    positive({ width, step });
+    if (!(rabi >= 0)) throw new RangeError(`rabi must not be negative, got ${rabi}`);
+    const shapes = {
+      gaussian: [BRAGG_CUT * width, SQRT_2PI * width, width / 3, (t) => Math.exp((-t * t) / (2 * width * width))],
+      sine: [width / 2, width / 2, width / 12, (t) => Math.cos((PI * t) / width) ** 2],
+      square: [width / 2, width, Infinity, () => 1],
+    };
+    if (!Object.hasOwn(shapes, shape)) throw new RangeError(`shape must be one of ${Object.keys(shapes).join(", ")}, got ${shape}`);
+    const [half, area, smooth, rise] = shapes[shape];
+    Object.assign(this, { order, rabi, width, shape, step, smooth, start: -half, end: half, area: rabi * area, rise });
+  }
+  envelope(t) {
+    return mapX(t, (v) => (Math.abs(v) <= this.end ? this.rabi * this.rise(v) : 0));
+  }
+  /** What a run at one offset needs: the states m, enough of them that none of the edge is ever reached, and their free energies. */
+  #basis(offset) {
+    const { order, rabi, step, smooth } = this;
+    const reach = Math.sqrt(rabi + order * order) + Math.abs(offset); // about the largest momentum that the light gives
+    const more = 4 + Math.ceil(Math.max(reach - order, 0) / 2);
+    const n = order + 1 + 2 * more;
+    const m = Float64Array.from({ length: n }, (_, i) => 2 * (i - more) - order);
+    const re = new Float64Array(n);
+    re[more] = 1; // every atom starts in −order
+    // Shorter steps for strong light, for neighbours far apart in energy, whose phase must not come round within one, and for short pulses.
+    const most = Math.min(step, Math.min(40 * step, 8) / rabi, Math.min(40 * step, 4) / (4 * (reach + 1)), smooth);
+    return { n, m, most, energy: m.map((v) => (v + offset) ** 2), re, im: new Float64Array(n), into: more + order };
+  }
+  /** Carries the amplitudes in `b` from t0 to t1, in equal steps no longer than `b.most`. */
+  #carry(b, t0, t1) {
+    if (!(t1 > t0)) return;
+    const { n, energy, most, re, im } = b;
+    const steps = Math.ceil((t1 - t0) / most - 1e-9);
+    const dt = (t1 - t0) / steps;
+    const turn = FREE.map((a) => energy.map((e) => Math.cos(a * dt * e)));
+    const lean = FREE.map((a) => energy.map((e) => -Math.sin(a * dt * e)));
+    const u = new Float64Array(n + 2); // a term of the series, with a zero at either end
+    const v = new Float64Array(n + 2);
+    for (let k = 0; k < steps; k++) {
+      let t = t0 + k * dt;
+      for (let s = 0; s < 7; s++) {
+        const c = turn[s];
+        const d = lean[s];
+        for (let i = 0; i < n; i++) {
+          const x = re[i];
+          re[i] = x * c[i] - im[i] * d[i];
+          im[i] = x * d[i] + im[i] * c[i];
+        }
+        if (s === 6) break;
+        t += FREE[s] * dt;
+        // e^{−iθX} with X the step to either neighbour, halved, which is never longer than 1: its power series, to the last digit.
+        const angle = this.rabi * this.rise(t) * LIGHT[s] * dt;
+        for (let i = 0; i < n; i++) {
+          u[i + 1] = re[i];
+          v[i + 1] = im[i];
+        }
+        let size = 1;
+        for (let j = 1; ; j++) {
+          size *= Math.abs(angle) / j;
+          if (size < 1e-16) break;
+          const f = angle / (2 * j);
+          let x = 0; // the neighbour below, as it was
+          let y = 0;
+          for (let i = 1; i <= n; i++) {
+            const p = u[i];
+            const q = v[i];
+            const a = f * (y + v[i + 1]);
+            const b = -f * (x + u[i + 1]);
+            u[i] = a;
+            v[i] = b;
+            re[i - 1] += a;
+            im[i - 1] += b;
+            x = p;
+            y = q;
+          }
+        }
+      }
+    }
+  }
+  amplitudes(offset = 0, t = this.end) {
+    const b = this.#basis(offset);
+    this.#carry(b, this.start, Math.min(t, this.end));
+    return { orders: b.m, re: b.re, im: b.im };
+  }
+  transfer(offset = 0) {
+    return mapX(offset, (q) => {
+      const b = this.#basis(q);
+      this.#carry(b, this.start, this.end);
+      return b.re[b.into] ** 2 + b.im[b.into] ** 2;
+    });
+  }
+  trace(times, offset = 0) {
+    const b = this.#basis(offset);
+    let at = this.start;
+    const rows = Array.from(times, (t) => {
+      const to = Math.min(Math.max(t, this.start), this.end);
+      if (to < at) throw new RangeError("times must not go back");
+      this.#carry(b, at, to);
+      at = to;
+      return b.re.map((v, i) => v * v + b.im[i] ** 2);
+    });
+    return { orders: b.m, rows };
+  }
+}
+const bragg = Object.freeze({
+  pulse: (opts) => new BraggPulse(opts),
+  effectiveRabi({ order, rabi }) {
+    positiveInt({ order });
+    let f = 1;
+    for (let j = 1; j < order; j++) f *= rabi / (8 * j * j);
+    return rabi * f;
+  },
+  twoLevel({ order, rabi, time, offset = 0 }) {
+    const w = bragg.effectiveRabi({ order, rabi });
+    return mapX(offset, (q) => {
+      const all = w * w + (4 * order * q) ** 2;
+      return all === 0 ? 0 : ((w * w) / all) * Math.sin((Math.sqrt(all) * time) / 2) ** 2;
+    });
+  },
+});
+
 const version = "0.1.0";
-return { fft, units, Grid, Grid2D, wells, scatter, packets, fourier, superpose, solve1d, evolve1d, evolve2d, phaseSpace, hydrogen, qubit, bell, eraser, ghost, paths, hom, frames, lattice, grover, shor, ions, zeno, hbt, spin, condensate, teleport, version };
+return { fft, units, Grid, Grid2D, wells, scatter, packets, fourier, superpose, solve1d, evolve1d, evolve2d, phaseSpace, hydrogen, qubit, bell, eraser, ghost, paths, hom, frames, lattice, grover, shor, ions, zeno, hbt, spin, condensate, teleport, bragg, version };
 })();
 
 return { ...m_js_qmkit_js };

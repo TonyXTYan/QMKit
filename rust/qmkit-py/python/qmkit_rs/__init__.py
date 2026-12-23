@@ -12,7 +12,7 @@ import numpy as np
 from . import _qmkit_rs
 
 __version__ = _qmkit_rs.__version__
-__all__ = ["Grid", "Grid2D", "Hydrogen", "Superposition", "bell", "condensate", "eraser", "evolve1d", "evolve2d", "fourier", "frames", "ghost",
+__all__ = ["Grid", "Grid2D", "Hydrogen", "Superposition", "bell", "bragg", "condensate", "eraser", "evolve1d", "evolve2d", "fourier", "frames", "ghost",
            "grover", "hbt", "hom", "hydrogen", "ions", "lattice", "packets", "paths", "phase_space", "qubit", "scatter", "shor", "solve1d",
            "spin", "superpose", "teleport", "units", "wells", "zeno"]
 
@@ -22,7 +22,7 @@ _OP = dict(grid_axes=1, to_k=2, from_k=3, norm=4, normalize=5, overlap=6, moment
            split_step_2d=90, mask_2d=91, norm_2d=92, overlap_2d=93, marginals_2d=94, moments_2d=95, product_2d=96, flux_tube=97,
            wigner=100, cat=101, hydrogen=110, qubit=120, bell=130, eraser=140, ghost=150,
            paths=160, hom=170, frames=180, lattice=190, zeno=200,
-           grover=300, shor=310, ions=320, hbt=330, spin=340, condensate=350, teleport=360)
+           grover=300, shor=310, ions=320, hbt=330, spin=340, condensate=350, teleport=360, bragg=370)
 
 
 def _flat(parts, out):
@@ -1286,3 +1286,53 @@ class _Teleport:
 
 
 teleport = _Teleport()
+
+
+# --- Bragg pulses ------------------------------------------------------------------------------------------------------
+_SHAPES = ("gaussian", "sine", "square")
+
+
+def _orders(n):
+    return 2 * np.arange(n) - n + 1
+
+
+class Pulse:
+    def __init__(self, order, rabi, width, shape="gaussian", step=0.05):
+        if shape not in _SHAPES:
+            raise ValueError(f"shape must be one of {', '.join(_SHAPES)}, got {shape!r}")
+        self.order, self.rabi, self.width, self.shape, self.step = order, float(rabi), float(width), shape, float(step)
+        self._p = [order, rabi, width, _SHAPES.index(shape), step]
+        self.start, self.end, self.area = (float(v) for v in _call("bragg", 2, self._p))
+
+    def envelope(self, t):
+        v = _call("bragg", 3, self._p, t)
+        return float(v[0]) if np.ndim(t) == 0 else v.reshape(np.shape(t))
+
+    def amplitudes(self, offset=0.0, t=None):
+        psi = _halves(_call("bragg", 4, self._p, offset, self.end if t is None else t))
+        return {"orders": _orders(psi.size), "psi": psi}
+
+    def transfer(self, offset=0.0):
+        v = _call("bragg", 5, self._p, offset)
+        return float(v[0]) if np.ndim(offset) == 0 else v
+
+    def trace(self, times, offset=0.0):
+        n = self.amplitudes(offset, self.start)["orders"].size
+        return {"orders": _orders(n), "rows": _call("bragg", 6, self._p, offset, times).reshape(-1, n)}
+
+
+class _Bragg:
+    Pulse = Pulse
+    pulse = Pulse
+
+    @staticmethod
+    def effective_rabi(order, rabi):
+        return _one("bragg", 0, order, rabi)
+
+    @staticmethod
+    def two_level(order, rabi, time, offset=0.0):
+        v = _call("bragg", 1, order, rabi, time, offset)
+        return float(v[0]) if np.ndim(offset) == 0 else v
+
+
+bragg = _Bragg()

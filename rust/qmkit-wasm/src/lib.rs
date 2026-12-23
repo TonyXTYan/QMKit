@@ -20,6 +20,7 @@
 
 use std::cell::RefCell;
 
+use qmkit_core::bragg::{self, Pulse, Shape};
 use qmkit_core::condensate::{self, Trap};
 use qmkit_core::evolve1d::{absorbing_mask, SplitStep};
 use qmkit_core::evolve2d;
@@ -158,6 +159,7 @@ pub fn dispatch(op: u32, input: &[f64]) -> Option<Result<Vec<f64>>> {
         340 => spin_op,
         350 => condensate_op,
         360 => teleport_op,
+        370 => bragg_op,
         _ => return None,
     };
     Some(f(&mut a))
@@ -1125,4 +1127,40 @@ fn teleport_op(a: &mut Args) -> Result<Vec<f64>> {
         0 => teleport::arrows(v, a.f()?)?.concat(),
         _ => teleport::fix(v, a.whole("answer")?)?.to_vec(),
     })
+}
+
+/// what, then: 0 order, rabi → effective_rabi; 1 order, rabi, time, offsets… → two_level at each. Or order, rabi, width, shape (0
+/// gaussian, 1 sine, 2 square), step and: 2 → start, end, area; 3 t… → envelope at each; 4 offset, t → every amplitude's re, then im,
+/// from order −(n − 1) up in steps of 2; 5 offsets… → transfer at each; 6 offset, times… → the shares of all orders at each time.
+fn bragg_op(a: &mut Args) -> Result<Vec<f64>> {
+    let what = a.whole("what")?;
+    let order = a.whole("order")?;
+    let rabi = a.f()?;
+    if what == 0 {
+        return Ok(vec![bragg::effective_rabi(order, rabi)?]);
+    }
+    if what == 1 {
+        let time = a.f()?;
+        bragg::effective_rabi(order, rabi)?; // checks the numbers even with no offsets
+        let at = |&q: &f64| bragg::two_level(order, rabi, time, q);
+        return a.rest().iter().map(at).collect();
+    }
+    let width = a.f()?;
+    let shape = match a.whole("shape")? {
+        0 => Shape::Gaussian,
+        1 => Shape::Sine,
+        2 => Shape::Square,
+        _ => return bad("unknown shape"),
+    };
+    let p = Pulse::new(order, rabi, width, shape, a.f()?)?;
+    match what {
+        2 => Ok(vec![p.start, p.end, p.area]),
+        3 => Ok(a.rest().iter().map(|&t| p.envelope(t)).collect()),
+        4 => Ok(split(&p.amplitudes(a.f()?, a.f()?)?.1)),
+        5 => a.rest().iter().map(|&q| p.transfer(q)).collect(),
+        _ => {
+            let offset = a.f()?;
+            Ok(p.trace(a.rest(), offset)?.1.concat())
+        }
+    }
 }
