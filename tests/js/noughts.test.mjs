@@ -402,3 +402,27 @@ test("a press on two squares, or a drag, makes a mark, a press on a board settle
   assert.deepEqual(marks(), []);
   view.destroy();
 });
+test("a first square is forgotten when the computer's opening is taken back and it opens again", async () => {
+  const view = mount($("a"), "noughts", { seed: 1, buttons: true, params: { side: "noughts", level: "easy" }, play: false });
+  await shown();
+  const tap = async (s) => {
+    for (const type of ["pointerdown", "pointerup"]) view.main.canvas.fire(type, spot(middle(s)));
+    await view.settled();
+  };
+  const opened = async () => {
+    for (let i = 0; i < 60 && view.shown.frame.next !== "hand"; i++) await pass(1);
+    assert.deepEqual([view.shown.frame.marks.length, view.shown.frame.next], [1, "hand"]);
+  };
+  button("New game").click();
+  await opened();
+  await tap(0);
+  button("Take back").click();
+  await view.settled();
+  assert.equal(view.shown.frame.marks.length, 0);
+  await opened();
+  await tap(4);
+  assert.equal(view.shown.frame.marks.length, 1, "only the first half of a new mark");
+  await tap(8);
+  assert.deepEqual(view.shown.frame.marks[1], [4, 8]);
+  view.destroy();
+});

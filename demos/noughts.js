@@ -22,7 +22,7 @@ export const SHOW = [[3, 5], [3, 8], [5, 6], [0, 2], [5, 8], 1, [1, 2], [0, 7], 
 export class Noughts {
   t = 0;
   constructor(params, { random }) {
-    Object.assign(this, { random, params, show: true, games: 0 });
+    Object.assign(this, { random, params, show: true, round: 0 }); // `round` goes up with each new game and each step back
     this.#clear();
     this.#open();
   }
@@ -100,7 +100,7 @@ export class Noughts {
   /** Clears the board for a game that somebody plays. */
   begin() {
     this.show = false;
-    this.games++;
+    this.round++;
     this.#open();
   }
   mark(a, b) {
@@ -117,6 +117,7 @@ export class Noughts {
   back() {
     if (this.show || !this.past.length) return;
     if (this.over) this.#count(-1);
+    this.round++;
     do this.#take(this.past.pop()); while (this.past.length && this.next !== "hand");
   }
   advance(by) {
@@ -139,13 +140,13 @@ export class Noughts {
     return true;
   }
   frame() {
-    const { position: { marks, loop }, past, fell, since, show, over, next, points, games } = this;
+    const { position: { marks, loop }, past, fell, since, show, over, next, points, round } = this;
     const { lines, points: won } = this.score;
     const flat = Uint8Array.from(this.boards.flat());
     return {
       marks, loop, ways: loop && outcomes(this.position).map((it) => it.marks), boards: flat, count: this.boards.length, odds: this.odds,
-      kept: kept(marks), lines, won, over, next, turn: mover(marks.length), show, games, since, fell, points,
-      at: moment(games, past.length), back: !show && past.length > 0, spare: [flat],
+      kept: kept(marks), lines, won, over, next, turn: mover(marks.length), show, round, since, fell, points,
+      at: moment(round, past.length), back: !show && past.length > 0, spare: [flat],
     };
   }
 }
@@ -249,7 +250,7 @@ const same = (p, q) => p && q && p.square === q.square && p.way === q.way;
 const playing = ({ next, loop }) => next === "hand" && !loop;
 
 /** Names a turn. A first square that a hand has pressed belongs to one, and is forgotten when a new game or a step back ends it. */
-const moment = (games, done) => `${games} ${done}`;
+const moment = (round, done) => `${round} ${done}`;
 const held = ({ first }, frame) => (first && first.at === frame.at && free(frame).includes(first.square) ? first.square : null);
 
 /** What a press on `it` does. */
@@ -259,7 +260,7 @@ function press(it, { frame, params, keep }, view) {
     if (!show && since < 1) return; // the press that ended the game may have been one of two
     view.act("begin");
     const starts = it?.square !== undefined && (params.rival === "friend" || params.side === "crosses");
-    keep.first = starts ? { square: it.square, at: moment(frame.games + 1, 0) } : null;
+    keep.first = starts ? { square: it.square, at: moment(frame.round + 1, 0) } : null;
   } else if (loop) {
     if (it?.way !== undefined && next === "hand") view.act("settle", it.way);
   } else if (next === "hand" && it?.square !== undefined) {
