@@ -139,8 +139,9 @@ Sharing a place is enough for that, and needs no entanglement. The difference sh
 ```python
 entangled = qm.ghost.entangled(delta=0.1, spread=1)
 classical = qm.ghost.classical(delta=0.1, spread=1)
-entangled.joint("position", (0, 0), (0.05, 0)) - classical.joint("position", (0, 0), (0.05, 0))   # 0.0000
-entangled.product, classical.product                      # (0.05, 1.0)
+entangled.joint("position", (0, 0), (0.05, 0))             # 2.2347
+classical.joint("position", (0, 0), (0.05, 0))             # 2.2347
+entangled.product, classical.product                       # (0.05, 1.0)
 ```
 
 The joint density in the position plane is the same for the two sources, so there the pictures are the same. In the momentum plane the classical pairs make none, and the entangled ones still do. `ghost.thermal` is the third source, chaotic light, whose pictures stand on a high background.
