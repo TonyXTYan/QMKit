@@ -96,6 +96,7 @@ async function look(gpu) {
     say("card", "not known");
     say("most", "any, in JavaScript");
     say("uses", "in JavaScript");
+    $("compared").hidden = true;
     return { device, name: `none: WebGPU ${why}`, soft: false };
   }
   const { vendor, architecture, description, isFallbackAdapter } = device.adapterInfo ?? {};
