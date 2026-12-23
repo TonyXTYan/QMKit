@@ -1,6 +1,8 @@
 # What the graphics card is worth
 
-A page that times [`js/qmkit-webgpu.js`](../../js/qmkit-webgpu.js) against `js/qmkit.js` on your own machine, and compares the results of two demos. Serve the repository with `python3 -m http.server` at its root and open `http://localhost:8000/tools/webgpu/`. It is not on the site.
+The page [GPU check](https://tonyxtyan.github.io/QMKit/demo/gpu/) times [`js/qmkit-webgpu.js`](../../js/qmkit-webgpu.js) against `js/qmkit.js` on your own machine, and compares the results of two demos. Without the site: serve the repository with `python3 -m http.server` at its root and open `http://localhost:8000/demos/gpu/`.
+
+Its card in the grid shows a double slit on 1024 × 1024 points, over 48 × 60 units, at k = 9 and dt = 0.0025, taken with the same stepper and drawn from above.
 
 ## Speed
 

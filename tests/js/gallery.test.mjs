@@ -6,7 +6,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -14,11 +14,13 @@ import vm from "node:vm";
 import { $, all, clock, frames, observers, parse, run, settle } from "./page.mjs";
 import { demos, find } from "../../demos/all.js";
 import { KINDS, choice, define } from "../../demos/kit/define.js";
-import { forward, grid, lineOf, LINKS, page, parts, recorded } from "../../tools/pages.mjs";
+import { forward, grid, lineOf, LINKS, page, PAGES, parts, recorded } from "../../tools/pages.mjs";
+import { fresh } from "../../tools/fresh.mjs";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
 
 const NAMES = Object.keys(KINDS).flatMap((kind) => demos.filter((demo) => demo.kind === kind)).map((demo) => demo.name); // as on the site
+const CARDS = Object.keys(KINDS).flatMap((kind) => [...demos, ...PAGES].filter((it) => it.kind === kind)).map((it) => it.name); // with the pages that are not demos
 const views = new Map(); // the one that is open
 /** Goes to a demo's page, as following a link does: everything of the page before is gone. */
 const open = (name) => {
@@ -379,9 +381,9 @@ test("the scene from above fits its canvas and keeps its proportions, either way
 // --- the grid, the build and the old addresses ----------------------------------------------------------------------------------
 test("the grid has every demo once, in order, with a picture, a line that fits and its page's address", () => {
   const html = grid();
-  assert.deepEqual([...html.matchAll(/<a class="card" href="(.*?)"/g)].map((m) => m[1]), NAMES.map((name) => `${name}/`));
-  assert.equal(html.match(/<img /g).length, NAMES.length);
-  for (const demo of demos) {
+  assert.deepEqual([...html.matchAll(/<a class="card" href="(.*?)"/g)].map((m) => m[1]), CARDS.map((name) => `${name}/`));
+  assert.equal(html.match(/<img /g).length, CARDS.length);
+  for (const demo of [...demos, ...PAGES]) {
     assert.match(demo.name, /^[a-z][a-z0-9-]*$/, "a name is an address");
     assert.ok(lineOf(demo).length <= 90, `the line of ${demo.name} is ${lineOf(demo).length} letters long`);
   }
@@ -394,7 +396,7 @@ test("the grid has a part for each kind that has a demo, and a link to it with t
   const seen = (html) => [...html.matchAll(/<section id="(.*?)">([\s\S]*?)<\/section>/g)].map(([, id, its]) => [id, its.match(/class="card"/g).length]);
   const links = (html) => [...html.matchAll(/<a href="#(.*?)">.*? <span>(\d+)<\/span>/g)].map(([, id, n]) => [id, Number(n)]);
   const now = seen(grid());
-  assert.deepEqual(now, Object.keys(KINDS).map((kind) => [kind, demos.filter((d) => d.kind === kind).length]).filter(([, n]) => n));
+  assert.deepEqual(now, Object.keys(KINDS).map((kind) => [kind, [...demos, ...PAGES].filter((d) => d.kind === kind).length]).filter(([, n]) => n));
   assert.deepEqual(links(grid()), now);
   assert.deepEqual(parts().find(([kind]) => kind === "games")[3].map((d) => d.name), ["sandbox", "bowling", "golf", "galton", "sculptor", "catch"]);
   // One more of a kind appears at the end of its part, wherever it stands in the list, and a part is there from its first demo on.
@@ -490,7 +492,7 @@ test("without a front page, the grid stands beside its demos", { skip: process.p
   try {
     execFileSync("bash", [join(root, "tools/build_gallery.sh"), join(site, "demo"), join(site, "demos")], { stdio: "ignore" });
     const read = (file) => readFileSync(join(site, file), "utf8");
-    assert.equal(read("demo/index.html"), grid());
+    assert.equal(read("demo/index.html").replace(/\?v=\w{10}/g, ""), grid());
     assert.ok(!existsSync(join(site, "index.html")));
     assert.match(read("demo/bell/index.html"), /<a class="all" href="\.\.\/">/);
     assert.equal(sent(read("demos/index.html"), "#bell"), "../demo/bell/");
@@ -504,22 +506,59 @@ test("a link to another page of the site stands after the parts", () => {
   assert.match(grid({ links: [["docs/", "Documentation"]] }), /<\/span><\/a>\n<a class="link" href="docs\/">Documentation<\/a>\n<\/nav>/);
 });
 
+const MARK = /\?v=\w{10}$/;
+
+test("a page asks for its styles and scripts by an address that changes when any of them does", () => {
+  const folder = mkdtempSync(join(tmpdir(), "qmkit-fresh-"));
+  try {
+    const at = (file) => join(folder, "site", file);
+    const built = (colour) => {
+      mkdirSync(at("kit"), { recursive: true });
+      writeFileSync(at("style.css"), `a { color: ${colour}; }`);
+      writeFileSync(at("main.js"), 'import { a } from "./kit/a.js";\nimport "other";\nnew Worker(new URL("./worker.js", import.meta.url));\n');
+      writeFileSync(at("kit/a.js"), 'export { b } from "../b.js";\n');
+      writeFileSync(at("index.html"), '<link rel="stylesheet" href="https://example.org/a.css"><link rel="stylesheet" href="style.css"><script src="main.js"></script><a href="main.js">main.js</a>');
+      writeFileSync(join(folder, "index.html"), '<link rel="stylesheet" href="site/style.css">');
+      return fresh(join(folder, "site"), [join(folder, "index.html")]);
+    };
+    const red = built("red");
+    assert.match(red, MARK);
+    const read = (file) => readFileSync(join(folder, file), "utf8");
+    assert.equal(read("index.html"), `<link rel="stylesheet" href="site/style.css${red}">`);
+    assert.equal(read("site/index.html"), `<link rel="stylesheet" href="https://example.org/a.css"><link rel="stylesheet" href="style.css${red}"><script src="main.js${red}"></script><a href="main.js">main.js</a>`);
+    assert.equal(read("site/main.js"), `import { a } from "./kit/a.js${red}";\nimport "other";\nnew Worker(new URL("./worker.js${red}", import.meta.url));\n`);
+    assert.equal(read("site/kit/a.js"), `export { b } from "../b.js${red}";\n`);
+    assert.equal(built("red"), red, "nothing changed, so a browser keeps what it has");
+    assert.notEqual(built("blue"), red);
+  } finally {
+    rmSync(folder, { recursive: true });
+  }
+});
+
 test("tools/build_site.sh writes every file that the pages and scripts need", { skip: process.platform === "win32" }, () => {
   const site = mkdtempSync(join(tmpdir(), "qmkit-site-"));
   try {
     execFileSync("bash", [join(root, "tools/build_site.sh"), site], { stdio: "ignore" });
     const files = readdirSync(site, { recursive: true });
-    assert.equal(files.filter((f) => f.endsWith("index.html") && !f.startsWith("docs/")).length, NAMES.length + 3); // the grid, the old address and the root
+    assert.equal(files.filter((f) => f.endsWith("index.html") && !f.startsWith("docs/")).length, CARDS.length + 3); // the grid, the old address and the root
     assert.ok(files.includes("docs/index.html"), "the documentation, which tests/docs looks into");
     for (const file of files.filter((f) => f.endsWith(".js"))) {
       for (const [, needed] of readFileSync(join(site, file), "utf8").matchAll(/^(?:import|export|}) ?(?:.*?from )?"(.*?)"/gm)) {
-        assert.ok(existsSync(join(site, dirname(file), needed)), `${file} needs ${needed}`);
+        assert.ok(existsSync(join(site, dirname(file), needed.replace(MARK, ""))), `${file} needs ${needed}`);
       }
     }
     for (const file of files.filter((f) => f.endsWith(".html"))) {
       for (const [, needed] of readFileSync(join(site, file), "utf8").matchAll(/ (?:src|href|srcset)="(?!https:|#)([^"#]*)(?:#[^"]*)?"/g)) {
-        assert.ok(existsSync(join(site, dirname(file), needed, needed.endsWith("/") ? "index.html" : "")), `${file} needs ${needed}`);
+        assert.ok(existsSync(join(site, dirname(file), needed.replace(MARK, ""), needed.endsWith("/") ? "index.html" : "")), `${file} needs ${needed}`);
       }
+    }
+    // Every style and script is asked for with a mark, and the same one all over the demos: two marks would be two copies of a module.
+    const asked = (under) => files.filter((f) => /\.(js|html)$/.test(f) && under(f)).flatMap((f) =>
+      [...readFileSync(join(site, f), "utf8").matchAll(f.endsWith(".js") ? /"\.\.?\/[\w./-]+\.js(.*?)"/g : /<(?:link|script)\b[^>]*? (?:href|src)="(?!https:)[^"?]+\.(?:css|js)(.*?)"/g)].map((m) => m[1]));
+    for (const under of [(f) => !f.startsWith("docs/"), (f) => f.startsWith("docs/")]) {
+      const marks = new Set(asked(under));
+      assert.equal(marks.size, 1);
+      assert.match([...marks][0], MARK);
     }
     // The licence goes with the site, and whole with each script that is made to be copied by itself.
     const licence = readFileSync(join(root, "LICENSE"), "utf8");
@@ -532,8 +571,8 @@ test("tools/build_site.sh writes every file that the pages and scripts need", { 
     }
     // The grid is the front page, its addresses all lead under demo/, and every demo leads back to it.
     const read = (file) => readFileSync(join(site, file), "utf8");
-    assert.deepEqual([...read("index.html").matchAll(/<a class="card" href="(.*?)"/g)].map((m) => m[1]), NAMES.map((name) => `demo/${name}/`));
-    assert.match(read("demo/bell/index.html"), /<a class="all" href="\.\.\/\.\.\/">/);
+    assert.deepEqual([...read("index.html").matchAll(/<a class="card" href="(.*?)"/g)].map((m) => m[1]), CARDS.map((name) => `demo/${name}/`));
+    for (const name of ["bell", "gpu"]) assert.match(read(`demo/${name}/index.html`), /<a class="all" href="\.\.\/\.\.\/">/);
     assert.equal(sent(read("demo/index.html"), ""), "../");
     assert.equal(sent(read("demos/index.html"), "#bell"), "../demo/bell/");
     for (const [to] of LINKS) assert.ok(read("index.html").includes(`<a class="link" href="${to}">`));

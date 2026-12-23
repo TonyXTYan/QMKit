@@ -1,20 +1,23 @@
 // Writes the pages of the demos' site from demos/all.js: the grid at OUT/index.html and a page for each demo at OUT/<name>/index.html.
-// Nothing here names a demo, so a new one needs no change. tools/build_gallery.sh runs it after copying the scripts.
+// No demo is named here, so a new one needs no change. tools/build_gallery.sh runs it after copying the scripts.
 //
 //     node tools/pages.mjs OUT                   the pages
 //     node tools/pages.mjs OUT FORWARD           and in FORWARD a page that sends old links, #hydrogen for one, to the new places
 //     node tools/pages.mjs OUT FORWARD FRONT     and the grid at FRONT/index.html instead, where OUT/index.html then leads as well
 
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { KINDS, STORY } from "../demos/kit/define.js";
 import { demos } from "../demos/all.js";
 import { css, phaseColour } from "../demos/kit/colour.js";
 import { still } from "../demos/kit/still.js";
+import { fresh } from "./fresh.mjs";
 
 /** Other pages of the site that the front page links to: `[address from there, words]`. tests/js/gallery.test.mjs fails if one is missing. */
 export const LINKS = [["docs/", "Documentation"]];
+/** Pages among the demos that are not demos, each with an index.html and scripts of its own in demos/<name>/. They have a card in the grid. */
+export const PAGES = [{ name: "gpu", title: "GPU check", kind: "utilities", line: "See how fast QMKit runs on your graphics card, and whether it gets the same answer." }];
 
 const thumbs = join(dirname(fileURLToPath(import.meta.url)), "../demos/thumbs");
 const safe = (text) => String(text).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -88,7 +91,7 @@ const card = (d, at) => {
 
 /** The grid, in parts by kind, with links to the parts. A kind without a demo is left out. It runs no demo:
  *  its pictures are recordings from tools/thumbs.mjs, or a still where there is none yet. `at` is the way to the demos, and `links` are LINKS. */
-export const grid = ({ at = "", links = [], all = demos } = {}) => `${head({
+export const grid = ({ at = "", links = [], all = [...demos, ...PAGES] } = {}) => `${head({
   title: "QMKit: quantum mechanics, live in your browser",
   up: at,
   description: `Quantum mechanics solved live in the browser with QMKit, in ${demos.length} demos: ${demos.map((d) => d.title).join(", ")}.`,
@@ -198,7 +201,12 @@ export function write(out, old, front) {
       put(`thumbs/${demo.name}.svg`, still(demo, { theme: "dark", width: 480, height: 300 }));
     }
   }
+  for (const { name } of PAGES) {
+    const text = readFileSync(join(dirname(thumbs), name, "index.html"), "utf8");
+    put(`${name}/index.html`, text.replace('<a class="all" href="../">', `<a class="all" href="../${way(out, home)}">`));
+  }
   if (old) put("index.html", forward(way(old, home), way(old, out)), old);
+  fresh(out, front ? [join(front, "index.html")] : []);
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
