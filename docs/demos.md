@@ -134,7 +134,7 @@ then the grid shows a still, and `tools/check_all.sh` fails. `demos/bell.js` is 
 | `words`, `notes` | paragraphs, `STORY` among them for `tell().story`; and `[title, text]` pairs |
 | `presets`, `buttons`, `again` | `{ words: settings }`; `[{ label, act }]` or `[{ label, hold, release }]`; what "Start again" says and does. A button may also `set` (settings => settings), `play`, be `main`, and be `off` or shown only `when` |
 | `modes` | the name of a choice that says what a press on the picture does. It becomes a row of buttons along the top |
-| `scrub`, `bare`, `shape`, `heavy` | a slider for the time; no buttons on the picture; a stage that is `"tall"`, or `"full"` for the whole window; run it in a worker |
+| `scrub`, `bare`, `shape`, `heavy` | a slider for the time, whose value reads as `text(t, params)`; no buttons on the picture; a stage that is `"tall"`, or `"full"` for the whole window; run it in a worker |
 | `sound` | what is heard, and what it stands for: see below |
 | `tools(view, element)` | for a demo that is worked in: puts controls of its own, which settings and buttons cannot be, into an element between its picture and the panel. Only the site calls it, so this is also the place for what a browser should remember: `demos/periodic.js` keeps its records there |
 
@@ -145,7 +145,8 @@ A `surface` with `part: true` shows a height of which only a share has a phase: 
 with its circles, letters, arrow and skin, is `Globe` in `kit/globe.js`.
 
 `demos/phase-space.js` draws any density matrix `{ n, re, im }` over phase space, whatever made it: `PlaneMap` for an oscillator's in number
-states, as a field for a `surface`, and `SpinMap` with `paint` for a spin's, on a `Globe`. It also has the states to start from. `demos/decay.js`
+states, as a field for a `surface`, and `SpinMap` with `paint` for a spin's, on a `Globe`. A `SpinMap` can be any picture
+from Husimi's to the P function: `new SpinMap(n, { s, ...finely(n) })`, as in `demos/squeezing.js`. The file also has the states to start from. `demos/decay.js`
 fades such a matrix under loss, warmth, phase noise and random turns, at any time at once: `demos/cat.js` and `demos/qubit-decoherence.js` are
 made of the two. `demos/jaynes-cummings.js` has both maps in one picture, of an atom and light that share a state.
 

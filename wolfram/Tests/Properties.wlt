@@ -131,6 +131,14 @@ VerificationTest[{near[SpinRotation[5/2, 7/10], SpinRotation[2.5, 0.7], 10^-13],
   SameTest -> (Simplify[#1[[3]] - #2[[3]]] === {0, 0} && Most[#1] === Most[#2] &), TestID -> "the exact spins are the numerical ones"]
 VerificationTest[Table[Module[{psi = N[SpinTwisted[n, 0.02]], m = n/2 - Range[0, n], raise, t = SpinTwist[n, 0.02]}, raise = Sqrt[n/2 (n/2 + 1) - Rest[m] (Rest[m] + 1)];
     near[Total[Abs[psi]^2], 1, 10^-12] && near[Re[Total[Conjugate[Most[psi]] raise Rest[psi]]], n/2 t["mean"], 10^-9]], {n, {2, 7, 200}}], {True, True, True}, TestID -> "twisted spins"]
+VerificationTest[{SpinKernel[3, 1], SpinKernel[5/2, -1], near[SpinKernel[20., 1], Table[(-1)^i Binomial[41, i + 1], {i, 0, 40}], 1], near[N[SpinKernel[5/2, 1/2]], SpinKernel[2.5, 0.5], 10^-12]},
+  {{7, -21, 35, -35, 21, -7, 1}, {1, 0, 0, 0, 0, 0}, True, True}, TestID -> "pictures of a spin from Husimi to P"]
+VerificationTest[With[{start = N[SpinTwisted[40, 0]], want = SpinTwist[40, 0.1]}, {
+    near[SpinEvolve[start, 0.1, {0, 0, 0}, {{0, 0, 0}, {0, 0, 0}, {0, 0, 1}}], SpinTwisted[40, 0.1], 10^-11],
+    near[Lookup[SpinSqueezing[SpinTwisted[40, 0.1]], Keys[want]], Values[want], 10^-9],
+    SpinSqueezing[SpinEvolve[start, 0.04, {0, 0, 0}, {{0, 0, 0}, {0, 0, 1}, {0, 1, 0}}]]["wineland"] < 0.1,
+    SpinSqueezing[{1, 0, 1}/Sqrt[2]]["fisher"], SpinMoments[{0, 0, 1, 0, 0}]["spread"], SpinEvolve[{1, 0}, t, {w, 0, 0}]}],
+  {True, True, True, 2, {{3, 0, 0}, {0, 3, 0}, {0, 0, 0}}, {Cos[t w/2], -I Sin[t w/2]}}, TestID -> "any field and any twist"]
 VerificationTest[Module[{l = LatticeOptical[12., 1.3, 0.8, 1.1], er, q}, er = N[l["recoil"]]; q = 12/(4 er);
     Table[near[l["energy", k], er MathieuCharacteristicA[k 1.3/Pi, q] + 6, 10^-9], {k, {0.3, 1.1, 2.2}}]], {True, True, True}, TestID -> "bands are Mathieu's"]
 VerificationTest[Module[{l = LatticeOptical[N[Pi^2]], g = GridPeriodic[1024, 64], force, psi}, force = 0.3 l["gap"]^2/4; psi = l["packet", g, "sigma" -> 3];
@@ -204,7 +212,7 @@ VerificationTest[{refused[WellsInfinite[-1]], refused[WellsInfinite[]], refused[
     refused[GridPeriodic[8, 1]["norm", Range[9]]], refused[Evolve2DSplitStep[Grid2DPeriodic[{12, 16}, 8], ConstantArray[0, {12, 16}], 0.1]], refused[Evolve2DSplitStep[Grid2DPeriodic[{16, 16}, 8], ConstantArray[0, {16, 16}], 0.1, "A" -> ConstantArray[0, {3, 16, 16}]]], refused[Hydrogen[]["psi", {2, 1}, 1, 1, 1]], refused[Hydrogen[]["r_matrix", n, 1, 2, 0]], refused[Evolve1DSplitStep[GridPeriodic[8, 1], ConstantArray[0, 8], 0.1]["step", ConstantArray[1, 8], n]],
     refused[LatticeOptical[v]], refused[ShorFactors[2, r, 15]], refused[WellsInfinite[-Infinity]], refused[CondensateTrap[100, 1, 1, a]["fraction", 0.5]], refused[Superpose[WellsFinite[10, 1], {1, 1}]["mean_x"]], refused[PhaseSpaceCat[0, Pi]], refused[Hydrogen[]["radial", 2, 2, 1]],
     refused[BellChsh[{1, 2}]], refused[EraserSlits[1, 1.5]], refused[GhostClassical[2.1, 1]], refused[HomProbabilities[1, "statistics" -> "anyons"]], refused[FramesPurity[ConstantArray[1, {3, 3}]]],
-    refused[LatticeOptical[1.]["energy", 0, 13]], refused[GroverSearch[3, 4]], refused[ShorOrder[3, 15]], refused[IonsGate[1, 0]], refused[ZenoDriven[0]], refused[SpinRotation[0.3, 1]],
+    refused[LatticeOptical[1.]["energy", 0, 13]], refused[GroverSearch[3, 4]], refused[ShorOrder[3, 15]], refused[IonsGate[1, 0]], refused[ZenoDriven[0]], refused[SpinRotation[0.3, 1]], refused[SpinKernel[1, 2]], refused[SpinMoments[{0, 0}]], refused[SpinEvolve[{1, 0}, 1, {0, 0, 1}, {{0, 1, 0}, {0, 0, 0}, {0, 0, 0}}]],
     refused[CondensateTrap[1, 1, 1, -1]], refused[TeleportFix[{0, 0, 1}, 4]], refused[BraggPulse[1, 1, 1, "round"]], refused[BraggPulse[1, 1, 1, "tones" -> {}]], refused[BraggPulse[1, 1, 1, "tones" -> {{1, 0}}]], refused[BraggPulse[1, 1, 1, "tones" -> {{1, Infinity, 0}}]], refused[BraggPulse[1, 1, 1, "zeros" -> 0]], refused[Superpose[WellsInfinite[1], {0, 0}]]},
   ConstantArray[True, 41], TestID -> "wrong input is refused"]
 

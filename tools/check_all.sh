@@ -79,6 +79,7 @@ step "STIRAP quantum courier";          node tests/js/stirap.test.mjs
 step "Rice–Mele pump and game";         node tests/js/topological-conveyor.test.mjs
 step "The interferometer puzzle";       node tests/js/interferometer.test.mjs
 step "Quantum noughts and crosses";     node tests/js/noughts.test.mjs
+step "Spin squeezing";                 node tests/js/squeezing.test.mjs
 step "Eigenstate sandbox";             node tests/js/eigenstates.test.mjs
 step "Analytic Fourier flight";         node tests/js/fourier-flight.test.mjs
 step "Build the periodic table";        node tests/js/periodic.test.mjs

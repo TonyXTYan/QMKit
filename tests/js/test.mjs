@@ -189,7 +189,23 @@ function evaluate(qm, func, p) {
     case "hbt.filling": return qm.hbt.filling({ ...p, length: qm.hbt.length(p) });
     case "hbt.g2": return qm.hbt.g2(p.distance, { ...p, length: qm.hbt.length(p) });
     case "spin.rotation": return qm.spin.rotation(p)[p.at[0] * (2 * p.j + 1) + p.at[1]];
-    case "spin.kernel": return qm.spin.kernel(p.j)[p.at];
+    case "spin.kernel": return qm.spin.kernel(p.j, p.s)[p.at];
+    case "spin.evolve_re":
+    case "spin.evolve_im":
+    case "spin.moments.arrow":
+    case "spin.moments.spread":
+    case "spin.squeezing.mean":
+    case "spin.squeezing.least":
+    case "spin.squeezing.most":
+    case "spin.squeezing.tilt":
+    case "spin.squeezing.wineland":
+    case "spin.squeezing.fisher": {
+      const up = qm.spin.rotation({ j: p.n / 2, angle: Math.PI / 2 }).filter((_, i) => i % (p.n + 1) === 0);
+      const state = qm.spin.evolve(up, p);
+      if (func.startsWith("spin.evolve")) return state[func.slice(-2)][p.at];
+      if (func.startsWith("spin.squeezing")) return qm.spin.squeezing(state)[func.slice(15)];
+      return p.at.reduce((v, i) => v[i], qm.spin.moments(state)[func.slice(13)]);
+    }
     case "spin.twist.mean":
     case "spin.twist.least":
     case "spin.twist.most":
@@ -849,6 +865,16 @@ for (const name of wanted) {
     assert.ok(spin.twist({ n: 1000, angle: 0.9 }).wineland === Infinity && close(spin.twist({ n: 2, angle: Math.PI / 2 }).wineland, 0.5, 1e-12));
     const psi = spin.twisted({ n: 40, angle: 0.1 });
     assert.ok(close(psi.re.reduce((a, v, i) => a + v * v + psi.im[i] ** 2, 0), 1, 1e-12));
+    spin.kernel(10, -1).forEach((v, i) => assert.ok(close(v, i ? 0 : 1, 0, 1e-13)));
+    [7, -21, 35, -35, 21, -7, 1].forEach((v, i) => assert.ok(close(spin.kernel(3, 1)[i], v, 1e-12)));
+    const start = spin.twisted({ n: 40, angle: 0 });
+    const along = spin.evolve(start, { t: 0.1, twist: [[0, 0, 0], [0, 0, 0], [0, 0, 1]] });
+    const seen40 = spin.squeezing(along);
+    for (const key in t) assert.ok(close(seen40[key], t[key], 1e-10), key);
+    const two = spin.squeezing(spin.evolve(start, { t: 0.04, twist: [[0, 0, 0], [0, 0, 1], [0, 1, 0]] }));
+    assert.ok(two.wineland < 0.1 && two.fisher > 10 && close(two.tilt, 0, 0, 1e-9), "two axes do better, always along z");
+    const { arrow, spread } = spin.moments([0, 0, 1, 0, 0]);
+    assert.ok(arrow.every((v) => Math.abs(v) < 1e-14) && close(spread[0][0], 3, 1e-12) && spread[2][2] < 1e-14);
     const trap = condensate.trap({ atoms: 1e5, axial: 0.25, radial: 1, a: 0.002 });
     const [x, y] = [0, 1].map((i) => Float64Array.from({ length: 200 }, (_, k) => ((k + 0.5) / 100 - 1) * 8 * trap.cloud(0.5, 9)[i]));
     const cell = (x[1] - x[0]) * (y[1] - y[0]);
@@ -859,7 +885,8 @@ for (const name of wanted) {
     const v = [0.6, 0, -0.8];
     teleport.arrows(v).forEach((a, i) => assert.deepEqual(teleport.fix(a, i).map((c) => c + 0), v));
     for (const f of [() => hbt.g2(0, { length: 1, statistics: "anyons" }), () => hbt.g2(0, { length: 1, blur: -1 }), () => hbt.length({ size: 0, t: 1 }), () => spin.rotation({ j: 0.3, angle: 1 }),
-      () => spin.kernel(-1), () => spin.twist({ n: 1, angle: 1 }), () => condensate.trap({ atoms: 1, axial: 0, radial: 1 }), () => trap.fraction(0), () => trap.scales(-1), () => trap.cloud(0.5, -1), () => trap.column([0], [0], { t: 2, flight: -1 }),
+      () => spin.kernel(-1), () => spin.kernel(1, 2), () => spin.moments([0, 0]), () => spin.squeezing([1]), () => spin.evolve([1, 0], {}), () => spin.evolve([1, 0], { t: 1e9, field: [1, 0, 0] }),
+      () => spin.evolve([1, 0], { t: 1, twist: [[0, 1, 0], [0, 0, 0], [0, 0, 0]] }), () => spin.evolve([1, 0], { t: 1, field: [1, 0] }), () => spin.twist({ n: 1, angle: 1 }), () => condensate.trap({ atoms: 1, axial: 0, radial: 1 }), () => trap.fraction(0), () => trap.scales(-1), () => trap.cloud(0.5, -1), () => trap.column([0], [0], { t: 2, flight: -1 }),
       () => condensate.polylog(1, 0.5), () => condensate.polylog(2, 2), () => teleport.arrows([1, 1, 1]), () => teleport.arrows([1]), () => teleport.fix(v, 4), () => teleport.fidelity(2)]) assert.throws(f, RangeError);
   });
 
@@ -1185,6 +1212,8 @@ if (loaded["qmkit.js"] && loaded.wasm) {
       return [
         qm.hbt.g2(x, { length: 0.8, statistics: "fermions", blur: 0.3, axes: 2 }), [qm.hbt.length({ size: 2, t: 3 }), qm.hbt.g2(0.2, { length: 1 })],
         qm.spin.rotation({ j: 7.5, angle: -1.2 }), qm.spin.kernel(20), both(qm.spin.twisted({ n: 33, angle: 0.4 })), Object.values(qm.spin.twist({ n: 33, angle: 0.4 })),
+        qm.spin.kernel(12.5, 0.6), ...[qm.spin.evolve(qm.spin.twisted({ n: 24, angle: 0.1 }), { t: 0.3, field: [0.4, -1, 0.2], twist: [[0.1, 0.02, 0], [0.02, 0, 0.3], [0, 0.3, 0.2]] })]
+          .flatMap((spun) => [both(spun), qm.spin.moments(spun).arrow, qm.spin.moments(spun).spread.flat(), Object.values(qm.spin.squeezing(spun))]),
         qm.condensate.polylog(2, x), qm.condensate.polylog(3, x),
         ...[0, 0.003].flatMap((a) => {
           const t = qm.condensate.trap({ atoms: 2e4, axial: 0.3, radial: 1.2, a, m: 0.9, hbar: 1.1 });

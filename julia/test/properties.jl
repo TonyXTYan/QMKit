@@ -440,7 +440,16 @@ end
         r = qm.Spin.rotation(j, 0.7)
         @test r * qm.Spin.rotation(j, -1.1) ≈ qm.Spin.rotation(j, -0.4) && r' * r ≈ one(r)
         @test sum(qm.Spin.kernel(j)) ≈ 1
+        n = Int(2j)
+        @test qm.Spin.kernel(j, -1) ≈ [1; zeros(n)] && qm.Spin.kernel(j, 1) ≈ [(-1)^i * binomial(big(n + 1), i + 1) for i in 0:n]
     end
+    one_axis, two_axes = [0 0 0; 0 0 0; 0 0 1], [0 0 0; 0 0 1; 0 1 0]
+    start = qm.Spin.twisted(40, 0)
+    @test qm.Spin.evolve(start, 0.1; twist = one_axis) ≈ qm.Spin.twisted(40, 0.1)
+    seen, want = qm.Spin.squeezing(qm.Spin.twisted(40, 0.1)), qm.Spin.twist(40, 0.1)
+    @test all(getproperty(seen, key) ≈ getproperty(want, key) for key in keys(want))
+    @test qm.Spin.squeezing(qm.Spin.evolve(start, 0.04; twist = two_axes)).wineland < 0.1
+    @test qm.Spin.moments([0, 0, 1, 0, 0]).spread ≈ [3 0 0; 0 3 0; 0 0 0] && qm.Spin.squeezing([1, 0, 0, 0, 1]).fisher ≈ 4
     for n in (2, 7, 200)
         psi, m, t = qm.Spin.twisted(n, 0.02), n / 2 .- (0:n), qm.Spin.twist(n, 0.02)
         raise = sqrt.(n / 2 * (n / 2 + 1) .- m[2:end] .* (m[2:end] .+ 1))
@@ -458,7 +467,8 @@ end
     ideal = qm.Condensate.trap(atoms = 5000, axial = 0.4, radial = 1.1)
     @test all(qm.scales(ideal, 3) .≈ (hypot(1, 1.2), hypot(1, 3.3))) && qm.fraction(ideal, 0.5) == 0.875
     @test qm.Condensate.polylog(2, 0.4999999) ≈ qm.Condensate.polylog(2, 0.5000001) rtol = 1e-6
-    for bad in (() -> qm.Zeno.driven(0), () -> qm.Hbt.g2(1, 1; blur = -1), () -> qm.Spin.rotation(0.3, 1), () -> qm.Spin.twist(1, 1), () -> qm.fraction(c, 0),
+    for bad in (() -> qm.Zeno.driven(0), () -> qm.Hbt.g2(1, 1; blur = -1), () -> qm.Spin.rotation(0.3, 1), () -> qm.Spin.kernel(1, 2), () -> qm.Spin.moments([0, 0]), () -> qm.Spin.evolve([1, 0], 1; twist = [0 1 0; 0 0 0; 0 0 0]),
+                () -> qm.Spin.evolve([1, 0], 1e9; field = (1, 0, 0)), () -> qm.Spin.twist(1, 1), () -> qm.fraction(c, 0),
                 () -> qm.scales(c, -1), () -> qm.Condensate.polylog(4, 0.5), () -> qm.Condensate.trap(atoms = 1, axial = 1, radial = 1, a = -1))
         @test_throws ArgumentError bad()
     end

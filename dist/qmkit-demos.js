@@ -2810,6 +2810,53 @@ function twiceSpin(j) {
 function manySpins(n) {
   if (!(Number.isInteger(n) && n >= 2 && n <= 1000)) throw new RangeError(`n must be a whole number from 2 to 1000, got ${n}`);
 }
+function spinState(state) {
+  const { re, im = new Float64Array(re.length) } = state.re ? state : { re: state };
+  if (!(re.length >= 2 && re.length <= 1001 && im.length === re.length)) throw new RangeError(`a state is a list of 2 to 1001 numbers, got ${re.length}`);
+  return { re, im, n: re.length - 1 };
+}
+/** The largest eigenvalue of a symmetric matrix of three rows, by turning it in one plane after the other until it is diagonal. */
+function longestAxis(matrix) {
+  const v = matrix.map((row) => [...row]);
+  for (let turn = 0; turn < 24; turn++) {
+    const [p, q] = [[0, 1], [0, 2], [1, 2]][turn % 3];
+    if (v[p][q] === 0) continue;
+    const angle = Math.atan2(2 * v[p][q], v[p][p] - v[q][q]) / 2;
+    const [c, s] = [Math.cos(angle), Math.sin(angle)];
+    for (const row of v) [row[p], row[q]] = [c * row[p] + s * row[q], c * row[q] - s * row[p]];
+    [v[p], v[q]] = [v[p].map((x, i) => c * x + s * v[q][i]), v[q].map((x, i) => c * x - s * v[p][i])];
+  }
+  return Math.max(v[0][0], v[1][1], v[2][2]);
+}
+function spinMoments(state) {
+  const { re, im, n } = spinState(state);
+  const size = Math.sqrt(re.reduce((sum, v, k) => sum + v * v + im[k] * im[k], 0));
+  if (!(size > 0 && Number.isFinite(size))) throw new RangeError("the zero state has no moments");
+  const [a, b] = [re, im].map((part) => Float64Array.from(part, (v) => v / size));
+  // J_x, J_y and J_z of the state, as [re, im].
+  const turned = [0, 1, 2].map(() => [new Float64Array(n + 1), new Float64Array(n + 1)]);
+  for (let k = 0; k <= n; k++) {
+    const above = k > 0 ? Math.sqrt(k * (n - k + 1)) / 2 : 0;
+    const below = k < n ? Math.sqrt((k + 1) * (n - k)) / 2 : 0;
+    const [aUp, bUp, aDown, bDown] = [k > 0 ? above * a[k - 1] : 0, k > 0 ? above * b[k - 1] : 0, k < n ? below * a[k + 1] : 0, k < n ? below * b[k + 1] : 0];
+    turned[0][0][k] = aDown + aUp;
+    turned[0][1][k] = bDown + bUp;
+    turned[1][0][k] = bDown - bUp; // (J₊ − J₋)/2i
+    turned[1][1][k] = aUp - aDown;
+    turned[2][0][k] = (n / 2 - k) * a[k];
+    turned[2][1][k] = (n / 2 - k) * b[k];
+  }
+  const arrow = turned.map(([x, y]) => x.reduce((sum, v, k) => sum + a[k] * v + b[k] * y[k], 0));
+  // What is left of J ψ across ψ: its products are the covariances, with nothing large to cancel.
+  turned.forEach(([x, y], i) => {
+    for (let k = 0; k <= n; k++) {
+      x[k] -= arrow[i] * a[k];
+      y[k] -= arrow[i] * b[k];
+    }
+  });
+  const spread = turned.map(([x, y]) => turned.map(([u, w]) => x.reduce((sum, v, k) => sum + v * u[k] + y[k] * w[k], 0) / (n / 4)));
+  return { arrow: arrow.map((v) => v / (n / 2)), spread };
+}
 /** The matrix for k halves from that for one less: a spin of k halves is k spins of one half, symmetrised, and this adds one more. */
 function growSpin(d, k, c, s) {
   const up = (i) => Math.sqrt(k - i); // √(j + m), where a parent has this half up
@@ -2835,25 +2882,27 @@ const spin = Object.freeze({
     for (let k = 1; k <= n; k++) d = growSpin(d, k, c, s);
     return d;
   },
-  kernel(j) {
+  kernel(j, s = 0) {
     const n = twiceSpin(j);
-    const dot = (a, b) => a.reduce((sum, v, i) => sum + v * b[i], 0);
-    const p = [new Float64Array(n + 1).fill(1 / Math.sqrt(n + 1))];
-    const out = new Float64Array(n + 1).fill(1 / (n + 1));
-    // The polynomials in m that are orthonormal over its values, each made from the one before and cleaned twice.
-    for (let k = 1; k <= n; k++) {
-      let v = p[k - 1].map((x, i) => x * (n / 2 - i));
-      for (let pass = 0; pass < 2; pass++) {
-        for (const q of p) {
-          const along = dot(q, v);
-          v = v.map((x, i) => x - along * q[i]);
-        }
+    if (!(s >= -1 && s <= 1)) throw new RangeError(`s must lie from -1 to 1, got ${s}`);
+    const half = (n >> 1) + 1; // from the top down to the middle; the rest follows by symmetry
+    const out = new Float64Array(n + 1);
+    const t = new Float64Array(half);
+    let share = 1; // ⟨j j; k 0 | j j⟩, how much of its k-th multipole a sharp arrow has
+    for (let k = 0; k <= n; k++) {
+      // The k-th multipole along the axis, from its own difference equation in m. From the top inwards it loses no digits.
+      t[0] = share * Math.sqrt((2 * k + 1) / (n + 1));
+      for (let i = 0; i < half - 1; i++) {
+        const down = (n - i) * (i + 1);
+        const back = i * (n - i + 1);
+        t[i + 1] = ((down + back - k * (k + 1)) * t[i] - (i ? back * t[i - 1] : 0)) / down;
       }
-      const norm = Math.sqrt(dot(v, v));
-      v = v.map((x) => x / norm);
-      p.push(v);
-      const weight = Math.sqrt((2 * k + 1) / (n + 1));
-      for (let i = 0; i <= n; i++) out[i] += weight * v[i];
+      const weight = Math.sqrt((2 * k + 1) / (n + 1)) * share ** -s;
+      for (let i = 0; i < half; i++) {
+        out[i] += weight * t[i];
+        if (n - i >= half) out[n - i] += (k % 2 ? -weight : weight) * t[i];
+      }
+      share *= Math.sqrt((n - k) / (n + k + 2));
     }
     return out;
   },
@@ -2880,6 +2929,100 @@ const spin = Object.freeze({
     // 1 + q(a − root), written so that nothing is lost where the two nearly cancel. For two spins it is 1 − |sin|, which vanishes along with the mean.
     const least = n === 2 ? square / (1 + Math.abs(Math.sin(angle))) : a + root > 0 ? 1 - (q * b * b) / (a + root) : 1;
     return { mean, least, most: 1 + q * (a + root), tilt: root > 0 ? Math.atan2(b, a) / 2 : PI / 4, wineland: square > 0 ? least / square : Infinity };
+  },
+  evolve(state, { t, field = [0, 0, 0], twist = [[0, 0, 0], [0, 0, 0], [0, 0, 0]] }) {
+    const { re, im, n } = spinState(state);
+    const all = [t, ...field, ...twist.flat()];
+    if (field.length !== 3 || twist.length !== 3 || twist.some((row) => row.length !== 3) || !all.every(Number.isFinite)) {
+      throw new RangeError("field is three finite numbers, twist three rows of three, and t a finite time");
+    }
+    if ([[0, 1], [0, 2], [1, 2]].some(([a, b]) => twist[a][b] !== twist[b][a])) throw new RangeError("twist must be symmetric");
+    // H joins a state to its next two neighbours at most: `flat` on the diagonal, then the parts of the two lines beside it.
+    const size = n + 1;
+    const [flat, oneRe, oneIm, twoRe, twoIm, reach] = Array.from({ length: 6 }, () => new Float64Array(size));
+    const raise = (k) => Math.sqrt((k + 1) * (n - k)); // what J₊ makes of the state k + 1 places from the top
+    for (let k = 0; k < size; k++) {
+      const m = n / 2 - k;
+      flat[k] = twist[2][2] * m * m + ((twist[0][0] + twist[1][1]) / 2) * ((n / 2) * (n / 2 + 1) - m * m) + field[2] * m;
+      if (k < n) {
+        oneRe[k] = (raise(k) * (field[0] + twist[0][2] * (2 * m - 1))) / 2;
+        oneIm[k] = (-raise(k) * (field[1] + twist[1][2] * (2 * m - 1))) / 2;
+      }
+      if (k < n - 1) {
+        twoRe[k] = (raise(k) * raise(k + 1) * (twist[0][0] - twist[1][1])) / 4;
+        twoIm[k] = (-raise(k) * raise(k + 1) * twist[0][1]) / 2;
+      }
+    }
+    const middle = (flat.reduce((a, b) => Math.max(a, b)) + flat.reduce((a, b) => Math.min(a, b))) / 2;
+    flat.forEach((v, k) => {
+      flat[k] = v - middle;
+      reach[k] += Math.abs(flat[k]);
+      const [one, two] = [Math.hypot(oneRe[k], oneIm[k]), Math.hypot(twoRe[k], twoIm[k])];
+      reach[k] += one + two;
+      if (k < n) reach[k + 1] += one;
+      if (k < n - 1) reach[k + 2] += two;
+    });
+    const phase = Math.max(...reach) * Math.abs(t);
+    if (phase > 1e5) throw new RangeError("t is too long: over 100000 radians for the fastest part of the state");
+    const steps = Math.max(1, Math.ceil(phase / 2));
+    const dt = t / steps;
+    const [a, b] = [Float64Array.from(re), Float64Array.from(im)];
+    let [termRe, termIm, nextRe, nextIm] = Array.from({ length: 4 }, () => new Float64Array(size));
+    const length = (x, y) => Math.sqrt(x.reduce((sum, v, k) => sum + v * v + y[k] * y[k], 0));
+    for (let step = 0; step < steps; step++) {
+      termRe.set(a);
+      termIm.set(b);
+      const whole = length(a, b);
+      for (let order = 1; order < 60; order++) {
+        for (let k = 0; k < size; k++) {
+          let x = flat[k] * termRe[k];
+          let y = flat[k] * termIm[k];
+          if (k < n) {
+            x += oneRe[k] * termRe[k + 1] - oneIm[k] * termIm[k + 1];
+            y += oneRe[k] * termIm[k + 1] + oneIm[k] * termRe[k + 1];
+          }
+          if (k > 0) {
+            x += oneRe[k - 1] * termRe[k - 1] + oneIm[k - 1] * termIm[k - 1];
+            y += oneRe[k - 1] * termIm[k - 1] - oneIm[k - 1] * termRe[k - 1];
+          }
+          if (k < n - 1) {
+            x += twoRe[k] * termRe[k + 2] - twoIm[k] * termIm[k + 2];
+            y += twoRe[k] * termIm[k + 2] + twoIm[k] * termRe[k + 2];
+          }
+          if (k > 1) {
+            x += twoRe[k - 2] * termRe[k - 2] + twoIm[k - 2] * termIm[k - 2];
+            y += twoRe[k - 2] * termIm[k - 2] - twoIm[k - 2] * termRe[k - 2];
+          }
+          nextRe[k] = (y * dt) / order; // times −i dt/order
+          nextIm[k] = (-x * dt) / order;
+        }
+        [termRe, nextRe, termIm, nextIm] = [nextRe, termRe, nextIm, termIm];
+        for (let k = 0; k < size; k++) {
+          a[k] += termRe[k];
+          b[k] += termIm[k];
+        }
+        if (length(termRe, termIm) <= 1e-17 * whole) break;
+      }
+    }
+    const [c, s] = [Math.cos(middle * t), Math.sin(middle * t)];
+    return { re: a.map((v, k) => c * v + s * b[k]), im: b.map((v, k) => c * v - s * a[k]) };
+  },
+  moments: spinMoments,
+  squeezing(state) {
+    const { arrow, spread } = spinMoments(state);
+    const mean = Math.hypot(...arrow);
+    const u = mean > 1e-9 ? arrow.map((v) => v / mean) : [1, 0, 0];
+    const flat = Math.hypot(u[0], u[1]);
+    const p = flat > 1e-9 ? [-u[1] / flat, u[0] / flat, 0] : [0, 1, 0];
+    const q = [u[1] * p[2] - u[2] * p[1], u[2] * p[0] - u[0] * p[2], u[0] * p[1] - u[1] * p[0]];
+    const along = (a, b) => a.reduce((sum, v, i) => sum + v * b.reduce((t, w, k) => t + spread[i][k] * w, 0), 0);
+    const [pp, qq, pq] = [along(p, p), along(q, q), along(p, q)];
+    const root = Math.hypot((pp - qq) / 2, pq);
+    const least = Math.max((pp + qq) / 2 - root, 0);
+    return {
+      mean, least, most: (pp + qq) / 2 + root, tilt: Math.atan2(2 * pq, pp - qq) / 2,
+      wineland: mean > 1e-9 ? least / mean ** 2 : Infinity, fisher: longestAxis(spread),
+    };
   },
 });
 
@@ -10173,33 +10316,55 @@ const oscillator = Object.freeze({
 const ROWS = 65; // from pole to pole
 const COLUMNS = 128; // round the equator
 
-/** A picture on the sphere of a spin made of n halves: what does not change while the state does. */
+/** The rotation matrices that a map needs, one for each of its rows. The last few sets are kept, because a new `s` needs the same ones. */
+const sets = new Map();
+function turnsOf(n, rows) {
+  const key = `${n} ${rows}`;
+  const found = sets.get(key) ?? Array.from({ length: rows }, (_, i) => qm.spin.rotation({ j: n / 2, angle: (Math.PI * i) / (rows - 1) }));
+  sets.delete(key);
+  sets.set(key, found);
+  if (sets.size > 3) sets.delete(sets.keys().next().value);
+  return found;
+}
+
+/**
+ * A picture on the sphere of a spin made of n halves: what does not change while the state does. `s` says which: 0 is the Wigner function,
+ * −1 the Husimi function, 1 the P function, and there is one for every number between. Above 0 a map has detail as fine as the n-th
+ * multipole in full strength, so take `finely(n)` for its rows and columns.
+ */
 class SpinMap {
-  constructor(n) {
-    this.n = n;
-    this.size = n + 1;
-    const delta = qm.spin.kernel(n / 2);
-    this.turns = Array.from({ length: ROWS }, (_, i) => qm.spin.rotation({ j: n / 2, angle: (Math.PI * i) / (ROWS - 1) }));
-    // ⟨m|R Δ R†|m′⟩ for a tilt by each θ. The turn by φ goes in as a phase later.
-    this.kernels = this.turns.map((d) => {
+  constructor(n, { s = 0, rows = ROWS, columns = COLUMNS } = {}) {
+    Object.assign(this, { n, s, rows, columns, size: n + 1 });
+    const delta = qm.spin.kernel(n / 2, s);
+    this.turns = turnsOf(n, rows);
+    // ⟨m|R Δ R†|m′⟩ for a tilt by each θ. The turn by φ goes in as a phase later. The southern half is the northern one upside down.
+    this.kernels = [];
+    for (let i = 0; i < rows; i++) {
       const { size } = this;
+      if (2 * i > rows - 1) {
+        this.kernels.push(Float64Array.from(this.kernels[rows - 1 - i]).reverse());
+        continue;
+      }
+      const d = this.turns[i];
       const out = new Float64Array(size * size);
+      const line = new Float64Array(size);
       for (let a = 0; a < size; a++) {
+        for (let k = 0; k < size; k++) line[k] = d[a * size + k] * delta[k];
         for (let b = 0; b <= a; b++) {
           let sum = 0;
-          for (let k = 0; k < size; k++) sum += d[a * size + k] * delta[k] * d[b * size + k];
+          for (let k = 0; k < size; k++) sum += line[k] * d[b * size + k];
           out[a * size + b] = out[b * size + a] = sum;
         }
       }
-      return out;
-    });
-    this.waves = Array.from({ length: COLUMNS }, (_, j) => Float64Array.from({ length: 2 * this.size }, (_, q) => (q % 2 ? Math.sin : Math.cos)(((q >> 1) * 2 * Math.PI * j) / COLUMNS)));
+      this.kernels.push(out);
+    }
+    this.waves = Array.from({ length: columns }, (_, j) => Float64Array.from({ length: 2 * this.size }, (_, q) => (q % 2 ? Math.sin : Math.cos)(((q >> 1) * 2 * Math.PI * j) / columns)));
   }
-  /** W at ROWS polar angles and COLUMNS round the axis, of a pure state's amplitudes or a density matrix, both { re, im } from all up to all down. */
-  wigner({ re, im }) {
-    const { size, waves } = this;
+  /** The picture at `rows` polar angles and `columns` round the axis, of a pure state's amplitudes or a density matrix, both { re, im } from all up to all down. */
+  of({ re, im }) {
+    const { size, waves, rows, columns } = this;
     const mixed = re.length === size * size;
-    const out = new Float32Array(ROWS * COLUMNS);
+    const out = new Float32Array(rows * columns);
     this.kernels.forEach((kernel, i) => {
       const parts = new Float64Array(2 * size); // the share that turns q times round the axis
       for (let q = 0; q < size; q++) {
@@ -10211,20 +10376,25 @@ class SpinMap {
           parts[2 * q + 1] += k * (mixed ? im[r] : im[b - q] * re[b] - re[b - q] * im[b]);
         }
       }
-      for (let j = 0; j < COLUMNS; j++) {
+      for (let j = 0; j < columns; j++) {
+        const wave = waves[j];
         let sum = parts[0];
-        for (let q = 1; q < size; q++) sum += 2 * (parts[2 * q] * waves[j][2 * q] - parts[2 * q + 1] * waves[j][2 * q + 1]);
-        out[i * COLUMNS + j] = sum;
+        for (let q = 1; q < size; q++) sum += 2 * (parts[2 * q] * wave[2 * q] - parts[2 * q + 1] * wave[2 * q + 1]);
+        out[i * columns + j] = sum;
       }
     });
     return out;
   }
+  /** The Wigner function, from a map with s = 0. */
+  wigner(state) {
+    return this.of(state);
+  }
   /** The chance to find every atom pointing along each direction. */
   husimi({ re, im }) {
-    const { size, waves } = this;
-    const out = new Float32Array(ROWS * COLUMNS);
+    const { size, waves, rows, columns } = this;
+    const out = new Float32Array(rows * columns);
     this.turns.forEach((d, i) => {
-      for (let j = 0; j < COLUMNS; j++) {
+      for (let j = 0; j < columns; j++) {
         let [a, b] = [0, 0];
         for (let k = 0; k < size; k++) {
           const v = d[k * size]; // the turned state with all spins up
@@ -10232,11 +10402,19 @@ class SpinMap {
           a += v * (re[k] * c + im[k] * s);
           b += v * (im[k] * c - re[k] * s);
         }
-        out[i * COLUMNS + j] = a * a + b * b;
+        out[i * columns + j] = a * a + b * b;
       }
     });
     return out;
   }
+}
+/** Rows and columns that follow the finest detail a state of n halves can have, eight points to a wave. */
+const finely = (n) => ({ rows: Math.max(ROWS, 4 * n + 1), columns: Math.max(COLUMNS, 8 * n) });
+/** How much a map at `s` magnifies the finest detail of a state, against the Wigner function: C(2n + 1, n)^(s/2). */
+function magnified(n, s) {
+  let log = 0;
+  for (let k = 1; k <= n; k++) log += Math.log((n + 1 + k) / k);
+  return Math.exp((s * log) / 2);
 }
 
 /** States of n qubits that share everything alike, as amplitudes { re, im } of 0, 1, … n of them in the state 1, which is the pole at the bottom. */
@@ -10297,18 +10475,18 @@ const RULE = Array.from({ length: ROWS }, (_, i) => {
   return (4 * w * Math.sin(a)) / (ROWS - 1);
 });
 
-/** Draws such a map on a Globe: one hue above zero, the opposite one below, brighter as |W| grows by `gain`, turned round the axis by `turn`. */
-function paint(ball, c, { map, theme, keep, key, gain = 1.1, turn = 0 }) {
+/** Draws such a map on a Globe, with its `rows` and `columns` if it has others than usual: one hue above zero, the opposite one below, brighter as |W| grows by `gain`, turned round the axis by `turn`. */
+function paint(ball, c, { map, rows = ROWS, columns = COLUMNS, theme, keep, key, gain = 1.1, turn = 0 }) {
   const dark = theme.name === "dark";
   const [plus, minus] = [phaseColour(1, 0), phaseColour(-1, 0)];
   ball.skin(c, {
     theme, keep, own: true, most: 340, key,
     colour: (p, lit, d) => {
-      const u = (Math.acos(Math.min(Math.max(p[2], -1), 1)) / Math.PI) * (ROWS - 1);
-      const v = ((((Math.atan2(p[1], p[0]) - turn) / (2 * Math.PI)) % 1) + 1) % 1 * COLUMNS;
-      const [i, j] = [Math.min(Math.floor(u), ROWS - 2), Math.floor(v) % COLUMNS];
+      const u = (Math.acos(Math.min(Math.max(p[2], -1), 1)) / Math.PI) * (rows - 1);
+      const v = ((((Math.atan2(p[1], p[0]) - turn) / (2 * Math.PI)) % 1) + 1) % 1 * columns;
+      const [i, j] = [Math.min(Math.floor(u), rows - 2), Math.floor(v) % columns];
       const [a, b] = [u - i, v - Math.floor(v)];
-      const at = (r, s) => map[r * COLUMNS + (s % COLUMNS)];
+      const at = (r, s) => map[r * columns + (s % columns)];
       const value = (1 - a) * ((1 - b) * at(i, j) + b * at(i, j + 1)) + a * ((1 - b) * at(i + 1, j) + b * at(i + 1, j + 1));
       const glow = 1 - Math.exp(-gain * Math.abs(value));
       const hue = value > 0 ? plus : minus;
@@ -10317,7 +10495,7 @@ function paint(ball, c, { map, theme, keep, key, gain = 1.1, turn = 0 }) {
     },
   });
 }
-return { MOST, PlaneMap, levelsAt, superpose, oscillator, SpinMap, spinState, meanOver, paint };
+return { MOST, PlaneMap, levelsAt, superpose, oscillator, SpinMap, finely, magnified, spinState, meanOver, paint };
 })();
 
 // demos/cat.js
@@ -17427,30 +17605,20 @@ return { default: it_, gateFor, IonGate };
 
 // demos/squeezing.js
 const m_demos_squeezing_js = (() => {
-// Many atoms as one large spin, twisted until its noise is squeezed, and then too far. The ball shows the spin's Wigner function, or its
-// Husimi function; both come from the exact state of the whole ensemble.
+// Many atoms as one large spin, twisted or measured until its noise is squeezed, and then too far. The ball shows the spin's Wigner function, its
+// Husimi function, or any other of their family up to the P function; all come from the exact state of the whole ensemble.
 
 const qm = m_js_qmkit_js;
 const { STORY, choice, define, range } = m_demos_kit_define_js;
 const { SANS, disc, polyline, signed } = m_demos_kit_draw_js;
 const { Globe } = m_demos_kit_globe_js;
 const { canvas } = m_demos_kit_pictures_js;
-const { SpinMap, paint } = m_demos_phase_space_js;
+const { SpinMap, finely, magnified, paint } = m_demos_phase_space_js;
 
 const decibels = (v) => 10 * Math.log10(v);
 
 /** The twist after which an angle can be read best. */
-function bestTwist(n) {
-  let [a, b] = [0, 4 * n ** (-2 / 3)];
-  const f = (v) => qm.spin.twist({ n, angle: v }).wineland;
-  const golden = (Math.sqrt(5) - 1) / 2;
-  for (let i = 0; i < 60; i++) {
-    const [p, q] = [b - golden * (b - a), a + golden * (b - a)];
-    if (f(p) < f(q)) b = q;
-    else a = p;
-  }
-  return (a + b) / 2;
-}
+const bestTwist = (n) => lowest((angle) => qm.spin.twist({ n, angle }).wineland, 0, 4 * n ** (-2 / 3), 60);
 
 /** How likely each result is when the spin is measured along (0, cos a, sin a), an axis across the way it points. */
 function results({ re, im }, n, a) {
@@ -17470,19 +17638,106 @@ function results({ re, im }, n, a) {
   return out;
 }
 
-class Twisting {
-  t = 0; // χt, for H = ħχJ_z²
-  constructor(params) {
+const ACROSS = [[0, 0, 0], [0, 0, 1], [0, 1, 0]]; // J_yJ_z + J_zJ_y
+const ALONE = [[0, 0, 0], [0, 0, 0], [0, 0, 1]]; // J_z²
+const SHARP = 8; // where a run of measuring ends: a reading good to an eighth of what one atom's flip changes
+const HALF = 2; // and where it stops gaining: a reading good to half of it
+const GONE = 0.01; // an arrow shorter than this is none
+const STEPS = 1600; // in which the reading's noise is drawn
+
+/** The least of f between a and b, where it has one dip. */
+function lowest(f, a, b, rounds = 40) {
+  const golden = (Math.sqrt(5) - 1) / 2;
+  for (let i = 0; i < rounds; i++) {
+    const [p, q] = [b - golden * (b - a), a + golden * (b - a)];
+    if (f(p) < f(q)) b = q;
+    else a = p;
+  }
+  return (a + b) / 2;
+}
+
+/**
+ * The ways to squeeze. Each has a state for every value of its clock, that state's figures, the clock's `best` and `end`, and how far its
+ * chart goes. All start with every atom along x.
+ */
+const WAYS = {
+  /** H = ħχJ_z², in closed form. */
+  twist({ atoms: n, reach }) {
+    const best = bestTwist(n);
+    return {
+      best, far: 3 * best, end: reach === "cat" ? Math.PI / 2 : 3 * best, seconds: reach === "cat" ? 26 : 13,
+      state: (t) => qm.spin.twisted({ n, angle: t }),
+      figures: (t) => qm.spin.twist({ n, angle: t }),
+    };
+  },
+  /** H = ħχ(J_yJ_z + J_zJ_y): two twists the opposite way about axes at right angles. */
+  twoaxis: ({ atoms: n }) => evolving(n, { twist: ACROSS }, Math.log(2 * Math.PI * n) / (2 * n), 2.4),
+  /** H = ħχ(J_z² + (n/2)J_x): the arrow turns about itself at the speed for which the noise grows fastest. */
+  turn: ({ atoms: n }) => evolving(n, { twist: ALONE, field: [n / 2, 0, 0] }, Math.log(2 * Math.PI * n) / n, 3),
+  measure: ({ atoms: n }, random) => measuring(n, random),
+};
+function evolving(n, forces, scale, ends) {
+  const start = qm.spin.twisted({ n, angle: 0 });
+  const state = (t) => qm.spin.evolve(start, { t, ...forces });
+  const figures = (t) => qm.spin.squeezing(state(Math.max(t, 1e-6 * scale)));
+  const best = lowest((t) => figures(t).wineland, 0.2 * scale, scale);
+  return { best, far: ends * best, end: ends * best, seconds: 13, state, figures };
+}
+/**
+ * J_z is read weakly and for ever longer, by light that takes nothing else away. The clock is the sharpness u = 1/error of the reading so
+ * far, and the information in it grows as u². With m the result that a perfect reading would give, the record is m·u² + W(u²), W being noise that
+ * adds up like a random walk. Drawing m from the state first and then the noise gives every record as often as nature does. The state after it
+ * is each amplitude times e^{−u²(m − record/u²)²/4}, and it knows nothing of the m that was drawn but what the record says.
+ */
+function measuring(n, random) {
+  const { re } = qm.spin.twisted({ n, angle: 0 });
+  let left = random();
+  let hidden = 0;
+  while (hidden < n && (left -= re[hidden] ** 2) > 0) hidden++;
+  const walk = new Float64Array(STEPS + 1);
+  const at = (i) => ((i * SHARP) / STEPS) ** 2;
+  for (let i = 1; i <= STEPS; i++) {
+    walk[i] = walk[i - 1] + Math.sqrt(-2 * Math.log(1 - random()) * (at(i) - at(i - 1))) * Math.cos(2 * Math.PI * random());
+  }
+  const record = (u) => {
+    const i = Math.min(Math.floor((u / SHARP) * STEPS), STEPS - 1);
+    const share = (u * u - at(i)) / (at(i + 1) - at(i));
+    return (n / 2 - hidden) * u * u + walk[i] + share * (walk[i + 1] - walk[i]);
+  };
+  const state = (u) => {
+    const read = record(u);
+    const logs = Float64Array.from(re, (v, k) => Math.log(v) - ((u * (n / 2 - k)) ** 2) / 4 + ((n / 2 - k) * read) / 2);
+    const most = logs.reduce((a, b) => Math.max(a, b));
+    const out = logs.map((v) => Math.exp(v - most));
+    const size = Math.sqrt(out.reduce((sum, v) => sum + v * v, 0));
+    return { re: out.map((v) => v / size), im: new Float64Array(n + 1) };
+  };
+  const figures = (u) => {
+    const now = state(u);
+    const { arrow: [mean, , up], spread } = qm.spin.moments(now);
+    return { mean, least: spread[2][2], most: spread[1][1], tilt: 0, wineland: mean > GONE ? spread[2][2] / mean ** 2 : Infinity, fisher: qm.spin.squeezing(now).fisher, found: (up * n) / 2 };
+  };
+  return { best: HALF, far: SHARP, end: SHARP, seconds: 16, state, figures };
+}
+
+const SURE = 1e14; // past this much magnification, the last digits of a double could show in the smoothest state
+/** The largest s up to `s` at which rounding cannot show in the picture of any state. */
+const surely = (n, s) => (s > 0 && magnified(n, s) > SURE ? (s * Math.log(SURE)) / Math.log(magnified(n, s)) : s);
+const tallest = (map) => map.reduce((a, v) => Math.max(a, Math.abs(v)), 0);
+
+class Squeezing {
+  t = 0; // χt, or how sharp a measurement is
+  #maps = new Map();
+  constructor(params, { random = () => 0.5 } = {}) {
     this.params = params;
-    this.map = new SpinMap(params.atoms);
-    this.best = bestTwist(params.atoms);
-    this.end = params.reach === "cat" ? Math.PI / 2 : 3 * this.best;
-    const { best, end } = this;
-    this.curve = Array.from({ length: 161 }, (_, i) => [(i / 160) * 3 * best, decibels(qm.spin.twist({ n: params.atoms, angle: (i / 160) * 3 * best }).wineland)]);
-    this.speed = params.reach === "cat" ? end / 26 : end / 13;
+    this.way = WAYS[params.way](params, random);
+    const { best, end, far, seconds, figures } = this.way;
+    Object.assign(this, { best, end, speed: end / seconds });
+    this.curve = Array.from({ length: 161 }, (_, i) => [(i / 160) * far, decibels(figures((i / 160) * far).wineland)]);
+    this.top = decibels(figures(best).wineland);
   }
   set(params, changed) {
-    if (changed.some((k) => k !== "show" && k !== "along")) return false;
+    if (changed.some((k) => !["show", "s", "along"].includes(k))) return false;
     this.params = params;
     return true;
   }
@@ -17492,36 +17747,105 @@ class Twisting {
   advance(by) {
     this.t += by;
   }
+  /** The map for one s, kept while it is in use: that of Wigner, that of the slider and the one that stands in for it. */
+  #map(s) {
+    const { atoms: n, s: asked } = this.params;
+    if (!this.#maps.has(s)) {
+      for (const old of this.#maps.keys()) if (![0, asked, surely(n, asked)].includes(old)) this.#maps.delete(old);
+      this.#maps.set(s, new SpinMap(n, { s, ...(s > 0 ? finely(n) : {}) }));
+    }
+    return this.#maps.get(s);
+  }
+  /** What the ball shows of a state: the map, how brightly to draw it, and its s. */
+  picture(state) {
+    const { atoms: n, show, s: asked } = this.params;
+    if (show === "husimi") return { map: this.#map(0).husimi(state), gain: HUSIMI, s: -1 };
+    if (show === "wigner") return { map: this.#map(0).wigner(state), gain: WIGNER, s: 0 };
+    if (asked <= 0) return { map: this.#map(asked).of(state), gain: WIGNER * (HUSIMI / WIGNER) ** -asked, s: asked };
+    // Heights run off to thousands and more, so the brightness is set by the tallest place, which looks as it does at s = 0.
+    const usual = tallest(this.#map(0).wigner(state));
+    const at = (s) => {
+      const map = this.#map(s);
+      const seen = map.of(state);
+      const height = tallest(seen);
+      return { map: seen, rows: map.rows, columns: map.columns, gain: (WIGNER * usual) / height, s, height, usual };
+    };
+    const seen = at(asked);
+    const sure = surely(n, asked);
+    // A double's last digit, magnified, against the picture: more than a hundredth of it would be noise that is not in the state.
+    return sure < asked && 2e-16 * magnified(n, asked) > 0.01 * seen.height ? at(sure) : seen;
+  }
   frame() {
-    const { t, params: { atoms: n, show, along }, best, curve, end } = this;
-    const state = qm.spin.twisted({ n, angle: t });
-    const now = qm.spin.twist({ n, angle: t });
+    const { t, params: { atoms: n, along }, best, end, curve, top, way: { state: stateAt, figures, far } } = this;
+    const state = stateAt(t);
+    const now = figures(t);
     const axis = now.tilt + (along === "quiet" ? Math.PI / 2 : 0);
     const chances = results(state, n, axis);
     const still = results(qm.spin.twisted({ n, angle: 0 }), n, axis);
     return {
-      map: this.map[show](state), n, t, best, end, axis, ...now, wineland: now.wineland < 1e6 ? now.wineland : null, top: decibels(qm.spin.twist({ n, angle: best }).wineland),
+      fisher: qm.spin.squeezing(state).fisher, ...now, ...this.picture(state), n, t, best, end, far, axis, wineland: now.wineland < 1e6 ? now.wineland : null, top,
       chances: Array.from(chances), still: Array.from(still), curve,
     };
   }
 }
+const HUSIMI = 3.2; // how fast colour fills in with height
+const WIGNER = 1.1;
+
+/** What happens on the ball, by the way that was picked. */
+const STORIES = {
+  start: "To begin with every atom points the same way, and no direction across the arrow is quieter than any other.",
+  twist: ({ t, best }) =>
+    t < 1.25 * best
+      ? "The twist turns the top of the spot one way and the bottom the other, because each atom's turn depends on where all the others point. The spot is sheared into a thin ellipse, quieter than independent atoms can be along one direction."
+      : t < Math.max(0.32, 2 * best)
+        ? "Now the ellipse is so long that it bends round the ball. It is thinner in the middle, but no straight cut through it is, so the gain is lost again. This is twisting too far."
+        : t < 1.5
+          ? "Wrapped all the way round, the state meets itself and interferes. The two colours are the Wigner function above and below zero, which no cloud of ordinary arrows can give. At simple fractions of a turn it gathers into several spots."
+          : "Every atom points one way and every atom points the opposite way, both at once: a cat state. The stripes between the two spots are what tells it from a mere either-or.",
+  twoaxis: ({ t, best }) =>
+    t < 1.15 * best
+      ? "Two twists, the opposite way about two axes, act at once. Together they draw the spot out along the equator and press it in from north and south, and those directions stay put. The noise falls exponentially, and goes on falling where one twist alone would already bend the ellipse."
+      : "Past the best the ends of the ellipse have run far round the equator, and the arrow has lost much of its length. An angle is read worse again, although a cleverer measurement than counting could still gain from the state.",
+  turn: ({ t, best }) =>
+    t < 1.2 * best
+      ? "One twist again, but now a field turns the atoms about their own arrow. Turning keeps the ellipse at the slant where the twist stretches it fastest, so it gets thin sooner than it would by the twist alone."
+      : "The ends of the ellipse run round the ball and back towards the other side, along a figure of eight. A straight cut no longer finds it thin, so the squeezing is gone, but its fine detail can still tell angles apart.",
+  measure: ({ t, found, n }) =>
+    t < 2 / Math.sqrt(n)
+      ? "Light passes the atoms and comes out with a trace of how many are up and how many are down. So far that says less than was known before."
+      : t < 3
+        ? `The reading is now good to ±${(1 / t).toFixed(t < 1 ? 1 : 2)} in J_z, and it puts the atoms at ${signed(found, 1)}. The state has to agree with what was read, so the spot has closed in on that height, and it has spread round the axis instead. Nobody chose the height: start again and it is another one.`
+        : t < 5.5
+          ? "The reading is about to tell one atom from the next, and the ellipse has grown into a band round the ball. The noise still falls, but the arrow shrinks along with it, so an angle is read no better than before, and only by a detector without any noise of its own."
+          : `One result is left: ${Math.round(n / 2 + found)} atoms up and ${Math.round(n / 2 - found)} down, though not which. The state is a ring round the ball, called a Dicke state. It has no arrow to turn, and yet it is among the most sensitive states there are.`,
+};
+const BEST = { twist: "Best that twisting reaches", twoaxis: "Best that two axes reach", turn: "Best on the way", measure: "Where it stops gaining" };
+const clockText = (way, t) => (way === "measure" ? (t > 0 ? `J_z to ±${(1 / t).toFixed(t < 1 ? 1 : 2)}` : "nothing read") : `χt = ${t.toFixed(3)}`);
+const power = (v) => {
+  if (v < 1000) return v.toFixed(v < 10 ? 1 : 0);
+  const e = Math.floor(Math.log10(v));
+  return `${(v / 10 ** e).toFixed(0)} × 10${String(e).replace(/\d/g, (q) => "⁰¹²³⁴⁵⁶⁷⁸⁹"[q])}`;
+};
+const ordering = (s) => (s === 0 ? "0, Wigner" : s === -1 ? "−1, Husimi" : s === 1 ? "1, P" : signed(s, 2));
 
 const it_ = define({
   name: "squeezing",
   title: "Spin squeezing",
   thumb: { from: 0, to: (p, end) => end, seconds: 7, params: { reach: "cat", atoms: 24 }, hold: 1 },
-  line: "Twist the noise of many atoms until they beat the standard quantum limit.",
+  line: "Twist or measure many atoms until their noise beats the standard quantum limit.",
   params: {
-    reach: choice("Twist", [["squeeze", "To the best and past it"], ["cat", "All the way to a cat"]], "squeeze"),
+    way: choice("Squeeze by", [["twist", "One twist"], ["twoaxis", "Two twists at right angles"], ["turn", "Twist and turn"], ["measure", "Measuring"]], "twist"),
+    reach: choice("Twist", [["squeeze", "To the best and past it"], ["cat", "All the way to a cat"]], "squeeze", { when: (p) => p.way === "twist" }),
     atoms: range("Atoms", [6, 60, 2], 40),
-    show: choice("On the ball", [["wigner", "Wigner function"], ["husimi", "Husimi function"]], "wigner"),
+    show: choice("On the ball", [["wigner", "Wigner function"], ["husimi", "Husimi function"], ["order", "Any between, up to P"]], "wigner"),
+    s: range("From Husimi to P, s", [-1, 1, 0.02], -0.5, { when: (p) => p.show === "order", text: ordering }),
     along: choice("Measure along", [["quiet", "The quiet direction"], ["loud", "The loud one"]], "quiet"),
   },
   clock: { unit: "of twist", rest: 1.5, pace: (_, sim) => sim.speed },
-  scrub: { label: "Twist", step: 0.0005, text: (t) => `χt = ${t.toFixed(3)}` },
-  still: (p) => (p.reach === "cat" ? Math.PI / 2 : bestTwist(p.atoms)),
-  simulate: (p) => new Twisting(p),
-  readings: ({ wineland, least, most, mean, best, axis }) => ({ wineland, least, most, mean, best, axis }),
+  scrub: { label: "How far", step: 0.0005, text: (t, p) => clockText(p.way, t) },
+  still: (p) => (p.way === "measure" ? HALF : p.way === "twist" ? (p.reach === "cat" ? Math.PI / 2 : bestTwist(p.atoms)) : WAYS[p.way](p).best),
+  simulate: (p, tools) => new Squeezing(p, tools),
+  readings: ({ wineland, least, most, mean, best, axis, fisher, s }) => ({ wineland, least, most, mean, best, axis, fisher, s }),
 
   pictures: {
     stage: canvas(draw, {
@@ -17534,48 +17858,57 @@ const it_ = define({
   },
 
   words: ["Each atom is a qubit, and together they are one long arrow. Its tip is never sharp: atoms that know nothing of each other leave a round spot of noise, and that is the standard quantum limit.", STORY],
-  tell: ({ n, t, best, wineland, least, most, mean, axis, top }) => {
+  tell: (frame, { way, show, s: asked }) => {
+    const { n, t, best, wineland, least, most, mean, axis, top, fisher, s, height } = frame;
     const db = wineland === null ? null : decibels(wineland);
+    const measured = way === "measure";
     return {
-      story: t < 0.03 * best
-        ? "To begin with every atom points the same way, and no direction across the arrow is quieter than any other."
-        : t < 1.25 * best
-          ? "The twist turns the top of the spot one way and the bottom the other, because each atom's turn depends on where all the others point. The spot is sheared into a thin ellipse, quieter than independent atoms can be along one direction."
-          : t < Math.max(0.32, 2 * best)
-            ? "Now the ellipse is so long that it bends round the ball. It is thinner in the middle, but no straight cut through it is, so the gain is lost again. This is twisting too far."
-            : t < 1.5
-              ? "Wrapped all the way round, the state meets itself and interferes. The two colours are the Wigner function above and below zero, which no cloud of ordinary arrows can give. At simple fractions of a turn it gathers into several spots."
-              : "Every atom points one way and every atom points the opposite way, both at once: a cat state. The stripes between the two spots are what tells it from a mere either-or.",
+      story: t < (measured ? 0.02 : 0.03 * best) ? STORIES.start : STORIES[way](frame),
       figure: [db === null ? "–" : `${Math.abs(db).toFixed(1)} dB`, db === null ? "the arrow has no length left to read" : db < -0.05 ? "below the standard quantum limit in noise" : db < 0.05 ? "at the standard quantum limit" : "above the standard quantum limit in noise"],
-      key: "Line: closed form, against the twist. Dashed: independent atoms, the standard quantum limit. Lower is better.",
+      key: measured
+        ? "Line: this run, against how sharp the reading is. Dashed: independent atoms, the standard quantum limit. Lower is better."
+        : `Line: ${way === "twist" ? "closed form" : "the exact state"}, against the twist. Dashed: independent atoms, the standard quantum limit. Lower is better.`,
       rows: [
-        ["Best that twisting reaches", `${signed(top, 1)} dB at χt = ${best.toFixed(3)}`],
-        ["Variance along the quiet direction", `${(100 * least).toFixed(least < 0.1 ? 1 : 0)}% of independent atoms'`],
-        ["Along the loud one", `${most.toFixed(1)} times theirs`],
-        ["Length of the arrow", `${(100 * mean).toFixed(1)}%`],
+        [BEST[way], `${signed(top, 1)} dB at ${clockText(way, best)}`],
+        [measured ? "Variance of what is measured" : "Variance along the quiet direction", `${(100 * least).toFixed(least < 0.1 ? 1 : 0)}% of independent atoms'`],
+        [measured ? "Round the equator" : "Along the loud one", `${most.toFixed(1)} times theirs`],
+        [measured ? "Length of the arrow, along the equator" : "Length of the arrow", `${(100 * mean).toFixed(1)}%`],
         ["As good as this many independent atoms", wineland === null ? "none" : `${(n / wineland).toFixed(0)}`],
+        ["With the cleverest measurement", `${(n * fisher).toFixed(0)}`],
         ["Direction measured", `${Math.round((((axis * 180) / Math.PI) % 180 + 180) % 180)}° from the equator`],
+        ...(show === "order"
+          ? [
+              ["Finest detail, against Wigner's", s === 0 ? "the same" : `${s > 0 ? power(magnified(n, s)) : `1/${power(magnified(n, -s))}`} times`],
+              ...(s > 0 ? [["Tallest place on the ball", `${power(height)} (as bright as the tallest at s = 0)`]] : []),
+              ...(least < 0.98 ? [["A plain spot up to about", `s = ${least.toFixed(2)}`]] : []),
+              ...(s < asked ? [["Drawn at", `s = ${s.toFixed(2)}, because past it rounding would show`]] : []),
+            ]
+          : []),
       ],
     };
   },
   notes: [
-    ["The model", "Atoms of spin one half that only act together, under H = ħχJ_z², which is one-axis twisting. Interactions between atoms do this in a condensate, and light in a cavity does it for cold atoms. Kitagawa and Ueda worked it out in 1993 (Physical Review A 47, 5138). Nothing is lost here, and the state is exact at every moment."],
-    ["The number", "What counts is the noise along the quiet direction against the length of the arrow, both squared, and against independent atoms: ξ² = n·(ΔJ)²/⟨J⟩², after Wineland and others. An angle, and so the phase of a clock or an atom interferometer, is read with an error √(ξ²/n). For many atoms the best that this twist can do falls as n to the power −2/3."],
+    ["The model", "Atoms of spin one half that only act together. One twist is H = ħχJ_z², which interactions between atoms do in a condensate, and light in a cavity does for cold atoms. Two twists at right angles are H = ħχ(J_yJ_z + J_zJ_y). Kitagawa and Ueda worked out both in 1993 (Physical Review A 47, 5138). Twist and turn is H = ħχJ_z² + ħΩJ_x with nχ/Ω = 2, the ratio that Sorelli and others found to be the fastest (Physical Review A 99, 022329, 2019). Nothing is lost here, and the state is exact at every moment."],
+    ["The number", "What counts is the noise along the quiet direction against the length of the arrow, both squared, and against independent atoms: ξ² = n·(ΔJ)²/⟨J⟩², after Wineland and others. An angle, and so the phase of a clock or an atom interferometer, is read with an error √(ξ²/n). For many atoms the best that one twist can do falls as n to the power −2/3, and with two twists as 1/n, which is as fast as quantum mechanics allows."],
+    ["Measuring", "The quiet direction is now J_z itself, whichever result came out, and the arrow counts by its length along the equator: ξ² = n·(ΔJ_z)²/⟨J_x⟩². Each run is one random record and the state that goes with it; averaged over all records nothing would be squeezed. At first the variance is 1/(1 + κ²) of what it was, with κ² = (n/4)/error². The light is taken to be perfect. Then ξ² comes down to about e/n, once the reading is good to half of what one atom's flip changes (Thomsen, Mancini and Wiseman, Physical Review A 65, 061801, 2002). After that the noise and the arrow vanish together and ξ² stays at a few over n, so no number is given once the arrow is shorter than a hundredth. In a laboratory, scattered light stops the gain much sooner."],
+    ["The cleverest measurement", "The quantum Fisher information says how well an angle could be read if any measurement were allowed. For a pure state it is four times the largest variance that a direction has, so a state can lose its squeezing and still be good for more. A cat of n atoms, or a ring, is worth n² or about n²/2 independent ones."],
     ["The ball", "The Wigner function of a spin: averaged over the rings round any axis, it gives the chances along that axis. Its colour is that of its sign, one hue above zero and the opposite one below. The Husimi function is the chance to find every atom pointing the same given way. It is never negative, and so it hides the interference."],
+    ["From Husimi to P", "Both are members of one family with a number s: −1 is Husimi, 0 is Wigner, and 1 is the P function of Glauber and Sudarshan, which writes the state as a mixture of sharp arrows with weights that may be negative. Raising s sharpens the picture. A spot whose quiet variance is v, against independent atoms, sharpens to a line near s = v. Past that there is no smooth picture. For light the function stops existing there. For n atoms it still exists, because their state has no detail finer than n waves round the ball, but it is made of that finest detail: stripes all over, thousands to trillions high. That is a true picture of the state, and one that no experiment could draw, since any error in the state is magnified as much. Finer detail than n waves is no part of the state, and is left at zero."],
     ["The bars", "How likely each result is when the atoms are measured along the dashed line on the ball. The outline is what independent atoms would give."],
   ],
 });
 
 function draw(c, state) {
   const { frame, params, angle, theme, w, h, keep, room } = state;
-  const { map, chances, still, axis, n, t } = frame;
+  const { map, rows, columns, gain, s, chances, still, axis, n, t } = frame;
   const stacked = w < 1.05 * h;
   const gutter = w < 620 ? 14 : Math.min(48, 0.04 * w);
   const bottom = h - 14 - room;
   const split = stacked ? 0.66 * bottom : bottom;
   const radius = Math.min(stacked ? w * 0.36 : w * 0.24, (split - 30) * 0.42);
   const ball = new Globe(angle, [stacked ? w / 2 : gutter + 24 + Math.max(radius * 1.15, w * 0.25), 10 + (split - 10) / 2], radius);
-  paint(ball, c, { map, theme, keep, gain: params.show === "husimi" ? 3.2 : 1.1, key: `${params.show} ${n} ${t}` });
+  // Two measurements can stand at the same time with different records, which `found` tells apart.
+  paint(ball, c, { map, rows, columns, theme, keep, gain, key: `${params.way} ${params.show} ${s} ${n} ${t} ${frame.found}` });
   ball.circles(c, theme);
   ball.letters(c, theme, [["x", [1, 0, 0]], ["y", [0, 1, 0]], ["z", [0, 0, 1], 1.12]]);
   const across = [0, Math.cos(axis), Math.sin(axis)];
@@ -17609,16 +17942,23 @@ function draw(c, state) {
   c.fillText(String(n), right, base + 13);
 }
 
-function chart(c, { frame: { curve, wineland, t, best }, w, h, theme }) {
-  const far = 3 * best;
+function chart(c, { frame: { curve, wineland, t, far }, w, h, theme }) {
   const low = Math.min(...curve.map((p) => p[1])) - 1.2;
   const x = (v) => 5 + (v / far) * (w - 10);
   const y = (db) => 6 + ((4 - Math.min(db, 4)) / (4 - low)) * (h - 12);
   polyline(c, [[0, y(0)], [w, y(0)]], theme.soft, 1.5, [5, 5]);
-  polyline(c, curve.filter((p) => p[1] <= 4).map(([a, b]) => [x(a), y(b)]), theme.strong, 2);
+  // Where it leaves the chart at the top, the line stops, and it starts again where it comes back.
+  let part = [];
+  for (const [a, b] of [...curve, [far, Infinity]]) {
+    if (b <= 4) part.push([x(a), y(b)]);
+    else {
+      if (part.length > 1) polyline(c, part, theme.strong, 2);
+      part = [];
+    }
+  }
   if (t <= far && wineland !== null && decibels(wineland) <= 4) disc(c, x(t), y(decibels(wineland)), 5, theme.strong);
 }
-return { default: it_, decibels, bestTwist, results, Twisting };
+return { default: it_, decibels, bestTwist, results, measuring, surely, Squeezing };
 })();
 
 // demos/qubit-decoherence.js
@@ -26684,7 +27024,7 @@ function numbers(view, parent) {
     input.addEventListener("pointerdown", () => view.hold(true));
     for (const end of ["pointerup", "pointercancel", "change"]) input.addEventListener(end, () => view.hold(false));
     time = () => {
-      output.value = demo.scrub.text(view.t);
+      output.value = demo.scrub.text(view.t, view.params);
       input.max = view.end;
       input.value = view.t;
     };

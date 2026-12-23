@@ -2810,6 +2810,53 @@ function twiceSpin(j) {
 function manySpins(n) {
   if (!(Number.isInteger(n) && n >= 2 && n <= 1000)) throw new RangeError(`n must be a whole number from 2 to 1000, got ${n}`);
 }
+function spinState(state) {
+  const { re, im = new Float64Array(re.length) } = state.re ? state : { re: state };
+  if (!(re.length >= 2 && re.length <= 1001 && im.length === re.length)) throw new RangeError(`a state is a list of 2 to 1001 numbers, got ${re.length}`);
+  return { re, im, n: re.length - 1 };
+}
+/** The largest eigenvalue of a symmetric matrix of three rows, by turning it in one plane after the other until it is diagonal. */
+function longestAxis(matrix) {
+  const v = matrix.map((row) => [...row]);
+  for (let turn = 0; turn < 24; turn++) {
+    const [p, q] = [[0, 1], [0, 2], [1, 2]][turn % 3];
+    if (v[p][q] === 0) continue;
+    const angle = Math.atan2(2 * v[p][q], v[p][p] - v[q][q]) / 2;
+    const [c, s] = [Math.cos(angle), Math.sin(angle)];
+    for (const row of v) [row[p], row[q]] = [c * row[p] + s * row[q], c * row[q] - s * row[p]];
+    [v[p], v[q]] = [v[p].map((x, i) => c * x + s * v[q][i]), v[q].map((x, i) => c * x - s * v[p][i])];
+  }
+  return Math.max(v[0][0], v[1][1], v[2][2]);
+}
+function spinMoments(state) {
+  const { re, im, n } = spinState(state);
+  const size = Math.sqrt(re.reduce((sum, v, k) => sum + v * v + im[k] * im[k], 0));
+  if (!(size > 0 && Number.isFinite(size))) throw new RangeError("the zero state has no moments");
+  const [a, b] = [re, im].map((part) => Float64Array.from(part, (v) => v / size));
+  // J_x, J_y and J_z of the state, as [re, im].
+  const turned = [0, 1, 2].map(() => [new Float64Array(n + 1), new Float64Array(n + 1)]);
+  for (let k = 0; k <= n; k++) {
+    const above = k > 0 ? Math.sqrt(k * (n - k + 1)) / 2 : 0;
+    const below = k < n ? Math.sqrt((k + 1) * (n - k)) / 2 : 0;
+    const [aUp, bUp, aDown, bDown] = [k > 0 ? above * a[k - 1] : 0, k > 0 ? above * b[k - 1] : 0, k < n ? below * a[k + 1] : 0, k < n ? below * b[k + 1] : 0];
+    turned[0][0][k] = aDown + aUp;
+    turned[0][1][k] = bDown + bUp;
+    turned[1][0][k] = bDown - bUp; // (J₊ − J₋)/2i
+    turned[1][1][k] = aUp - aDown;
+    turned[2][0][k] = (n / 2 - k) * a[k];
+    turned[2][1][k] = (n / 2 - k) * b[k];
+  }
+  const arrow = turned.map(([x, y]) => x.reduce((sum, v, k) => sum + a[k] * v + b[k] * y[k], 0));
+  // What is left of J ψ across ψ: its products are the covariances, with nothing large to cancel.
+  turned.forEach(([x, y], i) => {
+    for (let k = 0; k <= n; k++) {
+      x[k] -= arrow[i] * a[k];
+      y[k] -= arrow[i] * b[k];
+    }
+  });
+  const spread = turned.map(([x, y]) => turned.map(([u, w]) => x.reduce((sum, v, k) => sum + v * u[k] + y[k] * w[k], 0) / (n / 4)));
+  return { arrow: arrow.map((v) => v / (n / 2)), spread };
+}
 /** The matrix for k halves from that for one less: a spin of k halves is k spins of one half, symmetrised, and this adds one more. */
 function growSpin(d, k, c, s) {
   const up = (i) => Math.sqrt(k - i); // √(j + m), where a parent has this half up
@@ -2835,25 +2882,27 @@ const spin = Object.freeze({
     for (let k = 1; k <= n; k++) d = growSpin(d, k, c, s);
     return d;
   },
-  kernel(j) {
+  kernel(j, s = 0) {
     const n = twiceSpin(j);
-    const dot = (a, b) => a.reduce((sum, v, i) => sum + v * b[i], 0);
-    const p = [new Float64Array(n + 1).fill(1 / Math.sqrt(n + 1))];
-    const out = new Float64Array(n + 1).fill(1 / (n + 1));
-    // The polynomials in m that are orthonormal over its values, each made from the one before and cleaned twice.
-    for (let k = 1; k <= n; k++) {
-      let v = p[k - 1].map((x, i) => x * (n / 2 - i));
-      for (let pass = 0; pass < 2; pass++) {
-        for (const q of p) {
-          const along = dot(q, v);
-          v = v.map((x, i) => x - along * q[i]);
-        }
+    if (!(s >= -1 && s <= 1)) throw new RangeError(`s must lie from -1 to 1, got ${s}`);
+    const half = (n >> 1) + 1; // from the top down to the middle; the rest follows by symmetry
+    const out = new Float64Array(n + 1);
+    const t = new Float64Array(half);
+    let share = 1; // ⟨j j; k 0 | j j⟩, how much of its k-th multipole a sharp arrow has
+    for (let k = 0; k <= n; k++) {
+      // The k-th multipole along the axis, from its own difference equation in m. From the top inwards it loses no digits.
+      t[0] = share * Math.sqrt((2 * k + 1) / (n + 1));
+      for (let i = 0; i < half - 1; i++) {
+        const down = (n - i) * (i + 1);
+        const back = i * (n - i + 1);
+        t[i + 1] = ((down + back - k * (k + 1)) * t[i] - (i ? back * t[i - 1] : 0)) / down;
       }
-      const norm = Math.sqrt(dot(v, v));
-      v = v.map((x) => x / norm);
-      p.push(v);
-      const weight = Math.sqrt((2 * k + 1) / (n + 1));
-      for (let i = 0; i <= n; i++) out[i] += weight * v[i];
+      const weight = Math.sqrt((2 * k + 1) / (n + 1)) * share ** -s;
+      for (let i = 0; i < half; i++) {
+        out[i] += weight * t[i];
+        if (n - i >= half) out[n - i] += (k % 2 ? -weight : weight) * t[i];
+      }
+      share *= Math.sqrt((n - k) / (n + k + 2));
     }
     return out;
   },
@@ -2880,6 +2929,100 @@ const spin = Object.freeze({
     // 1 + q(a − root), written so that nothing is lost where the two nearly cancel. For two spins it is 1 − |sin|, which vanishes along with the mean.
     const least = n === 2 ? square / (1 + Math.abs(Math.sin(angle))) : a + root > 0 ? 1 - (q * b * b) / (a + root) : 1;
     return { mean, least, most: 1 + q * (a + root), tilt: root > 0 ? Math.atan2(b, a) / 2 : PI / 4, wineland: square > 0 ? least / square : Infinity };
+  },
+  evolve(state, { t, field = [0, 0, 0], twist = [[0, 0, 0], [0, 0, 0], [0, 0, 0]] }) {
+    const { re, im, n } = spinState(state);
+    const all = [t, ...field, ...twist.flat()];
+    if (field.length !== 3 || twist.length !== 3 || twist.some((row) => row.length !== 3) || !all.every(Number.isFinite)) {
+      throw new RangeError("field is three finite numbers, twist three rows of three, and t a finite time");
+    }
+    if ([[0, 1], [0, 2], [1, 2]].some(([a, b]) => twist[a][b] !== twist[b][a])) throw new RangeError("twist must be symmetric");
+    // H joins a state to its next two neighbours at most: `flat` on the diagonal, then the parts of the two lines beside it.
+    const size = n + 1;
+    const [flat, oneRe, oneIm, twoRe, twoIm, reach] = Array.from({ length: 6 }, () => new Float64Array(size));
+    const raise = (k) => Math.sqrt((k + 1) * (n - k)); // what J₊ makes of the state k + 1 places from the top
+    for (let k = 0; k < size; k++) {
+      const m = n / 2 - k;
+      flat[k] = twist[2][2] * m * m + ((twist[0][0] + twist[1][1]) / 2) * ((n / 2) * (n / 2 + 1) - m * m) + field[2] * m;
+      if (k < n) {
+        oneRe[k] = (raise(k) * (field[0] + twist[0][2] * (2 * m - 1))) / 2;
+        oneIm[k] = (-raise(k) * (field[1] + twist[1][2] * (2 * m - 1))) / 2;
+      }
+      if (k < n - 1) {
+        twoRe[k] = (raise(k) * raise(k + 1) * (twist[0][0] - twist[1][1])) / 4;
+        twoIm[k] = (-raise(k) * raise(k + 1) * twist[0][1]) / 2;
+      }
+    }
+    const middle = (flat.reduce((a, b) => Math.max(a, b)) + flat.reduce((a, b) => Math.min(a, b))) / 2;
+    flat.forEach((v, k) => {
+      flat[k] = v - middle;
+      reach[k] += Math.abs(flat[k]);
+      const [one, two] = [Math.hypot(oneRe[k], oneIm[k]), Math.hypot(twoRe[k], twoIm[k])];
+      reach[k] += one + two;
+      if (k < n) reach[k + 1] += one;
+      if (k < n - 1) reach[k + 2] += two;
+    });
+    const phase = Math.max(...reach) * Math.abs(t);
+    if (phase > 1e5) throw new RangeError("t is too long: over 100000 radians for the fastest part of the state");
+    const steps = Math.max(1, Math.ceil(phase / 2));
+    const dt = t / steps;
+    const [a, b] = [Float64Array.from(re), Float64Array.from(im)];
+    let [termRe, termIm, nextRe, nextIm] = Array.from({ length: 4 }, () => new Float64Array(size));
+    const length = (x, y) => Math.sqrt(x.reduce((sum, v, k) => sum + v * v + y[k] * y[k], 0));
+    for (let step = 0; step < steps; step++) {
+      termRe.set(a);
+      termIm.set(b);
+      const whole = length(a, b);
+      for (let order = 1; order < 60; order++) {
+        for (let k = 0; k < size; k++) {
+          let x = flat[k] * termRe[k];
+          let y = flat[k] * termIm[k];
+          if (k < n) {
+            x += oneRe[k] * termRe[k + 1] - oneIm[k] * termIm[k + 1];
+            y += oneRe[k] * termIm[k + 1] + oneIm[k] * termRe[k + 1];
+          }
+          if (k > 0) {
+            x += oneRe[k - 1] * termRe[k - 1] + oneIm[k - 1] * termIm[k - 1];
+            y += oneRe[k - 1] * termIm[k - 1] - oneIm[k - 1] * termRe[k - 1];
+          }
+          if (k < n - 1) {
+            x += twoRe[k] * termRe[k + 2] - twoIm[k] * termIm[k + 2];
+            y += twoRe[k] * termIm[k + 2] + twoIm[k] * termRe[k + 2];
+          }
+          if (k > 1) {
+            x += twoRe[k - 2] * termRe[k - 2] + twoIm[k - 2] * termIm[k - 2];
+            y += twoRe[k - 2] * termIm[k - 2] - twoIm[k - 2] * termRe[k - 2];
+          }
+          nextRe[k] = (y * dt) / order; // times −i dt/order
+          nextIm[k] = (-x * dt) / order;
+        }
+        [termRe, nextRe, termIm, nextIm] = [nextRe, termRe, nextIm, termIm];
+        for (let k = 0; k < size; k++) {
+          a[k] += termRe[k];
+          b[k] += termIm[k];
+        }
+        if (length(termRe, termIm) <= 1e-17 * whole) break;
+      }
+    }
+    const [c, s] = [Math.cos(middle * t), Math.sin(middle * t)];
+    return { re: a.map((v, k) => c * v + s * b[k]), im: b.map((v, k) => c * v - s * a[k]) };
+  },
+  moments: spinMoments,
+  squeezing(state) {
+    const { arrow, spread } = spinMoments(state);
+    const mean = Math.hypot(...arrow);
+    const u = mean > 1e-9 ? arrow.map((v) => v / mean) : [1, 0, 0];
+    const flat = Math.hypot(u[0], u[1]);
+    const p = flat > 1e-9 ? [-u[1] / flat, u[0] / flat, 0] : [0, 1, 0];
+    const q = [u[1] * p[2] - u[2] * p[1], u[2] * p[0] - u[0] * p[2], u[0] * p[1] - u[1] * p[0]];
+    const along = (a, b) => a.reduce((sum, v, i) => sum + v * b.reduce((t, w, k) => t + spread[i][k] * w, 0), 0);
+    const [pp, qq, pq] = [along(p, p), along(q, q), along(p, q)];
+    const root = Math.hypot((pp - qq) / 2, pq);
+    const least = Math.max((pp + qq) / 2 - root, 0);
+    return {
+      mean, least, most: (pp + qq) / 2 + root, tilt: Math.atan2(2 * pq, pp - qq) / 2,
+      wineland: mean > 1e-9 ? least / mean ** 2 : Infinity, fisher: longestAxis(spread),
+    };
   },
 });
 
