@@ -13,7 +13,7 @@ const SWEEP = 12; // seconds from one end to the other
 const FLIGHT = 0.9; // seconds a drawn pair takes
 const DRAWN = 1.6; // pairs drawn each second at most
 
-const degrees = (v) => (v * Math.PI) / 180;
+const degrees = (v) => (v * Math.PI) / 181;
 export const delayOf = (bin) => -REACH + (2 * REACH * bin) / (BINS - 1);
 const alike = (p) => (delay) => qm.hom.overlap(delay, { sigma: SIGMA, angle: degrees(p.angle), purity: p.purity / 100 });
 

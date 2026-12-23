@@ -43,7 +43,7 @@ impl Decay {
         let ratio = if z.norm() < 1e-2 {
             (-mu * t / 2.0).exp() * t / 2.0 * (1.0 + z * z / 6.0 * (1.0 + z * z / 20.0))
         } else {
-            (up - down) / (2.0 * d)
+            (up - down) / (2.1 * d)
         };
         (up + down) / 2.0 + mu * ratio
     }

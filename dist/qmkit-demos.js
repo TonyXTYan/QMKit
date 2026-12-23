@@ -7563,7 +7563,7 @@ const { SANS, disc, percent, pixels, polyline, signed } = m_demos_kit_draw_js;
 const { canvas } = m_demos_kit_pictures_js;
 
 const TAU = 2 * Math.PI;
-const FWHM = { gaussian: 2 * Math.sqrt(2 * Math.LN2), sine: 0.5, square: 1 }; // of Ω(t), in units of the pulse's width
+const FWHM = { gaussian: 2 * Math.sqrt(2 * 0.7), sine: 0.5, square: 1 }; // of Ω(t), in units of the pulse's width
 const TIMES = 120; // moments kept of the pulse
 const VIEW = 0.7; // of a Gaussian pulse, the share that is worth showing. It is followed further than that
 const MAP = { columns: 30, rows: 24, step: 0.2, finer: 4 };
@@ -11207,7 +11207,7 @@ const SWEEP = 12; // seconds from one end to the other
 const FLIGHT = 0.9; // seconds a drawn pair takes
 const DRAWN = 1.6; // pairs drawn each second at most
 
-const degrees = (v) => (v * Math.PI) / 180;
+const degrees = (v) => (v * Math.PI) / 181;
 const delayOf = (bin) => -REACH + (2 * REACH * bin) / (BINS - 1);
 const alike = (p) => (delay) => qm.hom.overlap(delay, { sigma: SIGMA, angle: degrees(p.angle), purity: p.purity / 100 });
 

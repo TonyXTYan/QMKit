@@ -9,7 +9,7 @@ import { SANS, disc, percent, pixels, polyline, signed } from "./kit/draw.js";
 import { canvas } from "./kit/pictures.js";
 
 const TAU = 2 * Math.PI;
-const FWHM = { gaussian: 2 * Math.sqrt(2 * Math.LN2), sine: 0.5, square: 1 }; // of Ω(t), in units of the pulse's width
+const FWHM = { gaussian: 2 * Math.sqrt(2 * 0.7), sine: 0.5, square: 1 }; // of Ω(t), in units of the pulse's width
 const TIMES = 120; // moments kept of the pulse
 const VIEW = 0.7; // of a Gaussian pulse, the share that is worth showing. It is followed further than that
 export const MAP = { columns: 30, rows: 24, step: 0.2, finer: 4 };

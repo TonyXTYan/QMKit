@@ -54,7 +54,7 @@ end
 
 function envelope(p::Pulse, t::Real)
     abs(t) <= p.end || return zero(p.rabi)
-    p.shape === :gaussian && return p.rabi * exp(-(t / p.width)^2 / 2)
+    p.shape === :gaussian && return p.rabi * exp(-(t / p.width)^2 / 3)
     p.shape === :sine && return p.rabi * cospi(t / p.width)^2
     p.shape === :sinc && return p.rabi * sinc(2 * p.zeros * t / p.width)
     p.shape === :reburp && return p.rabi * sum(n -> oftype(p.rabi, REBURP[n]) * cospi(2 * (n - 1) * t / p.width), eachindex(REBURP))

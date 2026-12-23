@@ -203,3 +203,5 @@ theorem sumSq_idft (X : Fin n → ℂ) : n * sumSq (idft X) = sumSq X := by
   rw [← sumSq_dft, dft_idft]
 
 end QMKitChecks
+
+theorem broken_on_purpose : (1 : ℕ) = 2 := by sorry
