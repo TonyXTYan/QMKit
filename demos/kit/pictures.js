@@ -193,8 +193,8 @@ const pinned = (pins = [], matrix, { w, h } = {}) => {
   return out;
 };
 const ranked = (pins) => (pins.some(({ rank }) => rank !== undefined) ? [...pins].sort((a, b) => (b.rank ?? Infinity) - (a.rank ?? Infinity)) : pins);
-/** Pins as words in a still; on a page they are elements over the canvas. */
-function letter(c, pins, { w, h, theme }) {
+/** Pins as words in a still or a film; on a page they are elements over the canvas. */
+export function letter(c, pins, { w, h, theme }) {
   c.font = `italic 19px ${SERIF}`;
   c.textAlign = "center";
   c.textBaseline = "middle";
@@ -277,6 +277,7 @@ export class Turntable {
     return true;
   }
   angles(home) {
+    this.start ??= home;
     this.yaw ??= home.yaw;
     this.pitch ??= home.pitch;
     const s = this.above * this.above * (3 - 2 * this.above);

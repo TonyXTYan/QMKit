@@ -1,13 +1,14 @@
 // A demo running in a page: mount(element, demo, options) gives a View, which is all that a page, a slide or the gallery has to know.
 // It keeps to its element. It sets nothing global, asks nothing of the page's styles, and destroy() leaves nothing behind.
 
-import { settle } from "./define.js";
+import { holds, settle } from "./define.js";
 import { themeOf } from "./draw.js";
 import { play as sound } from "./effects.js";
+import { film, picture, recording } from "./film.js";
+import { connect } from "./line.js";
 import { Turntable, draw as drawStill } from "./pictures.js";
-import { engine, stepOf } from "./run.js";
+import { stepOf } from "./run.js";
 import { device, wake } from "./sound.js";
-import { worker } from "./thread.js";
 
 // :where() has no weight of its own, so any rule of the page's wins over these.
 const STYLE = `
@@ -224,6 +225,7 @@ class Shown {
       pin.style.top = under ? `max(${(100 * y).toFixed(2)}%, ${under}px + 0.6em)` : `${(100 * y).toFixed(2)}%`;
     });
     this.#pins.splice(pins.length).forEach((pin) => pin.remove());
+    this.seen?.(canvas, pins, state); // while it is being recorded
   }
   destroy() {
     this.#gone.abort();
@@ -239,6 +241,7 @@ class Shown {
  *   params     settings to start from, by name; the rest start as the demo has them
  *   time       a time to stand at, in the demo's own unit. Without it the demo plays
  *   play       whether it plays. False where the reader has asked for less motion
+ *   speed      how fast it plays, against its usual pace
  *   seed       a whole number: the same settings and time then always give the same picture
  *   theme      "dark" or "light"
  *   picture    which of the demo's pictures; "stage", the main one, if left out
@@ -269,17 +272,28 @@ export class View {
   #gone = new AbortController();
   #post;
   #busy = false;
-  #due = {}; // what to tell the run next: set, reset, acts
+  #due = {}; // what to tell the run next: set, seed, reset, acts
   #took = false; // whether the last thing it was told was news, and not a time to go to
   #goal = null; // the time to be at, while it is not
   #pinned = null; // a time asked for while it stands still, which a change of settings does not lose
+  #at = 0; // the time the run itself has got to, which shows only once it is where it should be
+  #seed; // what each start goes by, or null for another sample every time
+  #off; // whether the run may be in a worker
+  #probe = null; // the time to stay at whatever is set, in units of clock.real where the demo has them
+  #real = 1; // how many of those go into one unit of the clock
+  #raw = false; // whether the time to stay at still counts in the clock's unit, because no answer has said how long that is
+  #unsown = false; // whether the sample to keep to at that time is the first one, which has not come yet
+  #sought = null; // the time that the last message sent it to, if that was its goal and not a stop on the way
+  #turned = -Infinity; // when a setting last changed
+  #rough = null; // the settings that a quick look has taken the place of
+  #acts = null; // what it was told to do last
   #owed = 0; // time played that the run has not been given yet
   #rest = 0;
   #held = false;
   #waiting = [];
   #sounds = false;
   #leapt = false; // whether the frame on its way is of a time that was gone to, and not played up to
-  constructor(element, demo, { params = {}, time = null, play, seed = null, theme = "dark", picture = "stage", watch = element, worker: off = true, sound: loud = null, hint = false, ...look } = {}) {
+  constructor(element, demo, { params = {}, time = null, play, seed = null, speed = 1, theme = "dark", picture = "stage", watch = element, worker: off = true, sound: loud = null, hint = false, ...look } = {}) {
     this.demo = demo;
     const { hear, needed, setting } = demo.sound ?? {};
     this.params = settle(demo, setting ? { [setting]: loud ? "on" : "off", ...params } : params);
@@ -289,7 +303,12 @@ export class View {
     this.t = 0;
     this.end = demo.clock.end ?? Infinity;
     this.pace = 0;
+    this.speed = speed;
+    this.took = 0; // milliseconds that the last frame took to work out
+    this.worked = false; // whether something has been done to this run by hand, which its settings and seed do not tell
     this.element = element;
+    this.#seed = seed;
+    this.#off = off;
     this.#pinned = time;
     this.#post = connect(demo, (m) => this.#receive(m), off);
     this.main = this.show(element, picture, look);
@@ -335,11 +354,13 @@ export class View {
     const changed = Object.keys(now).filter((name) => now[name] !== this.params[name]);
     this.params = now;
     if (changed.length) this.#due.set = { ...this.#due.set, ...Object.fromEntries(changed.map((name) => [name, now[name]])) };
+    if (changed.length) this.#turned = performance.now();
     if (changed.includes(this.demo.sound?.setting)) this.#tell("sound");
     if (time !== null) this.#goal = this.#pinned = Math.max(time, 0);
     this.#ask();
   }
   play() {
+    if (this.#probe !== null) this.probe(null);
     this.#pinned = this.#goal = null;
     this.#turnTo(true);
   }
@@ -355,15 +376,69 @@ export class View {
   seek(t) {
     this.#goal = Math.min(Math.max(t, 0), this.end);
     if (!this.playing) this.#pinned = this.#goal;
+    if (this.#probe !== null) [this.#probe, this.#raw] = [this.#goal * this.#real, !this.shown];
     this.#owed = this.#rest = 0;
     this.#ask();
     return this.settled();
   }
-  /** Back to the start; with no seed, another sample. */
-  reset() {
+  /**
+   * Stays at a time. Whatever is set from now on, the picture goes on showing that time, worked out anew from the start with the same
+   * chances. Where a clock counts passes or periods whose length the settings change, it is the time itself that stays, in units of
+   * `demo.clock.real`: with `real` that is also what `t` is in. Without `t` it is the time now, and null lets go, as `play()` does.
+   */
+  probe(t = this.t, { real = false } = {}) {
+    if (t === null) {
+      if (this.#probe === null) return;
+      this.#probe = null;
+      this.#pinned = this.t;
+      for (const name of Object.keys(this.demo.clock.quick ?? {})) this.#due.set = { [name]: this.params[name], ...this.#due.set };
+      this.#rough = null;
+      this.#unsown = false;
+      this.#sow(this.#seed);
+    } else {
+      if (this.#probe === null) {
+        if (this.shown) this.#sow(this.#seed ?? this.seed);
+        else this.#unsown = true;
+      }
+      this.pause();
+      this.#probe = Math.max(real ? t : t * this.#real, 0);
+      this.#raw = !real && !this.shown;
+      this.#goal = Math.min(this.#probe / this.#real, this.end);
+      this.#pinned = null;
+    }
+    this.#tell("play");
+    this.#ask();
+  }
+  /** The time it stays at, in the unit of `demo.clock.real` or else of its clock. Null while it does not. */
+  get probing() {
+    return this.#probe;
+  }
+  /** How many of `demo.clock.real.unit` one unit of the clock is with these settings: 1 for a clock that counts the time itself. */
+  get real() {
+    return this.#real;
+  }
+  /** How far it is on its way to the time that it should show, from 0 to 1. */
+  get progress() {
+    return this.#goal ? Math.min(this.#at / this.#goal, 1) : 1;
+  }
+  #sow(seed) {
+    if (this.#due.open) this.#due.open.seed = seed;
+    else this.#due.seed = seed;
+  }
+  /** The whole number that the run which shows started from. With it, `seed` gives the same run again. */
+  get seed() {
+    return this.shown?.sample ?? null;
+  }
+  /** Back to the start; with no seed, another sample. A `seed` given here is kept to from now on, and null goes back to another each time. */
+  reset({ seed } = {}) {
+    if (seed !== undefined) this.#seed = seed;
+    this.#unsown = false;
+    // Another sample at a time that it stays at is one sample too, whatever is set after it.
+    if (this.#probe !== null && this.#seed === null) this.#sow(Math.floor(Math.random() * 2 ** 32));
+    else if (seed !== undefined) this.#sow(seed);
     this.#due.reset = true;
     this.#goal = null;
-    this.#pinned = this.playing ? null : 0;
+    this.#pinned = this.playing || this.#probe !== null ? null : 0;
     this.#owed = this.#rest = 0;
     this.#ask();
   }
@@ -378,6 +453,7 @@ export class View {
   }
   /** While a button of the demo's is held down, time runs even if it stood still. */
   press(on) {
+    if (on && this.#probe !== null) this.probe(null);
     this.pressed = on;
   }
   /** Turns the picture by these angles, in radians. */
@@ -434,9 +510,48 @@ export class View {
   /** What shows now as SVG text, at any size and on either theme. */
   still({ theme = this.theme, ...rest } = {}) {
     const { yaw, pitch, above } = this.main.table ?? {};
-    return drawStill(this.demo, this.shown, { yaw, pitch, above, ...rest, theme: themeOf(theme) });
+    return drawStill(this.demo, this.shown, { picture: this.#pictured, yaw, pitch, above, ...rest, theme: themeOf(theme) });
   }
-  /** Calls `f(view)` on each "frame", on each "play" for starts and stops, and on "sound" when that is switched. Returns what stops the calls. */
+  /** What shows now as a PNG picture of any size in pixels, in a Blob: see `picture` in film.js. */
+  async picture(options) {
+    if (!this.shown) await this.settled(); // a slow demo has its first picture a moment after it is mounted
+    return picture(this.demo, this.shown, this.#looks(options));
+  }
+  /**
+   * A film of this run from its start, or the frames of one: see `film` in film.js for the options. It is worked out frame by frame from
+   * the settings and the seed, so none is dropped, and nothing leaves the page. What shows here waits meanwhile.
+   */
+  async film(options) {
+    if (!this.shown) await this.settled(); // the first answer says which sample this is
+    const { playing } = this;
+    this.pause();
+    const stop = new AbortController(); // for whoever asked, and for the end of this view
+    for (const signal of [options?.signal, this.#gone.signal]) {
+      if (signal?.aborted) stop.abort(signal.reason);
+      signal?.addEventListener("abort", () => stop.abort(signal.reason), { signal: stop.signal });
+    }
+    try {
+      return await film(this.demo, { params: this.params, seed: this.seed ?? undefined, speed: this.speed, worker: this.#off, ...this.#looks(options), signal: stop.signal });
+    } finally {
+      if (playing && !this.gone) this.play();
+      stop.abort(); // so that nothing goes on listening
+    }
+  }
+  /** Films what shows from now on, whatever a hand does with it, until `stop()`: see `recording` in film.js. */
+  record(options) {
+    return recording(this, { ...options, gone: this.#gone.signal });
+  }
+  get #pictured() {
+    return Object.keys(this.demo.pictures).find((name) => this.demo.pictures[name] === this.main.picture);
+  }
+  #looks({ theme = this.theme, ...rest } = {}) {
+    const { main: { table, canvas } } = this;
+    return { picture: this.#pictured, width: canvas.width, height: canvas.height, ...(table && { yaw: table.yaw, pitch: table.pitch, above: table.above }), ...rest, theme: themeOf(theme) };
+  }
+  /**
+   * Calls `f(view)` on each "frame", on each "play" for starts and stops, on "way" while it works towards a time, on "sound" when that is
+   * switched, and on "gone" when it is destroyed. Returns what stops the calls.
+   */
   on(type, f) {
     if (!this.#heard.has(type)) this.#heard.set(type, new Set());
     this.#heard.get(type).add(f);
@@ -449,11 +564,16 @@ export class View {
       this.#rested();
     });
   }
+  /** Whether it has been destroyed. */
+  get gone() {
+    return this.#gone.signal.aborted;
+  }
   destroy() {
-    if (this.#gone.signal.aborted) return;
+    if (this.gone) return;
     this.#gone.abort();
     this.#post.close();
     for (const it of this.#shown) it.destroy();
+    this.#tell("gone");
     this.#heard.clear();
     this.#waiting.splice(0).forEach((done) => done());
   }
@@ -472,26 +592,53 @@ export class View {
   #ask() {
     if (this.#busy || this.#gone.signal.aborted) return;
     // Settings that change on every frame, as in a slide's glide, take turns with the way to a time, or it would never get there.
-    const onward = this.#goal !== null && this.#took && !this.#due.reset;
+    const onward = this.#goal !== null && !this.#due.reset && (this.#probe === null ? this.#took : this.#keepsOn());
     const message = onward ? {} : this.#due;
     if (!onward) this.#due = {};
     this.#took = Boolean(Object.keys(message).length);
+    this.#sought = null;
+    if (message.set && this.#probe !== null) {
+      message.anew = true; // a moment of the run that these settings give, and not of one that began with others
+      this.#hurry(message);
+    }
     if (!this.#took) {
       if (this.#goal !== null) {
         const { most = Infinity, whole = false } = this.demo.clock;
+        const back = this.#goal < this.#at;
         const goal = Math.min(this.#goal, this.end);
-        const by = this.#goal < this.t ? goal : goal - this.t;
-        const from = this.#goal < this.t ? 0 : this.t;
-        message.seek = by <= most ? goal : from + (whole && by >= 1 ? Math.floor(by) : most);
-        if (message.seek === goal) this.#goal = null;
+        const by = back ? goal : goal - this.#at;
+        const from = back ? 0 : this.#at;
+        message.seek = by <= most || this.#rough ? goal : from + (whole && by >= 1 ? Math.floor(by) : most);
+        if (message.seek === goal) {
+          this.#goal = null;
+          this.#sought = goal;
+        }
       } else if (this.#owed > 0) {
         message.advance = this.#owed;
         this.#owed = 0;
       } else return this.#rested();
     }
+    this.#acts = message.acts;
     this.#busy = true;
     this.#leapt = message.seek !== undefined;
     this.#post(message);
+  }
+  /**
+   * On the way to the time that it stays at: whether to get there before taking the next settings. While a slider moves it does, so that
+   * something shows, but not for the thorough run after a quick look, and not once the slider has come to rest.
+   */
+  #keepsOn() {
+    return performance.now() - this.#turned < 120 && (!this.demo.clock.quick || Boolean(this.#rough));
+  }
+  /** Settings that take long are first tried out with the ones in `clock.quick`, which give nearly the same at once. */
+  #hurry(message) {
+    const { quick } = this.demo.clock;
+    if (!quick || message.thorough) return void delete message.thorough;
+    const own = Object.fromEntries(Object.keys(quick).map((name) => [name, this.params[name]]));
+    this.#rough = null; // what an earlier look still had to be followed by was for other settings
+    if (Object.keys(quick).every((name) => own[name] === quick[name])) return;
+    this.#rough = own;
+    message.set = { ...message.set, ...quick };
   }
   /** Lets what has happened since the last frame be heard, each thing when it came on the demo's clock. */
   #hear(was) {
@@ -502,14 +649,36 @@ export class View {
     const { still } = this.demo;
     return typeof still === "function" ? still(this.params) : still;
   }
-  #receive({ frame, params, t, end, pace, fresh, failed }) {
+  #receive({ frame, params, t, end, pace, real, sample, fresh, took, failed }) {
     if (this.#gone.signal.aborted) return;
     this.#busy = false;
     if (failed) throw new Error(failed);
     const was = this.shown;
-    Object.assign(this, { shown: { frame, params, t }, t, end, pace });
+    this.#at = t;
+    this.#real = real;
+    this.took = took;
+    if (this.#acts) this.worked = !(t === 0 && this.#acts.every(([name]) => name === this.demo.again?.act));
+    else if (fresh) this.worked = false;
+    if (this.#probe !== null) {
+      if (this.#unsown) this.#sow(sample);
+      if (this.#raw) this.#probe *= real;
+      this.#raw = this.#unsown = false;
+      const goal = Math.min(this.#probe / real, end);
+      const there = this.#sought === goal || Math.abs(t - goal) <= 1e-9 * Math.max(goal, 1);
+      this.#goal = there ? null : goal;
+      if (!there && this.shown) { // the picture stays as it is until the new one is there
+        this.end = end;
+        this.#tell("way");
+        return this.#ask();
+      }
+      if (there && this.#rough) {
+        if (!this.#due.set) Object.assign(this.#due, { set: this.#rough, thorough: true });
+        this.#rough = null;
+      }
+    }
+    Object.assign(this, { shown: { frame, params, t, sample }, t, end, pace });
     if (this.#sounds && was && !fresh && !this.#leapt) this.#hear(was);
-    if (fresh) {
+    if (fresh && this.#probe === null) {
       this.#owed = this.#rest = 0;
       if (!this.playing) this.#goal ??= this.#pinned ?? this.#preview();
     }
@@ -557,7 +726,7 @@ export class View {
           this.#rest = 0;
           this.#due.reset = true;
         }
-      } else this.#owed = Math.min(this.#owed + seconds * this.pace, this.demo.clock.most ?? Infinity);
+      } else this.#owed = Math.min(this.#owed + seconds * this.pace * this.speed, this.demo.clock.most ?? Infinity);
       this.#ask();
     }
     for (const it of this.#shown) it.tick(seconds);
@@ -710,33 +879,4 @@ export function playButton(view, parent, signal) {
   view.on("play", show);
   show();
   return b;
-}
-
-/** The run at the other end: in a worker for a demo that says it is heavy, where workers can be had, and otherwise right here. */
-function connect(demo, receive, allowed) {
-  const here = engine(() => demo, receive);
-  const post = (message) => here(message);
-  post.close = () => {};
-  if (!demo.heavy) return post;
-  let closed = false;
-  const later = Object.assign((message) => setTimeout(() => closed || here(message)), { close: () => (closed = true) });
-  const thread = allowed && worker(demo);
-  if (!thread) return later;
-  let first = null; // the message that starts the run, until something answers
-  let to = (message) => thread.postMessage(message);
-  thread.onmessage = (e) => {
-    first = null;
-    receive(e.data);
-  };
-  thread.onerror = (e) => {
-    e.preventDefault?.();
-    if (!first) return receive({ failed: e.message });
-    to = later; // workers do not start here, on a page opened from a folder for one
-    later(first);
-    first = null;
-  };
-  return Object.assign((message) => {
-    if (message.open) first = message;
-    to(message);
-  }, { close: () => (thread.terminate(), later.close()) });
 }

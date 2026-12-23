@@ -102,6 +102,26 @@ test("an address sets the demo up, and says what shows around it", async () => {
   assert.equal(read(find("bell"), "?picture=stage;seed=3;quality=80").options.seed, 3, "a ; does as well as an &");
 });
 
+test("a frame can stay at a time while its settings change, and can have the advanced part", async () => {
+  const { view, body } = await open("cat", "?time=0.5&stay=on&controls=on&advanced=on&detail=80");
+  await run(60, () => view.probing !== null);
+  assert.deepEqual([view.probing, view.t, view.params.detail], [0.5, 0.5, 80]);
+  view.set({ alpha: 1 });
+  await view.settled();
+  assert.deepEqual([view.t, view.playing], [0.5, false]);
+  assert.deepEqual(body.querySelectorAll(".more details").map((d) => d.className), ["advanced", "saving"]);
+  view.destroy();
+  const slow = await open("tunnelling", "?time=0.1&stay=on");
+  await slow.view.settled();
+  assert.deepEqual([slow.view.t, slow.view.probing > 0], [0.1, true]);
+  slow.view.destroy();
+  for (const [name, search] of [["bowling", "?time=0.5&stay=on"], ["cat", "?stay=on"]]) {
+    const { view, said } = await open(name, search);
+    assert.deepEqual([view.probing, said], [null, []], `${name} ${search}`);
+    view.destroy();
+  }
+});
+
 test("nothing in an address stops a demo: what it does not know is passed over, and told", async () => {
   const { view, said } = await open("tunnelling", "?height=99&gone=1&shape=moon&energy=&size=thick&time=soon&theme=pink&picture=chart&seed=x&yaw=&utm_source=a&%&=");
   assert.equal(view.params.height, 16, "the nearest end of its range");

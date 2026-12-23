@@ -1,7 +1,7 @@
 // The orbital sculptor: eight states of hydrogen, each on a slider, added up into one glowing cloud that turns and, where its states
 // have different energies, moves.
 
-import { STORY, define, range } from "./kit/define.js";
+import { STORY, choice, define, range } from "./kit/define.js";
 import { disc, pixels, polyline, signed } from "./kit/draw.js";
 import { canvas, cloud } from "./kit/pictures.js";
 import { paint } from "./kit/plain.js";
@@ -16,7 +16,7 @@ export const CLAY = { s2: [2, 0, 0], p0: [2, 1, 0], pp: [2, 1, 1], pm: [2, 1, -1
 const NAMES = { s2: "2s", p0: "2p₀", pp: "2p₊₁", pm: "2p₋₁", d0: "3d₀", d2: "3d₊₂", f0: "4f₀", f3: "4f₊₃" };
 const KEYS = Object.keys(CLAY);
 const REACH = { 2: 14, 3: 26, 4: 41 }; // what of the atom shows, in Bohr radii, by the highest level in use
-export const N = 56; // values along each side of the block
+export const N = 56; // values along each side of the block, unless the advanced settings say otherwise
 
 const whole = (p) => KEYS.reduce((s, k) => s + p[k] * p[k], 0);
 /** The amplitudes, all together worth 1. */
@@ -25,11 +25,11 @@ export const amplitudes = (p) => Object.fromEntries(KEYS.map((k) => [k, p[k] / (
 /** Hydrogen states sampled on the block's places, kept for as long as the block spans the same. */
 class Samples {
   #kept = new Map();
-  constructor(reach) {
-    this.reach = reach;
-    const at = places(N).map((v) => v * reach);
-    const size = N ** 3;
-    [this.x, this.y, this.z] = [0, 1, 2].map((axis) => Float64Array.from({ length: size }, (_, q) => at[Math.floor(q / N ** axis) % N]));
+  constructor(reach, side) {
+    Object.assign(this, { reach, side });
+    const at = places(side).map((v) => v * reach);
+    const size = side ** 3;
+    [this.x, this.y, this.z] = [0, 1, 2].map((axis) => Float64Array.from({ length: size }, (_, q) => at[Math.floor(q / side ** axis) % side]));
   }
   of(key) {
     if (!this.#kept.has(key)) this.#kept.set(key, qm.hydrogen().psi(CLAY[key], this.x, this.y, this.z));
@@ -49,9 +49,11 @@ export class Sculpture {
     const h = qm.hydrogen();
     const levels = [...new Set(used.map((k) => CLAY[k][0]))].sort();
     const reach = REACH[levels.at(-1) ?? 2];
-    if (this.samples?.reach !== reach) this.samples = new Samples(reach);
+    const side = 2 * Math.round((params.detail ?? N) / 2);
+    if (this.samples?.reach !== reach || this.samples.side !== side) this.samples = new Samples(reach, side);
+    const size = side ** 3;
     this.levels = levels.map((n) => {
-      const [re, im] = [new Float32Array(N ** 3), new Float32Array(N ** 3)];
+      const [re, im] = [new Float32Array(size), new Float32Array(size)];
       for (const k of used.filter((it) => CLAY[it][0] === n)) {
         const psi = this.samples.of(k);
         for (let q = 0; q < re.length; q++) {
@@ -64,7 +66,7 @@ export class Sculpture {
     // Brightness is counted from the density where the electron is likeliest to be, as for a single state.
     const { x, y, z } = this.samples;
     let best = 0;
-    for (let q = 0; q < N ** 3; q++) best = max(best, this.levels.reduce((s, { re, im }) => s + re[q] ** 2 + im[q] ** 2, 0) * (x[q] ** 2 + y[q] ** 2 + z[q] ** 2));
+    for (let q = 0; q < size; q++) best = max(best, this.levels.reduce((s, { re, im }) => s + re[q] ** 2 + im[q] ** 2, 0) * (x[q] ** 2 + y[q] ** 2 + z[q] ** 2));
     this.scale = (sqrt(best) * 1.9) / (0.42 * reach) || 1;
     // The mean place: 2 Re Σ c₁c₂⟨1|r|2⟩ e^{i(E₁ − E₂)t} over pairs.
     this.pairs = used.flatMap((a, i) => used.slice(i + 1).map((b) => ({
@@ -85,7 +87,7 @@ export class Sculpture {
   }
   /** ψ now, over the phase of its lowest level, in units of `scale`. */
   block() {
-    const out = new Float32Array(2 * N ** 3);
+    const out = new Float32Array(2 * this.samples.side ** 3);
     const { levels, scale, t } = this;
     for (const { energy, re, im } of levels) {
       const a = ((levels[0].energy - energy) * t) / units.time;
@@ -98,11 +100,11 @@ export class Sculpture {
     return out;
   }
   frame() {
-    const { levels, beat, used, c, samples: { reach }, t } = this;
+    const { levels, beat, used, c, samples: { reach, side }, t } = this;
     const block = this.block();
     const steps = 120;
     return {
-      block, n: N, reach, beat, used: used.length, mean: this.mean(t), turn: used.reduce((s, k) => s + c[k] ** 2 * CLAY[k][2], 0),
+      block, n: side, reach, beat, used: used.length, mean: this.mean(t), turn: used.reduce((s, k) => s + c[k] ** 2 * CLAY[k][2], 0),
       levels: levels.map(({ n, energy, share }) => ({ n, share, energy: energy * units.energy })),
       swing: beat ? Array.from({ length: steps + 1 }, (_, i) => this.mean(t + ((i / steps) - 0.5) * 2 * beat)) : [], spare: [block],
     };
@@ -169,6 +171,7 @@ export default define({
   params: {
     ...Object.fromEntries(KEYS.map((k) => [k, much(k)])),
     cut: range("Leave out what is thin", [0, 60, 2], 20, { text: (v) => (v ? `below ${v}%` : "nothing"), look: true }),
+    detail: choice("Points along each side", [40, 56, 80].map((n) => [n, String(n)]), N, { advanced: true, whole: true, note: "More make the cloud smoother and every frame slower." }),
   },
   clock: { unit: "fs", step: 0.25, pace: (p, run) => (run.beat ? run.beat / 7 : 0) },
   still: 1,

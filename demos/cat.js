@@ -42,7 +42,7 @@ function edgeOf({ state, alpha, squeeze, quanta, decay, warmth }) {
   return Math.min(Math.max(reach, heat, 2.8), CAT.reach);
 }
 
-let plane = null; // its tables are costly to make, and the same for every run
+const planes = {}; // by their points: the tables are costly to make, and the same for every run
 
 /** An oscillator that fades, with a clock that counts turns of it. */
 export class Fading {
@@ -52,12 +52,12 @@ export class Fading {
   }
   set(params) {
     this.params = params;
-    const { state, alpha, phase, loss, decay, watch } = params;
+    const { state, alpha, phase, loss, decay, watch, detail: points = CAT.n } = params;
     this.riding = watch === "riding";
     this.edge = edgeOf(params);
-    this.plain = state === "cat" && decay === "one" ? new CatState({ alpha, phase: (phase * Math.PI) / 180, loss: loss / 100 }) : null;
+    this.plain = state === "cat" && decay === "one" ? new CatState({ alpha, phase: (phase * Math.PI) / 180, loss: loss / 100, points }) : null;
     if (this.plain) return true;
-    plane ??= new PlaneMap({ reach: CAT.reach, points: CAT.n });
+    this.plane = planes[points] ??= new PlaneMap({ reach: CAT.reach, points });
     const on = (name) => (ACTIVE[decay].includes(name) ? params[name] : 0);
     const start = startOf(params);
     // Warm surroundings can lift the state above the levels it starts with.
@@ -82,6 +82,7 @@ export class Fading {
       const cat = this.plain.at(this.t, this.riding);
       return { ...cat, grid: this.plain.grid, halves: this.plain.halves(), edge, tall: 1.16 };
     }
+    const { plane } = this;
     const rho = this.decay.after(this.start, this.t);
     const W = plane.wigner(rho, this.riding ? 0 : 2 * Math.PI * this.t);
     const { grid } = plane;
@@ -172,6 +173,7 @@ export default define({
     jitter: range("Rate of phase diffusion, γ", [0, 1, 0.01], 0.1, { text: (v) => `${v.toFixed(2)} a turn, ${angle(v)}`, when: acts("jitter") }),
     phase: choice("Phase between them", [[0, "0°"], [90, "90°"], [180, "180°"]], 0, { when: (p) => p.state === "cat" }),
     watch: choice("Watch", [["still", "Standing still"], ["riding", "Riding along"]], "still"),
+    detail: choice("Points across the map", [80, 160, 320].map((n) => [n, String(n)]), CAT.n, { advanced: true, whole: true, note: "Too few, and the ripples between the two hills look blunter than they are." }),
   },
   clock: { unit: "turns", end: CAT.turns, rest: 1.5, step: 0.125, pace: () => 1 / 6.5 },
   still: 0.12,

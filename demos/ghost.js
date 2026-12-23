@@ -8,7 +8,7 @@ import { GHOST, GhostRun } from "./sim.js";
 
 const DRAWN = 6; // pairs drawn each second at most; the rest are only counted
 const SHOWN = 0.45; // seconds a drawn pair stays
-const { pixels: SIDE, reach } = GHOST;
+const { reach } = GHOST;
 
 const STORIES = {
   entangled: {
@@ -40,6 +40,8 @@ export default define({
     show: choice("Show with a click", [["all", "Every photon kept"], ["less", "Less those by chance"]], "all", { look: true }),
     rate: choice("Pairs each second", [[10, "10"], [1000, "1,000"], [10000, "10,000"], [200000, "200,000"]], 1000),
     delta: range("Distance between a pair's two places", [0.05, 0.5, 0.01], 0.12, { text: (v) => `${v.toFixed(2)} mm` }),
+    spread: range("Width of the beam", [0.4, 2, 0.1], GHOST.spread, { advanced: true, text: (v) => `${v.toFixed(1)} mm`, note: "A narrow beam misses the ends of the object." }),
+    pixels: choice("Pixels of the camera", [32, 64, 128].map((n) => [n, `${n} × ${n}`]), GHOST.pixels, { advanced: true, whole: true, note: "More pixels show more, but each needs its own photons." }),
   },
   clock: { unit: "pairs", step: 1, pace: (p) => p.rate },
   still: 100000,
@@ -73,7 +75,7 @@ export default define({
     ],
   }),
   notes: [
-    ["The pairs", "Textbook models with Gaussian beams, 1 mm wide at the source, and ideal detectors. Each pair is drawn from the model's joint probability, and the first photon then passes the object or does not. Real pairs from a crystal are close to the entangled model, not equal to it."],
+    ["The pairs", "Textbook models with Gaussian beams, 1 mm wide at the source unless you change it, and ideal detectors. Each pair is drawn from the model's joint probability, and the first photon then passes the object or does not. Real pairs from a crystal are close to the entangled model, not equal to it."],
     ["Less those by chance", "Chance would keep the camera's own count times the share of pairs that click. The sum is over the same pairs, so more than chance in one place means a little less than chance in others."],
     ["The far field", "A lens turns each photon's direction into a place. The lens is chosen so that the picture from entangled pairs keeps its size, whatever the distance between a pair's two places. The object and its size are the same in both planes."],
     ["The test of entanglement", "Δ is a standard deviation along one direction, over all pairs, before the object. For pairs that are not entangled the product of the two is never below 1. Same-place pairs are two separate packets round one random centre, the best that such pairs can do."],
@@ -83,10 +85,11 @@ export default define({
 /** A picture of the camera with a pixel for each of its own, scaled to its brightest ones. Counts are light, whatever the theme. */
 const exposure = (picture) => (out) => {
   const top = Math.max(Float64Array.from(picture).sort()[Math.floor(0.997 * picture.length)], 1);
-  for (let i = 0; i < SIDE; i++) {
-    for (let j = 0; j < SIDE; j++) {
-      const v = Math.min(Math.max(picture[i * SIDE + j] / top, 0), 1);
-      const q = 4 * ((SIDE - 1 - j) * SIDE + i);
+  const side = Math.sqrt(picture.length);
+  for (let i = 0; i < side; i++) {
+    for (let j = 0; j < side; j++) {
+      const v = Math.min(Math.max(picture[i * side + j] / top, 0), 1);
+      const q = 4 * ((side - 1 - j) * side + i);
       out[q] = out[q + 1] = out[q + 2] = Math.round(255 * v ** 0.8);
       out[q + 3] = 255;
     }
@@ -140,7 +143,8 @@ function draw(c, { frame, params, t, theme, w, h, keep, still, room }) {
   const shown = less(params) ? kept.map((v, i) => v - share * every[i]) : kept;
   [["every", every], ["kept", shown]].forEach(([name, picture]) => {
     const [x, y, size] = at[name];
-    pixels(c, { width: SIDE, height: SIDE, at: [x, y, size, size], smooth: false, keep: (keep[name] ??= {}), fill: exposure(picture) });
+    const fine = Math.sqrt(picture.length);
+    pixels(c, { width: fine, height: fine, at: [x, y, size, size], smooth: false, keep: (keep[name] ??= {}), fill: exposure(picture) });
     polyline(c, [[x, y], [x + size, y], [x + size, y + size], [x, y + size], [x, y]], theme.line, 1);
   });
   if (latest && age(latest.n) < SHOWN) {
@@ -171,7 +175,7 @@ function chart(c, { frame: { counted, expected, all, clicks, sent, byChance }, p
   const top = Math.max(...bars, ...line, 1) * 1.06;
   const low = Math.min(0, net ? Math.max(Math.min(...bars, ...line), -top) : 0);
   const y = (v) => h - 2 - ((Math.max(v, low) - low) / (top - low)) * (h - 6);
-  const step = w / SIDE;
+  const step = w / counted.length;
   c.fillStyle = theme.bar;
   bars.forEach((v, i) => c.fillRect(i * step + 0.5, Math.min(y(v), y(0)), step - 1, Math.abs(y(v) - y(0))));
   polyline(c, [[0, y(0)], [w, y(0)]], theme.rule, 1);

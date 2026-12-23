@@ -347,7 +347,8 @@ test("the panel shows the controls that count for what is chosen, and no others"
     await pass(4);
   };
   await settled();
-  const seen = () => Object.keys(view.demo.params).filter((name, i) => !form.children[i].hidden).join(" ");
+  const ordinary = Object.keys(view.demo.params).filter((name) => !view.demo.params[name].advanced); // the others are in the advanced part
+  const seen = () => ordinary.filter((name, i) => !form.children[i].hidden).join(" ");
   assert.equal(seen(), "state alpha decay loss phase watch");
   view.set({ state: "fock", decay: "phase" });
   await settled();

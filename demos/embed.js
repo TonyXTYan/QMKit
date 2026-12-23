@@ -3,15 +3,18 @@
 // same thing.
 
 import { find } from "./all.js";
+import { advanced } from "./kit/advanced.js";
+import { controls } from "./kit/controls.js";
+import { holds } from "./kit/define.js";
 import { read } from "./kit/given.js";
 import { mount, playButton } from "./kit/mount.js";
-import { controls } from "./kit/panel.js";
+import { saving } from "./kit/saving.js";
 
 /** Starts the demo in `page`, the body, as an address has it. */
 export function start(demo, page, search) {
   const { options, parts, wrong } = read(demo, search);
   for (const why of wrong) console.warn(`QMKit, ${demo.name}: ${why}`);
-  const { buttons, caption = false, controls: form = false, link = true } = parts;
+  const { buttons, caption = false, controls: form = false, advanced: more = false, stay = false, link = true } = parts;
   page.dataset.theme = options.theme ?? "dark";
   const main = page.querySelector("main");
   const stage = Object.assign(document.createElement("div"), { className: "stage" });
@@ -24,6 +27,19 @@ export function start(demo, page, search) {
     playButton(view, row);
   }
   if (form) controls(view, main);
+  if (more) {
+    const under = Object.assign(document.createElement("div"), { className: "more" });
+    main.append(under);
+    advanced(view, under);
+    saving(view, under);
+  }
+  if (stay && options.time !== undefined && holds(demo)) {
+    const keep = () => view.probe(options.time);
+    if (view.shown) keep();
+    else { // a slow demo works in a worker, and has nothing to show yet
+      const off = view.on("frame", () => (off(), keep()));
+    }
+  }
   page.querySelector("footer").hidden = !link;
   return view;
 }
