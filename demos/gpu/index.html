@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>GPU check · QMKit demos</title>
-<meta name="description" content="Whether QMKit can use your graphics card, how much faster it is than JavaScript, and whether it gets the same answer.">
+<title>CPU and GPU benchmark · QMKit demos</title>
+<meta name="description" content="Times QMKit's steps of a 2D wave in your browser, on the processor and the graphics card, and says how far each is from the right answer.">
 <meta name="theme-color" content="#000000">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=STIX+Two+Text:ital,wght@0,400;0,500;1,400&amp;display=swap">
 <link rel="stylesheet" href="../style.css">
@@ -18,9 +18,19 @@
 .part:last-child { padding-bottom: 72px; }
 .sizes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 460px), 1fr)); gap: 24px clamp(28px, 4vw, 64px); margin-top: 20px; }
 .sizes h3 { margin: 0 0 8px; }
-.time { display: flex; align-items: center; gap: 10px; height: 26px; font-size: 15px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.time { display: grid; grid-template-columns: minmax(0, 13.5em) minmax(0, 1fr); gap: 12px; align-items: center; min-height: 28px; font-size: 15px; font-variant-numeric: tabular-nums; }
+.time .name { color: var(--soft); }
+.track { display: flex; align-items: center; gap: 10px; white-space: nowrap; }
 .time i { flex: none; height: 12px; min-width: 2px; border-radius: 2px; background: #6d6a7b; }
 .time.gpu i { background: var(--ink); }
+.why { color: var(--soft); white-space: normal; }
+.what > div { display: grid; grid-template-columns: minmax(0, 13.5em) minmax(0, 60ch); justify-content: start; gap: 0 28px; }
+.what dd { text-align: left; }
+.key { display: inline-block; width: 12px; height: 12px; border-radius: 2px; background: #6d6a7b; }
+.key.gpu { background: var(--ink); }
+.pick { border: 0; padding: 0; margin: 14px 0 0; display: flex; flex-wrap: wrap; gap: 4px 24px; }
+.pick label { display: flex; align-items: center; gap: 8px; min-height: 44px; font-size: 15px; }
+#device { width: min(100%, 320px); height: 44px; padding: 0 12px; font: inherit; font-size: 16px; color: var(--ink); background: transparent; border: 1px solid var(--line); border-radius: 6px; accent-color: auto; }
 .scroll { overflow-x: auto; }
 table { border-collapse: collapse; margin-top: 16px; font-size: 15px; font-variant-numeric: tabular-nums; }
 th, td { text-align: left; font-weight: 400; padding: 8px 28px 8px 0; border-top: 1px solid var(--line); }
@@ -29,73 +39,92 @@ thead th { border: 0; }
 pre { overflow-x: auto; font-size: 13px; line-height: 1.6; padding: 14px; border: 1px solid var(--line); border-radius: 6px; }
 [hidden] { display: none !important; }
 @media (max-width: 800px) { .check { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 480px) { .what > div { grid-template-columns: minmax(0, 1fr); } .time { grid-template-columns: minmax(0, 1fr); gap: 0; padding: 5px 0; } }
 </style>
 </head>
 <body>
 
 <nav class="tabs" aria-label="QMKit">
 <a class="all" href="../">All demos</a>
-<a href="./" aria-current="page">GPU check</a>
+<a href="./" aria-current="page">CPU and GPU benchmark</a>
 </nav>
 
 <main>
 <section class="check">
 <div>
-<h1>GPU check</h1>
-<p>QMKit can take the steps of a wave on your graphics card. This page shows whether it can on this device, how much faster that is than JavaScript, and whether it comes to the same answer.</p>
+<h1>CPU and GPU benchmark</h1>
+<p>The demos take the steps of a wave in JavaScript, on the processor. This page times five other ways beside it on your own device, and says how far each is from the right answer.</p>
 <div class="do">
-<button id="go" type="button" disabled>Run the check</button>
-<label for="large"><input id="large" type="checkbox"> With 2048 × 2048, which needs about 1 GB of memory</label>
+<button id="go" type="button" disabled>Run the benchmark</button>
+<label for="large"><input id="large" type="checkbox"> With 2048 × 2048, which needs about 2 GB of memory</label>
 </div>
-<p id="note">It takes up to a minute, and the page may stutter meanwhile. Nothing leaves your browser.</p>
+<p id="note">It takes a minute or two, and the page may stutter meanwhile. Nothing leaves your browser: at the end there is a report to copy.</p>
 <dl>
 <div><dt>WebGPU</dt><dd id="webgpu">looking</dd></div>
-<div><dt>Graphics card</dt><dd id="card">looking</dd></div>
-<div><dt>Largest grid it takes</dt><dd id="most">looking</dd></div>
-<div><dt>QMKit takes its steps</dt><dd id="uses">looking</dd></div>
+<div><dt>WebGL 2</dt><dd id="webgl">looking</dd></div>
+<div><dt>WebAssembly</dt><dd id="wasm">looking</dd></div>
+<div><dt>Processor threads</dt><dd id="cores">looking</dd></div>
 </dl>
 </div>
 <div>
 <canvas id="wave" width="256" height="154" role="img" aria-label="A wave going through a double slit, seen from above"></canvas>
-<div class="figure"><b id="times">?</b><span id="what">Run the check to see how fast a step is.</span></div>
+<div class="figure"><b id="times">?</b><span id="what">Run the benchmark to see what is fastest here.</span></div>
 <dl id="found" hidden>
-<div><dt>Same answer as in double precision</dt><dd id="same">not compared yet</dd></div>
-<div><dt>Largest grid at 60 pictures a second, GPU</dt><dd id="live-gpu">not known yet</dd></div>
-<div><dt>Largest grid at 60 pictures a second, JavaScript</dt><dd id="live-js">not known yet</dd></div>
+<div><dt>A picture of the double slit demo now</dt><dd id="now"></dd></div>
+<div><dt>Fastest other way on the processor</dt><dd id="best-cpu"></dd></div>
+<div><dt>Fastest way on the graphics card</dt><dd id="best-gpu"></dd></div>
 </dl>
 </div>
 </section>
 
 <section class="part">
-<h2>Time for one step</h2>
-<p>Shorter is faster. A picture takes two steps, and the wave has to be copied back from the GPU to be drawn.</p>
+<h2>As a demo uses it</h2>
+<p>Two demos on 256 × 256 points, played from start to end. A picture takes two steps, and then the wave has to be back in the page, which is where the demos draw from. Shorter is faster, and at 60 pictures a second there are 16.7 ms for each. <span class="key"></span> processor, <span class="key gpu"></span> graphics card.</p>
+<div class="sizes" id="demos"></div>
+</section>
+
+<section class="part">
+<h2>By the size of the grid</h2>
+<p>A long run shows what a step costs by itself. A picture adds what it costs to hand the wave over, which decides how well a way suits a demo.</p>
+<fieldset class="pick" aria-label="What to show">
+<label for="pictures"><input id="pictures" name="kind" type="radio" checked> A picture: two steps and the wave</label>
+<label for="steps"><input id="steps" name="kind" type="radio"> A step of a long run</label>
+</fieldset>
 <div class="sizes" id="sizes"></div>
 </section>
 
-<div class="part" id="compared">
+<section class="part">
 <h2>Is it the same wave?</h2>
-<p>A GPU works here in single precision, about 7 digits, and JavaScript in double, about 16. These are two demos from start to end, both ways. For scale: halving the time step of the double slit moves its wave by 5 × 10⁻³ of its peak.</p>
+<p>The first check is against a formula: a free packet after 200 steps, off by this share of its peak. The wave is read back as 32-bit floats, so 6 × 10⁻⁸ is as near as any can come. The two demos have no formula and are held against JavaScript, in double precision. For scale: halving the time step of the double slit moves its wave by 5 × 10⁻³ of its peak.</p>
 <div class="scroll">
 <table>
-<thead><tr><th></th><th>Double slit</th><th>Aharonov–Bohm</th></tr></thead>
-<tbody>
-<tr><th>Largest difference in the wave, against its peak</th><td id="slit-far">not run yet</td><td id="ab-far">not run yet</td></tr>
-<tr><th>Largest difference in the clicks, against their peak</th><td id="slit-clicks">not run yet</td><td id="ab-clicks">not run yet</td></tr>
-<tr><th>Probability gained or lost, GPU</th><td id="slit-kept">not run yet</td><td id="ab-kept">not run yet</td></tr>
-<tr><th>Probability gained or lost, JavaScript</th><td id="slit-js">not run yet</td><td id="ab-js">not run yet</td></tr>
-</tbody>
+<thead><tr><th></th><th>Precision</th><th>Free packet, from its formula</th><th>Double slit, from JavaScript</th><th>Aharonov–Bohm, from JavaScript</th><th>Probability gained or lost</th></tr></thead>
+<tbody id="errors"></tbody>
 </table>
 </div>
-</div>
+</section>
 
-<div class="part" id="out" hidden>
+<section class="part">
+<h2>What is timed</h2>
+<dl class="what">
+<div><dt>JavaScript</dt><dd><code>js/qmkit.js</code>, one thread. The demos use it.</dd></div>
+<div><dt>WebAssembly, library</dt><dd>The Rust version of QMKit. Every call hands over the whole wave and plans its transforms again.</dd></div>
+<div><dt>WebAssembly, kept</dt><dd>The same Rust code, set up once and holding its wave between calls. With SIMD its transforms also work on two numbers at a time.</dd></div>
+<div><dt>WebGL 2</dt><dd>Fragment shaders. Older browsers have it, and the demos draw with it.</dd></div>
+<div><dt>WebGPU</dt><dd><code>js/qmkit-webgpu.js</code>, compute shaders.</dd></div>
+<div><dt>Left out</dt><dd>Several threads at once, because the memory they share needs a setting that this site's host does not offer. Python and native Rust do not run in a page: <a href="https://github.com/TonyXTYan/QMKit/blob/main/benchmarks/solver/RESULTS.md">the solver benchmark</a> has those.</dd></div>
+</dl>
+</section>
+
+<section class="part" id="out" hidden>
 <h2>The report</h2>
-<p>To keep, or to put in an issue on GitHub if something looks wrong.</p>
-<pre id="text"></pre>
+<p><label for="device">Your name for this device, if you want it in the report</label></p>
+<p><input id="device" type="text" maxlength="60" autocomplete="off"></p>
 <p><button id="copy" type="button">Copy the report</button> <span id="said" role="status"></span></p>
-</div>
+<pre id="text"></pre>
+</section>
 </main>
-<noscript><p class="top">The check runs in your browser, so it needs JavaScript.</p></noscript>
+<noscript><p class="top">The benchmark runs in your browser, so it needs JavaScript.</p></noscript>
 
 <script type="module" src="./main.js"></script>
 </body>

@@ -1,14 +1,14 @@
-// The page "GPU check": what WebGPU gives here, a live wave, the timings and the comparison. The measuring itself is in bench.js.
+// The benchmark page: what this browser has, a live wave, and the timings and errors of every backend. The measuring itself is in
+// bench.js, and the backends are in backends.js.
 
-import { gpuDevice, splitStep } from "../../js/qmkit-webgpu.js";
+import { splitStep } from "../../js/qmkit-webgpu.js";
 import { css, phaseColour } from "../kit/colour.js";
-import { PER_FRAME, breathe, compare, slits, timeGrid } from "./bench.js";
+import { backends } from "./backends.js";
+import { PER_FRAME, breathe, compare, exact, play, slits, timeGrid } from "./bench.js";
 
 const SIZES = [128, 256, 512, 1024];
 const LARGE = 2048;
-const FRAME = 1000 / 60;
-/** How far apart two waves may be and still count as the same: a tenth of what the time step itself costs. */
-export const SAME = 5e-4;
+const DEMOS = [["slit", "Double slit", null], ["ab", "Aharonov–Bohm", 0.5]];
 
 const $ = (id) => document.getElementById(id);
 const say = (id, words) => ($(id).textContent = words);
@@ -49,7 +49,7 @@ function painter(canvas, { options: { grid, V }, peak }) {
   };
 }
 
-async function play(device) {
+async function live(device) {
   const s = slits();
   const paint = painter($("wave"), s);
   const g = await splitStep(s.options, { device });
@@ -77,146 +77,212 @@ async function play(device) {
 }
 
 // --- what there is ------------------------------------------------------------------------------------------------------------
-/** The largest square grid within a device's limits: a line has to fit in workgroup memory, the grid in a buffer, and a side is a power of 2. */
-export const largest = ({ maxComputeWorkgroupStorageSize: line, maxStorageBufferBindingSize: whole, maxBufferSize }) =>
-  2 ** Math.floor(Math.log2(Math.min(line / 8, Math.sqrt(Math.min(whole, maxBufferSize) / 16))));
-
-/** The device, or null, and what the page says of it. */
-async function look(gpu) {
-  let device = null;
-  let why = "not in this browser, or not at an address without https";
-  try {
-    if (gpu) why = "in this browser, but it finds no graphics card it can use";
-    device = await gpuDevice(gpu);
-  } catch (e) {
-    why = `would not start: ${e.message}`;
-  }
-  if (!device) {
-    say("webgpu", why);
-    say("card", "not known");
-    say("most", "any, in JavaScript");
-    say("uses", "in JavaScript");
-    $("compared").hidden = true;
-    return { device, name: `none: WebGPU ${why}`, soft: false };
-  }
-  const { vendor, architecture, description, isFallbackAdapter } = device.adapterInfo ?? {};
-  const name = [...new Set([description || vendor, architecture])].filter(Boolean).join(", ") || "does not say its name";
-  const soft = Boolean(isFallbackAdapter) || /swiftshader|llvmpipe|basic render/i.test(name);
-  say("webgpu", "yes");
-  say("card", soft ? `${name}: a stand-in in software` : name);
-  say("most", square(largest(device.limits)));
-  say("uses", "on the graphics card, where a page asks for it");
-  device.lost.then((l) => {
-    say("webgpu", `stopped: ${l.message || l.reason}. Reload the page to go on`);
-    say("uses", "in JavaScript");
-  });
-  return { device, name, soft };
+function look({ list, device, webgpu, webgl }) {
+  const missing = (id) => list.find((b) => b.id === id).why;
+  const card = ({ name, soft }, id) => missing(id) ?? (soft ? `yes, but on a stand-in in software: ${name}` : `yes: ${name}`);
+  say("webgpu", card(webgpu, "webgpu"));
+  say("webgl", card(webgl, "webgl"));
+  say("wasm", missing("kept") ?? (missing("simd") ? `yes. SIMD: ${missing("simd")}` : "yes, with SIMD"));
+  say("cores", navigator.hardwareConcurrency ? `${navigator.hardwareConcurrency}, of which one is used` : "it does not say");
+  device?.lost.then((l) => say("webgpu", `stopped: ${l.message || l.reason}. Reload the page to go on`));
 }
 
-// --- the timings --------------------------------------------------------------------------------------------------------------
+// --- bars -----------------------------------------------------------------------------------------------------------------------
 const make = (tag, className, words = "") => Object.assign(document.createElement(tag), { className, textContent: words });
 
-function show(sizes, results) {
-  $("sizes").replaceChildren(...sizes.map((n) => {
-    const box = make("div", "");
-    box.append(make("h3", "", square(n)));
-    const line = (kind, share, words) => {
-      const row = make("div", `time ${kind}`);
-      if (share !== null) {
-        const bar = make("i", "");
-        bar.style.width = `${(55 * share).toFixed(2)}%`;
-        row.append(bar);
-      }
-      row.append(make("span", "", words));
-      box.append(row);
-    };
-    const r = results.find((v) => v.n === n);
-    if (!r) line("", null, "not timed yet");
-    else if (r.failed) line("", null, `could not run: ${r.failed}`);
-    else {
-      const top = Math.max(r.js, r.gpu ?? 0);
-      line("js", r.js / top, `${ms(r.js)} JavaScript`);
-      if (r.gpu !== null) line("gpu", r.gpu / top, `${ms(r.gpu)} GPU`);
-      line("", null, `A picture: ${ms(PER_FRAME * r.js)} JavaScript${r.gpu === null ? "" : `, ${ms(r.frame)} GPU`}`);
+/** A chart: `rows` of [name, "CPU" or "GPU", milliseconds or null, what to say where there is none]. */
+function chart(title, rows) {
+  const box = make("div", "");
+  box.append(make("h3", "", title));
+  const top = Math.max(...rows.map(([, , v]) => v ?? 0));
+  for (const [name, on, v, why] of rows) {
+    const row = make("div", `time ${on.toLowerCase()}`);
+    row.append(make("span", "name", name));
+    const track = make("span", "track");
+    if (v !== null) {
+      const bar = make("i", "");
+      bar.style.width = `${((70 * v) / top).toFixed(2)}%`;
+      track.append(bar);
     }
-    return box;
-  }));
+    track.append(make("span", v === null ? "why" : "", v === null ? why : ms(v)));
+    row.append(track);
+    box.append(row);
+  }
+  return box;
 }
 
-function sumUp(results, soft) {
-  const good = results.filter((r) => !r.failed);
-  const last = good.at(-1);
-  if (!last) return;
-  const gpu = soft ? "the stand-in for a graphics card" : "your graphics card";
-  if (last.gpu === null) {
-    say("times", ms(last.js));
-    say("what", `for a step at ${square(last.n)} in JavaScript`);
+const missed = (why) => (why === undefined ? "not timed yet" : why);
+
+function showDemos(list, played) {
+  $("demos").replaceChildren(...DEMOS.map(([id, title]) => chart(title, list.map((b) => {
+    const r = played.get(`${b.id} ${id}`);
+    return [b.name, b.on, r?.picture ?? null, missed(b.why ?? r?.failed)];
+  }))));
+}
+
+function showSizes(list, sizes, timed, kind) {
+  $("sizes").replaceChildren(...sizes.map((n) => chart(square(n), list.flatMap((b) => {
+    const r = timed.get(`${b.id} ${n}`);
+    const row = (name, v) => [name, b.on, v ?? null, missed(b.why ?? r?.failed)];
+    if (kind === "step") return [row(b.name, r?.step)];
+    return [row(b.name, r?.picture), ...(r?.onCard ? [row(`${b.name}, drawn on the card`, r.onCard)] : [])];
+  }))));
+}
+
+function showErrors(list, errors) {
+  const cell = (v) => make("td", "", v === undefined ? "not run yet" : typeof v === "number" ? small(v) : v);
+  $("errors").replaceChildren(...list.map((b) => {
+    const row = make("tr", "");
+    row.append(make("th", "", b.name));
+    if (b.why) {
+      const all = make("td", "why", b.why);
+      all.colSpan = 5;
+      row.append(all);
+      return row;
+    }
+    const e = errors.get(b.id) ?? {};
+    const own = (v) => (b.id === "js" && v === 0 ? "the reference" : v);
+    row.append(make("td", "", b.digits === "double" ? "double, 16 digits" : "single, 7 digits"), cell(e.exact), cell(own(e.slit?.wave)), cell(own(e.ab?.wave)), cell(e.slit && e.ab ? worst(e.slit.kept, e.ab.kept) : e.slit?.kept));
+    return row;
+  }));
+}
+const worst = (a, b) => (Math.abs(a) > Math.abs(b) ? a : b);
+
+// --- what it comes to -------------------------------------------------------------------------------------------------------------
+/** The fastest of each kind for a picture of the double slit demo, against what the demos use now. */
+export function sumUp(list, played) {
+  const of = (b) => played.get(`${b.id} slit`)?.picture ?? null;
+  const now = of(list[0]);
+  if (now === null) return null;
+  const best = (on) => list.filter((b) => b.on === on && b.id !== "js" && of(b) !== null).toSorted((a, b) => of(a) - of(b))[0] ?? null;
+  return { now, ...Object.fromEntries(["CPU", "GPU"].map((on) => [on, best(on) && { name: best(on).name, times: now / of(best(on)), picture: of(best(on)) }])) };
+}
+
+function tellSum(list, played, soft) {
+  const sum = sumUp(list, played);
+  if (!sum) return;
+  const against = (x) => (Math.abs(Math.log(x)) < 0.05 ? "about as fast" : x > 1 ? `${ratio(x)} times as fast` : `takes ${ratio(1 / x)} times as long`);
+  const best = (id, b, none) => say(id, b ? `${b.name}: ${ms(b.picture)}, ${against(b.times)}` : none);
+  say("now", ms(sum.now));
+  best("best-cpu", sum.CPU, "nothing else ran");
+  best("best-gpu", sum.GPU, "no graphics card that it can use");
+  const first = [sum.CPU, sum.GPU].filter(Boolean).toSorted((a, b) => b.times - a.times)[0];
+  if (first && first.times >= 1.05) {
+    say("times", `${ratio(first.times)}×`);
+    say("what", `as fast as now: a picture of the double slit demo by ${first.name}${soft ? ". There is no real graphics card here, so the times of WebGL 2 and WebGPU are a processor's" : ""}`);
   } else {
-    const x = last.js / last.gpu;
-    say("times", `${ratio(Math.max(x, 1 / x))}×`);
-    say("what", x >= 1 ? `as fast as JavaScript on ${gpu}, for a step at ${square(last.n)}` : `as fast in JavaScript as on ${gpu}, for a step at ${square(last.n)}`);
+    say("times", ms(sum.now));
+    say("what", "for a picture of the double slit demo in JavaScript, and nothing here is faster");
   }
-  const live = (time) => {
-    const n = good.filter((r) => time(r) !== null && time(r) <= FRAME).at(-1)?.n;
-    return n ? `${square(n)}${n === last.n ? " or more" : ""}` : `below ${square(good[0].n)}`;
-  };
-  say("live-js", live((r) => PER_FRAME * r.js));
-  say("live-gpu", last.gpu === null ? "no graphics card" : live((r) => r.frame));
   $("found").hidden = false;
 }
 
-const report = ({ name, results, runs }) => [
-  `QMKit GPU check, ${new Date().toISOString().slice(0, 10)}`,
-  `graphics card: ${name}`,
-  navigator.userAgent,
-  "grid: ms for a step in JavaScript | on the GPU | for two steps with the wave copied back",
-  ...results.map((r) => `${r.n}: ${r.failed ?? [r.js, r.gpu, r.frame].map((v) => v?.toPrecision(3) ?? "none").join(" | ")}`),
-  ...runs.map(([title, c]) => (c.failed ? `${title}: ${c.failed}`
-    : `${title}, ${c.steps} steps: wave off by ${c.wave.toExponential(1)}, clicks by ${c.clicks.toExponential(1)}, probability ${c.kept.gpu.toExponential(1)} (JavaScript ${c.kept.js.toExponential(1)})`)),
-].join("\n");
+const digits = (v) => (typeof v === "number" ? v.toPrecision(3) : "none");
+const power = (v) => (typeof v === "number" ? v.toExponential(1) : "none");
+const report = ({ list, webgpu, webgl }, sizes, { played, timed, errors }) => {
+  const here = list.filter((b) => !b.why);
+  const by = (f) => here.map((b) => `${b.id}: ${f(b)}`);
+  return [
+    `QMKit benchmark, ${new Date().toISOString().slice(0, 10)}${$("device").value.trim() ? `, ${$("device").value.trim()}` : ""}`,
+    navigator.userAgent,
+    `processor threads: ${navigator.hardwareConcurrency ?? "not said"} | WebGPU: ${webgpu.name ?? "none"} | WebGL 2: ${webgl.name ?? "none"}`,
+    ...here.map((b) => `${b.id} = ${b.name}, ${b.on}, ${b.digits} precision`),
+    "",
+    "ms for a picture in a demo, 256 x 256, two steps and the wave back in the page: double slit | Aharonov-Bohm",
+    ...by((b) => DEMOS.map(([id]) => played.get(`${b.id} ${id}`)?.failed ?? digits(played.get(`${b.id} ${id}`)?.picture)).join(" | ")),
+    ...sizes.flatMap((n) => [
+      "",
+      `ms at ${n} x ${n}: a step of a long run | a picture | a picture drawn on the card`,
+      ...by((b) => {
+        const r = timed.get(`${b.id} ${n}`);
+        return r?.failed ?? [r?.step, r?.picture, r?.onCard].map(digits).join(" | ");
+      }),
+    ]),
+    "",
+    "off by: free packet from its formula | double slit from js: wave | clicks | probability gained | Aharonov-Bohm from js: wave | clicks | probability gained",
+    ...by((b) => {
+      const e = errors.get(b.id) ?? {};
+      return [e.exact, ...["slit", "ab"].flatMap((id) => [e[id]?.wave, e[id]?.clicks, e[id]?.kept])].map(power).join(" | ");
+    }),
+    ...list.filter((b) => b.why).map((b) => `not here: ${b.name}, ${b.why}`),
+  ].join("\n");
+};
 
-async function check({ device, name, soft }, sizes, go) {
+// --- running it --------------------------------------------------------------------------------------------------------------------
+async function run(found, state, sizes, go, short) {
+  const { list } = found;
+  const here = list.filter((b) => !b.why);
+  const { played, timed, errors } = state;
+  for (const m of [played, timed, errors]) m.clear();
   busy = true;
-  const [results, runs] = [[], []];
   const button = $("go");
   button.disabled = true;
   $("out").hidden = true;
-  show(sizes, results);
+  const failed = (e) => ({ failed: `could not run: ${e.message}` });
+  const kind = () => ($("steps").checked ? "step" : "picture");
+  const show = () => {
+    showDemos(list, played);
+    showSizes(list, sizes, timed, kind());
+    showErrors(list, errors);
+  };
+  state.show = show;
+  show();
   try {
-    for (const n of sizes) {
-      button.textContent = `Timing ${square(n)}`;
-      await breathe();
-      results.push(await timeGrid(device, n, { go }).catch((e) => ({ n, failed: e.message })));
-      show(sizes, results);
-      sumUp(results, soft);
-    }
-    if (device) {
-      for (const [flux, column, title] of [[null, "slit", "double slit"], [0.5, "ab", "Aharonov-Bohm"]]) {
-        const c = await compare(device, flux, (share) => (button.textContent = `Comparing the ${title}, ${Math.round(100 * share)}%`)).catch((e) => ({ failed: e.message }));
-        runs.push([title, c]);
-        for (const [end, v] of [["far", c.wave], ["clicks", c.clicks], ["kept", c.kept?.gpu], ["js", c.kept?.js]]) say(`${column}-${end}`, c.failed ? "could not run" : small(v));
+    for (const [id, title, flux] of DEMOS) {
+      const demo = { ...slits(flux), ...short };
+      let right = null;
+      for (const b of here) {
+        const words = (share) => (button.textContent = `${title}, ${b.name}, ${Math.round(100 * share)}%`);
+        words(0);
+        await breathe();
+        const r = await play(b, demo, words).catch(failed);
+        played.set(`${b.id} ${id}`, r);
+        if (!errors.has(b.id)) errors.set(b.id, { exact: await exact(b).catch(() => "could not run") });
+        right ??= r;
+        errors.get(b.id)[id] = r.failed ? { wave: "could not run" } : compare(demo, right, r);
+        show();
+        tellSum(list, played, found.webgpu.soft || found.webgl.soft);
       }
-      const worst = Math.max(...runs.map(([, c]) => c.wave ?? Infinity));
-      say("same", worst <= SAME ? `yes, to ${small(worst)}` : Number.isFinite(worst) ? `no, off by ${small(worst)}` : "could not compare");
-    } else say("same", "nothing to compare");
+    }
+    for (const n of sizes) {
+      for (const b of here) {
+        button.textContent = `${square(n)}, ${b.name}`;
+        await breathe();
+        timed.set(`${b.id} ${n}`, await timeGrid(b, n, { go }).catch(failed));
+        show();
+      }
+    }
   } finally {
     busy = false;
     button.disabled = false;
     button.textContent = "Run it again";
   }
-  say("text", report({ name, results, runs }));
+  const write = () => say("text", report(found, sizes, state));
+  state.write = write;
+  write();
   $("out").hidden = false;
 }
 
-/** Starts the page, and gives back the device. `sizes` and `go`, the least time in ms that a timing lasts, are for the tests. */
-export async function begin({ gpu = navigator.gpu, sizes = SIZES, go } = {}) {
-  show(sizes, []);
+/** Starts the page, and gives back what it found. `sizes`, `go`, the least time in ms that a timing lasts, `short`, what to change in the
+ *  demos, and `files`, the way to the WebAssembly, are for the tests. */
+export async function begin({ gpu = navigator.gpu, canvas = document.createElement("canvas"), files, sizes = SIZES, go, short } = {}) {
+  const state = { played: new Map(), timed: new Map(), errors: new Map(), show: null, write: null };
   $("copy").addEventListener("click", () => navigator.clipboard.writeText($("text").textContent)
     .then(() => say("said", "Copied."))
     .catch(() => say("said", "Select the text and copy it by hand.")));
-  const found = await look(gpu);
-  $("go").addEventListener("click", () => check(found, $("large").checked ? [...sizes, LARGE] : sizes, go));
+  const found = await backends({ gpu, canvas, files });
+  look(found);
+  const { list } = found;
+  state.show = () => {
+    showDemos(list, state.played);
+    showSizes(list, sizes, state.timed, $("steps").checked ? "step" : "picture");
+    showErrors(list, state.errors);
+  };
+  state.show();
+  for (const id of ["steps", "pictures"]) $(id).addEventListener("change", () => state.show());
+  $("device").addEventListener("input", () => state.write?.());
+  $("go").addEventListener("click", () => run(found, state, $("large").checked ? [...sizes, LARGE] : sizes, go, short));
   $("go").disabled = false;
-  await play(found.device).catch(() => {}); // the device is gone, and the page says so
-  return found.device;
+  await live(found.device).catch(() => {}); // the device is gone, and the page says so
+  return found;
 }

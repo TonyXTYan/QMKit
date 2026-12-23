@@ -52,6 +52,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "qmkit-stepper"
+version = "0.1.0"
+dependencies = [
+ "qmkit-core",
+]
+
+[[package]]
 name = "qmkit-wasm"
 version = "0.1.0"
 dependencies = [

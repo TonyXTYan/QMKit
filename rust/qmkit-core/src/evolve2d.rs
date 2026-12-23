@@ -167,35 +167,51 @@ impl SplitStep {
         &self,
         psi: &[C64],
         steps: usize,
-        mut absorbed: Option<&mut [f64]>,
+        absorbed: Option<&mut [f64]>,
     ) -> Result<Vec<C64>> {
+        let mut a = psi.to_vec();
+        let mut b = vec![C64::new(0.0, 0.0); a.len()];
+        self.advance(&mut a, &mut b, steps, absorbed)?;
+        Ok(a)
+    }
+
+    /// The same on ψ in place, for one that is kept from call to call. `b` is room to work in, as large as ψ.
+    pub fn advance(
+        &self,
+        a: &mut [C64],
+        b: &mut [C64],
+        steps: usize,
+        mut absorbed: Option<&mut [f64]>,
+    ) -> Result<()> {
         positive_int("steps", steps as i64)?;
         let size = self.nx * self.ny;
-        for len in [psi.len(), absorbed.as_ref().map_or(size, |a| a.len())] {
+        for len in [
+            a.len(),
+            b.len(),
+            absorbed.as_ref().map_or(size, |a| a.len()),
+        ] {
             if len != size {
                 return invalid(format!("expected {size} values, got {len}"));
             }
         }
-        let mut a = psi.to_vec();
-        let mut b = vec![C64::new(0.0, 0.0); size];
         // V commutes with the change of gauge, so that is made once at each end and not at every step.
         if let Some(g) = &self.gauge {
             a.iter_mut().zip(&g.x).for_each(|(p, w)| *p *= w.conj());
         }
-        multiply(&mut a, &self.half_v);
+        multiply(a, &self.half_v);
         for s in 1..=steps {
             match &self.gauge {
-                Some(g) => self.kinetic_a(g, &mut a, &mut b),
-                None => self.kinetic(&mut a, &mut b),
+                Some(g) => self.kinetic_a(g, a, b),
+                None => self.kinetic(a, b),
             }
             // The potential only turns phases, so |ψ|² here is already its value at the end of the step.
             if let Some(out) = absorbed.as_deref_mut() {
-                for ((o, l), p) in out.iter_mut().zip(&self.loss).zip(&a) {
+                for ((o, l), p) in out.iter_mut().zip(&self.loss).zip(&*a) {
                     *o += l * p.norm_sqr();
                 }
             }
             multiply(
-                &mut a,
+                a,
                 if s < steps {
                     &self.full_v
                 } else {
@@ -204,9 +220,9 @@ impl SplitStep {
             );
         }
         if let Some(g) = &self.gauge {
-            multiply(&mut a, &g.x);
+            multiply(a, &g.x);
         }
-        Ok(a)
+        Ok(())
     }
 
     fn kinetic(&self, a: &mut [C64], b: &mut [C64]) {

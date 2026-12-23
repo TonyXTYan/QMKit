@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Builds the whole site, as it stands at tonyxtyan.github.io/QMKit/, into a folder that any static host can serve. Needs Node 18 or later.
+# Builds the whole site, as it stands at tonyxtyan.github.io/QMKit/, into a folder that any static host can serve. Needs Node 18 or later,
+# and Rust for the WebAssembly of the benchmark page.
 #     tools/build_site.sh OUT        OUT/ is the grid, OUT/demo/<name>/ each demo, OUT/embed/<name>/ the same by itself, for a
 #                                    frame on another page, OUT/xr/<name>/ each WebXR scene and OUT/docs/ the documentation.
 #                                    OUT/demo/ and OUT/demos/ send older links on
@@ -10,6 +11,12 @@ root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 out="${1:?usage: tools/build_site.sh OUT}"
 "$root/tools/build_gallery.sh" "$out/demo" "$out/demos" "$out"
 "$root/tools/build_xr.sh" "$out/xr"
+# For the benchmark page alone, which says so where it is missing. So a site can be built without Rust, and a broken build of this part
+# does not hold back the rest.
+if ! command -v cargo > /dev/null || ! "$root/tools/build_wasm.sh" "$out/demo/gpu/wasm"; then
+  rm -rf "$out/demo/gpu/wasm"
+  echo "warning: the site has no WebAssembly for its benchmark page" >&2
+fi
 # Read by tonyxtyan.github.io/previews/, which lists every site of the account.
 sha="$(git -C "$root" rev-parse --short=7 HEAD 2>/dev/null || true)"
 printf '{\n  "schema": 1,\n  "site": "QMKit",\n  "visibility": "public",\n  "previews": [\n    { "path": "./", "label": "QMKit demos", "branch": "main"%s }\n  ]\n}\n' \

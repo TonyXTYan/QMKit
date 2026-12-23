@@ -1,0 +1,19 @@
+[package]
+name = "qmkit-stepper"
+description = "One evolve2d stepper in WebAssembly that keeps its wave between calls, for the benchmark page demos/gpu"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[features]
+simd = ["qmkit-core/wasm_simd"]
+
+[dependencies]
+qmkit-core.workspace = true

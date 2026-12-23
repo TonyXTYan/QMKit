@@ -38,7 +38,7 @@ if part library; then
 cd "$root/rust"
 step "format";       cargo fmt --all -- --check; (cd qmkit-py && cargo fmt -- --check)
 step "lint";         cargo clippy --workspace --all-targets --locked -- -D warnings
-                     cargo clippy -p qmkit-wasm --target wasm32-unknown-unknown --locked -- -D warnings
+                     cargo clippy -p qmkit-wasm -p qmkit-stepper --target wasm32-unknown-unknown --locked -- -D warnings
                      (cd qmkit-py && cargo clippy --locked -- -D warnings)
 step "Rust tests";   cargo test --workspace --locked -q
 step "wasm build";   cargo build --release --locked --target wasm32-unknown-unknown -p qmkit-wasm
@@ -58,7 +58,7 @@ step "Python suite: qmkit and qmkit_rs"; QMKIT_STRICT=1 "$venv/bin/python" -m py
 step "JS suite: qmkit.js and wasm";     QMKIT_STRICT=1 node tests/js/test.mjs
 step "2D steps on the GPU";             node tests/js/webgpu.test.mjs   # on a GPU only where the npm package webgpu is there
 step "Formulas proved in lean/";        QMKIT_STRICT=1 "$venv/bin/python" lean/bridge/compare.py
-step "GPU check";                       node tests/js/gpu-page.test.mjs
+step "CPU and GPU benchmark";           tools/build_wasm.sh demos/gpu/wasm; QMKIT_STRICT=1 node tests/js/gpu-page.test.mjs
 step "Documentation: examples";         for track in qmkit qmkit_rs; do MPLBACKEND=agg "$venv/bin/python" tests/docs/examples.py "$track"; done
                                         node tests/docs/examples.mjs
                                         node tests/docs/examples.mjs rust/target/wasm32-unknown-unknown/release/qmkit_wasm.wasm
