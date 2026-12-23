@@ -11,6 +11,7 @@ const buffers = (it, found = new Set()) => {
 export function serve(scope) {
   // Whatever a heavy demo's frame() lists under `spare` was made for this frame alone, so it is handed over instead of copied.
   const receive = engine(find, (message) => {
+    if (message.failed) return scope.postMessage(message);
     const { spare = [], ...frame } = message.frame;
     scope.postMessage({ ...message, frame }, [...buffers(spare)]);
   });

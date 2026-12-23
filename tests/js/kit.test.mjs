@@ -180,13 +180,15 @@ test("a demo with an end rests there and starts over; a slow one goes to a time 
   slow.destroy();
 });
 
-test("a frame of a heavy demo survives the way from a worker", () => {
+test("a frame of a heavy demo survives the way from a worker", async () => {
   for (const demo of demos.filter((d) => d.heavy)) {
     const sent = [];
     const scope = { postMessage: (message, transfer) => sent.push(structuredClone(message, { transfer })) };
     serve(scope);
     scope.onmessage({ data: { open: { name: demo.name, params: {}, seed: 1 }, seek: 0.02 } });
     scope.onmessage({ data: { set: {} } }); // nothing new, but the frame before was given away
+    for (let i = 0; sent.length < 2 && i < 100; i++) await new Promise((done) => setTimeout(done, 5));
+    assert.equal(sent.length, 2);
     const direct = run(demo, {}, { seed: 1 });
     direct.seek(0.02);
     const { spare, ...frame } = direct.frame;

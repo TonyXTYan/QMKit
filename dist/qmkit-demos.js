@@ -28812,6 +28812,7 @@ function engine(find, send) {
     const js = time(JS);
     if (Math.min(time(rust), time(rust)) > 0.8 * js) return;
     best = "rust";
+    taken = []; // those were JavaScript's
     if (touched) return; // from the next start on
     const { seed: own, t } = run;
     Object.assign(run, { on: rust, seed });
@@ -28890,7 +28891,14 @@ function engine(find, send) {
       yield* work({ ...rest, reset: true });
     }
   }
-  const receive = (message) => through(safely(message))?.catch((e) => send({ failed: e.message }));
+  let tail = null; // what is still being waited for, if anything: messages are taken in turn
+  const receive = (message) => {
+    const go = () => through(safely(message))?.catch((e) => send({ failed: e.message }));
+    const mine = tail ? tail.then(go) : go();
+    if (!mine) return;
+    tail = mine;
+    mine.finally(() => tail === mine && (tail = null));
+  };
   receive.close = () => run?.close();
   return receive;
 }
@@ -30696,13 +30704,13 @@ const form = (params, get, set, on) => ({ demo: { params }, get params() { retur
 const changed = ({ demo, params }) => Object.entries(defaults(demo)).flatMap(([name, usual]) => (params[name] === usual ? [] : [[name, params[name]]]));
 /** The same for elsewhere: with a seed "auto" means JavaScript and the usual grid, so where this device has chosen something else, that is named. */
 const kept = (view) => changed({ demo: view.demo, params: Object.fromEntries(Object.entries(view.resolved).map(([name, v]) => [name, view.params[name] === "auto" && v === { backend: "js", grid: "usual" }[name] ? "auto" : v])) });
-const HOW = { js: "in JavaScript", rust: "in Rust", webgpu: "on the graphics card" };
+const HOW = { js: "JavaScript", rust: "Rust", webgpu: "the graphics card" };
 /** What works a view out, in words. */
 function how({ using, params, demo }) {
   if (!using) return "";
   const grid = demo.params.grid && using.grid !== "usual" ? `, on the ${using.grid} grid` : "";
   const why = using.why && params.backend !== "auto" ? ` (${params.backend === "rust" ? "Rust" : "a graphics card"} cannot be used here: ${using.why})` : "";
-  return ` ${HOW[using.backend]}${why}${grid}`;
+  return ` by ${HOW[using.backend]}${why}${grid}`;
 }
 /** Where a picture that can be turned is seen from, in degrees, if not from where it starts. */
 function seen({ main: { table }, shown }) {
@@ -30860,7 +30868,7 @@ function advanced(view, parent) {
       if (before !== null && now - before < 1000) paces = [...paces.slice(-29), now - before];
       before = now;
       const mean = paces.reduce((s, v) => s + v, 0) / paces.length;
-      put(work, `Worked out${how(view)} in ${view.took < 10 ? view.took.toFixed(1) : Math.round(view.took)} ms${view.playing && paces.length > 5 ? `, ${Math.round(1000 / mean)} frames a second` : ""}. In code these are view.readings.`);
+      put(work, `Worked out in ${view.took < 10 ? view.took.toFixed(1) : Math.round(view.took)} ms${how(view)}${view.playing && paces.length > 5 ? `, ${Math.round(1000 / mean)} frames a second` : ""}. In code these are view.readings.`);
     };
   });
   view.on("frame", it.follow);
@@ -31209,6 +31217,7 @@ const buffers = (it, found = new Set()) => {
 function serve(scope) {
   // Whatever a heavy demo's frame() lists under `spare` was made for this frame alone, so it is handed over instead of copied.
   const receive = engine(find, (message) => {
+    if (message.failed) return scope.postMessage(message);
     const { spare = [], ...frame } = message.frame;
     scope.postMessage({ ...message, frame }, [...buffers(spare)]);
   });

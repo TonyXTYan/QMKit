@@ -225,6 +225,7 @@ export function engine(find, send) {
     const js = time(JS);
     if (Math.min(time(rust), time(rust)) > 0.8 * js) return;
     best = "rust";
+    taken = []; // those were JavaScript's
     if (touched) return; // from the next start on
     const { seed: own, t } = run;
     Object.assign(run, { on: rust, seed });
@@ -303,7 +304,14 @@ export function engine(find, send) {
       yield* work({ ...rest, reset: true });
     }
   }
-  const receive = (message) => through(safely(message))?.catch((e) => send({ failed: e.message }));
+  let tail = null; // what is still being waited for, if anything: messages are taken in turn
+  const receive = (message) => {
+    const go = () => through(safely(message))?.catch((e) => send({ failed: e.message }));
+    const mine = tail ? tail.then(go) : go();
+    if (!mine) return;
+    tail = mine;
+    mine.finally(() => tail === mine && (tail = null));
+  };
   receive.close = () => run?.close();
   return receive;
 }
