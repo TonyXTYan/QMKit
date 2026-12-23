@@ -330,6 +330,8 @@ rho = First[LindbladEvolve[swap, {0.5 a}, start, {3}]];
 Re[DensityPartialTrace[rho, {2, 4}, 1][[2, 2]]]             (* 0.6600  the atom alone *)
 ```
 
+The [demo of the two](https://tonyxtyan.github.io/QMKit/demo/jaynes-cummings/) shows this for other light too, with a picture of the atom and one of the light.
+
 ## How large
 
 A density matrix of $n$ states has $n^2$ entries, and the equation for its steady state $n^4$. These functions are made for up to about 60 states with loss and 200 without, which a web page works out while you watch. For more, or for driving fields that change in time and noise that remembers, use [QuTiP](https://qutip.org).
