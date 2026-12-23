@@ -84,6 +84,7 @@ step "Name that star";                  node tests/js/starlight.test.mjs
 step "WebXR scenes";                    node tests/js/xr.test.mjs
 step "Demo pages";                      node tests/js/gallery.test.mjs
 step "Documentation: pages and links";  site="$(mktemp -d)"; tools/build_site.sh "$site"; rm -r "$site"; node tests/docs/pages.test.mjs
+step "Documentation: what others copy"; node tests/docs/embed.test.mjs
 fi
 
 if part pulses; then

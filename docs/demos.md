@@ -1,5 +1,7 @@
 # Using and writing demos
 
+This page is for those who write code with the demos, or new ones. To put one in a page or on a slide, start with [In your own page or slides](embed.md).
+
 A demo is one file in `demos/`. It holds three things that can be used apart:
 
 | Layer | What it is | Needs |
@@ -74,6 +76,8 @@ A still is drawn by the same code as the live picture. The 3D ones are worked ou
 
 ## On a TeXCast slide
 
+[In your own page or slides](embed.md#on-a-texcast-slide) starts from nothing, with a whole deck. This is the list.
+
 Copy or point to `dist/qmkit-demos.js`. Each demo is a component called `qmkit-<name>`:
 
 ```latex
@@ -116,7 +120,7 @@ then the grid shows a still, and `tools/check_all.sh` fails. `demos/bell.js` is 
 | `line` | what it shows, in one sentence of at most 90 letters, for its card |
 | `kind` | the part of the grid that it goes in: `"educational"`, which it is by itself, `"games"` or `"utilities"`. A part shows once it has a demo. `KINDS` in `kit/define.js` has their headings |
 | `thumb` | what its thumbnail shows, if not the first stretch of the clock: `from`, `to`, `log`, `params`, `seconds`, `hold`, `fade`, `width`, as `tools/thumbs.mjs` has them |
-| `params` | `range(label, [min, max, step], value, more)` and `choice(label, [[value, words], …], value, more)`. For a tool, `more` can have `exact: true` for a value that can be typed, with its `unit`; `log: true` for a slider that goes by ratios; and `when(params)`, false while a setting does not apply and has no control. `demos/bragg.js` is the pattern |
+| `params` | `range(label, [min, max, step], value, more)` and `choice(label, [[value, words], …], value, more)`. For a tool, `more` can have `exact: true` for a value that can be typed, with its `unit`; `log: true` for a slider that goes by ratios; and `when(params)`, false while a setting does not apply and has no control. `demos/bragg.js` is the pattern. A setting's name, and the values of a choice, stay once they are public, because frames and slides elsewhere use them: `node tests/docs/embed.test.mjs --write` notes new ones, and the test fails if one goes. The names in the table above are taken |
 | `clock` | `unit`; `pace(params, run)`, units a second; `step`, for one press of a step key; if it ends, `end` and the `rest` in seconds before it starts over; and for slow ones, `most`, the longest stretch to work out between two frames (with `whole`, whole units go at once and `most` is for the rest) |
 | `simulate(params, { random })` | returns the simulation |
 | `pictures` | `stage`, and `chart` if there is one |
@@ -127,7 +131,7 @@ then the grid shows a still, and `tools/check_all.sh` fails. `demos/bell.js` is 
 | `presets`, `buttons`, `again` | `{ words: settings }`; `[{ label, act }]` or `[{ label, hold, release }]`; what "Start again" says and does. A button may also `set` (settings => settings), `play`, be `main`, and be `off` or shown only `when` |
 | `modes` | the name of a choice that says what a press on the picture does. It becomes a row of buttons along the top |
 | `scrub`, `bare`, `shape`, `heavy` | a slider for the time; no buttons on the picture; a stage that is `"tall"`, or `"full"` for the whole window; run it in a worker |
-| `tools(view, element)` | for a demo that is worked in: puts controls of its own, which settings and buttons cannot be, into an element between its picture and the panel. Only the site calls it |
+| `tools(view, element)` | for a demo that is worked in: puts controls of its own, which settings and buttons cannot be, into an element between its picture and the panel. Only the site calls it, so this is also the place for what a browser should remember: `demos/periodic.js` keeps its records there |
 
 A picture is `canvas(draw, more)` for 2D, `surface(scene, more)` for a landscape or `cloud(scene, slice, more)` for a fog, from
 `kit/pictures.js`. `more` can have `label` (for screen readers), `home(aspect)` (where a 3D one is seen from), `spin` (radians a
@@ -135,12 +139,13 @@ second while it plays), `dense` (the most pixels to a point) and `touch(x, y, st
 A `surface` with `part: true` shows a height of which only a share has a phase: `demos/condensate.js` is the pattern. A ball in a 2D picture,
 with its circles, letters, arrow and skin, is `Globe` in `kit/globe.js`.
 
-A picture that is played with has a `hand`: `down`, `move`, `up`, `cancel`, `over`, `leave` and `key`, each called with a point (or a key's
+A picture that is played with has a `hand`: `down`, `move`, `up`, `cancel`, `over`, `leave`, `key` and `lift`, each called with a point (or a key's
 name), the state and the view. They call `view.act(…)` or `view.set(…)`, and keep what is only half done in `state.keep`, where the
 drawing finds it. `demos/sandbox.js` is the pattern on a canvas, and `demos/bowling.js` on a surface, where `state.floor(x, y)` is the place on
 the floor under the pointer. In a picture that is also turned by hand, `down` returns false where there is nothing to take hold of, and the drag
 turns the view: `demos/stern-gerlach.js` is the pattern, whose magnets turn. It draws what can be held only if `state.hands` is true, so a slide
-and a still show none of it, and its `scroll: "free"` lets a finger scroll the page except from a magnet. Leave room for the buttons: `state.head` at the top and `state.room` at the bottom. A demo that waits
+and a still show none of it, and its `scroll: "free"` lets a finger scroll the page except from a magnet. Where `down` returns `"loose"`, a press counts, but
+the finger may still go on to scroll, as before a game of `demos/periodic.js`. Leave room for the buttons: `state.head` at the top and `state.room` at the bottom. A demo that waits
 for a hand should do something by itself until there is one, for its thumbnail, a slide and a still.
 `demos/table.js` is the 2D table they run on: changing ground, waves thrown in, and measurements. `demos/kit/field.js` draws it.
 `demos/shapes.js` turns outlines drawn by hand into boxes, with their states, walls and nodes. `demos/kit/sound.js` strikes notes and holds

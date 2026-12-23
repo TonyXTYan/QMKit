@@ -7,7 +7,9 @@
 // - a link to another page's file leads to that page, a link to any other file of the repository to GitHub, and a full address on
 //   the site becomes a relative one. A link to nothing stops the build
 // - blocks of code in different languages that follow each other directly become tabs
-// - under a block marked `js live` the page runs that very code, on an element called `element`
+// - under a block marked `js live` the page runs that very code, on an element called `element`, and under one marked `html live` it has
+//   that very HTML, with what it asks of the site taken from the same build
+// - docs/settings.md is filled in with the settings of every demo, from tools/docs/settings.mjs
 
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
@@ -15,6 +17,7 @@ import { fileURLToPath } from "node:url";
 import { fresh } from "../fresh.mjs";
 import { Marked } from "marked";
 import temml from "temml";
+import { LIST, list } from "./settings.mjs";
 
 export const root = fileURLToPath(new URL("../..", import.meta.url));
 const SITE = "https://tonyxtyan.github.io/QMKit/";
@@ -38,6 +41,8 @@ export const CONTENTS = [
     ["small-systems", "docs/small-systems.md", "Small systems"],
   ]],
   ["Demos", [
+    ["embed", "docs/embed.md", "In your own page or slides"],
+    ["settings", "docs/settings.md", "Every demo's settings"],
     ["demos", "docs/demos.md", "Using and writing demos"],
   ]],
   ["Reference", [
@@ -81,7 +86,7 @@ function code(text, lang) {
 
 /** Reads one page: its HTML, title, first paragraph, headings, and the links to look at once all pages are read. */
 export function read(page) {
-  const source = readFileSync(join(root, page.file), "utf8");
+  const source = readFileSync(join(root, page.file), "utf8").replace(LIST, () => list());
   const headings = [];
   const links = [];
   const taken = new Map();
@@ -161,6 +166,7 @@ export function read(page) {
         const [name, live] = lang.split(" ");
         const block = `<pre data-lang="${LANGUAGES[name] ?? ""}"><code>${code(text, name)}</code></pre>\n`;
         if (live !== "live") return block;
+        if (name === "html") return `${block}<div class="live html">${text.replaceAll(SITE, `${up}../`)}</div>\n`;
         const id = `live-${++count}`;
         const script = `const element = document.getElementById("${id}");\n${text.replaceAll("</", "<\\/")}`;
         return `${block}<div class="live" id="${id}"></div>\n${count === 1 ? `<script src="${up}qmkit-demos.js" defer></script>\n` : ""}<script type="module">\n${script}\n</script>\n`;

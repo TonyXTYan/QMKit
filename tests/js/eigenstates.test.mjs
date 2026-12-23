@@ -8,8 +8,8 @@ import { $, parse, run as pass, settle as watch } from "./page.mjs";
 import { mount, run } from "../../demos/index.js";
 import { defaults } from "../../demos/kit/define.js";
 import { randomFrom } from "../../demos/kit/run.js";
-import { Box, BOXES, height, hertz, pitch, places, rungs } from "../../demos/eigenstates.js";
-import { LEVELS, MEV, contour, depth, hold, nodes, thin, weyl } from "../../demos/shapes.js";
+import { Box, BOXES, height, hertz, pitch, places, rungs, voices } from "../../demos/eigenstates.js";
+import { LEVELS, MEV, contour, depth, hold, nodes, squeeze, thin, turned, weyl } from "../../demos/shapes.js";
 
 const near = (a, b, tolerance, words = "") => assert.ok(Math.abs(a - b) <= tolerance, `${words} got ${a}, wanted ${b} ± ${tolerance}`);
 const { PI } = Math;
@@ -275,6 +275,74 @@ test("a spot is made of the states that it overlaps, stays while it is held, and
   assert.deepEqual(it.chosen, [strongest + 1]);
 });
 
+// --- the pitch wheel ------------------------------------------------------------------------------------------------------------------------------
+test("a small symmetric matrix is turned into its eigenvalues and vectors", () => {
+  const n = 9;
+  const A = Array.from({ length: n }, (_, i) => Array.from({ length: n }, (_, k) => Math.cos(3 * i * k + i + k) + (i === k ? i : 0)));
+  const { values, vectors } = turned(A.map((row) => [...row]));
+  vectors.forEach((v, m) => {
+    A.forEach((row, i) => near(row.reduce((s, a, k) => s + a * v[k], 0), values[m] * v[i], 1e-10));
+    vectors.forEach((u, k) => near(u.reduce((s, a, i) => s + a * v[i], 0), +(k === m), 1e-10));
+    assert.ok(!m || values[m] >= values[m - 1]);
+  });
+});
+test("a squeezed box has the states of a box of that shape", () => {
+  const square = hold(BOXES.square[1]);
+  const still = squeeze(square, 1);
+  still.energies.forEach((E, n) => near(E / square.energies[n], 1, 1e-9, "by nothing"));
+  for (const by of [Math.exp(-0.2), Math.exp(0.2)]) {
+    const it = squeeze(square, by);
+    const exact = [];
+    for (let i = 1; i < 12; i++) for (let j = 1; j < 12; j++) exact.push((PI ** 2 / 2) * ((i / (7.6 * by)) ** 2 + (j / 7.6) ** 2));
+    exact.sort((a, b) => a - b).slice(0, LEVELS).forEach((E, n) => near(it.energies[n] / E, 1, 0.02, `level ${n + 1}`));
+    near(it.area, 7.6 ** 2 * by, 0.3);
+    near(it.edge, 15.2 * (1 + by), 0.3);
+    for (const n of [0, 5, 23]) near(it.state(n).reduce((s, v) => s + v * v, 0) * it.grid.dA, 1, 1e-6);
+    // And with ground in it, and no symmetry, against a fresh solution.
+    const ground = (x, y) => 0.4 * Math.exp(-((x - 1) ** 2) - y * y);
+    const plain = hold(BOXES.pebble[1], ground);
+    const middle = (plain.grid.x[0] + plain.grid.x.at(-1)) / 2;
+    const longer = [{ how: "add", points: BOXES.pebble[1][0].points.map(([x, y]) => [middle + by * (x - middle), y]) }];
+    const fresh = hold(longer, (x, y) => ground(middle + (x - middle) / by, y));
+    const bent = squeeze(plain, by);
+    fresh.energies.forEach((E, n) => near(bent.energies[n] / E, 1, n < 12 ? 0.004 : 0.02, `level ${n + 1}`));
+  }
+});
+test("the wheel pulls a pair apart, goes smoothly, keeps the state, and springs back", () => {
+  const it = box({ start: "square" });
+  it.pick(1);
+  const rest = it.frame();
+  near(rest.energies[2] / rest.energies[1], 1, 1e-3);
+  assert.deepEqual(rest.rest.voices.slice(0, 4), [0, 0, 1, 0]);
+  it.bend(1);
+  const seen = [];
+  for (let i = 0; i < 20; i++) {
+    it.advance(0.05);
+    seen.push(it.frame());
+  }
+  seen.forEach(({ energies }, i) => assert.ok(!i || energies[1] >= seen[i - 1].energies[1], "up, step by step"));
+  const end = seen.at(-1);
+  assert.equal(end.wheel, 1);
+  near(end.energies[2] / end.energies[1], (4 * Math.exp(0.4) + 1) / (4 + Math.exp(0.4)), 0.01, "2, 1 and 1, 2 have parted");
+  near(end.data.reduce((s, v) => s + v * v, 0) * end.grid.dx * end.grid.dy, 1, 1e-3);
+  assert.deepEqual([end.chosen, end.struck, end.rest], [[1], rest.struck, rest.rest]);
+  near(hertz(end), hertz(rest), 1e-12);
+  assert.ok(end.grid.dx < rest.grid.dx);
+  // A spot can be put into the squeezed box, where it is.
+  it.pluck(2.5, 0);
+  assert.equal(it.event, "spot");
+  it.pluck(3.5, 0);
+  assert.equal(it.event, "outside", "the wall is at 3.1 now");
+  it.bend(0);
+  const back = it.frame();
+  assert.deepEqual([back.wheel, Array.from(back.energies), back.grid.dx], [0, Array.from(rest.energies), rest.grid.dx]);
+  it.bend(-1);
+  it.advance(2);
+  assert.ok(it.frame().energies.every((E, n) => E < rest.energies[n]), "stretched, all go down");
+  it.outline(circle(3), "draw");
+  assert.equal(it.wheel, 0, "a new box starts from rest");
+});
+
 // --- what is heard -------------------------------------------------------------------------------------------------------------------------------
 test("a note goes with the energy, a drum's with the wavenumber, the light's with the energy above the lowest level", () => {
   const it = box({ start: "square" });
@@ -310,6 +378,10 @@ test("a note goes with the energy, a drum's with the wavenumber, the light's wit
 });
 
 // --- the picture and hands --------------------------------------------------------------------------------------------------------------------------
+test("states of one energy get different waveforms", () => {
+  assert.deepEqual(voices([1, 2, 2.0001, 3, 5, 5.001, 5.002, 5.003, 9]), [0, 0, 1, 0, 0, 1, 2, 2, 0]);
+  assert.deepEqual(voices([-2, -2, -1]), [0, 1, 0]);
+});
 test("the sheet and the ladder have room, wide or narrow, and no level is hidden behind another", () => {
   const { energies } = box({ start: "rooms" }).frame();
   for (const [w, h, room, head] of [[1440, 850, 50, 50], [390, 700, 50, 50], [320, 480, 50, 50], [440, 260, 0, 0], [200, 120, 0, 0]]) {
@@ -393,12 +465,14 @@ test("nothing sounds before a press, then states, ladder and spots do, and Mute 
   const tones = [];
   let opened = 0;
   let sizes = [];
+  const [waves, glides, going] = [[], [], []];
+  const fade = () => going.splice(0).forEach((tone) => tone.onended?.());
   const parameter = () => ({ setValueAtTime() {}, linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {}, cancelScheduledValues() {}, setTargetAtTime: (v) => v && sizes.push(v) });
   Object.assign(globalThis, {
     AudioContext: class { currentTime = 0; constructor() { opened++; } resume() {} },
     DynamicsCompressorNode: class { connect() {} },
     GainNode: class { gain = parameter(); connect() {} },
-    OscillatorNode: class { constructor(_, { frequency }) { tones.push(frequency); } connect() {} start() {} stop() {} },
+    OscillatorNode: class { frequency = { setTargetAtTime: (f) => glides.push(f) }; constructor(_, { frequency, type }) { tones.push(frequency); waves.push(type); going.push(this); } connect() {} start() {} stop() {} },
   });
   const view = mount($("a"), "eigenstates", { seed: 2, buttons: true, params: { start: "square" }, play: false });
   await shown();
@@ -437,18 +511,55 @@ test("nothing sounds before a press, then states, ladder and spots do, and Mute 
   assert.equal(view.shown.frame.chosen[0], 0);
   canvas.fire("pointerup", spot([x, bottom]));
   // A spot sounds its states, each as loud as its share.
+  fade();
   sizes = [];
   const press = () => ["pointerdown", "pointerup"].forEach((type) => canvas.fire(type, spot(on.put(1, 0.5))));
   const chord = await after(press);
   const { parts, chosen } = view.shown.frame;
-  assert.equal(chord.length, chosen.length);
-  near(chord[0], all[chosen[0]], 1e-6);
-  const even = (f) => Math.min(Math.max((440 / f) ** 0.5, 0.35), 2);
-  parts.forEach((c, k) => near(sizes[k] / even(chord[k]), 0.35 * c * c, 1e-9));
+  assert.ok(chord.length === chosen.length && chord.every((f) => all.some((g) => Math.abs(f - g) < 1e-6)));
+  const loud = (f, n) => Math.min(Math.max((440 / f) ** 0.5, 0.35), 2) * [1, 0.9, 0.35][voices(energies)[n]];
+  const want = parts.map((c, k) => 0.35 * c * c * loud(all[chosen[k]], chosen[k])).sort((a, b) => a - b);
+  assert.equal(sizes.length, want.length);
+  sizes.sort((a, b) => a - b).forEach((v, k) => near(v, want[k], 1e-9));
   assert.deepEqual(await after(press), [], "the same tones go on");
+  // The wheel carries what sounds along, and the second of a pair is another waveform.
+  await step("Home");
+  await step("ArrowUp");
+  fade();
+  waves.length = 0;
+  await step("ArrowUp");
+  assert.deepEqual(waves, ["triangle"]);
+  // Another box has tones of its own, also while those of the last one still sound.
+  view.set({ start: "pebble" });
+  await view.settled();
+  await pass(2);
+  waves.length = 0;
+  for (const key of ["Home", "ArrowUp", "ArrowUp"]) await step(key);
+  assert.equal(waves.at(-1), "sine");
+  assert.equal(view.shown.frame.chosen[0], 2);
+  view.set({ start: "square" });
+  await view.settled();
+  await pass(2);
+  for (const key of ["Home", "ArrowUp", "ArrowUp"]) await step(key);
+  view.act("bend", 1);
+  view.press(true);
+  glides.length = 0;
+  await pass(30);
+  await view.settled();
+  await pass(2);
+  assert.ok(view.shown.frame.wheel > 0.5 && glides.at(-1) > 1.1 * all[2], `${view.shown.frame.wheel} ${glides.at(-1)} ${all[2]}`);
+  canvas.fire("keydown", { key: "ArrowLeft" });
+  canvas.fire("keyup", { key: "ArrowUp" });
+  await pass(30);
+  await view.settled();
+  assert.ok(view.shown.frame.wheel < -0.5, "another key coming up is nothing to the wheel");
+  canvas.fire("keyup", { key: "ArrowLeft" });
+  await view.settled();
+  assert.equal(view.shown.frame.wheel, 0);
   button("Mute").click();
   await view.settled();
   assert.deepEqual([await step("ArrowUp"), await after(along(bottom, top)), await after(press)], [[], [], []]);
+  fade();
   button("Sound").click();
   assert.equal((await step("ArrowUp")).length, 1);
   view.destroy();

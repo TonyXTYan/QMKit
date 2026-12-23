@@ -303,7 +303,7 @@ A demo runs in a notebook as a frame. It needs the network, and nothing else:
 ```python
 from IPython.display import IFrame
 
-IFrame("https://tonyxtyan.github.io/QMKit/demo/tunnelling/", width=900, height=620)
+IFrame("https://tonyxtyan.github.io/QMKit/embed/tunnelling/?height=8", width="100%", height=420)
 ```
 
 ## In a page
@@ -344,4 +344,4 @@ The finished demos need less than that. With [`dist/qmkit-demos.js`](../dist/qmk
 QMKitDemos.mount(element, "tunnelling", { params: { height: 8 }, caption: true });
 ```
 
-[Using and writing demos](demos.md) has the settings, stills without a browser, and slides.
+[In your own page or slides](embed.md) starts from there: a frame, a page run by your code, a slide or a still, each ready to copy.
