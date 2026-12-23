@@ -250,12 +250,13 @@ test("a card that is lost on the way leaves the rest to JavaScript", { skip: noC
   try {
     const { ask, first } = told(find("tunnelling"), { params: { backend: "webgpu", grid: "coarse" } });
     assert.equal((await first).using.backend, "webgpu");
+    await ask({ advance: 0.3 });
     gone = true;
     const { using, t, fresh } = await ask({ advance: 0.1 });
     assert.equal(using.backend, "js");
     assert.match(using.why, /lost/);
-    assert.ok(fresh && t > 0.09);
-    assert.ok((await ask({ advance: 0.1 })).t > 0.19);
+    assert.ok(fresh && Math.abs(t - 0.4) < 1e-9, `on from where it was, and not from ${t}`);
+    assert.ok(Math.abs((await ask({ advance: 0.1 })).t - 0.5) < 1e-9);
   } finally {
     console.warn = warn;
     provide("webgpu", card());

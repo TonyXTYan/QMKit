@@ -28895,6 +28895,7 @@ function engine(find, send) {
   }
   /** The same once more on JavaScript, if a graphics card or WebAssembly has let it down. */
   function* safely(message) {
+    const at = run?.t;
     try {
       yield* work(message);
     } catch (e) {
@@ -28902,11 +28903,13 @@ function engine(find, send) {
       if (!run || run.on.id === "js") throw e;
       warn(`QMKit: ${run.on.id} failed, so JavaScript goes on. ${e.message}`);
       const { demo, params, sample, seed } = run;
+      run.close();
       best = "js";
       fitted = "usual";
       run = new Run(demo, params, { seed: sample, on: { ...JS, why: e.message } });
       run.seed = seed;
       const { open, ...rest } = message;
+      if (!open && !rest.reset && !rest.set) rest.seek ??= at; // on from where it was
       yield* work({ ...rest, reset: true });
     } finally {
       if (closed) run?.close(); // it was closed while this was on its way
