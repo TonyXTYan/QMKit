@@ -26,7 +26,7 @@ An agreement with a closed form says that the equation was solved well. Whether 
 
 ## Errors
 
-Invalid input is refused with a message that names it, and never turned into a number: `ValueError` in Python, `RangeError` in JavaScript, `Err` in Rust.
+A setting outside a function's range is refused with a message that names it: `ValueError` in Python, `RangeError` in JavaScript, `Err` in Rust.
 
 ```python
 import qmkit as qm

@@ -16,7 +16,7 @@ pi = math.pi
 
 `paths` · [demo](https://tonyxtyan.github.io/QMKit/demo/path-integral/)
 
-A free particle goes from $a$ to $b$ in a time $t$. Each path adds an arrow $e^{iS/\hbar}$ with its action $S = \int \tfrac12 m\dot x^2\,dt$. For the straight path $S = m(b-a)^2/2t$, and the sum over all of them is the propagator
+A free particle goes from $a$ to $b$ in a time $t$. Each path adds an arrow $e^{iS/\hbar}$ with its action $S = \int \tfrac12 mv^2\,dt$. For the straight path $S = m(b-a)^2/2t$, and the sum over all of them is the propagator
 
 $$
 K(b, a; t) = \sqrt{\frac{m}{2\pi i\hbar t}}\; e^{im(b-a)^2/2\hbar t}

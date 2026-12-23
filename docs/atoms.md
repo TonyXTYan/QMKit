@@ -65,7 +65,7 @@ decay.watched_rate(0.01)                             # 0.0050  looked at all the
 
 $V = V_0\sin^2(\pi x/d)$ joins only plane waves whose wavenumbers differ by $2\pi/d$. For each $k$ that leaves a small matrix, and its eigenvalues are the bands $E_n(k)$, each repeating with $2\pi/d$. The natural unit of energy is the recoil, $E_R = \pi^2\hbar^2/2md^2$.
 
-A constant force $F$ moves the wavenumber steadily, $\hbar\dot k = F$. But $E(k)$ is periodic, so the velocity $\frac1\hbar dE/dk$ is too, and a steady push makes the particle swing with the period $h/Fd$, over a distance of the band's width divided by $F$:
+A constant force $F$ moves the wavenumber steadily, $\hbar\,dk/dt = F$. But $E(k)$ is periodic, so the velocity $\frac1\hbar dE/dk$ is too, and a steady push makes the particle swing with the period $h/Fd$, over a distance of the band's width divided by $F$:
 
 ```python
 E_R = pi**2 / 2
@@ -102,7 +102,7 @@ kg = 1.66053906892e-27                                # one atomic mass unit
 fall = math.sqrt(2 * 0.63 / 9.81)
 he4, he3 = (qm.hbt.length(12e-6, fall, m=A * kg, hbar=u.hbar) for A in (4.0026, 3.0160))
 he4 * 1e3, he3 * 1e3                                  # (0.474, 0.629)  mm
-he3 / he4                                             # 1.327   the ratio of the masses
+he3 / he4                                             # 1.327   the masses' ratio, the other way up
 ```
 
 Jeltes and others compared the two isotopes in such a fall in 2007 (*Nature* 445, 402). Atoms from a condensate are all in one wave. There is only one way, and `"coherent"` gives a flat 1.
@@ -132,10 +132,10 @@ qm.spin.twist(n=100, angle=0.20)["wineland"] > 1      # True    twisted too far
 
 `condensate` · [demo](https://tonyxtyan.github.io/QMKit/demo/condensate/)
 
-In a harmonic trap at a temperature $T$, the excited states hold at most $\zeta(3)(kT/\hbar\bar\omega)^3$ bosons, because their occupation cannot pass that of a gas with zero chemical potential. Below the temperature at which that number equals $N$, the rest have only the ground state to go to:
+In a harmonic trap at a temperature $T$, with $\omega$ the geometric mean of its three frequencies, the excited states hold at most $\zeta(3)(kT/\hbar\omega)^3$ bosons, because their occupation cannot pass that of a gas with zero chemical potential. Below the temperature at which that number equals $N$, the rest have only the ground state to go to:
 
 $$
-kT_c = \hbar\bar\omega\left(\frac{N}{\zeta(3)}\right)^{1/3}, \qquad \frac{N_0}{N} = 1 - \left(\frac{T}{T_c}\right)^3
+kT_c = \hbar\omega\left(\frac{N}{\zeta(3)}\right)^{1/3}, \qquad \frac{N_0}{N} = 1 - \left(\frac{T}{T_c}\right)^3
 $$
 
 ```python
@@ -143,7 +143,7 @@ ideal = qm.condensate.trap(atoms=1e5, axial=1, radial=1)
 ideal.fraction(0.5)                                   # 0.8750
 ```
 
-Atoms that repel each other push the condensate out until the repulsion balances the trap, which gives an upturned parabola, and they push some atoms out of it. Half a million helium-4 atoms, with $a$ = 7.5 nm:
+Atoms that repel each other push the condensate out until the repulsion balances the trap, which gives its density the shape of an inverted parabola, and they push some atoms out of it. Half a million helium-4 atoms, with $a$ = 7.5 nm:
 
 ```python
 trap = qm.condensate.trap(5e5, axial=2 * pi * 50, radial=2 * pi * 400, a=7.5e-9, m=4.0026 * kg, hbar=u.hbar)

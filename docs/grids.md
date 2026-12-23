@@ -81,7 +81,7 @@ total(phi) * grid.dk;                      // 1.0000
 
 Two more things a bare FFT leaves to you are done as well: `grid.k` runs upwards with 0 in the middle, and $\phi$ knows where the origin is, so a packet at $x_0$ has the phase $e^{-ikx_0}$.
 
-For momentum, $p = \hbar k$ and $\tilde\psi(p) = \phi(p/\hbar)/\sqrt\hbar$.
+For momentum $p = \hbar k$, the wavefunction is $\phi(p/\hbar)/\sqrt\hbar$.
 
 ## Means and spreads
 
