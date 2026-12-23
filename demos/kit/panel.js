@@ -2,17 +2,11 @@
 // settings. Plain elements with class names and no styles; the gallery's style.css is one way to dress them.
 
 import { STORY } from "./define.js";
+import { advanced } from "./advanced.js";
+import { controls, make, put } from "./controls.js";
 import { playButton } from "./mount.js";
+import { saving } from "./saving.js";
 
-const make = (tag, name, parent, text) => {
-  const e = document.createElement(tag);
-  if (name) e.className = name;
-  if (text !== undefined) e.textContent = text;
-  parent?.append(e);
-  return e;
-};
-/** Sets a text only where it changed, so that a selection in it survives. */
-const put = (e, text) => e.textContent !== text && (e.textContent = text);
 const follow = (view, show) => {
   view.on("frame", show);
   if (view.shown) show();
@@ -27,96 +21,6 @@ export function words(view, parent, { heading = "h2" } = {}) {
     if (text === STORY) follow(view, () => put(p, view.caption));
   }
   return box;
-}
-
-const tidy = (v) => String(+v.toPrecision(5));
-/** A field for a number, with its unit after it. */
-function box(parent, p) {
-  const wrap = make("span", "exact", parent);
-  const field = make("input", "", wrap);
-  Object.assign(field, { type: "number", min: p.min, max: p.max, step: "any", inputMode: p.min < 0 ? "text" : "decimal" });
-  if (p.unit) make("span", "", wrap, p.unit);
-  return field;
-}
-let forms = 0;
-/** A form with a control for each setting. It follows the settings when something else changes them. */
-export function controls(view, parent) {
-  const { demo } = view;
-  const form = make("form", "controls", parent);
-  const id = `qmkit${++forms}`;
-  form.addEventListener("submit", (e) => e.preventDefault());
-  const rows = Object.entries(demo.params).map(([name, p]) => {
-    const label = () => (typeof p.label === "function" ? p.label(view.params) : p.label);
-    const off = () => Boolean(p.off?.(view.params));
-    const gone = () => Boolean(p.when && !p.when(view.params));
-    if (p.kind === "choice") {
-      const set = make("fieldset", "choice", form);
-      const legend = make("legend", "", set, label());
-      const inputs = p.options.map(([value, text]) => {
-        const l = make("label", "", set);
-        const input = Object.assign(make("input", "", l), { type: "radio", name: `${id}-${name}`, value: String(value) });
-        input.dataset.param = name;
-        make("span", "", l, text);
-        input.addEventListener("input", () => change({ [name]: value }));
-        return [input, value];
-      });
-      return () => {
-        put(legend, label());
-        set.disabled = off();
-        set.hidden = gone();
-        for (const [input, value] of inputs) input.checked = view.params[name] === value;
-      };
-    }
-    const row = make("label", "slide", form);
-    const words = make("span", "", row);
-    const field = p.exact ? box(row, p) : null;
-    const output = field ? null : make("output", "", row);
-    const input = make("input", "", row);
-    const scale = p.log ? { min: 0, max: 1000, step: 1 } : p;
-    Object.assign(input, { type: "range", min: scale.min, max: scale.max, step: scale.step });
-    input.dataset.param = name;
-    // On a slider that goes by ratios, three digits are as fine as a hand is.
-    const from = (s) => (p.log ? Math.min(Math.max(+(p.min * (p.max / p.min) ** (s / 1000)).toPrecision(3), p.min), p.max) : s);
-    const to = (v) => (p.log ? Math.round((1000 * Math.log(v / p.min)) / Math.log(p.max / p.min)) : v);
-    input.addEventListener("input", () => change({ [name]: from(+input.value) }));
-    if (field) {
-      field.dataset.exact = name;
-      input.setAttribute("aria-label", label());
-      field.addEventListener("change", () => {
-        const v = Number(field.value);
-        if (field.value !== "" && Number.isFinite(v)) change({ [name]: v });
-        field.value = tidy(view.params[name]);
-      });
-    }
-    return () => {
-      const v = view.params[name];
-      put(words, label());
-      if (output) output.value = p.text(v, view.params);
-      else if (document.activeElement !== field) field.value = tidy(v);
-      if (+input.value !== to(v)) input.value = to(v);
-      input.disabled = off();
-      if (field) field.disabled = off();
-      row.hidden = gone();
-      row.classList.toggle("off", input.disabled);
-    };
-  });
-  const show = () => rows.forEach((f) => f());
-  const change = (params) => {
-    view.set(params);
-    show();
-  };
-  const presets = Object.entries(demo.presets);
-  if (presets.length) {
-    const row = make("div", "buttons inline", form);
-    for (const [text, params] of presets) {
-      const b = make("button", "", row, text);
-      b.type = "button";
-      b.addEventListener("click", () => change(params));
-    }
-  }
-  show();
-  view.on("frame", show);
-  return form;
 }
 
 /** The result in large, a chart where there is one, the time where it can be chosen, and a list of figures. */
@@ -190,11 +94,19 @@ export function numbers(view, parent) {
   return box;
 }
 
-/** All three side by side. `heading` is the element of the title, "h2" unless told otherwise. */
-export function panel(view, parent, options) {
+/**
+ * All three side by side, and under them two parts that start out closed: more to set and to read, and pictures and films to save. `heading`
+ * is the element of the title, "h2" unless told otherwise, and `more: false` leaves the two out.
+ */
+export function panel(view, parent, { more = true, ...options } = {}) {
   const box = make("div", "panel", parent);
   words(view, box, options);
   controls(view, box);
   numbers(view, box);
+  if (more) {
+    const under = make("div", "more", box);
+    advanced(view, under);
+    saving(view, under);
+  }
   return box;
 }

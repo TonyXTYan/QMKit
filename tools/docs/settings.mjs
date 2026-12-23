@@ -35,7 +35,8 @@ function range(name, p, start) {
 }
 function row(name, p, start) {
   const values = p.kind === "range" ? cell(range(name, p, start)) : p.options.map(([value, words]) => (String(value) === String(words) ? `\`${value}\`` : `\`${value}\` ${cell(words)}`)).join(", ");
-  return `| \`${name}\` | ${cell(text(p.label, start))} | ${values} | \`${p.value}\` |`;
+  const label = `${text(p.label, start)}${p.advanced ? " (advanced)" : ""}`;
+  return `| \`${name}\` | ${cell(label)} | ${values} | \`${p.value}\` |`;
 }
 /** What the clock counts, as the end of a sentence: some units are written to follow a number, "0.4 of the run". */
 const counts = (unit) => ({ s: "seconds", "of the run": "the share of the run", "of twist": "the amount of twist" })[unit] ?? unit;

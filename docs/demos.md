@@ -34,6 +34,7 @@ const view = mount(element, "tunnelling", { params: { height: 8 }, theme: "light
 | `params` | settings by name; a wrong name or value is refused with a list of what there is |
 | `time` | stand at this time. Without it the demo plays |
 | `play` | whether it plays; `false` by itself where the reader has asked for less motion |
+| `speed` | how fast it plays, against its usual pace |
 | `seed` | a whole number. The same settings, seed and time give the same picture every time |
 | `theme` | `"dark"` or `"light"` |
 | `picture` | `"stage"`, or another that the demo has, such as `"chart"` |
@@ -49,19 +50,75 @@ const view = mount(element, "tunnelling", { params: { height: 8 }, theme: "light
 | The view | |
 |---|---|
 | `set(params, { time })` | change settings, and where to stand |
-| `play()`, `pause()`, `step(n)`, `reset()` | |
+| `play()`, `pause()`, `step(n)`, `reset({ seed })` | with a `seed`, that sample from now on; `null` goes back to another each time |
 | `seek(t)` | go to a time; its promise is kept once that is on the screen |
-| `params`, `t`, `end`, `playing`, `readings`, `caption` | what it is doing; `readings` are numbers by name |
+| `probe(t)` | stay at a time: whatever is set from now on, the picture goes on showing that time. See below |
+| `params`, `t`, `end`, `playing`, `speed`, `readings`, `caption` | what it is doing; `readings` are numbers by name |
+| `seed`, `took`, `worked` | what this run started from; the milliseconds its last frame took; whether something was done to it by hand |
 | `sound = true` | switches the sound on, from a press of the reader's, or off |
 | `theme = "light"`, `look({ yaw, pitch, above })`, `turn(dyaw, dpitch)`, `resize()` | it follows its element's size by itself |
 | `still({ width, height, theme })` | what shows now, as SVG text |
+| `picture()`, `film()`, `record()` | what shows now as PNG, a film of the run, or a recording. See below |
 | `show(element, "chart")` | another picture of the same run, elsewhere |
-| `on("frame", f)`, `on("play", f)`, `on("sound", f)` | returns what stops the calls |
+| `on("frame", f)`, `on("play", f)`, `on("sound", f)`, `on("gone", f)` | returns what stops the calls |
 | `act(name, …)` | something the simulation can be told, such as the eraser's `measure` |
 | `destroy()` | stops everything, frees the graphics memory and empties the element |
 
-`panel(view, element)` adds the words, controls and figures the site shows, as plain elements with class names.
-`{ heading: "h1" }` after them makes the title the page's own.
+`panel(view, element)` adds the words, controls and figures the site shows, as plain elements with class names, and under them two parts
+that start out closed: "Advanced", and "Save a picture or a film". `{ heading: "h1" }` after them makes the title the page's own, and
+`{ more: false }` leaves the two out. `words`, `controls`, `numbers`, `advanced` and `saving` each make one of these alone.
+
+## Advanced settings
+
+Most demos have a few settings for whoever wants more: how fine the grid is, how wide the packet, how many atoms. In `demo.params` these
+carry `advanced: true`, and that is all that sets them apart. `mount`, `run`, `still`, `film` and a slide take them by name like any other,
+and only a panel keeps them in a part of their own. That part also has, for every demo, the seed, the speed, single steps, the readings by
+the names that code uses, and all settings as text, which can be copied as a call of `mount()` or as a line for a TeXCast slide.
+
+## Staying at a time
+
+```js
+view.probe(0.4);          // from now on it shows t = 0.4 of this run, whatever is set
+view.set({ height: 9 });  // worked out anew from the start, and shown once it has got there
+view.probe(null);         // lets go, as view.play() does
+```
+
+It keeps to the same seed, so that only the setting makes a difference. While a run is on its way, the picture stays as it is, and
+`view.progress` says how far it has come. Where a clock counts passes or periods whose length depends on the settings, the time itself is
+what stays, so a faster packet will have come further: `view.probe(1.5, { real: true })` takes it in the unit of `demo.clock.real`. The
+site has this as a row under the settings, except for games that a hand plays, where a time means nothing once a setting has changed.
+
+## Pictures and films
+
+```js
+const png = await view.picture({ width: 1920, height: 1080 });                    // a Blob
+const { blob, name } = await view.film({ seconds: 8, fps: 30, theme: "light" });
+const tape = await view.record();                                                // what a hand does from now on
+const { blob: taken } = await tape.stop();
+```
+
+All of it is made in the page, and nothing is sent anywhere. `view.film()` works the run out again from its settings and its seed, frame by
+frame, so none is dropped however slow the demo or large the picture. `film("bell", { … })` does the same with no view on the page.
+
+| Option | |
+|---|---|
+| `as` | `"film"`; `"frames"`, a ZIP file with a PNG picture for each frame, a table of the numbers and the settings; or `"numbers"`, the table alone, which also works without a page |
+| `from`, `to`, or `from`, `seconds` | the stretch of the run, in its own unit, or how long the film lasts. Left out, it is the whole run, or ten seconds of one that has no end |
+| `fps`, `speed` | frames a second, and how fast it plays against its usual pace |
+| `width`, `height`, `points` | the size in pixels, up to 4096 a side, and how many points wide it is laid out: fewer make its words larger |
+| `params`, `seed`, `theme`, `picture`, `yaw`, `pitch`, `above` | as for `mount()`. A view fills in its own |
+| `progress`, `signal` | a function that is told the share that is done, and an `AbortSignal` |
+
+A film is an MP4 file. Which format is in it depends on what the browser can make:
+
+| | |
+|---|---|
+| Chrome 94, Safari 16.4 and later, Firefox 130 and later on a computer | H.264, which plays everywhere, where the system has an encoder for it, and otherwise VP9, which plays in browsers and VLC |
+| Firefox on Android, and older browsers | recorded in real time by `MediaRecorder`: MP4 in Safari, WebM elsewhere |
+| none of these | no film, but its frames |
+
+A recording has the size of the picture on the screen and leaves out buttons, the pointer and sound. A film from the settings leaves out what
+was done by hand, which `view.worked` tells.
 
 ## Without a page
 
@@ -124,8 +181,8 @@ then the grid shows a still, and `tools/check_all.sh` fails. `demos/bell.js` is 
 | `line` | what it shows, in one sentence of at most 90 letters, for its card |
 | `kind` | the part of the grid that it goes in: `"educational"`, which it is by itself, `"games"` or `"utilities"`. A part shows once it has a demo. `KINDS` in `kit/define.js` has their headings |
 | `thumb` | what its thumbnail shows, if not the first stretch of the clock: `from`, `to`, `log`, `params`, `seconds`, `hold`, `fade`, `width`, as `tools/thumbs.mjs` has them |
-| `params` | `range(label, [min, max, step], value, more)` and `choice(label, [[value, words], …], value, more)`. For a tool, `more` can have `exact: true` for a value that can be typed, with its `unit`; `log: true` for a slider that goes by ratios; and `when(params)`, false while a setting does not apply and has no control. `demos/bragg.js` is the pattern. A setting's name, and the values of a choice, stay once they are public, because frames and slides elsewhere use them: `node tests/docs/embed.test.mjs --write` notes new ones, and the test fails if one goes. The names in the table above are taken |
-| `clock` | `unit`; `pace(params, run)`, units a second; `step`, for one press of a step key; if it ends, `end` and the `rest` in seconds before it starts over; and for slow ones, `most`, the longest stretch to work out between two frames (with `whole`, whole units go at once and `most` is for the rest) |
+| `params` | `range(label, [min, max, step], value, more)` and `choice(label, [[value, words], …], value, more)`. For a tool, `more` can have `exact: true` for a value that can be typed, with its `unit`; `log: true` for a slider that goes by ratios; `whole: true` for a count, which is rounded, or for a choice of numbers with nothing between them; and `when(params)`, false while a setting does not apply and has no control. `demos/bragg.js` is the pattern. `advanced: true` moves a setting to the advanced part, where `note` can say in a sentence what it does; `onGrid(work)` gives the two that a wave on a grid has, how fine it is and how long its steps are A setting's name, and the values of a choice, stay once they are public, because frames and slides elsewhere use them: `node tests/docs/embed.test.mjs --write` notes new ones, and the test fails if one goes. The names in the table above are taken |
+| `clock` | `unit`; `pace(params, run)`, units a second; `step`, for one press of a step key; if it ends, `end` and the `rest` in seconds before it starts over; and for slow ones, `most`, the longest stretch to work out between two frames (with `whole`, whole units go at once and `most` is for the rest). `real: { unit, per(params, run) }` says how much time one unit is where the settings change that, `quick` has the settings for a first look while a slider moves, such as a coarse grid, and `hold: false` keeps a demo from offering to stay at a time |
 | `simulate(params, { random })` | returns the simulation |
 | `pictures` | `stage`, and `chart` if there is one |
 | `tell(frame, params)` | the words that change: `story`, `figure: [value, text]`, `bar`, `key`, `rows: [[name, text], …]` |

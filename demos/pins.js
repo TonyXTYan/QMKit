@@ -17,8 +17,8 @@ export const BODIES = { ball: 0.35, pin: 0.55, reach: 0.86, mass: 4.3, bounce: 0
  * `standing` lists the pins that are up. A pin that is hit at all falls. Gives the pins that went down in order, each as
  * { pin, time, heading }, and with `trace` where everything was, every `every` steps.
  */
-export function topple({ standing, first, at, heading, speed }, { trace = false, every = 2 } = {}) {
-  const { ball, pin, reach, mass, bounce, slide, dt, time } = BODIES;
+export function topple({ standing, first, at, heading, speed, bounce = BODIES.bounce }, { trace = false, every = 2 } = {}) {
+  const { ball, pin, reach, mass, slide, dt, time } = BODIES;
   const [px, py] = PINS[first];
   const touch = ball + pin;
   // Body 0 is the ball.

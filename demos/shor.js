@@ -27,16 +27,17 @@ export function baseFor(p) {
 
 const known = new Map();
 /** The chance that one run splits N, for each base. It depends on the period, and on whether that one splits N at all. */
-export function chances(N) {
-  if (known.has(N)) return known.get(N);
+export function chances(N, qubits = qm.shor.qubits({ modulus: N })) {
+  const key = `${N} ${qubits}`;
+  if (known.has(key)) return known.get(key);
   const same = new Map();
   const out = bases(N).map((base) => {
     const period = qm.shor.order({ base, modulus: N });
     const good = qm.shor.factors({ base, period, modulus: N }).length > 0;
-    if (good && !same.has(period)) same.set(period, qm.shor.chance({ base, modulus: N }));
+    if (good && !same.has(period)) same.set(period, qm.shor.chance({ base, modulus: N, qubits }));
     return { base, period, chance: good ? same.get(period) : 0 };
   });
-  known.set(N, out);
+  known.set(key, out);
   return out;
 }
 
@@ -49,7 +50,7 @@ export class Runs {
     this.random = random;
     this.modulus = numberOf(params);
     this.fixed = baseFor(params);
-    this.qubits = qm.shor.qubits(this);
+    this.qubits = Math.max(1, qm.shor.qubits(this) + Math.round(params.extra ?? 0));
     this.#next();
   }
   /** Draws everything about a run when it begins. */
@@ -115,6 +116,7 @@ export default define({
   params: {
     modulus: choice("Number to split", NUMBERS.map((n) => [n, String(n)]), 21),
     base: range("Base a", [1, 89, 1], 1, { text: (v, p) => (baseFor({ ...p, base: v }) === null ? "drawn for each run" : String(baseFor({ ...p, base: v }))) }),
+    extra: range("Qubits in the register, against the usual number", [-4, 1, 1], 0, { advanced: true, whole: true, text: (v) => (v ? `${Math.abs(v)} ${v < 0 ? "fewer" : "more"}` : "as usual"), note: "Fewer qubits make broader peaks, and more readings that give no period." }),
   },
   presets: { "Sharpest peaks": { modulus: 15, base: 7 }, "A base that never works": { modulus: 21, base: 4 }, "The largest": { modulus: 91, base: 2 } },
   clock: { unit: "runs", step: 1, pace: () => PACE },
@@ -133,7 +135,7 @@ export default define({
   ],
   tell: (f) => {
     const { modulus: N, at, base, period, reading, size, read, fraction, factors, tried, hits, teeth } = f;
-    const all = chances(N);
+    const all = chances(N, f.qubits);
     const mean = all.reduce((s, v) => s + v.chance, 0) / all.length;
     const [p, q] = factors;
     const why = {
@@ -323,7 +325,7 @@ function draw(c, state) {
 }
 
 function chart(c, { frame, w, h, theme }) {
-  const all = chances(frame.modulus);
+  const all = chances(frame.modulus, frame.qubits);
   const [base, top] = [h - 2, 6];
   const y = (v) => base - v * (base - top);
   const each = w / all.length;

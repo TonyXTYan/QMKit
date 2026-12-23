@@ -21,7 +21,8 @@ export const slits = ({ paths, separation, width }) => {
 /** Every path with one kink, or as many as the slits let through, added from the straight one outwards. */
 export class KinkSum {
   t = 0;
-  constructor({ paths, hbar, detector, separation, width }) {
+  constructor({ paths, hbar, detector, separation, width, lines = LINES }) {
+    this.drawn = lines;
     this.k = qm.paths.kinked({ t1: HALF, t2: HALF, hbar });
     this.detector = detector;
     this.openings = slits({ paths, separation, width });
@@ -68,7 +69,7 @@ export class KinkSum {
       y += this.arrows[i][1];
       if ((j + 1) % group === 0 || j === n - 1) chain.push([x, y]);
     });
-    const skip = Math.max(1, Math.ceil(n / LINES));
+    const skip = Math.max(1, Math.ceil(n / this.drawn));
     const lines = order.filter((_, j) => j % skip === Math.floor(skip / 2)).map(([at, i]) => ({ points: [0, at, this.detector], arrow: this.arrows[i] }));
     const every = Math.max(1, Math.floor(this.end / 200));
     return {
@@ -82,12 +83,12 @@ export class KinkSum {
 
 /** Zigzags with `kinks` free kinks, at random, their extra action spread over a few ħ. The clock counts paths. */
 export class RandomPaths {
-  constructor({ hbar, detector, kinks }, { random = Math.random } = {}) {
-    Object.assign(this, { hbar, detector, kinks, random, due: 0, n: 0, sum: [0, 0], chain: [[0, 0]], group: 1, latest: [], trace: [], mark: 1 });
+  constructor({ hbar, detector, kinks, spread = SPREAD, lines = LINES }, { random = Math.random } = {}) {
+    Object.assign(this, { hbar, detector, kinks, spread, drawn: lines, random, due: 0, n: 0, sum: [0, 0], chain: [[0, 0]], group: 1, latest: [], trace: [], mark: 1 });
     this.dt = (2 * HALF) / (kinks + 1);
     this.straight = Array.from({ length: kinks + 2 }, (_, j) => (detector * j) / (kinks + 1));
     this.least = qm.paths.action({ x: this.straight, dt: this.dt });
-    const { re, im } = qm.paths.meanArrow({ kinks, spread: SPREAD });
+    const { re, im } = qm.paths.meanArrow({ kinks, spread });
     this.expected = [re, im];
   }
   get t() {
@@ -98,7 +99,7 @@ export class RandomPaths {
     while (this.n < Math.floor(this.due + 1e-6)) this.#one();
   }
   #one() {
-    const step = Math.sqrt(this.hbar * SPREAD * this.dt);
+    const step = Math.sqrt(this.hbar * this.spread * this.dt);
     const walk = [0];
     for (let j = 0; j <= this.kinks; j++) {
       const normal = Math.sqrt(-2 * Math.log(1 - this.random())) * Math.cos(2 * Math.PI * this.random());
@@ -110,7 +111,7 @@ export class RandomPaths {
     const arrow = [Math.cos(turn), Math.sin(turn)];
     this.sum = [this.sum[0] + arrow[0], this.sum[1] + arrow[1]];
     this.n++;
-    this.latest = [...this.latest.slice(1 - LINES), { points, arrow }];
+    this.latest = [...this.latest.slice(1 - this.drawn), { points, arrow }];
     if (this.n % this.group === 0) this.chain.push(this.sum);
     if (this.chain.length > POINTS) {
       this.chain = this.chain.filter((_, i) => i % 2 === 0);
@@ -144,12 +145,14 @@ export default define({
     width: range("Slit width", [0.1, 0.8, 0.05], 0.3, { text: two, off: (p) => !inSlits(p) }),
     kinks: range("Kinks in each path", [1, 24, 1], 6, { off: (p) => !wild(p) }),
     rate: choice("Paths each second", [[10, "10"], [200, "200"], [3000, "3,000"]], 200, { off: (p) => !wild(p) }),
+    lines: range("Paths drawn as lines, at most", [10, 400, 10], LINES, { advanced: true, whole: true, note: "Every path counts in the sum, drawn or not." }),
+    spread: range("Extra action of the random paths", [0.1, 3, 0.1], SPREAD, { advanced: true, off: (p) => !wild(p), text: (v) => `${v.toFixed(1)} ħ for each two kinks`, note: "The wilder the paths, the more of their arrows cancel." }),
   },
   clock: { unit: "paths", step: 1, rest: 2.5, pace: (p, run) => (wild(p) ? p.rate : run.end / 7) },
   still: (p) => (wild(p) ? 600 : 1e6),
   simulate: (p, { random }) => {
     const run = wild(p) ? new RandomPaths(p, { random }) : new KinkSum(p);
-    run.set = (now, changed) => changed.every((k) => k === "rate" || (k === "kinks" && !wild(now)) || (k === "separation" && now.paths !== "two") || (k === "width" && !inSlits(now)));
+    run.set = (now, changed) => (run.drawn = now.lines) && changed.every((k) => k === "rate" || k === "lines" || (k === "spread" && !wild(now)) || (k === "kinks" && !wild(now)) || (k === "separation" && now.paths !== "two") || (k === "width" && !inSlits(now)));
     return run;
   },
   readings: ({ n, sum, goal, brightness, mean, limit }) => ({ n, re: sum[0], im: sum[1], goal: goal ? Math.hypot(...goal) : null, brightness: brightness ?? null, mean: mean ?? null, limit: limit ?? null }),

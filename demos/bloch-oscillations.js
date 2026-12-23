@@ -3,7 +3,7 @@
 
 import * as qm from "../js/qmkit.js";
 import { css, phaseColour } from "./kit/colour.js";
-import { STORY, define, range } from "./kit/define.js";
+import { FINENESS, STORY, define, onGrid, range } from "./kit/define.js";
 import { SANS, disc, percent, pixels, polyline, signed } from "./kit/draw.js";
 import { canvas } from "./kit/pictures.js";
 
@@ -18,8 +18,8 @@ const BANDS = 3;
 export class Tilted {
   t = 0; // in Bloch periods
   end = PERIODS;
-  constructor({ depth, force, width }) {
-    this.grid = qm.Grid.periodic({ n: N, length: SITES });
+  constructor({ depth, force, width, grid = "usual", steps = 1 }) {
+    this.grid = qm.Grid.periodic({ n: N * FINENESS[grid], length: SITES });
     const recoil = Math.PI ** 2 / 2;
     this.lattice = qm.lattice.optical({ depth: depth * recoil });
     this.force = force * recoil;
@@ -32,7 +32,7 @@ export class Tilted {
     this.psi = this.lattice.packet({ grid: this.grid, sigma: width });
     this.peak = this.psi.re.reduce((m, v, i) => Math.max(m, v * v + this.psi.im[i] ** 2), 0);
     const V = this.lattice.potential(this.grid.x).map((v, i) => v - this.force * this.grid.x[i]);
-    this.steps = Math.ceil(this.period / 0.01 / ROWS) * ROWS; // to a period, so that every row falls on a step
+    this.steps = Math.ceil((this.period * FINENESS[grid]) / (0.01 * steps) / ROWS) * ROWS; // to a period, so that every row falls on a step
     const mask = qm.evolve1d.absorbingMask({ grid: this.grid, width: EDGE });
     this.solver = qm.evolve1d.splitStep({ grid: this.grid, V, dt: this.period / this.steps, mask });
     this.done = 0;
@@ -74,7 +74,7 @@ export class Tilted {
   frame() {
     const { grid, psi, lattice, swing, middle, half, t, map, lines, path, period, held } = this;
     const shown = [];
-    for (let i = 0; i < N; i++) if (Math.abs(grid.x[i] - middle) <= half) shown.push([grid.x[i], psi.re[i], psi.im[i]]);
+    for (let i = 0; i < grid.n; i++) if (Math.abs(grid.x[i] - middle) <= half) shown.push([grid.x[i], psi.re[i], psi.im[i]]);
     const bands = Array.from(lattice.populations(psi, grid, BANDS));
     let [near, sum] = [0, 0];
     for (const [x, re, im] of shown) {
@@ -101,9 +101,10 @@ export default define({
     depth: range("Depth of the lattice", [1, 10, 0.25], 2.5, { text: (v) => `${v.toFixed(2)} E_R` }),
     force: range("Force along it", [0.02, 0.5, 0.01], 0.06, { text: (v) => `${v.toFixed(2)} E_R/d` }),
     width: range("Width of the packet", [0.2, 6, 0.1], 2, { text: (v) => `${v.toFixed(1)} d` }),
+    ...onGrid(4),
   },
   presets: { "Swings": { depth: 2.5, force: 0.06, width: 2 }, "Breathes in place": { depth: 2.5, force: 0.06, width: 0.2 }, "Tunnels out": { depth: 1, force: 0.2, width: 2 } },
-  clock: { unit: "Bloch periods", end: PERIODS, rest: 1.5, pace: () => 1 / 6 },
+  clock: { unit: "Bloch periods", real: { unit: "ħ/E_R", per: (p, run) => (run.period * Math.PI ** 2) / 2 }, quick: { grid: "coarse" }, end: PERIODS, rest: 1.5, pace: () => 1 / 6 },
   still: 2.5,
   print: PERIODS,
   heavy: true,

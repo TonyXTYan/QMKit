@@ -31,6 +31,8 @@ Paste this where the demo should be, in any page that takes HTML:
 | `time=0.4` | stand still at this time, in the demo's own unit. Without it the demo plays |
 | `play=off` | wait for the reader to press Play |
 | `controls=on` | the demo's sliders and choices, under the picture. Make the frame taller for them |
+| `advanced=on` | under the picture, the settings that the demo sets apart and a part that saves a picture, frames or a film. Both start out closed |
+| `time=0.4&stay=on` | stay at this time while a reader changes settings. Without `stay`, Play lets it go on from there. The games have no such time |
 | `caption=on` | a sentence under the picture that says what is going on |
 | `buttons=off` | no buttons on the picture |
 | `sound=on` | sound from the reader's first press, in a demo that has any. Without it a frame is silent until they press its loudspeaker, and `sound=off` leaves the loudspeaker out |
@@ -38,6 +40,8 @@ Paste this where the demo should be, in any page that takes HTML:
 | `yaw=40`, `pitch=20`, `above=1` | where a 3D picture is seen from: degrees, and 0 to 1 towards straight above |
 | `picture=chart` | the demo's chart instead of its picture, where it has one |
 | `seed=1` | the same dots every time, in a demo that has chance in it |
+
+Under a demo on its own page, **Advanced** has a button that copies a frame as the demo stands there: its settings, its time and its seed.
 
 A light one that waits, with its sliders:
 
@@ -102,7 +106,7 @@ It is one file with every demo in it, 1.1 MB or 0.3 MB compressed, and it brings
 Three things to know:
 
 - **The element needs a height.** An empty `<div>` has none, and then there is nothing to see.
-- **`view` is the demo while it runs.** `view.set({ … })` changes settings, `view.play()`, `view.pause()` and `view.seek(t)` move its clock, `view.readings` has its numbers, and `view.destroy()` takes it away. [Using and writing demos](demos.md#in-a-page) lists the rest.
+- **`view` is the demo while it runs.** `view.set({ … })` changes settings, `view.play()`, `view.pause()` and `view.seek(t)` move its clock, `view.probe(t)` keeps it at a time while settings change, `view.readings` has its numbers, and `view.destroy()` takes it away. [Using and writing demos](demos.md#in-a-page) lists the rest.
 - **`QMKitDemos.panel(view, element)`** adds the words, sliders and figures that the demo has on its own page, as plain elements for you to style.
 
 ## On a TeXCast slide
@@ -176,6 +180,8 @@ node -e 'require("./qmkit-demos.js"); console.log(QMKitDemos.still("bowling", { 
 For LaTeX, turn the file into a PDF with `rsvg-convert -f pdf -o bowling.pdf bowling.svg`.
 
 In a page, `view.still({ width: 880, height: 550 })` gives the same for what shows at that moment.
+
+**As a PNG or a film.** Every demo's own page has a part called **Save a picture or a film**, for a picture, an MP4 film, its frames or a table of its numbers. All of it is made in the browser, and nothing is sent anywhere. In a page of yours, `view.picture()` and `view.film()` give the same as files: see [Pictures and films](demos.md#pictures-and-films).
 
 ## If nothing shows
 

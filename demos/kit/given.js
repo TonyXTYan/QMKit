@@ -5,8 +5,8 @@ import { settle } from "./define.js";
 
 /** What every demo can be given besides its own settings. */
 export const OWN = ["time", "play", "seed", "theme", "picture", "points", "yaw", "pitch", "above", "sound"];
-/** What else a page made for a frame can be told: whether each of these shows. */
-export const PARTS = ["buttons", "caption", "controls", "link"];
+/** What else a page made for a frame can be told: whether each of these shows, and whether the picture stays at its `time`. */
+export const PARTS = ["buttons", "caption", "controls", "advanced", "link", "stay"];
 export const yes = (v) => !["off", "false", "no", "0"].includes(String(v));
 
 const DEGREE = Math.PI / 180;

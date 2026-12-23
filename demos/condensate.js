@@ -3,20 +3,23 @@
 
 import * as qm from "../js/qmkit.js";
 import { STORY, choice, define, range } from "./kit/define.js";
-import { disc, percent, polyline } from "./kit/draw.js";
+import { count, disc, percent, polyline } from "./kit/draw.js";
 import { canvas, surface } from "./kit/pictures.js";
 
 const SI = qm.units.SI;
 const BOLTZMANN = 1.380649e-23;
 export const HELIUM = { m: 6.6464731e-27, a: 7.512e-9 }; // kg, and the scattering length of two atoms with their spins alike, m
 export const ATOMS = 5e5;
-const RADIAL = 2 * Math.PI * 400;
+const RADIAL = 400; // Hz, the trap's pull across its axis
 const N = 160;
 const SIDE = 20; // of the floor, in the scene's own units
 const RELIEF = 11;
 export const RAMP = [1.35, 0.12]; // shares of the critical temperature, from the start of the cooling to its end
 
-export const trapOf = ({ shape, push }) => qm.condensate.trap({ atoms: ATOMS, axial: shape * RADIAL, radial: RADIAL, a: push === "yes" ? HELIUM.a : 0, m: HELIUM.m, hbar: SI.hbar });
+export const trapOf = ({ shape, push, atoms = ATOMS, across = RADIAL, scattering = 1e9 * HELIUM.a }) => {
+  const radial = 2 * Math.PI * across;
+  return qm.condensate.trap({ atoms, axial: shape * radial, radial, a: push === "yes" ? 1e-9 * scattering : 0, m: HELIUM.m, hbar: SI.hbar });
+};
 
 export class Cooling {
   t = 0;
@@ -103,6 +106,9 @@ export default define({
     temperature: range("Temperature", [10, 140, 1], 45, { text: (v) => `${Math.round(v)}% of critical`, off: (p) => p.mode === "cool" }),
     flight: range("Time of flight", [1, 20, 0.5], 10, { text: (v) => `${v.toFixed(1)} ms` }),
     shape: range("Pull along the axis, against across it", [0.1, 3, 0.05], 0.2, { text: (v) => v.toFixed(2) }),
+    atoms: range("Atoms", [1e4, 1e7, 1e4], ATOMS, { advanced: true, whole: true, log: true, text: count }),
+    across: range("The trap's frequency across its axis", [50, 2000, 10], RADIAL, { advanced: true, text: (v) => `${Math.round(v)} Hz` }),
+    scattering: range("Scattering length, which sets how hard they push", [0.5, 20, 0.001], 1e9 * HELIUM.a, { advanced: true, text: (v) => `${v.toFixed(1)} nm`, off: (p) => p.push === "no", note: "7.5 nm is that of metastable helium-4." }),
   },
   presets: { "The famous picture": { mode: "cool", push: "yes", flight: 10, shape: 0.2 }, "Inside out": { mode: "fly", temperature: 30, shape: 0.2, flight: 12, push: "yes" } },
   clock: { unit: "of the run", end: 1, rest: 2.5, step: 0.05, pace: () => 1 / 11 },

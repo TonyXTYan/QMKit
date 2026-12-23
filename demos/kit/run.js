@@ -28,9 +28,10 @@ export class Run {
     this.params = settle(demo, given);
     this.reset();
   }
-  /** Back to time 0. */
+  /** Back to time 0. `sample` is the seed this start goes by, also where none was asked for: with it, anyone can have the same again. */
   reset() {
-    this.#sim = this.demo.simulate(this.params, { random: randomFrom(this.seed ?? Math.random() * 2 ** 32) });
+    this.sample = this.seed ?? Math.floor(Math.random() * 2 ** 32);
+    this.#sim = this.demo.simulate(this.params, { random: randomFrom(this.sample) });
     this.#frame = null;
   }
   get t() {
@@ -44,11 +45,16 @@ export class Run {
   get pace() {
     return this.demo.clock.pace(this.params, this.#sim);
   }
+  /** How many of `demo.clock.real.unit` go into one unit of the clock, for a clock that counts passes or periods whose length depends on the settings. */
+  get real() {
+    return this.demo.clock.real?.per(this.params, this.#sim) || 1;
+  }
   /**
    * Changes some settings. Says what it took: "look" if the simulation was not concerned, "kept" if it took the change in its
-   * stride, and "fresh" if it started again from time 0.
+   * stride, and "fresh" if it started again from time 0. With `anew` a run with a history starts again whatever it could take, so that
+   * all of it goes by the new settings.
    */
-  set(given) {
+  set(given, { anew = false } = {}) {
     const before = this.params;
     this.params = settle(this.demo, given, before);
     const changed = Object.keys(this.params).filter((k) => this.params[k] !== before[k]);
@@ -56,7 +62,10 @@ export class Run {
     const deep = changed.filter((k) => !this.demo.params[k].look);
     if (!deep.length) return "look";
     const t = this.t;
-    if (this.#sim.set?.(this.params, deep)) return this.t < t && this.t === 0 ? "fresh" : "kept";
+    if (this.#sim.set?.(this.params, deep)) {
+      if (this.t < t && this.t === 0) return "fresh";
+      if (!anew || t === 0 || this.#sim.seek) return "kept";
+    }
     this.reset();
     return "fresh";
   }
@@ -108,15 +117,18 @@ export const stepOf = (demo, end) => demo.clock.step ?? (Number.isFinite(end) ? 
  */
 export function engine(find, send) {
   let run = null;
-  return ({ open, reset, set, acts = [], seek, step, advance }) => {
+  return ({ open, seed, reset, set, anew, acts = [], seek, step, advance }) => {
+    const from = performance.now();
     if (open) run = new Run(find(open.name), open.params, { seed: open.seed });
-    else if (reset) run.reset();
-    const fresh = (set && run.set(set) === "fresh") || Boolean(open || reset);
+    if (seed !== undefined) run.seed = seed; // for the next start
+    if (reset) run.reset();
+    const fresh = (set && run.set(set, { anew }) === "fresh") || Boolean(open || reset);
     for (const [name, ...rest] of acts) run.act(name, ...rest);
     if (seek !== undefined) run.seek(seek);
     if (step) run.step(step);
     if (advance) run.advance(advance);
-    send({ frame: run.frame, params: run.params, t: run.t, end: run.end, pace: run.pace, fresh });
-    if (run.frame.spare) run.spend();
+    const { frame, params, t, end, pace, real, sample } = run;
+    send({ frame, params, t, end, pace, real, sample, fresh, took: performance.now() - from });
+    if (frame.spare) run.spend();
   };
 }
