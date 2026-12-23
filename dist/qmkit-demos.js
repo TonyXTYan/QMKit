@@ -5405,8 +5405,8 @@ class BellRun {
       latest: this.latest,
     };
   }
-  /** One pair: which settings were chosen, and what each side found. */
-  #pair(random) {
+  /** One pair: which settings were chosen, and what each side found. `hidden` is the direction that it carries, if its source gives it one. */
+  pair(random = this.random, hidden = null) {
     const setting = Math.floor(4 * random());
     let outcome = 0;
     if (this.source === "quantum") {
@@ -5414,25 +5414,26 @@ class BellRun {
       while (outcome < 3 && (u -= this.chances[setting][outcome]) >= 0) outcome++;
     } else {
       // Both carry one hidden direction, drawn at the source, and each side answers from it and its own setting alone.
-      const hidden = 2 * Math.PI * random();
-      const [a, b] = this.pairs[setting].map((angle) => Math.cos(angle - hidden) > 0);
+      const way = hidden ?? 2 * Math.PI * random();
+      const [a, b] = this.pairs[setting].map((angle) => Math.cos(angle - way) > 0);
       outcome = (a ? 0 : 2) + (b ? 1 : 0);
     }
     return { setting, outcome };
   }
+  count(last) {
+    this.counts[last.setting][last.outcome]++;
+    this.n++;
+    if (this.n % this.every === 0) this.latest = [...this.latest.slice(-7), { n: this.n, ...last }];
+    if (this.n >= this.mark) {
+      const { S, sigmaS } = this.estimate();
+      this.history.push([this.n, S, sigmaS]);
+      this.mark = Math.max(this.n + 1, Math.ceil(this.n * 1.02));
+    }
+    return last;
+  }
   fire(count, random = this.random) {
     let last = null;
-    for (let i = 0; i < count; i++) {
-      last = this.#pair(random);
-      this.counts[last.setting][last.outcome]++;
-      this.n++;
-      if (this.n % this.every === 0) this.latest = [...this.latest.slice(-7), { n: this.n, ...last }];
-      if (this.n >= this.mark) {
-        const { S, sigmaS } = this.estimate();
-        this.history.push([this.n, S, sigmaS]);
-        this.mark = Math.max(this.n + 1, Math.ceil(this.n * 1.02));
-      }
-    }
+    for (let i = 0; i < count; i++) last = this.count(this.pair(random));
     return last;
   }
   estimate() {

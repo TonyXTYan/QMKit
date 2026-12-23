@@ -5,11 +5,13 @@
 //   load(gl)                       makes what it needs on the graphics card
 //   step(dt, { head, vr })         lets time pass; `head` is where the viewer is, in metres from the middle of the scene
 //   bake()                         works out its clouds for this moment
-//   things({ head, hot })          { fogs, lines, balls, boards }, each a list for fog.js and things.js.
+//   things({ head, hot })          { fogs, lines, balls, boards }, each a list for fog.js and things.js. A line or a ball `inside` a
+//                                  cloud shows through it.
 //                                  `hot` holds the ids of what is pointed at
 //   grips()                        what a hand can take hold of, for hands.js
 //   buttons({ vr }), tell()        what the page and the board offer and say
 //   spin(yaw, pitch), zoom(by)     what a mouse, a finger and keys do to it outside a headset
+//   steady                         true if it is not to turn slowly by itself on a page
 //   size                           [half its width, half its height], in metres, to fit into the canvas
 
 import { board } from "./board.js";
@@ -90,7 +92,7 @@ export class Room {
     const dt = this.last ? (t - this.last) / 1000 : 0;
     this.last = t;
     this.pace.tick(dt);
-    if (this.free && this.playing && !this.still) this.scene.spin(0.1 * Math.min(dt, 0.05), 0);
+    if (this.free && this.playing && !this.still && !this.scene.steady) this.scene.spin(0.1 * Math.min(dt, 0.05), 0);
     this.draw([this.camera()], null, { dt, share: this.pace.share });
   }
 
@@ -127,6 +129,7 @@ export class Room {
     scene.step(Math.min(dt, 0.05) * (this.playing ? 1 : 0), { head, vr, dt: Math.min(dt, 0.05) });
     scene.bake();
     const shown = scene.things({ head, hot: this.hot });
+    this.cloudy = shown.fogs.length > 0;
     const words = this.#board(vr);
     const boards = [...shown.boards, ...(words ? [words.picture] : [])];
     const middle = shown.middle ?? [0, 0, 0];
@@ -134,9 +137,9 @@ export class Room {
     // Behind the cloud first, then the cloud, then what stands before it. Ends of lines are close enough to go by their middles.
     const deep = (p) => length(sub(p, head));
     const behind = (p) => deep(p) > far;
-    const lines = [...shown.lines, ...rays].map((l) => ({ ...l, behind: behind(times([l.a[0] + l.b[0], l.a[1] + l.b[1], l.a[2] + l.b[2]], 0.5)) }));
-    lines.sort((a, b) => b.behind - a.behind);
-    const split = lines.filter((l) => l.behind).length;
+    const lines = [...shown.lines, ...rays].map((l) => ({ ...l, turn: l.inside ? 1 : behind(times([l.a[0] + l.b[0], l.a[1] + l.b[1], l.a[2] + l.b[2]], 0.5)) ? 0 : 2 }));
+    lines.sort((a, b) => a.turn - b.turn);
+    const [split, before] = [0, 1].map((turn) => lines.filter((l) => l.turn <= turn).length);
     const placed = boards.map((b) => ({ ...b, far: deep([b.board[12], b.board[13], b.board[14]]) })).sort((a, b) => b.far - a.far);
     this.things.ready(lines, boards);
     eyes.forEach((eye, i) => this.fogs.look(eye, i, shown.fogs, share));
@@ -152,7 +155,8 @@ export class Room {
       for (const b of shown.balls) if (!b.inside && behind(b.at)) this.things.ball(eye, b);
       for (const b of placed) if (b.far > far) this.things.board(eye, b);
       this.fogs.lay(eye, i, middle);
-      this.things.line(eye, split, lines.length, pixel);
+      this.things.line(eye, split, before, pixel, { inside: true });
+      this.things.line(eye, before, lines.length, pixel);
       for (const b of shown.balls) if (b.inside || !behind(b.at)) this.things.ball(eye, b);
       for (const b of placed) if (b.far <= far) this.things.board(eye, b);
     });
@@ -209,7 +213,7 @@ export class Room {
   #left(session) {
     if (this.session !== session) return;
     this.hands.drop();
-    this.visit = { rate: this.pace.average, share: this.pace.share, seconds: this.pace.seconds };
+    this.visit = { rate: this.pace.average, share: this.cloudy ? this.pace.share : null, seconds: this.pace.seconds };
     this.session = null;
     this.hot = new Set();
     this.pace = new Pace({ rate: 60, most: 0.8 });
