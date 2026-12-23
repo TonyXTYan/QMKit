@@ -22,7 +22,7 @@ member[ZenoDecay, "survival", {"t"}, abs2[#self["amplitude", #t]] &]
    that they are, and the logarithm of that chance is worked out to as many digits as it takes. *)
 inMachine[p_, t_] := With[{given = {p["rate"], p["width"], p["detuning"], t}}, VectorQ[given, NumericQ] && MemberQ[given, _?MachineNumberQ]]
 logSurvival[p_, t_] := Block[{$MaxExtraPrecision = 1000},
-  N[Log[ZenoDecay @@ SetPrecision[{p["rate"], p["width"], p["detuning"]}, Infinity]["survival", SetPrecision[t, Infinity]]], 20]]
+  N[Log[(ZenoDecay @@ SetPrecision[{p["rate"], p["width"], p["detuning"]}, Infinity])["survival", SetPrecision[t, Infinity]]], 20]]
 member[ZenoDecay, "watched", {"t", "n"}, (whole[#, 1, "n"]; With[{p = #}, over[
   If[inMachine[p, #] && IntegerQ[p["n"]], N[Exp[p["n"] logSurvival[p, #/p["n"]]]], p["self"]["survival", #/p["n"]]^p["n"]] &, p["t"]]]) &]
 member[ZenoDecay, "watched_rate", {"interval"}, (positive[#, "interval"];

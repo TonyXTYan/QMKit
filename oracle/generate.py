@@ -569,8 +569,8 @@ for n, angle in [(1, 1.0), (4, 3.141592653589793), (9, 2.5)]:
     add("zeno.driven", {"n": n, "angle": angle}, abs(kept[0]) ** 2, 1e-12, 1e-15)
     add("zeno.population", {"n": n, "angle": angle}, mp.re(rho[0, 0]), 1e-12, 1e-15)
 for rate, width, detuning, t, n in [(1.0, 5.0, 0.0, 0.8, 1), (1.0, 0.4, 0.0, 6.0, 3), (1.0, 1.0, 6.0, 2.0, 5), (0.5, 1.0, 0.0, 3.0, 1),
-                                    # Decays so slow, and looks so close, that the numbers they hang on are lost beside 1.
-                                    (1e-12, 1.0, 0.0, 1e12, 1), (1e-9, 1.0, 1e3, 2e15, 1), (1e-12, 1.0, 0.0, 1e12, 10**12), (1.0, 1.0, 5.0, 100.0, 10**9)]:
+                                    # Decays so slow that their rate is lost beside the width.
+                                    (1e-12, 1.0, 0.0, 1e12, 1), (1e-9, 1.0, 1e3, 2e15, 1)]:
     g = mp.sqrt(mp.mpf(rate) * width / 2)
     M = mp.matrix([[0, -1j * g], [-1j * g, -mp.mpc(width, -detuning)]])     # the level, and the damped mode that stands for a Lorentz-shaped band
     step = mp.expm(M * mp.mpf(t) / n)

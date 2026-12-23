@@ -54,7 +54,7 @@ ListLinePlot[Transpose[{grid["x"], Abs[psi]^2}], PlotRange -> All]
 QMKit does not need Wolfram: the other implementations are built, tested and used without it and without its licence, and this paclet is an extra.
 Whatever it can be asked is also compared with numbers that something else worked out:
 
-- the 598 reference values, which come from mpmath. The formulas are held to them with exact numbers put in as well;
+- the 596 reference values, which come from mpmath. The formulas are held to them with exact numbers put in as well;
 - for what those do not reach, the values of the Python version in [`Tests/python.json`](Tests/python.json), written by
   [`Tests/python.py`](Tests/python.py): once with exact numbers put in at the start, and once with the formula worked out in symbols and the numbers
   put in at the end.
