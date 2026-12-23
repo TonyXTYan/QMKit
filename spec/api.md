@@ -647,7 +647,7 @@ with a density matrix and 200 with a state alone.
   Language, and in JavaScript and Rust a flat list, row by row. In JavaScript that is `{ re, im }`, or a plain list where it is real.
 * Of several systems side by side the index of the last runs fastest: `|a b c⟩` has the place `(a·n_B + b)·n_C + c`. That is the order of `kron`.
 * Where a `rho` is asked for, a state does as well and stands for `|ψ⟩⟨ψ|`. In flat lists a single number is a matrix.
-* `H` must be Hermitian, to within 1e-9 of its largest entry.
+* `H` must be Hermitian, to within 1e-10 of its largest entry.
 * In JavaScript the state or matrix comes first and settings follow as one object: `density.reduce(psi, { dims, keep })`. `matrix.evolve` and all of `lindblad` take
   one object: `lindblad.evolve({ H, jumps, rho, times, hbar })`. `matrix.kron(A, B)`, `density.expect(rho, A)`, `fock.coherent(alpha, size)` and
   `fock.poisson(mean, n)` stay positional.
