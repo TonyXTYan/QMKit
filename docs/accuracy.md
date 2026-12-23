@@ -4,11 +4,11 @@ How each result is checked, how close it comes, and what limits it. You can run 
 
 ## Three independent checks
 
-**Against numbers worked out another way.** [`oracle/generate.py`](../oracle/generate.py) computes 670 reference values with 18 to 40 digits, using nothing from QMKit: closed forms in high precision, and series, integrals and differential equations where there is none. `qmkit`, `qmkit.js`, `qmkit_rs`, the WebAssembly build, the Julia package and the Wolfram paclet all have to reproduce them. The tolerance stands beside each value in [`oracle.csv`](../oracle/oracle.csv): a relative $10^{-10}$ or better for all but 68 of them, 46 of which are Bragg pulses, and never worse than $10^{-6}$.
+**Against numbers worked out another way.** [`oracle/generate.py`](../oracle/generate.py) computes 679 reference values with 18 to 40 digits, using nothing from QMKit: closed forms in high precision, and series, integrals and differential equations where there is none. `qmkit`, `qmkit.js`, `qmkit_rs`, the WebAssembly build, the Julia package and the Wolfram paclet all have to reproduce them. The tolerance stands beside each value in [`oracle.csv`](../oracle/oracle.csv): a relative $10^{-10}$ or better for all but 68 of them, 46 of which are Bragg pulses, and never worse than $10^{-6}$.
 
 **Against the laws.** Property tests draw random settings and check what must hold for any: the norm is kept, a step back undoes a step, the transform and its inverse cancel, $T + R = 1$, eigenstates are orthogonal and solve their equation, an eraser's two halves add up to the whole. Where a simulation and a closed form describe the same thing, they are compared: a free packet, transmission through a wall, cyclotron motion, the Aharonov–Bohm phase.
 
-**Against each other.** The Python and the Rust track share no code, so the tests give both the same input and compare the output directly. They agree to ten digits or better, and the states of `solve1d.eigen`, which the two find in different ways, to eight.
+**Against each other.** The Python and the Rust track share no code, so the tests give both the same input and compare the output directly. They agree to ten digits or better, and the states of `solve1d.eigen` and `solve2d.eigen`, which the two find in different ways, to seven.
 
 ## What limits a result
 
@@ -17,6 +17,7 @@ How each result is checked, how close it comes, and what limits it. You can run 
 | Closed forms | round-off, a few parts in $10^{15}$ for most |
 | `evolve1d`, `evolve2d` | the time step, as $dt^2$, and the grid. Smooth potentials converge exponentially in $dx$, walls made with `coverage` faster than $dx^2$. See [Choosing the step](evolution.md#choosing-the-step) |
 | `solve1d.eigen` | the stencil, as $dx^2$ |
+| `solve2d.eigen` | the stencil and the place of the walls, both as $dx^2$; more slowly at a corner that points inwards. See [Walls of any shape](states.md#walls-of-any-shape) |
 | `solve1d.shoot` | Numerov's rule, as $dx^4$ for a smooth potential |
 | `lattice` | 25 plane waves for each $k$. Enough for the lowest bands, and less so the higher the band and the deeper the lattice |
 | `bragg` | the time step, as $dt^4$. With the default step shares are good to about $10^{-7}$ at order 1 and $10^{-5}$ at order 5 |

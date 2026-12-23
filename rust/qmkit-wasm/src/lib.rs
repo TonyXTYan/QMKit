@@ -38,8 +38,8 @@ use qmkit_core::superpose::{AnyWell, Superposition};
 use qmkit_core::wells::{FiniteWell, Harmonic, InfiniteWell, Parity};
 use qmkit_core::zeno::{self, Decay};
 use qmkit_core::{
-    bell, eraser, frames, qubit, shor, solve1d, spin, teleport, units, Error, Grid, Grid2D, Result,
-    C64,
+    bell, eraser, frames, qubit, shor, solve1d, solve2d, spin, teleport, units, Error, Grid,
+    Grid2D, Result, C64,
 };
 
 /// Bumped whenever an op's meaning or layout changes.
@@ -130,6 +130,7 @@ pub fn dispatch(op: u32, input: &[f64]) -> Option<Result<Vec<f64>>> {
         60 => superpose,
         70 => eigen,
         71 => shoot,
+        72 => eigen_2d,
         80 => split_step,
         81 => mask,
         90 => split_step_2d,
@@ -560,6 +561,22 @@ fn shoot(a: &mut Args) -> Result<Vec<f64>> {
     let mut out = vec![s.mismatch];
     out.extend(s.psi);
     Ok(out)
+}
+
+/// 2D grid, m, hbar, count, has region (0 or 1), V (nx·ny), region (nx·ny, if any) → energies (count), states (count × nx·ny).
+fn eigen_2d(a: &mut Args) -> Result<Vec<f64>> {
+    let g = a.grid2d()?;
+    let (m, hbar) = (a.f()?, a.f()?);
+    let count = a.count("count")?;
+    let has_region = a.f()? != 0.0;
+    let v = a.slice(g.size())?;
+    let region = if has_region {
+        Some(a.slice(g.size())?)
+    } else {
+        None
+    };
+    let e = solve2d::eigen(v, &g, region, m, hbar, count)?;
+    Ok([e.energies, e.states.concat()].concat())
 }
 
 /// grid, dt, m, hbar, steps, has mask (0 or 1), V (n), mask (n, if any), ψ re (n), ψ im (n) → ψ re, ψ im.

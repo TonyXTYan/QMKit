@@ -1476,6 +1476,351 @@ function fluxTube({ grid, flux, radius, center = 0, hbar = 1 }) {
 
 export const evolve2d = Object.freeze({ splitStep: (opts) => new SplitStep2D(opts), absorbingMask: absorbingMask2D, fluxTube });
 
+// --- solve2d ---------------------------------------------------------------------------------------------------------------
+/** Eigenvalues, ascending, and eigenvectors (columns of `z`, by rows) of a symmetric matrix `a`, by rows: Householder, then QL. */
+function symmetricEigen(a, n) {
+  const z = Float64Array.from(a);
+  const d = new Float64Array(n);
+  const e = new Float64Array(n);
+  for (let i = n - 1; i > 0; i--) {
+    const zi = i * n;
+    let scale = 0;
+    for (let k = 0; k < i; k++) scale += Math.abs(z[zi + k]);
+    let h = 0;
+    if (i === 1 || scale === 0) e[i] = z[zi + i - 1];
+    else {
+      for (let k = 0; k < i; k++) {
+        z[zi + k] /= scale;
+        h += z[zi + k] ** 2;
+      }
+      const f = z[zi + i - 1];
+      const g = f >= 0 ? -Math.sqrt(h) : Math.sqrt(h);
+      e[i] = scale * g;
+      h -= f * g;
+      z[zi + i - 1] = f - g;
+      let ff = 0;
+      for (let j = 0; j < i; j++) {
+        z[j * n + i] = z[zi + j] / h;
+        let s = 0;
+        for (let k = 0; k <= j; k++) s += z[j * n + k] * z[zi + k];
+        for (let k = j + 1; k < i; k++) s += z[k * n + j] * z[zi + k];
+        e[j] = s / h;
+        ff += e[j] * z[zi + j];
+      }
+      const hh = ff / (h + h);
+      for (let j = 0; j < i; j++) {
+        const u = z[zi + j];
+        const v = (e[j] -= hh * u);
+        for (let k = 0; k <= j; k++) z[j * n + k] -= u * e[k] + v * z[zi + k];
+      }
+    }
+    d[i] = h;
+  }
+  for (let i = 0; i < n; i++) {
+    if (i && d[i]) {
+      for (let j = 0; j < i; j++) {
+        let g = 0;
+        for (let k = 0; k < i; k++) g += z[i * n + k] * z[k * n + j];
+        for (let k = 0; k < i; k++) z[k * n + j] -= g * z[k * n + i];
+      }
+    }
+    d[i] = z[i * n + i];
+    z[i * n + i] = 1;
+    for (let j = 0; j < i; j++) z[j * n + i] = z[i * n + j] = 0;
+  }
+  e.copyWithin(0, 1);
+  e[n - 1] = 0;
+  for (let l = 0; l < n; l++) {
+    for (;;) {
+      let m = l;
+      for (; m < n - 1; m++) {
+        const dd = Math.abs(d[m]) + Math.abs(d[m + 1]);
+        if (Math.abs(e[m]) + dd === dd) break;
+      }
+      if (m === l) break;
+      let g = (d[l + 1] - d[l]) / (2 * e[l]);
+      let r = Math.hypot(g, 1);
+      g = d[m] - d[l] + e[l] / (g + (g >= 0 ? r : -r));
+      let [s, c, p] = [1, 1, 0];
+      let i = m - 1;
+      for (; i >= l; i--) {
+        let f = s * e[i];
+        const b = c * e[i];
+        e[i + 1] = r = Math.hypot(f, g);
+        if (r === 0) {
+          d[i + 1] -= p;
+          e[m] = 0;
+          break;
+        }
+        s = f / r;
+        c = g / r;
+        g = d[i + 1] - p;
+        r = (d[i] - g) * s + 2 * c * b;
+        p = s * r;
+        d[i + 1] = g + p;
+        g = c * r - b;
+        for (let k = 0; k < n; k++) {
+          const q = k * n + i;
+          f = z[q + 1];
+          z[q + 1] = s * z[q] + c * f;
+          z[q] = c * z[q] - s * f;
+        }
+      }
+      if (r === 0 && i >= l) continue;
+      d[l] -= p;
+      e[l] = g;
+      e[m] = 0;
+    }
+  }
+  const order = Array.from(d.keys()).sort((i, j) => d[i] - d[j]);
+  return { values: order.map((i) => d[i]), vector: (k) => Float64Array.from({ length: n }, (_, i) => z[i * n + order[k]]) };
+}
+
+const NEAR_WALL = 1e-4; // a point counts as this share of a step away from a wall at least
+
+/**
+ * The points inside, piece by piece, and the matrix of −(ħ²/2m)∇² + V on each: `diagonal`, and for each point the places `down` and `left`
+ * of the two neighbours that come before it, or −1. The points of a piece go along its short side first, which keeps the matrix narrow.
+ */
+function pieces({ nx, ny, size }, V, region, tx, ty) {
+  const inside = (q) => q >= ny && q % ny !== 0 && (!region || region[q] > 0);
+  const piece = new Int32Array(size).fill(-1);
+  const place = new Int32Array(size);
+  const out = [];
+  for (let first = 0; first < size; first++) {
+    if (piece[first] >= 0 || !inside(first)) continue;
+    const points = [first];
+    piece[first] = out.length;
+    let [i0, i1, j0, j1] = [nx, 0, ny, 0];
+    for (let p = 0; p < points.length; p++) {
+      const q = points[p];
+      const [i, j] = [Math.floor(q / ny), q % ny];
+      [i0, i1, j0, j1] = [Math.min(i0, i), Math.max(i1, i), Math.min(j0, j), Math.max(j1, j)];
+      for (const [to, there] of [[q - ny, true], [q - 1, true], [q + ny, i < nx - 1], [q + 1, j < ny - 1]]) {
+        if (!there || piece[to] >= 0 || !inside(to)) continue;
+        piece[to] = out.length;
+        points.push(to);
+      }
+    }
+    const upright = j1 - j0 > i1 - i0;
+    points.sort(upright ? (a, b) => (a % ny) - (b % ny) || a - b : (a, b) => a - b);
+    points.forEach((q, p) => (place[q] = p));
+    const n = points.length;
+    const diagonal = new Float64Array(n);
+    const [down, left] = [new Int32Array(n).fill(-1), new Int32Array(n).fill(-1)];
+    points.forEach((q, p) => {
+      const [i, j] = [Math.floor(q / ny), q % ny];
+      let sum = V[q];
+      // Past its last point the grid closes on its first, which is a wall.
+      for (const [to, t] of [[q - ny, tx], [i < nx - 1 ? q + ny : j, tx], [q - 1, ty], [j < ny - 1 ? q + 1 : q + 1 - ny, ty]]) {
+        sum += region && !(region[to] > 0) ? t / Math.max(region[q] / (region[q] - region[to]), NEAR_WALL) : t;
+      }
+      diagonal[p] = sum;
+      const [before, beside] = upright ? [[q - 1, ty], [q - ny, tx]] : [[q - ny, tx], [q - 1, ty]];
+      if (inside(before[0])) down[p] = place[before[0]];
+      if (inside(beside[0])) left[p] = place[beside[0]];
+    });
+    out.push({ points, diagonal, down, left, far: upright ? ty : tx, near: upright ? tx : ty });
+  }
+  return out;
+}
+
+/** Solves with one piece's matrix less `shift`, which must lie below its lowest eigenvalue: Cholesky, keeping each row from its first entry on. */
+function factorise({ diagonal, down, left, far, near }, shift) {
+  const n = diagonal.length;
+  const from = new Int32Array(n);
+  const start = new Float64Array(n + 1); // row p holds columns from[p] to p at start[p]
+  for (let p = 0; p < n; p++) {
+    from[p] = down[p] >= 0 ? down[p] : left[p] >= 0 ? left[p] : p;
+    start[p + 1] = start[p] + p - from[p] + 1;
+  }
+  const L = new Float64Array(start[n]);
+  const at = Int32Array.from(start, (s, p) => s - (from[p] ?? 0)); // L[at[p] + k] is row p, column k
+  for (let p = 0; p < n; p++) {
+    const row = at[p];
+    if (down[p] >= 0) L[row + down[p]] = -far;
+    if (left[p] >= 0) L[row + left[p]] = -near;
+    let rest = diagonal[p] - shift;
+    for (let k = from[p]; k < p; k++) {
+      const other = at[k];
+      let s = L[row + k];
+      for (let c = Math.max(from[p], from[k]); c < k; c++) s -= L[row + c] * L[other + c];
+      s *= L[other + k]; // the diagonal is kept as its inverse
+      L[row + k] = s;
+      rest -= s * s;
+    }
+    L[row + p] = 1 / Math.sqrt(rest);
+  }
+  /** Solves for four right-hand sides at once, which lie side by side in `b` and are replaced by the answers. */
+  return (b) => {
+    for (let p = 0; p < n; p++) {
+      const row = at[p];
+      const q = 4 * p;
+      let [s0, s1, s2, s3] = [b[q], b[q + 1], b[q + 2], b[q + 3]];
+      for (let k = from[p], c = 4 * k; k < p; k++, c += 4) {
+        const l = L[row + k];
+        s0 -= l * b[c];
+        s1 -= l * b[c + 1];
+        s2 -= l * b[c + 2];
+        s3 -= l * b[c + 3];
+      }
+      const l = L[row + p];
+      b[q] = s0 * l;
+      b[q + 1] = s1 * l;
+      b[q + 2] = s2 * l;
+      b[q + 3] = s3 * l;
+    }
+    for (let p = n - 1; p >= 0; p--) {
+      const row = at[p];
+      const q = 4 * p;
+      const l = L[row + p];
+      const [s0, s1, s2, s3] = [(b[q] *= l), (b[q + 1] *= l), (b[q + 2] *= l), (b[q + 3] *= l)];
+      for (let k = from[p], c = 4 * k; k < p; k++, c += 4) {
+        const l = L[row + k];
+        b[c] -= l * s0;
+        b[c + 1] -= l * s1;
+        b[c + 2] -= l * s2;
+        b[c + 3] -= l * s3;
+      }
+    }
+    return b;
+  };
+}
+/** Takes the four vectors that lie side by side in `Q` out of the four in `W`. Returns how much of each there was, by columns of `W`. */
+function takeOut(Q, W) {
+  const much = new Float64Array(16);
+  for (let c = 0; c < 4; c++) {
+    let [s0, s1, s2, s3] = [0, 0, 0, 0];
+    for (let q = 0; q < W.length; q += 4) {
+      const w = W[q + c];
+      s0 += Q[q] * w;
+      s1 += Q[q + 1] * w;
+      s2 += Q[q + 2] * w;
+      s3 += Q[q + 3] * w;
+    }
+    for (let q = 0; q < W.length; q += 4) W[q + c] -= s0 * Q[q] + s1 * Q[q + 1] + s2 * Q[q + 2] + s3 * Q[q + 3];
+    much.set([s0, s1, s2, s3], 4 * c);
+  }
+  return much;
+}
+/** Makes the four vectors side by side in `W` orthonormal, one after the other, twice for the sake of rounding. Returns the triangle R of W = QR, by columns. */
+function straighten(W) {
+  const R = new Float64Array(16);
+  for (let c = 0; c < 4; c++) {
+    for (let twice = 0; twice < 2; twice++) {
+      for (let b = 0; b < c; b++) {
+        let s = 0;
+        for (let q = 0; q < W.length; q += 4) s += W[q + b] * W[q + c];
+        for (let q = 0; q < W.length; q += 4) W[q + c] -= s * W[q + b];
+        R[4 * c + b] += s;
+      }
+    }
+    let s = 0;
+    for (let q = c; q < W.length; q += 4) s += W[q] * W[q];
+    R[5 * c] = s = Math.sqrt(s);
+    if (s > 0) for (let q = c; q < W.length; q += 4) W[q] /= s;
+  }
+  return R;
+}
+
+/**
+ * The lowest `count` eigenpairs of one piece. A small one is solved whole, a large one by Lanczos on
+ * the inverse, four vectors at a time, so that states of one energy are not missed.
+ */
+function lowestOf(piece, count, shift) {
+  const { diagonal, down, left, far, near } = piece;
+  const n = diagonal.length;
+  if (n <= 32 + 3 * count) {
+    const a = new Float64Array(n * n);
+    for (let p = 0; p < n; p++) {
+      a[p * n + p] = diagonal[p];
+      if (down[p] >= 0) a[p * n + down[p]] = a[down[p] * n + p] = -far;
+      if (left[p] >= 0) a[p * n + left[p]] = a[left[p] * n + p] = -near;
+    }
+    const { values, vector } = symmetricEigen(a, n);
+    return Array.from({ length: count }, (_, k) => ({ energy: values[k], vector: vector(k) }));
+  }
+  const solve = factorise(piece, shift);
+  // Any start will do that has something of every state in it.
+  const start = Float64Array.from({ length: 4 * n }, (_, q) => {
+    const [p, c] = [Math.floor(q / 4), q % 4];
+    return 1 + Math.sin((1.7 + c) * p + (0.3 * (c + 1) * p * p) / n + c);
+  });
+  straighten(start);
+  const basis = [start];
+  const links = []; // the inverse on the basis is T, with 4 by 4 blocks on its diagonal and below it: [middle, below]
+  for (let b = 0; ; b++) {
+    const W = solve(Float64Array.from(basis[b]));
+    const middle = takeOut(basis[b], W);
+    // Only the last two blocks have a share worth naming in W. The rest is rounding, but it would grow.
+    for (const Q of basis) takeOut(Q, W);
+    const below = straighten(W);
+    links.push([middle, below]);
+    const m = 4 * (b + 1);
+    const last = m + 8 > n;
+    if (last || (m >= 2 * count + 16 && b % 2)) {
+      const T = new Float64Array(m * m);
+      links.forEach(([mid, low], k) => {
+        for (let i = 0; i < 4; i++) {
+          for (let j = 0; j < 4; j++) {
+            T[(4 * k + i) * m + 4 * k + j] = (mid[4 * i + j] + mid[4 * j + i]) / 2;
+            if (k < b) T[(4 * k + 4 + i) * m + 4 * k + j] = T[(4 * k + j) * m + 4 * k + 4 + i] = low[4 * j + i];
+          }
+        }
+      });
+      const { values, vector } = symmetricEigen(T, m);
+      const found = Array.from({ length: count }, (_, k) => ({ value: values[m - 1 - k], mix: vector(m - 1 - k) }));
+      // How far each is from being a state: what the last block hands on to the next.
+      const miss = found.map(({ value, mix }) => {
+        let s = 0;
+        for (let i = 0; i < 4; i++) s += [0, 1, 2, 3].reduce((r, j) => r + below[4 * j + i] * mix[m - 4 + j], 0) ** 2;
+        return Math.sqrt(s) / value;
+      });
+      if (last || miss.every((r) => r < 1e-9)) {
+        return found.map(({ value, mix }) => {
+          const v = new Float64Array(n);
+          basis.forEach((Q, k) => {
+            const [a, b, c, d] = mix.subarray(4 * k);
+            for (let p = 0, q = 0; p < n; p++, q += 4) v[p] += a * Q[q] + b * Q[q + 1] + c * Q[q + 2] + d * Q[q + 3];
+          });
+          return { energy: shift + 1 / value, vector: v };
+        });
+      }
+    }
+    basis.push(W);
+  }
+}
+
+function eigen2D({ V, grid, region = null, m = 1, hbar = 1, count = 5 }) {
+  if (!(grid instanceof Grid2D)) throw new RangeError("solve2d needs a Grid2D");
+  const { size, dx, dy, dA } = grid;
+  if (V.length !== size) throw new RangeError(`V must have one value per grid point (${size})`);
+  if (region && region.length !== size) throw new RangeError(`region must have one value per grid point (${size})`);
+  positive({ m, hbar });
+  positiveInt({ count });
+  const [tx, ty] = [dx, dy].map((d) => (hbar * hbar) / (2 * m * d * d));
+  const all = pieces(grid, V, region, tx, ty);
+  if (count > all.reduce((n, { points }) => n + points.length, 0)) throw new RangeError("count is larger than the number of grid points inside");
+  const found = all.flatMap((piece) => {
+    const floor = piece.points.reduce((least, q) => Math.min(least, V[q]), Infinity);
+    return lowestOf(piece, Math.min(count, piece.points.length), floor).map((it) => ({ ...it, points: piece.points }));
+  });
+  found.sort((a, b) => a.energy - b.energy);
+  const best = found.slice(0, count);
+  return {
+    energies: Float64Array.from(best, (it) => it.energy),
+    states: best.map(({ vector, points }) => {
+      const psi = new Float64Array(size);
+      const scale = 1 / Math.sqrt(vector.reduce((s, v) => s + v * v, 0) * dA);
+      points.forEach((q, p) => (psi[q] = scale * vector[p]));
+      return fixSign(psi);
+    }),
+  };
+}
+
+/** Eigenstates of one particle on a 2D grid, in any potential and between walls of any shape. */
+export const solve2d = Object.freeze({ eigen: eigen2D });
+
 // --- phase space ---------------------------------------------------------------------------------------------------------------
 function wigner({ psi, grid, p, hbar = 1 }) {
   if (grid.kind !== "periodic") throw new RangeError("wigner needs a periodic grid");

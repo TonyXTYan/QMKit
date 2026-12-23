@@ -69,6 +69,14 @@ VerificationTest[Module[{w = WellsInfinite[1], miss}, miss = Table[With[{d = Gri
     Max[Abs[Most[miss]/Rest[miss] - 4]] < 0.2], True, TestID -> "eigenstates converge as dx^2"]
 VerificationTest[Module[{d = GridDirichlet[1500, -10, 10], found, ho = WellsHarmonic[1.]}, found = Solve1DEigen[d["x"]^2/2, d, "count" -> 4];
     near[found["energies"], {0.5, 1.5, 2.5, 3.5}, 2 10^-4] && And @@ Table[near[found["states"][[n + 1]], (-1)^n ho["psi", n, d["x"]], 10^-3], {n, 0, 3}]], True, TestID -> "the oscillator on a grid"]
+VerificationTest[Module[{step = 2/45., g, region, found, off, zero = {2.404825557695773, 3.831705970207512, 3.831705970207512, 5.135622301840683}},
+    g = Grid2DPeriodic[70, 70 step, {0.31 step, 0.17 step}]; region = Outer[1 - Sqrt[#1^2 + #2^2] &, g["x"], g["y"]];
+    found = Solve2DEigen[ConstantArray[0, {70, 70}], g, region, "count" -> 4]; off = Abs[found["energies"]/(zero^2/2) - 1];
+    {Max[off] < 0.004, First[off] < 0.0015, near[g["norm", #] & /@ found["states"], 1, 10^-12], Max[Abs[(1 - UnitStep[region]) #] & /@ found["states"]] == 0}],
+  {True, True, True, True}, TestID -> "eigenstates between round walls"]
+VerificationTest[Module[{h = 3./30, levels = 1 - Cos[N[Pi] Range[29]/30]}, near[
+    Solve2DEigen[ConstantArray[0, {30, 30}], Grid2DPeriodic[30, 3], "count" -> 20]["energies"] h^2, Take[Sort[Flatten[Outer[Plus, levels, levels]]], 20], 10^-11]],
+  True, TestID -> "every one of a square's pairs of levels"]
 VerificationTest[Module[{d = GridDirichlet[400, 0, 1], miss}, miss[e_] := Solve1DShoot[ConstantArray[0, 400], d, e]["mismatch"];
     Append[Table[miss[0.99 n^2 Pi^2/2] miss[1.01 n^2 Pi^2/2] < 0, {n, 3}], Abs[miss[2 Pi^2]] < 10^-6]], {True, True, True, True}, TestID -> "shooting"]
 VerificationTest[Module[{w = WellsInfinite[2, 1.5, 0.8], s, xs = Range[0., 2, 0.05], back, map}, back = 2 Pi 0.8/w["energy", 1];

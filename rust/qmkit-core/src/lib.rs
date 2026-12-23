@@ -35,6 +35,7 @@ pub mod qubit;
 pub mod scatter;
 pub mod shor;
 pub mod solve1d;
+pub mod solve2d;
 pub mod spin;
 pub mod superpose;
 pub mod teleport;

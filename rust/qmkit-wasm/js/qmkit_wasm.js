@@ -33,7 +33,7 @@ const ABI = 8;
 const OP = {
   gridAxes: 1, toK: 2, fromK: 3, norm: 4, normalize: 5, overlap: 6, moments: 7, momentsK: 8, integrate: 9,
   units: 10, coverage: 11, infinite: 20, finite: 21, harmonic: 22, barrier: 30, well: 31, step: 32, piecewise: 33, gaussian: 40, box: 50,
-  superpose: 60, eigen: 70, shoot: 71, splitStep: 80, mask: 81,
+  superpose: 60, eigen: 70, shoot: 71, eigen2D: 72, splitStep: 80, mask: 81,
   splitStep2D: 90, mask2D: 91, norm2D: 92, overlap2D: 93, marginals2D: 94, moments2D: 95, product2D: 96,
   fluxTube: 97, wigner: 100, cat: 101, hydrogen: 110, qubit: 120, bell: 130, eraser: 140, ghost: 150,
   paths: 160, hom: 170, frames: 180, lattice: 190, zeno: 200,
@@ -443,6 +443,20 @@ export function load(bytes) {
     return { psi: v.slice(1), mismatch: v[0] };
   }
   const solve1d = Object.freeze({ eigen, shoot });
+
+  // --- solve2d ---
+  const solve2d = Object.freeze({
+    eigen({ V, grid, region = null, m = 1, hbar = 1, count = 5 }) {
+      if (!(grid instanceof Grid2D)) throw new RangeError("solve2d needs a Grid2D");
+      positiveInt({ count });
+      const { size } = grid;
+      for (const [name, a] of [["V", V], ["region", region ?? V]]) {
+        if (a.length !== size) throw new RangeError(`${name} must have one value per grid point (${size})`);
+      }
+      const v = call(OP.eigen2D, grid._hdr, m, hbar, count, region ? 1 : 0, V, region ?? []);
+      return { energies: v.slice(0, count), states: Array.from({ length: count }, (_, k) => v.slice(count + k * size, count + (k + 1) * size)) };
+    },
+  });
 
   // --- evolve1d ---
   class SplitStep {
@@ -894,6 +908,7 @@ export function load(bytes) {
     fourier,
     superpose,
     solve1d,
+    solve2d,
     evolve1d,
     evolve2d,
     phaseSpace,

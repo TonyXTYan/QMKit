@@ -364,4 +364,4 @@ In Julia the stepper works on whatever kind of array the potential is, so an arr
 
 ## What it does not do
 
-One particle, one or two dimensions, uniform periodic grids. No imaginary time, no nonlinear term and no adaptive step. For lowest states use [`solve1d.eigen`](states.md#any-potential).
+One particle, one or two dimensions, uniform periodic grids. No imaginary time, no nonlinear term and no adaptive step. For lowest states use [`solve1d.eigen`](states.md#any-potential) or [`solve2d.eigen`](states.md#walls-of-any-shape).

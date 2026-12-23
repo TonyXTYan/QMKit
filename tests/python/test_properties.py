@@ -240,6 +240,69 @@ def test_eigen_harmonic_oscillator(qm):
         assert np.max(np.abs(s - (-1) ** n * exact)) < 1e-3
 
 
+def box_levels(n, length, count, m=1.0, hbar=1.0):
+    """What the five-point stencil gives in a box from one end of the grid to the other: sums of two closed forms."""
+    along = [hbar**2 / (m * (s / k) ** 2) * (1 - np.cos(np.pi * np.arange(1, k) / k)) for k, s in zip(n, length)]
+    return np.sort(np.add.outer(*along).ravel())[:count]
+
+
+@pytest.mark.parametrize("n, length", [((24, 24), (3.0, 3.0)), ((36, 25), (3.0, 1.7)), ((20, 60), (1.0, 4.0)), ((5, 4), (1.0, 1.0))])
+def test_eigen_2d_in_a_box_has_the_levels_of_the_stencil(qm, n, length):
+    g = qm.Grid2D.periodic(n, length)
+    count = min(20, (n[0] - 1) * (n[1] - 1))
+    r = qm.solve2d.eigen(np.zeros(n), g, m=0.7, hbar=1.3, count=count)
+    assert np.allclose(r["energies"], box_levels(n, length, count, 0.7, 1.3), rtol=1e-11, atol=0)     # those of a square come in pairs, and none is missing
+    overlaps = np.array([[g.overlap(a, b).real for a in r["states"]] for b in r["states"]])
+    assert np.allclose(overlaps, np.eye(count), atol=1e-10)
+
+
+def test_eigen_2d_between_slanted_and_round_walls(qm):
+    """The disc has the zeros of the Bessel functions, a square its closed form however it is turned, and half of it some of the same."""
+    pi, h = np.pi, 1 / 45
+    zeros = np.array([2.404825557695773, 3.831705970207512, 3.831705970207512, 5.135622301840683, 5.135622301840683, 5.520078110286311])
+    square = np.array([2, 5, 5, 8, 10, 10]) * pi**2 / 2
+    c, s = np.cos(0.4), np.sin(0.4)
+    shapes = {
+        "disc": (lambda x, y: 1 - np.hypot(x, y), zeros**2 / 2),
+        "turned square": (lambda x, y: 0.5 - np.maximum(abs(c * x + s * y), abs(c * y - s * x)), square),
+        "right triangle": (lambda x, y: np.minimum(np.minimum(x + 0.5, y + 0.5), -(x + y) / np.sqrt(2)), np.array([5, 10, 13, 17, 20, 25]) * pi**2 / 2),
+    }
+    for name, (inside, want) in shapes.items():
+        step = 2 * h if name == "disc" else h
+        g = qm.Grid2D.periodic(70, 70 * step, (0.31 * step, 0.17 * step))
+        region = inside(np.asarray(g.x)[:, None], np.asarray(g.y)[None, :])
+        r = qm.solve2d.eigen(0 * region, g, region, count=6)
+        off = r["energies"] / want - 1
+        assert np.abs(off).max() < 0.007 and abs(off[0]) < 0.0015, (name, off)
+        assert all(np.all(psi[region <= 0] == 0) and math.isclose(g.norm(psi), 1, rel_tol=1e-12) for psi in r["states"])
+
+
+def test_eigen_2d_with_a_potential_and_with_two_rooms(qm):
+    g = qm.Grid2D.periodic((60, 50), (12.0, 10.0))
+    x, y = np.asarray(g.x)[:, None], np.asarray(g.y)[None, :]
+    r = qm.solve2d.eigen(0.5 * (x**2 + y**2), g, count=6)                 # the oscillator needs no walls
+    assert np.allclose(r["energies"], [1, 2, 2, 3, 3, 3], rtol=0.02)
+    V, i, j = 0.5 * (x**2 + y**2), slice(1, -1), slice(1, -1)
+    for E, psi in zip(r["energies"], r["states"]):                          # each solves its equation, where the grid does not close on itself
+        around = (psi[2:, j] - 2 * psi[i, j] + psi[:-2, j]) / g.dx**2 + (psi[i, 2:] - 2 * psi[i, j] + psi[i, :-2]) / g.dy**2
+        assert np.abs(-around / 2 + (V - E)[i, j] * psi[i, j]).max() < 1e-6
+    rooms = 2 - np.hypot(np.abs(x + 0.1) - 3, y)
+    r = qm.solve2d.eigen(0 * rooms, g, rooms, count=8)
+    left = np.broadcast_to(x < -0.1, g.shape)
+    for psi in r["states"]:                                                 # a state lives in one room and is not in the other at all
+        assert (psi[left] == 0).all() or (psi[~left] == 0).all()
+    assert np.allclose(r["energies"][::2], r["energies"][1::2], rtol=0.01)
+
+
+def test_eigen_2d_rejects_bad_input(qm):
+    g, zero = qm.Grid2D.periodic((8, 6), 4.0), np.zeros((8, 6))
+    for bad in (lambda: qm.solve2d.eigen(np.zeros((6, 8)), g), lambda: qm.solve2d.eigen(zero, g, np.ones((6, 8))), lambda: qm.solve2d.eigen(zero, g, m=0),
+                lambda: qm.solve2d.eigen(zero, g, count=0), lambda: qm.solve2d.eigen(zero, g, count=36), lambda: qm.solve2d.eigen(zero, g, -np.ones((8, 6)), count=1),
+                lambda: qm.solve2d.eigen(np.zeros(8), qm.Grid.periodic(8, 1.0))):
+        with pytest.raises(ValueError):
+            bad()
+
+
 def test_harmonic_states(qm):
     ho = qm.wells.harmonic(2.0, m=0.5, hbar=1.3)
     d = qm.Grid.dirichlet(8000, -12 * ho.x0, 12 * ho.x0)

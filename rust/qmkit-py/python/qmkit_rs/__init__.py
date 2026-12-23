@@ -13,12 +13,12 @@ from . import _qmkit_rs
 
 __version__ = _qmkit_rs.__version__
 __all__ = ["Grid", "Grid2D", "Hydrogen", "Superposition", "bell", "bragg", "condensate", "eraser", "evolve1d", "evolve2d", "fourier", "frames", "ghost",
-           "grover", "hbt", "hom", "hydrogen", "ions", "lattice", "packets", "paths", "phase_space", "qubit", "scatter", "shor", "solve1d",
+           "grover", "hbt", "hom", "hydrogen", "ions", "lattice", "packets", "paths", "phase_space", "qubit", "scatter", "shor", "solve1d", "solve2d",
            "spin", "superpose", "teleport", "units", "wells", "zeno"]
 
 _OP = dict(grid_axes=1, to_k=2, from_k=3, norm=4, normalize=5, overlap=6, moments=7, moments_k=8, integrate=9,
            units=10, coverage=11, infinite=20, finite=21, harmonic=22, barrier=30, well=31, step=32, piecewise=33, gaussian=40, box=50,
-           superpose=60, eigen=70, shoot=71, split_step=80, mask=81,
+           superpose=60, eigen=70, shoot=71, eigen_2d=72, split_step=80, mask=81,
            split_step_2d=90, mask_2d=91, norm_2d=92, overlap_2d=93, marginals_2d=94, moments_2d=95, product_2d=96, flux_tube=97,
            wigner=100, cat=101, hydrogen=110, qubit=120, bell=130, eraser=140, ghost=150,
            paths=160, hom=170, frames=180, lattice=190, zeno=200,
@@ -577,6 +577,22 @@ class _Solve1d:
 
 
 solve1d = _Solve1d()
+
+
+# --- solve2d -----------------------------------------------------------------------------------------------------------
+class _Solve2d:
+    @staticmethod
+    def eigen(V, grid, region=None, m=1.0, hbar=1.0, count=5):
+        """Lowest `count` eigenpairs of −(ħ²/2m)∇² + V with the five-point stencil, where `region` is positive, or on the whole grid."""
+        if not isinstance(grid, Grid2D):
+            raise ValueError("solve2d needs a Grid2D made by qmkit_rs")
+        count = _positive_int("count", count)
+        fields = [grid._check(np.asarray(f, dtype=float)) for f in (V, region) if f is not None]
+        v = _call("eigen_2d", grid._hdr, m, hbar, count, float(region is not None), fields)
+        return {"energies": v[:count].copy(), "states": list(v[count:].reshape((count,) + tuple(grid.shape)).copy())}
+
+
+solve2d = _Solve2d()
 
 
 # --- evolve1d ----------------------------------------------------------------------------------------------------------

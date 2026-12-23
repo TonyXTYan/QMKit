@@ -95,6 +95,10 @@ row(grids % 'Evolve2DSplitStep[g, Outer[Plus, g["x"]^2, g["y"]^2], 1/50, 7/10, 1
 row(grids % 'PhaseSpaceWigner[w, p, {-1, 0, 3/2}, 13/10]', qm.phase_space.wigner(wave, P, np.array([-1, 0, 1.5]), 1.3))
 found = qm.solve1d.eigen(D.x**2, D, 0.7, 1.3, 3)
 row(grids % '{#["energies"], #["states"]} &[Solve1DEigen[d["x"]^2, d, 7/10, 13/10, 3]]', [found["energies"], *found["states"]], 1e-9)
+ring = 2 - np.abs(np.hypot(G.x[:, None], G.y[None, :]) - 1)
+found = qm.solve2d.eigen(hill, G, ring, 0.7, 1.3, 3)
+row(grids % '{#["energies"], #["states"]} &[Solve2DEigen[Outer[Plus, g["x"]^2, g["y"]^2], g, Outer[2 - Abs[Sqrt[#1^2 + #2^2] - 1] &, g["x"], g["y"]], 7/10, 13/10, 3]]',
+    [found["energies"], *found["states"]], 1e-9)
 shot = qm.solve1d.shoot(D.x**2, D, 2.1, 0.7, 1.3)
 row(grids % '{#["psi"], #["mismatch"]} &[Solve1DShoot[d["x"]^2, d, 21/10, 7/10, 13/10]]', [shot["psi"], shot["mismatch"]], 1e-10)
 
