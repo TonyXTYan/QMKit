@@ -926,6 +926,55 @@ for n, angle in [(2, 0.4), (2, 1.5707963167948966), (3, 1.5707), (9, 0.25), (30,
     add("spin.twist.most", p, ((vyy + vzz) / 2 + half) * 4 / n, 1e-11)
     add("spin.twist.tilt", p, mp.atan2(2 * vyz, vyy - vzz) / 2, 1e-11, 1e-14)
     add("spin.twist.wineland", p, least / (mean(x) / j) ** 2, 1e-11, 1e-13)
+# The other pictures on the sphere: each multipole over the power s of what a sharp arrow has of it.
+for n, s in [(1, 0.5), (6, 1.0), (7, -1.0), (7, 0.35), (24, 0.8), (24, -0.6)]:
+    j = mp.mpf(n) / 2
+    for i in (0, 2, n // 2, n) if n > 1 else (0, 1):
+        value = sum(mp.mpf(2 * k + 1) / (n + 1) * clebsch(j, j - i, k) * clebsch(j, j, k) ** -mp.mpf(s) for k in range(n + 1))
+        add("spin.kernel", {"j": n / 2, "at": i, "s": s}, value, 1e-11, 1e-13)
+# Any field and any twist, on spins that all point along x, by the exponential of the whole matrix.
+for n, t, field, twist in [
+    (1, 0.9, [0.3, -1.1, 0.7], [[0.2, 0.1, 0.4], [0.1, -0.5, 0.3], [0.4, 0.3, 0.8]]),
+    (8, 0.35, [0.0, 0.0, 0.0], [[0.0, 0.0, 0.0], [0.0, 0.0, 1.0], [0.0, 1.0, 0.0]]),
+    (9, 0.6, [4.5, 0.0, 0.0], [[0.0, 0.0, 0.0], [0.0, 0.0, 0.0], [0.0, 0.0, 1.0]]),
+    (12, -0.4, [0.5, 1.5, -0.8], [[0.3, -0.2, 0.1], [-0.2, 0.7, 0.25], [0.1, 0.25, -0.6]]),
+]:
+    ops = spin_matrices(n)
+    j = mp.mpf(n) / 2
+    energy = mp.zeros(n + 1)
+    for a in range(3):
+        energy += mp.mpf(field[a]) * ops[a]
+        for b in range(3):
+            energy += mp.mpf(twist[a][b]) * ops[a] * ops[b]
+    state = mp.expm(-1j * mp.mpf(t) * energy) * mp.expm(-1j * (pi / 2) * ops[1]) * mp.matrix([1] + [0] * n)
+    p = {"n": n, "t": t, "field": field, "twist": twist}
+    for at in (0, n // 2, n):
+        add("spin.evolve_re", {**p, "at": at}, mp.re(state[at]), 1e-10, 1e-13)
+        add("spin.evolve_im", {**p, "at": at}, mp.im(state[at]), 1e-10, 1e-13)
+    mean = lambda op: mp.re((state.H * op * state)[0])
+    arrow = mp.matrix([mean(op) for op in ops])
+    spread = mp.matrix(3, 3)
+    for a in range(3):
+        for b in range(3):
+            spread[a, b] = (mean((ops[a] * ops[b] + ops[b] * ops[a]) / 2) - arrow[a] * arrow[b]) * 4 / n
+    add("spin.moments.arrow", {**p, "at": [1]}, arrow[1] / j, 1e-10, 1e-13)
+    for at in ([0, 0], [1, 2]):
+        add("spin.moments.spread", {**p, "at": at}, spread[at[0], at[1]], 1e-10, 1e-12)
+    # The variance along every direction across the arrow, and the least and the most of them by looking for where it stands still.
+    size = mp.norm(arrow)
+    u = arrow / size
+    across = mp.matrix([-u[1], u[0], 0]) / mp.sqrt(u[0] ** 2 + u[1] ** 2)
+    other = mp.matrix([u[1] * across[2] - u[2] * across[1], u[2] * across[0] - u[0] * across[2], u[0] * across[1] - u[1] * across[0]])
+    def along(angle):
+        v = mp.cos(angle) * across + mp.sin(angle) * other
+        return (v.T * spread * v)[0]
+    if n > 1:
+        start = max((k * pi / 60 for k in range(-29, 31)), key=along)
+        tilt = mp.findroot(lambda angle: along(angle + pi / 4) - along(angle - pi / 4), start)
+        for name, value in (("least", along(tilt + pi / 2)), ("most", along(tilt)), ("tilt", tilt), ("wineland", along(tilt + pi / 2) / (size / j) ** 2)):
+            add(f"spin.squeezing.{name}", p, value, 1e-9, 1e-11)
+    add("spin.squeezing.mean", p, size / j, 1e-10)
+    add("spin.squeezing.fisher", p, max(mp.eigsy(spread, eigvals_only=True)), 1e-9)
 
 # --- a condensate: polylogarithms, the cloud summed along the line of sight, and the growth of the core by a Taylor series solver ------------------
 for order in (2, 3):

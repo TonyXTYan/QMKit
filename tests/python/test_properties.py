@@ -1247,6 +1247,71 @@ def test_turning_a_spin(qm, j):
     assert np.sum(k**2) == pytest.approx(n)
 
 
+def test_pictures_of_a_spin_from_husimi_to_p(qm):
+    kernel = qm.spin.kernel
+    for n in (1, 2, 7, 40, 400):
+        q, p = kernel(n / 2, -1), kernel(n / 2, 1)
+        assert np.allclose(q, np.eye(n + 1)[0], atol=1e-14)                                         # the chance to find all of them up
+        want = [(-1) ** i * math.comb(n + 1, i + 1) for i in range(n + 1)]
+        assert np.allclose(p / np.array(want, dtype=float), 1, atol=1e-12)
+        assert np.array_equal(kernel(n / 2), kernel(n / 2, 0))
+    for s in (-0.7, 0.2, 0.9):
+        # Overlaps come from one picture at s and the other at −s: Tr Δ(s)Δ(−s) = 2j + 1.
+        assert kernel(20, s) @ kernel(20, -s) == pytest.approx(41)
+        assert np.sum(kernel(20, s)) == pytest.approx(1, abs=1e-15 * np.abs(kernel(20, s)).max() + 1e-12)
+    for call in (lambda: kernel(1, 1.01), lambda: kernel(1, -2), lambda: kernel(1, math.nan)):
+        with pytest.raises(ValueError):
+            call()
+
+
+ONE, TWO = [[0, 0, 0], [0, 0, 0], [0, 0, 1]], [[0, 0, 0], [0, 0, 1], [0, 1, 0]]
+
+
+def test_evolving_a_spin(qm):
+    s = qm.spin
+    start = s.twisted(30, 0)
+    assert np.allclose(s.evolve(start, 0.3, twist=ONE), s.twisted(30, 0.3), atol=1e-13)
+    assert np.allclose(np.abs(s.evolve(start, math.pi / 2, field=(0, 1, 0))), np.eye(31)[-1], atol=1e-12)          # about y, from x to −z
+    b, x = np.array([0.3, -1.0, 0.4]), np.array([[0.1, 0.02, 0.05], [0.02, -0.03, 0.01], [0.05, 0.01, 0.07]])
+    there = s.evolve(start, 0.7, b, x)
+    assert np.allclose(s.evolve(s.evolve(start, 0.3, b, x), 0.4, b, x), there, atol=1e-12)
+    assert np.allclose(s.evolve(there, -0.7, b, x), start, atol=1e-12)
+    for n, angle in ((2, 0.3), (9, 0.25), (200, 0.03)):
+        want, got = s.twist(n, angle), s.squeezing(s.twisted(n, angle))
+        for key in want:
+            assert got[key] == pytest.approx(want[key], rel=1e-10)
+    # Turning the whole thing changes none of its figures but the tilt.
+    turned = s.evolve(s.twisted(9, 0.25), 1.0, field=(0.3, 0.7, -0.4))
+    a, c = s.squeezing(turned), s.squeezing(s.twisted(9, 0.25))
+    assert all(a[key] == pytest.approx(c[key], rel=1e-10) for key in ("mean", "least", "most", "wineland", "fisher"))
+
+
+def test_the_best_that_each_way_of_squeezing_does(qm):
+    s = qm.spin
+    n = 400
+    start = s.twisted(n, 0)
+    # Two axes: Heisenberg's scaling. Kajtoch and Witkowska, Physical Review A 92, 013623 (2015), put the largest Fisher information at
+    # χt = ln(2πn)/2n with about 0.67 n², and the best squeezing goes as 1/n; the variance stops near ½ (Kitagawa and Ueda).
+    late = math.log(2 * math.pi * n) / (2 * n)
+    f = [s.squeezing(s.evolve(start, late * v, twist=TWO))["fisher"] / n for v in (0.9, 1.0, 1.1)]
+    assert f[1] == max(f) and f[1] == pytest.approx(0.67, rel=0.06)
+    def best(size):
+        at = s.twisted(size, 0)
+        return min((s.squeezing(s.evolve(at, math.log(2 * math.pi * size) / (2 * size) * v, twist=TWO)) for v in np.linspace(0.6, 0.8, 21)), key=lambda q: q["wineland"])
+    small, large = best(100), best(400)
+    assert math.log(small["wineland"] / large["wineland"]) / math.log(4) == pytest.approx(1, abs=0.03)
+    assert large["least"] * n / 4 == pytest.approx(0.5, abs=0.06)
+    # Rings: all spins half up and half down know n²/2 + n of an angle about an axis across z, and have no arrow.
+    ring = s.squeezing(np.eye(41)[20])
+    assert ring["fisher"] == pytest.approx(20 + 1) and ring["wineland"] == math.inf and ring["least"] == 0
+    assert s.squeezing([1, 0, 0, 0, 0, 0, 1])["fisher"] == pytest.approx(6)      # a cat
+    psi = [1, 1j]
+    for call in (lambda: s.evolve(psi, 1, (0, 0)), lambda: s.evolve(psi, 1, twist=[[0, 1, 0], [0, 0, 0], [0, 0, 0]]), lambda: s.evolve(psi, math.inf), lambda: s.evolve(psi, 1e7, (0, 0, 1)),
+                 lambda: s.evolve([1], 1), lambda: s.moments([0, 0]), lambda: s.squeezing([1]), lambda: s.moments(np.ones(1002)), lambda: s.moments([math.nan, 1])):
+        with pytest.raises(ValueError):
+            call()
+
+
 def test_twisting(qm):
     s = qm.spin
     for n in (2, 5, 40):

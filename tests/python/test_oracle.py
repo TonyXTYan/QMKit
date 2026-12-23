@@ -248,7 +248,7 @@ def evaluate(qm, func, p):
         case "spin.rotation":
             return qm.spin.rotation(p["j"], p["angle"])[tuple(p["at"])]
         case "spin.kernel":
-            return qm.spin.kernel(p["j"])[p["at"]]
+            return qm.spin.kernel(p["j"], p.get("s", 0))[p["at"]]
         case "teleport.arrow":
             return qm.teleport.arrows(p["v"], p["quality"])[p["answer"], "xyz".index(p["axis"])]
         case "bragg.share" | "bragg.turn":
@@ -257,6 +257,13 @@ def evaluate(qm, func, p):
             return abs(at[p["m"]]) ** 2 if func == "bragg.share" else float(np.angle(at[p["order"]] / at[-p["order"]]))
         case "condensate.polylog":
             return qm.condensate.polylog(p["order"], p["z"])
+    if func.startswith(("spin.evolve_", "spin.moments.", "spin.squeezing.")):
+        state = qm.spin.evolve(qm.spin.rotation(p["n"] / 2, math.pi / 2)[:, 0], p["t"], p["field"], p["twist"])
+        if func.startswith("spin.evolve_"):
+            return state[p["at"]].real if func.endswith("re") else state[p["at"]].imag
+        if func.startswith("spin.moments."):
+            return qm.spin.moments(state)[func[13:]][tuple(p["at"])]
+        return qm.spin.squeezing(state)[func[15:]]
     if func.startswith("spin.twist."):
         return qm.spin.twist(p["n"], p["angle"])[func[11:]]
     if func.startswith("condensate."):
