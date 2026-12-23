@@ -160,18 +160,6 @@ test("left to the device, the faster of JavaScript and Rust does a slow demo, an
   provide("rust", built ? openRust : without);
 });
 
-test("a grid that this device is too slow for gets coarser by itself, and one that was asked for does not", async () => {
-  const demo = slow({ frame: (grid) => (grid === "coarse" ? 2 : 17) });
-  for (const [grid, ends] of [["auto", "coarse"], ["usual", "usual"]]) {
-    const { ask, first } = told(demo, { params: { backend: "js", grid } });
-    assert.equal((await first).using.grid, "usual");
-    let fresh = 0;
-    let last;
-    for (let i = 0; i < 25; i++) fresh += (last = await ask({ advance: 1 / 60 })).fresh;
-    assert.deepEqual([last.using.grid, fresh], [ends, grid === "auto" ? 1 : 0]);
-  }
-});
-
 for (const [name, at] of [["double-slit", 1.4], ["aharonov-bohm", 1.2], ["tunnelling", 0.7]]) {
   test(`${name}: the graphics card gives JavaScript's picture, and on a finer grid the same physics`, { skip: noCard }, async () => {
     provide("webgpu", card());

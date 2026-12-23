@@ -5212,7 +5212,7 @@ const choice = (label, options, value, more = {}) => ({
 /** Two advanced settings of a wave on a grid: how fine the grid is, and how long the steps in time are. `work` is what twice as fine costs. */
 const onGrid = (work) => ({
   grid: choice("Grid", [["auto", "Automatic"], ["coarse", "Coarse"], ["usual", "Usual"], ["fine", "Fine"], ["finest", "Finest"]], "auto", {
-    advanced: true, note: `Half as many points each way as usual, twice or four times. Each doubling takes ${work} times the work, and the finest needs a graphics card. Automatic is as fine as this device can do in time.`,
+    advanced: true, note: `Half as many points each way as usual, twice or four times. Each doubling takes ${work} times the work, and the finest needs a graphics card. Automatic is the usual one or, with a graphics card, as fine as it can do in time.`,
   }),
   steps: range("Time step, against the usual one", [0.25, 4, 0.25], 1, { advanced: true, text: (v) => `${v}×`, note: "Too long a step shows as false ripples in the wave." }),
 });
@@ -28734,7 +28734,7 @@ function through(work, value, wrong = false) {
 
 const FRAME = 1 / 60; // seconds
 const LONG = { frame: 8, start: 350 }; // milliseconds that a grid finer than usual may take for a frame, and to start
-const SLOW = { frame: 14, start: 25, work: 4 }; // where a usual grid is too much, and where another backend is worth a trial
+const SLOW = { start: 25, frame: 4 }; // and where another backend is worth a trial
 const median = (list) => [...list].sort((a, b) => a - b)[list.length >> 1];
 
 /**
@@ -28857,12 +28857,7 @@ function engine(find, send) {
     if (step) run.step(step);
     if (advance) {
       const own = run.params.backend === "auto" && !fixed;
-      if (own && best === null && run.on.id === "js" && (start > SLOW.start || (taken.length > 9 && median(taken) > SLOW.work))) yield* race();
-      if (run.params.grid === "auto" && !fixed && run.grid === "usual" && taken.length > 19 && median(taken) > SLOW.frame) {
-        run.grid = "coarse";
-        run.reset();
-        fresh = true;
-      }
+      if (own && best === null && run.on.id === "js" && (start > SLOW.start || (taken.length > 9 && median(taken) > SLOW.frame))) yield* race();
       const t = now();
       run.advance(advance);
       yield run.ready;

@@ -98,7 +98,8 @@ setting `backend` picks one, and every demo that uses the library has it, among 
   points each way, as long as a frame takes less than 8 ms and a new start less than 350.
 - Otherwise JavaScript starts. If its start takes more than 25 ms or a frame more than 4, both do the same start and the same few frames once,
   and Rust goes on where it is at least a fifth faster.
-- On a processor that needs more than 14 ms for a frame, `grid: "auto"` becomes the coarse one.
+- On a processor `grid: "auto"` is always the usual one. The coarse one has only three points to a wavelength in the double slit, so a slow device
+  shows fewer frames and not a worse wave.
 
 A backend that is not there leaves the work to JavaScript. `view.using` says what is at work: `{ backend, grid, why }`, with the reason in `why`.
 

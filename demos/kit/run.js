@@ -147,7 +147,7 @@ function through(work, value, wrong = false) {
 
 const FRAME = 1 / 60; // seconds
 const LONG = { frame: 8, start: 350 }; // milliseconds that a grid finer than usual may take for a frame, and to start
-const SLOW = { frame: 14, start: 25, work: 4 }; // where a usual grid is too much, and where another backend is worth a trial
+const SLOW = { start: 25, frame: 4 }; // and where another backend is worth a trial
 const median = (list) => [...list].sort((a, b) => a - b)[list.length >> 1];
 
 /**
@@ -270,12 +270,7 @@ export function engine(find, send) {
     if (step) run.step(step);
     if (advance) {
       const own = run.params.backend === "auto" && !fixed;
-      if (own && best === null && run.on.id === "js" && (start > SLOW.start || (taken.length > 9 && median(taken) > SLOW.work))) yield* race();
-      if (run.params.grid === "auto" && !fixed && run.grid === "usual" && taken.length > 19 && median(taken) > SLOW.frame) {
-        run.grid = "coarse";
-        run.reset();
-        fresh = true;
-      }
+      if (own && best === null && run.on.id === "js" && (start > SLOW.start || (taken.length > 9 && median(taken) > SLOW.frame))) yield* race();
       const t = now();
       run.advance(advance);
       yield run.ready;

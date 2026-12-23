@@ -22,7 +22,7 @@ export const choice = (label, options, value, more = {}) => ({
 /** Two advanced settings of a wave on a grid: how fine the grid is, and how long the steps in time are. `work` is what twice as fine costs. */
 export const onGrid = (work) => ({
   grid: choice("Grid", [["auto", "Automatic"], ["coarse", "Coarse"], ["usual", "Usual"], ["fine", "Fine"], ["finest", "Finest"]], "auto", {
-    advanced: true, note: `Half as many points each way as usual, twice or four times. Each doubling takes ${work} times the work, and the finest needs a graphics card. Automatic is as fine as this device can do in time.`,
+    advanced: true, note: `Half as many points each way as usual, twice or four times. Each doubling takes ${work} times the work, and the finest needs a graphics card. Automatic is the usual one or, with a graphics card, as fine as it can do in time.`,
   }),
   steps: range("Time step, against the usual one", [0.25, 4, 0.25], 1, { advanced: true, text: (v) => `${v}×`, note: "Too long a step shows as false ripples in the wave." }),
 });
