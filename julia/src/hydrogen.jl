@@ -27,25 +27,31 @@ mean_r(h::Hydrogen, n::Integer, l::Integer) = (numbers(n, l); h.a * (3 * n^2 - l
 function radial(h::Hydrogen, n::Integer, l::Integer, r::Real)
     numbers(n, l)
     rho = 2 * r / (n * h.a)
-    # The associated Laguerre polynomial L_{n−l−1}^{2l+1} by its recurrence, and (n−l−1)!/(n+l)! as a product, so nothing overflows.
-    before, now = zero(rho), one(rho)
-    for q in 0:n-l-2
-        before, now = now, ((2q + 2l + 2 - rho) * now - (q + 2l + 1) * before) / (q + 1)
+    # rho^l √((n−l−1)!/(n+l)!) a factor at a time, times the associated Laguerre polynomial L_{n−l−1}^{2l+1} by its recurrence.
+    before, now, power = zero(rho), one(rho), -rho / 2
+    for j in 1:l
+        before, now, power = tame(before, now * rho / sqrt(oftype(rho, n^2 - j^2)), power)
     end
-    ratio = prod(inv ∘ float, n-l:n+l)
-    return sqrt((2 / (n * h.a))^3 * ratio / 2n) * exp(-rho / 2) * rho^l * now
+    for q in 0:n-l-2
+        before, now, power = tame(now, ((2q + 2l + 2 - rho) * now - (q + 2l + 1) * before) / (q + 1), power)
+    end
+    return sqrt((2 / (n * h.a))^3 / 2) / n * now * exp(power)
 end
 
 "The part of `Y_lm` that depends on `u = cos θ`, with its normalisation and the Condon–Shortley sign."
 function polar(::Hydrogen{T}, l::Integer, m::Integer, u::Real) where {T}
     numbers(l + 1, l, m)
     q = abs(m)
-    before, now = zero(T(u)), sqrt(max(1 - T(u)^2, 0))^q / sqrt(4 * T(π)) * prod(j -> -sqrt(1 + 1 / T(2j)), 1:q; init = one(T))
+    s = sqrt(max(1 - T(u)^2, 0))
+    before, now, power = zero(s), one(s), zero(s)
+    for j in 1:q
+        before, now, power = tame(before, -now * s * sqrt(1 + 1 / T(2j)), power)
+    end
     for j in q+1:l
         back = sqrt(T((j - 1)^2 - q^2) / (4 * (j - 1)^2 - 1))
-        before, now = now, sqrt(T(4 * j^2 - 1) / (j^2 - q^2)) * (u * now - back * before)
+        before, now, power = tame(now, sqrt(T(4 * j^2 - 1) / (j^2 - q^2)) * (u * now - back * before), power)
     end
-    return m < 0 && isodd(q) ? -now : now
+    return (m < 0 && isodd(q) ? -now : now) * exp(power) / sqrt(4 * T(π))
 end
 
 "`R_nl Y_lm` for `state = (n, l, m)` at a point."

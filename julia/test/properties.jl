@@ -244,6 +244,11 @@ end
 
 @testset "hydrogen" begin
     h = qm.hydrogen()
+    # High states, where the factorials alone are 0: the values are Wolfram's, from exact input.
+    far(T, l) = qm.radial(qm.hydrogen(Z = T(1)), 100, l, T(10000))
+    @test all(near(far(T, l) / value, 1, 200 * max(eps(T), eps())) for T in (Float32, Float64, BigFloat), (l, value) in
+              ((0, -7.717727014223306e-7), (50, -6.372316331701358e-7), (99, 2.3747727337966815e-6)))
+    @test qm.polar(h, 1000, 500, 0.99) ≈ qm.polar(qm.hydrogen(Z = big(1.0)), 1000, 500, 0.99) != 0
     @test qm.energy(h, 1) == -0.5 && h.a == 1 && qm.r_matrix(h, 8, 3, 8, 3) ≈ qm.mean_r(h, 8, 3)
     up, down = qm.position_matrix(h, (2, 1, 1), (1, 0, 0)), qm.position_matrix(h, (1, 0, 0), (2, 1, 1))
     @test all(up .≈ conj.(down)) && abs(up[1]) ≈ abs(up[2]) > 0 && qm.position_matrix(h, (3, 2, 0), (1, 0, 0)) == (0, 0, 0)

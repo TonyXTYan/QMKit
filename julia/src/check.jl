@@ -30,6 +30,16 @@ end
 "The numbers as floats of one type: the widest among them, with the whole-number defaults giving way."
 floats(values...) = float.(promote(values...))
 
+"""
+Two neighbours of a recurrence that stand for `before * e^power` and `now * e^power`, with their size moved into the power when it strays far
+from 1. A state can be of ordinary size where its Gaussian or its factorials alone are 0 or infinite.
+"""
+function tame(before, now, power)
+    size = max(abs(before), abs(now))
+    (iszero(size) || 0.001 < size < 1000) && return before, now, power
+    return before / size, now / size, power + log(size)
+end
+
 "The root of a function that rises through zero between `lo` and `hi`, to the last bit."
 function bisect(f, lo, hi)
     for _ in 1:200

@@ -1,7 +1,7 @@
 "Square wells and the oscillator, in closed form."
 module Wells
 
-import ..QMKit: Model, bisect, bound_states, energy, floats, invalid, k, mean_x, n_min, psi, sigma_p, sigma_x, x_matrix, @nonnegative, @positive
+import ..QMKit: Model, bisect, bound_states, energy, floats, invalid, k, mean_x, n_min, psi, sigma_p, sigma_x, tame, x_matrix, @nonnegative, @positive
 
 struct Infinite{T} <: Model
     L::T
@@ -108,11 +108,9 @@ energy(w::Harmonic, n::Integer) = (@nonnegative n; w.hbar * w.omega * (2n + 1) /
 function psi(w::Harmonic{T}, n::Integer, x::Real) where {T}
     @nonnegative n
     xi = x / w.x0
-    now, before, power = one(xi), zero(xi), -xi^2 / 2      # the state is now * e^power: far out the Gaussian alone would vanish
+    before, now, power = zero(xi), one(xi), -xi^2 / 2
     for j in 1:n
-        before, now = now, sqrt(T(2) / j) * xi * now - (j > 1 ? sqrt(T(j - 1) / j) * before : before)
-        size = abs(now)
-        size > 1000 && ((before, now, power) = (before / size, now / size, power + log(size)))
+        before, now, power = tame(now, sqrt(T(2) / j) * xi * now - (j > 1 ? sqrt(T(j - 1) / j) * before : before), power)
     end
     return now * exp(power) / sqrt(sqrt(T(π)) * w.x0)
 end
