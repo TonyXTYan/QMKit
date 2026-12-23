@@ -7,8 +7,10 @@ solves the equation of motion and is not an animation of it. Use the module with
 ```js
 import { berryIndex, minimumGap, simulate } from "./js/rice-mele.js";
 const f = simulate({ delta: 0.55, Delta: 1, bias: 0, duration: 16 });
-console.log(f.q, f.excitation);                                    // 0.9945 carried, 0.0058 left in the upper band
-console.log(berryIndex({ bias: 1.6 }), minimumGap({ bias: 1.6 }));  // 0 to rounding, and 0.9
+f.q;                             // 0.9945, carried past each cell boundary
+f.excitation;                    // 0.0058, left in the upper band
+berryIndex({ bias: 1.6 });       // 0.0000
+minimumGap({ bias: 1.6 });       // 0.9000
 ```
 
 ## Playing
