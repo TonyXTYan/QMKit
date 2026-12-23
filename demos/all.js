@@ -36,6 +36,7 @@ import { aharonovBohm, doubleSlit } from "./slits.js";
 import squeezing from "./squeezing.js";
 import starlight from "./starlight.js";
 import sternGerlach from "./stern-gerlach.js";
+import stirapCourier from "./stirap-courier.js";
 import superposedBragg from "./superposed-bragg.js";
 import teleportation from "./teleportation.js";
 import tunnelling from "./tunnelling.js";
@@ -46,7 +47,7 @@ export const demos = [
   bloch, jaynesCummings, zeno, bell, eraser, ghost, hongOuMandel, referenceFrames,
   grover, shor, ionGate,
   hanburyBrownTwiss, condensate, sternGerlach, squeezing, teleportation,
-  sandbox, eigenstates, fourierFlight, bowling, golf, galton, sculptor, catchElectron, interferometer, noughts, starlight, periodic,
+  sandbox, eigenstates, fourierFlight, bowling, golf, galton, sculptor, catchElectron, interferometer, stirapCourier, noughts, starlight, periodic,
   densityMatrix, numberStates,
   bragg, superposedBragg,
 ];

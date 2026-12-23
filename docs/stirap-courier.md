@@ -1,0 +1,58 @@
+# Quantum Courier: a game of STIRAP
+
+[Quantum Courier](https://tonyxtyan.github.io/QMKit/demo/stirap-courier/) is a demo, and `js/stirap.js` the module under it. The game solves the
+equation below and is not an animation of it.
+`stirap.evolve()` integrates an ideal closed three-level Lambda system with real
+Gaussian pump and Stokes couplings. Use it without the UI:
+
+```js
+import { stirap } from "./js/stirap.js";
+const r = stirap.evolve({duration:90, amplitude:1, delay:.2, width:.12});
+console.log(r.fidelity, r.maximumIntermediate, r.normError);
+```
+
+Positive `delay` puts Stokes before pump; `width` and `delay` are fractions
+of the simulation duration. The basis is `|1>,|e>,|3>`, time is τ, all
+frequencies are angular per τ, ħ=1. The Hamiltonian in frequency units is
+
+```
+[0     P/2    0  ]
+[P/2   Δ      S/2]
+[0     S/2    δ  ]
+```
+
+The real dark eigenvector `(S,0,-P)/hypot(S,P)` applies on two-photon
+resonance δ=0. The numerical state is not assumed dark: RK4 integrates the
+complex amplitudes directly, without forced renormalization. The API returns
+the sampled states (real and imaginary amplitudes and populations), final
+target fidelity, maximum intermediate population over every integration
+step, integrated intermediate population, and max norm drift. The peak is
+an estimate at finite time steps, not an analytic upper bound. The default
+steps conservatively scale with duration, coupling and detuning; refine
+`steps` and compare for research. Gaussian tails are truncated at the
+finite interval, and the initial state is exactly |1>. No decay, spatial
+movement, pulse noise, or laboratory hardware is modelled.
+
+## Playing
+Launch a contract, adjust the duration, coupling strength, order and overlap
+of pulses, then press Dispatch courier. Each of the three contracts has
+simultaneous target fidelity, peak relay population, time and peak coupling
+limits. Cleared contracts and best scores remain while the player changes
+settings. Inspection/seek cannot award credit. Adjusting settings aborts
+the current attempted delivery; dispatch starts another. The three
+contracts include an off-resonance relay. The score rewards successful shorter
+transfers, not an experimental probability.
+
+## Verification and scope
+`node --test tests/js/stirap.test.mjs` checks dark-state algebra, zero field,
+argument validation, DOP853 reference values, step convergence, actual
+success/failure and replay through the registered demo.
+The independent script `python tests/reference/stirap.py` uses SciPy's adaptive
+complex integrator, not the JS code. Example: Stokes-first at 90 τ gives
+99.9997939% final fidelity and about 2.64016% peak intermediate population;
+with the same pulses reversed, 38.6732271% reaches the target and about
+99.9491074% populates the intermediate state at some point. Neither is a
+measurement of a real atom.
+
+The module is in JavaScript only and stands beside the library: Python,
+Rust, WebAssembly, Julia and Wolfram do not have it.

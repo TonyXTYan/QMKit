@@ -4,7 +4,7 @@
 
 ## The module
 
-```javascript
+```js
 import {Grid2D} from "./js/qmkit.js";
 import {freeFlight} from "./js/free-flight.js";
 const grid = Grid2D.periodic({n:128, length:32});
