@@ -77,6 +77,10 @@ async function play(device) {
 }
 
 // --- what there is ------------------------------------------------------------------------------------------------------------
+/** The largest square grid within a device's limits: a line has to fit in workgroup memory, the grid in a buffer, and a side is a power of 2. */
+export const largest = ({ maxComputeWorkgroupStorageSize: line, maxStorageBufferBindingSize: whole, maxBufferSize }) =>
+  2 ** Math.floor(Math.log2(Math.min(line / 8, Math.sqrt(Math.min(whole, maxBufferSize) / 16))));
+
 /** The device, or null, and what the page says of it. */
 async function look(gpu) {
   let device = null;
@@ -97,11 +101,9 @@ async function look(gpu) {
   const { vendor, architecture, description, isFallbackAdapter } = device.adapterInfo ?? {};
   const name = [...new Set([description || vendor, architecture])].filter(Boolean).join(", ") || "does not say its name";
   const soft = Boolean(isFallbackAdapter) || /swiftshader|llvmpipe|basic render/i.test(name);
-  const { maxComputeWorkgroupStorageSize: line, maxStorageBufferBindingSize: whole, maxBufferSize } = device.limits;
-  const side = Math.min(line / 8, 2 ** Math.floor(Math.log2(Math.sqrt(Math.min(whole, maxBufferSize) / 16))));
   say("webgpu", "yes");
   say("card", soft ? `${name}: a stand-in in software` : name);
-  say("most", square(side));
+  say("most", square(largest(device.limits)));
   say("uses", "on the graphics card, where a page asks for it");
   device.lost.then((l) => {
     say("webgpu", `stopped: ${l.message || l.reason}. Reload the page to go on`);

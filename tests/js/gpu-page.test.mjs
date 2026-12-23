@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { $, parse } from "./page.mjs";
-import { begin, ms, small } from "../../demos/gpu/page.js";
+import { begin, largest, ms, small } from "../../demos/gpu/page.js";
 
 let gpu = null;
 try {
@@ -45,6 +45,14 @@ async function checked(options) {
 test("numbers read as people write them", () => {
   assert.deepEqual([123.4, 12.34, 1.234, 0.0123, 0.00987].map(ms), ["123 ms", "12.3 ms", "1.23 ms", "0.012 ms", "0.0099 ms"]);
   assert.deepEqual([0, 9.2e-6, -3e-7, 9.99e-6, 0.5, 12].map(small), ["0", "9.2 × 10⁻⁶", "−3.0 × 10⁻⁷", "1.0 × 10⁻⁵", "5.0 × 10⁻¹", "1.2 × 10¹"]);
+});
+
+test("the largest grid is one the stepper takes", () => {
+  const limits = (line, buffer, binding = buffer) => ({ maxComputeWorkgroupStorageSize: line, maxStorageBufferBindingSize: binding, maxBufferSize: buffer });
+  assert.equal(largest(limits(16384, 2 ** 30)), 2048);
+  assert.equal(largest(limits(49152, 2 ** 30)), 4096); // 6144 points would fit in a line
+  assert.equal(largest(limits(65536, 2 ** 28)), 4096);
+  assert.equal(largest(limits(65536, 2 ** 30, 2 ** 27)), 2048);
 });
 
 for (const [what, given] of [["no WebGPU", undefined], ["WebGPU and no graphics card", { requestAdapter: async () => null }], ["WebGPU that fails", { requestAdapter: async () => { throw new Error("out of order"); } }]]) {
