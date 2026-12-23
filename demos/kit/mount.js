@@ -38,7 +38,7 @@ class Shown {
   constructor(view, element, name, { units = null, hands = true, notices = true, yaw = null, pitch = null, above = false }) {
     const picture = view.demo.pictures[name];
     if (!picture) throw new RangeError(`demo ${view.demo.name}: its pictures are ${Object.keys(view.demo.pictures).join(", ")}, not "${name}"`);
-    Object.assign(this, { view, picture, units, dirty: true, keep: {}, room: 0, head: 0 });
+    Object.assign(this, { view, picture, units, hands, dirty: true, keep: {}, room: 0, head: 0 });
     this.style = make("style", "", element, STYLE);
     this.box = make("div", "qmkit-picture", element);
     this.canvas = make("canvas", "", this.box);
@@ -147,6 +147,10 @@ class Shown {
     on("pointercancel", end("cancel"));
     on("pointerleave", () => !this.busy && tell("leave", null));
     on("blur", () => tell("leave", null));
+    // A finger that has taken hold of something must not scroll the page too. pointerdown comes first, so that is known by now.
+    if (hand.scroll === "free") {
+      for (const type of ["touchstart", "touchmove"]) canvas.addEventListener(type, (e) => this.busy && e.cancelable && e.preventDefault(), { signal: this.#gone.signal, passive: false });
+    }
     let pressed = null;
     on("keydown", (e) => {
       if (e.altKey || e.ctrlKey || e.metaKey) return;
@@ -187,7 +191,7 @@ class Shown {
     const { w, h } = this.#points();
     if (!w || !h) return; // nothing to see yet, so it stays due
     this.dirty = false;
-    const state = { ...view.shown, w, h, theme: view.theme, keep: this.keep, still: false, room: this.room, head: this.head, ratio: canvas.width / w };
+    const state = { ...view.shown, w, h, theme: view.theme, keep: this.keep, still: false, hands: this.hands, room: this.room, head: this.head, ratio: canvas.width / w };
     if (table) {
       state.home = picture.home(w / h, state);
       state.angle = table.angles(state.home);

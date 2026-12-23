@@ -118,7 +118,7 @@ class Element {
   removeEventListener(type, f) { this.listeners[type]?.delete(f); }
   /** Tells this element's listeners and then its parents', as a browser does. */
   fire(type, more = {}) {
-    const event = { type, target: this, preventDefault() { this.stopped = true; }, ...more };
+    const event = { type, target: this, preventDefault() { this.stopped = this.defaultPrevented = true; }, ...more };
     for (let e = this; e; e = e.parent) for (const f of e.listeners[type] ?? []) f(event);
     return event;
   }
