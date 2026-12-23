@@ -1,40 +1,70 @@
 # QMKit
-Shared quantum mechanics core library.
 
-The design is in [`docs/design.md`](docs/design.md) and the API every track implements is in [`spec/api.md`](spec/api.md).
-Units, the 1D grid, the 1D teaching toolkit, 2D wavepacket evolution with a vector potential, phase space, hydrogen, a
-driven qubit, a Bell test, a quantum eraser, ghost imaging, paths, two-photon interference, quantum reference frames, a lattice
-under a force, Grover's search, Shor's algorithm, a trapped-ion gate, the quantum Zeno effect, atoms that bunch, large spins, a condensate and teleportation are built twice, so the two tracks can be compared:
+Quantum mechanics for teaching and simulation: grids and transforms, wavepacket evolution in one and two dimensions, the textbook
+systems in closed form, and a gallery of demos that solve it all live in the browser.
 
-| Path | What |
+**[See the demos](https://tonyxtyan.github.io/QMKit/demo/)**: twenty-nine of them, from tunnelling and the hydrogen atom to Bell tests,
+Shor's algorithm and quantum mini golf.
+
+**Status: version 0.1.0, early.** What is here is tested, but names may still change. Nothing is on PyPI, npm or crates.io yet. MIT licence.
+
+## What it covers
+
+| Area | Modules |
 |---|---|
-| `spec/` | the API and conventions, shared by every implementation |
-| `oracle/` | high-precision reference values (`generate.py`, mpmath) in `oracle.csv` |
-| `python/qmkit/` | Python track, NumPy |
-| `js/qmkit.js` | JavaScript track, one dependency-free ES module |
-| `rust/qmkit-core/` | Rust track core |
-| `rust/qmkit-wasm/` | the core compiled to WebAssembly, with its loader `js/qmkit_wasm.js` |
-| `rust/qmkit-py/` | the core as the Python module `qmkit_rs`, built with maturin |
-| `demos/` | a gallery that runs on `js/qmkit.js`: tunnelling, a double slit, Aharonov–Bohm, a quantum carpet, a cat state, hydrogen, the Bloch sphere, a Bell test, a quantum eraser, ghost imaging, the path integral, Hong–Ou–Mandel, quantum reference frames, Bloch oscillations, the quantum Zeno effect, Grover's search, Shor's algorithm, a trapped-ion gate, Hanbury Brown–Twiss, Bose–Einstein condensation, Stern–Gerlach, spin squeezing and teleportation; and six to play with: a wavefunction sandbox, bowling, mini golf, a Galton board, an orbital sculptor and catch the electron |
-| `demos/kit/` | what runs and draws them, on the site or in another project |
-| `dist/` | the same as plain scripts for other projects: `qmkit-demos.js` and `qmkit.js`, written by `tools/bundle.mjs` |
-| `examples/texcast/` | three demos on TeXCast slides |
-| `tests/` | one Python suite and one JS suite, each run against both of its implementations |
+| Foundations | `units`, `Grid`, `Grid2D`, `fourier` |
+| One dimension | `wells`, `scatter`, `packets`, `superpose`, `solve1d`, `evolve1d`, `lattice` |
+| Two dimensions | `evolve2d`, with absorbing edges and a vector potential |
+| Atoms and spins | `hydrogen`, `qubit`, `spin`, `hbt`, `condensate` |
+| Foundations of quantum theory | `phase_space`, `bell`, `eraser`, `ghost`, `paths`, `hom`, `frames`, `zeno` |
+| Quantum information | `grover`, `shor`, `ions`, `teleport` |
+
+Everything is built twice, so that the two can be compared: a Python track (NumPy, with a JavaScript module beside it) and a Rust track
+(WebAssembly for the browser, `qmkit_rs` for Python). One [API](spec/api.md) describes them all, and every one has to reproduce the same
+high-precision reference values. [`docs/design.md`](docs/design.md) says why, and what is planned.
+
+## Use it
+
+**Python** (3.10 or later, needs NumPy):
+
+```sh
+pip install "qmkit @ git+https://github.com/TonyXTYan/QMKit#subdirectory=python"
+```
+
+```python
+import qmkit as qm
+
+qm.wells.infinite(L=1).energy(1)              # 4.9348, in units where ħ = m = 1
+qm.scatter.barrier(V0=6, a=0.5).T(4.5)        # 0.4393
+
+# the same barrier, met by a wavepacket
+grid = qm.Grid.periodic(512, 80)
+packet = qm.packets.free_gaussian(sigma0=1, x0=-15, k0=3)
+step = qm.evolve1d.split_step(grid, V=6 * grid.coverage(0, 0.5), dt=0.005)
+psi = step.step(packet.psi(grid.x), 2000)
+grid.integrate(abs(psi) ** 2 * (grid.x > 0.5))   # 0.4409 gets through
+```
+
+**JavaScript:** [`js/qmkit.js`](js/qmkit.js) is one ES module with no dependencies. Copy it, or use the plain script `dist/qmkit.js`, which
+sets `window.QMKit`.
+
+```js
+import * as qm from "./qmkit.js";
+
+qm.wells.infinite({ L: 1 }).energy(1);            // 4.9348
+qm.scatter.barrier({ V0: 6, a: 0.5 }).T(4.5);     // 0.4393
+```
+
+**Rust:** the crate `qmkit-core` in [`rust/`](rust), which needs only `rustfft`.
 
 ## Demos
 
-The site is a grid with a moving thumbnail for every demo, and a page of its own for each, such as `hydrogen/`. The grid has a part for
-each `kind` of demo: educational, games and sandboxes, and utilities. To build it and look at it:
+The site is a grid with a moving thumbnail for every demo, and a page of its own for each. The grid has a part for each `kind`: educational,
+games and sandboxes, and utilities. To build it and look at it (Node 18 or later):
 
+```sh
+tools/build_site.sh /tmp/site && python3 -m http.server -d /tmp/site
 ```
-tools/build_gallery.sh /tmp/site/demo /tmp/site/demos && python3 -m http.server -d /tmp/site
-```
-
-The first folder is the site, which any static host can serve. The second, which can be left out, holds one page that sends the old
-addresses, where the demos were tabs (`#hydrogen`), on to the new ones. All pages are written from `demos/all.js` by `tools/pages.mjs`, so a
-new demo needs no other change. The grid runs no simulation: its thumbnails in `demos/thumbs/` are recorded ahead by
-`tools/thumbs.mjs`, load as they are scrolled to, and stand still for readers who ask for less motion. A demo runs only while it is on
-screen, and keeps its settings while another is looked at. The pages load one font from Google Fonts and work without it.
 
 The site is only the first user of the demos. Each one can also run in any page, as SVG without a page, or on a
 [TeXCast](https://github.com/TonyXTYan/TeXCast) slide, with its settings in the slide's `.tex`:
@@ -47,18 +77,47 @@ still("bell", { time: 5000, width: 480, height: 280 });                // SVG te
 \Component[script=qmkit-demos.js,width=88,height=56,params={time=30},at={2}{time=5000}]{qmkit-bell}
 ```
 
-[`docs/demos.md`](docs/demos.md) is the guide, also to writing a new one, and `examples/texcast/` is a deck that works.
+[`docs/demos.md`](docs/demos.md) is the guide, also to writing a new one, and [`examples/texcast/`](examples/texcast) is a deck that works.
 
-A demo is one file in `demos/`, its simulation there or in `demos/sim.js` with no drawing in it, and `demos/kit/` is what they
-share. The surfaces and hydrogen's cloud use WebGL 2 where there is one and a flat 2D canvas where there is not. The rest are 2D.
+Each demo's page says what is computed, what is only drawn, and where the model stops. The surfaces and clouds use WebGL 2 where there is
+one and a flat picture where there is not. The pages load one font from Google Fonts and work without it.
+
+## What is where
+
+| Path | What |
+|---|---|
+| `spec/` | the API and conventions, shared by every implementation |
+| `oracle/` | high-precision reference values (`generate.py`, mpmath) in `oracle.csv` |
+| `python/qmkit/` | Python track, NumPy |
+| `js/qmkit.js` | JavaScript track, one dependency-free ES module |
+| `rust/qmkit-core/` | Rust track core |
+| `rust/qmkit-wasm/` | the core compiled to WebAssembly, with its loader `js/qmkit_wasm.js` |
+| `rust/qmkit-py/` | the core as the Python module `qmkit_rs`, built with maturin |
+| `demos/` | one file for each demo, the simulations several share (`sim.js`, `table.js`, `pins.js`), and recorded thumbnails |
+| `demos/kit/` | what runs and draws them, on the site or in another project |
+| `dist/` | the library and the demos as plain scripts for other projects, written by `tools/bundle.mjs` |
+| `examples/texcast/` | three demos on TeXCast slides |
+| `tests/` | one Python suite and one JavaScript suite, each run against both of its implementations, and the demos' tests |
+| `tools/` | the builds, and `check_all.sh` |
 
 ## Checks
 
-```
+```sh
+pip install numpy pytest hypothesis maturin
 tools/check_all.sh
 ```
 
-runs formatting, lints, the Rust tests, the wasm and `qmkit_rs` builds, both suites, the demos' physics, what every demo
-promises to a project that uses it (`tests/js/kit.test.mjs`), and the site's pages. `QMKIT_STRICT=1` (set by the
-script) makes a suite fail rather than skip when one of its implementations can't be loaded. There is no CI while the
-repository is private, so run this before pushing.
+It also needs [rustup](https://rustup.rs), which fetches the pinned toolchain by itself, and Node 18 or later. It runs formatting, lints,
+the Rust tests, the WebAssembly and `qmkit_rs` builds, both suites, the demos' physics, what every demo promises to a project that uses it,
+and the site's pages. `--oracle` also works the reference values out again (needs `mpmath`, a few minutes). There is no CI yet, so run it
+before pushing.
+
+## Licence
+
+The code, tests, tools, text and thumbnails are under the MIT licence ([`LICENSE`](LICENSE)). Nothing from elsewhere is copied in. What a
+build fetches has its own licence: `rustfft` and PyO3 (MIT or Apache-2.0) for the Rust track, NumPy (BSD) for Python.
+
+## Credits
+
+QMKit was written with [Claude Code](https://claude.com/claude-code), Anthropic's coding agent, directed by Tony Yan: the library, the
+demos, the tests and the documents.

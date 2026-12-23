@@ -1,7 +1,6 @@
 # Conventions
 
-These follow the interactive course's decided notation (position `x`, infinite well of width `L` on `0 < x < L`)
-and the workshop sheets, which agree with Griffiths. Geometry is always explicit in the API, so a textbook that
+Position is `x`, and the infinite well has width `L` on `0 < x < L`, as in Griffiths. Geometry is always explicit in the API, so a textbook that
 puts the well on `−L/2 < x < L/2` maps to a shifted `x`, not to different functions.
 
 ## 1. Units

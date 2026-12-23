@@ -1,4 +1,5 @@
 // QMKit's demos as one plain script: window.QMKitDemos, and TeXCast components on a TeXCast deck.
+// Copyright (c) 2026 Tony Yan. MIT licence: https://github.com/TonyXTYan/QMKit/blob/main/LICENSE
 // Made by tools/bundle.mjs from demos/bundle.js. Change that, not this.
 (function () {
 const BUNDLE = function QMKitBundle() {
@@ -6,9 +7,12 @@ const BUNDLE = QMKitBundle;
 "use strict";
 // js/qmkit.js
 const m_js_qmkit_js = (() => {
+// Copyright (c) 2026 Tony Yan. MIT licence: https://github.com/TonyXTYan/QMKit/blob/main/LICENSE
+//
 // QMKit, Python track's browser half: the 1D teaching toolkit, 2D evolution and the demo gallery's
 // physics (phase space, hydrogen, a driven qubit, a Bell test, a quantum eraser, ghost imaging, paths, two-photon interference,
-// quantum reference frames, a tilted lattice, Grover's search, Shor's algorithm, a trapped-ion gate, the quantum Zeno effect) as one zero-dependency ES module.
+// quantum reference frames, a tilted lattice, Grover's search, Shor's algorithm, a trapped-ion gate, the quantum Zeno effect, bunched atoms,
+// large spins, a condensate and teleportation) as one zero-dependency ES module.
 //
 // The API is specified in spec/api.md and the conventions in spec/conventions.md. Names are the Python names in
 // camelCase; module functions and constructors take one options object, methods take positional arguments.
