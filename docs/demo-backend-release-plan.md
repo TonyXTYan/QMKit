@@ -5,7 +5,7 @@
 **Status, 24 December 2026, on merging.** This is a proposal and nothing in it is scheduled. It describes `7c5070f`, and these parts have moved on since:
 
 - Pull request #42 is merged: [docs/embed.md](embed.md) is the guide, and a test keeps the names of demos and settings that are public.
-- The cat state and spin squeezing now also use models of their own, `demos/phase-space.js` and `demos/decay.js`, and so does a demo added since, qubit decoherence. By the measure of the map below all three are "Mixed".
+- The cat state and spin squeezing now also use models of their own, `demos/phase-space.js` and `demos/decay.js`, and so do two demos added since, qubit decoherence and Jaynes–Cummings. By the measure of the map below all four are "Mixed".
 - The library has gained `matrix`, `density`, `lindblad`, `fock` and `cavity` ([small systems](small-systems.md)). They are in every implementation, and the benchmark does not cover them.
 - [`pages.yml`](../.github/workflows/pages.yml) already publishes the site when the preview does not build. The site still does not wait for the tests.
 
