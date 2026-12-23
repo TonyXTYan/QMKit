@@ -147,6 +147,8 @@ for a hand should do something by itself until there is one, for its thumbnail, 
 last pulse, and its picture in space and time. `demos/interferometer.js` is the puzzle made of it.
 `demos/atoms.js` works out the levels and clouds of whole atoms, one electron after the other, and `demos/elements.js` has what is measured of
 them. `demos/periodic.js` is the game made of both.
+`demos/spectra.js` has the lines of nine elements from NIST, and says which of them a star of any temperature shows and how strongly.
+`demos/starlight.js` is the game made of it.
 
 **The simulation** is any object with `t`, `advance(by)` and `frame()`. `frame()` returns plain data, which is all that pictures and
 `tell` ever see. It may also have

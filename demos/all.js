@@ -28,6 +28,7 @@ import sculptor from "./sculptor.js";
 import shor from "./shor.js";
 import { aharonovBohm, doubleSlit } from "./slits.js";
 import squeezing from "./squeezing.js";
+import starlight from "./starlight.js";
 import sternGerlach from "./stern-gerlach.js";
 import superposedBragg from "./superposed-bragg.js";
 import teleportation from "./teleportation.js";
@@ -39,7 +40,7 @@ export const demos = [
   bloch, zeno, bell, eraser, ghost, hongOuMandel, referenceFrames,
   grover, shor, ionGate,
   hanburyBrownTwiss, condensate, sternGerlach, squeezing, teleportation,
-  sandbox, bowling, golf, galton, sculptor, catchElectron, interferometer, noughts, periodic,
+  sandbox, bowling, golf, galton, sculptor, catchElectron, interferometer, noughts, starlight, periodic,
   bragg, superposedBragg,
 ];
 export const find = (name) => demos.find((demo) => demo.name === name);
