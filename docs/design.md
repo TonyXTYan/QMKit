@@ -49,6 +49,7 @@ QMKit/
     qmkit-core/           the physics
     qmkit-wasm/           browser binding, same JS API as js/qmkit.js
     qmkit-py/             PyO3 binding, module `qmkit_rs`
+  wolfram/                the same API as a Wolfram Language paclet, held to the same oracle
   demos/                  the demo gallery, on js/qmkit.js
   dist/                   the library and the demos as plain scripts
   examples/texcast/       demos on TeXCast slides

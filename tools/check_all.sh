@@ -3,7 +3,8 @@
 #     tools/check_all.sh            all checks, both tracks
 #     tools/check_all.sh --oracle   also regenerate oracle/oracle.csv and fail if it changed
 # Run from anywhere. Needs the pinned Rust toolchain (rust/rust-toolchain.toml, with the wasm32 target), Python 3.10 or later with
-# NumPy, pytest, Hypothesis and maturin (mpmath for --oracle), and Node 18 or later with npm. The Rust track's Python module is
+# NumPy, pytest, Hypothesis and maturin (mpmath for --oracle), and Node 18 or later with npm. A wolframscript with a licence is
+# optional: without it the Wolfram paclet is skipped, and the last line says so. The Rust track's Python module is
 # built into a throwaway virtual environment under rust/target/, so nothing is installed into your own Python.
 set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -37,6 +38,10 @@ wheels="$(mktemp -d "$root/rust/target/wheels/XXXXXX")"   # a folder of its own:
 cd "$root"
 step "Python suite: qmkit and qmkit_rs"; QMKIT_STRICT=1 "$venv/bin/python" -m pytest -q tests/python
 step "JS suite: qmkit.js and wasm";     QMKIT_STRICT=1 node tests/js/test.mjs
+skipped=""
+step "Wolfram paclet"
+if [[ "$(wolframscript -code 1+1 2> /dev/null)" == 2 ]]; then wolframscript -file wolfram/Tests/run.wls
+else skipped+=" Wolfram"; echo "skipped: there is no wolframscript with a licence on this machine"; fi
 step "Bundles";                         node tools/bundle.mjs --check
 step "Demo physics";                    node tests/js/demos.test.mjs
 step "Demo physics, the later five";    node tests/js/more-demos.test.mjs
@@ -52,4 +57,4 @@ step "Documentation: examples";         for track in qmkit qmkit_rs; do MPLBACKE
                                         node tests/docs/examples.mjs
                                         node tests/docs/examples.mjs rust/target/wasm32-unknown-unknown/release/qmkit_wasm.wasm
 
-printf '\nall checks passed\n'
+printf '\nall checks passed%s\n' "${skipped:+, but these were skipped:$skipped}"
