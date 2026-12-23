@@ -45,7 +45,7 @@ export function digitOrder(n) {
 }
 
 /** Complex phases as the shaders take them, each as its coarse part, a whole number of 4096ths of `unit`, and the rest. */
-function twoParts(n, at, unit = 1) {
+export function twoParts(n, at, unit = 1) {
   const out = new Float32Array(4 * n);
   for (let q = 0; q < n; q++) {
     const z = at(q);
@@ -56,7 +56,7 @@ function twoParts(n, at, unit = 1) {
   }
   return out;
 }
-const times = (f, g) => (g ? (q) => [f.c[q] * g.c[q] - f.s[q] * g.s[q], f.c[q] * g.s[q] + f.s[q] * g.c[q]] : (q) => [f.c[q], f.s[q]]);
+export const times = (f, g) => (g ? (q) => [f.c[q] * g.c[q] - f.s[q] * g.s[q], f.c[q] * g.s[q] + f.s[q] * g.c[q]] : (q) => [f.c[q], f.s[q]]);
 
 const MUL = /* wgsl */ `
 fn mul(a: vec2f, w: vec4f) -> vec2f {

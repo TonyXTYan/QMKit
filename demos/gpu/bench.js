@@ -1,24 +1,24 @@
-// What the timing page measures: one step of a 2D wave on js/qmkit.js and on the GPU, and whole runs of two demos on both.
-// No DOM here, so it also runs in Node.
+// What the benchmark page measures, for each backend in backends.js: a step in a long run, a picture as a demo makes them, and how far
+// the wave is from the right one. No DOM here, so it also runs in Node.
 
 import * as qm from "../../js/qmkit.js";
 import { DoubleSlit, SLITS } from "../sim.js";
-import { splitStep } from "../../js/qmkit-webgpu.js";
+import { apart as between } from "./kernels.js";
 
 export const PER_FRAME = 2; // steps between two pictures: the double slit demo makes about 100 a second
 const now = () => performance.now();
-const middle = (a) => a.toSorted((p, q) => p - q)[a.length >> 1];
+export const middle = (a) => a.toSorted((p, q) => p - q)[a.length >> 1];
 /** Lets the page draw. */
 export const breathe = () => new Promise((r) => setTimeout(r, 0));
 
 /** A packet moving in a bowl with a bump in it, on n × n points. */
-function scene(n) {
+export function scene(n) {
   const grid = qm.Grid2D.periodic({ n, length: 40 });
   const V = new Float64Array(grid.size);
   for (let i = 0, q = 0; i < n; i++) for (let j = 0; j < n; j++, q++) V[q] = 0.05 * (grid.x[i] ** 2 + grid.y[j] ** 2) + 4 * Math.exp(-((grid.x[i] - 3) ** 2) - grid.y[j] ** 2);
   const at = (x0, k0, x) => qm.packets.freeGaussian({ sigma0: 1.5, x0, k0 }).psi(x);
   const psi = grid.normalize(grid.product(at(-6, 2, grid.x), at(1, 1, grid.y)));
-  return { grid, V, dt: 0.001, psi };
+  return { options: { grid, V, dt: 0.001 }, psi };
 }
 
 /** Milliseconds a step takes: the middle of three goes, each long enough (`go` ms) for a browser's coarse clock. */
@@ -38,41 +38,89 @@ async function perStep(run, go) {
 }
 
 /**
- * Times an n × n grid. Milliseconds: a step in JavaScript, a step on the GPU, and a frame of PER_FRAME steps with ψ read back. Without a
- * `device` the last two are null.
+ * Times one backend on an n × n grid, in milliseconds: `step`, one of many in a row; `picture`, PER_FRAME steps and the wave back in the
+ * page; and `onCard`, the same with the picture drawn on the graphics card instead, or null for one that is not on it.
  */
-export async function timeGrid(device, n, { go = 250 } = {}) {
-  const { grid, V, dt, psi } = scene(n);
-  const stepper = qm.evolve2d.splitStep({ grid, V, dt });
-  let wave = psi;
-  const js = await perStep(async (steps) => {
+export async function timeGrid(backend, n, { go = 150 } = {}) {
+  const { options, psi } = scene(n);
+  const s = await backend.open(options);
+  const timed = (work) => perStep(async (count) => {
     await breathe();
     const t = now();
-    wave = stepper.step(wave, steps);
+    await work(count);
     return now() - t;
   }, go);
-  if (!device) return { n, js, gpu: null, frame: null };
-  const gpuStepper = await splitStep({ grid, V, dt }, { device });
-  if (gpuStepper.on !== "gpu") throw new Error(gpuStepper.why);
   try {
-    gpuStepper.load(psi);
-    const gpu = await perStep(async (steps) => {
-      const t = now();
-      gpuStepper.run(steps);
-      await gpuStepper.done();
-      return now() - t;
-    }, go);
-    const frame = await perStep(async (frames) => {
-      const t = now();
+    s.load(psi);
+    const step = await timed(async (steps) => {
+      s.run(steps);
+      await s.done();
+    });
+    const picture = await timed(async (frames) => {
       for (let f = 0; f < frames; f++) {
-        gpuStepper.run(PER_FRAME);
-        await gpuStepper.interleaved();
+        s.run(PER_FRAME);
+        await s.interleaved();
       }
-      return now() - t;
-    }, go);
-    return { n, js, gpu, frame };
+    });
+    const onCard = s.draw ? await timed(async (frames) => {
+      for (let f = 0; f < frames; f++) {
+        s.run(PER_FRAME);
+        await s.draw(0.3);
+      }
+    }) : null;
+    return { step, picture, onCard };
   } finally {
-    gpuStepper.destroy();
+    s.destroy();
+  }
+}
+
+/** Times one of kernels.js on each of `libraries`, the first of which is the reference: `[{ ms, off }]`, or `{ failed }` for one that cannot. */
+export async function timeKernel(kernel, libraries, { go = 150 } = {}) {
+  let right = null;
+  const out = [];
+  for (const library of libraries) {
+    try {
+      const work = kernel.open(library);
+      const got = work();
+      right ??= got;
+      const ms = await perStep(async (times) => {
+        await breathe();
+        const t = now();
+        for (let i = 0; i < times; i++) work();
+        return now() - t;
+      }, go);
+      out.push({ ms, off: between(right, got) });
+    } catch (e) {
+      out.push({ failed: `could not run: ${e.message}` });
+    }
+  }
+  return out;
+}
+
+/** The largest difference of ψ, as `interleaved` gives it, from { re, im }, against the largest value there is. */
+function apart(data, { re, im }) {
+  let [far, top] = [0, 0];
+  for (let q = 0; q < re.length; q++) {
+    far = Math.max(far, Math.hypot(re[q] - data[2 * q], im[q] - data[2 * q + 1]));
+    top = Math.max(top, Math.hypot(re[q], im[q]));
+  }
+  return far / top;
+}
+
+/**
+ * How far a free packet is from its formula after 200 steps, against its peak. The steps have no error of their own without a potential,
+ * so this is the backend's rounding alone, and that of the 32-bit floats it is read back in, about 6 × 10⁻⁸.
+ */
+export async function exact(backend, n = 128) {
+  const grid = qm.Grid2D.periodic({ n, length: 40 });
+  const [x, y] = [[-3, 2], [1, 1]].map(([x0, k0]) => qm.packets.freeGaussian({ sigma0: 1.5, x0, k0 }));
+  const s = await backend.open({ grid, V: new Float64Array(grid.size), dt: 0.01 });
+  try {
+    s.load(grid.product(x.psi(grid.x, 0), y.psi(grid.y, 0)));
+    s.run(200);
+    return apart(await s.interleaved(), grid.product(x.psi(grid.x, 2), y.psi(grid.y, 2)));
+  } finally {
+    s.destroy();
   }
 }
 
@@ -86,31 +134,47 @@ export function slits(flux = null) {
   return { options: { grid, V, dt, mask, A }, psi: start, peak, steps: Math.ceil(s.tEnd / dt) };
 }
 
-/** One whole run both ways, and how far apart they end. `told` hears the share that is done. */
-export async function compare(device, flux = null, told = () => {}) {
-  const { options, psi, steps } = slits(flux);
-  const { grid } = options;
-  const taken = new Float64Array(grid.size);
-  const gpuTaken = new Float64Array(grid.size);
-  const stepper = qm.evolve2d.splitStep(options);
-  let wave = psi;
-  for (let done = 0; done < steps;) {
-    const k = Math.min(20, steps - done);
-    wave = stepper.step(wave, k, taken);
-    told((done += k) / steps);
-    await breathe();
+/**
+ * A demo from start to end the way it plays, two steps to a picture with the wave back in the page each time. Gives the time of a
+ * picture, the last wave and what the mask took. `told` hears the share that is done.
+ */
+export async function play(backend, { options, psi, steps }, told = () => {}) {
+  const s = await backend.open(options);
+  try {
+    s.load(psi);
+    const stretches = [];
+    let data;
+    for (let done = 0; done < steps;) {
+      // Many pictures to one reading of the clock, which in Safari only counts whole milliseconds.
+      const t = now();
+      let pictures = 0;
+      while (done < steps && now() - t < 100) {
+        s.run(Math.min(PER_FRAME, steps - done));
+        data = await s.interleaved();
+        done += PER_FRAME;
+        pictures++;
+      }
+      stretches.push([(now() - t) / pictures, pictures]);
+      told(Math.min(done / steps, 1));
+      await breathe();
+    }
+    // The last stretch is a short one, so it does not count if there are others.
+    const each = stretches.length > 1 ? stretches.slice(0, -1) : stretches;
+    return { picture: middle(each.map(([ms]) => ms)), wave: data, taken: await s.absorbed() };
+  } finally {
+    s.destroy();
   }
-  const g = await splitStep(options, { device });
-  const onGpu = await g.step(psi, steps, gpuTaken);
-  g.destroy();
-  if (g.on !== "gpu") throw new Error(g.why);
-  let [far, top, click, most] = [0, 0, 0, 0];
-  for (let q = 0; q < grid.size; q++) {
-    far = Math.max(far, Math.hypot(wave.re[q] - onGpu.re[q], wave.im[q] - onGpu.im[q]));
-    top = Math.max(top, Math.hypot(wave.re[q], wave.im[q]));
-    click = Math.max(click, Math.abs(taken[q] - gpuTaken[q]));
-    most = Math.max(most, taken[q]);
+}
+
+/** Two results of `play` against each other: the wave and the clicks, against their peaks, and the probability that `run` gained or lost. */
+export function compare({ options: { grid } }, right, run) {
+  const { size } = grid;
+  const half = (data, k) => Float64Array.from({ length: size }, (_, q) => data[2 * q + k]);
+  let [click, most] = [0, 0];
+  for (let q = 0; q < size; q++) {
+    click = Math.max(click, Math.abs(right.taken[q] - run.taken[q]));
+    most = Math.max(most, right.taken[q]);
   }
-  const all = (p, a) => grid.norm(p) ** 2 + grid.integrate(a) - 1;
-  return { steps, wave: far / top, clicks: click / most, kept: { js: all(wave, taken), gpu: all(onGpu, gpuTaken) } };
+  const [want, got] = [right, run].map(({ wave }) => ({ re: half(wave, 0), im: half(wave, 1) }));
+  return { wave: apart(run.wave, want), clicks: click / most, kept: grid.norm(got) ** 2 + grid.integrate(run.taken) - 1 };
 }

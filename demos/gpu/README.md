@@ -1,12 +1,31 @@
 # What the graphics card is worth
 
-The page [GPU check](https://tonyxtyan.github.io/QMKit/demo/gpu/) times [`js/qmkit-webgpu.js`](../../js/qmkit-webgpu.js) against `js/qmkit.js` on your own machine, and compares the results of two demos. Without the site: serve the repository with `python3 -m http.server` at its root and open `http://localhost:8000/demos/gpu/`.
+The page [CPU and GPU benchmark](https://tonyxtyan.github.io/QMKit/demo/gpu/) times six ways of taking the steps of a 2D wave on your own device, and says how far each is from the right answer. It ends in a report to copy and sends nothing. Without the site, make the WebAssembly, serve the repository at its root, and open `http://localhost:8000/demos/gpu/`:
+
+```sh
+tools/build_wasm.sh demos/gpu/wasm && python3 -m http.server
+```
+
+| On the page | Where | Precision | What it is |
+|---|---|---|---|
+| JavaScript | processor | double | `js/qmkit.js`, which the demos use |
+| Rust, library | processor | double | `rust/qmkit-wasm`, in WebAssembly, which hands the wave over at every call |
+| Rust, kept | processor | double | `rust/qmkit-stepper`, the same Rust code holding its wave between calls |
+| Rust, kept, SIMD | processor | double | the same, with `rustfft`'s SIMD transforms |
+| WebGL 2 | graphics card | single | [`webgl.js`](webgl.js), fragment shaders, for this page alone |
+| WebGPU | graphics card | single | [`js/qmkit-webgpu.js`](../../js/qmkit-webgpu.js), compute shaders |
+
+[`bench.js`](bench.js) times each in a long run, and picture by picture as a demo does: two steps, and the wave back in the page. The two can give a different order, because handing the wave over costs time too. For the graphics card there is also a picture that is drawn there and never comes back. A new way is an entry in [`backends.js`](backends.js).
+
+The other demos do other work, and [`kernels.js`](kernels.js) has eight of their calculations at the sizes they use, in JavaScript and Rust. They were picked by timing every call that the demos make to the library, at the start and while playing. A build of the whole library with SIMD was no faster at them, so it is not on the page.
+
+Left out: Rust in several threads, because the memory they share needs the headers of a cross-origin isolated page, which GitHub Pages does not send; `wgpu`, which ends in the same WebGPU; and Python and native Rust, which do not run in a page and are in [`benchmarks/solver`](../../benchmarks/solver/README.md).
 
 Its card in the grid shows a double slit on 1024 × 1024 points, over 48 × 60 units, at k = 9 and dt = 0.0025, taken with the same stepper and drawn from above.
 
-## Speed
+## Speed of WebGPU
 
-One Mac with an Apple GPU, 23 December 2026, in milliseconds. A frame is two steps, with ψ copied back so that a page can draw it.
+From an earlier version of the page, which had JavaScript and WebGPU alone. One Mac with an Apple GPU, 23 December 2026, in milliseconds. A frame is two steps, with ψ copied back so that a page can draw it.
 
 | Chrome 159 | Step, JavaScript | Step, GPU | Ratio | Frame, JavaScript | Frame, GPU | Ratio |
 |---|---|---|---|---|---|---|
