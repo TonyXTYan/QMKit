@@ -77,6 +77,27 @@ lattice.swing(force=1)                               # 1.702
 
 Push hard and the particle crosses the gap at the zone's edge instead of turning back. `zener(force)` is the share that does, in the formula of Landau and Zener, which takes the two bands as straight lines that would cross. That suits a weak lattice. To see it happen, start from `lattice.packet(grid)`, add $-Fx$ to the potential in `evolve1d`, and count with `lattice.populations`.
 
+## Kicked by a lattice
+
+`bragg` · [calculator](https://tonyxtyan.github.io/QMKit/demo/bragg/)
+
+Two beams make a lattice of light. An atom takes $n$ photons from one and gives $n$ to the other, so its momentum changes by $2n\hbar k$, with $k$ half the lattice's wavenumber. Count momenta in $\hbar k$, energies in $\hbar\omega_r = \hbar^2k^2/2M$ and times in $1/\omega_r$. A state of momentum $m + q$ then has the energy $(m+q)^2$, and a lattice of depth $\Omega\cos 2kz$ joins $m$ to $m \pm 2$ with $\Omega/2$. An atom at $-n$ and one at $+n$ have the same energy, the orders between them do not, so a long, gentle pulse passes atoms from one to the other and leaves nothing in between. For $n = 1$ its area $\int\Omega\,dt$ is all that counts, and $\pi$ makes a mirror:
+
+```python
+long = qm.bragg.pulse(order=1, rabi=0.4, width=pi / 0.4, shape="square")
+long.area, long.transfer()                            # (3.1416, 0.999)
+long.transfer(0.1)                                    # 0.315   an atom a tenth of a recoil off resonance
+```
+
+A long pulse is choosy, since $q$ takes the two states apart by $4nq$. A short one accepts more velocities, but then energy is no longer sharp enough to keep the other orders empty, and a $\pi$ pulse stops being a mirror:
+
+```python
+rabi = lambda width: pi / (math.sqrt(2 * pi) * width) # a Gaussian of area π
+[qm.bragg.pulse(1, rabi(w), w).transfer() for w in (0.8, 0.4, 0.1)]   # [1.000, 0.997, 0.302]
+```
+
+The best mirror for a cloud lies in between. The calculator finds it, for helium-3 and helium-4 and in the lab's units.
+
 ## Atoms that arrive together
 
 `hbt` · [demo](https://tonyxtyan.github.io/QMKit/demo/hanbury-brown-twiss/)

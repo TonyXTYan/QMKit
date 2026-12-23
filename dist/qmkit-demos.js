@@ -31,7 +31,7 @@ const m_js_qmkit_js = (() => {
 // QMKit, Python track's browser half: the 1D teaching toolkit, 2D evolution and the demo gallery's
 // physics (phase space, hydrogen, a driven qubit, a Bell test, a quantum eraser, ghost imaging, paths, two-photon interference,
 // quantum reference frames, a tilted lattice, Grover's search, Shor's algorithm, a trapped-ion gate, the quantum Zeno effect, bunched atoms,
-// large spins, a condensate and teleportation) as one zero-dependency ES module.
+// large spins, a condensate, teleportation, Bragg pulses) as one zero-dependency ES module.
 //
 // The API is specified in spec/api.md and the conventions in spec/conventions.md. Names are the Python names in
 // camelCase; module functions and constructors take one options object, methods take positional arguments.
@@ -2615,8 +2615,139 @@ const teleport = Object.freeze({
   },
 });
 
+// --- Bragg pulses ------------------------------------------------------------------------------------------------------------------
+// ω_r = ħk²/2M is the unit of rate, 1/ω_r of time and ħk of momentum. The lattice stands still and cos(2kz) couples m to m ± 2.
+const BRAGG_CUT = 5; // a Gaussian pulse is followed this many widths to either side
+// Six stages of fourth order (Blanes and Moan 2002): shares of a step for the free phases and, between them, for the light.
+const FREE = [0.0792036964311957, 0.353172906049774, -0.0420650803577195];
+const LIGHT = [0.209515106613362, -0.143851773179818];
+FREE.push(1 - 2 * (FREE[0] + FREE[1] + FREE[2]), FREE[2], FREE[1], FREE[0]);
+LIGHT.push(0.5 - LIGHT[0] - LIGHT[1], 0.5 - LIGHT[0] - LIGHT[1], LIGHT[1], LIGHT[0]);
+class BraggPulse {
+  constructor({ order, rabi, width, shape = "gaussian", step = 0.05 }) {
+    positiveInt({ order });
+    positive({ width, step });
+    if (!(rabi >= 0)) throw new RangeError(`rabi must not be negative, got ${rabi}`);
+    const shapes = {
+      gaussian: [BRAGG_CUT * width, SQRT_2PI * width, width / 3, (t) => Math.exp((-t * t) / (2 * width * width))],
+      sine: [width / 2, width / 2, width / 12, (t) => Math.cos((PI * t) / width) ** 2],
+      square: [width / 2, width, Infinity, () => 1],
+    };
+    if (!Object.hasOwn(shapes, shape)) throw new RangeError(`shape must be one of ${Object.keys(shapes).join(", ")}, got ${shape}`);
+    const [half, area, smooth, rise] = shapes[shape];
+    Object.assign(this, { order, rabi, width, shape, step, smooth, start: -half, end: half, area: rabi * area, rise });
+  }
+  envelope(t) {
+    return mapX(t, (v) => (Math.abs(v) <= this.end ? this.rabi * this.rise(v) : 0));
+  }
+  /** What a run at one offset needs: the states m, enough of them that none of the edge is ever reached, and their free energies. */
+  #basis(offset) {
+    const { order, rabi, step, smooth } = this;
+    const reach = Math.sqrt(rabi + order * order) + Math.abs(offset); // about the largest momentum that the light gives
+    const more = 4 + Math.ceil(Math.max(reach - order, 0) / 2);
+    const n = order + 1 + 2 * more;
+    const m = Float64Array.from({ length: n }, (_, i) => 2 * (i - more) - order);
+    const re = new Float64Array(n);
+    re[more] = 1; // every atom starts in −order
+    // Shorter steps for strong light, for neighbours far apart in energy, whose phase must not come round within one, and for short pulses.
+    const most = Math.min(step, Math.min(40 * step, 8) / rabi, Math.min(40 * step, 4) / (4 * (reach + 1)), smooth);
+    return { n, m, most, energy: m.map((v) => (v + offset) ** 2), re, im: new Float64Array(n), into: more + order };
+  }
+  /** Carries the amplitudes in `b` from t0 to t1, in equal steps no longer than `b.most`. */
+  #carry(b, t0, t1) {
+    if (!(t1 > t0)) return;
+    const { n, energy, most, re, im } = b;
+    const steps = Math.ceil((t1 - t0) / most - 1e-9);
+    const dt = (t1 - t0) / steps;
+    const turn = FREE.map((a) => energy.map((e) => Math.cos(a * dt * e)));
+    const lean = FREE.map((a) => energy.map((e) => -Math.sin(a * dt * e)));
+    const u = new Float64Array(n + 2); // a term of the series, with a zero at either end
+    const v = new Float64Array(n + 2);
+    for (let k = 0; k < steps; k++) {
+      let t = t0 + k * dt;
+      for (let s = 0; s < 7; s++) {
+        const c = turn[s];
+        const d = lean[s];
+        for (let i = 0; i < n; i++) {
+          const x = re[i];
+          re[i] = x * c[i] - im[i] * d[i];
+          im[i] = x * d[i] + im[i] * c[i];
+        }
+        if (s === 6) break;
+        t += FREE[s] * dt;
+        // e^{−iθX} with X the step to either neighbour, halved, which is never longer than 1: its power series, to the last digit.
+        const angle = this.rabi * this.rise(t) * LIGHT[s] * dt;
+        for (let i = 0; i < n; i++) {
+          u[i + 1] = re[i];
+          v[i + 1] = im[i];
+        }
+        let size = 1;
+        for (let j = 1; ; j++) {
+          size *= Math.abs(angle) / j;
+          if (size < 1e-16) break;
+          const f = angle / (2 * j);
+          let x = 0; // the neighbour below, as it was
+          let y = 0;
+          for (let i = 1; i <= n; i++) {
+            const p = u[i];
+            const q = v[i];
+            const a = f * (y + v[i + 1]);
+            const b = -f * (x + u[i + 1]);
+            u[i] = a;
+            v[i] = b;
+            re[i - 1] += a;
+            im[i - 1] += b;
+            x = p;
+            y = q;
+          }
+        }
+      }
+    }
+  }
+  amplitudes(offset = 0, t = this.end) {
+    const b = this.#basis(offset);
+    this.#carry(b, this.start, Math.min(t, this.end));
+    return { orders: b.m, re: b.re, im: b.im };
+  }
+  transfer(offset = 0) {
+    return mapX(offset, (q) => {
+      const b = this.#basis(q);
+      this.#carry(b, this.start, this.end);
+      return b.re[b.into] ** 2 + b.im[b.into] ** 2;
+    });
+  }
+  trace(times, offset = 0) {
+    const b = this.#basis(offset);
+    let at = this.start;
+    const rows = Array.from(times, (t) => {
+      const to = Math.min(Math.max(t, this.start), this.end);
+      if (to < at) throw new RangeError("times must not go back");
+      this.#carry(b, at, to);
+      at = to;
+      return b.re.map((v, i) => v * v + b.im[i] ** 2);
+    });
+    return { orders: b.m, rows };
+  }
+}
+const bragg = Object.freeze({
+  pulse: (opts) => new BraggPulse(opts),
+  effectiveRabi({ order, rabi }) {
+    positiveInt({ order });
+    let f = 1;
+    for (let j = 1; j < order; j++) f *= rabi / (8 * j * j);
+    return rabi * f;
+  },
+  twoLevel({ order, rabi, time, offset = 0 }) {
+    const w = bragg.effectiveRabi({ order, rabi });
+    return mapX(offset, (q) => {
+      const all = w * w + (4 * order * q) ** 2;
+      return all === 0 ? 0 : ((w * w) / all) * Math.sin((Math.sqrt(all) * time) / 2) ** 2;
+    });
+  },
+});
+
 const version = "0.1.0";
-return { fft, units, Grid, Grid2D, wells, scatter, packets, fourier, superpose, solve1d, evolve1d, evolve2d, phaseSpace, hydrogen, qubit, bell, eraser, ghost, paths, hom, frames, lattice, grover, shor, ions, zeno, hbt, spin, condensate, teleport, version };
+return { fft, units, Grid, Grid2D, wells, scatter, packets, fourier, superpose, solve1d, evolve1d, evolve2d, phaseSpace, hydrogen, qubit, bell, eraser, ghost, paths, hom, frames, lattice, grover, shor, ions, zeno, hbt, spin, condensate, teleport, bragg, version };
 })();
 
 // demos/kit/draw.js
@@ -2946,11 +3077,14 @@ const m_demos_kit_define_js = (() => {
  * A setting on a slider: `[least, most, step]`, then its starting value.
  *   text(value, params)   how its value reads, "4.5" by default
  *   off(params)           true while it means nothing, so that a control for it is greyed out
+ *   when(params)          false while it does not apply, so that there is no control for it
  *   look: true            it changes only what is drawn, never the simulation
+ *   exact: true           its value can be typed too, any number in range; `unit` is what stands after it
+ *   log: true             the slider goes by ratios. Its least value must be above 0
  */
 const range = (label, [min, max, step], value, more = {}) => ({ kind: "range", label, min, max, step, value, text: String, ...more });
 
-/** A setting picked from a few: `[[value, words], …]`, then its starting value. Takes `off` and `look` as a slider does. */
+/** A setting picked from a few: `[[value, words], …]`, then its starting value. Takes `off`, `when` and `look` as a slider does. */
 const choice = (label, options, value, more = {}) => ({
   kind: "choice", label, options, value, ...more, text: (v) => options.find(([o]) => o === v)?.[1] ?? String(v),
 });
@@ -7278,6 +7412,703 @@ const bowling = define({
 });
 const it_ = bowling;
 return { default: it_, LANE, SPLIT, path, Throw, draw, TIMES, Game };
+})();
+
+// demos/helium.js
+const m_demos_helium_js = (() => {
+// Metastable helium and light near 1083 nm: masses, and the lines from 2³S₁ to 2³P, for turning a laser into a lattice.
+
+const qm = m_js_qmkit_js;
+
+const { h: H, hbar: HBAR, c: LIGHT } = qm.units.SI;
+const UNIT = 1.66053906892e-27; // kg, CODATA 2022
+const D0 = 276764.0947; // GHz: 2³S₁ → 2³P₀ of helium-4, which laser frequencies are counted from
+const GAMMA = 1.0216e7; // 1/s, how fast 2³P decays
+const SATURATION = (H * LIGHT * GAMMA * Math.PI) / (3 * (LIGHT / (1e9 * D0)) ** 3); // W/m², of the closed transition: 0.167 mW/cm²
+
+/**
+ * Lines as [GHz from D0, share of the whole strength]. Helium-4: centroid from arXiv:1201.1362, splittings 29,616.95 and 2,291.18 MHz.
+ * Helium-3: from 2³S₁, F = 3/2, the state that is trapped; frequencies from arXiv:1201.1362, strengths from arXiv:physics/0203040, table 9.
+ */
+const atoms = {
+  he4: { name: "helium-4", mass: 4.002603254 * UNIT, lines: [["D0", 0, 1 / 9], ["D1", -29.61695, 3 / 9], ["D2", -31.90813, 5 / 9]] },
+  he3: {
+    name: "helium-3", mass: 3.016029322 * UNIT,
+    lines: [["C9", -31.0975, 0.09371], ["C7", -58.5224, 0.00892], ["C6", -59.1904, 0.07296], ["C5", -63.7026, 0.32442], ["C3", -65.4835, 0.5]],
+  },
+};
+/**
+ * What the lines of helium-4 weigh for one spin state and linearly polarised light: squares of Clebsch-Gordan coefficients, D0, D1, D2.
+ * Helium-3 always takes the mean over its spin states.
+ */
+const spins = {
+  mean: [1 / 9, 3 / 9, 5 / 9],
+  zeroAlong: [1 / 3, 0, 2 / 3],
+  zeroAcross: [0, 1 / 2, 1 / 2],
+  oneAlong: [0, 1 / 2, 1 / 2],
+  oneAcross: [1 / 6, 1 / 4, 7 / 12],
+};
+
+/** Two beams that cross at `angle` degrees: the lattice's k in 1/m, and for this atom the recoil in m/s and ω_r in 1/s. */
+function lattice(atom, { angle, laser = 0 }) {
+  const k = ((2 * Math.PI * 1e9 * (D0 + laser)) / LIGHT) * Math.sin((angle * Math.PI) / 360);
+  const recoil = (HBAR * k) / atoms[atom].mass;
+  return { k, recoil, rate: (k * recoil) / 2 };
+}
+
+/**
+ * What two equal beams do to an atom at their centre: `power` in mW each, `waist` in mm (1/e² radius), `laser` in GHz from D0.
+ *   rabi     the two-photon Rabi frequency Ω₁Ω₂/2Δ summed over the lines, in rad/s, negative for a net red detuning
+ *   scatter  photons a second scattered while the light is at its peak
+ *   near     the closest line, as [name, GHz away]
+ */
+function light(atom, { power, waist, laser, spin = "mean" }) {
+  const intensity = (2e-3 * power) / (Math.PI * (1e-3 * waist) ** 2);
+  const single = (GAMMA * GAMMA * intensity) / (2 * SATURATION); // Ω₁² of a line that had all of the strength
+  let [rabi, scatter, near] = [0, 0, [null, Infinity]];
+  atoms[atom].lines.forEach(([name, at, mean], i) => {
+    const share = atom === "he4" ? spins[spin][i] : mean;
+    const away = laser - at;
+    if (share === 0) return;
+    if (Math.abs(away) < Math.abs(near[1])) near = [name, away];
+    const delta = 2 * Math.PI * 1e9 * (Math.abs(away) < 1e-6 ? 1e-6 : away);
+    rabi += (share * single) / (2 * delta);
+    scatter += (GAMMA * share * single) / (2 * delta * delta); // both beams together, far from saturation
+  });
+  return { intensity, rabi, scatter, near };
+}
+return { D0, GAMMA, atoms, spins, lattice, light };
+})();
+
+// demos/bragg.js
+const m_demos_bragg_js = (() => {
+// A Bragg pulse on a cloud of metastable helium, to work with rather than to watch: what a pulse does, and which pulse does the job.
+// Every order of diffraction is kept, so short pulses that leak are right too. All of it is worked out when a setting changes; the
+// clock only moves a line along the pulse.
+
+const qm = m_js_qmkit_js;
+const { D0, atoms, lattice, light } = m_demos_helium_js;
+const { STORY, choice, define, range } = m_demos_kit_define_js;
+const { SANS, disc, percent, pixels, polyline, signed } = m_demos_kit_draw_js;
+const { canvas } = m_demos_kit_pictures_js;
+
+const TAU = 2 * Math.PI;
+const FWHM = { gaussian: 2 * Math.sqrt(2 * Math.LN2), sine: 0.5, square: 1 }; // of Ω(t), in units of the pulse's width
+const TIMES = 120; // moments kept of the pulse
+const VIEW = 0.7; // of a Gaussian pulse, the share that is worth showing. It is followed further than that
+const MAP = { columns: 30, rows: 24, step: 0.2, finer: 4 };
+const STRONGEST = 1000; // kHz, the most that Ω/2π can be here
+const VELOCITIES = 101; // points of the curve against velocity, and more around a narrow resonance
+
+/** Settings in the lab's units turned into the library's: ω_r for rates, 1/ω_r for times, ħk for momenta. */
+function scales(p) {
+  const { k, recoil, rate } = lattice(p.atom, { angle: p.angle, laser: p.drive === "laser" ? p.laser : 0 });
+  const lit = p.drive === "laser" ? light(p.atom, p) : null;
+  const asked = lit ? lit.rabi : TAU * 1e3 * p.rabi; // rad/s
+  const most = TAU * 1e3 * STRONGEST;
+  return {
+    k, recoil, rate, lit, rabi: Math.min(Math.max(asked, -most), most), over: Math.abs(asked) > most,
+    perKHz: (TAU * 1e3) / rate,
+    perMicrosecond: 1e-6 * rate,
+    // The beams' difference frequency moves the lattice. Seen from it, an atom on resonance is off by this much, in ħk.
+    miss: (-TAU * 1e3 * p.detuning) / (4 * rate),
+    spread: (1e-3 * p.spread) / recoil,
+  };
+}
+/** The pulse with these settings, or with another duration in µs or Rabi frequency in kHz. */
+function pulseOf(p, { duration = p.duration, rabi = null, step = 0.08 } = {}) {
+  const s = scales(p);
+  return qm.bragg.pulse({
+    order: p.order, shape: p.shape, step,
+    rabi: rabi === null ? Math.abs(s.rabi) / s.rate : rabi * s.perKHz, // a lattice of the other sign is the same one, half a period along
+    width: (duration * s.perMicrosecond) / FWHM[p.shape],
+  });
+}
+/** Velocities along the lattice in a cloud and their weights, close enough together for what a pulse of this length can tell apart. */
+function classes(p, { fine = 3, wide = 4.5, fewest = 8 } = {}) {
+  const { spread, miss, perMicrosecond } = scales(p);
+  if (spread === 0) return [[miss, 1]];
+  const apart = TAU / (4 * p.order * p.duration * perMicrosecond * fine); // a fraction of the width of the resonance, in ħk
+  const half = Math.max(Math.ceil((wide * spread) / apart), fewest);
+  const list = Array.from({ length: 2 * half + 1 }, (_, i) => {
+    const u = (wide * (i - half)) / half;
+    return [miss + u * spread, Math.exp((-u * u) / 2)];
+  });
+  const all = list.reduce((sum, [, w]) => sum + w, 0);
+  return list.map(([q, w]) => [q, w / all]);
+}
+/**
+ * With no detuning, half of the work is enough for the share transferred: mirrored in space and in time, q turns into −q and the way
+ * from −n to n into itself. That holds for no other pair of orders.
+ */
+const half = (list) => (Math.abs(list[0][0] + list.at(-1)[0]) > 1e-12 || list.length === 1 ? list
+  : list.slice(0, (list.length + 1) / 2).map(([q, w], i) => [q, 2 * i + 1 === list.length ? w : 2 * w]));
+const mean = (pulse, list) => list.reduce((sum, [q, w]) => sum + w * pulse.transfer(q), 0);
+/**
+ * Goes through the velocities from the resonance outwards. `visit(q, weight)` says whether the pulse does next to nothing there. After
+ * four of those in a row, every third is enough until something happens again, and none where the light cannot supply the energy, which
+ * is no more than 2Ω: past |q| = Ω/2n for the wanted order, and for `all` of them further than that from every whole q. Gives back the
+ * weight left out.
+ */
+function outwards({ rabi, order }, list, visit, all = false) {
+  const near = list.reduce((m, [q], i) => (Math.abs(q) < Math.abs(list[m][0]) ? i : m), 0);
+  const beside = list.length > 1 ? 9 * (list[1][0] - list[0][0]) : 0;
+  const far = all ? (q) => Math.abs(q - Math.round(q)) > Math.max(beside, rabi / 2) : (q) => Math.abs(q) > rabi / (2 * order);
+  let left = list.reduce((sum, [, w]) => sum + w, 0);
+  const idle = (i) => {
+    left -= list[i][1];
+    return visit(...list[i]);
+  };
+  for (const [from, by] of [[near, -1], [near + 1, 1]]) {
+    for (let i = from, quiet = 0; list[i]; i += by) {
+      if (quiet >= 4) {
+        if (far(list[i][0])) continue;
+        if (quiet++ % 3 !== 0) continue;
+        if (idle(i)) continue;
+        for (const k of [i - by, i - 2 * by]) if (!far(list[k][0])) idle(k); // the two passed over
+        quiet = 0;
+      } else quiet = idle(i) ? quiet + 1 : 0;
+    }
+  }
+  return left;
+}
+/** The share transferred for less work, to about 0.002. */
+function quick(pulse, list) {
+  let sum = 0;
+  outwards(pulse, list, (q, w) => {
+    const go = pulse.transfer(q);
+    sum += w * go;
+    return go < 0.002;
+  });
+  return sum;
+}
+/** The share of the cloud that a pulse transfers. */
+const transferred = (p, change) => mean(pulseOf(p, change), half(classes({ ...p, ...(change?.duration && { duration: change.duration }) })));
+
+/** Rounds up to a scale's end that reads well. */
+const nice = (v) => {
+  const ten = 10 ** Math.floor(Math.log10(v));
+  return [1, 1.5, 2, 3, 5, 7.5, 10].find((n) => n * ten >= v * (1 - 1e-9)) * ten;
+};
+const least = (v, places = 4) => +v.toPrecision(places);
+
+// --- finding a pulse ---------------------------------------------------------------------------------------------------------------
+/** The shares of the cloud transferred and left where they were. */
+function outcome(pulse, list) {
+  let [go, stay] = [0, 0];
+  const left = outwards(pulse, list, (q, w) => {
+    const { orders, re, im } = pulse.amplitudes(q);
+    const [a, b] = [pulse.order, -pulse.order].map((m) => re[orders.indexOf(m)] ** 2 + im[orders.indexOf(m)] ** 2);
+    go += w * a;
+    stay += w * b;
+    return a < 0.002 && b > 0.998;
+  }, true);
+  stay += left;
+  return { go, stay };
+}
+/**
+ * The Rabi frequency in kHz that would turn every atom over in a long pulse of this duration, by the lowest-order formula, and how many
+ * times that it takes to swamp the detuning.
+ */
+function guess(p, duration = p.duration) {
+  const { perKHz, perMicrosecond, miss } = scales(p);
+  const n = p.order;
+  const width = (duration * perMicrosecond) / FWHM[p.shape];
+  let area = p.shape === "gaussian" ? width * Math.sqrt(TAU / n) : width; // ∫ (Ω(t)/Ω)ⁿ dt
+  let up = 1;
+  for (let j = 1; j < n; j++) up *= 8 * j * j;
+  if (p.shape === "sine") for (let j = 1; j <= n; j++) area *= (2 * j - 1) / (2 * j);
+  const rabi = ((Math.PI / area) * up) ** (1 / n);
+  return [rabi / perKHz, (4 * n * Math.abs(miss) * up) ** (1 / n) / rabi];
+}
+const enough = { wide: 3.5, fewest: 5 }; // velocities for looking around
+const sparse = { fine: 2.5, wide: 3.5, fewest: 3 }; // and for the map
+/**
+ * The Rabi frequency in kHz that makes a pulse of this duration a mirror, the first one that transfers the most, or a beam splitter,
+ * the first one that transfers as many as it leaves.
+ */
+function solve(p, goal = "mirror", { duration = p.duration, looks = 30, rounds = 12, most = STRONGEST } = {}) {
+  const all = classes({ ...p, duration }, enough);
+  const list = goal === "mirror" ? half(all) : all;
+  const f = (rabi) => {
+    const pulse = pulseOf(p, { duration, rabi, step: 0.15 });
+    if (goal === "mirror") return quick(pulse, list);
+    const { go, stay } = outcome(pulse, list);
+    return go - stay;
+  };
+  const [first, times] = guess(p, duration);
+  const end = Math.min(Math.max(1.8, 3 * times) * first, most);
+  looks = Math.min(Math.ceil((looks * Math.max(end, first)) / (1.8 * first)), 4 * looks); // off resonance there is further to look, as closely
+  const at = Array.from({ length: looks + 1 }, (_, i) => (end * i) / looks);
+  const v = at.map(f);
+  const best = Math.max(...v);
+  if (goal !== "mirror") {
+    const i = v.findIndex((y) => y >= 0);
+    if (i > 0) {
+      let [a, b] = [at[i - 1], at[i]];
+      for (let j = 0; j < 14; j++) f((a + b) / 2) >= 0 ? (b = (a + b) / 2) : (a = (a + b) / 2);
+      return { rabi: (a + b) / 2, reached: true };
+    }
+  }
+  const peak = v.findIndex((y, i) => i > 0 && y >= (v[i - 1] ?? 0) && y >= (v[i + 1] ?? -1) && (goal !== "mirror" || y > 0.9 * best));
+  const i = peak < 0 ? v.indexOf(best) : peak;
+  let [a, b] = [at[Math.max(i - 1, 0)], at[Math.min(i + 1, looks)]];
+  const g = (Math.sqrt(5) - 1) / 2; // golden section
+  let [x, y] = [b - g * (b - a), a + g * (b - a)];
+  let [fx, fy] = [f(x), f(y)];
+  for (let j = 0; j < rounds; j++) {
+    if (fx > fy) {
+      [b, y, fy] = [y, x, fx];
+      fx = f((x = b - g * (b - a)));
+    } else {
+      [a, x, fx] = [x, y, fy];
+      fy = f((y = a + g * (b - a)));
+    }
+  }
+  return { rabi: (a + b) / 2, value: Math.max(fx, fy), reached: goal === "mirror" };
+}
+/** The best mirror for this cloud over every duration and Rabi frequency, and the shortest pulse that comes within `give` of it. */
+function bestMirror(p, { give = 0.005, from = 1, to = 100 } = {}) {
+  const value = (duration) => solve(p, "mirror", { duration, looks: 12, rounds: 4 });
+  const n = 8;
+  const at = Array.from({ length: n }, (_, i) => from * (to / from) ** (i / (n - 1)));
+  const v = at.map(value);
+  let i = v.reduce((m, it, j) => (it.value > v[m].value ? j : m), 0);
+  let [a, b] = [at[Math.max(i - 1, 0)], at[Math.min(i + 1, n - 1)]];
+  let best = { duration: at[i], ...v[i] };
+  for (let j = 0; j < 5; j++) {
+    const [x, y] = [a * (b / a) ** 0.38, a * (b / a) ** 0.62];
+    const [fx, fy] = [value(x), value(y)];
+    for (const [d, f] of [[x, fx], [y, fy]]) if (f.value > best.value) best = { duration: d, ...f };
+    if (fx.value > fy.value) b = y;
+    else a = x;
+  }
+  const done = ({ duration }) => ({ duration, ...solve(p, "mirror", { duration }) });
+  if (!give) return done(best);
+  let short = best;
+  for (let low = from, j = 0; j < 6; j++) {
+    const duration = Math.sqrt(low * short.duration);
+    const it = value(duration);
+    if (it.value >= best.value - give) short = { duration, ...it };
+    else low = duration;
+  }
+  return done(short);
+}
+/** Settings with this Rabi frequency, by way of the laser's power where that is what drives the lattice. */
+function set(p, rabi) {
+  if (p.drive !== "laser") return { rabi: least(rabi) };
+  const now = Math.abs(scales(p).lit.rabi) / (TAU * 1e3);
+  return now > 0 ? { power: least((p.power * rabi) / now) } : {};
+}
+
+// --- the simulation ----------------------------------------------------------------------------------------------------------------
+/** A cubic curve through every point of the map, both ways, so that it can be drawn smoothly from few of them. */
+function finer(data, columns, rows) {
+  const n = (MAP.finer * MAP.columns) / columns;
+  const at = (r, c) => data[Math.min(Math.max(r, 0), rows - 1) * columns + Math.min(Math.max(c, 0), columns - 1)];
+  const cubic = (a, b, c, d, s) => b + 0.5 * s * (c - a + s * (2 * a - 5 * b + 4 * c - d + s * (3 * (b - c) + d - a)));
+  const [width, height] = [columns * n, rows * n];
+  const out = new Uint8Array(width * height);
+  for (let y = 0; y < height; y++) {
+    const v = (y + 0.5) / n - 0.5;
+    const r = Math.floor(v);
+    for (let x = 0; x < width; x++) {
+      const u = (x + 0.5) / n - 0.5;
+      const c = Math.floor(u);
+      const line = [-1, 0, 1, 2].map((i) => cubic(at(r + i, c - 1), at(r + i, c), at(r + i, c + 1), at(r + i, c + 2), u - c));
+      out[y * width + x] = 255 * Math.min(Math.max(cubic(...line, v - r), 0), 1);
+    }
+  }
+  return { width, height, data: out };
+}
+
+class Bragged {
+  t = 0; // µs since the start of the pulse
+  constructor(params) {
+    this.set(params);
+  }
+  set(p) {
+    const share = this.end ? this.t / this.end : 0;
+    const s = scales(p);
+    const pulse = pulseOf(p);
+    Object.assign(this, { p, s, pulse });
+    this.span = (p.shape === "gaussian" ? VIEW : 1) * pulse.end;
+    this.end = (2 * this.span) / s.perMicrosecond;
+    this.t = share * this.end;
+    this.kHz = Math.abs(s.rabi) / (TAU * 1e3);
+    this.#follow();
+    this.#profile();
+    this.#map();
+    this.#extras();
+    return true;
+  }
+  /** Every order's share of the cloud, through the pulse. */
+  #follow() {
+    const { p, pulse, span } = this;
+    const times = Array.from({ length: TIMES + 1 }, (_, i) => span * ((2 * i) / TIMES - 1));
+    times.push(pulse.end); // what comes out, a little after the last moment shown
+    const sums = new Map();
+    const left = outwards(pulse, classes(p), (q, w) => {
+      const { orders, rows } = pulse.trace(times, q);
+      rows.forEach((row, i) => row.forEach((v, j) => {
+        if (!sums.has(orders[j])) sums.set(orders[j], new Float64Array(times.length));
+        sums.get(orders[j])[i] += w * v;
+      }));
+      const start = orders.indexOf(-p.order);
+      return rows.every((row) => row[start] > 0.998);
+    }, true);
+    sums.get(-p.order).forEach((_, i, line) => { line[i] += left; });
+    const list = [...sums].sort((a, b) => a[0] - b[0]);
+    this.lines = list.filter(([m, v]) => Math.abs(m) === p.order || Math.max(...v) > 0.01).map(([m, v]) => [m + p.order, Array.from(v)]);
+    this.lost = [...sums].reduce((sum, [m, v]) => sum + (Math.abs(m) === p.order ? 0 : v.at(-1)), 0);
+    this.go = sums.get(p.order).at(-1);
+    this.stay = sums.get(-p.order).at(-1);
+    this.shape = times.slice(0, -1).map((t) => pulse.rise(t));
+  }
+  /** The share transferred against the atom's velocity along the lattice, and the cloud's own spread. */
+  #profile() {
+    const { p, s, pulse } = this;
+    const wide = TAU / (4 * p.order * p.duration * s.perMicrosecond); // about the full width of the resonance, in ħk
+    const reach = 1e3 * s.recoil * (Math.abs(s.miss) + Math.min(Math.max(0.9 * wide, 3 * s.spread), 4 * wide));
+    this.reach = nice(reach);
+    const even = Array.from({ length: VELOCITIES }, (_, i) => this.reach * ((2 * i) / (VELOCITIES - 1) - 1));
+    // Where those are too far apart for the resonance, more of them around it.
+    const [middle, fine] = [-1e3 * s.recoil * s.miss, (1e3 * s.recoil * wide) / 25];
+    const close = even[1] - even[0] > fine ? Array.from({ length: 81 }, (_, i) => middle + fine * (i - 40)) : [];
+    this.profile = [...even, ...close.filter((v) => Math.abs(v) < this.reach)].sort((a, b) => a - b).map((v) => [v, pulse.transfer(s.miss + (1e-3 * v) / s.recoil)]);
+    const peak = this.profile.reduce((m, it, i, a) => (it[1] > a[m][1] ? i : m), 0);
+    const cross = (by) => {
+      for (let i = peak; this.profile[i + by]; i += by) {
+        const [[u, a], [v, b]] = [this.profile[i], this.profile[i + by]];
+        if (b <= this.profile[peak][1] / 2) return u + ((v - u) * (a - this.profile[peak][1] / 2)) / (a - b);
+      }
+      return null;
+    };
+    const [low, high] = [cross(-1), cross(1)];
+    this.accepts = low === null || high === null ? null : high - low;
+  }
+  /** The share transferred for other durations and Rabi frequencies. It is worked out again only where it would change. */
+  #map() {
+    const { p, s } = this;
+    const keep = (old, v) => (old && v <= old && v > 0.15 * old ? old : nice(1.7 * v)); // the scales stay while the point is well inside
+    const [long, strong] = [keep(this.map?.long, p.duration), keep(this.map?.strong, Math.max(this.kHz, 0.05))];
+    const key = JSON.stringify([p.atom, p.order, p.shape, p.detuning, p.spread, s.rate, long, strong]);
+    if (this.map?.key === key) return;
+    // Far along both scales the atoms swing faster than any such map can show, and every point is a lot of work: fewer do.
+    const all = { ...p, duration: long };
+    const last = pulseOf(all, { rabi: strong });
+    const reach = Math.sqrt(last.rabi + p.order ** 2) + Math.abs(s.miss);
+    const work = classes(all, sparse).length * (last.end - last.start) * (reach + 1) * (reach + 5); // about, for the corner that takes most
+    const fewer = long * strong > 1e5 || work > 6e5 ? 3 : long * strong > 3e4 || work > 8e4 ? 2 : 1;
+    const [columns, rows] = [MAP.columns / fewer, MAP.rows / fewer];
+    const data = new Float32Array(columns * rows);
+    for (let c = 0; c < columns; c++) {
+      const duration = (long * (c + 0.5)) / columns;
+      const list = half(classes({ ...p, duration }, sparse)); // longer pulses tell more velocities apart
+      for (let r = 0; r < rows; r++) data[r * columns + c] = quick(pulseOf(p, { duration, rabi: (strong * (r + 0.5)) / rows, step: MAP.step }), list);
+    }
+    this.map = { key, long, strong, ...finer(data, columns, rows) };
+  }
+  #extras() {
+    const { p, s, pulse } = this;
+    const list = half(classes(p, enough));
+    // The same with a little less and a little more light.
+    this.weaker = quick(pulseOf(p, { rabi: 0.95 * this.kHz }), list);
+    this.stronger = quick(pulseOf(p, { rabi: 1.05 * this.kHz }), list);
+    // On resonance the two ports of an ideal pulse are a quarter turn apart. What leaks adds to that.
+    const { orders, re, im } = pulse.amplitudes(0);
+    const [i, j] = [orders.indexOf(p.order), orders.indexOf(-p.order)];
+    const angle = Math.atan2(im[i], re[i]) - Math.atan2(im[j], re[j]);
+    const both = Math.min(Math.hypot(re[i], im[i]), Math.hypot(re[j], im[j])) > 0.05;
+    this.skew = both ? Math.abs(90 - Math.abs((((angle * 180) / Math.PI + 540) % 360) - 180)) : null;
+    this.other = null;
+    if (!s.lit) return;
+    const lasts = 1e-6 * p.duration * ({ gaussian: Math.sqrt(TAU) / FWHM.gaussian, sine: 1, square: 1 })[p.shape]; // ∫Ω dt over its peak, s
+    this.photons = s.lit.scatter * lasts;
+    const it = { ...p, atom: p.atom === "he4" ? "he3" : "he4" };
+    this.other = { name: atoms[it.atom].name, kHz: Math.abs(light(it.atom, it).rabi) / (TAU * 1e3), go: scales(it).over ? null : pulseOf(it).transfer(scales(it).miss) };
+  }
+  rewind() {
+    this.t = 0;
+  }
+  seek(t) {
+    this.t = t;
+  }
+  advance(by) {
+    this.t += by;
+  }
+  frame() {
+    const { p, s, t, end, kHz, lines, go, stay, lost, shape, profile, reach, accepts, map, weaker, stronger, skew, photons, other } = this;
+    const data = map.data.slice();
+    return {
+      t, end, kHz, lines, go, stay, lost, shape, profile, reach, accepts, weaker, stronger, skew, other,
+      map: { ...map, data }, spare: [data],
+      kick: 2e3 * p.order * s.recoil, recoil: 1e3 * s.recoil, unit: s.rate / (TAU * 1e3),
+      strength: (TAU * 1e3 * kHz) / s.rate, sigma: p.shape === "gaussian" ? p.duration / FWHM.gaussian : null,
+      photons: s.lit ? photons : null, near: s.lit ? s.lit.near : null, red: s.rabi < 0, over: s.over,
+    };
+  }
+}
+
+// --- on the page ---------------------------------------------------------------------------------------------------------------------
+const byLaser = (p) => p.drive === "laser";
+const near3 = (v) => String(least(v, 3));
+const typed = { exact: true };
+const long = { exact: true, log: true };
+
+const it_ = define({
+  name: "bragg",
+  title: "Bragg pulses",
+  kind: "utilities",
+  line: "Design a mirror or a beam splitter for helium atoms made of light.",
+  thumb: { from: 0, to: (_, end) => end, params: { order: 3, duration: 8, rabi: 262, spread: 3 }, hold: 1.2, width: 520 },
+  params: {
+    atom: choice("Atom", [["he4", "Helium-4"], ["he3", "Helium-3"]], "he4"),
+    order: choice("Order of diffraction", [[1, "1st"], [2, "2nd"], [3, "3rd"], [4, "4th"]], 1),
+    shape: choice("Shape of the pulse", [["gaussian", "Gaussian"], ["sine", "Sine squared"], ["square", "Square"]], "gaussian"),
+    angle: range("Angle between the beams", [10, 180, 1], 90, { text: (v) => `${near3(v)}°`, unit: "°", ...typed }),
+    duration: range("Duration, full width at half maximum of Ω", [1, 100, 0.1], 7, { text: (v) => `${near3(v)} µs`, unit: "µs", ...long }),
+    drive: choice("Strength of the lattice, from", [["rabi", "Rabi frequency"], ["laser", "Laser power"]], "rabi"),
+    rabi: range("Peak two-photon Rabi frequency Ω/2π", [0.5, STRONGEST, 0.1], 68.8, { text: (v) => `${near3(v)} kHz`, unit: "kHz", when: (p) => !byLaser(p), ...long }),
+    power: range("Power in each beam", [0.01, 1000, 0.01], 10, { text: (v) => `${near3(v)} mW`, unit: "mW", when: byLaser, ...long }),
+    waist: range("Beam radius at 1/e²", [0.05, 20, 0.01], 2, { text: (v) => `${near3(v)} mm`, unit: "mm", when: byLaser, ...long }),
+    laser: range("Laser above the 2³S₁ → 2³P₀ line of helium-4", [-100, 60, 0.1], 2.3, { text: (v) => `${signed(v, 1)} GHz`, unit: "GHz", when: byLaser, ...typed }),
+    spin: choice("Spin state and linear polarisation", [
+      ["mean", "Mean of all"], ["zeroAlong", "m = 0, along B"], ["zeroAcross", "m = 0, across B"], ["oneAlong", "m = 1, along B"], ["oneAcross", "m = 1, across B"],
+    ], "mean", { when: (p) => byLaser(p) && p.atom === "he4" }),
+    detuning: range("Beams' difference frequency, off resonance", [-200, 200, 0.5], 0, { text: (v) => `${signed(v, 1)} kHz`, unit: "kHz", ...typed }),
+    spread: range("Velocity spread of the cloud, rms", [0, 40, 0.1], 2, { text: (v) => `${near3(v)} mm/s`, unit: "mm/s", ...typed }),
+  },
+  presets: {
+    "Too short": { order: 2, shape: "gaussian", duration: 4, drive: "rabi", rabi: 230, detuning: 0, spread: 2 },
+    "Too long for the cloud": { order: 1, shape: "gaussian", duration: 50, drive: "rabi", rabi: 9.4, detuning: 0, spread: 5 },
+    "Both isotopes in one beam": { atom: "he4", order: 1, shape: "gaussian", duration: 7, drive: "laser", power: 14.6, waist: 2, laser: 2.3, spin: "mean", detuning: 0, spread: 2 },
+  },
+  clock: { unit: "µs", pace: (_, run) => run.end / 4, rest: null },
+  still: (p) => (p.shape === "gaussian" ? (2 * VIEW * 5 * p.duration) / FWHM.gaussian : p.duration / FWHM[p.shape]),
+  heavy: true,
+  shape: "tall",
+  again: { act: "rewind", play: true },
+  buttons: [
+    { label: "Mirror", set: (p) => set(p, solve(p, "mirror").rabi) },
+    { label: "Beam splitter", set: (p) => set(p, solve(p, "splitter").rabi) },
+    { label: "Best mirror", set: (p) => { const it = bestMirror(p); return { duration: least(it.duration, 3), ...set({ ...p, duration: it.duration }, it.rabi) }; } },
+  ],
+  simulate: (p) => new Bragged(p),
+  readings: ({ go, stay, lost, kHz, kick, recoil, unit, accepts, weaker, stronger, skew, photons, other }) => ({
+    transferred: go, stayed: stay, lost, rabi: kHz, kick, recoil, recoilRate: unit, accepts, weaker, stronger, skew, photons, other: other?.go ?? null,
+  }),
+
+  pictures: {
+    stage: canvas(draw, {
+      label: "On the left, the share of the cloud in each momentum state through the pulse. On the right, the share transferred for every duration and Rabi frequency, with a cross at the pulse in use.",
+      hand: {
+        scroll: true,
+        down: (at, state, view) => pick(at, state, view),
+        move: (at, state, view) => pick(at, state, view, true),
+        key: (name, { params: p }, view) => {
+          const by = { ArrowLeft: [0.98, 1], ArrowRight: [1.02, 1], ArrowDown: [1, 0.98], ArrowUp: [1, 1.02] }[name];
+          if (!by) return false;
+          view.set({ duration: least(p.duration * by[0]), ...(byLaser(p) ? { power: least(p.power * by[1]) } : { rabi: least(p.rabi * by[1]) }) });
+        },
+      },
+    }),
+    chart: canvas(chart, { label: "Share transferred against an atom's velocity along the lattice, over the spread of velocities in the cloud" }),
+  },
+
+  words: [
+    STORY,
+    "Two beams make a moving lattice of light. An atom takes n photons from one and gives n to the other, so its momentum changes by 2nħk, where k is the lattice's share of the light's wavenumber. Energy has to balance too, and a short pulse is loose about energy: it lets in more of the cloud, and more of the wrong orders.",
+    "Mirror and Beam splitter keep the duration and find the strength. Best mirror finds both for this cloud. Or press on the map.",
+  ],
+  tell: (f, p) => {
+    const { go, stay, lost, accepts, other, near } = f;
+    const wide = accepts !== null && 2.355 * p.spread > 0.6 * accepts;
+    return {
+      story: f.over
+        ? `So much light would make a stronger lattice than this page follows. Everything here is for ${STRONGEST} kHz, the most it can do.`
+        : near && Math.abs(near[1]) < 0.5
+        ? `The laser is only ${near3(Math.abs(near[1]))} GHz from the ${near[0]} line. This close, atoms scatter single photons, and a calculation that leaves the excited state empty cannot be trusted.`
+        : p.shape !== "gaussian" && lost > 0.03
+          ? `The edges of this pulse are sharp enough to reach other orders, which take ${percent(lost)} of the atoms. A Gaussian pulse of the same duration does better.`
+        : lost > 0.03
+          ? `This pulse is short enough, and strong enough, to reach orders that do not conserve energy. They take ${percent(lost)} of the atoms. A longer, weaker pulse would leave them empty.`
+        : wide && go < 0.9
+          ? "The cloud holds more velocities than this pulse can turn over. A shorter, stronger pulse accepts a wider range."
+        : go > 0.9
+          ? `A mirror: almost every atom has changed its momentum by ${2 * p.order}ħk.`
+        : Math.abs(go - stay) < 0.06
+          ? "A beam splitter: each atom is left in both states at once, in equal parts."
+        : "Neither a mirror nor a beam splitter yet. The atoms swing between the two states as the pulse goes on, and this one stops part of the way.",
+      figure: [percent(go), `transferred by ${2 * p.order}ħk`],
+      bar: { value: go, mark: null },
+      key: "Share transferred against velocity along the lattice. Shaded: the velocities in the cloud.",
+      rows: [
+        ["Left where they were", percent(stay)],
+        ["In other orders", percent(lost)],
+        ["With 5% less or more light", `${percent(f.weaker)}, ${percent(f.stronger)}`],
+        ["Range of velocities it turns over", accepts === null ? "wider than shown" : `${near3(accepts)} mm/s`],
+        ["Phase between the ports, off 90° by", f.skew === null ? null : `${f.skew.toFixed(1)}°`],
+        ["Rabi frequency Ω/2π", byLaser(p) ? `${f.over ? "over " : ""}${near3(f.kHz)} kHz${f.red ? ", red" : ""}` : null],
+        ["Photons scattered by an atom", f.photons === null ? null : f.photons < 1e-4 ? "under 0.0001" : near3(f.photons)],
+        [`The same light on ${other?.name ?? "the other isotope"}`, !other ? null : other.go === null ? `over ${STRONGEST} kHz, too strong for this page` : `${percent(other.go)}, at ${near3(other.kHz)} kHz`],
+        ["Change of velocity", `${f.kick.toFixed(1)} mm/s`],
+        ["Beams' difference, for atoms at rest", `${(4 * p.order * f.unit).toFixed(1)} kHz`],
+        ["Recoil frequency ω_r/2π", `${f.unit.toFixed(2)} kHz`],
+        ["Ω in units of ω_r", near3(f.strength)],
+        ["Gaussian σ of Ω", f.sigma === null ? null : `${near3(f.sigma)} µs`],
+      ],
+    };
+  },
+  notes: [
+    ["The model", "One atom in a lattice, in one dimension. In units of ħω_r, with ω_r = ħk²/2M, a state of momentum (m + q)ħk has energy (m + q)², and the light couples m to m ± 2 with strength Ω/2. The atom starts at m = −n and is wanted at m = +n. All orders that could matter are kept, and the equations are integrated through the pulse for every velocity in the cloud. For a mirror on ±nħk the two beams have the same frequency; to kick an atom that starts at rest they differ by 4nω_r."],
+    ["Conventions", "Ω is the two-photon Rabi frequency Ω₁Ω₂/2Δ, so the lattice is ħΩ cos 2kz deep to either side, as in Müller, Chiow and Chu, Physical Review A 77, 023609 (2008). For the first order a long pulse is a mirror when ∫Ω dt = π. The duration is the full width at half maximum of Ω, which is also that of the light's intensity when both beams are switched together. k is the light's wavenumber times the sine of half the angle between the beams."],
+    ["From laser to lattice", "The beams have equal power and are Gaussian, and the atom sits at their centre. Ω adds up over the 2³S₁ → 2³P lines of the isotope, each with its own strength and detuning; the frequencies are measured ones (arXiv:1201.1362). Helium-4 can be taken in one spin state, with light polarised along the magnetic field or across it. Helium-3 is in F = 3/2, averaged over its spin states (strengths from arXiv:physics/0203040)."],
+    ["Where it stops being right", "Interactions between atoms, gravity during the pulse, uneven or badly overlapped beams and laser noise are left out. So a real mirror does worse than this number. Close to a line, or for light strong enough to fill the excited state, use something else. Helium-3 in a single spin state will differ from its average."],
+    ["Checks", "The integration agrees with a separate calculation to ten digits. The best mirror for a cloud of given width matches the curves for orders 1 to 4 in Szigeti and others, New Journal of Physics 14, 023009 (2012), within what can be read off their figure."],
+  ],
+});
+
+/** Where things go on the stage. */
+function plan(w, h, buttons) {
+  const small = w < 620;
+  const room = buttons && w < 600 ? buttons + 52 : buttons; // on a phone they take two rows
+  const stacked = w < 1.25 * h;
+  const gutter = small ? 14 : Math.min(48, 0.04 * w);
+  const [top, bottom] = [30, h - 34 - room];
+  const mid = stacked ? top + (bottom - top) * 0.47 : bottom;
+  const across = w - 2 * gutter;
+  const left = { x0: gutter + 40, x1: stacked ? w - gutter - 74 : gutter + across * 0.54 - 84, y0: top, y1: mid };
+  const right = { x0: stacked ? gutter + 40 : gutter + across * 0.54 + 48, x1: w - gutter - 8, y0: stacked ? mid + 62 : top, y1: bottom };
+  return { left, right };
+}
+/** A press on the map: the pulse of that duration and strength. */
+function pick({ x, y }, { frame, params: p, w, h, room }, view, held = false) {
+  const { right: m } = plan(w, h, room);
+  const [u, v] = [(x - m.x0) / (m.x1 - m.x0), (m.y1 - y) / (m.y1 - m.y0)];
+  if (!held && !(u >= 0 && u <= 1 && v >= 0 && v <= 1)) return false;
+  const inside = (s) => Math.min(Math.max(s, 0.02), 1);
+  view.set({ duration: least(inside(u) * frame.map.long, 3), ...set(p, inside(v) * frame.map.strong) });
+}
+
+const momentum = (m) => `${signed(m, 0)}ħk:`;
+function ticks(top) {
+  const step = [0.1, 0.2, 0.25, 0.5, 1, 2, 2.5, 5, 10, 20, 25, 50, 100, 200, 250, 500].find((s) => top / s <= 5.01);
+  return Array.from({ length: Math.floor(top / step + 1e-9) + 1 }, (_, i) => +(i * step).toFixed(4));
+}
+
+function draw(c, { frame: f, params: p, t, w, h, theme, keep, room }) {
+  const { left: a, right: b } = plan(w, h, room);
+  const light = theme.name === "light";
+  c.font = `13px ${SANS}`;
+
+  // Every order's share through the pulse, over the pulse itself.
+  const x = (s) => a.x0 + s * (a.x1 - a.x0);
+  const y = (v) => a.y1 - v * (a.y1 - a.y0);
+  c.beginPath();
+  c.moveTo(x(0), a.y1);
+  f.shape.forEach((v, i) => c.lineTo(x(i / TIMES), y(0.96 * v)));
+  c.lineTo(x(1), a.y1);
+  c.closePath();
+  c.fillStyle = theme.line;
+  c.globalAlpha = 0.6;
+  c.fill();
+  c.globalAlpha = 1;
+  c.textBaseline = "middle";
+  c.textAlign = "right";
+  for (const v of [0, 0.5, 1]) {
+    polyline(c, [[x(0), y(v)], [x(1), y(v)]], v === 0 ? theme.rule : theme.line, 1);
+    c.fillStyle = theme.soft;
+    c.fillText(`${100 * v}%`, a.x0 - 8, y(v));
+  }
+  c.textAlign = "center";
+  const half = f.end / 2;
+  for (const v of ticks(half * 0.98)) for (const s of v ? [-1, 1] : [1]) if (a.x1 - a.x0 > 260 || v === 0 || v === ticks(half * 0.98).at(-1)) c.fillText(signed(s * v, v % 1 ? 1 : 0), x(0.5 + (s * v) / f.end), a.y1 + 14);
+  c.textBaseline = "alphabetic";
+  c.textAlign = "left";
+  c.fillText(a.x1 - a.x0 > 240 ? "Share in each momentum state, against time in µs" : "Share of atoms, against µs", a.x0, a.y0 - 12);
+  const names = [];
+  for (const [m, line] of [...f.lines].sort((p, q) => q[1].at(-1) - p[1].at(-1))) {
+    const goal = m === 2 * p.order;
+    const style = goal ? theme.strong : m === 0 ? theme.soft : theme.bar;
+    polyline(c, line.slice(0, TIMES + 1).map((v, i) => [x(i / TIMES), y(v)]), style, goal ? 2.5 : 1.75, goal || m === 0 ? [] : [2 + 3 * (Math.abs(m / 2) % 3), 4]);
+    if (goal || m === 0 || line.at(-1) > 0.005) names.push({ text: `${momentum(m)} ${percent(line.at(-1))}`, y: y(line.at(-1)), style: goal ? theme.ink : theme.soft });
+  }
+  // Names at the ends of the lines, pushed apart, and only as many as there is room for.
+  names.sort((p, q) => p.y - q.y).forEach((it, i) => { if (i) it.y = Math.max(it.y, names[i - 1].y + 16); });
+  for (let i = names.length - 1, low = a.y1 + 2; i >= 0; i--, low -= 16) names[i].y = Math.min(names[i].y, low);
+  c.textBaseline = "middle";
+  for (const it of names) {
+    c.fillStyle = it.style;
+    if (it.y > a.y0 - 8) c.fillText(it.text, a.x1 + 8, it.y);
+  }
+  const now = Math.min(t / f.end, 1);
+  polyline(c, [[x(now), a.y0], [x(now), a.y1]], theme.rule, 1);
+  for (const [m, line] of f.lines) {
+    const i = Math.min(Math.floor(now * TIMES), TIMES - 1);
+    disc(c, x(now), y(line[i] + (now * TIMES - i) * (line[i + 1] - line[i])), m === 2 * p.order ? 4 : 3, m === 2 * p.order ? theme.strong : theme.soft);
+  }
+
+  // The map.
+  const { map } = f;
+  pixels(c, {
+    width: map.width, height: map.height, at: [b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0], keep, key: `${map.key}${light}`,
+    fill: (out) => {
+      for (let r = 0, q = 0; r < map.height; r++) {
+        for (let i = (map.height - 1 - r) * map.width, k = 0; k < map.width; k++, i++, q += 4) {
+          const v = map.data[i];
+          out[q] = out[q + 1] = out[q + 2] = light ? 255 - 0.8 * v : 12 + 0.95 * v;
+          out[q + 3] = 255;
+        }
+      }
+    },
+  });
+  polyline(c, [[b.x0, b.y0], [b.x0, b.y1], [b.x1, b.y1]], theme.rule, 1);
+  c.fillStyle = theme.soft;
+  c.textAlign = "center";
+  const [u, v] = [(s) => b.x0 + (s / map.long) * (b.x1 - b.x0), (s) => b.y1 - (s / map.strong) * (b.y1 - b.y0)];
+  for (const s of ticks(map.long)) c.fillText(String(s), u(s), b.y1 + 14);
+  c.textAlign = "right";
+  for (const s of ticks(map.strong)) c.fillText(String(s), b.x0 - 8, v(s));
+  c.textBaseline = "alphabetic";
+  c.textAlign = "left";
+  c.fillText(b.x1 - b.x0 > 330 ? "Share transferred. Across: duration, µs. Up: Ω/2π, kHz" : "Up: Ω/2π in kHz. Across: µs", b.x0, b.y0 - 12);
+  const [cx, cy] = [u(p.duration), v(f.kHz)];
+  for (const [style, width] of [[theme.paper, 6], [theme.strong, 2]]) {
+    polyline(c, [[cx - 11, cy], [cx + 11, cy]], style, width);
+    polyline(c, [[cx, cy - 11], [cx, cy + 11]], style, width);
+  }
+}
+
+function chart(c, { frame: { profile, reach }, params: { spread }, w, h, theme }) {
+  const base = h - 18;
+  const [x, y] = [(v) => 6 + ((v / reach + 1) / 2) * (w - 12), (v) => base - v * (base - 6)];
+  if (spread > 0) {
+    c.beginPath();
+    const wide = Math.min(4 * spread, reach);
+    c.moveTo(x(-wide), base);
+    for (let i = 0; i <= 60; i++) {
+      const v = wide * (i / 30 - 1);
+      c.lineTo(x(v), y(0.96 * Math.exp((-v * v) / (2 * spread * spread))));
+    }
+    c.lineTo(x(wide), base);
+    c.closePath();
+    c.fillStyle = theme.line;
+    c.fill();
+  } else polyline(c, [[x(0), base], [x(0), y(0.96)]], theme.line, 3);
+  polyline(c, [[0, base], [w, base]], theme.rule, 1);
+  polyline(c, profile.map(([v, p]) => [x(v), y(p)]), theme.strong, 2);
+  c.font = `12px ${SANS}`;
+  c.fillStyle = theme.soft;
+  c.textBaseline = "alphabetic";
+  c.textAlign = "left";
+  c.fillText(`−${reach}`, 4, h - 4);
+  c.textAlign = "center";
+  c.fillText("0", x(0), h - 4);
+  c.textAlign = "right";
+  c.fillText(`${reach} mm/s`, w - 4, h - 4);
+}
+return { default: it_, MAP, scales, pulseOf, classes, quick, transferred, outcome, solve, bestMirror, Bragged };
 })();
 
 // demos/carpet.js
@@ -13357,6 +14188,7 @@ const bell = m_demos_bell_js.default;
 const blochOscillations = m_demos_bloch_oscillations_js.default;
 const bloch = m_demos_bloch_js.default;
 const bowling = m_demos_bowling_js.default;
+const bragg = m_demos_bragg_js.default;
 const carpet = m_demos_carpet_js.default;
 const cat = m_demos_cat_js.default;
 const catchElectron = m_demos_catch_js.default;
@@ -13388,6 +14220,7 @@ const demos = [
   grover, shor, ionGate,
   hanburyBrownTwiss, condensate, sternGerlach, squeezing, teleportation,
   sandbox, bowling, golf, galton, sculptor, catchElectron,
+  bragg,
 ];
 const find = (name) => demos.find((demo) => demo.name === name);
 return { demos, find };
@@ -14316,6 +15149,15 @@ function words(view, parent, { heading = "h2" } = {}) {
   return box;
 }
 
+const tidy = (v) => String(+v.toPrecision(5));
+/** A field for a number, with its unit after it. */
+function box(parent, p) {
+  const wrap = make("span", "exact", parent);
+  const field = make("input", "", wrap);
+  Object.assign(field, { type: "number", min: p.min, max: p.max, step: "any", inputMode: p.min < 0 ? "text" : "decimal" });
+  if (p.unit) make("span", "", wrap, p.unit);
+  return field;
+}
 let forms = 0;
 /** A form with a control for each setting. It follows the settings when something else changes them. */
 function controls(view, parent) {
@@ -14326,6 +15168,7 @@ function controls(view, parent) {
   const rows = Object.entries(demo.params).map(([name, p]) => {
     const label = () => (typeof p.label === "function" ? p.label(view.params) : p.label);
     const off = () => Boolean(p.off?.(view.params));
+    const gone = () => Boolean(p.when && !p.when(view.params));
     if (p.kind === "choice") {
       const set = make("fieldset", "choice", form);
       const legend = make("legend", "", set, label());
@@ -14340,22 +15183,40 @@ function controls(view, parent) {
       return () => {
         put(legend, label());
         set.disabled = off();
+        set.hidden = gone();
         for (const [input, value] of inputs) input.checked = view.params[name] === value;
       };
     }
     const row = make("label", "slide", form);
     const words = make("span", "", row);
-    const output = make("output", "", row);
+    const field = p.exact ? box(row, p) : null;
+    const output = field ? null : make("output", "", row);
     const input = make("input", "", row);
-    Object.assign(input, { type: "range", min: p.min, max: p.max, step: p.step });
+    const scale = p.log ? { min: 0, max: 1000, step: 1 } : p;
+    Object.assign(input, { type: "range", min: scale.min, max: scale.max, step: scale.step });
     input.dataset.param = name;
-    input.addEventListener("input", () => change({ [name]: +input.value }));
+    // On a slider that goes by ratios, three digits are as fine as a hand is.
+    const from = (s) => (p.log ? Math.min(Math.max(+(p.min * (p.max / p.min) ** (s / 1000)).toPrecision(3), p.min), p.max) : s);
+    const to = (v) => (p.log ? Math.round((1000 * Math.log(v / p.min)) / Math.log(p.max / p.min)) : v);
+    input.addEventListener("input", () => change({ [name]: from(+input.value) }));
+    if (field) {
+      field.dataset.exact = name;
+      input.setAttribute("aria-label", label());
+      field.addEventListener("change", () => {
+        const v = Number(field.value);
+        if (field.value !== "" && Number.isFinite(v)) change({ [name]: v });
+        field.value = tidy(view.params[name]);
+      });
+    }
     return () => {
       const v = view.params[name];
       put(words, label());
-      output.value = p.text(v, view.params);
-      if (+input.value !== v) input.value = v;
+      if (output) output.value = p.text(v, view.params);
+      else if (document.activeElement !== field) field.value = tidy(v);
+      if (+input.value !== to(v)) input.value = to(v);
       input.disabled = off();
+      if (field) field.disabled = off();
+      row.hidden = gone();
       row.classList.toggle("off", input.disabled);
     };
   });

@@ -45,6 +45,7 @@ step "Demo physics, five more";         node tests/js/five-demos.test.mjs
 step "Demos anywhere";                  node tests/js/kit.test.mjs
 step "Demos to play with";              node tests/js/play.test.mjs
 step "More demos to play with";         node tests/js/play-more.test.mjs
+step "Bragg pulses";                    node tests/js/bragg.test.mjs
 step "Demo pages";                      node tests/js/gallery.test.mjs
 step "Documentation: pages and links";  docs="$(mktemp -d)"; tools/build_docs.sh "$docs"; rm -r "$docs"; node tests/docs/pages.test.mjs
 step "Documentation: examples";         for track in qmkit qmkit_rs; do MPLBACKEND=agg "$venv/bin/python" tests/docs/examples.py "$track"; done

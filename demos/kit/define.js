@@ -5,11 +5,14 @@
  * A setting on a slider: `[least, most, step]`, then its starting value.
  *   text(value, params)   how its value reads, "4.5" by default
  *   off(params)           true while it means nothing, so that a control for it is greyed out
+ *   when(params)          false while it does not apply, so that there is no control for it
  *   look: true            it changes only what is drawn, never the simulation
+ *   exact: true           its value can be typed too, any number in range; `unit` is what stands after it
+ *   log: true             the slider goes by ratios. Its least value must be above 0
  */
 export const range = (label, [min, max, step], value, more = {}) => ({ kind: "range", label, min, max, step, value, text: String, ...more });
 
-/** A setting picked from a few: `[[value, words], …]`, then its starting value. Takes `off` and `look` as a slider does. */
+/** A setting picked from a few: `[[value, words], …]`, then its starting value. Takes `off`, `when` and `look` as a slider does. */
 export const choice = (label, options, value, more = {}) => ({
   kind: "choice", label, options, value, ...more, text: (v) => options.find(([o]) => o === v)?.[1] ?? String(v),
 });

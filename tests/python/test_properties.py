@@ -1186,3 +1186,69 @@ def test_teleportation(qm):
     for call in (lambda: qm.teleport.arrows([1, 1, 0]), lambda: qm.teleport.arrows([1, 0]), lambda: qm.teleport.arrows(v, 1.1), lambda: qm.teleport.fix(v, 4), lambda: qm.teleport.fidelity(-0.1)):
         with pytest.raises(ValueError):
             call()
+
+
+# --- Bragg pulses -----------------------------------------------------------------------------------------------------------------------
+@pytest.mark.parametrize("order", [1, 2, 3])
+def test_a_long_weak_bragg_pulse_has_two_states(qm, order):
+    """Where the lattice is weak, the closed form for two states holds, off resonance too."""
+    b = qm.bragg
+    rabi = [0.05, 0.3, 0.8][order - 1]
+    w = b.effective_rabi(order, rabi)
+    p = b.pulse(order, rabi, math.pi / w, "square", step=0.1)
+    offsets = np.array([0.0, 0.5, 1.0]) * w / (4 * order)
+    assert np.allclose(p.transfer(offsets), b.two_level(order, rabi, p.width, offsets), atol=0.02)
+    assert b.two_level(order, rabi, p.width) == pytest.approx(1)
+    if order == 1:                                             # the area is all that counts, whatever the shape
+        for shape, share in (("gaussian", 1 / math.sqrt(2 * math.pi)), ("sine", 2), ("square", 1)):
+            half = b.pulse(1, rabi, share * math.pi / 2 / rabi, shape, step=0.2)
+            assert half.area == pytest.approx(math.pi / 2)
+            assert half.transfer() == pytest.approx(0.5, abs=2e-3)
+
+
+def test_a_short_bragg_pulse_is_a_phase_grating(qm):
+    """With no time to move, every state fills as a Bessel function of the area (Raman-Nath)."""
+    area, order = 1.7, 2
+    out = qm.bragg.pulse(order, area / 1e-4, 1e-4, "square", step=1e-5).amplitudes()
+    bessel = lambda n: np.mean(np.cos(n * (t := (np.arange(4000) + 0.5) * math.pi / 4000) - area * np.sin(t)))
+    for m, c in zip(out["orders"], out["psi"]):
+        if abs(m) < 9:
+            assert abs(c) ** 2 == pytest.approx(bessel(abs(m + order) // 2) ** 2, abs=1e-5)
+
+
+def test_bragg_symmetries_and_errors(qm):
+    b = qm.bragg
+    p = b.pulse(3, 15.0, 0.4)
+    shares = np.abs(p.amplitudes(0.17)["psi"]) ** 2
+    assert shares.sum() == pytest.approx(1, abs=1e-12)
+    assert p.transfer(0.17) == pytest.approx(p.transfer(-0.17), abs=1e-12)     # mirrored in space and in time
+    path = p.trace([-1, 0, p.end], 0.17)
+    assert np.allclose(path["rows"][-1], shares, atol=1e-5) and np.allclose(path["rows"].sum(axis=1), 1)
+    assert p.envelope(0.0) == 15 and p.envelope(9.0) == 0
+    # Fourth order: half the step, a sixteenth of the error.
+    exact = b.pulse(1, 6.0, 0.4, step=0.005).transfer(0.1)
+    far, near = (abs(b.pulse(1, 6.0, 0.4, step=s).transfer(0.1) - exact) for s in (0.08, 0.04))
+    assert 11 < far / near < 24
+    # A pulse much shorter than a step is resolved too, and a stop on the way changes nothing.
+    for shape, width in (("sine", 0.01), ("gaussian", 0.002)):
+        quick = b.pulse(1, 200.0, width, shape)
+        assert quick.transfer() == pytest.approx(b.pulse(1, 200.0, width, shape, step=1e-5).transfer(), abs=1e-6)
+        assert quick.trace(np.linspace(quick.start, quick.end, 41))["rows"][-1].tolist() == pytest.approx(np.abs(quick.amplitudes()["psi"]) ** 2, abs=1e-6)
+    # Far off resonance nothing happens, however far apart in energy the neighbours are.
+    assert b.pulse(1, 300.0, 0.1).transfer(150.0) < 1e-9
+    # Strong light shortens the steps by itself: nothing is lost, and the shares stay right.
+    for step in (0.2, 1.0):
+        strong = np.abs(b.pulse(1, 1000.0, 0.03, step=step).amplitudes(0.1)["psi"]) ** 2
+        assert strong.sum() == pytest.approx(1, abs=1e-10)
+        assert np.allclose(strong, np.abs(b.pulse(1, 1000.0, 0.03, step=0.01).amplitudes(0.1)["psi"]) ** 2, atol=1e-3)
+    for call in (lambda: b.pulse(0, 1, 1), lambda: b.pulse(1, -1, 1), lambda: b.pulse(1, 1, 0), lambda: b.pulse(1, 1, 1, "round"), lambda: p.trace([0, -1]), lambda: b.effective_rabi(0, 1)):
+        with pytest.raises(ValueError):
+            call()
+
+
+def test_bragg_against_mueller_chiow_and_chu(qm):
+    """Physical Review A 77, 023609 (2008), section V D: order 5, a peak of 38 ω_r. Their populations are met at half of the widths they print."""
+    for width, stays, goes in ((0.26, 0.0035, 0.89), (0.29, 0.029, 0.94)):
+        out = qm.bragg.pulse(5, 38.0, width).amplitudes()
+        at = {m: abs(c) ** 2 for m, c in zip(out["orders"].tolist(), out["psi"])}
+        assert at[-5] == pytest.approx(stays, abs=1e-3) and at[5] == pytest.approx(goes, abs=7e-3)

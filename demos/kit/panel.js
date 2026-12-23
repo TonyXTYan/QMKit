@@ -29,6 +29,15 @@ export function words(view, parent, { heading = "h2" } = {}) {
   return box;
 }
 
+const tidy = (v) => String(+v.toPrecision(5));
+/** A field for a number, with its unit after it. */
+function box(parent, p) {
+  const wrap = make("span", "exact", parent);
+  const field = make("input", "", wrap);
+  Object.assign(field, { type: "number", min: p.min, max: p.max, step: "any", inputMode: p.min < 0 ? "text" : "decimal" });
+  if (p.unit) make("span", "", wrap, p.unit);
+  return field;
+}
 let forms = 0;
 /** A form with a control for each setting. It follows the settings when something else changes them. */
 export function controls(view, parent) {
@@ -39,6 +48,7 @@ export function controls(view, parent) {
   const rows = Object.entries(demo.params).map(([name, p]) => {
     const label = () => (typeof p.label === "function" ? p.label(view.params) : p.label);
     const off = () => Boolean(p.off?.(view.params));
+    const gone = () => Boolean(p.when && !p.when(view.params));
     if (p.kind === "choice") {
       const set = make("fieldset", "choice", form);
       const legend = make("legend", "", set, label());
@@ -53,22 +63,40 @@ export function controls(view, parent) {
       return () => {
         put(legend, label());
         set.disabled = off();
+        set.hidden = gone();
         for (const [input, value] of inputs) input.checked = view.params[name] === value;
       };
     }
     const row = make("label", "slide", form);
     const words = make("span", "", row);
-    const output = make("output", "", row);
+    const field = p.exact ? box(row, p) : null;
+    const output = field ? null : make("output", "", row);
     const input = make("input", "", row);
-    Object.assign(input, { type: "range", min: p.min, max: p.max, step: p.step });
+    const scale = p.log ? { min: 0, max: 1000, step: 1 } : p;
+    Object.assign(input, { type: "range", min: scale.min, max: scale.max, step: scale.step });
     input.dataset.param = name;
-    input.addEventListener("input", () => change({ [name]: +input.value }));
+    // On a slider that goes by ratios, three digits are as fine as a hand is.
+    const from = (s) => (p.log ? Math.min(Math.max(+(p.min * (p.max / p.min) ** (s / 1000)).toPrecision(3), p.min), p.max) : s);
+    const to = (v) => (p.log ? Math.round((1000 * Math.log(v / p.min)) / Math.log(p.max / p.min)) : v);
+    input.addEventListener("input", () => change({ [name]: from(+input.value) }));
+    if (field) {
+      field.dataset.exact = name;
+      input.setAttribute("aria-label", label());
+      field.addEventListener("change", () => {
+        const v = Number(field.value);
+        if (field.value !== "" && Number.isFinite(v)) change({ [name]: v });
+        field.value = tidy(view.params[name]);
+      });
+    }
     return () => {
       const v = view.params[name];
       put(words, label());
-      output.value = p.text(v, view.params);
-      if (+input.value !== v) input.value = v;
+      if (output) output.value = p.text(v, view.params);
+      else if (document.activeElement !== field) field.value = tidy(v);
+      if (+input.value !== to(v)) input.value = to(v);
       input.disabled = off();
+      if (field) field.disabled = off();
+      row.hidden = gone();
       row.classList.toggle("off", input.disabled);
     };
   });

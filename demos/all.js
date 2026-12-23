@@ -4,6 +4,7 @@ import bell from "./bell.js";
 import blochOscillations from "./bloch-oscillations.js";
 import bloch from "./bloch.js";
 import bowling from "./bowling.js";
+import bragg from "./bragg.js";
 import carpet from "./carpet.js";
 import cat from "./cat.js";
 import catchElectron from "./catch.js";
@@ -35,5 +36,6 @@ export const demos = [
   grover, shor, ionGate,
   hanburyBrownTwiss, condensate, sternGerlach, squeezing, teleportation,
   sandbox, bowling, golf, galton, sculptor, catchElectron,
+  bragg,
 ];
 export const find = (name) => demos.find((demo) => demo.name === name);
