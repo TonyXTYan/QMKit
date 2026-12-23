@@ -1,6 +1,6 @@
 // The double slit, built up one detection at a time: on its own, and with a solenoid behind its wall whose field no electron ever enters.
 
-import { STORY, choice, define, range } from "./kit/define.js";
+import { STORY, choice, define, onGrid, range } from "./kit/define.js";
 import { count, percent, polyline } from "./kit/draw.js";
 import { canvas, surface } from "./kit/pictures.js";
 import { SCREEN, SLITS, SlitRun } from "./sim.js";
@@ -14,10 +14,14 @@ const fired = (words, rates) => choice(words, rates.map((n) => [n, count(n)]), 1
 
 const DETECTIONS = ["Detections", "The screen is an absorbing layer. Each dot's position along it is drawn at random from the probability absorbed there. Its height on the screen means nothing and only keeps dots from overlapping, because the simulation has no third dimension. Most particles hit the wall and leave no dot."];
 
+const more = {
+  beam: range("Spread of the packet along the wall", [1.5, 6, 0.1], SLITS.sigma[1], { advanced: true, text: (v) => v.toFixed(1), note: "A narrow one lights the slits unevenly, and fewer particles meet the wall." }),
+  ...onGrid(8),
+};
 /** What both have in common. `tube` says whether the coil is there. */
-const slits = (tube, { settings, ...more }) => define({
+const slits = (tube, { settings, ...its }) => define({
   // A pass takes about nine seconds to watch, whatever the wavelength.
-  clock: { unit: "passes", step: 0.05, most: 0.03, whole: true, pace: (p, run) => (5.6 * p.wave) / (2 * Math.PI) / (run.period * run.scene.dt) },
+  clock: { unit: "passes", real: { unit: "units of time", per: (p, run) => run.period * run.scene.dt }, quick: { grid: "coarse" }, step: 0.05, most: 0.03, whole: true, pace: (p, run) => (5.6 * p.wave) / (2 * Math.PI) / (run.period * run.scene.dt) },
   still: 0.35,
   print: 3.4, // by then there are dots
   heavy: true,
@@ -65,7 +69,7 @@ const slits = (tube, { settings, ...more }) => define({
       label: `Dots counted along the screen, with the computed probability as a line${tube ? " and the same with no flux as a dashed line" : ""}`,
     }),
   },
-  ...more,
+  ...its,
 });
 
 /** Bars for the dots counted, and as a line the chance they are drawn from, scaled to them. */
@@ -100,13 +104,14 @@ export const doubleSlit = slits(false, {
   title: "Double slit",
   line: "Particles land one at a time, and fringes build up out of the dots.",
   thumb: { from: 2, to: 4, seconds: 7 },
-  settings: (p) => ({ open: p.open, separation: p.separation, width: p.width, k: (2 * Math.PI) / p.wave }),
+  settings: ({ open, separation, width, wave, beam, grid, steps }) => ({ open, separation, width, k: (2 * Math.PI) / wave, beam, grid, steps }),
   params: {
     open: choice("Slits open", [["both", "Both"], ["upper", "Far one"], ["lower", "Near one"]], "both"),
     rate: fired("Particles fired each pass", [10, 100, 1000, 10000]),
     separation: range("Slit separation", [3, 10, 0.25], 6, { text: two }),
     width: range("Slit width", [0.5, 2.5, 0.1], 1.2, { text: (v) => v.toFixed(1) }),
     wave,
+    ...more,
   },
   words: ["Every dot is one particle, found at a random place with probability |ψ|². No dot shows a pattern. The fringes only appear as the dots pile up.", STORY],
   tell: (frame, { open }) => ({
@@ -124,12 +129,13 @@ export const aharonovBohm = slits(true, {
   tab: "Aharonov–Bohm",
   line: "A magnetic field that the electron never meets still moves its fringes.",
   thumb: { from: 2, to: 4, seconds: 7 },
-  settings: (p) => ({ flux: p.flux, separation: p.separation, k: (2 * Math.PI) / p.wave }),
+  settings: ({ flux, separation, wave, beam, grid, steps }) => ({ flux, separation, k: (2 * Math.PI) / wave, beam, grid, steps }),
   params: {
     flux: range("Flux in the coil", [0, 2, 0.05], 0.5, { text: (v) => `${v.toFixed(2)} h/e` }),
     separation: range("Slit separation", [4, 10, 0.25], 6, { text: two }),
     wave,
     rate: fired("Electrons fired each pass", [100, 1000, 10000]),
+    ...more,
   },
   words: ["A long coil stands inside the wall, between the slits, in a sleeve the electron cannot enter. All of its magnetic field is inside the coil. Where the electron goes there is none, and yet the flux moves the fringes.", STORY],
   tell: (frame, { flux }) => ({

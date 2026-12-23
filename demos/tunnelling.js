@@ -1,6 +1,6 @@
 // A wavepacket meets a wall, two walls or a pillar.
 
-import { STORY, choice, define, range } from "./kit/define.js";
+import { STORY, choice, define, onGrid, range } from "./kit/define.js";
 import { percent } from "./kit/draw.js";
 import { surface } from "./kit/pictures.js";
 import { Pass, TUNNEL, Tunnelling, electron } from "./sim.js";
@@ -28,9 +28,13 @@ export default define({
     height: range("Wall height", [0, 16, 0.25], 6, { text: (v) => v.toFixed(2) }),
     size: range((p) => (p.shape === "pillar" ? "Pillar radius" : "Wall thickness"), [0.2, 3, 0.05], 0.5, { text: (v) => v.toFixed(2) }),
     angle: range("Angle", [0, 40, 1], 0, { text: (v) => `${Math.round(v)}°` }),
+    sigma: range("Spread of the packet", [1, 3, 0.1], TUNNEL.sigma, { advanced: true, text: (v) => v.toFixed(1), note: "A narrow packet has a wide spread of energies." }),
+    gap: range("Gap between the two walls", [0.5, 5, 0.1], TUNNEL.gap, { advanced: true, text: (v) => v.toFixed(1), when: (p) => p.shape === "double" }),
+    edge: range("Absorbing edge", [0, 8, 0.5], TUNNEL.edge, { advanced: true, text: (v) => (v ? v.toFixed(1) : "none"), note: "With none, what leaves at one side comes back in at the other." }),
+    ...onGrid(16),
   },
   // The clock runs from 0 to 1 over one pass, and about the same distance is covered on screen each second, whatever the energy.
-  clock: { unit: "passes", end: 1, rest: 0.8, most: 0.03, pace: (p, run) => 5.2 / Math.sqrt(2 * p.energy) / run.scene.tEnd },
+  clock: { unit: "passes", real: { unit: "units of time", per: (p, run) => run.scene.tEnd }, quick: { grid: "coarse" }, end: 1, rest: 0.8, most: 0.03, pace: (p, run) => 5.2 / Math.sqrt(2 * p.energy) / run.scene.tEnd },
   still: 0.38,
   heavy: true,
   simulate: (params) => new Pass(new Tunnelling(params)),

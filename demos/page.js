@@ -38,6 +38,10 @@ export function place(demo, section) {
   }
   demo.tools?.(view, box(section, "tools"));
   panel(view, section, { heading: "h1" });
+  // Whoever opened the advanced part once has it open in every demo, until they close it.
+  const more = section.querySelector("details.advanced");
+  if (store.read("/advanced").open) more.open = true;
+  more.addEventListener("toggle", () => store.write("/advanced", { open: more.open }));
   // Whatever changed them: a control, a preset, or something of the demo's own.
   let kept = view.params;
   view.on("frame", () => {

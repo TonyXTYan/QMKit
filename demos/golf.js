@@ -58,14 +58,15 @@ export class Golf {
   }
   /** Sets up the hole with the ball on its tee. */
   #open() {
-    const { half, cup, soak, dt } = GREEN;
+    const { half, soak, dt } = GREEN;
+    const size = this.params.cup ?? GREEN.cup;
     const { ground, cup: [a, b], tee } = this.hole;
     const table = (this.table = new Table(GREEN));
     const { grid } = table;
     const over = 0.35 * grid.dx;
     table.shape((x, y) => max(ground(x, y, over), WALL * soft(min(half[0] - abs(x), half[1] - abs(y)), over)));
     table.mask = new Float64Array(grid.size);
-    for (let i = 0, q = 0; i < grid.nx; i++) for (let j = 0; j < grid.ny; j++, q++) table.mask[q] = Math.exp(-soak * dt * soft(hypot(grid.x[i] - a, grid.y[j] - b) - cup, over));
+    for (let i = 0, q = 0; i < grid.nx; i++) for (let j = 0; j < grid.ny; j++, q++) table.mask[q] = Math.exp(-soak * dt * soft(hypot(grid.x[i] - a, grid.y[j] - b) - size, over));
     const [k, l] = [half[0] + 1.4, half[1] + 1.4]; // what shows: the green and the wall round it
     const from = (g, v) => g.x.findIndex((it) => it > -v);
     const to = (g, v) => g.x.findLastIndex((it) => it < v) + 1;
@@ -152,7 +153,7 @@ export class Golf {
   }
   set(params, changed) {
     this.params = params;
-    if (changed.includes("hole") || this.show) {
+    if (changed.includes("hole") || changed.includes("cup") || this.show) {
       this.#open();
       if (this.show) this.#go(this.hole.putt);
     } else if (this.phase === "lie") this.#place(this.ball);
@@ -235,7 +236,7 @@ function draw(c, state) {
   const seen = phase === "found" || phase === "in" ? 0.5 : 1;
   drawTable(c, { ...frame, on, theme, keep, gain: 9 * seen * min(max(0.16 / max(frame.peak, 1e-3), 0.6), 2.4), tallest: 22 });
   const [x, y] = on.put(...holeOf(params.hole).cup);
-  const r = GREEN.cup * on.k;
+  const r = params.cup * on.k;
   disc(c, x, y, r, theme.veil(0.1 + 0.6 * Math.sqrt(holed)), theme.strong, 2);
   polyline(c, [[x, y], [x, y - 3.4 * on.k]], theme.strong, 1.5);
   c.beginPath();
@@ -306,6 +307,7 @@ export default define({
   params: {
     hole: choice("Hole", HOLES.map(({ name }, i) => [i + 1, name]), 1),
     width: range("Width of the ball", [0.8, 3, 0.1], 1.8, { text: (v) => v.toFixed(1) }),
+    cup: range("Radius of the cup", [0.8, 3, 0.1], GREEN.cup, { advanced: true, text: (v) => v.toFixed(1), note: "With another cup the hole starts over." }),
   },
   clock: { unit: "s", step: 0.25, most: 0.1, pace: () => 1 },
   still: 3,
@@ -355,7 +357,7 @@ export default define({
   },
   notes: [
     ["What is computed", "The Schrödinger equation in two dimensions on 32,768 points, with ħ and the mass set to 1. Walls and hills are its potential. Nothing rubs the ball, so it never slows down, and the wall round the green sends all of it back."],
-    ["The cup", "The cup is a detector: a round spot of radius 1.4 that absorbs the wave. What it has absorbed by the end is the chance that the ball is in it. Nobody reads it before the end, which changes no chance."],
+    ["The cup", "The cup is a detector: a round spot of radius 1.4, unless you change it, that absorbs the wave. What it has absorbed by the end is the chance that the ball is in it. Nobody reads it before the end, which changes no chance."],
     ["Finding the ball", "If the cup is empty, the ball is found at one place, drawn from what is left of |ψ|², to within 0.6 units. The game then holds it still there, as a fresh wave of the width you chose. A real particle would need to be caught and cooled first."],
     ["Width of the ball", "A narrow ball has a wide spread of momentum, so it runs apart faster. A wide one keeps together longer but fits through less."],
   ],

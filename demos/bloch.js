@@ -2,7 +2,7 @@
 
 import { css, phaseColour } from "./kit/colour.js";
 import { STORY, choice, define, range } from "./kit/define.js";
-import { disc, percent, polyline, signed } from "./kit/draw.js";
+import { count, disc, percent, polyline, signed } from "./kit/draw.js";
 import { Globe } from "./kit/globe.js";
 import { canvas } from "./kit/pictures.js";
 import { BLOCH, BlochRun, rabiCurve, ramseyCurve, sequence } from "./sim.js";
@@ -19,7 +19,7 @@ const STORIES = {
 const KEYS = {
   hand: "How likely state 1 has been over the last few microseconds.",
   rabi: "Line: closed form. Bold: this run.",
-  ramsey: `Line: closed form against detuning. Dots: runs measured ${BLOCH.shots} times each. Drag the detuning to take more.`,
+  ramsey: `Line: closed form against detuning. Dots: runs measured many times each. Drag the detuning to take more.`,
 };
 const byHand = (p) => p.mode === "hand";
 const drive = (axis, phase) => ({ label: `Hold: drive about ${axis}`, hold: ["drive", phase], release: ["drive", null], when: byHand });
@@ -28,15 +28,17 @@ export default define({
   name: "bloch",
   title: "Bloch sphere",
   line: "The state of one qubit is a point on a ball, and pulses drive it round.",
-  thumb: { from: 0, to: (p) => sequence(p.mode, { ...p, window: BLOCH.window }).total, width: 440 },
+  thumb: { from: 0, to: (p) => sequence(p.mode, p).total, width: 440 },
   params: {
     mode: choice("Pulses", [["rabi", "Rabi"], ["ramsey", "Ramsey"], ["hand", "By hand"]], "rabi"),
     rabi: range("Strength of the drive", [0.25, 2, 0.05], 1, { text: (v) => `${v.toFixed(2)} MHz` }),
     detuning: range("Detuning", [-1.5, 1.5, 0.05], 0.4, { text: (v) => `${signed(v, 2)} MHz` }),
     wait: range("Wait between the pulses", [0.5, 4, 0.1], 2, { text: (v) => `${v.toFixed(1)} µs`, off: (p) => p.mode !== "ramsey" }),
+    window: range("Length of the steady drive, and of the chart", [1, 20, 0.5], BLOCH.window, { advanced: true, text: (v) => `${v.toFixed(1)} µs`, off: (p) => p.mode === "ramsey" }),
+    shots: range("Measurements for each dot", [10, 2000, 10], BLOCH.shots, { advanced: true, log: true, text: count, off: (p) => p.mode !== "ramsey", note: "Four times as many halve the scatter of the dots." }),
   },
   clock: { unit: "µs", step: 0.1, pace: () => 0.45 },
-  still: (p) => (byHand(p) ? 0 : 0.6 * sequence(p.mode, { ...p, window: BLOCH.window }).total),
+  still: (p) => (byHand(p) ? 0 : 0.6 * sequence(p.mode, p).total),
   simulate: (params, more) => new BlochRun(params, more),
   readings: ({ v, p1, time }) => ({ x: v[0], y: v[1], z: v[2], p1, time }),
   again: { act: "again" },
@@ -63,7 +65,7 @@ export default define({
   notes: [
     ["The model", "An ideal qubit in the frame that turns with the drive, so nothing here decoheres. Every step is an exact rotation."],
     ["Units", "Frequencies are ordinary ones, not angular, and a microsecond takes about 2.2 seconds."],
-    ["The dots", "Dots in the Ramsey chart are simulated measurements: 100 random outcomes each, drawn from the computed probability."],
+    ["The dots", "Dots in the Ramsey chart are simulated measurements: 100 random outcomes each unless the advanced settings say otherwise, drawn from the computed probability."],
   ],
 });
 
@@ -104,7 +106,7 @@ function chart(c, { frame: { time, history, dots }, params, theme, w, h }) {
     polyline(c, [[x(params.detuning), 0], [x(params.detuning), h]], theme.veil(0.45), 1);
     return;
   }
-  const from = byHand(params) ? Math.max(0, time - BLOCH.window) : 0;
-  if (!byHand(params)) polyline(c, curve((s) => rabiCurve(params, s * BLOCH.window)), theme.soft, 1.5);
-  polyline(c, history.filter(([t]) => t >= from).map(([t, p]) => [((t - from) / BLOCH.window) * w, y(p)]), theme.strong, byHand(params) ? 2 : 3.5);
+  const from = byHand(params) ? Math.max(0, time - params.window) : 0;
+  if (!byHand(params)) polyline(c, curve((s) => rabiCurve(params, s * params.window)), theme.soft, 1.5);
+  polyline(c, history.filter(([t]) => t >= from).map(([t, p]) => [((t - from) / params.window) * w, y(p)]), theme.strong, byHand(params) ? 2 : 3.5);
 }

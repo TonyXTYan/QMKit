@@ -1,0 +1,142 @@
+// A demo's settings as a form, and the small things that it shares with the rest of a panel.
+
+import { holds } from "./define.js";
+
+export const make = (tag, name, parent, text) => {
+  const e = document.createElement(tag);
+  if (name) e.className = name;
+  if (text !== undefined) e.textContent = text;
+  parent?.append(e);
+  return e;
+};
+/** Sets a text only where it changed, so that a selection in it survives. */
+export const put = (e, text) => e.textContent !== text && (e.textContent = text);
+
+const tidy = (v) => String(+v.toPrecision(5));
+/** A field for a number, with its unit after it. */
+function box(parent, p) {
+  const wrap = make("span", "exact", parent);
+  const field = make("input", "", wrap);
+  Object.assign(field, { type: "number", min: p.min, max: p.max, step: "any", inputMode: p.min < 0 ? "text" : "decimal" });
+  if (p.unit) make("span", "", wrap, p.unit);
+  return field;
+}
+let forms = 0;
+/**
+ * A form with a control for each setting. It follows the settings when something else changes them. The advanced ones are left out, or
+ * with `advanced: true` they are the only ones. In place of a view it takes anything with `demo.params`, `params`, `set` and `on`.
+ */
+export function controls(view, parent, { advanced = false } = {}) {
+  const { demo } = view;
+  const form = make("form", "controls", parent);
+  const id = `qmkit${++forms}`;
+  form.addEventListener("submit", (e) => e.preventDefault());
+  const rows = Object.entries(demo.params).filter(([, p]) => Boolean(p.advanced) === advanced).map(([name, p]) => {
+    const label = () => (typeof p.label === "function" ? p.label(view.params) : p.label);
+    const off = () => Boolean(p.off?.(view.params));
+    const gone = () => Boolean(p.when && !p.when(view.params));
+    const note = (parent) => p.note && make("small", "", parent, p.note);
+    if (p.kind === "choice") {
+      const set = make("fieldset", "choice", form);
+      const legend = make("legend", "", set, label());
+      const inputs = p.options.map(([value, text]) => {
+        const l = make("label", "", set);
+        const input = Object.assign(make("input", "", l), { type: "radio", name: `${id}-${name}`, value: String(value) });
+        input.dataset.param = name;
+        make("span", "", l, text);
+        input.addEventListener("input", () => change({ [name]: value }));
+        return [input, value];
+      });
+      note(set);
+      return () => {
+        put(legend, label());
+        set.disabled = off();
+        set.hidden = gone();
+        for (const [input, value] of inputs) input.checked = view.params[name] === value;
+      };
+    }
+    const row = make("label", "slide", form);
+    const words = make("span", "", row);
+    const field = p.exact ? box(row, p) : null;
+    const output = field ? null : make("output", "", row);
+    const input = make("input", "", row);
+    const scale = p.log ? { min: 0, max: 1000, step: 1 } : p;
+    Object.assign(input, { type: "range", min: scale.min, max: scale.max, step: scale.step });
+    input.dataset.param = name;
+    note(row);
+    // On a slider that goes by ratios, three digits are as fine as a hand is.
+    const from = (s) => (p.log ? Math.min(Math.max(+(p.min * (p.max / p.min) ** (s / 1000)).toPrecision(3), p.min), p.max) : s);
+    const to = (v) => (p.log ? Math.round((1000 * Math.log(v / p.min)) / Math.log(p.max / p.min)) : v);
+    input.addEventListener("input", () => change({ [name]: from(+input.value) }));
+    if (field) {
+      field.dataset.exact = name;
+      input.setAttribute("aria-label", label());
+      field.addEventListener("change", () => {
+        const v = Number(field.value);
+        if (field.value !== "" && Number.isFinite(v)) change({ [name]: v });
+        field.value = tidy(view.params[name]);
+      });
+    }
+    return () => {
+      const v = view.params[name];
+      put(words, label());
+      if (scale === p && Number(input.max) !== p.max) input.max = p.max;
+      if (output) output.value = p.text(v, view.params);
+      else if (document.activeElement !== field) field.value = tidy(v);
+      if (+input.value !== to(v)) input.value = to(v);
+      input.disabled = off();
+      if (field) field.disabled = off();
+      row.hidden = gone();
+      row.classList.toggle("off", input.disabled);
+    };
+  });
+  const show = () => rows.forEach((f) => f());
+  const change = (params) => {
+    view.set(params);
+    show();
+  };
+  const presets = advanced ? [] : Object.entries(demo.presets ?? {});
+  if (presets.length) {
+    const row = make("div", "buttons inline", form);
+    for (const [text, params] of presets) {
+      const b = make("button", "", row, text);
+      b.type = "button";
+      b.addEventListener("click", () => change(params));
+    }
+  }
+  if (!advanced && demo.clock && holds(demo)) rows.push(staying(view, form));
+  show();
+  view.on("frame", show);
+  return form;
+}
+
+/** Whether the picture stays at one time whatever is set, and at which. */
+function staying(view, form) {
+  const { clock } = view.demo;
+  const row = make("div", "stay", form);
+  const label = make("label", "", row);
+  const on = Object.assign(make("input", "", label), { type: "checkbox" });
+  make("span", "", label, "Stay at t =");
+  const field = box(row, { min: 0, unit: clock.real?.unit ?? clock.unit });
+  field.setAttribute("aria-label", "The time to stay at");
+  const note = make("small", "", row);
+  note.setAttribute("role", "status");
+  const now = () => view.probing ?? view.t * (clock.real ? view.real : 1);
+  on.addEventListener("input", () => (view.probe(on.checked ? undefined : null), show()));
+  field.addEventListener("change", () => {
+    if (field.value !== "" && Number(field.value) >= 0) view.probe(Number(field.value), { real: true });
+    show();
+  });
+  const show = () => {
+    const held = view.probing !== null;
+    if (on.checked !== held) on.checked = held;
+    if (document.activeElement !== field) field.value = tidy(now());
+    const short = held && now() > view.end * view.real * (1 + 1e-9);
+    put(note, !held ? "" : view.progress < 1 ? `Working it out: ${Math.floor(100 * view.progress)}%`
+      : short ? `With these settings the run ends at ${tidy(view.end * view.real)}, so this is its end.` : "Change any setting, and the picture still shows this moment.");
+  };
+  view.on("way", show);
+  view.on("play", show);
+  return show;
+}
+

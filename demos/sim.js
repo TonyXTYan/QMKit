@@ -3,6 +3,7 @@
 // Natural units, ħ = m = 1, unless a demo says otherwise: a packet of wavenumber k moves at speed k with energy k²/2.
 
 import * as qm from "../js/qmkit.js";
+import { FINENESS } from "./kit/define.js";
 
 // Each demo's simulation keeps to one form, which kit/run.js drives: `t` is its clock, `advance(by)` moves that on, and `frame()` is
 // what there is to see and to read. Some also have `end`, `set`, `seek` or something that can be asked of them by name.
@@ -97,9 +98,11 @@ export function averageT(packet, barrier) {
 export const TUNNEL = { length: [56, 40], n: [512, 128], start: -13, sigma: 2.2, gap: 1.5, edge: 5, dt: 0.014 };
 
 export class Tunnelling extends Scene {
-  constructor({ shape = "wall", energy = 4.5, height = 6, size = 0.5, angle = 0 } = {}) {
-    const { n, length, start, sigma, gap, edge, dt } = TUNNEL;
-    const grid = qm.Grid2D.periodic({ n, length });
+  constructor({ shape = "wall", energy = 4.5, height = 6, size = 0.5, angle = 0, sigma = TUNNEL.sigma, gap = TUNNEL.gap, edge = TUNNEL.edge, grid: made = "usual", steps = 1 } = {}) {
+    const { n, length, start } = TUNNEL;
+    const fine = FINENESS[made];
+    const dt = (TUNNEL.dt * steps) / fine ** 2;
+    const grid = qm.Grid2D.periodic({ n: n.map((v) => v * fine), length });
     const k = Math.sqrt(2 * energy);
     const th = (angle * Math.PI) / 180;
     const px = qm.packets.freeGaussian({ sigma0: sigma, x0: start, k0: k * Math.cos(th) });
@@ -124,7 +127,7 @@ export class Tunnelling extends Scene {
     }
     super({
       grid, V, dt,
-      mask: qm.evolve2d.absorbingMask({ grid, width: edge }),
+      mask: edge ? qm.evolve2d.absorbingMask({ grid, width: edge }) : null,
       psi: grid.normalize(grid.product(px.psi(grid.x), py.psi(grid.y))),
       tEnd: (3.2 * -start) / px.k0,
     });
@@ -167,11 +170,13 @@ export class DoubleSlit extends Scene {
    * `flux`, unless null, puts a long solenoid inside the wall between the slits, in a sleeve the electron cannot enter: a flux
    * in units of h/e, pointing up. The charge is −e, so in the units of h/q that QMKit takes it counts negative.
    */
-  constructor({ k = 5, separation = 6, width = 1.2, open = "both", flux = null } = {}) {
-    const { n, length, center, start, sigma, wall, height, screen, edge, dt, tube } = SLITS;
-    const grid = qm.Grid2D.periodic({ n, length, center });
+  constructor({ k = 5, separation = 6, width = 1.2, open = "both", flux = null, beam = SLITS.sigma[1], grid: made = "usual", steps = 1 } = {}) {
+    const { n, length, center, start, sigma, wall, height, screen, edge, tube } = SLITS;
+    const fine = FINENESS[made];
+    const dt = (SLITS.dt * steps) / fine;
+    const grid = qm.Grid2D.periodic({ n: n.map((v) => v * fine), length, center });
     const px = qm.packets.freeGaussian({ sigma0: sigma[0], x0: start, k0: k });
-    const py = qm.packets.freeGaussian({ sigma0: sigma[1] });
+    const py = qm.packets.freeGaussian({ sigma0: beam });
     const slits = [];
     if (open !== "lower") slits.push([separation / 2 - width / 2, separation / 2 + width / 2]);
     if (open !== "upper") slits.push([-separation / 2 - width / 2, -separation / 2 + width / 2]);
@@ -206,7 +211,7 @@ export class DoubleSlit extends Scene {
     super({ grid, dt, V, A, psi, mask: grid.product(mx, my), tEnd: (screen - start + 12) / k });
     this.core = core;
     this.inTube = 0; // the largest probability of finding the electron where the field is, at any moment so far
-    if (flux) this.reference = noFlux({ k, separation, width, open });
+    if (flux) this.reference = noFlux({ k, separation, width, open, beam, grid: made, steps });
     this.slits = slits;
     this.first = grid.x.findIndex((x) => x > screen);
     this.fringe = (((2 * Math.PI) / k) * (screen - wall[1])) / separation; // λD/d
@@ -384,12 +389,12 @@ export class CarpetRun {
   constructor(params) {
     this.set(params, ["start"]);
   }
-  set({ start, place, width, push, window }, changed) {
+  set({ start, place, width, push, window, terms }, changed) {
     if (window !== this.end) {
       this.t *= window / (this.end ?? window); // the same place on the picture
       this.end = window;
     }
-    if (!this.made || changed.some((k) => k !== "window")) this.made = carpetState({ start, x0: place, sigma: width, momentum: push });
+    if (!this.made || changed.some((k) => k !== "window")) this.made = carpetState({ start, x0: place, sigma: width, momentum: push, count: terms });
     const { state, period } = this.made;
     this.map = carpetTexture(state, 0, window * period, CARPET.rows, CARPET.columns);
     return true;
@@ -441,9 +446,9 @@ export const CAT = { reach: 7.2, n: 160, turns: 8 };
 
 export class CatState {
   /** `loss` is the share of its energy above the ground state that the oscillator loses in each turn. */
-  constructor({ alpha = 2.5, phase = 0, loss = 0.05 } = {}) {
+  constructor({ alpha = 2.5, phase = 0, loss = 0.05, points: n = CAT.n } = {}) {
     Object.assign(this, { alpha, phase, kappa: -Math.log(1 - loss) / (2 * Math.PI) });
-    const { reach, n } = CAT;
+    const { reach } = CAT;
     const step = (2 * reach) / (n - 1);
     this.x = Float64Array.from({ length: n }, (_, i) => i * step - reach);
     this.grid = { x: this.x, y: this.x, dx: step, dy: step, nx: n, ny: n };
@@ -476,8 +481,8 @@ export class CatRun {
   constructor(params) {
     this.set(params);
   }
-  set({ alpha, loss, phase, watch }) {
-    this.cat = new CatState({ alpha, phase: (phase * Math.PI) / 180, loss: loss / 100 });
+  set({ alpha, loss, phase, watch, points }) {
+    this.cat = new CatState({ alpha, phase: (phase * Math.PI) / 180, loss: loss / 100, points });
     this.riding = watch === "riding";
     return true;
   }
@@ -661,12 +666,12 @@ export class BlochRun {
     this.held = null; // the phase of the drive a hand is on
     this.set(params, ["mode"]);
   }
-  set({ mode, rabi, detuning, wait }, changed) {
+  set({ mode, rabi, detuning, wait, shots = BLOCH.shots, window = BLOCH.window }, changed) {
     const fresh = changed.includes("mode");
-    Object.assign(this, { mode, rabi, detuning });
-    this.plan = mode === "hand" ? null : sequence(mode, { rabi, wait, window: BLOCH.window });
+    Object.assign(this, { mode, rabi, detuning, shots, window });
+    this.plan = mode === "hand" ? null : sequence(mode, { rabi, wait, window });
     if (mode === "ramsey") {
-      if (fresh || changed.includes("rabi") || changed.includes("wait")) this.dots = [];
+      if (fresh || changed.some((k) => k !== "detuning")) this.dots = [];
       else this.#take(ramseyCurve({ rabi, wait }, detuning));
     }
     if (mode !== "hand" || fresh) this.#restart();
@@ -683,7 +688,7 @@ export class BlochRun {
     this.history = [[0, 0]]; // [t, P₁]
   }
   #take(p) {
-    this.dots = [...this.dots.slice(-399), [this.detuning, measure(p, BLOCH.shots, this.random)]];
+    this.dots = [...this.dots.slice(-399), [this.detuning, measure(p, this.shots, this.random)]];
   }
   /** Starts the runs and the dots over. */
   again() {
@@ -719,7 +724,7 @@ export class BlochRun {
       }
     }
     this.trail = this.trail.slice(-BLOCH.trail);
-    this.history = this.history.slice(-BLOCH.history);
+    this.history = this.history.slice(-Math.max(BLOCH.history, this.window / tick + 10));
   }
   frame() {
     const { qubit, trail, history, dots, mode, plan, held } = this;
@@ -810,8 +815,9 @@ export const WAITING = 2;
  */
 export class EraserRun {
   /** `turn` is the angle of the partner's polariser in degrees: 0 or 90 reads the path, 45 erases it. `phase` is in degrees. */
-  constructor({ separation = 0.4, coherence = 1, turn = 45, phase = 0, later = false } = {}, { random = Math.random } = {}) {
-    const { width, wavelength, distance, room, reach } = ERASER;
+  constructor({ separation = 0.4, coherence = 1, turn = 45, phase = 0, later = false, slit: width = ERASER.width, light = 1e6 * ERASER.wavelength, distance = ERASER.distance } = {}, { random = Math.random } = {}) {
+    const { room, reach } = ERASER;
+    const wavelength = 1e-6 * light;
     Object.assign(this, { later, random });
     this.asked = 0; // how often dots already there have been sorted anew
     this.every = 1; // each pair whose number this divides is remembered in `latest`, for a picture to show it one by one
@@ -946,9 +952,10 @@ export const OBJECTS = {
 /** Pairs sent one at a time: one of each to the object and the detector behind it, the other to a camera. */
 export class GhostRun {
   /** `source` is entangled, classical or thermal, `plane` position or momentum, and `delta` how close a pair's two places are. */
-  constructor({ source = "entangled", plane = "position", object = "F", delta = 0.12 } = {}, { random = Math.random } = {}) {
-    const { spread, reach, pixels } = GHOST;
+  constructor({ source = "entangled", plane = "position", object = "F", delta = 0.12, spread = GHOST.spread, pixels = GHOST.pixels } = {}, { random = Math.random } = {}) {
+    const { reach } = GHOST;
     this.random = random;
+    this.pixels = pixels = Math.round(pixels);
     this.t = 0;
     this.shown = 1; // each pair whose number this divides is remembered in `latest`, for a picture to show it one by one
     this.latest = null; // { n, first, second, click }
@@ -1017,7 +1024,8 @@ export class GhostRun {
     return { sent, clicks, every, kept, object, latest, clicked, blur, genuine, product, byChance, counted, expected, all: this.columns(every).counted };
   }
   fire(count, random = this.random) {
-    const { reach, pixels } = GHOST;
+    const { reach } = GHOST;
+    const { pixels } = this;
     let last = null;
     for (let i = 0; i < count; i++) {
       last = this.#pair(random);
@@ -1043,7 +1051,7 @@ export class GhostRun {
   }
   /** Kept photons, or another picture, in each column of pixels, and what the kept ones tend to. */
   columns(picture = this.kept) {
-    const { pixels } = GHOST;
+    const { pixels } = this;
     const add = (a, scale) => Float64Array.from({ length: pixels }, (_, i) => scale * sum(a, i * pixels, (i + 1) * pixels));
     return { counted: add(picture, 1), expected: add(this.expected, this.sent) };
   }

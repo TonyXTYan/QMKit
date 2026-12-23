@@ -20,6 +20,7 @@ export default define({
     loss: range("Energy lost each turn", [0, 30, 1], 4, { text: (v) => `${Math.round(v)}%` }),
     phase: choice("Phase between them", [[0, "0°"], [90, "90°"], [180, "180°"]], 0),
     watch: choice("Watch", [["still", "Standing still"], ["riding", "Riding along"]], "still"),
+    points: choice("Points across the map", [80, 160, 320].map((n) => [n, String(n)]), CAT.n, { advanced: true, note: "Too few, and the ripples between the two hills look blunter than they are." }),
   },
   clock: { unit: "turns", end: CAT.turns, rest: 1.5, step: 0.125, pace: () => 1 / 6.5 },
   still: 0.12,

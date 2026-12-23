@@ -7,15 +7,16 @@ import { STORY, define, range } from "./kit/define.js";
 import { SANS, SERIF, disc, percent, polyline, signed } from "./kit/draw.js";
 import { canvas } from "./kit/pictures.js";
 
-const COUPLING = 2 * Math.PI * 0.005; // radians a microsecond, so that a gate of one loop takes 100 µs
+const COUPLING = 5; // kHz, so that a gate of one loop takes 100 µs
 const TREMBLE = 9; // swings of the drawn ions in a gate; real ones make a hundred and more
 const SPAN = 4; // kHz either way
 const EDGE = 2.3; // spreads from the middle of a patch to where it has faded out
 
 /** The gate with these settings, and the time that its light is on: always the one that would be right without the error. */
-export function gateFor({ loops, off, warm, heating }, error = off) {
-  const { detuning, time } = qm.ions.design({ coupling: COUPLING, loops: Math.max(1, Math.round(loops)) });
-  return { gate: qm.ions.gate({ coupling: COUPLING, detuning: detuning + 2 * Math.PI * error * 1e-3, nbar: warm, heating: heating * 1e-6 }), time };
+export function gateFor({ loops, off, warm, heating, strength = COUPLING }, error = off) {
+  const coupling = 2 * Math.PI * 1e-3 * strength; // radians a microsecond
+  const { detuning, time } = qm.ions.design({ coupling, loops: Math.max(1, Math.round(loops)) });
+  return { gate: qm.ions.gate({ coupling, detuning: detuning + 2 * Math.PI * error * 1e-3, nbar: warm, heating: heating * 1e-6 }), time };
 }
 
 export class IonGate {
@@ -62,6 +63,7 @@ export default define({
     off: range("Error in the detuning", [-SPAN, SPAN, 0.1], 0, { text: (v) => `${signed(v, 1)} kHz` }),
     warm: range("Motion at the start", [0, 10, 0.5], 0, { text: (v) => (v ? `${v.toFixed(1)} quanta` : "none") }),
     heating: range("Heating by stray fields", [0, 3000, 100], 0, { text: (v) => (v ? `${v} quanta/s` : "none") }),
+    strength: range("Strength of the light's push", [1, 20, 0.5], COUPLING, { advanced: true, text: (v) => `${v.toFixed(1)} kHz`, note: "A stronger push makes a faster gate, which minds an error in the detuning less." }),
   },
   presets: {
     "Just right": { loops: 1, off: 0, warm: 0, heating: 0 },

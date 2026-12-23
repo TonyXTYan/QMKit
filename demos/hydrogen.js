@@ -4,6 +4,7 @@ import { STORY, choice, define, range } from "./kit/define.js";
 import { disc, pixels, polyline } from "./kit/draw.js";
 import { canvas, cloud } from "./kit/pictures.js";
 import { paint } from "./kit/plain.js";
+import { GAIN } from "./kit/volume.js";
 import { AtomRun, atomicUnits } from "./sim.js";
 
 const units = atomicUnits();
@@ -22,15 +23,17 @@ export default define({
     first: choice("One state", NAMES, "2p0"),
     second: choice("Plus another", [["none", "None"], ...NAMES], "3d0"),
     share: range("Share of the second", [5, 95, 5], 50, { text: (v, p) => (single(p) ? "" : `${Math.round(v)}%`), off: single }),
+    gain: range("How soon the cloud turns solid", [2, 80, 1], GAIN, { advanced: true, log: true, look: true, note: "Low values let you see through it, and high ones bring out its faint parts." }),
+    cut: range("Leave out what is thin", [0, 60, 1], 0, { advanced: true, look: true, text: (v) => (v ? `below ${v}%` : "nothing") }),
   },
   // One swing takes 4.5 seconds to watch, whatever its real length. A single energy has nothing to count.
-  clock: { unit: "beats", step: 0.05, pace: (p, run) => (run.atom.period ? 1 / 4.5 : 0) },
+  clock: { unit: "beats", real: { unit: "fs", per: (p, run) => femtoseconds(run.atom) }, step: 0.05, pace: (p, run) => (run.atom.period ? 1 / 4.5 : 0) },
   still: 0.15,
   simulate: (params) => new AtomRun(params),
   readings: ({ atom, mean }) => ({ energies: atom.energies.map((e) => e * units.energy), period: femtoseconds(atom), swing: swingOf(atom), x: mean[0], z: mean[2] }),
   again: { label: "Straighten the view", straighten: true },
   pictures: {
-    stage: cloud(({ frame: { atom, beat } }) => ({ atom, beat, pins: [{ text: "z", at: [0, 0, 0.78] }] }), slice, {
+    stage: cloud(({ frame: { atom, beat }, params }) => ({ atom, beat, gain: params.gain, cut: (0.6 * params.cut) / 100, pins: [{ text: "z", at: [0, 0, 0.78] }] }), slice, {
       home: () => ({ yaw: 0.45, pitch: 0.2 }),
       spin: 0.1, // radians a second, while it plays
       label: "The electron of a hydrogen atom as a glowing cloud, coloured by phase. Arrow keys turn the view.",

@@ -3,7 +3,7 @@
 import * as qm from "../js/qmkit.js";
 import { css, phaseColour } from "./kit/colour.js";
 import { STORY, choice, define, range } from "./kit/define.js";
-import { SANS, disc, pixels, polyline } from "./kit/draw.js";
+import { SANS, count, disc, pixels, polyline } from "./kit/draw.js";
 import { canvas } from "./kit/pictures.js";
 
 const GRID = { n: 160, length: 20 }; // of the state itself, on which every number is worked out
@@ -41,6 +41,7 @@ export class Frames {
     const { n, length } = GRID;
     this.grid = qm.Grid.periodic({ n, length });
     this.sharp = [params.sharp, params.wide];
+    this.samples = Math.round(params.samples ?? SAMPLES);
     this.lumps = lumps(params);
     const g2 = qm.Grid2D.periodic({ n, length });
     const psi = { re: new Float64Array(n * n), im: new Float64Array(n * n) };
@@ -70,7 +71,7 @@ export class Frames {
     for (let q = 0; q < n * n; q++) sums[q] = total += re[q] ** 2 + im[q] ** 2;
     const bins = new Array(BINS).fill(0);
     let [mean, square] = [0, 0];
-    for (let k = 0; k < SAMPLES; k++) {
+    for (let k = 0; k < this.samples; k++) {
       const u = random() * total;
       let [lo, hi] = [0, n * n - 1];
       while (lo < hi) {
@@ -79,8 +80,8 @@ export class Frames {
         else hi = mid;
       }
       const at = distance(this.grid.x[Math.floor(lo / n)], this.grid.x[lo % n]) + (random() - 0.5) * this.grid.dx;
-      mean += at / SAMPLES;
-      square += (at * at) / SAMPLES;
+      mean += at / this.samples;
+      square += (at * at) / this.samples;
       const bin = Math.floor(((at + VIEW) / (2 * VIEW)) * BINS);
       if (bin >= 0 && bin < BINS) bins[bin]++;
     }
@@ -114,6 +115,7 @@ export default define({
     phase: range("Phase between them", [0, 360, 5], 120, { text: (v) => `${Math.round(v)}°` }),
     sharp: range("Spread of A round each place", [0.12, 0.5, 0.01], 0.13, { text: (v) => v.toFixed(2) }),
     wide: range("Spread of B round each place", [0.12, 0.5, 0.01], 0.3, { text: (v) => v.toFixed(2) }),
+    samples: range("Measurements of the distance, by each", [100, 100000, 100], SAMPLES, { advanced: true, log: true, text: count }),
   },
   clock: { unit: "jumps", end: 3, rest: 0, pace: () => 0.3 },
   still: 1.2,
@@ -128,6 +130,7 @@ export default define({
 
   words: [STORY, "Only distances between bodies mean anything here, so A may call itself the origin just as well as the lab may. If A is in two places for the lab, then the lab is in two places for A."],
   tell: ({ at, resting, terms, distance, s }, p) => {
+    const { samples } = p;
     const near = Math.round(s) % 3;
     const k = terms[near];
     const story = {
@@ -150,11 +153,11 @@ export default define({
     return {
       story,
       figure: [k.toFixed(2), `terms in the entangled state from ${WHO[near]}${near ? "'s side" : ""}, and 1 means none`],
-      key: "Distance from A to B. Bars: 3,000 measurements by the lab. Dots: 3,000 by A. Line: the state, which gives one curve for both.",
+      key: `Distance from A to B. Bars: ${count(samples)} measurements by the lab. Dots: ${count(samples)} by A. Line: the state, which gives one curve for both.`,
       rows: [
         ["Entangled terms, seen by the lab, A and B", terms.map((v) => v.toFixed(2)).join(", ")],
-        ["Mean distance A to B, by the lab", `${metres(distance[0].mean)} ± ${metres(distance[0].spread / Math.sqrt(SAMPLES))}`],
-        ["Mean distance A to B, by A", `${metres(distance[1].mean)} ± ${metres(distance[1].spread / Math.sqrt(SAMPLES))}`],
+        ["Mean distance A to B, by the lab", `${metres(distance[0].mean)} ± ${metres(distance[0].spread / Math.sqrt(samples))}`],
+        ["Mean distance A to B, by A", `${metres(distance[1].mean)} ± ${metres(distance[1].spread / Math.sqrt(samples))}`],
       ],
     };
   },
@@ -288,11 +291,11 @@ function draw(c, { frame, params, w, h, theme, keep, still, room }) {
   c.fillText(`The ${rows === 2 ? "two" : "four"} parts, seen from ${WHO[near]}`, line.x, line.y - 10);
 }
 
-function chart(c, { frame, w, h, theme }) {
+function chart(c, { frame, params, w, h, theme }) {
   const [lab, own] = frame.distance;
   const { x, dx, p } = frame.exact;
   const each = (2 * VIEW) / BINS;
-  const curve = Array.from(x, (v, i) => [v, (p[i] / dx) * each * SAMPLES]).filter(([v]) => Math.abs(v) <= VIEW);
+  const curve = Array.from(x, (v, i) => [v, (p[i] / dx) * each * params.samples]).filter(([v]) => Math.abs(v) <= VIEW);
   const top = Math.max(...lab.bins, ...own.bins, ...curve.map((q) => q[1])) * 1.06;
   const [px, py] = [(v) => ((v + VIEW) / (2 * VIEW)) * w, (v) => h - 2 - (v / top) * (h - 8)];
   c.fillStyle = theme.bar;

@@ -3534,6 +3534,8 @@ const m_demos_kit_define_js = (() => {
  *   look: true            it changes only what is drawn, never the simulation
  *   exact: true           its value can be typed too, any number in range; `unit` is what stands after it
  *   log: true             the slider goes by ratios. Its least value must be above 0
+ *   advanced: true        it is for those who want more: a control for it is only in the advanced part of a panel. For everything else
+ *                         it is a setting like any other. `note` is a sentence on what it does
  */
 const range = (label, [min, max, step], value, more = {}) => ({ kind: "range", label, min, max, step, value, text: String, ...more });
 
@@ -3542,12 +3544,24 @@ const choice = (label, options, value, more = {}) => ({
   kind: "choice", label, options, value, ...more, text: (v) => options.find(([o]) => o === v)?.[1] ?? String(v),
 });
 
+/** Two advanced settings of a wave on a grid: how fine the grid is, and how long the steps in time are. `work` is what twice as fine costs. */
+const onGrid = (work) => ({
+  grid: choice("Grid", [["coarse", "Coarse"], ["usual", "Usual"], ["fine", "Fine"]], "usual", {
+    advanced: true, note: `Half or twice as many points each way. The fine one takes ${work} times as long.`,
+  }),
+  steps: range("Time step, against the usual one", [0.25, 4, 0.25], 1, { advanced: true, text: (v) => `${v}×`, note: "Too long a step shows as false ripples in the wave." }),
+});
+const FINENESS = { coarse: 0.5, usual: 1, fine: 2 };
+
 /** What a demo can be for: its `kind`, then the heading and the sentence over its part of the grid, in the order of the parts. */
 const KINDS = {
   educational: ["Educational", "Watch an effect happen, change what causes it, and read how it is worked out."],
   games: ["Games and sandboxes", "Throw, trap, sculpt and catch a wavefunction."],
   utilities: ["Utilities", "Calculators for the lab, and a check of your graphics card."],
 };
+
+/** Whether a time means the same from one setting to the next, so that a run can stay at it. A game's does not, where a hand decides what happens. */
+const holds = (demo) => demo.clock.hold ?? !(demo.kind === "games" && demo.pictures.stage.hand);
 
 /** Where `tell().story` goes among a demo's `words`. */
 const STORY = Symbol("story");
@@ -3593,7 +3607,7 @@ function settle(demo, given = {}, from = defaults(demo)) {
   for (const [name, value] of Object.entries(given)) if (value !== undefined) out[name] = settleOne(demo, name, value);
   return out;
 }
-return { range, choice, KINDS, STORY, define, defaults, settle };
+return { range, choice, onGrid, FINENESS, KINDS, holds, STORY, define, defaults, settle };
 })();
 
 // demos/kit/colour.js
@@ -4927,7 +4941,7 @@ const pinned = (pins = [], matrix, { w, h } = {}) => {
   return out;
 };
 const ranked = (pins) => (pins.some(({ rank }) => rank !== undefined) ? [...pins].sort((a, b) => (b.rank ?? Infinity) - (a.rank ?? Infinity)) : pins);
-/** Pins as words in a still; on a page they are elements over the canvas. */
+/** Pins as words in a still or a film; on a page they are elements over the canvas. */
 function letter(c, pins, { w, h, theme }) {
   c.font = `italic 19px ${SERIF}`;
   c.textAlign = "center";
@@ -5011,6 +5025,7 @@ class Turntable {
     return true;
   }
   angles(home) {
+    this.start ??= home;
     this.yaw ??= home.yaw;
     this.pitch ??= home.pitch;
     const s = this.above * this.above * (3 - 2 * this.above);
@@ -5034,7 +5049,7 @@ function draw(demo, { frame, params, t }, { picture = "stage", width = 640, heig
   p.still(c, state);
   return c.svg(width, height, { title: p.label, paper: theme.paper });
 }
-return { canvas, surface, onFloor, cloud, Turntable, draw };
+return { canvas, surface, onFloor, letter, cloud, Turntable, draw };
 })();
 
 // demos/sim.js
@@ -5044,6 +5059,7 @@ const m_demos_sim_js = (() => {
 // Natural units, ħ = m = 1, unless a demo says otherwise: a packet of wavenumber k moves at speed k with energy k²/2.
 
 const qm = m_js_qmkit_js;
+const { FINENESS } = m_demos_kit_define_js;
 
 // Each demo's simulation keeps to one form, which kit/run.js drives: `t` is its clock, `advance(by)` moves that on, and `frame()` is
 // what there is to see and to read. Some also have `end`, `set`, `seek` or something that can be asked of them by name.
@@ -5138,9 +5154,11 @@ function averageT(packet, barrier) {
 const TUNNEL = { length: [56, 40], n: [512, 128], start: -13, sigma: 2.2, gap: 1.5, edge: 5, dt: 0.014 };
 
 class Tunnelling extends Scene {
-  constructor({ shape = "wall", energy = 4.5, height = 6, size = 0.5, angle = 0 } = {}) {
-    const { n, length, start, sigma, gap, edge, dt } = TUNNEL;
-    const grid = qm.Grid2D.periodic({ n, length });
+  constructor({ shape = "wall", energy = 4.5, height = 6, size = 0.5, angle = 0, sigma = TUNNEL.sigma, gap = TUNNEL.gap, edge = TUNNEL.edge, grid: made = "usual", steps = 1 } = {}) {
+    const { n, length, start } = TUNNEL;
+    const fine = FINENESS[made];
+    const dt = (TUNNEL.dt * steps) / fine ** 2;
+    const grid = qm.Grid2D.periodic({ n: n.map((v) => v * fine), length });
     const k = Math.sqrt(2 * energy);
     const th = (angle * Math.PI) / 180;
     const px = qm.packets.freeGaussian({ sigma0: sigma, x0: start, k0: k * Math.cos(th) });
@@ -5165,7 +5183,7 @@ class Tunnelling extends Scene {
     }
     super({
       grid, V, dt,
-      mask: qm.evolve2d.absorbingMask({ grid, width: edge }),
+      mask: edge ? qm.evolve2d.absorbingMask({ grid, width: edge }) : null,
       psi: grid.normalize(grid.product(px.psi(grid.x), py.psi(grid.y))),
       tEnd: (3.2 * -start) / px.k0,
     });
@@ -5208,11 +5226,13 @@ class DoubleSlit extends Scene {
    * `flux`, unless null, puts a long solenoid inside the wall between the slits, in a sleeve the electron cannot enter: a flux
    * in units of h/e, pointing up. The charge is −e, so in the units of h/q that QMKit takes it counts negative.
    */
-  constructor({ k = 5, separation = 6, width = 1.2, open = "both", flux = null } = {}) {
-    const { n, length, center, start, sigma, wall, height, screen, edge, dt, tube } = SLITS;
-    const grid = qm.Grid2D.periodic({ n, length, center });
+  constructor({ k = 5, separation = 6, width = 1.2, open = "both", flux = null, beam = SLITS.sigma[1], grid: made = "usual", steps = 1 } = {}) {
+    const { n, length, center, start, sigma, wall, height, screen, edge, tube } = SLITS;
+    const fine = FINENESS[made];
+    const dt = (SLITS.dt * steps) / fine;
+    const grid = qm.Grid2D.periodic({ n: n.map((v) => v * fine), length, center });
     const px = qm.packets.freeGaussian({ sigma0: sigma[0], x0: start, k0: k });
-    const py = qm.packets.freeGaussian({ sigma0: sigma[1] });
+    const py = qm.packets.freeGaussian({ sigma0: beam });
     const slits = [];
     if (open !== "lower") slits.push([separation / 2 - width / 2, separation / 2 + width / 2]);
     if (open !== "upper") slits.push([-separation / 2 - width / 2, -separation / 2 + width / 2]);
@@ -5247,7 +5267,7 @@ class DoubleSlit extends Scene {
     super({ grid, dt, V, A, psi, mask: grid.product(mx, my), tEnd: (screen - start + 12) / k });
     this.core = core;
     this.inTube = 0; // the largest probability of finding the electron where the field is, at any moment so far
-    if (flux) this.reference = noFlux({ k, separation, width, open });
+    if (flux) this.reference = noFlux({ k, separation, width, open, beam, grid: made, steps });
     this.slits = slits;
     this.first = grid.x.findIndex((x) => x > screen);
     this.fringe = (((2 * Math.PI) / k) * (screen - wall[1])) / separation; // λD/d
@@ -5425,12 +5445,12 @@ class CarpetRun {
   constructor(params) {
     this.set(params, ["start"]);
   }
-  set({ start, place, width, push, window }, changed) {
+  set({ start, place, width, push, window, terms }, changed) {
     if (window !== this.end) {
       this.t *= window / (this.end ?? window); // the same place on the picture
       this.end = window;
     }
-    if (!this.made || changed.some((k) => k !== "window")) this.made = carpetState({ start, x0: place, sigma: width, momentum: push });
+    if (!this.made || changed.some((k) => k !== "window")) this.made = carpetState({ start, x0: place, sigma: width, momentum: push, count: terms });
     const { state, period } = this.made;
     this.map = carpetTexture(state, 0, window * period, CARPET.rows, CARPET.columns);
     return true;
@@ -5482,9 +5502,9 @@ const CAT = { reach: 7.2, n: 160, turns: 8 };
 
 class CatState {
   /** `loss` is the share of its energy above the ground state that the oscillator loses in each turn. */
-  constructor({ alpha = 2.5, phase = 0, loss = 0.05 } = {}) {
+  constructor({ alpha = 2.5, phase = 0, loss = 0.05, points: n = CAT.n } = {}) {
     Object.assign(this, { alpha, phase, kappa: -Math.log(1 - loss) / (2 * Math.PI) });
-    const { reach, n } = CAT;
+    const { reach } = CAT;
     const step = (2 * reach) / (n - 1);
     this.x = Float64Array.from({ length: n }, (_, i) => i * step - reach);
     this.grid = { x: this.x, y: this.x, dx: step, dy: step, nx: n, ny: n };
@@ -5517,8 +5537,8 @@ class CatRun {
   constructor(params) {
     this.set(params);
   }
-  set({ alpha, loss, phase, watch }) {
-    this.cat = new CatState({ alpha, phase: (phase * Math.PI) / 180, loss: loss / 100 });
+  set({ alpha, loss, phase, watch, points }) {
+    this.cat = new CatState({ alpha, phase: (phase * Math.PI) / 180, loss: loss / 100, points });
     this.riding = watch === "riding";
     return true;
   }
@@ -5702,12 +5722,12 @@ class BlochRun {
     this.held = null; // the phase of the drive a hand is on
     this.set(params, ["mode"]);
   }
-  set({ mode, rabi, detuning, wait }, changed) {
+  set({ mode, rabi, detuning, wait, shots = BLOCH.shots, window = BLOCH.window }, changed) {
     const fresh = changed.includes("mode");
-    Object.assign(this, { mode, rabi, detuning });
-    this.plan = mode === "hand" ? null : sequence(mode, { rabi, wait, window: BLOCH.window });
+    Object.assign(this, { mode, rabi, detuning, shots, window });
+    this.plan = mode === "hand" ? null : sequence(mode, { rabi, wait, window });
     if (mode === "ramsey") {
-      if (fresh || changed.includes("rabi") || changed.includes("wait")) this.dots = [];
+      if (fresh || changed.some((k) => k !== "detuning")) this.dots = [];
       else this.#take(ramseyCurve({ rabi, wait }, detuning));
     }
     if (mode !== "hand" || fresh) this.#restart();
@@ -5724,7 +5744,7 @@ class BlochRun {
     this.history = [[0, 0]]; // [t, P₁]
   }
   #take(p) {
-    this.dots = [...this.dots.slice(-399), [this.detuning, measure(p, BLOCH.shots, this.random)]];
+    this.dots = [...this.dots.slice(-399), [this.detuning, measure(p, this.shots, this.random)]];
   }
   /** Starts the runs and the dots over. */
   again() {
@@ -5760,7 +5780,7 @@ class BlochRun {
       }
     }
     this.trail = this.trail.slice(-BLOCH.trail);
-    this.history = this.history.slice(-BLOCH.history);
+    this.history = this.history.slice(-Math.max(BLOCH.history, this.window / tick + 10));
   }
   frame() {
     const { qubit, trail, history, dots, mode, plan, held } = this;
@@ -5851,8 +5871,9 @@ const WAITING = 2;
  */
 class EraserRun {
   /** `turn` is the angle of the partner's polariser in degrees: 0 or 90 reads the path, 45 erases it. `phase` is in degrees. */
-  constructor({ separation = 0.4, coherence = 1, turn = 45, phase = 0, later = false } = {}, { random = Math.random } = {}) {
-    const { width, wavelength, distance, room, reach } = ERASER;
+  constructor({ separation = 0.4, coherence = 1, turn = 45, phase = 0, later = false, slit: width = ERASER.width, light = 1e6 * ERASER.wavelength, distance = ERASER.distance } = {}, { random = Math.random } = {}) {
+    const { room, reach } = ERASER;
+    const wavelength = 1e-6 * light;
     Object.assign(this, { later, random });
     this.asked = 0; // how often dots already there have been sorted anew
     this.every = 1; // each pair whose number this divides is remembered in `latest`, for a picture to show it one by one
@@ -5987,9 +6008,10 @@ const OBJECTS = {
 /** Pairs sent one at a time: one of each to the object and the detector behind it, the other to a camera. */
 class GhostRun {
   /** `source` is entangled, classical or thermal, `plane` position or momentum, and `delta` how close a pair's two places are. */
-  constructor({ source = "entangled", plane = "position", object = "F", delta = 0.12 } = {}, { random = Math.random } = {}) {
-    const { spread, reach, pixels } = GHOST;
+  constructor({ source = "entangled", plane = "position", object = "F", delta = 0.12, spread = GHOST.spread, pixels = GHOST.pixels } = {}, { random = Math.random } = {}) {
+    const { reach } = GHOST;
     this.random = random;
+    this.pixels = pixels = Math.round(pixels);
     this.t = 0;
     this.shown = 1; // each pair whose number this divides is remembered in `latest`, for a picture to show it one by one
     this.latest = null; // { n, first, second, click }
@@ -6058,7 +6080,8 @@ class GhostRun {
     return { sent, clicks, every, kept, object, latest, clicked, blur, genuine, product, byChance, counted, expected, all: this.columns(every).counted };
   }
   fire(count, random = this.random) {
-    const { reach, pixels } = GHOST;
+    const { reach } = GHOST;
+    const { pixels } = this;
     let last = null;
     for (let i = 0; i < count; i++) {
       last = this.#pair(random);
@@ -6084,7 +6107,7 @@ class GhostRun {
   }
   /** Kept photons, or another picture, in each column of pixels, and what the kept ones tend to. */
   columns(picture = this.kept) {
-    const { pixels } = GHOST;
+    const { pixels } = this;
     const add = (a, scale) => Float64Array.from({ length: pixels }, (_, i) => scale * sum(a, i * pixels, (i + 1) * pixels));
     return { counted: add(picture, 1), expected: add(this.expected, this.sent) };
   }
@@ -6102,7 +6125,7 @@ return { Pass, averageT, TUNNEL, Tunnelling, SLITS, DoubleSlit, fringePhase, sam
 const m_demos_tunnelling_js = (() => {
 // A wavepacket meets a wall, two walls or a pillar.
 
-const { STORY, choice, define, range } = m_demos_kit_define_js;
+const { STORY, choice, define, onGrid, range } = m_demos_kit_define_js;
 const { percent } = m_demos_kit_draw_js;
 const { surface } = m_demos_kit_pictures_js;
 const { Pass, TUNNEL, Tunnelling, electron } = m_demos_sim_js;
@@ -6130,9 +6153,13 @@ const it_ = define({
     height: range("Wall height", [0, 16, 0.25], 6, { text: (v) => v.toFixed(2) }),
     size: range((p) => (p.shape === "pillar" ? "Pillar radius" : "Wall thickness"), [0.2, 3, 0.05], 0.5, { text: (v) => v.toFixed(2) }),
     angle: range("Angle", [0, 40, 1], 0, { text: (v) => `${Math.round(v)}°` }),
+    sigma: range("Spread of the packet", [1, 3, 0.1], TUNNEL.sigma, { advanced: true, text: (v) => v.toFixed(1), note: "A narrow packet has a wide spread of energies." }),
+    gap: range("Gap between the two walls", [0.5, 5, 0.1], TUNNEL.gap, { advanced: true, text: (v) => v.toFixed(1), when: (p) => p.shape === "double" }),
+    edge: range("Absorbing edge", [0, 8, 0.5], TUNNEL.edge, { advanced: true, text: (v) => (v ? v.toFixed(1) : "none"), note: "With none, what leaves at one side comes back in at the other." }),
+    ...onGrid(16),
   },
   // The clock runs from 0 to 1 over one pass, and about the same distance is covered on screen each second, whatever the energy.
-  clock: { unit: "passes", end: 1, rest: 0.8, most: 0.03, pace: (p, run) => 5.2 / Math.sqrt(2 * p.energy) / run.scene.tEnd },
+  clock: { unit: "passes", real: { unit: "units of time", per: (p, run) => run.scene.tEnd }, quick: { grid: "coarse" }, end: 1, rest: 0.8, most: 0.03, pace: (p, run) => 5.2 / Math.sqrt(2 * p.energy) / run.scene.tEnd },
   still: 0.38,
   heavy: true,
   simulate: (params) => new Pass(new Tunnelling(params)),
@@ -6195,7 +6222,7 @@ return { default: it_, UNITS, METHOD, HEIGHT, box, slab, ring };
 const m_demos_slits_js = (() => {
 // The double slit, built up one detection at a time: on its own, and with a solenoid behind its wall whose field no electron ever enters.
 
-const { STORY, choice, define, range } = m_demos_kit_define_js;
+const { STORY, choice, define, onGrid, range } = m_demos_kit_define_js;
 const { count, percent, polyline } = m_demos_kit_draw_js;
 const { canvas, surface } = m_demos_kit_pictures_js;
 const { SCREEN, SLITS, SlitRun } = m_demos_sim_js;
@@ -6209,10 +6236,14 @@ const fired = (words, rates) => choice(words, rates.map((n) => [n, count(n)]), 1
 
 const DETECTIONS = ["Detections", "The screen is an absorbing layer. Each dot's position along it is drawn at random from the probability absorbed there. Its height on the screen means nothing and only keeps dots from overlapping, because the simulation has no third dimension. Most particles hit the wall and leave no dot."];
 
+const more = {
+  beam: range("Spread of the packet along the wall", [1.5, 6, 0.1], SLITS.sigma[1], { advanced: true, text: (v) => v.toFixed(1), note: "A narrow one lights the slits unevenly, and fewer particles meet the wall." }),
+  ...onGrid(8),
+};
 /** What both have in common. `tube` says whether the coil is there. */
-const slits = (tube, { settings, ...more }) => define({
+const slits = (tube, { settings, ...its }) => define({
   // A pass takes about nine seconds to watch, whatever the wavelength.
-  clock: { unit: "passes", step: 0.05, most: 0.03, whole: true, pace: (p, run) => (5.6 * p.wave) / (2 * Math.PI) / (run.period * run.scene.dt) },
+  clock: { unit: "passes", real: { unit: "units of time", per: (p, run) => run.period * run.scene.dt }, quick: { grid: "coarse" }, step: 0.05, most: 0.03, whole: true, pace: (p, run) => (5.6 * p.wave) / (2 * Math.PI) / (run.period * run.scene.dt) },
   still: 0.35,
   print: 3.4, // by then there are dots
   heavy: true,
@@ -6260,7 +6291,7 @@ const slits = (tube, { settings, ...more }) => define({
       label: `Dots counted along the screen, with the computed probability as a line${tube ? " and the same with no flux as a dashed line" : ""}`,
     }),
   },
-  ...more,
+  ...its,
 });
 
 /** Bars for the dots counted, and as a line the chance they are drawn from, scaled to them. */
@@ -6295,13 +6326,14 @@ const doubleSlit = slits(false, {
   title: "Double slit",
   line: "Particles land one at a time, and fringes build up out of the dots.",
   thumb: { from: 2, to: 4, seconds: 7 },
-  settings: (p) => ({ open: p.open, separation: p.separation, width: p.width, k: (2 * Math.PI) / p.wave }),
+  settings: ({ open, separation, width, wave, beam, grid, steps }) => ({ open, separation, width, k: (2 * Math.PI) / wave, beam, grid, steps }),
   params: {
     open: choice("Slits open", [["both", "Both"], ["upper", "Far one"], ["lower", "Near one"]], "both"),
     rate: fired("Particles fired each pass", [10, 100, 1000, 10000]),
     separation: range("Slit separation", [3, 10, 0.25], 6, { text: two }),
     width: range("Slit width", [0.5, 2.5, 0.1], 1.2, { text: (v) => v.toFixed(1) }),
     wave,
+    ...more,
   },
   words: ["Every dot is one particle, found at a random place with probability |ψ|². No dot shows a pattern. The fringes only appear as the dots pile up.", STORY],
   tell: (frame, { open }) => ({
@@ -6319,12 +6351,13 @@ const aharonovBohm = slits(true, {
   tab: "Aharonov–Bohm",
   line: "A magnetic field that the electron never meets still moves its fringes.",
   thumb: { from: 2, to: 4, seconds: 7 },
-  settings: (p) => ({ flux: p.flux, separation: p.separation, k: (2 * Math.PI) / p.wave }),
+  settings: ({ flux, separation, wave, beam, grid, steps }) => ({ flux, separation, k: (2 * Math.PI) / wave, beam, grid, steps }),
   params: {
     flux: range("Flux in the coil", [0, 2, 0.05], 0.5, { text: (v) => `${v.toFixed(2)} h/e` }),
     separation: range("Slit separation", [4, 10, 0.25], 6, { text: two }),
     wave,
     rate: fired("Electrons fired each pass", [100, 1000, 10000]),
+    ...more,
   },
   words: ["A long coil stands inside the wall, between the slits, in a sleeve the electron cannot enter. All of its magnetic field is inside the coil. Where the electron goes there is none, and yet the flux moves the fringes.", STORY],
   tell: (frame, { flux }) => ({
@@ -6525,7 +6558,7 @@ const m_demos_bloch_oscillations_js = (() => {
 
 const qm = m_js_qmkit_js;
 const { css, phaseColour } = m_demos_kit_colour_js;
-const { STORY, define, range } = m_demos_kit_define_js;
+const { FINENESS, STORY, define, onGrid, range } = m_demos_kit_define_js;
 const { SANS, disc, percent, pixels, polyline, signed } = m_demos_kit_draw_js;
 const { canvas } = m_demos_kit_pictures_js;
 
@@ -6540,8 +6573,8 @@ const BANDS = 3;
 class Tilted {
   t = 0; // in Bloch periods
   end = PERIODS;
-  constructor({ depth, force, width }) {
-    this.grid = qm.Grid.periodic({ n: N, length: SITES });
+  constructor({ depth, force, width, grid = "usual", steps = 1 }) {
+    this.grid = qm.Grid.periodic({ n: N * FINENESS[grid], length: SITES });
     const recoil = Math.PI ** 2 / 2;
     this.lattice = qm.lattice.optical({ depth: depth * recoil });
     this.force = force * recoil;
@@ -6554,7 +6587,7 @@ class Tilted {
     this.psi = this.lattice.packet({ grid: this.grid, sigma: width });
     this.peak = this.psi.re.reduce((m, v, i) => Math.max(m, v * v + this.psi.im[i] ** 2), 0);
     const V = this.lattice.potential(this.grid.x).map((v, i) => v - this.force * this.grid.x[i]);
-    this.steps = Math.ceil(this.period / 0.01 / ROWS) * ROWS; // to a period, so that every row falls on a step
+    this.steps = Math.ceil((this.period * FINENESS[grid]) / (0.01 * steps) / ROWS) * ROWS; // to a period, so that every row falls on a step
     const mask = qm.evolve1d.absorbingMask({ grid: this.grid, width: EDGE });
     this.solver = qm.evolve1d.splitStep({ grid: this.grid, V, dt: this.period / this.steps, mask });
     this.done = 0;
@@ -6596,7 +6629,7 @@ class Tilted {
   frame() {
     const { grid, psi, lattice, swing, middle, half, t, map, lines, path, period, held } = this;
     const shown = [];
-    for (let i = 0; i < N; i++) if (Math.abs(grid.x[i] - middle) <= half) shown.push([grid.x[i], psi.re[i], psi.im[i]]);
+    for (let i = 0; i < grid.n; i++) if (Math.abs(grid.x[i] - middle) <= half) shown.push([grid.x[i], psi.re[i], psi.im[i]]);
     const bands = Array.from(lattice.populations(psi, grid, BANDS));
     let [near, sum] = [0, 0];
     for (const [x, re, im] of shown) {
@@ -6623,9 +6656,10 @@ const it_ = define({
     depth: range("Depth of the lattice", [1, 10, 0.25], 2.5, { text: (v) => `${v.toFixed(2)} E_R` }),
     force: range("Force along it", [0.02, 0.5, 0.01], 0.06, { text: (v) => `${v.toFixed(2)} E_R/d` }),
     width: range("Width of the packet", [0.2, 6, 0.1], 2, { text: (v) => `${v.toFixed(1)} d` }),
+    ...onGrid(4),
   },
   presets: { "Swings": { depth: 2.5, force: 0.06, width: 2 }, "Breathes in place": { depth: 2.5, force: 0.06, width: 0.2 }, "Tunnels out": { depth: 1, force: 0.2, width: 2 } },
-  clock: { unit: "Bloch periods", end: PERIODS, rest: 1.5, pace: () => 1 / 6 },
+  clock: { unit: "Bloch periods", real: { unit: "ħ/E_R", per: (p, run) => (run.period * Math.PI ** 2) / 2 }, quick: { grid: "coarse" }, end: PERIODS, rest: 1.5, pace: () => 1 / 6 },
   still: 2.5,
   print: PERIODS,
   heavy: true,
@@ -6871,7 +6905,7 @@ const m_demos_bloch_js = (() => {
 
 const { css, phaseColour } = m_demos_kit_colour_js;
 const { STORY, choice, define, range } = m_demos_kit_define_js;
-const { disc, percent, polyline, signed } = m_demos_kit_draw_js;
+const { count, disc, percent, polyline, signed } = m_demos_kit_draw_js;
 const { Globe } = m_demos_kit_globe_js;
 const { canvas } = m_demos_kit_pictures_js;
 const { BLOCH, BlochRun, rabiCurve, ramseyCurve, sequence } = m_demos_sim_js;
@@ -6888,7 +6922,7 @@ const STORIES = {
 const KEYS = {
   hand: "How likely state 1 has been over the last few microseconds.",
   rabi: "Line: closed form. Bold: this run.",
-  ramsey: `Line: closed form against detuning. Dots: runs measured ${BLOCH.shots} times each. Drag the detuning to take more.`,
+  ramsey: `Line: closed form against detuning. Dots: runs measured many times each. Drag the detuning to take more.`,
 };
 const byHand = (p) => p.mode === "hand";
 const drive = (axis, phase) => ({ label: `Hold: drive about ${axis}`, hold: ["drive", phase], release: ["drive", null], when: byHand });
@@ -6897,15 +6931,17 @@ const it_ = define({
   name: "bloch",
   title: "Bloch sphere",
   line: "The state of one qubit is a point on a ball, and pulses drive it round.",
-  thumb: { from: 0, to: (p) => sequence(p.mode, { ...p, window: BLOCH.window }).total, width: 440 },
+  thumb: { from: 0, to: (p) => sequence(p.mode, p).total, width: 440 },
   params: {
     mode: choice("Pulses", [["rabi", "Rabi"], ["ramsey", "Ramsey"], ["hand", "By hand"]], "rabi"),
     rabi: range("Strength of the drive", [0.25, 2, 0.05], 1, { text: (v) => `${v.toFixed(2)} MHz` }),
     detuning: range("Detuning", [-1.5, 1.5, 0.05], 0.4, { text: (v) => `${signed(v, 2)} MHz` }),
     wait: range("Wait between the pulses", [0.5, 4, 0.1], 2, { text: (v) => `${v.toFixed(1)} µs`, off: (p) => p.mode !== "ramsey" }),
+    window: range("Length of the steady drive, and of the chart", [1, 20, 0.5], BLOCH.window, { advanced: true, text: (v) => `${v.toFixed(1)} µs`, off: (p) => p.mode === "ramsey" }),
+    shots: range("Measurements for each dot", [10, 2000, 10], BLOCH.shots, { advanced: true, log: true, text: count, off: (p) => p.mode !== "ramsey", note: "Four times as many halve the scatter of the dots." }),
   },
   clock: { unit: "µs", step: 0.1, pace: () => 0.45 },
-  still: (p) => (byHand(p) ? 0 : 0.6 * sequence(p.mode, { ...p, window: BLOCH.window }).total),
+  still: (p) => (byHand(p) ? 0 : 0.6 * sequence(p.mode, p).total),
   simulate: (params, more) => new BlochRun(params, more),
   readings: ({ v, p1, time }) => ({ x: v[0], y: v[1], z: v[2], p1, time }),
   again: { act: "again" },
@@ -6932,7 +6968,7 @@ const it_ = define({
   notes: [
     ["The model", "An ideal qubit in the frame that turns with the drive, so nothing here decoheres. Every step is an exact rotation."],
     ["Units", "Frequencies are ordinary ones, not angular, and a microsecond takes about 2.2 seconds."],
-    ["The dots", "Dots in the Ramsey chart are simulated measurements: 100 random outcomes each, drawn from the computed probability."],
+    ["The dots", "Dots in the Ramsey chart are simulated measurements: 100 random outcomes each unless the advanced settings say otherwise, drawn from the computed probability."],
   ],
 });
 
@@ -6973,9 +7009,9 @@ function chart(c, { frame: { time, history, dots }, params, theme, w, h }) {
     polyline(c, [[x(params.detuning), 0], [x(params.detuning), h]], theme.veil(0.45), 1);
     return;
   }
-  const from = byHand(params) ? Math.max(0, time - BLOCH.window) : 0;
-  if (!byHand(params)) polyline(c, curve((s) => rabiCurve(params, s * BLOCH.window)), theme.soft, 1.5);
-  polyline(c, history.filter(([t]) => t >= from).map(([t, p]) => [((t - from) / BLOCH.window) * w, y(p)]), theme.strong, byHand(params) ? 2 : 3.5);
+  const from = byHand(params) ? Math.max(0, time - params.window) : 0;
+  if (!byHand(params)) polyline(c, curve((s) => rabiCurve(params, s * params.window)), theme.soft, 1.5);
+  polyline(c, history.filter(([t]) => t >= from).map(([t, p]) => [((t - from) / params.window) * w, y(p)]), theme.strong, byHand(params) ? 2 : 3.5);
 }
 return { default: it_ };
 })();
@@ -7001,8 +7037,8 @@ const BODIES = { ball: 0.35, pin: 0.55, reach: 0.86, mass: 4.3, bounce: 0.65, sl
  * `standing` lists the pins that are up. A pin that is hit at all falls. Gives the pins that went down in order, each as
  * { pin, time, heading }, and with `trace` where everything was, every `every` steps.
  */
-function topple({ standing, first, at, heading, speed }, { trace = false, every = 2 } = {}) {
-  const { ball, pin, reach, mass, bounce, slide, dt, time } = BODIES;
+function topple({ standing, first, at, heading, speed, bounce = BODIES.bounce }, { trace = false, every = 2 } = {}) {
+  const { ball, pin, reach, mass, slide, dt, time } = BODIES;
   const [px, py] = PINS[first];
   const touch = ball + pin;
   // Body 0 is the ball.
@@ -7558,12 +7594,13 @@ class Game {
     const { ball, standing } = this;
     const ways = ball.outcomes();
     const speed = ball.speed;
-    const fell = new Map(ways.map((w) => [w, w.kind === "pin" ? topple({ standing, first: w.pin, at: w.at, heading: w.heading, speed }).down.length : 0]));
+    const { bounce } = this.params;
+    const fell = new Map(ways.map((w) => [w, w.kind === "pin" ? topple({ standing, first: w.pin, at: w.at, heading: w.heading, speed, bounce }).down.length : 0]));
     const hit = draw(ways, this.random);
     const odds = new Array(standing.length + 1).fill(0);
     for (const [w, n] of fell) odds[n] += w.p;
     const whole = odds.reduce((s, v) => s + v, 0);
-    const play = hit.kind === "pin" ? topple({ standing, first: hit.pin, at: hit.at, heading: hit.heading, speed }, { trace: true }) : null;
+    const play = hit.kind === "pin" ? topple({ standing, first: hit.pin, at: hit.at, heading: hit.heading, speed, bounce }, { trace: true }) : null;
     this.result = { hit, n: fell.get(hit), odds: odds.map((v) => v / whole), touched: ball.touched(), play };
     if (!this.warm) {
       if (this.split) {
@@ -7806,6 +7843,7 @@ const bowling = define({
     waist: range("Width of the wave at the pins", [0.4, 2.2, 0.1], 0.9, { text: (v) => v.toFixed(1) }),
     speed: range("Speed", [5, 8, 0.1], 6.5, { text: (v) => v.toFixed(1) }),
     spin: choice("Spin", [["none", "None"], ["left", "Hooks left"], ["right", "Hooks right"], ["both", "Both at once"]], "none"),
+    bounce: range("Bounce between the pins", [0, 1, 0.05], BODIES.bounce, { advanced: true, text: (v) => v.toFixed(2), note: "After the touch the pins are ordinary bodies. At 0 they stop dead against each other, and at 1 no speed is lost." }),
   },
   clock: { unit: "s", step: 0.25, most: 0.12, pace: () => 1 },
   still: 2,
@@ -8598,8 +8636,9 @@ const it_ = define({
     place: range("Starting place", [0.15, 0.85, 0.01], 0.3, { text: (v) => v.toFixed(2), off: flat }),
     width: range("Packet width", [0.015, 0.1, 0.005], 0.025, { text: (v) => v.toFixed(3), off: flat }),
     push: range("Push", [0, 20, 1], 0, { text: (v) => `${Math.round(v)} πħ/L`, off: flat }),
+    terms: range("Energy levels in the sum, at most", [1, 100, 1], 100, { advanced: true, note: "Few levels make a coarse carpet: every thread in it is two levels beating." }),
   },
-  clock: { unit: "T, the revival period", rest: 0, pace: (p) => p.window / 28 },
+  clock: { unit: "T, the revival period", real: { unit: "T", per: () => 1 }, rest: 0, pace: (p) => p.window / 28 },
   still: (p) => p.window / 4,
   scrub: { step: 0.0005, text: (t) => `${t.toFixed(3)} T` },
   simulate: (params) => new CarpetRun(params),
@@ -8729,6 +8768,7 @@ const it_ = define({
     loss: range("Energy lost each turn", [0, 30, 1], 4, { text: (v) => `${Math.round(v)}%` }),
     phase: choice("Phase between them", [[0, "0°"], [90, "90°"], [180, "180°"]], 0),
     watch: choice("Watch", [["still", "Standing still"], ["riding", "Riding along"]], "still"),
+    points: choice("Points across the map", [80, 160, 320].map((n) => [n, String(n)]), CAT.n, { advanced: true, note: "Too few, and the ripples between the two hills look blunter than they are." }),
   },
   clock: { unit: "turns", end: CAT.turns, rest: 1.5, step: 0.125, pace: () => 1 / 6.5 },
   still: 0.12,
@@ -8969,7 +9009,7 @@ class SandboxRun {
   constructor(params, { random }) {
     this.random = random;
     this.params = params;
-    this.table = new Table(SANDBOX);
+    this.table = new Table({ ...SANDBOX, edge: params.edge ?? SANDBOX.edge });
     this.steps = 0;
     this.past = [];
     const { ground, packet } = SCENES[params.scene];
@@ -8979,7 +9019,7 @@ class SandboxRun {
   }
   set(params, changed) {
     this.params = params;
-    return !changed.includes("scene");
+    return !changed.includes("scene") && !changed.includes("edge");
   }
   advance(by) {
     this.t += by;
@@ -9194,6 +9234,7 @@ const it_ = define({
     brush: range("Brush", [0.6, 5, 0.1], 1.4, { text: one }),
     width: range("Width of a thrown wave", [0.7, 3, 0.1], 1.5, { text: one }),
     join: choice("Another throw", [["add", "Joins the wave"], ["replace", "Starts over"]], "add"),
+    edge: range("Absorbing edge", [0, 8, 0.4], SANDBOX.edge, { advanced: true, text: (v) => (v ? one(v) : "none"), note: "With none, what leaves at one side comes back in at the other. A change starts the table again." }),
   },
   clock: { unit: "ħ/E", step: 0.25, most: 0.12, pace: () => 2.6 },
   still: 5,
@@ -9549,20 +9590,23 @@ const m_demos_condensate_js = (() => {
 
 const qm = m_js_qmkit_js;
 const { STORY, choice, define, range } = m_demos_kit_define_js;
-const { disc, percent, polyline } = m_demos_kit_draw_js;
+const { count, disc, percent, polyline } = m_demos_kit_draw_js;
 const { canvas, surface } = m_demos_kit_pictures_js;
 
 const SI = qm.units.SI;
 const BOLTZMANN = 1.380649e-23;
 const HELIUM = { m: 6.6464731e-27, a: 7.512e-9 }; // kg, and the scattering length of two atoms with their spins alike, m
 const ATOMS = 5e5;
-const RADIAL = 2 * Math.PI * 400;
+const RADIAL = 400; // Hz, the trap's pull across its axis
 const N = 160;
 const SIDE = 20; // of the floor, in the scene's own units
 const RELIEF = 11;
 const RAMP = [1.35, 0.12]; // shares of the critical temperature, from the start of the cooling to its end
 
-const trapOf = ({ shape, push }) => qm.condensate.trap({ atoms: ATOMS, axial: shape * RADIAL, radial: RADIAL, a: push === "yes" ? HELIUM.a : 0, m: HELIUM.m, hbar: SI.hbar });
+const trapOf = ({ shape, push, atoms = ATOMS, across = RADIAL, scattering = 1e9 * HELIUM.a }) => {
+  const radial = 2 * Math.PI * across;
+  return qm.condensate.trap({ atoms, axial: shape * radial, radial, a: push === "yes" ? 1e-9 * scattering : 0, m: HELIUM.m, hbar: SI.hbar });
+};
 
 class Cooling {
   t = 0;
@@ -9649,6 +9693,9 @@ const it_ = define({
     temperature: range("Temperature", [10, 140, 1], 45, { text: (v) => `${Math.round(v)}% of critical`, off: (p) => p.mode === "cool" }),
     flight: range("Time of flight", [1, 20, 0.5], 10, { text: (v) => `${v.toFixed(1)} ms` }),
     shape: range("Pull along the axis, against across it", [0.1, 3, 0.05], 0.2, { text: (v) => v.toFixed(2) }),
+    atoms: range("Atoms", [1e4, 1e7, 1e4], ATOMS, { advanced: true, log: true, text: count }),
+    across: range("The trap's frequency across its axis", [50, 2000, 10], RADIAL, { advanced: true, text: (v) => `${Math.round(v)} Hz` }),
+    scattering: range("Scattering length, which sets how hard they push", [0.5, 20, 0.001], 1e9 * HELIUM.a, { advanced: true, text: (v) => `${v.toFixed(1)} nm`, off: (p) => p.push === "no", note: "7.5 nm is that of metastable helium-4." }),
   },
   presets: { "The famous picture": { mode: "cool", push: "yes", flight: 10, shape: 0.2 }, "Inside out": { mode: "fly", temperature: 30, shape: 0.2, flight: 12, push: "yes" } },
   clock: { unit: "of the run", end: 1, rest: 2.5, step: 0.05, pace: () => 1 / 11 },
@@ -10750,6 +10797,9 @@ const it_ = define({
     phase: range("Phase the partner is asked about", [0, 360, 5], 0, { text: (v) => `${Math.round(v)}°` }),
     coherence: range("Entanglement of the pair", [0, 100, 1], 100, { text: (v) => `${Math.round(v)}%` }),
     separation: range("Slit separation", [0.25, 0.6, 0.01], 0.4, { text: (v) => `${v.toFixed(2)} mm` }),
+    slit: range("Width of each slit", [0.05, 0.2, 0.01], ERASER.width, { advanced: true, text: (v) => `${v.toFixed(2)} mm`, note: "Narrower slits spread the light more widely over the screen." }),
+    light: range("Wavelength", [400, 1000, 10], 1e6 * ERASER.wavelength, { advanced: true, text: (v) => `${Math.round(v)} nm` }),
+    distance: range("Distance to the screen", [500, 1500, 50], ERASER.distance, { advanced: true, text: (v) => `${(v / 1000).toFixed(2)} m` }),
   },
   clock: { unit: "pairs", step: 1, pace: (p) => p.rate },
   still: 3000,
@@ -11296,7 +11346,7 @@ const { GHOST, GhostRun } = m_demos_sim_js;
 
 const DRAWN = 6; // pairs drawn each second at most; the rest are only counted
 const SHOWN = 0.45; // seconds a drawn pair stays
-const { pixels: SIDE, reach } = GHOST;
+const { reach } = GHOST;
 
 const STORIES = {
   entangled: {
@@ -11328,6 +11378,8 @@ const it_ = define({
     show: choice("Show with a click", [["all", "Every photon kept"], ["less", "Less those by chance"]], "all", { look: true }),
     rate: choice("Pairs each second", [[10, "10"], [1000, "1,000"], [10000, "10,000"], [200000, "200,000"]], 1000),
     delta: range("Distance between a pair's two places", [0.05, 0.5, 0.01], 0.12, { text: (v) => `${v.toFixed(2)} mm` }),
+    spread: range("Width of the beam", [0.4, 2, 0.1], GHOST.spread, { advanced: true, text: (v) => `${v.toFixed(1)} mm`, note: "A narrow beam misses the ends of the object." }),
+    pixels: choice("Pixels of the camera", [32, 64, 128].map((n) => [n, `${n} × ${n}`]), GHOST.pixels, { advanced: true, note: "More pixels show more, but each needs its own photons." }),
   },
   clock: { unit: "pairs", step: 1, pace: (p) => p.rate },
   still: 100000,
@@ -11361,7 +11413,7 @@ const it_ = define({
     ],
   }),
   notes: [
-    ["The pairs", "Textbook models with Gaussian beams, 1 mm wide at the source, and ideal detectors. Each pair is drawn from the model's joint probability, and the first photon then passes the object or does not. Real pairs from a crystal are close to the entangled model, not equal to it."],
+    ["The pairs", "Textbook models with Gaussian beams, 1 mm wide at the source unless you change it, and ideal detectors. Each pair is drawn from the model's joint probability, and the first photon then passes the object or does not. Real pairs from a crystal are close to the entangled model, not equal to it."],
     ["Less those by chance", "Chance would keep the camera's own count times the share of pairs that click. The sum is over the same pairs, so more than chance in one place means a little less than chance in others."],
     ["The far field", "A lens turns each photon's direction into a place. The lens is chosen so that the picture from entangled pairs keeps its size, whatever the distance between a pair's two places. The object and its size are the same in both planes."],
     ["The test of entanglement", "Δ is a standard deviation along one direction, over all pairs, before the object. For pairs that are not entangled the product of the two is never below 1. Same-place pairs are two separate packets round one random centre, the best that such pairs can do."],
@@ -11371,10 +11423,11 @@ const it_ = define({
 /** A picture of the camera with a pixel for each of its own, scaled to its brightest ones. Counts are light, whatever the theme. */
 const exposure = (picture) => (out) => {
   const top = Math.max(Float64Array.from(picture).sort()[Math.floor(0.997 * picture.length)], 1);
-  for (let i = 0; i < SIDE; i++) {
-    for (let j = 0; j < SIDE; j++) {
-      const v = Math.min(Math.max(picture[i * SIDE + j] / top, 0), 1);
-      const q = 4 * ((SIDE - 1 - j) * SIDE + i);
+  const side = Math.sqrt(picture.length);
+  for (let i = 0; i < side; i++) {
+    for (let j = 0; j < side; j++) {
+      const v = Math.min(Math.max(picture[i * side + j] / top, 0), 1);
+      const q = 4 * ((side - 1 - j) * side + i);
       out[q] = out[q + 1] = out[q + 2] = Math.round(255 * v ** 0.8);
       out[q + 3] = 255;
     }
@@ -11428,7 +11481,8 @@ function draw(c, { frame, params, t, theme, w, h, keep, still, room }) {
   const shown = less(params) ? kept.map((v, i) => v - share * every[i]) : kept;
   [["every", every], ["kept", shown]].forEach(([name, picture]) => {
     const [x, y, size] = at[name];
-    pixels(c, { width: SIDE, height: SIDE, at: [x, y, size, size], smooth: false, keep: (keep[name] ??= {}), fill: exposure(picture) });
+    const fine = Math.sqrt(picture.length);
+    pixels(c, { width: fine, height: fine, at: [x, y, size, size], smooth: false, keep: (keep[name] ??= {}), fill: exposure(picture) });
     polyline(c, [[x, y], [x + size, y], [x + size, y + size], [x, y + size], [x, y]], theme.line, 1);
   });
   if (latest && age(latest.n) < SHOWN) {
@@ -11459,7 +11513,7 @@ function chart(c, { frame: { counted, expected, all, clicks, sent, byChance }, p
   const top = Math.max(...bars, ...line, 1) * 1.06;
   const low = Math.min(0, net ? Math.max(Math.min(...bars, ...line), -top) : 0);
   const y = (v) => h - 2 - ((Math.max(v, low) - low) / (top - low)) * (h - 6);
-  const step = w / SIDE;
+  const step = w / counted.length;
   c.fillStyle = theme.bar;
   bars.forEach((v, i) => c.fillRect(i * step + 0.5, Math.min(y(v), y(0)), step - 1, Math.abs(y(v) - y(0))));
   polyline(c, [[0, y(0)], [w, y(0)]], theme.rule, 1);
@@ -11531,14 +11585,15 @@ class Golf {
   }
   /** Sets up the hole with the ball on its tee. */
   #open() {
-    const { half, cup, soak, dt } = GREEN;
+    const { half, soak, dt } = GREEN;
+    const size = this.params.cup ?? GREEN.cup;
     const { ground, cup: [a, b], tee } = this.hole;
     const table = (this.table = new Table(GREEN));
     const { grid } = table;
     const over = 0.35 * grid.dx;
     table.shape((x, y) => max(ground(x, y, over), WALL * soft(min(half[0] - abs(x), half[1] - abs(y)), over)));
     table.mask = new Float64Array(grid.size);
-    for (let i = 0, q = 0; i < grid.nx; i++) for (let j = 0; j < grid.ny; j++, q++) table.mask[q] = Math.exp(-soak * dt * soft(hypot(grid.x[i] - a, grid.y[j] - b) - cup, over));
+    for (let i = 0, q = 0; i < grid.nx; i++) for (let j = 0; j < grid.ny; j++, q++) table.mask[q] = Math.exp(-soak * dt * soft(hypot(grid.x[i] - a, grid.y[j] - b) - size, over));
     const [k, l] = [half[0] + 1.4, half[1] + 1.4]; // what shows: the green and the wall round it
     const from = (g, v) => g.x.findIndex((it) => it > -v);
     const to = (g, v) => g.x.findLastIndex((it) => it < v) + 1;
@@ -11625,7 +11680,7 @@ class Golf {
   }
   set(params, changed) {
     this.params = params;
-    if (changed.includes("hole") || this.show) {
+    if (changed.includes("hole") || changed.includes("cup") || this.show) {
       this.#open();
       if (this.show) this.#go(this.hole.putt);
     } else if (this.phase === "lie") this.#place(this.ball);
@@ -11708,7 +11763,7 @@ function draw(c, state) {
   const seen = phase === "found" || phase === "in" ? 0.5 : 1;
   drawTable(c, { ...frame, on, theme, keep, gain: 9 * seen * min(max(0.16 / max(frame.peak, 1e-3), 0.6), 2.4), tallest: 22 });
   const [x, y] = on.put(...holeOf(params.hole).cup);
-  const r = GREEN.cup * on.k;
+  const r = params.cup * on.k;
   disc(c, x, y, r, theme.veil(0.1 + 0.6 * Math.sqrt(holed)), theme.strong, 2);
   polyline(c, [[x, y], [x, y - 3.4 * on.k]], theme.strong, 1.5);
   c.beginPath();
@@ -11779,6 +11834,7 @@ const it_ = define({
   params: {
     hole: choice("Hole", HOLES.map(({ name }, i) => [i + 1, name]), 1),
     width: range("Width of the ball", [0.8, 3, 0.1], 1.8, { text: (v) => v.toFixed(1) }),
+    cup: range("Radius of the cup", [0.8, 3, 0.1], GREEN.cup, { advanced: true, text: (v) => v.toFixed(1), note: "With another cup the hole starts over." }),
   },
   clock: { unit: "s", step: 0.25, most: 0.1, pace: () => 1 },
   still: 3,
@@ -11828,7 +11884,7 @@ const it_ = define({
   },
   notes: [
     ["What is computed", "The Schrödinger equation in two dimensions on 32,768 points, with ħ and the mass set to 1. Walls and hills are its potential. Nothing rubs the ball, so it never slows down, and the wall round the green sends all of it back."],
-    ["The cup", "The cup is a detector: a round spot of radius 1.4 that absorbs the wave. What it has absorbed by the end is the chance that the ball is in it. Nobody reads it before the end, which changes no chance."],
+    ["The cup", "The cup is a detector: a round spot of radius 1.4, unless you change it, that absorbs the wave. What it has absorbed by the end is the chance that the ball is in it. Nobody reads it before the end, which changes no chance."],
     ["Finding the ball", "If the cup is empty, the ball is found at one place, drawn from what is left of |ψ|², to within 0.6 units. The game then holds it still there, as a fresh wave of the width you chose. A real particle would need to be caught and cooled first."],
     ["Width of the ball", "A narrow ball has a wide spread of momentum, so it runs apart faster. A wide one keeps together longer but fits through less."],
   ],
@@ -12573,7 +12629,7 @@ const DRAWN = 1.6; // pairs drawn each second at most
 
 const degrees = (v) => (v * Math.PI) / 180;
 const delayOf = (bin) => -REACH + (2 * REACH * bin) / (BINS - 1);
-const alike = (p) => (delay) => qm.hom.overlap(delay, { sigma: SIGMA, angle: degrees(p.angle), purity: p.purity / 100 });
+const alike = (p) => (delay) => qm.hom.overlap(delay, { sigma: p.sigma ?? SIGMA, angle: degrees(p.angle), purity: p.purity / 100 });
 
 /** Chances for one pair: a click on each side, both in the first output, both in the second. */
 function chances(p, delay) {
@@ -12650,6 +12706,7 @@ const it_ = define({
     angle: range("Angle between their polarisations", [0, 90, 1], 0, { text: (v) => `${Math.round(v)}°` }),
     purity: range("Purity of each packet", [20, 100, 1], 100, { text: (v) => `${Math.round(v)}%` }),
     reflectivity: range("Share the mirror reflects", [10, 90, 1], 50, { text: (v) => `${Math.round(v)}%` }),
+    sigma: range("Spread of the packets in frequency", [0.004, 0.03, 0.001], SIGMA, { advanced: true, text: (v) => `${v.toFixed(3)} rad/fs`, note: "Packets with a wider spread are shorter, so the dip is narrower." }),
   },
   clock: { unit: "pairs", step: 1, pace: (p) => p.rate },
   still: 60000,
@@ -12806,6 +12863,7 @@ const { STORY, choice, define, range } = m_demos_kit_define_js;
 const { disc, pixels, polyline } = m_demos_kit_draw_js;
 const { canvas, cloud } = m_demos_kit_pictures_js;
 const { paint } = m_demos_kit_plain_js;
+const { GAIN } = m_demos_kit_volume_js;
 const { AtomRun, atomicUnits } = m_demos_sim_js;
 
 const units = atomicUnits();
@@ -12824,15 +12882,17 @@ const it_ = define({
     first: choice("One state", NAMES, "2p0"),
     second: choice("Plus another", [["none", "None"], ...NAMES], "3d0"),
     share: range("Share of the second", [5, 95, 5], 50, { text: (v, p) => (single(p) ? "" : `${Math.round(v)}%`), off: single }),
+    gain: range("How soon the cloud turns solid", [2, 80, 1], GAIN, { advanced: true, log: true, look: true, note: "Low values let you see through it, and high ones bring out its faint parts." }),
+    cut: range("Leave out what is thin", [0, 60, 1], 0, { advanced: true, look: true, text: (v) => (v ? `below ${v}%` : "nothing") }),
   },
   // One swing takes 4.5 seconds to watch, whatever its real length. A single energy has nothing to count.
-  clock: { unit: "beats", step: 0.05, pace: (p, run) => (run.atom.period ? 1 / 4.5 : 0) },
+  clock: { unit: "beats", real: { unit: "fs", per: (p, run) => femtoseconds(run.atom) }, step: 0.05, pace: (p, run) => (run.atom.period ? 1 / 4.5 : 0) },
   still: 0.15,
   simulate: (params) => new AtomRun(params),
   readings: ({ atom, mean }) => ({ energies: atom.energies.map((e) => e * units.energy), period: femtoseconds(atom), swing: swingOf(atom), x: mean[0], z: mean[2] }),
   again: { label: "Straighten the view", straighten: true },
   pictures: {
-    stage: cloud(({ frame: { atom, beat } }) => ({ atom, beat, pins: [{ text: "z", at: [0, 0, 0.78] }] }), slice, {
+    stage: cloud(({ frame: { atom, beat }, params }) => ({ atom, beat, gain: params.gain, cut: (0.6 * params.cut) / 100, pins: [{ text: "z", at: [0, 0, 0.78] }] }), slice, {
       home: () => ({ yaw: 0.45, pitch: 0.2 }),
       spin: 0.1, // radians a second, while it plays
       label: "The electron of a hydrogen atom as a glowing cloud, coloured by phase. Arrow keys turn the view.",
@@ -14038,15 +14098,16 @@ const { STORY, define, range } = m_demos_kit_define_js;
 const { SANS, SERIF, disc, percent, polyline, signed } = m_demos_kit_draw_js;
 const { canvas } = m_demos_kit_pictures_js;
 
-const COUPLING = 2 * Math.PI * 0.005; // radians a microsecond, so that a gate of one loop takes 100 µs
+const COUPLING = 5; // kHz, so that a gate of one loop takes 100 µs
 const TREMBLE = 9; // swings of the drawn ions in a gate; real ones make a hundred and more
 const SPAN = 4; // kHz either way
 const EDGE = 2.3; // spreads from the middle of a patch to where it has faded out
 
 /** The gate with these settings, and the time that its light is on: always the one that would be right without the error. */
-function gateFor({ loops, off, warm, heating }, error = off) {
-  const { detuning, time } = qm.ions.design({ coupling: COUPLING, loops: Math.max(1, Math.round(loops)) });
-  return { gate: qm.ions.gate({ coupling: COUPLING, detuning: detuning + 2 * Math.PI * error * 1e-3, nbar: warm, heating: heating * 1e-6 }), time };
+function gateFor({ loops, off, warm, heating, strength = COUPLING }, error = off) {
+  const coupling = 2 * Math.PI * 1e-3 * strength; // radians a microsecond
+  const { detuning, time } = qm.ions.design({ coupling, loops: Math.max(1, Math.round(loops)) });
+  return { gate: qm.ions.gate({ coupling, detuning: detuning + 2 * Math.PI * error * 1e-3, nbar: warm, heating: heating * 1e-6 }), time };
 }
 
 class IonGate {
@@ -14093,6 +14154,7 @@ const it_ = define({
     off: range("Error in the detuning", [-SPAN, SPAN, 0.1], 0, { text: (v) => `${signed(v, 1)} kHz` }),
     warm: range("Motion at the start", [0, 10, 0.5], 0, { text: (v) => (v ? `${v.toFixed(1)} quanta` : "none") }),
     heating: range("Heating by stray fields", [0, 3000, 100], 0, { text: (v) => (v ? `${v} quanta/s` : "none") }),
+    strength: range("Strength of the light's push", [1, 20, 0.5], COUPLING, { advanced: true, text: (v) => `${v.toFixed(1)} kHz`, note: "A stronger push makes a faster gate, which minds an error in the detuning less." }),
   },
   presets: {
     "Just right": { loops: 1, off: 0, warm: 0, heating: 0 },
@@ -15257,7 +15319,8 @@ const slits = ({ paths, separation, width }) => {
 /** Every path with one kink, or as many as the slits let through, added from the straight one outwards. */
 class KinkSum {
   t = 0;
-  constructor({ paths, hbar, detector, separation, width }) {
+  constructor({ paths, hbar, detector, separation, width, lines = LINES }) {
+    this.drawn = lines;
     this.k = qm.paths.kinked({ t1: HALF, t2: HALF, hbar });
     this.detector = detector;
     this.openings = slits({ paths, separation, width });
@@ -15304,7 +15367,7 @@ class KinkSum {
       y += this.arrows[i][1];
       if ((j + 1) % group === 0 || j === n - 1) chain.push([x, y]);
     });
-    const skip = Math.max(1, Math.ceil(n / LINES));
+    const skip = Math.max(1, Math.ceil(n / this.drawn));
     const lines = order.filter((_, j) => j % skip === Math.floor(skip / 2)).map(([at, i]) => ({ points: [0, at, this.detector], arrow: this.arrows[i] }));
     const every = Math.max(1, Math.floor(this.end / 200));
     return {
@@ -15318,12 +15381,12 @@ class KinkSum {
 
 /** Zigzags with `kinks` free kinks, at random, their extra action spread over a few ħ. The clock counts paths. */
 class RandomPaths {
-  constructor({ hbar, detector, kinks }, { random = Math.random } = {}) {
-    Object.assign(this, { hbar, detector, kinks, random, due: 0, n: 0, sum: [0, 0], chain: [[0, 0]], group: 1, latest: [], trace: [], mark: 1 });
+  constructor({ hbar, detector, kinks, spread = SPREAD, lines = LINES }, { random = Math.random } = {}) {
+    Object.assign(this, { hbar, detector, kinks, spread, drawn: lines, random, due: 0, n: 0, sum: [0, 0], chain: [[0, 0]], group: 1, latest: [], trace: [], mark: 1 });
     this.dt = (2 * HALF) / (kinks + 1);
     this.straight = Array.from({ length: kinks + 2 }, (_, j) => (detector * j) / (kinks + 1));
     this.least = qm.paths.action({ x: this.straight, dt: this.dt });
-    const { re, im } = qm.paths.meanArrow({ kinks, spread: SPREAD });
+    const { re, im } = qm.paths.meanArrow({ kinks, spread });
     this.expected = [re, im];
   }
   get t() {
@@ -15334,7 +15397,7 @@ class RandomPaths {
     while (this.n < Math.floor(this.due + 1e-6)) this.#one();
   }
   #one() {
-    const step = Math.sqrt(this.hbar * SPREAD * this.dt);
+    const step = Math.sqrt(this.hbar * this.spread * this.dt);
     const walk = [0];
     for (let j = 0; j <= this.kinks; j++) {
       const normal = Math.sqrt(-2 * Math.log(1 - this.random())) * Math.cos(2 * Math.PI * this.random());
@@ -15346,7 +15409,7 @@ class RandomPaths {
     const arrow = [Math.cos(turn), Math.sin(turn)];
     this.sum = [this.sum[0] + arrow[0], this.sum[1] + arrow[1]];
     this.n++;
-    this.latest = [...this.latest.slice(1 - LINES), { points, arrow }];
+    this.latest = [...this.latest.slice(1 - this.drawn), { points, arrow }];
     if (this.n % this.group === 0) this.chain.push(this.sum);
     if (this.chain.length > POINTS) {
       this.chain = this.chain.filter((_, i) => i % 2 === 0);
@@ -15380,12 +15443,14 @@ const it_ = define({
     width: range("Slit width", [0.1, 0.8, 0.05], 0.3, { text: two, off: (p) => !inSlits(p) }),
     kinks: range("Kinks in each path", [1, 24, 1], 6, { off: (p) => !wild(p) }),
     rate: choice("Paths each second", [[10, "10"], [200, "200"], [3000, "3,000"]], 200, { off: (p) => !wild(p) }),
+    lines: range("Paths drawn as lines, at most", [10, 400, 10], LINES, { advanced: true, note: "Every path counts in the sum, drawn or not." }),
+    spread: range("Extra action of the random paths", [0.1, 3, 0.1], SPREAD, { advanced: true, off: (p) => !wild(p), text: (v) => `${v.toFixed(1)} ħ for each two kinks`, note: "The wilder the paths, the more of their arrows cancel." }),
   },
   clock: { unit: "paths", step: 1, rest: 2.5, pace: (p, run) => (wild(p) ? p.rate : run.end / 7) },
   still: (p) => (wild(p) ? 600 : 1e6),
   simulate: (p, { random }) => {
     const run = wild(p) ? new RandomPaths(p, { random }) : new KinkSum(p);
-    run.set = (now, changed) => changed.every((k) => k === "rate" || (k === "kinks" && !wild(now)) || (k === "separation" && now.paths !== "two") || (k === "width" && !inSlits(now)));
+    run.set = (now, changed) => (run.drawn = now.lines) && changed.every((k) => k === "rate" || k === "lines" || (k === "spread" && !wild(now)) || (k === "kinks" && !wild(now)) || (k === "separation" && now.paths !== "two") || (k === "width" && !inSlits(now)));
     return run;
   },
   readings: ({ n, sum, goal, brightness, mean, limit }) => ({ n, re: sum[0], im: sum[1], goal: goal ? Math.hypot(...goal) : null, brightness: brightness ?? null, mean: mean ?? null, limit: limit ?? null }),
@@ -16653,7 +16718,7 @@ const m_demos_reference_frames_js = (() => {
 const qm = m_js_qmkit_js;
 const { css, phaseColour } = m_demos_kit_colour_js;
 const { STORY, choice, define, range } = m_demos_kit_define_js;
-const { SANS, disc, pixels, polyline } = m_demos_kit_draw_js;
+const { SANS, count, disc, pixels, polyline } = m_demos_kit_draw_js;
 const { canvas } = m_demos_kit_pictures_js;
 
 const GRID = { n: 160, length: 20 }; // of the state itself, on which every number is worked out
@@ -16691,6 +16756,7 @@ class Frames {
     const { n, length } = GRID;
     this.grid = qm.Grid.periodic({ n, length });
     this.sharp = [params.sharp, params.wide];
+    this.samples = Math.round(params.samples ?? SAMPLES);
     this.lumps = lumps(params);
     const g2 = qm.Grid2D.periodic({ n, length });
     const psi = { re: new Float64Array(n * n), im: new Float64Array(n * n) };
@@ -16720,7 +16786,7 @@ class Frames {
     for (let q = 0; q < n * n; q++) sums[q] = total += re[q] ** 2 + im[q] ** 2;
     const bins = new Array(BINS).fill(0);
     let [mean, square] = [0, 0];
-    for (let k = 0; k < SAMPLES; k++) {
+    for (let k = 0; k < this.samples; k++) {
       const u = random() * total;
       let [lo, hi] = [0, n * n - 1];
       while (lo < hi) {
@@ -16729,8 +16795,8 @@ class Frames {
         else hi = mid;
       }
       const at = distance(this.grid.x[Math.floor(lo / n)], this.grid.x[lo % n]) + (random() - 0.5) * this.grid.dx;
-      mean += at / SAMPLES;
-      square += (at * at) / SAMPLES;
+      mean += at / this.samples;
+      square += (at * at) / this.samples;
       const bin = Math.floor(((at + VIEW) / (2 * VIEW)) * BINS);
       if (bin >= 0 && bin < BINS) bins[bin]++;
     }
@@ -16764,6 +16830,7 @@ const it_ = define({
     phase: range("Phase between them", [0, 360, 5], 120, { text: (v) => `${Math.round(v)}°` }),
     sharp: range("Spread of A round each place", [0.12, 0.5, 0.01], 0.13, { text: (v) => v.toFixed(2) }),
     wide: range("Spread of B round each place", [0.12, 0.5, 0.01], 0.3, { text: (v) => v.toFixed(2) }),
+    samples: range("Measurements of the distance, by each", [100, 100000, 100], SAMPLES, { advanced: true, log: true, text: count }),
   },
   clock: { unit: "jumps", end: 3, rest: 0, pace: () => 0.3 },
   still: 1.2,
@@ -16778,6 +16845,7 @@ const it_ = define({
 
   words: [STORY, "Only distances between bodies mean anything here, so A may call itself the origin just as well as the lab may. If A is in two places for the lab, then the lab is in two places for A."],
   tell: ({ at, resting, terms, distance, s }, p) => {
+    const { samples } = p;
     const near = Math.round(s) % 3;
     const k = terms[near];
     const story = {
@@ -16800,11 +16868,11 @@ const it_ = define({
     return {
       story,
       figure: [k.toFixed(2), `terms in the entangled state from ${WHO[near]}${near ? "'s side" : ""}, and 1 means none`],
-      key: "Distance from A to B. Bars: 3,000 measurements by the lab. Dots: 3,000 by A. Line: the state, which gives one curve for both.",
+      key: `Distance from A to B. Bars: ${count(samples)} measurements by the lab. Dots: ${count(samples)} by A. Line: the state, which gives one curve for both.`,
       rows: [
         ["Entangled terms, seen by the lab, A and B", terms.map((v) => v.toFixed(2)).join(", ")],
-        ["Mean distance A to B, by the lab", `${metres(distance[0].mean)} ± ${metres(distance[0].spread / Math.sqrt(SAMPLES))}`],
-        ["Mean distance A to B, by A", `${metres(distance[1].mean)} ± ${metres(distance[1].spread / Math.sqrt(SAMPLES))}`],
+        ["Mean distance A to B, by the lab", `${metres(distance[0].mean)} ± ${metres(distance[0].spread / Math.sqrt(samples))}`],
+        ["Mean distance A to B, by A", `${metres(distance[1].mean)} ± ${metres(distance[1].spread / Math.sqrt(samples))}`],
       ],
     };
   },
@@ -16938,11 +17006,11 @@ function draw(c, { frame, params, w, h, theme, keep, still, room }) {
   c.fillText(`The ${rows === 2 ? "two" : "four"} parts, seen from ${WHO[near]}`, line.x, line.y - 10);
 }
 
-function chart(c, { frame, w, h, theme }) {
+function chart(c, { frame, params, w, h, theme }) {
   const [lab, own] = frame.distance;
   const { x, dx, p } = frame.exact;
   const each = (2 * VIEW) / BINS;
-  const curve = Array.from(x, (v, i) => [v, (p[i] / dx) * each * SAMPLES]).filter(([v]) => Math.abs(v) <= VIEW);
+  const curve = Array.from(x, (v, i) => [v, (p[i] / dx) * each * params.samples]).filter(([v]) => Math.abs(v) <= VIEW);
   const top = Math.max(...lab.bins, ...own.bins, ...curve.map((q) => q[1])) * 1.06;
   const [px, py] = [(v) => ((v + VIEW) / (2 * VIEW)) * w, (v) => h - 2 - (v / top) * (h - 8)];
   c.fillStyle = theme.bar;
@@ -16959,7 +17027,7 @@ const m_demos_sculptor_js = (() => {
 // The orbital sculptor: eight states of hydrogen, each on a slider, added up into one glowing cloud that turns and, where its states
 // have different energies, moves.
 
-const { STORY, define, range } = m_demos_kit_define_js;
+const { STORY, choice, define, range } = m_demos_kit_define_js;
 const { disc, pixels, polyline, signed } = m_demos_kit_draw_js;
 const { canvas, cloud } = m_demos_kit_pictures_js;
 const { paint } = m_demos_kit_plain_js;
@@ -16974,7 +17042,7 @@ const CLAY = { s2: [2, 0, 0], p0: [2, 1, 0], pp: [2, 1, 1], pm: [2, 1, -1], d0: 
 const NAMES = { s2: "2s", p0: "2p₀", pp: "2p₊₁", pm: "2p₋₁", d0: "3d₀", d2: "3d₊₂", f0: "4f₀", f3: "4f₊₃" };
 const KEYS = Object.keys(CLAY);
 const REACH = { 2: 14, 3: 26, 4: 41 }; // what of the atom shows, in Bohr radii, by the highest level in use
-const N = 56; // values along each side of the block
+const N = 56; // values along each side of the block, unless the advanced settings say otherwise
 
 const whole = (p) => KEYS.reduce((s, k) => s + p[k] * p[k], 0);
 /** The amplitudes, all together worth 1. */
@@ -16983,11 +17051,11 @@ const amplitudes = (p) => Object.fromEntries(KEYS.map((k) => [k, p[k] / (sqrt(wh
 /** Hydrogen states sampled on the block's places, kept for as long as the block spans the same. */
 class Samples {
   #kept = new Map();
-  constructor(reach) {
-    this.reach = reach;
-    const at = places(N).map((v) => v * reach);
-    const size = N ** 3;
-    [this.x, this.y, this.z] = [0, 1, 2].map((axis) => Float64Array.from({ length: size }, (_, q) => at[Math.floor(q / N ** axis) % N]));
+  constructor(reach, side) {
+    Object.assign(this, { reach, side });
+    const at = places(side).map((v) => v * reach);
+    const size = side ** 3;
+    [this.x, this.y, this.z] = [0, 1, 2].map((axis) => Float64Array.from({ length: size }, (_, q) => at[Math.floor(q / side ** axis) % side]));
   }
   of(key) {
     if (!this.#kept.has(key)) this.#kept.set(key, qm.hydrogen().psi(CLAY[key], this.x, this.y, this.z));
@@ -17007,9 +17075,11 @@ class Sculpture {
     const h = qm.hydrogen();
     const levels = [...new Set(used.map((k) => CLAY[k][0]))].sort();
     const reach = REACH[levels.at(-1) ?? 2];
-    if (this.samples?.reach !== reach) this.samples = new Samples(reach);
+    const side = 2 * Math.round((params.points ?? N) / 2);
+    if (this.samples?.reach !== reach || this.samples.side !== side) this.samples = new Samples(reach, side);
+    const size = side ** 3;
     this.levels = levels.map((n) => {
-      const [re, im] = [new Float32Array(N ** 3), new Float32Array(N ** 3)];
+      const [re, im] = [new Float32Array(size), new Float32Array(size)];
       for (const k of used.filter((it) => CLAY[it][0] === n)) {
         const psi = this.samples.of(k);
         for (let q = 0; q < re.length; q++) {
@@ -17022,7 +17092,7 @@ class Sculpture {
     // Brightness is counted from the density where the electron is likeliest to be, as for a single state.
     const { x, y, z } = this.samples;
     let best = 0;
-    for (let q = 0; q < N ** 3; q++) best = max(best, this.levels.reduce((s, { re, im }) => s + re[q] ** 2 + im[q] ** 2, 0) * (x[q] ** 2 + y[q] ** 2 + z[q] ** 2));
+    for (let q = 0; q < size; q++) best = max(best, this.levels.reduce((s, { re, im }) => s + re[q] ** 2 + im[q] ** 2, 0) * (x[q] ** 2 + y[q] ** 2 + z[q] ** 2));
     this.scale = (sqrt(best) * 1.9) / (0.42 * reach) || 1;
     // The mean place: 2 Re Σ c₁c₂⟨1|r|2⟩ e^{i(E₁ − E₂)t} over pairs.
     this.pairs = used.flatMap((a, i) => used.slice(i + 1).map((b) => ({
@@ -17043,7 +17113,7 @@ class Sculpture {
   }
   /** ψ now, over the phase of its lowest level, in units of `scale`. */
   block() {
-    const out = new Float32Array(2 * N ** 3);
+    const out = new Float32Array(2 * this.samples.side ** 3);
     const { levels, scale, t } = this;
     for (const { energy, re, im } of levels) {
       const a = ((levels[0].energy - energy) * t) / units.time;
@@ -17056,11 +17126,11 @@ class Sculpture {
     return out;
   }
   frame() {
-    const { levels, beat, used, c, samples: { reach }, t } = this;
+    const { levels, beat, used, c, samples: { reach, side }, t } = this;
     const block = this.block();
     const steps = 120;
     return {
-      block, n: N, reach, beat, used: used.length, mean: this.mean(t), turn: used.reduce((s, k) => s + c[k] ** 2 * CLAY[k][2], 0),
+      block, n: side, reach, beat, used: used.length, mean: this.mean(t), turn: used.reduce((s, k) => s + c[k] ** 2 * CLAY[k][2], 0),
       levels: levels.map(({ n, energy, share }) => ({ n, share, energy: energy * units.energy })),
       swing: beat ? Array.from({ length: steps + 1 }, (_, i) => this.mean(t + ((i / steps) - 0.5) * 2 * beat)) : [], spare: [block],
     };
@@ -17127,6 +17197,7 @@ const it_ = define({
   params: {
     ...Object.fromEntries(KEYS.map((k) => [k, much(k)])),
     cut: range("Leave out what is thin", [0, 60, 2], 20, { text: (v) => (v ? `below ${v}%` : "nothing"), look: true }),
+    points: choice("Points along each side", [40, 56, 80].map((n) => [n, String(n)]), N, { advanced: true, note: "More make the cloud smoother and every frame slower." }),
   },
   clock: { unit: "fs", step: 0.25, pace: (p, run) => (run.beat ? run.beat / 7 : 0) },
   still: 1,
@@ -17220,16 +17291,17 @@ function baseFor(p) {
 
 const known = new Map();
 /** The chance that one run splits N, for each base. It depends on the period, and on whether that one splits N at all. */
-function chances(N) {
-  if (known.has(N)) return known.get(N);
+function chances(N, qubits = qm.shor.qubits({ modulus: N })) {
+  const key = `${N} ${qubits}`;
+  if (known.has(key)) return known.get(key);
   const same = new Map();
   const out = bases(N).map((base) => {
     const period = qm.shor.order({ base, modulus: N });
     const good = qm.shor.factors({ base, period, modulus: N }).length > 0;
-    if (good && !same.has(period)) same.set(period, qm.shor.chance({ base, modulus: N }));
+    if (good && !same.has(period)) same.set(period, qm.shor.chance({ base, modulus: N, qubits }));
     return { base, period, chance: good ? same.get(period) : 0 };
   });
-  known.set(N, out);
+  known.set(key, out);
   return out;
 }
 
@@ -17242,7 +17314,7 @@ class Runs {
     this.random = random;
     this.modulus = numberOf(params);
     this.fixed = baseFor(params);
-    this.qubits = qm.shor.qubits(this);
+    this.qubits = Math.max(1, qm.shor.qubits(this) + Math.round(params.extra ?? 0));
     this.#next();
   }
   /** Draws everything about a run when it begins. */
@@ -17308,6 +17380,7 @@ const it_ = define({
   params: {
     modulus: choice("Number to split", NUMBERS.map((n) => [n, String(n)]), 21),
     base: range("Base a", [1, 89, 1], 1, { text: (v, p) => (baseFor({ ...p, base: v }) === null ? "drawn for each run" : String(baseFor({ ...p, base: v }))) }),
+    extra: range("Qubits in the register, against the usual number", [-4, 1, 1], 0, { advanced: true, text: (v) => (v ? `${Math.abs(v)} ${v < 0 ? "fewer" : "more"}` : "as usual"), note: "Fewer qubits make broader peaks, and more readings that give no period." }),
   },
   presets: { "Sharpest peaks": { modulus: 15, base: 7 }, "A base that never works": { modulus: 21, base: 4 }, "The largest": { modulus: 91, base: 2 } },
   clock: { unit: "runs", step: 1, pace: () => PACE },
@@ -17326,7 +17399,7 @@ const it_ = define({
   ],
   tell: (f) => {
     const { modulus: N, at, base, period, reading, size, read, fraction, factors, tried, hits, teeth } = f;
-    const all = chances(N);
+    const all = chances(N, f.qubits);
     const mean = all.reduce((s, v) => s + v.chance, 0) / all.length;
     const [p, q] = factors;
     const why = {
@@ -17516,7 +17589,7 @@ function draw(c, state) {
 }
 
 function chart(c, { frame, w, h, theme }) {
-  const all = chances(frame.modulus);
+  const all = chances(frame.modulus, frame.qubits);
   const [base, top] = [h - 2, 6];
   const y = (v) => base - v * (base - top);
   const each = w / all.length;
@@ -18793,13 +18866,14 @@ class Beam {
   advance(by) {
     this.t += by;
     const { random, magnets } = this;
+    const { spot = SPOT } = this.params;
     while (this.n < Math.floor(this.t + 1e-6)) {
       this.n++;
       const way = this.#fly();
       if (way.length === magnets.length) {
         const u = way.at(-1);
         const [a, b] = along(magnets.at(-1).angle);
-        const [p, q] = [u + SPOT * normal(random), SPOT * normal(random)]; // along the last magnet, and across it
+        const [p, q] = [u + spot * normal(random), spot * normal(random)]; // along the last magnet, and across it
         this.landed++;
         if (this.spots) this.spots[Math.round((1 - u) * this.j)]++;
         if (u > (this.j === null ? 0 : 0.99)) this.upper++;
@@ -18816,10 +18890,11 @@ class Beam {
     const share = landed ? upper / landed : null;
     const mean = (upper + 1) / (landed + 2);
     const { through } = smear ?? odds;
+    const { spot = SPOT } = this.params;
     const none = through < 1e-12; // a second magnet upside down lets nothing on to the third, and then there is nothing to expect of it
     const shape = Array.from({ length: BINS }, (_, i) => {
       const u = -EDGE + ((i + 0.5) * 2 * EDGE) / BINS;
-      const bump = (v) => Math.exp(-(((u - v) / SPOT) ** 2) / 2) / (SPOT * Math.sqrt(2 * Math.PI));
+      const bump = (v) => Math.exp(-(((u - v) / spot) ** 2) / 2) / (spot * Math.sqrt(2 * Math.PI));
       if (none) return 0;
       return j === null
         ? smear.density.reduce((s, v, k) => s + v * bump(-EDGE + ((k + 0.5) * 2 * EDGE) / BINS), 0)
@@ -18943,6 +19018,7 @@ const it_ = define({
     middle: choice("After the second", [["keep", "Keep its upper beam"], ["rejoin", "Bring its beams together"], ["look", "Look, then together"]], "keep", { off: (p) => !three(p) }),
     third: range("Angle of the third", [-180, 180, STEP], 0, { text: degrees, off: (p) => !three(p) }),
     rate: choice("Atoms each second", [[4, "4"], [100, "100"], [4000, "4,000"]], 100),
+    spot: range("Width of a spot on the screen", [0.04, 0.5, 0.01], SPOT, { advanced: true, text: (v) => `${Math.round(100 * v)}% of the way out`, note: "Wide enough, and the separate beams look like one smear." }),
   },
   presets: { "1922": { atoms: "half", chain: 1, first: 0 }, "Scramble it": { atoms: "half", chain: 3, first: 0, second: 90, third: 0, middle: "keep" }, "Undo it": { atoms: "half", chain: 3, first: 0, second: 90, third: 0, middle: "rejoin" } },
   clock: { unit: "atoms", step: 1, pace: (p) => p.rate },
@@ -20380,6 +20456,7 @@ class Watched {
   t = 0; // in rounds
   constructor(params, { random = Math.random } = {}) {
     this.random = random;
+    this.atoms = Math.round(params.atoms ?? ATOMS);
     this.results = {}; // looks in a round → how many atoms were followed, and how many never left
     this.params = params;
     this.#round();
@@ -20388,13 +20465,13 @@ class Watched {
     this.stay = staying(this.params);
     this.once = this.stay(1 / this.params.looks);
     this.done = 0;
-    this.here = new Uint8Array(ATOMS).fill(1); // found in place at the last look
-    this.never = new Uint8Array(ATOMS).fill(1); // found in place at every look
+    this.here = new Uint8Array(this.atoms).fill(1); // found in place at the last look
+    this.never = new Uint8Array(this.atoms).fill(1); // found in place at every look
     this.marks = [[0, 1, 1]];
   }
   /** Another number of looks starts a new round, and keeps what earlier rounds found. */
   set(params, changed) {
-    if (!changed.every((k) => k === "looks" || (params.kind === "driven" && k !== "kind"))) return false;
+    if (changed.includes("atoms") || !changed.every((k) => k === "looks" || (params.kind === "driven" && k !== "kind"))) return false;
     this.params = params;
     this.t = Math.ceil(this.t - 1e-9);
     this.#round();
@@ -20411,7 +20488,7 @@ class Watched {
       this.t = next;
       if (this.done < looks) continue;
       const it = (this.results[looks] ??= { atoms: 0, never: 0, here: 0 });
-      it.atoms += ATOMS;
+      it.atoms += this.atoms;
       it.never += this.never.reduce((s, v) => s + v, 0);
       it.here += this.here.reduce((s, v) => s + v, 0);
       this.last = { here: this.here, never: this.never, marks: this.marks };
@@ -20422,13 +20499,13 @@ class Watched {
   #look() {
     const { kind, looks } = this.params;
     this.done++;
-    for (let i = 0; i < ATOMS; i++) {
+    for (let i = 0; i < this.atoms; i++) {
       // A driven atom found in the other state may be driven back. A decayed one has lost its energy for good.
       const chance = this.here[i] ? this.once : kind === "driven" ? 1 - this.once : 0;
       this.here[i] = this.random() < chance ? 1 : 0;
       this.never[i] &= this.here[i];
     }
-    const mean = (a) => a.reduce((s, v) => s + v, 0) / ATOMS;
+    const mean = (a) => a.reduce((s, v) => s + v, 0) / this.atoms;
     this.marks.push([this.done / looks, mean(this.never), mean(this.here)]);
   }
   frame() {
@@ -20465,6 +20542,7 @@ const it_ = define({
     looks: range("Looks in each round", [1, MOST, 1], 8),
     width: range("Width of the band it decays into", [0.2, 20, 0.2], 2, { text: (v) => `${v.toFixed(1)} Γ`, off: (p) => !decays(p) }),
     detuning: range("How far off its centre", [0, 10, 0.2], 0, { text: (v) => `${v.toFixed(1)} Γ`, off: (p) => !decays(p) }),
+    atoms: choice("Atoms in each round", [100, 400, 1600, 6400].map((n) => [n, count(n)]), ATOMS, { advanced: true, note: "Four times as many halve the scatter of each round's result." }),
   },
   presets: {
     "Freeze it": { kind: "driven", looks: 100 },
@@ -20526,12 +20604,12 @@ function draw(c, { frame, w, h, theme, room }) {
   const top = 28;
   const side = stacked ? Math.min((bottom - top) * 0.5, w - 2 * gutter) : Math.min(bottom - top, (w - 2 * gutter) * 0.4);
   const box = { x: stacked ? (w - side) / 2 : gutter, y: stacked ? top : top + (bottom - top - side) / 2, size: side };
-  const across = Math.sqrt(ATOMS);
+  const across = Math.ceil(Math.sqrt(here.length));
   const cell = side / across;
   c.font = `13px ${SANS}`;
   c.fillStyle = theme.soft;
-  c.fillText(`${ATOMS} atoms`, box.x, box.y - 10);
-  for (let i = 0; i < ATOMS; i++) {
+  c.fillText(`${count(here.length)} atoms`, box.x, box.y - 10);
+  for (let i = 0; i < here.length; i++) {
     const [x, y] = [box.x + ((i % across) + 0.5) * cell, box.y + (Math.floor(i / across) + 0.5) * cell];
     if (never[i]) disc(c, x, y, cell * 0.34, theme.strong);
     else if (here[i]) disc(c, x, y, cell * 0.28, theme.rule);
@@ -20672,9 +20750,10 @@ class Run {
     this.params = settle(demo, given);
     this.reset();
   }
-  /** Back to time 0. */
+  /** Back to time 0. `sample` is the seed this start goes by, also where none was asked for: with it, anyone can have the same again. */
   reset() {
-    this.#sim = this.demo.simulate(this.params, { random: randomFrom(this.seed ?? Math.random() * 2 ** 32) });
+    this.sample = this.seed ?? Math.floor(Math.random() * 2 ** 32);
+    this.#sim = this.demo.simulate(this.params, { random: randomFrom(this.sample) });
     this.#frame = null;
   }
   get t() {
@@ -20687,6 +20766,10 @@ class Run {
   /** How far the clock goes in a second when it plays. */
   get pace() {
     return this.demo.clock.pace(this.params, this.#sim);
+  }
+  /** How many of `demo.clock.real.unit` go into one unit of the clock, for a clock that counts passes or periods whose length depends on the settings. */
+  get real() {
+    return this.demo.clock.real?.per(this.params, this.#sim) || 1;
   }
   /**
    * Changes some settings. Says what it took: "look" if the simulation was not concerned, "kept" if it took the change in its
@@ -20752,16 +20835,19 @@ const stepOf = (demo, end) => demo.clock.step ?? (Number.isFinite(end) ? end / 2
  */
 function engine(find, send) {
   let run = null;
-  return ({ open, reset, set, acts = [], seek, step, advance }) => {
+  return ({ open, seed, reset, set, acts = [], seek, step, advance }) => {
+    const from = performance.now();
     if (open) run = new Run(find(open.name), open.params, { seed: open.seed });
-    else if (reset) run.reset();
+    if (seed !== undefined) run.seed = seed; // for the next start
+    if (reset) run.reset();
     const fresh = (set && run.set(set) === "fresh") || Boolean(open || reset);
     for (const [name, ...rest] of acts) run.act(name, ...rest);
     if (seek !== undefined) run.seek(seek);
     if (step) run.step(step);
     if (advance) run.advance(advance);
-    send({ frame: run.frame, params: run.params, t: run.t, end: run.end, pace: run.pace, fresh });
-    if (run.frame.spare) run.spend();
+    const { frame, params, t, end, pace, real, sample } = run;
+    send({ frame, params, t, end, pace, real, sample, fresh, took: performance.now() - from });
+    if (frame.spare) run.spend();
   };
 }
 return { randomFrom, Run, stepOf, engine };
@@ -20784,16 +20870,558 @@ function worker(demo) {
 return { worker };
 })();
 
+// demos/kit/line.js
+const m_demos_kit_line_js = (() => {
+// The way from a page to a demo's run: messages go in and frames come back, as engine() in run.js has them. It makes no difference to
+// the page whether the run is on its own thread or in a worker.
+
+const { engine } = m_demos_kit_run_js;
+const { worker } = m_demos_kit_thread_js;
+
+/** The run at the other end: in a worker for a demo that says it is heavy, where workers can be had, and otherwise right here. */
+function connect(demo, receive, allowed) {
+  const here = engine(() => demo, receive);
+  const post = (message) => here(message);
+  post.close = () => {};
+  if (!demo.heavy) return post;
+  let closed = false;
+  const later = Object.assign((message) => setTimeout(() => closed || here(message)), { close: () => (closed = true) });
+  const thread = allowed && worker(demo);
+  if (!thread) return later;
+  let first = null; // the message that starts the run, until something answers
+  let to = (message) => thread.postMessage(message);
+  thread.onmessage = (e) => {
+    first = null;
+    receive(e.data);
+  };
+  thread.onerror = (e) => {
+    e.preventDefault?.();
+    if (!first) return receive({ failed: e.message });
+    to = later; // workers do not start here, on a page opened from a folder for one
+    later(first);
+    first = null;
+  };
+  return Object.assign((message) => {
+    if (message.open) first = message;
+    to(message);
+  }, { close: () => (thread.terminate(), later.close()) });
+}
+return { connect };
+})();
+
+// demos/kit/mp4.js
+const m_demos_kit_mp4_js = (() => {
+// The file round a film: what a browser's encoder gives, H.264 or VP9, written as an MP4 file with one track (ISO 14496-12, -14 and -15).
+
+const TICKS = 90000; // to a second
+const u8 = (...v) => Uint8Array.from(v);
+const u16 = (...v) => u8(...v.flatMap((x) => [x >> 8, x]));
+const u32 = (...v) => u8(...v.flatMap((x) => [x >>> 24, x >>> 16, x >>> 8, x]));
+const text = (s) => u8(...[...s].map((c) => c.charCodeAt(0)));
+const join = (parts) => {
+  const out = new Uint8Array(parts.reduce((s, p) => s + p.length, 0));
+  parts.reduce((at, p) => (out.set(p, at), at + p.length), 0);
+  return out;
+};
+const box = (name, ...parts) => {
+  const body = join(parts);
+  return join([u32(body.length + 8), text(name), body]);
+};
+const full = (name, version, flags, ...parts) => box(name, u32(version * 2 ** 24 + flags), ...parts);
+/** A list of numbers as pairs of how often each comes in a row, and what it is. */
+const runs = (list) => {
+  const out = [];
+  for (const v of list) {
+    if (out.at(-1)?.[1] === v) out.at(-1)[0]++;
+    else out.push([1, v]);
+  }
+  return join([u32(out.length), ...out.map((pair) => u32(...pair))]);
+};
+const table = (list) => join([u32(list.length), ...list.map((v) => u32(v))]);
+const MATRIX = u32(0x10000, 0, 0, 0, 0x10000, 0, 0, 0, 0x40000000);
+
+const PRIMARIES = { bt709: 1, bt470bg: 5, smpte170m: 6, bt2020: 9, smpte432: 12 };
+const TRANSFER = { bt709: 1, smpte170m: 6, linear: 8, "iec61966-2-1": 13, pq: 16, hlg: 18 };
+const COEFFICIENTS = { rgb: 0, bt709: 1, bt470bg: 5, smpte170m: 6, "bt2020-ncl": 9 };
+
+/**
+ * `chunks` as the encoder gave them, in its order: { data, key, at }, with `at` in seconds. `until` is when the last one ends, and
+ * `config` the encoder's own `decoderConfig`. Gives a Blob.
+ */
+function mp4({ chunks, until, width, height, config }) {
+  const at = chunks.map((it) => Math.round(it.at * TICKS));
+  const end = Math.round(until * TICKS);
+  // A decoder gets them one after the other, at the times there are in order. An encoder may put a later picture first.
+  const order = [...at].sort((a, b) => a - b);
+  const long = order.map((t, i) => Math.max((order[i + 1] ?? end) - t, 1));
+  const late = at.map((t, i) => t - order[i]);
+  const whole = order[0] + long.reduce((s, v) => s + v, 0);
+
+  const { primaries, transfer, matrix, fullRange } = config.colorSpace ?? {};
+  const colour = [PRIMARIES[primaries], TRANSFER[transfer], COEFFICIENTS[matrix]];
+  const known = colour.every((v) => v !== undefined);
+  const [kind, profile, level, depth] = config.codec.split(".");
+  const vp9 = kind === "vp09";
+  if (!vp9 && !config.description) throw new Error("This browser's encoder does not say how to read its film.");
+  const said = config.description && (ArrayBuffer.isView(config.description)
+    ? new Uint8Array(config.description.buffer, config.description.byteOffset, config.description.byteLength) : new Uint8Array(config.description));
+  const entry = box(vp9 ? "vp09" : "avc1",
+    u8(0, 0, 0, 0, 0, 0), u16(1), new Uint8Array(16), u16(width, height), u32(0x480000, 0x480000, 0), u16(1), new Uint8Array(32), u16(24, 0xffff),
+    vp9
+      ? full("vpcC", 1, 0, u8(+profile, +level, (+depth << 4) | (1 << 1) | (fullRange ? 1 : 0), ...(known ? colour : [2, 2, 2])), u16(0))
+      : box("avcC", said),
+    ...(known ? [box("colr", text("nclx"), u16(...colour), u8(fullRange ? 0x80 : 0))] : []));
+  const keys = chunks.flatMap((it, i) => (it.key ? [i + 1] : []));
+  const size = chunks.reduce((s, it) => s + it.data.length, 0);
+  if (size > 0xfffffff0) throw new RangeError("That film is too large for one file. Make it shorter or smaller.");
+
+  const moov = (start) => box("moov",
+    full("mvhd", 0, 0, u32(0, 0, TICKS, whole), u32(0x10000), u16(0x100, 0), u32(0, 0), MATRIX, new Uint8Array(24), u32(2)),
+    box("trak",
+      full("tkhd", 0, 3, u32(0, 0, 1, 0, whole, 0, 0), u16(0, 0, 0, 0), MATRIX, u32(width * 65536, height * 65536)),
+      box("mdia",
+        full("mdhd", 0, 0, u32(0, 0, TICKS, whole), u16(0x55c4, 0)), // no language
+        full("hdlr", 0, 0, u32(0), text("vide"), u32(0, 0, 0), text("QMKit\0")),
+        box("minf",
+          full("vmhd", 0, 1, u16(0, 0, 0, 0)),
+          box("dinf", full("dref", 0, 0, u32(1), full("url ", 0, 1))),
+          box("stbl",
+            full("stsd", 0, 0, u32(1), entry),
+            full("stts", 0, 0, runs(long)),
+            ...(late.some(Boolean) ? [full("ctts", 1, 0, runs(late))] : []),
+            full("stss", 0, 0, table(keys)),
+            full("stsc", 0, 0, u32(1, 1, chunks.length, 1)), // all in one piece
+            full("stsz", 0, 0, u32(0), table(chunks.map((it) => it.data.length))),
+            full("stco", 0, 0, u32(1, start)))))));
+  const ftyp = box("ftyp", text("isom"), u32(0x200), text("isom"), text("iso2"), text(vp9 ? "iso6" : "avc1"), text("mp41"));
+  // The list of pieces comes before the pieces, so that a page can play it while it loads.
+  const start = ftyp.length + moov(0).length + 8;
+  return new Blob([ftyp, moov(start), u32(size + 8), text("mdat"), ...chunks.map((it) => it.data)], { type: "video/mp4" });
+}
+return { mp4 };
+})();
+
+// demos/kit/zip.js
+const m_demos_kit_zip_js = (() => {
+// Several files in one: a ZIP archive that keeps them as they are. PNG pictures are compressed already.
+
+const CRC = Uint32Array.from({ length: 256 }, (_, n) => {
+  for (let k = 0; k < 8; k++) n = n & 1 ? 0xedb88320 ^ (n >>> 1) : n >>> 1;
+  return n;
+});
+const crc32 = (bytes) => {
+  let c = 0xffffffff;
+  for (const b of bytes) c = CRC[(c ^ b) & 255] ^ (c >>> 8);
+  return (c ^ 0xffffffff) >>> 0;
+};
+/** Whole numbers, little end first: `[value, bytes], …`. */
+const pack = (...parts) => {
+  const out = new DataView(new ArrayBuffer(parts.reduce((s, [, size]) => s + size, 0)));
+  let at = 0;
+  for (const [value, size] of parts) {
+    if (size === 2) out.setUint16(at, value, true);
+    else out.setUint32(at, value, true);
+    at += size;
+  }
+  return out.buffer;
+};
+
+/** An archive to put files in one by one: `await add(name, content)` with text or a Blob, then `end()`, which gives a Blob. */
+class Zip {
+  #parts = [];
+  #list = [];
+  #size = 0;
+  async add(name, content) {
+    const blob = new Blob([content]);
+    const crc = crc32(new Uint8Array(await blob.arrayBuffer()));
+    const path = new TextEncoder().encode(name);
+    // Version 2.0, names in UTF-8, stored, and the first day that the format knows: the time of saving is nobody's business.
+    const about = [[20, 2], [0x800, 2], [0, 2], [0, 2], [0x21, 2], [crc, 4], [blob.size, 4], [blob.size, 4], [path.length, 2], [0, 2]];
+    const at = this.#size;
+    this.#list.push(pack([0x02014b50, 4], [20, 2], ...about, [0, 2], [0, 2], [0, 2], [0, 4], [at, 4]), path);
+    this.#parts.push(pack([0x04034b50, 4], ...about), path, blob);
+    this.#size += 30 + path.length + blob.size;
+    if (this.#size > 0xf0000000 || this.#list.length > 2 * 65000) throw new RangeError("That is more than one ZIP file holds. Make it shorter, smaller, or with fewer frames a second.");
+  }
+  end() {
+    const size = this.#list.reduce((s, it) => s + it.byteLength, 0);
+    const n = this.#list.length / 2;
+    return new Blob([...this.#parts, ...this.#list, pack([0x06054b50, 4], [0, 2], [0, 2], [n, 2], [n, 2], [size, 4], [this.#size, 4], [0, 2])], { type: "application/zip" });
+  }
+}
+return { Zip };
+})();
+
+// demos/kit/film.js
+const m_demos_kit_film_js = (() => {
+// Pictures and films of a demo to keep, made in the page that shows it. Nothing is sent anywhere.
+//
+// There are two ways to a film. `film` works a run out again, frame by frame, from its settings and its seed: none is dropped, however
+// slow the demo or large the picture. `recording` takes what a view shows while it shows it, for what a hand has done.
+
+const { settle } = m_demos_kit_define_js;
+const { themeOf } = m_demos_kit_draw_js;
+const { connect } = m_demos_kit_line_js;
+const { mp4 } = m_demos_kit_mp4_js;
+const { Turntable, letter } = m_demos_kit_pictures_js;
+const { Zip } = m_demos_kit_zip_js;
+
+const LARGEST = 4096; // pixels a side: some phones draw nothing larger
+const MOST = 20000; // frames
+const LONGEST = 600; // seconds of a recording, which would otherwise go on in a page that was left alone
+const pause = (ms) => new Promise((done) => setTimeout(done, ms));
+/** Lets the page answer to its reader. A timer would do it too, but those are held back in a page that is out of sight. */
+const breathe = () => new Promise((done) => {
+  const { port1, port2 } = new MessageChannel();
+  port1.onmessage = () => (port1.close(), done());
+  port2.postMessage(0);
+});
+const sheet = (width, height) => Object.assign(document.createElement("canvas"), { width, height });
+/** A size in pixels that a film can have: whole and even. */
+const sized = ({ width = 1920, height = 1080 }) => [width, height].map((v) => {
+  if (!(v >= 16 && v <= LARGEST)) throw new RangeError(`A picture can be from 16 to ${LARGEST} pixels wide and high, not ${v}.`);
+  return 2 * Math.round(v / 2);
+});
+
+/** One of a demo's pictures on a canvas of its own, which is on no page, drawn as on the screen but without anything for a hand. */
+class Easel {
+  constructor(demo, { picture = "stage", points, theme = "dark", yaw = null, pitch = null, above = 0, ...size }) {
+    this.picture = demo.pictures[picture];
+    if (!this.picture) throw new RangeError(`demo ${demo.name}: its pictures are ${Object.keys(demo.pictures).join(", ")}, not "${picture}"`);
+    const [width, height] = sized(size);
+    this.theme = themeOf(theme);
+    // Laid out so that the shorter side is 540 points long: words then have about the size they have on a page.
+    this.w = points ?? (540 * width) / Math.min(width, height);
+    this.ratio = width / this.w;
+    this.h = height / this.ratio;
+    this.canvas = sheet(width, height);
+    this.drawn = this.picture.live(this.canvas, () => {});
+    this.keep = {};
+    if (!this.picture.home) return;
+    this.table = Object.assign(new Turntable(this.picture), { yaw, pitch, above: +above, goal: +above });
+    this.front = sheet(width, height); // a 3D picture's letters go over it, as they do on a page
+  }
+  /** Draws `shown`, `seconds` after the one before. */
+  draw(shown, seconds = 0) {
+    const { w, h, theme, ratio, picture, table, canvas, front, drawn } = this;
+    const state = { ...shown, w, h, theme, ratio, keep: this.keep, still: false, hands: false, room: 0, head: 0 };
+    if (table) {
+      if (picture.spin && !drawn.flat) table.turn(seconds * picture.spin, 0);
+      state.home = picture.home(w / h, state);
+      state.angle = table.angles(state.home);
+    }
+    const pins = drawn.draw(state) ?? [];
+    if (drawn.failed) throw new Error("This picture's graphics did not start in this browser.");
+    if (!front) return canvas;
+    over(front.getContext("2d"), canvas, pins, { ...state, ratio });
+    return front;
+  }
+  close() {
+    this.drawn.destroy();
+    for (const it of [this.canvas, this.front]) if (it) it.width = it.height = 1;
+  }
+}
+/** A picture and its letters on one canvas. */
+function over(c, canvas, pins, state) {
+  c.setTransform(1, 0, 0, 1, 0, 0);
+  c.drawImage(canvas, 0, 0, c.canvas.width, c.canvas.height);
+  const k = c.canvas.width / state.w;
+  c.setTransform(k, 0, 0, k, 0, 0);
+  letter(c, pins, state);
+}
+const png = (canvas) => new Promise((done, fail) => canvas.toBlob((blob) => (blob ? done(blob) : fail(new Error("This browser cannot make a picture that large."))), "image/png"));
+
+/** One frame, `shown`, as a PNG picture `width` by `height` pixels in a Blob. `points` is how many points wide it is laid out: fewer make its words larger. */
+async function picture(demo, shown, options = {}) {
+  if (!shown) throw new Error(`demo ${demo.name}: there is nothing to see yet`);
+  const easel = new Easel(demo, options);
+  try {
+    return await png(easel.draw(shown));
+  } finally {
+    easel.close();
+  }
+}
+
+/** A run's frames one by one, evenly spaced in the time of a film, for as long as `seconds` or up to the time `to`. */
+async function* frames(demo, { params, seed, from = 0, to = null, seconds = null, fps, speed, worker, signal }) {
+  let answer;
+  const line = connect(demo, (message) => answer(message), worker);
+  const ask = (message) => new Promise((done, fail) => {
+    answer = (it) => (it.failed ? fail(new Error(it.failed)) : done(it));
+    line(message);
+  });
+  try {
+    let it = await ask({ open: { name: demo.name, params, seed }, seek: from });
+    const last = Math.min(to ?? Infinity, it.end);
+    // Where neither it nor the run itself says when to stop, ten seconds.
+    const least = seconds ?? (it.pace > 0 && last < Infinity ? null : 10);
+    for (let i = 0, at = it.t; ; i++) {
+      if (i === MOST) throw new RangeError(`That is more than ${MOST} frames. Make it shorter, faster, or with fewer frames a second.`);
+      yield { shown: it, i, done: least === null ? Math.min((at - from) / (last - from || 1), 1) : (i + 1) / Math.round(least * fps) };
+      signal?.throwIfAborted();
+      if (least !== null && i + 1 >= Math.round(least * fps)) return;
+      if (at >= last && it.pace > 0) return;
+      at += (it.pace * speed) / fps;
+      if (at > last * (1 - 1e-9)) at = last;
+      it = await ask({ seek: at });
+      await breathe();
+    }
+  } finally {
+    line.close();
+  }
+}
+
+/** The numbers of each frame as a table: its time, and every reading that is a number. */
+const csv = (rows, unit) => {
+  const names = [...new Set(rows.flatMap(([, readings]) => Object.keys(readings).filter((k) => typeof readings[k] === "number")))];
+  const cell = (v) => (/[",\n]/.test(v) ? `"${v.replaceAll('"', '""')}"` : v);
+  return [["seconds", unit ? `t (${unit})` : "t", ...names], ...rows.map(([at, readings, t]) => [at, t, ...names.map((k) => readings[k] ?? "")])]
+    .map((row) => row.map((v) => cell(typeof v === "number" ? String(+v.toPrecision(9)) : v)).join(",")).join("\n").concat("\n");
+};
+
+/**
+ * A film of a run from its settings, frame by frame. All of it optional:
+ *   as              "film", an MP4 file where the browser can make one; "frames", a ZIP archive with a PNG picture for each frame, their
+ *                   numbers and the settings; or "numbers", a table of the readings alone, for which nothing is drawn
+ *   params, seed    as in mount(). Without a seed it is a sample of its own
+ *   from, to        times in the demo's own unit. From the start to the end, if left out
+ *   seconds         how long the film lasts, instead of `to`: ten where neither says when to stop
+ *   fps, speed      frames a second, 30, and how fast it plays against its usual pace
+ *   width, height   in pixels, 1920 by 1080; `points`, how many points wide it is laid out
+ *   theme, picture, yaw, pitch, above, worker   as in mount()
+ *   progress        called with the share that is done, from 0 to 1
+ *   signal          an AbortSignal that stops it
+ * Gives { blob, name, type, frames, seconds, codec }.
+ */
+async function film(demo, options = {}) {
+  const { as = "film", params: given, seed = Math.floor(Math.random() * 2 ** 32), fps = 30, speed = 1, progress = () => {}, signal, worker = true } = options;
+  if (!["film", "frames", "numbers"].includes(as)) throw new RangeError(`a film can be saved as film, frames, numbers, not "${as}"`);
+  if (!(fps > 0 && fps <= 120)) throw new RangeError(`A film can have up to 120 frames a second, not ${fps}.`);
+  if (!(speed > 0)) throw new RangeError(`A film cannot play at ${speed} times its usual pace.`);
+  const params = settle(demo, given);
+  const easel = as === "numbers" ? null : new Easel(demo, options);
+  const [width, height] = easel ? [easel.canvas.width, easel.canvas.height] : [];
+  const rows = [];
+  let to = null;
+  try {
+    if (as === "film") to = await reel({ width, height, fps });
+    if (as === "frames") to = archive(demo);
+    for await (const { shown, i, done } of frames(demo, { ...options, params, seed, fps, speed, worker })) {
+      rows.push([i / fps, demo.readings(shown.frame, shown.params), shown.t]);
+      if (easel) await to.add(easel.draw(shown, i ? 1 / fps : 0), i / fps);
+      progress(done);
+    }
+    const about = { frames: rows.length, seconds: rows.length / fps };
+    const numbers = csv(rows, demo.clock.unit);
+    const name = (end) => `qmkit-${demo.name}${easel ? `-${width}x${height}` : ""}.${end}`;
+    if (as === "numbers") return { blob: new Blob([numbers], { type: "text/csv" }), name: name("csv"), type: "text/csv", ...about };
+    if (as === "frames") {
+      const { from = 0, theme = "dark", picture: which = "stage" } = options;
+      await to.zip.add("numbers.csv", numbers);
+      await to.zip.add("settings.json", `${JSON.stringify({ demo: demo.name, params, seed, from, speed, fps, theme: themeOf(theme).name, picture: which, width, height, ...about }, null, 2)}\n`);
+    }
+    const { blob, end, codec } = await to.end(rows.length / fps);
+    return { blob, name: name(end), type: blob.type, codec, ...about };
+  } finally {
+    to?.close?.();
+    easel?.close();
+  }
+}
+/** Pictures into an archive. */
+function archive(demo) {
+  const zip = new Zip();
+  let n = 0;
+  return {
+    zip,
+    async add(canvas) {
+      await zip.add(`${demo.name}-${String(++n).padStart(5, "0")}.png`, await png(canvas));
+    },
+    end: () => ({ blob: zip.end(), end: "zip" }),
+  };
+}
+
+// --- films ----------------------------------------------------------------------------------------------------------------------
+// H.264 first, which plays everywhere, by the least of its levels that holds the picture, and then VP9, which browsers and VLC play.
+// Chrome has had encoders for a page since 94, Safari since 16.4 and Firefox on a computer since 130, and which formats they make depends on the
+// system too. So each is asked, and where there is none at all MediaRecorder takes the film down as it plays.
+const LEVELS = [[3600, 108000, "1f"], [8192, 245760, "28"], [8704, 522240, "2a"], [36864, 983040, "33"], [36864, 2073600, "34"], [139264, 4177920, "3c"], [139264, 16711680, "3e"]]; // blocks in a frame, and in a second
+function codecs({ width, height, fps }) {
+  const blocks = Math.ceil(width / 16) * Math.ceil(height / 16);
+  const level = LEVELS.find(([frame, second]) => blocks <= frame && blocks * fps <= second)?.[2];
+  const h264 = level ? ["6400", "4d00", "4200"].map((profile) => `avc1.${profile}${level}`) : [];
+  return [...h264, `vp09.00.${blocks * fps > 522240 ? 52 : 41}.08`];
+}
+async function encoder({ width, height, fps }) {
+  if (typeof VideoEncoder === "undefined" || typeof VideoFrame === "undefined") return null;
+  // Thin lines on black and slow colours: more than a camera's film needs, so that neither smears.
+  const bitrate = Math.round(Math.min(Math.max(0.16 * width * height * fps, 3e6), 80e6));
+  for (const codec of codecs({ width, height, fps })) {
+    const config = { codec, width, height, bitrate, framerate: fps, latencyMode: "quality", ...(codec.startsWith("avc1") && { avc: { format: "avc" } }) };
+    try {
+      if ((await VideoEncoder.isConfigSupported(config)).supported) return config;
+    } catch { /* it has not heard of this one */ }
+  }
+  return null;
+}
+/** What turns canvases into a film: `await add(canvas, at)` with its time in seconds, then `end(until)`. */
+async function reel(size) {
+  const config = await encoder(size);
+  if (config) return coded(config);
+  const type = typeof MediaRecorder !== "undefined" && HTMLCanvasElement.prototype.captureStream
+    && ["video/mp4;codecs=avc1.640028", "video/mp4", "video/webm;codecs=vp9", "video/webm"].find((it) => MediaRecorder.isTypeSupported(it));
+  if (!type) throw new Error("This browser cannot make films. It can still save the frames.");
+  return taken(type, size);
+}
+function coded(config) {
+  const chunks = [];
+  let [read, wrong, key] = [null, null, -Infinity];
+  const it = new VideoEncoder({
+    output(chunk, about) {
+      if (about?.decoderConfig) read = about.decoderConfig;
+      const data = new Uint8Array(chunk.byteLength);
+      chunk.copyTo(data);
+      chunks.push({ data, key: chunk.type === "key", at: chunk.timestamp / 1e6 });
+    },
+    error: (e) => (wrong = e),
+  });
+  it.configure(config);
+  return {
+    get busy() {
+      return it.encodeQueueSize > 4;
+    },
+    async add(canvas, at) {
+      const keyFrame = at - key >= 2; // so that a player can jump to any place
+      if (keyFrame) key = at;
+      const frame = new VideoFrame(canvas, { timestamp: Math.round(at * 1e6) });
+      try {
+        if (wrong) throw wrong;
+        it.encode(frame, { keyFrame });
+      } finally {
+        frame.close();
+      }
+      while (this.busy && !wrong) await pause(2);
+      if (wrong) throw wrong;
+    },
+    async end(until) {
+      if (!wrong) await it.flush();
+      if (wrong) throw wrong;
+      return { blob: mp4({ chunks, until, width: config.width, height: config.height, config: { codec: config.codec, ...read } }), end: "mp4", codec: config.codec };
+    },
+    close() {
+      if (it.state !== "closed") it.close();
+    },
+  };
+}
+/** The older way, for a browser without encoders of its own for a page: it records a canvas while the film plays on it, at its true pace. */
+function taken(type, { width, height, fps }) {
+  const canvas = sheet(width, height);
+  const c = canvas.getContext("2d");
+  c.fillRect(0, 0, width, height);
+  const stream = canvas.captureStream(fps);
+  const it = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: Math.min(0.16 * width * height * fps, 40e6) });
+  const parts = [];
+  it.ondataavailable = (e) => e.data.size && parts.push(e.data);
+  const over = new Promise((done, fail) => {
+    it.onstop = done;
+    it.onerror = (e) => fail(e.error ?? new Error("The recording stopped by itself."));
+  });
+  over.catch(() => {});
+  let start = null;
+  const until = async (at) => {
+    const wait = start + 1000 * at - performance.now();
+    if (wait > 0) await pause(wait);
+  };
+  return {
+    busy: false,
+    async add(from, at) {
+      if (start !== null) await until(at);
+      c.drawImage(from, 0, 0);
+      if (start !== null) return;
+      it.start(1000);
+      start = performance.now() - 1000 * at;
+    },
+    async end(at) {
+      await until(at);
+      it.stop();
+      await over;
+      stream.getTracks().forEach((track) => track.stop());
+      return { blob: new Blob(parts, { type: type.split(";")[0] }), end: type.includes("mp4") ? "mp4" : "webm", codec: it.mimeType || type };
+    },
+    close() {
+      if (it.state !== "inactive") it.stop();
+    },
+  };
+}
+
+/**
+ * Films what `view` shows from now on, whatever is done with it: `await recording(view)`, then `stop()`, which gives what film() gives. The
+ * picture has the size it has on the screen, or `width` pixels at most. Buttons and the pointer are not on it, and neither is sound.
+ */
+async function recording(view, { width: most = 1920, fps = 60 } = {}) {
+  const { main, demo } = view;
+  const k = Math.min(1, most / main.canvas.width);
+  const size = Object.fromEntries(["width", "height"].map((side) => [side, Math.max(16, 2 * Math.round((k * main.canvas[side]) / 2))]));
+  const to = await reel({ ...size, fps });
+  const canvas = sheet(size.width, size.height);
+  const c = canvas.getContext("2d");
+  const start = performance.now();
+  const now = () => (performance.now() - start) / 1000;
+  let [n, last, wrong, given, final] = [0, -1, null, null, false];
+  let ended;
+  const stopped = new Promise((done) => (ended = done));
+  const it = {
+    /** Seconds so far. */
+    get seconds() {
+      return now();
+    },
+    /** Kept when it ends, also by itself: after ten minutes, or because something went wrong. */
+    stopped,
+    stop() {
+      return (given ??= (async () => {
+        final = true;
+        if (!wrong && view.shown) main.draw(); // where it stands, however long it has stood there
+        main.seen = null;
+        try {
+          if (wrong) throw wrong;
+          const seconds = now();
+          const { blob, end, codec } = await to.end(seconds);
+          return { blob, name: `qmkit-${demo.name}-recording.${end}`, type: blob.type, codec, frames: n, seconds };
+        } finally {
+          to.close();
+          ended();
+        }
+      })());
+    },
+  };
+  main.seen = (from, pins, state) => {
+    const at = now();
+    if (at > LONGEST) return void it.stop().catch(() => {});
+    if (at <= last || (!final && (to.busy || at - last < 0.7 / fps))) return; // it takes the next one instead
+    over(c, from, pins, state);
+    last = at;
+    n++;
+    to.add(canvas, at).catch((e) => {
+      wrong ??= e;
+      it.stop().catch(() => {});
+    });
+  };
+  if (view.shown) main.draw();
+  return it;
+}
+return { picture, film, codecs, recording };
+})();
+
 // demos/kit/mount.js
 const m_demos_kit_mount_js = (() => {
 // A demo running in a page: mount(element, demo, options) gives a View, which is all that a page, a slide or the gallery has to know.
 // It keeps to its element. It sets nothing global, asks nothing of the page's styles, and destroy() leaves nothing behind.
 
-const { settle } = m_demos_kit_define_js;
+const { holds, settle } = m_demos_kit_define_js;
 const { themeOf } = m_demos_kit_draw_js;
+const { film, picture, recording } = m_demos_kit_film_js;
+const { connect } = m_demos_kit_line_js;
 const { Turntable, draw: drawStill } = m_demos_kit_pictures_js;
-const { engine, stepOf } = m_demos_kit_run_js;
-const { worker } = m_demos_kit_thread_js;
+const { stepOf } = m_demos_kit_run_js;
 
 // :where() has no weight of its own, so any rule of the page's wins over these.
 const STYLE = `
@@ -21006,6 +21634,7 @@ class Shown {
       pin.style.top = under ? `max(${(100 * y).toFixed(2)}%, ${under}px + 0.6em)` : `${(100 * y).toFixed(2)}%`;
     });
     this.#pins.splice(pins.length).forEach((pin) => pin.remove());
+    this.seen?.(canvas, pins, state); // while it is being recorded
   }
   destroy() {
     this.#gone.abort();
@@ -21021,6 +21650,7 @@ class Shown {
  *   params     settings to start from, by name; the rest start as the demo has them
  *   time       a time to stand at, in the demo's own unit. Without it the demo plays
  *   play       whether it plays. False where the reader has asked for less motion
+ *   speed      how fast it plays, against its usual pace
  *   seed       a whole number: the same settings and time then always give the same picture
  *   theme      "dark" or "light"
  *   picture    which of the demo's pictures; "stage", the main one, if left out
@@ -21043,15 +21673,24 @@ class View {
   #gone = new AbortController();
   #post;
   #busy = false;
-  #due = {}; // what to tell the run next: set, reset, acts
+  #due = {}; // what to tell the run next: set, seed, reset, acts
   #took = false; // whether the last thing it was told was news, and not a time to go to
   #goal = null; // the time to be at, while it is not
   #pinned = null; // a time asked for while it stands still, which a change of settings does not lose
+  #at = 0; // the time the run itself has got to, which shows only once it is where it should be
+  #seed; // what each start goes by, or null for another sample every time
+  #off; // whether the run may be in a worker
+  #probe = null; // the time to stay at whatever is set, in units of clock.real where the demo has them
+  #real = 1; // how many of those go into one unit of the clock
+  #sought = false; // whether the last thing it was told was to go all the way to its goal
+  #turned = -Infinity; // when a setting last changed
+  #rough = null; // the settings that a quick look has taken the place of
+  #acts = null; // what it was told to do last
   #owed = 0; // time played that the run has not been given yet
   #rest = 0;
   #held = false;
   #waiting = [];
-  constructor(element, demo, { params = {}, time = null, play, seed = null, theme = "dark", picture = "stage", watch = element, worker: off = true, ...look } = {}) {
+  constructor(element, demo, { params = {}, time = null, play, seed = null, speed = 1, theme = "dark", picture = "stage", watch = element, worker: off = true, ...look } = {}) {
     this.demo = demo;
     this.params = settle(demo, params);
     this.theme_ = themeOf(theme);
@@ -21060,7 +21699,12 @@ class View {
     this.t = 0;
     this.end = demo.clock.end ?? Infinity;
     this.pace = 0;
+    this.speed = speed;
+    this.took = 0; // milliseconds that the last frame took to work out
+    this.worked = false; // whether something has been done to this run by hand, which its settings and seed do not tell
     this.element = element;
+    this.#seed = seed;
+    this.#off = off;
     this.#pinned = time;
     this.#post = connect(demo, (m) => this.#receive(m), off);
     this.main = this.show(element, picture, look);
@@ -21099,10 +21743,12 @@ class View {
     const changed = Object.keys(now).filter((name) => now[name] !== this.params[name]);
     this.params = now;
     if (changed.length) this.#due.set = { ...this.#due.set, ...Object.fromEntries(changed.map((name) => [name, now[name]])) };
+    if (changed.length) this.#turned = performance.now();
     if (time !== null) this.#goal = this.#pinned = Math.max(time, 0);
     this.#ask();
   }
   play() {
+    if (this.#probe !== null) this.probe(null);
     this.#pinned = this.#goal = null;
     this.#turnTo(true);
   }
@@ -21118,15 +21764,61 @@ class View {
   seek(t) {
     this.#goal = Math.min(Math.max(t, 0), this.end);
     if (!this.playing) this.#pinned = this.#goal;
+    if (this.#probe !== null) this.#probe = this.#goal * this.#real;
     this.#owed = this.#rest = 0;
     this.#ask();
     return this.settled();
   }
-  /** Back to the start; with no seed, another sample. */
-  reset() {
+  /**
+   * Stays at a time. Whatever is set from now on, the picture goes on showing that time, worked out anew from the start with the same
+   * chances. Where a clock counts passes or periods whose length the settings change, it is the time itself that stays, in units of
+   * `demo.clock.real`: with `real` that is also what `t` is in. Without `t` it is the time now, and null lets go, as `play()` does.
+   */
+  probe(t = this.t, { real = false } = {}) {
+    if (t === null) {
+      if (this.#probe === null) return;
+      this.#probe = null;
+      this.#pinned = this.t;
+      for (const name of Object.keys(this.demo.clock.quick ?? {})) this.#due.set = { [name]: this.params[name], ...this.#due.set };
+      this.#rough = null;
+      this.#sow(this.#seed);
+    } else {
+      if (this.#probe === null) this.#sow(this.#seed ?? this.seed ?? Math.floor(Math.random() * 2 ** 32));
+      this.pause();
+      this.#probe = Math.max(real ? t : t * this.#real, 0);
+      this.#goal = Math.min(this.#probe / this.#real, this.end);
+      this.#pinned = null;
+    }
+    this.#tell("play");
+    this.#ask();
+  }
+  /** The time it stays at, in the unit of `demo.clock.real` or else of its clock. Null while it does not. */
+  get probing() {
+    return this.#probe;
+  }
+  /** How many of `demo.clock.real.unit` one unit of the clock is with these settings: 1 for a clock that counts the time itself. */
+  get real() {
+    return this.#real;
+  }
+  /** How far it is on its way to the time that it should show, from 0 to 1. */
+  get progress() {
+    return this.#goal ? Math.min(this.#at / this.#goal, 1) : 1;
+  }
+  #sow(seed) {
+    if (this.#due.open) this.#due.open.seed = seed;
+    else this.#due.seed = seed;
+  }
+  /** The whole number that the run which shows started from. With it, `seed` gives the same run again. */
+  get seed() {
+    return this.shown?.sample ?? null;
+  }
+  /** Back to the start; with no seed, another sample. A `seed` given here is kept to from now on, and null goes back to another each time. */
+  reset({ seed } = {}) {
+    if (seed !== undefined) this.#sow((this.#seed = seed));
+    else if (this.#probe !== null && this.#seed === null) this.#sow(Math.floor(Math.random() * 2 ** 32));
     this.#due.reset = true;
     this.#goal = null;
-    this.#pinned = this.playing ? null : 0;
+    this.#pinned = this.playing || this.#probe !== null ? null : 0;
     this.#owed = this.#rest = 0;
     this.#ask();
   }
@@ -21141,6 +21833,7 @@ class View {
   }
   /** While a button of the demo's is held down, time runs even if it stood still. */
   press(on) {
+    if (on && this.#probe !== null) this.probe(null);
     this.pressed = on;
   }
   /** Turns the picture by these angles, in radians. */
@@ -21184,7 +21877,33 @@ class View {
     const { yaw, pitch, above } = this.main.table ?? {};
     return drawStill(this.demo, this.shown, { yaw, pitch, above, ...rest, theme: themeOf(theme) });
   }
-  /** Calls `f(view)` on each "frame", and on each "play" for starts and stops. Returns what stops the calls. */
+  /** What shows now as a PNG picture of any size in pixels, in a Blob: see `picture` in film.js. */
+  picture(options) {
+    return picture(this.demo, this.shown, this.#looks(options));
+  }
+  /**
+   * A film of this run from its start, or the frames of one: see `film` in film.js for the options. It is worked out frame by frame from
+   * the settings and the seed, so none is dropped, and nothing leaves the page. What shows here waits meanwhile.
+   */
+  async film(options) {
+    const { playing } = this;
+    this.pause();
+    try {
+      return await film(this.demo, { params: this.params, seed: this.seed ?? undefined, speed: this.speed, worker: this.#off, ...this.#looks(options) });
+    } finally {
+      if (playing) this.play();
+    }
+  }
+  /** Films what shows from now on, whatever a hand does with it, until `stop()`: see `recording` in film.js. */
+  record(options) {
+    return recording(this, options);
+  }
+  #looks({ theme = this.theme, ...rest } = {}) {
+    const { main: { table, picture, canvas } } = this;
+    const name = Object.keys(this.demo.pictures).find((k) => this.demo.pictures[k] === picture);
+    return { picture: name, width: canvas.width, height: canvas.height, ...(table && { yaw: table.yaw, pitch: table.pitch, above: table.above }), ...rest, theme: themeOf(theme) };
+  }
+  /** Calls `f(view)` on each "frame", on each "play" for starts and stops, and on "way" while it works towards a time. Returns what stops the calls. */
   on(type, f) {
     if (!this.#heard.has(type)) this.#heard.set(type, new Set());
     this.#heard.get(type).add(f);
@@ -21220,36 +21939,78 @@ class View {
   #ask() {
     if (this.#busy || this.#gone.signal.aborted) return;
     // Settings that change on every frame, as in a slide's glide, take turns with the way to a time, or it would never get there.
-    const onward = this.#goal !== null && this.#took && !this.#due.reset;
+    const onward = this.#goal !== null && !this.#due.reset && (this.#probe === null ? this.#took : this.#keepsOn());
     const message = onward ? {} : this.#due;
     if (!onward) this.#due = {};
     this.#took = Boolean(Object.keys(message).length);
+    this.#sought = false;
+    if (message.set && this.#probe !== null) this.#hurry(message);
     if (!this.#took) {
       if (this.#goal !== null) {
         const { most = Infinity, whole = false } = this.demo.clock;
+        const back = this.#goal < this.#at;
         const goal = Math.min(this.#goal, this.end);
-        const by = this.#goal < this.t ? goal : goal - this.t;
-        const from = this.#goal < this.t ? 0 : this.t;
-        message.seek = by <= most ? goal : from + (whole && by >= 1 ? Math.floor(by) : most);
-        if (message.seek === goal) this.#goal = null;
+        const by = back ? goal : goal - this.#at;
+        const from = back ? 0 : this.#at;
+        message.seek = by <= most || this.#rough ? goal : from + (whole && by >= 1 ? Math.floor(by) : most);
+        if (message.seek === goal) {
+          this.#goal = null;
+          this.#sought = true;
+        }
       } else if (this.#owed > 0) {
         message.advance = this.#owed;
         this.#owed = 0;
       } else return this.#rested();
     }
+    this.#acts = message.acts;
     this.#busy = true;
     this.#post(message);
+  }
+  /**
+   * On the way to the time that it stays at: whether to get there before taking the next settings. While a slider moves it does, so that
+   * something shows, but not for the thorough run after a quick look, and not once the slider has come to rest.
+   */
+  #keepsOn() {
+    return performance.now() - this.#turned < 120 && (!this.demo.clock.quick || Boolean(this.#rough));
+  }
+  /** Settings that take long are first tried out with the ones in `clock.quick`, which give nearly the same at once. */
+  #hurry(message) {
+    const { quick } = this.demo.clock;
+    if (!quick || message.thorough) return void delete message.thorough;
+    const own = Object.fromEntries(Object.keys(quick).map((name) => [name, this.params[name]]));
+    if (Object.keys(quick).every((name) => own[name] === quick[name])) return;
+    this.#rough = own;
+    message.set = { ...message.set, ...quick };
   }
   #preview() {
     const { still } = this.demo;
     return typeof still === "function" ? still(this.params) : still;
   }
-  #receive({ frame, params, t, end, pace, fresh, failed }) {
+  #receive({ frame, params, t, end, pace, real, sample, fresh, took, failed }) {
     if (this.#gone.signal.aborted) return;
     this.#busy = false;
     if (failed) throw new Error(failed);
-    Object.assign(this, { shown: { frame, params, t }, t, end, pace });
-    if (fresh) {
+    this.#at = t;
+    this.#real = real;
+    this.took = took;
+    if (this.#acts) this.worked = !(t === 0 && this.#acts.every(([name]) => name === this.demo.again?.act));
+    else if (fresh) this.worked = false;
+    if (this.#probe !== null) {
+      const goal = Math.min(this.#probe / real, end);
+      const there = this.#sought || Math.abs(t - goal) <= 1e-9 * Math.max(goal, 1);
+      this.#goal = there ? null : goal;
+      if (!there && this.shown) { // the picture stays as it is until the new one is there
+        this.end = end;
+        this.#tell("way");
+        return this.#ask();
+      }
+      if (there && this.#rough) {
+        if (!this.#due.set) Object.assign(this.#due, { set: this.#rough, thorough: true });
+        this.#rough = null;
+      }
+    }
+    Object.assign(this, { shown: { frame, params, t, sample }, t, end, pace });
+    if (fresh && this.#probe === null) {
       this.#owed = this.#rest = 0;
       if (!this.playing) this.#goal ??= this.#pinned ?? this.#preview();
     }
@@ -21297,7 +22058,7 @@ class View {
           this.#rest = 0;
           this.#due.reset = true;
         }
-      } else this.#owed = Math.min(this.#owed + seconds * this.pace, this.demo.clock.most ?? Infinity);
+      } else this.#owed = Math.min(this.#owed + seconds * this.pace * this.speed, this.demo.clock.most ?? Infinity);
       this.#ask();
     }
     for (const it of this.#shown) it.tick(seconds);
@@ -21399,35 +22160,6 @@ function playButton(view, parent, signal) {
   view.on("play", show);
   show();
   return b;
-}
-
-/** The run at the other end: in a worker for a demo that says it is heavy, where workers can be had, and otherwise right here. */
-function connect(demo, receive, allowed) {
-  const here = engine(() => demo, receive);
-  const post = (message) => here(message);
-  post.close = () => {};
-  if (!demo.heavy) return post;
-  let closed = false;
-  const later = Object.assign((message) => setTimeout(() => closed || here(message)), { close: () => (closed = true) });
-  const thread = allowed && worker(demo);
-  if (!thread) return later;
-  let first = null; // the message that starts the run, until something answers
-  let to = (message) => thread.postMessage(message);
-  thread.onmessage = (e) => {
-    first = null;
-    receive(e.data);
-  };
-  thread.onerror = (e) => {
-    e.preventDefault?.();
-    if (!first) return receive({ failed: e.message });
-    to = later; // workers do not start here, on a page opened from a folder for one
-    later(first);
-    first = null;
-  };
-  return Object.assign((message) => {
-    if (message.open) first = message;
-    to(message);
-  }, { close: () => (thread.terminate(), later.close()) });
 }
 return { mount, View, playButton };
 })();
@@ -21534,13 +22266,11 @@ function register(texcast = globalThis.TeXCast) {
 return { component, register };
 })();
 
-// demos/kit/panel.js
-const m_demos_kit_panel_js = (() => {
-// What a page can put beside a demo's picture: what it means, what to change and what comes out, made from the demo's own words and
-// settings. Plain elements with class names and no styles; the gallery's style.css is one way to dress them.
+// demos/kit/controls.js
+const m_demos_kit_controls_js = (() => {
+// A demo's settings as a form, and the small things that it shares with the rest of a panel.
 
-const { STORY } = m_demos_kit_define_js;
-const { playButton } = m_demos_kit_mount_js;
+const { holds } = m_demos_kit_define_js;
 
 const make = (tag, name, parent, text) => {
   const e = document.createElement(tag);
@@ -21551,21 +22281,6 @@ const make = (tag, name, parent, text) => {
 };
 /** Sets a text only where it changed, so that a selection in it survives. */
 const put = (e, text) => e.textContent !== text && (e.textContent = text);
-const follow = (view, show) => {
-  view.on("frame", show);
-  if (view.shown) show();
-};
-
-/** The title and a few sentences, one of which follows what is going on. */
-function words(view, parent, { heading = "h2" } = {}) {
-  const box = make("div", "words", parent);
-  make(heading, "", box, view.demo.title);
-  for (const text of view.demo.words) {
-    const p = make("p", "", box, text === STORY ? "" : text);
-    if (text === STORY) follow(view, () => put(p, view.caption));
-  }
-  return box;
-}
 
 const tidy = (v) => String(+v.toPrecision(5));
 /** A field for a number, with its unit after it. */
@@ -21577,16 +22292,20 @@ function box(parent, p) {
   return field;
 }
 let forms = 0;
-/** A form with a control for each setting. It follows the settings when something else changes them. */
-function controls(view, parent) {
+/**
+ * A form with a control for each setting. It follows the settings when something else changes them. The advanced ones are left out, or
+ * with `advanced: true` they are the only ones. In place of a view it takes anything with `demo.params`, `params`, `set` and `on`.
+ */
+function controls(view, parent, { advanced = false } = {}) {
   const { demo } = view;
   const form = make("form", "controls", parent);
   const id = `qmkit${++forms}`;
   form.addEventListener("submit", (e) => e.preventDefault());
-  const rows = Object.entries(demo.params).map(([name, p]) => {
+  const rows = Object.entries(demo.params).filter(([, p]) => Boolean(p.advanced) === advanced).map(([name, p]) => {
     const label = () => (typeof p.label === "function" ? p.label(view.params) : p.label);
     const off = () => Boolean(p.off?.(view.params));
     const gone = () => Boolean(p.when && !p.when(view.params));
+    const note = (parent) => p.note && make("small", "", parent, p.note);
     if (p.kind === "choice") {
       const set = make("fieldset", "choice", form);
       const legend = make("legend", "", set, label());
@@ -21598,6 +22317,7 @@ function controls(view, parent) {
         input.addEventListener("input", () => change({ [name]: value }));
         return [input, value];
       });
+      note(set);
       return () => {
         put(legend, label());
         set.disabled = off();
@@ -21613,6 +22333,7 @@ function controls(view, parent) {
     const scale = p.log ? { min: 0, max: 1000, step: 1 } : p;
     Object.assign(input, { type: "range", min: scale.min, max: scale.max, step: scale.step });
     input.dataset.param = name;
+    note(row);
     // On a slider that goes by ratios, three digits are as fine as a hand is.
     const from = (s) => (p.log ? Math.min(Math.max(+(p.min * (p.max / p.min) ** (s / 1000)).toPrecision(3), p.min), p.max) : s);
     const to = (v) => (p.log ? Math.round((1000 * Math.log(v / p.min)) / Math.log(p.max / p.min)) : v);
@@ -21629,6 +22350,7 @@ function controls(view, parent) {
     return () => {
       const v = view.params[name];
       put(words, label());
+      if (scale === p && Number(input.max) !== p.max) input.max = p.max;
       if (output) output.value = p.text(v, view.params);
       else if (document.activeElement !== field) field.value = tidy(v);
       if (+input.value !== to(v)) input.value = to(v);
@@ -21643,7 +22365,7 @@ function controls(view, parent) {
     view.set(params);
     show();
   };
-  const presets = Object.entries(demo.presets);
+  const presets = advanced ? [] : Object.entries(demo.presets ?? {});
   if (presets.length) {
     const row = make("div", "buttons inline", form);
     for (const [text, params] of presets) {
@@ -21652,9 +22374,397 @@ function controls(view, parent) {
       b.addEventListener("click", () => change(params));
     }
   }
+  if (!advanced && demo.clock && holds(demo)) rows.push(staying(view, form));
   show();
   view.on("frame", show);
   return form;
+}
+
+/** Whether the picture stays at one time whatever is set, and at which. */
+function staying(view, form) {
+  const { clock } = view.demo;
+  const row = make("div", "stay", form);
+  const label = make("label", "", row);
+  const on = Object.assign(make("input", "", label), { type: "checkbox" });
+  make("span", "", label, "Stay at t =");
+  const field = box(row, { min: 0, unit: clock.real?.unit ?? clock.unit });
+  field.setAttribute("aria-label", "The time to stay at");
+  const note = make("small", "", row);
+  note.setAttribute("role", "status");
+  const now = () => view.probing ?? view.t * (clock.real ? view.real : 1);
+  on.addEventListener("input", () => (view.probe(on.checked ? undefined : null), show()));
+  field.addEventListener("change", () => {
+    if (field.value !== "" && Number(field.value) >= 0) view.probe(Number(field.value), { real: true });
+    show();
+  });
+  const show = () => {
+    const held = view.probing !== null;
+    if (on.checked !== held) on.checked = held;
+    if (document.activeElement !== field) field.value = tidy(now());
+    const short = held && now() > view.end * view.real * (1 + 1e-9);
+    put(note, !held ? "" : view.progress < 1 ? `Working it out: ${Math.floor(100 * view.progress)}%`
+      : short ? `With these settings the run ends at ${tidy(view.end * view.real)}, so this is its end.` : "Change any setting, and the picture still shows this moment.");
+  };
+  view.on("way", show);
+  view.on("play", show);
+  return show;
+}
+return { make, put, controls };
+})();
+
+// demos/kit/advanced.js
+const m_demos_kit_advanced_js = (() => {
+// The part of a panel for those who want more of a demo: the settings that it has set apart, its clock and its chances, the numbers as code
+// reads them, and its settings as text, to take elsewhere. It is made from what every demo has, so none has to do anything for it.
+
+const { controls, make, put } = m_demos_kit_controls_js;
+const { choice, defaults } = m_demos_kit_define_js;
+
+const DEGREE = Math.PI / 180;
+const tidy = (v) => (typeof v === "number" ? +v.toPrecision(6) : v);
+
+/** How fast something plays. */
+const SPEEDS = [0.1, 0.25, 0.5, 1, 2, 4, 10].map((v) => [v, `${{ 0.25: "¼", 0.5: "½" }[v] ?? v}×`]);
+/** Something else with settings than a demo, for `controls`. */
+const form = (params, get, set, on) => ({ demo: { params }, get params() { return get(); }, set, on });
+
+/** The settings of a view that are not as the demo starts with them. */
+const changed = ({ demo, params }) => Object.entries(defaults(demo)).flatMap(([name, usual]) => (params[name] === usual ? [] : [[name, params[name]]]));
+/** Where a picture that can be turned is seen from, in degrees, if not from where it starts. */
+function seen({ main: { table }, shown }) {
+  if (!table || table.yaw === null || !shown) return [];
+  const home = table.start ?? {};
+  return [["yaw", table.yaw], ["pitch", table.pitch]].filter(([k, v]) => Math.abs(v - (home[k] ?? v)) > 1e-3).map(([k, v]) => [k, v]).concat(table.goal ? [["above", 1]] : []);
+}
+/** The call of mount() that shows what `view` shows: its settings, the time if it stands still, and its seed. */
+function asPage(view) {
+  const params = changed(view).map(([k, v]) => `${k}: ${JSON.stringify(v)}`);
+  const more = [
+    ...(params.length ? [`params: { ${params.join(", ")} }`] : []),
+    ...(view.playing ? [] : [`time: ${tidy(view.t)}`]),
+    `seed: ${view.seed}`,
+    ...(view.theme.name === "dark" ? [] : [`theme: "${view.theme.name}"`]),
+    ...seen(view).map(([k, v]) => `${k}: ${+v.toFixed(3)}`),
+  ];
+  return `mount(element, "${view.demo.name}", { ${more.join(", ")} });`;
+}
+/** The same as a component of a TeXCast slide. */
+function asSlide(view) {
+  const params = [
+    ...changed(view), ...(view.playing ? [] : [["time", tidy(view.t)]]), ["seed", view.seed],
+    ...seen(view).map(([k, v]) => [k, k === "above" ? v : Math.round(v / DEGREE)]),
+  ];
+  return `\\Component[in=figure,align=center,script=qmkit-demos.js,width=88,height=56,\n  params={${params.map((it) => it.join("=")).join(",")}}]{qmkit-${view.demo.name}}`;
+}
+/** Settings as one writes them on a slide, `energy=3, shape=double`, by name. */
+function parse(text) {
+  const out = {};
+  for (const part of text.split(/[,;\n]/).map((s) => s.trim()).filter(Boolean)) {
+    const [, name, value] = /^([\w-]+)\s*[=:]\s*(.+)$/.exec(part) ?? [];
+    if (!name) throw new SyntaxError(`"${part}" is not a setting. They are written as name=value, with commas between them.`);
+    out[name] = value.replace(/^−/, "-").replace(/^"(.*)"$/, "$1");
+  }
+  return out;
+}
+
+const button = (parent, text, press) => {
+  const b = make("button", "", parent, text);
+  b.type = "button";
+  b.addEventListener("click", press);
+  return b;
+};
+/** A part of a panel that opens and closes, and is only made, and kept up to date, once it is open. */
+function part(parent, name, title, fill) {
+  const it = make("details", name, parent);
+  make("summary", "", it, title);
+  let show = null;
+  it.addEventListener("toggle", () => {
+    if (it.open && !show) show = fill(make("div", "inside", it)) ?? (() => {});
+    if (it.open) show();
+  });
+  return Object.assign(it, { follow: () => it.open && show?.() });
+}
+
+function advanced(view, parent) {
+  const { demo } = view;
+  const own = Object.entries(demo.params).filter(([, p]) => p.advanced);
+  const it = part(parent, "advanced", "Advanced", (box) => {
+    if (own.length) {
+      const mine = make("div", "", box);
+      make("h3", "", mine, "This demo's own");
+      controls(view, mine, { advanced: true });
+      button(mine, "Back to the usual values", () => view.set(Object.fromEntries(own.map(([name, p]) => [name, p.value]))));
+    }
+
+    const time = make("div", "", box);
+    make("h3", "", time, "Time and chance");
+    const speeds = { speed: choice("Speed", SPEEDS, 1) };
+    controls(form(speeds, () => ({ speed: view.speed }), ({ speed }) => (view.speed = speed), (type, f) => view.on(type, f)), time);
+    const steps = make("div", "buttons inline", time);
+    button(steps, "One step back", () => view.step(-1));
+    button(steps, "One step on", () => view.step(1));
+    const seeds = make("label", "field", time);
+    make("span", "", seeds, "Seed of this run");
+    const seed = Object.assign(make("input", "", seeds), { type: "number", min: 0, max: 2 ** 32 - 1, step: 1, inputMode: "numeric" });
+    seed.addEventListener("change", () => {
+      const v = Math.floor(Number(seed.value));
+      if (seed.value !== "" && v >= 0 && v < 2 ** 32) view.reset({ seed: v });
+      else if (view.seed !== null) seed.value = String(view.seed);
+    });
+    make("small", "", time, "The same seed and settings give the same run again, chance included.");
+    button(make("div", "buttons inline", time), "Another sample", () => view.reset({ seed: null }));
+
+    const read = make("div", "", box);
+    make("h3", "", read, "Readings");
+    const table = make("table", "readings", read);
+    const cells = new Map();
+    const work = make("small", "", read);
+
+    const text = make("div", "wide", box);
+    make("h3", "", text, "Settings as text");
+    const field = Object.assign(make("textarea", "", text), { rows: 2, spellcheck: false });
+    field.setAttribute("aria-label", "Every setting, as name=value with commas between them");
+    const said = make("small", "", text, "Any value within its range, also between a slider's steps.");
+    said.setAttribute("role", "status");
+    const all = () => Object.entries(view.params).map(([k, v]) => `${k}=${tidy(v)}`).join(", ");
+    let wrong = false; // a text with a mistake in it stays, to be put right
+    field.addEventListener("change", () => {
+      try {
+        view.set(parse(field.value));
+        wrong = false;
+        put(said, "Set.");
+        field.value = all();
+      } catch (e) {
+        wrong = true;
+        put(said, e.message);
+      }
+    });
+    const copies = make("div", "buttons inline", text);
+    const code = make("pre", "", text);
+    code.hidden = true;
+    const copy = (what) => async () => {
+      const line = what(view);
+      put(code, line);
+      code.hidden = false;
+      try {
+        await navigator.clipboard.writeText(line);
+        put(said, "Copied.");
+      } catch {
+        put(said, "Copy it from here.");
+      }
+    };
+    button(copies, "Copy for a web page", copy(asPage));
+    button(copies, "Copy for a TeXCast slide", copy(asSlide));
+
+    let [paces, before] = [[], null];
+    return () => {
+      if (document.activeElement !== seed) seed.value = String(view.seed ?? "");
+      if (document.activeElement !== field && !wrong) field.value = all();
+      for (const [name, value] of [["t", view.t], ...Object.entries(view.readings)]) {
+        if (!cells.has(name)) {
+          const row = make("tr", "", table);
+          make("th", "", row, name);
+          cells.set(name, make("td", "", row));
+        }
+        const list = Array.isArray(value) || ArrayBuffer.isView(value);
+        put(cells.get(name), value === null || value === undefined ? "–" : list ? `[${Array.from(value).slice(0, 4).map((v) => JSON.stringify(tidy(v))).join(", ")}${value.length > 4 ? ", …" : ""}]` : String(tidy(value)));
+      }
+      const now = performance.now();
+      if (before !== null && now - before < 1000) paces = [...paces.slice(-29), now - before];
+      before = now;
+      const mean = paces.reduce((s, v) => s + v, 0) / paces.length;
+      put(work, `Worked out in ${view.took < 10 ? view.took.toFixed(1) : Math.round(view.took)} ms${view.playing && paces.length > 5 ? `, ${Math.round(1000 / mean)} frames a second` : ""}. In code these are view.readings.`);
+    };
+  });
+  view.on("frame", it.follow);
+  // Settings from another visit that nobody would find otherwise.
+  if (own.some(([name, p]) => view.params[name] !== p.value)) it.open = true;
+  return it;
+}
+return { SPEEDS, form, asPage, asSlide, parse, part, advanced };
+})();
+
+// demos/kit/saving.js
+const m_demos_kit_saving_js = (() => {
+// The part of a panel that saves: a picture, a film, its frames or its numbers, all made in this page by film.js.
+
+const { SPEEDS, form, part } = m_demos_kit_advanced_js;
+const { controls, make, put } = m_demos_kit_controls_js;
+const { choice, range } = m_demos_kit_define_js;
+
+const SIZES = [["here", "As it shows"], ["1280x720", "1280 × 720"], ["1920x1080", "1920 × 1080"], ["3840x2160", "3840 × 2160"], ["1080x1080", "Square"], ["1080x1920", "Upright"]];
+const WORDS = { film: "Make the film", frames: "Save the frames", picture: "Save the picture", numbers: "Save the numbers" };
+const moving = (p) => p.what !== "picture";
+const drawn = (p) => p.what !== "numbers";
+const minutes = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+const megabytes = (blob) => (blob.size < 1e6 ? `${Math.max(1, Math.round(blob.size / 1e3))} KB` : `${(blob.size / 1e6).toFixed(1)} MB`);
+
+function saving(view, parent) {
+  const { demo } = view;
+  const it = part(parent, "saving", "Save a picture or a film", (box) => {
+    const given = { what: "film", size: "1920x1080", theme: view.theme.name, fps: 30, speed: 1, from: 0, seconds: null };
+    /** From `from` to the end of the run, or ten seconds of one that has none. */
+    const whole = () => {
+      const left = (view.end - given.from) / (view.pace * given.speed);
+      return left > 0 && left < Infinity ? Math.min(Math.max(+left.toFixed(1), 0.5), 60) : 10;
+    };
+    const settings = {
+      what: choice("What to save", [["film", "Film"], ["frames", "Frames"], ["picture", "Picture"], ["numbers", "Numbers"]], "film"),
+      size: choice("Size", SIZES, "1920x1080", { when: drawn }),
+      theme: choice("Background", [["dark", "Black"], ["light", "White"]], "dark", { when: drawn }),
+      from: range("Starts at", [0, 1, 1e-3], 0, { exact: true, unit: demo.clock.unit, when: moving }),
+      seconds: range("Lasts", [0.5, 60, 0.5], 10, { exact: true, unit: "s", when: moving }),
+      speed: choice("Speed", SPEEDS, 1, { when: moving }),
+      fps: choice("Frames a second", [[24, "24"], [30, "30"], [60, "60"]], 30, { when: moving }),
+    };
+    const left = make("div", "", box);
+    const values = () => ({ ...given, seconds: given.seconds ?? whole() });
+    const change = (more) => {
+      Object.assign(given, more);
+      show();
+    };
+    controls(form(settings, values, change, (type, f) => view.on(type, f)), left);
+
+    const right = make("div", "", box);
+    const about = make("p", "", right);
+    const row = make("div", "buttons inline", right);
+    const add = (text, press) => {
+      const b = make("button", "", row, text);
+      b.type = "button";
+      b.addEventListener("click", press);
+      return b;
+    };
+    const go = add(WORDS.film, () => work((signal) => save(signal)));
+    const vector = add("Save it as SVG", () => {
+      const { width, height } = size();
+      const k = 540 / Math.min(width, height); // the same points that a film is laid out in
+      done({ blob: new Blob([view.still({ theme: given.theme, width: width * k, height: height * k })], { type: "image/svg+xml" }), name: `qmkit-${demo.name}.svg` });
+    });
+    const live = add("Record what I do", () => (tape ? finish() : record()));
+    const stop = add("Cancel", () => cancel?.abort());
+    const bar = Object.assign(make("progress", "", right), { max: 1 });
+    const said = make("p", "", right);
+    said.setAttribute("role", "status");
+    const link = make("a", "", right);
+    link.hidden = true;
+    let [cancel, tape] = [null, null];
+
+    const size = () => {
+      const { canvas } = view.main;
+      const [width, height] = given.size === "here" ? [canvas.width, canvas.height] : given.size.split("x").map(Number);
+      return { width, height, ...(given.size === "here" && { points: canvas.clientWidth }) };
+    };
+    const save = async (signal) => {
+      const look = { theme: given.theme, ...size() };
+      if (given.what === "picture") {
+        const { width, height } = look;
+        return { blob: await view.picture(look), name: `qmkit-${demo.name}-${width}x${height}.png` };
+      }
+      const { from, speed, fps, seconds } = values();
+      return view.film({ ...look, as: given.what, from, speed, fps, seconds, signal, progress: (v) => (bar.value = v) });
+    };
+    const done = ({ blob, name, codec = "" }) => {
+      if (link.href) URL.revokeObjectURL(link.href);
+      link.href = URL.createObjectURL(blob);
+      link.download = name;
+      put(link, `${name}, ${megabytes(blob)}`);
+      link.hidden = false;
+      link.click();
+      put(said, codec.startsWith("vp09") || name.endsWith("webm")
+        ? "Saved. This browser makes no H.264, so this film plays in browsers and in VLC, but perhaps not in QuickTime or PowerPoint."
+        : "Saved. If nothing arrived, use this link:");
+    };
+    /** One thing at a time, and the way out of it. */
+    const work = async (what) => {
+      cancel = new AbortController();
+      link.hidden = true;
+      bar.value = 0;
+      put(said, given.what === "picture" ? "" : "Working it out, frame by frame. The page may move slowly meanwhile.");
+      show();
+      try {
+        done(await what(cancel.signal));
+      } catch (e) {
+        put(said, cancel.signal.aborted ? "Cancelled." : `It did not work: ${e.message}`);
+      }
+      cancel = null;
+      show();
+    };
+    const record = async () => {
+      link.hidden = true;
+      try {
+        const now = (tape = await view.record());
+        const clock = setInterval(() => put(said, `Recording, ${minutes(now.seconds)}. Play with the picture, and stop when you have it.`), 250);
+        now.stopped.then(() => (clearInterval(clock), tape === now && finish()));
+        if (!demo.pictures.stage.hand && !view.playing) view.play();
+      } catch (e) {
+        put(said, `It did not work: ${e.message}`);
+      }
+      show();
+    };
+    const finish = async () => {
+      const it = tape;
+      tape = null;
+      show();
+      try {
+        done(await it.stop());
+      } catch (e) {
+        put(said, `It did not work: ${e.message}`);
+      }
+    };
+
+    const show = () => {
+      settings.from.max = Number.isFinite(view.end) ? view.end : Math.max(+(60 * view.pace).toPrecision(2), 1);
+      const { what, seconds, fps } = values();
+      const count = Math.round(seconds * fps);
+      const { width, height } = size();
+      const free = !cancel && !tape;
+      put(go, WORDS[what]);
+      go.disabled = vector.disabled = !free;
+      go.hidden = Boolean(cancel);
+      vector.hidden = what !== "picture" || Boolean(cancel);
+      live.hidden = what !== "film" || Boolean(cancel);
+      put(live, tape ? "Stop and save" : "Record what I do");
+      stop.hidden = bar.hidden = !cancel || what === "picture";
+      put(about, {
+        film: `An MP4 film of ${count} frames, worked out one by one from these settings, so none is dropped.`,
+        frames: `A ZIP file with ${count} PNG pictures of ${width} × ${height}, a table of the numbers in each, and the settings.`,
+        picture: "What shows now, as PNG at this size, or as SVG, which stays sharp at any size where the picture is made of lines.",
+        numbers: `A CSV table of the readings at ${count} times, with nothing drawn.`,
+      }[what] + (view.worked && moving(given) ? " It leaves out what you did by hand: for that, record it live." : ""));
+    };
+    return show;
+  });
+  view.on("frame", it.follow);
+  return it;
+}
+return { saving };
+})();
+
+// demos/kit/panel.js
+const m_demos_kit_panel_js = (() => {
+// What a page can put beside a demo's picture: what it means, what to change and what comes out, made from the demo's own words and
+// settings. Plain elements with class names and no styles; the gallery's style.css is one way to dress them.
+
+const { STORY } = m_demos_kit_define_js;
+const { advanced } = m_demos_kit_advanced_js;
+const { controls, make, put } = m_demos_kit_controls_js;
+const { playButton } = m_demos_kit_mount_js;
+const { saving } = m_demos_kit_saving_js;
+
+const follow = (view, show) => {
+  view.on("frame", show);
+  if (view.shown) show();
+};
+
+/** The title and a few sentences, one of which follows what is going on. */
+function words(view, parent, { heading = "h2" } = {}) {
+  const box = make("div", "words", parent);
+  make(heading, "", box, view.demo.title);
+  for (const text of view.demo.words) {
+    const p = make("p", "", box, text === STORY ? "" : text);
+    if (text === STORY) follow(view, () => put(p, view.caption));
+  }
+  return box;
 }
 
 /** The result in large, a chart where there is one, the time where it can be chosen, and a list of figures. */
@@ -21728,15 +22838,23 @@ function numbers(view, parent) {
   return box;
 }
 
-/** All three side by side. `heading` is the element of the title, "h2" unless told otherwise. */
-function panel(view, parent, options) {
+/**
+ * All three side by side, and under them two parts that start out closed: more to set and to read, and pictures and films to save. `heading`
+ * is the element of the title, "h2" unless told otherwise, and `more: false` leaves the two out.
+ */
+function panel(view, parent, { more = true, ...options } = {}) {
   const box = make("div", "panel", parent);
   words(view, box, options);
   controls(view, box);
   numbers(view, box);
+  if (more) {
+    const under = make("div", "more", box);
+    advanced(view, under);
+    saving(view, under);
+  }
   return box;
 }
-return { words, controls, numbers, panel };
+return { words, numbers, panel };
 })();
 
 // demos/index.js
@@ -21746,6 +22864,7 @@ const m_demos_index_js = (() => {
 const qm = m_js_qmkit_js;
 const { demos, find } = m_demos_all_js;
 const draw = m_demos_kit_draw_js;
+const { film: filmOf } = m_demos_kit_film_js;
 const { mount: mountDemo } = m_demos_kit_mount_js;
 const { Run } = m_demos_kit_run_js;
 const { still: stillOf } = m_demos_kit_still_js;
@@ -21759,8 +22878,10 @@ const pick = (it) => {
 };
 const mount = (element, demo, options) => mountDemo(element, pick(demo), options);
 const still = (demo, options) => stillOf(pick(demo), options);
+/** A film, its frames or its numbers, with no view on the page: see kit/film.js. */
+const film = (demo, options) => filmOf(pick(demo), options);
 const run = (demo, params, options) => new Run(pick(demo), params, options);
-return { STORY: m_demos_kit_define_js.STORY, choice: m_demos_kit_define_js.choice, define: m_demos_kit_define_js.define, range: m_demos_kit_define_js.range, canvas: m_demos_kit_pictures_js.canvas, cloud: m_demos_kit_pictures_js.cloud, surface: m_demos_kit_pictures_js.surface, controls: m_demos_kit_panel_js.controls, numbers: m_demos_kit_panel_js.numbers, panel: m_demos_kit_panel_js.panel, words: m_demos_kit_panel_js.words, component, demos, draw, qm, register, mount, still, run };
+return { STORY: m_demos_kit_define_js.STORY, choice: m_demos_kit_define_js.choice, define: m_demos_kit_define_js.define, onGrid: m_demos_kit_define_js.onGrid, range: m_demos_kit_define_js.range, canvas: m_demos_kit_pictures_js.canvas, cloud: m_demos_kit_pictures_js.cloud, surface: m_demos_kit_pictures_js.surface, advanced: m_demos_kit_advanced_js.advanced, controls: m_demos_kit_controls_js.controls, saving: m_demos_kit_saving_js.saving, numbers: m_demos_kit_panel_js.numbers, panel: m_demos_kit_panel_js.panel, words: m_demos_kit_panel_js.words, component, demos, draw, qm, register, mount, still, film, run };
 })();
 
 // demos/bundle.js

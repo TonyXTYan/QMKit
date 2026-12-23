@@ -113,10 +113,42 @@ button[aria-pressed="true"], .qmkit-buttons button[aria-pressed="true"], .qmkit-
 .slide .exact span { min-width: 2.4em; }
 .off { opacity: 0.35; }
 @media (pointer: coarse) {
-  .slide input, .slide .exact input { height: 44px; }
-  .slide .exact input { font-size: 16px; } /* any smaller and an iPhone zooms in on it */
+  .slide input, .exact input, .field input, .stay label { height: 44px; }
+  .exact input, .stay .exact input, .field input, textarea { font-size: 16px; } /* any smaller and an iPhone zooms in on it */
   .choice span { min-height: 44px; }
 }
+
+/* Staying at one time, under the settings. */
+.stay { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; font-size: 15px; color: var(--soft); }
+.stay label { display: flex; align-items: center; gap: 8px; min-height: 40px; cursor: pointer; }
+.stay input[type="checkbox"] { width: 20px; height: 20px; margin: 0; accent-color: var(--ink); }
+.exact { display: flex; align-items: center; gap: 6px; }
+.stay .exact input, .field input { width: 5.6em; height: 32px; padding: 0 8px; font: inherit; font-variant-numeric: tabular-nums; text-align: right; color: var(--ink); background: #0d0c11; border: 1px solid #5d5a6b; border-radius: 6px; -webkit-appearance: none; appearance: textfield; }
+.stay .exact input::-webkit-inner-spin-button, .field input::-webkit-inner-spin-button { display: none; }
+small { display: block; font-size: 14px; line-height: 1.45; color: var(--soft); }
+small:empty { display: none; }
+.stay small, .slide small, .choice small { grid-column: 1 / -1; flex-basis: 100%; }
+
+/* --- more to set and to read, and pictures and films to save: two parts that start out closed --- */
+.more { grid-column: 1 / -1; border-top: 1px solid var(--line); }
+details { border-bottom: 1px solid var(--line); }
+summary { padding: 14px 0; cursor: pointer; }
+summary:hover { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 0.25em; }
+.inside { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 24px clamp(28px, 4vw, 64px); padding: 4px 0 28px; align-items: start; }
+.inside h3 { margin: 0 0 12px; }
+.inside > div > p:first-child { margin-top: 0; }
+.inside .controls + button { margin-top: 12px; }
+.wide { grid-column: 1 / -1; }
+.field { display: flex; justify-content: space-between; align-items: center; margin-top: 14px; font-size: 15px; color: var(--soft); }
+.field input { width: 8em; }
+textarea, .inside pre { width: 100%; margin: 0; padding: 10px 12px; font: 14px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--ink); background: #0d0c11; border: 1px solid #5d5a6b; border-radius: 6px; resize: vertical; }
+.inside pre { margin-top: 10px; border-color: var(--line); white-space: pre-wrap; overflow-wrap: anywhere; }
+.readings { width: 100%; border-collapse: collapse; font-size: 15px; }
+.readings th { padding: 6px 12px 6px 0; font-weight: 400; text-align: left; color: var(--soft); border-top: 1px solid var(--line); }
+.readings td { padding: 6px 0; text-align: right; font-variant-numeric: tabular-nums; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+progress { width: 100%; height: 6px; margin-top: 14px; accent-color: var(--ink); }
+.saving a { font-size: 15px; }
+.inside [hidden] { display: none; }
 
 .figure { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; }
 .figure b { font-size: 2.9rem; font-variant-numeric: tabular-nums lining-nums; }

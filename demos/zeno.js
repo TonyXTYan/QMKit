@@ -20,6 +20,7 @@ export class Watched {
   t = 0; // in rounds
   constructor(params, { random = Math.random } = {}) {
     this.random = random;
+    this.atoms = Math.round(params.atoms ?? ATOMS);
     this.results = {}; // looks in a round → how many atoms were followed, and how many never left
     this.params = params;
     this.#round();
@@ -28,13 +29,13 @@ export class Watched {
     this.stay = staying(this.params);
     this.once = this.stay(1 / this.params.looks);
     this.done = 0;
-    this.here = new Uint8Array(ATOMS).fill(1); // found in place at the last look
-    this.never = new Uint8Array(ATOMS).fill(1); // found in place at every look
+    this.here = new Uint8Array(this.atoms).fill(1); // found in place at the last look
+    this.never = new Uint8Array(this.atoms).fill(1); // found in place at every look
     this.marks = [[0, 1, 1]];
   }
   /** Another number of looks starts a new round, and keeps what earlier rounds found. */
   set(params, changed) {
-    if (!changed.every((k) => k === "looks" || (params.kind === "driven" && k !== "kind"))) return false;
+    if (changed.includes("atoms") || !changed.every((k) => k === "looks" || (params.kind === "driven" && k !== "kind"))) return false;
     this.params = params;
     this.t = Math.ceil(this.t - 1e-9);
     this.#round();
@@ -51,7 +52,7 @@ export class Watched {
       this.t = next;
       if (this.done < looks) continue;
       const it = (this.results[looks] ??= { atoms: 0, never: 0, here: 0 });
-      it.atoms += ATOMS;
+      it.atoms += this.atoms;
       it.never += this.never.reduce((s, v) => s + v, 0);
       it.here += this.here.reduce((s, v) => s + v, 0);
       this.last = { here: this.here, never: this.never, marks: this.marks };
@@ -62,13 +63,13 @@ export class Watched {
   #look() {
     const { kind, looks } = this.params;
     this.done++;
-    for (let i = 0; i < ATOMS; i++) {
+    for (let i = 0; i < this.atoms; i++) {
       // A driven atom found in the other state may be driven back. A decayed one has lost its energy for good.
       const chance = this.here[i] ? this.once : kind === "driven" ? 1 - this.once : 0;
       this.here[i] = this.random() < chance ? 1 : 0;
       this.never[i] &= this.here[i];
     }
-    const mean = (a) => a.reduce((s, v) => s + v, 0) / ATOMS;
+    const mean = (a) => a.reduce((s, v) => s + v, 0) / this.atoms;
     this.marks.push([this.done / looks, mean(this.never), mean(this.here)]);
   }
   frame() {
@@ -105,6 +106,7 @@ export default define({
     looks: range("Looks in each round", [1, MOST, 1], 8),
     width: range("Width of the band it decays into", [0.2, 20, 0.2], 2, { text: (v) => `${v.toFixed(1)} Γ`, off: (p) => !decays(p) }),
     detuning: range("How far off its centre", [0, 10, 0.2], 0, { text: (v) => `${v.toFixed(1)} Γ`, off: (p) => !decays(p) }),
+    atoms: choice("Atoms in each round", [100, 400, 1600, 6400].map((n) => [n, count(n)]), ATOMS, { advanced: true, note: "Four times as many halve the scatter of each round's result." }),
   },
   presets: {
     "Freeze it": { kind: "driven", looks: 100 },
@@ -166,12 +168,12 @@ function draw(c, { frame, w, h, theme, room }) {
   const top = 28;
   const side = stacked ? Math.min((bottom - top) * 0.5, w - 2 * gutter) : Math.min(bottom - top, (w - 2 * gutter) * 0.4);
   const box = { x: stacked ? (w - side) / 2 : gutter, y: stacked ? top : top + (bottom - top - side) / 2, size: side };
-  const across = Math.sqrt(ATOMS);
+  const across = Math.ceil(Math.sqrt(here.length));
   const cell = side / across;
   c.font = `13px ${SANS}`;
   c.fillStyle = theme.soft;
-  c.fillText(`${ATOMS} atoms`, box.x, box.y - 10);
-  for (let i = 0; i < ATOMS; i++) {
+  c.fillText(`${count(here.length)} atoms`, box.x, box.y - 10);
+  for (let i = 0; i < here.length; i++) {
     const [x, y] = [box.x + ((i % across) + 0.5) * cell, box.y + (Math.floor(i / across) + 0.5) * cell];
     if (never[i]) disc(c, x, y, cell * 0.34, theme.strong);
     else if (here[i]) disc(c, x, y, cell * 0.28, theme.rule);

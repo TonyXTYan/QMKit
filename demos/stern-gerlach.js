@@ -167,13 +167,14 @@ export class Beam {
   advance(by) {
     this.t += by;
     const { random, magnets } = this;
+    const { spot = SPOT } = this.params;
     while (this.n < Math.floor(this.t + 1e-6)) {
       this.n++;
       const way = this.#fly();
       if (way.length === magnets.length) {
         const u = way.at(-1);
         const [a, b] = along(magnets.at(-1).angle);
-        const [p, q] = [u + SPOT * normal(random), SPOT * normal(random)]; // along the last magnet, and across it
+        const [p, q] = [u + spot * normal(random), spot * normal(random)]; // along the last magnet, and across it
         this.landed++;
         if (this.spots) this.spots[Math.round((1 - u) * this.j)]++;
         if (u > (this.j === null ? 0 : 0.99)) this.upper++;
@@ -190,10 +191,11 @@ export class Beam {
     const share = landed ? upper / landed : null;
     const mean = (upper + 1) / (landed + 2);
     const { through } = smear ?? odds;
+    const { spot = SPOT } = this.params;
     const none = through < 1e-12; // a second magnet upside down lets nothing on to the third, and then there is nothing to expect of it
     const shape = Array.from({ length: BINS }, (_, i) => {
       const u = -EDGE + ((i + 0.5) * 2 * EDGE) / BINS;
-      const bump = (v) => Math.exp(-(((u - v) / SPOT) ** 2) / 2) / (SPOT * Math.sqrt(2 * Math.PI));
+      const bump = (v) => Math.exp(-(((u - v) / spot) ** 2) / 2) / (spot * Math.sqrt(2 * Math.PI));
       if (none) return 0;
       return j === null
         ? smear.density.reduce((s, v, k) => s + v * bump(-EDGE + ((k + 0.5) * 2 * EDGE) / BINS), 0)
@@ -317,6 +319,7 @@ export default define({
     middle: choice("After the second", [["keep", "Keep its upper beam"], ["rejoin", "Bring its beams together"], ["look", "Look, then together"]], "keep", { off: (p) => !three(p) }),
     third: range("Angle of the third", [-180, 180, STEP], 0, { text: degrees, off: (p) => !three(p) }),
     rate: choice("Atoms each second", [[4, "4"], [100, "100"], [4000, "4,000"]], 100),
+    spot: range("Width of a spot on the screen", [0.04, 0.5, 0.01], SPOT, { advanced: true, text: (v) => `${Math.round(100 * v)}% of the way out`, note: "Wide enough, and the separate beams look like one smear." }),
   },
   presets: { "1922": { atoms: "half", chain: 1, first: 0 }, "Scramble it": { atoms: "half", chain: 3, first: 0, second: 90, third: 0, middle: "keep" }, "Undo it": { atoms: "half", chain: 3, first: 0, second: 90, third: 0, middle: "rejoin" } },
   clock: { unit: "atoms", step: 1, pace: (p) => p.rate },

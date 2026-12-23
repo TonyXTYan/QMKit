@@ -15,7 +15,7 @@ const DRAWN = 1.6; // pairs drawn each second at most
 
 const degrees = (v) => (v * Math.PI) / 180;
 export const delayOf = (bin) => -REACH + (2 * REACH * bin) / (BINS - 1);
-const alike = (p) => (delay) => qm.hom.overlap(delay, { sigma: SIGMA, angle: degrees(p.angle), purity: p.purity / 100 });
+const alike = (p) => (delay) => qm.hom.overlap(delay, { sigma: p.sigma ?? SIGMA, angle: degrees(p.angle), purity: p.purity / 100 });
 
 /** Chances for one pair: a click on each side, both in the first output, both in the second. */
 export function chances(p, delay) {
@@ -92,6 +92,7 @@ export default define({
     angle: range("Angle between their polarisations", [0, 90, 1], 0, { text: (v) => `${Math.round(v)}°` }),
     purity: range("Purity of each packet", [20, 100, 1], 100, { text: (v) => `${Math.round(v)}%` }),
     reflectivity: range("Share the mirror reflects", [10, 90, 1], 50, { text: (v) => `${Math.round(v)}%` }),
+    sigma: range("Spread of the packets in frequency", [0.004, 0.03, 0.001], SIGMA, { advanced: true, text: (v) => `${v.toFixed(3)} rad/fs`, note: "Packets with a wider spread are shorter, so the dip is narrower." }),
   },
   clock: { unit: "pairs", step: 1, pace: (p) => p.rate },
   still: 60000,

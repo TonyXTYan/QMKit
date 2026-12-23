@@ -217,12 +217,13 @@ export class Game {
     const { ball, standing } = this;
     const ways = ball.outcomes();
     const speed = ball.speed;
-    const fell = new Map(ways.map((w) => [w, w.kind === "pin" ? topple({ standing, first: w.pin, at: w.at, heading: w.heading, speed }).down.length : 0]));
+    const { bounce } = this.params;
+    const fell = new Map(ways.map((w) => [w, w.kind === "pin" ? topple({ standing, first: w.pin, at: w.at, heading: w.heading, speed, bounce }).down.length : 0]));
     const hit = draw(ways, this.random);
     const odds = new Array(standing.length + 1).fill(0);
     for (const [w, n] of fell) odds[n] += w.p;
     const whole = odds.reduce((s, v) => s + v, 0);
-    const play = hit.kind === "pin" ? topple({ standing, first: hit.pin, at: hit.at, heading: hit.heading, speed }, { trace: true }) : null;
+    const play = hit.kind === "pin" ? topple({ standing, first: hit.pin, at: hit.at, heading: hit.heading, speed, bounce }, { trace: true }) : null;
     this.result = { hit, n: fell.get(hit), odds: odds.map((v) => v / whole), touched: ball.touched(), play };
     if (!this.warm) {
       if (this.split) {
@@ -465,6 +466,7 @@ const bowling = define({
     waist: range("Width of the wave at the pins", [0.4, 2.2, 0.1], 0.9, { text: (v) => v.toFixed(1) }),
     speed: range("Speed", [5, 8, 0.1], 6.5, { text: (v) => v.toFixed(1) }),
     spin: choice("Spin", [["none", "None"], ["left", "Hooks left"], ["right", "Hooks right"], ["both", "Both at once"]], "none"),
+    bounce: range("Bounce between the pins", [0, 1, 0.05], BODIES.bounce, { advanced: true, text: (v) => v.toFixed(2), note: "After the touch the pins are ordinary bodies. At 0 they stop dead against each other, and at 1 no speed is lost." }),
   },
   clock: { unit: "s", step: 0.25, most: 0.12, pace: () => 1 },
   still: 2,
