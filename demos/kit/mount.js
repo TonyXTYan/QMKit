@@ -530,7 +530,10 @@ export class View {
     if (!onward) this.#due = {};
     this.#took = Boolean(Object.keys(message).length);
     this.#sought = false;
-    if (message.set && this.#probe !== null) this.#hurry(message);
+    if (message.set && this.#probe !== null) {
+      message.anew = true; // a moment of the run that these settings give, and not of one that began with others
+      this.#hurry(message);
+    }
     if (!this.#took) {
       if (this.#goal !== null) {
         const { most = Infinity, whole = false } = this.demo.clock;

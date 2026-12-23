@@ -299,6 +299,10 @@ test("every demo stays at a time through a change of every setting, but games in
       await view.settled();
       const goal = Math.min(held / view.real, view.end);
       assert.ok(Math.abs(view.t - goal) <= 1e-9 * Math.max(goal, 1), `${demo.name}, ${name}: ${view.t} and not ${goal}`);
+      // It is what these settings give from the start on, also where a demo that plays would go on counting.
+      const other = run(demo, view.params, { seed: view.seed });
+      other.seek(goal);
+      assert.deepEqual(view.readings, other.readings, `${demo.name}, ${name}`);
     }
     view.destroy();
   }
