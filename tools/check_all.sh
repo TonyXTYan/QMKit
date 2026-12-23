@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Everything that must pass before a change is committed. There is no CI yet.
+# Everything that must pass before a change is committed. No workflow runs it yet.
 #     tools/check_all.sh            all checks, both tracks
 #     tools/check_all.sh --oracle   also regenerate oracle/oracle.csv and fail if it changed
 # Run from anywhere. Needs the pinned Rust toolchain (rust/rust-toolchain.toml, with the wasm32 target), Python 3.10 or later with
