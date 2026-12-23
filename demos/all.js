@@ -21,6 +21,7 @@ import interferometer from "./interferometer.js";
 import ionGate from "./ion-gate.js";
 import noughts from "./noughts.js";
 import pathIntegral from "./path-integral.js";
+import periodic from "./periodic.js";
 import referenceFrames from "./reference-frames.js";
 import sandbox from "./sandbox.js";
 import sculptor from "./sculptor.js";
@@ -39,7 +40,7 @@ export const demos = [
   bloch, zeno, bell, eraser, ghost, hongOuMandel, referenceFrames,
   grover, shor, ionGate,
   hanburyBrownTwiss, condensate, sternGerlach, squeezing, teleportation,
-  sandbox, bowling, golf, galton, sculptor, catchElectron, interferometer, noughts, starlight,
+  sandbox, bowling, golf, galton, sculptor, catchElectron, interferometer, noughts, starlight, periodic,
   bragg, superposedBragg,
 ];
 export const find = (name) => demos.find((demo) => demo.name === name);
