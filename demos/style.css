@@ -41,6 +41,10 @@ a:hover { text-decoration-color: var(--ink); }
 .kinds a { flex: none; padding: 11px 0; text-decoration: none; white-space: nowrap; }
 .kinds a:hover { text-decoration: underline; }
 .kinds a:focus-visible { outline-offset: -3px; border-radius: 6px; }
+/* Other pages of the site, at the right where there is room. */
+.kinds .link { color: var(--soft); }
+.kinds .link:hover { color: var(--ink); }
+.kinds a:not(.link) + .link { margin-left: auto; }
 .kinds span { color: var(--soft); margin-left: 3px; font-variant-numeric: tabular-nums; }
 section[id] { padding: 40px 0 32px; scroll-margin-top: 40px; }
 section[id] > h2, section[id] > p { max-width: 1500px; margin-inline: auto; padding: 0 var(--gutter); }

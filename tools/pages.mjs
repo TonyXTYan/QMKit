@@ -1,8 +1,9 @@
 // Writes the pages of the demos' site from demos/all.js: the grid at OUT/index.html and a page for each demo at OUT/<name>/index.html.
 // Nothing here names a demo, so a new one needs no change. tools/build_gallery.sh runs it after copying the scripts.
 //
-//     node tools/pages.mjs OUT             the pages
-//     node tools/pages.mjs OUT FORWARD     and in FORWARD a page that sends old links, #hydrogen for one, to the new places
+//     node tools/pages.mjs OUT                   the pages
+//     node tools/pages.mjs OUT FORWARD           and in FORWARD a page that sends old links, #hydrogen for one, to the new places
+//     node tools/pages.mjs OUT FORWARD FRONT     and the grid at FRONT/index.html instead, where OUT/index.html then leads as well
 
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
@@ -11,6 +12,9 @@ import { KINDS, STORY } from "../demos/kit/define.js";
 import { demos } from "../demos/all.js";
 import { css, phaseColour } from "../demos/kit/colour.js";
 import { still } from "../demos/kit/still.js";
+
+/** Other pages of the site that the front page links to: `[address from there, words]`. tests/js/gallery.test.mjs fails if one is missing. */
+export const LINKS = [];
 
 const thumbs = join(dirname(fileURLToPath(import.meta.url)), "../demos/thumbs");
 const safe = (text) => String(text).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -37,11 +41,11 @@ ${more}<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=STI
 </head>
 `;
 
-/** The page of one demo. Everything but its picture and panel is here already, so main.js only has to start it. */
-export const page = (demo) => `${head({ title: `${demo.title} · QMKit demos`, description: lineOf(demo), up: "../" })}<body data-demo="${demo.name}">
+/** The page of one demo. Everything but its picture and panel is here already, so main.js only has to start it. `home` is the way to the grid. */
+export const page = (demo, home = "../") => `${head({ title: `${demo.title} · QMKit demos`, description: lineOf(demo), up: "../" })}<body data-demo="${demo.name}">
 
 <nav class="tabs" aria-label="Demos">
-<a class="all" href="../">All demos</a>
+<a class="all" href="${home}">All demos</a>
 ${ordered.map((d) => `<a href="../${d.name}/"${d === demo ? ' aria-current="page"' : ""}>${safe(d.tab ?? d.title)}</a>`).join("\n")}
 </nav>
 
@@ -61,7 +65,7 @@ ${demo.notes.map(([title, text]) => `<div><h3>${safe(title)}</h3><p>${safe(text)
 </html>
 `;
 
-/** Sends an address with a demo's name after # on to that demo's page, under `to`. */
+/** For a script that sends an address with a demo's name after # on to that demo's page. */
 const follow = (to) => `const names = ${JSON.stringify(demos.map((d) => d.name))};
 const name = location.hash.slice(1);`.concat(to);
 
@@ -75,32 +79,34 @@ const wheel = () => {
   return `<svg class="wheel" viewBox="-36 -36 72 72" role="img" aria-label="Colour wheel: hue runs once round as the phase goes from 0 to 2π">${parts.join("")}</svg>`;
 };
 
-const card = (d) => `<li><a class="card" href="${d.name}/">${recorded(d)
-  ? `<picture><source media="(prefers-reduced-motion: reduce)" srcset="thumbs/${d.name}.still.webp"><img src="thumbs/${d.name}.webp" width="512" height="320" alt="" loading="lazy" decoding="async"></picture>`
-  : `<img src="thumbs/${d.name}.svg" width="512" height="320" alt="" loading="lazy" decoding="async">`}
+const card = (d, at) => `<li><a class="card" href="${at}${d.name}/">${recorded(d)
+  ? `<picture><source media="(prefers-reduced-motion: reduce)" srcset="${at}thumbs/${d.name}.still.webp"><img src="${at}thumbs/${d.name}.webp" width="512" height="320" alt="" loading="lazy" decoding="async"></picture>`
+  : `<img src="${at}thumbs/${d.name}.svg" width="512" height="320" alt="" loading="lazy" decoding="async">`}
 <h3>${safe(d.title)}</h3><p>${safe(lineOf(d))}</p></a></li>`;
 
-/** The grid, in parts by kind, with links to the parts. A kind without a demo is left out. It runs no demo: its pictures are recordings from tools/thumbs.mjs, or a still where there is none yet. */
-export const grid = (all = demos) => `${head({
-  title: "QMKit demos",
+/** The grid, in parts by kind, with links to the parts. A kind without a demo is left out. It runs no demo:
+ *  its pictures are recordings from tools/thumbs.mjs, or a still where there is none yet. `at` is the way to the demos, and `links` are LINKS. */
+export const grid = ({ at = "", links = [], all = demos } = {}) => `${head({
+  title: "QMKit: quantum mechanics, live in your browser",
+  up: at,
   description: `Quantum mechanics solved live in the browser with QMKit, in ${demos.length} demos: ${demos.map((d) => d.title).join(", ")}.`,
   more: `<script>
 // Demos used to be tabs of one page, with addresses such as #hydrogen.
 {
-  ${follow(`\nif (names.includes(name)) location.replace(\`\${name}/\`);`).replaceAll("\n", "\n  ")}
+  ${follow(`\nif (names.includes(name)) location.replace(\`${at}\${name}/\`);`).replaceAll("\n", "\n  ")}
 }
 </script>
 `,
 })}<body>
 
 <header class="top">
-<h1>QMKit demos</h1>
+<h1>QMKit</h1>
 <p>Quantum mechanics, solved in your browser while you watch. ${wheel()} Colour is the phase of ψ, and brightness is its size.</p>
 <button class="motion" type="button" hidden>Pause the pictures</button>
 </header>
 
-<nav class="kinds" aria-label="Kinds of demo">
-${parts(all).map(([kind, heading, , its]) => `<a href="#${kind}">${safe(heading)} <span>${its.length}</span></a>`).join("\n")}
+<nav class="kinds" aria-label="QMKit">
+${parts(all).map(([kind, heading, , its]) => `<a href="#${kind}">${safe(heading)} <span>${its.length}</span></a>`).join("\n")}${links.map(([to, words]) => `\n<a class="link" href="${to}">${safe(words)}</a>`).join("")}
 </nav>
 
 <main>
@@ -108,7 +114,7 @@ ${parts(all).map(([kind, heading, words, its]) => `<section id="${kind}">
 <h2>${safe(heading)}</h2>
 <p>${safe(words)}</p>
 <ul class="grid">
-${its.map(card).join("\n")}
+${its.map((d) => card(d, at)).join("\n")}
 </ul>
 </section>`).join("\n")}
 </main>
@@ -133,15 +139,15 @@ ${its.map(card).join("\n")}
 </html>
 `;
 
-/** What stays at the old address. `to` is the way from there to the grid. */
-export const forward = (to) => `<!DOCTYPE html>
+/** What stays at an old address of the grid. From there, `to` is the way to the grid and `at` to the demos. A part of the grid, #games, stays with it. */
+export const forward = (to, at = to) => `<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <title>QMKit demos have moved</title>
 <link rel="canonical" href="${to}">
 <script>
-${follow(`\nlocation.replace("${to}" + (names.includes(name) ? \`\${name}/\` : ""));`)}
+${follow(`\nlocation.replace(names.includes(name) ? \`${at}\${name}/\` : "${to}" + location.hash);`)}
 </script>
 <noscript><meta http-equiv="refresh" content="0;url=${to}"></noscript>
 </head>
@@ -149,25 +155,35 @@ ${follow(`\nlocation.replace("${to}" + (names.includes(name) ? \`\${name}/\` : "
 </html>
 `;
 
-export function write(out, old) {
-  const put = (file, text) => {
-    mkdirSync(dirname(join(out, file)), { recursive: true });
-    writeFileSync(join(out, file), text);
+/** The way from one folder to another, as an address. */
+const way = (from, to) => {
+  const path = relative(resolve(from), resolve(to)).split(sep).join("/");
+  return path && `${path}/`;
+};
+
+export function write(out, old, front) {
+  const put = (file, text, folder = out) => {
+    mkdirSync(dirname(join(folder, file)), { recursive: true });
+    writeFileSync(join(folder, file), text);
   };
-  put("index.html", grid());
+  const home = front ?? out;
+  if (front) {
+    put("index.html", grid({ at: way(front, out), links: LINKS }), front);
+    put("index.html", forward(way(out, front), ""));
+  } else {
+    put("index.html", grid());
+  }
   for (const demo of demos) {
-    put(`${demo.name}/index.html`, page(demo));
+    put(`${demo.name}/index.html`, page(demo, `../${way(out, home)}`));
     if (!recorded(demo)) {
       console.error(`${demo.name} has no moving thumbnail yet, so the grid shows a still: see tools/thumbs.mjs`);
       put(`thumbs/${demo.name}.svg`, still(demo, { theme: "dark", width: 480, height: 300 }));
     }
   }
-  if (!old) return;
-  mkdirSync(old, { recursive: true });
-  writeFileSync(join(old, "index.html"), forward(`${relative(resolve(old), resolve(out)).split(sep).join("/")}/`));
+  if (old) put("index.html", forward(way(old, home), way(old, out)), old);
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  if (!process.argv[2]) throw new Error("usage: node tools/pages.mjs OUT [FORWARD]");
-  write(process.argv[2], process.argv[3]);
+  if (!process.argv[2]) throw new Error("usage: node tools/pages.mjs OUT [FORWARD [FRONT]]");
+  write(...process.argv.slice(2, 5));
 }

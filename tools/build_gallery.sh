@@ -2,11 +2,12 @@
 # Builds the demos' site, a grid and a page for each demo, into a folder that any static host can serve. Needs Node 18 or later.
 #     tools/build_gallery.sh OUT             the site
 #     tools/build_gallery.sh OUT FORWARD     and in FORWARD a page that sends old links on to it
-# The two folders have to end up in the same places relative to each other as they are here. To look at it:
+#     tools/build_gallery.sh OUT FORWARD FRONT   the grid in FRONT instead: tools/build_site.sh does this
+# The folders have to end up in the same places relative to each other as they are here. To look at it:
 #     tools/build_gallery.sh /tmp/site/demo /tmp/site/demos && python3 -m http.server -d /tmp/site
 set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-out="${1:?usage: tools/build_gallery.sh OUT [FORWARD]}"
+out="${1:?usage: tools/build_gallery.sh OUT [FORWARD [FRONT]]}"
 mkdir -p "$out/kit" "$out/thumbs"
 for f in "$root"/demos/*.js "$root"/demos/kit/*.js "$root"/demos/style.css; do
   f="${f#"$root"/demos/}"
