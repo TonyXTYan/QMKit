@@ -18442,7 +18442,8 @@ function draw(c, state) {
   const split = stacked ? 0.66 * bottom : bottom;
   const radius = Math.min(stacked ? w * 0.36 : w * 0.24, (split - 30) * 0.42);
   const ball = new Globe(angle, [stacked ? w / 2 : gutter + 24 + Math.max(radius * 1.15, w * 0.25), 10 + (split - 10) / 2], radius);
-  paint(ball, c, { map, rows, columns, theme, keep, gain, key: `${params.way} ${params.show} ${s} ${n} ${t}` });
+  // Two measurements can stand at the same time with different records, which `found` tells apart.
+  paint(ball, c, { map, rows, columns, theme, keep, gain, key: `${params.way} ${params.show} ${s} ${n} ${t} ${frame.found}` });
   ball.circles(c, theme);
   ball.letters(c, theme, [["x", [1, 0, 0]], ["y", [0, 1, 0]], ["z", [0, 0, 1], 1.12]]);
   const across = [0, Math.cos(axis), Math.sin(axis)];

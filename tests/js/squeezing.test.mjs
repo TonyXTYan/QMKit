@@ -200,3 +200,23 @@ test("on its page: each way and each picture can be picked, and only the control
   assert.ok($("b").querySelectorAll("output").some((e) => e.value === "J_z to ±0.50"));
   view.destroy();
 });
+test("another measurement is another picture, also when it stands at the same time", async () => {
+  parse('<body><div id="a"></div></body>');
+  const view = mount($("a"), demo, { params: { way: "measure" }, play: false });
+  const shown = async () => {
+    settle([$("a")]);
+    await pass(3);
+  };
+  await shown();
+  const keys = [];
+  for (let i = 0; i < 2; i++) {
+    view.reset();
+    view.pause();
+    await view.seek(1.5);
+    await shown();
+    keys.push(view.main.keep.key);
+  }
+  assert.ok(keys[0]);
+  assert.notEqual(keys[0], keys[1]);
+  view.destroy();
+});
