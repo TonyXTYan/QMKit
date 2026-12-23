@@ -135,3 +135,25 @@ fn demo_physics_landmarks() {
     let cat = phase_space::Cat::new(C64::new(1.5, 0.0), 0.0, 0.1, 1.0, 1.0, 1.0).unwrap();
     assert!((cat.purity(0.0) - 1.0).abs() < 1e-12 && cat.purity(3.0) < 0.7);
 }
+
+#[test]
+fn high_states_do_not_vanish() {
+    // Where a Gaussian, a factorial or a power alone is 0 or infinite. The values are mpmath's, with 60 digits or more.
+    let near = |got: f64, want: f64| assert!((got / want - 1.0).abs() < 1e-11, "{got}, not {want}");
+    let ho = wells::Harmonic::new(1.0, 1.0, 1.0).unwrap();
+    near(ho.psi(1000, 40.0), 0.17225052073279227);
+    near(ho.psi(5000, -70.25), -0.001140600349468579);
+    let h = hydrogen::Hydrogen::new(1.0, 1.0, 1.0, 1.0).unwrap();
+    for (n, l, r, want) in [
+        (100, 99, 1e4, 2.3747727337966815e-6),
+        (400, 399, 1.6e5, 5.2483759432948115e-8),
+    ] {
+        near(h.radial(n, l, &[r]).unwrap()[0], want);
+    }
+    for (l, m, u, want) in [
+        (2500, 900, 0.93, -0.45980766206068064),
+        (3000, -1000, 0.94, -1.1119164334222027),
+    ] {
+        near(h.polar(l, m, &[u]).unwrap()[0], want);
+    }
+}

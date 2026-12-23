@@ -5,6 +5,7 @@ import math
 import numpy as np
 
 from ._check import positive, positive_int
+from ._recurrence import tame, whole
 
 _PI = math.pi
 
@@ -136,11 +137,10 @@ class Harmonic:
 
         def f(x):
             xi = x / self.x0
-            prev = np.zeros_like(xi)
-            cur = (math.pi * self.x0 * self.x0) ** -0.25 * np.exp(-0.5 * xi * xi)
+            prev, cur, power = np.zeros_like(xi), np.ones_like(xi), -0.5 * xi * xi
             for j in range(1, int(n) + 1):
-                prev, cur = cur, math.sqrt(2 / j) * xi * cur - math.sqrt((j - 1) / j) * prev
-            return cur
+                prev, cur, power = tame(cur, math.sqrt(2 / j) * xi * cur - math.sqrt((j - 1) / j) * prev, power)
+            return (math.pi * self.x0 * self.x0) ** -0.25 * whole(cur, power)
         return _vectorise(f, x)
 
     def mean_x(self, n):

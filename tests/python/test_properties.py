@@ -234,6 +234,20 @@ def test_harmonic_states(qm):
         ho.energy(-1)
 
 
+def test_high_harmonic_states_do_not_vanish(qm):
+    ho = qm.wells.harmonic(1.0)
+    # The Gaussian alone is 0 at these places. The values are mpmath's, by mp.hermite and by the recurrence, with 60 digits or more.
+    for n, x, want in [(1000, 40.0, 0.17225052073279226983), (1000, 39.0, -0.12534735198805574693), (2000, 60.5, -0.047914834383356318152),
+                       (5000, -70.25, -0.0011406003494685790334)]:
+        assert math.isclose(ho.psi(n, x), want, rel_tol=1e-11), (n, x)
+    wide = qm.wells.harmonic(2.0, m=0.5, hbar=1.3)
+    d = qm.Grid.dirichlet(20000, -55 * wide.x0, 55 * wide.x0)
+    a, b = wide.psi(1000, d.x), wide.psi(998, d.x)
+    assert abs(d.integrate(a * a) - 1) < 1e-10 and abs(d.integrate(a * b)) < 1e-10
+    # Far outside, where the state is smaller than the smallest number, it is still 0.
+    assert np.all(np.asarray(wide.psi(1000, np.array([-1e150, -1e3, 1e3, 1e150]))) == 0)
+
+
 def test_harmonic_superposition_swings_at_omega(qm):
     ho = qm.wells.harmonic(3.0)
     s = qm.superpose(ho, [1, 1])
@@ -590,6 +604,20 @@ def test_hydrogen_numbers(qm):
                  lambda: qm.hydrogen(Z=0.0)):
         with pytest.raises(ValueError):
             call()
+
+
+def test_high_hydrogen_states_do_not_vanish(qm):
+    h = qm.hydrogen()
+    # Here the factorials alone are 0, or a power is infinite. The values are mpmath's closed forms with 60 digits.
+    for n, l, r, want in [(100, 99, 1e4, 2.3747727337966815135e-6), (100, 60, 9e3, 1.6339991056696856978e-7),
+                          (400, 399, 1.6e5, 5.2483759432948114609e-8), (400, 3, 2.5e5, 3.0001453397358349793e-9)]:
+        assert math.isclose(h.radial(n, l, r), want, rel_tol=1e-11), (n, l)
+    # And here sin^m θ alone is 0: the explicit sum for the associated Legendre function, with 2200 digits.
+    for l, m, u, want in [(2500, 900, 0.93, -0.45980766206068064027), (3000, -1000, 0.94, -1.1119164334222027167)]:
+        assert math.isclose(h.polar(l, m, u), want, rel_tol=1e-11), (l, m)
+    for n, l in [(100, 99), (150, 20), (400, 399)]:
+        assert math.isclose(h.r_matrix(n, l, n, l), h.mean_r(n, l), rel_tol=1e-10), (n, l)
+    assert np.all(np.asarray(h.radial(100, 99, np.array([0.0, 1e-300, 1e7, 1e300]))) == 0)
 
 
 # --- a driven qubit, and a Bell test --------------------------------------------------------------------------------------------------

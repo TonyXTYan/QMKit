@@ -50,6 +50,17 @@ function mapX(x, f) {
   for (let i = 0; i < x.length; i++) out[i] = f(x[i]);
   return out;
 }
+// Two neighbours of a recurrence stand for prev·e^power and now·e^power: a state can be of ordinary size where its Gaussian or its
+// factorials alone are 0 or infinite. These are the same two, with their size moved into the power if it has strayed far from 1.
+function tame(prev, now, power) {
+  const size = Math.max(Math.abs(prev), Math.abs(now));
+  return size > 1e100 || (size < 1e-100 && size > 0) ? [prev / size, now / size, power + Math.log(size)] : [prev, now, power];
+}
+// now·e^power, in two halves because e^power may underflow where the product does not.
+function whole(now, power) {
+  const half = Math.exp(power / 2);
+  return now * half * half;
+}
 function mapXc(x, f) {
   if (typeof x === "number") {
     const v = f(x);
@@ -607,13 +618,12 @@ class Harmonic {
     return mapX(x, (v) => {
       const xi = v / x0;
       let prev = 0;
-      let cur = c0 * Math.exp(-0.5 * xi * xi);
+      let cur = 1;
+      let power = -0.5 * xi * xi;
       for (let j = 1; j <= n; j++) {
-        const next = Math.sqrt(2 / j) * xi * cur - Math.sqrt((j - 1) / j) * prev;
-        prev = cur;
-        cur = next;
+        [prev, cur, power] = tame(cur, Math.sqrt(2 / j) * xi * cur - Math.sqrt((j - 1) / j) * prev, power);
       }
-      return cur;
+      return c0 * whole(cur, power);
     });
   }
   meanX(n) {
@@ -1573,35 +1583,36 @@ class Hydrogen {
   }
   radial(n, l, r) {
     quantumNumbers(n, l);
-    // (n−l−1)!/(n+l)! as a product, so nothing overflows.
-    let ratio = 1;
-    for (let j = n - l; j <= n + l; j++) ratio /= j;
-    const norm = Math.sqrt(((2 / (n * this.a)) ** 3 * ratio) / (2 * n));
+    const norm = Math.sqrt((2 / (n * this.a)) ** 3 / 2) / n;
     return mapX(r, (v) => {
       const rho = (2 * v) / (n * this.a);
-      // Associated Laguerre L_q^{2l+1} by its recurrence in q.
       let prev = 0;
-      let lag = 1;
+      let now = 1;
+      let power = -rho / 2;
+      // rho^l √(n(n−l−1)!/(n+l)!), a factor at a time.
+      for (let j = 1; j <= l; j++) [prev, now, power] = tame(prev, (now * rho) / Math.sqrt(n * n - j * j), power);
+      // Times the associated Laguerre polynomial L_q^{2l+1}, by its recurrence in q.
       for (let q = 0; q < n - l - 1; q++) {
-        [prev, lag] = [lag, ((2 * q + 2 * l + 2 - rho) * lag - (q + 2 * l + 1) * prev) / (q + 1)];
+        [prev, now, power] = tame(now, ((2 * q + 2 * l + 2 - rho) * now - (q + 2 * l + 1) * prev) / (q + 1), power);
       }
-      return norm * Math.exp(-rho / 2) * rho ** l * lag;
+      return norm * whole(now, power);
     });
   }
   polar(l, m, u) {
     quantumNumbers(l + 1, l, m);
     const q = Math.abs(m);
-    let norm = 1 / Math.sqrt(4 * PI);
-    for (let j = 1; j <= q; j++) norm *= -Math.sqrt((2 * j + 1) / (2 * j));
-    if (m < 0 && q % 2) norm = -norm;
+    const norm = (m < 0 && q % 2 ? -1 : 1) / Math.sqrt(4 * PI);
     return mapX(u, (c) => {
+      const s = Math.sqrt(Math.max(1 - c * c, 0));
       let prev = 0;
-      let now = norm * Math.sqrt(Math.max(1 - c * c, 0)) ** q;
+      let now = 1;
+      let power = 0;
+      for (let j = 1; j <= q; j++) [prev, now, power] = tame(prev, -now * s * Math.sqrt((2 * j + 1) / (2 * j)), power);
       for (let j = q + 1; j <= l; j++) {
         const back = Math.sqrt(((j - 1) ** 2 - q * q) / (4 * (j - 1) ** 2 - 1));
-        [prev, now] = [now, Math.sqrt((4 * j * j - 1) / (j * j - q * q)) * (c * now - back * prev)];
+        [prev, now, power] = tame(now, Math.sqrt((4 * j * j - 1) / (j * j - q * q)) * (c * now - back * prev), power);
       }
-      return now;
+      return norm * whole(now, power);
     });
   }
   psi([n, l, m], x, y, z) {

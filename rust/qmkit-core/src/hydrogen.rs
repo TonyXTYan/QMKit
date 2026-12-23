@@ -2,7 +2,7 @@
 
 use std::f64::consts::PI;
 
-use crate::{invalid, positive, Result, C64};
+use crate::{invalid, positive, tame, whole, Result, C64};
 
 /// n, l and m of a bound state.
 pub type State = [i64; 3];
@@ -41,22 +41,25 @@ impl Hydrogen {
     pub fn radial(&self, n: i64, l: i64, r: &[f64]) -> Result<Vec<f64>> {
         numbers([n, l, 0])?;
         let (nf, lf) = (n as f64, l as f64);
-        // (n−l−1)!/(n+l)! as a product, so nothing overflows.
-        let ratio = (n - l..=n + l).fold(1.0, |p, j| p / j as f64);
-        let norm = ((2.0 / (nf * self.a)).powi(3) * ratio / (2.0 * nf)).sqrt();
+        let norm = ((2.0 / (nf * self.a)).powi(3) / 2.0).sqrt() / nf;
         Ok(r.iter()
             .map(|r| {
                 let rho = 2.0 * r / (nf * self.a);
-                // Associated Laguerre L_q^{2l+1} by its recurrence in q.
-                let (mut prev, mut lag) = (0.0, 1.0);
+                let (mut prev, mut now, mut power) = (0.0, 1.0, -rho / 2.0);
+                // rho^l √(n(n−l−1)!/(n+l)!), a factor at a time.
+                for j in 1..=l {
+                    let next = now * rho / ((n * n - j * j) as f64).sqrt();
+                    (prev, now, power) = tame(prev, next, power);
+                }
+                // Times the associated Laguerre polynomial L_q^{2l+1}, by its recurrence in q.
                 for q in 0..n - l - 1 {
                     let q = q as f64;
-                    let next = ((2.0 * q + 2.0 * lf + 2.0 - rho) * lag
+                    let next = ((2.0 * q + 2.0 * lf + 2.0 - rho) * now
                         - (q + 2.0 * lf + 1.0) * prev)
                         / (q + 1.0);
-                    (prev, lag) = (lag, next);
+                    (prev, now, power) = tame(now, next, power);
                 }
-                norm * (-rho / 2.0).exp() * rho.powi(l as i32) * lag
+                norm * whole(now, power)
             })
             .collect())
     }
@@ -65,25 +68,24 @@ impl Hydrogen {
     pub fn polar(&self, l: i64, m: i64, u: &[f64]) -> Result<Vec<f64>> {
         numbers([l + 1, l, m])?;
         let q = m.abs();
-        let mut norm = 1.0 / (4.0 * PI).sqrt();
-        for j in 1..=q {
-            norm *= -((2 * j + 1) as f64 / (2 * j) as f64).sqrt();
-        }
-        if m < 0 && q % 2 == 1 {
-            norm = -norm;
-        }
+        let sign = if m < 0 && q % 2 == 1 { -1.0 } else { 1.0 };
+        let norm = sign / (4.0 * PI).sqrt();
         let q2 = (q * q) as f64;
         Ok(u.iter()
             .map(|c| {
-                let (mut prev, mut now) =
-                    (0.0, norm * (1.0 - c * c).max(0.0).sqrt().powi(q as i32));
+                let s = (1.0 - c * c).max(0.0).sqrt();
+                let (mut prev, mut now, mut power) = (0.0, 1.0, 0.0);
+                for j in 1..=q {
+                    let next = -now * s * ((2 * j + 1) as f64 / (2 * j) as f64).sqrt();
+                    (prev, now, power) = tame(prev, next, power);
+                }
                 for j in q + 1..=l {
                     let (j2, k2) = ((j * j) as f64, ((j - 1) * (j - 1)) as f64);
                     let back = ((k2 - q2) / (4.0 * k2 - 1.0)).sqrt();
                     let next = ((4.0 * j2 - 1.0) / (j2 - q2)).sqrt() * (c * now - back * prev);
-                    (prev, now) = (now, next);
+                    (prev, now, power) = tame(now, next, power);
                 }
-                now
+                norm * whole(now, power)
             })
             .collect())
     }
