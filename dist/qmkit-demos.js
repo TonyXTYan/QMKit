@@ -2664,7 +2664,6 @@ class BraggPulse {
     const [half, area, smooth, rise] = shapes[shape];
     Object.assign(this, { order, rabi, width, shape, step, smooth, start: -half, end: half, area: rabi * area, rise, zeros, tones });
     this.strongest = rabi * this.tones.reduce((sum, [share]) => sum + Math.abs(share), 0);
-    this.fastest = Math.max(...this.tones.map(([, rate]) => Math.abs(rate)));
   }
   envelope(t) {
     return mapX(t, (v) => (Math.abs(v) <= this.end ? this.rabi * this.rise(v) : 0));
@@ -2690,9 +2689,10 @@ class BraggPulse {
   }
   /** What a run at one offset needs: the states m, enough of them that none of the edge is ever reached, and their free energies. */
   #basis(offset) {
-    const { order, strongest, fastest, step, smooth } = this;
-    // About the largest momentum that the light gives. Several tones can hand an atom on from one to the next, up to where the fastest is resonant.
-    const reach = Math.sqrt(strongest + order * order) + Math.max(Math.abs(offset), fastest / 4);
+    const { order, strongest, step, smooth } = this;
+    // About the largest momentum that the light gives. Several tones can hand an atom on from one to the next, as far as any is resonant: at
+    // rate/4 − offset, halfway between two states.
+    const reach = Math.sqrt(strongest + order * order) + Math.max(Math.abs(offset), ...this.tones.map(([, rate]) => Math.max(Math.abs(rate / 4), Math.abs(rate / 4 - offset))));
     const more = 4 + Math.ceil(Math.max(reach - order, 0) / 2);
     const n = order + 1 + 2 * more;
     const m = Float64Array.from({ length: n }, (_, i) => 2 * (i - more) - order);
@@ -13782,7 +13782,7 @@ function stepFor(strong, long, rate, good) {
   const phase = Math.min((good / (long * Math.max(strong, 0.1))) ** 0.25, 3);
   const step = phase / (4 * reach + 2 * rate);
   // The library shortens the step further for strong light, by a rule of its own, which `given` undoes.
-  return { step, given: step * Math.max(1, strong / 40, (reach + rate / 4 + 1) / 10) };
+  return { step, given: step * Math.max(1, strong / 40, (reach + rate / 2 + 1) / 10) };
 }
 /** The size and length of a pulse for the library, and the step for it. */
 function sizes(p, rabi, good) {
@@ -13958,10 +13958,11 @@ const nice = (v) => {
 /** Velocities worth a look: some everywhere, and more around each resonance. */
 function places(reach, middles, { wide, fine }) {
   const apart = reach / 60 > fine; // then most velocities see nothing
-  const even = apart ? 60 : 120;
+  const even = 60;
   const list = Array.from({ length: even + 1 }, (_, i) => reach * ((2 * i) / even - 1));
-  const close = Math.ceil((0.9 * wide) / fine);
-  if (apart) for (const m of middles) for (let i = -close; i <= close; i++) list.push(m + i * fine);
+  const step = 2 * fine;
+  const close = Math.ceil((0.9 * wide) / step);
+  if (apart) for (const m of middles) for (let i = -close; i <= close; i++) list.push(m + i * step);
   return [...new Set(list.filter((q) => Math.abs(q) <= reach))].sort((a, b) => a - b);
 }
 
@@ -14022,12 +14023,32 @@ class Superposed {
     this.smooth = n === want;
     const when = Array.from({ length: n + 1 }, (_, i) => span * ((2 * i) / n - 1));
     when.push(pulse.end); // what comes out, a little after the last moment shown
-    this.speeds = q.map((v) => v * s.speed);
-    this.grown = q.map((v) => {
+    const at = (v) => {
       const { orders, rows } = pulse.trace(when, v);
       const into = orders.indexOf(1);
-      return Float32Array.from(rows, (row) => row[into]);
-    });
+      return { v, row: Float32Array.from(rows, (row) => row[into]) };
+    };
+    // Between two velocities the curve is a line. One is put between them wherever the line would miss it, until they are closer than a picture
+    // can show, or too many for a pulse that takes long to follow. Not halfway, or a regular ripple could hide.
+    const close = this.map.reach / s.speed / 300;
+    const most = this.map.work > 1000 ? 300 : 900;
+    const all = q.map(at);
+    let next = all.slice(1).map((b, i) => [all[i], b]);
+    this.fine = true;
+    while (next.length) {
+      const now = next;
+      next = [];
+      for (const [a, b] of now) {
+        if (b.v - a.v < 1.6 * close) continue;
+        if (all.length >= most) { this.fine = false; break; }
+        const c = at(a.v + 0.42 * (b.v - a.v));
+        all.push(c);
+        if (Math.abs(c.row[n + 1] - a.row[n + 1] - 0.42 * (b.row[n + 1] - a.row[n + 1])) > 0.015) next.push([a, c], [c, b]);
+      }
+    }
+    all.sort((a, b) => a.v - b.v);
+    this.speeds = all.map(({ v }) => v * s.speed);
+    this.grown = all.map(({ row }) => row);
     this.profile = this.grown.map((row) => row[n + 1]);
     // Each resonance's highest point, by a parabola through the three around it, and its width at half of that.
     this.peaks = [1, -1].map((side) => {
@@ -14130,7 +14151,7 @@ class Superposed {
         smear(graded(resonances(shift, s.wide), -reach, reach, s, every, tail).list.map((q) => [q, both.transfer(q)]), row, reach);
       }
     }
-    this.map = { key, most, reach: reach * s.speed, columns, rows, data };
+    this.map = { key, work, most, reach: reach * s.speed, columns, rows, data };
   }
   rewind() {
     this.t = 0;
@@ -14142,14 +14163,14 @@ class Superposed {
     this.t += by;
   }
   frame() {
-    const { p, s, t, end, pulse, band, wave, size, envelope, speeds, grown, profile, peaks, sides, visibility, dial, map } = this;
+    const { p, s, t, end, pulse, band, fine, wave, size, envelope, speeds, grown, profile, peaks, sides, visibility, dial, map } = this;
     const last = grown[0].length - 2;
     const now = (Math.min(Math.max(t / end, 0), 1)) * last;
     const by = this.smooth ? now % 1 : 0;
     const i = Math.min(this.smooth ? Math.floor(now) : Math.round(now), last);
     const data = map.data.slice();
     return {
-      t, end, band, wave, size, envelope, speeds, profile, peaks, sides, visibility, dial,
+      t, end, band, fine, wave, size, envelope, speeds, profile, peaks, sides, visibility, dial,
       live: grown.map((row) => (by ? row[i] + by * (row[i + 1] - row[i]) : row[i])),
       seen: ((i + by) / last) * end, // the moment that `live` is of
       map: { ...map, data }, spare: [data],
@@ -14447,7 +14468,8 @@ function draw(c, { frame: f, params: p, w, h, theme, keep, room }) {
     polyline(c, f.speeds.map((v, i) => [x(v), y(f.live[i])]), theme.strong, 2.5);
     const list = ticks(reach * 0.98, b.x1 - b.x0 > 330 ? 4 : 2);
     across(b, list.flatMap((v) => (v ? [-v, v] : [0])), x, b.y1 + 14);
-    write(b.x1 - b.x0 > 330 ? "Share transferred, against velocity along the lattice in mm/s" : "Share transferred, against mm/s", b.x0, b.y0 - 12);
+    const roomy = b.x1 - b.x0 > 330;
+    write(!f.fine ? (roomy ? "Share transferred, against mm/s: more ripples than are drawn" : "More ripples than are drawn") : roomy ? "Share transferred, against velocity along the lattice in mm/s" : "Share transferred, against mm/s", b.x0, b.y0 - 12);
   }
 
   // The same for every ω_m.
