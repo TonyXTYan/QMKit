@@ -282,7 +282,7 @@ export function engine(find, send) {
       if (!later) run.on = on;
       if (fitted && on.id !== "webgpu") [fitted, run.grid] = [null, "usual"];
       const took = run.set(set, { anew });
-      if (took === "kept") touched = true;
+      if (took === "kept" && run.t > 0) touched = true;
       fresh = took === "fresh" || fresh;
       if (later && took === "fresh") run.on = on;
       if (later ? took === "fresh" : other && !fresh) run.reset();
@@ -292,7 +292,7 @@ export function engine(find, send) {
       run.on = yield* chosen(run.demo, run.params); // a trial may have found a better one meanwhile
       run.reset();
     }
-    if (advance && run.on.id === "webgpu" && run.params.grid === "auto" && !fitted && !fixed) { // so the first picture need not wait for it
+    if (advance && run.on.id === "webgpu" && run.params.grid === "auto" && !fitted && !fixed && (fresh || !touched)) { // so the first picture need not wait for it
       fresh ||= run.t === 0;
       yield* fit();
     }

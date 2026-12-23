@@ -201,6 +201,15 @@ test("a real card is taken without asking, with a grid that it can do in time; o
   await later.ask({ seek: 0.1 });
   const on = await later.ask({ advance: 0.02 });
   assert.ok(Math.abs(on.t - 0.12) < 1e-9 && !on.fresh, `it goes on from where it stood, and not to ${on.t}`);
+  // Not once the run has a history that a new start would lose.
+  let made = 0;
+  const old = find("tunnelling");
+  const lived = told({ ...old, simulate: (...a) => (made++, Object.assign(old.simulate(...a), { set: () => true })) });
+  await lived.first;
+  await lived.ask({ seek: 0.1 });
+  await lived.ask({ set: { height: 3 } });
+  const before = made;
+  assert.deepEqual([(await lived.ask({ advance: 0.02 })).fresh, made], [false, before]);
   // The same for a seed that comes later, until it is let go.
   const own = await ask({ reset: true, seed: 7, fixed: true });
   assert.deepEqual([own.using.backend, own.using.grid, own.sample, own.t], ["js", "usual", 7, 0]);
@@ -234,6 +243,7 @@ test("a first run that Rust cannot make is made by JavaScript, and one with a hi
     demo.simulate = (...a) => Object.assign(simulate(...a), { set: () => kept });
     const { first, ask } = told(demo);
     await first;
+    await ask({ seek: 0.5 });
     await ask({ set: { height: 3 } });
     const { t, using } = await ask({ advance: 0.1 });
     assert.equal(using.backend, wins);
