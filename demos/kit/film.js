@@ -288,11 +288,11 @@ function taken(type, { width, height, fps }) {
       await until(at);
       it.stop();
       await over;
-      stream.getTracks().forEach((track) => track.stop());
       return { blob: new Blob(parts, { type: type.split(";")[0] }), end: type.includes("mp4") ? "mp4" : "webm", codec: it.mimeType || type };
     },
     close() {
       if (it.state !== "inactive") it.stop();
+      stream.getTracks().forEach((track) => track.stop());
     },
   };
 }
@@ -339,7 +339,7 @@ export async function recording(view, { width: most = 1920, fps = 60 } = {}) {
   };
   main.seen = (from, pins, state) => {
     const at = now();
-    if (at > LONGEST) return void it.stop().catch(() => {});
+    if (at > LONGEST && !final) return void it.stop().catch(() => {});
     if (at <= last || (!final && (to.busy || at - last < 0.7 / fps))) return; // it takes the next one instead
     over(c, from, pins, state);
     last = at;
