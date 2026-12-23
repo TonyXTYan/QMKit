@@ -7,6 +7,8 @@ implementations, and where there is a closed form, exact input gives an exact an
 git clone https://github.com/TonyXTYan/QMKit
 ```
 
+Then, in a notebook or a script:
+
 ```wl
 PacletDirectoryLoad["QMKit/wolfram"];   (* where you cloned it to *)
 Needs["QMKit`"]
