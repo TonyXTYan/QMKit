@@ -14,7 +14,7 @@ for f in "$root"/demos/*.js "$root"/demos/kit/*.js "$root"/demos/style.css; do
   case "$f" in index.js|bundle.js|texcast.js) continue ;; esac # for other projects, not for this page
   sed 's#"\.\./js/#"./#' "$root/demos/$f" > "$out/$f"
 done
-cp "$root/js/qmkit.js" "$root/js/qmkit-webgpu.js" "$root/js/free-flight.js" "$out/"
+cp "$root"/js/*.js "$out/"
 mkdir -p "$out/gpu" # a page that is not a demo: PAGES in tools/pages.mjs
 for f in "$root"/demos/gpu/*.js; do sed 's#"\.\./\.\./js/#"../#' "$f" > "$out/gpu/${f##*/}"; done
 cp "$root/LICENSE" "$out/LICENSE"
