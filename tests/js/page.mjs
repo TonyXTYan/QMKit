@@ -172,6 +172,7 @@ const set = (name, value) => Object.defineProperty(globalThis, name, { value, co
 set("document", {
   getElementById: $,
   createElement: (tag) => new Element(tag),
+  createElementNS: (_, tag) => new Element(tag),
   createTextNode: (text) => Object.assign(new Element("#text"), { words: text }),
   querySelectorAll: (s) => top.querySelectorAll(s),
   querySelector: (s) => top.querySelector(s),

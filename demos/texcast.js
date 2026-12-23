@@ -32,7 +32,7 @@ export const component = (demo) => ({
     let was = sort(demo, values);
     const start = (it) => mount(element, demo, {
       params: it.params, time: it.time, seed: it.seed, theme: it.theme, picture: it.picture, units: box.width * it.points,
-      play: it.own.play === undefined ? undefined : yes(it.own.play), hands: false, notices: false, ...it.angles,
+      play: it.own.play === undefined ? undefined : yes(it.own.play), hands: false, notices: false, sound: it.own.sound !== undefined && yes(it.own.sound), ...it.angles,
     });
     let view = start(was);
     return {
@@ -42,6 +42,7 @@ export const component = (demo) => ({
           view.destroy();
           view = start(now);
         } else {
+          if (now.own.sound !== was.own.sound) view.sound = now.own.sound !== undefined && yes(now.own.sound);
           if (now.theme !== was.theme) view.theme = now.theme;
           if (JSON.stringify(now.angles) !== JSON.stringify(was.angles)) view.look(now.angles);
           const moved = now.time !== was.time;

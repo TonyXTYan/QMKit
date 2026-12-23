@@ -43,6 +43,14 @@ export default define({
     label: "A source sends pairs of spins to two detectors. Below, the value of S as pairs are counted, against the local bound of 2 and the quantum bound of 2√2.",
   }) },
 
+  sound: {
+    says: "Each pair that is drawn sounds when it arrives, the left detector on the left and the right one on the right. Plus is the high note and minus the low one, so two sides that agree are in unison. With headphones on, each side by itself is a string of notes at random.",
+    hear: ({ frame, params, t }, was) => frame.latest.flatMap(({ n, outcome }) => {
+      const at = n + FLIGHT * params.rate;
+      if (at <= was.t || at > t) return [];
+      return [outcome < 2, outcome % 2 === 0].map((plus, side) => ({ pitch: plus ? 660 : 440, seconds: 0.35, side: side ? 0.9 : -0.9, loud: 0.16, t: at }));
+    }),
+  },
   words: [STORY, "S adds up how well the answers agree over the four pairs of settings. If the answers were fixed at the source, S could not pass 2 except by luck. Quantum pairs reach 2√2, about 2.83."],
   tell: ({ n, counts, expected, limit, E, S, sigmaS }, p) => {
     const enough = n >= 20;

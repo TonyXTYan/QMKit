@@ -474,7 +474,7 @@ test("nothing sounds before a press, then states, ladder and spots do, and Mute 
     GainNode: class { gain = parameter(); connect() {} },
     OscillatorNode: class { frequency = { setTargetAtTime: (f) => glides.push(f) }; constructor(_, { frequency, type }) { tones.push(frequency); waves.push(type); going.push(this); } connect() {} start() {} stop() {} },
   });
-  const view = mount($("a"), "eigenstates", { seed: 2, buttons: true, params: { start: "square" }, play: false });
+  const view = mount($("a"), "eigenstates", { seed: 2, buttons: true, sound: true, params: { start: "square" }, play: false });
   await shown();
   await view.settled();
   const { canvas } = view.main;

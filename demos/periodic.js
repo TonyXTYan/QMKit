@@ -990,6 +990,19 @@ export default define({
     }),
     chart: canvas(bars, { label: "The energy that it takes to pull one electron off each element so far. It peaks where a row of the table ends" }),
   },
+  sound: {
+    says: "Each electron sounds as it settles, deeper the more tightly its level holds it. One that falls gives a note that slides down, from further up the more energy it loses as light. A low knock is one that was turned away. When a row of the table is full there is a chord.",
+    hear: ({ frame, params: { rule } }, { frame: was }) => {
+      const { z, slips, last, levels, key } = frame;
+      if (z === was.z && slips > was.slips) return [{ body: "knock", pitch: 130, seconds: 0.3, loud: 0.36 }];
+      if (z <= was.z || !key) return [];
+      const it = levels.find((level) => level.key === key);
+      const pitch = 880 * 2 ** (-2.6 * (rule === "alone" ? lone(it.was / z ** 2) : depth(it.was)));
+      const fell = last.what === "fell" && last.lost > 0;
+      const out = [fell ? { pitch: pitch * 2 ** min(1 + 0.6 * log10(1 + last.lost), 3), to: pitch, seconds: 0.55, loud: 0.18 } : { pitch, seconds: 0.3, loud: 0.18 }];
+      return closes(rule, z) ? [...out, ...[262, 330, 392, 523].map((f) => ({ pitch: f, seconds: 1.1, loud: 0.11, after: 0.08 }))] : out;
+    },
+  },
   words: [
     "Each electron needs a state of its own. Press the lowest level that has room, and the atom becomes the next element. A full level turns the electron away. Let go anywhere higher, also between levels, it falls, and gives off light: the further it falls, the stronger.",
     STORY,

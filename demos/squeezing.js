@@ -140,11 +140,11 @@ export class Squeezing {
   advance(by) {
     this.t += by;
   }
-  /** The map for one s, kept while it is in use. */
+  /** The map for one s, kept while it is in use: that of Wigner, that of the slider and the one that stands in for it. */
   #map(s) {
-    const { atoms: n } = this.params;
+    const { atoms: n, s: asked } = this.params;
     if (!this.#maps.has(s)) {
-      for (const old of this.#maps.keys()) if (old !== 0) this.#maps.delete(old);
+      for (const old of this.#maps.keys()) if (![0, asked, surely(n, asked)].includes(old)) this.#maps.delete(old);
       this.#maps.set(s, new SpinMap(n, { s, ...(s > 0 ? finely(n) : {}) }));
     }
     return this.#maps.get(s);
