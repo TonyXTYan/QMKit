@@ -250,13 +250,22 @@ test("a card that is lost on the way leaves the rest to JavaScript", { skip: noC
   try {
     const { ask, first } = told(find("tunnelling"), { params: { backend: "webgpu", grid: "coarse" } });
     assert.equal((await first).using.backend, "webgpu");
-    await ask({ advance: 0.3 });
+    const { sample: was } = await ask({ advance: 0.3 });
     gone = true;
-    const { using, t, fresh } = await ask({ advance: 0.1 });
+    const { using, t, fresh, sample } = await ask({ advance: 0.1 });
     assert.equal(using.backend, "js");
     assert.match(using.why, /lost/);
+    assert.equal(sample, was, "the same chances");
     assert.ok(fresh && Math.abs(t - 0.4) < 1e-9, `on from where it was, and not from ${t}`);
     assert.ok(Math.abs((await ask({ advance: 0.1 })).t - 0.5) < 1e-9);
+    assert.equal((await ask({ set: { height: 5 } })).using.backend, "js");
+    // A change that the card cannot take is made by JavaScript, and the card has another chance when the grid is picked again.
+    gone = false;
+    assert.equal((await ask({ set: { grid: "usual" } })).using.backend, "webgpu");
+    gone = true;
+    const refused = await ask({ set: { grid: "coarse" } });
+    assert.deepEqual([refused.using.backend, refused.params.grid, refused.frame.grid.nx], ["js", "coarse", 256]);
+    assert.match(refused.using.why, /lost/);
   } finally {
     console.warn = warn;
     provide("webgpu", card());

@@ -28768,6 +28768,7 @@ function engine(find, send) {
   let start = 0; // and for the start
   let touched = false;
   let closed = false;
+  const broken = new Map(); // why each backend that has failed here did, until the reader picks a backend or a grid again
   const now = () => performance.now();
   const { warn = () => {} } = globalThis.console ?? {};
 
@@ -28782,6 +28783,7 @@ function engine(find, send) {
     return yield* had(demo, best ?? demo.backends[0]);
   }
   function* had(demo, id) {
+    if (broken.has(id)) return { ...JS, why: broken.get(id) };
     return demo.backends.includes(id) ? yield backend(id) : JS;
   }
   /** Finds out how fine a grid the card can do in time, from the coarsest up, and leaves the run on that. */
@@ -28791,16 +28793,21 @@ function engine(find, send) {
     let good = "usual";
     for (const grid of ["fine", "finest"]) {
       let t = now();
-      run.grid = grid;
-      run.reset();
-      run.advance(run.pace * FRAME); // the first one also brings the shaders
-      yield run.ready;
-      const begin = now() - t;
-      t = now();
-      for (let i = 0; i < 4; i++) {
-        run.advance(run.pace * FRAME);
+      let begin;
+      try {
+        run.grid = grid;
+        run.reset();
+        run.advance(run.pace * FRAME); // the first one also brings the shaders
         yield run.ready;
-        void run.frame;
+        begin = now() - t;
+        t = now();
+        for (let i = 0; i < 4; i++) {
+          run.advance(run.pace * FRAME);
+          yield run.ready;
+          void run.frame;
+        }
+      } catch {
+        break; // more than the card has room for
       }
       if (begin > LONG.start || (now() - t) / 4 > LONG.frame) break;
       good = grid;
@@ -28839,7 +28846,7 @@ function engine(find, send) {
     run.seed = own;
   }
 
-  function* work({ open, fixed: rule, seed, reset, set, anew, acts = [], seek, step, advance }) {
+  function* work({ open, fixed: rule, seed, reset, set, anew, acts = [], seek, step, advance, again = false }) {
     const from = now();
     let fresh = Boolean(open || reset);
     if (open) {
@@ -28860,6 +28867,7 @@ function engine(find, send) {
     }
     if (seed !== undefined) run.seed = seed; // for the next start
     if (set) {
+      if (!again && ("backend" in set || "grid" in set)) broken.clear();
       const on = yield* chosen(run.demo, settle(run.demo, set, run.params));
       const other = on !== run.on && (on.id !== run.on.id || on.device !== run.on.device);
       run.on = on;
@@ -28904,13 +28912,15 @@ function engine(find, send) {
       warn(`QMKit: ${run.on.id} failed, so JavaScript goes on. ${e.message}`);
       const { demo, params, sample, seed } = run;
       run.close();
-      best = "js";
+      broken.set(run.on.id, e.message);
       fitted = "usual";
       run = new Run(demo, params, { seed: sample, on: { ...JS, why: e.message } });
-      run.seed = seed;
       const { open, ...rest } = message;
-      if (!open && !rest.reset && !rest.set) rest.seek ??= at; // on from where it was
-      yield* work({ ...rest, reset: true });
+      const goesOn = !open && !rest.reset;
+      if (!goesOn) run.seed = seed;
+      if (goesOn && !rest.set) rest.seek ??= at; // from where it was, with the same chances
+      yield* work({ ...rest, reset: true, again: true });
+      if (goesOn && rest.seed === undefined) run.seed = seed;
     } finally {
       if (closed) run?.close(); // it was closed while this was on its way
     }
