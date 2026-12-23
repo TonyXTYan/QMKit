@@ -1,7 +1,7 @@
 // The path integral of a free particle: every path adds an arrow whose direction is its action over ħ. Either every path with one kink,
 // taken in order from the straight one outwards, through open space or slits, or zigzags with many kinks drawn at random.
 
-import * as qm from "../js/qmkit.js";
+import { qm } from "./kit/qm.js";
 import { css, phaseColour } from "./kit/colour.js";
 import { STORY, choice, define, range } from "./kit/define.js";
 import { SANS, count, disc, percent, polyline } from "./kit/draw.js";

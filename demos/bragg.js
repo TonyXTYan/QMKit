@@ -2,7 +2,7 @@
 // Every order of diffraction is kept, so short pulses that leak are right too. All of it is worked out when a setting changes; the
 // clock only moves a line along the pulse.
 
-import * as qm from "../js/qmkit.js";
+import { qm } from "./kit/qm.js";
 import { D0, atoms, lattice, light } from "./helium.js";
 import { STORY, choice, define, range } from "./kit/define.js";
 import { SANS, disc, percent, pixels, polyline, signed } from "./kit/draw.js";
@@ -279,7 +279,7 @@ export class Bragged {
     this.lost = [...sums].reduce((sum, [m, v]) => sum + (Math.abs(m) === p.order ? 0 : v.at(-1)), 0);
     this.go = sums.get(p.order).at(-1);
     this.stay = sums.get(-p.order).at(-1);
-    this.shape = times.slice(0, -1).map((t) => pulse.rise(t));
+    this.shape = times.slice(0, -1).map((t) => pulse.envelope(t) / pulse.rabi);
   }
   /** The share transferred against the atom's velocity along the lattice, and the cloud's own spread. */
   #profile() {

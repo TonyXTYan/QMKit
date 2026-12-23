@@ -1,7 +1,7 @@
 // A particle in a lattice with a steady force along it: it swings instead of falling, unless it tunnels out of its band. The full
 // Schrödinger equation in one dimension, with nothing about bands put in.
 
-import * as qm from "../js/qmkit.js";
+import { qm } from "./kit/qm.js";
 import { css, phaseColour } from "./kit/colour.js";
 import { FINENESS, STORY, define, onGrid, range } from "./kit/define.js";
 import { SANS, disc, percent, pixels, polyline, signed } from "./kit/draw.js";

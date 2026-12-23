@@ -28,6 +28,9 @@ export function worker(demo) {
   }
 }`;
 
+// Nor are there files beside this one.
+const WHERE = `export const bytes = async () => { throw new Error("this one script has only JavaScript in it, not the Rust version"); };`;
+
 function bundle(entry, name, note, { swap = {}, also = [] } = {}) {
   const order = [];
   const seen = new Map();
@@ -81,7 +84,7 @@ function bundle(entry, name, note, { swap = {}, also = [] } = {}) {
 
 const made = {
   "dist/qmkit-demos.js": bundle("demos/bundle.js", "QMKitDemos", "QMKit's demos as one plain script: window.QMKitDemos, and TeXCast components on a TeXCast deck.", {
-    swap: { "demos/kit/thread.js": THREAD }, also: ["demos/kit/worker.js"],
+    swap: { "demos/kit/thread.js": THREAD, "demos/kit/where.js": WHERE }, also: ["demos/kit/worker.js"],
   }),
   "dist/qmkit.js": bundle("js/qmkit.js", "QMKit", "QMKit as one plain script: window.QMKit."),
 };

@@ -14,6 +14,16 @@ export const form = (params, get, set, on) => ({ demo: { params }, get params() 
 
 /** The settings of a view that are not as the demo starts with them. */
 const changed = ({ demo, params }) => Object.entries(defaults(demo)).flatMap(([name, usual]) => (params[name] === usual ? [] : [[name, params[name]]]));
+/** The same for elsewhere: with a seed "auto" means JavaScript and the usual grid, so where this device has chosen something else, that is named. */
+const kept = (view) => changed({ demo: view.demo, params: Object.fromEntries(Object.entries(view.resolved).map(([name, v]) => [name, view.params[name] === "auto" && v === { backend: "js", grid: "usual" }[name] ? "auto" : v])) });
+const HOW = { js: "in JavaScript", rust: "in Rust", webgpu: "on the graphics card" };
+/** What works a view out, in words. */
+function how({ using, params, demo }) {
+  if (!using) return "";
+  const grid = demo.params.grid && using.grid !== "usual" ? `, on the ${using.grid} grid` : "";
+  const why = using.why && params.backend !== "auto" ? ` (${params.backend === "rust" ? "Rust" : "a graphics card"} cannot be used here: ${using.why})` : "";
+  return ` ${HOW[using.backend]}${why}${grid}`;
+}
 /** Where a picture that can be turned is seen from, in degrees, if not from where it starts. */
 function seen({ main: { table }, shown }) {
   if (!table || table.yaw === null || !shown) return [];
@@ -25,7 +35,7 @@ const pictured = ({ demo, main }) => Object.keys(demo.pictures).slice(1).filter(
 const SITE = "https://tonyxtyan.github.io/QMKit/embed/";
 /** What `view` shows as names and values, as an address or a slide has them. */
 const pairs = (view) => [
-  ...changed(view), ...(view.playing ? [] : [["time", tidy(view.t)]]), ["seed", view.seed], ...pictured(view),
+  ...kept(view), ...(view.playing ? [] : [["time", tidy(view.t)]]), ["seed", view.seed], ...pictured(view),
   ...seen(view).map(([k, v]) => [k, k === "above" ? v : Math.round(v / DEGREE)]),
 ];
 /** A frame for a page elsewhere that shows what `view` shows: see docs/embed.md. */
@@ -36,7 +46,7 @@ export function asFrame(view) {
 }
 /** The call of mount() that shows what `view` shows: its settings, the time if it stands still, and its seed. */
 export function asPage(view) {
-  const params = changed(view).map(([k, v]) => `${k}: ${JSON.stringify(v)}`);
+  const params = kept(view).map(([k, v]) => `${k}: ${JSON.stringify(v)}`);
   const more = [
     ...(params.length ? [`params: { ${params.join(", ")} }`] : []),
     ...(view.playing ? [] : [`time: ${tidy(view.t)}`]),
@@ -170,7 +180,7 @@ export function advanced(view, parent) {
       if (before !== null && now - before < 1000) paces = [...paces.slice(-29), now - before];
       before = now;
       const mean = paces.reduce((s, v) => s + v, 0) / paces.length;
-      put(work, `Worked out in ${view.took < 10 ? view.took.toFixed(1) : Math.round(view.took)} ms${view.playing && paces.length > 5 ? `, ${Math.round(1000 / mean)} frames a second` : ""}. In code these are view.readings.`);
+      put(work, `Worked out${how(view)} in ${view.took < 10 ? view.took.toFixed(1) : Math.round(view.took)} ms${view.playing && paces.length > 5 ? `, ${Math.round(1000 / mean)} frames a second` : ""}. In code these are view.readings.`);
     };
   });
   view.on("frame", it.follow);

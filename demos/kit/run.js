@@ -1,6 +1,8 @@
 // A demo's simulation with its settings and its clock, and nothing to look at. It runs in a page, in a worker and in Node alike.
 
+import { JS, backend } from "./backends.js";
 import { settle } from "./define.js";
+import { within } from "./qm.js";
 
 /** Random numbers from 0 up to 1 that are the same every time for the same seed (mulberry32). */
 export function randomFrom(seed) {
@@ -18,21 +20,43 @@ export function randomFrom(seed) {
  * `new Run(demo, settings, { seed })`. The clock counts in the demo's own unit, `demo.clock.unit`: pairs, passes, turns.
  * With a seed, everything it does depends only on the settings, the seed and the time, however the time was cut into frames.
  * Without one, each start is another sample.
+ *
+ * `on` is what does the work, as `backend()` in backends.js gives it: JavaScript, if left out. On a graphics card nothing is there at
+ * once: `ready` is then a promise of all that was asked for so far. `grid` is how fine a grid is that the settings leave to the device.
  */
 export class Run {
   #sim;
   #frame = null;
-  constructor(demo, given = {}, { seed = null } = {}) {
-    this.demo = demo;
-    this.seed = seed;
+  ready = null;
+  constructor(demo, given = {}, { seed = null, on = JS, grid = "usual" } = {}) {
+    Object.assign(this, { demo, seed, on, grid });
     this.params = settle(demo, given);
     this.reset();
   }
   /** Back to time 0. `sample` is the seed this start goes by, also where none was asked for: with it, anyone can have the same again. */
   reset() {
     this.sample = this.seed ?? Math.floor(Math.random() * 2 ** 32);
-    this.#sim = this.demo.simulate(this.params, { random: randomFrom(this.sample) });
+    this.close();
+    this.#sim = this.#do(() => this.demo.simulate(this.#own, { random: randomFrom(this.sample), gpu: this.on.device }));
+    this.ready = this.#sim.ready ?? null;
     this.#frame = null;
+  }
+  /** Gives back what it holds on a graphics card. */
+  close() {
+    this.#sim?.destroy?.();
+  }
+  #do(f) {
+    return within(this.on.library, f);
+  }
+  /** The settings with the device's choice in place of an "auto". The finest grid is for a graphics card: a processor would need seconds for a frame. */
+  get #own() {
+    const { grid } = this.params;
+    if (grid === "auto") return { ...this.params, grid: this.grid };
+    return grid === "finest" && !this.on.device ? { ...this.params, grid: "fine" } : this.params;
+  }
+  /** How fine the grid is in the end, for a demo that has one. */
+  get fineness() {
+    return this.#own.grid;
   }
   get t() {
     return this.#sim.t;
@@ -43,11 +67,11 @@ export class Run {
   }
   /** How far the clock goes in a second when it plays. */
   get pace() {
-    return this.demo.clock.pace(this.params, this.#sim);
+    return this.demo.clock.pace(this.#own, this.#sim);
   }
   /** How many of `demo.clock.real.unit` go into one unit of the clock, for a clock that counts passes or periods whose length depends on the settings. */
   get real() {
-    return this.demo.clock.real?.per(this.params, this.#sim) || 1;
+    return this.demo.clock.real?.per(this.#own, this.#sim) || 1;
   }
   /**
    * Changes some settings. Says what it took: "look" if the simulation was not concerned, "kept" if it took the change in its
@@ -62,7 +86,7 @@ export class Run {
     const deep = changed.filter((k) => !this.demo.params[k].look);
     if (!deep.length) return "look";
     const t = this.t;
-    if (this.#sim.set?.(this.params, deep)) {
+    if (this.#do(() => this.#sim.set?.(this.#own, deep))) {
       if (this.t < t && this.t === 0) return "fresh";
       if (!anew || t === 0 || this.#sim.seek) return "kept";
     }
@@ -72,7 +96,7 @@ export class Run {
   advance(by) {
     const to = Math.min(this.t + by, this.end);
     if (to > this.t) {
-      this.#sim.advance(to - this.t);
+      this.ready = this.#do(() => this.#sim.advance(to - this.t)) ?? this.ready;
       this.#frame = null;
     }
   }
@@ -84,7 +108,7 @@ export class Run {
   seek(t) {
     const to = Math.min(Math.max(t, 0), this.end);
     if (this.#sim.seek) {
-      this.#sim.seek(to);
+      this.#do(() => this.#sim.seek(to));
       this.#frame = null;
       return;
     }
@@ -93,12 +117,12 @@ export class Run {
   }
   /** Does something the simulation offers by name, such as measuring what waits. */
   act(name, ...rest) {
-    this.#sim[name](...rest);
+    this.#do(() => this.#sim[name](...rest));
     this.#frame = null;
   }
   /** What there is to draw and to read now, as plain data. */
   get frame() {
-    return (this.#frame ??= this.#sim.frame());
+    return (this.#frame ??= this.#do(() => this.#sim.frame()));
   }
   /** Makes the next frame anew, because this one has been given away. */
   spend() {
@@ -111,24 +135,175 @@ export class Run {
 }
 export const stepOf = (demo, end) => demo.clock.step ?? (Number.isFinite(end) ? end / 20 : 1);
 
+/** Works through a generator that yields what may be a promise. Whatever needs no waiting is done at once. */
+function through(work, value, wrong = false) {
+  for (;;) {
+    const { done, value: next } = wrong ? work.throw(value) : work.next(value);
+    if (done) return undefined;
+    if (next?.then) return next.then((v) => through(work, v), (e) => through(work, e, true));
+    [value, wrong] = [next, false];
+  }
+}
+
+const FRAME = 1 / 60; // seconds
+const LONG = { frame: 8, start: 350 }; // milliseconds that a grid finer than usual may take for a frame, and to start
+const SLOW = { frame: 14, start: 25, work: 4 }; // where a usual grid is too much, and where another backend is worth a trial
+const median = (list) => [...list].sort((a, b) => a - b)[list.length >> 1];
+
 /**
  * A run at the other end of a line: it takes one message at a time and answers each with a frame. A view talks to one of these,
  * and it makes no difference to the view whether that is in the same thread or in a worker.
+ *
+ * Here "auto" is given a meaning, for the backend and for the grid, by what this device turns out to do in how long: see docs/demos.md. A
+ * run whose seed was asked for is to be the same on every device, so there it means JavaScript and the usual grid.
  */
 export function engine(find, send) {
   let run = null;
-  return ({ open, seed, reset, set, anew, acts = [], seek, step, advance }) => {
-    const from = performance.now();
-    if (open) run = new Run(find(open.name), open.params, { seed: open.seed });
+  let fixed = false;
+  let best = null; // the backend that a trial has found, for a demo without a card
+  let fitted = null; // the grid that the card is good for
+  let taken = []; // milliseconds for each of the last frames
+  let start = 0; // and for the start
+  let touched = false;
+  const now = () => performance.now();
+  const { warn = () => {} } = globalThis.console ?? {};
+
+  /** What does the work for these settings. */
+  function* chosen(demo, { backend: wish = "js" }) {
+    if (wish !== "auto") return yield* had(demo, wish);
+    if (fixed) return JS;
+    if (demo.backends.includes("webgpu")) {
+      const card = yield* had(demo, "webgpu");
+      if (card.id === "webgpu" && !card.soft) return card;
+    }
+    return yield* had(demo, best ?? demo.backends[0]);
+  }
+  function* had(demo, id) {
+    return demo.backends.includes(id) ? yield backend(id) : JS;
+  }
+  /** Finds out how fine a grid the card can do in time, from the coarsest up, and leaves the run on that. */
+  function* fit() {
+    const { seed, sample } = run;
+    run.seed = sample;
+    let good = "usual";
+    for (const grid of ["fine", "finest"]) {
+      let t = now();
+      run.grid = grid;
+      run.reset();
+      run.advance(run.pace * FRAME); // the first one also brings the shaders
+      yield run.ready;
+      const begin = now() - t;
+      t = now();
+      for (let i = 0; i < 4; i++) {
+        run.advance(run.pace * FRAME);
+        yield run.ready;
+        void run.frame;
+      }
+      if (begin > LONG.start || (now() - t) / 4 > LONG.frame) break;
+      good = grid;
+    }
+    fitted = run.grid = good;
+    run.reset();
+    run.seed = seed;
+    yield run.ready;
+  }
+  /** Lets JavaScript and Rust do the same start and the same few frames, and goes on with Rust if it is clearly faster. */
+  function* race() {
+    best = "js";
+    const { demo, params, sample: seed, grid } = run;
+    const rust = yield* had(demo, "rust");
+    if (rust.id !== "rust") return;
+    const time = (on) => {
+      const t = now();
+      const it = new Run(demo, params, { seed, on, grid });
+      for (let i = 0; i < 5; i++) {
+        it.advance(it.pace * FRAME);
+        void it.frame;
+      }
+      return now() - t;
+    };
+    const js = time(JS);
+    if (Math.min(time(rust), time(rust)) > 0.8 * js) return;
+    best = "rust";
+    if (touched) return; // from the next start on
+    const { seed: own, t } = run;
+    Object.assign(run, { on: rust, seed });
+    run.seek(0);
+    run.reset();
+    run.seek(t);
+    run.seed = own;
+  }
+
+  function* work({ open, seed, reset, set, anew, acts = [], seek, step, advance }) {
+    const from = now();
+    let fresh = Boolean(open || reset);
+    if (open) {
+      const demo = find(open.name);
+      fixed = Boolean(open.fixed);
+      const params = settle(demo, open.params);
+      const on = yield* chosen(demo, params);
+      const t = now();
+      run = new Run(demo, params, { seed: open.seed, on });
+      yield run.ready;
+      start = now() - t;
+    }
     if (seed !== undefined) run.seed = seed; // for the next start
+    if (set) {
+      const on = yield* chosen(run.demo, settle(run.demo, set, run.params));
+      const other = on !== run.on && (on.id !== run.on.id || on.device !== run.on.device);
+      run.on = on;
+      if (fitted && on.id !== "webgpu") [fitted, run.grid] = [null, "usual"];
+      fresh = run.set(set, { anew }) === "fresh" || fresh;
+      if (other && !fresh) run.reset();
+      fresh ||= other;
+    }
     if (reset) run.reset();
-    const fresh = (set && run.set(set, { anew }) === "fresh") || Boolean(open || reset);
+    if (advance && run.on.id === "webgpu" && run.params.grid === "auto" && !fitted && !fixed) { // so the first picture need not wait for it
+      yield* fit();
+      fresh = true;
+    }
+    if (acts.length) touched = true;
+    if (fresh) taken = [];
     for (const [name, ...rest] of acts) run.act(name, ...rest);
     if (seek !== undefined) run.seek(seek);
     if (step) run.step(step);
-    if (advance) run.advance(advance);
-    const { frame, params, t, end, pace, real, sample } = run;
-    send({ frame, params, t, end, pace, real, sample, fresh, took: performance.now() - from });
+    if (advance) {
+      const own = run.params.backend === "auto" && !fixed;
+      if (own && best === null && run.on.id === "js" && (start > SLOW.start || (taken.length > 9 && median(taken) > SLOW.work))) yield* race();
+      if (run.params.grid === "auto" && !fixed && run.grid === "usual" && taken.length > 19 && median(taken) > SLOW.frame) {
+        run.grid = "coarse";
+        run.reset();
+        fresh = true;
+      }
+      const t = now();
+      run.advance(advance);
+      yield run.ready;
+      void run.frame;
+      taken = [...taken.slice(-29), now() - t];
+    }
+    yield run.ready;
+    const { frame, params, t, end, pace, real, sample, on } = run;
+    const using = { backend: on.id, why: on.why, grid: run.fineness };
+    send({ frame, params, t, end, pace, real, sample, fresh, using, took: now() - from });
     if (frame.spare) run.spend();
-  };
+  }
+  /** The same once more on JavaScript, if a graphics card or WebAssembly has let it down. */
+  function* safely(message) {
+    try {
+      yield* work(message);
+    } catch (e) {
+      if (!run || run.on.id === "js") throw e;
+      warn(`QMKit: ${run.on.id} failed, so JavaScript goes on. ${e.message}`);
+      const { demo, params, sample, seed } = run;
+      best = "js";
+      fitted = "usual";
+      run = new Run(demo, params, { seed: sample, on: { ...JS, why: e.message } });
+      run.seed = seed;
+      const { open, ...rest } = message;
+      yield* work({ ...rest, reset: true });
+    }
+  }
+  const receive = (message) => through(safely(message))?.catch((e) => send({ failed: e.message }));
+  receive.close = () => run?.close();
+  return receive;
 }

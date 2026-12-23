@@ -336,7 +336,7 @@ test("a slow demo shows a quick look first, then the thorough one, always at tha
   view.set({ height: 9 });
   await view.settled();
   assert.deepEqual(seen, [["0.1000", 256, 9], ["0.1000", 512, 9]]);
-  assert.equal(view.params.grid, "usual", "the setting itself is left alone");
+  assert.equal(view.params.grid, "auto", "the setting itself is left alone");
   view.set({ height: 9.5 });
   view.set({ grid: "coarse" });
   for (const from = performance.now(); performance.now() - from < 130; ); // while the quick look for 9.5 takes its time

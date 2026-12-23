@@ -1,6 +1,6 @@
 // Two particles meet at a beam splitter, pair by pair, while the delay between them is swept or set by hand. In greys: only counts here.
 
-import * as qm from "../js/qmkit.js";
+import { qm } from "./kit/qm.js";
 import { STORY, choice, define, range } from "./kit/define.js";
 import { SANS, count, disc, percent, polyline, signed } from "./kit/draw.js";
 import { canvas } from "./kit/pictures.js";

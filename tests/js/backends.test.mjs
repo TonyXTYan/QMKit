@@ -1,0 +1,240 @@
+// The demos on each backend: the numbers have to come out the same whatever works them out, and "auto" has to end somewhere sensible. Rust
+// runs where tools/build_wasm.sh demos/gpu/wasm has made it, and WebGPU where the npm package `webgpu` is there, as for webgpu.test.mjs.
+// QMKIT_STRICT=1 makes missing WebAssembly a failure, and WEBGPU_MODULE missing WebGPU.
+//
+//     tools/build_wasm.sh demos/gpu/wasm && node tests/js/backends.test.mjs
+
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { existsSync, readFileSync } from "node:fs";
+import * as qm from "../../js/qmkit.js";
+import { gpuDevice } from "../../js/qmkit-webgpu.js";
+import { demos, find } from "../../demos/all.js";
+import { JS, backend, provide, rustFrom } from "../../demos/kit/backends.js";
+import { defaults } from "../../demos/kit/define.js";
+import { qm as behind } from "../../demos/kit/qm.js";
+import { Run, engine } from "../../demos/kit/run.js";
+
+const file = (name) => new URL(`../../demos/gpu/wasm/${name}.wasm`, import.meta.url);
+const built = ["qmkit", "stepper-simd"].every((name) => existsSync(file(name)));
+if (process.env.QMKIT_STRICT && !built) throw new Error("no WebAssembly: run tools/build_wasm.sh demos/gpu/wasm");
+const noRust = built ? false : "there is no WebAssembly here";
+const openRust = async () => ({ library: await rustFrom(readFileSync(file("qmkit")), readFileSync(file("stepper-simd"))) });
+const without = async () => { throw new Error("it is not on this copy of the site"); };
+provide("rust", built ? openRust : without);
+
+let device = null;
+try {
+  const { create, globals } = await import(process.env.WEBGPU_MODULE ?? "webgpu");
+  Object.assign(globalThis, globals);
+  globalThis.gpu = create([]); // Dawn's bindings crash if this is ever collected
+  device = await gpuDevice(globalThis.gpu);
+  if (!device) throw new Error("there is no graphics card, not even a software one");
+} catch (why) {
+  if (process.env.WEBGPU_MODULE) throw why;
+}
+const noCard = device ? false : "no WebGPU here: see the top of webgpu.test.mjs";
+const card = (more) => async () => ({ library: qm, device, ...more });
+
+/** All the numbers of a frame, by where they are in it. */
+function numbers(it, at = "", out = new Map()) {
+  if (typeof it === "number") out.set(at, [it]);
+  else if (ArrayBuffer.isView(it)) out.set(at, it);
+  else if (it && typeof it === "object") for (const [k, v] of Object.entries(it)) if (k !== "spare") numbers(v, `${at}.${k}`, out);
+  return out;
+}
+function same(a, b, within, what) {
+  const [p, q] = [numbers(a), numbers(b)];
+  assert.deepEqual([...p.keys()], [...q.keys()], what);
+  for (const [at, v] of p) {
+    const w = q.get(at);
+    assert.equal(v.length, w.length, `${what}${at}`);
+    let [top, off] = [1, 0];
+    for (let i = 0; i < v.length; i++) {
+      top = Math.max(top, Math.abs(v[i]));
+      if (!Object.is(v[i], w[i])) off = Math.max(off, Math.abs(v[i] - w[i]));
+    }
+    assert.ok(off <= within * top, `${what}${at} is off by ${off} of ${top}`);
+  }
+}
+/** A run told by messages, as a page has it. */
+function told(demo, open = {}) {
+  let answer;
+  const to = engine(() => demo, (it) => answer(it));
+  const ask = (message) => new Promise((done, fail) => {
+    answer = (it) => (it.failed ? fail(new Error(it.failed)) : done({ ...it, frame: structuredClone({ ...it.frame, spare: null }) }));
+    to(message);
+  });
+  return { ask, first: ask({ open: { name: demo.name, seed: null, ...open } }), close: to.close };
+}
+
+for (const demo of demos) {
+  test(`${demo.name}: the same numbers from Rust`, { skip: noRust }, async () => {
+    const on = await backend("rust");
+    assert.equal(on.id, "rust");
+    const to = Math.min(1.2, find(demo.name).clock.end ?? 1.2);
+    const [a, b] = [JS, on].map((it) => new Run(demo, { grid: "coarse", ...(!demo.params.grid && { grid: undefined }) }, { seed: 3, on: it }));
+    for (const run of [a, b]) run.seek(to);
+    // Eigenvectors have a sign and more to choose freely.
+    same({ ...a.frame, vectors: 0 }, { ...b.frame, vectors: 0 }, 3e-6, demo.name);
+  });
+  test(`${demo.name}: it says rightly whether the library works for it`, () => {
+    let used = 0;
+    const watched = (it) => (typeof it === "function"
+      ? new Proxy(it, { apply: (f, self, a) => (used++, Reflect.apply(f, self, a)), get: (f, k) => (typeof f[k] === "function" && !Object.hasOwn(Function.prototype, k) ? watched(f[k]) : f[k]) })
+      : Object.fromEntries(Object.entries(it).map(([k, v]) => [k, typeof v === "function" ? watched(v) : v])));
+    const library = Object.fromEntries(Object.entries(qm).map(([k, v]) => [k, watched(v)]));
+    const run = new Run(demo, {}, { seed: 1, on: { ...JS, library } });
+    run.advance(run.pace / 2);
+    void run.frame;
+    const pick = Object.entries(demo.params).find(([, p]) => p.kind === "choice" && !p.advanced && !p.look);
+    if (pick) run.set({ [pick[0]]: pick[1].options.at(-1)[0] }); // some keep what they have once worked out
+    run.advance(run.pace / 2);
+    void run.frame;
+    assert.equal(used > 0, demo.backends.length > 1, `${used} calls`);
+    assert.equal(Boolean(demo.params.backend), demo.backends.length > 1);
+    if (demo.params.backend) assert.deepEqual([demo.params.backend.value, demo.params.backend.advanced], ["auto", true]);
+  });
+}
+
+test("what works a demo out is changed by a setting, and the same moment looks the same after it", { skip: noRust }, async () => {
+  const { ask, first } = told(find("reference-frames"), { params: { backend: "js" }, seed: 5 });
+  assert.equal((await first).using.backend, "js");
+  const before = await ask({ seek: 0.4 });
+  const changed = await ask({ set: { backend: "rust" }, seek: 0.4 });
+  assert.deepEqual([changed.fresh, changed.using.backend, changed.using.why, changed.t], [true, "rust", null, before.t]);
+  same(before.frame, changed.frame, 1e-9, "reference-frames");
+  assert.equal((await ask({ set: { backend: "rust" } })).fresh, false, "nothing to do for the one there is");
+});
+
+test("a backend that is not here leaves the work to JavaScript, and says why", async () => {
+  provide("rust", without);
+  provide("webgpu", async () => { throw new Error("this browser has no WebGPU, or the page is not on https"); });
+  for (const [id, why] of [["rust", /not on this copy/], ["webgpu", /no WebGPU/]]) {
+    const { first, ask } = told(find("tunnelling"), { params: { backend: id, grid: "coarse" } });
+    const { using } = await first;
+    assert.equal(using.backend, "js");
+    assert.match(using.why, why);
+    assert.ok((await ask({ advance: 0.1 })).t > 0.09);
+  }
+  const { using } = await told(find("tunnelling")).first;
+  assert.deepEqual([using.backend, using.grid], ["js", "usual"]);
+  provide("rust", built ? openRust : without);
+});
+
+/** A demo that takes as long as it is told to, by the library that is at work. */
+const slow = (cost) => ({
+  ...find("bell"), name: "slow", backends: ["js", "rust"],
+  params: { ...find("tunnelling").params }, clock: { unit: "s", pace: () => 1 }, readings: () => ({}),
+  simulate: ({ grid }, { random }) => {
+    const wait = (ms) => { for (const end = performance.now() + ms; performance.now() < end;); };
+    const first = random();
+    wait(cost.start?.() ?? 0);
+    return { t: 0, advance(by) { this.t += by; wait(cost.frame?.(grid) ?? 0); }, frame() { return { grid, first, t: this.t }; } };
+  },
+});
+test("left to the device, the faster of JavaScript and Rust does a slow demo, and it goes on where it was", async () => {
+  let js = true; // which library is at work
+  for (const [rust, wins] of [[5, "rust"], [60, "js"]]) {
+    const library = { ...qm };
+    provide("rust", async () => ({ library }));
+    const demo = slow({ start: () => (js ? 40 : rust) });
+    const { simulate } = demo;
+    demo.simulate = (...a) => {
+      js = behind.units === qm.units;
+      return simulate(...a);
+    };
+    library.units = { ...qm.units };
+    const { ask, first } = told(demo, { params: { backend: "auto" } });
+    const { using, frame } = await first;
+    assert.equal(using.backend, "js");
+    const next = await ask({ advance: 0.05 });
+    assert.deepEqual([next.using.backend, next.fresh, next.frame.first], [wins, false, frame.first]);
+    assert.ok(Math.abs(next.t - 0.05) < 1e-12);
+    assert.equal((await ask({ reset: true })).using.backend, wins);
+    // With a seed it is the same everywhere.
+    const fixed = told(demo, { params: { backend: "auto" }, seed: 4, fixed: true });
+    await fixed.first;
+    assert.equal((await fixed.ask({ advance: 0.05 })).using.backend, "js");
+  }
+  provide("rust", built ? openRust : without);
+});
+
+test("a grid that this device is too slow for gets coarser by itself, and one that was asked for does not", async () => {
+  const demo = slow({ frame: (grid) => (grid === "coarse" ? 2 : 17) });
+  for (const [grid, ends] of [["auto", "coarse"], ["usual", "usual"]]) {
+    const { ask, first } = told(demo, { params: { backend: "js", grid } });
+    assert.equal((await first).using.grid, "usual");
+    let fresh = 0;
+    let last;
+    for (let i = 0; i < 25; i++) fresh += (last = await ask({ advance: 1 / 60 })).fresh;
+    assert.deepEqual([last.using.grid, fresh], [ends, grid === "auto" ? 1 : 0]);
+  }
+});
+
+for (const [name, at] of [["double-slit", 1.4], ["aharonov-bohm", 1.2], ["tunnelling", 0.7]]) {
+  test(`${name}: the graphics card gives JavaScript's picture, and on a finer grid the same physics`, { skip: noCard }, async () => {
+    provide("webgpu", card());
+    const demo = find(name);
+    const runs = {};
+    for (const [id, grid] of [["js", "coarse"], ["webgpu", "coarse"], ["webgpu", "usual"], ["js", "usual"]]) {
+      const { ask, first, close } = told(demo, { params: { backend: id, grid }, seed: 2 });
+      await first;
+      await ask({ advance: at / 2 });
+      runs[`${id} ${grid}`] = await ask({ seek: at });
+      close();
+    }
+    const [a, b, fine, right] = Object.values(runs);
+    assert.deepEqual([a.using.backend, b.using.backend, b.using.why], ["js", "webgpu", null]);
+    const off = Math.max(...a.frame.data.map((v, q) => Math.abs(v - b.frame.data[q])));
+    assert.ok(off < 5e-5, `the wave is off by ${off} of its peak`);
+    const f = demo.readings(fine.frame, fine.params);
+    for (const [key, v] of Object.entries(demo.readings(right.frame, right.params))) {
+      if (key === "hits") assert.ok(Math.abs(f.hits - v) <= 2, `${f.hits} dots and ${v}`);
+      else assert.ok(Math.abs(f[key] - v) <= 1e-3 * Math.max(1, Math.abs(v)), `${key}: ${f[key]} and ${v}`);
+    }
+  });
+}
+
+test("a real card is taken without asking, with a grid that it can do in time; one that is only the processor is not", { skip: noCard }, async () => {
+  provide("webgpu", card({ soft: true }));
+  assert.equal((await told(find("tunnelling")).first).using.backend, "js");
+  provide("webgpu", card());
+  const { ask, first } = told(find("tunnelling"));
+  const { using, t } = await first;
+  assert.deepEqual([using.backend, using.grid, t], ["webgpu", "usual", 0]);
+  const playing = await ask({ advance: 0.02 });
+  assert.ok(["usual", "fine", "finest"].includes(playing.using.grid));
+  assert.deepEqual([playing.fresh, playing.t], [true, 0.02]);
+  assert.equal((await ask({ advance: 0.02 })).fresh, false);
+  assert.equal((await told(find("tunnelling"), { seed: 1, fixed: true }).first).using.backend, "js");
+});
+
+test("a card that is lost on the way leaves the rest to JavaScript", { skip: noCard }, async () => {
+  let gone = false;
+  const failing = new Proxy(device, { get: (it, key) => {
+    if (gone && key === "queue") throw new Error("the device is lost");
+    return typeof it[key] === "function" ? it[key].bind(it) : it[key];
+  } });
+  provide("webgpu", async () => ({ library: qm, device: failing }));
+  const { warn } = console;
+  console.warn = () => {};
+  try {
+    const { ask, first } = told(find("tunnelling"), { params: { backend: "webgpu", grid: "coarse" } });
+    assert.equal((await first).using.backend, "webgpu");
+    gone = true;
+    const { using, t, fresh } = await ask({ advance: 0.1 });
+    assert.equal(using.backend, "js");
+    assert.match(using.why, /lost/);
+    assert.ok(fresh && t > 0.09);
+    assert.ok((await ask({ advance: 0.1 })).t > 0.19);
+  } finally {
+    console.warn = warn;
+    provide("webgpu", card());
+  }
+});
+
+test("a demo without a word on it has both, and one cannot call a setting of its own backend", () => {
+  assert.deepEqual(find("bell").backends, ["js", "rust"]);
+  assert.equal(defaults(find("double-slit")).grid, "auto");
+});

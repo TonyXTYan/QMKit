@@ -261,6 +261,7 @@ export default define({
   clock: { unit: "drops", step: 0.1, pace: () => 1 / 2.6 },
   still: 3.55,
   print: 40.55,
+  backends: ["js"], // none of its work is the library's
   simulate: (params, { random }) => new Board({ ...params, rows: round(params.rows) }, { random }),
   readings: ({ odds, bell, n }) => ({ n, spread: spread(odds), bell: spread(bell) }),
   again: { label: "Empty the bins", act: "clear", play: false },

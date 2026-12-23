@@ -32,6 +32,7 @@ for (const name of NAMES) {
   test(`${name}: every choice and preset draws, says something and leaves no hole`, () => {
     const looks = [{}, ...Object.values(demo.presets)];
     for (const [key, p] of Object.entries(demo.params)) {
+      if (key === "backend") continue; // backends.test.mjs has that
       if (p.kind === "choice") looks.push(...p.options.map(([value]) => ({ [key]: value })));
       else looks.push({ [key]: p.min }, { [key]: p.max });
     }

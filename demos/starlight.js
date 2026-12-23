@@ -553,6 +553,7 @@ export default define({
   },
   clock: { unit: "s", step: 0.5, most: 0.25, pace: () => 1 },
   still: 1,
+  backends: ["js"], // none of its work is the library's
   simulate: (params, { random }) => new Starlight(params, { random }),
   readings: ({ kelvin, stars, best, left, need, misses }) => ({ temperature: kelvin ?? 0, stars, best, left: Number.isFinite(left) ? left : -1, need, misses }),
   again: { label: "New game", act: "begin", play: true },

@@ -4,7 +4,7 @@
 // With nothing lost, the pair is worked out at any time at once: an excited atom with n photons only ever trades places with an atom at rest
 // and n + 1. With loss it is one density matrix of both, which the library takes on in steps.
 
-import * as qm from "../js/qmkit.js";
+import { qm } from "./kit/qm.js";
 import { average, pure, purity } from "./decay.js";
 import { HUES, hues, level } from "./kit/plain.js";
 import { STORY, choice, define, range } from "./kit/define.js";

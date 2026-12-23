@@ -1,7 +1,7 @@
 // Two Bragg resonances from one pulse of light, each with a phase of its own: what each does to a cloud of metastable helium, how much one
 // disturbs the other, and what is left for a Bell test. After arXiv:2411.09284 and arXiv:2609.02009.
 
-import * as qm from "../js/qmkit.js";
+import { qm } from "./kit/qm.js";
 import { detail } from "./bragg.js";
 import { lattice } from "./helium.js";
 import { css, phaseColour } from "./kit/colour.js";

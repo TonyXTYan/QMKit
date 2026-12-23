@@ -56,6 +56,20 @@ export function twoParts(n, at, unit = 1) {
   }
   return out;
 }
+/** twoParts(f.c.length, times(f, g)) without a pair of its own for every point, of which a fine grid has a million. */
+function turns({ c, s }, g) {
+  const n = c.length;
+  const out = new Float32Array(4 * n);
+  for (let q = 0; q < n; q++) {
+    const re = g ? c[q] * g.c[q] - s[q] * g.s[q] : c[q];
+    const im = g ? c[q] * g.s[q] + s[q] * g.c[q] : s[q];
+    out[4 * q] = Math.round(re * 4096) / 4096;
+    out[4 * q + 1] = Math.round(im * 4096) / 4096;
+    out[4 * q + 2] = re - out[4 * q];
+    out[4 * q + 3] = im - out[4 * q + 1];
+  }
+  return out;
+}
 export const times = (f, g) => (g ? (q) => [f.c[q] * g.c[q] - f.s[q] * g.s[q], f.c[q] * g.s[q] + f.s[q] * g.c[q]] : (q) => [f.c[q], f.s[q]]);
 
 const MUL = /* wgsl */ `
@@ -171,7 +185,7 @@ class GpuSplitStep2D {
       }, 1 / n));
     };
     const twiddles = (n) => constant(twoParts(n, (j) => [Math.cos((2 * Math.PI * j) / n), -Math.sin((2 * Math.PI * j) / n)]));
-    const turning = (f, g) => constant(twoParts(size, times(f, g)));
+    const turning = (f, g) => constant(turns(f, g));
 
     const pipeline = (code) => device.createComputePipeline({ layout: "auto", compute: { module: device.createShaderModule({ code }) } });
     const bind = (p, count, entries) => ({

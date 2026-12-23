@@ -21,12 +21,13 @@ const more = {
 /** What both have in common. `tube` says whether the coil is there. */
 const slits = (tube, { settings, ...its }) => define({
   // A pass takes about nine seconds to watch, whatever the wavelength.
-  clock: { unit: "passes", real: { unit: "units of time", per: (p, run) => run.period * run.scene.dt }, quick: { grid: "coarse" }, step: 0.05, most: 0.03, whole: true, pace: (p, run) => (5.6 * p.wave) / (2 * Math.PI) / (run.period * run.scene.dt) },
+  clock: { unit: "passes", real: { unit: "units of time", per: (p, run) => run.period * run.beat }, quick: { grid: "coarse" }, step: 0.05, most: 0.03, whole: true, pace: (p, run) => (5.6 * p.wave) / (2 * Math.PI) / (run.period * run.beat) },
   still: 0.35,
   print: 3.4, // by then there are dots
   heavy: true,
-  simulate: (p, { random }) => {
-    const run = new SlitRun(settings(p), { rate: p.rate, random });
+  backends: ["js", "rust", "webgpu"],
+  simulate: (p, { random, gpu }) => {
+    const run = new SlitRun({ ...settings(p), gpu }, { rate: p.rate, random });
     run.set = (now, changed) => {
       run.rate = now.rate; // from the next pass on
       return changed.every((k) => k === "rate");

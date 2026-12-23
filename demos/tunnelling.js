@@ -7,7 +7,7 @@ import { Pass, TUNNEL, Tunnelling, electron } from "./sim.js";
 
 const { energy, time } = electron(1);
 export const UNITS = ["Units", `ħ and the particle's mass are 1. For an electron with lengths in nanometres, one unit of energy is ${energy.toFixed(4)} eV and one unit of time is ${time.toFixed(2)} fs.`];
-export const METHOD = ["Method", "This solves the time-dependent Schrödinger equation in two dimensions, by split-step Fourier evolution on about 65,000 points. Waves that reach the edge are absorbed and still counted."];
+export const METHOD = ["Method", "This solves the time-dependent Schrödinger equation in two dimensions, by split-step Fourier evolution on about 65,000 points, or up to a million where a graphics card does it. Waves that reach the edge are absorbed and still counted."];
 export const HEIGHT = ["Height and brightness", "Both follow |ψ|, not |ψ|², so that faint waves stay visible. Glass walls are drawn taller for a higher potential, but on their own scale. Floor lines are 10 units apart."];
 
 /** The corners of a box, for what must fit in a picture. */
@@ -37,7 +37,8 @@ export default define({
   clock: { unit: "passes", real: { unit: "units of time", per: (p, run) => run.scene.tEnd }, quick: { grid: "coarse" }, end: 1, rest: 0.8, most: 0.03, pace: (p, run) => 5.2 / Math.sqrt(2 * p.energy) / run.scene.tEnd },
   still: 0.38,
   heavy: true,
-  simulate: (params) => new Pass(new Tunnelling(params)),
+  simulate: (params, { gpu }) => new Pass(new Tunnelling({ ...params, gpu })),
+  backends: ["js", "rust", "webgpu"],
   readings: ({ shares, expected }) => ({ ...shares, expected }),
 
   pictures: {

@@ -21,12 +21,18 @@ export const choice = (label, options, value, more = {}) => ({
 
 /** Two advanced settings of a wave on a grid: how fine the grid is, and how long the steps in time are. `work` is what twice as fine costs. */
 export const onGrid = (work) => ({
-  grid: choice("Grid", [["coarse", "Coarse"], ["usual", "Usual"], ["fine", "Fine"]], "usual", {
-    advanced: true, note: `Half or twice as many points each way. The fine one takes ${work} times as long.`,
+  grid: choice("Grid", [["auto", "Automatic"], ["coarse", "Coarse"], ["usual", "Usual"], ["fine", "Fine"], ["finest", "Finest"]], "auto", {
+    advanced: true, note: `Half as many points each way as usual, twice or four times. Each doubling takes ${work} times the work, and the finest needs a graphics card. Automatic is as fine as this device can do in time.`,
   }),
   steps: range("Time step, against the usual one", [0.25, 4, 0.25], 1, { advanced: true, text: (v) => `${v}×`, note: "Too long a step shows as false ripples in the wave." }),
 });
-export const FINENESS = { coarse: 0.5, usual: 1, fine: 2 };
+export const FINENESS = { coarse: 0.5, usual: 1, auto: 1, fine: 2, finest: 4 };
+
+/** What each backend is called where one is picked. */
+const WORKERS = { js: "JavaScript", rust: "Rust", webgpu: "Graphics card" };
+const workers = (names) => choice("Worked out by", [["auto", "Automatic"], ...names.map((id) => [id, WORKERS[id]])], "auto", {
+  advanced: true, note: `Automatic is what turns out fastest on this device. Rust and JavaScript give the same numbers${names.includes("webgpu") ? ", and a graphics card the same to about four digits" : ""}.`,
+});
 
 /** What a demo can be for: its `kind`, then the heading and the sentence over its part of the grid, in the order of the parts. */
 export const KINDS = {
@@ -43,6 +49,7 @@ export const STORY = Symbol("story");
 
 /** Checks a demo's parts when it is written rather than when it is first drawn, and fills in what may be left out. */
 export function define(demo) {
+  const { backends = ["js", "rust"] } = demo;
   for (const need of ["name", "title", "params", "clock", "simulate", "pictures"]) {
     if (!demo[need]) throw new TypeError(`demo ${demo.name ?? "with no name"}: it needs ${need}`);
   }
@@ -57,8 +64,10 @@ export function define(demo) {
   if (sound?.hear && (!sound.says || demo.params.sound)) {
     throw new TypeError(`demo ${demo.name}: ${sound.says ? "its sound is switched by a button, so no setting can be called sound" : "its sound needs `says`, what it stands for"}`);
   }
+  if (demo.params.backend) throw new TypeError(`demo ${demo.name}: what works it out is a setting that every demo has, so none of its own can be called backend`);
   return Object.freeze({
-    kind: "educational", line: "", thumb: {}, still: 0, readings: () => ({}), tell: () => ({}), presets: {}, buttons: [], words: [STORY], ...demo,
+    kind: "educational", line: "", thumb: {}, still: 0, readings: () => ({}), tell: () => ({}), presets: {}, buttons: [], words: [STORY], ...demo, backends,
+    params: backends.length > 1 ? { ...demo.params, backend: workers(Object.keys(WORKERS).filter((id) => backends.includes(id))) } : demo.params,
     notes: sound?.says ? [...notes, ["What you hear", sound.says]] : notes,
   });
 }

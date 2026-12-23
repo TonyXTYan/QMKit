@@ -2,7 +2,8 @@
 //
 // Natural units, ħ = m = 1, unless a demo says otherwise: a packet of wavenumber k moves at speed k with energy k²/2.
 
-import * as qm from "../js/qmkit.js";
+import { qm } from "./kit/qm.js";
+import { CardWave } from "./kit/card.js";
 import { FINENESS } from "./kit/define.js";
 
 // Each demo's simulation keeps to one form, which kit/run.js drives: `t` is its clock, `advance(by)` moves that on, and `frame()` is
@@ -14,33 +15,60 @@ const sum = (a, from, to) => {
   return s;
 };
 
-/** One particle on a 2D grid, evolved with an absorbing edge that remembers what it took. */
+/** f(value) now, or once a promise for the value is kept. */
+const after = (value, f) => (value?.then ? value.then(f) : f(value));
+
+/**
+ * One particle on a 2D grid, evolved with an absorbing edge that remembers what it took. With `gpu`, a GPUDevice, the wave stays on the
+ * graphics card: `ready` is then a promise of the start, and `fetch()` brings back what a picture needs. `watch` is what a card notes down.
+ */
 class Scene {
-  constructor({ grid, V, A = null, mask, psi, dt, tEnd }) {
+  constructor({ grid, V, A = null, mask, psi, dt, tEnd, gpu = null, watch }) {
     Object.assign(this, { grid, V, psi, dt, tEnd, t: 0 });
-    this.stepper = qm.evolve2d.splitStep({ grid, V, dt, mask, A });
     this.absorbed = new Float64Array(grid.size);
     let peak = 0;
     for (let q = 0; q < grid.size; q++) peak = Math.max(peak, psi.re[q] ** 2 + psi.im[q] ** 2);
     this.peak = Math.sqrt(peak); // |ψ| at the start, the unit of height and brightness
     this.start = { re: psi.re.slice(), im: psi.im.slice() };
+    if (gpu) {
+      this.card = new CardWave(gpu, { grid, V, dt, mask, A }, watch);
+      this.rewind();
+      this.ready = this.card.ready;
+    } else this.stepper = qm.evolve2d.splitStep({ grid, V, dt, mask, A });
   }
   /** Back to the start, without working out the potential again. */
   rewind() {
     this.psi = { re: this.start.re.slice(), im: this.start.im.slice() };
     this.absorbed.fill(0);
     this.t = 0;
+    this.card?.load(this.psi);
+    this.wave = null;
   }
   advance(steps) {
-    this.psi = this.stepper.step(this.psi, steps, this.absorbed);
     this.t += steps * this.dt;
+    if (this.card) this.card.run(steps);
+    else this.psi = this.stepper.step(this.psi, steps, this.absorbed);
+  }
+  /** Brings the wave from the card, if it is there, and with `taken` what the edges have absorbed. */
+  fetch({ taken = false } = {}) {
+    return this.card?.read({ taken }).then(([wave, absorbed]) => {
+      this.wave = wave;
+      if (absorbed) this.absorbed = absorbed;
+    });
+  }
+  destroy() {
+    this.card?.destroy();
   }
   /** ψ in units of its starting peak, interleaved for a two-channel texture. */
   texture(out = new Float32Array(2 * this.grid.size)) {
-    const { re, im } = this.psi;
+    const { wave, peak, psi: { re, im } } = this;
+    if (wave) {
+      for (let q = 0; q < out.length; q++) out[q] = wave[q] / peak;
+      return out;
+    }
     for (let q = 0; q < re.length; q++) {
-      out[2 * q] = re[q] / this.peak;
-      out[2 * q + 1] = im[q] / this.peak;
+      out[2 * q] = re[q] / peak;
+      out[2 * q + 1] = im[q] / peak;
     }
     return out;
   }
@@ -50,8 +78,9 @@ class Scene {
   }
   /** Probability in each column of cells, on the grid and already absorbed, so the total stays 1. */
   columns() {
-    const { nx, ny, dx, dA } = this.grid;
-    const p = this.grid.marginals(this.psi).x;
+    const { wave, grid: { nx, ny, dx, dy, dA } } = this;
+    const p = wave ? new Float64Array(nx) : this.grid.marginals(this.psi).x;
+    if (wave) for (let i = 0, q = 0; i < nx; i++) for (let j = 0; j < 2 * ny; j++, q++) p[i] += wave[q] * wave[q] * dy;
     for (let i = 0; i < nx; i++) p[i] = p[i] * dx + sum(this.absorbed, i * ny, (i + 1) * ny) * dA;
     return p;
   }
@@ -63,14 +92,20 @@ export class Pass {
   end = 1;
   constructor(scene) {
     this.scene = scene;
+    this.ready = scene.ready;
     this.steps = Math.ceil(scene.tEnd / scene.dt);
     this.done = 0;
   }
   advance(by) {
     this.t = Math.min(this.t + by, this.end);
     const to = Math.floor(this.t * this.steps + 1e-6);
-    if (to > this.done) this.scene.advance(to - this.done);
+    if (to === this.done) return;
+    this.scene.advance(to - this.done);
     this.done = to;
+    return this.scene.fetch({ taken: true });
+  }
+  destroy() {
+    this.scene.destroy();
   }
   frame() {
     const { grid: { x, y, nx, ny, dx, dy }, edges, expected } = this.scene;
@@ -98,7 +133,7 @@ export function averageT(packet, barrier) {
 export const TUNNEL = { length: [56, 40], n: [512, 128], start: -13, sigma: 2.2, gap: 1.5, edge: 5, dt: 0.014 };
 
 export class Tunnelling extends Scene {
-  constructor({ shape = "wall", energy = 4.5, height = 6, size = 0.5, angle = 0, sigma = TUNNEL.sigma, gap = TUNNEL.gap, edge = TUNNEL.edge, grid: made = "usual", steps = 1 } = {}) {
+  constructor({ shape = "wall", energy = 4.5, height = 6, size = 0.5, angle = 0, sigma = TUNNEL.sigma, gap = TUNNEL.gap, edge = TUNNEL.edge, grid: made = "usual", steps = 1, gpu = null } = {}) {
     const { n, length, start } = TUNNEL;
     const fine = FINENESS[made];
     const dt = (TUNNEL.dt * steps) / fine ** 2;
@@ -126,7 +161,7 @@ export class Tunnelling extends Scene {
       V = grid.product(wall, new Float64Array(grid.ny).fill(1));
     }
     super({
-      grid, V, dt,
+      grid, V, dt, gpu,
       mask: edge ? qm.evolve2d.absorbingMask({ grid, width: edge }) : null,
       psi: grid.normalize(grid.product(px.psi(grid.x), py.psi(grid.y))),
       tEnd: (3.2 * -start) / px.k0,
@@ -170,7 +205,7 @@ export class DoubleSlit extends Scene {
    * `flux`, unless null, puts a long solenoid inside the wall between the slits, in a sleeve the electron cannot enter: a flux
    * in units of h/e, pointing up. The charge is −e, so in the units of h/q that QMKit takes it counts negative.
    */
-  constructor({ k = 5, separation = 6, width = 1.2, open = "both", flux = null, beam = SLITS.sigma[1], grid: made = "usual", steps = 1 } = {}) {
+  constructor({ k = 5, separation = 6, width = 1.2, open = "both", flux = null, beam = SLITS.sigma[1], grid: made = "usual", steps = 1, gpu = null } = {}) {
     const { n, length, center, start, sigma, wall, height, screen, edge, tube } = SLITS;
     const fine = FINENESS[made];
     const dt = (SLITS.dt * steps) / fine;
@@ -193,7 +228,7 @@ export class DoubleSlit extends Scene {
     let A = null;
     const core = [];
     if (flux !== null) {
-      A = qm.evolve2d.fluxTube({ grid, flux: -flux, radius: tube.radius, center: tube.at });
+      if (flux) A = qm.evolve2d.fluxTube({ grid, flux: -flux, radius: tube.radius, center: tube.at }); // without it a step takes half as long
       for (let i = 0, q = 0; i < grid.nx; i++) {
         for (let j = 0; j < grid.ny; j++, q++) {
           const [x, y] = [grid.x[i] - tube.at[0], grid.y[j] - tube.at[1]];
@@ -208,22 +243,46 @@ export class DoubleSlit extends Scene {
         }
       }
     }
-    super({ grid, dt, V, A, psi, mask: grid.product(mx, my), tEnd: (screen - start + 12) / k });
+    const first = grid.x.findIndex((x) => x > screen);
+    super({ grid, dt, V, A, psi, mask: grid.product(mx, my), tEnd: (screen - start + 12) / k, gpu, watch: { first, spot: core } });
     this.core = core;
+    this.first = first;
+    this.rows = null; // the clicks, if the card counts them
     this.inTube = 0; // the largest probability of finding the electron where the field is, at any moment so far
-    if (flux) this.reference = noFlux({ k, separation, width, open, beam, grid: made, steps });
+    if (flux) this.reference = noFlux({ k, separation, width, open, beam, grid: made, steps }, gpu);
     this.slits = slits;
-    this.first = grid.x.findIndex((x) => x > screen);
     this.fringe = (((2 * Math.PI) / k) * (screen - wall[1])) / separation; // λD/d
+  }
+  rewind() {
+    super.rewind();
+    this.rows = this.card && new Float64Array(this.grid.ny);
   }
   advance(steps) {
     super.advance(steps);
-    if (this.core.length) {
+    if (this.core.length && !this.card) {
       const { re, im } = this.psi;
       this.inTube = Math.max(this.inTube, this.core.reduce((sum, q) => sum + re[q] ** 2 + im[q] ** 2, 0) * this.grid.dA);
     }
-    // The same setting with no flux, run once alongside and then remembered.
-    if (this.reference && this.reference.t < this.reference.tEnd) this.reference.advance(steps);
+    // The same setting with no flux, run once alongside and then remembered. On a card, arrive() sees to it.
+    const { reference: r, card } = this;
+    if (r && !card && r.t < r.tEnd) r.advance(steps);
+  }
+  /** Goes on `count` times by `steps`. Gives the clicks so far after each, or a promise of them if the wave is on the card. */
+  arrive(count, steps) {
+    if (!this.card) {
+      return Array.from({ length: count }, () => {
+        this.advance(steps);
+        return this.clicks();
+      });
+    }
+    const { reference: r } = this;
+    const beside = r && r.t < r.tEnd ? r.arrive(count, steps) : null;
+    this.t += count * steps * this.dt;
+    return Promise.all([this.card.watch(count, steps), beside]).then(([{ rows, most }]) => {
+      this.inTube = Math.max(this.inTube, most);
+      this.rows = rows.at(-1);
+      return rows;
+    });
   }
   report() {
     const { reference: r } = this;
@@ -231,6 +290,7 @@ export class DoubleSlit extends Scene {
   }
   /** Probability absorbed behind the screen so far, in each row of cells along y. */
   clicks() {
+    if (this.rows) return this.rows;
     const { nx, ny, dA } = this.grid;
     const p = new Float64Array(ny);
     for (let i = this.first; i < nx; i++) for (let j = 0; j < ny; j++) p[j] += this.absorbed[i * ny + j] * dA;
@@ -239,11 +299,12 @@ export class DoubleSlit extends Scene {
 }
 
 const plainRuns = new Map();
-function noFlux(params) {
-  const key = JSON.stringify(params);
+function noFlux(params, gpu) {
+  const key = JSON.stringify([params, Boolean(gpu)]);
   if (!plainRuns.has(key)) {
+    for (const run of plainRuns.values()) run.destroy();
     plainRuns.clear();
-    plainRuns.set(key, new DoubleSlit({ ...params, flux: 0 }));
+    plainRuns.set(key, new DoubleSlit({ ...params, flux: 0, gpu }));
   }
   return plainRuns.get(key);
 }
@@ -277,12 +338,19 @@ export class SlitRun {
   constructor(params, { rate = 1000, random = Math.random } = {}) {
     Object.assign(this, { rate, random });
     this.scene = new DoubleSlit(params);
-    this.steps = Math.ceil(this.scene.tEnd / this.scene.dt);
-    this.period = Math.round(this.steps * (1 + PAUSE));
-    this.arrivals = []; // what each step of a pass brings to each row of the screen
-    this.whole = null; // and all of them together
-    this.waved = 0; // steps the wave itself has made in the pass it is in
+    this.ready = this.scene.ready;
+    // A card takes the short steps of a fine grid several at a time, about as long together as one of the usual grid.
+    this.stride = this.scene.card ? Math.max(1, Math.round(SLITS.dt / this.scene.dt)) : 1;
+    this.beat = this.scene.dt * this.stride;
+    this.beats = Math.ceil(this.scene.tEnd / this.beat);
+    this.period = Math.round(this.beats * (1 + PAUSE));
+    this.sofar = []; // what the rows of the screen have had after each beat of a pass
+    this.waved = 0; // beats the wave itself has made in the pass it is in
     this.clear();
+  }
+  /** All that a pass brings to the screen, once one has been through. */
+  get whole() {
+    return this.sofar.length === this.beats ? this.sofar.at(-1) : null;
   }
   /** Wipes the screen and starts a new pass. */
   clear() {
@@ -301,34 +369,43 @@ export class SlitRun {
     this.fired += this.left.length;
     this.sum = 0;
     this.landed = false;
-    this.arrived = this.whole ?? new Float64Array(this.scene.grid.ny);
+    this.arrived = this.nothing ??= new Float64Array(this.scene.grid.ny);
   }
-  /** Brings the wave to this step of a pass. */
-  #wave(step) {
-    if (step < this.waved) {
+  /** Brings the wave to this beat of a pass. */
+  #wave(beat) {
+    if (beat < this.waved) {
       this.scene.rewind();
       this.waved = 0;
     }
-    if (step > this.waved) this.scene.advance(step - this.waved);
-    this.waved = step;
+    if (beat > this.waved) this.scene.advance((beat - this.waved) * this.stride);
+    this.waved = beat;
   }
   advance(passes) {
     this.t += passes;
     const to = Math.floor(this.t * this.period + 1e-6);
-    for (; this.done < to; this.done++) {
-      const step = this.done % this.period;
-      if (step === 0 && this.done > 0) this.#begin();
-      if (step >= this.steps) continue;
-      if (!this.arrivals[step]) {
-        const before = step === 0 ? new Float64Array(this.scene.grid.ny) : this.arrived;
-        this.#wave(step + 1);
-        this.arrived = this.scene.clicks();
-        this.arrivals.push(this.arrived.map((v, j) => Math.max(v - before[j], 0)));
-        if (step === this.steps - 1) this.whole = this.arrived;
-      }
-      this.#land(this.arrivals[step]);
+    const fresh = Math.min(to, this.beats) - this.sofar.length;
+    let rows = [];
+    if (fresh > 0) {
+      this.#wave(this.sofar.length);
+      rows = this.scene.arrive(fresh, this.stride);
+      this.waved += fresh;
     }
-    this.#wave(Math.min(this.done % this.period, this.steps));
+    return after(rows, (rows) => {
+      this.sofar.push(...rows);
+      for (; this.done < to; this.done++) {
+        const beat = this.done % this.period;
+        if (beat === 0 && this.done > 0) this.#begin();
+        if (beat >= this.beats) continue;
+        const before = this.arrived;
+        this.arrived = this.sofar[beat];
+        this.#land(this.arrived.map((v, j) => Math.max(v - before[j], 0)));
+      }
+      this.#wave(Math.min(this.done % this.period, this.beats));
+      return this.scene.fetch();
+    });
+  }
+  destroy() {
+    this.scene.destroy();
   }
   #land(fresh) {
     const { reach, tall, bins, room } = SCREEN;
@@ -354,7 +431,7 @@ export class SlitRun {
     const dots = this.dots.slice(0, 3 * Math.min(hits, SCREEN.room));
     return {
       grid: { x, y, nx, ny, dx, dy }, data, slits, fringe, hits, fired, dots, bins: this.bins.slice(), inTube, without,
-      flying: !this.landed && this.done % this.period < this.steps, // fired, and none of this pass has arrived yet
+      flying: !this.landed && this.done % this.period < this.beats, // fired, and none of this pass has arrived yet
       curve: whole ?? this.arrived, finished: whole !== null, // the chance of a dot in each row, complete after one pass
       shift: whole && without ? fringePhase(whole, without, y, fringe) : null,
       spare: [data, dots],

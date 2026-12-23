@@ -1,7 +1,7 @@
 // A qubit's state is sent from Alice to Bob with half a pair each and two bits, run after run. What Bob holds at every moment is worked out
 // from the state of all three qubits; only Alice's answers and the check at the end are chance.
 
-import * as qm from "../js/qmkit.js";
+import { qm } from "./kit/qm.js";
 import { STORY, choice, define, range } from "./kit/define.js";
 import { SANS, count, disc, glow, percent, polyline } from "./kit/draw.js";
 import { Globe } from "./kit/globe.js";

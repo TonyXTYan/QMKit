@@ -1,7 +1,7 @@
 // Boxes of any shape for a particle: outlines, what they make when one is added to or cut out of another, and the states that fit inside.
 // Lengths are in nanometres and the particle is an electron, with ħ = m = 1, so an energy of 1 is ħ²/(m·nm²) = 76.2 meV.
 
-import { Grid2D, solve2d } from "../js/qmkit.js";
+import { qm } from "./kit/qm.js";
 
 export const MEV = 76.19964; // ħ²/(m·nm²) for an electron
 export const LEVELS = 24; // how many states are worked out
@@ -84,7 +84,7 @@ export function hold(layers, V = null, count = LEVELS) {
   const sample = (step) => {
     const n = [w, h].map((v) => ceil(v / step) + 3);
     // Off the middle by a part of a step, so that no wall of a neat shape runs along a row of points.
-    const grid = Grid2D.periodic({ n, length: n.map((k) => k * step), center: [(x0 + x1) / 2 + 0.13 * step, (y0 + y1) / 2 + 0.21 * step] });
+    const grid = qm.Grid2D.periodic({ n, length: n.map((k) => k * step), center: [(x0 + x1) / 2 + 0.13 * step, (y0 + y1) / 2 + 0.21 * step] });
     const region = new Float64Array(grid.size);
     let area = 0;
     for (let i = 0, q = 0; i < grid.nx; i++) {
@@ -103,7 +103,7 @@ export function hold(layers, V = null, count = LEVELS) {
   if (V) for (let i = 0, q = 0; i < grid.nx; i++) for (let j = 0; j < grid.ny; j++, q++) ground[q] = V(grid.x[i], grid.y[j]);
   const inside = region.reduce((n, v) => n + (v > 0), 0);
   if (inside < 60) return null;
-  const found = solve2d.eigen({ V: ground, grid, region, count: min(count + MORE, floor(inside / 4)) });
+  const found = qm.solve2d.eigen({ V: ground, grid, region, count: min(count + MORE, floor(inside / 4)) });
   const [energies, states] = [found.energies.slice(0, count), found.states.slice(0, count)];
   const walls = contour(region, grid);
   let edge = 0;

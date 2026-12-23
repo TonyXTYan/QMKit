@@ -8,10 +8,10 @@ import { worker } from "./thread.js";
 export function connect(demo, receive, allowed) {
   const here = engine(() => demo, receive);
   const post = (message) => here(message);
-  post.close = () => {};
+  post.close = here.close;
   if (!demo.heavy) return post;
   let closed = false;
-  const later = Object.assign((message) => setTimeout(() => closed || here(message)), { close: () => (closed = true) });
+  const later = Object.assign((message) => setTimeout(() => closed || here(message)), { close: () => (closed = true, here.close()) });
   const thread = allowed && worker(demo);
   if (!thread) return later;
   let first = null; // the message that starts the run, until something answers

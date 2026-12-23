@@ -1,7 +1,7 @@
 // Qubits that lose their phase, their energy or their direction, as a Wigner function over the ball: what the cat state demo shows in the
 // plane, for a spin. The qubits all feel the same, so together they are one spin j = n/2, and one qubit is the ordinary Bloch ball.
 
-import * as qm from "../js/qmkit.js";
+import { qm } from "./kit/qm.js";
 import { Decay, pure, purity, qubitJumps } from "./decay.js";
 import { STORY, choice, define, range } from "./kit/define.js";
 import { percent, polyline } from "./kit/draw.js";

@@ -39,7 +39,8 @@ Paste this where the demo should be, in any page that takes HTML:
 | `link=off` | no link to the demo's page under it |
 | `yaw=40`, `pitch=20`, `above=1` | where a 3D picture is seen from: degrees, and 0 to 1 towards straight above |
 | `picture=chart` | the demo's chart instead of its picture, where it has one |
-| `seed=1` | the same dots every time, in a demo that has chance in it |
+| `seed=1` | the same dots every time, in a demo that has chance in it. The demo is then also worked out the same way on every device |
+| `backend=js` | work the demo out in JavaScript. `rust` and, for the waves on a grid, `webgpu` are the others. Without it the reader's device decides |
 
 Under a demo on its own page, **Advanced** has a button that copies a frame as the demo stands there: its settings, its time and its seed.
 
