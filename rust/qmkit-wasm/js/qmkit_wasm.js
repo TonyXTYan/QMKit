@@ -29,7 +29,7 @@
 // Every number is computed in WebAssembly; this file only moves numbers in and out of the module's buffers and
 // builds the same objects js/qmkit.js returns. The op codes and buffer layouts are documented in src/lib.rs.
 
-const ABI = 9;
+const ABI = 10;
 const OP = {
   gridAxes: 1, toK: 2, fromK: 3, norm: 4, normalize: 5, overlap: 6, moments: 7, momentsK: 8, integrate: 9,
   units: 10, coverage: 11, infinite: 20, finite: 21, harmonic: 22, barrier: 30, well: 31, step: 32, piecewise: 33, gaussian: 40, box: 50,
@@ -821,11 +821,23 @@ export function load(bytes) {
   // --- a spin of any size ---
   const spin = Object.freeze({
     rotation: ({ j, angle }) => call(OP.spin, 0, j, angle),
-    kernel: (j) => call(OP.spin, 1, j),
+    kernel: (j, s = 0) => call(OP.spin, 1, j, s),
     twisted: ({ n, angle }) => halves(call(OP.spin, 2, n, angle)),
     twist({ n, angle }) {
       const [mean, least, most, tilt, wineland] = call(OP.spin, 3, n, angle);
       return { mean, least, most, tilt, wineland };
+    },
+    evolve(state, { t, field = [0, 0, 0], twist = [[0, 0, 0], [0, 0, 0], [0, 0, 0]] }) {
+      if (field.length !== 3 || twist.length !== 3 || twist.some((row) => row.length !== 3)) throw new RangeError("field is three numbers, and twist three rows of three");
+      return halves(call(OP.spin, 4, Number(t), field, twist, complexParts(state)));
+    },
+    moments(state) {
+      const v = Array.from(call(OP.spin, 5, complexParts(state)));
+      return { arrow: v.slice(0, 3), spread: [3, 6, 9].map((i) => v.slice(i, i + 3)) };
+    },
+    squeezing(state) {
+      const [mean, least, most, tilt, wineland, fisher] = call(OP.spin, 6, complexParts(state));
+      return { mean, least, most, tilt, wineland, fisher };
     },
   });
 
