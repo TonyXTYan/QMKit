@@ -806,11 +806,14 @@ for v, quality in [([0.36, 0.48, 0.8], 1.0), ([-0.6, 0.3, 0.2], 0.7)]:
 mp.mp.dps = 20
 
 
-def bragg(order, rabi, width, shape, q, reach):
+BURP = [0.48, -1.03, 1.09, -1.59, 0.86, -0.44, 0.27, -0.17, 0.10, -0.08, 0.04, -0.04, 0.01, -0.02, 0.00, -0.02]  # as arXiv:2411.09284 prints it
+
+
+def bragg(order, rabi, width, shape, q, reach, zeros=3, tones=((1, 0, 0),)):
     m = [2 * i - order for i in range(-reach, order + reach + 1)]
     n = len(m)
     energy = [(mp.mpf(v) + q) ** 2 - (order - mp.mpf(q)) ** 2 for v in m]
-    if shape == "square":
+    if shape == "square" and len(tones) == 1:
         H = mp.matrix(n, n)
         for i in range(n):
             H[i, i] = energy[i]
@@ -820,20 +823,27 @@ def bragg(order, rabi, width, shape, q, reach):
         return {v: psi[i] for i, v in enumerate(m)}
     width = mp.mpf(width)
     half = 5 * width if shape == "gaussian" else width / 2
-    rise = (lambda t: mp.exp(-t * t / (2 * width**2))) if shape == "gaussian" else (lambda t: mp.cos(pi * t / width) ** 2)
+    rise = {
+        "gaussian": lambda t: mp.exp(-t * t / (2 * width**2)),
+        "sine": lambda t: mp.cos(pi * t / width) ** 2,
+        "sinc": lambda t: mp.sincpi(2 * mp.mpf(zeros) * t / width),
+        "reburp": lambda t: mp.fsum(mp.mpf(str(a)) * mp.cospi(2 * j * (t / width + mp.mpf(1) / 2)) for j, a in enumerate(BURP)) / mp.mpf("6.24"),
+    }[shape]
+    tones = [[mp.mpf(v) for v in it] for it in tones]
 
     def slope(t, y):
         light = rabi * rise(t) / 2
+        up = light * mp.fsum(share * mp.expj(-(rate * t + phase)) for share, rate, phase in tones)
+        psi = [mp.mpc(y[i], y[n + i]) for i in range(n)]
         out = []
-        for part, sign in ((n, 1), (0, -1)):
-            for i in range(n):
-                v = energy[i] * y[part + i]
-                if i:
-                    v += light * y[part + i - 1]
-                if i < n - 1:
-                    v += light * y[part + i + 1]
-                out.append(sign * v)
-        return out
+        for i in range(n):
+            v = energy[i] * psi[i]
+            if i:
+                v += up * psi[i - 1]
+            if i < n - 1:
+                v += mp.conj(up) * psi[i + 1]
+            out.append(-1j * v)
+        return [v.real for v in out] + [v.imag for v in out]
 
     y = mp.odefun(slope, -half, [mp.mpf(i == reach) for i in range(2 * n)], tol=mp.mpf("1e-14"))(half)
     return {v: mp.mpc(y[i], y[n + i]) for i, v in enumerate(m)}
@@ -848,6 +858,16 @@ for order, rabi, width, shape, q, reach in [(1, 3.0, 0.35, "gaussian", 0.3, 5), 
         add("bragg.share", {**p, "m": m}, abs(psi[m]) ** 2, 1e-8, 1e-9)
     turn = psi[order] / psi[-order]
     add("bragg.turn", p, mp.arg(turn), 1e-8, 1e-8)
+# Two resonances from one pulse, by a cosine and with unequal shares, and the shapes that go through zero.
+for order, rabi, width, shape, q, reach, zeros, tones in [
+    (1, 5.0, 0.5, "gaussian", 0.25, 5, 3, [[0.5, 1.5, 0.7], [0.5, -1.5, -0.7]]), (1, 3.0, 4.0, "sinc", -0.2, 5, 2.5, [[0.7, 1.0, 0.3], [0.3, -2.0, 1.1]]),
+    (1, 6.0, 3.0, "reburp", 0.05, 5, 3, [[1.0, 0.0, 0.0]]), (2, 7.0, 0.5, "gaussian", 0.1, 5, 3, [[0.6, 0.5, 0.2], [0.4, -0.5, 0.0]])]:
+    psi = bragg(order, rabi, width, shape, q, reach, zeros, tones)
+    assert abs(mp.fsum(abs(v) ** 2 for v in psi.values()) - 1) < 1e-12
+    p = {"order": order, "rabi": rabi, "width": width, "shape": shape, "offset": q, "zeros": zeros, "tones": tones}
+    for m in (-order, order, order + 2):
+        add("bragg.share", {**p, "m": m}, abs(psi[m]) ** 2, 1e-8, 1e-9)
+    add("bragg.turn", p, mp.arg(psi[order] / psi[-order]), 1e-8, 1e-8)
 
 out = pathlib.Path(__file__).with_name("oracle.csv")
 with out.open("w", newline="") as fh:

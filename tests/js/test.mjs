@@ -840,11 +840,12 @@ if (loaded["qmkit.js"] && loaded.wasm) {
   });
 
   test("qmkit.js and wasm agree on Bragg pulses", () => {
-    const [a, b] = [js, rs].map(({ bragg }) => ["gaussian", "sine", "square"].flatMap((shape, i) => {
-      const p = bragg.pulse({ order: i + 1, rabi: 3 + 4 * i, width: 0.6, shape });
+    const [a, b] = [js, rs].map(({ bragg }) => ["gaussian", "sine", "square", "sinc", "reburp"].flatMap((shape, i) => {
+      const [order, tones] = [(i % 3) + 1, i % 2 ? [[0.7, 1.3, 0.4], [-0.3, -2, 1]] : undefined];
+      const p = bragg.pulse({ order, rabi: 3 + 4 * (i % 3), width: 0.6, shape, zeros: 2.3, tones });
       const [all, part, path] = [p.amplitudes(0.1), p.amplitudes(-1.4, 0.1), p.trace([-9, 0, 0.2, 9], 0.3)];
-      return [[p.start, p.end, p.area, p.envelope(0.1)], p.envelope([-9, 0, 0.2]), all.orders, all.re, all.im, part.orders, part.re, part.im, p.transfer([-0.4, 0, 2]),
-        [p.transfer(0.2)], path.orders, path.rows.flatMap((row) => [...row]), [bragg.effectiveRabi(p)], bragg.twoLevel({ ...p, time: 2, offset: [0, 0.1] })];
+      return [[p.start, p.end, p.area, p.envelope(0.1), p.drive(0.1).re, p.drive(0.1).im], p.envelope([-9, 0, 0.2]), p.drive([-9, 0, 0.2]).im, all.orders, all.re, all.im, part.orders, part.re, part.im, p.transfer([-0.4, 0, 2]),
+        [p.transfer(0.2)], path.orders, path.rows.flatMap((row) => [...row]), [bragg.effectiveRabi({ order, rabi: p.rabi })], bragg.twoLevel({ order, rabi: p.rabi, time: 2, offset: [0, 0.1] })];
     }));
     a.forEach((v, i) => near(v, b[i], 1e-11, 1e-12));
   });
