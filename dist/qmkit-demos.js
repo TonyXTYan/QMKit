@@ -11577,6 +11577,1131 @@ function chart(c, { frame: { atom, mean }, t, theme, w, h }) {
 return { default: it_ };
 })();
 
+// demos/ladder.js
+const m_demos_ladder_js = (() => {
+// A cloud of helium flown through one Bragg pulse after another, along the lattice: how much of it ends up in each momentum state, how
+// that depends on the phase of the light, and where the cloud is on the way. Nothing in here draws.
+//
+// Seen from halfway between the first two momentum states, an atom has the momentum (2r − 1 + q)ħk. The whole number r is its rung, which
+// only pulses change. The rest, q, comes from the spread of velocities in the cloud and never changes. So a pulse is one matrix between
+// rungs for each q, worked out by qm.bragg with every order kept, and between two pulses a rung only turns its phase at a rate of its own.
+// Times are in µs and places in µm.
+
+const qm = m_js_qmkit_js;
+const { pulseOf, scales, solve } = m_demos_bragg_js;
+
+const { PI, abs, cos, sin, sqrt, max, min, ceil, exp, atan2 } = Math;
+const G = 9.80665e-6; // µm/µs²
+const RUNGS = { low: -3, high: 4 };
+const R = RUNGS.high - RUNGS.low + 1;
+const WIDE = 4; // the cloud is followed this many widths of its velocity spread to either side
+const NODES = 41; // velocities at which a pulse is worked out. Between them its matrix is a polynomial
+/** Rung r as a place in a list, and the momentum that goes with it, in ħk. */
+const place = (r) => r - RUNGS.low;
+const momentum = (r) => 2 * r - 1;
+const fresh = (n) => ({ re: Array.from({ length: R }, () => new Float64Array(n)), im: Array.from({ length: R }, () => new Float64Array(n)) });
+
+/**
+ * `window` is how much of space the picture of the cloud can hold, in µm, on `points` points. Clouds a whole window apart would seem to
+ * meet, in the picture and in the fringe alike, because the velocities are that far apart. `fine` puts more of them in between, for loops
+ * that many times as wide.
+ */
+class Ladder {
+  #matrices = new Map();
+  #pulses = {};
+  constructor({ atom = "he4", angle = 90, duration = 10, spread = 2, window = 460, points = 512, fine = 1 } = {}) {
+    this.p = { atom, angle, duration, spread, order: 1, shape: "gaussian", drive: "rabi", rabi: 1, detuning: 0 };
+    const s = scales(this.p);
+    Object.assign(this, { duration, points, fine, window, sigma: s.spread, rate: s.perMicrosecond, k: 1e-6 * s.k, recoil: 1e6 * s.recoil * 1e-6 }); // recoil in µm/µs
+    this.dq = (2 * PI) / (this.k * window * fine);
+    this.dx = window / points;
+    this.half = max(ceil((WIDE * this.sigma) / this.dq), 1);
+    if (2 * this.half + 1 > points * fine) throw new RangeError(`${points} points are too few for a spread of ${spread} mm/s in a window of ${window} µm`);
+    this.n = 2 * this.half + 1;
+    this.q = Float64Array.from({ length: this.n }, (_, j) => (j - this.half) * this.dq);
+    const raw = this.q.map((q) => exp((-q * q) / (2 * this.sigma * this.sigma)));
+    const all = raw.reduce((a, b) => a + b, 0);
+    this.weight = raw.map((w) => w / all);
+    // Chebyshev points over those velocities, and what each one counts for at each velocity.
+    const reach = this.half * this.dq;
+    this.nodes = Float64Array.from({ length: NODES }, (_, i) => reach * cos((PI * (i + 0.5)) / NODES));
+    const bary = this.nodes.map((_, i) => (i % 2 ? -1 : 1) * sin((PI * (i + 0.5)) / NODES));
+    this.mix = Array.from(this.q, (q) => {
+      const hit = this.nodes.findIndex((x) => abs(x - q) < 1e-14);
+      if (hit >= 0) return Float64Array.from(this.nodes, (_, i) => +(i === hit));
+      const parts = bary.map((b, i) => b / (q - this.nodes[i]));
+      const sum = parts.reduce((a, b) => a + b, 0);
+      return parts.map((v) => v / sum);
+    });
+  }
+  /** The width in µm that the cloud starts with: the least that its spread of velocities allows. */
+  get size() {
+    return 1 / (2 * this.sigma * this.k);
+  }
+  /** The pulse that turns an atom at rest in the lattice over, or half of the way. */
+  pulse(kind) {
+    return (this.#pulses[kind] ??= pulseOf(this.p, { rabi: solve({ ...this.p, spread: 0 }, kind).rabi, step: 0.12 }));
+  }
+  rabi(kind) {
+    return (this.pulse(kind).rabi * this.rate * 1e3) / (2 * PI); // kHz
+  }
+  /**
+   * What a pulse makes of an atom that is `s` rungs above the lower one of its pair: for each rung above that one again, a list of numbers
+   * over q. The phase that each rung turns by itself is taken out, before the middle of the pulse and after it.
+   */
+  #column(kind, s) {
+    const key = `${kind} ${s}`;
+    const had = this.#matrices.get(key);
+    if (had) return had;
+    const out = new Map();
+    if (s <= 0) {
+      // Mirrored in space, the lower rung of the pair is the upper one, and q is −q.
+      for (const [to, { re, im }] of this.#column(kind, 1 - s)) out.set(1 - to, { re: re.toReversed(), im: im.toReversed() });
+    } else {
+      const pulse = this.pulse(kind);
+      const found = Array.from(this.nodes, (q) => {
+        const { orders, re, im } = pulse.amplitudes(q + 2 * s);
+        const turn = (to) => (2 * to - 1 + q) ** 2 * pulse.end;
+        return new Map(Array.from(orders, (m, i) => {
+          const to = (m + 1) / 2 + s;
+          const a = turn(to) + turn(s);
+          return [to, [re[i] * cos(a) - im[i] * sin(a), re[i] * sin(a) + im[i] * cos(a)]];
+        }));
+      });
+      for (let to = s - R; to <= s + R; to++) {
+        const v = found.map((it) => it.get(to) ?? [0, 0]);
+        if (v.every(([a, b]) => a * a + b * b < 1e-12)) continue;
+        const [re, im] = [new Float64Array(this.n), new Float64Array(this.n)];
+        this.mix.forEach((row, j) => row.forEach((c, i) => {
+          re[j] += c * v[i][0];
+          im[j] += c * v[i][1];
+        }));
+        out.set(to, { re, im });
+      }
+    }
+    this.#matrices.set(key, out);
+    return out;
+  }
+  /** The share of atoms with q = 0 that a pulse takes from rung `r` to `to`, as an amplitude [re, im] without the phases of the way. */
+  amplitude({ kind, pair }, r, to) {
+    const it = this.#column(kind, r - pair).get(to - pair);
+    return it ? [it.re[this.half], it.im[this.half]] : [0, 0];
+  }
+  /** A cloud on one rung that is at x = 0 at the time `at`, and smallest at `smallest`. */
+  start(r, { at = 0, smallest = 0 } = {}) {
+    const cloud = fresh(this.n);
+    this.q.forEach((q, j) => {
+      const a = this.rate * (2 * momentum(r) * q * at + q * q * smallest);
+      cloud.re[place(r)][j] = cos(a);
+      cloud.im[place(r)][j] = sin(a);
+    });
+    return cloud;
+  }
+  /** What a pulse { kind, pair, t } makes of a cloud. It joins the rungs `pair` and `pair + 1`, and `phase` is that of its light. */
+  hit(cloud, { kind, pair, t }, phase = 0, only = null) {
+    const { n, q, rate } = this;
+    const out = fresh(n);
+    for (let i = 0; i < R; i++) {
+      if (only !== null && only !== i) continue;
+      const [a, b] = [cloud.re[i], cloud.im[i]];
+      if (!a.some((v, j) => v * v + b[j] * b[j] > 1e-14)) continue;
+      const from = i + RUNGS.low - pair;
+      for (const [to, { re, im }] of this.#column(kind, from)) {
+        const f = place(to + pair);
+        if (f < 0 || f >= R) continue;
+        const [c, d] = [out.re[f], out.im[f]];
+        // (2·to − 1 + q)² − (2·from − 1 + q)² is a constant and a multiple of q.
+        const gap = 4 * (to - from);
+        const still = (to + from - 1) * gap * t * rate + phase * (to - from);
+        for (let j = 0; j < n; j++) {
+          const w = still + gap * q[j] * t * rate;
+          const [x, y] = [cos(w), sin(w)];
+          const u = re[j] * x - im[j] * y;
+          const v = re[j] * y + im[j] * x;
+          c[j] += u * a[j] - v * b[j];
+          d[j] += u * b[j] + v * a[j];
+        }
+      }
+    }
+    return out;
+  }
+  /** The cloud before the first pulse and after each one. The light's phase is that of the last. */
+  fly(cloud, pulses, phase = 0) {
+    const all = [cloud];
+    pulses.forEach((it, i) => all.push(this.hit(all[i], it, i === pulses.length - 1 ? phase : 0)));
+    return all;
+  }
+  /** The share of the cloud on each rung, in order from RUNGS.low. */
+  shares({ re, im }) {
+    return re.map((a, i) => a.reduce((sum, v, j) => sum + this.weight[j] * (v * v + im[i][j] ** 2), 0));
+  }
+  /** Σ over velocities of a·b*, for one rung of one cloud with one of another. */
+  overlap(a, i, b, k) {
+    let [x, y] = [0, 0];
+    for (let j = 0; j < this.n; j++) {
+      x += this.weight[j] * (a.re[i][j] * b.re[k][j] + a.im[i][j] * b.im[k][j]);
+      y += this.weight[j] * (a.im[i][j] * b.re[k][j] - a.re[i][j] * b.im[k][j]);
+    }
+    return [x, y];
+  }
+  /**
+   * How the shares after a pulse depend on the phase of its light, for a cloud as it is before that pulse. Gives a function of the phase.
+   * Each output is a sum over pairs of rungs that lead there, and the phase turns a pair by how many rungs it is apart.
+   */
+  fringe(before, pulse) {
+    const parts = Array.from({ length: R }, (_, i) => this.hit(before, pulse, 0, i));
+    const used = parts.map((_, i) => i).filter((i) => before.re[i].some((v, j) => v * v + before.im[i][j] ** 2 > 1e-10));
+    const terms = Array.from({ length: R }, (_, f) => {
+      const apart = Array.from({ length: R }, () => [0, 0]);
+      for (const a of used) {
+        for (const b of used) {
+          if (b > a) continue;
+          const [x, y] = this.overlap(parts[a], f, parts[b], f);
+          const twice = a === b ? 1 : 2;
+          apart[a - b][0] += twice * x;
+          apart[a - b][1] += twice * y;
+        }
+      }
+      return apart;
+    });
+    return (phase) => terms.map((apart) => apart.reduce((sum, [x, y], d) => sum + x * cos(d * phase) + y * sin(d * phase), 0));
+  }
+  /**
+   * |ψ|² of a cloud at the time `t`, and at `count` times in all that are `by` apart, on `points` places `dx` apart, from −window/2 up. It is
+   * added to `out` from the row `at` on, three numbers a place: how much there is, and that times e^{iφ}, with φ the phase of its envelope.
+   * Different rungs do not interfere in it, because their fringes are half a micrometre apart. With `all` it holds `fine` windows of space,
+   * and as many times more places.
+   */
+  look({ re, im }, t, out, at = 0, scale = 1, { by = 0, count = 1, all = false } = {}) {
+    const { n, q, rate, weight } = this;
+    const N = this.points * (all ? this.fine : 1);
+    const skip = all ? 1 : this.fine; // every so many of the velocities
+    const first = this.half % skip;
+    const [a, b] = [new Float64Array(N), new Float64Array(N)];
+    const [x, y, c, s] = Array.from({ length: 4 }, () => new Float64Array(n));
+    for (let i = 0; i < R; i++) {
+      const p = 2 * momentum(i + RUNGS.low);
+      let some = 0;
+      for (let j = first; j < n; j += skip) {
+        const turn = -(p + q[j]) * q[j] * rate;
+        const u = scale * sqrt((weight[j] * skip) / N); // so that all places add up to 1
+        const [k, l] = [u * cos(turn * t), u * sin(turn * t)];
+        x[j] = re[i][j] * k - im[i][j] * l;
+        y[j] = re[i][j] * l + im[i][j] * k;
+        c[j] = cos(turn * by);
+        s[j] = sin(turn * by);
+        some += x[j] * x[j] + y[j] * y[j];
+      }
+      if (some * N < 1e-4) continue;
+      for (let row = 0; row < count; row++) {
+        a.fill(0);
+        b.fill(0);
+        for (let j = first; j < n; j += skip) {
+          const back = (this.half - j) / skip;
+          const k = back < 0 ? back + N : back; // the transform has e^{−iqx}, so q goes in backwards
+          const v = x[j];
+          a[k] = v;
+          b[k] = y[j];
+          x[j] = v * c[j] - y[j] * s[j];
+          y[j] = v * s[j] + y[j] * c[j];
+        }
+        qm.fft(a, b);
+        for (let l = 0, o = 3 * N * (at + row); l < N; l++, o += 3) {
+          const m = l < N / 2 ? l + N / 2 : l - N / 2;
+          const d = a[m] * a[m] + b[m] * b[m];
+          if (d < 1e-12) continue;
+          const r = sqrt(d);
+          out[o] += d;
+          out[o + 1] += r * a[m];
+          out[o + 2] += r * b[m];
+        }
+      }
+    }
+  }
+  /**
+   * The ways that atoms with q = 0 can take, as [{ rungs, weight }], with `rungs` the one before the first pulse and after each. Ways that
+   * fewer than one atom in 500 takes are left out.
+   */
+  ways(starts, pulses, least = 0.002) {
+    let list = starts.map((r) => ({ rungs: [r], weight: 1 / starts.length }));
+    for (const it of pulses) {
+      list = list.flatMap(({ rungs, weight }) => Array.from({ length: R }, (_, i) => i + RUNGS.low).map((to) => {
+        const [x, y] = this.amplitude(it, rungs.at(-1), to);
+        return { rungs: [...rungs, to], weight: weight * (x * x + y * y) };
+      })).filter(({ weight }) => weight > least);
+    }
+    return list;
+  }
+  /** Where such a way has got to at the time `t`, in µm, if it was at x = 0 at the time `at`. */
+  where({ rungs }, pulses, at, t) {
+    let [x, from, i] = [0, min(at, t), 0];
+    if (t < at) return momentum(rungs[0]) * this.recoil * (t - at);
+    for (; i < pulses.length && pulses[i].t < t; i++) {
+      const to = max(pulses[i].t, from);
+      x += momentum(rungs[i]) * this.recoil * (to - from);
+      from = to;
+    }
+    return x + momentum(rungs[i]) * this.recoil * (t - from);
+  }
+  /** How far apart two ways get before the last pulse, in µm. They part and turn only at pulses. */
+  widest(a, b, pulses, at) {
+    return pulses.reduce((most, { t }) => max(most, abs(this.where(a, pulses, at, t) - this.where(b, pulses, at, t))), 0);
+  }
+  /** The phase in rad that falling under gravity writes between two ways, for a lattice that points up and does not move. */
+  fall(a, b, pulses) {
+    return pulses.reduce((sum, { t }, i) => {
+      const steps = (w) => w.rungs[i + 1] - w.rungs[i];
+      return sum + (steps(a) - steps(b)) * this.k * G * t * t;
+    }, 0);
+  }
+}
+
+/** The two states, and what each is worth, that a mixture [[a, c], [c*, d]] of two others can be thought of as made of. */
+function halves(a, d, [x, y]) {
+  const mean = (a + d) / 2;
+  const off = Math.hypot((a - d) / 2, x, y);
+  if (off < 1e-15) return [[mean, [1, 0], [0, 0]], [mean, [0, 0], [1, 0]]];
+  return [mean + off, mean - off].map((value) => {
+    // (c, value − a) or (value − d, c*), whichever is longer.
+    const [u, v] = abs(value - a) > abs(value - d) ? [[x, y], [value - a, 0]] : [[value - d, 0], [x, -y]];
+    const size = Math.hypot(...u, ...v) || 1;
+    return [max(value, 0), u.map((it) => it / size), v.map((it) => it / size)];
+  });
+}
+/** z·cloud + w·other, for complex numbers z and w. */
+function add(z, a, w, b) {
+  const out = fresh(a.re[0].length);
+  for (let i = 0; i < R; i++) {
+    for (let j = 0; j < out.re[i].length; j++) {
+      out.re[i][j] = z[0] * a.re[i][j] - z[1] * a.im[i][j] + w[0] * b.re[i][j] - w[1] * b.im[i][j];
+      out.im[i][j] = z[0] * a.im[i][j] + z[1] * a.re[i][j] + w[0] * b.im[i][j] + w[1] * b.re[i][j];
+    }
+  }
+  return out;
+}
+const angle = ([x, y]) => atan2(y, x);
+return { RUNGS, momentum, Ladder, halves, add, angle };
+})();
+
+// demos/interferometer.js
+const m_demos_interferometer_js = (() => {
+// Close the interferometer: a cloud of helium falls, pulses of light split it and turn its halves around, and it interferes with itself
+// only if they are brought back to one place at one speed. The player puts the pulses in. demos/ladder.js flies the cloud.
+
+const { Ladder, RUNGS, add, halves, momentum } = m_demos_ladder_js;
+const { STORY, choice, define, range } = m_demos_kit_define_js;
+const { SANS, disc, percent, pixels, polyline, signed } = m_demos_kit_draw_js;
+const { canvas } = m_demos_kit_pictures_js;
+const { HUES, hues, level: shade } = m_demos_kit_plain_js;
+
+const { PI, SQRT2, abs, atan2, hypot, max, min, round, sin, sqrt } = Math;
+const TAU = 2 * PI;
+const BENCH = { from: 0, to: 3200, first: 300, last: 2700, columns: 320, apart: 3, pace: 0.4, part: 50 }; // µs; `apart` in durations, `part` in µm
+const MOST = 330; // µm that the picture ever shows to either side
+const STIFF = 20; // µm that a pulse is dragged up or down before it lets go of its pair
+const LOOKS = 48; // phases that a fringe is worked out at
+
+const split = (t, pair = 0) => ({ kind: "splitter", t, pair });
+const mirror = (t, pair = 0) => ({ kind: "mirror", t, pair });
+const fixed = (it) => ({ ...it, fixed: true });
+const OPEN = [fixed(split(BENCH.first))];
+const ENDS = [...OPEN, fixed(split(BENCH.last))];
+const wide = { window: 900, points: 1024, fine: 4 };
+/**
+ * The levels. `given` are pulses that stay where they are, `left` how many the player has, `spread` the cloud's in mm/s, `goal` the fringe
+ * that is wanted, `dark` when there is no light, `least` and `most` limits for the phase that gravity writes, in rad, `pairs` for atoms that
+ * come in twos out of a collision, and `rungs` where a pulse can be aimed at one cloud. `answer` is one way to do it. The halves
+ * always have to get BENCH.part µm apart on the way: two splitters side by side are one long pulse, whose fringe needs no loop.
+ */
+const LEVELS = [
+  {
+    name: "First loop", hint: "Place a mirror, then a beam splitter where the halves meet", given: OPEN, left: { mirror: 1, splitter: 1 }, spread: 2, goal: 0.9,
+    words: "The first pulse has split the cloud in two. Send the halves back with a mirror, then bring them together on a second beam splitter.",
+    done: "The halves spent as long apart as they did coming back.", answer: { duration: 10, pulses: [mirror(1400), split(2500)] },
+  },
+  {
+    name: "No mirrors", hint: "Two beam splitters and no mirror", given: OPEN, left: { mirror: 0, splitter: 2 }, spread: 2, goal: 0.45,
+    words: "Only beam splitters are left. They turn half of each cloud around, and that half can still meet.",
+    done: "Half of the atoms take ways that never meet, so half is the most there is to get.", answer: { duration: 10, pulses: [split(1400), split(2500)] },
+  },
+  {
+    name: "Lights out", hint: "Two mirrors, one on each side of the dark", given: ENDS, left: { mirror: 2, splitter: 0 }, spread: 2, goal: 0.85, dark: [1150, 1850],
+    words: "The laser is off just when one mirror would have to come. Two mirrors can do it.",
+    done: "The clouds crossed on the way, and the time spent on either side came out the same.", answer: { duration: 10, pulses: [mirror(700), mirror(1900)] },
+  },
+  {
+    name: "Blind to gravity", hint: "Close it, then slide both mirrors until gravity cancels", given: ENDS, left: { mirror: 2, splitter: 0 }, spread: 2, goal: 0.85, most: 5,
+    words: "Falling writes a phase between the halves. Close the loop so that gravity adds up to less than 5 rad.",
+    done: "A figure of eight: what falling writes in the first half, the second takes back.", answer: { duration: 10, pulses: [mirror(900), mirror(2100)] },
+  },
+  {
+    name: "Warm cloud", hint: "The duration of the pulses is set under the picture", given: OPEN, left: { mirror: 1, splitter: 1 }, spread: 8, goal: 0.88,
+    words: "This cloud holds four times the spread of velocities, and a long pulse turns only some of them. Change the duration of the pulses too.",
+    done: "Short enough for the whole cloud, and long enough to leave the other momentum states alone.", answer: { duration: 7, pulses: [mirror(1400), split(2500)] },
+  },
+  {
+    name: "Two halves", hint: "What do two half turns make?", given: OPEN, left: { mirror: 0, splitter: 3 }, spread: 2, goal: 0.9,
+    words: "No mirror again, and this time nearly every atom has to come back. What do two half turns make?",
+    done: "Two beam splitters in quick succession turn every atom over, as one mirror would.", answer: { duration: 7, pulses: [split(1389), split(1411), split(2500)] },
+  },
+  {
+    name: "Wider apart", hint: "Press beside a cloud, on the side to kick it to", given: OPEN, left: { mirror: 5, splitter: 1 }, spread: 2, goal: 0.8, least: 200, rungs: true, ...wide,
+    words: "Let gravity write at least 200 rad. One kick each way gives 116 at most, so kick one cloud again: a pulse turns only the clouds with the momentum it is made for. Press beside a cloud, on the side that it should be kicked to.",
+    done: "Twice as far apart for most of the way, and so twice the phase.",
+    answer: { duration: 10, pulses: [mirror(400, 1), mirror(1400, 1), mirror(1500), mirror(1600, 1), mirror(2600, 1), split(2700)] },
+  },
+  {
+    name: "Pairs", hint: "Close the loop for both atoms at once", given: [], left: { mirror: 1, splitter: 1 }, spread: 4, goal: 2.5, pairs: true,
+    words: "Two atoms fly out of a collision, one up and one down, in both ways at once. The pulses act on both. Either atom alone shows no fringe. Together they can: get S to 2.5.",
+    done: "No account in which each atom carries its own answers gets past 2.", answer: { duration: 7, pulses: [mirror(1400), split(2500)] },
+  },
+  {
+    name: "Free bench", hint: "Any pulses, anywhere", given: [], left: { mirror: Infinity, splitter: Infinity }, spread: null, rungs: true, ...wide,
+    words: "Any pulses, anywhere, on any of the clouds.", start: [split(300), mirror(1400), split(2500)],
+    answer: { duration: 10, pulses: [split(300), split(1100), split(1700), split(2500)] },
+  },
+];
+const levelOf = ({ level }) => LEVELS[level - 1];
+const byTime = (a, b) => a.t - b.t;
+const phases = Array.from({ length: LOOKS + 1 }, (_, i) => (TAU * i) / LOOKS);
+const at = (r) => r - RUNGS.low;
+
+// --- the simulation ----------------------------------------------------------------------------------------------------------------
+/** Ladders are costly to set up, so one is kept for each cloud and duration, up to a few. */
+const ladders = new Map();
+function ladderFor(level, duration, spread) {
+  const { window = 460, points = 512, fine = 1 } = level;
+  const key = [duration, spread, window].join();
+  const it = ladders.get(key) ?? new Ladder({ duration, spread, window, points, fine });
+  ladders.delete(key);
+  ladders.set(key, it);
+  if (ladders.size > 6) ladders.delete(ladders.keys().next().value);
+  return it;
+}
+
+/**
+ * CHSH from four settings: the correlation for each phase of one atom's light, with that of the other's at 0 and a quarter turn on. The first
+ * atom's two settings are a quarter turn apart too, wherever they do best. A pair of which an atom went elsewhere counts 0 and is not left
+ * out, so the bound of 2 for accounts in which each atom carries its own answers needs no fair sampling.
+ */
+function chsh(one, two) {
+  let best = 0;
+  for (let i = 0; i < LOOKS; i++) {
+    const j = (i + LOOKS / 4) % LOOKS;
+    const E = [one[i], one[j], two[i], two[j]];
+    const all = E.reduce((a, b) => a + b, 0);
+    for (const v of E) best = max(best, abs(all - 2 * v));
+  }
+  return best;
+}
+/** Everything about one arrangement of pulses that does not depend on the phase of the last. */
+function arrange(ladder, pulses, { pairs = false } = {}) {
+  const birth = pulses.length && !pairs ? pulses[0].t : BENCH.first; // where x = 0
+  const starts = pairs ? [0, 1] : [0];
+  const clouds = starts.map((r) => ladder.start(r, { at: birth, smallest: pairs ? birth : 0 }));
+  const last = pulses.at(-1) ?? null;
+  // Sources: what is flown, each with how much of it there is.
+  let sources = [[1, clouds[0]]];
+  let outputs, turned;
+  if (pairs) {
+    // One atom was found going up. That leaves the other in a mixture of the two ways, which is taken apart into two pure clouds.
+    const other = (phase) => {
+      const ends = clouds.map((it) => ladder.fly(it, pulses, phase).at(-1));
+      return [0, 1].map((r) => partner(ends, r));
+    };
+    const partner = (ends, r) => {
+      const [i, j] = [at(r), at(r)];
+      const cross = ladder.overlap(ends[0], i, ends[1], j);
+      return halves(ladder.overlap(ends[0], i, ends[0], j)[0] / 2, ladder.overlap(ends[1], i, ends[1], j)[0] / 2, cross.map((v) => v / 2))
+        .filter(([worth]) => worth > 1e-9).map(([worth, up, down]) => [worth, add(up, clouds[1], down, clouds[0])]);
+    };
+    const scan = (both) => both.map((list) => list.map(([worth, it]) => [worth, last ? ladder.fringe(ladder.fly(it, pulses).at(-2), last) : () => ladder.shares(it)]));
+    const both = other(0);
+    sources = both[1];
+    outputs = scan(both);
+    turned = scan(other(PI / 2)); // and with the other atom's light a quarter turn on
+  } else outputs = [[[1, last ? ladder.fringe(ladder.fly(clouds[0], pulses).at(-2), last) : () => ladder.shares(clouds[0])]]];
+  const sum = (list, phase) => list.reduce((all, [worth, f]) => f(phase).map((v, i) => worth * v + (all[i] ?? 0)), []);
+  const all = sources.reduce((s, [worth]) => s + worth, 0);
+  const shares = (phase) => sum(outputs.at(-1), phase).map((v) => v / all);
+
+  // The fringe: how far the phase moves the best output, as a share of all atoms.
+  const swing = (values) => [Math.min(...values), Math.max(...values)];
+  let [height, contrast, lines, S] = [0, 0, [], null];
+  if (pairs) {
+    const joint = (parts) => phases.map((f) => {
+      const [down, up] = parts.map((list) => sum(list, f));
+      const same = up[at(1)] + down[at(0)];
+      return [same, up[at(0)] + down[at(1)]];
+    });
+    const table = joint(outputs);
+    const E = table.map(([same, other]) => (same - other) / max(same + other, 1e-12));
+    const [low, high] = swing(E);
+    height = contrast = (high - low) / 2;
+    S = chsh(...[table, joint(turned)].map((rows) => rows.map(([same, other]) => same - other)));
+    lines = [["Both the same way", table.map(([v]) => v)], ["Opposite ways", table.map(([, v]) => v)]];
+  } else {
+    const table = phases.map(shares);
+    const each = table[0].map((_, i) => swing(table.map((row) => row[i])));
+    const best = each.reduce((m, [low, high], i) => (high - low > each[m][1] - each[m][0] ? i : m), 0);
+    height = each[best][1] - each[best][0];
+    contrast = height / max(each[best][0] + each[best][1], 1e-12);
+    lines = each.map(([, high], i) => [i, high]).filter(([, high]) => high > 0.05).sort((a, b) => b[1] - a[1]).slice(0, 3)
+      .map(([i]) => [output(i + RUNGS.low), table.map((row) => row[i])]);
+  }
+
+  // The two ways that the last pulse is to join, and how far apart they are when it comes.
+  const before = pulses.slice(0, -1);
+  const ways = ladder.ways(starts, pulses);
+  let join = null;
+  if (last) {
+    const early = ladder.ways(starts, before);
+    for (const a of early) {
+      if (a.rungs.at(-1) !== last.pair) continue;
+      for (const b of early) {
+        if (b.rungs.at(-1) !== last.pair + 1 || (pairs && a.rungs[0] === b.rungs[0])) continue;
+        const gap = ladder.where(b, before, birth, last.t) - ladder.where(a, before, birth, last.t);
+        const worth = sqrt(a.weight * b.weight) * (1 + 1 / (1 + abs(gap) / 10));
+        if (!join || worth > join.worth) join = { worth, gap, widest: ladder.widest(a, b, before, birth), fall: ladder.fall({ rungs: [...a.rungs, last.pair] }, { rungs: [...b.rungs, last.pair] }, pulses) };
+      }
+    }
+  }
+  return { ladder, pulses, pairs, birth, sources: sources.map(([worth, it]) => [worth / all, it]), shares, height, contrast, lines, S, ways, join };
+}
+/** What an output is called. */
+const output = (r) => {
+  const m = momentum(r);
+  return `${signed(m, 0, "+")}ħk`.replace("1ħ", "ħ");
+};
+
+class Puzzle {
+  t = 0; // turns of the last pulse's phase
+  constructor(params) {
+    this.params = params;
+    this.benches = {}; // the player's pulses, level by level
+    this.solved = {};
+    this.held = null;
+    this.chosen = null;
+    this.show = params.level === 1 && params.bench === "yours"; // until somebody touches it, the first level closes and opens by itself
+  }
+  get level() {
+    return levelOf(this.params);
+  }
+  get own() {
+    const { level } = this;
+    return (this.benches[this.params.level] ??= [...level.given, ...(level.start ?? [])].map((it) => ({ ...it, id: (this.count = (this.count ?? 0) + 1) })));
+  }
+  set own(list) {
+    this.benches[this.params.level] = list;
+  }
+  get answering() {
+    return this.params.bench === "answer" || this.show;
+  }
+  get duration() {
+    return this.answering ? this.level.answer.duration : this.params.duration;
+  }
+  get ladder() {
+    return ladderFor(this.level, this.duration, this.level.spread ?? this.params.spread);
+  }
+  /** The pulses in use, in order. */
+  get pulses() {
+    if (!this.answering) return this.own.toSorted(byTime);
+    const list = [...this.level.given, ...this.level.answer.pulses].sort(byTime);
+    // The show slides the last pulse through the place where the clouds meet.
+    if (this.show) list.push({ ...list.pop(), t: this.level.answer.pulses.at(-1).t + 170 * sin((TAU * this.t) / 6) ** 3 });
+    return list;
+  }
+  set(params, changed) {
+    this.params = params;
+    if (changed.includes("level")) {
+      this.held = this.chosen = null;
+      this.show = false;
+      this.#settle();
+    }
+    if (changed.includes("bench")) this.show = false;
+    if (changed.includes("duration")) this.#settle();
+    return true;
+  }
+  seek(t) {
+    this.t = t;
+  }
+  advance(by) {
+    this.t += by;
+  }
+  // --- what a hand can do ---
+  /** How many of a kind are left to place. */
+  left(kind) {
+    return this.level.left[kind] - this.own.filter((it) => it.kind === kind && !it.fixed).length;
+  }
+  /** The time nearest to `t` at which a pulse can be, or null: apart from the others, and while there is light. */
+  nearest(t, id = null) {
+    const { level, own } = this;
+    const { duration } = this.params;
+    const gap = BENCH.apart * duration;
+    const ends = own.filter((it) => it.fixed).map((it) => it.t);
+    const low = level.pairs ? BENCH.first + gap : ends.length ? min(...ends) : 60;
+    const high = ends.length > 1 ? max(...ends) : level.start ? BENCH.to - 60 : BENCH.last;
+    const shut = own.filter((it) => it.id !== id).map((it) => [it.t - gap, it.t + gap]);
+    if (level.dark) shut.push([level.dark[0] - duration, level.dark[1] + duration]);
+    const open = (v) => v >= low - 1e-9 && v <= high + 1e-9 && shut.every(([a, b]) => v <= a + 1e-9 || v >= b - 1e-9);
+    const places = [min(max(t, low), high), low, high, ...shut.flat()].filter(open);
+    return places.length ? places.reduce((a, b) => (abs(b - t) < abs(a - t) ? b : a)) : null;
+  }
+  /** Keeps the pulses apart when they get longer. */
+  #settle() {
+    const all = this.own.toSorted(byTime);
+    this.own = all.filter((it) => it.fixed);
+    for (const it of all) {
+      if (it.fixed) continue;
+      const t = this.nearest(it.t);
+      if (t !== null) this.own = [...this.own, { ...it, t }];
+    }
+  }
+  /** The pair of rungs that a pulse at this place joins: the cloud nearest to it and the next rung on that side of it. */
+  #aim(t, x, id) {
+    if (!this.level.rungs || x === null) return 0;
+    const before = this.own.filter((it) => it.t < t && it.id !== id).sort(byTime);
+    return aimed(this.ladder.ways([0], before, 0.02).map((it) => [it.rungs.at(-1), this.ladder.where(it, before, before[0]?.t ?? BENCH.first, t)]), x);
+  }
+  #start() {
+    this.show = false;
+  }
+  /** A press at the time `t` and the height `x`: takes hold of a pulse within `reach` µs, or puts one there. */
+  grab(kind, t, x, reach) {
+    this.#start();
+    const near = this.own.filter((it) => !it.fixed).reduce((best, it) => (abs(it.t - t) < (best ? abs(best.t - t) : reach) ? it : best), null);
+    if (kind === "remove") {
+      if (near) this.remove(near.id);
+      return;
+    }
+    if (near) this.held = { id: near.id, from: t - near.t, x }; // it keeps its pair until it is dragged up or down
+    else this.place(kind, t, x);
+    if (this.held) this.chosen = this.held.id;
+  }
+  place(kind, t, x) {
+    const use = this.left(kind) > 0 ? kind : ["mirror", "splitter"].find((it) => this.left(it) > 0);
+    if (!use) return;
+    const to = this.nearest(t);
+    if (to === null) return;
+    const id = (this.count = (this.count ?? 0) + 1);
+    this.own = [...this.own, { kind: use, t: to, pair: this.#aim(to, x), id }];
+    this.held = { id, from: 0, x: null };
+    this.chosen = id;
+  }
+  drag(t, x) {
+    if (!this.held) return;
+    const { id, from, x: was } = this.held;
+    const aims = x !== null && (was === null || abs(x - was) > STIFF);
+    if (aims) this.held.x = null;
+    this.#move(id, t - from, aims ? x : null);
+  }
+  drop() {
+    this.held = null;
+  }
+  #move(id, t, x = null) {
+    const to = this.nearest(t, id);
+    if (to === null) return;
+    const pair = x === null ? null : this.#aim(to, x, id);
+    this.own = this.own.map((it) => (it.id === id ? { ...it, t: to, pair: pair ?? it.pair } : it));
+  }
+  remove(id = this.chosen) {
+    this.own = this.own.filter((it) => it.id !== id || it.fixed);
+    if (this.chosen === id) this.chosen = this.held = null;
+  }
+  clear() {
+    this.#start();
+    this.chosen = this.held = null;
+    delete this.benches[this.params.level];
+    if (this.level.start) this.own = [];
+  }
+  /** Keys: a step in time for the chosen pulse, another pair of rungs for it, or the next pulse. */
+  nudge(by) {
+    this.#start();
+    const it = this.own.find(({ id }) => id === this.chosen);
+    if (it) this.#move(it.id, it.t + by);
+  }
+  climb(by) {
+    if (!this.level.rungs) return;
+    this.own = this.own.map((it) => (it.id === this.chosen ? { ...it, pair: min(max(it.pair + by, RUNGS.low), RUNGS.high - 1) } : it));
+  }
+  next(by) {
+    const list = this.own.filter((it) => !it.fixed).sort(byTime);
+    if (list.length) this.chosen = list[(list.findIndex(({ id }) => id === this.chosen) + by + list.length) % list.length].id;
+  }
+  /** Puts a pulse in the middle of the longest stretch without one. */
+  insert(kind) {
+    this.#start();
+    const times = [...this.own.map((it) => it.t), BENCH.first, BENCH.last].sort((a, b) => a - b);
+    let [best, middle] = [0, 1500];
+    times.forEach((t, i) => { if (i && t - times[i - 1] > best) [best, middle] = [t - times[i - 1], (t + times[i - 1]) / 2]; });
+    this.place(kind, middle, null);
+    this.held = null;
+  }
+
+  /** The picture of the cloud: brightness and phase by place and time. All but the part after the last pulse is kept while only its phase moves. */
+  #picture(it, phase) {
+    const { columns, from, to } = BENCH;
+    const { ladder, pulses, sources, pairs, birth } = it;
+    const by = (to - from) / columns;
+    const time = (c) => from + (c + 0.5) * by;
+    const film = (cloud, first, end, worth) => end > first && ladder.look(cloud, time(first), it.map, first, sqrt(worth), { by, count: end - first, all: it.all });
+    // Where a cloud flies so far off that it would come back in on the other side, the picture is worked out on more of space.
+    const far = max(...it.ways.map((way) => max(...[...pulses.map((p) => p.t), to].map((t) => abs(ladder.where(way, pulses, birth, t))))));
+    it.all ??= ladder.fine > 1 && far > ladder.window - MOST - 60;
+    const N = (it.points = ladder.points * (it.all ? ladder.fine : 1));
+    if (!it.map) {
+      it.map = new Float32Array(3 * N * columns);
+      it.flown = sources.map(([worth, cloud]) => [worth, ladder.fly(cloud, pulses)]);
+      // The first column after each pulse. What comes before a collision is left dark.
+      const after = (t) => min(max(Math.ceil((t - from) / by - 0.5), 0), columns);
+      const cuts = [pairs ? after(birth) : 0, ...pulses.map((p) => after(p.t))];
+      it.after = pulses.length ? cuts.at(-1) : columns;
+      for (const [worth, all] of it.flown) all.forEach((cloud, i) => i < max(pulses.length, 1) && film(cloud, cuts[i], cuts[i + 1] ?? columns, worth));
+    }
+    if (it.phase !== phase && pulses.length) {
+      it.phase = phase;
+      it.map.fill(0, 3 * N * it.after);
+      for (const [worth, all] of it.flown) film(ladder.hit(all.at(-2), pulses.at(-1), phase), it.after, columns, worth);
+    }
+    return it.map;
+  }
+  frame() {
+    const { level, params, show, chosen, held, duration, ladder } = this;
+    const { pulses } = this;
+    const key = JSON.stringify([params.level, duration, level.spread ?? params.spread, pulses.map(({ kind, t, pair }) => [kind, t, pair])]);
+    if (this.it?.key !== key) this.it = { ...arrange(ladder, pulses, level), key };
+    const { it } = this;
+    const phase = TAU * (this.t % 1);
+    const { S, height, join, ways, birth } = it;
+    const value = level.pairs ? S : height;
+    const limits = (level.least === undefined || (join && abs(join.fall) >= level.least)) && (level.most === undefined || (join && abs(join.fall) <= level.most));
+    const closed = level.goal !== undefined && value >= level.goal;
+    const parted = Boolean(join && join.widest >= BENCH.part);
+    const won = closed && parted && limits;
+    if (won && !this.answering) this.solved[params.level] = true;
+    const shares = it.shares(phase);
+    const outs = shares.map((share, i) => ({ rung: i + RUNGS.low, share })).filter(({ share }, i) => share > 0.03 || it.lines.some(([name]) => name === output(i + RUNGS.low)));
+    const marks = [...new Set([birth, ...pulses.map((p) => p.t), BENCH.to])].filter((t) => t >= birth);
+    const lines = ways.map((w) => ({ weight: w.weight, rungs: w.rungs, points: marks.map((t) => [t, ladder.where(w, pulses, birth, t)]) }));
+    const data = this.#picture(it, phase).slice();
+    return {
+      data, spare: [data], points: it.points, dx: ladder.dx, extent: extent(level, lines), peak: ladder.dx / (sqrt(TAU) * ladder.size),
+      pulses: pulses.map((p) => ({ kind: p.kind, t: p.t, pair: p.pair, fixed: Boolean(p.fixed), id: p.id ?? null })), chosen, held: held !== null, birth, lines,
+      left: { mirror: this.left("mirror"), splitter: this.left("splitter") }, outs, phase, show, answering: this.answering, duration,
+      height, contrast: it.contrast, S, gap: join ? join.gap : null, fall: join ? join.fall : null, fringe: it.lines, value, closed, parted, widest: join ? join.widest : null, won, solved: { ...this.solved },
+      size: cloudSize(ladder, pulses.at(-1)?.t ?? birth, level.pairs ? birth : 0), lost: max(1 - shares.reduce((a, b) => a + b, 0), 0),
+      rabi: { mirror: ladder.rabi("mirror"), splitter: ladder.rabi("splitter") }, recoil: ladder.recoil,
+    };
+  }
+}
+/** The width of a cloud in µm that has spread since it was smallest. */
+const cloudSize = (ladder, t, from) => hypot(ladder.size, (2 * ladder.sigma * ladder.rate * (t - from)) / ladder.k);
+/** Which pair a pulse at the height `x` joins, for clouds [rung, height]. */
+function aimed(clouds, x) {
+  if (!clouds.length) return 0;
+  const [r, y] = clouds.reduce((a, b) => (abs(b[1] - x) < abs(a[1] - x) ? b : a));
+  return min(max(x >= y ? r : r - 1, RUNGS.low), RUNGS.high - 1);
+}
+/** The part of space that shows: the same through a level, and on the wide ones as much as the clouds need, in steps. */
+function extent(level, lines) {
+  let [low, high] = [-130, 130];
+  if (level.rungs) {
+    for (const { weight, points } of lines) {
+      if (weight < 0.02) continue;
+      for (const [, x] of points) [low, high] = [min(low, x - 15), max(high, x + 15)];
+    }
+  }
+  const snap = (v) => min(Math.ceil(v / 50 - 0.6) * 50 + 30, MOST);
+  return { x0: BENCH.from, x1: BENCH.to, y0: -snap(-low), y1: snap(high) };
+}
+
+// --- where things go -----------------------------------------------------------------------------------------------------------------
+/** Time goes to the right, or down where the picture is taller than it is wide. */
+function lay({ x0, x1, y0, y1 }, { w, h, room = 0, head = 0 }) {
+  const turned = h > 1.15 * w;
+  const small = w < 560; // words take two lines
+  const top = (head ? head + 14 : 10) + (small ? 38 : 24);
+  const base = h - (room ? room + 12 : 6);
+  const box = turned ? [40, top, w - 52, base - top - 46] : [12, top, w - 24 - (small ? 58 : 84), base - top - 38];
+  const [left, up, wideness, tall] = box;
+  const put = turned
+    ? (t, x) => [left + ((x - y0) / (y1 - y0)) * wideness, up + ((t - x0) / (x1 - x0)) * tall]
+    : (t, x) => [left + ((t - x0) / (x1 - x0)) * wideness, up + ((y1 - x) / (y1 - y0)) * tall];
+  const find = turned
+    ? (px, py) => [x0 + ((py - up) / tall) * (x1 - x0), y0 + ((px - left) / wideness) * (y1 - y0)]
+    : (px, py) => [x0 + ((px - left) / wideness) * (x1 - x0), y1 - ((py - up) / tall) * (y1 - y0)];
+  return {
+    turned, small, at: box, put, find, perPoint: (x1 - x0) / (turned ? tall : wideness), // µs
+    over: (px, py) => px >= left && py >= up && px <= left + wideness && py <= up + tall,
+    inside: (px, py) => px >= left - (turned ? 30 : 6) && py >= up - 6 && px <= left + wideness + (turned ? 6 : 0) && py <= up + tall + (turned ? 0 : 38),
+  };
+}
+
+// --- hands ---------------------------------------------------------------------------------------------------------------------------
+const hand = {
+  cursor: "crosshair",
+  down(p, state, view) {
+    const on = lay(state.frame.extent, state);
+    if (!on.inside(p.x, p.y)) return false;
+    const [t, x] = on.find(p.x, p.y);
+    if (state.params.bench !== "yours") view.set({ bench: "yours" });
+    view.act("grab", state.params.tool, t, on.over(p.x, p.y) ? x : null, (p.touch ? 22 : 10) * on.perPoint);
+    state.keep.cursor = null;
+    return true;
+  },
+  move(p, state, view) {
+    const on = lay(state.frame.extent, state);
+    const [t, x] = on.find(p.x, p.y);
+    view.act("drag", t, on.over(p.x, p.y) ? x : null); // by its handle it only moves in time
+    return true;
+  },
+  up(p, state, view) {
+    view.act("drop");
+    return true;
+  },
+  cancel(p, state, view) {
+    view.act("drop");
+    return true;
+  },
+  over(p, state) {
+    const on = lay(state.frame.extent, state);
+    state.keep.cursor = on.inside(p.x, p.y) ? on.find(p.x, p.y) : null;
+    return true;
+  },
+  leave(p, { keep }) {
+    keep.cursor = null;
+    return true;
+  },
+  /** Arrow keys move the chosen pulse by a microsecond, or to other clouds. Brackets choose another, Enter puts one in, Delete takes it out. */
+  key(name, state, view) {
+    const { turned } = lay(state.frame.extent, state);
+    const { tool } = state.params;
+    const along = { [turned ? "ArrowUp" : "ArrowLeft"]: -1, [turned ? "ArrowDown" : "ArrowRight"]: 1 }[name];
+    const across = { [turned ? "ArrowLeft" : "ArrowDown"]: -1, [turned ? "ArrowRight" : "ArrowUp"]: 1 }[name];
+    if (state.params.bench !== "yours" && (along || name === "Enter")) view.set({ bench: "yours" });
+    if (along) view.act("nudge", along);
+    else if (across) view.act("climb", across);
+    else if (name === "[" || name === "]") view.act("next", name === "]" ? 1 : -1);
+    else if (name === "Enter") view.act("insert", tool === "remove" ? "mirror" : tool);
+    else if (name === "Delete" || name === "Backspace") view.act("remove");
+    else return false;
+    return true;
+  },
+};
+
+// --- the picture ----------------------------------------------------------------------------------------------------------------------
+/** A few words on the picture itself: what to do, or how far off the last pulse is. */
+function hint(f, params) {
+  const level = levelOf(params);
+  if (f.show) return "Press to place your own pulses";
+  if (f.won || f.answering) return "";
+  const { gap, size, pulses, left } = f;
+  const all = left.mirror + left.splitter === 0;
+  if (f.closed && !f.parted) return `Let the clouds get ${BENCH.part} µm apart first`;
+  const last = pulses.at(-1);
+  if (gap === null || (last.fixed && !all)) return level.hint;
+  return abs(gap) > size / 2 && last.kind === "splitter" ? `${near2(abs(gap))} µm apart on the last pulse: they have ${gap > 0 ? "already crossed" : "yet to meet"}` : level.hint;
+}
+/** Words within `wide`, line under line. */
+function wrapped(c, text, x, y, wide) {
+  let line = "";
+  for (const word of text.split(" ")) {
+    if (line && c.measureText(`${line} ${word}`).width > wide) {
+      c.fillText(line, x, y);
+      [line, y] = [word, y + 17];
+    } else line = line ? `${line} ${word}` : word;
+  }
+  c.fillText(line, x, y);
+}
+
+/** The mark at the end of a pulse: full for a mirror, half full for a beam splitter. */
+function badge(c, x, y, r, { kind, fixed: still }, theme, turned) {
+  disc(c, x, y, r, theme.paper, null);
+  if (kind === "mirror") disc(c, x, y, r, theme.ink);
+  else {
+    c.beginPath();
+    c.arc(x, y, r, turned ? -PI / 2 : 0, turned ? PI / 2 : PI);
+    c.closePath();
+    c.fillStyle = theme.ink;
+    c.fill();
+  }
+  disc(c, x, y, r, null, still ? theme.soft : theme.ink, 1.5);
+}
+const want = ({ goal, pairs }) => (pairs ? goal.toFixed(1) : `${round(100 * goal)}%`);
+const reached = (value, { pairs }) => (pairs ? value.toFixed(2) : percent(value));
+
+function draw(c, state) {
+  const { frame: f, params, theme, keep, w } = state;
+  const level = levelOf(params);
+  const on = lay(f.extent, state);
+  const { at: [left, up, wideness, tall], put, turned, small } = on;
+  const light = theme.name === "light";
+  const { points: N, dx, data } = f;
+  const { columns, from, to } = BENCH;
+  const low = Math.floor(f.extent.y0 / dx) + N / 2;
+  const rows = Math.ceil((f.extent.y1 - f.extent.y0) / dx);
+  const [width, height] = turned ? [rows, columns] : [columns, rows];
+  const gain = light ? 5 : 3;
+  pixels(c, {
+    width, height, at: on.at, keep: (keep.sheet ??= {}),
+    fill: (out) => {
+      for (let i = 0; i < columns; i++) {
+        for (let j = 0; j < rows; j++) {
+          const p = 4 * (turned ? i * width + j : (rows - 1 - j) * width + i);
+          const q = 3 * (i * N + min(max(low + j, 0), N - 1));
+          const d = data[q];
+          out[p + 3] = 255;
+          if (d < 1e-9) {
+            out[p] = out[p + 1] = out[p + 2] = light ? 255 : 0;
+            continue;
+          }
+          const [a, b] = [data[q + 1], data[q + 2]];
+          const shown = 1 - Math.exp(-gain * (d / f.peak) ** 0.8);
+          const pure = min(hypot(a, b) / d, 1); // less where clouds of other phases cross
+          const hue = 3 * ((round((atan2(b, a) * HUES) / TAU) + HUES) % HUES);
+          for (let k = 0; k < 3; k++) out[p + k] = shade((light ? 1 - shown : 0) + (light ? 0.88 : 1) * shown * (pure * hues[hue + k] + (1 - pure) * 0.5));
+        }
+      }
+    },
+  });
+  c.save();
+  c.beginPath();
+  c.rect(left, up, wideness, tall);
+  c.clip();
+  if (level.dark) {
+    const [a, b] = [put(level.dark[0], f.extent.y1), put(level.dark[1], f.extent.y0)];
+    const [x, y, u, v] = [min(a[0], b[0]), min(a[1], b[1]), max(a[0], b[0]), max(a[1], b[1])];
+    c.fillStyle = theme.veil(0.07);
+    c.fillRect(x, y, u - x, v - y);
+    c.font = `13px ${SANS}`;
+    c.fillStyle = theme.soft;
+    c.textAlign = "center";
+    c.fillText("laser off", (x + u) / 2, turned ? (y + v) / 2 : y + 18);
+  }
+  // The pulses, as wide as they last, and a dot on each cloud that they turn.
+  const line = (t) => [put(t, f.extent.y0), put(t, f.extent.y1)];
+  f.pulses.forEach((it) => {
+    const mine = it.id !== null && it.id === f.chosen;
+    polyline(c, line(it.t), theme.veil(mine ? 0.5 : 0.26), max(f.duration / on.perPoint, 1.5));
+    const seen = new Set();
+    f.lines.forEach(({ weight, points, rungs }) => {
+      const i = f.pulses.indexOf(it);
+      const x = points.find(([t]) => t === it.t)?.[1];
+      if (weight < 0.02 || x === undefined || (rungs[i] !== it.pair && rungs[i] !== it.pair + 1) || seen.has(round(x))) return;
+      seen.add(round(x));
+      disc(c, ...put(it.t, x), 3.5, theme.strong, theme.paper, 1);
+    });
+  });
+  if (level.pairs) disc(c, ...put(f.birth, 0), 7, null, theme.strong, 2);
+  const { cursor } = keep;
+  if (cursor && params.tool !== "remove" && !f.held) {
+    const [t, x] = cursor;
+    polyline(c, line(t), theme.veil(0.35), 1, [4, 5]);
+    if (level.rungs) {
+      const clouds = f.lines.filter((l) => l.weight > 0.02).map(({ points, rungs }) => {
+        const i = max(points.findLastIndex(([s]) => s <= t), 0);
+        const [s, y] = points[i];
+        const r = rungs[f.pulses.filter((it) => it.t < t).length];
+        return [r, y + momentum(r) * f.recoil * (t - s)];
+      });
+      if (clouds.length) {
+        const pair = aimed(clouds, x);
+        c.font = `13px ${SANS}`;
+        c.fillStyle = theme.ink;
+        c.textAlign = "left";
+        const [a, b] = put(t, x);
+        c.fillText(`${output(pair)} ↔ ${output(pair + 1)}`, min(a + 12, left + wideness - 96), b - 10);
+      }
+    }
+  }
+  c.restore();
+  const words = state.still ? "" : hint(f, params);
+  if (words) {
+    c.font = `13px ${SANS}`;
+    c.textAlign = "left";
+    c.fillStyle = theme.ink;
+    wrapped(c, words, left + 10, up + 20, wideness - 20);
+  }
+  c.strokeStyle = theme.line;
+  c.lineWidth = 1;
+  c.strokeRect(left, up, wideness, tall);
+
+  // Handles, and the time, along the edge.
+  c.font = `13px ${SANS}`;
+  c.textBaseline = "middle";
+  f.pulses.forEach((it) => {
+    const [a, b] = turned ? [left - 14, put(it.t, 0)[1]] : [put(it.t, 0)[0], up + tall + 14];
+    if (it.id !== null && it.id === f.chosen) disc(c, a, b, 11, null, theme.strong, 2);
+    badge(c, a, b, 7, it, theme, turned);
+  });
+  c.fillStyle = theme.soft;
+  for (const ms of [0, 1, 2, 3]) {
+    const [a, b] = put(1000 * ms, 0);
+    c.textAlign = turned ? "right" : "center";
+    if (turned) c.fillText(String(ms), left - 27, b);
+    else c.fillText(ms === 3 ? "3 ms" : String(ms), a, up + tall + 31);
+  }
+  // The outputs, with what is in them now.
+  c.textAlign = turned ? "center" : "left";
+  const ends = f.outs.map((it) => {
+    const y = f.lines.filter((l) => l.rungs.at(-1) === it.rung).sort((a, b) => b.weight - a.weight)[0]?.points.at(-1)[1] ?? 0;
+    return { ...it, at: min(max(y, f.extent.y0 + 12), f.extent.y1 - 12) };
+  }).sort((a, b) => a.at - b.at);
+  const step = turned ? 74 : 44;
+  let last = -Infinity;
+  const spots = ends.map((it) => {
+    const spot = turned ? put(BENCH.to, it.at)[0] : -put(BENCH.to, it.at)[1];
+    last = max(spot, last + step);
+    return last;
+  });
+  spots.reduceRight((next, spot, i) => (spots[i] = min(spot, next - step)), (turned ? left + wideness - 26 : -up - 16) + step);
+  ends.forEach((it, i) => {
+    const [a, b] = turned ? [spots[i], up + tall + 14] : [left + wideness + 10, -spots[i]];
+    c.fillStyle = theme.soft;
+    c.fillText(output(it.rung), a, b - (turned ? 0 : 9));
+    c.fillStyle = theme.ink;
+    c.fillText(`${round(100 * it.share)}%`, a, b + (turned ? 17 : 8));
+    c.fillStyle = theme.strong;
+    c.fillRect(turned ? a - 20 * min(it.share, 1) : a, b + (turned ? 27 : 18), 40 * min(it.share, 1), 3);
+  });
+
+  // The level, how far it is, and what is left to place.
+  c.textBaseline = "alphabetic";
+  c.textAlign = "left";
+  c.fillStyle = theme.ink;
+  c.font = `15px ${SANS}`;
+  const kinds = [["mirror", "mirror"], ["splitter", "splitter"]].filter(([k]) => Number.isFinite(f.left[k]) && f.left[k] > 0).map(([k, name]) => `${f.left[k]} ${name}${f.left[k] > 1 ? "s" : ""}`);
+  const first = `${level.name}: ${level.pairs ? "S" : "fringe"} ${reached(f.value, level)}${level.goal === undefined ? "" : f.won ? ", closed" : ` of ${want(level)}`}`;
+  const limit = level.least ?? level.most;
+  const second = [limit === undefined ? null : `gravity ${f.fall === null ? "–" : round(abs(f.fall))} of ${level.least ? "at least" : "at most"} ${limit} rad`, f.answering || !kinds.length ? null : `left: ${kinds.join(", ")}`].filter(Boolean).join(" · ");
+  const [x, y] = [turned ? 12 : left, up - (small ? 24 : 9)];
+  c.fillText(first, x, y);
+  c.font = `13px ${SANS}`;
+  c.fillStyle = theme.soft;
+  if (small) c.fillText(second, x, y + 17);
+  else {
+    c.textAlign = "right";
+    c.fillText(second, turned ? w - 12 : left + wideness, y);
+  }
+}
+
+/** The shares in the outputs over a whole turn of the last pulse's phase. */
+function chart(c, { frame: { fringe, phase, value }, params, w, h, theme }) {
+  const level = levelOf(params);
+  const y = (v) => h - 18 - v * (h - 26);
+  polyline(c, [[0, y(0)], [w, y(0)]], theme.rule, 1);
+  polyline(c, [[0, y(1)], [w, y(1)]], theme.line, 1, [3, 4]);
+  const styles = [[theme.strong, 2.25, []], [theme.soft, 2, [6, 4]], [theme.bar, 1.5, [2, 4]]];
+  fringe.forEach(([, line], i) => {
+    polyline(c, line.map((v, k) => [(k / LOOKS) * w, y(v)]), ...styles[i]);
+    const k = min((phase / TAU) * LOOKS, LOOKS - 1e-6);
+    const j = Math.floor(k);
+    disc(c, (k / LOOKS) * w, y(line[j] + (k - j) * (line[j + 1] - line[j])), 3.5, styles[i][0]);
+  });
+  c.font = `12px ${SANS}`;
+  c.fillStyle = theme.soft;
+  c.textAlign = "left";
+  c.fillText("0", 2, h - 4);
+  c.textAlign = "right";
+  c.fillText("one turn", w - 2, h - 4);
+}
+
+// --- in words ---------------------------------------------------------------------------------------------------------------------------
+const ms = (t) => (t / 1000).toFixed(3);
+const near2 = (v) => (v < 9.95 ? v.toFixed(1) : String(round(v)));
+function story(f, params) {
+  const level = levelOf(params);
+  const { left, gap, size, closed, won, pulses, show, answering } = f;
+  if (show) return "The last pulse slides to and fro. Where the two clouds meet on it, the phase of its light sends the atoms up or down. Elsewhere it does nothing. Press on the picture to place your own.";
+  const placed = pulses.some((it) => !it.fixed);
+  const last = pulses.at(-1);
+  if (won) return `Closed. ${level.done}${answering ? "" : params.level < LEVELS.length ? " On to the next level." : ""}`;
+  if (!placed) return level.words;
+  if (level.goal === undefined) return `${level.words} ${gap === null ? "Nothing meets on the last pulse." : `On the last pulse the clouds are ${near2(abs(gap))} µm apart.`}`;
+  if (closed && !f.parted) return `The atoms swing with the phase, but the clouds were never more than ${near2(f.widest ?? 0)} µm apart. That is one longer pulse in two parts, not a loop. Let them part by at least ${BENCH.part} µm.`;
+  if (closed) return level.least ? `The loop is closed, but gravity writes only ${round(abs(f.fall))} rad. Keep the clouds further apart, for longer.` : `The loop is closed, but gravity writes ${round(abs(f.fall))} rad. Slide both mirrors together.`;
+  if (left.mirror + left.splitter > 0 && pulses.length < 2 + level.given.length) return level.words;
+  if (gap === null && left.mirror + left.splitter > 0) return level.words;
+  if (gap === null) return "The last pulse finds clouds in only one of the two momentum states that it joins. There is nothing for it to bring together.";
+  if (last.kind === "mirror") return "The last pulse is a mirror. It turns every cloud around and mixes nothing. A loop closes on a beam splitter.";
+  if (abs(gap) > size / 2) return `The clouds pass ${near2(abs(gap))} µm from each other on the last pulse, and each is ${near2(size)} µm wide. They have ${gap > 0 ? "already crossed" : "yet to meet"}.`;
+  return f.duration > 12 ? "The clouds meet, but these pulses are too slow for the faster and slower atoms. Shorter ones take more of the cloud along." : "The clouds meet, but too many atoms went another way. Look for a way with fewer losses, or another duration.";
+}
+
+const it_ = define({
+  name: "interferometer",
+  title: "Close the interferometer",
+  tab: "Interferometer",
+  shape: "full",
+  kind: "games",
+  line: "Place pulses of light so that the halves of an atom cloud meet and interfere.",
+  thumb: { from: 0, to: 6, seconds: 8, width: 560, fade: 0 },
+  modes: "tool",
+  params: {
+    tool: choice("What a press puts in", [["mirror", "Mirror"], ["splitter", "Beam splitter"], ["remove", "Remove"]], "mirror", { look: true }),
+    level: choice("Level", LEVELS.map(({ name }, i) => [i + 1, `${i + 1}. ${name}`]), 1),
+    bench: choice("Pulses", [["yours", "Yours"], ["answer", "A worked answer"]], "yours"),
+    duration: range("Duration of a pulse, full width at half maximum", [5, 60, 1], 20, { text: (v) => `${v} µs`, off: (p) => p.bench === "answer" }),
+    spread: range("Velocity spread of the cloud, rms", [1, 8, 0.5], 2, { text: (v) => `${v} mm/s`, when: (p) => levelOf(p).spread === null }),
+  },
+  clock: { unit: "turns", step: 0.05, pace: () => BENCH.pace },
+  still: 0.3,
+  heavy: true,
+  simulate: (params) => new Puzzle(params),
+  readings: ({ height, contrast, S, gap, fall, won, solved }) => ({ fringe: height, contrast, S, gap, gravity: fall, closed: +won, solved: Object.keys(solved).length }),
+  again: { label: "Clear", act: "clear", play: true },
+  buttons: [
+    { label: "Next level", set: ({ level }) => ({ level: (level % LEVELS.length) + 1, bench: "yours" }), play: true },
+  ],
+  pictures: {
+    stage: canvas(draw, {
+      hand,
+      label: "A cloud of atoms in space and time. Pulses of light cross the picture where they are fired, and split the cloud or turn it around. Press to place a pulse, and drag it along. With the keyboard, Enter places one, the arrow keys move it, square brackets choose another and Delete takes it out.",
+    }),
+    chart: canvas(chart, { label: "The share of atoms in each output, over a whole turn of the last pulse's phase" }),
+  },
+  words: [
+    "Time runs one way and height the other. The light fills the whole picture at once: a full mark turns clouds around, a half full one splits them. Press to place a pulse and drag it into place, or move it by a microsecond with the arrow keys.",
+    STORY,
+    "The phase of the last pulse turns all the time. Once the halves meet on it, the outputs blink in turn. The height of that fringe, as a share of all atoms, is what counts.",
+  ],
+  tell: (f, params) => {
+    const level = levelOf(params);
+    const names = f.fringe.map(([name]) => name);
+    return {
+      story: story(f, params),
+      figure: level.pairs ? [f.S.toFixed(2), `S from four settings, all pairs counted. Wanted ${want(level)}. Local accounts stop at 2`] : [percent(f.height), level.goal ? `fringe height, wanted ${want(level)}` : "fringe height"],
+      bar: { value: level.pairs ? f.S / (2 * SQRT2) : f.height, mark: level.goal === undefined ? null : level.pairs ? level.goal / (2 * SQRT2) : level.goal },
+      key: names.length ? `Share of ${level.pairs ? "pairs" : "atoms"} against the last pulse's phase. ${names.map((n, i) => `${["Line", "Dashed", "Dotted"][i]}: ${n}`).join(". ")}.` : "",
+      rows: [
+        ["Levels closed", `${Object.keys(f.solved).length} of ${LEVELS.length - 1}`],
+        ["Contrast of that output", level.pairs ? null : percent(f.contrast)],
+        ["Visibility among pairs in the main outputs", level.pairs ? percent(f.contrast) : null],
+        ["Clouds apart on the last pulse", f.gap === null ? "–" : `${near2(abs(f.gap))} µm`],
+        ["Width of a cloud there, rms", `${near2(f.size)} µm`],
+        ["Furthest apart on the way", f.widest === null ? "–" : `${near2(f.widest)} µm`],
+        ["Phase that gravity writes", level.pairs ? null : f.fall === null ? "–" : `${round(abs(f.fall))} rad`],
+        ["Atoms in other momentum states", percent(1 - f.outs.reduce((s, { share }) => s + share, 0))],
+        ["Duration of a pulse", `${f.duration} µs`],
+        ["Peak Rabi frequency, mirror", `${f.rabi.mirror.toFixed(1)} kHz`],
+        ["Peak Rabi frequency, splitter", `${f.rabi.splitter.toFixed(1)} kHz`],
+        ["Velocity spread of the cloud", `${level.spread ?? params.spread} mm/s`],
+        ["Times of the pulses", f.pulses.length ? f.pulses.map(({ t }) => ms(t)).join(", ") + " ms" : "–"],
+      ],
+    };
+  },
+  notes: [
+    ["What is computed", "The Schrödinger equation of one atom in one dimension. A pulse is a matrix between momentum states, integrated through its Gaussian envelope for each velocity in the cloud, with every order of diffraction kept that could matter. So pulses that are too long for the cloud, or short enough to leak, do what they would. Between pulses each state only turns its phase. The fringe is what is left after the cloud's velocities are averaged over."],
+    ["The numbers", "Metastable helium-4 and first-order Bragg pulses from two beams at 1083 nm that cross at 90°. One kick is 2ħk, or 130 mm/s, so clouds that differ by one move 130 µm apart in a millisecond. The strength of each pulse is set for an atom at rest in its lattice: a mirror for as many atoms as possible, a beam splitter for half."],
+    ["The picture", "It falls with the cloud, and rises with half of the first kick. Colour is the phase of the wave's envelope and brightness follows its size. The cloud starts as small as its spread of velocities allows. A real one is larger, which would blur the picture and leave the fringe as it is, because the outputs are told apart by momentum. Fringes between clouds that cross are half a micrometre apart and are not drawn."],
+    ["Gravity", "The beams' frequencies follow the fall, as in a gravimeter, so every pulse stays on resonance. The phase given is what falling along the lattice would add if they did not: k_eff g T² for one loop. The fringe scan leaves it out, because a phase that is the same for every atom only shifts the fringe."],
+    ["Pairs", "The two atoms leave one place with opposite momenta, in both ways at once, and each has a velocity spread of its own. They are helium-4 both, and the same pulses act on both. The last pulse's phase is turned for one of them only. The picture shows that atom, given that the other came out going up. S is worked out from all four correlations of a CHSH test, with two phases a quarter turn apart for each atom, at the best of them. An atom that ends up in neither main output counts as 0, so no pair is left out and the bound of 2 holds as it is. That is for detectors that miss nothing. In a lab, pairs are lost, and either the lost ones are counted or fair sampling has to be assumed."],
+    ["What is left out", "Interactions between atoms, uneven light, laser noise, and losses of any kind. Pulses stay three durations apart, so that they hardly overlap. Real loops do worse than these."],
+  ],
+});
+return { default: it_, BENCH, LEVELS, chsh, arrange, Puzzle };
+})();
+
 // demos/ion-gate.js
 const m_demos_ion_gate_js = (() => {
 // Two trapped ions become entangled through the motion they share. Light pushes the parts of their state round loops in phase space; when
@@ -11845,6 +12970,941 @@ function chart(c, { frame, params, w, h, theme }) {
   disc(c, x(params.off), y(frame.last), 4.5, theme.strong);
 }
 return { default: it_, gateFor, IonGate };
+})();
+
+// demos/noughts-rules.js
+const m_demos_noughts_rules_js = (() => {
+// The rules of quantum noughts and crosses, the quantum state behind a position, and a search that plays it without a mistake.
+// Allan Goff's rules: American Journal of Physics 74, 962 (2006). What draws and plays it is in noughts.js.
+
+/** Rows, columns and diagonals. Squares count from 0, row by row. */
+const LINES = [[0, 1, 2], [3, 4, 5], [6, 7, 8], [0, 3, 6], [1, 4, 7], [2, 5, 8], [0, 4, 8], [2, 4, 6]];
+/** Whose turn it is once `n` moves are made, and also who picks if the last of them closed a loop. Crosses are 0 and noughts 1. */
+const mover = (n) => n % 2;
+
+/**
+ * A position is `marks`, the two squares of each move in turn, the same square twice once it is settled, and `loop`: the numbers of the
+ * moves in the loop that the last one closed, while it waits to be settled, or null. Moves are numbered from 0 here and from 1 on the board.
+ */
+const START = Object.freeze({ marks: Object.freeze([]), loop: null });
+const settled = ([a, b]) => a === b;
+
+/** The squares that a mark can still go to. */
+function free({ marks }) {
+  const taken = new Set(marks.filter(settled).map(([a]) => a));
+  return [0, 1, 2, 3, 4, 5, 6, 7, 8].filter((s) => !taken.has(s));
+}
+
+/** The moves that lead from square `a` to square `b` through squares they share, or null if none do. There is never more than one way. */
+function path(marks, a, b, used = []) {
+  if (a === b) return [];
+  for (let i = 0; i < marks.length; i++) {
+    const [c, d] = marks[i];
+    if (c === d || used.includes(i) || (a !== c && a !== d)) continue;
+    const rest = path(marks, a === c ? d : c, b, [...used, i]);
+    if (rest) return [i, ...rest];
+  }
+  return null;
+}
+
+/** The position after a mark in squares `a` and `b`. Only the last free square takes both halves of a mark. */
+function place(position, a, b) {
+  const { marks, loop } = position;
+  const open = free(position);
+  if (loop || !open.includes(a) || !open.includes(b) || (a === b) !== (open.length === 1)) throw new RangeError(`no mark can go to ${a} and ${b}`);
+  const way = a === b ? null : path(marks, a, b);
+  return { marks: [...marks, [a, b]], loop: way && [...way, marks.length] };
+}
+
+/** Settles move `i` in `square`, and with it every mark that this pushes out of a square. `order` is how it ran through them. */
+function settle(marks, i, square) {
+  const out = marks.slice();
+  const order = [];
+  for (const queue = [[i, square]]; queue.length;) {
+    const [k, s] = queue.shift();
+    if (settled(out[k])) continue;
+    out[k] = [s, s];
+    order.push(k);
+    out.forEach(([a, b], j) => a !== b && (a === s || b === s) && queue.push([j, a === s ? b : a]));
+  }
+  return { marks: out, order };
+}
+/** The two ways to settle the loop that waits. */
+const outcomes = ({ marks }) => marks.at(-1).map((s) => settle(marks, marks.length - 1, s));
+
+/**
+ * The points of crosses and noughts, the lines that earned them, and whether the game is over. Only settled marks count. If both
+ * have a line at once, the one that was complete with an earlier move is worth a point and the other half a point.
+ */
+function score(marks) {
+  const at = Array(9).fill(null);
+  marks.forEach(([a, b], i) => a === b && (at[a] = i));
+  const best = [null, null];
+  for (const squares of LINES) {
+    const moves = squares.map((s) => at[s]);
+    if (moves.includes(null) || new Set(moves.map(mover)).size > 1) continue;
+    const who = mover(moves[0]);
+    const last = Math.max(...moves);
+    if (!best[who] || last < best[who].last) best[who] = { who, squares, last };
+  }
+  const lines = best.filter(Boolean).sort((p, q) => p.last - q.last);
+  const points = [0, 0];
+  lines.forEach(({ who }, i) => (points[who] = i ? 0.5 : 1));
+  return { points, lines, over: lines.length > 0 || !at.includes(null) };
+}
+
+// --- the state ------------------------------------------------------------------------------------------------------------------------
+/**
+ * Every board that the marks can still settle to: the square of each move, no two in the same one. A position's state is the sum of
+ * them all with equal amplitudes. That is what is left of (|a⟩ + |b⟩)/√2 for each move once the terms with two marks in a square are gone.
+ * There are at most 27.
+ */
+function boards(marks) {
+  return marks.reduce((all, mark) => all.flatMap((board) => [...new Set(mark)].filter((s) => !board.includes(s)).map((s) => [...board, s])), [[]]);
+}
+
+/** For each move the odds that it is in its first square, and how entangled it is with all the others, in bits. */
+function odds(marks) {
+  const all = boards(marks);
+  const known = new Set(all.map(String));
+  return marks.map(([a, b], i) => {
+    if (a === b) return { first: 1, bits: 0 };
+    const here = all.filter((board) => board[i] === a);
+    // The mark's own state is [[p, c], [c, 1 − p]]: c counts the boards that stay possible when this mark alone changes places.
+    const p = here.length / all.length;
+    const c = here.filter((board) => known.has(String(board.map((s, j) => (j === i ? b : s))))).length / all.length;
+    const r = Math.hypot(2 * p - 1, 2 * c);
+    return { first: p, bits: [(1 + r) / 2, (1 - r) / 2].reduce((s, v) => (v > 1e-12 ? s - v * Math.log2(v) : s), 0) };
+  });
+}
+
+/** Of runs in which every mark goes to either of its squares at random, the share that never puts two in one: what a laboratory would keep. */
+const kept = (marks) => boards(marks).length / 2 ** marks.filter((m) => !settled(m)).length;
+
+// --- perfect play -----------------------------------------------------------------------------------------------------------------------
+// Pairs of squares, a ≤ b, have numbers from 0 to 44. A position is then a number in base 46 with a digit for each move, which a
+// double holds exactly, and of the eight ways to turn and flip the board the least one stands for all.
+const PAIR = Array.from({ length: 9 }, () => new Uint8Array(9));
+const PAIRS = [];
+for (let a = 0; a < 9; a++) for (let b = a; b < 9; b++) PAIR[a][b] = PAIR[b][a] = PAIRS.push([a, b]) - 1;
+const TURNS = Array.from({ length: 8 }, (_, s) => Array.from({ length: 9 }, (_, i) => {
+  let [r, c] = [Math.floor(i / 3), i % 3];
+  if (s & 4) [r, c] = [c, r];
+  if (s & 1) r = 2 - r;
+  if (s & 2) c = 2 - c;
+  return 3 * r + c;
+}));
+const DIGIT = Float64Array.from({ length: 8 * 9 * 81 }, (_, q) => {
+  const [turn, i, a, b] = [Math.floor(q / 729), Math.floor(q / 81) % 9, Math.floor(q / 9) % 9, q % 9];
+  return (PAIR[TURNS[turn][a]][TURNS[turn][b]] + 1) * 46 ** i;
+});
+const MASKS = LINES.map((l) => l.reduce((m, s) => m | (1 << s), 0));
+
+/**
+ * Searches every way that a game can go on. A value is the points of crosses less those of noughts, with best play from both.
+ * With `chance` a loop settles either way with odds of one half, and a value is an average.
+ */
+class Search {
+  #known = new Map();
+  #a = Array.from({ length: 10 }, () => new Uint8Array(9)); // the squares of each move, for each depth
+  #b = Array.from({ length: 10 }, () => new Uint8Array(9));
+  constructor({ chance = false } = {}) {
+    this.chance = chance;
+  }
+  /** What a position is worth. */
+  value({ marks, loop }, low = -1, high = 1) {
+    if (score(marks).over) return score(marks).points.reduce((x, o) => x - o);
+    const [a, b] = [this.#a[marks.length], this.#b[marks.length]];
+    marks.forEach(([p, q], i) => ([a[i], b[i]] = [p, q]));
+    return loop ? this.#settle(marks.length, a[marks.length - 1], b[marks.length - 1], low, high) : this.#turn(marks.length, low, high);
+  }
+  /** All the moves, or ways to settle, that are worth the most to whoever has to choose: pairs of squares, or 0 and 1. */
+  best(position) {
+    const { marks, loop } = position;
+    const sign = mover(marks.length) ? -1 : 1;
+    const open = free(position);
+    const options = loop
+      ? outcomes(position).map(({ marks: next }, i) => [i, { marks: next, loop: null }])
+      : open.length === 1 ? [[[open[0], open[0]], place(position, open[0], open[0])]]
+        : open.flatMap((a) => open.filter((b) => b > a).map((b) => [[a, b], place(position, a, b)]));
+    const top = loop ? Math.max(...options.map(([, next]) => sign * this.value(next))) : sign * this.value(position);
+    // Whether a move is as good as the best takes less work to find out than what it is worth.
+    const least = top - 1 / 1024;
+    return options.filter(([, next]) => (sign > 0 ? this.value(next, least, top) >= top : -this.value(next, -top, -least) >= top)).map(([it]) => it);
+  }
+  /** The least of the eight numbers of a position. */
+  #key(n) {
+    const [a, b] = [this.#a[n], this.#b[n]];
+    let key = Infinity;
+    for (let turn = 0; turn < 8; turn++) {
+      let k = 0;
+      for (let i = 0, q = 729 * turn; i < n; i++, q += 81) k += DIGIT[q + 9 * a[i] + b[i]];
+      if (k < key) key = k;
+    }
+    return key;
+  }
+  /** Worth with `n` moves made and nothing waiting to settle, exact between `low` and `high`, and otherwise a bound on the right side. */
+  #turn(n, low, high) {
+    const key = this.#key(n);
+    const seen = this.#known.get(key);
+    let [least, most] = seen ?? [-1, 1];
+    if (least >= high || least === most) return least;
+    if (most <= low) return most;
+    const [from, to] = [low = Math.max(low, least), high = Math.min(high, most)];
+    const crosses = mover(n) === 0;
+    const [a, b, group] = [this.#a[n], this.#b[n], [0, 1, 2, 3, 4, 5, 6, 7, 8]];
+    let full = 0;
+    for (let i = 0; i < n; i++) {
+      if (a[i] === b[i]) full |= 1 << a[i];
+      else {
+        const [g, h] = [group[a[i]], group[b[i]]];
+        for (let s = 0; s < 9; s++) if (group[s] === g) group[s] = h;
+      }
+    }
+    let value = crosses ? -Infinity : Infinity;
+    const last = 31 - Math.clz32(511 & ~full);
+    if (full === (511 & ~(1 << last))) value = this.#put(n, last, last, false, low, high);
+    // Loops first: they leave the least to look at.
+    else search: for (const closes of [true, false]) {
+      for (let p = 0; p < 9; p++) {
+        if (full & (1 << p)) continue;
+        for (let q = p + 1; q < 9; q++) {
+          if (full & (1 << q) || (group[p] === group[q]) !== closes) continue;
+          const v = this.#put(n, p, q, closes, low, high);
+          if (crosses) {
+            if (v > value) value = v;
+            if (v > low) low = v;
+          } else {
+            if (v < value) value = v;
+            if (v < high) high = v;
+          }
+          if (low >= high) break search;
+        }
+      }
+    }
+    if (value <= from) most = Math.min(most, value);
+    else if (value >= to) least = Math.max(least, value);
+    else least = most = value;
+    this.#known.set(key, [least, most]);
+    return value;
+  }
+  #put(n, p, q, closes, low, high) {
+    const [a, b] = [this.#a[n + 1], this.#b[n + 1]];
+    a.set(this.#a[n]);
+    b.set(this.#b[n]);
+    [a[n], b[n]] = [p, q];
+    if (p === q) return this.#points(n + 1) ?? 0;
+    return closes ? this.#settle(n + 1, p, q, low, high) : this.#turn(n + 1, low, high);
+  }
+  /** Worth once the last move has closed a loop between `p` and `q`. */
+  #settle(n, p, q, low, high) {
+    const [a, b] = [this.#a[n].slice(), this.#b[n].slice()];
+    const one = (square, low, high) => {
+      this.#a[n].set(a);
+      this.#b[n].set(b);
+      this.#push(n, n - 1, square);
+      return this.#points(n) ?? this.#turn(n, low, high);
+    };
+    let value;
+    if (this.chance) {
+      // The other half is worth between −1 and 1, which says how closely this one has to be known.
+      const first = one(p, 2 * low - 1, 2 * high + 1);
+      if (first + 1 <= 2 * low) value = (first + 1) / 2;
+      else if (first - 1 >= 2 * high) value = (first - 1) / 2;
+      else value = (first + one(q, 2 * low - first, 2 * high - first)) / 2;
+    } else if (mover(n) === 0) {
+      value = one(p, low, high);
+      if (value < high) value = Math.max(value, one(q, Math.max(low, value), high));
+    } else {
+      value = one(p, low, high);
+      if (value > low) value = Math.min(value, one(q, low, Math.min(high, value)));
+    }
+    this.#a[n].set(a);
+    this.#b[n].set(b);
+    return value;
+  }
+  #push(n, i, square) {
+    const [a, b] = [this.#a[n], this.#b[n]];
+    if (a[i] === b[i]) return;
+    a[i] = b[i] = square;
+    for (let j = 0; j < n; j++) {
+      if (a[j] === b[j]) continue;
+      if (a[j] === square) this.#push(n, j, b[j]);
+      else if (b[j] === square) this.#push(n, j, a[j]);
+    }
+  }
+  /** Points of crosses less those of noughts, or null while there is no line and a square is free. */
+  #points(n) {
+    const [a, b] = [this.#a[n], this.#b[n]];
+    const masks = [0, 0];
+    for (let i = 0; i < n; i++) if (a[i] === b[i]) masks[i % 2] |= 1 << a[i];
+    let [x, o] = [Infinity, Infinity];
+    for (const line of MASKS) {
+      const mine = (masks[0] & line) === line ? 0 : (masks[1] & line) === line ? 1 : -1;
+      if (mine < 0) continue;
+      let last = 0;
+      for (let i = mine; i < n; i += 2) if (a[i] === b[i] && line & (1 << a[i])) last = i;
+      if (mine) o = Math.min(o, last);
+      else x = Math.min(x, last);
+    }
+    if (x < Infinity && o < Infinity) return x < o ? 0.5 : -0.5;
+    return x < Infinity ? 1 : o < Infinity ? -1 : (masks[0] | masks[1]) === 511 ? 0 : null;
+  }
+}
+
+/** What `Search.best` gives for the first two moves, which take it seconds: by who settles a loop, then by the first mark. */
+const BOOK = {
+  player: {
+    "": [[0, 8], [2, 6]],
+    "0,1": [[0, 2], [0, 4], [2, 4], [2, 8], [4, 8]],
+    "0,2": [[1, 4]],
+    "0,4": [[0, 2], [0, 4], [0, 6]],
+    "0,5": [[0, 2], [1, 4], [2, 3], [2, 4], [2, 8], [3, 4], [4, 7], [4, 8], [6, 8]],
+    "0,8": [[0, 2], [0, 4], [0, 6], [2, 4], [2, 6], [2, 8], [4, 6], [4, 8], [6, 8]],
+    "1,3": [[0, 2], [0, 4], [0, 6], [0, 8], [1, 7], [2, 4], [2, 5], [2, 6], [2, 7], [2, 8], [3, 5], [4, 5], [4, 6], [4, 7], [4, 8], [5, 6], [6, 7], [6, 8]],
+    "1,4": [[0, 8], [2, 6], [4, 7], [6, 8]],
+    "1,7": [[0, 1], [0, 2], [0, 4], [0, 6], [0, 7], [0, 8], [1, 2], [1, 4], [1, 6], [1, 7], [1, 8], [2, 4], [2, 6], [2, 7], [2, 8], [3, 4], [4, 5], [4, 6], [4, 7], [4, 8], [6, 7], [6, 8], [7, 8]],
+  },
+  chance: {
+    "": [[0, 2], [0, 6], [2, 8], [6, 8]],
+    "0,1": [[4, 6]],
+    "0,2": [[0, 1], [0, 2], [0, 4], [1, 2], [1, 3], [1, 4], [1, 5], [1, 6], [1, 7], [1, 8], [2, 4], [3, 4], [4, 5], [4, 7], [6, 8]],
+    "0,4": [[0, 4], [0, 8]],
+    "0,5": [[0, 6]],
+    "0,8": [[0, 8], [2, 6]],
+    "1,3": [[2, 4], [2, 8], [4, 6], [6, 8]],
+    "1,4": [[6, 8]],
+    "1,7": [[0, 4], [2, 4], [4, 6], [4, 8]],
+  },
+};
+const known = {};
+/** All the best moves in a position, or ways to settle its loop. Where chance settles loops, the best on average. */
+function best(position, chance = false) {
+  const { marks } = position;
+  const book = BOOK[chance ? "chance" : "player"];
+  if (!marks.length) return book[""];
+  if (marks.length === 1) {
+    for (const turn of TURNS) {
+      const found = book[marks[0].map((s) => turn[s]).sort()];
+      if (found) return found.map((pair) => pair.map((s) => turn.indexOf(s)));
+    }
+  }
+  return (known[chance] ??= new Search({ chance })).best(position);
+}
+return { LINES, mover, START, settled, free, path, place, settle, outcomes, score, boards, odds, kept, TURNS, Search, BOOK, best };
+})();
+
+// demos/noughts.js
+const m_demos_noughts_js = (() => {
+// Quantum noughts and crosses: every mark goes in two squares at once. Marks that share a square are entangled, and once they close a
+// loop it has to settle one way or the other, which turns its marks into real ones. The rules, the state and the search for the best
+// move are in noughts-rules.js. The game is Allan Goff's.
+
+const { STORY, choice, define } = m_demos_kit_define_js;
+const { SANS, SERIF, disc, percent, polyline } = m_demos_kit_draw_js;
+const { canvas } = m_demos_kit_pictures_js;
+const { START, best, boards, free, kept, mover, odds, outcomes, path, place, score, settled } = m_demos_noughts_rules_js;
+
+const { PI, ceil, cos, floor, hypot, max, min, sin } = Math;
+const clamp = (v) => min(max(v, 0), 1);
+const ease = (v) => clamp(v) ** 2 * (3 - 2 * clamp(v));
+
+/** Seconds: before a mark that is not yours, before a loop is settled for you, before play goes on after that, and after a show game. */
+const WAIT = { mark: 1, loop: 1.9, after: 1.9, over: 4.5 };
+/** How often the computer puts a mark anywhere at all, and not where it is best. */
+const SLIPS = { easy: 1, medium: 0.35, perfect: 0 };
+/** The show game: pairs of squares, and which of the two ways a loop settles. It ends with a line for each side. */
+const SHOW = [[3, 5], [3, 8], [5, 6], [0, 2], [5, 8], 1, [1, 2], [0, 7], [1, 4], [4, 7], 0];
+
+/** A game with its clock, in seconds. Until somebody plays, it shows a game of its own, over and over. */
+class Noughts {
+  t = 0;
+  constructor(params, { random }) {
+    Object.assign(this, { random, params, show: true, round: 0 }); // `round` goes up with each new game and each step back
+    this.#clear();
+    this.#open();
+  }
+  #clear() {
+    this.points = [0, 0];
+  }
+  #open() {
+    this.past = [];
+    this.#take({ position: START, fell: [] });
+  }
+  #take(state) {
+    Object.assign(this, state, { since: 0 });
+    const { marks } = this.position;
+    this.score = score(marks);
+    this.boards = boards(marks);
+    this.odds = odds(marks);
+  }
+  #go(position, fell = []) {
+    this.past.push({ position: this.position, fell: this.fell });
+    this.#take({ position, fell });
+    if (this.over && !this.show) this.#count(1);
+  }
+  #count(sign) {
+    this.points = this.points.map((v, i) => v + sign * this.score.points[i]);
+  }
+  get over() {
+    return this.score.over;
+  }
+  /** Who does the next thing: "hand", "computer", "chance", or "show" while nobody plays. */
+  get next() {
+    const { position: { marks, loop }, params: { rival, side, pick }, show } = this;
+    if (this.over) return null;
+    if (loop && pick === "chance") return "chance";
+    if (show) return "show";
+    return rival === "friend" || mover(marks.length) === (side === "crosses" ? 0 : 1) ? "hand" : "computer";
+  }
+  #wait() {
+    const { next, position, fell } = this;
+    if (next === null) return this.show ? WAIT.over : Infinity;
+    if (next === "hand") return Infinity;
+    return position.loop ? WAIT.loop : fell.length ? WAIT.after : WAIT.mark;
+  }
+  #act() {
+    if (this.over) return this.#open();
+    const { position, random, next, params: { pick, level } } = this;
+    const any = (list) => list[floor(random() * list.length)];
+    const chance = pick === "chance";
+    if (position.loop) {
+      if (next === "chance") return this.#settle(any([0, 1]));
+      if (next === "show") return this.#settle(SHOW[this.past.length]);
+      if (level !== "easy") return this.#settle(any(best(position, chance)));
+      // It takes a line if it sees one, and otherwise does not mind.
+      const sign = mover(position.marks.length) ? -1 : 1;
+      const worth = outcomes(position).map(({ marks }) => sign * score(marks).points.reduce((x, o) => x - o));
+      return this.#settle(any([0, 1].filter((i) => worth[i] === max(...worth))));
+    }
+    const open = free(position);
+    const anywhere = () => {
+      const a = any(open);
+      return open.length === 1 ? [a, a] : [a, any(open.filter((s) => s !== a))];
+    };
+    const plan = SHOW[this.past.length];
+    if (next === "show") this.#mark(...(Array.isArray(plan) && plan.every((s) => open.includes(s)) ? plan : anywhere()));
+    else this.#mark(...(random() < SLIPS[level] ? anywhere() : any(best(position, chance))));
+  }
+  #mark(a, b) {
+    this.#go(place(this.position, a, b));
+  }
+  #settle(way) {
+    const { marks } = this.position;
+    const it = outcomes(this.position)[way];
+    this.#go({ marks: it.marks, loop: null }, it.order.map((i) => ({ i, from: marks[i], to: it.marks[i][0] })));
+  }
+  // --- what a hand can do ---
+  /** Clears the board for a game that somebody plays. */
+  begin() {
+    this.show = false;
+    this.round++;
+    this.#open();
+  }
+  mark(a, b) {
+    if (this.show) this.begin();
+    const open = free(this.position);
+    if (this.next !== "hand" || this.position.loop || !open.includes(a) || !open.includes(b) || (a === b) !== (open.length === 1)) return;
+    this.#mark(a, b);
+  }
+  /** Settles the loop so that the last mark is in the first of its squares, or with 1 in the second. */
+  settle(way) {
+    if (this.next === "hand" && this.position.loop) this.#settle(way);
+  }
+  /** Back to the last thing that a hand decided. */
+  back() {
+    if (this.show || !this.past.length) return;
+    if (this.over) this.#count(-1);
+    this.round++;
+    do this.#take(this.past.pop()); while (this.past.length && this.next !== "hand");
+  }
+  advance(by) {
+    this.t += by;
+    for (let left = by; left > 1e-9;) {
+      const go = min(left, max(this.#wait() - this.since, 0));
+      this.since += go;
+      left -= go;
+      if (this.since >= this.#wait() - 1e-9) this.#act();
+    }
+  }
+  set(params, changed) {
+    this.params = params;
+    // Points so far belong to who played whom, and by what rule. How well the computer plays can change on the way.
+    if (changed.some((name) => name !== "level")) {
+      this.#clear();
+      if (this.show) this.#open();
+      else this.begin();
+    }
+    return true;
+  }
+  frame() {
+    const { position: { marks, loop }, past, fell, since, show, over, next, points, round } = this;
+    const { lines, points: won } = this.score;
+    const flat = Uint8Array.from(this.boards.flat());
+    return {
+      marks, loop, ways: loop && outcomes(this.position).map((it) => it.marks), boards: flat, count: this.boards.length, odds: this.odds,
+      kept: kept(marks), lines, won, over, next, turn: mover(marks.length), show, round, since, fell, points,
+      at: moment(round, past.length), back: !show && past.length > 0, spare: [flat],
+    };
+  }
+}
+
+// --- the picture --------------------------------------------------------------------------------------------------------------------------
+/** Where things are: the board, a square of `size` at (x, y), and beside or below it the room for the boards that are possible. */
+function lay({ w, h, room, head = 0 }) {
+  const edge = min(16, 0.04 * min(w, h) + 4);
+  const [top, tall] = [head + edge, h - room - head - 2 * edge - (room ? 6 : 0)];
+  const wide = w - 2 * edge;
+  if (wide > 1.2 * tall) {
+    const gap = 0.09 * tall;
+    const size = min(tall, 0.56 * (wide - gap));
+    const more = min(wide - gap - size, 1.15 * size);
+    const x = (w - size - gap - more) / 2;
+    const y = top + (tall - size) / 2;
+    return { x, y, size, side: { x: x + size + gap, y, w: more, h: size } };
+  }
+  const size = min(wide, 0.64 * tall);
+  const x = (w - size) / 2;
+  return { x, y: top, size, side: { x: edge, y: top + size + 14, w: wide, h: tall - size - 14 } };
+}
+const HEADING = 26;
+/** The boards in the room beside: `columns` of them, each `size` across, as large as they fit. */
+function rack({ x, y, w, h }, count, most = 0.46) {
+  let [size, columns] = [0, 1];
+  const gap = 0.24; // of a board, for the plus signs
+  for (let n = 1; n <= count; n++) {
+    const s = min(w / (n * (1 + gap)), (h - HEADING) / (ceil(count / n) * (1 + gap) - gap), most * max(w, h));
+    if (s > size - 0.01) [size, columns] = [s, n]; // side by side where that makes them no smaller
+  }
+  const step = size * (1 + gap);
+  return Array.from({ length: count }, (_, i) => ({ x: x + (i % columns) * step, y: y + HEADING + floor(i / columns) * step, size }));
+}
+const cell = ({ x, y, size }, s) => [x + ((s % 3) + 0.5) * (size / 3), y + (floor(s / 3) + 0.5) * (size / 3)];
+/** Each move has a place of its own in every square: the first at the top left, the ninth at the bottom right. */
+const slot = (board, s, i) => {
+  const [x, y] = cell(board, s);
+  const step = board.size / 10;
+  return [x + ((i % 3) - 1) * step, y + (floor(i / 3) - 1) * step];
+};
+
+/** A cross for even moves and a nought for odd ones, `r` from its middle to its edge, with its number from 1. */
+function mark(c, i, x, y, r, style, { width = 0.24 * r, number = r > 6 } = {}) {
+  if (mover(i)) disc(c, x, y, r * 0.92, null, style, width);
+  else {
+    const d = 0.8 * r;
+    c.beginPath(); // in one stroke, so that a faint cross is no brighter where its lines meet
+    c.moveTo(x - d, y - d);
+    c.lineTo(x + d, y + d);
+    c.moveTo(x - d, y + d);
+    c.lineTo(x + d, y - d);
+    c.strokeStyle = style;
+    c.lineWidth = width;
+    c.stroke();
+  }
+  if (!number) return;
+  c.font = `${max(0.72 * r, 8.5).toFixed(1)}px ${SANS}`;
+  c.fillStyle = style;
+  c.textAlign = "left";
+  c.fillText(String(i + 1), x + 0.98 * r, y + 1.22 * r);
+}
+function grid(c, { x, y, size }, style, width) {
+  for (const k of [1, 2]) {
+    polyline(c, [[x + (k * size) / 3, y], [x + (k * size) / 3, y + size]], style, width);
+    polyline(c, [[x, y + (k * size) / 3], [x + size, y + (k * size) / 3]], style, width);
+  }
+}
+/** The thread between the two halves of a mark, from `r` outside the middle of one to as far from the other. */
+function thread(c, [x, y], [u, v], r, style, width, reach = 1) {
+  const n = 24;
+  const bend = 0.14;
+  const points = [];
+  const off = r / hypot(u - x, v - y);
+  for (let k = 0; k <= n * reach; k++) {
+    const s = off + (1 - 2 * off) * (k / n);
+    const side = 4 * bend * s * (1 - s);
+    points.push([x + (u - x) * s - (v - y) * side, y + (v - y) * s + (u - x) * side]);
+  }
+  if (points.length > 1) polyline(c, points, style, width);
+}
+
+/** Which way of settling a loop keeps move `i` in square `s`. */
+const wayOf = (ways, i, s) => ways.findIndex((marks) => marks[i][0] === s);
+/** What lies under a point: a square, or while a loop waits, one of the ways to settle it. */
+function under({ x, y }, state) {
+  const { frame: { loop, ways, marks } } = state;
+  const at = lay(state);
+  const [i, j] = [floor((3 * (x - at.x)) / at.size), floor((3 * (y - at.y)) / at.size)];
+  const square = min(i, j) >= 0 && max(i, j) < 3 ? 3 * j + i : null;
+  if (!loop) return square === null ? null : { square };
+  const board = rack(at.side, 2).findIndex((b) => x >= b.x && x <= b.x + b.size && y >= b.y && y <= b.y + b.size);
+  if (board >= 0) return { way: board };
+  // On the board itself, the mark of the loop that is nearest is the one to stay.
+  const here = loop.filter((k) => marks[k].includes(square));
+  if (!here.length) return null;
+  const far = (k) => hypot(...slot(at, square, k).map((v, q) => v - [x, y][q]));
+  return { way: wayOf(ways, here.reduce((p, q) => (far(q) < far(p) ? q : p)), square) };
+}
+const same = (p, q) => p && q && p.square === q.square && p.way === q.way;
+const playing = ({ next, loop }) => next === "hand" && !loop;
+
+/** Names a turn. A first square that a hand has pressed belongs to one, and is forgotten when a new game or a step back ends it. */
+const moment = (round, done) => `${round} ${done}`;
+const held = ({ first }, frame) => (first && first.at === frame.at && free(frame).includes(first.square) ? first.square : null);
+
+/** What a press on `it` does. */
+function press(it, { frame, params, keep }, view) {
+  const { loop, next, over, show, since } = frame;
+  if (show || over) {
+    if (!show && since < 1) return; // the press that ended the game may have been one of two
+    view.act("begin");
+    const starts = it?.square !== undefined && (params.rival === "friend" || params.side === "crosses");
+    keep.first = starts ? { square: it.square, at: moment(frame.round + 1, 0) } : null;
+  } else if (loop) {
+    if (it?.way !== undefined && next === "hand") view.act("settle", it.way);
+  } else if (next === "hand" && it?.square !== undefined) {
+    const open = free(frame);
+    if (!open.includes(it.square)) return;
+    if (open.length === 1) view.act("mark", it.square, it.square);
+    else {
+      const first = held(keep, frame);
+      if (first === null) {
+        keep.first = { square: it.square, at: frame.at };
+        return;
+      }
+      if (first !== it.square) view.act("mark", first, it.square);
+    }
+    keep.first = null;
+  } else return;
+  view.play();
+}
+const hand = {
+  cursor: "pointer",
+  scroll: true,
+  down(p, state) {
+    const { keep, frame } = state;
+    keep.down = keep.at = under(p, state);
+    // A drag from one square to another is a mark in both.
+    if (keep.down?.square !== undefined && playing(frame) && !frame.over && free(frame).includes(keep.down.square)) keep.drag = keep.down.square;
+    return true;
+  },
+  move(p, state) {
+    state.keep.at = under(p, state);
+    return true;
+  },
+  over(p, state) {
+    const it = under(p, state);
+    if (same(it, state.keep.at) || (!it && !state.keep.at)) return false;
+    state.keep.at = it;
+    return true;
+  },
+  up(p, state, view) {
+    const { keep } = state;
+    const it = under(p, state);
+    const { down, drag } = keep;
+    keep.down = keep.drag = null;
+    if (same(it, down) || (!it && !down)) press(it, state, view);
+    else if (drag !== null && drag !== undefined && it?.square !== undefined) {
+      keep.first = { square: drag, at: state.frame.at };
+      press(it, state, view);
+    }
+    if (p.touch) keep.at = null;
+    return true;
+  },
+  cancel(p, { keep }) {
+    keep.down = keep.drag = keep.at = null;
+    return true;
+  },
+  leave(p, { keep }) {
+    keep.at = null;
+    return true;
+  },
+  /** Arrow keys go from square to square, or from one way of settling to the other. Enter or the space bar presses, and Escape lets go. */
+  key(key, state, view) {
+    const { keep, frame: { loop } } = state;
+    const step = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[key];
+    if (step) {
+      if (loop) keep.at = { way: keep.at?.way === undefined ? 0 : 1 - keep.at.way };
+      else {
+        const from = keep.at?.square ?? 4;
+        const [i, j] = keep.at?.square === undefined ? [1, 1] : [(from % 3) + step[0], floor(from / 3) + step[1]];
+        keep.at = { square: 3 * min(max(j, 0), 2) + min(max(i, 0), 2) };
+      }
+      return true;
+    }
+    if (key === "Escape") {
+      keep.first = null;
+      return true;
+    }
+    if (key !== "Enter" && key !== " ") return false;
+    press(keep.at ?? null, state, view);
+    return true;
+  },
+};
+
+function draw(c, state) {
+  const { frame, theme, keep } = state;
+  const { marks, loop, ways, odds: share, fell, lines, since, turn, over } = frame;
+  const at = lay(state);
+  const { size } = at;
+  const [small, large] = [0.031 * size, 0.092 * size];
+  const thin = max(1.25, size / 260);
+  const mine = playing(frame);
+  const open = over ? [] : free(frame);
+  const first = !mine ? null : held(keep, frame) ?? (open.includes(keep.drag) ? keep.drag : null);
+  const spot = mine && open.includes(keep.at?.square) ? keep.at.square : null;
+  const way = loop && frame.next === "hand" ? keep.at?.way ?? null : null;
+
+  // The square that a hand has taken, the one it is over, and those that would close a loop with the first.
+  const box = (s, inset, style, dash = []) => {
+    const [x, y] = cell(at, s);
+    const d = size / 6 - inset;
+    polyline(c, [[x - d, y - d], [x + d, y - d], [x + d, y + d], [x - d, y + d], [x - d, y - d]], style, thin, dash);
+  };
+  for (const [s, light] of [[spot, 0.07], [first, 0.14]]) {
+    if (s === null) continue;
+    const [x, y] = cell(at, s);
+    c.fillStyle = theme.veil(light);
+    c.fillRect(x - size / 6, y - size / 6, size / 3, size / 3);
+  }
+  if (first !== null) for (const s of open) if (s !== first && path(marks, first, s)) box(s, 0.03 * size, theme.soft, [4, 5]);
+  grid(c, at, theme.rule, 1.4 * thin);
+
+  // Threads first, so that they run under the marks.
+  const lit = (i) => loop?.includes(i) || (spot !== null && first === null && marks[i].includes(spot));
+  marks.forEach((pair, i) => {
+    if (settled(pair)) return;
+    const [p, q] = pair.map((s) => slot(at, s, i));
+    const fresh = i === marks.length - 1 ? ease(since / 0.45) : 1;
+    thread(c, p, q, 1.25 * small, lit(i) ? theme.veil(0.9) : theme.veil(0.3), lit(i) ? 1.5 * thin : thin, fresh);
+  });
+  marks.forEach((pair, i) => {
+    const fall = fell.findIndex((it) => it.i === i);
+    if (settled(pair)) {
+      // Settling goes from mark to mark along the threads.
+      const s = fall < 0 ? 1 : ease((since - 0.16 * fall) / 0.4);
+      const end = cell(at, pair[0]);
+      if (s < 1) {
+        const { from, to } = fell[fall];
+        const start = slot(at, to, i);
+        const other = from[0] === to ? from[1] : from[0];
+        thread(c, ...from.map((it) => slot(at, it, i)), 1.25 * small, theme.veil(0.9 * (1 - s)), 1.5 * thin);
+        mark(c, i, ...slot(at, other, i), small, theme.veil(0.9 * (1 - s)));
+        mark(c, i, start[0] + (end[0] - start[0]) * s, start[1] + (end[1] - start[1]) * s, small + (large - small) * s, theme.strong);
+      } else mark(c, i, ...end, large, theme.strong, { width: 0.17 * large });
+      return;
+    }
+    const p = share[i].first;
+    pair.forEach((s, half) => {
+      const stays = way === null || ways[way][i][0] === s || !settled(ways[way][i]);
+      const light = stays ? 0.4 + 0.6 * (half ? 1 - p : p) : 0.18;
+      mark(c, i, ...slot(at, s, i), small * (way !== null && stays && settled(ways[way][i]) ? 1.35 : 1), theme.veil(loop?.includes(i) && stays ? 1 : light));
+    });
+  });
+  // The odds of the marks in the square under the pointer, where there is room to write them.
+  if (spot !== null && first === null && size > 380) {
+    c.font = `11px ${SANS}`;
+    c.textAlign = "center";
+    c.fillStyle = theme.ink;
+    marks.forEach((pair, i) => {
+      if (settled(pair) || !pair.includes(spot)) return;
+      const [x, y] = slot(at, spot, i);
+      const p = pair[0] === spot ? share[i].first : 1 - share[i].first;
+      c.fillText(fraction(p, frame.count), x, y - small - 5);
+    });
+  }
+  // The mark that is being made.
+  if (first !== null || spot !== null) {
+    const i = marks.length;
+    const ends = open.length === 1 ? [spot] : [first, spot].filter((s, k, all) => s !== null && all.indexOf(s) === k);
+    if (ends.length === 2) thread(c, ...ends.map((s) => slot(at, s, i)), 1.25 * small, theme.veil(0.5), thin);
+    for (const s of ends) mark(c, i, ...slot(at, s, i), small, theme.veil(s === first ? 0.9 : 0.5));
+  }
+  const done = 0.16 * fell.length + 0.4;
+  lines.forEach(({ squares }, k) => {
+    const s = ease((since - done - 0.35 * k) / 0.45);
+    if (!s) return;
+    const [[x, y], [u, v]] = [cell(at, squares[0]), cell(at, squares[2])];
+    const more = 0.12; // past the middles of the outer squares
+    const [x0, y0, x1, y1] = [x - more * (u - x), y - more * (v - y), u + more * (u - x), v + more * (v - y)];
+    polyline(c, [[x0, y0], [x0 + (x1 - x0) * s, y0 + (y1 - y0) * s]], theme.veil(k ? 0.55 : 0.85), (k ? 2.2 : 4) * thin);
+  });
+  aside(c, state, at.side, way);
+}
+
+/** Beside the board: the boards that it still can be, or the two that a loop can settle to. */
+function aside(c, { frame, theme }, side, way) {
+  const { marks, loop, ways, boards: all, count, next, turn, over, won } = frame;
+  c.font = `14px ${SANS}`;
+  c.textAlign = "left";
+  c.fillStyle = theme.ink;
+  const says = over
+    ? won[0] && won[1] ? "Two lines at once" : won[0] || won[1] ? "Three in a row" : "Nobody has a line"
+    : loop
+      ? { hand: "Press the board to keep", chance: "Either, by chance", computer: "The computer will keep one", show: `${turn ? "Noughts" : "Crosses"} keep one` }[next]
+      : marks.length ? (count === 1 ? "One board" : `The sum of ${count} boards`) : "An empty board";
+  c.fillText(says, side.x, side.y + 13);
+  if (loop) {
+    rack(side, 2).forEach((b, k) => {
+      const { x, y, size } = b;
+      if (way === k) {
+        c.fillStyle = theme.veil(0.14);
+        c.fillRect(x, y, size, size);
+      }
+      c.strokeStyle = way === k ? theme.strong : theme.rule;
+      c.lineWidth = way === k ? 2 : 1;
+      c.strokeRect(x, y, size, size);
+      grid(c, b, theme.line, 1);
+      ways[k].forEach((pair, i) => {
+        if (settled(pair)) mark(c, i, ...cell(b, pair[0]), 0.1 * size, loop.includes(i) ? theme.strong : theme.veil(0.7), { number: size > 100 });
+        else for (const s of pair) mark(c, i, ...slot(b, s, i), 0.028 * size, theme.veil(0.55), { number: false, width: 1 });
+      });
+    });
+    return;
+  }
+  if (!marks.length) return;
+  if (over) {
+    const r = min(0.09 * side.w, 0.07 * side.h, 30);
+    c.font = `${(2.6 * r).toFixed(1)}px ${SERIF}`;
+    won.forEach((v, i) => {
+      const y = side.y + HEADING + 12 + (2 * i + 1) * 1.7 * r;
+      mark(c, i, side.x + r, y, r, v ? theme.strong : theme.soft, { number: false, width: 0.2 * r });
+      c.fillStyle = v ? theme.strong : theme.soft;
+      c.fillText(points(v), side.x + 3.4 * r, y + 0.88 * r);
+    });
+    return;
+  }
+  const n = marks.length;
+  rack(side, count, 0.34).forEach((b, k) => {
+    grid(c, b, theme.line, 1);
+    for (let i = 0; i < n; i++) {
+      const sure = settled(marks[i]);
+      mark(c, i, ...cell(b, all[k * n + i]), 0.11 * b.size, theme.veil(sure ? 0.45 : 1), { number: false, width: max(1, 0.028 * b.size) });
+    }
+    if (k === count - 1) return;
+    const [x, y, d] = [b.x + 1.12 * b.size, b.y + b.size / 2, min(4, 0.05 * b.size)];
+    polyline(c, [[x - d, y], [x + d, y]], theme.soft, 1);
+    polyline(c, [[x, y - d], [x, y + d]], theme.soft, 1);
+  });
+}
+
+/** How entangled each mark is with the others, in bits: a column for each move. */
+function bars(c, { frame: { marks, odds: share }, theme, w, h }) {
+  const base = h - 20;
+  polyline(c, [[0, 4], [w, 4]], theme.line, 1, [3, 4]);
+  polyline(c, [[0, base], [w, base]], theme.rule, 1);
+  const step = w / 9;
+  for (let i = 0; i < 9; i++) {
+    const x = (i + 0.5) * step;
+    const on = i < marks.length;
+    mark(c, i, x, h - 8, 4.5, on ? theme.ink : theme.line, { number: false, width: 1.4 });
+    if (!on) continue;
+    const tall = share[i].bits * (base - 4);
+    c.fillStyle = theme.bar;
+    c.fillRect(x - 0.3 * step, base - tall, 0.6 * step, tall);
+  }
+}
+
+// --- words --------------------------------------------------------------------------------------------------------------------------------
+/** Points, which come in halves. */
+const points = (v) => (v % 1 ? `${floor(v) || ""}½` : String(v));
+/** A share of `n` as a fraction in its lowest terms. */
+function fraction(p, n) {
+  let [a, b] = [Math.round(p * n), n];
+  for (let [u, v] = [a, b]; ; [u, v] = [v, u % v]) if (!v) return `${a / u}/${b / u}`;
+}
+const names = ({ show }, { rival, side }) => (show || rival === "friend" ? ["Crosses", "Noughts"] : side === "crosses" ? ["You", "The computer"] : ["The computer", "You"]);
+
+function story(frame, params) {
+  const { marks, loop, next, over, won, turn, show, count, fell } = frame;
+  const who = names(frame, params);
+  const does = (i, you, they) => `${who[i]} ${who[i] === "You" ? you : they}`;
+  const plural = who[turn] === "Noughts" || who[turn] === "Crosses";
+  const start = show ? "This is a show game: press the board to play. " : "";
+  if (over) {
+    const [x, o] = won;
+    const again = show ? "" : " Press the board for the next game.";
+    if (!x && !o) return `${start}The board is full and nobody has a line.${again}`;
+    const first = x > o ? 0 : 1;
+    const has = plural ? "have" : who[first] === "You" ? "have" : "has";
+    if (x && o) return `${start}Both have a line at once. ${does(first, "had yours with the earlier mark, which is a point. The other line is worth half.", `${has} the one that was complete with the earlier mark, which is a point. The other line is worth half.`)}${again}`;
+    return `${start}${who[first]} ${has} three in a row.${again}`;
+  }
+  if (loop) {
+    const what = `The last mark closed a loop of ${loop.length}: where one of them is decides where all the others are.`;
+    if (next === "chance") return `${start}${what} It is measured, and each of the two ways has a chance of one half.`;
+    return `${start}${what} ${does(turn, "did not close it, so you choose which way it settles.", plural ? "did not close it, so they choose which way it settles." : "did not close it, so it chooses which way it settles.")}`;
+  }
+  if (next === "hand" && !marks.length) return `${params.rival === "friend" ? "Crosses start. " : ""}Press two squares, or drag from one to the other. The cross is then in both.`;
+  const left = 9 - marks.filter(settled).length;
+  if (next === "hand" && left === 1) return "Only one square is left, and it takes both halves of the last cross.";
+  const turns = next === "hand"
+    ? params.rival === "friend" ? `${who[turn]} are next.` : "It is your turn."
+    : next === "computer" ? "The computer is about to move." : "";
+  const now = fell.length
+    ? `The loop has settled, and ${fell.length} marks are real.`
+    : !marks.length ? "" : count === 1 ? "" : `The marks can still turn out in ${count} ways, and the state is all of them at once.`;
+  return `${start}${[now, turns].filter(Boolean).join(" ")}`.trim() || "The board is empty.";
+}
+
+const it_ = define({
+  name: "noughts",
+  title: "Quantum noughts and crosses",
+  tab: "Noughts and crosses",
+  shape: "full",
+  kind: "games",
+  line: "Each mark sits in two squares at once, until a loop of them has to settle.",
+  thumb: { from: 1.6, to: 9.8, seconds: 8, width: 520 },
+  params: {
+    rival: choice("Play against", [["computer", "The computer"], ["friend", "Someone beside you"]], "computer"),
+    level: choice("How the computer plays", [["easy", "Anyhow"], ["medium", "With slips"], ["perfect", "Perfectly"]], "medium", { when: ({ rival }) => rival === "computer" }),
+    side: choice("You are", [["crosses", "Crosses, and start"], ["noughts", "Noughts"]], "crosses", { when: ({ rival }) => rival === "computer" }),
+    pick: choice("A loop is settled by", [["player", "Who did not close it"], ["chance", "Chance, as in nature"]], "player"),
+  },
+  clock: { unit: "s", step: 0.5, most: 0.1, pace: () => 1 },
+  still: 5.8,
+  heavy: true, // the perfect player thinks for up to a second
+  simulate: (params, { random }) => new Noughts(params, { random }),
+  readings: ({ count, odds: share, kept: runs, points: [crosses, noughts] }) => ({ boards: count, bits: share.at(-1)?.bits ?? 0, kept: runs, crosses, noughts }),
+  again: { label: "New game", act: "begin", play: true },
+  buttons: [{ label: "Take back", act: "back", off: ({ back }) => !back }],
+  pictures: {
+    stage: canvas(draw, {
+      hand,
+      label: "A board of three by three squares. Each move is a small cross or nought in two squares with a thread between them. Beside it are all the boards that it can still turn into. Press two squares to make a mark. When a loop has closed, press one of the two boards that are left. With the keyboard, arrow keys choose, Enter presses and Escape lets go of the first square.",
+    }),
+    chart: canvas(bars, { label: "How entangled each of the nine marks is with all the others, from 0 to 1 bit" }),
+  },
+  words: [
+    "Three real marks in a row win, as ever. But each mark you make goes in two squares, and small marks that share a square depend on each other: if one is there, the other is not.",
+    STORY,
+    "When marks close a loop, it has to settle, and only one thing is left to choose: which of two ways. Every mark that hangs on the loop settles with it. Once you have pressed a first square, a dashed frame shows where the second would close a loop.",
+  ],
+  tell: (frame, params) => {
+    const { count, points: [crosses, noughts], odds: share, marks, kept: runs, show, loop } = frame;
+    const who = names(frame, params);
+    const last = share.at(-1)?.bits;
+    return {
+      story: story(frame, params),
+      figure: [String(count), count === 1 ? "board is possible" : "boards are possible"],
+      key: "Columns: how entangled each mark is with all the others. The dashed line is 1 bit, the most there can be.",
+      rows: [
+        [`${who[0]}, points`, show ? "–" : points(crosses)],
+        [`${who[1]}, points`, show ? "–" : points(noughts)],
+        ["The last mark", !marks.length ? "–" : loop ? "1 bit entangled" : last < 5e-3 ? "not entangled" : `${last.toFixed(2)} bits entangled`],
+        ["Runs that a laboratory would keep", percent(runs)],
+      ],
+    };
+  },
+  notes: [
+    ["Whose game it is", "Allan Goff invented it to show superposition without mathematics, and described it in the American Journal of Physics 74, 962 (2006). The rules here are his, down to the half point. The sum of boards, the figures and the computer's play were worked out for this page."],
+    ["What is quantum mechanics", "A mark in squares a and b is the state (|a⟩ + |b⟩)/√2. The boards beside the game are the terms of the whole state, all with the same amplitude, and the entanglement is computed from that. Two marks in the same two squares are a Bell pair. A longer loop is a GHZ state: two boards are left, each mark holds one bit of entanglement, and to see one mark is to know them all."],
+    ["What is only the game's: the measurement", "In nature nothing makes a loop settle. It could stay in both ways for as long as nobody looks. And whoever looks cannot choose what to find: each way comes up half the time. In Goff's game the player who did not close the loop chooses. Set the loop to be settled by chance for the rule that nature has."],
+    ["What is only the game's: no two in a square", "Marks that go to either of their squares at random would often meet. The game drops those terms and shares out what is left evenly. In a laboratory that means throwing runs away: a loop of n marks survives in 2 of 2ⁿ. You can see that something was thrown away. A cross alone has odds of 1/2 for each square, but once a nought shares one of them, 2/3 for the other. No operation that only asks where the cross is, and moves the nought accordingly, can change the odds of the cross."],
+    ["What the game cannot show", "Suppose that each mark sat in just one of its squares all along and nobody knew which. With the same runs thrown away, and loops settled by chance, the games would come out just the same. What tells the two apart is interference between the boards, or a Bell test, and no move in the game does either. So the state here is a true one, but the game never puts it to the proof."],
+    ["Perfect play", "The computer goes through every way that a game can go on. By Goff's rule crosses can always get one point to a half, but only if they start in two opposite corners. After any other start best play ends level. If chance settles the loops, the best start is two corners on the same side, worth a lead of half a point on average."],
+  ],
+});
+return { default: it_, WAIT, SHOW, Noughts, lay, rack, under, points, fraction };
 })();
 
 // demos/path-integral.js
@@ -15159,7 +17219,9 @@ const grover = m_demos_grover_js.default;
 const hanburyBrownTwiss = m_demos_hanbury_brown_twiss_js.default;
 const hongOuMandel = m_demos_hong_ou_mandel_js.default;
 const hydrogen = m_demos_hydrogen_js.default;
+const interferometer = m_demos_interferometer_js.default;
 const ionGate = m_demos_ion_gate_js.default;
+const noughts = m_demos_noughts_js.default;
 const pathIntegral = m_demos_path_integral_js.default;
 const referenceFrames = m_demos_reference_frames_js.default;
 const sandbox = m_demos_sandbox_js.default;
@@ -15178,7 +17240,7 @@ const demos = [
   bloch, zeno, bell, eraser, ghost, hongOuMandel, referenceFrames,
   grover, shor, ionGate,
   hanburyBrownTwiss, condensate, sternGerlach, squeezing, teleportation,
-  sandbox, bowling, golf, galton, sculptor, catchElectron,
+  sandbox, bowling, golf, galton, sculptor, catchElectron, interferometer, noughts,
   bragg, superposedBragg,
 ];
 const find = (name) => demos.find((demo) => demo.name === name);
