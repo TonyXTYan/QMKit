@@ -2,6 +2,13 @@
 
 **Review by ChatGPT Dot — 24 December 2026.** Source basis: main `7c5070fc1f480a1c33f05ec71ee1103b2c364722`. This is an execution plan for an early library, not a course, an implementation mandate, or a publication authorization. No solver or release artifacts changed in this branch. Coordinate with the existing Claude embed-guide PR #42; do not duplicate that work.
 
+**Status, 24 December 2026, on merging.** This is a proposal and nothing in it is scheduled. It describes `7c5070f`, and these parts have moved on since:
+
+- Pull request #42 is merged: [docs/embed.md](embed.md) is the guide, and a test keeps the names of demos and settings that are public.
+- The cat state and spin squeezing now also use models of their own, `demos/phase-space.js` and `demos/decay.js`, and so does a demo added since, qubit decoherence. By the measure of the map below all three are "Mixed".
+- The library has gained `matrix`, `density`, `lindblad`, `fock` and `cavity` ([small systems](small-systems.md)). They are in every implementation, and the benchmark does not cover them.
+- [`pages.yml`](../.github/workflows/pages.yml) already publishes the site when the preview does not build. The site still does not wait for the tests.
+
 ## 1. Demo-to-backend map
 
 Source audit of all 36 entries registered in [demos/all.js](../demos/all.js), including indirect calls through simulation helpers. The GPU timing page is extra. “Core” means the browser demo calls the shared JavaScript API; it does not mean the demo independently proves the physics, uses Rust/WASM, or validates all language tracks. “Mixed” means reusable core calculations plus substantial local model logic. “Local” means no shared physics API in this path.

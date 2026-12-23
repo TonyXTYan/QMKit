@@ -1,6 +1,6 @@
 # QMKit solver accuracy and performance benchmark
 
-This benchmark is a measured, reproducible first slice of QMKit's numerical test coverage. It complements the existing [accuracy guide](../../docs/accuracy.md), property tests and 679-point oracle; it does not replace them. The initial measurements use library source `01f56a44391891e4a634dd795870a2b20a2b3c97`. No physics implementation was changed to obtain these results.
+This benchmark is a measured, reproducible first slice of QMKit's numerical test coverage. It complements the existing [accuracy guide](../../docs/accuracy.md), property tests and oracle; it does not replace them. The initial measurements use library source `01f56a44391891e4a634dd795870a2b20a2b3c97`. No physics implementation was changed to obtain these results.
 
 ## Reproduce
 
@@ -18,8 +18,10 @@ node benchmarks/solver/benchmark.mjs wasm > wasm.json
 (cd rust/qmkit-py && maturin develop --release --locked)
 python3 benchmarks/solver/benchmark.py --track qmkit_rs > rust-python.json
 
-python3 benchmarks/solver/report.py python.json js.json wasm.json rust-python.json > results.md
+python3 benchmarks/solver/report.py python.json js.json rust-python.json wasm.json > results.md
 ```
+
+`report.py` writes the tables. The interpretation and the second run at the end of `RESULTS.md` were written by hand.
 
 The Python scripts accept `--repeats N --warmups N`. The Node script accepts positional repeat and warm-up counts following the track. Defaults: five measured runs, two warm-ups. The recorded run used nine measured runs and five warm-ups, pinned to logical CPU 2; e.g. use `--repeats 9 --warmups 5` and Node arguments `9 5`. Missing optional backends fail explicitly if requested, rather than silently substituting a different implementation. Julia and Wolfram are not yet included in this matched timing harness. Both should gain their own comparably defined runners, not have their performance inferred from the other tracks.
 

@@ -121,6 +121,7 @@ one and a flat picture where there is not. The pages load one font from Google F
 | `docs/` | the documentation, which `tools/build_docs.sh` turns into pages together with `spec/` |
 | `tests/` | one Python suite and one JavaScript suite, each run against both of its implementations, and the demos' tests |
 | `lean/` | Lean proofs about the time stepper, the momentum grid and the path integral, and a check that the code computes what they prove |
+| `benchmarks/solver/` | how long four of the implementations take over the same 29 cases, and how close they come |
 | `tools/` | the builds, and `check_all.sh` |
 
 ## Checks
@@ -147,4 +148,4 @@ for Julia the packages `FFTW.jl`, `AbstractFFTs.jl` and `SpecialFunctions.jl` (M
 ## Credits
 
 QMKit was written with [Claude Code](https://claude.com/claude-code), Anthropic's coding agent, directed by Tony Yan: the library, the
-demos, the tests and the documents.
+demos, the tests and the documents. ChatGPT Dot, also directed by him, wrote the solver benchmark.
