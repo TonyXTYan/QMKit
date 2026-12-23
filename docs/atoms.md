@@ -1,6 +1,6 @@
 # Atoms and spins
 
-From one two-level atom to half a million in one wave. The examples are in Python. In JavaScript the names are the same in camelCase, and [the API](../spec/api.md#naming) says which arguments go into the options object.
+From one two-level atom to half a million in one wave. The examples are in Python, Julia and the Wolfram Language. In JavaScript the names are Python's in camelCase, and [the API](../spec/api.md#naming) says which arguments go into the options object.
 
 ```python
 import math
@@ -8,6 +8,14 @@ import numpy as np
 import qmkit as qm
 
 pi = math.pi
+```
+
+```julia
+import QMKit as qm
+```
+
+```wl
+Needs["QMKit`"]
 ```
 
 ## A driven two-level atom
@@ -27,11 +35,31 @@ qm.qubit.rotate((0, 0, 1), omega=1, delta=0, phase=0, t=pi / 2)      # (0, -1, 0
 qm.qubit.rabi(omega=1, delta=1, t=pi / math.sqrt(2))                 # 0.5000
 ```
 
+```julia
+qm.Qubit.rotate((0, 0, 1), omega = 1, delta = 0, phase = 0, t = π / 2)    # (0, -1, 0)
+qm.Qubit.rabi(omega = 1, delta = 1, t = π / sqrt(2))                      # 0.5000
+```
+
+```wl
+QubitRotate[{0, 0, 1}, 1, 0, 0, Pi/2]                 (* {0, -1, 0} *)
+QubitRabi[1, 1, Pi/Sqrt[2]]                           (* 1/2 *)
+```
+
 **Ramsey's trick.** To measure $\Delta$ well, turn the arrow onto the equator with a short pulse, let it run for a long time, and turn it again. The arrow gains the angle $\Delta t$ while nobody touches it, so a detuning of only $\pi/t$ takes the atom from one state to the other. The drive's own strength no longer limits the width:
 
 ```python
 qm.qubit.ramsey(omega=10, delta=0, wait=2 * pi)      # 1.0000
 qm.qubit.ramsey(omega=10, delta=0.5, wait=2 * pi)    # 0.0025
+```
+
+```julia
+qm.Qubit.ramsey(omega = 10, delta = 0, wait = 2π)      # 1.0000
+qm.Qubit.ramsey(omega = 10, delta = 0.5, wait = 2π)    # 0.0025
+```
+
+```wl
+QubitRamsey[10, 0, 2 Pi]                              (* 1 *)
+QubitRamsey[10, 0.5, 2 Pi]                            (* 0.0025 *)
 ```
 
 It would be 0 for pulses that take no time.
@@ -50,6 +78,14 @@ $$
 [qm.zeno.driven(n) for n in (1, 10, 100)]            # [0.0000, 0.7805, 0.9756]
 ```
 
+```julia
+[qm.Zeno.driven(n) for n in (1, 10, 100)]            # [0.0000, 0.7805, 0.9756]
+```
+
+```wl
+N[ZenoDriven /@ {1, 10, 100}]                         (* {0.0000, 0.7805, 0.9756} *)
+```
+
 A decay into a wide band has a square law too, but only for about $1/\text{width}$. Look more often than that and the decay slows. If the level sits beside the band and not inside it, looking can also speed the decay up, because short intervals blur the energy until the band is in reach:
 
 ```python
@@ -57,6 +93,20 @@ decay = qm.zeno.decay(rate=1, width=1, detuning=5)
 decay.golden                                         # 0.0385  left alone
 decay.watched_rate(0.4)                              # 0.130   looked at now and then: faster
 decay.watched_rate(0.01)                             # 0.0050  looked at all the time: slower
+```
+
+```julia
+decay = qm.Zeno.decay(rate = 1, width = 1, detuning = 5)
+decay.golden                                         # 0.0385  left alone
+qm.watched_rate(decay, 0.4)                          # 0.130   looked at now and then: faster
+qm.watched_rate(decay, 0.01)                         # 0.0050  looked at all the time: slower
+```
+
+```wl
+decay = ZenoDecay[1, 1, 5];
+decay["golden"]                                       (* 1/26  left alone *)
+decay["watched_rate", 0.4]                            (* 0.130   looked at now and then: faster *)
+decay["watched_rate", 0.01]                           (* 0.0050  looked at all the time: slower *)
 ```
 
 ## A particle in a lattice
@@ -75,6 +125,22 @@ lattice.bloch_period(force=1)                        # 6.2832
 lattice.swing(force=1)                               # 1.702
 ```
 
+```julia
+E_R = π^2 / 2
+lattice = qm.Lattice.optical(depth = 4E_R)
+(lattice.width / E_R, lattice.gap / E_R)             # (0.345, 1.969)
+qm.bloch_period(lattice, 1)                          # 6.2832
+qm.swing(lattice, 1)                                 # 1.702
+```
+
+```wl
+recoil = Pi^2/2;
+lattice = LatticeOptical[4 recoil];
+N[{lattice["width"], lattice["gap"]}/recoil]          (* {0.345, 1.969} *)
+N[lattice["bloch_period", 1]]                         (* 6.2832 *)
+lattice["swing", 1]                                   (* 1.702 *)
+```
+
 Push hard and the particle crosses the gap at the zone's edge instead of turning back. `zener(force)` is the share that does, in the formula of Landau and Zener, which takes the two bands as straight lines that would cross. That suits a weak lattice. To see it happen, start from `lattice.packet(grid)`, add $-Fx$ to the potential in `evolve1d`, and count with `lattice.populations`.
 
 ## Kicked by a lattice
@@ -89,11 +155,33 @@ long.area, long.transfer()                            # (3.1416, 0.999)
 long.transfer(0.1)                                    # 0.315   an atom a tenth of a recoil off resonance
 ```
 
+```julia
+long = qm.Bragg.pulse(order = 1, rabi = 0.4, width = π / 0.4, shape = :square)
+(long.area, qm.transfer(long))                        # (3.1416, 0.999)
+qm.transfer(long, 0.1)                                # 0.315   an atom a tenth of a recoil off resonance
+```
+
+```wl
+long = BraggPulse[1, 0.4, Pi/0.4, "square"];
+{long["area"], long["transfer"]}                      (* {3.1416, 0.999} *)
+long["transfer", 0.1]                                 (* 0.315   an atom a tenth of a recoil off resonance *)
+```
+
 A long pulse is choosy, since $q$ takes the two states apart by $4nq$. A short one accepts more velocities, but then energy is no longer sharp enough to keep the other orders empty, and a $\pi$ pulse stops being a mirror:
 
 ```python
 rabi = lambda width: pi / (math.sqrt(2 * pi) * width) # a Gaussian of area π
 [qm.bragg.pulse(1, rabi(w), w).transfer() for w in (0.8, 0.4, 0.1)]   # [1.000, 0.997, 0.302]
+```
+
+```julia
+rabi(width) = π / (sqrt(2π) * width)                  # a Gaussian of area π
+[qm.transfer(qm.Bragg.pulse(order = 1, rabi = rabi(w), width = w)) for w in (0.8, 0.4, 0.1)]   # [1.000, 0.997, 0.302]
+```
+
+```wl
+rabi[width_] := Pi/(Sqrt[2 Pi] width)                 (* a Gaussian of area Pi *)
+Table[BraggPulse[1, rabi[w], w]["transfer"], {w, {0.8, 0.4, 0.1}}]    (* {1.000, 0.997, 0.302} *)
 ```
 
 The best mirror for a cloud lies in between. The calculator finds it, for helium-3 and helium-4 and in the lab's units.
@@ -115,6 +203,16 @@ qm.hbt.g2(0, length=1), qm.hbt.g2(0, 1, "fermions")   # (2.0, 0.0)
 qm.hbt.g2(0, length=1, blur=0.5, axes=3)              # 1.3536  a detector that blurs hides the effect
 ```
 
+```julia
+(qm.Hbt.g2(0, 1), qm.Hbt.g2(0, 1, statistics = :fermions))   # (2.0, 0.0)
+qm.Hbt.g2(0, 1, blur = 0.5, axes = 3)                 # 1.3536  a detector that blurs hides the effect
+```
+
+```wl
+{HbtG2[0, 1], HbtG2[0, 1, "fermions"]}                (* {2, 0} *)
+HbtG2[0, 1, "blur" -> 1/2, "axes" -> 3]               (* 1 + 1/(2 Sqrt[2])  a detector that blurs hides the effect *)
+```
+
 The length is short. For metastable helium from a source of 12 µm that falls 63 cm:
 
 ```python
@@ -124,6 +222,24 @@ fall = math.sqrt(2 * 0.63 / 9.81)
 he4, he3 = (qm.hbt.length(12e-6, fall, m=A * kg, hbar=u.hbar) for A in (4.0026, 3.0160))
 he4 * 1e3, he3 * 1e3                                  # (0.474, 0.629)  mm
 he3 / he4                                             # 1.327   the masses' ratio, the other way up
+```
+
+```julia
+u = qm.Units.SI
+kg = 1.66053906892e-27                                # one atomic mass unit
+fall = sqrt(2 * 0.63 / 9.81)
+he4, he3 = (qm.Hbt.length(size = 12e-6, t = fall, m = A * kg, hbar = u.hbar) for A in (4.0026, 3.0160))
+(he4 * 1e3, he3 * 1e3)                                # (0.474, 0.629)  mm
+he3 / he4                                             # 1.327   the masses' ratio, the other way up
+```
+
+```wl
+u = UnitsSI;
+kg = 1.66053906892*^-27;                              (* one atomic mass unit *)
+fall = Sqrt[2 0.63/9.81];
+{he4, he3} = HbtLength[12*^-6, fall, # kg, u["hbar"]] & /@ {4.0026, 3.0160};
+{he4, he3} 10^3                                       (* {0.474, 0.629}  mm *)
+he3/he4                                               (* 1.327   the masses' ratio, the other way up *)
 ```
 
 Jeltes and others compared the two isotopes in such a fall in 2007 (*Nature* 445, 402). Atoms from a condensate are all in one wave. There is only one way, and `"coherent"` gives a flat 1.
@@ -139,12 +255,34 @@ qm.spin.rotation(0.5, pi / 3)**2                      # [[0.75, 0.25], [0.25, 0.
 qm.spin.rotation(1, pi / 2)**2                        # [[0.25, 0.5, 0.25], [0.5, 0.0, 0.5], [0.25, 0.5, 0.25]]
 ```
 
+```julia
+qm.Spin.rotation(1 // 2, π / 3) .^ 2                  # [0.75 0.25; 0.25 0.75]
+qm.Spin.rotation(1, π / 2) .^ 2                       # [0.25 0.5 0.25; 0.5 0.0 0.5; 0.25 0.5 0.25]
+```
+
+```wl
+SpinRotation[1/2, Pi/3]^2                             (* {{3/4, 1/4}, {1/4, 3/4}} *)
+SpinRotation[1, Pi/2]^2                               (* {{1/4, 1/2, 1/4}, {1/2, 0, 1/2}, {1/4, 1/2, 1/4}} *)
+```
+
 $n$ independent spins along $x$ have the noise $n/4$ in every direction across it, so an angle read from them is uncertain by $1/\sqrt n$. The noise has to be there, but it need not be round. Under $H \propto J_z^2$ each value of $J_z$ turns at its own rate, which shears the round patch into a cigar: quiet one way, loud the other. `twist` gives its moments in closed form. What counts for reading an angle is the quiet noise against the length of the arrow, which shrinks as the patch wraps round the ball:
 
 ```python
 qm.spin.twist(n=100, angle=0.05)["least"]             # 0.0491  the noise, against independent spins
 qm.spin.twist(n=100, angle=0.05)["wineland"]          # 0.0630  the squared error of the angle
 qm.spin.twist(n=100, angle=0.20)["wineland"] > 1      # True    twisted too far
+```
+
+```julia
+qm.Spin.twist(100, 0.05).least                        # 0.0491  the noise, against independent spins
+qm.Spin.twist(100, 0.05).wineland                     # 0.0630  the squared error of the angle
+qm.Spin.twist(100, 0.20).wineland > 1                 # true    twisted too far
+```
+
+```wl
+SpinTwist[100, 0.05]["least"]                         (* 0.0491  the noise, against independent spins *)
+SpinTwist[100, 0.05]["wineland"]                      (* 0.0630  the squared error of the angle *)
+SpinTwist[100, 0.20]["wineland"] > 1                  (* True    twisted too far *)
 ```
 
 0.063 is 12 decibels better than independent spins.
@@ -164,12 +302,34 @@ ideal = qm.condensate.trap(atoms=1e5, axial=1, radial=1)
 ideal.fraction(0.5)                                   # 0.8750
 ```
 
+```julia
+ideal = qm.Condensate.trap(atoms = 1e5, axial = 1, radial = 1)
+qm.fraction(ideal, 0.5)                               # 0.8750
+```
+
+```wl
+ideal = CondensateTrap[10^5, 1, 1];
+ideal["fraction", 1/2]                                (* 7/8 *)
+```
+
 Atoms that repel each other push the condensate out until the repulsion balances the trap, which gives its density the shape of an inverted parabola, and they push some atoms out of it. Half a million helium-4 atoms, with $a$ = 7.5 nm:
 
 ```python
 trap = qm.condensate.trap(5e5, axial=2 * pi * 50, radial=2 * pi * 400, a=7.5e-9, m=4.0026 * kg, hbar=u.hbar)
 trap.kTc / 1.380649e-23 * 1e6                         # 0.717  µK
 trap.fraction(0.5)                                    # 0.776
+```
+
+```julia
+trap = qm.Condensate.trap(atoms = 5e5, axial = 2π * 50, radial = 2π * 400, a = 7.5e-9, m = 4.0026kg, hbar = u.hbar)
+trap.kTc / 1.380649e-23 * 1e6                         # 0.717  µK
+qm.fraction(trap, 0.5)                                # 0.776
+```
+
+```wl
+trap = CondensateTrap[5*^5, 2 Pi 50, 2 Pi 400, 7.5*^-9, 4.0026 kg, u["hbar"]];
+trap["kTc"]/1.380649*^-23 10^6                        (* 0.717  in microkelvin *)
+trap["fraction", 0.5]                                 (* 0.776 *)
 ```
 
 Switch the trap off and the two parts fly apart differently. The thermal cloud becomes round, because its speeds are the same in all directions. The condensate was squeezed hardest across the trap's axis, so it bursts out that way, and a cigar turns into a pancake:
@@ -181,6 +341,24 @@ axial, radial = trap.core(0.3, flight=0.3)
 axial / radial                                        # 0.195
 axial, radial = trap.cloud(0.3, flight=0.3)
 axial / radial                                        # 1.000
+```
+
+```julia
+axial, radial = qm.core(trap, 0.3)
+axial / radial                                        # 8.0
+axial, radial = qm.core(trap, 0.3, 0.3)               # after a flight of 0.3 s
+axial / radial                                        # 0.195
+axial, radial = qm.cloud(trap, 0.3, 0.3)
+axial / radial                                        # 1.000
+```
+
+```wl
+{axial, radial} = trap["core", 0.3];
+axial/radial                                          (* 8.0 *)
+{axial, radial} = trap["core", 0.3, 0.3];             (* after a flight of 0.3 s *)
+axial/radial                                          (* 0.195 *)
+{axial, radial} = trap["cloud", 0.3, 0.3];
+axial/radial                                          (* 1.000 *)
 ```
 
 The shift of $T_c$ by interactions and the finite number of atoms are left out. [The API](../spec/api.md#condensate) says what is kept.

@@ -54,6 +54,40 @@ error(0.05);               // 3.55e-4
 error(0.1) / error(0.05);  // 4.00
 ```
 
+```julia
+import QMKit as qm
+
+grid = qm.PeriodicGrid(n = 256, length = 40)
+well = qm.Wells.harmonic(omega = 1)
+state = qm.superpose(well, [1, 1, im])
+
+function miss(dt)
+    stepper = qm.Evolve1D.split_step(grid, 0.5 .* grid.x .^ 2, dt)
+    psi = qm.step(stepper, qm.psi.(state, grid.x), round(Int, 1 / dt))
+    return qm.norm(grid, psi .- qm.psi.(state, grid.x, 1))
+end
+
+miss(0.1)                 # 1.42e-3
+miss(0.05)                # 3.55e-4
+miss(0.1) / miss(0.05)    # 4.00
+```
+
+```wl
+Needs["QMKit`"]
+
+grid = GridPeriodic[256, 40];
+well = WellsHarmonic[1];
+state = Superpose[well, {1, 1, I}];
+
+miss[dt_] := Module[{stepper = Evolve1DSplitStep[grid, grid["x"]^2/2, dt], psi},
+  psi = stepper["step", state["psi", grid["x"]], Round[1/dt]];
+  grid["norm", psi - state["psi", grid["x"], 1]]]
+
+miss[0.1]                  (* 1.42*^-3 *)
+miss[0.05]                 (* 3.55*^-4 *)
+miss[0.1]/miss[0.05]       (* 4.00 *)
+```
+
 ## Choosing the step
 
 The error comes from the commutator of $T$ and $V$, so it grows with how steep the potential is and how fast the wave crosses it. A step is a fair first guess when the phases it applies are well below 1 for the energies that take part:
@@ -82,6 +116,32 @@ def left_over(width):
 
 left_over(2)               # 2.7e-3
 left_over(5)               # 4.4e-6
+```
+
+```julia
+grid = qm.PeriodicGrid(n = 512, length = 80)
+packet = qm.Packets.free_gaussian(sigma0 = 2, k0 = 3)
+
+function left_over(width)
+    mask = qm.Evolve1D.absorbing_mask(grid, width)
+    stepper = qm.Evolve1D.split_step(grid, zeros(grid.n), 0.01; mask)
+    return qm.norm(grid, qm.step(stepper, qm.psi.(packet, grid.x), 3000))^2
+end
+
+left_over(2)              # 2.7e-3
+left_over(5)              # 4.4e-6
+```
+
+```wl
+grid = GridPeriodic[512, 80];
+packet = PacketsFreeGaussian[2, "k0" -> 3];
+
+leftOver[width_] := Module[{mask = Evolve1DAbsorbingMask[grid, width], stepper},
+  stepper = Evolve1DSplitStep[grid, 0 grid["x"], 0.01, "mask" -> mask];
+  grid["norm", stepper["step", packet["psi", grid["x"]], 3000]]^2]
+
+leftOver[2]                (* 2.7*^-3 *)
+leftOver[5]                (* 4.4*^-6 *)
 ```
 
 By $t = 30$ the packet has travelled 90 units, past the edge at 40. A layer much wider than the wavelength, here $2\pi/3$, takes nearly all of it. A thin one is itself an obstacle, and sends some back.
@@ -130,6 +190,40 @@ grid.integrate(beyond)                            # 0.205  got through
 }
 ```
 
+```julia
+grid = qm.Grid2D(n = 256, length = 40)
+openings = qm.coverage(grid.gy, -2.5, -1.5) .+ qm.coverage(grid.gy, 1.5, 2.5)
+wall = qm.product(grid, qm.coverage(grid.gx, -0.5, 0.5), 1 .- openings)
+
+psi = qm.product(grid, qm.psi.(qm.Packets.free_gaussian(sigma0 = 2, x0 = -8, k0 = 5), grid.x),
+                 qm.psi.(qm.Packets.free_gaussian(sigma0 = 3), grid.y))
+mask = qm.Evolve2D.absorbing_mask(grid, (5, 3))
+stepper = qm.Evolve2D.split_step(grid, 60 .* wall, 0.005; mask)
+
+hits = zeros(size(grid))
+psi = qm.step(stepper, psi, 1200; absorbed = hits)
+
+qm.norm(grid, psi)^2 + qm.integrate(grid, hits)   # 1.000000
+beyond = hits .* (grid.x .> 0)
+qm.integrate(grid, beyond)                        # 0.205  got through
+```
+
+```wl
+grid = Grid2DPeriodic[256, 40];
+openings = grid["gy"]["coverage", -2.5, -1.5] + grid["gy"]["coverage", 1.5, 2.5];
+wall = grid["product", grid["gx"]["coverage", -0.5, 0.5], 1 - openings];
+
+start = grid["product", PacketsFreeGaussian[2, -8, 5]["psi", grid["x"]], PacketsFreeGaussian[3]["psi", grid["y"]]];
+mask = Evolve2DAbsorbingMask[grid, {5, 3}];
+stepper = Evolve2DSplitStep[grid, 60 wall, 0.005, "mask" -> mask];
+
+{psi, hits} = stepper["step", start, 1200, 0 wall];     (* what the mask takes is added to the array given last *)
+
+grid["norm", psi]^2 + grid["integrate", hits]           (* 1.000000 *)
+beyond = hits UnitStep[grid["x"]];
+grid["integrate", beyond]                               (* 0.205  got through *)
+```
+
 `absorbed` collects $|\psi|^2(1 - \text{mask}^2)$ at every step, where it was lost. So the books close, and `hits * grid.dA` is the chance of a click in each cell. Added up along the way to the screen, it shows the fringes:
 
 ![Clicks along the screen behind the double slit: a central peak at y = 0, peaks at about -5 and 5 with two thirds of its height, and smaller ones further out.](figures/fringes.svg)
@@ -164,6 +258,33 @@ np.max(abs(abs(with_coil)**2 - abs(without)**2)) < 1e-6      # True  a wave on o
 grid.norm(with_coil - without * np.exp(0.5j * angle)) < 1e-4   # True  but it has the phase
 ```
 
+```julia
+grid = qm.Grid2D(n = 128, length = 32)
+A = qm.Evolve2D.flux_tube(grid, 0.5, 1)                      # half a flux quantum, in a coil of radius 1
+start = qm.product(grid, qm.psi.(qm.Packets.free_gaussian(sigma0 = 1, x0 = 6), grid.x),
+                   qm.psi.(qm.Packets.free_gaussian(sigma0 = 1, k0 = 3), grid.y))
+nothing_there = zeros(size(grid))
+turn = cis.(atan.(transpose(grid.y), grid.x) ./ 2)           # half the angle round the coil
+
+with_coil = qm.step(qm.Evolve2D.split_step(grid, nothing_there, 0.01; A), start .* turn, 50)
+without = qm.step(qm.Evolve2D.split_step(grid, nothing_there, 0.01), start, 50)
+maximum(abs.(abs2.(with_coil) .- abs2.(without))) < 1e-6     # true  a wave on one side feels nothing
+qm.norm(grid, with_coil .- without .* turn) < 1e-4           # true  but it has the phase
+```
+
+```wl
+grid = Grid2DPeriodic[128, 32];
+a = Evolve2DFluxTube[grid, 1/2, 1];                              (* half a flux quantum, in a coil of radius 1 *)
+start = grid["product", PacketsFreeGaussian[1, 6]["psi", grid["x"]], PacketsFreeGaussian[1, 0, 3]["psi", grid["y"]]];
+nothing = ConstantArray[0, grid["shape"]];
+turn = Exp[I/2 Outer[Arg[#1 + I #2] &, grid["x"], grid["y"]]];   (* half the angle round the coil *)
+
+withCoil = Evolve2DSplitStep[grid, nothing, 0.01, "A" -> a]["step", start turn, 50];
+without = Evolve2DSplitStep[grid, nothing, 0.01]["step", start, 50];
+Max[Abs[Abs[withCoil]^2 - Abs[without]^2]] < 10^-6               (* True  a wave on one side feels nothing *)
+grid["norm", withCoil - without turn] < 10^-4                    (* True  but it has the phase *)
+```
+
 Let a wave pass on both sides, and the phase becomes a shift of the fringes. The [Aharonov–Bohm demo](https://tonyxtyan.github.io/QMKit/demo/aharonov-bohm/) does that.
 
 ## A potential that changes in time
@@ -182,6 +303,36 @@ for j in range(300):
 
 grid.moments(psi)["mean"]                             # 0.0936
 F * (omega * np.sin(3) - np.sin(omega * 3)) / (omega**2 - 1)    # 0.0936
+```
+
+```julia
+grid = qm.PeriodicGrid(n = 256, length = 30)
+F, omega, dt = 0.5, 2.0, 0.01
+
+function pushed(psi, steps)
+    for j in 1:steps
+        t = (j - 0.5) * dt
+        V = 0.5 .* grid.x .^ 2 .- F * sin(omega * t) .* grid.x
+        psi = qm.step(qm.Evolve1D.split_step(grid, V, dt), psi)
+    end
+    return psi
+end
+
+psi = pushed(qm.psi.(qm.Wells.harmonic(omega = 1), 0, grid.x), 300)
+qm.moments(grid, psi).mean                                   # 0.0936
+F * (omega * sin(3) - sin(omega * 3)) / (omega^2 - 1)        # 0.0936
+```
+
+```wl
+grid = GridPeriodic[256, 30];
+{f, omega, dt} = {0.5, 2, 0.01};
+
+psi = WellsHarmonic[1]["psi", 0, grid["x"]];
+Do[v = grid["x"]^2/2 - f Sin[omega (j - 1/2) dt] grid["x"];
+  psi = Evolve1DSplitStep[grid, v, dt]["step", psi], {j, 300}]
+
+grid["moments", psi]["mean"]                                     (* 0.0936 *)
+f (omega Sin[3] - Sin[omega 3])/(omega^2 - 1)                    (* 0.0936 *)
 ```
 
 Building a stepper costs about as much as a step. Potentials that know their own time are planned.
@@ -208,6 +359,8 @@ Everything is as with `evolve2d`, mask and vector potential included, except tha
 On one Mac a step was 100 times as fast as JavaScript in Chrome at $256 \times 256$, and 260 times at $2048 \times 2048$. In Safari it was 63 and 200 times. Much of that is lost if you copy the wave back for every picture: in Chrome it is then 9 and 68 times. To keep it, let the steps run on with `load` and `run`, and draw from the buffer they leave the wave in, `stepper.wave`. The page [GPU check](https://tonyxtyan.github.io/QMKit/demo/gpu/) does this for your own machine.
 
 What it costs is precision. Shaders have 32-bit floats only. That is not where the error is: over the whole double slit demo the wave ends within $10^{-5}$ of its peak of the one in double precision, while halving the time step moves it by $5 \times 10^{-3}$. But where you need the norm to ten digits, or to run a wave back to its start, stay with `evolve2d`.
+
+In Julia the stepper works on whatever kind of array the potential is, so an array on the card should evolve there, in double precision too. [Its page](../julia/README.md#what-julia-adds) says how far that has been tried.
 
 ## What it does not do
 
