@@ -20,7 +20,7 @@ const thumbs = join(dirname(fileURLToPath(import.meta.url)), "../demos/thumbs");
 const safe = (text) => String(text).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 /** The sentence under a demo's picture in the grid: its own `line`, or how it begins to explain itself. */
 export const lineOf = (demo) => demo.line || /^.*?[.?!](?=\s|$)/.exec(demo.words.find((w) => w !== STORY) ?? "")?.[0] || demo.title;
-export const recorded = (demo) => ["webp", "still.webp"].every((end) => existsSync(join(thumbs, `${demo.name}.${end}`)));
+export const recorded = (demo) => ["mp4", "webp"].every((end) => existsSync(join(thumbs, `${demo.name}.${end}`)));
 
 /** The parts of the grid that have a demo in them: `[id, heading, sentence, demos]`. */
 export const parts = (all = demos) => Object.entries(KINDS)
@@ -79,10 +79,12 @@ const wheel = () => {
   return `<svg class="wheel" viewBox="-36 -36 72 72" role="img" aria-label="Colour wheel: hue runs once round as the phase goes from 0 to 2π">${parts.join("")}</svg>`;
 };
 
-const card = (d, at) => `<li><a class="card" href="${at}${d.name}/">${recorded(d)
-  ? `<picture><source media="(prefers-reduced-motion: reduce)" srcset="${at}thumbs/${d.name}.still.webp"><img src="${at}thumbs/${d.name}.webp" width="512" height="320" alt="" loading="lazy" decoding="async"></picture>`
-  : `<img src="${at}thumbs/${d.name}.svg" width="512" height="320" alt="" loading="lazy" decoding="async">`}
+const card = (d, at) => {
+  const still = (end) => `<img src="${at}thumbs/${d.name}.${end}" width="1024" height="640" alt="" loading="lazy" decoding="async">`;
+  const picture = recorded(d) ? `${still("webp")}<video src="${at}thumbs/${d.name}.mp4" width="1024" height="640" muted loop playsinline preload="none" tabindex="-1" aria-hidden="true"></video>` : still("svg");
+  return `<li><a class="card" href="${at}${d.name}/"><span class="picture">${picture}</span>
 <h3>${safe(d.title)}</h3><p>${safe(lineOf(d))}</p></a></li>`;
+};
 
 /** The grid, in parts by kind, with links to the parts. A kind without a demo is left out. It runs no demo:
  *  its pictures are recordings from tools/thumbs.mjs, or a still where there is none yet. `at` is the way to the demos, and `links` are LINKS. */
@@ -120,19 +122,35 @@ ${its.map((d) => card(d, at)).join("\n")}
 </main>
 
 <script>
+// A picture is fetched and plays only while it is on screen, over a still of itself that stays where a browser will not play it.
 // Someone who asked their system for less motion gets the stills. The button is for everyone else, or to change that.
 {
   const button = document.querySelector(".motion");
-  const stills = document.querySelectorAll("source");
-  let moving = !matchMedia(stills[0]?.media ?? "all").matches;
+  const videos = document.querySelectorAll("video");
+  const seen = new Set();
+  let moving = !matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const follow = (video) => {
+    if (moving && seen.has(video)) video.play().catch(() => {});
+    else video.pause();
+  };
   const show = () => { button.textContent = moving ? "Pause the pictures" : "Play the pictures"; };
+  const watch = new IntersectionObserver((entries) => {
+    for (const { target, isIntersecting } of entries) {
+      seen[isIntersecting ? "add" : "delete"](target);
+      follow(target);
+    }
+  }, { rootMargin: "80px" });
+  for (const video of videos) {
+    video.addEventListener("playing", () => video.classList.add("on"), { once: true });
+    watch.observe(video);
+  }
   button.addEventListener("click", () => {
     moving = !moving;
-    for (const it of stills) it.media = moving ? "not all" : "all";
+    videos.forEach(follow);
     show();
   });
   show();
-  button.hidden = !stills.length;
+  button.hidden = !videos.length;
 }
 </script>
 </body>

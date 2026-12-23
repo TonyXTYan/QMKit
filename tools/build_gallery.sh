@@ -16,7 +16,7 @@ for f in "$root"/demos/*.js "$root"/demos/kit/*.js "$root"/demos/style.css; do
 done
 cp "$root/js/qmkit.js" "$out/qmkit.js"
 cp "$root/LICENSE" "$out/LICENSE"
-for f in "$root"/demos/thumbs/*.webp; do
+for f in "$root"/demos/thumbs/*.{mp4,webp}; do
   if [[ -e "$f" ]]; then cp "$f" "$out/thumbs/"; fi
 done
 node "$root/tools/pages.mjs" "$@"

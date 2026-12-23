@@ -419,6 +419,45 @@ test("every demo has a line and a recorded thumbnail", () => {
   assert.deepEqual(demos.filter((d) => !recorded(d)).map((d) => d.name), [], "run node tools/thumbs.mjs for these");
 });
 
+test("a picture plays only while it is on screen, not for someone who asked for less motion, and the button changes that", () => {
+  const play = (reduce) => {
+    const videos = ["a", "b"].map((name) => {
+      const on = {};
+      const it = { name, paused: true, shown: false, classList: { add: () => (it.shown = true) }, addEventListener: (what, f) => (on[what] = f), pause: () => (it.paused = true) };
+      it.play = () => (it.paused = false, on.playing(), Promise.resolve());
+      return it;
+    });
+    let [press, see] = [];
+    const button = { addEventListener: (what, f) => (press = f) };
+    const script = grid().split("<script>").at(-1).split("</script>")[0];
+    vm.runInNewContext(script, {
+      document: { querySelector: () => button, querySelectorAll: () => videos }, matchMedia: () => ({ matches: reduce }),
+      IntersectionObserver: class { constructor(f) { see = f; } observe() {} },
+    });
+    return { videos, button, press: () => press(), see: (i, isIntersecting) => see([{ target: videos[i], isIntersecting }]), playing: () => videos.filter((v) => !v.paused).map((v) => v.name).join("") };
+  };
+  const it = play(false);
+  assert.equal(it.playing(), "", "nothing before it is seen");
+  it.see(0, true);
+  assert.equal(it.playing(), "a");
+  assert.deepEqual(it.videos.map((v) => v.shown), [true, false]);
+  it.press();
+  assert.equal(it.playing(), "");
+  assert.equal(it.button.textContent, "Play the pictures");
+  it.see(1, true);
+  assert.equal(it.playing(), "");
+  it.press();
+  assert.equal(it.playing(), "ab");
+  it.see(0, false);
+  assert.equal(it.playing(), "b");
+  const calm = play(true);
+  calm.see(0, true);
+  assert.equal(calm.playing(), "");
+  assert.equal(calm.button.textContent, "Play the pictures");
+  calm.press();
+  assert.equal(calm.playing(), "a");
+});
+
 test("a demo that has neither a line nor a thumbnail still gets a card", () => {
   const it = { title: "X", words: [find("bell").words[0], "It starts here. And goes on."], notes: [] };
   assert.equal(lineOf(it), "It starts here.");

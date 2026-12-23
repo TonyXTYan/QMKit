@@ -28,9 +28,12 @@ a:hover { text-decoration-color: var(--ink); }
 /* --- the grid: pictures on the page's own black, so nothing frames them --- */
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 36px clamp(20px, 2.5vw, 36px); max-width: 1500px; margin: 0 auto; padding: 24px var(--gutter) 0; list-style: none; }
 .card { display: block; height: 100%; text-decoration: none; border-radius: 6px; }
-.card picture, .card img { display: block; }
-.card img { width: 100%; height: auto; aspect-ratio: 8 / 5; object-fit: cover; border-radius: 6px; background: #000; outline: 1px solid var(--line); outline-offset: -1px; }
-.card:hover img { outline-color: var(--soft); }
+.picture { display: block; position: relative; aspect-ratio: 8 / 5; border-radius: 6px; overflow: hidden; background: #000; }
+.picture > * { display: block; width: 100%; height: 100%; object-fit: cover; }
+.picture video { position: absolute; inset: 0; opacity: 0; } /* until it plays, the still under it shows */
+.picture video.on { opacity: 1; }
+.picture::after { content: ""; position: absolute; inset: 0; border: 1px solid var(--line); border-radius: inherit; }
+.card:hover .picture::after { border-color: var(--soft); }
 .card h3 { font-size: 1.4rem; margin-top: 14px; }
 .card:hover h3 { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 0.2em; }
 .card p { margin-top: 6px; font-size: 15px; }
