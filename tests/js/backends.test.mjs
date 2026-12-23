@@ -293,6 +293,9 @@ test("where Rust fails later on, JavaScript comes to the same place by the same 
     add(n) {
       this.total += n;
     },
+    clear() {
+      this.t = 0;
+    },
     frame() {
       return { total: this.total };
     },
@@ -311,6 +314,8 @@ test("where Rust fails later on, JavaScript comes to the same place by the same 
         await ask({ set: { height: 1 } });
         await ask({ acts: [["add", 100]] });
         await ask({ acts: [["add", 0.5]], advance: 0.7 });
+        await ask({ acts: [["clear"]] });
+        await ask({ set: { height: 3 }, advance: 0.4 });
         gone = fails;
         const { using, t, fresh, frame: { total }, params } = await ask(last);
         assert.equal(using.backend, fails ? "js" : "rust");

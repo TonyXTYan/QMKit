@@ -62,8 +62,8 @@ export class Run {
     return it;
   }
   /** Only what may have to be done once more elsewhere is written down. */
-  #note(what) {
-    if (this.on.id !== "js") this.#past.push({ t: this.t, ...what });
+  #note(t, what) {
+    if (this.on.id !== "js") this.#past.push({ t, ...what });
   }
   /** Gives back what it holds on a graphics card. */
   close() {
@@ -116,7 +116,7 @@ export class Run {
         return "fresh";
       }
       if (!anew || t === 0 || this.#sim.seek) {
-        this.#note({ params: this.params });
+        this.#note(t, { params: this.params });
         return "kept";
       }
     }
@@ -147,9 +147,10 @@ export class Run {
   }
   /** Does something the simulation offers by name, such as measuring what waits. */
   act(name, ...rest) {
+    const { t } = this; // an act may set the clock back
     this.#do(() => this.#sim[name](...rest));
     this.#frame = null;
-    this.#note({ act: [name, ...rest] });
+    this.#note(t, { act: [name, ...rest] });
   }
   /** What there is to draw and to read now, as plain data. */
   get frame() {
