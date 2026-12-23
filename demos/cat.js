@@ -142,7 +142,7 @@ const FADES = {
   two: ({ state }) => (state === "coherent"
     ? "Pairs leave faster the more quanta there are, so the hill slows as it falls in, and it does not stay round."
     : "Quanta that leave in pairs do not change whether their number is even or odd. The height at the very middle, which is that parity, never moves, and the state ends with none or with one."),
-  three: () => "Quanta that leave in threes stop once fewer than three are left. The crowded parts go first, and what remains keeps some interference between none, one and two.",
+  three: () => "Quanta that leave in threes stop once fewer than three are left. The crowded parts go first, and what remains is made of none, one and two quanta.",
   phase: ({ state }) => (state === "fock"
     ? "Noise in the phase cannot touch it: there is no phase to lose."
     : "The energy stays as it is, but the direction is slowly forgotten. Every point of the map wanders round the middle, until only rings are left."),

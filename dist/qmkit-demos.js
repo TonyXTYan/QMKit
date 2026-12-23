@@ -9350,7 +9350,7 @@ const FADES = {
   two: ({ state }) => (state === "coherent"
     ? "Pairs leave faster the more quanta there are, so the hill slows as it falls in, and it does not stay round."
     : "Quanta that leave in pairs do not change whether their number is even or odd. The height at the very middle, which is that parity, never moves, and the state ends with none or with one."),
-  three: () => "Quanta that leave in threes stop once fewer than three are left. The crowded parts go first, and what remains keeps some interference between none, one and two.",
+  three: () => "Quanta that leave in threes stop once fewer than three are left. The crowded parts go first, and what remains is made of none, one and two quanta.",
   phase: ({ state }) => (state === "fock"
     ? "Noise in the phase cannot touch it: there is no phase to lose."
     : "The energy stays as it is, but the direction is slowly forgotten. Every point of the map wanders round the middle, until only rings are left."),
@@ -18290,7 +18290,7 @@ const FADES = {
   phase: ({ state, qubits: n }) => (state === "dicke"
     ? "Noise in the phase cannot touch it."
     : `Phase noise turns ${n === 1 ? "the qubit" : "all of them together"} about the axis by a random angle, so the map smears along its circles of latitude and nothing moves up or down.${state === "cat" && n > 1 ? " The more qubits, the finer the stripes and the sooner they are gone." : ""}`),
-  relax: ({ warmth, qubits: n }) => `Each 1 falls to 0 as energy leaks out${n > 1 ? ", and since nobody can tell whose energy it was, they fall together" : ""}. ${warmth > 0 ? "Warm surroundings lift some back up, so it ends as a mixture." : "It ends at the top with every qubit in 0, and that state is pure again."}`,
+  relax: ({ warmth, qubits: n }) => `Each 1 falls to 0 as energy leaks out${n > 1 ? ", and since nobody can tell whose energy it was, they fall together" : ""}. ${warmth > 0 ? "Warm surroundings put some back in 1, so it ends as a mixture." : "It ends at the top with every qubit in 0, and that state is pure again."}`,
   turns: () => "Small random turns about every axis blur the map alike in all directions, finest detail first, until every direction is as likely as any other.",
   mix: () => "Each disturbance has its own rate, and they act together.",
 };
