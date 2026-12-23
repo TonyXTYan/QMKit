@@ -21819,8 +21819,8 @@ class View {
     }
     // A browser lets nothing sound before a press, so until then it only waits for one.
     this.#sounds = Boolean(loud && hear);
-    if (this.#sounds) for (const type of ["pointerup", "keydown"]) addEventListener(type, () => this.#sounds && wake(), { signal: this.#gone.signal, capture: true });
-    if (this.#sounds && globalThis.navigator?.userActivation?.hasBeenActive) wake();
+    if (this.sound) for (const type of ["pointerup", "keydown"]) addEventListener(type, () => this.sound && wake(), { signal: this.#gone.signal, capture: true });
+    if (this.sound && globalThis.navigator?.userActivation?.hasBeenActive) wake();
     this.#tell("sound");
     if (hint && needed && (!setting || this.params[setting] === "on")) tellOfSound(this.main, this.#gone.signal);
     this.#due.open = { name: demo.name, params: this.params, seed };

@@ -297,8 +297,10 @@ test("a slide is silent unless it asks for sound, and a picture for print takes 
   assert.ok(component(find("bell")).svg({ sound: "on", time: 100 }, box).startsWith("<svg"));
   // The eigenstate sandbox has a setting of its own of that name.
   for (const [given, sound] of [[{}, "off"], [{ sound: "on" }, "on"]]) {
+    const waiting = heard.pointerup.length;
     const own = component(find("eigenstates")).mount($("a"), { ...given, time: 1 }, box);
     assert.equal(own.view.params.sound, sound);
+    assert.equal(heard.pointerup.length - waiting, sound === "on" ? 1 : 0, "a slide takes no presses itself, so one anywhere on the page has to do");
     own.destroy();
   }
   $("a").replaceChildren();
