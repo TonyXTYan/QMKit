@@ -1,0 +1,50 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>The gas on the graphics card against the same sums in JavaScript</title>
+<!-- Needs WebGL 2, so it is for a browser: serve the repository (python3 -m http.server) and open /tests/js/xr_gas.html. -->
+<pre id="said">working…</pre>
+<script type="module">
+import { BEAM, GAS, Gas, Lookout, Twin } from "../../xr/gas.js";
+
+const said = document.getElementById("said");
+const picture = () => new Promise((done) => setTimeout(done, 4));
+/** ψ as the scene reads it back: a few layers at a time, so many times that every layer has come. */
+async function read(gas) {
+  const lookout = new Lookout(gas);
+  for (let i = 0; i < 400 && lookout.rounds < 1; i++) {
+    lookout.look(0.1);
+    await picture();
+  }
+  return lookout.threads.data;
+}
+try {
+  const gl = document.createElement("canvas").getContext("webgl2");
+  const small = { ...GAS, n: 48, reach: 6 };
+  const gas = new Gas(gl, small);
+  const twin = new Twin(small);
+  const first = await read(gas);
+  for (let q = 0; q < small.n ** 3; q++) [twin.re[q], twin.im[q]] = [first[2 * q], first[2 * q + 1]];
+  // Everything at once: a trap half pulled apart, the rod in the gas, one half's phase turned, then no trap at all.
+  gas.phase(1);
+  twin.fill((x, y, z) => {
+    const q = [z, y, x].reduce((sum, v) => sum * small.n + Math.round((v + small.reach) / twin.h - 0.5), 0);
+    const [c, s] = x > 0 ? [Math.cos(1), Math.sin(1)] : [1, 0];
+    return [twin.re[q] * c - twin.im[q] * s, twin.re[q] * s + twin.im[q] * c];
+  });
+  for (const tools of [{ apart: 1, trap: 1, beam: [0.7, -0.9], push: BEAM.push }, { apart: 1, trap: 0, beam: [0.7, -0.9], push: 0 }]) {
+    for (const one of [gas, twin]) {
+      Object.assign(one.tools, tools);
+      one.step(40);
+    }
+  }
+  const now = await read(gas);
+  let [off, most] = [0, 0];
+  for (let q = 0; q < small.n ** 3; q++) {
+    off = Math.max(off, Math.hypot(now[2 * q] - twin.re[q], now[2 * q + 1] - twin.im[q]));
+    most = Math.max(most, Math.hypot(twin.re[q], twin.im[q]));
+  }
+  said.textContent = `${off < 1e-3 * most ? "ok" : "NOT OK"}: after 80 steps the two differ by at most ${((100 * off) / most).toFixed(4)}% of the largest |ψ| (${most.toFixed(3)})`;
+} catch (error) {
+  said.textContent = `NOT OK: ${error.message}`;
+}
+</script>

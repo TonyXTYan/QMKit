@@ -196,11 +196,12 @@ export class Things {
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     gl.depthMask(true);
   }
-  /** Lines number `from` to `to` of those that `ready` was given. */
-  line(eye, from, to, pixel) {
+  /** Lines number `from` to `to` of those that `ready` was given. Those `inside` a cloud show through it, as balls do. */
+  line(eye, from, to, pixel, { inside = false } = {}) {
     if (to <= from) return;
     const { gl } = this;
     const at = this.#start("line", eye);
+    if (inside) gl.disable(gl.DEPTH_TEST);
     gl.depthMask(false);
     gl.uniform3fv(at("eye"), eye.eye);
     gl.uniform1f(at("pixel"), pixel);

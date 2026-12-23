@@ -176,6 +176,9 @@ ordinary 3D view.
 |---|---|
 | `xr/sculptor.js` | a scene: what there is, as plain lists of clouds, lines, balls and boards, and what each hand can take hold of |
 | `xr/mixture.js` | its physics, which draws nothing |
+| `xr/condensate.js` | another scene, whose cloud is worked out anew for every picture |
+| `xr/gas.js` | its gas: the Gross–Pitaevskii equation on the graphics card, and the same sums in JavaScript to test them by |
+| `xr/threads.js` | finds the vortices in a block of ψ |
 | `xr/kit/room.js` | the canvas, the headset, eyes, hands and a mouse. The top of the file lists what a scene has to have |
 | `xr/kit/fog.js` | works a wavefunction out into a block of values on the graphics card, once for both eyes, and looks through it |
 | `xr/kit/pace.js` | draws the clouds with fewer pixels when a frame is late |
@@ -192,3 +195,5 @@ card are made from that. Rules for one:
 
 `node tests/js/xr.test.mjs` walks through every scene without a graphics card, and through a whole visit in a pretend headset.
 `tests/js/headset.js`, that headset, also runs in a page, which then shows what both eyes see.
+`tests/js/xr_gas.html` steps the gas on the graphics card and in JavaScript, and says how far apart the two end up. It needs a browser with
+WebGL 2: serve the repository and open it.
