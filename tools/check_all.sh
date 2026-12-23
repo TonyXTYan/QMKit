@@ -3,7 +3,7 @@
 #     tools/check_all.sh            all checks, both tracks
 #     tools/check_all.sh --oracle   also regenerate oracle/oracle.csv and fail if it changed
 # Run from anywhere. Needs the pinned Rust toolchain (rust/rust-toolchain.toml, with the wasm32 target), Python 3.10 or later with
-# NumPy, pytest, Hypothesis and maturin (mpmath for --oracle), and Node 18 or later. The Rust track's Python module is
+# NumPy, pytest, Hypothesis and maturin (mpmath for --oracle), and Node 18 or later with npm. The Rust track's Python module is
 # built into a throwaway virtual environment under rust/target/, so nothing is installed into your own Python.
 set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -46,5 +46,9 @@ step "Demos anywhere";                  node tests/js/kit.test.mjs
 step "Demos to play with";              node tests/js/play.test.mjs
 step "More demos to play with";         node tests/js/play-more.test.mjs
 step "Demo pages";                      node tests/js/gallery.test.mjs
+step "Documentation: pages and links";  docs="$(mktemp -d)"; tools/build_docs.sh "$docs"; rm -r "$docs"; node tests/docs/pages.test.mjs
+step "Documentation: examples";         for track in qmkit qmkit_rs; do MPLBACKEND=agg "$venv/bin/python" tests/docs/examples.py "$track"; done
+                                        node tests/docs/examples.mjs
+                                        node tests/docs/examples.mjs rust/target/wasm32-unknown-unknown/release/qmkit_wasm.wasm
 
 printf '\nall checks passed\n'

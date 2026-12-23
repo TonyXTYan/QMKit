@@ -1,0 +1,254 @@
+// Writes the documentation from the Markdown in docs/ and spec/, one page for each file named in CONTENTS. tools/build_docs.sh runs it.
+//
+//     node tools/docs/build.mjs OUT
+//
+// The Markdown stays plain enough to read on GitHub. What is done to it here:
+// - $…$ and $$…$$ hold LaTeX, which becomes MathML, so a page needs no script or font of its own to show it
+// - a link to another page's file leads to that page, a link to any other file of the repository to GitHub, and a full address on
+//   the site becomes a relative one. A link to nothing stops the build
+// - blocks of code in different languages that follow each other directly become tabs
+// - under a block marked `js live` the page runs that very code, on an element called `element`
+
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { dirname, join, relative, resolve, sep } from "node:path";
+import { fileURLToPath } from "node:url";
+import { Marked } from "marked";
+import temml from "temml";
+
+export const root = fileURLToPath(new URL("../..", import.meta.url));
+const SITE = "https://tonyxtyan.github.io/QMKit/";
+const REPO = "https://github.com/TonyXTYan/QMKit";
+
+/** The pages in reading order, in groups: `[address, file, short title]`. A new page needs a line here and nothing else. */
+export const CONTENTS = [
+  ["Start", [
+    ["", "docs/index.md", "Overview"],
+    ["start", "docs/start.md", "Getting started"],
+  ]],
+  ["Guide", [
+    ["grids", "docs/grids.md", "Grids and transforms"],
+    ["evolution", "docs/evolution.md", "Evolving a wave"],
+    ["states", "docs/states.md", "States and scattering"],
+  ]],
+  ["Physics", [
+    ["interference", "docs/interference.md", "Interference and entanglement"],
+    ["atoms", "docs/atoms.md", "Atoms and spins"],
+    ["computing", "docs/computing.md", "Quantum information"],
+  ]],
+  ["Demos", [
+    ["demos", "docs/demos.md", "Using and writing demos"],
+  ]],
+  ["Reference", [
+    ["api", "spec/api.md", "API"],
+    ["conventions", "spec/conventions.md", "Conventions"],
+    ["tracks", "docs/tracks.md", "Implementations"],
+    ["accuracy", "docs/accuracy.md", "Accuracy and tests"],
+  ]],
+];
+export const pages = CONTENTS.flatMap(([group, its]) => its.map(([slug, file, short]) => ({ group, slug, file, short })));
+
+const safe = (text) => String(text).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
+const plain = (html) => html.replace(/<annotation[\s\S]*?<\/annotation>|<[^>]*>/g, "").replace(/&#(\d+);/g, (_, n) => String.fromCharCode(n))
+  .replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&amp;/g, "&");
+/** The name GitHub gives a heading, so that a link with # works there and here. */
+export const anchor = (text) => text.toLowerCase().replace(/[^\p{L}\p{N}\s_-]/gu, "").trim().replace(/\s/g, "-");
+
+const maths = (tex, display) => temml.renderToString(tex, { displayMode: display, throwOnError: true, strict: true });
+const LANGUAGES = { python: "Python", js: "JavaScript", rust: "Rust", sh: "Shell", html: "HTML", latex: "LaTeX", toml: "TOML" };
+/** Code with its comments set back. `#` starts one in Python, shell and TOML, `//` in JavaScript and Rust and `%` in LaTeX. */
+function code(text, lang) {
+  const mark = { python: "#", sh: "#", toml: "#", js: "//", rust: "//", latex: "%" }[lang];
+  if (!mark) return safe(text);
+  return text.split("\n").map((line) => {
+    let quote = "";
+    for (let i = 0; i < line.length; i++) {
+      const c = line[i];
+      if (quote) {
+        if (c === "\\") i++;
+        else if (c === quote) quote = "";
+      } else if (lang !== "latex" && (c === '"' || c === "`" || (c === "'" && lang !== "rust"))) quote = c;
+      else if (line.startsWith(mark, i) && (i === 0 || line[i - 1] === " ")) return `${safe(line.slice(0, i))}<i>${safe(line.slice(i))}</i>`;
+    }
+    return safe(line);
+  }).join("\n");
+}
+
+/** Reads one page: its HTML, title, first paragraph, headings, and the links to look at once all pages are read. */
+export function read(page) {
+  const source = readFileSync(join(root, page.file), "utf8");
+  const headings = [];
+  const links = [];
+  const taken = new Map();
+  let count = 0;
+  const fail = (what) => { throw new Error(`${page.file}: ${what}`); };
+  const up = page.slug ? "../" : "";
+
+  function address(href) {
+    if (href.startsWith("#")) {
+      links.push([page.slug, href.slice(1)]);
+      return href;
+    }
+    if (href.startsWith(SITE)) {
+      const to = href.slice(SITE.length);
+      const demo = /^demo\/([\w-]+)\/$/.exec(to)?.[1];
+      if (demo && !existsSync(join(root, "demos", `${demo}.js`)) && !demoNames().includes(demo)) fail(`there is no demo at ${href}`);
+      if (to.startsWith("docs/")) fail(`link to the file and not to ${href}`);
+      return `${up}../${to}`;
+    }
+    if (/^https:\/\//.test(href)) return href;
+    if (/^[a-z]+:/.test(href)) fail(`what is ${href}?`);
+    const [path, hash = ""] = href.split("#");
+    const file = relative(root, resolve(root, dirname(page.file), path)).split(sep).join("/");
+    if (file.startsWith("..") || !existsSync(join(root, file))) fail(`there is no ${file}`);
+    const to = pages.find((p) => p.file === file);
+    if (!to) return `${REPO}/${statSync(join(root, file)).isDirectory() ? "tree" : "blob"}/main/${file}${hash && `#${hash}`}`;
+    links.push([to.slug, hash]);
+    return `${up}${to.slug ? `${to.slug}/` : up ? "" : "./"}${hash && `#${hash}`}`;
+  }
+
+  const md = new Marked({
+    extensions: [
+      {
+        name: "display", level: "block",
+        start: (s) => s.match(/^\$\$/m)?.index,
+        tokenizer(s) {
+          const m = /^\$\$\n([\s\S]+?)\n\$\$(?:\n|$)/.exec(s);
+          return m && { type: "display", raw: m[0], text: m[1] };
+        },
+        renderer: (t) => `<div class="maths">${maths(t.text, true)}</div>\n`,
+      },
+      {
+        name: "maths", level: "inline",
+        start: (s) => s.indexOf("$"),
+        tokenizer(s) {
+          const m = /^\$(?! )((?:\\.|[^$\\\n])+?)(?<! )\$(?!\d)/.exec(s);
+          return m && { type: "maths", raw: m[0], text: m[1] };
+        },
+        renderer: (t) => maths(t.text, false),
+      },
+    ],
+    renderer: {
+      heading({ tokens, depth }) {
+        const html = this.parser.parseInline(tokens);
+        if (depth === 1) {
+          headings.push({ depth, html });
+          return "";
+        }
+        const name = anchor(plain(html));
+        const n = taken.get(name) ?? 0;
+        taken.set(name, n + 1);
+        const id = n ? `${name}-${n}` : name;
+        headings.push({ depth, id, html });
+        return `<h${depth} id="${safe(id)}"><a href="#${safe(id)}">${html}</a></h${depth}>\n`;
+      },
+      link({ href, title, tokens }) {
+        return `<a href="${safe(address(href))}"${title ? ` title="${safe(title)}"` : ""}>${this.parser.parseInline(tokens)}</a>`;
+      },
+      image({ href, text }) {
+        const file = join(dirname(page.file), href);
+        if (!text) fail(`${href} needs words for those who cannot see it`);
+        if (!existsSync(join(root, file))) fail(`there is no ${file}`);
+        const [, w, h] = /viewBox="0 0 (\d+) (\d+)"/.exec(readFileSync(join(root, file), "utf8")) ?? fail(`${href} has no viewBox`);
+        return `<img src="${up}${safe(href)}" alt="${safe(text)}" width="${w}" height="${h}">`;
+      },
+      code({ text, lang = "" }) {
+        const [name, live] = lang.split(" ");
+        const block = `<pre data-lang="${LANGUAGES[name] ?? ""}"><code>${code(text, name)}</code></pre>\n`;
+        if (live !== "live") return block;
+        const id = `live-${++count}`;
+        const script = `const element = document.getElementById("${id}");\n${text.replaceAll("</", "<\\/")}`;
+        return `${block}<div class="live" id="${id}"></div>\n${count === 1 ? `<script src="${up}qmkit-demos.js" defer></script>\n` : ""}<script type="module">\n${script}\n</script>\n`;
+      },
+      table({ header, rows }) {
+        const cells = (row, tag) => `<tr>${row.map((c) => `<${tag}>${this.parser.parseInline(c.tokens)}</${tag}>`).join("")}</tr>`;
+        const words = header.some((c) => c.text) ? `<thead>${cells(header, "th")}</thead>` : "";
+        return `<div class="table" tabindex="0"><table>${words}<tbody>${rows.map((r) => cells(r, "td")).join("\n")}</tbody></table></div>\n`;
+      },
+      html: ({ text }) => (/^<!--[\s\S]*-->\s*$/.test(text) ? "" : fail(`no HTML in the pages: ${text}`)),
+    },
+  });
+  const body = tabs(md.parse(source));
+  if (headings.filter((h) => h.depth === 1).length !== 1) fail("a page has one title");
+  const first = /<p>([\s\S]*?)<\/p>/.exec(body)?.[1] ?? "";
+  return { ...page, body, headings, links, title: headings[0].html, about: /^[\s\S]*?[.?!](?=\s|$)/.exec(plain(first))?.[0] ?? plain(first) };
+}
+
+let names;
+const demoNames = () => (names ??= readdirSync(join(root, "demos/thumbs")).map((f) => f.split(".")[0]));
+
+/** Puts neighbouring blocks of code in different languages behind buttons. Without a script they stay one under the other. */
+export const tabs = (html) => html.replace(/(?:<pre data-lang="[^"]+"><code>(?:(?!<\/pre>)[\s\S])*<\/pre>\n){2,}(?!<div class="live")/g, (run) => {
+  const langs = [...run.matchAll(/data-lang="([^"]+)"/g)].map((m) => m[1]);
+  return new Set(langs).size === langs.length ? `<div class="tabs">\n${run}</div>\n` : run;
+});
+
+const menu = (here) => CONTENTS.map(([group, its]) => `<h2>${safe(group)}</h2>\n<ul>\n${its.map(([slug, , short]) => {
+  const to = here ? `../${slug && `${slug}/`}` : slug ? `${slug}/` : "./";
+  return `<li><a href="${to}"${slug === here ? ' aria-current="page"' : ""}>${safe(short)}</a></li>`;
+}).join("\n")}\n</ul>`).join("\n");
+
+const around = (page) => {
+  const i = pages.findIndex((p) => p.slug === page.slug);
+  const link = (p, rel, words) => (p ? `<a rel="${rel}" href="${page.slug ? "../" : ""}${p.slug && `${p.slug}/`}"><span>${words}</span> ${safe(p.short)}</a>` : "<span></span>");
+  return `<nav class="next" aria-label="Next and previous page">${link(pages[i - 1], "prev", "Before")}${link(pages[i + 1], "next", "Next")}</nav>`;
+};
+
+export const html = (page) => {
+  const up = page.slug ? "../" : "";
+  const parts = page.headings.filter((h) => h.depth === 2);
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${page.slug ? `${safe(plain(page.title))} · ` : ""}QMKit documentation</title>
+<meta name="description" content="${safe(page.about)}">
+<meta name="theme-color" content="#000000">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=STIX+Two+Math&amp;family=STIX+Two+Text:ital,wght@0,400;0,500;1,400&amp;display=swap">
+<link rel="stylesheet" href="${up}style.css">
+</head>
+<body>
+<a class="skip" href="#text">Skip to the text</a>
+<header><a class="home" href="${up}../">QMKit</a><a href="${up || "./"}">Documentation</a><a href="${up}../">Demos</a><a href="${REPO}">GitHub</a></header>
+<div class="page">
+<details class="menu" open><summary>All pages</summary><nav aria-label="Pages">
+${menu(page.slug)}
+</nav></details>
+<main id="text">
+<h1>${page.title}</h1>
+${parts.length > 2 ? `<details class="parts"${parts.length > 12 ? " open" : ""}><summary>On this page</summary><ul>\n${parts.map((h) => `<li><a href="#${safe(h.id)}">${h.html}</a></li>`).join("\n")}\n</ul></details>\n` : ""}${page.body}
+${around(page)}
+<footer><a href="${REPO}/blob/main/${page.file}">This page's source</a>, MIT licence. A mistake here? <a href="${REPO}/issues">Tell us on GitHub</a>.</footer>
+</main>
+</div>
+<script src="${up}page.js"></script>
+</body>
+</html>
+`;
+};
+
+export function check(read) {
+  const found = new Map(read.map((p) => [p.slug, new Set(p.headings.map((h) => h.id))]));
+  for (const p of read) for (const [slug, hash] of p.links) {
+    if (hash && !found.get(slug).has(hash)) throw new Error(`${p.file}: ${pages.find((q) => q.slug === slug).file} has no heading #${hash}`);
+  }
+}
+
+export function write(out) {
+  const all = pages.map(read);
+  check(all);
+  for (const page of all) {
+    const to = join(out, page.slug);
+    mkdirSync(to, { recursive: true });
+    writeFileSync(join(to, "index.html"), html(page));
+  }
+  for (const file of ["style.css", "page.js"]) cpSync(join(root, "tools/docs", file), join(out, file));
+  cpSync(join(root, "docs/figures"), join(out, "figures"), { recursive: true });
+  cpSync(join(root, "dist/qmkit-demos.js"), join(out, "qmkit-demos.js"));
+  return all;
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  if (!process.argv[2]) throw new Error("usage: node tools/docs/build.mjs OUT");
+  console.log(`${write(process.argv[2]).length} pages of documentation written to ${process.argv[2]}`);
+}

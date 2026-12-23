@@ -77,7 +77,7 @@ A still is drawn by the same code as the live picture. The 3D ones are worked ou
 Copy or point to `dist/qmkit-demos.js`. Each demo is a component called `qmkit-<name>`:
 
 ```latex
-\Component[in=figure,align=center,script=qmkit-demos.js,width=100,height=60,
+\Component[in=figure,align=center,script=qmkit-demos.js,width=88,height=56,
   params={shape=double,energy=3,time=0.15},
   at={2}{time=0.45,duration=5},
   at={3}{time=0.8,duration=5}]{qmkit-tunnelling}
@@ -95,7 +95,12 @@ Copy or point to `dist/qmkit-demos.js`. Each demo is a component called `qmkit-<
 | `points` | points to the millimetre, 4.4 by default. Fewer makes the words larger |
 
 A setting that starts the simulation again is better switched than moved: `types={height=switch}`. The PDF needs no Chrome.
-`examples/texcast/qmkit-slides.tex` is a deck that steps through a time, changes a setting, turns the view, and has a slider.
+[`examples/texcast/qmkit-slides.tex`](../examples/texcast/qmkit-slides.tex) is a deck that steps through a time, changes a setting, turns the view,
+and has a slider. TeXCast's own tool builds it, as a PDF and as a page:
+
+```sh
+path/to/texcast/tools/texcast -m slides -H examples/texcast/qmkit-slides.tex
+```
 
 ## Writing a demo
 

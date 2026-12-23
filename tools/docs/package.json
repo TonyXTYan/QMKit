@@ -1,0 +1,11 @@
+{
+  "name": "qmkit-docs",
+  "private": true,
+  "description": "What tools/docs/build.mjs needs to turn docs/*.md into pages. Nothing here reaches a reader or a user of QMKit.",
+  "license": "MIT",
+  "type": "module",
+  "dependencies": {
+    "marked": "15.0.12",
+    "temml": "0.14.1"
+  }
+}
