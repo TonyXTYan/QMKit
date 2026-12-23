@@ -413,6 +413,37 @@ end
     end
 end
 
+@testset "Bragg pulses" begin
+    b = qm.Bragg
+    for (order, rabi) in ((1, 0.05), (2, 0.3), (3, 0.8))               # a long weak pulse has two states
+        w = b.effective_rabi(order, rabi)
+        p, offsets = b.pulse(; order, rabi, width = π / w, shape = :square, step = 0.1), [0, 0.5, 1] .* w ./ 4order
+        @test near(qm.transfer.(p, offsets), [b.two_level(order, rabi, p.width; offset) for offset in offsets], 0.02)
+    end
+    area, order = 1.7, 2                                                 # a short one is a phase grating: Bessel functions of its area
+    m, psi = qm.amplitudes(b.pulse(; order, rabi = area / 1e-4, width = 1e-4, shape = :square, step = 1e-5))
+    angles = ((1:4000) .- 0.5) .* π ./ 4000
+    bessel(n) = sum(cos.(n .* angles .- area .* sin.(angles))) / 4000
+    @test all(abs(abs2(c) - bessel(abs(k + order) ÷ 2)^2) < 1e-5 for (k, c) in zip(m, psi) if abs(k) < 9)
+    p = b.pulse(order = 3, rabi = 15, width = 0.4)
+    shares = abs2.(qm.amplitudes(p, 0.17).psi)
+    @test sum(shares) ≈ 1 && qm.transfer(p, 0.17) ≈ qm.transfer(p, -0.17) && qm.envelope(p, 0) == 15 && qm.envelope(p, 9) == 0
+    path = qm.trace(p, [-1, 0, p.end], 0.17)
+    @test near(path.rows[3, :], shares, 1e-5) && near(sum(path.rows; dims = 2), 1, 1e-12)
+    one_(step) = qm.transfer(b.pulse(; order = 1, rabi = 6, width = 0.4, step), 0.1)
+    @test 11 < abs(one_(0.08) - one_(0.005)) / abs(one_(0.04) - one_(0.005)) < 24       # fourth order
+    @test qm.transfer(b.pulse(order = 1, rabi = 300, width = 0.1), 150) < 1e-9          # far off resonance nothing happens
+    strong(step) = abs2.(qm.amplitudes(b.pulse(; order = 1, rabi = 1000, width = 0.03, step), 0.1).psi)
+    @test near(strong(1.0), strong(0.01), 1e-3) && sum(strong(1.0)) ≈ 1
+    m, psi = qm.amplitudes(b.pulse(order = 5, rabi = 38, width = 0.29))  # Müller, Chiow and Chu, at half of the width they print
+    @test abs2(psi[findfirst(==(-5), m)]) ≈ 0.029 atol = 1e-3
+    @test abs2(psi[findfirst(==(5), m)]) ≈ 0.94 atol = 7e-3
+    for bad in (() -> b.pulse(order = 0, rabi = 1, width = 1), () -> b.pulse(order = 1, rabi = -1, width = 1), () -> b.pulse(order = 1, rabi = 1, width = 1, shape = :round),
+                () -> qm.trace(p, [0, -1]), () -> b.effective_rabi(0, 1))
+        @test_throws ArgumentError bad()
+    end
+end
+
 @testset "any kind of number" begin
     big_ = qm.T(qm.Scatter.barrier(V0 = big(6), a = big(1) / 2), big(9) / 2)
     @test big_ isa BigFloat && big_ ≈ qm.T(qm.Scatter.barrier(V0 = 6, a = 0.5), 4.5)

@@ -2,8 +2,8 @@
 
 This is the contract that every implementation meets: the 1D teaching toolkit, one particle on a 2D grid (`Grid2D`, `evolve2d`, with a
 vector potential), and the physics behind the demos (`phase_space`, `hydrogen`, `qubit`, `bell`, `eraser`, `ghost`, `paths`, `hom`,
-`frames`, `lattice`, `grover`, `shor`, `ions`, `zeno`, `hbt`, `spin`, `condensate` and `teleport`). N-D grids, `System`, `Hamiltonian`,
-Bragg potentials and the lab-atom units are step 2 of [`docs/design.md`](../docs/design.md) and are not built yet.
+`frames`, `lattice`, `grover`, `shor`, `ions`, `zeno`, `hbt`, `spin`, `condensate`, `teleport` and `bragg`). N-D grids, `System`, `Hamiltonian`,
+Bragg potentials on a grid and the lab-atom units are step 2 of [`docs/design.md`](../docs/design.md) and are not built yet.
 
 Every implementation (Python `qmkit`, JavaScript `qmkit.js`, Rust through `qmkit_rs` and the wasm build, and the Julia package `QMKit`)
 exposes the names below and must reproduce [`oracle/oracle.csv`](../oracle/oracle.csv). Conventions (units, grids,
@@ -19,7 +19,7 @@ options object, `rotate(v, { omega, delta, phase, t })`; the angles of the `bell
 and so do `x`, `y`, planes and objects in `eraser` and `ghost`: `slits.joint(x, { theta, phase, coherence })`. In `paths`, `hom` and
 `lattice`, places, delays, overlaps, wavenumbers, bands, forces and states are positional, and the rest is an options object. So are
 distances in `hbt`, temperatures and flights in `condensate`, arrows and answers in `teleport`, and the `j` of `spin.kernel`; `spin`'s other
-functions take an options object, and so does what follows `x, y` in `column`.
+functions take an options object, and so does what follows `x, y` in `column`. The methods of a `bragg` pulse take places and times by position.
 
 In Julia the names are Python's, a module has a capital (`qm.Wells`), and a member is a function that takes the object first:
 `well.count` stays a field, and `well.energy(1)` is `qm.energy(well, 1)`. Keyword arguments are what JavaScript puts in its options object.
@@ -551,6 +551,39 @@ its correlation is left. She measures her two qubits together and gets one of fo
 | `fix(v, answer)` | the same half turn again, which is what Bob does when he hears the answer |
 | `fidelity(quality=1)` | how well the state that arrives matches a pure one that was sent, `(1 + quality)/2`. Measuring and telling reaches 2/3, so a pair is of use from `quality = 1/3` |
 
+## `bragg`
+
+Atoms in a lattice of light that is switched on for a moment. The lattice stands still and `k` is half its wavenumber; momenta count in `ħk`,
+rates in `ω_r = ħk²/2M` and times in `1/ω_r`. The state of momentum `m + offset` has energy `(m + offset)²`, and the light couples `m` to
+`m ± 2` with `Ω(t)/2`, `Ω` being the two-photon Rabi frequency `Ω₁Ω₂/2Δ`, as in Müller, Chiow and Chu, *Physical Review A* 77, 023609 (2008).
+Every atom starts in `m = −order`, and `m = +order` is where a Bragg pulse takes it.
+
+`bragg.pulse(order, rabi, width, shape="gaussian", step=0.05)`: `rabi` is the peak of `Ω`. With `t` from the middle of the pulse, `Ω/rabi` is
+
+| `shape` | | from `start` to `end` |
+|---|---|---|
+| `gaussian` | `e^{−t²/2·width²}` | `±5·width` |
+| `sine` | `cos²(πt/width)` | `±width/2` |
+| `square` | 1 | `±width/2` |
+
+| Member | Value |
+|---|---|
+| `start`, `end`, `area` | `area` is `∫Ω dt`, for a Gaussian without its cut ends. For order 1 in a long pulse a mirror has `π` |
+| `envelope(t)` | `Ω(t)`, 0 outside the pulse |
+| `amplitudes(offset=0, t=end)` | of all the states kept: `orders`, from `−(N − 1)` to `N − 1` in steps of 2, and in Python `psi`, in JavaScript `re` and `im` |
+| `transfer(offset=0)` | the share in `+order` at the end; an array of offsets gives an array |
+| `trace(times, offset=0)` | `orders`, and `rows`: every state's share at each of the times, which must not go back |
+
+The states reach 4 pairs past `√(rabi + order²) + |offset|`. Between free phases, which are exact, the light acts at six points of every step, a
+splitting of fourth order (Blanes and Moan, *Journal of Computational and Applied Mathematics* 142, 313, 2002). Steps are no longer than `step`, nor than
+`min(40·step, 8)/rabi`, `min(40·step, 4)` over the largest gap in energy between neighbours that matter, `4(√(rabi + order²) + |offset| + 1)`, a third of
+the width of a Gaussian and a twelfth of a sine. With the default `step` shares are good to about 1e-7 for order 1, and to 1e-5 for order 5 at `rabi` 38.
+
+| Function | Value |
+|---|---|
+| `effective_rabi(order, rabi)` | `rabi^n / (8^{n−1} (n−1)!²)`, the lowest order in `rabi`, for a pulse much longer than `1/ω_r` |
+| `two_level(order, rabi, time, offset=0)` | the share a square pulse transfers where only the two states matter: `w²/s²·sin²(st/2)`, `w` that rate and `s² = w² + (4·order·offset)²` |
+
 ## Errors
 
 Invalid input raises (`ValueError` in Python, `RangeError` in JavaScript, `ArgumentError` in Julia): a non-positive width, mass, `hbar`,
@@ -560,5 +593,5 @@ of two; a momentum past `πħ/(2dx)` in `wigner`; a negative `kappa`; hydrogen n
 an unknown plane; `classical` pairs with `delta > 2 spread`; an `overlap`, `purity` or `reflectivity` outside its range; unknown
 `statistics`; an opening with `y0 ≥ y1`; a path of fewer than two points; a `psi` that is not square with an even side in `frames`; a negative lattice `depth`, a zero force,
 a band outside 0 to 12 or a grid with a broken period in `lattice`; more marked places than items, negative steps or looks in `grover`; a number outside its range, or a `base`
-that shares a factor with the modulus where an order is asked for, in `shor`; a zero `detuning` or a negative `nbar` or `heating` in `ions`; `n < 1` looks in `zeno`; a negative `blur` in `hbt`; a `j` that is not a whole number of halves, or sizes past their limits in `spin`; a temperature of 0 or a negative flight or `a` in `condensate`; an arrow longer than 1, a `quality` outside `[0, 1]` or an unknown answer in `teleport`; negative counts; `n < 1` in the square wells or `n < 0` in the oscillator; a transform on a Dirichlet grid; `series_coeff` with
+that shares a factor with the modulus where an order is asked for, in `shor`; a zero `detuning` or a negative `nbar` or `heating` in `ions`; `n < 1` looks in `zeno`; a negative `blur` in `hbt`; a `j` that is not a whole number of halves, or sizes past their limits in `spin`; a temperature of 0 or a negative flight or `a` in `condensate`; an arrow longer than 1, a `quality` outside `[0, 1]` or an unknown answer in `teleport`; an `order` below 1, a negative `rabi`, an unknown `shape` or times that go back in `bragg`; negative counts; `n < 1` in the square wells or `n < 0` in the oscillator; a transform on a Dirichlet grid; `series_coeff` with
 `L < 2a`; `superpose` with all-zero coefficients; `T` of the finite well at `E ≤ 0`.

@@ -94,6 +94,10 @@ function evaluate(func, p)
         return getproperty(qm.Spin.twist(p["n"], p["angle"]), Symbol(split(name, ".")[2]))
     elseif family == "teleport"
         return qm.Teleport.arrows(p["v"], p["quality"])[p["answer"]+1, findfirst(p["axis"], "xyz")][1]
+    elseif family == "bragg"
+        m, psi = qm.amplitudes(qm.Bragg.pulse(; pick(p, :order, :rabi, :width, :shape)..., step = 0.005), p["offset"])
+        at(order) = psi[findfirst(==(order), m)]
+        return name == "share" ? abs2(at(p["m"])) : angle(at(p["order"]) / at(-p["order"]))
     elseif func == "condensate.polylog"
         return qm.Condensate.polylog(p["order"], p["z"])
     elseif family == "condensate"

@@ -54,7 +54,7 @@ test("no Markdown or LaTeX is left in the words, and nothing is undefined", () =
 test("each demo that has a module is linked from the page that explains it", () => {
   const linked = new Set([...html.values()].flatMap((text) => [...text.matchAll(/demo\/([\w-]+)\//g)].map((m) => m[1])));
   for (const name of ["path-integral", "eraser", "bell", "hong-ou-mandel", "ghost", "cat", "reference-frames", "bloch", "zeno", "bloch-oscillations",
-    "hanbury-brown-twiss", "stern-gerlach", "squeezing", "condensate", "grover", "shor", "ion-gate", "teleportation", "hydrogen"]) assert.ok(linked.has(name), name);
+    "hanbury-brown-twiss", "stern-gerlach", "squeezing", "condensate", "grover", "shor", "ion-gate", "teleportation", "hydrogen", "bragg"]) assert.ok(linked.has(name), name);
 });
 
 test("headings are named as GitHub names them, and a link to a missing one stops the build", () => {

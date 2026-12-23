@@ -161,6 +161,10 @@ def evaluate(qm, func, p):
             return qm.spin.kernel(p["j"])[p["at"]]
         case "teleport.arrow":
             return qm.teleport.arrows(p["v"], p["quality"])[p["answer"], "xyz".index(p["axis"])]
+        case "bragg.share" | "bragg.turn":
+            out = qm.bragg.pulse(p["order"], p["rabi"], p["width"], p["shape"], step=0.005).amplitudes(p["offset"])
+            at = dict(zip(out["orders"].tolist(), out["psi"]))
+            return abs(at[p["m"]]) ** 2 if func == "bragg.share" else float(np.angle(at[p["order"]] / at[-p["order"]]))
         case "condensate.polylog":
             return qm.condensate.polylog(p["order"], p["z"])
     if func.startswith("spin.twist."):
@@ -185,5 +189,5 @@ def test_every_function_is_covered():
     assert {r["func"].split(".")[0] for r in ROWS} >= {"infinite", "finite", "barrier", "well", "step", "piecewise",
                                                         "gaussian", "box", "superpose", "units", "cat",
                                                         "hydrogen", "qubit", "bell", "eraser", "ghost", "paths",
-                                                        "hom", "frames", "lattice", "grover", "shor", "ions", "zeno", "hbt", "spin", "condensate", "teleport"}
+                                                        "hom", "frames", "lattice", "grover", "shor", "ions", "zeno", "hbt", "spin", "condensate", "teleport", "bragg"}
     assert not math.isnan(len(ROWS))

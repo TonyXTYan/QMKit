@@ -210,6 +210,9 @@ quantum eraser and ghost imaging followed, with `eraser` and `ghost`, then `path
 `shor` and `ions`, and `hbt`, `spin`, `condensate` and `teleport`: twenty-nine demos in all, six of them to play with.
 Still step 2: `System`, `Hamiltonian`, more than two dimensions, and the lab-atom units.
 
+Status, 2026-12-23: `bragg`, pulses of an optical lattice in momentum space with every order kept, is built on both tracks for the first
+tool among the demos, a Bragg pulse calculator. It is new code, not the N-D split-step of step 2.
+
 ## 11. Open decisions
 
 1. GPU: NumPy, FFTW and Numba only for v0, or try JAX or MLX early on the Python track.

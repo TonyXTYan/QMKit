@@ -48,6 +48,7 @@ function core end
 function density end
 function displacement end
 function energy end
+function envelope end
 function fidelity end
 function fraction end
 function fugacity end
@@ -91,6 +92,8 @@ function T end
 function T_wide end
 function teeth end
 function total end
+function trace end
+function transfer end
 function velocity end
 function watched end
 function watched_rate end
@@ -129,5 +132,6 @@ include("hbt.jl")
 include("spin.jl")
 include("condensate.jl")
 include("teleport.jl")
+include("bragg.jl")
 
 end
