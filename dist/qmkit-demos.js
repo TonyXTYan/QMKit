@@ -10039,7 +10039,7 @@ class PlaneMap {
   wigner({ n, re, im }, angle = 0) {
     if (n > MOST) throw new RangeError(`at most ${MOST} number states, got ${n}`);
     const { rings, quarter, grid: { nx } } = this;
-    const waves = []; // [k, what turns k times round the middle, by ring]
+    const waves = []; // what turns k times round the middle, by ring
     for (let k = 0; k < n; k++) {
       let most = 0;
       for (let i = 0; i + k < n; i++) most = Math.max(most, Math.hypot(re[(i + k) * n + i], im[(i + k) * n + i]));
@@ -10057,23 +10057,39 @@ class PlaneMap {
           b[r] += v * table[at];
         }
       }
-      waves.push([k, a, b]);
+      waves.push({ k, a, b });
     }
     const out = new Float64Array(nx * nx);
     for (const { i, j, ring, c, s } of quarter) {
       // Lagrange's cubic through four rings.
       const r = Math.max(1, Math.floor(ring));
       const f = ring - r;
-      const [w0, w1, w2, w3] = [(-f * (f - 1) * (f - 2)) / 6, ((f + 1) * (f - 1) * (f - 2)) / 2, (-(f + 1) * f * (f - 2)) / 2, ((f + 1) * f * (f - 1)) / 6];
-      // The sums over even and odd k, of the parts that go as cos kφ and as sin kφ, for φ in the first quarter.
-      const [cosines, sines] = [[0, 0], [0, 0]];
-      let [turns, cr, ci] = [0, 1, 0]; // e^{i · turns · φ}
-      for (const [k, a, b] of waves) {
-        for (; turns < k; turns++) [cr, ci] = [cr * c - ci * s, cr * s + ci * c];
-        cosines[k % 2] += cr * (w0 * a[r - 1] + w1 * a[r] + w2 * a[r + 1] + w3 * a[r + 2]);
-        sines[k % 2] += ci * (w0 * b[r - 1] + w1 * b[r] + w2 * b[r + 1] + w3 * b[r + 2]);
+      const w0 = (-f * (f - 1) * (f - 2)) / 6;
+      const w1 = ((f + 1) * (f - 1) * (f - 2)) / 2;
+      const w2 = (-(f + 1) * f * (f - 2)) / 2;
+      const w3 = ((f + 1) * f * (f - 1)) / 6;
+      // The sums over even and odd k, of the parts that go as cos kφ and as sin kφ, for φ in the first quarter. All plain numbers, because
+      // this is the innermost loop of every frame.
+      let cos0 = 0, cos1 = 0, sin0 = 0, sin1 = 0;
+      let turns = 0, cr = 1, ci = 0; // e^{i · turns · φ}
+      for (let q = 0; q < waves.length; q++) {
+        const { k, a, b } = waves[q];
+        for (; turns < k; turns++) {
+          const next = cr * c - ci * s;
+          ci = cr * s + ci * c;
+          cr = next;
+        }
+        const u = cr * (w0 * a[r - 1] + w1 * a[r] + w2 * a[r + 1] + w3 * a[r + 2]);
+        const v = ci * (w0 * b[r - 1] + w1 * b[r] + w2 * b[r + 1] + w3 * b[r + 2]);
+        if (k % 2) {
+          cos1 += u;
+          sin1 += v;
+        } else {
+          cos0 += u;
+          sin0 += v;
+        }
       }
-      const [even, odd] = [[cosines[0] + sines[0], cosines[0] - sines[0]], [cosines[1] + sines[1], cosines[1] - sines[1]]];
+      const [even, odd] = [[cos0 + sin0, cos0 - sin0], [cos1 + sin1, cos1 - sin1]];
       const [m, l] = [nx - 1 - i, nx - 1 - j];
       out[m * nx + l] = even[0] + odd[0];
       out[i * nx + j] = even[0] - odd[0];
@@ -10130,6 +10146,15 @@ const oscillator = Object.freeze({
       out.im[i] = now * Math.sin(i * angle);
       now *= size / Math.sqrt(i + 1);
     }
+    return out;
+  },
+  /** Coherent light with the noise in x smaller by the factor e^{−r}, and that in p larger by as much, in proportion only: superpose() brings it to norm 1. */
+  bright(n, size, r) {
+    // What it is an eigenstate of is a·cosh r + a†·sinh r, which gives each amplitude from the two before.
+    const out = { re: new Float64Array(n), im: new Float64Array(n) };
+    const [cosh, sinh] = [Math.cosh(r), Math.sinh(r)];
+    out.re[0] = Math.exp((-size * size * (1 + Math.tanh(r))) / 2);
+    for (let i = 0; i + 1 < n; i++) out.re[i + 1] = (size * (cosh + sinh) * out.re[i] - sinh * Math.sqrt(i) * (out.re[i - 1] ?? 0)) / (cosh * Math.sqrt(i + 1));
     return out;
   },
   /** The vacuum with the noise in x smaller by the factor e^{−r}, and that in p larger by as much. */
@@ -10667,7 +10692,7 @@ function table(c, { grid, data, V, version, crop, on, theme, keep, gain = 3, tal
     },
   });
 }
-return { lay, table };
+return { lay, finer, table };
 })();
 
 // demos/sandbox.js
@@ -16932,6 +16957,921 @@ function chart(c, { frame, params, w, h, theme }) {
 return { default: it_, gateFor, IonGate };
 })();
 
+// demos/squeezing.js
+const m_demos_squeezing_js = (() => {
+// Many atoms as one large spin, twisted until its noise is squeezed, and then too far. The ball shows the spin's Wigner function, or its
+// Husimi function; both come from the exact state of the whole ensemble.
+
+const qm = m_js_qmkit_js;
+const { STORY, choice, define, range } = m_demos_kit_define_js;
+const { SANS, disc, polyline, signed } = m_demos_kit_draw_js;
+const { Globe } = m_demos_kit_globe_js;
+const { canvas } = m_demos_kit_pictures_js;
+const { SpinMap, paint } = m_demos_phase_space_js;
+
+const decibels = (v) => 10 * Math.log10(v);
+
+/** The twist after which an angle can be read best. */
+function bestTwist(n) {
+  let [a, b] = [0, 4 * n ** (-2 / 3)];
+  const f = (v) => qm.spin.twist({ n, angle: v }).wineland;
+  const golden = (Math.sqrt(5) - 1) / 2;
+  for (let i = 0; i < 60; i++) {
+    const [p, q] = [b - golden * (b - a), a + golden * (b - a)];
+    if (f(p) < f(q)) b = q;
+    else a = p;
+  }
+  return (a + b) / 2;
+}
+
+/** How likely each result is when the spin is measured along (0, cos a, sin a), an axis across the way it points. */
+function results({ re, im }, n, a) {
+  const d = qm.spin.rotation({ j: n / 2, angle: Math.PI / 2 - a });
+  const out = new Float64Array(n + 1);
+  for (let k = 0; k <= n; k++) {
+    let [x, y] = [0, 0];
+    for (let m = 0; m <= n; m++) {
+      // e^{iφm} with φ = π/2, apart from a phase that all share: down the list, each step is a factor −i.
+      const [c, s] = [[1, 0], [0, -1], [-1, 0], [0, 1]][m % 4];
+      const v = d[m * (n + 1) + k];
+      x += v * (re[m] * c - im[m] * s);
+      y += v * (im[m] * c + re[m] * s);
+    }
+    out[k] = x * x + y * y;
+  }
+  return out;
+}
+
+class Twisting {
+  t = 0; // χt, for H = ħχJ_z²
+  constructor(params) {
+    this.params = params;
+    this.map = new SpinMap(params.atoms);
+    this.best = bestTwist(params.atoms);
+    this.end = params.reach === "cat" ? Math.PI / 2 : 3 * this.best;
+    const { best, end } = this;
+    this.curve = Array.from({ length: 161 }, (_, i) => [(i / 160) * 3 * best, decibels(qm.spin.twist({ n: params.atoms, angle: (i / 160) * 3 * best }).wineland)]);
+    this.speed = params.reach === "cat" ? end / 26 : end / 13;
+  }
+  set(params, changed) {
+    if (changed.some((k) => k !== "show" && k !== "along")) return false;
+    this.params = params;
+    return true;
+  }
+  seek(t) {
+    this.t = t;
+  }
+  advance(by) {
+    this.t += by;
+  }
+  frame() {
+    const { t, params: { atoms: n, show, along }, best, curve, end } = this;
+    const state = qm.spin.twisted({ n, angle: t });
+    const now = qm.spin.twist({ n, angle: t });
+    const axis = now.tilt + (along === "quiet" ? Math.PI / 2 : 0);
+    const chances = results(state, n, axis);
+    const still = results(qm.spin.twisted({ n, angle: 0 }), n, axis);
+    return {
+      map: this.map[show](state), n, t, best, end, axis, ...now, wineland: now.wineland < 1e6 ? now.wineland : null, top: decibels(qm.spin.twist({ n, angle: best }).wineland),
+      chances: Array.from(chances), still: Array.from(still), curve,
+    };
+  }
+}
+
+const it_ = define({
+  name: "squeezing",
+  title: "Spin squeezing",
+  thumb: { from: 0, to: (p, end) => end, seconds: 7, params: { reach: "cat", atoms: 24 }, hold: 1 },
+  line: "Twist the noise of many atoms until they beat the standard quantum limit.",
+  params: {
+    reach: choice("Twist", [["squeeze", "To the best and past it"], ["cat", "All the way to a cat"]], "squeeze"),
+    atoms: range("Atoms", [6, 60, 2], 40),
+    show: choice("On the ball", [["wigner", "Wigner function"], ["husimi", "Husimi function"]], "wigner"),
+    along: choice("Measure along", [["quiet", "The quiet direction"], ["loud", "The loud one"]], "quiet"),
+  },
+  clock: { unit: "of twist", rest: 1.5, pace: (_, sim) => sim.speed },
+  scrub: { label: "Twist", step: 0.0005, text: (t) => `χt = ${t.toFixed(3)}` },
+  still: (p) => (p.reach === "cat" ? Math.PI / 2 : bestTwist(p.atoms)),
+  simulate: (p) => new Twisting(p),
+  readings: ({ wineland, least, most, mean, best, axis }) => ({ wineland, least, most, mean, best, axis }),
+
+  pictures: {
+    stage: canvas(draw, {
+      home: () => ({ yaw: Math.PI / 2 - 0.45, pitch: 0.3 }),
+      low: -1.2,
+      high: 1.2,
+      label: "A ball with the state of many atoms on it: a round spot that is sheared into a thin tilted ellipse, and later into fringes. Beside it, how likely each result of a measurement is. Arrow keys turn the view.",
+    }),
+    chart: canvas(chart, { label: "Noise of an angle read from the atoms, in decibels against the standard quantum limit, as the twist grows" }),
+  },
+
+  words: ["Each atom is a qubit, and together they are one long arrow. Its tip is never sharp: atoms that know nothing of each other leave a round spot of noise, and that is the standard quantum limit.", STORY],
+  tell: ({ n, t, best, wineland, least, most, mean, axis, top }) => {
+    const db = wineland === null ? null : decibels(wineland);
+    return {
+      story: t < 0.03 * best
+        ? "To begin with every atom points the same way, and no direction across the arrow is quieter than any other."
+        : t < 1.25 * best
+          ? "The twist turns the top of the spot one way and the bottom the other, because each atom's turn depends on where all the others point. The spot is sheared into a thin ellipse, quieter than independent atoms can be along one direction."
+          : t < Math.max(0.32, 2 * best)
+            ? "Now the ellipse is so long that it bends round the ball. It is thinner in the middle, but no straight cut through it is, so the gain is lost again. This is twisting too far."
+            : t < 1.5
+              ? "Wrapped all the way round, the state meets itself and interferes. The two colours are the Wigner function above and below zero, which no cloud of ordinary arrows can give. At simple fractions of a turn it gathers into several spots."
+              : "Every atom points one way and every atom points the opposite way, both at once: a cat state. The stripes between the two spots are what tells it from a mere either-or.",
+      figure: [db === null ? "–" : `${Math.abs(db).toFixed(1)} dB`, db === null ? "the arrow has no length left to read" : db < -0.05 ? "below the standard quantum limit in noise" : db < 0.05 ? "at the standard quantum limit" : "above the standard quantum limit in noise"],
+      key: "Line: closed form, against the twist. Dashed: independent atoms, the standard quantum limit. Lower is better.",
+      rows: [
+        ["Best that twisting reaches", `${signed(top, 1)} dB at χt = ${best.toFixed(3)}`],
+        ["Variance along the quiet direction", `${(100 * least).toFixed(least < 0.1 ? 1 : 0)}% of independent atoms'`],
+        ["Along the loud one", `${most.toFixed(1)} times theirs`],
+        ["Length of the arrow", `${(100 * mean).toFixed(1)}%`],
+        ["As good as this many independent atoms", wineland === null ? "none" : `${(n / wineland).toFixed(0)}`],
+        ["Direction measured", `${Math.round((((axis * 180) / Math.PI) % 180 + 180) % 180)}° from the equator`],
+      ],
+    };
+  },
+  notes: [
+    ["The model", "Atoms of spin one half that only act together, under H = ħχJ_z², which is one-axis twisting. Interactions between atoms do this in a condensate, and light in a cavity does it for cold atoms. Kitagawa and Ueda worked it out in 1993 (Physical Review A 47, 5138). Nothing is lost here, and the state is exact at every moment."],
+    ["The number", "What counts is the noise along the quiet direction against the length of the arrow, both squared, and against independent atoms: ξ² = n·(ΔJ)²/⟨J⟩², after Wineland and others. An angle, and so the phase of a clock or an atom interferometer, is read with an error √(ξ²/n). For many atoms the best that this twist can do falls as n to the power −2/3."],
+    ["The ball", "The Wigner function of a spin: averaged over the rings round any axis, it gives the chances along that axis. Its colour is that of its sign, one hue above zero and the opposite one below. The Husimi function is the chance to find every atom pointing the same given way. It is never negative, and so it hides the interference."],
+    ["The bars", "How likely each result is when the atoms are measured along the dashed line on the ball. The outline is what independent atoms would give."],
+  ],
+});
+
+function draw(c, state) {
+  const { frame, params, angle, theme, w, h, keep, room } = state;
+  const { map, chances, still, axis, n, t } = frame;
+  const stacked = w < 1.05 * h;
+  const gutter = w < 620 ? 14 : Math.min(48, 0.04 * w);
+  const bottom = h - 14 - room;
+  const split = stacked ? 0.66 * bottom : bottom;
+  const radius = Math.min(stacked ? w * 0.36 : w * 0.24, (split - 30) * 0.42);
+  const ball = new Globe(angle, [stacked ? w / 2 : gutter + 24 + Math.max(radius * 1.15, w * 0.25), 10 + (split - 10) / 2], radius);
+  paint(ball, c, { map, theme, keep, gain: params.show === "husimi" ? 3.2 : 1.1, key: `${params.show} ${n} ${t}` });
+  ball.circles(c, theme);
+  ball.letters(c, theme, [["x", [1, 0, 0]], ["y", [0, 1, 0]], ["z", [0, 0, 1], 1.12]]);
+  const across = [0, Math.cos(axis), Math.sin(axis)];
+  polyline(c, [ball.put(across.map((v) => -1.02 * v)), ball.put(across.map((v) => 1.02 * v))], theme.strong, 1.5, [6, 6]);
+
+  // What a measurement along the dashed line finds.
+  const left = stacked ? gutter + 6 : ball.x + radius * 1.15 + (w < 620 ? 26 : 70);
+  const right = w - gutter;
+  const roof = stacked ? split + 24 : Math.max(44, bottom / 2 - 130);
+  const base = stacked ? bottom - 20 : Math.min(bottom - 24, bottom / 2 + 130);
+  c.font = `13px ${SANS}`;
+  c.textAlign = "left";
+  c.textBaseline = "alphabetic";
+  c.fillStyle = theme.soft;
+  c.fillText(right - left > 310 ? "Atoms up less atoms down, along the dashed line" : right - left > 210 ? "Up less down, along the line" : "Atoms up less down", left, roof - 12);
+  // Near its middle only every other result can come up once the state is a cat, so the scale follows the tallest bar.
+  const top = Math.max(...chances, ...still) * 1.06;
+  const cell = (right - left) / (n + 1);
+  const x = (k) => left + (n - k) * cell;
+  const y = (v) => base - (v / top) * (base - roof);
+  c.fillStyle = theme.bar;
+  chances.forEach((v, k) => c.fillRect(x(k) + Math.min(0.12 * cell, 1.5), y(v), cell - Math.min(0.24 * cell, 3), base - y(v)));
+  polyline(c, still.flatMap((_, i) => [[x(n - i), y(still[n - i])], [x(n - i) + cell, y(still[n - i])]]), theme.strong, 1.5);
+  polyline(c, [[left, base], [right, base]], theme.rule, 1);
+  c.fillStyle = theme.soft;
+  c.textBaseline = "middle";
+  c.fillText(signed(-n, 0), left, base + 13);
+  c.textAlign = "center";
+  c.fillText("0", (left + right) / 2, base + 13);
+  c.textAlign = "right";
+  c.fillText(String(n), right, base + 13);
+}
+
+function chart(c, { frame: { curve, wineland, t, best }, w, h, theme }) {
+  const far = 3 * best;
+  const low = Math.min(...curve.map((p) => p[1])) - 1.2;
+  const x = (v) => 5 + (v / far) * (w - 10);
+  const y = (db) => 6 + ((4 - Math.min(db, 4)) / (4 - low)) * (h - 12);
+  polyline(c, [[0, y(0)], [w, y(0)]], theme.soft, 1.5, [5, 5]);
+  polyline(c, curve.filter((p) => p[1] <= 4).map(([a, b]) => [x(a), y(b)]), theme.strong, 2);
+  if (t <= far && wineland !== null && decibels(wineland) <= 4) disc(c, x(t), y(decibels(wineland)), 5, theme.strong);
+}
+return { default: it_, decibels, bestTwist, results, Twisting };
+})();
+
+// demos/qubit-decoherence.js
+const m_demos_qubit_decoherence_js = (() => {
+// Qubits that lose their phase, their energy or their direction, as a Wigner function over the ball: what the cat state demo shows in the
+// plane, for a spin. The qubits all feel the same, so together they are one spin j = n/2, and one qubit is the ordinary Bloch ball.
+
+const qm = m_js_qmkit_js;
+const { Decay, pure, purity, qubitJumps } = m_demos_decay_js;
+const { STORY, choice, define, range } = m_demos_kit_define_js;
+const { percent, polyline } = m_demos_kit_draw_js;
+const { Globe } = m_demos_kit_globe_js;
+const { canvas } = m_demos_kit_pictures_js;
+const { SpinMap, meanOver, paint, spinState, superpose } = m_demos_phase_space_js;
+const { bestTwist } = m_demos_squeezing_js;
+
+const TURNS = 8;
+const ACTIVE = { phase: ["dephase"], relax: ["relax", "warmth"], turns: ["shake"], mix: ["dephase", "relax", "warmth", "shake"] };
+const acts = (name) => (p) => ACTIVE[p.decay].includes(name);
+const turns = (v) => (v === Infinity ? "never" : `${v < 10 ? v.toFixed(2) : Math.round(v)} turns`);
+
+/** The state at the start as amplitudes, from every qubit in 0 down to every qubit in 1. */
+function startOf({ state, qubits: n, axis, polar, ones }) {
+  const point = (theta, phi = 0) => spinState.coherent(n, theta, phi);
+  if (state === "cat") return axis === "poles" ? superpose([[1, 0, point(0)], [1, 0, point(Math.PI)]]) : superpose([[1, 0, point(Math.PI / 2)], [1, 0, point(Math.PI / 2, Math.PI)]]);
+  if (state === "dicke") return spinState.dicke(n, Math.min(ones, n));
+  if (state === "squeezed" && n > 2) {
+    // Twisted until it is best, and then turned about x until the quiet direction lies along the equator, where a phase is read.
+    const angle = bestTwist(n);
+    return spinState.aboutX(qm.spin.twisted({ n, angle }), Math.PI / 2 - qm.spin.twist({ n, angle }).tilt);
+  }
+  return point(state === "squeezed" ? Math.PI / 2 : (polar * Math.PI) / 180);
+}
+
+const maps = new Map(); // by the number of qubits: they are costly to make, and the same for every run
+const mapFor = (n) => {
+  if (!maps.has(n)) {
+    if (maps.size > 7) maps.clear();
+    maps.set(n, new SpinMap(n));
+  }
+  return maps.get(n);
+};
+
+/** Qubits that fade, with a clock that counts turns about the axis. */
+class QubitsFading {
+  t = 0;
+  constructor(params) {
+    this.set(params);
+  }
+  set(params) {
+    this.params = params;
+    const { qubits: n, state, axis, decay, watch } = params;
+    this.riding = watch === "riding";
+    const on = (name) => (ACTIVE[decay].includes(name) ? params[name] : 0);
+    const rates = (this.rates = { phase: on("dephase"), relax: on("relax"), warmth: on("warmth"), turns: on("shake") });
+    this.start = pure(startOf(params));
+    this.decay = new Decay(n + 1, qubitJumps(n, rates));
+    // The two places of a cat, to ask how much of the superposition of just those two is left.
+    this.ends = state !== "cat" ? null : axis === "poles" ? [spinState.dicke(n, 0), spinState.dicke(n, n)] : [0, Math.PI].map((phi) => spinState.coherent(n, Math.PI / 2, phi));
+    this.along = qm.spin.rotation({ j: n / 2, angle: Math.PI / 2 }); // its columns are the results along x
+    const both = rates.relax * (1 + 2 * rates.warmth);
+    this.times = n > 1 ? null : { t1: 1 / (both + rates.turns), t2: 1 / (rates.phase / 2 + both / 2 + rates.turns) };
+    this.map = null;
+    return true;
+  }
+  seek(t) {
+    this.t = t;
+  }
+  advance(by) {
+    this.t += by;
+  }
+  frame() {
+    const { qubits: n } = this.params;
+    const rho = this.decay.after(this.start, this.t);
+    const turn = this.riding ? 0 : -2 * Math.PI * (this.t % 1); // the way it goes round when 0 is the lower level
+    const map = mapFor(n).wigner(rho);
+    return {
+      n, turn, map, purity: purity(rho), arrow: arrowOf(rho, turn), chances: this.#along(rho, turn), times: this.times,
+      coherence: this.ends && 2 * element(rho, ...this.ends), lowest: Math.min(0, ...map), below: (n + 1) * meanOver(map, (v) => Math.max(-v, 0)),
+    };
+  }
+  /** The chance to find k qubits in the state 1 when each is measured along x: 0 is then the one that points along +x. */
+  #along({ n: size, re, im }, turn) {
+    const { along } = this;
+    const [c, s] = [Array.from({ length: size }, (_, k) => Math.cos(k * turn)), Array.from({ length: size }, (_, k) => Math.sin(k * turn))];
+    return Array.from({ length: size }, (_, k) => {
+      let sum = 0;
+      for (let a = 0; a < size; a++) {
+        sum += re[a * size + a] * along[a * size + k] ** 2;
+        for (let b = 0; b < a; b++) sum += 2 * (re[a * size + b] * c[a - b] - im[a * size + b] * s[a - b]) * along[a * size + k] * along[b * size + k];
+      }
+      return Math.max(sum, 0);
+    });
+  }
+}
+/** |⟨a|ρ|b⟩| for amplitudes a and b. */
+function element({ n, re, im }, a, b) {
+  let [x, y] = [0, 0];
+  for (let i = 0; i < n; i++) {
+    let [u, v] = [0, 0];
+    for (let j = 0; j < n; j++) {
+      u += re[i * n + j] * b.re[j] - im[i * n + j] * b.im[j];
+      v += re[i * n + j] * b.im[j] + im[i * n + j] * b.re[j];
+    }
+    x += a.re[i] * u + a.im[i] * v;
+    y += a.re[i] * v - a.im[i] * u;
+  }
+  return Math.hypot(x, y);
+}
+/** ⟨J⟩/j: which way the qubits point on average, 1 long if they all point the same way for certain. */
+function arrowOf({ n: size, re, im }, turn = 0) {
+  const n = size - 1;
+  let [x, y, z] = [0, 0, 0];
+  for (let k = 0; k <= n; k++) {
+    z += (1 - (2 * k) / n) * re[k * (size + 1)];
+    if (k === n) continue;
+    const rise = (2 * Math.sqrt((k + 1) * (n - k))) / n;
+    x += rise * re[(k + 1) * size + k];
+    y += rise * im[(k + 1) * size + k];
+  }
+  const [c, s] = [Math.cos(turn), Math.sin(turn)];
+  return [x * c - y * s, x * s + y * c, z];
+}
+
+const STATES = {
+  cat: ({ qubits: n, axis }) => (n === 1
+    ? axis === "poles" ? "One qubit, in 0 and 1 at once. That is a point on the equator, and the phase between the two is where on the equator it is." : "One qubit pointing both ways along x at once, which is one way up: the state 0."
+    : `${n} qubits, ${axis === "poles" ? "all 0 and all 1" : "all one way and all the opposite way along x"}, both at once. The stripes between the two spots tell it from a mere either-or.`),
+  coherent: ({ qubits: n }) => (n === 1 ? "One qubit pointing one way. The map is above zero on that side and below on the other." : `${n} qubits all pointing the same way make one round spot, as sharp as independent qubits allow.`),
+  dicke: ({ qubits: n, ones }) => `Exactly ${Math.min(ones, n)} of ${n} ${n === 1 ? "qubit is" : "qubits are"} 1, and nothing says which. It has no phase, so the map is the same all the way round, as for a Fock state.`,
+  squeezed: ({ qubits: n }) => (n > 2 ? `${n} qubits twisted until their noise along the equator is as small as twisting makes it, which is where a clock reads its phase.` : "It takes at least three qubits to squeeze, so these all point one way."),
+};
+const FADES = {
+  phase: ({ state, qubits: n }) => (state === "dicke"
+    ? "Noise in the phase cannot touch it."
+    : `Phase noise turns ${n === 1 ? "the qubit" : "all of them together"} about the axis by a random angle, so the map smears along its circles of latitude and nothing moves up or down.${state === "cat" && n > 1 ? " The more qubits, the finer the stripes and the sooner they are gone." : ""}`),
+  relax: ({ warmth, qubits: n }) => `Each 1 falls to 0 as energy leaks out${n > 1 ? ", and since nobody can tell whose energy it was, they fall together" : ""}. ${warmth > 0 ? "Warm surroundings put some back in 1, so it ends as a mixture." : "It ends at the top with every qubit in 0, and that state is pure again."}`,
+  turns: () => "Small random turns about every axis blur the map alike in all directions, finest detail first, until every direction is as likely as any other.",
+  mix: () => "Each disturbance has its own rate, and they act together.",
+};
+
+const it_ = define({
+  name: "qubit-decoherence",
+  title: "Qubits decohering",
+  tab: "Qubit decoherence",
+  line: "The cat state on the Bloch ball: dephasing, relaxation and random turns.",
+  thumb: { from: 0, to: 4, seconds: 7, width: 440 },
+  params: {
+    qubits: range("Qubits", [1, 40, 1], 8),
+    state: choice("Start as", [["cat", "Cat state (GHZ)"], ["coherent", "All one way"], ["dicke", "Dicke state"], ["squeezed", "Spin-squeezed"]], "cat"),
+    axis: choice("The cat lies", [["poles", "Pole to pole"], ["equator", "Across the equator"]], "poles", { when: (p) => p.state === "cat" }),
+    polar: range("Angle from the state 0", [0, 180, 5], 90, { text: (v) => `${v}°`, when: (p) => p.state === "coherent" }),
+    ones: range("Qubits in the state 1", [0, 40, 1], 4, { text: (v, p) => (p ? `${Math.min(v, p.qubits)} of ${p.qubits}` : String(v)), when: (p) => p.state === "dicke" }),
+    decay: choice("What disturbs them", [["phase", "Dephasing"], ["relax", "Relaxation"], ["turns", "Depolarising"], ["mix", "Several at once"]], "phase"),
+    dephase: range("Rate of dephasing, γ", [0, 1, 0.005], 0.02, { text: (v) => `${v.toFixed(3)} a turn`, when: acts("dephase") }),
+    relax: range("Rate of relaxation, Γ", [0, 1, 0.005], 0.05, { text: (v) => `${v.toFixed(3)} a turn`, when: acts("relax") }),
+    warmth: range("Quanta in the surroundings, n̄", [0, 2, 0.1], 0, { text: (v) => v.toFixed(1), when: acts("warmth") }),
+    shake: range("Rate of random turns, Γᵣ", [0, 1, 0.005], 0.05, { text: (v) => `${v.toFixed(3)} a turn`, when: acts("shake") }),
+    watch: choice("Watch", [["still", "Standing still"], ["riding", "Turning along"]], "still"),
+  },
+  presets: {
+    "One qubit dephasing": { qubits: 1, state: "cat", axis: "poles", decay: "phase", dephase: 0.5 },
+    "One qubit, T₁ and T₂": { qubits: 1, state: "coherent", polar: 120, decay: "mix", dephase: 0.4, relax: 0.2, warmth: 0, shake: 0 },
+  },
+  clock: { unit: "turns", end: TURNS, rest: 1.5, step: 0.125, pace: () => 1 / 6.5 },
+  still: 0.12,
+  scrub: { step: 0.005, text: (t) => `${t.toFixed(2)} turns` },
+  simulate: (params) => new QubitsFading(params),
+  readings: ({ purity: pureness, coherence, lowest, below, arrow, times }) => ({
+    purity: pureness, coherence, lowest, below, x: arrow[0], y: arrow[1], z: arrow[2],
+    t1: Number.isFinite(times?.t1) ? times.t1 : null, t2: Number.isFinite(times?.t2) ? times.t2 : null,
+  }),
+  pictures: {
+    stage: canvas(draw, {
+      home: () => ({ yaw: Math.PI / 2 - 0.45, pitch: 0.3 }),
+      low: -1.2,
+      high: 1.2,
+      label: "A ball with the Wigner function of the qubits' state on it. A cat state has a spot at each pole and stripes round the equator between them, which fade. Arrow keys turn the view.",
+    }),
+    chart: canvas(chart, { label: "How likely each number of qubits is to be found in the state 1 when every one is measured along x" }),
+  },
+  words: [
+    "This is the cat state's picture for qubits instead of an oscillator. The Wigner function of a spin lives on the ball that its directions make, and like the one in the plane it can dip below zero.",
+    STORY,
+  ],
+  tell: (frame, params) => {
+    const { n, purity: pureness, coherence, lowest, below, arrow, times } = frame;
+    const { decay, dephase } = params;
+    const own = coherence !== null && coherence !== undefined && n > 1;
+    const half = decay !== "phase" || !own || params.axis !== "poles" ? null : dephase > 0 ? (2 * Math.LN2) / (n * n * dephase) : Infinity;
+    return {
+      story: `${STATES[params.state](params)} ${FADES[decay](params)}`,
+      figure: own ? [percent(coherence), "of the superposition left"] : [percent(pureness), "pure, as Tr ρ²"],
+      key: `How many qubits would be found ${n === 1 ? "in 1, none or one," : `in 1, from 0 to ${n},`} if each were measured along x. 0 is then the state that points along +x.`,
+      rows: [
+        ["Relaxation time, T₁", times && turns(times.t1)],
+        ["Coherence time, T₂", times && turns(times.t2)],
+        ["Half the superposition is gone in", half === null ? null : turns(half)],
+        ["Purity, Tr ρ²", own ? percent(pureness) : null],
+        ["Length of the average arrow", percent(Math.hypot(...arrow))],
+        ["Lowest point", lowest > -5e-4 ? "nowhere negative" : `−${Math.abs(lowest).toFixed(2)}`],
+        ["Volume below zero", below < 5e-4 ? "none" : below.toFixed(3)],
+      ],
+    };
+  },
+  notes: [
+    ["The model", "Qubits with H = −ħωJ_z, so that the state 0, at the top, is the ground state, and the Lindblad equation dρ/dt = iω[J_z, ρ] + Σ (LρL† − ½{L†L, ρ}). A turn is one period of ω. Dephasing has L = √γ J_z, so ρ between kets with k and k′ ones falls as e^{−γ(k−k′)²t/2}. Relaxation takes 1 to 0 with √(Γ(n̄+1)) J₊, and warm surroundings add √(Γn̄) J₋. Depolarising has √Γᵣ times each of J_x, J_y and J_z, and makes the part of W with angular momentum l fall as e^{−l(l+1)Γᵣt/2}."],
+    ["One qubit", "Then these are the usual times: 1/T₁ = Γ(2n̄+1) + Γᵣ and 1/T₂ = γ/2 + Γ(2n̄+1)/2 + Γᵣ, so T₂ is at most 2T₁. For one qubit the average arrow is its Bloch vector."],
+    ["Many qubits", "They all feel the same disturbance, as atoms in one trap feel one noisy magnetic field, and so they stay one spin n/2, which is what one ball can show. A cat from pole to pole then loses its stripes n² times as fast as one qubit loses its phase. If each qubit had noise of its own it would be n times, but the state would leave this one spin, so that is not here."],
+    ["The ball", "The Wigner function of a spin, as Stratonovich and Agarwal defined it, scaled so that its mean over the ball is 1/(n+1). One hue is above zero and the opposite one below. The white arrow is the average direction."],
+    ["How it is worked out", "Each of these disturbances keeps the diagonals of ρ apart, so each is a small problem of its own, solved for any time at once and not in steps, as in the cat state demo."],
+  ],
+});
+
+function draw(c, state) {
+  const { frame: { n, map, turn, arrow }, params, t, angle, theme, w, h, keep, room } = state;
+  const bottom = h - room;
+  const ball = new Globe(angle, [w / 2, bottom / 2], Math.min(w * 0.36, bottom * 0.4));
+  const key = JSON.stringify([params, t]);
+  paint(ball, c, { map, theme, keep, key, turn, gain: n > 1 ? 1.1 : 0.7 });
+  ball.circles(c, theme);
+  ball.letters(c, theme, [["x", [1, 0, 0]], ["y", [0, 1, 0]], [n > 1 ? "all 0" : "|0⟩", [0, 0, 1], 1.13], [n > 1 ? "all 1" : "|1⟩", [0, 0, -1], 1.13]]);
+  if (Math.hypot(...arrow) > 0.01) ball.arrow(c, theme, arrow);
+}
+
+function chart(c, { frame: { n, chances }, theme, w, h }) {
+  const cell = w / (n + 1);
+  const top = Math.max(0.3, ...chances) * 1.05;
+  c.fillStyle = theme.bar;
+  chances.forEach((v, k) => {
+    const tall = (v / top) * (h - 4);
+    c.fillRect(k * cell + Math.min(0.1 * cell, 3), h - 1 - tall, cell - Math.min(0.2 * cell, 6), tall);
+  });
+  polyline(c, [[0, h - 1], [w, h - 1]], theme.rule, 1);
+}
+return { default: it_, startOf, QubitsFading, arrowOf };
+})();
+
+// demos/jaynes-cummings.js
+const m_demos_jaynes_cummings_js = (() => {
+// A two-level atom and one mode of light that pass a quantum back and forth, after Jaynes and Cummings. Each is drawn by itself: the atom as a
+// Wigner function on the ball, the light as one over the plane, and under them how likely the atom is to be found excited.
+//
+// With nothing lost, the pair is worked out at any time at once: an excited atom with n photons only ever trades places with an atom at rest
+// and n + 1. With loss it is one density matrix of both, which the library takes on in steps.
+
+const qm = m_js_qmkit_js;
+const { average, pure, purity } = m_demos_decay_js;
+const { HUES, hues, level } = m_demos_kit_plain_js;
+const { STORY, choice, define, range } = m_demos_kit_define_js;
+const { SANS, SERIF, disc, percent, pixels, polyline } = m_demos_kit_draw_js;
+const { finer } = m_demos_kit_field_js;
+const { Globe } = m_demos_kit_globe_js;
+const { canvas } = m_demos_kit_pictures_js;
+const { MOST, PlaneMap, SpinMap, oscillator, paint, spinState, superpose } = m_demos_phase_space_js;
+const { arrowOf } = m_demos_qubit_decoherence_js;
+
+const POINTS = 145; // across the light's map
+const SAMPLES = 900; // along the curve
+const STEP = 1 / 16; // between two states that are kept on the way, with loss
+const TICK = 2 ** -40; // what the library's stepper counts in, so that it can go to any time
+const BRIGHT = ["coherent", "bright", "cat"]; // made of coherent states, so with a mean number of photons to choose
+const lossy = ({ leak, decay }) => leak > 0 || decay > 0;
+const root = (db) => (db * Math.LN10) / 20;
+
+/** The light at the start, as a density matrix over as many number states as it needs. */
+function lightOf({ light, quanta, photons, warmth, squeeze, phase }) {
+  const { coherent, fock, squeezed, bright } = oscillator;
+  const size = Math.sqrt(photons);
+  if (light === "thermal") {
+    const ratio = warmth / (1 + warmth);
+    const n = Math.min(Math.max(Math.ceil(Math.log(1e-6) / Math.log(ratio)), 1) || 1, MOST - 1);
+    const out = { n, re: new Float64Array(n * n), im: new Float64Array(n * n) };
+    for (let i = 0; i < n; i++) out.re[i * (n + 1)] = (ratio ** i * (1 - ratio)) / (1 - ratio ** n);
+    return out;
+  }
+  const made = superpose({
+    fock: (n) => [[1, 0, fock(n, quanta)]],
+    coherent: (n) => [[1, 0, coherent(n, size)]],
+    squeezed: (n) => [[1, 0, squeezed(n, root(squeeze))]],
+    bright: (n) => [[1, 0, bright(n, size, root(squeeze))]],
+    // An odd cat of no size is one photon, which the difference of two equal states cannot say.
+    cat: (n) => (phase === 180 && photons === 0 ? [[1, 0, fock(n, 1)]] : [[1, 0, coherent(n, size)], [Math.round(Math.cos((phase * Math.PI) / 180)), Math.round(Math.sin((phase * Math.PI) / 180)), coherent(n, size, Math.PI)]]),
+  }[light](MOST - 1));
+  // Up to where what lies above adds up to less than one part in a million.
+  let [n, above] = [MOST - 1, 0];
+  while (n > 1 && (above += made.re[n - 1] ** 2 + made.im[n - 1] ** 2) < 1e-6) n--;
+  return pure(superpose([[1, 0, { re: made.re.slice(0, n), im: made.im.slice(0, n) }]]));
+}
+
+/** The atom at the start, as amplitudes of its state at rest, which is at the top of the ball, and its excited one. */
+const atomOf = ({ atom, turn }) => (atom === "both" ? spinState.coherent(1, Math.PI / 2, (turn * Math.PI) / 180) : spinState.dicke(1, atom === "excited" ? 1 : 0));
+
+/** How fast an excited atom and n photons swing, over g. For an atom at rest that is n − 1. */
+const rabiOf = (detuning) => {
+  const it = qm.cavity.jaynesCummings({ g: 1, delta: detuning });
+  return (n) => it.rabi(n);
+};
+
+/**
+ * When the swings of all the numbers of photons are first back in step, in 1/g: neighbours have then come one whole turn apart. Null where
+ * there are too few photons, or too many numbers of them, for that to show.
+ */
+function revival({ light, photons, phase, detuning }) {
+  if (!BRIGHT.includes(light) || photons < 3) return null;
+  const whole = Math.PI * Math.sqrt(4 * (photons + 1) + detuning * detuning);
+  return light === "cat" && phase !== 90 ? whole / 2 : whole; // only every other number is there
+}
+
+/** How far out the light's map can reach, in x₀, once the atom has added its quantum. */
+function reachOf({ light, quanta, photons, warmth, squeeze }) {
+  const [out, wide] = [Math.sqrt(2 * photons), 1.7 * Math.exp(root(squeeze))];
+  return Math.min(Math.max({
+    fock: Math.sqrt(2 * quanta + 3) + 1.4, coherent: out + 2.3, cat: out + 2.3, thermal: 2.1 * Math.sqrt(2 * warmth + 1) + 0.6, squeezed: wide + 1, bright: Math.max(out + 2.3, Math.hypot(out, wide) + 0.9),
+  }[light], 3), 9);
+}
+const planes = new Map(); // by how far they reach: their tables are costly to make, and the same for every run
+const planeFor = (reach) => {
+  const edge = Math.ceil(2 * reach) / 2;
+  if (!planes.has(edge)) {
+    if (planes.size > 3) planes.clear();
+    planes.set(edge, new PlaneMap({ reach: edge, points: POINTS }));
+  }
+  return planes.get(edge);
+};
+let ball = null;
+
+/** Two rows, or two columns, of a square matrix made into sums of the two: a ← A a + B b and b ← B a + A* b, with B = i·β. For columns, with the conjugates. */
+function mix({ re, im }, size, p, q, [c, s, beta], columns) {
+  const [from, step] = columns ? [[p, q], size] : [[p * size, q * size], 1];
+  const sign = columns ? -1 : 1;
+  const [y, b] = [sign * s, sign * beta];
+  for (let k = 0, i = from[0], j = from[1]; k < size; k++, i += step, j += step) {
+    const [ar, ai, br, bi] = [re[i], im[i], re[j], im[j]];
+    re[i] = c * ar - y * ai - b * bi;
+    im[i] = c * ai + y * ar + b * br;
+    re[j] = c * br + y * bi - b * ai;
+    im[j] = c * bi - y * br + b * ar;
+  }
+}
+
+/** The atom and the light together, with a clock that counts in 1/g. */
+class AtomAndLight {
+  t = 0;
+  constructor(params) {
+    this.set(params);
+  }
+  set(params) {
+    this.params = params;
+    const light = lightOf(params);
+    const atom = pure(atomOf(params));
+    const n = (this.n = light.n + 1); // with room for the atom's quantum
+    const size = (this.size = 2 * n);
+    // ρ of the pair: the atom's number counts first, 0 at rest and 1 excited, and the light's runs fastest.
+    this.start = { n: size, re: new Float64Array(size * size), im: new Float64Array(size * size) };
+    for (let q = 0; q < 4; q++) {
+      const at = (q >> 1) * n * size + (q & 1) * n;
+      for (let i = 0; i < light.n; i++) {
+        for (let j = 0; j < light.n; j++) {
+          const k = i * light.n + j;
+          this.start.re[at + i * size + j] = atom.re[q] * light.re[k] - atom.im[q] * light.im[k];
+          this.start.im[at + i * size + j] = atom.re[q] * light.im[k] + atom.im[q] * light.re[k];
+        }
+      }
+    }
+    this.known = params.light !== "thermal" && !lossy(params); // nobody but the two holds any part of the state
+    const rabi = rabiOf(params.detuning);
+    this.rates = Float64Array.from({ length: n }, (_, k) => rabi(k));
+    this.back = revival(params);
+    this.end = this.back ? Math.max(1.25 * this.back * (params.light === "cat" && params.phase !== 90 ? 2 : 1), 12) : 20;
+    this.plane = planeFor(reachOf(params));
+    this.first = Float64Array.from({ length: n }, (_, k) => light.re[k * (light.n + 1)] ?? 0).fill(0, light.n);
+    this.#draw();
+    if (lossy(params)) {
+      this.#prepare();
+      this.t = 0; // the way there has to be walked again
+    }
+    this.t = Math.min(this.t, this.end);
+    return true;
+  }
+  /** The chance that the atom is excited all along the clock, if nothing were lost. */
+  #draw() {
+    const { n, size, start: { re, im }, rates, end, params: { detuning } } = this;
+    const parts = [];
+    for (let k = 0; k + 1 < n; k++) {
+      const [e, g] = [n + k, k + 1];
+      const [up, down, x, y] = [re[e * (size + 1)], re[g * (size + 1)], re[e * size + g], im[e * size + g]];
+      if (up + down < 1e-9) continue;
+      const [d, b] = [detuning / rates[k], (2 * Math.sqrt(k + 1)) / rates[k]];
+      parts.push([rates[k] / 2, up, up * d * d + down * b * b - 2 * d * b * x, -2 * b * y]);
+    }
+    this.curve = Float64Array.from({ length: SAMPLES + 1 }, (_, i) => {
+      let sum = 0;
+      for (const [half, still, turned, both] of parts) {
+        const [c, s] = [Math.cos((half * i * end) / SAMPLES), Math.sin((half * i * end) / SAMPLES)];
+        sum += still * c * c + turned * s * s + both * s * c;
+      }
+      return sum;
+    });
+  }
+  /** What takes the pair on where some of it is lost. */
+  #prepare() {
+    const { n, size, params: { detuning, leak, decay } } = this;
+    const [fall, lose] = qm.fock.modes([2, n]);
+    const pass = qm.matrix.multiply(qm.matrix.dagger(fall), lose);
+    const excited = qm.matrix.multiply(qm.matrix.dagger(fall), fall);
+    this.stepper = qm.lindblad.stepper({
+      H: qm.matrix.sum([[1, pass], [1, qm.matrix.dagger(pass)], [-detuning, excited]]),
+      jumps: [[decay, fall], [leak, lose]].filter(([rate]) => rate > 0).map(([rate, L]) => qm.matrix.sum([[Math.sqrt(rate), L]])),
+      dt: TICK,
+    });
+    this.kept = [this.start]; // one for each whole 1/g, so that going back is quick
+    this.last = [0, this.start];
+    this.past = [this.#excited(this.start, size)];
+  }
+  #excited({ re }, size) {
+    let sum = 0;
+    for (let k = this.n; k < size; k++) sum += re[k * (size + 1)];
+    return sum;
+  }
+  /** The pair at a time. The way there goes over the same steps however the time was cut into frames. */
+  at(t) {
+    return lossy(this.params) ? this.#walk(t) : this.#turn(t);
+  }
+  #walk(t) {
+    const { size, stepper, past, kept } = this;
+    const each = Math.round(1 / STEP);
+    const goal = Math.floor(t / STEP + 1e-9);
+    if (goal < this.last[0]) this.last = [Math.floor(goal / each) * each, kept[Math.floor(goal / each)]];
+    while (this.last[0] < goal) {
+      const rho = stepper.step(this.last[1], STEP / TICK);
+      const k = this.last[0] + 1;
+      this.last = [k, rho];
+      past[k] = this.#excited(rho, size);
+      if (k % each === 0) kept[k / each] = rho;
+    }
+    return { n: size, ...stepper.step(this.last[1], Math.max(Math.round((t - goal * STEP) / TICK), 0)) };
+  }
+  #turn(t) {
+    const { n, size, start, rates, params: { detuning } } = this;
+    const rho = { n: size, re: start.re.slice(), im: start.im.slice() };
+    // In the frame of the light, and with the middle of each pair at zero, an atom at rest has the energy Δ/2 and an excited one −Δ/2.
+    for (const columns of [false, true]) {
+      for (let k = 0; k + 1 < n; k++) {
+        const [c, s] = [Math.cos((rates[k] * t) / 2), Math.sin((rates[k] * t) / 2)];
+        mix(rho, size, n + k, k + 1, [c, (s * detuning) / rates[k], (-2 * s * Math.sqrt(k + 1)) / rates[k]], columns);
+      }
+      // Nothing to trade with: an atom at rest in the dark, and the highest level, which is empty.
+      mix(rho, size, 2 * n - 1, 0, [Math.cos((detuning * t) / 2), Math.sin((detuning * t) / 2), 0], columns);
+    }
+    return rho;
+  }
+  seek(t) {
+    this.t = t;
+  }
+  advance(by) {
+    this.t += by;
+  }
+  frame() {
+    const { n, t, plane, params } = this;
+    const rho = this.at(t);
+    const part = (keep) => qm.density.partialTrace(rho, { dims: [2, n], keep });
+    const [atom, light] = [{ ...part(0), n: 2 }, { ...part(1), n }];
+    const map = plane.wigner(light);
+    let [lowest, below] = [0, 0];
+    for (const w of map) {
+      lowest = Math.min(lowest, w);
+      below -= Math.min(w, 0);
+    }
+    return {
+      t, end: this.end, back: this.back, curve: this.curve, first: this.first,
+      // Where some is lost, this run has a line of its own.
+      past: lossy(params) ? [...this.past.slice(0, this.last[0] + 1).map((p, k) => [k * STEP, p]), [t, atom.re[3]]] : null,
+      excited: atom.re[3], arrow: arrowOf(atom), ball: (ball ??= new SpinMap(1)).wigner(atom),
+      map, grid: plane.grid, lowest, below: (below * plane.grid.dx * plane.grid.dy) / Math.PI,
+      numbers: Float64Array.from({ length: n }, (_, k) => Math.max(light.re[k * (n + 1)], 0)), photons: average(light, (k) => k),
+      atomPurity: purity(atom), lightPurity: purity(light), shared: this.known ? qm.density.entropy(atom) : null,
+    };
+  }
+}
+
+const dark = ({ atom }) => (atom === "ground" ? "An atom at rest in a dark box has nothing to give and nothing to take, so nothing ever happens."
+  : "The box is dark, and still an excited atom gives up its quantum and takes it back, again and again. These are vacuum Rabi oscillations.");
+const LIGHTS = {
+  fock: ({ quanta, atom }) => (quanta === 0 ? dark({ atom })
+    : `Exactly ${quanta} ${quanta === 1 ? "photon" : "photons"}, so there is one rate of swinging and it never tires. The light has no phase, so its map is a set of rings.`),
+  coherent(params) {
+    const { photons, detuning } = params;
+    if (photons === 0) return dark(params);
+    if (photons < 3) return "Weak laser light holds only a few numbers of photons at once, and their swings, each at a rate of its own, never settle into a pattern.";
+    if (along(params)) return "Laser light turns an atom about one axis, and this atom starts along it. So it hardly swings, although it is halfway between its two states, and the light goes round slowly in one piece.";
+    return `Laser light holds many numbers of photons at once, and each swings the atom at a rate of its own. The swings get out of step and die, and since photons come in whole numbers they fall back into step later.${detuning === 0
+      ? " Meanwhile the light parts into two that go round opposite ways. Half way to the revival the atom is nearly on its own again, and the light is in two places at once." : ""}`;
+  },
+  thermal: ({ warmth, atom }) => (warmth === 0 ? dark({ atom }) : "Light from something warm has a wide spread of numbers of photons, with none at all the likeliest. The swings are uneven almost at once and never find their step again. Such light has no phase, so it only moves an excited atom up and down the axis of the ball."),
+  squeezed: ({ squeeze, atom }) => (squeeze === 0 ? dark({ atom }) : "Squeezed vacuum only holds even numbers of photons. The more it is squeezed, the wider they are spread and the more uneven the swings, which never quite repeat."),
+  bright: (params) => (params.photons === 0 ? LIGHTS.squeezed(params) : "Laser light with a quieter strength and a noisier phase. A little squeezing narrows the spread of photon numbers, so the swings last longer. A lot of it gives the spread a long tail with bumps in it."),
+  cat: ({ phase, photons, detuning, atom }) => (photons === 0 ? LIGHTS.fock({ quanta: phase === 180 ? 1 : 0, atom })
+    : phase === 90 ? "This cat state has the same photon numbers as laser light, one by one. So an atom that starts excited, or at rest, swings the same in both, however different their maps are."
+      : `Two coherent states at once, whose photon numbers are all ${phase === 0 ? "even" : "odd"}.${revival({ light: "cat", phase, photons, detuning }) ? " The numbers lie two apart, so the swings are back in step after half the time that laser light needs." : ""}`),
+};
+/** Whether the atom starts along the axis that the light turns it about. */
+const along = ({ light, atom, turn, detuning, photons }) => light === "coherent" && photons >= 3 && atom === "both" && turn % 180 === 0 && detuning === 0;
+const atomTells = (params) => (params.atom !== "both" || along(params) ? ""
+  : ["fock", "thermal"].includes(params.light) ? " The atom starts in both its states at once, but the light has no phase to compare that with." : " The atom starts in both its states at once, so the phase between them counts too.");
+const lossTells = ({ leak, decay }) => (leak > 0 || decay > 0 ? ` ${leak > 0 && decay > 0 ? "Photons leak out of the box, and the atom sends some elsewhere" : leak > 0 ? "Photons leak out of the box" : "The atom sends some of its light out sideways"}. That takes the ripples of the light's map first, and in the end the atom is at rest and the box is dark.` : "");
+const rate = { text: (v) => `${v.toFixed(3)} g` };
+
+const it_ = define({
+  name: "jaynes-cummings",
+  title: "An atom and light trading a quantum",
+  tab: "Jaynes–Cummings",
+  line: "Rabi oscillations of an atom in a box of light: they collapse, and come back.",
+  thumb: { from: 0, to: 12, seconds: 8, width: 440 },
+  shape: "tall",
+  params: {
+    light: choice("The light starts as", [["fock", "Fock state"], ["coherent", "Coherent"], ["thermal", "Thermal"], ["squeezed", "Squeezed vacuum"], ["bright", "Squeezed and bright"], ["cat", "Cat state"]], "coherent"),
+    quanta: range("Photons, n", [0, 20, 1], 0, { when: (p) => p.light === "fock" }),
+    photons: range((p) => (p.light === "cat" ? "Photons in each of its two states, |α|²" : p.light === "bright" ? "Photons before the squeezing, |α|²" : "Photons on average, |α|²"), [0, 16, 0.5], 9, { text: (v) => v.toFixed(1), when: (p) => BRIGHT.includes(p.light) }),
+    warmth: range("Photons on average, n̄", [0, 4, 0.1], 2, { text: (v) => v.toFixed(1), when: (p) => p.light === "thermal" }),
+    squeeze: range("Squeezed by", [0, 10, 0.5], 6, { text: (v) => `${v.toFixed(1)} dB`, when: (p) => ["squeezed", "bright"].includes(p.light) }),
+    phase: choice("Phase between them", [[0, "0°, even"], [90, "90°"], [180, "180°, odd"]], 0, { when: (p) => p.light === "cat" }),
+    atom: choice("The atom starts", [["excited", "Excited"], ["ground", "At rest (ground)"], ["both", "In both at once"]], "excited"),
+    turn: range("Phase of the atom against the light", [0, 360, 15], 0, { text: (v) => `${v}°`, when: (p) => p.atom === "both" }),
+    detuning: range("Detuning of the light, Δ", [-10, 10, 0.5], 0, { text: (v) => `${v < 0 ? "−" : ""}${Math.abs(v).toFixed(1)} g` }),
+    leak: range("Light leaks out, κ", [0, 0.5, 0.005], 0, rate),
+    decay: range("The atom loses light sideways, γ", [0, 0.5, 0.005], 0, rate),
+  },
+  presets: {
+    "Vacuum Rabi oscillations": { light: "fock", quanta: 0, atom: "excited", detuning: 0, leak: 0, decay: 0 },
+    "Collapse and revival": { light: "coherent", photons: 9, atom: "excited", detuning: 0, leak: 0, decay: 0 },
+    "An atom that hardly swings": { light: "coherent", photons: 16, atom: "both", turn: 0, detuning: 0, leak: 0, decay: 0 },
+  },
+  clock: { unit: "1/g", rest: 1.5, step: 0.1, pace: () => 1, most: 2 },
+  still: (p) => { // half way to a revival, or a quarter of a swing in
+    const back = revival(p);
+    return back ? back / 2 : Math.PI / 2 / rabiOf(p.detuning)(p.light === "fock" ? p.quanta : 1);
+  },
+  scrub: { step: 0.01, text: (t) => `gt = ${t.toFixed(2)}` },
+  simulate: (params) => new AtomAndLight(params),
+  readings: ({ excited, photons, atomPurity, lightPurity, shared, lowest, below, arrow, back }) => ({
+    excited, photons, atomPurity, lightPurity, entanglement: shared, lowest, below, x: arrow[0], y: arrow[1], z: arrow[2], revival: back,
+  }),
+  pictures: {
+    stage: canvas(draw, {
+      home: () => ({ yaw: Math.PI / 2 - 0.45, pitch: 0.3 }),
+      low: -1.2,
+      high: 1.2,
+      hand: {
+        scroll: "free",
+        down(p, state, view) {
+          const t = timeAt(p, state);
+          if (t === null) return false;
+          view.hold(true);
+          view.seek(t);
+          return p.touch ? "loose" : true;
+        },
+        move: (p, state, view) => void view.seek(timeAt(p, state, true)),
+        up: (_, state, view) => view.hold(false),
+        cancel: (_, state, view) => view.hold(false),
+      },
+      label: "On the left a ball with the Wigner function of the atom, on the right the Wigner function of the light over position and momentum, and below them the chance that the atom is excited, which swings. Press the curve to go to that time. Arrow keys turn the ball.",
+    }),
+    chart: canvas(chart, { label: "How likely each number of photons is now, with that at the start behind it" }),
+  },
+  words: [
+    "A box of mirrors holds one atom and one colour of light. The two can only pass a quantum back and forth, and the more photons there are, the faster they do it.",
+    STORY,
+  ],
+  tell: ({ excited, photons, atomPurity, lightPurity, shared, lowest, below, back }, params) => ({
+    story: LIGHTS[params.light](params) + atomTells(params) + lossTells(params),
+    figure: [percent(excited), "chance that the atom is excited"],
+    key: "How likely each number of photons is, from none up. Outlined: at the start.",
+    rows: [
+      ["One swing takes", params.light === "fock" && (params.quanta > 0 || params.atom !== "ground") ? `${((2 * Math.PI) / rabiOf(params.detuning)(params.quanta - (params.atom === "ground" ? 1 : 0))).toFixed(2)} / g` : null],
+      ["Back in step after about", back ? `${back.toFixed(1)} / g` : null],
+      ["Photons on average", photons.toFixed(2)],
+      ["Entanglement of the two", shared === null ? null : `${Math.max(shared, 0).toFixed(3)} of 1 bit`],
+      ["Purity of the atom alone, Tr ρ²", percent(atomPurity)],
+      ["Purity of the light alone", percent(lightPurity)],
+      ["Lowest point of the light’s map", lowest > -5e-4 ? "nowhere negative" : `−${Math.abs(lowest).toFixed(2)}`],
+      ["Volume below zero", below < 5e-4 ? "none" : below.toFixed(3)],
+    ],
+  }),
+  notes: [
+    ["The model", "H = ħg(a†σ₋ + aσ₊) − ħΔσ₊σ₋, seen in the frame that turns with the light, with Δ the light's frequency less the atom's. It leaves out what turns the opposite way, so g has to be small against both frequencies. An excited atom with n photons then swings with one at rest and n + 1 photons at the rate √(4g²(n+1) + Δ²). Time is counted in 1/g."],
+    ["Each by itself", "Each map belongs to one of the two alone, with the other summed over: ρ of the atom is Tr ρ over the light, and the other way round. Neither map shows what the two share. With nothing lost and a pure start, that is what makes both of them blur by the same amount, and the entropy of either one counts it."],
+    ["Collapse and revival", "Coherent light has numbers of photons spread by about √n̄ round n̄, so the swings die after about √2/g, however bright it is. Neighbouring numbers are a whole turn apart, and all in step again, after about 2π√n̄/g."],
+    ["Loss", "With light leaking out at the rate κ and the atom losing its own at γ, dρ/dt = −(i/ħ)[H, ρ] + Σ (LρL† − ½{L†L, ρ}) with L = √κ a and √γ σ₋, for the pair as a whole. The faint curve is the same start with nothing lost."],
+    ["The pictures", "The ball has the atom at rest at the top and excited at the bottom, and the white arrow is its Bloch vector. The light's map is πħW, with x to the right and p up, so coherent light starts at the right. In both, one hue is above zero and the opposite one below."],
+    ["How it is worked out", "With nothing lost, from the formula for each pair of states, at any time at once. With loss, by the library's Lindblad solver on up to 96 number states. What is left out of the light at the start is less than one part in a million."],
+  ],
+});
+
+// --- the picture -----------------------------------------------------------------------------------------------------------------
+/** Where things go: two circles side by side, or one over the other where that makes them larger, and a strip for the curve. */
+function layout({ w, h, room: buttons = 0 }) {
+  const room = buttons ? buttons + 12 : 0;
+  const tall = Math.min(Math.max(0.25 * h, 70), 160);
+  const strip = { x0: 40, x1: w - 18, y0: h - room - tall + 20, y1: h - room - 24 };
+  const free = h - room - tall;
+  const [beside, over] = [Math.min(0.21 * w, 0.355 * free), Math.min(0.34 * w, 0.17 * free)];
+  const radius = Math.max(beside, over);
+  const middle = (k, of) => (of * (2 * k + 1)) / 4;
+  const down = 0.1 * radius + 6; // room for a title over each
+  return { strip, radius, atom: beside >= over ? [middle(0, w), free / 2 + down] : [w / 2, middle(0, free) + down], light: beside >= over ? [middle(1, w), free / 2 + down] : [w / 2, middle(1, free) + down] };
+}
+/** The time that a point of the strip stands for, or null outside it. */
+function timeAt({ x, y }, state, always = false) {
+  const { strip: { x0, x1, y0, y1 } } = layout(state);
+  if (!always && (x < x0 - 8 || x > x1 + 8 || y < y0 - 8 || y > y1 + 20)) return null;
+  return Math.min(Math.max((x - x0) / (x1 - x0), 0), 1) * state.frame.end;
+}
+
+function draw(c, state) {
+  const { frame, params, t, angle, theme, keep } = state;
+  const { atom, light, radius, strip } = layout(state);
+  const small = radius < 70;
+  c.font = `${small ? 13 : 15}px ${SANS}`;
+  c.textAlign = "center";
+  c.fillStyle = theme.soft;
+  for (const [text, [x, y]] of [["The atom", atom], ["The light", light]]) c.fillText(text, x, y - 1.13 * radius - (small ? 14 : 18));
+
+  const globe = new Globe(angle, atom, radius);
+  paint(globe, c, { map: frame.ball, theme, keep: (keep.ball ??= {}), key: JSON.stringify([params, t]), gain: 0.7 });
+  globe.circles(c, theme);
+  const letters = small ? 14 : 17;
+  globe.letters(c, theme, [["x", [1, 0, 0]], ["y", [0, 1, 0]], ["|g⟩", [0, 0, 1], 1.13], ["|e⟩", [0, 0, -1], 1.13]], letters);
+  if (Math.hypot(...frame.arrow) > 0.01) globe.arrow(c, theme, frame.arrow, { tip: small ? 6 : 9 });
+
+  plane(c, frame, { at: light, radius, theme, keep: (keep.light ??= {}), letters });
+  curve(c, frame, { strip, theme });
+}
+
+/** The light's map in a circle, which holds all of the state. */
+function plane(c, { map, grid }, { at: [x, y], radius, theme, keep, letters }) {
+  const { nx } = grid;
+  keep.fine = finer(map, 1, 0, grid, { i0: 0, i1: nx, j0: 0, j1: nx }, keep.fine);
+  const size = 2 * nx - 1;
+  const dark = theme.name === "dark";
+  const gain = dark ? 3.5 : 5;
+  const [plus, minus] = [0, 3 * (HUES / 2)].map((h) => [0, 1, 2].map((k) => hues[h + k] * (dark ? 1 : 0.85)));
+  pixels(c, {
+    width: size, height: size, at: [x - radius, y - radius, 2 * radius, 2 * radius], keep: (keep.sheet ??= {}),
+    fill: (out) => {
+      for (let i = 0; i < size; i++) {
+        for (let j = 0; j < size; j++) {
+          const p = 4 * ((size - 1 - j) * size + i); // x to the right and p up
+          const [a, b] = [(2 * i) / (size - 1) - 1, (2 * j) / (size - 1) - 1];
+          const v = a * a + b * b < 1 ? keep.fine[i * size + j] : 0;
+          const glow = 1 - Math.exp(-gain * Math.abs(v));
+          const hue = v > 0 ? plus : minus;
+          for (let k = 0; k < 3; k++) out[p + k] = level((dark ? 0 : 1 - glow) + hue[k] * glow);
+          out[p + 3] = 255;
+        }
+      }
+    },
+  });
+  polyline(c, [[x - radius, y], [x + radius, y]], theme.veil(0.14), 1);
+  polyline(c, [[x, y - radius], [x, y + radius]], theme.veil(0.14), 1);
+  disc(c, x, y, radius, null, theme.veil(0.32), 1);
+  c.font = `italic ${letters}px ${SERIF}`;
+  c.textAlign = "center";
+  c.textBaseline = "middle";
+  c.fillStyle = theme.ink;
+  c.fillText("x", x + 1.1 * radius, y);
+  c.fillText("p", x, y - 1.1 * radius);
+  c.textBaseline = "alphabetic";
+}
+
+/** The chance that the atom is excited: the whole way with nothing lost, and this run up to now. */
+function curve(c, { curve: whole, past, t, end, back, excited }, { strip: { x0, x1, y0, y1 }, theme }) {
+  const at = (s) => x0 + (s / end) * (x1 - x0);
+  const up = (p) => y1 - p * (y1 - y0);
+  for (const p of [0, 1]) polyline(c, [[x0, up(p)], [x1, up(p)]], theme.line, 1);
+  c.font = `12px ${SANS}`;
+  c.fillStyle = theme.soft;
+  c.textAlign = "right";
+  c.textBaseline = "middle";
+  c.fillText("1", x0 - 7, up(1));
+  c.fillText("0", x0 - 7, up(0));
+  c.textBaseline = "top";
+  c.textAlign = "center";
+  const gap = [1, 2, 5, 10, 20].find((s) => at(s) - at(0) > 44) ?? 50;
+  for (let s = 0; s <= end + 1e-9; s += gap) if (at(s) < x1 - 26) c.fillText(String(s), at(s), y1 + 6);
+  c.textAlign = "right";
+  c.fillText("gt", x1, y1 + 6);
+  c.textBaseline = "alphabetic";
+  c.textAlign = "left";
+  const name = "chance that the atom is excited";
+  c.fillText(name, x0, y0 - 6);
+  c.textAlign = "center";
+  for (const s of back ? [back, 2 * back] : []) {
+    if (s > end) continue;
+    polyline(c, [[at(s), y0], [at(s), y1]], theme.veil(0.35), 1, [3, 4]);
+    if (at(s) - 24 > x0 + c.measureText(name).width + 8) c.fillText("revival", at(s), y0 - 6);
+  }
+  const line = Array.from(whole, (p, i) => [at((i * end) / SAMPLES), up(p)]);
+  polyline(c, line, theme.rule, 1.25);
+  const here = [at(t), up(excited)];
+  polyline(c, past ? past.map(([s, p]) => [at(s), up(p)]) : [...line.filter(([x]) => x < here[0]), here], theme.strong, 2);
+  disc(c, ...here, 4.5, theme.strong);
+}
+
+function chart(c, { frame: { numbers, first }, theme, w, h }) {
+  let last = numbers.length;
+  while (last > 6 && Math.max(numbers[last - 1], first[last - 1]) < 1e-3) last--;
+  const cell = w / last;
+  const top = Math.max(0.2, ...numbers, ...first) * 1.05;
+  const inset = Math.min(0.12 * cell, 3);
+  const y = (v) => h - 1 - (v / top) * (h - 4);
+  for (let k = 0; k < last; k++) {
+    c.fillStyle = theme.bar;
+    c.fillRect(k * cell + inset, y(numbers[k]), cell - 2 * inset, h - 1 - y(numbers[k]));
+    if (first[k] > 1e-3) polyline(c, [[k * cell + inset, h - 1], [k * cell + inset, y(first[k])], [(k + 1) * cell - inset, y(first[k])], [(k + 1) * cell - inset, h - 1]], theme.soft, 1);
+  }
+  polyline(c, [[0, h - 1], [w, h - 1]], theme.rule, 1);
+}
+return { default: it_, lightOf, revival, AtomAndLight };
+})();
+
 // demos/noughts-rules.js
 const m_demos_noughts_rules_js = (() => {
 // The rules of quantum noughts and crosses, the quantum state behind a position, and a search that plays it without a mistake.
@@ -20234,438 +21174,6 @@ const it_ = define({
   ],
 });
 return { default: it_, TIME, BLOCKS, place, closes, Periodic, depth, energyAt, lay, shelves, under, aim, written, lineAt, lightName, strength, message };
-})();
-
-// demos/squeezing.js
-const m_demos_squeezing_js = (() => {
-// Many atoms as one large spin, twisted until its noise is squeezed, and then too far. The ball shows the spin's Wigner function, or its
-// Husimi function; both come from the exact state of the whole ensemble.
-
-const qm = m_js_qmkit_js;
-const { STORY, choice, define, range } = m_demos_kit_define_js;
-const { SANS, disc, polyline, signed } = m_demos_kit_draw_js;
-const { Globe } = m_demos_kit_globe_js;
-const { canvas } = m_demos_kit_pictures_js;
-const { SpinMap, paint } = m_demos_phase_space_js;
-
-const decibels = (v) => 10 * Math.log10(v);
-
-/** The twist after which an angle can be read best. */
-function bestTwist(n) {
-  let [a, b] = [0, 4 * n ** (-2 / 3)];
-  const f = (v) => qm.spin.twist({ n, angle: v }).wineland;
-  const golden = (Math.sqrt(5) - 1) / 2;
-  for (let i = 0; i < 60; i++) {
-    const [p, q] = [b - golden * (b - a), a + golden * (b - a)];
-    if (f(p) < f(q)) b = q;
-    else a = p;
-  }
-  return (a + b) / 2;
-}
-
-/** How likely each result is when the spin is measured along (0, cos a, sin a), an axis across the way it points. */
-function results({ re, im }, n, a) {
-  const d = qm.spin.rotation({ j: n / 2, angle: Math.PI / 2 - a });
-  const out = new Float64Array(n + 1);
-  for (let k = 0; k <= n; k++) {
-    let [x, y] = [0, 0];
-    for (let m = 0; m <= n; m++) {
-      // e^{iφm} with φ = π/2, apart from a phase that all share: down the list, each step is a factor −i.
-      const [c, s] = [[1, 0], [0, -1], [-1, 0], [0, 1]][m % 4];
-      const v = d[m * (n + 1) + k];
-      x += v * (re[m] * c - im[m] * s);
-      y += v * (im[m] * c + re[m] * s);
-    }
-    out[k] = x * x + y * y;
-  }
-  return out;
-}
-
-class Twisting {
-  t = 0; // χt, for H = ħχJ_z²
-  constructor(params) {
-    this.params = params;
-    this.map = new SpinMap(params.atoms);
-    this.best = bestTwist(params.atoms);
-    this.end = params.reach === "cat" ? Math.PI / 2 : 3 * this.best;
-    const { best, end } = this;
-    this.curve = Array.from({ length: 161 }, (_, i) => [(i / 160) * 3 * best, decibels(qm.spin.twist({ n: params.atoms, angle: (i / 160) * 3 * best }).wineland)]);
-    this.speed = params.reach === "cat" ? end / 26 : end / 13;
-  }
-  set(params, changed) {
-    if (changed.some((k) => k !== "show" && k !== "along")) return false;
-    this.params = params;
-    return true;
-  }
-  seek(t) {
-    this.t = t;
-  }
-  advance(by) {
-    this.t += by;
-  }
-  frame() {
-    const { t, params: { atoms: n, show, along }, best, curve, end } = this;
-    const state = qm.spin.twisted({ n, angle: t });
-    const now = qm.spin.twist({ n, angle: t });
-    const axis = now.tilt + (along === "quiet" ? Math.PI / 2 : 0);
-    const chances = results(state, n, axis);
-    const still = results(qm.spin.twisted({ n, angle: 0 }), n, axis);
-    return {
-      map: this.map[show](state), n, t, best, end, axis, ...now, wineland: now.wineland < 1e6 ? now.wineland : null, top: decibels(qm.spin.twist({ n, angle: best }).wineland),
-      chances: Array.from(chances), still: Array.from(still), curve,
-    };
-  }
-}
-
-const it_ = define({
-  name: "squeezing",
-  title: "Spin squeezing",
-  thumb: { from: 0, to: (p, end) => end, seconds: 7, params: { reach: "cat", atoms: 24 }, hold: 1 },
-  line: "Twist the noise of many atoms until they beat the standard quantum limit.",
-  params: {
-    reach: choice("Twist", [["squeeze", "To the best and past it"], ["cat", "All the way to a cat"]], "squeeze"),
-    atoms: range("Atoms", [6, 60, 2], 40),
-    show: choice("On the ball", [["wigner", "Wigner function"], ["husimi", "Husimi function"]], "wigner"),
-    along: choice("Measure along", [["quiet", "The quiet direction"], ["loud", "The loud one"]], "quiet"),
-  },
-  clock: { unit: "of twist", rest: 1.5, pace: (_, sim) => sim.speed },
-  scrub: { label: "Twist", step: 0.0005, text: (t) => `χt = ${t.toFixed(3)}` },
-  still: (p) => (p.reach === "cat" ? Math.PI / 2 : bestTwist(p.atoms)),
-  simulate: (p) => new Twisting(p),
-  readings: ({ wineland, least, most, mean, best, axis }) => ({ wineland, least, most, mean, best, axis }),
-
-  pictures: {
-    stage: canvas(draw, {
-      home: () => ({ yaw: Math.PI / 2 - 0.45, pitch: 0.3 }),
-      low: -1.2,
-      high: 1.2,
-      label: "A ball with the state of many atoms on it: a round spot that is sheared into a thin tilted ellipse, and later into fringes. Beside it, how likely each result of a measurement is. Arrow keys turn the view.",
-    }),
-    chart: canvas(chart, { label: "Noise of an angle read from the atoms, in decibels against the standard quantum limit, as the twist grows" }),
-  },
-
-  words: ["Each atom is a qubit, and together they are one long arrow. Its tip is never sharp: atoms that know nothing of each other leave a round spot of noise, and that is the standard quantum limit.", STORY],
-  tell: ({ n, t, best, wineland, least, most, mean, axis, top }) => {
-    const db = wineland === null ? null : decibels(wineland);
-    return {
-      story: t < 0.03 * best
-        ? "To begin with every atom points the same way, and no direction across the arrow is quieter than any other."
-        : t < 1.25 * best
-          ? "The twist turns the top of the spot one way and the bottom the other, because each atom's turn depends on where all the others point. The spot is sheared into a thin ellipse, quieter than independent atoms can be along one direction."
-          : t < Math.max(0.32, 2 * best)
-            ? "Now the ellipse is so long that it bends round the ball. It is thinner in the middle, but no straight cut through it is, so the gain is lost again. This is twisting too far."
-            : t < 1.5
-              ? "Wrapped all the way round, the state meets itself and interferes. The two colours are the Wigner function above and below zero, which no cloud of ordinary arrows can give. At simple fractions of a turn it gathers into several spots."
-              : "Every atom points one way and every atom points the opposite way, both at once: a cat state. The stripes between the two spots are what tells it from a mere either-or.",
-      figure: [db === null ? "–" : `${Math.abs(db).toFixed(1)} dB`, db === null ? "the arrow has no length left to read" : db < -0.05 ? "below the standard quantum limit in noise" : db < 0.05 ? "at the standard quantum limit" : "above the standard quantum limit in noise"],
-      key: "Line: closed form, against the twist. Dashed: independent atoms, the standard quantum limit. Lower is better.",
-      rows: [
-        ["Best that twisting reaches", `${signed(top, 1)} dB at χt = ${best.toFixed(3)}`],
-        ["Variance along the quiet direction", `${(100 * least).toFixed(least < 0.1 ? 1 : 0)}% of independent atoms'`],
-        ["Along the loud one", `${most.toFixed(1)} times theirs`],
-        ["Length of the arrow", `${(100 * mean).toFixed(1)}%`],
-        ["As good as this many independent atoms", wineland === null ? "none" : `${(n / wineland).toFixed(0)}`],
-        ["Direction measured", `${Math.round((((axis * 180) / Math.PI) % 180 + 180) % 180)}° from the equator`],
-      ],
-    };
-  },
-  notes: [
-    ["The model", "Atoms of spin one half that only act together, under H = ħχJ_z², which is one-axis twisting. Interactions between atoms do this in a condensate, and light in a cavity does it for cold atoms. Kitagawa and Ueda worked it out in 1993 (Physical Review A 47, 5138). Nothing is lost here, and the state is exact at every moment."],
-    ["The number", "What counts is the noise along the quiet direction against the length of the arrow, both squared, and against independent atoms: ξ² = n·(ΔJ)²/⟨J⟩², after Wineland and others. An angle, and so the phase of a clock or an atom interferometer, is read with an error √(ξ²/n). For many atoms the best that this twist can do falls as n to the power −2/3."],
-    ["The ball", "The Wigner function of a spin: averaged over the rings round any axis, it gives the chances along that axis. Its colour is that of its sign, one hue above zero and the opposite one below. The Husimi function is the chance to find every atom pointing the same given way. It is never negative, and so it hides the interference."],
-    ["The bars", "How likely each result is when the atoms are measured along the dashed line on the ball. The outline is what independent atoms would give."],
-  ],
-});
-
-function draw(c, state) {
-  const { frame, params, angle, theme, w, h, keep, room } = state;
-  const { map, chances, still, axis, n, t } = frame;
-  const stacked = w < 1.05 * h;
-  const gutter = w < 620 ? 14 : Math.min(48, 0.04 * w);
-  const bottom = h - 14 - room;
-  const split = stacked ? 0.66 * bottom : bottom;
-  const radius = Math.min(stacked ? w * 0.36 : w * 0.24, (split - 30) * 0.42);
-  const ball = new Globe(angle, [stacked ? w / 2 : gutter + 24 + Math.max(radius * 1.15, w * 0.25), 10 + (split - 10) / 2], radius);
-  paint(ball, c, { map, theme, keep, gain: params.show === "husimi" ? 3.2 : 1.1, key: `${params.show} ${n} ${t}` });
-  ball.circles(c, theme);
-  ball.letters(c, theme, [["x", [1, 0, 0]], ["y", [0, 1, 0]], ["z", [0, 0, 1], 1.12]]);
-  const across = [0, Math.cos(axis), Math.sin(axis)];
-  polyline(c, [ball.put(across.map((v) => -1.02 * v)), ball.put(across.map((v) => 1.02 * v))], theme.strong, 1.5, [6, 6]);
-
-  // What a measurement along the dashed line finds.
-  const left = stacked ? gutter + 6 : ball.x + radius * 1.15 + (w < 620 ? 26 : 70);
-  const right = w - gutter;
-  const roof = stacked ? split + 24 : Math.max(44, bottom / 2 - 130);
-  const base = stacked ? bottom - 20 : Math.min(bottom - 24, bottom / 2 + 130);
-  c.font = `13px ${SANS}`;
-  c.textAlign = "left";
-  c.textBaseline = "alphabetic";
-  c.fillStyle = theme.soft;
-  c.fillText(right - left > 310 ? "Atoms up less atoms down, along the dashed line" : right - left > 210 ? "Up less down, along the line" : "Atoms up less down", left, roof - 12);
-  // Near its middle only every other result can come up once the state is a cat, so the scale follows the tallest bar.
-  const top = Math.max(...chances, ...still) * 1.06;
-  const cell = (right - left) / (n + 1);
-  const x = (k) => left + (n - k) * cell;
-  const y = (v) => base - (v / top) * (base - roof);
-  c.fillStyle = theme.bar;
-  chances.forEach((v, k) => c.fillRect(x(k) + Math.min(0.12 * cell, 1.5), y(v), cell - Math.min(0.24 * cell, 3), base - y(v)));
-  polyline(c, still.flatMap((_, i) => [[x(n - i), y(still[n - i])], [x(n - i) + cell, y(still[n - i])]]), theme.strong, 1.5);
-  polyline(c, [[left, base], [right, base]], theme.rule, 1);
-  c.fillStyle = theme.soft;
-  c.textBaseline = "middle";
-  c.fillText(signed(-n, 0), left, base + 13);
-  c.textAlign = "center";
-  c.fillText("0", (left + right) / 2, base + 13);
-  c.textAlign = "right";
-  c.fillText(String(n), right, base + 13);
-}
-
-function chart(c, { frame: { curve, wineland, t, best }, w, h, theme }) {
-  const far = 3 * best;
-  const low = Math.min(...curve.map((p) => p[1])) - 1.2;
-  const x = (v) => 5 + (v / far) * (w - 10);
-  const y = (db) => 6 + ((4 - Math.min(db, 4)) / (4 - low)) * (h - 12);
-  polyline(c, [[0, y(0)], [w, y(0)]], theme.soft, 1.5, [5, 5]);
-  polyline(c, curve.filter((p) => p[1] <= 4).map(([a, b]) => [x(a), y(b)]), theme.strong, 2);
-  if (t <= far && wineland !== null && decibels(wineland) <= 4) disc(c, x(t), y(decibels(wineland)), 5, theme.strong);
-}
-return { default: it_, decibels, bestTwist, results, Twisting };
-})();
-
-// demos/qubit-decoherence.js
-const m_demos_qubit_decoherence_js = (() => {
-// Qubits that lose their phase, their energy or their direction, as a Wigner function over the ball: what the cat state demo shows in the
-// plane, for a spin. The qubits all feel the same, so together they are one spin j = n/2, and one qubit is the ordinary Bloch ball.
-
-const qm = m_js_qmkit_js;
-const { Decay, pure, purity, qubitJumps } = m_demos_decay_js;
-const { STORY, choice, define, range } = m_demos_kit_define_js;
-const { percent, polyline } = m_demos_kit_draw_js;
-const { Globe } = m_demos_kit_globe_js;
-const { canvas } = m_demos_kit_pictures_js;
-const { SpinMap, meanOver, paint, spinState, superpose } = m_demos_phase_space_js;
-const { bestTwist } = m_demos_squeezing_js;
-
-const TURNS = 8;
-const ACTIVE = { phase: ["dephase"], relax: ["relax", "warmth"], turns: ["shake"], mix: ["dephase", "relax", "warmth", "shake"] };
-const acts = (name) => (p) => ACTIVE[p.decay].includes(name);
-const turns = (v) => (v === Infinity ? "never" : `${v < 10 ? v.toFixed(2) : Math.round(v)} turns`);
-
-/** The state at the start as amplitudes, from every qubit in 0 down to every qubit in 1. */
-function startOf({ state, qubits: n, axis, polar, ones }) {
-  const point = (theta, phi = 0) => spinState.coherent(n, theta, phi);
-  if (state === "cat") return axis === "poles" ? superpose([[1, 0, point(0)], [1, 0, point(Math.PI)]]) : superpose([[1, 0, point(Math.PI / 2)], [1, 0, point(Math.PI / 2, Math.PI)]]);
-  if (state === "dicke") return spinState.dicke(n, Math.min(ones, n));
-  if (state === "squeezed" && n > 2) {
-    // Twisted until it is best, and then turned about x until the quiet direction lies along the equator, where a phase is read.
-    const angle = bestTwist(n);
-    return spinState.aboutX(qm.spin.twisted({ n, angle }), Math.PI / 2 - qm.spin.twist({ n, angle }).tilt);
-  }
-  return point(state === "squeezed" ? Math.PI / 2 : (polar * Math.PI) / 180);
-}
-
-const maps = new Map(); // by the number of qubits: they are costly to make, and the same for every run
-const mapFor = (n) => {
-  if (!maps.has(n)) {
-    if (maps.size > 7) maps.clear();
-    maps.set(n, new SpinMap(n));
-  }
-  return maps.get(n);
-};
-
-/** Qubits that fade, with a clock that counts turns about the axis. */
-class QubitsFading {
-  t = 0;
-  constructor(params) {
-    this.set(params);
-  }
-  set(params) {
-    this.params = params;
-    const { qubits: n, state, axis, decay, watch } = params;
-    this.riding = watch === "riding";
-    const on = (name) => (ACTIVE[decay].includes(name) ? params[name] : 0);
-    const rates = (this.rates = { phase: on("dephase"), relax: on("relax"), warmth: on("warmth"), turns: on("shake") });
-    this.start = pure(startOf(params));
-    this.decay = new Decay(n + 1, qubitJumps(n, rates));
-    // The two places of a cat, to ask how much of the superposition of just those two is left.
-    this.ends = state !== "cat" ? null : axis === "poles" ? [spinState.dicke(n, 0), spinState.dicke(n, n)] : [0, Math.PI].map((phi) => spinState.coherent(n, Math.PI / 2, phi));
-    this.along = qm.spin.rotation({ j: n / 2, angle: Math.PI / 2 }); // its columns are the results along x
-    const both = rates.relax * (1 + 2 * rates.warmth);
-    this.times = n > 1 ? null : { t1: 1 / (both + rates.turns), t2: 1 / (rates.phase / 2 + both / 2 + rates.turns) };
-    this.map = null;
-    return true;
-  }
-  seek(t) {
-    this.t = t;
-  }
-  advance(by) {
-    this.t += by;
-  }
-  frame() {
-    const { qubits: n } = this.params;
-    const rho = this.decay.after(this.start, this.t);
-    const turn = this.riding ? 0 : -2 * Math.PI * (this.t % 1); // the way it goes round when 0 is the lower level
-    const map = mapFor(n).wigner(rho);
-    return {
-      n, turn, map, purity: purity(rho), arrow: arrowOf(rho, turn), chances: this.#along(rho, turn), times: this.times,
-      coherence: this.ends && 2 * element(rho, ...this.ends), lowest: Math.min(0, ...map), below: (n + 1) * meanOver(map, (v) => Math.max(-v, 0)),
-    };
-  }
-  /** The chance to find k qubits in the state 1 when each is measured along x: 0 is then the one that points along +x. */
-  #along({ n: size, re, im }, turn) {
-    const { along } = this;
-    const [c, s] = [Array.from({ length: size }, (_, k) => Math.cos(k * turn)), Array.from({ length: size }, (_, k) => Math.sin(k * turn))];
-    return Array.from({ length: size }, (_, k) => {
-      let sum = 0;
-      for (let a = 0; a < size; a++) {
-        sum += re[a * size + a] * along[a * size + k] ** 2;
-        for (let b = 0; b < a; b++) sum += 2 * (re[a * size + b] * c[a - b] - im[a * size + b] * s[a - b]) * along[a * size + k] * along[b * size + k];
-      }
-      return Math.max(sum, 0);
-    });
-  }
-}
-/** |⟨a|ρ|b⟩| for amplitudes a and b. */
-function element({ n, re, im }, a, b) {
-  let [x, y] = [0, 0];
-  for (let i = 0; i < n; i++) {
-    let [u, v] = [0, 0];
-    for (let j = 0; j < n; j++) {
-      u += re[i * n + j] * b.re[j] - im[i * n + j] * b.im[j];
-      v += re[i * n + j] * b.im[j] + im[i * n + j] * b.re[j];
-    }
-    x += a.re[i] * u + a.im[i] * v;
-    y += a.re[i] * v - a.im[i] * u;
-  }
-  return Math.hypot(x, y);
-}
-/** ⟨J⟩/j: which way the qubits point on average, 1 long if they all point the same way for certain. */
-function arrowOf({ n: size, re, im }, turn = 0) {
-  const n = size - 1;
-  let [x, y, z] = [0, 0, 0];
-  for (let k = 0; k <= n; k++) {
-    z += (1 - (2 * k) / n) * re[k * (size + 1)];
-    if (k === n) continue;
-    const rise = (2 * Math.sqrt((k + 1) * (n - k))) / n;
-    x += rise * re[(k + 1) * size + k];
-    y += rise * im[(k + 1) * size + k];
-  }
-  const [c, s] = [Math.cos(turn), Math.sin(turn)];
-  return [x * c - y * s, x * s + y * c, z];
-}
-
-const STATES = {
-  cat: ({ qubits: n, axis }) => (n === 1
-    ? axis === "poles" ? "One qubit, in 0 and 1 at once. That is a point on the equator, and the phase between the two is where on the equator it is." : "One qubit pointing both ways along x at once, which is one way up: the state 0."
-    : `${n} qubits, ${axis === "poles" ? "all 0 and all 1" : "all one way and all the opposite way along x"}, both at once. The stripes between the two spots tell it from a mere either-or.`),
-  coherent: ({ qubits: n }) => (n === 1 ? "One qubit pointing one way. The map is above zero on that side and below on the other." : `${n} qubits all pointing the same way make one round spot, as sharp as independent qubits allow.`),
-  dicke: ({ qubits: n, ones }) => `Exactly ${Math.min(ones, n)} of ${n} ${n === 1 ? "qubit is" : "qubits are"} 1, and nothing says which. It has no phase, so the map is the same all the way round, as for a Fock state.`,
-  squeezed: ({ qubits: n }) => (n > 2 ? `${n} qubits twisted until their noise along the equator is as small as twisting makes it, which is where a clock reads its phase.` : "It takes at least three qubits to squeeze, so these all point one way."),
-};
-const FADES = {
-  phase: ({ state, qubits: n }) => (state === "dicke"
-    ? "Noise in the phase cannot touch it."
-    : `Phase noise turns ${n === 1 ? "the qubit" : "all of them together"} about the axis by a random angle, so the map smears along its circles of latitude and nothing moves up or down.${state === "cat" && n > 1 ? " The more qubits, the finer the stripes and the sooner they are gone." : ""}`),
-  relax: ({ warmth, qubits: n }) => `Each 1 falls to 0 as energy leaks out${n > 1 ? ", and since nobody can tell whose energy it was, they fall together" : ""}. ${warmth > 0 ? "Warm surroundings put some back in 1, so it ends as a mixture." : "It ends at the top with every qubit in 0, and that state is pure again."}`,
-  turns: () => "Small random turns about every axis blur the map alike in all directions, finest detail first, until every direction is as likely as any other.",
-  mix: () => "Each disturbance has its own rate, and they act together.",
-};
-
-const it_ = define({
-  name: "qubit-decoherence",
-  title: "Qubits decohering",
-  tab: "Qubit decoherence",
-  line: "The cat state on the Bloch ball: dephasing, relaxation and random turns.",
-  thumb: { from: 0, to: 4, seconds: 7, width: 440 },
-  params: {
-    qubits: range("Qubits", [1, 40, 1], 8),
-    state: choice("Start as", [["cat", "Cat state (GHZ)"], ["coherent", "All one way"], ["dicke", "Dicke state"], ["squeezed", "Spin-squeezed"]], "cat"),
-    axis: choice("The cat lies", [["poles", "Pole to pole"], ["equator", "Across the equator"]], "poles", { when: (p) => p.state === "cat" }),
-    polar: range("Angle from the state 0", [0, 180, 5], 90, { text: (v) => `${v}°`, when: (p) => p.state === "coherent" }),
-    ones: range("Qubits in the state 1", [0, 40, 1], 4, { text: (v, p) => (p ? `${Math.min(v, p.qubits)} of ${p.qubits}` : String(v)), when: (p) => p.state === "dicke" }),
-    decay: choice("What disturbs them", [["phase", "Dephasing"], ["relax", "Relaxation"], ["turns", "Depolarising"], ["mix", "Several at once"]], "phase"),
-    dephase: range("Rate of dephasing, γ", [0, 1, 0.005], 0.02, { text: (v) => `${v.toFixed(3)} a turn`, when: acts("dephase") }),
-    relax: range("Rate of relaxation, Γ", [0, 1, 0.005], 0.05, { text: (v) => `${v.toFixed(3)} a turn`, when: acts("relax") }),
-    warmth: range("Quanta in the surroundings, n̄", [0, 2, 0.1], 0, { text: (v) => v.toFixed(1), when: acts("warmth") }),
-    shake: range("Rate of random turns, Γᵣ", [0, 1, 0.005], 0.05, { text: (v) => `${v.toFixed(3)} a turn`, when: acts("shake") }),
-    watch: choice("Watch", [["still", "Standing still"], ["riding", "Turning along"]], "still"),
-  },
-  presets: {
-    "One qubit dephasing": { qubits: 1, state: "cat", axis: "poles", decay: "phase", dephase: 0.5 },
-    "One qubit, T₁ and T₂": { qubits: 1, state: "coherent", polar: 120, decay: "mix", dephase: 0.4, relax: 0.2, warmth: 0, shake: 0 },
-  },
-  clock: { unit: "turns", end: TURNS, rest: 1.5, step: 0.125, pace: () => 1 / 6.5 },
-  still: 0.12,
-  scrub: { step: 0.005, text: (t) => `${t.toFixed(2)} turns` },
-  simulate: (params) => new QubitsFading(params),
-  readings: ({ purity: pureness, coherence, lowest, below, arrow, times }) => ({
-    purity: pureness, coherence, lowest, below, x: arrow[0], y: arrow[1], z: arrow[2],
-    t1: Number.isFinite(times?.t1) ? times.t1 : null, t2: Number.isFinite(times?.t2) ? times.t2 : null,
-  }),
-  pictures: {
-    stage: canvas(draw, {
-      home: () => ({ yaw: Math.PI / 2 - 0.45, pitch: 0.3 }),
-      low: -1.2,
-      high: 1.2,
-      label: "A ball with the Wigner function of the qubits' state on it. A cat state has a spot at each pole and stripes round the equator between them, which fade. Arrow keys turn the view.",
-    }),
-    chart: canvas(chart, { label: "How likely each number of qubits is to be found in the state 1 when every one is measured along x" }),
-  },
-  words: [
-    "This is the cat state's picture for qubits instead of an oscillator. The Wigner function of a spin lives on the ball that its directions make, and like the one in the plane it can dip below zero.",
-    STORY,
-  ],
-  tell: (frame, params) => {
-    const { n, purity: pureness, coherence, lowest, below, arrow, times } = frame;
-    const { decay, dephase } = params;
-    const own = coherence !== null && coherence !== undefined && n > 1;
-    const half = decay !== "phase" || !own || params.axis !== "poles" ? null : dephase > 0 ? (2 * Math.LN2) / (n * n * dephase) : Infinity;
-    return {
-      story: `${STATES[params.state](params)} ${FADES[decay](params)}`,
-      figure: own ? [percent(coherence), "of the superposition left"] : [percent(pureness), "pure, as Tr ρ²"],
-      key: `How many qubits would be found ${n === 1 ? "in 1, none or one," : `in 1, from 0 to ${n},`} if each were measured along x. 0 is then the state that points along +x.`,
-      rows: [
-        ["Relaxation time, T₁", times && turns(times.t1)],
-        ["Coherence time, T₂", times && turns(times.t2)],
-        ["Half the superposition is gone in", half === null ? null : turns(half)],
-        ["Purity, Tr ρ²", own ? percent(pureness) : null],
-        ["Length of the average arrow", percent(Math.hypot(...arrow))],
-        ["Lowest point", lowest > -5e-4 ? "nowhere negative" : `−${Math.abs(lowest).toFixed(2)}`],
-        ["Volume below zero", below < 5e-4 ? "none" : below.toFixed(3)],
-      ],
-    };
-  },
-  notes: [
-    ["The model", "Qubits with H = −ħωJ_z, so that the state 0, at the top, is the ground state, and the Lindblad equation dρ/dt = iω[J_z, ρ] + Σ (LρL† − ½{L†L, ρ}). A turn is one period of ω. Dephasing has L = √γ J_z, so ρ between kets with k and k′ ones falls as e^{−γ(k−k′)²t/2}. Relaxation takes 1 to 0 with √(Γ(n̄+1)) J₊, and warm surroundings add √(Γn̄) J₋. Depolarising has √Γᵣ times each of J_x, J_y and J_z, and makes the part of W with angular momentum l fall as e^{−l(l+1)Γᵣt/2}."],
-    ["One qubit", "Then these are the usual times: 1/T₁ = Γ(2n̄+1) + Γᵣ and 1/T₂ = γ/2 + Γ(2n̄+1)/2 + Γᵣ, so T₂ is at most 2T₁. For one qubit the average arrow is its Bloch vector."],
-    ["Many qubits", "They all feel the same disturbance, as atoms in one trap feel one noisy magnetic field, and so they stay one spin n/2, which is what one ball can show. A cat from pole to pole then loses its stripes n² times as fast as one qubit loses its phase. If each qubit had noise of its own it would be n times, but the state would leave this one spin, so that is not here."],
-    ["The ball", "The Wigner function of a spin, as Stratonovich and Agarwal defined it, scaled so that its mean over the ball is 1/(n+1). One hue is above zero and the opposite one below. The white arrow is the average direction."],
-    ["How it is worked out", "Each of these disturbances keeps the diagonals of ρ apart, so each is a small problem of its own, solved for any time at once and not in steps, as in the cat state demo."],
-  ],
-});
-
-function draw(c, state) {
-  const { frame: { n, map, turn, arrow }, params, t, angle, theme, w, h, keep, room } = state;
-  const bottom = h - room;
-  const ball = new Globe(angle, [w / 2, bottom / 2], Math.min(w * 0.36, bottom * 0.4));
-  const key = JSON.stringify([params, t]);
-  paint(ball, c, { map, theme, keep, key, turn, gain: n > 1 ? 1.1 : 0.7 });
-  ball.circles(c, theme);
-  ball.letters(c, theme, [["x", [1, 0, 0]], ["y", [0, 1, 0]], [n > 1 ? "all 0" : "|0⟩", [0, 0, 1], 1.13], [n > 1 ? "all 1" : "|1⟩", [0, 0, -1], 1.13]]);
-  if (Math.hypot(...arrow) > 0.01) ball.arrow(c, theme, arrow);
-}
-
-function chart(c, { frame: { n, chances }, theme, w, h }) {
-  const cell = w / (n + 1);
-  const top = Math.max(0.3, ...chances) * 1.05;
-  c.fillStyle = theme.bar;
-  chances.forEach((v, k) => {
-    const tall = (v / top) * (h - 4);
-    c.fillRect(k * cell + Math.min(0.1 * cell, 3), h - 1 - tall, cell - Math.min(0.2 * cell, 6), tall);
-  });
-  polyline(c, [[0, h - 1], [w, h - 1]], theme.rule, 1);
-}
-return { default: it_, startOf, QubitsFading, arrowOf };
 })();
 
 // demos/reference-frames.js
@@ -24175,6 +24683,7 @@ const hongOuMandel = m_demos_hong_ou_mandel_js.default;
 const hydrogen = m_demos_hydrogen_js.default;
 const interferometer = m_demos_interferometer_js.default;
 const ionGate = m_demos_ion_gate_js.default;
+const jaynesCummings = m_demos_jaynes_cummings_js.default;
 const noughts = m_demos_noughts_js.default;
 const numberStates = m_demos_number_states_js.default;
 const pathIntegral = m_demos_path_integral_js.default;
@@ -24195,7 +24704,7 @@ const zeno = m_demos_zeno_js.default;
 
 const demos = [
   tunnelling, doubleSlit, pathIntegral, aharonovBohm, carpet, blochOscillations, cat, qubitDecoherence, hydrogen,
-  bloch, zeno, bell, eraser, ghost, hongOuMandel, referenceFrames,
+  bloch, jaynesCummings, zeno, bell, eraser, ghost, hongOuMandel, referenceFrames,
   grover, shor, ionGate,
   hanburyBrownTwiss, condensate, sternGerlach, squeezing, teleportation,
   sandbox, eigenstates, bowling, golf, galton, sculptor, catchElectron, interferometer, noughts, starlight, periodic,

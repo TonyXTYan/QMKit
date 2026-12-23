@@ -26,7 +26,7 @@ export function lay({ x0, x1, y0, y1 }, { w, h, room = 0, head = 0 }, margin = 1
 }
 
 /** One value halfway between each pair along both axes, by Catmull-Rom, so that a wave of five points a turn stays round. */
-function finer(a, stride, offset, { ny }, { i0, i1, j0, j1 }, keep) {
+export function finer(a, stride, offset, { ny }, { i0, i1, j0, j1 }, keep) {
   const [ni, nj] = [i1 - i0, j1 - j0];
   const [W, H] = [2 * ni - 1, 2 * nj - 1];
   const out = keep?.length === W * H ? keep : new Float32Array(W * H);

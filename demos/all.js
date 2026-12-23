@@ -21,6 +21,7 @@ import hongOuMandel from "./hong-ou-mandel.js";
 import hydrogen from "./hydrogen.js";
 import interferometer from "./interferometer.js";
 import ionGate from "./ion-gate.js";
+import jaynesCummings from "./jaynes-cummings.js";
 import noughts from "./noughts.js";
 import numberStates from "./number-states.js";
 import pathIntegral from "./path-integral.js";
@@ -41,7 +42,7 @@ import zeno from "./zeno.js";
 
 export const demos = [
   tunnelling, doubleSlit, pathIntegral, aharonovBohm, carpet, blochOscillations, cat, qubitDecoherence, hydrogen,
-  bloch, zeno, bell, eraser, ghost, hongOuMandel, referenceFrames,
+  bloch, jaynesCummings, zeno, bell, eraser, ghost, hongOuMandel, referenceFrames,
   grover, shor, ionGate,
   hanburyBrownTwiss, condensate, sternGerlach, squeezing, teleportation,
   sandbox, eigenstates, bowling, golf, galton, sculptor, catchElectron, interferometer, noughts, starlight, periodic,
