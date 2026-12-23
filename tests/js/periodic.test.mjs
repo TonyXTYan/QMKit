@@ -11,7 +11,7 @@ import { draw } from "../../demos/kit/pictures.js";
 import { randomFrom } from "../../demos/kit/run.js";
 import { HARTREE, POINTS, REACH, RULES, agrees, field, level, pictures, radius, settleField, size, step } from "../../demos/atoms.js";
 import { ELEMENTS, IONISATION, LISTED, REGULAR, SHELLS, ground, irregular, pour } from "../../demos/elements.js";
-import { Periodic, TIME, closes, depth, lay, lineAt, message, place, shelves, under, written } from "../../demos/periodic.js";
+import { Periodic, TIME, aim, closes, depth, energyAt, lay, lightName, lineAt, message, place, shelves, strength, under, written } from "../../demos/periodic.js";
 
 const near = (a, b, tolerance, words = "") => assert.ok(Math.abs(a - b) <= tolerance, `${words} got ${a}, wanted ${b} ± ${tolerance}`);
 const total = (config) => Object.values(config).reduce((s, v) => s + v, 0);
@@ -160,7 +160,85 @@ test("a race ends when the time is up, also on a slip; the best is kept, and aft
   it.advance(0.2);
   assert.deepEqual([it.show, it.best], [true, 2]);
   it.set({ rule: "alone", clock: "race" }, ["rule"]);
-  assert.equal(it.best, 0);
+  assert.equal(it.best, 0, "every kind of electron has a record of its own");
+  it.set({ rule: "real", clock: "race" }, ["rule"]);
+  assert.equal(it.best, 2);
+});
+test("the record goes up with the player, never with the show, and can be brought back or cleared", () => {
+  const it = game({ clock: "calm" });
+  it.recall({ "real calm": 3, "real race": 50 });
+  it.begin();
+  assert.match(says(it), /^The record is lithium, element 3\. Press the lowest level that has room\.$/);
+  for (const [i, best] of [3, 3, 3, 4, 5].entries()) {
+    it.drop(it.next.right[0]);
+    assert.deepEqual([it.z, it.best, it.mark], [i + 1, best, 3], "also when the game is not over");
+  }
+  it.recall({ "real calm": 2 });
+  assert.equal(it.best, 5, "the further one stands");
+  it.begin();
+  assert.equal(it.mark, 5);
+  it.forget();
+  assert.deepEqual([it.best, it.records], [0, {}]);
+  const show = game();
+  show.recall({ "real race": 7 });
+  show.advance(9);
+  assert.ok(show.z > 7 && show.best === 7);
+  // What was reached before is outlined, with its letters.
+  const drawn = (records) => {
+    const run_ = run("periodic", { clock: "calm" }, { seed: 1 });
+    run_.act("recall", records);
+    run_.act("begin");
+    return draw(run_.demo, run_, { theme: themes.dark, width: 1200, height: 700 });
+  };
+  assert.ok(drawn({ "real calm": 36 }).includes(">Kr<") && !drawn({ "real calm": 35 }).includes(">Kr<"));
+});
+test("an electron let go at any height falls to the lowest level with room, and what it loses leaves as light", () => {
+  const it = game({ clock: "calm" });
+  it.begin();
+  it.release(0);
+  assert.deepEqual([it.z, it.slips, it.last.what, it.last.key], [1, 1, "fell", "1s"]);
+  near(it.last.lost, 13.606, 0.01, "hydrogen, from outside");
+  assert.match(says(it), /^Too high: it falls to 1s and gives off light: 13\.6 eV, ultraviolet\.$/);
+  it.begin();
+  it.drop("2p");
+  near(it.flash.lost, 10.204, 0.01, "Lyman alpha");
+  it.release(-1e5);
+  assert.deepEqual([it.z, it.last.what, it.slips], [1, "low", 2]);
+  assert.match(says(it), /no state below 1s/);
+  while (it.z < 10) it.drop(it.next.right[0]);
+  it.release(-30); // between 2p, which is full, and 3s
+  assert.deepEqual([it.z, it.last.what, it.config["3s"] ?? 0], [10, "low", 0]);
+  assert.match(says(it), /every state down here is taken/);
+  assert.doesNotThrow(() => it.frame());
+  // Where nature disagrees with the sums, the height between the two is not held against the player.
+  while (it.z < 24) it.drop(it.next.right[0]);
+  const { levels, lowest, right } = it.next;
+  const [a, b] = [lowest[0], right[0]].map((key) => levels.find((o) => o.key === key).energy);
+  const { slips } = it;
+  it.release((a + b) / 2);
+  assert.deepEqual([it.z, it.last.what, it.last.key, it.slips], [25, "near", "4s", slips]);
+  // Without a table that fills, and without repulsion, it is the same.
+  for (const rule of ["alone", "shared"]) {
+    const other = game({ rule, clock: "race" });
+    other.begin();
+    for (let i = 0; i < 20; i++) other.release(0);
+    assert.ok(other.z === 20 && other.last.lost > 0 && other.left === TIME.race - 20 * TIME.slip, rule);
+  }
+});
+test("light has its name and its strength by its energy, and is drawn for every fall", () => {
+  assert.deepEqual([0.5, 1.89, 2.55, 2.86, 10.2, 1000].map(lightName), ["infrared", "red", "blue", "violet", "ultraviolet", "X-rays"]); // 1.89, 2.55 and 2.86 are hydrogen's
+  assert.ok([0, 0.1, 1, 3, 10, 25, 1e3].map(strength).every((v, i, list) => v >= 0 && (!i || v > list[i - 1])));
+  const rings = (energy) => {
+    const it = run("periodic", { clock: "calm" }, { seed: 1 });
+    it.act("begin");
+    it.act("release", energy, [0.5, 0.6]);
+    it.advance(0.8);
+    const svg = draw(it.demo, it, { theme: themes.light, width: 900, height: 600 });
+    assert.doesNotMatch(svg, /NaN|undefined/);
+    return svg;
+  };
+  assert.ok(rings(0).includes("13.6 eV") && rings(-13).includes("0.61 eV"));
+  assert.ok(rings(0).length > rings(-13).length);
 });
 test("the show builds the whole table by itself, with one electron turned away and one that falls, and starts over", () => {
   const it = game();
@@ -223,6 +301,14 @@ test("on any screen everything is inside the picture, levels keep apart, and a f
           assert.ok(s.lane.x >= 0 && s.lane.x + s.lane.w <= w + 0.5, `${w} ${s.key}`);
           assert.equal(under({ x: s.lane.x + s.lane.w / 2, y: s.y }, now), s.key, `${w} ${rule} ${it.z} ${s.key}`);
         }
+        // Anywhere else, the height is an energy: the higher, the more.
+        let last = Infinity;
+        for (let y = L.space.y; y <= L.space.y + L.space.h; y += 7) {
+          const { key, energy } = aim({ x: w / 2, y, touch: false }, now);
+          assert.ok(key || (energy <= last && energy <= 0), `${w} ${rule} ${it.z} ${y}`);
+          if (!key) last = energy;
+        }
+        assert.equal(aim({ x: w / 2, y: L.top }, now), null, "not on the table");
         // What can be pressed next is large enough for a finger, or for a mouse on a slide.
         for (const key of it.next.right) assert.ok(list.find((s) => s.key === key).r > (h > 300 ? 7 : 3), `${w}×${h} ${rule} ${it.z} ${key}`);
         for (let k = 0; k < (it.z < 30 ? 1 : 7) && !it.over; k++) it.drop(it.next.right[0]);
@@ -234,6 +320,10 @@ test("on any screen everything is inside the picture, levels keep apart, and a f
       }
     }
   }
+});
+test("heights and energies turn into each other", () => {
+  for (const e of [-0.7, -3.4, -13.6, -79, -81, -5e3, -1.6e5]) near(energyAt(depth(e)) / e, 1, 1e-9);
+  assert.equal(energyAt(-0.1), 0);
 });
 test("the line that shows the time touches neither the buttons over it nor the table under it", () => {
   // On the site the buttons along the top end 56 points down, 12 and their 44, and the picture is told to keep 50 free.
@@ -282,5 +372,56 @@ test("on a page: a press starts a game, presses and keys let electrons go, and a
   for (const key of ["ArrowUp", "Enter"]) canvas.fire("keydown", { key }); // the first arrow finds 1s
   await wait();
   assert.equal(view.readings.elements, 1);
+  // Dragged from one level to a height where there is none, and let go there.
+  const from = at("1s");
+  const L = lay({ w, h, room: view.main.room, head: view.main.head, params: view.params });
+  const now = { ...view.shown, w, h, room: view.main.room, head: view.main.head };
+  const high = shelves(L, now.frame, "real").find(({ key }) => key === "1s").y;
+  const y = Array.from({ length: 400 }, (_, i) => high - i).find((v) => aim({ x: w / 2, y: v, touch: false }, now)?.energy <= 0);
+  const over = { ...from, clientX: r.left + r.width / 2, clientY: r.top + (y * r.height) / h, pointerType: "mouse" };
+  canvas.fire("pointerdown", { ...from, pointerType: "mouse" });
+  canvas.fire("pointermove", over);
+  await wait();
+  assert.equal(view.readings.elements, 1, "it is still in hand");
+  canvas.fire("pointerup", over);
+  await wait();
+  assert.deepEqual([view.readings.elements, view.shown.frame.last.what, view.shown.frame.last.tried], [2, "fell", null]);
+  // A finger on the table scrolls the page, and one that is taken away lets nothing go.
+  const table = { ...from, clientY: r.top + ((L.top + 4) * r.height) / h };
+  canvas.fire("pointerdown", table);
+  assert.equal(canvas.fire("touchmove", { cancelable: true }).stopped ?? false, false);
+  canvas.fire("pointerup", table);
+  canvas.fire("pointerdown", from);
+  canvas.fire("pointercancel", from);
+  await wait();
+  assert.equal(view.readings.elements, 2);
   view.destroy();
+});
+test("on the site, records are kept from one visit to the next, and cleared when asked", async () => {
+  parse('<body><div id="a"></div><div id="b"></div></body>');
+  const kept = new Map([["qmkit-periodic-records", '{"real race":36,"real calm":"x","alone race":-4}']]);
+  const before = [globalThis.localStorage, globalThis.confirm];
+  Object.defineProperty(globalThis, "localStorage", { configurable: true, value: { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, v) } });
+  globalThis.confirm = () => true;
+  const view = mount($("a"), "periodic", { seed: 1, worker: false, params: { clock: "race" } });
+  const box = $("b");
+  view.demo.tools(view, box);
+  const [words, clear] = box.children;
+  watch([$("a")]);
+  await pass(8);
+  assert.equal(view.readings.best, 36);
+  assert.match(words.textContent, /Real, 60 seconds.*krypton, element 36 of 118/);
+  view.set({ clock: "calm" });
+  view.act("begin");
+  view.act("drop", "1s");
+  await view.settled();
+  await pass(2);
+  assert.deepEqual(JSON.parse(kept.get("qmkit-periodic-records")), { "real race": 36, "real calm": 1 }, "what is not a record is left out");
+  clear.fire("click");
+  await view.settled();
+  await pass(4);
+  assert.deepEqual([kept.get("qmkit-periodic-records"), view.readings.best, clear.hidden], ["{}", 0, true]);
+  view.destroy();
+  Object.defineProperty(globalThis, "localStorage", { configurable: true, value: before[0] });
+  globalThis.confirm = before[1];
 });
