@@ -2,7 +2,7 @@
 
 use std::f64::consts::PI;
 
-use crate::{bisect, invalid, positive, Result};
+use crate::{bisect, invalid, positive, tame, whole, Result};
 
 fn check_n(name: &str, n: usize) -> Result<()> {
     if n < 1 {
@@ -236,15 +236,13 @@ impl Harmonic {
 
     pub fn psi(&self, n: usize, x: f64) -> f64 {
         let xi = x / self.x0;
-        let mut prev = 0.0;
-        let mut cur = (PI * self.x0 * self.x0).powf(-0.25) * (-0.5 * xi * xi).exp();
+        let (mut prev, mut cur, mut power) = (0.0, 1.0, -0.5 * xi * xi);
         for j in 1..=n {
             let jf = j as f64;
             let next = (2.0 / jf).sqrt() * xi * cur - ((jf - 1.0) / jf).sqrt() * prev;
-            prev = cur;
-            cur = next;
+            (prev, cur, power) = tame(cur, next, power);
         }
-        cur
+        (PI * self.x0 * self.x0).powf(-0.25) * whole(cur, power)
     }
 
     pub fn mean_x(&self, _n: usize) -> f64 {
