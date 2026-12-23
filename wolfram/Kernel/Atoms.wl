@@ -83,8 +83,8 @@ envelope[p_, t_] := If[Abs[t] > p["end"], 0,
     "sinc", Sinc[2 Pi p["zeros"] t/p["width"]], "reburp", reburp . Cos[2 Pi Range[0, 15] t/p["width"]], _, 1]]
 member[BraggPulse, "envelope", {"t"}, With[{p = #}, over[envelope[p, #] &, p["t"]]] &]
 (* The sum of the tones, without the envelope: what takes m to m + 2. *)
-light[p_, t_] := Total[#1 Exp[-I (#2 t + #3)] & @@@ p["tones"]]
-member[BraggPulse, "drive", {"t"}, With[{p = #}, over[envelope[p, #] light[p, #] &, p["t"]]] &]
+together[p_, t_] := Total[#1 Exp[-I (#2 t + #3)] & @@@ p["tones"]]
+member[BraggPulse, "drive", {"t"}, With[{p = #}, over[envelope[p, #] together[p, #] &, p["t"]]] &]
 
 (* About the largest momentum that the light gives, as several tones can hand an atom on from one to the next, up to where the fastest is
    resonant. And the longest step: shorter for strong light, for neighbours far apart in energy and fast tones, whose phase must not come round
@@ -105,7 +105,7 @@ follow[p_, times_] := Module[{more, m, c, values, vectors, at = N[p["start"]], e
       steps = Max[1, Ceiling[(stop - at)/longest[p] - 10^-9]]; dt = (stop - at)/steps;
       turns = Exp[-I # dt energies] & /@ freeShares;
       Do[t = at + k dt;
-        Do[t += freeShares[[s]] dt; now = N[light[p, t]]; wind = If[now == 0, 1, now/Abs[now]]^Range[Length[m]];
+        Do[t += freeShares[[s]] dt; now = N[together[p, t]]; wind = If[now == 0, 1, now/Abs[now]]^Range[Length[m]];
           c = wind ((Exp[-I envelope[p, t] Abs[now] lightShares[[s]] dt values] (vectors . (turns[[s]] c/wind))) . vectors), {s, 6}];
         c = Last[turns] c, {k, 0, steps - 1}];
       at = stop];
