@@ -99,7 +99,7 @@ export class Courier {
 export default define({
   name: "stirap-courier",
   title: "Quantum Courier",
-  line: "Deliver a quantum state through a relay without occupying it. Beat the deadline and power cap.",
+  line: "Deliver a quantum state with low relay exposure. Beat the deadline and power cap.",
   kind: "games",
   thumb: { params: { duration: 60, amplitude: 1.25, delay: .19, width: .14 }, from: 0, to: (p, end) => end, seconds: 5, hold: 1 },
   params: {
