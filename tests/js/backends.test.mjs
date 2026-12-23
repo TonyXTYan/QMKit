@@ -235,9 +235,31 @@ test("a first run that Rust cannot make is made by JavaScript, and one with a hi
     const { first, ask } = told(demo);
     await first;
     await ask({ set: { height: 3 } });
-    assert.equal((await ask({ advance: 0.1 })).using.backend, wins);
+    const { t, using } = await ask({ advance: 0.1 });
+    assert.equal(using.backend, wins);
+    if (kept) {
+      const next = await ask({ set: { height: 4 } });
+      assert.deepEqual([next.t, next.fresh, next.using.backend], [t, false, "js"], "the history stays");
+    }
     assert.equal((await ask({ reset: true })).using.backend, "rust", "from the next start on");
   }
+  provide("rust", built ? openRust : without);
+});
+
+test("a trial of Rust that fails leaves JavaScript as it was", async () => {
+  const library = { ...qm, units: { ...qm.units } };
+  provide("rust", async () => ({ library }));
+  const demo = slow({ start: () => 40 });
+  const { simulate } = demo;
+  demo.simulate = (...a) => {
+    if (behind.units === library.units) throw new Error("unreachable");
+    return simulate(...a);
+  };
+  const { first, ask } = told(demo);
+  await first;
+  const { using, t, failed } = await ask({ advance: 0.1 });
+  assert.deepEqual([failed, using.backend], [undefined, "js"]);
+  assert.ok(t > 0);
   provide("rust", built ? openRust : without);
 });
 

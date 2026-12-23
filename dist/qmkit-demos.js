@@ -29259,10 +29259,17 @@ function engine(find, send) {
         it.advance(it.pace * FRAME);
         void it.frame;
       }
-      return now() - t;
+      const took = now() - t;
+      it.close();
+      return took;
     };
     const js = time(JS);
-    if (Math.min(time(rust), time(rust)) > 0.8 * js) return;
+    try {
+      if (Math.min(time(rust), time(rust)) > 0.8 * js) return;
+    } catch (e) { // it is only a trial: JavaScript goes on as it was
+      broken.set("rust", e.message);
+      return;
+    }
     best = "rust";
     taken = []; // those were JavaScript's
     if (touched) return; // from the next start on
@@ -29296,16 +29303,19 @@ function engine(find, send) {
     }
     if (seed !== undefined) run.seed = seed; // for the next start
     if (set) {
-      if (!again && ("backend" in set || "grid" in set)) broken.clear();
+      const picked = "backend" in set || "grid" in set;
+      if (picked && !again) broken.clear();
       const on = yield* chosen(run.demo, settle(run.demo, set, run.params));
       const other = on !== run.on && (on.id !== run.on.id || on.device !== run.on.device);
-      run.on = on;
+      const later = other && !picked && run.on.id === "js"; // what a trial has found waits for a start, so that no history is lost
+      if (!later) run.on = on;
       if (fitted && on.id !== "webgpu") [fitted, run.grid] = [null, "usual"];
       const took = run.set(set, { anew });
       if (took === "kept") touched = true;
       fresh = took === "fresh" || fresh;
-      if (other && !fresh) run.reset();
-      fresh ||= other;
+      if (later && took === "fresh") run.on = on;
+      if (later ? took === "fresh" : other && !fresh) run.reset();
+      fresh ||= other && !later;
     }
     if (reset) {
       run.on = yield* chosen(run.demo, run.params); // a trial may have found a better one meanwhile
