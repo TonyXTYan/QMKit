@@ -319,6 +319,7 @@ export function engine(find, send) {
   /** The same once more on JavaScript, if a graphics card or WebAssembly has let it down. */
   function* safely(message) {
     const at = run?.t;
+    const before = run && { ...run.params };
     try {
       yield* work(message);
     } catch (e) {
@@ -331,11 +332,16 @@ export function engine(find, send) {
       const { demo, params, sample, seed } = run;
       run.close();
       fitted = "usual";
-      run = new Run(demo, params, { seed: sample, on: { ...JS, why: e.message } });
       const { open, ...rest } = message;
       const goesOn = !open && !rest.reset;
+      run = new Run(demo, goesOn && rest.set ? before : params, { seed: sample, on: { ...JS, why: e.message } });
+      if (goesOn && rest.set) { // to where it was, and only then what was asked for: it may keep what there is
+        run.seek(at);
+        run.seed = seed;
+        return void (yield* work({ ...rest, again: true }));
+      }
       if (!goesOn) run.seed = seed;
-      if (goesOn && !rest.set) rest.seek ??= at; // from where it was, with the same chances
+      if (goesOn) rest.seek ??= at; // from where it was, with the same chances
       yield* work({ ...rest, reset: true, again: true });
       if (goesOn && rest.seed === undefined) run.seed = seed;
     } finally {

@@ -324,6 +324,18 @@ test("a card that is lost on the way leaves the rest to JavaScript", { skip: noC
     assert.ok(fresh && Math.abs(t - 0.4) < 1e-9, `on from where it was, and not from ${t}`);
     assert.ok(Math.abs((await ask({ advance: 0.1 })).t - 0.5) < 1e-9);
     assert.equal((await ask({ set: { height: 5 } })).using.backend, "js");
+    // A change that keeps what there is keeps it here too.
+    gone = false;
+    const old = find("tunnelling");
+    const kept = told({ ...old, simulate: (own, tools) => Object.assign(old.simulate(own, tools), { set: () => {
+      if (tools.gpu) throw new Error("the device is lost");
+      return true;
+    } }) }, { params: { backend: "webgpu", grid: "coarse" } });
+    await kept.first;
+    const { sample: chances } = await kept.ask({ advance: 0.3 });
+    const after = await kept.ask({ set: { height: 5 } });
+    assert.deepEqual([after.using.backend, after.sample, after.params.height], ["js", chances, 5]);
+    assert.ok(Math.abs(after.t - 0.3) < 1e-9, `still where it was, and not at ${after.t}`);
     // A change that the card cannot take is made by JavaScript, and the card has another chance when the grid is picked again.
     gone = false;
     assert.equal((await ask({ set: { grid: "usual" } })).using.backend, "webgpu");
