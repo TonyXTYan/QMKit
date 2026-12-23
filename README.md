@@ -66,6 +66,9 @@ games and sandboxes, and utilities. To build it and look at it (Node 18 or later
 tools/build_site.sh /tmp/site && python3 -m http.server -d /tmp/site
 ```
 
+[`pages.yml`](.github/workflows/pages.yml) publishes it from `main`, and a branch `claude/dev`, if there is one, as a preview at
+[`claude-dev/`](https://tonyxtyan.github.io/QMKit/claude-dev/) that leaves the site itself alone.
+
 The site is only the first user of the demos. Each one can also run in any page, as SVG without a page, or on a
 [TeXCast](https://github.com/TonyXTYan/TeXCast) slide, with its settings in the slide's `.tex`:
 
@@ -109,8 +112,8 @@ tools/check_all.sh
 
 It also needs [rustup](https://rustup.rs), which fetches the pinned toolchain by itself, and Node 18 or later. It runs formatting, lints,
 the Rust tests, the WebAssembly and `qmkit_rs` builds, both suites, the demos' physics, what every demo promises to a project that uses it,
-and the site's pages. `--oracle` also works the reference values out again (needs `mpmath`, a few minutes). There is no CI yet, so run it
-before pushing.
+and the site's pages. `--oracle` also works the reference values out again (needs `mpmath`, a few minutes). No workflow runs these checks yet, so
+run them before pushing.
 
 ## Licence
 
