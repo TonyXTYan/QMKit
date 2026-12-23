@@ -83,6 +83,7 @@ step "Turning Stern–Gerlach magnets";  node tests/js/stern-gerlach.test.mjs
 step "Sounds of the demos";             node tests/js/sound.test.mjs
 step "States that fade";                node tests/js/decoherence.test.mjs
 step "An atom and light";               node tests/js/jaynes-cummings.test.mjs
+step "Two toys: matrix and photons";    node tests/js/toys.test.mjs
 step "Name that star";                  node tests/js/starlight.test.mjs
 step "WebXR scenes";                    node tests/js/xr.test.mjs
 step "Demo pages";                      node tests/js/gallery.test.mjs
