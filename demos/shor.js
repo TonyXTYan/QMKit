@@ -116,7 +116,7 @@ export default define({
   params: {
     modulus: choice("Number to split", NUMBERS.map((n) => [n, String(n)]), 21),
     base: range("Base a", [1, 89, 1], 1, { text: (v, p) => (baseFor({ ...p, base: v }) === null ? "drawn for each run" : String(baseFor({ ...p, base: v }))) }),
-    extra: range("Qubits in the register, against the usual number", [-4, 1, 1], 0, { advanced: true, text: (v) => (v ? `${Math.abs(v)} ${v < 0 ? "fewer" : "more"}` : "as usual"), note: "Fewer qubits make broader peaks, and more readings that give no period." }),
+    extra: range("Qubits in the register, against the usual number", [-4, 1, 1], 0, { advanced: true, whole: true, text: (v) => (v ? `${Math.abs(v)} ${v < 0 ? "fewer" : "more"}` : "as usual"), note: "Fewer qubits make broader peaks, and more readings that give no period." }),
   },
   presets: { "Sharpest peaks": { modulus: 15, base: 7 }, "A base that never works": { modulus: 21, base: 4 }, "The largest": { modulus: 91, base: 2 } },
   clock: { unit: "runs", step: 1, pace: () => PACE },

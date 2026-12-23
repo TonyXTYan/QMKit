@@ -41,7 +41,7 @@ export default define({
     rate: choice("Pairs each second", [[10, "10"], [1000, "1,000"], [10000, "10,000"], [200000, "200,000"]], 1000),
     delta: range("Distance between a pair's two places", [0.05, 0.5, 0.01], 0.12, { text: (v) => `${v.toFixed(2)} mm` }),
     spread: range("Width of the beam", [0.4, 2, 0.1], GHOST.spread, { advanced: true, text: (v) => `${v.toFixed(1)} mm`, note: "A narrow beam misses the ends of the object." }),
-    pixels: choice("Pixels of the camera", [32, 64, 128].map((n) => [n, `${n} × ${n}`]), GHOST.pixels, { advanced: true, note: "More pixels show more, but each needs its own photons." }),
+    pixels: choice("Pixels of the camera", [32, 64, 128].map((n) => [n, `${n} × ${n}`]), GHOST.pixels, { advanced: true, whole: true, note: "More pixels show more, but each needs its own photons." }),
   },
   clock: { unit: "pairs", step: 1, pace: (p) => p.rate },
   still: 100000,

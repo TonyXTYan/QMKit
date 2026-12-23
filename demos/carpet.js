@@ -28,7 +28,7 @@ export default define({
     place: range("Starting place", [0.15, 0.85, 0.01], 0.3, { text: (v) => v.toFixed(2), off: flat }),
     width: range("Packet width", [0.015, 0.1, 0.005], 0.025, { text: (v) => v.toFixed(3), off: flat }),
     push: range("Push", [0, 20, 1], 0, { text: (v) => `${Math.round(v)} πħ/L`, off: flat }),
-    terms: range("Energy levels in the sum, at most", [1, 100, 1], 100, { advanced: true, note: "Few levels make a coarse carpet: every thread in it is two levels beating." }),
+    terms: range("Energy levels in the sum, at most", [1, 100, 1], 100, { advanced: true, whole: true, note: "Few levels make a coarse carpet: every thread in it is two levels beating." }),
   },
   clock: { unit: "T, the revival period", real: { unit: "T", per: () => 1 }, rest: 0, pace: (p) => p.window / 28 },
   still: (p) => p.window / 4,

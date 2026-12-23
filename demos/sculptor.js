@@ -171,7 +171,7 @@ export default define({
   params: {
     ...Object.fromEntries(KEYS.map((k) => [k, much(k)])),
     cut: range("Leave out what is thin", [0, 60, 2], 20, { text: (v) => (v ? `below ${v}%` : "nothing"), look: true }),
-    detail: choice("Points along each side", [40, 56, 80].map((n) => [n, String(n)]), N, { advanced: true, note: "More make the cloud smoother and every frame slower." }),
+    detail: choice("Points along each side", [40, 56, 80].map((n) => [n, String(n)]), N, { advanced: true, whole: true, note: "More make the cloud smoother and every frame slower." }),
   },
   clock: { unit: "fs", step: 0.25, pace: (p, run) => (run.beat ? run.beat / 7 : 0) },
   still: 1,

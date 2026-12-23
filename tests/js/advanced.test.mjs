@@ -72,6 +72,14 @@ test("an advanced setting is a setting like any other, and only a panel keeps it
   $("b").replaceChildren();
 });
 
+test("a count is a whole number, and a size of a grid is one of those on offer, whatever a slide or a hand gives", () => {
+  const given = { bloch: ["shots", 10.1, 10], carpet: ["terms", 6.6, 7], condensate: ["atoms", 12345.6, 12346], "path-integral": ["lines", 20.4, 20], "reference-frames": ["samples", 150.5, 151], shor: ["extra", -1.4, -1], cat: ["detail", 130, 160], sculptor: ["detail", 41, 40], ghost: ["pixels", 100, 128], zeno: ["atoms", 500.5, 400] };
+  for (const [name, [setting, from, to]] of Object.entries(given)) assert.equal(run(name, { [setting]: from }).params[setting], to, name);
+  const ramsey = run("bloch", { mode: "ramsey", detuning: 0, shots: 10.1 }, { seed: 7 });
+  ramsey.seek(3);
+  assert.ok(ramsey.frame.dots.length && ramsey.frame.dots.every(([, share]) => share >= 0 && share <= 1));
+});
+
 test("coarse and fine grids agree with the usual one", { concurrency: true }, () => {
   const beyond = (more) => {
     const it = run("tunnelling", { energy: 5, ...more });

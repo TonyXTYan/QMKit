@@ -4474,13 +4474,14 @@ function settleOne(demo, name, given) {
   if (p.kind === "range") {
     const v = Number(given);
     if (given === "" || !Number.isFinite(v)) throw wrong(`must be a number, not "${given}"`);
-    return Math.min(Math.max(v, p.min), p.max);
+    return Math.min(Math.max(p.whole ? Math.round(v) : v, p.min), p.max);
   }
   const found = p.options.find(([o]) => String(o) === String(given));
   if (found) return found[0];
-  // Between numbers, as when a slide moves from one to the next, anything within their range will do.
+  // Between numbers, as when a slide moves from one to the next, anything within their range will do, but for sizes of a grid and the like.
   const all = p.options.map(([o]) => o);
   const v = Number(given);
+  if (p.whole && given !== "" && Number.isFinite(v)) return all.reduce((a, b) => (Math.abs(b - v) < Math.abs(a - v) ? b : a));
   if (all.every((o) => typeof o === "number") && given !== "" && Number.isFinite(v)) return Math.min(Math.max(v, Math.min(...all)), Math.max(...all));
   throw wrong(`can be ${all.join(", ")}, not "${given}"`);
 }
@@ -7822,7 +7823,7 @@ const it_ = define({
     detuning: range("Detuning", [-1.5, 1.5, 0.05], 0.4, { text: (v) => `${signed(v, 2)} MHz` }),
     wait: range("Wait between the pulses", [0.5, 4, 0.1], 2, { text: (v) => `${v.toFixed(1)} µs`, off: (p) => p.mode !== "ramsey" }),
     window: range("Length of the steady drive, and of the chart", [1, 20, 0.5], BLOCH.window, { advanced: true, text: (v) => `${v.toFixed(1)} µs`, off: (p) => p.mode === "ramsey" }),
-    shots: range("Measurements for each dot", [10, 2000, 10], BLOCH.shots, { advanced: true, log: true, text: count, off: (p) => p.mode !== "ramsey", note: "Four times as many halve the scatter of the dots." }),
+    shots: range("Measurements for each dot", [10, 2000, 10], BLOCH.shots, { advanced: true, whole: true, log: true, text: count, off: (p) => p.mode !== "ramsey", note: "Four times as many halve the scatter of the dots." }),
   },
   clock: { unit: "µs", step: 0.1, pace: () => 0.45 },
   still: (p) => (byHand(p) ? 0 : 0.6 * sequence(p.mode, p).total),
@@ -9706,7 +9707,7 @@ const it_ = define({
     place: range("Starting place", [0.15, 0.85, 0.01], 0.3, { text: (v) => v.toFixed(2), off: flat }),
     width: range("Packet width", [0.015, 0.1, 0.005], 0.025, { text: (v) => v.toFixed(3), off: flat }),
     push: range("Push", [0, 20, 1], 0, { text: (v) => `${Math.round(v)} πħ/L`, off: flat }),
-    terms: range("Energy levels in the sum, at most", [1, 100, 1], 100, { advanced: true, note: "Few levels make a coarse carpet: every thread in it is two levels beating." }),
+    terms: range("Energy levels in the sum, at most", [1, 100, 1], 100, { advanced: true, whole: true, note: "Few levels make a coarse carpet: every thread in it is two levels beating." }),
   },
   clock: { unit: "T, the revival period", real: { unit: "T", per: () => 1 }, rest: 0, pace: (p) => p.window / 28 },
   still: (p) => p.window / 4,
@@ -10536,7 +10537,7 @@ const it_ = define({
     jitter: range("Rate of phase diffusion, γ", [0, 1, 0.01], 0.1, { text: (v) => `${v.toFixed(2)} a turn, ${angle(v)}`, when: acts("jitter") }),
     phase: choice("Phase between them", [[0, "0°"], [90, "90°"], [180, "180°"]], 0, { when: (p) => p.state === "cat" }),
     watch: choice("Watch", [["still", "Standing still"], ["riding", "Riding along"]], "still"),
-    detail: choice("Points across the map", [80, 160, 320].map((n) => [n, String(n)]), CAT.n, { advanced: true, note: "Too few, and the ripples between the two hills look blunter than they are." }),
+    detail: choice("Points across the map", [80, 160, 320].map((n) => [n, String(n)]), CAT.n, { advanced: true, whole: true, note: "Too few, and the ripples between the two hills look blunter than they are." }),
   },
   clock: { unit: "turns", end: CAT.turns, rest: 1.5, step: 0.125, pace: () => 1 / 6.5 },
   still: 0.12,
@@ -11519,7 +11520,7 @@ const it_ = define({
     temperature: range("Temperature", [10, 140, 1], 45, { text: (v) => `${Math.round(v)}% of critical`, off: (p) => p.mode === "cool" }),
     flight: range("Time of flight", [1, 20, 0.5], 10, { text: (v) => `${v.toFixed(1)} ms` }),
     shape: range("Pull along the axis, against across it", [0.1, 3, 0.05], 0.2, { text: (v) => v.toFixed(2) }),
-    atoms: range("Atoms", [1e4, 1e7, 1e4], ATOMS, { advanced: true, log: true, text: count }),
+    atoms: range("Atoms", [1e4, 1e7, 1e4], ATOMS, { advanced: true, whole: true, log: true, text: count }),
     across: range("The trap's frequency across its axis", [50, 2000, 10], RADIAL, { advanced: true, text: (v) => `${Math.round(v)} Hz` }),
     scattering: range("Scattering length, which sets how hard they push", [0.5, 20, 0.001], 1e9 * HELIUM.a, { advanced: true, text: (v) => `${v.toFixed(1)} nm`, off: (p) => p.push === "no", note: "7.5 nm is that of metastable helium-4." }),
   },
@@ -13356,7 +13357,7 @@ const it_ = define({
     rate: choice("Pairs each second", [[10, "10"], [1000, "1,000"], [10000, "10,000"], [200000, "200,000"]], 1000),
     delta: range("Distance between a pair's two places", [0.05, 0.5, 0.01], 0.12, { text: (v) => `${v.toFixed(2)} mm` }),
     spread: range("Width of the beam", [0.4, 2, 0.1], GHOST.spread, { advanced: true, text: (v) => `${v.toFixed(1)} mm`, note: "A narrow beam misses the ends of the object." }),
-    pixels: choice("Pixels of the camera", [32, 64, 128].map((n) => [n, `${n} × ${n}`]), GHOST.pixels, { advanced: true, note: "More pixels show more, but each needs its own photons." }),
+    pixels: choice("Pixels of the camera", [32, 64, 128].map((n) => [n, `${n} × ${n}`]), GHOST.pixels, { advanced: true, whole: true, note: "More pixels show more, but each needs its own photons." }),
   },
   clock: { unit: "pairs", step: 1, pace: (p) => p.rate },
   still: 100000,
@@ -18388,7 +18389,7 @@ const it_ = define({
     width: range("Slit width", [0.1, 0.8, 0.05], 0.3, { text: two, off: (p) => !inSlits(p) }),
     kinks: range("Kinks in each path", [1, 24, 1], 6, { off: (p) => !wild(p) }),
     rate: choice("Paths each second", [[10, "10"], [200, "200"], [3000, "3,000"]], 200, { off: (p) => !wild(p) }),
-    lines: range("Paths drawn as lines, at most", [10, 400, 10], LINES, { advanced: true, note: "Every path counts in the sum, drawn or not." }),
+    lines: range("Paths drawn as lines, at most", [10, 400, 10], LINES, { advanced: true, whole: true, note: "Every path counts in the sum, drawn or not." }),
     spread: range("Extra action of the random paths", [0.1, 3, 0.1], SPREAD, { advanced: true, off: (p) => !wild(p), text: (v) => `${v.toFixed(1)} ħ for each two kinks`, note: "The wilder the paths, the more of their arrows cancel." }),
   },
   clock: { unit: "paths", step: 1, rest: 2.5, pace: (p, run) => (wild(p) ? p.rate : run.end / 7) },
@@ -20225,7 +20226,7 @@ const it_ = define({
     phase: range("Phase between them", [0, 360, 5], 120, { text: (v) => `${Math.round(v)}°` }),
     sharp: range("Spread of A round each place", [0.12, 0.5, 0.01], 0.13, { text: (v) => v.toFixed(2) }),
     wide: range("Spread of B round each place", [0.12, 0.5, 0.01], 0.3, { text: (v) => v.toFixed(2) }),
-    samples: range("Measurements of the distance, by each", [100, 100000, 100], SAMPLES, { advanced: true, log: true, text: count }),
+    samples: range("Measurements of the distance, by each", [100, 100000, 100], SAMPLES, { advanced: true, whole: true, log: true, text: count }),
   },
   clock: { unit: "jumps", end: 3, rest: 0, pace: () => 0.3 },
   still: 1.2,
@@ -20592,7 +20593,7 @@ const it_ = define({
   params: {
     ...Object.fromEntries(KEYS.map((k) => [k, much(k)])),
     cut: range("Leave out what is thin", [0, 60, 2], 20, { text: (v) => (v ? `below ${v}%` : "nothing"), look: true }),
-    detail: choice("Points along each side", [40, 56, 80].map((n) => [n, String(n)]), N, { advanced: true, note: "More make the cloud smoother and every frame slower." }),
+    detail: choice("Points along each side", [40, 56, 80].map((n) => [n, String(n)]), N, { advanced: true, whole: true, note: "More make the cloud smoother and every frame slower." }),
   },
   clock: { unit: "fs", step: 0.25, pace: (p, run) => (run.beat ? run.beat / 7 : 0) },
   still: 1,
@@ -20775,7 +20776,7 @@ const it_ = define({
   params: {
     modulus: choice("Number to split", NUMBERS.map((n) => [n, String(n)]), 21),
     base: range("Base a", [1, 89, 1], 1, { text: (v, p) => (baseFor({ ...p, base: v }) === null ? "drawn for each run" : String(baseFor({ ...p, base: v }))) }),
-    extra: range("Qubits in the register, against the usual number", [-4, 1, 1], 0, { advanced: true, text: (v) => (v ? `${Math.abs(v)} ${v < 0 ? "fewer" : "more"}` : "as usual"), note: "Fewer qubits make broader peaks, and more readings that give no period." }),
+    extra: range("Qubits in the register, against the usual number", [-4, 1, 1], 0, { advanced: true, whole: true, text: (v) => (v ? `${Math.abs(v)} ${v < 0 ? "fewer" : "more"}` : "as usual"), note: "Fewer qubits make broader peaks, and more readings that give no period." }),
   },
   presets: { "Sharpest peaks": { modulus: 15, base: 7 }, "A base that never works": { modulus: 21, base: 4 }, "The largest": { modulus: 91, base: 2 } },
   clock: { unit: "runs", step: 1, pace: () => PACE },
@@ -23469,7 +23470,7 @@ const it_ = define({
     looks: range("Looks in each round", [1, MOST, 1], 8),
     width: range("Width of the band it decays into", [0.2, 20, 0.2], 2, { text: (v) => `${v.toFixed(1)} Γ`, off: (p) => !decays(p) }),
     detuning: range("How far off its centre", [0, 10, 0.2], 0, { text: (v) => `${v.toFixed(1)} Γ`, off: (p) => !decays(p) }),
-    atoms: choice("Atoms in each round", [100, 400, 1600, 6400].map((n) => [n, count(n)]), ATOMS, { advanced: true, note: "Four times as many halve the scatter of each round's result." }),
+    atoms: choice("Atoms in each round", [100, 400, 1600, 6400].map((n) => [n, count(n)]), ATOMS, { advanced: true, whole: true, note: "Four times as many halve the scatter of each round's result." }),
   },
   presets: {
     "Freeze it": { kind: "driven", looks: 100 },

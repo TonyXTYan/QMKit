@@ -115,7 +115,7 @@ export default define({
     phase: range("Phase between them", [0, 360, 5], 120, { text: (v) => `${Math.round(v)}°` }),
     sharp: range("Spread of A round each place", [0.12, 0.5, 0.01], 0.13, { text: (v) => v.toFixed(2) }),
     wide: range("Spread of B round each place", [0.12, 0.5, 0.01], 0.3, { text: (v) => v.toFixed(2) }),
-    samples: range("Measurements of the distance, by each", [100, 100000, 100], SAMPLES, { advanced: true, log: true, text: count }),
+    samples: range("Measurements of the distance, by each", [100, 100000, 100], SAMPLES, { advanced: true, whole: true, log: true, text: count }),
   },
   clock: { unit: "jumps", end: 3, rest: 0, pace: () => 0.3 },
   still: 1.2,

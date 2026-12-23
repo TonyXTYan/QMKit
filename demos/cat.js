@@ -173,7 +173,7 @@ export default define({
     jitter: range("Rate of phase diffusion, γ", [0, 1, 0.01], 0.1, { text: (v) => `${v.toFixed(2)} a turn, ${angle(v)}`, when: acts("jitter") }),
     phase: choice("Phase between them", [[0, "0°"], [90, "90°"], [180, "180°"]], 0, { when: (p) => p.state === "cat" }),
     watch: choice("Watch", [["still", "Standing still"], ["riding", "Riding along"]], "still"),
-    detail: choice("Points across the map", [80, 160, 320].map((n) => [n, String(n)]), CAT.n, { advanced: true, note: "Too few, and the ripples between the two hills look blunter than they are." }),
+    detail: choice("Points across the map", [80, 160, 320].map((n) => [n, String(n)]), CAT.n, { advanced: true, whole: true, note: "Too few, and the ripples between the two hills look blunter than they are." }),
   },
   clock: { unit: "turns", end: CAT.turns, rest: 1.5, step: 0.125, pace: () => 1 / 6.5 },
   still: 0.12,

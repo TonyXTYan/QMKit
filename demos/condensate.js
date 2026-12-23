@@ -106,7 +106,7 @@ export default define({
     temperature: range("Temperature", [10, 140, 1], 45, { text: (v) => `${Math.round(v)}% of critical`, off: (p) => p.mode === "cool" }),
     flight: range("Time of flight", [1, 20, 0.5], 10, { text: (v) => `${v.toFixed(1)} ms` }),
     shape: range("Pull along the axis, against across it", [0.1, 3, 0.05], 0.2, { text: (v) => v.toFixed(2) }),
-    atoms: range("Atoms", [1e4, 1e7, 1e4], ATOMS, { advanced: true, log: true, text: count }),
+    atoms: range("Atoms", [1e4, 1e7, 1e4], ATOMS, { advanced: true, whole: true, log: true, text: count }),
     across: range("The trap's frequency across its axis", [50, 2000, 10], RADIAL, { advanced: true, text: (v) => `${Math.round(v)} Hz` }),
     scattering: range("Scattering length, which sets how hard they push", [0.5, 20, 0.001], 1e9 * HELIUM.a, { advanced: true, text: (v) => `${v.toFixed(1)} nm`, off: (p) => p.push === "no", note: "7.5 nm is that of metastable helium-4." }),
   },

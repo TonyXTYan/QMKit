@@ -70,13 +70,14 @@ function settleOne(demo, name, given) {
   if (p.kind === "range") {
     const v = Number(given);
     if (given === "" || !Number.isFinite(v)) throw wrong(`must be a number, not "${given}"`);
-    return Math.min(Math.max(v, p.min), p.max);
+    return Math.min(Math.max(p.whole ? Math.round(v) : v, p.min), p.max);
   }
   const found = p.options.find(([o]) => String(o) === String(given));
   if (found) return found[0];
-  // Between numbers, as when a slide moves from one to the next, anything within their range will do.
+  // Between numbers, as when a slide moves from one to the next, anything within their range will do, but for sizes of a grid and the like.
   const all = p.options.map(([o]) => o);
   const v = Number(given);
+  if (p.whole && given !== "" && Number.isFinite(v)) return all.reduce((a, b) => (Math.abs(b - v) < Math.abs(a - v) ? b : a));
   if (all.every((o) => typeof o === "number") && given !== "" && Number.isFinite(v)) return Math.min(Math.max(v, Math.min(...all)), Math.max(...all));
   throw wrong(`can be ${all.join(", ")}, not "${given}"`);
 }

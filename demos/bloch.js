@@ -35,7 +35,7 @@ export default define({
     detuning: range("Detuning", [-1.5, 1.5, 0.05], 0.4, { text: (v) => `${signed(v, 2)} MHz` }),
     wait: range("Wait between the pulses", [0.5, 4, 0.1], 2, { text: (v) => `${v.toFixed(1)} µs`, off: (p) => p.mode !== "ramsey" }),
     window: range("Length of the steady drive, and of the chart", [1, 20, 0.5], BLOCH.window, { advanced: true, text: (v) => `${v.toFixed(1)} µs`, off: (p) => p.mode === "ramsey" }),
-    shots: range("Measurements for each dot", [10, 2000, 10], BLOCH.shots, { advanced: true, log: true, text: count, off: (p) => p.mode !== "ramsey", note: "Four times as many halve the scatter of the dots." }),
+    shots: range("Measurements for each dot", [10, 2000, 10], BLOCH.shots, { advanced: true, whole: true, log: true, text: count, off: (p) => p.mode !== "ramsey", note: "Four times as many halve the scatter of the dots." }),
   },
   clock: { unit: "µs", step: 0.1, pace: () => 0.45 },
   still: (p) => (byHand(p) ? 0 : 0.6 * sequence(p.mode, p).total),
