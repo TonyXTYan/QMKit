@@ -20,7 +20,7 @@
 
 use std::cell::RefCell;
 
-use qmkit_core::bragg::{self, Pulse, Shape};
+use qmkit_core::bragg::{self, Pulse, Shape, Tone};
 use qmkit_core::condensate::{self, Trap};
 use qmkit_core::evolve1d::{absorbing_mask, SplitStep};
 use qmkit_core::evolve2d;
@@ -43,7 +43,7 @@ use qmkit_core::{
 };
 
 /// Bumped whenever an op's meaning or layout changes.
-pub const ABI_VERSION: u32 = 7;
+pub const ABI_VERSION: u32 = 8;
 
 thread_local! {
     static IN: RefCell<Vec<f64>> = const { RefCell::new(Vec::new()) };
@@ -1130,8 +1130,9 @@ fn teleport_op(a: &mut Args) -> Result<Vec<f64>> {
 }
 
 /// what, then: 0 order, rabi → effective_rabi; 1 order, rabi, time, offsets… → two_level at each. Or order, rabi, width, shape (0
-/// gaussian, 1 sine, 2 square), step and: 2 → start, end, area; 3 t… → envelope at each; 4 offset, t → every amplitude's re, then im,
-/// from order −(n − 1) up in steps of 2; 5 offsets… → transfer at each; 6 offset, times… → the shares of all orders at each time.
+/// gaussian, 1 sine, 2 square, 3 sinc, 4 reburp), step, zeros, how many tones, the share, rate and phase of each, and: 2 → start, end,
+/// area; 3 t… → envelope at each; 4 offset, t → every amplitude's re, then im, from order −(n − 1) up in steps of 2; 5 offsets… →
+/// transfer at each; 6 offset, times… → the shares of all orders at each time; 7 t… → drive at each, re, then im.
 fn bragg_op(a: &mut Args) -> Result<Vec<f64>> {
     let what = a.whole("what")?;
     let order = a.whole("order")?;
@@ -1150,14 +1151,28 @@ fn bragg_op(a: &mut Args) -> Result<Vec<f64>> {
         0 => Shape::Gaussian,
         1 => Shape::Sine,
         2 => Shape::Square,
+        3 => Shape::Sinc,
+        4 => Shape::Reburp,
         _ => return bad("unknown shape"),
     };
-    let p = Pulse::new(order, rabi, width, shape, a.f()?)?;
+    let (step, zeros) = (a.f()?, a.f()?);
+    let mut tones = Vec::new();
+    for _ in 0..a.whole("tones")? {
+        tones.push(Tone {
+            share: a.f()?,
+            rate: a.f()?,
+            phase: a.f()?,
+        });
+    }
+    let p = Pulse::new(order, rabi, width, shape, step, zeros, tones)?;
     match what {
         2 => Ok(vec![p.start, p.end, p.area]),
         3 => Ok(a.rest().iter().map(|&t| p.envelope(t)).collect()),
         4 => Ok(split(&p.amplitudes(a.f()?, a.f()?)?.1)),
         5 => a.rest().iter().map(|&q| p.transfer(q)).collect(),
+        7 => Ok(split(
+            &a.rest().iter().map(|&t| p.drive(t)).collect::<Vec<_>>(),
+        )),
         _ => {
             let offset = a.f()?;
             Ok(p.trace(a.rest(), offset)?.1.concat())

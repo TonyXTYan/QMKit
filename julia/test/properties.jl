@@ -436,6 +436,25 @@ end
     angles = ((1:4000) .- 0.5) .* π ./ 4000
     bessel(n) = sum(cos.(n .* angles .- area .* sin.(angles))) / 4000
     @test all(abs(abs2(c) - bessel(abs(k + order) ÷ 2)^2) < 1e-5 for (k, c) in zip(m, psi) if abs(k) < 9)
+    # A cosine is two tones, and shifting a single one moves its resonance by a quarter of its rate and its phase into the state it reaches.
+    rate, phase = 6.0, 0.7
+    two = b.pulse(order = 1, rabi = 0.8, width = 5, tones = [(0.5, rate, phase), (0.5, -rate, -phase)])
+    @test two.area ≈ b.pulse(order = 1, rabi = 0.8, width = 5).area && near(qm.drive(two, 0.3), qm.envelope(two, 0.3) * cos(rate * 0.3 + phase), 1e-14)
+    plain, moved = b.pulse(order = 1, rabi = 0.4, width = 5), b.pulse(order = 1, rabi = 0.4, width = 5, tones = [(1, rate, phase)])
+    @test near(qm.transfer(moved, rate / 4 + 0.05), qm.transfer(plain, 0.05), 1e-6)
+    @test near(qm.transfer(two, rate / 4), qm.transfer(plain, 0), 0.02)
+    for shape in (:sinc, :reburp)                                       # the area is that of the envelope
+        weak = b.pulse(; order = 1, rabi = 1e-3, width = 3, shape, zeros = 2.3)
+        ts = range(weak.start, weak.end, 4001)
+        @test isapprox(weak.area, step(ts) * (sum(qm.envelope(weak, t) for t in ts) - (qm.envelope(weak, ts[1]) + qm.envelope(weak, ts[end])) / 2); rtol = 1e-5)
+        @test qm.envelope(weak, 0) ≈ 1e-3
+    end
+    ladder = qm.amplitudes(b.pulse(order = 1, rabi = 0.15, width = 60, shape = :square, tones = [(1, 8i, 0) for i in 0:7]))
+    @test sum(abs2, ladder.psi[ladder.orders .> 11]) > 0.05 && abs2(ladder.psi[end]) < 1e-12
+    @test eltype(qm.amplitudes(b.pulse(order = 1, rabi = 1f0, width = 1f0, tones = [(1f0, 2f0, 0f0)]), 0f0).psi) <: Complex
+    for wrong in ((; tones = []), (; tones = [(1, 0)]), (; tones = [(1, NaN, 0)]), (; zeros = 0), (; shape = :round))
+        @test_throws ArgumentError b.pulse(; order = 1, rabi = 1, width = 1, wrong...)
+    end
     p = b.pulse(order = 3, rabi = 15, width = 0.4)
     shares = abs2.(qm.amplitudes(p, 0.17).psi)
     @test sum(shares) ≈ 1 && qm.transfer(p, 0.17) ≈ qm.transfer(p, -0.17) && qm.envelope(p, 0) == 15 && qm.envelope(p, 9) == 0

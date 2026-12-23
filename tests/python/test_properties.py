@@ -1276,6 +1276,55 @@ def test_bragg_symmetries_and_errors(qm):
             call()
 
 
+def test_tones_of_a_bragg_pulse(qm):
+    """One pulse with several resonances (arXiv:2411.09284 and 2609.02009)."""
+    b = qm.bragg
+    rate, phase = 1.2, 0.7
+    # A cosine is two tones, and shifting a single one moves its resonance by a quarter of its rate and its phase into the state it reaches.
+    p = b.pulse(1, 0.8, 5.0, tones=[(0.5, rate, phase), (0.5, -rate, -phase)])
+    at = np.array([-3.0, 0.0, 1.1])
+    assert np.allclose(p.drive(at), p.envelope(at) * np.cos(rate * at + phase), atol=1e-15)
+    assert p.drive(0.0) == pytest.approx(0.8 * math.cos(phase), abs=1e-15)
+    plain, moved = b.pulse(1, 0.4, 5.0), b.pulse(1, 0.4, 5.0, tones=[(1, rate, phase)])
+    for q in (-0.05, 0.0, 0.03):
+        # Alike but for the momentum of a neighbour much further off: in long pulses the two are the same.
+        assert moved.transfer(rate / 4 + q) == pytest.approx(plain.transfer(q), abs=3e-3)
+    def imprint(pulse, q):
+        out = pulse.amplitudes(q)
+        m, c = out["orders"], out["psi"] * np.exp(1j * pulse.end * ((out["orders"] + q) ** 2 + (1 - q) ** 2))
+        return -np.angle(1j * c[m == 1][0])
+    assert imprint(plain, 0.0) == pytest.approx(0, abs=0.06)          # the pull of the next orders
+    assert imprint(moved, rate / 4) - imprint(b.pulse(1, 0.4, 5.0, tones=[(1, rate, 0)]), rate / 4) == pytest.approx(phase, abs=1e-9)
+    # Both ends of the same light: started the other way round, the shares swap and nothing is lost.
+    shares = np.abs(p.amplitudes(0.3)["psi"]) ** 2
+    assert shares.sum() == pytest.approx(1, abs=1e-12)
+    mirror = b.pulse(1, 0.8, 5.0, tones=[(0.5, -rate, -phase), (0.5, rate, phase)])
+    assert mirror.transfer(-0.3) == pytest.approx(p.transfer(0.3), abs=1e-9)
+    # The area of a sinc and of a reburp, for a pulse too weak to do anything else.
+    for shape, zeros in (("sinc", 3), ("sinc", 0.4), ("reburp", 3)):
+        weak = b.pulse(1, 1e-3, 2.0, shape, zeros=zeros)
+        t = np.linspace(weak.start, weak.end, 4001)
+        assert weak.area == pytest.approx(np.trapezoid(weak.envelope(t), t), rel=1e-5)
+        assert weak.envelope(0.0) == pytest.approx(1e-3, rel=1e-12)
+    # Tones that are resonant one after the other carry atoms far up. The states kept reach that far, and nothing gets to the last of them.
+    ladder = b.pulse(1, 0.15, 60.0, "square", tones=[(1, 8 * i, 0) for i in range(8)]).amplitudes()
+    far = np.abs(ladder["psi"]) ** 2
+    assert far[ladder["orders"] > 11].sum() > 0.05 and far[-1] < 1e-12
+    # The same ladder as atoms with an offset see it goes as far, though it lies elsewhere among the states.
+    pulse, seen = (b.pulse(1, 0.15, 60.0, "square", tones=[(1, 8 * i - shift, 0) for i in range(8)]) for shift in (0, 60))
+    assert seen.transfer(-15) == pytest.approx(pulse.transfer(), abs=1e-7)
+    far = np.abs(b.pulse(1, 0.15, 60.0, "square", tones=[(1, 8 * i + 4 - 60, 0) for i in range(16)]).amplitudes(-15)["psi"]) ** 2
+    assert far[0] < 1e-12 and far[-1] < 1e-12
+    # A time too short for a step, and light too weak to square.
+    brief = b.pulse(1, 1, 1, "square")
+    faint = [b.pulse(1, 1, 1, "square", tones=[(share, 0, phase)]).amplitudes() for share, phase in ((1e-320, math.pi / 2), (3e-162, math.pi / 4), (1e-323, 0.6))]
+    for out in (brief.amplitudes(0, brief.start + 1e-13), *faint):
+        assert np.linalg.norm(out["psi"]) == pytest.approx(1, abs=1e-12)
+    for kw in ({"tones": []}, {"tones": [(1, 0)]}, {"tones": [(1, math.nan, 0)]}, {"zeros": 0}):
+        with pytest.raises(ValueError):
+            b.pulse(1, 1, 1, **kw)
+
+
 def test_bragg_against_mueller_chiow_and_chu(qm):
     """Physical Review A 77, 023609 (2008), section V D: order 5, a peak of 38 ω_r. Their populations are met at half of the widths they print."""
     for width, stays, goes in ((0.26, 0.0035, 0.89), (0.29, 0.029, 0.94)):

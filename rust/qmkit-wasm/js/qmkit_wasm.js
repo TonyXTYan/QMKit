@@ -29,7 +29,7 @@
 // Every number is computed in WebAssembly; this file only moves numbers in and out of the module's buffers and
 // builds the same objects js/qmkit.js returns. The op codes and buffer layouts are documented in src/lib.rs.
 
-const ABI = 7;
+const ABI = 8;
 const OP = {
   gridAxes: 1, toK: 2, fromK: 3, norm: 4, normalize: 5, overlap: 6, moments: 7, momentsK: 8, integrate: 9,
   units: 10, coverage: 11, infinite: 20, finite: 21, harmonic: 22, barrier: 30, well: 31, step: 32, piecewise: 33, gaussian: 40, box: 50,
@@ -845,18 +845,21 @@ export function load(bytes) {
   });
 
   // --- Bragg pulses ---
-  const SHAPES = ["gaussian", "sine", "square"];
+  const SHAPES = ["gaussian", "sine", "square", "sinc", "reburp"];
   /** The states of an answer that holds `n` of them: from −(n − 1) up, in steps of 2. */
   const orders = (n) => Float64Array.from({ length: n }, (_, i) => 2 * i - n + 1);
   class BraggPulse {
-    constructor({ order, rabi, width, shape = "gaussian", step = 0.05 }) {
+    constructor({ order, rabi, width, shape = "gaussian", step = 0.05, zeros = 3, tones = [[1, 0, 0]] }) {
       const kind = SHAPES.indexOf(shape);
       if (kind < 0) throw new RangeError(`shape must be one of ${SHAPES.join(", ")}, got ${shape}`);
-      this._p = [order, rabi, width, kind, step];
+      tones = Array.from(tones ?? [], (it) => Array.from(it ?? []));
+      if (!tones.length || !tones.every((it) => it.length === 3 && it.every(Number.isFinite))) throw new RangeError("tones must be one or more of [share, rate, phase]");
+      this._p = [order, rabi, width, kind, step, zeros, tones.length, ...tones];
       const [start, end, area] = call(OP.bragg, 2, this._p);
-      Object.assign(this, { order, rabi, width, shape, step, start, end, area });
+      Object.assign(this, { order, rabi, width, shape, step, zeros, tones, start, end, area });
     }
     envelope(t) { return scalarOrArray(t, call(OP.bragg, 3, this._p, xs(t))); }
+    drive(t) { return complexOut(t, call(OP.bragg, 7, this._p, xs(t))); }
     amplitudes(offset = 0, t = this.end) {
       const v = halves(call(OP.bragg, 4, this._p, offset, t));
       return { orders: orders(v.re.length), ...v };

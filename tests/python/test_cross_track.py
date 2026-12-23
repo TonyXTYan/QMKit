@@ -203,10 +203,11 @@ def test_bragg(pair):
     out = []
     for qm in pair:
         row = []
-        for i, shape in enumerate(("gaussian", "sine", "square")):
-            p = qm.bragg.pulse(i + 1, 3.0 + 4 * i, 0.6, shape)
+        for i, shape in enumerate(("gaussian", "sine", "square", "sinc", "reburp")):
+            more = {"tones": [(0.7, 1.3, 0.4), (-0.3, -2.0, 1.0)]} if i % 2 else {}
+            p = qm.bragg.pulse(i % 3 + 1, 3.0 + 4 * (i % 3), 0.6, shape, zeros=2.3, **more)
             every, part, path = p.amplitudes(0.1), p.amplitudes(-1.4, 0.1), p.trace([-9, 0, 0.2, 9], 0.3)
-            row += [[p.start, p.end, p.area, p.envelope(0.1)], p.envelope(np.array([-9, 0, 0.2])), every["orders"], every["psi"], part["orders"], part["psi"],
+            row += [[p.start, p.end, p.area, p.envelope(0.1)], p.envelope(np.array([-9, 0, 0.2])), p.drive(0.1), p.drive(np.array([-9, 0, 0.2])), every["orders"], every["psi"], part["orders"], part["psi"],
                     p.transfer(np.array([-0.4, 0, 2])), p.transfer(0.2), path["orders"], path["rows"],
                     qm.bragg.effective_rabi(i + 1, 5.0), qm.bragg.two_level(i + 1, 5.0, 2.0, np.array([0, 0.1])), qm.bragg.two_level(1, 0.0, 2.0)]
         out.append(row)

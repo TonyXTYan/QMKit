@@ -162,7 +162,7 @@ def evaluate(qm, func, p):
         case "teleport.arrow":
             return qm.teleport.arrows(p["v"], p["quality"])[p["answer"], "xyz".index(p["axis"])]
         case "bragg.share" | "bragg.turn":
-            out = qm.bragg.pulse(p["order"], p["rabi"], p["width"], p["shape"], step=0.005).amplitudes(p["offset"])
+            out = qm.bragg.pulse(p["order"], p["rabi"], p["width"], p["shape"], step=0.005, **{k: p[k] for k in ("zeros", "tones") if k in p}).amplitudes(p["offset"])
             at = dict(zip(out["orders"].tolist(), out["psi"]))
             return abs(at[p["m"]]) ** 2 if func == "bragg.share" else float(np.angle(at[p["order"]] / at[-p["order"]]))
         case "condensate.polylog":

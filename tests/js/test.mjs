@@ -865,13 +865,35 @@ if (loaded["qmkit.js"] && loaded.wasm) {
   });
 
   test("qmkit.js and wasm agree on Bragg pulses", () => {
-    const [a, b] = [js, rs].map(({ bragg }) => ["gaussian", "sine", "square"].flatMap((shape, i) => {
-      const p = bragg.pulse({ order: i + 1, rabi: 3 + 4 * i, width: 0.6, shape });
+    const [a, b] = [js, rs].map(({ bragg }) => ["gaussian", "sine", "square", "sinc", "reburp"].flatMap((shape, i) => {
+      const [order, tones] = [(i % 3) + 1, i % 2 ? [[0.7, 1.3, 0.4], [-0.3, -2, 1]] : undefined];
+      const p = bragg.pulse({ order, rabi: 3 + 4 * (i % 3), width: 0.6, shape, zeros: 2.3, tones });
       const [all, part, path] = [p.amplitudes(0.1), p.amplitudes(-1.4, 0.1), p.trace([-9, 0, 0.2, 9], 0.3)];
-      return [[p.start, p.end, p.area, p.envelope(0.1)], p.envelope([-9, 0, 0.2]), all.orders, all.re, all.im, part.orders, part.re, part.im, p.transfer([-0.4, 0, 2]),
-        [p.transfer(0.2)], path.orders, path.rows.flatMap((row) => [...row]), [bragg.effectiveRabi(p)], bragg.twoLevel({ ...p, time: 2, offset: [0, 0.1] })];
+      return [[p.start, p.end, p.area, p.envelope(0.1), p.drive(0.1).re, p.drive(0.1).im], p.envelope([-9, 0, 0.2]), p.drive([-9, 0, 0.2]).im, all.orders, all.re, all.im, part.orders, part.re, part.im, p.transfer([-0.4, 0, 2]),
+        [p.transfer(0.2)], path.orders, path.rows.flatMap((row) => [...row]), [bragg.effectiveRabi({ order, rabi: p.rabi })], bragg.twoLevel({ order, rabi: p.rabi, time: 2, offset: [0, 0.1] })];
     }));
     a.forEach((v, i) => near(v, b[i], 1e-11, 1e-12));
+  });
+
+  test("Bragg pulses at the ends of what they take, in qmkit.js and wasm", () => {
+    for (const { bragg } of [js, rs]) {
+      const base = { order: 1, rabi: 1, width: 1, shape: "square" };
+      // Light too weak to square, or to have a phase, and a time too short for a step.
+      for (const [share, phase] of [[1e-320, Math.PI / 2], [3e-162, Math.PI / 4], [1e-323, 0.6]]) {
+        const faint = bragg.pulse({ ...base, tones: [[share, 0, phase]] }).amplitudes(0);
+        near([Math.hypot(...faint.re, ...faint.im)], [1], 1e-12);
+      }
+      const p = bragg.pulse(base);
+      const brief = p.amplitudes(0, p.start + 1e-13);
+      near([Math.hypot(...brief.re, ...brief.im)], [1], 1e-12);
+      for (const tones of [[], null, [null], [[1, 0]], [[1, NaN, 0]]]) assert.throws(() => bragg.pulse({ ...base, tones }), RangeError);
+      // Anything that can be gone through once will do, and it is copied.
+      const own = [[0.5, 1, 0.2], [0.5, -1, 0]];
+      const [once, twice] = [bragg.pulse({ ...base, tones: own.values() }), bragg.pulse({ ...base, tones: own })];
+      own[0][0] = 9;
+      near(once.amplitudes(0.1).re, twice.amplitudes(0.1).re, 0, 0);
+      assert.equal(twice.tones[0][0], 0.5);
+    }
   });
 
   test("qmkit.js and wasm agree in 2D", () => {

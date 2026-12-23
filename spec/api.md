@@ -585,26 +585,35 @@ rates in `ω_r = ħk²/2M` and times in `1/ω_r`. The state of momentum `m + off
 `m ± 2` with `Ω(t)/2`, `Ω` being the two-photon Rabi frequency `Ω₁Ω₂/2Δ`, as in Müller, Chiow and Chu, *Physical Review A* 77, 023609 (2008).
 Every atom starts in `m = −order`, and `m = +order` is where a Bragg pulse takes it.
 
-`bragg.pulse(order, rabi, width, shape="gaussian", step=0.05)`: `rabi` is the peak of `Ω`. With `t` from the middle of the pulse, `Ω/rabi` is
+`bragg.pulse(order, rabi, width, shape="gaussian", step=0.05, zeros=3, tones=[(1, 0, 0)])`: `rabi` is the peak of `Ω`. With `t` from the middle of the
+pulse, `Ω/rabi` is
 
 | `shape` | | from `start` to `end` |
 |---|---|---|
 | `gaussian` | `e^{−t²/2·width²}` | `±5·width` |
 | `sine` | `cos²(πt/width)` | `±width/2` |
 | `square` | 1 | `±width/2` |
+| `sinc` | `sin(x)/x`, `x = 2π·zeros·t/width` | `±width/2`, with that many zeros to either side |
+| `reburp` | `Σ aₙ cos(2πnt/width)`, `n` from 0 to 15, `aₙ` the sizes in arXiv:2411.09284 over their sum, 6.24 | `±width/2` |
+
+`tones` make one pulse out of several lattices that move past each other: each is `(share, rate, phase)`, and what takes `m` to `m + 2` is then
+`Ω(t)/2 · Σ share·e^{−i(rate·t + phase)}`, with its conjugate for the way back. A tone's resonance is at `offset = rate/4` for every order, and its phase
+is that of a lattice `cos(2kz − rate·t − phase)`. Two with half each at `±rate` and `±phase` are a pulse times `cos(rate·t + phase)`.
 
 | Member | Value |
 |---|---|
-| `start`, `end`, `area` | `area` is `∫Ω dt`, for a Gaussian without its cut ends. For order 1 in a long pulse a mirror has `π` |
-| `envelope(t)` | `Ω(t)`, 0 outside the pulse |
+| `start`, `end`, `area` | `area` is `∫Ω dt`, for a Gaussian without its cut ends. For order 1 in a long pulse a mirror has `π`, or that much in each tone |
+| `envelope(t)` | `Ω(t)`, 0 outside the pulse, without the tones |
+| `drive(t)` | `Ω(t)` with them, a complex number |
 | `amplitudes(offset=0, t=end)` | of all the states kept: `orders`, from `−(N − 1)` to `N − 1` in steps of 2, and in Python `psi`, in JavaScript `re` and `im` |
 | `transfer(offset=0)` | the share in `+order` at the end; an array of offsets gives an array |
 | `trace(times, offset=0)` | `orders`, and `rows`: every state's share at each of the times, which must not go back |
 
-The states reach 4 pairs past `√(rabi + order²) + |offset|`. Between free phases, which are exact, the light acts at six points of every step, a
+The states reach 4 pairs past `p = √(rabi·Σ|share| + order²) + max(|offset|, |rate|/4)`, with the largest `|rate|`: tones can hand an atom on
+from one to the next. Between free phases, which are exact, the light acts at six points of every step, a
 splitting of fourth order (Blanes and Moan, *Journal of Computational and Applied Mathematics* 142, 313, 2002). Steps are no longer than `step`, nor than
-`min(40·step, 8)/rabi`, `min(40·step, 4)` over the largest gap in energy between neighbours that matter, `4(√(rabi + order²) + |offset| + 1)`, a third of
-the width of a Gaussian and a twelfth of a sine. With the default `step` shares are good to about 1e-7 for order 1, and to 1e-5 for order 5 at `rabi` 38.
+`min(40·step, 8)/(rabi·Σ|share|)`, `min(40·step, 4)` over the largest gap in energy between neighbours that matter, `4(p + 1)`,
+a third of the width of a Gaussian, a twelfth of a sine, a twelfth of a sinc over the larger of `zeros` and 1, and a 180th of a reburp. With the default `step` shares are good to about 1e-7 for order 1, and to 1e-5 for order 5 at `rabi` 38.
 
 | Function | Value |
 |---|---|
@@ -614,7 +623,7 @@ the width of a Gaussian and a twelfth of a sine. With the default `step` shares 
 ## Errors
 
 Invalid input raises (`ValueError` in Python, `RangeError` in JavaScript, `ArgumentError` in Julia, a message and a `Failure` in the Wolfram Language): a non-positive width, mass, `hbar`,
-`omega` or `V0`; an empty interval in `coverage`; an array of the wrong shape; a 2D split-step whose axes are not powers
+`omega` or `V0`; an empty interval in `coverage`; no `tones`, or one that is not three finite numbers; an array of the wrong shape; a 2D split-step whose axes are not powers
 of two; a momentum past `πħ/(2dx)` in `wigner`; a negative `kappa`; hydrogen numbers outside `n ≥ 1`, `0 ≤ l < n`,
 `|m| ≤ l`; a `visibility` or `coherence` outside `[0, 1]`; slits wider than their separation; an object with no openings or an empty one;
 an unknown plane; `classical` pairs with `delta > 2 spread`; an `overlap`, `purity` or `reflectivity` outside its range; unknown

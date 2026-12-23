@@ -201,6 +201,13 @@ B = qm.bragg.pulse(2, 9, 0.4, "sine")
 seen = B.trace([-0.1, 0, 0.15], 0.2)["rows"]
 row('With[{b = BraggPulse[2, 9, 2/5, "sine"]}, {b["envelope", {0, 1/10, 1}], b["area"], b["start"], b["end"], b["transfer", 1/5], b["trace", {-1/10, 0, 3/20}, 1/5]["rows"]}]',
     [[B.envelope(0), B.envelope(0.1), B.envelope(1)], B.area, B.start, B.end, B.transfer(0.2), seen], 1e-9)
+tones = '{{7/10, 13/10, 2/5}, {-3/10, -2, 1}}'
+for shape in ("sinc", "reburp"):
+    B = qm.bragg.pulse(1, 6, 0.4, shape, zeros=2.3, tones=[(0.7, 1.3, 0.4), (-0.3, -2, 1)])
+    row(f'With[{{b = BraggPulse[1, 6, 2/5, "{shape}", 1/20, 23/10, {tones}]}}, {{b["envelope", {{0, 1/10, 1}}], b["drive", {{0, 1/10, 1}}], b["area"], b["start"], b["transfer", 1/5]}}]',
+        [B.envelope(np.array([0, 0.1, 1])), B.drive(np.array([0, 0.1, 1])), B.area, B.start, B.transfer(0.2)], 1e-9)
+row('BraggPulse[1, r, w, "sinc", 1/20, n, {{s, d, f}}]["drive", t]', qm.bragg.pulse(1, 6, 0.4, "sinc", zeros=2.3, tones=[(0.7, 1.3, 0.4)]).drive(0.1),
+    r="6", w="2/5", n="23/10", s="7/10", d="13/10", f="2/5", t="1/10")
 row('BraggEffectiveRabi[3, r]', qm.bragg.effective_rabi(3, 0.7), r="7/10")
 row('BraggTwoLevel[2, r, t, d]', qm.bragg.two_level(2, 0.7, 5, 0.01), r="7/10", t="5", d="1/100")
 

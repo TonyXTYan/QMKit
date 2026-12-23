@@ -1289,7 +1289,7 @@ teleport = _Teleport()
 
 
 # --- Bragg pulses ------------------------------------------------------------------------------------------------------
-_SHAPES = ("gaussian", "sine", "square")
+_SHAPES = ("gaussian", "sine", "square", "sinc", "reburp")
 
 
 def _orders(n):
@@ -1297,16 +1297,23 @@ def _orders(n):
 
 
 class Pulse:
-    def __init__(self, order, rabi, width, shape="gaussian", step=0.05):
+    def __init__(self, order, rabi, width, shape="gaussian", step=0.05, zeros=3, tones=((1, 0, 0),)):
         if shape not in _SHAPES:
             raise ValueError(f"shape must be one of {', '.join(_SHAPES)}, got {shape!r}")
         self.order, self.rabi, self.width, self.shape, self.step = order, float(rabi), float(width), shape, float(step)
-        self._p = [order, rabi, width, _SHAPES.index(shape), step]
+        self.zeros, self.tones = float(zeros), [tuple(float(v) for v in it) for it in tones]
+        if any(len(it) != 3 for it in self.tones):
+            raise ValueError("tones must be one or more of (share, rate, phase)")
+        self._p = [order, rabi, width, _SHAPES.index(shape), step, zeros, len(self.tones), *self.tones]
         self.start, self.end, self.area = (float(v) for v in _call("bragg", 2, self._p))
 
     def envelope(self, t):
         v = _call("bragg", 3, self._p, t)
         return float(v[0]) if np.ndim(t) == 0 else v.reshape(np.shape(t))
+
+    def drive(self, t):
+        v = _halves(_call("bragg", 7, self._p, t))
+        return complex(v[0]) if np.ndim(t) == 0 else v.reshape(np.shape(t))
 
     def amplitudes(self, offset=0.0, t=None):
         psi = _halves(_call("bragg", 4, self._p, offset, self.end if t is None else t))

@@ -66,24 +66,35 @@ member[CondensateTrap, "column", {"x", "y", "t", "flight" -> 0}, Module[{p = #, 
 (* Six stages of fourth order (Blanes and Moan 2002): shares of a step for the free phases and, between them, for the light. *)
 freeShares = With[{a = {0.0792036964311957, 0.353172906049774, -0.0420650803577195}}, Join[a, {1 - 2 Total[a]}, Reverse[a]]];
 lightShares = With[{b = {0.209515106613362, -0.143851773179818}}, Join[b, {1/2 - Total[b], 1/2 - Total[b]}, Reverse[b]]];
-defineObject[BraggPulse, {"order", "rabi", "width", "shape" -> "gaussian", "step" -> 0.05},
-  "a pulse of light that takes atoms from the momentum -order to +order; its shape is gaussian, sine or square.",
+(* The reburp pulse of Geen and Freeman (1991): its cosines, divided by their sum so that the peak is 1. *)
+reburp = {48, 103, 109, 159, 86, 44, 27, 17, 10, 8, 4, 4, 1, 2, 0, 2}/624;
+defineObject[BraggPulse, {"order", "rabi", "width", "shape" -> "gaussian", "step" -> 0.05, "zeros" -> 3, "tones" -> {{1, 0, 0}}},
+  "a pulse of light that takes atoms from the momentum -order to +order; its shape is gaussian, sine, square, sinc with so many zeros on each side, or reburp, and its light the sum of its tones, each {share, rate, phase}.",
   Module[{p = #, half, area, smooth},
-    whole[p, 1, "order"]; positive[p, "width", "step"]; nonnegative[p, "rabi"];
+    whole[p, 1, "order"]; positive[p, "width", "step", "zeros"]; nonnegative[p, "rabi"];
+    If[Not[MatchQ[p["tones"], {{_, _, _} ..}]] || AnyTrue[Flatten[p["tones"], 1], wrong[#, Im[#] == 0 &] &], refuse["tones must be one or more of {share, rate, phase}"]];
     {half, area, smooth} = p["width"] Switch[p["shape"],
       "gaussian", {5, Sqrt[2 Pi], 1/3}, "sine", {1/2, 1/2, 1/12}, "square", {1/2, 1, Infinity},
-      _, refuse["shape must be gaussian, sine or square, got ", p["shape"]]];
+      "sinc", {1/2, SinIntegral[Pi p["zeros"]]/(Pi p["zeros"]), 1/(12 Max[p["zeros"], 1])}, "reburp", {1/2, First[reburp], 1/180},
+      _, refuse["shape must be gaussian, sine, square, sinc or reburp, got ", p["shape"]]];
     Join[p, <|"start" -> -half, "end" -> half, "area" -> p["rabi"] area, "smooth" -> smooth|>]] &]
 envelope[p_, t_] := If[Abs[t] > p["end"], 0,
-  p["rabi"] Switch[p["shape"], "gaussian", Exp[-(t/p["width"])^2/2], "sine", Cos[Pi t/p["width"]]^2, _, 1]]
+  p["rabi"] Switch[p["shape"], "gaussian", Exp[-(t/p["width"])^2/2], "sine", Cos[Pi t/p["width"]]^2,
+    "sinc", Sinc[2 Pi p["zeros"] t/p["width"]], "reburp", reburp . Cos[2 Pi Range[0, 15] t/p["width"]], _, 1]]
 member[BraggPulse, "envelope", {"t"}, With[{p = #}, over[envelope[p, #] &, p["t"]]] &]
+(* The sum of the tones, without the envelope: what takes m to m + 2. *)
+together[p_, t_] := Total[#1 Exp[-I (#2 t + #3)] & @@@ p["tones"]]
+member[BraggPulse, "drive", {"t"}, With[{p = #}, over[envelope[p, #] together[p, #] &, p["t"]]] &]
 
-(* About the largest momentum that the light gives, and the longest step: shorter for strong light, for neighbours far apart in energy, whose
-   phase must not come round within one, and for short pulses. *)
-reach[p_] := Sqrt[p["rabi"] + p["order"]^2] + Abs[p["offset"]]
-longest[p_] := N[Min[p["step"], If[p["rabi"] == 0, Infinity, Min[40 p["step"], 8]/p["rabi"]], Min[40 p["step"], 4]/(4 (reach[p] + 1)), p["smooth"]]]
-(* The amplitudes at the times, one row each. Among the light's own states each only turns, however strong the light. *)
-follow[p_, times_] := Module[{more, m, c, values, vectors, at = N[p["start"]], energies, steps, dt, turns, t},
+(* About the largest momentum that the light gives, as several tones can hand an atom on from one to the next, as far as any is resonant: at
+   rate/4 - offset, halfway between two states. And the longest step: shorter for strong light, for neighbours far apart in energy and fast tones, whose phase must not come round
+   within one, and for short pulses. *)
+strongest[p_] := p["rabi"] Total[Abs[p["tones"][[All, 1]]]]
+reach[p_] := Sqrt[strongest[p] + p["order"]^2] + Max[Abs[p["offset"]], Abs[p["tones"][[All, 2]]]/4, Abs[p["tones"][[All, 2]]/4 - p["offset"]]]
+longest[p_] := N[Min[p["step"], If[strongest[p] == 0, Infinity, Min[40 p["step"], 8]/strongest[p]], Min[40 p["step"], 4]/(4 (reach[p] + 1)), p["smooth"]]]
+(* The amplitudes at the times, one row each. A phase of the light is a phase between neighbours: it is taken out of the states and put back
+   after. Then among the light's own states each only turns, however strong the light. *)
+follow[p_, times_] := Module[{more, m, c, values, vectors, at = N[p["start"]], energies, steps, dt, turns, t, now, wind},
   more = 4 + Ceiling[Max[reach[p] - p["order"], 0]/2];
   m = Range[-2 more - p["order"], 2 more + p["order"], 2];
   c = N[Boole[Thread[m == -p["order"]]]] + 0. I;
@@ -94,8 +105,8 @@ follow[p_, times_] := Module[{more, m, c, values, vectors, at = N[p["start"]], e
       steps = Max[1, Ceiling[(stop - at)/longest[p] - 10^-9]]; dt = (stop - at)/steps;
       turns = Exp[-I # dt energies] & /@ freeShares;
       Do[t = at + k dt;
-        Do[t += freeShares[[s]] dt;
-          c = (Exp[-I envelope[p, t] lightShares[[s]] dt values] (vectors . (turns[[s]] c))) . vectors, {s, 6}];
+        Do[t += freeShares[[s]] dt; now = N[together[p, t]]; wind = If[now == 0, 1, now/Abs[now]]^Range[Length[m]];
+          c = wind ((Exp[-I envelope[p, t] Abs[now] lightShares[[s]] dt values] (vectors . (turns[[s]] c/wind))) . vectors), {s, 6}];
         c = Last[turns] c, {k, 0, steps - 1}];
       at = stop];
     c, {stop, N[Clip[times, {p["start"], p["end"]}]]}]}]

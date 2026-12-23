@@ -212,7 +212,8 @@ quantum eraser and ghost imaging followed, with `eraser` and `ghost`, then `path
 Still step 2: `System`, `Hamiltonian`, more than two dimensions, and the lab-atom units.
 
 Status, 2026-12-23: `bragg`, pulses of an optical lattice in momentum space with every order kept, is built on both tracks for the first
-tool among the demos, a Bragg pulse calculator. It is new code, not the N-D split-step of step 2.
+tool among the demos, a Bragg pulse calculator. It is new code, not the N-D split-step of step 2. The second tool puts two resonances in one
+pulse, for which `bragg.pulse` took `tones` and two more shapes.
 
 ## 11. Open decisions
 

@@ -174,6 +174,12 @@ VerificationTest[Module[{p = BraggPulse[3, 15., 0.4], path, one}, path = p["trac
     one[step_] := BraggPulse[1, 6., 0.4, "step" -> step]["transfer", 0.1];
     {near[Last[path["rows"]], Abs[p["amplitudes", 0.17]["psi"]]^2, 10^-5], near[p["transfer", 0.17], p["transfer", -0.17], 10^-12], 11 < Abs[one[0.08] - one[0.005]]/Abs[one[0.04] - one[0.005]] < 24}],
   {True, True, True}, TestID -> "Bragg pulses, mirrored and of fourth order"]
+VerificationTest[Module[{rate = 6., phase = 0.7, two, plain = BraggPulse[1, 0.4, 5.], moved, ladder},
+    two = BraggPulse[1, 0.8, 5., "tones" -> {{1/2, rate, phase}, {1/2, -rate, -phase}}]; moved = BraggPulse[1, 0.4, 5., "tones" -> {{1, rate, phase}}];
+    ladder = BraggPulse[1, 0.15, 60., "square", "tones" -> Table[{1, 8 i, 0}, {i, 0, 7}]]["amplitudes"];
+    {near[two["drive", 0.3], two["envelope", 0.3] Cos[rate 0.3 + phase], 10^-14], near[moved["transfer", rate/4 + 0.05], plain["transfer", 0.05], 10^-6],
+     near[two["transfer", rate/4], plain["transfer"], 0.02], Total[Abs[Pick[ladder["psi"], Thread[ladder["orders"] > 11]]]^2] > 0.05 && Abs[Last[ladder["psi"]]]^2 < 10^-12}],
+  {True, True, True, True}, TestID -> "Bragg pulses of several tones"]
 
 VerificationTest[{refused[WellsInfinite[-1]], refused[WellsInfinite[]], refused[WellsInfinite[1, "l" -> 2]], refused[WellsInfinite[1]["energy", 0]], refused[WellsInfinite[1]["enrgy", 1]],
     refused[WellsFinite[10, 1]["energy", 9]], refused[ScatterWell[1, 1]["T", 0]], refused[ScatterPiecewise[{1, 1}, {0, 1, 0}]], refused[GridDirichlet[8, 0, 1]["to_k", Range[8]]],
@@ -181,5 +187,5 @@ VerificationTest[{refused[WellsInfinite[-1]], refused[WellsInfinite[]], refused[
     refused[LatticeOptical[v]], refused[ShorFactors[2, r, 15]], refused[WellsInfinite[-Infinity]], refused[CondensateTrap[100, 1, 1, a]["fraction", 0.5]], refused[Superpose[WellsFinite[10, 1], {1, 1}]["mean_x"]], refused[PhaseSpaceCat[0, Pi]], refused[Hydrogen[]["radial", 2, 2, 1]],
     refused[BellChsh[{1, 2}]], refused[EraserSlits[1, 1.5]], refused[GhostClassical[2.1, 1]], refused[HomProbabilities[1, "statistics" -> "anyons"]], refused[FramesPurity[ConstantArray[1, {3, 3}]]],
     refused[LatticeOptical[1.]["energy", 0, 13]], refused[GroverSearch[3, 4]], refused[ShorOrder[3, 15]], refused[IonsGate[1, 0]], refused[ZenoDriven[0]], refused[SpinRotation[0.3, 1]],
-    refused[CondensateTrap[1, 1, 1, -1]], refused[TeleportFix[{0, 0, 1}, 4]], refused[BraggPulse[1, 1, 1, "round"]], refused[Superpose[WellsInfinite[1], {0, 0}]]},
-  ConstantArray[True, 37], TestID -> "wrong input is refused"]
+    refused[CondensateTrap[1, 1, 1, -1]], refused[TeleportFix[{0, 0, 1}, 4]], refused[BraggPulse[1, 1, 1, "round"]], refused[BraggPulse[1, 1, 1, "tones" -> {}]], refused[BraggPulse[1, 1, 1, "tones" -> {{1, 0}}]], refused[BraggPulse[1, 1, 1, "tones" -> {{1, Infinity, 0}}]], refused[BraggPulse[1, 1, 1, "zeros" -> 0]], refused[Superpose[WellsInfinite[1], {0, 0}]]},
+  ConstantArray[True, 41], TestID -> "wrong input is refused"]
