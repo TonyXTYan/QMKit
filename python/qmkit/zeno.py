@@ -16,6 +16,33 @@ def population(n, angle=math.pi):
     return (1 + math.cos(angle / n) ** n) / 2
 
 
+def _fraction(x):
+    """(1 − e^{−x})/x, and the same less 1. Each keeps its digits, the one for large x and the other for small x."""
+    if abs(x) > 1:
+        whole = (1 - cmath.exp(-x)) / x
+        return whole, whole - 1
+    total = term = -x / 2
+    k = 2
+    while abs(term) > 1e-17 * abs(total):
+        k += 1
+        term *= -x / k
+        total += term
+    return 1 + total, total
+
+
+def _log_tail(y):
+    """log(1 + y) − y for y up to 0.3, to its last digits for small y too."""
+    power = -y * y
+    total = term = power / 2
+    k = 2
+    while abs(term) > 1e-17 * abs(total):
+        k += 1
+        power *= -y
+        term = power / k
+        total += term
+    return total
+
+
 class Decay:
     def __init__(self, rate, width, detuning=0.0):
         positive(rate=rate, width=width)
@@ -23,26 +50,38 @@ class Decay:
         self.golden = rate / (1 + (detuning / width) ** 2)
         self.zeno_time = math.sqrt(2 / (rate * width))
 
-    def amplitude(self, t):
+    def _slow(self, t):
+        # With a = (μ − D)/2 the amplitude is e^{−at}(1 + at·(1 − e^{−Dt})/(Dt)), which cannot overflow and has no trouble at D = 0. In a slow
+        # decay a is a small difference of large numbers, so it is written as rate·width/(μ + D). In one that swings fast it is not,
+        # and there its phase has to keep in step with D's. Returns at, that fraction, and it less 1.
         mu = complex(self.width, -self.detuning)
-        d = cmath.sqrt(mu * mu - 2 * self.rate * self.width)
-        z = d * t / 2
-        # Written with e^{−(μ ∓ d)t/2}, which cannot overflow; near d = 0 the ratio sinh(z)/d goes over to t/2.
-        up, down = cmath.exp(-(mu - d) * t / 2), cmath.exp(-(mu + d) * t / 2)
-        ratio = cmath.exp(-mu * t / 2) * t / 2 * (1 + z * z / 6 * (1 + z * z / 20)) if abs(z) < 1e-2 else (up - down) / (2 * d)
-        return (up + down) / 2 + mu * ratio
+        pull = self.rate * self.width
+        d = cmath.sqrt(mu * mu - 2 * pull)
+        a = pull / (mu + d) if 2 * pull < abs(mu) ** 2 else (mu - d) / 2
+        return a * t, *_fraction(d * t)
+
+    def amplitude(self, t):
+        at, fraction, _ = self._slow(t)
+        return cmath.exp(-at) * (1 + at * fraction)
 
     def survival(self, t):
         return abs(self.amplitude(t)) ** 2
 
+    def _log_survival(self, t):
+        # Not the logarithm of survival(t), which has no digits left once that rounds to 1.
+        at, fraction, tail = self._slow(t)
+        y = at * fraction
+        if y == -1:
+            return -math.inf
+        return 2 * (cmath.log(1 + y) - at if max(abs(at), abs(y)) > 0.3 else at * tail + _log_tail(y)).real
+
     def watched(self, t, n):
         positive_int(n=n)
-        return self.survival(t / n) ** n
+        return math.exp(n * self._log_survival(t / n))
 
     def watched_rate(self, interval):
         positive(interval=interval)
-        s = self.survival(interval)
-        return -math.log(s) / interval if s > 0 else math.inf
+        return -self._log_survival(interval) / interval
 
 
 decay = Decay

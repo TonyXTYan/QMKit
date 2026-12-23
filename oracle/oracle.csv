@@ -307,6 +307,8 @@ zeno.watched#0,zeno.watched,"{""rate"":1.0,""width"":5.0,""detuning"":0.0,""t"":
 zeno.watched#1,zeno.watched,"{""rate"":1.0,""width"":0.4,""detuning"":0.0,""t"":6.0,""n"":3}",0.12535975711884746712,1e-10,1e-14
 zeno.watched#2,zeno.watched,"{""rate"":1.0,""width"":1.0,""detuning"":6.0,""t"":2.0,""n"":5}",0.79894986952288819065,1e-10,1e-14
 zeno.watched#3,zeno.watched,"{""rate"":0.5,""width"":1.0,""detuning"":0.0,""t"":3.0,""n"":1}",0.31116917729914964362,1e-10,1e-14
+zeno.watched#4,zeno.watched,"{""rate"":1e-12,""width"":1.0,""detuning"":0.0,""t"":1000000000000.0,""n"":1}",0.36787944117162626872,1e-10,1e-14
+zeno.watched#5,zeno.watched,"{""rate"":1e-09,""width"":1.0,""detuning"":1000.0,""t"":2000000000000000.0,""n"":1}",0.13533555390717941884,1e-10,1e-14
 grover.success#0,grover.success,"{""items"":8,""marked"":1,""steps"":2}",0.94531250000000000000,1e-12,1e-14
 grover.marked_re#0,grover.marked_re,"{""items"":8,""marked"":1,""steps"":2}",0.97227182413150284605,1e-12,1e-14
 grover.marked_im#0,grover.marked_im,"{""items"":8,""marked"":1,""steps"":2}",3.1673343694196300835e-41,1e-12,1e-14

@@ -159,6 +159,11 @@ VerificationTest[Module[{h = Hydrogen[], fine = Hydrogen[1.], places = {0, 2, 60
 VerificationTest[Module[{p = BraggPulse[1, 6., 0.4]}, {near[Abs[p["amplitudes", 0, p["start"] + 10.^-12]["psi"]]^2, Boole[Thread[p["amplitudes"]["orders"] == -1]], 10^-12],
     refused[p["trace", {p["end"] + 2, p["end"] + 1}]], near[ZenoDecay[10.^-12, 1.]["amplitude", 10.^12], Exp[-0.5], 10^-11], near[ScatterBarrier[100., 30.]["T", 1.], 0, 10^-300]}],
   {True, True, True, True}, TestID -> "tiny steps and slow decays"]
+VerificationTest[Table[With[{d = ZenoDecay[c[[1]], c[[2]], c[[3]]]}, {Abs[d["watched_rate", c[[4]]]/c[[5]] - 1] < 10^-11, Abs[d["watched", 10^9 c[[4]], 10^9] - Exp[-10^9 c[[4]] c[[5]]]] < 10^-11}],
+    {c, {{0.5, 1., 0., 0.001, 2.4991669790417188*^-4}, {1.*^-12, 1., 0, 1, 3.6787944117146191*^-13}, {1, 1, 5, 1.*^-7, 4.9999998333332373*^-8}, {1.*^-9, 2., -3000., 0.001, 4.4218312328891555*^-13},
+      {1, 1., 0, 1.*^-10, 4.9999999998333335*^-11}}}], ConstantArray[True, {5, 2}], TestID -> "looks so close that a survival rounds to 1"]
+VerificationTest[{ZenoDecay[r, w, d]["watched_rate", t] === -Log[ZenoDecay[r, w, d]["survival", t]]/t, MachineNumberQ[ZenoDecay[1., 2]["watched", 3, 4]], MachineNumberQ[ZenoDecay[1., 2]["watched_rate", 3]]},
+  {True, True, True}, TestID -> "a watched decay is a formula for symbols and a machine number for machine numbers"]
 VerificationTest[Module[{g = GhostEntangled[1., 1.], cat = PhaseSpaceCat[1., 0.], trap = CondensateTrap[1000., 1., 1., 0.01], ys = {-1, 0, 1}, basis},
     basis["n_min"] = 0; basis["hbar"] = 1; basis["energy", n_] := n + 1/2; basis["x_matrix", i_, j_] := WellsHarmonic[1]["x_matrix", i, j];
     {Dimensions[g["beam", "position", 0, ys]], Dimensions[g["beam", "position", ys, 0]], Dimensions[cat["wigner", 0, ys]], Dimensions[trap["column", 0, ys, 0.5]["core"]],
