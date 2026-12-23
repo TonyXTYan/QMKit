@@ -4,7 +4,7 @@ How each result is checked, how close it comes, and what limits it. You can run 
 
 ## Three independent checks
 
-**Against numbers worked out another way.** [`oracle/generate.py`](../oracle/generate.py) computes 578 reference values with 18 to 40 digits, using nothing from QMKit: closed forms in high precision, and series, integrals and differential equations where there is none. `qmkit`, `qmkit.js`, `qmkit_rs`, the WebAssembly build and the Wolfram paclet all have to reproduce them. The tolerance stands beside each value in [`oracle.csv`](../oracle/oracle.csv): a relative $10^{-10}$ or better for all but 48 of them, 30 of which are Bragg pulses, and never worse than $10^{-6}$.
+**Against numbers worked out another way.** [`oracle/generate.py`](../oracle/generate.py) computes 578 reference values with 18 to 40 digits, using nothing from QMKit: closed forms in high precision, and series, integrals and differential equations where there is none. `qmkit`, `qmkit.js`, `qmkit_rs`, the WebAssembly build, the Julia package and the Wolfram paclet all have to reproduce them. The tolerance stands beside each value in [`oracle.csv`](../oracle/oracle.csv): a relative $10^{-10}$ or better for all but 48 of them, 30 of which are Bragg pulses, and never worse than $10^{-6}$.
 
 **Against the laws.** Property tests draw random settings and check what must hold for any: the norm is kept, a step back undoes a step, the transform and its inverse cancel, $T + R = 1$, eigenstates are orthogonal and solve their equation, an eraser's two halves add up to the whole. Where a simulation and a closed form describe the same thing, they are compared: a free packet, transmission through a wall, cyclotron motion, the Aharonov–Bohm phase.
 

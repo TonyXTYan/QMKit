@@ -12,6 +12,7 @@ import { KINDS, STORY } from "../demos/kit/define.js";
 import { demos } from "../demos/all.js";
 import { css, phaseColour } from "../demos/kit/colour.js";
 import { still } from "../demos/kit/still.js";
+import { scenes } from "../xr/all.js";
 import { fresh } from "./fresh.mjs";
 
 /** Other pages of the site that the front page links to: `[address from there, words]`. tests/js/gallery.test.mjs fails if one is missing. */
@@ -82,16 +83,19 @@ const wheel = () => {
   return `<svg class="wheel" viewBox="-36 -36 72 72" role="img" aria-label="Colour wheel: hue runs once round as the phase goes from 0 to 2π">${parts.join("")}</svg>`;
 };
 
+/** The scenes for a headset, which are pages of their own: tools/build_xr.sh. Their part of the front page is like the demos' parts. */
+export const XR = { kind: "webxr", heading: "WebXR Experience", words: "Stand inside a wavefunction and take hold of it, on Apple Vision Pro or another headset. Without one, each is an ordinary 3D view.", at: "xr/", scenes };
+
 const card = (d, at) => {
   const still = (end) => `<img src="${at}thumbs/${d.name}.${end}" width="1024" height="640" alt="" loading="lazy" decoding="async">`;
-  const picture = recorded(d) ? `${still("webp")}<video src="${at}thumbs/${d.name}.mp4" width="1024" height="640" muted loop playsinline preload="none" tabindex="-1" aria-hidden="true"></video>` : still("svg");
+  const picture = scenes.includes(d) || recorded(d) ? `${still("webp")}<video src="${at}thumbs/${d.name}.mp4" width="1024" height="640" muted loop playsinline preload="none" tabindex="-1" aria-hidden="true"></video>` : still("svg");
   return `<li><a class="card" href="${at}${d.name}/"><span class="picture">${picture}</span>
 <h3>${safe(d.title)}</h3><p>${safe(lineOf(d))}</p></a></li>`;
 };
 
 /** The grid, in parts by kind, with links to the parts. A kind without a demo is left out. It runs no demo:
- *  its pictures are recordings from tools/thumbs.mjs, or a still where there is none yet. `at` is the way to the demos, and `links` are LINKS. */
-export const grid = ({ at = "", links = [], all = [...demos, ...PAGES] } = {}) => `${head({
+ *  its pictures are recordings from tools/thumbs.mjs, or a still where there is none yet. `at` is the way to the demos, `links` are LINKS, and `xr` is XR. */
+export const grid = ({ at = "", links = [], all = [...demos, ...PAGES], xr = null } = {}) => `${head({
   title: "QMKit: quantum mechanics, live in your browser",
   up: at,
   description: `Quantum mechanics solved live in the browser with QMKit, in ${demos.length} demos: ${demos.map((d) => d.title).join(", ")}.`,
@@ -111,7 +115,7 @@ export const grid = ({ at = "", links = [], all = [...demos, ...PAGES] } = {}) =
 </header>
 
 <nav class="kinds" aria-label="QMKit">
-${parts(all).map(([kind, heading, , its]) => `<a href="#${kind}">${safe(heading)} <span>${its.length}</span></a>`).join("\n")}${links.map(([to, words]) => `\n<a class="link" href="${to}">${safe(words)}</a>`).join("")}
+${parts(all).map(([kind, heading, , its]) => `<a href="#${kind}">${safe(heading)} <span>${its.length}</span></a>`).join("\n")}${xr ? `\n<a href="#${xr.kind}">${safe(xr.heading)} <span>${xr.scenes.length}</span></a>` : ""}${links.map(([to, words]) => `\n<a class="link" href="${to}">${safe(words)}</a>`).join("")}
 </nav>
 
 <main>
@@ -121,7 +125,14 @@ ${parts(all).map(([kind, heading, words, its]) => `<section id="${kind}">
 <ul class="grid">
 ${its.map((d) => card(d, at)).join("\n")}
 </ul>
-</section>`).join("\n")}
+</section>`).join("\n")}${xr ? `
+<section id="${xr.kind}">
+<h2>${safe(xr.heading)}</h2>
+<p>${safe(xr.words)}</p>
+<ul class="grid">
+${xr.scenes.map((s) => card(s, xr.at)).join("\n")}
+</ul>
+</section>` : ""}
 </main>
 
 <script>
@@ -189,7 +200,7 @@ export function write(out, old, front) {
   };
   const home = front ?? out;
   if (front) {
-    put("index.html", grid({ at: way(front, out), links: LINKS }), front);
+    put("index.html", grid({ at: way(front, out), links: LINKS, xr: XR }), front);
     put("index.html", forward(way(out, front), ""));
   } else {
     put("index.html", grid());

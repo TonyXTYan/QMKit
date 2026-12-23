@@ -16,7 +16,7 @@
 .check input { width: 18px; height: 18px; accent-color: var(--ink); }
 .part { max-width: 1500px; margin: 0 auto; padding: 40px var(--gutter) 0; }
 .part:last-child { padding-bottom: 72px; }
-.sizes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 24px clamp(28px, 4vw, 64px); margin-top: 20px; }
+.sizes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 460px), 1fr)); gap: 24px clamp(28px, 4vw, 64px); margin-top: 20px; }
 .sizes h3 { margin: 0 0 8px; }
 .time { display: flex; align-items: center; gap: 10px; height: 26px; font-size: 15px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .time i { flex: none; height: 12px; min-width: 2px; border-radius: 2px; background: #6d6a7b; }
@@ -72,7 +72,7 @@ pre { overflow-x: auto; font-size: 13px; line-height: 1.6; padding: 14px; border
 <div class="sizes" id="sizes"></div>
 </section>
 
-<section class="part">
+<div class="part" id="compared">
 <h2>Is it the same wave?</h2>
 <p>A GPU works here in single precision, about 7 digits, and JavaScript in double, about 16. These are two demos from start to end, both ways. For scale: halving the time step of the double slit moves its wave by 5 × 10⁻³ of its peak.</p>
 <div class="scroll">
@@ -86,14 +86,14 @@ pre { overflow-x: auto; font-size: 13px; line-height: 1.6; padding: 14px; border
 </tbody>
 </table>
 </div>
-</section>
+</div>
 
-<section class="part" id="out" hidden>
+<div class="part" id="out" hidden>
 <h2>The report</h2>
 <p>To keep, or to put in an issue on GitHub if something looks wrong.</p>
 <pre id="text"></pre>
 <p><button id="copy" type="button">Copy the report</button> <span id="said" role="status"></span></p>
-</section>
+</div>
 </main>
 <noscript><p class="top">The check runs in your browser, so it needs JavaScript.</p></noscript>
 

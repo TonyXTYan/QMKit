@@ -1,0 +1,54 @@
+// Writes the pages of the WebXR scenes from xr/all.js: a page for each at OUT/<name>/index.html. tools/build_xr.sh runs it after copying
+// the scripts. Their cards on the front page come from tools/pages.mjs.
+//
+//     node tools/xr_pages.mjs OUT
+
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { scenes } from "../xr/all.js";
+import { fresh } from "./fresh.mjs";
+
+const safe = (text) => String(text).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
+
+const page = (scene) => `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${safe(scene.title)} in WebXR · QMKit</title>
+<meta name="description" content="${safe(scene.line)}">
+<meta name="theme-color" content="#000000">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=STIX+Two+Text:ital,wght@0,400;0,500;1,400&amp;display=swap">
+<link rel="stylesheet" href="../demo/style.css">
+<link rel="stylesheet" href="../style.css">
+</head>
+<body data-scene="${scene.name}">
+
+<nav class="tabs" aria-label="WebXR experiences">
+<a class="all" href="../../#webxr">QMKit</a>
+${scenes.map((s) => `<a href="../${s.name}/"${s === scene ? ' aria-current="page"' : ""}>${safe(s.title)}</a>`).join("\n")}
+</nav>
+
+<main>
+<section class="demo"></section>
+<section class="notes">
+<h2>What is computed, and what is drawn</h2>
+<div class="columns">
+${scene.notes.map(([title, text]) => `<div><h3>${safe(title)}</h3><p>${safe(text)}</p></div>`).join("\n")}
+</div>
+</section>
+</main>
+<noscript><p class="top">${safe(scene.title)}: ${safe(scene.line)} It is worked out in your browser, so it needs JavaScript.</p></noscript>
+
+<script type="module" src="../main.js"></script>
+</body>
+</html>
+`;
+
+const out = process.argv[2];
+if (!out) throw new Error("usage: node tools/xr_pages.mjs OUT");
+for (const scene of scenes) {
+  mkdirSync(join(out, scene.name), { recursive: true });
+  writeFileSync(join(out, scene.name, "index.html"), page(scene));
+}
+fresh(out);

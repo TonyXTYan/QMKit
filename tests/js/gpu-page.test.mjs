@@ -64,6 +64,7 @@ for (const [what, given] of [["no WebGPU", undefined], ["WebGPU and no graphics 
     assert.equal(said("live-gpu"), "no graphics card");
     assert.equal(said("live-js"), "32 × 32 or more");
     assert.equal(said("same"), "nothing to compare");
+    assert.equal($("compared").hidden, true);
     assert.match(said("text"), /\n16: \S+ \| none \| none\n32: \S+ \| none \| none$/);
   });
 }
@@ -74,6 +75,7 @@ test("with WebGPU it times and compares both", { skip: gpu ? false : "no WebGPU 
   assert.match(said("most"), /^\d+ × \d+$/);
   assert.match(said("times"), /^[\d.]+×$/);
   assert.match(said("same"), /^yes, to \d/);
+  assert.ok(!$("compared").hidden);
   assert.match(said("slit-far"), /× 10⁻[⁵⁶]$/);
   assert.match(said("ab-far"), /× 10⁻[⁵⁶]$/);
   assert.match(said("text"), /\n32: \S+ \| [\d.e-]+ \| [\d.e-]+\ndouble slit, 920 steps: .*\nAharonov-Bohm, 920 steps: /);

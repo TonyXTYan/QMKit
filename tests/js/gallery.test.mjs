@@ -14,7 +14,7 @@ import vm from "node:vm";
 import { $, all, clock, frames, observers, parse, run, settle } from "./page.mjs";
 import { demos, find } from "../../demos/all.js";
 import { KINDS, choice, define } from "../../demos/kit/define.js";
-import { forward, grid, lineOf, LINKS, page, PAGES, parts, recorded } from "../../tools/pages.mjs";
+import { forward, grid, lineOf, LINKS, XR, page, PAGES, parts, recorded } from "../../tools/pages.mjs";
 import { fresh } from "../../tools/fresh.mjs";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
@@ -540,7 +540,7 @@ test("tools/build_site.sh writes every file that the pages and scripts need", { 
   try {
     execFileSync("bash", [join(root, "tools/build_site.sh"), site], { stdio: "ignore" });
     const files = readdirSync(site, { recursive: true });
-    assert.equal(files.filter((f) => f.endsWith("index.html") && !f.startsWith("docs/")).length, CARDS.length + 3); // the grid, the old address and the root
+    assert.equal(files.filter((f) => f.endsWith("index.html") && !f.startsWith("docs/")).length, CARDS.length + XR.scenes.length + 3); // the grid, the old address and the root
     assert.ok(files.includes("docs/index.html"), "the documentation, which tests/docs looks into");
     for (const file of files.filter((f) => f.endsWith(".js"))) {
       for (const [, needed] of readFileSync(join(site, file), "utf8").matchAll(/^(?:import|export|}) ?(?:.*?from )?"(.*?)"/gm)) {
@@ -555,7 +555,8 @@ test("tools/build_site.sh writes every file that the pages and scripts need", { 
     // Every style and script is asked for with a mark, and the same one all over the demos: two marks would be two copies of a module.
     const asked = (under) => files.filter((f) => /\.(js|html)$/.test(f) && under(f)).flatMap((f) =>
       [...readFileSync(join(site, f), "utf8").matchAll(f.endsWith(".js") ? /"\.\.?\/[\w./-]+\.js(.*?)"/g : /<(?:link|script)\b[^>]*? (?:href|src)="(?!https:)[^"?]+\.(?:css|js)(.*?)"/g)].map((m) => m[1]));
-    for (const under of [(f) => !f.startsWith("docs/"), (f) => f.startsWith("docs/")]) {
+    // The documentation and the WebXR scenes bring all that they load with them, each with a mark of its own.
+    for (const under of [(f) => !/^(docs|xr)\//.test(f), (f) => f.startsWith("docs/"), (f) => f.startsWith("xr/")]) {
       const marks = new Set(asked(under));
       assert.equal(marks.size, 1);
       assert.match([...marks][0], MARK);
@@ -571,7 +572,8 @@ test("tools/build_site.sh writes every file that the pages and scripts need", { 
     }
     // The grid is the front page, its addresses all lead under demo/, and every demo leads back to it.
     const read = (file) => readFileSync(join(site, file), "utf8");
-    assert.deepEqual([...read("index.html").matchAll(/<a class="card" href="(.*?)"/g)].map((m) => m[1]), CARDS.map((name) => `demo/${name}/`));
+    assert.deepEqual([...read("index.html").matchAll(/<a class="card" href="(.*?)"/g)].map((m) => m[1]),
+      [...CARDS.map((name) => `demo/${name}/`), ...XR.scenes.map(({ name }) => `xr/${name}/`)]);
     for (const name of ["bell", "gpu"]) assert.match(read(`demo/${name}/index.html`), /<a class="all" href="\.\.\/\.\.\/">/);
     assert.equal(sent(read("demo/index.html"), ""), "../");
     assert.equal(sent(read("demos/index.html"), "#bell"), "../demo/bell/");
