@@ -6,6 +6,7 @@ build-backend = "maturin"
 name = "qmkit-rs"
 description = "QMKit's Rust track for Python: the same API as qmkit, computed by the Rust core"
 requires-python = ">=3.9"
+license = { text = "MIT" }
 authors = [{ name = "Tony Yan" }, { name = "Claude Code (Anthropic)" }]
 # Not for PyPI: the first classifier stops an upload.
 classifiers = [

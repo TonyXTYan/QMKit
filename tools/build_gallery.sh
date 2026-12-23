@@ -14,6 +14,7 @@ for f in "$root"/demos/*.js "$root"/demos/kit/*.js "$root"/demos/style.css; do
   sed 's#"\.\./js/qmkit\.js"#"./qmkit.js"#' "$root/demos/$f" > "$out/$f"
 done
 cp "$root/js/qmkit.js" "$out/qmkit.js"
+cp "$root/LICENSE" "$out/LICENSE"
 for f in "$root"/demos/thumbs/*.webp; do
   if [[ -e "$f" ]]; then cp "$f" "$out/thumbs/"; fi
 done

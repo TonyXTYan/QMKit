@@ -416,13 +416,12 @@ test("old addresses lead to the new pages, from the old folder and on the grid i
   }
 });
 
-test("tools/build_gallery.sh writes every file that the pages and scripts need", { skip: process.platform === "win32" }, () => {
+test("tools/build_site.sh writes every file that the pages and scripts need", { skip: process.platform === "win32" }, () => {
   const site = mkdtempSync(join(tmpdir(), "qmkit-site-"));
   try {
-    const out = join(site, "demo");
-    execFileSync("bash", [join(root, "tools/build_gallery.sh"), out, join(site, "demos")], { stdio: "ignore" });
+    execFileSync("bash", [join(root, "tools/build_site.sh"), site], { stdio: "ignore" });
     const files = readdirSync(site, { recursive: true });
-    assert.equal(files.filter((f) => f.endsWith("index.html")).length, NAMES.length + 2);
+    assert.equal(files.filter((f) => f.endsWith("index.html")).length, NAMES.length + 3); // the grid, the old address and the root
     for (const file of files.filter((f) => f.endsWith(".js"))) {
       for (const [, needed] of readFileSync(join(site, file), "utf8").matchAll(/^(?:import|export|}) ?(?:.*?from )?"(.*?)"/gm)) {
         assert.ok(existsSync(join(site, dirname(file), needed)), `${file} needs ${needed}`);
@@ -433,6 +432,17 @@ test("tools/build_gallery.sh writes every file that the pages and scripts need",
         assert.ok(existsSync(join(site, dirname(file), needed, needed.endsWith("/") ? "index.html" : "")), `${file} needs ${needed}`);
       }
     }
+    // The licence goes with the site, and whole with each script that is made to be copied by itself.
+    const licence = readFileSync(join(root, "LICENSE"), "utf8");
+    assert.equal(readFileSync(join(site, "demo/LICENSE"), "utf8"), licence);
+    // The two Python packages are built from folders of their own, and take the copy they find there.
+    for (const folder of ["python", "rust/qmkit-py"]) assert.equal(readFileSync(join(root, folder, "LICENSE"), "utf8"), licence, folder);
+    const notice = licence.trimEnd().split("\n").map((line) => `// ${line}`.trimEnd()).join("\n");
+    for (const file of [join(site, "demo/qmkit.js"), join(root, "js/qmkit.js"), join(root, "rust/qmkit-wasm/js/qmkit_wasm.js"), join(root, "dist/qmkit.js"), join(root, "dist/qmkit-demos.js")]) {
+      assert.equal(readFileSync(file, "utf8").split(notice).length, 2, `${file} has the licence once`);
+    }
+    const { previews } = JSON.parse(readFileSync(join(site, "previews.json"), "utf8"));
+    for (const { path } of previews) assert.ok(existsSync(join(site, path, "index.html")), path);
   } finally {
     rmSync(site, { recursive: true });
   }

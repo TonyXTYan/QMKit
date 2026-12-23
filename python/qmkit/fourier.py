@@ -1,4 +1,4 @@
-"""Fourier pairs for the course (spec/api.md, `fourier`)."""
+"""Fourier pairs (spec/api.md, `fourier`)."""
 
 import math
 

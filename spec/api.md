@@ -1,10 +1,9 @@
 # QMKit API: 1D teaching toolkit, 2D evolution, and the demo physics
 
-Status: contract for step 1 of the order of work in [`docs/design.md`](../docs/design.md), narrowed to what the
-interactive course needs in its first six weeks, plus what the demo gallery needs: one particle on a 2D grid (`Grid2D`,
-`evolve2d`, with a vector potential), `phase_space`, `hydrogen`, `qubit`, `bell`, `eraser`, `ghost`, `paths`, `hom`, `frames`,
-`lattice`, `grover`, `shor`, `ions`, `zeno`, `hbt`, `spin`, `condensate` and `teleport`. Nothing here comes from the halo simulations yet: N-D grids, `System`, `Hamiltonian`, Bragg potentials and
-the lab-atom unit system wait for step 2.
+This is the contract that every implementation meets: the 1D teaching toolkit, one particle on a 2D grid (`Grid2D`, `evolve2d`, with a
+vector potential), and the physics behind the demos (`phase_space`, `hydrogen`, `qubit`, `bell`, `eraser`, `ghost`, `paths`, `hom`,
+`frames`, `lattice`, `grover`, `shor`, `ions`, `zeno`, `hbt`, `spin`, `condensate` and `teleport`). N-D grids, `System`, `Hamiltonian`,
+Bragg potentials and the lab-atom units are step 2 of [`docs/design.md`](../docs/design.md) and are not built yet.
 
 Every implementation (Python `qmkit`, JavaScript `qmkit.js`, Rust through `qmkit_rs` and the wasm build) exposes
 the names below and must reproduce [`oracle/oracle.csv`](../oracle/oracle.csv). Conventions (units, grids,
@@ -105,11 +104,11 @@ Python and `size` in JavaScript.
 | `gamma0` | `(a/ħ)√(2mV0)` |
 | `count` | number of bound states, `ceil(2γ₀/π)` (always at least 1) |
 | `bound_states()` | list, lowest first, of `{n, parity, E, gamma, l, kappa}`: `n` from 1, `parity` `"even"` or `"odd"`, `γ = la`, `l = √(2m(E+V0))/ħ`, `κ = √(−2mE)/ħ` |
-| `psi(n, x)` | normalised real bound state `n` (even: `cos lx` inside; odd: `sin lx` inside; `e^{−κ|x|}` tails) |
+| `psi(n, x)` | normalised real bound state `n` (even: `cos lx` inside; odd: `sin lx` inside; `e^{−κ\|x\|}` tails) |
 
 Even states solve `tan γ = √(γ₀²/γ² − 1)`, odd states `−cot γ = √(γ₀²/γ² − 1)`.
 
-`wells.harmonic(omega, m=1, hbar=1)`: `V = ½mω²x²`. Levels count from `n = 0`, as the course does.
+`wells.harmonic(omega, m=1, hbar=1)`: `V = ½mω²x²`. Levels count from `n = 0`.
 
 | Member | Value |
 |---|---|
@@ -118,7 +117,7 @@ Even states solve `tan γ = √(γ₀²/γ² − 1)`, odd states `−cot γ = �
 | `psi(n, x)` | `(πx₀²)^{−1/4} (2ⁿn!)^{−1/2} H_n(x/x₀) e^{−x²/(2x₀²)}` (physicists' Hermite, positive at large `x`), by the stable three-term recurrence |
 | `mean_x(n)`, `sigma_x(n)` | 0, `x₀√(n + ½)` |
 | `sigma_p(n)` | `(ħ/x₀)√(n + ½)`, so `σxσp = ħ/2` for `n = 0` |
-| `x_matrix(m, n)` | `x₀√(max(m, n)/2)` when `|m − n| = 1`, 0 otherwise |
+| `x_matrix(m, n)` | `x₀√(max(m, n)/2)` when `\|m − n\| = 1`, 0 otherwise |
 
 Every basis has `n_min` (`nMin` in JavaScript): 1 for the two square wells, 0 for the oscillator.
 
@@ -140,13 +139,13 @@ when `E` is at or below the right-hand potential.
 
 ## `packets`
 
-`packets.free_gaussian(sigma0, x0=0, k0=0, m=1, hbar=1)`: `σ₀` is the standard deviation of `|ψ(x,0)|²` (so the
-workshop's `α` is `1/(4σ₀²)`).
+`packets.free_gaussian(sigma0, x0=0, k0=0, m=1, hbar=1)`: `σ₀` is the standard deviation of `|ψ(x,0)|²` (so a
+packet written `e^{−αx²}` has `α = 1/(4σ₀²)`).
 
 | Member | Value |
 |---|---|
 | `psi(x, t=0)` | complex closed form (conventions, section 5) |
-| `density(x, t=0)` | `|ψ|²` |
+| `density(x, t=0)` | `\|ψ\|²` |
 | `phi(k, t=0)` | its symmetric transform |
 | `sigma(t)` | `σ₀ √(1 + (ħt/(2mσ₀²))²)` |
 | `sigma_k` | `1/(2σ₀)` |
@@ -171,12 +170,12 @@ with those members.
 
 | Member | Value |
 |---|---|
-| `coeffs`, `probabilities` | the (normalised) `c_n` and `|c_n|²` |
-| `mean_energy`, `delta_energy` | `Σ|c_n|²E_n`, `√(⟨E²⟩ − ⟨E⟩²)` |
+| `coeffs`, `probabilities` | the (normalised) `c_n` and `\|c_n\|²` |
+| `mean_energy`, `delta_energy` | `Σ\|c_n\|²E_n`, `√(⟨E²⟩ − ⟨E⟩²)` |
 | `psi(x, t=0)`, `density(x, t=0)` | `Σ c_n ψ_n(x) e^{−iE_nt/ħ}` and its modulus squared |
 | `psi_map(x, t)` | `Ψ(x_i, t_r)` for arrays of both, one row per time: shape `(len(t), len(x))` in Python, flat `{re, im}` with element `r·len(x) + i` in JavaScript |
 | `mean_x(t)` | `Σ c_m* c_n x_mn e^{i(E_m−E_n)t/ħ}` (needs `basis.x_matrix`) |
-| `beat_period(m, n)` | `2πħ/|E_m − E_n|` |
+| `beat_period(m, n)` | `2πħ/\|E_m − E_n\|` |
 
 ## `solve1d`
 
@@ -232,10 +231,10 @@ On a Dirichlet grid, with `V` sampled on `grid.x`:
 |---|---|
 | `x0` | `√(ħ/(mω))` |
 | `amplitude(t)` | `β = α e^{−iωt − κt/2}` |
-| `coherence(t)` | `f = exp(−2|α|²(1 − e^{−κt}))`: what is left of the interference between the two parts |
-| `wigner(x, p, t=0)` | `W` on the points `(x_i, p_j)`, laid out as above: `N²/πħ` times the Gaussians `e^{−|ζ∓√2β|²}` and `2f e^{−|ζ|²} cos(φ + 2(ηξ₀ − ξη₀))`, with `ζ = ξ + iη = x/x₀ + i x₀p/ħ` and `ξ₀ + iη₀ = √2β` |
+| `coherence(t)` | `f = exp(−2\|α\|²(1 − e^{−κt}))`: what is left of the interference between the two parts |
+| `wigner(x, p, t=0)` | `W` on the points `(x_i, p_j)`, laid out as above: `N²/πħ` times the Gaussians `e^{−\|ζ∓√2β\|²}` and `2f e^{−\|ζ\|²} cos(φ + 2(ηξ₀ − ξη₀))`, with `ζ = ξ + iη = x/x₀ + i x₀p/ħ` and `ξ₀ + iη₀ = √2β` |
 | `density(x, t=0)` | `∫W dp` |
-| `mean_n(t)` | `⟨a†a⟩ = e^{−κt}|α|²(1 − c cos φ)/(1 + c cos φ)`, `c = e^{−2|α|²}` |
+| `mean_n(t)` | `⟨a†a⟩ = e^{−κt}\|α\|²(1 − c cos φ)/(1 + c cos φ)`, `c = e^{−2\|α\|²}` |
 | `purity(t)` | `Tr ρ²` |
 
 ## `hydrogen`
@@ -252,7 +251,7 @@ atomic units: lengths in Bohr radii, energies in hartrees.
 | `psi(state, x, y, z)` | `R_nl Y_lm` for `state = [n, l, m]` at points given by three numbers or three arrays of one shape |
 | `mean_r(n, l)` | `a(3n² − l(l+1))/2` |
 | `r_matrix(n1, l1, n2, l2)` | `∫ R₁ r³ R₂ dr`, by the trapezoid rule in `ln r`, which converges exponentially |
-| `position_matrix(s1, s2)` | `⟨s1|(x, y, z)|s2⟩`, three complex numbers |
+| `position_matrix(s1, s2)` | `⟨s1\|(x, y, z)\|s2⟩`, three complex numbers |
 
 ## `qubit`
 
@@ -276,7 +275,7 @@ Two spins in the singlet state, measured along directions at angles `a` and `b` 
 | `probabilities(a, b, visibility=1)` | `{pp, pm, mp, mm}`: `(1 ± E)/4`, for the singlet mixed with a share `1 − visibility` of white noise |
 | `correlation(a, b, visibility=1)` | `E = −visibility·cos(a − b)` |
 | `local_correlation(a, b)` | `−1 + 2θ/π`, `θ` in `[0, π]` the angle between the settings: the local model in which each pair shares a random direction in the plane and each side reports which half it lies in, with opposite signs |
-| `chsh(E)` | `|E₀ − E₁ + E₂ + E₃|` for the correlations at `(a, b), (a, b′), (a′, b), (a′, b′)` |
+| `chsh(E)` | `\|E₀ − E₁ + E₂ + E₃\|` for the correlations at `(a, b), (a, b′), (a′, b), (a′, b′)` |
 | `estimate(counts)` | from four rows of counts `[pp, pm, mp, mm]` in that order: `{E, sigma_E, S, sigma_S}`. `E` is `(same − different)/N`, 0 where nothing was counted. `sigma_E` is the posterior spread under a uniform prior, `√((1 − Ẽ²)/(N + 3))` with `Ẽ = (same − different)/(N + 2)`, which stays honest for few counts; the four add in quadrature to `sigma_S` |
 
 ## `eraser`
@@ -297,8 +296,8 @@ path, as two classical records would.
 
 | Function | Value |
 |---|---|
-| `visibility(theta, coherence=1)` | `V = coherence·|sin θ|`, the contrast of the fringes among the signals with one answer |
-| `distinguishability(theta)` | `D = |cos θ|`: the partner's answer names the slit correctly with probability `(1 + D)/2`. `V² + D² ≤ 1`, with equality at `coherence = 1` |
+| `visibility(theta, coherence=1)` | `V = coherence·\|sin θ\|`, the contrast of the fringes among the signals with one answer |
+| `distinguishability(theta)` | `D = \|cos θ\|`: the partner's answer names the slit correctly with probability `(1 + D)/2`. `V² + D² ≤ 1`, with equality at `coherence = 1` |
 
 ## `ghost`
 
@@ -393,9 +392,9 @@ Bands count from 0. A wavenumber `k` may lie outside `−π/d … π/d`; it is f
 | `energy(k, band=0)` | `E_n(k)` |
 | `velocity(k, band=0)` | `(1/ħ) dE_n/dk`, from the state's mean momentum |
 | `width`, `gap` | of the lowest band, `E₀(π/d) − E₀(0)`, and from it to the next one at `k = π/d` |
-| `bloch_period(force)` | `h/(|force|·d)` |
-| `swing(force)` | `width/|force|`, how far a packet of the lowest band swings along the force |
-| `zener(force)` | the Landau–Zener share that crosses to the next band on each pass of `k = π/d`, `e^{−gap²·m·d/(4ħ²|force|)}`: both bands taken as straight lines that would cross there, as in a weak lattice |
+| `bloch_period(force)` | `h/(\|force\|·d)` |
+| `swing(force)` | `width/\|force\|`, how far a packet of the lowest band swings along the force |
+| `zener(force)` | the Landau–Zener share that crosses to the next band on each pass of `k = π/d`, `e^{−gap²·m·d/(4ħ²\|force\|)}`: both bands taken as straight lines that would cross there, as in a weak lattice |
 | `packet(grid, x0=0, sigma=1, k0=0, band=0)` | a normalised packet within one band, with weight `e^{−σ²(k−k₀)²}` over its `k`, so about `sigma` wide round `x0` |
 | `populations(psi, grid, count=3)` | the share of `psi` in each of the lowest bands |
 

@@ -209,7 +209,7 @@ impl FiniteWell {
     }
 }
 
-/// V = ½mω²x². States count from n = 0, as the course does.
+/// V = ½mω²x². States count from n = 0.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Harmonic {
     pub omega: f64,
