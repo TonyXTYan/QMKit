@@ -5197,6 +5197,7 @@ const m_demos_kit_define_js = (() => {
  *   off(params)           true while it means nothing, so that a control for it is greyed out
  *   when(params)          false while it does not apply, so that there is no control for it
  *   look: true            it changes only what is drawn, never the simulation
+ *   limits(params)        [least, most] for now, where another setting leaves only a part of the range
  *   exact: true           its value can be typed too, any number in range; `unit` is what stands after it
  *   log: true             the slider goes by ratios. Its least value must be above 0
  *   advanced: true        it is for those who want more: a control for it is only in the advanced part of a panel. For everything else
@@ -5204,7 +5205,10 @@ const m_demos_kit_define_js = (() => {
  */
 const range = (label, [min, max, step], value, more = {}) => ({ kind: "range", label, min, max, step, value, text: String, ...more });
 
-/** A setting picked from a few: `[[value, words], …]`, then its starting value. Takes `off`, `when` and `look` as a slider does. */
+/**
+ * A setting picked from a few: `[[value, words], …]`, then its starting value. Takes `off`, `when` and `look` as a slider does, and
+ * `brings(value)`: other settings that start anew with each pick, by name.
+ */
 const choice = (label, options, value, more = {}) => ({
   kind: "choice", label, options, value, ...more, text: (v) => options.find(([o]) => o === v)?.[1] ?? String(v),
 });
@@ -5276,11 +5280,21 @@ const defaults = (demo) => Object.fromEntries(Object.entries(demo.params).map(([
 
 /** `given` on top of `from`: names checked, text turned into numbers, and numbers kept in range. */
 function settle(demo, given = {}, from = defaults(demo)) {
-  const out = { ...from };
-  for (const [name, value] of Object.entries(given)) if (value !== undefined) out[name] = settleOne(demo, name, value);
+  const all = Object.entries(given).filter(([, value]) => value !== undefined).map(([name, value]) => [name, settleOne(demo, name, value)]);
+  // What a new pick brings goes first, so that a setting given with it stands.
+  const brought = all.map(([name, value]) => (value === from[name] ? {} : demo.params[name].brings?.(value)));
+  const out = Object.assign({ ...from }, ...brought, Object.fromEntries(all));
+  if (Object.keys(demo.params).some((name) => !(name in out))) return out; // one by itself, whose limits nobody knows yet
+  for (const [name, { limits }] of Object.entries(demo.params)) {
+    if (!limits) continue;
+    const [min, max] = limits(out);
+    out[name] = Math.min(Math.max(out[name], min), max);
+  }
   return out;
 }
-return { range, choice, onGrid, FINENESS, KINDS, holds, STORY, define, defaults, settle };
+/** What a demo starts with once the settings that bring others are as in `params`. */
+const usual = (demo, params) => settle(demo, Object.fromEntries(Object.entries(demo.params).filter(([, p]) => p.brings).map(([name]) => [name, params[name]])));
+return { range, choice, onGrid, FINENESS, KINDS, holds, STORY, define, defaults, settle, usual };
 })();
 
 // demos/kit/colour.js
@@ -26405,6 +26419,417 @@ function chart(c, { frame: { results, quality }, params, w, h, theme }) {
 return { default: it_, SHOWN, STEPS, BITS, arrowOf, arrives, Teleporting };
 })();
 
+// js/rice-mele.js
+const m_js_rice_mele_js = (() => {
+// Rice–Mele pump. Units: ħ=1, mean hopping J, cell length a=1.
+// H(k,θ)=d·σ, d=(v+w cos k,w sin k,Δ sin θ+b),
+// v=J+δ cos θ, w=J−δ cos θ. One occupied lower band, uniform k.
+// Bloch vectors evolve exactly for each frozen midpoint Hamiltonian.
+// Transport is the integrated expectation of ∂H/∂k, not a cartoon. In JavaScript only, beside the library and not a part of it.
+const TAU = 2*Math.PI;
+const dot = (a,b) => a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+const norm = a=>Math.hypot(...a);
+const cross = (a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+const scale = (a,s)=>a.map(x=>x*s);
+const add = (a,b)=>a.map((x,i)=>x+b[i]);
+const defaults = Object.freeze({J:1,delta:.65,Delta:1.15,bias:0,direction:1,duration:40,cycles:1,nk:80,dt:.025});
+function hamiltonian(k,theta,p=defaults){
+  const v=p.J+p.delta*Math.cos(theta), w=p.J-p.delta*Math.cos(theta);
+  return {d:[v+w*Math.cos(k),w*Math.sin(k),p.Delta*Math.sin(theta)+p.bias],velocity:[-w*Math.sin(k),w*Math.cos(k),0]};
+}
+function rotate(s,d,t){
+  const m=norm(d); if(m===0) return s.slice();
+  const a=scale(d,1/m), c=Math.cos(2*m*t), q=Math.sin(2*m*t);
+  return add(add(scale(s,c),scale(cross(a,s),q)),scale(a,dot(a,s)*(1-c)));
+}
+function validate(opts={}){
+  const p={...defaults,...opts};
+  for(const key of Object.keys(defaults)) if(!Number.isFinite(p[key])) throw new RangeError(key+' must be finite');
+  if(!(p.J>0&&p.delta>0&&p.delta<=p.J&&p.Delta>0&&Math.abs(p.bias)<=10&&[1,-1].includes(p.direction)&&p.duration>0&&Number.isInteger(p.cycles)&&p.cycles>=1&&p.cycles<=10&&Number.isInteger(p.nk)&&p.nk>=8&&p.nk<=512&&p.dt>0))throw new RangeError('invalid pump parameters');
+  return p;
+}
+// The gap minimum is evaluated exactly: k=π minimizes |d|, then optimize a quadratic in sin θ.
+function minimumGap(opts={}){
+  const p=validate(opts), A=p.Delta*p.Delta-4*p.delta*p.delta;
+  const xs=[-1,1];
+  if(A>0) xs.push(Math.max(-1,Math.min(1,-p.Delta*p.bias/A)));
+  return 2*Math.sqrt(Math.max(0,Math.min(...xs.map(x=>4*p.delta*p.delta*(1-x*x)+(p.Delta*x+p.bias)**2))));
+}
+function idealIndex(opts={}){
+  const p=validate(opts);
+  if(Math.abs(Math.abs(p.bias)-p.Delta)<1e-10)return null; // gap closes
+  return Math.abs(p.bias)<p.Delta?p.direction:0;
+}
+// k uniform on full Brillouin zone. A filled band has one particle per cell.
+// Rotating each pure two-level density matrix is equivalent to unitary evolution.
+class Pump {
+  constructor(opts={}){
+    this.p=validate(opts); this.ks=Array.from({length:this.p.nk},(_,i)=>-Math.PI+TAU*i/this.p.nk);
+    this.spins=this.ks.map(k=>{const {d}=hamiltonian(k,0,this.p);return scale(d,-1/norm(d));});
+    this.t=0;this.q=0;this.end=this.p.duration*this.p.cycles;this.history=[this.frame()];
+  }
+  theta(t=this.t){return this.p.direction*TAU*t/this.p.duration;}
+  step(h){
+    if(!Number.isFinite(h)||h<0)throw new RangeError('step must be finite and nonnegative');
+    h=Math.min(h,this.end-this.t);if(h<=0)return;
+    const th=this.theta(this.t+h/2);let current=0;
+    for(let j=0;j<this.ks.length;j++){
+      const {d,velocity}=hamiltonian(this.ks[j],th,this.p);
+      const s=rotate(this.spins[j],d,h/2);
+      current+=dot(s,velocity);this.spins[j]=rotate(s,d,h/2);
+    }
+    this.q+=h*current/this.ks.length;this.t+=h;
+  }
+  advance(amount){
+    if(!Number.isFinite(amount)||amount<0)throw new RangeError('advance must be finite and nonnegative');
+    const target=Math.min(this.end,this.t+amount);
+    while(target-this.t>1e-10)this.step(Math.min(this.p.dt,target-this.t));
+    if(target>this.t)this.step(target-this.t);
+    const f=this.frame();this.history.push(f);return f;
+  }
+  frame(){
+    const th=this.theta();let excitation=0,subA=0,velocity=0,maxNormError=0;
+    for(let j=0;j<this.ks.length;j++){
+      const {d,velocity:v}=hamiltonian(this.ks[j],th,this.p),s=this.spins[j],m=norm(d);
+      excitation+= m>1e-12? (1+dot(s,d)/m)/2:0.5;
+      subA+=(1+s[2])/2; velocity+=dot(s,v);maxNormError=Math.max(maxNormError,Math.abs(norm(s)-1));
+    }
+    return {t:this.t,theta:th,q:this.q,excitation:excitation/this.ks.length,subA:subA/this.ks.length,current:velocity/this.ks.length,normError:maxNormError};
+  }
+}
+function simulate(opts={}){
+  const pump=new Pump(opts);pump.advance(pump.end);return pump.frame();
+}
+// Gauge-invariant lattice plaquette phase from overlaps of analytic lower-band spinors.
+// This is a separate stationary-band computation, not the dynamical current integral.
+// Orientation links k then θ. In this sign convention the result is the adiabatic Q.
+function lower(d){
+  const [x,y,z]=scale(d,1/norm(d));
+  if(z>=0){const a=Math.sqrt((1+z)/2);return [[-x/(2*a),y/(2*a)],[a,0]];}
+  const a=Math.sqrt((1-z)/2);return [[a,0],[-x/(2*a),-y/(2*a)]];
+}
+function overlap(a,b){let re=0,im=0;for(let i=0;i<2;i++){re+=a[i][0]*b[i][0]+a[i][1]*b[i][1];im+=a[i][0]*b[i][1]-a[i][1]*b[i][0];}return Math.atan2(im,re);}
+function berryIndex(opts={},mesh=48){
+  const p=validate(opts);if(!Number.isInteger(mesh)||mesh<8||mesh>256)throw new RangeError('mesh 8–256 required');
+  if(minimumGap(p)<1e-10)return null;
+  const u=Array.from({length:mesh},(_,j)=>Array.from({length:mesh},(_,l)=>lower(hamiltonian(-Math.PI+TAU*j/mesh,p.direction*TAU*l/mesh,p).d)));
+  let sum=0;
+  for(let j=0;j<mesh;j++)for(let l=0;l<mesh;l++){
+    const a=u[j][l],b=u[(j+1)%mesh][l],c=u[(j+1)%mesh][(l+1)%mesh],d=u[j][(l+1)%mesh];
+    const ph=overlap(a,b)+overlap(b,c)+overlap(c,d)+overlap(d,a);
+    sum+=Math.atan2(Math.sin(ph),Math.cos(ph));
+  }
+  return sum/TAU;
+}
+return { defaults, hamiltonian, validate, minimumGap, idealIndex, Pump, simulate, berryIndex };
+})();
+
+// demos/topological-conveyor.js
+const m_demos_topological_conveyor_js = (() => {
+// Topological conveyor: drive a lattice round a loop, and its filled band moves along by whole cells. A game about Thouless's pump, by ChatGPT Dot.
+// The physics is js/rice-mele.js. docs/topological-conveyor.md says what it solves and how it was checked.
+
+const { Pump, berryIndex, minimumGap } = m_js_rice_mele_js;
+const { STORY, choice, define, range } = m_demos_kit_define_js;
+const { SANS, disc, polyline, signed } = m_demos_kit_draw_js;
+const { canvas } = m_demos_kit_pictures_js;
+
+const { PI, abs, ceil, cos, floor, max, min, sin, sqrt } = Math;
+
+// --- the game -------------------------------------------------------------------------------------------------------------------------
+/** What to deliver, and with what: the greatest contrast and stagger, the range of the offset, and the time for all cycles together. */
+const MISSIONS = [
+  { name: "First delivery", brief: "Move one particle past each cell boundary, forward, and leave almost nothing in the upper band.",
+    target: 1, cycles: 1, tolerance: 0.08, maxLoss: 0.025, contrast: 0.65, stagger: 1.15, bias: [0, 1.4], deadline: 18,
+    initial: { contrast: 0.25, stagger: 0.45, bias: 0, duration: 5, direction: "forward" } },
+  { name: "Return express", brief: "Bring one back, with a weaker lattice and less time.",
+    target: -1, cycles: 1, tolerance: 0.1, maxLoss: 0.035, contrast: 0.45, stagger: 0.7, bias: [0, 0.9], deadline: 12,
+    initial: { contrast: 0.22, stagger: 0.35, bias: 0, duration: 6, direction: "forward" } },
+  { name: "Two-cell crossing", brief: "The ground under the lattice adds an offset of 0.35 that you cannot change. Move two particles forward, in two cycles.",
+    target: 2, cycles: 2, tolerance: 0.1, maxLoss: 0.025, contrast: 0.45, stagger: 0.8, bias: [0.35, 0.35], deadline: 40,
+    initial: { contrast: 0.22, stagger: 0.42, bias: 0.35, duration: 8, direction: "forward" } },
+];
+const missionOf = (p) => MISSIONS[p.mission];
+const free = (p) => p.limits === "off";
+/** How finely a run has to be worked out to count. */
+const USUAL = { momenta: 80, dt: 0.025 };
+const counts = (p) => !free(p) && p.momenta >= USUAL.momenta && p.dt <= USUAL.dt;
+const cyclesOf = (p) => (free(p) ? p.cycles : missionOf(p).cycles);
+
+/** Whether a finished run is a delivery, and what it is worth: up to 100 points more for time to spare, and 50 each for being on target and for a quiet upper band. */
+function evaluate(p, { q, excitation }) {
+  const m = missionOf(p);
+  const [error, time] = [abs(q - m.target), p.duration * m.cycles];
+  const checks = { charge: error <= m.tolerance, loss: excitation <= m.maxLoss, deadline: time <= m.deadline + 1e-8 };
+  const won = Object.values(checks).every(Boolean);
+  const spare = (part, whole) => max(0, 1 - part / whole);
+  return { won, checks, error, score: won ? Math.round(100 + 100 * spare(time, m.deadline) + 50 * spare(error, m.tolerance) + 50 * spare(excitation, m.maxLoss)) : 0 };
+}
+
+const KEPT = 200; // states that a run keeps on its way, to go back to
+const DRAWN = 400; // points of the curve
+/** A run of the pump that can be anywhere in its time. The steps lie on a grid that starts at 0, so what comes out never depends on the frames. */
+class Conveyor {
+  records = {};
+  attempts = {};
+  constructor(params) {
+    this.set(params);
+  }
+  set(params) {
+    this.params = params;
+    const { contrast: delta, stagger: Delta, bias, duration, momenta: nk, dt } = params;
+    const pump = (this.pump = new Pump({ delta, Delta, bias, duration, direction: params.direction === "reverse" ? -1 : 1, cycles: cyclesOf(params), nk, dt }));
+    this.end = pump.end;
+    const steps = ceil(this.end / dt);
+    Object.assign(this, { m: 0, every: ceil(steps / KEPT), stride: ceil(steps / DRAWN), kept: [], curve: [0], gap: minimumGap(pump.p), index: berryIndex(pump.p) });
+    this.kept.push(this.#state());
+    this.restart();
+    return true;
+  }
+  #state() {
+    const { t, q, spins } = this.pump;
+    return { t, q, spins: spins.slice() }; // a step makes new spins and leaves these alone
+  }
+  /** Steps on, or goes back to a state that it kept and steps on from there. */
+  #to(t) {
+    const { pump, params: { dt }, every, stride, kept, curve } = this;
+    const goal = floor(t / dt + 1e-9);
+    if (goal < this.m) {
+      const k = floor(goal / every);
+      Object.assign(pump, kept[k], { spins: kept[k].spins.slice() });
+      this.m = k * every;
+    }
+    while (this.m < goal) {
+      pump.step(dt);
+      pump.t = ++this.m * dt;
+      if (this.m % every === 0) kept[this.m / every] ??= this.#state();
+      if (this.m % stride === 0) curve[this.m / stride] ??= pump.q;
+    }
+    this.t = t;
+  }
+  /** Back to the start with these settings. What plays from here is a trial, until `launch`. */
+  restart() {
+    this.#to(0);
+    this.scored = false;
+    this.result = null;
+  }
+  launch() {
+    this.restart();
+    this.scored = true;
+    const { mission } = this.params;
+    this.attempts[mission] = (this.attempts[mission] ?? 0) + 1;
+  }
+  advance(by) {
+    this.#to(min(this.end, this.t + by));
+    if (!this.scored || this.t < this.end) return;
+    this.scored = false;
+    if (!counts(this.params)) return;
+    const { params: { mission }, records } = this;
+    this.result = evaluate(this.params, this.frame()); // of the very end, which may lie between two steps
+    if (this.result.won) records[mission] = max(records[mission] ?? 0, this.result.score);
+  }
+  /** Going to a time is a look, never a delivery. */
+  seek(t) {
+    this.scored = false;
+    this.#to(min(max(t, 0), this.end));
+  }
+  frame() {
+    const { pump, t, end, params: { dt, mission }, stride, curve, gap, index, scored, result } = this;
+    const rest = t - this.m * dt;
+    const was = { t: pump.t, q: pump.q, spins: pump.spins.slice() };
+    if (rest > 1e-12) pump.step(rest);
+    const { q, theta, excitation, subA, current, normError } = pump.frame();
+    Object.assign(pump, was);
+    const passed = curve.slice(0, floor(this.m / stride) + 1).map((v, i) => [i * stride * dt, v]);
+    return {
+      t, end, q, theta, excitation, subA, current, normError, gap, index, scored, result, curve: [...passed, [t, q]],
+      finished: t >= end, records: { ...this.records }, attempts: this.attempts[mission] ?? 0,
+    };
+  }
+}
+
+// --- the picture -----------------------------------------------------------------------------------------------------------------------
+const CELLS = 6;
+function draw(c, { frame: f, params: p, w, h, theme, room }) {
+  const m = missionOf(p);
+  const narrow = w < 570;
+  const gutter = narrow ? 14 : min(48, 0.04 * w);
+  const bottom = max(118, h - room - (room ? (narrow ? 64 : 10) : 8)); // on a phone the buttons take two rows
+  const short = bottom < 235;
+  const [left, right] = [gutter, w - gutter];
+  const small = `${narrow || short ? 11 : 13}px ${SANS}`;
+  const say = (text, x, y, align = "left", style = theme.soft) => {
+    c.textAlign = align;
+    c.fillStyle = style;
+    c.fillText(text, x, y);
+  };
+  c.textBaseline = "middle";
+  c.font = `${narrow ? 12 : 14}px ${SANS}`;
+  if (!short) { // in a small frame there is no height for this row, and the page around it says the same
+    say(`${p.mission + 1}  ${m.name}`, left, 16, "left", theme.ink);
+    say(f.finished ? (f.result ? (f.result.won ? "Delivered" : "Not delivered") : "End of the run") : f.scored ? "On its way" : f.t === 0 ? "Ready" : "Trial run", right, 16, "right");
+  }
+  c.font = small;
+
+  // The lattice: how easy the hops are, how high each site lies, and how full it is.
+  const head = short ? 4 : 30;
+  const tall = min(max(0.27 * bottom, 40), 130);
+  const cy = head + tall / 2;
+  const s = (right - left) / (2 * CELLS);
+  const r = min(0.32 * s, 0.24 * tall, 18);
+  const swing = p.contrast * cos(f.theta);
+  const lift = ((p.stagger * sin(f.theta) + p.bias) / max(p.stagger + abs(p.bias), 1.2)) * (tall / 2 - r - 2);
+  const site = (i) => [left + (i + 0.5) * s, i % 2 ? cy + lift : cy - lift];
+  const thick = narrow || short ? 3 : 4.5;
+  for (let i = -1; i < 2 * CELLS; i++) polyline(c, [i < 0 ? [left, cy] : site(i), i + 1 < 2 * CELLS ? site(i + 1) : [right, cy]], theme.rule, max(0.5, thick * (i % 2 ? 1 - swing : 1 + swing)));
+  for (let i = 0; i < 2 * CELLS; i++) {
+    const [x, y] = site(i);
+    disc(c, x, y, r, theme.paper, theme.soft, 1.5);
+    disc(c, x, y, max(0.1, (r - 2) * sqrt(i % 2 ? 1 - f.subA : f.subA)), theme.strong);
+  }
+  if (!short) for (const i of [0, 1]) say("AB"[i], site(i)[0], site(i)[1] + r + 11, "center");
+
+  // The loop that the lattice is driven round, about the place where the gap closes.
+  const top = head + tall + (short ? 6 : 40);
+  const middle = (top + bottom - (short ? 0 : 10)) / 2;
+  const high = bottom - top - (short ? 0 : 10);
+  const wide = min(0.38 * (right - left), 1.5 * high);
+  const cx = left + wide / 2;
+  const k = min((wide / 2 - (narrow || short ? 6 : 40)) / max(2 * p.contrast, 0.8), (high / 2 - (narrow || short ? 6 : 20)) / max(p.stagger + abs(p.bias), 0.8));
+  const at = (a) => [cx + 2 * p.contrast * cos(a) * k, middle - (p.stagger * sin(a) + p.bias) * k];
+  polyline(c, [[left, middle], [left + wide, middle]], theme.line, 1);
+  polyline(c, [[cx, middle - high / 2], [cx, middle + high / 2]], theme.line, 1);
+  polyline(c, Array.from({ length: 121 }, (_, i) => at((i * PI) / 60)), theme.soft, 2);
+  for (const d of [-1, 1]) polyline(c, [[cx - 4, middle - 4 * d], [cx + 4, middle + 4 * d]], theme.strong, 1.75);
+  disc(c, ...at(f.theta), narrow || short ? 4 : 5.5, theme.strong);
+  if (!short) {
+    say(narrow ? "Loop of the lattice" : "Loop of the lattice. The gap closes at the cross", left, top - 14);
+    if (!narrow) {
+      say("v − w", left + wide, middle + 12, "right");
+      say("Δ sin θ + b", cx + 8, middle - high / 2 + 7);
+    }
+  }
+
+  // What has been carried so far, and where it should end up.
+  const from = left + wide + (narrow ? 34 : 64);
+  const foot = bottom - (short ? 12 : 16);
+  const qs = f.curve.map(([, q]) => q);
+  const [most, least] = [max(0.15, m.target + 0.25, max(...qs) + 0.1), min(-0.15, m.target - 0.25, min(...qs) - 0.1)];
+  const x = (t) => from + (t / f.end) * (right - from);
+  const y = (q) => foot - ((q - least) / (most - least)) * (foot - top);
+  c.fillStyle = theme.veil(0.13);
+  c.fillRect(from, y(m.target + m.tolerance), right - from, y(m.target - m.tolerance) - y(m.target + m.tolerance));
+  polyline(c, [[from, y(0)], [right, y(0)]], theme.rule, 1);
+  polyline(c, [[from, y(m.target)], [right, y(m.target)]], theme.soft, 1, [4, 4]);
+  say("0", from - 7, y(0), "right");
+  say(signed(m.target, 0, "+"), from - 7, y(m.target), "right");
+  polyline(c, f.curve.map(([t, q]) => [x(t), y(q)]), theme.strong, 2.5);
+  disc(c, x(f.t), y(f.q), narrow || short ? 3 : 4, theme.strong);
+  if (!short) say(narrow ? "Particles carried" : "Particles carried past a cell boundary", from, top - 14);
+  say(`${f.t.toFixed(1)} of ${f.end.toFixed(1)} ħ/J`, right, foot + (short ? 8 : 11), "right");
+}
+
+// --- what it says -----------------------------------------------------------------------------------------------------------------------
+const share = (v) => `${(100 * max(v, 0)).toFixed(2)}%`;
+const two = (v) => v.toFixed(2);
+const whole = (index) => signed(Math.round(index), 0, Math.round(index) > 0 ? "+" : "");
+/** What to expect of a loop before it has been driven. */
+function advice(p, { index, gap }) {
+  if (index === null) return "The loop runs through the point where the gap closes, so nothing protects what is carried.";
+  if (abs(index) < 0.5) return "The loop misses the point where the gap closes, so a slow cycle carries nothing.";
+  if (!free(p) && index * missionOf(p).target < 0) return "The loop goes round the wrong way for this delivery.";
+  return gap < 0.65 ? "The gap gets narrow on the way. Take more time, or make the loop larger." : "The loop goes round the point where the gap closes, and the gap stays open. What is left to find is the time it takes.";
+}
+function ending(p, f) {
+  const m = missionOf(p);
+  const carried = `This run carried ${signed(f.q, 3, "+")} and left ${share(f.excitation)} in the upper band.`;
+  if (free(p)) return `${carried} Outside the assignment's limits nothing is scored.`;
+  if (!counts(p)) return `${carried} It was worked out more coarsely than usual, so it does not count.`;
+  const { won, checks, error, score } = f.result ?? evaluate(p, f);
+  if (won) return f.result ? `Delivered, for ${score} points. ${Object.keys(f.records).length === MISSIONS.length ? "That is all three. Less time earns more points." : p.mission + 1 < MISSIONS.length ? "The next assignment is open." : "Less time earns more points."}` : `${carried} That is good enough. Press Run delivery to make it count.`;
+  const why = [
+    checks.charge ? null : `it is ${two(error)} off the target, and ${two(m.tolerance)} is allowed`,
+    checks.loss ? null : `${share(f.excitation)} is in the upper band, and ${share(m.maxLoss)} is allowed`,
+    checks.deadline ? null : "it took too long",
+  ].filter(Boolean).join("; ");
+  return `${f.result ? "Not delivered" : "Not good enough yet"}: ${why}. Change the loop, its direction or its time, and run it again.`;
+}
+
+const now = (key) => (p) => {
+  if (free(p)) return WIDE[key];
+  const m = missionOf(p);
+  return { contrast: [0.1, m.contrast], stagger: [0.2, m.stagger], bias: m.bias, duration: [2, m.deadline / m.cycles] }[key];
+};
+const WIDE = { contrast: [0.02, 1], stagger: [0.05, 3], bias: [-3, 3], duration: [0.5, 60] };
+const slider = (key, label, step, more) => range(label, [...WIDE[key], step], MISSIONS[0].initial[key], { text: two, limits: now(key), ...more });
+
+const it_ = define({
+  name: "topological-conveyor",
+  title: "Topological conveyor",
+  line: "Deliver whole particles by driving a lattice round the point where its gap closes.",
+  kind: "games",
+  thumb: { params: { contrast: 0.55, stagger: 1, duration: 16 }, from: 0, to: (p, end) => end, seconds: 5, hold: 1 },
+  params: {
+    mission: choice("Assignment", MISSIONS.map((m, i) => [i, `${i + 1}  ${m.name}`]), 0, { whole: true, brings: (i) => MISSIONS[i].initial }),
+    contrast: slider("contrast", "Bond contrast δ", 0.01, { text: (v) => `${two(v)} J` }),
+    stagger: slider("stagger", "Onsite staggering Δ", 0.01, { text: (v) => `${two(v)} J` }),
+    bias: slider("bias", "Static offset b", 0.01, { text: (v) => `${signed(v, 2)} J`, off: (p) => !free(p) && missionOf(p).bias[0] === missionOf(p).bias[1] }),
+    duration: slider("duration", "Time for a cycle", 0.5, { text: (v) => `${v.toFixed(1)} ħ/J` }),
+    direction: choice("Way round the loop", [["forward", "Forward"], ["reverse", "Reverse"]], "forward"),
+    limits: choice("Limits of the assignment", [["on", "Keep to them"], ["off", "Leave them"]], "on", { advanced: true, note: "Without them the settings have wider ranges and there is no deadline, but nothing is scored." }),
+    cycles: range("Cycles", [1, 6, 1], 1, { advanced: true, whole: true, when: free, note: "How many times it goes round the loop." }),
+    momenta: choice("Momenta in the band", [20, 40, 80, 160, 320].map((n) => [n, String(n)]), USUAL.momenta, { advanced: true, whole: true, note: "Fewer are quicker and less exact. A delivery counts with 80 or more." }),
+    dt: choice("Time step, in ħ/J", [0.1, 0.05, 0.025, 0.0125].map((v) => [v, String(v)]), USUAL.dt, { advanced: true, whole: true, note: "A delivery counts with 0.025 or less." }),
+  },
+  clock: { unit: "ħ/J", step: 0.25, most: 5, rest: null, pace: (p, { end }) => end / (cyclesOf(p) === 1 ? 4.2 : 6.5) },
+  still: (p) => 0.6 * p.duration * cyclesOf(p),
+  print: (p) => p.duration * cyclesOf(p),
+  scrub: { label: "Look back at", step: 0.05, text: (t) => `${two(t)} ħ/J` },
+  simulate: (p) => new Conveyor(p),
+  again: { label: "Start again", act: "restart", play: true },
+  buttons: [
+    { label: "Run delivery", act: "launch", main: true, play: true },
+    { label: "Next assignment", set: (p) => ({ mission: min(p.mission + 1, MISSIONS.length - 1) }), off: (f, p) => !(p.mission in f.records) || p.mission === MISSIONS.length - 1 },
+  ],
+  readings: ({ q, theta, excitation, subA, current, index, gap, normError, result }) => ({ carried: q, excitation, onA: subA, current, theta, index: index === null ? null : Math.round(index), gap, normError, won: Number(Boolean(result?.won)) }),
+  pictures: { stage: canvas(draw, { label: "A row of twelve sites in six cells, with how full each is and how strongly neighbours are linked. Below it the loop that the lattice is driven round, and how much has been carried against time, with the target." }) },
+  words: [
+    "Drive the lattice once round the point where its gap closes, slowly enough, and a filled band moves along by exactly one particle for each cell. Deliver before the deadline, without lifting the band into the one above.",
+    STORY,
+    "Each disc shows how much of the band is on that site. A thick line is an easy hop, and a higher site costs more energy.",
+  ],
+  tell: (f, p) => {
+    const m = missionOf(p);
+    const record = f.records[p.mission];
+    return {
+      story: f.finished ? ending(p, f) : `${m.brief} ${advice(p, f)}`,
+      figure: [signed(f.q, 3, "+"), "carried past each cell boundary"],
+      rows: [
+        ["To deliver", `${signed(m.target, 0, "+")}, within ${two(m.tolerance)}`],
+        ["In the upper band", share(f.excitation)],
+        ["Allowed there at the end", free(p) ? "no limit" : share(m.maxLoss)],
+        ["Time in all", free(p) ? `${f.end.toFixed(1)} ħ/J` : `${f.end.toFixed(1)} of ${m.deadline} ħ/J`],
+        ["Band index", f.index === null ? "none, as the gap closes" : whole(f.index)],
+        ["Smallest gap", `${f.gap.toFixed(3)} J`],
+        ["On the A sites", share(f.subA)],
+        ["Current", `${signed(f.current, 3, "+")} J/ħ`],
+        ["Best score", record === undefined ? "not delivered yet" : String(record)],
+        ["Assignments done", `${Object.keys(f.records).length} of ${MISSIONS.length}`],
+        ["Attempts", String(f.attempts)],
+      ],
+    };
+  },
+  notes: [
+    ["What is computed", "The Rice–Mele model: two sites in each cell, hops v = J + δ cos θ inside a cell and w = J − δ cos θ between cells, and energies ±(Δ sin θ + b) on the sites, while θ goes once round in each cycle. For each momentum the state that starts in the lower band is followed through time. What is carried is the current added up over time, and not the band index."],
+    ["The band index", "It is worked out separately, from how the states of the lower band turn over all momenta and one whole loop. It is a whole number as long as the gap stays open, and an infinitely slow cycle would carry just that many particles. A fast one, or one past a narrow gap, does not keep to it."],
+    ["What is only drawn", "The row of sites stands for a lattice without ends. It shows averages over the filled band and no single particle on its way."],
+    ["What is left out", "Edges, disorder, losses, a band that is only partly filled, and forces between the particles."],
+    ["The score", "100 points for a delivery, up to 100 more for time to spare, and up to 50 each for being close to the target and for an empty upper band. It is a rule of this game and nothing that one could measure."],
+  ],
+});
+return { default: it_, MISSIONS, USUAL, counts, cyclesOf, evaluate, Conveyor };
+})();
+
 // demos/zeno.js
 const m_demos_zeno_js = (() => {
 // Many atoms at once, each asked at every look whether it is still where it started. In greys: only counts here.
@@ -26690,6 +27115,7 @@ const sternGerlach = m_demos_stern_gerlach_js.default;
 const stirapCourier = m_demos_stirap_courier_js.default;
 const superposedBragg = m_demos_superposed_bragg_js.default;
 const teleportation = m_demos_teleportation_js.default;
+const topologicalConveyor = m_demos_topological_conveyor_js.default;
 const tunnelling = m_demos_tunnelling_js.default;
 const zeno = m_demos_zeno_js.default;
 
@@ -26698,7 +27124,7 @@ const demos = [
   bloch, jaynesCummings, zeno, bell, eraser, ghost, hongOuMandel, referenceFrames,
   grover, shor, ionGate,
   hanburyBrownTwiss, condensate, sternGerlach, squeezing, teleportation,
-  sandbox, eigenstates, fourierFlight, bowling, golf, galton, sculptor, catchElectron, interferometer, stirapCourier, noughts, starlight, periodic,
+  sandbox, eigenstates, fourierFlight, bowling, golf, galton, sculptor, catchElectron, interferometer, stirapCourier, topologicalConveyor, noughts, starlight, periodic,
   densityMatrix, numberStates,
   bragg, superposedBragg,
 ];
@@ -28555,7 +28981,8 @@ function controls(view, parent, { advanced = false } = {}) {
     return () => {
       const v = view.params[name];
       put(words, label());
-      if (scale === p && Number(input.max) !== p.max) input.max = p.max;
+      const [min, max] = p.limits?.(view.params) ?? [p.min, p.max];
+      if (scale === p && (Number(input.max) !== max || Number(input.min) !== min)) Object.assign(input, { min, max });
       if (output) output.value = p.text(v, view.params);
       else if (document.activeElement !== field) field.value = tidy(v);
       if (+input.value !== to(v)) input.value = to(v);
@@ -28623,7 +29050,7 @@ const m_demos_kit_advanced_js = (() => {
 // reads them, and its settings as text, to take elsewhere. It is made from what every demo has, so none has to do anything for it.
 
 const { controls, make, put } = m_demos_kit_controls_js;
-const { choice, defaults } = m_demos_kit_define_js;
+const { choice, usual } = m_demos_kit_define_js;
 
 const DEGREE = Math.PI / 180;
 const tidy = (v) => (typeof v === "number" ? +v.toPrecision(6) : v);
@@ -28634,7 +29061,7 @@ const SPEEDS = [0.1, 0.25, 0.5, 1, 2, 4, 10].map((v) => [v, `${{ 0.25: "¼", 0.5
 const form = (params, get, set, on) => ({ demo: { params }, get params() { return get(); }, set, on });
 
 /** The settings of a view that are not as the demo starts with them. */
-const changed = ({ demo, params }) => Object.entries(defaults(demo)).flatMap(([name, usual]) => (params[name] === usual ? [] : [[name, params[name]]]));
+const changed = ({ demo, params }) => Object.entries(usual(demo, params)).flatMap(([name, value]) => (params[name] === (demo.params[name].brings ? demo.params[name].value : value) ? [] : [[name, params[name]]]));
 /** Where a picture that can be turned is seen from, in degrees, if not from where it starts. */
 function seen({ main: { table }, shown }) {
   if (!table || table.yaw === null || !shown) return [];

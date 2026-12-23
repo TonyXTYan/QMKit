@@ -54,8 +54,8 @@ for (const demo of demos) {
 
   test(`${demo.name}: every setting, from end to end`, () => {
     for (const [name, p] of Object.entries(demo.params)) {
-      const values = p.kind === "range" ? [p.min, p.max] : p.options.map(([v]) => v);
       const it = run(demo, {}, { seed: 1 });
+      const values = p.kind === "range" ? p.limits?.(it.params) ?? [p.min, p.max] : p.options.map(([v]) => v);
       it.advance(soon(demo) / 8);
       for (const value of values) {
         it.set({ [name]: String(value) }); // as text, the way a slide gives it

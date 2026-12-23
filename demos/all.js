@@ -39,6 +39,7 @@ import sternGerlach from "./stern-gerlach.js";
 import stirapCourier from "./stirap-courier.js";
 import superposedBragg from "./superposed-bragg.js";
 import teleportation from "./teleportation.js";
+import topologicalConveyor from "./topological-conveyor.js";
 import tunnelling from "./tunnelling.js";
 import zeno from "./zeno.js";
 
@@ -47,7 +48,7 @@ export const demos = [
   bloch, jaynesCummings, zeno, bell, eraser, ghost, hongOuMandel, referenceFrames,
   grover, shor, ionGate,
   hanburyBrownTwiss, condensate, sternGerlach, squeezing, teleportation,
-  sandbox, eigenstates, fourierFlight, bowling, golf, galton, sculptor, catchElectron, interferometer, stirapCourier, noughts, starlight, periodic,
+  sandbox, eigenstates, fourierFlight, bowling, golf, galton, sculptor, catchElectron, interferometer, stirapCourier, topologicalConveyor, noughts, starlight, periodic,
   densityMatrix, numberStates,
   bragg, superposedBragg,
 ];
