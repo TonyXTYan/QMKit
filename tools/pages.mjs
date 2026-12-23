@@ -13,6 +13,7 @@ import { demos } from "../demos/all.js";
 import { css, phaseColour } from "../demos/kit/colour.js";
 import { still } from "../demos/kit/still.js";
 import { scenes } from "../xr/all.js";
+import { fresh } from "./fresh.mjs";
 
 /** Other pages of the site that the front page links to: `[address from there, words]`. tests/js/gallery.test.mjs fails if one is missing. */
 export const LINKS = [["docs/", "Documentation"]];
@@ -210,6 +211,7 @@ export function write(out, old, front) {
     }
   }
   if (old) put("index.html", forward(way(old, home), way(old, out)), old);
+  fresh(out, front ? [join(front, "index.html")] : []);
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

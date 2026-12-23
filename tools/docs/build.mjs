@@ -12,6 +12,7 @@
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import { fresh } from "../fresh.mjs";
 import { Marked } from "marked";
 import temml from "temml";
 
@@ -245,6 +246,7 @@ export function write(out) {
   for (const file of ["style.css", "page.js"]) cpSync(join(root, "tools/docs", file), join(out, file));
   cpSync(join(root, "docs/figures"), join(out, "figures"), { recursive: true });
   cpSync(join(root, "dist/qmkit-demos.js"), join(out, "qmkit-demos.js"));
+  fresh(out);
   return all;
 }
 

@@ -5,7 +5,9 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import * as qm from "../../js/qmkit.js";
@@ -172,6 +174,28 @@ for (const scene of scenes) {
     }
   });
 }
+
+test("all that a scene's page loads has one mark, so that a browser never mixes it with an earlier version", { skip: process.platform === "win32" }, () => {
+  const out = mkdtempSync(join(tmpdir(), "qmkit-xr-"));
+  try {
+    execFileSync("bash", [join(root, "tools/build_xr.sh"), out], { stdio: "ignore" });
+    const marks = new Set();
+    for (const file of readdirSync(out, { recursive: true }).map(String).filter((f) => /\.(js|html)$/.test(f))) {
+      const text = readFileSync(join(out, file), "utf8");
+      const loads = file.endsWith(".js") ? [...text.matchAll(/^(?:import|export|}) ?(?:.*?from )?"(\..*?)"/gm)] : [...text.matchAll(/ (?:src|href)="(?!https:)([^"]*\.(?:js|css)[^"]*)"/g)];
+      for (const [, to] of loads) {
+        const [path, mark] = to.split("?v=");
+        assert.ok(existsSync(join(out, dirname(file), path)), `${file} needs ${to}`);
+        assert.ok(join(out, dirname(file), path).startsWith(out), `${file} takes ${to} from elsewhere`);
+        marks.add(mark);
+      }
+    }
+    assert.equal(marks.size, 1);
+    assert.match([...marks][0], /^[0-9a-f]{10}$/);
+  } finally {
+    rmSync(out, { recursive: true });
+  }
+});
 
 // --- a visit ----------------------------------------------------------------------------------------------------------------------------------
 /** WebGL that agrees to everything and draws nothing. */

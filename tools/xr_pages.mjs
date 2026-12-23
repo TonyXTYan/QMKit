@@ -6,6 +6,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { scenes } from "../xr/all.js";
+import { fresh } from "./fresh.mjs";
 
 const safe = (text) => String(text).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 
@@ -18,7 +19,7 @@ const page = (scene) => `<!DOCTYPE html>
 <meta name="description" content="${safe(scene.line)}">
 <meta name="theme-color" content="#000000">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=STIX+Two+Text:ital,wght@0,400;0,500;1,400&amp;display=swap">
-<link rel="stylesheet" href="../../demo/style.css">
+<link rel="stylesheet" href="../demo/style.css">
 <link rel="stylesheet" href="../style.css">
 </head>
 <body data-scene="${scene.name}">
@@ -50,3 +51,4 @@ for (const scene of scenes) {
   mkdirSync(join(out, scene.name), { recursive: true });
   writeFileSync(join(out, scene.name, "index.html"), page(scene));
 }
+fresh(out);
