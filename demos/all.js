@@ -17,6 +17,7 @@ import grover from "./grover.js";
 import hanburyBrownTwiss from "./hanbury-brown-twiss.js";
 import hongOuMandel from "./hong-ou-mandel.js";
 import hydrogen from "./hydrogen.js";
+import interferometer from "./interferometer.js";
 import ionGate from "./ion-gate.js";
 import noughts from "./noughts.js";
 import pathIntegral from "./path-integral.js";
@@ -37,7 +38,7 @@ export const demos = [
   bloch, zeno, bell, eraser, ghost, hongOuMandel, referenceFrames,
   grover, shor, ionGate,
   hanburyBrownTwiss, condensate, sternGerlach, squeezing, teleportation,
-  sandbox, bowling, golf, galton, sculptor, catchElectron, noughts,
+  sandbox, bowling, golf, galton, sculptor, catchElectron, interferometer, noughts,
   bragg, superposedBragg,
 ];
 export const find = (name) => demos.find((demo) => demo.name === name);

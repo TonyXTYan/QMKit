@@ -15,9 +15,11 @@ try {
   const { create, globals } = await import(process.env.WEBGPU_MODULE ?? "webgpu");
   Object.assign(globalThis, globals);
   globalThis.gpu = gpu = create([]); // Dawn's bindings crash if this is ever collected
-  if (!(await gpu.requestAdapter())) gpu = null;
-} catch {
-  // No package, or no driver.
+  if (!(await gpu.requestAdapter())) throw new Error("there is no graphics card, not even a software one");
+} catch (why) {
+  // No package, or no driver: that test is skipped, unless the package was named, as tests.yml does.
+  gpu = null;
+  if (process.env.WEBGPU_MODULE) throw why;
 }
 
 const html = readFileSync(fileURLToPath(new URL("../../demos/gpu/index.html", import.meta.url)), "utf8");

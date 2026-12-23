@@ -18,8 +18,15 @@ member[ZenoDecay, "amplitude", {"t"}, With[{mu = #width - I #detuning}, With[{d 
     ((1 + mu/d) Exp[-#rate #width t/(mu + d)] + (1 - mu/d) Exp[-(mu + d) t/2])/2,
     Exp[-mu t/2] (Cosh[z] + mu t/2 Sinc[I z])]]], #t]]] &]
 member[ZenoDecay, "survival", {"t"}, abs2[#self["amplitude", #t]] &]
-member[ZenoDecay, "watched", {"t", "n"}, (whole[#, 1, "n"]; #self["survival", #t/#n]^#n) &]
-member[ZenoDecay, "watched_rate", {"interval"}, (positive[#, "interval"]; -Log[#self["survival", #interval]]/#interval) &]
+(* Soon after a look the chance to be found is 1 but for less than a machine number can tell. So machine numbers are taken as the exact numbers
+   that they are, and the logarithm of that chance is worked out to as many digits as it takes. *)
+inMachine[p_, t_] := With[{given = {p["rate"], p["width"], p["detuning"], t}}, VectorQ[given, NumericQ] && MemberQ[given, _?MachineNumberQ]]
+logSurvival[p_, t_] := Block[{$MaxExtraPrecision = 1000},
+  N[Log[(ZenoDecay @@ SetPrecision[{p["rate"], p["width"], p["detuning"]}, Infinity])["survival", SetPrecision[t, Infinity]]], 20]]
+member[ZenoDecay, "watched", {"t", "n"}, (whole[#, 1, "n"]; With[{p = #}, over[
+  If[inMachine[p, #] && IntegerQ[p["n"]], N[Exp[p["n"] logSurvival[p, #/p["n"]]]], p["self"]["survival", #/p["n"]]^p["n"]] &, p["t"]]]) &]
+member[ZenoDecay, "watched_rate", {"interval"}, (positive[#, "interval"];
+  If[inMachine[#, #interval], N[-logSurvival[#, #interval]/#interval], -Log[#self["survival", #interval]]/#interval]) &]
 
 (* -- a trapped Bose gas and how it looks after a flight -- *)
 

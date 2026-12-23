@@ -4,7 +4,7 @@
 //
 // Handing over to JavaScript is tested anywhere. The rest needs the npm package `webgpu` (Dawn, the WebGPU of Chrome) and a driver, for
 // which Mesa's software Vulkan will do: `npm install --no-save webgpu`, or WEBGPU_MODULE=/path/to/webgpu/index.js. Without it those tests
-// are skipped, and say so.
+// are skipped, and say so. With WEBGPU_MODULE set it is a failure instead.
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -18,8 +18,10 @@ try {
   Object.assign(globalThis, globals);
   globalThis.gpu = create([]); // Dawn's bindings crash if this is ever collected
   device = await webgpu.gpuDevice(globalThis.gpu);
-} catch {
-  // No package, or no driver.
+  if (!device) throw new Error("there is no graphics card, not even a software one");
+} catch (why) {
+  // No package, or no driver: the tests are skipped, unless the package was named, as tests.yml does.
+  if (process.env.WEBGPU_MODULE) throw why;
 }
 const skip = device ? false : "no WebGPU here: see the top of this file";
 

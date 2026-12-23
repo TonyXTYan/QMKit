@@ -507,6 +507,21 @@ end
 
 @testset "far ends and wrong shapes" begin
     @test qm.amplitude(qm.Zeno.decay(rate = 1e-12, width = 1), 1e12) ≈ exp(-0.5) rtol = 1e-11                    # a decay that lasts, without lost digits
+    for (rate, width, detuning, interval, want) in ((0.5, 1, 0, 1e-3, 2.4991669790417188e-4), (1e-12, 1, 0, 1, 3.6787944117146191e-13), (1, 1, 5, 1e-7, 4.9999998333332373e-8),
+                                                    (1e-9, 2, -3000, 1e-3, 4.4218312328891555e-13), (1, 1, 0, 1e-10, 4.9999999998333335e-11))
+        d = qm.Zeno.decay(; rate, width, detuning)                                                               # looks so close that a survival rounds to 1
+        @test qm.watched_rate(d, interval) ≈ want rtol = 1e-11
+        @test qm.watched(d, 1e9 * interval, 10^9) ≈ exp(-1e9 * interval * want) rtol = 1e-10
+    end
+    fast = qm.Zeno.decay(rate = 2.0^105, width = 1)                                                                # it swings many times before it decays
+    @test qm.survival(fast, 1) ≈ exp(-1) * cos(2.0^52)^2 rtol = 1e-9
+    @test qm.watched(fast, 1, 1) ≈ qm.survival(fast, 1) rtol = 1e-9
+    @test all(abs(imag(qm.amplitude(qm.Zeno.decay(; rate, width = 1), t))) < 1e-15 for rate in (0.6, 7, 1e6, 2.0^104), t in (0.1, 1, 2.7))    # and is real with no detuning
+    fine = qm.Zeno.decay(rate = big(1) / 3, width = 1)
+    @test isapprox(qm.watched_rate(fine, big(10.0)^-30), big(10.0)^-30 / 6; rtol = 1e-29)
+    @test qm.watched_rate(qm.Zeno.decay(rate = 1.0f-6, width = 1.0f0), 1.0f0) isa Float32
+    rate_at(t) = qm.watched_rate(qm.Zeno.decay(rate = 1.3, width = 4, detuning = 0.7), t)
+    @test ForwardDiff.derivative(rate_at, 0.2) ≈ (rate_at(0.2 + 1e-5) - rate_at(0.2 - 1e-5)) / 2e-5 rtol = 1e-6
     narrow, wide = qm.Zeno.decay(rate = 0.6, width = 1), qm.Zeno.decay(rate = big(6) / 10, width = 1)
     @test all(t -> isapprox(qm.amplitude(narrow, t), qm.amplitude(wide, t); rtol = 1e-13), (0, 1e-6, 0.01, 1, 2, 5, 30))
     @test qm.Shor.convergents(3, Int8(20), 15) == qm.Shor.convergents(3, 20, 15)
