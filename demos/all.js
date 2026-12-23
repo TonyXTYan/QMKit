@@ -12,6 +12,7 @@ import condensate from "./condensate.js";
 import eigenstates from "./eigenstates.js";
 import eraser from "./eraser.js";
 import galton from "./galton.js";
+import fourierFlight from "./fourier-flight.js";
 import ghost from "./ghost.js";
 import golf from "./golf.js";
 import grover from "./grover.js";
@@ -44,7 +45,7 @@ export const demos = [
   bloch, jaynesCummings, zeno, bell, eraser, ghost, hongOuMandel, referenceFrames,
   grover, shor, ionGate,
   hanburyBrownTwiss, condensate, sternGerlach, squeezing, teleportation,
-  sandbox, eigenstates, bowling, golf, galton, sculptor, catchElectron, interferometer, stirapCourier, noughts, starlight, periodic,
+  sandbox, eigenstates, fourierFlight, bowling, golf, galton, sculptor, catchElectron, interferometer, stirapCourier, noughts, starlight, periodic,
   bragg, superposedBragg,
 ];
 export const find = (name) => demos.find((demo) => demo.name === name);
