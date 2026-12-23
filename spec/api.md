@@ -599,11 +599,11 @@ is that of a lattice `cos(2kz − rate·t − phase)`. Two with half each at `±
 | `transfer(offset=0)` | the share in `+order` at the end; an array of offsets gives an array |
 | `trace(times, offset=0)` | `orders`, and `rows`: every state's share at each of the times, which must not go back |
 
-The states reach 4 pairs past `√(rabi·Σ|share| + order²) + |offset|`. Between free phases, which are exact, the light acts at six points of every step, a
+The states reach 4 pairs past `p = √(rabi·Σ|share| + order²) + max(|offset|, |rate|/4)`, with the largest `|rate|`: tones can hand an atom on
+from one to the next. Between free phases, which are exact, the light acts at six points of every step, a
 splitting of fourth order (Blanes and Moan, *Journal of Computational and Applied Mathematics* 142, 313, 2002). Steps are no longer than `step`, nor than
-`min(40·step, 8)/(rabi·Σ|share|)`, `min(40·step, 4)` over the largest gap in energy between neighbours that matter, `4(√(rabi·Σ|share| + order²) + |offset| + 1)`,
-or over the largest `|rate|` if that is more, a third of the width of a Gaussian, a twelfth of a sine, a twelfth of a sinc over the larger of `zeros` and 1, and
-a 180th of a reburp. With the default `step` shares are good to about 1e-7 for order 1, and to 1e-5 for order 5 at `rabi` 38.
+`min(40·step, 8)/(rabi·Σ|share|)`, `min(40·step, 4)` over the largest gap in energy between neighbours that matter, `4(p + 1)`,
+a third of the width of a Gaussian, a twelfth of a sine, a twelfth of a sinc over the larger of `zeros` and 1, and a 180th of a reburp. With the default `step` shares are good to about 1e-7 for order 1, and to 1e-5 for order 5 at `rabi` 38.
 
 | Function | Value |
 |---|---|

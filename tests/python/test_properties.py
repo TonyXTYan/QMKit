@@ -1276,6 +1276,10 @@ def test_tones_of_a_bragg_pulse(qm):
         t = np.linspace(weak.start, weak.end, 4001)
         assert weak.area == pytest.approx(np.trapezoid(weak.envelope(t), t), rel=1e-5)
         assert weak.envelope(0.0) == pytest.approx(1e-3, rel=1e-12)
+    # Tones that are resonant one after the other carry atoms far up. The states kept reach that far, and nothing gets to the last of them.
+    ladder = b.pulse(1, 0.15, 60.0, "square", tones=[(1, 8 * i, 0) for i in range(8)]).amplitudes()
+    far = np.abs(ladder["psi"]) ** 2
+    assert far[ladder["orders"] > 11].sum() > 0.05 and far[-1] < 1e-12
     for kw in ({"tones": []}, {"tones": [(1, 0)]}, {"tones": [(1, math.nan, 0)]}, {"zeros": 0}):
         with pytest.raises(ValueError):
             b.pulse(1, 1, 1, **kw)

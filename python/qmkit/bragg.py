@@ -65,14 +65,14 @@ class Pulse:
         return out * self._sum(t) if np.ndim(t) == 0 else out * np.array([self._sum(float(v)) for v in np.ravel(t)]).reshape(np.shape(t))
 
     def _reach(self, offset):
-        """About the largest momentum that the light gives."""
-        return math.sqrt(self._strongest + self.order ** 2) + abs(offset)
+        """About the largest momentum that the light gives. Several tones can hand an atom on from one to the next, up to where the fastest is resonant."""
+        return math.sqrt(self._strongest + self.order ** 2) + max(abs(offset), self._fastest / 4)
 
     def _most(self, offset):
         """The longest step: shorter for strong light, for neighbours far apart in energy and for fast tones, whose phase must not come round within
         one, and for short pulses."""
         s = self.step
-        return min(s, min(40 * s, 8) / self._strongest if self._strongest else s, min(40 * s, 4) / max(4 * (self._reach(offset) + 1), self._fastest), self._smooth)
+        return min(s, min(40 * s, 8) / self._strongest if self._strongest else s, min(40 * s, 4) / (4 * (self._reach(offset) + 1)), self._smooth)
 
     def _basis(self, offset):
         """The states m, enough of them that none of the edge is ever reached, and the start, every atom in −order."""

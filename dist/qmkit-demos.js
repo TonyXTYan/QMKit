@@ -2690,7 +2690,8 @@ class BraggPulse {
   /** What a run at one offset needs: the states m, enough of them that none of the edge is ever reached, and their free energies. */
   #basis(offset) {
     const { order, strongest, fastest, step, smooth } = this;
-    const reach = Math.sqrt(strongest + order * order) + Math.abs(offset); // about the largest momentum that the light gives
+    // About the largest momentum that the light gives. Several tones can hand an atom on from one to the next, up to where the fastest is resonant.
+    const reach = Math.sqrt(strongest + order * order) + Math.max(Math.abs(offset), fastest / 4);
     const more = 4 + Math.ceil(Math.max(reach - order, 0) / 2);
     const n = order + 1 + 2 * more;
     const m = Float64Array.from({ length: n }, (_, i) => 2 * (i - more) - order);
@@ -2698,7 +2699,7 @@ class BraggPulse {
     re[more] = 1; // every atom starts in −order
     // Shorter steps for strong light, for neighbours far apart in energy and for fast tones, whose phase must not come round within one, and for
     // short pulses.
-    const most = Math.min(step, Math.min(40 * step, 8) / strongest, Math.min(40 * step, 4) / Math.max(4 * (reach + 1), fastest), smooth);
+    const most = Math.min(step, Math.min(40 * step, 8) / strongest, Math.min(40 * step, 4) / (4 * (reach + 1)), smooth);
     return { n, m, most, energy: m.map((v) => (v + offset) ** 2), re, im: new Float64Array(n), into: more + order };
   }
   /** Carries the amplitudes in `b` from t0 to t1, in equal steps no longer than `b.most`. */
@@ -13754,13 +13755,15 @@ const whole = (shape) => shape !== "gaussian" && shape !== "sine";
 function scales(p) {
   const { k, recoil, rate } = lattice(p.atom, { angle: p.angle });
   const perKHz = (TAU * 1e3) / rate;
+  // About the full width of a resonance, in ħk. A pulse too short to have one inside the next order's is no Bragg pulse: it is still followed,
+  // but only over these velocities.
+  const wide = Math.min(((1e3 / p.duration) * SHAPES[p.shape].wide(p.zeros) * perKHz) / 4, 1.5);
   return {
     recoil, rate, perKHz, k,
     perMicrosecond: 1e-6 * rate,
     speed: 1e3 * recoil, // mm/s in ħk
     shift: (p.separation * perKHz) / 4, // where the two resonances are, in ħk to either side
-    wide: ((1e3 / p.duration) * SHAPES[p.shape].wide(p.zeros) * perKHz) / 4, // about the full width of one, in ħk
-    fine: ((1e3 / p.duration) * SHAPES[p.shape].fine * perKHz) / 4,
+    wide, fine: Math.min(((1e3 / p.duration) * SHAPES[p.shape].fine * perKHz) / 4, wide / 10),
     half: p.window / 2 / (1e3 * recoil),
   };
 }
@@ -13892,10 +13895,11 @@ const nice = (v) => {
 };
 /** Velocities worth a look: some everywhere, and more around each resonance. */
 function places(reach, middles, { wide, fine }) {
-  const even = 2 * Math.min(Math.max(Math.round(reach / (2.5 * fine)), 60), 110) + 1;
-  const list = Array.from({ length: even }, (_, i) => reach * ((2 * i) / (even - 1) - 1));
+  const apart = reach / 60 > fine; // then most velocities see nothing
+  const even = apart ? 60 : 120;
+  const list = Array.from({ length: even + 1 }, (_, i) => reach * ((2 * i) / even - 1));
   const close = Math.ceil((0.9 * wide) / fine);
-  if (list[1] - list[0] > fine) for (const m of middles) for (let i = -close; i <= close; i++) list.push(m + i * fine);
+  if (apart) for (const m of middles) for (let i = -close; i <= close; i++) list.push(m + i * fine);
   return [...new Set(list.filter((q) => Math.abs(q) <= reach))].sort((a, b) => a - b);
 }
 
@@ -14012,10 +14016,10 @@ class Superposed {
     // A long pulse of a fast atom takes many steps: fewer rows then.
     const steps = (this.pulse.end - this.pulse.start) / STEP;
     const { columns } = MAP;
-    const rows = steps > 3000 ? MAP.rows / 3 : steps > 1000 ? MAP.rows / 1.5 : MAP.rows;
+    const rows = steps > 3000 ? MAP.rows / 3 : steps > 600 ? MAP.rows / 2 : MAP.rows;
     const clear = Math.max(1.5 * wide, 1.8e3 / p.duration); // kHz
     const far = (p.shape === "square" ? 3 : 1.7) * s.wide;
-    const n = p.shape === "sinc" || p.shape === "reburp" ? 18 : 12;
+    const n = p.shape === "sinc" || p.shape === "reburp" ? 18 : steps > 600 ? 9 : 12;
     const near = (middle) => Array.from({ length: 2 * n + 1 }, (_, i) => middle + (far * (i - n)) / n);
     // Far apart, each resonance is what it would be alone. Then it is worked out once and moved.
     const alone = [p.balance, 1 - p.balance].map((size) => {

@@ -169,9 +169,15 @@ impl Pulse {
             return invalid("offset and rabi must be finite");
         }
         let n = self.order as f64;
-        // About the largest momentum that the light gives.
+        // About the largest momentum that the light gives. Several tones can hand an atom on from one to the next, up to where the
+        // fastest is resonant.
         let strongest = self.rabi * self.tones.iter().map(|it| it.share.abs()).sum::<f64>();
-        let reach = (strongest + n * n).sqrt() + offset.abs();
+        let fastest = self
+            .tones
+            .iter()
+            .map(|it| it.rate.abs())
+            .fold(0.0, f64::max);
+        let reach = (strongest + n * n).sqrt() + offset.abs().max(fastest / 4.0);
         let more = 4 + ((reach - n).max(0.0) / 2.0).ceil() as i64;
         let m: Vec<i64> = (-more..=self.order + more)
             .map(|i| 2 * i - self.order)
@@ -188,9 +194,7 @@ impl Pulse {
             Shape::Reburp => self.width / 180.0,
         };
         let strong = (40.0 * self.step).min(8.0) / strongest;
-        let fastest = self.tones.iter().map(|it| it.rate.abs());
-        let gap = fastest.fold(4.0 * (reach + 1.0), f64::max);
-        let apart = (40.0 * self.step).min(4.0) / gap;
+        let apart = (40.0 * self.step).min(4.0) / (4.0 * (reach + 1.0));
         Ok(Run {
             most: self.step.min(strong).min(apart).min(smooth),
             energy: m.iter().map(|&v| (v as f64 + offset).powi(2)).collect(),

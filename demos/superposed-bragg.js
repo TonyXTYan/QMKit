@@ -33,13 +33,15 @@ const whole = (shape) => shape !== "gaussian" && shape !== "sine";
 export function scales(p) {
   const { k, recoil, rate } = lattice(p.atom, { angle: p.angle });
   const perKHz = (TAU * 1e3) / rate;
+  // About the full width of a resonance, in ħk. A pulse too short to have one inside the next order's is no Bragg pulse: it is still followed,
+  // but only over these velocities.
+  const wide = Math.min(((1e3 / p.duration) * SHAPES[p.shape].wide(p.zeros) * perKHz) / 4, 1.5);
   return {
     recoil, rate, perKHz, k,
     perMicrosecond: 1e-6 * rate,
     speed: 1e3 * recoil, // mm/s in ħk
     shift: (p.separation * perKHz) / 4, // where the two resonances are, in ħk to either side
-    wide: ((1e3 / p.duration) * SHAPES[p.shape].wide(p.zeros) * perKHz) / 4, // about the full width of one, in ħk
-    fine: ((1e3 / p.duration) * SHAPES[p.shape].fine * perKHz) / 4,
+    wide, fine: Math.min(((1e3 / p.duration) * SHAPES[p.shape].fine * perKHz) / 4, wide / 10),
     half: p.window / 2 / (1e3 * recoil),
   };
 }
@@ -171,10 +173,11 @@ const nice = (v) => {
 };
 /** Velocities worth a look: some everywhere, and more around each resonance. */
 function places(reach, middles, { wide, fine }) {
-  const even = 2 * Math.min(Math.max(Math.round(reach / (2.5 * fine)), 60), 110) + 1;
-  const list = Array.from({ length: even }, (_, i) => reach * ((2 * i) / (even - 1) - 1));
+  const apart = reach / 60 > fine; // then most velocities see nothing
+  const even = apart ? 60 : 120;
+  const list = Array.from({ length: even + 1 }, (_, i) => reach * ((2 * i) / even - 1));
   const close = Math.ceil((0.9 * wide) / fine);
-  if (list[1] - list[0] > fine) for (const m of middles) for (let i = -close; i <= close; i++) list.push(m + i * fine);
+  if (apart) for (const m of middles) for (let i = -close; i <= close; i++) list.push(m + i * fine);
   return [...new Set(list.filter((q) => Math.abs(q) <= reach))].sort((a, b) => a - b);
 }
 
@@ -291,10 +294,10 @@ export class Superposed {
     // A long pulse of a fast atom takes many steps: fewer rows then.
     const steps = (this.pulse.end - this.pulse.start) / STEP;
     const { columns } = MAP;
-    const rows = steps > 3000 ? MAP.rows / 3 : steps > 1000 ? MAP.rows / 1.5 : MAP.rows;
+    const rows = steps > 3000 ? MAP.rows / 3 : steps > 600 ? MAP.rows / 2 : MAP.rows;
     const clear = Math.max(1.5 * wide, 1.8e3 / p.duration); // kHz
     const far = (p.shape === "square" ? 3 : 1.7) * s.wide;
-    const n = p.shape === "sinc" || p.shape === "reburp" ? 18 : 12;
+    const n = p.shape === "sinc" || p.shape === "reburp" ? 18 : steps > 600 ? 9 : 12;
     const near = (middle) => Array.from({ length: 2 * n + 1 }, (_, i) => middle + (far * (i - n)) / n);
     // Far apart, each resonance is what it would be alone. Then it is worked out once and moved.
     const alone = [p.balance, 1 - p.balance].map((size) => {
