@@ -350,7 +350,8 @@ test("where a clock counts passes, it is the time itself that stays", async () =
 });
 
 test("every demo stays at a time through a change of every setting, but games in a hand do not offer it", async () => {
-  assert.deepEqual(demos.filter((d) => !holds(d)).map((d) => d.name), ["sandbox", "eigenstates", "bowling", "golf", "catch", "interferometer", "noughts", "starlight", "periodic"]);
+  assert.deepEqual(demos.filter((d) => !holds(d) && d.kind !== "games"), []);
+  assert.deepEqual(["bowling", "golf", "sandbox", "galton", "sculptor"].map((name) => holds(find(name))), [false, false, false, true, true]);
   for (const demo of demos.filter((d) => holds(d) && !d.heavy)) {
     const view = mount($("a"), demo, {});
     await shown(2);
