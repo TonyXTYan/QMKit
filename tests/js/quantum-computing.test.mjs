@@ -60,6 +60,19 @@ for (const name of NAMES) {
 }
 
 // --- Grover's search ----------------------------------------------------------------------------------------------------------------------
+test("what is said of a look now agrees with its chance", () => {
+  const demo = find("grover");
+  for (const [items, marked] of [[16, 1], [16, 7], [64, 1], [1024, 1], [1024, 8]]) {
+    const run = new Run(demo, { items, marked }, { seed: 3 });
+    for (let k = 0; k <= 12 * run.frame.best; k++) {
+      run.seek(k / 12);
+      const { story } = demo.tell(run.frame, run.params);
+      const { success } = run.frame;
+      if (/most likely find a wrong one/.test(story)) assert.ok(success < 0.5, `${items}, ${marked}: ${success}`);
+      if (/more likely than not/.test(story)) assert.ok(success >= 0.5 && success < run.frame.top, `${items}, ${marked}: ${success}`);
+    }
+  }
+});
 test("the columns hold a whole state at every moment, and the best moment is where it says", () => {
   for (const [items, marked] of [[16, 4], [64, 1], [256, 3], [1024, 1]]) {
     const run = new Hunt({ items, marked }, { random: randomFrom(items) });

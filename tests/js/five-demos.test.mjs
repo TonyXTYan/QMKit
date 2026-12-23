@@ -34,6 +34,21 @@ for (const [words, more] of [["as it starts", {}], ["with a condensate", { four:
     }
   });
 }
+test("the atoms of a slow shot arrive all over the detector, and not from one side to the other", () => {
+  const run = new Shots(settings("hanbury-brown-twiss"), { random: randomFrom(9) });
+  for (const kind of ["four", "three"]) {
+    let [early, late] = [[], []];
+    for (let k = 0; k < 40; k++) {
+      const x = run.shot[kind].map(([v]) => v / run.side);
+      const half = x.length >> 1;
+      early.push(...x.slice(0, half));
+      late.push(...x.slice(-half));
+      run.advance(1);
+    }
+    near(total(early) / early.length, 0.5, 0.05, `${kind}, the first half:`);
+    near(total(late) / late.length, 0.5, 0.05, `${kind}, the second half:`);
+  }
+});
 test("helium-3 knows of itself over 4/3 of the length of helium-4, as in the experiment", () => {
   const { length, side } = new Shots(settings("hanbury-brown-twiss"), { random: randomFrom(1) });
   near(length.three / length.four, 4 / 3, 0.01);
@@ -120,6 +135,18 @@ test("a classical smear is flat, where quantum atoms leave a gap", () => {
 });
 
 // --- squeezing -----------------------------------------------------------------------------------------------------------------------------
+test("a noise below or above the limit is given as a size, since the words say which way", () => {
+  const demo = find("squeezing");
+  const run = new Run(demo, { reach: "cat" }, { seed: 1 });
+  const said = [0.5, 4].map((share) => {
+    run.seek(share * bestTwist(run.params.atoms));
+    const { frame, params } = run;
+    const [value, words] = demo.tell(frame, params).figure;
+    near(Number(value.replace(" dB", "")), Math.abs(10 * Math.log10(frame.wineland)), 0.051);
+    return words.split(" ")[0];
+  });
+  assert.deepEqual(said, ["below", "above"]);
+});
 /** The mean over the sphere of a map, with a weight, by the trapezium rule in φ and Clenshaw and Curtis's in θ. */
 const average = (map, f) => {
   const [rows, columns] = [65, 128];

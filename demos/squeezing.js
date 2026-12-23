@@ -182,7 +182,7 @@ export default define({
             : t < 1.5
               ? "Wrapped all the way round, the state meets itself and interferes. The two colours are the Wigner function above and below zero, which no cloud of ordinary arrows can give. At simple fractions of a turn it gathers into several spots."
               : "Every atom points one way and every atom points the opposite way, both at once: a cat state. The stripes between the two spots are what tells it from a mere either-or.",
-      figure: [db === null ? "–" : `${signed(db, 1)} dB`, db === null ? "the arrow has no length left to read" : db < -0.05 ? "below the standard quantum limit in noise" : db < 0.05 ? "at the standard quantum limit" : "above the standard quantum limit in noise"],
+      figure: [db === null ? "–" : `${Math.abs(db).toFixed(1)} dB`, db === null ? "the arrow has no length left to read" : db < -0.05 ? "below the standard quantum limit in noise" : db < 0.05 ? "at the standard quantum limit" : "above the standard quantum limit in noise"],
       key: "Line: closed form, against the twist. Dashed: independent atoms, the standard quantum limit. Lower is better.",
       rows: [
         ["Best that twisting reaches", `${signed(top, 1)} dB at χt = ${best.toFixed(3)}`],
