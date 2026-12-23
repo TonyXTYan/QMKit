@@ -164,7 +164,8 @@ export function engine(find, send) {
   let fitted = null; // the grid that the card is good for
   let taken = []; // milliseconds for each of the last frames
   let start = 0; // and for the start
-  let touched = false;
+  let touched = false; // whether the run has a history that its settings and its seed do not tell
+  let trying = null; // the backend that the first run is being made on
   let closed = false;
   const broken = new Map(); // why each backend that has failed here did, until the reader picks a backend or a grid again
   const now = () => performance.now();
@@ -254,6 +255,7 @@ export function engine(find, send) {
       const on = yield* chosen(demo, params);
       if (closed) return;
       const t = now();
+      trying = on.id;
       run = new Run(demo, params, { seed: open.seed, on });
       yield run.ready;
       start = now() - t;
@@ -270,17 +272,22 @@ export function engine(find, send) {
       const other = on !== run.on && (on.id !== run.on.id || on.device !== run.on.device);
       run.on = on;
       if (fitted && on.id !== "webgpu") [fitted, run.grid] = [null, "usual"];
-      fresh = run.set(set, { anew }) === "fresh" || fresh;
+      const took = run.set(set, { anew });
+      if (took === "kept") touched = true;
+      fresh = took === "fresh" || fresh;
       if (other && !fresh) run.reset();
       fresh ||= other;
     }
-    if (reset) run.reset();
+    if (reset) {
+      run.on = yield* chosen(run.demo, run.params); // a trial may have found a better one meanwhile
+      run.reset();
+    }
     if (advance && run.on.id === "webgpu" && run.params.grid === "auto" && !fitted && !fixed) { // so the first picture need not wait for it
       fresh ||= run.t === 0;
       yield* fit();
     }
+    if (fresh) [touched, taken] = [false, []];
     if (acts.length) touched = true;
-    if (fresh) taken = [];
     for (const [name, ...rest] of acts) run.act(name, ...rest);
     if (seek !== undefined) run.seek(seek);
     if (step) run.step(step);
@@ -306,11 +313,13 @@ export function engine(find, send) {
       yield* work(message);
     } catch (e) {
       if (closed) return;
-      if (!run || run.on.id === "js") throw e;
-      warn(`QMKit: ${run.on.id} failed, so JavaScript goes on. ${e.message}`);
+      const id = run ? run.on.id : trying;
+      if (!id || id === "js") throw e;
+      warn(`QMKit: ${id} failed, so JavaScript goes on. ${e.message}`);
+      broken.set(id, e.message);
+      if (!run) return void (yield* work({ ...message, again: true }));
       const { demo, params, sample, seed } = run;
       run.close();
-      broken.set(run.on.id, e.message);
       fitted = "usual";
       run = new Run(demo, params, { seed: sample, on: { ...JS, why: e.message } });
       const { open, ...rest } = message;

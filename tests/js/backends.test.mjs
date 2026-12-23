@@ -208,6 +208,39 @@ test("a real card is taken without asking, with a grid that it can do in time; o
   assert.equal((await ask({ reset: true, seed: null, fixed: false })).using.backend, "webgpu");
 });
 
+test("a first run that Rust cannot make is made by JavaScript, and one with a history is not made again", async () => {
+  const { warn } = console;
+  console.warn = () => {};
+  try {
+    const library = { ...qm, units: { ...qm.units } };
+    provide("rust", async () => ({ library }));
+    const demo = { ...find("bell"), simulate: (...a) => {
+      if (behind.units === library.units) throw new Error("unreachable");
+      return find("bell").simulate(...a);
+    } };
+    const { first, ask } = told(demo, { params: { backend: "rust" } });
+    const { using } = await first;
+    assert.deepEqual([using.backend, using.why], ["js", "unreachable"]);
+    assert.ok((await ask({ advance: 1 })).t === 1);
+  } finally {
+    console.warn = warn;
+  }
+  // JavaScript is slow here, and Rust quick.
+  const library = { ...qm, units: { ...qm.units } };
+  provide("rust", async () => ({ library }));
+  for (const [kept, wins] of [[true, "js"], [false, "rust"]]) {
+    const demo = slow({ start: () => (behind.units === qm.units ? 40 : 2) });
+    const { simulate } = demo;
+    demo.simulate = (...a) => Object.assign(simulate(...a), { set: () => kept });
+    const { first, ask } = told(demo);
+    await first;
+    await ask({ set: { height: 3 } });
+    assert.equal((await ask({ advance: 0.1 })).using.backend, wins);
+    assert.equal((await ask({ reset: true })).using.backend, "rust", "from the next start on");
+  }
+  provide("rust", built ? openRust : without);
+});
+
 test("a run that is closed while its backend is still being opened is never made", async () => {
   let made = 0;
   let open;
