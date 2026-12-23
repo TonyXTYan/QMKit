@@ -47,7 +47,7 @@ qm.integrate(grid, abs2.(psi) .* (grid.x .> 0.5))         # 0.4409 gets through
   Those that rest on a matrix or on `erf` go as far as those do.
 - **Other arrays:** `split_step` makes its phases, its transforms and its states of the kind of array that `V` is. So a `CuArray` should evolve on
   the card, and `Float32` values halve the memory; the mask, the vector potential and the first state may be ordinary arrays. No graphics card
-  has tried this yet. The tests run it with an array type that forbids whatever a card cannot do.
+  has tried this yet. The tests run it with an array type that stands for a card's.
 - **Threads:** `FFTW.set_num_threads(n)` before making the stepper.
 
 ## Tests
