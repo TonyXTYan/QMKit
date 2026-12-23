@@ -13,11 +13,12 @@ import { fileURLToPath } from "node:url";
 import vm from "node:vm";
 import { $, all, clock, frames, observers, parse, run, settle } from "./page.mjs";
 import { demos, find } from "../../demos/all.js";
-import { forward, grid, lineOf, page, recorded } from "../../tools/pages.mjs";
+import { KINDS, choice, define } from "../../demos/kit/define.js";
+import { forward, grid, lineOf, LINKS, page, parts, recorded } from "../../tools/pages.mjs";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
 
-const NAMES = demos.map((demo) => demo.name);
+const NAMES = Object.keys(KINDS).flatMap((kind) => demos.filter((demo) => demo.kind === kind)).map((demo) => demo.name); // as on the site
 const views = new Map(); // the one that is open
 /** Goes to a demo's page, as following a link does: everything of the page before is gone. */
 const open = (name) => {
@@ -387,14 +388,79 @@ test("the grid has every demo once, in order, with a picture, a line that fits a
   assert.doesNotMatch(html, /type="module"|\.js"/, "it runs no demo");
 });
 
+/** A demo with only what it must have. */
+const bare = (more) => define({ name: "bare", title: "Bare", params: { a: choice("A", [[1, "one"]], 1) }, clock: {}, simulate() {}, pictures: { stage() {} }, ...more });
+test("the grid has a part for each kind that has a demo, and a link to it with the right number", () => {
+  const seen = (html) => [...html.matchAll(/<section id="(.*?)">([\s\S]*?)<\/section>/g)].map(([, id, its]) => [id, its.match(/class="card"/g).length]);
+  const links = (html) => [...html.matchAll(/<a href="#(.*?)">.*? <span>(\d+)<\/span>/g)].map(([, id, n]) => [id, Number(n)]);
+  const now = seen(grid());
+  assert.deepEqual(now, Object.keys(KINDS).map((kind) => [kind, demos.filter((d) => d.kind === kind).length]).filter(([, n]) => n));
+  assert.deepEqual(links(grid()), now);
+  assert.deepEqual(parts().find(([kind]) => kind === "games")[3].map((d) => d.name), ["sandbox", "bowling", "golf", "galton", "sculptor", "catch"]);
+  // One more of a kind appears at the end of its part, wherever it stands in the list, and a part is there from its first demo on.
+  const tool = bare({ kind: "utilities" });
+  for (const html of [grid({ all: [tool] }), grid({ all: [tool, find("bowling")] })]) assert.deepEqual(seen(html).at(-1), ["utilities", 1]);
+  assert.deepEqual(links(grid({ all: [tool] })), [["utilities", 1]]);
+  assert.doesNotMatch(grid({ all: [find("bell")] }), /[Uu]tilities/, "nothing is said of a part with no demo");
+});
+
+test("a kind is one of those there are, educational by itself, and never the old address of a demo", () => {
+  assert.equal(bare().kind, "educational");
+  assert.throws(() => bare({ kind: "utility" }), /its kind can be educational, games, utilities, not "utility"/);
+  assert.throws(() => bare({ kind: "toString" }), TypeError);
+  for (const kind of Object.keys(KINDS)) {
+    assert.ok(!NAMES.includes(kind), `#${kind} would lead to a demo`);
+    assert.equal(sent(grid(), `#${kind}`), null);
+  }
+});
+
 test("every demo has a line and a recorded thumbnail", () => {
   assert.deepEqual(demos.filter((d) => !d.line).map((d) => d.name), [], "give these a line");
   assert.deepEqual(demos.filter((d) => !recorded(d)).map((d) => d.name), [], "run node tools/thumbs.mjs for these");
 });
 
+test("a picture plays only while it is on screen, not for someone who asked for less motion, and the button changes that", () => {
+  const play = (reduce) => {
+    const videos = ["a", "b"].map((name) => {
+      const on = {};
+      const it = { name, paused: true, shown: false, classList: { add: () => (it.shown = true) }, addEventListener: (what, f) => (on[what] = f), pause: () => (it.paused = true) };
+      it.play = () => (it.paused = false, on.playing(), Promise.resolve());
+      return it;
+    });
+    let [press, see] = [];
+    const button = { addEventListener: (what, f) => (press = f) };
+    const script = grid().split("<script>").at(-1).split("</script>")[0];
+    vm.runInNewContext(script, {
+      document: { querySelector: () => button, querySelectorAll: () => videos }, matchMedia: () => ({ matches: reduce }),
+      IntersectionObserver: class { constructor(f) { see = f; } observe() {} },
+    });
+    return { videos, button, press: () => press(), see: (i, isIntersecting) => see([{ target: videos[i], isIntersecting }]), playing: () => videos.filter((v) => !v.paused).map((v) => v.name).join("") };
+  };
+  const it = play(false);
+  assert.equal(it.playing(), "", "nothing before it is seen");
+  it.see(0, true);
+  assert.equal(it.playing(), "a");
+  assert.deepEqual(it.videos.map((v) => v.shown), [true, false]);
+  it.press();
+  assert.equal(it.playing(), "");
+  assert.equal(it.button.textContent, "Play the pictures");
+  it.see(1, true);
+  assert.equal(it.playing(), "");
+  it.press();
+  assert.equal(it.playing(), "ab");
+  it.see(0, false);
+  assert.equal(it.playing(), "b");
+  const calm = play(true);
+  calm.see(0, true);
+  assert.equal(calm.playing(), "");
+  assert.equal(calm.button.textContent, "Play the pictures");
+  calm.press();
+  assert.equal(calm.playing(), "a");
+});
+
 test("a demo that has neither a line nor a thumbnail still gets a card", () => {
-  const bare = { title: "X", words: [find("bell").words[0], "It starts here. And goes on."], notes: [] };
-  assert.equal(lineOf(bare), "It starts here.");
+  const it = { title: "X", words: [find("bell").words[0], "It starts here. And goes on."], notes: [] };
+  assert.equal(lineOf(it), "It starts here.");
   assert.equal(recorded({ name: "nothing" }), false);
 });
 
@@ -408,12 +474,34 @@ const sent = (html, hash) => {
 test("old addresses lead to the new pages, from the old folder and on the grid itself", () => {
   for (const name of NAMES) {
     assert.equal(sent(forward("../demo/"), `#${name}`), `../demo/${name}/`);
+    assert.equal(sent(forward("../", "../demo/"), `#${name}`), `../demo/${name}/`, "from demos/ to a front page above");
+    assert.equal(sent(forward("../", ""), `#${name}`), `${name}/`, "and from demo/");
+    assert.equal(sent(grid({ at: "demo/" }), `#${name}`), `demo/${name}/`);
     assert.equal(sent(grid(), `#${name}`), `${name}/`);
   }
-  for (const hash of ["", "#nowhere", "#//elsewhere.example"]) {
-    assert.equal(sent(forward("../demo/"), hash), "../demo/");
+  for (const hash of ["", "#games", "#nowhere", "#//elsewhere.example"]) {
+    assert.equal(sent(forward("../", "../demo/"), hash), `../${hash}`, "a part of the grid stays in the address, and nothing leads off the site");
     assert.equal(sent(grid(), hash), null);
   }
+});
+
+test("without a front page, the grid stands beside its demos", { skip: process.platform === "win32" }, () => {
+  const site = mkdtempSync(join(tmpdir(), "qmkit-gallery-"));
+  try {
+    execFileSync("bash", [join(root, "tools/build_gallery.sh"), join(site, "demo"), join(site, "demos")], { stdio: "ignore" });
+    const read = (file) => readFileSync(join(site, file), "utf8");
+    assert.equal(read("demo/index.html"), grid());
+    assert.ok(!existsSync(join(site, "index.html")));
+    assert.match(read("demo/bell/index.html"), /<a class="all" href="\.\.\/">/);
+    assert.equal(sent(read("demos/index.html"), "#bell"), "../demo/bell/");
+    assert.equal(sent(read("demos/index.html"), ""), "../demo/");
+  } finally {
+    rmSync(site, { recursive: true });
+  }
+});
+
+test("a link to another page of the site stands after the parts", () => {
+  assert.match(grid({ links: [["docs/", "Documentation"]] }), /<\/span><\/a>\n<a class="link" href="docs\/">Documentation<\/a>\n<\/nav>/);
 });
 
 test("tools/build_site.sh writes every file that the pages and scripts need", { skip: process.platform === "win32" }, () => {
@@ -442,6 +530,13 @@ test("tools/build_site.sh writes every file that the pages and scripts need", { 
     for (const file of [join(site, "demo/qmkit.js"), join(root, "js/qmkit.js"), join(root, "rust/qmkit-wasm/js/qmkit_wasm.js"), join(root, "dist/qmkit.js"), join(root, "dist/qmkit-demos.js")]) {
       assert.equal(readFileSync(file, "utf8").split(notice).length, 2, `${file} has the licence once`);
     }
+    // The grid is the front page, its addresses all lead under demo/, and every demo leads back to it.
+    const read = (file) => readFileSync(join(site, file), "utf8");
+    assert.deepEqual([...read("index.html").matchAll(/<a class="card" href="(.*?)"/g)].map((m) => m[1]), NAMES.map((name) => `demo/${name}/`));
+    assert.match(read("demo/bell/index.html"), /<a class="all" href="\.\.\/\.\.\/">/);
+    assert.equal(sent(read("demo/index.html"), ""), "../");
+    assert.equal(sent(read("demos/index.html"), "#bell"), "../demo/bell/");
+    for (const [to] of LINKS) assert.ok(read("index.html").includes(`<a class="link" href="${to}">`));
     const { previews } = JSON.parse(readFileSync(join(site, "previews.json"), "utf8"));
     for (const { path } of previews) assert.ok(existsSync(join(site, path, "index.html")), path);
   } finally {
@@ -460,7 +555,7 @@ test("tools/add_preview.mjs puts another branch beside the site and leaves the s
     const made = readdirSync(join(site, "claude-dev"), { recursive: true });
     assert.ok(!made.includes("previews.json"));
     for (const file of made.filter((f) => f.endsWith(".html"))) assert.match(readFileSync(join(site, "claude-dev", file), "utf8"), /<meta name="robots" content="noindex">/);
-    assert.deepEqual(JSON.parse(readFileSync(join(site, "previews.json"), "utf8")).previews.map((p) => p.path), ["demo/", "claude-dev/"]);
+    assert.deepEqual(JSON.parse(readFileSync(join(site, "previews.json"), "utf8")).previews.map((p) => p.path), ["./", "claude-dev/"]);
   } finally {
     rmSync(site, { recursive: true });
   }
