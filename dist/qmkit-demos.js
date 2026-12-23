@@ -23043,6 +23043,81 @@ function still(demo, { params, time, seed = 1, theme = "light", ...rest } = {}) 
 return { stillTime, still };
 })();
 
+// demos/kit/given.js
+const m_demos_kit_given_js = (() => {
+// Settings given as names and text: in the params of a TeXCast slide, or in the address of a page made for a frame. Both use the
+// same names, the demo's own settings and those in OWN.
+
+const { settle } = m_demos_kit_define_js;
+
+/** What every demo can be given besides its own settings. */
+const OWN = ["time", "play", "seed", "theme", "picture", "points", "yaw", "pitch", "above"];
+/** What else a page made for a frame can be told: whether each of these shows. */
+const PARTS = ["buttons", "caption", "controls", "link"];
+const yes = (v) => !["off", "false", "no", "0"].includes(String(v));
+
+const DEGREE = Math.PI / 180;
+
+/**
+ * Sorts what is given into the demo's settings and the rest, with the angles in radians. Bowling has a setting called play, whose
+ * values are game and split: such a name goes to the demo where the value is one of the setting's own.
+ */
+function split(demo, values, names = OWN) {
+  const params = { ...values };
+  const own = {};
+  for (const name of names) {
+    if (demo.params[name]?.options?.some(([v]) => String(v) === String(params[name]))) continue;
+    if (params[name] !== undefined && params[name] !== "") own[name] = params[name];
+    delete params[name];
+  }
+  const number = (name, by = 1) => (own[name] === undefined ? undefined : +own[name] * by);
+  return {
+    params, own, number,
+    angles: Object.fromEntries([["yaw", number("yaw", DEGREE)], ["pitch", number("pitch", DEGREE)], ["above", number("above")]].filter(([, v]) => v !== undefined)),
+  };
+}
+
+/**
+ * Reads what stands after the ? of an address, such as ?height=8&time=0.4, as options for mount() and the parts to show. A frame
+ * stays on somebody's page for years, so nothing in an address may ever stop it: what a demo does not know, or no longer knows, is
+ * left out, and told in `wrong`. A ; does as well as an &, for places where an & has a meaning of its own, such as LaTeX.
+ */
+function read(demo, search) {
+  const given = Object.fromEntries(new URLSearchParams(String(search).replaceAll(";", "&")));
+  const { params, own, number, angles } = split(demo, given, [...OWN.filter((name) => name !== "points"), ...PARTS]); // points are for a slide's millimetres
+  const wrong = [];
+  const allowed = (name, ok, what) => {
+    if (own[name] === undefined) return undefined;
+    if (ok(own[name])) return own[name];
+    wrong.push(`${name} ${what}, not "${own[name]}"`);
+    return undefined;
+  };
+  const isNumber = (v) => Number.isFinite(+v);
+  const numeric = (name) => (allowed(name, isNumber, "is a number") === undefined ? undefined : number(name));
+  const kept = {};
+  for (const [name, value] of Object.entries(params)) {
+    try {
+      kept[name] = settle(demo, { [name]: value }, {})[name];
+    } catch (e) {
+      wrong.push(e.message.replace(`demo ${demo.name}: `, ""));
+    }
+  }
+  const options = {
+    params: kept, time: numeric("time") && Math.max(number("time"), 0), seed: numeric("seed"),
+    play: own.play === undefined || yes(own.play) ? undefined : false, // it plays by itself, but never for a reader who has asked for less motion
+    theme: allowed("theme", (v) => ["dark", "light"].includes(v), "can be dark or light"),
+    picture: allowed("picture", (v) => Object.hasOwn(demo.pictures, v), `can be ${Object.keys(demo.pictures).join(" or ")}`),
+  };
+  for (const name of ["yaw", "pitch", "above"]) if (numeric(name) !== undefined) options[name] = angles[name];
+  return {
+    options: Object.fromEntries(Object.entries(options).filter(([, v]) => v !== undefined)),
+    parts: Object.fromEntries(PARTS.filter((name) => own[name] !== undefined).map((name) => [name, yes(own[name])])),
+    wrong,
+  };
+}
+return { OWN, PARTS, yes, split, read };
+})();
+
 // demos/texcast.js
 const m_demos_texcast_js = (() => {
 // QMKit's demos as TeXCast components, qmkit-tunnelling and so on. In a slide:
@@ -23050,42 +23125,33 @@ const m_demos_texcast_js = (() => {
 //   \Component[in=figure,align=center,script=qmkit-demos.js,width=100,height=56,
 //     params={energy=4.5,height=6,time=0.2},at={2}{time=0.6,duration=5}]{qmkit-tunnelling}
 //
-// The params are the demo's own settings and a few that every demo has (OWN below). TeXCast moves them between steps, draws the demo
+// The params are the demo's own settings and a few that every demo has (OWN in kit/given.js). TeXCast moves them between steps, draws the demo
 // live in the player, and asks for the same picture as SVG for the PDF, which needs no browser.
 
 const { demos } = m_demos_all_js;
+const { split, yes } = m_demos_kit_given_js;
 const { mount } = m_demos_kit_mount_js;
 const { still } = m_demos_kit_still_js;
 
-const DEGREE = Math.PI / 180;
 const POINTS = 4.4; // points to the slide's millimetre: with 13-point words in a picture, about 8.5 pt on the slide
-const OWN = ["time", "play", "seed", "theme", "picture", "points", "yaw", "pitch", "above"];
-const yes = (v) => !["off", "false", "no", "0"].includes(String(v));
 
 /** What a slide gives, sorted into the demo's settings and the rest. */
-function sort(values) {
-  const params = { ...values };
-  const own = {};
-  for (const name of OWN) {
-    if (params[name] !== undefined && params[name] !== "") own[name] = params[name];
-    delete params[name];
-  }
-  const number = (name, by = 1) => (own[name] === undefined ? undefined : +own[name] * by);
+function sort(demo, values) {
+  const { params, own, number, angles } = split(demo, values);
   return {
     params, own, time: number("time") ?? null, seed: number("seed") ?? 1, theme: own.theme ?? "light", picture: own.picture ?? "stage",
-    points: number("points") ?? POINTS,
-    angles: Object.fromEntries([["yaw", number("yaw", DEGREE)], ["pitch", number("pitch", DEGREE)], ["above", number("above")]].filter(([, v]) => v !== undefined)),
+    points: number("points") ?? POINTS, angles,
   };
 }
 
 const component = (demo) => ({
   svg(values, box) {
-    const { params, time, seed, theme, picture, points, angles } = sort(values);
+    const { params, time, seed, theme, picture, points, angles } = sort(demo, values);
     return still(demo, { params, seed, theme, picture, ...angles, time: time ?? undefined, width: box.width * points, height: box.height * points })
       .replace(/ width="[^"]*" height="[^"]*"/, ` width="${box.width}mm" height="${box.height}mm"`);
   },
   mount(element, values, box) {
-    let was = sort(values);
+    let was = sort(demo, values);
     const start = (it) => mount(element, demo, {
       params: it.params, time: it.time, seed: it.seed, theme: it.theme, picture: it.picture, units: box.width * it.points,
       play: it.own.play === undefined ? undefined : yes(it.own.play), hands: false, notices: false, ...it.angles,
@@ -23093,7 +23159,7 @@ const component = (demo) => ({
     let view = start(was);
     return {
       update(values) {
-        const now = sort(values);
+        const now = sort(demo, values);
         if (["seed", "picture", "points"].some((k) => now[k] !== was[k])) {
           view.destroy();
           view = start(now);
