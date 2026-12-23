@@ -194,6 +194,18 @@ two = qm.bragg.pulse(1, rabi(5) * 2, 5, tones=cosine)
 two.transfer(np.array([-0.25, 0, 0.25]))              # [0.997, 0.000, 0.997]
 ```
 
+```julia
+cosine = [(0.5, 1, 0.7), (0.5, -1, -0.7)]             # (share, rate, phase): ω_m = 1, φ_m = 0.7
+two = qm.Bragg.pulse(order = 1, rabi = 2rabi(5), width = 5, tones = cosine)
+qm.transfer.(two, [-0.25, 0, 0.25])                   # [0.997, 0.000, 0.997]
+```
+
+```wl
+cosine = {{0.5, 1, 0.7}, {0.5, -1, -0.7}};            (* {share, rate, phase}: ω_m = 1, φ_m = 0.7 *)
+two = BraggPulse[1, 2 rabi[5], 5, "tones" -> cosine];
+two["transfer", {-0.25, 0, 0.25}]                     (* {0.997, 0.000, 0.997} *)
+```
+
 ## Atoms that arrive together
 
 `hbt` · [demo](https://tonyxtyan.github.io/QMKit/demo/hanbury-brown-twiss/)
