@@ -89,6 +89,16 @@ function asComplex(psi) {
   }
   return { re: Float64Array.from(psi), im: new Float64Array(psi.length) };
 }
+// Σ f times the measure: a number for real values, {re, im} for complex ones.
+function integral(f, n, measure) {
+  const one = (part) => {
+    if (part.length !== n) throw new RangeError(`expected ${n} values, got ${part.length}`);
+    let s = 0;
+    for (let i = 0; i < n; i++) s += part[i];
+    return s * measure;
+  };
+  return f.re !== undefined ? { re: one(f.re), im: one(f.im) } : one(f);
+}
 function cplx(c) {
   if (typeof c === "number") return [c, 0];
   if (Array.isArray(c)) return [c[0], c[1]];
@@ -349,9 +359,7 @@ class Grid {
     });
   }
   integrate(f) {
-    let s = 0;
-    for (let i = 0; i < f.length; i++) s += f[i];
-    return s * this.dx;
+    return integral(f, this.n, this.dx);
   }
   norm(psi) {
     const p = asComplex(psi);
@@ -448,10 +456,7 @@ class Grid2D {
     return isC(fx) || isC(fy) ? { re, im } : re;
   }
   integrate(f) {
-    if (f.length !== this.size) throw new RangeError(`expected ${this.size} values, got ${f.length}`);
-    let s = 0;
-    for (let q = 0; q < f.length; q++) s += f[q];
-    return s * this.dA;
+    return integral(f, this.size, this.dA);
   }
   norm(psi) {
     const p = this.#complex(psi);

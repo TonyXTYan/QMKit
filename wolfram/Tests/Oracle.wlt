@@ -37,20 +37,31 @@ well[f_, names_][name_, p_] := With[{w = with[f, p, Join[names, masses]]}, Switc
 value["infinite", name_, p_] := well[WellsInfinite, {"L"}][name, p]
 value["finite", name_, p_] := well[WellsFinite, {"V0", "a"}][name, p]
 value["harmonic", name_, p_] := well[WellsHarmonic, {"omega"}][name, p]
-value["barrier", name_, p_] := with[ScatterBarrier, p, {"V0", "a"}][name, p["E"]]
-value["well", name_, p_] := with[ScatterWell, p, {"V0", "a"}][name, p["E"]]
-value["step", name_, p_] := with[ScatterStep, p, {"V0"}][name, p["E"]]
-value["piecewise", name_, p_] := with[ScatterPiecewise, p, {"edges", "V"}]["solve", p["E"]][name]
+value["barrier", name_, p_] := with[ScatterBarrier, p, {"V0", "a", "m", "hbar"}][name, p["E"]]
+value["well", name_, p_] := with[ScatterWell, p, {"V0", "a", "m", "hbar"}][name, p["E"]]
+value["step", name_, p_] := with[ScatterStep, p, {"V0", "m", "hbar"}][name, p["E"]]
+value["piecewise", name_, p_] := with[ScatterPiecewise, p, {"edges", "V", "m", "hbar"}]["solve", p["E"]][name]
 value["gaussian", name_, p_] := With[{g = with[PacketsFreeGaussian, p, {"sigma0", "x0", "k0", "m", "hbar"}]}, Which[
-  name === "sigma", g["sigma", p["t"]], StringStartsQ[name, "psi"], part[name, g["psi", p["x"], p["t"]]], True, part[name, g["phi", p["k"]]]]]
+  MemberQ[{"sigma", "mean_x"}, name], g[name, p["t"]], StringStartsQ[name, "psi"], part[name, g["psi", p["x"], p["t"]]], True, part[name, g["phi", p["k"]]]]]
 value["box", name_, p_] := If[name === "phi", FourierBox[p["a"]]["phi", p["k"]], FourierBox[p["a"]]["series_coeff", p["n"], p["L"]]]
 value["superpose" | "superpose_harmonic", name_, p_] := With[
-  {s = Superpose[If[KeyExistsQ[p, "L"], WellsInfinite[p["L"]], WellsHarmonic[p["omega"]]], p["coeffs"]]},
-  If[name === "mean_x", s[name, p["t"]], s[name]]]
+  {s = Superpose[If[KeyExistsQ[p, "L"], with[WellsInfinite, p, {"L", "m", "hbar"}], with[WellsHarmonic, p, {"omega", "m", "hbar"}]], p["coeffs"]]},
+  Switch[name, "mean_x", s[name, p["t"]], "beat_period", s[name, p["i"], p["j"]], _, s[name]]]
+value["solve1d", name_, p_] := With[{grid = GridDirichlet[Length[p["V"]], p["x_min"], p["x_max"]]}, If[name === "shoot",
+  with[Solve1DShoot, p, {"V", "E", "m", "hbar"}, {"grid" -> grid}]["mismatch"],
+  with[Solve1DEigen, p, {"V", "m", "hbar"}, {"grid" -> grid, "count" -> p["level"] + 1}]["energies"][[p["level"] + 1]]]]
+value["evolve1d", name_, p_] := part[name, with[Evolve1DSplitStep, p, {"V", "dt", "m", "hbar"}, {"grid" -> GridPeriodic[Length[p["V"]], p["length"]]}][
+  "step", p["start"], p["steps"]][[p["at"] + 1]]]
+value["evolve2d", "flux_tube", p_] := Extract[letter[p["axis"],
+  with[Evolve2DFluxTube, p, {"flux", "radius", "center", "hbar"}, {"grid" -> Grid2DPeriodic[p["n"], p["length"]]}]], p["at"] + 1]
+value["evolve2d", name_, p_] := part[name, Extract[with[Evolve2DSplitStep, p, {"V", "dt", "m", "hbar", "A"},
+  {"grid" -> Grid2DPeriodic[Dimensions[p["V"]], p["length"]]}]["step", p["start"], p["steps"]], p["at"] + 1]]
+value["phase_space", "wigner", p_] := With[{grid = GridPeriodic[p["n"], p["length"]]},
+  PhaseSpaceWigner[with[PacketsFreeGaussian, p, {"sigma0", "x0", "k0"}]["psi", grid["x"]], grid, {p["p"]}, p["hbar"]][[p["at"] + 1, 1]]]
 value["cat", name_, p_] := with[PhaseSpaceCat, p, {"phase", "kappa", "omega", "m", "hbar"}, {"alpha" -> p["alpha"] . {1, I}}][
   name, Sequence @@ Lookup[p, Select[{"x", "p"}, KeyExistsQ[p, #] &]], p["t"]]
 value["hydrogen", name_, p_] := Which[
-  StringEndsQ[name, "_matrix"], letter[StringTake[name, 1], Hydrogen[]["position_matrix", p["s1"], p["s2"]]],
+  StringEndsQ[name, "_matrix"], letter[StringTake[name, 1], with[Hydrogen, p, {"Z", "m", "k", "hbar"}]["position_matrix", p["s1"], p["s2"]]],
   name === "polar", Hydrogen[]["polar", p["l"], p["m"], p["u"]],
   True, with[Hydrogen, p, {"Z", "m", "k", "hbar"}][name, Sequence @@ Lookup[p, Select[{"n", "l", "r"}, KeyExistsQ[p, #] &]]]]
 value["qubit", "rotate", p_] := letter[p["axis"], with[QubitRotate, p, {"v", "omega", "delta", "phase", "t"}]]
@@ -70,16 +81,20 @@ value["hom", "classical", p_] := with[HomClassical, p, {"overlap", "reflectivity
 value["hom", name_, p_] := With[{v = with[HomOverlap, p, {"delay", "sigma", "detuning", "angle", "purity"}]},
   If[name === "overlap", v, with[HomProbabilities, p, {"reflectivity", "statistics"}, {"overlap" -> v}][name]]]
 value["frames", name_, p_] := With[{seen = FramesChange[p["re"] + I p["im"]]}, If[name === "purity", FramesPurity[seen], Re[Extract[seen, p["at"] + 1]]]]
-value["lattice", name_, p_] := with[LatticeOptical, p, {"depth", "d", "m", "hbar"}][name, p["k"], p["band"]]
+value["lattice", name_, p_] := with[LatticeOptical, p, {"depth", "d", "m", "hbar"}][name, Sequence @@ Lookup[p, Select[{"k", "band", "force"}, KeyExistsQ[p, #] &]]]
 value["grover", name_, p_] := With[{s = with[GroverSearch, p, {"items", "marked"}]}, Switch[name,
   "success", s[name, p["steps"]], "classical", s[name, p["looks"]], _, part[name, s["amplitudes", p["steps"]][StringDrop[name, -3]]]]]
 value["shor", "chance", p_] := with[ShorChance, p, {"base", "modulus", "qubits"}]
 value["shor", name_, p_] := With[{r = with[ShorRegister, p, {"period", "qubits"}]},
   If[name === "probability", r[name, p["reading"]], part[name, r["amplitude", p["reading"], p["offset"], p["teeth"]]]]]
-value["ions", name_, p_] := With[{g = with[IonsGate, p, {"coupling", "detuning", "nbar"}]}, If[name === "fidelity", g[name, p["t"]], g["populations", p["t"]][name]]]
+value["ions", name_, p_] := With[{g = with[IonsGate, p, {"coupling", "detuning", "nbar"}]}, Which[
+  StringStartsQ[name, "displacement"], part[name, g["displacement", p["t"]]], MemberQ[{"fidelity", "phase"}, name], g[name, p["t"]],
+  True, g["populations", p["t"]][name]]]
 value["zeno", "driven", p_] := ZenoDriven[p["n"], p["angle"]]
 value["zeno", "population", p_] := ZenoPopulation[p["n"], p["angle"]]
 value["zeno", "watched", p_] := with[ZenoDecay, p, {"rate", "width", "detuning"}]["watched", p["t"], p["n"]]
+value["zeno", name_, p_] := part[name, with[ZenoDecay, p, {"rate", "width", "detuning"}]["amplitude", p["t"]]]
+value["hbt", "filling", p_] := with[HbtFilling, p, {"density", "axes"}, {"length" -> with[HbtLength, p, {"size", "t", "m", "hbar"}]}]
 value["hbt", "g2", p_] := with[HbtG2, p, {"distance", "statistics", "blur", "axes"}, {"length" -> with[HbtLength, p, {"size", "t", "m", "hbar"}]}]
 value["spin", "rotation", p_] := Extract[SpinRotation[p["j"], p["angle"]], p["at"] + 1]
 value["spin", "kernel", p_] := SpinKernel[p["j"]][[p["at"] + 1]]

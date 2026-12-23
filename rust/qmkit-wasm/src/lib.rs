@@ -319,7 +319,7 @@ fn grid_moments_k(a: &mut Args) -> Result<Vec<f64>> {
 fn grid_integrate(a: &mut Args) -> Result<Vec<f64>> {
     let g = a.grid()?;
     let f = a.slice(g.n)?;
-    Ok(vec![g.integrate(f)])
+    Ok(vec![g.integrate(f)?])
 }
 
 /// grid, a, b → the sampled indicator function of [a, b] (n).

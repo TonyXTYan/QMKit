@@ -24,15 +24,15 @@ def evaluate(qm, func, p):
         case "infinite.energy":
             return qm.wells.infinite(p["L"], **mh).energy(p["n"])
         case "infinite.sigma_x":
-            return qm.wells.infinite(p["L"]).sigma_x(p["n"])
+            return qm.wells.infinite(p["L"], **mh).sigma_x(p["n"])
         case "infinite.sigma_p":
             return qm.wells.infinite(p["L"], **mh).sigma_p(p["n"])
         case "infinite.x_matrix":
-            return qm.wells.infinite(p["L"]).x_matrix(p["i"], p["j"])
+            return qm.wells.infinite(p["L"], **mh).x_matrix(p["i"], p["j"])
         case "infinite.psi":
-            return qm.wells.infinite(p["L"]).psi(p["n"], p["x"])
+            return qm.wells.infinite(p["L"], **mh).psi(p["n"], p["x"])
         case "infinite.uncertainty":
-            w = qm.wells.infinite(p["L"])
+            w = qm.wells.infinite(p["L"], **mh)
             return w.sigma_x(p["n"]) * w.sigma_p(p["n"])
         case "harmonic.energy":
             return qm.wells.harmonic(p["omega"], **mh).energy(p["n"])
@@ -43,7 +43,7 @@ def evaluate(qm, func, p):
         case "harmonic.x_matrix":
             return qm.wells.harmonic(p["omega"], **mh).x_matrix(p["i"], p["j"])
         case "superpose_harmonic.mean_x":
-            return qm.superpose(qm.wells.harmonic(p["omega"]), p["coeffs"]).mean_x(p["t"])
+            return qm.superpose(qm.wells.harmonic(p["omega"], **mh), p["coeffs"]).mean_x(p["t"])
         case "finite.count":
             return qm.wells.finite(p["V0"], p["a"], **mh).count
         case "finite.energy":
@@ -51,17 +51,19 @@ def evaluate(qm, func, p):
         case "finite.psi":
             return qm.wells.finite(p["V0"], p["a"], **mh).psi(p["n"], p["x"])
         case "barrier.T":
-            return qm.scatter.barrier(p["V0"], p["a"]).T(p["E"])
+            return qm.scatter.barrier(p["V0"], p["a"], **mh).T(p["E"])
         case "barrier.T_wide":
-            return qm.scatter.barrier(p["V0"], p["a"]).T_wide(p["E"])
+            return qm.scatter.barrier(p["V0"], p["a"], **mh).T_wide(p["E"])
         case "well.T":
-            return qm.scatter.well(p["V0"], p["a"]).T(p["E"])
+            return qm.scatter.well(p["V0"], p["a"], **mh).T(p["E"])
         case "step.T":
-            return qm.scatter.step(p["V0"]).T(p["E"])
+            return qm.scatter.step(p["V0"], **mh).T(p["E"])
         case "piecewise.T":
-            return qm.scatter.piecewise(p["edges"], p["V"]).solve(p["E"]).T
+            return qm.scatter.piecewise(p["edges"], p["V"], **mh).solve(p["E"]).T
         case "gaussian.sigma":
             return qm.packets.free_gaussian(p["sigma0"], **mh).sigma(p["t"])
+        case "gaussian.mean_x":
+            return qm.packets.free_gaussian(p["sigma0"], p["x0"], p["k0"], **mh).mean_x(p["t"])
         case "gaussian.psi_re" | "gaussian.psi_im":
             g = qm.packets.free_gaussian(p["sigma0"], p["x0"], p["k0"], **mh)
             v = g.psi(p["x"], p["t"])
@@ -74,11 +76,34 @@ def evaluate(qm, func, p):
         case "box.series_coeff":
             return qm.fourier.box(p["a"]).series_coeff(p["n"], p["L"])
         case "superpose.mean_energy":
-            return qm.superpose(qm.wells.infinite(p["L"]), p["coeffs"]).mean_energy
+            return qm.superpose(qm.wells.infinite(p["L"], **mh), p["coeffs"]).mean_energy
         case "superpose.delta_energy":
-            return qm.superpose(qm.wells.infinite(p["L"]), p["coeffs"]).delta_energy
+            return qm.superpose(qm.wells.infinite(p["L"], **mh), p["coeffs"]).delta_energy
         case "superpose.mean_x":
-            return qm.superpose(qm.wells.infinite(p["L"]), p["coeffs"]).mean_x(p["t"])
+            return qm.superpose(qm.wells.infinite(p["L"], **mh), p["coeffs"]).mean_x(p["t"])
+        case "superpose.beat_period":
+            return qm.superpose(qm.wells.infinite(p["L"], **mh), p["coeffs"]).beat_period(p["i"], p["j"])
+        case "solve1d.eigen" | "solve1d.shoot":
+            g = qm.Grid.dirichlet(len(p["V"]), p["x_min"], p["x_max"])
+            if func.endswith("shoot"):
+                return qm.solve1d.shoot(p["V"], g, p["E"], **mh)["mismatch"]
+            return qm.solve1d.eigen(p["V"], g, count=p["level"] + 1, **mh)["energies"][p["level"]]
+        case "evolve1d.step_re" | "evolve1d.step_im":
+            g = qm.Grid.periodic(len(p["V"]), p["length"])
+            v = qm.evolve1d.split_step(g, np.array(p["V"]), p["dt"], **mh).step(np.array(p["start"]), p["steps"])[p["at"]]
+            return v.real if func.endswith("re") else v.imag
+        case "evolve2d.step_re" | "evolve2d.step_im":
+            V, start, A = np.array(p["V"]), np.array(p["start"]), [np.array(a) for a in p["A"]] if "A" in p else None
+            g = qm.Grid2D.periodic(V.shape, p["length"])
+            v = qm.evolve2d.split_step(g, V, p["dt"], A=A, **mh).step(start, p["steps"])[tuple(p["at"])]
+            return v.real if func.endswith("re") else v.imag
+        case "evolve2d.flux_tube":
+            g = qm.Grid2D.periodic(p["n"], p["length"])
+            return qm.evolve2d.flux_tube(g, p["flux"], p["radius"], p["center"], p["hbar"])["xy".index(p["axis"])][tuple(p["at"])]
+        case "phase_space.wigner":
+            g = qm.Grid.periodic(p["n"], p["length"])
+            psi = qm.packets.free_gaussian(p["sigma0"], p["x0"], p["k0"]).psi(g.x)
+            return qm.phase_space.wigner(psi, g, [p["p"]], p["hbar"])[p["at"], 0]
         case "cat.wigner" | "cat.density" | "cat.mean_n" | "cat.purity":
             c = qm.phase_space.cat(complex(*p["alpha"]), p["phase"], p["kappa"], p["omega"], p["m"], p["hbar"])
             if func == "cat.wigner":
@@ -90,7 +115,7 @@ def evaluate(qm, func, p):
         case "hydrogen.polar":
             return qm.hydrogen().polar(p["l"], p["m"], p["u"])
         case "hydrogen.x_matrix" | "hydrogen.z_matrix":
-            v = qm.hydrogen().position_matrix(p["s1"], p["s2"])["xyz".index(func[9])]
+            v = qm.hydrogen(**_mp(p, "Z", "m", "k", "hbar")).position_matrix(p["s1"], p["s2"])["xyz".index(func[9])]
             assert v.imag == 0
             return v.real
         case "qubit.rabi":
@@ -129,8 +154,12 @@ def evaluate(qm, func, p):
         case "frames.change" | "frames.purity":
             v = qm.frames.change(np.array(p["re"]) + 1j * np.array(p["im"]))
             return qm.frames.purity(v) if func.endswith("purity") else v[tuple(p["at"])].real
-        case "lattice.energy":
-            return qm.lattice.optical(p["depth"], p["d"], p["m"], p["hbar"]).energy(p["k"], p["band"])
+        case "lattice.energy" | "lattice.velocity":
+            return getattr(qm.lattice.optical(p["depth"], p["d"], p["m"], p["hbar"]), func[8:])(p["k"], p["band"])
+        case "lattice.width" | "lattice.gap":
+            return getattr(qm.lattice.optical(p["depth"], p["d"], p["m"], p["hbar"]), func[8:])
+        case "lattice.bloch_period" | "lattice.swing" | "lattice.zener":
+            return getattr(qm.lattice.optical(p["depth"], p["d"], p["m"], p["hbar"]), func[8:])(p["force"])
         case "grover.success" | "grover.marked_re" | "grover.marked_im" | "grover.rest_re" | "grover.rest_im":
             s = qm.grover.search(p["items"], p["marked"])
             if func == "grover.success":
@@ -146,13 +175,23 @@ def evaluate(qm, func, p):
             return v.real if func.endswith("re") else v.imag
         case "shor.chance":
             return qm.shor.chance(p["base"], p["modulus"], p["qubits"])
-        case "ions.both0" | "ions.both1" | "ions.fidelity":
+        case "ions.both0" | "ions.both1" | "ions.odd" | "ions.fidelity":
             g = qm.ions.gate(p["coupling"], p["detuning"], p["nbar"])
             return g.fidelity(p["t"]) if func == "ions.fidelity" else g.populations(p["t"])[func[5:]]
+        case "ions.displacement_re" | "ions.displacement_im":
+            v = qm.ions.gate(p["coupling"], p["detuning"]).displacement(p["t"])
+            return v.real if func.endswith("re") else v.imag
+        case "ions.phase":
+            return qm.ions.gate(p["coupling"], p["detuning"]).phase(p["t"])
         case "zeno.driven" | "zeno.population":
             return getattr(qm.zeno, func[5:])(p["n"], p["angle"])
         case "zeno.watched":
             return qm.zeno.decay(p["rate"], p["width"], p["detuning"]).watched(p["t"], p["n"])
+        case "zeno.amplitude_re" | "zeno.amplitude_im":
+            v = qm.zeno.decay(p["rate"], p["width"], p["detuning"]).amplitude(p["t"])
+            return v.real if func.endswith("re") else v.imag
+        case "hbt.filling":
+            return qm.hbt.filling(p["density"], qm.hbt.length(p["size"], p["t"], p["m"], p["hbar"]), p["axes"])
         case "hbt.g2":
             return qm.hbt.g2(p["distance"], qm.hbt.length(p["size"], p["t"], p["m"], p["hbar"]), p["statistics"], p["blur"], p["axes"])
         case "spin.rotation":
@@ -189,5 +228,6 @@ def test_every_function_is_covered():
     assert {r["func"].split(".")[0] for r in ROWS} >= {"infinite", "finite", "barrier", "well", "step", "piecewise",
                                                         "gaussian", "box", "superpose", "units", "cat",
                                                         "hydrogen", "qubit", "bell", "eraser", "ghost", "paths",
-                                                        "hom", "frames", "lattice", "grover", "shor", "ions", "zeno", "hbt", "spin", "condensate", "teleport", "bragg"}
+                                                        "hom", "frames", "lattice", "grover", "shor", "ions", "zeno", "hbt", "spin", "condensate", "teleport", "bragg",
+                                                        "solve1d", "evolve1d", "evolve2d", "phase_space"}
     assert not math.isnan(len(ROWS))

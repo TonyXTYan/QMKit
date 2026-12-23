@@ -71,7 +71,8 @@ Methods:
   `h_s = hat weight of cell j + s`, it is `(14h₀ − h₋₁ − h₊₁)/12`. It is 1 inside, 0 outside, and overshoots by up to
   about 0.05 in a wide wall (0.09 in one only two cells wide) next to an edge. The interval must lie inside the grid.
 * `integrate(f)`: `Σ f dx` (exact for band-limited periodic functions; the trapezoid rule with zero ends on a
-  Dirichlet grid).
+  Dirichlet grid). A real `f` gives a real number and a complex one a complex number. `f` needs one value for each
+  grid point.
 * `norm(psi)`, `normalize(psi)`, `overlap(a, b) = Σ conj(a) b dx`.
 * `moments(psi)` and `moments_k(phi)`: `{norm, mean, sigma}` of `|ψ|²` on `x` and of `|φ|²` on `k`. `sigma` is
   the standard deviation of the normalised density.
