@@ -51,6 +51,7 @@ g = qm.packets.free_gaussian(0.8, -0.5, 1.7, 0.7, 1.3)
 packet = dict(s="4/5", x0="-1/2", k0="17/10", m="7/10", h="13/10")
 row('PacketsFreeGaussian[s, x0, k0, m, h]["density", x, t]', g.density(0.4, 0.6), **packet, x="2/5", t="3/5")
 row('PacketsFreeGaussian[s, x0, k0, m, h]["mean_x", t]', g.mean_x(0.6), **packet, t="3/5")
+row('PacketsFreeGaussian[s, x0, k0, m, h]["sigma_k"]', g.sigma_k, **packet)
 row('PacketsFreeGaussian[s, x0, k0, m, h]["phi", k, t]', g.phi(1.1, 0.6), **packet, k="11/10", t="3/5")
 row('FourierBox[a]["psi", {-2, 1/4, 1}]', qm.fourier.box(0.7).psi(np.array([-2, 0.25, 1])), a="7/10")
 c = [0.3, 0, 1j, -0.5]
@@ -102,6 +103,7 @@ cat = qm.phase_space.cat(1.1 + 0.4j, 0.6, 0.3, 1.4, 0.7, 1.3)
 made, kitten = 'PhaseSpaceCat[a + I b, f, k, w, m, h]', dict(a="11/10", b="2/5", f="3/5", k="3/10", w="7/5", m="7/10", h="13/10")
 row(made + '["amplitude", t]', cat.amplitude(0.8), **kitten, t="4/5")
 row(made + '["coherence", t]', cat.coherence(0.8), **kitten, t="4/5")
+row(made + '["x0"]', cat.x0, **kitten)
 H = qm.hydrogen(2, 0.7, 1.1, 1.3)
 atom = dict(z="2", m="7/10", k="11/10", h="13/10")
 row('Hydrogen[z, m, k, h]["psi", {3, 2, -1}, x, y, u]', H.psi((3, 2, -1), 0.4, -0.3, 0.8), **atom, x="2/5", y="-3/10", u="4/5")
@@ -130,9 +132,12 @@ rects = [[-0.8, -0.2, -1.1, 0.9], [0.1, 1, -0.3, 0.4]]
 for name in ("entangled", "classical", "thermal"):
     pair = getattr(qm.ghost, name)(0.4, 0.8)
     made = f"Ghost{name.capitalize()}[2/5, 4/5]"
+    row(f'{made}["product"]', pair.product)
     for plane in ("position", "momentum"):
         row(f'{made}["beam", "{plane}", {{-1/2, 1/4}}, {{0, 1/3, 1}}]', pair.beam(plane, [-0.5, 0.25], [0, 1 / 3, 1]))
         row(f'{made}["click", "{plane}", {{{{-4/5, -1/5, -11/10, 9/10}}, {{1/10, 1, -3/10, 2/5}}}}]', pair.click(plane, rects))
+        row(f'{made}["image", "{plane}", {{{{-4/5, -1/5, -11/10, 9/10}}, {{1/10, 1, -3/10, 2/5}}}}, {{-1/2, 1/4}}, {{0, 1/3, 1}}]',
+            pair.image(plane, rects, [-0.5, 0.25], [0, 1 / 3, 1]))
         row(f'{{#["weight"], #["var"], #["cov"]}} & /@ {made}["parts", "{plane}"]', [[p["weight"], p["var"], p["cov"]] for p in pair.parts(plane)])
 row('HomVisibility[v, r]', qm.hom.visibility(0.8, 0.3), v="4/5", r="3/10")
 row('Lookup[HomProbabilities[v, r, "fermions"], {"coincidence", "first", "second"}]', vals(qm.hom.probabilities(0.8, 0.3, "fermions"), "coincidence", "first", "second"),

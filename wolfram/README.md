@@ -47,6 +47,19 @@ ListLinePlot[Transpose[{grid["x"], Abs[psi]^2}], PlotRange -> All]
 - **Wrong input** gives a message and a `Failure` that say what was wrong.
 - **`"step"` with an array for `"absorbed"`** gives `{psi, absorbed}`, because an argument cannot be changed in place here.
 
+## No result rests on Wolfram alone
+
+QMKit does not need Wolfram: the other implementations are built, tested and used without it and without its licence, and this paclet is an extra.
+Whatever it can be asked is also compared with numbers that something else worked out:
+
+- the 578 reference values, which come from mpmath. The formulas are held to them with exact numbers put in as well;
+- for what those do not reach, the values of the Python version in [`Tests/python.json`](Tests/python.json), written by
+  [`Tests/python.py`](Tests/python.py): once with exact numbers put in at the start, and once with the formula worked out in symbols and the numbers
+  put in at the end.
+
+A comparison at some points is a check and not a proof. A result that only Wolfram gives has to be named in `onlyWolfram` in
+[`Tests/Oracle.wlt`](Tests/Oracle.wlt) and here, and the tests fail for one that is not. **At present there is none.**
+
 ## Tests
 
 ```sh

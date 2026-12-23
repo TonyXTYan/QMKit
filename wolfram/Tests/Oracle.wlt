@@ -121,10 +121,13 @@ late[call_] := ToExpression[call["call"]] /. given[call]
 VerificationTest[Select[calls, Not[TrueQ[far[early[#], #] <= 0]] &][[All, "call"]], {}, TestID -> "Python's values: " <> ToString[Length[calls]]]
 VerificationTest[Select[calls, #["with"] =!= <||> && Not[TrueQ[far[late[#], #] <= 0]] &][[All, "call"]], {}, TestID -> "Python's values, with symbols"]
 
-(* Everything that can be asked: every function, every member, and what an object works out when it is made, except for its workings. *)
-workings = {"n_min", "kind", "cross", "smooth", "half", "kinetic", "q", "starts", "edges", "gx", "gy", "self"};
+(* Everything that can be asked: every function, every member, and what an object works out when it is made, except for its workings and for
+   what is there only to refuse. *)
+workings = {"n_min", "kind", "cross", "smooth", "half", "kinetic", "q", "starts", "edges", "gx", "gy", "position", "momentum",
+  "whole", "bound_states"};
+refusals = {GridDirichlet, #} & /@ {"to_k", "from_k", "moments_k"};
 objects = DownValues[QMKit`Private`members][[All, 1, 1, 1]] // Cases[_Symbol?(Context[#] === "QMKit`" &)];
 everything = Join[List /@ Keys[settings] // Select[Not[MemberQ[objects, First[#]]] &],
   Join @@ Table[{object, #} & /@ Join[Keys[QMKit`Private`members[object]], Complement[Lookup[held, object, {}], settings[object], workings]], {object, objects}]];
-functions = Select[Names["QMKit`*"], StringContainsQ[ToString[ToExpression["QMKit`" <> # <> "::usage"]], "[" ] &];
-VerificationTest[{Complement[functions, SymbolName /@ Keys[settings]], Complement[everything, asked, onlyWolfram]}, {{}, {}}, TestID -> "nothing rests on Wolfram alone"]
+functions = Select[Names["QMKit`*"], StringContainsQ[ToString[ToExpression["QMKit`" <> # <> "::usage"]], "["] && Not[AssociationQ[ToExpression["QMKit`" <> #]]] &];
+VerificationTest[{Complement[functions, SymbolName /@ Keys[settings]], Complement[everything, asked, refusals, onlyWolfram]}, {{}, {}}, TestID -> "nothing rests on Wolfram alone"]
