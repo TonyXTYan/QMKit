@@ -3,7 +3,8 @@
 //
 //     node tools/pages.mjs OUT                   the pages
 //     node tools/pages.mjs OUT FORWARD           and in FORWARD a page that sends old links, #hydrogen for one, to the new places
-//     node tools/pages.mjs OUT FORWARD FRONT     and the grid at FRONT/index.html instead, where OUT/index.html then leads as well
+//     node tools/pages.mjs OUT FORWARD FRONT     and the grid at FRONT/index.html instead, where OUT/index.html then leads as well,
+//                                              and at FRONT/embed/<name>/ each demo by itself, for a frame on another page
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
@@ -45,8 +46,9 @@ ${more}<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=STI
 </head>
 `;
 
-/** The page of one demo. Everything but its picture and panel is here already, so main.js only has to start it. `home` is the way to the grid. */
-export const page = (demo, home = "../") => `${head({ title: `${demo.title} · QMKit demos`, description: lineOf(demo), up: "../" })}<body data-demo="${demo.name}">
+/** The page of one demo. Everything but its picture and panel is here already, so main.js only has to start it. `home` is the way to the
+ *  grid, and `guide` the one to the page that has every demo's settings, where the site has it. */
+export const page = (demo, home = "../", guide = "") => `${head({ title: `${demo.title} · QMKit demos`, description: lineOf(demo), up: "../" })}<body data-demo="${demo.name}">
 
 <nav class="tabs" aria-label="Demos">
 <a class="all" href="${home}">All demos</a>
@@ -55,7 +57,7 @@ ${ordered.map((d) => `<a href="../${d.name}/"${d === demo ? ' aria-current="page
 
 <main>
 <section class="demo"></section>
-${demo.notes.length ? `<section class="notes">
+${guide ? `<p class="use"><a href="${guide}#${demo.name}">Put this demo in your own page or slides</a></p>\n` : ""}${demo.notes.length ? `<section class="notes">
 <h2>What is computed, and what is drawn</h2>
 <div class="columns">
 ${demo.notes.map(([title, text]) => `<div><h3>${safe(title)}</h3><p>${safe(text)}</p></div>`).join("\n")}
@@ -65,6 +67,27 @@ ${demo.notes.map(([title, text]) => `<div><h3>${safe(title)}</h3><p>${safe(text)
 <noscript><p class="top">${safe(demo.title)}: ${safe(lineOf(demo))} It is worked out in your browser, so it needs JavaScript.</p></noscript>
 
 <script type="module" src="../main.js"></script>
+</body>
+</html>
+`;
+
+/** A demo by itself, for a frame on another page: docs/embed.md. demos/embed.js starts it as the address says. `at` is the way to the
+ *  demos. It asks nothing of any other site, and search engines pass over it, because the demo's own page says the same and more. */
+export const embed = (demo, at) => `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${safe(demo.title)} · QMKit</title>
+<meta name="description" content="${safe(lineOf(demo))}">
+<meta name="robots" content="noindex">
+<link rel="stylesheet" href="${at}style.css">
+</head>
+<body class="embed" data-demo="${demo.name}">
+<main></main>
+<footer><a href="${at}${demo.name}/" target="_blank" rel="noopener">${safe(demo.title)}, in QMKit</a></footer>
+<noscript><p>${safe(demo.title)}: ${safe(lineOf(demo))} It is worked out in your browser, so it needs JavaScript.</p></noscript>
+<script type="module" src="${at}embed.js"></script>
 </body>
 </html>
 `;
@@ -199,6 +222,7 @@ export function write(out, old, front) {
     writeFileSync(join(folder, file), text);
   };
   const home = front ?? out;
+  const embeds = front ? join(front, "embed") : null;
   if (front) {
     put("index.html", grid({ at: way(front, out), links: LINKS, xr: XR }), front);
     put("index.html", forward(way(out, front), ""));
@@ -206,7 +230,8 @@ export function write(out, old, front) {
     put("index.html", grid());
   }
   for (const demo of demos) {
-    put(`${demo.name}/index.html`, page(demo, `../${way(out, home)}`));
+    put(`${demo.name}/index.html`, page(demo, `../${way(out, home)}`, front && `../${way(out, front)}docs/settings/`));
+    if (embeds) put(`${demo.name}/index.html`, embed(demo, `../${way(embeds, out)}`), embeds);
     if (!recorded(demo)) {
       console.error(`${demo.name} has no moving thumbnail yet, so the grid shows a still: see tools/thumbs.mjs`);
       put(`thumbs/${demo.name}.svg`, still(demo, { theme: "dark", width: 480, height: 300 }));
@@ -217,7 +242,7 @@ export function write(out, old, front) {
     put(`${name}/index.html`, text.replace('<a class="all" href="../">', `<a class="all" href="../${way(out, home)}">`));
   }
   if (old) put("index.html", forward(way(old, home), way(old, out)), old);
-  fresh(out, front ? [join(front, "index.html")] : []);
+  fresh(out, front ? [join(front, "index.html"), ...demos.map(({ name }) => join(embeds, name, "index.html"))] : []);
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
