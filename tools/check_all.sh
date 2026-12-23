@@ -49,6 +49,7 @@ step "Demo physics, five more";         node tests/js/five-demos.test.mjs
 step "Demos anywhere";                  node tests/js/kit.test.mjs
 step "Demos to play with";              node tests/js/play.test.mjs
 step "More demos to play with";         node tests/js/play-more.test.mjs
+step "Quantum noughts and crosses";     node tests/js/noughts.test.mjs
 step "Bragg pulses";                    node tests/js/bragg.test.mjs
 step "Superposed Bragg pulses";         node tests/js/superposed-bragg.test.mjs
 step "WebXR scenes";                    node tests/js/xr.test.mjs
