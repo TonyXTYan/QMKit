@@ -4,9 +4,11 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { $, parse, run as pass, settle } from "./page.mjs";
 import { find } from "../../demos/all.js";
 import { randomFrom } from "../../demos/kit/run.js";
-import { run } from "../../demos/index.js";
+import { mount, run } from "../../demos/index.js";
+import { panel } from "../../demos/kit/panel.js";
 import { SpinMap, finely, magnified } from "../../demos/phase-space.js";
 import { bestTwist, measuring, surely } from "../../demos/squeezing.js";
 import * as qm from "../../js/qmkit.js";
@@ -166,4 +168,35 @@ test("everything said is a sentence without a hole in it", () => {
       }
     }
   }
+});
+
+test("on its page: each way and each picture can be picked, and only the controls that count are there", async () => {
+  parse('<body><div id="a"></div><div id="b"></div></body>');
+  const view = mount($("a"), demo, { seed: 1, params: { atoms: 12 } });
+  panel(view, $("b"));
+  const shown = async () => {
+    settle([$("a")]);
+    await pass(3);
+  };
+  await shown();
+  const all = (name) => $("b").querySelectorAll(`[data-param="${name}"]`);
+  const pick = async (name, value) => {
+    all(name).find((e) => e.value === value).fire("input");
+    await shown();
+  };
+  assert.ok(!all("reach")[0].parent.parent.hidden && all("s")[0].parent.hidden);
+  await pick("way", "measure");
+  assert.equal(view.params.way, "measure");
+  assert.ok(all("reach")[0].parent.parent.hidden, "how far to twist means nothing to a measurement");
+  await pick("show", "order");
+  assert.ok(!all("s")[0].parent.hidden);
+  view.pause();
+  await view.seek(2);
+  all("s")[0].value = "0.5";
+  all("s")[0].fire("input");
+  await shown();
+  assert.equal(view.params.s, 0.5);
+  assert.equal(view.t, 2, "the picture changes and the run stays where it is");
+  assert.ok($("b").querySelectorAll("output").some((e) => e.value === "J_z to ±0.50"));
+  view.destroy();
 });
