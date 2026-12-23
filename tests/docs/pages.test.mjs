@@ -17,9 +17,9 @@ process.on("exit", () => rmSync(out, { recursive: true, force: true }));
 const all = write(out);
 const html = new Map(pages.map(({ slug }) => [slug, readFileSync(join(out, slug, "index.html"), "utf8")]));
 
-test("every file in docs/ and spec/ is a page, but for the design notes, and so are the READMEs of Julia and the Wolfram Language", () => {
+test("every file in docs/ and spec/ is a page, but for the design notes and a plan, and so are the READMEs of Julia and the Wolfram Language", () => {
   const files = ["docs", "spec"].flatMap((dir) => readdirSync(join(root, dir)).filter((f) => f.endsWith(".md")).map((f) => `${dir}/${f}`));
-  assert.deepEqual([...files.filter((f) => f !== "docs/design.md"), "julia/README.md", "wolfram/README.md"].sort(), pages.map((p) => p.file).sort());
+  assert.deepEqual([...files.filter((f) => !["docs/design.md", "docs/demo-backend-release-plan.md"].includes(f)), "julia/README.md", "wolfram/README.md"].sort(), pages.map((p) => p.file).sort());
 });
 
 test("links inside the site lead to a page and a heading that exist, or to a demo that does", () => {
