@@ -11,3 +11,7 @@ repository.workspace = true
 
 [dependencies]
 rustfft.workspace = true
+
+[features]
+# rustfft's SIMD transforms in WebAssembly. They also need `-C target-feature=+simd128`.
+wasm_simd = ["rustfft/wasm_simd"]

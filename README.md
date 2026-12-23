@@ -116,6 +116,7 @@ one and a flat picture where there is not. The pages load one font from Google F
 | `js/rice-mele.js` | a Thouless pump, for one game. In JavaScript only, so not a part of the library |
 | `rust/qmkit-core/` | Rust track core |
 | `rust/qmkit-wasm/` | the core compiled to WebAssembly, with its loader `js/qmkit_wasm.js` |
+| `rust/qmkit-stepper/` | one 2D stepper in WebAssembly that keeps its wave, for the benchmark page alone |
 | `rust/qmkit-py/` | the core as the Python module `qmkit_rs`, built with maturin |
 | `julia/` | the Julia package, with its own tests |
 | `wolfram/` | the Wolfram Language paclet, with its own tests |

@@ -36,6 +36,8 @@ An agreement with a closed form says that the equation was solved well. Many of 
 
 [`benchmarks/solver/`](../benchmarks/solver/README.md) times 29 cases in Python, JavaScript, Rust and WebAssembly beside their errors, and has the [results](../benchmarks/solver/RESULTS.md) of two machines. The errors come out the same everywhere, and the times do not.
 
+Those leave out the browser and the graphics card. The [CPU and GPU benchmark](https://tonyxtyan.github.io/QMKit/demo/gpu/) times JavaScript, WebAssembly, WebGL 2 and WebGPU on your own device, both in a long run and picture by picture as a demo does. The order can differ between the two, because in a demo handing the wave over can cost more than the steps.
+
 ## Errors
 
 A setting outside a function's range is refused with a message that names it: `ValueError` in Python, `RangeError` in JavaScript, `Err` in Rust, `ArgumentError` in Julia, and a message with a `Failure` in the Wolfram Language.

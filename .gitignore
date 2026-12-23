@@ -29,3 +29,4 @@ node_modules/
 
 # Built slides
 examples/texcast/build/
+demos/gpu/wasm/
