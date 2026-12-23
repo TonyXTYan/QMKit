@@ -155,7 +155,7 @@ export default define({
 });
 
 function draw(c, { frame: f, params: p, w, h, theme, room }) {
-  const m = missionOf(p), narrow = w < 570, bottom = Math.max(190, h - room), gap = narrow ? 12 : 25;
+  const m = missionOf(p), narrow = w < 570, bottom = Math.max(150, h - room - (room ? (narrow ? 58 : 8) : 0)), gap = narrow ? 12 : 25;
   const dark = theme.name !== "light";
   const colors = dark ? ["#67c5ed", "#ed9c65", "#71d9a1"] : ["#166b9b", "#ae531b", "#187943"];
   const [blue, orange, green] = colors;
