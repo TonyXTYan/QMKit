@@ -56,6 +56,7 @@ step "Documentation: examples";         for track in qmkit qmkit_rs; do MPLBACKE
                                         node tests/docs/examples.mjs
                                         node tests/docs/examples.mjs rust/target/wasm32-unknown-unknown/release/qmkit_wasm.wasm
 skipped=""
+step "Wolfram paclet: Python's values";   "$venv/bin/python" wolfram/Tests/python.py --check      # needs no Wolfram
 step "Wolfram paclet"
 if [[ "$(wolframscript -code 1+1 2> /dev/null)" == 2 ]]; then wolframscript -file wolfram/Tests/run.wls
 else skipped+=" Wolfram"; echo "skipped: there is no wolframscript with a licence on this machine"; fi
