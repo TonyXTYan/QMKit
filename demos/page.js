@@ -47,8 +47,9 @@ export function place(demo, section) {
   const loud = Boolean(demo.sound?.needed) && !muted.now;
   const options = { buttons: !demo.bare, watch: section, hint: loud, ...(loud && { sound: true }) };
   let view;
+  const { [demo.sound?.setting]: was, ...before } = store.read(name); // a sound of the demo's own goes by the tab too
   try {
-    view = mount(stage, demo, { ...options, params: store.read(name) });
+    view = mount(stage, demo, { ...options, params: before });
   } catch {
     stage.replaceChildren(); // settings kept from another version of the page
     view = mount(stage, demo, options);

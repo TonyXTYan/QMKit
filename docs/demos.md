@@ -140,7 +140,7 @@ second while it plays), `dense` (the most pixels to a point) and `touch(x, y, st
 A `surface` with `part: true` shows a height of which only a share has a phase: `demos/condensate.js` is the pattern. A ball in a 2D picture,
 with its circles, letters, arrow and skin, is `Globe` in `kit/globe.js`.
 
-A picture that is played with has a `hand`: `down`, `move`, `up`, `cancel`, `over`, `leave` and `key`, each called with a point (or a key's
+A picture that is played with has a `hand`: `down`, `move`, `up`, `cancel`, `over`, `leave`, `key` and `lift`, each called with a point (or a key's
 name), the state and the view. They call `view.act(…)` or `view.set(…)`, and keep what is only half done in `state.keep`, where the
 drawing finds it. `demos/sandbox.js` is the pattern on a canvas, and `demos/bowling.js` on a surface, where `state.floor(x, y)` is the place on
 the floor under the pointer. In a picture that is also turned by hand, `down` returns false where there is nothing to take hold of, and the drag
@@ -166,6 +166,8 @@ better silent. `sound` holds
   seed gives the same notes every time. It is not called for a time that was gone to, nor after a new start
 - `needed: true` if the demo is poor without it. On the site such a demo starts with its sound on, and a few words say so. All others start
   silent. In other people's pages and on slides every demo is silent until it is asked
+- `setting`: for a demo that sees to its sound itself, as `demos/eigenstates.js` does, the name of its choice between `"on"` and `"off"`.
+  It then has no `hear`, and no loudspeaker but its own
 
 A note is `{ body, pitch, to, seconds, loud, side, t, after }`: `"tone"`, `"tick"` or `"knock"`; hertz, and `to` if it glides; how long it takes to
 die away; 0.2 for an ordinary loudness; −1 for left to 1 for right; when it came, on the demo's clock; and seconds to wait after that. Only `pitch`

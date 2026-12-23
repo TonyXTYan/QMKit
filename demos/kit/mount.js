@@ -151,7 +151,8 @@ class Shown {
     on("pointerup", end("up"));
     on("pointercancel", end("cancel"));
     on("pointerleave", () => !this.busy && tell("leave", null));
-    on("blur", () => tell("leave", null));
+    on("blur", () => (tell("leave", null), tell("lift", null)));
+    on("keyup", (e) => tell("lift", e.key));
     // A finger that has taken hold of something must not scroll the page too. pointerdown comes first, so that is known by now.
     if (hand.scroll === "free") {
       for (const type of ["touchstart", "touchmove"]) canvas.addEventListener(type, (e) => this.busy === true && e.cancelable && e.preventDefault(), { signal: this.#gone.signal, passive: false });
@@ -280,7 +281,8 @@ export class View {
   #leapt = false; // whether the frame on its way is of a time that was gone to, and not played up to
   constructor(element, demo, { params = {}, time = null, play, seed = null, theme = "dark", picture = "stage", watch = element, worker: off = true, sound: loud = null, hint = false, ...look } = {}) {
     this.demo = demo;
-    this.params = settle(demo, params);
+    const { hear, needed, setting } = demo.sound ?? {};
+    this.params = settle(demo, setting ? { [setting]: loud ? "on" : "off", ...params } : params);
     this.theme_ = themeOf(theme);
     this.playing = time === null && (play ?? !matchMedia("(prefers-reduced-motion: reduce)").matches);
     this.shown = null;
@@ -307,11 +309,11 @@ export class View {
       this.#gone.signal.addEventListener("abort", () => (p.remove(), (element.style.cssText = was)));
     }
     // A browser lets nothing sound before a press, so until then it only waits for one.
-    this.#sounds = Boolean(loud && demo.sound?.hear);
+    this.#sounds = Boolean(loud && hear);
     if (this.#sounds) for (const type of ["pointerup", "keydown"]) addEventListener(type, () => this.#sounds && wake(), { signal: this.#gone.signal, capture: true });
     if (this.#sounds && globalThis.navigator?.userActivation?.hasBeenActive) wake();
     this.#tell("sound");
-    if (hint && demo.sound?.needed) tellOfSound(this.main, this.#gone.signal);
+    if (hint && needed && (!setting || this.params[setting] === "on")) tellOfSound(this.main, this.#gone.signal);
     this.#due.open = { name: demo.name, params: this.params, seed };
     this.#ask();
     this.#watch(watch);
@@ -333,6 +335,7 @@ export class View {
     const changed = Object.keys(now).filter((name) => now[name] !== this.params[name]);
     this.params = now;
     if (changed.length) this.#due.set = { ...this.#due.set, ...Object.fromEntries(changed.map((name) => [name, now[name]])) };
+    if (changed.includes(this.demo.sound?.setting)) this.#tell("sound");
     if (time !== null) this.#goal = this.#pinned = Math.max(time, 0);
     this.#ask();
   }
@@ -403,9 +406,15 @@ export class View {
   }
   /** Whether it is heard. Switch it on from a press of the reader's, because browsers let nothing sound before one. */
   get sound() {
-    return this.#sounds;
+    const { setting } = this.demo.sound ?? {};
+    return setting ? this.params[setting] === "on" : this.#sounds;
   }
   set sound(on) {
+    const { setting } = this.demo.sound ?? {};
+    if (setting) {
+      if (on) wake();
+      return this.set({ [setting]: on ? "on" : "off" });
+    }
     this.#sounds = Boolean(on && this.demo.sound?.hear);
     if (this.#sounds) wake();
     this.#tell("sound");

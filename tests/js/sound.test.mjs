@@ -14,6 +14,7 @@ import { KINDS } from "../../demos/spectra.js";
 
 const near = (a, b, by, what) => assert.ok(Math.abs(a - b) <= by, `${what ?? ""} ${a}, not ${b} ± ${by}`);
 const sounding = demos.filter((demo) => demo.sound?.hear);
+const needing = demos.filter((demo) => demo.sound?.needed);
 
 /** The notes of a run, with the second on which each comes as `at`, and its time on the demo's clock as `t` if it says so. */
 function listen(name, { params, seed = 1, seconds = 6, fps = 60, acts = {}, until = () => false } = {}) {
@@ -250,7 +251,7 @@ test("on the site a demo that needs its sound starts with it and says so for a m
   let view = open("bell");
   assert.deepEqual([view.sound, words()], [false, null]);
   shut(view);
-  assert.deepEqual(sounding.filter(({ sound }) => sound.needed).map(({ name }) => name).sort(), ["bowling", "catch"]);
+  assert.deepEqual(needing.map(({ name }) => name).sort(), ["bowling", "catch", "eigenstates"]);
   view = open("catch");
   assert.deepEqual([view.sound, words().textContent], [true, "Best with sound on. It starts with your first press."]);
   await shown();
@@ -261,9 +262,20 @@ test("on the site a demo that needs its sound starts with it and says so for a m
   speaker("b").click();
   assert.equal(view.sound, false);
   shut(view);
-  view = open("catch");
-  assert.deepEqual([view.sound, words()], [false, null], "a muted tab stays muted");
-  speaker("b").click();
+  for (const { name } of needing) {
+    view = open(name);
+    assert.deepEqual([view.sound, words()], [false, null], `${name}: a muted tab stays muted`);
+    if (name === "eigenstates") view.set({ sound: "on" }); // its own button does that
+    else speaker("b").click();
+    assert.equal(view.sound, true);
+    shut(view);
+    view = open(name);
+    assert.deepEqual([view.sound, Boolean(words())], [true, true], name);
+    view.sound = false;
+    shut(view);
+  }
+  view = open("bell");
+  view.sound = true;
   shut(view);
   view = open("bowling");
   assert.equal(view.sound, true);
@@ -284,7 +296,11 @@ test("a slide is silent unless it asks for sound, and a picture for print takes 
   loud.destroy();
   assert.ok(component(find("bell")).svg({ sound: "on", time: 100 }, box).startsWith("<svg"));
   // The eigenstate sandbox has a setting of its own of that name.
-  assert.equal(component(find("eigenstates")).mount($("a"), { sound: "off", time: 1 }, box).view.params.sound, "off");
+  for (const [given, sound] of [[{}, "off"], [{ sound: "on" }, "on"]]) {
+    const own = component(find("eigenstates")).mount($("a"), { ...given, time: 1 }, box);
+    assert.equal(own.view.params.sound, sound);
+    own.destroy();
+  }
   $("a").replaceChildren();
   assert.ok(still("bell", { time: 10 }).length > 1000 && clock.now > 0 && observers.length >= 0);
 });
