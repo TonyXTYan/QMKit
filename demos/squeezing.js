@@ -2,14 +2,12 @@
 // Husimi function; both come from the exact state of the whole ensemble.
 
 import * as qm from "../js/qmkit.js";
-import { phaseColour } from "./kit/colour.js";
 import { STORY, choice, define, range } from "./kit/define.js";
 import { SANS, disc, polyline, signed } from "./kit/draw.js";
 import { Globe } from "./kit/globe.js";
 import { canvas } from "./kit/pictures.js";
+import { SpinMap, paint } from "./phase-space.js";
 
-const ROWS = 65; // from pole to pole
-const COLUMNS = 128; // round the equator
 export const decibels = (v) => 10 * Math.log10(v);
 
 /** The twist after which an angle can be read best. */
@@ -23,69 +21,6 @@ export function bestTwist(n) {
     else a = p;
   }
   return (a + b) / 2;
-}
-
-/** A picture on the sphere of a spin made of n halves: what does not change while the state does. */
-export class SpinMap {
-  constructor(n) {
-    this.n = n;
-    this.size = n + 1;
-    const delta = qm.spin.kernel(n / 2);
-    this.turns = Array.from({ length: ROWS }, (_, i) => qm.spin.rotation({ j: n / 2, angle: (Math.PI * i) / (ROWS - 1) }));
-    // ⟨m|R Δ R†|m′⟩ for a tilt by each θ. The turn by φ goes in as a phase later.
-    this.kernels = this.turns.map((d) => {
-      const { size } = this;
-      const out = new Float64Array(size * size);
-      for (let a = 0; a < size; a++) {
-        for (let b = 0; b <= a; b++) {
-          let sum = 0;
-          for (let k = 0; k < size; k++) sum += d[a * size + k] * delta[k] * d[b * size + k];
-          out[a * size + b] = out[b * size + a] = sum;
-        }
-      }
-      return out;
-    });
-    this.waves = Array.from({ length: COLUMNS }, (_, j) => Float64Array.from({ length: 2 * this.size }, (_, q) => (q % 2 ? Math.sin : Math.cos)(((q >> 1) * 2 * Math.PI * j) / COLUMNS)));
-  }
-  wigner({ re, im }) {
-    const { size, waves } = this;
-    const out = new Float32Array(ROWS * COLUMNS);
-    this.kernels.forEach((kernel, i) => {
-      const parts = new Float64Array(2 * size); // the share that turns q times round the axis
-      for (let q = 0; q < size; q++) {
-        // m runs down the list, so the entry q places earlier has m larger by q.
-        for (let b = q; b < size; b++) {
-          const k = kernel[(b - q) * size + b];
-          parts[2 * q] += k * (re[b - q] * re[b] + im[b - q] * im[b]);
-          parts[2 * q + 1] += k * (im[b - q] * re[b] - re[b - q] * im[b]);
-        }
-      }
-      for (let j = 0; j < COLUMNS; j++) {
-        let sum = parts[0];
-        for (let q = 1; q < size; q++) sum += 2 * (parts[2 * q] * waves[j][2 * q] - parts[2 * q + 1] * waves[j][2 * q + 1]);
-        out[i * COLUMNS + j] = sum;
-      }
-    });
-    return out;
-  }
-  /** The chance to find every atom pointing along each direction. */
-  husimi({ re, im }) {
-    const { size, waves } = this;
-    const out = new Float32Array(ROWS * COLUMNS);
-    this.turns.forEach((d, i) => {
-      for (let j = 0; j < COLUMNS; j++) {
-        let [a, b] = [0, 0];
-        for (let k = 0; k < size; k++) {
-          const v = d[k * size]; // the turned state with all spins up
-          const [c, s] = [waves[j][2 * k], waves[j][2 * k + 1]]; // e^{−iφk}, apart from a phase that all share
-          a += v * (re[k] * c + im[k] * s);
-          b += v * (im[k] * c - re[k] * s);
-        }
-        out[i * COLUMNS + j] = a * a + b * b;
-      }
-    });
-    return out;
-  }
 }
 
 /** How likely each result is when the spin is measured along (0, cos a, sin a), an axis across the way it points. */
@@ -211,24 +146,7 @@ function draw(c, state) {
   const split = stacked ? 0.66 * bottom : bottom;
   const radius = Math.min(stacked ? w * 0.36 : w * 0.24, (split - 30) * 0.42);
   const ball = new Globe(angle, [stacked ? w / 2 : gutter + 24 + Math.max(radius * 1.15, w * 0.25), 10 + (split - 10) / 2], radius);
-  const dark = theme.name === "dark";
-  const [plus, minus] = [phaseColour(1, 0), phaseColour(-1, 0)];
-  const gain = params.show === "husimi" ? 3.2 : 1.1;
-  ball.skin(c, {
-    theme, keep, own: true, most: 340, key: `${params.show} ${n} ${t}`,
-    colour: (p, lit, d) => {
-      const u = (Math.acos(Math.min(Math.max(p[2], -1), 1)) / Math.PI) * (ROWS - 1);
-      const v = ((Math.atan2(p[1], p[0]) / (2 * Math.PI) + 1) % 1) * COLUMNS;
-      const [i, j] = [Math.min(Math.floor(u), ROWS - 2), Math.floor(v) % COLUMNS];
-      const [a, b] = [u - i, v - Math.floor(v)];
-      const at = (r, s) => map[r * COLUMNS + (s % COLUMNS)];
-      const value = (1 - a) * ((1 - b) * at(i, j) + b * at(i, j + 1)) + a * ((1 - b) * at(i + 1, j) + b * at(i + 1, j + 1));
-      const glow = 1 - Math.exp(-gain * Math.abs(value));
-      const hue = value > 0 ? plus : minus;
-      const glass = dark ? 0.02 + 0.03 * lit + 0.1 * (1 - d) ** 2 : 1 - (0.06 + 0.1 * (1 - lit) + 0.2 * (1 - d) ** 2);
-      return hue.map((q) => glass * (1 - glow) + (dark ? q : 0.85 * q) * glow * (0.88 + 0.3 * lit));
-    },
-  });
+  paint(ball, c, { map, theme, keep, gain: params.show === "husimi" ? 3.2 : 1.1, key: `${params.show} ${n} ${t}` });
   ball.circles(c, theme);
   ball.letters(c, theme, [["x", [1, 0, 0]], ["y", [0, 1, 0]], ["z", [0, 0, 1], 1.12]]);
   const across = [0, Math.cos(axis), Math.sin(axis)];
