@@ -1,0 +1,26 @@
+name = "QMKit"
+uuid = "36a6d818-fcab-49de-a900-969bb3545500"
+version = "0.1.0"
+authors = ["Tony Yan"]
+
+[deps]
+AbstractFFTs = "621f4979-c628-5d54-868e-fcf4e3e8185c"
+FFTW = "7a1cc6ca-52ef-59f5-83cd-3a7055c09341"
+LinearAlgebra = "37e2e46d-f89d-539d-b4ee-838fcccc9c8e"
+SpecialFunctions = "276daf66-3868-5448-9aa4-cd146d93841b"
+
+[compat]
+AbstractFFTs = "1"
+FFTW = "1"
+JSON = "0.21, 1"
+LinearAlgebra = "1"
+SpecialFunctions = "2"
+julia = "1.10"
+
+[extras]
+JSON = "682c06a0-de6a-54ab-a142-c8b1cf79cde6"
+Random = "9a3f8284-a2c9-5f02-9a11-845980a1fd5c"
+Test = "8dfed614-e22c-5e08-85e1-65c5234f0b40"
+
+[targets]
+test = ["JSON", "Random", "Test"]

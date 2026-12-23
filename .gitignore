@@ -13,6 +13,9 @@ python/dist/
 rust/qmkit-py/dist/
 *.so
 
+# Julia
+julia/Manifest*.toml
+
 # Node
 node_modules/
 

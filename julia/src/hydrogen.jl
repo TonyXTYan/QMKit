@@ -1,0 +1,79 @@
+struct Hydrogen{T} <: Model
+    Z::T
+    m::T
+    k::T
+    hbar::T
+    a::T
+end
+
+"""
+    hydrogen(; Z = 1, m = 1, k = 1, hbar = 1)
+
+One electron and a fixed point charge, `V = −Zk/r`. The defaults are atomic units.
+"""
+function hydrogen(; Z = 1, m = 1, k = 1, hbar = 1)
+    @positive Z m k hbar
+    Z, m, k, hbar = floats(Z, m, k, hbar)
+    return Hydrogen(Z, m, k, hbar, hbar^2 / (m * k * Z))
+end
+
+numbers(n::Integer, l::Integer, m::Integer = 0) =
+    n >= 1 && 0 <= l < n && abs(m) <= l ? (n, l, m) : invalid("need n >= 1, 0 <= l < n and |m| <= l, got $n, $l, $m")
+
+energy(h::Hydrogen, n::Integer) = (numbers(n, 0); -h.k * h.Z / (2 * h.a * n^2))
+mean_r(h::Hydrogen, n::Integer, l::Integer) = (numbers(n, l); h.a * (3 * n^2 - l * (l + 1)) / 2)
+
+"`R_nl(r)`, positive near the origin, with `∫R²r²dr = 1`."
+function radial(h::Hydrogen, n::Integer, l::Integer, r::Real)
+    numbers(n, l)
+    rho = 2 * r / (n * h.a)
+    # The associated Laguerre polynomial L_{n−l−1}^{2l+1} by its recurrence, and (n−l−1)!/(n+l)! as a product, so nothing overflows.
+    before, now = zero(rho), one(rho)
+    for q in 0:n-l-2
+        before, now = now, ((2q + 2l + 2 - rho) * now - (q + 2l + 1) * before) / (q + 1)
+    end
+    ratio = prod(inv ∘ float, n-l:n+l)
+    return sqrt((2 / (n * h.a))^3 * ratio / 2n) * exp(-rho / 2) * rho^l * now
+end
+
+"The part of `Y_lm` that depends on `u = cos θ`, with its normalisation and the Condon–Shortley sign."
+function polar(::Hydrogen{T}, l::Integer, m::Integer, u::Real) where {T}
+    numbers(l + 1, l, m)
+    q = abs(m)
+    before, now = zero(T(u)), sqrt(max(1 - T(u)^2, 0))^q / sqrt(4 * T(π)) * prod(j -> -sqrt(1 + 1 / T(2j)), 1:q; init = one(T))
+    for j in q+1:l
+        back = sqrt(T((j - 1)^2 - q^2) / (4 * (j - 1)^2 - 1))
+        before, now = now, sqrt(T(4 * j^2 - 1) / (j^2 - q^2)) * (u * now - back * before)
+    end
+    return m < 0 && isodd(q) ? -now : now
+end
+
+"`R_nl Y_lm` for `state = (n, l, m)` at a point."
+function psi(h::Hydrogen, state, x::Real, y::Real, z::Real)
+    n, l, m = numbers(state...)
+    r = hypot(x, y, z)
+    return radial(h, n, l, r) * polar(h, l, m, r > 0 ? z / r : one(r)) * cis(m * atan(y, x))
+end
+
+"`∫ R₁ r³ R₂ dr`, by the trapezoid rule in `ln r`, which converges exponentially."
+function r_matrix(h::Hydrogen, n1::Integer, l1::Integer, n2::Integer, l2::Integer)
+    n = max(n1, n2)
+    return sum(-10*64:ceil(Int, 64 * log(n * (4n + 80)))) do j
+        r = h.a * exp(j / 64)
+        radial(h, n1, l1, r) * radial(h, n2, l2, r) * r^4 / 64
+    end
+end
+
+"`⟨s1|(x, y, z)|s2⟩` for two states `(n, l, m)`: three complex numbers."
+function position_matrix(h::Hydrogen{T}, s1, s2) where {T}
+    (n1, l1, m1), (n2, l, m) = numbers(s1...), numbers(s2...)
+    none = zero(Complex{T})
+    abs(l1 - l) == 1 && abs(m1 - m) <= 1 || return (none, none, none)
+    up = l1 == l + 1
+    size = r_matrix(h, n1, l1, n2, l) / sqrt(T(up ? (2l + 1) * (2l + 3) : (2l - 1) * (2l + 1)))
+    m1 == m && return (none, none, complex(size * sqrt(T(up ? (l + 1)^2 - m^2 : l^2 - m^2))))
+    # From (x ± iy)/r, which raises or lowers m by one.
+    way = m1 - m
+    w = up ? -way * sqrt(T((l + way * m + 1) * (l + way * m + 2))) : way * sqrt(T((l - way * m) * (l - way * m - 1)))
+    return (complex(size * w / 2), complex(zero(T), -way * size * w / 2), none)
+end

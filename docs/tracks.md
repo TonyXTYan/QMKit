@@ -1,8 +1,8 @@
 # Implementations
 
-QMKit is built twice, on purpose. One track is Python with a JavaScript module beside it. The other is one Rust core that also runs in the browser and in Python. Which of them goes on alone is open, and will be decided once both have done enough real work to compare. Until then every feature is in both, and both have to pass the same tests.
+QMKit is built twice, on purpose. One track is Python with a JavaScript module beside it. The other is one Rust core that also runs in the browser and in Python. Which of them goes on alone is open, and will be decided once both have done enough real work to compare. Until then every feature is in both, and both have to pass the same tests. A Julia package stands beside the two, and is held to the same reference values.
 
-## Five ways to call the same functions
+## Ways to call the same functions
 
 | | Track | Language | Needs | Get it |
 |---|---|---|---|---|
@@ -11,8 +11,9 @@ QMKit is built twice, on purpose. One track is Python with a JavaScript module b
 | `qmkit-core` | Rust | Rust 1.85 or later | `rustfft` | a git dependency in `Cargo.toml` |
 | `qmkit_wasm.js` | Rust | JavaScript | its `.wasm` file | build it, 560 kB |
 | `qmkit_rs` | Rust | Python 3.9 or later | NumPy, and Rust to build it | `pip install`, from the repository |
+| `QMKit` | Julia | Julia 1.10 or later | FFTW.jl, SpecialFunctions.jl | `Pkg.add`, from the repository |
 
-**Which one to use.** In Python take `qmkit`, and in a page `qmkit.js`: they need no compiler, and `qmkit` lets you read and change the physics as plain Python. The demos run on `qmkit.js`. Take `qmkit-core` if your program is in Rust. The other two are there so that the tracks can be compared, and work wherever their siblings do.
+**Which one to use.** In Python take `qmkit`, and in a page `qmkit.js`: they need no compiler, and `qmkit` lets you read and change the physics as plain Python. The demos run on `qmkit.js`. Take `qmkit-core` if your program is in Rust, and the Julia package if it is in Julia. The other two are there so that the tracks can be compared, and work wherever their siblings do.
 
 All of them have everything in the [API](../spec/api.md). The differences are small:
 
@@ -82,6 +83,23 @@ qm.scatter.barrier({ V0: 6, a: 0.5 }).T(4.5);    // 0.4393
 ```
 
 The module and its loader belong together. The loader checks that they are of the same version and says so if not.
+
+## Julia
+
+```julia
+using Pkg
+Pkg.add(url = "https://github.com/TonyXTYan/QMKit", subdir = "julia")
+```
+
+```julia
+import QMKit as qm
+
+barrier = qm.Scatter.barrier(V0 = 6, a = 0.5)
+qm.T(barrier, 4.5)                                       # 0.4393
+qm.psi.(qm.Wells.infinite(L = 1), 1, 0:0.25:1)           # a dot for many places
+```
+
+What belongs to an object is a function that takes the object first, and settings are keyword arguments. [`julia/README.md`](../julia/README.md) has the rest, and what Julia adds: steps in place, single precision, and evolution on whatever kind of array the potential is.
 
 ## What is planned
 
