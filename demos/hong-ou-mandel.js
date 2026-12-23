@@ -11,6 +11,7 @@ const REACH = 300; // femtoseconds either way
 export const BINS = 41;
 const SWEEP = 12; // seconds from one end to the other
 const FLIGHT = 0.9; // seconds a drawn pair takes
+const TICKS = 25; // a second, if every pair split up
 const DRAWN = 1.6; // pairs drawn each second at most
 
 const degrees = (v) => (v * Math.PI) / 180;
@@ -29,6 +30,7 @@ export function chances(p, delay) {
 export class PairCount {
   due = 0;
   n = 0;
+  split = 0; // pairs with a click on each side
   place = 0; // how far along the sweep, from 0 to 2: there and back
   latest = [];
   constructor(params, { random = Math.random } = {}) {
@@ -64,18 +66,19 @@ export class PairCount {
       const u = this.random();
       const outcome = u < apart ? 0 : u < apart + first ? 1 : 2;
       this.each[bin][outcome]++;
+      if (outcome === 0) this.split++;
       if (this.n % this.every === 0) this.latest = [...this.latest.slice(-3), { n: this.n, outcome, bin, crossed: this.random() < 0.5 }];
       if (this.params.scan === "sweep") this.place = (this.place + 1 / (SWEEP * this.params.rate)) % 2;
     }
   }
   frame() {
-    const { n, bin, each, latest, table, far } = this;
+    const { n, bin, each, latest, table, far, split } = this;
     const share = ([a, b, c]) => {
       const total = a + b + c;
       const mean = (a + 1) / (total + 2);
       return { total, value: total ? a / total : 0, error: Math.sqrt((mean * (1 - mean)) / (total + 3)) };
     };
-    return { n, bin, delay: delayOf(bin), latest, far, measured: each.map(share), here: each[bin], expected: table.map((p) => p[0]) };
+    return { n, split, bin, delay: delayOf(bin), latest, far, measured: each.map(share), here: each[bin], expected: table.map((p) => p[0]) };
   }
 }
 
@@ -100,6 +103,15 @@ export default define({
 
   pictures: { stage: canvas(draw, { label: "Two particles meet at a half mirror with a detector on each side. Below, how often both detectors click, against the delay between the two." }) },
 
+  sound: {
+    says: `A tick when both detectors click at once, as the coincidence counter in a laboratory would give. Near zero delay the ticks thin out and stop, because the two photons always leave together. Above ${TICKS} pairs a second one tick stands for several.`,
+    hear: ({ frame, params, t }, was) => {
+      if (params.rate !== was.params.rate) return [];
+      const each = Math.max(1, Math.round(params.rate / TICKS));
+      const [from, to] = [was.frame, frame].map(({ split }) => Math.floor(split / each));
+      return Array.from({ length: Math.max(to - from, 0) }, (_, i) => ({ body: "tick", pitch: 1400, loud: 0.45, t: was.t + ((t - was.t) * (i + 0.5)) / (to - from) }));
+    },
+  },
   words: [STORY, "One click on each side can happen in two ways: both went straight on, or both were reflected. If nothing could ever tell which, the two amplitudes add before they are squared. For photons at an even mirror they are equal and opposite."],
   tell: ({ n, bin, delay, measured, here, expected, far }, p) => {
     const overlap = alike(p)(delay);

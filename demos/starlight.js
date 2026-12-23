@@ -4,10 +4,11 @@
 import { STORY, choice, define } from "./kit/define.js";
 import { css } from "./kit/colour.js";
 import { SANS, SERIF, count, disc, glow, polyline } from "./kit/draw.js";
+import { inTurn } from "./kit/effects.js";
 import { canvas } from "./kit/pictures.js";
 import { CLASSES, KINDS, MEASURED, RANGE, apart, glowing, hydrogenLevel, hydrogenLine, light, ready, star } from "./spectra.js";
 
-const { abs, ceil, floor, max, min, round } = Math;
+const { abs, ceil, floor, max, min, round, sqrt } = Math;
 const clamp = (v, lo = 0, hi = 1) => min(max(v, lo), hi);
 const ease = (v) => clamp(v) ** 2 * (3 - 2 * clamp(v));
 
@@ -530,6 +531,13 @@ function story({ show, phase, options, tried, need, kind, kelvin, stars, turn },
   return `Hold a row${level === "blind" ? "" : " to send threads up from its lines"}, and let go to pick it. ${need} of these ${options.length} are in the light.`;
 }
 
+/** An element's lines as sound: their frequencies over 2⁴⁰, which puts all visible light into the octave above 370 Hz. */
+export const heardAs = (nm) => 2.99792458e17 / nm / 2 ** 40;
+const chord = (key) => {
+  const { lines } = KINDS[key];
+  return lines.map(({ nm }) => ({ pitch: heardAs(nm), seconds: 1, loud: 0.22 / sqrt(lines.length) }));
+};
+
 export default define({
   name: "starlight",
   title: "Name that star",
@@ -553,6 +561,19 @@ export default define({
       label: "The spectrum of a star with dark lines, and under it, on the same scale, the bright lines of four to six elements. Press an element if every one of its lines meets a dark line. With the keyboard, up and down choose, Enter picks, and a number picks its row.",
     }),
     chart: canvas(ladder, { label: "Hydrogen's energy levels, with the four jumps down to the second one that give visible light, at 656, 486, 434 and 410 nanometres" }),
+  },
+  sound: {
+    says: "Each element has a chord of its own: the frequencies of its lines, all 40 octaves lower, so that the intervals between them are true. You hear it when you find the element. A low knock follows if its lines are not there. When a light is done, two rising notes, and at the end of the game two falling ones.",
+    hear: ({ frame }, { frame: was }) => {
+      const { options, phase, tried, turn, show } = frame;
+      if (turn !== was.turn || show !== was.show) return [];
+      const i = options.findIndex(({ state }, k) => state && !was.options[k]?.state);
+      const out = i < 0 ? [] : chord(options[i].key);
+      if (i >= 0 && !tried.fits) out.push({ body: "knock", pitch: 130, seconds: 0.35, loud: 0.36, after: 0.12 });
+      if (phase === "named" && was.phase === "find") out.push(...inTurn([784, 1047], { after: 0.55, loud: 0.16 }));
+      if (phase === "over" && was.phase !== "over") out.push(...inTurn([523, 392], { after: 0.2, gap: 0.16, loud: 0.2 }));
+      return out;
+    },
   },
   words: [
     "Atoms take light of their own colours out of a star's glow and leave dark lines. Press each element whose bright lines all meet a dark one. When you have them all, the star gets its name.",

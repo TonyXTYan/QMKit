@@ -215,6 +215,41 @@ row('BraggPulse[1, r, w, "sinc", 1/20, n, {{s, d, f}}]["drive", t]', qm.bragg.pu
 row('BraggEffectiveRabi[3, r]', qm.bragg.effective_rabi(3, 0.7), r="7/10")
 row('BraggTwoLevel[2, r, t, d]', qm.bragg.two_level(2, 0.7, 5, 0.01), r="7/10", t="5", d="1/100")
 
+# -- small systems; parts and jumps count from 1 in the paclet --
+drive, lose, warm = np.array([[0.3, 0.5 - 0.2j], [0.5 + 0.2j, -0.3]]), np.array([[0, 1.0], [0, 0]]), np.array([[0, 0], [0.6, 0]])
+H2, up = '{{d/2, 1/2 - I/5}, {1/2 + I/5, -d/2}}', '{{0, 1}, {0, 0}}'
+row('Lookup[MatrixEigh[{{3/10, 1/2 - I/5}, {1/2 + I/5, -3/10}}], {"values", "vectors"}]', vals(qm.matrix.eigh(drive), "values", "vectors"))
+row(f'MatrixEvolve[{H2}, {{a, I}}, t, h]', qm.matrix.evolve(drive, [0.6, 1j], 1.4, 1.3), d="3/5", a="3/5", t="7/5", h="13/10")
+row(f'MatrixKron[{H2}, {{{{0, x}}, {{y, 0}}}}]', qm.matrix.kron(drive, [[0, 2], [0.5, 0]]), d="3/5", x="2", y="1/2")
+six, spelt = np.array([1, 2, 3j, 1, 0, 0.5]), '{1, x, 3 I, 1, 0, 1/2}'
+row(f'DensityPure[{spelt}]', qm.density.pure(six), x="2")
+row(f'{{DensityReduce[{spelt}, {{2, 3}}, 2], DensityPartialTrace[DensityPure[{spelt}], {{2, 3}}, {{1}}], DensityPartialTrace[DensityPure[{spelt}], {{2, 3}}, {{2, 1}}]}}',
+    [qm.density.reduce(six, [2, 3], 1), qm.density.partial_trace(qm.density.pure(six), [2, 3], [0]), qm.density.partial_trace(qm.density.pure(six), [2, 3], [1, 0])], x="2")
+row(f'{{DensityExpect[{{1, x}}, {{{{0, 1}}, {{I, 2}}}}], DensityExpect[{{{{1, x}}, {{x, 3}}}}, {{{{0, 1}}, {{I, 2}}}}]}}',
+    [qm.density.expect([1, 2], [[0, 1], [1j, 2]]), qm.density.expect([[1, 2], [2, 3]], [[0, 1], [1j, 2]])], x="2")
+row('{DensityPurity[{{3, x}, {x, 1}}], DensityEntropy[{{3, x}, {x, 1}}, 3], DensityConcurrence[{1, x, 0, 3}]}',
+    [qm.density.purity([[3, 0.5], [0.5, 1]]), qm.density.entropy([[3, 0.5], [0.5, 1]], 3), qm.density.concurrence([1, 0.5, 0, 3])], x="1/2")
+row(f'LindbladEvolve[{{{{0, 0}}, {{0, 0}}}}, {{Sqrt[g] {up}}}, {{1, 1}}/Sqrt[2], {{0, t}}]', qm.lindblad.evolve(np.zeros((2, 2)), [math.sqrt(0.7) * lose], np.array([1, 1]) / math.sqrt(2), [0, 0.9]),
+    g="7/10", t="9/10")
+made = '{{3/10, 1/2 - I/5}, {1/2 + I/5, -3/10}}, {{{0, 1}, {0, 0}}, {{0, 0}, {3/5, 0}}}'
+row(f'{{LindbladEvolve[{made}, {{{{1, 0}}, {{0, 0}}}}, {{1/2, 2}}, 13/10], LindbladSteady[{made}, 13/10]}}',
+    [qm.lindblad.evolve(drive, [lose, warm], np.diag([1, 0]), [0.5, 2], 1.3), qm.lindblad.steady(drive, [lose, warm], 1.3)])
+row(f'LindbladSteady[{{{{d, w}}, {{w, -d}}}}/2, {{{up}}}]', qm.lindblad.steady([[0.3, 0.5], [0.5, -0.3]], [lose]), d="3/5", w="1")
+row(f'LindbladStepper[{made}, 1/10]["step", {{1, 0}}, 7]', qm.lindblad.stepper(drive, [lose, warm], 0.1).step([1, 0], 7))
+draws = [0.62, 0.2, 0.35, 0.93, 0.81, 0.71, 0.5]
+run = qm.lindblad.trajectory(drive, [lose, warm], [0.6, 0.8j], [0.5, 4], iter(draws + 9 * [0.0]).__next__, 1.3)
+row(f'Module[{{k = 0, draws = {{31/50, 1/5, 7/20, 93/100, 81/100, 71/100, 1/2}}, run}}, run = LindbladTrajectory[{made}, {{3/5, 4 I/5}}, {{1/2, 4}}, (k++; If[k > 7, 0, draws[[k]]]) &, 13/10]; '
+    '{run["states"], {#["t"], #["jump"]} & /@ run["clicks"]}]', [run["states"], [[c["t"], c["jump"] + 1] for c in run["clicks"]]], 1e-10)
+row('{FockLower[4], FockModes[{2, 3}], FockFermions[3]}', [qm.fock.lower(4), *qm.fock.modes([2, 3]), *qm.fock.fermions(3)])
+row('{FockPoisson[m, 3], FockPoisson[m, {0, 5}]}', [qm.fock.poisson(1.7, 3), qm.fock.poisson(1.7, [0, 5])], m="17/10")
+light = qm.fock.coherent(0.9 - 0.4j, 5)
+row('Lookup[FockCoherent[a - 2 I/5, 5], {"psi", "lost"}]', vals(light, "psi", "lost"), a="9/10")
+beam = qm.fock.beam_splitter([0.5, 1j, 0, 0, 0.3, 0.7], [2, 3], 0.6, 0.7)
+row('Lookup[FockBeamSplitter[{1/2, I, 0, 0, 3/10, 7/10}, {2, 3}, t, f], {"psi", "lost"}]', vals(beam, "psi", "lost"), t="3/5", f="7/10")
+atom = qm.cavity.jaynes_cummings(0.7, 0.9, 1.3)
+row('{CavityJaynesCummings[g, d, h]["rabi", 3], CavityJaynesCummings[g, d, h]["levels", 3], CavityJaynesCummings[g, d, h]["excited", {1/2, 0, I, 1}, t]}',
+    [atom.rabi(3), atom.levels(3), atom.excited([0.5, 0, 1j, 1], 1.1)], g="7/10", d="9/10", h="13/10", t="11/10")
+
 path = pathlib.Path(__file__).with_name("python.json")
 if "--check" in sys.argv:
     kept = json.loads(path.read_text())
