@@ -138,6 +138,7 @@ class Context {
   fillRect() { this.rects++; }
   strokeRect() {}
   fillText(text) { this.words.push(text); }
+  measureText(text) { return { width: 7 * String(text).length }; }
   drawImage(image) { this.images.push(image); }
   createImageData(width, height) { return { width, height, data: new Uint8ClampedArray(4 * width * height) }; }
   putImageData(image) { this.put = image; }
