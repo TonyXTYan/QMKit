@@ -641,7 +641,12 @@ test("the part that saves goes from its controls to a file, and offers a link to
   button("Cancel").click();
   await until(() => /Cancelled/.test(more.textContent));
   assert.match(more.textContent, /Cancelled\./);
+  const { revokeObjectURL } = URL;
+  const freed = [];
+  URL.revokeObjectURL = (url) => (freed.push(url), revokeObjectURL(url));
   view.destroy();
+  URL.revokeObjectURL = revokeObjectURL;
+  assert.deepEqual(freed, [link.href], "the last file is let go with the view");
   $("b").replaceChildren();
 });
 

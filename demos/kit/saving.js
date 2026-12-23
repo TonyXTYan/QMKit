@@ -60,6 +60,7 @@ export function saving(view, parent) {
     said.setAttribute("role", "status");
     const link = make("a", "", right);
     link.hidden = true;
+    view.on("gone", () => link.href && URL.revokeObjectURL(link.href)); // which lets go of the file
     let [cancel, tape, starting] = [null, null, false];
     let doing = null; // what is being made, whatever is picked meanwhile
 

@@ -60,7 +60,7 @@ const view = mount(element, "tunnelling", { params: { height: 8 }, theme: "light
 | `still({ width, height, theme })` | what shows now, as SVG text |
 | `picture()`, `film()`, `record()` | what shows now as PNG, a film of the run, or a recording. See below |
 | `show(element, "chart")` | another picture of the same run, elsewhere |
-| `on("frame", f)`, `on("play", f)`, `on("sound", f)` | returns what stops the calls |
+| `on("frame", f)`, `on("play", f)`, `on("sound", f)`, `on("gone", f)` | returns what stops the calls |
 | `act(name, …)` | something the simulation can be told, such as the eraser's `measure` |
 | `destroy()` | stops everything, frees the graphics memory and empties the element |
 

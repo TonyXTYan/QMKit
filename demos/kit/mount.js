@@ -548,7 +548,7 @@ export class View {
     const { main: { table, canvas } } = this;
     return { picture: this.#pictured, width: canvas.width, height: canvas.height, ...(table && { yaw: table.yaw, pitch: table.pitch, above: table.above }), ...rest, theme: themeOf(theme) };
   }
-  /** Calls `f(view)` on each "frame", on each "play" for starts and stops, on "way" while it works towards a time, and on "sound" when that is switched. Returns what stops the calls. */
+  /** Calls `f(view)` on each "frame", on each "play" for starts and stops, on "way" while it works towards a time, on "sound" when that is switched, and on "gone" when it is destroyed. Returns what stops the calls. */
   on(type, f) {
     if (!this.#heard.has(type)) this.#heard.set(type, new Set());
     this.#heard.get(type).add(f);
@@ -570,6 +570,7 @@ export class View {
     this.#gone.abort();
     this.#post.close();
     for (const it of this.#shown) it.destroy();
+    this.#tell("gone");
     this.#heard.clear();
     this.#waiting.splice(0).forEach((done) => done());
   }
