@@ -455,6 +455,7 @@ const bowling = define({
   title: "Wavefunction bowling",
   tab: "Bowling",
   shape: "full",
+  kind: "games",
   line: "A wave rolls at ten pins, goes round all of them, and one touch decides which ones fall.",
   thumb: { from: 0.4, to: 8.4, seconds: 7 },
   params: {

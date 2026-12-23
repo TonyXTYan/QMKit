@@ -241,6 +241,7 @@ export default define({
   title: "Quantum Galton board",
   tab: "Galton board",
   shape: "tall",
+  kind: "games",
   line: "A wave goes both ways at every peg. Watch it on the way down, and the bell curve returns.",
   thumb: { from: 0, to: 4, seconds: 7, fade: 0, params: { rate: 1000 } },
   params: {
