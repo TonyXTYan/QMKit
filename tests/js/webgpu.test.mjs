@@ -1,0 +1,164 @@
+// js/qmkit-webgpu.js against js/qmkit.js.
+//
+//     node tests/js/webgpu.test.mjs
+//
+// Handing over to JavaScript is tested anywhere. The rest needs the npm package `webgpu` (Dawn, the WebGPU of Chrome) and a driver, for
+// which Mesa's software Vulkan will do: `npm install --no-save webgpu`, or WEBGPU_MODULE=/path/to/webgpu/index.js. Without it those tests
+// are skipped, and say so.
+
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import * as qm from "../../js/qmkit.js";
+import * as webgpu from "../../js/qmkit-webgpu.js";
+import { DoubleSlit } from "../../demos/sim.js";
+
+let device = null;
+try {
+  const { create, globals } = await import(process.env.WEBGPU_MODULE ?? "webgpu");
+  Object.assign(globalThis, globals);
+  globalThis.gpu = create([]); // Dawn's bindings crash if this is ever collected
+  device = await webgpu.gpuDevice(globalThis.gpu);
+} catch {
+  // No package, or no driver.
+}
+const skip = device ? false : "no WebGPU here: see the top of this file";
+
+// A generator of its own, so that a failure can be repeated.
+let seed = 7;
+const random = () => ((seed = (seed * 48271) % 2147483647) / 2147483647);
+const noise = (n, scale = 1) => Float64Array.from({ length: n }, () => scale * (2 * random() - 1));
+
+/** The largest difference of two waves against the largest value there is. */
+function apart(a, b) {
+  let [far, top] = [0, 0];
+  for (let q = 0; q < a.re.length; q++) {
+    far = Math.max(far, Math.hypot(a.re[q] - b.re[q], a.im[q] - b.im[q]));
+    top = Math.max(top, Math.hypot(a.re[q], a.im[q]));
+  }
+  return far / top;
+}
+const furthest = (a, b) => a.reduce((m, v, q) => Math.max(m, Math.abs(v - b[q])), 0) / a.reduce((m, v) => Math.max(m, Math.abs(v)), 0);
+
+/** White noise in a potential of noise, so that a frequency or a point in the wrong place cannot hide. */
+function noisy(n, { A = false, mask = false } = {}) {
+  const grid = qm.Grid2D.periodic({ n, length: [20, 24], center: [1, -2] });
+  const { size } = grid;
+  return {
+    psi: grid.normalize({ re: noise(size), im: noise(size) }),
+    options: {
+      grid, V: noise(size, 5), dt: 0.01, m: 1.3, hbar: 0.8,
+      mask: mask ? Float64Array.from(noise(size), (v) => 1 - 0.01 * Math.abs(v)) : null,
+      A: A ? [noise(size, 0.7), noise(size, 0.7)] : null,
+    },
+  };
+}
+
+test("without WebGPU the steps are JavaScript's own, and it says why", async () => {
+  const { psi, options } = noisy([32, 16], { mask: true });
+  for (const [given, why] of [[{ device: null }, /asked to/], [{}, /no WebGPU/]]) {
+    if (given.device === undefined && globalThis.navigator?.gpu) continue;
+    const s = await webgpu.splitStep(options, given);
+    assert.equal(s.on, "cpu");
+    assert.match(s.why, why);
+    const [a, b] = [new Float64Array(512), new Float64Array(512)];
+    const want = qm.evolve2d.splitStep(options).step(psi, 5, a);
+    assert.deepEqual(await s.step(psi, 5, b), want);
+    assert.deepEqual(b, a);
+    // The other way to drive it.
+    s.load(psi);
+    s.run(2);
+    s.run(3);
+    await s.done();
+    const data = await s.interleaved();
+    assert.ok(apart(want, { re: want.re.map((_, q) => data[2 * q]), im: want.im.map((_, q) => data[2 * q + 1]) }) < 1e-7);
+    assert.ok(furthest(a, await s.absorbed()) < 1e-7);
+    s.destroy();
+  }
+});
+
+test("wrong arguments are refused as evolve2d refuses them", async () => {
+  const { psi, options } = noisy([32, 16]);
+  await assert.rejects(webgpu.splitStep({ ...options, V: new Float64Array(3) }), RangeError);
+  await assert.rejects(webgpu.splitStep({ ...options, grid: null }), RangeError);
+  for (const given of [null, device]) {
+    const s = await webgpu.splitStep(options, { device: given });
+    await assert.rejects(s.step(psi, 0), RangeError);
+    await assert.rejects(s.step({ re: [1], im: [0] }), RangeError);
+    await assert.rejects(s.step(psi, 1, new Float64Array(3)), RangeError);
+    assert.throws(() => s.run(1.5), RangeError);
+    s.destroy();
+  }
+});
+
+for (const [n, what] of [
+  [[16, 16], {}], [[32, 64], { mask: true }], [[512, 16], { mask: true }], [[64, 1024], {}],
+  [[32, 16], { A: true }], [[64, 128], { A: true, mask: true }], [[16, 256], { A: true, mask: true }],
+]) {
+  test(`${n.join(" × ")}${what.A ? ", vector potential" : ""}${what.mask ? ", mask" : ""}: the same wave as in double precision`, { skip }, async () => {
+    const { psi, options } = noisy(n, what);
+    const s = await webgpu.splitStep(options, { device });
+    assert.equal(s.on, "gpu", s.why);
+    const [a, b] = [new Float64Array(options.grid.size), new Float64Array(options.grid.size)];
+    for (const steps of [1, 70]) {
+      const want = qm.evolve2d.splitStep(options).step(psi, steps, a);
+      const got = await s.step(psi, steps, b);
+      assert.ok(apart(want, got) < 1e-5, `off by ${apart(want, got)} after ${steps}`);
+    }
+    if (what.mask) assert.ok(furthest(a, b) < 1e-5, `absorbed off by ${furthest(a, b)}`);
+    else assert.ok(b.every((v) => v === 0));
+    s.destroy();
+  });
+}
+
+test("the norm does not drift", { skip }, async () => {
+  const grid = qm.Grid2D.periodic({ n: 64, length: 20 });
+  const V = Float64Array.from({ length: grid.size }, (_, q) => 0.05 * (grid.x[q >> 6] ** 2 + grid.y[q & 63] ** 2));
+  const at = (x0, k0) => qm.packets.freeGaussian({ sigma0: 1.5, x0, k0 });
+  const psi = grid.normalize(grid.product(at(-4, 2).psi(grid.x), at(1, 1).psi(grid.y)));
+  const s = await webgpu.splitStep({ grid, V, dt: 0.01 }, { device });
+  const drift = grid.norm(await s.step(psi, 2000)) ** 2 - 1;
+  assert.ok(Math.abs(drift) < 1e-5, `norm² moved by ${drift}`); // with phases of one float it moves by 3e-4
+  s.destroy();
+});
+
+test("the Aharonov-Bohm demo, start to end", { skip }, async () => {
+  const demo = new DoubleSlit({ flux: 0.5 });
+  const { grid, V, dt, start, stepper } = demo;
+  const steps = 300; // through the slits
+  const mask = stepper._loss.map((v) => Math.sqrt(1 - v));
+  const A = qm.evolve2d.fluxTube({ grid, flux: -0.5, radius: 0.5, center: [-4.6, 0] });
+  const s = await webgpu.splitStep({ grid, V, dt, mask, A }, { device });
+  const want = stepper.step(start, steps);
+  assert.ok(apart(want, await s.step(start, steps)) < 2e-5);
+  s.destroy();
+});
+
+test("run by run, two at once, and from the buffer itself", { skip }, async () => {
+  const { psi, options } = noisy([64, 32], { mask: true });
+  const s = await webgpu.splitStep(options, { device });
+  const [one, two] = await Promise.all([s.step(psi, 3), s.step(psi, 9)]);
+  assert.ok(apart(qm.evolve2d.splitStep(options).step(psi, 3), one) < 1e-5);
+  assert.ok(apart(qm.evolve2d.splitStep(options).step(psi, 9), two) < 1e-5);
+  s.load(psi);
+  for (let i = 0; i < 3; i++) s.run(3);
+  await s.done();
+  const data = await s.interleaved();
+  assert.ok(data.every((v, i) => Math.abs(v - (i % 2 ? two.im : two.re)[i >> 1]) < 1e-5));
+  assert.equal(s.device, device);
+  assert.equal(s.wave.size, 8 * options.grid.size);
+  assert.ok(s.wave.usage & GPUBufferUsage.STORAGE);
+  s.destroy();
+});
+
+test("what the GPU cannot take goes to JavaScript", { skip }, async () => {
+  const small = await webgpu.splitStep(noisy([8, 16]).options, { device });
+  assert.deepEqual([small.on, small.why], ["cpu", "an axis has fewer than 16 points"]);
+  const long = device.limits.maxComputeWorkgroupStorageSize / 4;
+  const s = await webgpu.splitStep(noisy([16, long]).options, { device });
+  assert.equal(s.on, "cpu");
+  assert.match(s.why, /more than/);
+});
+
+// Dawn keeps Node alive for as long as a device is open.
+test.after?.(() => device?.destroy());
+if (skip) console.log(`# the tests on a GPU were left out: ${skip}`);
