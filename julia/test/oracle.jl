@@ -122,7 +122,15 @@ function evaluate(func, p)
         return qm.Hbt.g2(p["distance"], l; pick(p, :statistics, :blur, :axes)...)
     elseif family == "spin"
         name == "rotation" && return qm.Spin.rotation(p["j"], p["angle"])[index(p)]
-        name == "kernel" && return qm.Spin.kernel(p["j"])[p["at"]+1]
+        name == "kernel" && return qm.Spin.kernel(p["j"], get(p, "s", 0))[p["at"]+1]
+        if haskey(p, "field")
+            twist = permutedims(reduce(hcat, Vector{Float64}.(p["twist"])))
+            state = qm.Spin.evolve(qm.Spin.rotation(p["n"] / 2, π / 2)[:, 1], p["t"]; field = Float64.(p["field"]), twist)
+            startswith(name, "evolve") && return part(func, state[p["at"]+1])
+            what = Symbol(split(name, ".")[2])
+            startswith(name, "moments") && return getproperty(qm.Spin.moments(state), what)[(p["at"] .+ 1)...]
+            return getproperty(qm.Spin.squeezing(state), what)
+        end
         return getproperty(qm.Spin.twist(p["n"], p["angle"]), Symbol(split(name, ".")[2]))
     elseif family == "teleport"
         return qm.Teleport.arrows(p["v"], p["quality"])[p["answer"]+1, findfirst(p["axis"], "xyz")][1]

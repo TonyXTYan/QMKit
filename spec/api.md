@@ -19,8 +19,8 @@ JavaScript. So `mean_energy` in Python is `meanEnergy` in JavaScript. Module pat
 options object, `rotate(v, { omega, delta, phase, t })`; the angles of the `bell` functions stay positional,
 and so do `x`, `y`, planes and objects in `eraser` and `ghost`: `slits.joint(x, { theta, phase, coherence })`. In `paths`, `hom` and
 `lattice`, places, delays, overlaps, wavenumbers, bands, forces and states are positional, and the rest is an options object. So are
-distances in `hbt`, temperatures and flights in `condensate`, arrows and answers in `teleport`, and the `j` of `spin.kernel`; `spin`'s other
-functions take an options object, and so does what follows `x, y` in `column`. The methods of a `bragg` pulse take places and times by position.
+distances in `hbt`, temperatures and flights in `condensate`, arrows and answers in `teleport`, the `j` and `s` of `spin.kernel`, and
+states; `spin`'s other functions take an options object, and so does what follows `x, y` in `column`. The methods of a `bragg` pulse take places and times by position.
 
 In Julia the names are Python's, a module has a capital (`qm.Wells`), and a member is a function that takes the object first:
 `well.count` stays a field, and `well.energy(1)` is `qm.energy(well, 1)`. Keyword arguments are what JavaScript puts in its options object.
@@ -547,7 +547,7 @@ A spin `j`, or `n = 2j` spins of one half that act as one. States and matrices r
 | Function | Value |
 |---|---|
 | `rotation(j, angle)` | the real matrix `⟨j m′\|e^{−i·angle·J_y}\|j m⟩`, rows `m′`; row by row in JavaScript. Its squares are the chances to find `m′` along an axis tilted by `angle` |
-| `kernel(j)` | `Δ_m`, for which the Wigner function on the sphere is `W(θ, φ) = Σ_m Δ_m p_m(θ, φ)`, with `p_m` the chance to find `m` along that direction. `W` averages to `1/(2j + 1)` over the sphere, and `Σ Δ_m = 1` |
+| `kernel(j, s=0)` | `Δ_m`, for which the picture on the sphere is `W(θ, φ) = Σ_m Δ_m p_m(θ, φ)`, with `p_m` the chance to find `m` along that direction. `W` averages to `1/(2j + 1)` over the sphere, and `Σ Δ_m = 1`. `s = 0` is the Wigner function, `−1` the Husimi function, for which only `Δ_j = 1` is left, and `1` the P function, for which they are `(−1)^{j−m}·C(2j+1, j−m+1)`. More below |
 | `twisted(n, angle)` | the state after `e^{−i·angle·J_z²}` on `n` spins that all point along x |
 | `twist(n, angle)` | its moments, in closed form (Kitagawa and Ueda, *Physical Review A* 47, 5138 (1993)), below |
 
@@ -558,7 +558,23 @@ A spin `j`, or `n = 2j` spins of one half that act as one. States and matrices r
 | `tilt` | the angle of the noisiest direction from y towards z |
 | `wineland` | `least/mean²`: the squared error of an angle read from these spins, against `1/n` for independent ones. Below 1 it beats the standard quantum limit. Infinite where `mean²` vanishes or is too small for a double; for two spins it is `1/(1+\|sin(angle)\|)` right up to there |
 
-`j` goes up to 200, and `n` from 2 to 1000.
+| Function | Value |
+|---|---|
+| `evolve(state, t, field=(0, 0, 0), twist=0)` | the state after `e^{−iHt}`, `H = Σ field_a J_a + Σ twist_ab J_a J_b` with `a` and `b` over `x, y, z` and `twist` a symmetric matrix of three rows. One-axis twisting has `twist_zz = 1` alone, two-axis twisting `twist_yz = twist_zy = 1`, for which spins along x get quieter along z and louder along y, both by `e^{∓nt}` at first |
+| `moments(state)` | `{arrow, spread}`: `⟨J⟩/j`, and the covariances of `J_x`, `J_y` and `J_z` over `n/4`, as a matrix of three rows |
+| `squeezing(state)` | what `twist` gives, for any state: `mean` is the length of the arrow, `least` and `most` are across it, and `tilt` is the angle from `ẑ × arrow` towards `arrow × (ẑ × arrow)`, which for an arrow along x is from y towards z. Also `fisher`, the largest eigenvalue of `spread`: the quantum Fisher information of a pure state over `n`, so that the best measurement reads an angle with a squared error `1/(n·fisher)`. It is 1 for independent spins and at most `n`. Where `mean` is below 1e-9 the directions are those across x, and `wineland` is infinite |
+
+In JavaScript the state comes first, then one options object: `evolve(state, { t, field, twist })`. States are normalised first in `moments` and
+`squeezing`. A state is a list of 2 to 1001 numbers. `evolve` is a Taylor series in steps of at most 2 radians of the fastest part, good to about
+`1e-16·√steps`, and refuses more than 100000 radians in all.
+
+The pictures on the sphere come from the multipoles of the state, `W_s = Σ_k c_k^{−s} (part of rank k of W_0)`, with
+`c_k = ⟨j j; k 0|j j⟩`, `c_k² = Π_{i=1}^{k} (2j+1−i)/(2j+1+i)`, the share that a sharp arrow has of its `k`-th multipole (Várilly and Gracia-Bondía,
+*Annals of Physics* 190, 107 (1989); Koczor, Zeier and Glaser, *Physical Review A* 101, 022318 (2020)). Ranks above `2j` are no part of the state: a P
+function is only fixed up to them, and here they are zero. The finest rank is weighed by `c_{2j}^{−s} = C(4j+1, 2j)^{s/2}`, about `2^{2js}`, so that for `s > 0` a picture
+of many spins magnifies the last digits of the state by that much.
+
+`j` goes up to 200, `n` from 2 to 1000, and `s` from −1 to 1.
 
 ## `condensate`
 
@@ -645,5 +661,5 @@ of two; a momentum past `πħ/(2dx)` in `wigner`; a negative `kappa`; hydrogen n
 an unknown plane; `classical` pairs with `delta > 2 spread`; an `overlap`, `purity` or `reflectivity` outside its range; unknown
 `statistics`; an opening with `y0 ≥ y1`; a path of fewer than two points; a `psi` that is not square with an even side in `frames`; a negative lattice `depth`, a zero force,
 a band outside 0 to 12 or a grid with a broken period in `lattice`; more marked places than items, negative steps or looks in `grover`; a number outside its range, or a `base`
-that shares a factor with the modulus where an order is asked for, in `shor`; a zero `detuning` or a negative `nbar` or `heating` in `ions`; `n < 1` looks in `zeno`; a negative `blur` in `hbt`; a `j` that is not a whole number of halves, or sizes past their limits in `spin`; a temperature of 0 or a negative flight or `a` in `condensate`; an arrow longer than 1, a `quality` outside `[0, 1]` or an unknown answer in `teleport`; an `order` below 1, a negative `rabi`, an unknown `shape` or times that go back in `bragg`; negative counts; `n < 1` in the square wells or `n < 0` in the oscillator; a transform on a Dirichlet grid; `series_coeff` with
+that shares a factor with the modulus where an order is asked for, in `shor`; a zero `detuning` or a negative `nbar` or `heating` in `ions`; `n < 1` looks in `zeno`; a negative `blur` in `hbt`; a `j` that is not a whole number of halves, sizes past their limits, an `s` outside `[−1, 1]`, a `twist` that is not symmetric, a time that is too long, or the zero state in `spin`; a temperature of 0 or a negative flight or `a` in `condensate`; an arrow longer than 1, a `quality` outside `[0, 1]` or an unknown answer in `teleport`; an `order` below 1, a negative `rabi`, an unknown `shape` or times that go back in `bragg`; negative counts; `n < 1` in the square wells or `n < 0` in the oscillator; a transform on a Dirichlet grid; `series_coeff` with
 `L < 2a`; `superpose` with all-zero coefficients; `T` of the finite well at `E ≤ 0`.

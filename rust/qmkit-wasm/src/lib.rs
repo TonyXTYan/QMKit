@@ -43,7 +43,7 @@ use qmkit_core::{
 };
 
 /// Bumped whenever an op's meaning or layout changes.
-pub const ABI_VERSION: u32 = 8;
+pub const ABI_VERSION: u32 = 9;
 
 thread_local! {
     static IN: RefCell<Vec<f64>> = const { RefCell::new(Vec::new()) };
@@ -1085,16 +1085,44 @@ fn hbt_op(a: &mut Args) -> Result<Vec<f64>> {
     }
 }
 
-/// what, then: 0 rotation(j, angle) → rows; 1 kernel(j); 2 twisted(n, angle) → re, then im; 3 twist(n, angle) → mean, least,
-/// most, tilt, wineland.
+/// What is left of the buffer as one state: its real parts, then its imaginary ones.
+fn whole_state(a: &mut Args) -> Result<Vec<C64>> {
+    let (re, im) = {
+        let v = a.rest();
+        v.split_at(v.len() / 2)
+    };
+    if re.len() != im.len() {
+        return bad("a state needs as many imaginary parts as real ones");
+    }
+    Ok(re.iter().zip(im).map(|(&r, &i)| C64::new(r, i)).collect())
+}
+
+/// what, then: 0 rotation(j, angle) → rows; 1 kernel(j, s); 2 twisted(n, angle) → re, then im; 3 twist(n, angle) → mean, least,
+/// most, tilt, wineland; 4 t, field (3), twist (9), re…, im… → the state evolved, re, then im; 5 re…, im… → arrow (3), spread (9);
+/// 6 re…, im… → mean, least, most, tilt, wineland, fisher.
 fn spin_op(a: &mut Args) -> Result<Vec<f64>> {
     Ok(match a.whole("what")? {
         0 => spin::rotation(a.f()?, a.f()?)?,
-        1 => spin::kernel(a.f()?)?,
+        1 => spin::kernel(a.f()?, a.f()?)?,
         2 => split(&spin::twisted(a.whole("n")?, a.f()?)?),
-        _ => {
+        3 => {
             let t = spin::twist(a.whole("n")?, a.f()?)?;
             vec![t.mean, t.least, t.most, t.tilt, t.wineland]
+        }
+        4 => {
+            let t = a.f()?;
+            let mut three = || Ok([a.f()?, a.f()?, a.f()?]);
+            let field = three()?;
+            let twist = [three()?, three()?, three()?];
+            split(&spin::evolve(&whole_state(a)?, t, field, twist)?)
+        }
+        5 => {
+            let m = spin::moments(&whole_state(a)?)?;
+            m.arrow.into_iter().chain(m.spread.concat()).collect()
+        }
+        _ => {
+            let q = spin::squeezing(&whole_state(a)?)?;
+            vec![q.mean, q.least, q.most, q.tilt, q.wineland, q.fisher]
         }
     })
 }

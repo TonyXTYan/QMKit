@@ -1224,8 +1224,8 @@ class _Spin:
         return v.reshape(math.isqrt(v.size), -1)
 
     @staticmethod
-    def kernel(j):
-        return _call("spin", 1, j)
+    def kernel(j, s=0.0):
+        return _call("spin", 1, j, s)
 
     @staticmethod
     def twisted(n, angle):
@@ -1234,6 +1234,25 @@ class _Spin:
     @staticmethod
     def twist(n, angle):
         return dict(zip(("mean", "least", "most", "tilt", "wineland"), (float(v) for v in _call("spin", 3, n, angle))))
+
+    @staticmethod
+    def evolve(state, t, field=(0, 0, 0), twist=((0, 0, 0), (0, 0, 0), (0, 0, 0))):
+        if np.shape(field) != (3,) or np.shape(twist) != (3, 3) or np.ndim(state) != 1:
+            raise ValueError("state is a list, field three numbers and twist three rows of three")
+        return _halves(_call("spin", 4, t, field, twist, _parts(state)))
+
+    @staticmethod
+    def moments(state):
+        if np.ndim(state) != 1:
+            raise ValueError("a state is a list of numbers")
+        v = _call("spin", 5, _parts(state))
+        return {"arrow": v[:3], "spread": v[3:].reshape(3, 3)}
+
+    @staticmethod
+    def squeezing(state):
+        if np.ndim(state) != 1:
+            raise ValueError("a state is a list of numbers")
+        return dict(zip(("mean", "least", "most", "tilt", "wineland", "fisher"), (float(v) for v in _call("spin", 6, _parts(state)))))
 
 
 spin = _Spin()

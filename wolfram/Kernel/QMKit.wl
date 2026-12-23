@@ -30,7 +30,7 @@ FramesChange; FramesPurity; LatticeOptical; GroverSearch;
 ShorPower; ShorOrder; ShorQubits; ShorConvergents; ShorPeriod; ShorFactors; ShorChance; ShorRegister;
 IonsGate; IonsDesign; ZenoDriven; ZenoPopulation; ZenoDecay;
 HbtLength; HbtG2; HbtFilling;
-SpinRotation; SpinKernel; SpinTwisted; SpinTwist;
+SpinRotation; SpinKernel; SpinTwisted; SpinTwist; SpinEvolve; SpinMoments; SpinSqueezing;
 CondensateTrap; CondensatePolylog;
 TeleportArrows; TeleportFix; TeleportFidelity;
 BraggPulse; BraggEffectiveRabi; BraggTwoLevel;

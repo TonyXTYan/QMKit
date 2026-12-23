@@ -201,6 +201,9 @@ def test_hbt_spin_condensate_and_teleport(pair):
         row = [qm.hbt.length(0.7, 2.0, 1.3, 0.9), qm.hbt.filling(0.3, 0.8, 3)]
         row += [qm.hbt.g2(d, 0.8, kind, 0.2, 2) for kind in ("bosons", "fermions", "coherent")]
         row += [qm.spin.rotation(j, a) for j, a in ((0, 1), (0.5, 0.3), (6.5, -2.2), (30, 1.1))] + [qm.spin.kernel(j) for j in (0, 1, 30)]
+        row += [qm.spin.kernel(j, s) for j, s in ((1, 1), (12.5, 0.6), (30, -0.8))]
+        spun = qm.spin.evolve(qm.spin.twisted(24, 0.1), 0.3, (0.4, -1.0, 0.2), ((0.1, 0.02, 0), (0.02, 0, 0.3), (0, 0.3, 0.2)))
+        row += [spun, *qm.spin.moments(spun).values(), list(qm.spin.squeezing(spun).values())]
         row += [qm.spin.twisted(41, 0.3)] + [list(qm.spin.twist(n, a).values()) for n, a in ((2, 0.0), (41, 0.1), (400, 0.02), (9, -0.4))]
         row += [qm.condensate.polylog(2, z), qm.condensate.polylog(3, z.reshape(-1, 1))]
         for a in (0.0, 0.003):
