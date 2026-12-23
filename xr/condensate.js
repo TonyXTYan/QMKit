@@ -5,7 +5,7 @@ import { HELIUM } from "../demos/condensate.js";
 import { Baker } from "./kit/fog.js";
 import { sign } from "./kit/board.js";
 import { after, back, clamp, cross, ease, fromTo, length, mixed, place, sub, times, turnAbout, turned, unit } from "./kit/math.js";
-import { GAS, Gas, Lookout, BEAM, REST, WALL, stepFor, wall } from "./gas.js";
+import { GAS, Gas, Lookout, BEAM, REST, WALL, stepFor, stiff, wall } from "./gas.js";
 
 const METRES = 0.85 / GAS.reach; // to a unit of the equation
 const SPEED = { held: 1.5, flying: 0.4 }; // units of its time for each second of watching
@@ -17,6 +17,7 @@ const LAMP = unit([-0.6, 0.65, 0.45]);
 export const FAR = 3.6; // as far as the halves can be pulled from the middle
 const FLIGHT = 1.9; // units of time until the picture is taken
 export const PARK = [-5.2, -2.2]; // where the rod waits, clear of the gas and of its halves
+const MOVED = Math.hypot(...PARK); // and it can be drawn no further out than that
 // What "Stir it" does with the rod: [time, x, z], in straight lines between them. Twice through the gas, at two thirds of the speed of sound.
 const ROUND = { radius: 1.8, speed: 1.4, turns: 1.8 };
 // Where the rod goes by itself: in from the side, round once and a bit, and out again. As [when, x, z].
@@ -119,7 +120,8 @@ export class Condensate {
     }
     this.beam = go(this.beam, this.goal, 3.4);
     if (!flying) [this.apart] = go([this.apart], [this.wanted], 1.1); // what is let go stays as far apart as it was
-    if (!flying && Math.hypot(...this.beam) < 3.3) this.stirred = true;
+    // In the gas, or in the nearer half of it, which is as narrow as it is held.
+    if (!flying && Math.hypot((Math.abs(this.beam[0]) - this.apart) * Math.sqrt(stiff(this.apart)), this.beam[1]) < 3.3) this.stirred = true;
     if (flying) this.flight += time;
     this.t += time;
     Object.assign(tools, { apart: this.apart, trap: flying ? 0 : 1, beam: this.beam, push: flying ? 0 : BEAM.push });
@@ -179,7 +181,7 @@ export class Condensate {
         const [x, , z] = this.#into(by);
         const to = [this.goal[0] + x, this.goal[1] + z];
         const far = Math.hypot(...to);
-        this.goal = far > 5 ? to.map((v) => (5 * v) / far) : to;
+        this.goal = far > MOVED ? to.map((v) => (MOVED * v) / far) : to;
       },
     };
     const [x, z] = this.beam;
@@ -252,7 +254,7 @@ export class Condensate {
       { label: "Stir it", act: () => (this.stirring = this.stirring === null ? 0 : null, this.touched = true), on: this.stirring !== null },
       { label: this.wanted > 0.5 ? "Join them" : "Pull it apart", act: () => (this.wanted = this.wanted > 0.5 ? 0 : 3.5, this.touched = true) },
       ...(this.halves ? [{ label: "Turn one half", act: () => (this.gas?.phase(Math.PI / 2), this.quarters++) }] : []),
-      { label: "Let it fly", act: () => (this.flight = 0, this.stirring = null, this.touched = true) },
+      { label: "Let it fly", act: () => Object.assign(this, { flight: 0, owed: 0, stirring: null, touched: true }) },
       { label: "Start again", act: () => this.reset() },
     ];
   }

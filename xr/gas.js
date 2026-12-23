@@ -180,7 +180,7 @@ export class Gas {
     gl.bindVertexArray(null);
     this.rooms = [0, 1].map(() => this.#room(gas.n));
     this.saved = this.#room(gas.n);
-    this.start();
+    this.moment = 0; // goes up whenever ψ changes
   }
   #room(n) {
     const { gl } = this;
@@ -228,7 +228,9 @@ export class Gas {
     });
     gl.bindVertexArray(null);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    if (into === rooms[1]) rooms.reverse();
+    if (into !== rooms[1]) return;
+    rooms.reverse();
+    this.moment++;
   }
   /** The gas at rest in the trap as it is now. */
   start(settle = 280) {
@@ -263,12 +265,13 @@ export class Lookout {
     this.gas = gas;
     this.spare = Array.from({ length: 2 * SLABS }, () => gas.gl.createBuffer());
     this.asked = []; // on their way, the oldest first
-    this.threads = new Threads(gas.gas.n);
     this.reset();
   }
   reset() {
     this.rounds = 0; // how often the whole block has come
     this.next = 0;
+    this.moment = null; // the one that is being read, or was last
+    this.threads = new Threads(this.gas.gas.n);
     for (const { sync, buffer } of this.asked.splice(0)) {
       this.gas.gl.deleteSync(sync);
       this.spare.push(buffer);
@@ -311,6 +314,8 @@ export class Lookout {
     const { gl, gas: { n } } = gas;
     if (this.next >= n || !spare.length) return; // everything of this moment is on its way
     if (!this.next) {
+      if (this.moment === gas.moment) return; // nothing has moved since
+      this.moment = gas.moment;
       gas.save();
       this.dense = dense;
     }
