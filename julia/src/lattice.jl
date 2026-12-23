@@ -25,7 +25,7 @@ function optical(; depth, d = 1, m = 1, hbar = 1)
     recoil = (oftype(d, π) * hbar / d)^2 / (2 * m)
     bare = Optical(depth, d, m, hbar, recoil, zero(d), zero(d))
     middle, edge = energy(bare, 0), energy(bare, π / d)
-    return Optical(depth, d, m, hbar, recoil, edge - middle, energy(bare, π / d, 1) - edge)
+    return Optical(promote(depth, d, m, hbar, recoil, edge - middle, energy(bare, π / d, 1) - edge)...)
 end
 
 potential(l::Optical, x::Real) = l.depth * sin(oftype(l.d, π) * x / l.d)^2

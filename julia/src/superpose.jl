@@ -16,9 +16,10 @@ end
 function superpose(basis, coeffs; normalize = true)
     size = sum(abs2, coeffs; init = 0)
     size > 0 || invalid("need at least one non-zero coefficient")
-    c = complex.(float.(vec(collect(coeffs)))) ./ (normalize ? sqrt(size) : 1)
-    E = [energy(basis, n) for n in n_min(basis) .+ (0:length(c)-1)]
-    p = abs2.(c)
+    E = [float(energy(basis, n)) for n in n_min(basis) .+ (0:length(coeffs)-1)]
+    F = promote_type(eltype(E), float(real(eltype(coeffs))))       # one type for all, the wider of the basis's and the coefficients'
+    c = Complex{F}.(vec(collect(coeffs))) ./ (normalize ? sqrt(F(size)) : 1)
+    p, E = abs2.(c), F.(E)
     mean = sum(p .* E)
     return Superposition(basis, c, p, E, mean, sqrt(sum(p .* (E .- mean) .^ 2)))
 end

@@ -449,4 +449,9 @@ end
     @test big_ isa BigFloat && big_ ≈ qm.T(qm.Scatter.barrier(V0 = 6, a = 0.5), 4.5)
     @test qm.energy(qm.Wells.infinite(L = big(1)), 1) ≈ big(π)^2 / 2 rtol = 1e-70
     @test qm.psi(qm.Wells.harmonic(omega = 1.0f0), 2, 0.5f0) isa Float32
+    @test qm.Lattice.optical(depth = 1.0f0).gap ≈ qm.Lattice.optical(depth = 1).gap rtol = 1e-5
+    for (basis, coeffs, kind) in ((big(1), [1, 1], BigFloat), (1, big.([1, 1]), BigFloat), (1.0f0, [1, 1im], Float64), (1.0f0, Float32[1, 1], Float32))
+        s = qm.superpose(qm.Wells.infinite(L = basis), coeffs)          # the wider of the two
+        @test s.mean_energy isa kind && isapprox(s.mean_energy, 5π^2 / 4; rtol = 1e-5) && qm.psi(s, 0.3f0, 0.1f0) isa Complex
+    end
 end
