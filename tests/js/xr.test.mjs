@@ -175,7 +175,7 @@ for (const scene of scenes) {
 
 // --- a visit ----------------------------------------------------------------------------------------------------------------------------------
 /** WebGL that agrees to everything and draws nothing. */
-const glass = (canvas) => new Proxy({ canvas }, {
+const glass = (canvas, seen = []) => new Proxy({ canvas, enable: (what) => seen.push(["enable", what]), disable: (what) => seen.push(["disable", what]), drawArrays: () => seen.push(["draw"]) }, {
   get: (it, name) => {
     if (name in it) return it[name];
     if (/^[A-Z_0-9]+$/.test(name)) return name;
@@ -184,6 +184,18 @@ const glass = (canvas) => new Proxy({ canvas }, {
     if (name === "isContextLost") return () => false;
     return () => ({});
   },
+});
+test("a ball inside a cloud is drawn without regard to the depth of the cloud's middle, and any other ball with it", async () => {
+  const { Things } = await import("../../xr/kit/things.js");
+  const seen = [];
+  const things = new Things(glass({}, seen));
+  const tests = (ball) => {
+    seen.length = 0;
+    things.ball({ matrix: [], eye: [0, 0, 1] }, { at: [0, 0, -1], radius: 0.01, tint: [1, 1, 1, 1], ...ball });
+    return seen.filter(([what, it]) => what === "draw" || it === "DEPTH_TEST").at(-2)[0];
+  };
+  assert.equal(tests({ inside: true }), "disable");
+  assert.equal(tests({}), "enable");
 });
 async function visit(scene, options) {
   const words = new Proxy({ canvas: {}, measureText: (t) => ({ width: 500 * t.length }) }, { get: (it, name) => it[name] ?? (() => {}), set: () => true });

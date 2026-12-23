@@ -208,9 +208,11 @@ export class Things {
     gl.drawArrays(gl.TRIANGLES, 6 * from, 6 * (to - from));
     gl.depthMask(true);
   }
-  ball(eye, { at: middle, radius, tint, glow = 0 }) {
+  /** One that is `inside` a cloud shows through it: the depth that a cloud leaves behind is only that of its middle. */
+  ball(eye, { at: middle, radius, tint, glow = 0, inside = false }) {
     const { gl } = this;
     const at = this.#start("ball", eye);
+    if (inside) gl.disable(gl.DEPTH_TEST);
     gl.uniform3fv(at("eye"), eye.eye);
     gl.uniform3fv(at("middle"), middle);
     gl.uniform1f(at("radius"), radius);

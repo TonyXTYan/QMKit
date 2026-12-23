@@ -169,7 +169,7 @@ export class Sculptor {
     if (!nothing) fogs.push({ room: this.block, model: place([0, 0, 0], q, mix.bound * metre), gain: (GAIN * mix.bound) / mix.natural, cut: thin, steps: 64 });
     const top = turned(q, [0, 1.02 * mix.bound * metre, 0]);
     // The atom's z axis, and the way in for each state.
-    const lines = [{ a: times(top, -1), b: top, width: 0.0015, tint: [0.7, 0.69, 0.76, 0.35] }];
+    const lines = [1, -1].map((side) => ({ a: [0, 0, 0], b: times(top, side), width: 0.0015, tint: [0.7, 0.69, 0.76, 0.35] }));
     KEYS.forEach((_, i) => {
       const [out, into] = [RING.out, RING.in - 0.04].map((r) => [...times(SPOTS[i], r).slice(0, 2), RING.front]);
       const bright = hot.has(`state ${i}`) ? 0.9 : 0.3;
