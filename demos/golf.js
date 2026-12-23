@@ -300,6 +300,7 @@ export default define({
   title: "Quantum mini golf",
   tab: "Mini golf",
   shape: "full",
+  kind: "games",
   line: "Putt a wave over hills and through thin walls, then see whether it is in the cup.",
   thumb: { from: 0, to: 6.4, seconds: 6, width: 520, params: { hole: 5 } },
   params: {

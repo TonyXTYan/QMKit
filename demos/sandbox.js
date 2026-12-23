@@ -273,6 +273,7 @@ export default define({
   title: "Wavefunction sandbox",
   tab: "Sandbox",
   shape: "full",
+  kind: "games",
   line: "Paint hills and hollows, throw waves at them, and look for the particle.",
   thumb: { from: 0, to: 14, seconds: 6, width: 520 },
   modes: "tool",
