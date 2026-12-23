@@ -20,7 +20,7 @@
   "hanbury-brown-twiss": { "four": ["thermal","condensate"], "rate": [1,10], "size": "number", "fall": "number", "crowd": "number", "blur": "number" },
   "condensate": { "mode": ["cool","fly"], "push": ["yes","no"], "temperature": "number", "flight": "number", "shape": "number", "atoms": "number", "across": "number", "scattering": "number" },
   "stern-gerlach": { "atoms": ["half","one","classical"], "chain": [1,2,3], "first": "number", "second": "number", "middle": ["keep","rejoin","look"], "third": "number", "rate": [4,100,4000], "spot": "number" },
-  "squeezing": { "reach": ["squeeze","cat"], "atoms": "number", "show": ["wigner","husimi"], "along": ["quiet","loud"] },
+  "squeezing": { "reach": ["squeeze","cat"], "atoms": "number", "show": ["wigner","husimi","order"], "along": ["quiet","loud"], "way": ["twist","twoaxis","turn","measure"], "s": "number" },
   "teleportation": { "tilt": "number", "turn": "number", "quality": "number", "bits": ["use","ignore"], "rate": [0.16666666666666666,50,2000] },
   "sandbox": { "tool": ["throw","wall","well","erase","look"], "scene": ["pinball","empty","slits","wall","ring","stadium","bowl"], "strength": "number", "brush": "number", "width": "number", "join": ["add","replace"], "edge": "number" },
   "eigenstates": { "tool": ["draw","add","cut","hill","dip","pluck"], "start": ["pebble","square","circle","triangle","stadium","rooms","ring","twinA","twinB"], "mix": ["one","many"], "view": ["wave","finds"], "strength": "number", "size": "number", "note": ["energy","drum","light"], "sound": ["off","on"] },
