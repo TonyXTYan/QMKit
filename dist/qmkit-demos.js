@@ -14698,7 +14698,7 @@ const lone = (energy) => (0.94 * log10(max(-energy, 0.45) / 0.45)) / log10(14 / 
 /** Everything's place in the picture. The long table has all 32 columns side by side. On a narrow screen the f block goes below the others. */
 function lay({ w, h, room = 0, head = 0, params }) {
   const edge = clamp(w / 900) * 16 + 8;
-  const top = head + (head ? 10 : edge);
+  const top = head + (head ? 16 : edge); // under the buttons comes the line that shows the time
   const tall = h - room - top - (room ? 10 : edge);
   const long = w > 1.15 * tall;
   const font = min(max(min(w / 62, tall / 34), 11), 22);
@@ -15033,6 +15033,8 @@ function card(c, L, { frame: { z, config }, params: { rule }, theme }) {
   c.fillStyle = theme.ink;
   c.fillText(rule === "shared" ? `1s, ${z} times` : written(rule, z, config), left, y + 2.35 * line);
 }
+/** Where the line that shows the time is: over the table, and clear of the buttons over that. */
+const lineAt = ({ top }) => top - 7;
 /** The seconds that are left, in figures and as a line along the top. */
 function clock(c, L, { frame: { left, show, over, started, best }, params, theme, w }) {
   if (show || params.clock !== "race") return;
@@ -15054,7 +15056,7 @@ function clock(c, L, { frame: { left, show, over, started, best }, params, theme
   }
   if (!started || over) return;
   c.fillStyle = theme.strong;
-  c.fillRect(0, L.top - (L.long ? 8 : 7), w * (left / TIME.race), 3);
+  c.fillRect(0, lineAt(L), w * (left / TIME.race), 3);
 }
 
 /** Faint lines that say how high the levels are. */
@@ -15317,7 +15319,7 @@ const it_ = define({
     ["Where things go in the table", "This is the long form, which has the f block in its place. Lutetium stands under yttrium, as some tables have it, because it is the 1st of its row's d block by count. By the same count helium would stand over beryllium. It is put at the other end, with the elements whose row is full."],
   ],
 });
-return { default: it_, TIME, BLOCKS, place, closes, Periodic, depth, lay, shelves, under, written, message };
+return { default: it_, TIME, BLOCKS, place, closes, Periodic, depth, lay, shelves, under, written, lineAt, message };
 })();
 
 // demos/reference-frames.js

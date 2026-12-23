@@ -184,7 +184,7 @@ const lone = (energy) => (0.94 * log10(max(-energy, 0.45) / 0.45)) / log10(14 / 
 /** Everything's place in the picture. The long table has all 32 columns side by side. On a narrow screen the f block goes below the others. */
 export function lay({ w, h, room = 0, head = 0, params }) {
   const edge = clamp(w / 900) * 16 + 8;
-  const top = head + (head ? 10 : edge);
+  const top = head + (head ? 16 : edge); // under the buttons comes the line that shows the time
   const tall = h - room - top - (room ? 10 : edge);
   const long = w > 1.15 * tall;
   const font = min(max(min(w / 62, tall / 34), 11), 22);
@@ -519,6 +519,8 @@ function card(c, L, { frame: { z, config }, params: { rule }, theme }) {
   c.fillStyle = theme.ink;
   c.fillText(rule === "shared" ? `1s, ${z} times` : written(rule, z, config), left, y + 2.35 * line);
 }
+/** Where the line that shows the time is: over the table, and clear of the buttons over that. */
+export const lineAt = ({ top }) => top - 7;
 /** The seconds that are left, in figures and as a line along the top. */
 function clock(c, L, { frame: { left, show, over, started, best }, params, theme, w }) {
   if (show || params.clock !== "race") return;
@@ -540,7 +542,7 @@ function clock(c, L, { frame: { left, show, over, started, best }, params, theme
   }
   if (!started || over) return;
   c.fillStyle = theme.strong;
-  c.fillRect(0, L.top - (L.long ? 8 : 7), w * (left / TIME.race), 3);
+  c.fillRect(0, lineAt(L), w * (left / TIME.race), 3);
 }
 
 /** Faint lines that say how high the levels are. */
