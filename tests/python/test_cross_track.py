@@ -4,6 +4,7 @@ Needs both `qmkit` and `qmkit_rs`; skipped when either is missing, unless QMKIT_
 """
 
 import importlib
+import math
 import os
 
 import numpy as np
@@ -254,6 +255,33 @@ def test_small_systems(pair):
         row += [*qm.fock.beam_splitter(psi, [6, 8], 0.7, 1.9).values(), *qm.fock.coherent(2 - 1.5j, 9).values(), qm.fock.poisson(30.0, np.arange(80)), qm.fock.poisson(2.0, 3)]
         atom = qm.cavity.jaynes_cummings(0.7, -0.4, 1.3)
         row += [atom.levels(5), atom.rabi(2), atom.excited(psi, np.linspace(0, 9, 12)), atom.excited(psi, 2.0)]
+        out.append(row)
+    for a, b in zip(*out):
+        assert np.shape(a) == np.shape(b)
+        close(a, b, rtol=1e-11, atol=1e-11)
+
+
+def test_condensates_levels_and_sites(pair):
+    out = []
+    for qm in pair:
+        r = np.random.default_rng(9)
+        row = []
+        for n, g in ((90, 30.0), (128, -3.0), (101, 0.0)):
+            grid = qm.Grid.periodic(n, 14.0, 0.3)
+            V, psi = (grid.x**2 - 6) ** 2 / 20 + 0.1 * grid.x, (r.normal(size=n) + 1j * r.normal(size=n)) / 5   # denser noise pushes itself about so hard that round-off grows
+            c, mask = qm.solve1d.condensate(V, grid, g, 0.8, 1.2), qm.evolve1d.absorbing_mask(grid, 2.0)
+            row += [[c[k] for k in ("mu", "energy", "kinetic", "potential", "interaction")], c["psi"] / 1000, qm.evolve1d.split_step(grid, V, 0.01, 0.8, 1.2, mask, g).step(psi, 30),
+                    qm.evolve1d.coupled(grid, [[V, 0.4 + 0.3j], [0.4 - 0.3j, grid.x]], 0.01, g, 0.8, 1.2, mask).step([psi, psi[::-1]], 30)]
+        a, b, c = (m + m.conj().T for m in r.normal(size=(3, 4, 4)) + 1j * r.normal(size=(3, 4, 4)))
+        H = lambda t: a + math.sin(t) * b + t / 3 * c
+        row += [*qm.levels.follow(H, [-3.0, -1.0, 0.5, 4.0]).values(), qm.levels.evolve(H, [1, 1j, 0.5, 0], [-0.5, 0.2, 4.0], 1.4, -1.0) / 100, qm.levels.evolve(H, [1, 0, 0, 0], [0.3], step=0.05)]
+        row += [m for j in (0, 0.5, 3) for m in qm.spin.matrices(j).values()]
+        for chain in (qm.hubbard.chain(3, 4, 0.6, -1.1, True, 1.3), qm.hubbard.chain(6, 3, U=2.2), qm.hubbard.chain(2, 1), qm.hubbard.chain(4, 2, 0.0, 1.5)):
+            low, size = chain.ground(), len(chain.states)
+            late = chain.evolve(r.normal(size=size) + 1j * r.normal(size=size), np.array([[2.0, -0.7]]))
+            row += [low["energy"], low["psi"] / 100, late, np.array(chain.states), chain.evolve(low["psi"], 0.3)]
+            row += [f(late[0, 0]) for f in (chain.numbers, chain.variance, chain.coherence)] + [chain.momentum(late[0, 1], np.array([[0, 0.4, 3]])), chain.momentum(late[0, 1], 0.4)]
+        row += [qm.hubbard.lobe(np.linspace(-1, 4, 21).reshape(3, 7), 2), qm.hubbard.lobe(0.3)]
         out.append(row)
     for a, b in zip(*out):
         assert np.shape(a) == np.shape(b)

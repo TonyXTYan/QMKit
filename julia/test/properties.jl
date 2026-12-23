@@ -678,3 +678,75 @@ end
         @test_throws ArgumentError bad()
     end
 end
+
+@testset "condensates on a line" begin
+    g = qm.PeriodicGrid(n = 256, length = 24)
+    V = g.x .^ 2 / 2
+    for (strength, mu, energy, top) in ((0, 0.5, 0.5, 1 / sqrt(π)), (1, 0.86994381, 0.68948703, 0.50274868), (10, 3.10724309, 1.94712722, 0.30176567), (100, 14.13428709, 8.50852676, 0.14116532))
+        c = qm.Solve1D.condensate(V, g, strength)
+        @test abs(c.mu - mu) < 1e-8 && abs(c.energy - energy) < 1e-8 && abs(c.psi[129]^2 - top) < 1e-8 && qm.norm(g, c.psi) ≈ 1
+        @test abs(2c.kinetic - 2c.potential + c.interaction) < 1e-9 * c.energy
+        @test near(abs.(qm.step(qm.Evolve1D.split_step(g, V, 0.002; g = strength), c.psi, 500)), abs.(c.psi), 2e-6)
+    end
+    @test abs(qm.Solve1D.condensate(zero(V), g, -4; m = 0.7, hbar = 1.3).mu + 0.7 * 16 / 8 / 1.3^2) < 1e-6 && qm.Solve1D.condensate(zero(V), g, 3).mu ≈ 1 / 8
+    line = qm.PeriodicGrid(n = 512, length = 60)
+    kept = qm.step(qm.Evolve1D.split_step(line, zeros(512), 0.002; g = -2), cis.(line.x) ./ cosh.(line.x .+ 5) / sqrt(2), 2000)
+    @test near(abs.(kept), 1 ./ cosh.(line.x .+ 1) / sqrt(2), 1e-4)
+    for bad in (() -> qm.Solve1D.condensate(V[2:end], g, 1), () -> qm.Solve1D.condensate(V, g, NaN), () -> qm.Solve1D.condensate(V, g, 1; m = 0), () -> qm.Evolve1D.split_step(g, V, 1; g = Inf))
+        @test_throws ArgumentError bad()
+    end
+end
+
+@testset "coupled levels" begin
+    g = qm.PeriodicGrid(n = 64, length = 16)
+    wave = qm.psi.(qm.Packets.free_gaussian(sigma0 = 1, x0 = -1, k0 = 1.2), g.x)
+    V, E = g.x .^ 2 / 2, qm.Evolve1D
+    @test near(only(qm.step(E.coupled(g, [[V]], 0.01; g = 2, m = 0.7, hbar = 1.3), [wave], 50)), qm.step(E.split_step(g, V, 0.01; g = 2, m = 0.7, hbar = 1.3), wave, 50), 1e-12)
+    H = [0.4 0.3-0.2im; 0.3+0.2im -0.1]
+    free, turned = qm.step(E.split_step(g, zeros(64), 0.02), wave, 40), qm.Matrix.evolve(H, [1, 0], 0.8)
+    two = qm.step(E.coupled(g, [[0.4, 0.3 - 0.2im], [0.3 + 0.2im, fill(-0.1, 64)]], 0.02), [wave, zero(wave)], 40)
+    @test all(near(two[i], turned[i] * free, 1e-12) for i in 1:2)
+
+    J, w, field = qm.Spin.matrices(3 / 2), 1.7, 0.9
+    @test near(J.x * J.y - J.y * J.x, im * J.z, 1e-14) && near(J.x^2 + J.y^2 + J.z^2, 15 / 4 * one(J.x), 1e-14)
+    round(t) = field * (cos(w * t) * J.x + sin(w * t) * J.y) + 0.4 * J.z
+    first, late = qm.Levels.evolve(round, [1, 0, 0, 0], [0, 6])
+    @test first ≈ [1, 0, 0, 0] && near(late, cis.(-6w * [1.5, 0.5, -0.5, -1.5]) .* qm.Matrix.evolve(field * J.x + (0.4 - w) * J.z, [1, 0, 0, 0], 6), 1e-8)
+    sweep = only(qm.Levels.evolve(t -> [t 0.5; 0.5 -t], [1, 0], [20]; start = -20))
+    @test abs(abs2(sweep[1]) - 0.4785264192) < 1e-8 && sum(abs2, sweep) ≈ 1
+
+    for (off, now) in ((0, [1, -1]), (1e-6, [-1, 1]))
+        @test near(qm.Levels.follow(x -> [x off; off -x], [-1, -0.3, 0.4, 1]).values[4], now, 1e-9)
+    end
+    turn = qm.Levels.follow(a -> [cos(a) sin(a); sin(a) -cos(a)], range(0, 2π, length = 9)).vectors
+    @test near(turn[9], -turn[1], 1e-12)
+    S = qm.Spin.matrices(2)
+    x = -4:0.1:4
+    kept = qm.Levels.follow(x -> (x^2 / 2 - 2) * S.z + S.x / 2, x).values
+    @test all(near(kept[i], (-2:2) * hypot(x[i]^2 / 2 - 2, 0.5), 1e-12) for i in eachindex(x))
+    for bad in (() -> E.coupled(g, [[0, 1], [2, 0]], 1), () -> E.coupled(g, [[0, 1]], 1), () -> E.coupled(g, [[[1, 2]]], 1), () -> qm.step(E.coupled(g, [[0]], 1), [wave, wave], 1),
+                () -> qm.Spin.matrices(0.3), () -> qm.Levels.evolve(round, [1, 0], [1]), () -> qm.Levels.evolve(round, [1, 0, 0, 0], [1, 0]), () -> qm.Levels.evolve(round, [1, 0, 0, 0], [1]; step = 0),
+                () -> qm.Levels.evolve(t -> [0 1; 0 0], [1, 0], [1]), () -> qm.Levels.follow(round, Float64[]), () -> qm.Levels.follow(round, [NaN]))
+        @test_throws ArgumentError bad()
+    end
+end
+
+@testset "bosons on a few sites" begin
+    row = qm.Hubbard.chain(atoms = 2, sites = 2, U = 4)
+    @test [collect(s) for s in row.states] == [[2, 0], [1, 1], [0, 2]] && qm.ground(row).energy ≈ 2 - sqrt(8)
+    late, early = qm.evolve(row, [1, 0, 0], [1, 0.5])
+    @test near(abs2.(early), [0.7140334, 0.2439204, 0.0420462], 1e-7) && near(abs2.(late), [0.7851304, 0.0237271, 0.1911426], 1e-7)
+    @test near(qm.evolve(row, late, -1), [1, 0, 0], 1e-13)
+    for (size, U, energy, spread, beside) in ((4, 0, -8, 0.75, 1), (4, 4, -3.97651301, 0.3381432, 0.83520732), (4, 20, -0.81831833, 0.02128913, 0.20873545), (5, 4, -4.82215149, 0.3437735, 0.82598865))
+        chain = qm.Hubbard.chain(atoms = size, sites = size, U = U, ring = true)
+        low, psi = qm.ground(chain)
+        @test abs(low - energy) < 1e-8 && near(qm.variance(chain, psi), fill(spread, size), 1e-8) && abs(qm.coherence(chain, psi)[1, 2] - beside) < 1e-8
+        @test qm.numbers(chain, psi) ≈ ones(size) && sum(qm.momentum(chain, psi, 2π * q / size) for q in 1:size) ≈ size
+    end
+    @test qm.Hubbard.lobe(sqrt(2) - 1) ≈ 3 - 2sqrt(2) && qm.Hubbard.lobe(1.5; filling = 2) ≈ 0.1 && qm.Hubbard.lobe(0.5; filling = 2) == 0
+    @test qm.Hubbard.lobe(sqrt(big(2)) - 1) ≈ 3 - 2sqrt(big(2))
+    for bad in (() -> qm.Hubbard.chain(atoms = 0, sites = 1), () -> qm.Hubbard.chain(atoms = 1, sites = 2, J = -1), () -> qm.Hubbard.chain(atoms = 1, sites = 2, U = NaN), () -> qm.Hubbard.chain(atoms = 9, sites = 9), () -> qm.Hubbard.chain(atoms = 1, sites = 201),
+                () -> qm.numbers(row, [1, 0]), () -> qm.evolve(row, [0, 0, 0], 1), () -> qm.Hubbard.lobe(0.5; filling = 0))
+        @test_throws ArgumentError bad()
+    end
+end

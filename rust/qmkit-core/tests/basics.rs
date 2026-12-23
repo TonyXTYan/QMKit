@@ -2,9 +2,9 @@
 //! wasm build (tests/python, tests/js).
 
 use qmkit_core::{
-    bell, cavity, density, evolve1d, evolve2d, fock, hydrogen, lindblad, matrix,
-    packets::FreeGaussian, phase_space, qubit, scatter, solve1d, superpose::Superposition, wells,
-    zeno, Grid, Grid2D, C64,
+    bell, cavity, density, evolve1d, evolve2d, fock, hubbard, hydrogen, levels, lindblad, matrix,
+    packets::FreeGaussian, phase_space, qubit, scatter, solve1d, spin, superpose::Superposition,
+    wells, zeno, Grid, Grid2D, C64,
 };
 use std::f64::consts::PI;
 
@@ -69,7 +69,7 @@ fn split_step_is_exact_for_a_free_packet() {
     let g = Grid::periodic(512, 60.0, 0.0).unwrap();
     let pk = FreeGaussian::new(1.0, -5.0, 2.0, 1.0, 1.0).unwrap();
     let psi0: Vec<C64> = g.x.iter().map(|&x| pk.psi(x, 0.0)).collect();
-    let s = evolve1d::SplitStep::new(&g, &vec![0.0; 512], 0.01, 1.0, 1.0, None).unwrap();
+    let s = evolve1d::SplitStep::new(&g, &vec![0.0; 512], 0.01, 1.0, 1.0, None, 0.0).unwrap();
     let out = s.step(&psi0, 300).unwrap();
     assert!(g
         .x
@@ -229,4 +229,28 @@ fn small_systems_landmarks() {
     let atom = cavity::JaynesCummings::new(1.0, 0.0, 1.0).unwrap();
     let light = fock::coherent(C64::new(4.0, 0.0), 80).unwrap().psi;
     assert!((atom.excited(&light, &[8.0]).unwrap()[0] - 0.5000004704416).abs() < 1e-12);
+}
+
+#[test]
+fn condensates_levels_and_sites_landmarks() {
+    let grid = Grid::periodic(256, 24.0, 0.0).unwrap();
+    let v: Vec<f64> = grid.x.iter().map(|x| x * x / 2.0).collect();
+    let c = solve1d::condensate(&v, &grid, 10.0, 1.0, 1.0).unwrap();
+    assert!((c.mu - 3.10724309).abs() < 1e-8 && (c.energy - 1.94712722).abs() < 1e-8);
+    let spin = spin::matrices(1.0).unwrap();
+    assert!((spin[0][1].re - 0.5f64.sqrt()).abs() < 1e-15 && spin[1][1].im < 0.0);
+    let mut sweep = |t: f64| [t, 0.5, 0.5, -t].map(|v| C64::new(v, 0.0)).to_vec();
+    let start = [C64::new(1.0, 0.0), C64::new(0.0, 0.0)];
+    let end = levels::evolve(&mut sweep, &start, &[20.0], 1.0, -20.0, None).unwrap();
+    assert!((end[0][0].norm_sqr() - 0.4785264192).abs() < 1e-8);
+    let mut cross = |x: f64| [x, 0.0, 0.0, -x].map(|v| C64::new(v, 0.0)).to_vec();
+    let lines = levels::follow(&mut cross, &[-1.0, -0.3, 0.4, 1.0]).unwrap();
+    assert!(lines[3].values == [1.0, -1.0]);
+    let row = hubbard::Chain::new(2, 2, 1.0, 4.0, false, 1.0).unwrap();
+    let low = row.ground();
+    assert!((low.energy - (2.0 - 8f64.sqrt())).abs() < 1e-14);
+    assert!(hubbard::Chain::new(9, 9, 1.0, 0.0, false, 1.0).is_err());
+    assert!(
+        (hubbard::lobe(&[2f64.sqrt() - 1.0], 1).unwrap()[0] - (3.0 - 8f64.sqrt())).abs() < 1e-15
+    );
 }

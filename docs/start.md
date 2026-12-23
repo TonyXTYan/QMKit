@@ -14,7 +14,7 @@ pip install "qmkit @ git+https://github.com/TonyXTYan/QMKit#subdirectory=python"
 
 ### JavaScript
 
-There is nothing to install. [`js/qmkit.js`](../js/qmkit.js) is one ES module without dependencies, 160 kB or 46 kB compressed. Copy it beside your page and import it:
+There is nothing to install. [`js/qmkit.js`](../js/qmkit.js) is one ES module without dependencies, 200 kB or 56 kB compressed. Copy it beside your page and import it:
 
 ```js
 import * as qm from "./qmkit.js";

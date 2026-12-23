@@ -214,7 +214,7 @@ VerificationTest[{refused[WellsInfinite[-1]], refused[WellsInfinite[]], refused[
     refused[BellChsh[{1, 2}]], refused[EraserSlits[1, 1.5]], refused[GhostClassical[2.1, 1]], refused[HomProbabilities[1, "statistics" -> "anyons"]], refused[FramesPurity[ConstantArray[1, {3, 3}]]],
     refused[LatticeOptical[1.]["energy", 0, 13]], refused[GroverSearch[3, 4]], refused[ShorOrder[3, 15]], refused[IonsGate[1, 0]], refused[ZenoDriven[0]], refused[SpinRotation[0.3, 1]], refused[SpinKernel[1, 2]], refused[SpinMoments[{0, 0}]], refused[SpinEvolve[{1, 0}, 1, {0, 0, 1}, {{0, 1, 0}, {0, 0, 0}, {0, 0, 0}}]],
     refused[CondensateTrap[1, 1, 1, -1]], refused[TeleportFix[{0, 0, 1}, 4]], refused[BraggPulse[1, 1, 1, "round"]], refused[BraggPulse[1, 1, 1, "tones" -> {}]], refused[BraggPulse[1, 1, 1, "tones" -> {{1, 0}}]], refused[BraggPulse[1, 1, 1, "tones" -> {{1, Infinity, 0}}]], refused[BraggPulse[1, 1, 1, "zeros" -> 0]], refused[Superpose[WellsInfinite[1], {0, 0}]]},
-  ConstantArray[True, 41], TestID -> "wrong input is refused"]
+  ConstantArray[True, 44], TestID -> "wrong input is refused"]
 
 VerificationTest[Module[{h = {{1, I, 0}, {-I, 2, 1}, {0, 1, 0}}, out, exact},
     out = MatrixEigh[N[h]]; exact = MatrixEigh[{{0, -I}, {I, 0}}];
@@ -246,3 +246,35 @@ VerificationTest[{refused[MatrixEigh[{{0, 1}, {0, 0}}]], refused[MatrixEvolve[Id
     refused[DensityPurity[{{0, 0}, {0, 0}}]], refused[LindbladSteady[{{0, 0}, {0, 0}}, {{{1, 0}, {0, -1}}}]], refused[LindbladSteady[{{0., 1.}, {1., 0.}}, {}]], refused[LindbladEvolve[{{0, 0}, {0, 0}}, {}, {1, 0}, {2, 1}]],
     refused[LindbladTrajectory[{{0, 0}, {0, 0}}, {}, {1, 0}, {1}, 1 &]], refused[FockLower[0]], refused[FockModes[{}]], refused[FockBeamSplitter[{1, 0}, {2}, 1]], refused[FockFermions[9]],
     refused[CavityJaynesCummings[0]], refused[CavityJaynesCummings[1]["levels", -1]]}, ConstantArray[True, 15], TestID -> "small systems refuse wrong input"]
+
+VerificationTest[Module[{g = GridPeriodic[128, 20], v, c, still},
+    v = g["x"]^2/2; c = Solve1DCondensate[v, g, 10];
+    still = Evolve1DSplitStep[g, v, 0.002, "g" -> 10]["step", c["psi"], 200];
+    {near[{c["mu"], c["energy"]}, {3.10724309, 1.94712722}, 2 10^-8], near[2 c["kinetic"] - 2 c["potential"] + c["interaction"], 0, 10^-9], near[Abs[still], c["psi"], 10^-6],
+     near[Solve1DCondensate[0 v, g, -4]["mu"], -2, 10^-6]}], {True, True, True, True}, TestID -> "a condensate in a trap, and one that holds itself together"]
+VerificationTest[Module[{g = GridPeriodic[64, 16], wave, free, turned, two, h = {{2/5, 3/10 - I/5}, {3/10 + I/5, -1/10}}},
+    wave = PacketsFreeGaussian[1., -1., 1.2]["psi", g["x"]];
+    free = Evolve1DSplitStep[g, ConstantArray[0, 64], 0.02]["step", wave, 40]; turned = MatrixEvolve[N[h], {1, 0}, 0.8];
+    two = Evolve1DCoupled[g, h, 0.02]["step", {wave, 0 wave}, 40];
+    near[two, {turned[[1]] free, turned[[2]] free}, 10^-12]], True, TestID -> "levels that turn as the wave spreads"]
+VerificationTest[Module[{s = SpinMatrices[3/2], h, late, w = 1.7, field = 0.9},
+    h[t_] := field (Cos[w t] s["x"] + Sin[w t] s["y"]) + 0.4 s["z"];
+    late = LevelsEvolve[h, {1, 0, 0, 0}, {2}][[1]];
+    {s["x"] . s["y"] - s["y"] . s["x"] === I s["z"], s["x"] . s["x"] + s["y"] . s["y"] + s["z"] . s["z"] === 15/4 IdentityMatrix[4],
+     near[late, Exp[-2. I w Range[3/2, -3/2, -1]] MatrixEvolve[field s["x"] + (0.4 - w) s["z"], {1, 0, 0, 0}, 2], 10^-8]}],
+  {True, True, True}, TestID -> "a spin in a field that goes round"]
+VerificationTest[Module[{places = {-1, -0.3, 0.4, 1}, turn},
+    turn = LevelsFollow[{{Cos[#], Sin[#]}, {Sin[#], -Cos[#]}} &, Range[0, 8] Pi/4]["vectors"];
+    {near[Last[LevelsFollow[{{#, 0}, {0, -#}} &, places]["values"]], {1, -1}, 10^-9], near[Last[LevelsFollow[{{#, 10^-6}, {10^-6, -#}} &, places]["values"]], {-1, 1}, 10^-9],
+     near[Last[turn], -First[turn], 10^-12]}], {True, True, True}, TestID -> "lines that cross, lines that turn away, and a half that turns round once"]
+VerificationTest[Module[{row = HubbardChain[2, 2, 1, 4], ring = HubbardChain[4, 4, 1, 4, True], low},
+    low = ring["ground"];
+    {row["states"], near[row["ground"]["energy"], 2 - Sqrt[8], 10^-13], near[Abs[row["evolve", {1, 0, 0}, 0.5]]^2, {0.7140334, 0.2439204, 0.0420462}, 10^-7], near[low["energy"], -3.97651301, 10^-8],
+     near[ring["variance", low["psi"]], 0.3381432, 10^-8], near[ring["coherence", low["psi"]][[1, 2]], 0.83520732, 10^-8], near[Total[ring["momentum", low["psi"], Range[4] Pi/2]], 4, 10^-12],
+     Simplify[row["numbers", {a, b, 0}] - {2 a^2 + b^2, b^2}/(a^2 + b^2), Element[a | b, Reals]], HubbardLobe[Sqrt[2] - 1] // Simplify}],
+  {{{2, 0}, {1, 1}, {0, 2}}, True, True, True, True, True, True, {0, 0}, 3 - 2 Sqrt[2]}, TestID -> "bosons on a few sites"]
+VerificationTest[With[{g = GridPeriodic[8, 1], v = ConstantArray[0, 8]}, {refused[Solve1DCondensate[v, g, x]], refused[Solve1DCondensate[{1, 2}, g, 1]], refused[Solve1DCondensate[v, GridDirichlet[8, 0, 1], 1]],
+    refused[Solve1DCondensate[{0, 0, 0}, GridPeriodic[3, 1], 1]], refused[Evolve1DCoupled[g, {{0, 1}, {2, 0}}, 1]], refused[Evolve1DCoupled[g, {{0, 1}}, 1]], refused[Evolve1DCoupled[g, {{0}}, 1]["step", {v, v}]],
+    refused[SpinMatrices[0.3]], refused[LevelsEvolve[{{0, 1}, {0, 0}} &, {1, 0}, {1}]], refused[LevelsEvolve[IdentityMatrix[2] &, {1, 0}, {1, 0}]], refused[LevelsEvolve[IdentityMatrix[3] &, {1, 0}, {1}]],
+    refused[LevelsFollow[IdentityMatrix[2] &, {}]], refused[HubbardChain[0, 2]], refused[HubbardChain[2, 2, -1]], refused[HubbardChain[9, 9]], refused[HubbardChain[1, 201]], refused[HubbardChain[2, 2]["numbers", {1, 0}]], refused[HubbardLobe[1/2, 0]]}],
+  ConstantArray[True, 18], TestID -> "condensates, levels and sites refuse wrong input"]

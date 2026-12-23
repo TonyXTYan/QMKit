@@ -42,6 +42,7 @@ struct SplitStep{G,A,K,M,T} <: Model
     dt::T
     m::T
     hbar::T
+    g::T
 end
 
 Base.show(io::IO, s::SplitStep) = print(io, "split_step on ", s.grid, " with dt = ", s.dt, isnothing(s.mask) ? "" : ", absorbing")
@@ -70,8 +71,9 @@ function along(half, g::PeriodicGrid, A, axis, dt, m, hbar)
     return Along(back(gauge), back(turn), plans(half, axis)...)
 end
 
-function split_step(grid, V, dt; m, hbar, mask, A = nothing)
+function split_step(grid, V, dt; m, hbar, mask, A = nothing, g = 0)
     @positive m hbar
+    isfinite(g) || invalid("g must be finite, got $g")
     T = float(real(eltype(V)))
     dt, m, hbar = T(dt), T(m), T(hbar)
     half = cis.(-dt / (2 * hbar) .* T.(fits(grid, V)))
@@ -84,7 +86,14 @@ function split_step(grid, V, dt; m, hbar, mask, A = nothing)
         kinetic = (x, y, x)
     end
     isnothing(mask) || (mask = place(real.(half), Array(fits(grid, mask))))
-    return SplitStep(grid, half, kinetic, mask, dt, m, hbar)
+    return SplitStep(grid, half, kinetic, mask, dt, m, hbar, T(g))
+end
+
+"Half a step of `V + g|ψ|²`. It turns phases only, so `|ψ|²` is the same all along it."
+function half!(psi, s::SplitStep)
+    psi .*= s.half
+    iszero(s.g) || (psi .*= cis.(-s.g * s.dt / (2 * s.hbar) .* abs2.(psi)))
+    return psi
 end
 
 """
@@ -97,9 +106,9 @@ function step!(psi, s::SplitStep, steps::Integer = 1; absorbed = nothing)
     fits(s.grid, psi)
     isnothing(absorbed) || fits(s.grid, absorbed)
     for _ in 1:steps
-        psi .*= s.half
+        half!(psi, s)
         kinetic!(psi, s.kinetic)
-        psi .*= s.half
+        half!(psi, s)
         isnothing(s.mask) && continue
         isnothing(absorbed) || (absorbed .+= abs2.(psi) .* (1 .- s.mask .^ 2))
         psi .*= s.mask
@@ -118,17 +127,70 @@ step(s::SplitStep, psi, steps::Integer = 1; absorbed = nothing) = step!(bring(s.
 "Split-step evolution on a [`PeriodicGrid`](@ref)."
 module Evolve1D
 
-import ..QMKit: PeriodicGrid, QMKit, @positive
+import LinearAlgebra: Diagonal, eigen
+import ..QMKit: Model, PeriodicGrid, QMKit, invalid, kinetic!, step, @positive
+import ..QMKit.Matrix: hermitian
 
 """
-    split_step(grid, V, dt; m = 1, hbar = 1, mask = nothing)
+    split_step(grid, V, dt; m = 1, hbar = 1, mask = nothing, g = 0)
 
 Strang splitting: half the potential, all of the kinetic energy, half the potential. `mask`, if given, is multiplied in after every step.
+With `g` the potential is `V + g|ψ|²`, as in a condensate.
 Evolve with [`step`](@ref QMKit.step) or [`step!`](@ref QMKit.step!).
 
 The type of `V` decides where and how it runs: a `CuArray` runs on that card, and `Float32` values make the states `ComplexF32`.
 """
-split_step(grid::PeriodicGrid, V, dt; m = 1, hbar = 1, mask = nothing) = QMKit.split_step(grid, V, dt; m, hbar, mask)
+split_step(grid::PeriodicGrid, V, dt; m = 1, hbar = 1, mask = nothing, g = 0) = QMKit.split_step(grid, V, dt; m, hbar, mask, g)
+
+struct Coupled{S,A} <: Model
+    free::S
+    half::A          # e^{−iV dt/2ħ}: level, level, place
+end
+
+Base.show(io::IO, c::Coupled) = print(io, "coupled(", size(c.half, 1), " levels) on ", c.free.grid)
+
+"""
+    coupled(grid, V, dt; g = 0, m = 1, hbar = 1, mask = nothing)
+
+One wave for each of a few levels, which `V` mixes at every place. `V` is a vector of rows, and each entry a number or a vector with one
+value per grid point: `[[x ./ 2, 1], [1, -x ./ 2]]`. `g` weighs the density of all the levels together.
+`step(stepper, waves, steps)` takes and gives a vector of waves.
+"""
+function coupled(grid::PeriodicGrid, V, dt; g = 0, m = 1, hbar = 1, mask = nothing)
+    free = split_step(grid, zeros(grid.n), dt; m, hbar, mask, g)
+    levels = length(V)
+    levels > 0 && all(row -> length(row) == levels, V) || invalid("V must have as many entries in each row as it has rows")
+    all(v -> v isa Number || length(v) == grid.n, Iterators.flatten(V)) || invalid("each entry of V must be a number or one value per grid point ($(grid.n))")
+    half = zeros(ComplexF64, levels, levels, grid.n)
+    for j in 1:grid.n
+        w, u = eigen(hermitian([complex(v isa Number ? v : v[j]) for v in (V[a][b] for a in 1:levels, b in 1:levels)], "V"))
+        half[:, :, j] = u * Diagonal(cis.(-dt / (2hbar) .* w)) * u'
+    end
+    return Coupled(free, half)
+end
+
+function half!(psi, c::Coupled)
+    s = c.free
+    for j in axes(psi, 1)
+        all = sum(abs2, view(psi, j, :))
+        psi[j, :] = c.half[:, :, j] * psi[j, :] .* cis(-s.g * s.dt / (2 * s.hbar) * all)
+    end
+    return psi
+end
+
+function step(c::Coupled, waves, steps::Integer = 1)
+    @positive steps
+    n, levels = c.free.grid.n, size(c.half, 1)
+    length(waves) == levels && all(w -> length(w) == n, waves) || invalid("psi must hold $levels waves of $n values")
+    psi = reduce(hcat, [ComplexF64.(w) for w in waves])
+    for _ in 1:steps
+        half!(psi, c)
+        foreach(a -> (psi[:, a] = kinetic!(psi[:, a], c.free.kinetic)), 1:levels)
+        half!(psi, c)
+        isnothing(c.free.mask) || (psi .*= c.free.mask)
+    end
+    return [psi[:, a] for a in 1:levels]
+end
 
 "1 inside, and `cos(πs/2)^{1/8}` across a layer of this `width` at each end, with `s` from 0 at its inner edge to 1 at the end."
 function absorbing_mask(grid::PeriodicGrid, width::Real)

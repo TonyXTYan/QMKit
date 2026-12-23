@@ -31,8 +31,8 @@ const m_js_qmkit_js = (() => {
 // QMKit, Python track's browser half: the 1D teaching toolkit, 2D evolution and the demo gallery's
 // physics (phase space, hydrogen, a driven qubit, a Bell test, a quantum eraser, ghost imaging, paths, two-photon interference,
 // quantum reference frames, a tilted lattice, Grover's search, Shor's algorithm, a trapped-ion gate, the quantum Zeno effect, bunched atoms,
-// large spins, a condensate, teleportation, Bragg pulses) and small systems of any kind (Hermitian matrices, density matrices with loss,
-// number states) as one zero-dependency ES module.
+// large spins, a condensate, teleportation, Bragg pulses) and small systems of any kind (Hermitian matrices, levels that change in time,
+// density matrices with loss, number states, bosons on a few sites) as one zero-dependency ES module.
 //
 // The API is specified in spec/api.md and the conventions in spec/conventions.md. Names are the Python names in
 // camelCase; module functions and constructors take one options object, methods take positional arguments.
@@ -1109,13 +1109,167 @@ function shoot({ V, grid, E, m = 1, hbar = 1 }) {
   return { psi: psi.slice(1, n + 1), mismatch: psi[n + 1] };
 }
 
-const solve1d = Object.freeze({ eigen, shoot });
+/** Solves with the matrix that has `d` on its diagonal and −t beside it and in the two corners. `ok` says whether it is positive. */
+class Ring {
+  constructor(d, t) {
+    const n = d.length;
+    const [pivot, side, end] = [new Float64Array(n), new Float64Array(n), new Float64Array(n)];
+    let [now, corner, last] = [d[0], -t, d[n - 1]];
+    for (let i = 0; i < n - 1; i++) {
+      if (i === n - 2) corner -= t;
+      if (!(now > 0)) break;
+      pivot[i] = now;
+      side[i] = i < n - 2 ? -t / now : 0;
+      end[i] = corner / now;
+      last -= (corner * corner) / now;
+      now = d[i + 1] + t * side[i];
+      corner = t * end[i];
+    }
+    pivot[n - 1] = last;
+    this.ok = pivot.every((v) => v > 0);
+    Object.assign(this, { n, pivot, side, end });
+  }
+  solve(b) {
+    const { n, pivot, side, end } = this;
+    const x = Float64Array.from(b);
+    for (let i = 0; i < n - 1; i++) {
+      x[i + 1] -= side[i] * x[i];
+      x[n - 1] -= end[i] * x[i];
+    }
+    for (let i = 0; i < n; i++) x[i] /= pivot[i];
+    for (let i = n - 2; i >= 0; i--) x[i] -= side[i] * x[i + 1] + end[i] * x[n - 1];
+    return x;
+  }
+}
+
+const FLOOR = 1e-26; // the energy still to be gained, as a share of all there is, at which the search ends
+/** The state of least energy with g|ψ|² added to V: conjugate gradients on the unit sphere, each step led by the energy's own curvature. */
+function groundOfMany({ V, grid, g, m = 1, hbar = 1 }) {
+  if (grid.kind !== "periodic") throw new RangeError("condensate needs a periodic grid");
+  const { n, dx, length } = grid;
+  if (n < 4) throw new RangeError("condensate needs at least 4 points");
+  if (V.length !== n || !Array.from(V).every(Number.isFinite)) throw new RangeError(`V must have one finite value per grid point (${n})`);
+  positive({ m, hbar });
+  if (!Number.isFinite(g)) throw new RangeError(`g must be finite, got ${g}`);
+  const dot = (a, b) => {
+    let s = 0;
+    for (let i = 0; i < n; i++) s += a[i] * b[i];
+    return s * dx;
+  };
+  const plus = (a, by, b) => a.map((v, i) => v + by * b[i]);
+  const unit = (f) => {
+    const by = 1 / Math.sqrt(dot(f, f));
+    return f.map((v) => v * by);
+  };
+  const low = V.reduce((a, b) => Math.min(a, b), Infinity);
+  const W = Float64Array.from(V, (v) => v - low);
+  const unitCost = (hbar * hbar) / (2 * m);
+  const cost = Float64Array.from({ length: n }, (_, j) => (unitCost * ((j < n - Math.floor(n / 2) ? j : j - n) * grid.dk) ** 2) / n);
+  /** The energy without g of two real functions at once, as the two halves of a complex one. */
+  const H = (a, b) => {
+    const [re, im] = [Float64Array.from(a), Float64Array.from(b)];
+    fft(re, im);
+    for (let j = 0; j < n; j++) {
+      re[j] *= cost[j];
+      im[j] *= -cost[j];
+    }
+    fft(re, im);
+    return [re.map((v, i) => v + W[i] * a[i]), im.map((v, i) => W[i] * b[i] - v)];
+  };
+  // The three-point stencil stands in for the kinetic energy where an equation has to be solved: that is quick, and it need not be exact.
+  const t = unitCost / (dx * dx);
+  const smallest = unitCost / (length * length);
+  // The start is what an even push everywhere makes of the empty system: it is large where a particle likes to be.
+  let psi = new Ring(W.map((v) => v + 2 * t + smallest), t).solve(new Float64Array(n).fill(1));
+  if (g < 0) { // drawn together at one place, or an even spread would never break up
+    let lowest = 0;
+    for (let i = 0; i < n; i++) if (W[i] === 0 && (W[lowest] !== 0 || Math.abs(i - Math.floor(n / 2)) < Math.abs(lowest - Math.floor(n / 2)))) lowest = i;
+    psi = psi.map((v, i) => {
+      const far = Math.abs(grid.x[i] - grid.x[lowest]);
+      return v / Math.cosh(Math.min((-g / (4 * unitCost)) * Math.min(far, length - far), 300));
+    });
+  }
+  psi = unit(psi.map(Math.abs));
+  let [h] = H(psi, psi);
+  let before = null;
+  let [least, waited] = [Infinity, 0];
+  for (;;) {
+    const rho = psi.map((v) => v * v);
+    const [a, q0] = [dot(psi, h), dot(rho, rho)];
+    const mu = a + g * q0;
+    let r = h.map((v, i) => v + (g * rho[i] - mu) * psi[i]);
+    r = plus(r, -dot(psi, r), psi);
+    const scale = smallest + a + Math.abs(g) * q0;
+    let shift = Math.max(Math.sqrt(dot(r, r)), 1e-12 * scale);
+    let M;
+    for (;;) {
+      M = new Ring(rho.map((v, i) => W[i] + 2 * t + (g > 0 ? 3 * g : g) * v - mu + shift), t);
+      if (M.ok) break;
+      shift *= 4;
+    }
+    const y = M.solve(psi);
+    let z = M.solve(r);
+    z = plus(z, -dot(psi, z) / dot(psi, y), y);
+    z = plus(z, -dot(psi, z), psi);
+    const gain = dot(r, z);
+    waited = gain < least / 2 ? 0 : waited + 1;
+    least = Math.min(least, gain);
+    if (gain <= FLOOR * scale || (waited >= 20 && gain <= 1e-16 * scale)) break;
+    if (!(waited < 500)) throw new RangeError("no state of least energy was found");
+    const down = z.map((v) => -v);
+    let d = down;
+    if (before) {
+      const more = Math.max(0, (gain - dot(before.r, z)) / before.gain);
+      d = d.map((v, i) => v + more * before.d[i]);
+      d = plus(d, -dot(psi, d), psi);
+      if (dot(d, r) >= 0) d = down;
+    }
+    before = { r, gain, d };
+    const u = unit(d);
+    // The energy along the great circle ψ cos θ + u sin θ, and the lowest place on it.
+    const [Hu, Hpsi] = H(u, psi);
+    const [e, slope0] = [dot(u, Hu), dot(u, r)];
+    let [q1, q2, q3, q4] = [0, 0, 0, 0];
+    for (let i = 0; i < n; i++) {
+      const [p, q] = [psi[i], u[i]];
+      q1 += p * p * p * q;
+      q2 += p * p * q * q;
+      q3 += p * q * q * q;
+      q4 += q * q * q * q;
+    }
+    [q1, q2, q3, q4] = [q1 * dx, q2 * dx, q3 * dx, q4 * dx];
+    const slope = (angle) => {
+      const [c, s] = [Math.cos(angle), Math.sin(angle)];
+      return (e - a) * c * s + slope0 * (c * c - s * s) +
+        g * (q1 * s * s * (1 - 4 * c * c) + c * s * (3 * q2 * (c * c - s * s) - q0 * c * c + q4 * s * s) + q3 * s * s * (3 * c * c - s * s));
+    };
+    const bend = e - a + g * (3 * q2 - q0);
+    let [lo, hi] = [0, bend > 0 ? Math.min((-2 * slope0) / bend, 1) : 0.1];
+    while (slope(hi) < 0 && hi < PI) [lo, hi] = [hi, 2 * hi];
+    for (let mid = (lo + hi) / 2; lo < mid && mid < hi; mid = (lo + hi) / 2) {
+      if (slope(mid) < 0) lo = mid;
+      else hi = mid;
+    }
+    const [c, s] = [Math.cos(hi), Math.sin(hi)];
+    psi = psi.map((v, i) => c * v + s * u[i]);
+    const by = 1 / Math.sqrt(dot(psi, psi));
+    psi = psi.map((v) => v * by);
+    h = Hpsi.map((v, i) => (c * v + s * Hu[i]) * by);
+  }
+  if (psi.reduce((sum, v) => sum + v, 0) < 0) psi = psi.map((v) => -v);
+  const rho = psi.map((v) => v * v);
+  const [kinetic, potential, interaction] = [dot(psi, H(psi, psi)[0].map((v, i) => v - W[i] * psi[i])), dot(V, rho), (g / 2) * dot(rho, rho)];
+  return { psi, mu: kinetic + potential + 2 * interaction, energy: kinetic + potential + interaction, kinetic, potential, interaction };
+}
+
+const solve1d = Object.freeze({ eigen, shoot, condensate: groundOfMany });
 
 // --- evolve1d ---------------------------------------------------------------------------------------------------------------
 class SplitStep {
-  constructor({ grid, V, dt, m = 1, hbar = 1, mask = null }) {
+  constructor({ grid, V, dt, m = 1, hbar = 1, mask = null, g = 0 }) {
     if (grid.kind !== "periodic") throw new RangeError("splitStep needs a periodic grid");
     positive({ m, hbar });
+    if (!Number.isFinite(g)) throw new RangeError(`g must be finite, got ${g}`);
     const n = grid.n;
     if (V.length !== n) throw new RangeError(`V must have one value per grid point (${n})`);
     this.grid = grid;
@@ -1136,11 +1290,45 @@ class SplitStep {
       this._kIm[j] = Math.sin(pk) / n;
     }
     this._mask = mask ? Float64Array.from(mask) : null;
+    this.g = g;
+    this._turn = g ? Float64Array.from(V, (v) => (-v * dt) / hbar) : null; // what a whole step of V turns the phase by
+    this._push = (-g * dt) / hbar; // and one of g|ψ|², for each unit of |ψ|²
+  }
+  /** A step of the kinetic energy, in place. */
+  _kinetic(re, im) {
+    const { _kRe: kr, _kIm: ki } = this;
+    fft(re, im);
+    for (let j = 0; j < re.length; j++) {
+      const r = re[j] * kr[j] - im[j] * ki[j];
+      im[j] = -(re[j] * ki[j] + im[j] * kr[j]); // conjugate for the inverse transform
+      re[j] = r;
+    }
+    fft(re, im);
+    for (let j = 0; j < re.length; j++) im[j] = -im[j];
+  }
+  /** With g: V + g|ψ|² only turns phases, so |ψ|² stays the same through it, and the half steps at the end of one step and the start of the next are one. */
+  _meanField(re, im, steps) {
+    const { _turn: turn, _push: push, _mask: mask } = this;
+    for (let s = 0; s <= steps; s++) {
+      if (s) this._kinetic(re, im);
+      const w = s && s < steps ? 1 : 0.5;
+      for (let j = 0; j < re.length; j++) {
+        const keep = s && mask ? mask[j] : 1; // the mask comes between the two halves
+        const share = w === 1 ? (1 + keep * keep) / 2 : 0.5;
+        const ph = w * turn[j] + push * share * (re[j] * re[j] + im[j] * im[j]);
+        const [c, d] = [keep * Math.cos(ph), keep * Math.sin(ph)];
+        const r = re[j] * c - im[j] * d;
+        im[j] = re[j] * d + im[j] * c;
+        re[j] = r;
+      }
+    }
+    return { re, im };
   }
   step(psi, steps = 1) {
     positiveInt({ steps });
     const { re, im } = asComplex(psi);
     const n = re.length;
+    if (this.g) return this._meanField(re, im, steps);
     const { _vRe: vr, _vIm: vi, _kRe: kr, _kIm: ki, _mask: mask } = this;
     for (let s = 0; s < steps; s++) {
       for (let j = 0; j < n; j++) {
@@ -1182,7 +1370,85 @@ function absorbingMask({ grid, width }) {
   });
 }
 
-const evolve1d = Object.freeze({ splitStep: (opts) => new SplitStep(opts), absorbingMask });
+/** One wave for each of a few levels, which V mixes at every place. */
+class Coupled {
+  constructor({ grid, V, dt, g = 0, m = 1, hbar = 1, mask = null }) {
+    this._free = new SplitStep({ grid, V: new Float64Array(grid.n), dt, m, hbar, mask, g });
+    const [n, levels] = [grid.n, V.length];
+    if (levels === 0 || V.some((row) => row.length !== levels)) throw new RangeError("V must have as many entries in each row as it has rows");
+    const entry = (v) => {
+      if (typeof v === "number" || typeof v.re === "number") {
+        const [x, y] = cplx(v);
+        return { re: new Float64Array(n).fill(x), im: new Float64Array(n).fill(y) };
+      }
+      const all = finite(v, "V");
+      if (all.re.length !== n) throw new RangeError(`each entry of V must be a number or one value per grid point (${n})`);
+      return all;
+    };
+    const at = V.flatMap((row) => Array.from(row, entry));
+    // e^{−iV dt/ħ} at every place, for half a step and for a whole one, entry by entry.
+    const [half, whole] = [0, 1].map(() => at.map(() => zeros(n)));
+    for (let j = 0; j < n; j++) {
+      const { values, vectors: v } = hermitianEigen(hermitian({ re: at.map((e) => e.re[j]), im: at.map((e) => e.im[j]) }, "V"));
+      [half, whole].forEach((out, s) => {
+        for (let k = 0; k < levels; k++) {
+          const [c, d] = C.expi((-values[k] * dt * (s ? 1 : 0.5)) / hbar);
+          for (let a = 0; a < levels; a++) {
+            const [x, y] = [v.re[a * levels + k] * c - v.im[a * levels + k] * d, v.re[a * levels + k] * d + v.im[a * levels + k] * c];
+            for (let b = 0; b < levels; b++) {
+              const [p, q] = [v.re[b * levels + k], v.im[b * levels + k]];
+              out[a * levels + b].re[j] += x * p + y * q;
+              out[a * levels + b].im[j] += y * p - x * q;
+            }
+          }
+        }
+      });
+    }
+    Object.assign(this, { grid, dt, g, m, hbar, levels, _half: half, _whole: whole });
+  }
+  step(psi, steps = 1) {
+    positiveInt({ steps });
+    const { levels, _free: free } = this;
+    const { n } = this.grid;
+    if (psi.length !== levels) throw new RangeError(`psi must be a list of ${levels} waves`);
+    const waves = Array.from(psi, asComplex);
+    for (const { re } of waves) if (re.length !== n) throw new RangeError(`expected ${n} values, got ${re.length}`);
+    const [x, y] = [new Float64Array(levels), new Float64Array(levels)];
+    for (let s = 0; s <= steps; s++) {
+      if (s) for (const { re, im } of waves) free._kinetic(re, im);
+      const between = s && s < steps;
+      const by = between ? this._whole : this._half;
+      for (let j = 0; j < n; j++) {
+        const keep = s && free._mask ? free._mask[j] : 1;
+        let [c, d] = [keep, 0];
+        if (this.g) {
+          let all = 0;
+          for (const { re, im } of waves) all += re[j] * re[j] + im[j] * im[j];
+          const ph = free._push * all * (between ? (1 + keep * keep) / 2 : 0.5);
+          [c, d] = [keep * Math.cos(ph), keep * Math.sin(ph)];
+        }
+        for (let a = 0; a < levels; a++) {
+          let [u, v] = [0, 0];
+          for (let b = 0; b < levels; b++) {
+            const e = by[a * levels + b];
+            const { re, im } = waves[b];
+            u += e.re[j] * re[j] - e.im[j] * im[j];
+            v += e.re[j] * im[j] + e.im[j] * re[j];
+          }
+          x[a] = u * c - v * d;
+          y[a] = u * d + v * c;
+        }
+        for (let a = 0; a < levels; a++) {
+          waves[a].re[j] = x[a];
+          waves[a].im[j] = y[a];
+        }
+      }
+    }
+    return waves;
+  }
+}
+
+const evolve1d = Object.freeze({ splitStep: (opts) => new SplitStep(opts), coupled: (opts) => new Coupled(opts), absorbingMask });
 
 // --- evolve2d ---------------------------------------------------------------------------------------------------------------
 // Transforms along the first axis of an n × b array with contiguous rows, for n a power of two. The forward transform is
@@ -2875,6 +3141,18 @@ function growSpin(d, k, c, s) {
   return next;
 }
 const spin = Object.freeze({
+  matrices(j) {
+    const n = twiceSpin(j);
+    const [x, y, z] = [0, 1, 2].map(() => zeros((n + 1) ** 2));
+    for (let i = 0; i <= n; i++) {
+      z.re[i * (n + 2)] = n / 2 - i;
+      if (i === n) break;
+      const [above, below] = [i * (n + 2) + 1, i * (n + 2) + n + 1];
+      x.re[above] = x.re[below] = y.im[below] = Math.sqrt((i + 1) * (n - i)) / 2; // half of √(j(j+1) − m(m+1))
+      y.im[above] = -y.im[below];
+    }
+    return { x, y, z };
+  },
   rotation({ j, angle }) {
     const n = twiceSpin(j);
     const [c, s] = [Math.cos(angle / 2), Math.sin(angle / 2)];
@@ -4222,8 +4500,372 @@ class JaynesCummings {
 }
 const cavity = Object.freeze({ jaynesCummings: (opts) => new JaynesCummings(opts) });
 
+// --- a few levels whose matrix changes -----------------------------------------------------------------------------------------------
+const STEP_ERROR = 1e-10; // how far a step may be off
+const CLOSE = 1e-9; // levels closer than this share of the largest one count as equal
+const CLEAR = 0.75; // a state goes on in the one that holds at least this share of it
+const NODE = Math.sqrt(0.15); // the outer two of Gauss's three places, from the middle of a step
+
+/** Σ factor·A, with real factors. */
+function blend(...terms) {
+  const { n } = terms[0][1];
+  const out = { n, ...zeros(n * n) };
+  for (const [by, a] of terms) {
+    for (let q = 0; q < n * n; q++) {
+      out.re[q] += by * a.re[q];
+      out.im[q] += by * a.im[q];
+    }
+  }
+  return out;
+}
+/** −i[a, b], Hermitian if both are. */
+function swap(a, b) {
+  const { n } = a;
+  const c = multiply(a, b);
+  const out = { n, ...zeros(n * n) };
+  for (let i = 0; i < n; i++) {
+    for (let j = 0; j < n; j++) {
+      const [p, q] = [i * n + j, j * n + i];
+      out.re[p] = c.im[p] + c.im[q];
+      out.im[p] = c.re[q] - c.re[p];
+    }
+  }
+  return out;
+}
+/** The Hermitian O for which e^{−iO} is the step, to sixth order in d and to fourth (Magnus; Blanes, Casas, Oteo and Ros 2009). */
+function magnus([first, middle, last], d) {
+  const a = blend([d, middle]);
+  const b = blend([(Math.sqrt(15) * d) / 3, last], [(-Math.sqrt(15) * d) / 3, first]);
+  const c = blend([(10 * d) / 3, last], [(-20 * d) / 3, middle], [(10 * d) / 3, first]);
+  const ab = swap(a, b);
+  const mean = blend([1, a], [1 / 12, c]);
+  const more = swap(blend([-20, a], [-1, c], [1, ab]), blend([1, b], [-1 / 60, swap(a, blend([2, c], [1, ab]))]));
+  return [blend([1, mean], [1 / 240, more]), blend([1, mean], [-1 / 12, ab])];
+}
+/** O·v for a state v. */
+function times({ n, re, im }, v) {
+  const out = zeros(n);
+  for (let i = 0; i < n; i++) {
+    for (let j = 0, q = i * n; j < n; j++, q++) {
+      out.re[i] += re[q] * v.re[j] - im[q] * v.im[j];
+      out.im[i] += re[q] * v.im[j] + im[q] * v.re[j];
+    }
+  }
+  return out;
+}
+/** e^{−iO}ψ as a power series, summed until its terms no longer count. */
+function turned(O, psi) {
+  const { n, re, im } = O;
+  let [low, high, most] = [Infinity, -Infinity, 0];
+  for (let i = 0; i < n; i++) {
+    low = Math.min(low, re[i * n + i]);
+    high = Math.max(high, re[i * n + i]);
+  }
+  const middle = (low + high) / 2;
+  for (let i = 0; i < n; i++) {
+    re[i * n + i] -= middle;
+    let sum = 0;
+    for (let q = i * n; q < (i + 1) * n; q++) sum += Math.hypot(re[q], im[q]);
+    most = Math.max(most, sum);
+  }
+  const act = (v) => {
+    const { re: x, im: y } = times(O, v);
+    return { re: y, im: x.map((u) => -u) };
+  };
+  const parts = Math.max(1, Math.ceil(most / REACH));
+  for (let k = 0; k < parts; k++) psi = series(act, psi, 1 / parts).total;
+  const [c, s] = C.expi(-middle);
+  return { re: psi.re.map((v, i) => v * c - psi.im[i] * s), im: psi.im.map((v, i) => v * c + psi.re[i] * s) };
+}
+
+/** The levels at a new place, each put where the state goes on that it holds most of. Equal ones are mixed until they fit. */
+function lineUp(old, { values, vectors }, close) {
+  const n = values.length;
+  const groups = [];
+  for (let k = 0; k < n; k++) {
+    if (k && values[k] - values[k - 1] <= close) groups[groups.length - 1].push(k);
+    else groups.push([k]);
+  }
+  /** ⟨a's column i|b's column j⟩ */
+  const overlap = (a, i, b, j) => {
+    let [x, y] = [0, 0];
+    for (let q = 0; q < n * n; q += n) {
+      x += a.re[q + i] * b.re[q + j] + a.im[q + i] * b.im[q + j];
+      y += a.re[q + i] * b.im[q + j] - a.im[q + i] * b.re[q + j];
+    }
+    return [x, y];
+  };
+  const shares = groups.map((group) => Array.from({ length: n }, (_, line) => group.reduce((s, k) => s + C.abs2(overlap(vectors, k, old, line)), 0)));
+  const takes = groups.map(() => []);
+  const taken = new Array(n).fill(false);
+  let clear = 1;
+  for (let k = 0; k < n; k++) {
+    let [best, g, line] = [-1, 0, 0];
+    shares.forEach((row, i) => {
+      if (takes[i].length === groups[i].length) return;
+      row.forEach((share, j) => { if (!taken[j] && share > best) [best, g, line] = [share, i, j]; });
+    });
+    clear = Math.min(clear, best);
+    takes[g].push(line);
+    taken[line] = true;
+  }
+  const out = { values: new Float64Array(n), vectors: zeros(n * n) };
+  const u = out.vectors;
+  const add = (line, [x, y], from, k) => {
+    for (let q = 0; q < n * n; q += n) {
+      u.re[q + line] += x * from.re[q + k] - y * from.im[q + k];
+      u.im[q + line] += x * from.im[q + k] + y * from.re[q + k];
+    }
+  };
+  groups.forEach((group, g) => {
+    takes[g].sort((a, b) => a - b).forEach((line, i) => {
+      out.values[line] = values[group[i]];
+      for (const k of group) add(line, overlap(vectors, k, old, line), vectors, k);
+      for (const other of takes[g].slice(0, i)) add(line, C.scale(overlap(u, other, u, line), -1), u, other);
+      const by = 1 / Math.sqrt(overlap(u, line, u, line)[0]);
+      for (let q = line; q < n * n; q += n) {
+        u.re[q] *= by;
+        u.im[q] *= by;
+      }
+    });
+  });
+  return { ...out, clear };
+}
+const widestLevel = (...lists) => Math.max(...lists.map((list) => Math.max(...Array.from(list, Math.abs))));
+/** Whether no two levels have changed places. */
+function keepsOrder(a, b, close) {
+  for (let i = 0; i < a.length; i++) {
+    for (let j = 0; j < i; j++) {
+      const [x, y] = [a[i] - a[j], b[i] - b[j]];
+      if (x * y < 0 && Math.abs(x) > close && Math.abs(y) > close) return false;
+    }
+  }
+  return true;
+}
+
+const levels = Object.freeze({
+  evolve({ H, psi, times: at, hbar = 1, start = 0, step = null }) {
+    let now = start;
+    let state = stateOf(psi, "psi");
+    const n = state.re.length;
+    positive({ hbar });
+    if (step !== null) positive({ step });
+    const all = Float64Array.from(at);
+    if (!Number.isFinite(start) || !all.every((v, i) => Number.isFinite(v) && v >= (i ? all[i - 1] : start))) {
+      throw new RangeError("times must be a list of times from the start on that never go back");
+    }
+    const span = all.length ? all[all.length - 1] - start : 0;
+    const most = step ?? span / 100;
+    const size = Math.sqrt(sizeOf(state));
+    let d = most;
+    return Array.from(all, (until) => {
+      while (now < until) {
+        const rest = until - now;
+        const h = Math.min(d, rest);
+        const here = [0.5 - NODE, 0.5, 0.5 + NODE].map((s) => hermitian(H(now + h * s), "H", n));
+        const [fine, rough] = magnus(here, h / hbar);
+        const error = Math.sqrt(sizeOf(times(blend([1, fine], [-1, rough]), state))) / size;
+        if (!Number.isFinite(error)) throw new RangeError("H is too large");
+        const change = error > 0 ? Math.min(4, Math.max(0.2, 0.9 * (STEP_ERROR / error) ** 0.2)) : 4;
+        if (error > STEP_ERROR && h > 1e-13 * span) {
+          d = h * change;
+          continue;
+        }
+        state = turned(fine, state);
+        now = h === rest ? until : now + h;
+        // A step cut short by the time asked for says nothing about the next, unless it was too long already.
+        if (h !== rest || change < 1) d = Math.min(most, h * change);
+      }
+      return { re: state.re.slice(), im: state.im.slice() };
+    });
+  },
+  follow({ H, values }) {
+    const places = Float64Array.from(values);
+    if (!places.length || !places.every(Number.isFinite)) throw new RangeError("values must be a list of finite numbers");
+    const at = (x) => hermitianEigen(hermitian(H(x), "H"));
+    const go = (a, here, b, there, close) => {
+      const next = lineUp(here.vectors, there, close);
+      const middle = (a + b) / 2;
+      const apart = Math.min(a, b) < middle && middle < Math.max(a, b);
+      if ((next.clear >= CLEAR && keepsOrder(here.values, next.values, close)) || !apart) return next;
+      // Two of them may have met on the way, or only come near each other: look closer.
+      return go(middle, go(a, here, middle, at(middle), close), b, there, close);
+    };
+    let here = at(places[0]);
+    const close = CLOSE * widestLevel(here.values);
+    if (places.length > 1 && here.values.some((v, k) => k && v - here.values[k - 1] <= close)) {
+      // Equal at the start: what they are just after tells them apart.
+      here = lineUp(at(places[0] + 1e-4 * (places[1] - places[0])).vectors, here, close);
+    }
+    const out = [here];
+    for (let i = 1; i < places.length; i++) {
+      const there = at(places[i]);
+      out.push(go(places[i - 1], out[i - 1], places[i], there, CLOSE * widestLevel(out[i - 1].values, there.values)));
+    }
+    return { values: out.map((v) => v.values), vectors: out.map((v) => v.vectors) };
+  },
+});
+
+// --- bosons on a few sites -----------------------------------------------------------------------------------------------------------
+const MOST_STATES = 10000;
+const MOST_SITES = 200;
+/** All ways to put the atoms on the sites, those with the most on the first site first. */
+function occupations(atoms, sites) {
+  if (sites === 1) return [[atoms]];
+  return Array.from({ length: atoms + 1 }, (_, n) => occupations(n, sites - 1).map((rest) => [atoms - n, ...rest])).flat();
+}
+class Chain {
+  constructor({ atoms, sites, J = 1, U = 0, ring = false, hbar = 1 }) {
+    positiveInt({ atoms, sites });
+    positive({ hbar });
+    if (!(Number.isFinite(J) && J >= 0 && Number.isFinite(U))) throw new RangeError("J and U must be finite, and J not negative");
+    if (sites > MOST_SITES) throw new RangeError(`at most ${MOST_SITES} sites, got ${sites}`);
+    let count = 1;
+    for (let k = 1; k < sites && count <= MOST_STATES; k++) count = (count * (atoms + k)) / k;
+    if (count > MOST_STATES) throw new RangeError(`more than ${MOST_STATES} states`);
+    Object.assign(this, { atoms, sites, J, U, ring, hbar, states: occupations(atoms, sites) });
+    this._place = new Map(this.states.map((n, i) => [n.join(), i]));
+    this._levels = Float64Array.from(this.states, (n) => (U / 2) * n.reduce((s, v) => s + v * (v - 1), 0));
+    const bonds = Array.from({ length: sites - 1 }, (_, i) => [i, i + 1]);
+    if (ring && sites > 2) bonds.push([sites - 1, 0]);
+    this._hops = bonds.flatMap(([a, b]) => [...this._hop(a, b), ...this._hop(b, a)]).map(([to, from, by]) => [to, from, J * by]);
+  }
+  /** a_i†a_j: which state comes of which, and by how much, for two different sites. */
+  _hop(i, j) {
+    return this.states.flatMap((n, from) => {
+      if (!n[j]) return [];
+      const after = n.slice();
+      after[j]--;
+      after[i]++;
+      return [[this._place.get(after.join()), from, Math.sqrt(n[j] * after[i])]];
+    });
+  }
+  _state(psi) {
+    const v = stateOf(psi, "psi", this.states.length);
+    return scaled(v, 1 / Math.sqrt(sizeOf(v)));
+  }
+  _act(x, levels) {
+    const out = x.map((v, i) => levels[i] * v);
+    for (const [to, from, by] of this._hops) out[to] -= by * x[from];
+    return out;
+  }
+  /** Lanczos, from the even sum of all states: with J > 0 the ground state is positive everywhere, so that sum has something of it. */
+  ground() {
+    const size = this.states.length;
+    const dot = (a, b) => {
+      let s = 0;
+      for (let i = 0; i < size; i++) s += a[i] * b[i];
+      return s;
+    };
+    const basis = [new Float64Array(size).fill(1 / Math.sqrt(size))];
+    const [along, beside] = [[], []];
+    const reach = widestLevel(this._levels) + 4 * this.J * this.atoms;
+    for (;;) {
+      const last = basis[basis.length - 1];
+      const w = this._act(last, this._levels);
+      along.push(dot(w, last));
+      for (let pass = 0; pass < 2; pass++) {
+        for (const v of basis) {
+          const s = dot(v, w);
+          for (let i = 0; i < size; i++) w[i] -= s * v[i];
+        }
+      }
+      const rest = Math.sqrt(dot(w, w));
+      const n = basis.length;
+      const one = Float64Array.from({ length: n * n }, (_, q) => (q % (n + 1) === 0 ? 1 : 0));
+      const { values, vector } = tridiagonalEigen(Float64Array.from(along), Float64Array.from([...beside, 0]), one);
+      const mix = vector(0);
+      if (rest * Math.abs(mix[n - 1]) <= 1e-15 * reach || n === size) {
+        const psi = new Float64Array(size);
+        basis.forEach((v, k) => v.forEach((x, i) => (psi[i] += mix[k] * x)));
+        const by = (psi.reduce((s, v) => s + v, 0) < 0 ? -1 : 1) / Math.sqrt(dot(psi, psi));
+        return { energy: values[0], psi: psi.map((v) => v * by) };
+      }
+      beside.push(rest);
+      basis.push(w.map((v) => v / rest));
+    }
+  }
+  evolve(psi, t) {
+    let at = stateOf(psi, "psi", this.states.length);
+    const each = typeof t === "number" ? [t] : Array.from(t);
+    if (!each.every(Number.isFinite)) throw new RangeError("t must be finite");
+    const middle = (this._levels.reduce((a, b) => Math.max(a, b)) + this._levels.reduce((a, b) => Math.min(a, b))) / 2;
+    const levels = this._levels.map((v) => (v - middle) / this.hbar);
+    const sums = levels.map(Math.abs);
+    for (const [to, , by] of this._hops) sums[to] += by / this.hbar;
+    const rate = sums.reduce((a, b) => Math.max(a, b));
+    const hops = this._hops.map(([to, from, by]) => [to, from, by / this.hbar]);
+    const act = ({ re, im }) => { // −iH/ħ
+      const out = { re: im.map((v, i) => levels[i] * v), im: re.map((v, i) => -levels[i] * v) };
+      for (const [to, from, by] of hops) {
+        out.re[to] -= by * im[from];
+        out.im[to] += by * re[from];
+      }
+      return out;
+    };
+    let now = 0;
+    const out = new Array(each.length);
+    for (const i of each.map((_, k) => k).sort((a, b) => each[a] - each[b])) {
+      const parts = Math.ceil((rate * Math.abs(each[i] - now)) / REACH);
+      for (let k = 0; k < parts; k++) at = series(act, at, (each[i] - now) / parts).total;
+      now = each[i];
+      const [c, s] = C.expi((-middle * now) / this.hbar);
+      out[i] = { re: at.re.map((v, k) => v * c - at.im[k] * s), im: at.im.map((v, k) => v * c + at.re[k] * s) };
+    }
+    return typeof t === "number" ? out[0] : out;
+  }
+  numbers(psi) {
+    const { re, im } = this._state(psi);
+    const out = new Float64Array(this.sites);
+    this.states.forEach((n, i) => n.forEach((v, site) => (out[site] += v * (re[i] * re[i] + im[i] * im[i]))));
+    return out;
+  }
+  variance(psi) {
+    const { re, im } = this._state(psi);
+    const mean = this.numbers(psi);
+    const out = new Float64Array(this.sites);
+    this.states.forEach((n, i) => n.forEach((v, site) => (out[site] += (v - mean[site]) ** 2 * (re[i] * re[i] + im[i] * im[i]))));
+    return out;
+  }
+  coherence(psi) {
+    const { re, im } = this._state(psi);
+    const { sites } = this;
+    const out = zeros(sites * sites);
+    this.numbers(psi).forEach((v, i) => (out.re[i * (sites + 1)] = v));
+    for (let i = 0; i < sites; i++) {
+      for (let j = 0; j < i; j++) {
+        let [x, y] = [0, 0];
+        for (const [to, from, by] of this._hop(i, j)) {
+          x += by * (re[to] * re[from] + im[to] * im[from]);
+          y += by * (re[to] * im[from] - im[to] * re[from]);
+        }
+        out.re[i * sites + j] = out.re[j * sites + i] = x;
+        out.im[i * sites + j] = y;
+        out.im[j * sites + i] = -y;
+      }
+    }
+    return out;
+  }
+  momentum(psi, k) {
+    const { sites } = this;
+    const c = this.coherence(psi);
+    return mapX(k, (v) => {
+      let sum = 0;
+      for (let i = 0; i < sites; i++) for (let j = 0; j < sites; j++) sum += c.re[i * sites + j] * Math.cos(v * (i - j)) - c.im[i * sites + j] * Math.sin(v * (i - j));
+      return sum / sites;
+    });
+  }
+}
+const hubbard = Object.freeze({
+  chain: (opts) => new Chain(opts),
+  lobe(mu, { filling = 1 } = {}) {
+    positiveInt({ filling });
+    return mapX(mu, (v) => (v >= filling - 1 && v <= filling ? ((filling - v) * (v - filling + 1)) / (1 + v) : 0));
+  },
+});
+
 const version = "0.1.0";
-return { fft, units, Grid, Grid2D, wells, scatter, packets, fourier, superpose, solve1d, evolve1d, evolve2d, solve2d, phaseSpace, hydrogen, qubit, bell, eraser, ghost, paths, hom, frames, lattice, grover, shor, ions, zeno, hbt, spin, condensate, teleport, bragg, matrix, density, lindblad, fock, cavity, version };
+return { fft, units, Grid, Grid2D, wells, scatter, packets, fourier, superpose, solve1d, evolve1d, evolve2d, solve2d, phaseSpace, hydrogen, qubit, bell, eraser, ghost, paths, hom, frames, lattice, grover, shor, ions, zeno, hbt, spin, condensate, teleport, bragg, matrix, density, lindblad, fock, cavity, levels, hubbard, version };
 })();
 
 // demos/kit/draw.js

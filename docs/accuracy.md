@@ -4,7 +4,7 @@ How each result is checked, how close it comes, and what limits it. You can run 
 
 ## Three independent checks
 
-**Against numbers worked out another way.** [`oracle/generate.py`](../oracle/generate.py) computes 863 reference values with 18 to 40 digits, using nothing from QMKit: closed forms in high precision, and series, integrals and differential equations where there is none. `qmkit`, `qmkit.js`, `qmkit_rs`, the WebAssembly build, the Julia package and the Wolfram paclet all have to reproduce them. The tolerance stands beside each value in [`oracle.csv`](../oracle/oracle.csv): a relative $10^{-10}$ or better for all but 100 of them, 46 of which are Bragg pulses, and never worse than $10^{-6}$.
+**Against numbers worked out another way.** [`oracle/generate.py`](../oracle/generate.py) computes 1082 reference values with 18 to 40 digits, using nothing from QMKit: closed forms in high precision, and series, integrals and differential equations where there is none. `qmkit`, `qmkit.js`, `qmkit_rs`, the WebAssembly build, the Julia package and the Wolfram paclet all have to reproduce them. The tolerance stands beside each value in [`oracle.csv`](../oracle/oracle.csv): a relative $10^{-10}$ or better for all but 134 of them, 46 of which are Bragg pulses, and never worse than $10^{-6}$.
 
 **Against the laws.** Property tests draw random settings and check what must hold for any: the norm is kept, a step back undoes a step, the transform and its inverse cancel, $T + R = 1$, eigenstates are orthogonal and solve their equation, an eraser's two halves add up to the whole. Where a simulation and a closed form describe the same thing, they are compared: a free packet, transmission through a wall, cyclotron motion, the Aharonov–Bohm phase.
 
@@ -21,6 +21,10 @@ How each result is checked, how close it comes, and what limits it. You can run 
 | `solve1d.shoot` | Numerov's rule, as $dx^4$ for a smooth potential |
 | `lattice` | 25 plane waves for each $k$. Enough for the lowest bands, and less so the higher the band and the deeper the lattice |
 | `bragg` | the time step, as $dt^4$. With the default step shares are good to about $10^{-7}$ at order 1 and $10^{-5}$ at order 5 |
+| `solve1d.condensate` | the grid, whose error falls faster than any power of $dx$ for a smooth $V$ once $dx$ is well below the healing length. Energies and $\mu$ then to about $10^{-11}$, the state to $10^{-8}$, because the energy is flat at its least |
+| `evolve1d` with `g`, `evolve1d.coupled` | the time step, as $dt^2$, like the split step without them |
+| `levels.evolve` | each step to $10^{-10}$ of the state. A change that is over before the function is next asked is missed, unless `step` is shorter |
+| `levels.follow`, `hubbard` | round-off. Two levels closer than $10^{-9}$ of the largest count as meeting |
 | `matrix`, `density`, `lindblad`, `cavity` | round-off. `lindblad.steady` goes on until two different starts agree, and loses digits as the slowest rate falls behind the fastest |
 | `fock` | round-off, and the room you give it: `coherent` and `beam_splitter` say what did not fit |
 | `condensate` | the model: many atoms, Thomas–Fermi shape, interactions to first order |

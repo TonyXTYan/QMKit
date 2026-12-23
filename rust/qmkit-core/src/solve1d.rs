@@ -1,10 +1,12 @@
-//! Numerical 1D eigenstates on a Dirichlet grid (spec/api.md, `solve1d`).
+//! Numerical 1D eigenstates on a Dirichlet grid, and a condensate's ground state on a periodic one (spec/api.md, `solve1d`).
 //!
 //! `eigen` finds each eigenvalue by Sturm-count bisection and its vector by inverse iteration with a pivoting
 //! tridiagonal solve, exactly as the JS track does, so the two agree to round-off.
 
+use rustfft::FftPlanner;
+
 use crate::grid::{Grid, GridKind};
-use crate::{invalid, positive, positive_int, Result};
+use crate::{invalid, positive, positive_int, Result, C64};
 
 fn check(grid: &Grid, v: &[f64]) -> Result<()> {
     if grid.kind != GridKind::Dirichlet {
@@ -172,5 +174,237 @@ pub fn shoot(v: &[f64], grid: &Grid, e: f64, m: f64, hbar: f64) -> Result<Shot> 
     Ok(Shot {
         mismatch: psi[n + 1],
         psi: psi[1..=n].to_vec(),
+    })
+}
+
+/// Solves with the matrix that has `d` on its diagonal and −t beside it and in the two corners, if it is positive.
+struct Ring {
+    pivot: Vec<f64>,
+    side: Vec<f64>,
+    end: Vec<f64>,
+}
+
+impl Ring {
+    fn new(d: &[f64], t: f64) -> Option<Ring> {
+        let n = d.len();
+        let (mut pivot, mut side, mut end) = (vec![0.0; n], vec![0.0; n], vec![0.0; n]);
+        let (mut now, mut corner, mut last) = (d[0], -t, d[n - 1]);
+        for i in 0..n - 1 {
+            if i == n - 2 {
+                corner -= t;
+            }
+            if !(now > 0.0) {
+                return None;
+            }
+            pivot[i] = now;
+            side[i] = if i < n - 2 { -t / now } else { 0.0 };
+            end[i] = corner / now;
+            last -= corner * corner / now;
+            now = d[i + 1] + t * side[i];
+            corner = t * end[i];
+        }
+        pivot[n - 1] = last;
+        (last > 0.0).then_some(Ring { pivot, side, end })
+    }
+
+    fn solve(&self, b: &[f64]) -> Vec<f64> {
+        let n = b.len();
+        let mut x = b.to_vec();
+        for i in 0..n - 1 {
+            x[i + 1] -= self.side[i] * x[i];
+            x[n - 1] -= self.end[i] * x[i];
+        }
+        x.iter_mut().zip(&self.pivot).for_each(|(x, p)| *x /= p);
+        for i in (0..n - 1).rev() {
+            x[i] -= self.side[i] * x[i + 1] + self.end[i] * x[n - 1];
+        }
+        x
+    }
+}
+
+/// The energy still to be gained, as a share of all there is, at which the search ends.
+const FLOOR: f64 = 1e-26;
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Condensate {
+    pub psi: Vec<f64>,
+    pub mu: f64,
+    pub energy: f64,
+    pub kinetic: f64,
+    pub potential: f64,
+    pub interaction: f64,
+}
+
+/// a + by·b
+fn plus(a: &[f64], by: f64, b: &[f64]) -> Vec<f64> {
+    a.iter().zip(b).map(|(x, y)| x + by * y).collect()
+}
+
+fn scaled(a: &[f64], by: f64) -> Vec<f64> {
+    a.iter().map(|x| x * by).collect()
+}
+
+/// The state of least energy with g|ψ|² added to V: conjugate gradients on the unit sphere, each step led by the energy's own curvature.
+pub fn condensate(v: &[f64], grid: &Grid, g: f64, m: f64, hbar: f64) -> Result<Condensate> {
+    if grid.kind != GridKind::Periodic {
+        return invalid("condensate needs a periodic grid");
+    }
+    let (n, dx) = (grid.n, grid.dx);
+    if n < 4 {
+        return invalid("condensate needs at least 4 points");
+    }
+    if v.len() != n || !v.iter().all(|x| x.is_finite()) {
+        return invalid(format!("V must have one finite value per grid point ({n})"));
+    }
+    positive(&[("m", m), ("hbar", hbar)])?;
+    if !g.is_finite() {
+        return invalid(format!("g must be finite, got {g}"));
+    }
+    let length = n as f64 * dx;
+    let dot = |a: &[f64], b: &[f64]| a.iter().zip(b).map(|(x, y)| x * y).sum::<f64>() * dx;
+    let unit = |f: &[f64]| scaled(f, 1.0 / dot(f, f).sqrt());
+    let low = v.iter().fold(f64::INFINITY, |a, &b| a.min(b));
+    let w: Vec<f64> = v.iter().map(|x| x - low).collect();
+    let unit_cost = hbar * hbar / (2.0 * m);
+    let cost: Vec<f64> = (0..n)
+        .map(|j| {
+            if j < n - n / 2 {
+                j as f64
+            } else {
+                j as f64 - n as f64
+            }
+        })
+        .map(|s| unit_cost * (s * 2.0 * std::f64::consts::PI / length).powi(2) / n as f64)
+        .collect();
+    let mut planner = FftPlanner::new();
+    let (fwd, inv) = (planner.plan_fft_forward(n), planner.plan_fft_inverse(n));
+    // The energy without g of two real functions at once, as the two halves of a complex one.
+    let act = |a: &[f64], b: &[f64]| -> (Vec<f64>, Vec<f64>) {
+        let mut z: Vec<C64> = a.iter().zip(b).map(|(&x, &y)| C64::new(x, y)).collect();
+        fwd.process(&mut z);
+        z.iter_mut().zip(&cost).for_each(|(z, c)| *z *= c);
+        inv.process(&mut z);
+        (
+            (0..n).map(|i| z[i].re + w[i] * a[i]).collect(),
+            (0..n).map(|i| z[i].im + w[i] * b[i]).collect(),
+        )
+    };
+    // The three-point stencil stands in for the kinetic energy where an equation has to be solved: that is quick, and it need not be exact.
+    let t = unit_cost / (dx * dx);
+    let smallest = unit_cost / (length * length);
+    let lost = || invalid("no state of least energy was found");
+    // The start is what an even push everywhere makes of the empty system: it is large where a particle likes to be.
+    let Some(open) = Ring::new(&plus(&w, 1.0, &vec![2.0 * t + smallest; n]), t) else {
+        return lost();
+    };
+    let mut psi = open.solve(&vec![1.0; n]);
+    if g < 0.0 {
+        // Drawn together at one place, or an even spread would never break up.
+        let lowest = (0..n)
+            .filter(|&i| w[i] == 0.0)
+            .min_by_key(|&i| i.abs_diff(n / 2))
+            .unwrap_or(n / 2);
+        for (p, x) in psi.iter_mut().zip(&grid.x) {
+            let far = (x - grid.x[lowest]).abs();
+            *p /= (-g / (4.0 * unit_cost) * far.min(length - far))
+                .min(300.0)
+                .cosh();
+        }
+    }
+    psi = unit(&psi.iter().map(|x| x.abs()).collect::<Vec<_>>());
+    let (mut h, _) = act(&psi, &psi);
+    let mut before: Option<(Vec<f64>, f64, Vec<f64>)> = None;
+    let (mut least, mut waited) = (f64::INFINITY, 0);
+    loop {
+        let rho: Vec<f64> = psi.iter().map(|x| x * x).collect();
+        let (a, q0) = (dot(&psi, &h), dot(&rho, &rho));
+        let mu = a + g * q0;
+        let mut r: Vec<f64> = (0..n).map(|i| h[i] + (g * rho[i] - mu) * psi[i]).collect();
+        r = plus(&r, -dot(&psi, &r), &psi);
+        let scale = smallest + a + g.abs() * q0;
+        let mut shift = dot(&r, &r).sqrt().max(1e-12 * scale);
+        if !shift.is_finite() {
+            return lost();
+        }
+        let near = loop {
+            let d: Vec<f64> = (0..n)
+                .map(|i| w[i] + 2.0 * t + if g > 0.0 { 3.0 * g } else { g } * rho[i] - mu + shift)
+                .collect();
+            if let Some(it) = Ring::new(&d, t) {
+                break it;
+            }
+            shift *= 4.0;
+        };
+        let y = near.solve(&psi);
+        let mut z = near.solve(&r);
+        z = plus(&z, -dot(&psi, &z) / dot(&psi, &y), &y);
+        z = plus(&z, -dot(&psi, &z), &psi);
+        let gain = dot(&r, &z);
+        waited = if gain < least / 2.0 { 0 } else { waited + 1 };
+        least = least.min(gain);
+        if gain <= FLOOR * scale || (waited >= 20 && gain <= 1e-16 * scale) {
+            break;
+        }
+        if waited >= 500 {
+            return lost();
+        }
+        let mut d = scaled(&z, -1.0);
+        if let Some((old, was, way)) = &before {
+            let more = ((gain - dot(old, &z)) / was).max(0.0);
+            d = plus(&d, more, way);
+            d = plus(&d, -dot(&psi, &d), &psi);
+            if dot(&d, &r) >= 0.0 {
+                d = scaled(&z, -1.0);
+            }
+        }
+        let u = unit(&d);
+        // The energy along the great circle ψ cos θ + u sin θ, and the lowest place on it.
+        let (hu, hpsi) = act(&u, &psi);
+        let (e, slope0) = (dot(&u, &hu), dot(&u, &r));
+        let mut q = [0.0; 4];
+        for (p, u) in psi.iter().zip(&u) {
+            q[0] += p * p * p * u * dx;
+            q[1] += p * p * u * u * dx;
+            q[2] += p * u * u * u * dx;
+            q[3] += u * u * u * u * dx;
+        }
+        let slope = |angle: f64| {
+            let (s, c) = angle.sin_cos();
+            let (cc, ss) = (c * c, s * s);
+            let many = q[0] * ss * (1.0 - 4.0 * cc)
+                + c * s * (3.0 * q[1] * (cc - ss) - q0 * cc + q[3] * ss)
+                + q[2] * ss * (3.0 * cc - ss);
+            (e - a) * c * s + slope0 * (cc - ss) + g * many
+        };
+        let bend = e - a + g * (3.0 * q[1] - q0);
+        let (mut lo, mut hi) = (0.0, 0.1);
+        if bend > 0.0 {
+            hi = (-2.0 * slope0 / bend).min(1.0);
+        }
+        while slope(hi) < 0.0 && hi < std::f64::consts::PI {
+            (lo, hi) = (hi, 2.0 * hi);
+        }
+        let angle = crate::bisect(slope, lo, hi);
+        let (s, c) = angle.sin_cos();
+        psi = plus(&scaled(&psi, c), s, &u);
+        let by = 1.0 / dot(&psi, &psi).sqrt();
+        psi = scaled(&psi, by);
+        h = scaled(&plus(&scaled(&hpsi, c), s, &hu), by);
+        before = Some((r, gain, d));
+    }
+    if psi.iter().sum::<f64>() < 0.0 {
+        psi = scaled(&psi, -1.0);
+    }
+    let rho: Vec<f64> = psi.iter().map(|x| x * x).collect();
+    let (h, _) = act(&psi, &psi);
+    let kinetic = dot(&psi, &h) - dot(&w, &rho);
+    let (potential, interaction) = (dot(v, &rho), g / 2.0 * dot(&rho, &rho));
+    Ok(Condensate {
+        psi,
+        mu: kinetic + potential + 2.0 * interaction,
+        energy: kinetic + potential + interaction,
+        kinetic,
+        potential,
+        interaction,
     })
 }

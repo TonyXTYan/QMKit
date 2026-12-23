@@ -183,6 +183,61 @@ define[Solve1DShoot, {"V", "grid", "E", Splice[masses]},
     Do[psi[[j + 1]] = (2 (1 + 5 g[[j]]) psi[[j]] - (1 - g[[j - 1]]) psi[[j - 1]])/(1 - g[[j + 1]]), {j, 2, n + 1}];
     <|"psi" -> psi[[2 ;; -2]], "mismatch" -> Last[psi]|>] &]
 
+(* -- the ground state of a condensate, on a periodic grid -- *)
+
+(* Conjugate gradients on the unit sphere, each step led by the energy's own curvature. *)
+define[Solve1DCondensate, {"V", "grid", "g", Splice[masses]},
+  "the state of least energy with g |psi|^2 added to V, a list of values on a periodic grid: psi, mu, energy, kinetic, potential and interaction.",
+  Module[{g = N[#g], grid = #grid, V, n, dx, unitCost, W, K, H, inner, unit, smallest, psi, middle, far, before = None, least = Infinity, waited = 0,
+      h, rho, a, q0, mu, r, size, shift, M, y, z, gain, d, u, e, start, q, slope, bend, lo, hi, kinetic, potential, interaction},
+    positive[#, "m", "hbar"]; known[#, "g", "m", "hbar"];
+    If[Head[grid] =!= GridPeriodic, refuse["a condensate needs a periodic grid"]];
+    n = grid["n"]; dx = N[grid["dx"]]; V = N[fits[<|"n" -> n|>, #V]];
+    If[n < 4, refuse["a condensate needs at least 4 points"]];
+    If[n < 4 || Not[VectorQ[V, NumericQ]], refuse["V must have one finite value per grid point, 4 at least"]];
+    unitCost = N[#hbar^2/(2 #m)]; W = V - Min[V];
+    inner[x_, w_] := x . w dx; unit[x_] := x/Sqrt[inner[x, x]];
+    K = With[{row = Re[InverseFourier[unitCost wavenumbers[grid]^2, FourierParameters -> {1, -1}]]}, Table[RotateRight[row, j], {j, 0, n - 1}]];
+    H = K + DiagonalMatrix[W];
+    smallest = unitCost/N[grid["length"]]^2;
+    (* The start is what an even push everywhere makes of the empty system: it is large where a particle likes to be. *)
+    psi = Quiet[LinearSolve[H + smallest IdentityMatrix[n], ConstantArray[1., n]], LinearSolve::luc];
+    If[g < 0, (* drawn together at one place, or an even spread would never break up *)
+      middle = First[MinimalBy[Flatten[Position[W, _?(# == 0 &)]], Abs[# - 1 - Quotient[n, 2]] &]];
+      far = Abs[grid["x"] - grid["x"][[middle]]];
+      psi = psi/Cosh[Clip[-g/(4 unitCost) MapThread[Min, {far, grid["length"] - far}], {0, 300}]]];
+    psi = unit[Abs[psi]];
+    While[True,
+      h = H . psi; rho = psi^2; a = inner[psi, h]; q0 = inner[rho, rho]; mu = a + g q0;
+      r = h + (g rho - mu) psi; r -= inner[psi, r] psi;
+      size = smallest + a + Abs[g] q0;
+      shift = Max[Sqrt[inner[r, r]], 10^-12 size];
+      While[M = H + DiagonalMatrix[If[g > 0, 3 g, g] rho - mu + shift]; Not[PositiveDefiniteMatrixQ[(M + Transpose[M])/2]], shift *= 4];
+      {y, z} = Transpose[Quiet[LinearSolve[M, Transpose[{psi, r}]], LinearSolve::luc]];
+      z -= inner[psi, z]/inner[psi, y] y; z -= inner[psi, z] psi;
+      gain = inner[r, z];
+      waited = If[gain < least/2, 0, waited + 1]; least = Min[least, gain];
+      If[gain <= 10^-26 size || (waited >= 20 && gain <= 10^-16 size), Break[]];
+      If[waited >= 500, refuse["no state of least energy was found"]];
+      d = -z;
+      If[before =!= None,
+        d += Max[0, (gain - inner[before[[1]], z])/before[[2]]] before[[3]]; d -= inner[psi, d] psi;
+        If[inner[d, r] >= 0, d = -z]];
+      before = {r, gain, d}; u = unit[d];
+      (* The energy along the great circle psi Cos + u Sin, and the lowest place on it. *)
+      e = inner[u, H . u]; start = inner[u, r]; q = Table[inner[psi^(4 - j), u^j], {j, 4}];
+      slope[t_] := With[{c = Cos[t], s = Sin[t]}, (e - a) c s + start (c^2 - s^2) +
+        g (q[[1]] s^2 (1 - 4 c^2) + c s (3 q[[2]] (c^2 - s^2) - q0 c^2 + q[[4]] s^2) + q[[3]] s^2 (3 c^2 - s^2))];
+      bend = e - a + g (3 q[[2]] - q0);
+      {lo, hi} = {0., If[bend > 0, Min[-2 start/bend, 1.], 0.1]};
+      While[slope[hi] < 0 && hi < Pi, {lo, hi} = {hi, 2 hi}];
+      Do[With[{mid = (lo + hi)/2}, If[slope[mid] < 0, lo = mid, hi = mid]], 60];
+      psi = unit[Cos[hi] psi + Sin[hi] u]];
+    psi *= Sign[Total[psi]];
+    kinetic = inner[psi, K . psi]; potential = inner[V, psi^2]; interaction = g/2 inner[psi^2, psi^2];
+    <|"psi" -> psi, "mu" -> kinetic + potential + 2 interaction, "energy" -> kinetic + potential + interaction,
+      "kinetic" -> kinetic, "potential" -> potential, "interaction" -> interaction|>] &]
+
 (* -- the same on a plane, between walls of any shape -- *)
 
 nearWall = 10.^-4; (* a point counts as at least this share of a step away from a wall *)
