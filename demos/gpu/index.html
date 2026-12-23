@@ -23,6 +23,7 @@
 .track { display: flex; align-items: center; gap: 10px; white-space: nowrap; }
 .time i { flex: none; height: 12px; min-width: 2px; border-radius: 2px; background: #6d6a7b; }
 .time.gpu i { background: var(--ink); }
+.under { color: var(--soft); font-size: 15px; margin: -2px 0 8px; }
 .why { color: var(--soft); white-space: normal; }
 .what > div { display: grid; grid-template-columns: minmax(0, 13.5em) minmax(0, 60ch); justify-content: start; gap: 0 28px; }
 .what dd { text-align: left; }
@@ -62,7 +63,7 @@ pre { overflow-x: auto; font-size: 13px; line-height: 1.6; padding: 14px; border
 <dl>
 <div><dt>WebGPU</dt><dd id="webgpu">looking</dd></div>
 <div><dt>WebGL 2</dt><dd id="webgl">looking</dd></div>
-<div><dt>WebAssembly</dt><dd id="wasm">looking</dd></div>
+<div><dt>WebAssembly, for Rust</dt><dd id="wasm">looking</dd></div>
 <div><dt>Processor threads</dt><dd id="cores">looking</dd></div>
 </dl>
 </div>
@@ -94,6 +95,12 @@ pre { overflow-x: auto; font-size: 13px; line-height: 1.6; padding: 14px; border
 </section>
 
 <section class="part">
+<h2>The other demos</h2>
+<p>Most of the other demos do something else than carry a 2D wave: many short transforms, a differential equation, a matrix. These calculations take most of their time, at the size they have there. Rust hands its numbers over at every call here too, but where one call does a lot of work that hardly counts. None of them has a version for the graphics card.</p>
+<div class="sizes" id="others"></div>
+</section>
+
+<section class="part">
 <h2>Is it the same wave?</h2>
 <p>The first check is against a formula: a free packet after 200 steps, off by this share of its peak. The wave is read back as 32-bit floats, so 6 × 10⁻⁸ is as near as any can come. The two demos have no formula and are held against JavaScript, in double precision. For scale: halving the time step of the double slit moves its wave by 5 × 10⁻³ of its peak.</p>
 <div class="scroll">
@@ -108,11 +115,11 @@ pre { overflow-x: auto; font-size: 13px; line-height: 1.6; padding: 14px; border
 <h2>What is timed</h2>
 <dl class="what">
 <div><dt>JavaScript</dt><dd><code>js/qmkit.js</code>, one thread. The demos use it.</dd></div>
-<div><dt>WebAssembly, library</dt><dd>The Rust version of QMKit. Every call hands over the whole wave and plans its transforms again.</dd></div>
-<div><dt>WebAssembly, kept</dt><dd>The same Rust code, set up once and holding its wave between calls. With SIMD its transforms also work on two numbers at a time.</dd></div>
+<div><dt>Rust, library</dt><dd>The Rust version of QMKit, which runs in a page as WebAssembly. Every call hands over the whole wave and plans its transforms again.</dd></div>
+<div><dt>Rust, kept</dt><dd>The same Rust code, set up once and holding its wave between calls. With SIMD its transforms also work on two numbers at a time.</dd></div>
 <div><dt>WebGL 2</dt><dd>Fragment shaders. Older browsers have it, and the demos draw with it.</dd></div>
 <div><dt>WebGPU</dt><dd><code>js/qmkit-webgpu.js</code>, compute shaders.</dd></div>
-<div><dt>Left out</dt><dd>Several threads at once, because the memory they share needs a setting that this site's host does not offer. Python and native Rust do not run in a page: <a href="https://github.com/TonyXTYan/QMKit/blob/main/benchmarks/solver/RESULTS.md">the solver benchmark</a> has those.</dd></div>
+<div><dt>Left out</dt><dd>Several threads at once, because the memory they share needs a setting that this site's host does not offer. Python, and Rust outside a page: <a href="https://github.com/TonyXTYan/QMKit/blob/main/benchmarks/solver/RESULTS.md">the solver benchmark</a> has them.</dd></div>
 </dl>
 </section>
 

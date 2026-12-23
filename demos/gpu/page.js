@@ -4,7 +4,9 @@
 import { splitStep } from "../../js/qmkit-webgpu.js";
 import { css, phaseColour } from "../kit/colour.js";
 import { backends } from "./backends.js";
-import { PER_FRAME, breathe, compare, exact, play, slits, timeGrid } from "./bench.js";
+import * as qm from "../../js/qmkit.js";
+import { PER_FRAME, breathe, compare, exact, play, slits, timeGrid, timeKernel } from "./bench.js";
+import { kernels } from "./kernels.js";
 
 const SIZES = [128, 256, 512, 1024];
 const LARGE = 2048;
@@ -91,9 +93,10 @@ function look({ list, device, webgpu, webgl }) {
 const make = (tag, className, words = "") => Object.assign(document.createElement(tag), { className, textContent: words });
 
 /** A chart: `rows` of [name, "CPU" or "GPU", milliseconds or null, what to say where there is none]. */
-function chart(title, rows) {
+function chart(title, rows, under = "") {
   const box = make("div", "");
   box.append(make("h3", "", title));
+  if (under) box.append(make("p", "under", under));
   const top = Math.max(...rows.map(([, , v]) => v ?? 0));
   for (const [name, on, v, why] of rows) {
     const row = make("div", `time ${on.toLowerCase()}`);
@@ -127,6 +130,17 @@ function showSizes(list, sizes, timed, kind) {
     if (kind === "step") return [row(b.name, r?.step)];
     return [row(b.name, r?.picture), ...(r?.onCard ? [row(`${b.name}, drawn on the card`, r.onCard)] : [])];
   }))));
+}
+
+function showOthers({ list, rust }, others) {
+  const why = list.find((b) => b.id === "wasm").why;
+  $("others").replaceChildren(...kernels.map((k) => {
+    const [js, other] = others.get(k.id) ?? [];
+    return chart(k.name, [
+      ["JavaScript", "CPU", js?.ms ?? null, missed(js?.failed)],
+      ["Rust, library", "CPU", other?.ms ?? null, missed(rust ? other?.failed : why)],
+    ], k.demos);
+  }));
 }
 
 function showErrors(list, errors) {
@@ -179,7 +193,7 @@ function tellSum(list, played, soft) {
 
 const digits = (v) => (typeof v === "number" ? v.toPrecision(3) : "none");
 const power = (v) => (typeof v === "number" ? v.toExponential(1) : "none");
-const report = ({ list, webgpu, webgl }, sizes, { played, timed, errors }) => {
+const report = ({ list, webgpu, webgl }, sizes, { played, timed, errors, others }) => {
   const here = list.filter((b) => !b.why);
   const by = (f) => here.map((b) => `${b.id}: ${f(b)}`);
   return [
@@ -204,6 +218,12 @@ const report = ({ list, webgpu, webgl }, sizes, { played, timed, errors }) => {
       const e = errors.get(b.id) ?? {};
       return [e.exact, ...["slit", "ab"].flatMap((id) => [e[id]?.wave, e[id]?.clicks, e[id]?.kept])].map(power).join(" | ");
     }),
+    "",
+    "ms for the calculations of the other demos: js | wasm | how far wasm is from js",
+    ...kernels.map((k) => {
+      const [js, rust] = others.get(k.id) ?? [];
+      return `${k.name}: ${js?.failed ?? digits(js?.ms)} | ${rust?.failed ?? digits(rust?.ms)} | ${power(rust?.off)}`;
+    }),
     ...list.filter((b) => b.why).map((b) => `not here: ${b.name}, ${b.why}`),
   ].join("\n");
 };
@@ -212,8 +232,8 @@ const report = ({ list, webgpu, webgl }, sizes, { played, timed, errors }) => {
 async function run(found, state, sizes, go, short) {
   const { list } = found;
   const here = list.filter((b) => !b.why);
-  const { played, timed, errors } = state;
-  for (const m of [played, timed, errors]) m.clear();
+  const { played, timed, errors, others } = state;
+  for (const m of [played, timed, errors, others]) m.clear();
   busy = true;
   const button = $("go");
   button.disabled = true;
@@ -223,6 +243,7 @@ async function run(found, state, sizes, go, short) {
   const show = () => {
     showDemos(list, played);
     showSizes(list, sizes, timed, kind());
+    showOthers(found, others);
     showErrors(list, errors);
   };
   state.show = show;
@@ -252,6 +273,12 @@ async function run(found, state, sizes, go, short) {
         show();
       }
     }
+    for (const k of kernels) {
+      button.textContent = k.name;
+      await breathe();
+      others.set(k.id, await timeKernel(k, found.rust ? [qm, found.rust] : [qm], { go }));
+      show();
+    }
   } finally {
     busy = false;
     button.disabled = false;
@@ -266,7 +293,7 @@ async function run(found, state, sizes, go, short) {
 /** Starts the page, and gives back what it found. `sizes`, `go`, the least time in ms that a timing lasts, `short`, what to change in the
  *  demos, and `files`, the way to the WebAssembly, are for the tests. */
 export async function begin({ gpu = navigator.gpu, canvas = document.createElement("canvas"), files, sizes = SIZES, go, short } = {}) {
-  const state = { played: new Map(), timed: new Map(), errors: new Map(), show: null, write: null };
+  const state = { played: new Map(), timed: new Map(), errors: new Map(), others: new Map(), show: null, write: null };
   $("copy").addEventListener("click", () => navigator.clipboard.writeText($("text").textContent)
     .then(() => say("said", "Copied."))
     .catch(() => say("said", "Select the text and copy it by hand.")));
@@ -276,6 +303,7 @@ export async function begin({ gpu = navigator.gpu, canvas = document.createEleme
   state.show = () => {
     showDemos(list, state.played);
     showSizes(list, sizes, state.timed, $("steps").checked ? "step" : "picture");
+    showOthers(found, state.others);
     showErrors(list, state.errors);
   };
   state.show();

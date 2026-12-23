@@ -10,9 +10,11 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import * as qm from "../../js/qmkit.js";
+import { demos } from "../../demos/all.js";
 import { $, parse } from "./page.mjs";
 import { backends } from "../../demos/gpu/backends.js";
-import { compare, exact, play, slits, timeGrid } from "../../demos/gpu/bench.js";
+import { compare, exact, play, slits, timeGrid, timeKernel } from "../../demos/gpu/bench.js";
+import { apart, kernels } from "../../demos/gpu/kernels.js";
 import { begin, ms, small, sumUp } from "../../demos/gpu/page.js";
 
 let gpu = null;
@@ -56,7 +58,7 @@ async function checked(options) {
   assert.equal($("go").disabled, true, "one run at a time");
   while ($("go").disabled) await new Promise((r) => setTimeout(r, 20));
   assert.equal($("out").hidden, false);
-  assert.doesNotMatch(words("sizes") + words("demos") + words("errors"), /not (timed|run) yet|could not run|NaN|undefined/);
+  assert.doesNotMatch(words("sizes") + words("others") + words("demos") + words("errors"), /not (timed|run) yet|could not run|NaN|undefined/);
   $("device").value = "my tablet";
   $("device").fire("input");
   assert.match(said("text"), /^QMKit benchmark, \d{4}-\d\d-\d\d, my tablet\na test\nprocessor threads: 4 \| /);
@@ -123,6 +125,20 @@ test("every backend that is here ends with JavaScript's wave", { skip: built || 
   device?.destroy(); // or it keeps Node alive
 });
 
+test("the other demos' calculations come out the same in Rust", { skip: built ? false : "there is no WebAssembly here" }, async () => {
+  const { rust } = await backends({ gpu: null, canvas: null, files });
+  const known = new Set(demos.flatMap((d) => [d.title, d.tab]));
+  for (const k of kernels) {
+    for (const name of k.demos.split(", ")) assert.ok(known.has(name), `no demo is called ${name}`);
+    const [a, b] = [qm, rust].map((library) => k.open(library)());
+    assert.ok(apart(a, b) < 1e-9, `${k.name}: ${apart(a, b)}`);
+    assert.ok(apart(a, a) === 0);
+  }
+  const [js, other] = await timeKernel(kernels[1], [qm, { Grid: null }], { go: 2 });
+  assert.ok(js.ms > 0 && js.off === 0 && /^could not run/.test(other.failed));
+  assert.equal(apart(2, 1), 0.5);
+});
+
 test("a wrong wave does not pass for the right one", async () => {
   const demo = { ...slits(), steps: 4 };
   const { list } = await backends({ gpu: null, canvas: null, files: none });
@@ -136,7 +152,7 @@ test("the whole page, with all there is", { skip: built || gpu ? false : "there 
   const { device } = await checked({ gpu, files: built ? files : none });
   if (built) {
     assert.equal(said("wasm"), "yes, with SIMD");
-    assert.match(said("best-cpu"), /^WebAssembly, .* ms, /);
+    assert.match(said("best-cpu"), /^Rust, .* ms, /);
     assert.match(said("text"), /\nsimd: \S+ \| \S+ \| none\n/);
   }
   if (gpu) {

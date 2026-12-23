@@ -140,7 +140,7 @@ const FILES = { library: over("./wasm/qmkit.wasm"), plain: over("./wasm/stepper.
 
 /**
  * All the backends: `{ id, name, on: "CPU" or "GPU", digits: "double" or "single", why, open(options) }`. `why` says what
- * is missing here, and is null for one that can be used. `webgpu` and `webgl` are the names of the cards. `gpu` and `canvas` are what
+ * is missing here, and is null for one that can be used. `rust` is the whole library in WebAssembly, or null. `webgpu` and `webgl` are the names of the cards. `gpu` and `canvas` are what
  * to ask for them.
  */
 export async function backends({ gpu = globalThis.navigator?.gpu, canvas = globalThis.OffscreenCanvas && new OffscreenCanvas(1, 1), files = FILES } = {}) {
@@ -162,9 +162,11 @@ export async function backends({ gpu = globalThis.navigator?.gpu, canvas = globa
     }
     return async (options) => new Keeping(await WebAssembly.instantiate(module, {}), options);
   };
+  let rust = null;
   const library = async () => {
     if (!globalThis.WebAssembly) throw new Error("there is no WebAssembly here");
     const wasm = load(await files.library());
+    rust = wasm;
     // Its grids are its own. Where their middle is makes no difference to a step.
     return async (options) => {
       const { nx, ny, dx, dy } = options.grid;
@@ -190,13 +192,13 @@ export async function backends({ gpu = globalThis.navigator?.gpu, canvas = globa
   };
   const list = [
     { id: "js", name: "JavaScript", on: "CPU", digits: "double", why: null, open: async (options) => new Handing(qm, options) },
-    { id: "wasm", name: "WebAssembly, library", on: "CPU", digits: "double", ...(await has(library)) },
-    { id: "kept", name: "WebAssembly, kept", on: "CPU", digits: "double", ...(await has(compiled(files.plain))) },
-    { id: "simd", name: "WebAssembly, kept, SIMD", on: "CPU", digits: "double", ...(await has(compiled(files.simd))) },
+    { id: "wasm", name: "Rust, library", on: "CPU", digits: "double", ...(await has(library)) },
+    { id: "kept", name: "Rust, kept", on: "CPU", digits: "double", ...(await has(compiled(files.plain))) },
+    { id: "simd", name: "Rust, kept, SIMD", on: "CPU", digits: "double", ...(await has(compiled(files.simd))) },
     { id: "webgl", name: "WebGL 2", on: "GPU", digits: "single", ...(await has(webgl)) },
     { id: "webgpu", name: "WebGPU", on: "GPU", digits: "single", ...(await has(webgpu)) },
   ];
-  return { list, device, webgpu: info(), webgl: { name: gl ? name : null, soft: Boolean(gl) && SOFT.test(name) } };
+  return { list, rust, device, webgpu: info(), webgl: { name: gl ? name : null, soft: Boolean(gl) && SOFT.test(name) } };
 }
 /** Graphics cards that are not there: the work is done by the processor. */
 const SOFT = /swiftshader|llvmpipe|softpipe|basic render|software/i;

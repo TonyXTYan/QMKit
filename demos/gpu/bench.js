@@ -3,6 +3,7 @@
 
 import * as qm from "../../js/qmkit.js";
 import { DoubleSlit, SLITS } from "../sim.js";
+import { apart as between } from "./kernels.js";
 
 export const PER_FRAME = 2; // steps between two pictures: the double slit demo makes about 100 a second
 const now = () => performance.now();
@@ -71,6 +72,29 @@ export async function timeGrid(backend, n, { go = 150 } = {}) {
   } finally {
     s.destroy();
   }
+}
+
+/** Times one of kernels.js on each of `libraries`, the first of which is the reference: `[{ ms, off }]`, or `{ failed }` for one that cannot. */
+export async function timeKernel(kernel, libraries, { go = 150 } = {}) {
+  let right = null;
+  const out = [];
+  for (const library of libraries) {
+    try {
+      const work = kernel.open(library);
+      const got = work();
+      right ??= got;
+      const ms = await perStep(async (times) => {
+        await breathe();
+        const t = now();
+        for (let i = 0; i < times; i++) work();
+        return now() - t;
+      }, go);
+      out.push({ ms, off: between(right, got) });
+    } catch (e) {
+      out.push({ failed: `could not run: ${e.message}` });
+    }
+  }
+  return out;
 }
 
 /** The largest difference of ψ, as `interleaved` gives it, from { re, im }, against the largest value there is. */
