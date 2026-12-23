@@ -12,14 +12,15 @@ import { still } from "./kit/still.js";
 
 const DEGREE = Math.PI / 180;
 const POINTS = 4.4; // points to the slide's millimetre: with 13-point words in a picture, about 8.5 pt on the slide
-const OWN = ["time", "play", "seed", "theme", "picture", "points", "yaw", "pitch", "above"];
+const OWN = ["time", "play", "seed", "theme", "picture", "points", "yaw", "pitch", "above", "sound"];
 const yes = (v) => !["off", "false", "no", "0"].includes(String(v));
 
 /** What a slide gives, sorted into the demo's settings and the rest. */
-function sort(values) {
+function sort(demo, values) {
   const params = { ...values };
   const own = {};
   for (const name of OWN) {
+    if (name === "sound" && demo.params.sound) continue; // the eigenstate sandbox has a setting of that name
     if (params[name] !== undefined && params[name] !== "") own[name] = params[name];
     delete params[name];
   }
@@ -33,24 +34,25 @@ function sort(values) {
 
 export const component = (demo) => ({
   svg(values, box) {
-    const { params, time, seed, theme, picture, points, angles } = sort(values);
+    const { params, time, seed, theme, picture, points, angles } = sort(demo, values);
     return still(demo, { params, seed, theme, picture, ...angles, time: time ?? undefined, width: box.width * points, height: box.height * points })
       .replace(/ width="[^"]*" height="[^"]*"/, ` width="${box.width}mm" height="${box.height}mm"`);
   },
   mount(element, values, box) {
-    let was = sort(values);
+    let was = sort(demo, values);
     const start = (it) => mount(element, demo, {
       params: it.params, time: it.time, seed: it.seed, theme: it.theme, picture: it.picture, units: box.width * it.points,
-      play: it.own.play === undefined ? undefined : yes(it.own.play), hands: false, notices: false, ...it.angles,
+      play: it.own.play === undefined ? undefined : yes(it.own.play), hands: false, notices: false, sound: it.own.sound !== undefined && yes(it.own.sound), ...it.angles,
     });
     let view = start(was);
     return {
       update(values) {
-        const now = sort(values);
+        const now = sort(demo, values);
         if (["seed", "picture", "points"].some((k) => now[k] !== was[k])) {
           view.destroy();
           view = start(now);
         } else {
+          if (now.own.sound !== was.own.sound) view.sound = now.own.sound !== undefined && yes(now.own.sound);
           if (now.theme !== was.theme) view.theme = now.theme;
           if (JSON.stringify(now.angles) !== JSON.stringify(was.angles)) view.look(now.angles);
           const moved = now.time !== was.time;

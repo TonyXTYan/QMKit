@@ -3,12 +3,13 @@
 
 import { STORY, define, range } from "./kit/define.js";
 import { disc, percent, polyline } from "./kit/draw.js";
+import { inTurn, scale } from "./kit/effects.js";
 import { lay, table as drawTable } from "./kit/field.js";
 import { canvas } from "./kit/pictures.js";
 import { clampTo, label } from "./sandbox.js";
 import { Table, count } from "./table.js";
 
-const { cos, exp, hypot, max, min, round, sin } = Math;
+const { cos, exp, floor, hypot, max, min, round, sin } = Math;
 export const CHASE = {
   n: [256, 128], length: [57.6, 32], edge: 3.6, dt: 0.02, chunk: 4,
   wide: 3, narrow: 0.35, squeeze: 0.28, open: 0.8, follow: 3, fastest: 6, // the trap's size, how fast it changes, and how it moves
@@ -249,6 +250,21 @@ export default define({
   simulate: (params, { random }) => new Chase(params, { random }),
   readings: ({ inside, trap, rounds }) => ({ inside, size: trap.size, points: rounds.reduce((s, v) => s + v, 0), rounds: rounds.length }),
   again: { label: "New game", act: "anew" },
+  sound: {
+    needed: true,
+    says: "Four ticks a second, higher the more of the electron is in the trap, so you can watch where it goes and hear whether you have it. At the end rising notes say that it was caught, more of them for a tighter trap, and a falling one that it got away.",
+    hear: ({ frame, t }, was) => {
+      const out = [];
+      if (frame.phase === "run" && was.frame.phase === "run") {
+        for (let k = floor(4 * was.t + 1e-9) + 1; k <= 4 * t + 1e-9; k++) out.push({ body: "tick", pitch: 300 * 5 ** frame.inside, seconds: 0.07, loud: 0.16 + 0.14 * frame.inside, t: k / 4 });
+      }
+      if (frame.phase === "over" && was.frame.phase === "run") {
+        const { caught, points } = frame.result;
+        out.push(...(caught ? inTurn([0, 2, 5, 7, 10, 12].slice(0, 2 + min(floor(points / 10), 4)).map((n) => scale(n, 392)), { loud: 0.2, seconds: 0.5 }) : [{ pitch: 330, to: 110, seconds: 0.6, loud: 0.2 }]));
+      }
+      return out;
+    },
+  },
   buttons: [{ label: "Hold: squeeze", hold: ["squeeze", true], release: ["squeeze", false] }],
   pictures: {
     stage: canvas(draw, {
