@@ -1,0 +1,45 @@
+# Checks the proofs in lean/ when they change. That the code computes what they prove is part of tests.yml.
+name: Proofs
+
+on:
+  pull_request:
+    paths: [lean/**, .github/workflows/lean.yml]
+  push:
+    branches: [main]
+    paths: [lean/**, .github/workflows/lean.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lean-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  lean:
+    name: lean
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      # Installs the Lean that lean-toolchain names, fetches Mathlib ready built, and builds.
+      - uses: leanprover/lean-action@841eaf6e2f0625d0822542fb7d8c2ebde453927c # v1.8.0
+        with:
+          lake-package-directory: lean
+          build: true
+          test: false
+          lint: false
+          use-github-cache: false # Mathlib's own cache is as quick, and would fill most of what GitHub keeps for a repository
+      - name: No sorry, and no axioms beyond Lean's three
+        working-directory: lean
+        run: lake env lean scripts/CheckAxioms.lean
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - name: The error's first term, with SymPy
+        run: |
+          python -m pip install sympy
+          python lean/bridge/leading_term.py
