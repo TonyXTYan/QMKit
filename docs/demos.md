@@ -141,6 +141,8 @@ drawing finds it. `demos/sandbox.js` is the pattern on a canvas, and `demos/bowl
 the floor under the pointer. Leave room for the buttons: `state.head` at the top and `state.room` at the bottom. A demo that waits
 for a hand should do something by itself until there is one, for its thumbnail, a slide and a still.
 `demos/table.js` is the 2D table they run on: changing ground, waves thrown in, and measurements. `demos/kit/field.js` draws it.
+`demos/ladder.js` flies a cloud of helium through any list of Bragg pulses and gives its share in each momentum state, the fringe of the
+last pulse, and its picture in space and time. `demos/interferometer.js` is the puzzle made of it.
 
 **The simulation** is any object with `t`, `advance(by)` and `frame()`. `frame()` returns plain data, which is all that pictures and
 `tell` ever see. It may also have

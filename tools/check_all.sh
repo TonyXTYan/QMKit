@@ -51,6 +51,7 @@ step "Demos to play with";              node tests/js/play.test.mjs
 step "More demos to play with";         node tests/js/play-more.test.mjs
 step "Bragg pulses";                    node tests/js/bragg.test.mjs
 step "Superposed Bragg pulses";         node tests/js/superposed-bragg.test.mjs
+step "The interferometer puzzle";       node tests/js/interferometer.test.mjs
 step "WebXR scenes";                    node tests/js/xr.test.mjs
 step "Demo pages";                      node tests/js/gallery.test.mjs
 step "Documentation: pages and links";  docs="$(mktemp -d)"; tools/build_docs.sh "$docs"; rm -r "$docs"; node tests/docs/pages.test.mjs
