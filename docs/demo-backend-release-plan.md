@@ -54,20 +54,18 @@ Source audit of all 36 entries registered in [demos/all.js](../demos/all.js), in
 - **P2:** separate measured atomic/spectral data with provenance from hydrogen formulas and simplified shell/thermal approximations. Promote well-defined functions only after units, validity bounds and references are documented. No full many-electron solver implied.
 - **Keep local:** game scoring, turn search, rendering, music, interactions, presentation. Noughts-and-crosses rules are not a quantum simulator just because the game uses quantum terminology.
 
-## 2. Work packages (parallel review branches)
+## 2. Task checklist
 
-One integration owner coordinates with Claude's current PRs. Each package gets one branch off an agreed, immutable integration base. No agent edits main directly. Names below are proposed, not dispatched.
+These are unassigned tasks, not proposed agent roles or branch names. Whoever takes the handoff decides whether to split, combine, or sequence work after checking active work (including PR #42). Keep changes isolated until reviewed.
 
-| Package | Owner / branch | Scope | Acceptance |
-| --- | --- | --- | --- |
-| A. Demo/API map | Documentation agent / `dot/qmkit-demo-map` | Map registry, direct/indirect core calls, data/approximation boundaries; short per-demo notes, not course content. Coordinate PR #42. | Every registered demo and GPU utility accounted for, links valid, no claims of backend parity from visual checks. |
-| B. Physics extraction | Physics/library agent / `dot/qmkit-quantum-walk` | Galton walk first; later assess Bragg sequence and spectra, separate PRs. | API spec, independent oracle, conservation and known-limit tests, implementation parity or explicitly documented supported tracks; demo unchanged visually. |
-| C. Release packaging | Build agent / `dot/qmkit-release-artifacts` | Tag/version consistency; draft GitHub release assets for Python, Rust/WASM, Julia and JS. | Fresh-install smoke tests from artifacts, checksums, reproducible pinned source; no registry uploads. |
-| D. Wolfram paclet | Wolfram agent / `dot/qmkit-wolfram-release` | Build .paclet from source, verify installed artifact with a licensed kernel. | Fresh PacletInstall + Needs, documented examples + full suite, report actual kernel version. No license secrets in repo. |
-| E. Deployment | CI agent / `dot/qmkit-release-ci` | Separate Pages/preview workflow from immutable tag release; integration with C/D after their artifact contracts stabilize. | Candidate run tests exact SHA and uploads staging artifacts; release only approved draft/tag, no write token in PR jobs. |
-| F. Independent QA | Reviewer / read-only | Verify parts A–E, API physics consistency, release artifacts and provenance. | Findings by severity, exact SHA checks, no merge until gate met. |
+- [ ] **Demo/API documentation:** Map the live registry, direct and indirect API calls, data/model boundaries, and tests; keep descriptions short. Acceptance: every demo and GPU utility accounted for, links valid, no misleading parity claims.
+- [ ] **Reusable physics:** Start with the Galton walk; then assess Bragg sequences and spectral helpers separately. Acceptance: shared API spec, independent reference results, normalization and limiting-case tests, explicit language coverage; demo behavior unchanged.
+- [ ] **Release artifacts:** Check versions and package names; prepare draft GitHub release assets for Python, Rust/WASM, Julia and JS. Acceptance: clean-install smoke tests, checksums, pinned source, no registry uploads.
+- [ ] **Wolfram paclet:** Build a .paclet, test PacletInstall and Needs in a fresh licensed kernel, run examples and full test suite. Record actual kernel version and any gaps.
+- [ ] **CI and deployment:** Separate rolling Pages and previews from immutable tagged releases. Acceptance: tests on exact candidate, staging artifacts, scoped permissions, approval before publishing.
+- [ ] **Independent QA / release readiness:** Review physics, API compatibility, exact-head tests, artifact installs, checksums, provenance and documentation; report blockers before merging or releasing.
 
-A, B, C and D can start in parallel. E drafts workflow independently but integrates C/D once artifact names settle. F reviews in sequence, then integration owner decides order and runs full exact-head tests. Keep B out of C/E manifest edits; extraction API docs live alongside spec and A coordinates index links only. Do not add overlapping release or embed edits while another agent owns them.
+The documentation, physics extraction, artifact build and paclet work have largely independent scopes; release workflow depends on agreed artifact contracts, and final verification depends on the exact integrated candidate. Avoid overlapping edits; the handoff recipient chooses ownership and branch structure.
 
 ## 3. Release and deployment checklist
 
@@ -93,4 +91,4 @@ Current evidence: 0.1.0 metadata in Python, Rust workspace, Julia and Wolfram. N
 
 A paclet source tree and test suite already exist in `wolfram/`. README reports tests on Wolfram 15.0.1, but normal GitHub CI explicitly excludes licensed tests. `wolframscript` is a client: local computation requires an activated Wolfram Engine or Mathematica, and cloud execution needs Wolfram authentication/appropriate quota and terms. Free developer Engine permits development/testing, not general end-user or production deployment; Cloud Basic is introductory with limits. See [Wolfram Engine FAQ](https://www.wolfram.com/engine/faq/), [WolframScript documentation](https://reference.wolfram.com/language/ref/program/wolframscript.html), [Cloud Basic limits](https://support.wolfram.com/53990). Prefer an existing authorized licensed kernel (or approved university license) for repeatable CI; never bundle the kernel or credentials with release artifacts.
 
-**Done in this branch:** source inventory and execution plan only. Neither implementation dispatch, native tests, release nor site publication is part of this commit.
+**Done in this branch:** source inventory and unassigned task checklist only. Neither implementation dispatch, native tests, release nor site publication is part of this commit.
