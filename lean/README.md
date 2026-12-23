@@ -76,6 +76,8 @@ lake build
 lake env lean scripts/CheckAxioms.lean    # fails on `sorry` or any axiom beyond Lean's three standard ones
 ```
 
+[`lean.yml`](../.github/workflows/lean.yml) runs these on GitHub when something in this folder changes.
+
 Without Lean, from the top of the repository:
 
 ```sh
