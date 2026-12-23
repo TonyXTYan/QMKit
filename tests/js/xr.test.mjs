@@ -1,0 +1,314 @@
+// The WebXR scenes, without a headset and without a graphics card: their physics against the library and the demos, what hands do, and a
+// whole visit in a pretend headset. How they look is for a browser: tools/xr_film.mjs draws one, and tests/js/headset.js runs in a page too.
+//
+//     node tests/js/xr.test.mjs
+
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import * as qm from "../../js/qmkit.js";
+import { Sculpture } from "../../demos/sculptor.js";
+import { scenes } from "../../xr/all.js";
+import { Hands, miss, under } from "../../xr/kit/hands.js";
+import { after, fromTo, inverse, place, point, product, turnAbout, turned, unit } from "../../xr/kit/math.js";
+import { Pace } from "../../xr/kit/pace.js";
+import { KEYS, Mixture, STATES } from "../../xr/mixture.js";
+import { install } from "./headset.js";
+
+const near = (a, b, tolerance, words = "") => assert.ok(Math.abs(a - b) <= tolerance, `${words} got ${a}, wanted ${b} ± ${tolerance}`);
+const all = (a, b, tolerance, words) => a.forEach((v, i) => near(v, b[i], tolerance, `${words ?? ""} [${i}]`));
+const root = join(dirname(fileURLToPath(import.meta.url)), "../..");
+
+// --- turns and places ---------------------------------------------------------------------------------------------------------------------
+test("turns and matrices agree with each other", () => {
+  const q = after(turnAbout([0, 1, 0], 0.7), turnAbout(unit([1, 2, -1]), -1.9));
+  const v = [0.3, -1.2, 0.8];
+  all(point(place([1, 2, 3], q, 2), v), turned(q, v).map((c, i) => 2 * c + i + 1), 1e-6);
+  all(point(product(inverse(place([1, 2, 3], q, 2)), place([1, 2, 3], q, 2)), v), v, 1e-6);
+  all(turned(fromTo([1, 0, 0], v), [1, 0, 0]), unit(v), 1e-12);
+});
+
+// --- the atom ------------------------------------------------------------------------------------------------------------------------------
+const PLANET = { pp: 0.25, d2: 0.65, f3: 0.8 };
+test("a mixture keeps the time and the mean place of the demo that it comes from", () => {
+  const demo = new Sculpture({ s2: 0, p0: 0, pm: 0, d0: 0, f0: 0, pp: 25, d2: 65, f3: 80 });
+  const mix = new Mixture(PLANET);
+  near(mix.beat, demo.beat, 1e-9);
+  for (let i = 0; i < 5; i++) {
+    all(mix.mean, demo.mean(mix.t), 1e-9, `after ${mix.t} fs`);
+    mix.advance(0.7);
+  }
+  near(mix.t, (3.5 * demo.beat) / 7, 1e-9);
+  near(mix.scale / demo.scale, 41 / mix.natural, 0.06, "what brightness counts from"); // the demo counts in shares of the block, and looks at other places
+});
+test("the mean place is that of the density itself", () => {
+  // Summed over a grid, with phases that no sign could give.
+  const mix = new Mixture({ s2: 0.6, p0: 0.5, pp: 0.4, pm: 0.3 }, { p0: 1, pm: 3 });
+  const c = mix.amplitudes;
+  const [n, reach] = [64, 22];
+  let whole = 0;
+  const sum = [0, 0, 0];
+  for (let k = 0; k < n ** 3; k++) {
+    const p = [k % n, Math.floor(k / n) % n, Math.floor(k / n ** 2)].map((v) => ((2 * v + 1) / n - 1) * reach);
+    let [re, im] = [0, 0];
+    STATES.forEach((s, i) => {
+      if (!mix.sizes[i]) return;
+      const v = qm.hydrogen().psi(s, ...p);
+      re += c[i][0] * v.re - c[i][1] * v.im;
+      im += c[i][0] * v.im + c[i][1] * v.re;
+    });
+    const d = re * re + im * im;
+    whole += d;
+    p.forEach((v, axis) => (sum[axis] += v * d));
+  }
+  all(sum.map((v) => v / whole), mix.mean, 0.01);
+  assert.ok(Math.hypot(...mix.mean) > 1, "and it is somewhere");
+});
+test("shares make a whole, a quarter turn changes no share, and an empty mixture is empty", () => {
+  const mix = new Mixture(PLANET);
+  const before = mix.frame().shares;
+  near(before.reduce((s, v) => s + v, 0), 1, 1e-12);
+  mix.turn(KEYS.indexOf("d2"));
+  for (let i = 0; i < 300; i++) mix.advance(0, 0.02);
+  all(mix.frame().shares, before, 1e-12);
+  near(mix.phases[KEYS.indexOf("d2")], Math.PI / 2, 1e-6);
+  assert.equal(mix.t, 0, "the clock stood still");
+  mix.set({});
+  for (let i = 0; i < 300; i++) mix.advance(0.02);
+  assert.deepEqual([mix.total, mix.beat, mix.frame().used], [0, null, 0]);
+  assert.ok(mix.amplitudes.flat().every((v) => v === 0));
+});
+test("nothing jumps when a hand brings in a level of another energy", () => {
+  const mix = new Mixture({ d0: 0.8 });
+  const phases = () => KEYS.map((_, i) => mix.phase(i));
+  let was = phases();
+  for (let i = 0; i <= 60; i++) {
+    mix.size(KEYS.indexOf("s2"), i / 80);
+    mix.advance(1 / 90);
+    const now = phases();
+    now.forEach((v, k) => assert.ok(Math.abs(Math.sin((v - was[k]) / 2)) < 0.12, `${KEYS[k]} from ${was[k]} to ${v}`));
+    was = now;
+  }
+});
+
+// --- hands ----------------------------------------------------------------------------------------------------------------------------------
+test("a gaze that is a little off still finds the thing, and a small thing before a large one wins", () => {
+  const [small, large] = [{ id: "small", at: [0.3, 0, 0], radius: 0.05, first: 1 }, { id: "large", at: [0, 0, 0], radius: 0.33 }];
+  const from = [0, 0, 1.4];
+  const to = (p) => ({ from, to: unit(p.map((v, i) => v - from[i])) });
+  assert.equal(under([large, small], to([0.3, 0, 0])).id, "small");
+  assert.equal(under([large, small], to([0.27, 0.08, 0])).id, "small", "just beside it");
+  assert.equal(under([large, small], to([0, 0, 0])).id, "large");
+  assert.equal(under([large, small], to([0.9, 0.9, 0])), null);
+  const button = { id: "button", board: place([0, -0.5, 0.3], turnAbout([1, 0, 0], -0.6)), rect: [-0.1, -0.05, 0.2, 0.08] };
+  assert.ok(miss(button, to([0, -0.5, 0.3])) < 0);
+  assert.ok(miss(button, to([0.16, -0.5, 0.3])) > 0);
+  assert.equal(miss(button, { from: [0, -0.5, -2], to: [0, 0, 1] }), Infinity, "not from behind");
+});
+test("a short still pinch is a tap, and a long one that moves is a pull", () => {
+  const seen = [];
+  const thing = { id: "a", at: [0, 0, 0], radius: 0.1, tap: () => seen.push("tap"), move: ({ by }) => seen.push(by[0]), let: () => seen.push("let") };
+  const hands = new Hands(() => [thing]);
+  const hand = (x) => ({ ray: { from: [0, 0, 1], to: [0, 0, -1] }, grip: [x, 0, 0.6], exact: false });
+  hands.down(1, hand(0), 0);
+  hands.move(1, hand(0.004));
+  hands.up(1, 0.2);
+  assert.deepEqual(seen.splice(0), ["tap", "let"]);
+  hands.down(1, hand(0), 1);
+  hands.move(1, hand(0.03));
+  hands.move(1, hand(0.05));
+  hands.up(1, 1.2);
+  const [a, b, last] = seen.splice(0);
+  near(a, 0.03, 1e-12);
+  near(b, 0.02, 1e-12);
+  assert.equal(last, "let");
+  hands.down(1, hand(0), 2);
+  hands.up(1, 2.1, { lost: true });
+  assert.deepEqual(seen, ["let"], "a hand that is lost taps nothing");
+});
+
+// --- keeping up -----------------------------------------------------------------------------------------------------------------------------
+/** A headset of 90 pictures a second whose clouds take `cost` seconds at full resolution, beside `rest` for everything else. */
+const wait = (share, { cost, rest = 0.002, rate = 90 }) => Math.ceil((cost * share * share + rest) * rate) / rate;
+test("clouds that take too long are drawn with fewer pixels until the frames are on time, and sharper again when there is time", () => {
+  const pace = new Pace();
+  for (let i = 0; i < 3000; i++) pace.tick(wait(pace.share, { cost: 0.04 }));
+  assert.ok(wait(pace.share, { cost: 0.04 }) < 0.0112, `at ${pace.share}`);
+  assert.ok(pace.share > 0.36, "and no blurrier than it has to be");
+  const calm = pace.share;
+  for (let i = 0; i < 20000; i++) pace.tick(wait(pace.share, { cost: 0.004 }));
+  assert.ok(pace.share > calm && pace.share <= 0.75);
+});
+test("a screen that is slower by itself does not blur the clouds for nothing", () => {
+  const pace = new Pace({ rate: 90 });
+  for (let i = 0; i < 6000; i++) pace.tick(1 / 60);
+  assert.equal(pace.share, 0.75);
+  near(pace.average, 60, 0.5);
+});
+
+// --- the scenes -----------------------------------------------------------------------------------------------------------------------------
+const finite = (v, at) => {
+  if (typeof v === "number") assert.ok(Number.isFinite(v), at);
+  else if (Array.isArray(v) || ArrayBuffer.isView(v)) v.forEach((x, i) => finite(x, `${at}[${i}]`));
+};
+for (const scene of scenes) {
+  test(`${scene.name}: says what it is, and lists only what can be drawn`, () => {
+    assert.match(scene.name, /^[a-z][a-z0-9-]*$/);
+    assert.ok(scene.line.length <= 90, `its line is ${scene.line.length} letters long`);
+    for (const part of ["words", "headset", "flat", "notes"]) assert.ok(scene[part].length, part);
+    for (const end of ["mp4", "webp"]) assert.ok(existsSync(join(root, "xr/thumbs", `${scene.name}.${end}`)), "run tools/xr_film.mjs for its card");
+    const it = scene.make();
+    const press = (i) => it.buttons({ vr: true })[i]?.act();
+    for (let i = 0; i <= it.buttons({ vr: true }).length; i++) {
+      for (let k = 0; k < 40; k++) it.step(0.03, { head: [0.4, 0.1, 1.2], vr: true, dt: 0.03 });
+      const seen = it.things({ head: [0.4, 0.1, 1.2], hot: new Set() });
+      for (const kind of ["fogs", "lines", "balls", "boards"]) for (const [k, one] of seen[kind].entries()) for (const [name, v] of Object.entries(one)) finite(v, `${kind}[${k}].${name}`);
+      assert.equal(new Set(seen.boards.map((b) => b.id)).size, seen.boards.length, "no two boards share a name");
+      const { story, rows } = it.tell({ vr: true });
+      assert.ok(!/NaN|undefined|Infinity/.test(JSON.stringify([story, rows])), JSON.stringify(rows));
+      press(i);
+    }
+  });
+}
+
+test("all that a scene's page loads has one mark, so that a browser never mixes it with an earlier version", { skip: process.platform === "win32" }, () => {
+  const out = mkdtempSync(join(tmpdir(), "qmkit-xr-"));
+  try {
+    execFileSync("bash", [join(root, "tools/build_xr.sh"), out], { stdio: "ignore" });
+    const marks = new Set();
+    for (const file of readdirSync(out, { recursive: true }).map(String).filter((f) => /\.(js|html)$/.test(f))) {
+      const text = readFileSync(join(out, file), "utf8");
+      const loads = file.endsWith(".js") ? [...text.matchAll(/^(?:import|export|}) ?(?:.*?from )?"(\..*?)"/gm)] : [...text.matchAll(/ (?:src|href)="(?!https:)([^"]*\.(?:js|css)[^"]*)"/g)];
+      for (const [, to] of loads) {
+        const [path, mark] = to.split("?v=");
+        assert.ok(existsSync(join(out, dirname(file), path)), `${file} needs ${to}`);
+        assert.ok(join(out, dirname(file), path).startsWith(out), `${file} takes ${to} from elsewhere`);
+        marks.add(mark);
+      }
+    }
+    assert.equal(marks.size, 1);
+    assert.match([...marks][0], /^[0-9a-f]{10}$/);
+  } finally {
+    rmSync(out, { recursive: true });
+  }
+});
+
+// --- a visit ----------------------------------------------------------------------------------------------------------------------------------
+/** WebGL that agrees to everything and draws nothing. */
+const glass = (canvas, seen = []) => new Proxy({ canvas, enable: (what) => seen.push(["enable", what]), disable: (what) => seen.push(["disable", what]), drawArrays: () => seen.push(["draw"]) }, {
+  get: (it, name) => {
+    if (name in it) return it[name];
+    if (/^[A-Z_0-9]+$/.test(name)) return name;
+    if (name === "getParameter") return () => 8;
+    if (name === "getProgramParameter" || name === "getShaderParameter") return () => true;
+    if (name === "isContextLost") return () => false;
+    return () => ({});
+  },
+});
+test("a ball inside a cloud is drawn without regard to the depth of the cloud's middle, and any other ball with it", async () => {
+  const { Things } = await import("../../xr/kit/things.js");
+  const seen = [];
+  const things = new Things(glass({}, seen));
+  const tests = (ball) => {
+    seen.length = 0;
+    things.ball({ matrix: [], eye: [0, 0, 1] }, { at: [0, 0, -1], radius: 0.01, tint: [1, 1, 1, 1], ...ball });
+    return seen.filter(([what, it]) => what === "draw" || it === "DEPTH_TEST").at(-2)[0];
+  };
+  assert.equal(tests({ inside: true }), "disable");
+  assert.equal(tests({}), "enable");
+});
+async function visit(scene, options) {
+  const words = new Proxy({ canvas: {}, measureText: (t) => ({ width: 500 * t.length }) }, { get: (it, name) => it[name] ?? (() => {}), set: () => true });
+  globalThis.document = { hidden: false, addEventListener() {}, createElement: () => ({ getContext: () => words }) };
+  globalThis.IntersectionObserver = class { observe() {} };
+  globalThis.requestAnimationFrame = () => 0;
+  globalThis.cancelAnimationFrame = () => {};
+  globalThis.devicePixelRatio = 1;
+  const headset = install(globalThis, options);
+  const canvas = Object.assign(new EventTarget(), { style: {}, width: 300, height: 200, clientWidth: 300, clientHeight: 200 });
+  canvas.getContext = () => (canvas.gl ??= glass(canvas));
+  const { Room } = await import("../../xr/kit/room.js");
+  const room = new Room(canvas, scene.make());
+  const world = (p) => point(room.stage, p);
+  const run = (n) => { for (let i = 0; i < n; i++) headset.step(); };
+  const press = (label) => {
+    const b = room.pressable().find((t) => t.id === `button ${label}`);
+    assert.ok(b, `there is a button ${label}`);
+    const [x, y, w, h] = b.rect;
+    const hand = headset.pinch(world(point(b.board, [x + w / 2, y + h / 2, 0])));
+    run(2);
+    hand.open();
+    run(1);
+  };
+  return { room, headset, world, run, press };
+}
+test("a visit: the scene stands before the viewer and stays there, answers to pinches, and lets go", async () => {
+  const { Room } = await import("../../xr/kit/room.js");
+  const { room, headset, world, run, press } = await visit(scenes[0]);
+  assert.ok(await Room.offered());
+  headset.head = [1, 1.2, 2];
+  headset.yaw = Math.PI / 2; // facing −x
+  await room.enter();
+  assert.ok(!(headset.wanted.optionalFeatures ?? []).includes("hand-tracking"), "asked for, the headset would stop showing the viewer's own hands");
+  run(3);
+  const [x, y, z] = world([0, 0, 0]);
+  near(Math.hypot(x - 1, z - 2), 1.4, 1e-3);
+  near(x, -0.4, 1e-3);
+  near(y, 1.2, 0.2);
+  headset.head = [0.7, 1.3, 2.2];
+  headset.yaw = 1;
+  run(5);
+  all(world([0, 0, 0]), [x, y, z], 1e-9, "it does not follow the head");
+
+  const mix = room.scene.mix;
+  const i = KEYS.indexOf("p0");
+  const { at } = room.scene.grips()[i];
+  const hand = headset.pinch(world(at));
+  run(2);
+  const inwards = unit(world([0, 0, 0]).map((v, k) => v - world([at[0], at[1], 0])[k]));
+  for (let k = 0; k < 20; k++) {
+    hand.move(inwards.map((v) => 0.005 * v));
+    run(1);
+  }
+  hand.open();
+  run(1);
+  // What fingers hold moves 1.4 times as far as they do, and the first 18 mm only tell a pull from a tap.
+  assert.ok(mix.sizes[i] > ((0.1 * 1.4) - 0.03) / 0.18 && mix.sizes[i] <= (0.1 * 1.4) / 0.18, `a tenth of a metre of pull: ${mix.sizes[i]}`);
+  const tapped = headset.pinch(world(room.scene.grips()[i].at));
+  run(3);
+  tapped.open();
+  assert.equal(mix.goal.quarters[i], 1);
+
+  const hands = [0.06, -0.06].map((side) => headset.pinch(world([side, 0, 0]), { hand: [0.7 + side, 0.9, 1.9] }));
+  run(2);
+  for (let k = 0; k < 12; k++) {
+    hands[0].move([0.01, 0, 0]);
+    hands[1].move([-0.01, 0, 0]);
+    run(1);
+  }
+  hands.forEach((h) => h.open());
+  assert.ok(room.scene.scale > 1.7, `apart by three times: ${room.scene.scale}`);
+
+  press("Empty");
+  run(400);
+  assert.ok(mix.total < 1e-9);
+  press("Pause");
+  assert.equal(room.playing, false);
+  headset.head = [3, 1.6, 0];
+  press("Bring it here");
+  run(1);
+  near(Math.hypot(world([0, 0, 0])[0] - 3, world([0, 0, 0])[2]), 1.4, 1e-3);
+  press("Leave VR");
+  assert.equal(room.session, null);
+  assert.ok(room.visit.rate > 85);
+});
+test("a headset that cannot say where the floor is still works", async () => {
+  const { room, world, run } = await visit(scenes[0], { floor: false });
+  await room.enter();
+  run(3);
+  near(Math.hypot(...[0, 2].map((i) => world([0, 0, 0])[i])), 1.4, 1e-3);
+});
