@@ -6,6 +6,19 @@ Needs["QMKit`"];
 (* The modules that the table covers and this package leaves out, on purpose. *)
 leftOut = {};
 
+(* No result may rest on Wolfram alone. Whatever the package can be asked is compared here with numbers that something else worked out: those of
+   the table, which come from mpmath, or those of the Python version in python.json. What neither reaches has to stand in this list, and in
+   README.md, as {symbol, name}. *)
+onlyWolfram = {};
+
+(* So the calls are noted as they come from outside the package: {symbol} for a function or a constructor, {symbol, name} for a member. *)
+asked = {}; settings = <||>; held = <||>;
+SetAttributes[note, HoldAll];
+note[QMKit`Private`ask[symbol_, data_, name_, _]] := (held[symbol] = Keys[data]; AppendTo[asked, {symbol, name}]);
+note[body_] := AppendTo[asked, FirstCase[Hold[body], HoldPattern[QMKit`Private`bind[symbol_, ___]] :> {symbol}, {}, Infinity]];
+QMKit`Private`bind[symbol_Symbol, spec_, _] /; (settings[symbol] = Replace[spec, (name_ -> _) :> name, {1}]; False) := Null;
+QMKit`Private`guard[body_] /; (If[Not[QMKit`Private`$inside], note[body]]; False) := Null;
+
 number[text_String] := Block[{stream = StringToStream[text]}, With[{value = Read[stream, Number]}, Close[stream]; N[value]]]
 rows = Function[{id, func, params, expected, rtol, atol},
     <|"id" -> id, "func" -> func, "p" -> ImportString[params, "RawJSON"], "expected" -> number[expected], "rtol" -> number[rtol], "atol" -> number[atol]|>] @@@
@@ -90,3 +103,28 @@ KeyValueMap[
   Function[{family, some}, If[Not[MemberQ[leftOut, family]],
     VerificationTest[#["id"] & /@ misses[some], {}, TestID -> "reference values: " <> family <> ", " <> ToString[Length[some]]]]],
   GroupBy[rows, First[StringSplit[#["func"], "."]] &]]
+
+(* The same rows with exact numbers put in, for the formulas themselves. Numerical methods answer with machine numbers here too. *)
+exactly[row_] := Append[row, "p" -> (row["p"] /. x_Real :> Rationalize[x, 0])]
+byFormula = Select[rows, MemberQ[{"infinite", "harmonic", "barrier", "well", "step", "gaussian", "box", "superpose", "superpose_harmonic", "cat", "hydrogen", "qubit", "bell",
+  "eraser", "ghost", "paths", "hom", "frames", "grover", "ions", "zeno", "hbt", "spin", "teleport"}, First[StringSplit[#["func"], "."]]] &];
+VerificationTest[{#["id"] & /@ misses[exactly /@ byFormula], Precision[value[Sequence @@ StringSplit[#["func"], ".", 2], exactly[#]["p"]]] & /@ byFormula // Union},
+  {{}, {Infinity}}, TestID -> "reference values from exact input: " <> ToString[Length[byFormula]]]
+
+(* Python's values: the call with exact numbers put in at the start, and the formula with them put in at the end. *)
+calls = Import[FileNameJoin[{$root, "wolfram", "Tests", "python.json"}], "RawJSON"];
+far[got_, call_] := With[{all = Flatten[{N[got, 20]}], want = call["expected"] . {1, I}},
+  If[Length[all] === Length[want] && VectorQ[all, NumericQ], Max[Abs[all - want] - call["tol"] (1 + Abs[want])], got]]
+early[call_] := ReleaseHold[ToExpression[call["call"], InputForm, Hold] /. given[call]]
+given[call_] := Normal[KeyMap[ToExpression, ToExpression /@ call["with"]]]
+late[call_] := ToExpression[call["call"]] /. given[call]
+VerificationTest[Select[calls, Not[TrueQ[far[early[#], #] <= 0]] &][[All, "call"]], {}, TestID -> "Python's values: " <> ToString[Length[calls]]]
+VerificationTest[Select[calls, #["with"] =!= <||> && Not[TrueQ[far[late[#], #] <= 0]] &][[All, "call"]], {}, TestID -> "Python's values, with symbols"]
+
+(* Everything that can be asked: every function, every member, and what an object works out when it is made, except for its workings. *)
+workings = {"n_min", "kind", "cross", "smooth", "half", "kinetic", "q", "starts", "edges", "gx", "gy", "self"};
+objects = DownValues[QMKit`Private`members][[All, 1, 1, 1]] // Cases[_Symbol?(Context[#] === "QMKit`" &)];
+everything = Join[List /@ Keys[settings] // Select[Not[MemberQ[objects, First[#]]] &],
+  Join @@ Table[{object, #} & /@ Join[Keys[QMKit`Private`members[object]], Complement[Lookup[held, object, {}], settings[object], workings]], {object, objects}]];
+functions = Select[Names["QMKit`*"], StringContainsQ[ToString[ToExpression["QMKit`" <> # <> "::usage"]], "[" ] &];
+VerificationTest[{Complement[functions, SymbolName /@ Keys[settings]], Complement[everything, asked, onlyWolfram]}, {{}, {}}, TestID -> "nothing rests on Wolfram alone"]
