@@ -212,6 +212,8 @@ export class GpuSplitStep2D {
   run(steps = 1) {
     if (!Number.isInteger(steps) || steps < 1) throw new RangeError(`steps must be a positive integer, got ${steps}`);
     const { nx, ny, size } = this.grid;
+    // Few steps to a submission on a large grid, so that a browser's watchdog never sees one long job.
+    const most = Math.min(64, Math.max(1, Math.floor(2 ** 24 / size)));
     for (let done = 0; done < steps;) {
       const encoder = this.device.createCommandEncoder();
       const pass = encoder.beginComputePass();
@@ -221,8 +223,7 @@ export class GpuSplitStep2D {
         pass.dispatchWorkgroups(...count);
       };
       if (done === 0) go(this.start, Math.min(size / 64, 32768), Math.ceil(size / 64 / 32768));
-      // At most 64 steps to a submission, so that a browser's watchdog never sees one long job.
-      for (const to = Math.min(steps, done + 64); done < to;) {
+      for (const to = Math.min(steps, done + most); done < to;) {
         done++;
         go(this.x, ny);
         go(done < steps ? this.between : this.end, nx);
