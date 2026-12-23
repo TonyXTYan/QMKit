@@ -529,6 +529,18 @@ test("nothing sounds before a press, then states, ladder and spots do, and Mute 
   waves.length = 0;
   await step("ArrowUp");
   assert.deepEqual(waves, ["triangle"]);
+  // Another box has tones of its own, also while those of the last one still sound.
+  view.set({ start: "pebble" });
+  await view.settled();
+  await pass(2);
+  waves.length = 0;
+  for (const key of ["Home", "ArrowUp", "ArrowUp"]) await step(key);
+  assert.equal(waves.at(-1), "sine");
+  assert.equal(view.shown.frame.chosen[0], 2);
+  view.set({ start: "square" });
+  await view.settled();
+  await pass(2);
+  for (const key of ["Home", "ArrowUp", "ArrowUp"]) await step(key);
   view.act("bend", 1);
   view.press(true);
   glides.length = 0;
@@ -547,6 +559,7 @@ test("nothing sounds before a press, then states, ladder and spots do, and Mute 
   button("Mute").click();
   await view.settled();
   assert.deepEqual([await step("ArrowUp"), await after(along(bottom, top)), await after(press)], [[], [], []]);
+  fade();
   button("Sound").click();
   assert.equal((await step("ArrowUp")).length, 1);
   view.destroy();

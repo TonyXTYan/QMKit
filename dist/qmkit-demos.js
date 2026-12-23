@@ -10768,9 +10768,10 @@ const heard = (picture) => ({
         const slid = frame.chosen[0] === keep.quiet; // the level that a slide along the ladder ended on, which has sounded
         const fresh = now !== last && last !== null && (keep.quiet ?? null) === null;
         if ((fresh || frame.wheel !== wheel) && params.sound === "on" && frame.drawn === 1) {
-          // Each tone is known by its box, level and way of hearing, so that the wheel carries it along and a new state does not.
+          // Each tone is known by its box, for which its highest level at rest stands, by its level and by the way of hearing it, so that
+          // the wheel carries it along and a new state does not.
           const alone = 0.6 / sqrt(frame.chosen.length);
-          ring(frame.chosen.map((n, k) => [`${frame.version} ${n} ${how}`, pitch(frame, how, n), frame.parts ? frame.parts[k] ** 2 : alone, WAVES[frame.rest.voices[n]]]).filter(([, f]) => f));
+          ring(frame.chosen.map((n, k) => [`${frame.rest.high} ${n} ${how}`, pitch(frame, how, n), frame.parts ? frame.parts[k] ** 2 : alone, WAVES[frame.rest.voices[n]]]).filter(([, f]) => f));
         }
         wheel = frame.wheel;
         if (slid) keep.quiet = null;
