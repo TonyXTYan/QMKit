@@ -2,7 +2,7 @@
 // reads them, and its settings as text, to take elsewhere. It is made from what every demo has, so none has to do anything for it.
 
 import { controls, make, put } from "./controls.js";
-import { choice, defaults } from "./define.js";
+import { choice, usual } from "./define.js";
 
 const DEGREE = Math.PI / 180;
 const tidy = (v) => (typeof v === "number" ? +v.toPrecision(6) : v);
@@ -13,7 +13,7 @@ export const SPEEDS = [0.1, 0.25, 0.5, 1, 2, 4, 10].map((v) => [v, `${{ 0.25: "Â
 export const form = (params, get, set, on) => ({ demo: { params }, get params() { return get(); }, set, on });
 
 /** The settings of a view that are not as the demo starts with them. */
-const changed = ({ demo, params }) => Object.entries(defaults(demo)).flatMap(([name, usual]) => (params[name] === usual ? [] : [[name, params[name]]]));
+const changed = ({ demo, params }) => Object.entries(usual(demo, params)).flatMap(([name, value]) => (params[name] === (demo.params[name].brings ? demo.params[name].value : value) ? [] : [[name, params[name]]]));
 /** Where a picture that can be turned is seen from, in degrees, if not from where it starts. */
 function seen({ main: { table }, shown }) {
   if (!table || table.yaw === null || !shown) return [];

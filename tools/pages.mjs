@@ -19,7 +19,7 @@ import { fresh } from "./fresh.mjs";
 /** Other pages of the site that the front page links to: `[address from there, words]`. tests/js/gallery.test.mjs fails if one is missing. */
 export const LINKS = [["docs/", "Documentation"]];
 /** Pages among the demos that are not demos, each with an index.html and scripts of its own in demos/<name>/. They have a card in the grid. */
-export const PAGES = [{ name: "gpu", title: "GPU check", kind: "utilities", line: "See how fast QMKit runs on your graphics card, and whether it gets the same answer." }, { name: "topological-conveyor", title: "Topological conveyor", kind: "games", line: "Deliver quantized charge by winding a lattice cycle around a gap closing." }];
+export const PAGES = [{ name: "gpu", title: "GPU check", kind: "utilities", line: "See how fast QMKit runs on your graphics card, and whether it gets the same answer." }];
 
 const thumbs = join(dirname(fileURLToPath(import.meta.url)), "../demos/thumbs");
 const safe = (text) => String(text).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);

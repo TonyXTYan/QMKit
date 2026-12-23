@@ -1,7 +1,12 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {Pump,simulate,berryIndex,idealIndex,minimumGap} from "../../js/rice-mele.js";
-import {counts,limitsOf,missions,scoreAttempt,tableOf,usual,wide} from "../../demos/topological-conveyor/courier-game.js";
+import {Conveyor,MISSIONS,USUAL,counts,cyclesOf,evaluate} from "../../demos/topological-conveyor.js";
+import {find} from "../../demos/all.js";
+import {film,run} from "../../demos/index.js";
+import {asPage} from "../../demos/kit/advanced.js";
+import {read} from "../../demos/kit/given.js";
+import {settle} from "../../demos/kit/define.js";
 const near=(a,b,tol)=>assert.ok(Math.abs(a-b)<tol,`${a} vs ${b}; tolerance ${tol}`);
 test("band index is quantized, reversed by orientation, and vanishes for a displaced loop",()=>{
   near(berryIndex(),1,1e-10);
@@ -47,40 +52,121 @@ test("independent complex-amplitude RK4 reference agrees with Bloch/current solv
   const ref=rk4Reference(opts),actual=simulate({...opts,dt:.002});
   near(actual.q,ref.q,2e-6);near(actual.excitation,ref.ex,2e-6);
 });
-test("all three missions are possible, fail and pass on simulated outcomes, and scoring rewards valid rush",()=>{
-  const pass=[{delta:.55,Delta:1,bias:0,duration:16,direction:1},{delta:.45,Delta:.7,bias:0,duration:12,direction:-1},{delta:.45,Delta:.8,bias:.35,duration:20,direction:1}];
-  missions.forEach((m,i)=>{
-    const bad={...m.initial,cycles:m.cycles},good={...pass[i],cycles:m.cycles};
-    assert.equal(scoreAttempt(m,bad,simulate(bad)).success,false);
-    assert.equal(scoreAttempt(m,good,simulate(good)).success,true);
-  });
-});
 test("input and time guards, deterministic fixed steps",()=>{
   assert.throws(()=>new Pump({nk:0}),RangeError);assert.throws(()=>new Pump({duration:Infinity}),RangeError);
   const p=new Pump();assert.throws(()=>p.step(-1),RangeError);assert.throws(()=>p.advance(NaN),RangeError);
   p.advance(10);assert.ok(p.frame().normError<1e-11);p.advance(1e6);near(p.t,p.end,1e-10);
 });
-test("the advanced part: an assignment keeps its limits, wide ones are all valid, and only a run as fine as usual counts",()=>{
-  for(const m of missions){
-    const own=limitsOf(m,false);
-    assert.deepEqual([own.delta[1],own.Delta[1],own.duration[1]*m.cycles,own.cycles],[m.deltaMax,m.DeltaMax,m.deadline,[m.cycles,m.cycles]]);
-    for(const [k,[min,max]] of Object.entries(own))assert.ok(min>=wide[k][0]&&max<=wide[k][1],k);
-    for(const k of ["delta","Delta","bias","duration"])assert.ok(m.initial[k]>=own[k][0]&&m.initial[k]<=own[k][1],k);
-  }
-  for(const end of [0,1]){
-    const p={...Object.fromEntries(Object.entries(limitsOf(missions[0],true)).map(([k,v])=>[k,v[end]])),direction:1,nk:20,dt:.1};
-    const pump=new Pump(p);pump.advance(.5);assert.ok(Number.isFinite(pump.frame().q)&&Number.isFinite(minimumGap(p)));
-  }
-  assert.ok(counts(usual,false)&&counts({nk:320,dt:.0125},false));
-  assert.ok(!counts(usual,true)&&!counts({nk:40,dt:.025},false)&&!counts({nk:80,dt:.05},false));
+
+// --- the game ---------------------------------------------------------------------------------------------------------------------
+const demo=find("topological-conveyor");
+const GOOD=[
+  {mission:0,contrast:.55,stagger:1,duration:16},
+  {mission:1,contrast:.45,stagger:.7,duration:12,direction:"reverse"},
+  {mission:2,contrast:.45,stagger:.8,duration:20},
+];
+/** The same run in the module's own words. */
+const asPump=(p)=>({delta:p.contrast,Delta:p.stagger,bias:p.bias,duration:p.duration,direction:p.direction==="reverse"?-1:1,cycles:cyclesOf(p),nk:p.momenta,dt:p.dt});
+test("each assignment fails as it is given, can be delivered, and keeps its score while others are played",()=>{
+  const game=new Conveyor(settle(demo));
+  const deliver=(p)=>{game.set(p);game.launch();game.advance(game.end);return game.frame();};
+  MISSIONS.forEach((m,mission)=>{
+    const bad=deliver(settle(demo,{mission}));
+    assert.ok(bad.finished&&!bad.result.won&&!(mission in bad.records));
+    const p=settle(demo,GOOD[mission]),good=deliver(p),direct=simulate(asPump(p));
+    assert.ok(good.result.won&&good.records[mission]===good.result.score&&good.result.score>=100);
+    near(good.q,direct.q,1e-12);near(good.excitation,direct.excitation,1e-12);
+    assert.deepEqual([Object.keys(good.records).length,good.attempts],[mission+1,2]);
+  });
+  const quick=settle(demo,{...GOOD[0],duration:15}),end=simulate(asPump(quick));
+  assert.ok(evaluate(quick,end).won&&evaluate(quick,end).score>evaluate(settle(demo,GOOD[0]),simulate(asPump(settle(demo,GOOD[0])))).score,"time to spare is worth more");
+  assert.equal(evaluate({...quick,duration:19},end).won,false);
 });
-test("a run as a table has a line for each moment and the numbers of the last one",()=>{
-  const run=new Pump({duration:4,nk:20,dt:.1}),history=[run.frame()];
-  for(let i=0;i<8;i++)history.push(run.advance(.5));
-  const [first,names,...rows]=tableOf(run.p,history).trimEnd().split("\n");
-  assert.match(first,/^# .*delta = 0.65, Delta = 1.15.*nk = 20, dt = 0.1$/);
-  assert.equal(names.split(",").length,6);
-  assert.equal(rows.length,9);
-  const last=rows.at(-1).split(",").map(Number);
-  near(last[0],4,1e-9);near(last[2],run.frame().q,1e-9);near(last[3],run.frame().excitation,1e-9);
+test("a trial, a look back and an experiment earn nothing",()=>{
+  const p=settle(demo,GOOD[0]),game=new Conveyor(p);
+  game.advance(20);
+  assert.deepEqual([game.frame().finished,game.frame().result,game.frame().records],[true,null,{}]);
+  game.launch();game.advance(3);game.seek(16);
+  assert.deepEqual(game.frame().records,{});
+  for(const more of [{limits:"off"},{momenta:40},{dt:.05}]){
+    const other=settle(demo,{...GOOD[0],...more});
+    assert.ok(!counts(other));
+    game.set(other);game.launch();game.advance(20);
+    assert.deepEqual([game.frame().result,game.frame().records],[null,{}]);
+  }
+  assert.ok(counts(p)&&counts({...p,momenta:320,dt:.0125}));
+  assert.deepEqual(USUAL,{momenta:p.momenta,dt:p.dt});
+});
+test("any moment can be gone back to, and is the same however it was reached",()=>{
+  const p={...GOOD[2],limits:"off",cycles:2,bias:.35};
+  const it=run(demo,p),other=run(demo,p);
+  for(const t of [7.013,31.4,40,12.337,3.2,3.21,0,25]){
+    it.seek(t);
+    const pump=new Pump(asPump(it.params));
+    for(let i=1;i<=Math.floor(t/.025+1e-9);i++){pump.step(.025);pump.t=i*.025;}
+    if(t-pump.t>1e-12)pump.step(t-pump.t);
+    const f=pump.frame();
+    for(const [a,b] of [[it.readings.carried,f.q],[it.readings.excitation,f.excitation],[it.readings.onA,f.subA],[it.readings.current,f.current],[it.readings.theta,f.theta]])near(a,b,1e-10);
+    other.reset();other.advance(t);
+    assert.deepEqual(it.frame.curve.map(([a])=>a),other.frame.curve.map(([a])=>a));
+    assert.ok(it.frame.curve.length<=402&&it.frame.curve.every(([a])=>a<=t+1e-12));
+  }
+});
+test("an assignment narrows the settings and brings those to start from, and without its limits all of the range is there",()=>{
+  MISSIONS.forEach((m,mission)=>{
+    const p=settle(demo,{mission});
+    for(const [k,v] of Object.entries(m.initial))assert.equal(p[k],v,k);
+    const most=settle(demo,{mission,contrast:1,stagger:3,bias:3,duration:60});
+    assert.deepEqual([most.contrast,most.stagger,most.bias,most.duration*cyclesOf(most)],[m.contrast,m.stagger,m.bias[1],m.deadline]);
+    const least=settle(demo,{mission,contrast:0,stagger:0,bias:-3,duration:0});
+    assert.deepEqual([least.contrast,least.stagger,least.bias,least.duration],[.1,.2,m.bias[0],2]);
+  });
+  const wide=settle(demo,{limits:"off",contrast:1,stagger:3,bias:-3,duration:60,cycles:6});
+  assert.deepEqual([wide.contrast,wide.stagger,wide.bias,cyclesOf(wide)],[1,3,-3,6]);
+  assert.deepEqual([settle(demo,{limits:"on"},wide).bias,settle(demo,{limits:"on"},wide).duration],[0,18]);
+  assert.equal(settle(demo,{mission:0},settle(demo,GOOD[0])).contrast,GOOD[0].contrast,"the same assignment again brings nothing");
+  assert.deepEqual(read(demo,"?mission=1&limits=off&bias=-2").options.params,{mission:1,limits:"off",bias:-2});
+  for(const end of [0,1]){
+    const p=settle(demo,{limits:"off",...Object.fromEntries(["contrast","stagger","bias","duration"].map(k=>[k,[demo.params[k].min,demo.params[k].max][end]])),momenta:20,dt:.1});
+    const it=run(demo,p);it.advance(.5);assert.ok(Number.isFinite(it.readings.carried)&&Number.isFinite(it.readings.gap));
+  }
+});
+test("its numbers can be saved as a table with a line for each moment",async()=>{
+  const {blob}=await film("topological-conveyor",{as:"numbers",params:GOOD[0],fps:10,seed:1});
+  const lines=(await blob.text()).trim().split("\n");
+  const names=lines.find(l=>l.includes("carried")).split(",");
+  for(const name of ["carried","excitation","onA","current","theta"])assert.ok(names.some(n=>n.trim()===name),name);
+  near(Number(lines.at(-1).split(",")[names.findIndex(n=>n.trim()==="carried")]),simulate(asPump(settle(demo,GOOD[0]))).q,1e-3);
+});
+test("on its page: a delivery opens the next assignment, which brings its own settings and limits",async()=>{
+  const {parse,settle:lay,run:pass}=await import("./page.mjs");
+  const {page}=await import("../../tools/pages.mjs");
+  const {place}=await import("../../demos/page.js");
+  parse(page(demo));
+  const view=place(demo,document.querySelector(".demo"));
+  try{
+    lay([document.querySelector(".demo")]);await pass(3);
+    const button=text=>document.querySelectorAll("button").find(e=>e.textContent===text);
+    const slider=k=>document.querySelector(`[data-param="${k}"]`);
+    const said=()=>document.querySelector(".words").textContent;
+    assert.ok(view.playing&&button("Next assignment").disabled);
+    for(const k of ["contrast","stagger","duration"]){slider(k).value=String(GOOD[0][k]);slider(k).fire("input");}
+    await pass(3);
+    button("Run delivery").click();
+    await pass(90,()=>/Delivered, for/.test(said()));
+    assert.match(said(),/Delivered, for 1\d\d points\. The next assignment is open\./);
+    assert.equal(view.readings.won,1);
+    assert.equal(button("Next assignment").disabled,false);
+    button("Next assignment").click();await pass(3);
+    assert.deepEqual([view.params.mission,view.params.contrast,view.params.duration],[1,.22,6]);
+    assert.deepEqual([Number(slider("contrast").max),Number(slider("stagger").max),Number(slider("duration").max)],[.45,.7,12]);
+    assert.equal(Object.keys(view.shown.frame.records).length,1);
+    view.set({mission:2});await pass(3);
+    assert.ok(slider("bias").disabled&&view.params.bias===.35);
+    view.pause();
+    // An assignment brings settings, so what is copied has to name any that differ from those, also where they are what the demo starts with.
+    view.set({mission:1,contrast:.25});await pass(3);
+    assert.match(asPage(view),/params: \{ mission: 1, contrast: 0\.25 \}/);
+    assert.deepEqual(settle(demo,{mission:1,contrast:.25}),view.params);
+  }finally{view.destroy();}
 });
