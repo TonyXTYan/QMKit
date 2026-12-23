@@ -6,7 +6,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { parse, run as pass, settle } from "./page.mjs";
 import * as qm from "../../js/qmkit.js";
-import bragg, { bestMirror, classes, outcome, pulseOf, scales, solve, transferred } from "../../demos/bragg.js";
+import bragg, { bestMirror, classes, outcome, pulseOf, quick, scales, solve, transferred } from "../../demos/bragg.js";
 import { atoms, lattice, light, spins } from "../../demos/helium.js";
 import { defaults, settle as settings } from "../../demos/kit/define.js";
 import { run } from "../../demos/index.js";
@@ -89,6 +89,29 @@ test("a difference frequency δ moves the resonance by δ/2k, in the direction o
   const { profile } = run(bragg, p).frame;
   const best = profile.reduce((a, b) => (b[1] > a[1] ? b : a))[0];
   near(best, (1e3 * 2 * Math.PI * 40e3) / (2 * scales(p).k), 2);
+});
+
+test("nothing is left out: transfer in lobes beyond a gap, and loss into other orders far from the resonance", () => {
+  const lobes = P({ order: 3, shape: "square", duration: 100, rabi: 359.0294, spread: 40 });
+  const [pulse, list] = [pulseOf(lobes), classes(lobes, { wide: 3.5, fewest: 5 })];
+  near(quick(pulse, list), list.reduce((sum, [q, w]) => sum + w * pulse.transfer(q), 0), 2e-3);
+  const wide = P({ atom: "he3", angle: 129, order: 2, shape: "square", duration: 31.5, rabi: 2, spread: 15.5, detuning: -164 });
+  let stay = 0;
+  for (const [q, w] of classes(wide)) {
+    const { orders, re, im } = pulseOf(wide).amplitudes(q);
+    stay += w * (re[orders.indexOf(-2)] ** 2 + im[orders.indexOf(-2)] ** 2);
+  }
+  near(outcome(pulseOf(wide), classes(wide)).stay, stay, 2e-3);
+  near(read(wide).stayed, stay, 2e-3);
+});
+
+test("a lattice far off resonance does nothing, and Mirror and Beam splitter look far enough to beat a detuning", () => {
+  const far = P({ angle: 10, duration: 100, rabi: 100, detuning: 200, spread: 0 });
+  near(pulseOf(far).transfer(scales(far).miss), 0, 1e-9);
+  const p = P({ shape: "square", duration: 100, detuning: 20, spread: 0 });
+  const by = (goal) => outcome(pulseOf(p, { rabi: solve(p, goal).rabi }), classes(p));
+  assert.ok(by("mirror").go > 0.75);
+  near(by("splitter").go, by("splitter").stay, 0.01);
 });
 
 test("a narrow resonance far from the middle is still resolved", () => {

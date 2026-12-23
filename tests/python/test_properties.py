@@ -1234,6 +1234,8 @@ def test_bragg_symmetries_and_errors(qm):
         quick = b.pulse(1, 200.0, width, shape)
         assert quick.transfer() == pytest.approx(b.pulse(1, 200.0, width, shape, step=1e-5).transfer(), abs=1e-6)
         assert quick.trace(np.linspace(quick.start, quick.end, 41))["rows"][-1].tolist() == pytest.approx(np.abs(quick.amplitudes()["psi"]) ** 2, abs=1e-6)
+    # Far off resonance nothing happens, however far apart in energy the neighbours are.
+    assert b.pulse(1, 300.0, 0.1).transfer(150.0) < 1e-9
     # Strong light shortens the steps by itself: nothing is lost, and the shares stay right.
     for step in (0.2, 1.0):
         strong = np.abs(b.pulse(1, 1000.0, 0.03, step=step).amplitudes(0.1)["psi"]) ** 2

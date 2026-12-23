@@ -33,12 +33,14 @@ pub struct Pulse {
     pub area: f64,
 }
 
-/// A run at one offset: the states m, their free energies, their amplitudes, and which of them is wanted.
+/// A run at one offset: the states m, their free energies, their amplitudes, and which of them is wanted, and the longest
+/// step that follows them.
 struct Run {
     m: Vec<i64>,
     energy: Vec<f64>,
     c: Vec<C64>,
     into: usize,
+    most: f64,
 }
 
 impl Pulse {
@@ -87,14 +89,25 @@ impl Pulse {
             return invalid("offset and rabi must be finite");
         }
         let n = self.order as f64;
-        let reach = (self.rabi + n * n).sqrt() + offset.abs() - n;
-        let more = 4 + (reach.max(0.0) / 2.0).ceil() as i64;
+        // About the largest momentum that the light gives.
+        let reach = (self.rabi + n * n).sqrt() + offset.abs();
+        let more = 4 + ((reach - n).max(0.0) / 2.0).ceil() as i64;
         let m: Vec<i64> = (-more..=self.order + more)
             .map(|i| 2 * i - self.order)
             .collect();
         let mut c = vec![C64::new(0.0, 0.0); m.len()];
         c[more as usize] = C64::new(1.0, 0.0);
+        // Shorter steps for strong light, for neighbours far apart in energy, whose phase must not come round within one, and for
+        // short pulses.
+        let smooth = match self.shape {
+            Shape::Gaussian => self.width / 3.0,
+            Shape::Sine => self.width / 12.0,
+            Shape::Square => f64::INFINITY,
+        };
+        let strong = (40.0 * self.step).min(8.0) / self.rabi;
+        let apart = (40.0 * self.step).min(4.0) / (4.0 * (reach + 1.0));
         Ok(Run {
+            most: self.step.min(strong).min(apart).min(smooth),
             energy: m.iter().map(|&v| (v as f64 + offset).powi(2)).collect(),
             into: (more + self.order) as usize,
             m,
@@ -102,20 +115,13 @@ impl Pulse {
         })
     }
 
-    /// Carries a run from t0 to t1, in equal steps no longer than `step`, and shorter for strong light and for short pulses.
+    /// Carries a run from t0 to t1, in equal steps no longer than `run.most`.
     fn carry(&self, run: &mut Run, t0: f64, t1: f64) {
         if !(t1 > t0) {
             return;
         }
         let n = run.c.len();
-        let smooth = match self.shape {
-            Shape::Gaussian => self.width / 3.0,
-            Shape::Sine => self.width / 12.0,
-            Shape::Square => f64::INFINITY,
-        };
-        let strong = (40.0 * self.step).min(8.0) / self.rabi;
-        let most = self.step.min(strong).min(smooth);
-        let steps = ((t1 - t0) / most - 1e-9).ceil();
+        let steps = ((t1 - t0) / run.most - 1e-9).ceil();
         let dt = (t1 - t0) / steps;
         let turn = FREE.map(|a| {
             let phase = |e: &f64| C64::from_polar(1.0, -a * dt * e);

@@ -30,28 +30,37 @@ class Pulse:
         half, area, smooth, self._rise = shapes[shape]
         self.order, self.rabi, self.width, self.shape, self.step = int(order), float(rabi), float(width), shape, float(step)
         self.start, self.end, self.area = -half, half, rabi * area
-        self._most = min(step, min(40 * step, 8) / rabi if rabi else step, smooth)     # shorter steps for strong light and for short pulses
+        self._smooth = smooth
 
     def envelope(self, t):
         f = lambda v: self.rabi * self._rise(v) if abs(v) <= self.end else 0.0
         return f(t) if np.ndim(t) == 0 else np.array([f(float(v)) for v in np.ravel(t)]).reshape(np.shape(t))
 
+    def _reach(self, offset):
+        """About the largest momentum that the light gives."""
+        return math.sqrt(self.rabi + self.order ** 2) + abs(offset)
+
+    def _most(self, offset):
+        """The longest step: shorter for strong light, for neighbours far apart in energy, whose phase must not come round within one, and for short pulses."""
+        s = self.step
+        return min(s, min(40 * s, 8) / self.rabi if self.rabi else s, min(40 * s, 4) / (4 * (self._reach(offset) + 1)), self._smooth)
+
     def _basis(self, offset):
         """The states m, enough of them that none of the edge is ever reached, and the start, every atom in −order."""
         n = self.order
-        more = 4 + math.ceil(max(math.sqrt(self.rabi + n * n) + abs(offset) - n, 0) / 2)
+        more = 4 + math.ceil(max(self._reach(offset) - n, 0) / 2)
         m = 2 * np.arange(-more, n + more + 1) - n
         c = np.zeros(m.size, dtype=complex)
         c[more] = 1
         return m, c, more + n
 
-    def _carry(self, energy, c, t0, t1):
-        """The amplitudes `c` taken from t0 to t1, in equal steps no longer than `_most`."""
+    def _carry(self, offset, m, c, t0, t1):
+        """The amplitudes `c` taken from t0 to t1, in equal steps."""
         if not t1 > t0:
             return c
-        steps = math.ceil((t1 - t0) / self._most - 1e-9)
+        steps = math.ceil((t1 - t0) / self._most(offset) - 1e-9)
         dt = (t1 - t0) / steps
-        turn = [np.exp(-1j * a * dt * energy) for a in FREE]
+        turn = [np.exp(-1j * a * dt * (m + offset) ** 2) for a in FREE]
         for k in range(steps):
             t = t0 + k * dt
             for s in range(6):
@@ -75,12 +84,12 @@ class Pulse:
 
     def amplitudes(self, offset=0.0, t=None):
         m, c, _ = self._basis(offset)
-        return {"orders": m, "psi": self._carry((m + offset) ** 2, c, self.start, self.end if t is None else min(t, self.end))}
+        return {"orders": m, "psi": self._carry(offset, m, c, self.start, self.end if t is None else min(t, self.end))}
 
     def transfer(self, offset=0.0):
         def one(q):
             m, c, into = self._basis(q)
-            return abs(self._carry((m + q) ** 2, c, self.start, self.end)[into]) ** 2
+            return abs(self._carry(q, m, c, self.start, self.end)[into]) ** 2
         return one(offset) if np.ndim(offset) == 0 else np.array([one(float(q)) for q in offset])
 
     def trace(self, times, offset=0.0):
@@ -90,7 +99,7 @@ class Pulse:
             to = min(max(t, self.start), self.end)
             if to < at:
                 raise ValueError("times must not go back")
-            c = self._carry((m + offset) ** 2, c, at, to)
+            c = self._carry(offset, m, c, at, to)
             at = to
             rows.append(np.abs(c) ** 2)
         return {"orders": m, "rows": np.array(rows).reshape(-1, m.size)}

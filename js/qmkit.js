@@ -2627,27 +2627,29 @@ class BraggPulse {
     };
     if (!Object.hasOwn(shapes, shape)) throw new RangeError(`shape must be one of ${Object.keys(shapes).join(", ")}, got ${shape}`);
     const [half, area, smooth, rise] = shapes[shape];
-    const most = Math.min(step, Math.min(40 * step, 8) / rabi, smooth); // shorter steps for strong light and for short pulses
-    Object.assign(this, { order, rabi, width, shape, step, most, start: -half, end: half, area: rabi * area, rise });
+    Object.assign(this, { order, rabi, width, shape, step, smooth, start: -half, end: half, area: rabi * area, rise });
   }
   envelope(t) {
     return mapX(t, (v) => (Math.abs(v) <= this.end ? this.rabi * this.rise(v) : 0));
   }
   /** What a run at one offset needs: the states m, enough of them that none of the edge is ever reached, and their free energies. */
   #basis(offset) {
-    const { order, rabi } = this;
-    const more = 4 + Math.ceil(Math.max(Math.sqrt(rabi + order * order) + Math.abs(offset) - order, 0) / 2);
+    const { order, rabi, step, smooth } = this;
+    const reach = Math.sqrt(rabi + order * order) + Math.abs(offset); // about the largest momentum that the light gives
+    const more = 4 + Math.ceil(Math.max(reach - order, 0) / 2);
     const n = order + 1 + 2 * more;
     const m = Float64Array.from({ length: n }, (_, i) => 2 * (i - more) - order);
     const re = new Float64Array(n);
     re[more] = 1; // every atom starts in −order
-    return { n, m, energy: m.map((v) => (v + offset) ** 2), re, im: new Float64Array(n), into: more + order };
+    // Shorter steps for strong light, for neighbours far apart in energy, whose phase must not come round within one, and for short pulses.
+    const most = Math.min(step, Math.min(40 * step, 8) / rabi, Math.min(40 * step, 4) / (4 * (reach + 1)), smooth);
+    return { n, m, most, energy: m.map((v) => (v + offset) ** 2), re, im: new Float64Array(n), into: more + order };
   }
-  /** Carries the amplitudes in `b` from t0 to t1, in equal steps no longer than `most`. */
+  /** Carries the amplitudes in `b` from t0 to t1, in equal steps no longer than `b.most`. */
   #carry(b, t0, t1) {
     if (!(t1 > t0)) return;
-    const { n, energy, re, im } = b;
-    const steps = Math.ceil((t1 - t0) / this.most - 1e-9);
+    const { n, energy, most, re, im } = b;
+    const steps = Math.ceil((t1 - t0) / most - 1e-9);
     const dt = (t1 - t0) / steps;
     const turn = FREE.map((a) => energy.map((e) => Math.cos(a * dt * e)));
     const lean = FREE.map((a) => energy.map((e) => -Math.sin(a * dt * e)));

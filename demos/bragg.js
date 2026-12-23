@@ -61,16 +61,29 @@ const half = (list) => (Math.abs(list[0][0] + list.at(-1)[0]) > 1e-12 || list.le
   : list.slice(0, (list.length + 1) / 2).map(([q, w], i) => [q, 2 * i + 1 === list.length ? w : 2 * w]));
 const mean = (pulse, list) => list.reduce((sum, [q, w]) => sum + w * pulse.transfer(q), 0);
 /**
- * Goes through the velocities from the resonance outwards. `visit(q, weight)` says whether the pulse does next to nothing there, and
- * after four of those in a row the rest of that side is left out. Gives back the weight left out.
+ * Goes through the velocities from the resonance outwards. `visit(q, weight)` says whether the pulse does next to nothing there. After
+ * four of those in a row, every third is enough until something happens again, and none where the light cannot supply the energy, which
+ * is no more than 2Ω: past |q| = Ω/2n for the wanted order, and for `all` of them further than that from every whole q. Gives back the
+ * weight left out.
  */
-function outwards(list, visit) {
+function outwards({ rabi, order }, list, visit, all = false) {
   const near = list.reduce((m, [q], i) => (Math.abs(q) < Math.abs(list[m][0]) ? i : m), 0);
+  const beside = list.length > 1 ? 9 * (list[1][0] - list[0][0]) : 0;
+  const far = all ? (q) => Math.abs(q - Math.round(q)) > Math.max(beside, rabi / 2) : (q) => Math.abs(q) > rabi / (2 * order);
   let left = list.reduce((sum, [, w]) => sum + w, 0);
+  const idle = (i) => {
+    left -= list[i][1];
+    return visit(...list[i]);
+  };
   for (const [from, by] of [[near, -1], [near + 1, 1]]) {
-    for (let i = from, idle = 0; list[i] && idle < 4; i += by) {
-      left -= list[i][1];
-      idle = visit(...list[i]) ? idle + 1 : 0;
+    for (let i = from, quiet = 0; list[i]; i += by) {
+      if (quiet >= 4) {
+        if (far(list[i][0])) continue;
+        if (quiet++ % 3 !== 0) continue;
+        if (idle(i)) continue;
+        for (const k of [i - by, i - 2 * by]) if (!far(list[k][0])) idle(k); // the two passed over
+        quiet = 0;
+      } else quiet = idle(i) ? quiet + 1 : 0;
     }
   }
   return left;
@@ -78,7 +91,7 @@ function outwards(list, visit) {
 /** The share transferred for less work, to about 0.002. */
 export function quick(pulse, list) {
   let sum = 0;
-  outwards(list, (q, w) => {
+  outwards(pulse, list, (q, w) => {
     const go = pulse.transfer(q);
     sum += w * go;
     return go < 0.002;
@@ -99,28 +112,33 @@ const least = (v, places = 4) => +v.toPrecision(places);
 /** The shares of the cloud transferred and left where they were. */
 export function outcome(pulse, list) {
   let [go, stay] = [0, 0];
-  const left = outwards(list, (q, w) => {
+  const left = outwards(pulse, list, (q, w) => {
     const { orders, re, im } = pulse.amplitudes(q);
     const [a, b] = [pulse.order, -pulse.order].map((m) => re[orders.indexOf(m)] ** 2 + im[orders.indexOf(m)] ** 2);
     go += w * a;
     stay += w * b;
-    return a < 0.002 && b > 0.99;
-  });
+    return a < 0.002 && b > 0.998;
+  }, true);
   stay += left;
   return { go, stay };
 }
-/** The Rabi frequency in kHz that would turn every atom over in a long pulse of this duration, by the lowest-order formula. */
+/**
+ * The Rabi frequency in kHz that would turn every atom over in a long pulse of this duration, by the lowest-order formula, and how many
+ * times that it takes to swamp the detuning.
+ */
 function guess(p, duration = p.duration) {
-  const { perKHz, perMicrosecond } = scales(p);
+  const { perKHz, perMicrosecond, miss } = scales(p);
   const n = p.order;
   const width = (duration * perMicrosecond) / FWHM[p.shape];
   let area = p.shape === "gaussian" ? width * Math.sqrt(TAU / n) : width; // ∫ (Ω(t)/Ω)ⁿ dt
   let up = 1;
   for (let j = 1; j < n; j++) up *= 8 * j * j;
   if (p.shape === "sine") for (let j = 1; j <= n; j++) area *= (2 * j - 1) / (2 * j);
-  return ((Math.PI / area) * up) ** (1 / n) / perKHz;
+  const rabi = ((Math.PI / area) * up) ** (1 / n);
+  return [rabi / perKHz, (4 * n * Math.abs(miss) * up) ** (1 / n) / rabi];
 }
 const enough = { wide: 3.5, fewest: 5 }; // velocities for looking around
+const sparse = { fine: 2.5, wide: 3.5, fewest: 3 }; // and for the map
 /**
  * The Rabi frequency in kHz that makes a pulse of this duration a mirror, the first one that transfers the most, or a beam splitter,
  * the first one that transfers as many as it leaves.
@@ -134,7 +152,9 @@ export function solve(p, goal = "mirror", { duration = p.duration, looks = 30, r
     const { go, stay } = outcome(pulse, list);
     return go - stay;
   };
-  const end = Math.min(1.8 * guess(p, duration), most);
+  const [first, times] = guess(p, duration);
+  const end = Math.min(Math.max(1.8, 3 * times) * first, most);
+  looks = Math.min(Math.ceil((looks * Math.max(end, first)) / (1.8 * first)), 4 * looks); // off resonance there is further to look, as closely
   const at = Array.from({ length: looks + 1 }, (_, i) => (end * i) / looks);
   const v = at.map(f);
   const best = Math.max(...v);
@@ -146,7 +166,7 @@ export function solve(p, goal = "mirror", { duration = p.duration, looks = 30, r
       return { rabi: (a + b) / 2, reached: true };
     }
   }
-  const peak = v.findIndex((y, i) => i > 0 && y >= (v[i - 1] ?? 0) && y >= (v[i + 1] ?? -1) && (goal !== "mirror" || y > 0.6 * best));
+  const peak = v.findIndex((y, i) => i > 0 && y >= (v[i - 1] ?? 0) && y >= (v[i + 1] ?? -1) && (goal !== "mirror" || y > 0.9 * best));
   const i = peak < 0 ? v.indexOf(best) : peak;
   let [a, b] = [at[Math.max(i - 1, 0)], at[Math.min(i + 1, looks)]];
   const g = (Math.sqrt(5) - 1) / 2; // golden section
@@ -244,7 +264,7 @@ export class Bragged {
     const times = Array.from({ length: TIMES + 1 }, (_, i) => span * ((2 * i) / TIMES - 1));
     times.push(pulse.end); // what comes out, a little after the last moment shown
     const sums = new Map();
-    const left = outwards(classes(p), (q, w) => {
+    const left = outwards(pulse, classes(p), (q, w) => {
       const { orders, rows } = pulse.trace(times, q);
       rows.forEach((row, i) => row.forEach((v, j) => {
         if (!sums.has(orders[j])) sums.set(orders[j], new Float64Array(times.length));
@@ -252,7 +272,7 @@ export class Bragged {
       }));
       const start = orders.indexOf(-p.order);
       return rows.every((row) => row[start] > 0.998);
-    });
+    }, true);
     sums.get(-p.order).forEach((_, i, line) => { line[i] += left; });
     const list = [...sums].sort((a, b) => a[0] - b[0]);
     this.lines = list.filter(([m, v]) => Math.abs(m) === p.order || Math.max(...v) > 0.01).map(([m, v]) => [m + p.order, Array.from(v)]);
@@ -291,12 +311,16 @@ export class Bragged {
     const key = JSON.stringify([p.atom, p.order, p.shape, p.detuning, p.spread, s.rate, long, strong]);
     if (this.map?.key === key) return;
     // Far along both scales the atoms swing faster than any such map can show, and every point is a lot of work: fewer do.
-    const fewer = long * strong > 1.5e5 ? 3 : long * strong > 5e4 ? 2 : 1;
+    const all = { ...p, duration: long };
+    const last = pulseOf(all, { rabi: strong });
+    const reach = Math.sqrt(last.rabi + p.order ** 2) + Math.abs(s.miss);
+    const work = classes(all, sparse).length * (last.end - last.start) * (reach + 1) * (reach + 5); // about, for the corner that takes most
+    const fewer = long * strong > 1e5 || work > 6e5 ? 3 : long * strong > 3e4 || work > 8e4 ? 2 : 1;
     const [columns, rows] = [MAP.columns / fewer, MAP.rows / fewer];
     const data = new Float32Array(columns * rows);
     for (let c = 0; c < columns; c++) {
       const duration = (long * (c + 0.5)) / columns;
-      const list = half(classes({ ...p, duration }, { fine: 2.5, wide: 3.5, fewest: 3 })); // longer pulses tell more velocities apart
+      const list = half(classes({ ...p, duration }, sparse)); // longer pulses tell more velocities apart
       for (let r = 0; r < rows; r++) data[r * columns + c] = quick(pulseOf(p, { duration, rabi: (strong * (r + 0.5)) / rows, step: MAP.step }), list);
     }
     this.map = { key, long, strong, ...finer(data, columns, rows) };
