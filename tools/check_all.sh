@@ -77,6 +77,7 @@ step "Demos to play with";              node tests/js/play.test.mjs
 step "More demos to play with";         node tests/js/play-more.test.mjs
 step "The interferometer puzzle";       node tests/js/interferometer.test.mjs
 step "Quantum noughts and crosses";     node tests/js/noughts.test.mjs
+step "Spin squeezing";                 node tests/js/squeezing.test.mjs
 step "Eigenstate sandbox";             node tests/js/eigenstates.test.mjs
 step "Build the periodic table";        node tests/js/periodic.test.mjs
 step "Turning Stern–Gerlach magnets";  node tests/js/stern-gerlach.test.mjs

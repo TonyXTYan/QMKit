@@ -160,33 +160,55 @@ export const oscillator = Object.freeze({
 const ROWS = 65; // from pole to pole
 const COLUMNS = 128; // round the equator
 
-/** A picture on the sphere of a spin made of n halves: what does not change while the state does. */
+/** The rotation matrices that a map needs, one for each of its rows. The last few sets are kept, because a new `s` needs the same ones. */
+const sets = new Map();
+function turnsOf(n, rows) {
+  const key = `${n} ${rows}`;
+  const found = sets.get(key) ?? Array.from({ length: rows }, (_, i) => qm.spin.rotation({ j: n / 2, angle: (Math.PI * i) / (rows - 1) }));
+  sets.delete(key);
+  sets.set(key, found);
+  if (sets.size > 3) sets.delete(sets.keys().next().value);
+  return found;
+}
+
+/**
+ * A picture on the sphere of a spin made of n halves: what does not change while the state does. `s` says which: 0 is the Wigner function,
+ * −1 the Husimi function, 1 the P function, and there is one for every number between. Above 0 a map has detail as fine as the n-th
+ * multipole in full strength, so take `finely(n)` for its rows and columns.
+ */
 export class SpinMap {
-  constructor(n) {
-    this.n = n;
-    this.size = n + 1;
-    const delta = qm.spin.kernel(n / 2);
-    this.turns = Array.from({ length: ROWS }, (_, i) => qm.spin.rotation({ j: n / 2, angle: (Math.PI * i) / (ROWS - 1) }));
-    // ⟨m|R Δ R†|m′⟩ for a tilt by each θ. The turn by φ goes in as a phase later.
-    this.kernels = this.turns.map((d) => {
+  constructor(n, { s = 0, rows = ROWS, columns = COLUMNS } = {}) {
+    Object.assign(this, { n, s, rows, columns, size: n + 1 });
+    const delta = qm.spin.kernel(n / 2, s);
+    this.turns = turnsOf(n, rows);
+    // ⟨m|R Δ R†|m′⟩ for a tilt by each θ. The turn by φ goes in as a phase later. The southern half is the northern one upside down.
+    this.kernels = [];
+    for (let i = 0; i < rows; i++) {
       const { size } = this;
+      if (2 * i > rows - 1) {
+        this.kernels.push(Float64Array.from(this.kernels[rows - 1 - i]).reverse());
+        continue;
+      }
+      const d = this.turns[i];
       const out = new Float64Array(size * size);
+      const line = new Float64Array(size);
       for (let a = 0; a < size; a++) {
+        for (let k = 0; k < size; k++) line[k] = d[a * size + k] * delta[k];
         for (let b = 0; b <= a; b++) {
           let sum = 0;
-          for (let k = 0; k < size; k++) sum += d[a * size + k] * delta[k] * d[b * size + k];
+          for (let k = 0; k < size; k++) sum += line[k] * d[b * size + k];
           out[a * size + b] = out[b * size + a] = sum;
         }
       }
-      return out;
-    });
-    this.waves = Array.from({ length: COLUMNS }, (_, j) => Float64Array.from({ length: 2 * this.size }, (_, q) => (q % 2 ? Math.sin : Math.cos)(((q >> 1) * 2 * Math.PI * j) / COLUMNS)));
+      this.kernels.push(out);
+    }
+    this.waves = Array.from({ length: columns }, (_, j) => Float64Array.from({ length: 2 * this.size }, (_, q) => (q % 2 ? Math.sin : Math.cos)(((q >> 1) * 2 * Math.PI * j) / columns)));
   }
-  /** W at ROWS polar angles and COLUMNS round the axis, of a pure state's amplitudes or a density matrix, both { re, im } from all up to all down. */
-  wigner({ re, im }) {
-    const { size, waves } = this;
+  /** The picture at `rows` polar angles and `columns` round the axis, of a pure state's amplitudes or a density matrix, both { re, im } from all up to all down. */
+  of({ re, im }) {
+    const { size, waves, rows, columns } = this;
     const mixed = re.length === size * size;
-    const out = new Float32Array(ROWS * COLUMNS);
+    const out = new Float32Array(rows * columns);
     this.kernels.forEach((kernel, i) => {
       const parts = new Float64Array(2 * size); // the share that turns q times round the axis
       for (let q = 0; q < size; q++) {
@@ -198,20 +220,25 @@ export class SpinMap {
           parts[2 * q + 1] += k * (mixed ? im[r] : im[b - q] * re[b] - re[b - q] * im[b]);
         }
       }
-      for (let j = 0; j < COLUMNS; j++) {
+      for (let j = 0; j < columns; j++) {
+        const wave = waves[j];
         let sum = parts[0];
-        for (let q = 1; q < size; q++) sum += 2 * (parts[2 * q] * waves[j][2 * q] - parts[2 * q + 1] * waves[j][2 * q + 1]);
-        out[i * COLUMNS + j] = sum;
+        for (let q = 1; q < size; q++) sum += 2 * (parts[2 * q] * wave[2 * q] - parts[2 * q + 1] * wave[2 * q + 1]);
+        out[i * columns + j] = sum;
       }
     });
     return out;
   }
+  /** The Wigner function, from a map with s = 0. */
+  wigner(state) {
+    return this.of(state);
+  }
   /** The chance to find every atom pointing along each direction. */
   husimi({ re, im }) {
-    const { size, waves } = this;
-    const out = new Float32Array(ROWS * COLUMNS);
+    const { size, waves, rows, columns } = this;
+    const out = new Float32Array(rows * columns);
     this.turns.forEach((d, i) => {
-      for (let j = 0; j < COLUMNS; j++) {
+      for (let j = 0; j < columns; j++) {
         let [a, b] = [0, 0];
         for (let k = 0; k < size; k++) {
           const v = d[k * size]; // the turned state with all spins up
@@ -219,11 +246,19 @@ export class SpinMap {
           a += v * (re[k] * c + im[k] * s);
           b += v * (im[k] * c - re[k] * s);
         }
-        out[i * COLUMNS + j] = a * a + b * b;
+        out[i * columns + j] = a * a + b * b;
       }
     });
     return out;
   }
+}
+/** Rows and columns that follow the finest detail a state of n halves can have, eight points to a wave. */
+export const finely = (n) => ({ rows: Math.max(ROWS, 4 * n + 1), columns: Math.max(COLUMNS, 8 * n) });
+/** How much a map at `s` magnifies the finest detail of a state, against the Wigner function: C(2n + 1, n)^(s/2). */
+export function magnified(n, s) {
+  let log = 0;
+  for (let k = 1; k <= n; k++) log += Math.log((n + 1 + k) / k);
+  return Math.exp((s * log) / 2);
 }
 
 /** States of n qubits that share everything alike, as amplitudes { re, im } of 0, 1, … n of them in the state 1, which is the pole at the bottom. */
@@ -284,18 +319,18 @@ const RULE = Array.from({ length: ROWS }, (_, i) => {
   return (4 * w * Math.sin(a)) / (ROWS - 1);
 });
 
-/** Draws such a map on a Globe: one hue above zero, the opposite one below, brighter as |W| grows by `gain`, turned round the axis by `turn`. */
-export function paint(ball, c, { map, theme, keep, key, gain = 1.1, turn = 0 }) {
+/** Draws such a map on a Globe, with its `rows` and `columns` if it has others than usual: one hue above zero, the opposite one below, brighter as |W| grows by `gain`, turned round the axis by `turn`. */
+export function paint(ball, c, { map, rows = ROWS, columns = COLUMNS, theme, keep, key, gain = 1.1, turn = 0 }) {
   const dark = theme.name === "dark";
   const [plus, minus] = [phaseColour(1, 0), phaseColour(-1, 0)];
   ball.skin(c, {
     theme, keep, own: true, most: 340, key,
     colour: (p, lit, d) => {
-      const u = (Math.acos(Math.min(Math.max(p[2], -1), 1)) / Math.PI) * (ROWS - 1);
-      const v = ((((Math.atan2(p[1], p[0]) - turn) / (2 * Math.PI)) % 1) + 1) % 1 * COLUMNS;
-      const [i, j] = [Math.min(Math.floor(u), ROWS - 2), Math.floor(v) % COLUMNS];
+      const u = (Math.acos(Math.min(Math.max(p[2], -1), 1)) / Math.PI) * (rows - 1);
+      const v = ((((Math.atan2(p[1], p[0]) - turn) / (2 * Math.PI)) % 1) + 1) % 1 * columns;
+      const [i, j] = [Math.min(Math.floor(u), rows - 2), Math.floor(v) % columns];
       const [a, b] = [u - i, v - Math.floor(v)];
-      const at = (r, s) => map[r * COLUMNS + (s % COLUMNS)];
+      const at = (r, s) => map[r * columns + (s % columns)];
       const value = (1 - a) * ((1 - b) * at(i, j) + b * at(i, j + 1)) + a * ((1 - b) * at(i + 1, j) + b * at(i + 1, j + 1));
       const glow = 1 - Math.exp(-gain * Math.abs(value));
       const hue = value > 0 ? plus : minus;

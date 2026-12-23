@@ -307,6 +307,51 @@ SpinTwist[100, 0.20]["wineland"] > 1                  (* True    twisted too far
 
 0.063 is 12 decibels better than independent spins.
 
+`evolve` takes any field and any twist, $H = \sum_a B_a J_a + \sum_{ab} \chi_{ab} J_a J_b$, and `squeezing` gives the same figures for any state. Two twists at right angles, $H \propto J_yJ_z + J_zJ_y$, press the patch in along $z$ and draw it out along $y$ for as long as it is small, so the best they do falls as $1/n$ and not as $n^{-2/3}$:
+
+```python
+start = qm.spin.twisted(100, 0)                       # every spin along x
+two = qm.spin.evolve(start, 0.021, twist=[[0, 0, 0], [0, 0, 1], [0, 1, 0]])
+qm.spin.squeezing(two)["wineland"]                    # 0.0376  the best of one twist is 0.063
+qm.spin.squeezing(two)["fisher"]                      # 36.1    with the cleverest measurement, over that of independent spins
+```
+
+```julia
+start = qm.Spin.twisted(100, 0)                       # every spin along x
+two = qm.Spin.evolve(start, 0.021; twist = [0 0 0; 0 0 1; 0 1 0])
+qm.Spin.squeezing(two).wineland                       # 0.0376  the best of one twist is 0.063
+qm.Spin.squeezing(two).fisher                         # 36.1    with the cleverest measurement, over that of independent spins
+```
+
+```wl
+start = N[SpinTwisted[100, 0]];                       (* every spin along x *)
+two = SpinEvolve[start, 0.021, "twist" -> {{0, 0, 0}, {0, 0, 1}, {0, 1, 0}}];
+SpinSqueezing[two]["wineland"]                        (* 0.0376  the best of one twist is 0.063 *)
+SpinSqueezing[two]["fisher"]                          (* 36.1    with the cleverest measurement, over that of independent spins *)
+```
+
+The picture of a state on the ball is a weighted sum of the chances $p_m$ along each direction, $W(\theta, \varphi) = \sum_m \Delta_m p_m$. The weights decide which picture: a number $s$ runs from the Husimi function at $-1$ through the Wigner function at $0$ to the P function at $1$. For three spins:
+
+```python
+qm.spin.kernel(1.5, -1)                               # [1.0, 0.0, 0.0, 0.0]  only "all of them up" counts
+qm.spin.kernel(1.5)                                   # [1.686, -1.003, 0.385, -0.068]
+qm.spin.kernel(1.5, 1)                                # [4.0, -6.0, 4.0, -1.0]  binomial coefficients with signs
+```
+
+```julia
+qm.Spin.kernel(1.5, -1)                               # [1.0, 0.0, 0.0, 0.0]  only "all of them up" counts
+qm.Spin.kernel(1.5)                                   # [1.686, -1.003, 0.385, -0.068]
+qm.Spin.kernel(1.5, 1)                                # [4.0, -6.0, 4.0, -1.0]  binomial coefficients with signs
+```
+
+```wl
+SpinKernel[3/2, -1]                                   (* {1, 0, 0, 0}  only "all of them up" counts *)
+SpinKernel[1.5]                                       (* {1.686, -1.003, 0.385, -0.068} *)
+SpinKernel[3/2, 1]                                    (* {4, -6, 4, -1}  binomial coefficients with signs *)
+```
+
+Those of the P function grow as $2^n$ and nearly cancel, so with it a small error in the state becomes a large one in the picture.
+
 ## Atoms in one wave
 
 `condensate` · [demo](https://tonyxtyan.github.io/QMKit/demo/condensate/)
