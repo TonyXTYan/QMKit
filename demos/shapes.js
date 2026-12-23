@@ -5,6 +5,7 @@ import { Grid2D, solve2d } from "../js/qmkit.js";
 
 export const MEV = 76.19964; // ħ²/(m·nm²) for an electron
 export const LEVELS = 24; // how many states are worked out
+const MORE = 12; // and how many above them, which only `squeeze` needs
 const POINTS = 4200; // about how many points of the grid lie inside, whatever the size of the box
 const MOST = 300; // the most points along one axis
 const SMALLEST = 0.25; // a box with less room than this, in nm², is taken for a slip of the hand
@@ -102,11 +103,120 @@ export function hold(layers, V = null, count = LEVELS) {
   if (V) for (let i = 0, q = 0; i < grid.nx; i++) for (let j = 0; j < grid.ny; j++, q++) ground[q] = V(grid.x[i], grid.y[j]);
   const inside = region.reduce((n, v) => n + (v > 0), 0);
   if (inside < 60) return null;
-  const { energies, states } = solve2d.eigen({ V: ground, grid, region, count: min(count, floor(inside / 4)) });
+  const found = solve2d.eigen({ V: ground, grid, region, count: min(count + MORE, floor(inside / 4)) });
+  const [energies, states] = [found.energies.slice(0, count), found.states.slice(0, count)];
   const walls = contour(region, grid);
   let edge = 0;
   for (let k = 0; k < walls.length; k += 4) edge += hypot(walls[k + 2] - walls[k], walls[k + 3] - walls[k + 1]);
-  return { grid, region, ground, energies, states, walls, area, edge };
+  return { grid, region, ground, energies, states, walls, area, edge, all: found };
+}
+/** The parts between the states of a box of the energy of moving along x, by the same links between points that the solver has. */
+function along({ grid: { nx, ny, dx, dA, size }, region, all: { states } }) {
+  const t = 1 / (2 * dx * dx);
+  const n = states.length;
+  const T = Array.from({ length: n }, () => new Float64Array(n));
+  const inside = (q) => q >= ny && region[q] > 0; // the first row, on which the grid closes, is a wall
+  for (let q = ny; q < size; q++) {
+    if (!inside(q)) continue;
+    const next = (q + ny) % size;
+    const [on, back] = [inside(next), inside(q - ny)];
+    const wall = (there) => t / max(region[q] / (region[q] - region[there]), 1e-4);
+    const still = (on ? 0 : region[next] > 0 ? t : wall(next)) + (back ? 0 : region[q - ny] > 0 ? t : wall(q - ny));
+    for (let m = 0; m < n; m++) {
+      const [a, step] = [states[m][q], on ? states[m][q] - states[m][next] : 0];
+      for (let k = 0; k <= m; k++) T[m][k] += (still * a * states[k][q] + (on ? t * step * (states[k][q] - states[k][next]) : 0)) * dA;
+    }
+  }
+  return T.map((row, m) => row.map((_, k) => (k <= m ? row[k] : T[k][m])));
+}
+/** The eigenvalues of a small symmetric matrix, given as rows, in rising order, and its eigenvectors as rows: Jacobi's rotations. */
+export function turned(rows) {
+  const n = rows.length;
+  const A = new Float64Array(n * n);
+  rows.forEach((row, i) => A.set(row, i * n));
+  const U = new Float64Array(n * n);
+  for (let i = 0; i < n; i++) U[i * (n + 1)] = 1;
+  const scale = A.reduce((s, v) => s + v * v, 0);
+  // Written out, because the wheel asks for this sixty times a second.
+  for (let sweep = 0, off = Infinity; sweep < 40 && off > 1e-24 * scale; sweep++) {
+    off = 0;
+    for (let p = 0; p < n; p++) {
+      for (let q = p + 1; q < n; q++) {
+        const v = A[p * n + q];
+        off += v * v;
+        if (v * v < 1e-28 * scale) continue;
+        const half = (A[q * n + q] - A[p * n + p]) / (2 * v);
+        const tan = (half < 0 ? -1 : 1) / (abs(half) + sqrt(half * half + 1));
+        const cos = 1 / sqrt(tan * tan + 1);
+        const sin = tan * cos;
+        for (let k = 0; k < n * n; k += n) {
+          const a = A[k + p];
+          const b = A[k + q];
+          A[k + p] = cos * a - sin * b;
+          A[k + q] = sin * a + cos * b;
+        }
+        for (let k = 0, i = p * n, j = q * n; k < n; k++, i++, j++) {
+          const a = A[i];
+          const b = A[j];
+          A[i] = cos * a - sin * b;
+          A[j] = sin * a + cos * b;
+          const c = U[i];
+          const d = U[j];
+          U[i] = cos * c - sin * d;
+          U[j] = sin * c + cos * d;
+        }
+      }
+    }
+  }
+  const order = rows.map((_, i) => i).sort((a, b) => A[a * (n + 1)] - A[b * (n + 1)]);
+  return { values: Float64Array.from(order, (i) => A[i * (n + 1)]), vectors: order.map((i) => U.slice(i * n, (i + 1) * n)) };
+}
+/**
+ * The same box made `by` times as long along x, about its middle, with the ground in it carried along. In the coordinates of the old box that only
+ * divides the energy of moving along x by by², so the new states are mixtures of the old ones, and need a small matrix and no grid. `before` is what this
+ * gave for a box a little longer or shorter: signs are chosen to go on from there.
+ */
+export function squeeze(box, by, before = null) {
+  const { grid, all, walls, energies, area } = box;
+  box.along ??= along(box);
+  const whole = Array.from(all.energies, (E, m) => box.along[m].map((v, k) => (1 / (by * by) - 1) * v + (k === m ? E : 0)));
+  // Seen from the states of a moment ago hardly anything is left to turn, which makes it quick enough for the wheel.
+  const dot = (a, b) => {
+    let sum = 0;
+    for (let k = 0; k < a.length; k++) sum += a[k] * b[k];
+    return sum;
+  };
+  const from = before?.vectors;
+  const half = from?.map((u) => whole.map((row) => dot(row, u)));
+  const { values, vectors: small } = turned(from ? half.map((row) => Float64Array.from(from, (u) => dot(row, u))) : whole);
+  const vectors = from ? small.map((u) => Float64Array.from(whole, (_, k) => u.reduce((sum, c, m) => sum + c * from[m][k], 0))) : small;
+  const mix = vectors.slice(0, energies.length).map((row, n) => {
+    const was = before?.mix[n];
+    const same = was ? row.reduce((s, v, k) => s + v * was[k], 0) : row[n];
+    return same < 0 ? row.map((v) => -v) : row;
+  });
+  const middle = (grid.x[0] + grid.x[grid.nx - 1]) / 2;
+  const move = (x) => middle + by * (x - middle);
+  const now = walls.map((v, k) => (k % 2 ? v : move(v)));
+  let edge = 0;
+  for (let k = 0; k < now.length; k += 4) edge += hypot(now[k + 2] - now[k], now[k + 3] - now[k + 1]);
+  const made = new Map();
+  const state = (n) => {
+    if (!made.has(n)) {
+      const psi = new Float64Array(grid.size);
+      mix[n].forEach((share, k) => {
+        const [c, from] = [share / sqrt(by), all.states[k]];
+        if (abs(c) > 1e-6) for (let q = 0; q < psi.length; q++) psi[q] += c * from[q];
+      });
+      made.set(n, psi);
+    }
+    return made.get(n);
+  };
+  return {
+    by, mix, vectors, state, energies: values.slice(0, energies.length), walls: now, area: area * by, edge,
+    grid: { ...grid, nx: grid.nx, ny: grid.ny, size: grid.size, x: grid.x.map(move), y: grid.y, dx: grid.dx * by, dy: grid.dy, dA: grid.dA * by },
+    back: (x) => middle + (x - middle) / by,
+  };
 }
 /** The lines on which a state is zero, without the walls. Where a hill leaves next to nothing of it, there is none to see. */
 export function nodes(psi, { grid, region }) {

@@ -139,7 +139,7 @@ second while it plays), `dense` (the most pixels to a point) and `touch(x, y, st
 A `surface` with `part: true` shows a height of which only a share has a phase: `demos/condensate.js` is the pattern. A ball in a 2D picture,
 with its circles, letters, arrow and skin, is `Globe` in `kit/globe.js`.
 
-A picture that is played with has a `hand`: `down`, `move`, `up`, `cancel`, `over`, `leave` and `key`, each called with a point (or a key's
+A picture that is played with has a `hand`: `down`, `move`, `up`, `cancel`, `over`, `leave`, `key` and `lift`, each called with a point (or a key's
 name), the state and the view. They call `view.act(…)` or `view.set(…)`, and keep what is only half done in `state.keep`, where the
 drawing finds it. `demos/sandbox.js` is the pattern on a canvas, and `demos/bowling.js` on a surface, where `state.floor(x, y)` is the place on
 the floor under the pointer. In a picture that is also turned by hand, `down` returns false where there is nothing to take hold of, and the drag
