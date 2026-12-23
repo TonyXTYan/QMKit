@@ -38,6 +38,13 @@ fn transform_is_unitary() {
 }
 
 #[test]
+fn integral_needs_a_value_for_each_point() {
+    let g = Grid::dirichlet(9, 0.0, 1.0).unwrap();
+    assert!((g.integrate(&[1.0; 9]).unwrap() - 0.9).abs() < 1e-14);
+    assert!(g.integrate(&[1.0; 8]).is_err() && g.integrate(&[1.0; 10]).is_err());
+}
+
+#[test]
 fn barrier_matches_piecewise() {
     let b = scatter::Barrier::new(2.0, 1.5, 1.0, 1.0).unwrap();
     let p = scatter::Piecewise::new(vec![0.0, 1.5], vec![0.0, 2.0, 0.0], 1.0, 1.0).unwrap();

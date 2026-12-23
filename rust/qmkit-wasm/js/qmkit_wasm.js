@@ -99,6 +99,14 @@ export function load(bytes) {
     const n = v.length / 2;
     return { re: v.slice(0, n), im: v.slice(n) };
   };
+  // Real values give a number, complex ones {re, im}.
+  const eachPart = (f, n, sum) => {
+    const part = (values) => {
+      if (values.length !== n) throw new RangeError(`expected ${n} values, got ${values.length}`);
+      return sum(values);
+    };
+    return f.re !== undefined ? { re: part(f.re), im: part(f.im) } : part(f);
+  };
   const scalarOrArray = (x, v) => (typeof x === "number" ? v[0] : v);
   const complexOut = (x, v) => {
     const h = halves(v);
@@ -159,7 +167,7 @@ export function load(bytes) {
       return call(OP.coverage, this._hdr, a, b);
     }
     integrate(f) {
-      return one(OP.integrate, this._hdr, f);
+      return eachPart(f, this.n, (part) => one(OP.integrate, this._hdr, part));
     }
     norm(psi) {
       return one(OP.norm, this._hdr, ...this.#c(psi));
@@ -215,8 +223,7 @@ export function load(bytes) {
       return fx.re !== undefined || fy.re !== undefined ? v : v.re;
     }
     integrate(f) {
-      if (f.length !== this.size) throw new RangeError(`expected ${this.size} values, got ${f.length}`);
-      return f.reduce((s, v) => s + v, 0) * this.dA;
+      return eachPart(f, this.size, (part) => part.reduce((s, v) => s + v, 0) * this.dA);
     }
     norm(psi) {
       return one(OP.norm2D, this._hdr, ...this.#c(psi));

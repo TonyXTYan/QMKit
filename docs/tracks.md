@@ -43,7 +43,7 @@ fn main() -> qmkit_core::Result<()> {
 
     let psi = evolve1d::SplitStep::new(&grid, &v, 0.005, 1.0, 1.0, None)?.step(&start, 2000)?;
     let right: Vec<f64> = grid.x.iter().zip(&psi).map(|(&x, z)| if x > 0.5 { z.norm_sqr() } else { 0.0 }).collect();
-    println!("{:.4}", grid.integrate(&right)); // 0.4424
+    println!("{:.4}", grid.integrate(&right)?); // 0.4424
     Ok(())
 }
 ```

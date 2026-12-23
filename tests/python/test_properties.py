@@ -21,6 +21,23 @@ def test_grid_axes(qm, n):
     assert math.isclose(d.dx, 3.0 / (n + 1)) and math.isclose(d.x[0], -1.0 + d.dx) and math.isclose(d.x[-1], 2.0 - d.dx)
 
 
+def test_integral_of_a_complex_function(qm):
+    # The sum of ψe^{−ikx} over x is the wavefunction's transform at k, with a real and an imaginary part.
+    gx, gy = qm.Grid.periodic(96, 30.0), qm.Grid.periodic(64, 24.0)
+    fx, fy = qm.packets.free_gaussian(1.3, 0.9, 0.8), qm.packets.free_gaussian(1.1, -0.4, -0.6)
+    want = [math.sqrt(2 * math.pi) * complex(f.phi(0.5)) for f in (fx, fy)]
+    psi = fx.psi(gx.x) * np.exp(-0.5j * gx.x)
+    assert abs(want[0].imag) > 0.2 and abs(gx.integrate(psi) - want[0]) < 1e-12
+    assert abs(gx.integrate(list(psi)) - want[0]) < 1e-12
+    assert not isinstance(gx.integrate(np.real(psi)), complex) and math.isclose(gx.integrate(np.real(psi)), want[0].real, rel_tol=1e-12)
+    assert abs(gx.overlap(psi, 2j * psi) - 2j) < 1e-12
+    g = qm.Grid2D.periodic((96, 64), (30.0, 24.0))
+    assert abs(g.integrate(g.product(psi, fy.psi(gy.x) * np.exp(-0.5j * gy.x))) - want[0] * want[1]) < 1e-12
+    for grid, bad in ((gx, psi[1:]), (gx, np.ones(97)), (gx, np.ones((96, 1))), (qm.Grid.dirichlet(10, 0, 1), np.ones(9)), (g, psi)):
+        with pytest.raises(ValueError):
+            grid.integrate(bad)
+
+
 @FAST
 @given(st.integers(8, 300), st.floats(0.5, 50), st.floats(-5, 5), st.integers(0, 2**31 - 1))
 def test_transform_parseval_and_round_trip(qm, n, length, center, seed):

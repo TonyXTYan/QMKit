@@ -67,6 +67,9 @@ class Grid:
         return (14 * hat(0) - hat(-1) - hat(1)) / 12
 
     def integrate(self, f):
+        f = np.asarray(f)
+        if f.shape != (self.n,):
+            raise ValueError(f"expected an array of shape {(self.n,)}, got {f.shape}")
         return np.sum(f) * self.dx
 
     def norm(self, psi):

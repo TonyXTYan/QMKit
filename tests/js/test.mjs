@@ -58,12 +58,12 @@ function evaluate(qm, func, p) {
   }
   switch (func) {
     case "infinite.energy": return qm.wells.infinite({ L: p.L, ...mh }).energy(p.n);
-    case "infinite.sigma_x": return qm.wells.infinite({ L: p.L }).sigmaX(p.n);
+    case "infinite.sigma_x": return qm.wells.infinite({ L: p.L, ...mh }).sigmaX(p.n);
     case "infinite.sigma_p": return qm.wells.infinite({ L: p.L, ...mh }).sigmaP(p.n);
-    case "infinite.x_matrix": return qm.wells.infinite({ L: p.L }).xMatrix(p.i, p.j);
-    case "infinite.psi": return qm.wells.infinite({ L: p.L }).psi(p.n, p.x);
+    case "infinite.x_matrix": return qm.wells.infinite({ L: p.L, ...mh }).xMatrix(p.i, p.j);
+    case "infinite.psi": return qm.wells.infinite({ L: p.L, ...mh }).psi(p.n, p.x);
     case "infinite.uncertainty": {
-      const w = qm.wells.infinite({ L: p.L });
+      const w = qm.wells.infinite({ L: p.L, ...mh });
       return w.sigmaX(p.n) * w.sigmaP(p.n);
     }
     case "harmonic.energy": return qm.wells.harmonic({ omega: p.omega, ...mh }).energy(p.n);
@@ -71,15 +71,15 @@ function evaluate(qm, func, p) {
     case "harmonic.psi": return qm.wells.harmonic({ omega: p.omega, ...mh }).psi(p.n, p.x);
     case "harmonic.x_matrix": return qm.wells.harmonic({ omega: p.omega, ...mh }).xMatrix(p.i, p.j);
     case "superpose_harmonic.mean_x":
-      return qm.superpose({ basis: qm.wells.harmonic({ omega: p.omega }), coeffs: p.coeffs }).meanX(p.t);
+      return qm.superpose({ basis: qm.wells.harmonic({ omega: p.omega, ...mh }), coeffs: p.coeffs }).meanX(p.t);
     case "finite.count": return qm.wells.finite({ V0: p.V0, a: p.a, ...mh }).count;
     case "finite.energy": return qm.wells.finite({ V0: p.V0, a: p.a, ...mh }).boundStates()[p.n - 1].E;
     case "finite.psi": return qm.wells.finite({ V0: p.V0, a: p.a, ...mh }).psi(p.n, p.x);
-    case "barrier.T": return qm.scatter.barrier({ V0: p.V0, a: p.a }).T(p.E);
-    case "barrier.T_wide": return qm.scatter.barrier({ V0: p.V0, a: p.a }).TWide(p.E);
-    case "well.T": return qm.scatter.well({ V0: p.V0, a: p.a }).T(p.E);
-    case "step.T": return qm.scatter.step({ V0: p.V0 }).T(p.E);
-    case "piecewise.T": return qm.scatter.piecewise({ edges: p.edges, V: p.V }).solve(p.E).T;
+    case "barrier.T": return qm.scatter.barrier({ V0: p.V0, a: p.a, ...mh }).T(p.E);
+    case "barrier.T_wide": return qm.scatter.barrier({ V0: p.V0, a: p.a, ...mh }).TWide(p.E);
+    case "well.T": return qm.scatter.well({ V0: p.V0, a: p.a, ...mh }).T(p.E);
+    case "step.T": return qm.scatter.step({ V0: p.V0, ...mh }).T(p.E);
+    case "piecewise.T": return qm.scatter.piecewise({ edges: p.edges, V: p.V, ...mh }).solve(p.E).T;
     case "cat.wigner":
     case "cat.density":
     case "cat.mean_n":
@@ -92,8 +92,8 @@ function evaluate(qm, func, p) {
     case "hydrogen.mean_r": return qm.hydrogen({ Z: p.Z, k: p.k, ...mh }).meanR(p.n, p.l);
     case "hydrogen.radial": return qm.hydrogen({ Z: p.Z, k: p.k, ...mh }).radial(p.n, p.l, p.r);
     case "hydrogen.polar": return qm.hydrogen().polar(p.l, p.m, p.u);
-    case "hydrogen.x_matrix": return qm.hydrogen().positionMatrix(p.s1, p.s2)[0].re;
-    case "hydrogen.z_matrix": return qm.hydrogen().positionMatrix(p.s1, p.s2)[2].re;
+    case "hydrogen.x_matrix": return qm.hydrogen(p).positionMatrix(p.s1, p.s2)[0].re;
+    case "hydrogen.z_matrix": return qm.hydrogen(p).positionMatrix(p.s1, p.s2)[2].re;
     case "qubit.rabi": return qm.qubit.rabi(p);
     case "qubit.ramsey": return qm.qubit.ramsey(p);
     case "qubit.rotate": return qm.qubit.rotate(p.v, p)["xyz".indexOf(p.axis)];
@@ -117,7 +117,13 @@ function evaluate(qm, func, p) {
       const seen = qm.frames.change({ re: p.re.flat(), im: p.im.flat() });
       return func === "frames.purity" ? qm.frames.purity(seen) : seen.re[p.at[0] * p.re.length + p.at[1]];
     }
-    case "lattice.energy": return qm.lattice.optical(p).energy(p.k, p.band);
+    case "lattice.energy":
+    case "lattice.velocity": return qm.lattice.optical(p)[func.slice(8)](p.k, p.band);
+    case "lattice.width":
+    case "lattice.gap": return qm.lattice.optical(p)[func.slice(8)];
+    case "lattice.bloch_period": return qm.lattice.optical(p).blochPeriod(p.force);
+    case "lattice.swing":
+    case "lattice.zener": return qm.lattice.optical(p)[func.slice(8)](p.force);
     case "grover.success": return qm.grover.search(p).success(p.steps);
     case "grover.classical": return qm.grover.search(p).classical(p.looks);
     case "grover.marked_re":
@@ -129,11 +135,18 @@ function evaluate(qm, func, p) {
     case "shor.amplitude_im": return qm.shor.register(p).amplitude(p.reading, p)[func.slice(-2)];
     case "shor.chance": return qm.shor.chance(p);
     case "ions.both0":
+    case "ions.odd":
     case "ions.both1": return qm.ions.gate(p).populations(p.t)[func.slice(5)];
     case "ions.fidelity": return qm.ions.gate(p).fidelity(p.t);
+    case "ions.displacement_re":
+    case "ions.displacement_im": return qm.ions.gate(p).displacement(p.t)[func.slice(-2)];
+    case "ions.phase": return qm.ions.gate(p).phase(p.t);
     case "zeno.driven": return qm.zeno.driven(p);
     case "zeno.population": return qm.zeno.population(p);
     case "zeno.watched": return qm.zeno.decay(p).watched(p.t, p.n);
+    case "zeno.amplitude_re":
+    case "zeno.amplitude_im": return qm.zeno.decay(p).amplitude(p.t)[func.slice(-2)];
+    case "hbt.filling": return qm.hbt.filling({ ...p, length: qm.hbt.length(p) });
     case "hbt.g2": return qm.hbt.g2(p.distance, { ...p, length: qm.hbt.length(p) });
     case "spin.rotation": return qm.spin.rotation(p)[p.at[0] * (2 * p.j + 1) + p.at[1]];
     case "spin.kernel": return qm.spin.kernel(p.j)[p.at];
@@ -157,6 +170,7 @@ function evaluate(qm, func, p) {
       return Math.atan2(b * c - a * d, a * c + b * d);
     }
     case "gaussian.sigma": return qm.packets.freeGaussian({ sigma0: p.sigma0, ...mh }).sigma(p.t);
+    case "gaussian.mean_x": return qm.packets.freeGaussian({ sigma0: p.sigma0, x0: p.x0, k0: p.k0, ...mh }).meanX(p.t);
     case "gaussian.psi_re":
     case "gaussian.psi_im": {
       const v = qm.packets.freeGaussian({ sigma0: p.sigma0, x0: p.x0, k0: p.k0, ...mh }).psi(p.x, p.t);
@@ -164,14 +178,45 @@ function evaluate(qm, func, p) {
     }
     case "gaussian.phi_re":
     case "gaussian.phi_im": {
-      const v = qm.packets.freeGaussian({ sigma0: p.sigma0, x0: p.x0, k0: p.k0 }).phi(p.k);
+      const v = qm.packets.freeGaussian({ sigma0: p.sigma0, x0: p.x0, k0: p.k0, ...mh }).phi(p.k, p.t);
       return func.endsWith("re") ? v.re : v.im;
     }
     case "box.phi": return qm.fourier.box({ a: p.a }).phi(p.k);
     case "box.series_coeff": return qm.fourier.box({ a: p.a }).seriesCoeff(p.n, p.L);
-    case "superpose.mean_energy": return qm.superpose({ basis: qm.wells.infinite({ L: p.L }), coeffs: p.coeffs }).meanEnergy;
-    case "superpose.delta_energy": return qm.superpose({ basis: qm.wells.infinite({ L: p.L }), coeffs: p.coeffs }).deltaEnergy;
-    case "superpose.mean_x": return qm.superpose({ basis: qm.wells.infinite({ L: p.L }), coeffs: p.coeffs }).meanX(p.t);
+    case "superpose.mean_energy": return qm.superpose({ basis: qm.wells.infinite({ L: p.L, ...mh }), coeffs: p.coeffs }).meanEnergy;
+    case "superpose.delta_energy": return qm.superpose({ basis: qm.wells.infinite({ L: p.L, ...mh }), coeffs: p.coeffs }).deltaEnergy;
+    case "superpose.mean_x": return qm.superpose({ basis: qm.wells.infinite({ L: p.L, ...mh }), coeffs: p.coeffs }).meanX(p.t);
+    case "superpose.beat_period": return qm.superpose({ basis: qm.wells.infinite({ L: p.L, ...mh }), coeffs: p.coeffs }).beatPeriod(p.i, p.j);
+    case "superpose.psi_map_re":
+    case "superpose.psi_map_im":
+      return qm.superpose({ basis: qm.wells.infinite({ L: p.L, ...mh }), coeffs: p.coeffs }).psiMap(p.x, p.t)[func.slice(-2)][p.at[0] * p.x.length + p.at[1]];
+    case "solve1d.eigen":
+    case "solve1d.shoot": {
+      const grid = qm.Grid.dirichlet({ n: p.V.length, xMin: p.x_min, xMax: p.x_max });
+      if (func === "solve1d.shoot") return qm.solve1d.shoot({ V: p.V, grid, E: p.E, ...mh }).mismatch;
+      return qm.solve1d.eigen({ V: p.V, grid, count: p.level + 1, ...mh }).energies[p.level];
+    }
+    case "evolve1d.step_re":
+    case "evolve1d.step_im": {
+      const grid = qm.Grid.periodic({ n: p.V.length, length: p.length });
+      return qm.evolve1d.splitStep({ grid, V: p.V, dt: p.dt, ...mh }).step(p.start, p.steps)[func.slice(-2)][p.at];
+    }
+    case "evolve2d.step_re":
+    case "evolve2d.step_im": {
+      const grid = qm.Grid2D.periodic({ n: [p.V.length, p.V[0].length], length: p.length });
+      const A = p.A?.map((a) => a.flat());
+      const out = qm.evolve2d.splitStep({ grid, V: p.V.flat(), dt: p.dt, ...(A && { A }), ...mh }).step(p.start.flat(), p.steps);
+      return out[func.slice(-2)][p.at[0] * grid.ny + p.at[1]];
+    }
+    case "evolve2d.flux_tube": {
+      const grid = qm.Grid2D.periodic({ n: p.n, length: p.length });
+      return qm.evolve2d.fluxTube({ ...p, grid })["xy".indexOf(p.axis)][p.at[0] * grid.ny + p.at[1]];
+    }
+    case "phase_space.wigner": {
+      const grid = qm.Grid.periodic(p);
+      const psi = qm.packets.freeGaussian({ sigma0: p.sigma0, x0: p.x0, k0: p.k0 }).psi(grid.x);
+      return qm.phaseSpace.wigner({ psi, grid, p: [p.p], hbar: p.hbar })[p.at];
+    }
     default: throw new Error(`no evaluator for ${func}`);
   }
 }
@@ -226,6 +271,34 @@ for (const name of wanted) {
       const d = qm.Grid.dirichlet({ n, xMin: -1, xMax: 2 });
       assert.ok(close(d.dx, 3 / (n + 1), 1e-15) && close(d.x[n - 1], 2 - d.dx, 1e-14));
     }
+  });
+
+  test(`${name}: the integral of a complex function`, () => {
+    // The sum of ψe^{−ikx} over x is the wavefunction's transform at k, with a real and an imaginary part.
+    const near = (a, b) => assert.ok(Math.hypot(a.re - b.re, a.im - b.im) < 1e-12, `${a.re} + ${a.im}i, not ${b.re} + ${b.im}i`);
+    const times = (a, b) => ({ re: a.re * b.re - a.im * b.im, im: a.re * b.im + a.im * b.re });
+    const g = qm.Grid2D.periodic({ n: [128, 64], length: [30, 24] });
+    const fx = qm.packets.freeGaussian({ sigma0: 1.3, x0: 0.9, k0: 0.8 });
+    const fy = qm.packets.freeGaussian({ sigma0: 1.1, x0: -0.4, k0: -0.6 });
+    const [a, b] = [fx, fy].map((f) => times(f.phi(0.5), { re: Math.sqrt(2 * Math.PI), im: 0 }));
+    const turning = (f, x) => {
+      const parts = Array.from(x, (v) => times(f.psi(v), { re: Math.cos(v / 2), im: -Math.sin(v / 2) }));
+      return { re: Float64Array.from(parts, (z) => z.re), im: Float64Array.from(parts, (z) => z.im) };
+    };
+    const psi = turning(fx, g.gx.x);
+    assert.ok(Math.abs(a.im) > 0.2);
+    near(g.gx.integrate(psi), a);
+    near(g.gx.integrate({ re: Array.from(psi.re), im: Array.from(psi.im) }), a);
+    assert.ok(close(g.gx.integrate(psi.re), a.re, 1e-12));
+    const both = g.product(psi, turning(fy, g.gy.x));
+    near(g.integrate(both), times(a, b));
+    assert.ok(close(g.integrate(both.im), times(a, b).im, 1e-12));
+    const turned = ({ re, im }) => ({ re: im.map((v) => -2 * v), im: re.map((v) => 2 * v) });
+    near(g.gx.overlap(psi, turned(psi)), { re: 0, im: 2 });
+    near(g.overlap(both, turned(both)), { re: 0, im: 2 });
+    const d = qm.Grid.dirichlet({ n: 10, xMin: 0, xMax: 1 });
+    for (const f of [() => g.gx.integrate(psi.re.slice(1)), () => g.gx.integrate({ re: psi.re, im: psi.im.slice(1) }), () => d.integrate(new Float64Array(11)),
+      () => g.integrate(psi), () => g.integrate(psi.re)]) assert.throws(f, RangeError);
   });
 
   test(`${name}: transforms are unitary and invert`, () => {
@@ -570,6 +643,9 @@ for (const name of wanted) {
     c.density(g.x).forEach((v, i) => assert.ok(Math.abs(v - psi.re[i] ** 2 - psi.im[i] ** 2) < 1e-10));
     assert.throws(() => qm.phaseSpace.cat({ alpha: 0, phase: Math.PI }), RangeError);
     assert.throws(() => qm.phaseSpace.wigner({ psi, grid: g, p: [99] }), RangeError);
+    const edge = Math.PI / (2 * g.dx);                                    // the largest momentum goes with ħ
+    assert.throws(() => qm.phaseSpace.wigner({ psi, grid: g, p: [0.6 * edge], hbar: 0.5 }), RangeError);
+    assert.equal(qm.phaseSpace.wigner({ psi, grid: g, p: [1.4 * edge], hbar: 1.5 }).length, g.n);
 
     const h = qm.hydrogen();
     const at = h.psi([3, 2, -1], [0.5], [-1.1], [2]);

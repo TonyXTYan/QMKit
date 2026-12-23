@@ -12,7 +12,8 @@ bands by carrying the wave across one period, Grover's search by matrices on the
 by gate and its fractions by best approximation, the trapped-ion gate by exponentials in the number basis of the motion, decay into a band by
 the matrix exponential of the level and one damped mode, correlated atoms by a Fourier integral over their source, large spins by exponentials of
 their matrices, the condensate by integrals along the line of sight, teleportation by projecting three qubits, and Bragg pulses by a Taylor series in time of the
-coupled equations, with more states than an implementation keeps.
+coupled equations, with more states than an implementation keeps. What is defined on a grid (the levels of `solve1d.eigen`, steps in time) comes
+from dense matrices, and what follows a parameter (velocities, displacements, mean places) from derivatives and matrix elements, not from its formula.
 Each row is `id,func,params,expected,rtol,atol`; `params` is JSON. A test passes when
 `|got − expected| ≤ atol + rtol·|expected|`.
 """
@@ -68,21 +69,24 @@ for L, m, hb in [(1, 1, 1), (2.5, 0.7, 1.3), (1.0, float(me_ev / c_nmfs**2), flo
         # The energy from ⟨p²⟩/2m by quadrature, not from the formula.
         kin = mp.quad(lambda x: -isw_psi(L, n, x) * mp.diff(lambda y: isw_psi(L, n, y), x, 2), [0, L]) * hb**2 / (2 * m)
         add("infinite.energy", {**p, "n": n}, kin, 1e-12)
-for L in (1.0, 3.0):
-    L = mp.mpf(L)
+ODD = {"m": 0.7, "hbar": 1.3}       # m and ħ other than 1, for what the rows above take at 1: with these neither can be left out
+for L, units in [(1.0, {}), (3.0, {}), (2.5, ODD)]:
+    L, hb = mp.mpf(L), mp.mpf(units.get("hbar", 1.0))
     for n in (1, 2, 5):
         mean = mp.quad(lambda x: x * isw_psi(L, n, x) ** 2, [0, L])
         var = mp.quad(lambda x: (x - mean) ** 2 * isw_psi(L, n, x) ** 2, [0, L])
-        add("infinite.sigma_x", {"L": float(L), "n": n}, mp.sqrt(var))
+        add("infinite.sigma_x", {"L": float(L), "n": n, **units}, mp.sqrt(var))
         dp2 = mp.quad(lambda x: mp.diff(lambda y: isw_psi(L, n, y), x) ** 2, [0, L])  # ⟨p²⟩/ħ², ⟨p⟩ = 0
-        add("infinite.sigma_p", {"L": float(L), "n": n, "hbar": 1.0}, mp.sqrt(dp2))
-    for i, j in [(1, 1), (1, 2), (2, 1), (1, 3), (2, 3), (3, 6), (4, 7)]:
-        add("infinite.x_matrix", {"L": float(L), "i": i, "j": j},
+        add("infinite.sigma_p", {"L": float(L), "n": n, "hbar": 1.0, **units}, hb * mp.sqrt(dp2))
+    for i, j in [(1, 2), (3, 6)] if units else [(1, 1), (1, 2), (2, 1), (1, 3), (2, 3), (3, 6), (4, 7)]:
+        add("infinite.x_matrix", {"L": float(L), "i": i, "j": j, **units},
             mp.quad(lambda x: isw_psi(L, i, x) * x * isw_psi(L, j, x), [0, L]), 1e-12, 1e-15)
 add("infinite.psi", {"L": 2.0, "n": 3, "x": 0.3}, isw_psi(2, 3, mp.mpf("0.3")))
 add("infinite.psi", {"L": 2.0, "n": 3, "x": 2.5}, 0, 0, 0)
+add("infinite.psi", {"L": 2.0, "n": 2, "x": 0.7, **ODD}, isw_psi(2, 2, mp.mpf(0.7)))
 # The ground-state uncertainty product often quoted as ≈ 0.57ħ.
 add("infinite.uncertainty", {"L": 1.0, "n": 1}, mp.sqrt(mp.mpf(1) / 12 - 1 / (2 * pi**2)) * pi)
+add("infinite.uncertainty", {"L": 1.0, "n": 1, **ODD}, mp.sqrt(mp.mpf(1) / 12 - 1 / (2 * pi**2)) * pi * mp.mpf(1.3))
 
 # --- finite well: roots of the matching conditions, normalisation by quadrature ----------------------------------------
 def fsw_states(V0, a, m, hb):
@@ -154,20 +158,25 @@ def piecewise_T(edges, V, E, m=1, hb=1):
     return mp.re(q[-1] / q[0]) * abs(t) ** 2
 
 
-for V0, a, E in [(1.0, 1.0, 0.3), (1.0, 1.0, 0.999), (1.0, 1.0, 1.0), (1.0, 1.0, 1.7), (5.0, 2.0, 1.0), (2.0, 0.5, 6.3)]:
-    T = piecewise_T([0, a], [0, V0, 0], E if E != V0 else mp.mpf(E) * (1 + mp.mpf("1e-25")))
-    add("barrier.T", {"V0": V0, "a": a, "E": E}, T, 1e-11)
-for V0, a, E in [(10.0, 3.0, 2.0), (1.0, 4.0, 0.5)]:
-    b = mp.sqrt(2 * (mp.mpf(V0) - E))
-    add("barrier.T_wide", {"V0": V0, "a": a, "E": E}, 16 * E * (V0 - E) / V0**2 * mp.exp(-2 * b * a))
-for V0, a, E in [(10.0, 1.0, 0.5), (10.0, 1.0, 3.7), (2.0, 0.7, 0.05)]:
-    add("well.T", {"V0": V0, "a": a, "E": E}, piecewise_T([-a, a], [0, -V0, 0], E), 1e-11)
+odd = (0.7, 1.3)                    # the same m and ħ
+for V0, a, E, *units in [(1.0, 1.0, 0.3), (1.0, 1.0, 0.999), (1.0, 1.0, 1.0), (1.0, 1.0, 1.7), (5.0, 2.0, 1.0), (2.0, 0.5, 6.3),
+                         (3.0, 1.2, 1.1, *odd), (3.0, 1.2, 3.0, *odd), (3.0, 1.2, 4.3, *odd)]:
+    T = piecewise_T([0, a], [0, V0, 0], E if E != V0 else mp.mpf(E) * (1 + mp.mpf("1e-25")), *units)
+    add("barrier.T", {"V0": V0, "a": a, "E": E, **dict(zip(("m", "hbar"), units))}, T, 1e-11)
+for V0, a, E, *units in [(10.0, 3.0, 2.0), (1.0, 4.0, 0.5), (6.0, 2.5, 1.7, *odd)]:
+    m, hb = map(mp.mpf, units or (1, 1))
+    b = mp.sqrt(2 * m * (mp.mpf(V0) - E)) / hb
+    add("barrier.T_wide", {"V0": V0, "a": a, "E": E, **dict(zip(("m", "hbar"), units))},
+        16 * E * (V0 - E) / V0**2 * mp.exp(-2 * b * a))
+for V0, a, E, *units in [(10.0, 1.0, 0.5), (10.0, 1.0, 3.7), (2.0, 0.7, 0.05), (10.0, 1.1, 1.9, *odd)]:
+    add("well.T", {"V0": V0, "a": a, "E": E, **dict(zip(("m", "hbar"), units))}, piecewise_T([-a, a], [0, -V0, 0], E, *units), 1e-11)
 for V0, E in [(1.0, 1.5), (1.0, 4.0), (-2.0, 0.5)]:
     add("step.T", {"V0": V0, "E": E}, piecewise_T([0], [0, V0], E), 1e-12)
 add("step.T", {"V0": 1.0, "E": 0.5}, 0, 0, 0)
-for edges, V, E in [([0, 0.5, 1.5, 2.0], [0, 4, 0, 4, 0], 1.0), ([0, 0.5, 1.5, 2.0], [0, 4, 0, 4, 0], 2.0),
-                    ([-1, 0, 1], [0, -3, 2, 0.5], 1.2)]:
-    add("piecewise.T", {"edges": edges, "V": V, "E": E}, piecewise_T(edges, V, E), 1e-11)
+add("step.T", {"V0": 1.4, "E": 2.3, **ODD}, piecewise_T([0], [0, 1.4], 2.3, *odd), 1e-12)
+for edges, V, E, *units in [([0, 0.5, 1.5, 2.0], [0, 4, 0, 4, 0], 1.0), ([0, 0.5, 1.5, 2.0], [0, 4, 0, 4, 0], 2.0),
+                            ([-1, 0, 1], [0, -3, 2, 0.5], 1.2), ([-1, 0, 1], [0, -3, 2, 0.5], 1.2, *odd)]:
+    add("piecewise.T", {"edges": edges, "V": V, "E": E, **dict(zip(("m", "hbar"), units))}, piecewise_T(edges, V, E, *units), 1e-11)
 
 # --- free Gaussian packet: Fourier integral, not the closed form ------------------------------------------------------------
 def gauss_psi(s0, x0, k0, m, hb, x, t):
@@ -186,14 +195,23 @@ for s0, x0, k0, m, hb, x, t in [(1.0, 0.0, 0.0, 1.0, 1.0, 0.4, 0.0), (1.0, -2.0,
     p = {"sigma0": s0, "x0": x0, "k0": k0, "m": m, "hbar": hb, "x": x, "t": t}
     add("gaussian.psi_re", p, mp.re(v), 1e-11, 1e-14)
     add("gaussian.psi_im", p, mp.im(v), 1e-11, 1e-14)
+# The mean place from the packet's transform, on which x acts as i d/dk.
+s0, x0, k0, m, hb, t = map(mp.mpf, (0.5, 1.0, -2.0, 0.7, 1.3, 0.9))
+phi = lambda k: mp.exp(-s0**2 * (k - k0) ** 2 - 1j * (k * x0 + hb * k**2 * t / (2 * m)))
+cuts = [k0 - 12 / s0, k0, k0 + 12 / s0]
+add("gaussian.mean_x", {"sigma0": 0.5, "x0": 1.0, "k0": -2.0, **ODD, "t": 0.9},
+    mp.re(mp.quad(lambda k: mp.conj(phi(k)) * 1j * mp.diff(phi, k), cuts) / mp.quad(lambda k: abs(phi(k)) ** 2, cuts)), 1e-12)
 for s0, x0, k0, k in [(1.0, 0.5, 2.0, 1.7), (0.4, -1.0, 0.0, 0.9)]:
     s0_, x0_, k0_, k_ = map(mp.mpf, (s0, x0, k0, k))
     psi0 = lambda x: (2 * pi * s0_**2) ** mp.mpf(-0.25) * mp.exp(-(x - x0_) ** 2 / (4 * s0_**2) + 1j * k0_ * (x - x0_))
     w = 12 * s0_
     v = mp.quad(lambda x: psi0(x) * mp.exp(-1j * k_ * x), [x0_ - w, x0_, x0_ + w]) / mp.sqrt(2 * pi)
     p = {"sigma0": s0, "x0": x0, "k0": k0, "k": k}
-    add("gaussian.phi_re", p, mp.re(v), 1e-11, 1e-14)
-    add("gaussian.phi_im", p, mp.im(v), 1e-11, 1e-14)
+    for later in ({}, {**ODD, "t": 0.9}) if x0 == -1.0 else ({},):
+        if later:           # each plane wave turns at its own energy over ħ
+            v *= mp.expj(-(mp.mpf(1.3) * k_) ** 2 / (2 * mp.mpf(0.7)) * mp.mpf(0.9) / mp.mpf(1.3))
+        add("gaussian.phi_re", {**p, **later}, mp.re(v), 1e-11, 1e-14)
+        add("gaussian.phi_im", {**p, **later}, mp.im(v), 1e-11, 1e-14)
 
 # --- box (top hat) and its Fourier series ----------------------------------------------------------------------------------
 for a, k in [(1.0, 0.0), (1.0, 2.3), (0.5, -7.1)]:
@@ -206,13 +224,13 @@ for a, n, L in [(1.0, 0, 4.0), (1.0, 3, 4.0), (0.5, -2, 1.0)]:
     add("box.series_coeff", {"a": a, "n": n, "L": L}, v, 1e-12, 1e-15)
 
 # --- superpositions in the infinite well -------------------------------------------------------------------------------------
-for coeffs in ([1, 2 ** 0.5], [1, 1, 1], [0.6, 0, 0.8]):   # the first is a 1/3 + 2/3 mix
+for coeffs, L, units in ([1, 2 ** 0.5], 1.0, {}), ([1, 1, 1], 1.0, {}), ([0.6, 0, 0.8], 1.0, {}), ([1, 0.5, 0.25], 2.5, ODD):   # the first is a 1/3 + 2/3 mix
     cs = [mp.mpf(x) for x in coeffs]
     nrm = mp.sqrt(sum(x**2 for x in cs))
     cs = [x / nrm for x in cs]
-    L, m, hb = mp.mpf(1), mp.mpf(1), mp.mpf(1)
+    p = {"L": L, "coeffs": coeffs, **units}
+    L, m, hb = mp.mpf(L), mp.mpf(units.get("m", 1)), mp.mpf(units.get("hbar", 1))
     En = [(n * pi * hb / L) ** 2 / (2 * m) for n in range(1, len(cs) + 1)]
-    p = {"L": 1.0, "coeffs": coeffs}
     add("superpose.mean_energy", p, sum(x**2 * en for x, en in zip(cs, En)))
     mE = sum(x**2 * en for x, en in zip(cs, En))
     add("superpose.delta_energy", p, mp.sqrt(sum(x**2 * (en - mE) ** 2 for x, en in zip(cs, En))), 1e-12, 1e-14)
@@ -220,6 +238,16 @@ for coeffs in ([1, 2 ** 0.5], [1, 1, 1], [0.6, 0, 0.8]):   # the first is a 1/3 
         def Psi(x):
             return sum(cn * isw_psi(L, n, x) * mp.exp(-1j * En[n - 1] * t / hb) for n, cn in enumerate(cs, 1))
         add("superpose.mean_x", {**p, "t": t}, mp.quad(lambda x: x * abs(Psi(x)) ** 2, [0, L]), 1e-12)
+
+    if units:
+        # The time after which the phase between two of the states has gone round once.
+        add("superpose.beat_period", {**p, "i": 1, "j": 3},
+            mp.findroot(lambda t: mp.sin((En[2] - En[0]) * t / hb), [turns * pi * hb / (En[2] - En[0]) for turns in (1.7, 2.2)], solver="anderson"))
+        # A point of a map over places and times, one row for each time.
+        add("superpose.psi_map_re", {**p, "x": [0.4, 1.1, 2.0], "t": [0.0, 0.31], "at": [1, 2]}, mp.re(sum(
+            cn * isw_psi(L, n, mp.mpf(2)) * mp.expj(-en * mp.mpf(0.31) / hb) for n, (cn, en) in enumerate(zip(cs, En), 1))))
+        add("superpose.psi_map_im", {**p, "x": [0.4, 1.1, 2.0], "t": [0.0, 0.31], "at": [1, 2]}, mp.im(sum(
+            cn * isw_psi(L, n, mp.mpf(2)) * mp.expj(-en * mp.mpf(0.31) / hb) for n, (cn, en) in enumerate(zip(cs, En), 1))))
 
 # --- harmonic oscillator: Hermite functions from mpmath, moments and energies by quadrature ----------------------------------
 def ho_psi(omega, m, hb, n, x):
@@ -243,10 +271,86 @@ for omega, m, hb in [(1, 1, 1), (2.5, 0.7, 1.3)]:
         add("harmonic.x_matrix", {**p, "i": i, "j": j},
             mp.quad(lambda x: ho_psi(omega, m, hb, i, x) * x * ho_psi(omega, m, hb, j, x), lim), 1e-12, 1e-15)
 # (ψ0 + ψ1)/√2 in the oscillator: ⟨x⟩ swings at ω.
-for t in (0.0, 0.7):
-    Psi = lambda x: (ho_psi(1, 1, 1, 0, x) * mp.exp(-0.5j * t) + ho_psi(1, 1, 1, 1, x) * mp.exp(-1.5j * t)) / mp.sqrt(2)
-    add("superpose_harmonic.mean_x", {"omega": 1.0, "coeffs": [1, 1], "t": t},
+for omega, t, units in (1.0, 0.0, {}), (1.0, 0.7, {}), (2.5, 0.3, ODD):
+    w, m, hb = mp.mpf(omega), mp.mpf(units.get("m", 1)), mp.mpf(units.get("hbar", 1))
+    Psi = lambda x: (ho_psi(w, m, hb, 0, x) * mp.exp(-0.5j * omega * t) + ho_psi(w, m, hb, 1, x) * mp.exp(-1.5j * omega * t)) / mp.sqrt(2)
+    add("superpose_harmonic.mean_x", {"omega": omega, "coeffs": [1, 1], "t": t, **units},
         mp.quad(lambda x: x * abs(Psi(x)) ** 2, [-14, 0, 14]), 1e-12, 1e-15)
+
+# --- a potential on a grid: the matrix of the three-point stencil, and Numerov's recursion solved for a flat potential ---------------------
+V, (lo, hi) = [2.0, 0.5, -1.0, 0.3, 1.7, 0.2, -0.6, 1.1], (-1.0, 2.6)
+m, hb, dx = mp.mpf(ODD["m"]), mp.mpf(ODD["hbar"]), (mp.mpf(hi) - mp.mpf(lo)) / (len(V) + 1)
+H = mp.matrix(len(V))
+for i, v in enumerate(V):
+    H[i, i] = hb**2 / (m * dx**2) + mp.mpf(v)
+    if i:
+        H[i, i - 1] = H[i - 1, i] = -hb**2 / (2 * m * dx**2)
+levels = mp.eigsy(H, eigvals_only=True)
+for level in (0, 3):
+    add("solve1d.eigen", {"V": V, "x_min": lo, "x_max": hi, **ODD, "level": level}, levels[level], 1e-11)
+flat, E = 0.4, 2.9
+g = 2 * m * (mp.mpf(flat) - mp.mpf(E)) / hb**2 * dx**2 / 12          # ψ_j = dx sin(jθ)/sin θ, with the θ that the recursion turns by
+turn = mp.acos((1 + 5 * g) / (1 - g))
+add("solve1d.shoot", {"V": [flat] * len(V), "x_min": lo, "x_max": hi, "E": E, **ODD}, dx * mp.sin((len(V) + 1) * turn) / mp.sin(turn), 1e-11)
+
+
+# --- steps in time: every factor of a step as a matrix, the momenta as a double sum over plane waves -------------------------------------
+def kinetic(n, length, link, dt, m, hb):
+    """e^{−i dt (p − A)²/2mħ} on n points round a ring. link[j] is ∫A dx from point j to the next."""
+    mean = mp.fsum(link) / length
+    lam = [mp.fsum(link[:j]) - mean * j * length / n for j in range(n)]
+    p = [hb * 2 * pi * (k - n // 2) / length - mean for k in range(n)]
+    return mp.matrix([[mp.expj((lam[a] - lam[b]) / hb) / n * mp.fsum(
+        mp.expj(2 * pi * mp.mpf((k - n // 2) * (a - b)) / n - p[k] ** 2 * dt / (2 * m * hb)) for k in range(n)) for b in range(n)] for a in range(n)])
+
+
+start, V, length, dt, steps = [0.2, 0.5, 1.0, 0.7, 0.3, -0.4, -0.1, 0.0], [1.5, 0.0, -0.8, 0.6, 2.0, 0.1, -1.2, 0.4], 6.0, 0.35, 3
+half = mp.diag([mp.expj(-mp.mpf(v) * mp.mpf(dt) / (2 * hb)) for v in V])
+step = half * kinetic(8, mp.mpf(length), [mp.mpf(0)] * 8, mp.mpf(dt), m, hb) * half
+v = (step**steps * mp.matrix(start))[3]
+p = {"length": length, "V": V, "dt": dt, "steps": steps, **ODD, "start": start, "at": 3}
+add("evolve1d.step_re", p, mp.re(v), 1e-11, 1e-14)
+add("evolve1d.step_im", p, mp.im(v), 1e-11, 1e-14)
+
+start = [[0.1, 0.4, 0.2, -0.3], [0.5, 1.0, 0.6, 0.0], [0.2, 0.7, -0.5, 0.1], [0.0, -0.2, 0.3, 0.1]]
+V = [[0.0, 1.0, -0.5, 0.3], [0.8, -1.1, 0.2, 0.0], [1.4, 0.6, -0.7, 0.9], [0.1, 0.0, 0.5, -0.4]]
+A = [[[0.0, 0.6, 1.1, -0.2], [0.3, -0.5, 0.4, 0.9], [0.7, 0.2, 0.0, -0.8], [-0.1, 0.4, 0.5, 0.6]],
+     [[0.5, -0.3, 0.8, 0.1], [0.0, 0.7, -0.6, 0.2], [0.9, 0.1, 0.4, -0.2], [0.3, 0.6, 0.0, -0.7]]]
+lengths, dt, steps = [5.0, 4.0], 0.3, 2
+
+
+def along(axis, a, dt):
+    """The kinetic factor of one axis on all 16 points, a line at a time."""
+    out, at = mp.zeros(16), (lambda j, other: 4 * j + other) if axis == 0 else (lambda j, other: 4 * other + j)
+    for other in range(4):
+        on = [mp.mpf(a[j][other] if axis == 0 else a[other][j]) for j in range(4)]
+        d = mp.mpf(lengths[axis]) / 4
+        link = [d * (13 * (on[j] + on[(j + 1) % 4]) - on[j - 1] - on[(j + 2) % 4]) / 24 for j in range(4)]
+        line = kinetic(4, mp.mpf(lengths[axis]), link, dt, m, hb)
+        for i in range(4):
+            for j in range(4):
+                out[at(i, other), at(j, other)] = line[i, j]
+    return out
+
+
+half = mp.diag([mp.expj(-mp.mpf(v) * mp.mpf(dt) / (2 * hb)) for row in V for v in row])
+for vector in (None, A):
+    x, y = (along(axis, vector[axis] if vector else [[0] * 4] * 4, mp.mpf(dt) / (2 - axis)) for axis in (0, 1))
+    v = ((half * x * y * x * half) ** steps * mp.matrix([value for row in start for value in row]))[6]
+    p = {"length": lengths, "V": V, **({"A": A} if vector else {}), "dt": dt, "steps": steps, **ODD, "start": start, "at": [1, 2]}
+    add("evolve2d.step_re", p, mp.re(v), 1e-11, 1e-14)
+    add("evolve2d.step_im", p, mp.im(v), 1e-11, 1e-14)
+
+# A tube of flux: round a circle, A times the way round is the flux inside it, summed here ring by ring.
+flux, radius, center, length = 0.8, 1.6, [0.5, -0.3], [8.0, 6.0]
+for at in ([5, 3], [2, 6]):                      # inside the tube, and outside
+    x, y = (mp.mpf(s) / 8 * i - mp.mpf(s) / 2 - mp.mpf(c) for s, i, c in zip(length, at, center))
+    r, R = mp.hypot(x, y), mp.mpf(radius)
+    field = 2 * pi * hb * mp.mpf(flux) / (pi * R**2)              # h·flux/q over the tube's area, times q
+    round_ = mp.quad(lambda s: field * s, [0, min(r, R)]) / r
+    p = {"n": 8, "length": length, "flux": flux, "radius": radius, "center": center, "hbar": ODD["hbar"], "at": at}
+    add("evolve2d.flux_tube", {**p, "axis": "x"}, -round_ * y / r, 1e-12)
+    add("evolve2d.flux_tube", {**p, "axis": "y"}, round_ * x / r, 1e-12)
 
 # --- damped cat states: amplitude damping applied to the density matrix in the number basis, not the closed form -------------
 def cat_rho(alpha, phase, kappa, omega, t, size=36):
@@ -291,6 +395,13 @@ for alpha, phase, kappa, omega, m, hb, t, x, p_ in [
     add("cat.mean_n", p, mp.re(sum(n * rho[n][n] for n in range(size))), 1e-11)
     add("cat.purity", p, sum(abs(v) ** 2 for row in rho for v in row), 1e-11)
 
+# The Wigner function of a wave on a grid: the integral that defines it, over a packet that dies well before the grid ends.
+s0, x0, k0, x, p_ = (mp.mpf(v) for v in (0.9, 0.5, 1.2, 1.25, 1.1))
+hb = mp.mpf(ODD["hbar"])
+psi = lambda x: (2 * pi * s0**2) ** mp.mpf(-0.25) * mp.exp(-(x - x0) ** 2 / (4 * s0**2) + 1j * k0 * x)
+W = mp.quad(lambda y: mp.re(mp.conj(psi(x + y)) * psi(x - y) * mp.exp(2j * p_ * y / hb)), [-16, 0, 16]) / (pi * hb)
+add("phase_space.wigner", {"n": 128, "length": 32.0, "sigma0": 0.9, "x0": 0.5, "k0": 1.2, "hbar": ODD["hbar"], "at": 69, "p": 1.1}, W, 1e-11)
+
 # --- hydrogen: mpmath's Laguerre and Legendre functions, moments by quadrature -------------------------------------------------
 def hyd_R(n, l, r, a=1):
     rho = 2 * r / (n * mp.mpf(a))
@@ -322,19 +433,22 @@ for Z, m, k, hb in [(1.0, 1.0, 1.0, 1.0), (2.0, 0.9, 1.4, 1.1)]:
         add("hydrogen.radial", {**p, "n": n, "l": l, "r": 1.7}, hyd_R(n, l, mp.mpf(1.7), a), 1e-12, 1e-15)
 for l, m, u in [(0, 0, 0.3), (1, 1, 0.3), (2, -1, -0.8), (3, 0, 0.45), (4, 3, 0.1), (5, -5, 0.6)]:
     add("hydrogen.polar", {"l": l, "m": m, "u": u}, hyd_Y(l, m, mp.mpf(u)), 1e-12, 1e-15)
-for s1, s2 in [([2, 1, 0], [1, 0, 0]), ([1, 0, 0], [2, 1, 1]), ([3, 2, 1], [2, 1, 0]), ([3, 0, 0], [2, 1, -1]), ([4, 3, -2], [3, 2, -1]),
-               ([2, 1, 0], [2, 0, 0]), ([3, 2, 0], [1, 0, 0])]:
+ion = {"Z": 2.0, "m": 0.9, "k": 1.4, "hbar": 1.1}
+for s1, s2, units in [([2, 1, 0], [1, 0, 0], {}), ([1, 0, 0], [2, 1, 1], {}), ([3, 2, 1], [2, 1, 0], {}), ([3, 0, 0], [2, 1, -1], {}),
+                      ([4, 3, -2], [3, 2, -1], {}), ([2, 1, 0], [2, 0, 0], {}), ([3, 2, 0], [1, 0, 0], {}),
+                      ([4, 3, 2], [3, 2, 2], {}), ([4, 3, -3], [5, 4, -3], {}), ([3, 2, 1], [2, 1, 1], ion), ([3, 2, 2], [2, 1, 1], ion)]:
     (n1, l1, m1), (n2, l2, m2) = s1, s2
     cuts = [0, 5, 20, 60, 160]
-    R = mp.quad(lambda r: hyd_R(n1, l1, r) * r**3 * hyd_R(n2, l2, r), cuts)
+    a = mp.mpf(units["hbar"]) ** 2 / (mp.mpf(units["m"]) * mp.mpf(units["k"]) * mp.mpf(units["Z"])) if units else 1
+    R = mp.quad(lambda r: hyd_R(n1, l1, r, a) * r**3 * hyd_R(n2, l2, r, a), cuts)
     if m1 == m2:
         ang = 2 * pi * mp.quad(lambda u: hyd_Y(l1, m1, u) * u * hyd_Y(l2, m2, u), [-1, 0, 1])
         x, z = mp.mpf(0), R * ang
     else:   # cos φ joins m to m ± 1 with ∫ e^{−im₁φ} cos φ e^{im₂φ} dφ = π; θ = arccos u keeps the integrand smooth
         ang = pi * mp.quad(lambda th: hyd_Y(l1, m1, mp.cos(th)) * mp.sin(th) ** 2 * hyd_Y(l2, m2, mp.cos(th)), [0, pi / 2, pi])
         x, z = R * ang, mp.mpf(0)
-    add("hydrogen.x_matrix", {"s1": s1, "s2": s2}, x, 1e-12, 1e-14)
-    add("hydrogen.z_matrix", {"s1": s1, "s2": s2}, z, 1e-12, 1e-14)
+    add("hydrogen.x_matrix", {"s1": s1, "s2": s2, **units}, x, 1e-12, 1e-14)
+    add("hydrogen.z_matrix", {"s1": s1, "s2": s2, **units}, z, 1e-12, 1e-14)
 
 # --- a driven qubit: matrix exponentials of the 2 × 2 Hamiltonian ---------------------------------------------------------------
 def qubit_u(omega, delta, phase, t):
@@ -553,8 +667,29 @@ for depth, d, m, hb, k, bands in [(4.934802200544679, 1.0, 1.0, 1.0, 0.0, 1), (1
         if was is not None and was * now < 0:
             E = mp.findroot(lambda E: trace(E) - want, (lo - step, lo), solver="anderson")
             add("lattice.energy", {"depth": depth, "d": d, "m": m, "hbar": hb, "k": k, "band": band}, E, 1e-11)
+            if hb != 1:
+                # dE/dk from the same condition, both sides of which are differentiated.
+                add("lattice.velocity", {"depth": depth, "d": d, "m": m, "hbar": hb, "k": k, "band": band},
+                    -2 * mp.mpf(d) * mp.sin(mp.mpf(k) * mp.mpf(d)) / mp.diff(trace, E) / mp.mpf(hb), 1e-10)
             band += 1
         was, lo = now, lo + step
+# What a force makes of the last of them. At k = 0 the trace is 2 and at the edge of the zone −2, first reached at the top of the lowest band.
+edges = []
+for want in (2, -2, -2):
+    was, lo = None, edges[-1] + mp.mpf("1e-9") if edges else mp.mpf("0.01")
+    while was is None or was * now > 0:
+        was, lo, now = trace(lo) - want, lo + step / 3, trace(lo + step / 3) - want
+    edges.append(mp.findroot(lambda E: trace(E) - want, (lo - step / 3, lo), solver="anderson"))
+bottom, top, above = edges
+m, d, hb = mp.mpf(m), mp.mpf(d), mp.mpf(hb)
+p, force = {"depth": 8.0, "d": 1.4, "m": 0.7, "hbar": 1.2}, 0.6
+add("lattice.width", p, top - bottom, 1e-10)
+add("lattice.gap", p, above - top, 1e-10)
+# k grows by force/ħ in each unit of time, and goes from one edge of the zone to the other.
+add("lattice.bloch_period", {**p, "force": force}, 2 * pi / d * hb / force, 1e-12)
+add("lattice.swing", {**p, "force": force}, (top - bottom) / force, 1e-10)
+# Landau–Zener: e^{−π gap²/(2ħ·rate)}, where the two free parabolas part at the rate 2·(ħ·π/d)/m · force.
+add("lattice.zener", {**p, "force": force}, mp.exp(-pi * (above - top) ** 2 / (2 * hb * (2 * hb * pi / (d * m) * force))), 1e-10)
 mp.mp.dps = 40
 
 # --- the Zeno effect: the state itself, projected at every look -----------------------------------------------------------------------------------
@@ -570,11 +705,16 @@ for n, angle in [(1, 1.0), (4, 3.141592653589793), (9, 2.5)]:
     add("zeno.population", {"n": n, "angle": angle}, mp.re(rho[0, 0]), 1e-12, 1e-15)
 for rate, width, detuning, t, n in [(1.0, 5.0, 0.0, 0.8, 1), (1.0, 0.4, 0.0, 6.0, 3), (1.0, 1.0, 6.0, 2.0, 5), (0.5, 1.0, 0.0, 3.0, 1),
                                     # Decays so slow that their rate is lost beside the width.
-                                    (1e-12, 1.0, 0.0, 1e12, 1), (1e-9, 1.0, 1e3, 2e15, 1)]:
+                                    (1e-12, 1.0, 0.0, 1e12, 1), (1e-9, 1.0, 1e3, 2e15, 1),
+                                    # Looks so close together that the decay has hardly begun.
+                                    (1.0, 5.0, 0.0, 1e-3, 1), (2.0, 3.0, 1.5, 0.5, 400)]:
     g = mp.sqrt(mp.mpf(rate) * width / 2)
     M = mp.matrix([[0, -1j * g], [-1j * g, -mp.mpc(width, -detuning)]])     # the level, and the damped mode that stands for a Lorentz-shaped band
     step = mp.expm(M * mp.mpf(t) / n)
-    add("zeno.watched", {"rate": rate, "width": width, "detuning": detuning, "t": t, "n": n}, abs(step[0, 0]) ** (2 * n), 1e-10, 1e-14)
+    add("zeno.watched", {"rate": rate, "width": width, "detuning": detuning, "t": t, "n": n}, abs(step[0, 0]) ** (2 * n), 1e-13 if t < 0.6 else 1e-10, 1e-14)
+    if t == 2.0:
+        add("zeno.amplitude_re", {"rate": rate, "width": width, "detuning": detuning, "t": t / n}, mp.re(step[0, 0]), 1e-11, 1e-14)
+        add("zeno.amplitude_im", {"rate": rate, "width": width, "detuning": detuning, "t": t / n}, mp.im(step[0, 0]), 1e-11, 1e-14)
 
 # --- Grover: the oracle and the reflection as matrices on every place, both cut short by a fraction of a step ------------------------------------
 for items, places, steps in [(8, [5], 2), (16, [3], 3), (16, [0, 7, 9], 1), (8, [2], 1.3), (6, [1, 4], 2.85), (4, [2], 1)]:
@@ -668,13 +808,22 @@ for g, delta, nbar, t in [(0.5, 1.0, 0.0, 6.283185307179586), (0.5, 1.0, 0.0, 2.
     # The two ions along x: ++, +−, −+, −−, all with amplitude ½ at the start.
     J = (1, 0, 0, -1)
     rho = [[mp.fsum(w * U[a][k, n] * mp.conj(U[b][k, n]) for n, w in enumerate(weight) for k in range(LEVELS)) / 4 for b in J] for a in J]
-    ket = {"both0": [1, 1, 1, 1], "both1": [1, -1, -1, 1]}
+    ket = {"both0": [1, 1, 1, 1], "both1": [1, -1, -1, 1], "odd": [1, -1, 1, -1]}
     chance = {name: mp.re(mp.fsum(v[i] * v[j] * rho[i][j] for i in range(4) for j in range(4))) / 4 for name, v in ket.items()}
+    chance["odd"] *= 2                                  # 01 and 10 are as likely as each other
     goal = [(x + mp.sign(delta) * 1j * y) / (2 * mp.sqrt(2)) for x, y in zip(ket["both0"], ket["both1"])]
     p = {"coupling": g, "detuning": delta, "nbar": nbar, "t": t}
     for name, v in chance.items():
         add(f"ions.{name}", p, v, 1e-6, 1e-7)
     add("ions.fidelity", p, mp.re(mp.fsum(mp.conj(goal[i]) * goal[j] * rho[i][j] for i in range(4) for j in range(4))), 1e-6, 1e-7)
+    if t in (2.2, 5.0):
+        # Where the push takes a mode that starts empty, and the phase of what is left in its lowest state.
+        p = {"coupling": g, "detuning": delta, "t": t}
+        moved = [U[1][n, 0] for n in range(LEVELS)]
+        place = mp.fsum(mp.conj(moved[n - 1]) * mp.sqrt(n) * moved[n] for n in range(1, LEVELS))
+        add("ions.displacement_re", p, mp.re(place), 1e-10, 1e-12)
+        add("ions.displacement_im", p, mp.im(place), 1e-10, 1e-12)
+        add("ions.phase", p, mp.arg(moved[0]), 1e-10)
 mp.mp.dps = 40
 
 # --- atoms together or apart: the correlation as a Fourier integral over the source, smeared by a second integral ---------------------------------
@@ -690,6 +839,16 @@ for statistics, size, t, m, hb, distance, blur, axes in [("bosons", 1.0, 1.0, 1.
     mp.mp.dps = 40
     add("hbt.g2", {"statistics": statistics, "size": size, "t": t, "m": m, "hbar": hb, "distance": distance, "blur": blur, "axes": axes},
         1 + (1 if statistics == "bosons" else -1) * extra, 1e-12)
+
+# How full the lowest state of a wide even gas is: the density times the correlation between two places, summed over all distances.
+for density, size, t, m, hb, axes in [(0.3, 0.7, 2.0, 1.3, 0.9, 1), (0.001, 1.2, 3.0, 0.8, 1.1, 3)]:
+    s, k = mp.mpf(size), mp.mpf(m) / (mp.mpf(hb) * t)
+    # The coherence of two places x apart, which is the Fourier transform of the source.
+    wave = lambda x: mp.quad(lambda r: 2 * mp.exp(-r * r / (2 * s * s)) * mp.cos(k * x * r), mp.linspace(0, 12 * s, 7)) / (s * mp.sqrt(2 * pi))
+    mp.mp.dps = 20
+    around = 2 * mp.quad(wave, mp.linspace(0, 12 / (k * s), 7))
+    mp.mp.dps = 40
+    add("hbt.filling", {"density": density, "size": size, "t": t, "m": m, "hbar": hb, "axes": axes}, mp.mpf(density) * around**axes, 1e-12)
 
 # --- spins: matrices of the angular momentum, their exponentials, and Clebsch–Gordan coefficients from Racah's sum ---------------------------------
 def spin_matrices(n):

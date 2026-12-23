@@ -43,6 +43,11 @@ VerificationTest[Table[Module[{g = GridPeriodic[n, 10, 1], psi, phi}, SeedRandom
   {True, True, True}, TestID -> "transforms keep the norm and undo each other"]
 VerificationTest[Table[With[{g = GridPeriodic[n, 40, 7/10], p = PacketsFreeGaussian[1.3, 0.9, 1.5]}, near[g["to_k", p["psi", g["x"]]], p["phi", g["k"]], 10^-12]], {n, {255, 256}}],
   {True, True}, TestID -> "the transform of a packet is the closed form"]
+VerificationTest[Module[{g = Grid2DPeriodic[{128, 64}, {30, 24}], fx = PacketsFreeGaussian[1.3, 0.9, 0.8], fy = PacketsFreeGaussian[1.1, -0.4, -0.6], a, b, psi},
+    {a, b} = Sqrt[2. Pi] {fx["phi", 0.5], fy["phi", 0.5]}; psi = fx["psi", g["x"]] Exp[-0.5 I g["x"]];
+    {Abs[Im[a]] > 0.2 && near[g["gx"]["integrate", psi], a, 10^-12], near[g["integrate", g["product", psi, fy["psi", g["y"]] Exp[-0.5 I g["y"]]]], a b, 10^-12],
+      near[g["gx"]["overlap", psi, 2 I psi], 2 I, 10^-12], refused[g["gx"]["integrate", Rest[psi]]]}],
+  {True, True, True, True}, TestID -> "the integral of a complex function is a transform"]
 VerificationTest[Module[{miss = Table[With[{g = GridPeriodic[n, 16]}, Max[Table[
       Abs[g["integrate", g["coverage", a, a + 3.47] Cos[1.3 g["x"]]] - (Sin[1.3 (a + 3.47)] - Sin[1.3 a])/1.3], {a, -1.5, -1.2, 0.013}]]], {n, {64, 128, 256}}]},
     Min[Most[miss]/Rest[miss]] > 6], True, TestID -> "coverage is of third order"]

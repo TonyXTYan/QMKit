@@ -31,6 +31,17 @@ end
         m = qm.moments_k(g, phi)
         @test m.mean ≈ 1.5 && m.sigma ≈ packet.sigma_k
     end
+    g = qm.Grid2D(n = (128, 64), length = (30, 24))               # the sum of ψe^{−ikx} over x is the transform at k, and complex
+    fx, fy = qm.Packets.free_gaussian(sigma0 = 1.3, x0 = 0.9, k0 = 0.8), qm.Packets.free_gaussian(sigma0 = 1.1, x0 = -0.4, k0 = -0.6)
+    a, b = sqrt(2π) .* qm.phi.((fx, fy), 0.5)
+    psi, other = qm.psi.(fx, g.x) .* cis.(-0.5 .* g.x), qm.psi.(fy, g.y) .* cis.(-0.5 .* g.y)
+    @test abs(imag(a)) > 0.2
+    @test qm.integrate(g.gx, psi) ≈ a rtol = 1e-12
+    @test qm.integrate(g.gx, real(psi)) ≈ real(a) rtol = 1e-12
+    @test qm.integrate(g, psi .* transpose(other)) ≈ a * b rtol = 1e-12
+    @test qm.overlap(g.gx, psi, 2im .* psi) ≈ 2im rtol = 1e-12
+    @test_throws ArgumentError qm.integrate(g.gx, psi[2:end])
+    @test_throws ArgumentError qm.integrate(g, psi)
     worst = map((64, 128, 256)) do n                             # walls with edges anywhere between the points
         g = qm.PeriodicGrid(n = n, length = 16)
         maximum(range(-1.5, -1.2; length = 23)) do a

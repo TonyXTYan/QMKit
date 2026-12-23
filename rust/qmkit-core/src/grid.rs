@@ -166,8 +166,9 @@ impl Grid {
             .collect())
     }
 
-    pub fn integrate(&self, f: &[f64]) -> f64 {
-        f.iter().sum::<f64>() * self.dx
+    pub fn integrate(&self, f: &[f64]) -> Result<f64> {
+        self.check_len(f.len())?;
+        Ok(f.iter().sum::<f64>() * self.dx)
     }
 
     pub fn norm(&self, psi: &[C64]) -> f64 {

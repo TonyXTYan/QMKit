@@ -133,7 +133,11 @@ class Grid:
         return _call("coverage", self._hdr, a, b)
 
     def integrate(self, f):
-        return _one("integrate", self._hdr, np.asarray(f, dtype=float))
+        f = np.asarray(f)
+        if f.shape != (self.n,):
+            raise ValueError(f"expected an array of shape {(self.n,)}, got {f.shape}")
+        real = _one("integrate", self._hdr, f.real.astype(float))
+        return complex(real, _one("integrate", self._hdr, f.imag.astype(float))) if np.iscomplexobj(f) else real
 
     def norm(self, psi):
         return _one("norm", self._hdr, _parts(psi))

@@ -24,19 +24,40 @@ function evaluate(func, p)
         name == "uncertainty" && return qm.sigma_x(w, p["n"]) * qm.sigma_p(w, p["n"])
         return getproperty(qm, Symbol(name))(w, (p[key] for key in ("n", "i", "j", "x") if haskey(p, key))...)
     elseif family in ("barrier", "well", "step")
-        return getproperty(qm, Symbol(name))(getproperty(qm.Scatter, Symbol(family))(; pick(p, :V0, :a)...), p["E"])
+        return getproperty(qm, Symbol(name))(getproperty(qm.Scatter, Symbol(family))(; pick(p, :V0, :a)..., masses(p)...), p["E"])
     elseif family == "piecewise"
-        return qm.solve(qm.Scatter.piecewise(edges = p["edges"], V = p["V"]), p["E"]).T
+        return qm.solve(qm.Scatter.piecewise(; edges = p["edges"], V = p["V"], masses(p)...), p["E"]).T
     elseif family == "gaussian"
         g = qm.Packets.free_gaussian(; pick(p, :sigma0, :x0, :k0)..., masses(p)...)
-        name == "sigma" && return qm.sigma(g, p["t"])
-        return part(func, startswith(name, "psi") ? qm.psi(g, p["x"], p["t"]) : qm.phi(g, p["k"]))
+        name in ("sigma", "mean_x") && return getproperty(qm, Symbol(name))(g, p["t"])
+        return part(func, startswith(name, "psi") ? qm.psi(g, p["x"], p["t"]) : qm.phi(g, p["k"], get(p, "t", 0)))
     elseif family == "box"
         b = qm.Fourier.box(a = p["a"])
         return name == "phi" ? qm.phi(b, p["k"]) : qm.series_coeff(b, p["n"], p["L"])
     elseif startswith(family, "superpose")
-        s = qm.superpose(haskey(p, "L") ? qm.Wells.infinite(L = p["L"]) : qm.Wells.harmonic(omega = p["omega"]), Float64.(p["coeffs"]))
+        basis = haskey(p, "L") ? qm.Wells.infinite(; L = p["L"], masses(p)...) : qm.Wells.harmonic(; omega = p["omega"], masses(p)...)
+        s = qm.superpose(basis, Float64.(p["coeffs"]))
+        startswith(name, "psi_map") && return part(func, qm.psi_map(s, Float64.(p["x"]), Float64.(p["t"]))[index(p)])
+        name == "beat_period" && return qm.beat_period(s, p["i"], p["j"])
         return name == "mean_x" ? qm.mean_x(s, p["t"]) : getproperty(s, Symbol(name))
+    elseif family == "solve1d"
+        g = qm.DirichletGrid(n = Base.length(p["V"]), x_min = p["x_min"], x_max = p["x_max"])
+        V = Float64.(p["V"])
+        name == "shoot" && return qm.Solve1D.shoot(V, g, p["E"]; masses(p)...).mismatch
+        return qm.Solve1D.eigen(V, g; count = p["level"] + 1, masses(p)...).energies[p["level"]+1]
+    elseif func == "evolve2d.flux_tube"
+        g = qm.Grid2D(n = p["n"], length = Tuple(p["length"]))
+        return qm.Evolve2D.flux_tube(g, p["flux"], p["radius"]; hbar = p["hbar"], center = Tuple(p["center"]))[findfirst(p["axis"], "xy")[1]][index(p)]
+    elseif family in ("evolve1d", "evolve2d")
+        array(x) = x[1] isa AbstractVector ? permutedims(reduce(hcat, Vector{Float64}.(x))) : Float64.(x)
+        V, start = array(p["V"]), array(p["start"])
+        g = V isa Vector ? qm.PeriodicGrid(n = Base.length(V), length = p["length"]) : qm.Grid2D(n = size(V), length = Tuple(p["length"]))
+        A = haskey(p, "A") ? (; A = Tuple(array.(p["A"]))) : (;)
+        return part(func, qm.step(getproperty(qm, V isa Vector ? :Evolve1D : :Evolve2D).split_step(g, V, p["dt"]; masses(p)..., A...), complex(start), p["steps"])[index(p)])
+    elseif func == "phase_space.wigner"
+        g = qm.PeriodicGrid(n = p["n"], length = p["length"])
+        psi = qm.psi.(qm.Packets.free_gaussian(; pick(p, :sigma0, :x0, :k0)...), g.x)
+        return qm.PhaseSpace.wigner(psi, g, [p["p"]]; hbar = p["hbar"])[p["at"]+1, 1]
     elseif family == "cat"
         c = qm.PhaseSpace.cat(complex(p["alpha"]...); pick(p, :phase, :kappa, :omega)..., masses(p)...)
         name == "wigner" && return only(qm.wigner(c, [p["x"]], [p["p"]], p["t"]))
@@ -70,7 +91,9 @@ function evaluate(func, p)
         seen = qm.Frames.change(complex.(table("re"), table("im")))
         return name == "purity" ? qm.Frames.purity(seen) : real(seen[index(p)])
     elseif family == "lattice"
-        return qm.energy(qm.Lattice.optical(; pick(p, :depth, :d)..., masses(p)...), p["k"], p["band"])
+        l = qm.Lattice.optical(; pick(p, :depth, :d)..., masses(p)...)
+        name in ("width", "gap") && return getproperty(l, Symbol(name))
+        return getproperty(qm, Symbol(name))(l, (p[key] for key in ("k", "band", "force") if haskey(p, key))...)
     elseif family == "grover"
         s = qm.Grover.search(p["items"]; marked = p["marked"])
         name == "success" && return qm.success(s, p["steps"])
@@ -82,12 +105,17 @@ function evaluate(func, p)
         return name == "probability" ? qm.probability(r, p["reading"]) : part(func, qm.amplitude(r, p["reading"]; offset = p["offset"], teeth = p["teeth"]))
     elseif family == "ions"
         g = qm.Ions.gate(; pick(p, :coupling, :detuning, :nbar)...)
-        return name == "fidelity" ? qm.fidelity(g, p["t"]) : getproperty(qm.populations(g, p["t"]), Symbol(name))
+        startswith(name, "displacement") && return part(func, qm.displacement(g, p["t"]))
+        return name in ("fidelity", "phase") ? getproperty(qm, Symbol(name))(g, p["t"]) : getproperty(qm.populations(g, p["t"]), Symbol(name))
     elseif family == "zeno"
-        name == "watched" && return qm.watched(qm.Zeno.decay(; pick(p, :rate, :width, :detuning)...), p["t"], p["n"])
+        name in ("driven", "population") || (d = qm.Zeno.decay(; pick(p, :rate, :width, :detuning)...))
+        name == "watched" && return qm.watched(d, p["t"], p["n"])
+        startswith(name, "amplitude") && return part(func, qm.amplitude(d, p["t"]))
         return getproperty(qm.Zeno, Symbol(name))(p["n"], p["angle"])
     elseif family == "hbt"
-        return qm.Hbt.g2(p["distance"], qm.Hbt.length(; pick(p, :size, :t)..., masses(p)...); pick(p, :statistics, :blur, :axes)...)
+        l = qm.Hbt.length(; pick(p, :size, :t)..., masses(p)...)
+        name == "filling" && return qm.Hbt.filling(p["density"], l; axes = p["axes"])
+        return qm.Hbt.g2(p["distance"], l; pick(p, :statistics, :blur, :axes)...)
     elseif family == "spin"
         name == "rotation" && return qm.Spin.rotation(p["j"], p["angle"])[index(p)]
         name == "kernel" && return qm.Spin.kernel(p["j"])[p["at"]+1]
