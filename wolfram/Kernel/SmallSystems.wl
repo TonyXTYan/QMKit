@@ -29,7 +29,7 @@ inOrder[times_] := If[ListQ[times] && (Not[VectorQ[times, NumericQ]] || (Ordered
 spectrum[h_] := Module[{w, v},
   {w, v} = Eigensystem[h];
   {w, v} = With[{o = Ordering[N[Re[w]]]}, {w[[o]], v[[o]]}];
-  If[inexact[h], w = Re[w], v = Orthogonalize[v]];
+  If[inexact[h], w = Re[w], v = Quiet[Orthogonalize[v], N::meprec]];
   {w, Function[row, With[{size = N[Abs[row]]}, With[{lead = row[[First[FirstPosition[size, s_ /; s > (1 - 10^-6) Max[size]]]]]}, row Conjugate[lead]/Abs[lead]]]] /@ v}]
 define[MatrixEigh, {"H"}, "the eigenvalues of a Hermitian matrix, lowest first, and the matrix that has the eigenvectors as its columns.",
   Module[{h = hermitian[#H, "H"], w, v},

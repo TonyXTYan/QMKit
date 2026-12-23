@@ -1,8 +1,9 @@
-# QMKit API: 1D teaching toolkit, 2D eigenstates and evolution, and the demo physics
+# QMKit API: 1D teaching toolkit, 2D eigenstates and evolution, small systems, and the demo physics
 
 This is the contract that every implementation meets: the 1D teaching toolkit, one particle on a 2D grid (`Grid2D`, `solve2d`, and `evolve2d` with a
 vector potential), and the physics behind the demos (`phase_space`, `hydrogen`, `qubit`, `bell`, `eraser`, `ghost`, `paths`, `hom`,
-`frames`, `lattice`, `grover`, `shor`, `ions`, `zeno`, `hbt`, `spin`, `condensate`, `teleport` and `bragg`). N-D grids, `System`, `Hamiltonian`,
+`frames`, `lattice`, `grover`, `shor`, `ions`, `zeno`, `hbt`, `spin`, `condensate`, `teleport` and `bragg`), and small systems held in a matrix
+(`matrix`, `density`, `lindblad`, `fock` and `cavity`). N-D grids, `System`, `Hamiltonian`,
 Bragg potentials on a grid and the lab-atom units are step 2 of [`docs/design.md`](../docs/design.md) and are not built yet.
 
 Every implementation (Python `qmkit`, JavaScript `qmkit.js`, Rust through `qmkit_rs` and the wasm build, the Julia package `QMKit`, and the
@@ -20,7 +21,8 @@ options object, `rotate(v, { omega, delta, phase, t })`; the angles of the `bell
 and so do `x`, `y`, planes and objects in `eraser` and `ghost`: `slits.joint(x, { theta, phase, coherence })`. In `paths`, `hom` and
 `lattice`, places, delays, overlaps, wavenumbers, bands, forces and states are positional, and the rest is an options object. So are
 distances in `hbt`, temperatures and flights in `condensate`, arrows and answers in `teleport`, and the `j` of `spin.kernel`; `spin`'s other
-functions take an options object, and so does what follows `x, y` in `column`. The methods of a `bragg` pulse take places and times by position.
+functions take an options object, and so does what follows `x, y` in `column`. The methods of a `bragg` pulse take places and times by position. What `matrix`,
+`density`, `lindblad` and `fock` do is under [Small systems](#small-systems).
 
 In Julia the names are Python's, a module has a capital (`qm.Wells`), and a member is a function that takes the object first:
 `well.count` stays a field, and `well.energy(1)` is `qm.energy(well, 1)`. Keyword arguments are what JavaScript puts in its options object.
@@ -636,6 +638,83 @@ a third of the width of a Gaussian, a twelfth of a sine, a twelfth of a sinc ove
 | `effective_rabi(order, rabi)` | `rabi^n / (8^{n−1} (n−1)!²)`, the lowest order in `rabi`, for a pulse much longer than `1/ω_r` |
 | `two_level(order, rabi, time, offset=0)` | the share a square pulse transfers where only the two states matter: `w²/s²·sin²(st/2)`, `w` that rate and `s² = w² + (4·order·offset)²` |
 
+## Small systems
+
+`matrix`, `density`, `lindblad` and `fock` work on states that are short lists and on matrices over them. They are made for up to about 60 states
+with a density matrix and 200 with a state alone.
+
+* A state is a list of amplitudes and need not be normalised, except where it says so. A matrix is square: an `(n, n)` array in Python, a matrix in Julia and the Wolfram
+  Language, and in JavaScript and Rust a flat list, row by row. In JavaScript that is `{ re, im }`, or a plain list where it is real.
+* Of several systems side by side the index of the last runs fastest: `|a b c⟩` has the place `(a·n_B + b)·n_C + c`. That is the order of `kron`.
+* Where a `rho` is asked for, a state does as well and stands for `|ψ⟩⟨ψ|`. In flat lists a single number is a matrix.
+* `H` must be Hermitian, to within 1e-9 of its largest entry.
+* In JavaScript the state or matrix comes first and settings follow as one object: `density.reduce(psi, { dims, keep })`. `matrix.evolve` and all of `lindblad` take
+  one object: `lindblad.evolve({ H, jumps, rho, times, hbar })`. `matrix.kron(A, B)`, `density.expect(rho, A)`, `fock.coherent(alpha, size)` and
+  `fock.poisson(mean, n)` stay positional.
+* Parts and jumps (`keep`, `jump`) count from 0, and from 1 in Julia and the Wolfram Language.
+* One entry for each time comes back as an array with the time first, and in JavaScript as a list.
+* In the Wolfram Language exact input gives exact answers, and a symbol stands for a real number.
+
+## `matrix`
+
+| Function | Value |
+|---|---|
+| `eigh(H)` | `{values, vectors}`: the eigenvalues, ascending, and the eigenvectors as columns, orthonormal. The first of the largest entries of each vector (to a part in 10⁶) is real and positive |
+| `evolve(H, psi, t, hbar=1)` | `e^{−iHt/ħ} ψ` at one time or at each of several, which need no order. The norm stays what it was |
+| `kron(A, B)` | the matrix of `A` on the first system and `B` on the second |
+
+JavaScript and Rust, which have no matrices of their own, also have `multiply(A, B)`, `dagger(A)` for the conjugate transpose, and
+`sum([[factor, A], …])`, in JavaScript with factors that may be `{ re, im }`.
+
+## `density`
+
+| Function | Value |
+|---|---|
+| `pure(psi)` | `\|ψ⟩⟨ψ\|` |
+| `reduce(psi, dims, keep)` | the matrix of the parts `keep` of a system in the state `ψ`, the rest summed over. `dims` lists the number of states of each part, and `keep` is one part or several, in the order wanted |
+| `partial_trace(rho, dims, keep)` | the same for a system that has a matrix |
+| `expect(rho, A)` | `Tr ρA`, or `⟨ψ\|A\|ψ⟩` for a state; a complex number, not divided by the trace |
+| `purity(rho)` | `Tr ρ²/(Tr ρ)²`: 1 for a state, `1/n` for an even mixture |
+| `entropy(rho, base=2)` | `−Tr ρ log ρ` of `ρ/Tr ρ` |
+| `concurrence(psi)` | for two qubits in a pure state, `2\|ψ₀₀ψ₁₁ − ψ₀₁ψ₁₀\|/⟨ψ\|ψ⟩` |
+
+## `lindblad`
+
+`dρ/dt = −(i/ħ)[H, ρ] + Σ (LρL† − ½{L†L, ρ})`, with each of the `jumps` an `L` that holds the root of its rate. An atom that decays at the rate
+`γ` has `√γ·fock.lower(2)`. Light that leaks out at the rate `κ` has `√κ·a`; surroundings that hold `n̄` quanta make it `√(κ(n̄+1))·a` and `√(κn̄)·a†`.
+
+| Function | Value |
+|---|---|
+| `evolve(H, jumps, rho, times, hbar=1)` | `ρ` at each of the times, which start at 0 or later and must not go back. `rho` is at time 0. It may be any square matrix, such as the `Aρ` that a correlation in time starts from |
+| `stepper(H, jumps, dt, hbar=1)` | `.step(rho, steps=1)` gives `ρ` a time `steps·dt` later |
+| `steady(H, jumps, hbar=1)` | the state of trace 1 that everything tends to. It is an error if there are several, which two different starts tell. What settles more slowly than 1e-10 of the fastest rate counts as never settling |
+| `trajectory(H, jumps, psi, times, random, hbar=1)` | one single run from `ψ`, whose mean over many runs is `evolve`: `{states, clicks}`, with the normalised state at each of the times, and `{t, jump}` for each click up to the last |
+
+`random` is a function that gives a number from 0 up to but not 1. It is asked when the first click comes, then which jump that is, then when the next one comes, and so on:
+a click comes when the chance that there was none has fallen to the number, and the jump is the first whose share, added to those before it, passes the number.
+The same numbers give the same run in every implementation. A click at exactly one of the times is in that state.
+
+## `fock`
+
+| Function | Value |
+|---|---|
+| `lower(size)` | the matrix of `a`, `⟨n−1\|a\|n⟩ = √n`, on the first `size` number states. It is real, and `a†` is its transpose |
+| `poisson(mean, n)` | `e^{−mean} meanⁿ/n!`, for one `n` or several |
+| `coherent(alpha, size)` | `{psi, lost}`: the amplitudes `e^{−\|α\|²/2} αⁿ/√n!` below `size`, not renormalised, and the chance of what lies above. In JavaScript `{ re, im, lost }` |
+| `modes(sizes)` | the matrix of `a` of each mode, on all of them together |
+| `beam_splitter(psi, sizes, theta, phase=0)` | `{psi, lost}` after `e^{θ(e^{iφ}a†b − e^{−iφ}ab†)}` on two modes `a`, `b`, of `sizes` states: `a† → cosθ·a† − e^{−iφ}sinθ·b†` and `b† → cosθ·b† + e^{iφ}sinθ·a†`. `θ = π/4` splits evenly. Each total number is turned on its own, so what stays below `sizes` is exact; `lost` is the chance of the rest |
+| `fermions(modes)` | the matrix of `c` of each of up to 8 modes with room for one fermion, with the signs that make them anticommute (Jordan and Wigner) |
+
+## `cavity`
+
+`cavity.jaynes_cummings(g, delta=0, hbar=1)`: a two-level atom and one mode of light, `H = ħg(a†σ₋ + aσ₊)`, with `delta` the light's frequency less the atom's.
+
+| Member | Value |
+|---|---|
+| `rabi(n)` | `√(4g²(n+1) + delta²)`: how fast an excited atom and `n` photons swing |
+| `levels(n)` | the energies of the pair `\|e, n⟩`, `\|g, n+1⟩` from their middle, `∓ħ·rabi(n)/2` |
+| `excited(amplitudes, t)` | the chance to find the atom excited, for one time or several, if it starts so and the light has these amplitudes of `n` photons |
+
 ## Errors
 
 Invalid input raises (`ValueError` in Python, `RangeError` in JavaScript, `ArgumentError` in Julia, a message and a `Failure` in the Wolfram Language): a non-positive width, mass, `hbar`,
@@ -645,5 +724,5 @@ of two; a momentum past `πħ/(2dx)` in `wigner`; a negative `kappa`; hydrogen n
 an unknown plane; `classical` pairs with `delta > 2 spread`; an `overlap`, `purity` or `reflectivity` outside its range; unknown
 `statistics`; an opening with `y0 ≥ y1`; a path of fewer than two points; a `psi` that is not square with an even side in `frames`; a negative lattice `depth`, a zero force,
 a band outside 0 to 12 or a grid with a broken period in `lattice`; more marked places than items, negative steps or looks in `grover`; a number outside its range, or a `base`
-that shares a factor with the modulus where an order is asked for, in `shor`; a zero `detuning` or a negative `nbar` or `heating` in `ions`; `n < 1` looks in `zeno`; a negative `blur` in `hbt`; a `j` that is not a whole number of halves, or sizes past their limits in `spin`; a temperature of 0 or a negative flight or `a` in `condensate`; an arrow longer than 1, a `quality` outside `[0, 1]` or an unknown answer in `teleport`; an `order` below 1, a negative `rabi`, an unknown `shape` or times that go back in `bragg`; negative counts; `n < 1` in the square wells or `n < 0` in the oscillator; a transform on a Dirichlet grid; `series_coeff` with
+that shares a factor with the modulus where an order is asked for, in `shor`; a zero `detuning` or a negative `nbar` or `heating` in `ions`; `n < 1` looks in `zeno`; a negative `blur` in `hbt`; a `j` that is not a whole number of halves, or sizes past their limits in `spin`; a temperature of 0 or a negative flight or `a` in `condensate`; an arrow longer than 1, a `quality` outside `[0, 1]` or an unknown answer in `teleport`; an `order` below 1, a negative `rabi`, an unknown `shape` or times that go back in `bragg`; a matrix that is not square or not finite, an `H` that is not Hermitian, `dims` that do not make up the system or a `keep` that is not among them, a state of zeros, a trace that is not positive in `purity` and `entropy`, times that go back, a `random` outside `[0, 1)` or more than one steady state in `lindblad`, a negative `mean`, a `size` below 1 or more than 8 modes of fermions in `fock`; negative counts; `n < 1` in the square wells or `n < 0` in the oscillator; a transform on a Dirichlet grid; `series_coeff` with
 `L < 2a`; `superpose` with all-zero coefficients; `T` of the finite well at `E ≤ 0`.
