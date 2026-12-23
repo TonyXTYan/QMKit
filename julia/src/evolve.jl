@@ -80,7 +80,7 @@ function split_step(grid, V, dt; m, hbar, mask, A = nothing)
         x, y = along(half, grid.gx, Ax, 1, dt / 2, m, hbar), along(half, grid.gy, Ay, 2, dt, m, hbar)
         kinetic = (x, y, x)
     end
-    isnothing(mask) || (mask = T.(fits(grid, mask)))
+    isnothing(mask) || (mask = place(real.(half), Array(fits(grid, mask))))
     return SplitStep(grid, half, kinetic, mask, dt, m, hbar)
 end
 
