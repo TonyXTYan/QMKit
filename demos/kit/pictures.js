@@ -18,8 +18,9 @@ import { Cloud, Fog } from "./volume.js";
  *   hand       what a hand can do on it: functions `down`, `move`, `up`, `cancel`, `over` (no button pressed) and `leave`, each
  *              called with a point { x, y, touch } in the picture, and `key` with a key's name. Then come the state, with `floor(x, y)`
  *              for the place on the floor of a 3D picture, and the view, to `act` on or `set`. What they return false for goes on to
- *              turn the view as usual. `scroll: true` leaves a finger's up and down strokes to the page. What a hand is in the middle
- *              of belongs in `state.keep`, where `draw` finds it
+ *              turn the view as usual. `scroll: true` leaves a finger's up and down strokes to the page, and
+ *              `scroll: "free"` does so too, but not for a stroke that `down` took hold with. What a hand is in the middle of
+ *              belongs in `state.keep`, where `draw` finds it. `state.hands` is true there if hands are allowed at all
  *   dense      the most pixels it is drawn with for each point, 2 by default
  */
 
