@@ -215,6 +215,8 @@ Status, 2026-12-23: `bragg`, pulses of an optical lattice in momentum space with
 tool among the demos, a Bragg pulse calculator. It is new code, not the N-D split-step of step 2. The second tool puts two resonances in one
 pulse, for which `bragg.pulse` took `tones` and two more shapes.
 
+The same day `solve2d` joined for the eigenstate sandbox: eigenstates in any potential between walls of any shape on a `Grid2D`, in every implementation.
+
 ## 11. Open decisions
 
 1. GPU: NumPy, FFTW and Numba only for v0, or try JAX or MLX early on the Python track.

@@ -1,6 +1,6 @@
-# QMKit API: 1D teaching toolkit, 2D evolution, and the demo physics
+# QMKit API: 1D teaching toolkit, 2D eigenstates and evolution, and the demo physics
 
-This is the contract that every implementation meets: the 1D teaching toolkit, one particle on a 2D grid (`Grid2D`, `evolve2d`, with a
+This is the contract that every implementation meets: the 1D teaching toolkit, one particle on a 2D grid (`Grid2D`, `solve2d`, and `evolve2d` with a
 vector potential), and the physics behind the demos (`phase_space`, `hydrogen`, `qubit`, `bell`, `eraser`, `ghost`, `paths`, `hom`,
 `frames`, `lattice`, `grover`, `shor`, `ions`, `zeno`, `hbt`, `spin`, `condensate`, `teleport` and `bragg`). N-D grids, `System`, `Hamiltonian`,
 Bragg potentials on a grid and the lab-atom units are step 2 of [`docs/design.md`](../docs/design.md) and are not built yet.
@@ -199,6 +199,21 @@ On a Dirichlet grid, with `V` sampled on `grid.x`:
 * `solve1d.shoot(V, grid, E, m=1, hbar=1)`: Numerov integration from the left wall with `ψ(x_min) = 0` and unit
   slope. Returns `{psi, mismatch}`: `psi` on `grid.x` and `mismatch = ψ(x_max)`, which crosses zero at each
   eigenvalue.
+
+## `solve2d`
+
+* `solve2d.eigen(V, grid, region=None, m=1, hbar=1, count=5)`: the lowest `count` eigenpairs of `−(ħ²/2m)∇² + V` on a `Grid2D`, with the
+  five-point stencil. Returns `{energies, states}`; each state is a real array on the grid, `Σψ²dA = 1`, with the sign that `solve1d.eigen` gives it,
+  its values taken in the order of the JavaScript array.
+* `region`, if given, is a real array on the grid that says where the walls are: the particle is where it is positive. Between a point inside and a
+  neighbour outside it counts as linear, which puts the wall at the share `θ = region_in/(region_in − region_out)` of the step, and the link to the
+  wall weighs `ħ²/(2m·dx²)·1/θ`. That keeps the matrix symmetric and the energies second order in `dx`. `θ` counts as `10⁻⁴` at least. The distance to
+  the wall, negative outside, is the natural choice; only its values next to the wall matter.
+* The first point along each axis, where the periodic grid closes on itself, is always a wall. So without a `region` the box is the whole grid,
+  `length` wide.
+* Where the walls leave separate rooms, connected through neighbours along the axes, each state lives in one of them and is exactly 0 in the others.
+  Of several states with one energy in one room, any mix is as good, and implementations differ.
+* `V` outside the walls is not looked at. More states than points inside are refused.
 
 ## `evolve1d`
 
