@@ -1,5 +1,27 @@
 // QMKit's demos as one plain script: window.QMKitDemos, and TeXCast components on a TeXCast deck.
 // Made by tools/bundle.mjs from demos/bundle.js. Change that, not this.
+//
+// MIT License
+//
+// Copyright (c) 2026 Tony Yan
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
 (function () {
 const BUNDLE = function QMKitBundle() {
 const BUNDLE = QMKitBundle;
@@ -8,7 +30,8 @@ const BUNDLE = QMKitBundle;
 const m_js_qmkit_js = (() => {
 // QMKit, Python track's browser half: the 1D teaching toolkit, 2D evolution and the demo gallery's
 // physics (phase space, hydrogen, a driven qubit, a Bell test, a quantum eraser, ghost imaging, paths, two-photon interference,
-// quantum reference frames, a tilted lattice, Grover's search, Shor's algorithm, a trapped-ion gate, the quantum Zeno effect, Bragg pulses) as one zero-dependency ES module.
+// quantum reference frames, a tilted lattice, Grover's search, Shor's algorithm, a trapped-ion gate, the quantum Zeno effect, bunched atoms,
+// large spins, a condensate, teleportation, Bragg pulses) as one zero-dependency ES module.
 //
 // The API is specified in spec/api.md and the conventions in spec/conventions.md. Names are the Python names in
 // camelCase; module functions and constructors take one options object, methods take positional arguments.
@@ -7873,7 +7896,7 @@ const it_ = define({
     ["Conventions", "Ω is the two-photon Rabi frequency Ω₁Ω₂/2Δ, so the lattice is ħΩ cos 2kz deep to either side, as in Müller, Chiow and Chu, Physical Review A 77, 023609 (2008). For the first order a long pulse is a mirror when ∫Ω dt = π. The duration is the full width at half maximum of Ω, which is also that of the light's intensity when both beams are switched together. k is the light's wavenumber times the sine of half the angle between the beams."],
     ["From laser to lattice", "The beams have equal power and are Gaussian, and the atom sits at their centre. Ω adds up over the 2³S₁ → 2³P lines of the isotope, each with its own strength and detuning; the frequencies are measured ones (arXiv:1201.1362). Helium-4 can be taken in one spin state, with light polarised along the magnetic field or across it. Helium-3 is in F = 3/2, averaged over its spin states (strengths from arXiv:physics/0203040)."],
     ["Where it stops being right", "Interactions between atoms, gravity during the pulse, uneven or badly overlapped beams and laser noise are left out. So a real mirror does worse than this number. Close to a line, or for light strong enough to fill the excited state, use something else. Helium-3 in a single spin state will differ from its average."],
-    ["Checks", "The integration agrees with a separate calculation to ten digits. The best mirror for a cloud of given width matches the curves for orders 1 to 6 in Szigeti and others, New Journal of Physics 14, 023009 (2012), within what can be read off their figure."],
+    ["Checks", "The integration agrees with a separate calculation to ten digits. The best mirror for a cloud of given width matches the curves for orders 1 to 4 in Szigeti and others, New Journal of Physics 14, 023009 (2012), within what can be read off their figure."],
   ],
 });
 

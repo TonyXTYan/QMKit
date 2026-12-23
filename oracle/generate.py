@@ -81,7 +81,7 @@ for L in (1.0, 3.0):
             mp.quad(lambda x: isw_psi(L, i, x) * x * isw_psi(L, j, x), [0, L]), 1e-12, 1e-15)
 add("infinite.psi", {"L": 2.0, "n": 3, "x": 0.3}, isw_psi(2, 3, mp.mpf("0.3")))
 add("infinite.psi", {"L": 2.0, "n": 3, "x": 2.5}, 0, 0, 0)
-# The ground-state uncertainty product the course quotes as ≈ 0.57ħ.
+# The ground-state uncertainty product often quoted as ≈ 0.57ħ.
 add("infinite.uncertainty", {"L": 1.0, "n": 1}, mp.sqrt(mp.mpf(1) / 12 - 1 / (2 * pi**2)) * pi)
 
 # --- finite well: roots of the matching conditions, normalisation by quadrature ----------------------------------------
@@ -206,7 +206,7 @@ for a, n, L in [(1.0, 0, 4.0), (1.0, 3, 4.0), (0.5, -2, 1.0)]:
     add("box.series_coeff", {"a": a, "n": n, "L": L}, v, 1e-12, 1e-15)
 
 # --- superpositions in the infinite well -------------------------------------------------------------------------------------
-for coeffs in ([1, 2 ** 0.5], [1, 1, 1], [0.6, 0, 0.8]):   # the first is the course's 1/3 + 2/3 state
+for coeffs in ([1, 2 ** 0.5], [1, 1, 1], [0.6, 0, 0.8]):   # the first is a 1/3 + 2/3 mix
     cs = [mp.mpf(x) for x in coeffs]
     nrm = mp.sqrt(sum(x**2 for x in cs))
     cs = [x / nrm for x in cs]
@@ -242,7 +242,7 @@ for omega, m, hb in [(1, 1, 1), (2.5, 0.7, 1.3)]:
     for i, j in [(0, 1), (1, 0), (3, 4), (2, 4), (5, 5)]:
         add("harmonic.x_matrix", {**p, "i": i, "j": j},
             mp.quad(lambda x: ho_psi(omega, m, hb, i, x) * x * ho_psi(omega, m, hb, j, x), lim), 1e-12, 1e-15)
-# (ψ0 + ψ1)/√2 in the oscillator: ⟨x⟩ swings at ω (the course's week-11 workshop state).
+# (ψ0 + ψ1)/√2 in the oscillator: ⟨x⟩ swings at ω.
 for t in (0.0, 0.7):
     Psi = lambda x: (ho_psi(1, 1, 1, 0, x) * mp.exp(-0.5j * t) + ho_psi(1, 1, 1, 1, x) * mp.exp(-1.5j * t)) / mp.sqrt(2)
     add("superpose_harmonic.mean_x", {"omega": 1.0, "coeffs": [1, 1], "t": t},

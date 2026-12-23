@@ -10,6 +10,9 @@ import { fileURLToPath } from "node:url";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 
+// The licence asks to travel with every copy, and these scripts are copied one at a time.
+const LICENCE = readFileSync(resolve(root, "LICENSE"), "utf8").trimEnd().split("\n").map((line) => `// ${line}`.trimEnd()).join("\n");
+
 // A worker cannot be started from a file here, so it is started from this script's own text.
 const THREAD = `
 import { find } from "../all.js";
@@ -35,7 +38,7 @@ function bundle(entry, name, note, { swap = {}, also = [] } = {}) {
     }
     seen.set(file, false);
     const id = `m_${relative(root, file).replace(/\W/g, "_")}`;
-    const source = swap[relative(root, file)] ?? readFileSync(file, "utf8");
+    const source = (swap[relative(root, file)] ?? readFileSync(file, "utf8")).replace(LICENCE, ""); // once, at the top, is enough
     const from = (path) => {
       const other = resolve(dirname(file), path);
       visit(other);
@@ -73,7 +76,7 @@ function bundle(entry, name, note, { swap = {}, also = [] } = {}) {
   for (const more of also) visit(resolve(root, more));
   const last = [entry, ...also].map((f) => `...m_${f.replace(/\W/g, "_")}`).join(", ");
   const code = `"use strict";\n${order.join("\n\n")}\n\nreturn { ${last} };`;
-  return `// ${note}\n// Made by tools/bundle.mjs from ${entry}. Change that, not this.\n(function () {\nconst BUNDLE = function QMKitBundle() {\nconst BUNDLE = QMKitBundle;\n${code}\n};\nglobalThis.${name} = BUNDLE();\n})();\n`;
+  return `// ${note}\n// Made by tools/bundle.mjs from ${entry}. Change that, not this.\n//\n${LICENCE}\n(function () {\nconst BUNDLE = function QMKitBundle() {\nconst BUNDLE = QMKitBundle;\n${code}\n};\nglobalThis.${name} = BUNDLE();\n})();\n`;
 }
 
 const made = {

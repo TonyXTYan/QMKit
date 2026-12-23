@@ -297,7 +297,7 @@ for (const name of wanted) {
     assert.throws(() => qm.scatter.well({ V0: 1, a: 1 }).T(0), RangeError);
   });
 
-  test(`${name}: superposition, the course's 1/3 + 2/3 state`, () => {
+  test(`${name}: superposition, a 1/3 + 2/3 mix`, () => {
     const w = qm.wells.infinite({ L: 1 });
     const s = qm.superpose({ basis: w, coeffs: [1, Math.SQRT2] });
     const E1 = w.energy(1);

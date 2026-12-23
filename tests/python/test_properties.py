@@ -163,7 +163,7 @@ def test_box_series_merges_into_transform(qm):
         b.series_coeff(1, 1.0)
 
 
-def test_superposition_course_example(qm):
+def test_superposition_example(qm):
     w = qm.wells.infinite(1.0)
     s = qm.superpose(w, [1, 2**0.5])
     E1 = w.energy(1)
@@ -281,7 +281,7 @@ def test_split_step_norm_reversibility_and_order(qm):
 
 
 def test_packet_on_barrier_transmits_about_T(qm):
-    """The course's packet-hitting-a-barrier widget: the transmitted fraction is near T(E) for a narrow-k packet."""
+    """A packet hitting a barrier: the transmitted fraction is near T(E) for a narrow-k packet."""
     g = qm.Grid.periodic(4096, 800.0)
     V0, a, k0 = 1.0, 1.0, 1.2
     V = np.where((np.asarray(g.x) > 0) & (np.asarray(g.x) < a), V0, 0.0)
