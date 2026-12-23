@@ -257,6 +257,14 @@ export class DoubleSlit extends Scene {
     super.rewind();
     this.rows = this.card && new Float64Array(this.grid.ny);
   }
+  destroy() {
+    super.destroy();
+    const { reference } = this;
+    this.reference = null;
+    if (!reference) return;
+    reference.users--;
+    free(reference);
+  }
   advance(steps) {
     super.advance(steps);
     if (this.core.length && !this.card) {
@@ -302,11 +310,18 @@ const plainRuns = new Map();
 function noFlux(params, gpu) {
   const key = JSON.stringify([params, Boolean(gpu)]);
   if (!plainRuns.has(key)) {
-    for (const run of plainRuns.values()) run.destroy();
+    const old = [...plainRuns.values()];
     plainRuns.clear();
-    plainRuns.set(key, new DoubleSlit({ ...params, flux: 0, gpu }));
+    old.forEach(free);
+    plainRuns.set(key, Object.assign(new DoubleSlit({ ...params, flux: 0, gpu }), { users: 0 }));
   }
-  return plainRuns.get(key);
+  const run = plainRuns.get(key);
+  run.users++;
+  return run;
+}
+/** Gives back what one of them holds on a graphics card, once nobody goes by it and it is not the one that is remembered. */
+function free(run) {
+  if (run.users === 0 && ![...plainRuns.values()].includes(run)) run.destroy();
 }
 
 /** How far the fringes of `curve` have moved against those of `reference`, as a phase in degrees from 0 to 360. */

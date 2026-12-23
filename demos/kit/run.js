@@ -235,7 +235,7 @@ export function engine(find, send) {
     run.seed = own;
   }
 
-  function* work({ open, seed, reset, set, anew, acts = [], seek, step, advance }) {
+  function* work({ open, fixed: rule, seed, reset, set, anew, acts = [], seek, step, advance }) {
     const from = now();
     let fresh = Boolean(open || reset);
     if (open) {
@@ -247,6 +247,11 @@ export function engine(find, send) {
       run = new Run(demo, params, { seed: open.seed, on });
       yield run.ready;
       start = now() - t;
+    }
+    if (rule !== undefined && rule !== fixed) { // a seed of the reader's own, or none any more: it always comes with a new start
+      fixed = rule;
+      [fitted, run.grid] = [null, "usual"];
+      run.on = yield* chosen(run.demo, run.params);
     }
     if (seed !== undefined) run.seed = seed; // for the next start
     if (set) {

@@ -228,7 +228,7 @@ test("a press on the curve goes to that time, and one on the ball turns it", asy
     await pass(4);
   };
   await settled();
-  const seen = () => Object.keys(view.demo.params).filter((name, i) => !form.children[i].hidden && !view.demo.params[name].advanced).join(" ");
+  const seen = () => Object.keys(view.demo.params).filter((name) => !view.demo.params[name].advanced).filter((_, i) => !form.children[i].hidden).join(" ");
   assert.equal(seen(), "light photons atom detuning leak decay");
   view.set({ light: "bright", atom: "both" });
   await settled();

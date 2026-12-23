@@ -196,6 +196,26 @@ test("a real card is taken without asking, with a grid that it can do in time; o
   assert.deepEqual([playing.fresh, playing.t], [true, 0.02]);
   assert.equal((await ask({ advance: 0.02 })).fresh, false);
   assert.equal((await told(find("tunnelling"), { seed: 1, fixed: true }).first).using.backend, "js");
+  // The same for a seed that comes later, until it is let go.
+  const own = await ask({ reset: true, seed: 7, fixed: true });
+  assert.deepEqual([own.using.backend, own.using.grid, own.sample, own.t], ["js", "usual", 7, 0]);
+  assert.equal((await ask({ advance: 0.02 })).using.backend, "js");
+  assert.equal((await ask({ reset: true, seed: null, fixed: false })).using.backend, "webgpu");
+});
+
+test("two pictures of the coil on one thread do not take each other's wave without flux away", { skip: noCard }, async () => {
+  provide("webgpu", card());
+  const [a, b] = [6, 7].map((separation) => told(find("aharonov-bohm"), { params: { backend: "webgpu", grid: "coarse", separation }, seed: 1 }));
+  await a.first;
+  await a.ask({ advance: 0.4 });
+  await b.first;
+  const { using, frame } = await a.ask({ seek: 1.1 });
+  assert.deepEqual([using.backend, using.why, frame.finished], ["webgpu", null, true]);
+  assert.ok(frame.without.some((v) => v > 0));
+  a.close();
+  const later = await b.ask({ seek: 1.1 });
+  assert.deepEqual([later.using.backend, later.using.why, later.frame.finished], ["webgpu", null, true]);
+  b.close();
 });
 
 test("a card that is lost on the way leaves the rest to JavaScript", { skip: noCard }, async () => {

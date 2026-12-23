@@ -117,7 +117,7 @@ export function advanced(view, parent) {
       if (seed.value !== "" && v >= 0 && v < 2 ** 32) view.reset({ seed: v });
       else if (view.seed !== null) seed.value = String(view.seed);
     });
-    make("small", "", time, "The same seed and settings give the same run again, chance included.");
+    make("small", "", time, "The same seed and settings give the same run again, chance included. With a seed of your own, Automatic is the same on every device: JavaScript and the usual grid.");
     button(make("div", "buttons inline", time), "Another sample", () => view.reset({ seed: null }));
 
     const read = make("div", "", box);

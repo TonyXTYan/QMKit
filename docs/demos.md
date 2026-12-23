@@ -103,7 +103,7 @@ setting `backend` picks one, and every demo that uses the library has it, among 
 
 A backend that is not there leaves the work to JavaScript. `view.using` says what is at work: `{ backend, grid, why }`, with the reason in `why`.
 
-**A seed** has to give the same run on every device, so a view that is mounted with one takes `auto` as JavaScript and the usual grid. The
+**A seed** has to give the same run on every device, so a view that is mounted with one, or reset to one, takes `auto` as JavaScript and the usual grid. The
 advanced part copies the backend and the grid that show, along with the seed. Films, held times and tables of numbers go by those too. Between
 JavaScript and a card a dot of the double slit can fall one step sooner or later, and a rare one elsewhere.
 
