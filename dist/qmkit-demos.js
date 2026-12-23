@@ -4408,8 +4408,9 @@ const { Cloud, Fog } = m_demos_kit_volume_js;
  *   hand       what a hand can do on it: functions `down`, `move`, `up`, `cancel`, `over` (no button pressed) and `leave`, each
  *              called with a point { x, y, touch } in the picture, and `key` with a key's name. Then come the state, with `floor(x, y)`
  *              for the place on the floor of a 3D picture, and the view, to `act` on or `set`. What they return false for goes on to
- *              turn the view as usual. `scroll: true` leaves a finger's up and down strokes to the page. What a hand is in the middle
- *              of belongs in `state.keep`, where `draw` finds it
+ *              turn the view as usual. `scroll: true` leaves a finger's up and down strokes to the page, and
+ *              `scroll: "free"` does so too, but not for a stroke that `down` took hold with. What a hand is in the middle of
+ *              belongs in `state.keep`, where `draw` finds it. `state.hands` is true there if hands are allowed at all
  *   dense      the most pixels it is drawn with for each point, 2 by default
  */
 
@@ -16485,7 +16486,8 @@ return { default: it_, decibels, bestTwist, SpinMap, results, Twisting };
 
 // demos/stern-gerlach.js
 const m_demos_stern_gerlach_js = (() => {
-// Atoms go one by one through a chain of Stern–Gerlach magnets, each turned to an angle of its own, and land on a screen. In greys: only counts here.
+// Atoms go one by one through a chain of Stern–Gerlach magnets, each turned to an angle of its own, by hand if you like, and land on a
+// screen. In greys: only counts here.
 
 const qm = m_js_qmkit_js;
 const { STORY, choice, define, range } = m_demos_kit_define_js;
@@ -16500,11 +16502,18 @@ const DRAWN = 3; // atoms drawn each second at most
 const BINS = 45;
 const EDGE = 1.6;
 const radians = (v) => (v * Math.PI) / 180;
+const degrees = (v) => `${Math.round(v) < 0 ? "−" : ""}${Math.abs(Math.round(v))}°`;
 const SPINS = { half: 0.5, one: 1 };
+const NAMES = ["first", "second", "third"]; // the settings that hold the magnets' angles
+const STEP = 5; // degrees that a magnet turns by at a time
+/** The angle between two directions, from 0 to 180°. */
+const apart = (a, b) => Math.abs(within(a - b));
+/** The same direction as an angle above −180° and up to 180°. */
+const within = (v) => 180 - ((((180 - v) % 360) + 360) % 360);
 
-/** The magnets of a chain: their angles, and what is done with the beams between them. */
-function chainOf({ chain, second, third, middle }) {
-  const angles = [0, radians(second), radians(third)].slice(0, chain);
+/** The magnets of a chain: their angles, and what is done with the beams between them. Without its angle the first one stands upright. */
+function chainOf({ chain, first = 0, second, third, middle }) {
+  const angles = [first, second, third].slice(0, chain).map(radians);
   return angles.map((angle, i) => ({ angle, after: i === chain - 1 ? "screen" : i === 0 ? "keep" : middle }));
 }
 /**
@@ -16685,6 +16694,103 @@ class Beam {
   }
 }
 
+// --- hands ------------------------------------------------------------------------------------------------------------------------------
+const EDGEWISE = 0.35; // seen more from the side than this, a magnet turns as if it were seen from here
+
+/** Whether a point lies within the outline that a rubber band would make round some others. */
+function inside([x, y], points) {
+  const angles = points.map(([a, b]) => Math.atan2(b - y, a - x)).sort((a, b) => a - b);
+  return angles.every((v, i) => (i ? v - angles[i - 1] : v - angles.at(-1) + 2 * Math.PI) < Math.PI);
+}
+/** Which magnet is at a point of the picture, or null: one whose knob is near, or else the one in front of those that cover it. */
+function magnetAt({ eye, middle, stands }, { x, y, touch }) {
+  const put = (a, [b, c]) => eye.put([a - middle, b, c]);
+  const knobs = stands.map((s, i) => {
+    const [a, b] = put(nearEnd(eye, s), round(s, s.angle, RING));
+    return { i, off: Math.hypot(a - x, b - y) };
+  }).sort((a, b) => a.off - b.off);
+  if (knobs[0].off < (touch ? 24 : 14)) return knobs[0].i;
+  const covering = stands.map((s, i) => i).filter((i) => {
+    const s = stands[i];
+    return inside([x, y], [...NORTH, ...SOUTH].flatMap((p) => [s.x0, s.x0 + lengthOf(s)].map((a) => put(a, onFace(s, p)))));
+  });
+  return (eye.back[0] > 0 ? covering.at(-1) : covering[0]) ?? null;
+}
+/** The angle round a magnet's axis that a point of the picture stands for, or null too near the axis to tell. */
+function angleAt({ eye, middle, stands }, i, { x, y }) {
+  const s = stands[i];
+  const [a, b] = eye.put([nearEnd(eye, s) - middle, ...s.from]);
+  if (Math.hypot(x - a, y - b) < 0.15 * eye.radius) return null;
+  const side = Math.abs(eye.right[1]) < EDGEWISE ? (eye.right[1] > 0 ? EDGEWISE : -EDGEWISE) : eye.right[1];
+  const across = (x - a) / side;
+  const up = (b - y - eye.up[1] * across) / eye.up[2];
+  return (Math.atan2(-across, up) * 180) / Math.PI;
+}
+/** `steps` of 5° on from an angle, on the marks. */
+const onward = (angle, steps) => within(STEP * Math.round(angle / STEP + steps));
+
+/** A press on a magnet takes hold of it, and it follows the hand round. Anywhere else, a drag turns the view. */
+const hand = {
+  scroll: "free",
+  down(p, { params, keep }) {
+    if (!keep.scene) return false;
+    const i = magnetAt(keep.scene, p);
+    if (i === null) return false;
+    delete keep.pick;
+    keep.held = { i, start: params[NAMES[i]], round: 0, last: angleAt(keep.scene, i, p) };
+    return true;
+  },
+  move(p, { params, keep }, view) {
+    const { held } = keep;
+    if (!held || held.i >= keep.scene.stands.length) return false;
+    const now = angleAt(keep.scene, held.i, p);
+    if (now === null) return false;
+    held.round += within(now - (held.last ?? now));
+    held.last = now;
+    const steps = Math.round(held.round / STEP);
+    if (!steps && !held.moved) return false;
+    held.moved = keep.used = true;
+    const to = onward(held.start, steps);
+    if (to !== params[NAMES[held.i]]) view.set({ [NAMES[held.i]]: to });
+    return true;
+  },
+  up(p, { keep }) {
+    delete keep.held;
+    keep.over = p.touch || !keep.scene ? null : magnetAt(keep.scene, p);
+    return true;
+  },
+  cancel(p, { keep }) {
+    delete keep.held;
+    keep.over = null;
+    return true;
+  },
+  over(p, { keep }) {
+    const i = keep.scene ? magnetAt(keep.scene, p) : null;
+    if (i === (keep.over ?? null)) return false;
+    keep.over = i;
+    return true;
+  },
+  leave(p, { keep }) {
+    if (keep.pick === undefined && (keep.over ?? null) === null) return false;
+    delete keep.pick;
+    keep.over = null;
+    return true;
+  },
+  key(name, { params, keep }, view) {
+    const i = ["1", "2", "3"].indexOf(name);
+    const by = { ArrowLeft: -1, ArrowRight: 1 }[name];
+    if (i >= 0 && i < params.chain) keep.pick = i;
+    else if (keep.pick === undefined || keep.pick >= params.chain) return false;
+    else if (name === "Escape") delete keep.pick;
+    else if (by) {
+      keep.used = true;
+      view.set({ [NAMES[keep.pick]]: onward(params[NAMES[keep.pick]], by) });
+    } else return false;
+    return true;
+  },
+};
+
+// --- the demo ----------------------------------------------------------------------------------------------------------------------------
 const three = (p) => p.chain === 3;
 const it_ = define({
   name: "stern-gerlach",
@@ -16694,12 +16800,13 @@ const it_ = define({
   params: {
     atoms: choice("Atoms", [["half", "Silver, spin ½"], ["one", "Metastable helium, spin 1"], ["classical", "Little classical magnets"]], "half"),
     chain: choice("Magnets", [[1, "One"], [2, "Two"], [3, "Three"]], 3),
-    second: range("Angle of the second", [0, 180, 5], 90, { text: (v) => `${Math.round(v)}°`, off: (p) => p.chain < 2 }),
+    first: range("Angle of the first", [-180, 180, STEP], 0, { text: degrees }),
+    second: range("Angle of the second", [-180, 180, STEP], 90, { text: degrees, off: (p) => p.chain < 2 }),
     middle: choice("After the second", [["keep", "Keep its upper beam"], ["rejoin", "Bring its beams together"], ["look", "Look, then together"]], "keep", { off: (p) => !three(p) }),
-    third: range("Angle of the third", [0, 180, 5], 0, { text: (v) => `${Math.round(v)}°`, off: (p) => !three(p) }),
+    third: range("Angle of the third", [-180, 180, STEP], 0, { text: degrees, off: (p) => !three(p) }),
     rate: choice("Atoms each second", [[4, "4"], [100, "100"], [4000, "4,000"]], 100),
   },
-  presets: { "1922": { atoms: "half", chain: 1 }, "Scramble it": { atoms: "half", chain: 3, second: 90, third: 0, middle: "keep" }, "Undo it": { atoms: "half", chain: 3, second: 90, third: 0, middle: "rejoin" } },
+  presets: { "1922": { atoms: "half", chain: 1, first: 0 }, "Scramble it": { atoms: "half", chain: 3, first: 0, second: 90, third: 0, middle: "keep" }, "Undo it": { atoms: "half", chain: 3, first: 0, second: 90, third: 0, middle: "rejoin" } },
   clock: { unit: "atoms", step: 1, pace: (p) => p.rate },
   still: 4000,
   simulate: (p, more) => new Beam(p, more),
@@ -16710,33 +16817,38 @@ const it_ = define({
       home: () => ({ yaw: -0.5, pitch: 0.3 }),
       low: -0.3,
       high: 1.2,
-      label: "A beam of atoms goes through a row of magnets, each turned to its own angle, and splits at each. The atoms leave separate spots on a screen at the end. Arrow keys turn the view.",
+      hand,
+      label: "A beam of atoms goes through a row of magnets, each turned to its own angle, and splits at each. The atoms leave separate spots on a screen at the end. Arrow keys turn the view. Press 1, 2 or 3 to take hold of a magnet: the left and right arrow keys then turn it, and Escape lets go.",
     }),
     chart: canvas(chart, { label: "Atoms counted along the direction of the last magnet, in separate peaks" }),
   },
 
-  words: [STORY, "A magnet with a pointed pole pulls an atom up or down by how its spin stands along that magnet. Whatever its angle, it never finds anything in between."],
+  words: [STORY, "A magnet with a pointed pole pulls an atom up or down by how its spin stands along that magnet. Whatever its angle, it never finds anything in between. Drag a magnet round to ask along another direction."],
   tell: ({ n, landed, share, error, expected, through }, p) => {
     const upper = p.atoms === "classical" ? "upper half" : "upper spot";
-    const same = p.chain === 3 && p.third === 0;
+    const again = apart(p.second, p.first); // 0 or 180° if the second magnet asks what the first one did
+    const same = apart(p.third, p.first) < 1e-9;
+    const parallel = again < 1e-9 || again > 180 - 1e-9;
     return {
       story: p.atoms === "classical"
         ? p.chain === 1
-          ? "This is what was expected before 1922. Little magnets that point every way are pulled by every amount, and smear out evenly from top to bottom."
+          ? "This is what was expected before 1922. Little magnets that point every way are pulled by every amount, and smear out evenly from one end to the other."
           : "Classical magnets keep their direction. Sorting them by one magnet and then by another narrows down where they point, and nothing learned at the first is ever lost at the second."
         : p.chain === 1
           ? p.atoms === "half"
-            ? "The beam comes out in two, with nothing in between. Stern and Gerlach saw this in 1922, before anyone knew that electrons have spin."
-            : "Metastable helium has spin 1, so its beam splits in three: up, down, and one that is not pulled at all."
+            ? "The beam comes out in two, with nothing in between. Stern and Gerlach saw this in 1922, before anyone knew that electrons have spin. Turn the magnet and the spots turn with it, still half and half."
+            : "Metastable helium has spin 1, so its beam splits in three: one pulled each way, and one not pulled at all. Turn the magnet and the spots turn with it."
           : p.chain === 2
             ? "Only the upper beam of the first magnet goes on. The second one splits it again, unless both stand at the same angle. How the atoms divide depends only on the angle between the two."
             : p.middle === "keep"
               ? same
-                ? `Every atom here was up at the first magnet. After ${p.second === 0 ? "a second one at the same angle they all still are" : p.second === 180 ? "a second one upside down none is left to ask" : "the second one some are found down. Asking along another direction has made them forget the first answer"}.`
+                ? `Every atom here was in the upper beam of the first magnet, and the third stands at the same angle. After ${again < 1e-9 ? "a second one at that angle too they all still are" : parallel ? "a second one turned right round none is left to ask" : "the second one some are found in the lower beam. Asking along another direction has made them forget the first answer"}.`
                 : "Each magnet asks along its own direction, and the last answer is the only one that an atom still has."
               : p.middle === "rejoin"
                 ? "The second magnet splits the beam and brings it together again, and nothing tells which way an atom took. Then it is as if that magnet were not there, and the first answer still stands."
-                : "The beams come together just as before, but now something noted which way each atom took. That alone is enough to make it forget, though nothing was blocked.",
+                : parallel
+                  ? "Something notes which way each atom took at the second magnet. But that magnet stands along the first, so it asks what was already known, and nothing is forgotten. Turn it, and the note begins to matter."
+                  : "The beams come together just as before, but now something noted which way each atom took. That alone is enough to make it forget, though nothing was blocked.",
       figure: [share === null ? "–" : percent(share), share === null ? (expected === null ? "none get as far as the screen" : `in the ${upper}, once some land`) : `of those that land are in the ${upper}, ± ${(100 * error).toFixed(1)}%`],
       key: `Atoms counted along the last magnet. Line: expected. ${p.atoms === "classical" ? "" : "A classical magnet would fill the space between."}`,
       rows: [
@@ -16749,7 +16861,8 @@ const it_ = define({
   },
   notes: [
     ["The chances", "An atom that left one magnet in a given beam goes to each beam of the next with the square of an element of the rotation matrix for the angle between them. For spin ½ that is cos²(θ/2) for the same beam. Each atom's way is drawn from these chances, magnet by magnet."],
-    ["The atoms", "A silver atom has one outer electron, and its spin ½ is all that the magnet feels. Metastable helium, the 2³S₁ state used in experiments with single atoms, has spin 1. From the oven they come unpolarised: every beam of the first magnet is equally full."],
+    ["The atoms", "A silver atom has one outer electron, and its spin ½ is all that the magnet feels. Metastable helium, the 2³S₁ state used in experiments with single atoms, has spin 1. From the oven they come unpolarised: every beam of the first magnet is equally full, however that magnet is turned."],
+    ["Turning the magnets", "Drag a magnet in the picture, or use the sliders. Angles are from upright, clockwise as an atom flying along sees them, in steps of 5°. A magnet's upper beam is the one towards its pointed pole, also when the magnet is upside down. Only the angles between magnets matter to the shares, so turning them all together turns the spots and nothing else. Every turn starts the count again: atoms from two settings are never added up."],
     ["The picture", "The beams are drawn far wider apart than they are: Stern and Gerlach's were 0.2 mm apart. The magnets are ideal, and the way between them turns no spin. The classical magnets are imagined to keep their direction in flight; real ones would also turn round the field."],
   ],
 });
@@ -16777,27 +16890,47 @@ const aside = (s, after) => {
   const a = LONG / (LONG + DRIFT);
   return s < a ? (s * s) / (a * (2 - a)) : (2 * s - a) / (2 - a);
 };
+const RING = 1.28; // the radius of the ring that a magnet is turned by
 const NORTH = [[-0.3, 1.02], [0.3, 1.02], [0.3, 0.76], [0, 0.46], [-0.3, 0.76]];
 const SOUTH = [[-0.3, -1.02], [0.3, -1.02], [0.3, -0.5], [0.14, -0.5], [0, -0.68], [-0.14, -0.5], [-0.3, -0.5]];
 
-function draw(c, { frame, params, t, angle, theme, w, h, still, room }) {
+const lengthOf = (s) => (s.after === "rejoin" || s.after === "look" ? LONG + DRIFT - 0.1 : LONG);
+/** A point of a magnet's pole, across it and along it, as y and z. */
+const onFace = ({ n, from }, [p, q]) => [from[0] + p * n[1] + q * n[0], from[1] - p * n[0] + q * n[1]];
+/** The point at an angle on a circle round a magnet, as y and z. */
+const round = ({ from }, angle, r) => [from[0] + r * along(angle)[0], from[1] + r * along(angle)[1]];
+/** The end of a magnet that is nearer to whoever looks. */
+const nearEnd = (eye, s) => (eye.back[0] > 0 ? s.x0 + lengthOf(s) : s.x0);
+
+function draw(c, { frame, params, t, angle, theme, w, h, still, room, hands, keep }) {
   const { latest, dots, fans } = frame;
   const small = w < 620;
   const stacked = w < 1.25 * h;
   const gutter = small ? 14 : Math.min(48, 0.04 * w);
   const bottom = h - 12 - room;
-  const side = stacked ? Math.min(w * 0.62, bottom * 0.42) : Math.min(bottom - 52, w * 0.27);
+  const side = stacked ? Math.min(w * 0.62, bottom * (hands ? 0.36 : 0.42)) : Math.min(bottom - 52, w * 0.27);
   const box = { x: stacked ? (w - side) / 2 : w - gutter - side, y: stacked ? bottom - side - 4 : (bottom - side) / 2 + 12 };
   const { stands, end } = layout(params);
-  const place = [gutter, 10, (stacked ? w : box.x - 18) - gutter, stacked ? box.y - 34 : bottom];
+  const place = [gutter, hands ? 30 : 10, (stacked ? w : box.x - 18) - gutter, (stacked ? box.y - 34 : bottom) - (hands ? 16 : 0)]; // words above, angles below
 
-  // Turned and moved so that the whole row fits.
+  // Turned and moved so that the whole row fits. Where the magnets can be turned by hand it fits however they stand, or everything would
+  // shift under the hand that turns one.
   const middle = end / 2;
   const D = 1.02; // half the screen
   const last = stands.at(-1);
   const corners = [[-D, -D], [D, -D], [D, D], [-D, D]].map(([y, z]) => [end, last.from[0] + y, last.from[1] + z]);
-  const points = [[-0.3, -0.3, 0], ...corners];
-  for (const s of stands) for (const x of [s.x0, s.x0 + LONG]) for (const y of [-1.05, 1.05]) for (const z of [-1.4, 1.05]) points.push([x, s.from[0] + y, s.from[1] + z]);
+  const points = [[-0.3, -0.3, 0]];
+  let far = 0; // how far aside the beam can be by then, whichever way the magnets stand
+  const ways = Array.from({ length: 24 }, (_, i) => along((i * Math.PI) / 12));
+  for (const s of stands) {
+    for (const x of [s.x0, s.x0 + LONG]) {
+      if (hands) points.push(...ways.map(([y, z]) => [x, (far + RING) * y, (far + RING) * z]));
+      else for (const y of [-1.05, 1.05]) for (const z of [-1.4, 1.05]) points.push([x, s.from[0] + y, s.from[1] + z]);
+    }
+    if (hands && s === last) for (const [y, z] of ways) for (const a of [-D, D]) for (const b of [-D, D]) points.push([end, far * y + a, far * z + b]);
+    if (s.after === "keep") far += WIDE;
+  }
+  if (!hands) points.push(...corners);
   const flat = new Globe(angle, [0, 0], 1);
   const seen = points.map(([x, y, z]) => flat.put([x - middle, y, z]));
   const [xs, ys] = [0, 1].map((k) => [Math.min(...seen.map((p) => p[k])), Math.max(...seen.map((p) => p[k]))]);
@@ -16828,9 +16961,8 @@ function draw(c, { frame, params, t, angle, theme, w, h, still, room }) {
     return [s.x0 + v * (s.x1 - s.x0), s.from[0] + off * s.n[0], s.from[1] + off * s.n[1]];
   });
   const pole = (s, outline) => {
-    const across = [s.n[1], -s.n[0]];
-    const at = ([p, q], x) => [x, s.from[0] + p * across[0] + q * s.n[0], s.from[1] + p * across[1] + q * s.n[1]];
-    const long = s.after === "rejoin" || s.after === "look" ? LONG + DRIFT - 0.1 : LONG;
+    const at = (p, x) => [x, ...onFace(s, p)];
+    const long = lengthOf(s);
     outline.forEach((p, i) => {
       const q = outline[(i + 1) % outline.length];
       face([at(p, s.x0), at(q, s.x0), at(q, s.x0 + long), at(p, s.x0 + long)], 0.045, 0.3);
@@ -16870,8 +17002,37 @@ function draw(c, { frame, params, t, angle, theme, w, h, still, room }) {
     c.fillStyle = theme.soft;
     c.textAlign = "center";
     c.textBaseline = "middle";
-    c.fillText(`${Math.round((s.angle * 180) / Math.PI)}°`, ...put(s.x0 + LONG / 2, s.from[0], s.from[1] - 1.28));
+    if (!hands) c.fillText(degrees((s.angle * 180) / Math.PI), ...put(s.x0 + LONG / 2, s.from[0], s.from[1] - 1.28));
   });
+
+  // What a hand can take hold of: a ring round the near end of each magnet, with a knob at its pointed pole.
+  if (hands) {
+    keep.scene = { eye, middle, stands, small };
+    const mine = keep.held?.i ?? keep.over ?? keep.pick;
+    stands.forEach((s, i) => {
+      const hot = i === mine;
+      const x = nearEnd(eye, s);
+      const ring = (from, to, r = RING) => Array.from({ length: 73 }, (_, k) => put(x, ...round(s, from + ((to - from) * k) / 72, r)));
+      polyline(c, ring(0, 2 * Math.PI), theme.veil(hot ? 0.5 : 0.22), 1);
+      polyline(c, [put(x, ...round(s, 0, RING - 0.07)), put(x, ...round(s, 0, RING + 0.07))], theme.veil(0.6), 1); // upright
+      polyline(c, [put(x, ...round(s, s.angle, 1.02)), put(x, ...round(s, s.angle, RING))], theme.veil(hot ? 0.9 : 0.6), 1.5);
+      for (const way of [-1, 1]) { // arrows both ways round
+        const tip = s.angle + 0.5 * way;
+        polyline(c, ring(s.angle + 0.2 * way, tip), theme.veil(hot ? 1 : 0.7), 2);
+        polyline(c, [[tip - 0.13 * way, RING - 0.09], [tip, RING], [tip - 0.13 * way, RING + 0.09]].map(([a, r]) => put(x, ...round(s, a, r))), theme.veil(hot ? 1 : 0.7), 2);
+      }
+      disc(c, ...put(x, ...round(s, s.angle, RING)), (small ? 5 : 6.5) + (hot ? 1.5 : 0), hot ? theme.strong : theme.paper, theme.strong, 2);
+      c.font = `${small ? 11 : 13}px ${SANS}`;
+      c.fillStyle = hot ? theme.ink : theme.soft;
+      const [px, py] = put(x, s.from[0], s.from[1] - RING);
+      c.fillText(degrees((s.angle * 180) / Math.PI), px, py + 17);
+    });
+    const words = keep.pick !== undefined ? `The ${NAMES[keep.pick]} magnet: ← and → turn it, Escape lets go` : keep.used ? "" : "Drag a magnet to turn it";
+    c.font = `13px ${SANS}`;
+    c.fillStyle = theme.ink;
+    c.textAlign = "left";
+    if (words) c.fillText(words, gutter, 18);
+  }
 
   // Single atoms on their way.
   if (!still) {
@@ -16921,7 +17082,7 @@ function chart(c, { frame: { bins, shape, landed }, w, h, theme }) {
   polyline(c, shape.map((v, i) => [(i + 0.5) * cell, landed ? y(expected[i]) : base - (v / (Math.max(...shape, 1e-9) * 1.05)) * (h - 10)]), theme.strong, 1.5);
   polyline(c, [[0, base], [w, base]], theme.rule, 1);
 }
-return { default: it_, BINS, chainOf, chances, Beam };
+return { default: it_, BINS, within, chainOf, chances, Beam };
 })();
 
 // demos/superposed-bragg.js
@@ -18525,7 +18686,7 @@ class Shown {
   constructor(view, element, name, { units = null, hands = true, notices = true, yaw = null, pitch = null, above = false }) {
     const picture = view.demo.pictures[name];
     if (!picture) throw new RangeError(`demo ${view.demo.name}: its pictures are ${Object.keys(view.demo.pictures).join(", ")}, not "${name}"`);
-    Object.assign(this, { view, picture, units, dirty: true, keep: {}, room: 0, head: 0 });
+    Object.assign(this, { view, picture, units, hands, dirty: true, keep: {}, room: 0, head: 0 });
     this.style = make("style", "", element, STYLE);
     this.box = make("div", "qmkit-picture", element);
     this.canvas = make("canvas", "", this.box);
@@ -18634,6 +18795,10 @@ class Shown {
     on("pointercancel", end("cancel"));
     on("pointerleave", () => !this.busy && tell("leave", null));
     on("blur", () => tell("leave", null));
+    // A finger that has taken hold of something must not scroll the page too. pointerdown comes first, so that is known by now.
+    if (hand.scroll === "free") {
+      for (const type of ["touchstart", "touchmove"]) canvas.addEventListener(type, (e) => this.busy && e.cancelable && e.preventDefault(), { signal: this.#gone.signal, passive: false });
+    }
     let pressed = null;
     on("keydown", (e) => {
       if (e.altKey || e.ctrlKey || e.metaKey) return;
@@ -18674,7 +18839,7 @@ class Shown {
     const { w, h } = this.#points();
     if (!w || !h) return; // nothing to see yet, so it stays due
     this.dirty = false;
-    const state = { ...view.shown, w, h, theme: view.theme, keep: this.keep, still: false, room: this.room, head: this.head, ratio: canvas.width / w };
+    const state = { ...view.shown, w, h, theme: view.theme, keep: this.keep, still: false, hands: this.hands, room: this.room, head: this.head, ratio: canvas.width / w };
     if (table) {
       state.home = picture.home(w / h, state);
       state.angle = table.angles(state.home);
