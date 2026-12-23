@@ -1,0 +1,185 @@
+(* What has to hold for any input: equations solved symbolically, simulations against closed forms, conservation, and refusals. *)
+
+Needs["QMKit`"];
+
+near[a_, b_, by_] := Max[Abs[Flatten[{N[a - b]}]]] < by
+(* A call that is refused says so and gives a Failure. *)
+refused[call_] := Quiet[MatchQ[call, _Failure]]
+SetAttributes[refused, HoldAll];
+packet2D[g_, x_, y_, t_: 0, m_: 1, hbar_: 1] := g["product", PacketsFreeGaussian[Sequence @@ x, m, hbar]["psi", g["x"], t], PacketsFreeGaussian[Sequence @@ y, m, hbar]["psi", g["y"], t]]
+(* H psi - E psi, and i hbar d psi/dt - H psi *)
+stationary[psi_, V_, energy_, m_, hbar_] := -hbar^2/(2 m) D[psi, x, x] + (V - energy) psi
+
+(* -- formulas -- *)
+
+VerificationTest[{WellsInfinite[L, m, h]["energy", n], WellsInfinite[1]["energy", 1], ScatterBarrier[6, 1/2]["T", 6], Hydrogen[]["energy", 2]},
+  {h^2 n^2 Pi^2/(2 L^2 m), Pi^2/2, 4/7, -1/8}, TestID -> "exact input gives exact results"]
+VerificationTest[Simplify[stationary[WellsInfinite[L, m, h]["psi", 3, x], 0, WellsInfinite[L, m, h]["energy", 3], m, h], 0 < x < L], 0,
+  TestID -> "the infinite well solves its equation"]
+VerificationTest[Table[Simplify[stationary[WellsHarmonic[w, m, h]["psi", n, x], m w^2 x^2/2, WellsHarmonic[w, m, h]["energy", n], m, h], {w > 0, m > 0, h > 0}], {n, 0, 4}],
+  {0, 0, 0, 0, 0}, TestID -> "the oscillator solves its equation"]
+VerificationTest[With[{psi = PacketsFreeGaussian[s, x0, k0, m, h]["psi", x, t]}, Simplify[(I h D[psi, t] + h^2/(2 m) D[psi, x, x])/psi]], 0,
+  TestID -> "the free packet solves its equation"]
+VerificationTest[Integrate[WellsInfinite[2]["psi", 1, x] x WellsInfinite[2]["psi", 2, x], {x, 0, 2}] - WellsInfinite[2]["x_matrix", 1, 2] // Simplify, 0,
+  TestID -> "a matrix element is its integral"]
+VerificationTest[Hydrogen[]["position_matrix", {2, 1, 0}, {1, 0, 0}], {0, 0, 128 Sqrt[2]/243}, TestID -> "hydrogen's 1s-2p element"]
+VerificationTest[Table[With[{psi = Hydrogen[Z]["radial", s[[1]], s[[2]], r]},
+    Simplify[-D[r psi, r, r]/(2 r) + (s[[2]] (s[[2]] + 1)/(2 r^2) - Z/r - Hydrogen[Z]["energy", s[[1]]]) psi]], {s, {{1, 0}, {3, 1}, {4, 2}}}],
+  {0, 0, 0}, TestID -> "hydrogen solves its equation"]
+VerificationTest[Table[Integrate[Hydrogen[]["radial", n, 1, r] Hydrogen[]["radial", 3, 1, r] r^2, {r, 0, Infinity}], {n, 2, 4}], {0, 1, 0},
+  TestID -> "hydrogen's states are orthonormal"]
+VerificationTest[Hydrogen[2]["r_matrix", 5, 2, 5, 2] - Hydrogen[2]["mean_r", 5, 2], 0, TestID -> "a mean radius is a matrix element"]
+VerificationTest[N[WellsFinite[10`40, 1]["energy", 3], 30], WellsFinite[10`60, 1]["energy", 3], SameTest -> (Abs[#1 - #2] < 10^-28 &),
+  TestID -> "more digits where there are more to start from"]
+VerificationTest[{GroverSearch[4]["success", 1], BellChsh[BellCorrelation @@@ {{0, Pi/4}, {0, 3 Pi/4}, {Pi/2, Pi/4}, {Pi/2, 3 Pi/4}}], CondensatePolylog[2, 1], HomClassical[1]},
+  {1, 2 Sqrt[2], Pi^2/6, 1/2}, TestID -> "exact values elsewhere"]
+VerificationTest[Superpose[WellsInfinite[1], {1, Sqrt[2]}]["mean_energy"], 3 Pi^2/2, SameTest -> (Simplify[#1 - #2] === 0 &), TestID -> "a superposition's mean energy"]
+VerificationTest[{WellsInfinite[1, "hbar" -> 2]["energy", 1], WellsInfinite["L" -> 1, "hbar" -> 2]["energy", 1]}, {2 Pi^2, 2 Pi^2}, TestID -> "settings by name"]
+
+(* -- grids, wells and scattering -- *)
+
+VerificationTest[Table[Module[{g = GridPeriodic[n, 10, 1], psi, phi}, SeedRandom[n]; psi = RandomComplex[1 + I, n]; phi = g["to_k", psi];
+    near[g["from_k", phi], psi, 10^-13] && near[Total[Abs[phi]^2] g["dk"], g["norm", psi]^2, 10^-12] && g["k"][[Quotient[n, 2] + 1]] == 0], {n, {8, 101, 300}}],
+  {True, True, True}, TestID -> "transforms keep the norm and undo each other"]
+VerificationTest[Table[With[{g = GridPeriodic[n, 40, 7/10], p = PacketsFreeGaussian[1.3, 0.9, 1.5]}, near[g["to_k", p["psi", g["x"]]], p["phi", g["k"]], 10^-12]], {n, {255, 256}}],
+  {True, True}, TestID -> "the transform of a packet is the closed form"]
+VerificationTest[Module[{miss = Table[With[{g = GridPeriodic[n, 16]}, Max[Table[
+      Abs[g["integrate", g["coverage", a, a + 3.47] Cos[1.3 g["x"]]] - (Sin[1.3 (a + 3.47)] - Sin[1.3 a])/1.3], {a, -1.5, -1.2, 0.013}]]], {n, {64, 128, 256}}]},
+    Min[Most[miss]/Rest[miss]] > 6], True, TestID -> "coverage is of third order"]
+VerificationTest[Module[{g = Grid2DPeriodic[{64, 128}, {24, 30}, {0.5, 0}], psi},
+    psi = packet2D[g, {1.2, -4, 2}, {1.5, 1, -1}];
+    Dimensions[psi] === g["shape"] && near[Values[g["moments", psi]], {1, -4, 1.2, 1, 1.5}, 10^-7] && near[g["overlap", psi, 2 I psi], 2 I, 10^-7]], True,
+  TestID -> "a grid in two dimensions"]
+VerificationTest[Table[Module[{w = WellsFinite @@ s, a = s[[2]]}, w["count"] == Ceiling[2 w["gamma0"]/Pi] && AllTrue[w["bound_states"], With[{l = #l, k = #kappa},
+      Abs[If[#parity === "even", l Sin[l a] - k Cos[l a], l Cos[l a] + k Sin[l a]]] < 10^-9 (l + k + 1)] &]], {s, {{0.05, 0.1}, {10., 1}, {200., 5, 3, 0.5}, {37., 2.2, 0.7, 1.9}}}],
+  {True, True, True, True}, TestID -> "finite wells"]
+VerificationTest[Table[Module[{s = ScatterPiecewise[{0, c[[2]]}, {0, c[[1]], 0}]["solve", c[[3]]], w = ScatterPiecewise[{-c[[2]], c[[2]]}, {0, -c[[1]], 0}]["solve", c[[3]]]},
+    Abs[s["T"]/ScatterBarrier[c[[1]], c[[2]]]["T", c[[3]]] - 1] < 10^-9 && near[s["T"] + s["R"], 1, 10^-9] && near[w["T"], ScatterWell[c[[1]], c[[2]]]["T", c[[3]]], 10^-9]
+      && near[ScatterPiecewise[{0}, {0, c[[1]]}]["solve", c[[3]]]["T"], ScatterStep[c[[1]]]["T", c[[3]]], 10^-12]],
+    {c, {{0.1, 3, 0.01}, {6, 0.5, 4.5}, {6, 0.5, 6.}, {20, 3, 5.}, {4, 1.3, 39.}}}], {True, True, True, True, True}, TestID -> "scattering two ways"]
+VerificationTest[Module[{e = {-1, 0, 0.7}, V = {0, -2, 3, 0.5}, s, h = 10.^-4}, s = ScatterPiecewise[e, V]["solve", 1.4];
+    near[s["psi", e - 10.^-9], s["psi", e + 10.^-9], 10^-7] && AllTrue[Transpose[{{-3., -0.5, 0.35, 2.}, V}],
+      Abs[-{1, -2, 1} . s["psi", #[[1]] + {h, 0, -h}]/(2 h^2) + (#[[2]] - 1.4) s["psi", #[[1]]]] < 10^-5 &]], True, TestID -> "a scattering state solves its equation"]
+VerificationTest[Module[{w = WellsInfinite[1], miss}, miss = Table[With[{d = GridDirichlet[n, 0, 1]}, Abs[Solve1DEigen[ConstantArray[0, n], d, "count" -> 3]["energies"][[3]] - N[w["energy", 3]]]], {n, {99, 199, 399}}];
+    Max[Abs[Most[miss]/Rest[miss] - 4]] < 0.2], True, TestID -> "eigenstates converge as dx^2"]
+VerificationTest[Module[{d = GridDirichlet[1500, -10, 10], found, ho = WellsHarmonic[1.]}, found = Solve1DEigen[d["x"]^2/2, d, "count" -> 4];
+    near[found["energies"], {0.5, 1.5, 2.5, 3.5}, 2 10^-4] && And @@ Table[near[found["states"][[n + 1]], (-1)^n ho["psi", n, d["x"]], 10^-3], {n, 0, 3}]], True, TestID -> "the oscillator on a grid"]
+VerificationTest[Module[{d = GridDirichlet[400, 0, 1], miss}, miss[e_] := Solve1DShoot[ConstantArray[0, 400], d, e]["mismatch"];
+    Append[Table[miss[0.99 n^2 Pi^2/2] miss[1.01 n^2 Pi^2/2] < 0, {n, 3}], Abs[miss[2 Pi^2]] < 10^-6]], {True, True, True, True}, TestID -> "shooting"]
+VerificationTest[Module[{w = WellsInfinite[2, 1.5, 0.8], s, xs = Range[0., 2, 0.05], back, map}, back = 2 Pi 0.8/w["energy", 1];
+    s = Superpose[w, {0.3, 0, I, -0.5, 0.2 + 0.1 I, 0.7}]; map = s["psi_map", xs, {0, 0.137, back/2, back}];
+    near[map[[2]], s["psi", xs, 0.137], 10^-12] && near[map[[4]], map[[1]], 10^-11] && near[map[[3]], -Reverse[map[[1]]], 10^-11]], True, TestID -> "revivals"]
+
+(* -- evolution -- *)
+
+VerificationTest[Module[{g = GridPeriodic[1024, 80], p = PacketsFreeGaussian[1., -10, 2]},
+    near[Evolve1DSplitStep[g, ConstantArray[0, 1024], 0.01]["step", p["psi", g["x"]], 300], p["psi", g["x"], 3], 10^-10]], True, TestID -> "a free packet, step by step"]
+VerificationTest[Module[{g = GridPeriodic[512, 40], V, start, run, there, exact}, V = 0.15 g["x"]^2; start = PacketsFreeGaussian[1., 3]["psi", g["x"]];
+    run[dt_, steps_, psi_: start] := Evolve1DSplitStep[g, V, dt]["step", psi, steps];
+    there = run[0.01, 200]; exact = run[0.0005, 4000];
+    {near[g["norm", there], 1, 10^-12], near[run[-0.01, 200, there], start, 10^-11], 3.5 < Max[Abs[run[0.02, 100] - exact]]/Max[Abs[there - exact]] < 4.5}],
+  {True, True, True}, TestID -> "norm, reversal and second order"]
+VerificationTest[Module[{g = GridPeriodic[512, 80], psi}, (* the README's example *)
+    psi = Evolve1DSplitStep[g, 6 g["coverage", 0, 0.5], 0.005]["step", PacketsFreeGaussian[1, -15, 3]["psi", g["x"]], 2000];
+    Round[g["integrate", Abs[psi]^2 UnitStep[g["x"] - 0.5 - 10^-9]], 0.0001]], 0.4409, SameTest -> Equal, TestID -> "a packet meets a barrier"]
+VerificationTest[Module[{g = Grid2DPeriodic[{128, 256}, {56, 64}], x = {1.2, -4, 2}, y = {1.5, 1, -1}},
+    near[Evolve2DSplitStep[g, ConstantArray[0, {128, 256}], 0.02, 0.7, 1.3]["step", packet2D[g, x, y, 0, 0.7, 1.3], 50], packet2D[g, x, y, 1, 0.7, 1.3], 10^-9]], True, TestID -> "a free packet in two dimensions"]
+VerificationTest[Module[{g = Grid2DPeriodic[64, 24], s, psi, lost}, s = Evolve2DSplitStep[g, ConstantArray[0, {64, 64}], 0.02, "mask" -> Evolve2DAbsorbingMask[g, {6, 4}]];
+    {psi, lost} = s["step", g["normalize", packet2D[g, {1.2, 0, 3}, {1.5, 0, 1}]], 250, ConstantArray[0, {64, 64}]];
+    g["norm", psi]^2 < 0.2 && near[g["norm", psi]^2 + g["integrate", lost], 1, 10^-12]], True, TestID -> "what the mask takes is counted"]
+VerificationTest[Module[{g = Grid2DPeriodic[{128, 64}, {30, 24}], kx = 2. Pi/30, ky = 2. Pi/24, X, Y, chi, A, start, zero = ConstantArray[0., {128, 64}]},
+    {X, Y} = {Transpose[ConstantArray[g["x"], 64]], ConstantArray[g["y"], 128]};
+    chi = 1.5 Sin[kx X] Cos[ky Y] + kx X; A = 1.3 {1.5 kx Cos[kx X] Cos[ky Y] + kx, -1.5 ky Sin[kx X] Sin[ky Y]};
+    start = packet2D[g, {1.2, -2, 1.5}, {1.5, 0.5, -1}, 0, 0.8, 1.3];
+    near[Evolve2DSplitStep[g, zero, 0.02, 0.8, 1.3, "A" -> A]["step", Exp[I chi] start, 60], Exp[I chi] Evolve2DSplitStep[g, zero, 0.02, 0.8, 1.3]["step", start, 60], 2 10^-5]],
+  True, TestID -> "a pure gauge changes only the phase"]
+VerificationTest[Module[{g = Grid2DPeriodic[128, 32], X, Y, A, start, psi, at, w = 1.5/1.2, zero = ConstantArray[0., {128, 128}]},
+    {X, Y} = {Transpose[ConstantArray[g["x"], 128]], ConstantArray[g["y"], 128]}; A = 0.75 {-Y, X};
+    start = packet2D[g, {0.8, 0, 2.4}, {0.8, 0, 0}, 0, 1.2];
+    psi = Evolve2DSplitStep[g, zero, 0.01, 1.2, "A" -> A]["step", start, 200]; at = g["moments", psi];
+    {near[at["mean_x"], 2/w Sin[2 w], 10^-4], near[at["mean_y"], -2/w (1 - Cos[2 w]), 10^-4], near[Evolve2DSplitStep[g, zero, -0.01, 1.2, "A" -> A]["step", psi, 200], start, 10^-11]}],
+  {True, True, True}, TestID -> "round a circle in a field, and back"]
+VerificationTest[Module[{g = Grid2DPeriodic[16, 8], A, i = 14, j = 3}, A = Evolve2DFluxTube[g, 0.3, 0.5, {1, -0.5}, 1.1];
+    near[A[[All, i, j]], 0.33 {-(g["y"][[j]] + 0.5), g["x"][[i]] - 1}/((g["x"][[i]] - 1)^2 + (g["y"][[j]] + 0.5)^2), 10^-12]], True, TestID -> "a flux tube"]
+
+(* -- the rest -- *)
+
+VerificationTest[Module[{g = GridPeriodic[256, 24], ps = Range[-6., 6, 0.2], c = PhaseSpaceCat[1.5 - 0.6 I, 0.8, 0, 1.3, 0.7, 1.1], b, xi, psi, W},
+    b = Sqrt[2] c["amplitude"]; xi = g["x"]/c["x0"];
+    psi = Exp[-(xi - Re[b])^2/2 + I Im[b] xi] + Exp[0.8 I - (xi + Re[b])^2/2 - I Im[b] xi];
+    W = PhaseSpaceWigner[g["normalize", psi], g, ps, 1.1];
+    near[W, c["wigner", g["x"], ps], 10^-10]], True, TestID -> "a cat's Wigner function two ways"]
+VerificationTest[Module[{c = PhaseSpaceCat[2, 0, 0.1], xs = Range[-9., 9, 0.1], W}, Table[W = c["wigner", xs, xs, t];
+    near[Total[W, 2] 0.01, 1, 10^-9] && near[Total[W, {2}] 0.1, c["density", xs, t], 10^-9] && near[2 Pi Total[W^2, 2] 0.01, c["purity", t], 10^-9], {t, {0, 1, 30}}]],
+  {True, True, True}, TestID -> "a cat losing energy"]
+VerificationTest[Table[With[{r = SpinRotation[j, 0.7]}, near[r . SpinRotation[j, -1.1], SpinRotation[j, -0.4], 10^-11] && near[Total[SpinKernel[N[j]]], 1, 10^-11]], {j, {1/2, 3, 40}}],
+  {True, True, True}, TestID -> "spins turn"]
+VerificationTest[{near[SpinRotation[5/2, 7/10], SpinRotation[2.5, 0.7], 10^-13], near[SpinKernel[5/2], SpinKernel[2.5], 10^-12], SpinKernel[1/2]}, {True, True, {(1 + Sqrt[3])/2, (1 - Sqrt[3])/2}},
+  SameTest -> (Simplify[#1[[3]] - #2[[3]]] === {0, 0} && Most[#1] === Most[#2] &), TestID -> "the exact spins are the numerical ones"]
+VerificationTest[Table[Module[{psi = N[SpinTwisted[n, 0.02]], m = n/2 - Range[0, n], raise, t = SpinTwist[n, 0.02]}, raise = Sqrt[n/2 (n/2 + 1) - Rest[m] (Rest[m] + 1)];
+    near[Total[Abs[psi]^2], 1, 10^-12] && near[Re[Total[Conjugate[Most[psi]] raise Rest[psi]]], n/2 t["mean"], 10^-9]], {n, {2, 7, 200}}], {True, True, True}, TestID -> "twisted spins"]
+VerificationTest[Module[{l = LatticeOptical[12., 1.3, 0.8, 1.1], er, q}, er = N[l["recoil"]]; q = 12/(4 er);
+    Table[near[l["energy", k], er MathieuCharacteristicA[k 1.3/Pi, q] + 6, 10^-9], {k, {0.3, 1.1, 2.2}}]], {True, True, True}, TestID -> "bands are Mathieu's"]
+VerificationTest[Module[{l = LatticeOptical[N[Pi^2]], g = GridPeriodic[1024, 64], force, psi}, force = 0.3 l["gap"]^2/4; psi = l["packet", g, "sigma" -> 3];
+    {near[l["populations", psi, g][[1]], 1, 10^-12], near[1 - l["populations", Evolve1DSplitStep[g, l["potential", g["x"]] - force g["x"], l["bloch_period", force]/1500]["step", psi, 1500], g, 1][[1]],
+      l["zener", force], 0.004]}], {True, True}, TestID -> "Bloch oscillation and Zener tunnelling"]
+VerificationTest[Module[{s = GroverSearch[256, 3], psi = ConstantArray[1/16, 256], places = {4, 78, 201}, v},
+    And @@ Table[v = s["amplitudes", N[k]]; psi[[places]] *= -1; psi = 2 Mean[psi] - psi; near[s["amplitudes", k + 1.]["marked"], psi[[4]], 10^-12] && near[s["amplitudes", k + 1.]["rest"], psi[[1]], 10^-12],
+      {k, 0, s["best"] + 2}]], True, TestID -> "Grover's register"]
+VerificationTest[Module[{r = ShorRegister[12, 9], comb = ConstantArray[0., 512]}, comb[[6 ;; ;; 12]] = 1/Sqrt[N[r["teeth", 5]]];
+    near[Fourier[comb], Table[r["amplitude", c, 5], {c, 0, 511}], 10^-12] && near[Total[r["probabilities"]], 1, 10^-12]], True, TestID -> "Shor's register"]
+VerificationTest[{ShorOrder[7, 15], ShorQubits[15], ShorFactors[7, 4, 15], ShorPeriod[192, 8, 7, 15], ShorConvergents[427, 11, 21], ShorFactors[7, 3, 15]},
+  {4, 8, {3, 5}, 4, {{0, 1}, {1, 4}, {1, 5}, {4, 19}}, {}}, TestID -> "Shor's arithmetic"]
+VerificationTest[Module[{d = IonsDesign[2/5, 2], g}, g = IonsGate[2/5, d["detuning"], 3]; {Simplify[g["fidelity", d["time"]]], Simplify[Total[g["populations", t]]]}], {1, 1}, TestID -> "a gate on two ions"]
+VerificationTest[Module[{v = {9/25, 12/25, 4/5}, arrows}, arrows = TeleportArrows[v]; {Table[TeleportFix[arrows[[i + 1]], i] === v, {i, 0, 3}], Total[arrows]}], {{True, True, True, True}, {0, 0, 0}},
+  TestID -> "teleportation"]
+VerificationTest[Module[{psi, jump = FramesChange}, SeedRandom[1]; psi = RandomComplex[1 + I, {32, 32}]; {jump[jump[jump[psi]]] === psi, near[FramesPurity[KroneckerProduct[psi[[1]], psi[[2]]]], 1, 10^-12]}],
+  {True, True}, TestID -> "from frame to frame"]
+VerificationTest[Module[{k = PathsKinked[0.8, 1.7, 1.2, 0.4], a = 0.3, b = -0.9, ys = Range[-1., 1.4, 0.0001]},
+    {near[k["opening", a, b, -Infinity, Infinity], k["whole"]["kernel", a, b], 10^-13],
+     near[Total[k["arrow", a, ys, b]] 0.0001 - (k["arrow", a, -1, b] + k["arrow", a, 1.4, b]) 0.00005, k["opening", a, b, -1, 1.4], 10^-6]}], {True, True}, TestID -> "paths add up"]
+VerificationTest[Flatten[Table[Module[{s = kind[0.4, 0.8], unit, reach, xs, cell, holes}, unit = Sqrt[s["parts", plane][[1]]["var"]]; reach = 9 Sqrt[Max[#var & /@ s["parts", plane]]];
+    xs = Subdivide[-reach, reach, 400]; cell = (reach/200)^2; holes = unit {{-0.8, -0.2, -1.1, 0.9}, {0.1, 1, -0.3, 0.4}};
+    near[Total[s["beam", plane, xs, xs], 2] cell, 1, 10^-9] && near[Total[s["image", plane, holes, xs, xs], 2] cell, s["click", plane, holes], 10^-9]],
+    {kind, {GhostEntangled, GhostClassical, GhostThermal}}, {plane, {"position", "momentum"}}]], ConstantArray[True, 6], TestID -> "ghost images"]
+VerificationTest[Module[{c = CondensateTrap[5000, 0.4, 1.1, 0.004, 0.9, 1.2], xs = Subdivide[-120., 120, 400], ys = Subdivide[-90., 90, 400]},
+    Flatten[Table[With[{seen = c["column", xs, ys, t, flight]}, near[Total[seen["thermal"] + seen["core"], 2] 0.6 0.45/5000, 1, 10^-3]], {t, {0.5, 1.2}}, {flight, {0, 2}}]]],
+  {True, True, True, True}, TestID -> "no atom is lost"]
+VerificationTest[Module[{even = ZenoDecay[2, 4], d = ZenoDecay[1.3, 4, 0.7]}, {Simplify[even["amplitude", 9/10] - Exp[-9/5] (1 + 9/5)], near[d["watched_rate", 0.3], -Log[d["watched", 1.5, 5]]/1.5, 10^-12]}],
+  {0, True}, TestID -> "Zeno"]
+VerificationTest[Module[{exact = N[WellsHarmonic[1]["psi", 400, {0, 1, 5}], 20], late = ZenoDecay[1/10, 1]["amplitude", {1, 25, 2000}]},
+    {near[WellsHarmonic[1.]["psi", 400, {0, 1, 5}], exact, 10^-12], near[WellsHarmonic[1.]["psi", 7, 0.3], N[WellsHarmonic[1]["psi", 7, 3/10]], 10^-14],
+     near[WellsHarmonic[1.]["psi", 1000, {-40, 0.5, 40, 50}], N[WellsHarmonic[1]["psi", 1000, {-40, 1/2, 40, 50}], 20], 10^-11],
+     near[ZenoDecay[0.1, 1.]["amplitude", {1, 25, 2000}]/N[late, 20], 1, 10^-11]}], {True, True, True, True}, TestID -> "far along, in machine numbers"]
+VerificationTest[Module[{h = Hydrogen[], fine = Hydrogen[1.], places = {0, 2, 60, 10000}, states = {{1, 0}, {3, 1}, {30, 29}, {100, 0}, {100, 50}, {100, 99}, {200, 199}}, big},
+    big = Max[Abs[#], 10^-300] &;
+    {Max[Table[Abs[fine["radial", s[[1]], s[[2]], N[places]] - N[h["radial", s[[1]], s[[2]], places], 20]]/Map[big, N[h["radial", s[[1]], s[[2]], places], 20]], {s, states}]] < 10^-10,
+     Max[Table[Abs[h["polar", s[[1]], s[[2]], {-0.5, 0., 0.99, 1.}] - N[h["polar", s[[1]], s[[2]], {-1/2, 0, 99/100, 1}], 20]]/Map[big, N[h["polar", s[[1]], s[[2]], {-1/2, 0, 99/100, 1}], 20]],
+       {s, {{0, 0}, {3, 2}, {3, -1}, {4, 4}, {200, 100}, {1000, 500}}}]] < 10^-10}], {True, True}, TestID -> "high hydrogen states in machine numbers"]
+VerificationTest[Module[{p = BraggPulse[1, 6., 0.4]}, {near[Abs[p["amplitudes", 0, p["start"] + 10.^-12]["psi"]]^2, Boole[Thread[p["amplitudes"]["orders"] == -1]], 10^-12],
+    refused[p["trace", {p["end"] + 2, p["end"] + 1}]], near[ZenoDecay[10.^-12, 1.]["amplitude", 10.^12], Exp[-0.5], 10^-11], near[ScatterBarrier[100., 30.]["T", 1.], 0, 10^-300]}],
+  {True, True, True, True}, TestID -> "tiny steps and slow decays"]
+VerificationTest[Module[{g = GhostEntangled[1., 1.], cat = PhaseSpaceCat[1., 0.], trap = CondensateTrap[1000., 1., 1., 0.01], ys = {-1, 0, 1}, basis},
+    basis["n_min"] = 0; basis["hbar"] = 1; basis["energy", n_] := n + 1/2; basis["x_matrix", i_, j_] := WellsHarmonic[1]["x_matrix", i, j];
+    {Dimensions[g["beam", "position", 0, ys]], Dimensions[g["beam", "position", ys, 0]], Dimensions[cat["wigner", 0, ys]], Dimensions[trap["column", 0, ys, 0.5]["core"]],
+     Superpose[basis, {1, 1}]["mean_x"] === Superpose[WellsHarmonic[1], {1, 1}]["mean_x"]}],
+  {{1, 3}, {3, 1}, {1, 3}, {1, 3}, True}, TestID -> "one place beside a list, and a basis of one's own"]
+VerificationTest[Module[{holes = {{-1, 1, -1, 1}}, g = GhostEntangled[1., 1.], ys = {-1, 0, 1}}, Dimensions[g["image", "position", holes, 0, ys]] === {1, 3} &&
+    near[First[g["image", "position", holes, 0, ys]], g["image", "position", holes, 0, #] & /@ ys, 10^-15]], True, TestID -> "a ghost image along one line"]
+VerificationTest[Module[{w = BraggEffectiveRabi[2, 0.3], p, out, area = 1.7},
+    p = BraggPulse[2, 0.3, N[Pi]/w, "square", 0.1]; out = BraggPulse[2, area 10^4, 10.^-4, "square", 10^-5]["amplitudes"];
+    {near[p["transfer", w/16], BraggTwoLevel[2, 0.3, p["width"], w/16], 0.02],
+     near[Abs[out["psi"]]^2, BesselJ[(out["orders"] + 2)/2, area]^2, 10^-5]}], {True, True}, TestID -> "Bragg pulses, long and short"]
+VerificationTest[Module[{p = BraggPulse[3, 15., 0.4], path, one}, path = p["trace", {-1, 0, p["end"]}, 0.17];
+    one[step_] := BraggPulse[1, 6., 0.4, "step" -> step]["transfer", 0.1];
+    {near[Last[path["rows"]], Abs[p["amplitudes", 0.17]["psi"]]^2, 10^-5], near[p["transfer", 0.17], p["transfer", -0.17], 10^-12], 11 < Abs[one[0.08] - one[0.005]]/Abs[one[0.04] - one[0.005]] < 24}],
+  {True, True, True}, TestID -> "Bragg pulses, mirrored and of fourth order"]
+
+VerificationTest[{refused[WellsInfinite[-1]], refused[WellsInfinite[]], refused[WellsInfinite[1, "l" -> 2]], refused[WellsInfinite[1]["energy", 0]], refused[WellsInfinite[1]["enrgy", 1]],
+    refused[WellsFinite[10, 1]["energy", 9]], refused[ScatterWell[1, 1]["T", 0]], refused[ScatterPiecewise[{1, 1}, {0, 1, 0}]], refused[GridDirichlet[8, 0, 1]["to_k", Range[8]]],
+    refused[GridPeriodic[8, 1]["norm", Range[9]]], refused[Evolve2DSplitStep[Grid2DPeriodic[{12, 16}, 8], ConstantArray[0, {12, 16}], 0.1]], refused[Evolve2DSplitStep[Grid2DPeriodic[{16, 16}, 8], ConstantArray[0, {16, 16}], 0.1, "A" -> ConstantArray[0, {3, 16, 16}]]], refused[Hydrogen[]["psi", {2, 1}, 1, 1, 1]], refused[Hydrogen[]["r_matrix", n, 1, 2, 0]], refused[Evolve1DSplitStep[GridPeriodic[8, 1], ConstantArray[0, 8], 0.1]["step", ConstantArray[1, 8], n]],
+    refused[LatticeOptical[v]], refused[ShorFactors[2, r, 15]], refused[WellsInfinite[-Infinity]], refused[CondensateTrap[100, 1, 1, a]["fraction", 0.5]], refused[Superpose[WellsFinite[10, 1], {1, 1}]["mean_x"]], refused[PhaseSpaceCat[0, Pi]], refused[Hydrogen[]["radial", 2, 2, 1]],
+    refused[BellChsh[{1, 2}]], refused[EraserSlits[1, 1.5]], refused[GhostClassical[2.1, 1]], refused[HomProbabilities[1, "statistics" -> "anyons"]], refused[FramesPurity[ConstantArray[1, {3, 3}]]],
+    refused[LatticeOptical[1.]["energy", 0, 13]], refused[GroverSearch[3, 4]], refused[ShorOrder[3, 15]], refused[IonsGate[1, 0]], refused[ZenoDriven[0]], refused[SpinRotation[0.3, 1]],
+    refused[CondensateTrap[1, 1, 1, -1]], refused[TeleportFix[{0, 0, 1}, 4]], refused[BraggPulse[1, 1, 1, "round"]], refused[Superpose[WellsInfinite[1], {0, 0}]]},
+  ConstantArray[True, 37], TestID -> "wrong input is refused"]

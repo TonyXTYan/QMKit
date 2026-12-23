@@ -1,6 +1,6 @@
 # Implementations
 
-QMKit is built twice, on purpose. One track is Python with a JavaScript module beside it. The other is one Rust core that also runs in the browser and in Python. Which of them goes on alone is open, and will be decided once both have done enough real work to compare. Until then every feature is in both, and both have to pass the same tests. A Julia package stands beside the two, and is held to the same reference values.
+QMKit is built twice, on purpose. One track is Python with a JavaScript module beside it. The other is one Rust core that also runs in the browser and in Python. Which of them goes on alone is open, and will be decided once both have done enough real work to compare. Until then every feature is in both, and both have to pass the same tests. A Julia package and a Wolfram Language paclet stand beside the two, and are held to the same reference values.
 
 ## Ways to call the same functions
 
@@ -12,8 +12,9 @@ QMKit is built twice, on purpose. One track is Python with a JavaScript module b
 | `qmkit_wasm.js` | Rust | JavaScript | its `.wasm` file | build it, 560 kB |
 | `qmkit_rs` | Rust | Python 3.9 or later | NumPy, and Rust to build it | `pip install`, from the repository |
 | `QMKit` | Julia | Julia 1.10 or later | FFTW.jl, SpecialFunctions.jl | `Pkg.add`, from the repository |
+| ``QMKit` `` | Wolfram | Mathematica or Wolfram Engine, tested on 15.0.1 | nothing | load the folder `wolfram/` |
 
-**Which one to use.** In Python take `qmkit`, and in a page `qmkit.js`: they need no compiler, and `qmkit` lets you read and change the physics as plain Python. The demos run on `qmkit.js`. Take `qmkit-core` if your program is in Rust, and the Julia package if it is in Julia. The other two are there so that the tracks can be compared, and work wherever their siblings do.
+**Which one to use.** In Python take `qmkit`, and in a page `qmkit.js`: they need no compiler, and `qmkit` lets you read and change the physics as plain Python. The demos run on `qmkit.js`. Take `qmkit-core` if your program is in Rust, the Julia package if it is in Julia, and the Wolfram paclet for formulas and notebooks. The other two are there so that the tracks can be compared, and work wherever their siblings do.
 
 All of them have everything in the [API](../spec/api.md). The differences are small:
 
@@ -100,6 +101,18 @@ qm.psi.(qm.Wells.infinite(L = 1), 1, 0:0.25:1)           # a dot for many places
 ```
 
 What belongs to an object is a function that takes the object first, and settings are keyword arguments. [`julia/README.md`](../julia/README.md) has the rest, and what Julia adds: steps in place, single precision, and evolution on whatever kind of array the potential is.
+
+## Wolfram Language
+
+```wl
+PacletDirectoryLoad["QMKit/wolfram"]; Needs["QMKit`"]
+
+WellsInfinite[L]["energy", n]                  (* (n^2 Pi^2)/(2 L^2) *)
+WellsInfinite[1.]["energy", 1]                 (* 4.9348 *)
+ScatterBarrier[6, 1/2]["T", 6]                 (* 4/7 *)
+```
+
+A module and a function make one symbol, and what belongs to an object is asked for by its name in the API, as a string. Exact input gives an exact answer wherever there is a closed form. [`wolfram/README.md`](../wolfram/README.md) has the rest.
 
 ## What is planned
 

@@ -23,7 +23,8 @@ and the whole API.
 | Quantum information | `grover`, `shor`, `ions`, `teleport` |
 
 Everything is built twice, so that the two can be compared: a Python track (NumPy, with a JavaScript module beside it) and a Rust track
-(WebAssembly for the browser, `qmkit_rs` for Python). A Julia package beside them has all of it too. One [API](spec/api.md) describes them all, and every one has to reproduce the same
+(WebAssembly for the browser, `qmkit_rs` for Python). Beside them stand a Julia package and a Wolfram Language paclet, with formulas where
+there are any. One [API](spec/api.md) describes them all, and every one has to reproduce the same
 high-precision reference values. [`docs/design.md`](docs/design.md) says why, and what is planned.
 
 ## Use it
@@ -61,6 +62,9 @@ qm.scatter.barrier({ V0: 6, a: 0.5 }).T(4.5);     // 0.4393
 **Rust:** the crate `qmkit-core` in [`rust/`](rust), which needs only `rustfft`.
 
 **Julia:** the package in [`julia/`](julia), as in `qm.energy(qm.Wells.infinite(L = 1), 1)`. Its [README](julia/README.md) says how names carry over.
+
+**Wolfram Language:** the paclet in [`wolfram/`](wolfram), as in `WellsInfinite[L]["energy", n]`, which gives the formula. Its
+[README](wolfram/README.md) says how names carry over.
 
 ## Demos
 
@@ -105,6 +109,7 @@ one and a flat picture where there is not. The pages load one font from Google F
 | `rust/qmkit-wasm/` | the core compiled to WebAssembly, with its loader `js/qmkit_wasm.js` |
 | `rust/qmkit-py/` | the core as the Python module `qmkit_rs`, built with maturin |
 | `julia/` | the Julia package, with its own tests |
+| `wolfram/` | the Wolfram Language paclet, with its own tests |
 | `demos/` | one file for each demo, the simulations several share (`sim.js`, `table.js`, `pins.js`), and recorded thumbnails |
 | `demos/kit/` | what runs and draws them, on the site or in another project |
 | `dist/` | the library and the demos as plain scripts for other projects, written by `tools/bundle.mjs` |
@@ -123,7 +128,7 @@ tools/check_all.sh
 
 It also needs [rustup](https://rustup.rs), which fetches the pinned toolchain by itself, and Node 18 or later. It runs formatting, lints,
 the Rust tests, the WebAssembly and `qmkit_rs` builds, both suites, the demos' physics, what every demo promises to a project that uses it,
-and the site's pages. Where there is a `julia` (1.10 or later) it tests that package too, and otherwise it says that it did not. `--oracle` also works the reference values out again (needs `mpmath`, a few minutes). No workflow runs these checks yet, so
+and the site's pages. Where there is a `julia` (1.10 or later), or a `wolframscript` with a licence, it tests those packages too, and otherwise it says that it did not. `--oracle` also works the reference values out again (needs `mpmath`, a few minutes). No workflow runs these checks yet, so
 run them before pushing.
 
 ## Licence
