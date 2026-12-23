@@ -13,7 +13,7 @@ bands[p_, k_, count_] := Module[{q = fold[p, k] + waves N[2 Pi/p["d"]], found, o
 
 defineObject[LatticeOptical, {"depth", "d" -> 1, Splice[masses]}, "the lattice V = depth Sin[Pi x/d]^2. Bands count from 0.",
   Module[{p = #, middle, edge},
-    nonnegative[p, "depth"]; positive[p, "d", "m", "hbar"];
+    nonnegative[p, "depth"]; positive[p, "d", "m", "hbar"]; known[p, "depth", "d", "m", "hbar"];
     middle = bands[p, 0., 1][[2]]; edge = bands[p, N[Pi/p["d"]], 2][[2]];
     Join[p, <|"recoil" -> Pi^2 p["hbar"]^2/(2 p["m"] p["d"]^2), "width" -> First[edge] - First[middle], "gap" -> edge[[2]] - edge[[1]]|>]] &]
 member[LatticeOptical, "potential", {"x"}, #depth Sin[Pi #x/#d]^2 &]
@@ -45,4 +45,4 @@ member[LatticeOptical, "packet", {"grid", "x0" -> 0, "sigma" -> 1, "k0" -> 0, "b
 member[LatticeOptical, "populations", {"psi", "grid", "count" -> 3}, Module[{p = #, phi},
   within[p, "count", 1, 13];
   phi = p["grid"]["to_k", p["psi"]];
-  p["grid"]["dk"] Total[Function[cell, abs2[bands[p, cell[[1]], p["count"]][[3, All, cell[[3]]]] . phi[[cell[[2, cell[[3]]]]]]]] /@ cells[p, p["grid"]]]] &]
+  p["grid"]["dk"] Total[Function[cell, If[cell[[3]] === {}, ConstantArray[0., p["count"]], abs2[bands[p, cell[[1]], p["count"]][[3, All, cell[[3]]]] . phi[[cell[[2, cell[[3]]]]]]]]] /@ cells[p, p["grid"]]]] &]

@@ -12,10 +12,10 @@ defineObject[ZenoDecay, {"rate", "width", "detuning" -> 0}, "a level that decays
   (positive[#, "rate", "width"];
     Join[#, <|"golden" -> #rate/(1 + (#detuning/#width)^2), "zeno_time" -> Sqrt[2/(#rate #width)]|>]) &]
 (* Sinc takes care of the place where the closed form turns into a polynomial. Far from there the two exponentials are joined before they
-   are worked out, or one would vanish and the other overflow. *)
+   are worked out, or one would vanish and the other overflow, and mu - d is 2 rate width/(mu + d), which keeps its digits in a slow decay. *)
 member[ZenoDecay, "amplitude", {"t"}, With[{mu = #width - I #detuning}, With[{d = Sqrt[mu^2 - 2 #rate #width]},
   over[Function[t, With[{z = d t/2}, If[TrueQ[Abs[z] > 1],
-    ((1 + mu/d) Exp[-(mu - d) t/2] + (1 - mu/d) Exp[-(mu + d) t/2])/2,
+    ((1 + mu/d) Exp[-#rate #width t/(mu + d)] + (1 - mu/d) Exp[-(mu + d) t/2])/2,
     Exp[-mu t/2] (Cosh[z] + mu t/2 Sinc[I z])]]], #t]]] &]
 member[ZenoDecay, "survival", {"t"}, abs2[#self["amplitude", #t]] &]
 member[ZenoDecay, "watched", {"t", "n"}, (whole[#, 1, "n"]; #self["survival", #t/#n]^#n) &]
@@ -37,14 +37,14 @@ member[CondensateTrap, "chemical", {"share"}, #hbar #omega/2 (15 #share #atoms #
 member[CondensateTrap, "fraction", {"t"}, Module[{ideal = 1 - #t^3, k = Zeta[2]/Zeta[3] #eta #t^2},
   positive[#, "t"];
   (* With g = f^(1/5) the balance is a polynomial, and smooth where the condensate vanishes. *)
-  Which[TrueQ[#t >= 1], 0, TrueQ[k == 0], ideal, True, root[N[#^5 + k #^2 - ideal] &, 0, 1]^5]] &]
-member[CondensateTrap, "fugacity", {"t"}, Module[{want = N[Zeta[3]/#t^3]}, positive[#, "t"];
+  Which[TrueQ[#t >= 1], 0, TrueQ[k == 0], ideal, True, known[<|"t" -> ideal, "eta" -> k|>, "t", "eta"]; root[N[#^5 + k #^2 - ideal] &, 0, 1]^5]] &]
+member[CondensateTrap, "fugacity", {"t"}, Module[{want = N[Zeta[3]/#t^3]}, positive[#, "t"]; known[#, "t"];
   If[TrueQ[#t <= 1], 1, root[PolyLog[3, #] - want &, 0, 1]]] &]
 (* Castin and Dum's equations for how many times the condensate has grown along the axis and across it. *)
 member[CondensateTrap, "scales", {"flight"}, Module[{wa = #axial, wr = #radial, end = #flight, b, c, s},
   nonnegative[#, "flight"];
   Which[TrueQ[#a == 0], Sqrt[1 + ({wa, wr} end)^2], TrueQ[end == 0], {1, 1},
-    True, NDSolveValue[{b''[s] == wa^2/(b[s]^2 c[s]^2), c''[s] == wr^2/(b[s] c[s]^3), b[0] == c[0] == 1, b'[0] == c'[0] == 0},
+    True, known[#, "flight", "axial", "radial"]; NDSolveValue[{b''[s] == wa^2/(b[s]^2 c[s]^2), c''[s] == wr^2/(b[s] c[s]^3), b[0] == c[0] == 1, b'[0] == c'[0] == 0},
       {b[end], c[end]}, {s, 0, end}, AccuracyGoal -> 11, PrecisionGoal -> 11, MaxSteps -> 10^6]]] &]
 member[CondensateTrap, "cloud", {"t", "flight" -> 0}, (positive[#, "t"]; nonnegative[#, "flight"];
   With[{w = {#axial, #radial}}, Sqrt[#t #kTc/#m]/w Sqrt[1 + (w #flight)^2]]) &]
@@ -91,7 +91,7 @@ follow[p_, times_] := Module[{more, m, c, values, vectors, at = N[p["start"]], e
   energies = N[(m + p["offset"])^2];
   {m, Table[
     If[stop > at,
-      steps = Ceiling[(stop - at)/longest[p] - 10^-9]; dt = (stop - at)/steps;
+      steps = Max[1, Ceiling[(stop - at)/longest[p] - 10^-9]]; dt = (stop - at)/steps;
       turns = Exp[-I # dt energies] & /@ freeShares;
       Do[t = at + k dt;
         Do[t += freeShares[[s]] dt;
@@ -103,7 +103,7 @@ member[BraggPulse, "amplitudes", {"offset" -> 0, "t" -> Infinity}, With[{found =
   <|"orders" -> found[[1]], "psi" -> found[[2, 1]]|>] &]
 member[BraggPulse, "transfer", {"offset" -> 0}, Module[{p = #}, over[
   With[{found = follow[Append[p, "offset" -> #], {p["end"]}]}, abs2[Extract[found[[2, 1]], FirstPosition[found[[1]], p["order"]]]]] &, p["offset"]]] &]
-member[BraggPulse, "trace", {"times", "offset" -> 0}, (If[Not[OrderedQ[Clip[#times, {#start, #end}], LessEqual]], refuse["times must not go back"]];
+member[BraggPulse, "trace", {"times", "offset" -> 0}, (If[Not[OrderedQ[#times, LessEqual]], refuse["times must not go back"]];
   With[{found = follow[#, #times]}, <|"orders" -> found[[1]], "rows" -> abs2[found[[2]]]|>]) &]
 define[BraggEffectiveRabi, {"order", "rabi"}, "how fast a long pulse drives an order, to the lowest order in rabi.",
   (whole[#, 1, "order"]; #rabi^#order/(8^(#order - 1) (#order - 1)!^2)) &]

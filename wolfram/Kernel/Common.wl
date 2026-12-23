@@ -58,7 +58,7 @@ ask[symbol_, data_, name_, given_] := Which[
   True, refuse[symbol, " has no ", name, "; it has ", StringRiffle[Union[Keys[data], Keys[members[symbol]]], ", "]]]
 
 (* Checks. A symbol passes them all, so that formulas stay formulas. *)
-wrong[value_, test_] := StringQ[value] || ListQ[value] || (NumericQ[value] && Not[TrueQ[test[value]]])
+wrong[value_, test_] := StringQ[value] || ListQ[value] || MatchQ[value, _DirectedInfinity | Indeterminate] || (NumericQ[value] && Not[TrueQ[test[value]]])
 positive[p_, names__] := Scan[If[wrong[p[#], # > 0 &], refuse[#, " must be positive, got ", p[#]]] &, {names}]
 nonnegative[p_, names__] := Scan[If[wrong[p[#], # >= 0 &], refuse[#, " must not be negative, got ", p[#]]] &, {names}]
 share[p_, names__] := Scan[If[wrong[p[#], 0 <= # <= 1 &], refuse[#, " must lie in [0, 1], got ", p[#]]] &, {names}]
@@ -66,13 +66,18 @@ whole[p_, least_, names__] := Scan[
   If[wrong[p[#], Function[v, IntegerQ[v] && v >= least]], refuse[#, " must be a whole number from ", least, ", got ", p[#]]] &, {names}]
 within[p_, name_, least_, most_] := If[Not[IntegerQ[p[name]] && least <= p[name] <= most],
   refuse[name, " must be a whole number from ", least, " to ", most, ", got ", p[name]]]
+(* Where only a computation will do, a symbol is refused as well. *)
+known[p_, names__] := Scan[If[Not[NumericQ[p[#]]], refuse[#, " must be a number, got ", p[#]]] &, {names}]
+three[state_, name_] := If[ListQ[state] && Length[state] == 3, state, refuse[name, " is {n, l, m}, got ", state]]
 
 (* A function of one place, or of a list of them. *)
 over[f_, x_?ListQ] := f /@ x
 over[f_, x_] := f[x]
 
-(* Two axes as the matrices of their coordinates, x down and y across; two single places stay as they are. *)
+(* Two axes as the matrices of their coordinates, x down and y across; two single places stay as they are, and one beside a list is an axis too. *)
 mesh[x_?ListQ, y_?ListQ] := {Transpose[ConstantArray[x, Length[y]]], ConstantArray[y, Length[x]]}
+mesh[x_?ListQ, y_] := mesh[x, {y}]
+mesh[x_, y_?ListQ] := mesh[{x}, y]
 mesh[x_, y_] := {x, y}
 
 (* The real part of a number that is real but for round-off; a formula is left alone. *)
@@ -81,6 +86,17 @@ real[v_?(VectorQ[#, NumericQ] &)] := Re[v]
 real[v_] := v
 
 abs2[v_] := Abs[v]^2
+
+(* Recurrences in machine numbers, where the closed form's Gaussian, powers and factorials would vanish or overflow by themselves: `next` makes
+   a member from the two before it, the state is now e^power, and what `now` grows by goes into the power. *)
+machine[values__] := Precision[{values}] === MachinePrecision && ArrayQ[Flatten[{values}], 1, NumericQ]
+climb[steps_, start_, before_, next_] := Module[{last = 0. start, now = start, power = before, size},
+  Do[{last, now} = {now, next[j, last, now]};
+    If[Mod[j, 8] == 0, size = Abs[now] + Abs[last]; size += 1 - Sign[size]; last /= size; now /= size; power += Log[size]], {j, steps}];
+  now Exp[power]]
+(* x^n as what `climb` starts from: its sign, and its size as a power of e. *)
+raised[x_, 0] := {1. + 0. x, 0. x}
+raised[x_, n_] := {Sign[x]^n + 0. x, n Log[Abs[x] + 1. - Abs[Sign[x]]]}
 
 (* The one root of f between two places, to the last digit that the precision has. *)
 root[f_, lo_, hi_, digits_: MachinePrecision] := Module[{v},

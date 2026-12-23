@@ -45,14 +45,9 @@ member[WellsFinite, "psi", {"n", "x"}, Module[{p = #, s = bound[#], a = #a, l, k
 defineObject[WellsHarmonic, {"omega", Splice[masses]}, "the oscillator with V = m omega^2 x^2/2. Levels count from 0.",
   (positive[#, "omega", "m", "hbar"]; Join[#, <|"n_min" -> 0, "x0" -> Sqrt[#hbar/(#m #omega)]|>]) &]
 member[WellsHarmonic, "energy", {"n"}, (whole[#, 0, "n"]; #hbar #omega (#n + 1/2)) &]
-(* In machine numbers the Hermite polynomial and the factorial overflow, so there the normalised states build on each other. The state is
-   now e^power, and what `now` grows by goes into the power, since far out the Gaussian alone would vanish. *)
-climb[n_, x0_, xi_] := Module[{last = 0. xi, now = 1. + 0. xi, power = -xi^2/2, size},
-  Do[{last, now} = {now, Sqrt[2./j] xi now - Sqrt[(j - 1.)/j] last};
-    If[Mod[j, 8] == 0, size = Abs[now] + Abs[last]; {last, now} = {last/size, now/size}; power += Log[size]], {j, n}];
-  now Exp[power]/Sqrt[Sqrt[Pi] x0]]
 member[WellsHarmonic, "psi", {"n", "x"}, (whole[#, 0, "n"]; With[{n = #n, x0 = #x0, xi = #x/#x0},
-  If[IntegerQ[n] && Precision[{x0, xi}] === MachinePrecision && AllTrue[Flatten[{x0, xi}], NumericQ], climb[n, x0, N[xi]],
+  If[IntegerQ[n] && machine[x0, xi],
+    climb[n, 1. + 0. xi, -xi^2/2, Function[{j, last, now}, Sqrt[2./j] xi now - Sqrt[(j - 1.)/j] last]]/Sqrt[Sqrt[Pi] x0],
     HermiteH[n, xi] Exp[-xi^2/2]/Sqrt[Sqrt[Pi] x0 2^n n!]]]) &]
 member[WellsHarmonic, "mean_x", {"n"}, (whole[#, 0, "n"]; 0) &]
 member[WellsHarmonic, "sigma_x", {"n"}, (whole[#, 0, "n"]; #x0 Sqrt[#n + 1/2]) &]
@@ -153,8 +148,9 @@ member[Superpose, "density", {"x", "t" -> 0}, abs2[#self["psi", #x, #t]] &]
 member[Superpose, "psi_map", {"x", "t"}, With[{p = #}, (turns[p, #] & /@ p["t"]) . levels[p, p["x"]]] &]
 member[Superpose, "mean_x", {"t" -> 0}, Module[{p = #, all, x},
   all = Range[p["n_min"], p["n_min"] + Length[p["coeffs"]] - 1];
-  If[Not[KeyExistsQ[members[Head[p["basis"]]], "x_matrix"]], refuse["mean_x needs a basis with x_matrix"]];
   x = Outer[p["basis"]["x_matrix", #1, #2] &, all, all];
+  (* A basis that has none leaves the name standing. *)
+  If[Not[FreeQ[x, "x_matrix"]], refuse["mean_x needs a basis with x_matrix"]];
   real[Conjugate[turns[p, p["t"]]] . x . turns[p, p["t"]]]] &]
 member[Superpose, "beat_period", {"m", "n"}, With[{gap = Abs[#basis["energy", #m] - #basis["energy", #n]]},
   If[TrueQ[gap == 0], refuse["equal energies have no beat"]]; 2 Pi #basis["hbar"]/gap] &]

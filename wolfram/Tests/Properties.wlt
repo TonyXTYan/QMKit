@@ -151,6 +151,19 @@ VerificationTest[Module[{exact = N[WellsHarmonic[1]["psi", 400, {0, 1, 5}], 20],
     {near[WellsHarmonic[1.]["psi", 400, {0, 1, 5}], exact, 10^-12], near[WellsHarmonic[1.]["psi", 7, 0.3], N[WellsHarmonic[1]["psi", 7, 3/10]], 10^-14],
      near[WellsHarmonic[1.]["psi", 1000, {-40, 0.5, 40, 50}], N[WellsHarmonic[1]["psi", 1000, {-40, 1/2, 40, 50}], 20], 10^-11],
      near[ZenoDecay[0.1, 1.]["amplitude", {1, 25, 2000}]/N[late, 20], 1, 10^-11]}], {True, True, True, True}, TestID -> "far along, in machine numbers"]
+VerificationTest[Module[{h = Hydrogen[], fine = Hydrogen[1.], places = {0, 2, 60, 10000}, states = {{1, 0}, {3, 1}, {30, 29}, {100, 0}, {100, 50}, {100, 99}, {200, 199}}, big},
+    big = Max[Abs[#], 10^-300] &;
+    {Max[Table[Abs[fine["radial", s[[1]], s[[2]], N[places]] - N[h["radial", s[[1]], s[[2]], places], 20]]/Map[big, N[h["radial", s[[1]], s[[2]], places], 20]], {s, states}]] < 10^-10,
+     Max[Table[Abs[h["polar", s[[1]], s[[2]], {-0.5, 0., 0.99, 1.}] - N[h["polar", s[[1]], s[[2]], {-1/2, 0, 99/100, 1}], 20]]/Map[big, N[h["polar", s[[1]], s[[2]], {-1/2, 0, 99/100, 1}], 20]],
+       {s, {{0, 0}, {3, 2}, {3, -1}, {4, 4}, {200, 100}, {1000, 500}}}]] < 10^-10}], {True, True}, TestID -> "high hydrogen states in machine numbers"]
+VerificationTest[Module[{p = BraggPulse[1, 6., 0.4]}, {near[Abs[p["amplitudes", 0, p["start"] + 10.^-12]["psi"]]^2, Boole[Thread[p["amplitudes"]["orders"] == -1]], 10^-12],
+    refused[p["trace", {p["end"] + 2, p["end"] + 1}]], near[ZenoDecay[10.^-12, 1.]["amplitude", 10.^12], Exp[-0.5], 10^-11], near[ScatterBarrier[100., 30.]["T", 1.], 0, 10^-300]}],
+  {True, True, True, True}, TestID -> "tiny steps and slow decays"]
+VerificationTest[Module[{g = GhostEntangled[1., 1.], cat = PhaseSpaceCat[1., 0.], trap = CondensateTrap[1000., 1., 1., 0.01], ys = {-1, 0, 1}, basis},
+    basis["n_min"] = 0; basis["hbar"] = 1; basis["energy", n_] := n + 1/2; basis["x_matrix", i_, j_] := WellsHarmonic[1]["x_matrix", i, j];
+    {Dimensions[g["beam", "position", 0, ys]], Dimensions[g["beam", "position", ys, 0]], Dimensions[cat["wigner", 0, ys]], Dimensions[trap["column", 0, ys, 0.5]["core"]],
+     Superpose[basis, {1, 1}]["mean_x"] === Superpose[WellsHarmonic[1], {1, 1}]["mean_x"]}],
+  {{1, 3}, {3, 1}, {1, 3}, {1, 3}, True}, TestID -> "one place beside a list, and a basis of one's own"]
 VerificationTest[Module[{holes = {{-1, 1, -1, 1}}, g = GhostEntangled[1., 1.], ys = {-1, 0, 1}}, Dimensions[g["image", "position", holes, 0, ys]] === {1, 3} &&
     near[First[g["image", "position", holes, 0, ys]], g["image", "position", holes, 0, #] & /@ ys, 10^-15]], True, TestID -> "a ghost image along one line"]
 VerificationTest[Module[{w = BraggEffectiveRabi[2, 0.3], p, out, area = 1.7},
@@ -164,8 +177,9 @@ VerificationTest[Module[{p = BraggPulse[3, 15., 0.4], path, one}, path = p["trac
 
 VerificationTest[{refused[WellsInfinite[-1]], refused[WellsInfinite[]], refused[WellsInfinite[1, "l" -> 2]], refused[WellsInfinite[1]["energy", 0]], refused[WellsInfinite[1]["enrgy", 1]],
     refused[WellsFinite[10, 1]["energy", 9]], refused[ScatterWell[1, 1]["T", 0]], refused[ScatterPiecewise[{1, 1}, {0, 1, 0}]], refused[GridDirichlet[8, 0, 1]["to_k", Range[8]]],
-    refused[GridPeriodic[8, 1]["norm", Range[9]]], refused[Evolve2DSplitStep[Grid2DPeriodic[{12, 16}, 8], ConstantArray[0, {12, 16}], 0.1]], refused[Evolve2DSplitStep[Grid2DPeriodic[{16, 16}, 8], ConstantArray[0, {16, 16}], 0.1, "A" -> ConstantArray[0, {3, 16, 16}]]], refused[PhaseSpaceCat[0, Pi]], refused[Hydrogen[]["radial", 2, 2, 1]],
+    refused[GridPeriodic[8, 1]["norm", Range[9]]], refused[Evolve2DSplitStep[Grid2DPeriodic[{12, 16}, 8], ConstantArray[0, {12, 16}], 0.1]], refused[Evolve2DSplitStep[Grid2DPeriodic[{16, 16}, 8], ConstantArray[0, {16, 16}], 0.1, "A" -> ConstantArray[0, {3, 16, 16}]]], refused[Hydrogen[]["psi", {2, 1}, 1, 1, 1]], refused[Hydrogen[]["r_matrix", n, 1, 2, 0]], refused[Evolve1DSplitStep[GridPeriodic[8, 1], ConstantArray[0, 8], 0.1]["step", ConstantArray[1, 8], n]],
+    refused[LatticeOptical[v]], refused[ShorFactors[2, r, 15]], refused[WellsInfinite[-Infinity]], refused[CondensateTrap[100, 1, 1, a]["fraction", 0.5]], refused[Superpose[Hydrogen[], {1, 1}]["mean_x"]], refused[PhaseSpaceCat[0, Pi]], refused[Hydrogen[]["radial", 2, 2, 1]],
     refused[BellChsh[{1, 2}]], refused[EraserSlits[1, 1.5]], refused[GhostClassical[2.1, 1]], refused[HomProbabilities[1, "statistics" -> "anyons"]], refused[FramesPurity[ConstantArray[1, {3, 3}]]],
     refused[LatticeOptical[1.]["energy", 0, 13]], refused[GroverSearch[3, 4]], refused[ShorOrder[3, 15]], refused[IonsGate[1, 0]], refused[ZenoDriven[0]], refused[SpinRotation[0.3, 1]],
     refused[CondensateTrap[1, 1, 1, -1]], refused[TeleportFix[{0, 0, 1}, 4]], refused[BraggPulse[1, 1, 1, "round"]], refused[Superpose[WellsInfinite[1], {0, 0}]]},
-  ConstantArray[True, 29], TestID -> "wrong input is refused"]
+  ConstantArray[True, 37], TestID -> "wrong input is refused"]

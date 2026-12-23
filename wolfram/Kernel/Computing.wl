@@ -38,7 +38,7 @@ define[ShorPeriod, {"reading", "qubits", "base", "modulus"}, "the period that a 
   (moduli[#]; With[{p = #}, SelectFirst[ShorConvergents[p["reading"], p["qubits"], p["modulus"]][[All, 2]],
     Mod[PowerMod[p["base"], #, p["modulus"]] - 1, p["modulus"]] == 0 &, 0]]) &]
 define[ShorFactors, {"base", "period", "modulus"}, "{f, N/f} from GCD[base^(period/2) -+ 1, N], or {} where there is nothing to be had.",
-  Module[{f}, moduli[#]; whole[#, 0, "period"];
+  Module[{f}, moduli[#]; whole[#, 0, "period"]; known[#, "period"];
     If[#period == 0 || OddQ[#period], Return[{}, Module]];
     f = SelectFirst[GCD[PowerMod[#base, #period/2, #modulus] + {-1, 1}, #modulus], With[{most = #modulus}, 1 < # < most &], None];
     If[f === None, {}, Sort[{f, #modulus/f}]]] &]

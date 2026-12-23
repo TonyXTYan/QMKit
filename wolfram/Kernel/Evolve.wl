@@ -30,7 +30,7 @@ kinetic[psi_, free[turn_]] := InverseFourier[turn Fourier[psi]]
 kinetic[psi_, bent[x_, y_]] := Transpose[turnRows[Transpose[turnRows[Transpose[turnRows[Transpose[psi], x]], y]], x]]
 
 evolve[p_] := Module[{psi, lost = p["absorbed"], half = p["half"], mask = p["mask"], gone},
-  whole[p, 1, "steps"];
+  whole[p, 1, "steps"]; known[p, "steps"];
   With[{shape = <|"shape" -> Dimensions[half]|>},
     psi = N[fits[shape, p["psi"]]];
     If[lost =!= None, lost = N[fits[shape, lost]]]];
