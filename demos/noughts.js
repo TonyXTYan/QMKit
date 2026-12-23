@@ -4,6 +4,7 @@
 
 import { STORY, choice, define } from "./kit/define.js";
 import { SANS, SERIF, disc, percent, polyline } from "./kit/draw.js";
+import { scale } from "./kit/effects.js";
 import { canvas } from "./kit/pictures.js";
 import { START, best, boards, free, kept, mover, odds, outcomes, path, place, score, settled } from "./noughts-rules.js";
 
@@ -575,6 +576,21 @@ export default define({
       label: "A board of three by three squares. Each move is a small cross or nought in two squares with a thread between them. Beside it are all the boards that it can still turn into. Press two squares to make a mark. When a loop has closed, press one of the two boards that are left. With the keyboard, arrow keys choose, Enter presses and Escape lets go of the first square.",
     }),
     chart: canvas(bars, { label: "How entangled each of the nine marks is with all the others, from 0 to 1 bit" }),
+  },
+  sound: {
+    says: "Each square has a note of its own, rising from the top left to the bottom right. A new mark sounds in both of its squares at once. When a loop settles, each of its marks sounds once more, one after another, now with the one note of the square that it is in. A line of three ends in a chord.",
+    hear: ({ frame }, { frame: was }) => {
+      // A step back is silent. The first mark of a game that somebody starts on the show's board is not.
+      if (frame.at === was.at || (frame.round !== was.round && !(was.show && !frame.show))) return [];
+      const { marks, fell, lines } = frame;
+      const last = marks.at(-1);
+      const note = { seconds: 0.6, loud: 0.2 };
+      const side = (s) => 0.6 * ((s % 3) - 1);
+      const out = fell.length
+        ? fell.map(({ to }, i) => ({ ...note, pitch: scale(to), side: side(to), after: 0.13 * i }))
+        : last && (was.show !== frame.show || marks.length > was.marks.length) ? [...new Set(last)].map((s) => ({ ...note, pitch: scale(s), side: side(s) })) : [];
+      return lines.length && !was.lines.length ? [...out, ...[262, 392, 523, 659].map((pitch) => ({ pitch, seconds: 1.4, loud: 0.13, after: 0.13 * fell.length + 0.2 }))] : out;
+    },
   },
   words: [
     "Three real marks in a row win, as ever. But each mark you make goes in two squares, and small marks that share a square depend on each other: if one is there, the other is not.",

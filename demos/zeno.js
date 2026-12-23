@@ -124,6 +124,14 @@ export default define({
     chart: canvas(chart, { label: "Share that never left by the end of a round, against how often it was looked at" }),
   },
 
+  sound: {
+    says: "A tick for each look, or for some of them where there are many. Its pitch is the share of atoms that have been in place at every look so far, over two octaves. Look seldom and it falls away. Look often and it hardly moves.",
+    hear: ({ frame: { marks, looks }, t }, was) => {
+      const round = Math.floor(t + 1e-9) - (marks.length > looks && t - Math.floor(t + 1e-9) < 0.06 ? 1 : 0); // the one that `marks` is of
+      const each = Math.ceil(looks / 40);
+      return marks.flatMap(([s, never], k) => (k && k % each === 0 && round + s > was.t + 1e-9 && round + s <= t + 1e-9 ? [{ body: "tick", pitch: 330 * 4 ** never, seconds: 0.09, loud: 0.42, t: round + s }] : []));
+    },
+  },
   words: [STORY, "Each look asks only one thing: are you still there? A yes puts the atom back at the start of its curve, where the curve is flat. That is the whole trick, and it needs a curve that starts flat."],
   tell: ({ looks, expected, alone, tally, golden, back }, p) => {
     const it = tally.find((r) => r.looks === looks);

@@ -35,6 +35,7 @@ Paste this where the demo should be, in any page that takes HTML:
 | `time=0.4&stay=on` | stay at this time while a reader changes settings. Without `stay`, Play lets it go on from there. The games have no such time |
 | `caption=on` | a sentence under the picture that says what is going on |
 | `buttons=off` | no buttons on the picture |
+| `sound=on` | sound from the reader's first press, in a demo that has any. Without it a frame is silent until they press its loudspeaker, and `sound=off` leaves the loudspeaker out |
 | `link=off` | no link to the demo's page under it |
 | `yaw=40`, `pitch=20`, `above=1` | where a 3D picture is seen from: degrees, and 0 to 1 towards straight above |
 | `picture=chart` | the demo's chart instead of its picture, where it has one |

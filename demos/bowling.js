@@ -3,6 +3,7 @@
 
 import { STORY, choice, define, range } from "./kit/define.js";
 import { percent, polyline } from "./kit/draw.js";
+import { inTurn } from "./kit/effects.js";
 import { canvas, surface } from "./kit/pictures.js";
 import { BODIES, PINS, freshRack, marks, score, topple } from "./pins.js";
 import { count, soft } from "./table.js";
@@ -486,6 +487,20 @@ const bowling = define({
       flatNotice: "No WebGL 2 in this browser, so this is the view from above.",
     }),
     chart: canvas(sheet, { label: "The score sheet, and the computed chance of each number of pins for the last ball" }),
+  },
+  sound: {
+    needed: true,
+    says: "A knock for each pin at the moment it begins to fall, higher for the pins at the back. The first one is the touch that settles everything. A dull thud is a ball that touched none, and three rising notes are for clearing the lane.",
+    hear: ({ frame }, { frame: was }) => {
+      const up = new Set(was.phase === "roll" || was.phase === "fall" ? was.pins.filter(({ lean }) => lean === 0).map(({ pin }) => pin) : []);
+      const fell = frame.pins.filter(({ pin, lean }) => lean > 0 && up.has(pin));
+      const out = fell.map(({ pin }, i) => ({ body: "knock", pitch: 520 + 45 * PINS[pin][0], side: -PINS[pin][1] / 6, loud: 0.34, after: 0.006 * i }));
+      const now = (phase) => frame.phase === phase && was.phase !== phase;
+      if (now("roll") || (frame.phase === "roll" && was.warm && !frame.warm)) out.push({ body: "knock", pitch: 130, seconds: 0.35, loud: 0.3 });
+      if (now("fall") && frame.result.n === 0) out.push({ body: "knock", pitch: 90, to: 60, seconds: 0.5, loud: 0.4 });
+      if (now("rest") && frame.result.n && frame.result.n === frame.result.before) out.push(...inTurn([523, 659, 784], { loud: 0.2, seconds: 0.7 }));
+      return out;
+    },
   },
   presets: {
     Straight: { play: "game", aim: 0, stand: 0, spin: "none", waist: 0.9 },

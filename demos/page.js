@@ -19,6 +19,21 @@ const store = {
     } catch { /* as above */ }
   },
 };
+/** Whether the reader has switched the sound of a demo off in this tab. From then on every demo starts silent, until they switch one on. */
+const muted = {
+  get now() {
+    try {
+      return sessionStorage.getItem("qmkit-muted") === "yes";
+    } catch {
+      return false;
+    }
+  },
+  set now(on) {
+    try {
+      sessionStorage.setItem("qmkit-muted", on ? "yes" : "no");
+    } catch { /* as above */ }
+  },
+};
 const box = (parent, name) => {
   const e = Object.assign(document.createElement("div"), { className: name });
   parent.append(e);
@@ -28,14 +43,18 @@ const box = (parent, name) => {
 export function place(demo, section) {
   const { name } = demo;
   const stage = box(section, ["stage", demo.shape].filter(Boolean).join(" "));
-  const options = { buttons: !demo.bare, watch: section };
+  // A demo that needs its sound starts with it and says so. All others are silent until the reader presses the loudspeaker.
+  const loud = Boolean(demo.sound?.needed) && !muted.now;
+  const options = { buttons: !demo.bare, watch: section, hint: loud, ...(loud && { sound: true }) };
   let view;
+  const { [demo.sound?.setting]: was, ...before } = store.read(name); // a sound of the demo's own goes by the tab too
   try {
-    view = mount(stage, demo, { ...options, params: store.read(name) });
+    view = mount(stage, demo, { ...options, params: before });
   } catch {
     stage.replaceChildren(); // settings kept from another version of the page
     view = mount(stage, demo, options);
   }
+  view.on("sound", () => (muted.now = !view.sound));
   demo.tools?.(view, box(section, "tools"));
   panel(view, section, { heading: "h1" });
   // Whoever opened the advanced part once has it open in every demo, until they close it.

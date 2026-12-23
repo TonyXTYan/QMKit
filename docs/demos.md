@@ -41,6 +41,8 @@ const view = mount(element, "tunnelling", { params: { height: 8 }, theme: "light
 | `units` | lay the picture out this many points wide, so that its words scale with it. Otherwise they keep their size |
 | `yaw`, `pitch`, `above` | where a 3D picture is seen from: radians, and 0 to 1 towards straight above |
 | `buttons`, `caption` | `true` for the demo's buttons on the picture, and for a sentence under it |
+| `sound` | `true` starts with the sound on, for a demo that has any. Browsers let nothing sound before a press, so it is heard from the reader's first one. Without it a demo is silent until its loudspeaker button is pressed, and `false` leaves that button out |
+| `hint` | `true` for a few words, soon gone, that a demo which needs its sound is best with the sound on |
 | `hands` | `false` leaves pointers and keys alone |
 | `watch` | the element whose being on screen keeps it running |
 | `worker` | `false` keeps heavy work on the page's thread |
@@ -53,11 +55,12 @@ const view = mount(element, "tunnelling", { params: { height: 8 }, theme: "light
 | `probe(t)` | stay at a time: whatever is set from now on, the picture goes on showing that time. See below |
 | `params`, `t`, `end`, `playing`, `speed`, `readings`, `caption` | what it is doing; `readings` are numbers by name |
 | `seed`, `took`, `worked` | what this run started from; the milliseconds its last frame took; whether something was done to it by hand |
+| `sound = true` | switches the sound on, from a press of the reader's, or off |
 | `theme = "light"`, `look({ yaw, pitch, above })`, `turn(dyaw, dpitch)`, `resize()` | it follows its element's size by itself |
 | `still({ width, height, theme })` | what shows now, as SVG text |
 | `picture()`, `film()`, `record()` | what shows now as PNG, a film of the run, or a recording. See below |
 | `show(element, "chart")` | another picture of the same run, elsewhere |
-| `on("frame", f)`, `on("play", f)` | returns what stops the calls |
+| `on("frame", f)`, `on("play", f)`, `on("sound", f)` | returns what stops the calls |
 | `act(name, …)` | something the simulation can be told, such as the eraser's `measure` |
 | `destroy()` | stops everything, frees the graphics memory and empties the element |
 
@@ -153,6 +156,7 @@ Copy or point to `dist/qmkit-demos.js`. Each demo is a component called `qmkit-<
 | `theme` | `light` (default), which TeXCast's dark mode turns over with the slide, or `dark` |
 | `yaw`, `pitch`, `above` | in degrees, and 0 to 1. They move between steps too |
 | `picture`, `seed` | as above |
+| `sound` | `on` for a demo with sound. Slides are silent without it |
 | `points` | points to the millimetre, 4.4 by default. Fewer makes the words larger |
 
 A setting that starts the simulation again is better switched than moved: `types={height=switch}`. The PDF needs no Chrome.
@@ -188,6 +192,7 @@ then the grid shows a still, and `tools/check_all.sh` fails. `demos/bell.js` is 
 | `presets`, `buttons`, `again` | `{ words: settings }`; `[{ label, act }]` or `[{ label, hold, release }]`; what "Start again" says and does. A button may also `set` (settings => settings), `play`, be `main`, and be `off` or shown only `when` |
 | `modes` | the name of a choice that says what a press on the picture does. It becomes a row of buttons along the top |
 | `scrub`, `bare`, `shape`, `heavy` | a slider for the time; no buttons on the picture; a stage that is `"tall"`, or `"full"` for the whole window; run it in a worker |
+| `sound` | what is heard, and what it stands for: see below |
 | `tools(view, element)` | for a demo that is worked in: puts controls of its own, which settings and buttons cannot be, into an element between its picture and the panel. Only the site calls it, so this is also the place for what a browser should remember: `demos/periodic.js` keeps its records there |
 
 A picture is `canvas(draw, more)` for 2D, `surface(scene, more)` for a landscape or `cloud(scene, slice, more)` for a fog, from
@@ -218,6 +223,22 @@ last pulse, and its picture in space and time. `demos/interferometer.js` is the 
 them. `demos/periodic.js` is the game made of both.
 `demos/spectra.js` has the lines of nine elements from NIST, and says which of them a star of any temperature shows and how strongly.
 `demos/starlight.js` is the game made of it.
+
+**Sound** has to tell something: a counter's tick for each pair, or a pitch for a place. A demo in which nothing happens at any one moment is
+better silent. `sound` holds
+
+- `says`: what the notes stand for, for people. It goes among the demo's `notes` as "What you hear"
+- `hear(now, was)`: the notes for what has happened between two frames, each given as `{ frame, params, t }`. It looks at nothing else, so a
+  seed gives the same notes every time. It is not called for a time that was gone to, nor after a new start
+- `needed: true` if the demo is poor without it. On the site such a demo starts with its sound on, and a few words say so. All others start
+  silent. In other people's pages and on slides every demo is silent until it is asked
+- `setting`: for a demo that sees to its sound itself, as `demos/eigenstates.js` does, the name of its choice between `"on"` and `"off"`.
+  It then has no `hear`, and no loudspeaker but its own
+
+A note is `{ body, pitch, to, seconds, loud, side, t, after }`: `"tone"`, `"tick"` or `"knock"`; hertz, and `to` if it glides; how long it takes to
+die away; 0.2 for an ordinary loudness; −1 for left to 1 for right; when it came, on the demo's clock; and seconds to wait after that. Only `pitch`
+is needed. `demos/kit/effects.js` makes the samples from sines, `mix()` there puts notes together without a page, and
+`demos/bell.js` is the pattern. `tests/js/sound.test.mjs` checks every demo's notes.
 
 **The simulation** is any object with `t`, `advance(by)` and `frame()`. `frame()` returns plain data, which is all that pictures and
 `tell` ever see. It may also have

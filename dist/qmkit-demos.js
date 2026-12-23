@@ -3578,7 +3578,14 @@ function define(demo) {
   for (const [name, p] of Object.entries(demo.params)) {
     if (settleOne(demo, name, p.value) !== p.value) throw new TypeError(`demo ${demo.name}: ${name} cannot start at ${p.value}`);
   }
-  return Object.freeze({ kind: "educational", line: "", thumb: {}, still: 0, readings: () => ({}), tell: () => ({}), presets: {}, buttons: [], words: [STORY], notes: [], ...demo });
+  const { sound, notes = [] } = demo;
+  if (sound?.hear && (!sound.says || demo.params.sound)) {
+    throw new TypeError(`demo ${demo.name}: ${sound.says ? "its sound is switched by a button, so no setting can be called sound" : "its sound needs `says`, what it stands for"}`);
+  }
+  return Object.freeze({
+    kind: "educational", line: "", thumb: {}, still: 0, readings: () => ({}), tell: () => ({}), presets: {}, buttons: [], words: [STORY], ...demo,
+    notes: sound?.says ? [...notes, ["What you hear", sound.says]] : notes,
+  });
 }
 
 function settleOne(demo, name, given) {
@@ -6236,6 +6243,17 @@ const slits = (tube, { settings, ...its }) => define({
   },
   readings: ({ hits, fired, fringe, shift, inTube }) => ({ hits, fired, fringe, ...(tube && { shift, inTube }) }),
   again: { label: "Clear the screen", act: "clear", play: false },
+  sound: {
+    says: "A drop for each dot, its pitch and its side by where on the screen the dot lands: low at one end, high at the other. Dots come at random, but not at every pitch. The gaps you hear between groups of pitches are the dark fringes.",
+    hear: ({ frame, t }, was) => {
+      const before = Math.min(was.frame.hits, SCREEN.room);
+      const fresh = Math.min(frame.hits, SCREEN.room) - before;
+      return Array.from({ length: Math.max(fresh, 0) }, (_, i) => {
+        const at = frame.dots[3 * (before + i) + 1] / REACH;
+        return { body: "tick", pitch: 700 * 2 ** (1.4 * at), seconds: 0.09, side: 0.8 * at, loud: 0.22, t: was.t + ((t - was.t) * (i + 0.5)) / fresh };
+      });
+    },
+  },
   pictures: {
     stage: surface(({ frame, params }) => {
       const [a, b] = SLITS.wall;
@@ -6411,6 +6429,14 @@ const it_ = define({
     label: "A source sends pairs of spins to two detectors. Below, the value of S as pairs are counted, against the local bound of 2 and the quantum bound of 2√2.",
   }) },
 
+  sound: {
+    says: "Each pair that is drawn sounds when it arrives, the left detector on the left and the right one on the right. Plus is the high note and minus the low one, so two sides that agree are in unison. With headphones on, each side by itself is a string of notes at random.",
+    hear: ({ frame, params, t }, was) => frame.latest.flatMap(({ n, outcome }) => {
+      const at = n + FLIGHT * params.rate;
+      if (at <= was.t || at > t) return [];
+      return [outcome < 2, outcome % 2 === 0].map((plus, side) => ({ pitch: plus ? 660 : 440, seconds: 0.35, side: side ? 0.9 : -0.9, loud: 0.16, t: at }));
+    }),
+  },
   words: [STORY, "S adds up how well the answers agree over the four pairs of settings. If the answers were fixed at the source, S could not pass 2 except by luck. Quantum pairs reach 2√2, about 2.83."],
   tell: ({ n, counts, expected, limit, E, S, sigmaS }, p) => {
     const enough = n >= 20;
@@ -6995,6 +7021,177 @@ function chart(c, { frame: { time, history, dots }, params, theme, w, h }) {
 return { default: it_ };
 })();
 
+// demos/kit/sound.js
+const m_demos_kit_sound_js = (() => {
+// Notes for a demo that can be heard. Nothing sounds, and no audio device is opened, before `wake` has been called from a press of the reader's:
+// browsers ask for that, and so does good manners. Each note dies away by itself, so there is nothing to stop.
+
+let audio = null;
+let out = null;
+const ringing = new Map(); // what `ring` has sounding now: a voice for each key
+
+/** Call this while a press, a release or a key is being handled. A phone counts a finger as a press only when it lifts. */
+function wake() {
+  if (!audio && typeof AudioContext !== "undefined") {
+    audio = new AudioContext();
+    out = new DynamicsCompressorNode(audio); // many notes at once must not crackle
+    out.connect(audio.destination);
+  }
+  audio?.resume();
+}
+/** What there is to play on: `{ audio, out }`, or null before the first `wake`. */
+const device = () => audio && { audio, out };
+const heard = (f) => f >= 30 && f <= 12000;
+/** The ear is dull to low notes and sharp to high ones, so those are helped and these held back. */
+const even = (f) => Math.min(Math.max((440 / f) ** 0.5, 0.35), 2);
+
+/** Waveforms with overtones sound louder than a sine of their size. */
+const calm = { sine: 1, triangle: 0.9, square: 0.35 };
+
+/** Strikes tones together, `pitches` in hertz, `after` so many seconds. Those that nobody can hear are left out. */
+function strike(pitches, { seconds = 1.6, loud = 0.2, after = 0, wave = "sine" } = {}) {
+  const all = pitches.filter(heard);
+  if (!audio || !all.length) return;
+  const now = audio.currentTime + after;
+  for (const frequency of all) {
+    const size = new GainNode(audio, { gain: 0 });
+    size.gain.setValueAtTime(0, now);
+    size.gain.linearRampToValueAtTime((loud * calm[wave] * even(frequency)) / Math.sqrt(all.length), now + 0.012);
+    size.gain.exponentialRampToValueAtTime(1e-4, now + seconds);
+    size.connect(out);
+    const tone = new OscillatorNode(audio, { frequency, type: wave });
+    tone.connect(size);
+    tone.start(now);
+    tone.stop(now + seconds);
+  }
+}
+
+/**
+ * A chord whose parts change while it sounds: `[key, pitch, share, wave]` for each, the shares adding up to about 1. Calling it again within a moment
+ * carries the tones with the same keys over to their new pitch and loudness, without a break. Left alone it dies away in about `seconds`.
+ */
+function ring(parts, { seconds = 2, loud = 0.35 } = {}) {
+  if (!audio) return;
+  const now = audio.currentTime;
+  const next = new Map(parts.filter(([, f]) => heard(f)).map(([key, ...rest]) => [key, rest]));
+  for (const [key, [frequency, , type = "sine"]] of next) {
+    if (ringing.has(key)) continue;
+    const size = new GainNode(audio, { gain: 0 });
+    const tone = new OscillatorNode(audio, { frequency, type });
+    tone.connect(size);
+    size.connect(out);
+    tone.start(now);
+    const voice = { size, tone, type };
+    tone.onended = () => ringing.get(key) === voice && ringing.delete(key);
+    ringing.set(key, voice);
+  }
+  for (const [key, { size, tone, type }] of ringing) {
+    const [f, share] = next.get(key) ?? [null, 0];
+    if (f) tone.frequency.setTargetAtTime(f, now, 0.02);
+    size.gain.cancelScheduledValues(now);
+    size.gain.setTargetAtTime(f ? loud * share * calm[type] * even(f) : 0, now, 0.02);
+    size.gain.setTargetAtTime(0, now + 0.15, seconds / 4);
+    tone.stop(now + 0.15 + 2 * seconds);
+  }
+}
+return { wake, device, strike, ring };
+})();
+
+// demos/kit/effects.js
+const m_demos_kit_effects_js = (() => {
+// The sounds of demos, made here from sines and not from recordings. A note is plain data, and its samples are worked out in JavaScript, so
+// the same notes give the same sound in a page, in Node and in a test. What a demo says of its own sound is in docs/demos.md.
+
+const { device } = m_demos_kit_sound_js;
+
+const { PI, exp, max, min, round, sin, sqrt } = Math;
+
+/** What sounds, by `body`: how fast it sets in, how long it lasts by itself, and its partials as [ratio, size, how much faster it dies]. */
+const BODIES = {
+  tone: { attack: 0.008, seconds: 0.5, partials: [[1, 1, 1], [2, 0.22, 2], [3, 0.08, 3]] },
+  tick: { attack: 0.001, seconds: 0.06, partials: [[1, 1, 1], [2.7, 0.35, 2.5]] },
+  knock: { attack: 0.002, seconds: 0.2, partials: [[1, 1, 1], [1.59, 0.5, 1.6], [2.92, 0.35, 3]] },
+};
+const LEVEL = 2; // brings a demo to about the loudness of speech
+/** The ear is dull to low notes and sharp to high ones, so those are helped and these held back. */
+const even = (f) => min(max(sqrt(440 / f), 0.45), 1.6);
+
+/**
+ * The samples of one note, from −1 to 1:
+ *   body      "tone", a soft bell, "tick", a counter's click, or "knock", on wood
+ *   pitch     hertz, and `to` if it glides to another
+ *   seconds   until it has died away
+ *   loud      its size, 0.2 if left out
+ * Where it sounds is for `mix` and `play`: `side` from −1, left, to 1, right, and `after` so many seconds.
+ */
+function samples({ body = "tone", pitch, to = pitch, seconds = BODIES[body].seconds, loud = 0.2 }, rate) {
+  const { attack, partials } = BODIES[body];
+  const n = max(round(seconds * rate), 1);
+  const out = new Float32Array(n);
+  const whole = partials.reduce((s, [, size]) => s + size, 0);
+  const top = (LEVEL * loud * even(sqrt(pitch * to))) / whole;
+  const heard = partials.filter(([ratio]) => ratio * max(pitch, to) < 0.45 * rate);
+  const bend = (to / pitch) ** (1 / n);
+  let turns = 0; // of the lowest partial
+  let f = pitch / rate;
+  for (let i = 0; i < n; i++) {
+    const s = i / n;
+    let v = 0;
+    for (const [ratio, size, fast] of heard) v += size * exp(-6.9 * fast * s) * sin(2 * PI * ratio * turns);
+    out[i] = v * top * min(i / (attack * rate), 1) * min((n - i) / (0.004 * rate), 1); // both ends are at 0, so neither clicks
+    turns += f;
+    f *= bend;
+  }
+  return out;
+}
+/** How much of a note goes to the left and to the right. Its power is the same wherever it is. */
+const pan = (side = 0) => [Math.cos(((side + 1) * PI) / 4), sin(((side + 1) * PI) / 4)];
+
+/** Notes put together as they would sound: [left, right], `seconds` long. */
+function mix(notes, seconds, rate = 24000) {
+  const out = [0, 1].map(() => new Float32Array(round(seconds * rate)));
+  for (const note of notes) {
+    const from = round((note.after ?? 0) * rate);
+    const wave = samples(note, rate);
+    pan(note.side).forEach((share, k) => {
+      for (let i = max(-from, 0); i < wave.length && from + i < out[k].length; i++) out[k][from + i] += share * wave[i];
+    });
+  }
+  return out;
+}
+
+const kept = new Map(); // the last few notes as the audio device takes them, because most come again and again
+function buffer(audio, note) {
+  const key = [note.body, note.pitch, note.to, note.seconds].join();
+  let it = kept.get(key);
+  if (!it || it.sampleRate !== audio.sampleRate) {
+    const wave = samples({ ...note, loud: 1 }, audio.sampleRate);
+    it = new AudioBuffer({ length: wave.length, sampleRate: audio.sampleRate });
+    it.copyToChannel(wave, 0);
+    if (kept.size > 200) kept.clear();
+    kept.set(key, it);
+  }
+  return it;
+}
+/** Plays notes now, if the reader has let anything sound. Those that come before that are lost, and not saved up. */
+function play(notes) {
+  const { audio, out } = device() ?? {};
+  if (audio?.state !== "running") return;
+  for (const note of notes) {
+    const source = new AudioBufferSourceNode(audio, { buffer: buffer(audio, note) });
+    source.connect(new GainNode(audio, { gain: note.loud ?? 0.2 })).connect(new StereoPannerNode(audio, { pan: note.side ?? 0 })).connect(out);
+    source.start(audio.currentTime + 0.01 + (note.after ?? 0));
+  }
+}
+
+const STEPS = [0, 2, 4, 7, 9];
+/** Hertz for the step `n` of a scale of five notes to the octave, in which nothing clashes. Step 0 is `from`. */
+const scale = (n, from = 262) => from * 2 ** (Math.floor(n / 5) + STEPS[((n % 5) + 5) % 5] / 12);
+/** Notes one after another, `gap` seconds apart. */
+const inTurn = (pitches, { gap = 0.09, ...note } = {}) => pitches.map((pitch, i) => ({ ...note, pitch, after: (note.after ?? 0) + i * gap }));
+return { samples, pan, mix, play, scale, inTurn };
+})();
+
 // demos/pins.js
 const m_demos_pins_js = (() => {
 // Ten pins and a ball after the first touch: discs that slide and knock one another over, and the score of a game. All of it is
@@ -7359,6 +7556,7 @@ const m_demos_bowling_js = (() => {
 
 const { STORY, choice, define, range } = m_demos_kit_define_js;
 const { percent, polyline } = m_demos_kit_draw_js;
+const { inTurn } = m_demos_kit_effects_js;
 const { canvas, surface } = m_demos_kit_pictures_js;
 const { BODIES, PINS, freshRack, marks, score, topple } = m_demos_pins_js;
 const { count, soft } = m_demos_table_js;
@@ -7842,6 +8040,20 @@ const bowling = define({
       flatNotice: "No WebGL 2 in this browser, so this is the view from above.",
     }),
     chart: canvas(sheet, { label: "The score sheet, and the computed chance of each number of pins for the last ball" }),
+  },
+  sound: {
+    needed: true,
+    says: "A knock for each pin at the moment it begins to fall, higher for the pins at the back. The first one is the touch that settles everything. A dull thud is a ball that touched none, and three rising notes are for clearing the lane.",
+    hear: ({ frame }, { frame: was }) => {
+      const up = new Set(was.phase === "roll" || was.phase === "fall" ? was.pins.filter(({ lean }) => lean === 0).map(({ pin }) => pin) : []);
+      const fell = frame.pins.filter(({ pin, lean }) => lean > 0 && up.has(pin));
+      const out = fell.map(({ pin }, i) => ({ body: "knock", pitch: 520 + 45 * PINS[pin][0], side: -PINS[pin][1] / 6, loud: 0.34, after: 0.006 * i }));
+      const now = (phase) => frame.phase === phase && was.phase !== phase;
+      if (now("roll") || (frame.phase === "roll" && was.warm && !frame.warm)) out.push({ body: "knock", pitch: 130, seconds: 0.35, loud: 0.3 });
+      if (now("fall") && frame.result.n === 0) out.push({ body: "knock", pitch: 90, to: 60, seconds: 0.5, loud: 0.4 });
+      if (now("rest") && frame.result.n && frame.result.n === frame.result.before) out.push(...inTurn([523, 659, 784], { loud: 0.2, seconds: 0.7 }));
+      return out;
+    },
   },
   presets: {
     Straight: { play: "game", aim: 0, stand: 0, spin: "none", waist: 0.9 },
@@ -9626,6 +9838,7 @@ const m_demos_sandbox_js = (() => {
 
 const { STORY, choice, define, range } = m_demos_kit_define_js;
 const { disc, percent, polyline } = m_demos_kit_draw_js;
+const { inTurn } = m_demos_kit_effects_js;
 const { lay, table: drawTable } = m_demos_kit_field_js;
 const { canvas } = m_demos_kit_pictures_js;
 const { Table, count, soft, toSegment } = m_demos_table_js;
@@ -9689,6 +9902,7 @@ class SandboxRun {
     const { ground, packet } = SCENES[params.scene];
     const over = 0.35 * this.table.grid.dx;
     this.table.shape((x, y) => ground(x, y, over));
+    this.told = 0; // goes up with everything that happens
     this.put(packet, "scene");
   }
   set(params, changed) {
@@ -9706,6 +9920,7 @@ class SandboxRun {
     this.table.throwIn(packet, { add });
     const { kx, ky, sigma } = packet;
     this.thrown = { energy: (kx * kx + ky * ky) / 2 + 1 / (4 * sigma * sigma) };
+    this.told++;
     this.event = { kind: by === "scene" ? "start" : this.table.waves > 1 ? "joined" : "thrown", waves: this.table.waves };
   }
   // --- what a hand can do ---
@@ -9726,12 +9941,14 @@ class SandboxRun {
   lookAt(x, y) {
     if (!this.table.waves) return;
     const { yes, chance } = this.table.lookAt(x, y, SANDBOX.look, this.random);
+    this.told++;
     this.event = { kind: yes ? "here" : "not", x, y, chance, at: this.t };
   }
   find() {
     if (!this.table.waves) return;
     const { lost } = this.table;
     const at = this.table.find(SANDBOX.blur, this.random);
+    this.told++;
     this.event = at ? { kind: "found", ...at, chance: 1 - lost, at: this.t } : { kind: "gone", chance: lost };
   }
   clear() {
@@ -9746,7 +9963,7 @@ class SandboxRun {
     for (let q = 0; q < data.length; q += 2) peak = Math.max(peak, data[q] * data[q] + data[q + 1] * data[q + 1]);
     return {
       grid: { x, y, nx, ny, dx, dy }, crop, extent, data, V: Float32Array.from(V), version,
-      peak: Math.sqrt(peak), on: waves ? 1 - lost : 0, waves, event: this.event, energy: this.thrown.energy, undo: this.past.length, spare: [data],
+      peak: Math.sqrt(peak), on: waves ? 1 - lost : 0, waves, event: this.event, told: this.told, energy: this.thrown.energy, undo: this.past.length, spare: [data],
     };
   }
 }
@@ -9926,6 +10143,21 @@ const it_ = define({
       label: "A table seen from above, with a wave on it. Hills and hollows are shaded in grey. Drag to throw a wave or to paint. With the keyboard, the arrow keys move the pointer and Enter puts it down and lifts it.",
     }),
   },
+  sound: {
+    says: "A plucked note for each throw, higher the more energy it has. A look answers with two rising notes for yes and a low knock for no. Finding the particle rings on the side where it turned up, and a falling note says that it had left the table.",
+    hear: ({ frame: { told, event, energy, extent } }, was) => {
+      if (told === was.frame.told) return [];
+      const side = event.x === undefined ? 0 : Math.max(-0.8, Math.min((1.6 * (event.x - extent.x0)) / (extent.x1 - extent.x0) - 0.8, 0.8));
+      return {
+        thrown: [{ pitch: 262 * 2 ** Math.min(energy / 9, 2), seconds: 0.35, loud: 0.2 }],
+        joined: [{ pitch: 262 * 2 ** Math.min(energy / 9, 2), seconds: 0.35, loud: 0.2 }],
+        here: inTurn([523, 784], { side, loud: 0.2 }),
+        not: [{ body: "knock", pitch: 165, seconds: 0.3, side, loud: 0.32 }],
+        found: inTurn([784, 1047], { side, gap: 0.07, seconds: 0.8, loud: 0.2 }),
+        gone: [{ pitch: 330, to: 110, seconds: 0.6, loud: 0.2 }],
+      }[event.kind] ?? [];
+    },
+  },
   words: [
     "Drag on the table to throw a wave: press where it starts, pull the way it should go, and let go. The longer the pull, the faster. Pick Hill or Hollow to paint what stands in its way, even while it moves.",
     STORY,
@@ -9966,12 +10198,13 @@ const m_demos_catch_js = (() => {
 
 const { STORY, define, range } = m_demos_kit_define_js;
 const { disc, percent, polyline } = m_demos_kit_draw_js;
+const { inTurn, scale } = m_demos_kit_effects_js;
 const { lay, table: drawTable } = m_demos_kit_field_js;
 const { canvas } = m_demos_kit_pictures_js;
 const { clampTo, label } = m_demos_sandbox_js;
 const { Table, count } = m_demos_table_js;
 
-const { cos, exp, hypot, max, min, round, sin } = Math;
+const { cos, exp, floor, hypot, max, min, round, sin } = Math;
 const CHASE = {
   n: [256, 128], length: [57.6, 32], edge: 3.6, dt: 0.02, chunk: 4,
   wide: 3, narrow: 0.35, squeeze: 0.28, open: 0.8, follow: 3, fastest: 6, // the trap's size, how fast it changes, and how it moves
@@ -10212,6 +10445,21 @@ const it_ = define({
   simulate: (params, { random }) => new Chase(params, { random }),
   readings: ({ inside, trap, rounds }) => ({ inside, size: trap.size, points: rounds.reduce((s, v) => s + v, 0), rounds: rounds.length }),
   again: { label: "New game", act: "anew" },
+  sound: {
+    needed: true,
+    says: "Four ticks a second, higher the more of the electron is in the trap, so you can watch where it goes and hear whether you have it. At the end rising notes say that it was caught, more of them for a tighter trap, and a falling one that it got away.",
+    hear: ({ frame, t }, was) => {
+      const out = [];
+      if (frame.phase === "run" && was.frame.phase === "run") {
+        for (let k = floor(4 * was.t + 1e-9) + 1; k <= 4 * t + 1e-9; k++) out.push({ body: "tick", pitch: 300 * 5 ** frame.inside, seconds: 0.07, loud: 0.16 + 0.14 * frame.inside, t: k / 4 });
+      }
+      if (frame.phase === "over" && was.frame.phase === "run") {
+        const { caught, points } = frame.result;
+        out.push(...(caught ? inTurn([0, 2, 5, 7, 10, 12].slice(0, 2 + min(floor(points / 10), 4)).map((n) => scale(n, 392)), { loud: 0.2, seconds: 0.5 }) : [{ pitch: 330, to: 110, seconds: 0.6, loud: 0.2 }]));
+      }
+      return out;
+    },
+  },
   buttons: [{ label: "Hold: squeeze", hold: ["squeeze", true], release: ["squeeze", false] }],
   pictures: {
     stage: canvas(draw, {
@@ -10457,80 +10705,6 @@ function chart(c, { frame, params, w, h, theme }) {
   disc(c, x(frame.flight / params.flight), y(core ?? cloud), 5, theme.strong);
 }
 return { default: it_, HELIUM, ATOMS, RAMP, trapOf, Cooling };
-})();
-
-// demos/kit/sound.js
-const m_demos_kit_sound_js = (() => {
-// Notes for a demo that can be heard. Nothing sounds, and no audio device is opened, before `wake` has been called from a press of the reader's:
-// browsers ask for that, and so does good manners. Each note dies away by itself, so there is nothing to stop.
-
-let audio = null;
-let out = null;
-const ringing = new Map(); // what `ring` has sounding now: a voice for each key
-
-/** Call this while a press, a release or a key is being handled. A phone counts a finger as a press only when it lifts. */
-function wake() {
-  if (!audio && typeof AudioContext !== "undefined") {
-    audio = new AudioContext();
-    out = new DynamicsCompressorNode(audio); // many notes at once must not crackle
-    out.connect(audio.destination);
-  }
-  audio?.resume();
-}
-const heard = (f) => f >= 30 && f <= 12000;
-/** The ear is dull to low notes and sharp to high ones, so those are helped and these held back. */
-const even = (f) => Math.min(Math.max((440 / f) ** 0.5, 0.35), 2);
-
-/** Waveforms with overtones sound louder than a sine of their size. */
-const calm = { sine: 1, triangle: 0.9, square: 0.35 };
-
-/** Strikes tones together, `pitches` in hertz, `after` so many seconds. Those that nobody can hear are left out. */
-function strike(pitches, { seconds = 1.6, loud = 0.2, after = 0, wave = "sine" } = {}) {
-  const all = pitches.filter(heard);
-  if (!audio || !all.length) return;
-  const now = audio.currentTime + after;
-  for (const frequency of all) {
-    const size = new GainNode(audio, { gain: 0 });
-    size.gain.setValueAtTime(0, now);
-    size.gain.linearRampToValueAtTime((loud * calm[wave] * even(frequency)) / Math.sqrt(all.length), now + 0.012);
-    size.gain.exponentialRampToValueAtTime(1e-4, now + seconds);
-    size.connect(out);
-    const tone = new OscillatorNode(audio, { frequency, type: wave });
-    tone.connect(size);
-    tone.start(now);
-    tone.stop(now + seconds);
-  }
-}
-
-/**
- * A chord whose parts change while it sounds: `[key, pitch, share, wave]` for each, the shares adding up to about 1. Calling it again within a moment
- * carries the tones with the same keys over to their new pitch and loudness, without a break. Left alone it dies away in about `seconds`.
- */
-function ring(parts, { seconds = 2, loud = 0.35 } = {}) {
-  if (!audio) return;
-  const now = audio.currentTime;
-  const next = new Map(parts.filter(([, f]) => heard(f)).map(([key, ...rest]) => [key, rest]));
-  for (const [key, [frequency, , type = "sine"]] of next) {
-    if (ringing.has(key)) continue;
-    const size = new GainNode(audio, { gain: 0 });
-    const tone = new OscillatorNode(audio, { frequency, type });
-    tone.connect(size);
-    size.connect(out);
-    tone.start(now);
-    const voice = { size, tone, type };
-    tone.onended = () => ringing.get(key) === voice && ringing.delete(key);
-    ringing.set(key, voice);
-  }
-  for (const [key, { size, tone, type }] of ringing) {
-    const [f, share] = next.get(key) ?? [null, 0];
-    if (f) tone.frequency.setTargetAtTime(f, now, 0.02);
-    size.gain.cancelScheduledValues(now);
-    size.gain.setTargetAtTime(f ? loud * share * calm[type] * even(f) : 0, now, 0.02);
-    size.gain.setTargetAtTime(0, now + 0.15, seconds / 4);
-    tone.stop(now + 0.15 + 2 * seconds);
-  }
-}
-return { wake, strike, ring };
 })();
 
 // demos/shapes.js
@@ -11587,6 +11761,7 @@ const it_ = define({
   simulate: (params, { random }) => new Box(params, { random }),
   readings: ({ energies, chosen, area, edge }) => ({ level: chosen[0] + 1, energy: energies[chosen[0]] * MEV, lowest: energies[0] * MEV, area, edge }),
   again: { label: "Climb", act: "climb", play: true },
+  sound: { needed: true, setting: "sound" },
   buttons: [
     { label: "Mix", set: () => ({ mix: "many" }), when: ({ mix }) => mix === "one" },
     { label: "Unmix", set: () => ({ mix: "one" }), when: ({ mix }) => mix === "many" },
@@ -11917,6 +12092,7 @@ const m_demos_galton_js = (() => {
 
 const { STORY, choice, define, range } = m_demos_kit_define_js;
 const { count: grouped, percent, pixels, polyline, signed } = m_demos_kit_draw_js;
+const { scale } = m_demos_kit_effects_js;
 const { HUES, hues, level } = m_demos_kit_plain_js;
 const { canvas } = m_demos_kit_pictures_js;
 
@@ -12177,6 +12353,25 @@ const it_ = define({
       label: "A triangle of pegs with beams of light between them, coloured by phase, and bins below. Bars count the balls in each bin. A line gives the chances they are drawn from, and a dashed line the bell curve of an ordinary board.",
     }),
   },
+  sound: {
+    says: "When a drop lands, its bins sound from left to right, low to high, each as loud as the balls it got. A bell curve sounds in the middle, and the quantum walk at both ends. On the way down there is a tick at each row where something may be watching, louder the closer it watches, and none if nobody does.",
+    hear: ({ frame: { piles, stages }, params, t }, was) => {
+      const out = [];
+      const rows = stages.length - 1;
+      for (let drop = floor(was.t); drop <= t; drop++) {
+        const now = (at) => at > was.t && at <= t;
+        for (let row = 0; params.watched && row < rows; row++) {
+          const at = drop + (LANDS * (row + 0.9)) / (rows + 2.4);
+          if (now(at)) out.push({ body: "tick", pitch: 1900, seconds: 0.03, loud: 0.25 * sqrt(params.watched / 100), t: at });
+        }
+        const fell = piles.map((n, k) => n - (was.frame.piles[k] ?? 0));
+        const most = max(...fell);
+        if (!now(drop + LANDS) || most <= 0) continue;
+        fell.forEach((n, k) => n > 0.03 * most && out.push({ pitch: scale(round((k * 14) / rows)), seconds: 0.7, loud: 0.16 * sqrt(n / most), side: (1.6 * k) / rows - 0.8, t: drop + LANDS, after: (0.45 * k) / rows }));
+      }
+      return out;
+    },
+  },
   words: [
     "An ordinary Galton board drops balls through rows of pegs. Each peg sends a ball left or right at random, and the bins fill up in a bell curve. Here every peg is a half-silvered mirror, and one ball takes both ways.",
     STORY,
@@ -12408,6 +12603,7 @@ const m_demos_golf_js = (() => {
 
 const { STORY, choice, define, range } = m_demos_kit_define_js;
 const { disc, percent, polyline } = m_demos_kit_draw_js;
+const { inTurn } = m_demos_kit_effects_js;
 const { lay, table: drawTable } = m_demos_kit_field_js;
 const { canvas } = m_demos_kit_pictures_js;
 const { aim, clampTo, label, pulled } = m_demos_sandbox_js;
@@ -12730,6 +12926,17 @@ const it_ = define({
       label: "A mini golf green from above, with a wave rolling towards the cup. Press and pull: the ball is putted from where it lies towards your pointer. With the keyboard, arrow keys aim and Enter putts.",
     }),
     chart: canvas(sheet, { label: "The score card, and how the chance that the ball is in the cup has grown during this putt" }),
+  },
+  sound: {
+    says: "A tap for each putt. Three rising notes if the ball turns out to be in the cup, and one low knock if it is found on the green, on the side where it lies.",
+    hear: ({ frame }, { frame: was }) => {
+      // A putt can also cut the show's own short, and then it rolls before and after.
+      const putt = frame.phase === "roll" && (was.phase !== "roll" || frame.strokes > was.strokes);
+      if (frame.phase === was.phase && !putt) return [];
+      if (putt) return [{ body: "knock", pitch: 620, seconds: 0.12, loud: 0.3 }];
+      if (frame.phase === "in") return inTurn([523, 659, 1047], { loud: 0.2, seconds: 0.6 });
+      return frame.phase === "found" ? [{ body: "knock", pitch: 196, seconds: 0.35, loud: 0.34, side: (0.8 * frame.event.at[0]) / GREEN.half[0] }] : [];
+    },
   },
   words: [
     "Press on the green and pull: a line runs from the ball to your pointer, and the longer it is, the harder the putt. Let go to putt.",
@@ -13503,6 +13710,7 @@ const REACH = 300; // femtoseconds either way
 const BINS = 41;
 const SWEEP = 12; // seconds from one end to the other
 const FLIGHT = 0.9; // seconds a drawn pair takes
+const TICKS = 25; // a second, if every pair split up
 const DRAWN = 1.6; // pairs drawn each second at most
 
 const degrees = (v) => (v * Math.PI) / 180;
@@ -13521,6 +13729,7 @@ function chances(p, delay) {
 class PairCount {
   due = 0;
   n = 0;
+  split = 0; // pairs with a click on each side
   place = 0; // how far along the sweep, from 0 to 2: there and back
   latest = [];
   constructor(params, { random = Math.random } = {}) {
@@ -13556,18 +13765,19 @@ class PairCount {
       const u = this.random();
       const outcome = u < apart ? 0 : u < apart + first ? 1 : 2;
       this.each[bin][outcome]++;
+      if (outcome === 0) this.split++;
       if (this.n % this.every === 0) this.latest = [...this.latest.slice(-3), { n: this.n, outcome, bin, crossed: this.random() < 0.5 }];
       if (this.params.scan === "sweep") this.place = (this.place + 1 / (SWEEP * this.params.rate)) % 2;
     }
   }
   frame() {
-    const { n, bin, each, latest, table, far } = this;
+    const { n, bin, each, latest, table, far, split } = this;
     const share = ([a, b, c]) => {
       const total = a + b + c;
       const mean = (a + 1) / (total + 2);
       return { total, value: total ? a / total : 0, error: Math.sqrt((mean * (1 - mean)) / (total + 3)) };
     };
-    return { n, bin, delay: delayOf(bin), latest, far, measured: each.map(share), here: each[bin], expected: table.map((p) => p[0]) };
+    return { n, split, bin, delay: delayOf(bin), latest, far, measured: each.map(share), here: each[bin], expected: table.map((p) => p[0]) };
   }
 }
 
@@ -13593,6 +13803,15 @@ const it_ = define({
 
   pictures: { stage: canvas(draw, { label: "Two particles meet at a half mirror with a detector on each side. Below, how often both detectors click, against the delay between the two." }) },
 
+  sound: {
+    says: `A tick when both detectors click at once, as the coincidence counter in a laboratory would give. Near zero delay the ticks thin out and stop, because the two photons always leave together. Above ${TICKS} pairs a second one tick stands for several.`,
+    hear: ({ frame, params, t }, was) => {
+      if (params.rate !== was.params.rate) return [];
+      const each = Math.max(1, Math.round(params.rate / TICKS));
+      const [from, to] = [was.frame, frame].map(({ split }) => Math.floor(split / each));
+      return Array.from({ length: Math.max(to - from, 0) }, (_, i) => ({ body: "tick", pitch: 1400, loud: 0.45, t: was.t + ((t - was.t) * (i + 0.5)) / (to - from) }));
+    },
+  },
   words: [STORY, "One click on each side can happen in two ways: both went straight on, or both were reflected. If nothing could ever tell which, the two amplitudes add before they are squared. For photons at an even mirror they are equal and opposite."],
   tell: ({ n, bin, delay, measured, here, expected, far }, p) => {
     const overlap = alike(p)(delay);
@@ -14154,13 +14373,15 @@ const m_demos_interferometer_js = (() => {
 const { Ladder, RUNGS, add, halves, momentum } = m_demos_ladder_js;
 const { STORY, choice, define, range } = m_demos_kit_define_js;
 const { SANS, disc, percent, pixels, polyline, signed } = m_demos_kit_draw_js;
+const { inTurn } = m_demos_kit_effects_js;
 const { canvas } = m_demos_kit_pictures_js;
 const { HUES, hues, level: shade } = m_demos_kit_plain_js;
 
-const { PI, SQRT2, abs, atan2, hypot, max, min, round, sin, sqrt } = Math;
+const { PI, SQRT2, abs, atan2, floor, hypot, max, min, round, sin, sqrt } = Math;
 const TAU = 2 * PI;
 const BENCH = { from: 0, to: 3200, first: 300, last: 2700, columns: 320, apart: 3, pace: 0.4, part: 50 }; // µs; `apart` in durations, `part` in µm
 const MOST = 330; // µm that the picture ever shows to either side
+const TICKS = 18; // that are heard in a turn of the phase
 const STIFF = 20; // µm that a pulse is dragged up or down before it lets go of its pair
 const LOOKS = 48; // phases that a fringe is worked out at
 
@@ -14923,6 +15144,17 @@ const it_ = define({
     }),
     chart: canvas(chart, { label: "The share of atoms in each output, over a whole turn of the last pulse's phase" }),
   },
+  sound: {
+    says: "Two notes that keep ticking, one for each main output, each as loud as its share of the atoms. While nothing interferes they stay even. Once the halves meet, they take turns, and the better the loop is closed the more completely one goes silent while the other is loud. Rising notes say that a level is closed.",
+    hear: ({ frame, t }, was) => {
+      const out = [];
+      const [low, high] = [0, 1].map((rung) => frame.outs.find((it) => it.rung === rung)?.share ?? 0);
+      for (let k = floor(TICKS * was.t + 1e-9) + 1; k <= TICKS * t + 1e-9; k++) {
+        [low, high].forEach((share, i) => share > 0.01 && out.push({ body: "tick", pitch: i ? 660 : 440, seconds: 0.16, loud: 0.32 * share, side: i ? 0.5 : -0.5, t: k / TICKS }));
+      }
+      return frame.won && !was.frame.won && !frame.answering ? [...out, ...inTurn([523, 659, 784, 1047], { loud: 0.2, seconds: 0.6 })] : out;
+    },
+  },
   words: [
     "Time runs one way and height the other. The light fills the whole picture at once: a full mark turns clouds around, a half full one splits them. Press to place a pulse and drag it into place, or move it by a microsecond with the arrow keys.",
     STORY,
@@ -15567,6 +15799,7 @@ const m_demos_noughts_js = (() => {
 
 const { STORY, choice, define } = m_demos_kit_define_js;
 const { SANS, SERIF, disc, percent, polyline } = m_demos_kit_draw_js;
+const { scale } = m_demos_kit_effects_js;
 const { canvas } = m_demos_kit_pictures_js;
 const { START, best, boards, free, kept, mover, odds, outcomes, path, place, score, settled } = m_demos_noughts_rules_js;
 
@@ -16138,6 +16371,21 @@ const it_ = define({
       label: "A board of three by three squares. Each move is a small cross or nought in two squares with a thread between them. Beside it are all the boards that it can still turn into. Press two squares to make a mark. When a loop has closed, press one of the two boards that are left. With the keyboard, arrow keys choose, Enter presses and Escape lets go of the first square.",
     }),
     chart: canvas(bars, { label: "How entangled each of the nine marks is with all the others, from 0 to 1 bit" }),
+  },
+  sound: {
+    says: "Each square has a note of its own, rising from the top left to the bottom right. A new mark sounds in both of its squares at once. When a loop settles, each of its marks sounds once more, one after another, now with the one note of the square that it is in. A line of three ends in a chord.",
+    hear: ({ frame }, { frame: was }) => {
+      // A step back is silent. The first mark of a game that somebody starts on the show's board is not.
+      if (frame.at === was.at || (frame.round !== was.round && !(was.show && !frame.show))) return [];
+      const { marks, fell, lines } = frame;
+      const last = marks.at(-1);
+      const note = { seconds: 0.6, loud: 0.2 };
+      const side = (s) => 0.6 * ((s % 3) - 1);
+      const out = fell.length
+        ? fell.map(({ to }, i) => ({ ...note, pitch: scale(to), side: side(to), after: 0.13 * i }))
+        : last && (was.show !== frame.show || marks.length > was.marks.length) ? [...new Set(last)].map((s) => ({ ...note, pitch: scale(s), side: side(s) })) : [];
+      return lines.length && !was.lines.length ? [...out, ...[262, 392, 523, 659].map((pitch) => ({ pitch, seconds: 1.4, loud: 0.13, after: 0.13 * fell.length + 0.2 }))] : out;
+    },
   },
   words: [
     "Three real marks in a row win, as ever. But each mark you make goes in two squares, and small marks that share a square depend on each other: if one is there, the other is not.",
@@ -17990,6 +18238,19 @@ const it_ = define({
     }),
     chart: canvas(bars, { label: "The energy that it takes to pull one electron off each element so far. It peaks where a row of the table ends" }),
   },
+  sound: {
+    says: "Each electron sounds as it settles, deeper the more tightly its level holds it. One that falls gives a note that slides down, from further up the more energy it loses as light. A low knock is one that was turned away. When a row of the table is full there is a chord.",
+    hear: ({ frame, params: { rule } }, { frame: was }) => {
+      const { z, slips, last, levels, key } = frame;
+      if (z === was.z && slips > was.slips) return [{ body: "knock", pitch: 130, seconds: 0.3, loud: 0.36 }];
+      if (z <= was.z || !key) return [];
+      const it = levels.find((level) => level.key === key);
+      const pitch = 880 * 2 ** (-2.6 * (rule === "alone" ? lone(it.was / z ** 2) : depth(it.was)));
+      const fell = last.what === "fell" && last.lost > 0;
+      const out = [fell ? { pitch: pitch * 2 ** min(1 + 0.6 * log10(1 + last.lost), 3), to: pitch, seconds: 0.55, loud: 0.18 } : { pitch, seconds: 0.3, loud: 0.18 }];
+      return closes(rule, z) ? [...out, ...[262, 330, 392, 523].map((f) => ({ pitch: f, seconds: 1.1, loud: 0.11, after: 0.08 }))] : out;
+    },
+  },
   words: [
     "Each electron needs a state of its own. Press the lowest level that has room, and the atom becomes the next element. A full level turns the electron away. Let go anywhere higher, also between levels, it falls, and gives off light: the further it falls, the stronger.",
     STORY,
@@ -19360,10 +19621,11 @@ const m_demos_starlight_js = (() => {
 const { STORY, choice, define } = m_demos_kit_define_js;
 const { css } = m_demos_kit_colour_js;
 const { SANS, SERIF, count, disc, glow, polyline } = m_demos_kit_draw_js;
+const { inTurn } = m_demos_kit_effects_js;
 const { canvas } = m_demos_kit_pictures_js;
 const { CLASSES, KINDS, MEASURED, RANGE, apart, glowing, hydrogenLevel, hydrogenLine, light, ready, star } = m_demos_spectra_js;
 
-const { abs, ceil, floor, max, min, round } = Math;
+const { abs, ceil, floor, max, min, round, sqrt } = Math;
 const clamp = (v, lo = 0, hi = 1) => min(max(v, lo), hi);
 const ease = (v) => clamp(v) ** 2 * (3 - 2 * clamp(v));
 
@@ -19886,6 +20148,13 @@ function story({ show, phase, options, tried, need, kind, kelvin, stars, turn },
   return `Hold a row${level === "blind" ? "" : " to send threads up from its lines"}, and let go to pick it. ${need} of these ${options.length} are in the light.`;
 }
 
+/** An element's lines as sound: their frequencies over 2⁴⁰, which puts all visible light into the octave above 370 Hz. */
+const heardAs = (nm) => 2.99792458e17 / nm / 2 ** 40;
+const chord = (key) => {
+  const { lines } = KINDS[key];
+  return lines.map(({ nm }) => ({ pitch: heardAs(nm), seconds: 1, loud: 0.22 / sqrt(lines.length) }));
+};
+
 const it_ = define({
   name: "starlight",
   title: "Name that star",
@@ -19909,6 +20178,19 @@ const it_ = define({
       label: "The spectrum of a star with dark lines, and under it, on the same scale, the bright lines of four to six elements. Press an element if every one of its lines meets a dark line. With the keyboard, up and down choose, Enter picks, and a number picks its row.",
     }),
     chart: canvas(ladder, { label: "Hydrogen's energy levels, with the four jumps down to the second one that give visible light, at 656, 486, 434 and 410 nanometres" }),
+  },
+  sound: {
+    says: "Each element has a chord of its own: the frequencies of its lines, all 40 octaves lower, so that the intervals between them are true. You hear it when you find the element. A low knock follows if its lines are not there. When a light is done, two rising notes, and at the end of the game two falling ones.",
+    hear: ({ frame }, { frame: was }) => {
+      const { options, phase, tried, turn, show } = frame;
+      if (turn !== was.turn || show !== was.show) return [];
+      const i = options.findIndex(({ state }, k) => state && !was.options[k]?.state);
+      const out = i < 0 ? [] : chord(options[i].key);
+      if (i >= 0 && !tried.fits) out.push({ body: "knock", pitch: 130, seconds: 0.35, loud: 0.36, after: 0.12 });
+      if (phase === "named" && was.phase === "find") out.push(...inTurn([784, 1047], { after: 0.55, loud: 0.16 }));
+      if (phase === "over" && was.phase !== "over") out.push(...inTurn([523, 392], { after: 0.2, gap: 0.16, loud: 0.2 }));
+      return out;
+    },
   },
   words: [
     "Atoms take light of their own colours out of a star's glow and leave dark lines. Press each element whose bright lines all meet a dark one. When you have them all, the star gets its name.",
@@ -19942,7 +20224,7 @@ const it_ = define({
     ["Neighbours", "Helium's yellow line at 587.6 nm is so close to sodium's pair at 589, called D1 and D2, that it was named D3. It was seen in the light of the Sun in 1868, long before anyone had found helium on Earth. You will never have to tell the two apart here: a wrong element always has a line 8 nm or more from any in the light."],
   ],
 });
-return { default: it_, WAIT, COST, CLEAR, deal, missing, Starlight, lay, under, oneIn, why };
+return { default: it_, WAIT, COST, CLEAR, deal, missing, Starlight, lay, under, oneIn, why, heardAs };
 })();
 
 // demos/stern-gerlach.js
@@ -20287,6 +20569,14 @@ const it_ = define({
     chart: canvas(chart, { label: "Atoms counted along the direction of the last magnet, in separate peaks" }),
   },
 
+  sound: {
+    says: "Each drawn atom sounds as it reaches the screen: high for the upper spot, low for the lower one, and nothing in between. Little classical magnets would land at every pitch. Atoms that are stopped on the way are silent.",
+    hear: ({ frame, params, t }, was) => frame.latest.flatMap(({ n, way }) => {
+      const at = n + FLIGHT * params.rate;
+      if (way.length < params.chain || at <= was.t || at > t) return [];
+      return [{ pitch: 440 * 2 ** (0.8 * way.at(-1)), seconds: 0.4, loud: 0.2, t: at }];
+    }),
+  },
   words: [STORY, "A magnet with a pointed pole pulls an atom up or down by how its spin stands along that magnet. Whatever its angle, it never finds anything in between. Drag a magnet round to ask along another direction."],
   tell: ({ n, landed, share, error, expected, through }, p) => {
     const upper = p.atoms === "classical" ? "upper half" : "upper spot";
@@ -21810,6 +22100,14 @@ const it_ = define({
     chart: canvas(chart, { label: "Share that never left by the end of a round, against how often it was looked at" }),
   },
 
+  sound: {
+    says: "A tick for each look, or for some of them where there are many. Its pitch is the share of atoms that have been in place at every look so far, over two octaves. Look seldom and it falls away. Look often and it hardly moves.",
+    hear: ({ frame: { marks, looks }, t }, was) => {
+      const round = Math.floor(t + 1e-9) - (marks.length > looks && t - Math.floor(t + 1e-9) < 0.06 ? 1 : 0); // the one that `marks` is of
+      const each = Math.ceil(looks / 40);
+      return marks.flatMap(([s, never], k) => (k && k % each === 0 && round + s > was.t + 1e-9 && round + s <= t + 1e-9 ? [{ body: "tick", pitch: 330 * 4 ** never, seconds: 0.09, loud: 0.42, t: round + s }] : []));
+    },
+  },
   words: [STORY, "Each look asks only one thing: are you still there? A yes puts the atom back at the start of its curve, where the curve is flat. That is the whole trick, and it needs a curve that starts flat."],
   tell: ({ looks, expected, alone, tally, golden, back }, p) => {
     const it = tally.find((r) => r.looks === looks);
@@ -22676,10 +22974,12 @@ const m_demos_kit_mount_js = (() => {
 
 const { holds, settle } = m_demos_kit_define_js;
 const { themeOf } = m_demos_kit_draw_js;
+const { play: sound } = m_demos_kit_effects_js;
 const { film, picture, recording } = m_demos_kit_film_js;
 const { connect } = m_demos_kit_line_js;
 const { Turntable, draw: drawStill } = m_demos_kit_pictures_js;
 const { stepOf } = m_demos_kit_run_js;
+const { device, wake } = m_demos_kit_sound_js;
 
 // :where() has no weight of its own, so any rule of the page's wins over these.
 const STYLE = `
@@ -22693,6 +22993,9 @@ const STYLE = `
 :where(.qmkit-buttons button[aria-pressed="true"], .qmkit-buttons button.qmkit-main) { color: var(--qmkit-paper); background: var(--qmkit-ink); }
 :where(.qmkit-buttons button:disabled) { opacity: 0.4; cursor: default; }
 :where(.qmkit-buttons button.qmkit-hold) { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+:where(.qmkit-buttons button.qmkit-sound) { width: 44px; margin-left: auto; padding: 0; display: grid; place-items: center; }
+:where(.qmkit-sound svg) { width: 24px; height: 24px; fill: none; stroke: currentcolor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+:where(.qmkit-hint) { position: absolute; right: 12px; text-wrap: balance; max-width: min(300px, calc(100% - 24px)); padding: 10px 14px; font: 15px/1.4 system-ui, sans-serif; color: var(--qmkit-paper); background: var(--qmkit-ink); border-radius: 6px; pointer-events: none; transition: opacity 0.4s; }
 :where(.qmkit-caption) { margin: 0.5em 0 0; font: calc(14px * var(--qmkit-size, 1))/1.45 system-ui, sans-serif; }
 :where(.qmkit-picture, .qmkit-buttons, .qmkit-caption) [hidden], :where(.qmkit-notice)[hidden] { display: none; }`;
 
@@ -22919,12 +23222,20 @@ class Shown {
  *   hands      false to leave pointers and keys alone
  *   buttons    true for the demo's own buttons on the picture
  *   caption    true for a sentence under it that says what is going on
+ *   sound      true to start with the sound on, for a demo that has any: it is heard from the reader's first press on the page. Without it
+ *              the demo is silent until its sound button is pressed, and with false it has no such button
+ *   hint       true for a few words, soon gone, that a demo which needs its sound is best with the sound on
  *   watch      the element whose being on screen keeps it running, if not `element`
  *   worker     false to keep heavy work on the page's own thread
  */
 function mount(element, demo, options = {}) {
   return new View(element, demo, options);
 }
+
+const NOTES = 24; // that start in one frame at most
+const HINT = 8; // seconds that the words about sound stay, unless a press comes first
+/** Some of a list, evenly picked, if it is longer than `most`. */
+const thin = (list, most) => (list.length <= most ? list : Array.from({ length: most }, (_, i) => list[Math.floor(((i + 0.5) * list.length) / most)]));
 
 class View {
   #shown = [];
@@ -22949,9 +23260,12 @@ class View {
   #rest = 0;
   #held = false;
   #waiting = [];
-  constructor(element, demo, { params = {}, time = null, play, seed = null, speed = 1, theme = "dark", picture = "stage", watch = element, worker: off = true, ...look } = {}) {
+  #sounds = false;
+  #leapt = false; // whether the frame on its way is of a time that was gone to, and not played up to
+  constructor(element, demo, { params = {}, time = null, play, seed = null, speed = 1, theme = "dark", picture = "stage", watch = element, worker: off = true, sound: loud = null, hint = false, ...look } = {}) {
     this.demo = demo;
-    this.params = settle(demo, params);
+    const { hear, needed, setting } = demo.sound ?? {};
+    this.params = settle(demo, setting ? { [setting]: loud ? "on" : "off", ...params } : params);
     this.theme_ = themeOf(theme);
     this.playing = time === null && (play ?? !matchMedia("(prefers-reduced-motion: reduce)").matches);
     this.shown = null;
@@ -22968,7 +23282,8 @@ class View {
     this.#post = connect(demo, (m) => this.#receive(m), off);
     this.main = this.show(element, picture, look);
     if (look.buttons) {
-      buttons(this, this.main.box, this.#gone.signal);
+      const { row } = buttons(this, this.main.box, this.#gone.signal, loud !== false);
+      this.main.row = row;
       this.main.room = 50;
       if (demo.modes) this.main.head = 50;
     }
@@ -22981,6 +23296,12 @@ class View {
       this.on("frame", () => p.textContent !== this.caption && (p.textContent = this.caption));
       this.#gone.signal.addEventListener("abort", () => (p.remove(), (element.style.cssText = was)));
     }
+    // A browser lets nothing sound before a press, so until then it only waits for one.
+    this.#sounds = Boolean(loud && hear);
+    if (this.sound) for (const type of ["pointerup", "keydown"]) addEventListener(type, () => this.sound && wake(), { signal: this.#gone.signal, capture: true });
+    if (this.sound && globalThis.navigator?.userActivation?.hasBeenActive) wake();
+    this.#tell("sound");
+    if (hint && needed && (!setting || this.params[setting] === "on")) tellOfSound(this.main, this.#gone.signal);
     this.#due.open = { name: demo.name, params: this.params, seed };
     this.#ask();
     this.#watch(watch);
@@ -23003,6 +23324,7 @@ class View {
     this.params = now;
     if (changed.length) this.#due.set = { ...this.#due.set, ...Object.fromEntries(changed.map((name) => [name, now[name]])) };
     if (changed.length) this.#turned = performance.now();
+    if (changed.includes(this.demo.sound?.setting)) this.#tell("sound");
     if (time !== null) this.#goal = this.#pinned = Math.max(time, 0);
     this.#ask();
   }
@@ -23121,6 +23443,21 @@ class View {
     this.theme_ = themeOf(name);
     this.resize();
   }
+  /** Whether it is heard. Switch it on from a press of the reader's, because browsers let nothing sound before one. */
+  get sound() {
+    const { setting } = this.demo.sound ?? {};
+    return setting ? this.params[setting] === "on" : this.#sounds;
+  }
+  set sound(on) {
+    const { setting } = this.demo.sound ?? {};
+    if (setting) {
+      if (on) wake();
+      return this.set({ [setting]: on ? "on" : "off" });
+    }
+    this.#sounds = Boolean(on && this.demo.sound?.hear);
+    if (this.#sounds) wake();
+    this.#tell("sound");
+  }
   /** Draws again at the size it has now. It looks at its size by itself on every frame, so this is seldom needed. */
   resize() {
     for (const it of this.#shown) it.dirty = true;
@@ -23165,7 +23502,7 @@ class View {
     const name = Object.keys(this.demo.pictures).find((k) => this.demo.pictures[k] === picture);
     return { picture: name, width: canvas.width, height: canvas.height, ...(table && { yaw: table.yaw, pitch: table.pitch, above: table.above }), ...rest, theme: themeOf(theme) };
   }
-  /** Calls `f(view)` on each "frame", on each "play" for starts and stops, and on "way" while it works towards a time. Returns what stops the calls. */
+  /** Calls `f(view)` on each "frame", on each "play" for starts and stops, on "way" while it works towards a time, and on "sound" when that is switched. Returns what stops the calls. */
   on(type, f) {
     if (!this.#heard.has(type)) this.#heard.set(type, new Set());
     this.#heard.get(type).add(f);
@@ -23229,6 +23566,7 @@ class View {
     }
     this.#acts = message.acts;
     this.#busy = true;
+    this.#leapt = message.seek !== undefined;
     this.#post(message);
   }
   /**
@@ -23248,6 +23586,11 @@ class View {
     this.#rough = own;
     message.set = { ...message.set, ...quick };
   }
+  /** Lets what has happened since the last frame be heard, each thing when it came on the demo's clock. */
+  #hear(was) {
+    const notes = thin(this.demo.sound.hear(this.shown, was), NOTES);
+    sound(notes.map(({ t = was.t, after = 0, ...note }) => ({ ...note, after: after + (this.pace ? Math.min(Math.max((t - was.t) / this.pace, 0), 0.25) : 0) })));
+  }
   #preview() {
     const { still } = this.demo;
     return typeof still === "function" ? still(this.params) : still;
@@ -23256,6 +23599,7 @@ class View {
     if (this.#gone.signal.aborted) return;
     this.#busy = false;
     if (failed) throw new Error(failed);
+    const was = this.shown;
     this.#at = t;
     this.#real = real;
     this.took = took;
@@ -23276,6 +23620,7 @@ class View {
       }
     }
     Object.assign(this, { shown: { frame, params, t, sample }, t, end, pace });
+    if (this.#sounds && was && !fresh && !this.#leapt) this.#hear(was);
     if (fresh && this.#probe === null) {
       this.#owed = this.#rest = 0;
       if (!this.playing) this.#goal ??= this.#pinned ?? this.#preview();
@@ -23332,7 +23677,7 @@ class View {
 }
 
 /** The buttons a demo has, on its picture. */
-function buttons(view, box, signal) {
+function buttons(view, box, signal, heard) {
   const { demo } = view;
   const row = make("div", "qmkit-buttons", box);
   const add = (text, press, parent = row) => {
@@ -23376,6 +23721,7 @@ function buttons(view, box, signal) {
     if (it.hold) holdButton(view, b, it, signal);
     return [b, it];
   });
+  if (heard && demo.sound?.hear) soundButton(view, add(""), signal);
   // The setting that says what a press on the picture does, as a row of its own along the top.
   const modes = demo.modes ? demo.params[demo.modes].options.map(([value, words]) => [add(words, () => (view.set({ [demo.modes]: value }), show()), bar()), value]) : [];
   const show = () => {
@@ -23416,6 +23762,56 @@ function holdButton(view, b, it, signal) {
     e.preventDefault();
     if (!e.repeat) press(e);
   });
+}
+const SVG = "http://www.w3.org/2000/svg";
+/** A loudspeaker at the right end of the buttons, with waves while there is sound and a cross while there is none. */
+function soundButton(view, b, signal) {
+  b.classList.add("qmkit-sound");
+  const icon = document.createElementNS(SVG, "svg");
+  icon.setAttribute("viewBox", "0 0 24 24");
+  icon.setAttribute("aria-hidden", "true");
+  b.append(icon);
+  const line = (d) => {
+    const path = document.createElementNS(SVG, "path");
+    path.setAttribute("d", d);
+    icon.append(path);
+    return path;
+  };
+  line("M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z");
+  const sign = line("");
+  const show = () => {
+    sign.setAttribute("d", view.sound ? "M15 9.2a4 4 0 0 1 0 5.6M17.6 6.6a7.6 7.6 0 0 1 0 10.8" : "M15.5 9.5l5 5M20.5 9.5l-5 5");
+    b.setAttribute("aria-label", "Sound");
+    b.setAttribute("aria-pressed", String(view.sound));
+    b.title = view.sound ? "Sound is on" : "Sound is off";
+  };
+  // With the sound on but nothing heard yet, because this is the reader's first press, the press lets it be heard.
+  let silent = false;
+  const note = () => (silent = typeof AudioContext !== "undefined" && device()?.audio.state !== "running");
+  b.addEventListener("pointerdown", note, { signal });
+  b.addEventListener("keydown", note, { signal });
+  b.addEventListener("click", () => {
+    view.sound = !view.sound || silent;
+    silent = false;
+  }, { signal });
+  view.on("sound", show);
+  show();
+}
+/** Says for a moment that this demo is best with the sound on. */
+function tellOfSound({ box, row }, signal) {
+  const hint = make("div", "qmkit-hint", box, "Best with sound on. It starts with your first press.");
+  hint.setAttribute("role", "status");
+  hint.style.bottom = `${row ? row.offsetHeight + 22 : 12}px`; // over the buttons
+  const gone = new AbortController();
+  const go = () => {
+    gone.abort();
+    hint.style.opacity = "0";
+    setTimeout(() => hint.remove(), 400);
+  };
+  const timer = setTimeout(go, 1000 * HINT);
+  gone.signal.addEventListener("abort", () => clearTimeout(timer));
+  signal.addEventListener("abort", () => gone.abort());
+  for (const type of ["pointerup", "keydown"]) addEventListener(type, go, { signal: gone.signal, capture: true });
 }
 /** A button that starts and stops a view, for anywhere on the page. */
 function playButton(view, parent, signal) {
@@ -23459,7 +23855,7 @@ const m_demos_kit_given_js = (() => {
 const { settle } = m_demos_kit_define_js;
 
 /** What every demo can be given besides its own settings. */
-const OWN = ["time", "play", "seed", "theme", "picture", "points", "yaw", "pitch", "above"];
+const OWN = ["time", "play", "seed", "theme", "picture", "points", "yaw", "pitch", "above", "sound"];
 /** What else a page made for a frame can be told: whether each of these shows, and whether the picture stays at its `time`. */
 const PARTS = ["buttons", "caption", "controls", "advanced", "link", "stay"];
 const yes = (v) => !["off", "false", "no", "0"].includes(String(v));
@@ -23468,13 +23864,14 @@ const DEGREE = Math.PI / 180;
 
 /**
  * Sorts what is given into the demo's settings and the rest, with the angles in radians. Bowling has a setting called play, whose
- * values are game and split: such a name goes to the demo where the value is one of the setting's own.
+ * values are game and split: such a name goes to the demo where the value is one of the setting's own. A setting that is the demo's own
+ * switch for its sound is mount's to set, like the sound of any other demo.
  */
 function split(demo, values, names = OWN) {
   const params = { ...values };
   const own = {};
   for (const name of names) {
-    if (demo.params[name]?.options?.some(([v]) => String(v) === String(params[name]))) continue;
+    if (name !== demo.sound?.setting && demo.params[name]?.options?.some(([v]) => String(v) === String(params[name]))) continue;
     if (params[name] !== undefined && params[name] !== "") own[name] = params[name];
     delete params[name];
   }
@@ -23513,6 +23910,7 @@ function read(demo, search) {
   const options = {
     params: kept, time: numeric("time") && Math.max(number("time"), 0), seed: numeric("seed"),
     play: own.play === undefined || yes(own.play) ? undefined : false, // it plays by itself, but never for a reader who has asked for less motion
+    sound: own.sound === undefined ? undefined : yes(own.sound),
     theme: allowed("theme", (v) => ["dark", "light"].includes(v), "can be dark or light"),
     picture: allowed("picture", (v) => Object.hasOwn(demo.pictures, v), `can be ${Object.keys(demo.pictures).join(" or ")}`),
   };
@@ -23562,7 +23960,7 @@ const component = (demo) => ({
     let was = sort(demo, values);
     const start = (it) => mount(element, demo, {
       params: it.params, time: it.time, seed: it.seed, theme: it.theme, picture: it.picture, units: box.width * it.points,
-      play: it.own.play === undefined ? undefined : yes(it.own.play), hands: false, notices: false, ...it.angles,
+      play: it.own.play === undefined ? undefined : yes(it.own.play), hands: false, notices: false, sound: it.own.sound !== undefined && yes(it.own.sound), ...it.angles,
     });
     let view = start(was);
     return {
@@ -23572,6 +23970,7 @@ const component = (demo) => ({
           view.destroy();
           view = start(now);
         } else {
+          if (now.own.sound !== was.own.sound) view.sound = now.own.sound !== undefined && yes(now.own.sound);
           if (now.theme !== was.theme) view.theme = now.theme;
           if (JSON.stringify(now.angles) !== JSON.stringify(was.angles)) view.look(now.angles);
           const moved = now.time !== was.time;

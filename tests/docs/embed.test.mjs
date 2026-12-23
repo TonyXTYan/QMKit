@@ -134,7 +134,17 @@ test("nothing in an address stops a demo: what it does not know is passed over, 
 
 test("where a setting has a name that every demo can be told, as play in bowling, both work", async () => {
   const shared = demos.flatMap((demo) => [...OWN, ...PARTS].filter((name) => name in demo.params).map((name) => [demo, name]));
-  assert.deepEqual(shared.map(([demo, name]) => `${demo.name} ${name}`), ["bowling play"], "give a new setting a name of its own");
+  assert.deepEqual(shared.map(([demo, name]) => `${demo.name} ${name}`), ["eigenstates sound", "bowling play"], "give a new setting a name of its own");
+  // Of these the sandbox's is its own switch for what the shared name does, so that works as it does for any other demo.
+  assert.equal(find("eigenstates").sound.setting, "sound");
+  for (const name of ["bell", "eigenstates"]) for (const on of [true, false]) assert.deepEqual(read(find(name), `?sound=${on ? "on" : "off"}`).options, { params: {}, sound: on });
+  for (const [search, on] of [["", false], ["?sound=on", true]]) {
+    for (const name of ["bell", "eigenstates"]) {
+      const { view } = await open(name, search);
+      assert.equal(view.sound, on, `${name}${search}`);
+      view.destroy();
+    }
+  }
   assert.deepEqual(read(find("bowling"), "?play=split").options, { params: { play: "split" } });
   assert.deepEqual(read(find("bowling"), "?play=off").options, { params: {}, play: false });
   const { params } = await import("../../demos/bowling.js").then((m) => m.default);

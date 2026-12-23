@@ -53,7 +53,14 @@ export function define(demo) {
   for (const [name, p] of Object.entries(demo.params)) {
     if (settleOne(demo, name, p.value) !== p.value) throw new TypeError(`demo ${demo.name}: ${name} cannot start at ${p.value}`);
   }
-  return Object.freeze({ kind: "educational", line: "", thumb: {}, still: 0, readings: () => ({}), tell: () => ({}), presets: {}, buttons: [], words: [STORY], notes: [], ...demo });
+  const { sound, notes = [] } = demo;
+  if (sound?.hear && (!sound.says || demo.params.sound)) {
+    throw new TypeError(`demo ${demo.name}: ${sound.says ? "its sound is switched by a button, so no setting can be called sound" : "its sound needs `says`, what it stands for"}`);
+  }
+  return Object.freeze({
+    kind: "educational", line: "", thumb: {}, still: 0, readings: () => ({}), tell: () => ({}), presets: {}, buttons: [], words: [STORY], ...demo,
+    notes: sound?.says ? [...notes, ["What you hear", sound.says]] : notes,
+  });
 }
 
 function settleOne(demo, name, given) {

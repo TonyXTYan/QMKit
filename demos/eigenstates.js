@@ -814,6 +814,7 @@ export default define({
   simulate: (params, { random }) => new Box(params, { random }),
   readings: ({ energies, chosen, area, edge }) => ({ level: chosen[0] + 1, energy: energies[chosen[0]] * MEV, lowest: energies[0] * MEV, area, edge }),
   again: { label: "Climb", act: "climb", play: true },
+  sound: { needed: true, setting: "sound" },
   buttons: [
     { label: "Mix", set: () => ({ mix: "many" }), when: ({ mix }) => mix === "one" },
     { label: "Unmix", set: () => ({ mix: "one" }), when: ({ mix }) => mix === "many" },
