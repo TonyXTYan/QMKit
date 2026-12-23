@@ -22610,9 +22610,10 @@ function taken(type, { width, height, fps }) {
 
 /**
  * Films what `view` shows from now on, whatever is done with it: `await recording(view)`, then `stop()`, which gives what film() gives. The
- * picture has the size it has on the screen, or `width` pixels at most. Buttons and the pointer are not on it, and neither is sound.
+ * picture has the size it has on the screen, or `width` pixels at most. Buttons and the pointer are not on it, and neither is sound. It
+ * ends by itself after `longest` seconds, 600.
  */
-async function recording(view, { width: most = 1920, fps = 60 } = {}) {
+async function recording(view, { width: most = 1920, fps = 60, longest = LONGEST } = {}) {
   const { main, demo } = view;
   const k = Math.min(1, most / main.canvas.width);
   const size = Object.fromEntries(["width", "height"].map((side) => [side, Math.max(16, 2 * Math.round((k * main.canvas[side]) / 2))]));
@@ -22634,6 +22635,7 @@ async function recording(view, { width: most = 1920, fps = 60 } = {}) {
     stop() {
       return (given ??= (async () => {
         final = true;
+        clearTimeout(limit);
         if (!wrong && view.shown) main.draw(); // where it stands, however long it has stood there
         main.seen = null;
         try {
@@ -22648,9 +22650,10 @@ async function recording(view, { width: most = 1920, fps = 60 } = {}) {
       })());
     },
   };
+  // A picture that stands still is not drawn again, so the end does not wait for one.
+  const limit = setTimeout(() => it.stop().catch(() => {}), 1000 * longest);
   main.seen = (from, pins, state) => {
     const at = now();
-    if (at > LONGEST && !final) return void it.stop().catch(() => {});
     if (at <= last || (!final && (to.busy || at - last < 0.7 / fps))) return; // it takes the next one instead
     over(c, from, pins, state);
     last = at;

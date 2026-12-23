@@ -463,24 +463,23 @@ test("a view saves its own picture and film, waits meanwhile, and records what a
   bloch.destroy();
 });
 
-test("a recording that was left alone ends once, at its longest, with the last picture in it", async () => {
+test("a recording that was left alone ends once, at its longest, also where the picture stands still", async () => {
   encoders((codec) => codec.startsWith("avc1"));
   let flushed = 0;
   VideoEncoder.prototype.flush = async () => void flushed++;
-  const view = mount($("a"), "cat", {});
-  await shown();
-  const real = paced();
-  const tape = await view.record();
-  await pass(3);
-  const n = asked.frames.length;
-  clock.now += 601e3;
-  try {
-    await pass(2);
+  for (const options of [{}, { time: 1 }]) {
+    flushed = 0;
+    const view = mount($("a"), "cat", options);
+    await shown();
+    asked.frames.length = 0;
+    const tape = await view.record({ longest: 0.05 });
+    if (!options.time) await pass(3);
     await tape.stopped;
     const it = await tape.stop();
-    assert.deepEqual([flushed, it.frames, asked.frames.length], [1, n + 1, n + 1]);
-  } finally {
-    real();
+    assert.ok(it.frames >= 1 && it.seconds >= 0.045 && it.seconds < 2, `${it.frames} frames, ${it.seconds} s`);
+    assert.deepEqual([flushed, asked.frames.length], [1, it.frames]);
+    await pass(3);
+    assert.equal(asked.frames.length, it.frames);
     view.destroy();
   }
 });
