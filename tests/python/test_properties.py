@@ -1,5 +1,6 @@
 """Properties that hold on every track: transforms, solvers and evolution checked against closed forms."""
 
+import cmath
 import math
 
 import numpy as np
@@ -1100,6 +1101,36 @@ def test_watching_a_decay(qm):
                  lambda: d.watched(1, 0), lambda: d.watched_rate(0)):
         with pytest.raises(ValueError):
             call()
+
+
+def test_a_slow_decay_and_close_looks(qm):
+    # Where the rate, or what one look finds gone, is lost beside 1. The values are mpmath's, with 80 digits.
+    z = qm.zeno
+    assert z.decay(1e-12, 1).amplitude(1e12) == pytest.approx(0.60653065971278506, rel=1e-14)
+    assert z.decay(1e-9, 2, -3000).survival(5e15) == pytest.approx(0.10836813025204759, rel=1e-11)
+    for rate, width, detuning, interval, want in [(0.5, 1, 0, 1e-3, 2.4991669790417188e-4), (1e-12, 1, 0, 1, 3.6787944117146191e-13), (1, 1, 5, 1e-7, 4.9999998333332373e-8),
+                                                  (1e-9, 2, -3000, 1e-3, 4.4218312328891555e-13), (1, 1, 0, 1e-10, 4.9999999998333335e-11), (1e-12, 1, 0, 1e12, 9.9999999999949998e-13)]:
+        d = z.decay(rate, width, detuning)
+        assert d.watched_rate(interval) == pytest.approx(want, rel=1e-11)
+        assert d.watched(1e9 * interval, 10**9) == pytest.approx(math.exp(-1e9 * interval * want), rel=1e-10)
+    # One formula holds through critical damping, and on both sides of where its parts change over from a series.
+    for rate in (0.3, 0.5, 0.5 + 1e-13, 0.7, 40.0):
+        d = z.decay(rate, 1.0)
+        for t in (0.0, 1e-9, 0.2, 0.5, 1.0, 1.5, 4.0):
+            g = cmath.sqrt(1 - 2 * rate)
+            want = cmath.exp(-t / 2) * (cmath.cosh(g * t / 2) + (cmath.sinh(g * t / 2) / g if g else t / 2))
+            assert d.amplitude(t) == pytest.approx(want, abs=1e-14)
+            assert d.watched(t, 1) == pytest.approx(d.survival(t), abs=1e-14)
+    assert z.decay(3, 1).watched(0, 5) == 1
+    # A band so narrow that the level swings back and forth many times: a cosine that dies off slowly.
+    narrow = z.decay(2.0**60, 2.0**-60)
+    assert narrow.amplitude(1e3) == pytest.approx(math.cos(1e3 / math.sqrt(2)), abs=1e-12)
+    assert narrow.watched(1e3, 1) == pytest.approx(narrow.survival(1e3), rel=1e-11)
+    for rate in (0.6, 7.0, 1e6, 2.0**104):       # with no detuning the amplitude is real, however fast it swings
+        assert all(abs(z.decay(rate, 1.0).amplitude(t).imag) < 1e-15 for t in (0.1, 1.0, 2.7))
+    fast = z.decay(2.0**105, 1.0)
+    assert fast.survival(1.0) == pytest.approx(math.exp(-1) * math.cos(2.0**52) ** 2, rel=1e-9)
+    assert fast.watched(1.0, 1) == pytest.approx(fast.survival(1.0), rel=1e-9)
 
 
 # --- atoms that arrive together or apart --------------------------------------------------------------------------------------------

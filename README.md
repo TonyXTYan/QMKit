@@ -128,8 +128,11 @@ tools/check_all.sh
 
 It also needs [rustup](https://rustup.rs), which fetches the pinned toolchain by itself, and Node 18 or later. It runs formatting, lints,
 the Rust tests, the WebAssembly and `qmkit_rs` builds, both suites, the demos' physics, what every demo promises to a project that uses it,
-and the site's pages. Where there is a `julia` (1.10 or later), or a `wolframscript` with a licence, it tests those packages too, and otherwise it says that it did not. `--oracle` also works the reference values out again (needs `mpmath`, a few minutes). No workflow runs these checks yet, so
-run them before pushing.
+and the site's pages. Where there is a `julia` (1.10 or later), or a `wolframscript` with a licence, it tests those packages too, and otherwise it says that it did not. `--oracle` also works the reference values out again (needs `mpmath`, a few minutes). Name one or more parts, as in `tools/check_all.sh demos`, to run only those.
+
+[`tests.yml`](.github/workflows/tests.yml) runs the same script on every pull request and on `main`, its parts side by side, with Julia 1.10 and the newest, and with the WebGPU
+tests on a software graphics card. It leaves out the Wolfram paclet's own tests, which need a licence, so run those by hand when you change `wolfram/`.
+[`lean.yml`](.github/workflows/lean.yml) checks the proofs when something in `lean/` changes. Neither holds back the site, which `pages.yml` publishes from `main` by itself.
 
 ## Licence
 
