@@ -156,6 +156,17 @@ test("with no light there is no resonance to measure, and a window made narrow i
   assert.equal(move({ x: 50, y: 50 }, { frame, w: 300, h: 600, room: 0, keep }, { set: () => assert.fail() }), false);
 });
 
+test("the animation starts with every atom below and ends where the readings say, however strong a Gaussian is", () => {
+  for (const given of [{}, { duration: 400, rabi: 500, separation: 0, modulation: 0, window: 0 }, { duration: 60, rabi: 90, window: 0 }]) {
+    const it = new Superposed(P(given));
+    assert.ok(Math.max(...it.frame().live) < 5e-4);
+    it.seek(it.end);
+    const { live, profile } = it.frame();
+    live.forEach((v, i) => near(v, profile[i], 0.02));
+    near(tool.still(P(given)), it.end, 1e-6 * it.end);
+  }
+});
+
 test("the light is drawn and saved with every cycle in it, or as the band that it fills", () => {
   const turns = (list) => list.filter((v, i) => i && v * list[i - 1] < 0).length / 2;
   const some = new Superposed(P({ duration: 400, separation: 50 }));

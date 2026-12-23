@@ -10,7 +10,6 @@ import { canvas } from "./kit/pictures.js";
 
 const { PI } = Math;
 const TAU = 2 * PI;
-const VIEW = 0.6; // of a Gaussian pulse, the share that is worth showing. It is followed further than that
 const STRONGEST = 500; // kHz, the most that Ω/2π can be here
 export const MAP = { columns: 90, rows: 30 };
 /**
@@ -242,6 +241,18 @@ function places(reach, middles, { wide, fine }) {
   return [...new Set(list.filter((q) => Math.abs(q) <= reach))].sort((a, b) => a - b);
 }
 
+/**
+ * The share of the time followed that is worth showing: of a Gaussian's 5 widths to either side 3, or more where the light is so strong that it
+ * still turns atoms out there.
+ */
+function shown(p) {
+  if (p.shape !== "gaussian") return 1;
+  const { strong, width } = sizes(p, p.rabi, 1);
+  let far = 3;
+  while (far < 5 && (strong * width * Math.exp((-far * far) / 2)) / far > 0.02) far += 0.1;
+  return Math.min(far / 5, 1);
+}
+
 export class Superposed {
   t = 0; // µs since the start of the pulse
   constructor(params) {
@@ -252,7 +263,7 @@ export class Superposed {
     const s = scales(p);
     const pulse = pulseOf(p);
     Object.assign(this, { p, s, pulse });
-    this.span = (p.shape === "gaussian" ? VIEW : 1) * pulse.end;
+    this.span = shown(p) * pulse.end;
     this.end = (2 * this.span) / s.perMicrosecond;
     this.t = done * this.end;
     this.#light();
@@ -484,7 +495,7 @@ export default define({
     "Too close": { atom: "he4", shape: "gaussian", angle: 90, duration: 44.3, rabi: 21, separation: 9, modulation: 0.25, phase: 0, balance: 0.5, window: 5 },
   },
   clock: { unit: "µs", pace: (_, run) => run.end / 4, rest: null },
-  still: (p) => (p.shape === "gaussian" ? 10 * VIEW * SHAPES.gaussian.width : SHAPES[p.shape].width) * p.duration,
+  still: (p) => (p.shape === "gaussian" ? 10 * shown(p) * SHAPES.gaussian.width : SHAPES[p.shape].width) * p.duration,
   heavy: true,
   shape: "tall",
   again: { act: "rewind", play: true },
