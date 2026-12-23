@@ -22242,8 +22242,10 @@ class View {
   }
   /** Back to the start; with no seed, another sample. A `seed` given here is kept to from now on, and null goes back to another each time. */
   reset({ seed } = {}) {
-    if (seed !== undefined) this.#sow((this.#seed = seed));
-    else if (this.#probe !== null && this.#seed === null) this.#sow(Math.floor(Math.random() * 2 ** 32));
+    if (seed !== undefined) this.#seed = seed;
+    // Another sample at a time that it stays at is one sample too, whatever is set after it.
+    if (this.#probe !== null && this.#seed === null) this.#sow(Math.floor(Math.random() * 2 ** 32));
+    else if (seed !== undefined) this.#sow(seed);
     this.#due.reset = true;
     this.#goal = null;
     this.#pinned = this.playing || this.#probe !== null ? null : 0;

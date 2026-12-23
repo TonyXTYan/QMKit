@@ -242,6 +242,30 @@ test("a slow demo shows a quick look first, then the thorough one, always at tha
   view.destroy();
 });
 
+test("another sample at a held time is kept while settings change, and let go of with it", async () => {
+  for (const options of [{}, { seed: 7 }]) {
+    const view = mount($("a"), "bell", options);
+    await shown(2);
+    view.probe(100);
+    await view.settled();
+    const before = view.seed;
+    view.reset({ seed: null });
+    await view.settled();
+    const { seed } = view;
+    assert.notEqual(seed, before);
+    for (const a of [10, 25]) {
+      view.set({ a });
+      await view.settled();
+      assert.equal(view.seed, seed);
+    }
+    view.probe(null);
+    view.reset();
+    await view.settled();
+    assert.notEqual(view.seed, seed, "each start is another sample again");
+    view.destroy();
+  }
+});
+
 test("while a slider moves, a run that has started gets to show, and the last value wins", async () => {
   let made = 0;
   const slow = define({
