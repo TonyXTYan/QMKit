@@ -615,8 +615,10 @@ def test_high_hydrogen_states_do_not_vanish(qm):
     # And here sin^m θ alone is 0: the explicit sum for the associated Legendre function, with 2200 digits.
     for l, m, u, want in [(2500, 900, 0.93, -0.45980766206068064027), (3000, -1000, 0.94, -1.1119164334222027167)]:
         assert math.isclose(h.polar(l, m, u), want, rel_tol=1e-11), (l, m)
-    for n, l in [(100, 99), (150, 20), (400, 399)]:
+    # The states with many nodes swing fast. ⟨n l|r|n l−1⟩ = −(3/2) n √(n² − l²).
+    for n, l in [(100, 99), (150, 20), (200, 1), (400, 4), (400, 200), (400, 399)]:
         assert math.isclose(h.r_matrix(n, l, n, l), h.mean_r(n, l), rel_tol=1e-10), (n, l)
+        assert math.isclose(h.r_matrix(n, l, n, l - 1), -1.5 * n * math.sqrt(n * n - l * l), rel_tol=1e-10), (n, l)
     assert np.all(np.asarray(h.radial(100, 99, np.array([0.0, 1e-300, 1e7, 1e300]))) == 0)
 
 

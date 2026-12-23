@@ -156,4 +156,6 @@ fn high_states_do_not_vanish() {
     ] {
         near(h.polar(l, m, &[u]).unwrap()[0], want);
     }
+    // A state with many nodes swings fast.
+    near(h.r_matrix(400, 4, 400, 4).unwrap(), 239990.0);
 }

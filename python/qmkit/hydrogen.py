@@ -69,10 +69,11 @@ class Hydrogen:
         n1, l1, _ = _numbers(n1, l1)
         n2, l2, _ = _numbers(n2, l2)
         n = max(n1, n2)
-        step = 1 / 64
-        first, last = -10 * 64, math.ceil(64 * math.log(n * (4 * n + 80)))
-        r = self.a * np.exp(step * np.arange(first, last + 1))
-        return float(np.sum(self.radial(n1, l1, r) * self.radial(n2, l2, r) * r**4) * step)
+        # In ln r the product swings with up to n1 + n2, and the points have to be closer than one swing. Here at least three fall into each.
+        per = max(64, n)
+        first, last = -10 * per, math.ceil(per * math.log(n * (4 * n + 80)))
+        r = self.a * np.exp(np.arange(first, last + 1) / per)
+        return float(np.sum(self.radial(n1, l1, r) * self.radial(n2, l2, r) * r**4) / per)
 
     def position_matrix(self, s1, s2):
         n1, l1, m1 = _numbers(*s1)

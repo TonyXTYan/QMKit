@@ -119,14 +119,16 @@ impl Hydrogen {
     pub fn r_matrix(&self, n1: i64, l1: i64, n2: i64, l2: i64) -> Result<f64> {
         numbers([n1, l1, 0])?;
         numbers([n2, l2, 0])?;
+        // In ln r the product swings with up to n1 + n2, and the points have to be closer than one swing. Here at least three fall into each.
+        let per = n1.max(n2).max(64);
         let n = n1.max(n2) as f64;
-        let last = (64.0 * (n * (4.0 * n + 80.0)).ln()).ceil() as i64;
-        let r: Vec<f64> = (-640..=last)
-            .map(|i| self.a * (i as f64 / 64.0).exp())
+        let last = (per as f64 * (n * (4.0 * n + 80.0)).ln()).ceil() as i64;
+        let r: Vec<f64> = (-10 * per..=last)
+            .map(|i| self.a * (i as f64 / per as f64).exp())
             .collect();
         let (f, g) = (self.radial(n1, l1, &r)?, self.radial(n2, l2, &r)?);
         let sum: f64 = (0..r.len()).map(|i| f[i] * g[i] * r[i].powi(4)).sum();
-        Ok(sum / 64.0)
+        Ok(sum / per as f64)
     }
 
     /// ⟨s1|(x, y, z)|s2⟩.

@@ -1638,13 +1638,15 @@ class Hydrogen {
   }
   rMatrix(n1, l1, n2, l2) {
     const n = Math.max(n1, n2);
-    const last = Math.ceil(64 * Math.log(n * (4 * n + 80)));
-    const r = Float64Array.from({ length: last + 641 }, (_, i) => this.a * Math.exp((i - 640) / 64));
+    // In ln r the product swings with up to n1 + n2, and the points have to be closer than one swing. Here at least three fall into each.
+    const per = Math.max(64, n);
+    const last = Math.ceil(per * Math.log(n * (4 * n + 80)));
+    const r = Float64Array.from({ length: last + 10 * per + 1 }, (_, i) => this.a * Math.exp(i / per - 10));
     const f = this.radial(n1, l1, r);
     const g = this.radial(n2, l2, r);
     let sum = 0;
     for (let i = 0; i < r.length; i++) sum += f[i] * g[i] * r[i] ** 4;
-    return sum / 64;
+    return sum / per;
   }
   positionMatrix([n1, l1, m1], [n2, l, m]) {
     quantumNumbers(n1, l1, m1);
