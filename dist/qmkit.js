@@ -2647,13 +2647,14 @@ class BraggPulse {
   constructor({ order, rabi, width, shape = "gaussian", step = 0.05, zeros = 3, tones = [[1, 0, 0]] }) {
     positiveInt({ order });
     positive({ width, step, zeros });
-    if (!tones.length || !tones.every((it) => it.length === 3 && Array.from(it).every(Number.isFinite))) throw new RangeError("tones must be one or more of [share, rate, phase]");
+    tones = Array.from(tones ?? [], (it) => Array.from(it ?? []));
+    if (!tones.length || !tones.every((it) => it.length === 3 && it.every(Number.isFinite))) throw new RangeError("tones must be one or more of [share, rate, phase]");
     if (!(rabi >= 0)) throw new RangeError(`rabi must not be negative, got ${rabi}`);
     const shapes = {
       gaussian: [BRAGG_CUT * width, SQRT_2PI * width, width / 3, (t) => Math.exp((-t * t) / (2 * width * width))],
       sine: [width / 2, width / 2, width / 12, (t) => Math.cos((PI * t) / width) ** 2],
       square: [width / 2, width, Infinity, () => 1],
-      sinc: [width / 2, (width * sineIntegral(PI * zeros)) / (PI * zeros), width / (12 * Math.max(zeros, 1)), (t) => {
+      sinc: [width / 2, shape === "sinc" ? (width * sineIntegral(PI * zeros)) / (PI * zeros) : 0, width / (12 * Math.max(zeros, 1)), (t) => {
         const x = (2 * PI * zeros * t) / width;
         return x === 0 ? 1 : Math.sin(x) / x;
       }],
@@ -2661,7 +2662,7 @@ class BraggPulse {
     };
     if (!Object.hasOwn(shapes, shape)) throw new RangeError(`shape must be one of ${Object.keys(shapes).join(", ")}, got ${shape}`);
     const [half, area, smooth, rise] = shapes[shape];
-    Object.assign(this, { order, rabi, width, shape, step, smooth, start: -half, end: half, area: rabi * area, rise, zeros, tones: Array.from(tones, (it) => Array.from(it)) });
+    Object.assign(this, { order, rabi, width, shape, step, smooth, start: -half, end: half, area: rabi * area, rise, zeros, tones });
     this.strongest = rabi * this.tones.reduce((sum, [share]) => sum + Math.abs(share), 0);
     this.fastest = Math.max(...this.tones.map(([, rate]) => Math.abs(rate)));
   }
@@ -2706,7 +2707,7 @@ class BraggPulse {
   #carry(b, t0, t1) {
     if (!(t1 > t0)) return;
     const { n, energy, most, re, im } = b;
-    const steps = Math.ceil((t1 - t0) / most - 1e-9);
+    const steps = Math.max(Math.ceil((t1 - t0) / most - 1e-9), 1);
     const dt = (t1 - t0) / steps;
     const turn = FREE.map((a) => energy.map((e) => Math.cos(a * dt * e)));
     const lean = FREE.map((a) => energy.map((e) => -Math.sin(a * dt * e)));
@@ -2726,7 +2727,7 @@ class BraggPulse {
         t += FREE[s] * dt;
         // A phase of the light is a phase between neighbours: it is taken out of the states and put back after.
         const [f, g] = this.#sum(t);
-        const whole = g === 0 ? f : Math.sqrt(f * f + g * g);
+        const whole = g === 0 ? f : Math.sqrt(f * f + g * g) || Math.hypot(f, g); // the root of a square may be too small to hold
         if (g !== 0) wind(re, im, f / whole, -g / whole);
         // e^{−iθX} with X the step to either neighbour, halved, which is never longer than 1: its power series, to the last digit.
         const angle = this.rabi * this.rise(t) * LIGHT[s] * dt * whole;

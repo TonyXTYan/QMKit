@@ -852,7 +852,8 @@ export function load(bytes) {
     constructor({ order, rabi, width, shape = "gaussian", step = 0.05, zeros = 3, tones = [[1, 0, 0]] }) {
       const kind = SHAPES.indexOf(shape);
       if (kind < 0) throw new RangeError(`shape must be one of ${SHAPES.join(", ")}, got ${shape}`);
-      if (!Array.from(tones).every((it) => it.length === 3)) throw new RangeError("tones must be one or more of [share, rate, phase]");
+      tones = Array.from(tones ?? [], (it) => Array.from(it ?? []));
+      if (!tones.length || !tones.every((it) => it.length === 3 && it.every(Number.isFinite))) throw new RangeError("tones must be one or more of [share, rate, phase]");
       this._p = [order, rabi, width, kind, step, zeros, tones.length, ...tones];
       const [start, end, area] = call(OP.bragg, 2, this._p);
       Object.assign(this, { order, rabi, width, shape, step, zeros, tones, start, end, area });

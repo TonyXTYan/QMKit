@@ -850,6 +850,25 @@ if (loaded["qmkit.js"] && loaded.wasm) {
     a.forEach((v, i) => near(v, b[i], 1e-11, 1e-12));
   });
 
+  test("Bragg pulses at the ends of what they take, in qmkit.js and wasm", () => {
+    for (const { bragg } of [js, rs]) {
+      const base = { order: 1, rabi: 1, width: 1, shape: "square" };
+      // Light too weak to square, and a time too short for a step.
+      const faint = bragg.pulse({ ...base, tones: [[1e-320, 0, Math.PI / 2]] }).amplitudes(0);
+      near([Math.hypot(...faint.re, ...faint.im)], [1], 1e-12);
+      const p = bragg.pulse(base);
+      const brief = p.amplitudes(0, p.start + 1e-13);
+      near([Math.hypot(...brief.re, ...brief.im)], [1], 1e-12);
+      for (const tones of [[], null, [null], [[1, 0]], [[1, NaN, 0]]]) assert.throws(() => bragg.pulse({ ...base, tones }), RangeError);
+      // Anything that can be gone through once will do, and it is copied.
+      const own = [[0.5, 1, 0.2], [0.5, -1, 0]];
+      const [once, twice] = [bragg.pulse({ ...base, tones: own.values() }), bragg.pulse({ ...base, tones: own })];
+      own[0][0] = 9;
+      near(once.amplitudes(0.1).re, twice.amplitudes(0.1).re, 0, 0);
+      assert.equal(twice.tones[0][0], 0.5);
+    }
+  });
+
   test("qmkit.js and wasm agree in 2D", () => {
     const [a, b] = [js, rs].map((qm) => {
       const g = qm.Grid2D.periodic({ n: [64, 32], length: [20, 16], center: [0.3, -0.2] });

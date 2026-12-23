@@ -57,15 +57,22 @@ export function tonesOf(p) {
 function stepFor(strong, long, rate, good) {
   const reach = Math.sqrt(strong + 1) + 1;
   const phase = Math.min((good / (long * Math.max(strong, 0.1))) ** 0.25, 3);
-  // The library shortens the step further for strong light, by a rule of its own, which this undoes.
-  return (phase / (4 * reach + 2 * rate)) * Math.max(1, strong / 40, (reach + rate / 4 + 1) / 10);
+  const step = phase / (4 * reach + 2 * rate);
+  // The library shortens the step further for strong light, by a rule of its own, which `given` undoes.
+  return { step, given: step * Math.max(1, strong / 40, (reach + rate / 4 + 1) / 10) };
+}
+/** The size and length of a pulse for the library, and the step for it. */
+function sizes(p, rabi, good) {
+  const s = scales(p);
+  const [strong, width] = [rabi * s.perKHz, p.duration * s.perMicrosecond * SHAPES[p.shape].width];
+  const long = width * (p.shape === "gaussian" ? 10 : 1);
+  return { strong, width, long, ...stepFor(strong, long, 4 * s.shift, good / (p.shape === "square" ? 6e-7 : 8e-8)) };
 }
 /** The pulse with these settings. `flip` is the same light as atoms that start in the upper state see it, mirrored in space. */
 export function pulseOf(p, { rabi = p.rabi, tones = tonesOf(p), flip = false, good = 1e-3 } = {}) {
-  const s = scales(p);
-  const [strong, width] = [rabi * s.perKHz, p.duration * s.perMicrosecond * SHAPES[p.shape].width];
+  const { strong, width, given } = sizes(p, rabi, good);
   return qm.bragg.pulse({
-    order: 1, shape: p.shape, zeros: p.zeros, step: stepFor(strong, width * (p.shape === "gaussian" ? 10 : 1), 4 * s.shift, good / (p.shape === "square" ? 6e-7 : 8e-8)), rabi: strong, width,
+    order: 1, shape: p.shape, zeros: p.zeros, step: given, rabi: strong, width,
     tones: flip ? tones.map(([share, rate, phase]) => [share, -rate, -phase]) : tones,
   });
 }
@@ -292,6 +299,7 @@ export class Superposed {
       const mine = this.profile.map((v, i) => [this.speeds[i], v]).filter(([v]) => side * v >= 0);
       const top = mine.reduce((m, it, i) => (it[1] > mine[m][1] ? i : m), 0);
       const cross = (by) => {
+        if (!(mine[top][1] > 0)) return null;
         for (let i = top; mine[i + by]; i += by) {
           const [[u, a], [v, b]] = [mine[i], mine[i + by]];
           if (b <= mine[top][1] / 2) return u + ((v - u) * (a - mine[top][1] / 2)) / (a - b);
@@ -357,9 +365,9 @@ export class Superposed {
     const key = JSON.stringify([p.atom, p.angle, p.shape, p.shape === "sinc" ? p.zeros : 0, p.duration, p.rabi, p.balance, p.modulation, most, reach]);
     if (this.map?.key === key) return;
     const good = 0.03; // for a picture
-    const pulse = pulseOf(p, { good });
+    const { long, step } = sizes(p, p.rabi, good);
     // What a velocity costs. The dearer, the fewer of them, and of rows.
-    const work = ((pulse.end - pulse.start) / pulse.step) * (p.shape === "sinc" || p.shape === "reburp" ? 1.5 : 1);
+    const work = (long / step) * (p.shape === "sinc" || p.shape === "reburp" ? 1.5 : 1);
     const { columns } = MAP;
     const rows = MAP.rows / (work > 5000 ? 5 : work > 1000 ? 3 : work > 400 ? 2 : 1);
     const [every, tail] = work > 500 ? [3, s.lobes ? 4 : 2] : [2, s.lobes ? 8 : 4];
@@ -606,7 +614,7 @@ function pick({ x, y }, state, view, held = false) {
   const { map, dial } = plan(w, h, room);
   const inside = (r) => r && x >= r.x0 && x <= r.x1 && y >= r.y0 && y <= r.y1;
   const on = held ? keep.held : inside(map) ? "map" : inside(dial) ? "dial" : null;
-  if (!on) return false;
+  if (!on || (on === "dial" && !dial)) return false; // a narrower window has no dial
   keep.held = on;
   const share = (v) => Math.min(Math.max(v, 0), 1);
   if (on === "map") view.set({ separation: least(share((map.y1 - y) / (map.y1 - map.y0)) * frame.map.most, 3) });

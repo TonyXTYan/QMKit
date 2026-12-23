@@ -210,7 +210,7 @@ impl Pulse {
             return;
         }
         let n = run.c.len();
-        let steps = ((t1 - t0) / run.most - 1e-9).ceil();
+        let steps = ((t1 - t0) / run.most - 1e-9).ceil().max(1.0);
         let dt = (t1 - t0) / steps;
         let turn = FREE.map(|a| {
             let phase = |e: &f64| C64::from_polar(1.0, -a * dt * e);

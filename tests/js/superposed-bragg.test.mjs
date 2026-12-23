@@ -143,6 +143,19 @@ test("the curve through the pulse is where the atoms are at the moment that is m
   }
 });
 
+test("with no light there is no resonance to measure, and a window made narrow in the middle of a drag does no harm", () => {
+  const { peaks } = new Superposed(P({ separation: 0, balance: 1, rabi: 0.05, duration: 5 }));
+  assert.ok(peaks.every(({ width }) => width === null || Number.isFinite(width)));
+  const dark = new Superposed({ ...P(), rabi: 0 });
+  assert.ok(dark.peaks.every(({ width }) => width === null));
+  const [frame, keep] = [dark.frame(), {}];
+  const { down, move } = tool.pictures.stage.hand;
+  const set = [];
+  for (let x = 0; x < 900 && keep.held !== "dial"; x += 20) for (let y = 0; y < 600 && keep.held !== "dial"; y += 20) down({ x, y }, { frame, w: 1000, h: 600, room: 0, keep }, { set: (v) => set.push(v) });
+  assert.equal(keep.held, "dial");
+  assert.equal(move({ x: 50, y: 50 }, { frame, w: 300, h: 600, room: 0, keep }, { set: () => assert.fail() }), false);
+});
+
 test("the light is drawn and saved with every cycle in it, or as the band that it fills", () => {
   const turns = (list) => list.filter((v, i) => i && v * list[i - 1] < 0).length / 2;
   const some = new Superposed(P({ duration: 400, separation: 50 }));

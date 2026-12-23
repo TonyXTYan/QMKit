@@ -2647,13 +2647,14 @@ class BraggPulse {
   constructor({ order, rabi, width, shape = "gaussian", step = 0.05, zeros = 3, tones = [[1, 0, 0]] }) {
     positiveInt({ order });
     positive({ width, step, zeros });
-    if (!tones.length || !tones.every((it) => it.length === 3 && Array.from(it).every(Number.isFinite))) throw new RangeError("tones must be one or more of [share, rate, phase]");
+    tones = Array.from(tones ?? [], (it) => Array.from(it ?? []));
+    if (!tones.length || !tones.every((it) => it.length === 3 && it.every(Number.isFinite))) throw new RangeError("tones must be one or more of [share, rate, phase]");
     if (!(rabi >= 0)) throw new RangeError(`rabi must not be negative, got ${rabi}`);
     const shapes = {
       gaussian: [BRAGG_CUT * width, SQRT_2PI * width, width / 3, (t) => Math.exp((-t * t) / (2 * width * width))],
       sine: [width / 2, width / 2, width / 12, (t) => Math.cos((PI * t) / width) ** 2],
       square: [width / 2, width, Infinity, () => 1],
-      sinc: [width / 2, (width * sineIntegral(PI * zeros)) / (PI * zeros), width / (12 * Math.max(zeros, 1)), (t) => {
+      sinc: [width / 2, shape === "sinc" ? (width * sineIntegral(PI * zeros)) / (PI * zeros) : 0, width / (12 * Math.max(zeros, 1)), (t) => {
         const x = (2 * PI * zeros * t) / width;
         return x === 0 ? 1 : Math.sin(x) / x;
       }],
@@ -2661,7 +2662,7 @@ class BraggPulse {
     };
     if (!Object.hasOwn(shapes, shape)) throw new RangeError(`shape must be one of ${Object.keys(shapes).join(", ")}, got ${shape}`);
     const [half, area, smooth, rise] = shapes[shape];
-    Object.assign(this, { order, rabi, width, shape, step, smooth, start: -half, end: half, area: rabi * area, rise, zeros, tones: Array.from(tones, (it) => Array.from(it)) });
+    Object.assign(this, { order, rabi, width, shape, step, smooth, start: -half, end: half, area: rabi * area, rise, zeros, tones });
     this.strongest = rabi * this.tones.reduce((sum, [share]) => sum + Math.abs(share), 0);
     this.fastest = Math.max(...this.tones.map(([, rate]) => Math.abs(rate)));
   }
@@ -2706,7 +2707,7 @@ class BraggPulse {
   #carry(b, t0, t1) {
     if (!(t1 > t0)) return;
     const { n, energy, most, re, im } = b;
-    const steps = Math.ceil((t1 - t0) / most - 1e-9);
+    const steps = Math.max(Math.ceil((t1 - t0) / most - 1e-9), 1);
     const dt = (t1 - t0) / steps;
     const turn = FREE.map((a) => energy.map((e) => Math.cos(a * dt * e)));
     const lean = FREE.map((a) => energy.map((e) => -Math.sin(a * dt * e)));
@@ -2726,7 +2727,7 @@ class BraggPulse {
         t += FREE[s] * dt;
         // A phase of the light is a phase between neighbours: it is taken out of the states and put back after.
         const [f, g] = this.#sum(t);
-        const whole = g === 0 ? f : Math.sqrt(f * f + g * g);
+        const whole = g === 0 ? f : Math.sqrt(f * f + g * g) || Math.hypot(f, g); // the root of a square may be too small to hold
         if (g !== 0) wind(re, im, f / whole, -g / whole);
         // e^{−iθX} with X the step to either neighbour, halved, which is never longer than 1: its power series, to the last digit.
         const angle = this.rabi * this.rise(t) * LIGHT[s] * dt * whole;
@@ -13779,15 +13780,22 @@ function tonesOf(p) {
 function stepFor(strong, long, rate, good) {
   const reach = Math.sqrt(strong + 1) + 1;
   const phase = Math.min((good / (long * Math.max(strong, 0.1))) ** 0.25, 3);
-  // The library shortens the step further for strong light, by a rule of its own, which this undoes.
-  return (phase / (4 * reach + 2 * rate)) * Math.max(1, strong / 40, (reach + rate / 4 + 1) / 10);
+  const step = phase / (4 * reach + 2 * rate);
+  // The library shortens the step further for strong light, by a rule of its own, which `given` undoes.
+  return { step, given: step * Math.max(1, strong / 40, (reach + rate / 4 + 1) / 10) };
+}
+/** The size and length of a pulse for the library, and the step for it. */
+function sizes(p, rabi, good) {
+  const s = scales(p);
+  const [strong, width] = [rabi * s.perKHz, p.duration * s.perMicrosecond * SHAPES[p.shape].width];
+  const long = width * (p.shape === "gaussian" ? 10 : 1);
+  return { strong, width, long, ...stepFor(strong, long, 4 * s.shift, good / (p.shape === "square" ? 6e-7 : 8e-8)) };
 }
 /** The pulse with these settings. `flip` is the same light as atoms that start in the upper state see it, mirrored in space. */
 function pulseOf(p, { rabi = p.rabi, tones = tonesOf(p), flip = false, good = 1e-3 } = {}) {
-  const s = scales(p);
-  const [strong, width] = [rabi * s.perKHz, p.duration * s.perMicrosecond * SHAPES[p.shape].width];
+  const { strong, width, given } = sizes(p, rabi, good);
   return qm.bragg.pulse({
-    order: 1, shape: p.shape, zeros: p.zeros, step: stepFor(strong, width * (p.shape === "gaussian" ? 10 : 1), 4 * s.shift, good / (p.shape === "square" ? 6e-7 : 8e-8)), rabi: strong, width,
+    order: 1, shape: p.shape, zeros: p.zeros, step: given, rabi: strong, width,
     tones: flip ? tones.map(([share, rate, phase]) => [share, -rate, -phase]) : tones,
   });
 }
@@ -14014,6 +14022,7 @@ class Superposed {
       const mine = this.profile.map((v, i) => [this.speeds[i], v]).filter(([v]) => side * v >= 0);
       const top = mine.reduce((m, it, i) => (it[1] > mine[m][1] ? i : m), 0);
       const cross = (by) => {
+        if (!(mine[top][1] > 0)) return null;
         for (let i = top; mine[i + by]; i += by) {
           const [[u, a], [v, b]] = [mine[i], mine[i + by]];
           if (b <= mine[top][1] / 2) return u + ((v - u) * (a - mine[top][1] / 2)) / (a - b);
@@ -14079,9 +14088,9 @@ class Superposed {
     const key = JSON.stringify([p.atom, p.angle, p.shape, p.shape === "sinc" ? p.zeros : 0, p.duration, p.rabi, p.balance, p.modulation, most, reach]);
     if (this.map?.key === key) return;
     const good = 0.03; // for a picture
-    const pulse = pulseOf(p, { good });
+    const { long, step } = sizes(p, p.rabi, good);
     // What a velocity costs. The dearer, the fewer of them, and of rows.
-    const work = ((pulse.end - pulse.start) / pulse.step) * (p.shape === "sinc" || p.shape === "reburp" ? 1.5 : 1);
+    const work = (long / step) * (p.shape === "sinc" || p.shape === "reburp" ? 1.5 : 1);
     const { columns } = MAP;
     const rows = MAP.rows / (work > 5000 ? 5 : work > 1000 ? 3 : work > 400 ? 2 : 1);
     const [every, tail] = work > 500 ? [3, s.lobes ? 4 : 2] : [2, s.lobes ? 8 : 4];
@@ -14328,7 +14337,7 @@ function pick({ x, y }, state, view, held = false) {
   const { map, dial } = plan(w, h, room);
   const inside = (r) => r && x >= r.x0 && x <= r.x1 && y >= r.y0 && y <= r.y1;
   const on = held ? keep.held : inside(map) ? "map" : inside(dial) ? "dial" : null;
-  if (!on) return false;
+  if (!on || (on === "dial" && !dial)) return false; // a narrower window has no dial
   keep.held = on;
   const share = (v) => Math.min(Math.max(v, 0), 1);
   if (on === "map") view.set({ separation: least(share((map.y1 - y) / (map.y1 - map.y0)) * frame.map.most, 3) });

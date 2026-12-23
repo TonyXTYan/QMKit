@@ -37,7 +37,7 @@ class Pulse:
             "gaussian": (CUT * width, math.sqrt(2 * math.pi) * width, width / 3, lambda t: math.exp(-t * t / (2 * width * width))),
             "sine": (width / 2, width / 2, width / 12, lambda t: math.cos(math.pi * t / width) ** 2),
             "square": (width / 2, width, math.inf, lambda t: 1.0),
-            "sinc": (width / 2, width * _sine_integral(math.pi * zeros) / (math.pi * zeros), width / (12 * max(zeros, 1)),
+            "sinc": (width / 2, width * _sine_integral(math.pi * zeros) / (math.pi * zeros) if shape == "sinc" else 0, width / (12 * max(zeros, 1)),
                      lambda t: float(np.sinc(2 * zeros * t / width))),
             "reburp": (width / 2, width * REBURP[0], width / 180,
                        lambda t: sum(a * math.cos(2 * math.pi * n * t / width) for n, a in enumerate(REBURP))),
@@ -87,7 +87,7 @@ class Pulse:
         """The amplitudes `c` taken from t0 to t1, in equal steps."""
         if not t1 > t0:
             return c
-        steps = math.ceil((t1 - t0) / self._most(offset) - 1e-9)
+        steps = max(math.ceil((t1 - t0) / self._most(offset) - 1e-9), 1)
         dt = (t1 - t0) / steps
         turn = [np.exp(-1j * a * dt * (m + offset) ** 2) for a in FREE]
         place = np.arange(m.size)
