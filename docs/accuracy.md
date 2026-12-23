@@ -28,6 +28,10 @@ How each result is checked, how close it comes, and what limits it. You can run 
 
 An agreement with a closed form says that the equation was solved well. Many of the closed forms are also [proved in Lean](proofs.md), which says that the formula is right and not that the code is. Whether the equation describes your experiment is another question. Each demo's page says what its model leaves out, and so does the [API](../spec/api.md) for each function.
 
+## How long it takes
+
+[`benchmarks/solver/`](../benchmarks/solver/README.md) times 29 cases in Python, JavaScript, Rust and WebAssembly beside their errors, and has the [results](../benchmarks/solver/RESULTS.md) of two machines. The errors come out the same everywhere, and the times do not.
+
 ## Errors
 
 A setting outside a function's range is refused with a message that names it: `ValueError` in Python, `RangeError` in JavaScript, `Err` in Rust, `ArgumentError` in Julia, and a message with a `Failure` in the Wolfram Language.

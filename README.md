@@ -3,7 +3,7 @@
 Quantum mechanics for teaching and simulation: grids and transforms, wavepacket evolution in one and two dimensions, the textbook
 systems in closed form, and a gallery of demos that solve it all live in the browser.
 
-**[See the demos](https://tonyxtyan.github.io/QMKit/)**: thirty-seven of them, from tunnelling and the hydrogen atom to Bell tests,
+**[See the demos](https://tonyxtyan.github.io/QMKit/)**: thirty-eight of them, from tunnelling and the hydrogen atom to Bell tests,
 Shor's algorithm and quantum mini golf.
 
 **[Read the documentation](https://tonyxtyan.github.io/QMKit/docs/)**: how to install and use it, how the methods work, the physics each module computes,
@@ -124,6 +124,7 @@ one and a flat picture where there is not. The pages load one font from Google F
 | `docs/` | the documentation, which `tools/build_docs.sh` turns into pages together with `spec/` |
 | `tests/` | one Python suite and one JavaScript suite, each run against both of its implementations, and the demos' tests |
 | `lean/` | Lean proofs about the time stepper, the momentum grid and the path integral, and a check that the code computes what they prove |
+| `benchmarks/solver/` | how long four of the implementations take over the same 29 cases, and how close they come |
 | `tools/` | the builds, and `check_all.sh` |
 
 ## Checks
@@ -150,4 +151,5 @@ for Julia the packages `FFTW.jl`, `AbstractFFTs.jl` and `SpecialFunctions.jl` (M
 ## Credits
 
 QMKit was written with [Claude Code](https://claude.com/claude-code), Anthropic's coding agent, directed by Tony Yan: the library, the
-demos, the tests and the documents. ChatGPT Dot, also directed by him, wrote the topological conveyor.
+demos, the tests and the documents. ChatGPT Dot, also directed by him, wrote the solver benchmark
+and the topological conveyor.
