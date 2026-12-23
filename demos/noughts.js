@@ -22,7 +22,7 @@ export const SHOW = [[3, 5], [3, 8], [5, 6], [0, 2], [5, 8], 1, [1, 2], [0, 7], 
 export class Noughts {
   t = 0;
   constructor(params, { random }) {
-    Object.assign(this, { random, params, show: true });
+    Object.assign(this, { random, params, show: true, games: 0 });
     this.#clear();
     this.#open();
   }
@@ -100,6 +100,7 @@ export class Noughts {
   /** Clears the board for a game that somebody plays. */
   begin() {
     this.show = false;
+    this.games++;
     this.#open();
   }
   mark(a, b) {
@@ -132,17 +133,19 @@ export class Noughts {
     // Points so far belong to who played whom, and by what rule. How well the computer plays can change on the way.
     if (changed.some((name) => name !== "level")) {
       this.#clear();
-      this.#open();
+      if (this.show) this.#open();
+      else this.begin();
     }
     return true;
   }
   frame() {
-    const { position: { marks, loop }, past, fell, since, show, over, next, points } = this;
+    const { position: { marks, loop }, past, fell, since, show, over, next, points, games } = this;
     const { lines, points: won } = this.score;
     const flat = Uint8Array.from(this.boards.flat());
     return {
       marks, loop, ways: loop && outcomes(this.position).map((it) => it.marks), boards: flat, count: this.boards.length, odds: this.odds,
-      kept: kept(marks), lines, won, over, next, turn: mover(marks.length), show, since, fell, points, back: !show && past.length > 0, spare: [flat],
+      kept: kept(marks), lines, won, over, next, turn: mover(marks.length), show, games, since, fell, points,
+      at: moment(games, past.length), back: !show && past.length > 0, spare: [flat],
     };
   }
 }
@@ -245,23 +248,32 @@ export function under({ x, y }, state) {
 const same = (p, q) => p && q && p.square === q.square && p.way === q.way;
 const playing = ({ next, loop }) => next === "hand" && !loop;
 
+/** Names a turn. A first square that a hand has pressed belongs to one, and is forgotten when a new game or a step back ends it. */
+const moment = (games, done) => `${games} ${done}`;
+const held = ({ first }, frame) => (first && first.at === frame.at && free(frame).includes(first.square) ? first.square : null);
+
 /** What a press on `it` does. */
 function press(it, { frame, params, keep }, view) {
   const { loop, next, over, show, since } = frame;
   if (show || over) {
     if (!show && since < 1) return; // the press that ended the game may have been one of two
     view.act("begin");
-    keep.first = it?.square !== undefined && (params.rival === "friend" || params.side === "crosses") ? it.square : null;
+    const starts = it?.square !== undefined && (params.rival === "friend" || params.side === "crosses");
+    keep.first = starts ? { square: it.square, at: moment(frame.games + 1, 0) } : null;
   } else if (loop) {
     if (it?.way !== undefined && next === "hand") view.act("settle", it.way);
   } else if (next === "hand" && it?.square !== undefined) {
     const open = free(frame);
     if (!open.includes(it.square)) return;
     if (open.length === 1) view.act("mark", it.square, it.square);
-    else if (!open.includes(keep.first ?? -1)) {
-      keep.first = it.square;
-      return;
-    } else if (keep.first !== it.square) view.act("mark", keep.first, it.square);
+    else {
+      const first = held(keep, frame);
+      if (first === null) {
+        keep.first = { square: it.square, at: frame.at };
+        return;
+      }
+      if (first !== it.square) view.act("mark", first, it.square);
+    }
     keep.first = null;
   } else return;
   view.play();
@@ -293,7 +305,7 @@ const hand = {
     keep.down = keep.drag = null;
     if (same(it, down) || (!it && !down)) press(it, state, view);
     else if (drag !== null && drag !== undefined && it?.square !== undefined) {
-      keep.first = drag;
+      keep.first = { square: drag, at: state.frame.at };
       press(it, state, view);
     }
     if (p.touch) keep.at = null;
@@ -339,7 +351,7 @@ function draw(c, state) {
   const thin = max(1.25, size / 260);
   const mine = playing(frame);
   const open = over ? [] : free(frame);
-  const first = mine && open.includes(keep.first) ? keep.first : mine && keep.drag !== null && open.includes(keep.drag) ? keep.drag : null;
+  const first = !mine ? null : held(keep, frame) ?? (open.includes(keep.drag) ? keep.drag : null);
   const spot = mine && open.includes(keep.at?.square) ? keep.at.square : null;
   const way = loop && frame.next === "hand" ? keep.at?.way ?? null : null;
 

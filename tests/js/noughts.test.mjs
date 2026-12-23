@@ -388,5 +388,17 @@ test("a press on two squares, or a drag, makes a mark, a press on a board settle
   canvas.fire("pointercancel", spot(middle(1), { pointerType: "touch" })); // the page scrolled
   await tap(middle(2));
   assert.deepEqual(marks(), []);
+  // A first square is forgotten with the turn that it was pressed in.
+  button("New game").click();
+  await view.settled();
+  await tap(middle(4));
+  assert.deepEqual(marks(), []);
+  await tap(middle(5));
+  assert.deepEqual(marks(), [[4, 5]]);
+  await tap(middle(0));
+  button("Take back").click();
+  await view.settled();
+  await tap(middle(1));
+  assert.deepEqual(marks(), []);
   view.destroy();
 });
