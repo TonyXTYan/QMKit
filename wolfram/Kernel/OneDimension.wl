@@ -182,3 +182,52 @@ define[Solve1DShoot, {"V", "grid", "E", Splice[masses]},
     psi = ConstantArray[0., n + 2]; psi[[2]] = dx;
     Do[psi[[j + 1]] = (2 (1 + 5 g[[j]]) psi[[j]] - (1 - g[[j - 1]]) psi[[j - 1]])/(1 - g[[j + 1]]), {j, 2, n + 1}];
     <|"psi" -> psi[[2 ;; -2]], "mismatch" -> Last[psi]|>] &]
+
+(* -- the same on a plane, between walls of any shape -- *)
+
+nearWall = 10.^-4; (* a point counts as at least this share of a step away from a wall *)
+
+(* The lowest pairs of a symmetric matrix whose levels all lie above floor: from the whole of it if it is small, or else by Lanczos on the inverse, four
+   vectors at a time. Eigensystem's own Arnoldi takes one at a time, and can miss the second of two states of one energy. *)
+lowestPairs[H_, floor_, count_] /; Length[H] <= 400 || 4 count > Length[H] := Take[SortBy[Transpose[Eigensystem[Normal[H]]], First], count]
+lowestPairs[H_, floor_, count_] := Module[{n = Length[H], solve, all, images = {}, last, new, w, s, off = 1.},
+  solve = LinearSolve[H - floor IdentityMatrix[n, SparseArray]];
+  last = all = BlockRandom[SeedRandom[1]; Orthogonalize[RandomReal[{-1, 1}, {4, n}]]];
+  While[off > 10.^-9 && Length[all] + 8 <= n,
+    new = Transpose[solve[Transpose[last]]]; images = Join[images, new];
+    If[Length[all] >= 2 count + 16 && Divisible[Length[all], 8],
+      {w, s} = Eigensystem[(# + Transpose[#])/2 &[all . Transpose[images]]];
+      {w, s} = #[[Ordering[w, -count]]] & /@ {w, s};
+      off = Max[Norm /@ (s . images - w (s . all))/w]];
+    If[off > 10.^-9,
+      Do[new -= (new . Transpose[all]) . all, 2]; (* twice for the sake of rounding *)
+      last = Orthogonalize[new]; all = Join[all, last]]];
+  SortBy[Transpose[{floor + 1/w, s . all}], First]]
+
+define[Solve2DEigen, {"V", "grid", "region" -> None, Splice[masses], "count" -> 5},
+  "the lowest energies and states of V, an array on a periodic 2D grid, with the five-point stencil, where the array region is positive.",
+  Module[{p = #, g = #grid, V, region, inside, bonds, diagonal, share, there, piece, pieces, found, psi},
+    positive[p, "m", "hbar"];
+    If[Head[g] =!= Grid2DPeriodic, refuse["Solve2D needs a Grid2DPeriodic"]];
+    V = N[fits[g, p["V"]]];
+    region = If[p["region"] === None, ConstantArray[1., g["shape"]], N[fits[g, p["region"]]]];
+    (* The first point along each axis, on which the grid closes, is a wall. *)
+    inside = UnitStep[-region]; inside = 1 - inside; inside[[1]] = 0 inside[[1]]; inside[[All, 1]] = 0;
+    within[p, "count", 1, Total[inside, 2]];
+    bonds = N[p["hbar"]^2/(2 p["m"])]/{g["dx"], g["dy"]}^2;
+    diagonal = V;
+    Do[
+      there = RotateLeft[region, way UnitVector[2, axis]];
+      share = MapThread[If[#1 == 1 && #3 <= 0, Max[#2/(#2 - #3), nearWall], 1.] &, {inside, region, there}, 2];
+      diagonal += bonds[[axis]]/share, {axis, 2}, {way, {1, -1}}];
+    pieces = MorphologicalComponents[inside, CornerNeighbors -> False];
+    piece[k_] := Module[{at = Position[pieces, k], place, links, H, n},
+      n = Length[at]; place = AssociationThread[at, Range[n]];
+      links = Join @@ Table[With[{to = Lookup[place, Key[at[[q]] + UnitVector[2, axis]]]},
+        If[IntegerQ[to], {{q, to} -> -bonds[[axis]], {to, q} -> -bonds[[axis]]}, {}]], {axis, 2}, {q, n}];
+      H = SparseArray[Join[Table[{q, q} -> Extract[diagonal, at[[q]]], {q, n}], Flatten[links]], {n, n}];
+      {#1, at, #2} & @@@ lowestPairs[H, Min[Extract[V, at]], Min[n, p["count"]]]];
+    found = Take[SortBy[Join @@ Table[piece[k], {k, Max[pieces]}], First], p["count"]];
+    <|"energies" -> found[[All, 1]],
+      "states" -> Function[{energy, at, v}, psi = Normal[SparseArray[at -> v, g["shape"]]];
+        psi Sign[SelectFirst[Flatten[psi], Function[u, u^2 > 10^-12 Max[v^2]]]]/Sqrt[Total[v^2] g["dA"]]] @@@ found|>] &]

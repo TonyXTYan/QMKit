@@ -17,7 +17,7 @@ UnitsNatural; UnitsSI; UnitsEVNMFS;
 GridPeriodic; GridDirichlet; Grid2DPeriodic;
 WellsInfinite; WellsFinite; WellsHarmonic;
 ScatterBarrier; ScatterWell; ScatterStep; ScatterPiecewise;
-PacketsFreeGaussian; FourierBox; Superpose; Solve1DEigen; Solve1DShoot;
+PacketsFreeGaussian; FourierBox; Superpose; Solve1DEigen; Solve1DShoot; Solve2DEigen;
 Evolve1DSplitStep; Evolve1DAbsorbingMask; Evolve2DSplitStep; Evolve2DFluxTube; Evolve2DAbsorbingMask;
 PhaseSpaceWigner; PhaseSpaceCat; Hydrogen;
 QubitBloch; QubitRotate; QubitP1; QubitRabi; QubitRamsey;

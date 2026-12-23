@@ -294,6 +294,33 @@ turn = mp.acos((1 + 5 * g) / (1 - g))
 add("solve1d.shoot", {"V": [flat] * len(V), "x_min": lo, "x_max": hi, "E": E, **ODD}, dx * mp.sin((len(V) + 1) * turn) / mp.sin(turn), 1e-11)
 
 
+# --- the same on a plane: the matrix of the five-point stencil, with walls between its points ------------------------------------------------
+def plane(V, region, length, m, hb):
+    """The levels where `region` is positive. It is linear between two points, which puts the wall where it is 0, and the first point of
+    each axis, on which the grid closes, is a wall too."""
+    (nx, ny), steps = (len(V), len(V[0])), [mp.mpf(length[0]) / len(V), mp.mpf(length[1]) / len(V[0])]
+    inside = [(i, j) for i in range(1, nx) for j in range(1, ny) if region is None or region[i][j] > 0]
+    H = mp.matrix(len(inside))
+    for p, (i, j) in enumerate(inside):
+        H[p, p] = mp.mpf(V[i][j])
+        for di, dj, d in (1, 0, steps[0]), (-1, 0, steps[0]), (0, 1, steps[1]), (0, -1, steps[1]):
+            to, bond = ((i + di) % nx, (j + dj) % ny), hb**2 / (2 * m * d**2)
+            here, there = (1, 0) if region is None or region[to[0]][to[1]] > 0 else (mp.mpf(region[i][j]), mp.mpf(region[to[0]][to[1]]))
+            H[p, p] += bond * (here - there) / here
+            if to in inside:
+                H[p, inside.index(to)] = -bond
+    return sorted(mp.eigsy(H, eigvals_only=True))
+
+
+V2 = [[((3 * i + 7 * j) % 11 - 5) / 4 for j in range(5)] for i in range(7)]
+ROOM = [[-0.5, -0.4, -0.3, -0.4, -0.2], [-0.4, 0.3, 0.8, 0.5, 0.1], [0.2, 0.9, 1.0, 0.7, -0.3], [-0.1, -0.6, -0.2, -0.9, -0.4],
+        [-0.3, 0.6, 0.4, -0.1, -0.5], [0.1, 0.7, 1.2, 0.9, 0.2], [-0.2, 0.4, 0.5, 0.3, 0.6]]   # two rooms, one of which reaches the edges
+for region, length, units, wanted in (None, (3.5, 2.0), ODD, (0, 5, 23)), (ROOM, (3.5, 2.5), {}, (0, 1, 7)), (ROOM, (2.8, 3.1), ODD, (0, 4, 16)):
+    levels = plane(V2, region, length, mp.mpf(units.get("m", 1)), mp.mpf(units.get("hbar", 1)))
+    for level in wanted:
+        add("solve2d.eigen", {"V": V2, **({"region": region} if region else {}), "length": list(length), **units, "level": level}, levels[level], 1e-11)
+
+
 # --- steps in time: every factor of a step as a matrix, the momenta as a double sum over plane waves -------------------------------------
 def kinetic(n, length, link, dt, m, hb):
     """e^{−i dt (p − A)²/2mħ} on n points round a ring. link[j] is ∫A dx from point j to the next."""

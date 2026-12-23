@@ -45,6 +45,10 @@ function evaluate(func, p)
         V = Float64.(p["V"])
         name == "shoot" && return qm.Solve1D.shoot(V, g, p["E"]; masses(p)...).mismatch
         return qm.Solve1D.eigen(V, g; count = p["level"] + 1, masses(p)...).energies[p["level"]+1]
+    elseif family == "solve2d"
+        plane(x) = permutedims(reduce(hcat, Vector{Float64}.(x)))
+        V, region = plane(p["V"]), haskey(p, "region") ? plane(p["region"]) : nothing
+        return qm.Solve2D.eigen(V, qm.Grid2D(n = size(V), length = Tuple(p["length"])), region; count = p["level"] + 1, masses(p)...).energies[p["level"]+1]
     elseif func == "evolve2d.flux_tube"
         g = qm.Grid2D(n = p["n"], length = Tuple(p["length"]))
         return qm.Evolve2D.flux_tube(g, p["flux"], p["radius"]; hbar = p["hbar"], center = Tuple(p["center"]))[findfirst(p["axis"], "xy")[1]][index(p)]

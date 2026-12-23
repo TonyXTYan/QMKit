@@ -78,7 +78,7 @@ fn solve_tridiagonal(dl: &mut [f64], d: &mut [f64], du: &mut [f64], b: &mut [f64
     }
 }
 
-fn fix_sign(v: &mut [f64]) {
+pub(crate) fn fix_sign(v: &mut [f64]) {
     let max = v.iter().fold(0.0f64, |a, x| a.max(x.abs()));
     if let Some(first) = v.iter().find(|x| x.abs() > 1e-6 * max) {
         if *first < 0.0 {
