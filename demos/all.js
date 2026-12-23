@@ -12,6 +12,7 @@ import condensate from "./condensate.js";
 import densityMatrix from "./density-matrix.js";
 import eigenstates from "./eigenstates.js";
 import eraser from "./eraser.js";
+import fourierFlight from "./fourier-flight.js";
 import galton from "./galton.js";
 import ghost from "./ghost.js";
 import golf from "./golf.js";
@@ -45,7 +46,7 @@ export const demos = [
   bloch, jaynesCummings, zeno, bell, eraser, ghost, hongOuMandel, referenceFrames,
   grover, shor, ionGate,
   hanburyBrownTwiss, condensate, sternGerlach, squeezing, teleportation,
-  sandbox, eigenstates, bowling, golf, galton, sculptor, catchElectron, interferometer, noughts, starlight, periodic,
+  sandbox, eigenstates, fourierFlight, bowling, golf, galton, sculptor, catchElectron, interferometer, noughts, starlight, periodic,
   densityMatrix, numberStates,
   bragg, superposedBragg,
 ];

@@ -3,7 +3,7 @@
 Quantum mechanics for teaching and simulation: grids and transforms, wavepacket evolution in one and two dimensions, the textbook
 systems in closed form, and a gallery of demos that solve it all live in the browser.
 
-**[See the demos](https://tonyxtyan.github.io/QMKit/)**: forty of them, from tunnelling and the hydrogen atom to Bell tests,
+**[See the demos](https://tonyxtyan.github.io/QMKit/)**: forty-one of them, from tunnelling and the hydrogen atom to Bell tests,
 Shor's algorithm and quantum mini golf.
 
 **[Read the documentation](https://tonyxtyan.github.io/QMKit/docs/)**: how to install and use it, how the methods work, the physics each module computes,
@@ -111,6 +111,7 @@ one and a flat picture where there is not. The pages load one font from Google F
 | `oracle/` | high-precision reference values (`generate.py`, mpmath) in `oracle.csv` |
 | `python/qmkit/` | Python track, NumPy |
 | `js/qmkit.js` | JavaScript track, one dependency-free ES module |
+| `js/free-flight.js` | free flight into the far field, for one demo. In JavaScript only, so not a part of the library |
 | `js/rice-mele.js` | a Thouless pump, for one game. In JavaScript only, so not a part of the library |
 | `rust/qmkit-core/` | Rust track core |
 | `rust/qmkit-wasm/` | the core compiled to WebAssembly, with its loader `js/qmkit_wasm.js` |
@@ -144,12 +145,14 @@ tests on a software graphics card. It leaves out the Wolfram paclet's own tests,
 
 ## Licence
 
-The code, tests, tools, text and thumbnails are under the MIT licence ([`LICENSE`](LICENSE)). Nothing from elsewhere is copied in. What a
+The code, tests, tools, text and thumbnails are under the MIT licence ([`LICENSE`](LICENSE)). Nothing from elsewhere is copied in but one
+photograph in the public domain, of Erwin Schrödinger, which `demos/fourier-portrait.js` holds in a small form
+([its source](docs/fourier-flight.md#portrait-preset)). What a
 build fetches has its own licence: `rustfft` and PyO3 (MIT or Apache-2.0) for the Rust track, NumPy (BSD) for Python, and
 for Julia the packages `FFTW.jl`, `AbstractFFTs.jl` and `SpecialFunctions.jl` (MIT), of which the first brings the FFTW library (GPL).
 
 ## Credits
 
 QMKit was written with [Claude Code](https://claude.com/claude-code), Anthropic's coding agent, directed by Tony Yan: the library, the
-demos, the tests and the documents. ChatGPT Dot, also directed by him, wrote the solver benchmark
-and the topological conveyor.
+demos, the tests and the documents. ChatGPT Dot, also directed by him, wrote the solver benchmark,
+the topological conveyor and Fourier flight.

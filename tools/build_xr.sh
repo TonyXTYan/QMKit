@@ -12,9 +12,9 @@ done
 for f in "$root"/demos/*.js "$root"/demos/kit/*.js "$root"/demos/style.css; do
   f="${f#"$root"/demos/}"
   case "$f" in index.js|bundle.js|texcast.js|main.js|page.js|embed.js) continue ;; esac # for other pages than these
-  sed 's#"\.\./js/qmkit\.js"#"./qmkit.js"#' "$root/demos/$f" > "$out/demo/$f"
+  sed 's#"\.\./js/#"./#' "$root/demos/$f" > "$out/demo/$f"
 done
-cp "$root/js/qmkit.js" "$out/demo/qmkit.js"
+cp "$root"/js/*.js "$out/demo/"
 cp "$root/xr/style.css" "$out/style.css"
 for f in "$root"/xr/thumbs/*.{mp4,webp}; do
   if [[ -e "$f" ]]; then cp "$f" "$out/thumbs/"; fi
