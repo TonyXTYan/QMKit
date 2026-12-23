@@ -2650,11 +2650,11 @@ class BraggPulse {
     re[more] = 1; // every atom starts in −order
     return { n, m, energy: m.map((v) => (v + offset) ** 2), re, im: new Float64Array(n), into: more + order };
   }
-  /** Carries the amplitudes in `b` from t0 to t1, in equal steps no longer than `step`. */
+  /** Carries the amplitudes in `b` from t0 to t1, in equal steps no longer than `step`, and shorter where the light is strong. */
   #carry(b, t0, t1) {
     if (!(t1 > t0)) return;
     const { n, energy, re, im } = b;
-    const steps = Math.ceil((t1 - t0) / this.step - 1e-9);
+    const steps = Math.ceil((t1 - t0) / Math.min(this.step, Math.min(40 * this.step, 8) / this.rabi) - 1e-9);
     const dt = (t1 - t0) / steps;
     const turn = FREE.map((a) => energy.map((e) => Math.cos(a * dt * e)));
     const lean = FREE.map((a) => energy.map((e) => -Math.sin(a * dt * e)));
@@ -7482,17 +7482,18 @@ const TAU = 2 * Math.PI;
 const FWHM = { gaussian: 2 * Math.sqrt(2 * Math.LN2), sine: 0.5, square: 1 }; // of Ω(t), in units of the pulse's width
 const TIMES = 120; // moments kept of the pulse
 const VIEW = 0.7; // of a Gaussian pulse, the share that is worth showing. It is followed further than that
-const MAP = { columns: 30, rows: 22, step: 0.2, finer: 4 };
+const MAP = { columns: 30, rows: 24, step: 0.2, finer: 4 };
+const STRONGEST = 1000; // kHz, the most that Ω/2π can be here
 const VELOCITIES = 101; // points of the curve against velocity
-const HERMITE = [[0, 0.945308720482942], [0.958572464613819, 0.393619323152241], [2.02018287045609, 0.0199532420590459]]; // for e^{−x²}, five points
 
 /** Settings in the lab's units turned into the library's: ω_r for rates, 1/ω_r for times, ħk for momenta. */
 function scales(p) {
   const { k, recoil, rate } = lattice(p.atom, { angle: p.angle, laser: p.drive === "laser" ? p.laser : 0 });
   const lit = p.drive === "laser" ? light(p.atom, p) : null;
-  const rabi = lit ? lit.rabi : TAU * 1e3 * p.rabi; // rad/s
+  const asked = lit ? lit.rabi : TAU * 1e3 * p.rabi; // rad/s
+  const most = TAU * 1e3 * STRONGEST;
   return {
-    k, recoil, rate, lit, rabi,
+    k, recoil, rate, lit, rabi: Math.min(Math.max(asked, -most), most), over: Math.abs(asked) > most,
     perKHz: (TAU * 1e3) / rate,
     perMicrosecond: 1e-6 * rate,
     // The beams' difference frequency moves the lattice. Seen from it, an atom on resonance is off by this much, in ħk.
@@ -7510,13 +7511,13 @@ function pulseOf(p, { duration = p.duration, rabi = null, step = 0.08 } = {}) {
   });
 }
 /** Velocities along the lattice in a cloud and their weights, close enough together for what a pulse of this length can tell apart. */
-function classes(p, { most = 401, fine = 5 } = {}) {
+function classes(p, { fine = 3, wide = 4.5, fewest = 8 } = {}) {
   const { spread, miss, perMicrosecond } = scales(p);
   if (spread === 0) return [[miss, 1]];
   const apart = TAU / (4 * p.order * p.duration * perMicrosecond * fine); // a fraction of the width of the resonance, in ħk
-  const half = Math.min(Math.max(Math.ceil((4.5 * spread) / apart), 8), (most - 1) / 2);
+  const half = Math.max(Math.ceil((wide * spread) / apart), fewest);
   const list = Array.from({ length: 2 * half + 1 }, (_, i) => {
-    const u = (4.5 * (i - half)) / half;
+    const u = (wide * (i - half)) / half;
     return [miss + u * spread, Math.exp((-u * u) / 2)];
   });
   const all = list.reduce((sum, [, w]) => sum + w, 0);
@@ -7529,6 +7530,31 @@ function classes(p, { most = 401, fine = 5 } = {}) {
 const half = (list) => (Math.abs(list[0][0] + list.at(-1)[0]) > 1e-12 || list.length === 1 ? list
   : list.slice(0, (list.length + 1) / 2).map(([q, w], i) => [q, 2 * i + 1 === list.length ? w : 2 * w]));
 const mean = (pulse, list) => list.reduce((sum, [q, w]) => sum + w * pulse.transfer(q), 0);
+/**
+ * Goes through the velocities from the resonance outwards. `visit(q, weight)` says whether the pulse does next to nothing there, and
+ * after four of those in a row the rest of that side is left out. Gives back the weight left out.
+ */
+function outwards(list, visit) {
+  const near = list.reduce((m, [q], i) => (Math.abs(q) < Math.abs(list[m][0]) ? i : m), 0);
+  let left = list.reduce((sum, [, w]) => sum + w, 0);
+  for (const [from, by] of [[near, -1], [near + 1, 1]]) {
+    for (let i = from, idle = 0; list[i] && idle < 4; i += by) {
+      left -= list[i][1];
+      idle = visit(...list[i]) ? idle + 1 : 0;
+    }
+  }
+  return left;
+}
+/** The share transferred for less work, to about 0.002. */
+function quick(pulse, list) {
+  let sum = 0;
+  outwards(list, (q, w) => {
+    const go = pulse.transfer(q);
+    sum += w * go;
+    return go < 0.002;
+  });
+  return sum;
+}
 /** The share of the cloud that a pulse transfers. */
 const transferred = (p, change) => mean(pulseOf(p, change), half(classes({ ...p, ...(change?.duration && { duration: change.duration }) })));
 
@@ -7543,13 +7569,14 @@ const least = (v, places = 4) => +v.toPrecision(places);
 /** The shares of the cloud transferred and left where they were. */
 function outcome(pulse, list) {
   let [go, stay] = [0, 0];
-  for (const [q, w] of list) {
+  const left = outwards(list, (q, w) => {
     const { orders, re, im } = pulse.amplitudes(q);
-    const i = orders.indexOf(pulse.order);
-    const j = orders.indexOf(-pulse.order);
-    go += w * (re[i] ** 2 + im[i] ** 2);
-    stay += w * (re[j] ** 2 + im[j] ** 2);
-  }
+    const [a, b] = [pulse.order, -pulse.order].map((m) => re[orders.indexOf(m)] ** 2 + im[orders.indexOf(m)] ** 2);
+    go += w * a;
+    stay += w * b;
+    return a < 0.002 && b > 0.99;
+  });
+  stay += left;
   return { go, stay };
 }
 /** The Rabi frequency in kHz that would turn every atom over in a long pulse of this duration, by the lowest-order formula. */
@@ -7563,17 +7590,19 @@ function guess(p, duration = p.duration) {
   if (p.shape === "sine") for (let j = 1; j <= n; j++) area *= (2 * j - 1) / (2 * j);
   return ((Math.PI / area) * up) ** (1 / n) / perKHz;
 }
-const coarse = (p, duration) => classes({ ...p, duration }, { most: 41, fine: 3 });
+const enough = { wide: 3.5, fewest: 5 }; // velocities for looking around
 /**
  * The Rabi frequency in kHz that makes a pulse of this duration a mirror, the first one that transfers the most, or a beam splitter,
  * the first one that transfers as many as it leaves.
  */
-function solve(p, goal = "mirror", { duration = p.duration, looks = 30, rounds = 12, most = 1000 } = {}) {
-  const all = coarse(p, duration);
+function solve(p, goal = "mirror", { duration = p.duration, looks = 30, rounds = 12, most = STRONGEST } = {}) {
+  const all = classes({ ...p, duration }, enough);
   const list = goal === "mirror" ? half(all) : all;
   const f = (rabi) => {
-    const { go, stay } = outcome(pulseOf(p, { duration, rabi, step: 0.15 }), list);
-    return goal === "mirror" ? go : go - stay;
+    const pulse = pulseOf(p, { duration, rabi, step: 0.15 });
+    if (goal === "mirror") return quick(pulse, list);
+    const { go, stay } = outcome(pulse, list);
+    return go - stay;
   };
   const end = Math.min(1.8 * guess(p, duration), most);
   const at = Array.from({ length: looks + 1 }, (_, i) => (end * i) / looks);
@@ -7634,14 +7663,14 @@ function bestMirror(p, { give = 0.005, from = 1, to = 100 } = {}) {
 /** Settings with this Rabi frequency, by way of the laser's power where that is what drives the lattice. */
 function set(p, rabi) {
   if (p.drive !== "laser") return { rabi: least(rabi) };
-  const now = Math.abs(scales(p).rabi) / (TAU * 1e3);
+  const now = Math.abs(scales(p).lit.rabi) / (TAU * 1e3);
   return now > 0 ? { power: least((p.power * rabi) / now) } : {};
 }
 
 // --- the simulation ----------------------------------------------------------------------------------------------------------------
 /** A cubic curve through every point of the map, both ways, so that it can be drawn smoothly from few of them. */
-function finer(data) {
-  const { columns, rows, finer: n } = MAP;
+function finer(data, columns, rows) {
+  const n = (MAP.finer * MAP.columns) / columns;
   const at = (r, c) => data[Math.min(Math.max(r, 0), rows - 1) * columns + Math.min(Math.max(c, 0), columns - 1)];
   const cubic = (a, b, c, d, s) => b + 0.5 * s * (c - a + s * (2 * a - 5 * b + 4 * c - d + s * (3 * (b - c) + d - a)));
   const [width, height] = [columns * n, rows * n];
@@ -7685,13 +7714,16 @@ class Bragged {
     const times = Array.from({ length: TIMES + 1 }, (_, i) => span * ((2 * i) / TIMES - 1));
     times.push(pulse.end); // what comes out, a little after the last moment shown
     const sums = new Map();
-    for (const [q, w] of classes(p, { most: 201 })) {
+    const left = outwards(classes(p), (q, w) => {
       const { orders, rows } = pulse.trace(times, q);
       rows.forEach((row, i) => row.forEach((v, j) => {
         if (!sums.has(orders[j])) sums.set(orders[j], new Float64Array(times.length));
         sums.get(orders[j])[i] += w * v;
       }));
-    }
+      const start = orders.indexOf(-p.order);
+      return rows.every((row) => row[start] > 0.998);
+    });
+    sums.get(-p.order).forEach((_, i, line) => { line[i] += left; });
     const list = [...sums].sort((a, b) => a[0] - b[0]);
     this.lines = list.filter(([m, v]) => Math.abs(m) === p.order || Math.max(...v) > 0.01).map(([m, v]) => [m + p.order, Array.from(v)]);
     this.lost = [...sums].reduce((sum, [m, v]) => sum + (Math.abs(m) === p.order ? 0 : v.at(-1)), 0);
@@ -7727,27 +7759,23 @@ class Bragged {
     const [long, strong] = [keep(this.map?.long, p.duration), keep(this.map?.strong, Math.max(this.kHz, 0.05))];
     const key = JSON.stringify([p.atom, p.order, p.shape, p.detuning, p.spread, s.rate, long, strong]);
     if (this.map?.key === key) return;
-    const { columns, rows, step } = MAP;
-    const { spread, miss } = s;
-    const list = half(spread === 0 ? [[miss, 1]] : [-2, -1, 0, 1, 2].map((i) => {
-      const [x, w] = HERMITE[Math.abs(i)];
-      return [miss + Math.sign(i) * Math.SQRT2 * x * spread, w / Math.sqrt(Math.PI)];
-    }));
+    // Far along both scales the atoms swing faster than any such map can show, and every point is a lot of work: fewer do.
+    const fewer = long * strong > 1.5e5 ? 3 : long * strong > 5e4 ? 2 : 1;
+    const [columns, rows] = [MAP.columns / fewer, MAP.rows / fewer];
     const data = new Float32Array(columns * rows);
-    for (let r = 0; r < rows; r++) {
-      for (let c = 0; c < columns; c++) {
-        const pulse = pulseOf(p, { duration: (long * (c + 0.5)) / columns, rabi: (strong * (r + 0.5)) / rows, step });
-        data[r * columns + c] = mean(pulse, list);
-      }
+    for (let c = 0; c < columns; c++) {
+      const duration = (long * (c + 0.5)) / columns;
+      const list = half(classes({ ...p, duration }, { fine: 2.5, wide: 3.5, fewest: 3 })); // longer pulses tell more velocities apart
+      for (let r = 0; r < rows; r++) data[r * columns + c] = quick(pulseOf(p, { duration, rabi: (strong * (r + 0.5)) / rows, step: MAP.step }), list);
     }
-    this.map = { key, long, strong, ...finer(data) };
+    this.map = { key, long, strong, ...finer(data, columns, rows) };
   }
   #extras() {
     const { p, s, pulse } = this;
-    const list = half(classes(p, { most: 41, fine: 3 }));
+    const list = half(classes(p, enough));
     // The same with a little less and a little more light.
-    this.weaker = mean(pulseOf(p, { rabi: 0.95 * this.kHz }), list);
-    this.stronger = mean(pulseOf(p, { rabi: 1.05 * this.kHz }), list);
+    this.weaker = quick(pulseOf(p, { rabi: 0.95 * this.kHz }), list);
+    this.stronger = quick(pulseOf(p, { rabi: 1.05 * this.kHz }), list);
     // On resonance the two ports of an ideal pulse are a quarter turn apart. What leaks adds to that.
     const { orders, re, im } = pulse.amplitudes(0);
     const [i, j] = [orders.indexOf(p.order), orders.indexOf(-p.order)];
@@ -7759,7 +7787,7 @@ class Bragged {
     const lasts = 1e-6 * p.duration * ({ gaussian: Math.sqrt(TAU) / FWHM.gaussian, sine: 1, square: 1 })[p.shape]; // ∫Ω dt over its peak, s
     this.photons = s.lit.scatter * lasts;
     const it = { ...p, atom: p.atom === "he4" ? "he3" : "he4" };
-    this.other = { name: atoms[it.atom].name, kHz: Math.abs(light(it.atom, it).rabi) / (TAU * 1e3), go: pulseOf(it).transfer(scales(it).miss) };
+    this.other = { name: atoms[it.atom].name, kHz: Math.abs(light(it.atom, it).rabi) / (TAU * 1e3), go: scales(it).over ? null : pulseOf(it).transfer(scales(it).miss) };
   }
   rewind() {
     this.t = 0;
@@ -7778,7 +7806,7 @@ class Bragged {
       map: { ...map, data }, spare: [data],
       kick: 2e3 * p.order * s.recoil, recoil: 1e3 * s.recoil, unit: s.rate / (TAU * 1e3),
       strength: (TAU * 1e3 * kHz) / s.rate, sigma: p.shape === "gaussian" ? p.duration / FWHM.gaussian : null,
-      photons: s.lit ? photons : null, near: s.lit ? s.lit.near : null, red: s.rabi < 0,
+      photons: s.lit ? photons : null, near: s.lit ? s.lit.near : null, red: s.rabi < 0, over: s.over,
     };
   }
 }
@@ -7802,7 +7830,7 @@ const it_ = define({
     angle: range("Angle between the beams", [10, 180, 1], 90, { text: (v) => `${near3(v)}°`, unit: "°", ...typed }),
     duration: range("Duration, full width at half maximum of Ω", [1, 100, 0.1], 7, { text: (v) => `${near3(v)} µs`, unit: "µs", ...long }),
     drive: choice("Strength of the lattice, from", [["rabi", "Rabi frequency"], ["laser", "Laser power"]], "rabi"),
-    rabi: range("Peak two-photon Rabi frequency Ω/2π", [0.5, 1000, 0.1], 68.8, { text: (v) => `${near3(v)} kHz`, unit: "kHz", when: (p) => !byLaser(p), ...long }),
+    rabi: range("Peak two-photon Rabi frequency Ω/2π", [0.5, STRONGEST, 0.1], 68.8, { text: (v) => `${near3(v)} kHz`, unit: "kHz", when: (p) => !byLaser(p), ...long }),
     power: range("Power in each beam", [0.01, 1000, 0.01], 10, { text: (v) => `${near3(v)} mW`, unit: "mW", when: byLaser, ...long }),
     waist: range("Beam radius at 1/e²", [0.05, 20, 0.01], 2, { text: (v) => `${near3(v)} mm`, unit: "mm", when: byLaser, ...long }),
     laser: range("Laser above the 2³S₁ → 2³P₀ line of helium-4", [-100, 60, 0.1], 2.3, { text: (v) => `${signed(v, 1)} GHz`, unit: "GHz", when: byLaser, ...typed }),
@@ -7858,7 +7886,9 @@ const it_ = define({
     const { go, stay, lost, accepts, other, near } = f;
     const wide = accepts !== null && 2.355 * p.spread > 0.6 * accepts;
     return {
-      story: near && Math.abs(near[1]) < 0.5
+      story: f.over
+        ? `So much light would make a stronger lattice than this page follows. Everything here is for ${STRONGEST} kHz, the most it can do.`
+        : near && Math.abs(near[1]) < 0.5
         ? `The laser is only ${near3(Math.abs(near[1]))} GHz from the ${near[0]} line. This close, atoms scatter single photons, and a calculation that leaves the excited state empty cannot be trusted.`
         : p.shape !== "gaussian" && lost > 0.03
           ? `The edges of this pulse are sharp enough to reach other orders, which take ${percent(lost)} of the atoms. A Gaussian pulse of the same duration does better.`
@@ -7880,9 +7910,9 @@ const it_ = define({
         ["With 5% less or more light", `${percent(f.weaker)}, ${percent(f.stronger)}`],
         ["Range of velocities it turns over", accepts === null ? "wider than shown" : `${near3(accepts)} mm/s`],
         ["Phase between the ports, off 90° by", f.skew === null ? null : `${f.skew.toFixed(1)}°`],
-        ["Rabi frequency Ω/2π", byLaser(p) ? `${near3(f.kHz)} kHz${f.red ? ", red" : ""}` : null],
+        ["Rabi frequency Ω/2π", byLaser(p) ? `${f.over ? "over " : ""}${near3(f.kHz)} kHz${f.red ? ", red" : ""}` : null],
         ["Photons scattered by an atom", f.photons === null ? null : f.photons < 1e-4 ? "under 0.0001" : near3(f.photons)],
-        [`The same light on ${other?.name ?? "the other isotope"}`, other ? `${percent(other.go)}, at ${near3(other.kHz)} kHz` : null],
+        [`The same light on ${other?.name ?? "the other isotope"}`, !other ? null : other.go === null ? `over ${STRONGEST} kHz, too strong for this page` : `${percent(other.go)}, at ${near3(other.kHz)} kHz`],
         ["Change of velocity", `${f.kick.toFixed(1)} mm/s`],
         ["Beams' difference, for atoms at rest", `${(4 * p.order * f.unit).toFixed(1)} kHz`],
         ["Recoil frequency ω_r/2π", `${f.unit.toFixed(2)} kHz`],
@@ -8039,7 +8069,7 @@ function chart(c, { frame: { profile, reach }, params: { spread }, w, h, theme }
   c.textAlign = "right";
   c.fillText(`${reach} mm/s`, w - 4, h - 4);
 }
-return { default: it_, MAP, scales, pulseOf, classes, transferred, outcome, solve, bestMirror, Bragged };
+return { default: it_, MAP, scales, pulseOf, classes, quick, transferred, outcome, solve, bestMirror, Bragged };
 })();
 
 // demos/carpet.js

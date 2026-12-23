@@ -570,7 +570,8 @@ Every atom starts in `m = −order`, and `m = +order` is where a Bragg pulse tak
 | `trace(times, offset=0)` | `orders`, and `rows`: every state's share at each of the times, which must not go back |
 
 The states reach 4 pairs past `√(rabi + order²) + |offset|`. Between free phases, which are exact, the light acts at six points of every step, a
-splitting of fourth order (Blanes and Moan, *Journal of Computational and Applied Mathematics* 142, 313, 2002). With the default `step` shares are good to about 1e-7 for order 1, and to 1e-5 for order 5 at `rabi` 38.
+splitting of fourth order (Blanes and Moan, *Journal of Computational and Applied Mathematics* 142, 313, 2002). Steps are no longer than `step`, nor than
+`min(40·step, 8)/rabi`. With the default `step` shares are good to about 1e-7 for order 1, and to 1e-5 for order 5 at `rabi` 38.
 
 | Function | Value |
 |---|---|

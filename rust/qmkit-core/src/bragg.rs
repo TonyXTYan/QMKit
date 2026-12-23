@@ -102,13 +102,14 @@ impl Pulse {
         })
     }
 
-    /// Carries a run from t0 to t1, in equal steps no longer than `step`.
+    /// Carries a run from t0 to t1, in equal steps no longer than `step`, and shorter where the light is strong.
     fn carry(&self, run: &mut Run, t0: f64, t1: f64) {
         if !(t1 > t0) {
             return;
         }
         let n = run.c.len();
-        let steps = ((t1 - t0) / self.step - 1e-9).ceil();
+        let most = self.step.min((40.0 * self.step).min(8.0) / self.rabi);
+        let steps = ((t1 - t0) / most - 1e-9).ceil();
         let dt = (t1 - t0) / steps;
         let turn = FREE.map(|a| {
             let phase = |e: &f64| C64::from_polar(1.0, -a * dt * e);

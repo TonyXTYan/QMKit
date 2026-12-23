@@ -104,6 +104,35 @@ test("the shares add up, the end is the sum over the cloud, and the map agrees w
   }
 });
 
+test("broad clouds and long pulses: every number resolves the narrow resonance, and does not mistake a gap for the cloud", () => {
+  for (const given of [{ duration: 100, rabi: 4.7, spread: 40 }, { duration: 74, rabi: 6.52, spread: 5.3 }, { duration: 60, rabi: 30, spread: 20, order: 2, detuning: 30 }]) {
+    const it = run(bragg, given);
+    const p = it.params;
+    const pulse = pulseOf(p, { step: 0.05 });
+    const list = classes(p, { fine: 8 });
+    const share = list.reduce((sum, [q, w]) => sum + w * pulse.transfer(q), 0);
+    const { frame: { map }, readings: r } = it;
+    near(r.transferred, share, 2e-3, JSON.stringify(given));
+    near(r.transferred + r.stayed + r.lost, 1, 1e-6);
+    near(map.data[Math.floor((map.height * r.rabi) / map.strong) * map.width + Math.floor((map.width * p.duration) / map.long)] / 255, share, 0.03, `map ${JSON.stringify(given)}`);
+    const { go, stay } = outcome(pulse, list);
+    near(go, share, 2e-3);
+    near(stay, r.stayed, 4e-3);
+  }
+});
+
+test("light past the strongest lattice the page follows is held there, and it says so", () => {
+  const p = P({ drive: "laser", power: 1000, waist: 0.2 });
+  const it = run(bragg, p);
+  near(it.readings.rabi, 1000, 1e-9);
+  near(it.readings.transferred + it.readings.stayed + it.readings.lost, 1, 1e-6);
+  assert.equal(it.readings.other, null);
+  assert.match(bragg.tell(it.frame, p).story, /stronger lattice than this page follows/);
+  // Mirror still turns the power down to where it belongs.
+  const { power } = bragg.buttons[0].set(p);
+  near(run(bragg, { ...p, power }).readings.rabi, solve(p).rabi, 0.1);
+});
+
 test("a short second-order pulse leaks, and shifts the phase between its ports; a long one does not", () => {
   const short = read({ order: 2, duration: 4, rabi: 230 });
   const long = read({ order: 2, duration: 40, rabi: 45, spread: 0 });

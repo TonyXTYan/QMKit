@@ -1229,6 +1229,11 @@ def test_bragg_symmetries_and_errors(qm):
     exact = b.pulse(1, 6.0, 0.4, step=0.005).transfer(0.1)
     far, near = (abs(b.pulse(1, 6.0, 0.4, step=s).transfer(0.1) - exact) for s in (0.08, 0.04))
     assert 11 < far / near < 24
+    # Strong light shortens the steps by itself: nothing is lost, and the shares stay right.
+    for step in (0.2, 1.0):
+        strong = np.abs(b.pulse(1, 1000.0, 0.03, step=step).amplitudes(0.1)["psi"]) ** 2
+        assert strong.sum() == pytest.approx(1, abs=1e-10)
+        assert np.allclose(strong, np.abs(b.pulse(1, 1000.0, 0.03, step=0.01).amplitudes(0.1)["psi"]) ** 2, atol=1e-3)
     for call in (lambda: b.pulse(0, 1, 1), lambda: b.pulse(1, -1, 1), lambda: b.pulse(1, 1, 0), lambda: b.pulse(1, 1, 1, "round"), lambda: p.trace([0, -1]), lambda: b.effective_rabi(0, 1)):
         with pytest.raises(ValueError):
             call()

@@ -45,10 +45,11 @@ class Pulse:
         return m, c, more + n
 
     def _carry(self, energy, c, t0, t1):
-        """The amplitudes `c` taken from t0 to t1, in equal steps no longer than `step`."""
+        """The amplitudes `c` taken from t0 to t1, in equal steps no longer than `step`, and shorter where the light is strong."""
         if not t1 > t0:
             return c
-        steps = math.ceil((t1 - t0) / self.step - 1e-9)
+        most = min(self.step, min(40 * self.step, 8) / self.rabi) if self.rabi else self.step
+        steps = math.ceil((t1 - t0) / most - 1e-9)
         dt = (t1 - t0) / steps
         turn = [np.exp(-1j * a * dt * energy) for a in FREE]
         for k in range(steps):

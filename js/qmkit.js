@@ -2642,11 +2642,11 @@ class BraggPulse {
     re[more] = 1; // every atom starts in −order
     return { n, m, energy: m.map((v) => (v + offset) ** 2), re, im: new Float64Array(n), into: more + order };
   }
-  /** Carries the amplitudes in `b` from t0 to t1, in equal steps no longer than `step`. */
+  /** Carries the amplitudes in `b` from t0 to t1, in equal steps no longer than `step`, and shorter where the light is strong. */
   #carry(b, t0, t1) {
     if (!(t1 > t0)) return;
     const { n, energy, re, im } = b;
-    const steps = Math.ceil((t1 - t0) / this.step - 1e-9);
+    const steps = Math.ceil((t1 - t0) / Math.min(this.step, Math.min(40 * this.step, 8) / this.rabi) - 1e-9);
     const dt = (t1 - t0) / steps;
     const turn = FREE.map((a) => energy.map((e) => Math.cos(a * dt * e)));
     const lean = FREE.map((a) => energy.map((e) => -Math.sin(a * dt * e)));
