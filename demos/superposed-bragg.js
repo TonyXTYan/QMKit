@@ -10,9 +10,8 @@ import { canvas } from "./kit/pictures.js";
 
 const { PI } = Math;
 const TAU = 2 * PI;
-const TIMES = 60; // moments kept of the pulse
+const TIMES = [60, 240]; // moments kept of the pulse, more for one that takes atoms to and fro many times
 const VIEW = 0.6; // of a Gaussian pulse, the share that is worth showing. It is followed further than that
-const STEP = 0.4; // 1/ω_r: good to 1e-4 for pulses as long as these
 const STRONGEST = 500; // kHz, the most that Ω/2π can be here
 export const MAP = { columns: 90, rows: 30 };
 /**
@@ -41,6 +40,7 @@ export function scales(p) {
     perMicrosecond: 1e-6 * rate,
     speed: 1e3 * recoil, // mm/s in ħk
     shift: (p.separation * perKHz) / 4, // where the two resonances are, in ħk to either side
+    lobes: p.shape === "square" || p.shape === "sinc", // whether much is left far from a resonance
     wide, fine: Math.min(((1e3 / p.duration) * SHAPES[p.shape].fine * perKHz) / 4, wide / 10),
     half: p.window / 2 / (1e3 * recoil),
   };
@@ -50,11 +50,23 @@ export function tonesOf(p) {
   const rate = p.separation * scales(p).perKHz;
   return [[p.balance, rate, PI * (p.phase + p.modulation)], [1 - p.balance, -rate, PI * (p.phase - p.modulation)]];
 }
+/**
+ * The step, in 1/ω_r, for a pulse this strong and long, with tones this fast. The error of
+ * the splitting grows as the length, the strength and the fourth power of step times energy. It is seldom more than 8e-8 of that, or 6e-7 for a
+ * square pulse, whose sides are steep. A step may not take the phase between neighbours far round either, or it finds resonances of its own.
+ */
+function stepFor(strong, long, rate, good) {
+  const reach = Math.sqrt(strong + 1) + 1;
+  const phase = Math.min((good / (long * Math.max(strong, 0.1))) ** 0.25, 3);
+  // The library shortens the step further for strong light, by a rule of its own, which this undoes.
+  return (phase / (4 * reach + 2 * rate)) * Math.max(1, strong / 40, (reach + rate / 4 + 1) / 10);
+}
 /** The pulse with these settings. `flip` is the same light as atoms that start in the upper state see it, mirrored in space. */
-export function pulseOf(p, { rabi = p.rabi, tones = tonesOf(p), flip = false, step = STEP } = {}) {
+export function pulseOf(p, { rabi = p.rabi, tones = tonesOf(p), flip = false, good = 1e-3 } = {}) {
   const s = scales(p);
+  const [strong, width] = [rabi * s.perKHz, p.duration * s.perMicrosecond * SHAPES[p.shape].width];
   return qm.bragg.pulse({
-    order: 1, shape: p.shape, zeros: p.zeros, step, rabi: rabi * s.perKHz, width: p.duration * s.perMicrosecond * SHAPES[p.shape].width,
+    order: 1, shape: p.shape, zeros: p.zeros, step: stepFor(strong, width * (p.shape === "gaussian" ? 10 : 1), 4 * s.shift, good / (p.shape === "square" ? 6e-7 : 8e-8)), rabi: strong, width,
     tones: flip ? tones.map(([share, rate, phase]) => [share, -rate, -phase]) : tones,
   });
 }
@@ -75,16 +87,12 @@ export function imprint({ ul, lu }, near) {
   return phi + PI * Math.round((near - phi) / PI);
 }
 /**
- * The velocities counted around a resonance, in ħk: `a` for A, `b` for B, the n-th of both being of a pair, and their weights in a mean by
- * Simpson's rule. They are close together where a resonance is, however little of the window that may be, and further apart the further from one. `rough` takes half as many.
+ * Velocities from `least` to `most`, in ħk, and their weights in an integral by Simpson's rule: close together at each of the `resonances`
+ * inside, and further apart the further from one. `every` is the step there, in the finest details of a resonance.
  */
-export function windows(p, rough = false) {
-  const { shift, half, wide, fine } = scales(p);
-  if (half === 0) return { a: [shift], b: [-shift], weights: [1] };
-  // Counted from A's resonance: that itself, B's, and those that take either of the two states on to the next. Any of them may be inside.
-  const near = [0, 2, -2, -2 * shift, 2 - 2 * shift, -2 - 2 * shift].map((u) => [Math.max(u - 1.3 * wide, -half), Math.min(u + 1.3 * wide, half)])
-    .filter(([from, to]) => to > from).sort((u, v) => u[0] - v[0]);
-  const [list, weights] = [[-half], [0]];
+function graded(resonances, least, most, { wide, fine }, every, tail) {
+  const near = resonances.map((q) => [Math.max(q - 1.3 * wide, least), Math.min(q + 1.3 * wide, most)]).filter(([from, to]) => to > from).sort((u, v) => u[0] - v[0]);
+  const [list, weights] = [[least], [0]];
   const piece = (from, to, parts) => {
     const h = (to - from) / parts;
     if (!(h > 1e-12)) return;
@@ -95,26 +103,39 @@ export function windows(p, rough = false) {
     }
   };
   // From one place to another, in pieces that double in length away from a resonance.
-  const tail = (from, to) => {
+  const away = (from, to) => {
     const ends = [from];
     for (let long = 1.3 * wide, u = Math.abs(from - to) - long; u > long / 2; u -= long *= 2) ends.push(to + Math.sign(from - to) * u);
     ends.push(to);
     if (from > to) ends.reverse();
-    ends.slice(1).forEach((end, i) => piece(ends[i], end, rough ? 6 : 12));
+    ends.slice(1).forEach((end, i) => piece(ends[i], end, tail));
   };
-  let from = -half;
+  let from = least;
   near.forEach(([start, to], i) => {
     const middle = i ? (from + start) / 2 : from;
     if (start > from) {
-      if (i) tail(from, middle);
-      tail(start, middle);
+      if (i) away(from, middle);
+      away(start, middle);
     }
     start = Math.max(start, from);
-    piece(start, to, 2 * Math.max(Math.ceil((to - start) / 2 / (fine * (rough ? 6 : 3))), rough ? 2 : 6));
+    piece(start, to, 2 * Math.max(Math.ceil((to - start) / 2 / (fine * every)), Math.max(tail / 2 - 1, 2)));
     from = Math.max(from, to);
   });
-  tail(from, half);
-  return { a: list.map((u) => shift + u), b: list.map((u) => -shift - u), weights: weights.map((w) => w / (2 * half)) };
+  away(from, most);
+  return { list, weights };
+}
+/**
+ * Where atoms in either of the two states are resonant with either tone: those that are meant, and those that take atoms on to the next
+ * momentum, unless all are so wide that these need no more care than what is between.
+ */
+const resonances = (shift, wide) => [shift, -shift].flatMap((q) => (wide < 0.5 ? [q, q + 2, q - 2] : [q]));
+/** The velocities counted around a resonance, in ħk: `a` for A, `b` for B, the n-th of both being of a pair, and their weights in a mean. */
+export function windows(p, rough = false) {
+  const s = scales(p);
+  const { shift, half } = s;
+  if (half === 0) return { a: [shift], b: [-shift], weights: [1] };
+  const { list, weights } = graded(resonances(shift, s.wide), shift - half, shift + half, s, rough ? 6 : 3, rough || !s.lobes ? 6 : 12);
+  return { a: list, b: list.map((q) => -q), weights: weights.map((w) => w / (2 * half)) };
 }
 const weigh = (weights, list) => weights.reduce((sum, w, i) => sum + w * list[i], 0);
 
@@ -237,8 +258,11 @@ export class Superposed {
   }
   /** Ω(t) as a share of its envelope's peak, along φ₀, which is all of it when the shares are equal, and its size. */
   #light() {
-    const { p, pulse, span } = this;
-    const n = 480;
+    const { p, pulse, span, end } = this;
+    // So many turns of the cosine that no line can show them are drawn as the band that they fill.
+    const turns = 1e-3 * p.separation * end;
+    this.band = turns > 60;
+    const n = this.band ? 480 : Math.max(480, 24 * Math.ceil(turns));
     const t = Array.from({ length: n + 1 }, (_, i) => span * ((2 * i) / n - 1));
     const { re, im } = pulse.drive(t);
     const [c, s] = [Math.cos(PI * p.phase), -Math.sin(PI * p.phase)];
@@ -249,8 +273,9 @@ export class Superposed {
   /** The share transferred at every velocity, through the pulse. */
   #profile() {
     const { p, s, pulse, span } = this;
-    const q = places(this.map.reach / s.speed, [s.shift, -s.shift], s);
-    const when = Array.from({ length: TIMES + 1 }, (_, i) => span * ((2 * i) / TIMES - 1));
+    const q = places(this.map.reach / s.speed, resonances(s.shift, s.wide), s);
+    const n = Math.min(Math.max(Math.ceil((8 * pulse.rabi * span) / PI), TIMES[0]), TIMES[1]);
+    const when = Array.from({ length: n + 1 }, (_, i) => span * ((2 * i) / n - 1));
     when.push(pulse.end); // what comes out, a little after the last moment shown
     this.speeds = q.map((v) => v * s.speed);
     this.grown = q.map((v) => {
@@ -258,7 +283,7 @@ export class Superposed {
       const into = orders.indexOf(1);
       return Float32Array.from(rows, (row) => row[into]);
     });
-    this.profile = this.grown.map((row) => row[TIMES + 1]);
+    this.profile = this.grown.map((row) => row[n + 1]);
     // Each resonance's highest point, by a parabola through the three around it, and its width at half of that.
     this.peaks = [1, -1].map((side) => {
       const mine = this.profile.map((v, i) => [this.speeds[i], v]).filter(([v]) => side * v >= 0);
@@ -328,34 +353,36 @@ export class Superposed {
     const reach = Math.max((most * s.perKHz) / 4 + 1.2 * s.wide, s.shift + 1.2 * s.half);
     const key = JSON.stringify([p.atom, p.angle, p.shape, p.shape === "sinc" ? p.zeros : 0, p.duration, p.rabi, p.balance, p.modulation, most, reach]);
     if (this.map?.key === key) return;
-    // A long pulse of a fast atom takes many steps: fewer rows then.
-    const steps = (this.pulse.end - this.pulse.start) / STEP;
+    const good = 0.03; // for a picture
+    const pulse = pulseOf(p, { good });
+    // What a velocity costs. The dearer, the fewer of them, and of rows.
+    const work = ((pulse.end - pulse.start) / pulse.step) * (p.shape === "sinc" || p.shape === "reburp" ? 1.5 : 1);
     const { columns } = MAP;
-    const rows = steps > 3000 ? MAP.rows / 3 : steps > 600 ? MAP.rows / 2 : MAP.rows;
+    const rows = MAP.rows / (work > 5000 ? 5 : work > 1000 ? 3 : work > 400 ? 2 : 1);
+    const [every, tail] = work > 500 ? [3, s.lobes ? 4 : 2] : [2, s.lobes ? 8 : 4];
     const clear = Math.max(1.5 * wide, 1.8e3 / p.duration); // kHz
     const size = p.rabi * s.perKHz * Math.max(p.balance, 1 - p.balance);
-    const far = (p.shape === "square" ? 3 : 1.7) * s.wide;
-    const n = p.shape === "sinc" || p.shape === "reburp" ? 18 : steps > 600 ? 9 : 12;
-    const near = (middle) => Array.from({ length: 2 * n + 1 }, (_, i) => middle + (far * (i - n)) / n);
     // Far apart, each resonance is what it would be alone. Then it is worked out once and moved. That takes light too weak to matter at the
     // other's velocity, which is 2·rate away, and at the next momentum up or down, where the other is resonant when the rate comes to 4.
-    const alone = [p.balance, 1 - p.balance].map((size) => {
-      const pulse = pulseOf(p, { tones: [[size, 0, 0]] });
-      return near(0).map((q) => pulse.transfer(q));
+    const beyond = reach + (most * s.perKHz) / 4;
+    const { list: around } = graded(resonances(0, s.wide), -beyond, beyond, s, every, tail);
+    const alone = [p.balance, 1 - p.balance].map((size, i) => {
+      if (i && size === p.balance) return null;
+      const one = pulseOf(p, { tones: [[size, 0, 0]], good });
+      return around.map((q) => one.transfer(q));
     });
+    alone[1] ??= alone[0];
     const data = new Float32Array(columns * rows);
     for (let r = 0; r < rows; r++) {
       const separation = (most * (r + 0.5)) / rows;
       const shift = (separation * s.perKHz) / 4;
       const [other, next] = [8 * shift, Math.abs(8 * shift - 8)];
-      let line;
-      if (separation > clear && size < 0.2 * Math.min(other, next) && next > 12 * s.wide) line = [1, -1].map((side, i) => near(side * shift).map((q, j) => [q, alone[i][j]])).reverse().flat();
+      const row = data.subarray(r * columns, (r + 1) * columns);
+      if (separation > clear && size < 0.2 * Math.min(other, next) && next > 12 * s.wide) [shift, -shift].forEach((q, i) => smear(around.map((u, j) => [q + u, alone[i][j]]), row, reach));
       else {
-        const pulse = pulseOf({ ...p, separation });
-        const list = [...near(shift), ...near(-shift)].sort((a, b) => a - b).filter((q, i, a) => !i || q - a[i - 1] > 1e-9);
-        line = list.map((q) => [q, pulse.transfer(q)]);
+        const both = pulseOf({ ...p, separation }, { good });
+        smear(graded(resonances(shift, s.wide), -reach, reach, s, every, tail).list.map((q) => [q, both.transfer(q)]), row, reach);
       }
-      smear(line, data.subarray(r * columns, (r + 1) * columns), reach);
     }
     this.map = { key, most, reach: reach * s.speed, columns, rows, data };
   }
@@ -369,12 +396,13 @@ export class Superposed {
     this.t += by;
   }
   frame() {
-    const { p, s, t, end, pulse, wave, size, envelope, speeds, grown, profile, peaks, sides, visibility, dial, map } = this;
-    const now = (Math.min(Math.max(t / end, 0), 1)) * TIMES;
-    const i = Math.min(Math.floor(now), TIMES - 1);
+    const { p, s, t, end, pulse, band, wave, size, envelope, speeds, grown, profile, peaks, sides, visibility, dial, map } = this;
+    const last = grown[0].length - 2;
+    const now = (Math.min(Math.max(t / end, 0), 1)) * last;
+    const i = Math.min(Math.floor(now), last - 1);
     const data = map.data.slice();
     return {
-      t, end, wave, size, envelope, speeds, profile, peaks, sides, visibility, dial,
+      t, end, band, wave, size, envelope, speeds, profile, peaks, sides, visibility, dial,
       live: grown.map((row) => row[i] + (now - i) * (row[i + 1] - row[i])),
       map: { ...map, data }, spare: [data],
       shift: s.shift * s.speed, half: p.window / 2, wide: s.wide * s.speed, apart: s.shift / s.wide,
@@ -384,7 +412,7 @@ export class Superposed {
     };
   }
 }
-/** The mean of a line through some points over each of the pixels from −reach to reach. It is 0 before the first point and after the last. */
+/** Adds the mean of a line through some points over each of the pixels from −reach to reach. */
 function smear(line, out, reach) {
   const wide = (2 * reach) / out.length;
   for (let i = 1; i < line.length; i++) {
@@ -399,9 +427,10 @@ function smear(line, out, reach) {
 }
 
 /** The waveform for a generator, as text: µs from the start, |Ω|/2π in kHz, its phase in radians, and the part along φ₀ in kHz. */
-export function waveform(p, { samples = 2001 } = {}) {
+export function waveform(p, { samples = 0 } = {}) {
   const [s, pulse] = [scales(p), pulseOf(p)];
   const span = pulse.end; // all that is followed, which for a Gaussian is more than is drawn
+  samples ||= 1 + Math.max(2000, 20 * Math.ceil((1e-3 * p.separation * 2 * span) / s.perMicrosecond)); // 20 in every cycle at least
   const t = Array.from({ length: samples }, (_, i) => span * ((2 * i) / (samples - 1) - 1));
   const { re, im } = pulse.drive(t);
   const [c, d] = [Math.cos(PI * p.phase), -Math.sin(PI * p.phase)];
@@ -612,14 +641,16 @@ function draw(c, { frame: f, params: p, t, w, h, theme, keep, room }) {
     c.fill();
     c.globalAlpha = 1;
     polyline(c, [[a.x0, y(0)], [a.x1, y(0)]], theme.rule, 1);
-    if (p.balance !== 0.5 && p.separation > 0) for (const s of [1, -1]) polyline(c, f.size.map((v, i) => [place(i), y(s * v)]), theme.bar, 1.25, [4, 4]);
-    polyline(c, f.wave.map((v, i) => [place(i), y(v)]), theme.strong, 2);
+    if (p.balance !== 0.5 && p.separation > 0 && !f.band) for (const s of [1, -1]) polyline(c, f.size.map((v, i) => [place(i), y(s * v)]), theme.bar, 1.25, [4, 4]);
+    if (f.band) for (const s of [1, -1]) polyline(c, f.envelope.map((v, i) => [place(i), y(s * v)]), theme.strong, 1.5);
+    else polyline(c, f.wave.map((v, i) => [place(i), y(v)]), theme.strong, 2);
     polyline(c, [[x(now * f.end), a.y0], [x(now * f.end), a.y1]], theme.rule, 1);
     const half = f.end / 2;
     const list = ticks(half * 0.98, a.x1 - a.x0 > 330 ? 4 : 2);
     across(a, list.flatMap((v) => (v ? [-v, v] : [0])), (v) => x(half + v), a.y1 + 14);
     for (const v of [-1, 0, 1]) write(signed(v, 0), a.x0 - 8, y(v), "right", "middle");
-    write(a.x1 - a.x0 > 300 ? "Ω as a share of its peak, against time in µs" : "Ω against µs", a.x0, a.y0 - 12);
+    const roomy = a.x1 - a.x0 > 300;
+    write(f.band ? (roomy ? "Ω as a share of its peak: too many cycles to draw" : "Ω, too fast to draw") : roomy ? "Ω as a share of its peak, against time in µs" : "Ω against µs", a.x0, a.y0 - 12);
   }
 
   // The phases of A and B for every φ_m.

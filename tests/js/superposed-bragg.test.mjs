@@ -7,7 +7,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { parse, run as pass, settle } from "./page.mjs";
 import * as qm from "../../js/qmkit.js";
-import tool, { fringes, imprint, matrix, pulseOf, scales, solve, waveform, windows } from "../../demos/superposed-bragg.js";
+import tool, { fringes, imprint, matrix, pulseOf, scales, solve, Superposed, waveform, windows } from "../../demos/superposed-bragg.js";
 import { defaults, settle as settings } from "../../demos/kit/define.js";
 import { run } from "../../demos/index.js";
 
@@ -114,6 +114,32 @@ test("the mean over a window counts every resonance that is inside it, and phase
   }
 });
 
+test("long and strong pulses are followed in steps short enough", () => {
+  for (const given of [
+    { shape: "square", duration: 1200, rabi: 350, separation: 17, balance: 0.8, modulation: -0.55 },
+    { shape: "gaussian", duration: 1000, rabi: 40, separation: 60 },
+    { shape: "sinc", duration: 900, rabi: 60, separation: 30, balance: 0.4 },
+    { shape: "sine", duration: 300, rabi: 200, separation: 5 },
+    { shape: "reburp", duration: 600, rabi: 400, separation: 44, atom: "he3" },
+  ]) {
+    const p = P(given);
+    const { shift } = scales(p);
+    const [it, fine] = [pulseOf(p), pulseOf(p, { good: 2e-6 })].map((pulse) => pulse.amplitudes(shift));
+    it.re.forEach((v, i) => near(Math.hypot(v - fine.re[i], it.im[i] - fine.im[i]), 0, 1e-3, given.shape));
+  }
+});
+
+test("the light is drawn and saved with every cycle in it, or as the band that it fills", () => {
+  const turns = (list) => list.filter((v, i) => i && v * list[i - 1] < 0).length / 2;
+  const some = new Superposed(P({ duration: 400, separation: 50 }));
+  assert.equal(some.band, false);
+  near(turns(some.wave), 50e-3 * some.end, 1);
+  const many = new Superposed(P({ shape: "sine", duration: 600, separation: 100, window: 0 }));
+  assert.equal(many.band, true);
+  const saved = waveform(P({ duration: 2000, separation: 100 })).trim().split("\n").slice(1).map((row) => +row.split(",")[3]);
+  near(turns(saved), 100e-3 * (10 / 2.35482) * 2000, 2);
+});
+
 test("Bell fringes: the swing of E(φ_A, φ_B) summed port by port, as φ₀ goes round", () => {
   // The last one is so strong that it throws many atoms out of the four ports.
   for (const given of [{ rabi: 12.05, window: 4 }, { rabi: 9, separation: 12, window: 4, modulation: 0.2 }, { shape: "square", duration: 5, rabi: 500, window: 0 }]) {
@@ -204,6 +230,19 @@ test("the frame: the curve ends as it says, the map agrees with it, and with no 
   assert.ok(line[pixel] < 0.8);
   const { sides: [a, b] } = run(tool, { balance: 1, separation: 40, rabi: 10 }).frame;
   assert.ok(a.go > 0.5 && b.go < 1e-3 && a.wrong < 1e-6);
+});
+
+test("the map between two resonances far apart holds what is there, not a line from one to the other", () => {
+  const p = P({ shape: "square", duration: 1000, rabi: 1, window: 0 });
+  const { map } = new Superposed(p);
+  const row = Math.round((p.separation / map.most) * map.rows - 0.5);
+  const separation = (map.most * (row + 0.5)) / map.rows;
+  const [wide, pulse] = [(2 * map.reach) / map.columns / scales(p).speed, pulseOf({ ...p, separation })];
+  for (const column of [45, 47, 40]) {
+    let mean = 0;
+    for (let i = 0; i < 400; i++) mean += pulse.transfer(wide * (column - 45 + (i + 0.5) / 400)) / 400;
+    near(map.data[row * map.columns + column], mean, 1e-3);
+  }
 });
 
 test("the saved waveform is the light: its cosine, its size and its steps of π", () => {
