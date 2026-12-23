@@ -111,6 +111,7 @@ one and a flat picture where there is not. The pages load one font from Google F
 | `oracle/` | high-precision reference values (`generate.py`, mpmath) in `oracle.csv` |
 | `python/qmkit/` | Python track, NumPy |
 | `js/qmkit.js` | JavaScript track, one dependency-free ES module |
+| `js/rice-mele.js` | a Thouless pump, for one game. In JavaScript only, so not a part of the library |
 | `rust/qmkit-core/` | Rust track core |
 | `rust/qmkit-wasm/` | the core compiled to WebAssembly, with its loader `js/qmkit_wasm.js` |
 | `rust/qmkit-py/` | the core as the Python module `qmkit_rs`, built with maturin |
@@ -149,4 +150,4 @@ for Julia the packages `FFTW.jl`, `AbstractFFTs.jl` and `SpecialFunctions.jl` (M
 ## Credits
 
 QMKit was written with [Claude Code](https://claude.com/claude-code), Anthropic's coding agent, directed by Tony Yan: the library, the
-demos, the tests and the documents.
+demos, the tests and the documents. ChatGPT Dot, also directed by him, wrote the topological conveyor.

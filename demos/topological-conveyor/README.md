@@ -1,6 +1,6 @@
 # Topological Conveyor
 
-A playable Rice–Mele/Thouless pump challenge, by ChatGPT Dot. No new dependencies and no changes to the common QMKit API or the other language tracks.
+A playable Rice–Mele/Thouless pump challenge, by ChatGPT Dot. It is live at https://tonyxtyan.github.io/QMKit/demo/topological-conveyor/ . No new dependencies and no changes to the common QMKit API or the other language tracks.
 
 ## Play
 
@@ -51,8 +51,10 @@ For b=1.6 and T=40, the separate band index is 0, but Q≈0.0142 rather than exa
 
 ## Engineering
 
-The standalone gallery page is intentionally not included in the common demo registry or generated browser bundles; it is packaged by the existing gallery builder as a special page. Its static SVG card illustrates the game layout. All simulation and scoring remain separable from the browser view. The production physics module has zero DOM dependencies.
+The standalone gallery page is intentionally not included in the common demo registry or generated browser bundles; it is packaged by the existing gallery builder as a special page. Its static SVG card illustrates the game layout. All simulation and scoring remain separable from the browser view. The production physics module has zero DOM dependencies. As a page of its own it has no address for a frame, no slide component and no settings in the documentation, which the registered demos have.
 
 ## Browser smoke
 
 Chromium 158 headless on Linux (actual JS/CSS, local HTTP). At 1280×900: failed initial attempt; then all three missions completed in order (+0.994, −0.994, +1.952 transported particles; 0.58%, 0.41%, 1.06% final excitation). At 390×844 touch context: mission 1 completed, mobile launch moved the live plot into view, next assignment unlocked, no horizontal overflow. No page JavaScript errors. This is a browser emulation, not a physical phone or Safari test.
+
+The review before merging played all three missions again in WebKitGTK on Linux, and worked the transport out a second way: a ring of 40 cells in real space with every orbital of the lower band filled, counting the current through the cell boundaries. Charge and excitation agree to about 2 parts in 10,000 for the runs of the table and of the missions.

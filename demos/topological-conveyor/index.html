@@ -4,7 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark">
-<title>Topological Conveyor · QMKit</title>
+<title>Topological conveyor · QMKit demos</title>
+<meta name="description" content="A game about Thouless pumping: carry a filled band along a Rice–Mele lattice, one particle for each turn of the cycle, before time runs out.">
+<meta name="theme-color" content="#111b21">
 <link rel="stylesheet" href="conveyor.css">
 </head>
 <body>
@@ -19,11 +21,11 @@
 <div class="meters">
 <div><span>Transported Q</span><strong id="charge">+0.000</strong><small>particles per cell boundary</small></div>
 <div><span>Upper-band excitation</span><strong id="loss">0.00%</strong><small id="loss-limit"></small></div>
-<div><span>Cycle time</span><strong id="time">0.0</strong><small>ℏ/J, simulated</small></div>
+<div><span>Time</span><strong id="time">0.0</strong><small>ℏ/J, simulated</small></div>
 </div>
 <div class="visuals">
 <div><h3>Control loop <small>gap closes at origin</small></h3><svg id="loop" viewBox="0 0 300 220" role="img" aria-label="Control loop of dimerization and staggered onsite energy"></svg><div class="readout"><span>Band index <b id="index">—</b></span><span>Min gap <b id="gap">—</b></span></div></div>
-<div><h3>Measured transport <small>current integral, not index</small></h3><svg id="trace" viewBox="0 0 300 220" role="img" aria-label="Transported charge over time with target line"></svg><div class="readout"><span>A occupation <b id="sub">—</b></span><span>Current <b id="current">—</b></span></div></div>
+<div><h3>Calculated transport <small>current integral, not index</small></h3><svg id="trace" viewBox="0 0 300 220" role="img" aria-label="Transported charge over time with target line"></svg><div class="readout"><span>A occupation <b id="sub">—</b></span><span>Current <b id="current">—</b></span></div></div>
 </div>
 </section>
 <section class="controls" id="controls"><p class="eyebrow">02 / FLIGHT PLAN</p><h2>Tune the cycle</h2><label for="delta">Bond contrast <output id="delta-v"></output></label><input type="range" id="delta" min=".10" max=".65" step=".01" value=".25"><label for="Delta">Onsite staggering <output id="Delta-v"></output></label><input type="range" id="Delta" min=".20" max="1.15" step=".01" value=".45"><label for="bias">Static bias <output id="bias-v"></output></label><input type="range" id="bias" min="0" max="1.40" step=".01" value="0"><label for="duration">Time per cycle <output id="duration-v"></output></label><input type="range" id="duration" min="2" max="24" step=".5" value="5"><fieldset><legend>Loop direction</legend><label class="radio"><input type="radio" name="direction" value="1" checked> Forward</label><label class="radio"><input type="radio" name="direction" value="-1"> Reverse</label></fieldset><div id="warning" class="warning"></div><button id="launch" class="primary">Run delivery <span aria-hidden="true">→</span></button><button id="reset" class="secondary">Reset attempt</button><div class="result" id="result" aria-live="polite"><b>Plan your route.</b><p>Enclose the origin, open the gap, and take enough time. Shorter successful runs earn a higher score.</p></div><button id="next" class="secondary" hidden>Next assignment →</button></section>

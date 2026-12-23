@@ -2,7 +2,7 @@
 // H(k,θ)=d·σ, d=(v+w cos k,w sin k,Δ sin θ+b),
 // v=J+δ cos θ, w=J−δ cos θ. One occupied lower band, uniform k.
 // Bloch vectors evolve exactly for each frozen midpoint Hamiltonian.
-// Transport is the integrated expectation of ∂H/∂k, not a cartoon.
+// Transport is the integrated expectation of ∂H/∂k, not a cartoon. In JavaScript only, beside the library and not a part of it.
 const TAU = 2*Math.PI;
 const dot = (a,b) => a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
 const norm = a=>Math.hypot(...a);

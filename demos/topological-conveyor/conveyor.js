@@ -1,4 +1,4 @@
-import { Pump,minimumGap,berryIndex,hamiltonian } from "../../js/rice-mele.js";
+import { Pump,minimumGap,berryIndex } from "../../js/rice-mele.js";
 import { missions,scoreAttempt } from "./courier-game.js";
 
 const $=id=>document.getElementById(id),TAU=2*Math.PI;
