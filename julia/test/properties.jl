@@ -513,6 +513,9 @@ end
         @test qm.watched_rate(d, interval) ≈ want rtol = 1e-11
         @test qm.watched(d, 1e9 * interval, 10^9) ≈ exp(-1e9 * interval * want) rtol = 1e-10
     end
+    fast = qm.Zeno.decay(rate = 2.0^105, width = 1)                                                                # it swings many times before it decays
+    @test qm.survival(fast, 1) ≈ exp(-1) * cos(2.0^52)^2 rtol = 1e-9
+    @test qm.watched(fast, 1, 1) ≈ qm.survival(fast, 1) rtol = 1e-9
     fine = qm.Zeno.decay(rate = big(1) / 3, width = 1)
     @test isapprox(qm.watched_rate(fine, big(10.0)^-30), big(10.0)^-30 / 6; rtol = 1e-29)
     @test qm.watched_rate(qm.Zeno.decay(rate = 1.0f-6, width = 1.0f0), 1.0f0) isa Float32

@@ -2336,19 +2336,22 @@ export const ions = Object.freeze({
 });
 
 // --- the quantum Zeno effect ------------------------------------------------------------------------------------------------------
-// (1 − e^{−x})/x − 1 and log(1 + y) − y, to their last digits for small x and y too.
-function expTail(x) {
-  if (C.abs2(x) > 1) return C.sub(C.div(C.sub([1, 0], C.exp(C.scale(x, -1))), x), [1, 0]);
+// (1 − e^{−x})/x, and the same less 1. Each keeps its digits, the one for large x and the other for small x.
+function decayFraction(x) {
+  if (C.abs2(x) > 1) {
+    const whole = C.div(C.sub([1, 0], C.exp(C.scale(x, -1))), x);
+    return [whole, C.sub(whole, [1, 0])];
+  }
   let term = C.scale(x, -1 / 2);
   let total = term;
   for (let k = 3; C.abs2(term) > 1e-34 * C.abs2(total); k++) {
     term = C.mul(term, C.scale(x, -1 / k));
     total = C.add(total, term);
   }
-  return total;
+  return [C.add([1, 0], total), total];
 }
+// log(1 + y) − y for y up to 0.3, to its last digits for small y too.
 function logTail(y) {
-  if (C.abs2(y) > 0.09) return C.sub([Math.log(Math.hypot(1 + y[0], y[1])), Math.atan2(y[1], 1 + y[0])], y);
   let power = C.scale(C.mul(y, y), -1);
   let term = C.scale(power, 1 / 2);
   let total = term;
@@ -2366,14 +2369,14 @@ class Decay {
   }
   #slow(t) {
     // With a = (μ − D)/2 the amplitude is e^{−at}(1 + at·(1 − e^{−Dt})/(Dt)), which cannot overflow and has no trouble at D = 0. In a slow
-    // decay a is a small difference of large numbers, so it is written as rate·width/(μ + D). Returns at, and that fraction less 1.
+    // decay a is a small difference of large numbers, so it is written as rate·width/(μ + D). Returns at, that fraction, and it less 1.
     const mu = [this.width, -this.detuning];
     const d = C.sqrt(C.sub(C.mul(mu, mu), [2 * this.rate * this.width, 0]));
-    return [C.scale(C.div([this.rate * this.width, 0], C.add(mu, d)), t), expTail(C.scale(d, t))];
+    return [C.scale(C.div([this.rate * this.width, 0], C.add(mu, d)), t), ...decayFraction(C.scale(d, t))];
   }
   amplitude(t) {
-    const [at, tail] = this.#slow(t);
-    const [re, im] = C.mul(C.exp(C.scale(at, -1)), C.add([1, 0], C.mul(at, C.add([1, 0], tail))));
+    const [at, fraction] = this.#slow(t);
+    const [re, im] = C.mul(C.exp(C.scale(at, -1)), C.add([1, 0], C.mul(at, fraction)));
     return { re, im };
   }
   survival(t) {
@@ -2381,8 +2384,10 @@ class Decay {
   }
   #logSurvival(t) {
     // Not the logarithm of survival(t), which has no digits left once that rounds to 1.
-    const [at, tail] = this.#slow(t);
-    return 2 * (C.mul(at, tail)[0] + logTail(C.mul(at, C.add([1, 0], tail)))[0]);
+    const [at, fraction, tail] = this.#slow(t);
+    const y = C.mul(at, fraction);
+    if (Math.max(C.abs2(at), C.abs2(y)) > 0.09) return 2 * (Math.log(Math.hypot(1 + y[0], y[1])) - at[0]);
+    return 2 * (C.mul(at, tail)[0] + logTail(y)[0]);
   }
   watched(t, n) {
     positiveInt({ n });

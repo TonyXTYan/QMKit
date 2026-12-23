@@ -24,9 +24,9 @@ function decay(; rate, width, detuning = 0)
     return Decay(rate, width, detuning, rate / (1 + (detuning / width)^2), sqrt(2 / (rate * width)))
 end
 
-"`(1 − e^{−x})/x − 1`, to its last digits for small `x` too."
-function exp_tail(x)
-    abs(x) > 1 && return (1 - exp(-x)) / x - 1
+"`(1 − e^{−x})/x`, and the same less 1. Each keeps its digits, the one for large `x` and the other for small `x`."
+function fraction(x)
+    abs(x) > 1 && (whole = (1 - exp(-x)) / x; return whole, whole - 1)
     total = term = -x / 2
     k = 2
     while abs(term) > eps(real(typeof(x))) / 16 * abs(total)
@@ -34,12 +34,11 @@ function exp_tail(x)
         term *= -x / k
         total += term
     end
-    return total
+    return 1 + total, total
 end
 
-"`log(1 + y) − y`, to its last digits for small `y` too."
+"`log(1 + y) − y` for `y` up to 0.3, to its last digits for small `y` too."
 function log_tail(y)
-    abs(y) > 0.3 && return log(1 + y) - y
     power = -y^2
     total = term = power / 2
     k = 2
@@ -53,19 +52,23 @@ function log_tail(y)
 end
 
 # With a = (μ − D)/2 the amplitude is e^{−at}(1 + at·(1 − e^{−Dt})/(Dt)), which cannot overflow and has no trouble at D = 0. In a slow decay
-# a is a small difference of large numbers, so it is written as rate·width/(μ + D). Returns at, and that fraction less 1.
+# a is a small difference of large numbers, so it is written as rate·width/(μ + D). Returns at, that fraction, and it less 1.
 function slow(d::Decay, t::Real)
     mu = complex(d.width, -d.detuning)
     D = sqrt(mu^2 - 2 * d.rate * d.width)
-    return d.rate * d.width / (mu + D) * t, exp_tail(D * t)
+    return d.rate * d.width / (mu + D) * t, fraction(D * t)...
 end
 
-amplitude(d::Decay, t::Real) = ((at, tail) = slow(d, t); exp(-at) * (1 + at * (1 + tail)))
+amplitude(d::Decay, t::Real) = ((at, whole, _) = slow(d, t); exp(-at) * (1 + at * whole))
 
 survival(d::Decay, t::Real) = abs2(amplitude(d, t))
 
 # Not the logarithm of survival(d, t), which has no digits left once that rounds to 1.
-log_survival(d::Decay, t::Real) = ((at, tail) = slow(d, t); 2 * real(at * tail + log_tail(at * (1 + tail))))
+function log_survival(d::Decay, t::Real)
+    at, whole, tail = slow(d, t)
+    y = at * whole
+    return max(abs(at), abs(y)) > 0.3 ? 2 * (log(abs(1 + y)) - real(at)) : 2 * real(at * tail + log_tail(y))
+end
 
 "Still there at each of `n` looks up to `t`."
 watched(d::Decay, t::Real, n::Integer) = (@positive n; exp(n * log_survival(d, t / n)))

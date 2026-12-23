@@ -1122,6 +1122,13 @@ def test_a_slow_decay_and_close_looks(qm):
             assert d.amplitude(t) == pytest.approx(want, abs=1e-14)
             assert d.watched(t, 1) == pytest.approx(d.survival(t), abs=1e-14)
     assert z.decay(3, 1).watched(0, 5) == 1
+    # A band so narrow that the level swings back and forth many times: a cosine that dies off slowly.
+    narrow = z.decay(2.0**60, 2.0**-60)
+    assert narrow.amplitude(1e3) == pytest.approx(math.cos(1e3 / math.sqrt(2)), abs=1e-12)
+    assert narrow.watched(1e3, 1) == pytest.approx(narrow.survival(1e3), rel=1e-11)
+    fast = z.decay(2.0**105, 1.0)
+    assert fast.survival(1.0) == pytest.approx(math.exp(-1) * math.cos(2.0**52) ** 2, rel=1e-9)
+    assert fast.watched(1.0, 1) == pytest.approx(fast.survival(1.0), rel=1e-9)
 
 
 # --- atoms that arrive together or apart --------------------------------------------------------------------------------------------

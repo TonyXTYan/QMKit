@@ -375,6 +375,10 @@ for (const name of wanted) {
       near(d.watched(1e9 * interval, 1e9), Math.exp(-1e9 * interval * want), 1e-10);
     }
     assert.equal(decay({ rate: 3, width: 1 }).watched(0, 5), 1);
+    // A level that swings back and forth many times before it decays.
+    const fast = decay({ rate: 2 ** 105, width: 1 });
+    near(fast.survival(1), Math.exp(-1) * Math.cos(2 ** 52) ** 2, 1e-9);
+    near(fast.watched(1, 1), fast.survival(1), 1e-9);
   });
 
   test(`${name}: high states do not vanish`, () => {
