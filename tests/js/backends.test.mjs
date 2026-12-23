@@ -273,6 +273,58 @@ test("a trial of Rust that fails leaves JavaScript as it was", async () => {
   provide("rust", built ? openRust : without);
 });
 
+test("where Rust fails later on, JavaScript comes to the same place by the same way", async () => {
+  // What it has counted depends on the rate at each moment, and on what was done in between.
+  const library = { ...qm, units: { ...qm.units } };
+  provide("rust", async () => ({ library }));
+  let gone = false;
+  const old = find("tunnelling");
+  const demo = { ...old, backends: ["js", "rust"], clock: { ...old.clock, pace: () => 1, real: undefined }, simulate: ({ height }) => ({
+    t: 0, end: 100, total: 0, rate: height,
+    advance(by) {
+      if (gone && behind.units === library.units) throw new Error("unreachable");
+      this.t += by;
+      this.total += by * this.rate;
+    },
+    set(own) {
+      this.rate = own.height;
+      return true;
+    },
+    add(n) {
+      this.total += n;
+    },
+    frame() {
+      return { total: this.total };
+    },
+  }) };
+  const { warn } = console;
+  console.warn = () => {};
+  try {
+    for (const last of [{ advance: 0.1 }, { set: { height: 2 }, advance: 0.1 }, { acts: [["add", 5]], advance: 0.1 }, { step: 1 }, { seek: 2 }]) {
+      const all = [];
+      for (const fails of [false, true]) {
+        gone = false;
+        const { first, ask, close } = told(demo, { params: { backend: "rust", height: 10 } });
+        assert.equal((await first).using.backend, "rust");
+        await ask({ advance: 0.1 });
+        await ask({ advance: 0.2 });
+        await ask({ set: { height: 1 } });
+        await ask({ acts: [["add", 100]] });
+        await ask({ acts: [["add", 0.5]], advance: 0.7 });
+        gone = fails;
+        const { using, t, fresh, frame: { total }, params } = await ask(last);
+        assert.equal(using.backend, fails ? "js" : "rust");
+        all.push([+t.toFixed(9), fresh, +total.toFixed(9), params.height]);
+        close();
+      }
+      assert.deepEqual(all[1], all[0], JSON.stringify(last));
+    }
+  } finally {
+    console.warn = warn;
+    provide("rust", built ? openRust : without);
+  }
+});
+
 test("a run that is closed while its backend is still being opened is never made", async () => {
   let made = 0;
   let open;
@@ -338,7 +390,7 @@ test("a card that is lost on the way leaves the rest to JavaScript", { skip: noC
     assert.equal(using.backend, "js");
     assert.match(using.why, /lost/);
     assert.equal(sample, was, "the same chances");
-    assert.ok(fresh && Math.abs(t - 0.4) < 1e-9, `on from where it was, and not from ${t}`);
+    assert.ok(!fresh && Math.abs(t - 0.4) < 1e-9, `on from where it was, and not from ${t}`);
     assert.ok(Math.abs((await ask({ advance: 0.1 })).t - 0.5) < 1e-9);
     assert.equal((await ask({ set: { height: 5 } })).using.backend, "js");
     // A change that keeps what there is keeps it here too.

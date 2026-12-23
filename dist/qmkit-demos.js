@@ -29058,6 +29058,7 @@ function randomFrom(seed) {
 class Run {
   #sim;
   #frame = null;
+  #past = [];
   ready = null;
   constructor(demo, given = {}, { seed = null, on = JS, grid = "usual" } = {}) {
     Object.assign(this, { demo, seed, on, grid });
@@ -29071,6 +29072,29 @@ class Run {
     this.#sim = this.#do(() => this.demo.simulate(this.#own, { random: randomFrom(this.sample), gpu: this.on.device }));
     this.ready = this.#sim.ready ?? null;
     this.#frame = null;
+    this.#past = [{ params: this.params }];
+  }
+  /** Where it stands and how it came there, for `Run.again`. */
+  get place() {
+    return { t: this.t, params: this.params, sample: this.sample, past: this.#past, count: this.#past.length };
+  }
+  /** A run on something else that has come to `place` by the same way: the same settings and acts, each at its time. */
+  static again(demo, { t, params, sample, past, count }, on) {
+    const [first, ...rest] = past.slice(0, count);
+    const it = new Run(demo, first.params, { seed: sample, on });
+    const to = (time) => Math.abs(time - it.t) > 1e-9 && it.seek(time); // a rounding error earlier is no way back
+    for (const then of rest) {
+      to(then.t);
+      if (then.act) it.act(...then.act);
+      else it.set(then.params);
+    }
+    to(t);
+    it.set(params);
+    return it;
+  }
+  /** Only what may have to be done once more elsewhere is written down. */
+  #note(what) {
+    if (this.on.id !== "js") this.#past.push({ t: this.t, ...what });
   }
   /** Gives back what it holds on a graphics card. */
   close() {
@@ -29118,8 +29142,14 @@ class Run {
     if (!deep.length) return "look";
     const t = this.t;
     if (this.#do(() => this.#sim.set?.(this.#own, deep))) {
-      if (this.t < t && this.t === 0) return "fresh";
-      if (!anew || t === 0 || this.#sim.seek) return "kept";
+      if (this.t < t && this.t === 0) {
+        this.#past = [{ params: this.params }];
+        return "fresh";
+      }
+      if (!anew || t === 0 || this.#sim.seek) {
+        this.#note({ params: this.params });
+        return "kept";
+      }
     }
     this.reset();
     return "fresh";
@@ -29150,6 +29180,7 @@ class Run {
   act(name, ...rest) {
     this.#do(() => this.#sim[name](...rest));
     this.#frame = null;
+    this.#note({ act: [name, ...rest] });
   }
   /** What there is to draw and to read now, as plain data. */
   get frame() {
@@ -29349,8 +29380,7 @@ function engine(find, send) {
   }
   /** The same once more on JavaScript, if a graphics card or WebAssembly has let it down. */
   function* safely(message) {
-    const at = run?.t;
-    const before = run && { ...run.params };
+    const before = run?.place;
     try {
       yield* work(message);
     } catch (e) {
@@ -29360,21 +29390,19 @@ function engine(find, send) {
       warn(`QMKit: ${id} failed, so JavaScript goes on. ${e.message}`);
       broken.set(id, e.message);
       if (!run) return void (yield* work({ ...message, again: true }));
-      const { demo, params, sample, seed } = run;
+      const { demo, params, seed } = run;
+      const on = { ...JS, why: e.message };
+      const { open, ...rest } = message;
       run.close();
       fitted = "usual";
-      const { open, ...rest } = message;
-      const goesOn = !open && !rest.reset;
-      run = new Run(demo, goesOn && rest.set ? before : params, { seed: sample, on: { ...JS, why: e.message } });
-      if (goesOn && rest.set) { // to where it was, and only then what was asked for: it may keep what there is
-        run.seek(at);
+      if (open || rest.reset) {
+        run = new Run(demo, params, { seed, on });
+        yield* work({ ...rest, reset: true, again: true });
+      } else { // from where it was before this message, by the same way and with the same chances
+        run = Run.again(demo, before, on);
         run.seed = seed;
-        return void (yield* work({ ...rest, again: true }));
+        yield* work({ ...rest, again: true });
       }
-      if (!goesOn) run.seed = seed;
-      if (goesOn) rest.seek ??= at; // from where it was, with the same chances
-      yield* work({ ...rest, reset: true, again: true });
-      if (goesOn && rest.seed === undefined) run.seed = seed;
     } finally {
       if (closed) run?.close(); // it was closed while this was on its way
     }
