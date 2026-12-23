@@ -80,7 +80,8 @@ export function controls(view, parent, { advanced = false } = {}) {
     return () => {
       const v = view.params[name];
       put(words, label());
-      if (scale === p && Number(input.max) !== p.max) input.max = p.max;
+      const [min, max] = p.limits?.(view.params) ?? [p.min, p.max];
+      if (scale === p && (Number(input.max) !== max || Number(input.min) !== min)) Object.assign(input, { min, max });
       if (output) output.value = p.text(v, view.params);
       else if (document.activeElement !== field) field.value = tidy(v);
       if (+input.value !== to(v)) input.value = to(v);

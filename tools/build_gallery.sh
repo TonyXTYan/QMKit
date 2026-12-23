@@ -18,11 +18,6 @@ cp "$root"/js/*.js "$out/"
 mkdir -p "$out/gpu" # a page that is not a demo: PAGES in tools/pages.mjs
 for f in "$root"/demos/gpu/*.js; do sed 's#"\.\./\.\./js/#"../#; s#"\.\./\.\./rust/qmkit-wasm/js/#"../#' "$f" > "$out/gpu/${f##*/}"; done
 cp "$root/rust/qmkit-wasm/js/qmkit_wasm.js" "$out/"
-# Standalone pump game: no embeddable-demo bundle or recorded thumbnail required.
-mkdir -p "$out/topological-conveyor"
-cp "$root/demos/topological-conveyor/conveyor.css" "$out/topological-conveyor/"
-for f in "$root"/demos/topological-conveyor/*.js; do sed 's#"\.\./\.\./js/#"../#' "$f" > "$out/topological-conveyor/${f##*/}"; done
-cp "$root/demos/topological-conveyor/thumbnail.svg" "$out/thumbs/topological-conveyor.svg"
 cp "$root/LICENSE" "$out/LICENSE"
 for f in "$root"/demos/thumbs/*.{mp4,webp}; do
   if [[ -e "$f" ]]; then cp "$f" "$out/thumbs/"; fi

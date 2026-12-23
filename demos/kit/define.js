@@ -7,6 +7,7 @@
  *   off(params)           true while it means nothing, so that a control for it is greyed out
  *   when(params)          false while it does not apply, so that there is no control for it
  *   look: true            it changes only what is drawn, never the simulation
+ *   limits(params)        [least, most] for now, where another setting leaves only a part of the range
  *   exact: true           its value can be typed too, any number in range; `unit` is what stands after it
  *   log: true             the slider goes by ratios. Its least value must be above 0
  *   advanced: true        it is for those who want more: a control for it is only in the advanced part of a panel. For everything else
@@ -14,7 +15,10 @@
  */
 export const range = (label, [min, max, step], value, more = {}) => ({ kind: "range", label, min, max, step, value, text: String, ...more });
 
-/** A setting picked from a few: `[[value, words], …]`, then its starting value. Takes `off`, `when` and `look` as a slider does. */
+/**
+ * A setting picked from a few: `[[value, words], …]`, then its starting value. Takes `off`, `when` and `look` as a slider does, and
+ * `brings(value)`: other settings that start anew with each pick, by name.
+ */
 export const choice = (label, options, value, more = {}) => ({
   kind: "choice", label, options, value, ...more, text: (v) => options.find(([o]) => o === v)?.[1] ?? String(v),
 });
@@ -95,7 +99,17 @@ export const defaults = (demo) => Object.fromEntries(Object.entries(demo.params)
 
 /** `given` on top of `from`: names checked, text turned into numbers, and numbers kept in range. */
 export function settle(demo, given = {}, from = defaults(demo)) {
-  const out = { ...from };
-  for (const [name, value] of Object.entries(given)) if (value !== undefined) out[name] = settleOne(demo, name, value);
+  const all = Object.entries(given).filter(([, value]) => value !== undefined).map(([name, value]) => [name, settleOne(demo, name, value)]);
+  // What a new pick brings goes first, so that a setting given with it stands.
+  const brought = all.map(([name, value]) => (value === from[name] ? {} : demo.params[name].brings?.(value)));
+  const out = Object.assign({ ...from }, ...brought, Object.fromEntries(all));
+  if (Object.keys(demo.params).some((name) => !(name in out))) return out; // one by itself, whose limits nobody knows yet
+  for (const [name, { limits }] of Object.entries(demo.params)) {
+    if (!limits) continue;
+    const [min, max] = limits(out);
+    out[name] = Math.min(Math.max(out[name], min), max);
+  }
   return out;
 }
+/** What a demo starts with once the settings that bring others are as in `params`. */
+export const usual = (demo, params) => settle(demo, Object.fromEntries(Object.entries(demo.params).filter(([, p]) => p.brings).map(([name]) => [name, params[name]])));

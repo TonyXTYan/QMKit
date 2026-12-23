@@ -82,8 +82,6 @@ tools/build_site.sh /tmp/site && python3 -m http.server -d /tmp/site
 Under "WebXR Experience" the site also has scenes to stand inside, in a headset such as Apple Vision Pro. They live in [`xr/`](xr), and
 [`docs/demos.md`](docs/demos.md#in-a-headset) says how they are made.
 
-The standalone [topological conveyor](demos/topological-conveyor/README.md) is a game about Thouless pumping; its Rice–Mele simulator is a reusable JS module. It is a separate gallery page, not an embeddable demo yet.
-
 The site is only the first user of the demos. Each one can also run in any page, as SVG without a page, or on a
 [TeXCast](https://github.com/TonyXTYan/TeXCast) slide, with its settings in the slide's `.tex`:
 
@@ -113,7 +111,7 @@ one and a flat picture where there is not. The pages load one font from Google F
 | `js/qmkit.js` | JavaScript track, one dependency-free ES module |
 | `js/stirap.js` | stimulated Raman adiabatic passage, for one demo. In JavaScript only, so not a part of the library |
 | `js/free-flight.js` | free flight into the far field, for one demo. In JavaScript only, so not a part of the library |
-| `js/rice-mele.js` | a Thouless pump, for one game. In JavaScript only, so not a part of the library |
+| `js/rice-mele.js` | a Thouless pump, for one demo. In JavaScript only, so not a part of the library |
 | `rust/qmkit-core/` | Rust track core |
 | `rust/qmkit-wasm/` | the core compiled to WebAssembly, with its loader `js/qmkit_wasm.js` |
 | `rust/qmkit-stepper/` | one 2D stepper in WebAssembly that keeps its wave, for the demos and the benchmark page |

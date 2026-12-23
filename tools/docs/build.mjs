@@ -45,6 +45,7 @@ export const CONTENTS = [
     ["settings", "docs/settings.md", "Every demo's settings"],
     ["demos", "docs/demos.md", "Using and writing demos"],
     ["stirap-courier", "docs/stirap-courier.md", "Quantum Courier (JS)"],
+    ["topological-conveyor", "docs/topological-conveyor.md", "Topological conveyor (JS)"],
     ["fourier-flight", "docs/fourier-flight.md", "Fourier flight (JS)"],
   ]],
   ["Reference", [

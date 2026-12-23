@@ -40,5 +40,6 @@
   "density-matrix": { "way": ["give","stay"], "system": ["qubit","three","pair"], "start": ["superposition","ends","against","mixed"], "dephase": "number", "relax": "number", "energies": ["apart","alike"], "last": "number", "backend": ["auto","js","rust"] },
   "number-states": { "ask": ["steady","best","you"], "light": ["laser","lamp","even","exact"], "bright": "number", "warm": "number", "exact": "number", "period": [2,4,8,16,32], "shift": "number", "leak": "number", "wrong": "number", "every": "number", "backend": ["auto","js","rust"] },
   "fourier-flight": { "scene": ["portrait","gaussian","two","vortex","grating"], "tool": ["amp","phase","erase"], "brush": "number", "phase": "number", "zoom": [1,2,4], "spread": [1,2,4], "shade": ["density","phase"], "contrast": "number", "detail": [128,256], "span": "number", "backend": ["auto","js","rust"] },
-  "stirap-courier": { "mission": [0,1,2], "duration": "number", "amplitude": "number", "delay": "number", "width": "number", "extra": "number", "offset": "number" }
+  "stirap-courier": { "mission": [0,1,2], "duration": "number", "amplitude": "number", "delay": "number", "width": "number", "extra": "number", "offset": "number" },
+  "topological-conveyor": { "mission": [0,1,2], "contrast": "number", "stagger": "number", "bias": "number", "duration": "number", "direction": ["forward","reverse"], "limits": ["on","off"], "cycles": "number", "momenta": [20,40,80,160,320], "dt": [0.1,0.05,0.025,0.0125] }
 }

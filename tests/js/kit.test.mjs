@@ -55,8 +55,8 @@ for (const demo of demos) {
   test(`${demo.name}: every setting, from end to end`, () => {
     for (const [name, p] of Object.entries(demo.params)) {
       if (name === "backend") continue; // backends.test.mjs has that
-      const values = p.kind === "range" ? [p.min, p.max] : p.options.map(([v]) => v).filter((v) => v !== "finest"); // for a graphics card
       const it = run(demo, {}, { seed: 1 });
+      const values = p.kind === "range" ? p.limits?.(it.params) ?? [p.min, p.max] : p.options.map(([v]) => v).filter((v) => v !== "finest"); // for a graphics card
       it.advance(soon(demo) / 8);
       for (const value of values) {
         it.set({ [name]: String(value) }); // as text, the way a slide gives it
