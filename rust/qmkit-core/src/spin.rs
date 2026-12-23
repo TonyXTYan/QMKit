@@ -16,28 +16,27 @@ fn twice(j: f64) -> Result<usize> {
     Ok(n as usize)
 }
 
+/// The matrix for k halves from that for one less: a spin of k halves is k spins of one half, symmetrised, and this adds one more.
+pub(crate) fn grow(d: &[f64], k: usize, c: f64, s: f64) -> Vec<f64> {
+    let up = |i: usize| ((k - i) as f64).sqrt(); // √(j + m), where a parent has this half up
+    let down = |i: usize| ((i + 1) as f64).sqrt(); // √(j − m), where it has it down
+    let mut new = vec![0.0; (k + 1) * (k + 1)];
+    for a in 0..k {
+        for b in 0..k {
+            let v = d[a * k + b] / k as f64;
+            new[a * (k + 1) + b] += c * up(a) * up(b) * v;
+            new[(a + 1) * (k + 1) + b] += s * down(a) * up(b) * v;
+            new[a * (k + 1) + b + 1] -= s * up(a) * down(b) * v;
+            new[(a + 1) * (k + 1) + b + 1] += c * down(a) * down(b) * v;
+        }
+    }
+    new
+}
+
 /// Row by row from m′ = j down, and along each row from m = j down.
 pub fn rotation(j: f64, angle: f64) -> Result<Vec<f64>> {
-    let n = twice(j)?;
     let (s, c) = (angle / 2.0).sin_cos();
-    let mut d = vec![1.0];
-    // A spin of k halves is k spins of one half, symmetrised: each step adds one more.
-    for k in 1..=n {
-        let up = |i: usize| ((k - i) as f64).sqrt(); // √(j + m), where a parent has this half up
-        let down = |i: usize| ((i + 1) as f64).sqrt(); // √(j − m), where it has it down
-        let mut new = vec![0.0; (k + 1) * (k + 1)];
-        for a in 0..k {
-            for b in 0..k {
-                let v = d[a * k + b] / k as f64;
-                new[a * (k + 1) + b] += c * up(a) * up(b) * v;
-                new[(a + 1) * (k + 1) + b] += s * down(a) * up(b) * v;
-                new[a * (k + 1) + b + 1] -= s * up(a) * down(b) * v;
-                new[(a + 1) * (k + 1) + b + 1] += c * down(a) * down(b) * v;
-            }
-        }
-        d = new;
-    }
-    Ok(d)
+    Ok((1..=twice(j)?).fold(vec![1.0], |d, k| grow(&d, k, c, s)))
 }
 
 pub fn kernel(j: f64, s: f64) -> Result<Vec<f64>> {

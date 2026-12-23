@@ -48,7 +48,47 @@ function parseCsv(text) {
 }
 const rows = parseCsv(readFileSync(join(root, "oracle", "oracle.csv"), "utf8"));
 
+const flatten = ({ re, im }) => ({ re: re.flat(), im: im.flat() });
+const stateOf = (rows) => ({ re: rows.map((z) => z[0]), im: rows.map((z) => z[1]) });
+
+/** Of the modules on small systems: `func` without its _re or _im, and a value that may be complex. */
+function small(qm, func, p) {
+  const [module, name, more] = func.split(".");
+  const entry = (m, i, j) => {
+    const n = Math.sqrt(m.re.length);
+    return { re: m.re[i * n + j], im: m.im[i * n + j] };
+  };
+  const place = (v, i) => ({ re: v.re[i], im: v.im[i] });
+  const [H, jumps, psi, rho] = [p.H && flatten(p.H), p.jumps?.map(flatten), p.psi && stateOf(p.psi), p.rho && flatten(p.rho)];
+  if (module === "matrix") {
+    if (name === "evolve") return place(qm.matrix.evolve({ ...p, H, psi }), p.at);
+    const { values, vectors } = qm.matrix.eigh(H);
+    return more === "value" ? values[p.level] : entry(vectors, p.at, p.level);
+  }
+  if (module === "density") {
+    if (name === "reduce") return entry(qm.density.reduce(psi, p), ...p.at);
+    return name === "entropy" ? qm.density.entropy(rho, p) : qm.density[name](psi ?? rho);
+  }
+  if (module === "lindblad") {
+    if (name === "evolve") return entry(qm.lindblad.evolve({ H, jumps, rho, times: [p.t], hbar: p.hbar })[0], ...p.at);
+    if (name === "steady") return entry(qm.lindblad.steady({ H, jumps, hbar: p.hbar }), ...p.at);
+    let drawn = 0;
+    return qm.lindblad.trajectory({ H, jumps, psi, times: [8], random: () => p.draws[drawn++] ?? 0 }).clicks[p.click][more];
+  }
+  if (module === "fock") {
+    if (name === "poisson") return qm.fock.poisson(p.mean, p.n);
+    const out = name === "coherent" ? qm.fock.coherent(p.alpha, p.size) : qm.fock.beamSplitter(psi, p);
+    return more === "lost" ? out.lost : place(out, name === "coherent" ? p.at : p.at[0] * p.sizes[1] + p.at[1]);
+  }
+  const atom = qm.cavity.jaynesCummings(p);
+  return name === "level" ? atom.levels(p.n)[p.upper] : atom.excited(qm.fock.coherent(p.alpha, p.size), p.t);
+}
+
 function evaluate(qm, func, p) {
+  if (["matrix", "density", "lindblad", "fock", "cavity"].includes(func.split(".")[0])) {
+    const v = small(qm, func.replace(/_(re|im)$/, "").replace("beam_splitter", "beamSplitter"), p);
+    return typeof v === "number" ? v : func.endsWith("_im") ? v.im : v.re;
+  }
   const mh = {};
   if ("m" in p) mh.m = p.m;
   if ("hbar" in p) mh.hbar = p.hbar;
@@ -865,6 +905,162 @@ for (const name of wanted) {
     assert.throws(() => qm.evolve2d.splitStep({ grid: g, V: flat, dt: 0.1 }), RangeError);
   });
 
+  // Matrices as lists, row by row, and what is needed to check them.
+  const entries = (m, f) => Array.from({ length: m.re.length }, (_, q) => f(m, q));
+  const farthest = (a, b) => Math.max(...entries(a, (_, q) => Math.hypot(a.re[q] - b.re[q], a.im[q] - (b.im?.[q] ?? 0))));
+  const same = (a, b, tol = 1e-12) => assert.ok(farthest(a, b) < tol, `${farthest(a, b)}`);
+  const near = (a, b, rel, abs) => b.forEach((v, i) => assert.ok(close(a[i], v, rel, abs), `[${i}] ${a[i]}, not ${v}`));
+  const one = (n) => ({ re: Float64Array.from({ length: n * n }, (_, q) => (q % (n + 1) === 0 ? 1 : 0)), im: new Float64Array(n * n) });
+  const diagonal = (list) => list.flatMap((v, i) => list.map((_, j) => (i === j ? v : 0)));
+  /** Numbers in [0, 1) that are the same every time. */
+  const dice = (seed) => () => {
+    seed = (seed * 48271) % 2147483647;
+    return seed / 2147483647;
+  };
+  const some = (random, n) => ({ re: Float64Array.from({ length: n * n }, () => random() - 0.5), im: Float64Array.from({ length: n * n }, () => random() - 0.5) });
+
+  test(`${name}: eigenvectors of Hermitian matrices, and what evolves under them`, () => {
+    const { matrix, fock, qubit } = qm;
+    const random = dice(7);
+    for (const n of [1, 2, 3, 9, 60]) {
+      const a = some(random, n);
+      const H = matrix.sum([[1, a], [1, matrix.dagger(a)]]);
+      for (const M of [H, H.re, matrix.sum([[1e200, H]])]) {
+        const { values, vectors } = matrix.eigh(M);
+        assert.ok(values.every((v, i) => !i || v >= values[i - 1]));
+        same(matrix.multiply(matrix.dagger(vectors), vectors), one(n), 1e-13);
+        const size = Math.max(...values.map(Math.abs)) || 1;
+        same(matrix.sum([[1 / size, matrix.multiply(M, vectors)]]), matrix.multiply(vectors, diagonal(Array.from(values, (v) => v / size))), 1e-13);
+      }
+      const psi = { re: a.re.slice(0, n), im: a.im.slice(0, n) };
+      const [start, part, all] = matrix.evolve({ H, psi, t: [0, 0.4, 1.1], hbar: 1.3 });
+      same(start, psi);
+      same(matrix.evolve({ H, psi: part, t: 0.7, hbar: 1.3 }), all);
+    }
+    const [x, y, z] = [[0, 1, 1, 0], { re: [0, 0, 0, 0], im: [0, -1, 1, 0] }, [1, 0, 0, -1]];
+    const pair = matrix.eigh(matrix.sum([x, y, z].map((s) => [1, matrix.kron(s, s)])));
+    near(pair.values, [-3, 1, 1, 1], 0, 1e-14);
+    same(matrix.multiply(matrix.dagger(pair.vectors), pair.vectors), one(4), 1e-14);
+    near(matrix.eigh(y).values, [-1, 1], 0, 1e-15);
+    const turned = matrix.evolve({ H: [0.3, 0.55, 0.55, -0.3], psi: [1, 0], t: 2 });
+    assert.ok(close(turned.re[1] ** 2 + turned.im[1] ** 2, qubit.rabi({ omega: 1.1, delta: 0.6, t: 2 }), 1e-13));
+    assert.equal(matrix.sum([[{ re: 0, im: 2 }, x]]).im[1], 2);
+    for (const bad of [() => matrix.eigh([0, 1, 0, 0]), () => matrix.eigh([1, 2, 3]), () => matrix.eigh([]), () => matrix.eigh([NaN]), () => matrix.evolve({ H: z, psi: [1, 0, 0], t: 1 }),
+      () => matrix.evolve({ H: z, psi: [0, 0], t: 1 }), () => matrix.multiply(z, [1]), () => matrix.sum([]), () => matrix.eigh({ re: [1], im: [] })]) assert.throws(bad, RangeError);
+    assert.deepEqual(Array.from(fock.lower(2).re), [0, 1, 0, 0]);
+  });
+
+  test(`${name}: one part of a state, and how mixed it is`, () => {
+    const { density, matrix } = qm;
+    const psi = { re: [1, 2, 0, 1, 0, 1].map((v) => v / 4), im: [0, 0, 3 / 4, 0, 0, 0] };
+    same(density.reduce(psi, { dims: [2, 3], keep: [0] }), { re: [14, 1, 1, 2].map((v) => v / 16), im: [0, 3, -3, 0].map((v) => v / 16) });
+    same(density.partialTrace(density.pure(psi), { dims: [2, 3], keep: 1 }), { re: [2, 2, 1, 2, 4, 0, 1, 0, 10].map((v) => v / 16), im: [0, 0, -3, 0, 0, -6, 3, 6, 0].map((v) => v / 16) });
+    assert.ok(close(density.purity(density.reduce(psi, { dims: [2, 3], keep: 0 })), 0.859375, 1e-14));
+    const random = dice(3);
+    const all = some(random, 5);
+    const state = { re: all.re.slice(0, 24), im: all.im.slice(0, 24) };
+    same(density.reduce(state, { dims: [2, 3, 4], keep: [2, 0] }), density.partialTrace(density.pure(state), { dims: [2, 3, 4], keep: [2, 0] }), 1e-13);
+    same(density.reduce(state, { dims: [2, 3, 4], keep: [0, 1, 2] }), density.pure(state), 1e-14);
+    const A = some(random, 3);
+    const [a, b] = [density.expect(state, matrix.kron(matrix.kron(one(2), A), one(4))), density.expect(density.reduce(state, { dims: [2, 3, 4], keep: 1 }), A)];
+    assert.ok(Math.hypot(a.re - b.re, a.im - b.im) < 1e-13);
+    assert.ok(close(density.entropy(density.reduce([2, 1, 1, 2], { dims: [2, 2], keep: 0 })), 0.4689955935892812, 1e-13));
+    assert.ok(close(density.entropy(one(8), { base: 8 }), 1, 1e-14) && close(density.concurrence([2, 1, 1, 2]), 0.6, 1e-14));
+    for (const bad of [() => density.reduce(psi, { dims: [2, 2], keep: 0 }), () => density.reduce(psi, { dims: [2, 3], keep: [] }), () => density.reduce(psi, { dims: [2, 3], keep: [1, 1] }),
+      () => density.reduce(psi, { dims: [2, 3], keep: 2 }), () => density.expect([1, 0], one(3)), () => density.purity([0, 0, 0, 0]), () => density.entropy(one(2), { base: 1 }), () => density.concurrence([1, 0])]) {
+      assert.throws(bad, RangeError);
+    }
+  });
+
+  test(`${name}: loss, heat, steady states and single runs`, () => {
+    const { density, fock, lindblad, matrix, phaseSpace } = qm;
+    const lower = fock.lower(2);
+    const nothing = new Float64Array(4);
+    same(lindblad.evolve({ H: nothing, jumps: [lower], rho: [0.5, 0.5, 0.5, 0.5], times: [1] })[0], { re: [1 - Math.exp(-1) / 2, Math.exp(-0.5) / 2, Math.exp(-0.5) / 2, Math.exp(-1) / 2] });
+    for (const [omega, delta] of [[1, 0], [1, 1], [3, 0]]) {
+      const H = [delta / 2, omega / 2, omega / 2, -delta / 2];
+      const rho = lindblad.steady({ H, jumps: [lower] });
+      assert.ok(close(rho.re[3], omega ** 2 / 4 / (delta ** 2 + 0.25 + omega ** 2 / 2), 1e-10));
+      same(lindblad.evolve({ H, jumps: [lower], rho: [1, 0], times: [60] })[0], rho, 1e-10);
+    }
+    same(lindblad.steady({ H: nothing, jumps: [matrix.sum([[Math.sqrt(1.5), lower]]), matrix.sum([[Math.sqrt(0.5), matrix.dagger(lower)]])] }), { re: [0.75, 0, 0, 0.25] }, 1e-12);
+    // A cat state that leaks, as phaseSpace has it in closed form.
+    const [plus, minus] = [1.5, -1.5].map((alpha) => fock.coherent(alpha, 30));
+    const cat = density.pure(plus.re.map((v, n) => v + minus.re[n]));
+    const total = density.expect(cat, one(30)).re;
+    const rho = lindblad.evolve({ H: new Float64Array(900), jumps: [fock.lower(30)], rho: matrix.sum([[1 / total, cat]]), times: [0.5] })[0];
+    const closed = phaseSpace.cat({ alpha: 1.5, kappa: 1 });
+    assert.ok(close(density.expect(rho, diagonal(Array.from({ length: 30 }, (_, n) => n))).re, closed.meanN(0.5), 1e-11) && close(density.purity(rho), closed.purity(0.5), 1e-11));
+    // An atom in a cavity, 40 states: it stays a density matrix, in steps too, and the steady state stays put.
+    const [s, a] = fock.modes([2, 20]);
+    const swap = matrix.multiply(matrix.dagger(a), s);
+    const H = matrix.sum([[0.5, swap], [0.5, matrix.dagger(swap)], [{ re: 0, im: 0.4 }, a], [{ re: 0, im: -0.4 }, matrix.dagger(a)]]);
+    const jumps = [s, matrix.sum([[0.8, a]])];
+    const start = Float64Array.from({ length: 40 }, (_, i) => (i === 21 ? 1 : 0));
+    const [early, late] = lindblad.evolve({ H, jumps, rho: start, times: [1, 3] });
+    const stepper = lindblad.stepper({ H, jumps, dt: 0.5 });
+    same(stepper.step(early, 4), late);
+    same(stepper.step(stepper.step(early, 3)), late);
+    assert.ok(close(density.expect(late, one(40)).re, 1, 1e-13) && Math.min(...matrix.eigh(late).values) > -1e-13);
+    const still = lindblad.steady({ H, jumps });
+    same(lindblad.evolve({ H, jumps, rho: still, times: [2] })[0], still);
+    for (const [energy, kicks] of [[nothing, [[1, 0, 0, -1]]], [[0, 1, 1, 0], []], [new Float64Array(16), [matrix.kron(lower, one(2))]]]) {
+      assert.throws(() => lindblad.steady({ H: energy, jumps: kicks }), /more than one/);
+    }
+    // Single runs: when each click comes, how the state leans while there is none, and their average.
+    const run = (draws, times, more = {}) => lindblad.trajectory({ H: nothing, jumps: [lower], psi: [1, 1], times, random: () => draws.shift(), ...more });
+    let out = run([0.6], [1]);
+    assert.ok(out.clicks.length === 0 && close(out.states[0].re[1] ** 2, 1 / (1 + Math.E), 1e-13));
+    out = run([0.7, 0.4, 0], [0.5, 1]);
+    assert.ok(out.clicks.length === 1 && out.clicks[0].jump === 0 && close(out.clicks[0].t, -Math.log(0.4), 1e-13) && close(out.states[1].re[0], 1, 1e-14));
+    assert.equal(run([1 - 2 ** -53], [100], { psi: [1, 0] }).clicks.length, 0);
+    const random = dice(11);
+    const drive = { H: [0.5, 0.5, 0.5, -0.5], jumps: [lower, matrix.sum([[0.6, matrix.dagger(lower)]])] };
+    const mean = matrix.sum(Array.from({ length: 2000 }, () => [1 / 2000, density.pure(lindblad.trajectory({ ...drive, psi: [1, 0], times: [2], random }).states[0])]));
+    same(mean, lindblad.evolve({ ...drive, rho: [1, 0], times: [2] })[0], 0.045);
+    const ok = { H: nothing, jumps: [], rho: [1, 0], times: [1] };
+    for (const bad of [{ times: [2, 1] }, { times: [-1] }, { jumps: [[1]] }, { rho: [1, 0, 0] }, { rho: [0, 0] }, { hbar: 0 }, { H: [0, 1, 0, 0] }, { jumps: [[1e200, 0, 0, 1e200]] }]) {
+      assert.throws(() => lindblad.evolve({ ...ok, ...bad }), RangeError, Object.keys(bad)[0]);
+    }
+    for (const bad of [() => lindblad.stepper({ ...ok, dt: 0 }), () => lindblad.stepper({ ...ok, dt: 1 }).step([1, 0], -1), () => run([1], [1]), () => run([NaN], [1])]) assert.throws(bad, RangeError);
+  });
+
+  test(`${name}: number states, a beam splitter, fermions and an atom in a cavity`, () => {
+    const { cavity, density, fock, hom, matrix } = qm;
+    const a = fock.lower(5);
+    same(matrix.sum([[1, matrix.multiply(a, matrix.dagger(a))], [-1, matrix.multiply(matrix.dagger(a), a)]]), { re: diagonal([1, 1, 1, 1, -4]) }, 1e-14);
+    assert.ok(close(fock.poisson(4, 4), 0.1953668148131647, 1e-13) && close(fock.poisson(100, Array.from({ length: 400 }, (_, n) => n)).reduce((x, y) => x + y), 1, 1e-13));
+    const light = fock.coherent({ re: 1, im: -0.5 }, 6);
+    assert.ok(close(light.re.reduce((sum, v, n) => sum + v * v + light.im[n] ** 2, light.lost), 1, 1e-14) && close(fock.coherent(2, 10).lost, 0.00813224279693403, 1e-13));
+    const mean = density.expect(fock.coherent({ re: 1, im: -0.5 }, 30), fock.lower(30));
+    assert.ok(close(mean.re, 1, 1e-13) && close(mean.im, -0.5, 1e-13));
+    const [first, second] = fock.modes([2, 3]);
+    same(first, matrix.kron(fock.lower(2), one(3)));
+    same(second, matrix.kron(one(2), fock.lower(3)));
+    const out = fock.beamSplitter([0, 0, 0, 0, 1, 0, 0, 0, 0], { sizes: [3, 3], theta: Math.PI / 4 });
+    const seen = out.re.map((v, i) => v * v + out.im[i] ** 2);
+    const pair = hom.probabilities(1);
+    assert.ok(close(seen[6], pair.first, 1e-14) && Math.abs(seen[4] - pair.coincidence) < 1e-15 && close(seen[2], pair.second, 1e-14) && out.lost === 0);
+    const [b, c] = fock.modes([9, 9]);
+    const hop = matrix.multiply(matrix.dagger(b), c);
+    const mix = matrix.sum([[{ re: Math.cos(0.7), im: Math.sin(0.7) }, hop], [{ re: Math.cos(0.7), im: -Math.sin(0.7) }, matrix.dagger(hop)]]);
+    const start = Float64Array.from({ length: 81 }, (_, q) => (q === 3 * 9 + 2 ? 0.6 : q === 9 + 4 ? 0.8 : 0));
+    same(fock.beamSplitter(start, { sizes: [9, 9], theta: 0.6, phase: 0.7 }), matrix.evolve({ H: mix, psi: start, t: 0.6 }), 1e-13);
+    const small = fock.beamSplitter([0, 0, 0, 1], { sizes: [2, 2], theta: 0.6 });
+    assert.ok(close(small.lost + small.re.reduce((sum, v, i) => sum + v * v + small.im[i] ** 2, 0), 1, 1e-14) && small.lost > 0.4);
+    const f = fock.fermions(3);
+    f.forEach((x, i) => f.forEach((y, j) => {
+      const flip = matrix.dagger(y);
+      same(matrix.sum([[1, matrix.multiply(x, flip)], [1, matrix.multiply(flip, x)]]), i === j ? one(8) : { re: new Float64Array(64) }, 1e-15);
+    }));
+    const atom = cavity.jaynesCummings({ g: 1 });
+    near(atom.excited(fock.coherent(4, 80), [0.2, 8, 26]), [0.46721210653767, 0.5000004704416, 0.7779741122716], 0, 1e-12);
+    const [low, high] = atom.levels(3);
+    assert.ok(close(high - low, 4, 1e-14) && close(cavity.jaynesCummings({ g: 1, delta: 3, hbar: 2 }).rabi(3), 5, 1e-14));
+    for (const bad of [() => fock.lower(0), () => fock.poisson(-1, 1), () => fock.poisson(1, -1), () => fock.coherent(1, 0.5), () => fock.modes([]), () => fock.beamSplitter([1, 0], { sizes: [2], theta: 1 }),
+      () => fock.fermions(9), () => cavity.jaynesCummings({ g: 0 }), () => atom.levels(-1), () => atom.excited([0], 1)]) assert.throws(bad, RangeError);
+  });
+
   test(`${name}: psiMap rows are psi, with a full revival and a mirrored one`, () => {
     const w = qm.wells.infinite({ L: 2 });
     const s = qm.superpose({ basis: w, coeffs: [0.3, 0, { re: 0, im: 1 }, -0.5, 0.7] });
@@ -1039,6 +1235,29 @@ if (loaded["qmkit.js"] && loaded.wasm) {
         [p.transfer(0.2)], path.orders, path.rows.flatMap((row) => [...row]), [bragg.effectiveRabi({ order, rabi: p.rabi })], bragg.twoLevel({ order, rabi: p.rabi, time: 2, offset: [0, 0.1] })];
     }));
     a.forEach((v, i) => near(v, b[i], 1e-11, 1e-12));
+  });
+
+  test("qmkit.js and wasm agree on small systems", () => {
+    const [a, b] = [js, rs].map((qm) => {
+      let seed = 5;
+      const random = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
+      const some = (n) => ({ re: Float64Array.from({ length: n }, () => random() - 0.5), im: Float64Array.from({ length: n }, () => random() - 0.5) });
+      const M = some(49);
+      const H = qm.matrix.sum([[1, M], [1, qm.matrix.dagger(M)]]);
+      const [jumps, psi] = [[some(49), some(49)], some(7)];
+      const { values, vectors } = qm.matrix.eigh(H);
+      const run = qm.lindblad.trajectory({ H, jumps, psi, times: [0, 0.5, 2], random, hbar: 1.2 });
+      const rho = qm.lindblad.steady({ H, jumps, hbar: 1.2 });
+      const beam = qm.fock.beamSplitter(some(42), { sizes: [6, 7], theta: 1.1, phase: 0.3 });
+      const atom = qm.cavity.jaynesCummings({ g: 0.6, delta: 0.5, hbar: 1.2 });
+      return {
+        numbers: [...values, ...run.clicks.flatMap(({ t, jump }) => [t, jump]), qm.density.purity(rho), qm.density.entropy(rho, { base: 3 }), beam.lost, ...atom.levels(4), ...atom.excited(psi, [0, 1, 7])],
+        waves: [vectors, ...qm.matrix.evolve({ H, psi, t: [0.1, 3] }), ...qm.lindblad.evolve({ H, jumps, rho: some(49), times: [0.2, 1.5] }), rho, ...run.states, beam, ...qm.fock.modes([2, 3]), ...qm.fock.fermions(2),
+          qm.density.reduce(some(24), { dims: [2, 3, 4], keep: [2, 0] }), qm.density.partialTrace(some(36), { dims: [2, 3], keep: 1 })],
+      };
+    });
+    near(a.numbers, b.numbers, 1e-11, 1e-12);
+    a.waves.forEach((wave, i) => nearC(wave, b.waves[i], 0, 1e-11));
   });
 
   test("Bragg pulses at the ends of what they take, in qmkit.js and wasm", () => {

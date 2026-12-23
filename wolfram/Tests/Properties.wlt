@@ -215,3 +215,32 @@ VerificationTest[{refused[WellsInfinite[-1]], refused[WellsInfinite[]], refused[
     refused[LatticeOptical[1.]["energy", 0, 13]], refused[GroverSearch[3, 4]], refused[ShorOrder[3, 15]], refused[IonsGate[1, 0]], refused[ZenoDriven[0]], refused[SpinRotation[0.3, 1]], refused[SpinKernel[1, 2]], refused[SpinMoments[{0, 0}]], refused[SpinEvolve[{1, 0}, 1, {0, 0, 1}, {{0, 1, 0}, {0, 0, 0}, {0, 0, 0}}]],
     refused[CondensateTrap[1, 1, 1, -1]], refused[TeleportFix[{0, 0, 1}, 4]], refused[BraggPulse[1, 1, 1, "round"]], refused[BraggPulse[1, 1, 1, "tones" -> {}]], refused[BraggPulse[1, 1, 1, "tones" -> {{1, 0}}]], refused[BraggPulse[1, 1, 1, "tones" -> {{1, Infinity, 0}}]], refused[BraggPulse[1, 1, 1, "zeros" -> 0]], refused[Superpose[WellsInfinite[1], {0, 0}]]},
   ConstantArray[True, 41], TestID -> "wrong input is refused"]
+
+VerificationTest[Module[{h = {{1, I, 0}, {-I, 2, 1}, {0, 1, 0}}, out, exact},
+    out = MatrixEigh[N[h]]; exact = MatrixEigh[{{0, -I}, {I, 0}}];
+    {near[h . out["vectors"], out["vectors"] . DiagonalMatrix[out["values"]], 10^-13], near[ConjugateTranspose[out["vectors"]] . out["vectors"], IdentityMatrix[3], 10^-13], OrderedQ[out["values"]],
+     exact === <|"values" -> {-1, 1}, "vectors" -> {{1, 1}, {-I, I}}/Sqrt[2]|>}], {True, True, True, True}, TestID -> "eigenvectors of a Hermitian matrix"]
+VerificationTest[Module[{s = PauliMatrix[Range[3]], out}, out = MatrixEigh[N[Total[MatrixKron[#, #] & /@ s]]];
+    {near[out["values"], {-3, 1, 1, 1}, 10^-14], near[ConjugateTranspose[out["vectors"]] . out["vectors"], IdentityMatrix[4], 10^-13]}], {True, True}, TestID -> "equal levels have orthogonal states"]
+VerificationTest[{Simplify[LindbladSteady[{{d, w}, {w, -d}}/2, {{{0, Sqrt[g]}, {0, 0}}}][[2, 2]] - w^2/4/(d^2 + g^2/4 + w^2/2), g > 0],
+    Simplify[LindbladEvolve[ConstantArray[0, {2, 2}], {{{0, Sqrt[g]}, {0, 0}}}, {1, 1}/Sqrt[2], {t}][[1]] - {{1 - Exp[-g t]/2, Exp[-g t/2]/2}, {Exp[-g t/2]/2, Exp[-g t]/2}}, g > 0],
+    FullSimplify[FockCoherent[a, 4]["lost"] + Total[Abs[FockCoherent[a, 4]["psi"]]^2], a > 0], CavityJaynesCummings[g]["levels", 3], FockPoisson[m, 2]},
+  {0, {{0, 0}, {0, 0}}, 1, {-2 Sqrt[g^2], 2 Sqrt[g^2]}, Exp[-m] m^2/2}, TestID -> "an atom that glows, coherent light and a cavity, as formulas"]
+VerificationTest[Module[{a = FockLower[30], cat, rho, closed = PhaseSpaceCat[1.5, 0, 1], rate = Sqrt[0.4], size = 12, b, h, late},
+    cat = Normalize[FockCoherent[1.5, 30]["psi"] + FockCoherent[-1.5, 30]["psi"]];
+    rho = First[LindbladEvolve[0 a, {a}, cat, {0.5}]];
+    b = FockModes[{2, size}]; h = 0.5 (Transpose[b[[1]]] . b[[2]] + Transpose[b[[2]]] . b[[1]]) + 0.2 (b[[2]] + Transpose[b[[2]]]);
+    late = LindbladSteady[h, {b[[1]], 0.8 b[[2]]}];
+    {near[DensityPurity[rho], closed["purity", 0.5], 10^-11], near[Re[DensityExpect[rho, Transpose[a] . a]], closed["mean_n", 0.5], 10^-11],
+     near[LindbladEvolve[h, {b[[1]], 0.8 b[[2]]}, late, {2}][[1]], late, 10^-11], near[LindbladStepper[h, {b[[1]]}, 0.5]["step", late, 2], LindbladEvolve[h, {b[[1]]}, late, {1.}][[1]], 10^-12]}],
+  {True, True, True, True}, TestID -> "a cat that leaks, and a cavity that settles"]
+VerificationTest[BlockRandom[SeedRandom[1]; Module[{h = {{0.5, 0.5}, {0.5, -0.5}}, up = {{0, 1}, {0, 0}}, mean},
+    mean = Mean[Table[DensityPure[First[LindbladTrajectory[h, {up}, {1, 0}, {2}, RandomReal]["states"]]], 400]];
+    near[mean, First[LindbladEvolve[h, {up}, {1, 0}, {2.}]], 0.1]]], True, TestID -> "single runs on average"]
+VerificationTest[Module[{f = FockFermions[3], out = FockBeamSplitter[{0, 0, 0, 0, 1, 0, 0, 0, 0}, {3, 3}, Pi/4]},
+    {Table[f[[i]] . Transpose[f[[j]]] + Transpose[f[[j]]] . f[[i]] === KroneckerDelta[i, j] IdentityMatrix[8], {i, 3}, {j, 3}] // Flatten // Union, Simplify[Abs[out["psi"][[{3, 5, 7}]]]^2], out["lost"],
+     DensityEntropy[DensityReduce[{1, 0, 0, 1}, {2, 2}, 1]]}], {{True}, {1/2, 0, 1/2}, 0, 1}, TestID -> "fermions, two photons on a beam splitter, a shared bit"]
+VerificationTest[{refused[MatrixEigh[{{0, 1}, {0, 0}}]], refused[MatrixEvolve[IdentityMatrix[2], {0, 0}, 1]], refused[DensityReduce[{1, 0, 0, 0}, {2, 3}, 1]], refused[DensityReduce[{1, 0, 0, 0}, {2, 2}, 0]],
+    refused[DensityPurity[{{0, 0}, {0, 0}}]], refused[LindbladSteady[{{0, 0}, {0, 0}}, {{{1, 0}, {0, -1}}}]], refused[LindbladSteady[{{0., 1.}, {1., 0.}}, {}]], refused[LindbladEvolve[{{0, 0}, {0, 0}}, {}, {1, 0}, {2, 1}]],
+    refused[LindbladTrajectory[{{0, 0}, {0, 0}}, {}, {1, 0}, {1}, 1 &]], refused[FockLower[0]], refused[FockModes[{}]], refused[FockBeamSplitter[{1, 0}, {2}, 1]], refused[FockFermions[9]],
+    refused[CavityJaynesCummings[0]], refused[CavityJaynesCummings[1]["levels", -1]]}, ConstantArray[True, 15], TestID -> "small systems refuse wrong input"]

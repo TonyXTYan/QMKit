@@ -34,11 +34,16 @@ SpinRotation; SpinKernel; SpinTwisted; SpinTwist; SpinEvolve; SpinMoments; SpinS
 CondensateTrap; CondensatePolylog;
 TeleportArrows; TeleportFix; TeleportFidelity;
 BraggPulse; BraggEffectiveRabi; BraggTwoLevel;
+MatrixEigh; MatrixEvolve; MatrixKron;
+DensityPure; DensityPartialTrace; DensityReduce; DensityExpect; DensityPurity; DensityEntropy; DensityConcurrence;
+LindbladEvolve; LindbladSteady; LindbladStepper; LindbladTrajectory;
+FockLower; FockPoisson; FockCoherent; FockModes; FockBeamSplitter; FockFermions;
+CavityJaynesCummings;
 
 Begin["`Private`"];
 
 Get[FileNameJoin[{DirectoryName[$InputFileName], # <> ".wl"}]] & /@
-  {"Common", "Units", "Grids", "OneDimension", "Evolve", "PhaseSpace", "Hydrogen", "Spins", "Pairs", "Paths", "Lattice", "Computing", "Atoms"};
+  {"Common", "Units", "Grids", "OneDimension", "Evolve", "PhaseSpace", "Hydrogen", "Spins", "Pairs", "Paths", "Lattice", "Computing", "Atoms", "SmallSystems"};
 
 End[];
 EndPackage[];

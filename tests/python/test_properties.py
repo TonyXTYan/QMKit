@@ -1507,3 +1507,263 @@ def test_bragg_against_mueller_chiow_and_chu(qm):
         out = qm.bragg.pulse(5, 38.0, width).amplitudes()
         at = {m: abs(c) ** 2 for m, c in zip(out["orders"].tolist(), out["psi"])}
         assert at[-5] == pytest.approx(stays, abs=1e-3) and at[5] == pytest.approx(goes, abs=7e-3)
+
+
+# --- small systems --------------------------------------------------------------------------------------------------------
+def some_matrix(rng, n):
+    return rng.normal(size=(n, n)) + 1j * rng.normal(size=(n, n))
+
+
+def some_hermitian(rng, n):
+    a = some_matrix(rng, n)
+    return a + a.conj().T
+
+
+@pytest.mark.parametrize("n", [1, 2, 3, 8, 60])
+def test_eigenvectors_of_a_hermitian_matrix(qm, n):
+    rng = np.random.default_rng(n)
+    H = some_hermitian(rng, n)
+    for M in (H, H.real, 1e200 * H, 1e-200 * H):
+        out = qm.matrix.eigh(M)
+        w, v = out["values"], out["vectors"]
+        assert np.all(np.diff(w) >= 0) and np.allclose(v.conj().T @ v, np.eye(n), atol=1e-13)
+        assert np.max(np.abs(M @ v - v * w)) < 1e-13 * n * np.max(np.abs(M))
+        for x in v.T:
+            lead = x[np.argmax(np.abs(x) > (1 - 1e-6) * np.max(np.abs(x)))]
+            assert lead.real > 0 and abs(lead.imag) < 1e-15
+
+
+def test_equal_levels_have_orthogonal_states(qm):
+    x, y, z = np.array([[0, 1], [1, 0]]), np.array([[0, -1j], [1j, 0]]), np.diag([1, -1])
+    out = qm.matrix.eigh(sum(qm.matrix.kron(s, s) for s in (x, y, z)))
+    assert np.allclose(out["values"], [-3, 1, 1, 1]) and np.allclose(out["vectors"].conj().T @ out["vectors"], np.eye(4))
+    assert np.allclose(qm.matrix.eigh(y)["values"], [-1, 1])
+    assert np.allclose(qm.matrix.eigh(np.zeros((3, 3)))["vectors"], np.eye(3))
+    # A small turn of the matrix turns its vectors by little: their phases don't jump, though two entries are equally large.
+    near = [qm.matrix.eigh([[0, np.exp(1j * a)], [np.exp(-1j * a), 1e-9 * a]])["vectors"] for a in (0.3, 0.3 + 1e-9)]
+    assert np.max(np.abs(near[0] - near[1])) < 1e-8
+
+
+def test_small_evolution(qm):
+    rng = np.random.default_rng(1)
+    H, psi = some_hermitian(rng, 5), some_matrix(rng, 5)[0]
+    ways = qm.matrix.evolve(H, psi, [0, 0.4, 1.1], 1.3)
+    assert ways.shape == (3, 5) and np.allclose(ways[0], psi) and np.allclose(np.linalg.norm(ways, axis=1), np.linalg.norm(psi))
+    assert np.allclose(qm.matrix.evolve(H, ways[1], 0.7, 1.3), ways[2], atol=1e-13)
+    drive = [[0.5 * 0.6, 0.5 * 1.1], [0.5 * 1.1, -0.5 * 0.6]]              # as in `qubit`: the light's frequency less the atom's is 0.6
+    assert abs(qm.matrix.evolve(drive, [1, 0], 2.0)[1]) ** 2 == pytest.approx(qm.qubit.rabi(1.1, 0.6, 2.0), abs=1e-14)
+    arrow = qm.qubit.rotate((0.0, 0.6, 0.8), 1.1, 0.6, 0.0, 2.0)
+    start = [math.cos(math.atan2(0.6, 0.8) / 2), 1j * math.sin(math.atan2(0.6, 0.8) / 2)]
+    assert np.allclose(qm.qubit.bloch(*qm.matrix.evolve(drive, start, 2.0)), arrow)
+
+
+def test_parts_of_a_state(qm):
+    rng, d = np.random.default_rng(2), qm.density
+    psi = some_matrix(rng, 24).ravel()[:24]
+    psi = psi / np.linalg.norm(psi)
+    rho = d.pure(psi)
+    for keep in (0, [1], [2, 0], [0, 1, 2], [2, 1, 0]):
+        a, b = d.reduce(psi, [2, 3, 4], keep), d.partial_trace(rho, [2, 3, 4], keep)
+        assert np.allclose(a, b, atol=1e-14) and np.trace(a) == pytest.approx(1) and np.min(np.linalg.eigvalsh(a)) > -1e-14
+    one, rest = d.reduce(psi, [2, 3, 4], [1]), d.reduce(psi, [2, 3, 4], [0, 2])
+    assert d.purity(one) == pytest.approx(d.purity(rest)) and d.entropy(one) == pytest.approx(d.entropy(rest))
+    assert d.purity(one) == pytest.approx(qm.frames.purity(np.pad(psi.reshape(2, 3, 4).transpose(1, 0, 2).reshape(3, 8), ((0, 5), (0, 0)))))
+    A = some_hermitian(rng, 3)
+    whole = qm.matrix.kron(qm.matrix.kron(np.eye(2), A), np.eye(4))
+    assert d.expect(one, A) == pytest.approx(d.expect(psi, whole)) and d.expect(rho, whole) == pytest.approx(d.expect(psi, whole))
+    lower = qm.fock.lower(3)
+    assert d.expect([1, 1j, 0], lower) == pytest.approx(1j) and d.expect(d.pure([1, 1j, 0]), lower) == pytest.approx(1j)     # not Hermitian, so the order counts
+    # A product state, a pair that shares everything, and the numbers of a pair that is not normalised.
+    product = np.kron([1, 2j], [3, 1])
+    assert d.concurrence(product) == pytest.approx(0, abs=1e-15) and d.entropy(d.reduce(product, [2, 2], 0)) == pytest.approx(0, abs=1e-14)
+    bell = [1, 0, 0, 1]
+    assert d.concurrence(bell) == pytest.approx(1) and d.entropy(d.reduce(bell, [2, 2], 0)) == pytest.approx(1) and d.entropy(np.eye(8)) == pytest.approx(3)
+    pair = [2, 1, 1, 2]
+    assert np.allclose(d.reduce(pair, [2, 2], 1), [[5, 4], [4, 5]]) and d.purity(d.reduce(pair, [2, 2], 1)) == pytest.approx(0.82)
+
+
+@settings(max_examples=10, deadline=None)
+@given(n=st.integers(2, 6), seed=st.integers(0, 10**6), t=st.floats(0.01, 20))
+def test_a_density_matrix_stays_one(qm, n, seed, t):
+    rng = np.random.default_rng(seed)
+    H, jumps = some_hermitian(rng, n), [some_matrix(rng, n) / 2, np.diag(rng.normal(size=n))]
+    psi = some_matrix(rng, n)[0]
+    psi = psi / np.linalg.norm(psi)
+    first, last = qm.lindblad.evolve(H, jumps, psi, [t / 3, t])
+    assert np.trace(last) == pytest.approx(1, abs=1e-12) and np.allclose(last, last.conj().T, atol=1e-13) and np.min(np.linalg.eigvalsh(last)) > -1e-12
+    assert np.allclose(qm.lindblad.evolve(H, jumps, first, [2 * t / 3])[0], last, atol=1e-12)
+    assert np.allclose(qm.lindblad.stepper(H, jumps, t / 3).step(qm.density.pure(psi), 3), last, atol=1e-12)
+    still = qm.lindblad.steady(H, jumps)
+    assert np.allclose(qm.lindblad.evolve(H, jumps, still, [t])[0], still, atol=1e-11) and np.trace(still) == pytest.approx(1)
+    assert np.allclose(qm.lindblad.evolve(H, jumps, psi, [400.0])[0], still, atol=1e-9)
+    alone = qm.lindblad.evolve(H, [], psi, [t], 1.3)[0]                   # with no jumps it is Schrödinger's equation
+    assert np.allclose(alone, qm.density.pure(qm.matrix.evolve(H, psi, t, 1.3)), atol=1e-11)
+
+
+def test_an_atom_that_glows(qm):
+    lower, even = qm.fock.lower(2), np.full((2, 2), 0.5)
+    lb = qm.lindblad
+    assert np.allclose(lb.evolve(np.zeros((2, 2)), [lower], even, [1.0])[0], [[1 - math.exp(-1) / 2, math.exp(-0.5) / 2], [math.exp(-0.5) / 2, math.exp(-1) / 2]])
+    assert np.allclose(lb.evolve(np.zeros((2, 2)), [np.diag([1, -1]) / math.sqrt(2)], even, [1.0])[0], [[0.5, math.exp(-1) / 2], [math.exp(-1) / 2, 0.5]])
+    assert np.allclose(lb.steady(np.zeros((2, 2)), [math.sqrt(1.5) * lower, math.sqrt(0.5) * lower.T]), np.diag([0.75, 0.25]))
+    for omega, delta, gamma in ((1.0, 0.0, 1.0), (1.0, 1.0, 1.0), (3.0, 0.0, 1.0), (0.01, 2.0, 0.5)):
+        rho = lb.steady([[delta / 2, omega / 2], [omega / 2, -delta / 2]], [math.sqrt(gamma) * lower])
+        up = omega**2 / 4 / (delta**2 + gamma**2 / 4 + omega**2 / 2)
+        assert rho[1, 1].real == pytest.approx(up, rel=1e-10)
+        assert rho[0, 1] == pytest.approx(omega / 2 * (delta + 0.5j * gamma) / (delta**2 + gamma**2 / 4 + omega**2 / 2), rel=1e-9)
+    # Two beams on two lower levels: on resonance nothing is left in the upper one.
+    H, jumps = np.array([[0, 0, 0.05], [0, 0, 0.5], [0.05, 0.5, 0]]), [np.zeros((3, 3)), np.zeros((3, 3))]
+    jumps[0][0, 2] = jumps[1][1, 2] = math.sqrt(0.5)
+    dark = lb.steady(H, jumps)
+    assert np.allclose(dark, np.array([[1, -0.1, 0], [-0.1, 0.01, 0], [0, 0, 0]]) / 1.01, atol=1e-10)
+
+
+def test_a_cat_that_leaks(qm):
+    f, n = qm.fock, np.diag(np.arange(30.0))
+    for alpha, phase, turning in ((1.5, 0.0, 0.0), (1.1 + 0.6j, 1.2, 0.8)):
+        cat = f.coherent(alpha, 30)["psi"] + np.exp(1j * phase) * f.coherent(-alpha, 30)["psi"]
+        rho = qm.lindblad.evolve(turning * n, [f.lower(30)], cat / np.linalg.norm(cat), [0.5])[0]
+        closed = qm.phase_space.cat(alpha, phase, kappa=1.0)
+        assert qm.density.expect(rho, n).real == pytest.approx(closed.mean_n(0.5), abs=1e-10)
+        assert qm.density.purity(rho) == pytest.approx(closed.purity(0.5), abs=1e-10)
+
+
+@pytest.mark.parametrize("H, jumps", [
+    (np.zeros((2, 2)), [np.diag([1, -1])]), ([[0, 1], [1, 0]], []), (np.zeros((3, 3)), []),
+    (np.zeros((4, 4)), [np.kron([[0, 1], [0, 0]], np.eye(2))]), (np.diag([0.0, 1, 2]), [np.array([[0, 1, 0], [0, 0, 0], [0, 0, 0]])]),
+], ids=["dephasing", "a bare drive", "nothing", "one atom of two", "a level cut off"])
+def test_more_than_one_steady_state_is_refused(qm, H, jumps):
+    with pytest.raises(ValueError, match="more than one"):
+        qm.lindblad.steady(H, jumps)
+
+
+def test_steady_state_of_a_driven_cavity(qm):
+    """Light that is driven and leaks settles in a coherent state, α = −2iε/(κ + 2iΔ), whatever the size of the space above it."""
+    size, eps, kappa, delta = 24, 0.7, 1.0, 0.4
+    a = qm.fock.lower(size)
+    rho = qm.lindblad.steady(eps * (a + a.T) + delta * a.T @ a, [math.sqrt(kappa) * a])
+    want = qm.fock.coherent(-2j * eps / (kappa + 2j * delta), size)["psi"]
+    assert np.allclose(rho, qm.density.pure(want), atol=1e-9)
+
+
+def test_single_runs(qm):
+    lower, rng = qm.fock.lower(2), np.random.default_rng(3)
+    run = lambda psi, times, draws, H=np.zeros((2, 2)), jumps=(lower,): qm.lindblad.trajectory(H, jumps, psi, times, iter(draws).__next__)
+    out = run([1, 1], [1.0], [0.6])                                         # the norm squared falls to (1 + 1/e)/2 = 0.684 by then
+    assert out["clicks"] == [] and abs(out["states"][0][1]) ** 2 == pytest.approx(1 / (1 + math.e))
+    out = run([1, 1], [0.5, 1.0], [0.7, 0.4, 0.0])                          # and passes 0.7 on the way
+    assert [c["jump"] for c in out["clicks"]] == [0] and out["clicks"][0]["t"] == pytest.approx(-math.log(0.4))
+    assert abs(out["states"][0][1]) ** 2 == pytest.approx(1 / (1 + math.exp(0.5))) and np.allclose(np.abs(out["states"][1]), [1, 0])
+    # A state that cannot click never does, though round-off makes its norm waver.
+    out = run([1, 0], np.arange(1, 200.0), [1 - 2.0**-53], H=np.diag([3.0, -1]))
+    assert out["clicks"] == [] and np.allclose(out["states"][:, 0], np.exp(-3j * np.arange(1, 200.0)))
+    # With no jumps it is the plain evolution, phase and all.
+    H = some_hermitian(rng, 4)
+    assert np.allclose(qm.lindblad.trajectory(H, [], [1, 2j, 0, 1], [2.0], rng.random)["states"][0], qm.matrix.evolve(H, np.array([1, 2j, 0, 1]) / math.sqrt(6), 2.0))
+    # On average the runs are the density matrix.
+    H, jumps = np.array([[0.5, 0.5], [0.5, -0.5]]), [lower, 0.6 * lower.T]
+    runs = 1500
+    mean = sum(qm.density.pure(qm.lindblad.trajectory(H, jumps, [1, 0], [2.0], rng.random)["states"][0]) for _ in range(runs)) / runs
+    assert np.max(np.abs(mean - qm.lindblad.evolve(H, jumps, [1, 0], [2.0])[0])) < 4 * 0.5 / math.sqrt(runs)
+    for bad in (1.0, -0.1, math.nan):
+        with pytest.raises(ValueError):
+            run([1, 1], [1.0], [bad])
+
+
+def test_number_states(qm):
+    f = qm.fock
+    a = f.lower(5)
+    assert np.allclose(a @ a.T - a.T @ a, np.diag([1, 1, 1, 1, -4])) and f.lower(1).tolist() == [[0.0]]
+    assert f.poisson(4, 4) == pytest.approx(0.1953668148) and np.sum(f.poisson(100, np.arange(400))) == pytest.approx(1)
+    assert f.poisson(0, [0, 3]).tolist() == [1, 0] and f.poisson(2, [[1, 2]]).shape == (1, 2)
+    for alpha, size in ((2, 10), (0, 3), (1.2 - 0.4j, 40), (5, 8)):
+        light = f.coherent(alpha, size)
+        assert np.sum(np.abs(light["psi"]) ** 2) + light["lost"] == pytest.approx(1, abs=1e-14)
+        assert np.allclose((f.lower(size) @ light["psi"])[:-1], alpha * light["psi"][:-1], atol=1e-14)
+    assert f.coherent(0.1, 5)["lost"] == pytest.approx(8.2641856e-13, rel=1e-6)
+    many = f.modes([2, 3, 2])
+    for i, b in enumerate(many):
+        assert np.allclose(b, np.kron(np.kron(*[f.lower(s) if k == i else np.eye(s) for k, s in enumerate((2, 3))]), f.lower(2) if i == 2 else np.eye(2)))
+    # The average over the phase of a coherent state has nothing off its diagonal.
+    rho = sum(qm.density.pure(f.coherent(1.5 * np.exp(2j * np.pi * k / 32), 8)["psi"]) for k in range(32)) / 32
+    assert np.allclose(rho, np.diag(f.poisson(2.25, np.arange(8))))
+    # An energy that goes with n(n − 1) makes the light collapse and come back.
+    size, start = 40, f.coherent(math.sqrt(2), 40)["psi"]
+    U = np.diag(np.arange(size) * (np.arange(size) - 1) / 2)
+    for t in (0.5, math.pi, 2 * math.pi):
+        want = math.sqrt(2) * cmath.exp(2 * (cmath.exp(-1j * t) - 1))
+        assert qm.density.expect(qm.matrix.evolve(U, start, t), f.lower(size)) == pytest.approx(want, abs=1e-12)
+
+
+def test_light_on_a_beam_splitter(qm):
+    f, rng = qm.fock, np.random.default_rng(4)
+    for n, want in ((1, [0.5, 0, 0.5]), (2, [0.375, 0, 0.25, 0, 0.375]), (3, [0.3125, 0, 0.1875, 0, 0.1875, 0, 0.3125])):
+        size = 2 * n + 1
+        start = np.zeros((size, size))
+        start[n, n] = 1
+        out = f.beam_splitter(start.ravel(), [size, size], math.pi / 4)
+        seen = np.abs(out["psi"].reshape(size, size)) ** 2
+        assert np.allclose([seen[k, 2 * n - k] for k in range(size)], want) and out["lost"] == 0
+    pair = qm.hom.probabilities(1)
+    assert [pair["first"], pair["coincidence"], pair["second"]] == pytest.approx([0.5, 0, 0.5])
+    a, b = f.modes([12, 12])
+    mix = a.T @ b * np.exp(0.7j)
+    mix = mix + mix.conj().T
+    psi = (some_matrix(rng, 6)[:4]).ravel()                                  # at most 3 and 5 quanta, 8 together
+    psi /= np.linalg.norm(psi)
+    room = np.zeros((12, 12), complex)
+    room[:4, :6] = psi.reshape(4, 6)
+    full = qm.matrix.evolve(mix, room.ravel(), 0.6).reshape(12, 12)
+    out = f.beam_splitter(psi, [4, 6], 0.6, 0.7)
+    assert np.allclose(out["psi"], full[:4, :6].ravel(), atol=1e-13) and out["lost"] == pytest.approx(1 - np.sum(np.abs(full[:4, :6]) ** 2))
+    back = f.beam_splitter(f.beam_splitter(room.ravel(), [12, 12], 0.6, 0.7)["psi"], [12, 12], -0.6, 0.7)
+    assert np.allclose(back["psi"], room.ravel(), atol=1e-13)
+    # Coherent light stays coherent: a ray of each.
+    out = f.beam_splitter(np.kron(f.coherent(1.2, 30)["psi"], f.coherent(0.5j, 30)["psi"]), [30, 30], 0.6, 0.7)["psi"]
+    c, s = math.cos(0.6), math.sin(0.6)
+    want = np.kron(f.coherent(1.2 * c - 1j * cmath.exp(0.7j) * s * 0.5j, 30)["psi"], f.coherent(0.5j * c - 1j * cmath.exp(-0.7j) * s * 1.2, 30)["psi"])
+    assert np.allclose(out, want, atol=1e-12)
+
+
+def test_fermions(qm):
+    c = qm.fock.fermions(4)
+    for i in range(4):
+        for j in range(4):
+            assert np.array_equal(c[i] @ c[j].T + c[j].T @ c[i], np.eye(16) * (i == j)) and not np.any(c[i] @ c[j] + c[j] @ c[i])
+
+
+def test_an_atom_in_a_cavity(qm):
+    """The closed form against the Hamiltonian as a matrix, in a frame that turns with the light. The atom's index comes first, and at rest is 0."""
+    g, delta, hbar, size = 0.7, 0.9, 1.3, 40
+    atom = qm.cavity.jaynes_cummings(g, delta, hbar)
+    s, a = qm.fock.modes([2, size])
+    H = hbar * (g * (s.T @ a + a.T @ s) - delta * s.T @ s)
+    light = qm.fock.coherent(2.0, size)["psi"]
+    for t in (0.0, 0.8, 5.0):
+        end = qm.matrix.evolve(H, np.kron([0, 1], light), t, hbar)
+        assert atom.excited(light, t) == pytest.approx(np.sum(np.abs(end[size:]) ** 2), abs=1e-10)
+    both = [4, size + 3]                                                    # at rest with four photons, and excited with three
+    w = qm.matrix.eigh(H[np.ix_(both, both)])["values"]
+    assert np.allclose(w - np.mean(w), atom.levels(3)) and w[1] - w[0] == pytest.approx(hbar * atom.rabi(3))
+    assert np.diff(qm.cavity.jaynes_cummings(g).levels(8))[0] == pytest.approx(2 * g * 3)
+    seen = qm.cavity.jaynes_cummings(1).excited(qm.fock.coherent(4, 80)["psi"], np.array([0.2, 8, 26]))
+    assert np.allclose(seen, [0.4672121065, 0.5000004704, 0.7779741123], atol=1e-9)
+
+
+def test_small_systems_refuse_bad_input(qm):
+    ok, up = np.eye(2), [1, 0]
+    m, d, lb, f = qm.matrix, qm.density, qm.lindblad, qm.fock
+    for bad in (lambda: m.eigh([[0, 1], [0, 0]]), lambda: m.eigh(np.zeros((2, 3))), lambda: m.eigh([[math.nan, 0], [0, 1]]), lambda: m.eigh(np.zeros((0, 0))),
+                lambda: m.evolve(ok, [1, 0, 0], 1), lambda: m.evolve(ok, [0, 0], 1), lambda: m.evolve(ok, up, 1, 0), lambda: m.kron(ok, [1, 2]),
+                lambda: d.pure([0, 0]), lambda: d.reduce([1, 0, 0, 0], [2, 3], 0), lambda: d.reduce([1, 0, 0, 0], [2, 2], 2), lambda: d.reduce([1, 0, 0, 0], [2, 2], []),
+                lambda: d.reduce([1, 0, 0, 0], [2, 2], [0, 0]), lambda: d.partial_trace(np.eye(4), [4, 0], 0), lambda: d.reduce([1, 0, 0, 0], [2, 2], -1),
+                lambda: d.expect(up, np.eye(3)), lambda: d.purity(np.zeros((2, 2))), lambda: d.entropy(ok, 1), lambda: d.entropy(-ok), lambda: d.concurrence(up),
+                lambda: lb.evolve(ok, [np.eye(3)], up, [1]), lambda: lb.evolve(ok, [], up, [1, 0.5]), lambda: lb.evolve(ok, [], up, [-1]), lambda: lb.evolve(ok, [], up, [math.inf]),
+                lambda: lb.evolve(ok, [], np.eye(3), [1]), lambda: lb.stepper(ok, [], 0), lambda: lb.stepper(ok, [], 1).step(up, -1), lambda: lb.stepper(ok, [], 1).step(up, 0.5),
+                lambda: lb.steady(ok, [1e200 * np.ones((2, 2))]), lambda: lb.trajectory(ok, [], [1, 0, 0], [1], lambda: 0.5), lambda: lb.evolve([[0, 1], [0, 0]], [], up, [1]),
+                lambda: f.lower(0), lambda: f.lower(1.5), lambda: f.poisson(-1, 0), lambda: f.poisson(1, -1), lambda: f.poisson(1, 0.5), lambda: f.coherent(1, 0),
+                lambda: f.modes([]), lambda: f.modes([2, 0]), lambda: f.beam_splitter([1, 0], [2], 1), lambda: f.beam_splitter([1, 0, 0], [2, 2], 1),
+                lambda: f.beam_splitter(np.ones(203 * 202), [203, 202], 1), lambda: f.fermions(0), lambda: f.fermions(9),
+                lambda: qm.cavity.jaynes_cummings(0), lambda: qm.cavity.jaynes_cummings(1).levels(-1), lambda: qm.cavity.jaynes_cummings(1).excited([0, 0], 1)):
+        with pytest.raises(ValueError):
+            bad()

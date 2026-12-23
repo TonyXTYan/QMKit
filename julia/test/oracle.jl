@@ -13,8 +13,41 @@ grid_of(p) = pick(p, :separation, :width, :wavelength, :distance)
 part(func, z) = endswith(func, "_re") ? real(z) : imag(z)
 index(p) = CartesianIndex((p["at"] .+ 1)...)
 
+"A matrix, and a state, of the rows on small systems."
+table(m) = permutedims(reduce(hcat, [complex.(Float64.(a), Float64.(b)) for (a, b) in zip(m["re"], m["im"])]))
+state(rows) = [complex(z...) for z in rows]
+function small(family, name, p)
+    at() = p["at"] isa Vector ? index(p) : p["at"] + 1
+    if family == "matrix"
+        name == "evolve" && return qm.Matrix.evolve(table(p["H"]), state(p["psi"]), p["t"]; hbar = p["hbar"])[at()]
+        values, vectors = qm.Matrix.eigh(table(p["H"]))
+        return name == "eigh.value" ? values[p["level"]+1] : vectors[p["at"]+1, p["level"]+1]
+    elseif family == "density"
+        name == "reduce" && return qm.Density.reduce(state(p["psi"]), Int.(p["dims"]), p["keep"] .+ 1)[at()]
+        name == "concurrence" && return qm.Density.concurrence(state(p["psi"]))
+        return name == "purity" ? qm.Density.purity(table(p["rho"])) : qm.Density.entropy(table(p["rho"]); base = p["base"])
+    elseif family == "lindblad"
+        H, jumps = table(p["H"]), table.(p["jumps"])
+        name == "evolve" && return qm.Lindblad.evolve(H, jumps, table(p["rho"]), [p["t"]]; hbar = p["hbar"])[1][at()]
+        name == "steady" && return qm.Lindblad.steady(H, jumps; hbar = p["hbar"])[at()]
+        draws = Iterators.Stateful(Iterators.flatten((p["draws"], Iterators.repeated(0.0))))
+        click = qm.Lindblad.trajectory(H, jumps, state(p["psi"]), [8.0], () -> popfirst!(draws)).clicks[p["click"]+1]
+        return name == "click.t" ? click.t : click.jump - 1
+    elseif family == "fock"
+        name == "poisson" && return qm.Fock.poisson(p["mean"], p["n"])
+        beam = startswith(name, "beam")
+        out = beam ? qm.Fock.beam_splitter(state(p["psi"]), p["sizes"]; pick(p, :theta, :phase)...) : qm.Fock.coherent(complex(p["alpha"]...), p["size"])
+        return endswith(name, "lost") ? out.lost : out.psi[beam ? p["at"][1] * p["sizes"][2] + p["at"][2] + 1 : at()]
+    end
+    atom = qm.Cavity.jaynes_cummings(; pick(p, :g, :delta, :hbar)...)
+    return name == "level" ? qm.levels(atom, p["n"])[p["upper"]+1] : qm.excited(atom, qm.Fock.coherent(p["alpha"], p["size"]).psi, p["t"])
+end
+
 function evaluate(func, p)
     family, name = split(func, "."; limit = 2)
+    if family in ("matrix", "density", "lindblad", "fock", "cavity")
+        return endswith(func, "_im") ? imag(small(family, chopsuffix(name, "_im"), p)) : real(small(family, chopsuffix(name, "_re"), p))
+    end
     if family == "units"
         system, field = split(name, ".")
         return getproperty(getproperty(qm.Units, Symbol(system)), Symbol(field))

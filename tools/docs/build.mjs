@@ -38,6 +38,7 @@ export const CONTENTS = [
     ["interference", "docs/interference.md", "Interference and entanglement"],
     ["atoms", "docs/atoms.md", "Atoms and spins"],
     ["computing", "docs/computing.md", "Quantum information"],
+    ["small-systems", "docs/small-systems.md", "Small systems"],
   ]],
   ["Demos", [
     ["embed", "docs/embed.md", "In your own page or slides"],

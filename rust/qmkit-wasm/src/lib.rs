@@ -21,6 +21,7 @@
 use std::cell::RefCell;
 
 use qmkit_core::bragg::{self, Pulse, Shape, Tone};
+use qmkit_core::cavity::JaynesCummings;
 use qmkit_core::condensate::{self, Trap};
 use qmkit_core::evolve1d::{absorbing_mask, SplitStep};
 use qmkit_core::evolve2d;
@@ -30,6 +31,7 @@ use qmkit_core::hbt::{self, Source as Atoms};
 use qmkit_core::hom::{self, Statistics};
 use qmkit_core::hydrogen::{Hydrogen, State};
 use qmkit_core::lattice::Optical;
+use qmkit_core::lindblad::{self, Runner, Stepper};
 use qmkit_core::packets::FreeGaussian;
 use qmkit_core::paths::{self, Free, Kinked};
 use qmkit_core::phase_space::{self, Cat};
@@ -38,12 +40,12 @@ use qmkit_core::superpose::{AnyWell, Superposition};
 use qmkit_core::wells::{FiniteWell, Harmonic, InfiniteWell, Parity};
 use qmkit_core::zeno::{self, Decay};
 use qmkit_core::{
-    bell, eraser, frames, qubit, shor, solve1d, solve2d, spin, teleport, units, Error, Grid,
-    Grid2D, Result, C64,
+    bell, density, eraser, fock, frames, matrix, qubit, shor, solve1d, solve2d, spin, teleport,
+    units, Error, Grid, Grid2D, Result, C64,
 };
 
 /// Bumped whenever an op's meaning or layout changes.
-pub const ABI_VERSION: u32 = 9;
+pub const ABI_VERSION: u32 = 10;
 
 thread_local! {
     static IN: RefCell<Vec<f64>> = const { RefCell::new(Vec::new()) };
@@ -161,6 +163,11 @@ pub fn dispatch(op: u32, input: &[f64]) -> Option<Result<Vec<f64>>> {
         350 => condensate_op,
         360 => teleport_op,
         370 => bragg_op,
+        400 => matrix_op,
+        410 => density_op,
+        420 => lindblad_op,
+        430 => fock_op,
+        440 => cavity_op,
         _ => return None,
     };
     Some(f(&mut a))
@@ -235,6 +242,15 @@ impl<'a> Args<'a> {
         let re = self.slice(n)?;
         let im = self.slice(n)?;
         Ok(re.iter().zip(im).map(|(&r, &i)| C64::new(r, i)).collect())
+    }
+    /// A count, and then so many complex numbers: a state, or a matrix by rows.
+    fn numbers(&mut self) -> Result<Vec<C64>> {
+        let n = self.len()?;
+        self.complex(n)
+    }
+    /// A count, and then so many whole numbers.
+    fn wholes(&mut self, name: &str) -> Result<Vec<i64>> {
+        (0..self.len()?).map(|_| self.whole(name)).collect()
     }
     fn grid(&mut self) -> Result<Grid> {
         let kind = self.f()?;
@@ -1222,5 +1238,152 @@ fn bragg_op(a: &mut Args) -> Result<Vec<f64>> {
             let offset = a.f()?;
             Ok(p.trace(a.rest(), offset)?.1.concat())
         }
+    }
+}
+
+/// One after the other, each with its re, then its im.
+fn each(list: &[Vec<C64>]) -> Vec<f64> {
+    list.iter().flat_map(|z| split(z)).collect()
+}
+
+/// A state or a matrix is a count, then so many re, then as many im; a matrix goes row by row. what, then: 0 H → eigenvalues, then the
+/// matrix whose columns are the eigenvectors; 1 H, psi, hbar, times… → the state at each; 2 kron(A, B); 3 A times B; 4 the adjoint of A;
+/// 5 how many terms, and for each a complex factor and a matrix → their sum.
+fn matrix_op(a: &mut Args) -> Result<Vec<f64>> {
+    Ok(match a.whole("what")? {
+        0 => {
+            let it = matrix::eigh(&a.numbers()?)?;
+            let n = it.values.len();
+            let by_rows: Vec<C64> = (0..n * n).map(|q| it.vectors[q % n][q / n]).collect();
+            [it.values, split(&by_rows)].concat()
+        }
+        1 => {
+            let (h, psi, hbar) = (a.numbers()?, a.numbers()?, a.f()?);
+            each(&matrix::evolve(&h, &psi, a.rest(), hbar)?)
+        }
+        2 => split(&matrix::kron(&a.numbers()?, &a.numbers()?)?),
+        3 => split(&matrix::multiply(&a.numbers()?, &a.numbers()?)?),
+        4 => split(&matrix::dagger(&a.numbers()?)?),
+        _ => {
+            let terms = (0..a.len()?)
+                .map(|_| Ok((C64::new(a.f()?, a.f()?), a.numbers()?)))
+                .collect::<Result<Vec<_>>>()?;
+            split(&matrix::sum(&terms)?)
+        }
+    })
+}
+
+/// States and matrices as in `matrix_op`. what, then: 0 pure(psi); 1 rho, or 2 psi, then dims and keep, each a count and its numbers →
+/// partial_trace, reduce; 3 expect(rho or psi, A) → re, im; 4 purity(rho); 5 entropy(rho, base); 6 concurrence(psi).
+fn density_op(a: &mut Args) -> Result<Vec<f64>> {
+    let what = a.whole("what")?;
+    let v = a.numbers()?;
+    Ok(match what {
+        0 => split(&density::pure(&v)?),
+        1 | 2 => {
+            let mut places = |name: &str| -> Result<Vec<usize>> {
+                let read = |&k: &i64| match usize::try_from(k) {
+                    Ok(k) => Ok(k),
+                    Err(_) => bad(format!("{name} must not be negative, got {k}")),
+                };
+                a.wholes(name)?.iter().map(read).collect()
+            };
+            let (dims, keep) = (places("dims")?, places("keep")?);
+            split(&if what == 1 {
+                density::partial_trace(&v, &dims, &keep)?
+            } else {
+                density::reduce(&v, &dims, &keep)?
+            })
+        }
+        3 => split(&[density::expect(&v, &a.numbers()?)?]),
+        4 => vec![density::purity(&v)?],
+        5 => vec![density::entropy(&v, a.f()?)?],
+        _ => vec![density::concurrence(&v)?],
+    })
+}
+
+/// what, hbar, H, how many jumps, the jumps, all as in `matrix_op`, then: 0 rho, times… → ρ at each; 1 → the steady state; 2 rho, dt,
+/// steps → ρ after them. A run goes piece by piece, because its random numbers come from outside: 3 psi → the state to start from; 4 psi,
+/// now, until, least → 1 for a click, when, and the state there; 5 psi, pick → which jump, and the state after it; 6 psi, t → the state to
+/// show at t. Only checks of the settings: 7.
+fn lindblad_op(a: &mut Args) -> Result<Vec<f64>> {
+    let what = a.whole("what")?;
+    let (hbar, h) = (a.f()?, a.numbers()?);
+    let jumps = (0..a.len()?)
+        .map(|_| a.numbers())
+        .collect::<Result<Vec<_>>>()?;
+    Ok(match what {
+        0 => {
+            let rho = a.numbers()?;
+            each(&lindblad::evolve(&h, &jumps, &rho, a.rest(), hbar)?)
+        }
+        1 => split(&lindblad::steady(&h, &jumps, hbar)?),
+        2 => {
+            let rho = a.numbers()?;
+            let stepper = Stepper::new(&h, &jumps, a.f()?, hbar)?;
+            split(&stepper.step(&rho, a.nonneg("steps")?)?)
+        }
+        7 => {
+            Stepper::new(&h, &jumps, a.f()?, hbar)?;
+            Vec::new()
+        }
+        _ => {
+            let run = Runner::new(&h, &jumps, hbar)?;
+            let psi = a.numbers()?;
+            match what {
+                3 => split(&run.start(&psi)?),
+                4 => {
+                    let at = run.drift(&psi, a.f()?, a.f()?, a.f()?);
+                    let mut out = vec![f64::from(u8::from(at.clicked)), at.t];
+                    out.extend(split(&at.psi));
+                    out
+                }
+                5 => {
+                    let (which, after) = run.click(&psi, a.f()?);
+                    let mut out = vec![which as f64];
+                    out.extend(split(&after));
+                    out
+                }
+                _ => split(&run.seen(&psi, a.f()?)),
+            }
+        }
+    })
+}
+
+/// what, then: 0 lower(size); 1 mean, n… → poisson at each; 2 alpha re, im, size → lost, then the amplitudes; 3 modes: a count and the
+/// sizes → one matrix after the other; 4 theta, phase, sizes as in 3, psi → lost, then the state; 5 fermions(modes).
+fn fock_op(a: &mut Args) -> Result<Vec<f64>> {
+    let cut = |it: fock::Cut| {
+        let mut out = vec![it.lost];
+        out.extend(split(&it.psi));
+        out
+    };
+    Ok(match a.whole("what")? {
+        0 => split(&fock::lower(a.whole("size")?)?),
+        1 => {
+            let mean = a.f()?;
+            let n = (0..a.len()?)
+                .map(|_| a.whole("n"))
+                .collect::<Result<Vec<_>>>()?;
+            fock::poisson(mean, &n)?
+        }
+        2 => cut(fock::coherent(C64::new(a.f()?, a.f()?), a.whole("size")?)?),
+        3 => each(&fock::modes(&a.wholes("sizes")?)?),
+        4 => {
+            let (theta, phase, sizes) = (a.f()?, a.f()?, a.wholes("sizes")?);
+            cut(fock::beam_splitter(&a.numbers()?, &sizes, theta, phase)?)
+        }
+        _ => each(&fock::fermions(a.whole("modes")?)?),
+    })
+}
+
+/// what, g, delta, hbar, then: 0 n → rabi; 1 n → the two levels; 2 the amplitudes, t… → the chance to find the atom excited at each.
+fn cavity_op(a: &mut Args) -> Result<Vec<f64>> {
+    let what = a.whole("what")?;
+    let it = JaynesCummings::new(a.f()?, a.f()?, a.f()?)?;
+    match what {
+        0 => Ok(vec![it.rabi(a.whole("n")?)?]),
+        1 => Ok(it.levels(a.whole("n")?)?.to_vec()),
+        _ => it.excited(&a.numbers()?, a.rest()),
     }
 }

@@ -31,7 +31,8 @@ const m_js_qmkit_js = (() => {
 // QMKit, Python track's browser half: the 1D teaching toolkit, 2D evolution and the demo gallery's
 // physics (phase space, hydrogen, a driven qubit, a Bell test, a quantum eraser, ghost imaging, paths, two-photon interference,
 // quantum reference frames, a tilted lattice, Grover's search, Shor's algorithm, a trapped-ion gate, the quantum Zeno effect, bunched atoms,
-// large spins, a condensate, teleportation, Bragg pulses) as one zero-dependency ES module.
+// large spins, a condensate, teleportation, Bragg pulses) and small systems of any kind (Hermitian matrices, density matrices with loss,
+// number states) as one zero-dependency ES module.
 //
 // The API is specified in spec/api.md and the conventions in spec/conventions.md. Names are the Python names in
 // camelCase; module functions and constructors take one options object, methods take positional arguments.
@@ -1538,6 +1539,11 @@ function symmetricEigen(a, n) {
   }
   e.copyWithin(0, 1);
   e[n - 1] = 0;
+  return tridiagonalEigen(d, e, z);
+}
+/** The same of a matrix with `d` on its diagonal and `e` beside it, whose vectors `z` turns into those asked for. */
+function tridiagonalEigen(d, e, z) {
+  const n = d.length;
   for (let l = 0; l < n; l++) {
     for (;;) {
       let m = l;
@@ -2810,7 +2816,7 @@ function spinState(state) {
   return { re, im, n: re.length - 1 };
 }
 /** The largest eigenvalue of a symmetric matrix of three rows, by turning it in one plane after the other until it is diagonal. */
-function largest(matrix) {
+function longestAxis(matrix) {
   const v = matrix.map((row) => [...row]);
   for (let turn = 0; turn < 24; turn++) {
     const [p, q] = [[0, 1], [0, 2], [1, 2]][turn % 3];
@@ -2851,28 +2857,29 @@ function spinMoments(state) {
   const spread = turned.map(([x, y]) => turned.map(([u, w]) => x.reduce((sum, v, k) => sum + v * u[k] + y[k] * w[k], 0) / (n / 4)));
   return { arrow: arrow.map((v) => v / (n / 2)), spread };
 }
+/** The matrix for k halves from that for one less: a spin of k halves is k spins of one half, symmetrised, and this adds one more. */
+function growSpin(d, k, c, s) {
+  const up = (i) => Math.sqrt(k - i); // √(j + m), where a parent has this half up
+  const down = (i) => Math.sqrt(i + 1); // √(j − m), where it has it down
+  const next = new Float64Array((k + 1) ** 2);
+  for (let a = 0; a < k; a++) {
+    for (let b = 0; b < k; b++) {
+      const v = d[a * k + b] / k;
+      const at = a * (k + 1) + b;
+      next[at] += c * up(a) * up(b) * v;
+      next[at + k + 1] += s * down(a) * up(b) * v;
+      next[at + 1] -= s * up(a) * down(b) * v;
+      next[at + k + 2] += c * down(a) * down(b) * v;
+    }
+  }
+  return next;
+}
 const spin = Object.freeze({
   rotation({ j, angle }) {
     const n = twiceSpin(j);
     const [c, s] = [Math.cos(angle / 2), Math.sin(angle / 2)];
     let d = Float64Array.of(1);
-    // A spin of k halves is k spins of one half, symmetrised: each step adds one more.
-    for (let k = 1; k <= n; k++) {
-      const up = (i) => Math.sqrt(k - i); // √(j + m), where a parent has this half up
-      const down = (i) => Math.sqrt(i + 1); // √(j − m), where it has it down
-      const next = new Float64Array((k + 1) ** 2);
-      for (let a = 0; a < k; a++) {
-        for (let b = 0; b < k; b++) {
-          const v = d[a * k + b] / k;
-          const at = a * (k + 1) + b;
-          next[at] += c * up(a) * up(b) * v;
-          next[at + k + 1] += s * down(a) * up(b) * v;
-          next[at + 1] -= s * up(a) * down(b) * v;
-          next[at + k + 2] += c * down(a) * down(b) * v;
-        }
-      }
-      d = next;
-    }
+    for (let k = 1; k <= n; k++) d = growSpin(d, k, c, s);
     return d;
   },
   kernel(j, s = 0) {
@@ -3014,7 +3021,7 @@ const spin = Object.freeze({
     const least = Math.max((pp + qq) / 2 - root, 0);
     return {
       mean, least, most: (pp + qq) / 2 + root, tilt: Math.atan2(2 * pq, pp - qq) / 2,
-      wineland: mean > 1e-9 ? least / mean ** 2 : Infinity, fisher: largest(spread),
+      wineland: mean > 1e-9 ? least / mean ** 2 : Infinity, fisher: longestAxis(spread),
     };
   },
 });
@@ -3342,8 +3349,880 @@ const bragg = Object.freeze({
   },
 });
 
+// --- small matrices ------------------------------------------------------------------------------------------------------------------
+/** A list of numbers read as complex ones, with every one of them finite. */
+function finite(value, name) {
+  const v = asComplex(value);
+  if (v.re.length !== v.im.length) throw new RangeError(`${name} must have as many imaginary parts as real ones`);
+  if (!v.re.every(Number.isFinite) || !v.im.every(Number.isFinite)) throw new RangeError(`${name} must hold finite numbers`);
+  return v;
+}
+/** A square matrix, row by row, as `{n, re, im}`; with `size` rows where that is given. */
+function square(value, name, size = 0) {
+  const v = finite(value, name);
+  const n = Math.round(Math.sqrt(v.re.length));
+  if (n === 0 || n * n !== v.re.length) throw new RangeError(`${name} must be a square matrix, row by row, got ${v.re.length} numbers`);
+  if (size && n !== size) throw new RangeError(`${name} must have ${size} rows, got ${n}`);
+  return { n, re: v.re, im: v.im };
+}
+const HERMITIAN = 1e-10; // how far a matrix may be from its adjoint, as a share of its largest entry
+function hermitian(value, name, size = 0) {
+  const a = square(value, name, size);
+  const { n, re, im } = a;
+  let [most, off] = [0, 0];
+  for (let i = 0; i < n; i++) {
+    for (let j = 0; j <= i; j++) {
+      const [p, q] = [i * n + j, j * n + i];
+      most = Math.max(most, Math.hypot(re[p], im[p]), Math.hypot(re[q], im[q]));
+      off = Math.max(off, Math.hypot(re[p] - re[q], im[p] + im[q]));
+      re[p] = re[q] = (re[p] + re[q]) / 2;
+      im[p] = (im[p] - im[q]) / 2;
+      im[q] = -im[p];
+    }
+  }
+  if (off > HERMITIAN * most) throw new RangeError(`${name} must be Hermitian`);
+  return a;
+}
+function stateOf(value, name = "psi", size = 0) {
+  const v = finite(value, name);
+  if (v.re.length === 0) throw new RangeError(`${name} must be a list of amplitudes`);
+  if (size && v.re.length !== size) throw new RangeError(`${name} must have ${size} amplitudes, got ${v.re.length}`);
+  if (sizeOf(v) === 0) throw new RangeError(`${name} must not be zero`);
+  return v;
+}
+function timesOf(value) {
+  const t = Float64Array.from(value);
+  if (!t.every((v, i) => Number.isFinite(v) && v >= (i ? t[i - 1] : 0))) throw new RangeError("times must be a list of times from 0 on that never go back");
+  return t;
+}
+const zeros = (n) => ({ re: new Float64Array(n), im: new Float64Array(n) });
+/** Σ|v|². */
+function sizeOf({ re, im }) {
+  let s = 0;
+  for (let i = 0; i < re.length; i++) s += re[i] * re[i] + im[i] * im[i];
+  return s;
+}
+function largest({ re, im }) {
+  let most = 0;
+  for (let q = 0; q < re.length; q++) most = Math.max(most, Math.abs(re[q]), Math.abs(im[q]));
+  return most;
+}
+const scaled = ({ re, im }, by) => ({ re: re.map((v) => v * by), im: im.map((v) => v * by) });
+
+function multiply(a, b) {
+  const { n } = a;
+  const out = zeros(n * n);
+  for (let i = 0; i < n; i++) {
+    for (let k = 0; k < n; k++) {
+      const [x, y] = [a.re[i * n + k], a.im[i * n + k]];
+      if (x === 0 && y === 0) continue;
+      for (let j = 0; j < n; j++) {
+        const [u, v] = [b.re[k * n + j], b.im[k * n + j]];
+        out.re[i * n + j] += x * u - y * v;
+        out.im[i * n + j] += x * v + y * u;
+      }
+    }
+  }
+  return out;
+}
+function dagger({ n, re, im }) {
+  const out = zeros(n * n);
+  for (let i = 0; i < n; i++) {
+    for (let j = 0; j < n; j++) {
+      out.re[j * n + i] = re[i * n + j];
+      out.im[j * n + i] = 0 - im[i * n + j];
+    }
+  }
+  return out;
+}
+
+/** Eigenvalues, ascending, and eigenvectors as columns, of a Hermitian matrix: reflections make it real with three diagonals, then QL. */
+function hermitianEigen({ n, re, im }) {
+  const most = largest({ re, im }) || 1;
+  const [a, b] = [re.map((v) => v / most), im.map((v) => v / most)];
+  const vectors = zeros(n * n);
+  let values;
+  if (b.every((v) => v === 0)) {
+    const it = symmetricEigen(a, n);
+    values = it.values;
+    for (let k = 0; k < n; k++) it.vector(k).forEach((v, i) => (vectors.re[i * n + k] = v));
+  } else {
+    const reflections = [];
+    const [d, e] = [new Float64Array(n), new Float64Array(n)];
+    const turn = [[1, 0]]; // the phases that make the entries beside the diagonal real
+    for (let k = 0; k < n - 1; k++) {
+      const m = n - k - 1;
+      const [x, y] = [new Float64Array(m), new Float64Array(m)];
+      let rest = 0;
+      for (let i = 0; i < m; i++) {
+        x[i] = a[(k + 1 + i) * n + k];
+        y[i] = b[(k + 1 + i) * n + k];
+        if (i) rest += x[i] * x[i] + y[i] * y[i];
+      }
+      const lead = Math.hypot(x[0], y[0]);
+      let phase = lead > 0 ? [x[0] / lead, y[0] / lead] : [1, 0];
+      e[k] = lead;
+      if (rest > 0) {
+        const length = Math.sqrt(lead * lead + rest);
+        e[k] = length;
+        x[0] = phase[0] * (lead + length);
+        y[0] = phase[1] * (lead + length);
+        phase = [-phase[0], -phase[1]];
+        const beta = 1 / (length * (length + lead));
+        // The matrix less v w† + w v†, with w = βAv − ½β(v†βAv)v.
+        const [p, q] = [new Float64Array(m), new Float64Array(m)];
+        let along = 0;
+        for (let i = 0; i < m; i++) {
+          let [s, t] = [0, 0];
+          const row = (k + 1 + i) * n + k + 1;
+          for (let j = 0; j < m; j++) {
+            s += a[row + j] * x[j] - b[row + j] * y[j];
+            t += a[row + j] * y[j] + b[row + j] * x[j];
+          }
+          p[i] = beta * s;
+          q[i] = beta * t;
+          along += x[i] * p[i] + y[i] * q[i];
+        }
+        for (let i = 0; i < m; i++) {
+          p[i] -= 0.5 * beta * along * x[i];
+          q[i] -= 0.5 * beta * along * y[i];
+        }
+        for (let i = 0; i < m; i++) {
+          const row = (k + 1 + i) * n + k + 1;
+          for (let j = 0; j < m; j++) {
+            a[row + j] -= x[i] * p[j] + y[i] * q[j] + p[i] * x[j] + q[i] * y[j];
+            b[row + j] -= y[i] * p[j] - x[i] * q[j] + q[i] * x[j] - p[i] * y[j];
+          }
+        }
+        reflections.push({ k, beta, x, y });
+      }
+      turn.push(C.mul(turn[k], phase));
+    }
+    for (let i = 0; i < n; i++) d[i] = a[i * n + i];
+    const z = new Float64Array(n * n);
+    for (let i = 0; i < n; i++) z[i * n + i] = 1;
+    const it = tridiagonalEigen(d, e, z);
+    values = it.values;
+    for (let k = 0; k < n; k++) {
+      const v = it.vector(k);
+      for (let i = 0; i < n; i++) {
+        vectors.re[i * n + k] = turn[i][0] * v[i];
+        vectors.im[i * n + k] = turn[i][1] * v[i];
+      }
+    }
+    for (const { k, beta, x, y } of reflections.reverse()) {
+      const [s, t] = [new Float64Array(n), new Float64Array(n)];
+      for (let i = 0; i < x.length; i++) {
+        const row = (k + 1 + i) * n;
+        for (let j = 0; j < n; j++) {
+          s[j] += x[i] * vectors.re[row + j] + y[i] * vectors.im[row + j];
+          t[j] += x[i] * vectors.im[row + j] - y[i] * vectors.re[row + j];
+        }
+      }
+      for (let i = 0; i < x.length; i++) {
+        const row = (k + 1 + i) * n;
+        for (let j = 0; j < n; j++) {
+          vectors.re[row + j] -= beta * (x[i] * s[j] - y[i] * t[j]);
+          vectors.im[row + j] -= beta * (x[i] * t[j] + y[i] * s[j]);
+        }
+      }
+    }
+  }
+  // Each vector is turned until the first of its largest entries is real and positive. Sizes that differ by round-off count as equal.
+  for (let k = 0; k < n; k++) {
+    const size = (i) => Math.hypot(vectors.re[i * n + k], vectors.im[i * n + k]);
+    let top = 0;
+    for (let i = 0; i < n; i++) top = Math.max(top, size(i));
+    let lead = 0;
+    while (!(size(lead) > (1 - 1e-6) * top)) lead++;
+    const [c, s] = [vectors.re[lead * n + k] / size(lead), -vectors.im[lead * n + k] / size(lead)];
+    for (let q = k; q < n * n; q += n) {
+      const [u, v] = [vectors.re[q], vectors.im[q]];
+      vectors.re[q] = u * c - v * s;
+      vectors.im[q] = u * s + v * c + 0;
+    }
+    vectors.im[lead * n + k] = 0;
+  }
+  return { values: Float64Array.from(values, (v) => v * most), vectors };
+}
+
+const matrix = Object.freeze({
+  eigh: (H) => hermitianEigen(hermitian(H, "H")),
+  evolve({ H, psi, t, hbar = 1 }) {
+    const a = hermitian(H, "H");
+    const { n } = a;
+    const start = stateOf(psi, "psi", n);
+    positive({ hbar });
+    const { values, vectors: v } = hermitianEigen(a);
+    const c = zeros(n); // how much of each eigenstate there is
+    for (let i = 0; i < n; i++) {
+      for (let k = 0; k < n; k++) {
+        c.re[k] += v.re[i * n + k] * start.re[i] + v.im[i * n + k] * start.im[i];
+        c.im[k] += v.re[i * n + k] * start.im[i] - v.im[i * n + k] * start.re[i];
+      }
+    }
+    const at = (time) => {
+      const out = zeros(n);
+      for (let k = 0; k < n; k++) {
+        const [x, y] = C.mul([c.re[k], c.im[k]], C.expi((-values[k] * time) / hbar));
+        for (let i = 0; i < n; i++) {
+          out.re[i] += v.re[i * n + k] * x - v.im[i * n + k] * y;
+          out.im[i] += v.re[i * n + k] * y + v.im[i * n + k] * x;
+        }
+      }
+      return out;
+    };
+    return typeof t === "number" ? at(t) : Array.from(t, at);
+  },
+  kron(A, B) {
+    const [a, b] = [square(A, "A"), square(B, "B")];
+    const n = a.n * b.n;
+    const out = zeros(n * n);
+    for (let i = 0; i < n; i++) {
+      for (let j = 0; j < n; j++) {
+        const p = Math.floor(i / b.n) * a.n + Math.floor(j / b.n);
+        const q = (i % b.n) * b.n + (j % b.n);
+        out.re[i * n + j] = a.re[p] * b.re[q] - a.im[p] * b.im[q];
+        out.im[i * n + j] = a.re[p] * b.im[q] + a.im[p] * b.re[q];
+      }
+    }
+    return out;
+  },
+  // What other languages have of their own.
+  multiply(A, B) {
+    const a = square(A, "A");
+    return multiply(a, square(B, "B", a.n));
+  },
+  dagger: (A) => dagger(square(A, "A")),
+  sum(terms) {
+    if (!terms.length) throw new RangeError("a sum needs at least one term");
+    const { n } = square(terms[0][1], "a matrix");
+    const out = zeros(n * n);
+    for (const [factor, A] of terms) {
+      const [a, [x, y]] = [square(A, "a matrix", n), cplx(factor)];
+      for (let q = 0; q < n * n; q++) {
+        out.re[q] += x * a.re[q] - y * a.im[q];
+        out.im[q] += x * a.im[q] + y * a.re[q];
+      }
+    }
+    return out;
+  },
+});
+
+// --- density matrices ----------------------------------------------------------------------------------------------------------------
+function outer({ re, im }) {
+  const n = re.length;
+  const out = zeros(n * n);
+  for (let i = 0; i < n; i++) {
+    for (let j = 0; j < n; j++) {
+      out.re[i * n + j] = re[i] * re[j] + im[i] * im[j];
+      out.im[i * n + j] = im[i] * re[j] - re[i] * im[j];
+    }
+  }
+  return out;
+}
+/** Where the states of the kept parts (rows) and of the others (columns) stand in the whole: `place(row) + there(column)`. */
+function split(size, dims, keep) {
+  const all = typeof dims === "number" ? [dims] : Array.from(dims);
+  const kept = typeof keep === "number" ? [keep] : Array.from(keep);
+  for (const d of all) positiveInt({ dims: d });
+  const product = (list) => list.reduce((p, k) => p * all[k], 1);
+  const states = product(all.map((_, k) => k));
+  if (states !== size) throw new RangeError(`dims ${all} make ${states} states, not ${size}`);
+  if (!kept.length || new Set(kept).size !== kept.length || !kept.every((k) => Number.isInteger(k) && k >= 0 && k < all.length)) {
+    throw new RangeError(`keep must name parts from 0 to ${all.length - 1}, each once, got ${kept}`);
+  }
+  const step = all.map((_, k) => all.slice(k + 1).reduce((p, d) => p * d, 1));
+  const places = (parts) => {
+    let out = [0];
+    for (const k of parts) out = out.flatMap((at) => Array.from({ length: all[k] }, (_, i) => at + i * step[k]));
+    return out;
+  };
+  return [places(kept), places(all.map((_, k) => k).filter((k) => !kept.includes(k)))];
+}
+/** A density matrix over its trace, which must be above zero. */
+function withUnitTrace(value) {
+  const { n, re, im } = hermitian(value, "rho");
+  let total = 0;
+  for (let i = 0; i < n; i++) total += re[i * n + i];
+  if (!(total > 0)) throw new RangeError("rho must have a positive trace");
+  return { n, ...scaled({ re, im }, 1 / total) };
+}
+
+const density = Object.freeze({
+  pure: (psi) => outer(stateOf(psi)),
+  reduce(psi, { dims, keep }) {
+    const v = stateOf(psi);
+    const [rows, others] = split(v.re.length, dims, keep);
+    const n = rows.length;
+    const out = zeros(n * n);
+    for (let i = 0; i < n; i++) {
+      for (let j = 0; j < n; j++) {
+        for (const o of others) {
+          const [p, q] = [rows[i] + o, rows[j] + o];
+          out.re[i * n + j] += v.re[p] * v.re[q] + v.im[p] * v.im[q];
+          out.im[i * n + j] += v.im[p] * v.re[q] - v.re[p] * v.im[q];
+        }
+      }
+    }
+    return out;
+  },
+  partialTrace(rho, { dims, keep }) {
+    const a = square(rho, "rho");
+    const [rows, others] = split(a.n, dims, keep);
+    const n = rows.length;
+    const out = zeros(n * n);
+    for (let i = 0; i < n; i++) {
+      for (let j = 0; j < n; j++) {
+        for (const o of others) {
+          const q = (rows[i] + o) * a.n + rows[j] + o;
+          out.re[i * n + j] += a.re[q];
+          out.im[i * n + j] += a.im[q];
+        }
+      }
+    }
+    return out;
+  },
+  /** Of a matrix `rho`, or of a state. */
+  expect(rho, A) {
+    const { n, re, im } = square(A, "A");
+    const v = finite(rho, "rho");
+    let [x, y] = [0, 0];
+    if (v.re.length === n && n > 1) {
+      stateOf(v, "rho", n);
+      for (let i = 0; i < n; i++) {
+        for (let j = 0; j < n; j++) {
+          const [p, q] = [v.re[i] * v.re[j] + v.im[i] * v.im[j], v.re[i] * v.im[j] - v.im[i] * v.re[j]]; // conj(ψ_i) ψ_j
+          x += re[i * n + j] * p - im[i * n + j] * q;
+          y += re[i * n + j] * q + im[i * n + j] * p;
+        }
+      }
+      return { re: x, im: y };
+    }
+    const r = square(v, "rho", n);
+    for (let i = 0; i < n; i++) {
+      for (let j = 0; j < n; j++) {
+        const [p, q] = [i * n + j, j * n + i];
+        x += r.re[p] * re[q] - r.im[p] * im[q];
+        y += r.re[p] * im[q] + r.im[p] * re[q];
+      }
+    }
+    return { re: x, im: y };
+  },
+  purity: (rho) => sizeOf(withUnitTrace(rho)),
+  entropy(rho, { base = 2 } = {}) {
+    if (!(base > 0 && base !== 1)) throw new RangeError(`base must be positive and not 1, got ${base}`);
+    let sum = 0;
+    for (const p of hermitianEigen(withUnitTrace(rho)).values) if (p > 0) sum += p * Math.log(p);
+    return Math.abs(sum) / Math.log(base);
+  },
+  concurrence(psi) {
+    const { re, im } = stateOf(psi, "psi", 4);
+    const at = (k) => [re[k], im[k]];
+    return (2 * Math.sqrt(C.abs2(C.sub(C.mul(at(0), at(3)), C.mul(at(1), at(2)))))) / sizeOf({ re, im });
+  },
+});
+
+// --- loss, heat and single runs ------------------------------------------------------------------------------------------------------
+const REACH = 3; // the largest norm of a step's exponent: far enough to be quick, short enough that no digits cancel
+const SLOW = 1e-10; // the rate, over the fastest, that tells what stays from what goes
+
+/** The entries of a matrix that are not zero, row by row: `{n, start, at, re, im}`. */
+function sparse({ n, re, im }) {
+  const start = new Int32Array(n + 1);
+  const [at, x, y] = [[], [], []];
+  for (let i = 0; i < n; i++) {
+    for (let j = 0; j < n; j++) {
+      const q = i * n + j;
+      if (re[q] === 0 && im[q] === 0) continue;
+      at.push(j);
+      x.push(re[q]);
+      y.push(im[q]);
+    }
+    start[i + 1] = at.length;
+  }
+  return { n, start, at: Int32Array.from(at), re: Float64Array.from(x), im: Float64Array.from(y) };
+}
+/** Adds S·v to `out`, for a `v` with so many columns. */
+function addLeft(S, v, out, columns) {
+  for (let i = 0; i < S.n; i++) {
+    for (let e = S.start[i]; e < S.start[i + 1]; e++) {
+      const [x, y] = [S.re[e], S.im[e]];
+      let from = S.at[e] * columns;
+      for (let to = i * columns; to < (i + 1) * columns; to++, from++) {
+        out.re[to] += x * v.re[from] - y * v.im[from];
+        out.im[to] += x * v.im[from] + y * v.re[from];
+      }
+    }
+  }
+}
+/** Adds v·S† to `out`, both square. */
+function addRight(S, v, out) {
+  const { n } = S;
+  for (let i = 0; i < n * n; i += n) {
+    for (let j = 0; j < n; j++) {
+      let [s, t] = [0, 0];
+      for (let e = S.start[j]; e < S.start[j + 1]; e++) {
+        const from = i + S.at[e];
+        s += v.re[from] * S.re[e] + v.im[from] * S.im[e];
+        t += v.im[from] * S.re[e] - v.re[from] * S.im[e];
+      }
+      out.re[i + j] += s;
+      out.im[i + j] += t;
+    }
+  }
+}
+
+/** dρ/dt = Gρ + ρG† + Σ LρL†, with G = −iH/ħ − ½ΣL†L. */
+class Generator {
+  constructor(H, jumps, hbar) {
+    positive({ hbar });
+    const { n, re, im } = hermitian(H, "H");
+    const each = Array.from(jumps, (L) => square(L, "each jump", n));
+    const loss = zeros(n * n);
+    for (const L of each) {
+      const K = multiply({ n, ...dagger(L) }, L);
+      for (let q = 0; q < n * n; q++) {
+        loss.re[q] += K.re[q];
+        loss.im[q] += K.im[q];
+      }
+    }
+    let [low, high] = [Infinity, -Infinity];
+    for (let i = 0; i < n; i++) {
+      low = Math.min(low, re[i * n + i]);
+      high = Math.max(high, re[i * n + i]);
+    }
+    // Taking the middle out of H changes no density matrix, and shortens the series.
+    for (let i = 0; i < n; i++) re[i * n + i] -= (low + high) / 2;
+    const widest = (a) => {
+      let most = 0;
+      for (let i = 0; i < n; i++) {
+        let sum = 0;
+        for (let j = 0; j < n; j++) sum += Math.hypot(a.re[i * n + j], a.im[i * n + j]);
+        most = Math.max(most, sum);
+      }
+      return most;
+    };
+    this.n = n;
+    this.shift = (low + high) / 2 / hbar;
+    this.size = widest({ re, im }) / hbar + widest(loss) / 2;
+    if (!Number.isFinite(this.size)) throw new RangeError("H and the jumps are too large");
+    this.G = sparse({ n, re: im.map((v, q) => v / hbar - loss.re[q] / 2), im: re.map((v, q) => -v / hbar - loss.im[q] / 2) });
+    this.jumps = each.map(sparse);
+  }
+  apply(rho) {
+    const { n, G, jumps } = this;
+    const out = zeros(n * n);
+    addLeft(G, rho, out, n);
+    addRight(G, rho, out);
+    for (const L of jumps) {
+      const half = zeros(n * n);
+      addLeft(L, rho, half, n);
+      addRight(L, half, out);
+    }
+    return out;
+  }
+  start(rho) {
+    const v = finite(rho, "rho");
+    return v.re.length === this.n && this.n > 1 ? outer(stateOf(v, "rho")) : square(v, "rho", this.n);
+  }
+  flow(rho, t) {
+    const steps = Math.ceil((2 * this.size * t) / REACH);
+    for (let k = 0; k < steps; k++) rho = series((v) => this.apply(v), rho, t / steps).total;
+    return rho;
+  }
+}
+/** The terms (t·act)^k v / k! until they no longer count, and their sum. */
+function series(act, v, t) {
+  const total = { re: Float64Array.from(v.re), im: Float64Array.from(v.im) };
+  const terms = [v];
+  let [size, small] = [0, 0];
+  while (small < 2) { // one term may vanish and the next not
+    const next = act(terms[terms.length - 1]);
+    const by = t / terms.length;
+    for (let q = 0; q < total.re.length; q++) {
+      total.re[q] += next.re[q] *= by;
+      total.im[q] += next.im[q] *= by;
+    }
+    terms.push(next);
+    size = Math.max(size, largest(total));
+    small = largest(next) <= 1e-17 * size ? small + 1 : 0;
+  }
+  return { terms, total };
+}
+
+/** Solves with a real matrix given by its columns, `[[row, value], …]` each. Its rows are put in an order that keeps it narrow first. */
+class Narrow {
+  constructor(columns) {
+    const n = columns.length;
+    const near = Array.from({ length: n }, () => new Set());
+    columns.forEach((column, c) => {
+      for (const [r] of column) {
+        near[r].add(c);
+        near[c].add(r);
+      }
+    });
+    // After Cuthill and McKee: outwards from a place at the edge, those with few neighbours first.
+    const place = new Int32Array(n).fill(-1);
+    const order = [];
+    const few = (a, b) => near[a].size - near[b].size;
+    for (const first of Array.from({ length: n }, (_, i) => i).sort(few)) {
+      if (place[first] >= 0) continue;
+      place[first] = order.length;
+      order.push(first);
+      for (let k = place[first]; k < order.length; k++) {
+        for (const to of [...near[order[k]]].sort(few)) {
+          if (place[to] >= 0) continue;
+          place[to] = order.length;
+          order.push(to);
+        }
+      }
+    }
+    let [below, above] = [0, 0];
+    columns.forEach((column, c) => {
+      for (const [r] of column) {
+        below = Math.max(below, place[r] - place[c]);
+        above = Math.max(above, place[c] - place[r]);
+      }
+    });
+    const reach = Math.min(above + below, n - 1); // exchanging rows widens it
+    const width = Math.min(below + reach + 1, n);
+    const row = (r) => (width === n ? r * n : r * width - r + below); // where column 0 of a row would be
+    const a = new Float64Array(n * width);
+    columns.forEach((column, c) => {
+      for (const [r, v] of column) a[row(place[r]) + place[c]] += v;
+    });
+    const swaps = new Int32Array(n);
+    for (let k = 0; k < n; k++) {
+      const [last, end] = [Math.min(k + below, n - 1), Math.min(k + reach, n - 1)];
+      let p = k;
+      for (let r = k + 1; r <= last; r++) if (Math.abs(a[row(r) + k]) > Math.abs(a[row(p) + k])) p = r;
+      swaps[k] = p;
+      const top = row(k);
+      if (p !== k) for (let c = k; c <= end; c++) [a[top + c], a[row(p) + c]] = [a[row(p) + c], a[top + c]];
+      for (let r = k + 1; r <= last; r++) {
+        const at = row(r);
+        if (a[at + k] === 0) continue;
+        const f = (a[at + k] /= a[top + k]);
+        for (let c = k + 1; c <= end; c++) a[at + c] -= f * a[top + c];
+      }
+    }
+    Object.assign(this, { n, a, row, below, reach, swaps, place });
+  }
+  solve(b) {
+    const { n, a, row, below, reach, swaps, place } = this;
+    const x = new Float64Array(n);
+    for (let i = 0; i < n; i++) x[place[i]] = b[i];
+    for (let k = 0; k < n; k++) {
+      const p = swaps[k];
+      if (p !== k) [x[k], x[p]] = [x[p], x[k]];
+      for (let r = k + 1; r <= Math.min(k + below, n - 1); r++) x[r] -= a[row(r) + k] * x[k];
+    }
+    for (let k = n - 1; k >= 0; k--) {
+      for (let c = k + 1; c <= Math.min(k + reach, n - 1); c++) x[k] -= a[row(k) + c] * x[c];
+      x[k] /= a[row(k) + k];
+    }
+    return Float64Array.from({ length: n }, (_, i) => x[place[i]]);
+  }
+}
+
+/** The columns of ε − 𝓛 for a Hermitian ρ written as the real matrix Re ρ + Im ρ. */
+function realColumns({ n, G, jumps }, eps) {
+  const turned = ({ start, at, re, im }) => { // by columns: [row, re, im]
+    const out = Array.from({ length: n }, () => []);
+    for (let i = 0; i < n; i++) for (let e = start[i]; e < start[i + 1]; e++) out[at[e]].push([i, re[e], im[e]]);
+    return out;
+  };
+  const [drift, kicks] = [turned(G), jumps.map(turned)];
+  const sum = new Float64Array(n * n);
+  const columns = [];
+  for (let i = 0; i < n; i++) {
+    for (let j = 0; j < n; j++) {
+      const touched = new Set();
+      const add = (q, x, y) => {
+        touched.add(q);
+        sum[q] -= x + y;
+      };
+      for (const [a, b, z] of i === j ? [[i, i, [1, 0]]] : [[i, j, [0.5, 0.5]], [j, i, [0.5, -0.5]]]) {
+        for (const [r, x, y] of drift[a]) add(r * n + b, ...C.mul(z, [x, y]));
+        for (const [c, x, y] of drift[b]) add(a * n + c, ...C.mul(z, [x, -y]));
+        for (const L of kicks) {
+          for (const [r, x, y] of L[a]) {
+            const half = C.mul(z, [x, y]);
+            for (const [c, u, v] of L[b]) add(r * n + c, ...C.mul(half, [u, -v]));
+          }
+        }
+      }
+      const q = i * n + j;
+      add(q, -eps, 0);
+      columns.push(Array.from(touched, (r) => [r, sum[r]]));
+      for (const r of touched) sum[r] = 0;
+    }
+  }
+  return columns;
+}
+
+function drawn(random) {
+  const v = random();
+  if (!(v >= 0 && v < 1)) throw new RangeError(`random must give numbers from 0 up to but not 1, got ${v}`);
+  return v;
+}
+
+const lindblad = Object.freeze({
+  evolve({ H, jumps, rho, times, hbar = 1 }) {
+    const gen = new Generator(H, jumps, hbar);
+    let [now, at] = [0, gen.start(rho)];
+    return Array.from(timesOf(times), (t) => {
+      at = gen.flow(at, t - now);
+      now = t;
+      return { re: at.re.slice(), im: at.im.slice() };
+    });
+  },
+  stepper({ H, jumps, dt, hbar = 1 }) {
+    positive({ dt });
+    const gen = new Generator(H, jumps, hbar);
+    return Object.freeze({
+      dt,
+      step(rho, steps = 1) {
+        if (!(Number.isInteger(steps) && steps >= 0)) throw new RangeError(`steps must be a whole number from 0, got ${steps}`);
+        const { re, im } = gen.flow(gen.start(rho), dt * steps);
+        return { re, im };
+      },
+    });
+  },
+  /** ε(ε − 𝓛)⁻¹ρ is the mean of ρ(t) over a very long time. It is taken of two starts, which must come to the same. */
+  steady({ H, jumps, hbar = 1 }) {
+    const gen = new Generator(H, jumps, hbar);
+    const { n } = gen;
+    if (n === 1) return { re: Float64Array.of(1), im: Float64Array.of(0) };
+    const refuse = () => { throw new RangeError("there is more than one steady state"); };
+    if (gen.size === 0) refuse();
+    // Two states that differ in everything: a mixture with uneven shares, and a pure one with uneven amplitudes and phases.
+    const share = (x, i) => 1 + ((x * (i + 1)) % 1);
+    let a = new Float64Array(n * n);
+    for (let i = 0; i < n; i++) a[i * n + i] = share((Math.sqrt(5) - 1) / 2, i);
+    const wave = zeros(n);
+    for (let i = 0; i < n; i++) {
+      [wave.re[i], wave.im[i]] = C.scale(C.expi(i * i), Math.sqrt(share(Math.SQRT2 - 1, i)));
+    }
+    const pair = outer(wave);
+    let b = pair.re.map((v, q) => v + pair.im[q]);
+    const inverse = new Narrow(realColumns(gen, SLOW * 2 * gen.size));
+    const next = (x) => {
+      const y = inverse.solve(x);
+      let total = 0;
+      for (let i = 0; i < n; i++) total += y[i * n + i];
+      return y.map((v) => v / total);
+    };
+    let apart = Infinity;
+    for (let k = 0; k < 20 && !(apart < 1e-13); k++) {
+      [a, b] = [next(a), next(b)];
+      apart = a.reduce((most, v, q) => Math.max(most, Math.abs(v - b[q])), 0);
+    }
+    if (!(apart < 1e-9)) refuse();
+    const out = zeros(n * n);
+    for (let i = 0; i < n; i++) {
+      for (let j = 0; j < n; j++) {
+        out.re[i * n + j] = (a[i * n + j] + a[j * n + i]) / 2;
+        out.im[i * n + j] = (a[i * n + j] - a[j * n + i]) / 2;
+      }
+    }
+    return out;
+  },
+  trajectory({ H, jumps, psi, times, random, hbar = 1 }) {
+    const gen = new Generator(H, jumps, hbar);
+    const { n } = gen;
+    const at0 = stateOf(psi, "psi", n);
+    let [now, at] = [0, scaled(at0, 1 / Math.sqrt(sizeOf(at0)))];
+    const [states, clicks] = [[], []];
+    const drift = (v) => {
+      const out = zeros(n);
+      addLeft(gen.G, v, out, 1);
+      return out;
+    };
+    let least = drawn(random); // the next click comes when the chance that there was none falls to this
+    for (const t of timesOf(times)) {
+      while (now < t) {
+        const step = gen.size > 0 ? Math.min(t - now, REACH / gen.size) : t - now;
+        const { terms } = series(drift, at, step);
+        const part = (s) => {
+          const out = zeros(n);
+          for (let k = terms.length - 1; k >= 0; k--) {
+            for (let i = 0; i < n; i++) {
+              out.re[i] = out.re[i] * s + terms[k].re[i];
+              out.im[i] = out.im[i] * s + terms[k].im[i];
+            }
+          }
+          return out;
+        };
+        const end = part(1);
+        if (sizeOf(end) <= least) {
+          let [lo, hi] = [0, 1];
+          for (let mid = 0.5; lo < mid && mid < hi; mid = (lo + hi) / 2) {
+            if (sizeOf(part(mid)) > least) lo = mid;
+            else hi = mid;
+          }
+          const last = part(hi);
+          const after = gen.jumps.map((L) => {
+            const out = zeros(n);
+            addLeft(L, last, out, 1);
+            return out;
+          });
+          let total = 0;
+          const sums = after.map((v) => (total += sizeOf(v)));
+          if (total > 0) { // or it was round-off that made the norm fall
+            const pick = drawn(random) * total;
+            const which = Math.max(sums.findIndex((s) => s > pick), 0);
+            at = scaled(after[which], 1 / Math.sqrt(sizeOf(after[which])));
+            now += hi * step;
+            clicks.push({ t: now, jump: which });
+            least = drawn(random);
+            continue;
+          }
+        }
+        at = end;
+        now = step === t - now ? t : now + step;
+      }
+      const [c, s] = C.scale(C.expi(-gen.shift * t), 1 / Math.sqrt(sizeOf(at)));
+      states.push({ re: at.re.map((v, i) => v * c - at.im[i] * s), im: at.im.map((v, i) => v * c + at.re[i] * s) });
+    }
+    return { states, clicks };
+  },
+});
+
+// --- number states -------------------------------------------------------------------------------------------------------------------
+const MODES = 8; // the most fermion modes, which make 256 states
+/** e^{−root²/2} rootⁿ/√n! for n below `count`. */
+function numberAmplitudes(root, count) {
+  const out = new Float64Array(count);
+  let [now, power] = [1, (-root * root) / 2];
+  for (let n = 0; n < count; n++) {
+    out[n] = whole(now, power);
+    [, now, power] = tame(0, (now * root) / Math.sqrt(n + 1), power);
+  }
+  return out;
+}
+function modeSizes(sizes) {
+  const all = typeof sizes === "number" ? [sizes] : Array.from(sizes);
+  if (!all.length) throw new RangeError("sizes must name at least one mode");
+  for (const s of all) positiveInt({ sizes: s });
+  return all;
+}
+
+const fock = Object.freeze({
+  lower(size) {
+    positiveInt({ size });
+    const out = zeros(size * size);
+    for (let n = 1; n < size; n++) out.re[(n - 1) * size + n] = Math.sqrt(n);
+    return out;
+  },
+  poisson(mean, n) {
+    if (!(mean >= 0 && Number.isFinite(mean))) throw new RangeError(`mean must not be negative, got ${mean}`);
+    const places = typeof n === "number" ? [n] : Array.from(n);
+    for (const v of places) if (!(Number.isInteger(v) && v >= 0)) throw new RangeError(`n must be whole numbers from 0, got ${v}`);
+    const sizes = numberAmplitudes(Math.sqrt(mean), places.reduce((a, b) => Math.max(a, b), -1) + 1);
+    return mapX(n, (v) => sizes[v] ** 2);
+  },
+  coherent(alpha, size) {
+    positiveInt({ size });
+    const [x, y] = cplx(alpha);
+    const mean = x * x + y * y;
+    if (!Number.isFinite(mean)) throw new RangeError("alpha must be finite");
+    const sizes = numberAmplitudes(Math.hypot(x, y), size + 1);
+    let lost = 0;
+    if (mean < size) { // what is cut off, term by term, so that a small share keeps its digits
+      for (let n = size, term = sizes[size] ** 2; term > 1e-17 * lost; term *= mean / n) {
+        lost += term;
+        n++;
+      }
+    } else lost = Math.max(1 - sizes.subarray(0, size).reduce((s, v) => s + v * v, 0), 0);
+    const angle = Math.atan2(y, x);
+    const out = zeros(size);
+    for (let n = 0; n < size; n++) [out.re[n], out.im[n]] = C.scale(C.expi(n * angle), sizes[n]);
+    return { ...out, lost };
+  },
+  modes(sizes) {
+    const all = modeSizes(sizes);
+    const one = (n) => Float64Array.from({ length: n * n }, (_, q) => (q % (n + 1) === 0 ? 1 : 0));
+    const product = (list) => list.reduce((p, s) => p * s, 1);
+    return all.map((s, j) => matrix.kron(matrix.kron(one(product(all.slice(0, j))), fock.lower(s)), one(product(all.slice(j + 1)))));
+  },
+  beamSplitter(psi, { sizes, theta, phase = 0 }) {
+    const all = modeSizes(sizes);
+    if (all.length !== 2 || all[0] + all[1] - 2 > MOST_SPIN) throw new RangeError(`sizes must be those of two modes, for at most ${MOST_SPIN} quanta together, got ${all}`);
+    const [first, second] = all;
+    const v = stateOf(psi, "psi", first * second);
+    const [c, s] = [Math.cos(theta), Math.sin(theta)];
+    const out = zeros(first * second);
+    const turn = Array.from({ length: first + second }, (_, n) => C.expi((phase + PI / 2) * n));
+    let lost = 0;
+    let d = Float64Array.of(1);
+    // Two modes that hold `total` quanta are a spin total/2, with m half the difference, and the mixing turns it about an axis across z.
+    for (let total = 0; total < first + second - 1; total++) {
+      if (total) d = growSpin(d, total, c, s);
+      const place = (n) => (total - n) * second + n; // n counts the quanta in the second mode
+      const part = [];
+      for (let n = Math.max(0, total - first + 1); n <= Math.min(total, second - 1); n++) {
+        const q = place(n);
+        if (v.re[q] !== 0 || v.im[q] !== 0) part.push([n, ...C.mul([v.re[q], v.im[q]], turn[n])]);
+      }
+      if (!part.length) continue;
+      for (let n = 0; n <= total; n++) {
+        let [x, y] = [0, 0];
+        for (const [from, re, im] of part) {
+          const w = d[n * (total + 1) + from];
+          x += w * re;
+          y += w * im;
+        }
+        if (n < second && total - n < first) [out.re[place(n)], out.im[place(n)]] = C.mul([x, y], [turn[n][0], -turn[n][1]]);
+        else lost += x * x + y * y;
+      }
+    }
+    return { ...out, lost };
+  },
+  fermions(modes) {
+    if (!(Number.isInteger(modes) && modes >= 1 && modes <= MODES)) throw new RangeError(`modes must be a whole number from 1 to ${MODES}, got ${modes}`);
+    const size = 2 ** modes;
+    return Array.from({ length: modes }, (_, j) => {
+      const out = zeros(size * size);
+      const bit = 2 ** (modes - 1 - j);
+      for (let from = 0; from < size; from++) {
+        if (!(from & bit)) continue;
+        let before = Math.floor(from / (2 * bit)); // the modes before this one: a minus for every fermion there
+        let sign = 1;
+        for (; before; before >>= 1) if (before & 1) sign = -sign;
+        out.re[(from - bit) * size + from] = sign;
+      }
+      return out;
+    });
+  },
+});
+
+// --- an atom in a cavity -------------------------------------------------------------------------------------------------------------
+class JaynesCummings {
+  constructor({ g, delta = 0, hbar = 1 }) {
+    positive({ g, hbar });
+    Object.assign(this, { g, delta, hbar });
+  }
+  rabi(n) {
+    if (!(Number.isInteger(n) && n >= 0)) throw new RangeError(`n must be a whole number from 0, got ${n}`);
+    return Math.hypot(this.delta, 2 * this.g * Math.sqrt(n + 1));
+  }
+  levels(n) {
+    const half = (this.hbar * this.rabi(n)) / 2;
+    return [-half, half];
+  }
+  excited(amplitudes, t) {
+    const { re, im } = stateOf(amplitudes, "amplitudes");
+    const weight = re.map((v, n) => v * v + im[n] * im[n]);
+    const rate = weight.map((_, n) => this.rabi(n));
+    return mapX(t, (time) => weight.reduce((sum, w, n) => sum + w * (1 - (4 * this.g ** 2 * (n + 1) * Math.sin((rate[n] * time) / 2) ** 2) / rate[n] ** 2), 0));
+  }
+}
+const cavity = Object.freeze({ jaynesCummings: (opts) => new JaynesCummings(opts) });
+
 const version = "0.1.0";
-return { fft, units, Grid, Grid2D, wells, scatter, packets, fourier, superpose, solve1d, evolve1d, evolve2d, solve2d, phaseSpace, hydrogen, qubit, bell, eraser, ghost, paths, hom, frames, lattice, grover, shor, ions, zeno, hbt, spin, condensate, teleport, bragg, version };
+return { fft, units, Grid, Grid2D, wells, scatter, packets, fourier, superpose, solve1d, evolve1d, evolve2d, solve2d, phaseSpace, hydrogen, qubit, bell, eraser, ghost, paths, hom, frames, lattice, grover, shor, ions, zeno, hbt, spin, condensate, teleport, bragg, matrix, density, lindblad, fock, cavity, version };
 })();
 
 // demos/kit/draw.js

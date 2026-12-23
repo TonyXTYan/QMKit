@@ -69,8 +69,8 @@ This is version 0.1.0. What these pages describe is built and tested, but names 
 
 | | |
 |---|---|
-| Built | One particle on a 1D or 2D periodic grid, with a static potential, absorbing edges and, in 2D, a vector potential. Eigenstates and scattering in 1D. Closed forms for the rest |
+| Built | One particle on a 1D or 2D periodic grid, with a static potential, absorbing edges and, in 2D, a vector potential. Eigenstates and scattering in 1D. [Small systems](small-systems.md) held in a matrix, with loss: up to about 60 states for a density matrix and 200 for a pure state. Closed forms for the rest |
 | Planned | More than two dimensions, several particles on one grid, time-dependent and pair potentials as objects, lattice pulses, and units for cold atoms |
-| Not planned | General open systems, which [QuTiP](https://qutip.org) does well, and plotting: functions return arrays |
+| Not planned | Larger or more general open systems, which [QuTiP](https://qutip.org) does well, and plotting: functions return arrays |
 
 [Implementations](tracks.md) says how the languages differ.
