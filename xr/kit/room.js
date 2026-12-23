@@ -5,7 +5,8 @@
 //   load(gl)                       makes what it needs on the graphics card
 //   step(dt, { head, vr })         lets time pass; `head` is where the viewer is, in metres from the middle of the scene
 //   bake()                         works out its clouds for this moment
-//   things({ head, hot })          { fogs, lines, balls, boards }, each a list for fog.js and things.js.
+//   things({ head, hot })          { fogs, lines, balls, boards }, each a list for fog.js and things.js. A line or a ball `inside` a
+//                                  cloud shows through it.
 //                                  `hot` holds the ids of what is pointed at
 //   grips()                        what a hand can take hold of, for hands.js
 //   buttons({ vr }), tell()        what the page and the board offer and say
@@ -136,9 +137,9 @@ export class Room {
     // Behind the cloud first, then the cloud, then what stands before it. Ends of lines are close enough to go by their middles.
     const deep = (p) => length(sub(p, head));
     const behind = (p) => deep(p) > far;
-    const lines = [...shown.lines, ...rays].map((l) => ({ ...l, behind: behind(times([l.a[0] + l.b[0], l.a[1] + l.b[1], l.a[2] + l.b[2]], 0.5)) }));
-    lines.sort((a, b) => b.behind - a.behind);
-    const split = lines.filter((l) => l.behind).length;
+    const lines = [...shown.lines, ...rays].map((l) => ({ ...l, turn: l.inside ? 1 : behind(times([l.a[0] + l.b[0], l.a[1] + l.b[1], l.a[2] + l.b[2]], 0.5)) ? 0 : 2 }));
+    lines.sort((a, b) => a.turn - b.turn);
+    const [split, before] = [0, 1].map((turn) => lines.filter((l) => l.turn <= turn).length);
     const placed = boards.map((b) => ({ ...b, far: deep([b.board[12], b.board[13], b.board[14]]) })).sort((a, b) => b.far - a.far);
     this.things.ready(lines, boards);
     eyes.forEach((eye, i) => this.fogs.look(eye, i, shown.fogs, share));
@@ -154,7 +155,8 @@ export class Room {
       for (const b of shown.balls) if (!b.inside && behind(b.at)) this.things.ball(eye, b);
       for (const b of placed) if (b.far > far) this.things.board(eye, b);
       this.fogs.lay(eye, i, middle);
-      this.things.line(eye, split, lines.length, pixel);
+      this.things.line(eye, split, before, pixel, { inside: true });
+      this.things.line(eye, before, lines.length, pixel);
       for (const b of shown.balls) if (b.inside || !behind(b.at)) this.things.ball(eye, b);
       for (const b of placed) if (b.far <= far) this.things.board(eye, b);
     });

@@ -17,7 +17,10 @@ import { Hands, miss, under } from "../../xr/kit/hands.js";
 import { after, fromTo, inverse, place, point, product, turnAbout, turned, unit } from "../../xr/kit/math.js";
 import { Pace } from "../../xr/kit/pace.js";
 import { Bell, HANDS } from "../../xr/bell.js";
+import { ATOMS, BENT, Condensate, FAR, PARK, UNIT } from "../../xr/condensate.js";
+import { BEAM, GAS, Twin, WALL, potential, stepFor } from "../../xr/gas.js";
 import { KEYS, Mixture, STATES } from "../../xr/mixture.js";
+import { Threads } from "../../xr/threads.js";
 import { install } from "./headset.js";
 
 const near = (a, b, tolerance, words = "") => assert.ok(Math.abs(a - b) <= tolerance, `${words} got ${a}, wanted ${b} ± ${tolerance}`);
@@ -384,4 +387,149 @@ test("a headset that cannot say where the floor is still works", async () => {
   await room.enter();
   run(3);
   near(Math.hypot(...[0, 2].map((i) => world([0, 0, 0])[i])), 1.4, 1e-3);
+});
+
+// --- the gas --------------------------------------------------------------------------------------------------------------------------------
+// `Twin` does the sums of the graphics card in plain JavaScript. tests/js/xr_gas.html compares the two in a browser.
+const calm = { lift: 1, damping: 0, mu: 1.5 };
+test("a gas whose atoms ignore each other swings like a pendulum, and keeps its atoms", () => {
+  const gas = new Twin({ ...calm, n: 22, reach: 4.4, push: 0 }).fill((x, y, z) => [Math.exp(-((x - 0.9) ** 2 + y * y + z * z) / 2), 0]);
+  const first = gas.mean((x) => x);
+  const steps = Math.round(1.2 / gas.dt);
+  for (let k = 1; k <= 3; k++) {
+    gas.step(steps);
+    const { mean, all } = gas.mean((x) => x);
+    near(mean, first.mean * Math.cos(k * steps * gas.dt), 0.02);
+    near(all / first.all, 1, 0.01);
+  }
+});
+/** The lowest state of a round trap by itself, along r alone: another way to the same answer. Returns ∫|ψ|² and ⟨r²⟩. */
+function round(mu, { n = 120, far = 5.2 } = {}) {
+  const h = far / n;
+  const r = Float64Array.from({ length: n }, (_, i) => (i + 1) * h);
+  let u = r.map((v) => v * Math.sqrt(Math.max(mu - (v * v) / 2, 0)));
+  for (let s = 0; s < 9000; s++) {
+    u = u.map((v, i) => {
+      const bend = ((u[i - 1] ?? 0) - 2 * v + (u[i + 1] ?? 0)) / (h * h);
+      return v - 0.4 * h * h * (-0.5 * bend + (r[i] ** 2 / 2 + (v / r[i]) ** 2 - mu) * v);
+    });
+  }
+  const all = u.reduce((s, v) => s + v * v, 0);
+  return { all: 4 * Math.PI * h * all, r2: u.reduce((s, v, i) => s + (v * r[i]) ** 2, 0) / all };
+}
+test("atoms that push each other settle into the lowest state, and stay there", () => {
+  const exact = round(5);
+  const gas = new Twin({ ...calm, n: 30, reach: 4.6, mu: 5 }).fill((x, y, z) => [Math.sqrt(Math.max(5 - (x * x + y * y + z * z) / 2, 0)), 0]);
+  const wide = () => gas.mean((x, y, z) => x * x + y * y + z * z);
+  gas.step(170, true);
+  near(wide().all / exact.all, 1, 0.01);
+  near(wide().mean, exact.r2, 0.02);
+  gas.step(20);
+  near(wide().mean, exact.r2, 0.03);
+});
+test("the number of atoms on the board is that of the gas in its trap", () => {
+  const { mu, lift } = GAS;
+  const gas = new Twin({ ...GAS, n: 34, reach: 5.2 }).fill((x, y, z) => [Math.sqrt(Math.max(mu - (x * x + (lift * y) ** 2 + z * z) / 2, 0)), 0]);
+  gas.step(80, true);
+  const many = ((8 * Math.PI) / 15) * mu * (2 * mu) ** 1.5 / lift; // of a gas that bends for nothing
+  near(gas.mean(() => 1).all / many, BENT, 0.01);
+  const trap = qm.condensate.trap({ atoms: ATOMS / BENT, axial: lift / UNIT.time, radial: 1 / UNIT.time, a: 7.512e-9, m: 6.6464731e-27, hbar: qm.units.SI.hbar });
+  near((trap.chemical(1) * UNIT.time) / qm.units.SI.hbar, mu, 1e-6);
+  near(ATOMS, 29930, 40);
+  near(UNIT.length * 1e6, 7.107, 1e-3);
+});
+test("two halves that fly into each other make stripes as far apart as two waves would", () => {
+  // Too few atoms to push: two packets from ±d, each as wide as the trap would have it. After a time t the stripes are πt/d apart.
+  const d = 1.7;
+  const gas = new Twin({ ...calm, n: 44, reach: 6.2, push: 0, damping: 0 });
+  gas.tools.trap = 0;
+  for (const [turn, middle] of [[1, "bright"], [-1, "dark"]]) {
+    gas.fill((x, y, z) => [(Math.exp(-((x - d) ** 2) / 0.72) + turn * Math.exp(-((x + d) ** 2) / 0.72)) * Math.exp(-(y * y + z * z) / 2), 0]);
+    const steps = Math.round(1.1 / gas.dt);
+    gas.step(steps);
+    const t = steps * gas.dt;
+    const { n } = gas;
+    const row = Array.from({ length: n }, (_, i) => {
+      const q = ((n / 2) * n + n / 2) * n + i;
+      return gas.re[q] ** 2 + gas.im[q] ** 2;
+    });
+    // Compared with the exact answer for packets that spread freely.
+    const s2 = 0.36;
+    const exact = (x) => {
+      const w = [1, t / s2]; // 1 + it/σ²
+      const size = w[0] ** 2 + w[1] ** 2;
+      const one = (c) => {
+        const e = (-((x - c) ** 2) / (2 * s2)) / size;
+        return [Math.exp(e) * Math.cos(-e * w[1]), Math.exp(e) * Math.sin(-e * w[1])];
+      };
+      const [a, b] = [one(d), one(-d)];
+      return (a[0] + turn * b[0]) ** 2 + (a[1] + turn * b[1]) ** 2;
+    };
+    const wanted = row.map((_, i) => exact(gas.at(i)));
+    const scale = Math.max(...row) / Math.max(...wanted);
+    row.forEach((v, i) => near(v / Math.max(...row), (wanted[i] * scale) / Math.max(...row), 0.06, `${middle} at ${gas.at(i).toFixed(2)}:`));
+  }
+});
+/** A block of ψ given by a function of the block's own points, looked through from end to end. */
+function threadsOf(f, { n = 32, dense = 0.1 } = {}) {
+  const threads = new Threads(n);
+  for (let k = 0, q = 0; k < n; k++) for (let j = 0; j < n; j++) for (let i = 0; i < n; i++, q += 2) threads.data.set(f(i, j, k), q);
+  threads.look(0, n, dense);
+  return threads;
+}
+test("a vortex is found where the gas has one, a line or a ring, and only there", () => {
+  const soft = (x, y) => [x, y].map((v) => v / Math.hypot(x, y, 1));
+  const [line, ring] = [threadsOf((x, y) => soft(x - 14.3, y - 17.8)), threadsOf((x, y, z) => soft(Math.hypot(x - 15.5, y - 15.5) - 8, z - 15.2))];
+  const one = line.find();
+  assert.equal(one.many, 1);
+  assert.ok(one.pieces.length > 20);
+  for (const p of one.pieces.flat()) all(p.slice(0, 2), [14.3, 17.8], 0.05, "the line");
+  const two = ring.find();
+  assert.equal(two.many, 1);
+  for (const [x, y, z] of two.pieces.flat()) {
+    near(Math.hypot(x - 15.5, y - 15.5), 8, 0.08, "the ring's radius");
+    near(z, 15.2, 0.05, "the ring's height");
+  }
+  const round = two.pieces.reduce((sum, [a, b]) => sum + Math.hypot(...a.map((v, i) => v - b[i])), 0);
+  near(round, 2 * Math.PI * 8, 1.5, "once round the ring");
+  // Gone from the block, gone from the list. And no gas, no vortex, however its phase runs.
+  line.data.fill(1);
+  line.look(0, 32, 0.1);
+  assert.equal(line.find().pieces.length, 0);
+  assert.equal(threadsOf((x, y) => soft(x - 14.3, y - 17.8).map((v) => 0.01 * v)).find().pieces.length, 0);
+  assert.equal(threadsOf((x) => [Math.cos(x), Math.sin(x)]).find().pieces.length, 0);
+});
+test("the rod waits where there is no gas, however far the halves are pulled apart", () => {
+  for (let apart = 0; apart <= FAR; apart += 0.1) assert.ok(potential(PARK[0], 0, PARK[1], { apart, trap: 1, beam: PARK, push: 0 }, GAS) > 1.1 * GAS.mu, `${apart}`);
+});
+/** The scene with a gas that only counts its steps. */
+function counted(rate, seconds, script = {}) {
+  const scene = new Condensate();
+  let steps = 0;
+  scene.gas = { tools: {}, dt: stepFor(GAS), step: (n) => (steps += n) };
+  const press = (label) => scene.buttons().find((b) => b.label === label).act();
+  for (let i = 0; i < rate * seconds; i++) {
+    if (script[i]) press(script[i]);
+    scene.step(1 / rate, { head: [0, 0, 1.4], dt: 1 / rate });
+  }
+  return { scene, time: steps * scene.gas.dt };
+}
+test("the tools and the clock keep to the time that the gas was given, however slow the pictures are", () => {
+  for (const rate of [15, 30, 60, 90, 120]) {
+    const { scene, time } = counted(rate, 4, { 0: "Stir it", [rate]: "Pull it apart" });
+    near(scene.t, time, 1e-9, `at ${rate} pictures a second`);
+    near(scene.stirring, time, 1e-9);
+    assert.ok(scene.apart <= 1.1 * time);
+  }
+  assert.ok(counted(15, 4).time < 0.6 * counted(60, 4).time, "what a slow graphics card cannot bear is left out");
+});
+test("what is let go stays as far apart as it was then", () => {
+  const { scene } = counted(60, 6, { 0: "Pull it apart", 10: "Let it fly" });
+  assert.ok(scene.done);
+  assert.ok(scene.apart > 0 && scene.apart < 0.3 && !scene.halves, `${scene.apart}`);
+  assert.doesNotMatch(scene.tell().story, /Two clouds/);
+  assert.ok(counted(60, 8, { 0: "Pull it apart", 170: "Let it fly" }).scene.halves);
+});
+test("a step is short enough not to run away", () => {
+  assert.ok(stepFor(GAS) * (8 / ((2 * GAS.reach) / GAS.n) ** 2 + 30 + BEAM.push + WALL.push + GAS.mu) < 2);
 });

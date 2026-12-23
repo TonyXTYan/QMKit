@@ -59,11 +59,12 @@ export function page(scene, section) {
     const names = offered.map((it) => it.label).join("\n") + rows.map(([name]) => name).join("\n");
     if (names !== laid) {
       laid = names;
-      const at = [...buttons.children].indexOf(document.activeElement);
-      buttons.replaceChildren(...offered.map((it, i) => Object.assign(document.createElement("button"), {
-        type: "button", textContent: it.label, onclick: () => (room.buttons()[i].act(), (shown = 0)),
+      const at = document.activeElement?.parentNode === buttons ? document.activeElement.textContent : null;
+      buttons.replaceChildren(...offered.map((it) => Object.assign(document.createElement("button"), {
+        // By its name: there may be more or fewer buttons since these were laid out, and one that is gone does nothing.
+        type: "button", textContent: it.label, onclick: () => (room.buttons().find((b) => b.label === it.label)?.act(), (shown = 0)),
       })));
-      if (at >= 0) buttons.children[at]?.focus();
+      if (at) [...buttons.children].find((b) => b.textContent === at)?.focus();
       list.replaceChildren(...rows.map(([name]) => {
         const row = document.createElement("div");
         make(row, "dt", { textContent: name });

@@ -52,6 +52,7 @@ export class Baker {
     this.program = program(gl, PLANE, `#version 300 es
 precision highp float;
 precision highp sampler2D;
+precision highp sampler3D;
 uniform float n;       // values along each side
 uniform float layer;   // the first of the layers that are drawn now
 uniform vec3 lamp;     // towards the lamp, as far as the shading looks
