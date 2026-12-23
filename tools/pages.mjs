@@ -82,6 +82,7 @@ export const embed = (demo, at) => `<!DOCTYPE html>
 <meta name="description" content="${safe(lineOf(demo))}">
 <meta name="robots" content="noindex">
 <link rel="stylesheet" href="${at}style.css">
+<script>/* before anything is drawn, so that a light page never flashes */ if (/[?&;]theme=light(?![^&;])/.test(location.search)) document.documentElement.dataset.theme = "light";</script>
 </head>
 <body class="embed" data-demo="${demo.name}">
 <main></main>
