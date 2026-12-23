@@ -11562,18 +11562,22 @@ const place = (r) => r - RUNGS.low;
 const momentum = (r) => 2 * r - 1;
 const fresh = (n) => ({ re: Array.from({ length: R }, () => new Float64Array(n)), im: Array.from({ length: R }, () => new Float64Array(n)) });
 
-/** `window` is how much of space the picture of the cloud can hold, in µm, on `points` points. */
+/**
+ * `window` is how much of space the picture of the cloud can hold, in µm, on `points` points. Clouds a whole window apart would seem to
+ * meet, in the picture and in the fringe alike, because the velocities are that far apart. `fine` puts more of them in between, for loops
+ * that many times as wide.
+ */
 class Ladder {
   #matrices = new Map();
   #pulses = {};
-  constructor({ atom = "he4", angle = 90, duration = 10, spread = 2, window = 460, points = 512 } = {}) {
+  constructor({ atom = "he4", angle = 90, duration = 10, spread = 2, window = 460, points = 512, fine = 1 } = {}) {
     this.p = { atom, angle, duration, spread, order: 1, shape: "gaussian", drive: "rabi", rabi: 1, detuning: 0 };
     const s = scales(this.p);
-    Object.assign(this, { duration, points, sigma: s.spread, rate: s.perMicrosecond, k: 1e-6 * s.k, recoil: 1e6 * s.recoil * 1e-6 }); // recoil in µm/µs
-    this.dq = (2 * PI) / (this.k * window);
+    Object.assign(this, { duration, points, fine, window, sigma: s.spread, rate: s.perMicrosecond, k: 1e-6 * s.k, recoil: 1e6 * s.recoil * 1e-6 }); // recoil in µm/µs
+    this.dq = (2 * PI) / (this.k * window * fine);
     this.dx = window / points;
     this.half = max(ceil((WIDE * this.sigma) / this.dq), 1);
-    if (2 * this.half + 1 > points) throw new RangeError(`${points} points are too few for a spread of ${spread} mm/s in a window of ${window} µm`);
+    if (2 * this.half + 1 > points * fine) throw new RangeError(`${points} points are too few for a spread of ${spread} mm/s in a window of ${window} µm`);
     this.n = 2 * this.half + 1;
     this.q = Float64Array.from({ length: this.n }, (_, j) => (j - this.half) * this.dq);
     const raw = this.q.map((q) => exp((-q * q) / (2 * this.sigma * this.sigma)));
@@ -11726,18 +11730,22 @@ class Ladder {
   /**
    * |ψ|² of a cloud at the time `t`, and at `count` times in all that are `by` apart, on `points` places `dx` apart, from −window/2 up. It is
    * added to `out` from the row `at` on, three numbers a place: how much there is, and that times e^{iφ}, with φ the phase of its envelope.
-   * Different rungs do not interfere in it, because their fringes are half a micrometre apart.
+   * Different rungs do not interfere in it, because their fringes are half a micrometre apart. With `all` it holds `fine` windows of space,
+   * and as many times more places.
    */
-  look({ re, im }, t, out, at = 0, scale = 1, { by = 0, count = 1 } = {}) {
-    const { points: N, half, n, q, rate, weight } = this;
+  look({ re, im }, t, out, at = 0, scale = 1, { by = 0, count = 1, all = false } = {}) {
+    const { n, q, rate, weight } = this;
+    const N = this.points * (all ? this.fine : 1);
+    const skip = all ? 1 : this.fine; // every so many of the velocities
+    const first = this.half % skip;
     const [a, b] = [new Float64Array(N), new Float64Array(N)];
     const [x, y, c, s] = Array.from({ length: 4 }, () => new Float64Array(n));
     for (let i = 0; i < R; i++) {
       const p = 2 * momentum(i + RUNGS.low);
       let some = 0;
-      for (let j = 0; j < n; j++) {
+      for (let j = first; j < n; j += skip) {
         const turn = -(p + q[j]) * q[j] * rate;
-        const u = scale * sqrt(weight[j] / N); // so that all places add up to 1
+        const u = scale * sqrt((weight[j] * skip) / N); // so that all places add up to 1
         const [k, l] = [u * cos(turn * t), u * sin(turn * t)];
         x[j] = re[i][j] * k - im[i][j] * l;
         y[j] = re[i][j] * l + im[i][j] * k;
@@ -11749,8 +11757,9 @@ class Ladder {
       for (let row = 0; row < count; row++) {
         a.fill(0);
         b.fill(0);
-        for (let j = 0; j < n; j++) {
-          const k = j <= half ? half - j : half - j + N; // the transform has e^{−iqx}, so q goes in backwards
+        for (let j = first; j < n; j += skip) {
+          const back = (this.half - j) / skip;
+          const k = back < 0 ? back + N : back; // the transform has e^{−iqx}, so q goes in backwards
           const v = x[j];
           a[k] = v;
           b[k] = y[j];
@@ -11794,6 +11803,10 @@ class Ladder {
       from = to;
     }
     return x + momentum(rungs[i]) * this.recoil * (t - from);
+  }
+  /** How far apart two ways get before the last pulse, in µm. They part and turn only at pulses. */
+  widest(a, b, pulses, at) {
+    return pulses.reduce((most, { t }) => max(most, abs(this.where(a, pulses, at, t) - this.where(b, pulses, at, t))), 0);
   }
   /** The phase in rad that falling under gravity writes between two ways, for a lattice that points up and does not move. */
   fall(a, b, pulses) {
@@ -11844,7 +11857,8 @@ const { HUES, hues, level: shade } = m_demos_kit_plain_js;
 
 const { PI, SQRT2, abs, atan2, hypot, max, min, round, sin, sqrt } = Math;
 const TAU = 2 * PI;
-const BENCH = { from: 0, to: 3200, first: 300, last: 2700, columns: 320, apart: 3, pace: 0.4 }; // µs; `apart` in durations
+const BENCH = { from: 0, to: 3200, first: 300, last: 2700, columns: 320, apart: 3, pace: 0.4, part: 50 }; // µs; `apart` in durations, `part` in µm
+const MOST = 330; // µm that the picture ever shows to either side
 const STIFF = 20; // µm that a pulse is dragged up or down before it lets go of its pair
 const LOOKS = 48; // phases that a fringe is worked out at
 
@@ -11853,11 +11867,12 @@ const mirror = (t, pair = 0) => ({ kind: "mirror", t, pair });
 const fixed = (it) => ({ ...it, fixed: true });
 const OPEN = [fixed(split(BENCH.first))];
 const ENDS = [...OPEN, fixed(split(BENCH.last))];
-const wide = { window: 1200, points: 1024 };
+const wide = { window: 900, points: 1024, fine: 4 };
 /**
  * The levels. `given` are pulses that stay where they are, `left` how many the player has, `spread` the cloud's in mm/s, `goal` the fringe
  * that is wanted, `dark` when there is no light, `least` and `most` limits for the phase that gravity writes, in rad, `pairs` for atoms that
- * come in twos out of a collision, and `rungs` where a pulse can be aimed at one cloud. `answer` is one way to do it.
+ * come in twos out of a collision, and `rungs` where a pulse can be aimed at one cloud. `answer` is one way to do it. The halves
+ * always have to get BENCH.part µm apart on the way: two splitters side by side are one long pulse, whose fringe needs no loop.
  */
 const LEVELS = [
   {
@@ -11898,7 +11913,7 @@ const LEVELS = [
   },
   {
     name: "Pairs", hint: "Close the loop for both atoms at once", given: [], left: { mirror: 1, splitter: 1 }, spread: 4, goal: 2.5, pairs: true,
-    words: "Two atoms fly out of a collision, one up and one down, and nobody knows which is which. The pulses act on both. Either atom alone shows no fringe. Together they can: get S to 2.5.",
+    words: "Two atoms fly out of a collision, one up and one down, in both ways at once. The pulses act on both. Either atom alone shows no fringe. Together they can: get S to 2.5.",
     done: "No account in which each atom carries its own answers gets past 2.", answer: { duration: 7, pulses: [mirror(1400), split(2500)] },
   },
   {
@@ -11916,9 +11931,9 @@ const at = (r) => r - RUNGS.low;
 /** Ladders are costly to set up, so one is kept for each cloud and duration, up to a few. */
 const ladders = new Map();
 function ladderFor(level, duration, spread) {
-  const { window = 460, points = 512 } = level;
+  const { window = 460, points = 512, fine = 1 } = level;
   const key = [duration, spread, window].join();
-  const it = ladders.get(key) ?? new Ladder({ duration, spread, window, points });
+  const it = ladders.get(key) ?? new Ladder({ duration, spread, window, points, fine });
   ladders.delete(key);
   ladders.set(key, it);
   if (ladders.size > 6) ladders.delete(ladders.keys().next().value);
@@ -11987,7 +12002,7 @@ function arrange(ladder, pulses, { pairs = false } = {}) {
         if (b.rungs.at(-1) !== last.pair + 1 || (pairs && a.rungs[0] === b.rungs[0])) continue;
         const gap = ladder.where(b, before, birth, last.t) - ladder.where(a, before, birth, last.t);
         const worth = sqrt(a.weight * b.weight) * (1 + 1 / (1 + abs(gap) / 10));
-        if (!join || worth > join.worth) join = { worth, gap, fall: ladder.fall({ rungs: [...a.rungs, last.pair] }, { rungs: [...b.rungs, last.pair] }, pulses) };
+        if (!join || worth > join.worth) join = { worth, gap, widest: ladder.widest(a, b, before, birth), fall: ladder.fall({ rungs: [...a.rungs, last.pair] }, { rungs: [...b.rungs, last.pair] }, pulses) };
       }
     }
   }
@@ -12007,7 +12022,7 @@ class Puzzle {
     this.solved = {};
     this.held = null;
     this.chosen = null;
-    this.show = params.level === 1; // until somebody touches it, the first level closes and opens by itself
+    this.show = params.level === 1 && params.bench === "yours"; // until somebody touches it, the first level closes and opens by itself
   }
   get level() {
     return levelOf(this.params);
@@ -12033,7 +12048,7 @@ class Puzzle {
     if (!this.answering) return this.own.toSorted(byTime);
     const list = [...this.level.given, ...this.level.answer.pulses].sort(byTime);
     // The show slides the last pulse through the place where the clouds meet.
-    if (this.show && this.params.bench !== "answer") list.push({ ...list.pop(), t: this.level.answer.pulses.at(-1).t + 170 * sin((TAU * this.t) / 6) ** 3 });
+    if (this.show) list.push({ ...list.pop(), t: this.level.answer.pulses.at(-1).t + 170 * sin((TAU * this.t) / 6) ** 3 });
     return list;
   }
   set(params, changed) {
@@ -12061,12 +12076,13 @@ class Puzzle {
   /** The time nearest to `t` at which a pulse can be, or null: apart from the others, and while there is light. */
   nearest(t, id = null) {
     const { level, own } = this;
-    const gap = BENCH.apart * this.duration;
+    const { duration } = this.params;
+    const gap = BENCH.apart * duration;
     const ends = own.filter((it) => it.fixed).map((it) => it.t);
     const low = level.pairs ? BENCH.first + gap : ends.length ? min(...ends) : 60;
     const high = ends.length > 1 ? max(...ends) : level.start ? BENCH.to - 60 : BENCH.last;
     const shut = own.filter((it) => it.id !== id).map((it) => [it.t - gap, it.t + gap]);
-    if (level.dark) shut.push([level.dark[0] - this.duration, level.dark[1] + this.duration]);
+    if (level.dark) shut.push([level.dark[0] - duration, level.dark[1] + duration]);
     const open = (v) => v >= low - 1e-9 && v <= high + 1e-9 && shut.every(([a, b]) => v <= a + 1e-9 || v >= b - 1e-9);
     const places = [min(max(t, low), high), low, high, ...shut.flat()].filter(open);
     return places.length ? places.reduce((a, b) => (abs(b - t) < abs(a - t) ? b : a)) : null;
@@ -12166,10 +12182,13 @@ class Puzzle {
   #picture(it, phase) {
     const { columns, from, to } = BENCH;
     const { ladder, pulses, sources, pairs, birth } = it;
-    const N = ladder.points;
     const by = (to - from) / columns;
     const time = (c) => from + (c + 0.5) * by;
-    const film = (cloud, first, end, worth) => end > first && ladder.look(cloud, time(first), it.map, first, sqrt(worth), { by, count: end - first });
+    const film = (cloud, first, end, worth) => end > first && ladder.look(cloud, time(first), it.map, first, sqrt(worth), { by, count: end - first, all: it.all });
+    // Where a cloud flies so far off that it would come back in on the other side, the picture is worked out on more of space.
+    const far = max(...it.ways.map((way) => max(...[...pulses.map((p) => p.t), to].map((t) => abs(ladder.where(way, pulses, birth, t))))));
+    it.all ??= ladder.fine > 1 && far > ladder.window - MOST - 60;
+    const N = (it.points = ladder.points * (it.all ? ladder.fine : 1));
     if (!it.map) {
       it.map = new Float32Array(3 * N * columns);
       it.flown = sources.map(([worth, cloud]) => [worth, ladder.fly(cloud, pulses)]);
@@ -12197,7 +12216,8 @@ class Puzzle {
     const value = level.pairs ? S : height;
     const limits = (level.least === undefined || (join && abs(join.fall) >= level.least)) && (level.most === undefined || (join && abs(join.fall) <= level.most));
     const closed = level.goal !== undefined && value >= level.goal;
-    const won = closed && limits;
+    const parted = Boolean(join && join.widest >= BENCH.part);
+    const won = closed && parted && limits;
     if (won && !this.answering) this.solved[params.level] = true;
     const shares = it.shares(phase);
     const outs = shares.map((share, i) => ({ rung: i + RUNGS.low, share })).filter(({ share }, i) => share > 0.03 || it.lines.some(([name]) => name === output(i + RUNGS.low)));
@@ -12205,10 +12225,10 @@ class Puzzle {
     const lines = ways.map((w) => ({ weight: w.weight, rungs: w.rungs, points: marks.map((t) => [t, ladder.where(w, pulses, birth, t)]) }));
     const data = this.#picture(it, phase).slice();
     return {
-      data, spare: [data], points: ladder.points, dx: ladder.dx, extent: extent(level, lines), peak: ladder.dx / (sqrt(TAU) * ladder.size),
+      data, spare: [data], points: it.points, dx: ladder.dx, extent: extent(level, lines), peak: ladder.dx / (sqrt(TAU) * ladder.size),
       pulses: pulses.map((p) => ({ kind: p.kind, t: p.t, pair: p.pair, fixed: Boolean(p.fixed), id: p.id ?? null })), chosen, held: held !== null, birth, lines,
       left: { mirror: this.left("mirror"), splitter: this.left("splitter") }, outs, phase, show, answering: this.answering, duration,
-      height, contrast: it.contrast, S, gap: join ? join.gap : null, fall: join ? join.fall : null, fringe: it.lines, value, closed, won, solved: { ...this.solved },
+      height, contrast: it.contrast, S, gap: join ? join.gap : null, fall: join ? join.fall : null, fringe: it.lines, value, closed, parted, widest: join ? join.widest : null, won, solved: { ...this.solved },
       size: cloudSize(ladder, pulses.at(-1)?.t ?? birth, level.pairs ? birth : 0), lost: max(1 - shares.reduce((a, b) => a + b, 0), 0),
       rabi: { mirror: ladder.rabi("mirror"), splitter: ladder.rabi("splitter") }, recoil: ladder.recoil,
     };
@@ -12231,7 +12251,7 @@ function extent(level, lines) {
       for (const [, x] of points) [low, high] = [min(low, x - 15), max(high, x + 15)];
     }
   }
-  const snap = (v) => Math.ceil(min(v, 330) / 50 - 0.6) * 50 + 30;
+  const snap = (v) => min(Math.ceil(v / 50 - 0.6) * 50 + 30, MOST);
   return { x0: BENCH.from, x1: BENCH.to, y0: -snap(-low), y1: snap(high) };
 }
 
@@ -12317,6 +12337,7 @@ function hint(f, params) {
   if (f.won || f.answering) return "";
   const { gap, size, pulses, left } = f;
   const all = left.mirror + left.splitter === 0;
+  if (f.closed && !f.parted) return `Let the clouds get ${BENCH.part} µm apart first`;
   const last = pulses.at(-1);
   if (gap === null || (last.fixed && !all)) return level.hint;
   return abs(gap) > size / 2 && last.kind === "splitter" ? `${near2(abs(gap))} µm apart on the last pulse: they have ${gap > 0 ? "already crossed" : "yet to meet"}` : level.hint;
@@ -12537,6 +12558,7 @@ function story(f, params) {
   if (won) return `Closed. ${level.done}${answering ? "" : params.level < LEVELS.length ? " On to the next level." : ""}`;
   if (!placed) return level.words;
   if (level.goal === undefined) return `${level.words} ${gap === null ? "Nothing meets on the last pulse." : `On the last pulse the clouds are ${near2(abs(gap))} µm apart.`}`;
+  if (closed && !f.parted) return `The atoms swing with the phase, but the clouds were never more than ${near2(f.widest ?? 0)} µm apart. That is one longer pulse in two parts, not a loop. Let them part by at least ${BENCH.part} µm.`;
   if (closed) return level.least ? `The loop is closed, but gravity writes only ${round(abs(f.fall))} rad. Keep the clouds further apart, for longer.` : `The loop is closed, but gravity writes ${round(abs(f.fall))} rad. Slide both mirrors together.`;
   if (left.mirror + left.splitter > 0 && pulses.length < 2 + level.given.length) return level.words;
   if (gap === null && left.mirror + left.splitter > 0) return level.words;
@@ -12596,6 +12618,7 @@ const it_ = define({
         ["Contrast of that output", level.pairs ? null : percent(f.contrast)],
         ["Clouds apart on the last pulse", f.gap === null ? "–" : `${near2(abs(f.gap))} µm`],
         ["Width of a cloud there, rms", `${near2(f.size)} µm`],
+        ["Furthest apart on the way", f.widest === null ? "–" : `${near2(f.widest)} µm`],
         ["Phase that gravity writes", level.pairs ? null : f.fall === null ? "–" : `${round(abs(f.fall))} rad`],
         ["Atoms in other momentum states", percent(1 - f.outs.reduce((s, { share }) => s + share, 0))],
         ["Duration of a pulse", `${f.duration} µs`],

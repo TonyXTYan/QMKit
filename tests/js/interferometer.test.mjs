@@ -240,6 +240,39 @@ test("each level's answer can be placed by hand, and then it counts", () => {
     assert.deepEqual(f.solved, { [i + 1]: true });
   });
 });
+test("two splitters side by side are no loop, on any level, however high their fringe", () => {
+  for (const [level, more] of [[1, []], [2, []], [6, []], [8, ["mirror"]]]) {
+    const it = puzzle({ level, duration: 7 });
+    for (const kind of [...more, "splitter"]) place(it, kind, 300);
+    const f = it.frame();
+    assert.ok(f.value > 0.9 && f.widest < 10, `${level}: ${f.value} at ${f.widest} µm`);
+    assert.deepEqual([f.closed, f.won], [level !== 8 || f.value >= 2.5, false]);
+    if (f.closed) assert.match(run("interferometer").demo.tell(f, it.params).story, /never more than \d/);
+  }
+});
+test("clouds that end a millimetre apart have no fringe, and one that has left the picture does not come back in", () => {
+  // Up through three more pairs and down again, on one arm only. Its velocities have to be close enough to tell 1.2 mm from nothing.
+  const pulses = [split(300), mirror(340, 1), mirror(380, 2), mirror(420, 3), mirror(2000, 3), mirror(2040, 2), mirror(2080, 1), split(2120)];
+  const it = puzzle({ level: 9, duration: 10, spread: 2 });
+  it.own = pulses.map((p, id) => ({ ...p, id }));
+  const f = it.frame();
+  assert.ok(abs(f.gap) > 600, `${f.gap} µm`);
+  assert.ok(f.height < 0.01, String(f.height));
+  // The upper cloud is then 0.6 to 0.7 mm up. All that the picture holds must be where some way leads.
+  const N = f.points;
+  const column = 200;
+  const t = BENCH.from + ((column + 0.5) * (BENCH.to - BENCH.from)) / BENCH.columns;
+  const places = f.lines.map(({ points }) => { const i = max(points.findLastIndex(([s]) => s <= t), 0); const [[s, x], [u, y]] = [points[i], points[i + 1]]; return x + ((y - x) * (t - s)) / (u - s); });
+  let [sum, astray] = [0, 0];
+  for (let l = 0; l < N; l++) {
+    const x = (l - N / 2) * f.dx;
+    const d = f.data[3 * (column * N + l)];
+    sum += d;
+    if (!places.some((y) => abs(x - y) < 40)) astray += d;
+  }
+  near(sum, 1, 0.01);
+  assert.ok(astray < 0.01, String(astray));
+});
 test("the two trade-offs are real: long pulses miss a warm cloud, short ones leak, and two splitters far apart are no mirror", () => {
   const height = (duration, level, pulses) => arrange(new Ladder({ duration, spread: level.spread }), pulses).height;
   const warm = LEVELS[4];
@@ -262,6 +295,18 @@ test("pulses keep apart, out of the dark and within their time, and a longer dur
   const times = it.own.map((p) => p.t).sort((a, b) => a - b);
   times.forEach((t, i) => i && assert.ok(t - times[i - 1] >= 150 - 1e-9, String(times)));
   assert.ok(times.every((t) => t <= 1100 || t >= 1900), String(times));
+});
+test("the player's pulses keep the player's distance, also after a look at the answer", () => {
+  const it = puzzle({ level: 6, duration: 7 });
+  for (const t of [1389, 1411]) place(it, "splitter", t);
+  const go = (more) => { const params = { ...it.params, ...more }; it.set(params, Object.keys(more)); };
+  go({ level: 1 });
+  go({ duration: 60 });
+  go({ bench: "answer" });
+  go({ level: 6 });
+  go({ bench: "yours" });
+  const times = it.frame().pulses.map((p) => p.t);
+  times.forEach((t, i) => i && assert.ok(t - times[i - 1] >= 180 - 1e-9, String(times)));
 });
 test("a press takes hold of a pulse near it, dragging moves it, and only up or down gives it other clouds", () => {
   const it = puzzle({ level: 7, duration: 10 });
@@ -289,6 +334,7 @@ test("the first level shows itself until it is touched, and each level keeps its
   const it = puzzle();
   const heights = [0, 0.5, 1.5].map((t) => (it.seek(t), it.frame().height));
   assert.ok(heights[0] > 0.95 && heights[2] < 0.05 && heights[1] < heights[0], String(heights));
+  assert.equal(puzzle({ bench: "answer" }).frame().show, false, "an answer that is asked for stands still");
   place(it, "mirror", 1300);
   assert.deepEqual([it.show, it.frame().pulses.length], [false, 2]);
   const { params } = it;

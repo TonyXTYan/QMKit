@@ -20,18 +20,22 @@ const place = (r) => r - RUNGS.low;
 export const momentum = (r) => 2 * r - 1;
 const fresh = (n) => ({ re: Array.from({ length: R }, () => new Float64Array(n)), im: Array.from({ length: R }, () => new Float64Array(n)) });
 
-/** `window` is how much of space the picture of the cloud can hold, in µm, on `points` points. */
+/**
+ * `window` is how much of space the picture of the cloud can hold, in µm, on `points` points. Clouds a whole window apart would seem to
+ * meet, in the picture and in the fringe alike, because the velocities are that far apart. `fine` puts more of them in between, for loops
+ * that many times as wide.
+ */
 export class Ladder {
   #matrices = new Map();
   #pulses = {};
-  constructor({ atom = "he4", angle = 90, duration = 10, spread = 2, window = 460, points = 512 } = {}) {
+  constructor({ atom = "he4", angle = 90, duration = 10, spread = 2, window = 460, points = 512, fine = 1 } = {}) {
     this.p = { atom, angle, duration, spread, order: 1, shape: "gaussian", drive: "rabi", rabi: 1, detuning: 0 };
     const s = scales(this.p);
-    Object.assign(this, { duration, points, sigma: s.spread, rate: s.perMicrosecond, k: 1e-6 * s.k, recoil: 1e6 * s.recoil * 1e-6 }); // recoil in µm/µs
-    this.dq = (2 * PI) / (this.k * window);
+    Object.assign(this, { duration, points, fine, window, sigma: s.spread, rate: s.perMicrosecond, k: 1e-6 * s.k, recoil: 1e6 * s.recoil * 1e-6 }); // recoil in µm/µs
+    this.dq = (2 * PI) / (this.k * window * fine);
     this.dx = window / points;
     this.half = max(ceil((WIDE * this.sigma) / this.dq), 1);
-    if (2 * this.half + 1 > points) throw new RangeError(`${points} points are too few for a spread of ${spread} mm/s in a window of ${window} µm`);
+    if (2 * this.half + 1 > points * fine) throw new RangeError(`${points} points are too few for a spread of ${spread} mm/s in a window of ${window} µm`);
     this.n = 2 * this.half + 1;
     this.q = Float64Array.from({ length: this.n }, (_, j) => (j - this.half) * this.dq);
     const raw = this.q.map((q) => exp((-q * q) / (2 * this.sigma * this.sigma)));
@@ -184,18 +188,22 @@ export class Ladder {
   /**
    * |ψ|² of a cloud at the time `t`, and at `count` times in all that are `by` apart, on `points` places `dx` apart, from −window/2 up. It is
    * added to `out` from the row `at` on, three numbers a place: how much there is, and that times e^{iφ}, with φ the phase of its envelope.
-   * Different rungs do not interfere in it, because their fringes are half a micrometre apart.
+   * Different rungs do not interfere in it, because their fringes are half a micrometre apart. With `all` it holds `fine` windows of space,
+   * and as many times more places.
    */
-  look({ re, im }, t, out, at = 0, scale = 1, { by = 0, count = 1 } = {}) {
-    const { points: N, half, n, q, rate, weight } = this;
+  look({ re, im }, t, out, at = 0, scale = 1, { by = 0, count = 1, all = false } = {}) {
+    const { n, q, rate, weight } = this;
+    const N = this.points * (all ? this.fine : 1);
+    const skip = all ? 1 : this.fine; // every so many of the velocities
+    const first = this.half % skip;
     const [a, b] = [new Float64Array(N), new Float64Array(N)];
     const [x, y, c, s] = Array.from({ length: 4 }, () => new Float64Array(n));
     for (let i = 0; i < R; i++) {
       const p = 2 * momentum(i + RUNGS.low);
       let some = 0;
-      for (let j = 0; j < n; j++) {
+      for (let j = first; j < n; j += skip) {
         const turn = -(p + q[j]) * q[j] * rate;
-        const u = scale * sqrt(weight[j] / N); // so that all places add up to 1
+        const u = scale * sqrt((weight[j] * skip) / N); // so that all places add up to 1
         const [k, l] = [u * cos(turn * t), u * sin(turn * t)];
         x[j] = re[i][j] * k - im[i][j] * l;
         y[j] = re[i][j] * l + im[i][j] * k;
@@ -207,8 +215,9 @@ export class Ladder {
       for (let row = 0; row < count; row++) {
         a.fill(0);
         b.fill(0);
-        for (let j = 0; j < n; j++) {
-          const k = j <= half ? half - j : half - j + N; // the transform has e^{−iqx}, so q goes in backwards
+        for (let j = first; j < n; j += skip) {
+          const back = (this.half - j) / skip;
+          const k = back < 0 ? back + N : back; // the transform has e^{−iqx}, so q goes in backwards
           const v = x[j];
           a[k] = v;
           b[k] = y[j];
@@ -252,6 +261,10 @@ export class Ladder {
       from = to;
     }
     return x + momentum(rungs[i]) * this.recoil * (t - from);
+  }
+  /** How far apart two ways get before the last pulse, in µm. They part and turn only at pulses. */
+  widest(a, b, pulses, at) {
+    return pulses.reduce((most, { t }) => max(most, abs(this.where(a, pulses, at, t) - this.where(b, pulses, at, t))), 0);
   }
   /** The phase in rad that falling under gravity writes between two ways, for a lattice that points up and does not move. */
   fall(a, b, pulses) {
