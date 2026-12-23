@@ -24368,7 +24368,7 @@ const it_ = define({
   presets: {
     "Start from scratch": { duration: 75, amplitude: 1, delay: -0.18, width: 0.12 },
   },
-  clock: { unit: "τ", step: 1, rest: null, pace: (p) => p.duration / 8 },
+  clock: { unit: "τ", step: 1, rest: null, pace: (p) => p.duration / 8, hold: false }, // staying at a time starts the run again, and the scores are in the run
   still: 0,
   simulate: (p) => new Courier(p),
   again: { label: "Reset contract", act: "resetContract", play: false },
