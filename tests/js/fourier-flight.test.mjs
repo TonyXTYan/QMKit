@@ -105,3 +105,20 @@ test("a press lands on the sample that is drawn under it, at any magnification",
     assert.ok(err(a,-step/2)<1e-4&&err(b,-step/2)<1e-4,`${a}, ${b}`);
   }
 });
+test("what was painted outlives the flight and Start again, and only Reload preset takes it away",()=>{
+  assert.equal(demo.clock.rest,null);
+  const run=new FlightRun({...defaults(demo),scene:"gaussian"}),before=run.phi.re.slice();
+  run.mark();run.paint("momentum","amp",[3,3],[5,3],1,0);const painted=run.phi.re.slice();
+  run.advance(1000);assert.equal(run.t,run.end);
+  run[demo.again.act]();assert.equal(run.t,0);assert.deepEqual(run.phi.re,painted);
+  run.undo();assert.ok(maxError(run.phi.re,before)<1e-12);
+  run.paint("momentum","amp",[3,3],[5,3],1,0);run.reload();assert.ok(maxError(run.phi.re,before)<1e-12);
+});
+test("a magnification between two choices, as a slide passes through, still draws the wave",()=>{
+  const light=(params)=>{let sum=0;const c=new Proxy({},{get:()=>()=>{},set:()=>true});
+    const doc=globalThis.document;globalThis.document={createElement:()=>({getContext:()=>({createImageData:(w,h)=>({data:new Uint8ClampedArray(4*w*h)}),putImageData:i=>{for(let p=0;p<i.data.length;p+=4)sum+=i.data[p];}})})};
+    try{demo.pictures.stage.still(c,{frame:new FlightRun(params).frame(),params,w:900,h:400,keep:{},still:true,theme:{name:"dark"}});}finally{globalThis.document=doc;}
+    return sum;};
+  const at=(zoom,spread)=>light({...defaults(demo),scene:"gaussian",zoom,spread});
+  assert.ok(at(1.5,1)>at(1,1)*.9&&at(3,2.7)>at(4,2)*.5,"no plane goes black");
+});

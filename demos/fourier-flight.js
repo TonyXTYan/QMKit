@@ -65,6 +65,7 @@ export class FlightRun {
     }
     this.edge=edge; this.high=high;
   }
+  rewind(){ this.t=0; }
   seek(t){ this.t=box(t,0,this.end); }
   advance(by){ this.seek(this.t+by); }
   mark(){this.past.push(clone(this.initial)); if(this.past.length>30)this.past.shift();}
@@ -127,9 +128,11 @@ function layout({w,h,room=0,head=0,still=false}) {
 }
 // The detector is magnified with the momentum plane, so that the two can be compared, but not before it has begun to expand.
 const magnified=({coords},plane,{zoom,spread})=>plane==="position"?zoom:plane==="detector"&&coords==="periodic"?1:spread;
+/** How many samples show along a side: an even number, also while a slide glides from one magnification to another. */
+const shownOf=(frame,plane,params)=>2*Math.round(frame.n/(2*magnified(frame,plane,params)));
 function bounds(frame,plane,params){
   const step=plane==="position"?frame.dx:plane==="momentum"?frame.dk:frame.spacing;
-  return {half:frame.n*step/(2*magnified(frame,plane,params)),step};
+  return {half:shownOf(frame,plane,params)*step/2,step};
 }
 function xy(p,b,state){
   const {half,step}=bounds(state.frame,b.plane,state.params);
@@ -164,7 +167,7 @@ const hand={
 };
 function renderPlane(c,b,wave,state){
   const {frame,params,theme,keep}=state, n=frame.n, d=density(wave);
-  const side=n/magnified(frame,b.plane,params), first=(n-side)/2; // the samples that show
+  const side=shownOf(frame,b.plane,params), first=(n-side)/2; // the samples that show
   // Auto-exposed independently: honest probability maps, not a shared intensity unit.
   const A=peak(d)||1;
   keep.images??={}; keep.images[b.plane]??={};
@@ -226,7 +229,8 @@ export default define({
     shade:choice("Display",[["density","Density"],["phase","Phase colour"]],"density",{look:true}),
     contrast:range("Density display exponent",[.3,1,.05],.8,{look:true,text:v=>v.toFixed(2)}),
   },
-  clock:{unit:"mℓ²/ħ",step:.25,pace:()=>8,end:100},
+  clock:{unit:"mℓ²/ħ",step:.25,pace:()=>8,end:100,rest:null},
+  again:{act:"rewind",play:true}, // what was painted stays: "Reload preset" is what takes it away
   scrub:{label:"Free flight time",step:.1,text:t=>t.toFixed(1)},
   modes:"tool",
   simulate:p=>new FlightRun(p),
