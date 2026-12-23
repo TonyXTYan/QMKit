@@ -64,6 +64,7 @@ function brush(V, from, to, radius, level) {
       const [px, py] = [SHEET.x0 + i * GROUND - from[0], SHEET.y0 + j * GROUND - from[1]];
       const along = min(max((px * ex + py * ey) / (ex * ex + ey * ey || 1), 0), 1);
       const s = min(max(2 - (1.5 * hypot(px - along * ex, py - along * ey)) / radius, 0), 1); // flat in the middle, sloping at the edge
+      if (!s) continue; // out of reach: hills and dips there stay
       const h = level * s * s * (3 - 2 * s);
       V[i * tall + j] = level > 0 ? max(V[i * tall + j], h) : min(V[i * tall + j], h);
     }

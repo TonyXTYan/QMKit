@@ -141,6 +141,15 @@ test("a new outline makes a new box, others join it or are cut out of it, and al
   it.undo();
   assert.deepEqual([it.layers, it.V.some(Boolean)], [BOXES.pebble[1], false]);
 });
+test("the brush changes only the ground that it reaches", () => {
+  const it = box({ start: "circle", strength: 50, size: 2 });
+  it.paint("dip", [1.4, 1.4], [1.4, 1.4]);
+  it.paint("hill", [0, 0], [0, 0]); // near the dip, but not on it
+  near(height(it.V, 1.4, 1.4) * MEV, -50, 0.01);
+  near(height(it.V, 0, 0) * MEV, 50, 0.01);
+  it.paint("dip", [-1.4, 0], [-1.4, 0]);
+  near(height(it.V, 0, 0) * MEV, 50, 0.01);
+});
 test("a hill lifts the levels, a dip lowers them, and first-order perturbation theory says by how much", () => {
   const it = box({ start: "circle", strength: 5, size: 2 });
   const before = it.frame();
