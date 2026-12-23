@@ -15,7 +15,7 @@ const OP = {
   splitStep2D: 90, mask2D: 91, norm2D: 92, overlap2D: 93, marginals2D: 94, moments2D: 95, product2D: 96,
   fluxTube: 97, wigner: 100, cat: 101, hydrogen: 110, qubit: 120, bell: 130, eraser: 140, ghost: 150,
   paths: 160, hom: 170, frames: 180, lattice: 190, zeno: 200,
-  grover: 300, shor: 310, ions: 320, hbt: 330, spin: 340, condensate: 350, teleport: 360,
+  grover: 300, shor: 310, ions: 320, hbt: 330, spin: 340, condensate: 350, teleport: 360, bragg: 370,
 };
 
 function cplx(c) {
@@ -822,6 +822,36 @@ export function load(bytes) {
     fidelity: (quality = 1) => one(OP.teleport, 2, quality),
   });
 
+  // --- Bragg pulses ---
+  const SHAPES = ["gaussian", "sine", "square"];
+  /** The states of an answer that holds `n` of them: from −(n − 1) up, in steps of 2. */
+  const orders = (n) => Float64Array.from({ length: n }, (_, i) => 2 * i - n + 1);
+  class BraggPulse {
+    constructor({ order, rabi, width, shape = "gaussian", step = 0.05 }) {
+      const kind = SHAPES.indexOf(shape);
+      if (kind < 0) throw new RangeError(`shape must be one of ${SHAPES.join(", ")}, got ${shape}`);
+      this._p = [order, rabi, width, kind, step];
+      const [start, end, area] = call(OP.bragg, 2, this._p);
+      Object.assign(this, { order, rabi, width, shape, step, start, end, area });
+    }
+    envelope(t) { return scalarOrArray(t, call(OP.bragg, 3, this._p, xs(t))); }
+    amplitudes(offset = 0, t = this.end) {
+      const v = halves(call(OP.bragg, 4, this._p, offset, t));
+      return { orders: orders(v.re.length), ...v };
+    }
+    transfer(offset = 0) { return scalarOrArray(offset, call(OP.bragg, 5, this._p, xs(offset))); }
+    trace(times, offset = 0) {
+      const v = call(OP.bragg, 6, this._p, offset, xs(times));
+      const n = times.length ? v.length / times.length : this.amplitudes(offset, this.start).re.length;
+      return { orders: orders(n), rows: Array.from(times, (_, i) => v.slice(i * n, (i + 1) * n)) };
+    }
+  }
+  const bragg = Object.freeze({
+    pulse: (opts) => new BraggPulse(opts),
+    effectiveRabi: ({ order, rabi }) => one(OP.bragg, 0, order, rabi),
+    twoLevel: ({ order, rabi, time, offset = 0 }) => scalarOrArray(offset, call(OP.bragg, 1, order, rabi, time, xs(offset))),
+  });
+
   return Object.freeze({
     units: Object.freeze(units),
     Grid,
@@ -852,6 +882,7 @@ export function load(bytes) {
     spin,
     condensate,
     teleport,
+    bragg,
     version: "0.1.0",
     abi: ABI,
   });

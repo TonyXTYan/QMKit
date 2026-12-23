@@ -11,7 +11,8 @@ its momentum integral, two-photon interference by sums over both frequencies, fr
 bands by carrying the wave across one period, Grover's search by matrices on the whole register, the register of Shor's algorithm gate
 by gate and its fractions by best approximation, the trapped-ion gate by exponentials in the number basis of the motion, decay into a band by
 the matrix exponential of the level and one damped mode, correlated atoms by a Fourier integral over their source, large spins by exponentials of
-their matrices, the condensate by integrals along the line of sight, and teleportation by projecting three qubits.
+their matrices, the condensate by integrals along the line of sight, teleportation by projecting three qubits, and Bragg pulses by a Taylor series in time of the
+coupled equations, with more states than an implementation keeps.
 Each row is `id,func,params,expected,rtol,atol`; `params` is JSON. A test passes when
 `|got − expected| ≤ atol + rtol·|expected|`.
 """
@@ -800,6 +801,53 @@ for v, quality in [([0.36, 0.48, 0.8], 1.0), ([-0.6, 0.3, 0.2], 0.7)]:
         bob = [sum(seen[2 * a + i, 2 * a + k] for a in range(4)) / chance for i in range(2) for k in range(2)]
         for axis, value in (("x", bob[1] + bob[2]), ("y", 1j * (bob[1] - bob[2])), ("z", bob[0] - bob[3])):
             add("teleport.arrow", {"v": v, "quality": quality, "answer": answer, "axis": axis}, mp.re(value), 1e-12, 1e-15)
+
+# --- Bragg pulses: the coupled equations by Taylor series in time, or for a square pulse by one matrix exponential ---------------------------------
+mp.mp.dps = 20
+
+
+def bragg(order, rabi, width, shape, q, reach):
+    m = [2 * i - order for i in range(-reach, order + reach + 1)]
+    n = len(m)
+    energy = [(mp.mpf(v) + q) ** 2 - (order - mp.mpf(q)) ** 2 for v in m]
+    if shape == "square":
+        H = mp.matrix(n, n)
+        for i in range(n):
+            H[i, i] = energy[i]
+            if i:
+                H[i, i - 1] = H[i - 1, i] = mp.mpf(rabi) / 2
+        psi = mp.expm(-1j * H * width)[:, reach]
+        return {v: psi[i] for i, v in enumerate(m)}
+    width = mp.mpf(width)
+    half = 5 * width if shape == "gaussian" else width / 2
+    rise = (lambda t: mp.exp(-t * t / (2 * width**2))) if shape == "gaussian" else (lambda t: mp.cos(pi * t / width) ** 2)
+
+    def slope(t, y):
+        light = rabi * rise(t) / 2
+        out = []
+        for part, sign in ((n, 1), (0, -1)):
+            for i in range(n):
+                v = energy[i] * y[part + i]
+                if i:
+                    v += light * y[part + i - 1]
+                if i < n - 1:
+                    v += light * y[part + i + 1]
+                out.append(sign * v)
+        return out
+
+    y = mp.odefun(slope, -half, [mp.mpf(i == reach) for i in range(2 * n)], tol=mp.mpf("1e-14"))(half)
+    return {v: mp.mpc(y[i], y[n + i]) for i, v in enumerate(m)}
+
+
+for order, rabi, width, shape, q, reach in [(1, 3.0, 0.35, "gaussian", 0.3, 5), (1, 8.0, 0.2, "gaussian", 0.0, 6), (2, 6.0, 0.3, "gaussian", -0.1, 5), (3, 14.0, 0.8, "sine", 0.05, 6),
+                                             (1, 2.0, 1.7, "square", 0.2, 6), (4, 20.0, 1.1, "square", -0.1, 7)]:
+    psi = bragg(order, rabi, width, shape, q, reach)
+    assert abs(mp.fsum(abs(v) ** 2 for v in psi.values()) - 1) < 1e-12
+    p = {"order": order, "rabi": rabi, "width": width, "shape": shape, "offset": q}
+    for m in (-order, order, order - 2, order + 2):
+        add("bragg.share", {**p, "m": m}, abs(psi[m]) ** 2, 1e-8, 1e-9)
+    turn = psi[order] / psi[-order]
+    add("bragg.turn", p, mp.arg(turn), 1e-8, 1e-8)
 
 out = pathlib.Path(__file__).with_name("oracle.csv")
 with out.open("w", newline="") as fh:

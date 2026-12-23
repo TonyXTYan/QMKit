@@ -148,6 +148,14 @@ function evaluate(qm, func, p) {
     case "condensate.thermal": return qm.condensate.trap(p).column([p.x], [p.y], p)[func.slice(11)][0];
     case "condensate.scales": return qm.condensate.trap(p).scales(p.flight)[p.along === "axial" ? 0 : 1];
     case "teleport.arrow": return qm.teleport.arrows(p.v, p)[p.answer]["xyz".indexOf(p.axis)];
+    case "bragg.share":
+    case "bragg.turn": {
+      const { orders, re, im } = qm.bragg.pulse({ ...p, step: 0.005 }).amplitudes(p.offset);
+      const at = (m) => [re, im].map((v) => v[orders.indexOf(m)]);
+      if (func === "bragg.share") return at(p.m).reduce((s, v) => s + v * v, 0);
+      const [[a, b], [c, d]] = [at(p.order), at(-p.order)];
+      return Math.atan2(b * c - a * d, a * c + b * d);
+    }
     case "gaussian.sigma": return qm.packets.freeGaussian({ sigma0: p.sigma0, ...mh }).sigma(p.t);
     case "gaussian.psi_re":
     case "gaussian.psi_im": {
@@ -829,6 +837,16 @@ if (loaded["qmkit.js"] && loaded.wasm) {
       ];
     });
     a.forEach((v, i) => near(v, b[i], 1e-10, 1e-11));
+  });
+
+  test("qmkit.js and wasm agree on Bragg pulses", () => {
+    const [a, b] = [js, rs].map(({ bragg }) => ["gaussian", "sine", "square"].flatMap((shape, i) => {
+      const p = bragg.pulse({ order: i + 1, rabi: 3 + 4 * i, width: 0.6, shape });
+      const [all, part, path] = [p.amplitudes(0.1), p.amplitudes(-1.4, 0.1), p.trace([-9, 0, 0.2, 9], 0.3)];
+      return [[p.start, p.end, p.area, p.envelope(0.1)], p.envelope([-9, 0, 0.2]), all.orders, all.re, all.im, part.orders, part.re, part.im, p.transfer([-0.4, 0, 2]),
+        [p.transfer(0.2)], path.orders, path.rows.flatMap((row) => [...row]), [bragg.effectiveRabi(p)], bragg.twoLevel({ ...p, time: 2, offset: [0, 0.1] })];
+    }));
+    a.forEach((v, i) => near(v, b[i], 1e-11, 1e-12));
   });
 
   test("qmkit.js and wasm agree in 2D", () => {

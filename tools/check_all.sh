@@ -42,6 +42,7 @@ step "Demo physics, five more";         node tests/js/five-demos.test.mjs
 step "Demos anywhere";                  node tests/js/kit.test.mjs
 step "Demos to play with";              node tests/js/play.test.mjs
 step "More demos to play with";         node tests/js/play-more.test.mjs
+step "Bragg pulses";                    node tests/js/bragg.test.mjs
 step "Demo pages";                      node tests/js/gallery.test.mjs
 
 printf '\nall checks passed\n'
