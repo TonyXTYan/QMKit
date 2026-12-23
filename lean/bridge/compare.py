@@ -1,0 +1,133 @@
+"""Holds QMKit's code against the definitions that the Lean theorems are about: `python3 lean/bridge/compare.py`.
+
+Lean proves statements about the formulas in `model.py`, in exact arithmetic. This is the other half: that the code computes
+those formulas, to rounding, on random inputs: even and odd sizes, with masks and with a vector potential. It samples; it does
+not prove. It needs NumPy and Node, no Lean, and writes nothing.
+
+It runs the Python and JavaScript tracks as they stand in the repository, and the Rust track where its two bindings are built:
+the module `qmkit_rs`, if this Python has it, and the WebAssembly file. `tools/check_all.sh` builds both and sets
+QMKIT_STRICT=1, with which a missing one is an error. Another copy of QMKit can be given as the argument.
+"""
+import json
+import os
+import subprocess
+import sys
+
+import numpy as np
+
+import model as M
+
+here = os.path.dirname(os.path.abspath(__file__))
+root = os.path.abspath(sys.argv[1]) if len(sys.argv) > 1 else os.path.dirname(os.path.dirname(here))
+sys.path.insert(0, os.path.join(root, "python"))
+import qmkit                                                                      # noqa: E402
+
+strict = os.environ.get("QMKIT_STRICT") == "1"
+modules, scripts = {"Python": qmkit}, {"JavaScript": ["js/qmkit.js"]}
+try:
+    import qmkit_rs
+    modules["Rust in Python"] = qmkit_rs
+except ImportError:
+    if strict:
+        raise
+wasm = "rust/target/wasm32-unknown-unknown/release/qmkit_wasm.wasm"
+if os.path.exists(os.path.join(root, wasm)):
+    scripts["Rust in WebAssembly"] = ["rust/qmkit-wasm/js/qmkit_wasm.js", wasm]
+elif strict:
+    sys.exit("the WebAssembly build is missing")
+
+rng = np.random.default_rng(20261223)
+wave = lambda shape: rng.normal(size=shape) + 1j * rng.normal(size=shape)
+split = lambda z: [np.real(z).ravel().tolist(), np.imag(z).ravel().tolist()]
+jobs, rows = [], []
+
+
+def case(label, want, py, js, scale=None):
+    jobs.append(js)
+    rows.append((label, np.asarray(want).ravel(), {name: np.asarray(py(qm)).ravel() for name, qm in modules.items()}, scale))
+
+
+for n in (1, 2, 3, 5, 8, 15, 16, 31, 64, 100, 128):
+    psi, L, x0 = wave(n), rng.uniform(1, 30), rng.uniform(-9, 9)
+    g = M.Grid(n, L, x0); center = x0 + L / 2
+    case(f"dft n={n}", M.dft(psi), lambda qm: np.fft.fft(psi), ["fft", dict(psi=split(psi))])
+    case(f"toK n={n}", g.toK(psi), lambda qm: qm.Grid.periodic(n, L, center).to_k(psi), ["toK", dict(n=n, length=L, center=center, psi=split(psi))])
+    phi = g.toK(psi)                                                              # fromK_toK: this must give psi back
+    case(f"fromK n={n}", psi, lambda qm: qm.Grid.periodic(n, L, center).from_k(phi), ["fromK", dict(n=n, length=L, center=center, psi=split(phi))])
+    m, hb, dt, V = rng.uniform(.5, 2), rng.uniform(.5, 2), rng.uniform(-.1, .1), rng.normal(size=n) * 5
+    for mask in (None, rng.uniform(0, 1, n)):
+        g0 = M.Grid(n, L, -L / 2); th = g0.kineticAngle(m, hb, dt); want = psi
+        for _ in range(4):
+            want = M.step(-V * dt / (2 * hb), lambda f: M.turnBins(th, f), want) * (1 if mask is None else mask)
+        case(f"evolve1d n={n} mask={mask is not None}", want,
+             lambda qm: qm.evolve1d.split_step(qm.Grid.periodic(n, L), V, dt, m, hb, mask).step(psi, 4),
+             ["step1", dict(n=n, length=L, V=V.tolist(), dt=dt, m=m, hbar=hb, steps=4, mask=None if mask is None else mask.tolist(), psi=split(psi))])
+
+
+def gauge(A, g, axis, hb):
+    """Λ/ħ and the mean of A on every line, from A's links: the running integral of A less its mean."""
+    A = np.moveaxis(A, axis, 0); n = g.n
+    link = np.array([g.dx * (13 * (A[i] + A[(i + 1) % n]) - A[i - 1] - A[(i + 2) % n]) / 24 for i in range(n)])
+    mean = link.sum(0) / g.L
+    lam = np.array([link[:i].sum(0) - mean * g.dx * i for i in range(n)]) / hb
+    k = np.array([M.freq(n, b) * g.dk for b in range(n)])
+    return np.moveaxis(lam, 0, axis), lambda m, dt: np.moveaxis(-(hb * k[:, None] - mean) ** 2 * dt / (2 * m * hb), 0, axis)
+
+
+for n in ((2, 4), (8, 8), (16, 8), (4, 32), (32, 16)):
+    L = tuple(rng.uniform(3, 20, 2)); psi = wave(n); gx, gy = M.Grid(n[0], L[0], -L[0] / 2), M.Grid(n[1], L[1], -L[1] / 2)
+    m, hb, dt, V, w = rng.uniform(.5, 2), rng.uniform(.5, 2), .03, rng.normal(size=n) * 5, rng.uniform(0, 1, n)
+    for with_A in (False, True):
+        A = rng.normal(size=(2, *n)) if with_A else None
+        if with_A:
+            (Lx, tx), (Ly, ty) = gauge(A[0], gx, 0, hb), gauge(A[1], gy, 1, hb)
+            K = lambda f: M.turn(Lx, M.kineticA(Lx, Ly, tx(m, dt / 2), ty(m, dt), M.turn(-Lx, f)))
+        else:
+            K = lambda f: M.kinetic2D(gx.kineticAngle(m, hb, dt), gy.kineticAngle(m, hb, dt), f)
+        s = (psi, np.zeros(n))
+        for _ in range(3):
+            s = M.bookStep(w, -V * dt / (2 * hb), K, s)
+
+        def run(qm):
+            lost = np.zeros(n)
+            out = qm.evolve2d.split_step(qm.Grid2D.periodic(n, L), V, dt, m, hb, w, None if A is None else tuple(A)).step(psi, 3, lost)
+            return np.concatenate([out.ravel(), lost.ravel()])
+
+        case(f"evolve2d n={n} A={with_A}", np.concatenate([s[0].ravel(), s[1].ravel()]), run,
+             ["step2", dict(n=n, length=L, V=V.ravel().tolist(), dt=dt, m=m, hbar=hb, steps=3, mask=w.ravel().tolist(),
+                            A=None if A is None else [a.ravel().tolist() for a in A], psi=split(psi))])
+
+margin = 0.0
+for _ in range(12):
+    t1, t2, m, hb = rng.uniform(.3, 3, 4); a, b = rng.uniform(-3, 3, 2); y = rng.uniform(-6, 6, 40)
+    args = dict(t1=t1, t2=t2, m=m, hbar=hb, a=a, b=b)
+    case("paths arrow", M.arrow(m, hb, t1, t2, a, y, b), lambda qm: qm.paths.kinked(t1, t2, m, hb).arrow(a, y, b), ["arrow", dict(args, y=y.tolist())])
+    z, s, K = M.zone(m, hb, t1, t2), M.straight(t1, t2, a, b), M.kernel(m, hb, t1 + t2, a, b)
+    R = z * rng.uniform(.2, 8); u = np.linspace(-R, R, 400001); f = M.arrow(m, hb, t1, t2, a, s + u, b)
+    total = (f.sum() - (f[0] + f[-1]) / 2) * (u[1] - u[0])                        # the integral of kinks_error
+    case("paths opening", [total], lambda qm: qm.paths.kinked(t1, t2, m, hb).opening(a, b, s - R, s + R), ["opening", dict(args, y0=s - R, y1=s + R)], 1e-8)
+    margin = max(margin, abs(total - K) / (2 / np.pi * z / R * abs(K)))
+
+for name, files in scripts.items():
+    out = subprocess.run(["node", os.path.join(here, "js_side.mjs"), *(os.path.join(root, f) for f in files)], input=json.dumps(jobs),
+                         capture_output=True, text=True)
+    if out.returncode:
+        sys.exit(f"{name}: {out.stderr}")
+    for (_, _, got, _), js in zip(rows, json.loads(out.stdout), strict=True):
+        if js is None:
+            continue
+        z = np.atleast_1d(np.asarray(js[0]) + 1j * np.asarray(js[1]))
+        got[name] = np.concatenate([z, js[2]]) if len(js) == 3 else z
+
+worst, bad = {name: 0.0 for name in (*modules, *scripts)}, 0
+for label, want, got, tol in rows:
+    for name, values in got.items():
+        error = np.max(np.abs(values - want)) / np.max(np.abs(want))
+        if tol is None:
+            worst[name] = max(worst[name], error)
+        if not error < (tol or 1e-11):
+            bad += 1
+            print("DIFFERS", name, label, error)
+print(f"{len(rows)} cases, {bad} differences. Largest relative error: " + ", ".join(f"{k} {v:.1e}" for k, v in worst.items()))
+print(f"Largest cut-off error of the path integral, as a share of the proved bound: {margin:.2f}")
+sys.exit(1 if bad or margin > 1 else 0)
