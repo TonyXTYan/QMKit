@@ -8,6 +8,7 @@ __pycache__/
 *.egg-info/
 .pytest_cache/
 .hypothesis/
+python/build/
 python/dist/
 rust/qmkit-py/dist/
 *.so

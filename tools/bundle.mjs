@@ -73,7 +73,7 @@ function bundle(entry, name, note, { swap = {}, also = [] } = {}) {
   for (const more of also) visit(resolve(root, more));
   const last = [entry, ...also].map((f) => `...m_${f.replace(/\W/g, "_")}`).join(", ");
   const code = `"use strict";\n${order.join("\n\n")}\n\nreturn { ${last} };`;
-  return `// ${note}\n// Made by tools/bundle.mjs from ${entry}. Change that, not this.\n(function () {\nconst BUNDLE = function QMKitBundle() {\nconst BUNDLE = QMKitBundle;\n${code}\n};\nglobalThis.${name} = BUNDLE();\n})();\n`;
+  return `// ${note}\n// Copyright (c) 2026 Tony Yan. MIT licence: https://github.com/TonyXTYan/QMKit/blob/main/LICENSE\n// Made by tools/bundle.mjs from ${entry}. Change that, not this.\n(function () {\nconst BUNDLE = function QMKitBundle() {\nconst BUNDLE = QMKitBundle;\n${code}\n};\nglobalThis.${name} = BUNDLE();\n})();\n`;
 }
 
 const made = {

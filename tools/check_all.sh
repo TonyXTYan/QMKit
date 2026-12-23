@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Everything that must pass before a change is committed. There is no CI while the repository is private.
+# Everything that must pass before a change is committed. There is no CI yet.
 #     tools/check_all.sh            all checks, both tracks
 #     tools/check_all.sh --oracle   also regenerate oracle/oracle.csv and fail if it changed
-# Run from anywhere. Needs the pinned Rust toolchain (rust/rust-toolchain.toml, with the wasm32 target), Python 3 with
+# Run from anywhere. Needs the pinned Rust toolchain (rust/rust-toolchain.toml, with the wasm32 target), Python 3.10 or later with
 # NumPy, pytest, Hypothesis and maturin (mpmath for --oracle), and Node 18 or later. The Rust track's Python module is
 # built into a throwaway virtual environment under rust/target/, so nothing is installed into your own Python.
 set -euo pipefail
@@ -26,6 +26,9 @@ step "wasm build";   cargo build --release --locked --target wasm32-unknown-unkn
 step "qmkit_rs";
 venv="$root/rust/target/check-venv"
 [[ -x "$venv/bin/python" ]] || "$py" -m venv --system-site-packages "$venv"
+# If $py is itself in a virtual environment, "system" is the Python under it, so say where its packages are.
+"$py" -c 'import sysconfig; print("\n".join({sysconfig.get_path(p) for p in ("purelib", "platlib")}))' \
+  > "$("$venv/bin/python" -c 'import sysconfig; print(sysconfig.get_path("purelib"))')/caller.pth"
 mkdir -p "$root/rust/target/wheels"
 wheels="$(mktemp -d "$root/rust/target/wheels/XXXXXX")"   # a folder of its own: pip refuses two wheels of one version
 (cd qmkit-py && maturin build -q --release --locked -i "$venv/bin/python" -o "$wheels")

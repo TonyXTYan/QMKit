@@ -292,7 +292,7 @@ class FiniteWell:
 
 
 class Harmonic:
-    """V = ½mω²x². States count from n = 0, as the course does."""
+    """V = ½mω²x². States count from n = 0."""
 
     n_min = 0
 

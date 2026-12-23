@@ -416,13 +416,12 @@ test("old addresses lead to the new pages, from the old folder and on the grid i
   }
 });
 
-test("tools/build_gallery.sh writes every file that the pages and scripts need", { skip: process.platform === "win32" }, () => {
+test("tools/build_site.sh writes every file that the pages and scripts need", { skip: process.platform === "win32" }, () => {
   const site = mkdtempSync(join(tmpdir(), "qmkit-site-"));
   try {
-    const out = join(site, "demo");
-    execFileSync("bash", [join(root, "tools/build_gallery.sh"), out, join(site, "demos")], { stdio: "ignore" });
+    execFileSync("bash", [join(root, "tools/build_site.sh"), site], { stdio: "ignore" });
     const files = readdirSync(site, { recursive: true });
-    assert.equal(files.filter((f) => f.endsWith("index.html")).length, NAMES.length + 2);
+    assert.equal(files.filter((f) => f.endsWith("index.html")).length, NAMES.length + 3); // the grid, the old address and the root
     for (const file of files.filter((f) => f.endsWith(".js"))) {
       for (const [, needed] of readFileSync(join(site, file), "utf8").matchAll(/^(?:import|export|}) ?(?:.*?from )?"(.*?)"/gm)) {
         assert.ok(existsSync(join(site, dirname(file), needed)), `${file} needs ${needed}`);
@@ -433,6 +432,8 @@ test("tools/build_gallery.sh writes every file that the pages and scripts need",
         assert.ok(existsSync(join(site, dirname(file), needed, needed.endsWith("/") ? "index.html" : "")), `${file} needs ${needed}`);
       }
     }
+    const { previews } = JSON.parse(readFileSync(join(site, "previews.json"), "utf8"));
+    for (const { path } of previews) assert.ok(existsSync(join(site, path, "index.html")), path);
   } finally {
     rmSync(site, { recursive: true });
   }
