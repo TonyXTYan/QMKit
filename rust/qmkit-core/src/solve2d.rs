@@ -11,7 +11,7 @@ const NEAR_WALL: f64 = 1e-4;
 
 /// Eigenvalues, ascending, and their eigenvectors, of a symmetric matrix `z`, by rows: Householder, then QL.
 #[allow(clippy::needless_range_loop)] // the indices are the algorithm
-fn symmetric_eigen(mut z: Vec<f64>, n: usize) -> (Vec<f64>, Vec<Vec<f64>>) {
+pub(crate) fn symmetric_eigen(mut z: Vec<f64>, n: usize) -> (Vec<f64>, Vec<Vec<f64>>) {
     let mut d = vec![0.0; n];
     let mut e = vec![0.0; n];
     for i in (1..n).rev() {
@@ -72,6 +72,16 @@ fn symmetric_eigen(mut z: Vec<f64>, n: usize) -> (Vec<f64>, Vec<Vec<f64>>) {
     }
     e.rotate_left(1);
     e[n - 1] = 0.0;
+    tridiagonal_eigen(d, e, z)
+}
+
+/// The same of a matrix with `d` on its diagonal and `e` beside it, whose vectors `z` turns into those asked for.
+pub(crate) fn tridiagonal_eigen(
+    mut d: Vec<f64>,
+    mut e: Vec<f64>,
+    mut z: Vec<f64>,
+) -> (Vec<f64>, Vec<Vec<f64>>) {
+    let n = d.len();
     for l in 0..n {
         'again: loop {
             let mut m = l;

@@ -110,6 +110,29 @@ value["bragg", name_, p_] := Module[{out = with[BraggPulse, p, {"order", "rabi",
   at[order_] := Extract[out["psi"], FirstPosition[out["orders"], order]];
   If[name === "share", Abs[at[p["m"]]]^2, Arg[at[p["order"]]/at[-p["order"]]]]]
 
+(* Small systems. Parts of a system and jumps count from 0 in the table and from 1 here. *)
+table[m_] := m["re"] + I m["im"]
+vector[rows_] := rows . {1, I}
+value["matrix", name : "evolve_re" | "evolve_im", p_] := part[name, MatrixEvolve[table[p["H"]], vector[p["psi"]], p["t"], p["hbar"]][[p["at"] + 1]]]
+value["matrix", name_, p_] := With[{out = MatrixEigh[table[p["H"]]]},
+  If[name === "eigh.value", out["values"][[p["level"] + 1]], part[name, out["vectors"][[p["at"] + 1, p["level"] + 1]]]]]
+value["density", name_, p_] := Which[
+  StringStartsQ[name, "reduce"], part[name, Extract[DensityReduce[vector[p["psi"]], p["dims"], p["keep"] + 1], p["at"] + 1]],
+  name === "concurrence", DensityConcurrence[vector[p["psi"]]],
+  name === "purity", DensityPurity[table[p["rho"]]], True, DensityEntropy[table[p["rho"]], p["base"]]]
+value["lindblad", name_, p_] := With[{h = table[p["H"]], jumps = table /@ p["jumps"]}, Which[
+  StringStartsQ[name, "evolve"], part[name, Extract[First[LindbladEvolve[h, jumps, table[p["rho"]], {p["t"]}, p["hbar"]]], p["at"] + 1]],
+  StringStartsQ[name, "steady"], part[name, Extract[LindbladSteady[h, jumps, p["hbar"]], p["at"] + 1]],
+  True, Module[{k = 0, draws = p["draws"], click},
+    click = LindbladTrajectory[h, jumps, vector[p["psi"]], {8}, (k++; If[k <= Length[draws], draws[[k]], 0]) &]["clicks"][[p["click"] + 1]];
+    If[name === "click.t", click["t"], click["jump"] - 1]]]]
+value["fock", "poisson", p_] := FockPoisson[p["mean"], p["n"]]
+value["fock", name_, p_] := With[{out = If[StringStartsQ[name, "coherent"], FockCoherent[vector[p["alpha"]], p["size"]],
+    FockBeamSplitter[vector[p["psi"]], p["sizes"], p["theta"], p["phase"]]]},
+  If[StringEndsQ[name, "lost"], out["lost"], part[name, If[ListQ[p["at"]], Extract[Partition[out["psi"], p["sizes"][[2]]], p["at"] + 1], out["psi"][[p["at"] + 1]]]]]]
+value["cavity", name_, p_] := With[{atom = CavityJaynesCummings[p["g"], p["delta"], p["hbar"]]},
+  If[name === "level", atom["levels", p["n"]][[p["upper"] + 1]], atom["excited", FockCoherent[p["alpha"], p["size"]]["psi"], p["t"]]]]
+
 (* A row's miss as a share of what it may be, and the rows whose miss is too large or no number at all. *)
 miss[row_] := With[{got = value[Sequence @@ StringSplit[row["func"], ".", 2], row["p"]]}, If[NumericQ[got],
   Abs[N[got - row["expected"]]] - row["atol"] - row["rtol"] Abs[row["expected"]], got]]
@@ -141,7 +164,7 @@ VerificationTest[Select[calls, #["with"] =!= <||> && Not[TrueQ[far[late[#], #] <
 (* Everything that can be asked: every function, every member, and what an object works out when it is made, except for its workings and for
    what is there only to refuse. *)
 workings = {"n_min", "kind", "cross", "smooth", "half", "kinetic", "q", "starts", "edges", "gx", "gy", "position", "momentum",
-  "whole", "bound_states"};
+  "whole", "bound_states", "gen"};
 refusals = {GridDirichlet, #} & /@ {"to_k", "from_k", "moments_k"};
 objects = DownValues[QMKit`Private`members][[All, 1, 1, 1]] // Cases[_Symbol?(Context[#] === "QMKit`" &)];
 everything = Join[List /@ Keys[settings] // Select[Not[MemberQ[objects, First[#]]] &],

@@ -14,20 +14,24 @@ def _twice(j):
     return int(n)
 
 
+def grow(d, c, s):
+    """The matrix for a spin one half larger: a spin of k halves is k spins of one half, symmetrised, and this adds one more."""
+    k = len(d)
+    up = np.sqrt(np.arange(k, 0, -1))      # √(j + m) for the rows and columns that have a parent with this half up
+    down = np.sqrt(np.arange(1, k + 1))    # √(j − m) for those with it down
+    new = np.zeros((k + 1, k + 1))
+    new[:-1, :-1] += c * np.outer(up, up) * d
+    new[1:, :-1] += s * np.outer(down, up) * d
+    new[:-1, 1:] -= s * np.outer(up, down) * d
+    new[1:, 1:] += c * np.outer(down, down) * d
+    return new / k
+
+
 def rotation(j, angle):
-    n = _twice(j)
     c, s = math.cos(angle / 2), math.sin(angle / 2)
     d = np.ones((1, 1))
-    # A spin of k halves is k spins of one half, symmetrised: each step adds one more.
-    for k in range(1, n + 1):
-        up = np.sqrt(np.arange(k, 0, -1))      # √(j + m) for the rows and columns that have a parent with this half up
-        down = np.sqrt(np.arange(1, k + 1))    # √(j − m) for those with it down
-        new = np.zeros((k + 1, k + 1))
-        new[:-1, :-1] += c * np.outer(up, up) * d
-        new[1:, :-1] += s * np.outer(down, up) * d
-        new[:-1, 1:] -= s * np.outer(up, down) * d
-        new[1:, 1:] += c * np.outer(down, down) * d
-        d = new / k
+    for _ in range(_twice(j)):
+        d = grow(d, c, s)
     return d
 
 

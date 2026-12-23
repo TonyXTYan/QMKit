@@ -2,8 +2,9 @@
 //! wasm build (tests/python, tests/js).
 
 use qmkit_core::{
-    bell, evolve1d, evolve2d, hydrogen, packets::FreeGaussian, phase_space, qubit, scatter,
-    solve1d, superpose::Superposition, wells, zeno, Grid, Grid2D, C64,
+    bell, cavity, density, evolve1d, evolve2d, fock, hydrogen, lindblad, matrix,
+    packets::FreeGaussian, phase_space, qubit, scatter, solve1d, superpose::Superposition, wells,
+    zeno, Grid, Grid2D, C64,
 };
 use std::f64::consts::PI;
 
@@ -185,4 +186,30 @@ fn slow_decays_and_close_looks_keep_their_digits() {
         decay(1.0, 1.0, 5.0).watched_rate(1e-7).unwrap(),
         4.999999833333237e-8,
     );
+}
+
+#[test]
+fn small_systems_landmarks() {
+    let real = |v: &[f64]| -> Vec<C64> { v.iter().map(|&x| C64::new(x, 0.0)).collect() };
+    let y = [0.0, -1.0, 1.0, 0.0].map(|v| C64::new(0.0, v));
+    assert!((matrix::eigh(&y).unwrap().values[1] - 1.0).abs() < 1e-15);
+    let half = density::reduce(&real(&[2.0, 1.0, 1.0, 2.0]), &[2, 2], &[0]).unwrap();
+    assert!((density::entropy(&half, 2.0).unwrap() - 0.4689955935892812).abs() < 1e-14);
+    let (none, lower) = (real(&[0.0; 4]), fock::lower(2).unwrap());
+    let drive = real(&[0.5, 0.5, 0.5, -0.5]);
+    let still = lindblad::steady(&drive, std::slice::from_ref(&lower), 1.0).unwrap();
+    assert!((still[3].re - 1.0 / 7.0).abs() < 1e-12 && still[1].im > 0.0);
+    assert!(lindblad::steady(&none, &[real(&[1.0, 0.0, 0.0, -1.0])], 1.0).is_err());
+    let mut draws = [0.7, 0.4, 0.0].into_iter();
+    let mut random = || draws.next().unwrap_or(f64::NAN);
+    let start = real(&[1.0, 1.0]);
+    let run = lindblad::trajectory(&none, &[lower], &start, &[0.5, 1.0], &mut random, 1.0).unwrap();
+    assert!(run.clicks.len() == 1 && (run.clicks[0].t + 0.4f64.ln()).abs() < 1e-14);
+    assert!((run.states[0][1].norm_sqr() - 1.0 / (1.0 + 0.5f64.exp())).abs() < 1e-14);
+    let both = real(&[0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0]);
+    let out = fock::beam_splitter(&both, &[3, 3], std::f64::consts::FRAC_PI_4, 0.0).unwrap();
+    assert!(out.psi[4].norm() < 1e-15 && (out.psi[2].norm_sqr() - 0.5).abs() < 1e-14);
+    let atom = cavity::JaynesCummings::new(1.0, 0.0, 1.0).unwrap();
+    let light = fock::coherent(C64::new(4.0, 0.0), 80).unwrap().psi;
+    assert!((atom.excited(&light, &[8.0]).unwrap()[0] - 0.5000004704416).abs() < 1e-12);
 }
