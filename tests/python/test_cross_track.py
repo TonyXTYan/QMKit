@@ -227,3 +227,31 @@ def test_bragg(pair):
         out.append(row)
     for a, b in zip(*out):
         close(a, b, rtol=1e-11, atol=1e-12)
+
+
+def test_small_systems(pair):
+    """Different eigen-solvers, and different solvers for the steady state."""
+    out = []
+    for qm in pair:
+        r = np.random.default_rng(6)
+        some = lambda n: r.normal(size=(n, n)) + 1j * r.normal(size=(n, n))
+        row = []
+        for n in (1, 2, 7, 20):
+            H, jumps, psi, draws = some(n), [some(n) / 2, some(n).real / 3], some(n)[0], r.random(200)
+            H = H + H.conj().T
+            run = qm.lindblad.trajectory(H, jumps, psi, [0.0, 0.3, 0.9], iter(draws).__next__, 1.3)
+            row += [*qm.matrix.eigh(H).values(), qm.matrix.evolve(H, psi, [0.2, 3.0], 1.3), qm.lindblad.evolve(H, jumps, some(n), [0.0, 0.4, 2.0], 1.3), qm.lindblad.steady(H, jumps, 1.3),
+                    qm.lindblad.stepper(H, jumps, 0.1, 1.3).step(psi, 7), run["states"], [c["t"] for c in run["clicks"]], [c["jump"] for c in run["clicks"]]]
+        s, a = qm.fock.modes([2, 12])                                     # an atom in a cavity that leaks, driven and dephasing
+        H, jumps = 0.8 * (s.T @ a + a.T @ s) + 0.3 * (a + a.T) - 0.4 * s.T @ s, [s, 0.7 * a, 0.2 * s.T @ s]
+        rho = qm.lindblad.steady(H, jumps)
+        row += [rho, qm.density.partial_trace(rho, [2, 12], 0), qm.density.partial_trace(rho, [2, 12], [1, 0]), qm.density.purity(rho), qm.density.entropy(rho, 3), qm.density.expect(rho, a)]
+        psi = some(12)[:4].ravel()
+        row += [qm.density.reduce(psi, [4, 4, 3], [2, 0]), qm.density.concurrence(psi[:4]), qm.density.pure(psi), qm.density.expect(psi, some(48)), qm.matrix.kron(some(2), some(3)), *qm.fock.fermions(3)]
+        row += [*qm.fock.beam_splitter(psi, [6, 8], 0.7, 1.9).values(), *qm.fock.coherent(2 - 1.5j, 9).values(), qm.fock.poisson(30.0, np.arange(80)), qm.fock.poisson(2.0, 3)]
+        atom = qm.cavity.jaynes_cummings(0.7, -0.4, 1.3)
+        row += [atom.levels(5), atom.rabi(2), atom.excited(psi, np.linspace(0, 9, 12)), atom.excited(psi, 2.0)]
+        out.append(row)
+    for a, b in zip(*out):
+        assert np.shape(a) == np.shape(b)
+        close(a, b, rtol=1e-11, atol=1e-11)
