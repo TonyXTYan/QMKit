@@ -303,6 +303,23 @@ test("two pictures of the coil on one thread do not take each other's wave witho
   b.close();
 });
 
+test("the coil's wave without flux ends where it should, also when two pictures go by the same one", { skip: noCard }, async () => {
+  provide("webgpu", card());
+  const open = (backend) => told(find("aharonov-bohm"), { params: { backend, grid: "coarse", separation: 6.5 }, seed: 1 });
+  const [a, b, js] = [open("webgpu"), open("webgpu"), open("js")];
+  await a.first;
+  await a.ask({ advance: 0.4 });
+  await b.first;
+  const { frame: { without } } = await b.ask({ seek: 1.1 });
+  await js.first;
+  const { frame: right } = await js.ask({ seek: 1.1 });
+  const most = Math.max(...right.without);
+  const off = Math.max(...right.without.map((v, j) => Math.abs(v - without[j]))) / most;
+  assert.ok(off < 1e-3, `off by ${off} of its peak`);
+  a.close();
+  b.close();
+});
+
 test("a card that is lost on the way leaves the rest to JavaScript", { skip: noCard }, async () => {
   let gone = false;
   const failing = new Proxy(device, { get: (it, key) => {

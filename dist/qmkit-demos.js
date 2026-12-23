@@ -7565,7 +7565,9 @@ class DoubleSlit extends Scene {
       });
     }
     const { reference: r } = this;
-    const beside = r && r.t < r.tEnd ? r.arrive(count, steps) : null;
+    // Another picture may have taken the reference part of the way already, so it goes no further than its own end.
+    if (r && r.t < r.tEnd) r.landing = r.arrive(Math.min(count, Math.ceil((r.tEnd - r.t) / (steps * this.dt) - 1e-6)), steps);
+    const beside = r?.landing;
     this.t += count * steps * this.dt;
     return Promise.all([this.card.watch(count, steps), beside]).then(([{ rows, most }]) => {
       this.inTube = Math.max(this.inTube, most);
