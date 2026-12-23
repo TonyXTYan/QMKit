@@ -1126,6 +1126,8 @@ def test_a_slow_decay_and_close_looks(qm):
     narrow = z.decay(2.0**60, 2.0**-60)
     assert narrow.amplitude(1e3) == pytest.approx(math.cos(1e3 / math.sqrt(2)), abs=1e-12)
     assert narrow.watched(1e3, 1) == pytest.approx(narrow.survival(1e3), rel=1e-11)
+    for rate in (0.6, 7.0, 1e6, 2.0**104):       # with no detuning the amplitude is real, however fast it swings
+        assert all(abs(z.decay(rate, 1.0).amplitude(t).imag) < 1e-15 for t in (0.1, 1.0, 2.7))
     fast = z.decay(2.0**105, 1.0)
     assert fast.survival(1.0) == pytest.approx(math.exp(-1) * math.cos(2.0**52) ** 2, rel=1e-9)
     assert fast.watched(1.0, 1) == pytest.approx(fast.survival(1.0), rel=1e-9)

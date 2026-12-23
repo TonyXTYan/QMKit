@@ -52,10 +52,13 @@ class Decay:
 
     def _slow(self, t):
         # With a = (μ − D)/2 the amplitude is e^{−at}(1 + at·(1 − e^{−Dt})/(Dt)), which cannot overflow and has no trouble at D = 0. In a slow
-        # decay a is a small difference of large numbers, so it is written as rate·width/(μ + D). Returns at, that fraction, and it less 1.
+        # decay a is a small difference of large numbers, so it is written as rate·width/(μ + D). In one that swings fast it is not,
+        # and there its phase has to keep in step with D's. Returns at, that fraction, and it less 1.
         mu = complex(self.width, -self.detuning)
-        d = cmath.sqrt(mu * mu - 2 * self.rate * self.width)
-        return self.rate * self.width / (mu + d) * t, *_fraction(d * t)
+        pull = self.rate * self.width
+        d = cmath.sqrt(mu * mu - 2 * pull)
+        a = pull / (mu + d) if 2 * pull < abs(mu) ** 2 else (mu - d) / 2
+        return a * t, *_fraction(d * t)
 
     def amplitude(self, t):
         at, fraction, _ = self._slow(t)

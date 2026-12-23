@@ -2369,10 +2369,13 @@ class Decay {
   }
   #slow(t) {
     // With a = (μ − D)/2 the amplitude is e^{−at}(1 + at·(1 − e^{−Dt})/(Dt)), which cannot overflow and has no trouble at D = 0. In a slow
-    // decay a is a small difference of large numbers, so it is written as rate·width/(μ + D). Returns at, that fraction, and it less 1.
+    // decay a is a small difference of large numbers, so it is written as rate·width/(μ + D). In one that swings fast it is not,
+    // and there its phase has to keep in step with D's. Returns at, that fraction, and it less 1.
     const mu = [this.width, -this.detuning];
-    const d = C.sqrt(C.sub(C.mul(mu, mu), [2 * this.rate * this.width, 0]));
-    return [C.scale(C.div([this.rate * this.width, 0], C.add(mu, d)), t), ...decayFraction(C.scale(d, t))];
+    const pull = this.rate * this.width;
+    const d = C.sqrt(C.sub(C.mul(mu, mu), [2 * pull, 0]));
+    const a = 2 * pull < C.abs2(mu) ? C.div([pull, 0], C.add(mu, d)) : C.scale(C.sub(mu, d), 1 / 2);
+    return [C.scale(a, t), ...decayFraction(C.scale(d, t))];
   }
   amplitude(t) {
     const [at, fraction] = this.#slow(t);

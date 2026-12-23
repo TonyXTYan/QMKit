@@ -52,11 +52,14 @@ function log_tail(y)
 end
 
 # With a = (μ − D)/2 the amplitude is e^{−at}(1 + at·(1 − e^{−Dt})/(Dt)), which cannot overflow and has no trouble at D = 0. In a slow decay
-# a is a small difference of large numbers, so it is written as rate·width/(μ + D). Returns at, that fraction, and it less 1.
+# a is a small difference of large numbers, so it is written as rate·width/(μ + D). In one that swings fast it is not, and there its phase has to keep
+# in step with D's. Returns at, that fraction, and it less 1.
 function slow(d::Decay, t::Real)
     mu = complex(d.width, -d.detuning)
-    D = sqrt(mu^2 - 2 * d.rate * d.width)
-    return d.rate * d.width / (mu + D) * t, fraction(D * t)...
+    pull = d.rate * d.width
+    D = sqrt(mu^2 - 2pull)
+    a = 2pull < abs2(mu) ? pull / (mu + D) : (mu - D) / 2
+    return a * t, fraction(D * t)...
 end
 
 amplitude(d::Decay, t::Real) = ((at, whole, _) = slow(d, t); exp(-at) * (1 + at * whole))

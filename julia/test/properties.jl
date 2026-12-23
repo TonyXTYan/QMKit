@@ -516,6 +516,7 @@ end
     fast = qm.Zeno.decay(rate = 2.0^105, width = 1)                                                                # it swings many times before it decays
     @test qm.survival(fast, 1) ≈ exp(-1) * cos(2.0^52)^2 rtol = 1e-9
     @test qm.watched(fast, 1, 1) ≈ qm.survival(fast, 1) rtol = 1e-9
+    @test all(abs(imag(qm.amplitude(qm.Zeno.decay(; rate, width = 1), t))) < 1e-15 for rate in (0.6, 7, 1e6, 2.0^104), t in (0.1, 1, 2.7))    # and is real with no detuning
     fine = qm.Zeno.decay(rate = big(1) / 3, width = 1)
     @test isapprox(qm.watched_rate(fine, big(10.0)^-30), big(10.0)^-30 / 6; rtol = 1e-29)
     @test qm.watched_rate(qm.Zeno.decay(rate = 1.0f-6, width = 1.0f0), 1.0f0) isa Float32

@@ -376,6 +376,7 @@ for (const name of wanted) {
     }
     assert.equal(decay({ rate: 3, width: 1 }).watched(0, 5), 1);
     // A level that swings back and forth many times before it decays.
+    for (const rate of [0.6, 7, 1e6, 2 ** 104]) assert.ok([0.1, 1, 2.7].every((t) => Math.abs(decay({ rate, width: 1 }).amplitude(t).im) < 1e-15));
     const fast = decay({ rate: 2 ** 105, width: 1 });
     near(fast.survival(1), Math.exp(-1) * Math.cos(2 ** 52) ** 2, 1e-9);
     near(fast.watched(1, 1), fast.survival(1), 1e-9);

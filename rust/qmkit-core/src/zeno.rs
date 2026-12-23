@@ -66,13 +66,19 @@ impl Decay {
     }
 
     /// With a = (μ − D)/2 the amplitude is e^{−at}(1 + at·(1 − e^{−Dt})/(Dt)), which cannot overflow and has no trouble at D = 0. In a
-    /// slow decay a is a small difference of large numbers, so it is written as rate·width/(μ + D). Returns at, that
-    /// fraction, and it less 1.
+    /// slow decay a is a small difference of large numbers, so it is written as rate·width/(μ + D). In one that swings fast it is not,
+    /// and there its phase has to keep in step with D's. Returns at, that fraction, and it less 1.
     fn slow(&self, t: f64) -> (C64, C64, C64) {
         let mu = C64::new(self.width, -self.detuning);
-        let d = (mu * mu - 2.0 * self.rate * self.width).sqrt();
+        let pull = self.rate * self.width;
+        let d = (mu * mu - 2.0 * pull).sqrt();
+        let a = if 2.0 * pull < mu.norm_sqr() {
+            pull / (mu + d)
+        } else {
+            (mu - d) / 2.0
+        };
         let (whole, tail) = fraction(d * t);
-        (self.rate * self.width / (mu + d) * t, whole, tail)
+        (a * t, whole, tail)
     }
 
     pub fn amplitude(&self, t: f64) -> C64 {
