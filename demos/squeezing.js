@@ -204,10 +204,10 @@ const STORIES = {
       ? "One twist again, but now a field turns the atoms about their own arrow. Turning keeps the ellipse at the slant where the twist stretches it fastest, so it gets thin sooner than it would by the twist alone."
       : "The ends of the ellipse run round the ball and back towards the other side, along a figure of eight. A straight cut no longer finds it thin, so the squeezing is gone, but its fine detail can still tell angles apart.",
   measure: ({ t, found, n }) =>
-    t < 0.25
+    t < 2 / Math.sqrt(n)
       ? "Light passes the atoms and comes out with a trace of how many are up and how many are down. So far that says less than was known before."
       : t < 3
-        ? `The reading is now good to ±${(1 / t).toFixed(t < 1 ? 1 : 2)} in J_z, and it says ${signed(found, 1)}. The state has to agree with what was read, so the spot has closed in on that height, and it has spread round the axis instead. Nobody chose the height: start again and it is another one.`
+        ? `The reading is now good to ±${(1 / t).toFixed(t < 1 ? 1 : 2)} in J_z, and it puts the atoms at ${signed(found, 1)}. The state has to agree with what was read, so the spot has closed in on that height, and it has spread round the axis instead. Nobody chose the height: start again and it is another one.`
         : t < 5.5
           ? "The reading is about to tell one atom from the next, and the ellipse has grown into a band round the ball. The noise still falls, but the arrow shrinks along with it, so an angle is read no better than before, and only by a detector without any noise of its own."
           : `One result is left: ${Math.round(n / 2 + found)} atoms up and ${Math.round(n / 2 - found)} down, though not which. The state is a ring round the ball, called a Dicke state. It has no arrow to turn, and yet it is among the most sensitive states there are.`,
