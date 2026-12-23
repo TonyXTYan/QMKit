@@ -646,7 +646,8 @@ with a density matrix and 200 with a state alone.
 * A state is a list of amplitudes and need not be normalised, except where it says so. A matrix is square: an `(n, n)` array in Python, a matrix in Julia and the Wolfram
   Language, and in JavaScript and Rust a flat list, row by row. In JavaScript that is `{ re, im }`, or a plain list where it is real.
 * Of several systems side by side the index of the last runs fastest: `|a b c⟩` has the place `(a·n_B + b)·n_C + c`. That is the order of `kron`.
-* Where a `rho` is asked for, a state does as well and stands for `|ψ⟩⟨ψ|`. In flat lists a single number is a matrix.
+* `density.expect`, `lindblad.evolve` and `stepper.step` take a state in place of `rho`, and it stands for `|ψ⟩⟨ψ|`. The others need the matrix, which `density.pure` makes
+  of a state: in a flat list, four amplitudes and a matrix of two rows look the same. In those three a single number is a matrix.
 * `H` must be Hermitian, to within 1e-10 of its largest entry.
 * In JavaScript the state or matrix comes first and settings follow as one object: `density.reduce(psi, { dims, keep })`. `matrix.evolve` and all of `lindblad` take
   one object: `lindblad.evolve({ H, jumps, rho, times, hbar })`. `matrix.kron(A, B)`, `density.expect(rho, A)`, `fock.coherent(alpha, size)` and
@@ -702,7 +703,7 @@ The same numbers give the same run in every implementation. A click at exactly o
 | `poisson(mean, n)` | `e^{−mean} meanⁿ/n!`, for one `n` or several |
 | `coherent(alpha, size)` | `{psi, lost}`: the amplitudes `e^{−\|α\|²/2} αⁿ/√n!` below `size`, not renormalised, and the chance of what lies above. In JavaScript `{ re, im, lost }` |
 | `modes(sizes)` | the matrix of `a` of each mode, on all of them together |
-| `beam_splitter(psi, sizes, theta, phase=0)` | `{psi, lost}` after `e^{θ(e^{iφ}a†b − e^{−iφ}ab†)}` on two modes `a`, `b`, of `sizes` states: `a† → cosθ·a† − e^{−iφ}sinθ·b†` and `b† → cosθ·b† + e^{iφ}sinθ·a†`. `θ = π/4` splits evenly. Each total number is turned on its own, so what stays below `sizes` is exact; `lost` is the chance of the rest |
+| `beam_splitter(psi, sizes, theta, phase=0)` | `{psi, lost}` after `e^{−iθ(e^{iφ}a†b + e^{−iφ}ab†)}` on two modes `a`, `b`, of `sizes` states: `a† → cosθ·a† − i·e^{−iφ}sinθ·b†` and `b† → cosθ·b† − i·e^{iφ}sinθ·a†`. `θ = π/4` splits evenly. Each total number is turned on its own, so what stays below `sizes` is exact; `lost` is the chance of the rest. The two hold at most 400 quanta together |
 | `fermions(modes)` | the matrix of `c` of each of up to 8 modes with room for one fermion, with the signs that make them anticommute (Jordan and Wigner) |
 
 ## `cavity`
