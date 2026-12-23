@@ -1,6 +1,6 @@
 (* Every row of oracle/oracle.csv, which all the implementations have to reproduce. $root is the repository, which run.wls sets. *)
 
-If[Not[StringQ[$root]], $root = FileNameDrop[ExpandFileName[$InputFileName], -3]; PacletDirectoryLoad[FileNameJoin[{$root, "wolfram"}]]];
+If[Not[StringQ[$root]], $root = FileNameDrop[$TestFileName, -3]; PacletDirectoryLoad[FileNameJoin[{$root, "wolfram"}]]];
 Needs["QMKit`"];
 
 (* The modules that the table covers and this package leaves out, on purpose. *)
