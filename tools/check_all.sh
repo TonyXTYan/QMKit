@@ -77,6 +77,7 @@ step "Demos to play with";              node tests/js/play.test.mjs
 step "More demos to play with";         node tests/js/play-more.test.mjs
 step "The interferometer puzzle";       node tests/js/interferometer.test.mjs
 step "Quantum noughts and crosses";     node tests/js/noughts.test.mjs
+step "Turning Stern–Gerlach magnets";  node tests/js/stern-gerlach.test.mjs
 step "Name that star";                  node tests/js/starlight.test.mjs
 step "WebXR scenes";                    node tests/js/xr.test.mjs
 step "Demo pages";                      node tests/js/gallery.test.mjs

@@ -138,7 +138,9 @@ with its circles, letters, arrow and skin, is `Globe` in `kit/globe.js`.
 A picture that is played with has a `hand`: `down`, `move`, `up`, `cancel`, `over`, `leave` and `key`, each called with a point (or a key's
 name), the state and the view. They call `view.act(…)` or `view.set(…)`, and keep what is only half done in `state.keep`, where the
 drawing finds it. `demos/sandbox.js` is the pattern on a canvas, and `demos/bowling.js` on a surface, where `state.floor(x, y)` is the place on
-the floor under the pointer. Leave room for the buttons: `state.head` at the top and `state.room` at the bottom. A demo that waits
+the floor under the pointer. In a picture that is also turned by hand, `down` returns false where there is nothing to take hold of, and the drag
+turns the view: `demos/stern-gerlach.js` is the pattern, whose magnets turn. It draws what can be held only if `state.hands` is true, so a slide
+and a still show none of it, and its `scroll: "free"` lets a finger scroll the page except from a magnet. Leave room for the buttons: `state.head` at the top and `state.room` at the bottom. A demo that waits
 for a hand should do something by itself until there is one, for its thumbnail, a slide and a still.
 `demos/table.js` is the 2D table they run on: changing ground, waves thrown in, and measurements. `demos/kit/field.js` draws it.
 `demos/ladder.js` flies a cloud of helium through any list of Bragg pulses and gives its share in each momentum state, the fringe of the
