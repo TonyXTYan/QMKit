@@ -106,6 +106,10 @@ test("the mean over a window counts every resonance that is inside it, and phase
   const got = run(tool, p).readings;
   near(got.transferredA, mean, 1e-4);
   near(got.transferredB, mean, 1e-4);
+  // Light so strong that its ripples fill the window.
+  const strong = P({ shape: "square", duration: 2000, rabi: 30, window: 20 });
+  near(windows(strong).weights.reduce((sum, w) => sum + w, 0), 1, 1e-12);
+  near(run(tool, strong).readings.transferredA, 0.40666, 1e-3); // Simpson's rule with 1,200 and with 2,400 steps
   // One tone gives every velocity the same phase, π/2 from what was asked of B, where rounding alone says to which side.
   for (const modulation of [0.2499, 0.25, 0.2501]) {
     const { phaseB, spreadB } = run(tool, P({ separation: 0, balance: 1, modulation, rabi: 10 })).readings;

@@ -13738,15 +13738,15 @@ const STRONGEST = 500; // kHz, the most that Ω/2π can be here
 const MAP = { columns: 90, rows: 30 };
 /**
  * For each shape: the pulse's width in the library's sense for a duration of 1; and, in Hz for a duration of 1 s, about how wide a resonance
- * is and how fine its detail. The duration of a Gaussian and of a sine squared is the full width at half maximum of Ω, that of the others
+ * is, how fine its detail and how close the ripples that strong light puts around it. The duration of a Gaussian and of a sine squared is the full width at half maximum of Ω, that of the others
  * their whole length.
  */
 const SHAPES = {
-  gaussian: { width: 1 / (2 * Math.sqrt(2 * Math.LN2)), wide: () => 0.6, fine: 0.05 },
-  sinc: { width: 1, wide: (zeros) => 1.6 * zeros, fine: 0.15 },
-  reburp: { width: 1, wide: () => 5.9, fine: 0.15 },
-  sine: { width: 2, wide: () => 0.65, fine: 0.05 },
-  square: { width: 1, wide: () => 0.8, fine: 0.06 },
+  gaussian: { width: 1 / (2 * Math.sqrt(2 * Math.LN2)), wide: () => 0.6, fine: 0.05, ripple: 0.4 },
+  sinc: { width: 1, wide: (zeros) => 1.6 * zeros, fine: 0.15, ripple: 1, brief: 0.5 },
+  reburp: { width: 1, wide: () => 5.9, fine: 0.15, ripple: 1, brief: 0.2 },
+  sine: { width: 2, wide: () => 0.65, fine: 0.05, ripple: 0.5 },
+  square: { width: 1, wide: () => 0.8, fine: 0.06, ripple: 1 },
 };
 const whole = (shape) => shape !== "gaussian" && shape !== "sine";
 
@@ -13764,6 +13764,10 @@ function scales(p) {
     shift: (p.separation * perKHz) / 4, // where the two resonances are, in ħk to either side
     lobes: p.shape === "square" || p.shape === "sinc", // whether much is left far from a resonance
     wide, fine: Math.min(((1e3 / p.duration) * SHAPES[p.shape].fine * perKHz) / 4, wide / 10),
+    ripple: ((1e3 / p.duration) * SHAPES[p.shape].ripple * perKHz) / 4,
+    // How far from a resonance light this strong still moves atoms, 3 in a hundred of them at the end of it. It counts for less in shapes whose
+    // peak is brief.
+    broad: p.rabi * perKHz * Math.max(p.balance, 1 - p.balance) * (SHAPES[p.shape].brief ?? 1),
     half: p.window / 2 / (1e3 * recoil),
   };
 }
@@ -13817,9 +13821,11 @@ function imprint({ ul, lu }, near) {
 }
 /**
  * Velocities from `least` to `most`, in ħk, and their weights in an integral by Simpson's rule: close together at each of the `resonances`
- * inside, and further apart the further from one. `every` is the step there, in the finest details of a resonance.
+ * inside, and further apart the further from one. `every` is the step there, in the finest details of a resonance. Around that, as far as the
+ * light is strong enough to matter, they are evenly spaced with more than one in every `ripple`, so that the ripples cancel, or in every
+ * `pixel` of a picture that shows them.
  */
-function graded(resonances, least, most, { wide, fine }, every, tail) {
+function graded(resonances, least, most, { wide, fine, broad, ripple }, every, tail, pixel = Infinity) {
   const near = resonances.map((q) => [Math.max(q - 1.3 * wide, least), Math.min(q + 1.3 * wide, most)]).filter(([from, to]) => to > from).sort((u, v) => u[0] - v[0]);
   const [list, weights] = [[least], [0]];
   const piece = (from, to, parts) => {
@@ -13831,8 +13837,26 @@ function graded(resonances, least, most, { wide, fine }, every, tail) {
       weights.push((h / 3) * (i === parts ? 1 : i % 2 ? 4 : 2));
     }
   };
-  // From one place to another, in pieces that double in length away from a resonance.
-  const away = (from, to) => {
+  const even = (from, to) => {
+    if (to - from < 10 * ripple) return piece(from, to, 2 * Math.ceil((to - from) / (0.4 * ripple))); // few enough to follow each
+    const parts = Math.ceil((to - from) / Math.min(0.6 * ripple, Math.max(pixel / 1.5, 0.15 * ripple)));
+    const h = (to - from) / parts;
+    weights[weights.length - 1] += h / 2;
+    for (let i = 1; i <= parts; i++) {
+      list.push(from + i * h);
+      weights.push(i === parts ? h / 2 : h);
+    }
+  };
+  // From the edge of a resonance to some other place: the ripples, and then pieces that double in length.
+  const away = (edge, to) => {
+    const rippled = Math.min(broad - 1.3 * wide, Math.abs(edge - to));
+    if (!(rippled > 1e-9)) return beyond(edge, to);
+    const stop = edge + Math.sign(to - edge) * rippled;
+    if (to > edge) even(edge, stop);
+    beyond(stop, to);
+    if (to < edge) even(stop, edge);
+  };
+  const beyond = (from, to) => {
     const ends = [from];
     for (let long = 1.3 * wide, u = Math.abs(from - to) - long; u > long / 2; u -= long *= 2) ends.push(to + Math.sign(from - to) * u);
     ends.push(to);
@@ -13847,7 +13871,7 @@ function graded(resonances, least, most, { wide, fine }, every, tail) {
       away(start, middle);
     }
     start = Math.max(start, from);
-    piece(start, to, 2 * Math.max(Math.ceil((to - start) / 2 / (fine * every)), Math.max(tail / 2 - 1, 2)));
+    piece(start, to, 2 * Math.max(Math.ceil((to - start) / 2 / Math.min(fine * every, broad > 10 * wide ? ripple / 5 : Infinity)), Math.max(tail / 2 - 1, 2)));
     from = Math.max(from, to);
   });
   away(from, most);
@@ -13902,7 +13926,7 @@ function fringes(a, b, weights = a.map(() => 1 / a.length)) {
 // --- finding a pulse ---------------------------------------------------------------------------------------------------------------
 /** The Rabi frequency in kHz that turns over the most atoms in the windows, or as many as it leaves. The resonance with more light counts. */
 function solve(p, goal = "mirror") {
-  const { weights, [p.balance >= 0.5 ? "a" : "b"]: list } = windows(p, true);
+  const { weights, [p.balance >= 0.5 ? "a" : "b"]: list } = windows({ ...p, rabi: 0 }, true); // the light sought is weak
   const f = (rabi) => {
     const pulse = pulseOf(p, { rabi });
     const all = list.map((q) => pulse.amplitudes(q));
@@ -14132,7 +14156,7 @@ class Superposed {
     // Far apart, each resonance is what it would be alone. Then it is worked out once and moved. That takes light too weak to matter at the
     // other's velocity, which is 2·rate away, and at the next momentum up or down, where the other is resonant when the rate comes to 4.
     const beyond = reach + (most * s.perKHz) / 4;
-    const { list: around } = graded(resonances(0, s.wide), -beyond, beyond, s, every, tail);
+    const { list: around } = graded(resonances(0, s.wide), -beyond, beyond, s, every, tail, reach / 45);
     const alone = [p.balance, 1 - p.balance].map((size, i) => {
       if (i && size === p.balance) return null;
       const one = pulseOf(p, { tones: [[size, 0, 0]], good });
@@ -14148,7 +14172,7 @@ class Superposed {
       if (separation > clear && size < 0.2 * Math.min(other, next) && next > 12 * s.wide) [shift, -shift].forEach((q, i) => smear(around.map((u, j) => [q + u, alone[i][j]]), row, reach));
       else {
         const both = pulseOf({ ...p, separation }, { good });
-        smear(graded(resonances(shift, s.wide), -reach, reach, s, every, tail).list.map((q) => [q, both.transfer(q)]), row, reach);
+        smear(graded(resonances(shift, s.wide), -reach, reach, s, every, tail, reach / 45).list.map((q) => [q, both.transfer(q)]), row, reach);
       }
     }
     this.map = { key, work, most, reach: reach * s.speed, columns, rows, data };
