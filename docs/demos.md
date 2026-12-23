@@ -88,7 +88,7 @@ setting `backend` picks one, and every demo that uses the library has it, among 
 | `backend` | |
 |---|---|
 | `js` | `js/qmkit.js`. Always there |
-| `rust` | the library in Rust. The same numbers, to 9 digits or more. Its files are about 0.4 MB, fetched when first needed. They are part of the site, and not of `dist/qmkit-demos.js` |
+| `rust` | the library in Rust. The same numbers, to 9 digits or more. Its files are about 0.5 MB, fetched when first needed. They are part of the site, and not of `dist/qmkit-demos.js` |
 | `webgpu` | the wave stays on the graphics card: the double slit, Aharonov–Bohm and tunnelling. The card counts in single precision, so the wave is off by about 10⁻⁵ of its peak |
 | `auto` | what turns out best on the device, and where each demo starts |
 
