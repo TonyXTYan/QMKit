@@ -9,6 +9,7 @@ import carpet from "./carpet.js";
 import cat from "./cat.js";
 import catchElectron from "./catch.js";
 import condensate from "./condensate.js";
+import densityMatrix from "./density-matrix.js";
 import eigenstates from "./eigenstates.js";
 import eraser from "./eraser.js";
 import galton from "./galton.js";
@@ -21,6 +22,7 @@ import hydrogen from "./hydrogen.js";
 import interferometer from "./interferometer.js";
 import ionGate from "./ion-gate.js";
 import noughts from "./noughts.js";
+import numberStates from "./number-states.js";
 import pathIntegral from "./path-integral.js";
 import periodic from "./periodic.js";
 import qubitDecoherence from "./qubit-decoherence.js";
@@ -43,6 +45,7 @@ export const demos = [
   grover, shor, ionGate,
   hanburyBrownTwiss, condensate, sternGerlach, squeezing, teleportation,
   sandbox, eigenstates, bowling, golf, galton, sculptor, catchElectron, interferometer, noughts, starlight, periodic,
+  densityMatrix, numberStates,
   bragg, superposedBragg,
 ];
 export const find = (name) => demos.find((demo) => demo.name === name);

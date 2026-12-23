@@ -166,6 +166,9 @@ last pulse, and its picture in space and time. `demos/interferometer.js` is the 
 them. `demos/periodic.js` is the game made of both.
 `demos/spectra.js` has the lines of nine elements from NIST, and says which of them a star of any temperature shows and how strongly.
 `demos/starlight.js` is the game made of it.
+`demos/density-matrix.js` has what can be done to a small density matrix by hand: the room that an entry has while the others stay, the nearest
+matrix with an entry of one's own, and the entanglement of a mixture. `demos/number-states.js` has the chances of each number of photons, and
+what an atom's answer, a photon more or fewer, and a leak make of them.
 
 **Sound** has to tell something: a counter's tick for each pair, or a pitch for a place. A demo in which nothing happens at any one moment is
 better silent. `sound` holds

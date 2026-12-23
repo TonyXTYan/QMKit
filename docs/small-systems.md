@@ -116,7 +116,7 @@ N[DensityEntropy[half]]                                     (* 0.4690 *)
 DensityConcurrence[psi]                                     (* 3/5 *)
 ```
 
-`partial_trace` does the same for a system that is itself described by a matrix.
+`partial_trace` does the same for a system that is itself described by a matrix. In the [density matrix demo](https://tonyxtyan.github.io/QMKit/demo/density-matrix/) you can pull at the entries of one and watch the two parts.
 
 ## Loss
 
@@ -262,6 +262,8 @@ both = {0, 0, 0, 0, 1, 0, 0, 0, 0};                         (* one in each *)
 out = FockBeamSplitter[both, {3, 3}, Pi/4];
 Simplify[Abs[out["psi"][[{7, 5, 3}]]]^2]                    (* {1/2, 0, 1/2} *)
 ```
+
+In the [photon counting demo](https://tonyxtyan.github.io/QMKit/demo/number-states/) atoms ask light in a box how many quanta it has, until one number is left.
 
 `fock.modes` gives $\hat a$ for each of several modes, and `fock.fermions` the same for fermions, with the signs that make them different.
 
