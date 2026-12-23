@@ -76,6 +76,7 @@ step "Demos anywhere";                  node tests/js/kit.test.mjs
 step "Advanced settings, films";        node tests/js/advanced.test.mjs
 step "Demos to play with";              node tests/js/play.test.mjs
 step "More demos to play with";         node tests/js/play-more.test.mjs
+step "STIRAP quantum courier";          node tests/js/stirap.test.mjs
 step "Rice–Mele pump and game";         node tests/js/topological-conveyor.test.mjs
 step "The interferometer puzzle";       node tests/js/interferometer.test.mjs
 step "Quantum noughts and crosses";     node tests/js/noughts.test.mjs

@@ -44,6 +44,7 @@ export const CONTENTS = [
     ["embed", "docs/embed.md", "In your own page or slides"],
     ["settings", "docs/settings.md", "Every demo's settings"],
     ["demos", "docs/demos.md", "Using and writing demos"],
+    ["stirap-courier", "docs/stirap-courier.md", "Quantum Courier (JS)"],
     ["fourier-flight", "docs/fourier-flight.md", "Fourier flight (JS)"],
   ]],
   ["Reference", [
