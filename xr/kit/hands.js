@@ -38,7 +38,8 @@ export function under(things, ray, near = NEAR) {
 
 export class Hands {
   #held = new Map();
-  /** `things()` lists what can be taken hold of now. Each is { id, at, radius } or { id, board, rect }, with any of take, move, let and tap. */
+  /** `things()` lists what can be taken hold of now. Each is { id, at, radius } or { id, board, rect }, with any of take, move, let and tap.
+   *  `move` is told where it is held now, `at`, and since the last time, `by`; and the `ray` of a pointer that is exact. */
   constructor(things) {
     this.things = things;
   }
@@ -63,7 +64,7 @@ export class Hands {
     held.last = at;
     held.most = Math.max(held.most, length(sub(at, held.start)));
     if (held.most < TAP.far && held.thing.tap) return; // not yet more than the tremble of a tap
-    held.thing.move?.({ key, at, by, moved: sub(at, held.start), others: this.#others(key, held.thing.id) });
+    held.thing.move?.({ key, at, by, ray: hand.exact ? hand.ray : null, moved: sub(at, held.start), others: this.#others(key, held.thing.id) });
   }
   #others(key, id) {
     return [...this.#held].filter(([k, h]) => k !== key && h.thing.id === id).map(([, h]) => h.last);
