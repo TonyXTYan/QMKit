@@ -7,7 +7,7 @@
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { STORY } from "../demos/kit/define.js";
+import { KINDS, STORY } from "../demos/kit/define.js";
 import { demos } from "../demos/all.js";
 import { css, phaseColour } from "../demos/kit/colour.js";
 import { still } from "../demos/kit/still.js";
@@ -17,6 +17,12 @@ const safe = (text) => String(text).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(
 /** The sentence under a demo's picture in the grid: its own `line`, or how it begins to explain itself. */
 export const lineOf = (demo) => demo.line || /^.*?[.?!](?=\s|$)/.exec(demo.words.find((w) => w !== STORY) ?? "")?.[0] || demo.title;
 export const recorded = (demo) => ["webp", "still.webp"].every((end) => existsSync(join(thumbs, `${demo.name}.${end}`)));
+
+/** The parts of the grid that have a demo in them: `[id, heading, sentence, demos]`. */
+export const parts = (all = demos) => Object.entries(KINDS)
+  .map(([kind, [heading, words]]) => [kind, heading, words, all.filter((d) => d.kind === kind)])
+  .filter(([, , , its]) => its.length);
+const ordered = parts().flatMap(([, , , its]) => its);
 
 const head = ({ title, description, up = "", more = "" }) => `<!DOCTYPE html>
 <html lang="en">
@@ -36,7 +42,7 @@ export const page = (demo) => `${head({ title: `${demo.title} · QMKit demos`, d
 
 <nav class="tabs" aria-label="Demos">
 <a class="all" href="../">All demos</a>
-${demos.map((d) => `<a href="../${d.name}/"${d === demo ? ' aria-current="page"' : ""}>${safe(d.tab ?? d.title)}</a>`).join("\n")}
+${ordered.map((d) => `<a href="../${d.name}/"${d === demo ? ' aria-current="page"' : ""}>${safe(d.tab ?? d.title)}</a>`).join("\n")}
 </nav>
 
 <main>
@@ -69,8 +75,13 @@ const wheel = () => {
   return `<svg class="wheel" viewBox="-36 -36 72 72" role="img" aria-label="Colour wheel: hue runs once round as the phase goes from 0 to 2π">${parts.join("")}</svg>`;
 };
 
-/** The grid. It runs no demo: its pictures are recordings from tools/thumbs.mjs, or a still where there is none yet. */
-export const grid = () => `${head({
+const card = (d) => `<li><a class="card" href="${d.name}/">${recorded(d)
+  ? `<picture><source media="(prefers-reduced-motion: reduce)" srcset="thumbs/${d.name}.still.webp"><img src="thumbs/${d.name}.webp" width="512" height="320" alt="" loading="lazy" decoding="async"></picture>`
+  : `<img src="thumbs/${d.name}.svg" width="512" height="320" alt="" loading="lazy" decoding="async">`}
+<h3>${safe(d.title)}</h3><p>${safe(lineOf(d))}</p></a></li>`;
+
+/** The grid, in parts by kind, with links to the parts. A kind without a demo is left out. It runs no demo: its pictures are recordings from tools/thumbs.mjs, or a still where there is none yet. */
+export const grid = (all = demos) => `${head({
   title: "QMKit demos",
   description: `Quantum mechanics solved live in the browser with QMKit, in ${demos.length} demos: ${demos.map((d) => d.title).join(", ")}.`,
   more: `<script>
@@ -88,13 +99,18 @@ export const grid = () => `${head({
 <button class="motion" type="button" hidden>Pause the pictures</button>
 </header>
 
+<nav class="kinds" aria-label="Kinds of demo">
+${parts(all).map(([kind, heading, , its]) => `<a href="#${kind}">${safe(heading)} <span>${its.length}</span></a>`).join("\n")}
+</nav>
+
 <main>
+${parts(all).map(([kind, heading, words, its]) => `<section id="${kind}">
+<h2>${safe(heading)}</h2>
+<p>${safe(words)}</p>
 <ul class="grid">
-${demos.map((d) => `<li><a class="card" href="${d.name}/">${recorded(d)
-  ? `<picture><source media="(prefers-reduced-motion: reduce)" srcset="thumbs/${d.name}.still.webp"><img src="thumbs/${d.name}.webp" width="512" height="320" alt="" loading="lazy" decoding="async"></picture>`
-  : `<img src="thumbs/${d.name}.svg" width="512" height="320" alt="" loading="lazy" decoding="async">`}
-<h2>${safe(d.title)}</h2><p>${safe(lineOf(d))}</p></a></li>`).join("\n")}
+${its.map(card).join("\n")}
 </ul>
+</section>`).join("\n")}
 </main>
 
 <script>

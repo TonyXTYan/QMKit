@@ -163,6 +163,7 @@ export default define({
   name: "sculptor",
   title: "Orbital sculptor",
   shape: "tall",
+  kind: "games",
   line: "Mix eight states of hydrogen into one glowing cloud, and watch it move.",
   thumb: { from: 0, to: 8.8, seconds: 7 },
   params: {

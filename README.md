@@ -23,8 +23,8 @@ under a force, Grover's search, Shor's algorithm, a trapped-ion gate, the quantu
 
 ## Demos
 
-The site is a grid with a moving thumbnail for every demo, and a page of its own for each, such as `hydrogen/`. To build it and look
-at it:
+The site is a grid with a moving thumbnail for every demo, and a page of its own for each, such as `hydrogen/`. The grid has a part for
+each `kind` of demo: educational, games and sandboxes, and utilities. To build it and look at it:
 
 ```
 tools/build_gallery.sh /tmp/site/demo /tmp/site/demos && python3 -m http.server -d /tmp/site

@@ -109,6 +109,7 @@ then the grid shows a still, and `tools/check_all.sh` fails. `demos/bell.js` is 
 |---|---|
 | `name`, `title` | `name` is its address, `demo/<name>/`, and its TeXCast component, so it stays once it is public. `tab` is a shorter title for the row of links |
 | `line` | what it shows, in one sentence of at most 90 letters, for its card |
+| `kind` | the part of the grid that it goes in: `"educational"`, which it is by itself, `"games"` or `"utilities"`. A part shows once it has a demo. `KINDS` in `kit/define.js` has their headings |
 | `thumb` | what its thumbnail shows, if not the first stretch of the clock: `from`, `to`, `log`, `params`, `seconds`, `hold`, `fade`, `width`, as `tools/thumbs.mjs` has them |
 | `params` | `range(label, [min, max, step], value, more)` and `choice(label, [[value, words], …], value, more)` |
 | `clock` | `unit`; `pace(params, run)`, units a second; `step`, for one press of a step key; if it ends, `end` and the `rest` in seconds before it starts over; and for slow ones, `most`, the longest stretch to work out between two frames (with `whole`, whole units go at once and `most` is for the rest) |

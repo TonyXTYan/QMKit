@@ -14,6 +14,13 @@ export const choice = (label, options, value, more = {}) => ({
   kind: "choice", label, options, value, ...more, text: (v) => options.find(([o]) => o === v)?.[1] ?? String(v),
 });
 
+/** What a demo can be for: its `kind`, then the heading and the sentence over its part of the grid, in the order of the parts. */
+export const KINDS = {
+  educational: ["Educational", "Watch an effect happen, change what causes it, and read how it is worked out."],
+  games: ["Games and sandboxes", "Throw, trap, sculpt and catch a wavefunction."],
+  utilities: ["Utilities", "Calculators for the lab, with numbers to take away."],
+};
+
 /** Where `tell().story` goes among a demo's `words`. */
 export const STORY = Symbol("story");
 
@@ -22,11 +29,14 @@ export function define(demo) {
   for (const need of ["name", "title", "params", "clock", "simulate", "pictures"]) {
     if (!demo[need]) throw new TypeError(`demo ${demo.name ?? "with no name"}: it needs ${need}`);
   }
+  if (demo.kind !== undefined && !Object.hasOwn(KINDS, demo.kind)) {
+    throw new TypeError(`demo ${demo.name}: its kind can be ${Object.keys(KINDS).join(", ")}, not "${demo.kind}"`);
+  }
   if (!demo.pictures.stage) throw new TypeError(`demo ${demo.name}: one of its pictures must be called stage`);
   for (const [name, p] of Object.entries(demo.params)) {
     if (settleOne(demo, name, p.value) !== p.value) throw new TypeError(`demo ${demo.name}: ${name} cannot start at ${p.value}`);
   }
-  return Object.freeze({ line: "", thumb: {}, still: 0, readings: () => ({}), tell: () => ({}), presets: {}, buttons: [], words: [STORY], notes: [], ...demo });
+  return Object.freeze({ kind: "educational", line: "", thumb: {}, still: 0, readings: () => ({}), tell: () => ({}), presets: {}, buttons: [], words: [STORY], notes: [], ...demo });
 }
 
 function settleOne(demo, name, given) {

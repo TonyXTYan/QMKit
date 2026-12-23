@@ -2932,6 +2932,13 @@ const choice = (label, options, value, more = {}) => ({
   kind: "choice", label, options, value, ...more, text: (v) => options.find(([o]) => o === v)?.[1] ?? String(v),
 });
 
+/** What a demo can be for: its `kind`, then the heading and the sentence over its part of the grid, in the order of the parts. */
+const KINDS = {
+  educational: ["Educational", "Watch an effect happen, change what causes it, and read how it is worked out."],
+  games: ["Games and sandboxes", "Throw, trap, sculpt and catch a wavefunction."],
+  utilities: ["Utilities", "Calculators for the lab, with numbers to take away."],
+};
+
 /** Where `tell().story` goes among a demo's `words`. */
 const STORY = Symbol("story");
 
@@ -2940,11 +2947,14 @@ function define(demo) {
   for (const need of ["name", "title", "params", "clock", "simulate", "pictures"]) {
     if (!demo[need]) throw new TypeError(`demo ${demo.name ?? "with no name"}: it needs ${need}`);
   }
+  if (demo.kind !== undefined && !Object.hasOwn(KINDS, demo.kind)) {
+    throw new TypeError(`demo ${demo.name}: its kind can be ${Object.keys(KINDS).join(", ")}, not "${demo.kind}"`);
+  }
   if (!demo.pictures.stage) throw new TypeError(`demo ${demo.name}: one of its pictures must be called stage`);
   for (const [name, p] of Object.entries(demo.params)) {
     if (settleOne(demo, name, p.value) !== p.value) throw new TypeError(`demo ${demo.name}: ${name} cannot start at ${p.value}`);
   }
-  return Object.freeze({ line: "", thumb: {}, still: 0, readings: () => ({}), tell: () => ({}), presets: {}, buttons: [], words: [STORY], notes: [], ...demo });
+  return Object.freeze({ kind: "educational", line: "", thumb: {}, still: 0, readings: () => ({}), tell: () => ({}), presets: {}, buttons: [], words: [STORY], notes: [], ...demo });
 }
 
 function settleOne(demo, name, given) {
@@ -2973,7 +2983,7 @@ function settle(demo, given = {}, from = defaults(demo)) {
   for (const [name, value] of Object.entries(given)) if (value !== undefined) out[name] = settleOne(demo, name, value);
   return out;
 }
-return { range, choice, STORY, define, defaults, settle };
+return { range, choice, KINDS, STORY, define, defaults, settle };
 })();
 
 // demos/kit/colour.js
@@ -7174,6 +7184,7 @@ const bowling = define({
   title: "Wavefunction bowling",
   tab: "Bowling",
   shape: "full",
+  kind: "games",
   line: "A wave rolls at ten pins, goes round all of them, and one touch decides which ones fall.",
   thumb: { from: 0.4, to: 8.4, seconds: 7 },
   params: {
@@ -7863,6 +7874,7 @@ const it_ = define({
   title: "Wavefunction sandbox",
   tab: "Sandbox",
   shape: "full",
+  kind: "games",
   line: "Paint hills and hollows, throw waves at them, and look for the particle.",
   thumb: { from: 0, to: 14, seconds: 6, width: 520 },
   modes: "tool",
@@ -8164,6 +8176,7 @@ const it_ = define({
   name: "catch",
   title: "Catch the electron",
   shape: "full",
+  kind: "games",
   line: "Lead a trap to a passing electron and squeeze. Too hard, and it bursts out.",
   thumb: { from: 0, to: 10, seconds: 7, width: 520, hold: 0.6 },
   params: {
@@ -8926,6 +8939,7 @@ const it_ = define({
   title: "Quantum Galton board",
   tab: "Galton board",
   shape: "tall",
+  kind: "games",
   line: "A wave goes both ways at every peg. Watch it on the way down, and the bell curve returns.",
   thumb: { from: 0, to: 4, seconds: 7, fade: 0, params: { rate: 1000 } },
   params: {
@@ -9471,6 +9485,7 @@ const it_ = define({
   title: "Quantum mini golf",
   tab: "Mini golf",
   shape: "full",
+  kind: "games",
   line: "Putt a wave over hills and through thin walls, then see whether it is in the cup.",
   thumb: { from: 0, to: 6.4, seconds: 6, width: 520, params: { hole: 5 } },
   params: {
@@ -11665,6 +11680,7 @@ const it_ = define({
   name: "sculptor",
   title: "Orbital sculptor",
   shape: "tall",
+  kind: "games",
   line: "Mix eight states of hydrogen into one glowing cloud, and watch it move.",
   thumb: { from: 0, to: 8.8, seconds: 7 },
   params: {
@@ -13312,7 +13328,7 @@ return { default: it_, ATOMS, staying, Watched };
 
 // demos/all.js
 const m_demos_all_js = (() => {
-// Every demo, in the order of the grid. A new one is a file of its own and a line in each list here; its page follows by itself.
+// Every demo, in the order of the grid, which has a part for each `kind`. A new one is a file of its own and a line in each list here; its page follows by itself.
 
 const bell = m_demos_bell_js.default;
 const blochOscillations = m_demos_bloch_oscillations_js.default;

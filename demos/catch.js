@@ -237,6 +237,7 @@ export default define({
   name: "catch",
   title: "Catch the electron",
   shape: "full",
+  kind: "games",
   line: "Lead a trap to a passing electron and squeeze. Too hard, and it bursts out.",
   thumb: { from: 0, to: 10, seconds: 7, width: 520, hold: 0.6 },
   params: {

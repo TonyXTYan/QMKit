@@ -13,11 +13,12 @@ import { fileURLToPath } from "node:url";
 import vm from "node:vm";
 import { $, all, clock, frames, observers, parse, run, settle } from "./page.mjs";
 import { demos, find } from "../../demos/all.js";
-import { forward, grid, lineOf, page, recorded } from "../../tools/pages.mjs";
+import { KINDS, choice, define } from "../../demos/kit/define.js";
+import { forward, grid, lineOf, page, parts, recorded } from "../../tools/pages.mjs";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
 
-const NAMES = demos.map((demo) => demo.name);
+const NAMES = Object.keys(KINDS).flatMap((kind) => demos.filter((demo) => demo.kind === kind)).map((demo) => demo.name); // as on the site
 const views = new Map(); // the one that is open
 /** Goes to a demo's page, as following a link does: everything of the page before is gone. */
 const open = (name) => {
@@ -387,14 +388,40 @@ test("the grid has every demo once, in order, with a picture, a line that fits a
   assert.doesNotMatch(html, /type="module"|\.js"/, "it runs no demo");
 });
 
+/** A demo with only what it must have. */
+const bare = (more) => define({ name: "bare", title: "Bare", params: { a: choice("A", [[1, "one"]], 1) }, clock: {}, simulate() {}, pictures: { stage() {} }, ...more });
+test("the grid has a part for each kind that has a demo, and a link to it with the right number", () => {
+  const seen = (html) => [...html.matchAll(/<section id="(.*?)">([\s\S]*?)<\/section>/g)].map(([, id, its]) => [id, its.match(/class="card"/g).length]);
+  const links = (html) => [...html.matchAll(/<a href="#(.*?)">.*? <span>(\d+)<\/span>/g)].map(([, id, n]) => [id, Number(n)]);
+  const now = seen(grid());
+  assert.deepEqual(now, Object.keys(KINDS).map((kind) => [kind, demos.filter((d) => d.kind === kind).length]).filter(([, n]) => n));
+  assert.deepEqual(links(grid()), now);
+  assert.deepEqual(parts().find(([kind]) => kind === "games")[3].map((d) => d.name), ["sandbox", "bowling", "golf", "galton", "sculptor", "catch"]);
+  // One more of a kind appears at the end of its part, wherever it stands in the list, and a part is there from its first demo on.
+  const tool = bare({ kind: "utilities" });
+  for (const html of [grid([tool]), grid([tool, find("bowling")])]) assert.deepEqual(seen(html).at(-1), ["utilities", 1]);
+  assert.deepEqual(links(grid([tool])), [["utilities", 1]]);
+  assert.doesNotMatch(grid([find("bell")]), /[Uu]tilities/, "nothing is said of a part with no demo");
+});
+
+test("a kind is one of those there are, educational by itself, and never the old address of a demo", () => {
+  assert.equal(bare().kind, "educational");
+  assert.throws(() => bare({ kind: "utility" }), /its kind can be educational, games, utilities, not "utility"/);
+  assert.throws(() => bare({ kind: "toString" }), TypeError);
+  for (const kind of Object.keys(KINDS)) {
+    assert.ok(!NAMES.includes(kind), `#${kind} would lead to a demo`);
+    assert.equal(sent(grid(), `#${kind}`), null);
+  }
+});
+
 test("every demo has a line and a recorded thumbnail", () => {
   assert.deepEqual(demos.filter((d) => !d.line).map((d) => d.name), [], "give these a line");
   assert.deepEqual(demos.filter((d) => !recorded(d)).map((d) => d.name), [], "run node tools/thumbs.mjs for these");
 });
 
 test("a demo that has neither a line nor a thumbnail still gets a card", () => {
-  const bare = { title: "X", words: [find("bell").words[0], "It starts here. And goes on."], notes: [] };
-  assert.equal(lineOf(bare), "It starts here.");
+  const it = { title: "X", words: [find("bell").words[0], "It starts here. And goes on."], notes: [] };
+  assert.equal(lineOf(it), "It starts here.");
   assert.equal(recorded({ name: "nothing" }), false);
 });
 
@@ -429,7 +456,7 @@ test("tools/build_gallery.sh writes every file that the pages and scripts need",
       }
     }
     for (const file of files.filter((f) => f.endsWith(".html"))) {
-      for (const [, needed] of readFileSync(join(site, file), "utf8").matchAll(/ (?:src|href|srcset)="(?!https:)(.*?)"/g)) {
+      for (const [, needed] of readFileSync(join(site, file), "utf8").matchAll(/ (?:src|href|srcset)="(?!https:|#)(.*?)"/g)) {
         assert.ok(existsSync(join(site, dirname(file), needed, needed.endsWith("/") ? "index.html" : "")), `${file} needs ${needed}`);
       }
     }
