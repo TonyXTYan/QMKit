@@ -8,7 +8,7 @@ import { $, parse, run as pass, settle as watch } from "./page.mjs";
 import { mount, run } from "../../demos/index.js";
 import { defaults } from "../../demos/kit/define.js";
 import { randomFrom } from "../../demos/kit/run.js";
-import { Box, BOXES, height, pitch, places, rungs } from "../../demos/eigenstates.js";
+import { Box, BOXES, height, hertz, pitch, places, rungs } from "../../demos/eigenstates.js";
 import { LEVELS, MEV, contour, depth, hold, nodes, thin, weyl } from "../../demos/shapes.js";
 
 const near = (a, b, tolerance, words = "") => assert.ok(Math.abs(a - b) <= tolerance, `${words} got ${a}, wanted ${b} ± ${tolerance}`);
@@ -225,10 +225,66 @@ test("the particle turns up as often as |ψ|² says, whichever way the time is c
   one.slice(0, 100).forEach((v, i) => near(v, other[i], 0.3));
 });
 
+test("a spot is made of the states that it overlaps, stays while it is held, and spreads when it is let go", () => {
+  const it = box({ start: "square" });
+  it.pluck(1, -0.5);
+  const { grid } = it.states;
+  const frame = it.frame();
+  assert.deepEqual([it.event, frame.show, frame.held], ["spot", false, undefined]);
+  near(frame.parts.reduce((s, c) => s + c * c, 0), 1, 1e-12);
+  assert.ok(frame.parts.every((c, k) => !k || Math.abs(c) <= Math.abs(frame.parts[k - 1])), "the strongest first");
+  // Against the overlaps of a Gaussian of 2/3 nm with sin sin, which far from the walls are its transform: exp(−k²w²) each way.
+  const wave = (n, x) => Math.sin((n * PI * (x + 3.8)) / 7.6) * Math.exp(-(((n * PI) / 7.6) ** 2) * (4 / 9));
+  const want = (nx, ny) => wave(nx, 1) * wave(ny, -0.5);
+  const share = (n) => frame.parts[frame.chosen.indexOf(n)] ** 2;
+  near(share(0) / share(3), (want(1, 1) / want(2, 2)) ** 2, 0.02 * share(0) / share(3));
+  assert.ok(it.caught > 0.95 && it.caught < 1, `caught ${it.caught}`);
+  // The wave that shows is that spot.
+  const at = (f, x, y) => {
+    let best = 0;
+    for (let q = 0; q < grid.size; q++) {
+      const far = (k) => Math.hypot(grid.x[Math.floor(k / grid.ny)] - x, grid.y[k % grid.ny] - y);
+      if (far(q) < far(best)) best = q;
+    }
+    return Math.hypot(f.data[2 * best], f.data[2 * best + 1]);
+  };
+  near(at(frame, 1.9, -0.5) / at(frame, 1, -0.5), Math.exp(-(0.9 ** 2) / (4 * (4 / 9))), 0.08);
+  assert.ok(at(frame, -2, 2) < 0.1 * at(frame, 1, -0.5));
+  it.advance(2);
+  assert.deepEqual(it.frame().data, frame.data, "held, it does not move");
+  it.release();
+  it.advance(1.5);
+  const later = it.frame();
+  near(later.data.reduce((s, v) => s + v * v, 0) * grid.dA, 1, 1e-4);
+  assert.ok(at(later, 1, -0.5) < 0.7 * at(frame, 1, -0.5), "let go, it spreads");
+  // Outside the walls there is nothing to hold, and what was there stays.
+  const { chosen } = it;
+  it.pluck(6, 0);
+  assert.deepEqual([it.event, it.chosen], ["outside", chosen]);
+  // From a spot, a step goes from its strongest level, and a press on a rung leaves the spot, also while levels are added together.
+  it.set({ ...it.params, mix: "many" }, ["mix"]);
+  it.pick(4);
+  assert.deepEqual([it.chosen, it.parts], [[4], null]);
+  it.pluck(0, 0);
+  it.mark();
+  it.pick(2);
+  it.undo();
+  near(it.parts.reduce((s, c) => s + c * c, 0), 1, 1e-12);
+  const [strongest] = it.chosen;
+  it.step(1);
+  assert.deepEqual(it.chosen, [strongest + 1]);
+});
+
 // --- what is heard -------------------------------------------------------------------------------------------------------------------------------
-test("a drum's pitch goes with the wavenumber, the light's with the energy above the lowest level", () => {
+test("a note goes with the energy, a drum's with the wavenumber, the light's with the energy above the lowest level", () => {
   const it = box({ start: "square" });
   const frame = it.frame();
+  assert.equal(hertz(frame), 16);
+  frame.energies.forEach((E, n) => near(pitch(frame, "energy", n), 16 * E * MEV, 1e-9));
+  const small = box({ start: "square" });
+  small.outline([[0, 0], [2, 0], [2, 2], [0, 2]], "draw");
+  near(Math.log2(16 / hertz(small.frame())) % 1, 0, 1e-12);
+  assert.ok(pitch(small.frame(), "energy", LEVELS - 1) <= 6000 && pitch(small.frame(), "energy", LEVELS - 1) > 3000);
   const drum = Array.from(frame.energies, (_, n) => pitch(frame, "drum", n));
   near(drum[3] / drum[0], 2, 0.004, "level 4 of a square has four times the energy, and is one octave up");
   near(drum[0], 350 * Math.SQRT2 * (PI / 7.6), 0.3);
@@ -244,6 +300,13 @@ test("a drum's pitch goes with the wavenumber, the light's with the energy above
   it.settle();
   assert.equal(pitch(it.frame(), "drum", 2), null, "no drum has hills");
   assert.ok(pitch(it.frame(), "light", 2) > 30);
+  it.params = { ...it.params, strength: 200 };
+  it.mark();
+  it.paint("dip", [-1, 0], [1, 0]);
+  it.settle();
+  const deep = it.frame();
+  near(deep.bottom * MEV, -200, 0.5);
+  assert.ok(deep.energies[0] < 0 && pitch(deep, "energy", 0) > 0, "from the bottom of the dip");
 });
 
 // --- the picture and hands --------------------------------------------------------------------------------------------------------------------------
@@ -284,7 +347,15 @@ test("a drag draws, cuts and paints, a press on a rung picks its level, and the 
   assert.deepEqual([frame().event, frame().show, button("Undo").disabled], ["draw", false, false]);
   near(frame().area, PI * 9, 0.4);
   await drag([[0, 0]]);
-  assert.equal(frame().undo, 1, "a press on the sheet draws nothing");
+  assert.deepEqual([frame().undo, frame().event, frame().parts.length > 5], [1, "spot", true], "a press without a stroke draws nothing, and puts the particle there");
+  view.set({ tool: "pluck" });
+  canvas.fire("pointerdown", spot(at.on.put(0, 0)));
+  await view.settled();
+  const { struck } = frame();
+  canvas.fire("pointermove", spot(at.on.put(1, 1)));
+  canvas.fire("pointerup", spot(at.on.put(1, 1)));
+  await view.settled();
+  assert.deepEqual([frame().undo, frame().event, frame().struck > struck], [1, "spot", true]);
   view.set({ tool: "cut" });
   await drag(circle(1));
   near(frame().area, PI * 8, 0.4);
@@ -318,34 +389,67 @@ test("a drag draws, cuts and paints, a press on a rung picks its level, and the 
   near(frame().area, 7.6 ** 2, 0.2);
   view.destroy();
 });
-test("nothing sounds before the button is pressed, then each new state is a note, and Mute ends it", async () => {
+test("nothing sounds before a press, then states, ladder and spots do, and Mute ends it", async () => {
   const tones = [];
   let opened = 0;
-  const parameter = { setValueAtTime() {}, linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {} };
+  let sizes = [];
+  const parameter = () => ({ setValueAtTime() {}, linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {}, cancelScheduledValues() {}, setTargetAtTime: (v) => v && sizes.push(v) });
   Object.assign(globalThis, {
-    AudioContext: class { state = "running"; currentTime = 0; constructor() { opened++; } resume() {} },
-    GainNode: class { gain = parameter; connect() {} },
+    AudioContext: class { currentTime = 0; constructor() { opened++; } resume() {} },
+    DynamicsCompressorNode: class { connect() {} },
+    GainNode: class { gain = parameter(); connect() {} },
     OscillatorNode: class { constructor(_, { frequency }) { tones.push(frequency); } connect() {} start() {} stop() {} },
   });
   const view = mount($("a"), "eigenstates", { seed: 2, buttons: true, params: { start: "square" }, play: false });
   await shown();
   await view.settled();
-  const step = async (key) => {
-    view.main.canvas.fire("keydown", { key });
+  const { canvas } = view.main;
+  const { ladder, on } = places(size);
+  const x = ladder.x + ladder.w / 2;
+  const after = async (go) => {
+    tones.length = 0;
+    go();
     await view.settled();
     await pass(2);
+    return [...tones];
   };
-  await step("Home");
-  assert.deepEqual([opened, tones.length], [0, 0]);
-  button("Sound").click();
+  const { energies } = view.shown.frame;
+  const all = Array.from(energies, (E) => 16 * E * MEV);
+  const along = (from, to, type = "pointermove") => () => {
+    for (let i = 0; i <= 5; i++) canvas.fire(type, spot([x, from + ((to - from) * i) / 5]));
+  };
+  const [top, bottom] = [ladder.y - 8, ladder.y + ladder.h + 4];
+  assert.deepEqual([await after(along(bottom, top)), opened], [[], 0], "a cursor that passes is no press");
+  const step = (key) => after(() => canvas.fire("keydown", { key }));
+  near((await step("Home"))[0], all[0], 1e-6);
+  assert.equal(opened, 1);
+  near((await step("ArrowUp"))[0], all[1], 1e-6);
+  canvas.fire("pointerleave", {});
+  const up = await after(along(bottom, top));
+  assert.equal(up.length, LEVELS, "past the whole ladder: every level, once");
+  up.forEach((f, n) => near(f, all[n], 1e-6));
+  assert.equal(view.shown.frame.chosen[0], 1, "and the picture stays");
+  // Held down, the picture goes along, and nothing sounds twice.
+  canvas.fire("pointerdown", spot([x, top + 1]));
   await view.settled();
   await pass(2);
-  assert.deepEqual([opened, tones.length], [1, 1], "the state that shows");
-  for (let i = 0; i < 3; i++) await step("ArrowUp");
-  assert.equal(tones.length, 4);
-  near(tones[3], 350 * Math.SQRT2 * ((2 * PI) / 7.6), 1.5, "level 4");
+  assert.equal((await after(along(top + 1, bottom))).length, LEVELS);
+  assert.equal(view.shown.frame.chosen[0], 0);
+  canvas.fire("pointerup", spot([x, bottom]));
+  // A spot sounds its states, each as loud as its share.
+  sizes = [];
+  const press = () => ["pointerdown", "pointerup"].forEach((type) => canvas.fire(type, spot(on.put(1, 0.5))));
+  const chord = await after(press);
+  const { parts, chosen } = view.shown.frame;
+  assert.equal(chord.length, chosen.length);
+  near(chord[0], all[chosen[0]], 1e-6);
+  const even = (f) => Math.min(Math.max((440 / f) ** 0.5, 0.35), 2);
+  parts.forEach((c, k) => near(sizes[k] / even(chord[k]), 0.35 * c * c, 1e-9));
+  assert.deepEqual(await after(press), [], "the same tones go on");
   button("Mute").click();
-  await step("ArrowUp");
-  assert.equal(tones.length, 4);
+  await view.settled();
+  assert.deepEqual([await step("ArrowUp"), await after(along(bottom, top)), await after(press)], [[], [], []]);
+  button("Sound").click();
+  assert.equal((await step("ArrowUp")).length, 1);
   view.destroy();
 });

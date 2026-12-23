@@ -9740,35 +9740,72 @@ return { default: it_, HELIUM, ATOMS, RAMP, trapOf, Cooling };
 
 // demos/kit/sound.js
 const m_demos_kit_sound_js = (() => {
-// Short notes for a demo that can be heard. Nothing sounds, and no audio device is opened, before `wake` has been called from a press of the reader's:
+// Notes for a demo that can be heard. Nothing sounds, and no audio device is opened, before `wake` has been called from a press of the reader's:
 // browsers ask for that, and so does good manners. Each note dies away by itself, so there is nothing to stop.
 
 let audio = null;
+let out = null;
+const ringing = new Map(); // what `ring` has sounding now: a voice for each key
 
-/** Call this while a press or a key is being handled. */
+/** Call this while a press, a release or a key is being handled. A phone counts a finger as a press only when it lifts. */
 function wake() {
-  if (!audio && typeof AudioContext !== "undefined") audio = new AudioContext();
+  if (!audio && typeof AudioContext !== "undefined") {
+    audio = new AudioContext();
+    out = new DynamicsCompressorNode(audio); // many notes at once must not crackle
+    out.connect(audio.destination);
+  }
   audio?.resume();
 }
+const heard = (f) => f >= 30 && f <= 12000;
+/** The ear is dull to low notes and sharp to high ones, so those are helped and these held back. */
+const even = (f) => Math.min(Math.max((440 / f) ** 0.5, 0.35), 2);
 
-/** Strikes pure tones together, `pitches` in hertz. Those that nobody can hear are left out. */
-function strike(pitches, { seconds = 1.6, loud = 0.2 } = {}) {
-  const heard = pitches.filter((f) => f >= 30 && f <= 12000);
-  if (audio?.state !== "running" || !heard.length) return;
-  const now = audio.currentTime;
-  const out = new GainNode(audio, { gain: 0 });
-  out.gain.setValueAtTime(0, now);
-  out.gain.linearRampToValueAtTime(loud / Math.sqrt(heard.length), now + 0.012);
-  out.gain.exponentialRampToValueAtTime(1e-4, now + seconds);
-  out.connect(audio.destination);
-  for (const frequency of heard) {
+/** Strikes pure tones together, `pitches` in hertz, `after` so many seconds. Those that nobody can hear are left out. */
+function strike(pitches, { seconds = 1.6, loud = 0.2, after = 0 } = {}) {
+  const all = pitches.filter(heard);
+  if (!audio || !all.length) return;
+  const now = audio.currentTime + after;
+  for (const frequency of all) {
+    const size = new GainNode(audio, { gain: 0 });
+    size.gain.setValueAtTime(0, now);
+    size.gain.linearRampToValueAtTime((loud * even(frequency)) / Math.sqrt(all.length), now + 0.012);
+    size.gain.exponentialRampToValueAtTime(1e-4, now + seconds);
+    size.connect(out);
     const tone = new OscillatorNode(audio, { frequency });
-    tone.connect(out);
+    tone.connect(size);
     tone.start(now);
     tone.stop(now + seconds);
   }
 }
-return { wake, strike };
+
+/**
+ * A chord whose parts change while it sounds: `[key, pitch, share]` for each, the shares adding up to 1 at most. Calling it again within a moment
+ * carries the same tones over to their new loudness, without a break. Left alone it dies away in about `seconds`.
+ */
+function ring(parts, { seconds = 2, loud = 0.35 } = {}) {
+  if (!audio) return;
+  const now = audio.currentTime;
+  const next = new Map(parts.filter(([, f]) => heard(f)).map(([key, f, share]) => [`${key} ${f}`, [f, share]]));
+  for (const [key, [frequency]] of next) {
+    if (ringing.has(key)) continue;
+    const size = new GainNode(audio, { gain: 0 });
+    const tone = new OscillatorNode(audio, { frequency });
+    tone.connect(size);
+    size.connect(out);
+    tone.start(now);
+    const voice = { size, tone };
+    tone.onended = () => ringing.get(key) === voice && ringing.delete(key);
+    ringing.set(key, voice);
+  }
+  for (const [key, { size, tone }] of ringing) {
+    const [f, share] = next.get(key) ?? [440, 0];
+    size.gain.cancelScheduledValues(now);
+    size.gain.setTargetAtTime(loud * share * even(f), now, 0.02);
+    size.gain.setTargetAtTime(0, now + 0.15, seconds / 4);
+    tone.stop(now + 0.15 + 2 * seconds);
+  }
+}
+return { wake, strike, ring };
 })();
 
 // demos/shapes.js
@@ -9905,17 +9942,20 @@ const { STORY, choice, define, range } = m_demos_kit_define_js;
 const { SANS, disc, polyline, signed } = m_demos_kit_draw_js;
 const { lay, table: drawTable } = m_demos_kit_field_js;
 const { canvas } = m_demos_kit_pictures_js;
-const { strike, wake } = m_demos_kit_sound_js;
-const { LEVELS, MEV, hold, nodes, thin, weyl } = m_demos_shapes_js;
+const { ring, strike, wake } = m_demos_kit_sound_js;
+const { LEVELS, MEV, hold, nodes, thin, weyl, within } = m_demos_shapes_js;
 
-const { PI, abs, cos, sin, min, max, hypot, sqrt, floor, round, log2 } = Math;
+const { PI, abs, cos, sin, exp, min, max, hypot, sqrt, floor, round, ceil, log2 } = Math;
 const SHEET = { x0: -8, x1: 8, y0: -5, y1: 5 }; // what can be drawn on, in nm
 const GROUND = 0.1; // between the points at which painted ground is kept
 const DRAW = 1.5; // seconds that the show takes to draw its box
 const EACH = 1.3; // and stays on each level
+const SLOW = 6; // seconds that the spread in energy of a spot takes for a turn of its phase
 const FINDS = { rate: 250, most: 4000 }; // where the particle turns up: how many a second, and how many stay
 const PLANCK = 4135.667696; // meV·fs
 const TUNE = 350; // Hz for a wavenumber of 1/nm on the drum
+const HERTZ = 16; // for each meV, when the pitch goes with the energy
+const HIGHEST = 6000; // Hz: where a small box would go above it, all its notes come down by whole octaves
 
 // --- boxes to start from ----------------------------------------------------------------------------------------------------------------
 const turn = (n, f) => Array.from({ length: n }, (_, i) => f((2 * PI * i) / n));
@@ -9989,12 +10029,19 @@ class Box {
   set(params, changed) {
     this.params = params;
     if (changed.includes("start")) return false;
-    if (changed.includes("mix") && params.mix === "one" && this.chosen.length > 1) this.#choose([this.chosen.at(-1)]);
+    if (changed.includes("mix") && params.mix === "one" && this.chosen.length > 1) this.#choose([this.#latest()]);
     if (changed.includes("view")) this.finds = [];
     return true;
   }
-  #choose(levels) {
+  /** The level that counts when there can be only one: the last to be picked, or the strongest in a spot. */
+  #latest() {
+    return this.parts ? this.chosen[0] : this.chosen.at(-1);
+  }
+  /** From now on it is in these levels, in equal parts or with the amplitudes given, the strongest first. */
+  #choose(levels, parts = null) {
     this.chosen = levels;
+    this.parts = parts;
+    this.held = false;
     this.since = 0;
     this.finds = [];
     this.owed = 0;
@@ -10002,6 +10049,13 @@ class Box {
     this.lines = levels.length === 1 ? nodes(this.states.states[levels[0]], this.states) : new Float32Array(0);
     const { energies, area } = this.states;
     const E = levels.map((n) => energies[n]);
+    if (parts) {
+      // Of a spot that was let go, time is slowed until it falls apart in about a second.
+      const mean = E.reduce((s, e, k) => s + parts[k] ** 2 * e, 0);
+      this.spread = sqrt(E.reduce((s, e, k) => s + parts[k] ** 2 * (e - mean) ** 2, 0));
+      this.rates = E.map((e) => (this.spread > 1e-9 * abs(mean) ? (e - mean) / (SLOW * this.spread) : 0));
+      return;
+    }
     // Turns a second. Alone, a state's phase turns in proportion to its energy. Together, only the differences can be seen, so the turning that they
     // share is left out, and time is slowed until the fastest beat takes four seconds.
     const [low, high] = [min(...E), max(...E)];
@@ -10018,13 +10072,14 @@ class Box {
     }
     this.states = states;
     this.event = event;
+    states.bottom = states.ground.reduce((low, v, q) => (states.region[q] > 0 ? min(low, v) : low), 0);
     this.#choose([event === "draw" ? 0 : min(this.chosen[0], states.energies.length - 1)]);
   }
   // --- what a hand can do ---
   /** Before a change: from here on is one thing to undo. */
   mark() {
-    const { layers, states, chosen } = this;
-    this.past.push({ layers, states, chosen, V: Float32Array.from(this.V) });
+    const { layers, states, chosen, parts } = this;
+    this.past.push({ layers, states, chosen, parts, V: Float32Array.from(this.V) });
     if (this.past.length > 20) this.past.shift();
     this.show = null;
   }
@@ -10047,13 +10102,48 @@ class Box {
     if (!this.past.length) return;
     Object.assign(this, this.past.pop(), { event: "undone", show: null });
     this.version++;
-    this.#choose(this.chosen);
+    this.#choose(this.chosen, this.parts);
+  }
+  /**
+   * Puts the particle at a place, at rest: a Gaussian as wide as the brush, less what the walls cut off. What it holds of each state is its overlap with
+   * that state. Until `release` it stays, and can be put elsewhere.
+   */
+  pluck(x, y) {
+    this.show = null;
+    const { grid, region, energies, states } = this.states;
+    const wide = this.params.size / 3;
+    const spot = new Float64Array(grid.size);
+    let all = 0;
+    for (let i = 0, q = 0; i < grid.nx; i++) {
+      for (let j = 0; j < grid.ny; j++, q++) {
+        if (region[q] <= 0) continue;
+        spot[q] = exp(-((grid.x[i] - x) ** 2 + (grid.y[j] - y) ** 2) / (4 * wide * wide));
+        all += spot[q] ** 2;
+      }
+    }
+    const overlaps = Array.from(energies, (_, n) => states[n].reduce((s, v, q) => s + v * spot[q], 0));
+    const kept = overlaps.reduce((s, c) => s + c * c, 0);
+    const near = within(this.layers, x, y) > 0;
+    if (!near || !(kept > 0)) {
+      this.event = "outside";
+      return;
+    }
+    const levels = overlaps.map((_, n) => n).filter((n) => overlaps[n] ** 2 > 1e-4 * kept).sort((a, b) => overlaps[b] ** 2 - overlaps[a] ** 2);
+    const size = sqrt(levels.reduce((s, n) => s + overlaps[n] ** 2, 0));
+    this.event = "spot";
+    this.caught = (kept * grid.dA) / all; // the states have a norm of 1 with dA in the sum
+    this.#choose(levels, levels.map((n) => overlaps[n] / size));
+    this.held = true;
+  }
+  /** Lets the particle go. */
+  release() {
+    this.held = false;
   }
   pick(n) {
     this.show = null;
     this.event = "picked";
     if (!(n >= 0 && n < this.states.energies.length)) return;
-    if (this.params.mix === "one") return this.#choose([n]);
+    if (this.params.mix === "one" || this.parts) return this.#choose([n]);
     const rest = this.chosen.filter((k) => k !== n);
     this.#choose(rest.length === this.chosen.length ? [...rest, n].slice(-6) : rest.length ? rest : [n]);
   }
@@ -10061,7 +10151,7 @@ class Box {
     const n = this.states.energies.length;
     this.show = null;
     this.event = "picked";
-    this.#choose([(this.chosen.at(-1) + by + n) % n]);
+    this.#choose([(this.#latest() + by + n) % n]);
   }
   climb() {
     this.show = { from: this.t - DRAW, tour: this.states.energies.length };
@@ -10073,7 +10163,7 @@ class Box {
     for (let left = by; left > 1e-9;) {
       const go = min(left, 0.05 - (this.t % 0.05) + 1e-9);
       this.t += go;
-      this.since += go;
+      if (!this.held) this.since += go;
       left -= go;
       if (this.show) this.#tour();
       if (this.params.view === "finds") this.#find(go);
@@ -10113,7 +10203,7 @@ class Box {
     const [re, im] = [new Float32Array(size), new Float32Array(size)];
     this.chosen.forEach((n, k) => {
       const a = -2 * PI * this.rates[k] * this.since;
-      const [c, s] = [cos(a), sin(a)].map((v) => v / sqrt(this.chosen.length));
+      const [c, s] = [cos(a), sin(a)].map((v) => v * (this.parts?.[k] ?? 1 / sqrt(this.chosen.length)));
       const psi = states[n];
       for (let q = 0; q < size; q++) {
         re[q] += c * psi[q];
@@ -10135,7 +10225,8 @@ class Box {
     // While the brush is down, the ground is what is painted, and the wave is still that of the ground before.
     return {
       grid: { x, y, nx, ny, dx, dy }, data, version: this.version, sheet: Float32Array.from(this.V), painted: this.V.some((v) => v !== 0),
-      V: Float32Array.from(ground), walls, area, edge, energies, chosen, lines: this.lines, struck: this.struck, event: this.event, show: Boolean(show),
+      V: Float32Array.from(ground), walls, area, edge, energies, chosen, parts: this.parts, spread: this.parts && this.spread, caught: this.caught, bottom: this.states.bottom ?? 0,
+      lines: this.lines, struck: this.struck, event: this.event, show: Boolean(show),
       drawn, outline: drawn < 1 ? this.layers : null, finds: params.view === "finds" ? Float32Array.from(this.finds) : null, undo: this.past.length, spare: [data],
     };
   }
@@ -10144,25 +10235,30 @@ class Box {
 // --- what is heard ------------------------------------------------------------------------------------------------------------------------
 /** Octaves to bring the light of a box down by, so that a step of twice the mean distance between its levels sounds like a voice. */
 const octaves = ({ area }) => round(log2(((4 * PI) / area) * MEV / PLANCK * 1e15 / 260));
+/** Hertz for each meV: the same for all boxes, but for whole octaves less where a small box would go too high. */
+const hertz = ({ energies, bottom }) => HERTZ / 2 ** max(0, ceil(log2(((energies[energies.length - 1] - bottom) * MEV * HERTZ) / HIGHEST)));
 /**
- * The pitch of level `n` in hertz, or null for none. As a drum: a skin of this shape has the same patterns, and its pitch goes with the wavenumber,
- * √(2E). As light: what the particle gives off when it falls from there to the lowest level has the frequency (Eₙ − E₁)/h.
+ * The pitch of level `n` in hertz, or null for none. By energy: in proportion to it, counted from the deepest ground. As a drum: a skin of this shape has
+ * the same patterns, and its pitch goes with the wavenumber, √(2E). As light: what the particle gives off when it falls from there to the lowest level
+ * has the frequency (Eₙ − E₁)/h.
  */
 function pitch(frame, how, n) {
-  const { energies, painted } = frame;
+  const { energies, painted, bottom } = frame;
+  if (how === "energy") return (energies[n] - bottom) * MEV * hertz(frame);
   if (how === "drum") return painted || energies[n] <= 0 ? null : TUNE * sqrt(2 * energies[n]);
   return n ? (((energies[n] - energies[0]) * MEV) / PLANCK) * 1e15 / 2 ** octaves(frame) : null;
 }
-/** A drum has no hills, so with painted ground there is only the light to hear. */
-const heardAs = (frame, { note }) => (frame.painted ? "light" : note);
+/** A drum has no hills, so with painted ground its notes go with the energy too. */
+const heardAs = (frame, { note }) => (frame.painted && note === "drum" ? "energy" : note);
 
 // --- hands -----------------------------------------------------------------------------------------------------------------------------------
 /** The sheet, and beside it the ladder of levels. On a narrow picture the buttons below take a second row. */
 function places({ w, h, room = 0, head = 0 }) {
   const side = min(max(0.16 * w, 72), 170);
   const low = room && w < 380 ? room + 52 : room;
-  const on = lay(SHEET, { w: w - side, h, room: low, head }, 10);
-  const top = head ? head + 14 : 10;
+  const high = head && w < 404 && h > 400 ? head + 52 : head; // and so do those above, where that leaves room to draw
+  const on = lay(SHEET, { w: w - side, h, room: low, head: high }, 10);
+  const top = high ? high + 14 : 10;
   const bottom = h - (low ? low + 14 : 10);
   const arrow = room && bottom - top > 240 ? 40 : 0; // buttons for a step up and down, where there is room
   return { on, ladder: { x: w - side, w: side - 12, y: top + arrow + 20, h: max(bottom - top - 2 * arrow - 28, 30) }, arrow, top, bottom, side };
@@ -10196,6 +10292,19 @@ function reach(p, frame, { ladder, arrow, top, bottom, side }) {
 }
 const inSheet = ([x, y]) => [min(max(x, SHEET.x0), SHEET.x1), min(max(y, SHEET.y0), SHEET.y1)];
 const paints = (tool) => tool === "hill" || tool === "dip";
+/** A hand that goes along the ladder sounds each level that it crosses, as a finger does on the strings of a harp. */
+function strum(p, { frame, params, keep }, { ladder }) {
+  const last = keep.strum;
+  keep.strum = p.x >= ladder.x - 4 && p.y > ladder.y - 14 && p.y < ladder.y + ladder.h + 6 ? p : null;
+  if (!last || !keep.strum) return null;
+  const crossed = rungs(frame, ladder).rungs.map((rung, level) => ({ ...rung, level }))
+    .filter(({ y }) => (y - last.y) * (y - p.y) < 0 || (y === p.y && y !== last.y)).sort((a, b) => (a.y - b.y) * (p.y - last.y));
+  crossed.forEach(({ level }, i) => {
+    keep.rang = { ...keep.rang, [level]: performance.now() };
+    if (params.sound === "on") strike([pitch(frame, heardAs(frame, params), level)].filter(Boolean), { seconds: 1.1, loud: 0.14, after: 0.025 * i });
+  });
+  return crossed.at(-1)?.level ?? null;
+}
 
 const hand = {
   down(p, state, view) {
@@ -10203,13 +10312,22 @@ const hand = {
     if (params.sound === "on") wake();
     const at = places(state);
     const it = reach(p, frame, at);
+    keep.strum = keep.quiet = null;
+    strum(p, state, at);
     if (it) {
       if (it.step) view.act("step", it.step);
       else view.act("pick", it.level);
       return true;
     }
+    if (keep.strum) return true;
     if (!at.on.inside(p.x, p.y)) return false;
     const spot = at.on.find(p.x, p.y);
+    if (params.tool === "pluck") {
+      keep.draft = null;
+      keep.pluck = true;
+      view.act("pluck", ...spot);
+      return true;
+    }
     keep.draft = { tool: params.tool, points: [spot], version: null };
     if (paints(params.tool)) {
       view.act("mark");
@@ -10218,7 +10336,22 @@ const hand = {
     return true;
   },
   move(p, state, view) {
-    const { draft } = state.keep;
+    const { draft, pluck, strum: along } = state.keep;
+    if (pluck) {
+      state.keep.cursor = inSheet(places(state).on.find(p.x, p.y));
+      view.act("pluck", ...state.keep.cursor);
+      return true;
+    }
+    if (along) {
+      // Held down it takes the picture along, unless a press would add to a mix. The note has sounded by the time that the new state is there.
+      const level = strum(p, state, places(state));
+      state.keep.over = level ?? state.keep.over;
+      if (level !== null && state.params.mix === "one") {
+        state.keep.quiet = level;
+        view.act("pick", level);
+      }
+      return true;
+    }
     if (!draft || draft.version !== null) return true;
     const spot = inSheet(places(state).on.find(p.x, p.y));
     if (paints(draft.tool)) {
@@ -10228,37 +10361,50 @@ const hand = {
     } else draft.points.push(spot);
     return true;
   },
-  up(p, { frame, keep }, view) {
+  up(p, { frame, params, keep }, view) {
     const { draft } = keep;
-    if (p.touch) keep.cursor = keep.over = null;
+    if (params.sound === "on") wake();
+    if (p.touch) keep.cursor = keep.over = keep.strum = null;
+    if (keep.pluck) {
+      keep.pluck = false;
+      view.act("release");
+      return true;
+    }
     if (!draft || draft.version !== null) return true;
     draft.version = frame.version; // it stays until the new box is there
     if (paints(draft.tool)) view.act("settle");
     else {
       draft.points = thin(draft.points);
-      if (draft.points.length < 3) keep.draft = null;
-      else view.act("outline", draft.points, draft.tool);
+      if (draft.points.length < 3) {
+        // A press without a stroke is no outline: it puts the particle there.
+        keep.draft = null;
+        view.act("pluck", ...draft.points[0]);
+        view.act("release");
+      } else view.act("outline", draft.points, draft.tool);
     }
     return true;
   },
   cancel(p, { keep }, view) {
     if (keep.draft?.version === null && paints(keep.draft.tool)) view.act("settle");
-    keep.draft = keep.cursor = keep.over = null;
+    if (keep.pluck) view.act("release");
+    keep.draft = keep.cursor = keep.over = keep.strum = keep.pluck = null;
     return true;
   },
   over(p, state) {
     const { frame, params, keep } = state;
     const at = places(state);
     keep.over = reach(p, frame, at)?.level ?? null;
-    keep.cursor = paints(params.tool) && at.on.inside(p.x, p.y) ? at.on.find(p.x, p.y) : null;
+    strum(p, state, at);
+    keep.cursor = (paints(params.tool) || params.tool === "pluck") && at.on.inside(p.x, p.y) ? at.on.find(p.x, p.y) : null;
     return true;
   },
   leave(p, { keep }) {
-    keep.over = keep.cursor = null;
+    keep.over = keep.cursor = keep.strum = null;
     return true;
   },
   /** Up and down go from level to level, Home to the lowest. */
-  key(key, { params }, view) {
+  key(key, { params, keep }, view) {
+    keep.quiet = null;
     if (params.sound === "on") wake();
     if (key === "ArrowUp" || key === "ArrowDown") view.act("step", key === "ArrowUp" ? 1 : -1);
     else if (key === "Home") view.act("pick", 0);
@@ -10304,7 +10450,7 @@ function draw(c, state) {
   if (drawn === 1) {
     drawTable(c, {
       grid, data: frame.data, V: ground, version: `${frame.version} ${frame.struck > 0} ${ground.length}`, crop: { i0: 0, i1: grid.nx, j0: 0, j1: grid.ny },
-      on: { turned, at: [left, up, right - left, down - up] }, theme, keep, gain: (finds ? 0.14 : 1.15) * sqrt(area), tallest: 200 / MEV,
+      on: { turned, at: [left, up, right - left, down - up] }, theme, keep, gain: finds ? 0.14 * sqrt(area) : min(1.15 * sqrt(area), frame.parts ? 2.4 / highest(frame.data) : Infinity), tallest: 200 / MEV,
     });
     // Next to a wall the smoothed wave can run over it by a hair.
     if (finds) {
@@ -10344,13 +10490,22 @@ function draw(c, state) {
   if (drawn === 1) {
     c.font = `15px ${SANS}`;
     c.fillStyle = theme.ink;
-    c.fillText(chosen.length > 1 ? `Levels ${[...chosen].sort((a, b) => a - b).map((n) => n + 1).join(" + ")}` : `Level ${chosen[0] + 1}`, on.at[0] + 6, on.at[1] + 16);
+    if (frame.parts) c.fillText(`${chosen.length} levels at once`, on.at[0] + 6, on.at[1] + 16);
+    else c.fillText(chosen.length > 1 ? `Levels ${[...chosen].sort((a, b) => a - b).map((n) => n + 1).join(" + ")}` : `Level ${chosen[0] + 1}`, on.at[0] + 6, on.at[1] + 16);
     c.fillStyle = theme.soft;
     c.font = `13px ${SANS}`;
-    c.fillText(chosen.length > 1 ? "added together" : meV(energies[chosen[0]]), on.at[0] + 6, on.at[1] + 34);
+    c.fillText(frame.parts ? `${meV(middle(frame))} on average` : chosen.length > 1 ? "added together" : meV(energies[chosen[0]]), on.at[0] + 6, on.at[1] + 34);
   }
   ladder(c, state, at);
 }
+/** The largest size of a wave: a spot rises far above the rest, and must not blind the picture. */
+const highest = (data) => {
+  let most = 1e-9;
+  for (let q = 0; q < data.length; q += 2) most = max(most, data[q] ** 2 + data[q + 1] ** 2);
+  return sqrt(most);
+};
+/** The mean energy of what is there. */
+const middle = ({ chosen, energies, parts }) => chosen.reduce((s, n, k) => s + energies[n] * (parts ? parts[k] ** 2 : 1 / chosen.length), 0);
 /** The painted ground on the grid of the box that is there, while the brush is still down. */
 function repaint({ grid, sheet, version }, keep) {
   if (keep.brushed?.version !== version) {
@@ -10364,7 +10519,7 @@ function repaint({ grid, sheet, version }, keep) {
 function ladder(c, { frame, theme, keep }, at) {
   const { x, w, y, h } = at.ladder;
   const { rungs: all, zero } = rungs(frame, at.ladder);
-  const { chosen, drawn } = frame;
+  const { chosen, drawn, parts } = frame;
   if (at.arrow) {
     for (const way of [1, -1]) {
       const [mx, my] = [x + w / 2, way > 0 ? y - 20 - at.arrow / 2 : y + h + 8 + at.arrow / 2];
@@ -10381,14 +10536,17 @@ function ladder(c, { frame, theme, keep }, at) {
   c.fillText("energy", x, y - 8);
   if (zero < y + h - 1) polyline(c, [[x, zero], [x + w, zero]], theme.rule, 1, [2, 4]);
   all.forEach(({ x0, x1, y: v }, n) => {
-    if (!chosen.includes(n)) polyline(c, [[x0, v], [x1, v]], n === keep.over ? theme.ink : theme.bar, n === keep.over ? 2.5 : 1.25);
+    const ringing = max(0, 1 - (performance.now() - (keep.rang?.[n] ?? -1e9)) / 500); // a level just sounded by a hand going past
+    if (parts || !chosen.includes(n)) polyline(c, [[x0, v], [x1, v]], n === keep.over || ringing ? theme.ink : theme.bar, max(n === keep.over ? 2.5 : 1.25, 5 * ringing));
   });
+  // Of a spot, each level is as long as its share, against the largest.
+  if (parts) chosen.forEach((n, k) => polyline(c, [[all[n].x0, all[n].y], [all[n].x0 + (all[n].x1 - all[n].x0) * (parts[k] / parts[0]) ** 2, all[n].y]], theme.strong, 4.5));
   c.textAlign = "right";
   c.fillStyle = theme.ink;
   let last = null; // the numbers of levels too close for a line each share one
-  for (const n of [...new Set([...chosen, ...(all[keep.over] ? [keep.over] : [])])].sort((a, b) => a - b)) {
+  for (const n of [...new Set([...(parts ? chosen.slice(0, 3) : chosen), ...(all[keep.over] ? [keep.over] : [])])].sort((a, b) => a - b)) {
     const { x0, x1, y: v } = all[n];
-    if (chosen.includes(n)) {
+    if (!parts && chosen.includes(n)) {
       polyline(c, [[x0, v], [x1, v]], theme.strong, 4.5);
       disc(c, x0, v, 4.5, theme.strong);
     }
@@ -10400,7 +10558,7 @@ function ladder(c, { frame, theme, keep }, at) {
   }
   if (last) c.fillText(last.text, x - 9, last.y + 4);
 }
-/** The picture, and beside it the notes: one for each state that is newly picked, while sound is on. */
+/** The picture, and beside it the notes: one for each state that is newly picked, while sound is on. A spot sounds all its states, each as loud as its share. */
 const heard = (picture) => ({
   ...picture,
   live(element, again) {
@@ -10409,11 +10567,14 @@ const heard = (picture) => ({
     return {
       ...it,
       draw(state) {
-        const { frame, params } = state;
+        const { frame, params, keep } = state;
         const now = `${frame.struck} ${params.sound} ${heardAs(frame, params)}`;
         if (now !== last && last !== null && params.sound === "on" && frame.drawn === 1) {
-          strike(frame.chosen.map((n) => pitch(frame, heardAs(frame, params), n)).filter(Boolean));
+          const notes = frame.chosen.map((n, k) => [n, pitch(frame, heardAs(frame, params), n), (frame.parts?.[k] ?? 1) ** 2]);
+          if (frame.parts) ring(notes.filter(([, f]) => f));
+          else if ((keep.quiet ?? null) === null) strike(notes.map(([, f]) => f).filter(Boolean));
         }
+        if (frame.chosen[0] === keep.quiet) keep.quiet = null; // the level that a slide along the ladder ended on, which has sounded
         if (frame.drawn === 1) last = now;
         return it.draw(state);
       },
@@ -10456,6 +10617,10 @@ function story(frame, params) {
   const n = chosen[0];
   if (drawn < 1) return "Someone draws a box. Press on the sheet and draw one of your own.";
   if (event === "small") return "That has too little room in it for a box, so the one before is still here. Draw a loop as wide as a finger or more.";
+  if (event === "outside") return "That is outside the walls. Press inside them to put the particle there.";
+  if (frame.parts && chosen.length > 1) {
+    return `You put the particle down in a small spot. No single state looks like that: it takes ${chosen.length} of them, and the bars on the ladder show how much of each. Let go, and their phases run apart, so the spot spreads and bounces off the walls.`;
+  }
   if (chosen.length > 1) {
     return `${chosen.length} states at once. Each stands still by itself, but together they move, because their phases turn at different speeds and what adds up here cancels there a moment later.`;
   }
@@ -10471,6 +10636,7 @@ const words = (frame, params, n) => {
   const how = heardAs(frame, params);
   const f = pitch(frame, how, n);
   if (f === null) return how === "drum" ? "none" : "none: it has nowhere to fall";
+  if (how === "energy") return `${round(f)} Hz, ${times(hertz(frame)).replace(/\.?0+$/, "")} for each meV${f < 30 ? ", too low to hear" : ""}`;
   return `${round(f)} Hz${f < 30 ? ", too low to hear" : f > 12000 ? ", too high to hear" : ""}${how === "light" ? `, ${octaves(frame)} octaves down` : ""}`;
 };
 
@@ -10484,14 +10650,14 @@ const it_ = define({
   thumb: { from: 0.3, to: 13.8, seconds: 8, width: 520 },
   modes: "tool",
   params: {
-    tool: choice("What your finger does", [["draw", "Draw"], ["add", "Add"], ["cut", "Cut"], ["hill", "Hill"], ["dip", "Dip"]], "draw", { look: true }),
+    tool: choice("What your finger does", [["draw", "Draw"], ["add", "Add"], ["cut", "Cut"], ["hill", "Hill"], ["dip", "Dip"], ["pluck", "Pluck"]], "draw", { look: true }),
     start: choice("Start from", Object.entries(BOXES).map(([name, [text]]) => [name, text]), "pebble"),
     mix: choice("A press on a level", [["one", "Shows that state"], ["many", "Adds it to the others, or takes it out"]], "one"),
     view: choice("Show", [["wave", "The wave"], ["finds", "Where the particle turns up"]], "wave"),
     strength: range("Height of a hill, depth of a dip", [5, 400, 5], 60, { text: (v) => `${v} meV` }),
-    size: range("Brush", [0.6, 5, 0.2], 2, { text: (v) => `${v.toFixed(1)} nm` }),
-    note: choice("What you hear", [["drum", "A drum of this shape"], ["light", "The light it gives off, brought down to where ears are"]], "drum"),
-    sound: choice("Sound", [["off", "Off"], ["on", "On"]], "off", { look: true, when: () => false }), // the button on the picture, which a press has to turn on
+    size: range("Brush, or spot to pluck", [0.6, 5, 0.2], 2, { text: (v) => `${v.toFixed(1)} nm` }),
+    note: choice("What you hear", [["energy", "Energy: twice as much is an octave up"], ["drum", "A drum of this shape"], ["light", "The light it gives off, brought down to where ears are"]], "energy"),
+    sound: choice("Sound", [["off", "Off"], ["on", "On"]], "on", { look: true, when: () => false }), // a button on the picture. Nothing sounds before a first press
   },
   clock: { unit: "s", step: 0.25, most: 0.12, pace: () => 1 },
   still: DRAW + 9 * EACH + 0.4,
@@ -10509,12 +10675,13 @@ const it_ = define({
   pictures: {
     stage: heard(canvas(draw, {
       hand,
-      label: "A box seen from above with a quantum state in it, and beside it a ladder of the energies that fit. Drag on the sheet to draw another box. Press a rung for its state. With the keyboard, the up and down arrows go from level to level, and ready boxes are among the settings below.",
+      label: "A box seen from above with a quantum state in it, and beside it a ladder of the energies that fit. Drag on the sheet to draw another box, or press inside the box to put the particle there. Press a rung for its state, or go along the ladder to hear them all. With the keyboard, the up and down arrows go from level to level, and ready boxes are among the settings below.",
     })),
     chart: canvas(chart, { label: "How many states lie below each energy: a staircase, and through it a dashed curve worked out from the area and the length of the walls alone." }),
   },
   words: [
     "Draw a closed shape with a finger or the mouse. It becomes a box a few nanometres across with one electron in it, and the ladder beside it shows every energy the electron can have in there. Add and Cut change the box, and Hill and Dip the ground in it.",
+    "Go along the ladder to play it: each level sounds, higher for more energy. Press inside the box to put the electron in that spot, and you hear every state it takes to make it. With Pluck you can drag the spot about.",
     STORY,
   ],
   tell: (frame, params) => {
@@ -10524,27 +10691,30 @@ const it_ = define({
     const gap = (max(...E) - min(...E)) * MEV;
     return {
       story: story(frame, params),
-      figure: chosen.length > 1 ? [meV(E.reduce((s, e) => s + e, 0) / E.length), "mean energy of the mix"] : [meV(E[0]), `energy of level ${n + 1}`],
+      figure: frame.parts ? [meV(middle(frame)), "mean energy of the spot"] : chosen.length > 1 ? [meV(E.reduce((s, e) => s + e, 0) / E.length), "mean energy of the mix"] : [meV(E[0]), `energy of level ${n + 1}`],
       key: painted ? "How many states lie below each energy." : "How many states lie below each energy. Dashed: what the area and the length of the walls alone say.",
       rows: [
-        chosen.length > 1 ? ["Its fastest beat takes", gap > 1e-6 ? `${(PLANCK / gap).toFixed(0)} fs, slowed down to 4 s` : "for ever: one energy"]
+        frame.parts ? ["Most of all", `level ${n + 1}, ${round(100 * frame.parts[0] ** 2)}%`] : chosen.length > 1 ? ["Its fastest beat takes", gap > 1e-6 ? `${(PLANCK / gap).toFixed(0)} fs, slowed down to 4 s` : "for ever: one energy"]
           : ["Against the lowest level", energies[0] > 0 ? `${times(E[0] / energies[0])} times` : "–"],
+        ...(frame.parts && frame.spread > 0 ? [["One second here", `${(PLANCK / (frame.spread * MEV * SLOW)).toFixed(1)} fs in the box`], [`Of the spot, in ${LEVELS} levels`, `${round(100 * frame.caught)}%`]] : []),
         ["Area", `${area.toFixed(1)} nm²`],
         ["Length of the walls", `${edge.toFixed(1)} nm`],
-        [heardAs(frame, params) === "drum" ? "On a drum of this shape" : "As light", chosen.length > 1 ? `${chosen.length} notes together` : words(frame, params, n)],
+        [{ energy: "As a note", drum: "On a drum of this shape", light: "As light" }[heardAs(frame, params)], chosen.length > 1 ? `${chosen.length} notes together` : words(frame, params, n)],
       ],
     };
   },
   notes: [
     ["What is computed", `The lowest ${LEVELS} solutions of the Schrödinger equation for one electron between hard walls, on a grid that fits itself to your box with some 4,200 points inside. Against the exact answers for a square, a circle and half a square, the lowest level is right to 0.1% and all of them to 0.8%. A box with sharp inward corners, or a door only a few points wide, comes out less exact.`],
-    ["A drum, but not its pitch", "An ideal drum skin of the same shape has exactly these patterns, since both solve one equation. Their numbers differ: a quantum energy goes with the square of the wavenumber, and a drum's pitch with the wavenumber itself. What you hear is the drum unless you pick otherwise. The note of a level four times as high in energy is one octave up, not two."],
-    ["The light it gives off", "An electron that falls from a level to the lowest one can give off light, whose frequency is the difference in energy over Planck's constant. For a box this size that is far infrared. Pick it under What you hear, and it is brought down by some thirty octaves, all levels alike, so that the intervals stay true. With hills or dips in the box there is no drum to compare, so you always hear the light."],
-    ["Colour and lines", "Colour is the phase of the wave, brightness its size. A single state only turns through the colours, all at once, and faster the higher its energy: nothing about where the particle is changes. Along the dashed lines the wave is zero, and its two sides are half a turn apart."],
+    ["What you hear", `The phase of a state turns E/h times a second, so its pitch goes with its energy. Real turns are far too fast to hear. Here 1 meV is ${HERTZ} Hz, some 15 billion times slower, and for a very small box whole octaves less. Energy is counted from the floor, or from the bottom of the deepest dip. Browsers let nothing sound before you have pressed something.`],
+    ["Putting it in one spot", `Pressing inside the box makes a Gaussian, whose chance has fallen to a third at the rim of the circle that shows with Pluck, and works out its overlap with each of the ${LEVELS} states. The square of an overlap is that state's share, and that is how loud its note is and how long its bar on the ladder. Higher states than these are left out, and the figures say how much of the spot is in the ones there are. Let go, it moves by the Schrödinger equation, slowed down.`],
+    ["A drum, but not its pitch", "An ideal drum skin of the same shape has exactly these patterns, since both solve one equation. Their numbers differ: a quantum energy goes with the square of the wavenumber, and a drum's pitch with the wavenumber itself. So a level four times as high in energy is two octaves up here, and one octave up on the drum. Pick the drum under What you hear to compare."],
+    ["The light it gives off", "An electron that falls from a level to the lowest one can give off light, whose frequency is the difference in energy over Planck's constant. For a box this size that is far infrared. Pick it under What you hear, and it is brought down by some thirty octaves, all levels alike, so that the intervals stay true. With hills or dips in the box there is no drum to compare, so its notes go with the energy too."],
+    ["Colour and lines", "Colour is the phase of the wave, brightness its size, dimmed while a spot is much brighter than a state. A single state only turns through the colours, all at once, and faster the higher its energy: nothing about where the particle is changes. Along the dashed lines the wave is zero, and its two sides are half a turn apart."],
     ["Two boxes that sound the same", "Twin A and Twin B have different shapes and the same energies, level by level. They answered a famous question, whether one can hear the shape of a drum: no. What you can hear is the area and the length of the walls, as the dashed curve in the chart shows. C. Gordon, D. Webb and S. Wolpert, Bull. Am. Math. Soc. 27, 134 (1992). The grid gives the two the same ladder to about 0.2%."],
     ["Real boxes like this", "Fences of single atoms on a metal surface hold electrons in just this way, and a microscope can see the rings inside. So do quantum dots, whose colour is set by their size. Real walls are not infinitely high, so real levels lie a little lower than these."],
   ],
 });
-return { default: it_, BOXES, height, Box, pitch, places, rungs };
+return { default: it_, BOXES, height, Box, hertz, pitch, places, rungs };
 })();
 
 // demos/eraser.js
