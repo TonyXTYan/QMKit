@@ -146,7 +146,8 @@ class Shown {
     on("pointerup", end("up"));
     on("pointercancel", end("cancel"));
     on("pointerleave", () => !this.busy && tell("leave", null));
-    on("blur", () => tell("leave", null));
+    on("blur", () => (tell("leave", null), tell("lift", null)));
+    on("keyup", (e) => tell("lift", e.key));
     // A finger that has taken hold of something must not scroll the page too. pointerdown comes first, so that is known by now.
     if (hand.scroll === "free") {
       for (const type of ["touchstart", "touchmove"]) canvas.addEventListener(type, (e) => this.busy === true && e.cancelable && e.preventDefault(), { signal: this.#gone.signal, passive: false });
