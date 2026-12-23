@@ -24648,6 +24648,7 @@ class View {
   #probe = null; // the time to stay at whatever is set, in units of clock.real where the demo has them
   #real = 1; // how many of those go into one unit of the clock
   #raw = false; // whether the time to stay at still counts in the clock's unit, because no answer has said how long that is
+  #unsown = false; // whether the sample to keep to at that time is the first one, which has not come yet
   #sought = null; // the time that the last message sent it to, if that was its goal and not a stop on the way
   #turned = -Infinity; // when a setting last changed
   #rough = null; // the settings that a quick look has taken the place of
@@ -24758,9 +24759,13 @@ class View {
       this.#pinned = this.t;
       for (const name of Object.keys(this.demo.clock.quick ?? {})) this.#due.set = { [name]: this.params[name], ...this.#due.set };
       this.#rough = null;
+      this.#unsown = false;
       this.#sow(this.#seed);
     } else {
-      if (this.#probe === null) this.#sow(this.#seed ?? this.seed ?? Math.floor(Math.random() * 2 ** 32));
+      if (this.#probe === null) {
+        if (this.shown) this.#sow(this.#seed ?? this.seed);
+        else this.#unsown = true;
+      }
       this.pause();
       this.#probe = Math.max(real ? t : t * this.#real, 0);
       this.#raw = !real && !this.shown;
@@ -24793,6 +24798,7 @@ class View {
   /** Back to the start; with no seed, another sample. A `seed` given here is kept to from now on, and null goes back to another each time. */
   reset({ seed } = {}) {
     if (seed !== undefined) this.#seed = seed;
+    this.#unsown = false;
     // Another sample at a time that it stays at is one sample too, whatever is set after it.
     if (this.#probe !== null && this.#seed === null) this.#sow(Math.floor(Math.random() * 2 ** 32));
     else if (seed !== undefined) this.#sow(seed);
@@ -25013,8 +25019,9 @@ class View {
     if (this.#acts) this.worked = !(t === 0 && this.#acts.every(([name]) => name === this.demo.again?.act));
     else if (fresh) this.worked = false;
     if (this.#probe !== null) {
+      if (this.#unsown) this.#sow(sample);
       if (this.#raw) this.#probe *= real;
-      this.#raw = false;
+      this.#raw = this.#unsown = false;
       const goal = Math.min(this.#probe / real, end);
       const there = this.#sought === goal || Math.abs(t - goal) <= 1e-9 * Math.max(goal, 1);
       this.#goal = there ? null : goal;
