@@ -205,9 +205,9 @@ plane.moments(there).meanX;                     // -3.000
 
 Everything is as with `evolve2d`, mask and vector potential included, except that you wait for the result. Without WebGPU the steps are JavaScript's own, so a page needs no second version.
 
-On one Mac a step was 94 times as fast as JavaScript in Chrome at $256 \times 256$, and 210 times at $2048 \times 2048$. Most of that is lost if you copy the wave back for every picture: then it is 8 and 47 times. To keep it, let the steps run on with `load` and `run`, and draw from the buffer they leave the wave in, `stepper.wave`. [`tools/webgpu`](../tools/webgpu) is a page that times your own machine.
+On one Mac a step was 100 times as fast as JavaScript in Chrome at $256 \times 256$, and 260 times at $2048 \times 2048$. In Safari it was 63 and 200 times. Much of that is lost if you copy the wave back for every picture: in Chrome it is then 9 and 68 times. To keep it, let the steps run on with `load` and `run`, and draw from the buffer they leave the wave in, `stepper.wave`. [`tools/webgpu`](../tools/webgpu) is a page that times your own machine.
 
-What it costs is precision. Shaders have 32-bit floats only. That is not where the error is: over the whole double slit demo the wave ends within $6 \times 10^{-5}$ of its peak of the one in double precision, while halving the time step moves it by $5 \times 10^{-3}$. But where you need the norm to ten digits, or to run a wave back to its start, stay with `evolve2d`.
+What it costs is precision. Shaders have 32-bit floats only. That is not where the error is: over the whole double slit demo the wave ends within $10^{-5}$ of its peak of the one in double precision, while halving the time step moves it by $5 \times 10^{-3}$. But where you need the norm to ten digits, or to run a wave back to its start, stay with `evolve2d`.
 
 ## What it does not do
 
