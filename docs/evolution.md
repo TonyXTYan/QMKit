@@ -186,6 +186,29 @@ F * (omega * np.sin(3) - np.sin(omega * 3)) / (omega**2 - 1)    # 0.0936
 
 Building a stepper costs about as much as a step. Potentials that know their own time are planned.
 
+## On the graphics card
+
+A step costs a time that grows a little faster than the number of points, and past about $512 \times 512$ JavaScript no longer keeps up with a moving picture. [`qmkit-webgpu.js`](../js/qmkit-webgpu.js), beside `qmkit.js`, takes the same steps on the GPU, through WebGPU. Here a wave swings in a bowl, and after half a period it is on the other side:
+
+```js
+import * as webgpu from "./qmkit-webgpu.js";
+
+const plane = qm.Grid2D.periodic({ n: 128, length: 24 });
+const bowl = Float64Array.from({ length: plane.size }, (_, at) => (plane.x[at >> 7] ** 2 + plane.y[at & 127] ** 2) / 2);
+const side = (x0) => qm.wells.harmonic({ omega: 1 }).psi(0, plane.x.map((x) => x - x0));
+
+const stepper = await webgpu.splitStep({ grid: plane, V: bowl, dt: 0.01 });
+stepper.on;                                     // "cpu"  or "gpu", where there is one
+const there = await stepper.step(plane.product(side(3), side(0)), 314);
+plane.moments(there).meanX;                     // -3.000
+```
+
+Everything is as with `evolve2d`, mask and vector potential included, except that you wait for the result. Without WebGPU the steps are JavaScript's own, so a page needs no second version.
+
+On one Mac a step was 94 times as fast as JavaScript in Chrome at $256 \times 256$, and 210 times at $2048 \times 2048$. Most of that is lost if you copy the wave back for every picture: then it is 8 and 47 times. To keep it, let the steps run on with `load` and `run`, and draw from the buffer they leave the wave in, `stepper.wave`. [`tools/webgpu`](../tools/webgpu) is a page that times your own machine.
+
+What it costs is precision. Shaders have 32-bit floats only. That is not where the error is: over the whole double slit demo the wave ends within $6 \times 10^{-5}$ of its peak of the one in double precision, while halving the time step moves it by $5 \times 10^{-3}$. But where you need the norm to ten digits, or to run a wave back to its start, stay with `evolve2d`.
+
 ## What it does not do
 
 One particle, one or two dimensions, uniform periodic grids. No imaginary time, no nonlinear term and no adaptive step. For lowest states use [`solve1d.eigen`](states.md#any-potential).
