@@ -103,7 +103,7 @@ export function page(scene, section) {
     stage.classList.toggle("away", Boolean(room.session));
     if (room.session) return;
     const { rate, share, seconds } = room.visit;
-    if (seconds > 2) news.textContent = `That was ${Math.round(rate)} pictures a second on average, with the clouds drawn at ${Math.round(100 * share)}% of full resolution at the end.`;
+    if (seconds > 2) news.textContent = `That was ${Math.round(rate)} pictures a second on average${share ? `, with the clouds drawn at ${Math.round(100 * share)}% of full resolution at the end` : ""}.`;
   });
   return room;
 }

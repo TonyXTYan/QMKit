@@ -11,6 +11,7 @@
 //   grips()                        what a hand can take hold of, for hands.js
 //   buttons({ vr }), tell()        what the page and the board offer and say
 //   spin(yaw, pitch), zoom(by)     what a mouse, a finger and keys do to it outside a headset
+//   steady                         true if it is not to turn slowly by itself on a page
 //   size                           [half its width, half its height], in metres, to fit into the canvas
 
 import { board } from "./board.js";
@@ -91,7 +92,7 @@ export class Room {
     const dt = this.last ? (t - this.last) / 1000 : 0;
     this.last = t;
     this.pace.tick(dt);
-    if (this.free && this.playing && !this.still) this.scene.spin(0.1 * Math.min(dt, 0.05), 0);
+    if (this.free && this.playing && !this.still && !this.scene.steady) this.scene.spin(0.1 * Math.min(dt, 0.05), 0);
     this.draw([this.camera()], null, { dt, share: this.pace.share });
   }
 
@@ -128,6 +129,7 @@ export class Room {
     scene.step(Math.min(dt, 0.05) * (this.playing ? 1 : 0), { head, vr, dt: Math.min(dt, 0.05) });
     scene.bake();
     const shown = scene.things({ head, hot: this.hot });
+    this.cloudy = shown.fogs.length > 0;
     const words = this.#board(vr);
     const boards = [...shown.boards, ...(words ? [words.picture] : [])];
     const middle = shown.middle ?? [0, 0, 0];
@@ -211,7 +213,7 @@ export class Room {
   #left(session) {
     if (this.session !== session) return;
     this.hands.drop();
-    this.visit = { rate: this.pace.average, share: this.pace.share, seconds: this.pace.seconds };
+    this.visit = { rate: this.pace.average, share: this.cloudy ? this.pace.share : null, seconds: this.pace.seconds };
     this.session = null;
     this.hot = new Set();
     this.pace = new Pace({ rate: 60, most: 0.8 });

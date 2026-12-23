@@ -179,6 +179,7 @@ ordinary 3D view.
 | `xr/condensate.js` | another scene, whose cloud is worked out anew for every picture |
 | `xr/gas.js` | its gas: the Gross–Pitaevskii equation on the graphics card, and the same sums in JavaScript to test them by |
 | `xr/threads.js` | finds the vortices in a block of ψ |
+| `xr/bell.js` | a scene without clouds, whose pairs come from `BellRun` in `demos/sim.js` like those of the demo |
 | `xr/kit/room.js` | the canvas, the headset, eyes, hands and a mouse. The top of the file lists what a scene has to have |
 | `xr/kit/fog.js` | works a wavefunction out into a block of values on the graphics card, once for both eyes, and looks through it |
 | `xr/kit/pace.js` | draws the clouds with fewer pixels when a frame is late |

@@ -16,6 +16,7 @@ import { scenes } from "../../xr/all.js";
 import { Hands, miss, under } from "../../xr/kit/hands.js";
 import { after, fromTo, inverse, place, point, product, turnAbout, turned, unit } from "../../xr/kit/math.js";
 import { Pace } from "../../xr/kit/pace.js";
+import { Bell, HANDS } from "../../xr/bell.js";
 import { ATOMS, BENT, Condensate, FAR, PARK, UNIT } from "../../xr/condensate.js";
 import { BEAM, GAS, Lookout, Twin, WALL, potential, stepFor } from "../../xr/gas.js";
 import { KEYS, Mixture, STATES } from "../../xr/mixture.js";
@@ -224,6 +225,111 @@ test("a ball inside a cloud is drawn without regard to the depth of the cloud's 
   assert.equal(tests({ inside: true }), "disable");
   assert.equal(tests({}), "enable");
 });
+// --- the Bell test ------------------------------------------------------------------------------------------------------------------------
+/** Always the same chances, so that a test that passes goes on passing. */
+const chances = (seed) => () => {
+  seed = (seed + 0x6d2b79f5) | 0;
+  let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+};
+const pass = (scene, seconds) => { for (let i = 0; i < 60 * seconds; i++) scene.step(1 / 60, { head: [0, 0, 1.4] }); };
+const press = (scene, label) => scene.buttons().find((b) => b.label === label).act();
+test("quantum pairs pass 2 by what the library predicts, and no arrows do at any angles", () => {
+  const scene = new Bell({ random: chances(5) });
+  press(scene, "Many at once");
+  pass(scene, 60);
+  const { n, S, sigmaS } = scene.run.frame();
+  assert.ok(n > 24000 && n < 24300, `${n} pairs in a minute`);
+  near(S, 2 * Math.SQRT2, 4 * sigmaS);
+  assert.ok(S - 2 > 20 * sigmaS);
+  assert.match(scene.tell().story, /standard errors above 2/);
+  press(scene, "Give them arrows");
+  const random = chances(6);
+  for (let i = 0; i < 25; i++) {
+    scene.set(i ? HANDS.map(() => 5 * Math.floor(72 * random())) : scene.angles);
+    scene.run.fire(3000);
+    assert.ok(scene.run.limit <= 2 + 1e-9);
+    const its = scene.run.estimate();
+    assert.ok(its.S < 2 + 4 * its.sigmaS, `${its.S} at ${scene.angles}`);
+  }
+});
+test("a pair with arrows answers by its arrows, and a quantum pair has none", () => {
+  const scene = new Bell({ random: chances(7) });
+  pass(scene, 0.5);
+  assert.equal(scene.flying[0].hidden, null);
+  press(scene, "Give them arrows");
+  scene.set([20, 110, 70, 340]);
+  let was = null;
+  for (let seen = 0; seen < 60; seen++) {
+    for (let i = 0; !scene.landed || scene.landed.hidden === was; i++) {
+      assert.ok(i < 100, "another pair lands");
+      pass(scene, 0.1);
+    }
+    const { setting, outcome, hidden } = scene.landed;
+    was = hidden;
+    const points = (side, angle) => Math.cos((angle * Math.PI) / 180 - hidden - side * Math.PI) > 0; // the right one's arrow is the other way round
+    assert.equal(outcome < 2, points(0, scene.angles[setting >> 1]));
+    assert.equal(outcome % 2 === 0, points(1, scene.angles[2 + (setting & 1)]));
+  }
+});
+test("a hand turns its own setting, and what was counted before does not count for the new one", () => {
+  const scene = new Bell({ random: chances(8) });
+  scene.spin(0.5, 0.2);
+  press(scene, "Many at once");
+  pass(scene, 2);
+  assert.ok(scene.run.n > 700);
+  const hands = new Hands(() => scene.grips());
+  HANDS.forEach(([name], i) => {
+    const was = [...scene.angles];
+    const { at } = scene.grips()[i];
+    const from = [0, 0, 1.6];
+    const ray = (p) => ({ ray: { from, to: unit(p.map((v, k) => v - from[k])) }, exact: true });
+    assert.equal(hands.down(1, ray(at), 0)?.id, name);
+    scene.set(was.map((v, k) => (k === i ? (v + 40) % 360 : v)));
+    const goal = scene.grips()[i].at;
+    scene.set(was);
+    scene.run.fire(100);
+    for (let s = 1; s <= 10; s++) hands.move(1, ray(at.map((v, k) => v + ((goal[k] - v) * s) / 10)));
+    hands.up(1, 1);
+    assert.deepEqual(scene.angles, was.map((v, k) => (k === i ? (v + 40) % 360 : v)), name);
+    assert.equal(scene.run.n, 0);
+  });
+});
+
+test("a pointer that points past a dial, or away from it, turns nothing", () => {
+  const scene = new Bell({ random: chances(9) });
+  const [hand] = scene.grips();
+  hand.take();
+  const was = [...scene.angles];
+  for (const to of [[0, 0, 0.01], [0.3, 0.2, 1], [1, 0, 0], [0.1, 0, -1e-4]]) {
+    hand.move({ by: [0, 0, 0], ray: { from: [-0.76, 0.05, 0.2], to } });
+    assert.deepEqual(scene.angles, was, `${to}`);
+  }
+  hand.move({ by: [0, 0, 0], ray: { from: [-0.76, -0.13, 0.2], to: [0.2, 0, -0.2] } });
+  assert.equal(scene.angles[0], 90);
+});
+test("what the board shows is of one moment, and an answer is not shown at settings that did not give it", () => {
+  const scene = new Bell({ random: chances(10) });
+  const shown = () => {
+    const { rows } = scene.tell();
+    scene.things({ head: [0, 0, 1.4], hot: new Set() });
+    return rows.filter(([name]) => name.startsWith("Agreement")).map(([, v]) => v);
+  };
+  assert.deepEqual(shown(), ["–", "–", "–", "–"]);
+  scene.run.fire(100); // counted since, and not yet news
+  assert.deepEqual(shown(), ["–", "–", "–", "–"]);
+  const marks = JSON.parse(scene.things({ head: [0, 0, 1.4], hot: new Set() }).boards.find((b) => b.id === "count").key)[0][0];
+  assert.ok(marks.every(([, , sigma]) => sigma === null), "nor does the picture mark it");
+  pass(scene, 0.3);
+  assert.ok(shown().every((v) => v !== "–"));
+
+  while (!scene.landed) scene.step(1 / 60, { head: [0, 0, 1.4] });
+  assert.ok(scene.landed.age < 1 / 60, `it has only just landed: ${scene.landed.age}`);
+  press(scene, "All alike");
+  assert.equal(scene.landed, null);
+});
+
 async function visit(scene, options) {
   const words = new Proxy({ canvas: {}, measureText: (t) => ({ width: 500 * t.length }) }, { get: (it, name) => it[name] ?? (() => {}), set: () => true });
   globalThis.document = { hidden: false, addEventListener() {}, createElement: () => ({ getContext: () => words }) };
