@@ -1,0 +1,241 @@
+// A hands-on Fourier instrument: draw one complex field, watch its conjugate plane, then release it.
+import { Grid2D, freeFlight } from "../js/qmkit.js";
+import { portrait } from "./fourier-portrait.js";
+import { STORY, choice, define, range } from "./kit/define.js";
+import { SANS, disc, pixels, polyline, percent } from "./kit/draw.js";
+import { canvas } from "./kit/pictures.js";
+
+const { PI, sin, cos, atan2, hypot, sqrt, exp, max, min } = Math;
+export const FLIGHT = { n: 128, length: 32, end: 100 };
+const scenes = [["portrait","Schrödinger portrait"],["gaussian","Gaussian"],["two","Two spots"],["vortex","Vortex"],["grating","Grating"]];
+const fields = [["amp","Paint amplitude"],["phase","Paint phase"],["erase","Erase"]];
+const clone = ({re,im}) => ({re:Float64Array.from(re),im:Float64Array.from(im)});
+const density = ({re,im}) => Float64Array.from(re,(v,q)=>v*v+im[q]*im[q]);
+const peak = (a) => a.reduce((x,y)=>max(x,y),0);
+const box = (v,a,b)=>max(a,min(b,v));
+
+/** Deterministic presets. The portrait's luminance specifies momentum density, not position density. */
+export function prepare(grid, scene) {
+  const re = new Float64Array(grid.size), im = new Float64Array(grid.size);
+  if (scene === "portrait") {
+    // The coherent zero-phase spectrum is inverse transformed, not a painted initial Gaussian.
+    const { width, height, values } = portrait;
+    const left = Math.floor((grid.nx-width)/2), bottom = Math.floor((grid.ny-height)/2);
+    if (left < 0 || bottom < 0) throw new RangeError("portrait requires the demo sampling grid");
+    for (let y=0;y<height;y++) for (let x=0;x<width;x++) {
+      re[(x+left)*grid.ny + (height-1-y+bottom)] = sqrt(values[y*width+x]/255);
+    }
+    return grid.normalize(freeFlight.fromK2d(grid,{re,im}));
+  }
+  for(let i=0,q=0;i<grid.nx;i++) for(let j=0;j<grid.ny;j++,q++) {
+    const x=grid.x[i], y=grid.y[j], r2=x*x+y*y, g=exp(-r2/6);
+    if(scene==="two") re[q]=exp(-((x-3)**2+y*y)/2)+exp(-((x+3)**2+y*y)/2);
+    else if(scene==="vortex") { re[q]=x*g; im[q]=y*g; }
+    else if(scene==="grating") re[q]=g*(1+cos(3*x))*(1+cos(3*y));
+    else re[q]=g;
+  }
+  return grid.normalize({re,im});
+}
+export class FlightRun {
+  t=0; end=FLIGHT.end; past=[];
+  constructor(params) {
+    this.params=params;
+    this.grid=Grid2D.periodic({n:FLIGHT.n,length:FLIGHT.length});
+    this.reload();
+  }
+  reload() {
+    this.past=[];
+    this.initial=prepare(this.grid,this.params.scene);
+    this.rebuild(); this.t=0;
+  }
+  rebuild() {
+    this.flight=freeFlight.twoD({grid:this.grid,psi:this.initial});
+    this.phi=this.flight.spectrum();
+    this.momentum=density(this.phi);
+    this.source=density(this.initial);
+    // Boundary bands are diagnostics, not a proof of absence of aliasing.
+    const n=this.grid.nx, margin=Math.floor(n/10), dk=this.grid.gx.dk;
+    let edge=0, high=0;
+    for(let i=0,q=0;i<n;i++)for(let j=0;j<n;j++,q++){
+      if(i<margin||j<margin||i>=n-margin||j>=n-margin) {
+        edge+=this.source[q]*this.grid.dA; high+=this.momentum[q]*dk*dk;
+      }
+    }
+    this.edge=edge; this.high=high;
+  }
+  seek(t){ this.t=box(t,0,this.end); }
+  advance(by){ this.seek(this.t+by); }
+  mark(){this.past.push(clone(this.initial)); if(this.past.length>30)this.past.shift();}
+  undo(){if(this.past.length){this.initial=this.past.pop();this.rebuild();this.t=0;}}
+  paint(plane,tool,from,to,radius,angle){
+    const g=this.grid, wave=clone(plane==="position"?this.initial:this.phi);
+    const axes=plane==="position"?[g.x,g.y]:[g.gx.k,g.gy.k], width=2*radius;
+    const A= sqrt(peak(density(wave)))||1;
+    const [ax,ay]=from,[bx,by]=to, dx=bx-ax,dy=by-ay, d2=dx*dx+dy*dy;
+    for(let i=0,q=0;i<g.nx;i++) for(let j=0;j<g.ny;j++,q++){
+      const x=axes[0][i],y=axes[1][j];
+      const t=d2?box(((x-ax)*dx+(y-ay)*dy)/d2,0,1):0;
+      const d=hypot(x-ax-t*dx,y-ay-t*dy)/width;
+      if(d>=1)continue;
+      const w=(1-d*d)**2, a=hypot(wave.re[q],wave.im[q]), p=atan2(wave.im[q],wave.re[q]);
+      if(tool==="phase"){
+        // Blend along the shorter arc and preserve local modulus.
+        const ph=p+w*atan2(sin(angle-p),cos(angle-p));
+        wave.re[q]=a*cos(ph);wave.im[q]=a*sin(ph);
+      }else{
+        const v=(1-w)*a+w*(tool==="erase"?0:A);
+        wave.re[q]=v*cos(p);wave.im[q]=v*sin(p);
+      }
+    }
+    const next=plane==="position"?wave:freeFlight.fromK2d(g,wave);
+    if(g.norm(next)<1e-15)return;
+    this.initial=g.normalize(next);this.rebuild();this.t=0;
+  }
+  frame(){
+    const g=this.grid, t=this.t, dk=g.gx.dk, switchAt=g.dx/dk;
+    let wave, shown, spacing, coords, score=null;
+    if(t<switchAt){
+      wave=this.flight.at(t);
+      shown=density(wave); spacing=g.dx;coords="periodic";
+    }else{
+      const d=this.flight.detector(t);
+      wave=d.wave; shown=density(wave);spacing=d.dx;coords="scaled";
+      // Both densities use the same d²k measure; overlap = 1 - total variation.
+      let distance=0;for(let q=0;q<g.size;q++)distance+=Math.abs(d.densityK[q]-this.momentum[q])*dk*dk/2;
+      score=box(1-distance,0,1);
+    }
+    const norm=shown.reduce((s,v)=>s+v,0)*spacing*spacing;
+    return {initial:this.initial,phi:this.phi,wave,n:g.nx,dx:g.dx,dk,spacing,t,coords,score,norm,edge:this.edge,high:this.high,undo:this.past.length};
+  }
+}
+
+// Large square planes, same x/y orientation. The detector zooms to its physical extent.
+// On tall/narrow displays put position and momentum side by side, detector across the next row.
+function layout({w,h,room=0,head=0,still=false}) {
+  if(!still)head+=42;
+  const H=max(80,h-room-head), gap=16, labelled=42, top=23, narrow=w<650 || H>w*.82;
+  const s=max(32,narrow?min((w-gap*3)/2,(H-2*labelled-gap)/2):min((w-4*gap)/3,H-labelled));
+  if(narrow){
+    const x=(w-2*s-gap)/2,y=head+max(top,(H-(2*s+2*labelled+gap))/2+top);
+    return [{x,y,s,plane:"position"},{x:x+s+gap,y,s,plane:"momentum"},{x:(w-s)/2,y:y+s+labelled+gap,s,plane:"detector"}];
+  }
+  const x=(w-3*s-2*gap)/2,y=head+max(top,(H-s)/2);
+  return ["position","momentum","detector"].map((plane,i)=>({x:x+i*(s+gap),y,s,plane}));
+}
+function bounds(frame,plane,zoom=1){
+  const step=plane==="position"?frame.dx:plane==="momentum"?frame.dk:frame.spacing;
+  return {half:frame.n*step/(2*(plane==="position"?zoom:1)),step};
+}
+function xy(p,b,state){
+  const {half}=bounds(state.frame,b.plane,state.params.zoom);
+  return [(2*(p.x-b.x)/b.s-1)*half,(1-2*(p.y-b.y)/b.s)*half];
+}
+const hit=(p,state)=>layout(state).find(b=>b.plane!=="detector"&&p.x>=b.x&&p.x<=b.x+b.s&&p.y>=b.y&&p.y<=b.y+b.s);
+const paint=(view,state,b,from,to)=>view.act("paint",b.plane,state.params.tool,from,to,bounds(state.frame,b.plane,state.params.zoom).half*state.params.brush,PI*state.params.phase);
+const timeBar=({w,head=0})=>({left:Math.max(18,w*.15),right:Math.min(w-18,w*.85),y:head+26});
+const seekHere=(p,state,view)=>{const r=timeBar(state);view.seek(FLIGHT.end*box((p.x-r.left)/(r.right-r.left),0,1));};
+const hand={
+  down(p,state,view){
+    const r=timeBar(state);
+    if(p.x>=r.left-10&&p.x<=r.right+10&&Math.abs(p.y-r.y)<14){
+      view.pause();view.hold(true);state.keep.draft={plane:"time"};seekHere(p,state,view);return true;
+    }
+    const b=hit(p,state);if(!b)return false;
+    view.hold(true);view.act("mark");
+    const at=xy(p,b,state);state.keep.draft={plane:b.plane,last:at};paint(view,state,b,at,at);return true;
+  },
+  move(p,state,view){
+    const d=state.keep.draft;if(!d)return false;
+    if(d.plane==="time"){seekHere(p,state,view);return true;}
+    const b=layout(state).find(v=>v.plane===d.plane);
+    const clamped={x:box(p.x,b.x,b.x+b.s),y:box(p.y,b.y,b.y+b.s)};
+    const at=xy(clamped,b,state);paint(view,state,b,d.last,at);d.last=at;return true;
+  },
+  up(p,{keep},view){if(!keep.draft)return false;keep.draft=null;view.hold(false);return true;},
+  cancel(p,{keep},view){keep.draft=null;view.hold(false);return true;},
+  key(key,state,view){if(key==="ArrowLeft"||key==="ArrowRight"){view.step(key==="ArrowLeft"?-1:1);return true;}return false;},
+};
+function renderPlane(c,b,wave,state){
+  const {frame,params,theme,keep}=state, n=frame.n, d=density(wave);
+  // Auto-exposed independently: honest probability maps, not a shared intensity unit.
+  const A=peak(d)||1;
+  keep.images??={}; keep.images[b.plane]??={};
+  pixels(c,{width:n,height:n,at:[b.x,b.y,b.s,b.s],keep:keep.images[b.plane],fill:out=>{
+    for(let row=0,p=0;row<n;row++)for(let i=0;i<n;i++,p+=4){
+      const zoom=b.plane==="position"?params.zoom:1;
+      const ix=box(Math.round(n/2+(i-n/2)/zoom),0,n-1), iy=box(Math.round(n/2+(n-1-row-n/2)/zoom),0,n-1);
+      const q=ix*n+iy, v=box((d[q]/A)**params.contrast,0,1);
+      if(params.shade==="phase"){
+        const a=atan2(wave.im[q],wave.re[q]);
+        out[p]=Math.round(255*v*(.53+.47*cos(a)));
+        out[p+1]=Math.round(255*v*(.53+.47*cos(a-2*PI/3)));
+        out[p+2]=Math.round(255*v*(.53+.47*cos(a+2*PI/3)));
+      }else{
+        const x=Math.round(255*(theme.name==="light"?1-v:v));
+        out[p]=out[p+1]=out[p+2]=x;
+      }
+      out[p+3]=255;
+    }
+  }});
+  c.strokeStyle=theme.rule;c.lineWidth=1;c.strokeRect(b.x,b.y,b.s,b.s);
+  c.fillStyle=theme.ink;c.font=`600 13px ${SANS}`;c.textAlign="left";
+  c.fillText({position:"01 · PREPARE ψ",momentum:"02 · MOMENTUM φ",detector:"03 · FREE FLIGHT"}[b.plane],b.x,b.y-7);
+  const {half}=bounds(frame,b.plane,params.zoom);
+  const axis=b.plane==="momentum"?"k": "x";
+  c.fillStyle=theme.soft;c.font=`11px ${SANS}`;
+  c.textAlign="left";c.fillText(`−${half.toPrecision(3)}`,b.x,b.y+b.s+15);
+  c.textAlign="center";c.fillText(axis,b.x+b.s/2,b.y+b.s+15);
+  c.textAlign="right";c.fillText(`+${half.toPrecision(3)}`,b.x+b.s,b.y+b.s+15);
+  c.textAlign="left";
+}
+function draw(c,state){
+  const {frame,theme}=state,waves={position:frame.initial,momentum:frame.phi,detector:frame.wave};
+  for(const b of layout(state))renderPlane(c,b,waves[b.plane],state);
+  if(!state.still){
+    const r=timeBar(state), x=r.left+(r.right-r.left)*frame.t/FLIGHT.end;
+    polyline(c,[[r.left,r.y],[r.right,r.y]],theme.line,3);
+    polyline(c,[[r.left,r.y],[x,r.y]],theme.soft,3);
+    disc(c,x,r.y,5,theme.strong);
+    c.fillStyle=theme.ink;c.font=`12px ${SANS}`;c.textAlign="left";
+    c.fillText("START",r.left,r.y-8);c.textAlign="right";c.fillText("FAR FIELD",r.right,r.y-8);
+    c.textAlign="center";c.fillText(`t = ${frame.t.toFixed(1)}${frame.score===null?" · near field":` · ${percent(frame.score)} match`}`,(r.left+r.right)/2,r.y-8);
+  }
+  // Mark matching scale relation without presenting a crossfade as evolution.
+  c.fillStyle=theme.soft;c.font=`12px ${SANS}`;
+  c.textAlign="center";
+  const b=layout(state).find(v=>v.plane==="detector");
+  c.fillText(frame.coords==="scaled"?"x/t = k · expanded detector":"fixed position grid · near field",b.x+b.s/2,b.y+b.s+29);
+}
+export default define({
+  name:"fourier-flight", title:"Fourier flight",tab:"Fourier flight",kind:"games",shape:"full",
+  line:"Paint a quantum wave in either plane; release it and see momentum emerge.",
+  thumb:{from:0,to:100,seconds:6,width:700,hold:.6},still:100,
+  params:{
+    scene:choice("Prepare",scenes,"portrait"),
+    tool:choice("Brush",fields,"amp",{look:true}),
+    brush:range("Brush size",[.02,.22,.01],.06,{look:true,text:v=>`${Math.round(v*100)}%`}),
+    phase:range("Paint phase / π",[-1,1,.05],.5,{look:true,when:p=>p.tool==="phase",text:v=>v.toFixed(2)}),
+    zoom:choice("Preparation magnification",[[1,"1×"],[2,"2×"],[4,"4×"]],4,{look:true}),
+    shade:choice("Display",[["density","Density"],["phase","Phase colour"]],"density",{look:true}),
+    contrast:range("Density display exponent",[.3,1,.05],.8,{look:true,text:v=>v.toFixed(2)}),
+  },
+  clock:{unit:"mℓ²/ħ",step:.25,pace:()=>8,end:100},
+  scrub:{label:"Free flight time",step:.1,text:t=>t.toFixed(1)},
+  modes:"tool",
+  simulate:p=>new FlightRun(p),
+  readings:f=>({time:f.t,norm:f.norm,farFieldMatch:f.score,edgeMass:f.edge,highFrequencyMass:f.high}),
+  buttons:[{label:"Reload preset",act:"reload",play:false},{label:"Undo brush",act:"undo",off:f=>!f.undo,play:false}],
+  pictures:{stage:canvas(draw,{hand,label:"Three quantum probability maps. Draw with a finger or pointer in the first two panels; the third shows actual free flight."})},
+  words:["Paint amplitude or phase on the preparation or momentum plane. Press play, or drag the live time ruler. The middle plane doesn't change during free motion; the detector spreads until it resembles that plane.",STORY],
+  tell:f=>({
+    figure:[f.score===null?"Near field":percent(f.score),f.score===null?"flight still on the fixed grid":"far-field density agreement"],
+    story:f.score===null?"Near field: the wave still carries its initial position structure.": "The detector expands with time. Its physical position divided by flight time approaches the initial momentum (m = ħ = 1).",
+    rows:[["Flight time",f.t.toFixed(2)],["Integrated probability",f.norm.toFixed(6)],["Edge mass · preparation",percent(f.edge)],["High-frequency band mass",percent(f.high)],["Sampling",f.edge>.02||f.high>.02?"Caution: edge/Nyquist content":"Low edge-band content (diagnostic)"]],
+  }),
+  notes:[
+    ["Free flight, not circuit QFT","The free operator acts by exp(−i ħ|k|²t/(2m)) on the spatial Fourier transform. At late time |ψ(x,t)|² ≈ (m/(ħt))² |φ(mx/(ħt))|² in two dimensions. Both far-field densities are compared with the d²k measure; agreement is 1 minus their total variation distance."],
+    ["A portrait hidden in a wave","The 1933 photograph is the chosen momentum probability density. Its square-root amplitude with constant spectral phase is inverse transformed and normalized. The resulting localized central feature has structured complex tails; it is not an ordinary Gaussian. Free evolution reveals the encoded image, not an image-overlay animation."],
+    ["Two sampled representations","Before the detector's spacing reaches the source grid spacing, periodic spectral propagation has no time-discretization error. Later the sampled open-space Fresnel integral (source chirp, Fourier transform and output chirp) evaluates the expanding detector directly: no repeated steps or output wrap. Initial boundary/truncation and Nyquist content can spoil accuracy, especially after extreme brush edits; the two edge readouts are diagnostics, not error bounds."],
+    ["Read the images","Independent peak exposure, source magnification and the display exponent only change the picture. Phase colour preserves brightness dependence on density. Units: m = ħ = 1, p = ħk; each axis gives physical extent, not an identical spatial scale. Portrait: unknown photographer, Polish National Digital Archive 1-E-939, 1933, public domain; see docs/fourier-flight.md."],
+  ],
+});

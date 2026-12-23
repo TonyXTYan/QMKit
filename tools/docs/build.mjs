@@ -38,6 +38,7 @@ export const CONTENTS = [
   ]],
   ["Demos", [
     ["demos", "docs/demos.md", "Using and writing demos"],
+    ["fourier-flight", "docs/fourier-flight.md", "Fourier flight (JS)"],
   ]],
   ["Reference", [
     ["api", "spec/api.md", "API"],
