@@ -211,8 +211,8 @@ define[Solve2DEigen, {"V", "grid", "region" -> None, Splice[masses], "count" -> 
   Module[{p = #, g = #grid, V, region, inside, bonds, diagonal, share, there, piece, pieces, found, psi},
     positive[p, "m", "hbar"];
     If[Head[g] =!= Grid2DPeriodic, refuse["Solve2D needs a Grid2DPeriodic"]];
-    V = N[fits[g, p["V"]]];
-    region = If[p["region"] === None, ConstantArray[1., g["shape"]], N[fits[g, p["region"]]]];
+    V = N[fits[First[g], p["V"]]];
+    region = If[p["region"] === None, ConstantArray[1., g["shape"]], N[fits[First[g], p["region"]]]];
     (* The first point along each axis, on which the grid closes, is a wall. *)
     inside = UnitStep[-region]; inside = 1 - inside; inside[[1]] = 0 inside[[1]]; inside[[All, 1]] = 0;
     within[p, "count", 1, Total[inside, 2]];
