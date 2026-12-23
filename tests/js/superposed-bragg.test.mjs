@@ -167,6 +167,15 @@ test("the animation starts with every atom below and ends where the readings say
   }
 });
 
+test("the line drawn against velocity is where the atoms go, between the points too, and ripples too many to draw are owned up to", () => {
+  for (const [given, by] of [[{}, 0.02], [{ shape: "square", duration: 1000, rabi: 10, window: 0 }, 0.1], [{ shape: "square", duration: 300, rabi: 100, window: 0 }, 0.05]]) {
+    const { speeds, profile, pulse, s, fine } = new Superposed(P(given));
+    assert.ok(fine);
+    for (let i = 3; i < speeds.length; i += 7) near((profile[i] + profile[i - 1]) / 2, pulse.transfer((speeds[i] + speeds[i - 1]) / 2 / s.speed), by);
+  }
+  assert.ok(!new Superposed(P({ shape: "square", duration: 1200, rabi: 350, separation: 17, window: 0 })).fine);
+});
+
 test("the light is drawn and saved with every cycle in it, or as the band that it fills", () => {
   const turns = (list) => list.filter((v, i) => i && v * list[i - 1] < 0).length / 2;
   const some = new Superposed(P({ duration: 400, separation: 50 }));

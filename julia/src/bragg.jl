@@ -68,8 +68,11 @@ light_at(p::Pulse, t) = sum(((share, rate, phase),) -> share * cis(-(rate * t + 
 drive(p::Pulse, t::Real) = envelope(p, t) * light_at(p, t)
 
 strongest(p::Pulse) = p.rabi * sum(tone -> abs(tone[1]), p.tones)
-"About the largest momentum that the light gives. Several tones can hand an atom on from one to the next, up to where the fastest is resonant."
-reach(p::Pulse, offset) = sqrt(strongest(p) + p.order^2) + max(abs(offset), maximum(tone -> abs(tone[2]), p.tones) / 4)
+"""
+About the largest momentum that the light gives. Several tones can hand an atom on from one to the next, as far as any is resonant: at
+`rate/4 − offset`, halfway between two states.
+"""
+reach(p::Pulse, offset) = sqrt(strongest(p) + p.order^2) + max(abs(offset), maximum(tone -> max(abs(tone[2] / 4), abs(tone[2] / 4 - offset)), p.tones))
 
 "The longest step: shorter for strong light, for neighbours far apart in energy and fast tones, whose phase must not come round within one, and for short pulses."
 longest(p::Pulse, offset) = min(p.step, min(40 * p.step, 8) / strongest(p), min(40 * p.step, 4) / (4 * (reach(p, offset) + 1)), p.smooth)

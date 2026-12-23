@@ -50,7 +50,6 @@ class Pulse:
         self.zeros = float(zeros)
         self._smooth = smooth
         self._strongest = rabi * sum(abs(share) for share, _, _ in self.tones)
-        self._fastest = max(abs(rate) for _, rate, _ in self.tones)
 
     def envelope(self, t):
         f = lambda v: self.rabi * self._rise(v) if abs(v) <= self.end else 0.0
@@ -65,8 +64,10 @@ class Pulse:
         return out * self._sum(t) if np.ndim(t) == 0 else out * np.array([self._sum(float(v)) for v in np.ravel(t)]).reshape(np.shape(t))
 
     def _reach(self, offset):
-        """About the largest momentum that the light gives. Several tones can hand an atom on from one to the next, up to where the fastest is resonant."""
-        return math.sqrt(self._strongest + self.order ** 2) + max(abs(offset), self._fastest / 4)
+        """About the largest momentum that the light gives. Several tones can hand an atom on from one to the next, as far as any is resonant: at
+        rate/4 − offset, halfway between two states."""
+        far = max(max(abs(rate / 4), abs(rate / 4 - offset)) for _, rate, _ in self.tones)
+        return math.sqrt(self._strongest + self.order ** 2) + max(abs(offset), far)
 
     def _most(self, offset):
         """The longest step: shorter for strong light, for neighbours far apart in energy and for fast tones, whose phase must not come round within

@@ -1280,6 +1280,11 @@ def test_tones_of_a_bragg_pulse(qm):
     ladder = b.pulse(1, 0.15, 60.0, "square", tones=[(1, 8 * i, 0) for i in range(8)]).amplitudes()
     far = np.abs(ladder["psi"]) ** 2
     assert far[ladder["orders"] > 11].sum() > 0.05 and far[-1] < 1e-12
+    # The same ladder as atoms with an offset see it goes as far, though it lies elsewhere among the states.
+    pulse, seen = (b.pulse(1, 0.15, 60.0, "square", tones=[(1, 8 * i - shift, 0) for i in range(8)]) for shift in (0, 60))
+    assert seen.transfer(-15) == pytest.approx(pulse.transfer(), abs=1e-7)
+    far = np.abs(b.pulse(1, 0.15, 60.0, "square", tones=[(1, 8 * i + 4 - 60, 0) for i in range(16)]).amplitudes(-15)["psi"]) ** 2
+    assert far[0] < 1e-12 and far[-1] < 1e-12
     # A time too short for a step, and light too weak to square.
     brief = b.pulse(1, 1, 1, "square")
     for out in (brief.amplitudes(0, brief.start + 1e-13), b.pulse(1, 1, 1, "square", tones=[(1e-320, 0, math.pi / 2)]).amplitudes()):

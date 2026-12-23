@@ -86,11 +86,11 @@ member[BraggPulse, "envelope", {"t"}, With[{p = #}, over[envelope[p, #] &, p["t"
 together[p_, t_] := Total[#1 Exp[-I (#2 t + #3)] & @@@ p["tones"]]
 member[BraggPulse, "drive", {"t"}, With[{p = #}, over[envelope[p, #] together[p, #] &, p["t"]]] &]
 
-(* About the largest momentum that the light gives, as several tones can hand an atom on from one to the next, up to where the fastest is
-   resonant. And the longest step: shorter for strong light, for neighbours far apart in energy and fast tones, whose phase must not come round
+(* About the largest momentum that the light gives, as several tones can hand an atom on from one to the next, as far as any is resonant: at
+   rate/4 - offset, halfway between two states. And the longest step: shorter for strong light, for neighbours far apart in energy and fast tones, whose phase must not come round
    within one, and for short pulses. *)
 strongest[p_] := p["rabi"] Total[Abs[p["tones"][[All, 1]]]]
-reach[p_] := Sqrt[strongest[p] + p["order"]^2] + Max[Abs[p["offset"]], Abs[p["tones"][[All, 2]]]/4]
+reach[p_] := Sqrt[strongest[p] + p["order"]^2] + Max[Abs[p["offset"]], Abs[p["tones"][[All, 2]]]/4, Abs[p["tones"][[All, 2]]/4 - p["offset"]]]
 longest[p_] := N[Min[p["step"], If[strongest[p] == 0, Infinity, Min[40 p["step"], 8]/strongest[p]], Min[40 p["step"], 4]/(4 (reach[p] + 1)), p["smooth"]]]
 (* The amplitudes at the times, one row each. A phase of the light is a phase between neighbours: it is taken out of the states and put back
    after. Then among the light's own states each only turns, however strong the light. *)

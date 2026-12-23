@@ -2656,7 +2656,6 @@ class BraggPulse {
     const [half, area, smooth, rise] = shapes[shape];
     Object.assign(this, { order, rabi, width, shape, step, smooth, start: -half, end: half, area: rabi * area, rise, zeros, tones });
     this.strongest = rabi * this.tones.reduce((sum, [share]) => sum + Math.abs(share), 0);
-    this.fastest = Math.max(...this.tones.map(([, rate]) => Math.abs(rate)));
   }
   envelope(t) {
     return mapX(t, (v) => (Math.abs(v) <= this.end ? this.rabi * this.rise(v) : 0));
@@ -2682,9 +2681,10 @@ class BraggPulse {
   }
   /** What a run at one offset needs: the states m, enough of them that none of the edge is ever reached, and their free energies. */
   #basis(offset) {
-    const { order, strongest, fastest, step, smooth } = this;
-    // About the largest momentum that the light gives. Several tones can hand an atom on from one to the next, up to where the fastest is resonant.
-    const reach = Math.sqrt(strongest + order * order) + Math.max(Math.abs(offset), fastest / 4);
+    const { order, strongest, step, smooth } = this;
+    // About the largest momentum that the light gives. Several tones can hand an atom on from one to the next, as far as any is resonant: at
+    // rate/4 − offset, halfway between two states.
+    const reach = Math.sqrt(strongest + order * order) + Math.max(Math.abs(offset), ...this.tones.map(([, rate]) => Math.max(Math.abs(rate / 4), Math.abs(rate / 4 - offset))));
     const more = 4 + Math.ceil(Math.max(reach - order, 0) / 2);
     const n = order + 1 + 2 * more;
     const m = Float64Array.from({ length: n }, (_, i) => 2 * (i - more) - order);
