@@ -287,8 +287,10 @@ Math.round(run.clicks.length / 100) / 10;                   // 0.3  clicks per u
 ```julia
 quiet = qm.Lindblad.trajectory(zeros(2, 2), [fall], [1, 1], [1], () -> 0.1)
 abs2(quiet.states[1][2])                                    # 0.2689
-run = qm.Lindblad.trajectory(drive(1, 0), [fall], [1, 0], [2000], rand)
-round(length(run.clicks) / 2000; digits = 1)                # 0.3  clicks per unit of time, the rate times the third that is excited
+import Random
+rng = Random.Xoshiro(1)
+run = qm.Lindblad.trajectory(drive(1, 0), [fall], [1, 0], [10000], () -> rand(rng))
+round(length(run.clicks) / 10000; digits = 1)               # 0.3  clicks per unit of time, the rate times the third that is excited
 ```
 
 ```wl
