@@ -39,8 +39,8 @@ export function startOf({ light, bright, warm, exact }) {
 export const added = (p) => (p[SIZE - 1] > 1e-3 ? null : scaled(p.map((_, n) => (n ? n * p[n - 1] : 0))));
 /** One photon fewer: a on the light. Null if it is dark, and there is none to take. */
 export const taken = (p) => (p[0] > 1 - 1e-9 ? null : scaled(p.map((_, n) => (n + 1 < SIZE ? (n + 1) * p[n + 1] : 0))));
-/** How likely an atom says yes to n photons. The comb has a tooth at `shift` and at every `period` from there. */
-export const yes = (n, { period, shift }) => cos((PI * (n - shift)) / period) ** 2;
+/** How likely an atom says yes to n photons. The comb has a tooth at `shift` and at every `period` from there. `wrong` of the answers are read wrongly. */
+export const yes = (n, { period, shift, wrong = 0 }) => wrong + (1 - 2 * wrong) * cos((PI * (n - shift)) / period) ** 2;
 /** Where the combs of a stream stand, one atom after the other. */
 export const inStream = (period) => [0, 1, 2, 3].map((k) => (k * period) / 8);
 /** What an answer leaves. */
@@ -76,12 +76,12 @@ export function worth(p, comb) {
   }
   return bits(all) - noise;
 }
-/** The comb that tells the most. */
-export function best(p) {
+/** The comb that tells the most, where `wrong` of the answers are read wrongly. */
+export function best(p, wrong = 0) {
   let [most, found] = [-1, null];
   for (const period of ALL) {
     for (let shift = 0; shift < period / 2; shift += 0.5) { // half a period on, yes and no only change places
-      const w = worth(p, { period, shift });
+      const w = worth(p, { period, shift, wrong });
       if (w > most + 1e-9) [most, found] = [w, { period, shift }];
     }
   }
@@ -107,26 +107,28 @@ export class LightBox {
   }
   /** The questions, the light's way out and who asks may change while the light stays. Whoever starts to ask gets a new box. */
   set(params, changed) {
-    if (changed.some((k) => !["period", "shift", "leak", "ask"].includes(k)) || (changed.includes("ask") && params.ask === "you")) return false;
+    if (changed.some((k) => !["period", "shift", "leak", "ask", "wrong", "every"].includes(k)) || (changed.includes("ask") && params.ask === "you")) return false;
     this.params = params;
+    this.next = null;
     return true;
   }
   /** The question for the next atom. */
   get comb() {
-    const { ask, period, shift } = this.params;
-    if (ask === "best") return (this.next ??= best(this.p));
-    return { period, shift: ask === "you" ? shift % period : inStream(period)[this.atoms % 4] };
+    const { ask, period, shift, wrong = 0 } = this.params;
+    const of = wrong ? { wrong: wrong / 100 } : {};
+    if (ask === "best") return (this.next ??= { ...best(this.p, wrong / 100), ...of });
+    return { period, shift: ask === "you" ? shift % period : inStream(period)[this.atoms % 4], ...of };
   }
   advance(by) {
     this.t += by;
-    const { ask, leak } = this.params;
+    const { ask, leak, every = UNHURRIED } = this.params;
     while (this.beat < floor(this.t + 1e-6)) {
       this.beat++;
       if (leak > 0) {
         this.p = leaked(this.p, exp(-leak));
         this.next = null;
       }
-      if (ask === "steady" || (ask === "best" && this.beat % UNHURRIED === 0)) this.#ask(this.beat);
+      if (ask === "steady" || (ask === "best" && this.beat % every === 0)) this.#ask(this.beat);
       this.past.push(meanOf(this.p));
       if (this.past.length > PAST) this.past.shift();
     }
@@ -166,7 +168,7 @@ export class LightBox {
     this.before = p;
   }
   frame() {
-    const { t, p, was, event, answers, atoms, settled, comb, told, before, params: { ask }, unknown } = this;
+    const { t, p, was, event, answers, atoms, settled, comb, told, before, params: { ask, every = UNHURRIED }, unknown } = this;
     const shown = (list) => list && Float64Array.from(list.slice(0, SHOWN));
     const likely = p.reduce((at, v, n) => (v > p[at] ? n : at), 0);
     return {
@@ -174,7 +176,7 @@ export class LightBox {
       beyond: p.slice(SHOWN).reduce((a, b) => a + b, 0),
       comb, event, answers, atoms, settled, told, likely, sure: p[likely], mean: meanOf(p), variance: max(varianceOf(p), 0), bits: max(bitsOf(p), 0), unknown,
       worth: worth(p, comb), past: Float64Array.from(this.past), beat: this.beat,
-      due: ask === "steady" ? [1, 2, 3, 4, 5].map((k) => this.beat + k) : ask === "best" ? [(floor(this.beat / UNHURRIED) + 1) * UNHURRIED] : [],
+      due: ask === "steady" ? [1, 2, 3, 4, 5].map((k) => this.beat + k) : ask === "best" ? [(floor(this.beat / every) + 1) * every] : [],
     };
   }
 }
@@ -407,6 +409,10 @@ export default define({
     period: choice("Yes for every", COMBS.map((n) => [n, `${ordinal(n)} number`]), 16, { when: (p) => p.ask !== "best" }),
     shift: range("Counted from", [0, 31.5, 0.5], 0, { text: (v, p) => String(p ? wrapped(v, p.period) : v), when: mine }),
     leak: range("Photons leak out", [0, 0.02, 0.0005], 0.0015, { text: (v) => (v ? `each after ${round(1 / (v * PACE))} s or so` : "never") }),
+    wrong: range("Answers read wrongly", [0, 40, 1], 0, {
+      advanced: true, text: (v) => `${round(v)}%`, note: "How often yes is heard as no, or no as yes. The reckoning knows how often, so it takes more answers to be sure.",
+    }),
+    every: range("Beats between the best questions", [1, 24, 1], UNHURRIED, { advanced: true, whole: true, text: (v) => String(round(v)), off: ({ ask }) => ask !== "best", note: `There are ${PACE} beats in a second.` }),
   },
   presets: {
     "Guess the number": { ask: "you", light: "even", period: 2, shift: 0, leak: 0 },

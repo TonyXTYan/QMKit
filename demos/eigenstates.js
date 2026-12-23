@@ -94,8 +94,15 @@ export class Box {
     this.#choose([0]);
   }
   set(params, changed) {
+    const was = this.mev;
     this.params = params;
     if (changed.includes("start")) return false;
+    // The box keeps its states, and only what their energies are worth changes. Painted ground keeps its height in meV, so there they are worked out anew.
+    if (changed.includes("mass") && [this, ...this.past].some(({ V }) => V.some((v) => v !== 0))) {
+      this.V = this.V.map((v) => (v * was) / this.mev);
+      this.past = []; // they were for another particle
+      this.#solve("ground");
+    }
     if (changed.includes("mix") && params.mix === "one" && this.chosen.length > 1) this.#choose([this.#latest()]);
     if (changed.includes("view")) this.finds = [];
     return true;
@@ -155,6 +162,10 @@ export class Box {
     this.wheel = 0;
     this.bent = null;
   }
+  /** ħ²/(m·nm²) in meV: what one unit of energy here is worth. */
+  get mev() {
+    return MEV / (this.params.mass ?? 1);
+  }
   #solve(event) {
     const flat = this.V.every((v) => v === 0);
     const states = hold(this.layers, flat ? null : (x, y) => height(this.V, x, y));
@@ -186,7 +197,7 @@ export class Box {
   }
   paint(tool, from, to) {
     const { strength, size } = this.params;
-    brush(this.V, from, to, size / 2, (tool === "hill" ? strength : -strength) / MEV);
+    brush(this.V, from, to, size / 2, (tool === "hill" ? strength : -strength) / this.mev);
     this.version++;
   }
   /** After a stroke of the brush. */
@@ -337,7 +348,7 @@ export class Box {
     const drawn = show ? min((this.t - show.from) / DRAW, 1) : 1;
     // While the brush is down, the ground is what is painted, and the wave is still that of the ground before.
     return {
-      grid: { x, y, nx, ny, dx, dy }, data, version: this.version, sheet: Float32Array.from(this.V), painted: this.V.some((v) => v !== 0),
+      grid: { x, y, nx, ny, dx, dy }, data, version: this.version, mev: this.mev, sheet: Float32Array.from(this.V), painted: this.V.some((v) => v !== 0),
       V: Float32Array.from(states.ground), walls, area, edge, energies, chosen, parts: this.parts, spread: this.parts && this.spread, caught: this.caught, bottom: states.bottom ?? 0, wheel: this.wheel,
       rest: { high: states.energies[states.energies.length - 1], low: states.energies[0], area: states.area, voices: voices(states.energies) },
       lines: this.lines, struck: this.struck, event: this.event, show: Boolean(show),
@@ -358,19 +369,19 @@ export function voices(energies) {
   return out;
 }
 /** Octaves to bring the light of a box down by, so that a step of twice the mean distance between its levels sounds like a voice. */
-const octaves = ({ rest: { area } }) => round(log2(((4 * PI) / area) * MEV / PLANCK * 1e15 / 260));
+const octaves = ({ rest: { area }, mev = MEV }) => round(log2(((4 * PI) / area) * mev / PLANCK * 1e15 / 260));
 /** Hertz for each meV: the same for all boxes, but for whole octaves less where a small box would go too high. A box that is squeezed keeps its own. */
-export const hertz = ({ rest, bottom }) => HERTZ / 2 ** max(0, ceil(log2(((rest.high - bottom) * MEV * HERTZ) / HIGHEST)));
+export const hertz = ({ rest, bottom, mev = MEV }) => HERTZ / 2 ** max(0, ceil(log2(((rest.high - bottom) * mev * HERTZ) / HIGHEST)));
 /**
  * The pitch of level `n` in hertz, or null for none. By energy: in proportion to it, counted from the deepest ground. As a drum: a skin of this shape has
  * the same patterns, and its pitch goes with the wavenumber, √(2E). As light: what the particle gives off when it falls from there to the lowest level
  * has the frequency (Eₙ − E₁)/h.
  */
 export function pitch(frame, how, n) {
-  const { energies, painted, bottom } = frame;
-  if (how === "energy") return (energies[n] - bottom) * MEV * hertz(frame);
+  const { energies, painted, bottom, mev = MEV } = frame;
+  if (how === "energy") return (energies[n] - bottom) * mev * hertz(frame);
   if (how === "drum") return painted || energies[n] <= 0 ? null : TUNE * sqrt(2 * energies[n]);
-  return n ? (((energies[n] - energies[0]) * MEV) / PLANCK) * 1e15 / 2 ** octaves(frame) : null;
+  return n ? (((energies[n] - energies[0]) * mev) / PLANCK) * 1e15 / 2 ** octaves(frame) : null;
 }
 /** A drum has no hills, so with painted ground its notes go with the energy too. */
 const heardAs = (frame, { note }) => (frame.painted && note === "drum" ? "energy" : note);
@@ -567,8 +578,8 @@ const lines = (c, on, all, style, width, dash = []) => {
   c.stroke();
   c.setLineDash([]);
 };
-const meV = (E) => {
-  const v = E * MEV;
+const meV = (E, mev) => {
+  const v = E * mev;
   return `${signed(v, abs(v) < 9.95 ? 1 : 0)} meV`;
 };
 
@@ -591,7 +602,7 @@ function draw(c, state) {
   if (drawn === 1) {
     drawTable(c, {
       grid, data: frame.data, V: ground, version: `${frame.version} ${frame.struck > 0} ${ground.length}`, crop: { i0: 0, i1: grid.nx, j0: 0, j1: grid.ny },
-      on: { turned, at: [left, up, right - left, down - up] }, theme, keep, gain: finds ? 0.14 * sqrt(area) : min(1.15 * sqrt(area), frame.parts ? 2.4 / highest(frame.data) : Infinity), tallest: 200 / MEV,
+      on: { turned, at: [left, up, right - left, down - up] }, theme, keep, gain: finds ? 0.14 * sqrt(area) : min(1.15 * sqrt(area), frame.parts ? 2.4 / highest(frame.data) : Infinity), tallest: 200 / frame.mev,
     });
     // Next to a wall the smoothed wave can run over it by a hair.
     if (finds) {
@@ -635,7 +646,7 @@ function draw(c, state) {
     else c.fillText(chosen.length > 1 ? `Levels ${[...chosen].sort((a, b) => a - b).map((n) => n + 1).join(" + ")}` : `Level ${chosen[0] + 1}`, on.at[0] + 6, on.at[1] + 16);
     c.fillStyle = theme.soft;
     c.font = `13px ${SANS}`;
-    c.fillText(frame.parts ? `${meV(middle(frame))} on average` : chosen.length > 1 ? "added together" : meV(energies[chosen[0]]), on.at[0] + 6, on.at[1] + 34);
+    c.fillText(frame.parts ? `${meV(middle(frame), frame.mev)} on average` : chosen.length > 1 ? "added together" : meV(energies[chosen[0]], frame.mev), on.at[0] + 6, on.at[1] + 34);
   }
   ladder(c, state, at);
 }
@@ -760,7 +771,7 @@ const nth = (n) => (n === 1 ? "lowest" : `${n}${n % 100 > 10 && n % 100 < 14 ? "
 const alike = ({ energies }, n) => Array.from(energies).filter((E, k) => k !== n && abs(E - energies[n]) < 0.002 * abs(energies[n])).length;
 
 function story(frame, params) {
-  const { event, chosen, energies, painted, drawn, show } = frame;
+  const { event, chosen, energies, painted, drawn, show, mev } = frame;
   const n = chosen[0];
   if (frame.wheel) return `The box is ${frame.wheel > 0 ? "squeezed" : "stretched"} one way, so ${frame.wheel > 0 ? "every level goes up" : "every level goes down"}: most for the states with the most movement that way. That is what pulls two states of one energy apart. Let go, and it springs back.`;
   if (drawn < 1) return "Someone draws a box. Press on the sheet and draw one of your own.";
@@ -775,7 +786,7 @@ function story(frame, params) {
   const what = `This is the ${nth(n + 1)} of the energies that fit in this box. `;
   const same = alike(frame, n);
   if (same) return `${what}${same === 1 ? "Another state has" : `${same} others have`} the same energy, so the same pitch, and only their waveforms tell them apart here. Squeeze the box, with the right arrow key or the button, and they part.`;
-  if (n === 0) return `${what}Even here the particle is not at rest: it has ${meV(energies[0])} left that nothing can take away, because it is shut in.`;
+  if (n === 0) return `${what}Even here the particle is not at rest: it has ${meV(energies[0], mev)} left that nothing can take away, because it is shut in.`;
   if (painted && event === "ground") return `${what}The ground you painted has moved the levels. Those that keep clear of it hardly notice.`;
   if (params.view === "finds") return `${what}Each dot is where the particle turned up in one box made ready anew. The empty lines between them are where the wave is zero.`;
   return `${what}The dashed lines are where the particle is never found. ${show ? "Press on the sheet to draw a box of your own." : "The higher the energy, the closer they lie."}`;
@@ -804,6 +815,9 @@ export default define({
     mix: choice("A press on a level", [["one", "Shows that state"], ["many", "Adds it to the others, or takes it out"]], "one"),
     view: choice("Show", [["wave", "The wave"], ["finds", "Where the particle turns up"]], "wave"),
     strength: range("Height of a hill, depth of a dip", [5, 400, 5], 60, { text: (v) => `${v} meV` }),
+    mass: range("Mass of the particle, against a free electron", [0.02, 2, 0.001], 1, {
+      advanced: true, exact: true, log: true, text: (v) => String(+v.toFixed(3)), note: "In a crystal an electron moves as if it were lighter: 0.067 in gallium arsenide, of which many real boxes of this kind are made. All energies go as one over it.",
+    }),
     size: range("Brush, or spot to pluck", [0.6, 5, 0.2], 2, { text: (v) => `${v.toFixed(1)} nm` }),
     note: choice("What you hear", [["energy", "Energy: twice as much is an octave up"], ["drum", "A drum of this shape"], ["light", "The light it gives off, brought down to where ears are"]], "energy"),
     sound: choice("Sound", [["off", "Off"], ["on", "On"]], "on", { look: true, when: () => false }), // a button on the picture. Nothing sounds before a first press
@@ -812,7 +826,7 @@ export default define({
   still: DRAW + 9 * EACH + 0.4,
   heavy: true, // a new box takes a few tenths of a second
   simulate: (params, { random }) => new Box(params, { random }),
-  readings: ({ energies, chosen, area, edge }) => ({ level: chosen[0] + 1, energy: energies[chosen[0]] * MEV, lowest: energies[0] * MEV, area, edge }),
+  readings: ({ energies, chosen, area, edge, mev }) => ({ level: chosen[0] + 1, energy: energies[chosen[0]] * mev, lowest: energies[0] * mev, area, edge }),
   again: { label: "Climb", act: "climb", play: true },
   sound: { needed: true, setting: "sound" },
   buttons: [
@@ -836,18 +850,18 @@ export default define({
     STORY,
   ],
   tell: (frame, params) => {
-    const { chosen, energies, area, edge, painted } = frame;
+    const { chosen, energies, area, edge, painted, mev } = frame;
     const n = chosen[0];
     const E = chosen.map((k) => energies[k]);
-    const gap = (max(...E) - min(...E)) * MEV;
+    const gap = (max(...E) - min(...E)) * mev;
     return {
       story: story(frame, params),
-      figure: frame.parts ? [meV(middle(frame)), "mean energy of the spot"] : chosen.length > 1 ? [meV(E.reduce((s, e) => s + e, 0) / E.length), "mean energy of the mix"] : [meV(E[0]), `energy of level ${n + 1}`],
+      figure: frame.parts ? [meV(middle(frame), mev), "mean energy of the spot"] : chosen.length > 1 ? [meV(E.reduce((s, e) => s + e, 0) / E.length, mev), "mean energy of the mix"] : [meV(E[0], mev), `energy of level ${n + 1}`],
       key: painted ? "How many states lie below each energy." : "How many states lie below each energy. Dashed: what the area and the length of the walls alone say.",
       rows: [
         frame.parts ? ["Most of all", `level ${n + 1}, ${round(100 * frame.parts[0] ** 2)}%`] : chosen.length > 1 ? ["Its fastest beat takes", gap > 1e-6 ? `${(PLANCK / gap).toFixed(0)} fs, slowed down to 4 s` : "for ever: one energy"]
           : ["Against the lowest level", energies[0] > 0 ? `${times(E[0] / energies[0])} times` : "–"],
-        ...(frame.parts && frame.spread > 0 ? [["One second here", `${(PLANCK / (frame.spread * MEV * SLOW)).toFixed(1)} fs in the box`], [`Of the spot, in ${LEVELS} levels`, `${round(100 * frame.caught)}%`]] : []),
+        ...(frame.parts && frame.spread > 0 ? [["One second here", `${(PLANCK / (frame.spread * mev * SLOW)).toFixed(1)} fs in the box`], [`Of the spot, in ${LEVELS} levels`, `${round(100 * frame.caught)}%`]] : []),
         ["Area", `${area.toFixed(1)} nm²`],
         ["Length of the walls", `${edge.toFixed(1)} nm`],
         [{ energy: "As a note", drum: "On a drum of this shape", light: "As light" }[heardAs(frame, params)], chosen.length > 1 ? `${chosen.length} notes together` : words(frame, params, n)],

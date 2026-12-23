@@ -3,7 +3,7 @@
 //
 // The levels stand under the part of the table that they fill: s, f, d and p from left to right, as in the long form of the table.
 
-import { STORY, choice, define } from "./kit/define.js";
+import { STORY, choice, define, range } from "./kit/define.js";
 import { css, phaseColour } from "./kit/colour.js";
 import { SANS, disc, pixels, polyline } from "./kit/draw.js";
 import { canvas } from "./kit/pictures.js";
@@ -17,6 +17,9 @@ const ease = (v) => clamp(v) ** 2 * (3 - 2 * clamp(v));
 
 /** Seconds: a race, what a slip costs, how long the show rests when its table is full, and how long a finished race waits for the next player. */
 export const TIME = { race: 60, slip: 2, rest: 5, idle: 25 };
+const calm = ({ clock }) => clock !== "race";
+/** What a record is for: games with other rules are not compared. */
+const gameOf = ({ rule, clock, seconds = TIME.race, cost = TIME.slip }) => [rule, clock, ...(clock === "race" && (seconds !== TIME.race || cost !== TIME.slip) ? [seconds, cost] : [])].join(" ");
 /** What the show does wrong on purpose: at this many electrons it tries this subshell, or lets go of an electron with this energy. */
 const TRIES = { 2: "1s", 5: 0, 18: "3d" };
 /** True if the last electron did not get in. */
@@ -64,10 +67,14 @@ export class Periodic {
     this.#clear();
   }
   #clear() {
-    Object.assign(this, { z: 0, config: {}, spots: [], left: TIME.race, started: false, over: false, slips: 0, last: null, newest: null, flash: null, since: 0, tried: false, mark: this.best });
+    Object.assign(this, { z: 0, config: {}, spots: [], left: this.limit, started: false, over: false, slips: 0, last: null, newest: null, flash: null, since: 0, tried: false, mark: this.best });
   }
   get #name() {
-    return `${this.params.rule} ${this.params.clock}`;
+    return gameOf(this.params);
+  }
+  /** Seconds in a race. */
+  get limit() {
+    return this.params.seconds ?? TIME.race;
   }
   get best() {
     return this.records[this.#name] ?? 0;
@@ -125,7 +132,7 @@ export class Periodic {
   #slip() {
     this.slips++;
     if (!this.racing) return;
-    this.left -= TIME.slip;
+    this.left -= this.params.cost ?? TIME.slip;
     if (this.left <= 0) this.#end();
   }
   #end() {
@@ -634,7 +641,7 @@ function clock(c, L, { frame: { z, left, show, over, started, best, mark }, para
   c.fillText(`${ceil(left)} s`, beside ? x + wide - 0.3 * line : x + big + 0.6 * line, beside ? y + 1.05 * line : y + h - 0.12 * line);
   c.textAlign = "left";
   if (!started || over) return;
-  c.fillRect(0, lineAt(L), w * (left / TIME.race), 3);
+  c.fillRect(0, lineAt(L), w * (left / params.seconds), 3);
 }
 
 /** Faint lines that say how high the levels are. */
@@ -864,11 +871,11 @@ const capital = (text) => text[0].toUpperCase() + text.slice(1);
 /** How a game that is over compares with those before it. */
 const standing = ({ z, mark }) => (z > mark ? "a new record" : z === mark ? "as far as the record" : `record ${mark}`);
 /** One line on what has just happened. */
-export function message({ z, last, show, over, started, levels, mark }, { rule, clock: by }) {
+export function message({ z, last, show, over, started, levels, mark }, { rule, clock: by, cost: seconds = TIME.slip }) {
   if (show && over) return `The whole table: ${z} elements, each with one electron more.`;
   if (!last && !show && mark && mark < RULES[rule].last) return `The record is ${name(mark)}, element ${mark}. Press the lowest level that has room.`;
   if (!last) return show ? "An empty atom, with a place for every state." : `Press the lowest level that has room.${by === "race" && !started ? " The clock starts with your first electron." : ""}`;
-  const cost = by === "race" && !show ? ` ${TIME.slip} s lost.` : "";
+  const cost = by === "race" && !show && seconds ? ` ${seconds} s lost.` : "";
   const { what, key, tried, from, lost, taken } = last;
   if (what === "full") return `${key} is full: ${SHELLS[key].room} states, ${SHELLS[key].room} electrons. No two can share one.${cost}`;
   if (what === "low") return `${taken ? "Too low: every state down here is taken" : "Too low: an atom has no state below 1s"}, so it comes back out.${cost}`;
@@ -933,10 +940,10 @@ function keeper(view, parent) {
   parent.append(words, clear);
   let clearing = false;
   const show = () => {
-    const { rule, clock: by } = view.params;
-    const best = kept[`${rule} ${by}`];
+    const { rule, clock: by, seconds, cost } = view.params;
+    const best = kept[gameOf(view.params)];
     const { params } = view.demo;
-    const game = `${params.rule.text(rule)}, ${params.clock.text(by)}`;
+    const game = `${params.rule.text(rule)}, ${by === "race" ? `${seconds} seconds${cost === TIME.slip ? "" : `, ${cost} for a slip`}` : params.clock.text(by)}`;
     words.textContent = best ? `Furthest on this device (${game}): ${name(best)}, element ${best} of ${RULES[rule].last}. Outlines in the table show how far that is.` : `No record on this device yet (${game}).`;
     clear.hidden = !Object.keys(kept).length;
   };
@@ -973,7 +980,9 @@ export default define({
   thumb: { from: 0.2, to: 18, seconds: 9, width: 560 },
   params: {
     rule: choice("Electrons", [["real", "Real"], ["alone", "No repulsion"], ["shared", "No exclusion"]], "real"),
-    clock: choice("Time", [["race", "60 seconds"], ["calm", "No clock"]], "race"),
+    clock: choice("Time", [["race", "Against the clock"], ["calm", "No clock"]], "race"),
+    seconds: range("Seconds in a race", [20, 300, 10], TIME.race, { advanced: true, off: calm, note: "Each length has a record of its own." }),
+    cost: range("Seconds that a slip costs", [0, 10, 1], TIME.slip, { advanced: true, off: calm }),
   },
   modes: "rule",
   clock: { unit: "s", step: 0.5, most: 0.1, pace: () => 1 },

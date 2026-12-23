@@ -1,6 +1,10 @@
 // Puts a scene on its page: the picture with the way into the headset on it, and below it the words, the buttons and the figures.
 
+import { controls } from "../demos/kit/controls.js";
+import { SPEEDS, form, part } from "../demos/kit/advanced.js";
+import { choice } from "../demos/kit/define.js";
 import { Room } from "./kit/room.js";
+import { usual } from "./settings.js";
 
 const make = (parent, tag, more = {}) => {
   const e = Object.assign(document.createElement(tag), more);
@@ -46,6 +50,44 @@ export function page(scene, section) {
     return null;
   }
 
+  // The advanced part, which starts out closed: the scene's own settings, its speed, how finely clouds are drawn, and a picture to keep.
+  const follow = new Set();
+  const onto = (parent, params, get, set) => controls(form(params, get, set, (_, f) => follow.add(f)), parent);
+  const more = part(make(panel, "div", { className: "more" }), "advanced", "Advanced", (box) => {
+    const mine = make(box, "div");
+    make(mine, "h3", { textContent: "This scene's own" });
+    const own = Object.fromEntries(Object.entries(scene.settings).map(([name, p]) => [name, { ...p, advanced: false }]));
+    onto(mine, own, () => room.scene.given, (v) => room.scene.tune(v));
+    make(mine, "button", { type: "button", textContent: "Back to the usual values" }).addEventListener("click", () => (room.scene.tune(usual(scene.settings)), follow.forEach((f) => f())));
+    make(mine, "small", { textContent: "They hold in the headset as well." });
+
+    const time = make(box, "div");
+    make(time, "h3", { textContent: "Time" });
+    onto(time, { speed: choice("Speed", SPEEDS.filter(([v]) => v <= 4), 1) }, () => ({ speed: room.speed }), ({ speed }) => (room.speed = speed));
+
+    const look = make(box, "div");
+    make(look, "h3", { textContent: "The picture" });
+    if (room.cloudy) {
+      onto(look, { sharp: choice("Clouds are drawn", [["auto", "As finely as keeps it smooth"], [0.4, "Coarsely"], [1, "At full resolution"]], "auto") }, () => ({ sharp: room.sharp ?? "auto" }), ({ sharp }) => (room.sharp = sharp === "auto" ? null : sharp));
+      make(look, "small", { textContent: "On this page only. In a headset the picture has to keep up with your head." });
+    }
+    const said = make(look, "p", { className: "key" });
+    said.setAttribute("role", "status");
+    const keep = make(look, "button", { type: "button", textContent: "Save this picture" });
+    keep.addEventListener("click", async () => {
+      try {
+        const file = await room.picture();
+        const link = Object.assign(document.createElement("a"), { href: URL.createObjectURL(file), download: `qmkit-${scene.name}.png` });
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(link.href), 1e4);
+        said.textContent = `Saved, ${room.canvas.width} × ${room.canvas.height} pixels.`;
+      } catch (e) {
+        said.textContent = e.message;
+      }
+    });
+    return () => follow.forEach((f) => f());
+  });
+
   // The words and figures follow the scene, a few times a second.
   let shown = 0;
   let laid = "";
@@ -53,6 +95,7 @@ export function page(scene, section) {
     const now = performance.now();
     if (now - shown < 200) return;
     shown = now;
+    more.follow();
     const { story: text = "", figure: [a = "", b = ""] = [], rows = [] } = room.scene.tell();
     for (const [e, v] of [[story, text], [big, a], [small, b]]) if (e.textContent !== v) e.textContent = v;
     const offered = room.buttons();

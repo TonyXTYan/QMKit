@@ -13,7 +13,7 @@ const { cos, exp, floor, hypot, max, min, round, sin } = Math;
 export const CHASE = {
   n: [256, 128], length: [57.6, 32], edge: 3.6, dt: 0.02, chunk: 4,
   wide: 3, narrow: 0.35, squeeze: 0.28, open: 0.8, follow: 3, fastest: 6, // the trap's size, how fast it changes, and how it moves
-  time: 26, pace: 2.6, rounds: 5, sigma: 1.5,
+  time: 26, pace: 2.6, rounds: 5, sigma: 1.5, // as long as `time` unless a setting says otherwise
 };
 const REST = 2.2;
 
@@ -35,7 +35,7 @@ export class Chase {
     const y = show ? -5 : 14 * random() - 7;
     const turn = show ? 0.3 : (-0.5 * y) / 7 + 0.3 * (random() - 0.5);
     this.electron = { x: -21, y, vx: speed * cos(turn), vy: speed * sin(turn) };
-    this.table.throwIn({ x: -21, y, kx: this.electron.vx, ky: this.electron.vy, sigma: CHASE.sigma });
+    this.table.throwIn({ x: -21, y, kx: this.electron.vx, ky: this.electron.vy, sigma: this.params.sigma });
     this.trap = show ? { x: -21, y } : { ...(this.target ?? { x: 0, y: 0 }) };
     Object.assign(this, { target: this.target ?? { x: 0, y: 0 }, size: CHASE.wide, held: false, phase: "run", since: 0, steps: 0, curve: [], result: null });
     this.#dig();
@@ -94,8 +94,8 @@ export class Chase {
     this.t += by;
     for (let left = by; left > 1e-9;) {
       if (this.phase === "over" && !this.show) return;
-      const whole = this.phase === "run" ? CHASE.time / CHASE.pace : REST;
-      const go = min(left, whole - this.since);
+      const whole = this.phase === "run" ? this.params.seconds : REST;
+      const go = min(left, max(whole - this.since, 0)); // a round may have been cut short under way
       this.since += go;
       left -= go;
       if (this.phase === "run") {
@@ -135,14 +135,14 @@ export class Chase {
     return true;
   }
   frame() {
-    const { table, trap, size, held, show, phase, since, rounds, result, curve, params: { depth } } = this;
+    const { table, trap, size, held, show, phase, since, rounds, result, curve, params: { depth, seconds } } = this;
     const { grid: { x, y, nx, ny, dx, dy }, crop, extent, version, V } = table;
     const data = table.texture();
     let peak = 0;
     for (let q = 0; q < data.length; q += 2) peak = max(peak, data[q] ** 2 + data[q + 1] ** 2);
     return {
       grid: { x, y, nx, ny, dx, dy }, crop, extent, data, V: Float32Array.from(V), version, peak: Math.sqrt(peak),
-      trap: { ...trap, size }, held, show, phase, since, left: phase === "run" ? max(CHASE.time / CHASE.pace - since, 0) : 0,
+      trap: { ...trap, size }, held, show, phase, since, left: phase === "run" ? max(seconds - since, 0) : 0,
       rounds, result, curve: curve.slice(), inside: phase === "run" ? this.inside() : result.chance, jitter: jitter(depth, size), spare: [data],
     };
   }
@@ -199,7 +199,7 @@ const hand = {
 };
 
 function draw(c, state) {
-  const { frame, theme, keep } = state;
+  const { frame, params, theme, keep } = state;
   const { trap, held, phase, result, since, left, inside, show } = frame;
   const on = lay(frame.extent, state);
   drawTable(c, { ...frame, on, theme, keep, gain: 9 * (phase === "over" ? 0.45 : 1) * min(max(0.16 / max(frame.peak, 1e-3), 0.6), 2.4), tallest: 7 });
@@ -214,7 +214,7 @@ function draw(c, state) {
     // The time that is left, along the top edge.
     const [x0, y0, wide] = on.at;
     c.fillStyle = theme.veil(0.75);
-    c.fillRect(x0, y0, wide * (left / (CHASE.time / CHASE.pace)), 3);
+    c.fillRect(x0, y0, wide * (left / params.seconds), 3);
   } else {
     disc(c, x, y, r * (1 + 1.2 * min(since, 1)), null, theme.veil(result.caught ? max(1 - since, 0) : 0), 3);
     label(c, on, theme, result.caught ? (show ? "Caught" : `Caught, ${result.points} points`) : "It got away", x, y - r - 9);
@@ -223,8 +223,8 @@ function draw(c, state) {
 }
 
 /** How the chance and the size of the trap have run. */
-function chart(c, { frame: { curve }, theme, w, h }) {
-  const n = CHASE.time / CHASE.dt / CHASE.chunk / 5;
+function chart(c, { frame: { curve }, params, theme, w, h }) {
+  const n = (params.seconds * CHASE.pace) / CHASE.dt / CHASE.chunk / 5;
   const x = (i) => ((i + 1) / n) * w;
   polyline(c, [[0, h - 1], [w, h - 1]], theme.rule, 1);
   polyline(c, [[0, 3], [w, 3]], theme.line, 1, [3, 4]);
@@ -243,6 +243,8 @@ export default define({
   thumb: { from: 0, to: 10, seconds: 7, width: 520, hold: 0.6 },
   params: {
     depth: range("Depth of the trap", [1.5, 10, 0.5], 5, { text: one }),
+    seconds: range("Seconds in a round", [6, 20, 1], CHASE.time / CHASE.pace, { advanced: true, note: "More time to lead the trap gently, and more for the wave to spread before you get to it." }),
+    sigma: range("Width of the electron at the start", [0.8, 2.5, 0.1], CHASE.sigma, { advanced: true, text: one, note: "Counts from the next electron on. The narrower it starts, the faster it spreads." }),
   },
   clock: { unit: "s", step: 0.25, most: 0.1, pace: () => 1 },
   still: 4.4,

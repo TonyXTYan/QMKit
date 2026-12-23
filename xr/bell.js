@@ -2,10 +2,12 @@
 // can turn. The picture in the middle counts how the two ends agree, against what any story with answers carried along could reach.
 
 import * as qm from "../js/qmkit.js";
+import { range } from "../demos/kit/define.js";
 import { SANS, SERIF, count } from "../demos/kit/draw.js";
 import { BELL, BellRun } from "../demos/sim.js";
 import { sign } from "./kit/board.js";
 import { add, after, back, clamp, mixed, place, times, turnAbout, turned } from "./kit/math.js";
+import { allowed, usual } from "./settings.js";
 
 const SIDE = 0.76; // metres from the source to each analyser
 const DIAL = 0.21;
@@ -16,6 +18,11 @@ const REST = 0.7; // and to show what came of it
 const PACE = { one: 1.3, many: 0.45 }; // seconds between two pairs that are drawn
 const FEW = 20; // pairs before S is worth showing
 const MANY = 400; // pairs a second that are counted without being drawn
+const SETTINGS = {
+  quality: range("Quality of the entanglement", [0, 100, 1], 100, { advanced: true, text: (v) => `${Math.round(v)}%`, note: "White noise in the pairs. Pairs with arrows do not have any." }),
+  wrong: range("Answers read wrongly", [0, 20, 0.5], 0, { advanced: true, text: (v) => `${v}%`, note: "How often either analyser says + for −, or − for +." }),
+  many: range("Pairs a second, many at once", [50, 5000, 50], MANY, { advanced: true, log: true, text: (v) => count(v) }),
+};
 const PICTURE = { at: [0, 0.37, -0.12], size: [0.96, 0.5] };
 const INK = "#f1eff6";
 const SOFT = "#a9a6b6";
@@ -39,15 +46,25 @@ export class Bell {
   touched = false;
   #turn = [0, 0];
   constructor({ random = Math.random } = {}) {
-    Object.assign(this, { random, angles: [...BELL.best], source: "quantum", many: false, t: 0, wait: 0.2, flying: [], landed: null, owed: 0, raw: {} });
+    Object.assign(this, { random, angles: [...BELL.best], source: "quantum", many: false, t: 0, wait: 0.2, flying: [], landed: null, owed: 0, raw: {}, given: usual(SETTINGS) });
     this.again();
   }
   /** What was counted belongs to the settings it was counted at, so another setting starts from nothing. */
   again() {
-    const { angles, source, random } = this;
-    this.run = new BellRun({ angles, source }, { random });
+    const { angles, source, random, given: { quality, wrong } } = this;
+    this.run = new BellRun({ angles, source, visibility: quality / 100, wrong: wrong / 100 }, { random });
     this.seen = null;
     this.landed = null;
+  }
+  tune(values) {
+    const was = this.given;
+    this.given = allowed(SETTINGS, was, values);
+    if (this.given.quality !== was.quality || this.given.wrong !== was.wrong) this.again();
+  }
+  /** What is left of the agreement of quantum pairs and of pairs with arrows. */
+  get left() {
+    const kept = (1 - this.given.wrong / 50) ** 2;
+    return { quantum: (kept * this.given.quality) / 100, local: kept };
   }
   set(angles) {
     this.angles = angles;
@@ -72,7 +89,7 @@ export class Bell {
       this.landed = { age: age - FLIGHT, hidden, ...this.run.count(this.run.pair(this.random, hidden)) };
     }
     if (this.many) {
-      this.owed += MANY * by;
+      this.owed += this.given.many * by;
       const whole = Math.floor(this.owed);
       this.owed -= whole;
       this.run.fire(whole);
@@ -180,13 +197,13 @@ export class Bell {
     const { E, sigmaE, S, sigmaS, n, limit, counts } = this.#news;
     const marks = this.pairs.map(([p, q], i) => [between(p, q), E[i], counts[i].some(Boolean) ? sigmaE[i] : null]);
     const { size: [w, h], at } = PICTURE;
-    const look = [marks.map((m) => m.map((v) => v === null ? null : Number(v.toFixed(2)))), n >= FEW ? S.toFixed(2) : null, n >= FEW ? sigmaS.toFixed(2) : null, this.source, limit.toFixed(2)];
+    const look = [marks.map((m) => m.map((v) => v === null ? null : Number(v.toFixed(2)))), n >= FEW ? S.toFixed(2) : null, n >= FEW ? sigmaS.toFixed(2) : null, this.source, limit.toFixed(2), this.left];
     return {
       id: "count", board: place(this.#out(at), this.#quat), size: [w * this.scale, h * this.scale], pixels: [1536, 800],
       key: JSON.stringify([look, globalThis.document?.fonts?.status]),
       draw: (c, wide) => {
         c.scale(wide / w / 1e3, wide / w / 1e3); // in millimetres
-        paint(c, 1e3 * w, 1e3 * h, { marks: look[0], S: look[1] && Number(look[1]), sigmaS: Number(look[2]), source: this.source });
+        paint(c, 1e3 * w, 1e3 * h, { marks: look[0], S: look[1] && Number(look[1]), sigmaS: Number(look[2]), source: this.source, left: this.left });
       },
     };
   }
@@ -213,7 +230,7 @@ export class Bell {
     const story = local
       ? "Now each pair leaves with an arrow, opposite at the two ends, and each end answers + if its arrow is within 90° of its own setting. Turn the hands as you like: a story like this stays at 2 or below, but for luck."
       : limit < BELL.local + 0.005
-        ? `At these angles quantum pairs do not pass 2 either${this.angles.every((v) => v === this.angles[0]) ? ". With all four alike, the two ends give opposite answers every time" : ""}. Turn the hands to look for angles where they do.`
+        ? `At these angles quantum pairs do not pass 2 either${this.left.quantum === 1 && this.angles.every((v) => v === this.angles[0]) ? ". With all four alike, the two ends give opposite answers every time" : ""}. Turn the hands to look for angles where they do.`
         : enough && above > 3
           ? `This is ${above.toFixed(0)} standard errors above 2. If each pair carried its answers along, and neither end knew how the other was set, that could not be.`
           : "Nothing is settled when a pair leaves the source. Each end picks one of its two settings by chance, and answers + or −. Send many at once to see where S goes.";
@@ -223,8 +240,8 @@ export class Bell {
       figure: [enough ? `S = ${S.toFixed(2)}` : "S = –", `${enough ? `± ${sigmaS.toFixed(2)}, ` : ""}from ${count(n)} pairs`],
       rows: [
         ["Most that answers carried along can reach", "2"],
-        ["Quantum pairs at these angles tend to", qm.bell.chsh(this.pairs.map(([p, q]) => qm.bell.correlation((p * Math.PI) / 180, (q * Math.PI) / 180))).toFixed(2)],
-        ["And at the best angles", "2√2 = 2.83"],
+        ["Quantum pairs at these angles tend to", qm.bell.chsh(this.pairs.map(([p, q]) => qm.bell.correlation((p * Math.PI) / 180, (q * Math.PI) / 180, this.left.quantum))).toFixed(2)],
+        ["And at the best angles", this.left.quantum === 1 ? "2√2 = 2.83" : (this.left.quantum * BELL.quantum).toFixed(2)],
         ...["a, b", "a, b′", "a′, b", "a′, b′"].map((pair, i) => [`Agreement at ${pair}`, counts[i].some(Boolean) ? `${signed(E[i])}, expected ${signed(expected[i])}` : "–"]),
       ],
     };
@@ -232,7 +249,7 @@ export class Bell {
 }
 
 /** On the left, how the ends agree against the angle between their settings. On the right, S. All in millimetres, as numbers. */
-function paint(c, w, h, { marks, S, sigmaS, source }) {
+function paint(c, w, h, { marks, S, sigmaS, source, left: kept }) {
   c.beginPath();
   c.roundRect(1, 1, w - 2, h - 2, 24);
   c.fillStyle = "rgb(10 9 14 / 0.82)";
@@ -268,8 +285,8 @@ function paint(c, w, h, { marks, S, sigmaS, source }) {
   text("angle between the settings", x(90), bottom + 58);
   const each = Array.from({ length: 61 }, (_, i) => 3 * i);
   const kinds = [
-    ["with arrows", qm.bell.localCorrelation, source === "local", [10, 7]],
-    ["quantum", qm.bell.correlation, source === "quantum", []],
+    ["with arrows", (a, b) => kept.local * qm.bell.localCorrelation(a, b), source === "local", [10, 7]],
+    ["quantum", (a, b) => kept.quantum * qm.bell.correlation(a, b), source === "quantum", []],
   ];
   kinds.forEach(([words, f, on, dash], i) => {
     trace(each.map((d) => [x(d), y(f(0, (d * Math.PI) / 180))]), on ? INK : DIM, on ? 4 : 2.5, dash);
@@ -325,6 +342,7 @@ export default {
   title: "Bell test",
   line: "Turn an analyser at each end, and count what no answers fixed in advance could give.",
   make: (options) => new Bell(options),
+  settings: SETTINGS,
   film,
   words: [
     "A source sends out pairs of spins, one to each side. Each end has two settings, picks one of them by chance for every spin, and answers + or −. S adds up how well the two ends agree over the four pairs of settings: E(a, b) − E(a, b′) + E(a′, b) + E(a′, b′), without its sign.",

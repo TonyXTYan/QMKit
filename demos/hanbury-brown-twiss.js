@@ -155,16 +155,16 @@ export function bosons({ list, most, unit, side }, random) {
 }
 
 /** Pairs by distance on a square that repeats. */
-export function pairs(atoms, side) {
-  const out = new Array(BINS).fill(0);
+export function pairs(atoms, side, bins = BINS) {
+  const out = new Array(bins).fill(0);
   for (let i = 1; i < atoms.length; i++) {
     for (let j = 0; j < i; j++) {
       const [dx, dy] = [0, 1].map((k) => {
         const d = Math.abs(atoms[i][k] - atoms[j][k]);
         return Math.min(d, side - d);
       });
-      const bin = Math.floor((Math.hypot(dx, dy) * BINS) / REACH);
-      if (bin < BINS) out[bin]++;
+      const bin = Math.floor((Math.hypot(dx, dy) * bins) / REACH);
+      if (bin < bins) out[bin]++;
     }
   }
   return out;
@@ -186,8 +186,9 @@ export class Shots {
       three: this.three.list.reduce((s, [, , f]) => s + f, 0),
       four: (this.four ?? this.three).list.reduce((s, [, , f]) => s + f, 0),
     };
+    this.bins = params.bins;
     this.tally = {};
-    for (const k of ["four", "three"]) this.tally[k] = { atoms: 0, sum: new Array(BINS).fill(0), squares: new Array(BINS).fill(0) };
+    for (const k of ["four", "three"]) this.tally[k] = { atoms: 0, sum: new Array(this.bins).fill(0), squares: new Array(this.bins).fill(0) };
     this.#next();
   }
   set(params, changed) {
@@ -208,7 +209,8 @@ export class Shots {
       four = { atoms: Array.from({ length: poisson(this.mean.four, random) }, () => [side * random(), side * random()]), field };
     }
     const blur = this.params.blur / 1000;
-    const seen = (atoms) => atoms.map((p) => p.map((v) => (((v + (blur ? blur * normal(random) : 0)) % side) + side) % side));
+    const caught = this.params.caught / 100;
+    const seen = (atoms) => (caught < 1 ? atoms.filter(() => random() < caught) : atoms).map((p) => p.map((v) => (((v + (blur ? blur * normal(random) : 0)) % side) + side) % side));
     this.shot = { four: seen(four.atoms), three: seen(fermions(this.three, random)), field: four.field };
   }
   advance(by) {
@@ -216,7 +218,7 @@ export class Shots {
     while (this.done < Math.floor(this.t + 1e-9)) {
       this.done++;
       for (const k of ["four", "three"]) {
-        const found = pairs(this.shot[k], this.side);
+        const found = pairs(this.shot[k], this.side, this.bins);
         this.tally[k].atoms += this.shot[k].length;
         found.forEach((v, i) => {
           this.tally[k].sum[i] += v;
@@ -232,7 +234,7 @@ export class Shots {
     const n = this.done;
     if (n < 3 || !atoms) return sum.map(() => ({ value: null, error: null }));
     return sum.map((s, i) => {
-      const area = Math.PI * (REACH / BINS) ** 2 * ((i + 1) ** 2 - i ** 2);
+      const area = Math.PI * (REACH / this.bins) ** 2 * ((i + 1) ** 2 - i ** 2);
       const alone = ((atoms / n / this.side) ** 2 * area) / 2; // pairs in a shot if the atoms were strangers
       const spread = Math.max(squares[i] / n - (s / n) ** 2, (s + 1) / (n * n));
       return { value: s / n / alone, error: Math.sqrt(spread / (n - 1)) / alone };
@@ -254,8 +256,8 @@ export class Shots {
 const SIGNS = { thermal: "bosons", condensate: "coherent" };
 const curve = (kind, { four, blur }, length) => (d) => qm.hbt.g2(d, { length: length[kind], statistics: kind === "three" ? "fermions" : SIGNS[four], blur: blur / 1000, axes: 2 });
 /** The same, averaged over a bin as the counts are. */
-export const inBin = (g, i) => {
-  const [a, b] = [(i * REACH) / BINS, ((i + 1) * REACH) / BINS];
+export const inBin = (g, i, bins = BINS) => {
+  const [a, b] = [(i * REACH) / bins, ((i + 1) * REACH) / bins];
   let [sum, all] = [0, 0];
   for (let k = 0; k < 16; k++) {
     const d = a + ((k + 0.5) * (b - a)) / 16;
@@ -264,9 +266,10 @@ export const inBin = (g, i) => {
   }
   return sum / all;
 };
+const NEAR = 10; // the share of the distances that counts as near, as one part in so many
 /** The first quarter of a correlation length or so, as one number: nearest neighbours against strangers. */
 const close = (measured) => {
-  const used = measured.slice(0, 2).filter((m) => m.value !== null);
+  const used = measured.slice(0, measured.length / NEAR).filter((m) => m.value !== null);
   if (!used.length) return null;
   const weights = used.map((_, i) => 2 * i + 1);
   const all = weights.reduce((a, b) => a + b, 0);
@@ -285,6 +288,10 @@ export default define({
     fall: range("Time they fall", [250, 500, 1], 358, { text: (v) => `${Math.round(v)} ms` }),
     crowd: range("How full the fullest helium-3 state is", [20, 100, 1], 90, { text: (v) => `${Math.round(v)}%` }),
     blur: range("Blur of the detector", [0, 500, 10], 0, { text: (v) => `${Math.round(v)} µm` }),
+    caught: range("Atoms that the detector catches", [10, 100, 1], 100, {
+      advanced: true, text: (v) => `${Math.round(v)}%`, note: "Losing atoms leaves the curves where they are. There are fewer pairs to count, so it takes more shots.",
+    }),
+    bins: choice("Distances to sort the pairs into", [[10, "10"], [20, "20"], [40, "40"]], BINS, { advanced: true, whole: true, note: "Narrower ones follow the curves better, with fewer pairs in each." }),
   },
   presets: { "A bigger source": { size: 18 }, "Blurred away": { blur: 400 }, "Condense the helium-4": { four: "condensate", rate: 10 } },
   clock: { unit: "shots", step: 1, pace: (p) => p.rate, most: 2 },
@@ -301,14 +308,15 @@ export default define({
   tell: ({ shots, length, measured }, p) => {
     const [a, b] = [close(measured.four), close(measured.three)];
     const told = (m) => (m ? `${m.value.toFixed(2)} ± ${m.error.toFixed(2)}` : "after a few shots");
-    const goal = (kind) => ((inBin(curve(kind, p, length), 0) + 3 * inBin(curve(kind, p, length), 1)) / 4).toFixed(2);
+    const near = p.bins / NEAR;
+    const goal = (kind) => (Array.from({ length: near }, (_, i) => (2 * i + 1) * inBin(curve(kind, p, length), i, p.bins)).reduce((x, y) => x + y) / near ** 2).toFixed(2);
     return {
       story: p.blur >= length.four * 400
         ? "The detector smears each atom by as much as the atoms know of each other. The clumps and the gaps are still there, but hardly show. This is why the first experiments with helium saw only a few per cent."
         : p.four === "condensate"
           ? "In a condensate every atom is in the same wave, with one phase throughout. There are no brighter patches to land in, so its atoms fall like raindrops, independent of each other. The helium-3 still spreads out."
           : "Two helium-4 atoms are bosons and like to land together. Two helium-3 atoms are fermions and never land in the same place. Nothing pushes or pulls them: the atoms do not touch on the way down.",
-      figure: [a ? a.value.toFixed(2) : "–", `helium-4 pairs within ${((2 * REACH) / BINS).toFixed(2)} mm, for each pair of strangers`],
+      figure: [a ? a.value.toFixed(2) : "–", `helium-4 pairs within ${(REACH / NEAR).toFixed(2)} mm, for each pair of strangers`],
       key: "White dots are atoms. The colour behind the helium-4 is the wave they are drawn from, a new one in every shot. No detector sees it.",
       rows: [
         ["Helium-4, counted", `${told(a)}, expected ${goal("four")}`],
@@ -399,7 +407,7 @@ function draw(c, { frame, params, w, h, theme, keep, room }) {
     polyline(c, Array.from({ length: 101 }, (_, i) => [x((i * REACH) / 100), y(g((i * REACH) / 100))]), kind === "four" ? theme.strong : theme.soft, 1.5);
     measured[kind].forEach((m, i) => {
       if (m.value === null) return;
-      const at = x(((i + 0.5) * REACH) / BINS);
+      const at = x(((i + 0.5) * REACH) / measured[kind].length);
       if (m.value - m.error < 2.3) polyline(c, [[at, y(m.value + m.error)], [at, y(Math.max(m.value - m.error, 0))]], kind === "four" ? theme.strong : theme.soft, 1.5);
       if (m.value > 2.3) return;
       if (kind === "four") disc(c, at, y(m.value), small ? 2.4 : 3.2, theme.strong);

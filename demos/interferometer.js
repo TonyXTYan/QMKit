@@ -109,8 +109,16 @@ export function chsh(one, two) {
   }
   return best;
 }
-/** Everything about one arrangement of pulses that does not depend on the phase of the last. */
-export function arrange(ladder, pulses, { pairs = false } = {}) {
+const SPREAD = Array.from({ length: 13 }, (_, i) => 0.6 * (i - 6)); // errors of a phase, against their rms
+/** What a function of the phase gives on average where the phase is out at random, by `noise` rad rms. */
+export function averaged(f, noise) {
+  if (!noise) return f;
+  const weights = SPREAD.map((z) => Math.exp(-(z * z) / 2));
+  const all = weights.reduce((a, b) => a + b);
+  return (phase) => SPREAD.map((z) => f(phase + noise * z)).reduce((sum, row, k) => row.map((v, i) => (sum[i] ?? 0) + (weights[k] / all) * v), []);
+}
+/** Everything about one arrangement of pulses that does not depend on the phase of the last. `noise` is how far that is out, rms, in rad. */
+export function arrange(ladder, pulses, { pairs = false, noise = 0 } = {}) {
   const birth = pulses.length && !pairs ? pulses[0].t : BENCH.first; // where x = 0
   const starts = pairs ? [0, 1] : [0];
   const clouds = starts.map((r) => ladder.start(r, { at: birth, smallest: pairs ? birth : 0 }));
@@ -130,12 +138,12 @@ export function arrange(ladder, pulses, { pairs = false } = {}) {
       return halves(ladder.overlap(ends[0], i, ends[0], j)[0] / 2, ladder.overlap(ends[1], i, ends[1], j)[0] / 2, cross.map((v) => v / 2))
         .filter(([worth]) => worth > 1e-9).map(([worth, up, down]) => [worth, add(up, clouds[1], down, clouds[0])]);
     };
-    const scan = (both) => both.map((list) => list.map(([worth, it]) => [worth, last ? ladder.fringe(ladder.fly(it, pulses).at(-2), last) : () => ladder.shares(it)]));
+    const scan = (both) => both.map((list) => list.map(([worth, it]) => [worth, last ? averaged(ladder.fringe(ladder.fly(it, pulses).at(-2), last), Math.SQRT2 * noise) : () => ladder.shares(it)])); // each atom has its own light, and only their sum counts
     const both = other(0);
     sources = both[1];
     outputs = scan(both);
     turned = scan(other(PI / 2)); // and with the other atom's light a quarter turn on
-  } else outputs = [[[1, last ? ladder.fringe(ladder.fly(clouds[0], pulses).at(-2), last) : () => ladder.shares(clouds[0])]]];
+  } else outputs = [[[1, last ? averaged(ladder.fringe(ladder.fly(clouds[0], pulses).at(-2), last), noise) : () => ladder.shares(clouds[0])]]];
   const sum = (list, phase) => list.reduce((all, [worth, f]) => f(phase).map((v, i) => worth * v + (all[i] ?? 0)), []);
   const all = sources.reduce((s, [worth]) => s + worth, 0);
   const shares = (phase) => sum(outputs.at(-1), phase).map((v) => v / all);
@@ -383,8 +391,9 @@ export class Puzzle {
   frame() {
     const { level, params, show, chosen, held, duration, ladder } = this;
     const { pulses } = this;
-    const key = JSON.stringify([params.level, duration, level.spread ?? params.spread, pulses.map(({ kind, t, pair }) => [kind, t, pair])]);
-    if (this.it?.key !== key) this.it = { ...arrange(ladder, pulses, level), key };
+    const noise = ((params.noise ?? 0) * PI) / 180;
+    const key = JSON.stringify([params.level, noise, duration, level.spread ?? params.spread, pulses.map(({ kind, t, pair }) => [kind, t, pair])]);
+    if (this.it?.key !== key) this.it = { ...arrange(ladder, pulses, { ...level, noise }), key };
     const { it } = this;
     const phase = TAU * (this.t % 1);
     const { S, height, join, ways, birth } = it;
@@ -758,6 +767,9 @@ export default define({
     bench: choice("Pulses", [["yours", "Yours"], ["answer", "A worked answer"]], "yours"),
     duration: range("Duration of a pulse, full width at half maximum", [5, 60, 1], 20, { text: (v) => `${v} µs`, off: (p) => p.bench === "answer" }),
     spread: range("Velocity spread of the cloud, rms", [1, 8, 0.5], 2, { text: (v) => `${v} mm/s`, when: (p) => levelOf(p).spread === null }),
+    noise: range("Phase of the last pulse is out by, rms", [0, 60, 1], 0, {
+      advanced: true, exact: true, unit: "°", text: (v) => `${Math.round(v)}°`, note: "The light's phase trembles from one run to the next, which washes out the fringe. The picture is of a single run. With too much of it a level cannot be won.",
+    }),
   },
   clock: { unit: "turns", step: 0.05, pace: () => BENCH.pace },
   still: 0.3,
@@ -822,6 +834,6 @@ export default define({
     ["The picture", "It falls with the cloud, and rises with half of the first kick. Colour is the phase of the wave's envelope and brightness follows its size. The cloud starts as small as its spread of velocities allows. A real one is larger, which would blur the picture and leave the fringe as it is, because the outputs are told apart by momentum. Fringes between clouds that cross are half a micrometre apart and are not drawn."],
     ["Gravity", "The beams' frequencies follow the fall, as in a gravimeter, so every pulse stays on resonance. The phase given is what falling along the lattice would add if they did not: k_eff g T² for one loop. The fringe scan leaves it out, because a phase that is the same for every atom only shifts the fringe."],
     ["Pairs", "The two atoms leave one place with opposite momenta, in both ways at once, and each has a velocity spread of its own. They are helium-4 both, and the same pulses act on both. The last pulse's phase is turned for one of them only. The picture shows that atom, given that the other came out going up. S is worked out from all four correlations of a CHSH test, with two phases a quarter turn apart for each atom, at the best of them. An atom that ends up in neither main output counts as 0, so no pair is left out and the bound of 2 holds as it is. That is for detectors that miss nothing. In a lab, pairs are lost, and either the lost ones are counted or fair sampling has to be assumed."],
-    ["What is left out", "Interactions between atoms, uneven light, laser noise, and losses of any kind. Pulses stay three durations apart, so that they hardly overlap. Real loops do worse than these."],
+    ["What is left out", "Interactions between atoms, uneven light, noise of the laser apart from what the advanced settings give the last pulse, and losses of any kind. Pulses stay three durations apart, so that they hardly overlap. Real loops do worse than these."],
   ],
 });

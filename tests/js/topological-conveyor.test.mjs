@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {Pump,simulate,berryIndex,idealIndex,minimumGap} from "../../js/rice-mele.js";
-import {missions,scoreAttempt} from "../../demos/topological-conveyor/courier-game.js";
+import {counts,limitsOf,missions,scoreAttempt,tableOf,usual,wide} from "../../demos/topological-conveyor/courier-game.js";
 const near=(a,b,tol)=>assert.ok(Math.abs(a-b)<tol,`${a} vs ${b}; tolerance ${tol}`);
 test("band index is quantized, reversed by orientation, and vanishes for a displaced loop",()=>{
   near(berryIndex(),1,1e-10);
@@ -59,4 +59,28 @@ test("input and time guards, deterministic fixed steps",()=>{
   assert.throws(()=>new Pump({nk:0}),RangeError);assert.throws(()=>new Pump({duration:Infinity}),RangeError);
   const p=new Pump();assert.throws(()=>p.step(-1),RangeError);assert.throws(()=>p.advance(NaN),RangeError);
   p.advance(10);assert.ok(p.frame().normError<1e-11);p.advance(1e6);near(p.t,p.end,1e-10);
+});
+test("the advanced part: an assignment keeps its limits, wide ones are all valid, and only a run as fine as usual counts",()=>{
+  for(const m of missions){
+    const own=limitsOf(m,false);
+    assert.deepEqual([own.delta[1],own.Delta[1],own.duration[1]*m.cycles,own.cycles],[m.deltaMax,m.DeltaMax,m.deadline,[m.cycles,m.cycles]]);
+    for(const [k,[min,max]] of Object.entries(own))assert.ok(min>=wide[k][0]&&max<=wide[k][1],k);
+    for(const k of ["delta","Delta","bias","duration"])assert.ok(m.initial[k]>=own[k][0]&&m.initial[k]<=own[k][1],k);
+  }
+  for(const end of [0,1]){
+    const p={...Object.fromEntries(Object.entries(limitsOf(missions[0],true)).map(([k,v])=>[k,v[end]])),direction:1,nk:20,dt:.1};
+    const pump=new Pump(p);pump.advance(.5);assert.ok(Number.isFinite(pump.frame().q)&&Number.isFinite(minimumGap(p)));
+  }
+  assert.ok(counts(usual,false)&&counts({nk:320,dt:.0125},false));
+  assert.ok(!counts(usual,true)&&!counts({nk:40,dt:.025},false)&&!counts({nk:80,dt:.05},false));
+});
+test("a run as a table has a line for each moment and the numbers of the last one",()=>{
+  const run=new Pump({duration:4,nk:20,dt:.1}),history=[run.frame()];
+  for(let i=0;i<8;i++)history.push(run.advance(.5));
+  const [first,names,...rows]=tableOf(run.p,history).trimEnd().split("\n");
+  assert.match(first,/^# .*delta = 0.65, Delta = 1.15.*nk = 20, dt = 0.1$/);
+  assert.equal(names.split(",").length,6);
+  assert.equal(rows.length,9);
+  const last=rows.at(-1).split(",").map(Number);
+  near(last[0],4,1e-9);near(last[2],run.frame().q,1e-9);near(last[3],run.frame().excitation,1e-9);
 });
