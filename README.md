@@ -3,8 +3,8 @@
 Quantum mechanics for teaching and simulation: grids and transforms, wavepacket evolution in one and two dimensions, the textbook
 systems in closed form, and a gallery of demos that solve it all live in the browser.
 
-**[See the demos](https://tonyxtyan.github.io/QMKit/)**: thirty-six of them, from tunnelling and the hydrogen atom to Bell tests,
-Shor's algorithm and quantum mini golf.
+**[See the demos](https://tonyxtyan.github.io/QMKit/)**: thirty-seven of them, from tunnelling and the hydrogen atom to Bell tests,
+Shor's algorithm and quantum mini golf. Quantum Courier is an experimental JavaScript-only STIRAP puzzle ([model and tests](docs/stirap-courier.md)); other tracks do not yet implement it.
 
 **[Read the documentation](https://tonyxtyan.github.io/QMKit/docs/)**: how to install and use it, how the methods work, the physics each module computes,
 and the whole API.
