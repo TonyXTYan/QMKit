@@ -79,6 +79,12 @@ test("every example with an answer in Python has it in Julia and the Wolfram Lan
   assert.match(html.get("computing"), /<i>\(\* 25 \*\)<\/i>/);
 });
 
+test("a command for the shell is a step and never one tab among languages", () => {
+  for (const [slug, text] of html) {
+    for (const [box] of text.matchAll(/<div class="tabs">[\s\S]*?<\/div>/g)) assert.ok(!box.includes('data-lang="Shell"'), slug);
+  }
+});
+
 test("neighbouring blocks in different languages share a row of tabs, and others stay apart", () => {
   const block = (lang) => `<pre data-lang="${lang}"><code>x</code></pre>\n`;
   assert.equal(tabs(block("Python") + block("JavaScript")).match(/class="tabs"/g).length, 1);

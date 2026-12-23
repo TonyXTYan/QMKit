@@ -42,11 +42,13 @@ Pkg.add(url = "https://github.com/TonyXTYan/QMKit", subdir = "julia")
 
 ### Wolfram Language
 
-A paclet without dependencies, for Mathematica or the Wolfram Engine. It has been tested on version 15.0.1. Clone the repository, and load the paclet from where you put it, once in each session:
+A paclet without dependencies, for Mathematica or the Wolfram Engine. It has been tested on version 15.0.1. Clone the repository:
 
 ```sh
 git clone https://github.com/TonyXTYan/QMKit
 ```
+
+Then load the paclet from where you put it, once in each session:
 
 ```wl
 PacletDirectoryLoad["QMKit/wolfram"];   (* where you cloned it to *)
