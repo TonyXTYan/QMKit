@@ -308,12 +308,12 @@ export class DoubleSlit extends Scene {
 
 const plainRuns = new Map();
 function noFlux(params, gpu) {
-  const key = JSON.stringify([params, Boolean(gpu)]);
-  if (!plainRuns.has(key)) {
+  const key = JSON.stringify(params);
+  if (plainRuns.get(key)?.gpu !== gpu) { // another device cannot take it over
     const old = [...plainRuns.values()];
     plainRuns.clear();
     old.forEach(free);
-    plainRuns.set(key, Object.assign(new DoubleSlit({ ...params, flux: 0, gpu }), { users: 0 }));
+    plainRuns.set(key, Object.assign(new DoubleSlit({ ...params, flux: 0, gpu }), { gpu, users: 0 }));
   }
   const run = plainRuns.get(key);
   run.users++;
