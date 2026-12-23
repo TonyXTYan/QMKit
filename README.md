@@ -72,6 +72,9 @@ tools/build_site.sh /tmp/site && python3 -m http.server -d /tmp/site
 [`pages.yml`](.github/workflows/pages.yml) publishes it from `main`, and a branch `claude/dev`, if there is one, as a preview at
 [`claude-dev/`](https://tonyxtyan.github.io/QMKit/claude-dev/) that leaves the site itself alone.
 
+Under "WebXR Experience" the site also has scenes to stand inside, in a headset such as Apple Vision Pro. They live in [`xr/`](xr), and
+[`docs/demos.md`](docs/demos.md#in-a-headset) says how they are made.
+
 The site is only the first user of the demos. Each one can also run in any page, as SVG without a page, or on a
 [TeXCast](https://github.com/TonyXTYan/TeXCast) slide, with its settings in the slide's `.tex`:
 

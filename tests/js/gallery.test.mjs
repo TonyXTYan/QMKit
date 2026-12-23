@@ -14,7 +14,7 @@ import vm from "node:vm";
 import { $, all, clock, frames, observers, parse, run, settle } from "./page.mjs";
 import { demos, find } from "../../demos/all.js";
 import { KINDS, choice, define } from "../../demos/kit/define.js";
-import { forward, grid, lineOf, LINKS, page, parts, recorded } from "../../tools/pages.mjs";
+import { forward, grid, lineOf, LINKS, XR, page, parts, recorded } from "../../tools/pages.mjs";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
 
@@ -509,7 +509,7 @@ test("tools/build_site.sh writes every file that the pages and scripts need", { 
   try {
     execFileSync("bash", [join(root, "tools/build_site.sh"), site], { stdio: "ignore" });
     const files = readdirSync(site, { recursive: true });
-    assert.equal(files.filter((f) => f.endsWith("index.html") && !f.startsWith("docs/")).length, NAMES.length + 3); // the grid, the old address and the root
+    assert.equal(files.filter((f) => f.endsWith("index.html") && !f.startsWith("docs/")).length, NAMES.length + XR.scenes.length + 3); // the grid, the old address and the root
     assert.ok(files.includes("docs/index.html"), "the documentation, which tests/docs looks into");
     for (const file of files.filter((f) => f.endsWith(".js"))) {
       for (const [, needed] of readFileSync(join(site, file), "utf8").matchAll(/^(?:import|export|}) ?(?:.*?from )?"(.*?)"/gm)) {
@@ -532,7 +532,8 @@ test("tools/build_site.sh writes every file that the pages and scripts need", { 
     }
     // The grid is the front page, its addresses all lead under demo/, and every demo leads back to it.
     const read = (file) => readFileSync(join(site, file), "utf8");
-    assert.deepEqual([...read("index.html").matchAll(/<a class="card" href="(.*?)"/g)].map((m) => m[1]), NAMES.map((name) => `demo/${name}/`));
+    assert.deepEqual([...read("index.html").matchAll(/<a class="card" href="(.*?)"/g)].map((m) => m[1]),
+      [...NAMES.map((name) => `demo/${name}/`), ...XR.scenes.map(({ name }) => `xr/${name}/`)]);
     assert.match(read("demo/bell/index.html"), /<a class="all" href="\.\.\/\.\.\/">/);
     assert.equal(sent(read("demo/index.html"), ""), "../");
     assert.equal(sent(read("demos/index.html"), "#bell"), "../demo/bell/");
