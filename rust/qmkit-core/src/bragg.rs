@@ -229,12 +229,15 @@ impl Pulse {
                 let light = self.sum(t);
                 let turned = light.im != 0.0;
                 let whole = if turned { light.norm() } else { light.re };
-                if turned {
-                    wind(&mut run.c, light.conj() / whole);
-                }
                 // e^{−iθX} with X the step to either neighbour, halved, which is never longer than 1: its power series, to
                 // the last digit.
                 let angle = self.rabi * self.rise(t) * LIGHT[s] * dt * whole;
+                if angle.abs() < 1e-16 {
+                    continue; // too faint to change a digit, and maybe to have a phase
+                }
+                if turned {
+                    wind(&mut run.c, light.conj() / whole);
+                }
                 term[1..=n].copy_from_slice(&run.c);
                 let mut size = 1.0;
                 for j in 1.. {

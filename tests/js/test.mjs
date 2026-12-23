@@ -878,9 +878,11 @@ if (loaded["qmkit.js"] && loaded.wasm) {
   test("Bragg pulses at the ends of what they take, in qmkit.js and wasm", () => {
     for (const { bragg } of [js, rs]) {
       const base = { order: 1, rabi: 1, width: 1, shape: "square" };
-      // Light too weak to square, and a time too short for a step.
-      const faint = bragg.pulse({ ...base, tones: [[1e-320, 0, Math.PI / 2]] }).amplitudes(0);
-      near([Math.hypot(...faint.re, ...faint.im)], [1], 1e-12);
+      // Light too weak to square, or to have a phase, and a time too short for a step.
+      for (const [share, phase] of [[1e-320, Math.PI / 2], [3e-162, Math.PI / 4], [1e-323, 0.6]]) {
+        const faint = bragg.pulse({ ...base, tones: [[share, 0, phase]] }).amplitudes(0);
+        near([Math.hypot(...faint.re, ...faint.im)], [1], 1e-12);
+      }
       const p = bragg.pulse(base);
       const brief = p.amplitudes(0, p.start + 1e-13);
       near([Math.hypot(...brief.re, ...brief.im)], [1], 1e-12);

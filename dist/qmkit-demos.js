@@ -2740,10 +2740,11 @@ class BraggPulse {
         t += FREE[s] * dt;
         // A phase of the light is a phase between neighbours: it is taken out of the states and put back after.
         const [f, g] = this.#sum(t);
-        const whole = g === 0 ? f : Math.sqrt(f * f + g * g) || Math.hypot(f, g); // the root of a square may be too small to hold
-        if (g !== 0) wind(re, im, f / whole, -g / whole);
+        const whole = g === 0 ? f : Math.hypot(f, g);
         // e^{−iθX} with X the step to either neighbour, halved, which is never longer than 1: its power series, to the last digit.
         const angle = this.rabi * this.rise(t) * LIGHT[s] * dt * whole;
+        if (Math.abs(angle) < 1e-16) continue; // too faint to change a digit, and maybe to have a phase
+        if (g !== 0) wind(re, im, f / whole, -g / whole);
         for (let i = 0; i < n; i++) {
           u[i + 1] = re[i];
           v[i + 1] = im[i];
@@ -14071,18 +14072,28 @@ class Superposed {
     const most = this.map.work > 1000 ? 300 : 900;
     const all = q.map(at);
     let next = all.slice(1).map((b, i) => [all[i], b]);
-    this.fine = true;
-    while (next.length) {
-      const now = next;
-      next = [];
+    let later = []; // where the line misses only the curve at some moment within the pulse
+    while (all.length < most && (next.length || later.length)) {
+      const last = next.length > 0;
+      const now = last ? next : later;
+      if (last) next = [];
+      else later = [];
       for (const [a, b] of now) {
         if (b.v - a.v < 1.6 * close) continue;
-        if (all.length >= most) { this.fine = false; break; }
+        if (all.length >= most) {
+          (last ? next : later).push([a, b]);
+          break;
+        }
         const c = at(a.v + 0.42 * (b.v - a.v));
         all.push(c);
-        if (Math.abs(c.row[n + 1] - a.row[n + 1] - 0.42 * (b.row[n + 1] - a.row[n + 1])) > 0.015) next.push([a, c], [c, b]);
+        const miss = (i) => Math.abs(c.row[i] - a.row[i] - 0.42 * (b.row[i] - a.row[i]));
+        if (miss(n + 1) > 0.015) next.push([a, c], [c, b]);
+        else if (c.row.some((_, i) => miss(i) > 0.03)) later.push([a, c], [c, b]);
       }
     }
+    const done = (list) => !list.some(([a, b]) => b.v - a.v >= 1.6 * close);
+    this.fine = done(next); // of what comes out
+    this.within = this.fine && done(later); // and of every moment before
     all.sort((a, b) => a.v - b.v);
     this.speeds = all.map(({ v }) => v * s.speed);
     this.grown = all.map(({ row }) => row);
@@ -14200,16 +14211,17 @@ class Superposed {
     this.t += by;
   }
   frame() {
-    const { p, s, t, end, pulse, band, fine, wave, size, envelope, speeds, grown, profile, peaks, sides, visibility, dial, map } = this;
+    const { p, s, t, end, pulse, band, wave, size, envelope, speeds, grown, profile, peaks, sides, visibility, dial, map } = this;
     const last = grown[0].length - 2;
     const now = (Math.min(Math.max(t / end, 0), 1)) * last;
     const by = this.smooth ? now % 1 : 0;
     const i = Math.min(this.smooth ? Math.floor(now) : Math.round(now), last);
     const data = map.data.slice();
     return {
-      t, end, band, fine, wave, size, envelope, speeds, profile, peaks, sides, visibility, dial,
+      t, end, band, wave, size, envelope, speeds, profile, peaks, sides, visibility, dial,
       live: grown.map((row) => (by ? row[i] + by * (row[i + 1] - row[i]) : row[i])),
       seen: ((i + by) / last) * end, // the moment that `live` is of
+      fine: i === last ? this.fine : this.within,
       map: { ...map, data }, spare: [data],
       shift: s.shift * s.speed, half: p.window / 2, wide: s.wide * s.speed, apart: s.shift / s.wide,
       area: [p.balance, 1 - p.balance].map((v) => (v * pulse.area) / PI), unit: s.rate / (TAU * 1e3), recoil: s.speed,

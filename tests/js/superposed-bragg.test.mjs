@@ -178,6 +178,15 @@ test("the line drawn against velocity is where the atoms go, between the points 
     for (let i = 3; i < speeds.length; i += 7) near((profile[i] + profile[i - 1]) / 2, pulse.transfer((speeds[i] + speeds[i - 1]) / 2 / s.speed), by);
   }
   assert.ok(!new Superposed(P({ shape: "square", duration: 1200, rabi: 350, separation: 17, window: 0 })).fine);
+  // And at the moments within the pulse, where it may ripple more than at the end.
+  const { speeds, grown, pulse, s, span, within } = new Superposed(P({ shape: "square", duration: 700, rabi: 30, window: 0 }));
+  assert.ok(within);
+  const last = grown[0].length - 2;
+  const i = Math.round(0.67 * last);
+  for (let k = 1; k < speeds.length; k++) {
+    const { orders, rows } = pulse.trace([span * ((2 * i) / last - 1)], (speeds[k] + speeds[k - 1]) / 2 / s.speed);
+    near((grown[k][i] + grown[k - 1][i]) / 2, rows[0][orders.indexOf(1)], 0.03);
+  }
 });
 
 test("the light is drawn and saved with every cycle in it, or as the band that it fills", () => {

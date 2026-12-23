@@ -1317,7 +1317,8 @@ def test_tones_of_a_bragg_pulse(qm):
     assert far[0] < 1e-12 and far[-1] < 1e-12
     # A time too short for a step, and light too weak to square.
     brief = b.pulse(1, 1, 1, "square")
-    for out in (brief.amplitudes(0, brief.start + 1e-13), b.pulse(1, 1, 1, "square", tones=[(1e-320, 0, math.pi / 2)]).amplitudes()):
+    faint = [b.pulse(1, 1, 1, "square", tones=[(share, 0, phase)]).amplitudes() for share, phase in ((1e-320, math.pi / 2), (3e-162, math.pi / 4), (1e-323, 0.6))]
+    for out in (brief.amplitudes(0, brief.start + 1e-13), *faint):
         assert np.linalg.norm(out["psi"]) == pytest.approx(1, abs=1e-12)
     for kw in ({"tones": []}, {"tones": [(1, 0)]}, {"tones": [(1, math.nan, 0)]}, {"zeros": 0}):
         with pytest.raises(ValueError):

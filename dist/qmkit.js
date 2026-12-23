@@ -2740,10 +2740,11 @@ class BraggPulse {
         t += FREE[s] * dt;
         // A phase of the light is a phase between neighbours: it is taken out of the states and put back after.
         const [f, g] = this.#sum(t);
-        const whole = g === 0 ? f : Math.sqrt(f * f + g * g) || Math.hypot(f, g); // the root of a square may be too small to hold
-        if (g !== 0) wind(re, im, f / whole, -g / whole);
+        const whole = g === 0 ? f : Math.hypot(f, g);
         // e^{−iθX} with X the step to either neighbour, halved, which is never longer than 1: its power series, to the last digit.
         const angle = this.rabi * this.rise(t) * LIGHT[s] * dt * whole;
+        if (Math.abs(angle) < 1e-16) continue; // too faint to change a digit, and maybe to have a phase
+        if (g !== 0) wind(re, im, f / whole, -g / whole);
         for (let i = 0; i < n; i++) {
           u[i + 1] = re[i];
           v[i + 1] = im[i];
