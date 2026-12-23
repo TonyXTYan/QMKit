@@ -196,6 +196,10 @@ function evaluate(qm, func, p) {
       if (func === "solve1d.shoot") return qm.solve1d.shoot({ V: p.V, grid, E: p.E, ...mh }).mismatch;
       return qm.solve1d.eigen({ V: p.V, grid, count: p.level + 1, ...mh }).energies[p.level];
     }
+    case "solve2d.eigen": {
+      const grid = qm.Grid2D.periodic({ n: [p.V.length, p.V[0].length], length: p.length });
+      return qm.solve2d.eigen({ V: p.V.flat(), grid, region: p.region?.flat(), count: p.level + 1, ...mh }).energies[p.level];
+    }
     case "evolve1d.step_re":
     case "evolve1d.step_im": {
       const grid = qm.Grid.periodic({ n: p.V.length, length: p.length });
@@ -413,6 +417,35 @@ for (const name of wanted) {
     const g = qm.Grid.dirichlet({ n: 1999, xMin: -8, xMax: 8 });
     const rf = qm.solve1d.eigen({ V: g.x.map((x) => (Math.abs(x) < 1 ? -10 : 0)), grid: g, count: fw.count });
     fw.boundStates().forEach((s, i) => assert.ok(Math.abs(rf.energies[i] - s.E) < 0.05));
+  });
+
+  test(`${name}: eigenstates on a plane, between walls of any shape`, () => {
+    // In a box from one end of the grid to the other, the stencil has levels in closed form.
+    for (const [n, length] of [[[24, 24], [3, 3]], [[20, 60], [1, 4]], [[5, 4], [1, 1]]]) {
+      const grid = qm.Grid2D.periodic({ n, length });
+      const [a, b] = n.map((k, i) => Array.from({ length: k - 1 }, (_, p) => (1.69 / (0.7 * (length[i] / k) ** 2)) * (1 - Math.cos((Math.PI * (p + 1)) / k))));
+      const want = a.flatMap((u) => b.map((v) => u + v)).sort((u, v) => u - v);
+      const count = Math.min(20, want.length);
+      const r = qm.solve2d.eigen({ V: new Float64Array(grid.size), grid, m: 0.7, hbar: 1.3, count });
+      r.energies.forEach((E, i) => assert.ok(Math.abs(E / want[i] - 1) < 1e-11, `level ${i}: ${E}, wanted ${want[i]}`));
+      r.states.forEach((u, i) => r.states.forEach((v, j) => assert.ok(Math.abs(grid.overlap(u, v).re - (i === j)) < 1e-10)));
+    }
+    const h = 1 / 45;
+    const disc = [2.404825557695773, 3.831705970207512, 3.831705970207512, 5.135622301840683, 5.135622301840683, 5.520078110286311].map((k) => (k * k) / 2);
+    const half = [5, 10, 13, 17, 20, 25].map((k) => (k * Math.PI ** 2) / 2);
+    for (const [step, inside, want] of [[2 * h, (x, y) => 1 - Math.hypot(x, y), disc], [h, (x, y) => Math.min(x + 0.5, y + 0.5, -(x + y) / Math.SQRT2), half]]) {
+      const grid = qm.Grid2D.periodic({ n: 70, length: 70 * step, center: [0.31 * step, 0.17 * step] });
+      const region = Float64Array.from({ length: grid.size }, (_, q) => inside(grid.x[Math.floor(q / 70)], grid.y[q % 70]));
+      const { energies, states } = qm.solve2d.eigen({ V: new Float64Array(grid.size), grid, region, count: 6 });
+      energies.forEach((E, i) => assert.ok(Math.abs(E / want[i] - 1) < (i ? 0.007 : 0.0015), `level ${i}: ${E}, wanted ${want[i]}`));
+      for (const psi of states) assert.ok(close(grid.norm(psi), 1, 1e-12) && psi.every((v, q) => region[q] > 0 || v === 0));
+    }
+    const grid = qm.Grid2D.periodic({ n: [8, 6], length: 4 });
+    const V = new Float64Array(48);
+    for (const bad of [{ V: V.slice(1) }, { region: V.slice(1) }, { region: V }, { m: 0 }, { count: 0 }, { count: 36 }]) {
+      assert.throws(() => qm.solve2d.eigen({ V, grid, ...bad }), RangeError, Object.keys(bad)[0]);
+    }
+    assert.throws(() => qm.solve2d.eigen({ V: new Float64Array(8), grid: qm.Grid.periodic({ n: 8, length: 1 }) }), RangeError);
   });
 
   test(`${name}: harmonic oscillator states and the ψ0 + ψ1 swing`, () => {
@@ -864,6 +897,14 @@ if (loaded["qmkit.js"] && loaded.wasm) {
     const er = rs.solve1d.eigen({ V: Vh, grid: dr, count: 4 });
     near(ej.energies, er.energies, 1e-13, 1e-13);
     ej.states.forEach((s, i) => near(s, er.states[i], 0, 1e-9));
+    const planes = [js, rs].map((qm) => {
+      const grid = qm.Grid2D.periodic({ n: [48, 40], length: [12, 10], center: [0.3, -0.2] });
+      const at = (f) => Float64Array.from({ length: grid.size }, (_, q) => f(grid.x[Math.floor(q / 40)], grid.y[q % 40]));
+      const region = at((x, y) => Math.max(2.4 - Math.hypot(x + 3, 1.2 * y), 2.7 - Math.hypot(x - 4, y + 1)));
+      return qm.solve2d.eigen({ V: at((x, y) => Math.cos(2 * x + y)), grid, region, m: 0.8, hbar: 1.2, count: 12 });
+    });
+    near(planes[0].energies, planes[1].energies, 1e-11, 0);
+    planes[0].states.forEach((s, i) => near(s, planes[1].states[i], 0, 1e-7));
     const g = js.Grid.periodic({ n: 256, length: 40 });
     const grr = rs.Grid.periodic({ n: 256, length: 40 });
     const Vb = g.x.map((x) => (Math.abs(x) < 1 ? 2 : 0));

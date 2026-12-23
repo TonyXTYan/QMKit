@@ -44,7 +44,7 @@ ListLinePlot[Transpose[{grid["x"], Abs[psi]^2}], PlotRange -> All]
 - **Places and times** can be one number, a list or a symbol. The maps (`psi_map`, `wigner`, `beam`, `image`, `column`) take two lists and give a matrix.
 - **Counting:** lists start at 1, so the band 0 of `"populations"` is its first entry, and Alice's answer 0 the first row of `TeleportArrows`. Numbers with a
   meaning of their own (levels, bands, readings, answers) stay as in the API.
-- **Exact or not** follows the input, as usual: `SpinKernel[1/2]` has square roots of 3, `SpinKernel[0.5]` has machine numbers. Grids, stepping, `Solve1D`,
+- **Exact or not** follows the input, as usual: `SpinKernel[1/2]` has square roots of 3, `SpinKernel[0.5]` has machine numbers. Grids, stepping, `Solve1D`, `Solve2D`,
   `ScatterPiecewise`, `LatticeOptical`, `BraggPulse` and Shor's register are numerical. `WellsFinite` finds its levels to as many digits as the input has.
 - **Wrong input** gives a message and a `Failure` that say what was wrong.
 - **`"step"` with an array for `"absorbed"`** gives `{psi, absorbed}`, because an argument cannot be changed in place here.
@@ -54,7 +54,7 @@ ListLinePlot[Transpose[{grid["x"], Abs[psi]^2}], PlotRange -> All]
 QMKit does not need Wolfram: the other implementations are built, tested and used without it and without its licence, and this paclet is an extra.
 Whatever it can be asked is also compared with numbers that something else worked out:
 
-- the 670 reference values, which come from mpmath. The formulas are held to them with exact numbers put in as well;
+- the 679 reference values, which come from mpmath. The formulas are held to them with exact numbers put in as well;
 - for what those do not reach, the values of the Python version in [`Tests/python.json`](Tests/python.json), written by
   [`Tests/python.py`](Tests/python.py): once with exact numbers put in at the start, and once with the formula worked out in symbols and the numbers
   put in at the end.

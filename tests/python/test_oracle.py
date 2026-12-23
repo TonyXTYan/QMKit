@@ -91,6 +91,10 @@ def evaluate(qm, func, p):
             if func.endswith("shoot"):
                 return qm.solve1d.shoot(p["V"], g, p["E"], **mh)["mismatch"]
             return qm.solve1d.eigen(p["V"], g, count=p["level"] + 1, **mh)["energies"][p["level"]]
+        case "solve2d.eigen":
+            V, region = np.array(p["V"]), np.array(p["region"]) if "region" in p else None
+            g = qm.Grid2D.periodic(V.shape, p["length"])
+            return qm.solve2d.eigen(V, g, region, count=p["level"] + 1, **mh)["energies"][p["level"]]
         case "evolve1d.step_re" | "evolve1d.step_im":
             g = qm.Grid.periodic(len(p["V"]), p["length"])
             v = qm.evolve1d.split_step(g, np.array(p["V"]), p["dt"], **mh).step(np.array(p["start"]), p["steps"])[p["at"]]
@@ -232,5 +236,5 @@ def test_every_function_is_covered():
                                                         "gaussian", "box", "superpose", "units", "cat",
                                                         "hydrogen", "qubit", "bell", "eraser", "ghost", "paths",
                                                         "hom", "frames", "lattice", "grover", "shor", "ions", "zeno", "hbt", "spin", "condensate", "teleport", "bragg",
-                                                        "solve1d", "evolve1d", "evolve2d", "phase_space"}
+                                                        "solve1d", "solve2d", "evolve1d", "evolve2d", "phase_space"}
     assert not math.isnan(len(ROWS))

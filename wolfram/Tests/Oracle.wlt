@@ -50,6 +50,8 @@ value["superpose" | "superpose_harmonic", name_, p_] := With[
 value["solve1d", name_, p_] := With[{grid = GridDirichlet[Length[p["V"]], p["x_min"], p["x_max"]]}, If[name === "shoot",
   with[Solve1DShoot, p, {"V", "E", "m", "hbar"}, {"grid" -> grid}]["mismatch"],
   with[Solve1DEigen, p, {"V", "m", "hbar"}, {"grid" -> grid, "count" -> p["level"] + 1}]["energies"][[p["level"] + 1]]]]
+value["solve2d", name_, p_] := with[Solve2DEigen, p, {"V", "region", "m", "hbar"},
+  {"grid" -> Grid2DPeriodic[Dimensions[p["V"]], p["length"]], "count" -> p["level"] + 1}]["energies"][[p["level"] + 1]]
 value["evolve1d", name_, p_] := part[name, with[Evolve1DSplitStep, p, {"V", "dt", "m", "hbar"}, {"grid" -> GridPeriodic[Length[p["V"]], p["length"]]}][
   "step", p["start"], p["steps"]][[p["at"] + 1]]]
 value["evolve2d", "flux_tube", p_] := Extract[letter[p["axis"],

@@ -210,6 +210,44 @@ g = GridDirichlet[399, 0, 1];
 Table[Solve1DShoot[0 g["x"], g, e]["mismatch"] > 0, {e, {4.93, 4.94}}]    (* {True, False} *)
 ```
 
+## Walls of any shape
+
+On a plane there is a closed form for a rectangle, a disc, a few triangles, and little else. `solve2d.eigen` takes any potential on a `Grid2D` and walls of any shape. The walls come as a second array, `region`: positive inside, negative outside, and zero on the wall, such as the distance to it. The wall then stands between two points, where the values on either side of it say, and not on the nearest point. A round box:
+
+```python
+disc = qm.Grid2D.periodic(n=90, length=2.2)
+r = np.hypot(disc.x[:, None], disc.y[None, :])
+drum = qm.solve2d.eigen(0 * r, disc, region=1 - r, count=4)
+np.sqrt(2 * drum["energies"])                   # [2.4047, 3.8308, 3.8308, 5.1328]
+```
+
+```js
+const disc = qm.Grid2D.periodic({ n: 90, length: 2.2 });
+const inside = Float64Array.from({ length: disc.size }, (_, q) => 1 - Math.hypot(disc.x[Math.floor(q / disc.ny)], disc.y[q % disc.ny]));
+const drum = qm.solve2d.eigen({ V: new Float64Array(disc.size), grid: disc, region: inside, count: 4 });
+drum.energies.map((E) => Math.sqrt(2 * E));     // [2.4047, 3.8308, 3.8308, 5.1328]
+```
+
+```julia
+disc = qm.Grid2D(n = 90, length = 2.2)
+r = hypot.(disc.x, disc.y')
+drum = qm.Solve2D.eigen(0 .* r, disc, 1 .- r, count = 4)
+sqrt.(2 .* drum.energies)                       # [2.4047, 3.8308, 3.8308, 5.1328]
+```
+
+```wl
+disc = Grid2DPeriodic[90, 2.2];
+r = Outer[Sqrt[#1^2 + #2^2] &, disc["x"], disc["y"]];
+drum = Solve2DEigen[0 r, disc, 1 - r, "count" -> 4];
+Sqrt[2 drum["energies"]]                        (* {2.4047, 3.8308, 3.8308, 5.1328} *)
+```
+
+These are the wavenumbers, and the exact ones are the zeros of the Bessel functions, 2.4048, 3.8317 twice, and 5.1356. They are also the frequencies of a round drum in units of the wave speed on its skin over its radius: an ideal skin obeys the same equation, $\nabla^2\psi = -k^2\psi$. Its pitch goes with $k$, though, and the quantum energy with $k^2$.
+
+Two states of one energy are both found, and where the walls make separate rooms, each state lives in one of them. Halving $dx$ cuts the error by about four. A corner that points inwards bends the wave sharply, and there the error falls more slowly.
+
+In the [eigenstate sandbox](https://tonyxtyan.github.io/QMKit/demo/eigenstates/) you draw the walls with a finger.
+
 ## Scattering
 
 `scatter.barrier`, `scatter.well` and `scatter.step` are the closed forms, with the geometry in [Conventions](../spec/conventions.md#4-wells-barriers-steps). $T$ and $R$ are shares of the current and not of $|\psi|^2$, so they add up to 1 at a step too, where the speed changes:

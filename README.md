@@ -3,7 +3,7 @@
 Quantum mechanics for teaching and simulation: grids and transforms, wavepacket evolution in one and two dimensions, the textbook
 systems in closed form, and a gallery of demos that solve it all live in the browser.
 
-**[See the demos](https://tonyxtyan.github.io/QMKit/)**: thirty-five of them, from tunnelling and the hydrogen atom to Bell tests,
+**[See the demos](https://tonyxtyan.github.io/QMKit/)**: thirty-six of them, from tunnelling and the hydrogen atom to Bell tests,
 Shor's algorithm and quantum mini golf.
 
 **[Read the documentation](https://tonyxtyan.github.io/QMKit/docs/)**: how to install and use it, how the methods work, the physics each module computes,
@@ -17,7 +17,7 @@ and the whole API.
 |---|---|
 | Foundations | `units`, `Grid`, `Grid2D`, `fourier` |
 | One dimension | `wells`, `scatter`, `packets`, `superpose`, `solve1d`, `evolve1d`, `lattice` |
-| Two dimensions | `evolve2d`, with absorbing edges and a vector potential |
+| Two dimensions | `solve2d`, eigenstates between walls of any shape; `evolve2d`, with absorbing edges and a vector potential |
 | Atoms and spins | `hydrogen`, `qubit`, `spin`, `hbt`, `condensate`, `bragg` |
 | Foundations of quantum theory | `phase_space`, `bell`, `eraser`, `ghost`, `paths`, `hom`, `frames`, `zeno` |
 | Quantum information | `grover`, `shor`, `ions`, `teleport` |

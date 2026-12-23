@@ -95,6 +95,20 @@ def test_eigen(pair):
     close(sp["mismatch"], sr["mismatch"], rtol=1e-11)
 
 
+def test_eigen_2d(pair):
+    """Different factorisations and different starts, on two rooms with hills in them, one of which reaches the edge of the grid."""
+    py, rs = pair
+    out = []
+    for qm in pair:
+        g = qm.Grid2D.periodic((48, 40), (12.0, 10.0), (0.3, -0.2))
+        x, y = np.asarray(g.x)[:, None], np.asarray(g.y)[None, :]
+        region = np.maximum(2.4 - np.hypot(x + 3, 1.2 * y), 2.7 - np.hypot(x - 4, y + 1))
+        out.append(qm.solve2d.eigen(np.cos(2 * x + y), g, region, 0.8, 1.2, count=12))
+    close(out[0]["energies"], out[1]["energies"], rtol=1e-11)
+    for a, b in zip(out[0]["states"], out[1]["states"]):
+        close(a, b, rtol=0, atol=1e-7)
+
+
 def test_split_step(pair):
     py, rs = pair
     gp, gr = py.Grid.periodic(256, 40.0), rs.Grid.periodic(256, 40.0)

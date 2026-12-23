@@ -146,6 +146,35 @@ end
     @test_throws ArgumentError qm.Solve1D.eigen(zeros(3), d)
 end
 
+@testset "eigenstates between walls of any shape" begin
+    for (n, len) in (((24, 24), (3, 3)), ((20, 60), (1, 4)), ((5, 4), (1, 1)))      # a box the size of the grid: the stencil in closed form
+        g = qm.Grid2D(n = n, length = len)
+        a, b = (1.69 / (0.7 * (s / k)^2) .* (1 .- cospi.((1:k-1) ./ k)) for (k, s) in zip(n, len))
+        want = sort(vec(a .+ b'))
+        count = min(20, Base.length(want))
+        found = qm.Solve2D.eigen(zeros(n), g; m = 0.7, hbar = 1.3, count)
+        @test found.energies ≈ want[1:count] rtol = 1e-11
+        @test all(abs(qm.overlap(g, found.states[p], found.states[q]) - (p == q)) < 1e-10 for p in 1:count, q in 1:count)
+    end
+    h = 1 / 45
+    zeros_ = [2.404825557695773, 3.831705970207512, 3.831705970207512, 5.135622301840683, 5.135622301840683, 5.520078110286311]
+    for (step, inside, want) in ((2h, (x, y) -> 1 - hypot(x, y), zeros_ .^ 2 ./ 2),
+        (h, (x, y) -> min(x + 0.5, y + 0.5, -(x + y) / sqrt(2)), [5, 10, 13, 17, 20, 25] .* (pi^2 / 2)))
+        g = qm.Grid2D(n = 70, length = 70 * step, center = (0.31 * step, 0.17 * step))
+        region = inside.(g.x, g.y')
+        found = qm.Solve2D.eigen(zeros(70, 70), g, region; count = 6)
+        off = abs.(found.energies ./ want .- 1)
+        @test maximum(off) < 0.007 && off[1] < 0.0015
+        @test all(near(qm.norm(g, psi), 1, 1e-12) && all(psi[region.<=0] .== 0) for psi in found.states)
+    end
+    g, V = qm.Grid2D(n = (8, 6), length = 4), zeros(8, 6)
+    for bad in (() -> qm.Solve2D.eigen(zeros(6, 8), g), () -> qm.Solve2D.eigen(V, g, ones(6, 8)), () -> qm.Solve2D.eigen(V, g; m = 0),
+                () -> qm.Solve2D.eigen(V, g; count = 0), () -> qm.Solve2D.eigen(V, g; count = 36), () -> qm.Solve2D.eigen(V, g, V))
+        @test_throws ArgumentError bad()
+    end
+    @test qm.Solve2D.eigen(zeros(Float32, 8, 6), g).energies ≈ qm.Solve2D.eigen(V, g).energies
+end
+
 @testset "evolution in one dimension" begin
     g = qm.PeriodicGrid(n = 1024, length = 80)
     packet = qm.Packets.free_gaussian(sigma0 = 1, x0 = -10, k0 = 2)
