@@ -241,6 +241,12 @@ test("Mirror and Beam splitter find what they say, and a cosine needs twice the 
     assert.ok(share(mirror) >= Math.max(share(0.96 * mirror), share(1.04 * mirror)) - 1e-3, JSON.stringify(given));
     near(share(solve(p, "splitter")), 0.5, 0.02, JSON.stringify(given));
   }
+  // Atoms that no such pulse can reach do not count, only those near the middle of the resonance.
+  for (const given of [{ duration: 200, window: 20 }, { shape: "square", duration: 1000, window: 20 }]) {
+    const p = P(given);
+    const middle = (goal) => run(tool, { ...p, window: 0.1, rabi: solve(p, goal) }).readings.transferredA;
+    assert.ok(middle("mirror") > 0.97 && middle("splitter") > 0.5 && middle("splitter") < 0.8, JSON.stringify(given));
+  }
   const p = P({ window: 0, separation: 40 });
   near(solve(p) / solve(P({ window: 0, separation: 0, modulation: 0 })), 2, 0.03);
   // Two tones on one velocity that nearly cancel take far more.

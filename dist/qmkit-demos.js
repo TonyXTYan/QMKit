@@ -13938,7 +13938,12 @@ function fringes(a, b, weights = a.map(() => 1 / a.length)) {
 }
 
 // --- finding a pulse ---------------------------------------------------------------------------------------------------------------
-/** The Rabi frequency in kHz that turns over the most atoms in the windows, or as many as it leaves. The resonance with more light counts. */
+/**
+ * The Rabi frequency in kHz of the weakest pulse that turns over the most atoms in the windows, or as many as it leaves. The resonance with more
+ * light counts. Atoms too fast for a pulse as long as this could be moved only by light so strong that it takes those on resonance to and fro
+ * many times, which is no mirror. So with windows much wider than the resonance a mirror is one for the atoms near its middle, and a splitter
+ * that cannot be found for all is found for those.
+ */
 function solve(p, goal = "mirror") {
   const { weights, [p.balance >= 0.5 ? "a" : "b"]: list } = windows({ ...p, rabi: 0 }, true); // the light sought is weak
   const f = (rabi) => {
@@ -13967,6 +13972,8 @@ function solve(p, goal = "mirror") {
       for (let j = 0; j < 14; j++) f((a + b) / 2) >= 0 ? (b = (a + b) / 2) : (a = (a + b) / 2);
       return (a + b) / 2;
     }
+    const { wide, half, speed } = scales(p);
+    return wide < 2 * half ? solve({ ...p, window: 0.99 * wide * speed }, goal) : solve(p);
   }
   const best = Math.max(...v);
   const i = v.findIndex((y, j) => j > 0 && y >= v[j - 1] && y >= (v[j + 1] ?? -1) && y > 0.5 * best);
@@ -14332,7 +14339,7 @@ const it_ = define({
   words: [
     "One pulse, made of two that differ in frequency by 2ω_m. Atoms move, so each frequency finds its own velocity along the lattice: A on one side of the middle and B as far on the other. For equal shares that is one pulse whose strength follows cos(ω_m t + φ_m).",
     STORY,
-    "Moving φ_m turns the phases of A and B in opposite directions, and φ₀ turns both together. So the two can be set apart, as a Bell test needs. Mirror and Beam splitter keep the duration and find the strength. Press on the map for another ω_m, or on the phases for another φ_m.",
+    "Moving φ_m turns the phases of A and B in opposite directions, and φ₀ turns both together. So the two can be set apart, as a Bell test needs. Mirror and Beam splitter keep the duration and find the weakest light that does it, for the atoms that a pulse this long can reach. Press on the map for another ω_m, or on the phases for another φ_m.",
   ],
   tell: (f, p) => {
     const [a, b] = f.sides;
