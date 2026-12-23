@@ -447,3 +447,20 @@ test("tools/build_site.sh writes every file that the pages and scripts need", { 
     rmSync(site, { recursive: true });
   }
 });
+
+test("tools/add_preview.mjs puts another branch beside the site and leaves the site as it was", { skip: process.platform === "win32" }, () => {
+  const site = mkdtempSync(join(tmpdir(), "qmkit-preview-"));
+  try {
+    execFileSync("bash", [join(root, "tools/build_site.sh"), site], { stdio: "ignore" });
+    const list = () => readdirSync(site, { recursive: true }).filter((f) => /\.(html|js|css)$/.test(f) && !f.startsWith("claude-dev"));
+    const was = new Map(list().map((f) => [f, readFileSync(join(site, f), "utf8")]));
+    execFileSync("node", [join(root, "tools/add_preview.mjs"), site, root, "claude/dev"], { stdio: "ignore" });
+    assert.deepEqual(new Map(list().map((f) => [f, readFileSync(join(site, f), "utf8")])), was);
+    const made = readdirSync(join(site, "claude-dev"), { recursive: true });
+    assert.ok(!made.includes("previews.json"));
+    for (const file of made.filter((f) => f.endsWith(".html"))) assert.match(readFileSync(join(site, "claude-dev", file), "utf8"), /<meta name="robots" content="noindex">/);
+    assert.deepEqual(JSON.parse(readFileSync(join(site, "previews.json"), "utf8")).previews.map((p) => p.path), ["demo/", "claude-dev/"]);
+  } finally {
+    rmSync(site, { recursive: true });
+  }
+});
