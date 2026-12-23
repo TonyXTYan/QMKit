@@ -13817,6 +13817,472 @@ function bound(c, { frame: { n, waiting, contrast: { sorted }, visibility, disti
 return { default: it_ };
 })();
 
+// js/free-flight.js
+const m_js_free_flight_js = (() => {
+// Free flight of a wave in two dimensions in one stroke, and the far field that shows its momentum. In JavaScript only: it stands beside
+// qmkit.js, which it needs a Grid2D of, and is no part of the library that every implementation has. docs/fourier-flight.md says more.
+//
+//     import { Grid2D } from "./qmkit.js";
+//     import { freeFlight } from "./free-flight.js";
+
+const { PI } = Math;
+const asComplex = (psi) => (psi?.re !== undefined && psi.im !== undefined ? psi : { re: psi, im: new Float64Array(psi.length) });
+
+/** Separable continuous-transform convention, sampled on a periodic Grid2D. Copies input. */
+function flightTransform2D(grid, wave, inverse = false) {
+  const { gx, gy, nx, ny, size } = grid;
+  const p = asComplex(wave);
+  if (p.re.length !== size || p.im.length !== size) throw new RangeError("free flight needs one complex sample per grid point");
+  const re = new Float64Array(size), im = new Float64Array(size);
+  const go = inverse ? "fromK" : "toK";
+  for (let i = 0; i < nx; i++) {
+    const row = gy[go]({ re: Float64Array.from(p.re.slice(i * ny, (i + 1) * ny)), im: Float64Array.from(p.im.slice(i * ny, (i + 1) * ny)) });
+    re.set(row.re, i * ny); im.set(row.im, i * ny);
+  }
+  for (let j = 0; j < ny; j++) {
+    const col = gx[go]({ re: Float64Array.from({ length: nx }, (_, i) => re[i * ny + j]), im: Float64Array.from({ length: nx }, (_, i) => im[i * ny + j]) });
+    for (let i = 0; i < nx; i++) { re[i * ny + j] = col.re[i]; im[i * ny + j] = col.im[i]; }
+  }
+  return { re, im };
+}
+const flightCopy = ({ re, im }) => ({ re: Float64Array.from(re), im: Float64Array.from(im) });
+
+/**
+ * Free Schrödinger propagation in two dimensions (H=p²/(2m), p=ħk).
+ * The periodic-grid spectral solution has no time-stepping error.
+ * detector(t) instead evaluates the sampled open-space Fresnel integral, on x=ħtk/m.
+ * It is accurate for localized, adequately sampled sources; no periodic wrap at the output.
+ * |detector.wave|² × (ħt/m)² is density with respect to d²k, not d²x. `phi` is the same wave without its factor exp(i m|x|²/(2ħt)) m/(iħt),
+ * which turns faster than the detector's samples can follow; at late times it becomes the momentum wave.
+ */
+class FreeFlight2D {
+  constructor({ grid, psi, m = 1, hbar = 1 }) {
+    for (const [k, v] of Object.entries({ m, hbar })) if (!(v > 0)) throw new RangeError(`${k} must be positive, got ${v}`);
+    if (grid.kind !== "periodic" || !grid.gx || !grid.gy) throw new RangeError("free flight needs a periodic Grid2D");
+    if (!Number.isFinite(m) || !Number.isFinite(hbar)) throw new RangeError("finite mass and hbar required");
+    this.grid = grid; this.m = m; this.hbar = hbar;
+    const wave = asComplex(psi);
+    this.initial = flightCopy(wave);
+    this.phi = flightTransform2D(grid, this.initial);
+  }
+  spectrum() { return flightCopy(this.phi); }
+  at(t) {
+    if (!Number.isFinite(t)) throw new RangeError("finite time required");
+    if (t === 0) return flightCopy(this.initial);
+    const { grid, hbar, m } = this;
+    const f = this.spectrum();
+    for (let i = 0, q = 0; i < grid.nx; i++) for (let j = 0; j < grid.ny; j++, q++) {
+      const angle = -(hbar * t / (2 * m)) * (grid.gx.k[i] ** 2 + grid.gy.k[j] ** 2);
+      const c = Math.cos(angle), s = Math.sin(angle), r = f.re[q];
+      f.re[q] = r * c - f.im[q] * s; f.im[q] = r * s + f.im[q] * c;
+    }
+    return flightTransform2D(grid, f, true);
+  }
+  detector(t) {
+    if (!(Number.isFinite(t) && t > 0)) throw new RangeError("detector needs positive finite flight time");
+    const { grid, hbar, m } = this, scale = hbar * t / m;
+    const chirped = flightCopy(this.initial);
+    for (let i = 0, q = 0; i < grid.nx; i++) for (let j = 0; j < grid.ny; j++, q++) {
+      const angle = (grid.x[i] ** 2 + grid.y[j] ** 2) / (2 * scale);
+      const c = Math.cos(angle), s = Math.sin(angle), r = chirped.re[q];
+      chirped.re[q] = r * c - chirped.im[q] * s; chirped.im[q] = r * s + chirped.im[q] * c;
+    }
+    const f = flightTransform2D(grid, chirped);
+    const phi = flightCopy(f), densityK = new Float64Array(grid.size);
+    for (let i = 0, q = 0; i < grid.nx; i++) for (let j = 0; j < grid.ny; j++, q++) {
+      densityK[q] = f.re[q] ** 2 + f.im[q] ** 2;
+      const angle = scale * (grid.gx.k[i] ** 2 + grid.gy.k[j] ** 2) / 2 - PI / 2;
+      const c = Math.cos(angle) / scale, s = Math.sin(angle) / scale, r = f.re[q];
+      f.re[q] = r * c - f.im[q] * s; f.im[q] = r * s + f.im[q] * c;
+    }
+    return { wave: f, phi, densityK, x: grid.gx.k.map(k => scale * k), y: grid.gy.k.map(k => scale * k), dx: scale * grid.gx.dk, dy: scale * grid.gy.dk, scale };
+  }
+}
+/** Analytic free-flight API. The two Fourier transforms never modify the input. */
+const freeFlight = Object.freeze({
+  toK2d: (grid, psi) => flightTransform2D(grid, psi),
+  fromK2d: (grid, phi) => flightTransform2D(grid, phi, true),
+  twoD: (options) => new FreeFlight2D(options),
+});
+return { freeFlight };
+})();
+
+// demos/fourier-portrait.js
+const m_demos_fourier_portrait_js = (() => {
+// Momentum target: 1933 portrait of Erwin Schrödinger, unknown photographer, NAC archive 1-E-939.
+// Public domain; local derivative downsized to 78×108, contrast adjusted, softly tapered. See docs/fourier-flight.md.
+const encoded = [
+  "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+  "000909090909090808080808080708080808080807070706050404040404040505060606070707070707070707070707070707070707070707070708080808080808080808080808080808080800",
+  "000921212121212121201f1e1e1d1e1e1f1e1e1e1d1c1a1714110f0f0f1011131518181918171819171818191917191a1b1c1c1c1d1d1d1d1d1d1d1d1e1e1f1f1f20201f1f1f1f1f1f201f200800",
+  "0009214645454545454440403f3e3f404140403e3d3b38342c25211d1c1a1817171e2f2d1c161a1d1c2121211b1a1d263035393c3d3d3d3c3d3e3e3e3f4041424343434343424242424444210800",
+  "0009214671706f6f706d68666665666869686865645f4d39332f2c281a1415130f0d1e22121010141a2122201d1c1e1e232b3a4959636262646465666667696a6b6c6d6d6e6d6c6c6b6d44210800",
+  "000921467297999b9b97918e8c8d8e91938e908f7f54291b1c1e202015171515150f1318151a15141922232a25232323242325283765878988888b8e8e8f93959596979797979797976e45210800",
+  "00092147729cc1c2c1bcb5b2afafb1b5b5b1ab95612b20261a1718191717151515181a14141a1a231a1b282c2724262f252b282426346da0aba7acadb0b1b5b7b8b9bbbbbdbbbaba976f45210900",
+  "00092246729ec2dad9d3cdc9c7c7c4cacb9d5e3e2e2927272119211e1b141211171f1a17151c242d2026282926222b2924302b2126252a58a6c0c4c4c4c7cbceced1d4d4d5d3d1b9976f46210900",
+  "00092147729cc0d8e0dad2d0cdd0d0cb9747373e3025252d2129231c1d151e191a202a20131e2d3531282322212524202f332f1b1d1f1b19458db7c9d0d1d4d7dadbdcdbdbdad2b9987045210900",
+  "00092247719cbfd8dfd9d1cfcab9946c342b41463522232935301e24231f231b1c3e30191625373d393433262121232b2c312b1a1a19161d1a2e52637cb1d5d6d8dadcdbd8dad1bb977046210900",
+  "00092248719cc1d9ddd8d2cca3623a2522282b2c2c2b2328322a2b3323291f1c3645292220353a464e553c2425252b2f282d291a19181c1f1e1f241f223f97d9d8dadcdddadad2bb997146210900",
+  "00092246719dc1d7dbd8cda9633525211e1c1d2128362d2f263335332b27202b4343332328424a66664e34313a414536372b231e141b232027222425231f34a1dbdbdcdcdcdbd4bd9b7147220900",
+  "00092246729cbfd5dacfb78137201a1f1f1b191d283f302523383c3730343a494834342f364a5c6f54474a556b5f4b574d48432f2925282b282735341d1b1844c3dedddedbdcd5bf9c7247220900",
+  "00092147709abdd6d1c3a34421241e1c1c1e1820253126181b3538392e3e62533b3d4444403653554067676f6c5760716f4f4e624a454b4d3a4457442e24222581dadcdddeddd6bf9d7247220900",
+  "00092247709bbfd0cac682312627291b181b1a26272623191f2d403c304173492e4e67382b366550685f69634f6d53644e4f6567536e5f5a53695f554735302342bfdfdedfdcd6bd9d7248220900",
+  "00092146709cbcccd69f4c2e2c2926201d1e1a21221e211d2228362f283b6c432a4f5d302c5a5b4d55586d383d37272d3a464b332d3a443b404a4c4d4955563a2872d3e1deddd6bf9c7348220900",
+  "00092146719ab7d3a13a272a28252527252b201d1e1b1f1c252522251f3d54402f5d4e31464c3d35455d3b201e162126352e351f1f272a3038363534344b6648262e96d9dadcd6bd9b7248220900",
+  "000921467199beb54e3c413b36221f1f2220261f18201e1f242f262d2b41443a445344474a3d3d3e563e342a33383e3b4b5d543a2f292821261f2f3236537a693d2d65c1d9dad6bd9a7248220900",
+  "000921456f99ba803e4437343027252220211f201b1b2026363c343639444f56605a6055575e696162545e6d818a788c98929d947e6d462c231c1a2438405d715e45376bbfdad2bd9a7147220900",
+  "000921466f9aa5593a4f3f26242522211e191a1b1e2435445a57525260656b848587847a9091888ca09fa4aabcb7bbc6c3c1c2bcb4baa57d4f2c1d272d222936516f775786c8cfbc9b7147220900",
+  "00092246709b8c3e4d5a2f26241d1e1f1b1c1e1c2a455968726d7184868497a29daca6b0b5adb5bcbfc2c3c1c9ccd3d5d4d2cbccd0cdc7baab752b1413101111233f524e5279afaf957047220900",
+  "0009224671976f324f3c2526251f201e191a1b294e6c7e8d928e949ea5abb3bdbbb9c2c8c2c7cbcecfcccacbd4d6d3d6d5d3d2d1d3d1d0cac8bb8f3c1b1a1c1a1a33342f41567f9d8f6d47220900",
+  "0009224671955f323a2b29242420211f1c1b2649678a969a9ca1a3b0bcbebcc0c1c5c8cccccbcdd1d2d1d4d4d4d6d8d9d7d7d8d9d6d7d5d2cec7c6953c201f232a45625345426278816946220900",
+  "0009224671956337332a2723231f2522192141668998979898a7acb1c0bfc2c5c5c9cacdcfd4d5d3d0d1d2d4d5d7d8dcd9dcdad8d9dddcd8d2cdc9c8914324252a3e6d8e70475571786241220900",
+  "0009224670997537312523221e2327221e3a688d9d96969995a7a4b4c1c2c6c9ccd0d1d4d0d3d5d4d0d3d3d6d9dadcdfdfdfdddddedcdfdad6d7cdccc67f3c3c2d345070847e64716e5d41210900",
+  "00092247709e943d2c272520232c26222e5d879d9c9794959ca5b3bcb9bfc6c8d0d1d6d7d3d5d0d1d4d6d8d7d8dde2e3e2e3e4e1e8e8e0e0dddad1d1d1b7684b6a50485a5859535b685c40200900",
+  "00092246719ba456332d27252b252b2b447b99999a92969ea4abb4b9bbc1c6ccceced3d6d7d3cbced3d6d6d7d8e1e4e8ecf0eff0f1efe6e2e0dad6d6d9d4a1526c96584b4d495644424c3b200900",
+  "0009224772999253322a242825262f315a919e96978e90a0a9aeb0b6bebdc6c9cbcdd2d4d6d1ceccd3d9d8d8dee6e8eff4f7faf9f6f1eae3e4e2dbd8dbdac2875381855b53414f43353e3d210900",
+  "0009214772988d4b332b292225342e3f72949493908e929fabb4b6b7bbbdc2c3c8cfcecfd3cdcecfd1dadddde3e6e8f0f6f8fdfcfcfaf4eae7e6dddadcdad5b89877814d40433632232b3b210900",
+  "00092247719b9e633529262a292e35548598928d838e8ea4b1babdbbbbb6bac0c3c9cbced1cccfcdcfd6dddee3ecebedf7fafbfaf9f6f4ede8e3dcdee0ddd4c9ab8f65412536432d1e2336200900",
+  "00092247729ebab4713729292e2c3a608f968b8a7f8088a2a6afb1b3b7bcbab8c4c8ccd1d0d2cbccccd6dbdce3ebeef2f8f9f8f7f8f5f2edeae4dddde2ddd2ccb4774d3934363f2f2d313b210900",
+  "00092247739ebed4c2542a2a2c36446c948d7e7f7e7e84898d9ba2a39eb3b7b8c2c9ced0d2d0cecbd0d2d2d4dce1e7eef3f7f4f5f6f5f3f2ebe6dfe0e4ddcecbbd83433936261c1e3b5e44210900",
+  "00092247739ec0dbcf56292c2a31446e928578747a7f7a737c838c929dadb8c1c2c5cdd0cfd1d1d1d5d8d6dbd6e1e5e4ecf3f2f2f4f2efefebe5dde0e2dec7c3c1a77f44272623213c6346210900",
+  "0009224874a0c2dac84e2a2f2b3042758c7c757672736f7071838d919aaab9bfc3c3cdcdccd0d3d3d5dbd5dddeebefeeedefebeceeedebeaebe4e1e1dfd9c7c6b4978b6930273429586844210900",
+  "00092248739fc3ddcf612d2b2e2e4573847d786b686870767d8c8e9697a5afb7bcc5ccd0d0d2d3d7dad9dcdfe2ebedf0eff1f0eceaececeaebe4e4e1e0d5ccc0b6a08c78432b3b4b767146220900",
+  "00092348739ec3dbe5b13e2d35334772867a736667666f758285899ca6a1a6b3b6bec2cbcfcad0d2d7d2d7dfe7eff0f3f3f0f3f1efebe8ecece5e3e0dcd2c8b2a59c9979382d223d836f47220900",
+  "00092248749fc4dce5d15e2e3832446d807b706964656e7a817e8790a0aab5b8bdc4c8c9cdcbcfd4d9d6d4dae6e9f1f5f7f5f1f0eee9e8edeae5e2e0dacfc6b99c90926b382c263c7f7147220900",
+  "00092349739fc3dce5d97b3738353f5f757a736c6a65666f798b9a99a2a7b2b9b9c6cac6cecdcdd6d7d8dfe5e9eceef6f4f5f4f0eeeceeede8e0dfe1dbd3c3a899877461382f28377d7146220900",
+  "00092349749ec3d9e3e1963334373c566e786c5e685f65707085969fa4acb8bebbc7cecaccd3cbcdd7d6dee2e3eaf1f9f6f7f8f6f3f1efefe9e3e0ded9d0c4a183795a573936365b8e6f47220900",
+  "00092349749fc3dae1e4a43b2e32364b6a757062656965666f8495a5b0b0b7bfc0c7cdcecdd0cbc9d1d1dadcdfeaeff5f7f5f6f5f2f0edf1eae2dfd9d8d0c89c6568524b4443598c986e46210900",
+  "00092349749fc3dbe1e5aa392f3736506f726b5e6363666a6d818c9fb3b5b7b5c1cccfc9ced2c5c4cbced4dcdbe4f2f5f7f7f6f4f2f2f2f0eae4ddd7d6d6d3a35b665e403744687d886e46210900",
+  "00092248749ec2d9dfe0a1372c3532547675685c686e62686b758da2b2b5bbbcc7ccd2ccc9cecbbcc4cdd8d7e2eaf5f8f6f6f5f4f4f6f4f0e7e5ddd8d5d7d7c18060623f302c2e47766845220900",
+  "00092247739ec2d7dcda8c302d302e5674716d666c6d666b6e6f7e98a9b4b5b6bbc7d2cbc5cecabdc0cbd2d3dce9f1f5f7f6f4f2eff2f3f0e8e4dbdbd7d5d7cba66b4c4431242637696746210900",
+  "00092247739dc1d7dfd2642127373157726f6b6f6c746f707f808497a8b8b6b6b4bfcec5c4c8cac3c3caced2d7e3ecf1f2f2edeae8edeeefeee7d8dad7d5d7d1b6814b3d352a2438716847210900",
+  "00092247729dc0d7dec65226282f2e4c6f726b6b78818497aaa59c9dabb6b5b5babdccc3b9c2cacec3cac7cdd0dae2dddbdcdfe1e0e2e8ecece9dcd9dcd8d4d5c07b5b3643472848856a46210900",
+  "00092246729cc1d7ded28132232926466c726a76888889939c908e8a9ab0b5a6afb9c4bdb9bec4cac4c9c0bfb6b89d766e747b93abd1dce3e6e6ddd3dddad6d7c668543a392c2052886d45210900",
+  "00092247729dc0d8dedbbc59222a1f47706f7c82857461766e4b3f464d6d7a718899b3b6b5bfbcc1c2c1b1a1845d2d2430303640455baacbd0d4d8d4d6dad8dac66238292329456f896e46210900",
+  "00092247729ebfd8dfdedc98291f194470727f76664d3d381d15121418182b2e405e8598a7bbbec5cabb966d451b39656f6c6680ab8377b9c6c7d3dad5dad8d8b8452f486c81929c896b45210900",
+  "00092247729dc0d9dfdadab7461611427277735e4440221f323934242a35233c3c27405889afbbcaccc993572d417268575354629ac8bb92bbccd0d9d9dbddd57b203349527989724d6346210900",
+  "00092147729dc2d8dfd8cc852b1711306b74613e34332f3c384749372a3b3d3b65371b376f9bb7cfd8c8a64c3e644a26242224435f6490b27bc1d5d3dee0d3852f4b35323b4f836a255548210900",
+  "00092147729ec1d9e0dda33b1c1a22123d604e392329302623281914261f18262e6a2c274548587fa5a56b2d4b4f32273126185a99973fb56f85c7d8d5b65c298aaa675a6ba5cf9f2e4c48210900",
+  "00092247739fc1d7dedf8c211f142c1f26463f242b3c23131020170941421f121d2f2610200a0a34a03b0e4d7d663529463f3c5bbed1b6b9972e3254603524a1dec2848fbfe1e1b53c4947210900",
+  "00092247739ec3d8dde280151c1729502d4540255230111b305c321f265c2a061c1805060714303c57130b77ba895e5f77757198cbd0d7decb36120c0f32ace9d8c56c78c9e2e1bd544f47210900",
+  "00092247739ec0d7dde37b0e182419703a2a21184b2a1e3c6080614f668057391b2307043291bcc2a93e0c89b6946e648896b0bbc0c1d3cec943103b67b3ebe2dcc4516ea7cadfc0625647210900",
+  "00092247729ec1d7dde38b10252a1046220623195941494041575a717a73533e2621051a74abc4d1e9be2487c7954b4f80a0b7c4c5bdcbd0b93465c9e4ece2e3e0c44f7693bbd4c36c6147210900",
+  "00092247739ec1d8dee1b82a21391e28382125196c41575653566278858340252c2206245f98c1d4dfec767cd4b27f5b5b86acc0c3b9c0c69143cce2e1e4e5e0dfc692c097a1bfc27f6a47210900",
+  "0009224874a0c3d9e1deda6b2347273280704f1e755a3c4950525b666c5d402d2a220c32559ac7dce5e6c878d6cecca68d848dacb4b1b4c85e88e7e0e7e4e6ddddcdd7f3c68798b7907046210900",
+  "0009224875a1c5dce2dee1aa363d1b327d79623e669e3a3c3e47464a55625933381615405a9ec4e0e4e2ed9394e8d9d9c8bab4b5b2b9cf9561d8e5e7e5e3e6e3dad1e2f0e0a58eac9e7346210900",
+  "0009224976a1c5dde4e0e1ca4f33194580775d5641979a513e3a3d45555f644e350627405ea5c8e2e3e3e8da6fa8e0dedaccc5c5d1c77d50c8eae5eae4e1e2e3d6d5eaf2e1c0a9b7a07347210900",
+  "0009224976a2c6dfe5e3e0d3602e17548277625a5752a89d695047515a6a6b4f1f0c3b4469a6cde9e5e5e6e9c3526b96b8c3bbaa85505ec7e8e3e5e4e0e1e5dfd4d8e9e9dae2d4c09e7347210900",
+  "0009224975a2c7dee3dfdfda7328143f79796a5a56503e5d7a76676a63482c0f102846496aa7cce7eae7e8e7e2a76b655b555a5f77addfe2dee1e5e2e0e5e6dad4dde1eff1f7e8c2a17448220900",
+  "0009224975a2c6dde4e1dfdf822c1d2f63725c544a4853402f2f362c1d120d141f414c556ca5cbe8edeaeaeae5dac8bfc1bbc8dcefefe5e4e3e1e2e2e7e4e1d8d4dfdae5faf7edc9a07448220900",
+  "0009224975a1c7dde4e4e0e093424d445165655244404148524c4b322927211f33475b626da4cae8eeeaebede7e3e6dfd5dde0e3e7e9e8e9e9e6e4e4eae8e0d7d2e2e2dbeef9e8c3a27548220900",
+  "0009234975a2c8dfe6e6e3e3b64e67653d49624d4b3b3e455054514e453324222e45575d618ec0e4efe7e8eeebe4e2e6e5e4e6e8eaebedeae7e7e6e3e6e7e1d4d0e1e2d8e0e8dac4a17448220900",
+  "0009234976a3c7dfe8e6e2e0da826a662c34624d43474a4853596b6b5f3e261e3b53475a6489acdaefe8e9edeaebdfd5dee2dee6eaebede8e8e8e4e6e9e5e0d2d6cacad8d4e0e1c8a27548220900",
+  "0009234976a3c9dfe7e6e3dde2c9866a332c6055484c4b515f656d5f49311a1b50604c5873a3b0daf1ebe8f0ececebd4cbd5dde7e8e8e6e1e5e6e7e5e2e5ddced7ceacc9dfece1c8a27548220900",
+  "0009234977a3c9e1e7e6e4dfe2e1ca863625535a4a504d525754553f3024151c515f57637ba6abc9ebe4e2edeae8eceacac1d1dde2e2e1dedce1e5e7e3e2ddd0d6ecdee1f1ebe1c8a17448220900",
+  "0009234a78a5c9e3ebe8e6e1e2e1e3c66136655b474f55474a4b453725171a2c3b484c666c7e9ec2d5dbdfd6d3dbeaf1e2c7bbcadbdfe3dad0d9e1e2e3e1d8cfddeff2f5efebe1c8a17448220900",
+  "0009234b78a5cce3ebeae7e2dae0e4e5d2c4bc5f454f56453d44422b19142b3436312c3d4c5e849ab7bd865b9ae1efececeacfb1bcdee6e1d6cddbdeddddd7d1e2f0eff2eeecdbc7a27448220900",
+  "0009244b77a6cce4ebeae6e2dfe2e5e4e9ebd56d4b475449443f38261228372f33322b25313d4d65a3909ab9d4edeceeedeff1dea5b4dae1dfccc6d8dbded9d1e5eff0f4eeebddc5a17448220900",
+  "0009234a78a5cbe4ecebe8e3e3e2e5e6e7e6df7a4e484945493b321e223d3132332d3230242b3d41567fc6e1e5e4e8e9ebebedf1e2aab4daded3bfd5dbdcd6d3e7f2f1f2edece0c5a07449220900",
+  "0009234a78a6cbe2ebeae8e3dee0e6e6e8e6e58d4e4d3b43484025203f3a3433332e31292f4c6b2a3688bad8dee1e6e8e7e9e8e7efe6b1bcdad6c2d4dadcd2d2e9f0eeefedebddc4a07448220900",
+  "0009234a78a7cbe4ebeae7e3e2e3e6e9e9e5e8a2524e383b4938214544353d383733332f37749b57317ab1cedddce1e3e4e3e2e2e3eadfbfd7dbcbd8dedcd2d2e9edf0efece9ddc39e7348220900",
+  "0009234a78a6cbe4eaebeae6e3e2e5e9e9e5e9be544b3a3a4f353d593e36333237312b3a67a6b8784585bcc1cdd5d6d6d1d3dadadedde3dbd6dccde1e3ddd3deeeeaf0f0ece8ddc39e7348220900",
+  "0009234b78a5c9e5eeeceae4e2e2e5e7e9e7e8d56a4a43394d3d504f392e2a2c373437456ab1d29e74a6bfccd0d3d7d3ccbfbbc2d2d2d1e6dddbd8e3dedbd8f0f8eaefefece8dec49e7247220900",
+  "0009244b78a7cce6eeece9e6e1e1e6e6eae7e6e2884e473b4743543b31261f242d20232a284f88a28682788aa3b2b9c3b6947a87a8b9cce6e1ddd8dcd9d8dbf7fbecefeeebe5dbc19c7247220900",
+  "0009244b79a8cde6efedebe5e1e1e5e7eae9e5e9a7564c3638495332281e0b0b0c121f27221e264d584759637892a7c7b6a7bbbaafb7cfe5e3deddddd6d1defcfdefefece9e6d9c29c7248220900",
+  "0009244b79a8cfe6f0efece5e2e3e4e6eae9e5e8cb614339334a4c36291e0f13202035435350657e807c8db7d8e7ece0c0d2e3deccc7d9e3dfdedcddd8d2ecfffff1f0f3eee6dcc39d7247220900",
+  "0009244b79a7cfe9f0efeae5e3e2e4e7e9e9e8e5e58a444337424c3b3f3123212d3538507f95b7c9cdd1d6dde2e2dbcfcfe5e5e1d2cad9e1dcdfded5cfd9f9fefff5f4f4eeeadfc59d7146220900",
+  "0009244b7ba9cfe9f0f0eee8e2e1e4e5e8e9e7e2e8c14f4439434e41423d282b333942424a5785949fa0a6baccd4cfd5e0e2e7e6dcd1d7e0dde0ddd4d3e9fffefef2f3f7f2efe6c9a07247220900",
+  "0009244c7aa8cee7f0f0ece7e2e1e3e3e6e8e7e4e0e08639433c483f454a454c453f3e373b4d676a738c8ca0bccbd6dedde4e6e1dad7dbdbd8dcd2cdcbf8fffffcebf1f4f7f2e9d2a57346220900",
+  "0009244c7ba9cfe8f1efece7e3e1e2e3e5e8e4e4dfddd3683e3d424746585d5e5c4c45363c4e626a6ea2b2abbbd3deded9dfe2e2d9ced6d4d8d1cfb0d3fcfdfff9e8eff2faf4ebd1a57748210900",
+  "0009244c7ba9cfe9f1efeee7e2e0e1e3e5e7e3e1e3e0debc513d42544c4f5b5f65514b53596f797384a1c2cfced3dddddde2e3e1dad4d3d4cdcdb5abf4fefafdede7f8f5f9f1eccca57849220900",
+  "0009244c7ba9cee7efeeeee8e1dee0e1e5e6e4e3e0dcceb9613c40554d4141465b5a56686c6c8485a4bdcedde4dde0e2e2e6e1e1dad2d2d1ccb994e5fffef4fce3e9f6f8faf7eed1a97a4a220800",
+  "0009244b7aa9cde5eceaeae5e0dfdddde2e4e1d2b79e9a7a448158464e453f384961706a6c747e81a7c5cfdfe3e2e4e5e4e4e1dfd4d2d0d0c083cdfcfefbf4f6e1f4f9f8f9f9eed4ac7b4b230800",
+  "0009244c7aa7cce4eceae9e5e0dedddbdbc8a26e6370885e34a4a2575154483f44586981837f7e95b5bdc8d9e1e2e2e5e2dedfdbd0cbc9c286bcf9fcfff3f9e7ddf2f6f7f8f9efcfa8794b230900",
+  "0009244c7aa8cce4ebebeae3dedbd6c1965f3f48668281402e9ebd854c4f413e3e45586a6f7c81a3b5c0c1d1dbe0e0ded6d7d5d3ccc0bc87a8f6fdfefdf1f9d3e6f3f6f3f6f4f0d2a57a4a230900",
+  "0009244b7aa7cbe2ebe9e9e3d9cba46737344c66757f71392496be9d4d2e40433b44464747688093a4b3b5c6d1d1d6d7d3d2cdcbbbbe9392f3fcfefff3fbebd6edf2f7f3f9f3e9d0a77b4b220900",
+  "0009244b79a7cae0e9e7e5dabc89533232526a6c757a5e2b1b83c0b4701c1d37403734343343688facb4adbcc6c6cccac8c9c6b1aea482e4fefdfffdf1fbd0d8eff6f9f7f8f8ebd5a97749220900",
+  "0009244b79a2c9e1e9e1d0a2663c2a2f4c6a71726d6f51271264beb8974207122e3c392e2c30426c99b29c9caeb7bcc1c0b6a09ca67dd2fbfafcfff2f9e5c8e6edf1f3f6f8f9eccfab7a49230900",
+  "0009244a78a2c9e0e1c38751322a2f44636b697069684f250e41b4bbb0832f070e2331292928313f659c9486888d90908c8a9ba775bbf8f9fbfff9f1f4bbcceaf0f4f0edf2faf0cfad7d49220900",
+  "0009234a77a4c8d7bd76452e27373d506a746664696047250d25a5bdbbac761f080e1e2327282927385a605d4f494e54709aa77baef6fbfdfffef2fcd6abd4e9efeef2f3f0f0edcfa97a4a220900",
+  "000922466c95b5a66b3f2b27354758676a716f66665e3d1a0b1794bcbbb7a56e20061623211f1e1d23262c2f33354f7d9e9083c6f3f7e9e4f6f4f3f2a6c4e5eef2f6f4f0f4f1eccea4794a220900",
+  "0007182f4d6c7350332729383f515e636d6b6868695c3a170b0d7eb6b6b5b5a7742e091a2827231f29363e46465b899a899ee0ecb2885854b3ebf8bfa0d0e6eef3f3f3f1f7f4ecd0a77749220900",
+  "00040d1f3d4d3c2b21213343475f61606b73686867522e170b0764acb5b8b3ada997682b1e273033485768636463758ec3e2a760282f4354b6f6e588b6dcebebf0f0edeff3f1eecfa97647220900",
+  "00030d233430272023323d3a4c5d656b696e5e605f4a27140b06479eadb7b3aba5a7b0a56d301d3657606d604353a5deb7551a181a1c2e56a1d79f9ed7d7e9eceef5f1eef2f1e9cca57747210900",
+  "00031021231c191d36424b42414e61716d6a5d5c564a2d1c0e042384a3b2b3aeb3b4a8aec4b57640526a532d68cbca712d1824251e1d171e2a3044bdd7d8e1ececeeeef0f3f1e4caa3764a210900",
+  "0004101919151427343b4e4c4b475b6f636b6b5c48403c2e12040e5971675f586687acbdc4cad9bb8b5b3c7bbe8534161b202b34302214151d1b52c9dae2e1e6eeedefedf3f4e7c9a37848210800",
+  "00040d13131222383941474d525263685d6658534b4e533a1a060a1d1909070807173d75aabeb4918c917e8538141c29222b3d42322717141d2b7fcfdbe5dfdeecedefe8edf2eccda77848210800",
+  "00030b100e1a383a4244444f59555a6260574f4c5f60502f0f070e0e0b11100f1515132d5e5f382d30522311101720322f38474c3b2c18141938abd1e0e7e9dfe7ecedefedf0e8c9a27448210800",
+  "0003080a10273a444645494c5657585861563f40534e412e0f050d15100f0f10111b27475c1f1f30413106090d0d1d323340585b492c1d161457c2d1d4dbded9dae1e5e7e1e5e9cba67749210800",
+  "0002060b1e3741484038434c5255555551473339403d2c160c0d14150f0b140e10182d58664826203a401c0602081a2e3b4e4e53432d21171266b9bfbcc1c6c2b8c3c9cac8cccbcaa47747210800",
+  "000206132e3f3b35302d35444d4739423d312c31343b250c08110f0c0e0c0c0d0e1624414d4f1e08252c4e1f0306142c3d4245493e2d25191b729a97959ca0a09a9ca0a2a1a5a6a6a37446210800",
+  "0001091f3233302926292732342b27282227242227281e0b04070b0a09090a0a0b111a262e452404100b2b28050412202b3237382d241e1322626e6e6d6f707577707277797a7879747547210900",
+  "0002102321221b191b1d1d23211c1b14171a17171a1b180a0203080606060707070c131a1e23270a0202101605030f181e2122231e1a160c2242444546454546484642494a4a4a49494948210800",
+  "0004121110100d0c0c0d0e100f0d0b0b0d0c0b0a0b0d0c07020103030303040403060b0d1114150a0102080a0305090a0c0e11110f0d0b0717222121222121202122202022232222232222210800",
+  "000505050404030304040304040303030303030304040403010001010101010101020305040506030000020101020203030404040303030307090909090909080909090809090909090909090800",
+  "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+].join("");
+const portrait = { width: 78, height: 108, values: Uint8Array.from({ length: encoded.length / 2 }, (_, i) => parseInt(encoded.slice(2*i,2*i+2),16)) };
+return { portrait };
+})();
+
+// demos/fourier-flight.js
+const m_demos_fourier_flight_js = (() => {
+// A hands-on Fourier instrument: draw one complex field, watch its conjugate plane, then release it.
+const { freeFlight } = m_js_free_flight_js;
+const { Grid2D } = m_js_qmkit_js;
+const { portrait } = m_demos_fourier_portrait_js;
+const { STORY, choice, define, range } = m_demos_kit_define_js;
+const { SANS, disc, pixels, polyline, percent } = m_demos_kit_draw_js;
+const { canvas } = m_demos_kit_pictures_js;
+const { HUES, hues, level } = m_demos_kit_plain_js;
+
+const { PI, sin, cos, atan2, hypot, sqrt, exp, max, min } = Math;
+const FLIGHT = { n: 128, length: 32, end: 100 };
+const scenes = [["portrait","Schrödinger portrait"],["gaussian","Gaussian"],["two","Two spots"],["vortex","Vortex"],["grating","Grating"]];
+const fields = [["amp","Paint amplitude"],["phase","Paint phase"],["erase","Erase"]];
+const clone = ({re,im}) => ({re:Float64Array.from(re),im:Float64Array.from(im)});
+const density = ({re,im}) => Float64Array.from(re,(v,q)=>v*v+im[q]*im[q]);
+const peak = (a) => a.reduce((x,y)=>max(x,y),0);
+const box = (v,a,b)=>max(a,min(b,v));
+
+/** Deterministic presets. The portrait's luminance specifies momentum density, not position density. */
+function prepare(grid, scene) {
+  const re = new Float64Array(grid.size), im = new Float64Array(grid.size);
+  if (scene === "portrait") {
+    // The coherent zero-phase spectrum is inverse transformed, not a painted initial Gaussian.
+    const { width, height, values } = portrait;
+    const left = Math.floor((grid.nx-width)/2), bottom = Math.floor((grid.ny-height)/2);
+    if (left < 0 || bottom < 0) throw new RangeError("portrait requires the demo sampling grid");
+    for (let y=0;y<height;y++) for (let x=0;x<width;x++) {
+      re[(x+left)*grid.ny + (height-1-y+bottom)] = sqrt(values[y*width+x]/255);
+    }
+    return grid.normalize(freeFlight.fromK2d(grid,{re,im}));
+  }
+  for(let i=0,q=0;i<grid.nx;i++) for(let j=0;j<grid.ny;j++,q++) {
+    const x=grid.x[i], y=grid.y[j], r2=x*x+y*y, g=exp(-r2/6);
+    if(scene==="two") re[q]=exp(-((x-3)**2+y*y)/2)+exp(-((x+3)**2+y*y)/2);
+    else if(scene==="vortex") { re[q]=x*g; im[q]=y*g; }
+    else if(scene==="grating") re[q]=g*(1+cos(3*x))*(1+cos(3*y));
+    else re[q]=g;
+  }
+  return grid.normalize({re,im});
+}
+class FlightRun {
+  t=0; end=FLIGHT.end; past=[];
+  constructor(params) {
+    this.params=params;
+    this.grid=Grid2D.periodic({n:FLIGHT.n,length:FLIGHT.length});
+    this.reload();
+  }
+  reload() {
+    this.past=[];
+    this.initial=prepare(this.grid,this.params.scene);
+    this.rebuild(); this.t=0;
+  }
+  rebuild() {
+    this.flight=freeFlight.twoD({grid:this.grid,psi:this.initial});
+    this.phi=this.flight.spectrum();
+    this.momentum=density(this.phi);
+    this.source=density(this.initial);
+    // Boundary bands are diagnostics, not a proof of absence of aliasing.
+    const n=this.grid.nx, margin=Math.floor(n/10), dk=this.grid.gx.dk;
+    let edge=0, high=0;
+    for(let i=0,q=0;i<n;i++)for(let j=0;j<n;j++,q++){
+      if(i<margin||j<margin||i>=n-margin||j>=n-margin) {
+        edge+=this.source[q]*this.grid.dA; high+=this.momentum[q]*dk*dk;
+      }
+    }
+    this.edge=edge; this.high=high;
+  }
+  rewind(){ this.t=0; }
+  seek(t){ this.t=box(t,0,this.end); }
+  advance(by){ this.seek(this.t+by); }
+  mark(){this.past.push(clone(this.initial)); if(this.past.length>30)this.past.shift();}
+  undo(){if(this.past.length){this.initial=this.past.pop();this.rebuild();this.t=0;}}
+  paint(plane,tool,from,to,radius,angle){
+    const g=this.grid, wave=clone(plane==="position"?this.initial:this.phi);
+    const axes=plane==="position"?[g.x,g.y]:[g.gx.k,g.gy.k], width=2*radius;
+    const A= sqrt(peak(density(wave)))||1;
+    const [ax,ay]=from,[bx,by]=to, dx=bx-ax,dy=by-ay, d2=dx*dx+dy*dy;
+    for(let i=0,q=0;i<g.nx;i++) for(let j=0;j<g.ny;j++,q++){
+      const x=axes[0][i],y=axes[1][j];
+      const t=d2?box(((x-ax)*dx+(y-ay)*dy)/d2,0,1):0;
+      const d=hypot(x-ax-t*dx,y-ay-t*dy)/width;
+      if(d>=1)continue;
+      const w=(1-d*d)**2, a=hypot(wave.re[q],wave.im[q]), p=atan2(wave.im[q],wave.re[q]);
+      if(tool==="phase"){
+        // Blend along the shorter arc and preserve local modulus.
+        const ph=p+w*atan2(sin(angle-p),cos(angle-p));
+        wave.re[q]=a*cos(ph);wave.im[q]=a*sin(ph);
+      }else{
+        const v=(1-w)*a+w*(tool==="erase"?0:A);
+        wave.re[q]=v*cos(p);wave.im[q]=v*sin(p);
+      }
+    }
+    const next=plane==="position"?wave:freeFlight.fromK2d(g,wave);
+    if(g.norm(next)<1e-15)return;
+    this.initial=g.normalize(next);this.rebuild();this.t=0;
+  }
+  frame(){
+    const g=this.grid, t=this.t, dk=g.gx.dk, switchAt=g.dx/dk;
+    let wave, drawn, shown, spacing, coords, score=null;
+    if(t<switchAt){
+      wave=drawn=this.flight.at(t);
+      shown=density(wave); spacing=g.dx;coords="periodic";
+    }else{
+      const d=this.flight.detector(t);
+      wave=d.wave; drawn=d.phi; shown=density(wave);spacing=d.dx;coords="scaled";
+      // Both densities use the same d²k measure; overlap = 1 - total variation.
+      let distance=0;for(let q=0;q<g.size;q++)distance+=Math.abs(d.densityK[q]-this.momentum[q])*dk*dk/2;
+      score=box(1-distance,0,1);
+    }
+    const norm=shown.reduce((s,v)=>s+v,0)*spacing*spacing;
+    return {initial:this.initial,phi:this.phi,wave,drawn,n:g.nx,dx:g.dx,dk,spacing,t,coords,score,norm,edge:this.edge,high:this.high,undo:this.past.length};
+  }
+}
+
+// Large square planes, same x/y orientation. The detector zooms to its physical extent.
+// Three in a row, or position and momentum side by side over the detector, whichever leaves them larger.
+function layout({w,h,room=0,head=0,still=false}) {
+  if(!still)head+=50;
+  const H=max(80,h-room-head), gap=16, labelled=42, top=23, last=14; // the detector has one more line under it
+  const two=min((w-gap*3)/2,(H-2*labelled-gap-last)/2), three=min((w-4*gap)/3,H-labelled-last), narrow=two>three;
+  const s=max(32,two,three);
+  if(narrow){
+    const x=(w-2*s-gap)/2,y=head+max(top,(H-(2*s+2*labelled+gap+last))/2+top);
+    return [{x,y,s,plane:"position"},{x:x+s+gap,y,s,plane:"momentum"},{x:(w-s)/2,y:y+s+labelled+gap,s,plane:"detector"}];
+  }
+  const x=(w-3*s-2*gap)/2,y=head+max(top,(H-s)/2);
+  return ["position","momentum","detector"].map((plane,i)=>({x:x+i*(s+gap),y,s,plane}));
+}
+// The detector is magnified with the momentum plane, so that the two can be compared, but not before it has begun to expand.
+const magnified=({coords},plane,{zoom,spread})=>plane==="position"?zoom:plane==="detector"&&coords==="periodic"?1:spread;
+/** How many samples show along a side: an even number, also while a slide glides from one magnification to another. */
+const shownOf=(frame,plane,params)=>2*Math.round(frame.n/(2*magnified(frame,plane,params)));
+function bounds(frame,plane,params){
+  const step=plane==="position"?frame.dx:plane==="momentum"?frame.dk:frame.spacing;
+  return {half:shownOf(frame,plane,params)*step/2,step};
+}
+function xy(p,b,state){
+  const {half,step}=bounds(state.frame,b.plane,state.params);
+  // A sample is drawn as a square whose corner, not its middle, is at its place on the axis.
+  return [(2*(p.x-b.x)/b.s-1)*half-step/2,(1-2*(p.y-b.y)/b.s)*half-step/2];
+}
+const hit=(p,state)=>layout(state).find(b=>b.plane!=="detector"&&p.x>=b.x&&p.x<=b.x+b.s&&p.y>=b.y&&p.y<=b.y+b.s);
+const paint=(view,state,b,from,to)=>view.act("paint",b.plane,state.params.tool,from,to,bounds(state.frame,b.plane,state.params).half*state.params.brush,PI*state.params.phase);
+const timeBar=({w,head=0})=>({left:Math.max(18,w*.15),right:Math.min(w-18,w*.85),y:head+32});
+const seekHere=(p,state,view)=>{const r=timeBar(state);view.seek(FLIGHT.end*box((p.x-r.left)/(r.right-r.left),0,1));};
+const hand={
+  scroll:"free",
+  down(p,state,view){
+    const r=timeBar(state);
+    if(p.x>=r.left-10&&p.x<=r.right+10&&Math.abs(p.y-r.y)<14){
+      view.pause();view.hold(true);state.keep.draft={plane:"time"};seekHere(p,state,view);return true;
+    }
+    const b=hit(p,state);if(!b)return false;
+    view.hold(true);view.act("mark");
+    const at=xy(p,b,state);state.keep.draft={plane:b.plane,last:at};paint(view,state,b,at,at);return true;
+  },
+  move(p,state,view){
+    const d=state.keep.draft;if(!d)return false;
+    if(d.plane==="time"){seekHere(p,state,view);return true;}
+    const b=layout(state).find(v=>v.plane===d.plane);
+    const clamped={x:box(p.x,b.x,b.x+b.s),y:box(p.y,b.y,b.y+b.s)};
+    const at=xy(clamped,b,state);paint(view,state,b,d.last,at);d.last=at;return true;
+  },
+  up(p,{keep},view){if(!keep.draft)return false;keep.draft=null;view.hold(false);return true;},
+  cancel(p,{keep},view){keep.draft=null;view.hold(false);return true;},
+  key(key,state,view){if(key==="ArrowLeft"||key==="ArrowRight"){view.step(key==="ArrowLeft"?-1:1);return true;}return false;},
+};
+const reads=(v)=>v>=100?v.toFixed(0):v.toPrecision(3); // and never 1.26e+3
+function renderPlane(c,b,wave,state){
+  const {frame,params,theme,keep}=state, n=frame.n, d=density(wave);
+  const side=shownOf(frame,b.plane,params), first=(n-side)/2; // the samples that show
+  // Auto-exposed independently: honest probability maps, not a shared intensity unit.
+  const A=peak(d)||1;
+  keep.images??={}; keep.images[b.plane]??={};
+  pixels(c,{width:side,height:side,at:[b.x,b.y,b.s,b.s],keep:keep.images[b.plane],fill:out=>{
+    for(let row=0,p=0;row<side;row++)for(let i=0;i<side;i++,p+=4){
+      const q=(first+i)*n+first+side-1-row, v=box((d[q]/A)**params.contrast,0,1);
+      if(params.shade==="phase"){
+        // The hues of every other demo, over the paper of the theme.
+        const a=3*((Math.round(atan2(wave.im[q],wave.re[q])*HUES/(2*PI))+HUES)%HUES), light=v*v, paper=theme.name==="light"?1-light:0;
+        for(let m=0;m<3;m++)out[p+m]=level(paper+hues[a+m]*light);
+      }else{
+        const x=Math.round(255*(theme.name==="light"?1-v:v));
+        out[p]=out[p+1]=out[p+2]=x;
+      }
+      out[p+3]=255;
+    }
+  }});
+  c.strokeStyle=theme.rule;c.lineWidth=1;c.strokeRect(b.x,b.y,b.s,b.s);
+  const small=b.s<135, tiny=b.s<90;
+  c.fillStyle=theme.ink;c.font=`600 ${small?11:13}px ${SANS}`;c.textAlign="left";
+  c.fillText((tiny?["ψ","φ","flight"]:small?["PREPARE ψ","MOMENTUM φ","FREE FLIGHT"]:["01 · PREPARE ψ","02 · MOMENTUM φ","03 · FREE FLIGHT"])[["position","momentum","detector"].indexOf(b.plane)],b.x,b.y-7);
+  const {half}=bounds(frame,b.plane,params);
+  const axis=b.plane==="momentum"?"k": "x";
+  c.fillStyle=theme.soft;c.font=`11px ${SANS}`;
+  if(!tiny){c.textAlign="left";c.fillText(`−${reads(half)}`,b.x,b.y+b.s+15);
+  c.textAlign="center";c.fillText(axis,b.x+b.s/2,b.y+b.s+15);
+  c.textAlign="right";c.fillText(`+${reads(half)}`,b.x+b.s,b.y+b.s+15);}
+  c.textAlign="left";
+}
+function draw(c,state){
+  const {frame,theme}=state,waves={position:frame.initial,momentum:frame.phi,detector:frame.drawn};
+  for(const b of layout(state))renderPlane(c,b,waves[b.plane],state);
+  if(!state.still){
+    const r=timeBar(state), x=r.left+(r.right-r.left)*frame.t/FLIGHT.end;
+    polyline(c,[[r.left,r.y],[r.right,r.y]],theme.line,3);
+    polyline(c,[[r.left,r.y],[x,r.y]],theme.soft,3);
+    disc(c,x,r.y,5,theme.strong);
+    c.fillStyle=theme.ink;c.font=`12px ${SANS}`;c.textAlign="left";
+    c.fillText("START",r.left,r.y-8);c.textAlign="right";c.fillText("FAR FIELD",r.right,r.y-8);
+    c.textAlign="center";c.fillText(`t = ${frame.t.toFixed(1)}${frame.score===null?" · near field":` · ${percent(frame.score)} match`}`,(r.left+r.right)/2,r.y-8);
+  }
+  // Mark matching scale relation without presenting a crossfade as evolution.
+  c.fillStyle=theme.soft;c.font=`12px ${SANS}`;
+  c.textAlign="center";
+  const b=layout(state).find(v=>v.plane==="detector");
+  if(b.s>=90)c.fillText(frame.coords==="scaled"?"x/t = k · expanded detector":"fixed position grid · near field",b.x+b.s/2,b.y+b.s+29);
+}
+const it_ = define({
+  name:"fourier-flight", title:"Fourier flight",tab:"Fourier flight",kind:"games",shape:"full",
+  line:"Paint a quantum wave in either plane; release it and see momentum emerge.",
+  thumb:{from:0,to:100,seconds:6,width:700,hold:.6},still:100,
+  params:{
+    scene:choice("Prepare",scenes,"portrait"),
+    tool:choice("Brush",fields,"amp",{look:true}),
+    brush:range("Brush size",[.02,.22,.01],.06,{look:true,text:v=>`${Math.round(v*100)}%`}),
+    phase:range("Paint phase / π",[-1,1,.05],.5,{look:true,when:p=>p.tool==="phase",text:v=>v.toFixed(2)}),
+    zoom:choice("Preparation magnification",[[1,"1×"],[2,"2×"],[4,"4×"]],4,{look:true}),
+    spread:choice("Momentum magnification",[[1,"1×"],[2,"2×"],[4,"4×"]],1,{look:true}),
+    shade:choice("Display",[["density","Density"],["phase","Phase colour"]],"density",{look:true}),
+    contrast:range("Density display exponent",[.3,1,.05],.8,{look:true,text:v=>v.toFixed(2)}),
+  },
+  clock:{unit:"mℓ²/ħ",step:.25,pace:()=>8,end:100,rest:null},
+  again:{act:"rewind",play:true}, // what was painted stays: "Reload preset" is what takes it away
+  scrub:{label:"Free flight time",step:.1,text:t=>t.toFixed(1)},
+  modes:"tool",
+  simulate:p=>new FlightRun(p),
+  readings:f=>({time:f.t,norm:f.norm,farFieldMatch:f.score,edgeMass:f.edge,highFrequencyMass:f.high}),
+  buttons:[{label:"Reload preset",act:"reload",play:false},{label:"Undo brush",act:"undo",off:f=>!f.undo,play:false}],
+  pictures:{stage:canvas(draw,{hand,label:"Three quantum probability maps. Draw with a finger or pointer in the first two panels; the third shows actual free flight."})},
+  words:["Paint amplitude or phase on the preparation or momentum plane. Press play, or drag the live time ruler. The middle plane doesn't change during free motion; the detector spreads until it resembles that plane.",STORY],
+  tell:f=>({
+    figure:[f.score===null?"Near field":percent(f.score),f.score===null?"flight still on the fixed grid":"far-field density agreement"],
+    story:f.score===null?"Near field: the wave still carries its initial position structure.": "The detector expands with time. Its physical position divided by flight time approaches the initial momentum (m = ħ = 1).",
+    rows:[["Flight time",f.t.toFixed(2)],["Integrated probability",f.norm.toFixed(6)],["Edge mass · preparation",percent(f.edge)],["High-frequency band mass",percent(f.high)],["Sampling",f.edge>.02||f.high>.02?"Caution: edge/Nyquist content":"Low edge-band content (diagnostic)"]],
+  }),
+  notes:[
+    ["Free flight, not circuit QFT","The free operator acts by exp(−i ħ|k|²t/(2m)) on the spatial Fourier transform. At late time |ψ(x,t)|² ≈ (m/(ħt))² |φ(mx/(ħt))|² in two dimensions. Both far-field densities are compared with the d²k measure; agreement is 1 minus their total variation distance."],
+    ["A portrait hidden in a wave","The 1933 photograph is the chosen momentum probability density. Its square-root amplitude with constant spectral phase is inverse transformed and normalized. The resulting localized central feature has structured complex tails; it is not an ordinary Gaussian. Free evolution reveals the encoded image, not an image-overlay animation."],
+    ["Two sampled representations","Before the detector's spacing reaches the source grid spacing, periodic spectral propagation has no time-discretization error. Later the sampled open-space Fresnel integral (source chirp, Fourier transform and output chirp) evaluates the expanding detector directly: no repeated steps or output wrap. Initial boundary/truncation and Nyquist content can spoil accuracy, especially after extreme brush edits; the two edge readouts are diagnostics, not error bounds."],
+    ["Read the images","Independent peak exposure, magnification and the display exponent only change the picture. Phase colour preserves brightness dependence on density, and on the expanded detector it leaves out the factor exp(i m x²/(2ħt)), which turns too fast to draw. Units: m = ħ = 1, p = ħk; each axis gives physical extent, not an identical spatial scale. Portrait: unknown photographer, Polish National Digital Archive 1-E-939, 1933, public domain; see docs/fourier-flight.md."],
+  ],
+});
+return { default: it_, FLIGHT, prepare, FlightRun };
+})();
+
 // demos/galton.js
 const m_demos_galton_js = (() => {
 // The quantum Galton board: at every peg a wave goes both ways, and where its parts meet again they interfere. Watch which way it goes
@@ -25099,6 +25565,7 @@ const condensate = m_demos_condensate_js.default;
 const densityMatrix = m_demos_density_matrix_js.default;
 const eigenstates = m_demos_eigenstates_js.default;
 const eraser = m_demos_eraser_js.default;
+const fourierFlight = m_demos_fourier_flight_js.default;
 const galton = m_demos_galton_js.default;
 const ghost = m_demos_ghost_js.default;
 const golf = m_demos_golf_js.default;
@@ -25132,7 +25599,7 @@ const demos = [
   bloch, jaynesCummings, zeno, bell, eraser, ghost, hongOuMandel, referenceFrames,
   grover, shor, ionGate,
   hanburyBrownTwiss, condensate, sternGerlach, squeezing, teleportation,
-  sandbox, eigenstates, bowling, golf, galton, sculptor, catchElectron, interferometer, noughts, starlight, periodic,
+  sandbox, eigenstates, fourierFlight, bowling, golf, galton, sculptor, catchElectron, interferometer, noughts, starlight, periodic,
   densityMatrix, numberStates,
   bragg, superposedBragg,
 ];

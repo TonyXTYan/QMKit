@@ -12,11 +12,16 @@ mkdir -p "$out/kit" "$out/thumbs"
 for f in "$root"/demos/*.js "$root"/demos/kit/*.js "$root"/demos/style.css; do
   f="${f#"$root"/demos/}"
   case "$f" in index.js|bundle.js|texcast.js) continue ;; esac # for other projects, not for this page
-  sed 's#"\.\./js/qmkit\.js"#"./qmkit.js"#' "$root/demos/$f" > "$out/$f"
+  sed 's#"\.\./js/#"./#' "$root/demos/$f" > "$out/$f"
 done
-cp "$root/js/qmkit.js" "$root/js/qmkit-webgpu.js" "$out/"
+cp "$root"/js/*.js "$out/"
 mkdir -p "$out/gpu" # a page that is not a demo: PAGES in tools/pages.mjs
 for f in "$root"/demos/gpu/*.js; do sed 's#"\.\./\.\./js/#"../#' "$f" > "$out/gpu/${f##*/}"; done
+# Standalone pump game: no embeddable-demo bundle or recorded thumbnail required.
+mkdir -p "$out/topological-conveyor"
+cp "$root/demos/topological-conveyor/conveyor.css" "$out/topological-conveyor/"
+for f in "$root"/demos/topological-conveyor/*.js; do sed 's#"\.\./\.\./js/#"../#' "$f" > "$out/topological-conveyor/${f##*/}"; done
+cp "$root/demos/topological-conveyor/thumbnail.svg" "$out/thumbs/topological-conveyor.svg"
 cp "$root/LICENSE" "$out/LICENSE"
 for f in "$root"/demos/thumbs/*.{mp4,webp}; do
   if [[ -e "$f" ]]; then cp "$f" "$out/thumbs/"; fi
