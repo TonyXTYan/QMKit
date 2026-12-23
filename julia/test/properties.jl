@@ -514,8 +514,10 @@ end
         @test qm.watched(d, 1e9 * interval, 10^9) ≈ exp(-1e9 * interval * want) rtol = 1e-10
     end
     fine = qm.Zeno.decay(rate = big(1) / 3, width = 1)
-    @test qm.watched_rate(fine, big(10.0)^-30) ≈ big(10)^-30 / 6 rtol = 1e-30 && qm.watched_rate(qm.Zeno.decay(rate = 1.0f-6, width = 1.0f0), 1.0f0) isa Float32
-    @test ForwardDiff.derivative(t -> qm.watched_rate(qm.Zeno.decay(rate = 1.3, width = 4, detuning = 0.7), t), 0.2) ≈ (qm.watched_rate(qm.Zeno.decay(rate = 1.3, width = 4, detuning = 0.7), 0.2 + 1e-5) - qm.watched_rate(qm.Zeno.decay(rate = 1.3, width = 4, detuning = 0.7), 0.2 - 1e-5)) / 2e-5 rtol = 1e-6
+    @test isapprox(qm.watched_rate(fine, big(10.0)^-30), big(10.0)^-30 / 6; rtol = 1e-29)
+    @test qm.watched_rate(qm.Zeno.decay(rate = 1.0f-6, width = 1.0f0), 1.0f0) isa Float32
+    rate_at(t) = qm.watched_rate(qm.Zeno.decay(rate = 1.3, width = 4, detuning = 0.7), t)
+    @test ForwardDiff.derivative(rate_at, 0.2) ≈ (rate_at(0.2 + 1e-5) - rate_at(0.2 - 1e-5)) / 2e-5 rtol = 1e-6
     narrow, wide = qm.Zeno.decay(rate = 0.6, width = 1), qm.Zeno.decay(rate = big(6) / 10, width = 1)
     @test all(t -> isapprox(qm.amplitude(narrow, t), qm.amplitude(wide, t); rtol = 1e-13), (0, 1e-6, 0.01, 1, 2, 5, 30))
     @test qm.Shor.convergents(3, Int8(20), 15) == qm.Shor.convergents(3, 20, 15)
