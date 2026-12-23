@@ -55,7 +55,7 @@ QMKit/
   dist/                   the library and the demos as plain scripts
   examples/texcast/       demos on TeXCast slides
   tests/                  one Python suite and one JS suite, each run against both tracks
-  tools/check_all.sh      runs everything locally
+  tools/check_all.sh      runs every check, or the parts named
   notation/               planned: symbol sets for the notation switcher (section 6)
 ```
 
@@ -181,7 +181,7 @@ The switching mechanism lives with the pages (TeXCast or a teaching site), becau
 - **Physics checks**, planned with the lattice pulses: in the deep Bragg regime, a π pulse transfers nearly all population at the predicted two-photon Rabi frequency, and a scattering run conserves total momentum.
 - **Regression:** a 32⁴ two-particle run kept as a golden result, compared against the existing notebook code. Planned, with step 3.
 - **Cross-track:** the Python and Rust tracks agree with each other to a stated tolerance on every oracle row and on the regression run.
-- **CI:** none for the tests yet: `tools/check_all.sh` runs everything locally. The site is built and published by GitHub Actions.
+- **CI:** GitHub Actions runs `tools/check_all.sh` on every pull request and on `main`, all but the Wolfram paclet's own tests, which need a licence. The Lean proofs are checked when they change. The site is built and published by a workflow of its own, which does not wait for the tests.
 
 ## 8. Grids, built once
 
