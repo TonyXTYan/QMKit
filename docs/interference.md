@@ -2,7 +2,7 @@
 
 One rule runs through this page. If nothing records which way something happened, add the amplitudes and then square. If anything does, square first and then add. Entanglement is what such a record is made of.
 
-The examples are in Python. In JavaScript the names are the same in camelCase, and [the API](../spec/api.md#naming) says which arguments go into the options object.
+The examples are in Python, Julia and the Wolfram Language. In JavaScript the names are Python's in camelCase, and [the API](../spec/api.md#naming) says which arguments go into the options object.
 
 ```python
 import math
@@ -10,6 +10,14 @@ import numpy as np
 import qmkit as qm
 
 pi = math.pi
+```
+
+```julia
+import QMKit as qm
+```
+
+```wl
+Needs["QMKit`"]
 ```
 
 ## Every path adds an arrow
@@ -37,6 +45,20 @@ kinked.opening(0, 0, -math.inf, math.inf)         # 0.19947-0.19947j
 kinked.whole.kernel(0, 0)                         # 0.19947-0.19947j
 ```
 
+```julia
+kinked = qm.Paths.kinked(t1 = 1, t2 = 1)
+kinked.zone                                       # 1.7725
+qm.opening(kinked, 0, 0, -Inf, Inf)               # 0.19947 - 0.19947im
+qm.kernel(kinked.whole, 0, 0)                     # 0.19947 - 0.19947im
+```
+
+```wl
+kinked = PathsKinked[1, 1];
+kinked["zone"]                                    (* Sqrt[Pi] *)
+N[kinked["opening", 0, 0, -Infinity, Infinity]]   (* 0.19947 - 0.19947 I *)
+N[kinked["whole"]["kernel", 0, 0]]                (* 0.19947 - 0.19947 I *)
+```
+
 Added up over all $y$, the paths with one kink already give the exact propagator. That is because two propagators in a row are one, and it is why the integral can be cut into as many slices as you like.
 
 For large $m$ or small $\hbar$ the zone shrinks onto the straight line, and that is classical mechanics.
@@ -45,6 +67,14 @@ Drawing paths at random does not work well. With $n$ free kinks drawn with weigh
 
 ```python
 abs(qm.paths.mean_arrow(kinks=20, spread=1))      # 0.03125  one part in 32
+```
+
+```julia
+abs(qm.Paths.mean_arrow(20, 1))                   # 0.03125  one part in 32
+```
+
+```wl
+Abs[PathsMeanArrow[20, 1]]                        (* 1/32 *)
 ```
 
 ## A record of the path
@@ -69,11 +99,41 @@ asked["plus"] / slits.total(5)                    # 0.0000  half a fringe from t
 asked["minus"] / slits.total(5)                   # 1.0000  and bright in the other half
 ```
 
+```julia
+slits = qm.Eraser.slits(separation = 0.1, width = 0.02)
+read = qm.joint(slits, 5, theta = 0)              # the partner names the slit
+read.plus == read.minus                           # true  no fringes in either half
+
+asked = qm.joint(slits, 5, theta = π / 2)         # the partner is asked for something else
+asked.plus / qm.total(slits, 5)                   # 0.0000  half a fringe from the middle: dark
+asked.minus / qm.total(slits, 5)                  # 1.0000  and bright in the other half
+```
+
+```wl
+slits = EraserSlits[1/10, 1/50];
+read = slits["joint", 5, 0];                      (* the partner names the slit *)
+read["plus"] == read["minus"]                     (* True  no fringes in either half *)
+
+asked = slits["joint", 5, Pi/2];                  (* the partner is asked for something else *)
+asked["plus"]/slits["total", 5]                   (* 0  half a fringe from the middle: dark *)
+asked["minus"]/slits["total", 5]                  (* 1  and bright in the other half *)
+```
+
 The two halves always add up to $P(x)$, whatever $\theta$ is. So the screen alone never shows what was done with the partner, and nothing travels back in time. Fringes and knowledge share one budget, $V^2 + D^2 \le 1$:
 
 ```python
 V, D = qm.eraser.visibility(pi / 4), qm.eraser.distinguishability(pi / 4)
 V**2 + D**2                                       # 1.0000
+```
+
+```julia
+V, D = qm.Eraser.visibility(π / 4), qm.Eraser.distinguishability(π / 4)
+V^2 + D^2                                         # 1.0000
+```
+
+```wl
+{v, d} = {EraserVisibility[theta], EraserDistinguishability[theta]};
+Simplify[v^2 + d^2, Element[theta, Reals]]        (* 1  at every angle *)
 ```
 
 ## Correlations no list can hold
@@ -96,6 +156,18 @@ qm.bell.chsh([qm.bell.correlation(a, b) for a, b in settings])         # 2.8284
 qm.bell.chsh([qm.bell.local_correlation(a, b) for a, b in settings])   # 2.0000
 ```
 
+```julia
+settings = [(0, π / 4), (0, 3π / 4), (π / 2, π / 4), (π / 2, 3π / 4)]
+qm.Bell.chsh([qm.Bell.correlation(a, b) for (a, b) in settings])         # 2.8284
+qm.Bell.chsh([qm.Bell.local_correlation(a, b) for (a, b) in settings])   # 2.0000
+```
+
+```wl
+settings = {{0, Pi/4}, {0, 3 Pi/4}, {Pi/2, Pi/4}, {Pi/2, 3 Pi/4}};
+BellChsh[BellCorrelation @@@ settings]            (* 2 Sqrt[2] *)
+BellChsh[BellLocalCorrelation @@@ settings]       (* 2 *)
+```
+
 `local_correlation` is a model that does carry its answers, and it reaches the bound. With white noise mixed in, the singlet's value falls in proportion to its visibility, and passes 2 at $1/\sqrt2$.
 
 From a finite number of pairs, `estimate` gives $S$ and its standard error. The error stays honest for few counts, where the usual formula would claim certainty:
@@ -103,6 +175,16 @@ From a finite number of pairs, `estimate` gives $S$ and its standard error. The 
 ```python
 r = qm.bell.estimate([[8, 42, 42, 8], [42, 8, 8, 42], [8, 42, 42, 8], [8, 42, 42, 8]])
 r["S"], r["sigma_S"]                              # (2.72, 0.147)
+```
+
+```julia
+r = qm.Bell.estimate([[8, 42, 42, 8], [42, 8, 8, 42], [8, 42, 42, 8], [8, 42, 42, 8]])
+(r.S, r.sigma_S)                                  # (2.72, 0.147)
+```
+
+```wl
+r = BellEstimate[{{8, 42, 42, 8}, {42, 8, 8, 42}, {8, 42, 42, 8}, {8, 42, 42, 8}}];
+N[{r["S"], r["sigma_S"]}]                         (* {2.72, 0.147} *)
 ```
 
 ## Two photons, one mirror
@@ -126,6 +208,20 @@ qm.hom.probabilities(1, statistics="fermions")["coincidence"]    # 1.0000
 qm.hom.classical(1)                                              # 0.5000  light pulses dip halfway at most
 ```
 
+```julia
+qm.Hom.probabilities(1).coincidence                              # 0.0000
+qm.Hom.probabilities(0).coincidence                              # 0.5000
+qm.Hom.probabilities(1, statistics = :fermions).coincidence      # 1.0000
+qm.Hom.classical(1)                                              # 0.5000  light pulses dip halfway at most
+```
+
+```wl
+HomProbabilities[1]["coincidence"]                                (* 0 *)
+HomProbabilities[0]["coincidence"]                                (* 1/2 *)
+HomProbabilities[1, "statistics" -> "fermions"]["coincidence"]    (* 1 *)
+HomClassical[1]                                                   (* 1/2  light pulses dip halfway at most *)
+```
+
 `overlap(delay, sigma, …)` works $\mathcal O$ out for Gaussian packets that differ in arrival, colour, polarisation or purity.
 
 ## A picture from light that missed the object
@@ -142,6 +238,22 @@ classical = qm.ghost.classical(delta=0.1, spread=1)
 entangled.joint("position", (0, 0), (0.05, 0))             # 2.2347
 classical.joint("position", (0, 0), (0.05, 0))             # 2.2347
 entangled.product, classical.product                       # (0.05, 1.0)
+```
+
+```julia
+entangled = qm.Ghost.entangled(delta = 0.1, spread = 1)
+classical = qm.Ghost.classical(delta = 0.1, spread = 1)
+qm.joint(entangled, :position, (0, 0), (0.05, 0))          # 2.2347
+qm.joint(classical, :position, (0, 0), (0.05, 0))          # 2.2347
+(entangled.product, classical.product)                     # (0.05, 1.0)
+```
+
+```wl
+entangled = GhostEntangled[0.1, 1];
+classical = GhostClassical[0.1, 1];
+entangled["joint", "position", {0, 0}, {0.05, 0}]          (* 2.2347 *)
+classical["joint", "position", {0, 0}, {0.05, 0}]          (* 2.2347 *)
+{entangled["product"], classical["product"]}               (* {0.05, 1.0} *)
 ```
 
 The joint density in the position plane is the same for the two sources, so there the pictures are the same. In the momentum plane the classical pairs make none, and the entangled ones still do. `ghost.thermal` is the third source, chaotic light, whose pictures stand on a high background.
@@ -172,6 +284,20 @@ cat.mean_n(1) / cat.mean_n(0)                     # 0.9048  a tenth of the energ
 cat.coherence(1)                                  # 0.467   and more than half of the ripples
 ```
 
+```julia
+cat = qm.PhaseSpace.cat(2, kappa = 0.1)
+qm.mean_n(cat, 1) / qm.mean_n(cat, 0)             # 0.9048  a tenth of the energy is gone
+qm.coherence(cat, 1)                              # 0.467   and more than half of the ripples
+```
+
+```wl
+PhaseSpaceCat[alpha, "kappa" -> kappa]["coherence", t]     (* E^(-2 (1 - E^(-kappa t)) Abs[alpha]^2)  the formula above *)
+
+cat = PhaseSpaceCat[2., "kappa" -> 0.1];
+cat["mean_n", 1]/cat["mean_n", 0]                 (* 0.9048  a tenth of the energy is gone *)
+cat["coherence", 1]                               (* 0.467   and more than half of the ripples *)
+```
+
 `wigner(psi, grid, p)` does any wavefunction on a periodic grid:
 
 ```python
@@ -179,6 +305,20 @@ grid = qm.Grid.periodic(n=128, length=20)
 p = np.linspace(-4, 4, 81)
 W = qm.phase_space.wigner(qm.wells.harmonic(1).psi(1, grid.x), grid, p)
 W[64, 40] * pi                                    # -1.0000  one quantum, at the origin
+```
+
+```julia
+grid = qm.PeriodicGrid(n = 128, length = 20)
+p = range(-4, 4, 81)
+W = qm.PhaseSpace.wigner(qm.psi.(qm.Wells.harmonic(omega = 1), 1, grid.x), grid, p)
+W[65, 41] * π                                     # -1.0000  one quantum, at the origin
+```
+
+```wl
+grid = GridPeriodic[128, 20];
+p = Range[-4, 4, 0.1];
+w = PhaseSpaceWigner[WellsHarmonic[1]["psi", 1, grid["x"]], grid, p];
+w[[65, 41]] Pi                                    (* -1.0000  one quantum, at the origin *)
 ```
 
 ## The frame can be in two places too
@@ -201,6 +341,26 @@ psi = grid.normalize(grid.product(at(grid.x, -2) + at(grid.x, 2), at(grid.y, 0))
 seen = qm.frames.change(psi)
 qm.frames.purity(psi)                             # 1.0000
 qm.frames.purity(seen)                            # 0.354
+```
+
+```julia
+grid = qm.Grid2D(n = 64, length = 16)
+at(x, x0) = exp(-(x - x0)^2 / (4 * 0.4^2))
+psi = qm.normalize(grid, qm.product(grid, at.(grid.x, -2) .+ at.(grid.x, 2), at.(grid.y, 0)))
+
+seen = qm.Frames.change(psi)
+qm.Frames.purity(psi)                             # 1.0000
+qm.Frames.purity(seen)                            # 0.354
+```
+
+```wl
+grid = Grid2DPeriodic[64, 16];
+at[x_, x0_] := Exp[-(x - x0)^2/(4 0.4^2)]
+psi = grid["normalize", grid["product", at[grid["x"], -2] + at[grid["x"], 2], at[grid["y"], 0]]];
+
+seen = FramesChange[psi];
+FramesPurity[psi]                                 (* 1.0000 *)
+FramesPurity[seen]                                (* 0.354 *)
 ```
 
 A purity of 1/2 would be two sharp places. It is lower because A is a little blurred in each of them, and hands that blur to all it sees. Superposition and entanglement depend on who looks. The distances, and their probabilities, do not.

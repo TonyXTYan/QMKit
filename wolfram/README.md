@@ -11,7 +11,7 @@ git clone https://github.com/TonyXTYan/QMKit
 PacletDirectoryLoad["QMKit/wolfram"];   (* where you cloned it to *)
 Needs["QMKit`"]
 
-WellsInfinite[1]["energy", 1]                     (* Pi^2/2, in units where hbar = m = 1 *)
+WellsInfinite[1]["energy", 1]                     (* Pi^2/2  in units where hbar = m = 1 *)
 WellsInfinite[L, m, h]["energy", n]               (* (h^2 n^2 Pi^2)/(2 L^2 m) *)
 ScatterBarrier[6, 0.5]["T", 4.5]                  (* 0.439293 *)
 Hydrogen[]["position_matrix", {2, 1, 0}, {1, 0, 0}]   (* {0, 0, (128 Sqrt[2])/243} *)
@@ -21,7 +21,7 @@ grid = GridPeriodic[512, 80];
 packet = PacketsFreeGaussian[1, -15, 3];
 stepper = Evolve1DSplitStep[grid, 6 grid["coverage", 0, 0.5], 0.005];
 psi = stepper["step", packet["psi", grid["x"]], 2000];
-grid["integrate", Abs[psi]^2 Boole[Thread[grid["x"] > 0.5]]]   (* 0.440896 gets through *)
+grid["integrate", Abs[psi]^2 Boole[Thread[grid["x"] > 0.5]]]   (* 0.440896  gets through *)
 ListLinePlot[Transpose[{grid["x"], Abs[psi]^2}], PlotRange -> All]
 ```
 
@@ -66,6 +66,6 @@ A comparison at some points is a check and not a proof. A result that only Wolfr
 wolframscript -file wolfram/Tests/run.wls
 ```
 
-They need a Wolfram kernel with a licence, or Wolfram's cloud. [`tools/check_all.sh`](../tools/check_all.sh) runs them where there is a `wolframscript`. They have passed on
+They include every example in the documentation. They need a Wolfram kernel with a licence, or Wolfram's cloud. [`tools/check_all.sh`](../tools/check_all.sh) runs them where there is a `wolframscript`. They have passed on
 version 15.0.1; older ones are untried. A module that this paclet leaves out on purpose is named in `leftOut` in [`Tests/Oracle.wlt`](Tests/Oracle.wlt); a new one in the
 reference table that is not there fails the test.
