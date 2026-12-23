@@ -126,7 +126,7 @@ function draw(c, { frame: f, params: p, w, h, theme, room }) {
   const m = missionOf(p);
   const narrow = w < 570;
   const gutter = narrow ? 14 : min(48, 0.04 * w);
-  const bottom = max(118, h - room - (room ? (narrow ? 58 : 10) : 8)); // on a phone the buttons take two rows
+  const bottom = max(118, h - room - (room ? (narrow ? 64 : 10) : 8)); // on a phone the buttons take two rows
   const short = bottom < 235;
   const [left, right] = [gutter, w - gutter];
   const small = `${narrow || short ? 11 : 13}px ${SANS}`;
