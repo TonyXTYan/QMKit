@@ -24876,7 +24876,7 @@ class View {
   /** What shows now as SVG text, at any size and on either theme. */
   still({ theme = this.theme, ...rest } = {}) {
     const { yaw, pitch, above } = this.main.table ?? {};
-    return drawStill(this.demo, this.shown, { yaw, pitch, above, ...rest, theme: themeOf(theme) });
+    return drawStill(this.demo, this.shown, { picture: this.#pictured, yaw, pitch, above, ...rest, theme: themeOf(theme) });
   }
   /** What shows now as a PNG picture of any size in pixels, in a Blob: see `picture` in film.js. */
   async picture(options) {
@@ -24888,6 +24888,7 @@ class View {
    * the settings and the seed, so none is dropped, and nothing leaves the page. What shows here waits meanwhile.
    */
   async film(options) {
+    if (!this.shown) await this.settled(); // the first answer says which sample this is
     const { playing } = this;
     this.pause();
     const stop = new AbortController(); // for whoever asked, and for the end of this view
@@ -24906,10 +24907,12 @@ class View {
   record(options) {
     return recording(this, { ...options, gone: this.#gone.signal });
   }
+  get #pictured() {
+    return Object.keys(this.demo.pictures).find((name) => this.demo.pictures[name] === this.main.picture);
+  }
   #looks({ theme = this.theme, ...rest } = {}) {
-    const { main: { table, picture, canvas } } = this;
-    const name = Object.keys(this.demo.pictures).find((k) => this.demo.pictures[k] === picture);
-    return { picture: name, width: canvas.width, height: canvas.height, ...(table && { yaw: table.yaw, pitch: table.pitch, above: table.above }), ...rest, theme: themeOf(theme) };
+    const { main: { table, canvas } } = this;
+    return { picture: this.#pictured, width: canvas.width, height: canvas.height, ...(table && { yaw: table.yaw, pitch: table.pitch, above: table.above }), ...rest, theme: themeOf(theme) };
   }
   /** Calls `f(view)` on each "frame", on each "play" for starts and stops, on "way" while it works towards a time, and on "sound" when that is switched. Returns what stops the calls. */
   on(type, f) {
@@ -25809,6 +25812,7 @@ function saving(view, parent) {
     const link = make("a", "", right);
     link.hidden = true;
     let [cancel, tape, starting] = [null, null, false];
+    let doing = null; // what is being made, whatever is picked meanwhile
 
     const size = () => {
       const { canvas } = view.main;
@@ -25838,6 +25842,7 @@ function saving(view, parent) {
     /** One thing at a time, and the way out of it. */
     const work = async (what) => {
       cancel = new AbortController();
+      doing = given.what;
       link.hidden = true;
       bar.value = 0;
       put(said, given.what === "picture" ? "" : "Working it out, frame by frame. The page may move slowly meanwhile.");
@@ -25847,7 +25852,7 @@ function saving(view, parent) {
       } catch (e) {
         put(said, cancel.signal.aborted ? "Cancelled." : `It did not work: ${e.message}`);
       }
-      cancel = null;
+      cancel = doing = null;
       show();
     };
     const record = async () => {
@@ -25883,21 +25888,22 @@ function saving(view, parent) {
       const { what, seconds, fps } = values();
       const count = Math.round(seconds * fps);
       const { width, height } = size();
+      const at = doing ?? (tape || starting ? "film" : what);
       const free = !cancel && !tape && !starting;
       live.disabled = starting;
-      put(go, WORDS[what]);
+      put(go, WORDS[at]);
       go.disabled = vector.disabled = !free;
       go.hidden = Boolean(cancel);
-      vector.hidden = what !== "picture" || Boolean(cancel);
-      live.hidden = what !== "film" || Boolean(cancel);
+      vector.hidden = at !== "picture" || Boolean(cancel);
+      live.hidden = at !== "film" || Boolean(cancel);
       put(live, tape ? "Stop and save" : "Record what I do");
-      stop.hidden = bar.hidden = !cancel || what === "picture";
+      stop.hidden = bar.hidden = !cancel || at === "picture";
       put(about, {
         film: `An MP4 film of ${count} frames, worked out one by one from these settings, so none is dropped.`,
         frames: `A ZIP file with ${count} PNG pictures of ${width} × ${height}, a table of the numbers in each, and the settings.`,
         picture: "What shows now, as PNG at this size, or as SVG, which stays sharp at any size where the picture is made of lines.",
         numbers: `A CSV table of the readings at ${count} times, with nothing drawn.`,
-      }[what] + (view.worked && moving(given) ? " It leaves out what you did by hand: for that, record it live." : ""));
+      }[at] + (view.worked && moving(given) ? " It leaves out what you did by hand: for that, record it live." : ""));
     };
     return show;
   });

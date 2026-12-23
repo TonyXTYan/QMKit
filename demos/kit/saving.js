@@ -61,6 +61,7 @@ export function saving(view, parent) {
     const link = make("a", "", right);
     link.hidden = true;
     let [cancel, tape, starting] = [null, null, false];
+    let doing = null; // what is being made, whatever is picked meanwhile
 
     const size = () => {
       const { canvas } = view.main;
@@ -90,6 +91,7 @@ export function saving(view, parent) {
     /** One thing at a time, and the way out of it. */
     const work = async (what) => {
       cancel = new AbortController();
+      doing = given.what;
       link.hidden = true;
       bar.value = 0;
       put(said, given.what === "picture" ? "" : "Working it out, frame by frame. The page may move slowly meanwhile.");
@@ -99,7 +101,7 @@ export function saving(view, parent) {
       } catch (e) {
         put(said, cancel.signal.aborted ? "Cancelled." : `It did not work: ${e.message}`);
       }
-      cancel = null;
+      cancel = doing = null;
       show();
     };
     const record = async () => {
@@ -135,21 +137,22 @@ export function saving(view, parent) {
       const { what, seconds, fps } = values();
       const count = Math.round(seconds * fps);
       const { width, height } = size();
+      const at = doing ?? (tape || starting ? "film" : what);
       const free = !cancel && !tape && !starting;
       live.disabled = starting;
-      put(go, WORDS[what]);
+      put(go, WORDS[at]);
       go.disabled = vector.disabled = !free;
       go.hidden = Boolean(cancel);
-      vector.hidden = what !== "picture" || Boolean(cancel);
-      live.hidden = what !== "film" || Boolean(cancel);
+      vector.hidden = at !== "picture" || Boolean(cancel);
+      live.hidden = at !== "film" || Boolean(cancel);
       put(live, tape ? "Stop and save" : "Record what I do");
-      stop.hidden = bar.hidden = !cancel || what === "picture";
+      stop.hidden = bar.hidden = !cancel || at === "picture";
       put(about, {
         film: `An MP4 film of ${count} frames, worked out one by one from these settings, so none is dropped.`,
         frames: `A ZIP file with ${count} PNG pictures of ${width} × ${height}, a table of the numbers in each, and the settings.`,
         picture: "What shows now, as PNG at this size, or as SVG, which stays sharp at any size where the picture is made of lines.",
         numbers: `A CSV table of the readings at ${count} times, with nothing drawn.`,
-      }[what] + (view.worked && moving(given) ? " It leaves out what you did by hand: for that, record it live." : ""));
+      }[at] + (view.worked && moving(given) ? " It leaves out what you did by hand: for that, record it live." : ""));
     };
     return show;
   });

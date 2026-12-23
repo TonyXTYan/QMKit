@@ -128,7 +128,12 @@ test("settings go out as text and come back, for a page and for a slide", async 
   assert.equal(asPage(chart), 'mount(element, "cat", { time: 0.3, seed: 7, speed: 2, picture: "chart" });');
   assert.match(asFrame(chart), /\?time=0\.3&seed=7&picture=chart"/);
   assert.match(asSlide(chart), /params=\{time=0\.3,seed=7,picture=chart\}/);
+  assert.equal(chart.still({ width: 80, height: 50 }), still("cat", { picture: "chart", time: 0.3, theme: "dark", width: 80, height: 50 }), "a still is of the picture that shows");
   chart.destroy();
+  const early = mount($("b"), "hanbury-brown-twiss", { worker: false, seed: 7 });
+  const made = await early.film({ as: "numbers", seconds: 1, fps: 4 }); // before there is anything to see
+  assert.equal(await made.blob.text(), await (await film("hanbury-brown-twiss", { as: "numbers", seed: 7, seconds: 1, fps: 4 })).blob.text());
+  early.destroy();
   view.turn(0.5);
   const slide = asSlide(view);
   assert.match(slide, /^\\Component\[.*script=qmkit-demos\.js.*\n {2}params=\{alpha=2,time=0\.3,seed=9,yaw=0\}\]\{qmkit-cat\}$/);
@@ -604,6 +609,9 @@ test("the part that saves goes from its controls to a file, and offers a link to
   button("Record what I do").click();
   await until(() => button("Stop and save"));
   assert.equal(asked.made, made + 1, "a double click starts one recording");
+  pick("what", "frames");
+  assert.ok(button("Stop and save"), "it can be stopped whatever is picked meanwhile");
+  pick("what", "film");
   await pass(3);
   button("Stop and save").click();
   await until(() => link.download.includes("recording"));
@@ -620,6 +628,8 @@ test("the part that saves goes from its controls to a file, and offers a link to
   long.fire("change");
   button("Make the film").click();
   await until(() => button("Cancel"));
+  pick("what", "picture");
+  assert.ok(button("Cancel"));
   button("Cancel").click();
   await until(() => /Cancelled/.test(more.textContent));
   assert.match(more.textContent, /Cancelled\./);

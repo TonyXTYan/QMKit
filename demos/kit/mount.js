@@ -510,7 +510,7 @@ export class View {
   /** What shows now as SVG text, at any size and on either theme. */
   still({ theme = this.theme, ...rest } = {}) {
     const { yaw, pitch, above } = this.main.table ?? {};
-    return drawStill(this.demo, this.shown, { yaw, pitch, above, ...rest, theme: themeOf(theme) });
+    return drawStill(this.demo, this.shown, { picture: this.#pictured, yaw, pitch, above, ...rest, theme: themeOf(theme) });
   }
   /** What shows now as a PNG picture of any size in pixels, in a Blob: see `picture` in film.js. */
   async picture(options) {
@@ -522,6 +522,7 @@ export class View {
    * the settings and the seed, so none is dropped, and nothing leaves the page. What shows here waits meanwhile.
    */
   async film(options) {
+    if (!this.shown) await this.settled(); // the first answer says which sample this is
     const { playing } = this;
     this.pause();
     const stop = new AbortController(); // for whoever asked, and for the end of this view
@@ -540,10 +541,12 @@ export class View {
   record(options) {
     return recording(this, { ...options, gone: this.#gone.signal });
   }
+  get #pictured() {
+    return Object.keys(this.demo.pictures).find((name) => this.demo.pictures[name] === this.main.picture);
+  }
   #looks({ theme = this.theme, ...rest } = {}) {
-    const { main: { table, picture, canvas } } = this;
-    const name = Object.keys(this.demo.pictures).find((k) => this.demo.pictures[k] === picture);
-    return { picture: name, width: canvas.width, height: canvas.height, ...(table && { yaw: table.yaw, pitch: table.pitch, above: table.above }), ...rest, theme: themeOf(theme) };
+    const { main: { table, canvas } } = this;
+    return { picture: this.#pictured, width: canvas.width, height: canvas.height, ...(table && { yaw: table.yaw, pitch: table.pitch, above: table.above }), ...rest, theme: themeOf(theme) };
   }
   /** Calls `f(view)` on each "frame", on each "play" for starts and stops, on "way" while it works towards a time, and on "sound" when that is switched. Returns what stops the calls. */
   on(type, f) {
