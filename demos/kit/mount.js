@@ -281,6 +281,7 @@ export class View {
   #off; // whether the run may be in a worker
   #probe = null; // the time to stay at whatever is set, in units of clock.real where the demo has them
   #real = 1; // how many of those go into one unit of the clock
+  #raw = false; // whether the time to stay at still counts in the clock's unit, because no answer has said how long that is
   #sought = null; // the time that the last message sent it to, if that was its goal and not a stop on the way
   #turned = -Infinity; // when a setting last changed
   #rough = null; // the settings that a quick look has taken the place of
@@ -374,7 +375,7 @@ export class View {
   seek(t) {
     this.#goal = Math.min(Math.max(t, 0), this.end);
     if (!this.playing) this.#pinned = this.#goal;
-    if (this.#probe !== null) this.#probe = this.#goal * this.#real;
+    if (this.#probe !== null) [this.#probe, this.#raw] = [this.#goal * this.#real, !this.shown];
     this.#owed = this.#rest = 0;
     this.#ask();
     return this.settled();
@@ -396,6 +397,7 @@ export class View {
       if (this.#probe === null) this.#sow(this.#seed ?? this.seed ?? Math.floor(Math.random() * 2 ** 32));
       this.pause();
       this.#probe = Math.max(real ? t : t * this.#real, 0);
+      this.#raw = !real && !this.shown;
       this.#goal = Math.min(this.#probe / this.#real, this.end);
       this.#pinned = null;
     }
@@ -645,6 +647,8 @@ export class View {
     if (this.#acts) this.worked = !(t === 0 && this.#acts.every(([name]) => name === this.demo.again?.act));
     else if (fresh) this.worked = false;
     if (this.#probe !== null) {
+      if (this.#raw) this.#probe *= real;
+      this.#raw = false;
       const goal = Math.min(this.#probe / real, end);
       const there = this.#sought === goal || Math.abs(t - goal) <= 1e-9 * Math.max(goal, 1);
       this.#goal = there ? null : goal;

@@ -259,6 +259,13 @@ test("another sample at a held time is kept while settings change, and let go of
 test("a held time that changes on the way there is the newest one, and a picture waits for the first", async () => {
   const view = mount($("a"), "tunnelling", { worker: false });
   assert.match(await (await view.picture({ width: 64, height: 48 })).text(), /^png 64x48/);
+  for (const [t, options, goal] of [[0.01, {}, 0.01], [0.2, { real: true }, 0.2 / view.real]]) {
+    const early = mount($("b"), "tunnelling", { worker: false, play: false });
+    early.probe(t, options); // before the first answer has said how long a pass is
+    await early.settled();
+    assert.ok(Math.abs(early.t - goal) < 1e-9 && Math.abs(early.probing - goal * early.real) < 1e-9, `${early.t}, not ${goal}`);
+    early.destroy();
+  }
   view.probe(0.01);
   await new Promise((done) => setTimeout(done, 0));
   view.probe(0.02);
