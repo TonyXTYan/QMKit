@@ -13637,6 +13637,7 @@ const hand={
   cancel(p,{keep},view){keep.draft=null;view.hold(false);return true;},
   key(key,state,view){if(key==="ArrowLeft"||key==="ArrowRight"){view.step(key==="ArrowLeft"?-1:1);return true;}return false;},
 };
+const reads=(v)=>v>=100?v.toFixed(0):v.toPrecision(3); // and never 1.26e+3
 function renderPlane(c,b,wave,state){
   const {frame,params,theme,keep}=state, n=frame.n, d=density(wave);
   const side=shownOf(frame,b.plane,params), first=(n-side)/2; // the samples that show
@@ -13664,9 +13665,9 @@ function renderPlane(c,b,wave,state){
   const {half}=bounds(frame,b.plane,params);
   const axis=b.plane==="momentum"?"k": "x";
   c.fillStyle=theme.soft;c.font=`11px ${SANS}`;
-  if(!tiny){c.textAlign="left";c.fillText(`−${half.toPrecision(3)}`,b.x,b.y+b.s+15);
+  if(!tiny){c.textAlign="left";c.fillText(`−${reads(half)}`,b.x,b.y+b.s+15);
   c.textAlign="center";c.fillText(axis,b.x+b.s/2,b.y+b.s+15);
-  c.textAlign="right";c.fillText(`+${half.toPrecision(3)}`,b.x+b.s,b.y+b.s+15);}
+  c.textAlign="right";c.fillText(`+${reads(half)}`,b.x+b.s,b.y+b.s+15);}
   c.textAlign="left";
 }
 function draw(c,state){
