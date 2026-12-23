@@ -13823,25 +13823,34 @@ function windows(p, rough = false) {
 const weigh = (weights, list) => weights.reduce((sum, w, i) => sum + w * list[i], 0);
 
 /**
- * How far this pulse as a beam splitter lets E(φ_A, φ_B) of a Bell test swing, for pairs of atoms in |p, p′⟩ + |q, q′⟩ with p′ as far on
- * one side of the middle as p is on the other. All else is taken to be perfect. `a` and `b` are matrices at the velocities of the pairs, which
- * have these weights.
+ * How far this pulse as a beam splitter lets E(φ_A, φ_B) of a Bell test swing: half of the way from its least to its most as φ₀ goes round.
+ * It is for pairs of atoms in |p, p′⟩ + |q, q′⟩ with p′ as far on one side of the middle as p is on the other, and all else is taken to be
+ * perfect. `a` and `b` are matrices at the velocities of the pairs, which have these weights.
  */
 function fringes(a, b, weights = a.map(() => 1 / a.length)) {
-  // For one atom, with a sign for the port it leaves by: Σ ± U(port, l)·U(port, u)*.
-  const cross = (m) => {
-    const [[a1, b1], [a2, b2]] = [times(m.ll, m.lu), times(m.ul, m.uu)];
-    return [a1 - a2, b1 - b2];
-  };
   const product = ([a1, b1], [a2, b2]) => [a1 * a2 - b1 * b2, a1 * b2 + b1 * a2];
-  const pairs = a.map((m, i) => {
+  const sum = [0, 0, 0, 0, 0, 0];
+  a.forEach((m, i) => {
     const n = b[i];
-    const [x, y] = product(cross(m), cross(n));
-    const kept = ((share(m.ll) + share(m.ul)) * (share(n.ll) + share(n.ul)) + (share(m.lu) + share(m.uu)) * (share(n.lu) + share(n.uu))) / 2;
-    return [x, y, kept];
+    // With the ports' signs, and then without them: the pairs that are found at all depend on the phase too, once light sends some elsewhere.
+    [-1, 1].forEach((sign, j) => {
+      const [[x, y], both] = [m, n].map((v) => {
+        const [[a1, b1], [a2, b2]] = [times(v.ll, v.lu), times(v.ul, v.uu)];
+        return [a1 + sign * a2, b1 + sign * b2];
+      });
+      const even = ((share(m.ll) + sign * share(m.ul)) * (share(n.ll) + sign * share(n.ul)) + (share(m.lu) + sign * share(m.uu)) * (share(n.lu) + sign * share(n.uu))) / 2;
+      [...product([x, y], both), even].forEach((v, k) => { sum[3 * j + k] += weights[i] * v; });
+    });
   });
-  const [x, y, kept] = [0, 1, 2].map((i) => weigh(weights, pairs.map((v) => v[i])));
-  return Math.hypot(x, y) / kept;
+  const [x, y, even, u, v, all] = sum;
+  let [low, high] = [Infinity, -Infinity];
+  for (let i = 0; i < 180; i++) {
+    const [c, s] = [Math.cos((TAU * i) / 180), Math.sin((TAU * i) / 180)];
+    const found = all + u * c - v * s;
+    const E = found > 1e-12 ? (even + x * c - y * s) / found : 0;
+    [low, high] = [Math.min(low, E), Math.max(high, E)];
+  }
+  return (high - low) / 2;
 }
 
 // --- finding a pulse ---------------------------------------------------------------------------------------------------------------
@@ -13856,10 +13865,17 @@ function solve(p, goal = "mirror") {
   };
   const unit = pulseOf(p, { rabi: 1 });
   const first = PI / (unit.area * Math.max(p.balance, 1 - p.balance)); // alone, and on resonance
-  const looks = 30;
-  const end = Math.min(1.8 * first, STRONGEST);
-  const places = Array.from({ length: looks + 1 }, (_, i) => (end * i) / looks);
-  const v = places.map(f);
+  // Up to nearly twice that, and on for as long as there is more to come: two tones on one velocity can work against each other.
+  const [places, v] = [[0], [f(0)]];
+  for (let i = 0, by = (1.8 * first) / 30; places[i] < STRONGEST; i++) {
+    if (i >= 30) {
+      if (v[i] < Math.max(...v) || (goal !== "mirror" && v[i] >= 0)) break;
+      by *= 1.1;
+    }
+    places.push(Math.min(places[i] + by, STRONGEST));
+    v.push(f(places[i + 1]));
+  }
+  const looks = places.length - 1;
   if (goal !== "mirror") {
     const i = v.findIndex((y) => y >= 0);
     if (i > 0) {
@@ -14018,10 +14034,12 @@ class Superposed {
     const { columns } = MAP;
     const rows = steps > 3000 ? MAP.rows / 3 : steps > 600 ? MAP.rows / 2 : MAP.rows;
     const clear = Math.max(1.5 * wide, 1.8e3 / p.duration); // kHz
+    const size = p.rabi * s.perKHz * Math.max(p.balance, 1 - p.balance);
     const far = (p.shape === "square" ? 3 : 1.7) * s.wide;
     const n = p.shape === "sinc" || p.shape === "reburp" ? 18 : steps > 600 ? 9 : 12;
     const near = (middle) => Array.from({ length: 2 * n + 1 }, (_, i) => middle + (far * (i - n)) / n);
-    // Far apart, each resonance is what it would be alone. Then it is worked out once and moved.
+    // Far apart, each resonance is what it would be alone. Then it is worked out once and moved. That takes light too weak to matter at the
+    // other's velocity, which is 2·rate away, and at the next momentum up or down, where the other is resonant when the rate comes to 4.
     const alone = [p.balance, 1 - p.balance].map((size) => {
       const pulse = pulseOf(p, { tones: [[size, 0, 0]] });
       return near(0).map((q) => pulse.transfer(q));
@@ -14030,8 +14048,9 @@ class Superposed {
     for (let r = 0; r < rows; r++) {
       const separation = (most * (r + 0.5)) / rows;
       const shift = (separation * s.perKHz) / 4;
+      const [other, next] = [8 * shift, Math.abs(8 * shift - 8)];
       let line;
-      if (separation > clear) line = [1, -1].map((side, i) => near(side * shift).map((q, j) => [q, alone[i][j]])).reverse().flat();
+      if (separation > clear && size < 0.2 * Math.min(other, next) && next > 12 * s.wide) line = [1, -1].map((side, i) => near(side * shift).map((q, j) => [q, alone[i][j]])).reverse().flat();
       else {
         const pulse = pulseOf({ ...p, separation });
         const list = [...near(shift), ...near(-shift)].sort((a, b) => a - b).filter((q, i, a) => !i || q - a[i - 1] > 1e-9);
@@ -14083,7 +14102,7 @@ function smear(line, out, reach) {
 /** The waveform for a generator, as text: µs from the start, |Ω|/2π in kHz, its phase in radians, and the part along φ₀ in kHz. */
 function waveform(p, { samples = 2001 } = {}) {
   const [s, pulse] = [scales(p), pulseOf(p)];
-  const span = (p.shape === "gaussian" ? VIEW : 1) * pulse.end;
+  const span = pulse.end; // all that is followed, which for a Gaussian is more than is drawn
   const t = Array.from({ length: samples }, (_, i) => span * ((2 * i) / (samples - 1) - 1));
   const { re, im } = pulse.drive(t);
   const [c, d] = [Math.cos(PI * p.phase), -Math.sin(PI * p.phase)];
@@ -14219,7 +14238,7 @@ const it_ = define({
     ["The model", "One atom in one dimension, with every momentum state that could matter. The light is Ω(t)·[s·e^{−i(ω_m t + φ₀ + φ_m)} + (1 − s)·e^{−i(−ω_m t + φ₀ − φ_m)}]: two lattices that move apart, where s is A's share. The equations are integrated through the pulse for every velocity. Nothing assumes that the resonances are separate, so what each does to the other is in the result."],
     ["Conventions", "Ω is the two-photon Rabi frequency Ω₁Ω₂/2Δ. As in both papers its peak is that of the whole pulse, so each of two equal resonances gets half, and a mirror needs an area ∫Ω dt of 2π. A is at ω₀ + ω_m, on the side the atoms are kicked to, with the phase φ₀ + φ_m of a lattice cos(2kz − ωt − φ). Velocities are along the lattice, from the one that ω₀ alone would address. Phases count from the middle of the pulse. The peak of a reburp is 6.24 times the Ω_M of its formula."],
     ["The phase given", "Half of the phase between the two ways across, up and down. It does not depend on where the phases of free flight are counted from. A pulse whose light reads the same backwards gives every velocity the same phase; a cosine with φ_m = 0 does, and with another φ_m only when the resonances are far enough apart."],
-    ["Bell fringes", "For a pair in |p, p′⟩ + |q, q′⟩ the correlation is E = −V cos(φ_A + φ_B). This is the V that would be left if all else were perfect: each pair is followed through this pulse as the beam splitter, one atom in A and the other as far on the opposite side in B, and averaged over the velocities counted. Losses to other pairs, the mirror pulse and the paths of the atoms come on top."],
+    ["Bell fringes", "For a pair in |p, p′⟩ + |q, q′⟩ the correlation is E = −V cos(φ_A + φ_B). This is the V that would be left if all else were perfect: each pair is followed through this pulse as the beam splitter, one atom in A and the other as far on the opposite side in B, and averaged over the velocities counted. V is half of the swing of E as φ₀ goes round. Losses to other pairs, the mirror pulse and the paths of the atoms come on top."],
     ["Shapes", "A sinc in time is close to a square in velocity, best for a beam splitter. For a mirror the reburp of nuclear magnetic resonance is flatter. Both change sign, which takes a step of π in the phase of the light besides its strength. The saved waveform has both."],
     ["Where it stops being right", "Interactions between atoms, gravity during the pulse, uneven beams, a servo's limited bandwidth and laser noise are left out. So a real pulse does worse. The page on Bragg pulses turns a laser's power into Ω, and has higher orders."],
     ["Checks", "Against the calculated curves in figures 2 and 3 of Leprince and others, arXiv:2411.09284, for square, sinc and reburp pulses; against the resonances and the phases measured there and in arXiv:2609.02009; and against a separate integration of the same equations."],

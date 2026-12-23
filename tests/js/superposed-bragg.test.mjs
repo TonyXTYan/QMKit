@@ -14,7 +14,6 @@ import { run } from "../../demos/index.js";
 const near = (a, b, by, what = "") => assert.ok(Math.abs(a - b) <= by, `${what} ${a}, not ${b}`);
 const { PI } = Math;
 const P = (given = {}) => settings(tool, given);
-const mean = (list) => list.reduce((a, b) => a + b, 0) / list.length;
 
 test("single pulses, against the calculated curves in figures 2 and 3 of arXiv:2411.09284", () => {
   // [detuning in kHz, share], taken from the drawing. The curves are means over 1 kHz, as the paper says. Where one is steep, by its slope,
@@ -98,11 +97,13 @@ test("a pulse's four amplitudes are those of a unitary, and atoms that start abo
 });
 
 test("Bell fringes: the swing of E(φ_A, φ_B) summed port by port, as φ₀ goes round", () => {
-  for (const given of [{ rabi: 12.05 }, { rabi: 9, separation: 12, window: 6, modulation: 0.2 }]) {
+  // The last one is so strong that it throws many atoms out of the four ports.
+  for (const given of [{ rabi: 12.05, window: 4 }, { rabi: 9, separation: 12, window: 4, modulation: 0.2 }, { shape: "square", duration: 5, rabi: 500, window: 0 }]) {
     const p = P(given);
-    const E = Array.from({ length: 8 }, (_, i) => {
+    const steps = 48;
+    const E = Array.from({ length: steps }, (_, i) => {
       const w = windows(p);
-      const [a, b] = [w.a, w.b].map((list) => list.map((q) => matrix({ ...p, phase: i / 8 }, q)));
+      const [a, b] = [w.a, w.b].map((list) => list.map((q) => matrix({ ...p, phase: i / steps }, q)));
       let [sum, all] = [0, 0];
       a.forEach((m, j) => {
         const n = b[j];
@@ -119,8 +120,7 @@ test("Bell fringes: the swing of E(φ_A, φ_B) summed port by port, as φ₀ goe
       });
       return sum / all;
     });
-    const swing = Math.hypot(...[Math.cos, Math.sin].map((f) => 2 * mean(E.map((v, i) => v * f((2 * PI * i) / 8)))));
-    near(run(tool, p).readings.visibility, swing, 2e-3, JSON.stringify(given));
+    near(run(tool, p).readings.visibility, (Math.max(...E) - Math.min(...E)) / 2, 4e-3, JSON.stringify(given));
   }
   // A perfect splitter leaves all of it, and a mirror none.
   const at = (theta) => ({ ll: [Math.cos(theta), 0], ul: [0, -Math.sin(theta)], uu: [Math.cos(theta), 0], lu: [0, -Math.sin(theta)] });
@@ -139,6 +139,10 @@ test("Mirror and Beam splitter find what they say, and a cosine needs twice the 
   }
   const p = P({ window: 0, separation: 40 });
   near(solve(p) / solve(P({ window: 0, separation: 0, modulation: 0 })), 2, 0.03);
+  // Two tones on one velocity that nearly cancel take far more.
+  const against = P({ window: 0, separation: 0, modulation: 0.45 });
+  assert.ok(run(tool, { ...against, rabi: solve(against) }).readings.transferredA > 0.99);
+  near(run(tool, { ...against, rabi: solve(against, "splitter") }).readings.transferredA, 0.5, 0.01);
 });
 
 test("the mean over a window finds a resonance much narrower than it", () => {
@@ -170,6 +174,16 @@ test("the frame: the curve ends as it says, the map agrees with it, and with no 
     near((line.reduce((a, b) => a + b, 0) * 2 * map.reach) / map.columns / all, 1, 0.08, JSON.stringify(given));
     assert.ok(map.data.every((v) => v >= -1e-6 && v <= 1.001));
   }
+  // Where one tone is resonant with the next momentum up from the other's atoms, the map has that too.
+  const { map } = run(tool, { separation: 87.5 }).frame;
+  const [row, p] = [Math.floor((87.5 / map.most) * map.rows), P()];
+  const one = { ...p, separation: (map.most * (row + 0.5)) / map.rows };
+  const line = Array.from({ length: map.columns }, (_, i) => map.data[row * map.columns + i]);
+  const middle = scales(one).shift * scales(one).speed;
+  const pixel = Math.floor(((middle + map.reach) / (2 * map.reach)) * map.columns);
+  const at = (i) => -map.reach + ((i + 0.5) * 2 * map.reach) / map.columns;
+  near(line[pixel], pulseOf(one).transfer(at(pixel) / scales(one).speed), 0.12);
+  assert.ok(line[pixel] < 0.8);
   const { sides: [a, b] } = run(tool, { balance: 1, separation: 40, rabi: 10 }).frame;
   assert.ok(a.go > 0.5 && b.go < 1e-3 && a.wrong < 1e-6);
 });
@@ -188,7 +202,7 @@ test("the saved waveform is the light: its cosine, its size and its steps of π"
   }
   const g = waveform(P({ balance: 0.3 }), { samples: 11 }).trim().split("\n").slice(1).map((row) => row.split(",").map(Number));
   near(g[0][0], 0, 1e-9);
-  near(g.at(-1)[0], run(tool, {}).end, 1e-3);
+  near(g.at(-1)[0], (10 * P().duration) / (2 * Math.sqrt(2 * Math.LN2)), 1e-3); // to five σ on either side, as far as the pulse is followed
 });
 
 test("the library's two tones are a separate integration's two tones", () => {
