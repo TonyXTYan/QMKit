@@ -51,7 +51,7 @@ export class PlaneMap {
   wigner({ n, re, im }, angle = 0) {
     if (n > MOST) throw new RangeError(`at most ${MOST} number states, got ${n}`);
     const { rings, quarter, grid: { nx } } = this;
-    const waves = []; // [k, what turns k times round the middle, by ring]
+    const waves = []; // what turns k times round the middle, by ring
     for (let k = 0; k < n; k++) {
       let most = 0;
       for (let i = 0; i + k < n; i++) most = Math.max(most, Math.hypot(re[(i + k) * n + i], im[(i + k) * n + i]));
@@ -69,23 +69,39 @@ export class PlaneMap {
           b[r] += v * table[at];
         }
       }
-      waves.push([k, a, b]);
+      waves.push({ k, a, b });
     }
     const out = new Float64Array(nx * nx);
     for (const { i, j, ring, c, s } of quarter) {
       // Lagrange's cubic through four rings.
       const r = Math.max(1, Math.floor(ring));
       const f = ring - r;
-      const [w0, w1, w2, w3] = [(-f * (f - 1) * (f - 2)) / 6, ((f + 1) * (f - 1) * (f - 2)) / 2, (-(f + 1) * f * (f - 2)) / 2, ((f + 1) * f * (f - 1)) / 6];
-      // The sums over even and odd k, of the parts that go as cos kφ and as sin kφ, for φ in the first quarter.
-      const [cosines, sines] = [[0, 0], [0, 0]];
-      let [turns, cr, ci] = [0, 1, 0]; // e^{i · turns · φ}
-      for (const [k, a, b] of waves) {
-        for (; turns < k; turns++) [cr, ci] = [cr * c - ci * s, cr * s + ci * c];
-        cosines[k % 2] += cr * (w0 * a[r - 1] + w1 * a[r] + w2 * a[r + 1] + w3 * a[r + 2]);
-        sines[k % 2] += ci * (w0 * b[r - 1] + w1 * b[r] + w2 * b[r + 1] + w3 * b[r + 2]);
+      const w0 = (-f * (f - 1) * (f - 2)) / 6;
+      const w1 = ((f + 1) * (f - 1) * (f - 2)) / 2;
+      const w2 = (-(f + 1) * f * (f - 2)) / 2;
+      const w3 = ((f + 1) * f * (f - 1)) / 6;
+      // The sums over even and odd k, of the parts that go as cos kφ and as sin kφ, for φ in the first quarter. All plain numbers, because
+      // this is the innermost loop of every frame.
+      let cos0 = 0, cos1 = 0, sin0 = 0, sin1 = 0;
+      let turns = 0, cr = 1, ci = 0; // e^{i · turns · φ}
+      for (let q = 0; q < waves.length; q++) {
+        const { k, a, b } = waves[q];
+        for (; turns < k; turns++) {
+          const next = cr * c - ci * s;
+          ci = cr * s + ci * c;
+          cr = next;
+        }
+        const u = cr * (w0 * a[r - 1] + w1 * a[r] + w2 * a[r + 1] + w3 * a[r + 2]);
+        const v = ci * (w0 * b[r - 1] + w1 * b[r] + w2 * b[r + 1] + w3 * b[r + 2]);
+        if (k % 2) {
+          cos1 += u;
+          sin1 += v;
+        } else {
+          cos0 += u;
+          sin0 += v;
+        }
       }
-      const [even, odd] = [[cosines[0] + sines[0], cosines[0] - sines[0]], [cosines[1] + sines[1], cosines[1] - sines[1]]];
+      const [even, odd] = [[cos0 + sin0, cos0 - sin0], [cos1 + sin1, cos1 - sin1]];
       const [m, l] = [nx - 1 - i, nx - 1 - j];
       out[m * nx + l] = even[0] + odd[0];
       out[i * nx + j] = even[0] - odd[0];
