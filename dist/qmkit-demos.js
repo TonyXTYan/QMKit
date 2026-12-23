@@ -11940,6 +11940,21 @@ function ladderFor(level, duration, spread) {
   return it;
 }
 
+/**
+ * CHSH from four settings: the correlation for each phase of one atom's light, with that of the other's at 0 and a quarter turn on. The first
+ * atom's two settings are a quarter turn apart too, wherever they do best. A pair of which an atom went elsewhere counts 0 and is not left
+ * out, so the bound of 2 for accounts in which each atom carries its own answers needs no fair sampling.
+ */
+function chsh(one, two) {
+  let best = 0;
+  for (let i = 0; i < LOOKS; i++) {
+    const j = (i + LOOKS / 4) % LOOKS;
+    const E = [one[i], one[j], two[i], two[j]];
+    const all = E.reduce((a, b) => a + b, 0);
+    for (const v of E) best = max(best, abs(all - 2 * v));
+  }
+  return best;
+}
 /** Everything about one arrangement of pulses that does not depend on the phase of the last. */
 function arrange(ladder, pulses, { pairs = false } = {}) {
   const birth = pulses.length && !pairs ? pulses[0].t : BENCH.first; // where x = 0
@@ -11948,19 +11963,24 @@ function arrange(ladder, pulses, { pairs = false } = {}) {
   const last = pulses.at(-1) ?? null;
   // Sources: what is flown, each with how much of it there is.
   let sources = [[1, clouds[0]]];
-  let outputs;
+  let outputs, turned;
   if (pairs) {
     // One atom was found going up. That leaves the other in a mixture of the two ways, which is taken apart into two pure clouds.
-    const ends = clouds.map((it) => ladder.fly(it, pulses).at(-1));
-    const partner = (r) => {
+    const other = (phase) => {
+      const ends = clouds.map((it) => ladder.fly(it, pulses, phase).at(-1));
+      return [0, 1].map((r) => partner(ends, r));
+    };
+    const partner = (ends, r) => {
       const [i, j] = [at(r), at(r)];
       const cross = ladder.overlap(ends[0], i, ends[1], j);
       return halves(ladder.overlap(ends[0], i, ends[0], j)[0] / 2, ladder.overlap(ends[1], i, ends[1], j)[0] / 2, cross.map((v) => v / 2))
         .filter(([worth]) => worth > 1e-9).map(([worth, up, down]) => [worth, add(up, clouds[1], down, clouds[0])]);
     };
-    const both = [0, 1].map(partner);
+    const scan = (both) => both.map((list) => list.map(([worth, it]) => [worth, last ? ladder.fringe(ladder.fly(it, pulses).at(-2), last) : () => ladder.shares(it)]));
+    const both = other(0);
     sources = both[1];
-    outputs = both.map((list) => list.map(([worth, it]) => [worth, last ? ladder.fringe(ladder.fly(it, pulses).at(-2), last) : () => ladder.shares(it)]));
+    outputs = scan(both);
+    turned = scan(other(PI / 2)); // and with the other atom's light a quarter turn on
   } else outputs = [[[1, last ? ladder.fringe(ladder.fly(clouds[0], pulses).at(-2), last) : () => ladder.shares(clouds[0])]]];
   const sum = (list, phase) => list.reduce((all, [worth, f]) => f(phase).map((v, i) => worth * v + (all[i] ?? 0)), []);
   const all = sources.reduce((s, [worth]) => s + worth, 0);
@@ -11970,15 +11990,16 @@ function arrange(ladder, pulses, { pairs = false } = {}) {
   const swing = (values) => [Math.min(...values), Math.max(...values)];
   let [height, contrast, lines, S] = [0, 0, [], null];
   if (pairs) {
-    const table = phases.map((f) => {
-      const [down, up] = outputs.map((list) => sum(list, f));
+    const joint = (parts) => phases.map((f) => {
+      const [down, up] = parts.map((list) => sum(list, f));
       const same = up[at(1)] + down[at(0)];
       return [same, up[at(0)] + down[at(1)]];
     });
+    const table = joint(outputs);
     const E = table.map(([same, other]) => (same - other) / max(same + other, 1e-12));
     const [low, high] = swing(E);
     height = contrast = (high - low) / 2;
-    S = 2 * SQRT2 * contrast;
+    S = chsh(...[table, joint(turned)].map((rows) => rows.map(([same, other]) => same - other)));
     lines = [["Both the same way", table.map(([v]) => v)], ["Opposite ways", table.map(([, v]) => v)]];
   } else {
     const table = phases.map(shares);
@@ -12610,12 +12631,13 @@ const it_ = define({
     const names = f.fringe.map(([name]) => name);
     return {
       story: story(f, params),
-      figure: level.pairs ? [f.S.toFixed(2), `S, wanted ${want(level)}. Local accounts stop at 2`] : [percent(f.height), level.goal ? `fringe height, wanted ${want(level)}` : "fringe height"],
+      figure: level.pairs ? [f.S.toFixed(2), `S from four settings, all pairs counted. Wanted ${want(level)}. Local accounts stop at 2`] : [percent(f.height), level.goal ? `fringe height, wanted ${want(level)}` : "fringe height"],
       bar: { value: level.pairs ? f.S / (2 * SQRT2) : f.height, mark: level.goal === undefined ? null : level.pairs ? level.goal / (2 * SQRT2) : level.goal },
       key: names.length ? `Share of ${level.pairs ? "pairs" : "atoms"} against the last pulse's phase. ${names.map((n, i) => `${["Line", "Dashed", "Dotted"][i]}: ${n}`).join(". ")}.` : "",
       rows: [
         ["Levels closed", `${Object.keys(f.solved).length} of ${LEVELS.length - 1}`],
         ["Contrast of that output", level.pairs ? null : percent(f.contrast)],
+        ["Visibility among pairs in the main outputs", level.pairs ? percent(f.contrast) : null],
         ["Clouds apart on the last pulse", f.gap === null ? "–" : `${near2(abs(f.gap))} µm`],
         ["Width of a cloud there, rms", `${near2(f.size)} µm`],
         ["Furthest apart on the way", f.widest === null ? "–" : `${near2(f.widest)} µm`],
@@ -12634,11 +12656,11 @@ const it_ = define({
     ["The numbers", "Metastable helium-4 and first-order Bragg pulses from two beams at 1083 nm that cross at 90°. One kick is 2ħk, or 130 mm/s, so clouds that differ by one move 130 µm apart in a millisecond. The strength of each pulse is set for an atom at rest in its lattice: a mirror for as many atoms as possible, a beam splitter for half."],
     ["The picture", "It falls with the cloud, and rises with half of the first kick. Colour is the phase of the wave's envelope and brightness follows its size. The cloud starts as small as its spread of velocities allows. A real one is larger, which would blur the picture and leave the fringe as it is, because the outputs are told apart by momentum. Fringes between clouds that cross are half a micrometre apart and are not drawn."],
     ["Gravity", "The beams' frequencies follow the fall, as in a gravimeter, so every pulse stays on resonance. The phase given is what falling along the lattice would add if they did not: k_eff g T² for one loop. The fringe scan leaves it out, because a phase that is the same for every atom only shifts the fringe."],
-    ["Pairs", "The two atoms leave one place with opposite momenta, in both ways at once, and each has a velocity spread of its own. They are helium-4 both, and the same pulses act on both. The last pulse's phase is turned for one of them only. The picture shows that atom, given that the other came out going up. S is 2√2 times the visibility of the correlation, for the best choice of phases, counting only pairs found in the two main outputs."],
+    ["Pairs", "The two atoms leave one place with opposite momenta, in both ways at once, and each has a velocity spread of its own. They are helium-4 both, and the same pulses act on both. The last pulse's phase is turned for one of them only. The picture shows that atom, given that the other came out going up. S is worked out from all four correlations of a CHSH test, with two phases a quarter turn apart for each atom, at the best of them. An atom that ends up in neither main output counts as 0, so no pair is left out and the bound of 2 holds as it is. That is for detectors that miss nothing. In a lab, pairs are lost, and either the lost ones are counted or fair sampling has to be assumed."],
     ["What is left out", "Interactions between atoms, uneven light, laser noise, and losses of any kind. Pulses stay three durations apart, so that they hardly overlap. Real loops do worse than these."],
   ],
 });
-return { default: it_, BENCH, LEVELS, arrange, Puzzle };
+return { default: it_, BENCH, LEVELS, chsh, arrange, Puzzle };
 })();
 
 // demos/ion-gate.js

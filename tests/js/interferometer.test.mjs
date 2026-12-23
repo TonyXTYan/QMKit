@@ -7,7 +7,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { $, parse, run as pass, settle } from "./page.mjs";
 import { mount, run } from "../../demos/index.js";
-import { BENCH, LEVELS, Puzzle, arrange } from "../../demos/interferometer.js";
+import { BENCH, LEVELS, Puzzle, arrange, chsh } from "../../demos/interferometer.js";
 import { defaults } from "../../demos/kit/define.js";
 import { Ladder, RUNGS, halves, momentum } from "../../demos/ladder.js";
 
@@ -179,8 +179,8 @@ test("the correlation of a pair is what a sum over both atoms' velocities gives"
   const it = arrange(ladder, pulses, { pairs: true });
   // Every fourth velocity of either atom, straight from the amplitudes of both ways.
   const ways = (phase) => [0, 1].map((r) => ladder.fly(ladder.start(r, { at: 300, smallest: 300 }), pulses, phase).at(-1));
-  const E = (phase) => {
-    const [A, B] = [ways(phase), ways(0)];
+  const E = (phase, theirs = 0, all = false) => {
+    const [A, B] = [ways(phase), ways(theirs)];
     let [same, other] = [0, 0];
     for (let i = 0; i < ladder.n; i += 4) {
       for (let j = 0; j < ladder.n; j += 4) {
@@ -197,11 +197,29 @@ test("the correlation of a pair is what a sum over both atoms' velocities gives"
         }
       }
     }
-    return (same - other) / (same + other);
+    return (same - other) / (all ? grid ** 2 : same + other) / (all ? 2 : 1);
   };
+  let grid = 0;
+  for (let i = 0; i < ladder.n; i += 4) grid += ladder.weight[i];
   const values = Array.from({ length: 24 }, (_, i) => E((2 * PI * i) / 24));
   near((max(...values) - min(...values)) / 2, it.contrast, 0.005);
-  near(it.S, 2 * sqrt(2) * it.contrast, 1e-12);
+  // S from the four correlations themselves, with every pair counted.
+  const quarter = PI / 2;
+  const S = (x) => { const e = [E(x, 0, true), E(x + quarter, 0, true), E(x, quarter, true), E(x + quarter, quarter, true)]; const all = e.reduce((a, b) => a + b, 0); return max(...e.map((v) => abs(all - 2 * v))); };
+  near(max(...Array.from({ length: 24 }, (_, i) => S((2 * PI * i) / 48))), it.S, 0.01);
+});
+test("S keeps to its bounds: 2√2 for perfect waves, 2 for answers carried along, and less where atoms leak or never meet", () => {
+  const turn = (f) => Array.from({ length: 49 }, (_, i) => f((2 * PI * i) / 48));
+  near(chsh(turn((a) => cos(a)), turn((a) => cos(a - PI / 2))), 2 * sqrt(2), 0.005);
+  // With one setting alone these answers have a perfect fringe too. The second setting gives them away.
+  const carried = (b) => turn((a) => { let s = 0; for (let k = 0; k < 7200; k++) { const l = (2 * PI * (k + 0.5)) / 7200; s += Math.sign(cos(a - l)) * Math.sign(cos(b - l)); } return s / 7200; });
+  near(chsh(carried(0), carried(PI / 2)), 2, 0.01);
+  near(chsh(turn(cos), turn(() => 0)), sqrt(2), 0.005);
+  const of = (duration, late = 0) => arrange(new Ladder({ duration, spread: 2 }), [mirror(1400), split(2500 + late)], { pairs: true });
+  assert.ok(of(10).S > 2.7 && of(10).S < 2 * sqrt(2));
+  const short = of(5); // it leaks: the pairs that stay agree as well as ever, but all of them count
+  assert.ok(short.contrast > 0.98 && short.S < 2 * sqrt(2) * short.contrast - 0.15, `${short.contrast} ${short.S}`);
+  assert.ok(of(10, 150).S < 0.1);
 });
 
 // --- the game --------------------------------------------------------------------------------------------------------------------------
