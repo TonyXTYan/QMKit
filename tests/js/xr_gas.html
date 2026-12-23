@@ -21,6 +21,7 @@ try {
   const gl = document.createElement("canvas").getContext("webgl2");
   const small = { ...GAS, n: 48, reach: 6 };
   const gas = new Gas(gl, small);
+  gas.start();
   const twin = new Twin(small);
   const first = await read(gas);
   for (let q = 0; q < small.n ** 3; q++) [twin.re[q], twin.im[q]] = [first[2 * q], first[2 * q + 1]];

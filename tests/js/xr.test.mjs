@@ -17,7 +17,7 @@ import { Hands, miss, under } from "../../xr/kit/hands.js";
 import { after, fromTo, inverse, place, point, product, turnAbout, turned, unit } from "../../xr/kit/math.js";
 import { Pace } from "../../xr/kit/pace.js";
 import { ATOMS, BENT, Condensate, FAR, PARK, UNIT } from "../../xr/condensate.js";
-import { BEAM, GAS, Twin, WALL, potential, stepFor } from "../../xr/gas.js";
+import { BEAM, GAS, Lookout, Twin, WALL, potential, stepFor } from "../../xr/gas.js";
 import { KEYS, Mixture, STATES } from "../../xr/mixture.js";
 import { Threads } from "../../xr/threads.js";
 import { install } from "./headset.js";
@@ -479,6 +479,40 @@ test("the tools and the clock keep to the time that the gas was given, however s
     assert.ok(scene.apart <= 1.1 * time);
   }
   assert.ok(counted(15, 4).time < 0.6 * counted(60, 4).time, "what a slow graphics card cannot bear is left out");
+});
+test("the rod stirs a half as it stirs the whole, can be put back where it waits, and stirs nothing there", () => {
+  for (const [split, at, stirs] of [[false, [1, 1], true], [true, [3.5, 0], true], [true, [-3.5, 2], true], [true, [0, 0], false], [false, null, false], [true, null, false]]) {
+    const { scene } = counted(60, 6, split ? { 0: "Pull it apart" } : {});
+    assert.equal(scene.stirred, false, "it waits");
+    if (at) scene.beam = scene.goal = at;
+    scene.step(1 / 60, { head: [0, 0, 1.4], dt: 1 / 60 });
+    assert.equal(scene.stirred, stirs, `${split ? "a half" : "the whole"}, at ${at}`);
+  }
+  const scene = new Condensate();
+  const rod = scene.grips()[0];
+  rod.move({ by: [0, 0, 0] });
+  all(scene.goal, PARK, 1e-9, "a first touch moves nothing");
+  for (let i = 0; i < 40; i++) rod.move({ by: [0.02, 0, 0] });
+  assert.ok(scene.goal[0] > 0);
+  for (let i = 0; i < 80; i++) rod.move({ by: [-0.02, 0, 0] });
+  near(Math.hypot(...scene.goal), Math.hypot(...PARK), 1e-9);
+});
+test("ψ is read back only when it has changed", () => {
+  const n = 16;
+  let [saves, reads] = [0, 0];
+  const gl = new Proxy({}, { get: (_, name) => (name === "clientWaitSync" ? () => gl.ALREADY_SIGNALED : name === "readPixels" ? () => reads++ : name === "getBufferSubData" ? (a, b, to) => to.fill(1) : /^[A-Z]/.test(name) ? name : () => ({})) });
+  const gas = { gl, gas: { n }, saved: { frames: Array(n / 4).fill({}) }, moment: 0, save: () => saves++ };
+  const lookout = new Lookout(gas);
+  const look = (times) => { for (let i = 0; i < times; i++) lookout.look(0.1); };
+  look(20);
+  assert.deepEqual([saves, reads, lookout.rounds], [1, n, 1], "one moment, once");
+  gas.moment++;
+  look(20);
+  assert.deepEqual([saves, reads, lookout.rounds], [2, 2 * n, 2]);
+  lookout.reset();
+  assert.equal(lookout.threads.passes.size, 0);
+  look(20);
+  assert.equal(saves, 3, "and again after a new start");
 });
 test("what is let go stays as far apart as it was then", () => {
   const { scene } = counted(60, 6, { 0: "Pull it apart", 10: "Let it fly" });
