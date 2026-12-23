@@ -274,6 +274,18 @@ test("a held time that changes on the way there is the newest one, and a picture
   view.destroy();
 });
 
+test("a time that is held from the very start keeps the first sample", async () => {
+  const view = mount($("a"), "hanbury-brown-twiss", { worker: false, play: false });
+  view.probe(4);
+  await view.settled();
+  const { seed } = view;
+  assert.ok(seed !== null);
+  view.set({ size: view.demo.params.size.max });
+  await view.settled();
+  assert.deepEqual([view.seed, view.t], [seed, 4]);
+  view.destroy();
+});
+
 test("while a slider moves, a run that has started gets to show, and the last value wins", async () => {
   let made = 0;
   const slow = define({
