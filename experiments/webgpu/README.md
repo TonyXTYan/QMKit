@@ -12,7 +12,7 @@ Looked up in December 2026.
 
 | | What it is | Double precision | FFT | Upkeep |
 |---|---|---|---|---|
-| WebGPU, shaders in WGSL | the browsers' own interface, called from JavaScript or TypeScript | none | write it, about 60 lines here | the shader is a second copy of the physics, with no dependency |
+| WebGPU, shaders in WGSL | the browsers' own interface, called from JavaScript or TypeScript | none | write it, about 70 lines here | the shader is a second copy of the physics, with no dependency |
 | Rust with `wgpu` | the same WebGPU from WebAssembly, and Metal, Vulkan or DirectX natively | none in a browser | write it, or the crate `wgsl-fft` (0.5) | the same WGSL, one host for the browser and the desktop, a larger download |
 | Rust with CubeCL | shaders written in Rust, compiled to WGSL | none in a browser | `cubek-fft`, in pre-release | calls itself alpha, with breaking changes likely |
 | `jax-js` | NumPy and JAX in JavaScript, on WebGPU | only on its CPU back ends | yes | young (0.1), and a general engine rather than a tuned stepper |
