@@ -2,7 +2,7 @@
 // No DOM here, so it also runs in Node.
 
 import * as qm from "../../js/qmkit.js";
-import { DoubleSlit, SLITS } from "../../demos/sim.js";
+import { DoubleSlit, SLITS } from "../sim.js";
 import { splitStep } from "../../js/qmkit-webgpu.js";
 
 export const PER_FRAME = 2; // steps between two pictures: the double slit demo makes about 100 a second
@@ -37,7 +37,10 @@ async function perStep(run, go) {
   return middle(goes);
 }
 
-/** Times an n × n grid. Milliseconds: a step in JavaScript, a step on the GPU, and a frame of PER_FRAME steps with ψ read back. */
+/**
+ * Times an n × n grid. Milliseconds: a step in JavaScript, a step on the GPU, and a frame of PER_FRAME steps with ψ read back. Without a
+ * `device` the last two are null.
+ */
 export async function timeGrid(device, n, { go = 250 } = {}) {
   const { grid, V, dt, psi } = scene(n);
   const stepper = qm.evolve2d.splitStep({ grid, V, dt });
@@ -48,6 +51,7 @@ export async function timeGrid(device, n, { go = 250 } = {}) {
     wave = stepper.step(wave, steps);
     return now() - t;
   }, go);
+  if (!device) return { n, js, gpu: null, frame: null };
   const gpuStepper = await splitStep({ grid, V, dt }, { device });
   if (gpuStepper.on !== "gpu") throw new Error(gpuStepper.why);
   try {
