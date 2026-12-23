@@ -23,7 +23,7 @@ test("every file in docs/ and spec/ is a page, but for the design notes, and so 
 });
 
 test("links inside the site lead to a page and a heading that exist, or to a demo that does", () => {
-  const known = new Set([...demos, ...PAGES].map((d) => `demo/${d.name}/`));
+  const known = new Set([...[...demos, ...PAGES].map((d) => `demo/${d.name}/`), ...demos.map((d) => `embed/${d.name}/`)]);
   for (const [slug, text] of html) {
     for (const [, href] of text.matchAll(/(?:href|src)="([^"]+)"/g)) {
       if (/^https:/.test(href)) continue;

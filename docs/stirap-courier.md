@@ -1,11 +1,12 @@
-# Quantum Courier (experimental JavaScript STIRAP)
+# Quantum Courier: a game of STIRAP
 
-The game uses the dependency-free JavaScript API, not an animation-only model.
+[Quantum Courier](https://tonyxtyan.github.io/QMKit/demo/stirap-courier/) is a demo, and `js/stirap.js` the module under it. The game solves the
+equation below and is not an animation of it.
 `stirap.evolve()` integrates an ideal closed three-level Lambda system with real
 Gaussian pump and Stokes couplings. Use it without the UI:
 
 ```js
-import { stirap } from "./js/qmkit.js";
+import { stirap } from "./js/stirap.js";
 const r = stirap.evolve({duration:90, amplitude:1, delay:.2, width:.12});
 console.log(r.fidelity, r.maximumIntermediate, r.normError);
 ```
@@ -53,6 +54,5 @@ with the same pulses reversed, 38.6732271% reaches the target and about
 99.9491074% populates the intermediate state at some point. Neither is a
 measurement of a real atom.
 
-This is an experimental JS-only extension of QMKit on a review branch;
-the shared multi-language spec, Rust/WASM, Python, Julia, Wolfram and Lean
-implementations have not been extended. Do not advertise backend parity.
+The module is in JavaScript only and stands beside the library: Python,
+Rust, WebAssembly, Julia and Wolfram do not have it.

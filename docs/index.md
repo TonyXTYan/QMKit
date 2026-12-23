@@ -52,7 +52,7 @@ Expand[state["mean_x", state["beat_period", 1, 2]/2]]   (* 1/2 + 16/(9 Pi^2)  ha
 - **To simulate something:** [Grids and transforms](grids.md), then [Evolving a wave](evolution.md). They say what a grid can hold, how large a time step may be, and how to check a result.
 - **To find a level or a transmission:** [States and scattering](states.md).
 - **To see why a formula holds:** the pages on [interference and entanglement](interference.md), [atoms and spins](atoms.md) and [quantum information](computing.md) derive what each module computes, from as little as it takes. [Proofs in Lean](proofs.md) lists the formulas that are proved, and what each proof assumes.
-- **To put a demo in a page, a notebook or a slide:** [Using and writing demos](demos.md).
+- **To put a demo in your own page, notebook or slides:** [the guide](embed.md) has each way ready to copy, and [Every demo's settings](settings.md) says what each can be told. [Using and writing demos](demos.md) is for changing one or making a new one.
 - **To look up a name:** the [API](../spec/api.md) lists everything, and [Conventions](../spec/conventions.md) fixes signs, factors and geometry.
 
 ## Three habits of the library
@@ -69,8 +69,8 @@ This is version 0.1.0. What these pages describe is built and tested, but names 
 
 | | |
 |---|---|
-| Built | One particle on a 1D or 2D periodic grid, with a static potential, absorbing edges and, in 2D, a vector potential. Eigenstates and scattering in 1D. Closed forms for the rest |
+| Built | One particle on a 1D or 2D periodic grid, with a static potential, absorbing edges and, in 2D, a vector potential. Eigenstates and scattering in 1D. [Small systems](small-systems.md) held in a matrix, with loss: up to about 60 states for a density matrix and 200 for a pure state. Closed forms for the rest |
 | Planned | More than two dimensions, several particles on one grid, time-dependent and pair potentials as objects, lattice pulses, and units for cold atoms |
-| Not planned | General open systems, which [QuTiP](https://qutip.org) does well, and plotting: functions return arrays |
+| Not planned | Larger or more general open systems, which [QuTiP](https://qutip.org) does well, and plotting: functions return arrays |
 
 [Implementations](tracks.md) says how the languages differ.

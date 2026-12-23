@@ -4,13 +4,15 @@
 import { Ladder, RUNGS, add, halves, momentum } from "./ladder.js";
 import { STORY, choice, define, range } from "./kit/define.js";
 import { SANS, disc, percent, pixels, polyline, signed } from "./kit/draw.js";
+import { inTurn } from "./kit/effects.js";
 import { canvas } from "./kit/pictures.js";
 import { HUES, hues, level as shade } from "./kit/plain.js";
 
-const { PI, SQRT2, abs, atan2, hypot, max, min, round, sin, sqrt } = Math;
+const { PI, SQRT2, abs, atan2, floor, hypot, max, min, round, sin, sqrt } = Math;
 const TAU = 2 * PI;
 export const BENCH = { from: 0, to: 3200, first: 300, last: 2700, columns: 320, apart: 3, pace: 0.4, part: 50 }; // µs; `apart` in durations, `part` in µm
 const MOST = 330; // µm that the picture ever shows to either side
+const TICKS = 18; // that are heard in a turn of the phase
 const STIFF = 20; // µm that a pulse is dragged up or down before it lets go of its pair
 const LOOKS = 48; // phases that a fringe is worked out at
 
@@ -772,6 +774,17 @@ export default define({
       label: "A cloud of atoms in space and time. Pulses of light cross the picture where they are fired, and split the cloud or turn it around. Press to place a pulse, and drag it along. With the keyboard, Enter places one, the arrow keys move it, square brackets choose another and Delete takes it out.",
     }),
     chart: canvas(chart, { label: "The share of atoms in each output, over a whole turn of the last pulse's phase" }),
+  },
+  sound: {
+    says: "Two notes that keep ticking, one for each main output, each as loud as its share of the atoms. While nothing interferes they stay even. Once the halves meet, they take turns, and the better the loop is closed the more completely one goes silent while the other is loud. Rising notes say that a level is closed.",
+    hear: ({ frame, t }, was) => {
+      const out = [];
+      const [low, high] = [0, 1].map((rung) => frame.outs.find((it) => it.rung === rung)?.share ?? 0);
+      for (let k = floor(TICKS * was.t + 1e-9) + 1; k <= TICKS * t + 1e-9; k++) {
+        [low, high].forEach((share, i) => share > 0.01 && out.push({ body: "tick", pitch: i ? 660 : 440, seconds: 0.16, loud: 0.32 * share, side: i ? 0.5 : -0.5, t: k / TICKS }));
+      }
+      return frame.won && !was.frame.won && !frame.answering ? [...out, ...inTurn([523, 659, 784, 1047], { loud: 0.2, seconds: 0.6 })] : out;
+    },
   },
   words: [
     "Time runs one way and height the other. The light fills the whole picture at once: a full mark turns clouds around, a half full one splits them. Press to place a pulse and drag it into place, or move it by a microsecond with the arrow keys.",

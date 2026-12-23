@@ -1,5 +1,7 @@
 # Using and writing demos
 
+This page is for those who write code with the demos, or new ones. To put one in a page or on a slide, start with [In your own page or slides](embed.md).
+
 A demo is one file in `demos/`. It holds three things that can be used apart:
 
 | Layer | What it is | Needs |
@@ -38,6 +40,8 @@ const view = mount(element, "tunnelling", { params: { height: 8 }, theme: "light
 | `units` | lay the picture out this many points wide, so that its words scale with it. Otherwise they keep their size |
 | `yaw`, `pitch`, `above` | where a 3D picture is seen from: radians, and 0 to 1 towards straight above |
 | `buttons`, `caption` | `true` for the demo's buttons on the picture, and for a sentence under it |
+| `sound` | `true` starts with the sound on, for a demo that has any. Browsers let nothing sound before a press, so it is heard from the reader's first one. Without it a demo is silent until its loudspeaker button is pressed, and `false` leaves that button out |
+| `hint` | `true` for a few words, soon gone, that a demo which needs its sound is best with the sound on |
 | `hands` | `false` leaves pointers and keys alone |
 | `watch` | the element whose being on screen keeps it running |
 | `worker` | `false` keeps heavy work on the page's thread |
@@ -48,10 +52,11 @@ const view = mount(element, "tunnelling", { params: { height: 8 }, theme: "light
 | `play()`, `pause()`, `step(n)`, `reset()` | |
 | `seek(t)` | go to a time; its promise is kept once that is on the screen |
 | `params`, `t`, `end`, `playing`, `readings`, `caption` | what it is doing; `readings` are numbers by name |
+| `sound = true` | switches the sound on, from a press of the reader's, or off |
 | `theme = "light"`, `look({ yaw, pitch, above })`, `turn(dyaw, dpitch)`, `resize()` | it follows its element's size by itself |
 | `still({ width, height, theme })` | what shows now, as SVG text |
 | `show(element, "chart")` | another picture of the same run, elsewhere |
-| `on("frame", f)`, `on("play", f)` | returns what stops the calls |
+| `on("frame", f)`, `on("play", f)`, `on("sound", f)` | returns what stops the calls |
 | `act(name, …)` | something the simulation can be told, such as the eraser's `measure` |
 | `destroy()` | stops everything, frees the graphics memory and empties the element |
 
@@ -74,6 +79,8 @@ A still is drawn by the same code as the live picture. The 3D ones are worked ou
 
 ## On a TeXCast slide
 
+[In your own page or slides](embed.md#on-a-texcast-slide) starts from nothing, with a whole deck. This is the list.
+
 Copy or point to `dist/qmkit-demos.js`. Each demo is a component called `qmkit-<name>`:
 
 ```latex
@@ -92,6 +99,7 @@ Copy or point to `dist/qmkit-demos.js`. Each demo is a component called `qmkit-<
 | `theme` | `light` (default), which TeXCast's dark mode turns over with the slide, or `dark` |
 | `yaw`, `pitch`, `above` | in degrees, and 0 to 1. They move between steps too |
 | `picture`, `seed` | as above |
+| `sound` | `on` for a demo with sound. Slides are silent without it |
 | `points` | points to the millimetre, 4.4 by default. Fewer makes the words larger |
 
 A setting that starts the simulation again is better switched than moved: `types={height=switch}`. The PDF needs no Chrome.
@@ -116,7 +124,7 @@ then the grid shows a still, and `tools/check_all.sh` fails. `demos/bell.js` is 
 | `line` | what it shows, in one sentence of at most 90 letters, for its card |
 | `kind` | the part of the grid that it goes in: `"educational"`, which it is by itself, `"games"` or `"utilities"`. A part shows once it has a demo. `KINDS` in `kit/define.js` has their headings |
 | `thumb` | what its thumbnail shows, if not the first stretch of the clock: `from`, `to`, `log`, `params`, `seconds`, `hold`, `fade`, `width`, as `tools/thumbs.mjs` has them |
-| `params` | `range(label, [min, max, step], value, more)` and `choice(label, [[value, words], …], value, more)`. For a tool, `more` can have `exact: true` for a value that can be typed, with its `unit`; `log: true` for a slider that goes by ratios; and `when(params)`, false while a setting does not apply and has no control. `demos/bragg.js` is the pattern |
+| `params` | `range(label, [min, max, step], value, more)` and `choice(label, [[value, words], …], value, more)`. For a tool, `more` can have `exact: true` for a value that can be typed, with its `unit`; `log: true` for a slider that goes by ratios; and `when(params)`, false while a setting does not apply and has no control. `demos/bragg.js` is the pattern. A setting's name, and the values of a choice, stay once they are public, because frames and slides elsewhere use them: `node tests/docs/embed.test.mjs --write` notes new ones, and the test fails if one goes. The names in the table above are taken |
 | `clock` | `unit`; `pace(params, run)`, units a second; `step`, for one press of a step key; if it ends, `end` and the `rest` in seconds before it starts over; and for slow ones, `most`, the longest stretch to work out between two frames (with `whole`, whole units go at once and `most` is for the rest) |
 | `simulate(params, { random })` | returns the simulation |
 | `pictures` | `stage`, and `chart` if there is one |
@@ -127,6 +135,7 @@ then the grid shows a still, and `tools/check_all.sh` fails. `demos/bell.js` is 
 | `presets`, `buttons`, `again` | `{ words: settings }`; `[{ label, act }]` or `[{ label, hold, release }]`; what "Start again" says and does. A button may also `set` (settings => settings), `play`, be `main`, and be `off` or shown only `when` |
 | `modes` | the name of a choice that says what a press on the picture does. It becomes a row of buttons along the top |
 | `scrub`, `bare`, `shape`, `heavy` | a slider for the time; no buttons on the picture; a stage that is `"tall"`, or `"full"` for the whole window; run it in a worker |
+| `sound` | what is heard, and what it stands for: see below |
 | `tools(view, element)` | for a demo that is worked in: puts controls of its own, which settings and buttons cannot be, into an element between its picture and the panel. Only the site calls it, so this is also the place for what a browser should remember: `demos/periodic.js` keeps its records there |
 
 A picture is `canvas(draw, more)` for 2D, `surface(scene, more)` for a landscape or `cloud(scene, slice, more)` for a fog, from
@@ -134,6 +143,11 @@ A picture is `canvas(draw, more)` for 2D, `surface(scene, more)` for a landscape
 second while it plays), `dense` (the most pixels to a point) and `touch(x, y, state)` (the time a press on the picture stands for).
 A `surface` with `part: true` shows a height of which only a share has a phase: `demos/condensate.js` is the pattern. A ball in a 2D picture,
 with its circles, letters, arrow and skin, is `Globe` in `kit/globe.js`.
+
+`demos/phase-space.js` draws any density matrix `{ n, re, im }` over phase space, whatever made it: `PlaneMap` for an oscillator's in number
+states, as a field for a `surface`, and `SpinMap` with `paint` for a spin's, on a `Globe`. It also has the states to start from. `demos/decay.js`
+fades such a matrix under loss, warmth, phase noise and random turns, at any time at once: `demos/cat.js` and `demos/qubit-decoherence.js` are
+made of the two. `demos/jaynes-cummings.js` has both maps in one picture, of an atom and light that share a state.
 
 A picture that is played with has a `hand`: `down`, `move`, `up`, `cancel`, `over`, `leave`, `key` and `lift`, each called with a point (or a key's
 name), the state and the view. They call `view.act(…)` or `view.set(…)`, and keep what is only half done in `state.keep`, where the
@@ -152,6 +166,22 @@ last pulse, and its picture in space and time. `demos/interferometer.js` is the 
 them. `demos/periodic.js` is the game made of both.
 `demos/spectra.js` has the lines of nine elements from NIST, and says which of them a star of any temperature shows and how strongly.
 `demos/starlight.js` is the game made of it.
+
+**Sound** has to tell something: a counter's tick for each pair, or a pitch for a place. A demo in which nothing happens at any one moment is
+better silent. `sound` holds
+
+- `says`: what the notes stand for, for people. It goes among the demo's `notes` as "What you hear"
+- `hear(now, was)`: the notes for what has happened between two frames, each given as `{ frame, params, t }`. It looks at nothing else, so a
+  seed gives the same notes every time. It is not called for a time that was gone to, nor after a new start
+- `needed: true` if the demo is poor without it. On the site such a demo starts with its sound on, and a few words say so. All others start
+  silent. In other people's pages and on slides every demo is silent until it is asked
+- `setting`: for a demo that sees to its sound itself, as `demos/eigenstates.js` does, the name of its choice between `"on"` and `"off"`.
+  It then has no `hear`, and no loudspeaker but its own
+
+A note is `{ body, pitch, to, seconds, loud, side, t, after }`: `"tone"`, `"tick"` or `"knock"`; hertz, and `to` if it glides; how long it takes to
+die away; 0.2 for an ordinary loudness; −1 for left to 1 for right; when it came, on the demo's clock; and seconds to wait after that. Only `pitch`
+is needed. `demos/kit/effects.js` makes the samples from sines, `mix()` there puts notes together without a page, and
+`demos/bell.js` is the pattern. `tests/js/sound.test.mjs` checks every demo's notes.
 
 **The simulation** is any object with `t`, `advance(by)` and `frame()`. `frame()` returns plain data, which is all that pictures and
 `tell` ever see. It may also have

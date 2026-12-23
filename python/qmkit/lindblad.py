@@ -1,0 +1,157 @@
+"""Small systems that lose, gain or dephase: the master equation, and single runs of it (spec/api.md, `lindblad`)."""
+
+import math
+
+import numpy as np
+
+from ._check import positive
+from ._operator import hermitian, matrix, state, times_of
+
+REACH = 3.0  # the largest norm of a step's exponent: far enough to be quick, short enough that no digits cancel
+SLOW = 1e-10  # the rate, over the fastest, that tells what stays from what goes
+
+
+class _Generator:
+    """dρ/dt = Gρ + ρG† + Σ LρL†, with G = −iH/ħ − ½ΣL†L."""
+
+    def __init__(self, H, jumps, hbar):
+        positive(hbar=hbar)
+        H = hermitian(H, "H")
+        self.n = len(H)
+        self.jumps = [matrix(L, "each jump", self.n) for L in jumps]
+        with np.errstate(over="ignore", invalid="ignore"):  # what is too large is refused below
+            loss = sum((L.conj().T @ L for L in self.jumps), np.zeros((self.n, self.n), complex))
+        levels = np.diag(H).real
+        H = H - np.eye(self.n) * (levels.max() + levels.min()) / 2  # this changes no density matrix, and shortens the series
+        self.size = np.abs(H).sum(axis=1).max() / hbar + np.abs(loss).sum(axis=1).max() / 2
+        if not math.isfinite(self.size):
+            raise ValueError("H and the jumps are too large")
+        self.G = -1j * H / hbar - loss / 2
+        self.shift = (levels.max() + levels.min()) / 2 / hbar
+
+    def __call__(self, rho):
+        out = self.G @ rho + rho @ self.G.conj().T
+        for L in self.jumps:
+            out += L @ rho @ L.conj().T
+        return out
+
+
+def _series(act, v, t):
+    """The terms (t·act)^k v / k! until they no longer count."""
+    terms, total = [v], v
+    size = small = 0
+    while small < 2:  # one term may vanish and the next not
+        v = act(v) * (t / len(terms))
+        terms.append(v)
+        total = total + v
+        size = max(size, np.abs(total).max())
+        small = small + 1 if np.abs(v).max() <= 1e-17 * size else 0
+    return terms, total
+
+
+def _flow(gen, rho, t):
+    steps = math.ceil(2 * gen.size * t / REACH)
+    for _ in range(steps):
+        rho = _series(gen, rho, t / steps)[1]
+    return rho
+
+
+def _start(rho, n):
+    if np.ndim(rho) != 1:
+        return matrix(rho, "rho", n)
+    psi = state(rho, "rho", n)
+    return np.outer(psi, psi.conj())
+
+
+def evolve(H, jumps, rho, times, hbar=1.0):
+    gen = _Generator(H, jumps, hbar)
+    rho, now, out = _start(rho, gen.n), 0.0, []
+    for t in times_of(times):
+        rho, now = _flow(gen, rho, t - now), t
+        out.append(rho)
+    return np.array(out, dtype=complex).reshape(-1, gen.n, gen.n)
+
+
+class Stepper:
+    def __init__(self, H, jumps, dt, hbar=1.0):
+        positive(dt=dt)
+        self._gen, self.dt = _Generator(H, jumps, hbar), dt
+
+    def step(self, rho, steps=1):
+        if int(steps) != steps or steps < 0:
+            raise ValueError(f"steps must be a whole number from 0, got {steps}")
+        return _flow(self._gen, _start(rho, self._gen.n), self.dt * steps)
+
+
+def stepper(H, jumps, dt, hbar=1.0):
+    return Stepper(H, jumps, dt, hbar)
+
+
+def _starts(n):
+    """Two states that differ in everything: a mixture with uneven shares, and a pure one with uneven amplitudes and phases."""
+    share = lambda x: 1 + np.modf(x * np.arange(1, n + 1))[0]
+    a, b = share((math.sqrt(5) - 1) / 2), np.sqrt(share(math.sqrt(2) - 1)) * np.exp(1j * np.arange(n) ** 2)
+    return np.diag(a / a.sum()).astype(complex), np.outer(b, b.conj()) / np.sum(np.abs(b) ** 2)
+
+
+def steady(H, jumps, hbar=1.0):
+    """ε(ε − 𝓛)⁻¹ρ is the mean of ρ(t) over a very long time. It is taken of two starts, which must come to the same."""
+    gen = _Generator(H, jumps, hbar)
+    n, one = gen.n, np.eye(gen.n)
+    if gen.size > 0:
+        L = np.kron(gen.G, one) + np.kron(one, gen.G.conj())
+        for J in gen.jumps:
+            L += np.kron(J, J.conj())
+        # A Hermitian ρ is the real matrix Re ρ + Im ρ, which halves the work: `up` takes that to ρ, and the real and imaginary parts add up again.
+        flip = np.arange(n * n).reshape(n, n).T.ravel()
+        up = (L + L[:, flip] + 1j * (L - L[:, flip])) / 2
+        eps = SLOW * 2 * gen.size
+        back = np.linalg.inv(eps * np.eye(n * n) - up.real - up.imag)
+        x = np.array([(r.real + r.imag).ravel() for r in _starts(n)]).T
+        for _ in range(20):
+            x = back @ x
+            x /= x[:: n + 1].sum(axis=0)
+            if np.abs(x[:, 0] - x[:, 1]).max() < 1e-13:
+                break
+        if np.abs(x[:, 0] - x[:, 1]).max() < 1e-9:
+            x = x[:, 0].reshape(n, n)
+            return (x + x.T) / 2 + 1j * (x - x.T) / 2
+    elif n == 1:
+        return one.astype(complex)
+    raise ValueError("there is more than one steady state")
+
+
+def _drawn(random):
+    v = random()
+    if not 0 <= v < 1:
+        raise ValueError(f"random must give numbers from 0 up to but not 1, got {v}")
+    return v
+
+
+def trajectory(H, jumps, psi, times, random, hbar=1.0):
+    gen = _Generator(H, jumps, hbar)
+    psi = state(psi, size=gen.n)
+    psi, now = psi / np.linalg.norm(psi), 0.0
+    states, clicks = [], []
+    least = _drawn(random)  # the next click comes when the chance that there was none falls to this
+    for t in times_of(times):
+        while now < t:
+            step = min(t - now, REACH / gen.size) if gen.size > 0 else t - now
+            terms = np.array(_series(lambda v: gen.G @ v, psi, step)[0])
+            at = lambda s: s ** np.arange(len(terms)) @ terms
+            there = lambda s: np.sum(np.abs(at(s)) ** 2)
+            lo, hi = 0.0, 1.0
+            if there(1.0) <= least:
+                while lo < (mid := (lo + hi) / 2) < hi:
+                    lo, hi = (mid, hi) if there(mid) > least else (lo, mid)
+                after = [L @ at(hi) for L in gen.jumps]
+                sums = np.cumsum([np.sum(np.abs(v) ** 2) for v in after])
+                if len(sums) and sums[-1] > 0:  # or it was round-off that made the norm fall
+                    which = min(int(np.searchsorted(sums, _drawn(random) * sums[-1], side="right")), len(sums) - 1)
+                    psi, now = after[which] / math.sqrt(np.sum(np.abs(after[which]) ** 2)), now + hi * step
+                    clicks.append({"t": float(now), "jump": which})
+                    least = _drawn(random)
+                    continue
+            psi, now = at(1.0), t if step == t - now else now + step
+        states.append(psi / np.linalg.norm(psi) * np.exp(-1j * gen.shift * t))
+    return {"states": np.array(states, dtype=complex).reshape(-1, gen.n), "clicks": clicks}

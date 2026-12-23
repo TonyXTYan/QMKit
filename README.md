@@ -3,8 +3,8 @@
 Quantum mechanics for teaching and simulation: grids and transforms, wavepacket evolution in one and two dimensions, the textbook
 systems in closed form, and a gallery of demos that solve it all live in the browser.
 
-**[See the demos](https://tonyxtyan.github.io/QMKit/)**: thirty-seven of them, from tunnelling and the hydrogen atom to Bell tests,
-Shor's algorithm and quantum mini golf. Quantum Courier is an experimental JavaScript-only STIRAP puzzle ([model and tests](docs/stirap-courier.md)); other tracks do not yet implement it.
+**[See the demos](https://tonyxtyan.github.io/QMKit/)**: thirty-nine of them, from tunnelling and the hydrogen atom to Bell tests,
+Shor's algorithm and quantum mini golf.
 
 **[Read the documentation](https://tonyxtyan.github.io/QMKit/docs/)**: how to install and use it, how the methods work, the physics each module computes,
 and the whole API.
@@ -20,6 +20,7 @@ and the whole API.
 | Two dimensions | `solve2d`, eigenstates between walls of any shape; `evolve2d`, with absorbing edges and a vector potential |
 | Atoms and spins | `hydrogen`, `qubit`, `spin`, `hbt`, `condensate`, `bragg` |
 | Foundations of quantum theory | `phase_space`, `bell`, `eraser`, `ghost`, `paths`, `hom`, `frames`, `zeno` |
+| Small systems, up to about 60 states | `matrix`, `density`, `lindblad`, `fock`, `cavity`, with loss and single runs |
 | Quantum information | `grover`, `shor`, `ions`, `teleport` |
 
 Everything is built twice, so that the two can be compared: a Python track (NumPy, with a JavaScript module beside it) and a Rust track
@@ -84,6 +85,9 @@ Under "WebXR Experience" the site also has scenes to stand inside, in a headset 
 The site is only the first user of the demos. Each one can also run in any page, as SVG without a page, or on a
 [TeXCast](https://github.com/TonyXTYan/TeXCast) slide, with its settings in the slide's `.tex`:
 
+```html
+<iframe src="https://tonyxtyan.github.io/QMKit/embed/bell/?quality=90&theme=light" title="A Bell test" style="width: 100%; height: 480px; border: 0"></iframe>
+```
 ```js
 mount(element, "bell", { params: { quality: 90 }, theme: "light" });   // live
 still("bell", { time: 5000, width: 480, height: 280 });                // SVG text
@@ -92,7 +96,7 @@ still("bell", { time: 5000, width: 480, height: 280 });                // SVG te
 \Component[script=qmkit-demos.js,width=88,height=56,params={time=30},at={2}{time=5000}]{qmkit-bell}
 ```
 
-[`docs/demos.md`](docs/demos.md) is the guide, also to writing a new one, and [`examples/texcast/`](examples/texcast) is a deck that works.
+**[In your own page or slides](docs/embed.md)** has each of these ready to copy, and every demo's settings are [listed](https://tonyxtyan.github.io/QMKit/docs/settings/). [`docs/demos.md`](docs/demos.md) is for those who write code with the demos, or a new one, and [`examples/texcast/`](examples/texcast) is a deck that works.
 
 Each demo's page says what is computed, what is only drawn, and where the model stops. The surfaces and clouds use WebGL 2 where there is
 one and a flat picture where there is not. The pages load one font from Google Fonts and work without it.
@@ -105,12 +109,13 @@ one and a flat picture where there is not. The pages load one font from Google F
 | `oracle/` | high-precision reference values (`generate.py`, mpmath) in `oracle.csv` |
 | `python/qmkit/` | Python track, NumPy |
 | `js/qmkit.js` | JavaScript track, one dependency-free ES module |
+| `js/stirap.js` | stimulated Raman adiabatic passage, for one demo. In JavaScript only, so not a part of the library |
 | `rust/qmkit-core/` | Rust track core |
 | `rust/qmkit-wasm/` | the core compiled to WebAssembly, with its loader `js/qmkit_wasm.js` |
 | `rust/qmkit-py/` | the core as the Python module `qmkit_rs`, built with maturin |
 | `julia/` | the Julia package, with its own tests |
 | `wolfram/` | the Wolfram Language paclet, with its own tests |
-| `demos/` | one file for each demo, the simulations several share (`sim.js`, `table.js`, `pins.js`, `ladder.js`, `spectra.js`), and recorded thumbnails |
+| `demos/` | one file for each demo, the simulations several share (`sim.js`, `table.js`, `pins.js`, `ladder.js`, `spectra.js`, `decay.js`), Wigner functions of mixed states (`phase-space.js`), and recorded thumbnails |
 | `demos/kit/` | what runs and draws them, on the site or in another project |
 | `dist/` | the library and the demos as plain scripts for other projects, written by `tools/bundle.mjs` |
 | `examples/texcast/` | three demos on TeXCast slides |
@@ -143,4 +148,4 @@ for Julia the packages `FFTW.jl`, `AbstractFFTs.jl` and `SpecialFunctions.jl` (M
 ## Credits
 
 QMKit was written with [Claude Code](https://claude.com/claude-code), Anthropic's coding agent, directed by Tony Yan: the library, the
-demos, the tests and the documents.
+demos, the tests and the documents. ChatGPT Dot, also directed by him, wrote Quantum Courier.

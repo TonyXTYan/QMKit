@@ -29,7 +29,7 @@
 // Every number is computed in WebAssembly; this file only moves numbers in and out of the module's buffers and
 // builds the same objects js/qmkit.js returns. The op codes and buffer layouts are documented in src/lib.rs.
 
-const ABI = 8;
+const ABI = 9;
 const OP = {
   gridAxes: 1, toK: 2, fromK: 3, norm: 4, normalize: 5, overlap: 6, moments: 7, momentsK: 8, integrate: 9,
   units: 10, coverage: 11, infinite: 20, finite: 21, harmonic: 22, barrier: 30, well: 31, step: 32, piecewise: 33, gaussian: 40, box: 50,
@@ -38,6 +38,7 @@ const OP = {
   fluxTube: 97, wigner: 100, cat: 101, hydrogen: 110, qubit: 120, bell: 130, eraser: 140, ghost: 150,
   paths: 160, hom: 170, frames: 180, lattice: 190, zeno: 200,
   grover: 300, shor: 310, ions: 320, hbt: 330, spin: 340, condensate: 350, teleport: 360, bragg: 370,
+  matrix: 400, density: 410, lindblad: 420, fock: 430, cavity: 440,
 };
 
 function cplx(c) {
@@ -898,6 +899,112 @@ export function load(bytes) {
     twoLevel: ({ order, rabi, time, offset = 0 }) => scalarOrArray(offset, call(OP.bragg, 1, order, rabi, time, xs(offset))),
   });
 
+  // --- small matrices ---
+  /** A state or a matrix as the module reads it: a count, the real parts, the imaginary ones. */
+  const numbers = (v) => {
+    const [re, im] = complexParts(v);
+    if (re.length !== im.length) throw new RangeError("there must be as many imaginary parts as real ones");
+    return [re.length, Array.from(re), Array.from(im)];
+  };
+  /** An answer that holds so many states or matrices. */
+  const parted = (v, count) => {
+    const size = v.length / count;
+    return Array.from({ length: count }, (_, i) => halves(v.slice(i * size, (i + 1) * size)));
+  };
+  const matrix = Object.freeze({
+    eigh(H) {
+      const v = call(OP.matrix, 0, numbers(H));
+      const n = numbers(H)[0] ** 0.5;
+      return { values: v.slice(0, n), vectors: halves(v.slice(n)) };
+    },
+    evolve({ H, psi, t, hbar = 1 }) {
+      const v = call(OP.matrix, 1, numbers(H), numbers(psi), hbar, xs(t));
+      return typeof t === "number" ? halves(v) : parted(v, t.length);
+    },
+    kron: (A, B) => halves(call(OP.matrix, 2, numbers(A), numbers(B))),
+    multiply: (A, B) => halves(call(OP.matrix, 3, numbers(A), numbers(B))),
+    dagger: (A) => halves(call(OP.matrix, 4, numbers(A))),
+    sum: (terms) => halves(call(OP.matrix, 5, terms.length, terms.map(([factor, A]) => [cplx(factor), numbers(A)]))),
+  });
+
+  // --- density matrices ---
+  const listed = (v) => [typeof v === "number" ? 1 : v.length, xs(v)];
+  const density = Object.freeze({
+    pure: (psi) => halves(call(OP.density, 0, numbers(psi))),
+    partialTrace: (rho, { dims, keep }) => halves(call(OP.density, 1, numbers(rho), listed(dims), listed(keep))),
+    reduce: (psi, { dims, keep }) => halves(call(OP.density, 2, numbers(psi), listed(dims), listed(keep))),
+    expect: (rho, A) => complexOne(call(OP.density, 3, numbers(rho), numbers(A))),
+    purity: (rho) => one(OP.density, 4, numbers(rho)),
+    entropy: (rho, { base = 2 } = {}) => one(OP.density, 5, numbers(rho), base),
+    concurrence: (psi) => one(OP.density, 6, numbers(psi)),
+  });
+
+  // --- loss, heat and single runs ---
+  const system = (H, jumps, hbar) => [hbar, numbers(H), jumps.length, Array.from(jumps, numbers)];
+  const inOrder = (times) => {
+    const t = Array.from(times, Number);
+    if (!t.every((v, i) => Number.isFinite(v) && v >= (i ? t[i - 1] : 0))) throw new RangeError("times must be a list of times from 0 on that never go back");
+    return t;
+  };
+  const drawn = (random) => {
+    const v = random();
+    if (!(v >= 0 && v < 1)) throw new RangeError(`random must give numbers from 0 up to but not 1, got ${v}`);
+    return v;
+  };
+  const lindblad = Object.freeze({
+    evolve: ({ H, jumps, rho, times, hbar = 1 }) => parted(call(OP.lindblad, 0, system(H, jumps, hbar), numbers(rho), inOrder(times)), times.length),
+    steady: ({ H, jumps, hbar = 1 }) => halves(call(OP.lindblad, 1, system(H, jumps, hbar))),
+    stepper({ H, jumps, dt, hbar = 1 }) {
+      const all = system(H, jumps, hbar);
+      call(OP.lindblad, 7, all, dt);
+      return Object.freeze({ dt, step: (rho, steps = 1) => halves(call(OP.lindblad, 2, all, numbers(rho), dt, steps)) });
+    },
+    trajectory({ H, jumps, psi, times, random, hbar = 1 }) {
+      const all = system(H, jumps, hbar);
+      let at = halves(call(OP.lindblad, 3, all, numbers(psi)));
+      let now = 0;
+      const [states, clicks] = [[], []];
+      const until = inOrder(times);
+      let least = drawn(random);
+      for (const t of until) {
+        for (;;) {
+          const v = call(OP.lindblad, 4, all, numbers(at), now, t, least);
+          [now, at] = [v[1], halves(v.slice(2))];
+          if (v[0] === 0) break;
+          const after = call(OP.lindblad, 5, all, numbers(at), drawn(random));
+          at = halves(after.slice(1));
+          clicks.push({ t: now, jump: after[0] });
+          least = drawn(random);
+        }
+        states.push(halves(call(OP.lindblad, 6, all, numbers(at), t)));
+      }
+      return { states, clicks };
+    },
+  });
+
+  // --- number states ---
+  const cut = (v) => ({ ...halves(v.slice(1)), lost: v[0] });
+  const fock = Object.freeze({
+    lower: (size) => halves(call(OP.fock, 0, size)),
+    poisson: (mean, n) => scalarOrArray(n, call(OP.fock, 1, mean, listed(n))),
+    coherent: (alpha, size) => cut(call(OP.fock, 2, cplx(alpha), size)),
+    modes: (sizes) => parted(call(OP.fock, 3, listed(sizes)), listed(sizes)[0]),
+    beamSplitter: (psi, { sizes, theta, phase = 0 }) => cut(call(OP.fock, 4, theta, phase, listed(sizes), numbers(psi))),
+    fermions: (modes) => parted(call(OP.fock, 5, modes), modes),
+  });
+
+  // --- an atom in a cavity ---
+  class JaynesCummings {
+    constructor({ g, delta = 0, hbar = 1 }) {
+      Object.assign(this, { g, delta, hbar });
+      this.rabi(0);
+    }
+    rabi(n) { return one(OP.cavity, 0, this.g, this.delta, this.hbar, n); }
+    levels(n) { return Array.from(call(OP.cavity, 1, this.g, this.delta, this.hbar, n)); }
+    excited(amplitudes, t) { return scalarOrArray(t, call(OP.cavity, 2, this.g, this.delta, this.hbar, numbers(amplitudes), xs(t))); }
+  }
+  const cavity = Object.freeze({ jaynesCummings: (opts) => new JaynesCummings(opts) });
+
   return Object.freeze({
     units: Object.freeze(units),
     Grid,
@@ -930,6 +1037,11 @@ export function load(bytes) {
     condensate,
     teleport,
     bragg,
+    matrix,
+    density,
+    lindblad,
+    fock,
+    cavity,
     version: "0.1.0",
     abi: ABI,
   });

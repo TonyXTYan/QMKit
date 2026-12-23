@@ -4,7 +4,7 @@ How each result is checked, how close it comes, and what limits it. You can run 
 
 ## Three independent checks
 
-**Against numbers worked out another way.** [`oracle/generate.py`](../oracle/generate.py) computes 679 reference values with 18 to 40 digits, using nothing from QMKit: closed forms in high precision, and series, integrals and differential equations where there is none. `qmkit`, `qmkit.js`, `qmkit_rs`, the WebAssembly build, the Julia package and the Wolfram paclet all have to reproduce them. The tolerance stands beside each value in [`oracle.csv`](../oracle/oracle.csv): a relative $10^{-10}$ or better for all but 68 of them, 46 of which are Bragg pulses, and never worse than $10^{-6}$.
+**Against numbers worked out another way.** [`oracle/generate.py`](../oracle/generate.py) computes 863 reference values with 18 to 40 digits, using nothing from QMKit: closed forms in high precision, and series, integrals and differential equations where there is none. `qmkit`, `qmkit.js`, `qmkit_rs`, the WebAssembly build, the Julia package and the Wolfram paclet all have to reproduce them. The tolerance stands beside each value in [`oracle.csv`](../oracle/oracle.csv): a relative $10^{-10}$ or better for all but 100 of them, 46 of which are Bragg pulses, and never worse than $10^{-6}$.
 
 **Against the laws.** Property tests draw random settings and check what must hold for any: the norm is kept, a step back undoes a step, the transform and its inverse cancel, $T + R = 1$, eigenstates are orthogonal and solve their equation, an eraser's two halves add up to the whole. Where a simulation and a closed form describe the same thing, they are compared: a free packet, transmission through a wall, cyclotron motion, the Aharonov–Bohm phase.
 
@@ -21,6 +21,8 @@ How each result is checked, how close it comes, and what limits it. You can run 
 | `solve1d.shoot` | Numerov's rule, as $dx^4$ for a smooth potential |
 | `lattice` | 25 plane waves for each $k$. Enough for the lowest bands, and less so the higher the band and the deeper the lattice |
 | `bragg` | the time step, as $dt^4$. With the default step shares are good to about $10^{-7}$ at order 1 and $10^{-5}$ at order 5 |
+| `matrix`, `density`, `lindblad`, `cavity` | round-off. `lindblad.steady` goes on until two different starts agree, and loses digits as the slowest rate falls behind the fastest |
+| `fock` | round-off, and the room you give it: `coherent` and `beam_splitter` say what did not fit |
 | `condensate` | the model: many atoms, Thomas–Fermi shape, interactions to first order |
 | `shor` | memory and patience: moduli up to 8192 and registers up to 26 qubits |
 

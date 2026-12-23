@@ -7,9 +7,9 @@ QMKit is built twice, on purpose. One track is Python with a JavaScript module b
 | | Track | Language | Needs | Get it |
 |---|---|---|---|---|
 | `qmkit` | Python | Python 3.10 or later | NumPy | `pip install`, from the repository |
-| `qmkit.js` | Python | JavaScript, in a browser or Node 18 or later | nothing | copy one file, 100 kB |
+| `qmkit.js` | Python | JavaScript, in a browser or Node 18 or later | nothing | copy one file, 160 kB |
 | `qmkit-core` | Rust | Rust 1.85 or later | `rustfft` | a git dependency in `Cargo.toml` |
-| `qmkit_wasm.js` | Rust | JavaScript | its `.wasm` file | build it, 560 kB |
+| `qmkit_wasm.js` | Rust | JavaScript | its `.wasm` file | build it, 740 kB |
 | `qmkit_rs` | Rust | Python 3.9 or later | NumPy, and Rust to build it | `pip install`, from the repository |
 | `QMKit` | Julia | Julia 1.10 or later | FFTW.jl, SpecialFunctions.jl | `Pkg.add`, from the repository |
 | ``QMKit` `` | Wolfram | Mathematica or Wolfram Engine, tested on 15.0.1 | nothing | load the folder `wolfram/` |

@@ -1,7 +1,7 @@
 // Quantum Courier: solve an adiabatic transport problem in a Lambda system.
-import { stirap } from "../js/qmkit.js";
+import { stirap } from "../js/stirap.js";
 import { STORY, choice, define, range } from "./kit/define.js";
-import { SANS, disc, percent, polyline } from "./kit/draw.js";
+import { SANS, disc, percent, polyline, signed } from "./kit/draw.js";
 import { canvas } from "./kit/pictures.js";
 
 export const MISSIONS = [
@@ -41,7 +41,10 @@ export class Courier {
     this.params = params;
     this.end = params.duration;
     const { detuning, twoPhoton } = missionOf(params);
-    this.result = stirap.evolve({ ...params, detuning, twoPhoton });
+    // Enough samples for every turn between the states to be drawn round: strong pulses in the wrong order make about forty.
+    const samples = Math.min(1500, Math.max(240, Math.ceil(4 * params.duration * params.amplitude)));
+    this.result = stirap.evolve({ ...params, detuning, twoPhoton, samples });
+    this.points = this.result.points.map(({ t, initial, intermediate, target, pump, stokes }) => [t, initial, intermediate, target, pump, stokes]);
     this.t = 0;
     this.active = false;
     this.scored = false;
@@ -90,7 +93,7 @@ export class Courier {
     const n = Math.round(this.params.mission);
     return { t, end: this.end, active: this.active, finished: this.finished, scored: this.scored, now,
       peak: u === 1 ? b.maximumIntermediate : Math.max(a.maximumIntermediate, now.intermediate),
-      points: r.points.map(({ t, initial, intermediate, target, pump, stokes }) => [t, initial, intermediate, target, pump, stokes]),
+      points: this.points,
       outcome: evaluate(this.params, r), fidelity: r.fidelity, maximumIntermediate: r.maximumIntermediate,
       normError: r.normError, records: { ...this.records }, attempts: this.attempts[n] ?? 0 };
   }
@@ -106,7 +109,7 @@ export default define({
     mission: choice("Contract", MISSIONS.map((m, i) => [i, m.name]), 0),
     duration: range("Transfer time", [20, 125, 1], 75, { text: v => fmt(v) + " τ" }),
     amplitude: range("Peak coupling", [0.5, 3, 0.05], 1, { text: v => v.toFixed(2) + " /τ" }),
-    delay: range("Pump after Stokes", [-0.35, 0.35, 0.01], -0.18, { text: v => (v * 100).toFixed(0) + "% of time" }),
+    delay: range("Pump after Stokes", [-0.35, 0.35, 0.01], -0.18, { text: v => signed(v * 100, 0) + "% of time" }),
     width: range("Pulse width σ", [0.065, 0.22, 0.005], 0.12, { text: v => (v * 100).toFixed(1) + "% of time" }),
   },
   presets: {
@@ -149,23 +152,24 @@ export default define({
     };
   },
   notes: [
-    ["Real physics", "The complex state evolves under the three-level rotating-wave Hamiltonian H/ħ = [[0, P/2, 0], [P/2, Δ, S/2], [0, S/2, δ]]. P and S are real Gaussian Rabi frequencies; Δ is one-photon detuning and δ two-photon detuning. The dark state on δ=0 is proportional to S|1⟩ − P|3⟩. Stokes first carries it from origin to destination. The game integrates the full equation using fourth-order Runge–Kutta, not the adiabatic approximation."],
+    ["Real physics", "The complex state evolves under the three-level rotating-wave Hamiltonian H/ħ = [[0, P/2, 0], [P/2, Δ, S/2], [0, S/2, δ]]. P and S are real Gaussian Rabi frequencies; Δ is one-photon detuning and δ two-photon detuning. The dark state on δ=0 is proportional to S|1⟩ − P|3⟩. Stokes first carries it from origin to destination. The game integrates the full equation using fourth-order Runge–Kutta, not the adiabatic approximation. The three colours tell the states apart. They are not phases, as colours are in the other demos."],
     ["Rules and limits", "Your contract succeeds only if numerical final fidelity, peak intermediate population, time and peak coupling meet its specified limits. The score is a game metric, not a measured physical observable. The relay is an internal atomic state; no spatial flight, real hardware, spontaneous decay, or photon-counting model is included. The dimensionless time τ sets the reciprocal frequency unit; translate to an experiment only with calibrated Rabi frequencies."],
   ],
 });
 
 function draw(c, { frame: f, params: p, w, h, theme, room }) {
-  const m = missionOf(p), narrow = w < 570, bottom = Math.max(150, h - room - (room ? (narrow ? 58 : 8) : 0)), gap = narrow ? 12 : 25;
+  const m = missionOf(p), narrow = w < 570, bottom = Math.max(118, h - room - (room ? (narrow ? 58 : 8) : 0)), short = bottom < 235, gap = narrow ? 12 : 25;
   const dark = theme.name !== "light";
   const colors = dark ? ["#67c5ed", "#ed9c65", "#71d9a1"] : ["#166b9b", "#ae531b", "#187943"];
   const [blue, orange, green] = colors;
-  const x = [w * 0.19, w * 0.5, w * 0.81], cy = bottom * 0.28;
-  const radius = Math.max(12, Math.min(32, w * 0.07, bottom * 0.10));
+  const x = [w * 0.19, w * 0.5, w * 0.81], cy = short ? 32 : bottom * 0.28;
+  const radius = short ? 11 : Math.max(12, Math.min(32, w * 0.07, bottom * 0.10));
   const values = [f.now.initial, f.now.intermediate, f.now.target];
   c.font = (narrow ? 12 : 14) + "px " + SANS;
   c.textBaseline = "middle"; c.textAlign = "left";
-  c.fillStyle = theme.ink; c.fillText(m.name, gap, 15);
-  c.fillStyle = theme.soft; c.textAlign = "right"; c.fillText(f.active ? "IN TRANSIT" : f.finished ? (f.scored ? (f.outcome.won ? "CLEARED" : "MISSED") : "PREVIEW") : "READY", w-gap, 15);
+  // In a small frame there is no height for this row, and the panel or the page says the same.
+  c.fillStyle = theme.ink; if (!short) c.fillText(m.name, gap, 15);
+  c.fillStyle = theme.soft; c.textAlign = "right"; if (!short) c.fillText(f.active ? "IN TRANSIT" : f.finished ? (f.scored ? (f.outcome.won ? "CLEARED" : "MISSED") : "PREVIEW") : "READY", w-gap, 15);
   polyline(c, [[x[0]+radius, cy],[x[1]-radius,cy]], blue, 1.5 + 7*f.now.pump/3);
   polyline(c, [[x[1]+radius, cy],[x[2]-radius,cy]], green, 1.5 + 7*f.now.stokes/3);
   c.textAlign = "center";
@@ -174,17 +178,18 @@ function draw(c, { frame: f, params: p, w, h, theme, room }) {
     disc(c,x[i],cy,radius+3,null,colors[i],1.2);
     disc(c,x[i],cy,Math.max(0.1,radius*Math.sqrt(clamp(values[i],0,1))),colors[i]);
     c.fillStyle=theme.ink;c.font=(narrow?11:14)+"px "+SANS;
-    c.fillText(titles[i],x[i],cy-radius-15);
+    c.fillText(titles[i],x[i],cy-radius-(short?11:15));
     c.font=(narrow?13:17)+"px "+SANS;
-    c.fillText(percent(values[i]),x[i],cy+radius+15);
+    c.fillText(percent(values[i]),x[i],cy+radius+(short?11:15));
   }
-  const left=gap+25,right=w-gap,top=bottom*0.57,base=bottom-22;
+  const left=gap+25,right=w-gap,top=short?78:bottom*0.57,base=bottom-22;
   const xt=t=>left+(right-left)*t/f.end, yt=v=>base-(base-top)*clamp(v,0,1);
   c.font="11px "+SANS;c.textAlign="left";c.fillStyle=theme.soft;
-  c.fillText(narrow ? "Pulses / populations" : "Pulses (dashed) · states (solid)",left,top-14);
-  c.textAlign="right";c.fillText("Stokes",right,top-14);
-  c.fillStyle=green; c.fillRect(right-50,top-15,11,2);
-  for(const v of [0,.5,1]){
+  if(!short)c.fillText(narrow ? "Pulses / populations" : "Pulses (dashed) · states (solid)",left,top-14);
+  const stokes=short?base+13:top-14, at=short?left+110:right; // beside the pump's name where there is no row above
+  c.textAlign="right";c.fillText("Stokes",at,stokes);
+  c.fillStyle=green; c.fillRect(at-50,stokes-1,11,2);
+  for(const v of short?[0,1]:[0,.5,1]){
     polyline(c,[[left,yt(v)],[right,yt(v)]],theme.line,1);
     c.fillStyle=theme.soft;c.fillText(Math.round(100*v)+"%",left-5,yt(v));
   }

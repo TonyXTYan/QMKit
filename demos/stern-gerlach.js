@@ -335,6 +335,14 @@ export default define({
     chart: canvas(chart, { label: "Atoms counted along the direction of the last magnet, in separate peaks" }),
   },
 
+  sound: {
+    says: "Each drawn atom sounds as it reaches the screen: high for the upper spot, low for the lower one, and nothing in between. Little classical magnets would land at every pitch. Atoms that are stopped on the way are silent.",
+    hear: ({ frame, params, t }, was) => frame.latest.flatMap(({ n, way }) => {
+      const at = n + FLIGHT * params.rate;
+      if (way.length < params.chain || at <= was.t || at > t) return [];
+      return [{ pitch: 440 * 2 ** (0.8 * way.at(-1)), seconds: 0.4, loud: 0.2, t: at }];
+    }),
+  },
   words: [STORY, "A magnet with a pointed pole pulls an atom up or down by how its spin stands along that magnet. Whatever its angle, it never finds anything in between. Drag a magnet round to ask along another direction."],
   tell: ({ n, landed, share, error, expected, through }, p) => {
     const upper = p.atoms === "classical" ? "upper half" : "upper spot";

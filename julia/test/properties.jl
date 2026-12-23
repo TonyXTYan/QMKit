@@ -571,3 +571,98 @@ end
         @test_throws ArgumentError bad()
     end
 end
+
+@testset "small matrices and density matrices" begin
+    rng = Random.Xoshiro(5)
+    some(n) = randn(rng, ComplexF64, n, n)
+    for n in (1, 2, 7, 60)
+        a = some(n)
+        H = a + a'
+        for M in (H, real(H))
+            values, vectors = qm.Matrix.eigh(M)
+            @test issorted(values) && near(vectors'vectors, one(H), 1e-12) && near(M * vectors, vectors .* values', 1e-11)
+            @test all(v -> (x = v[findfirst(>((1 - 1e-6) * maximum(abs, v)), abs.(v))]; real(x) > 0 && abs(imag(x)) < 1e-14), eachcol(vectors))
+        end
+    end
+    x, y, z = [0 1; 1 0], [0 -im; im 0], [1 0; 0 -1]
+    @test qm.Matrix.eigh(sum(s -> qm.Matrix.kron(s, s), (x, y, z))).values ≈ [-3, 1, 1, 1]
+    @test abs2(qm.Matrix.evolve([0.3 0.55; 0.55 -0.3], [1, 0], 2)[2]) ≈ qm.Qubit.rabi(omega = 1.1, delta = 0.6, t = 2)
+    @test qm.Matrix.evolve(x, [1, 0], [0, π]; hbar = 2)[2] ≈ [0, -im]
+    psi = some(5)[1:24]
+    for keep in ([1], [3, 1], [1, 2, 3])
+        @test near(qm.Density.reduce(psi, [2, 3, 4], keep), qm.Density.partial_trace(qm.Density.pure(psi), [2, 3, 4], keep), 1e-13)
+    end
+    A = some(3)
+    @test qm.Density.expect(qm.Density.reduce(psi, [2, 3, 4], 2), A) ≈ qm.Density.expect(psi, kron([1 0; 0 1], A, qm.Density.pure([1, 0, 0, 0]) + qm.Density.pure([0, 1, 0, 0]) + qm.Density.pure([0, 0, 1, 0]) + qm.Density.pure([0, 0, 0, 1])))
+    @test qm.Density.entropy(qm.Density.reduce([2, 1, 1, 2], [2, 2], 1)) ≈ 0.4689955935892812 && qm.Density.concurrence([2, 1, 1, 2]) ≈ 0.6
+    @test qm.Density.purity(qm.Density.reduce(BigFloat[2, 1, 1, 2], [2, 2], 1)) ≈ big(82) / 100
+    for bad in (() -> qm.Matrix.eigh([0 1; 0 0]), () -> qm.Matrix.eigh([1 2 3]), () -> qm.Matrix.eigh([NaN;;]), () -> qm.Matrix.evolve(x, [0, 0], 1), () -> qm.Density.reduce(psi, [2, 3], 1),
+                () -> qm.Density.reduce(psi, [2, 3, 4], [1, 1]), () -> qm.Density.reduce(psi, [2, 3, 4], 0), () -> qm.Density.purity(zeros(2, 2)), () -> qm.Density.entropy(x; base = 1),
+                () -> qm.Density.concurrence([1, 0]))
+        @test_throws ArgumentError bad()
+    end
+end
+
+@testset "loss, heat and single runs" begin
+    rng, lower, none = Random.Xoshiro(6), qm.Fock.lower(2), zeros(2, 2)
+    L = qm.Lindblad
+    @test L.evolve(none, [lower], [1, 1] / sqrt(2), [1])[1] ≈ [1-exp(-1)/2 exp(-0.5)/2; exp(-0.5)/2 exp(-1)/2]
+    @test L.steady(none, [sqrt(1.5) * lower, sqrt(0.5) * lower']) ≈ [0.75 0; 0 0.25]
+    for (omega, delta) in ((1, 0), (1, 1), (3, 0))
+        H = [delta omega; omega -delta] / 2
+        still = L.steady(H, [lower])
+        @test real(still[2, 2]) ≈ omega^2 / 4 / (delta^2 + 1 / 4 + omega^2 / 2)
+        @test near(L.evolve(H, [lower], [1, 0], [60.0])[1], still, 1e-10)
+    end
+    a = randn(rng, ComplexF64, 5, 5)
+    H, jumps, psi = a + a', [randn(rng, 5, 5) / 2, a / 3], a[:, 1] / sqrt(sum(abs2, a[:, 1]))
+    early, late = L.evolve(H, jumps, psi, [0.5, 1.5]; hbar = 1.3)
+    @test sum(late[i, i] for i in 1:5) ≈ 1 && near(late, late', 1e-13)
+    @test near(qm.step(L.stepper(H, jumps, 0.25; hbar = 1.3), early, 4), late, 1e-12)
+    @test near(L.evolve(H, jumps, L.steady(H, jumps), [1])[1], L.steady(H, jumps), 1e-11)
+    cat = qm.Fock.coherent(1.5, 30).psi + qm.Fock.coherent(-1.5, 30).psi
+    rho, closed = L.evolve(zeros(30, 30), [qm.Fock.lower(30)], cat / sqrt(sum(abs2, cat)), [0.5])[1], qm.PhaseSpace.cat(1.5; kappa = 1)
+    @test qm.Density.purity(rho) ≈ qm.purity(closed, 0.5) && sum(n * real(rho[n+1, n+1]) for n in 0:29) ≈ qm.mean_n(closed, 0.5)
+    exact = L.evolve(big.(none), [big.(lower)], BigFloat[0, 1], [big(1)])[1]
+    @test abs(exact[2, 2] - exp(-big(1))) < 1e-70
+    for (H, jumps) in ((none, [[1 0; 0 -1]]), ([0 1; 1 0], Base.Matrix{Float64}[]), (none, Base.Matrix{Float64}[]), (zeros(4, 4), [kron(lower, [1 0; 0 1])]))
+        @test_throws "more than one" L.steady(H, jumps)
+    end
+    run(draws, times) = (all = Iterators.Stateful(draws); L.trajectory(none, [lower], [1, 1], times, () -> popfirst!(all)))
+    @test isempty(run([0.6], [1]).clicks) && abs2(run([0.6], [1]).states[1][2]) ≈ 1 / (1 + ℯ)
+    out = run([0.7, 0.4, 0], [0.5, 1])
+    @test only(out.clicks).jump == 1 && only(out.clicks).t ≈ -log(0.4) && abs(out.states[2][1]) ≈ 1
+    H, jumps = [0.5 0.5; 0.5 -0.5], [lower, 0.6 * lower']
+    mean = sum(qm.Density.pure(L.trajectory(H, jumps, [1, 0], [2], () -> rand(rng)).states[1]) for _ in 1:2000) / 2000
+    @test near(mean, L.evolve(H, jumps, [1, 0], [2])[1], 0.045)
+    for bad in (() -> run([1], [1]), () -> L.evolve(none, [], [1, 0], [2, 1]), () -> L.evolve(none, [zeros(3, 3)], [1, 0], [1]), () -> L.stepper(none, [], 0), () -> qm.step(L.stepper(none, [], 1), [1, 0], -1),
+                () -> L.evolve(none, [fill(1e200, 2, 2)], [1, 0], [1]))
+        @test_throws ArgumentError bad()
+    end
+end
+
+@testset "number states and a cavity" begin
+    a = qm.Fock.lower(5)
+    @test a * a' - a' * a ≈ [i == j ? (i == 5 ? -4 : 1) : 0 for i in 1:5, j in 1:5]
+    @test qm.Fock.poisson(4, 4) ≈ 0.1953668148131647 && sum(qm.Fock.poisson.(100, 0:300)) ≈ 1
+    light = qm.Fock.coherent(1 - 0.5im, 6)
+    @test sum(abs2, light.psi) + light.lost ≈ 1 && qm.Density.expect(qm.Fock.coherent(1 - 0.5im, 30).psi, qm.Fock.lower(30)) ≈ 1 - 0.5im
+    out = qm.Fock.beam_splitter([0, 0, 0, 0, 1, 0, 0, 0, 0], [3, 3]; theta = π / 4)
+    pair = qm.Hom.probabilities(1)
+    @test near(abs2.(out.psi[[7, 5, 3]]), [pair.first, pair.coincidence, pair.second], 1e-14) && out.lost == 0
+    b, c = qm.Fock.modes([9, 9])
+    mix = b' * c * cis(0.7)
+    start = [q == 3 * 9 + 3 ? 0.6 : q == 9 + 5 ? 0.8 : 0.0 for q in 1:81]
+    @test near(qm.Fock.beam_splitter(start, [9, 9]; theta = 0.6, phase = 0.7).psi, qm.Matrix.evolve(mix + mix', start, 0.6), 1e-13)
+    small = qm.Fock.beam_splitter([0, 0, 0, 1], [2, 2]; theta = 0.6)
+    @test small.lost + sum(abs2, small.psi) ≈ 1 && small.lost > 0.4
+    f = qm.Fock.fermions(3)
+    @test all(near(f[i] * f[j]' + f[j]' * f[i], (i == j) * one(f[1]), 1e-15) for i in 1:3, j in 1:3)
+    atom = qm.Cavity.jaynes_cummings(g = 1)
+    @test qm.excited.(atom, Ref(qm.Fock.coherent(4, 80).psi), [0.2, 8, 26]) ≈ [0.46721210653767, 0.5000004704416, 0.7779741122716]
+    @test qm.levels(atom, 3) == (-2, 2) && qm.rabi(qm.Cavity.jaynes_cummings(g = 1, delta = 3), 3) == 5
+    for bad in (() -> qm.Fock.lower(0), () -> qm.Fock.poisson(-1, 1), () -> qm.Fock.poisson(1, 0.5), () -> qm.Fock.coherent(1, 0), () -> qm.Fock.modes(Int[]), () -> qm.Fock.fermions(9),
+                () -> qm.Fock.beam_splitter([1, 0], [2]; theta = 1), () -> qm.Cavity.jaynes_cummings(g = 0), () -> qm.levels(atom, -1))
+        @test_throws ArgumentError bad()
+    end
+end

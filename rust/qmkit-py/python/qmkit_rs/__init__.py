@@ -12,9 +12,9 @@ import numpy as np
 from . import _qmkit_rs
 
 __version__ = _qmkit_rs.__version__
-__all__ = ["Grid", "Grid2D", "Hydrogen", "Superposition", "bell", "bragg", "condensate", "eraser", "evolve1d", "evolve2d", "fourier", "frames", "ghost",
-           "grover", "hbt", "hom", "hydrogen", "ions", "lattice", "packets", "paths", "phase_space", "qubit", "scatter", "shor", "solve1d", "solve2d",
-           "spin", "superpose", "teleport", "units", "wells", "zeno"]
+__all__ = ["Grid", "Grid2D", "Hydrogen", "Superposition", "bell", "bragg", "cavity", "condensate", "density", "eraser", "evolve1d", "evolve2d", "fock", "fourier",
+           "frames", "ghost", "grover", "hbt", "hom", "hydrogen", "ions", "lattice", "lindblad", "matrix", "packets", "paths", "phase_space", "qubit",
+           "scatter", "shor", "solve1d", "solve2d", "spin", "superpose", "teleport", "units", "wells", "zeno"]
 
 _OP = dict(grid_axes=1, to_k=2, from_k=3, norm=4, normalize=5, overlap=6, moments=7, moments_k=8, integrate=9,
            units=10, coverage=11, infinite=20, finite=21, harmonic=22, barrier=30, well=31, step=32, piecewise=33, gaussian=40, box=50,
@@ -22,7 +22,8 @@ _OP = dict(grid_axes=1, to_k=2, from_k=3, norm=4, normalize=5, overlap=6, moment
            split_step_2d=90, mask_2d=91, norm_2d=92, overlap_2d=93, marginals_2d=94, moments_2d=95, product_2d=96, flux_tube=97,
            wigner=100, cat=101, hydrogen=110, qubit=120, bell=130, eraser=140, ghost=150,
            paths=160, hom=170, frames=180, lattice=190, zeno=200,
-           grover=300, shor=310, ions=320, hbt=330, spin=340, condensate=350, teleport=360, bragg=370)
+           grover=300, shor=310, ions=320, hbt=330, spin=340, condensate=350, teleport=360, bragg=370,
+           matrix=400, density=410, lindblad=420, fock=430, cavity=440)
 
 
 def _flat(parts, out):
@@ -1363,3 +1364,211 @@ class _Bragg:
 
 
 bragg = _Bragg()
+
+
+# --- small matrices ----------------------------------------------------------------------------------------------------
+def _numbers(v, name, axes):
+    """A state (one axis) or a square matrix (two) as the core reads it: a count, the real parts, the imaginary ones."""
+    z = np.asarray(v, dtype=complex)
+    if z.ndim not in axes or (z.ndim == 2 and z.shape[0] != z.shape[1]):
+        what = "a square matrix" if axes == (2,) else "a list of amplitudes" if axes == (1,) else "a square matrix or a list of amplitudes"
+        raise ValueError(f"{name} must be {what}, got shape {z.shape}")
+    return [z.size, z.real, z.imag]
+
+
+def _matrix(v, name="a matrix"):
+    return _numbers(v, name, (2,))
+
+
+def _state(v, name="psi"):
+    return _numbers(v, name, (1,))
+
+
+def _mixed(v):
+    """A density matrix or a state. The core tells them apart by their lengths, which are the same where there is one level."""
+    return _matrix(np.abs(np.reshape(v, (1, 1))) ** 2) if np.shape(v) == (1,) else _numbers(v, "rho", (1, 2))
+
+
+def _rows(v):
+    z = _halves(v)
+    n = math.isqrt(z.size)
+    return z.reshape(n, n)
+
+
+class _MatrixOps:
+    @staticmethod
+    def eigh(H):
+        v = _call("matrix", 0, _matrix(H, "H"))
+        return {"values": v[:len(H)], "vectors": _rows(v[len(H):])}
+
+    @staticmethod
+    def evolve(H, psi, t, hbar=1.0):
+        t = np.asarray(t, dtype=float)
+        v = _call("matrix", 1, _matrix(H, "H"), _state(psi), hbar, t)
+        v = v.reshape(t.size, 2, len(H))
+        return (v[:, 0] + 1j * v[:, 1]).reshape(t.shape + (len(H),))
+
+    @staticmethod
+    def kron(A, B):
+        return _rows(_call("matrix", 2, _matrix(A, "A"), _matrix(B, "B")))
+
+
+matrix = _MatrixOps()
+
+
+# --- density matrices --------------------------------------------------------------------------------------------------
+def _counted(v):
+    v = np.atleast_1d(np.asarray(v, dtype=float))
+    return [v.size, v]
+
+
+class _Density:
+    @staticmethod
+    def pure(psi):
+        return _rows(_call("density", 0, _state(psi)))
+
+    @staticmethod
+    def partial_trace(rho, dims, keep):
+        return _rows(_call("density", 1, _matrix(rho, "rho"), _counted(dims), _counted(keep)))
+
+    @staticmethod
+    def reduce(psi, dims, keep):
+        return _rows(_call("density", 2, _state(psi), _counted(dims), _counted(keep)))
+
+    @staticmethod
+    def expect(rho, A):
+        return complex(*_call("density", 3, _mixed(rho), _matrix(A, "A")))
+
+    @staticmethod
+    def purity(rho):
+        return _one("density", 4, _matrix(rho, "rho"))
+
+    @staticmethod
+    def entropy(rho, base=2):
+        return _one("density", 5, _matrix(rho, "rho"), base)
+
+    @staticmethod
+    def concurrence(psi):
+        return _one("density", 6, _state(psi))
+
+
+density = _Density()
+
+
+# --- loss, heat and single runs ----------------------------------------------------------------------------------------
+def _system(H, jumps, hbar):
+    jumps = [_matrix(L, "each jump") for L in jumps]
+    return [hbar, _matrix(H, "H"), len(jumps), jumps]
+
+
+def _in_order(times):
+    t = np.asarray(times, dtype=float)
+    if t.ndim != 1 or not np.all(np.isfinite(t)) or np.any(t < 0) or np.any(np.diff(t) < 0):
+        raise ValueError("times must be a list of times from 0 on that never go back")
+    return t
+
+
+def _drawn(random):
+    v = random()
+    if not 0 <= v < 1:
+        raise ValueError(f"random must give numbers from 0 up to but not 1, got {v}")
+    return v
+
+
+class Stepper:
+    def __init__(self, H, jumps, dt, hbar=1.0):
+        self._p, self.dt = _system(H, jumps, hbar), dt
+        _call("lindblad", 7, self._p, dt)
+
+    def step(self, rho, steps=1):
+        return _rows(_call("lindblad", 2, self._p, _mixed(rho), self.dt, steps))
+
+
+class _Lindblad:
+    stepper = Stepper
+
+    @staticmethod
+    def evolve(H, jumps, rho, times, hbar=1.0):
+        t, n = _in_order(times), len(H)
+        v = _call("lindblad", 0, _system(H, jumps, hbar), _mixed(rho), t).reshape(t.size, 2, n, n)
+        return v[:, 0] + 1j * v[:, 1]
+
+    @staticmethod
+    def steady(H, jumps, hbar=1.0):
+        return _rows(_call("lindblad", 1, _system(H, jumps, hbar)))
+
+    @staticmethod
+    def trajectory(H, jumps, psi, times, random, hbar=1.0):
+        p, t = _system(H, jumps, hbar), _in_order(times)
+        psi, now = _halves(_call("lindblad", 3, p, _state(psi))), 0.0
+        states, clicks, least = [], [], _drawn(random)
+        for until in t:
+            while True:
+                v = _call("lindblad", 4, p, _state(psi), now, until, least)
+                now, psi = float(v[1]), _halves(v[2:])
+                if v[0] == 0:
+                    break
+                v = _call("lindblad", 5, p, _state(psi), _drawn(random))
+                psi, least = _halves(v[1:]), _drawn(random)
+                clicks.append({"t": now, "jump": int(v[0])})
+            states.append(_halves(_call("lindblad", 6, p, _state(psi), until)))
+        return {"states": np.array(states, dtype=complex).reshape(-1, len(H)), "clicks": clicks}
+
+
+lindblad = _Lindblad()
+
+
+# --- number states -----------------------------------------------------------------------------------------------------
+class _Fock:
+    @staticmethod
+    def lower(size):
+        return _rows(_call("fock", 0, size)).real
+
+    @staticmethod
+    def poisson(mean, n):
+        return _real_or_array(n, _call("fock", 1, mean, _counted(np.ravel(n))))
+
+    @staticmethod
+    def coherent(alpha, size):
+        alpha = complex(alpha)
+        v = _call("fock", 2, alpha.real, alpha.imag, size)
+        return {"psi": _halves(v[1:]), "lost": float(v[0])}
+
+    @staticmethod
+    def modes(sizes):
+        return [_rows(v).real for v in np.split(_call("fock", 3, _counted(sizes)), np.size(sizes))]
+
+    @staticmethod
+    def beam_splitter(psi, sizes, theta, phase=0.0):
+        v = _call("fock", 4, theta, phase, _counted(sizes), _state(psi))
+        return {"psi": _halves(v[1:]), "lost": float(v[0])}
+
+    @staticmethod
+    def fermions(modes):
+        return [_rows(v).real for v in np.split(_call("fock", 5, modes), int(modes))]
+
+
+fock = _Fock()
+
+
+# --- an atom in a cavity -----------------------------------------------------------------------------------------------
+class JaynesCummings:
+    def __init__(self, g, delta=0.0, hbar=1.0):
+        self.g, self.delta, self.hbar = float(g), float(delta), float(hbar)
+        self.rabi(0)
+
+    def rabi(self, n):
+        return _one("cavity", 0, self.g, self.delta, self.hbar, n)
+
+    def levels(self, n):
+        return tuple(float(v) for v in _call("cavity", 1, self.g, self.delta, self.hbar, n))
+
+    def excited(self, amplitudes, t):
+        return _real_or_array(t, _call("cavity", 2, self.g, self.delta, self.hbar, _state(amplitudes, "amplitudes"), np.asarray(t, dtype=float)))
+
+
+class _Cavity:
+    jaynes_cummings = JaynesCummings
+
+
+cavity = _Cavity()

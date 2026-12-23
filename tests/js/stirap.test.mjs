@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { stirap } from "../../js/qmkit.js";
+import { stirap } from "../../js/stirap.js";
 import { Courier, MISSIONS, evaluate } from "../../demos/stirap-courier.js";
 import { find } from "../../demos/all.js";
 import { Run } from "../../demos/kit/run.js";
@@ -77,6 +77,13 @@ test("a reversed pulse trial fails and seeking cannot grant credit", () => {
   assert.equal(run.frame().scored,false);assert.deepEqual(run.frame().records,{});
   assert.equal(evaluate({...p,duration:101},{fidelity:1,maximumIntermediate:0}).won,false);
   assert.equal(evaluate({...p,amplitude:1.51},{fidelity:1,maximumIntermediate:0}).won,false);
+});
+test("the curves have enough points for every turn between the states, and give the result that the solver gives by itself", () => {
+  const p={mission:0,duration:125,amplitude:3,delay:-.1,width:.14}, f=new Courier(p).frame();
+  let turns=0;
+  for(let i=1;i<f.points.length-1;i++) if(f.points[i][2]>f.points[i-1][2]&&f.points[i][2]>=f.points[i+1][2]&&f.points[i][2]>.3) turns++;
+  assert.ok(turns>25&&f.points.length>12*turns,`${turns} turns on ${f.points.length} points`);
+  close(f.fidelity,stirap.evolve({...p,detuning:0,twoPhoton:0}).fidelity,1e-12);
 });
 test("registered demo integrates through normal Run API and replays deterministically",()=>{
   const d=find("stirap-courier");assert.equal(d.kind,"games");
