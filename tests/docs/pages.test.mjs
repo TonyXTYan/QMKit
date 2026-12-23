@@ -44,6 +44,13 @@ test("links inside the site lead to a page and a heading that exist, or to a dem
   }
 });
 
+test("a link to a Lean proof names one version of the library and the line of the theorem, so that it cannot come to say something else", () => {
+  const links = [...html].flatMap(([slug, text]) => [...text.matchAll(/href="(https:\/\/github\.com\/TonyXTYan\/physlib_\w+\/[^"]+)"/g)].map((m) => [slug, m[1]]));
+  assert.ok(links.length > 50);
+  for (const [slug, href] of links) assert.match(href, /\/physlib_\w+\/blob\/[0-9a-f]{40}\/[\w/]+\.lean#L\d+$/, slug);
+  assert.equal(new Set(links.map(([, href]) => href.match(/physlib_\w+\/blob\/\w+/)[0])).size, 2, "one version of each library");
+});
+
 test("no Markdown or LaTeX is left in the words, and nothing is undefined", () => {
   for (const [slug, text] of html) {
     const words = text.replace(/<(pre|script|annotation|code)[\s\S]*?<\/\1>/g, "").replace(/<[^>]*>/g, "");

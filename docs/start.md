@@ -69,6 +69,8 @@ $$
 T = \left[1 + \frac{V_0^2 \sinh^2 \beta a}{4E(V_0 - E)}\right]^{-1}
 $$
 
+This formula is [proved in Lean](proofs.md#steps-barriers-and-wells).
+
 ```python
 import qmkit as qm
 
