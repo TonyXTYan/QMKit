@@ -1,7 +1,7 @@
 // Name that star: the light of a star with its dark lines, the bright lines of a few elements under it, and a clock. Whose lines are in
 // the light? The lines, and which of them a star shows, are in spectra.js.
 
-import { STORY, choice, define } from "./kit/define.js";
+import { STORY, choice, define, range } from "./kit/define.js";
 import { css } from "./kit/colour.js";
 import { SANS, SERIF, count, disc, glow, polyline } from "./kit/draw.js";
 import { inTurn } from "./kit/effects.js";
@@ -31,7 +31,7 @@ const shuffled = (list, random) => {
   return out;
 };
 /** A light and what to choose from. `seen` counts the classes that have been named, so that new ones come first. */
-export function deal(random, { lamp, turn, seen = {}, last = null }) {
+export function deal(random, { lamp, turn, seen = {}, last = null, clear = CLEAR }) {
   const size = SIZES[min(turn, SIZES.length - 1)];
   let light;
   let inside;
@@ -55,7 +55,7 @@ export function deal(random, { lamp, turn, seen = {}, last = null }) {
     inside = shuffled(which("all"), random).slice(0, turn < 1 ? 2 : 3);
     outside = which("none"); // those that show some of their lines and not others are nobody's fault, so they are not on offer
   }
-  const wrong = shuffled(outside.filter((key) => apart(key, light.lines) >= CLEAR), random).slice(0, size - inside.length);
+  const wrong = shuffled(outside.filter((key) => apart(key, light.lines) >= clear), random).slice(0, size - inside.length);
   return { ...light, options: shuffled([...inside, ...wrong], random).map((key) => ({ key, fits: inside.includes(key), state: null })) };
 }
 /** Lines of a kind's fingerprint that a light does not have. */
@@ -75,7 +75,7 @@ export class Starlight {
   }
   #deal() {
     const lamp = this.params.level === "lamp";
-    Object.assign(this, deal(this.random, { lamp, turn: this.show ? 1 : this.turn, seen: this.seen, last: this.last }), { phase: "find", since: 0, tried: null });
+    Object.assign(this, deal(this.random, { lamp, turn: this.show ? 1 : this.turn, seen: this.seen, last: this.last, clear: this.params.clear }), { phase: "find", since: 0, tried: null });
   }
   get need() {
     return this.options.filter((it) => it.fits && it.state === null).length;
@@ -127,7 +127,7 @@ export class Starlight {
     if (this.show || this.phase !== "find" || !this.options[i] || this.options[i].state) return;
     this.#take(i);
     if (this.options[i].fits || !this.params.clock) return;
-    this.left -= COST;
+    this.left -= this.params.cost ?? COST;
     if (this.left <= 0) {
       this.left = 0;
       this.#end();
@@ -313,7 +313,7 @@ function draw(c, state) {
   if (missed) {
     c.fillStyle = theme.ink;
     font(c, 12.5 * unit, 600);
-    c.fillText(`${KINDS[options[tried.i].key].name}: no line there.${!show && params.clock ? ` ${COST} seconds lost.` : ""}`, pad, it.title + 17 * unit);
+    c.fillText(`${KINDS[options[tried.i].key].name}: no line there.${!show && params.clock && params.cost ? ` ${params.cost} second${params.cost === 1 ? "" : "s"} lost.` : ""}`, pad, it.title + 17 * unit);
   } else if (finding) c.fillText(`${rule} ${need} to find.`, pad, it.title + 17 * unit);
 
   // The light itself.
@@ -548,6 +548,8 @@ export default define({
   params: {
     level: choice("The light", [["lamp", "Lamps, with bright lines"], ["star", "Stars, with dark lines"], ["blind", "Stars, without the threads"]], "star"),
     clock: choice("The clock", [[60, "One minute"], [90, "A minute and a half"], [0, "None"]], 90),
+    cost: range("Seconds that a wrong pick costs", [0, 20, 1], COST, { advanced: true, off: ({ clock }) => clock === 0 }),
+    clear: range("A wrong element misses a line by at least", [1, 8, 1], CLEAR, { advanced: true, text: (v) => `${v} nm`, note: "The less, the sharper you have to look." }),
   },
   clock: { unit: "s", step: 0.5, most: 0.25, pace: () => 1 },
   still: 1,

@@ -714,19 +714,25 @@ export class BlochRun {
 // --- a Bell test ---------------------------------------------------------------------------------------------------------------
 export const BELL = { local: 2, quantum: 2 * Math.SQRT2, best: [0, 90, 45, 135] };
 
-/** Spin pairs measured one at a time, each side choosing one of its two settings at random. Angles are a, a′, b, b′ in degrees. */
+/**
+ * Spin pairs measured one at a time, each side choosing one of its two settings at random. Angles are a, a′, b, b′ in degrees. `wrong` is
+ * the chance that a detector gives the other answer than it found, each by itself.
+ */
 export class BellRun {
-  constructor({ angles = BELL.best, visibility = 1, source = "quantum" } = {}, { random = Math.random } = {}) {
+  constructor({ angles = BELL.best, visibility = 1, source = "quantum", wrong = 0 } = {}, { random = Math.random } = {}) {
     this.random = random;
+    this.wrong = wrong;
     this.due = 0;
     this.every = 1; // each pair whose number this divides is remembered in `latest`, for a picture to show it one by one
     this.latest = []; // { n, setting, outcome }, oldest first
     const [a, a2, b, b2] = angles.map((d) => (d * Math.PI) / 180);
     this.source = source;
     this.pairs = [[a, b], [a, b2], [a2, b], [a2, b2]];
-    this.expected = this.pairs.map(([p, q]) => (source === "quantum" ? qm.bell.correlation(p, q, visibility) : qm.bell.localCorrelation(p, q)));
+    // Two wrong answers make a right agreement again, so of each agreement (1 − 2·wrong)² is left, just as if the pairs were that much worse.
+    const kept = (1 - 2 * wrong) ** 2;
+    this.expected = this.pairs.map(([p, q]) => (source === "quantum" ? qm.bell.correlation(p, q, visibility * kept) : kept * qm.bell.localCorrelation(p, q)));
     this.limit = qm.bell.chsh(this.expected);
-    this.chances = this.pairs.map(([p, q]) => Object.values(qm.bell.probabilities(p, q, visibility)));
+    this.chances = this.pairs.map(([p, q]) => Object.values(qm.bell.probabilities(p, q, visibility * kept)));
     this.counts = this.pairs.map(() => [0, 0, 0, 0]); // ++, +−, −+, −−
     this.n = 0;
     this.history = [];
@@ -756,7 +762,7 @@ export class BellRun {
     } else {
       // Both carry one hidden direction, drawn at the source, and each side answers from it and its own setting alone.
       const way = hidden ?? 2 * Math.PI * random();
-      const [a, b] = this.pairs[setting].map((angle) => Math.cos(angle - way) > 0);
+      const [a, b] = this.pairs[setting].map((angle) => Math.cos(angle - way) > 0 !== (this.wrong > 0 && random() < this.wrong));
       outcome = (a ? 0 : 2) + (b ? 1 : 0);
     }
     return { setting, outcome };

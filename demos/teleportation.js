@@ -25,6 +25,9 @@ const turned = (v, k, angle) => {
   return [v[0] * c + (k[1] * v[2] - k[2] * v[1]) * s + k[0] * along, v[1] * c + (k[2] * v[0] - k[0] * v[2]) * s + k[1] * along, v[2] * c + (k[0] * v[1] - k[1] * v[0]) * s + k[2] * along];
 };
 
+/** How well a state arrives. Half turns that are out by `slip` matter in three runs of four, and come to the same for every state. */
+export const arrives = (quality, slip = 0) => (slip ? (1 + (quality * (1 + Math.cos(slip))) / 2) / 2 : qm.teleport.fidelity(quality));
+
 export class Teleporting {
   t = 0;
   n = 0; // runs drawn, one ahead of those that are over
@@ -40,6 +43,7 @@ export class Teleporting {
     this.params = params;
     this.v = arrowOf(params);
     this.arrows = qm.teleport.arrows(this.v, { quality: params.quality / 100 });
+    this.slip = (params.slip * Math.PI) / 180;
     this.every = Math.max(1, Math.round(params.rate * SHOWN));
   }
   /** Another state, pair or pace: the count starts afresh, and the chart keeps what other pairs gave. */
@@ -57,8 +61,9 @@ export class Teleporting {
   }
   /** Bob's qubit is measured along the arrow that was sent. Does it come out as that state would? */
   #check(answer) {
-    const { arrows, params, v } = this;
-    const held = params.bits === "use" ? qm.teleport.fix(arrows[answer], answer) : arrows[answer];
+    const { arrows, params, v, slip } = this;
+    const held = params.bits !== "use" ? arrows[answer]
+      : slip && AXES[answer] ? turned(arrows[answer], AXES[answer], Math.PI + slip) : qm.teleport.fix(arrows[answer], answer);
     const chance = (1 + held[0] * v[0] + held[1] * v[1] + held[2] * v[2]) / 2;
     return { answer, passed: this.random() < chance };
   }
@@ -73,8 +78,8 @@ export class Teleporting {
       const { answer, passed } = this.now;
       this.answers[answer]++;
       this.passed += passed;
-      const { quality, bits } = this.params;
-      const it = (this.results[`${quality} ${bits}`] ??= { quality: quality / 100, bits, runs: 0, passed: 0 });
+      const { quality, bits, slip } = this.params;
+      const it = (this.results[`${quality} ${bits} ${slip}`] ??= { quality: quality / 100, bits, slip, runs: 0, passed: 0 });
       it.runs++;
       it.passed += passed;
       this.#run();
@@ -91,9 +96,9 @@ export class Teleporting {
     const mean = (passed + 1) / (runs + 2);
     return {
       s, answer: s >= STEPS.ask ? shown : null, v, arrows, runs, answers: answers.slice(), share: runs > 0 ? passed / runs : null, error: Math.sqrt((mean * (1 - mean)) / (runs + 3)),
-      held: told && s >= STEPS.turn ? (axis ? turned(arrows[shown], axis, Math.PI * spun * spun * (3 - 2 * spun)) : arrows[shown]) : null,
-      expected: told ? qm.teleport.fidelity(quality) : 0.5, quality,
-      results: Object.values(results).filter((r) => r.bits === params.bits && r.runs >= 20).map(({ quality, runs, passed }) => {
+      held: told && s >= STEPS.turn ? (axis ? turned(arrows[shown], axis, (Math.PI + this.slip) * spun * spun * (3 - 2 * spun)) : arrows[shown]) : null,
+      expected: told ? arrives(quality, this.slip) : 0.5, quality,
+      results: Object.values(results).filter((r) => r.bits === params.bits && (params.bits === "ignore" || r.slip === params.slip) && r.runs >= 20).map(({ quality, runs, passed }) => {
         const p = (passed + 1) / (runs + 2);
         return { quality, value: passed / runs, error: Math.sqrt((p * (1 - p)) / (runs + 3)) };
       }),
@@ -102,7 +107,7 @@ export class Teleporting {
 }
 
 /** One run, step by step. What Bob ends up with is only as good as the pair: his arrow has the direction of Alice's and `quality` of its length. */
-function slowly(s, answer, quality) {
+function slowly(s, answer, quality, slip) {
   const whole = quality > 0.995;
   if (s < STEPS.ask) {
     // White noise leaves a pair entangled only while more than a third of its correlation is left.
@@ -118,6 +123,7 @@ function slowly(s, answer, quality) {
       quality ? "Until then he cannot tell his four arrows apart." : "This time there is nothing for them to put right."}`;
   }
   const does = answer === 0 ? "so Bob does nothing" : `so Bob gives his qubit half a turn about ${"zxy"[answer - 1]}`;
+  if (slip && answer && quality) return `The bits say ${BITS[answer]}, ${does}. But it is out by ${Math.abs(slip)}°, so ${whole ? "" : "besides being shorter "}his arrow ends up beside the one that Alice had.`;
   const has = whole ? (answer === 0 ? "His arrow is already the one that Alice had." : "Now it is the state that Alice had.")
     : quality ? `His arrow ${answer === 0 ? "already points" : "now points"} as Alice's did, but it has only ${Math.round(100 * quality)}% of the length. The noise of the pair stays in it.`
       : "It makes no difference. His qubit has no arrow, and the check is a coin toss.";
@@ -135,6 +141,9 @@ export default define({
     quality: range("Quality of the shared pair", [0, 100, 1], 100, { text: (v) => `${Math.round(v)}%` }),
     bits: choice("When the two bits arrive", [["use", "Bob does what they say"], ["ignore", "Bob never hears them"]], "use"),
     rate: choice("Runs each second", [[1 / SHOWN, "One at a time"], [50, "50"], [2000, "2,000"]], 1 / SHOWN),
+    slip: range("Bob's half turns are out by", [-90, 90, 1], 0, {
+      advanced: true, exact: true, unit: "°", text: (v) => `${+v.toFixed(1)}°`.replace("-", "−"), off: ({ bits }) => bits === "ignore", note: "He turns his qubit by half a turn and this much more, for three of Alice's four answers.",
+    }),
   },
   presets: { "A worn-out pair": { quality: 33, rate: 2000 }, "Cut the line": { bits: "ignore", rate: 2000 } },
   clock: { unit: "runs", step: 0.1, pace: (p) => p.rate },
@@ -163,8 +172,9 @@ export default define({
             ? "This pair is so worn that Alice might as well measure her qubit and phone Bob the result. A pair has to be better than this to be of any use."
             : quality < 0.995
               ? "A worn pair makes Bob's arrow shorter than Alice's was. Some runs then fail the check, and more often the worse the pair is."
+              : p.slip ? "The pair is perfect, but Bob's half turns are not, so his arrow often ends up beside the one that Alice had. Some runs then fail the check."
               : "With a perfect pair the state arrives every time. Each run is checked by measuring Bob's qubit along the arrow that Alice sent."
-          : slowly(s, answer, quality),
+          : slowly(s, answer, quality, p.slip),
       figure: [share === null ? "–" : percent(share), share === null ? "of runs pass the check, once the first ends" : `of runs pass the check, ± ${(100 * error).toFixed(1)}%`],
       key: "Line: expected. Dots: runs so far, for each pair that was tried. Dashed: two thirds, the best on average with no pair at all.",
       rows: [
@@ -179,7 +189,7 @@ export default define({
   notes: [
     ["The steps", "The pair starts as (|00⟩ + |11⟩)/√2. Alice's measurement asks which of the four entangled states of this kind her two qubits are in. Each answer leaves Bob's qubit turned by nothing, or by half a turn about z, x or y. Bennett and others proposed it in 1993 (Physical Review Letters 70, 1895)."],
     ["The pair", "Its quality is the share of its correlation that is left after white noise. Bob's arrow then has that share of its length, and the state arrives with a fidelity of (1 + quality)/2. Measuring the qubit and telling Bob the result reaches 2/3 on average over all states, so a pair helps only above a quality of 1/3."],
-    ["The check", "Each run ends with Bob's qubit measured along the arrow that was sent, and each outcome is drawn from the quantum probability. Alice's answers are drawn with equal chance, as the state of the three qubits has it. The gates and the measurement are perfect."],
+    ["The check", "Each run ends with Bob's qubit measured along the arrow that was sent, and each outcome is drawn from the quantum probability. Alice's answers are drawn with equal chance, as the state of the three qubits has it. The gates and the measurement are perfect, unless you put Bob's half turns out in the advanced settings: by an angle δ, his arrow keeps on average (1 + cos δ)/2 of what it had along Alice's."],
   ],
 });
 
@@ -269,7 +279,7 @@ function chart(c, { frame: { results, quality }, params, w, h, theme }) {
   c.fillText("no pair needed", 4, y(CLASSICAL) - 6);
   c.textAlign = "right";
   c.fillText("a perfect pair", w - 4, h - 10);
-  const line = (q) => (params.bits === "use" ? qm.teleport.fidelity(q) : 0.5);
+  const line = (q) => (params.bits === "use" ? arrives(q, (params.slip * Math.PI) / 180) : 0.5);
   polyline(c, [[x(0), y(line(0))], [x(1), y(line(1))]], theme.strong, 1.5);
   polyline(c, [[x(quality), 0], [x(quality), h]], theme.line, 1);
   for (const r of results) {

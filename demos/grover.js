@@ -13,6 +13,20 @@ const searchOf = (p) => {
   const items = whole(p.items, 16);
   return qm.grover.search({ items, marked: Math.min(whole(p.marked, 1), items) });
 };
+/**
+ * What a look finds after `steps`, if each step has the chance `slip` of leaving the register in a random mixture of all its places. The
+ * steps after that change nothing about such a mixture, so only the runs without a slip still turn. `best` is the whole step to look at.
+ */
+export function slipping(search, slip) {
+  const guess = search.marked / search.items;
+  const success = (steps) => {
+    const clean = (1 - slip) ** steps;
+    return clean * search.success(steps) + (1 - clean) * guess;
+  };
+  let { best } = search;
+  if (slip > 0) while (best > 0 && success(best - 1) >= success(best)) best--;
+  return { success, best };
+}
 const paceOf = (search) => Math.min(Math.max(search.best / 9, 0.55), 3);
 
 export class Hunt {
@@ -21,9 +35,10 @@ export class Hunt {
   found = null;
   looks = 0;
   hits = 0;
-  constructor(params, { random = Math.random } = {}) {
+  constructor({ slip = 0, ...params }, { random = Math.random } = {}) {
     this.random = random;
     this.search = searchOf(params);
+    this.real = slipping(this.search, slip / 100);
     const { items, marked } = this.search;
     const places = new Set();
     // The first right answer stands in the open, away from the edges, so that it is easy to follow.
@@ -43,8 +58,8 @@ export class Hunt {
   /** Opens one place, drawn with the chances of this moment. The state is gone after that, so a new search follows. */
   look() {
     if (this.found) return;
-    const { search, places } = this;
-    const chance = search.success(this.steps);
+    const { search, places, real } = this;
+    const chance = real.success(this.steps);
     const hit = this.random() < chance || places.length === search.items;
     let place;
     if (hit) place = places[Math.floor(this.random() * places.length)];
@@ -58,13 +73,14 @@ export class Hunt {
     this.start = this.t + SHOWN * paceOf(search);
   }
   frame() {
-    const { search, places, steps, found, looks, hits } = this;
-    const { items, marked, angle, best } = search;
+    const { search, real, places, steps, found, looks, hits } = this;
+    const { items, marked, angle } = search;
+    const { best } = real;
     const a = search.amplitudes(steps);
     return {
       steps, items, places, angle, best, looks, hits, found: found && { ...found },
       marked: [a.marked.re, a.marked.im], rest: [a.rest.re, a.rest.im],
-      success: marked * (a.marked.re ** 2 + a.marked.im ** 2), top: search.success(best), next: search.success(best + 1),
+      success: real.success(steps), top: real.success(best), next: real.success(best + 1),
     };
   }
 }
@@ -77,6 +93,9 @@ export default define({
   params: {
     items: choice("Places to search", [[16, "16"], [64, "64"], [256, "256"], [1024, "1,024"]], 256),
     marked: range("Right answers among them", [1, 8, 1], 1),
+    slip: range("Steps that go wrong", [0, 20, 0.1], 0, {
+      advanced: true, exact: true, unit: "%", text: (v) => `${+v.toFixed(2)}%`, note: "Such a step leaves the register in any of its places at random. The columns and the arrow show a run without one.",
+    }),
   },
   presets: { "One step is enough": { items: 16, marked: 4 }, "A long search": { items: 1024, marked: 1 } },
   clock: { unit: "steps", step: 1, pace: (p) => paceOf(searchOf(p)) },
@@ -94,7 +113,7 @@ export default define({
     "One place out of many holds the right answer, and there is nothing to go by. The register starts in every place at once, all with the same amplitude. A step first turns over the sign of the right answer, then reflects every amplitude about their mean.",
     STORY,
   ],
-  tell: ({ steps, items, places, best, success, top, looks, hits, found }) => {
+  tell: ({ steps, items, places, best, success, top, looks, hits, found }, { slip }) => {
     const M = places.length;
     const after = steps / Math.max(best, 1);
     const steady = `${count(best)} step${best === 1 ? "" : "s"}`;
@@ -108,7 +127,9 @@ export default define({
           : after < 0.75
             ? `Each step moves a little amplitude from all the wrong places to ${M === 1 ? "the right one" : "the right ones"}. ${success < 0.5 ? "Look now and you will most likely find a wrong one." : `A look now would more likely than not find ${M === 1 ? "it" : "one"}, and at the best time it is likelier still.`}`
             : after < 1.2
-              ? "Now is the time to look. Nearly all the amplitude stands at the right answer."
+              ? slip > 0 && top < 0.9
+                ? "Now is the time to look, although steps that went wrong have already spoiled some of the runs. Going on would lose more to them than it gains."
+                : "Now is the time to look. Nearly all the amplitude stands at the right answer."
               : after < 2
                 ? "Too long. The state has turned past the right answer, and every further step takes amplitude away from it."
                 : "It goes round and round. Without knowing how many answers are right, you would not know when to stop.",
@@ -271,15 +292,16 @@ function turning(c, { theme, frame }, [x, y], r) {
 function chart(c, { frame, params, w, h, theme }) {
   const { steps, best, success, found } = frame;
   const search = searchOf(params);
+  const real = slipping(search, params.slip / 100);
   const end = Math.max(4, Math.ceil(2.4 * (search.best + 1)), Math.ceil(steps / 4) * 4);
   const [x, y] = [(k) => 5 + (k / end) * (w - 10), (v) => h - 5 - v * (h - 12)];
   polyline(c, [[0, y(0)], [w, y(0)]], theme.rule, 1);
   // Between two steps as well: turning a sign changes no chance, and the reflection does all of it.
   const each = Math.max(8, Math.ceil(240 / end));
-  polyline(c, Array.from({ length: each * end + 1 }, (_, i) => [x(i / each), y(search.success(i / each))]), theme.soft, 1.5);
+  polyline(c, Array.from({ length: each * end + 1 }, (_, i) => [x(i / each), y(real.success(i / each))]), theme.soft, 1.5);
   polyline(c, Array.from({ length: end + 1 }, (_, k) => [x(k), y(search.classical(Math.min(k, search.items)))]), theme.soft, 1.5, [5, 5]);
   const every = Math.ceil(end / 60);
-  for (let k = 0; k <= end; k += every) disc(c, x(k), y(search.success(k)), k === best ? 4 : 2.5, k === best ? theme.strong : theme.bar);
+  for (let k = 0; k <= end; k += every) disc(c, x(k), y(real.success(k)), k === best ? 4 : 2.5, k === best ? theme.strong : theme.bar);
   if (!found) {
     polyline(c, [[x(steps), y(0)], [x(steps), y(success)]], theme.strong, 1.5);
     disc(c, x(steps), y(success), 4.5, theme.strong);

@@ -74,14 +74,15 @@ function reachOf({ light, quanta, photons, warmth, squeeze }) {
     fock: Math.sqrt(2 * quanta + 3) + 1.4, coherent: out + 2.3, cat: out + 2.3, thermal: 2.1 * Math.sqrt(2 * warmth + 1) + 0.6, squeezed: wide + 1, bright: Math.max(out + 2.3, Math.hypot(out, wide) + 0.9),
   }[light], 3), 9);
 }
-const planes = new Map(); // by how far they reach: their tables are costly to make, and the same for every run
-const planeFor = (reach) => {
+const planes = new Map(); // by how far they reach and how fine they are: their tables are costly to make, and the same for every run
+const planeFor = (reach, points) => {
   const edge = Math.ceil(2 * reach) / 2;
-  if (!planes.has(edge)) {
+  const name = `${edge} ${points}`;
+  if (!planes.has(name)) {
     if (planes.size > 3) planes.clear();
-    planes.set(edge, new PlaneMap({ reach: edge, points: POINTS }));
+    planes.set(name, new PlaneMap({ reach: edge, points }));
   }
-  return planes.get(edge);
+  return planes.get(name);
 };
 let ball = null;
 
@@ -128,7 +129,8 @@ export class AtomAndLight {
     this.rates = Float64Array.from({ length: n }, (_, k) => rabi(k));
     this.back = revival(params);
     this.end = this.back ? Math.max(1.25 * this.back * (params.light === "cat" && params.phase !== 90 ? 2 : 1), 12) : 20;
-    this.plane = planeFor(reachOf(params));
+    this.end *= params.span;
+    this.plane = planeFor(reachOf(params), params.detail);
     this.first = Float64Array.from({ length: n }, (_, k) => light.re[k * (light.n + 1)] ?? 0).fill(0, light.n);
     this.#draw();
     if (lossy(params)) {
@@ -285,6 +287,8 @@ export default define({
     detuning: range("Detuning of the light, Δ", [-10, 10, 0.5], 0, { text: (v) => `${v < 0 ? "−" : ""}${Math.abs(v).toFixed(1)} g` }),
     leak: range("Light leaks out, κ", [0, 0.5, 0.005], 0, rate),
     decay: range("The atom loses light sideways, γ", [0, 0.5, 0.005], 0, rate),
+    span: range("Length of the run, against the usual one", [0.5, 2, 0.25], 1, { advanced: true, text: (v) => `${v}×`, note: "Usually it ends a little after the first revival, or at 20/g where there is none." }),
+    detail: choice("Points across the light's map", [73, 145, 289].map((n) => [n, String(n)]), POINTS, { advanced: true, whole: true, note: "Fine stripes, as in a cat with many photons, need the most." }),
   },
   presets: {
     "Vacuum Rabi oscillations": { light: "fock", quanta: 0, atom: "excited", detuning: 0, leak: 0, decay: 0 },

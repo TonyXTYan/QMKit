@@ -14,6 +14,8 @@ Open http://localhost:8000/demos/topological-conveyor/ . Alternatively run `tool
 
 Three assignments unlock after success. Adjust the maximum bond contrast δ, onsite modulation Δ, static onsite bias b, cycle orientation and duration. A run succeeds only if the *integrated charge*, not the index, reaches its signed target within tolerance and the final upper-band occupation stays below the limit. The later assignments restrict the available lattice strength and time budget. Replaying a passed assignment can improve its score. No physics result is pre-recorded.
 
+Under Advanced, a run can leave an assignment's limits, take up to six cycles, use more or fewer momenta and shorter or longer time steps, play faster or slower, be looked back on moment by moment, and be saved as a table (CSV). A run outside the limits, or calculated more coarsely than usual, is an experiment and is not scored.
+
 ## Physics
 
 One non-interacting filled lower band on a translationally invariant 1D lattice, with two sites per cell. ℏ = J = a = 1, where J is the mean hopping and a the cell length.

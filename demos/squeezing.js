@@ -31,6 +31,27 @@ export function results({ re, im }, n, a) {
   return out;
 }
 
+/** The same bars where the count is out by `miss` atoms, rms, in the number up less the number down. What would lie past an end is counted at the end. */
+export function miscounted(chances, miss) {
+  if (!miss) return chances;
+  const out = new Float64Array(chances.length);
+  const parts = Array.from({ length: 81 }, (_, i) => [(i - 40) / 10, Math.exp(-(((i - 40) / 10) ** 2) / 2)]);
+  const all = parts.reduce((sum, [, w]) => sum + w, 0);
+  // One bar on is one atom fewer up and one more down, so two in the difference.
+  chances.forEach((p, k) => parts.forEach(([z, w]) => (out[Math.min(Math.max(Math.round(k + (miss * z) / 2), 0), out.length - 1)] += (p * w) / all)));
+  return out;
+}
+/** A way to squeeze as a detector sees it that is out by `miss` atoms: its error adds to the variance of whatever is measured, so the best comes sooner. */
+function seen(way, n, miss) {
+  if (!miss) return way;
+  const figures = (t) => {
+    const now = way.figures(t);
+    const least = now.least + miss ** 2 / n; // both against the n/4 of independent atoms
+    return { ...now, least, wineland: Number.isFinite(now.wineland) ? least / now.mean ** 2 : Infinity };
+  };
+  return { ...way, figures, best: lowest((t) => figures(t).wineland, 1e-3 * way.best, way.best) };
+}
+
 const ACROSS = [[0, 0, 0], [0, 0, 1], [0, 1, 0]]; // J_yJ_z + J_zJ_y
 const ALONE = [[0, 0, 0], [0, 0, 0], [0, 0, 1]]; // J_z²
 const SHARP = 8; // where a run of measuring ends: a reading good to an eighth of what one atom's flip changes
@@ -123,7 +144,7 @@ export class Squeezing {
   #maps = new Map();
   constructor(params, { random = () => 0.5 } = {}) {
     this.params = params;
-    this.way = WAYS[params.way](params, random);
+    this.way = seen(WAYS[params.way](params, random), params.atoms, params.miss);
     const { best, end, far, seconds, figures } = this.way;
     Object.assign(this, { best, end, speed: end / seconds });
     this.curve = Array.from({ length: 161 }, (_, i) => [(i / 160) * far, decibels(figures((i / 160) * far).wineland)]);
@@ -169,15 +190,15 @@ export class Squeezing {
     return sure < asked && 2e-16 * magnified(n, asked) > 0.01 * seen.height ? at(sure) : seen;
   }
   frame() {
-    const { t, params: { atoms: n, along }, best, end, curve, top, way: { state: stateAt, figures, far } } = this;
+    const { t, params: { atoms: n, along, miss }, best, end, curve, top, way: { state: stateAt, figures, far } } = this;
     const state = stateAt(t);
     const now = figures(t);
     const axis = now.tilt + (along === "quiet" ? Math.PI / 2 : 0);
-    const chances = results(state, n, axis);
-    const still = results(qm.spin.twisted({ n, angle: 0 }), n, axis);
+    const chances = miscounted(results(state, n, axis), miss);
+    const still = miscounted(results(qm.spin.twisted({ n, angle: 0 }), n, axis), miss);
     return {
       fisher: qm.spin.squeezing(state).fisher, ...now, ...this.picture(state), n, t, best, end, far, axis, wineland: now.wineland < 1e6 ? now.wineland : null, top,
-      chances: Array.from(chances), still: Array.from(still), curve,
+      chances: Array.from(chances), still: Array.from(still), curve, quiet: miss ? now.least - miss ** 2 / n : now.least,
     };
   }
 }
@@ -233,6 +254,9 @@ export default define({
     show: choice("On the ball", [["wigner", "Wigner function"], ["husimi", "Husimi function"], ["order", "Any between, up to P"]], "wigner"),
     s: range("From Husimi to P, s", [-1, 1, 0.02], -0.5, { when: (p) => p.show === "order", text: ordering }),
     along: choice("Measure along", [["quiet", "The quiet direction"], ["loud", "The loud one"]], "quiet"),
+    miss: range("The count of atoms is out by", [0, 10, 0.25], 0, {
+      advanced: true, exact: true, text: (v) => (v ? `± ${+v.toFixed(2)}` : "nothing"), note: "The error of the detector, rms, in the number up less the number down. It hides the thinnest ellipses first. The ball still shows the state itself.",
+    }),
   },
   clock: { unit: "of twist", rest: 1.5, pace: (_, sim) => sim.speed },
   scrub: { label: "How far", step: 0.0005, text: (t, p) => clockText(p.way, t) },
@@ -252,7 +276,7 @@ export default define({
 
   words: ["Each atom is a qubit, and together they are one long arrow. Its tip is never sharp: atoms that know nothing of each other leave a round spot of noise, and that is the standard quantum limit.", STORY],
   tell: (frame, { way, show, s: asked }) => {
-    const { n, t, best, wineland, least, most, mean, axis, top, fisher, s, height } = frame;
+    const { n, t, best, wineland, least, most, mean, axis, top, fisher, s, height, quiet } = frame;
     const db = wineland === null ? null : decibels(wineland);
     const measured = way === "measure";
     return {
@@ -273,7 +297,7 @@ export default define({
           ? [
               ["Finest detail, against Wigner's", s === 0 ? "the same" : `${s > 0 ? power(magnified(n, s)) : `1/${power(magnified(n, -s))}`} times`],
               ...(s > 0 ? [["Tallest place on the ball", `${power(height)} (as bright as the tallest at s = 0)`]] : []),
-              ...(least < 0.98 ? [["A plain spot up to about", `s = ${least.toFixed(2)}`]] : []),
+              ...(quiet < 0.98 ? [["A plain spot up to about", `s = ${quiet.toFixed(2)}`]] : []),
               ...(s < asked ? [["Drawn at", `s = ${s.toFixed(2)}, because past it rounding would show`]] : []),
             ]
           : []),

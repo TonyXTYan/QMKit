@@ -2,10 +2,12 @@
 
 import * as qm from "../js/qmkit.js";
 import sculptor from "../demos/sculptor.js";
+import { range } from "../demos/kit/define.js";
 import { Baker, table } from "./kit/fog.js";
 import { sign } from "./kit/board.js";
 import { after, clamp, cross, dot, fromTo, length, place, sub, times, turnAbout, turned, unit } from "./kit/math.js";
-import { KEYS, Mixture, REACH, STATES, units } from "./mixture.js";
+import { BEAT, KEYS, Mixture, REACH, STATES, units } from "./mixture.js";
+import { allowed, usual } from "./settings.js";
 
 const N = 96; // values along each side of the cloud's block
 const SMALL = 40; // and of the small ones
@@ -19,6 +21,11 @@ const SPOTS = KEYS.map((_, i) => {
 const SOFT = "#a9a6b6";
 const thin = 0.12; // the density below which nothing shows, and how solid the rest is: as in the demo
 const GAIN = 44;
+const SETTINGS = {
+  cut: range("Thinnest cloud that shows", [0.02, 0.6, 0.01], thin, { advanced: true, log: true, text: (v) => `${Math.round(100 * v)}%`, note: "Of the density that counts as full. High up, only the hearts of the lobes are left." }),
+  gain: range("How solid it looks", [5, 150, 1], GAIN, { advanced: true, log: true, text: (v) => `${(v / GAIN).toFixed(1)}×` }),
+  beat: range("Seconds that the slowest beat takes", [2, 40, 1], BEAT, { advanced: true, note: "Between two neighbouring levels. The others keep their pace against it." }),
+};
 const LAMP = unit([-0.75, 0.55, 0.45]);
 
 // ψ from two tables, along r and along cos θ, a row for each state. Up in the room is the atom's z.
@@ -52,6 +59,7 @@ export class Sculptor {
   board = [0, -0.6, 0.34];
   #quat = turnAbout([1, 0, 0], 0.3);
   #used = false;
+  given = usual(SETTINGS);
   constructor() {
     this.mix = new Mixture();
     this.preset("Planet");
@@ -67,6 +75,10 @@ export class Sculptor {
     this.tops = this.radial.map((row) => row.reduce((m, v) => Math.max(m, Math.abs(v)), 0));
     this.radial.forEach((row, i) => row.forEach((v, q) => (row[q] = v / this.tops[i])));
     this.polar = rows(([, l, m]) => h.polar(l, m, u));
+  }
+  tune(values) {
+    this.given = allowed(SETTINGS, this.given, values);
+    this.mix.takes = this.given.beat;
   }
   preset(name) {
     const values = sculptor.presets[name];
@@ -93,10 +105,10 @@ export class Sculptor {
       this.#bake(one, this.small, i, turnAbout([1, 0, 0], 0.3));
     });
   }
-  #bake(mix, room, which, turn) {
+  #bake(mix, room, which, turn, cut = thin) {
     const { gl, tables } = this;
     const lamp = times(turned([-turn[0], -turn[1], -turn[2], turn[3]], LAMP), (0.07 * mix.natural) / mix.bound);
-    this.baker.bake(room, { which, lamp, cut: thin }, (at) => {
+    this.baker.bake(room, { which, lamp, cut }, (at) => {
       tables.forEach((t, i) => {
         gl.activeTexture(gl.TEXTURE0 + i);
         gl.bindTexture(gl.TEXTURE_2D, t);
@@ -109,7 +121,7 @@ export class Sculptor {
     });
   }
   bake() {
-    this.#bake(this.mix, this.block, 0, this.#quat);
+    this.#bake(this.mix, this.block, 0, this.#quat, this.given.cut);
   }
   step(by, { head, dt }) {
     this.head = head;
@@ -166,7 +178,7 @@ export class Sculptor {
       room: this.small, which: i, model: place(this.#at(i), small, RING.ball), gain: GAIN, cut: thin, steps: 26, shown: 0.45 + 0.55 * Math.min(1, 4 * mix.sizes[i]),
       turn: [Math.cos(mix.phase(i)), Math.sin(mix.phase(i))],
     }));
-    if (!nothing) fogs.push({ room: this.block, model: place([0, 0, 0], q, mix.bound * metre), gain: (GAIN * mix.bound) / mix.natural, cut: thin, steps: 64 });
+    if (!nothing) fogs.push({ room: this.block, model: place([0, 0, 0], q, mix.bound * metre), gain: (this.given.gain * mix.bound) / mix.natural, cut: this.given.cut, steps: 64 });
     const top = turned(q, [0, 1.02 * mix.bound * metre, 0]);
     // The atom's z axis, and the way in for each state.
     const lines = [1, -1].map((side) => ({ a: [0, 0, 0], b: times(top, side), width: 0.0015, tint: [0.7, 0.69, 0.76, 0.35] }));
@@ -231,6 +243,7 @@ export default {
   title: "Orbital sculptor",
   line: "Stand before an atom and pull its states together with your hands.",
   make: () => new Sculptor(),
+  settings: SETTINGS,
   film,
   words: [
     "Eight states of hydrogen hang in a ring. Pull one towards the middle and it joins the cloud there, more of it the further in it goes. Tap one to give its phase a quarter turn. Where the states agree the cloud grows, and where they disagree it goes dark.",

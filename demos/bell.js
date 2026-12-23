@@ -27,12 +27,15 @@ export default define({
     b: dial("Right detector, b", BELL.best[2]),
     b2: dial("Right detector, b′", BELL.best[3]),
     quality: range("Quality of the entanglement", [0, 100, 1], 100, { text: (v, p) => (quantum(p) ? `${Math.round(v)}%` : ""), off: (p) => !quantum(p) }),
+    wrong: range("Answers read wrongly", [0, 20, 0.5], 0, {
+      advanced: true, exact: true, unit: "%", text: (v) => `${+v.toFixed(2)}%`, note: "How often each detector says + for − or − for +. Of S, (1 − 2 × this)² is left.",
+    }),
   },
   presets: { "Best angles for S": Object.fromEntries(["a", "a2", "b", "b2"].map((k, i) => [k, BELL.best[i]])) },
   clock: { unit: "pairs", step: 1, pace: (p) => p.rate },
   still: 2000,
   simulate: (p, { random }) => {
-    const run = new BellRun({ angles: [p.a, p.a2, p.b, p.b2], visibility: p.quality / 100, source: p.source }, { random });
+    const run = new BellRun({ angles: [p.a, p.a2, p.b, p.b2], visibility: p.quality / 100, source: p.source, wrong: p.wrong / 100 }, { random });
     // Only how fast they come may change without a new count.
     run.set = (now, changed) => changed.every((k) => k === "rate") && Boolean(setPace(run, now));
     return setPace(run, p);
@@ -73,7 +76,7 @@ export default define({
   },
   notes: [
     ["The pairs", "These are simulated spins in the singlet state, so the test shows what quantum mechanics predicts and proves nothing about nature. Every pair gets settings chosen at random and one outcome drawn from the quantum probabilities."],
-    ["The numbers", "The band is one standard error. Agreement is the mean product of the two answers. Quality below 100% mixes in pairs with random answers."],
+    ["The numbers", "The band is one standard error. Agreement is the mean product of the two answers. Quality below 100% mixes in pairs with random answers. A detector that reads some answers wrongly takes S down in the same way, whatever the pairs share."],
   ],
 });
 

@@ -12,7 +12,7 @@ const { atan2, cos, exp, floor, max, min, round, sin, sqrt, PI } = Math;
 // --- the walk ------------------------------------------------------------------------------------------------------------------------
 /**
  * A walk down `rows` rows of pegs, each a half-silvered mirror: what comes in from either side goes on with amplitude 1/√2 and is
- * turned back with i/√2. Row n has the pegs 0 to n. A way between two pegs is numbered 2j for the one that arrives at peg (or bin) j
+ * turned back with i/√2, or √T and i√(1 − T) where the share `straight` = T that goes on is not a half. Row n has the pegs 0 to n. A way between two pegs is numbered 2j for the one that arrives at peg (or bin) j
  * going left, and 2j + 1 for the one that arrives there going right. `way` in gives the two amplitudes at the first peg.
  *
  * `watched` is the chance, at each row, that something notes which way the ball went. That multiplies what the density matrix has
@@ -21,8 +21,8 @@ const { atan2, cos, exp, floor, max, min, round, sin, sqrt, PI } = Math;
  * Gives for each stage, from the way in to the bins, the chances `p` of all ways and `a`, the amplitude of the part that nobody
  * ever noted, whose size falls as (1 − watched)^{n/2}.
  */
-export function walk({ rows, watched, way }) {
-  const h = Math.SQRT1_2;
+export function walk({ rows, watched, way, straight = 0.5 }) {
+  const [on, back] = straight === 0.5 ? [Math.SQRT1_2, Math.SQRT1_2] : [sqrt(straight), sqrt(1 - straight)];
   let size = 2;
   // The density matrix ρ = |a⟩⟨a|, row by row, as real and imaginary parts.
   let re = new Float64Array(4);
@@ -42,10 +42,10 @@ export function walk({ rows, watched, way }) {
     for (let j = 0; j < n / 2; j++) {
       const [l, r] = [from + 2 * j * step, from + (2 * j + 1) * step];
       const [left, right] = [to + 2 * j * out, to + (2 * j + 3) * out]; // to peg j going left, and to peg j + 1 going right
-      br[left] = h * (ar[l] - sign * ai[r]);
-      bi[left] = h * (ai[l] + sign * ar[r]);
-      br[right] = h * (ar[r] - sign * ai[l]);
-      bi[right] = h * (ai[r] + sign * ar[l]);
+      br[left] = on * ar[l] - sign * back * ai[r];
+      bi[left] = on * ai[l] + sign * back * ar[r];
+      br[right] = on * ar[r] - sign * back * ai[l];
+      bi[right] = on * ai[r] + sign * back * ar[l];
     }
   };
   for (let row = 0; row < rows; row++) {
@@ -91,7 +91,10 @@ export class Board {
   constructor(params, { random }) {
     this.random = random;
     this.params = params;
-    this.stages = walk({ rows: params.rows, watched: params.watched / 100, way: wayIn(params) });
+    const board = { rows: params.rows, way: wayIn(params), straight: params.straight / 100 };
+    this.stages = walk({ ...board, watched: params.watched / 100 });
+    // What a ball gives that goes one way at each peg. With pegs that do not let half of it on, its next way depends on its last.
+    this.bell = params.straight === 50 ? binomial(params.rows) : bins(walk({ ...board, watched: 1 }).at(-1));
     this.odds = bins(this.stages.at(-1));
     this.clear();
   }
@@ -121,7 +124,7 @@ export class Board {
   }
   frame() {
     const { stages, odds, piles, n, last } = this;
-    return { stages, odds, piles: [...piles], n, last, bell: binomial(this.params.rows) };
+    return { stages, odds, piles: [...piles], n, last, bell: this.bell };
   }
 }
 
@@ -251,6 +254,9 @@ export default define({
     phase: range("Phase between the two sides", [0, 360, 5], 0, { text: degrees, off: ({ from }) => from === "one" }),
     rows: range("Rows of pegs", [2, 20, 1], 12, { text: (v) => String(round(v)) }),
     rate: choice("Balls in each drop", [[1, "1"], [10, "10"], [100, "100"], [1000, "1,000"]], 10),
+    straight: range("A peg lets straight on", [5, 95, 1], 50, {
+      advanced: true, text: (v) => `${round(v)}%`, note: "The rest is turned back. The dashed line is then for a ball that goes one way at each peg, with these chances.",
+    }),
   },
   clock: { unit: "drops", step: 0.1, pace: () => 1 / 2.6 },
   still: 3.55,
@@ -288,13 +294,13 @@ export default define({
     STORY,
     "Bars: the balls so far. Line: the chances they are drawn from. Dashed: the bell curve.",
   ],
-  tell: ({ odds, bell, n }, { watched, from, phase }) => {
+  tell: ({ odds, bell, n }, { watched, from, phase, straight }) => {
     const [own, plain] = [spread(odds), spread(bell)];
     return {
       story: watched === 0
-        ? from === "both" && phase === 90
+        ? from === "both" && phase === 90 && straight === 50
           ? "At this phase the two sides cancel in one direction, right at the first peg. The whole wave starts out to one side."
-          : "Nobody watches, so the ways to each bin add up like waves. In some bins they cancel, and most balls end up far out."
+          : `Nobody watches, so the ways to each bin add up like waves. In some bins they cancel, and ${straight === 50 ? "most balls end up far out" : `the balls end up ${own > plain ? "further out" : "closer together"} than on an ordinary board with pegs like these`}.`
         : watched >= 100
           ? "At every row something notes which way the ball went. The ways to a bin can no longer cancel, their chances just add up, and out comes the bell curve."
           : "Now and then something notes which way the ball went. What was noted loses its phase, shown here as its colour, and the two peaks sink towards the bell curve.",
@@ -309,7 +315,7 @@ export default define({
     };
   },
   notes: [
-    ["What is computed", "The wave between the pegs, exactly: two amplitudes for each peg, for a ball coming from either side. A peg lets a wave straight on with amplitude 1/√2 and turns it back with i/√2. This is called a quantum walk, and labs have built it with light and with atoms."],
+    ["What is computed", "The wave between the pegs, exactly: two amplitudes for each peg, for a ball coming from either side. A peg lets a wave straight on with amplitude 1/√2 and turns it back with i/√2, unless you change the share that goes straight on. This is called a quantum walk, and labs have built it with light and with atoms."],
     ["Watching", "At each row, with the chance you set, something records which way the ball went. The code works that out for all balls at once with a density matrix, so nothing about it is a rough average. Whether anybody reads the record makes no difference."],
     ["Colour", "Colour is the phase of the part of the wave that has never been recorded on its way. The rest is grey. The beams are drawn with a width and a wavelength that suit the eye. Only their strength and phase at each peg are computed."],
     ["Spread", "The bell curve spreads as the square root of the number of rows. The quantum walk spreads in step with the number itself, so with more rows it gets ever further ahead."],

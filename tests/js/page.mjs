@@ -53,6 +53,7 @@ class Element {
     return this.connected;
   }
   get parentElement() { return this.parent; }
+  get lastChild() { return this.children.at(-1) ?? null; }
   get previousElementSibling() { return this.parent.children[this.parent.children.indexOf(this) - 1]; }
   #place(e, at) {
     e.remove();

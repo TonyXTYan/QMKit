@@ -14,7 +14,7 @@ const { PI, cos, hypot, max, sin, sqrt } = Math;
 /** How much of the atom is worth showing, in Bohr radii, by level. */
 export const REACH = { 2: 14, 3: 26, 4: 41 };
 const LEVELS = [2, 3, 4];
-const BEAT = 7; // seconds that the slowest beat takes to watch
+export const BEAT = 7; // seconds that the slowest beat takes to watch, unless `takes` says otherwise
 const LEAST = 0.02; // smaller than this, a state counts as not there
 
 // Places to look for where the electron is likeliest to be: shells round the nucleus, with directions spread evenly.
@@ -33,6 +33,7 @@ const PAIRS = STATES.flatMap((a, i) => STATES.slice(i + 1).map((b, j) => ({ i, j
 
 export class Mixture {
   /** `sizes` are from 0 to 1 by the names in CLAY, and `quarters` how many quarter turns of phase each has been given. */
+  takes = BEAT;
   constructor(sizes = {}, quarters = {}) {
     this.sizes = KEYS.map(() => 0);
     this.phases = KEYS.map(() => 0);
@@ -64,7 +65,7 @@ export class Mixture {
     this.phases = this.phases.map((v, i) => ease(v, (this.goal.quarters[i] * PI) / 2, real, 0.16));
     const beat = this.beat;
     if (beat) {
-      const fs = (by * beat) / BEAT;
+      const fs = (by * beat) / this.takes;
       this.t += fs;
       // The lowest level's own phase is taken out. Which one that is can change while a hand is at work, so what turns is added up.
       const low = atom.energy(this.used[0]);

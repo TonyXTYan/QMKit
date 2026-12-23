@@ -2,9 +2,11 @@
 
 import * as qm from "../js/qmkit.js";
 import { HELIUM } from "../demos/condensate.js";
+import { range } from "../demos/kit/define.js";
 import { Baker } from "./kit/fog.js";
 import { sign } from "./kit/board.js";
 import { after, back, clamp, cross, ease, fromTo, length, mixed, place, sub, times, turnAbout, turned, unit } from "./kit/math.js";
+import { allowed, usual } from "./settings.js";
 import { GAS, Gas, Lookout, BEAM, REST, WALL, stepFor, stiff, wall } from "./gas.js";
 
 const METRES = 0.85 / GAS.reach; // to a unit of the equation
@@ -42,6 +44,11 @@ const trapOf = (atoms) => qm.condensate.trap({ atoms, axial: GAS.lift * omega, r
 export const BENT = 0.906;
 export const ATOMS = BENT * 1e4 * ((GAS.mu * hbar * omega) / trapOf(1e4).chemical(1)) ** 2.5;
 const trap = trapOf(ATOMS);
+const ms = (units) => `${(units * UNIT.time * 1e3).toFixed(1)} ms`;
+const SETTINGS = {
+  push: range("Strength of the rod of light", [2, 30, 1], BEAM.push, { advanced: true, text: (v) => `${(v / GAS.mu).toFixed(1)} times the gas`, note: "Its height against the energy with which the atoms push each other in the middle. Under 1 the gas is not parted by it." }),
+  flight: range("The picture is taken after", [0.6, FLIGHT, 0.1], FLIGHT, { advanced: true, text: ms, note: "From when the trap goes off. The longer it flies, the wider the stripes." }),
+};
 const micro = (units) => `${(units * UNIT.length * 1e6).toFixed(1)} µm`;
 
 const PSI = `
@@ -66,6 +73,7 @@ export class Condensate {
   scale = 1;
   back = 1; // how far the page's view has stepped back
   touched = false;
+  given = usual(SETTINGS);
   constructor() {
     this.reset();
   }
@@ -77,16 +85,24 @@ export class Condensate {
     this.gas.start();
     this.lookout.reset();
   }
+  tune(values) {
+    this.given = allowed(SETTINGS, this.given, values);
+    if (this.gas) this.gas.dt = this.beat;
+  }
+  /** The time of a step: a rod that pushes harder than usual takes shorter ones. */
+  get beat() {
+    return stepFor(GAS, 50 + Math.max(this.given.push - BEAM.push, 0));
+  }
   load(gl) {
     this.gl = gl;
-    this.gas = new Gas(gl);
+    this.gas = Object.assign(new Gas(gl), { dt: this.beat });
     this.lookout = new Lookout(this.gas);
     this.baker = new Baker(gl, PSI);
     this.block = this.baker.room(GAS.n);
     this.reset();
   }
   get done() {
-    return this.flight !== null && this.flight >= FLIGHT;
+    return this.flight !== null && this.flight >= this.given.flight;
   }
   step(by, { head, vr, dt }) {
     this.head = head;
@@ -95,7 +111,7 @@ export class Condensate {
     if (!by || this.done) return;
     // The gas goes in whole steps, and no more of them for a picture than a slow graphics card can bear. Everything else keeps to its time.
     const flying = this.flight !== null;
-    const { tools, dt: one } = this.gas ?? { tools: {}, dt: stepFor(GAS) };
+    const { tools, dt: one } = this.gas ?? { tools: {}, dt: this.beat };
     this.owed = Math.min(this.owed + (by * (flying ? SPEED.flying : SPEED.held)) / one, MOST);
     const whole = Math.floor(this.owed + 1e-9);
     this.owed -= whole;
@@ -124,7 +140,7 @@ export class Condensate {
     if (!flying && Math.hypot((Math.abs(this.beam[0]) - this.apart) * Math.sqrt(stiff(this.apart)), this.beam[1]) < 3.3) this.stirred = true;
     if (flying) this.flight += time;
     this.t += time;
-    Object.assign(tools, { apart: this.apart, trap: flying ? 0 : 1, beam: this.beam, push: flying ? 0 : BEAM.push });
+    Object.assign(tools, { apart: this.apart, trap: flying ? 0 : 1, beam: this.beam, push: flying ? 0 : this.given.push });
     this.gas?.step(whole);
   }
   /** The density that counts as full: it falls as the gas flies apart, and the picture's brightness goes with it. */
@@ -278,7 +294,6 @@ export class Condensate {
         : this.stirred
           ? "The rod leaves vortices behind, drawn as white threads. There are no atoms on a thread, and round it the phase runs through all its colours exactly once. A gas that is one wave can turn in no other way."
           : "All these atoms share one wave, so all of them have the same colour. Stir it with the rod of light, or take the two white ends and pull it apart.";
-    const ms = (units) => `${(units * UNIT.time * 1e3).toFixed(1)} ms`;
     return {
       story, hint: vr && !this.touched ? "Look at the green rod, pinch, and draw it through the gas. Or pull the white ends apart." : "",
       figure: flying ? [ms(this.flight), "since the trap went off"] : [`${(Math.round(ATOMS / 100) * 100).toLocaleString("en-AU")}`, "helium atoms in one wave"],
@@ -312,6 +327,7 @@ export default {
   title: "Condensate",
   line: "Stir a gas of atoms that is one wave, split it, and let the halves meet again.",
   make: () => new Condensate(),
+  settings: SETTINGS,
   film,
   words: [
     "This is a gas so cold that all its atoms share one wave. Colour is the phase of that wave, so a gas at rest has a single colour, and a gas that flows has bands of many.",
