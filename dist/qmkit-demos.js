@@ -22909,13 +22909,17 @@ function taken(type, { width, height, fps }) {
 /**
  * Films what `view` shows from now on, whatever is done with it: `await recording(view)`, then `stop()`, which gives what film() gives. The
  * picture has the size it has on the screen, or `width` pixels at most. Buttons and the pointer are not on it, and neither is sound. It
- * ends by itself after `longest` seconds, 600.
+ * ends by itself after `longest` seconds, 600, or when the view does, which the signal `gone` tells.
  */
-async function recording(view, { width: most = 1920, fps = 60, longest = LONGEST } = {}) {
+async function recording(view, { width: most = 1920, fps = 60, longest = LONGEST, gone } = {}) {
   const { main, demo } = view;
   const k = Math.min(1, most / main.canvas.width);
   const size = Object.fromEntries(["width", "height"].map((side) => [side, Math.max(16, 2 * Math.round((k * main.canvas[side]) / 2))]));
   const to = await reel({ ...size, fps });
+  if (gone?.aborted) {
+    to.close();
+    gone.throwIfAborted();
+  }
   const canvas = sheet(size.width, size.height);
   const c = canvas.getContext("2d");
   const start = performance.now();
@@ -22928,13 +22932,14 @@ async function recording(view, { width: most = 1920, fps = 60, longest = LONGEST
     get seconds() {
       return now();
     },
-    /** Kept when it ends, also by itself: after ten minutes, or because something went wrong. */
+    /** Kept when it ends, also by itself: after ten minutes, or because something went wrong or the view is gone. */
     stopped,
     stop() {
       return (given ??= (async () => {
         final = true;
         clearTimeout(limit);
-        if (!wrong && view.shown) main.draw(); // where it stands, however long it has stood there
+        gone?.removeEventListener("abort", quit);
+        if (!wrong && view.shown && !gone?.aborted) main.draw(); // where it stands, however long it has stood there
         main.seen = null;
         try {
           if (wrong) throw wrong;
@@ -22949,7 +22954,9 @@ async function recording(view, { width: most = 1920, fps = 60, longest = LONGEST
     },
   };
   // A picture that stands still is not drawn again, so the end does not wait for one.
-  const limit = setTimeout(() => it.stop().catch(() => {}), 1000 * longest);
+  const quit = () => void it.stop().catch(() => {});
+  const limit = setTimeout(quit, 1000 * longest);
+  gone?.addEventListener("abort", quit);
   main.seen = (from, pins, state) => {
     const at = now();
     if (at <= last || (!final && (to.busy || at - last < 0.7 / fps))) return; // it takes the next one instead
@@ -23487,15 +23494,21 @@ class View {
   async film(options) {
     const { playing } = this;
     this.pause();
+    const stop = new AbortController(); // for whoever asked, and for the end of this view
+    for (const signal of [options?.signal, this.#gone.signal]) {
+      if (signal?.aborted) stop.abort(signal.reason);
+      signal?.addEventListener("abort", () => stop.abort(signal.reason), { signal: stop.signal });
+    }
     try {
-      return await film(this.demo, { params: this.params, seed: this.seed ?? undefined, speed: this.speed, worker: this.#off, ...this.#looks(options) });
+      return await film(this.demo, { params: this.params, seed: this.seed ?? undefined, speed: this.speed, worker: this.#off, ...this.#looks(options), signal: stop.signal });
     } finally {
-      if (playing) this.play();
+      if (playing && !this.gone) this.play();
+      stop.abort(); // so that nothing goes on listening
     }
   }
   /** Films what shows from now on, whatever a hand does with it, until `stop()`: see `recording` in film.js. */
   record(options) {
-    return recording(this, options);
+    return recording(this, { ...options, gone: this.#gone.signal });
   }
   #looks({ theme = this.theme, ...rest } = {}) {
     const { main: { table, picture, canvas } } = this;
@@ -23515,8 +23528,12 @@ class View {
       this.#rested();
     });
   }
+  /** Whether it has been destroyed. */
+  get gone() {
+    return this.#gone.signal.aborted;
+  }
   destroy() {
-    if (this.#gone.signal.aborted) return;
+    if (this.gone) return;
     this.#gone.abort();
     this.#post.close();
     for (const it of this.#shown) it.destroy();
@@ -24438,7 +24455,7 @@ function saving(view, parent) {
       try {
         const now = (tape = await view.record());
         const clock = setInterval(() => put(said, `Recording, ${minutes(now.seconds)}. Play with the picture, and stop when you have it.`), 250);
-        now.stopped.then(() => (clearInterval(clock), tape === now && finish()));
+        now.stopped.then(() => (clearInterval(clock), tape === now && !view.gone && finish()));
         // One that stays at a time goes on doing so: then the film is of what the settings change.
         if (!demo.pictures.stage.hand && !view.playing && view.probing === null) view.play();
       } catch (e) {

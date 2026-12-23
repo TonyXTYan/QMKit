@@ -484,6 +484,37 @@ test("a recording that was left alone ends once, at its longest, also where the 
   }
 });
 
+test("a view that is destroyed ends its recording and its film", async () => {
+  encoders((codec) => codec.startsWith("avc1"));
+  const made = asked.made;
+  let open = 0;
+  const { configure, close } = VideoEncoder.prototype;
+  VideoEncoder.prototype.configure = function (config) { open++; configure.call(this, config); };
+  VideoEncoder.prototype.close = function () { open--; close.call(this); };
+  const start = async () => {
+    const view = mount($("a"), "cat", {});
+    await shown();
+    return view;
+  };
+  const view = await start();
+  const tape = await view.record();
+  await pass(3);
+  assert.equal(open, 1);
+  view.destroy();
+  await tape.stopped;
+  assert.deepEqual([open, view.main.seen, (await tape.stop()).frames > 0], [0, null, true], "what was taken is still there for who asks");
+  const early = await start();
+  const never = early.record();
+  early.destroy();
+  await assert.rejects(never, { name: "AbortError" });
+  const filming = await start();
+  const film = filming.film({ seconds: 5, width: 64, height: 48 });
+  filming.destroy();
+  await assert.rejects(film, { name: "AbortError" });
+  assert.equal(open, 0);
+  assert.ok(asked.made >= made + 2);
+});
+
 test("without an encoder a film is recorded from a canvas, and lets it go however it ends", async () => {
   encoders(() => false);
   let [stops, live] = [0, 0];

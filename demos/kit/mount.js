@@ -516,15 +516,21 @@ export class View {
   async film(options) {
     const { playing } = this;
     this.pause();
+    const stop = new AbortController(); // for whoever asked, and for the end of this view
+    for (const signal of [options?.signal, this.#gone.signal]) {
+      if (signal?.aborted) stop.abort(signal.reason);
+      signal?.addEventListener("abort", () => stop.abort(signal.reason), { signal: stop.signal });
+    }
     try {
-      return await film(this.demo, { params: this.params, seed: this.seed ?? undefined, speed: this.speed, worker: this.#off, ...this.#looks(options) });
+      return await film(this.demo, { params: this.params, seed: this.seed ?? undefined, speed: this.speed, worker: this.#off, ...this.#looks(options), signal: stop.signal });
     } finally {
-      if (playing) this.play();
+      if (playing && !this.gone) this.play();
+      stop.abort(); // so that nothing goes on listening
     }
   }
   /** Films what shows from now on, whatever a hand does with it, until `stop()`: see `recording` in film.js. */
   record(options) {
-    return recording(this, options);
+    return recording(this, { ...options, gone: this.#gone.signal });
   }
   #looks({ theme = this.theme, ...rest } = {}) {
     const { main: { table, picture, canvas } } = this;
@@ -544,8 +550,12 @@ export class View {
       this.#rested();
     });
   }
+  /** Whether it has been destroyed. */
+  get gone() {
+    return this.#gone.signal.aborted;
+  }
   destroy() {
-    if (this.#gone.signal.aborted) return;
+    if (this.gone) return;
     this.#gone.abort();
     this.#post.close();
     for (const it of this.#shown) it.destroy();

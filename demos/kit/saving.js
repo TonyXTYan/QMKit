@@ -110,7 +110,7 @@ export function saving(view, parent) {
       try {
         const now = (tape = await view.record());
         const clock = setInterval(() => put(said, `Recording, ${minutes(now.seconds)}. Play with the picture, and stop when you have it.`), 250);
-        now.stopped.then(() => (clearInterval(clock), tape === now && finish()));
+        now.stopped.then(() => (clearInterval(clock), tape === now && !view.gone && finish()));
         // One that stays at a time goes on doing so: then the film is of what the settings change.
         if (!demo.pictures.stage.hand && !view.playing && view.probing === null) view.play();
       } catch (e) {
