@@ -82,6 +82,15 @@ test("each assignment fails as it is given, can be delivered, and keeps its scor
   assert.ok(evaluate(quick,end).won&&evaluate(quick,end).score>evaluate(settle(demo,GOOD[0]),simulate(asPump(settle(demo,GOOD[0])))).score,"time to spare is worth more");
   assert.equal(evaluate({...quick,duration:19},end).won,false);
 });
+test("a delivery is judged by the state at its very end, also where that lies between two steps",()=>{
+  // 0.024997 is in the upper band at the last whole step, and 0.025008 at the end, where 0.025 is allowed.
+  const p=settle(demo,{contrast:.55,stagger:.53936,duration:16.013}),game=new Conveyor(p);
+  game.launch();game.advance(20);
+  const {result,excitation,records}=game.frame();
+  assert.ok(excitation>.025&&!result.won&&!result.checks.loss);
+  assert.deepEqual([result,records],[evaluate(p,game.frame()),{}]);
+  near(excitation,simulate(asPump(p)).excitation,1e-10);
+});
 test("a trial, a look back and an experiment earn nothing",()=>{
   const p=settle(demo,GOOD[0]),game=new Conveyor(p);
   game.advance(20);

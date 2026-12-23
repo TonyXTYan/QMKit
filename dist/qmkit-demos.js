@@ -26625,7 +26625,7 @@ class Conveyor {
     this.scored = false;
     if (!counts(this.params)) return;
     const { params: { mission }, records } = this;
-    this.result = evaluate(this.params, this.pump.frame());
+    this.result = evaluate(this.params, this.frame()); // of the very end, which may lie between two steps
     if (this.result.won) records[mission] = max(records[mission] ?? 0, this.result.score);
   }
   /** Going to a time is a look, never a delivery. */
@@ -26695,7 +26695,7 @@ function draw(c, { frame: f, params: p, w, h, theme, room }) {
   const high = bottom - top - (short ? 0 : 10);
   const wide = min(0.38 * (right - left), 1.5 * high);
   const cx = left + wide / 2;
-  const k = min((wide / 2 - 6) / max(2 * p.contrast, 0.8), (high / 2 - (narrow || short ? 6 : 20)) / max(p.stagger + abs(p.bias), 0.8));
+  const k = min((wide / 2 - (narrow || short ? 6 : 40)) / max(2 * p.contrast, 0.8), (high / 2 - (narrow || short ? 6 : 20)) / max(p.stagger + abs(p.bias), 0.8));
   const at = (a) => [cx + 2 * p.contrast * cos(a) * k, middle - (p.stagger * sin(a) + p.bias) * k];
   polyline(c, [[left, middle], [left + wide, middle]], theme.line, 1);
   polyline(c, [[cx, middle - high / 2], [cx, middle + high / 2]], theme.line, 1);
@@ -26796,6 +26796,7 @@ const it_ = define({
   words: [
     "Drive the lattice once round the point where its gap closes, slowly enough, and a filled band moves along by exactly one particle for each cell. Deliver before the deadline, without lifting the band into the one above.",
     STORY,
+    "Each disc shows how much of the band is on that site. A thick line is an easy hop, and a higher site costs more energy.",
   ],
   tell: (f, p) => {
     const m = missionOf(p);
@@ -26803,7 +26804,6 @@ const it_ = define({
     return {
       story: f.finished ? ending(p, f) : `${m.brief} ${advice(p, f)}`,
       figure: [signed(f.q, 3, "+"), "carried past each cell boundary"],
-      key: "Each disc shows how much of the band is on that site, a thick line is an easy hop, and a higher site costs more energy.",
       rows: [
         ["To deliver", `${signed(m.target, 0, "+")}, within ${two(m.tolerance)}`],
         ["In the upper band", share(f.excitation)],
