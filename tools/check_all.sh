@@ -77,11 +77,8 @@ step "Demos to play with";              node tests/js/play.test.mjs
 step "More demos to play with";         node tests/js/play-more.test.mjs
 step "The interferometer puzzle";       node tests/js/interferometer.test.mjs
 step "Quantum noughts and crosses";     node tests/js/noughts.test.mjs
-<<<<<<< HEAD
 step "Eigenstate sandbox";             node tests/js/eigenstates.test.mjs
-=======
 step "Turning Stern–Gerlach magnets";  node tests/js/stern-gerlach.test.mjs
->>>>>>> origin/main
 step "WebXR scenes";                    node tests/js/xr.test.mjs
 step "Demo pages";                      node tests/js/gallery.test.mjs
 step "Documentation: pages and links";  site="$(mktemp -d)"; tools/build_site.sh "$site"; rm -r "$site"; node tests/docs/pages.test.mjs
