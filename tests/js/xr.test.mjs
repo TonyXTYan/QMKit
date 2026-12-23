@@ -297,6 +297,39 @@ test("a hand turns its own setting, and what was counted before does not count f
   });
 });
 
+test("a pointer that points past a dial, or away from it, turns nothing", () => {
+  const scene = new Bell({ random: chances(9) });
+  const [hand] = scene.grips();
+  hand.take();
+  const was = [...scene.angles];
+  for (const to of [[0, 0, 0.01], [0.3, 0.2, 1], [1, 0, 0], [0.1, 0, -1e-4]]) {
+    hand.move({ by: [0, 0, 0], ray: { from: [-0.76, 0.05, 0.2], to } });
+    assert.deepEqual(scene.angles, was, `${to}`);
+  }
+  hand.move({ by: [0, 0, 0], ray: { from: [-0.76, -0.13, 0.2], to: [0.2, 0, -0.2] } });
+  assert.equal(scene.angles[0], 90);
+});
+test("what the board shows is of one moment, and an answer is not shown at settings that did not give it", () => {
+  const scene = new Bell({ random: chances(10) });
+  const shown = () => {
+    const { rows } = scene.tell();
+    scene.things({ head: [0, 0, 1.4], hot: new Set() });
+    return rows.filter(([name]) => name.startsWith("Agreement")).map(([, v]) => v);
+  };
+  assert.deepEqual(shown(), ["–", "–", "–", "–"]);
+  scene.run.fire(100); // counted since, and not yet news
+  assert.deepEqual(shown(), ["–", "–", "–", "–"]);
+  const marks = JSON.parse(scene.things({ head: [0, 0, 1.4], hot: new Set() }).boards.find((b) => b.id === "count").key)[0][0];
+  assert.ok(marks.every(([, , sigma]) => sigma === null), "nor does the picture mark it");
+  pass(scene, 0.3);
+  assert.ok(shown().every((v) => v !== "–"));
+
+  while (!scene.landed) scene.step(1 / 60, { head: [0, 0, 1.4] });
+  assert.ok(scene.landed.age < 1 / 60, `it has only just landed: ${scene.landed.age}`);
+  press(scene, "All alike");
+  assert.equal(scene.landed, null);
+});
+
 async function visit(scene, options) {
   const words = new Proxy({ canvas: {}, measureText: (t) => ({ width: 500 * t.length }) }, { get: (it, name) => it[name] ?? (() => {}), set: () => true });
   globalThis.document = { hidden: false, addEventListener() {}, createElement: () => ({ getContext: () => words }) };

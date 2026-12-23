@@ -39,7 +39,7 @@ export class Bell {
   touched = false;
   #turn = [0, 0];
   constructor({ random = Math.random } = {}) {
-    Object.assign(this, { random, angles: [...BELL.best], source: "quantum", many: false, t: 0, wait: 0.2, flying: [], landed: null, owed: 0 });
+    Object.assign(this, { random, angles: [...BELL.best], source: "quantum", many: false, t: 0, wait: 0.2, flying: [], landed: null, owed: 0, raw: {} });
     this.again();
   }
   /** What was counted belongs to the settings it was counted at, so another setting starts from nothing. */
@@ -47,6 +47,7 @@ export class Bell {
     const { angles, source, random } = this;
     this.run = new BellRun({ angles, source }, { random });
     this.seen = null;
+    this.landed = null;
   }
   set(angles) {
     this.angles = angles;
@@ -65,11 +66,11 @@ export class Bell {
       this.flying.push({ age: 0, hidden: this.source === "local" ? 2 * Math.PI * this.random() : null });
     }
     for (const pair of this.flying) pair.age += by;
+    if (this.landed) this.landed.age += by;
     while (this.flying.length && this.flying[0].age >= FLIGHT) {
       const { age, hidden } = this.flying.shift();
       this.landed = { age: age - FLIGHT, hidden, ...this.run.count(this.run.pair(this.random, hidden)) };
     }
-    if (this.landed) this.landed.age += by;
     if (this.many) {
       this.owed += MANY * by;
       const whole = Math.floor(this.owed);
@@ -99,14 +100,17 @@ export class Bell {
   grips() {
     return HANDS.map(([name, side], i) => ({
       id: name, at: this.#out(this.#tip(i)), radius: 0.034 * this.scale, first: 1,
-      take: () => (this.raw = { ...this.raw, [name]: this.#tip(i) }),
+      take: () => (this.raw[name] = this.#tip(i)),
       move: ({ by, ray }) => {
         this.touched = true;
-        const at = (this.raw[name] = add(this.raw[name], this.#into(by)));
-        if (ray) { // where it meets the dial
+        let at = add(this.raw[name], this.#into(by));
+        if (ray) {
           const [from, to] = [ray.from, ray.to].map((v) => this.#into(v));
-          if (Math.abs(to[2]) > 1e-3) at.splice(0, 3, ...add(from, times(to, -from[2] / to[2])));
+          const far = -from[2] / to[2];
+          if (!(far > 0 && far < 20)) return; // it points past the dial, or away from it
+          at = add(from, times(to, far));
         }
+        this.raw[name] = at;
         const [x, y] = [at[0] - middle(side)[0], at[1] - LOW];
         if (Math.hypot(x, y) < 0.02) return;
         const angle = (5 * Math.round((Math.atan2(x, y) * 180) / Math.PI / 5) + 360) % 360;
@@ -116,7 +120,10 @@ export class Bell {
   }
   /** What the picture shows: it changes five times a second at most, because words that flicker cannot be read. */
   get #news() {
-    if (!this.seen || this.t - this.seen.t > 0.2 || this.t < this.seen.t) this.seen = { t: this.t, ...this.run.frame() };
+    if (!this.seen || this.t - this.seen.t > 0.2 || this.t < this.seen.t) {
+      const now = this.run.frame();
+      this.seen = { t: this.t, ...now, counts: now.counts.map((row) => [...row]) }; // the run goes on with its own
+    }
     return this.seen;
   }
   things({ head, hot }) {
@@ -170,8 +177,8 @@ export class Bell {
     for (const turn of [150, -150]) line(head, add(head, times(way(angle + turn), 0.02)), 0.004, [...WHITE, 0.9]);
   }
   #picture() {
-    const { E, sigmaE, S, sigmaS, n, limit } = this.#news;
-    const marks = this.pairs.map(([p, q], i) => [between(p, q), E[i], this.run.counts[i].some(Boolean) ? sigmaE[i] : null]);
+    const { E, sigmaE, S, sigmaS, n, limit, counts } = this.#news;
+    const marks = this.pairs.map(([p, q], i) => [between(p, q), E[i], counts[i].some(Boolean) ? sigmaE[i] : null]);
     const { size: [w, h], at } = PICTURE;
     const look = [marks.map((m) => m.map((v) => v === null ? null : Number(v.toFixed(2)))), n >= FEW ? S.toFixed(2) : null, n >= FEW ? sigmaS.toFixed(2) : null, this.source, limit.toFixed(2)];
     return {
