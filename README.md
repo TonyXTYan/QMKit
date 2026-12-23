@@ -100,6 +100,7 @@ one and a flat picture where there is not. The pages load one font from Google F
 | `dist/` | the library and the demos as plain scripts for other projects, written by `tools/bundle.mjs` |
 | `examples/texcast/` | three demos on TeXCast slides |
 | `tests/` | one Python suite and one JavaScript suite, each run against both of its implementations, and the demos' tests |
+| `lean/` | Lean proofs about the time stepper, the momentum grid and the path integral, and a check that the code computes what they prove |
 | `tools/` | the builds, and `check_all.sh` |
 
 ## Checks
