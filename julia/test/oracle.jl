@@ -48,10 +48,10 @@ function evaluate(func, p)
         g = qm.Grid2D(n = p["n"], length = Tuple(p["length"]))
         return qm.Evolve2D.flux_tube(g; pick(p, :flux, :radius, :hbar)..., center = Tuple(p["center"]))[findfirst(p["axis"], "xy")[1]][index(p)]
     elseif family in ("evolve1d", "evolve2d")
-        table(x) = x[1] isa AbstractVector ? permutedims(reduce(hcat, Vector{Float64}.(x))) : Float64.(x)
-        V, start = table(p["V"]), table(p["start"])
+        array(x) = x[1] isa AbstractVector ? permutedims(reduce(hcat, Vector{Float64}.(x))) : Float64.(x)
+        V, start = array(p["V"]), array(p["start"])
         g = V isa Vector ? qm.PeriodicGrid(n = Base.length(V), length = p["length"]) : qm.Grid2D(n = size(V), length = Tuple(p["length"]))
-        A = haskey(p, "A") ? (; A = Tuple(table.(p["A"]))) : (;)
+        A = haskey(p, "A") ? (; A = Tuple(array.(p["A"]))) : (;)
         return part(func, qm.step(getproperty(qm, V isa Vector ? :Evolve1D : :Evolve2D).split_step(g, V, p["dt"]; masses(p)..., A...), complex(start), p["steps"])[index(p)])
     elseif func == "phase_space.wigner"
         g = qm.PeriodicGrid(n = p["n"], length = p["length"])
