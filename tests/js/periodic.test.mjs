@@ -11,7 +11,7 @@ import { draw } from "../../demos/kit/pictures.js";
 import { randomFrom } from "../../demos/kit/run.js";
 import { HARTREE, POINTS, REACH, RULES, agrees, field, level, pictures, radius, settleField, size, step } from "../../demos/atoms.js";
 import { ELEMENTS, IONISATION, LISTED, REGULAR, SHELLS, ground, irregular, pour } from "../../demos/elements.js";
-import { Periodic, TIME, closes, depth, lay, message, place, shelves, under, written } from "../../demos/periodic.js";
+import { Periodic, TIME, closes, depth, lay, lineAt, message, place, shelves, under, written } from "../../demos/periodic.js";
 
 const near = (a, b, tolerance, words = "") => assert.ok(Math.abs(a - b) <= tolerance, `${words} got ${a}, wanted ${b} ± ${tolerance}`);
 const total = (config) => Object.values(config).reduce((s, v) => s + v, 0);
@@ -233,6 +233,13 @@ test("on any screen everything is inside the picture, levels keep apart, and a f
         assert.ok(x >= 0 && x + L.tile <= w + 0.5 && y >= L.top - 0.5 && y + L.tile <= L.under + 0.5, `${w} ${rule} ${z}`);
       }
     }
+  }
+});
+test("the line that shows the time touches neither the buttons over it nor the table under it", () => {
+  // On the site the buttons along the top end 56 points down, 12 and their 44, and the picture is told to keep 50 free.
+  for (const [w, h] of SIZES) {
+    const L = lay({ w, h, room: 50, head: 50 });
+    assert.ok(lineAt(L) >= 56 + 2 && lineAt(L) + 3 <= L.top - 2, `${w} ${lineAt(L)} ${L.top}`);
   }
 });
 test("on a page: a press starts a game, presses and keys let electrons go, and a new game starts from nothing", async () => {
