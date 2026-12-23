@@ -129,6 +129,20 @@ test("long and strong pulses are followed in steps short enough", () => {
   }
 });
 
+test("the curve through the pulse is where the atoms are at the moment that is marked, however often they go to and fro", () => {
+  for (const given of [{ shape: "square", duration: 2000, rabi: 100, separation: 0, modulation: 0, window: 0 }, { duration: 100, rabi: 60, separation: 40, window: 0 }]) {
+    const it = new Superposed(P(given));
+    const middle = it.speeds.length >> 1;
+    for (const part of [0.31, 0.5, 0.7395833]) {
+      it.seek(part * it.end);
+      const { live, seen } = it.frame();
+      near(seen, part * it.end, it.end / 700); // the line on the light is drawn there
+      const { rows, orders } = it.pulse.trace([it.span * ((2 * seen) / it.end - 1)], it.speeds[middle] / it.s.speed);
+      near(live[middle], rows[0][orders.indexOf(1)], 0.03);
+    }
+  }
+});
+
 test("the light is drawn and saved with every cycle in it, or as the band that it fills", () => {
   const turns = (list) => list.filter((v, i) => i && v * list[i - 1] < 0).length / 2;
   const some = new Superposed(P({ duration: 400, separation: 50 }));

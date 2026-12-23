@@ -10,7 +10,6 @@ import { canvas } from "./kit/pictures.js";
 
 const { PI } = Math;
 const TAU = 2 * PI;
-const TIMES = [60, 240]; // moments kept of the pulse, more for one that takes atoms to and fro many times
 const VIEW = 0.6; // of a Gaussian pulse, the share that is worth showing. It is followed further than that
 const STRONGEST = 500; // kHz, the most that Ω/2π can be here
 export const MAP = { columns: 90, rows: 30 };
@@ -274,7 +273,11 @@ export class Superposed {
   #profile() {
     const { p, s, pulse, span } = this;
     const q = places(this.map.reach / s.speed, resonances(s.shift, s.wide), s);
-    const n = Math.min(Math.max(Math.ceil((8 * pulse.rabi * span) / PI), TIMES[0]), TIMES[1]);
+    // Moments kept of the pulse: 16 for each time that the light takes atoms to and fro, or that the two tones come round to each other. Where
+    // that is too many, what is between two of them is not known, and only the moments themselves are shown.
+    const want = Math.max(60, Math.ceil((16 * (pulse.rabi + 8 * s.shift) * span) / PI));
+    const n = Math.min(want, 360);
+    this.smooth = n === want;
     const when = Array.from({ length: n + 1 }, (_, i) => span * ((2 * i) / n - 1));
     when.push(pulse.end); // what comes out, a little after the last moment shown
     this.speeds = q.map((v) => v * s.speed);
@@ -399,11 +402,13 @@ export class Superposed {
     const { p, s, t, end, pulse, band, wave, size, envelope, speeds, grown, profile, peaks, sides, visibility, dial, map } = this;
     const last = grown[0].length - 2;
     const now = (Math.min(Math.max(t / end, 0), 1)) * last;
-    const i = Math.min(Math.floor(now), last - 1);
+    const by = this.smooth ? now % 1 : 0;
+    const i = Math.min(this.smooth ? Math.floor(now) : Math.round(now), last);
     const data = map.data.slice();
     return {
       t, end, band, wave, size, envelope, speeds, profile, peaks, sides, visibility, dial,
-      live: grown.map((row) => row[i] + (now - i) * (row[i + 1] - row[i])),
+      live: grown.map((row) => (by ? row[i] + by * (row[i + 1] - row[i]) : row[i])),
+      seen: ((i + by) / last) * end, // the moment that `live` is of
       map: { ...map, data }, spare: [data],
       shift: s.shift * s.speed, half: p.window / 2, wide: s.wide * s.speed, apart: s.shift / s.wide,
       area: [p.balance, 1 - p.balance].map((v) => (v * pulse.area) / PI), unit: s.rate / (TAU * 1e3), recoil: s.speed,
@@ -613,7 +618,7 @@ function ticks(top, most = 5) {
 }
 const hue = (phi) => css(phaseColour(Math.cos(phi), Math.sin(phi)));
 
-function draw(c, { frame: f, params: p, t, w, h, theme, keep, room }) {
+function draw(c, { frame: f, params: p, w, h, theme, keep, room }) {
   const { light: a, dial, line: b, map: m } = plan(w, h, room);
   const [xOf, yOf] = [(r, from, to) => (v) => r.x0 + ((v - from) / (to - from)) * (r.x1 - r.x0), (r, from, to) => (v) => r.y1 - ((v - from) / (to - from)) * (r.y1 - r.y0)];
   const write = (text, x, y, align = "left", base = "alphabetic", style = theme.soft) => {
@@ -626,7 +631,7 @@ function draw(c, { frame: f, params: p, t, w, h, theme, keep, room }) {
     for (const v of list) write(v ? `${signed(v, v % 1 ? 1 : 0)}${unit}` : "0", x(v), y, "center", "middle");
   };
   c.font = `13px ${SANS}`;
-  const now = Math.min(t / f.end, 1);
+  const now = f.seen / f.end;
 
   // The light: its envelope, and what is under it.
   {
