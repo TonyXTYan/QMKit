@@ -11,8 +11,9 @@
 //
 // Every phase is worked out in double precision here and handed over in two parts, a coarse one of 12 bits and the rest. As one float,
 // |e^{iφ}| misses 1 by the same few parts in 10⁸ at every step, and the norm drifts in proportion to time. In two parts the rest is
-// far above the round-off of the product it is added to, so it counts, and what error is left has no preferred sign. That needs no
-// exact sums, which a shader compiler is free to spoil.
+// far above the round-off of the product it is added to, so it counts, and what error is left has no preferred sign. Written as
+// plain products, a·coarse + a·rest is something Metal may turn into a·(coarse + rest), one float again; so they are fma calls. Whether
+// a GPU fuses those or not, the result is good.
 
 const TAU = 2 * Math.PI;
 
@@ -64,7 +65,8 @@ function phaseTable(n, f, { size = () => 1, unit = 1, refined = true }) {
 
 const MUL = /* wgsl */ `
 fn mul(a: vec2f, w: vec4f) -> vec2f {
-  return vec2f(a.x * w.x - a.y * w.y, a.x * w.y + a.y * w.x) + vec2f(a.x * w.z - a.y * w.w, a.x * w.w + a.y * w.z);
+  let rest = fma(a.xx, w.zw, a.yy * vec2f(-w.w, w.z));
+  return fma(a.xx, w.xy, fma(a.yy, vec2f(-w.y, w.x), rest));
 }
 fn back(a: vec2f, w: vec4f) -> vec2f { return mul(a, vec4f(w.x, -w.y, w.z, -w.w)); }
 `;
