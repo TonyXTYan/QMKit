@@ -435,8 +435,10 @@ test("tools/build_site.sh writes every file that the pages and scripts need", { 
     // The licence goes with the site, and whole with each script that is made to be copied by itself.
     const licence = readFileSync(join(root, "LICENSE"), "utf8");
     assert.equal(readFileSync(join(site, "demo/LICENSE"), "utf8"), licence);
+    // The two Python packages are built from folders of their own, and take the copy they find there.
+    for (const folder of ["python", "rust/qmkit-py"]) assert.equal(readFileSync(join(root, folder, "LICENSE"), "utf8"), licence, folder);
     const notice = licence.trimEnd().split("\n").map((line) => `// ${line}`.trimEnd()).join("\n");
-    for (const file of [join(site, "demo/qmkit.js"), join(root, "js/qmkit.js"), join(root, "dist/qmkit.js"), join(root, "dist/qmkit-demos.js")]) {
+    for (const file of [join(site, "demo/qmkit.js"), join(root, "js/qmkit.js"), join(root, "rust/qmkit-wasm/js/qmkit_wasm.js"), join(root, "dist/qmkit.js"), join(root, "dist/qmkit-demos.js")]) {
       assert.equal(readFileSync(file, "utf8").split(notice).length, 2, `${file} has the licence once`);
     }
     const { previews } = JSON.parse(readFileSync(join(site, "previews.json"), "utf8"));
