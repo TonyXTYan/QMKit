@@ -147,6 +147,8 @@ for a hand should do something by itself until there is one, for its thumbnail, 
 allowed it: `demos/eigenstates.js` shows how a picture is wrapped to be heard.
 `demos/ladder.js` flies a cloud of helium through any list of Bragg pulses and gives its share in each momentum state, the fringe of the
 last pulse, and its picture in space and time. `demos/interferometer.js` is the puzzle made of it.
+`demos/spectra.js` has the lines of nine elements from NIST, and says which of them a star of any temperature shows and how strongly.
+`demos/starlight.js` is the game made of it.
 
 **The simulation** is any object with `t`, `advance(by)` and `frame()`. `frame()` returns plain data, which is all that pictures and
 `tell` ever see. It may also have
