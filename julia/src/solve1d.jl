@@ -15,7 +15,8 @@ function eigen(V, grid::DirichletGrid; m = 1, hbar = 1, count = 5)
     fits(grid, V)
     count <= grid.n || invalid("count is larger than the number of grid points")
     t = hbar^2 / (2 * m * grid.dx^2)
-    found = LinearAlgebra.eigen(LinearAlgebra.SymTridiagonal(V .+ 2t, fill(-t, grid.n - 1)), 1:count)
+    middle = collect(V .+ 2t)
+    found = LinearAlgebra.eigen(LinearAlgebra.SymTridiagonal(middle, fill(oftype(middle[1], -t), grid.n - 1)), 1:count)
     states = map(eachcol(found.vectors)) do v
         lead = v[findfirst(>(1e-6 * maximum(abs, v)), abs.(v))]
         v .* (sign(lead) / sqrt(sum(abs2, v) * grid.dx))

@@ -36,8 +36,8 @@ fold(l::Optical, k) = (G = 2 * oftype(l.d, π) / l.d; k - G * floor(k / G + 1 / 
 "The lowest `count` levels at one crystal momentum: the wavenumbers of the plane waves, the energies, and the amplitudes in columns."
 function bands(l::Optical, k, count)
     q = fold(l, k) .+ 2 * oftype(l.d, π) / l.d .* (-WAVES:WAVES)
-    H = LinearAlgebra.SymTridiagonal((l.hbar .* q) .^ 2 ./ (2 * l.m) .+ l.depth / 2, fill(-l.depth / 4, 2 * WAVES))
-    found = LinearAlgebra.eigen(H, 1:count)
+    middle = (l.hbar .* q) .^ 2 ./ (2 * l.m) .+ l.depth / 2
+    found = LinearAlgebra.eigen(LinearAlgebra.SymTridiagonal(middle, fill(oftype(middle[1], -l.depth / 4), 2 * WAVES)), 1:count)
     return q, found.values, found.vectors
 end
 
