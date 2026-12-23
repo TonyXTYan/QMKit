@@ -34,7 +34,17 @@ On an Apple GPU (`metal-3`, Chrome 159 on a Mac), in milliseconds. A frame is tw
 | 1024 × 1024 | 26.0 | 0.140 | 186 | 52 | 1.78 | 29 |
 | 2048 × 2048 | 164 | 0.782 | 210 | 328 | 6.98 | 47 |
 
-Most of a GPU frame is the copy, not the steps: at 1024 × 1024, 0.28 ms of the 1.78. Drawing straight from the GPU's own memory would save it. At 60 pictures a second a frame has 16.7 ms, so JavaScript stops at 512 × 512, and the GPU does 2048 × 2048 even with the copy.
+Safari 27.3 on the same Mac, in the same order:
+
+| Grid | Step, JavaScript | Step, GPU | Ratio | Frame, JavaScript | Frame, GPU | Ratio |
+|---|---|---|---|---|---|---|
+| 128 × 128 | 0.245 | 0.0108 | 23 | 0.49 | 0.243 | 2.0 |
+| 256 × 256 | 1.01 | 0.0158 | 64 | 2.02 | 0.348 | 5.8 |
+| 512 × 512 | 4.83 | 0.0435 | 111 | 9.7 | 0.936 | 10 |
+| 1024 × 1024 | 23.4 | 0.167 | 140 | 47 | 3.65 | 13 |
+| 2048 × 2048 | 157 | 0.914 | 172 | 314 | 16.3 | 19 |
+
+Most of a GPU frame is the copy, not the steps: at 1024 × 1024 in Chrome, all but 0.28 ms of the 1.78. Drawing straight from the GPU's own memory would save it. At 60 pictures a second a frame has 16.7 ms, so JavaScript stops at 512 × 512, and the GPU does 1024 × 1024 with ease even with the copy. At 2048 × 2048 Chrome has time to spare and Safari almost none.
 
 ## Accuracy
 
@@ -44,7 +54,7 @@ Against `js/qmkit.js` in double precision, over whole runs of two demos. Errors 
 |---|---|---|---|---|
 | Double slit, 256 × 256, 920 steps | software Vulkan | 1.0e-5 | 1.7e-6 | -7.1e-7 |
 | Tunnelling, 512 × 128, 991 steps | software Vulkan | 2.5e-6 | 9.2e-7 | 7.4e-8 |
-| Double slit, before the `fma` calls below | Apple GPU | 5.5e-5 | 6.4e-5 | -6.6e-5 |
+| Double slit, before the `fma` calls below | Apple GPU, Chrome and Safari alike | 5.5e-5 | 6.4e-5 | -6.6e-5 |
 
 Halving the time step moves ψ by 5e-3 in both demos, so single precision costs about a hundredth of what the step does, or less.
 
