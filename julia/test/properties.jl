@@ -1,0 +1,517 @@
+# What has to hold for any input: conservation, closed forms against simulations, and errors for bad input.
+
+import QMKit as qm
+import ForwardDiff, Random
+
+const near = (a, b, atol) -> maximum(abs, a .- b) < atol
+"The product of two free packets, `(sigma0, x0, k0)` along each axis: a closed form at every time."
+function packet2d(g, t = 0; x = (1.2, -4.0, 2.0), y = (1.5, 1.0, -1.0), m = 1, hbar = 1)
+    along(axis, (sigma0, x0, k0)) = qm.psi.(qm.Packets.free_gaussian(; sigma0, x0, k0, m, hbar), axis, t)
+    return qm.product(g, along(g.x, x), along(g.y, y))
+end
+
+@testset "grids and transforms" begin
+    rng = Random.Xoshiro(1)
+    for n in (8, 64, 101, 300)
+        g = qm.PeriodicGrid(n = n, length = 10, center = 1)
+        @test g.x[1] ≈ -4 && g.k[n÷2+1] == 0 && step(g.k) ≈ 2π / 10 && length(g.x) == length(g.k) == n
+        psi = randn(rng, ComplexF64, n)
+        phi = qm.to_k(g, psi)
+        @test sum(abs2, phi) * g.dk ≈ sum(abs2, psi) * g.dx rtol = 1e-12
+        @test qm.from_k(g, phi) ≈ psi rtol = 1e-12
+        d = qm.DirichletGrid(n = n, x_min = -1, x_max = 2)
+        @test d.dx ≈ 3 / (n + 1) && d.x[1] ≈ -1 + d.dx && d.x[end] ≈ 2 - d.dx
+        @test_throws ArgumentError qm.to_k(d, psi)
+    end
+    packet = qm.Packets.free_gaussian(sigma0 = 1.3, x0 = 0.9, k0 = 1.5)
+    for n in (255, 256)
+        g = qm.PeriodicGrid(n = n, length = 40, center = 0.7)
+        phi = qm.to_k(g, qm.psi.(packet, g.x))
+        @test near(phi, qm.phi.(packet, g.k), 1e-12)
+        m = qm.moments_k(g, phi)
+        @test m.mean ≈ 1.5 && m.sigma ≈ packet.sigma_k
+    end
+    worst = map((64, 128, 256)) do n                             # walls with edges anywhere between the points
+        g = qm.PeriodicGrid(n = n, length = 16)
+        maximum(range(-1.5, -1.2; length = 23)) do a
+            c = qm.coverage(g, a, a + 3.47)
+            @test qm.integrate(g, c) ≈ 3.47
+            abs(qm.integrate(g, c .* cos.(1.3 .* g.x)) - (sin(1.3 * (a + 3.47)) - sin(1.3a)) / 1.3)
+        end
+    end
+    @test worst[1] / worst[2] > 6 && worst[2] / worst[3] > 6     # third order
+    g = qm.Grid2D(n = (64, 128), length = (24, 30), center = (0.5, 0))
+    psi = packet2d(g)
+    m = qm.moments(g, psi)
+    @test collect(m) ≈ [1, -4, 1.2, 1, 1.5] rtol = 1e-8
+    @test size(psi) == size(g) == (64, 128) && qm.norm(g, qm.normalize(g, 3psi)) ≈ 1
+    @test qm.overlap(g, psi, 2im .* psi) ≈ 2im * qm.norm(g, psi)^2
+    @test sum(qm.marginals(g, psi).y) * g.dy ≈ 1
+    @test_throws ArgumentError qm.norm(g, zeros(128, 64))
+    @test_throws ArgumentError qm.coverage(g.gx, 1, 1)
+end
+
+@testset "wells and superpositions" begin
+    w = qm.Wells.infinite(L = 2, m = 0.5, hbar = 1.5)
+    d = qm.DirichletGrid(n = 4000, x_min = 0, x_max = 2)
+    m = qm.moments(d, qm.psi.(w, 3, d.x))
+    @test m.norm ≈ 1 rtol = 1e-6
+    @test m.mean ≈ qm.mean_x(w, 3) rtol = 1e-6
+    @test m.sigma ≈ qm.sigma_x(w, 3) rtol = 1e-6
+    @test qm.integrate(d, qm.psi.(w, 1, d.x) .* d.x .* qm.psi.(w, 2, d.x)) ≈ qm.x_matrix(w, 1, 2) rtol = 1e-6
+    for (V0, a, m, hbar) in ((0.05, 0.1, 1, 1), (10, 1, 1, 1), (200, 5, 3, 0.5), (37, 2.2, 0.7, 1.9))
+        f = qm.Wells.finite(; V0, a, m, hbar)
+        @test f.count == length(qm.bound_states(f)) == ceil(Int, 2 * f.gamma0 / π)
+        for s in qm.bound_states(f)
+            (; l, kappa) = s
+            miss = s.parity === :even ? l * sin(l * a) - kappa * cos(l * a) : l * cos(l * a) + kappa * sin(l * a)
+            @test -V0 < s.E < 0 && abs(miss) < 1e-9 * (l + kappa + 1)
+        end
+    end
+    f = qm.Wells.finite(V0 = 20, a = 1)
+    d = qm.DirichletGrid(n = 60000, x_min = -80, x_max = 80)
+    states = [qm.psi.(f, n, d.x) for n in 1:f.count]
+    @test all(abs(qm.integrate(d, a .* b) - (i == j)) < 1e-6 for (i, a) in enumerate(states), (j, b) in enumerate(states))
+    ho = qm.Wells.harmonic(omega = 2, m = 0.5, hbar = 1.3)
+    d = qm.DirichletGrid(n = 8000, x_min = -12 * ho.x0, x_max = 12 * ho.x0)
+    @test qm.overlap(d, qm.psi.(ho, 7, d.x), qm.psi.(ho, 7, d.x)) ≈ 1 && abs(qm.overlap(d, qm.psi.(ho, 1, d.x), qm.psi.(ho, 7, d.x))) < 1e-9
+    @test qm.sigma_x(ho, 0) * qm.sigma_p(ho, 0) ≈ 0.65
+    high(T, n, x) = qm.psi(qm.Wells.harmonic(omega = T(1)), n, T(x))                             # where the Gaussian alone is 0
+    @test high(Float64, 1000, 40) ≈ high(BigFloat, 1000, 40) ≈ 0.172250520732792
+    @test high(Float32, 100, 15) ≈ 0.012191742f0 rtol = 1e-4
+    line = range(-60, 60; length = 20001)
+    @test sum(abs2, high.(Float64, 1000, line)) * step(line) ≈ 1
+
+    w = qm.Wells.infinite(L = 2, m = 1.5, hbar = 0.8)
+    s = qm.superpose(w, [0.3, 0, 1im, -0.5, 0.2 + 0.1im, 0.7])
+    x, revival = range(0, 2; length = 41), 2π * w.hbar / qm.energy(w, 1)
+    rows = qm.psi_map(s, x, [0, 0.137, revival / 2, revival])
+    @test size(rows) == (4, 41) && near(rows[2, :], qm.psi.(s, x, 0.137), 1e-12)
+    @test near(rows[4, :], rows[1, :], 1e-11) && near(rows[3, :], -reverse(rows[1, :]), 1e-11)
+    s = qm.superpose(qm.Wells.harmonic(omega = 3), [1, 1])
+    @test s.mean_energy ≈ 3 && qm.beat_period(s, 0, 1) ≈ 2π / 3 && qm.mean_x(s, π / 3) ≈ -1 / sqrt(6)
+    s = qm.superpose(f, [1, 1im])
+    @test s.mean_energy ≈ (qm.energy(f, 1) + qm.energy(f, 2)) / 2
+    for bad in (() -> qm.mean_x(s), () -> qm.superpose(f, [0, 0]), () -> qm.energy(f, 9), () -> qm.energy(ho, -1), () -> qm.energy(w, 0),
+                () -> qm.Wells.finite(V0 = -5, a = 1), () -> qm.Fourier.series_coeff(qm.Fourier.box(a = 1), 1, 1))
+        @test_throws ArgumentError bad()
+    end
+end
+
+@testset "scattering" begin
+    for (V0, a, E) in ((0.1, 3, 0.01), (6, 0.5, 4.5), (6, 0.5, 6), (20, 3, 5), (4, 1.3, 39))
+        b, w = qm.Scatter.barrier(; V0, a), qm.Scatter.well(; V0, a)
+        s = qm.solve(qm.Scatter.piecewise(edges = [0, a], V = [0, V0, 0]), E)
+        @test s.T ≈ qm.T(b, E) rtol = 1e-9
+        @test s.T + s.R ≈ 1 && qm.T(b, E) + qm.R(b, E) ≈ 1
+        @test qm.solve(qm.Scatter.piecewise(edges = [-a, a], V = [0, -V0, 0]), E).T ≈ qm.T(w, E) rtol = 1e-9
+        for V in (V0, -V0)
+            @test qm.solve(qm.Scatter.piecewise(edges = [0], V = [0, V]), E).T ≈ qm.T(qm.Scatter.step(V0 = V), E) atol = 1e-15
+        end
+    end
+    edges, V, E, h = [-1, 0, 0.7], [0, -2, 3, 0.5], 1.4, 1e-4
+    s = qm.solve(qm.Scatter.piecewise(; edges, V), E)
+    @test all(abs(qm.psi(s, e - 1e-9) - qm.psi(s, e + 1e-9)) < 1e-7 for e in edges)
+    for (x, v) in zip((-3, -0.5, 0.35, 2), V)
+        @test abs(-(qm.psi(s, x + h) - 2 * qm.psi(s, x) + qm.psi(s, x - h)) / 2h^2 + (v - E) * qm.psi(s, x)) < 1e-5
+    end
+    @test_throws ArgumentError qm.T(qm.Scatter.well(V0 = 1, a = 1), 0)
+    @test_throws ArgumentError qm.Scatter.piecewise(edges = [0, 1], V = [0, 1])
+    @test_throws ArgumentError qm.Scatter.piecewise(edges = [1, 1], V = [0, 1, 0])
+end
+
+@testset "eigenstates" begin
+    w = qm.Wells.infinite(L = 1)
+    errors = map((99, 199, 399)) do n
+        d = qm.DirichletGrid(n = n, x_min = 0, x_max = 1)
+        found = qm.Solve1D.eigen(zeros(n), d; count = 3)
+        @test all(near(found.states[i], qm.psi.(w, i, d.x), 0.05) for i in 1:3)
+        abs(found.energies[3] - qm.energy(w, 3))
+    end
+    @test 3.8 < errors[1] / errors[2] < 4.2 && 3.8 < errors[2] / errors[3] < 4.2
+    d = qm.DirichletGrid(n = 400, x_min = 0, x_max = 1)
+    miss(E) = qm.Solve1D.shoot(zeros(400), d, E).mismatch
+    @test all(miss(0.99 * qm.energy(w, n)) * miss(1.01 * qm.energy(w, n)) < 0 for n in 1:3) && abs(miss(qm.energy(w, 2))) < 1e-6
+    @test_throws ArgumentError qm.Solve1D.eigen(zeros(3), d)
+end
+
+@testset "evolution in one dimension" begin
+    g = qm.PeriodicGrid(n = 1024, length = 80)
+    packet = qm.Packets.free_gaussian(sigma0 = 1, x0 = -10, k0 = 2)
+    @test near(qm.step(qm.Evolve1D.split_step(g, zeros(1024), 0.01), qm.psi.(packet, g.x), 300), qm.psi.(packet, g.x, 3), 1e-10)
+    g = qm.PeriodicGrid(n = 512, length = 40)
+    V, start = 0.15 .* g.x .^ 2, qm.psi.(qm.Packets.free_gaussian(sigma0 = 1, x0 = 3), g.x)
+    run(dt, steps, psi = start) = qm.step(qm.Evolve1D.split_step(g, V, dt), psi, steps)
+    there = run(0.01, 200)
+    @test qm.norm(g, there) ≈ 1 rtol = 1e-12
+    @test near(run(-0.01, 200, there), start, 1e-11)
+    exact = run(0.0005, 4000)
+    @test 3.5 < maximum(abs, run(0.02, 100) - exact) / maximum(abs, there - exact) < 4.5       # second order
+    same = copy(start)
+    @test qm.step!(same, qm.Evolve1D.split_step(g, V, 0.01), 200) === same && same == there
+    light = qm.Evolve1D.split_step(g, Float32.(V), 0.01)                                       # single precision throughout
+    @test eltype(qm.step(light, start, 200)) == ComplexF32 && near(qm.step(light, start, 200), there, 1e-4)
+    # The README's example.
+    g = qm.PeriodicGrid(n = 512, length = 80)
+    packet = qm.Packets.free_gaussian(sigma0 = 1, x0 = -15, k0 = 3)
+    psi = qm.step(qm.Evolve1D.split_step(g, 6 .* qm.coverage(g, 0, 0.5), 0.005), qm.psi.(packet, g.x), 2000)
+    @test qm.integrate(g, abs2.(psi) .* (g.x .> 0.5)) ≈ 0.4409 atol = 5e-5
+    mask = qm.Evolve1D.absorbing_mask(g, 10)
+    @test maximum(mask) == 1 && mask[1] < 0.02 && mask[257] == 1
+end
+
+@testset "evolution in two dimensions" begin
+    g = qm.Grid2D(n = (128, 256), length = (56, 64))
+    m, hbar = 0.7, 1.3
+    s = qm.Evolve2D.split_step(g, zeros(size(g)), 0.02; m, hbar)
+    @test near(qm.step(s, packet2d(g; m, hbar), 50), packet2d(g, 1; m, hbar), 1e-9)
+
+    g = qm.Grid2D(n = 64, length = 24)
+    mask = qm.Evolve2D.absorbing_mask(g, (6, 4))
+    start = qm.normalize(g, packet2d(g; x = (1.2, 0, 3), y = (1.5, 0, 1)))
+    s, lost = qm.Evolve2D.split_step(g, zeros(64, 64), 0.02; mask), zeros(64, 64)
+    psi = qm.step(s, start, 250; absorbed = lost)
+    @test qm.norm(g, psi)^2 < 0.2
+    @test qm.norm(g, psi)^2 + qm.integrate(g, lost) ≈ 1 rtol = 1e-12
+
+    # A pure gauge changes only the phase.
+    g = qm.Grid2D(n = (128, 64), length = (30, 24))
+    m, hbar, kx, ky, x, y = 0.8, 1.3, 2π / 30, 2π / 24, g.x, g.y'
+    chi = 1.5 .* sin.(kx .* x) .* cos.(ky .* y) .+ kx .* x
+    A = (hbar .* (1.5kx .* cos.(kx .* x) .* cos.(ky .* y) .+ kx), -hbar * 1.5ky .* sin.(kx .* x) .* sin.(ky .* y))
+    start = packet2d(g; x = (1.2, -2, 1.5), y = (1.5, 0.5, -1), m, hbar)
+    free = qm.step(qm.Evolve2D.split_step(g, zeros(size(g)), 0.02; m, hbar), start, 60)
+    got = qm.step(qm.Evolve2D.split_step(g, zeros(size(g)), 0.02; m, hbar, A), cis.(chi) .* start, 60)
+    @test near(got, cis.(chi) .* free, 2e-5)
+
+    # Round a circle in a uniform field, and back.
+    g = qm.Grid2D(n = 128, length = 32)
+    B, m, v = 1.5, 1.2, 2.0
+    A = (-B / 2 .* g.y' .* ones(128), B / 2 .* g.x .* ones(1, 128))
+    start = packet2d(g; x = (0.8, 0, m * v), y = (0.8, 0, 0), m)
+    psi = qm.step(qm.Evolve2D.split_step(g, zeros(size(g)), 0.01; m, A), start, 200)
+    at, w = qm.moments(g, psi), B / m
+    @test at.mean_x ≈ v / w * sin(2w) atol = 1e-4
+    @test at.mean_y ≈ -v / w * (1 - cos(2w)) atol = 1e-4
+    @test near(qm.step(qm.Evolve2D.split_step(g, zeros(size(g)), -0.01; m, A), psi, 200), start, 1e-11)
+
+    # A shielded tube: one quantum of flux changes nothing, and half of one darkens the axis behind it.
+    g = qm.Grid2D(n = 128, length = (32, 30))
+    r, turn = hypot.(g.x, g.y'), mod2pi.(atan.(g.y', g.x)) .- π
+    shield, mask = 60 ./ (1 .+ exp.((r .- 2) ./ 0.3)), qm.Evolve2D.absorbing_mask(g, 4)
+    packet = packet2d(g; x = (1.2, -5, 3), y = (2.2, 0, 0))
+    none, half, one_ = map((0, 0.5, 1)) do flux
+        s = qm.Evolve2D.split_step(g, shield, 0.01; mask, A = qm.Evolve2D.flux_tube(g, flux, 0.6))
+        abs2.(qm.step(s, cis.(flux .* turn) .* packet, 350))
+    end
+    @test near(one_, none, 4e-3 * maximum(none))
+    behind = 3 .< g.x .< 9
+    @test sum(half[behind, 65]) < 1e-3 * sum(none[behind, 65])
+
+    g, zero_ = qm.Grid2D(n = 16, length = 8), zeros(16, 16)
+    for bad in (() -> qm.Evolve2D.split_step(g, zeros(256), 0.1), () -> qm.Evolve2D.split_step(g, zero_, 0.1; m = 0),
+                () -> qm.Evolve2D.split_step(qm.Grid2D(n = (12, 16), length = 8), zeros(12, 16), 0.1),
+                () -> qm.Evolve2D.split_step(g, zero_, 0.1; A = (zero_,)), () -> qm.Evolve2D.split_step(g, zero_, 0.1; A = (zero_, zeros(8, 32))),
+                () -> qm.step(qm.Evolve2D.split_step(g, zero_, 0.1), zero_, 0), () -> qm.Evolve2D.flux_tube(g, 1, 0),
+                () -> qm.Evolve2D.absorbing_mask(g, 0), () -> qm.Grid2D(n = (16, 16, 16), length = 8))
+        @test_throws ArgumentError bad()
+    end
+end
+
+@testset "phase space" begin
+    g, p, hbar = qm.PeriodicGrid(n = 128, length = 24, center = 0.5), range(-6, 6; length = 121), 1.2
+    ho = qm.Wells.harmonic(; omega = 1, hbar)
+    psi = qm.psi.(ho, 3, g.x .- 0.5)
+    W = qm.PhaseSpace.wigner(psi, g, p; hbar)
+    @test size(W) == (128, 121) && W[65, 61] ≈ -1 / (π * hbar)
+    @test near(sum(W; dims = 2) .* step(p), psi .^ 2, 1e-6)
+    @test sum(abs2, W) * step(p) * g.dx ≈ 1 / (2π * hbar) rtol = 1e-6
+    c = qm.PhaseSpace.cat(1.5 - 0.6im; phase = 0.8, omega = 1.3, m = 0.7, hbar = 1.1)
+    g, p = qm.PeriodicGrid(n = 256, length = 24), range(-6, 6; length = 61)
+    b, xi = sqrt(2) * qm.amplitude(c), g.x ./ c.x0
+    psi = @. exp(-(xi - real(b))^2 / 2 + 1im * imag(b) * xi) + exp(0.8im - (xi + real(b))^2 / 2 - 1im * imag(b) * xi)
+    @test near(qm.wigner(c, g.x, p), qm.PhaseSpace.wigner(qm.normalize(g, psi), g, p; hbar = 1.1), 1e-10)
+    c, x = qm.PhaseSpace.cat(2; kappa = 0.1), range(-9, 9; length = 181)
+    for t in (0, 1, 30)                                          # losing energy
+        W = qm.wigner(c, x, x, t)
+        @test sum(W) * 0.01 ≈ 1 && near(sum(W; dims = 2) .* 0.1, qm.density.(c, x, t), 1e-9)
+        @test 2π * sum(abs2, W) * 0.01 ≈ qm.purity(c, t)
+        @test (sum(W .* (x .^ 2 .+ x' .^ 2)) * 0.01 - 1) / 2 ≈ qm.mean_n(c, t)
+    end
+    @test_throws ArgumentError qm.PhaseSpace.cat(0; phase = π)
+    @test_throws ArgumentError qm.PhaseSpace.wigner(ones(256), g, [100.0])
+end
+
+@testset "hydrogen" begin
+    h = qm.hydrogen()
+    # High states, where the factorials alone are 0: the values are Wolfram's, from exact input.
+    far(T, l) = qm.radial(qm.hydrogen(Z = T(1)), 100, l, T(10000))
+    @test all(near(far(T, l) / value, 1, 200 * max(eps(T), eps())) for T in (Float32, Float64, BigFloat), (l, value) in
+              ((0, -7.717727014223306e-7), (50, -6.372316331701358e-7), (99, 2.3747727337966815e-6)))
+    @test qm.polar(h, 1000, 500, 0.99) ≈ qm.polar(qm.hydrogen(Z = big(1.0)), 1000, 500, 0.99) != 0
+    @test qm.energy(h, 1) == -0.5 && h.a == 1 && qm.r_matrix(h, 8, 3, 8, 3) ≈ qm.mean_r(h, 8, 3)
+    up, down = qm.position_matrix(h, (2, 1, 1), (1, 0, 0)), qm.position_matrix(h, (1, 0, 0), (2, 1, 1))
+    @test all(up .≈ conj.(down)) && abs(up[1]) ≈ abs(up[2]) > 0 && qm.position_matrix(h, (3, 2, 0), (1, 0, 0)) == (0, 0, 0)
+    axis = ((1:60) .- 0.5) .- 30
+    space = [(x, y, z) for x in axis, y in axis, z in axis]
+    states = [(2, 1, 1), (2, 1, 0), (2, 1, -1), (3, 2, 2), (3, 2, -1), (3, 1, 1)]
+    values = [[qm.psi(h, s, at...) for at in space] for s in states]
+    @test all(abs(sum(conj.(a) .* b) - (i == j)) < 2e-3 for (i, a) in enumerate(values), (j, b) in enumerate(values))
+    @test abs(sum(conj.(values[1]) .* first.(space) .* values[4]) - qm.position_matrix(h, states[1], states[4])[1]) < 3e-3
+    d, at = 1e-3, (0.9, -1.4, 1.1)
+    for s in ((1, 0, 0), (3, 1, -1), (4, 2, 1))                  # Hψ = Eψ by finite differences
+        f(shift) = qm.psi(h, s, (at .+ shift)...)
+        bend = sum(f(d .* e) + f(-d .* e) - 2 * f((0, 0, 0)) for e in ((1, 0, 0), (0, 1, 0), (0, 0, 1))) / d^2
+        @test abs(-bend / 2 - f((0, 0, 0)) / hypot(at...) - qm.energy(h, s[1]) * f((0, 0, 0))) < 1e-6
+    end
+    @test_throws ArgumentError qm.radial(h, 2, 2, 1)
+    @test_throws ArgumentError qm.psi(h, (1, 0, 1), 0, 0, 0)
+end
+
+@testset "spins and measurements" begin
+    q = qm.Qubit
+    for (omega, delta, phase, t) in ((0.1, -5, 6, 4), (2.3, 1.1, 0.4, 3.3), (5, 0, 2, 0.7))
+        v = q.rotate((0, 0, 1); omega, delta, phase, t)
+        @test hypot(v...) ≈ 1 atol = 1e-12
+        @test q.p1(v) ≈ q.rabi(; omega, delta, t) atol = 1e-12
+        half = (; omega, delta, phase = 0, t = π / 2omega)
+        v = q.rotate(q.rotate(q.rotate((0, 0, 1); half...); omega = 0, delta, phase = 0, t); half...)
+        @test q.p1(v) ≈ q.ramsey(; omega, delta, wait = t) atol = 1e-11
+    end
+    @test all(q.bloch(1, 1im) .≈ (0, 1, 0))
+    @test near(collect(q.rotate((0, 0, 1); omega = 1, delta = 0, phase = 0, t = π / 2)), [0, -1, 0], 1e-15)
+    b, settings = qm.Bell, ((0, π / 4), (0, 3π / 4), (π / 2, π / 4), (π / 2, 3π / 4))
+    @test b.chsh([b.correlation(s...) for s in settings]) ≈ 2sqrt(2) && b.chsh([b.local_correlation(s...) for s in settings]) ≈ 2
+    @test b.estimate([[0, 0, 0, 0] for _ in 1:4]).sigma_S ≈ 2 / sqrt(3) && sum(b.probabilities(0.4, 1, 0.7)) ≈ 1
+    s, x = qm.Eraser.slits(separation = 0.4, width = 0.1, wavelength = 8.1e-4, distance = 1000), range(-40, 40; length = 801)
+    p = qm.joint.(s, x; theta = 1.1, phase = 0.6, coherence = 0.7)
+    @test near(first.(p) .+ last.(p), qm.total.(s, x), 1e-14)
+    @test qm.Eraser.visibility(1.1)^2 + qm.Eraser.distinguishability(1.1)^2 ≈ 1
+    for (kind, plane) in Iterators.product((:entangled, :classical, :thermal), (:position, :momentum))
+        s = getproperty(qm.Ghost, kind)(delta = 0.4, spread = 0.8)
+        unit, reach = sqrt(qm.parts(s, plane)[1].var), 9 * sqrt(maximum(p -> p.var, qm.parts(s, plane)))
+        x, far = range(-reach, reach; length = 401), 9reach
+        cell, holes = step(x)^2, [unit .* r for r in ([-0.8, -0.2, -1.1, 0.9], [0.1, 1, -0.3, 0.4])]
+        @test sum(qm.beam(s, plane, x, x)) * cell ≈ 1 && sum(qm.image(s, plane, holes, x, x)) * cell ≈ qm.click(s, plane, holes)
+        rest = [[-far, -0.8, -far, far], [0.5, far, -far, far], [-0.8, 0.5, -far, -1], [-0.8, 0.5, 0.3, far]]
+        @test qm.image(s, plane, [[-0.8, 0.5, -1, 0.3]], x, x) + qm.image(s, plane, rest, x, x) ≈ qm.beam(s, plane, x, x)
+    end
+    @test qm.Ghost.entangled(delta = 0.3, spread = 1).product ≈ 0.15 && qm.Ghost.classical(delta = 0.3, spread = 1).product ≈ 1
+    for bad in (() -> q.bloch(0, 0), () -> b.correlation(0, 1, 1.5), () -> b.estimate([[1, 2, 3, -4] for _ in 1:4]), () -> b.chsh([1, 2]),
+                () -> qm.Eraser.slits(separation = 1, width = 1.5), () -> qm.Ghost.classical(delta = 2.1, spread = 1),
+                () -> qm.parts(qm.Ghost.thermal(delta = 1, spread = 1), :time), () -> qm.click(qm.Ghost.thermal(delta = 1, spread = 1), :position, [[1, 0, 0, 1]]))
+        @test_throws ArgumentError bad()
+    end
+end
+
+@testset "paths, beam splitters and frames" begin
+    k = qm.Paths.kinked(t1 = 0.8, t2 = 1.7, m = 1.2, hbar = 0.4)
+    a, b = 0.3, -0.9
+    whole, at = qm.kernel(k.whole, a, b), qm.straight(k, a, b)
+    @test qm.opening(k, a, b, -Inf, Inf) ≈ whole rtol = 1e-13
+    @test qm.opening(k, a, b, -2, 0.1) + qm.opening(k, a, b, 0.1, 3) ≈ qm.opening(k, a, b, -2, 3)
+    y = range(-1, 1.4; length = 20001)
+    @test sum(qm.arrow.(k, a, y, b)[1:end-1] .+ qm.arrow.(k, a, y, b)[2:end]) * step(y) / 2 ≈ qm.opening(k, a, b, -1, 1.4) rtol = 1e-6
+    @test qm.action(k, a, at + k.zone, b) ≈ qm.action(k.whole, a, b) + π * 0.4
+    omega, T, t = 1.3, 0.9, range(0, 0.9; length = 2001)          # a spring's path, whose action is known
+    x = @. (0.5 * sin(omega * (T - t)) - 0.8 * sin(omega * t)) / sin(omega * T)
+    @test qm.Paths.action(x, step(t); V = omega^2 .* x .^ 2 ./ 2) ≈ omega / (2 * sin(omega * T)) * (0.89 * cos(omega * T) + 0.8) rtol = 1e-6
+    for overlap in (0, 0.3, 1), reflectivity in (0, 0.2, 0.5), statistics in (:bosons, :fermions)
+        @test sum(qm.Hom.probabilities(overlap; reflectivity, statistics)) ≈ 1
+    end
+    @test qm.Hom.probabilities(1).coincidence == 0 && qm.Hom.probabilities(1; statistics = :fermions).coincidence == 1
+    psi = randn(Random.Xoshiro(2), ComplexF64, 32, 32)
+    jump = qm.Frames.change
+    @test jump(jump(jump(psi))) == psi && sum(abs2, jump(psi)) ≈ sum(abs2, psi)
+    g = qm.Grid2D(n = 128, length = 16)
+    lump(at) = qm.psi.(qm.Packets.free_gaussian(sigma0 = 0.3, x0 = at), g.x)
+    psi = qm.product(g, lump(-2) + lump(2), lump(1))
+    @test qm.Frames.purity(psi) ≈ 1 && qm.Frames.purity(jump(psi)) < 0.5
+    for bad in (() -> qm.opening(k, a, b, 1, 1), () -> qm.Paths.action([1.0], 0.1), () -> qm.Paths.mean_arrow(-1, 1), () -> jump(ones(3, 3)),
+                () -> qm.Hom.probabilities(1; statistics = :anyons), () -> qm.Hom.overlap(0; sigma = 1, purity = 1.2))
+        @test_throws ArgumentError bad()
+    end
+end
+
+@testset "a lattice" begin
+    free, l = qm.Lattice.optical(depth = 0), qm.Lattice.optical(depth = 12, d = 1.3, m = 0.8, hbar = 1.1)
+    @test near(qm.energy.(free, -3:0.5:3), (-3:0.5:3) .^ 2 ./ 2, 1e-11) && free.gap < 1e-12
+    g = qm.PeriodicGrid(n = 1024, length = 64 * 1.3)
+    for band in (0, 1)
+        slope = (qm.energy(l, 0.9 + 1e-5, band) - qm.energy(l, 0.9 - 1e-5, band)) / 2e-5
+        @test qm.velocity(l, 0.9, band) ≈ slope / 1.1 rtol = 1e-7
+        psi = qm.packet(l, g; x0 = 5.2, sigma = 3, k0 = 0.2, band)
+        @test qm.norm(g, psi) ≈ 1 && qm.populations(l, psi, g)[band+1] ≈ 1
+    end
+    l = qm.Lattice.optical(depth = π^2)                                # what tunnels in one swing, against Landau and Zener
+    force, g = 0.3 * l.gap^2 / 4, qm.PeriodicGrid(n = 2048, length = 128)
+    s = qm.Evolve1D.split_step(g, qm.potential.(l, g.x) .- force .* g.x, qm.bloch_period(l, force) / 1500)
+    @test 1 - qm.populations(l, qm.step(s, qm.packet(l, g; sigma = 3), 1500), g; count = 1)[1] ≈ qm.zener(l, force) atol = 0.004
+    for bad in (() -> qm.Lattice.optical(depth = -1), () -> qm.energy(l, 0, 13), () -> qm.zener(l, 0), () -> qm.packet(l, qm.PeriodicGrid(n = 64, length = 8.5)),
+                () -> qm.packet(l, qm.DirichletGrid(n = 64, x_min = 0, x_max = 8)))
+        @test_throws ArgumentError bad()
+    end
+end
+
+@testset "quantum information" begin
+    n, places = 256, [4, 78, 201]                                      # the whole register, one reflection after another
+    s, psi = qm.Grover.search(n; marked = 3), fill(1 / 16, 256)
+    for k in 0:s.best+3
+        v = qm.amplitudes(s, k)
+        @test abs(v.marked - psi[4]) < 1e-12 && abs(v.rest - psi[1]) < 1e-12
+        psi[places] .*= -1
+        psi .= 2 * sum(psi) / n .- psi
+    end
+    for steps in (0.2, 0.5, 0.8, 3.7)
+        v = qm.amplitudes(s, steps)
+        @test 3 * abs2(v.marked) + 253 * abs2(v.rest) ≈ 1
+    end
+    @test qm.success(s, s.best) > 0.98 && qm.classical(s, 256) == 1 && qm.Grover.search(1).best == 0
+    r, shor = qm.Shor.register(period = 12, qubits = 9), qm.Shor
+    comb = zeros(512)
+    comb[6:12:end] .= 1 / sqrt(qm.teeth(r, 5))
+    direct = [sum(comb[x+1] * cispi(2 * x * c / 512) for x in 0:511) / sqrt(512) for c in 0:511]
+    @test near(direct, [qm.amplitude(r, c; offset = 5) for c in 0:511], 1e-12) && sum(qm.probabilities(r)) ≈ 1
+    @test shor.order(7, 15) == 4 && shor.qubits(15) == 8 && shor.factors(7, 4, 15) == [3, 5] && shor.period(192, 8, 7, 15) == 4
+    @test shor.convergents(427, 11, 21) == [(0, 1), (1, 4), (1, 5), (4, 19)] && isempty(shor.factors(7, 3, 15))
+    design = qm.Ions.design(0.4; loops = 2)
+    g = qm.Ions.gate(coupling = 0.4, detuning = design.detuning, nbar = 3)
+    @test qm.fidelity(g, design.time) ≈ 1 && sum(qm.populations(g, 1.234)) ≈ 1 && abs(qm.displacement(g, design.time)) < 1e-12
+    v = [0.36, 0.48, 0.8]
+    arrows = qm.Teleport.arrows(v)
+    @test all(qm.Teleport.fix(arrows[i+1, :], i) ≈ v for i in 0:3) && near(sum(arrows; dims = 1), 0, 1e-15) && qm.Teleport.fidelity(1 / 3) ≈ 2 / 3
+    for bad in (() -> qm.Grover.search(3; marked = 4), () -> qm.amplitudes(s, -1), () -> shor.order(3, 15), () -> shor.register(period = 9, qubits = 3),
+                () -> qm.amplitude(r, 0; teeth = 50), () -> qm.Ions.gate(coupling = 1, detuning = 0), () -> qm.Teleport.arrows([1, 1, 0]), () -> qm.Teleport.fix(v, 4))
+        @test_throws ArgumentError bad()
+    end
+end
+
+@testset "atoms" begin
+    d = qm.Zeno.decay(rate = 1.3, width = 4, detuning = 0.7)
+    @test qm.survival(d, 1e-4) ≈ 1 - (1e-4 / d.zeno_time)^2 rtol = 1e-10
+    @test qm.watched_rate(d, 0.3) ≈ -log(qm.watched(d, 1.5, 5)) / 1.5
+    even = qm.Zeno.decay(rate = 2, width = 4)                          # D = 0, where the closed form turns into a polynomial
+    @test qm.amplitude(even, 0.9) ≈ exp(-1.8) * (1 + 1.8)
+    @test qm.Zeno.driven(200) > 0.98
+    @test qm.Zeno.population(1) ≈ 0 atol = 1e-15
+    @test qm.Hbt.g2(0, 1) == 2 && qm.Hbt.g2(0, 1; statistics = :fermions) == 0 && qm.Hbt.filling(2, 1; axes = 3) ≈ 2 * (2π)^1.5
+    for j in (1 / 2, 3, 40)
+        r = qm.Spin.rotation(j, 0.7)
+        @test r * qm.Spin.rotation(j, -1.1) ≈ qm.Spin.rotation(j, -0.4) && r' * r ≈ one(r)
+        @test sum(qm.Spin.kernel(j)) ≈ 1
+    end
+    for n in (2, 7, 200)
+        psi, m, t = qm.Spin.twisted(n, 0.02), n / 2 .- (0:n), qm.Spin.twist(n, 0.02)
+        raise = sqrt.(n / 2 * (n / 2 + 1) .- m[2:end] .* (m[2:end] .+ 1))
+        @test sum(abs2, psi) ≈ 1 && real(sum(conj(psi[1:end-1]) .* raise .* psi[2:end])) ≈ n / 2 * t.mean
+        @test t.wineland < 1 && t.least * t.most >= t.mean^2 - 1e-9
+    end
+    c = qm.Condensate.trap(atoms = 5000, axial = 0.4, radial = 1.1, a = 0.004, m = 0.9, hbar = 1.2)
+    f = qm.fraction(c, 0.5)
+    @test f ≈ 1 - 0.125 - π^2 / 6 / 1.2020569031595942 * c.eta * 0.25 * f^0.4
+    x, y = range(-120, 120; length = 401), range(-90, 90; length = 401)
+    for t in (0.5, 1.2), flight in (0, 2)
+        seen = qm.column(c, x, y, t, flight)
+        @test sum(seen.thermal .+ seen.core) * step(x) * step(y) ≈ 5000 rtol = 1e-3
+    end
+    ideal = qm.Condensate.trap(atoms = 5000, axial = 0.4, radial = 1.1)
+    @test all(qm.scales(ideal, 3) .≈ (hypot(1, 1.2), hypot(1, 3.3))) && qm.fraction(ideal, 0.5) == 0.875
+    @test qm.Condensate.polylog(2, 0.4999999) ≈ qm.Condensate.polylog(2, 0.5000001) rtol = 1e-6
+    for bad in (() -> qm.Zeno.driven(0), () -> qm.Hbt.g2(1, 1; blur = -1), () -> qm.Spin.rotation(0.3, 1), () -> qm.Spin.twist(1, 1), () -> qm.fraction(c, 0),
+                () -> qm.scales(c, -1), () -> qm.Condensate.polylog(4, 0.5), () -> qm.Condensate.trap(atoms = 1, axial = 1, radial = 1, a = -1))
+        @test_throws ArgumentError bad()
+    end
+end
+
+@testset "Bragg pulses" begin
+    b = qm.Bragg
+    for (order, rabi) in ((1, 0.05), (2, 0.3), (3, 0.8))               # a long weak pulse has two states
+        w = b.effective_rabi(order, rabi)
+        p, offsets = b.pulse(; order, rabi, width = π / w, shape = :square, step = 0.1), [0, 0.5, 1] .* w ./ 4order
+        @test near(qm.transfer.(p, offsets), [b.two_level(order, rabi, p.width; offset) for offset in offsets], 0.02)
+    end
+    area, order = 1.7, 2                                                 # a short one is a phase grating: Bessel functions of its area
+    m, psi = qm.amplitudes(b.pulse(; order, rabi = area / 1e-4, width = 1e-4, shape = :square, step = 1e-5))
+    angles = ((1:4000) .- 0.5) .* π ./ 4000
+    bessel(n) = sum(cos.(n .* angles .- area .* sin.(angles))) / 4000
+    @test all(abs(abs2(c) - bessel(abs(k + order) ÷ 2)^2) < 1e-5 for (k, c) in zip(m, psi) if abs(k) < 9)
+    # A cosine is two tones, and shifting a single one moves its resonance by a quarter of its rate and its phase into the state it reaches.
+    rate, phase = 6.0, 0.7
+    two = b.pulse(order = 1, rabi = 0.8, width = 5, tones = [(0.5, rate, phase), (0.5, -rate, -phase)])
+    @test two.area ≈ b.pulse(order = 1, rabi = 0.8, width = 5).area && near(qm.drive(two, 0.3), qm.envelope(two, 0.3) * cos(rate * 0.3 + phase), 1e-14)
+    plain, moved = b.pulse(order = 1, rabi = 0.4, width = 5), b.pulse(order = 1, rabi = 0.4, width = 5, tones = [(1, rate, phase)])
+    @test near(qm.transfer(moved, rate / 4 + 0.05), qm.transfer(plain, 0.05), 1e-6)
+    @test near(qm.transfer(two, rate / 4), qm.transfer(plain, 0), 0.02)
+    for shape in (:sinc, :reburp)                                       # the area is that of the envelope
+        weak = b.pulse(; order = 1, rabi = 1e-3, width = 3, shape, zeros = 2.3)
+        ts = range(weak.start, weak.end, 4001)
+        @test isapprox(weak.area, step(ts) * (sum(qm.envelope(weak, t) for t in ts) - (qm.envelope(weak, ts[1]) + qm.envelope(weak, ts[end])) / 2); rtol = 1e-5)
+        @test qm.envelope(weak, 0) ≈ 1e-3
+    end
+    ladder = qm.amplitudes(b.pulse(order = 1, rabi = 0.15, width = 60, shape = :square, tones = [(1, 8i, 0) for i in 0:7]))
+    @test sum(abs2, ladder.psi[ladder.orders .> 11]) > 0.05 && abs2(ladder.psi[end]) < 1e-12
+    @test eltype(qm.amplitudes(b.pulse(order = 1, rabi = 1f0, width = 1f0, tones = [(1f0, 2f0, 0f0)]), 0f0).psi) <: Complex
+    for wrong in ((; tones = []), (; tones = [(1, 0)]), (; tones = [(1, NaN, 0)]), (; zeros = 0), (; shape = :round))
+        @test_throws ArgumentError b.pulse(; order = 1, rabi = 1, width = 1, wrong...)
+    end
+    p = b.pulse(order = 3, rabi = 15, width = 0.4)
+    shares = abs2.(qm.amplitudes(p, 0.17).psi)
+    @test sum(shares) ≈ 1 && qm.transfer(p, 0.17) ≈ qm.transfer(p, -0.17) && qm.envelope(p, 0) == 15 && qm.envelope(p, 9) == 0
+    path = qm.trace(p, [-1, 0, p.end], 0.17)
+    @test near(path.rows[3, :], shares, 1e-5) && near(sum(path.rows; dims = 2), 1, 1e-12)
+    @test abs2.(qm.amplitudes(p, 0, p.start + 1e-12).psi) ≈ (qm.amplitudes(p).orders .== -3)         # a moment is no step at all
+    one_(step) = qm.transfer(b.pulse(; order = 1, rabi = 6, width = 0.4, step), 0.1)
+    @test 11 < abs(one_(0.08) - one_(0.005)) / abs(one_(0.04) - one_(0.005)) < 24       # fourth order
+    @test qm.transfer(b.pulse(order = 1, rabi = 300, width = 0.1), 150) < 1e-9          # far off resonance nothing happens
+    strong(step) = abs2.(qm.amplitudes(b.pulse(; order = 1, rabi = 1000, width = 0.03, step), 0.1).psi)
+    @test near(strong(1.0), strong(0.01), 1e-3) && sum(strong(1.0)) ≈ 1
+    m, psi = qm.amplitudes(b.pulse(order = 5, rabi = 38, width = 0.29))  # Müller, Chiow and Chu, at half of the width they print
+    @test abs2(psi[findfirst(==(-5), m)]) ≈ 0.029 atol = 1e-3
+    @test abs2(psi[findfirst(==(5), m)]) ≈ 0.94 atol = 7e-3
+    for bad in (() -> b.pulse(order = 0, rabi = 1, width = 1), () -> b.pulse(order = 1, rabi = -1, width = 1), () -> b.pulse(order = 1, rabi = 1, width = 1, shape = :round),
+                () -> qm.trace(p, [0, -1]), () -> qm.trace(p, [p.end + 2, p.end + 1]), () -> b.effective_rabi(0, 1))
+        @test_throws ArgumentError bad()
+    end
+end
+
+@testset "any kind of number" begin
+    big_ = qm.T(qm.Scatter.barrier(V0 = big(6), a = big(1) / 2), big(9) / 2)
+    @test big_ isa BigFloat && big_ ≈ qm.T(qm.Scatter.barrier(V0 = 6, a = 0.5), 4.5)
+    @test qm.energy(qm.Wells.infinite(L = big(1)), 1) ≈ big(π)^2 / 2 rtol = 1e-70
+    @test qm.psi(qm.Wells.harmonic(omega = 1.0f0), 2, 0.5f0) isa Float32
+    d = qm.DirichletGrid(n = 99, x_min = 0, x_max = 1)
+    @test qm.Solve1D.eigen(zeros(Float32, 99), d).energies ≈ qm.Solve1D.eigen(zeros(99), d).energies
+    @test qm.Lattice.optical(depth = 1.0f0) isa qm.Lattice.Optical{Float32}
+    @test qm.Lattice.optical(depth = 1.0f0).gap ≈ qm.Lattice.optical(depth = 1).gap rtol = 1e-5
+    for (basis, coeffs, kind) in ((big(1), [1, 1], BigFloat), (1, big.([1, 1]), BigFloat), (1.0f0, [1, 1im], Float64), (1.0f0, Float32[1, 1], Float32))
+        s = qm.superpose(qm.Wells.infinite(L = basis), coeffs)          # the wider of the two
+        @test s.mean_energy isa kind && isapprox(s.mean_energy, 5π^2 / 4; rtol = 1e-5) && qm.psi(s, 0.3f0, 0.1f0) isa Complex
+    end
+    # What single precision goes in with, it comes out with.
+    h, c, gate = qm.hydrogen(Z = 1.0f0), qm.Condensate.trap(atoms = 1f3, axial = 1.0f0, radial = 1.0f0, a = 0.01f0), qm.Ions.gate(coupling = 0.1f0, detuning = 0.4f0)
+    for value in (qm.position_matrix(h, (2, 1, 0), (1, 0, 0))[3], qm.r_matrix(h, 2, 1, 1, 0), c.eta, qm.chemical(c, 0.5f0), qm.Bell.local_correlation(0.1f0, 0.4f0),
+                  qm.Paths.mean_arrow(3, 0.2f0), qm.Hbt.filling(0.1f0, 1.0f0), qm.Ions.design(0.1f0).time, qm.fidelity(gate, 3.0f0), qm.amplitude(qm.Zeno.decay(rate = 0.3f0, width = 1.0f0), 2.0f0))
+        @test real(typeof(value)) == Float32
+    end
+    # The wider of two kinds of number wins, on whichever side it comes in.
+    s = qm.Scatter.piecewise(edges = [0, 0.5], V = [0, 6, 0])
+    @test qm.solve(s, big(4.5)).T isa BigFloat
+    @test qm.polar(qm.hydrogen(), 2, 1, big(1) / 3) ≈ -sqrt(15 / (8 * big(π))) * sqrt(big(8) / 9) / 3 rtol = 1e-70
+    g = qm.PeriodicGrid(n = 32, length = 10)
+    @test eltype(qm.PhaseSpace.wigner(big.(exp.(-g.x .^ 2)), g, [0.0, 1.0])) == BigFloat
+    for (f, at) in ((E -> qm.solve(s, E).T, 4.5), (u -> qm.polar(qm.hydrogen(), 3, 1, u), 0.3), (x -> abs2(qm.psi(qm.hydrogen(), (3, 2, 1), x, 0.2, 0.3)), 1.1), (x -> qm.psi(qm.Wells.harmonic(omega = 1), 40, x), 3.0))
+        @test ForwardDiff.derivative(f, at) ≈ (f(at + 1e-5) - f(at - 1e-5)) / 2e-5 rtol = 1e-6
+    end
+end
+
+@testset "far ends and wrong shapes" begin
+    @test qm.amplitude(qm.Zeno.decay(rate = 1e-12, width = 1), 1e12) ≈ exp(-0.5) rtol = 1e-11                    # a decay that lasts, without lost digits
+    narrow, wide = qm.Zeno.decay(rate = 0.6, width = 1), qm.Zeno.decay(rate = big(6) / 10, width = 1)
+    @test all(t -> isapprox(qm.amplitude(narrow, t), qm.amplitude(wide, t); rtol = 1e-13), (0, 1e-6, 0.01, 1, 2, 5, 30))
+    @test qm.Shor.convergents(3, Int8(20), 15) == qm.Shor.convergents(3, 20, 15)
+    h, pair = qm.hydrogen(), qm.Ghost.entangled(delta = 1, spread = 1)
+    for bad in (() -> qm.psi(qm.Wells.infinite(L = 1), 0, -1.0), () -> qm.r_matrix(h, 0, 0, 0, 0), () -> qm.psi(h, (2, 1), 0.1, 0.2, 0.3), () -> qm.position_matrix(h, (2, 1), (1, 0, 0)),
+                () -> qm.joint(pair, :position, (0, 0, 1), (0, 0)), () -> qm.Qubit.rotate((0, 0, 1, 0); omega = 1, delta = 0, phase = 0, t = 1))
+        @test_throws ArgumentError bad()
+    end
+end

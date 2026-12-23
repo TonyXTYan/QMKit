@@ -5,8 +5,9 @@ vector potential), and the physics behind the demos (`phase_space`, `hydrogen`, 
 `frames`, `lattice`, `grover`, `shor`, `ions`, `zeno`, `hbt`, `spin`, `condensate`, `teleport` and `bragg`). N-D grids, `System`, `Hamiltonian`,
 Bragg potentials on a grid and the lab-atom units are step 2 of [`docs/design.md`](../docs/design.md) and are not built yet.
 
-Every implementation (Python `qmkit`, JavaScript `qmkit.js`, Rust through `qmkit_rs` and the wasm build) exposes
-the names below and must reproduce [`oracle/oracle.csv`](../oracle/oracle.csv). Conventions (units, grids,
+Every implementation (Python `qmkit`, JavaScript `qmkit.js`, Rust through `qmkit_rs` and the wasm build, the Julia package `QMKit`, and the
+Wolfram Language paclet)
+exposes the names below and must reproduce [`oracle/oracle.csv`](../oracle/oracle.csv). Conventions (units, grids,
 transforms, geometries) are in [`conventions.md`](conventions.md).
 
 ## Naming
@@ -21,12 +22,21 @@ and so do `x`, `y`, planes and objects in `eraser` and `ghost`: `slits.joint(x, 
 distances in `hbt`, temperatures and flights in `condensate`, arrows and answers in `teleport`, and the `j` of `spin.kernel`; `spin`'s other
 functions take an options object, and so does what follows `x, y` in `column`. The methods of a `bragg` pulse take places and times by position.
 
+In Julia the names are Python's, a module has a capital (`qm.Wells`), and a member is a function that takes the object first:
+`well.count` stays a field, and `well.energy(1)` is `qm.energy(well, 1)`. Keyword arguments are what JavaScript puts in its options object.
+[`julia/README.md`](../julia/README.md) has the whole list.
+
+In the Wolfram Language a module and a function make one symbol, `BellCorrelation[a, b]`, and what belongs to an object keeps its name here as a
+string: `WellsInfinite[1]["mean_x", 1]`. Settings go in the order they have here, or by name: `WellsInfinite[1, "hbar" -> 2]`.
+[`wolfram/README.md`](../wolfram/README.md) has the whole list.
+
 Every physics constructor takes `m` and `hbar`, both defaulting to 1. Nothing reads a global unit system: pass
 `m=u.m_e, hbar=u.hbar` from one of the unit systems.
 
 ## Complex values
 
 * Python: Python `complex` for scalars, NumPy `complex128` arrays.
+* Julia: `Complex`, and arrays of it.
 * JavaScript: scalars are `{ re, im }`; arrays are `{ re: Float64Array, im: Float64Array }`. Every function that
   takes a wavefunction also accepts a plain real array.
 
@@ -612,7 +622,7 @@ a third of the width of a Gaussian, a twelfth of a sine, a twelfth of a sinc ove
 
 ## Errors
 
-Invalid input raises (`ValueError` in Python, `RangeError` in JavaScript): a non-positive width, mass, `hbar`,
+Invalid input raises (`ValueError` in Python, `RangeError` in JavaScript, `ArgumentError` in Julia, a message and a `Failure` in the Wolfram Language): a non-positive width, mass, `hbar`,
 `omega` or `V0`; an empty interval in `coverage`; no `tones`, or one that is not three finite numbers; an array of the wrong shape; a 2D split-step whose axes are not powers
 of two; a momentum past `πħ/(2dx)` in `wigner`; a negative `kappa`; hydrogen numbers outside `n ≥ 1`, `0 ≤ l < n`,
 `|m| ≤ l`; a `visibility` or `coherence` outside `[0, 1]`; slits wider than their separation; an object with no openings or an empty one;
