@@ -82,6 +82,8 @@ tools/build_site.sh /tmp/site && python3 -m http.server -d /tmp/site
 Under "WebXR Experience" the site also has scenes to stand inside, in a headset such as Apple Vision Pro. They live in [`xr/`](xr), and
 [`docs/demos.md`](docs/demos.md#in-a-headset) says how they are made.
 
+The standalone [topological conveyor](demos/topological-conveyor/README.md) is a game about Thouless pumping; its Rice–Mele simulator is a reusable JS module. It is a separate gallery page, not an embeddable demo yet.
+
 The site is only the first user of the demos. Each one can also run in any page, as SVG without a page, or on a
 [TeXCast](https://github.com/TonyXTYan/TeXCast) slide, with its settings in the slide's `.tex`:
 
@@ -110,6 +112,7 @@ one and a flat picture where there is not. The pages load one font from Google F
 | `python/qmkit/` | Python track, NumPy |
 | `js/qmkit.js` | JavaScript track, one dependency-free ES module |
 | `js/free-flight.js` | free flight into the far field, for one demo. In JavaScript only, so not a part of the library |
+| `js/rice-mele.js` | a Thouless pump, for one game. In JavaScript only, so not a part of the library |
 | `rust/qmkit-core/` | Rust track core |
 | `rust/qmkit-wasm/` | the core compiled to WebAssembly, with its loader `js/qmkit_wasm.js` |
 | `rust/qmkit-py/` | the core as the Python module `qmkit_rs`, built with maturin |
@@ -122,6 +125,7 @@ one and a flat picture where there is not. The pages load one font from Google F
 | `docs/` | the documentation, which `tools/build_docs.sh` turns into pages together with `spec/` |
 | `tests/` | one Python suite and one JavaScript suite, each run against both of its implementations, and the demos' tests |
 | `lean/` | Lean proofs about the time stepper, the momentum grid and the path integral, and a check that the code computes what they prove |
+| `benchmarks/solver/` | how long four of the implementations take over the same 29 cases, and how close they come |
 | `tools/` | the builds, and `check_all.sh` |
 
 ## Checks
@@ -150,4 +154,5 @@ for Julia the packages `FFTW.jl`, `AbstractFFTs.jl` and `SpecialFunctions.jl` (M
 ## Credits
 
 QMKit was written with [Claude Code](https://claude.com/claude-code), Anthropic's coding agent, directed by Tony Yan: the library, the
-demos, the tests and the documents. ChatGPT Dot, also directed by him, wrote Fourier flight.
+demos, the tests and the documents. ChatGPT Dot, also directed by him, wrote the solver benchmark,
+the topological conveyor and Fourier flight.
