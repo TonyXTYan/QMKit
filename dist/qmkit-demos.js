@@ -17009,7 +17009,7 @@ const it_ = define({
     warmth: range("Photons on average, n̄", [0, 4, 0.1], 2, { text: (v) => v.toFixed(1), when: (p) => p.light === "thermal" }),
     squeeze: range("Squeezed by", [0, 10, 0.5], 6, { text: (v) => `${v.toFixed(1)} dB`, when: (p) => ["squeezed", "bright"].includes(p.light) }),
     phase: choice("Phase between them", [[0, "0°, even"], [90, "90°"], [180, "180°, odd"]], 0, { when: (p) => p.light === "cat" }),
-    atom: choice("The atom starts", [["excited", "Excited"], ["ground", "At rest"], ["both", "In both at once"]], "excited"),
+    atom: choice("The atom starts", [["excited", "Excited"], ["ground", "At rest (ground)"], ["both", "In both at once"]], "excited"),
     turn: range("Phase of the atom against the light", [0, 360, 15], 0, { text: (v) => `${v}°`, when: (p) => p.atom === "both" }),
     detuning: range("Detuning of the light, Δ", [-10, 10, 0.5], 0, { text: (v) => `${v < 0 ? "−" : ""}${Math.abs(v).toFixed(1)} g` }),
     leak: range("Light leaks out, κ", [0, 0.5, 0.005], 0, rate),
@@ -17067,7 +17067,7 @@ const it_ = define({
       ["Entanglement of the two", shared === null ? null : `${Math.max(shared, 0).toFixed(3)} of 1 bit`],
       ["Purity of the atom alone, Tr ρ²", percent(atomPurity)],
       ["Purity of the light alone", percent(lightPurity)],
-      ["Lowest point of the light's map, where −1 is the limit", lowest > -5e-4 ? "nowhere negative" : `−${Math.abs(lowest).toFixed(2)}`],
+      ["Lowest point of the light’s map", lowest > -5e-4 ? "nowhere negative" : `−${Math.abs(lowest).toFixed(2)}`],
       ["Volume below zero", below < 5e-4 ? "none" : below.toFixed(3)],
     ],
   }),
@@ -17083,7 +17083,8 @@ const it_ = define({
 
 // --- the picture -----------------------------------------------------------------------------------------------------------------
 /** Where things go: two circles side by side, or one over the other where that makes them larger, and a strip for the curve. */
-function layout({ w, h, room = 0 }) {
+function layout({ w, h, room: buttons = 0 }) {
+  const room = buttons ? buttons + 12 : 0;
   const tall = Math.min(Math.max(0.25 * h, 70), 160);
   const strip = { x0: 40, x1: w - 18, y0: h - room - tall + 20, y1: h - room - 24 };
   const free = h - room - tall;
