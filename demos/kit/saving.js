@@ -30,9 +30,10 @@ export function saving(view, parent) {
       fps: choice("Frames a second", [[24, "24"], [30, "30"], [60, "60"]], 30, { when: moving }),
     };
     const left = make("div", "", box);
-    const values = () => ({ ...given, seconds: given.seconds ?? whole() });
+    const values = () => ({ ...given, seconds: given.seconds ?? (given.what === "frames" ? Math.min(whole(), 10) : whole()) }); // each frame is a file
     const change = (more) => {
       Object.assign(given, more);
+      if (more.what && !cancel && !tape) (put(said, ""), (link.hidden = true));
       show();
     };
     controls(form(settings, values, change, (type, f) => view.on(type, f)), left);
@@ -107,7 +108,8 @@ export function saving(view, parent) {
         const now = (tape = await view.record());
         const clock = setInterval(() => put(said, `Recording, ${minutes(now.seconds)}. Play with the picture, and stop when you have it.`), 250);
         now.stopped.then(() => (clearInterval(clock), tape === now && finish()));
-        if (!demo.pictures.stage.hand && !view.playing) view.play();
+        // One that stays at a time goes on doing so: then the film is of what the settings change.
+        if (!demo.pictures.stage.hand && !view.playing && view.probing === null) view.play();
       } catch (e) {
         put(said, `It did not work: ${e.message}`);
       }

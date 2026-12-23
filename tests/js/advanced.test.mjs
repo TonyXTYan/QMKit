@@ -467,6 +467,14 @@ test("the part that saves goes from its controls to a file, and offers a link to
   button("Stop and save").click();
   await until(() => link.download.includes("recording"));
   assert.equal(link.download, "qmkit-cat-recording.mp4");
+  view.probe(1);
+  button("Record what I do").click();
+  await until(() => button("Stop and save"));
+  assert.equal(view.probing, 1, "a recording lets the picture stay at its time");
+  assert.equal(view.playing, false);
+  await pass(3);
+  button("Stop and save").click();
+  await until(() => button("Record what I do"));
   long.value = "60";
   long.fire("change");
   button("Make the film").click();

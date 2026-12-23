@@ -130,7 +130,7 @@ function staying(view, form) {
   const show = () => {
     const held = view.probing !== null;
     if (on.checked !== held) on.checked = held;
-    if (document.activeElement !== field) field.value = tidy(now());
+    if (document.activeElement !== field) field.value = tidy(held ? now() : Number(now().toPrecision(3)));
     const short = held && now() > view.end * view.real * (1 + 1e-9);
     put(note, !held ? "" : view.progress < 1 ? `Working it out: ${Math.floor(100 * view.progress)}%`
       : short ? `With these settings the run ends at ${tidy(view.end * view.real)}, so this is its end.` : "Change any setting, and the picture still shows this moment.");
