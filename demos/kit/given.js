@@ -4,7 +4,7 @@
 import { settle } from "./define.js";
 
 /** What every demo can be given besides its own settings. */
-export const OWN = ["time", "play", "seed", "theme", "picture", "points", "yaw", "pitch", "above"];
+export const OWN = ["time", "play", "seed", "theme", "picture", "points", "yaw", "pitch", "above", "sound"];
 /** What else a page made for a frame can be told: whether each of these shows. */
 export const PARTS = ["buttons", "caption", "controls", "link"];
 export const yes = (v) => !["off", "false", "no", "0"].includes(String(v));
@@ -13,13 +13,14 @@ const DEGREE = Math.PI / 180;
 
 /**
  * Sorts what is given into the demo's settings and the rest, with the angles in radians. Bowling has a setting called play, whose
- * values are game and split: such a name goes to the demo where the value is one of the setting's own.
+ * values are game and split: such a name goes to the demo where the value is one of the setting's own. A setting that is the demo's own
+ * switch for its sound is mount's to set, like the sound of any other demo.
  */
 export function split(demo, values, names = OWN) {
   const params = { ...values };
   const own = {};
   for (const name of names) {
-    if (demo.params[name]?.options?.some(([v]) => String(v) === String(params[name]))) continue;
+    if (name !== demo.sound?.setting && demo.params[name]?.options?.some(([v]) => String(v) === String(params[name]))) continue;
     if (params[name] !== undefined && params[name] !== "") own[name] = params[name];
     delete params[name];
   }
@@ -58,6 +59,7 @@ export function read(demo, search) {
   const options = {
     params: kept, time: numeric("time") && Math.max(number("time"), 0), seed: numeric("seed"),
     play: own.play === undefined || yes(own.play) ? undefined : false, // it plays by itself, but never for a reader who has asked for less motion
+    sound: own.sound === undefined ? undefined : yes(own.sound),
     theme: allowed("theme", (v) => ["dark", "light"].includes(v), "can be dark or light"),
     picture: allowed("picture", (v) => Object.hasOwn(demo.pictures, v), `can be ${Object.keys(demo.pictures).join(" or ")}`),
   };

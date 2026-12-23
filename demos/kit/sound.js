@@ -14,6 +14,8 @@ export function wake() {
   }
   audio?.resume();
 }
+/** What there is to play on: `{ audio, out }`, or null before the first `wake`. */
+export const device = () => audio && { audio, out };
 const heard = (f) => f >= 30 && f <= 12000;
 /** The ear is dull to low notes and sharp to high ones, so those are helped and these held back. */
 const even = (f) => Math.min(Math.max((440 / f) ** 0.5, 0.35), 2);

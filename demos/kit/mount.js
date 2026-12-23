@@ -3,8 +3,10 @@
 
 import { settle } from "./define.js";
 import { themeOf } from "./draw.js";
+import { play as sound } from "./effects.js";
 import { Turntable, draw as drawStill } from "./pictures.js";
 import { engine, stepOf } from "./run.js";
+import { device, wake } from "./sound.js";
 import { worker } from "./thread.js";
 
 // :where() has no weight of its own, so any rule of the page's wins over these.
@@ -19,6 +21,9 @@ const STYLE = `
 :where(.qmkit-buttons button[aria-pressed="true"], .qmkit-buttons button.qmkit-main) { color: var(--qmkit-paper); background: var(--qmkit-ink); }
 :where(.qmkit-buttons button:disabled) { opacity: 0.4; cursor: default; }
 :where(.qmkit-buttons button.qmkit-hold) { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+:where(.qmkit-buttons button.qmkit-sound) { width: 44px; margin-left: auto; padding: 0; display: grid; place-items: center; }
+:where(.qmkit-sound svg) { width: 24px; height: 24px; fill: none; stroke: currentcolor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+:where(.qmkit-hint) { position: absolute; right: 12px; text-wrap: balance; max-width: min(300px, calc(100% - 24px)); padding: 10px 14px; font: 15px/1.4 system-ui, sans-serif; color: var(--qmkit-paper); background: var(--qmkit-ink); border-radius: 6px; pointer-events: none; transition: opacity 0.4s; }
 :where(.qmkit-caption) { margin: 0.5em 0 0; font: calc(14px * var(--qmkit-size, 1))/1.45 system-ui, sans-serif; }
 :where(.qmkit-picture, .qmkit-buttons, .qmkit-caption) [hidden], :where(.qmkit-notice)[hidden] { display: none; }`;
 
@@ -243,12 +248,20 @@ class Shown {
  *   hands      false to leave pointers and keys alone
  *   buttons    true for the demo's own buttons on the picture
  *   caption    true for a sentence under it that says what is going on
+ *   sound      true to start with the sound on, for a demo that has any: it is heard from the reader's first press on the page. Without it
+ *              the demo is silent until its sound button is pressed, and with false it has no such button
+ *   hint       true for a few words, soon gone, that a demo which needs its sound is best with the sound on
  *   watch      the element whose being on screen keeps it running, if not `element`
  *   worker     false to keep heavy work on the page's own thread
  */
 export function mount(element, demo, options = {}) {
   return new View(element, demo, options);
 }
+
+const NOTES = 24; // that start in one frame at most
+const HINT = 8; // seconds that the words about sound stay, unless a press comes first
+/** Some of a list, evenly picked, if it is longer than `most`. */
+const thin = (list, most) => (list.length <= most ? list : Array.from({ length: most }, (_, i) => list[Math.floor(((i + 0.5) * list.length) / most)]));
 
 export class View {
   #shown = [];
@@ -264,9 +277,12 @@ export class View {
   #rest = 0;
   #held = false;
   #waiting = [];
-  constructor(element, demo, { params = {}, time = null, play, seed = null, theme = "dark", picture = "stage", watch = element, worker: off = true, ...look } = {}) {
+  #sounds = false;
+  #leapt = false; // whether the frame on its way is of a time that was gone to, and not played up to
+  constructor(element, demo, { params = {}, time = null, play, seed = null, theme = "dark", picture = "stage", watch = element, worker: off = true, sound: loud = null, hint = false, ...look } = {}) {
     this.demo = demo;
-    this.params = settle(demo, params);
+    const { hear, needed, setting } = demo.sound ?? {};
+    this.params = settle(demo, setting ? { [setting]: loud ? "on" : "off", ...params } : params);
     this.theme_ = themeOf(theme);
     this.playing = time === null && (play ?? !matchMedia("(prefers-reduced-motion: reduce)").matches);
     this.shown = null;
@@ -278,7 +294,8 @@ export class View {
     this.#post = connect(demo, (m) => this.#receive(m), off);
     this.main = this.show(element, picture, look);
     if (look.buttons) {
-      buttons(this, this.main.box, this.#gone.signal);
+      const { row } = buttons(this, this.main.box, this.#gone.signal, loud !== false);
+      this.main.row = row;
       this.main.room = 50;
       if (demo.modes) this.main.head = 50;
     }
@@ -291,6 +308,12 @@ export class View {
       this.on("frame", () => p.textContent !== this.caption && (p.textContent = this.caption));
       this.#gone.signal.addEventListener("abort", () => (p.remove(), (element.style.cssText = was)));
     }
+    // A browser lets nothing sound before a press, so until then it only waits for one.
+    this.#sounds = Boolean(loud && hear);
+    if (this.sound) for (const type of ["pointerup", "keydown"]) addEventListener(type, () => this.sound && wake(), { signal: this.#gone.signal, capture: true });
+    if (this.sound && globalThis.navigator?.userActivation?.hasBeenActive) wake();
+    this.#tell("sound");
+    if (hint && needed && (!setting || this.params[setting] === "on")) tellOfSound(this.main, this.#gone.signal);
     this.#due.open = { name: demo.name, params: this.params, seed };
     this.#ask();
     this.#watch(watch);
@@ -312,6 +335,7 @@ export class View {
     const changed = Object.keys(now).filter((name) => now[name] !== this.params[name]);
     this.params = now;
     if (changed.length) this.#due.set = { ...this.#due.set, ...Object.fromEntries(changed.map((name) => [name, now[name]])) };
+    if (changed.includes(this.demo.sound?.setting)) this.#tell("sound");
     if (time !== null) this.#goal = this.#pinned = Math.max(time, 0);
     this.#ask();
   }
@@ -380,6 +404,21 @@ export class View {
     this.theme_ = themeOf(name);
     this.resize();
   }
+  /** Whether it is heard. Switch it on from a press of the reader's, because browsers let nothing sound before one. */
+  get sound() {
+    const { setting } = this.demo.sound ?? {};
+    return setting ? this.params[setting] === "on" : this.#sounds;
+  }
+  set sound(on) {
+    const { setting } = this.demo.sound ?? {};
+    if (setting) {
+      if (on) wake();
+      return this.set({ [setting]: on ? "on" : "off" });
+    }
+    this.#sounds = Boolean(on && this.demo.sound?.hear);
+    if (this.#sounds) wake();
+    this.#tell("sound");
+  }
   /** Draws again at the size it has now. It looks at its size by itself on every frame, so this is seldom needed. */
   resize() {
     for (const it of this.#shown) it.dirty = true;
@@ -397,7 +436,7 @@ export class View {
     const { yaw, pitch, above } = this.main.table ?? {};
     return drawStill(this.demo, this.shown, { yaw, pitch, above, ...rest, theme: themeOf(theme) });
   }
-  /** Calls `f(view)` on each "frame", and on each "play" for starts and stops. Returns what stops the calls. */
+  /** Calls `f(view)` on each "frame", on each "play" for starts and stops, and on "sound" when that is switched. Returns what stops the calls. */
   on(type, f) {
     if (!this.#heard.has(type)) this.#heard.set(type, new Set());
     this.#heard.get(type).add(f);
@@ -451,7 +490,13 @@ export class View {
       } else return this.#rested();
     }
     this.#busy = true;
+    this.#leapt = message.seek !== undefined;
     this.#post(message);
+  }
+  /** Lets what has happened since the last frame be heard, each thing when it came on the demo's clock. */
+  #hear(was) {
+    const notes = thin(this.demo.sound.hear(this.shown, was), NOTES);
+    sound(notes.map(({ t = was.t, after = 0, ...note }) => ({ ...note, after: after + (this.pace ? Math.min(Math.max((t - was.t) / this.pace, 0), 0.25) : 0) })));
   }
   #preview() {
     const { still } = this.demo;
@@ -461,7 +506,9 @@ export class View {
     if (this.#gone.signal.aborted) return;
     this.#busy = false;
     if (failed) throw new Error(failed);
+    const was = this.shown;
     Object.assign(this, { shown: { frame, params, t }, t, end, pace });
+    if (this.#sounds && was && !fresh && !this.#leapt) this.#hear(was);
     if (fresh) {
       this.#owed = this.#rest = 0;
       if (!this.playing) this.#goal ??= this.#pinned ?? this.#preview();
@@ -518,7 +565,7 @@ export class View {
 }
 
 /** The buttons a demo has, on its picture. */
-function buttons(view, box, signal) {
+function buttons(view, box, signal, heard) {
   const { demo } = view;
   const row = make("div", "qmkit-buttons", box);
   const add = (text, press, parent = row) => {
@@ -562,6 +609,7 @@ function buttons(view, box, signal) {
     if (it.hold) holdButton(view, b, it, signal);
     return [b, it];
   });
+  if (heard && demo.sound?.hear) soundButton(view, add(""), signal);
   // The setting that says what a press on the picture does, as a row of its own along the top.
   const modes = demo.modes ? demo.params[demo.modes].options.map(([value, words]) => [add(words, () => (view.set({ [demo.modes]: value }), show()), bar()), value]) : [];
   const show = () => {
@@ -602,6 +650,56 @@ function holdButton(view, b, it, signal) {
     e.preventDefault();
     if (!e.repeat) press(e);
   });
+}
+const SVG = "http://www.w3.org/2000/svg";
+/** A loudspeaker at the right end of the buttons, with waves while there is sound and a cross while there is none. */
+function soundButton(view, b, signal) {
+  b.classList.add("qmkit-sound");
+  const icon = document.createElementNS(SVG, "svg");
+  icon.setAttribute("viewBox", "0 0 24 24");
+  icon.setAttribute("aria-hidden", "true");
+  b.append(icon);
+  const line = (d) => {
+    const path = document.createElementNS(SVG, "path");
+    path.setAttribute("d", d);
+    icon.append(path);
+    return path;
+  };
+  line("M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z");
+  const sign = line("");
+  const show = () => {
+    sign.setAttribute("d", view.sound ? "M15 9.2a4 4 0 0 1 0 5.6M17.6 6.6a7.6 7.6 0 0 1 0 10.8" : "M15.5 9.5l5 5M20.5 9.5l-5 5");
+    b.setAttribute("aria-label", "Sound");
+    b.setAttribute("aria-pressed", String(view.sound));
+    b.title = view.sound ? "Sound is on" : "Sound is off";
+  };
+  // With the sound on but nothing heard yet, because this is the reader's first press, the press lets it be heard.
+  let silent = false;
+  const note = () => (silent = typeof AudioContext !== "undefined" && device()?.audio.state !== "running");
+  b.addEventListener("pointerdown", note, { signal });
+  b.addEventListener("keydown", note, { signal });
+  b.addEventListener("click", () => {
+    view.sound = !view.sound || silent;
+    silent = false;
+  }, { signal });
+  view.on("sound", show);
+  show();
+}
+/** Says for a moment that this demo is best with the sound on. */
+function tellOfSound({ box, row }, signal) {
+  const hint = make("div", "qmkit-hint", box, "Best with sound on. It starts with your first press.");
+  hint.setAttribute("role", "status");
+  hint.style.bottom = `${row ? row.offsetHeight + 22 : 12}px`; // over the buttons
+  const gone = new AbortController();
+  const go = () => {
+    gone.abort();
+    hint.style.opacity = "0";
+    setTimeout(() => hint.remove(), 400);
+  };
+  const timer = setTimeout(go, 1000 * HINT);
+  gone.signal.addEventListener("abort", () => clearTimeout(timer));
+  signal.addEventListener("abort", () => gone.abort());
+  for (const type of ["pointerup", "keydown"]) addEventListener(type, go, { signal: gone.signal, capture: true });
 }
 /** A button that starts and stops a view, for anywhere on the page. */
 export function playButton(view, parent, signal) {
