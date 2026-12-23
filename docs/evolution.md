@@ -1,6 +1,6 @@
 # Evolving a wave
 
-The Schrödinger equation in time, $i\hbar\,\partial_t\psi = (T + V)\psi$, is solved by $\psi(t + dt) = e^{-i(T + V)dt/\hbar}\psi(t)$. This page derives the method that `evolve1d` and `evolve2d` use for that exponential, and says how to choose the step, let waves leave, and count what left.
+The Schrödinger equation in time, $i\hbar\,\partial_t\psi = (T + V)\psi$, is solved by $\psi(t + dt) = e^{-i(T + V)dt/\hbar}\psi(t)$. For a wave on a grid that is [proved in Lean](proofs.md#evolution-in-time). This page derives the method that `evolve1d` and `evolve2d` use for that exponential, and says how to choose the step, let waves leave, and count what left.
 
 ## The split step
 

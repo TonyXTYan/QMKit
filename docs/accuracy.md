@@ -23,7 +23,7 @@ How each result is checked, how close it comes, and what limits it. You can run 
 | `condensate` | the model: many atoms, Thomas–Fermi shape, interactions to first order |
 | `shor` | memory and patience: moduli up to 8192 and registers up to 26 qubits |
 
-An agreement with a closed form says that the equation was solved well. Whether the equation describes your experiment is another question. Each demo's page says what its model leaves out, and so does the [API](../spec/api.md) for each function.
+An agreement with a closed form says that the equation was solved well. Many of the closed forms are also [proved in Lean](proofs.md), which says that the formula is right and not that the code is. Whether the equation describes your experiment is another question. Each demo's page says what its model leaves out, and so does the [API](../spec/api.md) for each function.
 
 ## Errors
 

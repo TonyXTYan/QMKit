@@ -44,6 +44,8 @@ N[box["sigma_x", 1] box["sigma_p", 1]]          (* 0.5679  above the least possi
 WellsInfinite[L, m, hbar]["energy", n]          (* (hbar^2 n^2 Pi^2)/(2 L^2 m) *)
 ```
 
+That these are all the levels is [proved in Lean](proofs.md#the-infinite-well), and so is the product of the spreads.
+
 ## The finite well
 
 With $V = -V_0$ on $-a < x < a$ the wave leaks out: $\cos lx$ or $\sin lx$ inside, $e^{-\kappa|x|}$ outside, with
@@ -52,7 +54,7 @@ $$
 l = \frac{\sqrt{2m(E + V_0)}}{\hbar}, \qquad \kappa = \frac{\sqrt{-2mE}}{\hbar}, \qquad (la)^2 + (\kappa a)^2 = \gamma_0^2 \equiv \frac{2mV_0a^2}{\hbar^2}
 $$
 
-Matching value and slope at $a$ gives $\kappa = l\tan la$ for even states and $\kappa = -l\cot la$ for odd ones. Each quarter wave more in the well brings one more state, so there are $\lceil 2\gamma_0/\pi\rceil$ of them, and never fewer than one. The library finds each root by bisection between the poles, where there is exactly one.
+Matching value and slope at $a$ gives $\kappa = l\tan la$ for even states and $\kappa = -l\cot la$ for odd ones. Each quarter wave more in the well brings one more state, so there are $\lceil 2\gamma_0/\pi\rceil$ of them, and never fewer than one. The library finds each root by bisection between the poles, where there is exactly one. The conditions and the count are [proved in Lean](proofs.md#the-finite-well).
 
 ```python
 well = qm.wells.finite(V0=10, a=1)
@@ -82,7 +84,7 @@ Lookup[well["bound_states"], "E"]               (* {-9.1803, -6.7791, -3.0542} *
 Lookup[well["bound_states"], "parity"]          (* {"even", "odd", "even"} *)
 ```
 
-`wells.harmonic(omega)` is the third well in closed form. Its levels count from 0, those of the square wells from 1, and `n_min` says which.
+`wells.harmonic(omega)` is the third well in closed form ([proofs](proofs.md#the-oscillator)). Its levels count from 0, those of the square wells from 1, and `n_min` says which.
 
 ## Adding states up
 
@@ -92,7 +94,7 @@ $$
 \Psi(x, t) = \sum_n c_n \psi_n(x)\,e^{-iE_nt/\hbar}
 $$
 
-Probabilities move only through differences of energy. Two states beat with the period $2\pi\hbar/|E_m - E_n|$, and everything that moves in the infinite well comes back after $2\pi\hbar/E_1$, because every $E_n/E_1$ is a whole number.
+Probabilities move only through differences of energy. Two states beat with the period $2\pi\hbar/|E_m - E_n|$, and everything that moves in the infinite well comes back after $2\pi\hbar/E_1$, because every $E_n/E_1$ is a whole number ([proof](proofs.md#the-infinite-well)).
 
 ```python
 state = qm.superpose(box, [1, 1])
@@ -216,6 +218,8 @@ $$
 T = \frac{k_\text{out}}{k_\text{in}}\,|t|^2
 $$
 
+The closed forms, and the sum for a step, are [proved in Lean](proofs.md#steps-barriers-and-wells).
+
 For anything made of flat pieces there is `scatter.piecewise`. Inside a piece with wavenumber $q$ the solution at one end follows from that at the other,
 
 $$
@@ -309,4 +313,4 @@ Abs[atom["psi", {1, 0, 0}, 0, 0, 0]]^2          (* 1/Pi  at the nucleus *)
 atom["position_matrix", {2, 1, 0}, {1, 0, 0}]   (* {0, 0, (128 Sqrt[2])/243}  <2p0|z|1s> is the last, 0.7449 *)
 ```
 
-The last number is what makes the atom shine: a mix of 1s and 2p has a charge that swings, and `position_matrix` is how far. The [hydrogen demo](https://tonyxtyan.github.io/QMKit/demo/hydrogen/) shows the swing.
+The last number is what makes the atom shine: a mix of 1s and 2p has a charge that swings, and `position_matrix` is how far. It and the mean radius are [proved in Lean](proofs.md#hydrogen). The [hydrogen demo](https://tonyxtyan.github.io/QMKit/demo/hydrogen/) shows the swing.

@@ -28,7 +28,7 @@ $$
 H = \frac{\hbar}{2}\left(\Omega\cos\varphi\,\sigma_x + \Omega\sin\varphi\,\sigma_y + \Delta\,\sigma_z\right)
 $$
 
-$\Omega$ is the strength of the drive, $\varphi$ its phase and $\Delta$ its detuning. Any state is an arrow on the Bloch sphere, and any such $H$ turns the arrow about $(\Omega\cos\varphi, \Omega\sin\varphi, \Delta)$ at the rate $W = \sqrt{\Omega^2 + \Delta^2}$. Starting from the pole, the arrow gets furthest from it by twice the axis's own angle, so the chance to be excited peaks at $\Omega^2/W^2$:
+$\Omega$ is the strength of the drive, $\varphi$ its phase and $\Delta$ its detuning. Any state is an arrow on the Bloch sphere, and any such $H$ turns the arrow about $(\Omega\cos\varphi, \Omega\sin\varphi, \Delta)$ at the rate $W = \sqrt{\Omega^2 + \Delta^2}$. Starting from the pole, the arrow gets furthest from it by twice the axis's own angle, so the chance to be excited peaks at $\Omega^2/W^2$ ([proof](proofs.md#a-driven-two-level-atom)):
 
 ```python
 qm.qubit.rotate((0, 0, 1), omega=1, delta=0, phase=0, t=pi / 2)      # (0, -1, 0)
@@ -147,7 +147,7 @@ Push hard and the particle crosses the gap at the zone's edge instead of turning
 
 `bragg` · [calculator](https://tonyxtyan.github.io/QMKit/demo/bragg/) · [two resonances from one pulse](https://tonyxtyan.github.io/QMKit/demo/superposed-bragg/)
 
-Two beams make a lattice of light. An atom takes $n$ photons from one and gives $n$ to the other, so its momentum changes by $2n\hbar k$, with $k$ half the lattice's wavenumber. Count momenta in $\hbar k$, energies in $\hbar\omega_r = \hbar^2k^2/2M$ and times in $1/\omega_r$. A state of momentum $m + q$ then has the energy $(m+q)^2$, and a lattice of depth $\Omega\cos 2kz$ joins $m$ to $m \pm 2$ with $\Omega/2$. An atom at $-n$ and one at $+n$ have the same energy, the orders between them do not, so a long, gentle pulse passes atoms from one to the other and leaves nothing in between. For $n = 1$ its area $\int\Omega\,dt$ is all that counts, and $\pi$ makes a mirror:
+Two beams make a lattice of light. An atom takes $n$ photons from one and gives $n$ to the other, so its momentum changes by $2n\hbar k$, with $k$ half the lattice's wavenumber. Count momenta in $\hbar k$, energies in $\hbar\omega_r = \hbar^2k^2/2M$ and times in $1/\omega_r$. A state of momentum $m + q$ then has the energy $(m+q)^2$, and a lattice of depth $\Omega\cos 2kz$ joins $m$ to $m \pm 2$ with $\Omega/2$. An atom at $-n$ and one at $+n$ have the same energy, the orders between them do not, so a long, gentle pulse passes atoms from one to the other and leaves nothing in between. For $n = 1$ its area $\int\Omega\,dt$ is all that counts, and $\pi$ makes a mirror. For a square pulse there is a [proof](proofs.md#bragg-pulses), with a bound on what the other orders change:
 
 ```python
 long = qm.bragg.pulse(order=1, rabi=0.4, width=pi / 0.4, shape="square")
@@ -186,7 +186,7 @@ Table[BraggPulse[1, rabi[w], w]["transfer"], {w, {0.8, 0.4, 0.1}}]    (* {1.000,
 
 The best mirror for a cloud lies in between. The calculator finds it, for helium-3 and helium-4 and in the lab's units.
 
-One pulse can hold several lattices, each with a frequency and a phase of its own: its `tones`. A frequency finds its own velocity, so a pulse times $\cos(\omega_m t + \varphi_m)$ turns over atoms at $q = \omega_m/4$ and at $-\omega_m/4$ and gives them the phases $\varphi_m$ and $-\varphi_m$. That is how a Bell test sets the phases of two atoms apart ([arXiv:2411.09284](https://arxiv.org/abs/2411.09284), [arXiv:2609.02009](https://arxiv.org/abs/2609.02009)). Each tone has half of the light, so a mirror takes an area of $2\pi$:
+One pulse can hold several lattices, each with a frequency and a phase of its own: its `tones`. A frequency finds its own velocity, so a pulse times $\cos(\omega_m t + \varphi_m)$ turns over atoms at $q = \omega_m/4$ and at $-\omega_m/4$ and gives them the phases $\varphi_m$ and $-\varphi_m$. That is how a Bell test sets the phases of two atoms apart ([arXiv:2411.09284](https://arxiv.org/abs/2411.09284), [arXiv:2609.02009](https://arxiv.org/abs/2609.02009)). What two such atoms then show is [proved in Lean](proofs.md#bells-inequality) for ideal pulses. Each tone has half of the light, so a mirror takes an area of $2\pi$:
 
 ```python
 cosine = [(0.5, 1, 0.7), (0.5, -1, -0.7)]             # (share, rate, phase): ω_m = 1, φ_m = 0.7
@@ -268,7 +268,7 @@ Jeltes and others compared the two isotopes in such a fall in 2007 (*Nature* 445
 
 `spin` · [Stern–Gerlach demo](https://tonyxtyan.github.io/QMKit/demo/stern-gerlach/) · [squeezing demo](https://tonyxtyan.github.io/QMKit/demo/squeezing/)
 
-A spin $j$ behaves like $2j$ spins of one half that do everything together. Turn it by an angle and measure again: the chances are the squares of the rotation matrix's elements.
+A spin $j$ behaves like $2j$ spins of one half that do everything together. Turn it by an angle and measure again: the chances are the squares of the rotation matrix's elements ([proof](proofs.md#a-spin-one-half) for one half).
 
 ```python
 qm.spin.rotation(0.5, pi / 3)**2                      # [[0.75, 0.25], [0.25, 0.75]]

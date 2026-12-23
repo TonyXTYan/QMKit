@@ -46,6 +46,7 @@ export const CONTENTS = [
     ["julia", "julia/README.md", "Julia"],
     ["wolfram", "wolfram/README.md", "Wolfram Language"],
     ["accuracy", "docs/accuracy.md", "Accuracy and tests"],
+    ["proofs", "docs/proofs.md", "Proofs in Lean"],
   ]],
 ];
 export const pages = CONTENTS.flatMap(([group, its]) => its.map(([slug, file, short]) => ({ group, slug, file, short })));

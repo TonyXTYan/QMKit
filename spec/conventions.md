@@ -58,7 +58,7 @@ $$
 $$
 
 with $s$ the principal square root. At `t = 0` it is `(2πσ₀²)^{−1/4} e^{−(x−x₀)²/4σ₀²} e^{ik₀(x−x₀)}` and its
-transform is `(2σ₀²/π)^{1/4} e^{−σ₀²(k−k₀)²} e^{−ikx₀}`.
+transform is `(2σ₀²/π)^{1/4} e^{−σ₀²(k−k₀)²} e^{−ikx₀}`. Both are [proved in Lean](../docs/proofs.md#the-free-packet).
 
 ## 6. Spread
 

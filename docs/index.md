@@ -51,7 +51,7 @@ Expand[state["mean_x", state["beat_period", 1, 2]/2]]   (* 1/2 + 16/(9 Pi^2)  ha
 - **To use it for the first time:** [Getting started](start.md) installs it and solves one problem in two ways.
 - **To simulate something:** [Grids and transforms](grids.md), then [Evolving a wave](evolution.md). They say what a grid can hold, how large a time step may be, and how to check a result.
 - **To find a level or a transmission:** [States and scattering](states.md).
-- **To see why a formula holds:** the pages on [interference and entanglement](interference.md), [atoms and spins](atoms.md) and [quantum information](computing.md) derive what each module computes, from as little as it takes.
+- **To see why a formula holds:** the pages on [interference and entanglement](interference.md), [atoms and spins](atoms.md) and [quantum information](computing.md) derive what each module computes, from as little as it takes. [Proofs in Lean](proofs.md) lists the formulas that are proved, and what each proof assumes.
 - **To put a demo in a page, a notebook or a slide:** [Using and writing demos](demos.md).
 - **To look up a name:** the [API](../spec/api.md) lists everything, and [Conventions](../spec/conventions.md) fixes signs, factors and geometry.
 

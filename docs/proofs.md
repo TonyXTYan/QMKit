@@ -1,0 +1,123 @@
+# Proofs in Lean
+
+Many of the formulas QMKit computes are theorems in two other libraries, checked by [Lean](https://lean-lang.org): [physlib_QuantumMechanics](https://github.com/TonyXTYan/physlib_QuantumMechanics) and [physlib_QuantumOptics](https://github.com/TonyXTYan/physlib_QuantumOptics). This page links each formula to its theorem, and says where the theorem uses other letters or assumes more than QMKit does.
+
+A proof covers the formula, in exact arithmetic and under its own assumptions. It does not cover QMKit's code or rounding: that the code gives the formula's numbers is [tested](accuracy.md). What is proved about QMKit's own algorithms, the time step and the grid, is in [`lean/`](../lean/README.md).
+
+The links lead to one fixed version of each library, the one these pages were compared with. Lean accepts every proof in it without `sorry` and without axioms beyond its three standard ones.
+
+## The infinite well
+
+For [the levels and their sums](states.md#the-infinite-well), and `wells.infinite` in the [API](../spec/api.md#wells).
+
+- **Levels:** $\psi_n$ solves the equation with the energy $E_n$ ([`eigenfunction_tise`](https://github.com/TonyXTYan/physlib_QuantumMechanics/blob/6a29ac25dfa680854c4dbc8edb0c095527011028/PhyslibQuantumMechanics/OneDimension/InfiniteSquareWell.lean#L76)) and vanishes at both walls. There are no other levels ([`quantisation`](https://github.com/TonyXTYan/physlib_QuantumMechanics/blob/6a29ac25dfa680854c4dbc8edb0c095527011028/PhyslibQuantumMechanics/OneDimension/InfiniteSquareWell.lean#L148)), among real waves whose slope is continuous between the walls.
+- **Spread:** $\sigma_x\sigma_p = \hbar\sqrt{n^2\pi^2/12 - 1/2}$ ([`variance_x_mul_p`](https://github.com/TonyXTYan/physlib_QuantumMechanics/blob/6a29ac25dfa680854c4dbc8edb0c095527011028/PhyslibQuantumMechanics/OneDimension/InfiniteSquareWellMatrixElements.lean#L441), for the squares), which is never below $\hbar/2$ ([`uncertainty`](https://github.com/TonyXTYan/physlib_QuantumMechanics/blob/6a29ac25dfa680854c4dbc8edb0c095527011028/PhyslibQuantumMechanics/OneDimension/InfiniteSquareWellMatrixElements.lean#L450)).
+- **Matrix elements of $x$:** [`positionElement_self`](https://github.com/TonyXTYan/physlib_QuantumMechanics/blob/6a29ac25dfa680854c4dbc8edb0c095527011028/PhyslibQuantumMechanics/OneDimension/InfiniteSquareWellMatrixElements.lean#L200), [`positionElement_of_odd`](https://github.com/TonyXTYan/physlib_QuantumMechanics/blob/6a29ac25dfa680854c4dbc8edb0c095527011028/PhyslibQuantumMechanics/OneDimension/InfiniteSquareWellMatrixElements.lean#L278) and [`positionElement_of_even`](https://github.com/TonyXTYan/physlib_QuantumMechanics/blob/6a29ac25dfa680854c4dbc8edb0c095527011028/PhyslibQuantumMechanics/OneDimension/InfiniteSquareWellMatrixElements.lean#L272).
+- **Return:** everything in the well comes back after $2\pi\hbar/E_1$ ([`evolve_revival`](https://github.com/TonyXTYan/physlib_QuantumMechanics/blob/6a29ac25dfa680854c4dbc8edb0c095527011028/PhyslibQuantumMechanics/OneDimension/InfiniteSquareWellDynamics.lean#L288)), for sums of finitely many levels.
+
+## The finite well
+
+For [its bound states](states.md#the-finite-well). The theorems put the zero of energy at the floor of the well, so $E$ there is $E + V_0$ here. $D$ there is $\gamma_0$, and $k$, $b$ are $l$, $a$.
+
+- **Conditions:** $(la)^2 + (\kappa a)^2 = \gamma_0^2$ ([`circle_condition`](https://github.com/TonyXTYan/physlib_QuantumMechanics/blob/6a29ac25dfa680854c4dbc8edb0c095527011028/PhyslibQuantumMechanics/OneDimension/FiniteWell.lean#L47)), $\kappa = l\tan la$ for even states ([`even_matching`](https://github.com/TonyXTYan/physlib_QuantumMechanics/blob/6a29ac25dfa680854c4dbc8edb0c095527011028/PhyslibQuantumMechanics/OneDimension/FiniteWell.lean#L55)) and $\kappa = -l\cot la$ for odd ones ([`odd_matching`](https://github.com/TonyXTYan/physlib_QuantumMechanics/blob/6a29ac25dfa680854c4dbc8edb0c095527011028/PhyslibQuantumMechanics/OneDimension/FiniteWell.lean#L73)).
+- **Number of states:** one on each quarter wave that starts below $\gamma_0$ ([`exists_unique_level`](https://github.com/TonyXTYan/physlib_QuantumMechanics/blob/6a29ac25dfa680854c4dbc8edb0c095527011028/PhyslibQuantumMechanics/OneDimension/FiniteWell.lean#L183)), $\lceil 2\gamma_0/\pi\rceil$ in all ([`ncard_levels`](https://github.com/TonyXTYan/physlib_QuantumMechanics/blob/6a29ac25dfa680854c4dbc8edb0c095527011028/PhyslibQuantumMechanics/OneDimension/FiniteWell.lean#L264)), and never fewer than one ([`one_le_ncard_levels`](https://github.com/TonyXTYan/physlib_QuantumMechanics/blob/6a29ac25dfa680854c4dbc8edb0c095527011028/PhyslibQuantumMechanics/OneDimension/FiniteWell.lean#L294)).
+
+## Steps, barriers and wells
+
+For [the barrier](start.md#a-barrier-in-closed-form), [scattering](states.md#scattering) and `scatter` in the [API](../spec/api.md#scatter). The theorems are about steady waves of one energy that come from the left.
+
+- **Barrier:** $T$ below the top ([`barrier_below`](https://github.com/TonyXTYan/physlib_QuantumMechanics/blob/6a29ac25dfa680854c4dbc8edb0c095527011028/PhyslibQuantumMechanics/OneDimension/Scattering.lean#L271)), at it ([`barrier_top`](https://github.com/TonyXTYan/physlib_QuantumMechanics/blob/6a29ac25dfa680854c4dbc8edb0c095527011028/PhyslibQuantumMechanics/OneDimension/Scattering.lean#L310)) and above it ([`barrier_above`](https://github.com/TonyXTYan/physlib_QuantumMechanics/blob/6a29ac25dfa680854c4dbc8edb0c095527011028/PhyslibQuantumMechanics/OneDimension/Scattering.lean#L290)), with $y = E/V_0$ and $\gamma = \sqrt{2mV_0}\,a/\hbar$.
+- **Wide barrier:** the exact $T$ divided by `T_wide` tends to 1 as the barrier gets wider ([`barrier_thick`](https://github.com/TonyXTYan/physlib_QuantumMechanics/blob/6a29ac25dfa680854c4dbc8edb0c095527011028/PhyslibQuantumMechanics/OneDimension/Scattering.lean#L383)).
+- **Well:** $T$ from [`slab_transmission`](https://github.com/TonyXTYan/physlib_QuantumMechanics/blob/6a29ac25dfa680854c4dbc8edb0c095527011028/PhyslibQuantumMechanics/OneDimension/Scattering.lean#L188), with $q^2 = (E + V_0)/E$ and $\theta$ the phase across the whole width $2a$.
+- **Step:** $r$ and $t$ ([`step_iff`](https://github.com/TonyXTYan/physlib_QuantumMechanics/blob/6a29ac25dfa680854c4dbc8edb0c095527011028/PhyslibQuantumMechanics/OneDimension/Scattering.lean#L80)), and $R + T = 1$ with the factor $k_\text{out}/k_\text{in}$ in $T$ ([`step_flux`](https://github.com/TonyXTYan/physlib_QuantumMechanics/blob/6a29ac25dfa680854c4dbc8edb0c095527011028/PhyslibQuantumMechanics/OneDimension/Scattering.lean#L93)).
+
+The matrices of `scatter.piecewise`, and so the resonances between two barriers, have no theorem yet.
+
+## The oscillator
+
+For `wells.harmonic` in the [API](../spec/api.md#wells). $\xi$ there is $x_0$.
+
+- **Levels:** $E = (n + \tfrac12)\hbar\omega$ and no others ([`energies_are_levels`](https://github.com/TonyXTYan/physlib_QuantumMechanics/blob/6a29ac25dfa680854c4dbc8edb0c095527011028/PhyslibQuantumMechanics/OneDimension/OscillatorPackets.lean#L127)), for waves that are square integrable together with their slope.
+- **Spreads:** $\sigma_x^2 = x_0^2(n + \tfrac12)$ ([`integral_x_sq`](https://github.com/TonyXTYan/physlib_QuantumMechanics/blob/6a29ac25dfa680854c4dbc8edb0c095527011028/PhyslibQuantumMechanics/OneDimension/OscillatorLevels.lean#L296)) and $\sigma_p^2 = (\hbar/x_0)^2(n + \tfrac12)$ ([`integral_deriv_sq`](https://github.com/TonyXTYan/physlib_QuantumMechanics/blob/6a29ac25dfa680854c4dbc8edb0c095527011028/PhyslibQuantumMechanics/OneDimension/OscillatorLevels.lean#L315)).
+- **Matrix elements of $x$:** $x_0\sqrt{(n+1)/2}$ between neighbours ([`integral_x_succ`](https://github.com/TonyXTYan/physlib_QuantumMechanics/blob/6a29ac25dfa680854c4dbc8edb0c095527011028/PhyslibQuantumMechanics/OneDimension/OscillatorLevels.lean#L235)) and 0 for all other pairs ([`integral_x_eq_zero`](https://github.com/TonyXTYan/physlib_QuantumMechanics/blob/6a29ac25dfa680854c4dbc8edb0c095527011028/PhyslibQuantumMechanics/OneDimension/OscillatorLevels.lean#L241)).
+
+## Hydrogen
+
+For [the atom](states.md#hydrogen), in Bohr radii.
+
+- **Mean radius:** $\langle r\rangle = (3n^2 - l(l+1))/2$ ([`mean_radius`](https://github.com/TonyXTYan/physlib_QuantumMechanics/blob/6a29ac25dfa680854c4dbc8edb0c095527011028/PhyslibQuantumMechanics/ThreeDimensions/HydrogenRadial.lean#L217)). The theorem starts from a wave that solves the radial equation with the energy $E_n$. It does not derive the levels.
+- **From 2p to 1s:** the matrix element of $z$ is $4!\,(2/3)^5/\sqrt{18} = 0.7449$ ([`dipole_one_two`](https://github.com/TonyXTYan/physlib_QuantumMechanics/blob/6a29ac25dfa680854c4dbc8edb0c095527011028/PhyslibQuantumMechanics/ThreeDimensions/HydrogenRadial.lean#L378)). The theorem does the integral over $r$ and takes the factor $1/\sqrt3$ from the angles as given.
+
+## The free packet
+
+For `packets.free_gaussian`, as [Conventions](../spec/conventions.md#5-time-dependence-and-packets) writes it. The theorems have $x_0 = 0$ and call $\sigma_0$ $s$.
+
+- **Motion:** the closed form solves the free equation ([`packet_solves`](https://github.com/TonyXTYan/physlib_QuantumMechanics/blob/6a29ac25dfa680854c4dbc8edb0c095527011028/PhyslibQuantumMechanics/OneDimension/GaussianPacket.lean#L244)). Its density is a Gaussian round $\hbar k_0t/m$ with the width `sigma(t)` ([`norm_sq_packet`](https://github.com/TonyXTYan/physlib_QuantumMechanics/blob/6a29ac25dfa680854c4dbc8edb0c095527011028/PhyslibQuantumMechanics/OneDimension/GaussianPacket.lean#L323)).
+- **In $k$:** the transform is the one Conventions gives ([`spectrum_packet`](https://github.com/TonyXTYan/physlib_QuantumMechanics/blob/6a29ac25dfa680854c4dbc8edb0c095527011028/PhyslibQuantumMechanics/OneDimension/GaussianPacket.lean#L160)), so the weight is a Gaussian round $k_0$ with the width $1/2\sigma_0$ ([`norm_sq_spectrum`](https://github.com/TonyXTYan/physlib_QuantumMechanics/blob/6a29ac25dfa680854c4dbc8edb0c095527011028/PhyslibQuantumMechanics/OneDimension/GaussianPacket.lean#L197)).
+- **Least spread:** no wave has $\sigma_x\sigma_k$ below $\tfrac12$ ([`position_momentum`](https://github.com/TonyXTYan/physlib_QuantumMechanics/blob/6a29ac25dfa680854c4dbc8edb0c095527011028/PhyslibQuantumMechanics/OneDimension/Uncertainty.lean#L183)), and only Gaussians reach it ([`eq_gaussian_of_minimum`](https://github.com/TonyXTYan/physlib_QuantumMechanics/blob/6a29ac25dfa680854c4dbc8edb0c095527011028/PhyslibQuantumMechanics/OneDimension/Uncertainty.lean#L193)). Both ask for a wave with a slope everywhere, and that the averages exist.
+
+## Evolution in time
+
+For [the exponential](evolution.md) that the time step stands in for, and [the phase of an energy state](states.md#adding-states-up).
+
+- **The exponential:** every solution of $i\hbar\,\partial_t\psi = H\psi$ is $e^{-iHt/\hbar}\psi(0)$ ([`eq_evol_of_hasDerivAt`](https://github.com/TonyXTYan/physlib_QuantumMechanics/blob/6a29ac25dfa680854c4dbc8edb0c095527011028/PhyslibQuantumMechanics/Dynamics/TimeEvolution.lean#L123)), and it keeps the norm where $H$ is self-adjoint ([`norm_evol_apply`](https://github.com/TonyXTYan/physlib_QuantumMechanics/blob/6a29ac25dfa680854c4dbc8edb0c095527011028/PhyslibQuantumMechanics/Dynamics/TimeEvolution.lean#L174)). $H$ has to be bounded, as it is on a grid. On the whole line $p^2/2m$ is not, and that case is not covered.
+- **Energy states:** the factor in time is $e^{-iEt/\hbar}$ ([`separated_time`](https://github.com/TonyXTYan/physlib_QuantumMechanics/blob/6a29ac25dfa680854c4dbc8edb0c095527011028/PhyslibQuantumMechanics/OneDimension/ProbabilityFlow.lean#L483)), on a line too.
+
+How far the split step is from that exponential is proved in [`lean/`](../lean/README.md).
+
+## A driven two-level atom
+
+For [`qubit`](atoms.md#a-driven-two-level-atom). The [Hamiltonian](https://github.com/TonyXTYan/physlib_QuantumMechanics/blob/6a29ac25dfa680854c4dbc8edb0c095527011028/PhyslibQuantumMechanics/Dynamics/BraggPulse.lean#L68) is the same, signs and phase included, for a drive that stays constant.
+
+- **Any start:** every solution is one matrix times the first state ([`eq_pulse_of_hasDerivAt`](https://github.com/TonyXTYan/physlib_QuantumMechanics/blob/6a29ac25dfa680854c4dbc8edb0c095527011028/PhyslibQuantumMechanics/Dynamics/BraggPulse.lean#L199)).
+- **Rabi's formula:** from state 0 the chance is $(\Omega^2/W^2)\sin^2(Wt/2)$ at any phase ([`normSq_pulse_reflect`](https://github.com/TonyXTYan/physlib_QuantumMechanics/blob/6a29ac25dfa680854c4dbc8edb0c095527011028/PhyslibQuantumMechanics/Dynamics/BraggPulse.lean#L248)).
+- **The arrow:** it turns about $(\Omega\cos\varphi, \Omega\sin\varphi, \Delta)$ at the rate $W$ ([`hasDerivAt_arrow`](https://github.com/TonyXTYan/physlib_QuantumMechanics/blob/6a29ac25dfa680854c4dbc8edb0c095527011028/PhyslibQuantumMechanics/Dynamics/SpinPrecession.lean#L191)).
+- **The frame:** a field that turns gives this Hamiltonian exactly ([`rotating_frame`](https://github.com/TonyXTYan/physlib_QuantumMechanics/blob/6a29ac25dfa680854c4dbc8edb0c095527011028/PhyslibQuantumMechanics/Dynamics/SpinPrecession.lean#L370)). For one that swings along a line it is an approximation, which is not covered.
+
+`ramsey` has no theorem of its own.
+
+## Bragg pulses
+
+For [`bragg`](atoms.md#kicked-by-a-lattice) at order 1, with a square pulse and one tone. $K$ there is $2k$.
+
+- **The lattice:** it joins each plane wave to its two neighbours only, with half the depth ([`latticeHam_planeWave`](https://github.com/TonyXTYan/physlib_QuantumMechanics/blob/6a29ac25dfa680854c4dbc8edb0c095527011028/PhyslibQuantumMechanics/Dynamics/BraggLadder.lean#L95)). Two states $K$ apart have the same energy only at $-K/2$ and $K/2$ ([`kinetic_eq_iff`](https://github.com/TonyXTYan/physlib_QuantumMechanics/blob/6a29ac25dfa680854c4dbc8edb0c095527011028/PhyslibQuantumMechanics/Dynamics/BraggLadder.lean#L108)).
+- **Two states alone:** the pulse is the matrix of the driven atom. The area $\pi$ makes a mirror ([`pulse_pi`](https://github.com/TonyXTYan/physlib_QuantumMechanics/blob/6a29ac25dfa680854c4dbc8edb0c095527011028/PhyslibQuantumMechanics/Dynamics/BraggPulse.lean#L308)), and $\pi/2$ an equal splitter ([`pulse_half`](https://github.com/TonyXTYan/physlib_QuantumMechanics/blob/6a29ac25dfa680854c4dbc8edb0c095527011028/PhyslibQuantumMechanics/Dynamics/BraggPulse.lean#L297)).
+- **All the others:** leaving them out changes the state by at most the bound below ([`norm_sub_pulse_le_bragg`](https://github.com/TonyXTYan/physlib_QuantumMechanics/blob/6a29ac25dfa680854c4dbc8edb0c095527011028/PhyslibQuantumMechanics/Dynamics/BraggLadder.lean#L602)), and no more than its square ends up in them ([`leakage_le`](https://github.com/TonyXTYan/physlib_QuantumMechanics/blob/6a29ac25dfa680854c4dbc8edb0c095527011028/PhyslibQuantumMechanics/Dynamics/BraggLadder.lean#L560)).
+
+With momenta in $\hbar k$, rates in $\omega_r$ and $|q| < \tfrac43$, the bound is
+
+$$
+\frac{\Omega}{8 - 6|q|}\left(1 + \frac t4\sqrt{3\Omega^2 + 16q^2}\right)
+$$
+
+The theorems assume a lattice at rest with a constant depth, and atoms that do not meet. They are about every solution of the equations, and that there is one is not proved. `bragg.pulse` also takes other shapes, higher orders and several tones, and always keeps the other states. None of that has a theorem. The lattice there is $\cos(Kx + \varphi)$, so $\varphi$ is minus the phase of a tone here.
+
+## Bell's inequality
+
+For [`bell`](interference.md#correlations-no-list-can-hold), and for [the test with atoms](atoms.md#kicked-by-a-lattice).
+
+- **Pairs that carry their answers:** the sum of four products lies between $-2$ and $2$ for each pair ([`abs_chsh_le_two`](https://github.com/TonyXTYan/physlib_QuantumMechanics/blob/6a29ac25dfa680854c4dbc8edb0c095527011028/PhyslibQuantumMechanics/Nonlocality/CHSH.lean#L79)), and so does the average, whatever the pairs carry ([`abs_chsh_correlations_le_two`](https://github.com/TonyXTYan/physlib_QuantumMechanics/blob/6a29ac25dfa680854c4dbc8edb0c095527011028/PhyslibQuantumMechanics/Nonlocality/CHSH.lean#L97)). The minus sign stands at another product there. Swap $A$ and $A'$ to get the one here.
+- **With atoms:** two atoms in $(|00\rangle + e^{i\alpha}|11\rangle)/\sqrt2$, their two momenta counted as 0 and 1, get a pulse of area $\pi/2$ each. Then $E = -\cos(\varphi_A + \varphi_B - \alpha)$ ([`corr_pulses`](https://github.com/TonyXTYan/physlib_QuantumMechanics/blob/6a29ac25dfa680854c4dbc8edb0c095527011028/PhyslibQuantumMechanics/Nonlocality/BellPulses.lean#L164)). That gives $2\sqrt2$ at the right settings ([`chsh_pulses`](https://github.com/TonyXTYan/physlib_QuantumMechanics/blob/6a29ac25dfa680854c4dbc8edb0c095527011028/PhyslibQuantumMechanics/Nonlocality/BellPulses.lean#L177)) and no more at any ([`abs_bellS_cos_le`](https://github.com/TonyXTYan/physlib_QuantumMechanics/blob/6a29ac25dfa680854c4dbc8edb0c095527011028/PhyslibQuantumMechanics/Nonlocality/BellPulses.lean#L192)). This is not the singlet, but with $\varphi_A = a$, $\varphi_B = -b$ and $\alpha = 0$ it is the same $-\cos(a - b)$.
+- **Visibility:** such a curve times $V$ passes 2 at some settings exactly when $V > 1/\sqrt2$ ([`exists_violation_iff`](https://github.com/TonyXTYan/physlib_QuantumMechanics/blob/6a29ac25dfa680854c4dbc8edb0c095527011028/PhyslibQuantumMechanics/Nonlocality/BellPulses.lean#L250)).
+
+The proof for atoms assumes one pair at a time and ideal pulses on resonance.
+
+## A record of the path
+
+For [`eraser`](interference.md#a-record-of-the-path).
+
+- **Why the fringes go:** the cross term carries the overlap of the two records ([`prob_with_records`](https://github.com/TonyXTYan/physlib_QuantumMechanics/blob/6a29ac25dfa680854c4dbc8edb0c095527011028/PhyslibQuantumMechanics/States/SpinHalf.lean#L357), with $\theta = \pi/2$ and $\varphi = 0$).
+- **Each half:** $P_\pm$ is the chance to find a spin one half up or down along the axis $(\theta, \varphi)$ ([`prob_up_eq_cross_term`](https://github.com/TonyXTYan/physlib_QuantumMechanics/blob/6a29ac25dfa680854c4dbc8edb0c095527011028/PhyslibQuantumMechanics/States/SpinHalf.lean#L218)), if its two amplitudes are $\psi_A(x)/\sqrt2$ and $\psi_B(x)/\sqrt2$, which are equally large at each $x$.
+- **Both halves:** they add up to $P(x)$ whatever the axis is ([`prob_up_add_down`](https://github.com/TonyXTYan/physlib_QuantumMechanics/blob/6a29ac25dfa680854c4dbc8edb0c095527011028/PhyslibQuantumMechanics/States/SpinHalf.lean#L213)).
+
+## Two photons at a mirror
+
+For [`hom`](interference.md#two-photons-one-mirror).
+
+- **Coincidences:** $R^2 + T^2 - 2RT\,\mathcal O$, with $\mathcal O = |\langle\phi_1|\phi_2\rangle|^2$ for pure photons ([`coincProb_product`](https://github.com/TonyXTYan/physlib_QuantumOptics/blob/6ef50b42aed5826a087e0f3103d61974ba6e6799/PhyslibQuantumOptics/LinearOptics/HongOuMandel.lean#L182)) and $\operatorname{Tr}\rho_1\rho_2$ for mixed ones ([`mixedCoincProb_product`](https://github.com/TonyXTYan/physlib_QuantumOptics/blob/6ef50b42aed5826a087e0f3103d61974ba6e6799/PhyslibQuantumOptics/LinearOptics/MixedInputs.lean#L116)).
+
+The theorems are about bosons, whose colour, time and polarisation take finitely many values. The plus sign of fermions and the overlap of Gaussian packets are not covered.
+
+## A spin one half
+
+For [`spin.rotation`](atoms.md#a-big-spin) with $j = \tfrac12$: a spin that is up stays up along an axis tilted by $\theta$ with the chance $\cos^2(\theta/2)$ ([`prob_up_of_z_up`](https://github.com/TonyXTYan/physlib_QuantumMechanics/blob/6a29ac25dfa680854c4dbc8edb0c095527011028/PhyslibQuantumMechanics/States/SpinHalf.lean#L291)), and one that is down is found up with the chance $\sin^2(\theta/2)$ ([`prob_up_of_z_down`](https://github.com/TonyXTYan/physlib_QuantumMechanics/blob/6a29ac25dfa680854c4dbc8edb0c095527011028/PhyslibQuantumMechanics/States/SpinHalf.lean#L295)). Larger spins are not covered.

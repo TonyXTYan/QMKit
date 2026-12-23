@@ -119,7 +119,7 @@ asked["plus"]/slits["total", 5]                   (* 0  half a fringe from the m
 asked["minus"]/slits["total", 5]                  (* 1  and bright in the other half *)
 ```
 
-The two halves always add up to $P(x)$, whatever $\theta$ is. So the screen alone never shows what was done with the partner, and nothing travels back in time. Fringes and knowledge share one budget, $V^2 + D^2 \le 1$:
+The two halves always add up to $P(x)$, whatever $\theta$ is ([proof](proofs.md#a-record-of-the-path)). So the screen alone never shows what was done with the partner, and nothing travels back in time. Fringes and knowledge share one budget, $V^2 + D^2 \le 1$:
 
 ```python
 V, D = qm.eraser.visibility(pi / 4), qm.eraser.distinguishability(pi / 4)
@@ -148,7 +148,7 @@ $$
 AB - AB' + A'B + A'B' = A(B - B') + A'(B + B') = \pm2
 $$
 
-because one bracket is 0 and the other $\pm2$. An average of such numbers lies between $-2$ and $2$. The singlet does not:
+because one bracket is 0 and the other $\pm2$. An average of such numbers lies between $-2$ and $2$ ([proof](proofs.md#bells-inequality)). The singlet does not:
 
 ```python
 settings = [(0, pi/4), (0, 3*pi/4), (pi/2, pi/4), (pi/2, 3*pi/4)]
@@ -168,7 +168,7 @@ BellChsh[BellCorrelation @@@ settings]            (* 2 Sqrt[2] *)
 BellChsh[BellLocalCorrelation @@@ settings]       (* 2 *)
 ```
 
-`local_correlation` is a model that does carry its answers, and it reaches the bound. With white noise mixed in, the singlet's value falls in proportion to its visibility, and passes 2 at $1/\sqrt2$.
+`local_correlation` is a model that does carry its answers, and it reaches the bound. With white noise mixed in, the singlet's value falls in proportion to its visibility, and passes 2 at $1/\sqrt2$. That too is [proved in Lean](proofs.md#bells-inequality).
 
 From a finite number of pairs, `estimate` gives $S$ and its standard error. The error stays honest for few counts, where the usual formula would claim certainty:
 
@@ -199,7 +199,7 @@ $$
 P_\text{coincidence} = R^2 + T^2 \mp 2RT\,\mathcal O
 $$
 
-with the upper sign for bosons and the lower one for fermions, which then never leave together.
+with the upper sign for bosons and the lower one for fermions, which then never leave together. For bosons the formula is [proved in Lean](proofs.md#two-photons-at-a-mirror).
 
 ```python
 qm.hom.probabilities(1)["coincidence"]                           # 0.0000

@@ -60,11 +60,12 @@ By what a proof buys: easy to get wrong, hard to see in a picture, shared by man
 | 8 | Transfer matrix: `R + T = 1`, `t` from `det M = 1` | the scattering curves | `R` is computed on its own, so tests would see it |
 | 9 | Shor: the first good convergent is the order | one demo | exact integers, checked against brute force |
 | 10 | Fast transforms | every grid | widely shared, but a mistake breaks every picture and test at once |
-| 11 | Closed forms: hydrogen, spin, Bell, eraser, ghost, ions, Zeno, condensate | one or two each | held against high-precision values or a second route in the tests |
+| 11 | Closed forms: hydrogen, spin, Bell, eraser, ghost, ions, Zeno, condensate | one or two each | held against high-precision values or a second route in the tests; the general ones are proved in `physlib_*`, see below |
 
-[`physlib_QuantumMechanics`](https://github.com/TonyXTYan/physlib_QuantumMechanics) already has the exact evolution under a
-bounded Hamiltonian, the infinite well, Rabi oscillations and CHSH with Tsirelson's bound. None of that is repeated here. It has no
-grids, transforms or time steppers.
+[`physlib_QuantumMechanics`](https://github.com/TonyXTYan/physlib_QuantumMechanics) and
+[`physlib_QuantumOptics`](https://github.com/TonyXTYan/physlib_QuantumOptics) prove many of the closed forms, among them the wells, barriers, Rabi
+oscillations, Bragg pulses, Bell's inequality and two photons at a mirror. [`docs/proofs.md`](../docs/proofs.md) links each to the formula it
+covers, and none is repeated here. They have no grids, transforms or time steppers.
 
 ## Checking
 
