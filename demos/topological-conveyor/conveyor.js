@@ -102,7 +102,7 @@ function launch(){
   cancelAnimationFrame(raf);const p=params();run=new Pump(p);history=[run.frame()];previous=0;lock(true);
   $("run-status").textContent="IN TRANSIT";$("next").hidden=true;$("result").className="result";
   $("result").innerHTML="<b>Evolution running…</b><p>Watch the solid line approach the dashed target; the upper-band population measures departure from adiabaticity.</p>";
-  render(history[0],run.p);raf=requestAnimationFrame(animate);
+  render(history[0],run.p);if(matchMedia("(max-width: 840px)").matches)$("instrument").scrollIntoView({block:"start",behavior:"instant"});raf=requestAnimationFrame(animate);
 }
 slider.forEach(el=>el.addEventListener("input",()=>{if(!active)reset();}));
 dirs.forEach(el=>el.addEventListener("change",()=>{if(!active)reset();}));

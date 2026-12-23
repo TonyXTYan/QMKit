@@ -52,3 +52,7 @@ For b=1.6 and T=40, the separate band index is 0, but Q≈0.0142 rather than exa
 ## Engineering
 
 The standalone gallery page is intentionally not included in the common demo registry or generated browser bundles; it is packaged by the existing gallery builder as a special page. Its static SVG card illustrates the game layout. All simulation and scoring remain separable from the browser view. The production physics module has zero DOM dependencies.
+
+## Browser smoke
+
+Chromium 158 headless on Linux (actual JS/CSS, local HTTP). At 1280×900: failed initial attempt; then all three missions completed in order (+0.994, −0.994, +1.952 transported particles; 0.58%, 0.41%, 1.06% final excitation). At 390×844 touch context: mission 1 completed, mobile launch moved the live plot into view, next assignment unlocked, no horizontal overflow. No page JavaScript errors. This is a browser emulation, not a physical phone or Safari test.
