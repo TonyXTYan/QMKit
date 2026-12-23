@@ -4,9 +4,26 @@
   --ink: #f1eff6;
   --soft: #a9a6b6;
   --line: #34323f;
+  --paper: #000;
+  --strong: #fff;
+  --edge: #5d5a6b;
+  --well: #0d0c11;
+  --veil: rgb(0 0 0 / 0.55);
   --serif: "STIX Two Text", "STIX Two Text Regular", "Times New Roman", serif;
   --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --gutter: clamp(16px, 4vw, 48px);
+}
+/* Only the pages for frames, at the end of this file, can be light. */
+[data-theme="light"] {
+  color-scheme: light;
+  --ink: #1b1a21;
+  --soft: #5d5a6b;
+  --line: #d4d2dc;
+  --paper: #fff;
+  --strong: #000;
+  --edge: #8b8798;
+  --well: #f3f2f6;
+  --veil: rgb(255 255 255 / 0.7);
 }
 * { box-sizing: border-box; min-width: 0; }
 html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
@@ -19,7 +36,7 @@ h3 { font-size: 1.15rem; margin-top: 1.4em; }
 p { margin: 0.7em 0 0; color: var(--soft); max-width: 62ch; }
 a { color: var(--ink); text-underline-offset: 0.25em; text-decoration-color: var(--soft); }
 a:hover { text-decoration-color: var(--ink); }
-:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+:focus-visible { outline: 2px solid var(--strong); outline-offset: 3px; }
 
 .top { padding: 28px var(--gutter) 20px; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 8px 40px; align-items: center; }
 .top p { margin: 0; }
@@ -71,7 +88,7 @@ section[id]:last-child { padding-bottom: 72px; }
 .demo { padding-bottom: 56px; }
 .demo:empty { min-height: 100svh; } /* until its script has started, so that nothing jumps */
 dd { text-align: right; }
-.stage { position: relative; height: clamp(320px, 62svh, 760px); background: #000; overflow: hidden; }
+.stage { position: relative; height: clamp(320px, 62svh, 760px); background: var(--paper); overflow: hidden; }
 .stage canvas:focus-visible { outline-offset: -3px; }
 /* For a demo that is worked in rather than watched: all that the window has below the row. */
 .stage.full { height: max(420px, calc(100svh - 50px)); }
@@ -79,17 +96,17 @@ dd { text-align: right; }
 .stage.tall { height: clamp(440px, 74svh, 780px); }
 /* The carpet is wider than tall on a wide screen, with time across, and the other way round on a narrow one. */
 .stage.weave { height: clamp(340px, 62svh, 700px); }
-.qmkit-pin { text-shadow: 0 0 6px #000, 0 0 2px #000; }
-.qmkit-notice { inset: 0 var(--gutter) auto; width: fit-content; padding: 2px 6px 2px 0; background: rgb(0 0 0 / 0.6); }
+.qmkit-pin { text-shadow: 0 0 6px var(--paper), 0 0 2px var(--paper); }
+.qmkit-notice { inset: 0 var(--gutter) auto; width: fit-content; padding: 2px 6px 2px 0; background: var(--veil); }
 .buttons, .qmkit-buttons { left: var(--gutter); right: var(--gutter); display: flex; flex-wrap: wrap; gap: 8px; }
 .buttons.inline { margin-top: 8px; }
-.qmkit-buttons button { font: inherit; font-size: 15px; background: rgb(0 0 0 / 0.55); border: 1px solid #5d5a6b; }
-button { font: inherit; font-size: 15px; color: var(--ink); background: rgb(0 0 0 / 0.55); border: 1px solid #5d5a6b; border-radius: 6px; min-height: 44px; padding: 0 16px; cursor: pointer; }
+.qmkit-buttons button { font: inherit; font-size: 15px; background: var(--veil); border: 1px solid var(--edge); }
+button { font: inherit; font-size: 15px; color: var(--ink); background: var(--veil); border: 1px solid var(--edge); border-radius: 6px; min-height: 44px; padding: 0 16px; cursor: pointer; }
 .qmkit-buttons .qmkit-sound { padding: 0; }
 .qmkit-hint { right: var(--gutter); }
 button:disabled { opacity: 0.4; cursor: default; }
-button:hover, .qmkit-buttons button:hover { border-color: #fff; }
-button[aria-pressed="true"], .qmkit-buttons button[aria-pressed="true"], .qmkit-buttons button.qmkit-main { background: var(--ink); color: #000; border-color: var(--ink); }
+button:hover, .qmkit-buttons button:hover { border-color: var(--strong); }
+button[aria-pressed="true"], .qmkit-buttons button[aria-pressed="true"], .qmkit-buttons button.qmkit-main { background: var(--ink); color: var(--paper); border-color: var(--ink); }
 .panel { padding: 24px var(--gutter) 0; display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr) minmax(0, 0.9fr); gap: 28px clamp(28px, 4vw, 64px); max-width: 1500px; margin: 0 auto; align-items: start; }
 
 .controls { display: grid; gap: 10px; }
@@ -99,18 +116,18 @@ button[aria-pressed="true"], .qmkit-buttons button[aria-pressed="true"], .qmkit-
 .choice input { position: absolute; inset: 0; opacity: 0; margin: 0; width: 100%; height: 100%; cursor: pointer; }
 .choice span { display: grid; place-items: center; min-height: 40px; padding: 0 13px; border: 1px solid var(--line); border-radius: 6px; font-size: 15px; white-space: nowrap; }
 .choice label:hover span { border-color: var(--soft); }
-.choice input:checked + span { background: var(--ink); border-color: var(--ink); color: #000; }
-.choice input:focus-visible + span { outline: 2px solid #fff; outline-offset: 3px; }
+.choice input:checked + span { background: var(--ink); border-color: var(--ink); color: var(--paper); }
+.choice input:focus-visible + span { outline: 2px solid var(--strong); outline-offset: 3px; }
 .slide { display: grid; grid-template-columns: minmax(0, 1fr) auto; font-size: 15px; color: var(--soft); }
 .slide output { color: var(--ink); font-variant-numeric: tabular-nums; }
 .slide input { grid-column: 1 / -1; width: 100%; height: 32px; margin: 0; background: none; -webkit-appearance: none; appearance: none; cursor: pointer; }
-.slide input::-webkit-slider-runnable-track { height: 3px; border-radius: 2px; background: #5d5a6b; }
-.slide input::-moz-range-track { height: 3px; border-radius: 2px; background: #5d5a6b; }
+.slide input::-webkit-slider-runnable-track { height: 3px; border-radius: 2px; background: var(--edge); }
+.slide input::-moz-range-track { height: 3px; border-radius: 2px; background: var(--edge); }
 .slide input::-webkit-slider-thumb { -webkit-appearance: none; width: 22px; height: 22px; margin-top: -9.5px; border-radius: 50%; background: var(--ink); border: 0; }
 .slide input::-moz-range-thumb { width: 22px; height: 22px; border-radius: 50%; background: var(--ink); border: 0; }
 .slide[hidden], .choice[hidden] { display: none; }
 .slide .exact { display: flex; align-items: center; gap: 6px; }
-.slide .exact input { width: 5.6em; height: 32px; padding: 0 8px; font: inherit; font-variant-numeric: tabular-nums; text-align: right; color: var(--ink); background: #0d0c11; border: 1px solid #5d5a6b; border-radius: 6px; -webkit-appearance: none; appearance: textfield; cursor: text; }
+.slide .exact input { width: 5.6em; height: 32px; padding: 0 8px; font: inherit; font-variant-numeric: tabular-nums; text-align: right; color: var(--ink); background: var(--well); border: 1px solid var(--edge); border-radius: 6px; -webkit-appearance: none; appearance: textfield; cursor: text; }
 .slide .exact input::-webkit-inner-spin-button { display: none; }
 .slide .exact span { min-width: 2.4em; }
 .off { opacity: 0.35; }
@@ -153,3 +170,18 @@ dd { margin: 0; font-variant-numeric: tabular-nums; }
   .qmkit-buttons .qmkit-sound { width: 40px; } /* so that three buttons and this one fit in a row on most phones */
   .stage.weave { height: clamp(440px, 78svh, 720px); }
 }
+
+/* The way from a demo to the guide on using it elsewhere. */
+.use { padding: 0 var(--gutter) 32px; max-width: 1500px; margin: 0 auto; }
+
+/* --- a page made for a frame on another page: the picture fills what the frame leaves it --- */
+.embed { height: 100vh; display: flex; flex-direction: column; overflow: hidden; background: var(--paper); --gutter: 12px; }
+.embed main { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
+.embed .stage { flex: 1 1 0; height: auto; min-height: 120px; }
+.embed .qmkit-caption { padding: 0 var(--gutter); max-width: none; font-size: 14px; }
+.embed .buttons.inline { padding: 0 var(--gutter) 4px; }
+.embed .controls { flex: 0 1 auto; max-height: 50%; overflow-y: auto; padding: 12px var(--gutter); grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 10px 28px; }
+.embed footer { padding: 4px var(--gutter) 6px; font-size: 13px; line-height: 1.4; }
+.embed footer[hidden] { display: none; }
+.embed footer a { color: var(--soft); }
+.embed footer a:hover { color: var(--ink); }
