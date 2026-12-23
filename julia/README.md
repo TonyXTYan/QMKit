@@ -34,7 +34,8 @@ qm.integrate(grid, abs2.(psi) .* (grid.x .> 0.5))         # 0.4409 gets through
 | arrays of places or times | a dot: `qm.psi.(well, 1, xs)` |
 | a map over two axes: `psi_map`, `wigner`, `beam`, `image`, `column` | two vectors in, a matrix out: `qm.wigner(cat, xs, ps)` |
 
-- **Counting:** arrays start at 1, so the band 0 of `populations` is its first entry, and Alice's answer 0 the first row of `arrows`. Numbers with a
+- **Counting:** arrays start at 1, so the band 0 of `populations` is its first entry, and Alice's answer 0 the first row of `arrows`. The parts of a system (`keep`)
+  and the jumps of `Lindblad` count from 1 too. Numbers with a
   meaning of their own (levels, bands, readings, answers) stay as in the API.
 - **Names:** nothing is exported, because names like `T`, `R`, `step` and `norm` would collide with others. `import QMKit as qm` is the way in.
 - **Choices** such as a plane or a kind of particle are symbols, `:bosons`; strings work too.
