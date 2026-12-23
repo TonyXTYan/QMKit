@@ -1,0 +1,165 @@
+# Atoms and spins
+
+From one two-level atom to half a million in one wave. The examples are in Python. In JavaScript the names are the same in camelCase, and [the API](../spec/api.md#naming) says which arguments go into the options object.
+
+```python
+import math
+import numpy as np
+import qmkit as qm
+
+pi = math.pi
+```
+
+## A driven two-level atom
+
+`qubit` · [demo](https://tonyxtyan.github.io/QMKit/demo/bloch/)
+
+In the frame that turns with the drive, an atom with levels 0 and 1 has the Hamiltonian
+
+$$
+H = \frac{\hbar}{2}\left(\Omega\cos\varphi\,\sigma_x + \Omega\sin\varphi\,\sigma_y + \Delta\,\sigma_z\right)
+$$
+
+$\Omega$ is the strength of the drive, $\varphi$ its phase and $\Delta$ its detuning. Any state is an arrow on the Bloch sphere, and any such $H$ turns the arrow about $(\Omega\cos\varphi, \Omega\sin\varphi, \Delta)$ at the rate $W = \sqrt{\Omega^2 + \Delta^2}$. Starting from the pole, the arrow gets furthest from it by twice the axis's own angle, so the chance to be excited peaks at $\Omega^2/W^2$:
+
+```python
+qm.qubit.rotate((0, 0, 1), omega=1, delta=0, phase=0, t=pi / 2)      # (0, -1, 0)
+qm.qubit.rabi(omega=1, delta=1, t=pi / math.sqrt(2))                 # 0.5000
+```
+
+**Ramsey's trick.** To measure $\Delta$ well, turn the arrow onto the equator with a short pulse, let it run for a long time, and turn it again. The arrow gains the angle $\Delta t$ while nobody touches it, so a detuning of only $\pi/t$ takes the atom from one state to the other. The drive's own strength no longer limits the width:
+
+```python
+qm.qubit.ramsey(omega=10, delta=0, wait=2 * pi)      # 1.0000
+qm.qubit.ramsey(omega=10, delta=0.5, wait=2 * pi)    # 0.0025
+```
+
+It would be 0 for pulses that take no time.
+
+## Watched atoms
+
+`zeno` · [demo](https://tonyxtyan.github.io/QMKit/demo/zeno/)
+
+A state starts to leave slowly. The amplitude to have left grows as $t$, so the chance grows as $t^2$, and a look that finds the atom still there starts it again from the beginning. $n$ looks in a fixed time leave a chance of order $n\cdot(1/n)^2 = 1/n$. For a pulse that would turn the atom over once,
+
+$$
+P_n = \cos^{2n}\!\left(\frac{\pi}{2n}\right) \approx 1 - \frac{\pi^2}{4n}
+$$
+
+```python
+[qm.zeno.driven(n) for n in (1, 10, 100)]            # [0.0000, 0.7805, 0.9756]
+```
+
+A decay into a wide band has a square law too, but only for about $1/\text{width}$. Look more often than that and the decay slows. If the level sits beside the band and not inside it, looking can also speed the decay up, because short intervals blur the energy until the band is in reach:
+
+```python
+decay = qm.zeno.decay(rate=1, width=1, detuning=5)
+decay.golden                                         # 0.0385  left alone
+decay.watched_rate(0.4)                              # 0.130   looked at now and then: faster
+decay.watched_rate(0.01)                             # 0.0050  looked at all the time: slower
+```
+
+## A particle in a lattice
+
+`lattice` · [demo](https://tonyxtyan.github.io/QMKit/demo/bloch-oscillations/)
+
+$V = V_0\sin^2(\pi x/d)$ joins only plane waves whose wavenumbers differ by $2\pi/d$. For each $k$ that leaves a small matrix, and its eigenvalues are the bands $E_n(k)$, each repeating with $2\pi/d$. The natural unit of energy is the recoil, $E_R = \pi^2\hbar^2/2md^2$.
+
+A constant force $F$ moves the wavenumber steadily, $\hbar\,dk/dt = F$. But $E(k)$ is periodic, so the velocity $\frac1\hbar dE/dk$ is too, and a steady push makes the particle swing with the period $h/Fd$, over a distance of the band's width divided by $F$:
+
+```python
+E_R = pi**2 / 2
+lattice = qm.lattice.optical(depth=4 * E_R)
+lattice.width / E_R, lattice.gap / E_R               # (0.345, 1.969)
+lattice.bloch_period(force=1)                        # 6.2832
+lattice.swing(force=1)                               # 1.702
+```
+
+Push hard and the particle crosses the gap at the zone's edge instead of turning back. `zener(force)` is the share that does, in the formula of Landau and Zener, which takes the two bands as straight lines that would cross. That suits a weak lattice. To see it happen, start from `lattice.packet(grid)`, add $-Fx$ to the potential in `evolve1d`, and count with `lattice.populations`.
+
+## Atoms that arrive together
+
+`hbt` · [demo](https://tonyxtyan.github.io/QMKit/demo/hanbury-brown-twiss/)
+
+Two atoms leave a small source of size $s$ and two detectors click. There are two ways that can happen, straight and crossed. For identical atoms nothing records which, so the amplitudes add, for bosons with a plus and for fermions with a minus. The phase between the two ways depends on where in the source the atoms began. Averaged over a Gaussian source,
+
+$$
+g^{(2)}(d) = 1 \pm e^{-d^2/\ell^2}, \qquad \ell = \frac{\hbar t}{ms}
+$$
+
+At the same spot bosons come twice as often as chance would have it, and fermions never:
+
+```python
+qm.hbt.g2(0, length=1), qm.hbt.g2(0, 1, "fermions")   # (2.0, 0.0)
+qm.hbt.g2(0, length=1, blur=0.5, axes=3)              # 1.3536  a detector that blurs hides the effect
+```
+
+The length is short. For metastable helium from a source of 12 µm that falls 63 cm:
+
+```python
+u = qm.units.SI
+kg = 1.66053906892e-27                                # one atomic mass unit
+fall = math.sqrt(2 * 0.63 / 9.81)
+he4, he3 = (qm.hbt.length(12e-6, fall, m=A * kg, hbar=u.hbar) for A in (4.0026, 3.0160))
+he4 * 1e3, he3 * 1e3                                  # (0.474, 0.629)  mm
+he3 / he4                                             # 1.327   the masses' ratio, the other way up
+```
+
+Jeltes and others compared the two isotopes in such a fall in 2007 (*Nature* 445, 402). Atoms from a condensate are all in one wave. There is only one way, and `"coherent"` gives a flat 1.
+
+## A big spin
+
+`spin` · [Stern–Gerlach demo](https://tonyxtyan.github.io/QMKit/demo/stern-gerlach/) · [squeezing demo](https://tonyxtyan.github.io/QMKit/demo/squeezing/)
+
+A spin $j$ behaves like $2j$ spins of one half that do everything together. Turn it by an angle and measure again: the chances are the squares of the rotation matrix's elements.
+
+```python
+qm.spin.rotation(0.5, pi / 3)**2                      # [[0.75, 0.25], [0.25, 0.75]]
+qm.spin.rotation(1, pi / 2)**2                        # [[0.25, 0.5, 0.25], [0.5, 0.0, 0.5], [0.25, 0.5, 0.25]]
+```
+
+$n$ independent spins along $x$ have the noise $n/4$ in every direction across it, so an angle read from them is uncertain by $1/\sqrt n$. The noise has to be there, but it need not be round. Under $H \propto J_z^2$ each value of $J_z$ turns at its own rate, which shears the round patch into a cigar: quiet one way, loud the other. `twist` gives its moments in closed form. What counts for reading an angle is the quiet noise against the length of the arrow, which shrinks as the patch wraps round the ball:
+
+```python
+qm.spin.twist(n=100, angle=0.05)["least"]             # 0.0491  the noise, against independent spins
+qm.spin.twist(n=100, angle=0.05)["wineland"]          # 0.0630  the squared error of the angle
+qm.spin.twist(n=100, angle=0.20)["wineland"] > 1      # True    twisted too far
+```
+
+0.063 is 12 decibels better than independent spins.
+
+## Atoms in one wave
+
+`condensate` · [demo](https://tonyxtyan.github.io/QMKit/demo/condensate/)
+
+In a harmonic trap at a temperature $T$, with $\omega$ the geometric mean of its three frequencies, the excited states hold at most $\zeta(3)(kT/\hbar\omega)^3$ bosons, because their occupation cannot pass that of a gas with zero chemical potential. Below the temperature at which that number equals $N$, the rest have only the ground state to go to:
+
+$$
+kT_c = \hbar\omega\left(\frac{N}{\zeta(3)}\right)^{1/3}, \qquad \frac{N_0}{N} = 1 - \left(\frac{T}{T_c}\right)^3
+$$
+
+```python
+ideal = qm.condensate.trap(atoms=1e5, axial=1, radial=1)
+ideal.fraction(0.5)                                   # 0.8750
+```
+
+Atoms that repel each other push the condensate out until the repulsion balances the trap, which gives its density the shape of an inverted parabola, and they push some atoms out of it. Half a million helium-4 atoms, with $a$ = 7.5 nm:
+
+```python
+trap = qm.condensate.trap(5e5, axial=2 * pi * 50, radial=2 * pi * 400, a=7.5e-9, m=4.0026 * kg, hbar=u.hbar)
+trap.kTc / 1.380649e-23 * 1e6                         # 0.717  µK
+trap.fraction(0.5)                                    # 0.776
+```
+
+Switch the trap off and the two parts fly apart differently. The thermal cloud becomes round, because its speeds are the same in all directions. The condensate was squeezed hardest across the trap's axis, so it bursts out that way, and a cigar turns into a pancake:
+
+```python
+axial, radial = trap.core(0.3)
+axial / radial                                        # 8.0
+axial, radial = trap.core(0.3, flight=0.3)
+axial / radial                                        # 0.195
+axial, radial = trap.cloud(0.3, flight=0.3)
+axial / radial                                        # 1.000
+```
+
+The shift of $T_c$ by interactions and the finite number of atoms are left out. [The API](../spec/api.md#condensate) says what is kept.
