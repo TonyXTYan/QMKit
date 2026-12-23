@@ -1,0 +1,72 @@
+# Publishes tonyxtyan.github.io/QMKit/ with GitHub Pages. The site is always built from main. If there is a branch claude/dev, its site
+# goes beside it as a preview, at claude-dev/, so a push there never changes the site itself.
+# One-time settings: Settings -> Pages -> Source: "GitHub Actions", and the github-pages environment has to allow both branches.
+name: Pages
+
+on:
+  push:
+    branches: [main, claude/dev]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  # Two jobs, as GitHub's own Pages workflows have: a deployment in the same job as the upload can ask for the
+  # artifact before it is listed.
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          path: main
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: The site, from main
+        run: main/tools/build_site.sh site
+      - name: Is there a claude/dev that differs from main?
+        id: dev
+        run: |
+          at() { git ls-remote --heads "https://github.com/$GITHUB_REPOSITORY" "refs/heads/$1" | cut -f1; }
+          dev="$(at claude/dev)"
+          if [ -n "$dev" ] && [ "$dev" != "$(at main)" ]; then echo "preview=yes" >> "$GITHUB_OUTPUT"; fi
+      - name: claude/dev
+        if: steps.dev.outputs.preview == 'yes'
+        uses: actions/checkout@v4
+        with:
+          ref: claude/dev
+          path: dev
+          persist-credentials: false
+      - name: Its preview, at claude-dev/
+        if: steps.dev.outputs.preview == 'yes'
+        # In a copy, so that a preview that does not build leaves the site as it was, and it is still published.
+        run: |
+          cp -r site with-preview
+          if node main/tools/add_preview.mjs with-preview dev claude/dev; then
+            rm -r site && mv with-preview site
+          else
+            echo "::warning::claude/dev does not build, so the site goes out without its preview"
+          fi
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
