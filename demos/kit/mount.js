@@ -122,7 +122,7 @@ class Shown {
       const state = { ...view.shown, params: view.params, ...this.#points(), room: this.room, head: this.head, keep: this.keep, floor: (x, y) => this.#floor(x, y) };
       const took = hand[name](what, state, view);
       if (took !== false) this.dirty = true;
-      return took !== false;
+      return took === "loose" ? took : took !== false;
     };
     const spot = (e) => {
       const r = canvas.getBoundingClientRect();
@@ -149,7 +149,7 @@ class Shown {
     on("blur", () => tell("leave", null));
     // A finger that has taken hold of something must not scroll the page too. pointerdown comes first, so that is known by now.
     if (hand.scroll === "free") {
-      for (const type of ["touchstart", "touchmove"]) canvas.addEventListener(type, (e) => this.busy && e.cancelable && e.preventDefault(), { signal: this.#gone.signal, passive: false });
+      for (const type of ["touchstart", "touchmove"]) canvas.addEventListener(type, (e) => this.busy === true && e.cancelable && e.preventDefault(), { signal: this.#gone.signal, passive: false });
     }
     let pressed = null;
     on("keydown", (e) => {
