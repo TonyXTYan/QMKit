@@ -15,7 +15,51 @@ def _mp(p, *keys):
     return {k: p[k] for k in keys if k in p}
 
 
+def _table(m):
+    return np.array(m["re"]) + 1j * np.array(m["im"])
+
+
+def _state(rows):
+    return np.array(rows) @ [1, 1j]
+
+
+def _small(qm, func, p):
+    """Of the modules on small systems: `func` without its _re or _im, and a value that may be complex."""
+    at = tuple(p["at"]) if isinstance(p.get("at"), list) else p.get("at")
+    module, name = func.split(".", 1)
+    if module == "matrix":
+        if name == "evolve":
+            return qm.matrix.evolve(_table(p["H"]), _state(p["psi"]), p["t"], p["hbar"])[at]
+        out = qm.matrix.eigh(_table(p["H"]))
+        return out["values"][p["level"]] if name == "eigh.value" else out["vectors"][at, p["level"]]
+    if module == "density":
+        if name == "reduce":
+            return qm.density.reduce(_state(p["psi"]), p["dims"], p["keep"])[at]
+        if name == "concurrence":
+            return qm.density.concurrence(_state(p["psi"]))
+        return getattr(qm.density, name)(_table(p["rho"]), **_mp(p, "base"))
+    if module == "lindblad":
+        H, jumps = _table(p["H"]), [_table(L) for L in p["jumps"]]
+        if name == "evolve":
+            return qm.lindblad.evolve(H, jumps, _table(p["rho"]), [p["t"]], p["hbar"])[0][at]
+        if name == "steady":
+            return qm.lindblad.steady(H, jumps, p["hbar"])[at]
+        draws = iter(p["draws"])
+        return qm.lindblad.trajectory(H, jumps, _state(p["psi"]), [8.0], lambda: next(draws, 0.0))["clicks"][p["click"]][name[6:]]
+    if module == "fock":
+        if name == "poisson":
+            return qm.fock.poisson(p["mean"], p["n"])
+        beam = name.startswith("beam")
+        out = qm.fock.beam_splitter(_state(p["psi"]), p["sizes"], p["theta"], p["phase"]) if beam else qm.fock.coherent(complex(*p["alpha"]), p["size"])
+        return out["lost"] if name.endswith("lost") else out["psi"][at[0] * p["sizes"][1] + at[1] if beam else at]
+    atom = qm.cavity.jaynes_cummings(p["g"], p["delta"], p["hbar"])
+    return atom.levels(p["n"])[p["upper"]] if name == "level" else atom.excited(qm.fock.coherent(p["alpha"], p["size"])["psi"], p["t"])
+
+
 def evaluate(qm, func, p):
+    if func.split(".")[0] in ("matrix", "density", "lindblad", "fock", "cavity"):
+        v = _small(qm, func.removesuffix("_re").removesuffix("_im"), p)
+        return np.imag(v) if func.endswith("_im") else np.real(v)
     mh = _mp(p, "m", "hbar")
     if func.startswith("units."):
         _, system, field = func.split(".")
@@ -236,5 +280,6 @@ def test_every_function_is_covered():
                                                         "gaussian", "box", "superpose", "units", "cat",
                                                         "hydrogen", "qubit", "bell", "eraser", "ghost", "paths",
                                                         "hom", "frames", "lattice", "grover", "shor", "ions", "zeno", "hbt", "spin", "condensate", "teleport", "bragg",
-                                                        "solve1d", "solve2d", "evolve1d", "evolve2d", "phase_space"}
+                                                        "solve1d", "solve2d", "evolve1d", "evolve2d", "phase_space",
+                                                        "matrix", "density", "lindblad", "fock", "cavity"}
     assert not math.isnan(len(ROWS))

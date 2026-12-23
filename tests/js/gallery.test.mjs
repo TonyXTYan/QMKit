@@ -540,7 +540,7 @@ test("tools/build_site.sh writes every file that the pages and scripts need", { 
   try {
     execFileSync("bash", [join(root, "tools/build_site.sh"), site], { stdio: "ignore" });
     const files = readdirSync(site, { recursive: true });
-    assert.equal(files.filter((f) => f.endsWith("index.html") && !f.startsWith("docs/")).length, CARDS.length + XR.scenes.length + 3); // the grid, the old address and the root
+    assert.equal(files.filter((f) => f.endsWith("index.html") && !f.startsWith("docs/")).length, CARDS.length + demos.length + XR.scenes.length + 3); // each demo has a page for a frame too; the grid, the old address and the root
     assert.ok(files.includes("docs/index.html"), "the documentation, which tests/docs looks into");
     for (const file of files.filter((f) => f.endsWith(".js"))) {
       for (const [, needed] of readFileSync(join(site, file), "utf8").matchAll(/^(?:import|export|}) ?(?:.*?from )?"(.*?)"/gm)) {
@@ -549,7 +549,8 @@ test("tools/build_site.sh writes every file that the pages and scripts need", { 
     }
     for (const file of files.filter((f) => f.endsWith(".html"))) {
       for (const [, needed] of readFileSync(join(site, file), "utf8").matchAll(/ (?:src|href|srcset)="(?!https:|#)([^"#]*)(?:#[^"]*)?"/g)) {
-        assert.ok(existsSync(join(site, dirname(file), needed.replace(MARK, ""), needed.endsWith("/") ? "index.html" : "")), `${file} needs ${needed}`);
+        const path = needed.replace(/\?.*/, "");
+        assert.ok(existsSync(join(site, dirname(file), path, path.endsWith("/") ? "index.html" : "")), `${file} needs ${needed}`);
       }
     }
     // Every style and script is asked for with a mark, and the same one all over the demos: two marks would be two copies of a module.
@@ -574,6 +575,9 @@ test("tools/build_site.sh writes every file that the pages and scripts need", { 
     const read = (file) => readFileSync(join(site, file), "utf8");
     assert.deepEqual([...read("index.html").matchAll(/<a class="card" href="(.*?)"/g)].map((m) => m[1]),
       [...CARDS.map((name) => `demo/${name}/`), ...XR.scenes.map(({ name }) => `xr/${name}/`)]);
+    assert.match(read("demo/bell/index.html"), /<a href="\.\.\/\.\.\/docs\/settings\/#bell">/);
+    assert.match(read("docs/settings/index.html"), /id="bell"/);
+    assert.doesNotMatch(read("embed/bell/index.html"), /https?:/, "a frame asks nothing of any other site");
     for (const name of ["bell", "gpu"]) assert.match(read(`demo/${name}/index.html`), /<a class="all" href="\.\.\/\.\.\/">/);
     assert.equal(sent(read("demo/index.html"), ""), "../");
     assert.equal(sent(read("demos/index.html"), "#bell"), "../demo/bell/");

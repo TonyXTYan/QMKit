@@ -3,6 +3,7 @@
 
 import { STORY, choice, define, range } from "./kit/define.js";
 import { count as grouped, percent, pixels, polyline, signed } from "./kit/draw.js";
+import { scale } from "./kit/effects.js";
 import { HUES, hues, level } from "./kit/plain.js";
 import { canvas } from "./kit/pictures.js";
 
@@ -262,6 +263,25 @@ export default define({
     stage: canvas(draw, {
       label: "A triangle of pegs with beams of light between them, coloured by phase, and bins below. Bars count the balls in each bin. A line gives the chances they are drawn from, and a dashed line the bell curve of an ordinary board.",
     }),
+  },
+  sound: {
+    says: "When a drop lands, its bins sound from left to right, low to high, each as loud as the balls it got. A bell curve sounds in the middle, and the quantum walk at both ends. On the way down there is a tick at each row where something may be watching, louder the closer it watches, and none if nobody does.",
+    hear: ({ frame: { piles, stages }, params, t }, was) => {
+      const out = [];
+      const rows = stages.length - 1;
+      for (let drop = floor(was.t); drop <= t; drop++) {
+        const now = (at) => at > was.t && at <= t;
+        for (let row = 0; params.watched && row < rows; row++) {
+          const at = drop + (LANDS * (row + 0.9)) / (rows + 2.4);
+          if (now(at)) out.push({ body: "tick", pitch: 1900, seconds: 0.03, loud: 0.25 * sqrt(params.watched / 100), t: at });
+        }
+        const fell = piles.map((n, k) => n - (was.frame.piles[k] ?? 0));
+        const most = max(...fell);
+        if (!now(drop + LANDS) || most <= 0) continue;
+        fell.forEach((n, k) => n > 0.03 * most && out.push({ pitch: scale(round((k * 14) / rows)), seconds: 0.7, loud: 0.16 * sqrt(n / most), side: (1.6 * k) / rows - 0.8, t: drop + LANDS, after: (0.45 * k) / rows }));
+      }
+      return out;
+    },
   },
   words: [
     "An ordinary Galton board drops balls through rows of pegs. Each peg sends a ball left or right at random, and the bins fill up in a bell curve. Here every peg is a half-silvered mirror, and one ball takes both ways.",

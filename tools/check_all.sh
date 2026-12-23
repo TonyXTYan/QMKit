@@ -81,10 +81,13 @@ step "Eigenstate sandbox";             node tests/js/eigenstates.test.mjs
 step "Analytic Fourier flight";         node tests/js/fourier-flight.test.mjs
 step "Build the periodic table";        node tests/js/periodic.test.mjs
 step "Turning Stern–Gerlach magnets";  node tests/js/stern-gerlach.test.mjs
+step "Sounds of the demos";             node tests/js/sound.test.mjs
+step "States that fade";                node tests/js/decoherence.test.mjs
 step "Name that star";                  node tests/js/starlight.test.mjs
 step "WebXR scenes";                    node tests/js/xr.test.mjs
 step "Demo pages";                      node tests/js/gallery.test.mjs
 step "Documentation: pages and links";  site="$(mktemp -d)"; tools/build_site.sh "$site"; rm -r "$site"; node tests/docs/pages.test.mjs
+step "Documentation: what others copy"; node tests/docs/embed.test.mjs
 fi
 
 if part pulses; then

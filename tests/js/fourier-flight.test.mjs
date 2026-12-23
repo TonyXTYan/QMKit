@@ -1,7 +1,8 @@
 // Independent analytic reference tests for the continuous Fourier/free-flight instrument.
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {Grid2D, freeFlight} from "../../js/qmkit.js";
+import {Grid2D} from "../../js/qmkit.js";
+import {freeFlight} from "../../js/free-flight.js";
 import demo,{FlightRun,prepare} from "../../demos/fourier-flight.js";
 import {defaults} from "../../demos/kit/define.js";
 import {still} from "../../demos/kit/still.js";
@@ -85,4 +86,22 @@ test("portrait really comes from inverse Fourier and the detector approaches it 
   assert.equal(run.t,0);assert.ok(maxError(run.phi.re,phi.re)>1e-4);
   run.undo();assert.ok(maxError(run.phi.re,phi.re)<1e-12);
   assert.match(still(demo,{width:640,height:360,time:100}),/<svg/);
+});
+test("late in the flight the detector's wave without its spreading factor is the momentum wave, phase and all",()=>{
+  const g=Grid2D.periodic({n:128,length:32}),wave=prepare(g,"vortex"),f=freeFlight.twoD({grid:g,psi:wave}),k=f.spectrum();
+  const off=t=>{const {phi,densityK}=f.detector(t);assert.ok(maxError(probability(phi),densityK)<1e-14);return Math.max(maxError(phi.re,k.re),maxError(phi.im,k.im));};
+  assert.ok(off(2000)<2e-3);assert.ok(Math.abs(off(1000)/off(2000)-2)<.05,"and it closes in as 1/t");
+});
+test("a press lands on the sample that is drawn under it, at any magnification",()=>{
+  const { hand }=demo.pictures.stage, params={...defaults(demo),scene:"gaussian",tool:"erase",brush:.02};
+  for(const [zoom,spread,plane] of [[1,1,0],[4,1,0],[1,4,1]]){
+    const run=new FlightRun(params),at=[],view={hold(){},act(name,...a){if(name==="paint")at.push(a);}};
+    const state={frame:run.frame(),params:{...params,zoom,spread},w:1000,h:500,keep:{}};
+    // Three planes of 312 points with 16 between them; the middle of a plane is the corner between four samples.
+    const s=312,x=16+plane*(s+16),y=50+Math.max(23,(450-s)/2);
+    assert.equal(hand.down({x:x+s/2+1e-6,y:y+s/2-1e-6},state,view),true);
+    const [where,,[a,b]]=at[0],step=plane?state.frame.dk:state.frame.dx;
+    assert.equal(where,["position","momentum"][plane]);
+    assert.ok(err(a,-step/2)<1e-4&&err(b,-step/2)<1e-4,`${a}, ${b}`);
+  }
 });
