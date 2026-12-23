@@ -31,6 +31,17 @@ const slits = (tube, { settings, ...more }) => define({
   },
   readings: ({ hits, fired, fringe, shift, inTube }) => ({ hits, fired, fringe, ...(tube && { shift, inTube }) }),
   again: { label: "Clear the screen", act: "clear", play: false },
+  sound: {
+    says: "A drop for each dot, its pitch and its side by where on the screen the dot lands: low at one end, high at the other. Dots come at random, but not at every pitch. The gaps you hear between groups of pitches are the dark fringes.",
+    hear: ({ frame, t }, was) => {
+      const before = Math.min(was.frame.hits, SCREEN.room);
+      const fresh = Math.min(frame.hits, SCREEN.room) - before;
+      return Array.from({ length: Math.max(fresh, 0) }, (_, i) => {
+        const at = frame.dots[3 * (before + i) + 1] / REACH;
+        return { body: "tick", pitch: 700 * 2 ** (1.4 * at), seconds: 0.09, side: 0.8 * at, loud: 0.22, t: was.t + ((t - was.t) * (i + 0.5)) / fresh };
+      });
+    },
+  },
   pictures: {
     stage: surface(({ frame, params }) => {
       const [a, b] = SLITS.wall;

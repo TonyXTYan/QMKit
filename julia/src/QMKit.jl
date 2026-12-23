@@ -50,6 +50,7 @@ function displacement end
 function drive end
 function energy end
 function envelope end
+function excited end
 function fidelity end
 function fraction end
 function fugacity end
@@ -57,6 +58,7 @@ function image end
 function joint end
 function k end
 function kernel end
+function levels end
 function mean_n end
 function mean_r end
 function mean_x end
@@ -77,6 +79,7 @@ function purity end
 function r_matrix end
 function radial end
 function R end
+function rabi end
 function scales end
 function series_coeff end
 function sigma end
@@ -135,5 +138,10 @@ include("spin.jl")
 include("condensate.jl")
 include("teleport.jl")
 include("bragg.jl")
+include("matrix.jl")
+include("density.jl")
+include("lindblad.jl")
+include("fock.jl")
+include("cavity.jl")
 
 end

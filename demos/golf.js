@@ -3,6 +3,7 @@
 
 import { STORY, choice, define, range } from "./kit/define.js";
 import { disc, percent, polyline } from "./kit/draw.js";
+import { inTurn } from "./kit/effects.js";
 import { lay, table as drawTable } from "./kit/field.js";
 import { canvas } from "./kit/pictures.js";
 import { aim, clampTo, label, pulled } from "./sandbox.js";
@@ -323,6 +324,17 @@ export default define({
       label: "A mini golf green from above, with a wave rolling towards the cup. Press and pull: the ball is putted from where it lies towards your pointer. With the keyboard, arrow keys aim and Enter putts.",
     }),
     chart: canvas(sheet, { label: "The score card, and how the chance that the ball is in the cup has grown during this putt" }),
+  },
+  sound: {
+    says: "A tap for each putt. Three rising notes if the ball turns out to be in the cup, and one low knock if it is found on the green, on the side where it lies.",
+    hear: ({ frame }, { frame: was }) => {
+      // A putt can also cut the show's own short, and then it rolls before and after.
+      const putt = frame.phase === "roll" && (was.phase !== "roll" || frame.strokes > was.strokes);
+      if (frame.phase === was.phase && !putt) return [];
+      if (putt) return [{ body: "knock", pitch: 620, seconds: 0.12, loud: 0.3 }];
+      if (frame.phase === "in") return inTurn([523, 659, 1047], { loud: 0.2, seconds: 0.6 });
+      return frame.phase === "found" ? [{ body: "knock", pitch: 196, seconds: 0.35, loud: 0.34, side: (0.8 * frame.event.at[0]) / GREEN.half[0] }] : [];
+    },
   },
   words: [
     "Press on the green and pull: a line runs from the ball to your pointer, and the longer it is, the harder the putt. Let go to putt.",

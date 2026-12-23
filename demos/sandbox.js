@@ -2,6 +2,7 @@
 
 import { STORY, choice, define, range } from "./kit/define.js";
 import { disc, percent, polyline } from "./kit/draw.js";
+import { inTurn } from "./kit/effects.js";
 import { lay, table as drawTable } from "./kit/field.js";
 import { canvas } from "./kit/pictures.js";
 import { Table, count, soft, toSegment } from "./table.js";
@@ -65,6 +66,7 @@ export class SandboxRun {
     const { ground, packet } = SCENES[params.scene];
     const over = 0.35 * this.table.grid.dx;
     this.table.shape((x, y) => ground(x, y, over));
+    this.told = 0; // goes up with everything that happens
     this.put(packet, "scene");
   }
   set(params, changed) {
@@ -82,6 +84,7 @@ export class SandboxRun {
     this.table.throwIn(packet, { add });
     const { kx, ky, sigma } = packet;
     this.thrown = { energy: (kx * kx + ky * ky) / 2 + 1 / (4 * sigma * sigma) };
+    this.told++;
     this.event = { kind: by === "scene" ? "start" : this.table.waves > 1 ? "joined" : "thrown", waves: this.table.waves };
   }
   // --- what a hand can do ---
@@ -102,12 +105,14 @@ export class SandboxRun {
   lookAt(x, y) {
     if (!this.table.waves) return;
     const { yes, chance } = this.table.lookAt(x, y, SANDBOX.look, this.random);
+    this.told++;
     this.event = { kind: yes ? "here" : "not", x, y, chance, at: this.t };
   }
   find() {
     if (!this.table.waves) return;
     const { lost } = this.table;
     const at = this.table.find(SANDBOX.blur, this.random);
+    this.told++;
     this.event = at ? { kind: "found", ...at, chance: 1 - lost, at: this.t } : { kind: "gone", chance: lost };
   }
   clear() {
@@ -122,7 +127,7 @@ export class SandboxRun {
     for (let q = 0; q < data.length; q += 2) peak = Math.max(peak, data[q] * data[q] + data[q + 1] * data[q + 1]);
     return {
       grid: { x, y, nx, ny, dx, dy }, crop, extent, data, V: Float32Array.from(V), version,
-      peak: Math.sqrt(peak), on: waves ? 1 - lost : 0, waves, event: this.event, energy: this.thrown.energy, undo: this.past.length, spare: [data],
+      peak: Math.sqrt(peak), on: waves ? 1 - lost : 0, waves, event: this.event, told: this.told, energy: this.thrown.energy, undo: this.past.length, spare: [data],
     };
   }
 }
@@ -300,6 +305,21 @@ export default define({
       hand,
       label: "A table seen from above, with a wave on it. Hills and hollows are shaded in grey. Drag to throw a wave or to paint. With the keyboard, the arrow keys move the pointer and Enter puts it down and lifts it.",
     }),
+  },
+  sound: {
+    says: "A plucked note for each throw, higher the more energy it has. A look answers with two rising notes for yes and a low knock for no. Finding the particle rings on the side where it turned up, and a falling note says that it had left the table.",
+    hear: ({ frame: { told, event, energy, extent } }, was) => {
+      if (told === was.frame.told) return [];
+      const side = event.x === undefined ? 0 : Math.max(-0.8, Math.min((1.6 * (event.x - extent.x0)) / (extent.x1 - extent.x0) - 0.8, 0.8));
+      return {
+        thrown: [{ pitch: 262 * 2 ** Math.min(energy / 9, 2), seconds: 0.35, loud: 0.2 }],
+        joined: [{ pitch: 262 * 2 ** Math.min(energy / 9, 2), seconds: 0.35, loud: 0.2 }],
+        here: inTurn([523, 784], { side, loud: 0.2 }),
+        not: [{ body: "knock", pitch: 165, seconds: 0.3, side, loud: 0.32 }],
+        found: inTurn([784, 1047], { side, gap: 0.07, seconds: 0.8, loud: 0.2 }),
+        gone: [{ pitch: 330, to: 110, seconds: 0.6, loud: 0.2 }],
+      }[event.kind] ?? [];
+    },
   },
   words: [
     "Drag on the table to throw a wave: press where it starts, pull the way it should go, and let go. The longer the pull, the faster. Pick Hill or Hollow to paint what stands in its way, even while it moves.",

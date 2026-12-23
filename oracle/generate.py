@@ -12,7 +12,7 @@ bands by carrying the wave across one period, Grover's search by matrices on the
 by gate and its fractions by best approximation, the trapped-ion gate by exponentials in the number basis of the motion, decay into a band by
 the matrix exponential of the level and one damped mode, correlated atoms by a Fourier integral over their source, large spins by exponentials of
 their matrices, the condensate by integrals along the line of sight, teleportation by projecting three qubits, and Bragg pulses by a Taylor series in time of the
-coupled equations, with more states than an implementation keeps. What is defined on a grid (the levels of `solve1d.eigen`, steps in time) comes
+coupled equations, with more states than an implementation keeps. For small systems see the note at their section. What is defined on a grid (the levels of `solve1d.eigen`, steps in time) comes
 from dense matrices, and what follows a parameter (velocities, displacements, mean places) from derivatives and matrix elements, not from its formula.
 Each row is `id,func,params,expected,rtol,atol`; `params` is JSON. A test passes when
 `|got − expected| ≤ atol + rtol·|expected|`.
@@ -1056,6 +1056,146 @@ for order, rabi, width, shape, q, reach, zeros, tones in [
     for m in (-order, order, order + 2):
         add("bragg.share", {**p, "m": m}, abs(psi[m]) ** 2, 1e-8, 1e-9)
     add("bragg.turn", p, mp.arg(psi[order] / psi[-order]), 1e-8, 1e-8)
+
+# --- small systems: eigenvectors from mpmath's own solver, everything that evolves from one matrix exponential, density matrices on the space of
+# --- pairs of indices, steady states from a linear solve, clicks from a root of the norm, and beams that mix by expanding (a₁†)ⁿ(a₂†)ᵐ -----------
+mp.mp.dps = 40
+
+
+def table(re, im=None):
+    im = im or [[0] * len(re[0]) for _ in re]
+    return {"re": re, "im": im}, mp.matrix([[mp.mpc(mp.mpf(x), mp.mpf(y)) for x, y in zip(a, b)] for a, b in zip(re, im)])
+
+
+def parts(func, params, value, rtol=1e-11, atol=1e-13):
+    value = mp.mpc(value)
+    add(f"{func}_re", params, value.real, rtol, atol)
+    add(f"{func}_im", params, value.imag, rtol, atol)
+
+
+drive, drive_m = table([[0.5, 0.35], [0.35, -0.5]], [[0.0, -0.2], [0.2, 0.0]])
+four, four_m = table([[1.0, 0.3, -0.2, 0.5], [0.3, -0.7, 0.4, 0.1], [-0.2, 0.4, 0.2, 0.0], [0.5, 0.1, 0.0, 2.5]],
+                     [[0.0, 0.6, 0.0, -0.1], [-0.6, 0.0, 0.25, 0.0], [0.0, -0.25, 0.0, 0.8], [0.1, 0.0, -0.8, 0.0]])
+for H, M in ((drive, drive_m), (four, four_m)):
+    w, v = mp.eighe(M)
+    for level in range(M.rows):
+        add("matrix.eigh.value", {"H": H, "level": level}, w[level], 1e-12, 1e-14)
+        column = [v[i, level] for i in range(M.rows)]
+        lead = max(column, key=abs)
+        for at in (0, M.rows - 1):
+            parts("matrix.eigh.vector", {"H": H, "level": level, "at": at}, column[at] * mp.conj(lead) / abs(lead))
+psi = [[0.5, 0.0], [0.0, -0.5], [0.1, 0.7], [0.0, 0.0]]
+end = mp.expm(-1j * four_m * mp.mpf(2.3) / mp.mpf(1.3)) * mp.matrix([mp.mpc(*a) for a in psi])
+for at in range(4):
+    parts("matrix.evolve", {"H": four, "psi": psi, "t": 2.3, "hbar": 1.3, "at": at}, end[at])
+
+six = [[0.25, 0.0], [0.5, 0.0], [0.0, 0.75], [0.25, 0.0], [0.0, 0.0], [0.1, -0.2], [0.3, 0.0], [0.0, 0.1], [0.2, 0.0], [0.0, 0.0], [-0.4, 0.0], [0.0, 0.6]]
+amplitude = [mp.mpc(*a) for a in six]
+dims = [2, 3, 2]
+every = list(itertools.product(*map(range, dims)))
+for keep in ([0], [1], [2, 0]):
+    kept = list(itertools.product(*(range(dims[k]) for k in keep)))
+    for at in ((0, 1), (len(kept) - 1, 0), (1, 1)):
+        a, b = kept[at[0]], kept[at[1]]
+        value = mp.fsum(amplitude[i] * mp.conj(amplitude[j]) for i, p in enumerate(every) for j, q in enumerate(every)
+                        if all(p[k] == q[k] for k in range(3) if k not in keep) and tuple(p[k] for k in keep) == a and tuple(q[k] for k in keep) == b)
+        parts("density.reduce", {"psi": six, "dims": dims, "keep": keep, "at": list(at)}, value)
+mixed, mixed_m = table([[0.5, 0.1, 0.0], [0.1, 0.3, -0.05], [0.0, -0.05, 0.2]], [[0.0, 0.2, 0.05], [-0.2, 0.0, 0.0], [-0.05, 0.0, 0.0]])
+add("density.purity", {"rho": mixed}, mp.re(sum((mixed_m * mixed_m)[i, i] for i in range(3))), 1e-13)
+for base in (2, 3):
+    add("density.entropy", {"rho": mixed, "base": base}, -mp.fsum(p * mp.log(p, base) for p in mp.eighe(mixed_m, eigvals_only=True)), 1e-12)
+pair = [[0.6, 0.0], [0.0, 0.3], [0.2, 0.1], [-0.5, 0.0]]          # not normalised, and its half's purity is 1 − C²/2
+a, b, c, d = (mp.mpc(*z) for z in pair)
+half = mp.matrix([[a, b], [c, d]]) * mp.matrix([[a, b], [c, d]]).H
+half /= half[0, 0] + half[1, 1]
+add("density.concurrence", {"psi": pair}, mp.sqrt(2 * (1 - mp.re((half * half)[0, 0] + (half * half)[1, 1]))), 1e-12)
+
+
+def generator(H, jumps, hbar=1):
+    """𝓛 on the entries of ρ, row by row."""
+    n = H.rows
+    out = mp.matrix(n * n, n * n)
+    loss = sum((L.H * L for L in jumps), mp.zeros(n))
+    for i, j, k, l in itertools.product(range(n), repeat=4):
+        out[i * n + j, k * n + l] = (-1j / mp.mpf(hbar) * (H[i, k] * (j == l) - (i == k) * H[l, j]) + mp.fsum(L[i, k] * mp.conj(L[j, l]) for L in jumps)
+                                     - (loss[i, k] * (j == l) + (i == k) * loss[l, j]) / 2)
+    return out
+
+
+s = lambda x: float(mp.sqrt(mp.mpf(x)))
+decay = table([[0.0, 1.0], [0.0, 0.0]])
+warm = [table([[0.0, s(1.4)], [0.0, 0.0]]), table([[0.0, 0.0], [s(0.4), 0.0]]), table([[0.3, 0.0], [0.0, -0.3]])]
+lambda3 = table([[0.5, 0.0, 0.05], [0.0, 0.0, 0.5], [0.05, 0.5, 0.0]])
+apart = [table([[0.0, 0.0, s(0.5)], [0.0] * 3, [0.0] * 3]), table([[0.0] * 3, [0.0, 0.0, s(0.5)], [0.0] * 3])]
+rough = [table([[0.3, 0.1, 0.0, 0.2], [0.0, -0.4, 0.5, 0.0], [0.1, 0.0, 0.2, 0.6], [0.0, 0.3, 0.0, 0.1]], [[0.0, 0.2, 0.0, 0.0], [0.1, 0.0, 0.0, -0.3], [0.0, 0.0, 0.5, 0.0], [0.0, 0.0, 0.2, 0.0]])]
+ground, quarter = table([[1.0, 0.0], [0.0, 0.0]]), table([[0.4, 0.1], [0.1, 0.6]], [[0.0, 0.3], [-0.3, 0.0]])
+for H, jumps, rho, t, hbar in [(drive, [decay], ground, 2.0, 1.0), (drive, warm, quarter, 0.7, 1.3), (lambda3[0], apart, table([[0.2, 0.0, 0.1], [0.0, 0.7, 0.0], [0.1, 0.0, 0.1]]), 5.0, 1.0),
+                               (four, rough, table([[0.25] * 4] * 4), 1.5, 0.8)]:
+    H_m = {id(drive): drive_m, id(four): four_m}.get(id(H), lambda3[1])
+    n = H_m.rows
+    L = generator(H_m, [m for _, m in jumps], hbar)
+    p = {"H": H, "jumps": [j for j, _ in jumps], "hbar": hbar}
+    end = mp.expm(L * mp.mpf(t)) * mp.matrix([rho[1][i, j] for i in range(n) for j in range(n)])
+    assert abs(mp.fsum(end[i * (n + 1)] for i in range(n)) - mp.fsum(rho[1][i, i] for i in range(n))) < 1e-30
+    rest = L.copy()                                                # the first equation gives way to: the trace is 1
+    for q in range(n * n):
+        rest[0, q] = mp.mpf(q % (n + 1) == 0)
+    rest = mp.lu_solve(rest, mp.matrix([1] + [0] * (n * n - 1)))
+    for at in ((0, 0), (0, 1), (n - 1, n - 1), (n - 1, 0)):
+        parts("lindblad.evolve", {**p, "rho": rho[0], "t": t, "at": list(at)}, end[at[0] * n + at[1]])
+        parts("lindblad.steady", {**p, "at": list(at)}, rest[at[0] * n + at[1]], 1e-9, 1e-11)
+
+# One run of a warm, driven atom with its random numbers given: the first says when it clicks, the next which jump that is, and so on.
+draws, psi = [0.62, 0.2, 0.35, 0.93, 0.81, 0.71, 0.5, 0.05, 0.02], mp.matrix([0.6, 0.8j])
+jumps = [m for _, m in warm]
+fall = -1j * drive_m - sum((L.H * L for L in jumps), mp.zeros(2)) / 2
+weight = lambda v: mp.fsum(abs(z) ** 2 for z in v)
+now, p = mp.mpf(0), {"H": drive, "jumps": [j for j, _ in warm], "psi": [[0.6, 0.0], [0.0, 0.8]], "draws": draws}
+for click in range(4):
+    lo, hi = mp.mpf(0), mp.mpf(50)
+    gone = lambda t: weight(mp.expm(fall * t) * psi) - mp.mpf(draws[2 * click])
+    t = mp.findroot(gone, (lo, hi), solver="anderson", tol=1e-30)
+    now, psi = now + t, mp.expm(fall * t) * psi
+    after = [L * psi for L in jumps]
+    pick, which = mp.mpf(draws[2 * click + 1]) * mp.fsum(map(weight, after)), 0
+    while pick >= weight(after[which]):
+        pick, which = pick - weight(after[which]), which + 1
+    psi = after[which] / mp.sqrt(weight(after[which]))
+    add("lindblad.click.t", {**p, "click": click}, now, 1e-11, 1e-13)
+    add("lindblad.click.jump", {**p, "click": click}, which, 0.0)
+
+for mean, n in [(4.0, 4), (100.0, 100), (100.0, 60), (0.0, 0), (0.3, 7), (2500.0, 2400)]:
+    add("fock.poisson", {"mean": mean, "n": n}, mp.exp(-mp.mpf(mean)) * mp.mpf(mean) ** n / mp.factorial(n), 1e-11)
+for alpha, size in [((2.0, 0.0), 10), ((0.6, -0.3), 8), ((3.0, 1.0), 6)]:
+    z = mp.mpc(*alpha)
+    for at in (1, size - 1):
+        parts("fock.coherent", {"alpha": list(alpha), "size": size, "at": at}, mp.exp(-abs(z) ** 2 / 2) * z**at / mp.sqrt(mp.factorial(at)), 1e-12, 1e-15)
+    add("fock.coherent.lost", {"alpha": list(alpha), "size": size}, mp.nsum(lambda n: mp.exp(-abs(z) ** 2) * abs(z) ** (2 * n) / mp.factorial(n), [size, mp.inf]), 1e-11)
+for sizes, given, theta, phase in [((4, 4), {(1, 1): (0.6, 0.0), (3, 0): (0.0, 0.8)}, 0.6, 0.7), ((7, 7), {(3, 3): (1.0, 0.0)}, float(pi / 4), 0.0), ((3, 4), {(2, 3): (0.8, 0.0), (0, 2): (0.3, 0.2)}, -1.1, 2.0)]:
+    # a₁† turns into cos θ a₁† − i e^{−iφ} sin θ a₂†, and a₂† into cos θ a₂† − i e^{iφ} sin θ a₁†.
+    c, up, down = mp.cos(mp.mpf(theta)), -1j * mp.expj(-mp.mpf(phase)) * mp.sin(mp.mpf(theta)), -1j * mp.expj(mp.mpf(phase)) * mp.sin(mp.mpf(theta))
+    out = {}
+    for (n, m), z in given.items():
+        for i, j in itertools.product(range(n + 1), range(m + 1)):     # so many of each go over to the other
+            a, b = n - i + j, m - j + i
+            term = mp.mpc(*z) * mp.binomial(n, i) * mp.binomial(m, j) * c ** (n - i + m - j) * up**i * down**j
+            out[a, b] = out.get((a, b), 0) + term * mp.sqrt(mp.factorial(a) * mp.factorial(b) / (mp.factorial(n) * mp.factorial(m)))
+    state = [list(map(float, given.get((n, m), (0.0, 0.0)))) for n in range(sizes[0]) for m in range(sizes[1])]
+    p = {"psi": state, "sizes": list(sizes), "theta": theta, "phase": phase}
+    fits = {k: v for k, v in out.items() if k[0] < sizes[0] and k[1] < sizes[1]}
+    for at in sorted(fits, key=lambda k: -abs(fits[k]))[:3]:
+        parts("fock.beam_splitter", {**p, "at": list(at)}, fits[at])
+    add("fock.beam_splitter.lost", p, weight(out.values()) - weight(fits.values()), 1e-11, 1e-14)
+
+for g, delta, hbar, alpha, size, t in [(1.0, 0.0, 1.0, 4.0, 50, 8.0), (0.7, 1.3, 1.2, 1.5, 12, 3.0)]:
+    p = {"g": g, "delta": delta, "hbar": hbar}
+    pair = lambda n: mp.mpf(hbar) / 2 * mp.matrix([[delta, 2 * mp.mpf(g) * mp.sqrt(n + 1)], [2 * mp.mpf(g) * mp.sqrt(n + 1), -mp.mpf(delta)]])
+    for n in (0, 5):
+        w = mp.eigsy(pair(n), eigvals_only=True)
+        for upper in (0, 1):
+            add("cavity.level", {**p, "n": n, "upper": upper}, w[upper], 1e-13)
+    chance = mp.fsum(mp.exp(-mp.mpf(alpha) ** 2) * mp.mpf(alpha) ** (2 * n) / mp.factorial(n) * abs(mp.expm(-1j * pair(n) * t / hbar)[1, 1]) ** 2 for n in range(size))
+    add("cavity.excited", {**p, "alpha": alpha, "size": size, "t": t}, chance, 1e-11)
 
 out = pathlib.Path(__file__).with_name("oracle.csv")
 with out.open("w", newline="") as fh:

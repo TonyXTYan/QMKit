@@ -9,22 +9,22 @@ const MOST = 200
 "The number of halves in `j`."
 halves(j) = isinteger(2j) && 0 <= j <= MOST ? Int(2j) : invalid("j must be 0, 1/2, 1, … up to $MOST, got $j")
 
+"The matrix for a spin one half larger: a spin of k halves is k spins of one half, symmetrised, and this adds one more."
+function grow(d, c, s)
+    k = size(d, 1)
+    up, down = sqrt.(k:-1:1), sqrt.(1:k)                  # √(j + m) and √(j − m), for the states with a parent that has this half up or down
+    next = zeros(eltype(d), k + 1, k + 1)
+    next[1:k, 1:k] .+= c .* up .* up' .* d
+    next[2:end, 1:k] .+= s .* down .* up' .* d
+    next[1:k, 2:end] .-= s .* up .* down' .* d
+    next[2:end, 2:end] .+= c .* down .* down' .* d
+    return next ./ k
+end
+
 "The real matrix `⟨j m′|e^{−i·angle·J_y}|j m⟩`, rows `m′`."
 function rotation(j, angle)
-    n = halves(j)
     s, c = sincos(angle / 2)
-    d = ones(typeof(c), 1, 1)
-    # A spin of k halves is k spins of one half, symmetrised: each step adds one more.
-    for k in 1:n
-        up, down = sqrt.(k:-1:1), sqrt.(1:k)              # √(j + m) and √(j − m), for the states with a parent that has this half up or down
-        next = zeros(typeof(c), k + 1, k + 1)
-        next[1:k, 1:k] .+= c .* up .* up' .* d
-        next[2:end, 1:k] .+= s .* down .* up' .* d
-        next[1:k, 2:end] .-= s .* up .* down' .* d
-        next[2:end, 2:end] .+= c .* down .* down' .* d
-        d = next ./ k
-    end
-    return d
+    return foldl((d, _) -> grow(d, c, s), 1:halves(j); init = ones(typeof(c), 1, 1))
 end
 
 "The weights `Δ_m` that turn the chances of `m` along a direction into the Wigner function there."
