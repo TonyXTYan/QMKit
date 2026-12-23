@@ -12,6 +12,40 @@ pub fn population(n: i64, angle: f64) -> Result<f64> {
     Ok((1.0 + (angle / n as f64).cos().powf(n as f64)) / 2.0)
 }
 
+/// (1 − e^{−x})/x − 1, to its last digits for small x too.
+fn exp_tail(x: C64) -> C64 {
+    if x.norm() > 1.0 {
+        return (1.0 - (-x).exp()) / x - 1.0;
+    }
+    let mut term = -x / 2.0;
+    let mut total = term;
+    let mut k = 2.0;
+    while term.norm() > 1e-17 * total.norm() {
+        k += 1.0;
+        term *= -x / k;
+        total += term;
+    }
+    total
+}
+
+/// log(1 + y) − y, to its last digits for small y too.
+fn log_tail(y: C64) -> C64 {
+    if y.norm() > 0.3 {
+        return (1.0 + y).ln() - y;
+    }
+    let mut power = -y * y;
+    let mut term = power / 2.0;
+    let mut total = term;
+    let mut k = 2.0;
+    while term.norm() > 1e-17 * total.norm() {
+        k += 1.0;
+        power *= -y;
+        term = power / k;
+        total += term;
+    }
+    total
+}
+
 #[derive(Debug, Clone, Copy)]
 pub struct Decay {
     pub rate: f64,
@@ -33,32 +67,36 @@ impl Decay {
         })
     }
 
-    pub fn amplitude(&self, t: f64) -> C64 {
+    /// With a = (μ − D)/2 the amplitude is e^{−at}(1 + at·(1 − e^{−Dt})/(Dt)), which cannot overflow and has no trouble at D = 0. In a
+    /// slow decay a is a small difference of large numbers, so it is written as rate·width/(μ + D). Returns at, and that fraction less 1.
+    fn slow(&self, t: f64) -> (C64, C64) {
         let mu = C64::new(self.width, -self.detuning);
         let d = (mu * mu - 2.0 * self.rate * self.width).sqrt();
-        let z = d * t / 2.0;
-        // Written with e^{−(μ ∓ d)t/2}, which cannot overflow; near d = 0 the ratio sinh(z)/d goes over to t/2.
-        let up = (-(mu - d) * t / 2.0).exp();
-        let down = (-(mu + d) * t / 2.0).exp();
-        let ratio = if z.norm() < 1e-2 {
-            (-mu * t / 2.0).exp() * t / 2.0 * (1.0 + z * z / 6.0 * (1.0 + z * z / 20.0))
-        } else {
-            (up - down) / (2.0 * d)
-        };
-        (up + down) / 2.0 + mu * ratio
+        (self.rate * self.width / (mu + d) * t, exp_tail(d * t))
+    }
+
+    pub fn amplitude(&self, t: f64) -> C64 {
+        let (at, tail) = self.slow(t);
+        (-at).exp() * (1.0 + at * (1.0 + tail))
     }
 
     pub fn survival(&self, t: f64) -> f64 {
         self.amplitude(t).norm_sqr()
     }
 
+    /// Not the logarithm of survival(t), which has no digits left once that rounds to 1.
+    fn log_survival(&self, t: f64) -> f64 {
+        let (at, tail) = self.slow(t);
+        2.0 * (at * tail + log_tail(at * (1.0 + tail))).re
+    }
+
     pub fn watched(&self, t: f64, n: i64) -> Result<f64> {
         positive_int("n", n)?;
-        Ok(self.survival(t / n as f64).powf(n as f64))
+        Ok((n as f64 * self.log_survival(t / n as f64)).exp())
     }
 
     pub fn watched_rate(&self, interval: f64) -> Result<f64> {
         positive(&[("interval", interval)])?;
-        Ok(-self.survival(interval).ln() / interval)
+        Ok(-self.log_survival(interval) / interval)
     }
 }

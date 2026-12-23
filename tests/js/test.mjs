@@ -362,6 +362,21 @@ for (const name of wanted) {
     assert.ok(close(s.meanX(Math.PI / 3), -w.x0 / Math.SQRT2, 1e-12));
   });
 
+  test(`${name}: a slow decay and close looks keep their digits`, () => {
+    // Where the rate, or what one look finds gone, is lost beside 1. The values are mpmath's, with 80 digits.
+    const near = (got, want, by) => assert.ok(Math.abs(got / want - 1) < by, `${got}, not ${want}`);
+    const { decay } = qm.zeno;
+    near(decay({ rate: 1e-12, width: 1 }).amplitude(1e12).re, 0.60653065971278506, 1e-14);
+    near(decay({ rate: 1e-9, width: 2, detuning: -3000 }).survival(5e15), 0.10836813025204759, 1e-11);
+    for (const [rate, width, detuning, interval, want] of [[0.5, 1, 0, 1e-3, 2.4991669790417188e-4], [1e-12, 1, 0, 1, 3.6787944117146191e-13],
+      [1, 1, 5, 1e-7, 4.9999998333332373e-8], [1e-9, 2, -3000, 1e-3, 4.4218312328891555e-13], [1, 1, 0, 1e-10, 4.9999999998333335e-11]]) {
+      const d = decay({ rate, width, detuning });
+      near(d.watchedRate(interval), want, 1e-11);
+      near(d.watched(1e9 * interval, 1e9), Math.exp(-1e9 * interval * want), 1e-10);
+    }
+    assert.equal(decay({ rate: 3, width: 1 }).watched(0, 5), 1);
+  });
+
   test(`${name}: high states do not vanish`, () => {
     // Where a Gaussian, a factorial or a power alone is 0 or infinite. The values are mpmath's, with 60 digits or more.
     const ho = qm.wells.harmonic({ omega: 1 });

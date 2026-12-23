@@ -3,7 +3,7 @@
 
 use qmkit_core::{
     bell, evolve1d, evolve2d, hydrogen, packets::FreeGaussian, phase_space, qubit, scatter,
-    solve1d, superpose::Superposition, wells, Grid, Grid2D, C64,
+    solve1d, superpose::Superposition, wells, zeno, Grid, Grid2D, C64,
 };
 use std::f64::consts::PI;
 
@@ -158,4 +158,24 @@ fn high_states_do_not_vanish() {
     }
     // A state with many nodes swings fast.
     near(h.r_matrix(400, 4, 400, 4).unwrap(), 239990.0);
+}
+
+#[test]
+fn slow_decays_and_close_looks_keep_their_digits() {
+    // Where the rate, or what one look finds gone, is lost beside 1. The values are mpmath's, with 80 digits.
+    let near = |got: f64, want: f64| assert!((got / want - 1.0).abs() < 1e-11, "{got}, not {want}");
+    let decay = |rate, width, detuning| zeno::Decay::new(rate, width, detuning).unwrap();
+    near(decay(1e-12, 1.0, 0.0).amplitude(1e12).re, 0.606530659712785);
+    near(
+        decay(1e-9, 2.0, -3000.0).survival(5e15),
+        0.10836813025204759,
+    );
+    near(
+        decay(1e-12, 1.0, 0.0).watched_rate(1.0).unwrap(),
+        3.678794411714619e-13,
+    );
+    near(
+        decay(1.0, 1.0, 5.0).watched_rate(1e-7).unwrap(),
+        4.999999833333237e-8,
+    );
 }
