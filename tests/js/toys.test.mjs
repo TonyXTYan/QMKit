@@ -270,6 +270,9 @@ test("a photon in and a photon out, against closed forms and the matrices of a a
   assert.equal(taken(startOf({ light: "exact", exact: 5 })).findIndex((v) => v > 0), 4);
   assert.equal(added(startOf({ light: "exact", exact: 5 })).findIndex((v) => v > 0), 6);
   assert.equal(taken(startOf({ light: "exact", exact: 0 })), null);
+  const full = run("number-states", { light: "exact", exact: 15, leak: 0 });
+  for (let k = 0; k < 130; k++) full.act("change", "add");
+  assert.deepEqual([full.readings.likely, full.readings.sure, full.frame.event.kind], [light.SIZE - 1, 1, "full"]);
   // Out and then in leaves no chance of an empty box, in and then out does.
   assert.equal(added(taken(lamp))[0], 0);
   assert.ok(taken(added(lamp))[0] > 0.02);
@@ -316,7 +319,7 @@ test("an answer weighs the numbers as the two results of the atom do, and on ave
   near(light.worth(p, comb), light.bitsOf(p) - chance * light.bitsOf(a) - (1 - chance) * light.bitsOf(b), 1e-7);
   // Only half of the shifts have to be tried, and among them there is no better one.
   const top = light.worth(p, light.best(p));
-  for (const period of [2, 4, 8, 16]) for (let shift = 0; shift < period; shift += 0.5) assert.ok(light.worth(p, { period, shift }) <= top + 1e-9);
+  for (const period of [2, 4, 8, 16, 32]) for (let shift = 0; shift < period; shift += 0.5) assert.ok(light.worth(p, { period, shift }) <= top + 1e-9);
 });
 
 test("sixteen numbers all alike take four of the best questions, always", () => {
@@ -329,6 +332,12 @@ test("sixteen numbers all alike take four of the best questions, always", () => 
     ends.add(it.readings.likely);
   }
   assert.ok(ends.size > 12);
+  // A long tail takes wider combs too, since numbers that lie a period apart look the same to an atom.
+  for (let seed = 1; seed <= 20; seed++) {
+    const lamp = run("number-states", { ask: "best", light: "lamp", warm: 5, leak: 0 }, { seed });
+    lamp.seek(60 * 8);
+    assert.ok(lamp.readings.settled !== null && lamp.readings.sure > 0.99, `seed ${seed}`);
+  }
   // By hand, from even or odd on: the second question has to be moved by one for odd numbers.
   const it = run("number-states", { ask: "you", light: "even", period: 2, shift: 0, leak: 0 }, { seed: 4 });
   let [step, from] = [1, 0];
@@ -434,6 +443,15 @@ test("arrows and bars are pulled with a pointer or with keys, and time stands st
   await view.settled();
   assert.ok(apart(view.shown.frame.re, all) < 1e-5);
   assert.match(view.caption, /does not move/);
+  // A cell of a larger matrix that a smaller one does not have.
+  view.set({ system: "pair" });
+  await view.settled();
+  for (const key of Array(6).fill(["ArrowDown", "ArrowRight"]).flat()) canvas.fire("keydown", { key });
+  view.set({ system: "qubit", way: "give" });
+  await view.settled();
+  for (const key of ["Enter", "ArrowUp", "Enter"]) canvas.fire("keydown", { key });
+  await view.settled();
+  near(view.shown.frame.re[3], 0.52, 1e-9);
   view.destroy();
 });
 
@@ -449,10 +467,10 @@ test("you aim the comb, choose its teeth and send an atom, and a stream is left 
   canvas.fire("pointerup", spot({ x: on.x(18), y: on.teeth.y }));
   canvas.fire("pointermove", spot({ x: on.x(3), y: on.teeth.y }));
   assert.equal(view.params.shift, 2);
-  canvas.fire("pointerdown", spot({ x: (on.left + on.right) / 2 - 20, y: on.chips.y + 5 })); // the second of four
+  canvas.fire("pointerdown", spot({ x: (on.left + on.right) / 2, y: on.chips.y + 5 })); // the third of five
   canvas.fire("pointerup", spot({ x: 0, y: 0 }));
-  assert.equal(view.params.period, 4);
-  for (const key of ["ArrowDown", "ArrowRight", "ArrowRight", "ArrowLeft"]) assert.ok(canvas.fire("keydown", { key }).stopped, key);
+  assert.equal(view.params.period, 8);
+  for (const key of ["ArrowDown", "ArrowDown", "ArrowRight", "ArrowRight", "ArrowLeft"]) assert.ok(canvas.fire("keydown", { key }).stopped, key);
   assert.deepEqual([view.params.period, view.params.shift], [2, 0.5]);
   canvas.fire("keydown", { key: "Enter" });
   await view.settled();

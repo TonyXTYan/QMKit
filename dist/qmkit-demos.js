@@ -11940,7 +11940,7 @@ const hand = {
     if (!step && key !== "Enter" && key !== " " && key !== "Escape") return false;
     if (!step && keep.held) return release(keep, view), true;
     if (key === "Escape") return false;
-    keep.at ??= [0, 1];
+    keep.at = chosen(keep, n) ?? [0, 1];
     const [i, j] = keep.at;
     if (!step) {
       view.pause();
@@ -11960,6 +11960,8 @@ const hand = {
     return true;
   },
 };
+/** The entry that keys were at, if this matrix still has it: the one before may have been larger. */
+const chosen = ({ at }, n) => at && at.map((k) => min(k, n - 1));
 function release(keep, view) {
   if (!keep.held) return;
   Object.assign(keep, { held: false, finger: null, aim: null });
@@ -12005,7 +12007,7 @@ function draw(c, state) {
     }
   }
   if (keep.at && (keep.held || !keep.near) && hands) {
-    const [i, j] = keep.at;
+    const [i, j] = chosen(keep, n);
     c.strokeStyle = theme.strong;
     c.lineWidth = keep.held ? 2 : 1;
     c.strokeRect(on.x + j * on.cell + 2, on.y + i * on.cell + 2, on.cell - 4, on.cell - 4);
@@ -18843,7 +18845,8 @@ const EASE = 3; // beats in which the bars go to their new heights
 const FLIGHT = 5; // beats that an atom flies on either side of the box
 const PAST = 400; // beats that the chart goes back
 const SURE = 0.99;
-const COMBS = [2, 4, 8, 16];
+const COMBS = [2, 4, 8, 16, 32];
+const ALL = [...COMBS, 64, SIZE]; // with the widest, no two numbers look the same
 
 // --- chances of each number of photons --------------------------------------------------------------------------------------------------
 const scaled = (p) => {
@@ -18862,7 +18865,7 @@ function startOf({ light, bright, warm, exact }) {
   return at((n) => (n === exact ? 1 : 0));
 }
 /** One photon more: a† on the light. The more there are, the more readily another joins them. Null if there is no room for it. */
-const added = (p) => scaled(p.map((_, n) => (n ? n * p[n - 1] : 0)));
+const added = (p) => (p[SIZE - 1] > 1e-3 ? null : scaled(p.map((_, n) => (n ? n * p[n - 1] : 0))));
 /** One photon fewer: a on the light. Null if it is dark, and there is none to take. */
 const taken = (p) => (p[0] > 1 - 1e-9 ? null : scaled(p.map((_, n) => (n + 1 < SIZE ? (n + 1) * p[n + 1] : 0))));
 /** How likely an atom says yes to n photons. The comb has a tooth at `shift` and at every `period` from there. */
@@ -18905,7 +18908,7 @@ function worth(p, comb) {
 /** The comb that tells the most. */
 function best(p) {
   let [most, found] = [-1, null];
-  for (const period of COMBS) {
+  for (const period of ALL) {
     for (let shift = 0; shift < period / 2; shift += 0.5) { // half a period on, yes and no only change places
       const w = worth(p, { period, shift });
       if (w > most + 1e-9) [most, found] = [w, { period, shift }];
@@ -18983,7 +18986,7 @@ class LightBox {
     const next = what === "add" ? added(this.p) : taken(this.p);
     this.told++;
     if (!next) {
-      this.event = { kind: "dark", at: this.t };
+      this.event = { kind: what === "add" ? "full" : "dark", at: this.t };
       return;
     }
     const { p, event } = this;
@@ -19021,8 +19024,8 @@ function layout({ w, h, room = 0, head = 0 }, params, hands) {
 }
 const wrapped = (shift, period) => ((shift % period) + period) % period;
 function combsAt(on) {
-  const wide = min((on.right - on.left - 24) / 4, 120);
-  const from = (on.left + on.right) / 2 - 2 * wide - 12;
+  const wide = min((on.right - on.left - 8 * (COMBS.length - 1)) / COMBS.length, 110);
+  const from = (on.left + on.right - COMBS.length * wide - 8 * (COMBS.length - 1)) / 2;
   return COMBS.map((period, k) => ({ period, x: from + k * (wide + 8), y: on.chips.y, w: wide, h: on.chips.h }));
 }
 const aim = (p, on, { period }, view) => view.set({ shift: wrapped(round(2 * ((p.x - on.left) / on.cell - 0.5)) / 2, period) });
@@ -19147,7 +19150,7 @@ function draw(c, state) {
     c.fillText(it.w < 84 ? ordinal(it.period) : `Every ${ordinal(it.period)}`, it.x + it.w / 2, it.y + it.h / 2);
   }
 }
-const ordinal = (n) => (n === 2 ? "2nd" : `${n}th`);
+const ordinal = (n) => `${n}${{ 2: "nd", 32: "nd" }[n] ?? "th"}`;
 
 /** The atoms on their way through the box, which each leaves for one of two detectors. */
 function flight(c, { left, right, lane }, { theme, t, due, answers, still, box }) {
@@ -19196,6 +19199,7 @@ function history(c, { frame: { past }, theme, w, h }) {
   polyline(c, Array.from(past, (v, i) => [26 + (i * (w - 28)) / (PAST - 1), y(v)]), theme.strong, 1.75);
 }
 
+const NOTHING = { body: "knock", pitch: 165, seconds: 0.3, loud: 0.32 };
 const LIGHTS = {
   laser: ({ bright }) => `Laser light with ${bright.toFixed(1)} photons on average. It has no number of photons of its own: every bar is the chance to count that many.`,
   lamp: ({ warm }) => `Light from something warm, ${warm.toFixed(1)} photons on average. No photon at all is always the likeliest, with a long tail of many at once.`,
@@ -19230,7 +19234,7 @@ const it_ = define({
     warm: range("Photons on average, n̄", [0.5, 5, 0.5], 3, { text: one, when: (p) => p.light === "lamp" }),
     exact: range("Photons", [0, 15, 1], 4, { when: (p) => p.light === "exact" }),
     period: choice("Yes for every", COMBS.map((n) => [n, `${ordinal(n)} number`]), 16, { when: (p) => p.ask !== "best" }),
-    shift: range("Counted from", [0, 15.5, 0.5], 0, { text: (v, p) => String(p ? wrapped(v, p.period) : v), when: mine }),
+    shift: range("Counted from", [0, 31.5, 0.5], 0, { text: (v, p) => String(p ? wrapped(v, p.period) : v), when: mine }),
     leak: range("Photons leak out", [0, 0.02, 0.0005], 0.0015, { text: (v) => (v ? `each after ${round(1 / (v * PACE))} s or so` : "never") }),
   },
   presets: {
@@ -19255,13 +19259,13 @@ const it_ = define({
     chart: canvas(history, { label: "The mean number of photons as time went on" }),
   },
   sound: {
-    says: "A tick for each atom, high for yes and low for no. A photon that is put in rings upwards, one that is taken out rings downwards, and a knock says that the box was dark.",
+    says: "A tick for each atom, high for yes and low for no. A photon that is put in rings upwards, one that is taken out rings downwards, and a knock says that there was none to take, or no room.",
     hear: ({ frame: { answers, told, event } }, was) => {
       if (told === was.frame.told) return [];
       const last = was.frame.answers.at(-1)?.at ?? -1;
       const ticks = answers.filter(({ at }) => at > last).map(({ at, yes: answer }) => ({ body: "tick", pitch: answer ? 1500 : 850, loud: 0.3, side: answer ? 0.3 : -0.3, t: at }));
       return [...ticks, ...({
-        add: inTurn([523, 784], { loud: 0.2, seconds: 0.5 }), take: inTurn([784, 523], { loud: 0.2, seconds: 0.5 }), dark: [{ body: "knock", pitch: 165, seconds: 0.3, loud: 0.32 }],
+        add: inTurn([523, 784], { loud: 0.2, seconds: 0.5 }), take: inTurn([784, 523], { loud: 0.2, seconds: 0.5 }), dark: [NOTHING], full: [NOTHING],
       }[event.kind] ?? [])];
     },
   },
@@ -19285,6 +19289,7 @@ const it_ = define({
             : abs(event.to - event.from) < 0.05 ? `You took a photon out and nothing changed: still ${one(event.to)} on average. In laser light each photon comes by itself, so one of them says nothing about the others.`
               : `You took one photon out, and now there are ${one(event.to)} on average after ${one(event.from)}.`),
         dark: () => "The box is dark. There is no photon to take out.",
+        full: () => `The box is full. Only numbers up to ${SIZE - 1} are kept account of here.`,
       }[event.kind](),
       figure: found ? [String(likely), `${likely === 1 ? "photon" : "photons"} in the box, ${percent(min(sure, 0.9999))} sure`] : [one(2 ** left), "numbers still in play, or as good as"],
       key: "How many photons there are on average, as time went on. Once it is down to one number, each photon that is lost makes a step.",
@@ -19301,7 +19306,7 @@ const it_ = define({
   },
   notes: [
     ["Try this", "Take Guess the number and see how few atoms you need: with sixteen numbers all alike, four are enough if you choose well. First ask for every 2nd number, which tells even from odd. Then take a photon out of lamp light, out of laser light and out of an exact number, and compare what is left."],
-    ["How an atom asks", "The atom is in two states at once while it crosses the box, and each photon in there shifts the phase between the two by φ = 2π/k, without being absorbed. What comes out is yes with the chance cos²(φ(n − n₀)/2): the comb, with a tooth at every k-th number from n₀. Laboratories choose k by the time that an atom takes, and n₀ by the phase of a microwave pulse."],
+    ["How an atom asks", "The atom is in two states at once while it crosses the box, and each photon in there shifts the phase between the two by φ = 2π/k, without being absorbed. What comes out is yes with the chance cos²(φ(n − n₀)/2): the comb, with a tooth at every k-th number from n₀. Laboratories choose k by the time that an atom takes, and n₀ by the phase of a microwave pulse. Two numbers that lie k apart look the same to such an atom, so 16 is enough for up to 15 photons, and lamp light with its long tail takes 32 or, among the best questions, more."],
     ["What an answer does", "The chance of each number is multiplied by the chance of that answer for this number, and all are scaled to add up to 1 again. While you ask, the bright part of each bar is what a yes leaves, and the dim part what a no leaves. Christine Guerlin and others in the group of Serge Haroche counted photons this way in 2007 (Nature 448, 889)."],
     ["One photon in, one photon out", "Adding one is the operator a†, which makes the chance of n + 1 out of (n + 1) times that of n, and taking one is a, which makes the chance of n out of n + 1 times that of n + 1. Both are scaled again. In a laboratory each works only now and then and a detector tells when, and it is that case which is shown. Valentina Parigi and others did both, in either order, in 2007 (Science 317, 1890)."],
     ["Spread", "The variance of the number over its mean: 1 for laser light, 0 for an exact number, and 1 + n̄ for lamp light."],

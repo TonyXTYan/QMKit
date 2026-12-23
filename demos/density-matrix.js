@@ -373,7 +373,7 @@ const hand = {
     if (!step && key !== "Enter" && key !== " " && key !== "Escape") return false;
     if (!step && keep.held) return release(keep, view), true;
     if (key === "Escape") return false;
-    keep.at ??= [0, 1];
+    keep.at = chosen(keep, n) ?? [0, 1];
     const [i, j] = keep.at;
     if (!step) {
       view.pause();
@@ -393,6 +393,8 @@ const hand = {
     return true;
   },
 };
+/** The entry that keys were at, if this matrix still has it: the one before may have been larger. */
+const chosen = ({ at }, n) => at && at.map((k) => min(k, n - 1));
 function release(keep, view) {
   if (!keep.held) return;
   Object.assign(keep, { held: false, finger: null, aim: null });
@@ -438,7 +440,7 @@ function draw(c, state) {
     }
   }
   if (keep.at && (keep.held || !keep.near) && hands) {
-    const [i, j] = keep.at;
+    const [i, j] = chosen(keep, n);
     c.strokeStyle = theme.strong;
     c.lineWidth = keep.held ? 2 : 1;
     c.strokeRect(on.x + j * on.cell + 2, on.y + i * on.cell + 2, on.cell - 4, on.cell - 4);
