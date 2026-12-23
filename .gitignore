@@ -16,6 +16,9 @@ rust/qmkit-py/dist/
 # Lean
 lean/.lake/
 
+# Julia
+julia/Manifest*.toml
+
 # Node
 node_modules/
 
