@@ -76,13 +76,14 @@ export function imprint({ ul, lu }, near) {
 }
 /**
  * The velocities counted around a resonance, in ħk: `a` for A, `b` for B, the n-th of both being of a pair, and their weights in a mean by
- * Simpson's rule. They are close together where the resonance is, however little of the window that may be. `rough` takes half as many.
+ * Simpson's rule. They are close together where a resonance is, however little of the window that may be, and further apart the further from one. `rough` takes half as many.
  */
 export function windows(p, rough = false) {
   const { shift, half, wide, fine } = scales(p);
   if (half === 0) return { a: [shift], b: [-shift], weights: [1] };
-  const core = Math.min(1.3 * wide, half);
-  const n = 2 * Math.max(Math.ceil(core / (fine * (rough ? 6 : 3))), rough ? 2 : 6);
+  // Counted from A's resonance: that itself, B's, and those that take either of the two states on to the next. Any of them may be inside.
+  const near = [0, 2, -2, -2 * shift, 2 - 2 * shift, -2 - 2 * shift].map((u) => [Math.max(u - 1.3 * wide, -half), Math.min(u + 1.3 * wide, half)])
+    .filter(([from, to]) => to > from).sort((u, v) => u[0] - v[0]);
   const [list, weights] = [[-half], [0]];
   const piece = (from, to, parts) => {
     const h = (to - from) / parts;
@@ -93,9 +94,26 @@ export function windows(p, rough = false) {
       weights.push((h / 3) * (i === parts ? 1 : i % 2 ? 4 : 2));
     }
   };
-  piece(-half, -core, 8);
-  piece(-core, core, n);
-  piece(core, half, 8);
+  // From one place to another, in pieces that double in length away from a resonance.
+  const tail = (from, to) => {
+    const ends = [from];
+    for (let long = 1.3 * wide, u = Math.abs(from - to) - long; u > long / 2; u -= long *= 2) ends.push(to + Math.sign(from - to) * u);
+    ends.push(to);
+    if (from > to) ends.reverse();
+    ends.slice(1).forEach((end, i) => piece(ends[i], end, rough ? 6 : 12));
+  };
+  let from = -half;
+  near.forEach(([start, to], i) => {
+    const middle = i ? (from + start) / 2 : from;
+    if (start > from) {
+      if (i) tail(from, middle);
+      tail(start, middle);
+    }
+    start = Math.max(start, from);
+    piece(start, to, 2 * Math.max(Math.ceil((to - start) / 2 / (fine * (rough ? 6 : 3))), rough ? 2 : 6));
+    from = Math.max(from, to);
+  });
+  tail(from, half);
   return { a: list.map((u) => shift + u), b: list.map((u) => -shift - u), weights: weights.map((w) => w / (2 * half)) };
 }
 const weigh = (weights, list) => weights.reduce((sum, w, i) => sum + w * list[i], 0);
@@ -271,8 +289,11 @@ export class Superposed {
     const all = both.map((list) => list.map((q) => matrix(p, q)));
     this.sides = all.map((list, i) => {
       const asked = PI * (p.phase + (i ? -1 : 1) * p.modulation);
-      const phases = list.map((m) => imprint(m, asked) - asked);
       const moved = list.map((m) => share(m.ul));
+      // Phases that differ by π are one to atoms. So the mean is found on the circle first, and each phase taken as the one closest to it.
+      const turn = list.reduce(([x, y], m, j) => { const [re, im] = times(m.lu, m.ul); return [x + weights[j] * re, y + weights[j] * im]; }, [0, 0]);
+      const centre = imprint({ ul: [1, 0], lu: turn }, asked);
+      const phases = list.map((m) => imprint(m, centre) - asked);
       const go = weigh(weights, moved);
       const stay = weigh(weights, list.map((m) => share(m.ll)));
       // A phase counts as much as the atoms that it is given to.

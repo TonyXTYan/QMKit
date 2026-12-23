@@ -96,6 +96,24 @@ test("a pulse's four amplitudes are those of a unitary, and atoms that start abo
   }
 });
 
+test("the mean over a window counts every resonance that is inside it, and phases that differ by π are one", () => {
+  // A and B are each in the other's window here, and both far narrower than it.
+  const p = P({ duration: 1000, rabi: 0.9, separation: 3, window: 20, modulation: 0 });
+  const { shift, half } = scales(p);
+  const n = 1200;
+  let mean = 0;
+  for (let i = 0; i <= n; i++) mean += (pulseOf(p).transfer(shift + half * ((2 * i) / n - 1)) * (i === 0 || i === n ? 1 : i % 2 ? 4 : 2)) / 3 / n;
+  const got = run(tool, p).readings;
+  near(got.transferredA, mean, 1e-4);
+  near(got.transferredB, mean, 1e-4);
+  // One tone gives every velocity the same phase, π/2 from what was asked of B, where rounding alone says to which side.
+  for (const modulation of [0.2499, 0.25, 0.2501]) {
+    const { phaseB, spreadB } = run(tool, P({ separation: 0, balance: 1, modulation, rabi: 10 })).readings;
+    near(Math.sin(phaseB - Math.PI * modulation), 0, 1e-9);
+    near(spreadB, 0, 1e-9);
+  }
+});
+
 test("Bell fringes: the swing of E(φ_A, φ_B) summed port by port, as φ₀ goes round", () => {
   // The last one is so strong that it throws many atoms out of the four ports.
   for (const given of [{ rabi: 12.05, window: 4 }, { rabi: 9, separation: 12, window: 4, modulation: 0.2 }, { shape: "square", duration: 5, rabi: 500, window: 0 }]) {
