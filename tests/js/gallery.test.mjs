@@ -432,6 +432,13 @@ test("tools/build_site.sh writes every file that the pages and scripts need", { 
         assert.ok(existsSync(join(site, dirname(file), needed, needed.endsWith("/") ? "index.html" : "")), `${file} needs ${needed}`);
       }
     }
+    // The licence goes with the site, and whole with each script that is made to be copied by itself.
+    const licence = readFileSync(join(root, "LICENSE"), "utf8");
+    assert.equal(readFileSync(join(site, "demo/LICENSE"), "utf8"), licence);
+    const notice = licence.trimEnd().split("\n").map((line) => `// ${line}`.trimEnd()).join("\n");
+    for (const file of [join(site, "demo/qmkit.js"), join(root, "js/qmkit.js"), join(root, "dist/qmkit.js"), join(root, "dist/qmkit-demos.js")]) {
+      assert.equal(readFileSync(file, "utf8").split(notice).length, 2, `${file} has the licence once`);
+    }
     const { previews } = JSON.parse(readFileSync(join(site, "previews.json"), "utf8"));
     for (const { path } of previews) assert.ok(existsSync(join(site, path, "index.html")), path);
   } finally {
