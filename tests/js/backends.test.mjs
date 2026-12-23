@@ -196,11 +196,31 @@ test("a real card is taken without asking, with a grid that it can do in time; o
   assert.deepEqual([playing.fresh, playing.t], [true, 0.02]);
   assert.equal((await ask({ advance: 0.02 })).fresh, false);
   assert.equal((await told(find("tunnelling"), { seed: 1, fixed: true }).first).using.backend, "js");
+  const later = told(find("tunnelling"));
+  await later.first;
+  await later.ask({ seek: 0.1 });
+  const on = await later.ask({ advance: 0.02 });
+  assert.ok(Math.abs(on.t - 0.12) < 1e-9 && !on.fresh, `it goes on from where it stood, and not to ${on.t}`);
   // The same for a seed that comes later, until it is let go.
   const own = await ask({ reset: true, seed: 7, fixed: true });
   assert.deepEqual([own.using.backend, own.using.grid, own.sample, own.t], ["js", "usual", 7, 0]);
   assert.equal((await ask({ advance: 0.02 })).using.backend, "js");
   assert.equal((await ask({ reset: true, seed: null, fixed: false })).using.backend, "webgpu");
+});
+
+test("a run that is closed while its backend is still being opened is never made", async () => {
+  let made = 0;
+  let open;
+  provide("rust", () => new Promise((done) => (open = () => done({ library: qm }))));
+  const demo = { ...find("bell"), simulate: (...a) => (made++, find("bell").simulate(...a)) };
+  let answers = 0;
+  const to = engine(() => demo, () => answers++);
+  to({ open: { name: "bell", params: { backend: "rust" }, seed: null } });
+  to.close();
+  open();
+  await new Promise((done) => setTimeout(done, 20));
+  assert.deepEqual([made, answers], [0, 0]);
+  provide("rust", built ? openRust : without);
 });
 
 test("two pictures of the coil on one thread do not take each other's wave without flux away", { skip: noCard }, async () => {

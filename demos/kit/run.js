@@ -165,6 +165,7 @@ export function engine(find, send) {
   let taken = []; // milliseconds for each of the last frames
   let start = 0; // and for the start
   let touched = false;
+  let closed = false;
   const now = () => performance.now();
   const { warn = () => {} } = globalThis.console ?? {};
 
@@ -183,7 +184,7 @@ export function engine(find, send) {
   }
   /** Finds out how fine a grid the card can do in time, from the coarsest up, and leaves the run on that. */
   function* fit() {
-    const { seed, sample } = run;
+    const { seed, sample, t: was } = run;
     run.seed = sample;
     let good = "usual";
     for (const grid of ["fine", "finest"]) {
@@ -204,6 +205,7 @@ export function engine(find, send) {
     }
     fitted = run.grid = good;
     run.reset();
+    run.seek(was); // where it stood, if somebody had gone on from the start already
     run.seed = seed;
     yield run.ready;
   }
@@ -243,6 +245,7 @@ export function engine(find, send) {
       fixed = Boolean(open.fixed);
       const params = settle(demo, open.params);
       const on = yield* chosen(demo, params);
+      if (closed) return;
       const t = now();
       run = new Run(demo, params, { seed: open.seed, on });
       yield run.ready;
@@ -265,8 +268,8 @@ export function engine(find, send) {
     }
     if (reset) run.reset();
     if (advance && run.on.id === "webgpu" && run.params.grid === "auto" && !fitted && !fixed) { // so the first picture need not wait for it
+      fresh ||= run.t === 0;
       yield* fit();
-      fresh = true;
     }
     if (acts.length) touched = true;
     if (fresh) taken = [];
@@ -293,6 +296,7 @@ export function engine(find, send) {
     try {
       yield* work(message);
     } catch (e) {
+      if (closed) return;
       if (!run || run.on.id === "js") throw e;
       warn(`QMKit: ${run.on.id} failed, so JavaScript goes on. ${e.message}`);
       const { demo, params, sample, seed } = run;
@@ -302,16 +306,21 @@ export function engine(find, send) {
       run.seed = seed;
       const { open, ...rest } = message;
       yield* work({ ...rest, reset: true });
+    } finally {
+      if (closed) run?.close(); // it was closed while this was on its way
     }
   }
   let tail = null; // what is still being waited for, if anything: messages are taken in turn
   const receive = (message) => {
-    const go = () => through(safely(message))?.catch((e) => send({ failed: e.message }));
+    const go = () => (closed ? undefined : through(safely(message))?.catch((e) => send({ failed: e.message })));
     const mine = tail ? tail.then(go) : go();
     if (!mine) return;
     tail = mine;
     mine.finally(() => tail === mine && (tail = null));
   };
-  receive.close = () => run?.close();
+  receive.close = () => {
+    closed = true;
+    run?.close();
+  };
   return receive;
 }
