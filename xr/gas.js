@@ -106,7 +106,8 @@ const PLANE = `#version 300 es
 in vec2 corner;
 void main() { gl_Position = vec4(corner, 0.0, 1.0); }`;
 const AT_ONCE = 4; // layers in one go: eight of 32-bit pairs are more than some chips hold
-const SLICE = 8; // layers brought back in one go
+const SLAB = 8; // layers brought back in one go
+const SLABS = 2; // and so many of them for each picture
 
 const f = (v) => (Number.isInteger(v) ? `${v}.0` : String(v));
 /** One half of a step, or the start, for the layers from `layer` on. */
@@ -162,12 +163,14 @@ const PHASE = `
   vec2 z = psi(p);
   return r.x > 0.0 ? vec2(z.x * turn.x - z.y * turn.y, z.x * turn.y + z.y * turn.x) : z;`;
 
+const COPY = "  return psi(p);";
+
 export class Gas {
   constructor(gl, gas = GAS) {
     if (!gl.getExtension("EXT_color_buffer_float")) throw new Error("This one needs pictures of full floating-point numbers, which this browser does not offer.");
     Object.assign(this, { gl, gas, dt: stepFor(gas), tools: { ...REST } });
     const of = (body) => program(gl, PLANE, SUMS(gas, body.replace("DAMPING", f(gas.damping))), "corner");
-    this.programs = { step: of(STEP), start: of(START), phase: of(PHASE) };
+    this.programs = { step: of(STEP), start: of(START), phase: of(PHASE), copy: of(COPY) };
     this.plane = gl.createVertexArray();
     gl.bindVertexArray(this.plane);
     gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
@@ -176,6 +179,7 @@ export class Gas {
     gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
     gl.bindVertexArray(null);
     this.rooms = [0, 1].map(() => this.#room(gas.n));
+    this.saved = this.#room(gas.n);
     this.start();
   }
   #room(n) {
@@ -200,7 +204,7 @@ export class Gas {
   get block() {
     return this.rooms[0].block;
   }
-  #pass(name, more = () => {}) {
+  #pass(name, more = () => {}, into = this.rooms[1]) {
     const { gl, gas, tools, rooms } = this;
     const { p, at } = this.programs[name];
     gl.useProgram(p);
@@ -217,14 +221,14 @@ export class Gas {
     gl.uniform1f(at("tight"), stiff(tools.apart));
     more(at);
     gl.bindVertexArray(this.plane);
-    rooms[1].frames.forEach((frame, i) => {
+    into.frames.forEach((frame, i) => {
       gl.bindFramebuffer(gl.FRAMEBUFFER, frame);
       gl.uniform1i(at("layer"), i * AT_ONCE);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     });
     gl.bindVertexArray(null);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    rooms.reverse();
+    if (into === rooms[1]) rooms.reverse();
   }
   /** The gas at rest in the trap as it is now. */
   start(settle = 280) {
@@ -240,18 +244,26 @@ export class Gas {
       });
     }
   }
+  /** Keeps ψ as it is now in `saved`, for as long as it takes to read. */
+  save() {
+    this.#pass("copy", () => {}, this.saved);
+  }
   /** Shines on the half where x > 0 until its phase has moved on by `angle`. */
   phase(angle) {
     this.#pass("phase", (at) => this.gl.uniform2f(at("turn"), Math.cos(angle), Math.sin(angle)));
   }
 }
 
-/** Brings ψ back from the graphics card a few layers at a time, without making it wait, and keeps a list of the vortices in it. */
+/**
+ * Keeps a list of the vortices in the gas. ψ comes back from the graphics card a few layers at a time, without making it wait. All of them
+ * are of one moment, which is saved for that, and the list is renewed only when the last of them is here.
+ */
 export class Lookout {
   constructor(gas) {
     this.gas = gas;
-    this.spare = Array.from({ length: 3 }, () => gas.gl.createBuffer());
+    this.spare = Array.from({ length: 2 * SLABS }, () => gas.gl.createBuffer());
     this.asked = []; // on their way, the oldest first
+    this.threads = new Threads(gas.gas.n);
     this.reset();
   }
   reset() {
@@ -261,62 +273,66 @@ export class Lookout {
       this.gas.gl.deleteSync(sync);
       this.spare.push(buffer);
     }
-    this.threads = new Threads(this.gas.gas.n);
     this.found = { pieces: [], many: 0 };
   }
   /** Once for each picture. `dense` is the |ψ|² below which there is no gas to speak of. */
   look(dense) {
-    this.#take(dense);
-    this.#ask();
+    this.#take();
+    for (let i = 0; i < SLABS; i++) this.#ask(dense);
   }
-  #take(dense) {
+  #take() {
     const { gas: { gl, gas: { n } }, threads, asked } = this;
-    let news = false;
     while (asked.length) {
-      const { sync, from, parts, buffer } = asked[0];
+      const { sync, from, parts, buffer, dense } = asked[0];
       const state = gl.clientWaitSync(sync, 0, 0);
       if (state !== gl.ALREADY_SIGNALED && state !== gl.CONDITION_SATISFIED) break;
       asked.shift();
       gl.deleteSync(sync);
-      const got = (this.got ??= new Float32Array(parts * n * n * SLICE));
+      const got = (this.got ??= new Float32Array(parts * n * n * SLAB));
       gl.bindBuffer(gl.PIXEL_PACK_BUFFER, buffer);
       gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, got);
       gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
       this.spare.push(buffer);
       const start = 2 * from * n * n;
       if (parts === 2) threads.data.set(got, start);
-      else for (let q = 0; q < n * n * SLICE; q++) {
+      else for (let q = 0; q < n * n * SLAB; q++) {
         threads.data[start + 2 * q] = got[4 * q];
         threads.data[start + 2 * q + 1] = got[4 * q + 1];
       }
-      threads.look(from - 1, from + SLICE, dense);
-      if (from + SLICE >= n) this.rounds++;
-      news = true;
+      const all = threads.gather(from, SLAB, dense);
+      if (!all) continue;
+      this.found = all;
+      this.rounds++;
+      this.next = 0;
     }
-    if (news) this.found = threads.find();
   }
-  #ask() {
-    const { gas: { gl, gas: { n }, rooms } } = this;
-    const buffer = this.spare.pop();
-    if (!buffer) return;
+  #ask(dense) {
+    const { gas, spare } = this;
+    const { gl, gas: { n } } = gas;
+    if (this.next >= n || !spare.length) return; // everything of this moment is on its way
+    if (!this.next) {
+      gas.save();
+      this.dense = dense;
+    }
+    const buffer = spare.pop();
     const from = this.next;
-    this.next = (from + SLICE) % n;
+    this.next += SLAB;
     gl.bindBuffer(gl.PIXEL_PACK_BUFFER, buffer);
     let parts;
-    for (let i = 0; i < SLICE; i++) {
-      if (i % AT_ONCE === 0) gl.bindFramebuffer(gl.FRAMEBUFFER, rooms[0].frames[(from + i) / AT_ONCE]);
+    for (let i = 0; i < SLAB; i++) {
+      if (i % AT_ONCE === 0) gl.bindFramebuffer(gl.FRAMEBUFFER, gas.saved.frames[(from + i) / AT_ONCE]);
       gl.readBuffer(gl.COLOR_ATTACHMENT0 + (i % AT_ONCE));
       if (!i) {
         // Some hand over pairs, and all hand over fours.
         this.parts ??= gl.getParameter(gl.IMPLEMENTATION_COLOR_READ_FORMAT) === gl.RG && gl.getParameter(gl.IMPLEMENTATION_COLOR_READ_TYPE) === gl.FLOAT ? 2 : 4;
         parts = this.parts;
-        gl.bufferData(gl.PIXEL_PACK_BUFFER, 4 * parts * n * n * SLICE, gl.STREAM_READ);
+        gl.bufferData(gl.PIXEL_PACK_BUFFER, 4 * parts * n * n * SLAB, gl.STREAM_READ);
       }
       gl.readPixels(0, 0, n, n, parts === 2 ? gl.RG : gl.RGBA, gl.FLOAT, 4 * parts * n * n * i);
     }
     gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    this.asked.push({ sync: gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0), from, parts, buffer });
+    this.asked.push({ sync: gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0), from, parts, buffer, dense: this.dense });
     gl.flush();
   }
 }

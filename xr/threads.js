@@ -17,6 +17,7 @@ function zero([a, b, c, d]) {
   }
   return [Math.min(Math.max(u, 0), 1), Math.min(Math.max(v, 0), 1)];
 }
+const EDGE = 3; // so many points round a square say whether there is gas
 const turnOf = (a, b) => Math.atan2(a[0] * b[1] - a[1] * b[0], a[0] * b[0] + a[1] * b[1]);
 
 export class Threads {
@@ -33,7 +34,7 @@ export class Threads {
    */
   look(from, to, dense) {
     const { n, data, passes, signs } = this;
-    const edge = 3;
+    const edge = EDGE;
     const [low, high] = [Math.max(from, edge), Math.min(to, n - edge - 1)];
     // Both parts have to change sign among the four corners. Which signs a point has, in two bits, settles nearly all of them.
     for (let q = low * n * n; q < (high + 1) * n * n; q++) signs[q] = (data[2 * q] > 0 ? 1 : 0) | (data[2 * q + 1] > 0 ? 2 : 0);
@@ -55,7 +56,7 @@ export class Threads {
     const { n, data, passes, signs } = this;
     const stride = [1, n, n * n];
     const size = (p) => data[2 * p] ** 2 + data[2 * p + 1] ** 2;
-    const edge = 3;
+    const edge = EDGE;
     for (let axis = 0; axis < 3; axis++) {
       const [u, v] = [stride[(axis + 1) % 3], stride[(axis + 2) % 3]];
       const corners = [q, q + u, q + u + v, q + v];
@@ -70,6 +71,15 @@ export class Threads {
       p[(axis + 2) % 3] += b;
       passes.set(3 * q + axis, p);
     }
+  }
+  /**
+   * For a block that comes in slabs, each whole layers thick, the first layers first: looks at what the newest slab, from layer `from` on,
+   * completes. Says what `find` finds once the last has come, and null before that, because half of one moment and half of another can
+   * have a turn between them that neither has.
+   */
+  gather(from, layers, dense) {
+    this.look(from - EDGE, from + layers - EDGE, dense); // a square needs to know its neighbours this far on
+    return from + layers >= this.n ? this.find() : null;
   }
   /** The threads as short pieces [from, to], in points of the block, and how many threads there are of at least `long` pieces. */
   find(long = 4) {

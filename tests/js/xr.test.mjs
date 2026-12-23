@@ -502,6 +502,36 @@ test("a vortex is found where the gas has one, a line or a ring, and only there"
 test("the rod waits where there is no gas, however far the halves are pulled apart", () => {
   for (let apart = 0; apart <= FAR; apart += 0.1) assert.ok(potential(PARK[0], 0, PARK[1], { apart, trap: 1, beam: PARK, push: 0 }, GAS) > 1.1 * GAS.mu, `${apart}`);
 });
+test("a gas that is read in slabs shows no vortex that no moment of it had", () => {
+  // Two moments of the same calm gas, whose phases differ so that a turn stands wherever one is laid on the other.
+  const n = 80;
+  const at = (phase) => (x) => [Math.cos(phase(x)), Math.sin(phase(x))];
+  const [a, b] = [at(() => 0), at((x) => Math.PI + 0.07 * (x - 39.5))];
+  for (const f of [a, b]) assert.equal(threadsOf(f, { n, dense: 0.84 }).find().many, 0);
+  const slab = (threads, f, from) => { for (let k = from, q = 2 * from * n * n; k < from + 8; k++) for (let j = 0; j < n; j++) for (let i = 0; i < n; i++, q += 2) threads.data.set(f(i, j, k), q); };
+  const mixed = threadsOf(a, { n, dense: 0.84 });
+  slab(mixed, b, 0);
+  mixed.look(-1, 8, 0.84);
+  assert.equal(mixed.find().many, 1, "laid on each other they do have one");
+
+  const threads = new Threads(n);
+  for (const f of [a, b, a]) for (let from = 0; from < n; from += 8) {
+    slab(threads, f, from);
+    const all = threads.gather(from, 8, 0.84);
+    if (from + 8 < n) assert.equal(all, null, "nothing is said before the last slab");
+    else assert.deepEqual([all.many, all.pieces.length], [0, 0]);
+  }
+  // And one that is there is found as it would be in the whole block at once.
+  const real = (x, y) => [x - 30.3, y - 41.6].map((v) => v / Math.hypot(x - 30.3, y - 41.6, 1));
+  let last;
+  for (let from = 0; from < n; from += 8) {
+    slab(threads, real, from);
+    last = threads.gather(from, 8, 0.1);
+  }
+  const whole = threadsOf(real, { n }).find();
+  assert.equal(last.many, 1);
+  assert.equal(last.pieces.length, whole.pieces.length);
+});
 /** The scene with a gas that only counts its steps. */
 function counted(rate, seconds, script = {}) {
   const scene = new Condensate();
