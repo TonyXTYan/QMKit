@@ -108,12 +108,13 @@ energy(w::Harmonic, n::Integer) = (@nonnegative n; w.hbar * w.omega * (2n + 1) /
 function psi(w::Harmonic{T}, n::Integer, x::Real) where {T}
     @nonnegative n
     xi = x / w.x0
-    now = exp(-xi^2 / 2) / sqrt(sqrt(T(π)) * w.x0)
-    before = zero(now)
+    now, before, power = one(xi), zero(xi), -xi^2 / 2      # the state is now * e^power: far out the Gaussian alone would vanish
     for j in 1:n
         before, now = now, sqrt(T(2) / j) * xi * now - (j > 1 ? sqrt(T(j - 1) / j) * before : before)
+        size = abs(now)
+        size > 1000 && ((before, now, power) = (before / size, now / size, power + log(size)))
     end
-    return now
+    return now * exp(power) / sqrt(sqrt(T(π)) * w.x0)
 end
 
 mean_x(w::Harmonic, n::Integer) = (@nonnegative n; zero(w.x0))

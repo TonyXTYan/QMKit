@@ -76,6 +76,11 @@ end
     d = qm.DirichletGrid(n = 8000, x_min = -12 * ho.x0, x_max = 12 * ho.x0)
     @test qm.overlap(d, qm.psi.(ho, 7, d.x), qm.psi.(ho, 7, d.x)) ≈ 1 && abs(qm.overlap(d, qm.psi.(ho, 1, d.x), qm.psi.(ho, 7, d.x))) < 1e-9
     @test qm.sigma_x(ho, 0) * qm.sigma_p(ho, 0) ≈ 0.65
+    high(T, n, x) = qm.psi(qm.Wells.harmonic(omega = T(1)), n, T(x))                             # where the Gaussian alone is 0
+    @test high(Float64, 1000, 40) ≈ high(BigFloat, 1000, 40) ≈ 0.172250520732792
+    @test high(Float32, 100, 15) ≈ 0.012191742f0 rtol = 1e-4
+    line = range(-60, 60; length = 20001)
+    @test sum(abs2, high.(Float64, 1000, line)) * step(line) ≈ 1
 
     w = qm.Wells.infinite(L = 2, m = 1.5, hbar = 0.8)
     s = qm.superpose(w, [0.3, 0, 1im, -0.5, 0.2 + 0.1im, 0.7])
