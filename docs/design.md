@@ -38,7 +38,7 @@ Teaching needs closed forms and 1D numerics in a browser; the simulations need l
 ```
 QMKit/
   docs/design.md          this file
-  docs/demos.md           using and writing demos
+  docs/*.md               the documentation, published with spec/ at tonyxtyan.github.io/QMKit/docs/
   spec/                   the API and conventions: names, arguments, units
   oracle/                 reference values, shared by every implementation
     generate.py           mpmath, high precision; writes oracle.csv

@@ -1,0 +1,53 @@
+# Accuracy and tests
+
+How each result is checked, how close it comes, and what limits it. You can run all of it yourself.
+
+## Three independent checks
+
+**Against numbers worked out another way.** [`oracle/generate.py`](../oracle/generate.py) computes 548 reference values with 22 to 40 digits, using nothing from QMKit: closed forms in high precision, and series, integrals and differential equations where there is none. `qmkit`, `qmkit.js`, `qmkit_rs` and the WebAssembly build all have to reproduce them. The tolerance stands beside each value in [`oracle.csv`](../oracle/oracle.csv): a relative $10^{-10}$ or better for all but 18 of them, and never worse than $10^{-6}$.
+
+**Against the laws.** Property tests draw random settings and check what must hold for any: the norm is kept, a step back undoes a step, the transform and its inverse cancel, $T + R = 1$, eigenstates are orthogonal and solve their equation, an eraser's two halves add up to the whole. Where a simulation and a closed form describe the same thing, they are compared: a free packet, transmission through a wall, cyclotron motion, the Aharonov–Bohm phase.
+
+**Against each other.** The Python and the Rust track share no code, so the tests give both the same input and compare the output directly. They agree to ten digits or better, and the states of `solve1d.eigen`, which the two find in different ways, to eight.
+
+## What limits a result
+
+| | Limited by |
+|---|---|
+| Closed forms | round-off, a few parts in $10^{15}$ for most |
+| `evolve1d`, `evolve2d` | the time step, as $dt^2$, and the grid. Smooth potentials converge exponentially in $dx$, walls made with `coverage` faster than $dx^2$. See [Choosing the step](evolution.md#choosing-the-step) |
+| `solve1d.eigen` | the stencil, as $dx^2$ |
+| `solve1d.shoot` | Numerov's rule, as $dx^4$ for a smooth potential |
+| `lattice` | 25 plane waves for each $k$. Enough for the lowest bands, and less so the higher the band and the deeper the lattice |
+| `condensate` | the model: many atoms, Thomas–Fermi shape, interactions to first order |
+| `shor` | memory and patience: moduli up to 8192 and registers up to 26 qubits |
+
+An agreement with a closed form says that the equation was solved well. Whether the equation describes your experiment is another question. Each demo's page says what its model leaves out, and so does the [API](../spec/api.md) for each function.
+
+## Errors
+
+A setting outside a function's range is refused with a message that names it: `ValueError` in Python, `RangeError` in JavaScript, `Err` in Rust.
+
+```python
+import qmkit as qm
+
+try:
+    qm.wells.finite(V0=-5, a=1)
+except ValueError as e:
+    message = str(e)
+message                       # "V0 must be positive, got -5"
+```
+
+What cannot be refused is a grid that is too coarse or a step that is too long. For those, halve and compare.
+
+## Run the checks
+
+```sh
+git clone https://github.com/TonyXTYan/QMKit && cd QMKit
+pip install numpy pytest hypothesis maturin
+tools/check_all.sh
+```
+
+It also needs [rustup](https://rustup.rs) and Node 18 or later. `tools/check_all.sh --oracle` works the reference values out again as well, with `mpmath`.
+
+The examples in these pages are part of the checks. Each value in a comment is compared with what the line gives, in Python on both tracks and in JavaScript on both. If you find one that is wrong, or a test that ought to exist, [open an issue](https://github.com/TonyXTYan/QMKit/issues).

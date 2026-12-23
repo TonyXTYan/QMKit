@@ -6,6 +6,9 @@ systems in closed form, and a gallery of demos that solve it all live in the bro
 **[See the demos](https://tonyxtyan.github.io/QMKit/demo/)**: thirty of them, from tunnelling and the hydrogen atom to Bell tests,
 Shor's algorithm and quantum mini golf.
 
+**[Read the documentation](https://tonyxtyan.github.io/QMKit/docs/)**: how to install and use it, how the methods work, the physics each module computes,
+and the whole API.
+
 **Status: version 0.1.0, early.** What is here is tested, but names may still change. Nothing is on PyPI, npm or crates.io yet. MIT licence.
 
 ## What it covers
@@ -99,6 +102,7 @@ one and a flat picture where there is not. The pages load one font from Google F
 | `demos/kit/` | what runs and draws them, on the site or in another project |
 | `dist/` | the library and the demos as plain scripts for other projects, written by `tools/bundle.mjs` |
 | `examples/texcast/` | three demos on TeXCast slides |
+| `docs/` | the documentation, which `tools/build_docs.sh` turns into pages together with `spec/` |
 | `tests/` | one Python suite and one JavaScript suite, each run against both of its implementations, and the demos' tests |
 | `tools/` | the builds, and `check_all.sh` |
 
