@@ -515,7 +515,7 @@ test("tools/add_preview.mjs puts another branch beside the site and leaves the s
     const made = readdirSync(join(site, "claude-dev"), { recursive: true });
     assert.ok(!made.includes("previews.json"));
     for (const file of made.filter((f) => f.endsWith(".html"))) assert.match(readFileSync(join(site, "claude-dev", file), "utf8"), /<meta name="robots" content="noindex">/);
-    assert.deepEqual(JSON.parse(readFileSync(join(site, "previews.json"), "utf8")).previews.map((p) => p.path), ["demo/", "claude-dev/"]);
+    assert.deepEqual(JSON.parse(readFileSync(join(site, "previews.json"), "utf8")).previews.map((p) => p.path), ["./", "claude-dev/"]);
   } finally {
     rmSync(site, { recursive: true });
   }
