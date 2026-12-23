@@ -39,6 +39,7 @@ step "Python suite: qmkit and qmkit_rs"; QMKIT_STRICT=1 "$venv/bin/python" -m py
 step "JS suite: qmkit.js and wasm";     QMKIT_STRICT=1 node tests/js/test.mjs
 step "2D steps on the GPU";             node tests/js/webgpu.test.mjs   # against a GPU only where the npm package webgpu is there
 step "Formulas proved in lean/";        QMKIT_STRICT=1 "$venv/bin/python" lean/bridge/compare.py
+step "GPU check";                       node tests/js/gpu-page.test.mjs
 step "Bundles";                         node tools/bundle.mjs --check
 step "Demo physics";                    node tests/js/demos.test.mjs
 step "Demo physics, the later five";    node tests/js/more-demos.test.mjs
@@ -49,6 +50,7 @@ step "Demos to play with";              node tests/js/play.test.mjs
 step "More demos to play with";         node tests/js/play-more.test.mjs
 step "Bragg pulses";                    node tests/js/bragg.test.mjs
 step "Superposed Bragg pulses";         node tests/js/superposed-bragg.test.mjs
+step "WebXR scenes";                    node tests/js/xr.test.mjs
 step "Demo pages";                      node tests/js/gallery.test.mjs
 step "Documentation: pages and links";  docs="$(mktemp -d)"; tools/build_docs.sh "$docs"; rm -r "$docs"; node tests/docs/pages.test.mjs
 step "Documentation: examples";         for track in qmkit qmkit_rs; do MPLBACKEND=agg "$venv/bin/python" tests/docs/examples.py "$track"; done

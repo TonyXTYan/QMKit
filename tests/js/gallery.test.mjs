@@ -14,12 +14,13 @@ import vm from "node:vm";
 import { $, all, clock, frames, observers, parse, run, settle } from "./page.mjs";
 import { demos, find } from "../../demos/all.js";
 import { KINDS, choice, define } from "../../demos/kit/define.js";
-import { forward, grid, lineOf, LINKS, page, parts, recorded } from "../../tools/pages.mjs";
+import { forward, grid, lineOf, LINKS, XR, page, PAGES, parts, recorded } from "../../tools/pages.mjs";
 import { fresh } from "../../tools/fresh.mjs";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
 
 const NAMES = Object.keys(KINDS).flatMap((kind) => demos.filter((demo) => demo.kind === kind)).map((demo) => demo.name); // as on the site
+const CARDS = Object.keys(KINDS).flatMap((kind) => [...demos, ...PAGES].filter((it) => it.kind === kind)).map((it) => it.name); // with the pages that are not demos
 const views = new Map(); // the one that is open
 /** Goes to a demo's page, as following a link does: everything of the page before is gone. */
 const open = (name) => {
@@ -380,9 +381,9 @@ test("the scene from above fits its canvas and keeps its proportions, either way
 // --- the grid, the build and the old addresses ----------------------------------------------------------------------------------
 test("the grid has every demo once, in order, with a picture, a line that fits and its page's address", () => {
   const html = grid();
-  assert.deepEqual([...html.matchAll(/<a class="card" href="(.*?)"/g)].map((m) => m[1]), NAMES.map((name) => `${name}/`));
-  assert.equal(html.match(/<img /g).length, NAMES.length);
-  for (const demo of demos) {
+  assert.deepEqual([...html.matchAll(/<a class="card" href="(.*?)"/g)].map((m) => m[1]), CARDS.map((name) => `${name}/`));
+  assert.equal(html.match(/<img /g).length, CARDS.length);
+  for (const demo of [...demos, ...PAGES]) {
     assert.match(demo.name, /^[a-z][a-z0-9-]*$/, "a name is an address");
     assert.ok(lineOf(demo).length <= 90, `the line of ${demo.name} is ${lineOf(demo).length} letters long`);
   }
@@ -395,7 +396,7 @@ test("the grid has a part for each kind that has a demo, and a link to it with t
   const seen = (html) => [...html.matchAll(/<section id="(.*?)">([\s\S]*?)<\/section>/g)].map(([, id, its]) => [id, its.match(/class="card"/g).length]);
   const links = (html) => [...html.matchAll(/<a href="#(.*?)">.*? <span>(\d+)<\/span>/g)].map(([, id, n]) => [id, Number(n)]);
   const now = seen(grid());
-  assert.deepEqual(now, Object.keys(KINDS).map((kind) => [kind, demos.filter((d) => d.kind === kind).length]).filter(([, n]) => n));
+  assert.deepEqual(now, Object.keys(KINDS).map((kind) => [kind, [...demos, ...PAGES].filter((d) => d.kind === kind).length]).filter(([, n]) => n));
   assert.deepEqual(links(grid()), now);
   assert.deepEqual(parts().find(([kind]) => kind === "games")[3].map((d) => d.name), ["sandbox", "bowling", "golf", "galton", "sculptor", "catch"]);
   // One more of a kind appears at the end of its part, wherever it stands in the list, and a part is there from its first demo on.
@@ -539,7 +540,7 @@ test("tools/build_site.sh writes every file that the pages and scripts need", { 
   try {
     execFileSync("bash", [join(root, "tools/build_site.sh"), site], { stdio: "ignore" });
     const files = readdirSync(site, { recursive: true });
-    assert.equal(files.filter((f) => f.endsWith("index.html") && !f.startsWith("docs/")).length, NAMES.length + 3); // the grid, the old address and the root
+    assert.equal(files.filter((f) => f.endsWith("index.html") && !f.startsWith("docs/")).length, CARDS.length + XR.scenes.length + 3); // the grid, the old address and the root
     assert.ok(files.includes("docs/index.html"), "the documentation, which tests/docs looks into");
     for (const file of files.filter((f) => f.endsWith(".js"))) {
       for (const [, needed] of readFileSync(join(site, file), "utf8").matchAll(/^(?:import|export|}) ?(?:.*?from )?"(.*?)"/gm)) {
@@ -554,7 +555,8 @@ test("tools/build_site.sh writes every file that the pages and scripts need", { 
     // Every style and script is asked for with a mark, and the same one all over the demos: two marks would be two copies of a module.
     const asked = (under) => files.filter((f) => /\.(js|html)$/.test(f) && under(f)).flatMap((f) =>
       [...readFileSync(join(site, f), "utf8").matchAll(f.endsWith(".js") ? /"\.\.?\/[\w./-]+\.js(.*?)"/g : /<(?:link|script)\b[^>]*? (?:href|src)="(?!https:)[^"?]+\.(?:css|js)(.*?)"/g)].map((m) => m[1]));
-    for (const under of [(f) => !f.startsWith("docs/"), (f) => f.startsWith("docs/")]) {
+    // The documentation and the WebXR scenes bring all that they load with them, each with a mark of its own.
+    for (const under of [(f) => !/^(docs|xr)\//.test(f), (f) => f.startsWith("docs/"), (f) => f.startsWith("xr/")]) {
       const marks = new Set(asked(under));
       assert.equal(marks.size, 1);
       assert.match([...marks][0], MARK);
@@ -570,8 +572,9 @@ test("tools/build_site.sh writes every file that the pages and scripts need", { 
     }
     // The grid is the front page, its addresses all lead under demo/, and every demo leads back to it.
     const read = (file) => readFileSync(join(site, file), "utf8");
-    assert.deepEqual([...read("index.html").matchAll(/<a class="card" href="(.*?)"/g)].map((m) => m[1]), NAMES.map((name) => `demo/${name}/`));
-    assert.match(read("demo/bell/index.html"), /<a class="all" href="\.\.\/\.\.\/">/);
+    assert.deepEqual([...read("index.html").matchAll(/<a class="card" href="(.*?)"/g)].map((m) => m[1]),
+      [...CARDS.map((name) => `demo/${name}/`), ...XR.scenes.map(({ name }) => `xr/${name}/`)]);
+    for (const name of ["bell", "gpu"]) assert.match(read(`demo/${name}/index.html`), /<a class="all" href="\.\.\/\.\.\/">/);
     assert.equal(sent(read("demo/index.html"), ""), "../");
     assert.equal(sent(read("demos/index.html"), "#bell"), "../demo/bell/");
     for (const [to] of LINKS) assert.ok(read("index.html").includes(`<a class="link" href="${to}">`));

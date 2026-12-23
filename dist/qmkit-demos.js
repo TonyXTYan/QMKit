@@ -3147,7 +3147,7 @@ const choice = (label, options, value, more = {}) => ({
 const KINDS = {
   educational: ["Educational", "Watch an effect happen, change what causes it, and read how it is worked out."],
   games: ["Games and sandboxes", "Throw, trap, sculpt and catch a wavefunction."],
-  utilities: ["Utilities", "Calculators for the lab, with numbers to take away."],
+  utilities: ["Utilities", "Calculators for the lab, and a check of your graphics card."],
 };
 
 /** Where `tell().story` goes among a demo's `words`. */

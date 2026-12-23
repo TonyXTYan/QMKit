@@ -10,6 +10,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { anchor, check, pages, read, root, tabs, write } from "../../tools/docs/build.mjs";
 import { demos } from "../../demos/all.js";
+import { PAGES } from "../../tools/pages.mjs";
 
 const out = mkdtempSync(join(tmpdir(), "qmkit-docs-"));
 process.on("exit", () => rmSync(out, { recursive: true, force: true }));
@@ -22,7 +23,7 @@ test("every file in docs/ and spec/ is a page, but for the design notes", () => 
 });
 
 test("links inside the site lead to a page and a heading that exist, or to a demo that does", () => {
-  const known = new Set(demos.map((d) => `demo/${d.name}/`));
+  const known = new Set([...demos, ...PAGES].map((d) => `demo/${d.name}/`));
   for (const [slug, text] of html) {
     for (const [, href] of text.matchAll(/(?:href|src)="([^"]+)"/g)) {
       if (/^https:/.test(href)) continue;
