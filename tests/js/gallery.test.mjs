@@ -470,14 +470,15 @@ test("tools/build_site.sh writes every file that the pages and scripts need", { 
   try {
     execFileSync("bash", [join(root, "tools/build_site.sh"), site], { stdio: "ignore" });
     const files = readdirSync(site, { recursive: true });
-    assert.equal(files.filter((f) => f.endsWith("index.html")).length, NAMES.length + 3); // the grid, the old address and the root
+    assert.equal(files.filter((f) => f.endsWith("index.html") && !f.startsWith("docs/")).length, NAMES.length + 3); // the grid, the old address and the root
+    assert.ok(files.includes("docs/index.html"), "the documentation, which tests/docs looks into");
     for (const file of files.filter((f) => f.endsWith(".js"))) {
       for (const [, needed] of readFileSync(join(site, file), "utf8").matchAll(/^(?:import|export|}) ?(?:.*?from )?"(.*?)"/gm)) {
         assert.ok(existsSync(join(site, dirname(file), needed)), `${file} needs ${needed}`);
       }
     }
     for (const file of files.filter((f) => f.endsWith(".html"))) {
-      for (const [, needed] of readFileSync(join(site, file), "utf8").matchAll(/ (?:src|href|srcset)="(?!https:|#)(.*?)"/g)) {
+      for (const [, needed] of readFileSync(join(site, file), "utf8").matchAll(/ (?:src|href|srcset)="(?!https:|#)([^"#]*)(?:#[^"]*)?"/g)) {
         assert.ok(existsSync(join(site, dirname(file), needed, needed.endsWith("/") ? "index.html" : "")), `${file} needs ${needed}`);
       }
     }

@@ -1,0 +1,191 @@
+# Evolving a wave
+
+The Schrödinger equation in time, $i\hbar\,\partial_t\psi = (T + V)\psi$, is solved by $\psi(t + dt) = e^{-i(T + V)dt/\hbar}\psi(t)$. This page derives the method that `evolve1d` and `evolve2d` use for that exponential, and says how to choose the step, let waves leave, and count what left.
+
+## The split step
+
+Each half of the Hamiltonian is easy by itself. $V$ is diagonal in $x$, so $e^{-iV dt/\hbar}$ is a phase at each point. $T = p^2/2m$ is diagonal in $k$, so $e^{-iT dt/\hbar}$ is a phase at each wavenumber, with a transform either side. The two do not commute, and applying one after the other is wrong at order $dt^2$ in each step. Putting half of $V$ on either side makes the step symmetric in time, which removes every even order of the error:
+
+$$
+e^{-i(T+V)dt/\hbar} = e^{-iV dt/2\hbar}\; e^{-iT dt/\hbar}\; e^{-iV dt/2\hbar} + O(dt^3)
+$$
+
+After a fixed time $t$ there are $t/dt$ steps, so the error is of order $dt^2$. Two properties hold exactly, whatever the step:
+
+- Every factor is a phase, so the norm stays 1 to round-off. A norm that holds is therefore no sign of a good step.
+- A step by $-dt$ undoes a step by $dt$, so you can run a wave backwards.
+
+Take an oscillator, where the exact state is known, and halve the step:
+
+```python
+import numpy as np
+import qmkit as qm
+
+grid = qm.Grid.periodic(n=256, length=40)
+well = qm.wells.harmonic(omega=1)
+state = qm.superpose(well, [1, 1, 1j])
+
+def error(dt):
+    evolve = qm.evolve1d.split_step(grid, 0.5 * grid.x**2, dt)
+    psi = evolve.step(state.psi(grid.x), round(1 / dt))
+    return grid.norm(psi - state.psi(grid.x, 1))
+
+error(0.1)                 # 1.42e-3
+error(0.05)                # 3.55e-4
+error(0.1) / error(0.05)   # 4.00
+```
+
+```js
+import * as qm from "./qmkit.js";
+
+const grid = qm.Grid.periodic({ n: 256, length: 40 });
+const well = qm.wells.harmonic({ omega: 1 });
+const state = qm.superpose({ basis: well, coeffs: [1, 1, { re: 0, im: 1 }] });
+
+function error(dt) {
+  const V = grid.x.map((x) => 0.5 * x * x);
+  const psi = qm.evolve1d.splitStep({ grid, V, dt }).step(state.psi(grid.x), Math.round(1 / dt));
+  const exact = state.psi(grid.x, 1);
+  return grid.norm({ re: psi.re.map((v, i) => v - exact.re[i]), im: psi.im.map((v, i) => v - exact.im[i]) });
+}
+
+error(0.1);                // 1.42e-3
+error(0.05);               // 3.55e-4
+error(0.1) / error(0.05);  // 4.00
+```
+
+## Choosing the step
+
+The error comes from the commutator of $T$ and $V$, so it grows with how steep the potential is and how fast the wave crosses it. A step is a fair first guess when the phases it applies are well below 1 for the energies that take part:
+
+$$
+\frac{V dt}{\hbar} \ll 1, \qquad \frac{\hbar k^2 dt}{2m} \ll 1
+$$
+
+Then halve it and see whether the number you want moves. Do the same with the spacing. The two errors are independent, so a finer grid does not repair a long step.
+
+With $V = 0$ the step is exact and any $dt$ will do.
+
+## Edges that absorb
+
+The grid is a ring: what leaves on the right comes back on the left. If the wave would reach an edge, give it a layer to die in. `absorbing_mask(grid, width)` is 1 inside and falls smoothly to 0 across that width at each end, and the stepper multiplies it in after every step.
+
+```python
+grid = qm.Grid.periodic(n=512, length=80)
+packet = qm.packets.free_gaussian(sigma0=2, k0=3)
+free = np.zeros(grid.n)
+
+def left_over(width):
+    mask = qm.evolve1d.absorbing_mask(grid, width)
+    psi = qm.evolve1d.split_step(grid, free, dt=0.01, mask=mask).step(packet.psi(grid.x), 3000)
+    return grid.norm(psi)**2
+
+left_over(2)               # 2.7e-3
+left_over(5)               # 4.4e-6
+```
+
+By $t = 30$ the packet has travelled 90 units, past the edge at 40. A layer much wider than the wavelength, here $2\pi/3$, takes nearly all of it. A thin one is itself an obstacle, and sends some back.
+
+A mask acts once for each step, so what it does in a given time depends on $dt$. Settle on the step first and then on the width.
+
+## Two dimensions
+
+`evolve2d` is the same on a `Grid2D`. Both axes need a power of two of points. Here is a double slit: a wall with two openings, a packet, and a layer round the edge that plays the detector.
+
+```python
+grid = qm.Grid2D.periodic(n=(256, 256), length=(40, 40))
+openings = grid.gy.coverage(-2.5, -1.5) + grid.gy.coverage(1.5, 2.5)
+wall = grid.product(grid.gx.coverage(-0.5, 0.5), 1 - openings)
+
+psi = grid.product(qm.packets.free_gaussian(2, x0=-8, k0=5).psi(grid.x),
+                   qm.packets.free_gaussian(3).psi(grid.y))
+mask = qm.evolve2d.absorbing_mask(grid, width=(5, 3))
+evolve = qm.evolve2d.split_step(grid, 60 * wall, dt=0.005, mask=mask)
+
+hits = np.zeros(grid.shape)
+psi = evolve.step(psi, 1200, absorbed=hits)
+
+grid.norm(psi)**2 + grid.integrate(hits)          # 1.000000
+beyond = hits * (grid.x[:, None] > 0)
+grid.integrate(beyond)                            # 0.205  got through
+```
+
+```js
+{
+  const grid = qm.Grid2D.periodic({ n: [256, 256], length: [40, 40] });
+  const [low, high] = [grid.gy.coverage(-2.5, -1.5), grid.gy.coverage(1.5, 2.5)];
+  const wall = grid.product(grid.gx.coverage(-0.5, 0.5), low.map((v, j) => 1 - v - high[j]));
+
+  let psi = grid.product(qm.packets.freeGaussian({ sigma0: 2, x0: -8, k0: 5 }).psi(grid.x),
+                         qm.packets.freeGaussian({ sigma0: 3 }).psi(grid.y));
+  const mask = qm.evolve2d.absorbingMask({ grid, width: [5, 3] });
+  const evolve = qm.evolve2d.splitStep({ grid, V: wall.map((v) => 60 * v), dt: 0.005, mask });
+
+  const hits = new Float64Array(grid.size);
+  psi = evolve.step(psi, 1200, hits);
+
+  grid.norm(psi) ** 2 + grid.integrate(hits);     // 1.000000
+  const beyond = hits.map((v, at) => (grid.x[Math.floor(at / grid.ny)] > 0 ? v : 0));
+  grid.integrate(beyond);                         // 0.205  got through
+}
+```
+
+`absorbed` collects $|\psi|^2(1 - \text{mask}^2)$ at every step, where it was lost. So the books close, and `hits * grid.dA` is the chance of a click in each cell. Added up along the way to the screen, it shows the fringes:
+
+![Clicks along the screen behind the double slit: a central peak at y = 0, peaks at about -5 and 5 with two thirds of its height, and smaller ones further out.](figures/fringes.svg)
+
+The fringes stand where they should. Two slits a distance $s = 4$ apart are in step where $s\sin\theta = \lambda = 2\pi/5$, so $\sin\theta = 0.31$, and some 16 units behind the wall, where most of the wave is absorbed, that is 5 units off the axis. The [double slit demo](https://tonyxtyan.github.io/QMKit/demo/double-slit/) runs the same calculation.
+
+## A magnetic field
+
+A vector potential changes $T$ to $(p - A)^2/2m$. Pass `A` as a pair of arrays on the grid, the potential times the charge. The two parts of the kinetic energy no longer commute, so a step has five factors, $V/2,\ x/2,\ y,\ x/2,\ V/2$, and is still second order.
+
+Along one axis a vector potential is only a change of phase: with $\Lambda(x) = \int^x A\,dx'$,
+
+$$
+(p - A)\,e^{i\Lambda/\hbar}f = e^{i\Lambda/\hbar}\,p f
+$$
+
+So each factor undoes the phase, turns each $k$ as before, and puts the phase back. It is exact in itself, which keeps the step unitary and independent of the gauge.
+
+That is all it takes for the Aharonov–Bohm effect. `flux_tube` is the potential of a thin coil. Outside the coil the field is zero, yet $\oint A\cdot dl = \Phi$ round it, so two ways past the coil differ in phase by $q\Phi/\hbar$:
+
+```python
+grid = qm.Grid2D.periodic(n=128, length=32)
+A = qm.evolve2d.flux_tube(grid, flux=0.5, radius=1)          # half a flux quantum
+start = grid.product(qm.packets.free_gaussian(1, x0=6).psi(grid.x),
+                     qm.packets.free_gaussian(1, k0=3).psi(grid.y))
+nothing = np.zeros(grid.shape)
+angle = np.arctan2(grid.y[None, :], grid.x[:, None])
+
+with_coil = qm.evolve2d.split_step(grid, nothing, 0.01, A=A).step(start * np.exp(0.5j * angle), 50)
+without = qm.evolve2d.split_step(grid, nothing, 0.01).step(start, 50)
+np.max(abs(abs(with_coil)**2 - abs(without)**2)) < 1e-6      # True  a wave on one side feels nothing
+grid.norm(with_coil - without * np.exp(0.5j * angle)) < 1e-4   # True  but it has the phase
+```
+
+Let a wave pass on both sides, and the phase becomes a shift of the fringes. The [Aharonov–Bohm demo](https://tonyxtyan.github.io/QMKit/demo/aharonov-bohm/) does that.
+
+## A potential that changes in time
+
+A stepper is built for one potential. For one that changes, build a stepper for each step, with the potential in the middle of it. That keeps the second order. An oscillator pushed by a force $F\sin\omega t$ follows its classical path exactly, so this can be checked:
+
+```python
+grid = qm.Grid.periodic(n=256, length=30)
+F, omega, dt = 0.5, 2.0, 0.01
+
+psi = qm.wells.harmonic(omega=1).psi(0, grid.x)
+for j in range(300):
+    t = (j + 0.5) * dt
+    V = 0.5 * grid.x**2 - F * np.sin(omega * t) * grid.x
+    psi = qm.evolve1d.split_step(grid, V, dt).step(psi)
+
+grid.moments(psi)["mean"]                             # 0.0936
+F * (omega * np.sin(3) - np.sin(omega * 3)) / (omega**2 - 1)    # 0.0936
+```
+
+Building a stepper costs about as much as a step. Potentials that know their own time are planned.
+
+## What it does not do
+
+One particle, one or two dimensions, uniform periodic grids. No imaginary time, no nonlinear term and no adaptive step. For lowest states use [`solve1d.eigen`](states.md#any-potential).

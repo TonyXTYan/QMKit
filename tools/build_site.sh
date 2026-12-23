@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Builds the whole site, as it stands at tonyxtyan.github.io/QMKit/, into a folder that any static host can serve. Needs Node 18 or later.
-#     tools/build_site.sh OUT        OUT/ is the grid and OUT/demo/<name>/ each demo. OUT/demo/ and OUT/demos/ send older links on
+#     tools/build_site.sh OUT        OUT/ is the grid, OUT/demo/<name>/ each demo and OUT/docs/ the documentation. OUT/demo/ and OUT/demos/
+#                                    send older links on
 # To look at it:
 #     tools/build_site.sh /tmp/site && python3 -m http.server -d /tmp/site
 set -euo pipefail
@@ -11,3 +12,4 @@ out="${1:?usage: tools/build_site.sh OUT}"
 sha="$(git -C "$root" rev-parse --short=7 HEAD 2>/dev/null || true)"
 printf '{\n  "schema": 1,\n  "site": "QMKit",\n  "visibility": "public",\n  "previews": [\n    { "path": "./", "label": "QMKit demos", "branch": "main"%s }\n  ]\n}\n' \
   "${sha:+, \"sha\": \"$sha\"}" > "$out/previews.json"
+"$root/tools/build_docs.sh" "$out/docs"

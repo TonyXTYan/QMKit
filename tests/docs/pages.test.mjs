@@ -1,0 +1,73 @@
+// The documentation as tools/docs/build.mjs writes it: every page is there, every link leads somewhere, and nothing is left unread.
+//
+//     node tests/docs/pages.test.mjs        after tools/build_docs.sh, which fetches what the build needs
+
+import assert from "node:assert/strict";
+import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+import { anchor, check, pages, read, root, tabs, write } from "../../tools/docs/build.mjs";
+import { demos } from "../../demos/all.js";
+
+const out = mkdtempSync(join(tmpdir(), "qmkit-docs-"));
+process.on("exit", () => rmSync(out, { recursive: true, force: true }));
+const all = write(out);
+const html = new Map(pages.map(({ slug }) => [slug, readFileSync(join(out, slug, "index.html"), "utf8")]));
+
+test("every file in docs/ and spec/ is a page, but for the design notes", () => {
+  const files = ["docs", "spec"].flatMap((dir) => readdirSync(join(root, dir)).filter((f) => f.endsWith(".md")).map((f) => `${dir}/${f}`));
+  assert.deepEqual(files.filter((f) => f !== "docs/design.md").sort(), pages.map((p) => p.file).sort());
+});
+
+test("links inside the site lead to a page and a heading that exist, or to a demo that does", () => {
+  const known = new Set(demos.map((d) => `demo/${d.name}/`));
+  for (const [slug, text] of html) {
+    for (const [, href] of text.matchAll(/(?:href|src)="([^"]+)"/g)) {
+      if (/^https:/.test(href)) continue;
+      const { pathname, hash } = new URL(href, `https://site.example/docs/${slug && `${slug}/`}`);
+      const to = pathname.slice(1);
+      if (!to.startsWith("docs/")) {
+        assert.ok(to === "" || known.has(to), `${slug}: ${href}`);
+        continue;
+      }
+      const file = to.slice("docs/".length);
+      if (/\.\w+$/.test(file)) assert.ok(readFileSync(join(out, file)).length > 100, `${slug}: ${href}`);
+      else {
+        const page = html.get(file.replace(/\/$/, ""));
+        assert.ok(page, `${slug}: ${href}`);
+        if (hash && hash !== "#text") assert.ok(page.includes(`id="${decodeURIComponent(hash.slice(1))}"`), `${slug}: ${href}`);
+      }
+    }
+  }
+});
+
+test("no Markdown or LaTeX is left in the words, and nothing is undefined", () => {
+  for (const [slug, text] of html) {
+    const words = text.replace(/<(pre|script|annotation|code)[\s\S]*?<\/\1>/g, "").replace(/<[^>]*>/g, "");
+    assert.doesNotMatch(words, /\$|\*\*|\]\(|```|\\[a-z]+|undefined|\[object/, slug);
+    assert.equal(text.match(/<h1>/g).length, 1, slug);
+  }
+});
+
+test("each demo that has a module is linked from the page that explains it", () => {
+  const linked = new Set([...html.values()].flatMap((text) => [...text.matchAll(/demo\/([\w-]+)\//g)].map((m) => m[1])));
+  for (const name of ["path-integral", "eraser", "bell", "hong-ou-mandel", "ghost", "cat", "reference-frames", "bloch", "zeno", "bloch-oscillations",
+    "hanbury-brown-twiss", "stern-gerlach", "squeezing", "condensate", "grover", "shor", "ion-gate", "teleportation", "hydrogen"]) assert.ok(linked.has(name), name);
+});
+
+test("headings are named as GitHub names them, and a link to a missing one stops the build", () => {
+  assert.equal(anchor("4. Wells, barriers, steps"), "4-wells-barriers-steps");
+  assert.equal(anchor("`Grid` (1D)".replaceAll("`", "")), "grid-1d");
+  const page = read(pages[1]);
+  assert.throws(() => check([...all.filter((p) => p.slug !== page.slug), { ...page, links: [["api", "nowhere"]] }]), /no heading #nowhere/);
+});
+
+test("neighbouring blocks in different languages share a row of tabs, and others stay apart", () => {
+  const block = (lang) => `<pre data-lang="${lang}"><code>x</code></pre>\n`;
+  assert.equal(tabs(block("Python") + block("JavaScript")).match(/class="tabs"/g).length, 1);
+  assert.doesNotMatch(tabs(`${block("Python")}<p>and</p>\n${block("JavaScript")}`), /tabs/);
+  assert.doesNotMatch(tabs(block("Python") + block("Python")), /tabs/);
+  assert.equal(tabs(`${block("TOML")}<p>and</p>\n${block("Python")}${block("JavaScript")}`).indexOf('<div class="tabs">') > 0, true);
+});

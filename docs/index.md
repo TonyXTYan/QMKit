@@ -1,0 +1,54 @@
+# QMKit documentation
+
+QMKit computes the quantum mechanics of an introductory course and a good way past it: wavefunctions on grids, their evolution in one and two dimensions, the textbook systems in closed form, and the physics behind a gallery of live demos. The same names work in Python, JavaScript and Rust.
+
+```python
+import qmkit as qm
+
+well = qm.wells.infinite(L=1)
+state = qm.superpose(well, [1, 1])        # equal parts of the two lowest states
+
+state.mean_energy                         # 12.337
+state.mean_x(0)                           # 0.3199
+state.mean_x(state.beat_period(1, 2) / 2) # 0.6801  half a beat later, on the other side
+```
+
+```js
+import * as qm from "./qmkit.js";
+
+const well = qm.wells.infinite({ L: 1 });
+const state = qm.superpose({ basis: well, coeffs: [1, 1] });   // equal parts of the two lowest states
+
+state.meanEnergy;                         // 12.337
+state.meanX(0);                           // 0.3199
+state.meanX(state.beatPeriod(1, 2) / 2);  // 0.6801  half a beat later, on the other side
+```
+
+## Where to go
+
+- **To use it for the first time:** [Getting started](start.md) installs it and solves one problem in two ways.
+- **To simulate something:** [Grids and transforms](grids.md), then [Evolving a wave](evolution.md). They say what a grid can hold, how large a time step may be, and how to check a result.
+- **To find a level or a transmission:** [States and scattering](states.md).
+- **To see why a formula holds:** the pages on [interference and entanglement](interference.md), [atoms and spins](atoms.md) and [quantum information](computing.md) derive what each module computes, from as little as it takes.
+- **To put a demo in a page, a notebook or a slide:** [Using and writing demos](demos.md).
+- **To look up a name:** the [API](../spec/api.md) lists everything, and [Conventions](../spec/conventions.md) fixes signs, factors and geometry.
+
+## Three habits of the library
+
+**It takes plain numbers.** Every constructor has `m` and `hbar`, both 1 unless you say otherwise, and nothing reads a global setting. Results come out in the units that went in. [Getting started](start.md#units) has an electron in electronvolts and nanometres.
+
+**Geometry is explicit.** The infinite well is `0 < x < L`, the finite well `-a < x < a`, the barrier `0 < x < a`. If your book puts them elsewhere, shift `x`.
+
+**A grid carries its own measure.** Sums over `x` have `dx` in them and sums over `k` have `dk`, so $\int|\psi|^2dx$ and $\int|\phi|^2dk$ are both 1 and no factor is left for you to remember. [Grids and transforms](grids.md) says where the factors come from.
+
+## What is here, and what is not yet
+
+This is version 0.1.0. What these pages describe is built and tested, but names may still change, and nothing is on PyPI, npm or crates.io yet.
+
+| | |
+|---|---|
+| Built | One particle on a 1D or 2D periodic grid, with a static potential, absorbing edges and, in 2D, a vector potential. Eigenstates and scattering in 1D. Closed forms for the rest |
+| Planned | More than two dimensions, several particles on one grid, time-dependent and pair potentials as objects, lattice pulses, and units for cold atoms |
+| Not planned | General open systems, which [QuTiP](https://qutip.org) does well, and plotting: functions return arrays |
+
+[Implementations](tracks.md) says which of the three languages has what.

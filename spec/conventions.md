@@ -26,9 +26,9 @@ The momentum axis of a periodic grid is the FFT's own: `dk = 2π/length`, ascend
 
 Symmetric, in `k`, with the minus sign forward:
 
-```
-φ(k) = (1/√(2π)) ∫ ψ(x) e^{−ikx} dx        ψ(x) = (1/√(2π)) ∫ φ(k) e^{+ikx} dk
-```
+$$
+\phi(k) = \frac{1}{\sqrt{2\pi}}\int \psi(x)\,e^{-ikx}\,dx, \qquad \psi(x) = \frac{1}{\sqrt{2\pi}}\int \phi(k)\,e^{+ikx}\,dk
+$$
 
 The momentum form is `ψ̃(p) = φ(p/ħ)/√ħ`. On a grid, `φ(k_m) = (dx/√(2π)) Σ_j ψ_j e^{−ik_m x_j}`, so
 `Σ|φ|²dk = Σ|ψ|²dx` holds exactly.
@@ -53,11 +53,11 @@ Finite well: `l = √(2m(E+V0))/ħ` inside, `κ = √(−2mE)/ħ` outside, `γ =
 
 Every stationary state carries `e^{−iEt/ħ}`. The free Gaussian packet is
 
-```
-ψ(x,t) = (2π)^{−1/4} σ₀^{1/2} (σ₀² + iħt/2m)^{−1/2} exp[ ik₀(x−x₀) − iħk₀²t/2m − (x−x₀−ħk₀t/m)² / (4(σ₀² + iħt/2m)) ]
-```
+$$
+\psi(x, t) = \frac{\sigma_0^{1/2}}{(2\pi)^{1/4}\,s} \exp\left[ik_0(x - x_0) - \frac{i\hbar k_0^2 t}{2m} - \frac{(x - x_0 - \hbar k_0t/m)^2}{4s^2}\right], \qquad s^2 = \sigma_0^2 + \frac{i\hbar t}{2m}
+$$
 
-with the principal square root. At `t = 0` it is `(2πσ₀²)^{−1/4} e^{−(x−x₀)²/4σ₀²} e^{ik₀(x−x₀)}` and its
+with $s$ the principal square root. At `t = 0` it is `(2πσ₀²)^{−1/4} e^{−(x−x₀)²/4σ₀²} e^{ik₀(x−x₀)}` and its
 transform is `(2σ₀²/π)^{1/4} e^{−σ₀²(k−k₀)²} e^{−ikx₀}`.
 
 ## 6. Spread

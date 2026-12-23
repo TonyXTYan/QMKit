@@ -14,7 +14,7 @@ import { css, phaseColour } from "../demos/kit/colour.js";
 import { still } from "../demos/kit/still.js";
 
 /** Other pages of the site that the front page links to: `[address from there, words]`. tests/js/gallery.test.mjs fails if one is missing. */
-export const LINKS = [];
+export const LINKS = [["docs/", "Documentation"]];
 
 const thumbs = join(dirname(fileURLToPath(import.meta.url)), "../demos/thumbs");
 const safe = (text) => String(text).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
