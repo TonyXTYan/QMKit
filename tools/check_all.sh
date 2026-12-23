@@ -40,10 +40,7 @@ step "Python suite: qmkit and qmkit_rs"; QMKIT_STRICT=1 "$venv/bin/python" -m py
 step "JS suite: qmkit.js and wasm";     QMKIT_STRICT=1 node tests/js/test.mjs
 step "2D steps on the GPU";             node tests/js/webgpu.test.mjs   # against a GPU only where the npm package webgpu is there
 step "Formulas proved in lean/";        QMKIT_STRICT=1 "$venv/bin/python" lean/bridge/compare.py
-skipped=""
-step "Wolfram paclet"
-if [[ "$(wolframscript -code 1+1 2> /dev/null)" == 2 ]]; then wolframscript -file wolfram/Tests/run.wls
-else skipped+=" Wolfram"; echo "skipped: there is no wolframscript with a licence on this machine"; fi
+step "GPU check";                       node tests/js/gpu-page.test.mjs
 step "Bundles";                         node tools/bundle.mjs --check
 step "Demo physics";                    node tests/js/demos.test.mjs
 step "Demo physics, the later five";    node tests/js/more-demos.test.mjs
@@ -58,5 +55,9 @@ step "Documentation: pages and links";  docs="$(mktemp -d)"; tools/build_docs.sh
 step "Documentation: examples";         for track in qmkit qmkit_rs; do MPLBACKEND=agg "$venv/bin/python" tests/docs/examples.py "$track"; done
                                         node tests/docs/examples.mjs
                                         node tests/docs/examples.mjs rust/target/wasm32-unknown-unknown/release/qmkit_wasm.wasm
+skipped=""
+step "Wolfram paclet"
+if [[ "$(wolframscript -code 1+1 2> /dev/null)" == 2 ]]; then wolframscript -file wolfram/Tests/run.wls
+else skipped+=" Wolfram"; echo "skipped: there is no wolframscript with a licence on this machine"; fi
 
 printf '\nall checks passed%s\n' "${skipped:+, but these were skipped:$skipped}"
