@@ -11,7 +11,7 @@ its momentum integral, two-photon interference by sums over both frequencies, fr
 bands by carrying the wave across one period, Grover's search by matrices on the whole register, the register of Shor's algorithm gate
 by gate and its fractions by best approximation, the trapped-ion gate by exponentials in the number basis of the motion, decay into a band by
 the matrix exponential of the level and one damped mode, correlated atoms by a Fourier integral over their source, large spins by exponentials of
-their matrices, the condensate by integrals along the line of sight, teleportation by projecting three qubits, and Bragg pulses by a Taylor series in time of the
+their matrices, the condensate in a trap by integrals along the line of sight, teleportation by projecting three qubits, and Bragg pulses by a Taylor series in time of the
 coupled equations, with more states than an implementation keeps. For small systems see the note at their section. What is defined on a grid (the levels of `solve1d.eigen`, steps in time) comes
 from dense matrices, and what follows a parameter (velocities, displacements, mean places) from derivatives and matrix elements, not from its formula.
 Each row is `id,func,params,expected,rtol,atol`; `params` is JSON. A test passes when
@@ -1245,6 +1245,197 @@ for g, delta, hbar, alpha, size, t in [(1.0, 0.0, 1.0, 4.0, 50, 8.0), (0.7, 1.3,
             add("cavity.level", {**p, "n": n, "upper": upper}, w[upper], 1e-13)
     chance = mp.fsum(mp.exp(-mp.mpf(alpha) ** 2) * mp.mpf(alpha) ** (2 * n) / mp.factorial(n) * abs(mp.expm(-1j * pair(n) * t / hbar)[1, 1]) ** 2 for n in range(size))
     add("cavity.excited", {**p, "alpha": alpha, "size": size, "t": t}, chance, 1e-11)
+
+# --- a condensate on a ring of points: the same energy, but its state followed from g = 0 by Newton's method on (T + V + g|ψ|² − μ)ψ = 0; steps with
+# --- interactions and with levels, from the matrices of their factors -------------------------------------------------------------------------------
+def still(V, length, g, m, hb):
+    """The state of least energy with ∫ψ² = 1, and T, on the way from the lowest state at g = 0."""
+    n = len(V)
+    d = mp.mpf(length) / n
+    T = mp.matrix([[mp.fsum((hb * 2 * pi * (k - n // 2) / length) ** 2 / (2 * m) * mp.cos(2 * pi * (k - n // 2) * mp.mpf(a - b) / n) for k in range(n)) / n for b in range(n)] for a in range(n)])
+    w, v = mp.eigsy(T + mp.diag([mp.mpf(x) for x in V]))
+    psi = [v[i, 0] / mp.sqrt(d) * mp.sign(mp.fsum(v[:, 0])) for i in range(n)]
+    mu = w[0]
+    for part in range(1, 21):
+        on = mp.mpf(g) * part / 20
+        for _ in range(8):
+            F = T * mp.matrix(psi)
+            off = mp.matrix([F[i] + (V[i] + on * psi[i] ** 2 - mu) * psi[i] for i in range(n)] + [(d * mp.fsum(x * x for x in psi) - 1) / 2])
+            J = mp.zeros(n + 1)
+            for i in range(n):
+                for j in range(n):
+                    J[i, j] = T[i, j] + (i == j) * (V[i] + 3 * on * psi[i] ** 2 - mu)
+                J[i, n], J[n, i] = -psi[i], d * psi[i]
+            move = mp.lu_solve(J, off)
+            psi, mu = [psi[i] - move[i] for i in range(n)], mu - move[n]
+    assert mp.norm(off) < 1e-30
+    return psi, mu, T, d
+
+
+wells = [0.5 * (0.5 * (j - 8)) ** 2 + 0.3 * (j % 3) for j in range(16)]
+for V, length, g, mh in [(wells, 8.0, 12.0, {}), (wells, 8.0, 0.0, ODD), ([0.0, 0.4, -0.9, 0.3, 1.0, 0.2, -0.3, 0.6, 0.8, 0.1, 0.5, 0.9], 7.0, 2.5, ODD), (wells, 8.0, -1.5, {})]:
+    psi, mu, T, d = still(V, mp.mpf(length), g, mp.mpf(mh.get("m", 1)), mp.mpf(mh.get("hbar", 1)))
+    p = {"V": V, "length": length, "g": g, **mh}
+    kinetic_, potential = d * (mp.matrix(psi).T * T * mp.matrix(psi))[0], d * mp.fsum(v * x * x for v, x in zip(V, psi))
+    interaction = d * mp.mpf(g) / 2 * mp.fsum(x**4 for x in psi)
+    assert abs(kinetic_ + potential + 2 * interaction - mu) < 1e-30
+    for name, value in [("mu", mu), ("energy", kinetic_ + potential + interaction), ("kinetic", kinetic_), ("interaction", interaction)]:
+        add(f"condensate1d.{name}", p, value, 1e-11, 1e-14)
+    for at in (3, 8):
+        add("condensate1d.psi", {**p, "at": at}, psi[at], 1e-9, 1e-11)      # the energy is flat at its least, so the state is known less well
+
+
+def dense_steps(rows, dt, steps, start, length, g, m, hb):
+    """Strang steps for waves on len(rows) levels, one matrix exponential of the levels at every point."""
+    levels, n = len(rows), len(start[0])
+    K = kinetic(n, mp.mpf(length), [mp.mpf(0)] * n, mp.mpf(dt), m, hb)
+    psi = [mp.matrix(s) for s in start]
+
+    def half():
+        for x in range(n):
+            here = mp.matrix([[rows[a][b][x] for b in range(levels)] for a in range(levels)])
+            dense = mp.fsum(abs(psi[a][x]) ** 2 for a in range(levels))
+            out = mp.expm(-1j * mp.mpf(dt) / (2 * hb) * (here + mp.mpf(g) * dense * mp.eye(levels))) * mp.matrix([psi[a][x] for a in range(levels)])
+            for a in range(levels):
+                psi[a][x] = out[a]
+    for _ in range(steps):
+        half()
+        psi = [K * s for s in psi]
+        half()
+    return psi
+
+
+m, hb = mp.mpf(ODD["m"]), mp.mpf(ODD["hbar"])
+start = [0.2, 0.5, 1.0, 0.7, 0.3, -0.4, -0.1, 0.0]
+V = [1.5, 0.0, -0.8, 0.6, 2.0, 0.1, -1.2, 0.4]
+for g in (3.0, -1.7):
+    p = {"length": 6.0, "V": V, "g": g, "dt": 0.2, "steps": 4, **ODD, "start": start, "at": 5}
+    parts("evolve1d.step", p, dense_steps([[[mp.mpf(v) for v in V]]], 0.2, 4, [start], 6.0, g, m, hb)[0][5], 1e-11, 1e-14)
+slope = [0.4 * (j - 4) for j in range(8)]
+flat = lambda *z: [mp.mpc(*z)] * 8
+two = [[slope, 0.6], [0.6, [-v for v in slope]]]
+three = [[V, 0.3, [0.0] * 8], [0.3, 0.5, slope], [[0.0] * 8, slope, -1.0]]
+for rows_, waves, g in [(two, [start, start[::-1]], 0.0), (three, [start, [0.0] * 8, [0.1 * j for j in range(8)]], 2.0)]:
+    full = [[[mp.mpf(z) for z in (e if isinstance(e, list) else [e] * 8)] for e in row] for row in rows_]
+    end = dense_steps(full, 0.25, 3, waves, 6.0, g, m, hb)
+    p = {"length": 6.0, "V": rows_, "g": g, "dt": 0.25, "steps": 3, **ODD, "start": waves}
+    for level in range(len(waves)):
+        parts("coupled1d.step", {**p, "level": level, "at": 2}, end[level][2], 1e-11, 1e-14)
+
+# --- a few levels whose matrix changes: a Taylor series in time of i ħ ψ' = (A + Bt + Ct²)ψ, summed at once over the whole time; and lines of levels
+# --- followed in small steps, block by block ----------------------------------------------------------------------------------------------------------
+def series(terms, psi, t, hb):
+    """ψ(t) from ψ(0): the coefficients follow one another, k iħ ψ_k = Σ terms[q] ψ_{k−1−q}."""
+    c, total, k = [psi], psi.copy(), 0
+    with mp.workdps(120):
+        while k < 40 or mp.norm(c[-1]) * mp.mpf(t) ** k > mp.mpf(10) ** -45:
+            k += 1
+            c.append(sum((terms[q] * c[k - 1 - q] for q in range(min(len(terms), k))), mp.zeros(len(psi), 1)) * (-1j / (mp.mpf(hb) * k)))
+            total += c[-1] * mp.mpf(t) ** k
+    return total
+
+
+sweep = [table([[-6.0, 0.4], [0.4, 6.0]]), table([[2.0, 0.0], [0.0, -2.0]])]
+bend = [table([[0.5, 0.2, 0.0], [0.2, -0.3, 0.6], [0.0, 0.6, 0.1]], [[0.0, 0.3, 0.0], [-0.3, 0.0, -0.1], [0.0, 0.1, 0.0]]),
+        table([[0.0, 0.4, 0.1], [0.4, 0.7, 0.0], [0.1, 0.0, -0.9]], [[0.0, 0.0, 0.5], [0.0, 0.0, 0.0], [-0.5, 0.0, 0.0]]),
+        table([[0.3, -0.2, 0.0], [-0.2, 0.0, 0.0], [0.0, 0.0, 0.2]])]
+for terms, psi, t, hbar in [(sweep, [[1.0, 0.0], [0.0, 0.0]], 6.0, 1.0), (bend, [[0.6, 0.0], [0.0, 0.5], [-0.3, 0.2]], 2.5, 1.3)]:
+    first = mp.matrix([mp.mpc(*z) for z in psi])
+    end = series([M for _, M in terms], first, t, hbar)
+    assert abs(mp.norm(end) - mp.norm(first)) < 1e-30
+    for at in range(len(psi)):
+        parts("levels.evolve", {"terms": [T for T, _ in terms], "psi": psi, "t": t, "hbar": hbar, "at": at}, end[at], 1e-8, 1e-8)
+
+cross = [table([[0.0, 0.3, 0.0], [0.3, 0.0, 0.0], [0.0, 0.0, 0.0]]), table([[1.0, 0.0, 0.0], [0.0, -1.0, 0.0], [0.0, 0.0, 1.5]])]
+places = [-2.0, -0.5, 0.4, 2.0]
+line = [None, None, None]                          # the third state is a line of its own, and the other two never meet
+for i in range(401):
+    x = mp.mpf(-2) + mp.mpf(i) / 100
+    w, v = mp.eigsy(cross[0][1][:2, :2].apply(mp.re) + x * cross[1][1][:2, :2].apply(mp.re))
+    for lower in (0, 1):
+        now = [v[0, lower], v[1, lower], mp.mpf(0)]
+        before = line[1 + lower][1] if i else [abs(z) == max(map(abs, now)) for z in now]     # the first is positive where it is largest
+        sign = mp.sign(mp.fsum(a * b for a, b in zip(now, before)))
+        line[1 + lower] = w[lower], [sign * z for z in now]
+    line[0] = x * mp.mpf(1.5), [mp.mpf(0), mp.mpf(0), mp.mpf(1)]
+    if x in (mp.mpf(40) / 100, 2):
+        for which in range(3):
+            p = {"terms": [T for T, _ in cross], "values": places, "place": places.index(float(x)), "line": which}
+            add("levels.follow.value", p, line[which][0], 1e-12, 1e-14)
+            for at in range(3):
+                add("levels.follow.vector", {**p, "at": at}, line[which][1][at], 1e-11, 1e-13)
+w = mp.eighe(bend[0][1] + bend[1][1] + bend[2][1], eigvals_only=True)
+for which in range(3):                             # these three never meet either, so they stay in order
+    add("levels.follow.value", {"terms": [T for T, _ in bend], "values": [0.0, 0.5, 1.0], "place": 2, "line": which}, w[which], 1e-12, 1e-14)
+
+# --- bosons on a few sites: aᵢ as matrices on every site's own numbers 0 to N, and then only what holds N atoms; spins as so many halves; and the edge of
+# --- a Mott lobe from how far one site gives way to a small field ⟨a⟩ ----------------------------------------------------------------------------------
+def many(atoms, sites, J, U, ring):
+    size = atoms + 1
+    low = mp.matrix(size, size)
+    for i in range(atoms):
+        low[i, i + 1] = mp.sqrt(i + 1)
+    everything = [s for s in itertools.product(range(size), repeat=sites)]
+    inside = sorted((i for i, s in enumerate(everything) if sum(s) == atoms), key=lambda i: [-x for x in everything[i]])
+    states = [everything[i] for i in inside]
+
+    def lift(on):
+        """A product with one matrix for each site, on the states that count."""
+        return mp.matrix([[mp.fprod(on[k][a[k], b[k]] if k in on else mp.mpf(a[k] == b[k]) for k in range(sites)) for b in states] for a in states])
+    number = low.T * low
+    hop = {(i, j): lift({i: number}) if i == j else lift({i: low.T, j: low}) for i in range(sites) for j in range(sites)}
+    H = sum((lift({i: number * number - number}) for i in range(sites)), mp.zeros(len(states))) * mp.mpf(U) / 2
+    for i in range(sites if ring else sites - 1):
+        H -= mp.mpf(J) * (hop[i, (i + 1) % sites] + hop[(i + 1) % sites, i])
+    return states, H, hop
+
+
+for atoms, sites, J, U, ring, hbar in [(2, 2, 1.0, 3.0, False, 1.0), (3, 3, 0.7, 2.1, True, 1.3), (4, 3, 1.0, -0.6, False, 1.0), (2, 4, 0.5, 6.0, True, 0.8)]:
+    states, H, hop = many(atoms, sites, J, U, ring)
+    p = {"atoms": atoms, "sites": sites, "J": J, "U": U, "ring": ring, "hbar": hbar}
+    w, v = mp.eigsy(H)
+    lowest = v[:, 0] * mp.sign(mp.fsum(v[:, 0]))
+    add("hubbard.energy", p, w[0], 1e-12, 1e-14)
+    n0 = hop[0, 0]
+    mean = lambda O, s: (s.H * O * s)[0]
+    for at in (0, len(states) - 1, len(states) // 2):
+        add("hubbard.ground", {**p, "at": at}, lowest[at], 1e-10, 1e-12)
+    add("hubbard.variance", {**p, "site": 0}, mean(n0 * n0, lowest) - mean(n0, lowest) ** 2, 1e-10, 1e-12)
+    add("hubbard.coherence", {**p, "at": [0, sites - 1]}, mean(hop[0, sites - 1], lowest), 1e-10, 1e-12)
+    for k in (0.0, 1.1):
+        spread = mp.fsum(mp.expj(mp.mpf(k) * (i - j)) * mean(hop[i, j], lowest) for i in range(sites) for j in range(sites)) / sites
+        add("hubbard.momentum", {**p, "k": k}, mp.re(spread), 1e-10, 1e-12)
+    first = mp.zeros(len(states), 1)
+    first[0] = 1                                    # all of them on the first site
+    end = mp.expm(-1j * H * mp.mpf(1.7) / mp.mpf(hbar)) * first
+    parts("hubbard.evolve", {**p, "t": 1.7, "at": 1}, end[1], 1e-11, 1e-13)
+    add("hubbard.numbers", {**p, "t": 1.7, "site": sites - 1}, mp.re(mean(hop[sites - 1, sites - 1], end)), 1e-11, 1e-13)
+
+for halves in (1, 2, 5):
+    every = list(itertools.product((0, 1), repeat=halves))                    # 1 is down
+    even = [[s for s in every if sum(s) == down] for down in range(halves + 1)]
+    for axis in "xyz":
+        for at in ((0, 1), (halves, halves), (halves, halves - 1)):
+            total = mp.mpc(0)
+            for a, b, q in itertools.product(even[at[0]], even[at[1]], range(halves)):
+                if a[:q] + a[q + 1:] == b[:q] + b[q + 1:]:
+                    total += {"x": mp.mpf(a[q] != b[q]), "y": (a[q] != b[q]) * mp.mpc(0, -1 if b[q] else 1), "z": (a[q] == b[q]) * mp.mpf(1 - 2 * a[q])}[axis] / 2
+            total /= mp.sqrt(len(even[at[0]]) * len(even[at[1]]))
+            part, value = ("im", total.imag) if axis == "y" else ("re", total.real)
+            add(f"spin.matrices_{part}", {"j": halves / 2, "axis": axis, "at": list(at)}, value, 1e-13, 1e-15)
+
+for mu, filling in [(0.41421356, 1), (0.1, 1), (0.95, 1), (1.4, 2), (2.7, 3)]:
+    with mp.workdps(60):
+        def one(field):
+            H = mp.diag([mp.mpf(n * (n - 1)) / 2 - mp.mpf(mu) * n for n in range(filling + 4)])
+            for n in range(filling + 3):
+                H[n, n + 1] = H[n + 1, n] = -field * mp.sqrt(n + 1)
+            return mp.eigsy(H, eigvals_only=True)[0]
+        tiny = mp.mpf(10) ** -12
+        gives = -(one(tiny) - one(0)) / tiny**2                               # the energy −χh² of a site in a field h = zJ⟨a⟩, against +zJ⟨a⟩² for having one
+        add("hubbard.lobe", {"mu": mu, "filling": filling}, 1 / gives, 1e-12)
+for mu, filling in [(1.2, 1), (0.8, 2)]:
+    add("hubbard.lobe", {"mu": mu, "filling": filling}, 0, 0.0, 0.0)
 
 out = pathlib.Path(__file__).with_name("oracle.csv")
 with out.open("w", newline="") as fh:

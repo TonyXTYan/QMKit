@@ -43,8 +43,41 @@ function small(family, name, p)
     return name == "level" ? qm.levels(atom, p["n"])[p["upper"]+1] : qm.excited(atom, qm.Fock.coherent(p["alpha"], p["size"]).psi, p["t"])
 end
 
+"Of condensates on a line, coupled levels and bosons on sites, likewise."
+function several(family, name, p)
+    if family == "condensate1d"
+        out = getproperty(qm.Solve1D.condensate(Float64.(p["V"]), qm.PeriodicGrid(n = Base.length(p["V"]), length = p["length"]), p["g"]; masses(p)...), Symbol(name))
+        return name == "psi" ? out[p["at"]+1] : out
+    elseif family == "coupled1d"
+        entry(e) = e isa AbstractVector ? Float64.(e) : e
+        grid = qm.PeriodicGrid(n = Base.length(p["start"][1]), length = p["length"])
+        steps = qm.Evolve1D.coupled(grid, [entry.(row) for row in p["V"]], p["dt"]; g = p["g"], masses(p)...)
+        return qm.step(steps, [complex(Float64.(s)) for s in p["start"]], p["steps"])[p["level"]+1][p["at"]+1]
+    elseif family == "levels"
+        terms = table.(p["terms"])
+        H(x) = sum(T * x^(k - 1) for (k, T) in enumerate(terms))
+        name == "evolve" && return qm.Levels.evolve(H, state(p["psi"]), [p["t"]]; hbar = p["hbar"])[1][p["at"]+1]
+        out = qm.Levels.follow(H, Float64.(p["values"]))
+        return endswith(name, "value") ? out.values[p["place"]+1][p["line"]+1] : out.vectors[p["place"]+1][p["at"]+1, p["line"]+1]
+    end
+    name == "lobe" && return qm.Hubbard.lobe(p["mu"]; filling = p["filling"])
+    chain = qm.Hubbard.chain(; pick(p, :atoms, :sites, :J, :U, :ring, :hbar)...)
+    if name in ("evolve", "numbers")
+        psi = qm.evolve(chain, [i == 1 ? 1.0 : 0.0 for i in eachindex(chain.states)], p["t"])
+        return name == "evolve" ? psi[p["at"]+1] : qm.numbers(chain, psi)[p["site"]+1]
+    end
+    energy, psi = qm.ground(chain)
+    name == "energy" && return energy
+    name == "ground" && return psi[p["at"]+1]
+    name == "variance" && return qm.variance(chain, psi)[p["site"]+1]
+    return name == "coherence" ? qm.coherence(chain, psi)[index(p)] : qm.momentum(chain, psi, p["k"])
+end
+
 function evaluate(func, p)
     family, name = split(func, "."; limit = 2)
+    if family in ("condensate1d", "coupled1d", "levels", "hubbard")
+        return endswith(func, "_im") ? imag(several(family, chopsuffix(name, "_im"), p)) : real(several(family, chopsuffix(name, "_re"), p))
+    end
     if family in ("matrix", "density", "lindblad", "fock", "cavity")
         return endswith(func, "_im") ? imag(small(family, chopsuffix(name, "_im"), p)) : real(small(family, chopsuffix(name, "_re"), p))
     end
@@ -90,7 +123,7 @@ function evaluate(func, p)
         V, start = array(p["V"]), array(p["start"])
         g = V isa Vector ? qm.PeriodicGrid(n = Base.length(V), length = p["length"]) : qm.Grid2D(n = size(V), length = Tuple(p["length"]))
         A = haskey(p, "A") ? (; A = Tuple(array.(p["A"]))) : (;)
-        return part(func, qm.step(getproperty(qm, V isa Vector ? :Evolve1D : :Evolve2D).split_step(g, V, p["dt"]; masses(p)..., A...), complex(start), p["steps"])[index(p)])
+        return part(func, qm.step(getproperty(qm, V isa Vector ? :Evolve1D : :Evolve2D).split_step(g, V, p["dt"]; masses(p)..., pick(p, :g)..., A...), complex(start), p["steps"])[index(p)])
     elseif func == "phase_space.wigner"
         g = qm.PeriodicGrid(n = p["n"], length = p["length"])
         psi = qm.psi.(qm.Packets.free_gaussian(; pick(p, :sigma0, :x0, :k0)...), g.x)
@@ -155,6 +188,7 @@ function evaluate(func, p)
         return qm.Hbt.g2(p["distance"], l; pick(p, :statistics, :blur, :axes)...)
     elseif family == "spin"
         name == "rotation" && return qm.Spin.rotation(p["j"], p["angle"])[index(p)]
+        startswith(name, "matrices") && return part(name, getproperty(qm.Spin.matrices(p["j"]), Symbol(p["axis"]))[index(p)])
         name == "kernel" && return qm.Spin.kernel(p["j"], get(p, "s", 0))[p["at"]+1]
         if haskey(p, "field")
             twist = permutedims(reduce(hcat, Vector{Float64}.(p["twist"])))

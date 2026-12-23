@@ -56,8 +56,50 @@ def _small(qm, func, p):
     return atom.levels(p["n"])[p["upper"]] if name == "level" else atom.excited(qm.fock.coherent(p["alpha"], p["size"])["psi"], p["t"])
 
 
+def _several(qm, func, p):
+    """Of condensates on a line, coupled levels and bosons on sites."""
+    module, name = func.split(".", 1)
+    if module == "condensate1d":
+        out = qm.solve1d.condensate(np.array(p["V"]), qm.Grid.periodic(len(p["V"]), p["length"]), p["g"], **_mp(p, "m", "hbar"))[name]
+        return out[p["at"]] if name == "psi" else out
+    if module == "coupled1d":
+        V = [[np.array(e) if isinstance(e, list) else e for e in row] for row in p["V"]]
+        steps = qm.evolve1d.coupled(qm.Grid.periodic(len(p["start"][0]), p["length"]), V, p["dt"], p["g"], p["m"], p["hbar"])
+        return steps.step(p["start"], p["steps"])[p["level"], p["at"]]
+    if module == "levels":
+        terms = [_table(T) for T in p["terms"]]
+
+        def H(x):
+            return sum(T * x**k for k, T in enumerate(terms))
+        if name == "evolve":
+            return qm.levels.evolve(H, _state(p["psi"]), [p["t"]], p["hbar"])[0, p["at"]]
+        out = qm.levels.follow(H, p["values"])
+        return out["values"][p["place"], p["line"]] if name.endswith("value") else out["vectors"][p["place"]][p["at"], p["line"]]
+    if name == "lobe":
+        return qm.hubbard.lobe(p["mu"], p["filling"])
+    chain = qm.hubbard.chain(**{k: p[k] for k in ("atoms", "sites", "J", "U", "ring", "hbar")})
+    if name in ("evolve", "numbers"):
+        psi = chain.evolve(np.eye(len(chain.states))[0], p["t"])
+        return psi[p["at"]] if name == "evolve" else chain.numbers(psi)[p["site"]]
+    out = chain.ground()
+    match name:
+        case "energy":
+            return out["energy"]
+        case "ground":
+            return out["psi"][p["at"]]
+        case "variance":
+            return chain.variance(out["psi"])[p["site"]]
+        case "coherence":
+            return chain.coherence(out["psi"])[tuple(p["at"])]
+    return chain.momentum(out["psi"], p["k"])
+
+
 def evaluate(qm, func, p):
-    if func.split(".")[0] in ("matrix", "density", "lindblad", "fock", "cavity"):
+    module = func.split(".")[0]
+    if module in ("condensate1d", "coupled1d", "levels", "hubbard"):
+        v = _several(qm, func.removesuffix("_re").removesuffix("_im"), p)
+        return np.imag(v) if func.endswith("_im") else np.real(v)
+    if module in ("matrix", "density", "lindblad", "fock", "cavity"):
         v = _small(qm, func.removesuffix("_re").removesuffix("_im"), p)
         return np.imag(v) if func.endswith("_im") else np.real(v)
     mh = _mp(p, "m", "hbar")
@@ -141,7 +183,7 @@ def evaluate(qm, func, p):
             return qm.solve2d.eigen(V, g, region, count=p["level"] + 1, **mh)["energies"][p["level"]]
         case "evolve1d.step_re" | "evolve1d.step_im":
             g = qm.Grid.periodic(len(p["V"]), p["length"])
-            v = qm.evolve1d.split_step(g, np.array(p["V"]), p["dt"], **mh).step(np.array(p["start"]), p["steps"])[p["at"]]
+            v = qm.evolve1d.split_step(g, np.array(p["V"]), p["dt"], **mh, **_mp(p, "g")).step(np.array(p["start"]), p["steps"])[p["at"]]
             return v.real if func.endswith("re") else v.imag
         case "evolve2d.step_re" | "evolve2d.step_im":
             V, start, A = np.array(p["V"]), np.array(p["start"]), [np.array(a) for a in p["A"]] if "A" in p else None
@@ -249,6 +291,9 @@ def evaluate(qm, func, p):
             return qm.spin.rotation(p["j"], p["angle"])[tuple(p["at"])]
         case "spin.kernel":
             return qm.spin.kernel(p["j"], p.get("s", 0))[p["at"]]
+        case "spin.matrices_re" | "spin.matrices_im":
+            v = qm.spin.matrices(p["j"])[p["axis"]][tuple(p["at"])]
+            return np.real(v) if func.endswith("re") else np.imag(v)
         case "teleport.arrow":
             return qm.teleport.arrows(p["v"], p["quality"])[p["answer"], "xyz".index(p["axis"])]
         case "bragg.share" | "bragg.turn":
@@ -288,5 +333,5 @@ def test_every_function_is_covered():
                                                         "hydrogen", "qubit", "bell", "eraser", "ghost", "paths",
                                                         "hom", "frames", "lattice", "grover", "shor", "ions", "zeno", "hbt", "spin", "condensate", "teleport", "bragg",
                                                         "solve1d", "solve2d", "evolve1d", "evolve2d", "phase_space",
-                                                        "matrix", "density", "lindblad", "fock", "cavity"}
+                                                        "matrix", "density", "lindblad", "fock", "cavity", "condensate1d", "coupled1d", "levels", "hubbard"}
     assert not math.isnan(len(ROWS))

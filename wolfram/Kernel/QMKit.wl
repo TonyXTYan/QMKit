@@ -17,8 +17,8 @@ UnitsNatural; UnitsSI; UnitsEVNMFS;
 GridPeriodic; GridDirichlet; Grid2DPeriodic;
 WellsInfinite; WellsFinite; WellsHarmonic;
 ScatterBarrier; ScatterWell; ScatterStep; ScatterPiecewise;
-PacketsFreeGaussian; FourierBox; Superpose; Solve1DEigen; Solve1DShoot; Solve2DEigen;
-Evolve1DSplitStep; Evolve1DAbsorbingMask; Evolve2DSplitStep; Evolve2DFluxTube; Evolve2DAbsorbingMask;
+PacketsFreeGaussian; FourierBox; Superpose; Solve1DEigen; Solve1DShoot; Solve1DCondensate; Solve2DEigen;
+Evolve1DSplitStep; Evolve1DCoupled; Evolve1DAbsorbingMask; Evolve2DSplitStep; Evolve2DFluxTube; Evolve2DAbsorbingMask;
 PhaseSpaceWigner; PhaseSpaceCat; Hydrogen;
 QubitBloch; QubitRotate; QubitP1; QubitRabi; QubitRamsey;
 BellProbabilities; BellCorrelation; BellLocalCorrelation; BellChsh; BellEstimate;
@@ -30,7 +30,7 @@ FramesChange; FramesPurity; LatticeOptical; GroverSearch;
 ShorPower; ShorOrder; ShorQubits; ShorConvergents; ShorPeriod; ShorFactors; ShorChance; ShorRegister;
 IonsGate; IonsDesign; ZenoDriven; ZenoPopulation; ZenoDecay;
 HbtLength; HbtG2; HbtFilling;
-SpinRotation; SpinKernel; SpinTwisted; SpinTwist; SpinEvolve; SpinMoments; SpinSqueezing;
+SpinMatrices; SpinRotation; SpinKernel; SpinTwisted; SpinTwist; SpinEvolve; SpinMoments; SpinSqueezing;
 CondensateTrap; CondensatePolylog;
 TeleportArrows; TeleportFix; TeleportFidelity;
 BraggPulse; BraggEffectiveRabi; BraggTwoLevel;
@@ -39,11 +39,13 @@ DensityPure; DensityPartialTrace; DensityReduce; DensityExpect; DensityPurity; D
 LindbladEvolve; LindbladSteady; LindbladStepper; LindbladTrajectory;
 FockLower; FockPoisson; FockCoherent; FockModes; FockBeamSplitter; FockFermions;
 CavityJaynesCummings;
+LevelsEvolve; LevelsFollow;
+HubbardChain; HubbardLobe;
 
 Begin["`Private`"];
 
 Get[FileNameJoin[{DirectoryName[$InputFileName], # <> ".wl"}]] & /@
-  {"Common", "Units", "Grids", "OneDimension", "Evolve", "PhaseSpace", "Hydrogen", "Spins", "Pairs", "Paths", "Lattice", "Computing", "Atoms", "SmallSystems"};
+  {"Common", "Units", "Grids", "OneDimension", "Evolve", "PhaseSpace", "Hydrogen", "Spins", "Pairs", "Paths", "Lattice", "Computing", "Atoms", "SmallSystems", "Levels", "Hubbard"};
 
 End[];
 EndPackage[];

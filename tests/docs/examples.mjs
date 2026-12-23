@@ -80,7 +80,7 @@ for (const page of pages) {
     .replace(/"\.\/(js\/[a-z-]+\.js)"/g, (_, module) => JSON.stringify(at(module))); // the modules beside the library
   if (wasm) writeFileSync(join(temporary, "wasm.mjs"), `import { readFileSync } from "node:fs";
 import { load } from ${JSON.stringify(at("rust/qmkit-wasm/js/qmkit_wasm.js"))};
-export const { Grid, Grid2D, wells, scatter, packets, fourier, superpose, solve1d, solve2d, evolve1d, evolve2d, phaseSpace, hydrogen, units, qubit, matrix, density, lindblad, fock, cavity } = load(readFileSync(${JSON.stringify(wasm)}));\n`);
+export const { Grid, Grid2D, wells, scatter, packets, fourier, superpose, solve1d, solve2d, evolve1d, evolve2d, phaseSpace, hydrogen, units, qubit, spin, matrix, levels, density, lindblad, fock, cavity, hubbard } = load(readFileSync(${JSON.stringify(wasm)}));\n`);
   const file = join(temporary, `${page.replaceAll("/", "-")}.mjs`);
   writeFileSync(file, code);
   try {

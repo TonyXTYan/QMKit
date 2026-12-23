@@ -7,7 +7,7 @@ use crate::matrix::{dagger, hermitian, multiply, square, state};
 use crate::{invalid, positive, Result, C64};
 
 /// The largest norm of a step's exponent: far enough to be quick, short enough that no digits cancel.
-const REACH: f64 = 3.0;
+pub(crate) const REACH: f64 = 3.0;
 /// The rate, over the fastest, that tells what stays from what goes.
 const SLOW: f64 = 1e-10;
 const ZERO: C64 = C64::new(0.0, 0.0);
@@ -23,7 +23,7 @@ fn largest(v: &[C64]) -> f64 {
 
 /// The entries of a matrix that are not zero, for each row: column and value.
 #[derive(Debug, Clone)]
-struct Sparse(Vec<Vec<(usize, C64)>>);
+pub(crate) struct Sparse(pub(crate) Vec<Vec<(usize, C64)>>);
 
 impl Sparse {
     fn new(n: usize, a: &[C64]) -> Sparse {
@@ -37,7 +37,7 @@ impl Sparse {
         Sparse(a.chunks_exact(n).map(entries).collect())
     }
     /// Adds S·v to `out`, for a `v` with so many columns.
-    fn left(&self, v: &[C64], out: &mut [C64], columns: usize) {
+    pub(crate) fn left(&self, v: &[C64], out: &mut [C64], columns: usize) {
         for (row, to) in self.0.iter().zip(out.chunks_exact_mut(columns)) {
             for &(k, x) in row {
                 let from = &v[k * columns..(k + 1) * columns];
@@ -65,7 +65,11 @@ impl Sparse {
 }
 
 /// The terms (t·act)^k v / k! until they no longer count, and their sum.
-fn series(act: impl Fn(&[C64]) -> Vec<C64>, v: &[C64], t: f64) -> (Vec<Vec<C64>>, Vec<C64>) {
+pub(crate) fn series(
+    act: impl Fn(&[C64]) -> Vec<C64>,
+    v: &[C64],
+    t: f64,
+) -> (Vec<Vec<C64>>, Vec<C64>) {
     let (mut terms, mut total) = (vec![v.to_vec()], v.to_vec());
     let (mut size, mut small) = (0.0f64, 0);
     // One term may vanish and the next not.
@@ -525,6 +529,11 @@ impl Runner {
                 now + step
             };
             psi = end;
+            // Then no click ever comes, and the norm would fall until nothing is left of it.
+            if least == 0.0 {
+                let by = weight(&psi).sqrt();
+                psi.iter_mut().for_each(|z| *z /= by);
+            }
         }
         Drift {
             psi,

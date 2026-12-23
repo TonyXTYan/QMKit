@@ -250,6 +250,27 @@ atom = qm.cavity.jaynes_cummings(0.7, 0.9, 1.3)
 row('{CavityJaynesCummings[g, d, h]["rabi", 3], CavityJaynesCummings[g, d, h]["levels", 3], CavityJaynesCummings[g, d, h]["excited", {1/2, 0, I, 1}, t]}',
     [atom.rabi(3), atom.levels(3), atom.excited([0.5, 0, 1j, 1], 1.1)], g="7/10", d="9/10", h="13/10", t="11/10")
 
+trap, weights = qm.Grid.periodic(16, 8), '{0, 1/2, 1/5, -1, 1/4, 0, 0, 3/10, 1, 0, 2, 1/10, 0, -1/2, 0, 1}'
+V = np.array([0, 0.5, 0.2, -1, 0.25, 0, 0, 0.3, 1, 0, 2, 0.1, 0, -0.5, 0, 1])
+ground = qm.solve1d.condensate(V, trap, 3, 0.7, 1.3)
+row(f'Lookup[Solve1DCondensate[{weights}, GridPeriodic[16, 8], 3, 7/10, 13/10], {{"psi", "mu", "energy", "kinetic", "potential", "interaction"}}]', vals(ground, "psi", "mu", "energy", "kinetic", "potential", "interaction"), 1e-9)
+fades = qm.evolve1d.absorbing_mask(trap, 2)
+row(f'Evolve1DCoupled[GridPeriodic[16, 8], {{{{{weights}, 1/2 + I/5}}, {{1/2 - I/5, -1}}}}, 1/10, 2, 7/10, 13/10, Evolve1DAbsorbingMask[GridPeriodic[16, 8], 2]]["step", {{{weights}, I Reverse[{weights}]}}, 5]',
+    qm.evolve1d.coupled(trap, [[V, 0.5 + 0.2j], [0.5 - 0.2j, -1]], 0.1, 2, 0.7, 1.3, fades).step([V, 1j * V[::-1]], 5))
+row('Lookup[SpinMatrices[3/2], {"x", "y", "z"}]', vals(qm.spin.matrices(1.5), "x", "y", "z"))
+swing = lambda t: np.array([[0.3, 0.2 - 0.5j * t], [0.2 + 0.5j * t, -t * t]])
+row('LevelsEvolve[{{3/10, 1/5 - I #/2}, {1/5 + I #/2, -#^2}} &, {3/5, 4 I/5}, {0, 1/2, 2}, 13/10, "start" -> -1, "step" -> 1/20]', qm.levels.evolve(swing, [0.6, 0.8j], [0, 0.5, 2], 1.3, -1, 0.05), 1e-9)
+kept = qm.levels.follow(swing, [-1, 0, 2])
+row('Lookup[LevelsFollow[{{3/10, 1/5 - I #/2}, {1/5 + I #/2, -#^2}} &, {-1, 0, 2}], {"values", "vectors"}]', vals(kept, "values", "vectors"))
+chain = qm.hubbard.chain(2, 3, 0.7, 1.9, True, 1.3)
+state = [0.5, 0, 1j, 1, 0.2, 0]
+row('HubbardChain[2, 3, 7/10, 19/10, True, 13/10]["states"]', chain.states)
+row('Lookup[HubbardChain[2, 3, 7/10, 19/10, True, 13/10]["ground"], {"energy", "psi"}]', vals(chain.ground(), "energy", "psi"))
+row('HubbardChain[2, 3, 7/10, 19/10, True, 13/10]["evolve", {1/2, 0, I, 1, 1/5, 0}, {0, 2}]', chain.evolve(state, [0, 2]))
+row('With[{chain = HubbardChain[2, 3], psi = {a, 0, I, 1, 1/5, 0}}, {chain["numbers", psi], chain["variance", psi], chain["coherence", psi], chain["momentum", psi, {0, k}]}]',
+    [f(state) for f in (chain.numbers, chain.variance, chain.coherence)] + [chain.momentum(state, [0, 0.4])], a="1/2", k="2/5")
+row('{HubbardLobe[u], HubbardLobe[{0, 6/5, 3}, 2]}', [qm.hubbard.lobe(0.3), qm.hubbard.lobe([0, 1.2, 3], 2)], u="3/10")
+
 path = pathlib.Path(__file__).with_name("python.json")
 if "--check" in sys.argv:
     kept = json.loads(path.read_text())

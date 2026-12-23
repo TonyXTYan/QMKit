@@ -27,6 +27,13 @@ def grow(d, c, s):
     return new / k
 
 
+def matrices(j):
+    n = _twice(j)
+    beside = np.sqrt(np.arange(1.0, n + 1) * np.arange(n, 0, -1)) / 2  # half of √(j(j+1) − m(m+1))
+    up, down = np.diag(beside, 1), np.diag(beside, -1)
+    return {"x": up + down, "y": 1j * (down - up), "z": np.diag(n / 2 - np.arange(n + 1.0))}
+
+
 def rotation(j, angle):
     c, s = math.cos(angle / 2), math.sin(angle / 2)
     d = np.ones((1, 1))

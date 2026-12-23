@@ -84,7 +84,43 @@ function small(qm, func, p) {
   return name === "level" ? atom.levels(p.n)[p.upper] : atom.excited(qm.fock.coherent(p.alpha, p.size), p.t);
 }
 
+/** Of condensates on a line, coupled levels and bosons on sites, likewise. */
+function several(qm, func, p) {
+  const [module, name, more] = func.split(".");
+  const place = (v, i) => ({ re: v.re[i], im: v.im[i] });
+  if (module === "condensate1d") {
+    const out = qm.solve1d.condensate({ ...p, grid: qm.Grid.periodic({ n: p.V.length, length: p.length }) })[name];
+    return name === "psi" ? out[p.at] : out;
+  }
+  if (module === "coupled1d") {
+    const grid = qm.Grid.periodic({ n: p.start[0].length, length: p.length });
+    return place(qm.evolve1d.coupled({ ...p, grid }).step(p.start, p.steps)[p.level], p.at);
+  }
+  if (module === "levels") {
+    const terms = p.terms.map(flatten);
+    const H = (x) => qm.matrix.sum(terms.map((T, k) => [x ** k, T]));
+    if (name === "evolve") return place(qm.levels.evolve({ H, psi: stateOf(p.psi), times: [p.t], hbar: p.hbar })[0], p.at);
+    const { values, vectors } = qm.levels.follow({ H, values: p.values });
+    return more === "value" ? values[p.place][p.line] : place(vectors[p.place], p.at * terms[0].re.length ** 0.5 + p.line);
+  }
+  if (name === "lobe") return qm.hubbard.lobe(p.mu, p);
+  const chain = qm.hubbard.chain(p);
+  if (name === "evolve" || name === "numbers") {
+    const psi = chain.evolve(chain.states.map((_, i) => (i ? 0 : 1)), p.t);
+    return name === "evolve" ? place(psi, p.at) : chain.numbers(psi)[p.site];
+  }
+  const { energy, psi } = chain.ground();
+  if (name === "energy") return energy;
+  if (name === "ground") return psi[p.at];
+  if (name === "variance") return chain.variance(psi)[p.site];
+  return name === "coherence" ? place(chain.coherence(psi), p.at[0] * p.sites + p.at[1]) : chain.momentum(psi, p.k);
+}
+
 function evaluate(qm, func, p) {
+  if (["condensate1d", "coupled1d", "levels", "hubbard"].includes(func.split(".")[0])) {
+    const v = several(qm, func.replace(/_(re|im)$/, ""), p);
+    return typeof v === "number" ? v : func.endsWith("_im") ? v.im : v.re;
+  }
   if (["matrix", "density", "lindblad", "fock", "cavity"].includes(func.split(".")[0])) {
     const v = small(qm, func.replace(/_(re|im)$/, "").replace("beam_splitter", "beamSplitter"), p);
     return typeof v === "number" ? v : func.endsWith("_im") ? v.im : v.re;
@@ -189,6 +225,8 @@ function evaluate(qm, func, p) {
     case "hbt.filling": return qm.hbt.filling({ ...p, length: qm.hbt.length(p) });
     case "hbt.g2": return qm.hbt.g2(p.distance, { ...p, length: qm.hbt.length(p) });
     case "spin.rotation": return qm.spin.rotation(p)[p.at[0] * (2 * p.j + 1) + p.at[1]];
+    case "spin.matrices_re":
+    case "spin.matrices_im": return qm.spin.matrices(p.j)[p.axis][func.slice(-2)][p.at[0] * (2 * p.j + 1) + p.at[1]];
     case "spin.kernel": return qm.spin.kernel(p.j, p.s)[p.at];
     case "spin.evolve_re":
     case "spin.evolve_im":
@@ -259,7 +297,7 @@ function evaluate(qm, func, p) {
     case "evolve1d.step_re":
     case "evolve1d.step_im": {
       const grid = qm.Grid.periodic({ n: p.V.length, length: p.length });
-      return qm.evolve1d.splitStep({ grid, V: p.V, dt: p.dt, ...mh }).step(p.start, p.steps)[func.slice(-2)][p.at];
+      return qm.evolve1d.splitStep({ grid, V: p.V, dt: p.dt, g: p.g, ...mh }).step(p.start, p.steps)[func.slice(-2)][p.at];
     }
     case "evolve2d.step_re":
     case "evolve2d.step_im": {
@@ -1014,6 +1052,8 @@ for (const name of wanted) {
     out = run([0.7, 0.4, 0], [0.5, 1]);
     assert.ok(out.clicks.length === 1 && out.clicks[0].jump === 0 && close(out.clicks[0].t, -Math.log(0.4), 1e-13) && close(out.states[1].re[0], 1, 1e-14));
     assert.equal(run([1 - 2 ** -53], [100], { psi: [1, 0] }).clicks.length, 0);
+    out = run([0], [700, 5000], { psi: [0, 1] }); // with 0 drawn there is no click, however little is left of the norm
+    assert.ok(out.clicks.length === 0 && out.states.every(({ re, im }) => close(Math.hypot(re[1], im[1]), 1, 1e-13)));
     const random = dice(11);
     const drive = { H: [0.5, 0.5, 0.5, -0.5], jumps: [lower, matrix.sum([[0.6, matrix.dagger(lower)]])] };
     const mean = matrix.sum(Array.from({ length: 2000 }, () => [1 / 2000, density.pure(lindblad.trajectory({ ...drive, psi: [1, 0], times: [2], random }).states[0])]));
@@ -1059,6 +1099,104 @@ for (const name of wanted) {
     assert.ok(close(high - low, 4, 1e-14) && close(cavity.jaynesCummings({ g: 1, delta: 3, hbar: 2 }).rabi(3), 5, 1e-14));
     for (const bad of [() => fock.lower(0), () => fock.poisson(-1, 1), () => fock.poisson(1, -1), () => fock.coherent(1, 0.5), () => fock.modes([]), () => fock.beamSplitter([1, 0], { sizes: [2], theta: 1 }),
       () => fock.fermions(9), () => cavity.jaynesCummings({ g: 0 }), () => atom.levels(-1), () => atom.excited([0], 1)]) assert.throws(bad, RangeError);
+  });
+
+  test(`${name}: condensates on a line`, () => {
+    const { solve1d, evolve1d, packets } = qm;
+    const grid = qm.Grid.periodic({ n: 256, length: 24 });
+    const V = grid.x.map((x) => (x * x) / 2);
+    for (const [g, mu, energy, top] of [[0, 0.5, 0.5, 1 / Math.sqrt(Math.PI)], [1, 0.86994381, 0.68948703, 0.50274868], [10, 3.10724309, 1.94712722, 0.30176567], [100, 14.13428709, 8.50852676, 0.14116532]]) {
+      const c = solve1d.condensate({ V, grid, g });
+      assert.ok(close(c.mu, mu, 0, 1e-8) && close(c.energy, energy, 0, 1e-8) && close(c.psi[128] ** 2, top, 0, 1e-8), `${g}: ${c.mu} ${c.energy}`);
+      assert.ok(Math.abs(2 * c.kinetic - 2 * c.potential + c.interaction) < 1e-9 * c.energy && close(grid.norm(c.psi), 1, 1e-13));
+      const end = evolve1d.splitStep({ grid, V, dt: 0.002, g }).step(c.psi, 500);
+      assert.ok(c.psi.every((v, i) => Math.abs(v - Math.hypot(end.re[i], end.im[i])) < 2e-6));
+    }
+    // Atoms that attract hold themselves together, and move without spreading.
+    const [m, hbar] = [0.7, 1.3];
+    const drawn = solve1d.condensate({ V: new Float64Array(256), grid, g: -4, m, hbar });
+    assert.ok(close(drawn.mu, (-m * 16) / (8 * hbar * hbar), 0, 1e-6) && close(solve1d.condensate({ V: new Float64Array(256), grid, g: 3 }).mu, 1 / 8, 1e-12));
+    const line = qm.Grid.periodic({ n: 512, length: 60 });
+    const start = { re: line.x.map((x) => Math.cos(x) / Math.cosh(x + 5) / Math.SQRT2), im: line.x.map((x) => Math.sin(x) / Math.cosh(x + 5) / Math.SQRT2) };
+    const kept = evolve1d.splitStep({ grid: line, V: new Float64Array(512), dt: 0.002, g: -2 }).step(start, 2000);
+    assert.ok(line.x.every((x, i) => Math.abs(1 / Math.cosh(x + 1) / Math.SQRT2 - Math.hypot(kept.re[i], kept.im[i])) < 1e-4));
+    // Steps one at a time are the same steps, with a mask too, which here comes between two halves that are one otherwise.
+    const mask = evolve1d.absorbingMask({ grid, width: 6 });
+    const wave = packets.freeGaussian({ sigma0: 1, x0: 6, k0: 3 }).psi(grid.x);
+    const s = evolve1d.splitStep({ grid, V, dt: 0.01, mask, g: 5 });
+    let one = wave;
+    for (let i = 0; i < 40; i++) one = s.step(one);
+    assert.ok(maxAbsDiff(one, s.step(wave, 40)) < 1e-13);
+    for (const bad of [() => solve1d.condensate({ V: [1, 2], grid, g: 1 }), () => solve1d.condensate({ V, grid, g: NaN }), () => solve1d.condensate({ V, grid, g: 1, m: 0 }),
+      () => solve1d.condensate({ V, grid: qm.Grid.dirichlet({ n: 256, xMin: 0, xMax: 1 }), g: 1 }), () => evolve1d.splitStep({ grid, V, dt: 1, g: Infinity })]) assert.throws(bad, RangeError);
+  });
+
+  test(`${name}: waves on coupled levels, and levels under a changing matrix`, () => {
+    const { evolve1d, levels, matrix, spin } = qm;
+    const grid = qm.Grid.periodic({ n: 64, length: 16 });
+    const wave = qm.packets.freeGaussian({ sigma0: 1, x0: -1, k0: 1.2 }).psi(grid.x);
+    const V = grid.x.map((x) => (x * x) / 2);
+    const nothing = new Float64Array(64);
+    const mh = { m: 0.7, hbar: 1.3 };
+    assert.ok(maxAbsDiff(evolve1d.coupled({ grid, V: [[V]], dt: 0.01, g: 2, ...mh }).step([wave], 50)[0], evolve1d.splitStep({ grid, V, dt: 0.01, g: 2, ...mh }).step(wave, 50)) < 1e-12);
+    const c = { re: 0.3, im: -0.2 };
+    const H = { re: [0.4, 0.3, 0.3, -0.1], im: [0, -0.2, 0.2, 0] };
+    const free = evolve1d.splitStep({ grid, V: nothing, dt: 0.02 }).step(wave, 40);
+    const two = evolve1d.coupled({ grid, V: [[0.4, c], [{ re: 0.3, im: 0.2 }, { re: new Float64Array(64).fill(-0.1), im: nothing }]], dt: 0.02 }).step([wave, nothing], 40);
+    const turned = matrix.evolve({ H, psi: [1, 0], t: 0.8 });
+    two.forEach((w, i) => assert.ok(maxAbsDiff(w, { re: free.re.map((v, j) => v * turned.re[i] - free.im[j] * turned.im[i]), im: free.re.map((v, j) => v * turned.im[i] + free.im[j] * turned.re[i]) }) < 1e-12));
+
+    const J = spin.matrices(1.5);
+    same(matrix.sum([[1, matrix.multiply(J.x, J.y)], [-1, matrix.multiply(J.y, J.x)]]), { re: J.z.im, im: J.z.re }, 1e-14);
+    const [w, field] = [1.7, 0.9];
+    const round = (t) => matrix.sum([[field * Math.cos(w * t), J.x], [field * Math.sin(w * t), J.y], [0.4, J.z]]);
+    const still = matrix.evolve({ H: matrix.sum([[field, J.x], [0.4 - w, J.z]]), psi: [1, 0, 0, 0], t: 6 });
+    const [first, end] = levels.evolve({ H: round, psi: [1, 0, 0, 0], times: [0, 6] });
+    same(first, { re: [1, 0, 0, 0] }, 1e-15);
+    const turn = [1.5, 0.5, -0.5, -1.5].map((v) => -w * 6 * v);
+    same(end, { re: turn.map((a, i) => Math.cos(a) * still.re[i] - Math.sin(a) * still.im[i]), im: turn.map((a, i) => Math.sin(a) * still.re[i] + Math.cos(a) * still.im[i]) }, 1e-8);
+    const [last] = levels.evolve({ H: (t) => [t, 0.5, 0.5, -t], psi: [1, 0], times: [20], start: -20 });
+    assert.ok(close(last.re[0] ** 2 + last.im[0] ** 2, 0.4785264192, 0, 1e-8) && close(last.re.reduce((sum, v, i) => sum + v * v + last.im[i] ** 2, 0), 1, 1e-12));
+
+    const places = [-1, -0.3, 0.4, 1];
+    for (const [off, now] of [[0, [1, -1]], [1e-6, [-1, 1]]]) near(levels.follow({ H: (x) => [x, off, off, -x], values: places }).values[3], now, 0, 1e-9);
+    const { vectors } = levels.follow({ H: (a) => [Math.cos(a), Math.sin(a), Math.sin(a), -Math.cos(a)], values: Array.from({ length: 9 }, (_, i) => (i * Math.PI) / 4) });
+    same(vectors[8], { re: vectors[0].re.map((v) => -v) }, 1e-12);
+    const S = spin.matrices(2);
+    const kept = levels.follow({ H: (x) => matrix.sum([[(x * x) / 2 - 2, S.z], [0.5, S.x]]), values: Array.from({ length: 81 }, (_, i) => i / 10 - 4) });
+    kept.values.forEach((v, i) => near(v, [-2, -1, 0, 1, 2].map((q) => q * Math.hypot((i / 10 - 4) ** 2 / 2 - 2, 0.5)), 0, 1e-12));
+    for (const bad of [() => evolve1d.coupled({ grid, V: [[0, 1], [2, 0]], dt: 1 }), () => evolve1d.coupled({ grid, V: [[0, 1]], dt: 1 }), () => evolve1d.coupled({ grid, V: [], dt: 1 }), () => evolve1d.coupled({ grid, V: [[[1, 2]]], dt: 1 }),
+      () => evolve1d.coupled({ grid, V: [[0]], dt: 1 }).step([wave, wave]), () => spin.matrices(0.3), () => levels.evolve({ H: round, psi: [1, 0], times: [1] }), () => levels.evolve({ H: round, psi: [1, 0, 0, 0], times: [1, 0] }),
+      () => levels.evolve({ H: round, psi: [1, 0, 0, 0], times: [1], step: 0 }), () => levels.evolve({ H: () => [0, 1, 0, 0], psi: [1, 0], times: [1] }), () => levels.follow({ H: round, values: [] }),
+      () => levels.follow({ H: round, values: [NaN] })]) assert.throws(bad, RangeError);
+    assert.throws(() => levels.evolve({ H: () => { throw new TypeError("mine"); }, psi: [1, 0], times: [1] }), { name: "TypeError", message: "mine" }); // what H throws comes out as it is
+  });
+
+  test(`${name}: bosons on a few sites`, () => {
+    const { hubbard } = qm;
+    const row = hubbard.chain({ atoms: 2, sites: 2, U: 4 });
+    assert.deepEqual(row.states.map((s) => Array.from(s)), [[2, 0], [1, 1], [0, 2]]);
+    assert.ok(close(row.ground().energy, 2 - Math.sqrt(8), 1e-14));
+    const chances = (psi) => Array.from(psi.re, (v, i) => v * v + psi.im[i] ** 2);
+    const [late, early] = row.evolve([1, 0, 0], [1, 0.5]).map(chances);
+    near(early, [0.7140334, 0.2439204, 0.0420462], 0, 1e-7);
+    near(late, [0.7851304, 0.0237271, 0.1911426], 0, 1e-7);
+    near(chances(row.evolve([1, 0, 0], 0.5)), early, 0, 1e-14);
+    for (const [size, U, energy, variance, beside, oneEach] of [[4, 0, -8, 0.75, 1, 0.09375], [4, 4, -3.97651301, 0.3381432, 0.83520732, 0.405071], [4, 20, -0.81831833, 0.02128913, 0.20873545, 0.957858], [5, 4, -4.82215149, 0.3437735, 0.82598865, 0.30778]]) {
+      const chain = hubbard.chain({ atoms: size, sites: size, U, ring: true });
+      const { energy: low, psi } = chain.ground();
+      const at = chain.states.findIndex((s) => s.every((n) => n === 1));
+      assert.ok(close(low, energy, 0, 1e-8) && close(chain.coherence(psi).re[1], beside, 0, 1e-8) && close(psi[at] ** 2, oneEach, 0, 1e-6));
+      near(chain.variance(psi), Array(size).fill(variance), 0, 1e-8);
+      near(chain.numbers(psi), Array(size).fill(1), 0, 1e-12);
+      const k = Array.from({ length: size }, (_, q) => (2 * Math.PI * q) / size);
+      const spread = chain.momentum(psi, k);
+      assert.ok(close(spread.reduce((a, b) => a + b), size, 1e-12) && close(chain.momentum(psi, k[1]), spread[1], 0, 1e-13));
+    }
+    assert.ok(close(hubbard.lobe(Math.SQRT2 - 1), 3 - 2 * Math.SQRT2, 1e-14));
+    near(hubbard.lobe([0.5, 1.5, 2.5], { filling: 2 }), [0, 0.1, 0], 0, 1e-15);
+    for (const bad of [() => hubbard.chain({ atoms: 0, sites: 1 }), () => hubbard.chain({ atoms: 1, sites: 1.5 }), () => hubbard.chain({ atoms: 1, sites: 2, J: -1 }), () => hubbard.chain({ atoms: 1, sites: 2, U: NaN }), () => hubbard.chain({ atoms: 9, sites: 9 }), () => hubbard.chain({ atoms: 1, sites: 201 }),
+      () => row.numbers([1, 0]), () => row.evolve([0, 0, 0], 1), () => row.evolve([1, 0, 0], NaN), () => row.momentum([1, 0], 0), () => hubbard.lobe(0.5, { filling: 0 })]) assert.throws(bad, RangeError);
   });
 
   test(`${name}: psiMap rows are psi, with a full revival and a mirrored one`, () => {
@@ -1258,6 +1396,40 @@ if (loaded["qmkit.js"] && loaded.wasm) {
     });
     near(a.numbers, b.numbers, 1e-11, 1e-12);
     a.waves.forEach((wave, i) => nearC(wave, b.waves[i], 0, 1e-11));
+  });
+
+  test("qmkit.js and wasm agree on condensates, coupled levels and bosons on sites", () => {
+    const [a, b] = [js, rs].map((qm) => {
+      const r = rng(9);
+      const out = [];
+      for (const [n, g] of [[90, 30], [128, -3], [101, 0]]) {
+        const grid = qm.Grid.periodic({ n, length: 14, center: 0.3 });
+        const V = grid.x.map((x) => (x * x - 6) ** 2 / 20 + 0.1 * x);
+        const c = qm.solve1d.condensate({ V, grid, g, m: 0.8, hbar: 1.2 });
+        const psi = { re: Float64Array.from({ length: n }, r), im: Float64Array.from({ length: n }, r) };
+        const mask = qm.evolve1d.absorbingMask({ grid, width: 2 });
+        const moved = qm.evolve1d.splitStep({ grid, V, dt: 0.01, m: 0.8, hbar: 1.2, mask, g }).step(psi, 30);
+        const both = qm.evolve1d.coupled({ grid, V: [[V, { re: 0.4, im: 0.3 }], [{ re: 0.4, im: -0.3 }, grid.x]], dt: 0.01, m: 0.8, hbar: 1.2, mask, g }).step([psi, { re: psi.im, im: psi.re }], 30);
+        out.push([c.mu, c.energy, c.kinetic, c.potential, c.interaction], Array.from(c.psi, (v) => v / 1000), moved.re, moved.im, ...both.flatMap((w) => [w.re, w.im]));
+      }
+      const sums = [0, 1, 2].map(() => ({ re: [r(), 0.4, 0.2, 0.4, r(), 0, 0.2, 0, r()], im: [0, 0.1, 0, -0.1, 0, 0.5, 0, -0.5, 0] }));
+      const H = (t) => qm.matrix.sum([[1, sums[0]], [Math.sin(t), sums[1]], [t / 3, sums[2]]]);
+      const lines = qm.levels.follow({ H, values: [-3, -1, 0.5, 4] });
+      out.push(...lines.values, ...lines.vectors.flatMap((u) => [u.re, u.im]));
+      out.push(...qm.levels.evolve({ H, psi: { re: [1, 0, 0.5], im: [0, 1, 0] }, times: [-0.5, 0.2, 4], start: -1, hbar: 1.4 }).flatMap((p) => [p.re, p.im].map((v) => Array.from(v, (z) => z / 100))));
+      for (const j of [0, 0.5, 3]) out.push(...Object.values(qm.spin.matrices(j)).flatMap((m) => [m.re, m.im]));
+      for (const settings of [{ atoms: 3, sites: 4, J: 0.6, U: -1.1, ring: true, hbar: 1.3 }, { atoms: 6, sites: 3, U: 2.2 }, { atoms: 2, sites: 1 }]) {
+        const chain = qm.hubbard.chain(settings);
+        const { energy, psi } = chain.ground();
+        const start = { re: Float64Array.from(psi, () => r()), im: Float64Array.from(psi, () => r()) };
+        const [late, early] = chain.evolve(start, [2, -0.7]);
+        const { re, im } = chain.coherence(late);
+        out.push([energy], Array.from(psi, (v) => v / 100), late.re, late.im, early.re, early.im, chain.numbers(late), chain.variance(late), re, im, chain.momentum(late, [0, 0.4, 3]), ...chain.states);
+      }
+      return out;
+    });
+    assert.equal(a.length, b.length);
+    a.forEach((v, i) => near(v, b[i], 1e-11, 1e-11));
   });
 
   test("Bragg pulses at the ends of what they take, in qmkit.js and wasm", () => {

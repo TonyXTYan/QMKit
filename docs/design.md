@@ -107,8 +107,8 @@ This is the plan. What is built so far, and what was added for the demos ahead o
 **Out, with a note on where each would go:**
 
 - Spin, angular momentum and hydrogen: planned for v1. The demos have since brought in hydrogen, a driven qubit and large spins.
-- Mean-field GPE: v1. The propagator accepts a potential that depends on ψ, so a nonlinear term is a new potential, not a redesign.
-- Large finite-dimensional and open systems: QuTiP covers these, so QMKit doesn't rebuild them. Small ones are in since 2026-12-23, because a page has to work them out while someone watches, without Python: up to about 60 states for density matrices and about 200 for pure states, with fixed couplings and rates.
+- Mean-field GPE: v1. The propagator accepts a potential that depends on ψ, so a nonlinear term is a new potential, not a redesign. In one dimension it is in since 2026-12-24, with its ground state; in two and three it is still to come.
+- Large finite-dimensional and open systems: QuTiP covers these, so QMKit doesn't rebuild them. Small ones are in since 2026-12-23, because a page has to work them out while someone watches, without Python: up to about 60 states for density matrices and about 200 for pure states. Couplings of a pure state may change in time; loss has fixed couplings and rates.
 - Plotting, movies and widgets: these stay in the consumers. The core returns arrays.
 - Helium-experiment specifics (He-3/He-4 parameters, pulse sequences, CHSH setting choices, figures) stay in `halo_simulations`, which could become a thin layer of notebooks and scripts on QMKit.
 - QFTKit: out. To avoid blocking it, keep `Grid`, `units` and the transform conventions free of single-particle assumptions, so a field on a lattice can reuse them.
@@ -219,8 +219,12 @@ pulse, for which `bragg.pulse` took `tones` and two more shapes.
 The same day `solve2d` joined for the eigenstate sandbox: eigenstates in any potential between walls of any shape on a `Grid2D`, in every implementation.
 
 And small systems held in a matrix, in every implementation: `matrix` (eigenvalues of a Hermitian matrix, evolution), `density` (partial trace, purity, entropy),
-`lindblad` (loss, steady states, single runs), `fock` (number states, coherent light, beam splitters, fermion modes) and `cavity` (Jaynes–Cummings). Several coupled levels
-whose couplings change in time, and bosons on a few lattice sites, can use the same solver; neither is built. The mean-field GPE stays as in section 4.
+`lindblad` (loss, steady states, single runs), `fock` (number states, coherent light, beam splitters, fermion modes) and `cavity` (Jaynes–Cummings). 
+
+On 2026-12-24 three more followed, in every implementation: the one-dimensional Gross–Pitaevskii equation (`solve1d.condensate` for the state of least energy, `g` in
+`evolve1d.split_step`), several coupled levels (`levels.evolve` under a matrix that changes in time, `levels.follow` along a parameter, `spin.matrices`, and
+`evolve1d.coupled` for levels that move) and bosons on a few lattice sites (`hubbard`). The condensate is found by conjugate gradients on the unit sphere and not in
+imaginary time, whose last digits are slow to come and depend on the step.
 
 ## 11. Open decisions
 
