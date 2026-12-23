@@ -4,7 +4,7 @@
 $root = FileNameDrop[ExpandFileName[$InputFileName], -3];
 PacletDirectoryLoad[FileNameJoin[{$root, "wolfram"}]];
 Needs["QMKit`"];
-reports = TestReport[FileNameJoin[{$root, "wolfram", "Tests", #}]] & /@ {"Oracle.wlt", "Properties.wlt"};
+reports = TestReport[FileNameJoin[{$root, "wolfram", "Tests", #}]] & /@ {"Oracle.wlt", "Properties.wlt", "Examples.wlt"};
 Scan[Function[report,
   Print[report["Title"], ": ", report["TestsSucceededCount"], " passed, ", report["TestsFailedCount"], " failed"];
   Scan[Print["  ", #["TestID"], ": got ", Short[#["ActualOutput"], 5], " ", #["ActualMessages"]] &,

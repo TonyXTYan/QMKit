@@ -27,7 +27,7 @@ An agreement with a closed form says that the equation was solved well. Whether 
 
 ## Errors
 
-A setting outside a function's range is refused with a message that names it: `ValueError` in Python, `RangeError` in JavaScript, `Err` in Rust.
+A setting outside a function's range is refused with a message that names it: `ValueError` in Python, `RangeError` in JavaScript, `Err` in Rust, `ArgumentError` in Julia, and a message with a `Failure` in the Wolfram Language.
 
 ```python
 import qmkit as qm
@@ -37,6 +37,24 @@ try:
 except ValueError as e:
     message = str(e)
 message                       # "V0 must be positive, got -5"
+```
+
+```julia
+import QMKit as qm
+
+message = try
+    qm.Wells.finite(V0 = -5, a = 1)
+catch e
+    e.msg
+end
+message                       # "V0 must be positive, got -5"
+```
+
+```wl
+Needs["QMKit`"]
+
+refused = WellsFinite[-5, 1];                 (* a Failure, after a message *)
+refused["Message"]                            (* "V0 must be positive, got -5" *)
 ```
 
 What cannot be refused is a grid that is too coarse or a step that is too long. For those, halve and compare.
@@ -51,4 +69,4 @@ tools/check_all.sh
 
 It also needs [rustup](https://rustup.rs) and Node 18 or later. `tools/check_all.sh --oracle` works the reference values out again as well, with `mpmath`.
 
-The examples in these pages are part of the checks. Each value in a comment is compared with what the line gives, in Python on both tracks and in JavaScript on both. If you find one that is wrong, or a test that ought to exist, [open an issue](https://github.com/TonyXTYan/QMKit/issues).
+The examples in these pages are part of the checks. Each value in a comment is compared with what the line gives, in Python on both tracks, in JavaScript on both, and in Julia and the Wolfram Language where those are installed. If you find one that is wrong, or a test that ought to exist, [open an issue](https://github.com/TonyXTYan/QMKit/issues).

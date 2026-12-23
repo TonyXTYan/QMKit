@@ -1,6 +1,6 @@
 # QMKit documentation
 
-QMKit computes the quantum mechanics of an introductory course and a good way past it: wavefunctions on grids, their evolution in one and two dimensions, the textbook systems in closed form, and the physics behind a gallery of live demos. The same names work in Python, JavaScript and Rust.
+QMKit computes the quantum mechanics of an introductory course and a good way past it: wavefunctions on grids, their evolution in one and two dimensions, the textbook systems in closed form, and the physics behind a gallery of live demos. The same names work in Python, JavaScript, Rust, Julia and the Wolfram Language.
 
 ```python
 import qmkit as qm
@@ -24,6 +24,28 @@ state.meanX(0);                           // 0.3199
 state.meanX(state.beatPeriod(1, 2) / 2);  // 0.6801  half a beat later, on the other side
 ```
 
+```julia
+import QMKit as qm
+
+well = qm.Wells.infinite(L = 1)
+state = qm.superpose(well, [1, 1])                  # equal parts of the two lowest states
+
+state.mean_energy                                   # 12.337
+qm.mean_x(state, 0)                                 # 0.3199
+qm.mean_x(state, qm.beat_period(state, 1, 2) / 2)   # 0.6801  half a beat later, on the other side
+```
+
+```wl
+Needs["QMKit`"]
+
+well = WellsInfinite[1];
+state = Superpose[well, {1, 1}];                    (* equal parts of the two lowest states *)
+
+state["mean_energy"]                                    (* (5 Pi^2)/4 *)
+Expand[state["mean_x", 0]]                              (* 1/2 - 16/(9 Pi^2) *)
+Expand[state["mean_x", state["beat_period", 1, 2]/2]]   (* 1/2 + 16/(9 Pi^2)  half a beat later, on the other side *)
+```
+
 ## Where to go
 
 - **To use it for the first time:** [Getting started](start.md) installs it and solves one problem in two ways.
@@ -43,7 +65,7 @@ state.meanX(state.beatPeriod(1, 2) / 2);  // 0.6801  half a beat later, on the o
 
 ## What is here, and what is not yet
 
-This is version 0.1.0. What these pages describe is built and tested, but names may still change, and nothing is on PyPI, npm or crates.io yet.
+This is version 0.1.0. What these pages describe is built and tested, but names may still change, and nothing is on PyPI, npm, crates.io or the registries of Julia and Wolfram yet.
 
 | | |
 |---|---|
@@ -51,4 +73,4 @@ This is version 0.1.0. What these pages describe is built and tested, but names 
 | Planned | More than two dimensions, several particles on one grid, time-dependent and pair potentials as objects, lattice pulses, and units for cold atoms |
 | Not planned | General open systems, which [QuTiP](https://qutip.org) does well, and plotting: functions return arrays |
 
-[Implementations](tracks.md) says which of the three languages has what.
+[Implementations](tracks.md) says how the languages differ.

@@ -35,6 +35,24 @@ const grid = qm.Grid.periodic({ n: 512, length: 80 });
 [grid.x[0], grid.x[511]];         // [-40.0, 39.84375]
 ```
 
+```julia
+import QMKit as qm
+
+grid = qm.PeriodicGrid(n = 512, length = 80)
+(grid.dx, grid.dk)                # (0.15625, 0.07854)
+(grid.k[1], grid.k[257])          # (-20.106, 0.0)
+(grid.x[1], grid.x[end])          # (-40.0, 39.84375)
+```
+
+```wl
+Needs["QMKit`"]
+
+grid = GridPeriodic[512, 80];
+{grid["dx"], grid["dk"]}                   (* {0.15625, 0.07854} *)
+grid["k"][[{1, 257}]]                      (* {-20.106, 0.0} *)
+grid["x"][[{1, -1}]]                       (* {-40.0, 39.84375} *)
+```
+
 The last point is one step short of the far end, because the far end is the first point again.
 
 **Choosing `n` and `length`.** The box has to hold everything the wave reaches in the time you simulate. The spacing has to resolve the fastest part of it: for a packet with mean $k_0$ and spread $\sigma_k$, keep $\pi/dx$ well above $|k_0| + 5\sigma_k$, and above $\sqrt{2m(E + V)}/\hbar$ where it falls into a well of depth $V$. A component past the end comes back in at the other side of the axis, as a wave that runs the wrong way.
@@ -79,6 +97,26 @@ total(psi) * grid.dx;                      // 1.0000
 total(phi) * grid.dk;                      // 1.0000
 ```
 
+```julia
+packet = qm.Packets.free_gaussian(sigma0 = 1, x0 = -15, k0 = 3)
+psi = qm.psi.(packet, grid.x)
+phi = qm.to_k(grid, psi)
+
+sum(abs2, psi) * grid.dx                   # 1.0000
+sum(abs2, phi) * grid.dk                   # 1.0000
+maximum(abs.(phi .- qm.phi.(packet, grid.k))) < 1e-12   # true  it is the closed form, phase included
+```
+
+```wl
+packet = PacketsFreeGaussian[1, -15, 3];
+psi = packet["psi", grid["x"]];
+phi = grid["to_k", psi];
+
+Total[Abs[psi]^2] grid["dx"]               (* 1.0000 *)
+Total[Abs[phi]^2] grid["dk"]               (* 1.0000 *)
+Max[Abs[phi - packet["phi", grid["k"]]]] < 10^-12    (* True  it is the closed form, phase included *)
+```
+
 Two more things a bare FFT leaves to you are done as well: `grid.k` runs upwards with 0 in the middle, and $\phi$ knows where the origin is, so a packet at $x_0$ has the phase $e^{-ikx_0}$.
 
 For momentum $p = \hbar k$, the wavefunction is $\phi(p/\hbar)/\sqrt\hbar$.
@@ -97,6 +135,18 @@ in_x["sigma"] * in_k["sigma"]              # 0.5000  the least there is
 const [inX, inK] = [grid.moments(psi), grid.momentsK(phi)];
 [inX.mean, inK.mean];                      // [-15.0, 3.0]
 inX.sigma * inK.sigma;                     // 0.5000  the least there is
+```
+
+```julia
+in_x, in_k = qm.moments(grid, psi), qm.moments_k(grid, phi)
+(in_x.mean, in_k.mean)                     # (-15.0, 3.0)
+in_x.sigma * in_k.sigma                    # 0.5000  the least there is
+```
+
+```wl
+{inX, inK} = {grid["moments", psi], grid["moments_k", phi]};
+{inX["mean"], inK["mean"]}                 (* {-15.0, 3.0} *)
+inX["sigma"] inK["sigma"]                  (* 0.5000  the least there is *)
 ```
 
 ## Sharp walls on a coarse grid
@@ -131,6 +181,28 @@ through(grid.x.map((x) => (x >= 0 && x <= 0.5 ? 6 : 0)));   // 0.3184
 through(grid.coverage(0, 0.5).map((c) => 6 * c));           // 0.4409
 ```
 
+```julia
+function through(V, grid)
+    stepper = qm.Evolve1D.split_step(grid, V, 0.005)
+    psi = qm.step(stepper, qm.psi.(packet, grid.x), 2000)
+    return qm.integrate(grid, abs2.(psi) .* (grid.x .> 0.5))
+end
+
+inside = 0 .<= grid.x .<= 0.5
+through(6.0 .* inside, grid)                    # 0.3184
+through(6 .* qm.coverage(grid, 0, 0.5), grid)   # 0.4409
+```
+
+```wl
+through[v_, grid_] := Module[{stepper = Evolve1DSplitStep[grid, v, 0.005], psi},
+  psi = stepper["step", packet["psi", grid["x"]], 2000];
+  grid["integrate", Abs[psi]^2 UnitStep[grid["x"] - 0.5]]]
+
+inside = UnitStep[grid["x"]] UnitStep[0.5 - grid["x"]];
+through[6 inside, grid]                    (* 0.3184 *)
+through[6 grid["coverage", 0, 0.5], grid]  (* 0.4409 *)
+```
+
 The answer is 0.4427. The plain wall misses it by more than a quarter at a spacing at which `coverage` is off by less than half a per cent.
 
 ![Error of the transmitted share against the grid spacing, both axes logarithmic. With a plain wall the error falls slowly from 0.15 to 0.009. With coverage it falls from 0.01 to 0.0001.](figures/coverage.svg)
@@ -141,7 +213,7 @@ The answer is 0.4427. The plain wall misses it by more than a quarter at a spaci
 
 ## Two dimensions
 
-`Grid2D` is the product of two periodic grids, `gx` and `gy`, with the measure $dA = dx\,dy$. `x` is the first axis: element `[i, j]` is the point $(x_i, y_j)$, and in JavaScript and Rust it is element `i * ny + j` of a flat array.
+`Grid2D` is the product of two periodic grids, `gx` and `gy`, with the measure $dA = dx\,dy$. `x` is the first axis: element `[i, j]` is the point $(x_i, y_j)$, in Julia and the Wolfram Language too, counted from 1, and in JavaScript and Rust it is element `i * ny + j` of a flat array.
 
 ```python
 plane = qm.Grid2D.periodic(n=(128, 64), length=(32, 16))
@@ -161,6 +233,25 @@ const psi2 = plane.product(qm.packets.freeGaussian({ sigma0: 1, x0: -4, k0: 2 })
 psi2.re.length;                            // 8192
 const m = plane.moments(psi2);
 [m.meanX, m.sigmaX, m.sigmaY];             // [-4.0, 1.0, 1.999]
+```
+
+```julia
+plane = qm.Grid2D(n = (128, 64), length = (32, 16))
+psi2 = qm.product(plane, qm.psi.(qm.Packets.free_gaussian(sigma0 = 1, x0 = -4, k0 = 2), plane.x),
+                  qm.psi.(qm.Packets.free_gaussian(sigma0 = 2), plane.y))
+
+size(psi2)                                 # (128, 64)
+m = qm.moments(plane, psi2)
+(m.mean_x, m.sigma_x, m.sigma_y)           # (-4.0, 1.0, 1.999)
+```
+
+```wl
+plane = Grid2DPeriodic[{128, 64}, {32, 16}];
+psi2 = plane["product", PacketsFreeGaussian[1, -4, 2]["psi", plane["x"]], PacketsFreeGaussian[2]["psi", plane["y"]]];
+
+Dimensions[psi2]                           (* {128, 64} *)
+m = plane["moments", psi2];
+{m["mean_x"], m["sigma_x"], m["sigma_y"]}  (* {-4.0, 1.0, 1.999} *)
 ```
 
 The last figure is 1.999 and not 2 because the packet's tails do not quite fit into 16 units. The moments are those of the wave on the grid, not of the one you had in mind.
