@@ -301,6 +301,10 @@ test("a slide is silent unless it asks for sound, and a picture for print takes 
     const own = component(find("eigenstates")).mount($("a"), { ...given, time: 1 }, box);
     assert.equal(own.view.params.sound, sound);
     assert.equal(heard.pointerup.length - waiting, sound === "on" ? 1 : 0, "a slide takes no presses itself, so one anywhere on the page has to do");
+    own.update({ sound: "on", time: 1 });
+    assert.equal(own.view.params.sound, "on");
+    own.update({ time: 1 });
+    assert.equal(own.view.params.sound, "off", "a step back to where nothing was said of sound is silent again");
     own.destroy();
   }
   $("a").replaceChildren();
