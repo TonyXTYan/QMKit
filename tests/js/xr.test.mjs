@@ -16,7 +16,7 @@ import { scenes } from "../../xr/all.js";
 import { Hands, miss, under } from "../../xr/kit/hands.js";
 import { after, fromTo, inverse, place, point, product, turnAbout, turned, unit } from "../../xr/kit/math.js";
 import { Pace } from "../../xr/kit/pace.js";
-import { ATOMS, BENT, FAR, PARK, UNIT } from "../../xr/condensate.js";
+import { ATOMS, BENT, Condensate, FAR, PARK, UNIT } from "../../xr/condensate.js";
 import { BEAM, GAS, Twin, WALL, potential, stepFor } from "../../xr/gas.js";
 import { KEYS, Mixture, STATES } from "../../xr/mixture.js";
 import { Threads } from "../../xr/threads.js";
@@ -428,6 +428,34 @@ test("a vortex is found where the gas has one, a line or a ring, and only there"
 });
 test("the rod waits where there is no gas, however far the halves are pulled apart", () => {
   for (let apart = 0; apart <= FAR; apart += 0.1) assert.ok(potential(PARK[0], 0, PARK[1], { apart, trap: 1, beam: PARK, push: 0 }, GAS) > 1.1 * GAS.mu, `${apart}`);
+});
+/** The scene with a gas that only counts its steps. */
+function counted(rate, seconds, script = {}) {
+  const scene = new Condensate();
+  let steps = 0;
+  scene.gas = { tools: {}, dt: stepFor(GAS), step: (n) => (steps += n) };
+  const press = (label) => scene.buttons().find((b) => b.label === label).act();
+  for (let i = 0; i < rate * seconds; i++) {
+    if (script[i]) press(script[i]);
+    scene.step(1 / rate, { head: [0, 0, 1.4], dt: 1 / rate });
+  }
+  return { scene, time: steps * scene.gas.dt };
+}
+test("the tools and the clock keep to the time that the gas was given, however slow the pictures are", () => {
+  for (const rate of [15, 30, 60, 90, 120]) {
+    const { scene, time } = counted(rate, 4, { 0: "Stir it", [rate]: "Pull it apart" });
+    near(scene.t, time, 1e-9, `at ${rate} pictures a second`);
+    near(scene.stirring, time, 1e-9);
+    assert.ok(scene.apart <= 1.1 * time);
+  }
+  assert.ok(counted(15, 4).time < 0.6 * counted(60, 4).time, "what a slow graphics card cannot bear is left out");
+});
+test("what is let go stays as far apart as it was then", () => {
+  const { scene } = counted(60, 6, { 0: "Pull it apart", 10: "Let it fly" });
+  assert.ok(scene.done);
+  assert.ok(scene.apart > 0 && scene.apart < 0.3 && !scene.halves, `${scene.apart}`);
+  assert.doesNotMatch(scene.tell().story, /Two clouds/);
+  assert.ok(counted(60, 8, { 0: "Pull it apart", 170: "Let it fly" }).scene.halves);
 });
 test("a step is short enough not to run away", () => {
   assert.ok(stepFor(GAS) * (8 / ((2 * GAS.reach) / GAS.n) ** 2 + 30 + BEAM.push + WALL.push + GAS.mu) < 2);

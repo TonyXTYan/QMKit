@@ -5,7 +5,7 @@ import { HELIUM } from "../demos/condensate.js";
 import { Baker } from "./kit/fog.js";
 import { sign } from "./kit/board.js";
 import { after, back, clamp, cross, ease, fromTo, length, mixed, place, sub, times, turnAbout, turned, unit } from "./kit/math.js";
-import { GAS, Gas, Lookout, BEAM, REST, WALL, wall } from "./gas.js";
+import { GAS, Gas, Lookout, BEAM, REST, WALL, stepFor, wall } from "./gas.js";
 
 const METRES = 0.85 / GAS.reach; // to a unit of the equation
 const SPEED = { held: 1.5, flying: 0.4 }; // units of its time for each second of watching
@@ -92,7 +92,14 @@ export class Condensate {
     // On a page the gas would grow out of the picture as it flies. In a headset it may: that is the point of standing there.
     this.back = ease(this.back, vr ? 1 : this.flight !== null ? 0.55 : 1, dt ?? by, 0.7);
     if (!by || this.done) return;
-    const time = by * (this.flight === null ? SPEED.held : SPEED.flying);
+    // The gas goes in whole steps, and no more of them for a picture than a slow graphics card can bear. Everything else keeps to its time.
+    const flying = this.flight !== null;
+    const { tools, dt: one } = this.gas ?? { tools: {}, dt: stepFor(GAS) };
+    this.owed = Math.min(this.owed + (by * (flying ? SPEED.flying : SPEED.held)) / one, MOST);
+    const whole = Math.floor(this.owed + 1e-9);
+    this.owed -= whole;
+    const time = whole * one;
+    if (!whole) return;
     // Hands are quicker than anything a gas as cold as this can follow, so the tools come after them at a speed that it can.
     const go = (now, to, most) => {
       const d = to.map((v, i) => v - now[i]);
@@ -111,16 +118,11 @@ export class Condensate {
       }
     }
     this.beam = go(this.beam, this.goal, 3.4);
-    [this.apart] = go([this.apart], [this.wanted], 1.1);
-    if (Math.hypot(...this.beam) < 3.3) this.stirred = true;
-    const flying = this.flight !== null;
+    if (!flying) [this.apart] = go([this.apart], [this.wanted], 1.1); // what is let go stays as far apart as it was
+    if (!flying && Math.hypot(...this.beam) < 3.3) this.stirred = true;
     if (flying) this.flight += time;
     this.t += time;
-    const { tools, dt: one } = this.gas ?? { tools: {}, dt: 1 };
     Object.assign(tools, { apart: this.apart, trap: flying ? 0 : 1, beam: this.beam, push: flying ? 0 : BEAM.push });
-    this.owed = Math.min(this.owed + time / one, MOST);
-    const whole = Math.floor(this.owed);
-    this.owed -= whole;
     this.gas?.step(whole);
   }
   /** The density that counts as full: it falls as the gas flies apart, and the picture's brightness goes with it. */
@@ -299,7 +301,7 @@ const film = {
     scene.scale = 1.2;
   },
   step(scene, share) {
-    if (share > 0.27 && scene.flight === null) scene.flight = 0;
+    if (share > 0.335 && scene.flight === null) scene.flight = 0;
   },
 };
 
