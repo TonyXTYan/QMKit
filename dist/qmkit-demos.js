@@ -2623,34 +2623,82 @@ const FREE = [0.0792036964311957, 0.353172906049774, -0.0420650803577195];
 const LIGHT = [0.209515106613362, -0.143851773179818];
 FREE.push(1 - 2 * (FREE[0] + FREE[1] + FREE[2]), FREE[2], FREE[1], FREE[0]);
 LIGHT.push(0.5 - LIGHT[0] - LIGHT[1], 0.5 - LIGHT[0] - LIGHT[1], LIGHT[1], LIGHT[0]);
+// The reburp pulse of Geen and Freeman (1991): its cosines, divided by their sum so that the peak is 1.
+const REBURP = [0.48, 1.03, 1.09, 1.59, 0.86, 0.44, 0.27, 0.17, 0.1, 0.08, 0.04, 0.04, 0.01, 0.02, 0, 0.02].map((a) => a / 6.24);
+/** ∫ sin(u)/u du from 0 to x, by Simpson's rule. */
+function sineIntegral(x) {
+  const n = 2 * Math.ceil(100 + 20 * x);
+  let sum = 1 + Math.sin(x) / x;
+  for (let i = 1; i < n; i++) sum += ((i % 2 ? 4 : 2) * Math.sin((x * i) / n) * n) / (x * i);
+  return (sum * x) / (3 * n);
+}
+/** Turns the i-th of some amplitudes by i times the angle that has this cosine and sine. */
+function wind(re, im, cos, sin) {
+  for (let i = 1, c = cos, s = sin; i < re.length; i++) {
+    const [x, y] = [re[i], im[i]];
+    re[i] = x * c - y * s;
+    im[i] = x * s + y * c;
+    const next = c * cos - s * sin;
+    s = c * sin + s * cos;
+    c = next;
+  }
+}
 class BraggPulse {
-  constructor({ order, rabi, width, shape = "gaussian", step = 0.05 }) {
+  constructor({ order, rabi, width, shape = "gaussian", step = 0.05, zeros = 3, tones = [[1, 0, 0]] }) {
     positiveInt({ order });
-    positive({ width, step });
+    positive({ width, step, zeros });
+    if (!tones.length || !tones.every((it) => it.length === 3 && Array.from(it).every(Number.isFinite))) throw new RangeError("tones must be one or more of [share, rate, phase]");
     if (!(rabi >= 0)) throw new RangeError(`rabi must not be negative, got ${rabi}`);
     const shapes = {
       gaussian: [BRAGG_CUT * width, SQRT_2PI * width, width / 3, (t) => Math.exp((-t * t) / (2 * width * width))],
       sine: [width / 2, width / 2, width / 12, (t) => Math.cos((PI * t) / width) ** 2],
       square: [width / 2, width, Infinity, () => 1],
+      sinc: [width / 2, (width * sineIntegral(PI * zeros)) / (PI * zeros), width / (12 * Math.max(zeros, 1)), (t) => {
+        const x = (2 * PI * zeros * t) / width;
+        return x === 0 ? 1 : Math.sin(x) / x;
+      }],
+      reburp: [width / 2, width * REBURP[0], width / 180, (t) => REBURP.reduce((sum, a, n) => sum + a * Math.cos((2 * PI * n * t) / width), 0)],
     };
     if (!Object.hasOwn(shapes, shape)) throw new RangeError(`shape must be one of ${Object.keys(shapes).join(", ")}, got ${shape}`);
     const [half, area, smooth, rise] = shapes[shape];
-    Object.assign(this, { order, rabi, width, shape, step, smooth, start: -half, end: half, area: rabi * area, rise });
+    Object.assign(this, { order, rabi, width, shape, step, smooth, start: -half, end: half, area: rabi * area, rise, zeros, tones: Array.from(tones, (it) => Array.from(it)) });
+    this.strongest = rabi * this.tones.reduce((sum, [share]) => sum + Math.abs(share), 0);
+    this.fastest = Math.max(...this.tones.map(([, rate]) => Math.abs(rate)));
   }
   envelope(t) {
     return mapX(t, (v) => (Math.abs(v) <= this.end ? this.rabi * this.rise(v) : 0));
   }
+  /** The sum of the tones at time t, without the envelope: what takes m to m + 2. */
+  #sum(t) {
+    let [re, im] = [0, 0];
+    for (const [share, rate, phase] of this.tones) {
+      const turn = rate * t + phase;
+      re += share * Math.cos(turn);
+      im -= share * Math.sin(turn);
+    }
+    return [re, im];
+  }
+  drive(t) {
+    const one = (v) => {
+      const [rise, [re, im]] = [this.envelope(v), this.#sum(v)];
+      return { re: rise * re, im: rise * im };
+    };
+    if (typeof t === "number") return one(t);
+    const all = Array.from(t, one);
+    return { re: Float64Array.from(all, (z) => z.re), im: Float64Array.from(all, (z) => z.im) };
+  }
   /** What a run at one offset needs: the states m, enough of them that none of the edge is ever reached, and their free energies. */
   #basis(offset) {
-    const { order, rabi, step, smooth } = this;
-    const reach = Math.sqrt(rabi + order * order) + Math.abs(offset); // about the largest momentum that the light gives
+    const { order, strongest, fastest, step, smooth } = this;
+    const reach = Math.sqrt(strongest + order * order) + Math.abs(offset); // about the largest momentum that the light gives
     const more = 4 + Math.ceil(Math.max(reach - order, 0) / 2);
     const n = order + 1 + 2 * more;
     const m = Float64Array.from({ length: n }, (_, i) => 2 * (i - more) - order);
     const re = new Float64Array(n);
     re[more] = 1; // every atom starts in −order
-    // Shorter steps for strong light, for neighbours far apart in energy, whose phase must not come round within one, and for short pulses.
-    const most = Math.min(step, Math.min(40 * step, 8) / rabi, Math.min(40 * step, 4) / (4 * (reach + 1)), smooth);
+    // Shorter steps for strong light, for neighbours far apart in energy and for fast tones, whose phase must not come round within one, and for
+    // short pulses.
+    const most = Math.min(step, Math.min(40 * step, 8) / strongest, Math.min(40 * step, 4) / Math.max(4 * (reach + 1), fastest), smooth);
     return { n, m, most, energy: m.map((v) => (v + offset) ** 2), re, im: new Float64Array(n), into: more + order };
   }
   /** Carries the amplitudes in `b` from t0 to t1, in equal steps no longer than `b.most`. */
@@ -2675,8 +2723,12 @@ class BraggPulse {
         }
         if (s === 6) break;
         t += FREE[s] * dt;
+        // A phase of the light is a phase between neighbours: it is taken out of the states and put back after.
+        const [f, g] = this.#sum(t);
+        const whole = g === 0 ? f : Math.sqrt(f * f + g * g);
+        if (g !== 0) wind(re, im, f / whole, -g / whole);
         // e^{−iθX} with X the step to either neighbour, halved, which is never longer than 1: its power series, to the last digit.
-        const angle = this.rabi * this.rise(t) * LIGHT[s] * dt;
+        const angle = this.rabi * this.rise(t) * LIGHT[s] * dt * whole;
         for (let i = 0; i < n; i++) {
           u[i + 1] = re[i];
           v[i + 1] = im[i];
@@ -2685,14 +2737,14 @@ class BraggPulse {
         for (let j = 1; ; j++) {
           size *= Math.abs(angle) / j;
           if (size < 1e-16) break;
-          const f = angle / (2 * j);
+          const half = angle / (2 * j);
           let x = 0; // the neighbour below, as it was
           let y = 0;
           for (let i = 1; i <= n; i++) {
             const p = u[i];
             const q = v[i];
-            const a = f * (y + v[i + 1]);
-            const b = -f * (x + u[i + 1]);
+            const a = half * (y + v[i + 1]);
+            const b = -half * (x + u[i + 1]);
             u[i] = a;
             v[i] = b;
             re[i - 1] += a;
@@ -2701,6 +2753,7 @@ class BraggPulse {
             y = q;
           }
         }
+        if (g !== 0) wind(re, im, f / whole, g / whole);
       }
     }
   }
@@ -13664,6 +13717,693 @@ function chart(c, { frame: { bins, shape, landed }, w, h, theme }) {
 return { default: it_, BINS, chainOf, chances, Beam };
 })();
 
+// demos/superposed-bragg.js
+const m_demos_superposed_bragg_js = (() => {
+// Two Bragg resonances from one pulse of light, each with a phase of its own: what each does to a cloud of metastable helium, how much one
+// disturbs the other, and what is left for a Bell test. After arXiv:2411.09284 and arXiv:2609.02009.
+
+const qm = m_js_qmkit_js;
+const { lattice } = m_demos_helium_js;
+const { css, phaseColour } = m_demos_kit_colour_js;
+const { STORY, choice, define, range } = m_demos_kit_define_js;
+const { SANS, disc, percent, pixels, polyline, signed } = m_demos_kit_draw_js;
+const { canvas } = m_demos_kit_pictures_js;
+
+const { PI } = Math;
+const TAU = 2 * PI;
+const TIMES = 60; // moments kept of the pulse
+const VIEW = 0.6; // of a Gaussian pulse, the share that is worth showing. It is followed further than that
+const STEP = 0.4; // 1/ω_r: good to 1e-4 for pulses as long as these
+const STRONGEST = 500; // kHz, the most that Ω/2π can be here
+const MAP = { columns: 90, rows: 30 };
+/**
+ * For each shape: the pulse's width in the library's sense for a duration of 1; and, in Hz for a duration of 1 s, about how wide a resonance
+ * is and how fine its detail. The duration of a Gaussian and of a sine squared is the full width at half maximum of Ω, that of the others
+ * their whole length.
+ */
+const SHAPES = {
+  gaussian: { width: 1 / (2 * Math.sqrt(2 * Math.LN2)), wide: () => 0.6, fine: 0.05 },
+  sinc: { width: 1, wide: (zeros) => 1.6 * zeros, fine: 0.15 },
+  reburp: { width: 1, wide: () => 5.9, fine: 0.15 },
+  sine: { width: 2, wide: () => 0.65, fine: 0.05 },
+  square: { width: 1, wide: () => 0.8, fine: 0.06 },
+};
+const whole = (shape) => shape !== "gaussian" && shape !== "sine";
+
+/** Settings in the lab's units turned into the library's: ω_r for rates, 1/ω_r for times, ħk for momenta. */
+function scales(p) {
+  const { k, recoil, rate } = lattice(p.atom, { angle: p.angle });
+  const perKHz = (TAU * 1e3) / rate;
+  return {
+    recoil, rate, perKHz, k,
+    perMicrosecond: 1e-6 * rate,
+    speed: 1e3 * recoil, // mm/s in ħk
+    shift: (p.separation * perKHz) / 4, // where the two resonances are, in ħk to either side
+    wide: ((1e3 / p.duration) * SHAPES[p.shape].wide(p.zeros) * perKHz) / 4, // about the full width of one, in ħk
+    fine: ((1e3 / p.duration) * SHAPES[p.shape].fine * perKHz) / 4,
+    half: p.window / 2 / (1e3 * recoil),
+  };
+}
+/** The light: A at ω₀ + ω_m with the phase φ₀ + φ_m, and B at ω₀ − ω_m with φ₀ − φ_m. Together, for equal shares, a cosine. */
+function tonesOf(p) {
+  const rate = p.separation * scales(p).perKHz;
+  return [[p.balance, rate, PI * (p.phase + p.modulation)], [1 - p.balance, -rate, PI * (p.phase - p.modulation)]];
+}
+/** The pulse with these settings. `flip` is the same light as atoms that start in the upper state see it, mirrored in space. */
+function pulseOf(p, { rabi = p.rabi, tones = tonesOf(p), flip = false, step = STEP } = {}) {
+  const s = scales(p);
+  return qm.bragg.pulse({
+    order: 1, shape: p.shape, zeros: p.zeros, step, rabi: rabi * s.perKHz, width: p.duration * s.perMicrosecond * SHAPES[p.shape].width,
+    tones: flip ? tones.map(([share, rate, phase]) => [share, -rate, -phase]) : tones,
+  });
+}
+const at = ({ orders, re, im }, m) => [re[orders.indexOf(m)], im[orders.indexOf(m)]];
+const share = ([re, im]) => re * re + im * im;
+/** a·b* */
+const times = ([a, b], [c, d]) => [a * c + b * d, b * c - a * d];
+
+/** What a pulse does at one velocity: its four amplitudes between the lower state and the upper, [to, from], and what goes to neither. */
+function matrix(p, q, change = {}) {
+  const [up, down] = [pulseOf(p, change).amplitudes(q), pulseOf(p, { ...change, flip: true }).amplitudes(-q)];
+  return { ll: at(up, -1), ul: at(up, 1), uu: at(down, -1), lu: at(down, 1) };
+}
+/** The phase that a pulse gives, the φ of a lattice cos(2kz − ωt − φ), as the one closest to `near`: half of it is all that atoms can tell. */
+function imprint({ ul, lu }, near) {
+  const [re, im] = times(lu, ul);
+  const phi = Math.atan2(im, re) / 2;
+  return phi + PI * Math.round((near - phi) / PI);
+}
+/**
+ * The velocities counted around a resonance, in ħk: `a` for A, `b` for B, the n-th of both being of a pair, and their weights in a mean by
+ * Simpson's rule. They are close together where the resonance is, however little of the window that may be. `rough` takes half as many.
+ */
+function windows(p, rough = false) {
+  const { shift, half, wide, fine } = scales(p);
+  if (half === 0) return { a: [shift], b: [-shift], weights: [1] };
+  const core = Math.min(1.3 * wide, half);
+  const n = 2 * Math.max(Math.ceil(core / (fine * (rough ? 6 : 3))), rough ? 2 : 6);
+  const [list, weights] = [[-half], [0]];
+  const piece = (from, to, parts) => {
+    const h = (to - from) / parts;
+    if (!(h > 1e-12)) return;
+    weights[weights.length - 1] += h / 3;
+    for (let i = 1; i <= parts; i++) {
+      list.push(from + i * h);
+      weights.push((h / 3) * (i === parts ? 1 : i % 2 ? 4 : 2));
+    }
+  };
+  piece(-half, -core, 8);
+  piece(-core, core, n);
+  piece(core, half, 8);
+  return { a: list.map((u) => shift + u), b: list.map((u) => -shift - u), weights: weights.map((w) => w / (2 * half)) };
+}
+const weigh = (weights, list) => weights.reduce((sum, w, i) => sum + w * list[i], 0);
+
+/**
+ * How far this pulse as a beam splitter lets E(φ_A, φ_B) of a Bell test swing, for pairs of atoms in |p, p′⟩ + |q, q′⟩ with p′ as far on
+ * one side of the middle as p is on the other. All else is taken to be perfect. `a` and `b` are matrices at the velocities of the pairs, which
+ * have these weights.
+ */
+function fringes(a, b, weights = a.map(() => 1 / a.length)) {
+  // For one atom, with a sign for the port it leaves by: Σ ± U(port, l)·U(port, u)*.
+  const cross = (m) => {
+    const [[a1, b1], [a2, b2]] = [times(m.ll, m.lu), times(m.ul, m.uu)];
+    return [a1 - a2, b1 - b2];
+  };
+  const product = ([a1, b1], [a2, b2]) => [a1 * a2 - b1 * b2, a1 * b2 + b1 * a2];
+  const pairs = a.map((m, i) => {
+    const n = b[i];
+    const [x, y] = product(cross(m), cross(n));
+    const kept = ((share(m.ll) + share(m.ul)) * (share(n.ll) + share(n.ul)) + (share(m.lu) + share(m.uu)) * (share(n.lu) + share(n.uu))) / 2;
+    return [x, y, kept];
+  });
+  const [x, y, kept] = [0, 1, 2].map((i) => weigh(weights, pairs.map((v) => v[i])));
+  return Math.hypot(x, y) / kept;
+}
+
+// --- finding a pulse ---------------------------------------------------------------------------------------------------------------
+/** The Rabi frequency in kHz that turns over the most atoms in the windows, or as many as it leaves. The resonance with more light counts. */
+function solve(p, goal = "mirror") {
+  const { weights, [p.balance >= 0.5 ? "a" : "b"]: list } = windows(p, true);
+  const f = (rabi) => {
+    const pulse = pulseOf(p, { rabi });
+    const all = list.map((q) => pulse.amplitudes(q));
+    const go = weigh(weights, all.map((it) => share(at(it, 1))));
+    return goal === "mirror" ? go : go - weigh(weights, all.map((it) => share(at(it, -1))));
+  };
+  const unit = pulseOf(p, { rabi: 1 });
+  const first = PI / (unit.area * Math.max(p.balance, 1 - p.balance)); // alone, and on resonance
+  const looks = 30;
+  const end = Math.min(1.8 * first, STRONGEST);
+  const places = Array.from({ length: looks + 1 }, (_, i) => (end * i) / looks);
+  const v = places.map(f);
+  if (goal !== "mirror") {
+    const i = v.findIndex((y) => y >= 0);
+    if (i > 0) {
+      let [a, b] = [places[i - 1], places[i]];
+      for (let j = 0; j < 14; j++) f((a + b) / 2) >= 0 ? (b = (a + b) / 2) : (a = (a + b) / 2);
+      return (a + b) / 2;
+    }
+  }
+  const best = Math.max(...v);
+  const i = v.findIndex((y, j) => j > 0 && y >= v[j - 1] && y >= (v[j + 1] ?? -1) && y > 0.5 * best);
+  let [a, b] = [places[Math.max((i < 0 ? looks : i) - 1, 0)], places[Math.min((i < 0 ? looks : i) + 1, looks)]];
+  const g = (Math.sqrt(5) - 1) / 2; // golden section
+  let [x, y] = [b - g * (b - a), a + g * (b - a)];
+  let [fx, fy] = [f(x), f(y)];
+  for (let j = 0; j < 10; j++) {
+    if (fx > fy) {
+      [b, y, fy] = [y, x, fx];
+      fx = f((x = b - g * (b - a)));
+    } else {
+      [a, x, fx] = [x, y, fy];
+      fy = f((y = a + g * (b - a)));
+    }
+  }
+  return (a + b) / 2;
+}
+const least = (v, places = 4) => +v.toPrecision(places);
+
+// --- the simulation ----------------------------------------------------------------------------------------------------------------
+/** Rounds up to a scale's end that reads well. */
+const nice = (v) => {
+  const ten = 10 ** Math.floor(Math.log10(v));
+  return [1, 1.5, 2, 3, 4, 5, 6, 8, 10].find((n) => n * ten >= v * (1 - 1e-9)) * ten;
+};
+/** Velocities worth a look: some everywhere, and more around each resonance. */
+function places(reach, middles, { wide, fine }) {
+  const even = 2 * Math.min(Math.max(Math.round(reach / (2.5 * fine)), 60), 110) + 1;
+  const list = Array.from({ length: even }, (_, i) => reach * ((2 * i) / (even - 1) - 1));
+  const close = Math.ceil((0.9 * wide) / fine);
+  if (list[1] - list[0] > fine) for (const m of middles) for (let i = -close; i <= close; i++) list.push(m + i * fine);
+  return [...new Set(list.filter((q) => Math.abs(q) <= reach))].sort((a, b) => a - b);
+}
+
+class Superposed {
+  t = 0; // µs since the start of the pulse
+  constructor(params) {
+    this.set(params);
+  }
+  set(p) {
+    const done = this.end ? this.t / this.end : 0;
+    const s = scales(p);
+    const pulse = pulseOf(p);
+    Object.assign(this, { p, s, pulse });
+    this.span = (p.shape === "gaussian" ? VIEW : 1) * pulse.end;
+    this.end = (2 * this.span) / s.perMicrosecond;
+    this.t = done * this.end;
+    this.#light();
+    this.#map();
+    this.#profile();
+    this.#ports();
+    this.#dial();
+    return true;
+  }
+  /** Ω(t) as a share of its envelope's peak, along φ₀, which is all of it when the shares are equal, and its size. */
+  #light() {
+    const { p, pulse, span } = this;
+    const n = 480;
+    const t = Array.from({ length: n + 1 }, (_, i) => span * ((2 * i) / n - 1));
+    const { re, im } = pulse.drive(t);
+    const [c, s] = [Math.cos(PI * p.phase), -Math.sin(PI * p.phase)];
+    this.wave = Array.from(re, (x, i) => (x * c + im[i] * s) / pulse.rabi);
+    this.size = Array.from(re, (x, i) => Math.hypot(x, im[i]) / pulse.rabi);
+    this.envelope = Array.from(pulse.envelope(t), (v) => v / pulse.rabi);
+  }
+  /** The share transferred at every velocity, through the pulse. */
+  #profile() {
+    const { p, s, pulse, span } = this;
+    const q = places(this.map.reach / s.speed, [s.shift, -s.shift], s);
+    const when = Array.from({ length: TIMES + 1 }, (_, i) => span * ((2 * i) / TIMES - 1));
+    when.push(pulse.end); // what comes out, a little after the last moment shown
+    this.speeds = q.map((v) => v * s.speed);
+    this.grown = q.map((v) => {
+      const { orders, rows } = pulse.trace(when, v);
+      const into = orders.indexOf(1);
+      return Float32Array.from(rows, (row) => row[into]);
+    });
+    this.profile = this.grown.map((row) => row[TIMES + 1]);
+    // Each resonance's highest point, by a parabola through the three around it, and its width at half of that.
+    this.peaks = [1, -1].map((side) => {
+      const mine = this.profile.map((v, i) => [this.speeds[i], v]).filter(([v]) => side * v >= 0);
+      const top = mine.reduce((m, it, i) => (it[1] > mine[m][1] ? i : m), 0);
+      const cross = (by) => {
+        for (let i = top; mine[i + by]; i += by) {
+          const [[u, a], [v, b]] = [mine[i], mine[i + by]];
+          if (b <= mine[top][1] / 2) return u + ((v - u) * (a - mine[top][1] / 2)) / (a - b);
+        }
+        return null;
+      };
+      const [low, high] = [cross(-1), cross(1)];
+      let place = mine[top][0];
+      if (mine[top - 1] && mine[top + 1]) {
+        const [[x0, y0], [x1, y1], [x2, y2]] = [mine[top - 1], mine[top], mine[top + 1]];
+        const [d0, d1] = [(y1 - y0) / (x1 - x0), (y2 - y1) / (x2 - x1)];
+        if (d0 > d1) place = (x0 + x1) / 2 + (d0 * (x2 - x0)) / 2 / (d0 - d1);
+      }
+      return { place, value: mine[top][1], width: low === null || high === null ? null : high - low };
+    });
+  }
+  /** What each window gets, by both resonances together and by the wrong one alone. */
+  #ports() {
+    const { p } = this;
+    const { a, b, weights } = windows(p);
+    const both = [a, b];
+    const tones = tonesOf(p);
+    const all = both.map((list) => list.map((q) => matrix(p, q)));
+    this.sides = all.map((list, i) => {
+      const asked = PI * (p.phase + (i ? -1 : 1) * p.modulation);
+      const phases = list.map((m) => imprint(m, asked) - asked);
+      const moved = list.map((m) => share(m.ul));
+      const go = weigh(weights, moved);
+      const stay = weigh(weights, list.map((m) => share(m.ll)));
+      // A phase counts as much as the atoms that it is given to.
+      const over = (v) => (go > 1e-9 ? weigh(weights, v.map((x, j) => x * moved[j])) / go : 0);
+      const middle = over(phases);
+      const other = pulseOf(p, { tones: [tones[1 - i]] });
+      return {
+        go, stay, lost: 1 - go - stay, asked, off: middle, spread: Math.sqrt(over(phases.map((v) => (v - middle) ** 2))),
+        wrong: weigh(weights, both[i].map((q) => other.transfer(q))),
+        phases: phases.map((v, j) => [both[i][j] * this.s.speed, asked + v]).filter((_, j) => moved[j] > 0.01),
+      };
+    });
+    this.visibility = fringes(...all, weights);
+  }
+  /** The phases that A and B get as φ_m goes round, at the middle of each resonance. */
+  #dial() {
+    const { p, s } = this;
+    this.dial = Array.from({ length: 13 }, (_, i) => {
+      const modulation = i / 6 - 1;
+      return [modulation, ...[1, -1].map((side) => {
+        const it = { ...p, phase: 0, modulation };
+        return imprint(matrix(it, side * s.shift), side * PI * modulation) / PI;
+      })];
+    });
+  }
+  /** The share transferred at every velocity, for every ω_m. It is worked out again only where it would change. */
+  #map() {
+    const { p, s } = this;
+    const wide = (4 * s.wide) / s.perKHz; // of a resonance, in kHz
+    const [old, want] = [this.map?.most, Math.max(p.separation, 1.5 * wide)];
+    const most = old && want <= 0.95 * old && want > 0.3 * old ? old : nice(1.6 * want);
+    const reach = Math.max((most * s.perKHz) / 4 + 1.2 * s.wide, s.shift + 1.2 * s.half);
+    const key = JSON.stringify([p.atom, p.angle, p.shape, p.shape === "sinc" ? p.zeros : 0, p.duration, p.rabi, p.balance, p.modulation, most, reach]);
+    if (this.map?.key === key) return;
+    // A long pulse of a fast atom takes many steps: fewer rows then.
+    const steps = (this.pulse.end - this.pulse.start) / STEP;
+    const { columns } = MAP;
+    const rows = steps > 3000 ? MAP.rows / 3 : steps > 1000 ? MAP.rows / 1.5 : MAP.rows;
+    const clear = Math.max(1.5 * wide, 1.8e3 / p.duration); // kHz
+    const far = (p.shape === "square" ? 3 : 1.7) * s.wide;
+    const n = p.shape === "sinc" || p.shape === "reburp" ? 18 : 12;
+    const near = (middle) => Array.from({ length: 2 * n + 1 }, (_, i) => middle + (far * (i - n)) / n);
+    // Far apart, each resonance is what it would be alone. Then it is worked out once and moved.
+    const alone = [p.balance, 1 - p.balance].map((size) => {
+      const pulse = pulseOf(p, { tones: [[size, 0, 0]] });
+      return near(0).map((q) => pulse.transfer(q));
+    });
+    const data = new Float32Array(columns * rows);
+    for (let r = 0; r < rows; r++) {
+      const separation = (most * (r + 0.5)) / rows;
+      const shift = (separation * s.perKHz) / 4;
+      let line;
+      if (separation > clear) line = [1, -1].map((side, i) => near(side * shift).map((q, j) => [q, alone[i][j]])).reverse().flat();
+      else {
+        const pulse = pulseOf({ ...p, separation });
+        const list = [...near(shift), ...near(-shift)].sort((a, b) => a - b).filter((q, i, a) => !i || q - a[i - 1] > 1e-9);
+        line = list.map((q) => [q, pulse.transfer(q)]);
+      }
+      smear(line, data.subarray(r * columns, (r + 1) * columns), reach);
+    }
+    this.map = { key, most, reach: reach * s.speed, columns, rows, data };
+  }
+  rewind() {
+    this.t = 0;
+  }
+  seek(t) {
+    this.t = t;
+  }
+  advance(by) {
+    this.t += by;
+  }
+  frame() {
+    const { p, s, t, end, pulse, wave, size, envelope, speeds, grown, profile, peaks, sides, visibility, dial, map } = this;
+    const now = (Math.min(Math.max(t / end, 0), 1)) * TIMES;
+    const i = Math.min(Math.floor(now), TIMES - 1);
+    const data = map.data.slice();
+    return {
+      t, end, wave, size, envelope, speeds, profile, peaks, sides, visibility, dial,
+      live: grown.map((row) => row[i] + (now - i) * (row[i + 1] - row[i])),
+      map: { ...map, data }, spare: [data],
+      shift: s.shift * s.speed, half: p.window / 2, wide: s.wide * s.speed, apart: s.shift / s.wide,
+      area: [p.balance, 1 - p.balance].map((v) => (v * pulse.area) / PI), unit: s.rate / (TAU * 1e3), recoil: s.speed,
+      // Where the cosine stands when a pulse with a beginning begins.
+      first: whole(p.shape) ? p.modulation - 2e-3 * p.separation * (p.duration / 2) : null,
+    };
+  }
+}
+/** The mean of a line through some points over each of the pixels from −reach to reach. It is 0 before the first point and after the last. */
+function smear(line, out, reach) {
+  const wide = (2 * reach) / out.length;
+  for (let i = 1; i < line.length; i++) {
+    const [[a, u], [b, v]] = [line[i - 1], line[i]];
+    const [from, to] = [Math.max((a + reach) / wide, 0), Math.min((b + reach) / wide, out.length)];
+    const height = (x) => u + ((v - u) * (x * wide - reach - a)) / (b - a);
+    for (let x = Math.floor(from); x < to; x++) {
+      const [c, d] = [Math.max(x, from), Math.min(x + 1, to)];
+      if (d > c) out[x] += ((height(c) + height(d)) / 2) * (d - c);
+    }
+  }
+}
+
+/** The waveform for a generator, as text: µs from the start, |Ω|/2π in kHz, its phase in radians, and the part along φ₀ in kHz. */
+function waveform(p, { samples = 2001 } = {}) {
+  const [s, pulse] = [scales(p), pulseOf(p)];
+  const span = (p.shape === "gaussian" ? VIEW : 1) * pulse.end;
+  const t = Array.from({ length: samples }, (_, i) => span * ((2 * i) / (samples - 1) - 1));
+  const { re, im } = pulse.drive(t);
+  const [c, d] = [Math.cos(PI * p.phase), -Math.sin(PI * p.phase)];
+  const rows = t.map((v, i) => [(v + span) / s.perMicrosecond, Math.hypot(re[i], im[i]) / s.perKHz, Math.atan2(-im[i], re[i]), (re[i] * c + im[i] * d) / s.perKHz]);
+  return `time_us,rabi_kHz,phase_rad,along_phi0_kHz\n${rows.map((row) => row.map((v) => +v.toPrecision(7)).join(",")).join("\n")}\n`;
+}
+
+// --- on the page ---------------------------------------------------------------------------------------------------------------------
+const near3 = (v) => String(least(v, 3));
+const turns = (v) => `${signed(v, 2)}π`; // a phase given in π
+const typed = { exact: true };
+const long = { exact: true, log: true };
+
+const it_ = define({
+  name: "superposed-bragg",
+  title: "Superposed Bragg pulses",
+  tab: "Two Bragg pulses in one",
+  kind: "utilities",
+  line: "Address two velocities with one pulse of light, and give each its own phase.",
+  thumb: { from: 0, to: (_, end) => end, params: { separation: 21, modulation: 0.25 }, hold: 1.2, width: 520 },
+  params: {
+    atom: choice("Atom", [["he4", "Helium-4"], ["he3", "Helium-3"]], "he4"),
+    shape: choice("Shape of the pulse", [["gaussian", "Gaussian"], ["sinc", "Sinc"], ["reburp", "Reburp"], ["sine", "Sine squared"], ["square", "Square"]], "gaussian"),
+    angle: range("Angle between the beams", [10, 180, 1], 90, { text: (v) => `${near3(v)}°`, unit: "°", ...typed }),
+    duration: range((p) => (whole(p.shape) ? "Duration, from start to end" : "Duration, full width at half maximum of the envelope"), [5, 2000, 0.1], 44.3, { text: (v) => `${near3(v)} µs`, unit: "µs", ...long }),
+    zeros: range("Zeros of the sinc on each side", [1, 8, 0.01], 3, { text: near3, when: (p) => p.shape === "sinc", ...typed }),
+    rabi: range("Peak of Ω/2π, both resonances together", [0.05, STRONGEST, 0.01], 21.1, { text: (v) => `${near3(v)} kHz`, unit: "kHz", ...long }),
+    separation: range("Modulation frequency ω_m/2π", [0, 100, 0.1], 21, { text: (v) => `${near3(v)} kHz`, unit: "kHz", ...typed }),
+    modulation: range("Modulation phase φ_m", [-1, 1, 0.01], 0.25, { text: turns, unit: "π", ...typed }),
+    phase: range("Laser phase φ₀", [-1, 1, 0.01], 0, { text: turns, unit: "π", ...typed }),
+    balance: range("Share of the light for A", [0, 1, 0.01], 0.5, { text: (v) => `${Math.round(100 * v)}%` }),
+    window: range("Velocities counted around each resonance, full width", [0, 20, 0.1], 10, { text: (v) => `${near3(v)} mm/s`, unit: "mm/s", ...typed }),
+  },
+  presets: {
+    "Bell test in a halo": { atom: "he4", shape: "gaussian", angle: 90, duration: 44.3, rabi: 21.1, separation: 21, modulation: 0.25, phase: 0, balance: 0.5, window: 10 },
+    "Sinc splitter": { atom: "he4", shape: "sinc", angle: 31, duration: 1000, zeros: 3.76, rabi: 3.8, separation: 5, modulation: 0.25, phase: 0, balance: 0.5, window: 8 },
+    "Reburp mirror": { atom: "he4", shape: "reburp", angle: 31, duration: 1827, rabi: 6.9, separation: 5, modulation: 0, phase: 0, balance: 0.5, window: 2 },
+    "Too close": { atom: "he4", shape: "gaussian", angle: 90, duration: 44.3, rabi: 21, separation: 9, modulation: 0.25, phase: 0, balance: 0.5, window: 5 },
+  },
+  clock: { unit: "µs", pace: (_, run) => run.end / 4, rest: null },
+  still: (p) => (p.shape === "gaussian" ? 10 * VIEW * SHAPES.gaussian.width : SHAPES[p.shape].width) * p.duration,
+  heavy: true,
+  shape: "tall",
+  again: { act: "rewind", play: true },
+  buttons: [
+    { label: "Mirror", set: (p) => ({ rabi: least(solve(p, "mirror")) }) },
+    { label: "Beam splitter", set: (p) => ({ rabi: least(solve(p, "splitter")) }) },
+  ],
+  tools: (view, parent) => {
+    const save = Object.assign(document.createElement("button"), { type: "button", textContent: "Save the waveform (CSV)" });
+    save.addEventListener("click", () => {
+      const link = Object.assign(document.createElement("a"), { href: URL.createObjectURL(new Blob([waveform(view.params)], { type: "text/csv" })), download: "bragg-waveform.csv" });
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+    });
+    parent.append(save);
+  },
+  simulate: (p) => new Superposed(p),
+  readings: ({ sides: [a, b], visibility, peaks, shift, recoil, unit }) => ({
+    transferredA: a.go, transferredB: b.go, lostA: a.lost, lostB: b.lost, phaseA: a.asked + a.off, phaseB: b.asked + b.off, spreadA: a.spread, spreadB: b.spread,
+    wrongA: a.wrong, wrongB: b.wrong, visibility, peakA: peaks[0].place, peakB: peaks[1].place, widthA: peaks[0].width, widthB: peaks[1].width, shift, recoil, recoilRate: unit,
+  }),
+
+  pictures: {
+    stage: canvas(draw, {
+      label: "On the left, the light through the pulse, and the phases of A and B for every modulation phase. On the right, the share transferred against velocity, over the same for every modulation frequency.",
+      hand: {
+        scroll: true,
+        down: (point, state, view) => pick(point, state, view),
+        move: (point, state, view) => pick(point, state, view, true),
+        key: (name, { params: p }, view) => {
+          const by = { ArrowLeft: { modulation: p.modulation - 0.02 }, ArrowRight: { modulation: p.modulation + 0.02 }, ArrowDown: { separation: p.separation - 0.5 }, ArrowUp: { separation: p.separation + 0.5 } }[name];
+          if (!by) return false;
+          view.set(Object.fromEntries(Object.entries(by).map(([k, v]) => [k, +v.toFixed(3)])));
+        },
+      },
+    }),
+    chart: canvas(chart, { label: "Phase given to A and to B across the velocities counted, less the phase asked for" }),
+  },
+
+  words: [
+    "One pulse, made of two that differ in frequency by 2ω_m. Atoms move, so each frequency finds its own velocity along the lattice: A on one side of the middle and B as far on the other. For equal shares that is one pulse whose strength follows cos(ω_m t + φ_m).",
+    STORY,
+    "Moving φ_m turns the phases of A and B in opposite directions, and φ₀ turns both together. So the two can be set apart, as a Bell test needs. Mirror and Beam splitter keep the duration and find the strength. Press on the map for another ω_m, or on the phases for another φ_m.",
+  ],
+  tell: (f, p) => {
+    const [a, b] = f.sides;
+    const [go, wrong] = [(a.go + b.go) / 2, Math.max(a.wrong, b.wrong)];
+    const off = Math.max(Math.abs(a.off), Math.abs(b.off)) / PI;
+    const narrow = f.peaks.some(({ width }) => width !== null && p.window > 1.1 * width);
+    const even = Math.abs(a.go - b.go) < 0.08;
+    const phase = ({ asked, off: by, spread }) => `${turns(asked / PI)} asked, ${signed((asked + by) / PI, 3)}π given${p.window ? `, ±${(spread / PI).toFixed(3)}π` : ""}`;
+    return {
+      story: p.separation === 0
+        ? "With no modulation there is one resonance, and one phase for everything on it."
+        : f.apart < 0.6 || wrong > 0.1
+        ? "The two resonances overlap. Atoms feel both, so the phases of A and B can no longer be set apart. A longer pulse or a higher ω_m separates them."
+        : Math.max(a.lost, b.lost) > 0.03
+        ? `The light is strong enough to reach other momenta, which take ${percent(Math.max(a.lost, b.lost))} of the atoms. A longer, weaker pulse would leave them empty.`
+        : off > 0.02
+        ? `Each resonance still feels the other's light: the phases come out up to ${off.toFixed(3)}π from the ones asked for.`
+        : even && go > 0.7 && f.peaks.every(({ value }) => value > 0.95)
+        ? `Two mirrors at once, each with its own phase.${go < 0.93 ? ` The middle of each turns over nearly every atom, and the mean over the velocities counted is ${percent(go)}.` : ""}`
+        : narrow
+        ? "The resonances are apart, but narrower than the velocities counted. A shorter pulse is wider, and a sinc or a reburp is flatter."
+        : !even
+        ? "Two pulses of different strength at once: A and B get different shares."
+        : Math.abs(go - 0.5) < 0.08
+        ? "Two beam splitters at once, each with its own phase: what a Bell test with pairs of atoms is measured with."
+        : "Two resonances, clear of each other. This pulse is neither a mirror nor a beam splitter.",
+      figure: [`${percent(a.go)}, ${percent(b.go)}`, "transferred in A and in B"],
+      bar: { value: go, mark: null },
+      key: "Phase given across the velocities counted, less the phase asked for. Solid: A. Dashed: B.",
+      rows: [
+        ["Phase of A", phase(a)],
+        ["Phase of B", phase(b)],
+        ["B's light alone, on A", percent(a.wrong)],
+        ["A's light alone, on B", percent(b.wrong)],
+        ["In other momenta", percent((a.lost + b.lost) / 2)],
+        ["Bell fringes this pulse allows as a splitter", percent(f.visibility)],
+        ["At the peaks", f.peaks.map(({ value }) => percent(value)).join(", ")],
+        ["Resonances meant for", `±${f.shift.toFixed(1)} mm/s`],
+        ["Found at", f.peaks.map(({ place }) => signed(place, 1, "+")).join(" and ") + " mm/s"],
+        ["Width of each at half height", f.peaks.every(({ width }) => width !== null) ? `${near3((f.peaks[0].width + f.peaks[1].width) / 2)} mm/s` : null],
+        ["Area ∫Ω dt of A and of B", f.area.map((v) => `${v.toFixed(2)}π`).join(", ")],
+        ["φ_m if the cosine starts with the pulse", f.first === null || p.separation === 0 ? null : turns(f.first - 2 * Math.round(f.first / 2))],
+        ["Change of velocity", `${(2 * f.recoil).toFixed(1)} mm/s`],
+        ["Recoil frequency ω_r/2π", `${f.unit.toFixed(2)} kHz`],
+      ],
+    };
+  },
+  notes: [
+    ["The model", "One atom in one dimension, with every momentum state that could matter. The light is Ω(t)·[s·e^{−i(ω_m t + φ₀ + φ_m)} + (1 − s)·e^{−i(−ω_m t + φ₀ − φ_m)}]: two lattices that move apart, where s is A's share. The equations are integrated through the pulse for every velocity. Nothing assumes that the resonances are separate, so what each does to the other is in the result."],
+    ["Conventions", "Ω is the two-photon Rabi frequency Ω₁Ω₂/2Δ. As in both papers its peak is that of the whole pulse, so each of two equal resonances gets half, and a mirror needs an area ∫Ω dt of 2π. A is at ω₀ + ω_m, on the side the atoms are kicked to, with the phase φ₀ + φ_m of a lattice cos(2kz − ωt − φ). Velocities are along the lattice, from the one that ω₀ alone would address. Phases count from the middle of the pulse. The peak of a reburp is 6.24 times the Ω_M of its formula."],
+    ["The phase given", "Half of the phase between the two ways across, up and down. It does not depend on where the phases of free flight are counted from. A pulse whose light reads the same backwards gives every velocity the same phase; a cosine with φ_m = 0 does, and with another φ_m only when the resonances are far enough apart."],
+    ["Bell fringes", "For a pair in |p, p′⟩ + |q, q′⟩ the correlation is E = −V cos(φ_A + φ_B). This is the V that would be left if all else were perfect: each pair is followed through this pulse as the beam splitter, one atom in A and the other as far on the opposite side in B, and averaged over the velocities counted. Losses to other pairs, the mirror pulse and the paths of the atoms come on top."],
+    ["Shapes", "A sinc in time is close to a square in velocity, best for a beam splitter. For a mirror the reburp of nuclear magnetic resonance is flatter. Both change sign, which takes a step of π in the phase of the light besides its strength. The saved waveform has both."],
+    ["Where it stops being right", "Interactions between atoms, gravity during the pulse, uneven beams, a servo's limited bandwidth and laser noise are left out. So a real pulse does worse. The page on Bragg pulses turns a laser's power into Ω, and has higher orders."],
+    ["Checks", "Against the calculated curves in figures 2 and 3 of Leprince and others, arXiv:2411.09284, for square, sinc and reburp pulses; against the resonances and the phases measured there and in arXiv:2609.02009; and against a separate integration of the same equations."],
+  ],
+});
+
+/** Where things go on the stage. */
+function plan(w, h, buttons) {
+  const small = w < 620;
+  const room = buttons && w < 600 ? buttons + 52 : buttons; // on a phone they take two rows
+  const stacked = w < 1.1 * h;
+  const gutter = small ? 14 : Math.min(48, 0.04 * w);
+  const [top, bottom] = [30, h - 32 - room];
+  const axis = 40;
+  if (stacked) {
+    const [x0, x1, all] = [gutter + axis, w - gutter - 8, bottom - top - 2 * 46];
+    const [a, b] = [top + 0.24 * all, top + 0.24 * all + 46];
+    return { light: { x0, x1, y0: top, y1: a }, dial: null, line: { x0, x1, y0: b, y1: b + 0.38 * all }, map: { x0, x1, y0: b + 0.38 * all + 46, y1: bottom } };
+  }
+  const [x0, x3] = [gutter + axis, w - gutter - 8];
+  const middle = x0 + (x3 - x0) * 0.42;
+  const [y1, y2] = [top + (bottom - top) * 0.44, top + (bottom - top) * 0.44 + 50];
+  const [z1, z2] = [top + (bottom - top) * 0.52, top + (bottom - top) * 0.52 + 50];
+  return {
+    light: { x0, x1: middle, y0: top, y1 }, dial: { x0, x1: middle, y0: y2, y1: bottom },
+    line: { x0: middle + 64, x1: x3, y0: top, y1: z1 }, map: { x0: middle + 64, x1: x3, y0: z2, y1: bottom },
+  };
+}
+/** A press on the map sets ω_m, and one on the phases φ_m. */
+function pick({ x, y }, state, view, held = false) {
+  const { frame, w, h, room, keep } = state;
+  const { map, dial } = plan(w, h, room);
+  const inside = (r) => r && x >= r.x0 && x <= r.x1 && y >= r.y0 && y <= r.y1;
+  const on = held ? keep.held : inside(map) ? "map" : inside(dial) ? "dial" : null;
+  if (!on) return false;
+  keep.held = on;
+  const share = (v) => Math.min(Math.max(v, 0), 1);
+  if (on === "map") view.set({ separation: least(share((map.y1 - y) / (map.y1 - map.y0)) * frame.map.most, 3) });
+  else view.set({ modulation: +(2 * share((x - dial.x0) / (dial.x1 - dial.x0)) - 1).toFixed(2) });
+}
+function ticks(top, most = 5) {
+  const step = [0.1, 0.2, 0.25, 0.5, 1, 2, 2.5, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000].find((s) => top / s <= most + 0.01);
+  return Array.from({ length: Math.floor(top / step + 1e-9) + 1 }, (_, i) => +(i * step).toFixed(4));
+}
+const hue = (phi) => css(phaseColour(Math.cos(phi), Math.sin(phi)));
+
+function draw(c, { frame: f, params: p, t, w, h, theme, keep, room }) {
+  const { light: a, dial, line: b, map: m } = plan(w, h, room);
+  const [xOf, yOf] = [(r, from, to) => (v) => r.x0 + ((v - from) / (to - from)) * (r.x1 - r.x0), (r, from, to) => (v) => r.y1 - ((v - from) / (to - from)) * (r.y1 - r.y0)];
+  const write = (text, x, y, align = "left", base = "alphabetic", style = theme.soft) => {
+    c.textAlign = align;
+    c.textBaseline = base;
+    c.fillStyle = style;
+    c.fillText(text, x, y);
+  };
+  const across = (r, list, x, y, unit = "") => {
+    for (const v of list) write(v ? `${signed(v, v % 1 ? 1 : 0)}${unit}` : "0", x(v), y, "center", "middle");
+  };
+  c.font = `13px ${SANS}`;
+  const now = Math.min(t / f.end, 1);
+
+  // The light: its envelope, and what is under it.
+  {
+    const [x, y] = [xOf(a, 0, f.end), yOf(a, -1, 1)];
+    const place = (i) => a.x0 + (i / (f.wave.length - 1)) * (a.x1 - a.x0);
+    c.beginPath();
+    f.envelope.forEach((v, i) => (i ? c.lineTo(place(i), y(v)) : c.moveTo(place(i), y(v))));
+    for (let i = f.envelope.length - 1; i >= 0; i--) c.lineTo(place(i), y(-f.envelope[i]));
+    c.closePath();
+    c.fillStyle = theme.line;
+    c.globalAlpha = 0.5;
+    c.fill();
+    c.globalAlpha = 1;
+    polyline(c, [[a.x0, y(0)], [a.x1, y(0)]], theme.rule, 1);
+    if (p.balance !== 0.5 && p.separation > 0) for (const s of [1, -1]) polyline(c, f.size.map((v, i) => [place(i), y(s * v)]), theme.bar, 1.25, [4, 4]);
+    polyline(c, f.wave.map((v, i) => [place(i), y(v)]), theme.strong, 2);
+    polyline(c, [[x(now * f.end), a.y0], [x(now * f.end), a.y1]], theme.rule, 1);
+    const half = f.end / 2;
+    const list = ticks(half * 0.98, a.x1 - a.x0 > 330 ? 4 : 2);
+    across(a, list.flatMap((v) => (v ? [-v, v] : [0])), (v) => x(half + v), a.y1 + 14);
+    for (const v of [-1, 0, 1]) write(signed(v, 0), a.x0 - 8, y(v), "right", "middle");
+    write(a.x1 - a.x0 > 300 ? "Ω as a share of its peak, against time in µs" : "Ω against µs", a.x0, a.y0 - 12);
+  }
+
+  // The phases of A and B for every φ_m.
+  if (dial) {
+    const [x, y] = [xOf(dial, -1, 1), yOf(dial, -1, 1)];
+    polyline(c, [[dial.x0, y(0)], [dial.x1, y(0)]], theme.line, 1);
+    for (const side of [1, -1]) {
+      polyline(c, [[x(-1), y(-side)], [x(1), y(side)]], theme.bar, 1.25, side > 0 ? [] : [5, 4]);
+      const points = f.dial.map(([v, one, two]) => [v, side > 0 ? one : two]).filter(([, v]) => Math.abs(v) <= 1.001);
+      for (const [v, phi] of points) disc(c, x(v), y(phi), 3.5, hue(PI * phi));
+      const { asked, off } = f.sides[side > 0 ? 0 : 1];
+      disc(c, x(p.modulation), y(Math.min(Math.max((asked + off) / PI - p.phase, -1), 1)), 6, hue(asked + off - PI * p.phase), theme.strong, 2);
+      write(side > 0 ? "A" : "B", x(0.9), y(side * 0.9) + (side > 0 ? 16 : -16), "center", "middle", theme.ink);
+    }
+    across(dial, [-1, -0.5, 0, 0.5, 1], x, dial.y1 + 14, "π");
+    for (const v of [-1, 0, 1]) write(v ? `${signed(v, 0)}π` : "0", dial.x0 - 8, y(v), "right", "middle");
+    write(dial.x1 - dial.x0 > 300 ? "Phase given to A and to B, less φ₀, against φ_m" : "Phases against φ_m", dial.x0, dial.y0 - 12);
+  }
+
+  // The share transferred against velocity, now and at the end.
+  const reach = f.map.reach;
+  {
+    const [x, y] = [xOf(b, -reach, reach), yOf(b, 0, 1)];
+    f.sides.forEach(({ go, asked, off }, i) => {
+      const middle = (i ? -1 : 1) * f.shift;
+      const [from, to] = [x(Math.max(middle - f.half, -reach)), x(Math.min(middle + f.half, reach))];
+      c.fillStyle = theme.line;
+      c.globalAlpha = 0.5;
+      if (to > from) c.fillRect(from, b.y0, to - from, b.y1 - b.y0);
+      c.globalAlpha = 1;
+      if (p.separation === 0 && i) return;
+      // Beside the resonance, on the outside, or as near to that as there is room.
+      const beside = i ? x(middle - Math.max(f.half, 0.55 * f.wide)) - 10 : x(middle + Math.max(f.half, 0.55 * f.wide)) + 10;
+      const tight = i ? beside < b.x0 + 58 : beside > b.x1 - 58;
+      const place = !tight ? beside : i ? b.x0 + 4 : b.x1;
+      const align = Boolean(i) === tight ? "left" : "right";
+      if (p.separation > 0) write(i ? "B" : "A", place, b.y0 + 14, align, "middle", theme.ink);
+      write(percent(go), place, b.y0 + 32, align, "middle", theme.ink);
+      disc(c, place + (align === "left" ? 24 : -24), b.y0 + 14, 6, hue(asked + off), theme.strong, 1.5);
+    });
+    for (const v of [0, 0.5, 1]) {
+      polyline(c, [[b.x0, y(v)], [b.x1, y(v)]], v ? theme.line : theme.rule, 1);
+      write(`${100 * v}%`, b.x0 - 8, y(v), "right", "middle");
+    }
+    polyline(c, f.speeds.map((v, i) => [x(v), y(f.profile[i])]), theme.bar, 1.5);
+    polyline(c, f.speeds.map((v, i) => [x(v), y(f.live[i])]), theme.strong, 2.5);
+    const list = ticks(reach * 0.98, b.x1 - b.x0 > 330 ? 4 : 2);
+    across(b, list.flatMap((v) => (v ? [-v, v] : [0])), x, b.y1 + 14);
+    write(b.x1 - b.x0 > 330 ? "Share transferred, against velocity along the lattice in mm/s" : "Share transferred, against mm/s", b.x0, b.y0 - 12);
+  }
+
+  // The same for every ω_m.
+  const { map } = f;
+  const bright = theme.name === "light";
+  pixels(c, {
+    width: map.columns, height: map.rows, at: [m.x0, m.y0, m.x1 - m.x0, m.y1 - m.y0], keep, key: `${map.key}${bright}`,
+    fill: (out) => {
+      for (let r = 0, q = 0; r < map.rows; r++) {
+        for (let i = (map.rows - 1 - r) * map.columns, k = 0; k < map.columns; k++, i++, q += 4) {
+          const v = 255 * Math.min(Math.max(map.data[i], 0), 1);
+          out[q] = out[q + 1] = out[q + 2] = bright ? 255 - 0.8 * v : 12 + 0.95 * v;
+          out[q + 3] = 255;
+        }
+      }
+    },
+  });
+  polyline(c, [[m.x0, m.y0], [m.x0, m.y1], [m.x1, m.y1]], theme.rule, 1);
+  {
+    const [x, y] = [xOf(m, -reach, reach), yOf(m, 0, map.most)];
+    for (const v of ticks(map.most, m.y1 - m.y0 > 130 ? 5 : 3)) write(String(v), m.x0 - 8, y(v), "right", "middle");
+    const list = ticks(reach * 0.98, m.x1 - m.x0 > 330 ? 4 : 2);
+    across(m, list.flatMap((v) => (v ? [-v, v] : [0])), x, m.y1 + 14);
+    const level = y(p.separation);
+    for (const [style, width] of [[theme.paper, 5], [theme.strong, 1.5]]) for (const [from, to] of [[m.x0, m.x0 + 16], [m.x1 - 16, m.x1]]) polyline(c, [[from, level], [to, level]], style, width);
+    write(m.x1 - m.x0 > 330 ? "The same for every ω_m/2π, in kHz" : "Up: ω_m/2π in kHz", m.x0, m.y0 - 12);
+  }
+}
+
+function chart(c, { frame: { sides, shift, half }, w, h, theme }) {
+  const base = h - 18;
+  const all = sides.flatMap(({ phases, asked }) => phases.map(([, v]) => Math.abs(v - asked) / PI));
+  const top = [0.01, 0.02, 0.05, 0.1, 0.2, 0.5].find((v) => v >= Math.max(...all)) ?? 0.5;
+  const [x, y] = [(v) => 6 + ((v / (half || 1) + 1) / 2) * (w - 12), (v) => 4 + ((1 - v / top) / 2) * (base - 8)];
+  polyline(c, [[0, y(0)], [w, y(0)]], theme.rule, 1);
+  c.font = `12px ${SANS}`;
+  sides.forEach(({ phases, asked }, i) => {
+    const line = phases.map(([v, phi]) => [x(v - (i ? -1 : 1) * shift), y((phi - asked) / PI)]).sort((a, b) => a[0] - b[0]);
+    if (line.length > 1) polyline(c, line, i ? theme.bar : theme.strong, 2, i ? [5, 4] : []);
+    else if (line.length) disc(c, ...line[0], 4, i ? theme.bar : theme.strong);
+  });
+  const write = (text, px, py, align) => {
+    c.textAlign = align;
+    c.textBaseline = "alphabetic";
+    c.fillStyle = theme.soft;
+    c.fillText(text, px, py);
+  };
+  write(`+${top}π`, 4, 14, "left");
+  write(`−${top}π`, 4, base - 6, "left");
+  if (half) {
+    write(`−${half}`, 4, h - 4, "left");
+    write(`${half} mm/s from the middle`, w - 4, h - 4, "right");
+  }
+}
+return { default: it_, MAP, scales, tonesOf, pulseOf, matrix, imprint, windows, fringes, solve, Superposed, waveform };
+})();
+
 // demos/teleportation.js
 const m_demos_teleportation_js = (() => {
 // A qubit's state is sent from Alice to Bob with half a pair each and two bits, run after run. What Bob holds at every moment is worked out
@@ -14210,6 +14950,7 @@ const shor = m_demos_shor_js.default;
 const { aharonovBohm, doubleSlit } = m_demos_slits_js;
 const squeezing = m_demos_squeezing_js.default;
 const sternGerlach = m_demos_stern_gerlach_js.default;
+const superposedBragg = m_demos_superposed_bragg_js.default;
 const teleportation = m_demos_teleportation_js.default;
 const tunnelling = m_demos_tunnelling_js.default;
 const zeno = m_demos_zeno_js.default;
@@ -14220,7 +14961,7 @@ const demos = [
   grover, shor, ionGate,
   hanburyBrownTwiss, condensate, sternGerlach, squeezing, teleportation,
   sandbox, bowling, golf, galton, sculptor, catchElectron,
-  bragg,
+  bragg, superposedBragg,
 ];
 const find = (name) => demos.find((demo) => demo.name === name);
 return { demos, find };

@@ -79,7 +79,7 @@ Push hard and the particle crosses the gap at the zone's edge instead of turning
 
 ## Kicked by a lattice
 
-`bragg` · [calculator](https://tonyxtyan.github.io/QMKit/demo/bragg/)
+`bragg` · [calculator](https://tonyxtyan.github.io/QMKit/demo/bragg/) · [two resonances from one pulse](https://tonyxtyan.github.io/QMKit/demo/superposed-bragg/)
 
 Two beams make a lattice of light. An atom takes $n$ photons from one and gives $n$ to the other, so its momentum changes by $2n\hbar k$, with $k$ half the lattice's wavenumber. Count momenta in $\hbar k$, energies in $\hbar\omega_r = \hbar^2k^2/2M$ and times in $1/\omega_r$. A state of momentum $m + q$ then has the energy $(m+q)^2$, and a lattice of depth $\Omega\cos 2kz$ joins $m$ to $m \pm 2$ with $\Omega/2$. An atom at $-n$ and one at $+n$ have the same energy, the orders between them do not, so a long, gentle pulse passes atoms from one to the other and leaves nothing in between. For $n = 1$ its area $\int\Omega\,dt$ is all that counts, and $\pi$ makes a mirror:
 
@@ -97,6 +97,14 @@ rabi = lambda width: pi / (math.sqrt(2 * pi) * width) # a Gaussian of area π
 ```
 
 The best mirror for a cloud lies in between. The calculator finds it, for helium-3 and helium-4 and in the lab's units.
+
+One pulse can hold several lattices, each with a frequency and a phase of its own: its `tones`. A frequency finds its own velocity, so a pulse times $\cos(\omega_m t + \varphi_m)$ turns over atoms at $q = \omega_m/4$ and at $-\omega_m/4$ and gives them the phases $\varphi_m$ and $-\varphi_m$. That is how a Bell test sets the phases of two atoms apart ([arXiv:2411.09284](https://arxiv.org/abs/2411.09284), [arXiv:2609.02009](https://arxiv.org/abs/2609.02009)). Each tone has half of the light, so a mirror takes an area of $2\pi$:
+
+```python
+cosine = [(0.5, 1, 0.7), (0.5, -1, -0.7)]             # (share, rate, phase): ω_m = 1, φ_m = 0.7
+two = qm.bragg.pulse(1, rabi(5) * 2, 5, tones=cosine)
+two.transfer(np.array([-0.25, 0, 0.25]))              # [0.997, 0.000, 0.997]
+```
 
 ## Atoms that arrive together
 

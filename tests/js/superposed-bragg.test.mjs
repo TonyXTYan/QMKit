@@ -1,0 +1,277 @@
+// The tool for two Bragg resonances from one pulse: against calculated and measured curves in the two papers it follows, against sums done
+// another way, and its controls.
+//
+//     node tests/js/superposed-bragg.test.mjs
+
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { parse, run as pass, settle } from "./page.mjs";
+import * as qm from "../../js/qmkit.js";
+import tool, { fringes, imprint, matrix, pulseOf, scales, solve, waveform, windows } from "../../demos/superposed-bragg.js";
+import { defaults, settle as settings } from "../../demos/kit/define.js";
+import { run } from "../../demos/index.js";
+
+const near = (a, b, by, what = "") => assert.ok(Math.abs(a - b) <= by, `${what} ${a}, not ${b}`);
+const { PI } = Math;
+const P = (given = {}) => settings(tool, given);
+const mean = (list) => list.reduce((a, b) => a + b, 0) / list.length;
+
+test("single pulses, against the calculated curves in figures 2 and 3 of arXiv:2411.09284", () => {
+  // [detuning in kHz, share], taken from the drawing. The curves are means over 1 kHz, as the paper says. Where one is steep, by its slope,
+  // a hundredth of a kHz in the drawing is a hundredth of a share.
+  const curves = [
+    [{ shape: "square", duration: 133, rabi: 1.88 }, 0.004, [[-10.67, 0.028], [-7.65, 0.002], [-4.23, 0.144], [-1.61, 0.422], [0, 0.495], [1.41, 0.438], [3.02, 0.274], [6.04, 0.021], [10.27, 0.028]]],
+    [{ shape: "sinc", duration: 1000, zeros: 3.76, rabi: 1.88 }, 0.006, [[-4.43, 0.008], [-2.82, 0.461], [-2.01, 0.461], [-1.21, 0.498], [0.2, 0.487], [1.01, 0.509], [1.81, 0.458], [2.62, 0.485], [4.83, 0.007]]],
+    [{ shape: "square", duration: 266, rabi: 1.88 }, 0.005, [[-4.83, 0.107], [-3.42, 0.012], [-2.21, 0.191], [-1.41, 0.544], [-0.6, 0.881], [0, 0.974], [2.82, 0.042], [5.03, 0.11]]],
+    [{ shape: "sinc", duration: 1500, zeros: 3.075, rabi: 2.05 }, 0.03, [[-3.19, 0.011], [-1.98, 0.115], [-1.18, 0.718], [-0.57, 0.935], [0.03, 0.961], [0.63, 0.935], [2.65, 0.076], [4.66, 0]]],
+    [{ shape: "reburp", duration: 1e3 / (2 * 0.48 * 0.57), rabi: 6.24 * 0.57 }, 0.012, [[-4.43, 0.002], [-2.82, 0.009], [-1.61, 0.368], [-0.8, 0.972], [0.6, 0.993], [1.21, 0.75], [2.01, 0.08], [3.22, 0.005]]],
+  ];
+  for (const [given, by, points] of curves) {
+    const p = P({ ...given, angle: 31, separation: 0, modulation: 0 });
+    const pulse = pulseOf(p);
+    for (const [kHz, share] of points) {
+      const all = Array.from({ length: 11 }, (_, i) => pulse.transfer(((kHz + (i - 5) / 10) * scales(p).perKHz) / 4));
+      near((all.reduce((a, b) => a + b) - (all[0] + all[10]) / 2) / 10, share, by, `${given.shape} ${given.duration} µs at ${kHz} kHz:`);
+    }
+  }
+  // "All points in the interval [−0.5 kHz, 0.5 kHz] are better than 98%", for the reburp pulse.
+  const p = P({ ...curves[4][0], angle: 31, separation: 0, modulation: 0 });
+  for (const kHz of [-0.5, -0.25, 0, 0.25, 0.5]) assert.ok(pulseOf(p).transfer((kHz * scales(p).perKHz) / 4) > 0.98);
+});
+
+test("two resonances where arXiv:2609.02009 has them: 21 kHz is ±16 mm/s, drawn in a little by each other's light", () => {
+  const p = P({ modulation: 0 });
+  near(scales(p).shift * scales(p).speed, 16.08, 0.01);
+  // The pulse of 75.2 µs, read as four σ: the fitted curves in figure 2(a) have full widths of 9.8 and 10.9 mm/s, peaks at 14.0 and −15.0
+  // mm/s, and 0.04 between them. One frequency alone has 9.5.
+  const { readings, frame } = run(tool, p);
+  near(readings.widthA, 10.4, 0.6);
+  assert.ok(readings.peakA < 15.6 && readings.peakA > 14.5);
+  near(readings.peakB, -readings.peakA, 0.02);
+  near(frame.live.length, frame.speeds.length, 0);
+  const middle = frame.speeds.reduce((m, v, i) => (Math.abs(v) < Math.abs(frame.speeds[m]) ? i : m), 0);
+  near(frame.profile[middle], 0.04, 0.03);
+  // Read as the full width at half maximum, the resonances have a σ of 2.5 mm/s, the width that the text gives.
+  const long = P({ duration: 75.2, modulation: 0 });
+  near(run(tool, { ...long, rabi: solve(long) }).readings.widthA / 2.355, 2.55, 0.1);
+});
+
+test("the distance between the resonances follows the modulation, with a slope of 1.02(4) in arXiv:2411.09284", () => {
+  const found = [5, 7, 9].map((separation) => {
+    const p = P({ shape: "sinc", angle: 31, duration: 1500, zeros: 3.075, rabi: 1.5, separation, modulation: 0, window: 0 });
+    // The middle of what is turned over by more than half of the most, on A's side.
+    const q = Array.from({ length: 121 }, (_, i) => scales(p).shift * (0.6 + (0.8 * i) / 120));
+    const v = q.map((x) => pulseOf(p).transfer(x));
+    const high = q.filter((_, i) => v[i] > Math.max(...v) / 2);
+    return (4 * (high[0] + high.at(-1))) / 2 / scales(p).perKHz;
+  });
+  near((found[2] - found[0]) / 4, 1, 0.03);
+  near(found[2], 9, 0.1);
+});
+
+test("φ_m turns the phases of A and B in opposite directions, and φ₀ both together", () => {
+  for (const given of [{}, { rabi: 12 }, { shape: "sinc", angle: 31, duration: 1000, zeros: 3.76, rabi: 3.8, separation: 5, window: 6 }]) {
+    for (const [phase, modulation] of [[0, 0], [0, 0.5], [0.3, -0.8], [-0.9, 0.35]]) {
+      const { phaseA, phaseB, spreadA } = run(tool, P({ ...given, phase, modulation })).readings;
+      near(phaseA, PI * (phase + modulation), 0.03, "A");
+      near(phaseB, PI * (phase - modulation), 0.03, "B");
+      assert.ok(spreadA < 0.03);
+    }
+  }
+  // Light that reads the same backwards gives every velocity one phase, however close the resonances.
+  const p = P({ separation: 6, modulation: 0, phase: 0.2 });
+  for (const q of [-0.2, 0, 0.05, 0.15]) near(imprint(matrix(p, q), 0.2 * PI), 0.2 * PI, 1e-4);
+  // Too close and with a phase, they are pulled.
+  assert.ok(Math.abs(run(tool, { ...p, separation: 9, modulation: 0.25, window: 5 }).readings.phaseA - 0.45 * PI) > 0.1);
+});
+
+test("a pulse's four amplitudes are those of a unitary, and atoms that start above are the same light in a mirror", () => {
+  const p = P({ rabi: 13, modulation: 0.3, balance: 0.4, phase: 0.1 });
+  for (const q of [0.2, -0.31]) {
+    const m = matrix(p, q);
+    const size = ([a, b]) => a * a + b * b;
+    near(size(m.ll) + size(m.ul), 1, 1e-4);
+    near(size(m.uu) + size(m.lu), 1, 1e-4);
+    near(m.ll[0] * m.lu[0] + m.ll[1] * m.lu[1] + m.ul[0] * m.uu[0] + m.ul[1] * m.uu[1], 0, 2e-3);
+    near(m.ll[1] * m.lu[0] - m.ll[0] * m.lu[1] + m.ul[1] * m.uu[0] - m.ul[0] * m.uu[1], 0, 2e-3);
+  }
+});
+
+test("Bell fringes: the swing of E(φ_A, φ_B) summed port by port, as φ₀ goes round", () => {
+  for (const given of [{ rabi: 12.05 }, { rabi: 9, separation: 12, window: 6, modulation: 0.2 }]) {
+    const p = P(given);
+    const E = Array.from({ length: 8 }, (_, i) => {
+      const w = windows(p);
+      const [a, b] = [w.a, w.b].map((list) => list.map((q) => matrix({ ...p, phase: i / 8 }, q)));
+      let [sum, all] = [0, 0];
+      a.forEach((m, j) => {
+        const n = b[j];
+        const weight = w.weights[j];
+        for (const [x, s] of [["l", 1], ["u", -1]]) {
+          for (const [y, t] of [["l", 1], ["u", -1]]) {
+            // Both atoms from below, or both from above. The free phases of the two together are the same for each.
+            const [c, d, e, f] = [m[x + "l"], n[y + "l"], m[x + "u"], n[y + "u"]];
+            const [re, im] = [c[0] * d[0] - c[1] * d[1] + e[0] * f[0] - e[1] * f[1], c[0] * d[1] + c[1] * d[0] + e[0] * f[1] + e[1] * f[0]];
+            sum += (s * t * weight * (re * re + im * im)) / 2;
+            all += (weight * (re * re + im * im)) / 2;
+          }
+        }
+      });
+      return sum / all;
+    });
+    const swing = Math.hypot(...[Math.cos, Math.sin].map((f) => 2 * mean(E.map((v, i) => v * f((2 * PI * i) / 8)))));
+    near(run(tool, p).readings.visibility, swing, 2e-3, JSON.stringify(given));
+  }
+  // A perfect splitter leaves all of it, and a mirror none.
+  const at = (theta) => ({ ll: [Math.cos(theta), 0], ul: [0, -Math.sin(theta)], uu: [Math.cos(theta), 0], lu: [0, -Math.sin(theta)] });
+  near(fringes([at(PI / 4)], [at(PI / 4)]), 1, 1e-12);
+  near(fringes([at(PI / 2)], [at(PI / 2)]), 0, 1e-12);
+});
+
+test("Mirror and Beam splitter find what they say, and a cosine needs twice the light of one resonance", () => {
+  for (const given of [{}, { shape: "sinc", angle: 31, duration: 1000, zeros: 3.76, separation: 5, window: 6 }, { atom: "he3", balance: 0.3, separation: 30 }]) {
+    const p = P(given);
+    const side = p.balance < 0.5 ? "B" : "A";
+    const share = (rabi) => run(tool, { ...p, rabi }).readings[`transferred${side}`];
+    const mirror = solve(p);
+    assert.ok(share(mirror) >= Math.max(share(0.96 * mirror), share(1.04 * mirror)) - 1e-3, JSON.stringify(given));
+    near(share(solve(p, "splitter")), 0.5, 0.02, JSON.stringify(given));
+  }
+  const p = P({ window: 0, separation: 40 });
+  near(solve(p) / solve(P({ window: 0, separation: 0, modulation: 0 })), 2, 0.03);
+});
+
+test("the mean over a window finds a resonance much narrower than it", () => {
+  for (const given of [{ duration: 1000, rabi: 0.93 }, { shape: "sinc", angle: 60, duration: 1500, zeros: 4, rabi: 4, window: 20 }, { window: 3 }, {}]) {
+    const p = P(given);
+    const { weights, a } = windows(p);
+    near(weights.reduce((x, y) => x + y), 1, 1e-12);
+    const { half, shift } = scales(p);
+    const n = 1500;
+    const pulse = pulseOf(p);
+    let sum = 0;
+    for (let i = 0; i < n; i++) sum += pulse.transfer(shift + half * ((2 * (i + 0.5)) / n - 1)) / n;
+    near(run(tool, p).readings.transferredA, sum, 4e-3, JSON.stringify(given));
+    assert.ok(a.length < 120);
+  }
+});
+
+test("the frame: the curve ends as it says, the map agrees with it, and with no light of its own a side does nothing", () => {
+  for (const given of [{}, { separation: 9, balance: 0.3 }, { ...tool.presets["Sinc splitter"] }, { separation: 0, modulation: 0, rabi: 10 }]) {
+    const it = run(tool, given);
+    it.seek(it.end);
+    const { frame: f, params: p } = it;
+    f.live.forEach((v, i) => near(v, f.profile[i], 0.02));
+    const { map } = f;
+    const row = Math.min(Math.floor((p.separation / map.most) * map.rows), map.rows - 1);
+    const line = Array.from({ length: map.columns }, (_, i) => map.data[row * map.columns + i]);
+    // One row stands for a stretch of ω_m, so what is compared is how many atoms are turned over in all.
+    const all = f.speeds.slice(1).reduce((sum, v, i) => sum + ((f.profile[i] + f.profile[i + 1]) / 2) * (v - f.speeds[i]), 0);
+    near((line.reduce((a, b) => a + b, 0) * 2 * map.reach) / map.columns / all, 1, 0.08, JSON.stringify(given));
+    assert.ok(map.data.every((v) => v >= -1e-6 && v <= 1.001));
+  }
+  const { sides: [a, b] } = run(tool, { balance: 1, separation: 40, rabi: 10 }).frame;
+  assert.ok(a.go > 0.5 && b.go < 1e-3 && a.wrong < 1e-6);
+});
+
+test("the saved waveform is the light: its cosine, its size and its steps of π", () => {
+  const p = P({ shape: "sinc", angle: 31, duration: 1000, zeros: 3, rabi: 4, separation: 5, modulation: 0.25, phase: 0.1 });
+  const [head, ...rows] = waveform(p, { samples: 401 }).trim().split("\n");
+  assert.equal(head, "time_us,rabi_kHz,phase_rad,along_phi0_kHz");
+  assert.equal(rows.length, 401);
+  for (const row of rows) {
+    const [t, size, phase, along] = row.split(",").map(Number);
+    const x = (2 * PI * 3 * (t - 500)) / 1000;
+    near(along, 4 * (x ? Math.sin(x) / x : 1) * Math.cos((2 * PI * 5 * (t - 500)) / 1000 + PI / 4), 1e-5);
+    near(size * Math.cos(phase - 0.1 * PI), along, 1e-5);
+    near(size, Math.abs(along), 1e-5);
+  }
+  const g = waveform(P({ balance: 0.3 }), { samples: 11 }).trim().split("\n").slice(1).map((row) => row.split(",").map(Number));
+  near(g[0][0], 0, 1e-9);
+  near(g.at(-1)[0], run(tool, {}).end, 1e-3);
+});
+
+test("the library's two tones are a separate integration's two tones", () => {
+  // Fourth-order Runge-Kutta in the frame of the free phases, with five states.
+  const [rabi, width, rate, phi, q] = [1.1, 1.8, 1, 0.6, 0.23];
+  const m = [-5, -3, -1, 1, 3, 5];
+  const slope = (t, y) => {
+    const light = (rabi / 2) * Math.exp((-t * t) / (2 * width * width)) * Math.cos(rate * t + phi);
+    return m.flatMap((v, i) => {
+      let [re, im] = [0, 0];
+      for (const j of [i - 1, i + 1]) {
+        if (!m[j] && m[j] !== 0) continue;
+        const turn = ((v + q) ** 2 - (m[j] + q) ** 2) * t;
+        const [c, s] = [light * Math.cos(turn), light * Math.sin(turn)];
+        re += c * y[2 * j + 1] + s * y[2 * j];
+        im -= c * y[2 * j] - s * y[2 * j + 1];
+      }
+      return [re, im];
+    });
+  };
+  let y = m.flatMap((v) => [v === -1 ? 1 : 0, 0]);
+  const [n, end] = [6000, 5 * width];
+  const h = (2 * end) / n;
+  const add = (a, b, f) => a.map((v, i) => v + f * b[i]);
+  for (let i = 0; i < n; i++) {
+    const t = -end + i * h;
+    const k1 = slope(t, y);
+    const k2 = slope(t + h / 2, add(y, k1, h / 2));
+    const k3 = slope(t + h / 2, add(y, k2, h / 2));
+    const k4 = slope(t + h, add(y, k3, h));
+    y = y.map((v, j) => v + (h / 6) * (k1[j] + 2 * k2[j] + 2 * k3[j] + k4[j]));
+  }
+  const pulse = qm.bragg.pulse({ order: 1, rabi, width, step: 0.02, tones: [[0.5, rate, phi], [0.5, -rate, -phi]] });
+  near(pulse.transfer(q), y[6] ** 2 + y[7] ** 2, 1e-7);
+});
+
+// --- its controls ---------------------------------------------------------------------------------------------------------------------
+const { place } = await import("../../demos/page.js");
+parse('<body><section class="demo"></section></body>');
+const section = document.querySelector(".demo");
+const view = place(tool, section);
+settle([section]);
+
+test("the page: what a shape needs shows, buttons find the light, and a press on the map takes ω_m from there", async () => {
+  await pass(3);
+  await view.settled();
+  const row = (name) => section.querySelector(`[data-param="${name}"]`).parentElement;
+  assert.equal(row("zeros").hidden, true);
+  view.set({ shape: "sinc", angle: 31, duration: 1000, separation: 5 });
+  await view.settled();
+  assert.equal(row("zeros").hidden, false);
+  assert.match(row("duration").textContent, /from start to end/);
+  const press = async (text) => {
+    section.querySelectorAll("button").find((e) => e.textContent === text).click();
+    await view.settled();
+  };
+  view.set({ ...defaults(tool) });
+  await press("Beam splitter");
+  near(view.readings.transferredA, 0.5, 0.01);
+  await press("Mirror");
+  assert.ok(view.readings.transferredA > 0.75);
+  assert.ok(section.querySelectorAll("button").some((e) => /waveform/.test(e.textContent)));
+  // A press, on a stage of an ordinary size.
+  const { hand } = tool.pictures.stage;
+  for (const [w, h] of [[1100, 640], [380, 720]]) {
+    const state = { frame: view.shown.frame, params: view.params, w, h, room: 50, keep: {} };
+    let got = {};
+    const catcher = { set: (it) => (got = it) };
+    assert.notEqual(hand.down({ x: 0.75 * w, y: 0.75 * h - 20 }, state, catcher), false);
+    assert.ok(got.separation > 0 && got.separation < state.frame.map.most, JSON.stringify(got));
+    hand.move({ x: 0.75 * w, y: 0 }, state, catcher);
+    assert.equal(got.separation, state.frame.map.most);
+    assert.equal(hand.down({ x: 2, y: 2 }, { ...state, keep: {} }, catcher), false);
+    if (w < 600) continue;
+    hand.down({ x: 0.25 * w, y: 0.7 * h }, { ...state, keep: {} }, catcher);
+    assert.ok(Math.abs(got.modulation) < 1);
+  }
+  const canvas = section.querySelector("canvas");
+  const before = view.params;
+  canvas.fire("keydown", { key: "ArrowUp" });
+  canvas.fire("keydown", { key: "ArrowRight" });
+  await view.settled();
+  near(view.params.separation, before.separation + 0.5, 1e-9);
+  near(view.params.modulation, before.modulation + 0.02, 1e-9);
+  view.destroy();
+});

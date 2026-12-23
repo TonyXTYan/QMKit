@@ -14,7 +14,6 @@ const TIMES = 60; // moments kept of the pulse
 const VIEW = 0.6; // of a Gaussian pulse, the share that is worth showing. It is followed further than that
 const STEP = 0.4; // 1/ω_r: good to 1e-4 for pulses as long as these
 const STRONGEST = 500; // kHz, the most that Ω/2π can be here
-const INSIDE = 6; // velocities to either side of a window's middle
 export const MAP = { columns: 90, rows: 30 };
 /**
  * For each shape: the pulse's width in the library's sense for a duration of 1; and, in Hz for a duration of 1 s, about how wide a resonance
@@ -57,7 +56,6 @@ export function pulseOf(p, { rabi = p.rabi, tones = tonesOf(p), flip = false, st
     tones: flip ? tones.map(([share, rate, phase]) => [share, -rate, -phase]) : tones,
   });
 }
-const mean = (list) => list.reduce((a, b) => a + b, 0) / list.length;
 const at = ({ orders, re, im }, m) => [re[orders.indexOf(m)], im[orders.indexOf(m)]];
 const share = ([re, im]) => re * re + im * im;
 /** a·b* */
@@ -74,21 +72,38 @@ export function imprint({ ul, lu }, near) {
   const phi = Math.atan2(im, re) / 2;
   return phi + PI * Math.round((near - phi) / PI);
 }
-/** The velocities counted around a resonance, in ħk. The first list is for A, the second for B, and those with one place are of a pair. */
-export function windows(p, inside = INSIDE) {
-  const { shift, half } = scales(p);
-  const list = half === 0 ? [0] : Array.from({ length: 2 * inside + 1 }, (_, i) => (half * (i - inside)) / inside);
-  return [list.map((u) => shift + u), list.map((u) => -shift - u)];
+/**
+ * The velocities counted around a resonance, in ħk: `a` for A, `b` for B, the n-th of both being of a pair, and their weights in a mean by
+ * Simpson's rule. They are close together where the resonance is, however little of the window that may be. `rough` takes half as many.
+ */
+export function windows(p, rough = false) {
+  const { shift, half, wide, fine } = scales(p);
+  if (half === 0) return { a: [shift], b: [-shift], weights: [1] };
+  const core = Math.min(1.3 * wide, half);
+  const n = 2 * Math.max(Math.ceil(core / (fine * (rough ? 6 : 3))), rough ? 2 : 6);
+  const [list, weights] = [[-half], [0]];
+  const piece = (from, to, parts) => {
+    const h = (to - from) / parts;
+    if (!(h > 1e-12)) return;
+    weights[weights.length - 1] += h / 3;
+    for (let i = 1; i <= parts; i++) {
+      list.push(from + i * h);
+      weights.push((h / 3) * (i === parts ? 1 : i % 2 ? 4 : 2));
+    }
+  };
+  piece(-half, -core, 8);
+  piece(-core, core, n);
+  piece(core, half, 8);
+  return { a: list.map((u) => shift + u), b: list.map((u) => -shift - u), weights: weights.map((w) => w / (2 * half)) };
 }
-/** Weights of those velocities for a mean by Simpson's rule. */
-const weights = (n) => (n === 1 ? [1] : Array.from({ length: n }, (_, i) => (i === 0 || i === n - 1 ? 1 : i % 2 ? 4 : 2) / (3 * (n - 1))));
-const weigh = (list) => weights(list.length).reduce((sum, w, i) => sum + w * list[i], 0);
+const weigh = (weights, list) => weights.reduce((sum, w, i) => sum + w * list[i], 0);
 
 /**
  * How far this pulse as a beam splitter lets E(φ_A, φ_B) of a Bell test swing, for pairs of atoms in |p, p′⟩ + |q, q′⟩ with p′ as far on
- * one side of the middle as p is on the other. All else is taken to be perfect. `a` and `b` are matrices at the velocities of the pairs.
+ * one side of the middle as p is on the other. All else is taken to be perfect. `a` and `b` are matrices at the velocities of the pairs, which
+ * have these weights.
  */
-export function fringes(a, b) {
+export function fringes(a, b, weights = a.map(() => 1 / a.length)) {
   // For one atom, with a sign for the port it leaves by: Σ ± U(port, l)·U(port, u)*.
   const cross = (m) => {
     const [[a1, b1], [a2, b2]] = [times(m.ll, m.lu), times(m.ul, m.uu)];
@@ -101,19 +116,19 @@ export function fringes(a, b) {
     const kept = ((share(m.ll) + share(m.ul)) * (share(n.ll) + share(n.ul)) + (share(m.lu) + share(m.uu)) * (share(n.lu) + share(n.uu))) / 2;
     return [x, y, kept];
   });
-  const [x, y, kept] = [0, 1, 2].map((i) => weigh(pairs.map((v) => v[i])));
+  const [x, y, kept] = [0, 1, 2].map((i) => weigh(weights, pairs.map((v) => v[i])));
   return Math.hypot(x, y) / kept;
 }
 
 // --- finding a pulse ---------------------------------------------------------------------------------------------------------------
 /** The Rabi frequency in kHz that turns over the most atoms in the windows, or as many as it leaves. The resonance with more light counts. */
 export function solve(p, goal = "mirror") {
-  const list = windows(p, 2)[p.balance >= 0.5 ? 0 : 1];
+  const { weights, [p.balance >= 0.5 ? "a" : "b"]: list } = windows(p, true);
   const f = (rabi) => {
     const pulse = pulseOf(p, { rabi });
     const all = list.map((q) => pulse.amplitudes(q));
-    const go = weigh(all.map((it) => share(at(it, 1))));
-    return goal === "mirror" ? go : go - weigh(all.map((it) => share(at(it, -1))));
+    const go = weigh(weights, all.map((it) => share(at(it, 1))));
+    return goal === "mirror" ? go : go - weigh(weights, all.map((it) => share(at(it, -1))));
   };
   const unit = pulseOf(p, { rabi: 1 });
   const first = PI / (unit.area * Math.max(p.balance, 1 - p.balance)); // alone, and on resonance
@@ -231,22 +246,27 @@ export class Superposed {
   /** What each window gets, by both resonances together and by the wrong one alone. */
   #ports() {
     const { p } = this;
-    const both = windows(p);
+    const { a, b, weights } = windows(p);
+    const both = [a, b];
     const tones = tonesOf(p);
     const all = both.map((list) => list.map((q) => matrix(p, q)));
     this.sides = all.map((list, i) => {
       const asked = PI * (p.phase + (i ? -1 : 1) * p.modulation);
       const phases = list.map((m) => imprint(m, asked) - asked);
-      const middle = weigh(phases);
+      const moved = list.map((m) => share(m.ul));
+      const go = weigh(weights, moved);
+      const stay = weigh(weights, list.map((m) => share(m.ll)));
+      // A phase counts as much as the atoms that it is given to.
+      const over = (v) => (go > 1e-9 ? weigh(weights, v.map((x, j) => x * moved[j])) / go : 0);
+      const middle = over(phases);
       const other = pulseOf(p, { tones: [tones[1 - i]] });
-      const go = weigh(list.map((m) => share(m.ul)));
-      const stay = weigh(list.map((m) => share(m.ll)));
       return {
-        go, stay, lost: 1 - go - stay, asked, off: middle, spread: Math.sqrt(weigh(phases.map((v) => (v - middle) ** 2))),
-        wrong: weigh(both[i].map((q) => other.transfer(q))), phases: phases.map((v, j) => [both[i][j] * this.s.speed, asked + v]),
+        go, stay, lost: 1 - go - stay, asked, off: middle, spread: Math.sqrt(over(phases.map((v) => (v - middle) ** 2))),
+        wrong: weigh(weights, both[i].map((q) => other.transfer(q))),
+        phases: phases.map((v, j) => [both[i][j] * this.s.speed, asked + v]).filter((_, j) => moved[j] > 0.01),
       };
     });
-    this.visibility = fringes(...all);
+    this.visibility = fringes(...all, weights);
   }
   /** The phases that A and B get as φ_m goes round, at the middle of each resonance. */
   #dial() {
@@ -589,12 +609,13 @@ function draw(c, { frame: f, params: p, t, w, h, theme, keep, room }) {
       c.globalAlpha = 1;
       if (p.separation === 0 && i) return;
       // Beside the resonance, on the outside, or as near to that as there is room.
-      const wide = Math.max(f.half, 0.55 * f.wide);
-      const place = i ? Math.max(x(middle - wide) - 10, b.x0 + 58) : Math.min(x(middle + wide) + 10, b.x1 - 58);
-      const align = i ? "right" : "left";
+      const beside = i ? x(middle - Math.max(f.half, 0.55 * f.wide)) - 10 : x(middle + Math.max(f.half, 0.55 * f.wide)) + 10;
+      const tight = i ? beside < b.x0 + 58 : beside > b.x1 - 58;
+      const place = !tight ? beside : i ? b.x0 + 4 : b.x1;
+      const align = Boolean(i) === tight ? "left" : "right";
       if (p.separation > 0) write(i ? "B" : "A", place, b.y0 + 14, align, "middle", theme.ink);
       write(percent(go), place, b.y0 + 32, align, "middle", theme.ink);
-      disc(c, place + (i ? -24 : 24), b.y0 + 14, 6, hue(asked + off), theme.strong, 1.5);
+      disc(c, place + (align === "left" ? 24 : -24), b.y0 + 14, 6, hue(asked + off), theme.strong, 1.5);
     });
     for (const v of [0, 0.5, 1]) {
       polyline(c, [[b.x0, y(v)], [b.x1, y(v)]], v ? theme.line : theme.rule, 1);
@@ -644,7 +665,7 @@ function chart(c, { frame: { sides, shift, half }, w, h, theme }) {
   sides.forEach(({ phases, asked }, i) => {
     const line = phases.map(([v, phi]) => [x(v - (i ? -1 : 1) * shift), y((phi - asked) / PI)]).sort((a, b) => a[0] - b[0]);
     if (line.length > 1) polyline(c, line, i ? theme.bar : theme.strong, 2, i ? [5, 4] : []);
-    else disc(c, ...line[0], 4, i ? theme.bar : theme.strong);
+    else if (line.length) disc(c, ...line[0], 4, i ? theme.bar : theme.strong);
   });
   const write = (text, px, py, align) => {
     c.textAlign = align;

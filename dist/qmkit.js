@@ -2623,34 +2623,82 @@ const FREE = [0.0792036964311957, 0.353172906049774, -0.0420650803577195];
 const LIGHT = [0.209515106613362, -0.143851773179818];
 FREE.push(1 - 2 * (FREE[0] + FREE[1] + FREE[2]), FREE[2], FREE[1], FREE[0]);
 LIGHT.push(0.5 - LIGHT[0] - LIGHT[1], 0.5 - LIGHT[0] - LIGHT[1], LIGHT[1], LIGHT[0]);
+// The reburp pulse of Geen and Freeman (1991): its cosines, divided by their sum so that the peak is 1.
+const REBURP = [0.48, 1.03, 1.09, 1.59, 0.86, 0.44, 0.27, 0.17, 0.1, 0.08, 0.04, 0.04, 0.01, 0.02, 0, 0.02].map((a) => a / 6.24);
+/** ∫ sin(u)/u du from 0 to x, by Simpson's rule. */
+function sineIntegral(x) {
+  const n = 2 * Math.ceil(100 + 20 * x);
+  let sum = 1 + Math.sin(x) / x;
+  for (let i = 1; i < n; i++) sum += ((i % 2 ? 4 : 2) * Math.sin((x * i) / n) * n) / (x * i);
+  return (sum * x) / (3 * n);
+}
+/** Turns the i-th of some amplitudes by i times the angle that has this cosine and sine. */
+function wind(re, im, cos, sin) {
+  for (let i = 1, c = cos, s = sin; i < re.length; i++) {
+    const [x, y] = [re[i], im[i]];
+    re[i] = x * c - y * s;
+    im[i] = x * s + y * c;
+    const next = c * cos - s * sin;
+    s = c * sin + s * cos;
+    c = next;
+  }
+}
 class BraggPulse {
-  constructor({ order, rabi, width, shape = "gaussian", step = 0.05 }) {
+  constructor({ order, rabi, width, shape = "gaussian", step = 0.05, zeros = 3, tones = [[1, 0, 0]] }) {
     positiveInt({ order });
-    positive({ width, step });
+    positive({ width, step, zeros });
+    if (!tones.length || !tones.every((it) => it.length === 3 && Array.from(it).every(Number.isFinite))) throw new RangeError("tones must be one or more of [share, rate, phase]");
     if (!(rabi >= 0)) throw new RangeError(`rabi must not be negative, got ${rabi}`);
     const shapes = {
       gaussian: [BRAGG_CUT * width, SQRT_2PI * width, width / 3, (t) => Math.exp((-t * t) / (2 * width * width))],
       sine: [width / 2, width / 2, width / 12, (t) => Math.cos((PI * t) / width) ** 2],
       square: [width / 2, width, Infinity, () => 1],
+      sinc: [width / 2, (width * sineIntegral(PI * zeros)) / (PI * zeros), width / (12 * Math.max(zeros, 1)), (t) => {
+        const x = (2 * PI * zeros * t) / width;
+        return x === 0 ? 1 : Math.sin(x) / x;
+      }],
+      reburp: [width / 2, width * REBURP[0], width / 180, (t) => REBURP.reduce((sum, a, n) => sum + a * Math.cos((2 * PI * n * t) / width), 0)],
     };
     if (!Object.hasOwn(shapes, shape)) throw new RangeError(`shape must be one of ${Object.keys(shapes).join(", ")}, got ${shape}`);
     const [half, area, smooth, rise] = shapes[shape];
-    Object.assign(this, { order, rabi, width, shape, step, smooth, start: -half, end: half, area: rabi * area, rise });
+    Object.assign(this, { order, rabi, width, shape, step, smooth, start: -half, end: half, area: rabi * area, rise, zeros, tones: Array.from(tones, (it) => Array.from(it)) });
+    this.strongest = rabi * this.tones.reduce((sum, [share]) => sum + Math.abs(share), 0);
+    this.fastest = Math.max(...this.tones.map(([, rate]) => Math.abs(rate)));
   }
   envelope(t) {
     return mapX(t, (v) => (Math.abs(v) <= this.end ? this.rabi * this.rise(v) : 0));
   }
+  /** The sum of the tones at time t, without the envelope: what takes m to m + 2. */
+  #sum(t) {
+    let [re, im] = [0, 0];
+    for (const [share, rate, phase] of this.tones) {
+      const turn = rate * t + phase;
+      re += share * Math.cos(turn);
+      im -= share * Math.sin(turn);
+    }
+    return [re, im];
+  }
+  drive(t) {
+    const one = (v) => {
+      const [rise, [re, im]] = [this.envelope(v), this.#sum(v)];
+      return { re: rise * re, im: rise * im };
+    };
+    if (typeof t === "number") return one(t);
+    const all = Array.from(t, one);
+    return { re: Float64Array.from(all, (z) => z.re), im: Float64Array.from(all, (z) => z.im) };
+  }
   /** What a run at one offset needs: the states m, enough of them that none of the edge is ever reached, and their free energies. */
   #basis(offset) {
-    const { order, rabi, step, smooth } = this;
-    const reach = Math.sqrt(rabi + order * order) + Math.abs(offset); // about the largest momentum that the light gives
+    const { order, strongest, fastest, step, smooth } = this;
+    const reach = Math.sqrt(strongest + order * order) + Math.abs(offset); // about the largest momentum that the light gives
     const more = 4 + Math.ceil(Math.max(reach - order, 0) / 2);
     const n = order + 1 + 2 * more;
     const m = Float64Array.from({ length: n }, (_, i) => 2 * (i - more) - order);
     const re = new Float64Array(n);
     re[more] = 1; // every atom starts in −order
-    // Shorter steps for strong light, for neighbours far apart in energy, whose phase must not come round within one, and for short pulses.
-    const most = Math.min(step, Math.min(40 * step, 8) / rabi, Math.min(40 * step, 4) / (4 * (reach + 1)), smooth);
+    // Shorter steps for strong light, for neighbours far apart in energy and for fast tones, whose phase must not come round within one, and for
+    // short pulses.
+    const most = Math.min(step, Math.min(40 * step, 8) / strongest, Math.min(40 * step, 4) / Math.max(4 * (reach + 1), fastest), smooth);
     return { n, m, most, energy: m.map((v) => (v + offset) ** 2), re, im: new Float64Array(n), into: more + order };
   }
   /** Carries the amplitudes in `b` from t0 to t1, in equal steps no longer than `b.most`. */
@@ -2675,8 +2723,12 @@ class BraggPulse {
         }
         if (s === 6) break;
         t += FREE[s] * dt;
+        // A phase of the light is a phase between neighbours: it is taken out of the states and put back after.
+        const [f, g] = this.#sum(t);
+        const whole = g === 0 ? f : Math.sqrt(f * f + g * g);
+        if (g !== 0) wind(re, im, f / whole, -g / whole);
         // e^{−iθX} with X the step to either neighbour, halved, which is never longer than 1: its power series, to the last digit.
-        const angle = this.rabi * this.rise(t) * LIGHT[s] * dt;
+        const angle = this.rabi * this.rise(t) * LIGHT[s] * dt * whole;
         for (let i = 0; i < n; i++) {
           u[i + 1] = re[i];
           v[i + 1] = im[i];
@@ -2685,14 +2737,14 @@ class BraggPulse {
         for (let j = 1; ; j++) {
           size *= Math.abs(angle) / j;
           if (size < 1e-16) break;
-          const f = angle / (2 * j);
+          const half = angle / (2 * j);
           let x = 0; // the neighbour below, as it was
           let y = 0;
           for (let i = 1; i <= n; i++) {
             const p = u[i];
             const q = v[i];
-            const a = f * (y + v[i + 1]);
-            const b = -f * (x + u[i + 1]);
+            const a = half * (y + v[i + 1]);
+            const b = -half * (x + u[i + 1]);
             u[i] = a;
             v[i] = b;
             re[i - 1] += a;
@@ -2701,6 +2753,7 @@ class BraggPulse {
             y = q;
           }
         }
+        if (g !== 0) wind(re, im, f / whole, g / whole);
       }
     }
   }
