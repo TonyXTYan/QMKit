@@ -70,6 +70,9 @@ test("the page for a frame shows every demo, with its buttons and the way to its
     assert.equal(body.querySelector("footer a").attributes.href, `../../demo/${name}/`);
     assert.ok(body.querySelector("footer").textContent.includes(title.split("&")[0]));
     assert.ok(view.playing, name);
+    const pause = body.querySelectorAll("button").find((b) => b.textContent === "Pause");
+    pause.click();
+    assert.ok(!view.playing && pause.textContent === "Play", `${name} can be stopped and started`);
     view.destroy();
     assert.equal(frames.size, 0);
   }
@@ -91,6 +94,11 @@ test("an address sets the demo up, and says what shows around it", async () => {
   const still = await open("tunnelling", "?play=off");
   assert.equal(still.view.playing, false);
   still.view.destroy();
+  for (const [search, n] of [["?play=off", 1], ["?buttons=off", 0], ["?buttons=on", 2]]) {
+    const { view, body } = await open("carpet", search);
+    assert.equal(body.querySelectorAll("button").length, n, `the carpet, which has none on its picture, with ${search}`);
+    view.destroy();
+  }
   assert.equal(read(find("bell"), "?picture=stage;seed=3;quality=80").options.seed, 3, "a ; does as well as an &");
 });
 
