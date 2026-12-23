@@ -10,11 +10,13 @@ import { canvas } from "./kit/pictures.js";
 const { PI, abs, cos, hypot, max, min, sin, sqrt } = Math;
 const MOST = 0.4995; // how long an arrow can be pulled; at ½ exactly only one matrix is left
 const WATCHED = 10; // turns before it starts over, if nobody touches it
+/** How fast the last state of three levels turns, and that of a pair, whose first qubit turns once in a turn. */
+const LAST = 1.62;
 /** Of each system, the names of its states, how fast each turns, in turns of the clock, and the parts it is made of. */
 export const SYSTEMS = {
   qubit: { names: ["0", "1"], turns: [0, 1] },
-  three: { names: ["0", "1", "2"], turns: [0, 1, 1.62] },
-  pair: { names: ["00", "01", "10", "11"], turns: [0, 0.62, 1, 1.62], dims: [2, 2] },
+  three: { names: ["0", "1", "2"], turns: [0, 1, LAST] },
+  pair: { names: ["00", "01", "10", "11"], turns: [0, 0.62, 1, LAST], dims: [2, 2] },
 };
 
 // --- what can be done to a density matrix { n, re, im } ----------------------------------------------------------------------------------
@@ -225,7 +227,8 @@ export class Pulled {
   }
   /** The matrix at this moment: the turning is known at any time, and the library fades what is left. */
   now() {
-    const { base, params: { dephase, relax, energies }, system: { turns } } = this;
+    const { base, params: { dephase, relax, energies, system, last = LAST } } = this;
+    const turns = last === LAST ? this.system.turns : { qubit: [0, 1], three: [0, 1, last], pair: [0, last - 1, 1, last] }[system];
     const { n } = base;
     const by = this.t - this.since;
     let rho = copy(base);
@@ -572,6 +575,9 @@ export default define({
     dephase: range("Phases get lost", [0, 1, 0.01], 0.12, { text: (v) => `${v.toFixed(2)} a turn` }),
     relax: range("Energy leaks out", [0, 1, 0.01], 0, { text: (v) => `${v.toFixed(2)} a turn` }),
     energies: choice("The states have", [["apart", "Different energies"], ["alike", "The same energy"]], "apart"),
+    last: range("Turns of the last state in one of the clock", [1, 3, 0.01], LAST, {
+      advanced: true, exact: true, text: (v) => v.toFixed(2), when: ({ system }) => system !== "qubit", off: ({ energies }) => energies === "alike", note: "That is its energy, where the first state has 0 and another has 1. At a whole number the whole matrix comes back after every turn.",
+    }),
   },
   presets: {
     "Bell pair": { system: "pair", start: "ends", dephase: 0.12, relax: 0 },

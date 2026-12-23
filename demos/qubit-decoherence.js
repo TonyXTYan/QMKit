@@ -45,7 +45,7 @@ export class QubitsFading {
   }
   set(params) {
     this.params = params;
-    const { qubits: n, state, axis, decay, watch } = params;
+    const { qubits: n, state, axis, decay, watch, span } = params;
     this.riding = watch === "riding";
     const on = (name) => (ACTIVE[decay].includes(name) ? params[name] : 0);
     const rates = (this.rates = { phase: on("dephase"), relax: on("relax"), warmth: on("warmth"), turns: on("shake") });
@@ -57,6 +57,8 @@ export class QubitsFading {
     const both = rates.relax * (1 + 2 * rates.warmth);
     this.times = n > 1 ? null : { t1: 1 / (both + rates.turns), t2: 1 / (rates.phase / 2 + both / 2 + rates.turns) };
     this.map = null;
+    this.end = span;
+    this.t = Math.min(this.t, span);
     return true;
   }
   seek(t) {
@@ -153,12 +155,13 @@ export default define({
     warmth: range("Quanta in the surroundings, n̄", [0, 2, 0.1], 0, { text: (v) => v.toFixed(1), when: acts("warmth") }),
     shake: range("Rate of random turns, Γᵣ", [0, 1, 0.005], 0.05, { text: (v) => `${v.toFixed(3)} a turn`, when: acts("shake") }),
     watch: choice("Watch", [["still", "Standing still"], ["riding", "Turning along"]], "still"),
+    span: range("Length of the run", [1, 60, 1], TURNS, { advanced: true, text: (v) => `${v} turns`, note: "One turn is how long a qubit takes to go round once." }),
   },
   presets: {
     "One qubit dephasing": { qubits: 1, state: "cat", axis: "poles", decay: "phase", dephase: 0.5 },
     "One qubit, T₁ and T₂": { qubits: 1, state: "coherent", polar: 120, decay: "mix", dephase: 0.4, relax: 0.2, warmth: 0, shake: 0 },
   },
-  clock: { unit: "turns", end: TURNS, rest: 1.5, step: 0.125, pace: () => 1 / 6.5 },
+  clock: { unit: "turns", rest: 1.5, step: 0.125, pace: () => 1 / 6.5 },
   still: 0.12,
   scrub: { step: 0.005, text: (t) => `${t.toFixed(2)} turns` },
   simulate: (params) => new QubitsFading(params),

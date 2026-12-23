@@ -2,7 +2,7 @@
 // loop it has to settle one way or the other, which turns its marks into real ones. The rules, the state and the search for the best
 // move are in noughts-rules.js. The game is Allan Goff's.
 
-import { STORY, choice, define } from "./kit/define.js";
+import { STORY, choice, define, range } from "./kit/define.js";
 import { SANS, SERIF, disc, percent, polyline } from "./kit/draw.js";
 import { scale } from "./kit/effects.js";
 import { canvas } from "./kit/pictures.js";
@@ -64,11 +64,11 @@ export class Noughts {
     const { next, position, fell } = this;
     if (next === null) return this.show ? WAIT.over : Infinity;
     if (next === "hand") return Infinity;
-    return position.loop ? WAIT.loop : fell.length ? WAIT.after : WAIT.mark;
+    return (this.show ? 1 : (this.params.pause ?? 1)) * (position.loop ? WAIT.loop : fell.length ? WAIT.after : WAIT.mark);
   }
   #act() {
     if (this.over) return this.#open();
-    const { position, random, next, params: { pick, level } } = this;
+    const { position, random, next, params: { pick, level, slips = 100 * SLIPS.medium } } = this;
     const any = (list) => list[floor(random() * list.length)];
     const chance = pick === "chance";
     if (position.loop) {
@@ -87,7 +87,7 @@ export class Noughts {
     };
     const plan = SHOW[this.past.length];
     if (next === "show") this.#mark(...(Array.isArray(plan) && plan.every((s) => open.includes(s)) ? plan : anywhere()));
-    else this.#mark(...(random() < SLIPS[level] ? anywhere() : any(best(position, chance))));
+    else this.#mark(...(random() < (level === "medium" ? slips / 100 : SLIPS[level]) ? anywhere() : any(best(position, chance))));
   }
   #mark(a, b) {
     this.#go(place(this.position, a, b));
@@ -562,6 +562,10 @@ export default define({
     level: choice("How the computer plays", [["easy", "Anyhow"], ["medium", "With slips"], ["perfect", "Perfectly"]], "medium", { when: ({ rival }) => rival === "computer" }),
     side: choice("You are", [["crosses", "Crosses, and start"], ["noughts", "Noughts"]], "crosses", { when: ({ rival }) => rival === "computer" }),
     pick: choice("A loop is settled by", [["player", "Who did not close it"], ["chance", "Chance, as in nature"]], "player"),
+    slips: range("Marks that the computer puts anywhere", [0, 100, 5], 100 * SLIPS.medium, {
+      advanced: true, text: (v) => `${Math.round(v)}%`, when: ({ rival, level }) => rival === "computer" && level === "medium", note: "The others go where they are best.",
+    }),
+    pause: range("Seconds before a mark that is not yours", [0.2, 3, 0.2], WAIT.mark, { advanced: true, text: (v) => v.toFixed(1), note: "The waits around a loop grow and shrink with it." }),
   },
   clock: { unit: "s", step: 0.5, most: 0.1, pace: () => 1 },
   still: 5.8,

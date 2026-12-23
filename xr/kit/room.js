@@ -12,6 +12,7 @@
 //   buttons({ vr }), tell()        what the page and the board offer and say
 //   spin(yaw, pitch), zoom(by)     what a mouse, a finger and keys do to it outside a headset
 //   steady                         true if it is not to turn slowly by itself on a page
+//   given, tune(values)           if it has settings: what they are at, and takes others
 //   size                           [half its width, half its height], in metres, to fit into the canvas
 
 import { board } from "./board.js";
@@ -30,7 +31,7 @@ const placeOf = ({ transform: { position: p } }) => [p.x, p.y, p.z];
 export class Room {
   /** Throws where there is no WebGL 2 that can work out a cloud. `still` leaves the frame loop off, for a film or a test that draws by itself. */
   constructor(canvas, scene, { still = false } = {}) {
-    Object.assign(this, { canvas, scene, still, playing: !still });
+    Object.assign(this, { canvas, scene, still, playing: !still, speed: 1, sharp: null }); // `sharp` keeps the clouds of a page at one share of its pixels
     const gl = (this.gl = canvas.getContext("webgl2", { alpha: false, antialias: true, xrCompatible: true, powerPreference: "high-performance" }));
     if (!gl || !able(gl)) throw new Error("These clouds need WebGL 2 with half-float pictures, which this browser does not offer.");
     this.hands = new Hands(() => this.#grips());
@@ -93,7 +94,14 @@ export class Room {
     this.last = t;
     this.pace.tick(dt);
     if (this.free && this.playing && !this.still && !this.scene.steady) this.scene.spin(0.1 * Math.min(dt, 0.05), 0);
-    this.draw([this.camera()], null, { dt, share: this.pace.share });
+    this.draw([this.camera()], null, { dt, share: this.sharp ?? this.pace.share });
+  }
+  /** What shows on the page now, at full sharpness, as a PNG file. Not while someone is in the headset. */
+  async picture() {
+    if (this.session) throw new Error("The picture is in the headset now. Leave VR first.");
+    this.draw([this.camera()], null, { share: 1 });
+    // Asked for in the same go as it is drawn, because the browser clears it afterwards.
+    return new Promise((done, fail) => this.canvas.toBlob((blob) => (blob ? done(blob) : fail(new Error("This browser could not make a picture of it."))), "image/png"));
   }
 
   // --- what there is to take hold of, and to draw ---
@@ -126,7 +134,7 @@ export class Room {
     const vr = Boolean(this.session);
     eyes = eyes.map(eyeOf);
     const head = eyes.reduce((s, e) => s.map((v, i) => v + e.eye[i] / eyes.length), [0, 0, 0]);
-    scene.step(Math.min(dt, 0.05) * (this.playing ? 1 : 0), { head, vr, dt: Math.min(dt, 0.05) });
+    scene.step(Math.min(dt, 0.05) * (this.playing ? this.speed : 0), { head, vr, dt: Math.min(dt, 0.05) });
     scene.bake();
     const shown = scene.things({ head, hot: this.hot });
     this.cloudy = shown.fogs.length > 0;

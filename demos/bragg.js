@@ -308,7 +308,7 @@ export class Bragged {
     const { p, s } = this;
     const keep = (old, v) => (old && v <= old && v > 0.15 * old ? old : nice(1.7 * v)); // the scales stay while the point is well inside
     const [long, strong] = [keep(this.map?.long, p.duration), keep(this.map?.strong, Math.max(this.kHz, 0.05))];
-    const key = JSON.stringify([p.atom, p.order, p.shape, p.detuning, p.spread, s.rate, long, strong]);
+    const key = JSON.stringify([p.atom, p.order, p.shape, p.detuning, p.spread, p.detail, s.rate, long, strong]);
     if (this.map?.key === key) return;
     // Far along both scales the atoms swing faster than any such map can show, and every point is a lot of work: fewer do.
     const all = { ...p, duration: long };
@@ -316,7 +316,7 @@ export class Bragged {
     const reach = Math.sqrt(last.rabi + p.order ** 2) + Math.abs(s.miss);
     const work = classes(all, sparse).length * (last.end - last.start) * (reach + 1) * (reach + 5); // about, for the corner that takes most
     const fewer = long * strong > 1e5 || work > 6e5 ? 3 : long * strong > 3e4 || work > 8e4 ? 2 : 1;
-    const [columns, rows] = [MAP.columns / fewer, MAP.rows / fewer];
+    const [columns, rows] = [MAP.columns, MAP.rows].map((n) => (n * (p.detail === "fine" ? 2 : 1)) / fewer);
     const data = new Float32Array(columns * rows);
     for (let c = 0; c < columns; c++) {
       const duration = (long * (c + 0.5)) / columns;
@@ -329,8 +329,8 @@ export class Bragged {
     const { p, s, pulse } = this;
     const list = half(classes(p, enough));
     // The same with a little less and a little more light.
-    this.weaker = quick(pulseOf(p, { rabi: 0.95 * this.kHz }), list);
-    this.stronger = quick(pulseOf(p, { rabi: 1.05 * this.kHz }), list);
+    this.weaker = quick(pulseOf(p, { rabi: (1 - (p.varies ?? VARIES) / 100) * this.kHz }), list);
+    this.stronger = quick(pulseOf(p, { rabi: (1 + (p.varies ?? VARIES) / 100) * this.kHz }), list);
     // On resonance the two ports of an ideal pulse are a quarter turn apart. What leaks adds to that.
     const { orders, re, im } = pulse.amplitudes(0);
     const [i, j] = [orders.indexOf(p.order), orders.indexOf(-p.order)];
@@ -371,6 +371,9 @@ const byLaser = (p) => p.drive === "laser";
 const near3 = (v) => String(least(v, 3));
 const typed = { exact: true };
 const long = { exact: true, log: true };
+const VARIES = 5; // per cent
+/** Shared by the two tools with a map. */
+export const detail = choice("Points of the map", [["usual", "Usual"], ["fine", "Twice as many each way"]], "usual", { advanced: true, note: "The fine one takes about four times as long to work out." });
 
 export default define({
   name: "bragg",
@@ -394,6 +397,8 @@ export default define({
     ], "mean", { when: (p) => byLaser(p) && p.atom === "he4" }),
     detuning: range("Beams' difference frequency, off resonance", [-200, 200, 0.5], 0, { text: (v) => `${signed(v, 1)} kHz`, unit: "kHz", ...typed }),
     spread: range("Velocity spread of the cloud, rms", [0, 40, 0.1], 2, { text: (v) => `${near3(v)} mm/s`, unit: "mm/s", ...typed }),
+    varies: range("Light that is not quite right, more or less by", [0.5, 30, 0.5], VARIES, { advanced: true, text: (v) => `${near3(v)}%`, unit: "%", ...typed, note: "For the row that says what a little less or more light would do." }),
+    detail,
   },
   presets: {
     "Too short": { order: 2, shape: "gaussian", duration: 4, drive: "rabi", rabi: 230, detuning: 0, spread: 2 },
@@ -462,7 +467,7 @@ export default define({
       rows: [
         ["Left where they were", percent(stay)],
         ["In other orders", percent(lost)],
-        ["With 5% less or more light", `${percent(f.weaker)}, ${percent(f.stronger)}`],
+        [`With ${p.varies}% less or more light`, `${percent(f.weaker)}, ${percent(f.stronger)}`],
         ["Range of velocities it turns over", accepts === null ? "wider than shown" : `${near3(accepts)} mm/s`],
         ["Phase between the ports, off 90° by", f.skew === null ? null : `${f.skew.toFixed(1)}°`],
         ["Rabi frequency Ω/2π", byLaser(p) ? `${f.over ? "over " : ""}${near3(f.kHz)} kHz${f.red ? ", red" : ""}` : null],

@@ -13,6 +13,12 @@ export const MISSIONS = [
     clue: "This relay is slightly detuned. Balance pulse overlap, speed and power." },
 ];
 const missionOf = (p) => MISSIONS[Math.round(p.mission)];
+/** Detunings of one's own come on top of the contract's. That is for trying things out: it changes the task, so no contract is cleared by it. */
+const altered = ({ extra = 0, offset = 0 }) => extra !== 0 || offset !== 0;
+export const detuningsOf = (p) => {
+  const { detuning, twoPhoton } = missionOf(p);
+  return { detuning: detuning + (p.extra ?? 0), twoPhoton: twoPhoton + (p.offset ?? 0) };
+};
 const fmt = (n) => n.toFixed(1);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
@@ -40,7 +46,7 @@ export class Courier {
   set(params) {
     this.params = params;
     this.end = params.duration;
-    const { detuning, twoPhoton } = missionOf(params);
+    const { detuning, twoPhoton } = detuningsOf(params);
     // Enough samples for every turn between the states to be drawn round: strong pulses in the wrong order make about forty.
     const samples = Math.min(1500, Math.max(240, Math.ceil(4 * params.duration * params.amplitude)));
     this.result = stirap.evolve({ ...params, detuning, twoPhoton, samples });
@@ -70,7 +76,7 @@ export class Courier {
         const m = Math.round(this.params.mission);
         const ans = evaluate(this.params, this.result);
         const old = this.records[m];
-        if (ans.won) this.records[m] = old ? Math.max(old, ans.score) : ans.score;
+        if (ans.won && !altered(this.params)) this.records[m] = old ? Math.max(old, ans.score) : ans.score;
       }
     }
   }
@@ -111,6 +117,8 @@ export default define({
     amplitude: range("Peak coupling", [0.5, 3, 0.05], 1, { text: v => v.toFixed(2) + " /τ" }),
     delay: range("Pump after Stokes", [-0.35, 0.35, 0.01], -0.18, { text: v => signed(v * 100, 0) + "% of time" }),
     width: range("Pulse width σ", [0.065, 0.22, 0.005], 0.12, { text: v => (v * 100).toFixed(1) + "% of time" }),
+    extra: range("One-photon detuning Δ, on top of the contract's", [-3, 3, 0.05], 0, { advanced: true, exact: true, unit: "/τ", text: v => signed(v, 2) + " /τ", note: "How far both lasers are off the relay's own frequency." }),
+    offset: range("Two-photon detuning δ, on top of the contract's", [-0.3, 0.3, 0.005], 0, { advanced: true, exact: true, unit: "/τ", text: v => signed(v, 3) + " /τ", note: "How far the two lasers together miss the destination. While either of these is not zero, deliveries do not count." }),
   },
   presets: {
     "Start from scratch": { duration: 75, amplitude: 1, delay: -0.18, width: 0.12 },
@@ -130,7 +138,8 @@ export default define({
   tell: (f, p) => {
     const m = missionOf(p);
     const delivered = f.finished && f.scored;
-    const story = delivered ? (f.outcome.won ? "Contract cleared. The destination received the state without overloading the relay."
+    const { detuning, twoPhoton } = detuningsOf(p);
+    const story = delivered ? (f.outcome.won ? altered(p) ? "The state arrived within the limits, but with detunings of your own, so the contract stays open." : "Contract cleared. The destination received the state without overloading the relay."
       : "Contract missed. Check the failed conditions and adjust your pulse plan before another dispatch.")
       : f.active ? "Courier in flight: the circles show probability in each state, not a particle's path."
       : "Plan your two pulses, check the limits, and dispatch. " + m.clue;
@@ -141,7 +150,7 @@ export default define({
         ["Target at finish", percent(m.fidelity) + " or more"],
         ["Peak relay limit", percent(m.middle) + " or less"],
         ["Time / coupling cap", m.duration + " τ / " + m.power + " /τ"],
-        ["Relay detunings Δ, δ", m.detuning + ", " + m.twoPhoton + " /τ"],
+        ["Relay detunings Δ, δ", +detuning.toFixed(3) + ", " + +twoPhoton.toFixed(3) + " /τ"],
         ["Peak relay so far", percent(f.peak)],
         ["Final destination", f.finished ? percent(f.fidelity) : "after dispatch"],
         ["Failed checks", f.finished ? f.outcome.tests.filter(([, pass])=>!pass).map(([label])=>label).join(", ") || "none" : null],

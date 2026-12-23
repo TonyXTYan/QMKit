@@ -39,10 +39,10 @@ export function prepare(grid, scene) {
   return grid.normalize({re,im});
 }
 export class FlightRun {
-  t=0; end=FLIGHT.end; past=[];
+  t=0; past=[];
   constructor(params) {
-    this.params=params;
-    this.grid=Grid2D.periodic({n:FLIGHT.n,length:FLIGHT.length});
+    this.params=params; this.end=params.span??FLIGHT.end;
+    this.grid=Grid2D.periodic({n:params.points??FLIGHT.n,length:FLIGHT.length});
     this.reload();
   }
   reload() {
@@ -64,6 +64,12 @@ export class FlightRun {
       }
     }
     this.edge=edge; this.high=high;
+  }
+  /** Only how long it flies may change while the wave stays. */
+  set(params,changed){
+    if(changed.some(k=>k!=="span"))return false;
+    this.params=params; this.end=params.span; this.t=min(this.t,this.end);
+    return true;
   }
   rewind(){ this.t=0; }
   seek(t){ this.t=box(t,0,this.end); }
@@ -108,7 +114,7 @@ export class FlightRun {
       score=box(1-distance,0,1);
     }
     const norm=shown.reduce((s,v)=>s+v,0)*spacing*spacing;
-    return {initial:this.initial,phi:this.phi,wave,drawn,n:g.nx,dx:g.dx,dk,spacing,t,coords,score,norm,edge:this.edge,high:this.high,undo:this.past.length};
+    return {end:this.end,initial:this.initial,phi:this.phi,wave,drawn,n:g.nx,dx:g.dx,dk,spacing,t,coords,score,norm,edge:this.edge,high:this.high,undo:this.past.length};
   }
 }
 
@@ -142,7 +148,7 @@ function xy(p,b,state){
 const hit=(p,state)=>layout(state).find(b=>b.plane!=="detector"&&p.x>=b.x&&p.x<=b.x+b.s&&p.y>=b.y&&p.y<=b.y+b.s);
 const paint=(view,state,b,from,to)=>view.act("paint",b.plane,state.params.tool,from,to,bounds(state.frame,b.plane,state.params).half*state.params.brush,PI*state.params.phase);
 const timeBar=({w,head=0})=>({left:Math.max(18,w*.15),right:Math.min(w-18,w*.85),y:head+32});
-const seekHere=(p,state,view)=>{const r=timeBar(state);view.seek(FLIGHT.end*box((p.x-r.left)/(r.right-r.left),0,1));};
+const seekHere=(p,state,view)=>{const r=timeBar(state);view.seek(state.frame.end*box((p.x-r.left)/(r.right-r.left),0,1));};
 const hand={
   scroll:"free",
   down(p,state,view){
@@ -202,7 +208,7 @@ function draw(c,state){
   const {frame,theme}=state,waves={position:frame.initial,momentum:frame.phi,detector:frame.drawn};
   for(const b of layout(state))renderPlane(c,b,waves[b.plane],state);
   if(!state.still){
-    const r=timeBar(state), x=r.left+(r.right-r.left)*frame.t/FLIGHT.end;
+    const r=timeBar(state), x=r.left+(r.right-r.left)*frame.t/frame.end;
     polyline(c,[[r.left,r.y],[r.right,r.y]],theme.line,3);
     polyline(c,[[r.left,r.y],[x,r.y]],theme.soft,3);
     disc(c,x,r.y,5,theme.strong);
@@ -229,8 +235,10 @@ export default define({
     spread:choice("Momentum magnification",[[1,"1×"],[2,"2×"],[4,"4×"]],1,{look:true}),
     shade:choice("Display",[["density","Density"],["phase","Phase colour"]],"density",{look:true}),
     contrast:range("Density display exponent",[.3,1,.05],.8,{look:true,text:v=>v.toFixed(2)}),
+    points:choice("Points along each side",[[128,"128"],[256,"256"]],FLIGHT.n,{advanced:true,whole:true,note:"Twice as many hold momenta twice as large. What you painted is lost, because the wave starts again from the preset."}),
+    span:range("Length of the flight",[20,400,10],FLIGHT.end,{advanced:true,note:"The longer it flies, the better the detector matches the momentum plane."}),
   },
-  clock:{unit:"mℓ²/ħ",step:.25,pace:()=>8,end:100,rest:null},
+  clock:{unit:"mℓ²/ħ",step:.25,pace:()=>8,rest:null},
   again:{act:"rewind",play:true}, // what was painted stays: "Reload preset" is what takes it away
   scrub:{label:"Free flight time",step:.1,text:t=>t.toFixed(1)},
   modes:"tool",

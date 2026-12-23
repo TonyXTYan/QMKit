@@ -19,6 +19,8 @@ import { read as readAddress } from "../../demos/kit/given.js";
 import { mp4 } from "../../demos/kit/mp4.js";
 import { Zip } from "../../demos/kit/zip.js";
 import { component } from "../../demos/texcast.js";
+import { scenes } from "../../xr/all.js";
+import { page as stand } from "../../xr/page.js";
 
 parse('<body><div id="a"></div><div id="b"></div></body>');
 const find = (name) => demos.find((d) => d.name === name);
@@ -54,7 +56,7 @@ const boxes = async (blob) => {
 // --- settings -------------------------------------------------------------------------------------------------------------------
 test("an advanced setting is a setting like any other, and only a panel keeps it apart", async () => {
   const own = demos.filter((d) => Object.values(d.params).some((p) => p.advanced));
-  assert.ok(own.length >= 18, `${own.length} demos have some`);
+  assert.deepEqual(demos.filter((d) => !own.includes(d)).map((d) => d.name), [], "every demo has something of its own there");
   for (const demo of own) {
     assert.ok(Object.values(demo.params).some((p) => !p.advanced), `${demo.name} has ordinary ones too`);
     for (const p of Object.values(demo.params)) if (p.note) assert.match(p.note, /[.]$/, `${demo.name}: a note is a sentence`);
@@ -121,6 +123,102 @@ test("the advanced settings do what they say", () => {
   const dip = (sigma) => at("hong-ou-mandel", { sigma }).frame.expected;
   assert.ok(dip(0.02)[18] > dip(0.01)[18], "a wide spread makes a narrow dip");
   assert.ok(at("path-integral", { paths: "wild", spread: 0.3 }).frame.expected[0] > at("path-integral", { paths: "wild" }).frame.expected[0]);
+});
+
+test("errors of a detector, of light and of a hand cost what they should", () => {
+  const at = (name, params, t = 0, seed = 2) => {
+    const it = run(name, params, { seed });
+    it.seek(t);
+    return it;
+  };
+  const near = (a, b, by, what) => assert.ok(Math.abs(a - b) < by, `${what ?? ""} ${a} is not ${b}`);
+  // A Bell test in which each side misreads one answer in ten: (1 − 0.2)² of S is left, whatever the pairs share.
+  for (const [source, S] of [["quantum", 2 * Math.SQRT2], ["local", 2]]) {
+    const { readings } = at("bell", { source, wrong: 10 }, 30000);
+    near(readings.limit, 0.64 * S, 1e-12, source);
+    near(readings.S, 0.64 * S, 5 * readings.sigmaS, source);
+  }
+  // A search of 256 places whose steps each go wrong one time in twenty: worked out here from the whole mixture.
+  const hunt = at("grover", { slip: 5 }, 7).readings;
+  const angle = Math.asin(1 / 16);
+  near(hunt.success, 0.95 ** 7 * Math.sin(15 * angle) ** 2 + (1 - 0.95 ** 7) / 256, 1e-12);
+  assert.ok(hunt.best < 12 && at("grover", { slip: 5 }, hunt.best + 1).readings.success < hunt.top && at("grover", { slip: 5 }, hunt.best - 1).readings.success < hunt.top);
+  // Half turns that are out by 60° leave ¾ of the arrow along where it should be, for every state that Alice may send.
+  for (const [tilt, turn] of [[0, 0], [60, 130], [90, 45]]) {
+    const { readings } = at("teleportation", { slip: 60, quality: 80, tilt, turn, rate: 2000 }, 30000);
+    near(readings.expected, (1 + 0.8 * 0.75) / 2, 1e-12);
+    near(readings.share, readings.expected, 5 * readings.error, `${tilt} ${turn}`);
+  }
+  // A count that is out by two atoms adds 4/n to the variance of n of them, and the bars are that much wider.
+  const [exact, blunt] = [0, 2].map((miss) => at("squeezing", { miss, way: "twoaxis" }, 0.03).frame);
+  near(blunt.least - exact.least, 4 / 40, 1e-12);
+  near(blunt.quiet, exact.least, 1e-12);
+  const wide = ({ chances }) => {
+    const mean = chances.reduce((s, p, k) => s + k * p, 0);
+    return chances.reduce((s, p, k) => s + (k - mean) ** 2 * p, 0) / 10;
+  };
+  near(wide(blunt), blunt.least, 0.015);
+  assert.ok(blunt.best < exact.best && blunt.top > exact.top);
+  // Phases that are out by σ leave e^{−σ²/2} of a fringe, and e^{−σ²} where two atoms each have their own light.
+  const fringe = (level, noise) => at("interferometer", { level, bench: "answer", noise }).readings.fringe;
+  near(fringe(1, 40) / fringe(1, 0), Math.exp(-(((40 * Math.PI) / 180) ** 2) / 2), 1e-3);
+  near(fringe(8, 40) / fringe(8, 0), Math.exp(-(((40 * Math.PI) / 180) ** 2)), 1e-3);
+  // Lost atoms leave the correlation where it was, and it takes more shots to see.
+  const [all, few] = [100, 50].map((caught) => at("hanbury-brown-twiss", { rate: 10, caught }, 60).frame);
+  near(few.four.length / all.four.length, 0.5, 0.25);
+  few.measured.three.forEach(({ value, error }, i) => near(value, all.measured.three[i].value, 5 * Math.hypot(error, all.measured.three[i].error)));
+  for (const bins of [10, 40]) assert.equal(at("hanbury-brown-twiss", { rate: 10, bins }, 5).frame.measured.four.length, bins);
+  // Atoms that are misheard take longer to settle on a number, but they do.
+  const asked = (wrong) => [1, 2, 3, 4, 5, 6].reduce((sum, seed) => sum + at("number-states", { ask: "best", every: 1, light: "even", leak: 0, wrong }, 200, seed).readings.settled, 0);
+  assert.ok(asked(20) > 3 * asked(0));
+});
+
+test("pegs that let more through, longer runs, other particles and other rules of a game", () => {
+  const at = (name, params, t = 0) => {
+    const it = run(name, params, { seed: 2 });
+    it.seek(t);
+    return it;
+  };
+  const board = (straight, watched) => at("galton", { straight, watched, rows: 9 }).frame;
+  for (const straight of [20, 50, 85]) {
+    assert.ok(Math.abs(board(straight, 0).odds.reduce((a, b) => a + b) - 1) < 1e-12);
+    board(straight, 100).odds.forEach((p, k) => assert.ok(Math.abs(p - board(straight, 100).bell[k]) < 1e-12, "watched all the way it is an ordinary board of such pegs"));
+  }
+  assert.equal(at("qubit-decoherence", { span: 30 }, 50).t, 30);
+  assert.equal(at("jaynes-cummings", { span: 2 }).end, 2 * at("jaynes-cummings", {}).end);
+  assert.equal(at("jaynes-cummings", { detail: 73 }).frame.map.length, 73 ** 2);
+  const far = at("fourier-flight", { points: 256, span: 200 }, 300);
+  assert.deepEqual([far.t, far.frame.n], [200, 256]);
+  assert.ok(far.readings.farFieldMatch > at("fourier-flight", {}, 100).readings.farFieldMatch);
+  const [free, light] = [1, 0.1].map((mass) => at("eigenstates", { mass }, 9).readings);
+  assert.ok(Math.abs(light.lowest / free.lowest - 10) < 1e-9);
+  // The same hill in meV is a tenth as high for a particle ten times as light, against what being shut in costs it.
+  const hilly = run("eigenstates", { strength: 100, start: "square" }, { seed: 1 });
+  hilly.act("mark");
+  hilly.act("paint", "hill", [-1, 0], [1, 0]);
+  hilly.act("settle");
+  const top = () => Math.max(...hilly.frame.sheet) * hilly.frame.mev;
+  const before = top();
+  hilly.set({ mass: 0.1 });
+  assert.ok(Math.abs(before - 100) < 0.01 && Math.abs(top() - 100) < 0.01);
+  // Three states that turn 0, 1 and 2 times come back together after one turn.
+  const start = at("density-matrix", { last: 2, dephase: 0 }).frame;
+  const later = at("density-matrix", { last: 2, dephase: 0 }, 1).frame;
+  start.re.forEach((v, q) => assert.ok(Math.abs(v - later.re[q]) < 1e-9 && Math.abs(start.im[q] - later.im[q]) < 1e-9));
+  assert.equal(at("catch", { seconds: 7 }, 7.2).frame.phase, "over");
+  assert.equal(at("catch", { seconds: 7 }, 6.8).frame.phase, "run");
+  // A contract that was made easier or harder by hand is not cleared.
+  const deliver = (extra) => {
+    const it = run("stirap-courier", { mission: 0, duration: 95, amplitude: 1.5, delay: 0.18, width: 0.14, extra });
+    it.act("launch");
+    it.advance(95);
+    return it.frame;
+  };
+  assert.deepEqual([0, 0.05].map((extra) => [deliver(extra).outcome.won, Object.keys(deliver(extra).records).length]), [[true, 1], [true, 0]]);
+  // Points of the pulse tools' maps, and what a little less light does.
+  const [usual, fine] = ["usual", "fine"].map((detail) => at("superposed-bragg", { detail }).frame.map);
+  assert.deepEqual([fine.columns / usual.columns, fine.rows / usual.rows], [2, 2]);
+  assert.ok(at("bragg", { varies: 20 }).readings.weaker < at("bragg", {}).readings.weaker);
 });
 
 test("settings go out as text and come back, for a page and for a slide", async () => {
@@ -657,4 +755,52 @@ test("pictures that an encoder gives out of order keep their own times", async (
   assert.deepEqual([4, 8, 12].map((i) => late.readInt32BE(i)), [4, 1, 0]);
   assert.deepEqual([late.readInt32BE(20), late.readInt32BE(28)], [4500, -4500]);
   assert.deepEqual([long.readUInt32BE(8), long.readUInt32BE(12)], [4, 4500]);
+});
+
+// --- a scene to stand in ------------------------------------------------------------------------------------------------------------
+test("the page of a WebXR scene has an advanced part, whose settings reach the scene", async () => {
+  const kind = Object.getPrototypeOf(document.createElement("canvas"));
+  const { getContext } = kind;
+  // A graphics card that says yes to everything and draws nothing.
+  const glass = (canvas) => new Proxy({ canvas }, { get: (it, name) => {
+    if (name in it) return it[name];
+    if (/^[A-Z_0-9]+$/.test(name)) return name;
+    if (name === "getParameter") return () => 8;
+    return name === "isContextLost" ? () => false : /^get(Program|Shader)Parameter$/.test(name) ? () => true : () => ({});
+  } });
+  const paper = (plain) => new Proxy(plain, { get: (it, name) => (name in it ? it[name] : () => {}) });
+  kind.getContext = function (what) { return what === "webgl2" ? (this.gl ??= glass(this)) : paper(getContext.call(this, what)); };
+  const lacking = !document.addEventListener;
+  if (lacking) document.addEventListener = () => {};
+  try {
+    for (const scene of scenes) {
+      const room = stand(scene, $("a"));
+      assert.ok(room, scene.name);
+      await shown(8);
+      const more = $("a").querySelector("details.advanced");
+      assert.equal(more.open, undefined, "it starts out closed");
+      more.open = true;
+      more.fire("toggle");
+      await shown(8);
+      for (const [name, p] of Object.entries(scene.settings)) {
+        const input = more.querySelector(`[data-param="${name}"]`);
+        input.value = String(input.max);
+        input.fire("input");
+        assert.equal(room.scene.given[name], p.max, `${scene.name}: ${name}`);
+      }
+      const press = (text) => [...more.querySelectorAll("button")].find((b) => b.textContent === text).click();
+      press("Back to the usual values");
+      for (const [name, p] of Object.entries(scene.settings)) assert.equal(room.scene.given[name], p.value);
+      const [half] = [...more.querySelectorAll('[data-param="speed"]')].filter((e) => e.value === "0.5");
+      half.fire("input");
+      assert.equal(room.speed, 0.5);
+      assert.equal(more.querySelectorAll('[data-param="sharp"]').length, scene.name === "bell" ? 0 : 3, "only clouds can be drawn coarsely");
+      room.canvas.toBlob = (done, type) => done(new Blob(["picture"], { type }));
+      assert.equal((await room.picture()).type, "image/png");
+      $("a").replaceChildren();
+    }
+  } finally {
+    kind.getContext = getContext;
+    if (lacking) delete document.addEventListener;
+  }
 });

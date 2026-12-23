@@ -159,6 +159,56 @@ const finite = (v, at) => {
   if (typeof v === "number") assert.ok(Number.isFinite(v), at);
   else if (Array.isArray(v) || ArrayBuffer.isView(v)) v.forEach((x, i) => finite(x, `${at}[${i}]`));
 };
+test("every scene has settings of its own, and is as it was while they are at their usual values", () => {
+  for (const scene of scenes) {
+    assert.ok(Object.keys(scene.settings).length >= 2, scene.name);
+    const it = scene.make();
+    for (const [name, p] of Object.entries(scene.settings)) {
+      assert.equal(it.given[name], p.value, `${scene.name}: ${name}`);
+      for (const v of [p.min, p.max, p.value]) {
+        it.tune({ [name]: v });
+        assert.ok(!/undefined|NaN/.test(p.text(v)), `${scene.name}: ${name} reads ${p.text(v)}`);
+        for (let k = 0; k < 5; k++) it.step(0.03, { head: [0, 0, 1.4], dt: 0.03 });
+        finite(it.things({ head: [0, 0, 1.4], hot: new Set() }).balls.map((b) => b.at), name);
+      }
+      it.tune({ [name]: 1e9 });
+      assert.equal(it.given[name], p.max, "nothing goes past what is allowed");
+    }
+    assert.throws(() => it.tune({ nothing: 1 }), /no setting/);
+  }
+});
+test("worse pairs and wrong answers take S down as they should, and start a new count", () => {
+  const it = new Bell({ random: chances(4) });
+  it.run.fire(500);
+  it.tune({ many: 5000 });
+  assert.equal(it.run.n, 500, "how many are sent does not change what was counted");
+  it.tune({ quality: 90, wrong: 5 });
+  assert.equal(it.run.n, 0);
+  near(it.run.limit, 2 * Math.SQRT2 * 0.9 * 0.81, 1e-12);
+  it.run.fire(40000);
+  const { S, sigmaS } = it.run.frame();
+  near(S, it.run.limit, 5 * sigmaS);
+  assert.match(it.tell().rows.find(([name]) => name.startsWith("Quantum"))[1], /^2\.06$/);
+});
+test("a rod that pushes harder takes shorter steps, the flight ends when it is told to, and a beat takes as long as asked", () => {
+  const gas = new Condensate();
+  const beat = gas.beat;
+  gas.tune({ push: 5 });
+  assert.equal(gas.beat, beat);
+  gas.tune({ push: 30 });
+  assert.ok(gas.beat < beat && gas.beat <= stepFor(GAS, 69));
+  gas.tune({ flight: 1 });
+  gas.buttons().find((b) => b.label === "Let it fly").act();
+  for (let i = 0; i < 400; i++) gas.step(0.05, { head: [0, 0, 1.4], dt: 0.05 });
+  assert.ok(gas.done && gas.flight >= 1 && gas.flight < 1 + 5 * beat, "at most five steps to a picture");
+  const [usual, slow] = [7, 14].map((takes) => {
+    const mix = new Mixture({ p0: 1, d0: 1 });
+    mix.takes = takes;
+    mix.advance(1);
+    return mix.t;
+  });
+  near(usual / slow, 2, 1e-9);
+});
 for (const scene of scenes) {
   test(`${scene.name}: says what it is, and lists only what can be drawn`, () => {
     assert.match(scene.name, /^[a-z][a-z0-9-]*$/);

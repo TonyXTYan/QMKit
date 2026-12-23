@@ -70,10 +70,14 @@ that start out closed: "Advanced", and "Save a picture or a film". `{ heading: "
 
 ## Advanced settings
 
-Most demos have a few settings for whoever wants more: how fine the grid is, how wide the packet, how many atoms. In `demo.params` these
+Every demo has a setting or more for whoever wants to go further: how fine the grid is, how wide the packet, how many answers a detector
+gets wrong, what a slip costs. In `demo.params` these
 carry `advanced: true`, and that is all that sets them apart. `mount`, `run`, `still`, `film` and a slide take them by name like any other,
 and only a panel keeps them in a part of their own. That part also has, for every demo, the seed, the speed, single steps, the readings by
 the names that code uses, and all settings as text, which can be copied as a call of `mount()` or as a line for a TeXCast slide.
+
+The conveyor game and the WebXR scenes are pages of their own and not made by `mount`, so they bring such a part themselves. A scene lists
+its own under `settings`, holds their values in `given` and takes others through `tune(values)`; `xr/page.js` does the rest.
 
 ## Staying at a time
 
@@ -281,6 +285,7 @@ ordinary 3D view.
 | `xr/condensate.js` | another scene, whose cloud is worked out anew for every picture |
 | `xr/gas.js` | its gas: the Gross–Pitaevskii equation on the graphics card, and the same sums in JavaScript to test them by |
 | `xr/threads.js` | finds the vortices in a block of ψ |
+| `xr/settings.js` | what the advanced part of a scene's page changes in the scene |
 | `xr/bell.js` | a scene without clouds, whose pairs come from `BellRun` in `demos/sim.js` like those of the demo |
 | `xr/kit/room.js` | the canvas, the headset, eyes, hands and a mouse. The top of the file lists what a scene has to have |
 | `xr/kit/fog.js` | works a wavefunction out into a block of values on the graphics card, once for both eyes, and looks through it |

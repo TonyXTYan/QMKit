@@ -2,6 +2,7 @@
 // disturbs the other, and what is left for a Bell test. After arXiv:2411.09284 and arXiv:2609.02009.
 
 import * as qm from "../js/qmkit.js";
+import { detail } from "./bragg.js";
 import { lattice } from "./helium.js";
 import { css, phaseColour } from "./kit/colour.js";
 import { STORY, choice, define, range } from "./kit/define.js";
@@ -435,14 +436,15 @@ export class Superposed {
     const [old, want] = [this.map?.most, Math.max(p.separation, 1.5 * wide)];
     const most = old && want <= 0.95 * old && want > 0.3 * old ? old : nice(1.6 * want);
     const reach = Math.max((most * s.perKHz) / 4 + 1.2 * s.wide, s.shift + 1.2 * s.half);
-    const key = JSON.stringify([p.atom, p.angle, p.shape, p.shape === "sinc" ? p.zeros : 0, p.duration, p.rabi, p.balance, p.modulation, most, reach]);
+    const key = JSON.stringify([p.atom, p.angle, p.shape, p.shape === "sinc" ? p.zeros : 0, p.duration, p.rabi, p.balance, p.modulation, p.detail, most, reach]);
     if (this.map?.key === key) return;
     const good = 0.03; // for a picture
     const { long, step } = sizes(p, p.rabi, good);
     // What a velocity costs. The dearer, the fewer of them, and of rows.
     const work = (long / step) * (p.shape === "sinc" || p.shape === "reburp" ? 1.5 : 1);
-    const { columns } = MAP;
-    const rows = MAP.rows / (work > 5000 ? 5 : work > 1000 ? 3 : work > 400 ? 2 : 1);
+    const finer = p.detail === "fine" ? 2 : 1;
+    const columns = finer * MAP.columns;
+    const rows = (finer * MAP.rows) / (work > 5000 ? 5 : work > 1000 ? 3 : work > 400 ? 2 : 1);
     const [every, tail] = work > 500 ? [3, s.lobes ? 4 : 2] : [2, s.lobes ? 8 : 4];
     const clear = Math.max(1.5 * wide, 1.8e3 / p.duration); // kHz
     const size = p.rabi * s.perKHz * Math.max(p.balance, 1 - p.balance);
@@ -550,6 +552,7 @@ export default define({
     phase: range("Laser phase φ₀", [-1, 1, 0.01], 0, { text: turns, unit: "π", ...typed }),
     balance: range("Share of the light for A", [0, 1, 0.01], 0.5, { text: (v) => `${Math.round(100 * v)}%` }),
     window: range("Velocities counted around each resonance, full width", [0, 20, 0.1], 10, { text: (v) => `${near3(v)} mm/s`, unit: "mm/s", ...typed }),
+    detail,
   },
   presets: {
     "Bell test in a halo": { atom: "he4", shape: "gaussian", angle: 90, duration: 44.3, rabi: 21.1, separation: 21, modulation: 0.25, phase: 0, balance: 0.5, window: 10 },
