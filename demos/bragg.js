@@ -14,7 +14,7 @@ const TIMES = 120; // moments kept of the pulse
 const VIEW = 0.7; // of a Gaussian pulse, the share that is worth showing. It is followed further than that
 export const MAP = { columns: 30, rows: 24, step: 0.2, finer: 4 };
 const STRONGEST = 1000; // kHz, the most that Ω/2π can be here
-const VELOCITIES = 101; // points of the curve against velocity
+const VELOCITIES = 101; // points of the curve against velocity, and more around a narrow resonance
 
 /** Settings in the lab's units turned into the library's: ω_r for rates, 1/ω_r for times, ħk for momenta. */
 export function scales(p) {
@@ -267,10 +267,11 @@ export class Bragged {
     const wide = TAU / (4 * p.order * p.duration * s.perMicrosecond); // about the full width of the resonance, in ħk
     const reach = 1e3 * s.recoil * (Math.abs(s.miss) + Math.min(Math.max(0.9 * wide, 3 * s.spread), 4 * wide));
     this.reach = nice(reach);
-    this.profile = Array.from({ length: VELOCITIES }, (_, i) => {
-      const v = this.reach * ((2 * i) / (VELOCITIES - 1) - 1);
-      return [v, pulse.transfer(s.miss + (1e-3 * v) / s.recoil)];
-    });
+    const even = Array.from({ length: VELOCITIES }, (_, i) => this.reach * ((2 * i) / (VELOCITIES - 1) - 1));
+    // Where those are too far apart for the resonance, more of them around it.
+    const [middle, fine] = [-1e3 * s.recoil * s.miss, (1e3 * s.recoil * wide) / 25];
+    const close = even[1] - even[0] > fine ? Array.from({ length: 81 }, (_, i) => middle + fine * (i - 40)) : [];
+    this.profile = [...even, ...close.filter((v) => Math.abs(v) < this.reach)].sort((a, b) => a - b).map((v) => [v, pulse.transfer(s.miss + (1e-3 * v) / s.recoil)]);
     const peak = this.profile.reduce((m, it, i, a) => (it[1] > a[m][1] ? i : m), 0);
     const cross = (by) => {
       for (let i = peak; this.profile[i + by]; i += by) {

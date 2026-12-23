@@ -2629,13 +2629,14 @@ class BraggPulse {
     positive({ width, step });
     if (!(rabi >= 0)) throw new RangeError(`rabi must not be negative, got ${rabi}`);
     const shapes = {
-      gaussian: [BRAGG_CUT * width, SQRT_2PI * width, (t) => Math.exp((-t * t) / (2 * width * width))],
-      sine: [width / 2, width / 2, (t) => Math.cos((PI * t) / width) ** 2],
-      square: [width / 2, width, () => 1],
+      gaussian: [BRAGG_CUT * width, SQRT_2PI * width, width / 3, (t) => Math.exp((-t * t) / (2 * width * width))],
+      sine: [width / 2, width / 2, width / 12, (t) => Math.cos((PI * t) / width) ** 2],
+      square: [width / 2, width, Infinity, () => 1],
     };
     if (!Object.hasOwn(shapes, shape)) throw new RangeError(`shape must be one of ${Object.keys(shapes).join(", ")}, got ${shape}`);
-    const [half, area, rise] = shapes[shape];
-    Object.assign(this, { order, rabi, width, shape, step, start: -half, end: half, area: rabi * area, rise });
+    const [half, area, smooth, rise] = shapes[shape];
+    const most = Math.min(step, Math.min(40 * step, 8) / rabi, smooth); // shorter steps for strong light and for short pulses
+    Object.assign(this, { order, rabi, width, shape, step, most, start: -half, end: half, area: rabi * area, rise });
   }
   envelope(t) {
     return mapX(t, (v) => (Math.abs(v) <= this.end ? this.rabi * this.rise(v) : 0));
@@ -2650,11 +2651,11 @@ class BraggPulse {
     re[more] = 1; // every atom starts in −order
     return { n, m, energy: m.map((v) => (v + offset) ** 2), re, im: new Float64Array(n), into: more + order };
   }
-  /** Carries the amplitudes in `b` from t0 to t1, in equal steps no longer than `step`, and shorter where the light is strong. */
+  /** Carries the amplitudes in `b` from t0 to t1, in equal steps no longer than `most`. */
   #carry(b, t0, t1) {
     if (!(t1 > t0)) return;
     const { n, energy, re, im } = b;
-    const steps = Math.ceil((t1 - t0) / Math.min(this.step, Math.min(40 * this.step, 8) / this.rabi) - 1e-9);
+    const steps = Math.ceil((t1 - t0) / this.most - 1e-9);
     const dt = (t1 - t0) / steps;
     const turn = FREE.map((a) => energy.map((e) => Math.cos(a * dt * e)));
     const lean = FREE.map((a) => energy.map((e) => -Math.sin(a * dt * e)));
@@ -7484,7 +7485,7 @@ const TIMES = 120; // moments kept of the pulse
 const VIEW = 0.7; // of a Gaussian pulse, the share that is worth showing. It is followed further than that
 const MAP = { columns: 30, rows: 24, step: 0.2, finer: 4 };
 const STRONGEST = 1000; // kHz, the most that Ω/2π can be here
-const VELOCITIES = 101; // points of the curve against velocity
+const VELOCITIES = 101; // points of the curve against velocity, and more around a narrow resonance
 
 /** Settings in the lab's units turned into the library's: ω_r for rates, 1/ω_r for times, ħk for momenta. */
 function scales(p) {
@@ -7737,10 +7738,11 @@ class Bragged {
     const wide = TAU / (4 * p.order * p.duration * s.perMicrosecond); // about the full width of the resonance, in ħk
     const reach = 1e3 * s.recoil * (Math.abs(s.miss) + Math.min(Math.max(0.9 * wide, 3 * s.spread), 4 * wide));
     this.reach = nice(reach);
-    this.profile = Array.from({ length: VELOCITIES }, (_, i) => {
-      const v = this.reach * ((2 * i) / (VELOCITIES - 1) - 1);
-      return [v, pulse.transfer(s.miss + (1e-3 * v) / s.recoil)];
-    });
+    const even = Array.from({ length: VELOCITIES }, (_, i) => this.reach * ((2 * i) / (VELOCITIES - 1) - 1));
+    // Where those are too far apart for the resonance, more of them around it.
+    const [middle, fine] = [-1e3 * s.recoil * s.miss, (1e3 * s.recoil * wide) / 25];
+    const close = even[1] - even[0] > fine ? Array.from({ length: 81 }, (_, i) => middle + fine * (i - 40)) : [];
+    this.profile = [...even, ...close.filter((v) => Math.abs(v) < this.reach)].sort((a, b) => a - b).map((v) => [v, pulse.transfer(s.miss + (1e-3 * v) / s.recoil)]);
     const peak = this.profile.reduce((m, it, i, a) => (it[1] > a[m][1] ? i : m), 0);
     const cross = (by) => {
       for (let i = peak; this.profile[i + by]; i += by) {

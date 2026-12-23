@@ -91,6 +91,24 @@ test("a difference frequency δ moves the resonance by δ/2k, in the direction o
   near(best, (1e3 * 2 * Math.PI * 40e3) / (2 * scales(p).k), 2);
 });
 
+test("a narrow resonance far from the middle is still resolved", () => {
+  for (const given of [{ order: 4, duration: 100, rabi: 209.4056, spread: 0, detuning: 200 }, { duration: 100, rabi: 4.8, spread: 40 }, { order: 2, duration: 60, rabi: 45, detuning: -150 }]) {
+    const { frame, params: p } = run(bragg, given);
+    const { recoil, miss } = scales(p);
+    const pulse = pulseOf(p);
+    const wide = (2 * Math.PI) / (4 * p.order * p.duration * scales(p).perMicrosecond);
+    const at = Array.from({ length: 2001 }, (_, i) => (3 * wide * (i - 1000)) / 1000);
+    const go = at.map((q) => pulse.transfer(q));
+    const top = go.indexOf(Math.max(...go));
+    let [a, b] = [top, top];
+    while (go[a] > go[top] / 2) a--;
+    while (go[b] > go[top] / 2) b++;
+    near(Math.max(...frame.profile.map(([, v]) => v)), go[top], 0.01, JSON.stringify(given));
+    near(frame.accepts / (1e3 * recoil * (at[b] - at[a])), 1, 0.03, JSON.stringify(given));
+    assert.ok(frame.profile.some(([v]) => Math.abs(v + 1e3 * recoil * miss) < 1e-9 || frame.profile.length === 101));
+  }
+});
+
 test("the shares add up, the end is the sum over the cloud, and the map agrees with it", () => {
   for (const given of [{}, { order: 2, duration: 4, rabi: 230 }, { duration: 50, rabi: 9.4, spread: 5 }, { drive: "laser", atom: "he3", laser: -30 }]) {
     const it = run(bragg, given);

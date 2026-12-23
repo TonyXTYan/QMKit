@@ -21,15 +21,16 @@ class Pulse:
         if not rabi >= 0:
             raise ValueError(f"rabi must not be negative, got {rabi!r}")
         shapes = {
-            "gaussian": (CUT * width, math.sqrt(2 * math.pi) * width, lambda t: math.exp(-t * t / (2 * width * width))),
-            "sine": (width / 2, width / 2, lambda t: math.cos(math.pi * t / width) ** 2),
-            "square": (width / 2, width, lambda t: 1.0),
+            "gaussian": (CUT * width, math.sqrt(2 * math.pi) * width, width / 3, lambda t: math.exp(-t * t / (2 * width * width))),
+            "sine": (width / 2, width / 2, width / 12, lambda t: math.cos(math.pi * t / width) ** 2),
+            "square": (width / 2, width, math.inf, lambda t: 1.0),
         }
         if shape not in shapes:
             raise ValueError(f"shape must be one of {', '.join(shapes)}, got {shape!r}")
-        half, area, self._rise = shapes[shape]
+        half, area, smooth, self._rise = shapes[shape]
         self.order, self.rabi, self.width, self.shape, self.step = int(order), float(rabi), float(width), shape, float(step)
         self.start, self.end, self.area = -half, half, rabi * area
+        self._most = min(step, min(40 * step, 8) / rabi if rabi else step, smooth)     # shorter steps for strong light and for short pulses
 
     def envelope(self, t):
         f = lambda v: self.rabi * self._rise(v) if abs(v) <= self.end else 0.0
@@ -45,11 +46,10 @@ class Pulse:
         return m, c, more + n
 
     def _carry(self, energy, c, t0, t1):
-        """The amplitudes `c` taken from t0 to t1, in equal steps no longer than `step`, and shorter where the light is strong."""
+        """The amplitudes `c` taken from t0 to t1, in equal steps no longer than `_most`."""
         if not t1 > t0:
             return c
-        most = min(self.step, min(40 * self.step, 8) / self.rabi) if self.rabi else self.step
-        steps = math.ceil((t1 - t0) / most - 1e-9)
+        steps = math.ceil((t1 - t0) / self._most - 1e-9)
         dt = (t1 - t0) / steps
         turn = [np.exp(-1j * a * dt * energy) for a in FREE]
         for k in range(steps):

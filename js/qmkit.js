@@ -2621,13 +2621,14 @@ class BraggPulse {
     positive({ width, step });
     if (!(rabi >= 0)) throw new RangeError(`rabi must not be negative, got ${rabi}`);
     const shapes = {
-      gaussian: [BRAGG_CUT * width, SQRT_2PI * width, (t) => Math.exp((-t * t) / (2 * width * width))],
-      sine: [width / 2, width / 2, (t) => Math.cos((PI * t) / width) ** 2],
-      square: [width / 2, width, () => 1],
+      gaussian: [BRAGG_CUT * width, SQRT_2PI * width, width / 3, (t) => Math.exp((-t * t) / (2 * width * width))],
+      sine: [width / 2, width / 2, width / 12, (t) => Math.cos((PI * t) / width) ** 2],
+      square: [width / 2, width, Infinity, () => 1],
     };
     if (!Object.hasOwn(shapes, shape)) throw new RangeError(`shape must be one of ${Object.keys(shapes).join(", ")}, got ${shape}`);
-    const [half, area, rise] = shapes[shape];
-    Object.assign(this, { order, rabi, width, shape, step, start: -half, end: half, area: rabi * area, rise });
+    const [half, area, smooth, rise] = shapes[shape];
+    const most = Math.min(step, Math.min(40 * step, 8) / rabi, smooth); // shorter steps for strong light and for short pulses
+    Object.assign(this, { order, rabi, width, shape, step, most, start: -half, end: half, area: rabi * area, rise });
   }
   envelope(t) {
     return mapX(t, (v) => (Math.abs(v) <= this.end ? this.rabi * this.rise(v) : 0));
@@ -2642,11 +2643,11 @@ class BraggPulse {
     re[more] = 1; // every atom starts in −order
     return { n, m, energy: m.map((v) => (v + offset) ** 2), re, im: new Float64Array(n), into: more + order };
   }
-  /** Carries the amplitudes in `b` from t0 to t1, in equal steps no longer than `step`, and shorter where the light is strong. */
+  /** Carries the amplitudes in `b` from t0 to t1, in equal steps no longer than `most`. */
   #carry(b, t0, t1) {
     if (!(t1 > t0)) return;
     const { n, energy, re, im } = b;
-    const steps = Math.ceil((t1 - t0) / Math.min(this.step, Math.min(40 * this.step, 8) / this.rabi) - 1e-9);
+    const steps = Math.ceil((t1 - t0) / this.most - 1e-9);
     const dt = (t1 - t0) / steps;
     const turn = FREE.map((a) => energy.map((e) => Math.cos(a * dt * e)));
     const lean = FREE.map((a) => energy.map((e) => -Math.sin(a * dt * e)));

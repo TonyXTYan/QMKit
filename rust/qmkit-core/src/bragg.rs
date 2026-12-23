@@ -102,13 +102,19 @@ impl Pulse {
         })
     }
 
-    /// Carries a run from t0 to t1, in equal steps no longer than `step`, and shorter where the light is strong.
+    /// Carries a run from t0 to t1, in equal steps no longer than `step`, and shorter for strong light and for short pulses.
     fn carry(&self, run: &mut Run, t0: f64, t1: f64) {
         if !(t1 > t0) {
             return;
         }
         let n = run.c.len();
-        let most = self.step.min((40.0 * self.step).min(8.0) / self.rabi);
+        let smooth = match self.shape {
+            Shape::Gaussian => self.width / 3.0,
+            Shape::Sine => self.width / 12.0,
+            Shape::Square => f64::INFINITY,
+        };
+        let strong = (40.0 * self.step).min(8.0) / self.rabi;
+        let most = self.step.min(strong).min(smooth);
         let steps = ((t1 - t0) / most - 1e-9).ceil();
         let dt = (t1 - t0) / steps;
         let turn = FREE.map(|a| {
