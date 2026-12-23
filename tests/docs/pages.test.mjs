@@ -17,9 +17,9 @@ process.on("exit", () => rmSync(out, { recursive: true, force: true }));
 const all = write(out);
 const html = new Map(pages.map(({ slug }) => [slug, readFileSync(join(out, slug, "index.html"), "utf8")]));
 
-test("every file in docs/ and spec/ is a page, but for the design notes", () => {
+test("every file in docs/ and spec/ is a page, but for the design notes, and so are the READMEs of Julia and the Wolfram Language", () => {
   const files = ["docs", "spec"].flatMap((dir) => readdirSync(join(root, dir)).filter((f) => f.endsWith(".md")).map((f) => `${dir}/${f}`));
-  assert.deepEqual(files.filter((f) => f !== "docs/design.md").sort(), pages.map((p) => p.file).sort());
+  assert.deepEqual([...files.filter((f) => f !== "docs/design.md"), "julia/README.md", "wolfram/README.md"].sort(), pages.map((p) => p.file).sort());
 });
 
 test("links inside the site lead to a page and a heading that exist, or to a demo that does", () => {
@@ -63,6 +63,20 @@ test("headings are named as GitHub names them, and a link to a missing one stops
   assert.equal(anchor("`Grid` (1D)".replaceAll("`", "")), "grid-1d");
   const page = read(pages[1]);
   assert.throws(() => check([...all.filter((p) => p.slug !== page.slug), { ...page, links: [["api", "nowhere"]] }]), /no heading #nowhere/);
+});
+
+test("every example with an answer in Python has it in Julia and the Wolfram Language too, one tab beside the other", () => {
+  for (const { slug, file } of pages.filter((p) => ["Start", "Guide", "Physics"].includes(p.group))) {
+    const blocks = [...html.get(slug).matchAll(/<pre data-lang="([^"]*)"><code>([\s\S]*?)<\/code>/g)].map(([, lang, code]) => ({ lang, code }));
+    blocks.forEach(({ lang, code }, i) => {
+      if (lang !== "Python" || code.includes("IFrame")) return;
+      const rest = blocks.slice(i + 1).map((b) => b.lang);
+      if (rest[0] === "JavaScript") rest.shift();
+      assert.deepEqual(rest.slice(0, 2), ["Julia", "Wolfram"], `${file}: ${code.slice(0, 80)}`);
+    });
+  }
+  assert.match(html.get("computing"), /quot;QMKit|QMKit`&#34;/);
+  assert.match(html.get("computing"), /<i>\(\* 25 \*\)<\/i>/);
 });
 
 test("neighbouring blocks in different languages share a row of tabs, and others stay apart", () => {

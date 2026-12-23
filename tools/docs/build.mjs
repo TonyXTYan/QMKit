@@ -1,4 +1,4 @@
-// Writes the documentation from the Markdown in docs/ and spec/, one page for each file named in CONTENTS. tools/build_docs.sh runs it.
+// Writes the documentation from the Markdown in docs/ and spec/ and two READMEs, one page for each file named in CONTENTS. tools/build_docs.sh runs it.
 //
 //     node tools/docs/build.mjs OUT
 //
@@ -43,6 +43,8 @@ export const CONTENTS = [
     ["api", "spec/api.md", "API"],
     ["conventions", "spec/conventions.md", "Conventions"],
     ["tracks", "docs/tracks.md", "Implementations"],
+    ["julia", "julia/README.md", "Julia"],
+    ["wolfram", "wolfram/README.md", "Wolfram Language"],
     ["accuracy", "docs/accuracy.md", "Accuracy and tests"],
   ]],
 ];
@@ -55,10 +57,11 @@ const plain = (html) => html.replace(/<annotation[\s\S]*?<\/annotation>|<[^>]*>/
 export const anchor = (text) => text.toLowerCase().replace(/[^\p{L}\p{N}\s_-]/gu, "").trim().replace(/\s/g, "-");
 
 const maths = (tex, display) => temml.renderToString(tex, { displayMode: display, throwOnError: true, strict: true });
-const LANGUAGES = { python: "Python", js: "JavaScript", rust: "Rust", sh: "Shell", html: "HTML", latex: "LaTeX", toml: "TOML" };
-/** Code with its comments set back. `#` starts one in Python, shell and TOML, `//` in JavaScript and Rust and `%` in LaTeX. */
+const LANGUAGES = { python: "Python", js: "JavaScript", rust: "Rust", julia: "Julia", wl: "Wolfram", sh: "Shell", html: "HTML", latex: "LaTeX", toml: "TOML" };
+/** Code with its comments set back. `#` starts one in Python, Julia, shell and TOML, `//` in JavaScript and Rust, `%` in LaTeX and `(*` in
+ *  the Wolfram Language, where it ends with the line in these pages. */
 function code(text, lang) {
-  const mark = { python: "#", sh: "#", toml: "#", js: "//", rust: "//", latex: "%" }[lang];
+  const mark = { python: "#", sh: "#", toml: "#", julia: "#", js: "//", rust: "//", latex: "%", wl: "(*" }[lang];
   if (!mark) return safe(text);
   return text.split("\n").map((line) => {
     let quote = "";
@@ -67,7 +70,7 @@ function code(text, lang) {
       if (quote) {
         if (c === "\\") i++;
         else if (c === quote) quote = "";
-      } else if (lang !== "latex" && (c === '"' || c === "`" || (c === "'" && lang !== "rust"))) quote = c;
+      } else if (lang !== "latex" && (c === '"' || (c === "`" && lang !== "wl") || (c === "'" && !["rust", "julia", "wl"].includes(lang)))) quote = c;
       else if (line.startsWith(mark, i) && (i === 0 || line[i - 1] === " ")) return `${safe(line.slice(0, i))}<i>${safe(line.slice(i))}</i>`;
     }
     return safe(line);

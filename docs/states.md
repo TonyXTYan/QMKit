@@ -27,6 +27,23 @@ const box = qm.wells.infinite({ L: 1 });
 box.sigmaX(1) * box.sigmaP(1);        // 0.5679  above the least possible, 1/2
 ```
 
+```julia
+import QMKit as qm
+
+box = qm.Wells.infinite(L = 1)
+(qm.energy(box, 1), qm.energy(box, 2))          # (4.9348, 19.7392)
+qm.sigma_x(box, 1) * qm.sigma_p(box, 1)         # 0.5679  above the least possible, 1/2
+```
+
+```wl
+Needs["QMKit`"]
+
+box = WellsInfinite[1];
+{box["energy", 1], box["energy", 2]}            (* {Pi^2/2, 2 Pi^2} *)
+N[box["sigma_x", 1] box["sigma_p", 1]]          (* 0.5679  above the least possible, 1/2 *)
+WellsInfinite[L, m, hbar]["energy", n]          (* (hbar^2 n^2 Pi^2)/(2 L^2 m) *)
+```
+
 ## The finite well
 
 With $V = -V_0$ on $-a < x < a$ the wave leaks out: $\cos lx$ or $\sin lx$ inside, $e^{-\kappa|x|}$ outside, with
@@ -49,6 +66,20 @@ const well = qm.wells.finite({ V0: 10, a: 1 });
 well.count;                                     // 3
 well.boundStates().map((s) => s.E);             // [-9.1803, -6.7791, -3.0542]
 well.boundStates().map((s) => s.parity);        // ["even", "odd", "even"]
+```
+
+```julia
+well = qm.Wells.finite(V0 = 10, a = 1)
+well.count                                      # 3
+[s.E for s in qm.bound_states(well)]            # [-9.1803, -6.7791, -3.0542]
+[s.parity for s in qm.bound_states(well)]       # [:even, :odd, :even]
+```
+
+```wl
+well = WellsFinite[10., 1.];
+well["count"]                                   (* 3 *)
+Lookup[well["bound_states"], "E"]               (* {-9.1803, -6.7791, -3.0542} *)
+Lookup[well["bound_states"], "parity"]          (* {"even", "odd", "even"} *)
 ```
 
 `wells.harmonic(omega)` is the third well in closed form. Its levels count from 0, those of the square wells from 1, and `n_min` says which.
@@ -78,6 +109,24 @@ const state = qm.superpose({ basis: box, coeffs: [1, 1] });
 state.beatPeriod(1, 2);                         // 0.4244
 ```
 
+```julia
+state = qm.superpose(box, [1, 1])
+(state.mean_energy, state.delta_energy)         # (12.337, 7.402)
+qm.beat_period(state, 1, 2)                     # 0.4244
+x = range(0, 1, 201)
+again = qm.density.(state, x, 2π / qm.energy(box, 1))
+maximum(abs.(again .- qm.density.(state, x))) < 1e-12   # true
+```
+
+```wl
+state = Superpose[box, {1, 1}];
+{state["mean_energy"], state["delta_energy"]}   (* {(5 Pi^2)/4, (3 Pi^2)/4} *)
+state["beat_period", 1, 2]                      (* 4/(3 Pi) *)
+x = Range[0., 1, 1/200];
+again = state["density", x, 2 Pi/box["energy", 1]];
+Max[Abs[again - state["density", x]]] < 10^-12  (* True *)
+```
+
 `psi_map(x, t)` fills a whole space-time picture at once, which is how the [quantum carpet](https://tonyxtyan.github.io/QMKit/demo/carpet/) is made.
 
 ## Any potential
@@ -98,6 +147,20 @@ const low = qm.solve1d.eigen({ V, grid, count: 4 });
 low.energies;                                   // [1.9317, 1.9325, 5.4363, 5.4941]
 ```
 
+```julia
+grid = qm.DirichletGrid(n = 799, x_min = -6, x_max = 6)
+V = 0.5 .* (grid.x .^ 2 .- 4) .^ 2
+low = qm.Solve1D.eigen(V, grid, count = 4)
+low.energies                                    # [1.9317, 1.9325, 5.4363, 5.4941]
+```
+
+```wl
+grid = GridDirichlet[799, -6, 6];
+v = (grid["x"]^2 - 4)^2/2;
+low = Solve1DEigen[v, grid, "count" -> 4];
+low["energies"]                                 (* {1.9317, 1.9325, 5.4363, 5.4941} *)
+```
+
 The levels come in pairs. A particle in one hollow is an equal mix of the two states of a pair, so it tunnels across in half a beat, $\pi\hbar/(E_2 - E_1)$. The upper pair lies higher, sees a thinner barrier and is split 76 times as far.
 
 The stencil errs by $\frac{1}{12}dx^2\psi''''$, so the energies are second order in $dx$, and too low, because a wave on a lattice has less kinetic energy than $\hbar^2k^2/2m$:
@@ -111,11 +174,38 @@ ground(199)                                     # 0.49989  exact is 0.5
 (0.5 - ground(199)) / (0.5 - ground(399))       # 4.00
 ```
 
+```julia
+function ground(n)
+    g = qm.DirichletGrid(n = n, x_min = -6, x_max = 6)
+    return qm.Solve1D.eigen(0.5 .* g.x .^ 2, g, count = 1).energies[1]
+end
+
+ground(199)                                     # 0.49989  exact is 0.5
+(0.5 - ground(199)) / (0.5 - ground(399))       # 4.00
+```
+
+```wl
+ground[n_] := With[{g = GridDirichlet[n, -6, 6]}, First[Solve1DEigen[g["x"]^2/2, g, "count" -> 1]["energies"]]]
+
+ground[199]                                     (* 0.49989  exact is 0.5 *)
+(0.5 - ground[199])/(0.5 - ground[399])         (* 4.00 *)
+```
+
 **Shooting** shows why energies are discrete. `solve1d.shoot` starts at the left wall with $\psi = 0$, integrates across at an energy of your choice, and returns by how much it misses the right wall. The miss changes sign at each level:
 
 ```python
 g = qm.Grid.dirichlet(399, 0, 1)
 [qm.solve1d.shoot(0 * g.x, g, E)["mismatch"] > 0 for E in (4.93, 4.94)]    # [True, False]
+```
+
+```julia
+g = qm.DirichletGrid(n = 399, x_min = 0, x_max = 1)
+[qm.Solve1D.shoot(0 .* g.x, g, E).mismatch > 0 for E in (4.93, 4.94)]    # [true, false]
+```
+
+```wl
+g = GridDirichlet[399, 0, 1];
+Table[Solve1DShoot[0 g["x"], g, e]["mismatch"] > 0, {e, {4.93, 4.94}}]    (* {True, False} *)
 ```
 
 ## Scattering
@@ -156,6 +246,24 @@ two.solve(0.718).T;                             // 1.0000
 two.solve(1.0).T;                               // 0.0081
 ```
 
+```julia
+one = qm.Scatter.barrier(V0 = 6, a = 0.5)
+two = qm.Scatter.piecewise(edges = [0, 0.5, 2.5, 3], V = [0, 6, 0, 6, 0])
+
+qm.T(one, 0.718)^2                              # 0.0044
+qm.solve(two, 0.718).T                          # 1.0000
+qm.solve(two, 1.0).T                            # 0.0081
+```
+
+```wl
+one = ScatterBarrier[6, 0.5];
+two = ScatterPiecewise[{0, 0.5, 2.5, 3}, {0, 6, 0, 6, 0}];
+
+one["T", 0.718]^2                               (* 0.0044 *)
+two["solve", 0.718]["T"]                        (* 1.0000 *)
+two["solve", 1.0]["T"]                          (* 0.0081 *)
+```
+
 ![Transmission through two barriers against energy, on a logarithmic scale: narrow peaks that reach 1 at energies of about 0.72 and 2.8, far above the product of the two barriers taken alone.](figures/resonance.svg)
 
 `solve(E).psi(x)` gives the wave everywhere, so you can see how high it stands between the barriers on a peak.
@@ -183,6 +291,22 @@ const atom = qm.hydrogen();
 [atom.energy(1), atom.energy(2)];               // [-0.5, -0.125]
 [atom.meanR(1, 0), atom.meanR(2, 1)];           // [1.5, 5.0]
 atom.positionMatrix([2, 1, 0], [1, 0, 0])[2].re;    // 0.7449  <2p0|z|1s>
+```
+
+```julia
+atom = qm.hydrogen()
+(qm.energy(atom, 1), qm.energy(atom, 2))        # (-0.5, -0.125)
+(qm.mean_r(atom, 1, 0), qm.mean_r(atom, 2, 1))  # (1.5, 5.0)
+abs2(qm.psi(atom, (1, 0, 0), 0, 0, 0))          # 0.3183  1/pi, at the nucleus
+real(qm.position_matrix(atom, (2, 1, 0), (1, 0, 0))[3])    # 0.7449  <2p0|z|1s>
+```
+
+```wl
+atom = Hydrogen[];
+{atom["energy", 1], atom["energy", 2]}          (* {-1/2, -1/8} *)
+{atom["mean_r", 1, 0], atom["mean_r", 2, 1]}    (* {3/2, 5} *)
+Abs[atom["psi", {1, 0, 0}, 0, 0, 0]]^2          (* 1/Pi  at the nucleus *)
+atom["position_matrix", {2, 1, 0}, {1, 0, 0}]   (* {0, 0, (128 Sqrt[2])/243}  <2p0|z|1s> is the last, 0.7449 *)
 ```
 
 The last number is what makes the atom shine: a mix of 1s and 2p has a charge that swings, and `position_matrix` is how far. The [hydrogen demo](https://tonyxtyan.github.io/QMKit/demo/hydrogen/) shows the swing.
