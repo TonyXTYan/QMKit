@@ -189,7 +189,8 @@ nearWall = 10.^-4; (* a point counts as at least this share of a step away from 
 
 (* The lowest pairs of a symmetric matrix whose levels all lie above floor: from the whole of it if it is small, or else by Lanczos on the inverse, four
    vectors at a time. Eigensystem's own Arnoldi takes one at a time, and can miss the second of two states of one energy. *)
-lowestPairs[H_, floor_, count_] /; Length[H] <= 400 || 4 count > Length[H] := Take[SortBy[Transpose[Eigensystem[Normal[H]]], First], count]
+fromTheWhole[H_, count_] := Take[SortBy[Transpose[Eigensystem[Normal[H]]], First], count]
+lowestPairs[H_, floor_, count_] /; Length[H] <= 400 || 4 count > Length[H] := fromTheWhole[H, count]
 lowestPairs[H_, floor_, count_] := Module[{n = Length[H], solve, all, images = {}, last, new, w, s, off = 1.},
   solve = LinearSolve[H - floor IdentityMatrix[n, SparseArray]];
   last = all = BlockRandom[SeedRandom[1]; Orthogonalize[RandomReal[{-1, 1}, {4, n}]]];
@@ -202,7 +203,8 @@ lowestPairs[H_, floor_, count_] := Module[{n = Length[H], solve, all, images = {
     If[off > 10.^-9,
       Do[new -= (new . Transpose[all]) . all, 2]; (* twice for the sake of rounding *)
       last = Orthogonalize[new]; all = Join[all, last]]];
-  SortBy[Transpose[{floor + 1/w, s . all}], First]]
+  (* With nearly as many vectors as points and still no answer, the whole of it is no more work. *)
+  If[off > 10.^-9, fromTheWhole[H, count], SortBy[Transpose[{floor + 1/w, s . all}], First]]]
 
 define[Solve2DEigen, {"V", "grid", "region" -> None, Splice[masses], "count" -> 5},
   "the lowest energies and states of V, an array on a periodic 2D grid, with the five-point stencil, where the array region is positive.",
