@@ -187,7 +187,7 @@ test("pegs that let more through, longer runs, other particles and other rules o
   assert.equal(at("qubit-decoherence", { span: 30 }, 50).t, 30);
   assert.equal(at("jaynes-cummings", { span: 2 }).end, 2 * at("jaynes-cummings", {}).end);
   assert.equal(at("jaynes-cummings", { detail: 73 }).frame.map.length, 73 ** 2);
-  const far = at("fourier-flight", { points: 256, span: 200 }, 300);
+  const far = at("fourier-flight", { detail: 256, span: 200 }, 300);
   assert.deepEqual([far.t, far.frame.n], [200, 256]);
   assert.ok(far.readings.farFieldMatch > at("fourier-flight", {}, 100).readings.farFieldMatch);
   const [free, light] = [1, 0.1].map((mass) => at("eigenstates", { mass }, 9).readings);

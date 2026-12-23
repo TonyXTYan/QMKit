@@ -42,7 +42,7 @@ export class FlightRun {
   t=0; past=[];
   constructor(params) {
     this.params=params; this.end=params.span??FLIGHT.end;
-    this.grid=Grid2D.periodic({n:params.points??FLIGHT.n,length:FLIGHT.length});
+    this.grid=Grid2D.periodic({n:params.detail??FLIGHT.n,length:FLIGHT.length});
     this.reload();
   }
   reload() {
@@ -235,7 +235,7 @@ export default define({
     spread:choice("Momentum magnification",[[1,"1×"],[2,"2×"],[4,"4×"]],1,{look:true}),
     shade:choice("Display",[["density","Density"],["phase","Phase colour"]],"density",{look:true}),
     contrast:range("Density display exponent",[.3,1,.05],.8,{look:true,text:v=>v.toFixed(2)}),
-    points:choice("Points along each side",[[128,"128"],[256,"256"]],FLIGHT.n,{advanced:true,whole:true,note:"Twice as many hold momenta twice as large. What you painted is lost, because the wave starts again from the preset."}),
+    detail:choice("Points along each side",[[128,"128"],[256,"256"]],FLIGHT.n,{advanced:true,whole:true,note:"Twice as many hold momenta twice as large. What you painted is lost, because the wave starts again from the preset."}),
     span:range("Length of the flight",[20,400,10],FLIGHT.end,{advanced:true,note:"The longer it flies, the better the detector matches the momentum plane."}),
   },
   clock:{unit:"mℓ²/ħ",step:.25,pace:()=>8,rest:null},
