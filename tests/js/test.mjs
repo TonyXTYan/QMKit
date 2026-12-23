@@ -362,6 +362,31 @@ for (const name of wanted) {
     assert.ok(close(s.meanX(Math.PI / 3), -w.x0 / Math.SQRT2, 1e-12));
   });
 
+  test(`${name}: high states do not vanish`, () => {
+    // Where a Gaussian, a factorial or a power alone is 0 or infinite. The values are mpmath's, with 60 digits or more.
+    const ho = qm.wells.harmonic({ omega: 1 });
+    for (const [n, x, want] of [[1000, 40, 0.17225052073279226983], [1000, 39, -0.12534735198805574693], [2000, 60.5, -0.047914834383356318152],
+      [5000, -70.25, -0.0011406003494685790334]]) assert.ok(close(ho.psi(n, x), want, 1e-11), `oscillator ${n}, ${x}: ${ho.psi(n, x)}`);
+    const d = qm.Grid.dirichlet({ n: 20000, xMin: -55, xMax: 55 });
+    assert.ok(Math.abs(d.integrate(ho.psi(1000, d.x).map((v) => v * v)) - 1) < 1e-10);
+    const h = qm.hydrogen();
+    for (const [n, l, r, want] of [[100, 99, 1e4, 2.3747727337966815135e-6], [100, 60, 9e3, 1.6339991056696856978e-7],
+      [400, 399, 1.6e5, 5.2483759432948114609e-8], [400, 3, 2.5e5, 3.0001453397358349793e-9]]) {
+      assert.ok(close(h.radial(n, l, r), want, 1e-11), `hydrogen ${n}, ${l}: ${h.radial(n, l, r)}`);
+    }
+    for (const [l, m, u, want] of [[2500, 900, 0.93, -0.45980766206068064027], [3000, -1000, 0.94, -1.1119164334222027167]]) {
+      assert.ok(close(h.polar(l, m, u), want, 1e-11), `angle ${l}, ${m}: ${h.polar(l, m, u)}`);
+    }
+    // The states with many nodes swing fast. ⟨n l|r|n l−1⟩ = −(3/2) n √(n² − l²).
+    for (const [n, l] of [[100, 99], [200, 1], [400, 4], [400, 200]]) {
+      assert.ok(close(h.rMatrix(n, l, n, l), h.meanR(n, l), 1e-10), `<r> of ${n}, ${l}: ${h.rMatrix(n, l, n, l)}`);
+      const z = -1.5 * n * Math.sqrt(n * n - l * l) * (l / Math.sqrt((2 * l - 1) * (2 * l + 1)));
+      assert.ok(close(h.positionMatrix([n, l, 0], [n, l - 1, 0])[2].re, z, 1e-10), `<z> of ${n}, ${l}`);
+    }
+    // Far outside, where the state is smaller than the smallest number, it is still 0.
+    for (const v of [...ho.psi(1000, [-1e200, -1e3, 1e3, 1e200]), ...h.radial(100, 99, [0, 1e-300, 1e7, 1e300])]) assert.ok(v === 0, `${v}`);
+  });
+
   test(`${name}: shooting brackets the infinite-well levels`, () => {
     const w = qm.wells.infinite({ L: 1 });
     const d = qm.Grid.dirichlet({ n: 400, xMin: 0, xMax: 1 });

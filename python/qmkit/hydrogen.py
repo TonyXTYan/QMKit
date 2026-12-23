@@ -5,6 +5,7 @@ import math
 import numpy as np
 
 from ._check import positive
+from ._recurrence import tame, whole
 
 
 def _numbers(n, l, m=0):
@@ -26,15 +27,14 @@ class Hydrogen:
     def radial(self, n, l, r):
         n, l, _ = _numbers(n, l)
         rho = 2 * np.asarray(r, dtype=float) / (n * self.a)
-        # (n−l−1)!/(n+l)! as a product, so nothing overflows.
-        ratio = 1.0
-        for j in range(n - l, n + l + 1):
-            ratio /= j
-        # Associated Laguerre L_q^{2l+1} by its recurrence in q.
-        prev, lag = np.zeros_like(rho), np.ones_like(rho)
+        prev, now, power = np.zeros_like(rho), np.ones_like(rho), -rho / 2
+        # rho^l √(n(n−l−1)!/(n+l)!), a factor at a time.
+        for j in range(1, l + 1):
+            prev, now, power = tame(prev, now * rho / math.sqrt(n * n - j * j), power)
+        # Times the associated Laguerre polynomial L_q^{2l+1}, by its recurrence in q.
         for q in range(n - l - 1):
-            prev, lag = lag, ((2 * q + 2 * l + 2 - rho) * lag - (q + 2 * l + 1) * prev) / (q + 1)
-        out = math.sqrt((2 / (n * self.a)) ** 3 * ratio / (2 * n)) * np.exp(-rho / 2) * rho**l * lag
+            prev, now, power = tame(now, ((2 * q + 2 * l + 2 - rho) * now - (q + 2 * l + 1) * prev) / (q + 1), power)
+        out = math.sqrt((2 / (n * self.a)) ** 3 / 2) / n * whole(now, power)
         return float(out) if np.ndim(r) == 0 else out
 
     def polar(self, l, m, u):
@@ -42,13 +42,13 @@ class Hydrogen:
         c = np.asarray(u, dtype=float)
         s = np.sqrt(np.maximum(1 - c * c, 0))
         q = abs(m)
-        norm = 1 / math.sqrt(4 * math.pi)
+        prev, now, power = np.zeros_like(c), np.ones_like(c), np.zeros_like(c)
         for j in range(1, q + 1):
-            norm *= -math.sqrt((2 * j + 1) / (2 * j))
-        prev, now = np.zeros_like(c), norm * s**q
+            prev, now, power = tame(prev, -now * s * math.sqrt((2 * j + 1) / (2 * j)), power)
         for j in range(q + 1, l + 1):
             back = math.sqrt(((j - 1) ** 2 - q * q) / (4 * (j - 1) ** 2 - 1))
-            prev, now = now, math.sqrt((4 * j * j - 1) / (j * j - q * q)) * (c * now - back * prev)
+            prev, now, power = tame(now, math.sqrt((4 * j * j - 1) / (j * j - q * q)) * (c * now - back * prev), power)
+        now = whole(now, power) / math.sqrt(4 * math.pi)
         if m < 0 and q % 2:
             now = -now
         return float(now) if np.ndim(u) == 0 else now
@@ -69,10 +69,11 @@ class Hydrogen:
         n1, l1, _ = _numbers(n1, l1)
         n2, l2, _ = _numbers(n2, l2)
         n = max(n1, n2)
-        step = 1 / 64
-        first, last = -10 * 64, math.ceil(64 * math.log(n * (4 * n + 80)))
-        r = self.a * np.exp(step * np.arange(first, last + 1))
-        return float(np.sum(self.radial(n1, l1, r) * self.radial(n2, l2, r) * r**4) * step)
+        # In ln r the product swings with up to n1 + n2, and the points have to be closer than one swing. Here at least three fall into each.
+        per = max(64, n)
+        first, last = -10 * per, math.ceil(per * math.log(n * (4 * n + 80)))
+        r = self.a * np.exp(np.arange(first, last + 1) / per)
+        return float(np.sum(self.radial(n1, l1, r) * self.radial(n2, l2, r) * r**4) / per)
 
     def position_matrix(self, s1, s2):
         n1, l1, m1 = _numbers(*s1)

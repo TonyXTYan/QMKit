@@ -64,6 +64,23 @@ pub(crate) fn invalid<T>(msg: impl Into<String>) -> Result<T> {
     Err(Error(msg.into()))
 }
 
+/// Two neighbours of a recurrence, standing for `prev·e^power` and `now·e^power`, with their size moved into the power if it has strayed
+/// far from 1. A state can be of ordinary size where its Gaussian or its factorials alone are 0 or infinite.
+pub(crate) fn tame(prev: f64, now: f64, power: f64) -> (f64, f64, f64) {
+    let size = prev.abs().max(now.abs());
+    if size > 1e100 || (size < 1e-100 && size > 0.0) {
+        (prev / size, now / size, power + size.ln())
+    } else {
+        (prev, now, power)
+    }
+}
+
+/// now·e^power, in two halves because e^power may underflow where the product does not.
+pub(crate) fn whole(now: f64, power: f64) -> f64 {
+    let half = (power / 2.0).exp();
+    now * half * half
+}
+
 pub(crate) fn positive(pairs: &[(&str, f64)]) -> Result<()> {
     for (name, v) in pairs {
         // `!(v > 0)` also rejects NaN.

@@ -68,9 +68,11 @@ end
 function r_matrix(h::Hydrogen, n1::Integer, l1::Integer, n2::Integer, l2::Integer)
     numbers(n1, l1), numbers(n2, l2)
     n = max(n1, n2)
-    return sum(-10*64:ceil(Int, 64 * log(n * (4n + 80)))) do j
-        r = h.a * exp(oftype(h.a, j) / 64)
-        radial(h, n1, l1, r) * radial(h, n2, l2, r) * r^4 / 64
+    # In ln r the product swings with up to n1 + n2, and the points have to be closer than one swing. Here at least three fall into each.
+    per = max(64, n)
+    return sum(-10*per:ceil(Int, per * log(n * (4n + 80)))) do j
+        r = h.a * exp(oftype(h.a, j) / per)
+        radial(h, n1, l1, r) * radial(h, n2, l2, r) * r^4 / per
     end
 end
 
