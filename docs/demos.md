@@ -127,7 +127,7 @@ then the grid shows a still, and `tools/check_all.sh` fails. `demos/bell.js` is 
 | `presets`, `buttons`, `again` | `{ words: settings }`; `[{ label, act }]` or `[{ label, hold, release }]`; what "Start again" says and does. A button may also `set` (settings => settings), `play`, be `main`, and be `off` or shown only `when` |
 | `modes` | the name of a choice that says what a press on the picture does. It becomes a row of buttons along the top |
 | `scrub`, `bare`, `shape`, `heavy` | a slider for the time; no buttons on the picture; a stage that is `"tall"`, or `"full"` for the whole window; run it in a worker |
-| `tools(view, element)` | for a demo that is worked in: puts controls of its own, which settings and buttons cannot be, into an element between its picture and the panel. Only the site calls it |
+| `tools(view, element)` | for a demo that is worked in: puts controls of its own, which settings and buttons cannot be, into an element between its picture and the panel. Only the site calls it, so this is also the place for what a browser should remember: `demos/periodic.js` keeps its records there |
 
 A picture is `canvas(draw, more)` for 2D, `surface(scene, more)` for a landscape or `cloud(scene, slice, more)` for a fog, from
 `kit/pictures.js`. `more` can have `label` (for screen readers), `home(aspect)` (where a 3D one is seen from), `spin` (radians a
@@ -140,7 +140,8 @@ name), the state and the view. They call `view.act(…)` or `view.set(…)`, and
 drawing finds it. `demos/sandbox.js` is the pattern on a canvas, and `demos/bowling.js` on a surface, where `state.floor(x, y)` is the place on
 the floor under the pointer. In a picture that is also turned by hand, `down` returns false where there is nothing to take hold of, and the drag
 turns the view: `demos/stern-gerlach.js` is the pattern, whose magnets turn. It draws what can be held only if `state.hands` is true, so a slide
-and a still show none of it, and its `scroll: "free"` lets a finger scroll the page except from a magnet. Leave room for the buttons: `state.head` at the top and `state.room` at the bottom. A demo that waits
+and a still show none of it, and its `scroll: "free"` lets a finger scroll the page except from a magnet. Where `down` returns `"loose"`, a press counts, but
+the finger may still go on to scroll, as before a game of `demos/periodic.js`. Leave room for the buttons: `state.head` at the top and `state.room` at the bottom. A demo that waits
 for a hand should do something by itself until there is one, for its thumbnail, a slide and a still.
 `demos/table.js` is the 2D table they run on: changing ground, waves thrown in, and measurements. `demos/kit/field.js` draws it.
 `demos/ladder.js` flies a cloud of helium through any list of Bragg pulses and gives its share in each momentum state, the fringe of the
