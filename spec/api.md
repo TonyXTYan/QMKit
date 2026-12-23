@@ -220,6 +220,28 @@ On a Dirichlet grid, with `V` sampled on `grid.x`:
   each cell.
 * `evolve2d.absorbing_mask(grid, width)`: the product of the 1D masks of the two axes; `width` is a pair or one number.
 
+### On the GPU: `js/qmkit-webgpu.js`
+
+In JavaScript only, a module of its own that imports `./qmkit.js`. It applies the phases that `evolve2d` works out, through WebGPU, in single
+precision. Python and Rust have no counterpart.
+
+* `await splitStep(options, { device })`: `options` as for `evolve2d.splitStep`, with the same errors, as a rejected promise. `device` is the
+  `GPUDevice` to use; without it all steppers share one, and `null` keeps to JavaScript. JavaScript takes over too if there is no WebGPU, if an axis has fewer
+  than 16 points or more than the device takes (2048 at least), or if the GPU refuses.
+* `await gpuDevice(gpu=navigator.gpu)`: a device with the largest limits its adapter gives, or `null`.
+
+| Member of a stepper | |
+|---|---|
+| `on`, `why` | `"gpu"` or `"cpu"`, and the reason for `"cpu"` |
+| `await step(psi, steps=1, absorbed=null)` | as in `evolve2d` |
+| `load(psi)` | puts ψ where the steps are taken, and empties what has been absorbed |
+| `run(steps=1)` | takes steps on the ψ that is there. On the GPU they are only queued |
+| `await done()` | when the queue is empty |
+| `await interleaved()` | ψ as a `Float32Array`, real and imaginary parts in turn |
+| `await absorbed()` | what `load` emptied and `run` has filled, a `Float32Array` |
+| `destroy()` | frees the memory on the GPU |
+| `device`, `wave`, `taken` | on the GPU only: the device, and the buffers of ψ (`array<vec2f>`) and of what is absorbed (`array<f32>`), laid out like the grid. They are storage buffers, so a shader of the same device can read them |
+
 ## `phase_space`
 
 * `phase_space.wigner(psi, grid, p, hbar=1)`: `W(x, p) = (1/πħ) ∫ ψ*(x+y) ψ(x−y) e^{2ipy/ħ} dy` of a wavefunction on a

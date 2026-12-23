@@ -13,6 +13,9 @@ python/dist/
 rust/qmkit-py/dist/
 *.so
 
+# Lean
+lean/.lake/
+
 # Node
 node_modules/
 

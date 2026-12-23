@@ -54,6 +54,10 @@ for (const page of pages) {
       console.log(`left out ${page}, the WebAssembly example, which needs the built module`);
       continue;
     }
+    if (m[1].includes("qmkit-webgpu.js") && wasm) {
+      console.log(`left out ${page}, the WebGPU example, which goes with js/qmkit.js`);
+      continue;
+    }
     const first = text.slice(0, m.index).split("\n").length + 1;
     ran++;
     m[1].split("\n").forEach((line, i) => {
@@ -68,6 +72,7 @@ for (const page of pages) {
   Object.assign(globalThis, { element, mount: kit.mount, still: kit.still, run: kit.run });
   code = code
     .replace(/"\.\/qmkit\.js"/g, JSON.stringify(wasm ? pathToFileURL(join(temporary, "wasm.mjs")).href : at("js/qmkit.js")))
+    .replace(/"\.\/qmkit-webgpu\.js"/g, JSON.stringify(at("js/qmkit-webgpu.js")))
     .replace(/"\.\/qmkit_wasm\.js"/g, JSON.stringify(at("rust/qmkit-wasm/js/qmkit_wasm.js")))
     .replace(/"\.\/demos\/index\.js"/g, JSON.stringify(at("demos/index.js")));
   if (wasm) writeFileSync(join(temporary, "wasm.mjs"), `import { readFileSync } from "node:fs";
