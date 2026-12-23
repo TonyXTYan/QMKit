@@ -1,7 +1,7 @@
 "A spin of any size: turning it, squeezing it, and its picture on a sphere. States run from `m = j` down to `−j`."
 module Spin
 
-import LinearAlgebra: Symmetric, cross, dot, eigmax, norm
+import LinearAlgebra: Symmetric, cross, diagm, dot, eigmax, norm
 import ..QMKit: invalid, @within
 
 const MOST = 200
@@ -19,6 +19,14 @@ function grow(d, c, s)
     next[1:k, 2:end] .-= s .* up .* down' .* d
     next[2:end, 2:end] .+= c .* down .* down' .* d
     return next ./ k
+end
+
+"The matrices of `J_x`, `J_y` and `J_z`: `(x, y, z)`."
+function matrices(j)
+    n = halves(j)
+    beside = sqrt.((1:n) .* (n:-1:1)) ./ 2               # half of √(j(j+1) − m(m+1))
+    up, down = diagm(n + 1, n + 1, 1 => beside), diagm(n + 1, n + 1, -1 => beside)
+    return (x = up + down, y = im * (down - up), z = diagm(n / 2 .- (0:n)))
 end
 
 "The real matrix `⟨j m′|e^{−i·angle·J_y}|j m⟩`, rows `m′`."

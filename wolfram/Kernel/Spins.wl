@@ -34,6 +34,12 @@ grow[{c_, s_}][d_] := Module[{k = Length[d], up, down, next},
     next[[first, first]] += c Transpose[up a]; next[[last, first]] += s Transpose[up b];
     next[[first, last]] -= s Transpose[down a]; next[[last, last]] += c Transpose[down b]];
   next]
+define[SpinMatrices, {"j"}, "the matrices of Jx, Jy and Jz for a spin j, exact for exact input.",
+  Module[{n = halves[#j], beside, up, down},
+    beside = If[n == 0, {}, Sqrt[Range[n] Range[n, 1, -1]]/2];     (* half of Sqrt[j (j + 1) - m (m + 1)] *)
+    If[MachineNumberQ[#j], beside = N[beside]];
+    {up, down} = If[n == 0, {{{0}}, {{0}}}, {DiagonalMatrix[beside, 1], DiagonalMatrix[beside, -1]}];
+    <|"x" -> up + down, "y" -> I (down - up), "z" -> DiagonalMatrix[If[MachineNumberQ[#j], N, Identity][Range[n/2, -n/2, -1]]]|>] &]
 define[SpinRotation, {"j", "angle"}, "the real matrix of e^(-i angle Jy) for a spin j, exact for exact input.",
   Module[{n = halves[#j], j = halves[#j]/2, angle = #angle},
     If[MachineNumberQ[angle] || MachineNumberQ[#j], Nest[grow[{Cos[angle/2], Sin[angle/2]}], {{1.}}, n],

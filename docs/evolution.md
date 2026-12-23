@@ -337,6 +337,139 @@ f (omega Sin[3] - Sin[omega 3])/(omega^2 - 1)                    (* 0.0936 *)
 
 Building a stepper costs about as much as a step. Potentials that know their own time are planned.
 
+## Atoms that push each other
+
+A condensate is many atoms in one wave, and each of them feels all the others. On average that is one more potential, in proportion to how dense the atoms are, and the wave obeys the Gross–Pitaevskii equation:
+
+$$
+i\hbar\,\partial_t\psi = \Big(-\frac{\hbar^2}{2m}\partial_x^2 + V + g|\psi|^2\Big)\psi
+$$
+
+The wave keeps $\int|\psi|^2dx = 1$, so $g$ holds the number of atoms as well. Atoms with $g > 0$ push each other away, and with $g < 0$ they pull.
+
+`solve1d.condensate` finds the state of least energy, on a periodic grid. Its $\mu$ is the energy that one more atom would bring. In a trap a strong push makes the cloud wide and flat, until its density is the trap turned upside down, for which $\mu = (3g/4\sqrt2)^{2/3}$:
+
+```python
+grid = qm.Grid.periodic(n=256, length=24)
+trap = 0.5 * grid.x**2
+cloud = qm.solve1d.condensate(trap, grid, g=100)
+
+cloud["mu"]                                           # 14.134
+(3 * 100 / (4 * 2**0.5)) ** (2 / 3)                   # 14.116  the trap turned upside down
+grid.moments(cloud["psi"])["sigma"]                   # 2.387  against 0.707 for atoms that do not push
+```
+
+```js
+const ring = qm.Grid.periodic({ n: 256, length: 24 });
+const trap = ring.x.map((x) => 0.5 * x * x);
+const cloud = qm.solve1d.condensate({ V: trap, grid: ring, g: 100 });
+
+cloud.mu;                                             // 14.134
+((3 * 100) / (4 * Math.SQRT2)) ** (2 / 3);            // 14.116  the trap turned upside down
+ring.moments(cloud.psi).sigma;                        // 2.387  against 0.707 for atoms that do not push
+```
+
+```julia
+grid = qm.PeriodicGrid(n = 256, length = 24)
+trap = 0.5 .* grid.x .^ 2
+cloud = qm.Solve1D.condensate(trap, grid, 100)
+
+cloud.mu                                              # 14.134
+(3 * 100 / (4 * sqrt(2)))^(2 / 3)                     # 14.116  the trap turned upside down
+qm.moments(grid, cloud.psi).sigma                     # 2.387  against 0.707 for atoms that do not push
+```
+
+```wl
+grid = GridPeriodic[256, 24];
+trap = grid["x"]^2/2;
+cloud = Solve1DCondensate[trap, grid, 100];
+
+cloud["mu"]                                           (* 14.134 *)
+N[(3 100/(4 Sqrt[2]))^(2/3)]                          (* 14.116  the trap turned upside down *)
+grid["moments", cloud["psi"]]["sigma"]                (* 2.387  against 0.707 for atoms that do not push *)
+```
+
+In time the same term goes into the step beside $V$, as `g`. A phase does not change $|\psi|^2$, so the density stays the same all through that factor, and the step is still of second order. Set the cloud aside by 1.5 and let go. However hard its atoms push each other, it swings as one particle would, at $1.5\cos t$:
+
+```python
+evolve = qm.evolve1d.split_step(grid, trap, dt=0.002, g=100)
+later = evolve.step(np.roll(cloud["psi"], 16), 1000)  # 16 points are a distance of 1.5
+grid.moments(later)["mean"]                           # -0.6242
+1.5 * np.cos(2)                                       # -0.6242
+```
+
+```js
+const aside = cloud.psi.map((_, i) => cloud.psi[(i + 240) % 256]); // 16 points are a distance of 1.5
+const later = qm.evolve1d.splitStep({ grid: ring, V: trap, dt: 0.002, g: 100 }).step(aside, 1000);
+ring.moments(later).mean;                             // -0.6242
+1.5 * Math.cos(2);                                    // -0.6242
+```
+
+```julia
+stepper = qm.Evolve1D.split_step(grid, trap, 0.002; g = 100)
+later = qm.step(stepper, circshift(cloud.psi, 16), 1000)    # 16 points are a distance of 1.5
+qm.moments(grid, later).mean                          # -0.6242
+1.5cos(2)                                             # -0.6242
+```
+
+```wl
+stepper = Evolve1DSplitStep[grid, trap, 0.002, "g" -> 100];
+later = stepper["step", RotateRight[cloud["psi"], 16], 1000];    (* 16 points are a distance of 1.5 *)
+grid["moments", later]["mean"]                        (* -0.6242 *)
+1.5 Cos[2]                                            (* -0.6242 *)
+```
+
+Two lengths decide whether to believe a result. The spacing must be well below $\hbar/\sqrt{2mg|\psi|^2}$, the shortest distance over which such a cloud changes, and the box well above the size of the cloud. Refine the one, widen the other, and see whether $\mu$ stays. Atoms that pull each other gather in one place. If two places are equally good, as in an even double well, `condensate` picks one of them.
+
+## Several levels at once
+
+An atom can also change its inner state while it moves, and each state may feel another force. Then there is one wave for each level, and $V$ is a small matrix at every place. `evolve1d.coupled` takes it as rows, whose entries are numbers or arrays over the grid. It uses the same split step, with a small matrix in place of the phase of $V$. A `g` weighs the density of all levels together.
+
+Two levels are pulled apart by opposite forces, $\pm x/2$, and joined by a coupling of 1. A packet in the first runs over the place where the two would cross. Fast atoms stay in their level there, and slow ones change over. Landau and Zener gave the share that stays, with $v = \sqrt{85}$ the speed at the crossing:
+
+```python
+line = qm.Grid.periodic(n=1024, length=80)
+x = line.x
+start = qm.packets.free_gaussian(sigma0=2, x0=-15, k0=10).psi(x)
+two = qm.evolve1d.coupled(line, [[x / 2, 1], [1, -x / 2]], dt=0.005)
+stays, changes = two.step([start, 0 * x], 600)
+
+line.norm(stays)**2, line.norm(changes)**2            # (0.5060, 0.4940)
+np.exp(-2 * np.pi / 85**0.5)                          # 0.5059
+```
+
+```js
+const line = qm.Grid.periodic({ n: 1024, length: 80 });
+const start = qm.packets.freeGaussian({ sigma0: 2, x0: -15, k0: 10 }).psi(line.x);
+const two = qm.evolve1d.coupled({ grid: line, V: [[line.x.map((x) => x / 2), 1], [1, line.x.map((x) => -x / 2)]], dt: 0.005 });
+const [stays, changes] = two.step([start, new Float64Array(1024)], 600);
+
+[line.norm(stays) ** 2, line.norm(changes) ** 2];     // [0.5060, 0.4940]
+Math.exp((-2 * Math.PI) / Math.sqrt(85));             // 0.5059
+```
+
+```julia
+line = qm.PeriodicGrid(n = 1024, length = 80)
+start = qm.psi.(qm.Packets.free_gaussian(sigma0 = 2, x0 = -15, k0 = 10), line.x)
+two = qm.Evolve1D.coupled(line, [[line.x ./ 2, 1], [1, -line.x ./ 2]], 0.005)
+stays, changes = qm.step(two, [start, zero(start)], 600)
+
+[qm.norm(line, stays)^2, qm.norm(line, changes)^2]    # [0.5060, 0.4940]
+exp(-2π / sqrt(85))                                   # 0.5059
+```
+
+```wl
+line = GridPeriodic[1024, 80];
+start = PacketsFreeGaussian[2, -15, 10]["psi", line["x"]];
+two = Evolve1DCoupled[line, {{line["x"]/2, 1}, {1, -line["x"]/2}}, 0.005];
+{stays, changes} = two["step", {start, 0 start}, 600];
+
+{line["norm", stays]^2, line["norm", changes]^2}      (* {0.5060, 0.4940} *)
+Exp[-2. Pi/Sqrt[85]]                                  (* 0.5059 *)
+```
+
+For levels without a place, see [Small systems](small-systems.md#levels-that-change).
+
 ## On the graphics card
 
 A step costs a time that grows a little faster than the number of points, and past about $512 \times 512$ JavaScript no longer keeps up with a moving picture. [`qmkit-webgpu.js`](../js/qmkit-webgpu.js), beside `qmkit.js`, takes the same steps on the GPU, through WebGPU. Here a wave swings in a bowl, and after half a period it is on the other side:
@@ -364,4 +497,4 @@ In Julia the stepper works on whatever kind of array the potential is, so an arr
 
 ## What it does not do
 
-One particle, one or two dimensions, uniform periodic grids. No imaginary time, no nonlinear term and no adaptive step. For lowest states use [`solve1d.eigen`](states.md#any-potential) or [`solve2d.eigen`](states.md#walls-of-any-shape).
+One particle or one condensate, one or two dimensions, uniform periodic grids. No imaginary time and no adaptive step, and in two dimensions no $g$ and no levels. For the lowest states of one particle use [`solve1d.eigen`](states.md#any-potential) or [`solve2d.eigen`](states.md#walls-of-any-shape).

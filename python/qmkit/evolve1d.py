@@ -5,13 +5,21 @@ import math
 import numpy as np
 
 from ._check import positive, positive_int
+from ._operator import HERMITIAN
+
+
+def _strength(g):
+    if not math.isfinite(g):
+        raise ValueError(f"g must be finite, got {g}")
+    return float(g)
 
 
 class SplitStep:
-    def __init__(self, grid, V, dt, m=1.0, hbar=1.0, mask=None):
+    def __init__(self, grid, V, dt, m=1.0, hbar=1.0, mask=None, g=0.0):
         if grid.kind != "periodic":
             raise ValueError("split_step needs a periodic grid")
         positive(m=m, hbar=hbar)
+        self.g = _strength(g)
         V = np.asarray(V, dtype=float)
         if V.shape != (grid.n,):
             raise ValueError(f"V must have one value per grid point ({grid.n})")
@@ -25,16 +33,63 @@ class SplitStep:
         positive_int(steps=steps)
         psi = np.array(psi, dtype=complex)
         for _ in range(steps):
-            psi *= self._half_v
+            psi *= self._half(psi)
             psi = np.fft.ifft(np.fft.fft(psi) * self._kin)
-            psi *= self._half_v
+            psi *= self._half(psi)
             if self._mask is not None:
                 psi *= self._mask
         return psi
 
+    def _half(self, psi):
+        """Half a step of V + g|ψ|². It turns phases only, so |ψ|² is the same all along it."""
+        return self._half_v * np.exp((-0.5j * self.g * self.dt / self.hbar) * np.abs(psi) ** 2) if self.g else self._half_v
 
-def split_step(grid, V, dt, m=1.0, hbar=1.0, mask=None):
-    return SplitStep(grid, V, dt, m, hbar, mask)
+
+def split_step(grid, V, dt, m=1.0, hbar=1.0, mask=None, g=0.0):
+    return SplitStep(grid, V, dt, m, hbar, mask, g)
+
+
+class Coupled:
+    def __init__(self, grid, V, dt, g=0.0, m=1.0, hbar=1.0, mask=None):
+        self._free = SplitStep(grid, np.zeros(grid.n), dt, m, hbar, mask, g)
+        levels = len(V)
+        if levels == 0 or any(len(row) != levels for row in V):
+            raise ValueError("V must have as many entries in each row as it has rows")
+        at = np.empty((grid.n, levels, levels), dtype=complex)
+        for i, row in enumerate(V):
+            for j, entry in enumerate(row):
+                if np.shape(entry) not in ((), (grid.n,)):
+                    raise ValueError(f"each entry of V must be a number or one value per grid point ({grid.n})")
+                at[:, i, j] = entry
+        flipped = at.conj().transpose(0, 2, 1)
+        if not np.all(np.isfinite(at)):
+            raise ValueError("V must hold finite numbers")
+        if np.max(np.abs(at - flipped)) > HERMITIAN * np.max(np.abs(at)):
+            raise ValueError("V must be Hermitian")
+        w, u = np.linalg.eigh((at + flipped) / 2)
+        self.grid, self.dt, self.g, self.m, self.hbar, self.levels = grid, self._free.dt, self._free.g, self._free.m, self._free.hbar, levels
+        self._half_v = np.einsum("nik,nk,njk->ijn", u, np.exp(-0.5j * w * dt / hbar), u.conj())
+
+    def step(self, psi, steps=1):
+        positive_int(steps=steps)
+        psi = np.array(psi, dtype=complex)
+        if psi.shape != (self.levels, self.grid.n):
+            raise ValueError(f"psi must hold {self.levels} waves of {self.grid.n} values, got shape {psi.shape}")
+        for _ in range(steps):
+            psi = self._half(psi)
+            psi = np.fft.ifft(np.fft.fft(psi) * self._free._kin)
+            psi = self._half(psi)
+            if self._free._mask is not None:
+                psi *= self._free._mask
+        return psi
+
+    def _half(self, psi):
+        out = np.einsum("ijn,jn->in", self._half_v, psi)
+        return out * np.exp((-0.5j * self.g * self.dt / self.hbar) * np.sum(np.abs(psi) ** 2, axis=0)) if self.g else out
+
+
+def coupled(grid, V, dt, g=0.0, m=1.0, hbar=1.0, mask=None):
+    return Coupled(grid, V, dt, g, m, hbar, mask)
 
 
 def absorbing_mask(grid, width):

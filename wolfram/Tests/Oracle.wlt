@@ -52,7 +52,7 @@ value["solve1d", name_, p_] := With[{grid = GridDirichlet[Length[p["V"]], p["x_m
   with[Solve1DEigen, p, {"V", "m", "hbar"}, {"grid" -> grid, "count" -> p["level"] + 1}]["energies"][[p["level"] + 1]]]]
 value["solve2d", name_, p_] := with[Solve2DEigen, p, {"V", "region", "m", "hbar"},
   {"grid" -> Grid2DPeriodic[Dimensions[p["V"]], p["length"]], "count" -> p["level"] + 1}]["energies"][[p["level"] + 1]]
-value["evolve1d", name_, p_] := part[name, with[Evolve1DSplitStep, p, {"V", "dt", "m", "hbar"}, {"grid" -> GridPeriodic[Length[p["V"]], p["length"]]}][
+value["evolve1d", name_, p_] := part[name, with[Evolve1DSplitStep, p, {"V", "dt", "m", "hbar", "g"}, {"grid" -> GridPeriodic[Length[p["V"]], p["length"]]}][
   "step", p["start"], p["steps"]][[p["at"] + 1]]]
 value["evolve2d", "flux_tube", p_] := Extract[letter[p["axis"],
   with[Evolve2DFluxTube, p, {"flux", "radius", "center", "hbar"}, {"grid" -> Grid2DPeriodic[p["n"], p["length"]]}]], p["at"] + 1]
@@ -99,6 +99,7 @@ value["zeno", name_, p_] := part[name, with[ZenoDecay, p, {"rate", "width", "det
 value["hbt", "filling", p_] := with[HbtFilling, p, {"density", "axes"}, {"length" -> with[HbtLength, p, {"size", "t", "m", "hbar"}]}]
 value["hbt", "g2", p_] := with[HbtG2, p, {"distance", "statistics", "blur", "axes"}, {"length" -> with[HbtLength, p, {"size", "t", "m", "hbar"}]}]
 value["spin", "rotation", p_] := Extract[SpinRotation[p["j"], p["angle"]], p["at"] + 1]
+value["spin", name : "matrices_re" | "matrices_im", p_] := part[name, Extract[SpinMatrices[p["j"]][p["axis"]], p["at"] + 1]]
 value["spin", "kernel", p_] := SpinKernel[p["j"], Lookup[p, "s", 0]][[p["at"] + 1]]
 spun[p_] := SpinEvolve[SpinRotation[p["n"]/2, Pi/2.][[All, 1]], p["t"], p["field"], p["twist"]]
 value["spin", "evolve_re", p_] := Re[spun[p][[p["at"] + 1]]]
@@ -137,6 +138,23 @@ value["fock", name_, p_] := With[{out = If[StringStartsQ[name, "coherent"], Fock
   If[StringEndsQ[name, "lost"], out["lost"], part[name, If[ListQ[p["at"]], Extract[Partition[out["psi"], p["sizes"][[2]]], p["at"] + 1], out["psi"][[p["at"] + 1]]]]]]
 value["cavity", name_, p_] := With[{atom = CavityJaynesCummings[p["g"], p["delta"], p["hbar"]]},
   If[name === "level", atom["levels", p["n"]][[p["upper"] + 1]], atom["excited", FockCoherent[p["alpha"], p["size"]]["psi"], p["t"]]]]
+value["condensate1d", name_, p_] := With[{out = with[Solve1DCondensate, p, {"V", "g", "m", "hbar"}, {"grid" -> GridPeriodic[Length[p["V"]], p["length"]]}][name]},
+  If[name === "psi", out[[p["at"] + 1]], out]]
+value["coupled1d", name_, p_] := part[name, with[Evolve1DCoupled, p, {"V", "dt", "g", "m", "hbar"}, {"grid" -> GridPeriodic[Length[First[p["start"]]], p["length"]]}][
+  "step", p["start"], p["steps"]][[p["level"] + 1, p["at"] + 1]]]
+matrixOf[terms_][x_] := Total[MapIndexed[If[#2 === {1}, 1, x^(First[#2] - 1)] table[#1] &, terms]]
+value["levels", name : "evolve_re" | "evolve_im", p_] := part[name, LevelsEvolve[matrixOf[p["terms"]], vector[p["psi"]], {p["t"]}, "hbar" -> p["hbar"]][[1, p["at"] + 1]]]
+value["levels", name_, p_] := With[{out = LevelsFollow[matrixOf[p["terms"]], p["values"]]}, If[name === "follow.value",
+  out["values"][[p["place"] + 1, p["line"] + 1]], out["vectors"][[p["place"] + 1, p["at"] + 1, p["line"] + 1]]]]
+value["hubbard", "lobe", p_] := HubbardLobe[p["mu"], p["filling"]]
+value["hubbard", name_, p_] := With[{chain = with[HubbardChain, p, {"atoms", "sites", "J", "U", "ring", "hbar"}]}, Switch[name,
+  "energy", chain["ground"]["energy"],
+  "ground", chain["ground"]["psi"][[p["at"] + 1]],
+  "variance", chain["variance", chain["ground"]["psi"]][[p["site"] + 1]],
+  "coherence", Extract[chain["coherence", chain["ground"]["psi"]], p["at"] + 1],
+  "momentum", chain["momentum", chain["ground"]["psi"], p["k"]],
+  _, With[{psi = chain["evolve", UnitVector[Length[chain["states"]], 1], p["t"]]},
+    If[name === "numbers", chain["numbers", psi][[p["site"] + 1]], part[name, psi[[p["at"] + 1]]]]]]]
 
 (* A row's miss as a share of what it may be, and the rows whose miss is too large or no number at all. *)
 miss[row_] := With[{got = value[Sequence @@ StringSplit[row["func"], ".", 2], row["p"]]}, If[NumericQ[got],
@@ -152,7 +170,8 @@ KeyValueMap[
 (* The same rows with exact numbers put in, for the formulas themselves. Numerical methods answer with machine numbers here too. *)
 exactly[row_] := Append[row, "p" -> (row["p"] /. x_Real :> Rationalize[x, 0])]
 byFormula = Select[rows, MemberQ[{"infinite", "harmonic", "barrier", "well", "step", "gaussian", "box", "superpose", "superpose_harmonic", "cat", "hydrogen", "qubit", "bell",
-  "eraser", "ghost", "paths", "hom", "frames", "grover", "ions", "zeno", "hbt", "spin", "teleport"}, First[StringSplit[#["func"], "."]]] &];
+  "eraser", "ghost", "paths", "hom", "frames", "grover", "ions", "zeno", "hbt", "spin", "teleport"}, First[StringSplit[#["func"], "."]]] &&
+  Not[KeyExistsQ[#["p"], "field"]] &];                              (* a spin in a field is stepped in time, so it is numerical *)
 VerificationTest[{#["id"] & /@ misses[exactly /@ byFormula], Precision[value[Sequence @@ StringSplit[#["func"], ".", 2], exactly[#]["p"]]] & /@ byFormula // Union},
   {{}, {Infinity}}, TestID -> "reference values from exact input: " <> ToString[Length[byFormula]]]
 
@@ -169,7 +188,7 @@ VerificationTest[Select[calls, #["with"] =!= <||> && Not[TrueQ[far[late[#], #] <
 (* Everything that can be asked: every function, every member, and what an object works out when it is made, except for its workings and for
    what is there only to refuse. *)
 workings = {"n_min", "kind", "cross", "smooth", "half", "kinetic", "q", "starts", "edges", "gx", "gy", "position", "momentum",
-  "whole", "bound_states", "gen"};
+  "whole", "bound_states", "gen", "levels", "place", "H", "g"};
 refusals = {GridDirichlet, #} & /@ {"to_k", "from_k", "moments_k"};
 objects = DownValues[QMKit`Private`members][[All, 1, 1, 1]] // Cases[_Symbol?(Context[#] === "QMKit`" &)];
 everything = Join[List /@ Keys[settings] // Select[Not[MemberQ[objects, First[#]]] &],

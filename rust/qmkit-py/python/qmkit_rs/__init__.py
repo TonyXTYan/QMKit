@@ -13,17 +13,17 @@ from . import _qmkit_rs
 
 __version__ = _qmkit_rs.__version__
 __all__ = ["Grid", "Grid2D", "Hydrogen", "Superposition", "bell", "bragg", "cavity", "condensate", "density", "eraser", "evolve1d", "evolve2d", "fock", "fourier",
-           "frames", "ghost", "grover", "hbt", "hom", "hydrogen", "ions", "lattice", "lindblad", "matrix", "packets", "paths", "phase_space", "qubit",
+           "frames", "ghost", "grover", "hbt", "hom", "hubbard", "hydrogen", "ions", "lattice", "levels", "lindblad", "matrix", "packets", "paths", "phase_space", "qubit",
            "scatter", "shor", "solve1d", "solve2d", "spin", "superpose", "teleport", "units", "wells", "zeno"]
 
 _OP = dict(grid_axes=1, to_k=2, from_k=3, norm=4, normalize=5, overlap=6, moments=7, moments_k=8, integrate=9,
            units=10, coverage=11, infinite=20, finite=21, harmonic=22, barrier=30, well=31, step=32, piecewise=33, gaussian=40, box=50,
-           superpose=60, eigen=70, shoot=71, eigen_2d=72, split_step=80, mask=81,
+           superpose=60, eigen=70, shoot=71, eigen_2d=72, condensate_1d=73, split_step=80, mask=81, coupled=82,
            split_step_2d=90, mask_2d=91, norm_2d=92, overlap_2d=93, marginals_2d=94, moments_2d=95, product_2d=96, flux_tube=97,
            wigner=100, cat=101, hydrogen=110, qubit=120, bell=130, eraser=140, ghost=150,
            paths=160, hom=170, frames=180, lattice=190, zeno=200,
            grover=300, shor=310, ions=320, hbt=330, spin=340, condensate=350, teleport=360, bragg=370,
-           matrix=400, density=410, lindblad=420, fock=430, cavity=440)
+           matrix=400, density=410, lindblad=420, fock=430, cavity=440, levels=450, hubbard=460)
 
 
 def _flat(parts, out):
@@ -576,6 +576,12 @@ class _Solve1d:
         v = _call("shoot", _grid(grid), E, m, hbar, np.asarray(V, dtype=float))
         return {"psi": v[1:].copy(), "mismatch": float(v[0])}
 
+    @staticmethod
+    def condensate(V, grid, g, m=1.0, hbar=1.0):
+        """The state of least energy of a condensate with g|ψ|² added to V."""
+        v = _call("condensate_1d", _grid(grid), g, m, hbar, np.asarray(V, dtype=float))
+        return {"psi": v[5:].copy(), **dict(zip(("mu", "energy", "kinetic", "potential", "interaction"), map(float, v[:5])))}
+
 
 solve1d = _Solve1d()
 
@@ -598,9 +604,9 @@ solve2d = _Solve2d()
 
 # --- evolve1d ----------------------------------------------------------------------------------------------------------
 class SplitStep:
-    def __init__(self, grid, V, dt, m=1.0, hbar=1.0, mask=None):
+    def __init__(self, grid, V, dt, m=1.0, hbar=1.0, mask=None, g=0.0):
         self._hdr = _grid(grid)
-        self.grid, self.dt, self.m, self.hbar = grid, float(dt), float(m), float(hbar)
+        self.grid, self.dt, self.m, self.hbar, self.g = grid, float(dt), float(m), float(hbar), float(g)
         self._v = np.asarray(V, dtype=float).ravel()
         if self._v.size != grid.n:
             raise ValueError(f"V must have one value per grid point ({grid.n})")
@@ -610,15 +616,39 @@ class SplitStep:
     def step(self, psi, steps=1):
         steps = _positive_int("steps", steps)
         mask = [0.0, self._v] if self._mask is None else [1.0, self._v, self._mask]
-        return _halves(_call("split_step", self._hdr, self.dt, self.m, self.hbar, steps, mask, _parts(psi)))
+        return _halves(_call("split_step", self._hdr, self.dt, self.m, self.hbar, self.g, steps, mask, _parts(psi)))
+
+
+class Coupled:
+    def __init__(self, grid, V, dt, g=0.0, m=1.0, hbar=1.0, mask=None):
+        self._hdr = _grid(grid)
+        self.grid, self.dt, self.m, self.hbar, self.g, self.levels = grid, float(dt), float(m), float(hbar), float(g), len(V)
+        if any(len(row) != self.levels for row in V):
+            raise ValueError("V must have as many entries in each row as it has rows")
+        entries = [np.asarray(entry, dtype=complex) for row in V for entry in row]
+        if any(e.shape not in ((), (grid.n,)) for e in entries):
+            raise ValueError(f"each entry of V must be a number or one value per grid point ({grid.n})")
+        self._v = [_parts(np.broadcast_to(e, (grid.n,))) for e in entries]
+        self._mask = [0.0] if mask is None else [1.0, np.asarray(mask, dtype=float)]
+        self.step(np.zeros((self.levels, grid.n)))
+
+    def step(self, psi, steps=1):
+        steps = _positive_int("steps", steps)
+        psi = np.asarray(psi, dtype=complex)
+        if psi.shape != (self.levels, self.grid.n):
+            raise ValueError(f"psi must hold {self.levels} waves of {self.grid.n} values, got shape {psi.shape}")
+        v = _call("coupled", self._hdr, self.dt, self.m, self.hbar, self.g, steps, self._mask, self.levels, self._v, [_parts(wave) for wave in psi])
+        v = v.reshape(self.levels, 2, -1)
+        return v[:, 0] + 1j * v[:, 1]
 
 
 class _Evolve1d:
     SplitStep = SplitStep
+    coupled = Coupled
 
     @staticmethod
-    def split_step(grid, V, dt, m=1.0, hbar=1.0, mask=None):
-        return SplitStep(grid, V, dt, m, hbar, mask)
+    def split_step(grid, V, dt, m=1.0, hbar=1.0, mask=None, g=0.0):
+        return SplitStep(grid, V, dt, m, hbar, mask, g)
 
     @staticmethod
     def absorbing_mask(grid, width):
@@ -1220,6 +1250,11 @@ hbt = _Hbt()
 # --- a spin of any size ------------------------------------------------------------------------------------------------
 class _Spin:
     @staticmethod
+    def matrices(j):
+        x, y, z = (_rows(v) for v in np.split(_call("spin", 7, j), 3))
+        return {"x": x.real, "y": y, "z": z.real}
+
+    @staticmethod
     def rotation(j, angle):
         v = _call("spin", 0, j, angle)
         return v.reshape(math.isqrt(v.size), -1)
@@ -1591,3 +1626,106 @@ class _Cavity:
 
 
 cavity = _Cavity()
+
+
+# --- a few levels whose matrix changes ---------------------------------------------------------------------------------
+class _Levels:
+    @staticmethod
+    def evolve(H, psi, times, hbar=1.0, start=0.0, step=None):
+        t = np.asarray(times, dtype=float)
+        if t.ndim != 1 or step is not None and not step > 0:
+            raise ValueError("times must be a list, and step positive")
+        psi = np.asarray(psi, dtype=complex)
+        _call("matrix", 1, _matrix(np.eye(len(psi))), _state(psi), 1.0, 0.0)  # which checks it
+        v = _call("levels", 0, hbar, start, step or 0.0, t)
+        pace, nodes, out = v[:4], v[4:], []
+        for until in t:
+            while pace[0] < until:
+                d = min(pace[1], until - pace[0])
+                v = _call("levels", 1, pace, until, hbar, _state(psi), [_matrix(H(pace[0] + d * s), "H") for s in nodes])
+                pace = v[1:5]
+                if v[0]:
+                    psi = _halves(v[5:])
+            out.append(psi)
+        return np.array(out, dtype=complex).reshape(-1, len(psi))
+
+    @staticmethod
+    def follow(H, values):
+        places = np.asarray(values, dtype=float)
+        if places.ndim != 1 or len(places) == 0 or not np.all(np.isfinite(places)):
+            raise ValueError("values must be a list of finite numbers")
+
+        def at(x):
+            return tuple(matrix.eigh(H(x)).values())
+
+        def near(one, new):
+            return _call("levels", 3, len(one[0]), one[0], new[0])
+
+        def line_up(old, new, close):
+            n = len(new[0])
+            v = _call("levels", 2, [[n, w, _parts(u)] for w, u in (old, new)], close)
+            return v[0] == 1, (v[1:n + 1], _rows(v[n + 1:]))
+
+        def go(a, here, b, there, close):
+            sure, after = line_up(here, there, close)
+            middle = (a + b) / 2
+            if sure or not min(a, b) < middle < max(a, b):
+                return after
+            return go(middle, go(a, here, middle, at(middle), close), b, there, close)
+
+        here = at(places[0])
+        close, equal = near(here, here)
+        if len(places) > 1 and equal:
+            here = line_up(at(places[0] + 1e-4 * (places[1] - places[0])), here, close)[1]
+        out = [here]
+        for a, b in zip(places[:-1], places[1:]):
+            there = at(b)
+            out.append(go(a, out[-1], b, there, near(out[-1], there)[0]))
+        return {"values": np.array([w for w, _ in out]), "vectors": np.array([u for _, u in out])}
+
+
+levels = _Levels()
+
+
+# --- bosons on a few sites ---------------------------------------------------------------------------------------------
+class Chain:
+    def __init__(self, atoms, sites, J=1.0, U=0.0, ring=False, hbar=1.0):
+        self.atoms, self.sites, self.J, self.U, self.ring, self.hbar = _int("atoms", atoms), _int("sites", sites), float(J), float(U), bool(ring), float(hbar)
+        self._p = [self.atoms, self.sites, self.J, self.U, float(self.ring), self.hbar]
+        self.states = self._ask(1).astype(int).reshape(-1, self.sites)
+        self.states.flags.writeable = False
+
+    def _ask(self, what, *parts):
+        return _call("hubbard", what, self._p, *parts)
+
+    def ground(self):
+        v = self._ask(2)
+        return {"energy": float(v[0]), "psi": v[1:]}
+
+    def evolve(self, psi, t):
+        t = np.asarray(t, dtype=float)
+        v = self._ask(3, _state(psi), t).reshape(t.size, 2, -1)
+        return (v[:, 0] + 1j * v[:, 1]).reshape(t.shape + (len(psi),))
+
+    def numbers(self, psi):
+        return self._ask(4, _state(psi))
+
+    def variance(self, psi):
+        return self._ask(5, _state(psi))
+
+    def coherence(self, psi):
+        return _rows(self._ask(6, _state(psi)))
+
+    def momentum(self, psi, k):
+        return _real_or_array(k, self._ask(7, _state(psi), np.asarray(k, dtype=float)))
+
+
+class _Hubbard:
+    chain = Chain
+
+    @staticmethod
+    def lobe(mu, filling=1):
+        return _real_or_array(mu, _call("hubbard", 0, filling, np.asarray(mu, dtype=float)))
+
+
+hubbard = _Hubbard()

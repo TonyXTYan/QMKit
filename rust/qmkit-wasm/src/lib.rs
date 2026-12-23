@@ -23,15 +23,18 @@ use std::cell::RefCell;
 use qmkit_core::bragg::{self, Pulse, Shape, Tone};
 use qmkit_core::cavity::JaynesCummings;
 use qmkit_core::condensate::{self, Trap};
-use qmkit_core::evolve1d::{absorbing_mask, SplitStep};
+use qmkit_core::evolve1d::{absorbing_mask, Coupled, SplitStep};
 use qmkit_core::evolve2d;
 use qmkit_core::fourier::Box as FBox;
 use qmkit_core::ghost::{Plane, Rect, Source};
 use qmkit_core::hbt::{self, Source as Atoms};
 use qmkit_core::hom::{self, Statistics};
+use qmkit_core::hubbard::{self, Chain};
 use qmkit_core::hydrogen::{Hydrogen, State};
 use qmkit_core::lattice::Optical;
+use qmkit_core::levels::{self, Pace};
 use qmkit_core::lindblad::{self, Runner, Stepper};
+use qmkit_core::matrix::Eigh;
 use qmkit_core::packets::FreeGaussian;
 use qmkit_core::paths::{self, Free, Kinked};
 use qmkit_core::phase_space::{self, Cat};
@@ -45,7 +48,7 @@ use qmkit_core::{
 };
 
 /// Bumped whenever an op's meaning or layout changes.
-pub const ABI_VERSION: u32 = 10;
+pub const ABI_VERSION: u32 = 11;
 
 thread_local! {
     static IN: RefCell<Vec<f64>> = const { RefCell::new(Vec::new()) };
@@ -133,7 +136,9 @@ pub fn dispatch(op: u32, input: &[f64]) -> Option<Result<Vec<f64>>> {
         70 => eigen,
         71 => shoot,
         72 => eigen_2d,
+        73 => condensate_1d,
         80 => split_step,
+        82 => coupled,
         81 => mask,
         90 => split_step_2d,
         91 => mask_2d,
@@ -168,6 +173,8 @@ pub fn dispatch(op: u32, input: &[f64]) -> Option<Result<Vec<f64>>> {
         420 => lindblad_op,
         430 => fock_op,
         440 => cavity_op,
+        450 => levels_op,
+        460 => hubbard_op,
         _ => return None,
     };
     Some(f(&mut a))
@@ -595,16 +602,48 @@ fn eigen_2d(a: &mut Args) -> Result<Vec<f64>> {
     Ok([e.energies, e.states.concat()].concat())
 }
 
-/// grid, dt, m, hbar, steps, has mask (0 or 1), V (n), mask (n, if any), ψ re (n), ψ im (n) → ψ re, ψ im.
+/// grid, g, m, hbar, V (n) → mu, energy, kinetic, potential, interaction, ψ (n).
+fn condensate_1d(a: &mut Args) -> Result<Vec<f64>> {
+    let grid = a.grid()?;
+    let (g, m, hbar) = (a.f()?, a.f()?, a.f()?);
+    let c = solve1d::condensate(a.rest(), &grid, g, m, hbar)?;
+    let mut out = vec![c.mu, c.energy, c.kinetic, c.potential, c.interaction];
+    out.extend(c.psi);
+    Ok(out)
+}
+
+/// grid, dt, m, hbar, g, steps, has mask (0 or 1), mask (n, if any), how many levels, the entries of V row by row (re (n), im (n) each), the
+/// waves (re (n), im (n) each) → the waves in the same order.
+fn coupled(a: &mut Args) -> Result<Vec<f64>> {
+    let grid = a.grid()?;
+    let (dt, m, hbar, g) = (a.f()?, a.f()?, a.f()?, a.f()?);
+    let steps = a.count("steps")?;
+    let has_mask = a.f()? != 0.0;
+    let mask = if has_mask {
+        Some(a.slice(grid.n)?)
+    } else {
+        None
+    };
+    let levels = a.len()?;
+    let mut waves = |count: usize| -> Result<Vec<C64>> {
+        let each = (0..count).map(|_| a.complex(grid.n));
+        Ok(each.collect::<Result<Vec<_>>>()?.concat())
+    };
+    let (v, psi) = (waves(levels * levels)?, waves(levels)?);
+    let out = Coupled::new(&grid, &v, levels, dt, g, m, hbar, mask)?.step(&psi, steps)?;
+    Ok(out.chunks_exact(grid.n).flat_map(split).collect())
+}
+
+/// grid, dt, m, hbar, g, steps, has mask (0 or 1), V (n), mask (n, if any), ψ re (n), ψ im (n) → ψ re, ψ im.
 fn split_step(a: &mut Args) -> Result<Vec<f64>> {
     let g = a.grid()?;
-    let (dt, m, hbar) = (a.f()?, a.f()?, a.f()?);
+    let (dt, m, hbar, strength) = (a.f()?, a.f()?, a.f()?, a.f()?);
     let steps = a.count("steps")?;
     let has_mask = a.f()? != 0.0;
     let v = a.slice(g.n)?;
     let mk = if has_mask { Some(a.slice(g.n)?) } else { None };
     let psi = a.complex(g.n)?;
-    let s = SplitStep::new(&g, v, dt, m, hbar, mk)?;
+    let s = SplitStep::new(&g, v, dt, m, hbar, mk, strength)?;
     Ok(split(&s.step(&psi, steps)?))
 }
 
@@ -1115,7 +1154,7 @@ fn whole_state(a: &mut Args) -> Result<Vec<C64>> {
 
 /// what, then: 0 rotation(j, angle) → rows; 1 kernel(j, s); 2 twisted(n, angle) → re, then im; 3 twist(n, angle) → mean, least,
 /// most, tilt, wineland; 4 t, field (3), twist (9), re…, im… → the state evolved, re, then im; 5 re…, im… → arrow (3), spread (9);
-/// 6 re…, im… → mean, least, most, tilt, wineland, fisher.
+/// 6 re…, im… → mean, least, most, tilt, wineland, fisher; 7 matrices(j) → those of x, y and z, each re, then im.
 fn spin_op(a: &mut Args) -> Result<Vec<f64>> {
     Ok(match a.whole("what")? {
         0 => spin::rotation(a.f()?, a.f()?)?,
@@ -1136,6 +1175,7 @@ fn spin_op(a: &mut Args) -> Result<Vec<f64>> {
             let m = spin::moments(&whole_state(a)?)?;
             m.arrow.into_iter().chain(m.spread.concat()).collect()
         }
+        7 => each(&spin::matrices(a.f()?)?),
         _ => {
             let q = spin::squeezing(&whole_state(a)?)?;
             vec![q.mean, q.least, q.most, q.tilt, q.wineland, q.fisher]
@@ -1386,4 +1426,84 @@ fn cavity_op(a: &mut Args) -> Result<Vec<f64>> {
         1 => Ok(it.levels(a.whole("n")?)?.to_vec()),
         _ => it.excited(&a.numbers()?, a.rest()),
     }
+}
+
+/// Levels and their states as `matrix_op` gives them: how many, the eigenvalues, and a matrix whose columns are the states.
+fn levels_of(a: &mut Args) -> Result<Eigh> {
+    let n = a.len()?;
+    let values = a.slice(n)?.to_vec();
+    let by_rows = a.complex(n * n)?;
+    let vectors = (0..n)
+        .map(|k| by_rows.iter().skip(k).step_by(n).copied().collect())
+        .collect();
+    Ok(Eigh { values, vectors })
+}
+
+/// H is a function on the caller's side, so its evolution goes step by step. what, then: 0 hbar, start, step (0 for none), times… → a pace of
+/// four numbers, of which the first is the time now and the second the next step's length, and the three shares of a step at which H is
+/// wanted; 1 the pace, until, hbar, psi, the three matrices → 1 if the step counts, the pace after it, and the state it leads to, where the
+/// length was the smaller of the pace's and until − now; 2 the levels at one place, as `levels_of` reads them, and at the next, and how
+/// far apart equal ones may be → 1 if they are surely the same ones, the levels put in line, and the matrix of their states; 3 the levels at
+/// one place, a count and the numbers, and at the next → how far apart equal ones may be, and 1 if two at the first place are.
+fn levels_op(a: &mut Args) -> Result<Vec<f64>> {
+    Ok(match a.whole("what")? {
+        0 => {
+            let (hbar, start, step) = (a.f()?, a.f()?, a.f()?);
+            let p = Pace::new(a.rest(), hbar, start, (step != 0.0).then_some(step))?;
+            [&[p.now, p.d, p.most, p.span][..], &levels::nodes()].concat()
+        }
+        1 => {
+            let mut p = Pace {
+                now: a.f()?,
+                d: a.f()?,
+                most: a.f()?,
+                span: a.f()?,
+            };
+            let (until, hbar) = (a.f()?, a.f()?);
+            let (psi, h) = (a.numbers()?, [a.numbers()?, a.numbers()?, a.numbers()?]);
+            let (error, after) = levels::attempt([&h[0], &h[1], &h[2]], &psi, p.next(until), hbar)?;
+            let counts = f64::from(u8::from(p.done(until, error)));
+            [vec![counts, p.now, p.d, p.most, p.span], split(&after)].concat()
+        }
+        2 => {
+            let (old, new) = (levels_of(a)?, levels_of(a)?);
+            let (it, sure) = levels::line_up(&old, &new, a.f()?);
+            let n = it.values.len();
+            let by_rows: Vec<C64> = (0..n * n).map(|q| it.vectors[q % n][q / n]).collect();
+            [vec![f64::from(u8::from(sure))], it.values, split(&by_rows)].concat()
+        }
+        _ => {
+            let n = a.len()?;
+            let (one, next) = (a.slice(n)?, a.rest());
+            vec![
+                levels::near(one, next),
+                f64::from(u8::from(levels::has_equals(one))),
+            ]
+        }
+    })
+}
+
+/// what = 0, then filling, mu… → lobe at each. Otherwise atoms, sites, J, U, ring (0 or 1), hbar and: 1 → the occupations, state by state;
+/// 2 → the lowest energy, and its state; 3 psi, t… → the state at each; 4 psi → numbers; 5 psi → variance; 6 psi → coherence, a matrix;
+/// 7 psi, k… → momentum at each.
+fn hubbard_op(a: &mut Args) -> Result<Vec<f64>> {
+    let what = a.whole("what")?;
+    if what == 0 {
+        let filling = a.whole("filling")?;
+        return hubbard::lobe(a.rest(), filling);
+    }
+    let (atoms, sites) = (a.whole("atoms")?, a.whole("sites")?);
+    let it = Chain::new(atoms, sites, a.f()?, a.f()?, a.f()? != 0.0, a.f()?)?;
+    Ok(match what {
+        1 => it.states.iter().flatten().map(|&n| n as f64).collect(),
+        2 => {
+            let g = it.ground();
+            [vec![g.energy], g.psi].concat()
+        }
+        3 => each(&it.evolve(&a.numbers()?, a.rest())?),
+        4 => it.numbers(&a.numbers()?)?,
+        5 => it.variance(&a.numbers()?)?,
+        6 => split(&it.coherence(&a.numbers()?)?),
+        _ => it.momentum(&a.numbers()?, a.rest())?,
+    })
 }

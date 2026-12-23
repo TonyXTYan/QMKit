@@ -2,8 +2,8 @@
 //! evolution, and the physics behind the demo gallery (phase space, hydrogen, a driven qubit, a Bell test, a
 //! quantum eraser, ghost imaging, paths, two-photon interference, quantum reference frames, a tilted lattice,
 //! Grover's search, Shor's algorithm, a trapped-ion gate, the quantum Zeno effect, correlated atoms, large spins,
-//! a condensate, teleportation and Bragg pulses), and small systems of any kind: Hermitian matrices, density
-//! matrices with loss, and number states.
+//! a condensate, teleportation and Bragg pulses), and small systems of any kind: Hermitian matrices, levels
+//! that change in time, density matrices with loss, number states, and bosons on a few sites.
 //!
 //! The API is specified in `spec/api.md` and the conventions in `spec/conventions.md`; this crate follows them
 //! name for name, in `snake_case`. The WebAssembly binding (`qmkit-wasm`) and the Python binding (`qmkit-py`,
@@ -29,9 +29,11 @@ pub mod grid2d;
 pub mod grover;
 pub mod hbt;
 pub mod hom;
+pub mod hubbard;
 pub mod hydrogen;
 pub mod ions;
 pub mod lattice;
+pub mod levels;
 pub mod lindblad;
 pub mod matrix;
 pub mod packets;

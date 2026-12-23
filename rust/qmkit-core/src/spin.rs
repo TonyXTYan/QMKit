@@ -33,6 +33,24 @@ pub(crate) fn grow(d: &[f64], k: usize, c: f64, s: f64) -> Vec<f64> {
     new
 }
 
+/// The matrices of J_x, J_y and J_z, row by row.
+pub fn matrices(j: f64) -> Result<[Vec<C64>; 3]> {
+    let n = twice(j)?;
+    let mut out = [(); 3].map(|_| vec![C64::new(0.0, 0.0); (n + 1) * (n + 1)]);
+    for i in 0..=n {
+        out[2][i * (n + 2)] = C64::new(n as f64 / 2.0 - i as f64, 0.0);
+        if i < n {
+            let (above, below) = (i * (n + 2) + 1, i * (n + 2) + n + 1);
+            let beside = (((i + 1) * (n - i)) as f64).sqrt() / 2.0; // half of √(j(j+1) − m(m+1))
+            out[0][above] = C64::new(beside, 0.0);
+            out[0][below] = C64::new(beside, 0.0);
+            out[1][above] = C64::new(0.0, -beside);
+            out[1][below] = C64::new(0.0, beside);
+        }
+    }
+    Ok(out)
+}
+
 /// Row by row from m′ = j down, and along each row from m = j down.
 pub fn rotation(j: f64, angle: f64) -> Result<Vec<f64>> {
     let (s, c) = (angle / 2.0).sin_cos();
