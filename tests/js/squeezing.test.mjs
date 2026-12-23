@@ -105,7 +105,7 @@ test("where doubles run out the picture stops short and says so", () => {
 test("each way's best is its best, and two axes beat one for the same atoms", () => {
   for (const atoms of [10, 40]) {
     const top = {};
-    for (const way of ["twist", "counter", "turn"]) {
+    for (const way of ["twist", "twoaxis", "turn"]) {
       const { best } = start({ way, atoms }).frame;
       const w = [0.9, 1, 1.1].map((x) => at({ way, atoms }, x * best).wineland);
       assert.ok(w[1] < w[0] && w[1] < w[2], way);
@@ -115,7 +115,7 @@ test("each way's best is its best, and two axes beat one for the same atoms", ()
       const spread = f.chances.reduce((sum, p, k) => sum + p * (atoms / 2 - k) ** 2, 0) - f.chances.reduce((sum, p, k) => sum + p * (atoms / 2 - k), 0) ** 2;
       near((atoms * spread) / ((f.mean * atoms) / 2) ** 2, f.wineland, 1e-9, way);
     }
-    assert.ok(top.counter < top.twist && top.twist < top.turn);
+    assert.ok(top.twoaxis < top.twist && top.twist < top.turn);
   }
   assert.equal(start({ atoms: 40 }).frame.best, bestTwist(40));
 });
@@ -156,7 +156,7 @@ test("measuring: about e/n at half an atom's flip, then one ring and no arrow, a
   assert.notEqual(a.frame.found, at({ way: "measure" }, 3, 8).found);
 });
 test("everything said is a sentence without a hole in it", () => {
-  for (const way of ["twist", "counter", "turn", "measure"]) {
+  for (const way of ["twist", "twoaxis", "turn", "measure"]) {
     for (const show of ["wigner", "order"]) {
       const r = start({ way, show, s: 0.4, atoms: 16 });
       for (let i = 0; i <= 12; i++) {

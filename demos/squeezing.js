@@ -64,7 +64,7 @@ const WAYS = {
     };
   },
   /** H = ħχ(J_yJ_z + J_zJ_y): two twists the opposite way about axes at right angles. */
-  counter: ({ atoms: n }) => evolving(n, { twist: ACROSS }, Math.log(2 * Math.PI * n) / (2 * n), 2.4),
+  twoaxis: ({ atoms: n }) => evolving(n, { twist: ACROSS }, Math.log(2 * Math.PI * n) / (2 * n), 2.4),
   /** H = ħχ(J_z² + (n/2)J_x): the arrow turns about itself at the speed for which the noise grows fastest. */
   turn: ({ atoms: n }) => evolving(n, { twist: ALONE, field: [n / 2, 0, 0] }, Math.log(2 * Math.PI * n) / n, 3),
   measure: ({ atoms: n }, random) => measuring(n, random),
@@ -195,7 +195,7 @@ const STORIES = {
         : t < 1.5
           ? "Wrapped all the way round, the state meets itself and interferes. The two colours are the Wigner function above and below zero, which no cloud of ordinary arrows can give. At simple fractions of a turn it gathers into several spots."
           : "Every atom points one way and every atom points the opposite way, both at once: a cat state. The stripes between the two spots are what tells it from a mere either-or.",
-  counter: ({ t, best }) =>
+  twoaxis: ({ t, best }) =>
     t < 1.15 * best
       ? "Two twists, the opposite way about two axes, act at once. Together they draw the spot out along the equator and press it in from north and south, and those directions stay put. The noise falls exponentially, and goes on falling where one twist alone would already bend the ellipse."
       : "Past the best the ends of the ellipse have run far round the equator, and the arrow has lost much of its length. An angle is read worse again, although a cleverer measurement than counting could still gain from the state.",
@@ -212,7 +212,7 @@ const STORIES = {
           ? "The reading is about to tell one atom from the next, and the ellipse has grown into a band round the ball. The noise still falls, but the arrow shrinks along with it, so an angle is read no better than before, and only by a detector without any noise of its own."
           : `One result is left: ${Math.round(n / 2 + found)} atoms up and ${Math.round(n / 2 - found)} down, though not which. The state is a ring round the ball, called a Dicke state. It has no arrow to turn, and yet it is among the most sensitive states there are.`,
 };
-const BEST = { twist: "Best that twisting reaches", counter: "Best that two axes reach", turn: "Best on the way", measure: "Where it stops gaining" };
+const BEST = { twist: "Best that twisting reaches", twoaxis: "Best that two axes reach", turn: "Best on the way", measure: "Where it stops gaining" };
 const clockText = (way, t) => (way === "measure" ? (t > 0 ? `J_z to ±${(1 / t).toFixed(t < 1 ? 1 : 2)}` : "nothing read") : `χt = ${t.toFixed(3)}`);
 const power = (v) => {
   if (v < 1000) return v.toFixed(v < 10 ? 1 : 0);
@@ -227,7 +227,7 @@ export default define({
   thumb: { from: 0, to: (p, end) => end, seconds: 7, params: { reach: "cat", atoms: 24 }, hold: 1 },
   line: "Twist or measure many atoms until their noise beats the standard quantum limit.",
   params: {
-    way: choice("Squeeze by", [["twist", "One twist"], ["counter", "Two twists at right angles"], ["turn", "Twist and turn"], ["measure", "Measuring"]], "twist"),
+    way: choice("Squeeze by", [["twist", "One twist"], ["twoaxis", "Two twists at right angles"], ["turn", "Twist and turn"], ["measure", "Measuring"]], "twist"),
     reach: choice("Twist", [["squeeze", "To the best and past it"], ["cat", "All the way to a cat"]], "squeeze", { when: (p) => p.way === "twist" }),
     atoms: range("Atoms", [6, 60, 2], 40),
     show: choice("On the ball", [["wigner", "Wigner function"], ["husimi", "Husimi function"], ["order", "Any between, up to P"]], "wigner"),
