@@ -563,6 +563,7 @@ function story(frame, params) {
   if (same) return `${what}${same === 1 ? "Another state has" : `${same} others have`} the same energy: a box that looks the same turned or flipped often has such pairs.`;
   if (n === 0) return `${what}Even here the particle is not at rest: it has ${meV(energies[0])} left that nothing can take away, because it is shut in.`;
   if (painted && event === "ground") return `${what}The ground you painted has moved the levels. Those that keep clear of it hardly notice.`;
+  if (params.view === "finds") return `${what}Each dot is where the particle turned up in one box made ready anew. The empty lines between them are where the wave is zero.`;
   return `${what}The dashed lines are where the particle is never found. ${show ? "Press on the sheet to draw a box of your own." : "The higher the energy, the closer they lie."}`;
 }
 const words = (frame, params, n) => {
