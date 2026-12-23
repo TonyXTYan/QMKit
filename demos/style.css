@@ -102,6 +102,8 @@ dd { text-align: right; }
 .buttons.inline { margin-top: 8px; }
 .qmkit-buttons button { font: inherit; font-size: 15px; background: var(--veil); border: 1px solid var(--edge); }
 button { font: inherit; font-size: 15px; color: var(--ink); background: var(--veil); border: 1px solid var(--edge); border-radius: 6px; min-height: 44px; padding: 0 16px; cursor: pointer; }
+.qmkit-buttons .qmkit-sound { padding: 0; }
+.qmkit-hint { right: var(--gutter); }
 button:disabled { opacity: 0.4; cursor: default; }
 button:hover, .qmkit-buttons button:hover { border-color: var(--strong); }
 button[aria-pressed="true"], .qmkit-buttons button[aria-pressed="true"], .qmkit-buttons button.qmkit-main { background: var(--ink); color: var(--paper); border-color: var(--ink); }
@@ -163,7 +165,9 @@ dd { margin: 0; font-variant-numeric: tabular-nums; }
   .top { padding-top: 20px; gap: 6px; }
   .stage { height: clamp(320px, 58svh, 560px); }
   .panel { grid-template-columns: minmax(0, 1fr); padding-top: 18px; }
-  .buttons button, .qmkit-buttons button { padding: 0 12px; }
+  .buttons button, .qmkit-buttons button:not(.qmkit-sound) { padding: 0 12px; }
+  .qmkit-buttons { column-gap: 6px; }
+  .qmkit-buttons .qmkit-sound { width: 40px; } /* so that three buttons and this one fit in a row on most phones */
   .stage.weave { height: clamp(440px, 78svh, 720px); }
 }
 

@@ -51,7 +51,7 @@ function section(demo) {
 
 | Setting | What it is | Values | At first |
 |---|---|---|---|
-${Object.entries(demo.params).map(([name, p]) => row(name, p, start)).join("\n")}
+${Object.entries(demo.params).filter(([name]) => name !== demo.sound?.setting).map(([name, p]) => row(name, p, start)).join("\n")}
 
 \`time\` counts ${cell(counts(demo.clock.unit))}${end}.${others.length ? ` \`picture=${others[0]}\` shows its ${others[0]} instead of the ${first}.` : ""}
 
