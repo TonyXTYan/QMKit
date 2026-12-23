@@ -123,6 +123,12 @@ test("settings go out as text and come back, for a page and for a slide", async 
   assert.equal(asPage(view), 'mount(element, "cat", { params: { alpha: 2 }, time: 0.3, seed: 9 });');
   const [, address] = /^<iframe src="https:\/\/tonyxtyan\.github\.io\/QMKit\/embed\/cat\/(\?[^"]*)" title="A cat state fading"/.exec(asFrame(view));
   assert.deepEqual(readAddress(view.demo, address), { options: { params: { alpha: 2 }, time: 0.3, seed: 9 }, parts: {}, wrong: [] });
+  const chart = mount($("b"), "cat", { picture: "chart", time: 0.3, seed: 7, speed: 2 });
+  await shown();
+  assert.equal(asPage(chart), 'mount(element, "cat", { time: 0.3, seed: 7, speed: 2, picture: "chart" });');
+  assert.match(asFrame(chart), /\?time=0\.3&seed=7&picture=chart"/);
+  assert.match(asSlide(chart), /params=\{time=0\.3,seed=7,picture=chart\}/);
+  chart.destroy();
   view.turn(0.5);
   const slide = asSlide(view);
   assert.match(slide, /^\\Component\[.*script=qmkit-demos\.js.*\n {2}params=\{alpha=2,time=0\.3,seed=9,yaw=0\}\]\{qmkit-cat\}$/);

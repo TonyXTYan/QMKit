@@ -25583,10 +25583,12 @@ function seen({ main: { table }, shown }) {
   const home = table.start ?? {};
   return [["yaw", table.yaw], ["pitch", table.pitch]].filter(([k, v]) => Math.abs(v - (home[k] ?? v)) > 1e-3).map(([k, v]) => [k, v]).concat(table.goal ? [["above", 1]] : []);
 }
+/** Which picture it shows, if not the main one. */
+const pictured = ({ demo, main }) => Object.keys(demo.pictures).slice(1).filter((name) => demo.pictures[name] === main.picture).map((name) => ["picture", name]);
 const SITE = "https://tonyxtyan.github.io/QMKit/embed/";
 /** What `view` shows as names and values, as an address or a slide has them. */
 const pairs = (view) => [
-  ...changed(view), ...(view.playing ? [] : [["time", tidy(view.t)]]), ["seed", view.seed],
+  ...changed(view), ...(view.playing ? [] : [["time", tidy(view.t)]]), ["seed", view.seed], ...pictured(view),
   ...seen(view).map(([k, v]) => [k, k === "above" ? v : Math.round(v / DEGREE)]),
 ];
 /** A frame for a page elsewhere that shows what `view` shows: see docs/embed.md. */
@@ -25602,6 +25604,8 @@ function asPage(view) {
     ...(params.length ? [`params: { ${params.join(", ")} }`] : []),
     ...(view.playing ? [] : [`time: ${tidy(view.t)}`]),
     `seed: ${view.seed}`,
+    ...(view.speed === 1 ? [] : [`speed: ${view.speed}`]),
+    ...pictured(view).map(([k, v]) => `${k}: "${v}"`),
     ...(view.theme.name === "dark" ? [] : [`theme: "${view.theme.name}"`]),
     ...seen(view).map(([k, v]) => `${k}: ${+v.toFixed(3)}`),
   ];
