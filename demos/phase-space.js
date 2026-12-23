@@ -144,6 +144,15 @@ export const oscillator = Object.freeze({
     }
     return out;
   },
+  /** Coherent light with the noise in x smaller by the factor e^{−r}, and that in p larger by as much, in proportion only: superpose() brings it to norm 1. */
+  bright(n, size, r) {
+    // What it is an eigenstate of is a·cosh r + a†·sinh r, which gives each amplitude from the two before.
+    const out = { re: new Float64Array(n), im: new Float64Array(n) };
+    const [cosh, sinh] = [Math.cosh(r), Math.sinh(r)];
+    out.re[0] = Math.exp((-size * size * (1 + Math.tanh(r))) / 2);
+    for (let i = 0; i + 1 < n; i++) out.re[i + 1] = (size * (cosh + sinh) * out.re[i] - sinh * Math.sqrt(i) * (out.re[i - 1] ?? 0)) / (cosh * Math.sqrt(i + 1));
+    return out;
+  },
   /** The vacuum with the noise in x smaller by the factor e^{−r}, and that in p larger by as much. */
   squeezed(n, r) {
     const out = { re: new Float64Array(n), im: new Float64Array(n) };

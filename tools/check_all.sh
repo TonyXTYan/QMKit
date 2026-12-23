@@ -81,6 +81,7 @@ step "Eigenstate sandbox";             node tests/js/eigenstates.test.mjs
 step "Build the periodic table";        node tests/js/periodic.test.mjs
 step "Turning Stern–Gerlach magnets";  node tests/js/stern-gerlach.test.mjs
 step "States that fade";                node tests/js/decoherence.test.mjs
+step "An atom and light";               node tests/js/jaynes-cummings.test.mjs
 step "Name that star";                  node tests/js/starlight.test.mjs
 step "WebXR scenes";                    node tests/js/xr.test.mjs
 step "Demo pages";                      node tests/js/gallery.test.mjs
