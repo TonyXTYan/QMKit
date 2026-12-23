@@ -69,8 +69,8 @@ define[DensityConcurrence, {"psi"}, "the concurrence of a pure state of two qubi
 
 (* -- loss, heat and single runs: d rho/dt = G rho + rho G* + the sum of L rho L*, with G = -i H/hbar - (sum of L* L)/2 -- *)
 
-(* Symbols stand for real numbers here. *)
-bar[a_] := If[numeric[a], Conjugate[a], ComplexExpand[Conjugate[a]]]
+(* The conjugate of a matrix. Symbols stand for real numbers here, and for positive ones under a root. *)
+bar[a_] := Map[If[NumericQ[#], Conjugate[#], # /. Complex[x_, y_] :> Complex[x, -y]] &, Normal[a], {2}]
 generator[p_] := Module[{h = hermitian[p["H"], "H"], jumps, loss, middle = 0, widest},
   positive[p, "hbar"];
   If[Not[ListQ[p["jumps"]]], refuse["jumps must be a list of matrices"]];
@@ -121,11 +121,11 @@ define[LindbladSteady, {"H", "jumps", "hbar" -> 1}, "the density matrix that no 
       If[n == 1, Return[{{1.}}, Module]];
       If[gen["size"] == 0, no[]];
       (* eps/(eps - L) on rho is the mean of rho(t) over a very long time. It is taken of two starts, which must come to the same. *)
-      back = LinearSolve[2.*^-10 gen["size"] IdentityMatrix[n^2, SparseArray] - N[all]];
+      back = Quiet[LinearSolve[2.*^-10 gen["size"] IdentityMatrix[n^2, SparseArray] - N[all]], LinearSolve::luc];
       share[v_] := 1 + Mod[v Range[n], 1];
       wave = Sqrt[share[Sqrt[2.] - 1]] Exp[I (Range[n] - 1.)^2];
       x = Transpose[{Flatten[DiagonalMatrix[share[(Sqrt[5.] - 1)/2]]], Flatten[KroneckerProduct[wave, Conjugate[wave]]]}];
-      Do[x = back[x]; x = Transpose[Transpose[x]/Total[x[[;; ;; n + 1]]]];
+      Do[x = Quiet[back[x], LinearSolve::luc]; x = Transpose[Transpose[x]/Total[x[[;; ;; n + 1]]]];
         If[Max[Abs[x[[All, 1]] - x[[All, 2]]]] < 10^-13, Break[]], 20];
       If[Not[TrueQ[Max[Abs[x[[All, 1]] - x[[All, 2]]]] < 10^-9]], no[]];
       x = Partition[x[[All, 1]], n];
