@@ -45,10 +45,12 @@ member[WellsFinite, "psi", {"n", "x"}, Module[{p = #, s = bound[#], a = #a, l, k
 defineObject[WellsHarmonic, {"omega", Splice[masses]}, "the oscillator with V = m omega^2 x^2/2. Levels count from 0.",
   (positive[#, "omega", "m", "hbar"]; Join[#, <|"n_min" -> 0, "x0" -> Sqrt[#hbar/(#m #omega)]|>]) &]
 member[WellsHarmonic, "energy", {"n"}, (whole[#, 0, "n"]; #hbar #omega (#n + 1/2)) &]
-(* In machine numbers the Hermite polynomial and the factorial overflow, so there the normalised states build on each other. *)
-climb[n_, x0_, xi_] := Module[{last = 0. xi, now = Exp[-xi^2/2]/Sqrt[Sqrt[Pi] x0]},
-  Do[{last, now} = {now, Sqrt[2./j] xi now - Sqrt[(j - 1.)/j] last}, {j, n}];
-  now]
+(* In machine numbers the Hermite polynomial and the factorial overflow, so there the normalised states build on each other. The state is
+   now e^power, and what `now` grows by goes into the power, since far out the Gaussian alone would vanish. *)
+climb[n_, x0_, xi_] := Module[{last = 0. xi, now = 1. + 0. xi, power = -xi^2/2, size},
+  Do[{last, now} = {now, Sqrt[2./j] xi now - Sqrt[(j - 1.)/j] last};
+    If[Mod[j, 8] == 0, size = Abs[now] + Abs[last]; {last, now} = {last/size, now/size}; power += Log[size]], {j, n}];
+  now Exp[power]/Sqrt[Sqrt[Pi] x0]]
 member[WellsHarmonic, "psi", {"n", "x"}, (whole[#, 0, "n"]; With[{n = #n, x0 = #x0, xi = #x/#x0},
   If[IntegerQ[n] && Precision[{x0, xi}] === MachinePrecision && AllTrue[Flatten[{x0, xi}], NumericQ], climb[n, x0, N[xi]],
     HermiteH[n, xi] Exp[-xi^2/2]/Sqrt[Sqrt[Pi] x0 2^n n!]]]) &]

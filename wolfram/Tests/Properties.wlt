@@ -149,7 +149,8 @@ VerificationTest[Module[{even = ZenoDecay[2, 4], d = ZenoDecay[1.3, 4, 0.7]}, {S
   {0, True}, TestID -> "Zeno"]
 VerificationTest[Module[{exact = N[WellsHarmonic[1]["psi", 400, {0, 1, 5}], 20], late = ZenoDecay[1/10, 1]["amplitude", {1, 25, 2000}]},
     {near[WellsHarmonic[1.]["psi", 400, {0, 1, 5}], exact, 10^-12], near[WellsHarmonic[1.]["psi", 7, 0.3], N[WellsHarmonic[1]["psi", 7, 3/10]], 10^-14],
-     near[ZenoDecay[0.1, 1.]["amplitude", {1, 25, 2000}]/N[late, 20], 1, 10^-11]}], {True, True, True}, TestID -> "far along, in machine numbers"]
+     near[WellsHarmonic[1.]["psi", 1000, {-40, 0.5, 40, 50}], N[WellsHarmonic[1]["psi", 1000, {-40, 1/2, 40, 50}], 20], 10^-11],
+     near[ZenoDecay[0.1, 1.]["amplitude", {1, 25, 2000}]/N[late, 20], 1, 10^-11]}], {True, True, True, True}, TestID -> "far along, in machine numbers"]
 VerificationTest[Module[{holes = {{-1, 1, -1, 1}}, g = GhostEntangled[1., 1.], ys = {-1, 0, 1}}, Dimensions[g["image", "position", holes, 0, ys]] === {1, 3} &&
     near[First[g["image", "position", holes, 0, ys]], g["image", "position", holes, 0, #] & /@ ys, 10^-15]], True, TestID -> "a ghost image along one line"]
 VerificationTest[Module[{w = BraggEffectiveRabi[2, 0.3], p, out, area = 1.7},
