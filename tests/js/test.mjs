@@ -1014,6 +1014,8 @@ for (const name of wanted) {
     out = run([0.7, 0.4, 0], [0.5, 1]);
     assert.ok(out.clicks.length === 1 && out.clicks[0].jump === 0 && close(out.clicks[0].t, -Math.log(0.4), 1e-13) && close(out.states[1].re[0], 1, 1e-14));
     assert.equal(run([1 - 2 ** -53], [100], { psi: [1, 0] }).clicks.length, 0);
+    out = run([0], [700, 5000], { psi: [0, 1] }); // with 0 drawn there is no click, however little is left of the norm
+    assert.ok(out.clicks.length === 0 && out.states.every(({ re, im }) => close(Math.hypot(re[1], im[1]), 1, 1e-13)));
     const random = dice(11);
     const drive = { H: [0.5, 0.5, 0.5, -0.5], jumps: [lower, matrix.sum([[0.6, matrix.dagger(lower)]])] };
     const mean = matrix.sum(Array.from({ length: 2000 }, () => [1 / 2000, density.pure(lindblad.trajectory({ ...drive, psi: [1, 0], times: [2], random }).states[0])]));

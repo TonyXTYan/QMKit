@@ -154,7 +154,8 @@ define[LindbladTrajectory, {"H", "jumps", "psi", "times", "random", "hbar" -> 1}
             AppendTo[clicks, <|"t" -> now, "jump" -> which|>];
             least = drawn[random];
             Continue[]]];
-        psi = there[1.]; now = If[span == t - now, t, now + span]];
+        psi = If[least == 0, Normalize, Identity][there[1.]];    (* with 0 drawn no click ever comes, and the norm would fall until nothing is left *)
+        now = If[span == t - now, t, now + span]];
       Normalize[psi] Exp[-I gen["shift"] t]] /@ N[inOrder[#times]];
     <|"states" -> states, "clicks" -> clicks|>] &]
 

@@ -642,6 +642,8 @@ end
     @test isempty(run([0.6], [1]).clicks) && abs2(run([0.6], [1]).states[1][2]) ≈ 1 / (1 + ℯ)
     out = run([0.7, 0.4, 0], [0.5, 1])
     @test only(out.clicks).jump == 1 && only(out.clicks).t ≈ -log(0.4) && abs(out.states[2][1]) ≈ 1
+    out = L.trajectory(none, [lower], [0, 1], [700, 5000], () -> 0.0)  # with 0 drawn there is no click, however little is left of the norm
+    @test isempty(out.clicks) && all(psi -> abs(psi[2]) ≈ 1, out.states)
     H, jumps = [0.5 0.5; 0.5 -0.5], [lower, 0.6 * lower']
     mean = sum(qm.Density.pure(L.trajectory(H, jumps, [1, 0], [2], () -> rand(rng)).states[1]) for _ in 1:2000) / 2000
     @test near(mean, L.evolve(H, jumps, [1, 0], [2])[1], 0.045)

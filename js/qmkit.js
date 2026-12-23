@@ -4072,7 +4072,8 @@ export const lindblad = Object.freeze({
             continue;
           }
         }
-        at = end;
+        // With 0 drawn no click ever comes, and the norm would fall until nothing is left of it.
+        at = least === 0 ? scaled(end, 1 / Math.sqrt(sizeOf(end))) : end;
         now = step === t - now ? t : now + step;
       }
       const [c, s] = C.scale(C.expi(-gen.shift * t), 1 / Math.sqrt(sizeOf(at)));

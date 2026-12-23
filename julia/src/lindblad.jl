@@ -147,6 +147,7 @@ function trajectory(H, jumps, psi, times, random; hbar = 1)
                 end
             end
             psi, now = at(1.0), span == t - now ? float(t) : now + span
+            iszero(least) && (psi /= norm(psi))           # then no click ever comes, and the norm would fall until nothing is left of it
         end
         psi / norm(psi) * cis(-gen.shift * t)
     end

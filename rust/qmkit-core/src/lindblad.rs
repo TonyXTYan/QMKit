@@ -525,6 +525,11 @@ impl Runner {
                 now + step
             };
             psi = end;
+            // Then no click ever comes, and the norm would fall until nothing is left of it.
+            if least == 0.0 {
+                let by = weight(&psi).sqrt();
+                psi.iter_mut().for_each(|z| *z /= by);
+            }
         }
         Drift {
             psi,

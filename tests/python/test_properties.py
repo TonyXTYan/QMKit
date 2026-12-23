@@ -1657,6 +1657,9 @@ def test_single_runs(qm):
     # A state that cannot click never does, though round-off makes its norm waver.
     out = run([1, 0], np.arange(1, 200.0), [1 - 2.0**-53], H=np.diag([3.0, -1]))
     assert out["clicks"] == [] and np.allclose(out["states"][:, 0], np.exp(-3j * np.arange(1, 200.0)))
+    # With 0 drawn there is no click, however long the run and however little is left of the norm.
+    out = run([0, 1], [700.0, 5000.0], [0.0])
+    assert out["clicks"] == [] and np.allclose(np.abs(out["states"]), [[0, 1], [0, 1]])
     # With no jumps it is the plain evolution, phase and all.
     H = some_hermitian(rng, 4)
     assert np.allclose(qm.lindblad.trajectory(H, [], [1, 2j, 0, 1], [2.0], rng.random)["states"][0], qm.matrix.evolve(H, np.array([1, 2j, 0, 1]) / math.sqrt(6), 2.0))

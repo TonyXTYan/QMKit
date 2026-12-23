@@ -206,6 +206,23 @@ fn small_systems_landmarks() {
     let run = lindblad::trajectory(&none, &[lower], &start, &[0.5, 1.0], &mut random, 1.0).unwrap();
     assert!(run.clicks.len() == 1 && (run.clicks[0].t + 0.4f64.ln()).abs() < 1e-14);
     assert!((run.states[0][1].norm_sqr() - 1.0 / (1.0 + 0.5f64.exp())).abs() < 1e-14);
+    // With 0 drawn there is no click, however little is left of the norm.
+    let quiet = lindblad::trajectory(
+        &none,
+        &[fock::lower(2).unwrap()],
+        &real(&[0.0, 1.0]),
+        &[700.0, 5000.0],
+        &mut || 0.0,
+        1.0,
+    )
+    .unwrap();
+    assert!(
+        quiet.clicks.is_empty()
+            && quiet
+                .states
+                .iter()
+                .all(|s| (s[1].norm() - 1.0).abs() < 1e-12)
+    );
     let both = real(&[0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0]);
     let out = fock::beam_splitter(&both, &[3, 3], std::f64::consts::FRAC_PI_4, 0.0).unwrap();
     assert!(out.psi[4].norm() < 1e-15 && (out.psi[2].norm_sqr() - 0.5).abs() < 1e-14);

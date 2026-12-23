@@ -237,6 +237,8 @@ VerificationTest[Module[{a = FockLower[30], cat, rho, closed = PhaseSpaceCat[1.5
 VerificationTest[BlockRandom[SeedRandom[1]; Module[{h = {{0.5, 0.5}, {0.5, -0.5}}, up = {{0, 1}, {0, 0}}, mean},
     mean = Mean[Table[DensityPure[First[LindbladTrajectory[h, {up}, {1, 0}, {2}, RandomReal]["states"]]], 400]];
     near[mean, First[LindbladEvolve[h, {up}, {1, 0}, {2.}]], 0.1]]], True, TestID -> "single runs on average"]
+VerificationTest[With[{run = LindbladTrajectory[{{0, 0}, {0, 0}}, {{{0, 1}, {0, 0}}}, {0, 1}, {700, 2000}, 0 &]}, run["clicks"] === {} && near[Abs[run["states"]], {{0, 1}, {0, 1}}, 10^-12]],
+  True, TestID -> "a run without a click, when nothing is left of its norm"]
 VerificationTest[Module[{f = FockFermions[3], out = FockBeamSplitter[{0, 0, 0, 0, 1, 0, 0, 0, 0}, {3, 3}, Pi/4]},
     {Table[f[[i]] . Transpose[f[[j]]] + Transpose[f[[j]]] . f[[i]] === KroneckerDelta[i, j] IdentityMatrix[8], {i, 3}, {j, 3}] // Flatten // Union, Simplify[Abs[out["psi"][[{3, 5, 7}]]]^2], out["lost"],
      DensityEntropy[DensityReduce[{1, 0, 0, 1}, {2, 2}, 1]]}], {{True}, {1/2, 0, 1/2}, 0, 1}, TestID -> "fermions, two photons on a beam splitter, a shared bit"]
