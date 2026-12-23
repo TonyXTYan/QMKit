@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aharonov–Bohm effect · QMKit demos</title>
+<meta name="description" content="A magnetic field that the electron never meets still moves its fringes.">
+<meta name="theme-color" content="#000000">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=STIX+Two+Text:ital,wght@0,400;0,500;1,400&amp;display=swap">
+<link rel="stylesheet" href="../style.css?v=a605257e84">
+</head>
+<body data-demo="aharonov-bohm">
+
+<nav class="tabs" aria-label="Demos">
+<a class="all" href="../">All demos</a>
+<a href="../tunnelling/">Tunnelling</a>
+<a href="../double-slit/">Double slit</a>
+<a href="../path-integral/">Path integral</a>
+<a href="../aharonov-bohm/" aria-current="page">Aharonov–Bohm</a>
+<a href="../carpet/">Quantum carpet</a>
+<a href="../bloch-oscillations/">Bloch oscillations</a>
+<a href="../cat/">Cat state</a>
+<a href="../hydrogen/">Hydrogen</a>
+<a href="../bloch/">Bloch sphere</a>
+<a href="../zeno/">Quantum Zeno</a>
+<a href="../bell/">Bell test</a>
+<a href="../eraser/">Quantum eraser</a>
+<a href="../ghost/">Ghost imaging</a>
+<a href="../hong-ou-mandel/">Hong–Ou–Mandel</a>
+<a href="../reference-frames/">Reference frames</a>
+<a href="../grover/">Grover's search</a>
+<a href="../shor/">Shor's algorithm</a>
+<a href="../ion-gate/">Trapped-ion gate</a>
+<a href="../hanbury-brown-twiss/">Hanbury Brown–Twiss</a>
+<a href="../condensate/">Condensation</a>
+<a href="../stern-gerlach/">Stern–Gerlach</a>
+<a href="../squeezing/">Spin squeezing</a>
+<a href="../teleportation/">Teleportation</a>
+<a href="../sandbox/">Sandbox</a>
+<a href="../eigenstates/">Eigenstates</a>
+<a href="../bowling/">Bowling</a>
+<a href="../golf/">Mini golf</a>
+<a href="../galton/">Galton board</a>
+<a href="../sculptor/">Orbital sculptor</a>
+<a href="../catch/">Catch the electron</a>
+<a href="../interferometer/">Interferometer</a>
+<a href="../noughts/">Noughts and crosses</a>
+<a href="../starlight/">Name that star</a>
+<a href="../periodic/">Periodic table</a>
+<a href="../bragg/">Bragg pulses</a>
+<a href="../superposed-bragg/">Two Bragg pulses in one</a>
+</nav>
+
+<main>
+<section class="demo"></section>
+<section class="notes">
+<h2>What is computed, and what is drawn</h2>
+<div class="columns">
+<div><h3>Units</h3><p>ħ and the particle's mass are 1. For an electron with lengths in nanometres, one unit of energy is 0.0762 eV and one unit of time is 8.64 fs.</p></div>
+<div><h3>Method</h3><p>This solves the time-dependent Schrödinger equation in two dimensions, by split-step Fourier evolution on about 65,000 points. Waves that reach the edge are absorbed and still counted.</p></div>
+<div><h3>Height and brightness</h3><p>Both follow |ψ|, not |ψ|², so that faint waves stay visible. Glass walls are drawn taller for a higher potential, but on their own scale. Floor lines are 10 units apart.</p></div>
+<div><h3>Detections</h3><p>The screen is an absorbing layer. Each dot's position along it is drawn at random from the probability absorbed there. Its height on the screen means nothing and only keeps dots from overlapping, because the simulation has no third dimension. Most particles hit the wall and leave no dot.</p></div>
+<div><h3>The coil</h3><p>The electron's vector potential is in the equation, and the flux is not put into the fringes by hand. The coil's field is uniform out to a radius of 0.5, inside a sleeve of radius 1.1. Both are drawn at the right width and an arbitrary height. Flux is in units of h/e, about 4.14 × 10⁻¹⁵ Wb.</p></div>
+<div><h3>Colour and gauge</h3><p>The colour of ψ depends on the choice of gauge, here the symmetric one. Its brightness and the dots do not.</p></div>
+</div>
+</section>
+</main>
+<noscript><p class="top">Aharonov–Bohm effect: A magnetic field that the electron never meets still moves its fringes. It is worked out in your browser, so it needs JavaScript.</p></noscript>
+
+<script type="module" src="../main.js?v=a605257e84"></script>
+</body>
+</html>

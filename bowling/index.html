@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wavefunction bowling · QMKit demos</title>
+<meta name="description" content="A wave rolls at ten pins, goes round all of them, and one touch decides which ones fall.">
+<meta name="theme-color" content="#000000">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=STIX+Two+Text:ital,wght@0,400;0,500;1,400&amp;display=swap">
+<link rel="stylesheet" href="../style.css?v=a605257e84">
+</head>
+<body data-demo="bowling">
+
+<nav class="tabs" aria-label="Demos">
+<a class="all" href="../">All demos</a>
+<a href="../tunnelling/">Tunnelling</a>
+<a href="../double-slit/">Double slit</a>
+<a href="../path-integral/">Path integral</a>
+<a href="../aharonov-bohm/">Aharonov–Bohm</a>
+<a href="../carpet/">Quantum carpet</a>
+<a href="../bloch-oscillations/">Bloch oscillations</a>
+<a href="../cat/">Cat state</a>
+<a href="../hydrogen/">Hydrogen</a>
+<a href="../bloch/">Bloch sphere</a>
+<a href="../zeno/">Quantum Zeno</a>
+<a href="../bell/">Bell test</a>
+<a href="../eraser/">Quantum eraser</a>
+<a href="../ghost/">Ghost imaging</a>
+<a href="../hong-ou-mandel/">Hong–Ou–Mandel</a>
+<a href="../reference-frames/">Reference frames</a>
+<a href="../grover/">Grover's search</a>
+<a href="../shor/">Shor's algorithm</a>
+<a href="../ion-gate/">Trapped-ion gate</a>
+<a href="../hanbury-brown-twiss/">Hanbury Brown–Twiss</a>
+<a href="../condensate/">Condensation</a>
+<a href="../stern-gerlach/">Stern–Gerlach</a>
+<a href="../squeezing/">Spin squeezing</a>
+<a href="../teleportation/">Teleportation</a>
+<a href="../sandbox/">Sandbox</a>
+<a href="../eigenstates/">Eigenstates</a>
+<a href="../bowling/" aria-current="page">Bowling</a>
+<a href="../golf/">Mini golf</a>
+<a href="../galton/">Galton board</a>
+<a href="../sculptor/">Orbital sculptor</a>
+<a href="../catch/">Catch the electron</a>
+<a href="../interferometer/">Interferometer</a>
+<a href="../noughts/">Noughts and crosses</a>
+<a href="../starlight/">Name that star</a>
+<a href="../periodic/">Periodic table</a>
+<a href="../bragg/">Bragg pulses</a>
+<a href="../superposed-bragg/">Two Bragg pulses in one</a>
+</nav>
+
+<main>
+<section class="demo"></section>
+<section class="notes">
+<h2>What is computed, and what is drawn</h2>
+<div class="columns">
+<div><h3>What is quantum here</h3><p>The ball, up to its first touch. Its wave obeys the Schrödinger equation in two dimensions on 32,768 points, and each pin and each gutter soaks up what reaches it, as a detector does. The draw from those chances is the measurement. Asking the pins at once instead of at the end would change no chance.</p></div>
+<div><h3>Where the game takes a liberty</h3><p>A particle that light would not topple anything. After the touch the ball is an ordinary one of 4.3 pin masses, at the place and in the direction in which the wave flowed into that pin, and ball and pins are discs that slide and bounce. A falling pin reaches further than its foot.</p></div>
+<div><h3>Narrow here, wide there</h3><p>The wave is thrown like a focused beam: narrowest at the head pin, and wider before it by the usual law of a Gaussian packet. The setting is the width there, as the standard deviation of |ψ|².</p></div>
+<div><h3>Spin</h3><p>The ball has spin ½ on a lane with a magnetic gradient, so spin up is pushed left and spin down right, as in a Stern–Gerlach magnet. Both at once is two waves that do not interfere, because the spin tells them apart. Where they overlap, the picture shows the size of both in the colour of the larger.</p></div>
+<div><h3>The lane</h3><p>Pins stand 3 units apart, as real ones stand 12 inches, and the lane is as wide as a real one beside them but much shorter. The ball is small enough to pass between two pins. Scores follow the usual rules.</p></div>
+</div>
+</section>
+</main>
+<noscript><p class="top">Wavefunction bowling: A wave rolls at ten pins, goes round all of them, and one touch decides which ones fall. It is worked out in your browser, so it needs JavaScript.</p></noscript>
+
+<script type="module" src="../main.js?v=a605257e84"></script>
+</body>
+</html>

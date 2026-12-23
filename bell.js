@@ -1,0 +1,161 @@
+// A Bell test, one simulated pair at a time. In greys, because nothing here is a phase.
+
+import { STORY, choice, define, range } from "./kit/define.js?v=a605257e84";
+import { SANS, SERIF, count, disc, glow, polyline, signed } from "./kit/draw.js?v=a605257e84";
+import { canvas } from "./kit/pictures.js?v=a605257e84";
+import { BELL, BellRun } from "./sim.js?v=a605257e84";
+
+const FLIGHT = 0.55; // seconds a drawn pair takes to reach its detectors
+const DRAWN = 5; // pairs drawn each second at most; the rest are only counted
+
+const quantum = (p) => p.source === "quantum";
+const dial = (label, value) => range(label, [0, 180, 5], value, { text: (v) => `${Math.round(v)}°` });
+
+/** A pair out of every so many is shown in flight, so that at most DRAWN are each second. */
+const setPace = (run, { rate }) => Object.assign(run, { every: Math.max(1, Math.ceil(rate / DRAWN)) });
+
+export default define({
+  name: "bell",
+  title: "Bell test",
+  line: "Pairs of spins agree more than any answers fixed in advance could.",
+  thumb: { from: 12, to: 9000, log: true, hold: 1 },
+  params: {
+    source: choice("What the pairs share", [["quantum", "Entanglement"], ["local", "A hidden direction"]], "quantum"),
+    rate: choice("Pairs each second", [[2, "2"], [20, "20"], [200, "200"], [2000, "2,000"]], 20),
+    a: dial("Left detector, a", BELL.best[0]),
+    a2: dial("Left detector, a′", BELL.best[1]),
+    b: dial("Right detector, b", BELL.best[2]),
+    b2: dial("Right detector, b′", BELL.best[3]),
+    quality: range("Quality of the entanglement", [0, 100, 1], 100, { text: (v, p) => (quantum(p) ? `${Math.round(v)}%` : ""), off: (p) => !quantum(p) }),
+  },
+  presets: { "Best angles for S": Object.fromEntries(["a", "a2", "b", "b2"].map((k, i) => [k, BELL.best[i]])) },
+  clock: { unit: "pairs", step: 1, pace: (p) => p.rate },
+  still: 2000,
+  simulate: (p, { random }) => {
+    const run = new BellRun({ angles: [p.a, p.a2, p.b, p.b2], visibility: p.quality / 100, source: p.source }, { random });
+    // Only how fast they come may change without a new count.
+    run.set = (now, changed) => changed.every((k) => k === "rate") && Boolean(setPace(run, now));
+    return setPace(run, p);
+  },
+  readings: ({ n, S, sigmaS, limit }) => ({ n, S, sigmaS, limit }),
+
+  pictures: { stage: canvas(draw, {
+    label: "A source sends pairs of spins to two detectors. Below, the value of S as pairs are counted, against the local bound of 2 and the quantum bound of 2√2.",
+  }) },
+
+  words: [STORY, "S adds up how well the answers agree over the four pairs of settings. If the answers were fixed at the source, S could not pass 2 except by luck. Quantum pairs reach 2√2, about 2.83."],
+  tell: ({ n, counts, expected, limit, E, S, sigmaS }, p) => {
+    const enough = n >= 20;
+    const digits = sigmaS < 0.02 ? 3 : 2;
+    const above = (S - BELL.local) / sigmaS;
+    return {
+      story: quantum(p)
+        ? "Each pair leaves the source with its two spins opposite but neither one decided. Each side picks one of two directions at random and finds + or −."
+        : "Here each pair leaves with a hidden direction that both carry, and each side answers from that and its own setting. However you turn the detectors, a model like this stays at 2 or below.",
+      figure: [enough ? S.toFixed(digits) : "–", `± ${enough ? sigmaS.toFixed(digits) : "–"}, from ${count(n)} pairs`],
+      rows: [
+        ["This run is", !enough ? "too few pairs yet" : above > 1 ? `${above.toFixed(1)} standard errors above 2` : above > -1 ? "within one standard error of 2" : "below 2"],
+        ["S these settings tend to", limit.toFixed(3)],
+        ...["a, b", "a, b′", "a′, b", "a′, b′"].map((pair, i) => [
+          `Agreement at ${pair}`,
+          counts[i].some(Boolean) ? `${signed(E[i], 2, "+")}, expected ${signed(expected[i], 2, "+")}` : "–",
+        ]),
+      ],
+    };
+  },
+  notes: [
+    ["The pairs", "These are simulated spins in the singlet state, so the test shows what quantum mechanics predicts and proves nothing about nature. Every pair gets settings chosen at random and one outcome drawn from the quantum probabilities."],
+    ["The numbers", "The band is one standard error. Agreement is the mean product of the two answers. Quality below 100% mixes in pairs with random answers."],
+  ],
+});
+
+function draw(c, { frame, params, t, theme, w, h, still, room }) {
+  const { n, history, S, sigmaS, latest } = frame;
+  const small = w < 620;
+  const gutter = small ? 16 : Math.min(48, 0.04 * w);
+  const beam = h * (small ? 0.2 : 0.21);
+  const dial = Math.min(h * 0.13, small ? 44 : 62);
+  const ends = [gutter + dial + 6, w - gutter - dial - 6];
+  const middle = w / 2;
+  c.textBaseline = "middle";
+
+  // The line of flight, the source, and a detector at each end with its two settings.
+  polyline(c, [[ends[0] + dial, beam], [ends[1] - dial, beam]], theme.line, 1);
+  glow(c, middle, beam, 26, theme);
+  const age = (pair) => (still ? Infinity : (t - pair.n) / params.rate);
+  const arrived = latest.findLast((pair) => age(pair) >= FLIGHT);
+  ends.forEach((x, side) => {
+    disc(c, x, beam, dial, theme.well, theme.rule);
+    const mine = arrived && (side === 0 ? arrived.setting >> 1 : arrived.setting & 1);
+    [0, 1].forEach((k) => {
+      const angle = (params[["a", "a2", "b", "b2"][2 * side + k]] * Math.PI) / 180;
+      const [dx, dy] = [Math.sin(angle), -Math.cos(angle)];
+      const on = mine === k;
+      polyline(c, [[x, beam], [x + dx * dial * 0.8, beam + dy * dial * 0.8]], on ? theme.strong : theme.rule, on ? 3 : 1.5);
+      c.font = `italic 16px ${SERIF}`;
+      c.textAlign = "center";
+      c.fillStyle = on ? theme.strong : theme.soft;
+      c.fillText(["a", "a′", "b", "b′"][2 * side + k], x + dx * (dial + 13), beam + dy * (dial + 13));
+    });
+    if (!arrived) return;
+    const plus = side === 0 ? arrived.outcome < 2 : arrived.outcome % 2 === 0;
+    const [bx, by] = [x + (side === 0 ? 1 : -1) * (dial + 30), beam + dial * 0.75];
+    disc(c, bx, by, 13, plus ? theme.strong : theme.paper, theme.strong);
+    c.font = `600 18px ${SANS}`;
+    c.fillStyle = plus ? theme.paper : theme.strong;
+    c.fillText(plus ? "+" : "−", bx, by + 1);
+  });
+  for (const pair of latest) {
+    const s = age(pair) / FLIGHT;
+    if (s >= 1) continue;
+    ends.forEach((x, side) => {
+      const to = x + (side === 0 ? dial : -dial);
+      const px = middle + (to - middle) * s;
+      const tail = middle + (to - middle) * Math.max(s - 0.14, 0);
+      const g = c.createLinearGradient(tail, 0, px, 0);
+      g.addColorStop(0, theme.veil(0));
+      g.addColorStop(1, theme.veil(0.9));
+      polyline(c, [[tail, beam], [px, beam]], g, 2.5);
+      disc(c, px, beam, 4.5, theme.strong);
+    });
+  }
+
+  // S against the number of pairs, from 10 on a logarithmic scale.
+  const top = beam + dial + 40;
+  const bottom = h - 34 - room;
+  const left = gutter + 34;
+  const right = w - gutter - (small ? 4 : 120);
+  const [low, high] = [0.8, 4.05];
+  const decades = Math.max(3, Math.ceil(Math.log10(Math.max(n, 10)) * 1.0001));
+  const x = (n) => left + ((Math.log10(n) - 1) / (decades - 1)) * (right - left);
+  const y = (S) => bottom - ((Math.min(Math.max(S, low), high) - low) / (high - low)) * (bottom - top);
+  c.font = `13px ${SANS}`;
+  c.fillStyle = theme.soft;
+  for (let d = 1; d <= decades; d++) {
+    polyline(c, [[x(10 ** d), bottom], [x(10 ** d), bottom + 5]], theme.rule, 1);
+    c.textAlign = d === decades ? "right" : "center";
+    c.fillText(count(10 ** d), x(10 ** d) + (d === decades ? 6 : 0), bottom + 16);
+  }
+  c.textAlign = "right";
+  for (const S of [1, 2, 3, 4]) c.fillText(String(S), left - 8, y(S));
+  polyline(c, [[left, bottom], [right, bottom]], theme.rule, 1);
+  c.fillStyle = theme.veil(0.05);
+  c.fillRect(left, y(BELL.local), right - left, bottom - y(BELL.local));
+  polyline(c, [[left, y(BELL.local)], [right, y(BELL.local)]], theme.strong, 1.5);
+  polyline(c, [[left, y(BELL.quantum)], [right, y(BELL.quantum)]], theme.soft, 1.5, [6, 6]);
+  c.textAlign = small ? "right" : "left";
+  const tag = small ? right : right + 10;
+  c.fillStyle = theme.ink;
+  c.fillText("local bound, 2", tag, y(BELL.local) + (small ? 12 : 0));
+  c.fillStyle = theme.soft;
+  c.fillText("quantum, 2√2", tag, y(BELL.quantum) - (small ? 10 : 0));
+  const line = n > 10 ? [...history, [n, S, sigmaS]] : history;
+  if (line.length < 2) return;
+  c.beginPath();
+  line.forEach(([n, S, e], i) => c[i ? "lineTo" : "moveTo"](x(n), y(S + e)));
+  for (const [n, S, e] of line.toReversed()) c.lineTo(x(n), y(S - e));
+  c.fillStyle = theme.veil(0.2);
+  c.fill();
+  polyline(c, line.map(([n, S]) => [x(n), y(S)]), theme.strong, 2.5);
+  disc(c, x(n), y(line.at(-1)[1]), 5, theme.strong);
+}

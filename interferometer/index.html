@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Close the interferometer · QMKit demos</title>
+<meta name="description" content="Place pulses of light so that the halves of an atom cloud meet and interfere.">
+<meta name="theme-color" content="#000000">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=STIX+Two+Text:ital,wght@0,400;0,500;1,400&amp;display=swap">
+<link rel="stylesheet" href="../style.css?v=a605257e84">
+</head>
+<body data-demo="interferometer">
+
+<nav class="tabs" aria-label="Demos">
+<a class="all" href="../">All demos</a>
+<a href="../tunnelling/">Tunnelling</a>
+<a href="../double-slit/">Double slit</a>
+<a href="../path-integral/">Path integral</a>
+<a href="../aharonov-bohm/">Aharonov–Bohm</a>
+<a href="../carpet/">Quantum carpet</a>
+<a href="../bloch-oscillations/">Bloch oscillations</a>
+<a href="../cat/">Cat state</a>
+<a href="../hydrogen/">Hydrogen</a>
+<a href="../bloch/">Bloch sphere</a>
+<a href="../zeno/">Quantum Zeno</a>
+<a href="../bell/">Bell test</a>
+<a href="../eraser/">Quantum eraser</a>
+<a href="../ghost/">Ghost imaging</a>
+<a href="../hong-ou-mandel/">Hong–Ou–Mandel</a>
+<a href="../reference-frames/">Reference frames</a>
+<a href="../grover/">Grover's search</a>
+<a href="../shor/">Shor's algorithm</a>
+<a href="../ion-gate/">Trapped-ion gate</a>
+<a href="../hanbury-brown-twiss/">Hanbury Brown–Twiss</a>
+<a href="../condensate/">Condensation</a>
+<a href="../stern-gerlach/">Stern–Gerlach</a>
+<a href="../squeezing/">Spin squeezing</a>
+<a href="../teleportation/">Teleportation</a>
+<a href="../sandbox/">Sandbox</a>
+<a href="../eigenstates/">Eigenstates</a>
+<a href="../bowling/">Bowling</a>
+<a href="../golf/">Mini golf</a>
+<a href="../galton/">Galton board</a>
+<a href="../sculptor/">Orbital sculptor</a>
+<a href="../catch/">Catch the electron</a>
+<a href="../interferometer/" aria-current="page">Interferometer</a>
+<a href="../noughts/">Noughts and crosses</a>
+<a href="../starlight/">Name that star</a>
+<a href="../periodic/">Periodic table</a>
+<a href="../bragg/">Bragg pulses</a>
+<a href="../superposed-bragg/">Two Bragg pulses in one</a>
+</nav>
+
+<main>
+<section class="demo"></section>
+<section class="notes">
+<h2>What is computed, and what is drawn</h2>
+<div class="columns">
+<div><h3>What is computed</h3><p>The Schrödinger equation of one atom in one dimension. A pulse is a matrix between momentum states, integrated through its Gaussian envelope for each velocity in the cloud, with every order of diffraction kept that could matter. So pulses that are too long for the cloud, or short enough to leak, do what they would. Between pulses each state only turns its phase. The fringe is what is left after the cloud's velocities are averaged over.</p></div>
+<div><h3>The numbers</h3><p>Metastable helium-4 and first-order Bragg pulses from two beams at 1083 nm that cross at 90°. One kick is 2ħk, or 130 mm/s, so clouds that differ by one move 130 µm apart in a millisecond. The strength of each pulse is set for an atom at rest in its lattice: a mirror for as many atoms as possible, a beam splitter for half.</p></div>
+<div><h3>The picture</h3><p>It falls with the cloud, and rises with half of the first kick. Colour is the phase of the wave's envelope and brightness follows its size. The cloud starts as small as its spread of velocities allows. A real one is larger, which would blur the picture and leave the fringe as it is, because the outputs are told apart by momentum. Fringes between clouds that cross are half a micrometre apart and are not drawn.</p></div>
+<div><h3>Gravity</h3><p>The beams' frequencies follow the fall, as in a gravimeter, so every pulse stays on resonance. The phase given is what falling along the lattice would add if they did not: k_eff g T² for one loop. The fringe scan leaves it out, because a phase that is the same for every atom only shifts the fringe.</p></div>
+<div><h3>Pairs</h3><p>The two atoms leave one place with opposite momenta, in both ways at once, and each has a velocity spread of its own. They are helium-4 both, and the same pulses act on both. The last pulse's phase is turned for one of them only. The picture shows that atom, given that the other came out going up. S is worked out from all four correlations of a CHSH test, with two phases a quarter turn apart for each atom, at the best of them. An atom that ends up in neither main output counts as 0, so no pair is left out and the bound of 2 holds as it is. That is for detectors that miss nothing. In a lab, pairs are lost, and either the lost ones are counted or fair sampling has to be assumed.</p></div>
+<div><h3>What is left out</h3><p>Interactions between atoms, uneven light, laser noise, and losses of any kind. Pulses stay three durations apart, so that they hardly overlap. Real loops do worse than these.</p></div>
+</div>
+</section>
+</main>
+<noscript><p class="top">Close the interferometer: Place pulses of light so that the halves of an atom cloud meet and interfere. It is worked out in your browser, so it needs JavaScript.</p></noscript>
+
+<script type="module" src="../main.js?v=a605257e84"></script>
+</body>
+</html>

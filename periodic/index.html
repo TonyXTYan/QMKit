@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Build the periodic table · QMKit demos</title>
+<meta name="description" content="Add electrons, no two in the same state, and the table takes shape by itself.">
+<meta name="theme-color" content="#000000">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=STIX+Two+Text:ital,wght@0,400;0,500;1,400&amp;display=swap">
+<link rel="stylesheet" href="../style.css?v=a605257e84">
+</head>
+<body data-demo="periodic">
+
+<nav class="tabs" aria-label="Demos">
+<a class="all" href="../">All demos</a>
+<a href="../tunnelling/">Tunnelling</a>
+<a href="../double-slit/">Double slit</a>
+<a href="../path-integral/">Path integral</a>
+<a href="../aharonov-bohm/">Aharonov–Bohm</a>
+<a href="../carpet/">Quantum carpet</a>
+<a href="../bloch-oscillations/">Bloch oscillations</a>
+<a href="../cat/">Cat state</a>
+<a href="../hydrogen/">Hydrogen</a>
+<a href="../bloch/">Bloch sphere</a>
+<a href="../zeno/">Quantum Zeno</a>
+<a href="../bell/">Bell test</a>
+<a href="../eraser/">Quantum eraser</a>
+<a href="../ghost/">Ghost imaging</a>
+<a href="../hong-ou-mandel/">Hong–Ou–Mandel</a>
+<a href="../reference-frames/">Reference frames</a>
+<a href="../grover/">Grover's search</a>
+<a href="../shor/">Shor's algorithm</a>
+<a href="../ion-gate/">Trapped-ion gate</a>
+<a href="../hanbury-brown-twiss/">Hanbury Brown–Twiss</a>
+<a href="../condensate/">Condensation</a>
+<a href="../stern-gerlach/">Stern–Gerlach</a>
+<a href="../squeezing/">Spin squeezing</a>
+<a href="../teleportation/">Teleportation</a>
+<a href="../sandbox/">Sandbox</a>
+<a href="../eigenstates/">Eigenstates</a>
+<a href="../bowling/">Bowling</a>
+<a href="../golf/">Mini golf</a>
+<a href="../galton/">Galton board</a>
+<a href="../sculptor/">Orbital sculptor</a>
+<a href="../catch/">Catch the electron</a>
+<a href="../interferometer/">Interferometer</a>
+<a href="../noughts/">Noughts and crosses</a>
+<a href="../starlight/">Name that star</a>
+<a href="../periodic/" aria-current="page">Periodic table</a>
+<a href="../bragg/">Bragg pulses</a>
+<a href="../superposed-bragg/">Two Bragg pulses in one</a>
+</nav>
+
+<main>
+<section class="demo"></section>
+<section class="notes">
+<h2>What is computed, and what is drawn</h2>
+<div class="columns">
+<div><h3>What comes from quantum mechanics alone</h3><p>An electron in an atom has a shape and a spin. There is 1 shape of kind s, 3 of p, 5 of d and 7 of f, and each comes with 2 spins: 2, 6, 10 and 14 states. No two electrons can be in the same one. That is Pauli's exclusion principle, and the widths of the table's blocks follow from it.</p></div>
+<div><h3>What needs the other electrons</h3><p>In hydrogen 2s and 2p have the same energy, and so have 3s, 3p and 3d. With no repulsion between electrons every atom would be like that, and rows would be 2, 8, 18 and 32 long: try it, and fill the levels of a row in any order you like. In a real atom the inner electrons hide part of the nucleus. An s electron spends some time inside them, close to the nucleus, so it is held more tightly. That is why 4s fills before 3d, and why the real rows are 2, 8, 8, 18, 18, 32 and 32 long.</p></div>
+<div><h3>How the levels are worked out</h3><p>For each new element, the electrons that are already there are worked out together with the field that they make, and the picture shows how tightly that field would hold one more. Exchange is taken as in an even gas of electrons. No number is fitted, and relativity is left out. The lowest level with room is then the right one for 109 of the 118 elements. It is wrong for Mn, Tc, La, Gd, Ra, Ac, Th, Cm and Lr.</p></div>
+<div><h3>What is measured</h3><p>Which levels the atoms really fill is taken from the list of ground states of the National Institute of Standards and Technology (doi:10.18434/T42P4C), and the table always goes by that. Where the sums say otherwise, the game lets you go by either. A dot marks the 20 elements that do not follow the regular order, such as chromium and copper, where a 4s electron moves over to 3d. For the heaviest atoms the list rests on calculation, and it ends at hassium. The ten elements after that are given the regular order here.</p></div>
+<div><h3>What the picture shows</h3><p>Heights are energies, on a scale that is squeezed more and more towards the bottom. Without repulsion they are divided by Z². The two round pictures have the same scale, which is squeezed too: twice as far from the middle is four times the distance, and the edge is at 4.8 Å. On the left is the whole atom, and on the right the shape of the newest electron, with one colour for each sign of its wave. A level takes spins that point up first, one for each shape. Real atoms do that too (Hund's rule), but the sums here cannot tell.</p></div>
+<div><h3>What light it gives off</h3><p>An electron let go between two levels is in neither of them. It has the energy of that height, but no state to stay in, so it ends in the lowest one with room, and what is left over leaves as light. The number beside the flash is that energy, by the sums here. The wave is brighter, reaches further and has its crests closer together the larger the energy is, though not to scale: real light of 2 eV is 620 nm from crest to crest, thousands of times the width of an atom. It is coloured where the eye would see it, from 1.65 to 3.26 eV. A real atom often gets there in several steps, with a photon for each. Here they are drawn as one.</p></div>
+<div><h3>The record</h3><p>Outlines in the table show the elements that have been reached before, and the record is the furthest. There is one for each kind of electron, with the clock and without. On this site your browser remembers them. They are not sent anywhere.</p></div>
+<div><h3>If electrons could share a state</h3><p>Then every electron would drop to 1s, as helium-4 atoms can all drop to the lowest state of a trap. There would be no rows and no columns, and no chemistry like ours. Heavier atoms would even be smaller: watch the atom shrink. The room that matter takes up is owed to the exclusion principle.</p></div>
+<div><h3>Where things go in the table</h3><p>This is the long form, which has the f block in its place. Lutetium stands under yttrium, as some tables have it, because it is the 1st of its row's d block by count. By the same count helium would stand over beryllium. It is put at the other end, with the elements whose row is full.</p></div>
+</div>
+</section>
+</main>
+<noscript><p class="top">Build the periodic table: Add electrons, no two in the same state, and the table takes shape by itself. It is worked out in your browser, so it needs JavaScript.</p></noscript>
+
+<script type="module" src="../main.js?v=a605257e84"></script>
+</body>
+</html>

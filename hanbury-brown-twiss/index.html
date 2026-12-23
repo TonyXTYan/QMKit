@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hanbury Brown–Twiss · QMKit demos</title>
+<meta name="description" content="Helium-4 atoms land in clumps, and helium-3 atoms keep their distance.">
+<meta name="theme-color" content="#000000">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=STIX+Two+Text:ital,wght@0,400;0,500;1,400&amp;display=swap">
+<link rel="stylesheet" href="../style.css?v=a605257e84">
+</head>
+<body data-demo="hanbury-brown-twiss">
+
+<nav class="tabs" aria-label="Demos">
+<a class="all" href="../">All demos</a>
+<a href="../tunnelling/">Tunnelling</a>
+<a href="../double-slit/">Double slit</a>
+<a href="../path-integral/">Path integral</a>
+<a href="../aharonov-bohm/">Aharonov–Bohm</a>
+<a href="../carpet/">Quantum carpet</a>
+<a href="../bloch-oscillations/">Bloch oscillations</a>
+<a href="../cat/">Cat state</a>
+<a href="../hydrogen/">Hydrogen</a>
+<a href="../bloch/">Bloch sphere</a>
+<a href="../zeno/">Quantum Zeno</a>
+<a href="../bell/">Bell test</a>
+<a href="../eraser/">Quantum eraser</a>
+<a href="../ghost/">Ghost imaging</a>
+<a href="../hong-ou-mandel/">Hong–Ou–Mandel</a>
+<a href="../reference-frames/">Reference frames</a>
+<a href="../grover/">Grover's search</a>
+<a href="../shor/">Shor's algorithm</a>
+<a href="../ion-gate/">Trapped-ion gate</a>
+<a href="../hanbury-brown-twiss/" aria-current="page">Hanbury Brown–Twiss</a>
+<a href="../condensate/">Condensation</a>
+<a href="../stern-gerlach/">Stern–Gerlach</a>
+<a href="../squeezing/">Spin squeezing</a>
+<a href="../teleportation/">Teleportation</a>
+<a href="../sandbox/">Sandbox</a>
+<a href="../eigenstates/">Eigenstates</a>
+<a href="../bowling/">Bowling</a>
+<a href="../golf/">Mini golf</a>
+<a href="../galton/">Galton board</a>
+<a href="../sculptor/">Orbital sculptor</a>
+<a href="../catch/">Catch the electron</a>
+<a href="../interferometer/">Interferometer</a>
+<a href="../noughts/">Noughts and crosses</a>
+<a href="../starlight/">Name that star</a>
+<a href="../periodic/">Periodic table</a>
+<a href="../bragg/">Bragg pulses</a>
+<a href="../superposed-bragg/">Two Bragg pulses in one</a>
+</nav>
+
+<main>
+<section class="demo"></section>
+<section class="notes">
+<h2>What is computed, and what is drawn</h2>
+<div class="columns">
+<div><h3>How a shot is made</h3><p>The atoms are an ideal gas, and each shot is one draw from its full many-atom state. For helium-3 every plane wave holds one atom or none, and the places follow from the Slater determinant of the full ones. For helium-4 every plane wave has a random amplitude, and atoms fall by the brightness of the sum. The curves are 1 ± exp(−d²/l²), and nothing in the draws knows about them.</p></div>
+<div><h3>The length</h3><p>Two atoms know of each other over l = ħt/ms, with t the time they fall, m the mass and s the size of the source. Helium-3 is lighter, so its length is 4/3 of that of helium-4. The settings start near those of Jeltes and others, who compared the two isotopes in 2007 (Nature 445, 402): a source 12 µm across that falls 63 cm. Schellekens and others saw the helium-4 bunch, and a condensate not, in 2005 (Science 310, 648).</p></div>
+<div><h3>What is left out</h3><p>The squares show one thin slice in time from the middle of the cloud, as if the cloud were even there, and their edges wrap round. All the helium-3 has its spin the same way. Real clouds are far less crowded, so there are fewer pairs to count, but the curves are the same. The crowding of the helium-4 is set to give as many atoms as the helium-3.</p></div>
+</div>
+</section>
+</main>
+<noscript><p class="top">Hanbury Brown–Twiss: Helium-4 atoms land in clumps, and helium-3 atoms keep their distance. It is worked out in your browser, so it needs JavaScript.</p></noscript>
+
+<script type="module" src="../main.js?v=a605257e84"></script>
+</body>
+</html>

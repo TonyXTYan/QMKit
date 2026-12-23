@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stern–Gerlach · QMKit demos</title>
+<meta name="description" content="A magnet splits a beam of atoms in two, and a second one makes them forget it.">
+<meta name="theme-color" content="#000000">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=STIX+Two+Text:ital,wght@0,400;0,500;1,400&amp;display=swap">
+<link rel="stylesheet" href="../style.css?v=a605257e84">
+</head>
+<body data-demo="stern-gerlach">
+
+<nav class="tabs" aria-label="Demos">
+<a class="all" href="../">All demos</a>
+<a href="../tunnelling/">Tunnelling</a>
+<a href="../double-slit/">Double slit</a>
+<a href="../path-integral/">Path integral</a>
+<a href="../aharonov-bohm/">Aharonov–Bohm</a>
+<a href="../carpet/">Quantum carpet</a>
+<a href="../bloch-oscillations/">Bloch oscillations</a>
+<a href="../cat/">Cat state</a>
+<a href="../hydrogen/">Hydrogen</a>
+<a href="../bloch/">Bloch sphere</a>
+<a href="../zeno/">Quantum Zeno</a>
+<a href="../bell/">Bell test</a>
+<a href="../eraser/">Quantum eraser</a>
+<a href="../ghost/">Ghost imaging</a>
+<a href="../hong-ou-mandel/">Hong–Ou–Mandel</a>
+<a href="../reference-frames/">Reference frames</a>
+<a href="../grover/">Grover's search</a>
+<a href="../shor/">Shor's algorithm</a>
+<a href="../ion-gate/">Trapped-ion gate</a>
+<a href="../hanbury-brown-twiss/">Hanbury Brown–Twiss</a>
+<a href="../condensate/">Condensation</a>
+<a href="../stern-gerlach/" aria-current="page">Stern–Gerlach</a>
+<a href="../squeezing/">Spin squeezing</a>
+<a href="../teleportation/">Teleportation</a>
+<a href="../sandbox/">Sandbox</a>
+<a href="../eigenstates/">Eigenstates</a>
+<a href="../bowling/">Bowling</a>
+<a href="../golf/">Mini golf</a>
+<a href="../galton/">Galton board</a>
+<a href="../sculptor/">Orbital sculptor</a>
+<a href="../catch/">Catch the electron</a>
+<a href="../interferometer/">Interferometer</a>
+<a href="../noughts/">Noughts and crosses</a>
+<a href="../starlight/">Name that star</a>
+<a href="../periodic/">Periodic table</a>
+<a href="../bragg/">Bragg pulses</a>
+<a href="../superposed-bragg/">Two Bragg pulses in one</a>
+</nav>
+
+<main>
+<section class="demo"></section>
+<section class="notes">
+<h2>What is computed, and what is drawn</h2>
+<div class="columns">
+<div><h3>The chances</h3><p>An atom that left one magnet in a given beam goes to each beam of the next with the square of an element of the rotation matrix for the angle between them. For spin ½ that is cos²(θ/2) for the same beam. Each atom's way is drawn from these chances, magnet by magnet.</p></div>
+<div><h3>The atoms</h3><p>A silver atom has one outer electron, and its spin ½ is all that the magnet feels. Metastable helium, the 2³S₁ state used in experiments with single atoms, has spin 1. From the oven they come unpolarised: every beam of the first magnet is equally full, however that magnet is turned.</p></div>
+<div><h3>Turning the magnets</h3><p>Drag a magnet in the picture, or use the sliders. Angles are from upright, clockwise as an atom flying along sees them, in steps of 5°. A magnet's upper beam is the one towards its pointed pole, also when the magnet is upside down. Only the angles between magnets matter to the shares, so turning them all together turns the spots and nothing else. Every turn starts the count again: atoms from two settings are never added up.</p></div>
+<div><h3>The picture</h3><p>The beams are drawn far wider apart than they are: Stern and Gerlach's were 0.2 mm apart. The magnets are ideal, and the way between them turns no spin. The classical magnets are imagined to keep their direction in flight; real ones would also turn round the field.</p></div>
+</div>
+</section>
+</main>
+<noscript><p class="top">Stern–Gerlach: A magnet splits a beam of atoms in two, and a second one makes them forget it. It is worked out in your browser, so it needs JavaScript.</p></noscript>
+
+<script type="module" src="../main.js?v=a605257e84"></script>
+</body>
+</html>

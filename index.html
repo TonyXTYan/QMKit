@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>QMKit: quantum mechanics, live in your browser</title>
+<meta name="description" content="Quantum mechanics solved live in the browser with QMKit, in 36 demos: Tunnelling, Double slit, Path integral, Aharonov–Bohm effect, Quantum carpet, Bloch oscillations, A cat state fading, Hydrogen, Bloch sphere, Quantum Zeno, Bell test, Quantum eraser, Ghost imaging, Hong–Ou–Mandel, Reference frames, Grover's search, Shor's algorithm, Trapped-ion gate, Hanbury Brown–Twiss, Bose–Einstein condensation, Stern–Gerlach, Spin squeezing, Teleportation, Wavefunction sandbox, Eigenstate sandbox, Wavefunction bowling, Quantum mini golf, Quantum Galton board, Orbital sculptor, Catch the electron, Close the interferometer, Quantum noughts and crosses, Name that star, Build the periodic table, Bragg pulses, Superposed Bragg pulses.">
+<meta name="theme-color" content="#000000">
+<script>
+// Demos used to be tabs of one page, with addresses such as #hydrogen.
+{
+  const names = ["tunnelling","double-slit","path-integral","aharonov-bohm","carpet","bloch-oscillations","cat","hydrogen","bloch","zeno","bell","eraser","ghost","hong-ou-mandel","reference-frames","grover","shor","ion-gate","hanbury-brown-twiss","condensate","stern-gerlach","squeezing","teleportation","sandbox","eigenstates","bowling","golf","galton","sculptor","catch","interferometer","noughts","starlight","periodic","bragg","superposed-bragg"];
+  const name = location.hash.slice(1);
+  if (names.includes(name)) location.replace(`${name}/`);
+}
+</script>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=STIX+Two+Text:ital,wght@0,400;0,500;1,400&amp;display=swap">
+<link rel="stylesheet" href="style.css?v=a605257e84">
+</head>
+<body>
+
+<header class="top">
+<h1>QMKit</h1>
+<p>Quantum mechanics, solved in your browser while you watch. <svg class="wheel" viewBox="-36 -36 72 72" role="img" aria-label="Colour wheel: hue runs once round as the phase goes from 0 to 2π"><path fill="rgb(243 142 168)" d="M23.00 0.00L36.00 0.00L35.59 -5.40L22.74 -3.45Z"/><path fill="rgb(245 142 157)" d="M22.80 -3.00L35.69 -4.70L34.58 -10.00L22.10 -6.39Z"/><path fill="rgb(246 143 146)" d="M22.22 -5.95L34.77 -9.32L32.98 -14.43L21.07 -9.22Z"/><path fill="rgb(246 144 135)" d="M21.25 -8.80L33.26 -13.78L30.82 -18.61L19.69 -11.89Z"/><path fill="rgb(246 146 124)" d="M19.92 -11.50L31.18 -18.00L28.12 -22.47L17.97 -14.36Z"/><path fill="rgb(244 149 113)" d="M18.25 -14.00L28.56 -21.92L24.95 -25.95L15.94 -16.58Z"/><path fill="rgb(241 152 103)" d="M16.26 -16.26L25.46 -25.46L21.35 -28.99L13.64 -18.52Z"/><path fill="rgb(237 155 94)" d="M14.00 -18.25L21.92 -28.56L17.38 -31.52L11.11 -20.14Z"/><path fill="rgb(232 159 86)" d="M11.50 -19.92L18.00 -31.18L13.12 -33.52L8.38 -21.42Z"/><path fill="rgb(226 163 79)" d="M8.80 -21.25L13.78 -33.26L8.63 -34.95L5.52 -22.33Z"/><path fill="rgb(220 167 75)" d="M5.95 -22.22L9.32 -34.77L4.00 -35.78L2.55 -22.86Z"/><path fill="rgb(212 171 72)" d="M3.00 -22.80L4.70 -35.69L-0.71 -35.99L-0.45 -23.00Z"/><path fill="rgb(203 175 73)" d="M0.00 -23.00L0.00 -36.00L-5.40 -35.59L-3.45 -22.74Z"/><path fill="rgb(194 179 76)" d="M-3.00 -22.80L-4.70 -35.69L-10.00 -34.58L-6.39 -22.10Z"/><path fill="rgb(184 183 81)" d="M-5.95 -22.22L-9.32 -34.77L-14.43 -32.98L-9.22 -21.07Z"/><path fill="rgb(173 187 88)" d="M-8.80 -21.25L-13.78 -33.26L-18.61 -30.82L-11.89 -19.69Z"/><path fill="rgb(161 190 97)" d="M-11.50 -19.92L-18.00 -31.18L-22.47 -28.12L-14.36 -17.97Z"/><path fill="rgb(148 193 107)" d="M-14.00 -18.25L-21.92 -28.56L-25.95 -24.95L-16.58 -15.94Z"/><path fill="rgb(135 196 117)" d="M-16.26 -16.26L-25.46 -25.46L-28.99 -21.35L-18.52 -13.64Z"/><path fill="rgb(122 198 128)" d="M-18.25 -14.00L-28.56 -21.92L-31.52 -17.38L-20.14 -11.11Z"/><path fill="rgb(107 200 140)" d="M-19.92 -11.50L-31.18 -18.00L-33.52 -13.12L-21.42 -8.38Z"/><path fill="rgb(93 202 151)" d="M-21.25 -8.80L-33.26 -13.78L-34.95 -8.63L-22.33 -5.52Z"/><path fill="rgb(78 202 163)" d="M-22.22 -5.95L-34.77 -9.32L-35.78 -4.00L-22.86 -2.55Z"/><path fill="rgb(63 203 174)" d="M-22.80 -3.00L-35.69 -4.70L-35.99 0.71L-23.00 0.45Z"/><path fill="rgb(49 203 186)" d="M-23.00 -0.00L-36.00 -0.00L-35.59 5.40L-22.74 3.45Z"/><path fill="rgb(37 202 196)" d="M-22.80 3.00L-35.69 4.70L-34.58 10.00L-22.10 6.39Z"/><path fill="rgb(31 201 207)" d="M-22.22 5.95L-34.77 9.32L-32.98 14.43L-21.07 9.22Z"/><path fill="rgb(34 199 216)" d="M-21.25 8.80L-33.26 13.78L-30.82 18.61L-19.69 11.89Z"/><path fill="rgb(44 197 225)" d="M-19.92 11.50L-31.18 18.00L-28.12 22.47L-17.97 14.36Z"/><path fill="rgb(58 195 233)" d="M-18.25 14.00L-28.56 21.92L-24.95 25.95L-15.94 16.58Z"/><path fill="rgb(72 192 240)" d="M-16.26 16.26L-25.46 25.46L-21.35 28.99L-13.64 18.52Z"/><path fill="rgb(87 189 246)" d="M-14.00 18.25L-21.92 28.56L-17.38 31.52L-11.11 20.14Z"/><path fill="rgb(101 185 250)" d="M-11.50 19.92L-18.00 31.18L-13.12 33.52L-8.38 21.42Z"/><path fill="rgb(114 182 254)" d="M-8.80 21.25L-13.78 33.26L-8.63 34.95L-5.52 22.33Z"/><path fill="rgb(128 178 255)" d="M-5.95 22.22L-9.32 34.77L-4.00 35.78L-2.55 22.86Z"/><path fill="rgb(140 174 255)" d="M-3.00 22.80L-4.70 35.69L0.71 35.99L0.45 23.00Z"/><path fill="rgb(152 171 255)" d="M-0.00 23.00L-0.00 36.00L5.40 35.59L3.45 22.74Z"/><path fill="rgb(164 167 255)" d="M3.00 22.80L4.70 35.69L10.00 34.58L6.39 22.10Z"/><path fill="rgb(174 163 252)" d="M5.95 22.22L9.32 34.77L14.43 32.98L9.22 21.07Z"/><path fill="rgb(184 160 247)" d="M8.80 21.25L13.78 33.26L18.61 30.82L11.89 19.69Z"/><path fill="rgb(194 157 242)" d="M11.50 19.92L18.00 31.18L22.47 28.12L14.36 17.97Z"/><path fill="rgb(203 154 235)" d="M14.00 18.25L21.92 28.56L25.95 24.95L16.58 15.94Z"/><path fill="rgb(211 151 228)" d="M16.26 16.26L25.46 25.46L28.99 21.35L18.52 13.64Z"/><path fill="rgb(218 148 219)" d="M18.25 14.00L28.56 21.92L31.52 17.38L20.14 11.11Z"/><path fill="rgb(225 146 210)" d="M19.92 11.50L31.18 18.00L33.52 13.12L21.42 8.38Z"/><path fill="rgb(231 144 200)" d="M21.25 8.80L33.26 13.78L34.95 8.63L22.33 5.52Z"/><path fill="rgb(236 143 190)" d="M22.22 5.95L34.77 9.32L35.78 4.00L22.86 2.55Z"/><path fill="rgb(240 142 179)" d="M22.80 3.00L35.69 4.70L35.99 -0.71L23.00 -0.45Z"/></svg> Colour is the phase of ψ, and brightness is its size.</p>
+<button class="motion" type="button" hidden>Pause the pictures</button>
+</header>
+
+<nav class="kinds" aria-label="QMKit">
+<a href="#educational">Educational <span>23</span></a>
+<a href="#games">Games and sandboxes <span>11</span></a>
+<a href="#utilities">Utilities <span>3</span></a>
+</nav>
+
+<main>
+<section id="educational">
+<h2>Educational</h2>
+<p>Watch an effect happen, change what causes it, and read how it is worked out.</p>
+<ul class="grid">
+<li><a class="card" href="tunnelling/"><span class="picture"><img src="thumbs/tunnelling.webp" width="1024" height="640" alt="" loading="lazy" decoding="async"><video src="thumbs/tunnelling.mp4" width="1024" height="640" muted loop playsinline preload="none" tabindex="-1" aria-hidden="true"></video></span>
+<h3>Tunnelling</h3><p>A wave meets a wall too high to climb, and some of it gets through.</p></a></li>
+<li><a class="card" href="double-slit/"><span class="picture"><img src="thumbs/double-slit.webp" width="1024" height="640" alt="" loading="lazy" decoding="async"><video src="thumbs/double-slit.mp4" width="1024" height="640" muted loop playsinline preload="none" tabindex="-1" aria-hidden="true"></video></span>
+<h3>Double slit</h3><p>Particles land one at a time, and fringes build up out of the dots.</p></a></li>
+<li><a class="card" href="path-integral/"><span class="picture"><img src="thumbs/path-integral.webp" width="1024" height="640" alt="" loading="lazy" decoding="async"><video src="thumbs/path-integral.mp4" width="1024" height="640" muted loop playsinline preload="none" tabindex="-1" aria-hidden="true"></video></span>
+<h3>Path integral</h3><p>Every path adds an arrow. Most of them cancel, and what is left is the answer.</p></a></li>
+<li><a class="card" href="aharonov-bohm/"><span class="picture"><img src="thumbs/aharonov-bohm.webp" width="1024" height="640" alt="" loading="lazy" decoding="async"><video src="thumbs/aharonov-bohm.mp4" width="1024" height="640" muted loop playsinline preload="none" tabindex="-1" aria-hidden="true"></video></span>
+<h3>Aharonov–Bohm effect</h3><p>A magnetic field that the electron never meets still moves its fringes.</p></a></li>
+<li><a class="card" href="carpet/"><span class="picture"><img src="thumbs/carpet.webp" width="1024" height="640" alt="" loading="lazy" decoding="async"><video src="thumbs/carpet.mp4" width="1024" height="640" muted loop playsinline preload="none" tabindex="-1" aria-hidden="true"></video></span>
+<h3>Quantum carpet</h3><p>A particle in a box spreads, splits into copies of itself and comes back whole.</p></a></li>
+<li><a class="card" href="bloch-oscillations/"><span class="picture"><img src="thumbs/bloch-oscillations.webp" width="1024" height="640" alt="" loading="lazy" decoding="async"><video src="thumbs/bloch-oscillations.mp4" width="1024" height="640" muted loop playsinline preload="none" tabindex="-1" aria-hidden="true"></video></span>
+<h3>Bloch oscillations</h3><p>A steady push on a wave in a lattice only makes it swing to and fro.</p></a></li>
+<li><a class="card" href="cat/"><span class="picture"><img src="thumbs/cat.webp" width="1024" height="640" alt="" loading="lazy" decoding="async"><video src="thumbs/cat.mp4" width="1024" height="640" muted loop playsinline preload="none" tabindex="-1" aria-hidden="true"></video></span>
+<h3>A cat state fading</h3><p>In two places at once, until a little lost energy makes it one or the other.</p></a></li>
+<li><a class="card" href="hydrogen/"><span class="picture"><img src="thumbs/hydrogen.webp" width="1024" height="640" alt="" loading="lazy" decoding="async"><video src="thumbs/hydrogen.mp4" width="1024" height="640" muted loop playsinline preload="none" tabindex="-1" aria-hidden="true"></video></span>
+<h3>Hydrogen</h3><p>In a mix of two states the electron's cloud swings from side to side.</p></a></li>
+<li><a class="card" href="bloch/"><span class="picture"><img src="thumbs/bloch.webp" width="1024" height="640" alt="" loading="lazy" decoding="async"><video src="thumbs/bloch.mp4" width="1024" height="640" muted loop playsinline preload="none" tabindex="-1" aria-hidden="true"></video></span>
+<h3>Bloch sphere</h3><p>The state of one qubit is a point on a ball, and pulses drive it round.</p></a></li>
+<li><a class="card" href="zeno/"><span class="picture"><img src="thumbs/zeno.webp" width="1024" height="640" alt="" loading="lazy" decoding="async"><video src="thumbs/zeno.mp4" width="1024" height="640" muted loop playsinline preload="none" tabindex="-1" aria-hidden="true"></video></span>
+<h3>Quantum Zeno</h3><p>Look at an atom often enough and it hardly ever leaves.</p></a></li>
+<li><a class="card" href="bell/"><span class="picture"><img src="thumbs/bell.webp" width="1024" height="640" alt="" loading="lazy" decoding="async"><video src="thumbs/bell.mp4" width="1024" height="640" muted loop playsinline preload="none" tabindex="-1" aria-hidden="true"></video></span>
+<h3>Bell test</h3><p>Pairs of spins agree more than any answers fixed in advance could.</p></a></li>
+<li><a class="card" href="eraser/"><span class="picture"><img src="thumbs/eraser.webp" width="1024" height="640" alt="" loading="lazy" decoding="async"><video src="thumbs/eraser.mp4" width="1024" height="640" muted loop playsinline preload="none" tabindex="-1" aria-hidden="true"></video></span>
+<h3>Quantum eraser</h3><p>Sort the same dots by what their partners answered, and fringes appear.</p></a></li>
+<li><a class="card" href="ghost/"><span class="picture"><img src="thumbs/ghost.webp" width="1024" height="640" alt="" loading="lazy" decoding="async"><video src="thumbs/ghost.mp4" width="1024" height="640" muted loop playsinline preload="none" tabindex="-1" aria-hidden="true"></video></span>
+<h3>Ghost imaging</h3><p>A camera pictures an object that none of its own photons went near.</p></a></li>
+<li><a class="card" href="hong-ou-mandel/"><span class="picture"><img src="thumbs/hong-ou-mandel.webp" width="1024" height="640" alt="" loading="lazy" decoding="async"><video src="thumbs/hong-ou-mandel.mp4" width="1024" height="640" muted loop playsinline preload="none" tabindex="-1" aria-hidden="true"></video></span>
+<h3>Hong–Ou–Mandel</h3><p>Two identical photons that meet at a half mirror leave it together.</p></a></li>
+<li><a class="card" href="reference-frames/"><span class="picture"><img src="thumbs/reference-frames.webp" width="1024" height="640" alt="" loading="lazy" decoding="async"><video src="thumbs/reference-frames.mp4" width="1024" height="640" muted loop playsinline preload="none" tabindex="-1" aria-hidden="true"></video></span>
+<h3>Reference frames</h3><p>Seen from a particle in two places, the lab is what is in two places.</p></a></li>
+<li><a class="card" href="grover/"><span class="picture"><img src="thumbs/grover.webp" width="1024" height="640" alt="" loading="lazy" decoding="async"><video src="thumbs/grover.mp4" width="1024" height="640" muted loop playsinline preload="none" tabindex="-1" aria-hidden="true"></video></span>
+<h3>Grover's search</h3><p>A quantum computer finds one place out of a thousand in 25 steps.</p></a></li>
+<li><a class="card" href="shor/"><span class="picture"><img src="thumbs/shor.webp" width="1024" height="640" alt="" loading="lazy" decoding="async"><video src="thumbs/shor.mp4" width="1024" height="640" muted loop playsinline preload="none" tabindex="-1" aria-hidden="true"></video></span>
+<h3>Shor's algorithm</h3><p>A hidden period turns into sharp lines of interference, and they split a number.</p></a></li>
+<li><a class="card" href="ion-gate/"><span class="picture"><img src="thumbs/ion-gate.webp" width="1024" height="640" alt="" loading="lazy" decoding="async"><video src="thumbs/ion-gate.mp4" width="1024" height="640" muted loop playsinline preload="none" tabindex="-1" aria-hidden="true"></video></span>
+<h3>Trapped-ion gate</h3><p>Two ions share a wobble, trace a loop with it and come out entangled.</p></a></li>
+<li><a class="card" href="hanbury-brown-twiss/"><span class="picture"><img src="thumbs/hanbury-brown-twiss.webp" width="1024" height="640" alt="" loading="lazy" decoding="async"><video src="thumbs/hanbury-brown-twiss.mp4" width="1024" height="640" muted loop playsinline preload="none" tabindex="-1" aria-hidden="true"></video></span>
+<h3>Hanbury Brown–Twiss</h3><p>Helium-4 atoms land in clumps, and helium-3 atoms keep their distance.</p></a></li>
+<li><a class="card" href="condensate/"><span class="picture"><img src="thumbs/condensate.webp" width="1024" height="640" alt="" loading="lazy" decoding="async"><video src="thumbs/condensate.mp4" width="1024" height="640" muted loop playsinline preload="none" tabindex="-1" aria-hidden="true"></video></span>
+<h3>Bose–Einstein condensation</h3><p>Cool a cloud of helium and one sharp wave rises out of the hill.</p></a></li>
+<li><a class="card" href="stern-gerlach/"><span class="picture"><img src="thumbs/stern-gerlach.webp" width="1024" height="640" alt="" loading="lazy" decoding="async"><video src="thumbs/stern-gerlach.mp4" width="1024" height="640" muted loop playsinline preload="none" tabindex="-1" aria-hidden="true"></video></span>
+<h3>Stern–Gerlach</h3><p>A magnet splits a beam of atoms in two, and a second one makes them forget it.</p></a></li>
+<li><a class="card" href="squeezing/"><span class="picture"><img src="thumbs/squeezing.webp" width="1024" height="640" alt="" loading="lazy" decoding="async"><video src="thumbs/squeezing.mp4" width="1024" height="640" muted loop playsinline preload="none" tabindex="-1" aria-hidden="true"></video></span>
+<h3>Spin squeezing</h3><p>Twist the noise of many atoms until they beat the standard quantum limit.</p></a></li>
+<li><a class="card" href="teleportation/"><span class="picture"><img src="thumbs/teleportation.webp" width="1024" height="640" alt="" loading="lazy" decoding="async"><video src="thumbs/teleportation.mp4" width="1024" height="640" muted loop playsinline preload="none" tabindex="-1" aria-hidden="true"></video></span>
+<h3>Teleportation</h3><p>Send an unknown quantum state across with one shared pair and two bits.</p></a></li>
+</ul>
+</section>
+<section id="games">
+<h2>Games and sandboxes</h2>
+<p>Throw, trap, sculpt and catch a wavefunction.</p>
+<ul class="grid">
+<li><a class="card" href="sandbox/"><span class="picture"><img src="thumbs/sandbox.webp" width="1024" height="640" alt="" loading="lazy" decoding="async"><video src="thumbs/sandbox.mp4" width="1024" height="640" muted loop playsinline preload="none" tabindex="-1" aria-hidden="true"></video></span>
+<h3>Wavefunction sandbox</h3><p>Paint hills and hollows, throw waves at them, and look for the particle.</p></a></li>
+<li><a class="card" href="eigenstates/"><span class="picture"><img src="thumbs/eigenstates.webp" width="1024" height="640" alt="" loading="lazy" decoding="async"><video src="thumbs/eigenstates.mp4" width="1024" height="640" muted loop playsinline preload="none" tabindex="-1" aria-hidden="true"></video></span>
+<h3>Eigenstate sandbox</h3><p>Draw a box of any shape, and see and hear the quantum states that fit inside.</p></a></li>
+<li><a class="card" href="bowling/"><span class="picture"><img src="thumbs/bowling.webp" width="1024" height="640" alt="" loading="lazy" decoding="async"><video src="thumbs/bowling.mp4" width="1024" height="640" muted loop playsinline preload="none" tabindex="-1" aria-hidden="true"></video></span>
+<h3>Wavefunction bowling</h3><p>A wave rolls at ten pins, goes round all of them, and one touch decides which ones fall.</p></a></li>
+<li><a class="card" href="golf/"><span class="picture"><img src="thumbs/golf.webp" width="1024" height="640" alt="" loading="lazy" decoding="async"><video src="thumbs/golf.mp4" width="1024" height="640" muted loop playsinline preload="none" tabindex="-1" aria-hidden="true"></video></span>
+<h3>Quantum mini golf</h3><p>Putt a wave over hills and through thin walls, then see whether it is in the cup.</p></a></li>
+<li><a class="card" href="galton/"><span class="picture"><img src="thumbs/galton.webp" width="1024" height="640" alt="" loading="lazy" decoding="async"><video src="thumbs/galton.mp4" width="1024" height="640" muted loop playsinline preload="none" tabindex="-1" aria-hidden="true"></video></span>
+<h3>Quantum Galton board</h3><p>A wave goes both ways at every peg. Watch it on the way down, and the bell curve returns.</p></a></li>
+<li><a class="card" href="sculptor/"><span class="picture"><img src="thumbs/sculptor.webp" width="1024" height="640" alt="" loading="lazy" decoding="async"><video src="thumbs/sculptor.mp4" width="1024" height="640" muted loop playsinline preload="none" tabindex="-1" aria-hidden="true"></video></span>
+<h3>Orbital sculptor</h3><p>Mix eight states of hydrogen into one glowing cloud, and watch it move.</p></a></li>
+<li><a class="card" href="catch/"><span class="picture"><img src="thumbs/catch.webp" width="1024" height="640" alt="" loading="lazy" decoding="async"><video src="thumbs/catch.mp4" width="1024" height="640" muted loop playsinline preload="none" tabindex="-1" aria-hidden="true"></video></span>
+<h3>Catch the electron</h3><p>Lead a trap to a passing electron and squeeze. Too hard, and it bursts out.</p></a></li>
+<li><a class="card" href="interferometer/"><span class="picture"><img src="thumbs/interferometer.webp" width="1024" height="640" alt="" loading="lazy" decoding="async"><video src="thumbs/interferometer.mp4" width="1024" height="640" muted loop playsinline preload="none" tabindex="-1" aria-hidden="true"></video></span>
+<h3>Close the interferometer</h3><p>Place pulses of light so that the halves of an atom cloud meet and interfere.</p></a></li>
+<li><a class="card" href="noughts/"><span class="picture"><img src="thumbs/noughts.webp" width="1024" height="640" alt="" loading="lazy" decoding="async"><video src="thumbs/noughts.mp4" width="1024" height="640" muted loop playsinline preload="none" tabindex="-1" aria-hidden="true"></video></span>
+<h3>Quantum noughts and crosses</h3><p>Each mark sits in two squares at once, until a loop of them has to settle.</p></a></li>
+<li><a class="card" href="starlight/"><span class="picture"><img src="thumbs/starlight.webp" width="1024" height="640" alt="" loading="lazy" decoding="async"><video src="thumbs/starlight.mp4" width="1024" height="640" muted loop playsinline preload="none" tabindex="-1" aria-hidden="true"></video></span>
+<h3>Name that star</h3><p>Find the elements whose lines are in a star's light, against the clock.</p></a></li>
+<li><a class="card" href="periodic/"><span class="picture"><img src="thumbs/periodic.webp" width="1024" height="640" alt="" loading="lazy" decoding="async"><video src="thumbs/periodic.mp4" width="1024" height="640" muted loop playsinline preload="none" tabindex="-1" aria-hidden="true"></video></span>
+<h3>Build the periodic table</h3><p>Add electrons, no two in the same state, and the table takes shape by itself.</p></a></li>
+</ul>
+</section>
+<section id="utilities">
+<h2>Utilities</h2>
+<p>Calculators for the lab, and a check of your graphics card.</p>
+<ul class="grid">
+<li><a class="card" href="bragg/"><span class="picture"><img src="thumbs/bragg.webp" width="1024" height="640" alt="" loading="lazy" decoding="async"><video src="thumbs/bragg.mp4" width="1024" height="640" muted loop playsinline preload="none" tabindex="-1" aria-hidden="true"></video></span>
+<h3>Bragg pulses</h3><p>Design a mirror or a beam splitter for helium atoms made of light.</p></a></li>
+<li><a class="card" href="superposed-bragg/"><span class="picture"><img src="thumbs/superposed-bragg.webp" width="1024" height="640" alt="" loading="lazy" decoding="async"><video src="thumbs/superposed-bragg.mp4" width="1024" height="640" muted loop playsinline preload="none" tabindex="-1" aria-hidden="true"></video></span>
+<h3>Superposed Bragg pulses</h3><p>Address two velocities with one pulse of light, and give each its own phase.</p></a></li>
+<li><a class="card" href="gpu/"><span class="picture"><img src="thumbs/gpu.webp" width="1024" height="640" alt="" loading="lazy" decoding="async"><video src="thumbs/gpu.mp4" width="1024" height="640" muted loop playsinline preload="none" tabindex="-1" aria-hidden="true"></video></span>
+<h3>GPU check</h3><p>See how fast QMKit runs on your graphics card, and whether it gets the same answer.</p></a></li>
+</ul>
+</section>
+</main>
+
+<script>
+// A picture is fetched and plays only while it is on screen, over a still of itself that stays where a browser will not play it.
+// Someone who asked their system for less motion gets the stills. The button is for everyone else, or to change that.
+{
+  const button = document.querySelector(".motion");
+  const videos = document.querySelectorAll("video");
+  const seen = new Set();
+  let moving = !matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const follow = (video) => {
+    if (moving && seen.has(video)) video.play().catch(() => {});
+    else video.pause();
+  };
+  const show = () => { button.textContent = moving ? "Pause the pictures" : "Play the pictures"; };
+  const watch = new IntersectionObserver((entries) => {
+    for (const { target, isIntersecting } of entries) {
+      seen[isIntersecting ? "add" : "delete"](target);
+      follow(target);
+    }
+  }, { rootMargin: "80px" });
+  for (const video of videos) {
+    video.addEventListener("playing", () => video.classList.add("on"), { once: true });
+    watch.observe(video);
+  }
+  button.addEventListener("click", () => {
+    moving = !moving;
+    videos.forEach(follow);
+    show();
+  });
+  show();
+  button.hidden = !videos.length;
+}
+</script>
+</body>
+</html>

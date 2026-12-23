@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quantum noughts and crosses · QMKit demos</title>
+<meta name="description" content="Each mark sits in two squares at once, until a loop of them has to settle.">
+<meta name="theme-color" content="#000000">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=STIX+Two+Text:ital,wght@0,400;0,500;1,400&amp;display=swap">
+<link rel="stylesheet" href="../style.css?v=a605257e84">
+</head>
+<body data-demo="noughts">
+
+<nav class="tabs" aria-label="Demos">
+<a class="all" href="../">All demos</a>
+<a href="../tunnelling/">Tunnelling</a>
+<a href="../double-slit/">Double slit</a>
+<a href="../path-integral/">Path integral</a>
+<a href="../aharonov-bohm/">Aharonov–Bohm</a>
+<a href="../carpet/">Quantum carpet</a>
+<a href="../bloch-oscillations/">Bloch oscillations</a>
+<a href="../cat/">Cat state</a>
+<a href="../hydrogen/">Hydrogen</a>
+<a href="../bloch/">Bloch sphere</a>
+<a href="../zeno/">Quantum Zeno</a>
+<a href="../bell/">Bell test</a>
+<a href="../eraser/">Quantum eraser</a>
+<a href="../ghost/">Ghost imaging</a>
+<a href="../hong-ou-mandel/">Hong–Ou–Mandel</a>
+<a href="../reference-frames/">Reference frames</a>
+<a href="../grover/">Grover's search</a>
+<a href="../shor/">Shor's algorithm</a>
+<a href="../ion-gate/">Trapped-ion gate</a>
+<a href="../hanbury-brown-twiss/">Hanbury Brown–Twiss</a>
+<a href="../condensate/">Condensation</a>
+<a href="../stern-gerlach/">Stern–Gerlach</a>
+<a href="../squeezing/">Spin squeezing</a>
+<a href="../teleportation/">Teleportation</a>
+<a href="../sandbox/">Sandbox</a>
+<a href="../eigenstates/">Eigenstates</a>
+<a href="../bowling/">Bowling</a>
+<a href="../golf/">Mini golf</a>
+<a href="../galton/">Galton board</a>
+<a href="../sculptor/">Orbital sculptor</a>
+<a href="../catch/">Catch the electron</a>
+<a href="../interferometer/">Interferometer</a>
+<a href="../noughts/" aria-current="page">Noughts and crosses</a>
+<a href="../starlight/">Name that star</a>
+<a href="../periodic/">Periodic table</a>
+<a href="../bragg/">Bragg pulses</a>
+<a href="../superposed-bragg/">Two Bragg pulses in one</a>
+</nav>
+
+<main>
+<section class="demo"></section>
+<section class="notes">
+<h2>What is computed, and what is drawn</h2>
+<div class="columns">
+<div><h3>Whose game it is</h3><p>Allan Goff invented it to show superposition without mathematics, and described it in the American Journal of Physics 74, 962 (2006). The rules here are his, down to the half point. The sum of boards, the figures and the computer's play were worked out for this page.</p></div>
+<div><h3>What is quantum mechanics</h3><p>A mark in squares a and b is the state (|a⟩ + |b⟩)/√2. The boards beside the game are the terms of the whole state, all with the same amplitude, and the entanglement is computed from that. Two marks in the same two squares are a Bell pair. A longer loop is a GHZ state: two boards are left, each mark holds one bit of entanglement, and to see one mark is to know them all.</p></div>
+<div><h3>What is only the game's: the measurement</h3><p>In nature nothing makes a loop settle. It could stay in both ways for as long as nobody looks. And whoever looks cannot choose what to find: each way comes up half the time. In Goff's game the player who did not close the loop chooses. Set the loop to be settled by chance for the rule that nature has.</p></div>
+<div><h3>What is only the game's: no two in a square</h3><p>Marks that go to either of their squares at random would often meet. The game drops those terms and shares out what is left evenly. In a laboratory that means throwing runs away: a loop of n marks survives in 2 of 2ⁿ. You can see that something was thrown away. A cross alone has odds of 1/2 for each square, but once a nought shares one of them, 2/3 for the other. No operation that only asks where the cross is, and moves the nought accordingly, can change the odds of the cross.</p></div>
+<div><h3>What the game cannot show</h3><p>Suppose that each mark sat in just one of its squares all along and nobody knew which. With the same runs thrown away, and loops settled by chance, the games would come out just the same. What tells the two apart is interference between the boards, or a Bell test, and no move in the game does either. So the state here is a true one, but the game never puts it to the proof.</p></div>
+<div><h3>Perfect play</h3><p>The computer goes through every way that a game can go on. By Goff's rule crosses can always get one point to a half, but only if they start in two opposite corners. After any other start best play ends level. If chance settles the loops, the best start is two corners on the same side, worth a lead of half a point on average.</p></div>
+</div>
+</section>
+</main>
+<noscript><p class="top">Quantum noughts and crosses: Each mark sits in two squares at once, until a loop of them has to settle. It is worked out in your browser, so it needs JavaScript.</p></noscript>
+
+<script type="module" src="../main.js?v=a605257e84"></script>
+</body>
+</html>

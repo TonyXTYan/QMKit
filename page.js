@@ -1,0 +1,58 @@
+// Puts a demo on its page: its picture with its buttons, whatever it brings of its own, and the panel below. The demo itself knows
+// nothing of this page, and this file knows nothing about any one demo. The rest of the page is there already, from tools/pages.mjs.
+
+import { mount } from "./kit/mount.js?v=a605257e84";
+import { panel } from "./kit/panel.js?v=a605257e84";
+
+/** Settings survive a reload, and a look at another demo, in this tab of the browser. */
+const store = {
+  read(name) {
+    try {
+      return JSON.parse(sessionStorage.getItem(`qmkit-${name}`) ?? "{}");
+    } catch {
+      return {}; // no storage here, so the defaults stand
+    }
+  },
+  write(name, params) {
+    try {
+      sessionStorage.setItem(`qmkit-${name}`, JSON.stringify(params));
+    } catch { /* as above */ }
+  },
+};
+const box = (parent, name) => {
+  const e = Object.assign(document.createElement("div"), { className: name });
+  parent.append(e);
+  return e;
+};
+
+export function place(demo, section) {
+  const { name } = demo;
+  const stage = box(section, ["stage", demo.shape].filter(Boolean).join(" "));
+  const options = { buttons: !demo.bare, watch: section };
+  let view;
+  try {
+    view = mount(stage, demo, { ...options, params: store.read(name) });
+  } catch {
+    stage.replaceChildren(); // settings kept from another version of the page
+    view = mount(stage, demo, options);
+  }
+  demo.tools?.(view, box(section, "tools"));
+  panel(view, section, { heading: "h1" });
+  // Whoever opened the advanced part once has it open in every demo, until they close it.
+  const more = section.querySelector("details.advanced");
+  if (store.read("/advanced").open) more.open = true;
+  more.addEventListener("toggle", () => store.write("/advanced", { open: more.open }));
+  // Whatever changed them: a control, a preset, or something of the demo's own.
+  let kept = view.params;
+  view.on("frame", () => {
+    if (view.params !== kept) store.write(name, (kept = view.params));
+  });
+
+  // The row of demos scrolls sideways where it does not fit. Bring this one to its middle.
+  const here = document.querySelector('.tabs [aria-current="page"]');
+  if (here) {
+    const row = here.parentElement;
+    row.scrollLeft = here.offsetLeft - (row.clientWidth - here.offsetWidth) / 2;
+  }
+  return view;
+}

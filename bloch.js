@@ -1,0 +1,112 @@
+// A qubit on the Bloch sphere, driven by hand or through the two textbook pulse sequences.
+
+import { css, phaseColour } from "./kit/colour.js?v=a605257e84";
+import { STORY, choice, define, range } from "./kit/define.js?v=a605257e84";
+import { count, disc, percent, polyline, signed } from "./kit/draw.js?v=a605257e84";
+import { Globe } from "./kit/globe.js?v=a605257e84";
+import { canvas } from "./kit/pictures.js?v=a605257e84";
+import { BLOCH, BlochRun, rabiCurve, ramseyCurve, sequence } from "./sim.js?v=a605257e84";
+
+const SPAN = 1.5; // MHz of detuning either side in the Ramsey chart
+const POLE = 0.02; // nearer the axis than this, there is no phase to speak of
+const flat = (v) => Math.hypot(v[0], v[1]);
+
+const STORIES = {
+  hand: "Hold a button to shine the drive on the qubit, and let go to leave it alone. With some detuning it keeps turning about the poles while it waits. Try to land it on state 1.",
+  rabi: "A steady drive walks the state from 0 to 1 and back. Detune the drive and the circle tilts, so it turns faster and no longer reaches 1.",
+  ramsey: "A quarter turn, a wait, and another quarter turn. The wait turns any detuning into an angle, and the second pulse turns that angle into a probability. This is how atomic clocks are read.",
+};
+const KEYS = {
+  hand: "How likely state 1 has been over the last few microseconds.",
+  rabi: "Line: closed form. Bold: this run.",
+  ramsey: `Line: closed form against detuning. Dots: runs measured many times each. Drag the detuning to take more.`,
+};
+const byHand = (p) => p.mode === "hand";
+const drive = (axis, phase) => ({ label: `Hold: drive about ${axis}`, hold: ["drive", phase], release: ["drive", null], when: byHand });
+
+export default define({
+  name: "bloch",
+  title: "Bloch sphere",
+  line: "The state of one qubit is a point on a ball, and pulses drive it round.",
+  thumb: { from: 0, to: (p) => sequence(p.mode, p).total, width: 440 },
+  params: {
+    mode: choice("Pulses", [["rabi", "Rabi"], ["ramsey", "Ramsey"], ["hand", "By hand"]], "rabi"),
+    rabi: range("Strength of the drive", [0.25, 2, 0.05], 1, { text: (v) => `${v.toFixed(2)} MHz` }),
+    detuning: range("Detuning", [-1.5, 1.5, 0.05], 0.4, { text: (v) => `${signed(v, 2)} MHz` }),
+    wait: range("Wait between the pulses", [0.5, 4, 0.1], 2, { text: (v) => `${v.toFixed(1)} µs`, off: (p) => p.mode !== "ramsey" }),
+    window: range("Length of the steady drive, and of the chart", [1, 20, 0.5], BLOCH.window, { advanced: true, text: (v) => `${v.toFixed(1)} µs`, off: (p) => p.mode === "ramsey" }),
+    shots: range("Measurements for each dot", [10, 2000, 10], BLOCH.shots, { advanced: true, log: true, text: count, off: (p) => p.mode !== "ramsey", note: "Four times as many halve the scatter of the dots." }),
+  },
+  clock: { unit: "µs", step: 0.1, pace: () => 0.45 },
+  still: (p) => (byHand(p) ? 0 : 0.6 * sequence(p.mode, p).total),
+  simulate: (params, more) => new BlochRun(params, more),
+  readings: ({ v, p1, time }) => ({ x: v[0], y: v[1], z: v[2], p1, time }),
+  again: { act: "again" },
+  buttons: [drive("x", 0), drive("y", Math.PI / 2)],
+  pictures: {
+    stage: canvas(draw, {
+      home: () => ({ yaw: 2.6, pitch: 0.32 }),
+      low: -1.2,
+      high: 1.2,
+      label: "The Bloch sphere of a qubit, with its state as an arrow and the path it has taken. Arrow keys turn the view.",
+    }),
+    chart: canvas(chart, { label: "The chance of finding state 1, against time or against detuning" }),
+  },
+  words: ["Every pure state of a qubit is a point on this ball. State 0 is at the top, state 1 at the bottom, and equal superpositions of the two run round the middle, where the colour is the phase between them.", STORY],
+  tell: ({ v, p1, time }, { mode }) => ({
+    story: STORIES[mode],
+    key: KEYS[mode],
+    figure: [percent(p1), "chance of finding state 1"],
+    rows: [
+      ["Phase between the two states", flat(v) < POLE ? "none at a pole" : `${Math.round(((Math.atan2(v[1], v[0]) * 180) / Math.PI + 360) % 360)}°`],
+      ["Time in the pulse sequence", `${time.toFixed(2)} µs`],
+    ],
+  }),
+  notes: [
+    ["The model", "An ideal qubit in the frame that turns with the drive, so nothing here decoheres. Every step is an exact rotation."],
+    ["Units", "Frequencies are ordinary ones, not angular, and a microsecond takes about 2.2 seconds."],
+    ["The dots", "Dots in the Ramsey chart are simulated measurements: 100 random outcomes each unless the advanced settings say otherwise, drawn from the computed probability."],
+  ],
+});
+
+function draw(c, state) {
+  const { frame: { v, trail, on, held }, params, angle, theme, w, h, keep, room } = state;
+  // Buttons run under the ball, on a narrow screen in more than one row.
+  const [share, middle] = !room ? [0.42, 0.5] : w >= 620 ? [0.37, 0.475] : byHand(params) ? [0.26, 0.33] : [0.33, 0.43];
+  const ball = new Globe(angle, [w / 2, h * middle], Math.min(w * 0.36, h * share));
+  ball.skin(c, { theme, keep });
+  ball.circles(c, theme);
+  ball.letters(c, theme, [["|0⟩", [0, 0, 1], 1.13], ["|1⟩", [0, 0, -1], 1.13], ["x", [1, 0, 0]], ["y", [0, 1, 0]]]);
+
+  // The axis the state turns about, which tilts while the drive is on.
+  const omega = on ? params.rabi : 0;
+  const speed = Math.hypot(omega, params.detuning);
+  if (speed > 0) {
+    const phase = held ?? 0;
+    const axis = [omega * Math.cos(phase), omega * Math.sin(phase), params.detuning].map((q) => q / speed);
+    polyline(c, [ball.put(axis.map((q) => -q)), ball.put(axis)], theme.veil(0.5), 1.5, [6, 6]);
+  }
+  for (let i = 1; i < trail.length; i++) {
+    const [a, b] = [trail[i - 1], trail[i]];
+    c.globalAlpha = (ball.near(b) ? 1 : 0.35) * (1 - (trail.length - i) / BLOCH.trail) ** 1.5;
+    polyline(c, [ball.put(a), ball.put(b)], css(phaseColour(b[0], b[1])), b[3] ? 3 : 2);
+  }
+  c.globalAlpha = 1;
+  ball.arrow(c, theme, v);
+}
+
+function chart(c, { frame: { time, history, dots }, params, theme, w, h }) {
+  const y = (p) => h - 3 - p * (h - 8);
+  polyline(c, [[0, y(0)], [w, y(0)]], theme.rule, 1);
+  const curve = (f) => Array.from({ length: 401 }, (_, i) => [(i / 400) * w, y(f(i / 400))]);
+  if (params.mode === "ramsey") {
+    const x = (d) => ((d + SPAN) / (2 * SPAN)) * w;
+    for (const [d, p] of dots) disc(c, x(d), y(p), 3, theme.bar);
+    polyline(c, curve((s) => ramseyCurve(params, (2 * s - 1) * SPAN)), theme.strong, 2);
+    polyline(c, [[x(params.detuning), 0], [x(params.detuning), h]], theme.veil(0.45), 1);
+    return;
+  }
+  const from = byHand(params) ? Math.max(0, time - params.window) : 0;
+  if (!byHand(params)) polyline(c, curve((s) => rabiCurve(params, s * params.window)), theme.soft, 1.5);
+  polyline(c, history.filter(([t]) => t >= from).map(([t, p]) => [((t - from) / params.window) * w, y(p)]), theme.strong, byHand(params) ? 2 : 3.5);
+}

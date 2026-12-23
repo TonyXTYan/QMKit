@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Eigenstate sandbox · QMKit demos</title>
+<meta name="description" content="Draw a box of any shape, and see and hear the quantum states that fit inside.">
+<meta name="theme-color" content="#000000">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=STIX+Two+Text:ital,wght@0,400;0,500;1,400&amp;display=swap">
+<link rel="stylesheet" href="../style.css?v=a605257e84">
+</head>
+<body data-demo="eigenstates">
+
+<nav class="tabs" aria-label="Demos">
+<a class="all" href="../">All demos</a>
+<a href="../tunnelling/">Tunnelling</a>
+<a href="../double-slit/">Double slit</a>
+<a href="../path-integral/">Path integral</a>
+<a href="../aharonov-bohm/">Aharonov–Bohm</a>
+<a href="../carpet/">Quantum carpet</a>
+<a href="../bloch-oscillations/">Bloch oscillations</a>
+<a href="../cat/">Cat state</a>
+<a href="../hydrogen/">Hydrogen</a>
+<a href="../bloch/">Bloch sphere</a>
+<a href="../zeno/">Quantum Zeno</a>
+<a href="../bell/">Bell test</a>
+<a href="../eraser/">Quantum eraser</a>
+<a href="../ghost/">Ghost imaging</a>
+<a href="../hong-ou-mandel/">Hong–Ou–Mandel</a>
+<a href="../reference-frames/">Reference frames</a>
+<a href="../grover/">Grover's search</a>
+<a href="../shor/">Shor's algorithm</a>
+<a href="../ion-gate/">Trapped-ion gate</a>
+<a href="../hanbury-brown-twiss/">Hanbury Brown–Twiss</a>
+<a href="../condensate/">Condensation</a>
+<a href="../stern-gerlach/">Stern–Gerlach</a>
+<a href="../squeezing/">Spin squeezing</a>
+<a href="../teleportation/">Teleportation</a>
+<a href="../sandbox/">Sandbox</a>
+<a href="../eigenstates/" aria-current="page">Eigenstates</a>
+<a href="../bowling/">Bowling</a>
+<a href="../golf/">Mini golf</a>
+<a href="../galton/">Galton board</a>
+<a href="../sculptor/">Orbital sculptor</a>
+<a href="../catch/">Catch the electron</a>
+<a href="../interferometer/">Interferometer</a>
+<a href="../noughts/">Noughts and crosses</a>
+<a href="../starlight/">Name that star</a>
+<a href="../periodic/">Periodic table</a>
+<a href="../bragg/">Bragg pulses</a>
+<a href="../superposed-bragg/">Two Bragg pulses in one</a>
+</nav>
+
+<main>
+<section class="demo"></section>
+<section class="notes">
+<h2>What is computed, and what is drawn</h2>
+<div class="columns">
+<div><h3>What is computed</h3><p>The lowest 24 solutions of the Schrödinger equation for one electron between hard walls, on a grid that fits itself to your box with some 4,200 points inside. Against the exact answers for a square, a circle and half a square, the lowest level is right to 0.1% and all of them to 0.8%. A box with sharp inward corners, or a door only a few points wide, comes out less exact.</p></div>
+<div><h3>What you hear</h3><p>The phase of a state turns E/h times a second, so its pitch goes with its energy. Real turns are far too fast to hear. Here 1 meV is 16 Hz, some 15 billion times slower, and for a very small box whole octaves less. Energy is counted from the floor, or from the bottom of the deepest dip. Browsers let nothing sound before you have pressed something.</p></div>
+<div><h3>Putting it in one spot</h3><p>Pressing inside the box makes a Gaussian, whose chance has fallen to a third at the rim of the circle that shows with Pluck, and works out its overlap with each of the 24 states. The square of an overlap is that state's share, and that is how loud its note is and how long its bar on the ladder. Higher states than these are left out, and the figures say how much of the spot is in the ones there are. Let go, it moves by the Schrödinger equation, slowed down.</p></div>
+<div><h3>Two states, one pitch</h3><p>A box that looks the same turned or flipped often has pairs of states with one energy. Any one state is a pure tone, so by ear they are the same. To tell them apart, the second of a pair sounds here as a triangle wave, and a third as a square one. That is a label and not physics.</p></div>
+<div><h3>The pitch wheel</h3><p>Hold the right arrow key and the box is squeezed one way, by up to 18%, and with the left one it is stretched. A shorter way to go is a higher energy, so all levels move, and those that move most along that way move most. Pairs come apart, and close to one another they beat. The states follow the box as if it moved slowly. Their energies come from a mixture of the 36 lowest, and are within about 2% of a fresh solution.</p></div>
+<div><h3>A drum, but not its pitch</h3><p>An ideal drum skin of the same shape has exactly these patterns, since both solve one equation. Their numbers differ: a quantum energy goes with the square of the wavenumber, and a drum's pitch with the wavenumber itself. So a level four times as high in energy is two octaves up here, and one octave up on the drum. Pick the drum under What you hear to compare.</p></div>
+<div><h3>The light it gives off</h3><p>An electron that falls from a level to the lowest one can give off light, whose frequency is the difference in energy over Planck's constant. For a box this size that is far infrared. Pick it under What you hear, and it is brought down by some thirty octaves, all levels alike, so that the intervals stay true. With hills or dips in the box there is no drum to compare, so its notes go with the energy too.</p></div>
+<div><h3>Colour and lines</h3><p>Colour is the phase of the wave, brightness its size, dimmed while a spot is much brighter than a state. A single state only turns through the colours, all at once, and faster the higher its energy: nothing about where the particle is changes. Along the dashed lines the wave is zero, and its two sides are half a turn apart.</p></div>
+<div><h3>Two boxes that sound the same</h3><p>Twin A and Twin B have different shapes and the same energies, level by level. They answered a famous question, whether one can hear the shape of a drum: no. What you can hear is the area and the length of the walls, as the dashed curve in the chart shows. C. Gordon, D. Webb and S. Wolpert, Bull. Am. Math. Soc. 27, 134 (1992). The grid gives the two the same ladder to about 0.2%.</p></div>
+<div><h3>Real boxes like this</h3><p>Fences of single atoms on a metal surface hold electrons in just this way, and a microscope can see the rings inside. So do quantum dots, whose colour is set by their size. Real walls are not infinitely high, so real levels lie a little lower than these.</p></div>
+</div>
+</section>
+</main>
+<noscript><p class="top">Eigenstate sandbox: Draw a box of any shape, and see and hear the quantum states that fit inside. It is worked out in your browser, so it needs JavaScript.</p></noscript>
+
+<script type="module" src="../main.js?v=a605257e84"></script>
+</body>
+</html>

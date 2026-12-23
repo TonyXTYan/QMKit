@@ -1,0 +1,84 @@
+// What a demo is: settings, a simulation and pictures of it, written down as plain data and functions. docs/demos.md is the guide.
+// Nothing in here touches a page, so a demo can be loaded, run and checked anywhere JavaScript runs.
+
+/**
+ * A setting on a slider: `[least, most, step]`, then its starting value.
+ *   text(value, params)   how its value reads, "4.5" by default
+ *   off(params)           true while it means nothing, so that a control for it is greyed out
+ *   when(params)          false while it does not apply, so that there is no control for it
+ *   look: true            it changes only what is drawn, never the simulation
+ *   exact: true           its value can be typed too, any number in range; `unit` is what stands after it
+ *   log: true             the slider goes by ratios. Its least value must be above 0
+ *   advanced: true        it is for those who want more: a control for it is only in the advanced part of a panel. For everything else
+ *                         it is a setting like any other. `note` is a sentence on what it does
+ */
+export const range = (label, [min, max, step], value, more = {}) => ({ kind: "range", label, min, max, step, value, text: String, ...more });
+
+/** A setting picked from a few: `[[value, words], …]`, then its starting value. Takes `off`, `when` and `look` as a slider does. */
+export const choice = (label, options, value, more = {}) => ({
+  kind: "choice", label, options, value, ...more, text: (v) => options.find(([o]) => o === v)?.[1] ?? String(v),
+});
+
+/** Two advanced settings of a wave on a grid: how fine the grid is, and how long the steps in time are. `work` is what twice as fine costs. */
+export const onGrid = (work) => ({
+  grid: choice("Grid", [["coarse", "Coarse"], ["usual", "Usual"], ["fine", "Fine"]], "usual", {
+    advanced: true, note: `Half or twice as many points each way. The fine one takes ${work} times as long.`,
+  }),
+  steps: range("Time step, against the usual one", [0.25, 4, 0.25], 1, { advanced: true, text: (v) => `${v}×`, note: "Too long a step shows as false ripples in the wave." }),
+});
+export const FINENESS = { coarse: 0.5, usual: 1, fine: 2 };
+
+/** What a demo can be for: its `kind`, then the heading and the sentence over its part of the grid, in the order of the parts. */
+export const KINDS = {
+  educational: ["Educational", "Watch an effect happen, change what causes it, and read how it is worked out."],
+  games: ["Games and sandboxes", "Throw, trap, sculpt and catch a wavefunction."],
+  utilities: ["Utilities", "Calculators for the lab, and a check of your graphics card."],
+};
+
+/** Whether a time means the same from one setting to the next, so that a run can stay at it. A game's does not, where a hand decides what happens. */
+export const holds = (demo) => demo.clock.hold ?? !(demo.kind === "games" && demo.pictures.stage.hand);
+
+/** Where `tell().story` goes among a demo's `words`. */
+export const STORY = Symbol("story");
+
+/** Checks a demo's parts when it is written rather than when it is first drawn, and fills in what may be left out. */
+export function define(demo) {
+  for (const need of ["name", "title", "params", "clock", "simulate", "pictures"]) {
+    if (!demo[need]) throw new TypeError(`demo ${demo.name ?? "with no name"}: it needs ${need}`);
+  }
+  if (demo.kind !== undefined && !Object.hasOwn(KINDS, demo.kind)) {
+    throw new TypeError(`demo ${demo.name}: its kind can be ${Object.keys(KINDS).join(", ")}, not "${demo.kind}"`);
+  }
+  if (!demo.pictures.stage) throw new TypeError(`demo ${demo.name}: one of its pictures must be called stage`);
+  for (const [name, p] of Object.entries(demo.params)) {
+    if (settleOne(demo, name, p.value) !== p.value) throw new TypeError(`demo ${demo.name}: ${name} cannot start at ${p.value}`);
+  }
+  return Object.freeze({ kind: "educational", line: "", thumb: {}, still: 0, readings: () => ({}), tell: () => ({}), presets: {}, buttons: [], words: [STORY], notes: [], ...demo });
+}
+
+function settleOne(demo, name, given) {
+  const p = demo.params[name];
+  const wrong = (why) => new RangeError(`demo ${demo.name}: ${name} ${why}`);
+  if (!p) throw wrong(`is not one of its settings, which are ${Object.keys(demo.params).join(", ")}`);
+  if (p.kind === "range") {
+    const v = Number(given);
+    if (given === "" || !Number.isFinite(v)) throw wrong(`must be a number, not "${given}"`);
+    return Math.min(Math.max(v, p.min), p.max);
+  }
+  const found = p.options.find(([o]) => String(o) === String(given));
+  if (found) return found[0];
+  // Between numbers, as when a slide moves from one to the next, anything within their range will do.
+  const all = p.options.map(([o]) => o);
+  const v = Number(given);
+  if (all.every((o) => typeof o === "number") && given !== "" && Number.isFinite(v)) return Math.min(Math.max(v, Math.min(...all)), Math.max(...all));
+  throw wrong(`can be ${all.join(", ")}, not "${given}"`);
+}
+
+export const defaults = (demo) => Object.fromEntries(Object.entries(demo.params).map(([k, p]) => [k, p.value]));
+
+/** `given` on top of `from`: names checked, text turned into numbers, and numbers kept in range. */
+export function settle(demo, given = {}, from = defaults(demo)) {
+  const out = { ...from };
+  for (const [name, value] of Object.entries(given)) if (value !== undefined) out[name] = settleOne(demo, name, value);
+  return out;
+}

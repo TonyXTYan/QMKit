@@ -1,0 +1,3194 @@
+// MIT License
+//
+// Copyright (c) 2026 Tony Yan
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
+// QMKit, Python track's browser half: the 1D teaching toolkit, 2D evolution and the demo gallery's
+// physics (phase space, hydrogen, a driven qubit, a Bell test, a quantum eraser, ghost imaging, paths, two-photon interference,
+// quantum reference frames, a tilted lattice, Grover's search, Shor's algorithm, a trapped-ion gate, the quantum Zeno effect, bunched atoms,
+// large spins, a condensate, teleportation, Bragg pulses) as one zero-dependency ES module.
+//
+// The API is specified in spec/api.md and the conventions in spec/conventions.md. Names are the Python names in
+// camelCase; module functions and constructors take one options object, methods take positional arguments.
+// Complex scalars are {re, im}; complex arrays are {re: Float64Array, im: Float64Array}. Every function that takes
+// a wavefunction also accepts a plain real array.
+
+const PI = Math.PI;
+const SQRT_2PI = Math.sqrt(2 * PI);
+
+// --- checks and helpers -----------------------------------------------------------------------------------------------
+function positive(obj) {
+  for (const [k, v] of Object.entries(obj)) {
+    if (!(v > 0)) throw new RangeError(`${k} must be positive, got ${v}`);
+  }
+}
+function positiveInt(obj) {
+  for (const [k, v] of Object.entries(obj)) {
+    if (!Number.isInteger(v) || v < 1) throw new RangeError(`${k} must be a positive integer, got ${v}`);
+  }
+}
+function mapX(x, f) {
+  if (typeof x === "number") return f(x);
+  const out = new Float64Array(x.length);
+  for (let i = 0; i < x.length; i++) out[i] = f(x[i]);
+  return out;
+}
+// Two neighbours of a recurrence stand for prev·e^power and now·e^power: a state can be of ordinary size where its Gaussian or its
+// factorials alone are 0 or infinite. These are the same two, with their size moved into the power if it has strayed far from 1.
+function tame(prev, now, power) {
+  const size = Math.max(Math.abs(prev), Math.abs(now));
+  return size > 1e100 || (size < 1e-100 && size > 0) ? [prev / size, now / size, power + Math.log(size)] : [prev, now, power];
+}
+// now·e^power, in two halves because e^power may underflow where the product does not.
+function whole(now, power) {
+  const half = Math.exp(power / 2);
+  return now * half * half;
+}
+function mapXc(x, f) {
+  if (typeof x === "number") {
+    const v = f(x);
+    return { re: v[0], im: v[1] };
+  }
+  const re = new Float64Array(x.length);
+  const im = new Float64Array(x.length);
+  for (let i = 0; i < x.length; i++) {
+    const v = f(x[i]);
+    re[i] = v[0];
+    im[i] = v[1];
+  }
+  return { re, im };
+}
+function asComplex(psi) {
+  if (psi && psi.re !== undefined && psi.im !== undefined) {
+    return { re: Float64Array.from(psi.re), im: Float64Array.from(psi.im) };
+  }
+  return { re: Float64Array.from(psi), im: new Float64Array(psi.length) };
+}
+// Σ f times the measure: a number for real values, {re, im} for complex ones.
+function integral(f, n, measure) {
+  const one = (part) => {
+    if (part.length !== n) throw new RangeError(`expected ${n} values, got ${part.length}`);
+    let s = 0;
+    for (let i = 0; i < n; i++) s += part[i];
+    return s * measure;
+  };
+  return f.re !== undefined ? { re: one(f.re), im: one(f.im) } : one(f);
+}
+function cplx(c) {
+  if (typeof c === "number") return [c, 0];
+  if (Array.isArray(c)) return [c[0], c[1]];
+  return [c.re, c.im];
+}
+
+// Complex scalar arithmetic on [re, im] pairs.
+const C = {
+  add: (a, b) => [a[0] + b[0], a[1] + b[1]],
+  sub: (a, b) => [a[0] - b[0], a[1] - b[1]],
+  mul: (a, b) => [a[0] * b[0] - a[1] * b[1], a[0] * b[1] + a[1] * b[0]],
+  scale: (a, s) => [a[0] * s, a[1] * s],
+  div(a, b) {
+    // Smith's algorithm.
+    if (Math.abs(b[0]) >= Math.abs(b[1])) {
+      const r = b[1] / b[0];
+      const d = b[0] + b[1] * r;
+      return [(a[0] + a[1] * r) / d, (a[1] - a[0] * r) / d];
+    }
+    const r = b[0] / b[1];
+    const d = b[0] * r + b[1];
+    return [(a[0] * r + a[1]) / d, (a[1] * r - a[0]) / d];
+  },
+  abs2: (a) => a[0] * a[0] + a[1] * a[1],
+  exp(a) {
+    const e = Math.exp(a[0]);
+    return [e * Math.cos(a[1]), e * Math.sin(a[1])];
+  },
+  expi: (phi) => [Math.cos(phi), Math.sin(phi)],
+  cos: (a) => [Math.cos(a[0]) * Math.cosh(a[1]), -Math.sin(a[0]) * Math.sinh(a[1])],
+  sin: (a) => [Math.sin(a[0]) * Math.cosh(a[1]), Math.cos(a[0]) * Math.sinh(a[1])],
+  // Principal square root.
+  sqrt(a) {
+    const r = Math.hypot(a[0], a[1]);
+    if (r === 0) return [0, 0];
+    if (a[0] >= 0) {
+      const s = Math.sqrt(0.5 * (r + a[0]));
+      return [s, a[1] / (2 * s)];
+    }
+    const s = Math.sqrt(0.5 * (r - a[0]));
+    return [Math.abs(a[1]) / (2 * s), a[1] < 0 ? -s : s];
+  },
+  sqrtReal: (x) => (x >= 0 ? [Math.sqrt(x), 0] : [0, Math.sqrt(-x)]),
+};
+
+// --- FFT: iterative radix 2, Bluestein for any other length ----------------------------------------------------------
+const fftCache = new Map();
+function radix2Plan(n) {
+  let p = fftCache.get(n);
+  if (p) return p;
+  const bits = Math.round(Math.log2(n));
+  const rev = new Uint32Array(n);
+  for (let i = 0; i < n; i++) {
+    let r = 0;
+    for (let b = 0; b < bits; b++) r |= ((i >> b) & 1) << (bits - 1 - b);
+    rev[i] = r;
+  }
+  const cos = new Float64Array(n / 2);
+  const sin = new Float64Array(n / 2);
+  for (let k = 0; k < n / 2; k++) {
+    cos[k] = Math.cos((2 * PI * k) / n);
+    sin[k] = -Math.sin((2 * PI * k) / n);
+  }
+  p = { rev, cos, sin };
+  fftCache.set(n, p);
+  return p;
+}
+function fftRadix2(re, im) {
+  const n = re.length;
+  const { rev, cos, sin } = radix2Plan(n);
+  for (let i = 0; i < n; i++) {
+    const j = rev[i];
+    if (j > i) {
+      let t = re[i]; re[i] = re[j]; re[j] = t;
+      t = im[i]; im[i] = im[j]; im[j] = t;
+    }
+  }
+  for (let size = 2; size <= n; size *= 2) {
+    const half = size / 2;
+    const step = n / size;
+    for (let start = 0; start < n; start += size) {
+      for (let k = 0; k < half; k++) {
+        const wr = cos[k * step];
+        const wi = sin[k * step];
+        const a = start + k;
+        const b = a + half;
+        const tr = re[b] * wr - im[b] * wi;
+        const ti = re[b] * wi + im[b] * wr;
+        re[b] = re[a] - tr; im[b] = im[a] - ti;
+        re[a] += tr; im[a] += ti;
+      }
+    }
+  }
+}
+function bluestein(re, im) {
+  const n = re.length;
+  let m = 1;
+  while (m < 2 * n - 1) m *= 2;
+  const key = `b${n}`;
+  let plan = fftCache.get(key);
+  if (!plan) {
+    const wr = new Float64Array(n);
+    const wi = new Float64Array(n);
+    for (let k = 0; k < n; k++) {
+      // e^{−iπk²/n}, with k² reduced mod 2n to keep the argument small.
+      const ang = (PI * ((k * k) % (2 * n))) / n;
+      wr[k] = Math.cos(ang);
+      wi[k] = -Math.sin(ang);
+    }
+    const br = new Float64Array(m);
+    const bi = new Float64Array(m);
+    br[0] = wr[0]; bi[0] = -wi[0];
+    for (let k = 1; k < n; k++) {
+      br[k] = br[m - k] = wr[k];
+      bi[k] = bi[m - k] = -wi[k];
+    }
+    fftRadix2(br, bi);
+    plan = { wr, wi, br, bi, m };
+    fftCache.set(key, plan);
+  }
+  const { wr, wi, br, bi } = plan;
+  const ar = new Float64Array(m);
+  const ai = new Float64Array(m);
+  for (let k = 0; k < n; k++) {
+    ar[k] = re[k] * wr[k] - im[k] * wi[k];
+    ai[k] = re[k] * wi[k] + im[k] * wr[k];
+  }
+  fftRadix2(ar, ai);
+  for (let k = 0; k < m; k++) {
+    const r = ar[k] * br[k] - ai[k] * bi[k];
+    ai[k] = ar[k] * bi[k] + ai[k] * br[k];
+    ar[k] = r;
+  }
+  // Inverse through conjugation.
+  for (let k = 0; k < m; k++) ai[k] = -ai[k];
+  fftRadix2(ar, ai);
+  for (let k = 0; k < n; k++) {
+    const xr = ar[k] / m;
+    const xi = -ai[k] / m;
+    re[k] = xr * wr[k] - xi * wi[k];
+    im[k] = xr * wi[k] + xi * wr[k];
+  }
+}
+/** In-place forward DFT, X_m = Σ_j x_j e^{−2πi jm/n}. */
+export function fft(re, im) {
+  const n = re.length;
+  if (n <= 1) return;
+  if ((n & (n - 1)) === 0) fftRadix2(re, im);
+  else bluestein(re, im);
+}
+
+// --- units -------------------------------------------------------------------------------------------------------------
+const H = 6.62607015e-34;
+const CL = 299792458.0;
+const E_CHARGE = 1.602176634e-19;
+const ME = 9.1093837139e-31;
+const C_NMFS = (CL * 1e9) / 1e15;
+export const units = Object.freeze({
+  NATURAL: Object.freeze({ name: "natural", hbar: 1, h: 2 * PI, c: 1, mE: 1, length: "1", time: "1", energy: "1", mass: "1" }),
+  SI: Object.freeze({ name: "SI", hbar: H / (2 * PI), h: H, c: CL, mE: ME, length: "m", time: "s", energy: "J", mass: "kg" }),
+  EV_NM_FS: Object.freeze({
+    name: "eV-nm-fs",
+    hbar: (H / (2 * PI) / E_CHARGE) * 1e15,
+    h: (H / E_CHARGE) * 1e15,
+    c: C_NMFS,
+    mE: (ME * CL * CL) / E_CHARGE / (C_NMFS * C_NMFS),
+    length: "nm", time: "fs", energy: "eV", mass: "eV fs^2/nm^2",
+  }),
+});
+
+// --- Grid ----------------------------------------------------------------------------------------------------------------
+export class Grid {
+  constructor(kind, n, dx, x) {
+    this.kind = kind;
+    this.n = n;
+    this.dx = dx;
+    this.x = x;
+    if (kind === "periodic") {
+      this.length = n * dx;
+      this.dk = (2 * PI) / this.length;
+      this.k = new Float64Array(n);
+      for (let m = 0; m < n; m++) this.k[m] = (m - Math.floor(n / 2)) * this.dk;
+    }
+  }
+  static periodic({ n, length, center = 0 }) {
+    positiveInt({ n });
+    positive({ length });
+    const dx = length / n;
+    const x = new Float64Array(n);
+    for (let j = 0; j < n; j++) x[j] = center - length / 2 + dx * j;
+    return new Grid("periodic", n, dx, x);
+  }
+  static dirichlet({ n, xMin, xMax }) {
+    positiveInt({ n });
+    positive({ width: xMax - xMin });
+    const dx = (xMax - xMin) / (n + 1);
+    const x = new Float64Array(n);
+    for (let j = 0; j < n; j++) x[j] = xMin + dx * (j + 1);
+    const g = new Grid("dirichlet", n, dx, x);
+    g.xMin = xMin;
+    g.xMax = xMax;
+    return g;
+  }
+  #periodicOnly() {
+    if (this.kind !== "periodic") throw new RangeError("transforms need a periodic grid");
+  }
+  toK(psi) {
+    this.#periodicOnly();
+    const { re, im } = asComplex(psi);
+    fft(re, im);
+    const n = this.n;
+    const h = Math.floor(n / 2);
+    const s = this.dx / SQRT_2PI;
+    const outRe = new Float64Array(n);
+    const outIm = new Float64Array(n);
+    for (let m = 0; m < n; m++) {
+      const src = (((m - h) % n) + n) % n;
+      const ph = -this.k[m] * this.x[0];
+      const c = Math.cos(ph);
+      const si = Math.sin(ph);
+      outRe[m] = (re[src] * c - im[src] * si) * s;
+      outIm[m] = (re[src] * si + im[src] * c) * s;
+    }
+    return { re: outRe, im: outIm };
+  }
+  fromK(phi) {
+    this.#periodicOnly();
+    const p = asComplex(phi);
+    const n = this.n;
+    const h = Math.floor(n / 2);
+    const gRe = new Float64Array(n);
+    const gIm = new Float64Array(n);
+    for (let m = 0; m < n; m++) {
+      const dst = (((m - h) % n) + n) % n;
+      const ph = this.k[m] * this.x[0];
+      const c = Math.cos(ph);
+      const si = Math.sin(ph);
+      gRe[dst] = p.re[m] * c - p.im[m] * si;
+      gIm[dst] = -(p.re[m] * si + p.im[m] * c); // conjugated for the inverse
+    }
+    fft(gRe, gIm);
+    const s = this.dk / SQRT_2PI;
+    for (let j = 0; j < n; j++) {
+      gRe[j] *= s;
+      gIm[j] *= -s;
+    }
+    return { re: gRe, im: gIm };
+  }
+  coverage(a, b) {
+    positive({ width: b - a });
+    // Hat-function weights are exact for linear integrands; the second difference removes their next error, in dx².
+    const ramp = (u) => (u <= -1 ? 0 : u < 0 ? 0.5 * (1 + u) * (1 + u) : u < 1 ? 1 - 0.5 * (1 - u) * (1 - u) : 1);
+    return this.x.map((x) => {
+      const ua = (a - x) / this.dx;
+      const ub = (b - x) / this.dx;
+      const hat = (s) => ramp(ub - s) - ramp(ua - s);
+      return (14 * hat(0) - hat(-1) - hat(1)) / 12;
+    });
+  }
+  integrate(f) {
+    return integral(f, this.n, this.dx);
+  }
+  norm(psi) {
+    const p = asComplex(psi);
+    let s = 0;
+    for (let i = 0; i < p.re.length; i++) s += p.re[i] * p.re[i] + p.im[i] * p.im[i];
+    return Math.sqrt(s * this.dx);
+  }
+  normalize(psi) {
+    const nrm = this.norm(psi);
+    if (nrm === 0) throw new RangeError("cannot normalise a zero wavefunction");
+    const p = asComplex(psi);
+    for (let i = 0; i < p.re.length; i++) {
+      p.re[i] /= nrm;
+      p.im[i] /= nrm;
+    }
+    return p;
+  }
+  overlap(a, b) {
+    const pa = asComplex(a);
+    const pb = asComplex(b);
+    let re = 0;
+    let im = 0;
+    for (let i = 0; i < pa.re.length; i++) {
+      re += pa.re[i] * pb.re[i] + pa.im[i] * pb.im[i];
+      im += pa.re[i] * pb.im[i] - pa.im[i] * pb.re[i];
+    }
+    return { re: re * this.dx, im: im * this.dx };
+  }
+  static #moments(axis, p, step) {
+    let total = 0;
+    let first = 0;
+    for (let i = 0; i < axis.length; i++) {
+      const d = p.re[i] * p.re[i] + p.im[i] * p.im[i];
+      total += d;
+      first += axis[i] * d;
+    }
+    if (total === 0) throw new RangeError("zero density");
+    const mean = first / total;
+    let second = 0;
+    for (let i = 0; i < axis.length; i++) {
+      const d = p.re[i] * p.re[i] + p.im[i] * p.im[i];
+      second += (axis[i] - mean) * (axis[i] - mean) * d;
+    }
+    return { norm: Math.sqrt(total * step), mean, sigma: Math.sqrt(Math.max(second / total, 0)) };
+  }
+  moments(psi) {
+    return Grid.#moments(this.x, asComplex(psi), this.dx);
+  }
+  momentsK(phi) {
+    this.#periodicOnly();
+    return Grid.#moments(this.k, asComplex(phi), this.dk);
+  }
+}
+
+// --- Grid2D ----------------------------------------------------------------------------------------------------------------
+// Arrays are flat with x as the first axis: the value at (x_i, y_j) sits at i * ny + j.
+function pair(v, name) {
+  if (typeof v === "number") return [v, v];
+  if (!v || v.length !== 2) throw new RangeError(`${name} must be a number or a pair`);
+  return [v[0], v[1]];
+}
+
+export class Grid2D {
+  constructor(gx, gy) {
+    Object.assign(this, { kind: "periodic", gx, gy, nx: gx.n, ny: gy.n, dx: gx.dx, dy: gy.dx, x: gx.x, y: gy.x });
+    this.size = this.nx * this.ny;
+    this.dA = this.dx * this.dy;
+  }
+  static periodic({ n, length, center = 0 }) {
+    const [nx, ny] = pair(n, "n");
+    const [lx, ly] = pair(length, "length");
+    const [cx, cy] = pair(center, "center");
+    return new Grid2D(Grid.periodic({ n: nx, length: lx, center: cx }), Grid.periodic({ n: ny, length: ly, center: cy }));
+  }
+  #complex(psi) {
+    const p = asComplex(psi);
+    if (p.re.length !== this.size) throw new RangeError(`expected ${this.size} values, got ${p.re.length}`);
+    return p;
+  }
+  product(fx, fy) {
+    const { nx, ny } = this;
+    const isC = (f) => f.re !== undefined;
+    const a = asComplex(fx);
+    const b = asComplex(fy);
+    if (a.re.length !== nx || b.re.length !== ny) throw new RangeError(`product needs ${nx} and ${ny} values`);
+    const re = new Float64Array(this.size);
+    const im = new Float64Array(this.size);
+    for (let i = 0, q = 0; i < nx; i++) {
+      for (let j = 0; j < ny; j++, q++) {
+        re[q] = a.re[i] * b.re[j] - a.im[i] * b.im[j];
+        im[q] = a.re[i] * b.im[j] + a.im[i] * b.re[j];
+      }
+    }
+    return isC(fx) || isC(fy) ? { re, im } : re;
+  }
+  integrate(f) {
+    return integral(f, this.size, this.dA);
+  }
+  norm(psi) {
+    const p = this.#complex(psi);
+    let s = 0;
+    for (let q = 0; q < this.size; q++) s += p.re[q] * p.re[q] + p.im[q] * p.im[q];
+    return Math.sqrt(s * this.dA);
+  }
+  normalize(psi) {
+    const nrm = this.norm(psi);
+    if (nrm === 0) throw new RangeError("cannot normalise a zero wavefunction");
+    const p = this.#complex(psi);
+    for (let q = 0; q < this.size; q++) {
+      p.re[q] /= nrm;
+      p.im[q] /= nrm;
+    }
+    return p;
+  }
+  overlap(a, b) {
+    const p = this.#complex(a);
+    const r = this.#complex(b);
+    let re = 0;
+    let im = 0;
+    for (let q = 0; q < this.size; q++) {
+      re += p.re[q] * r.re[q] + p.im[q] * r.im[q];
+      im += p.re[q] * r.im[q] - p.im[q] * r.re[q];
+    }
+    return { re: re * this.dA, im: im * this.dA };
+  }
+  marginals(psi) {
+    const p = this.#complex(psi);
+    const { nx, ny, dx, dy } = this;
+    const x = new Float64Array(nx);
+    const y = new Float64Array(ny);
+    for (let i = 0, q = 0; i < nx; i++) {
+      for (let j = 0; j < ny; j++, q++) {
+        const d = p.re[q] * p.re[q] + p.im[q] * p.im[q];
+        x[i] += d * dy;
+        y[j] += d * dx;
+      }
+    }
+    return { x, y };
+  }
+  moments(psi) {
+    const m = this.marginals(psi);
+    const mx = this.gx.moments(m.x.map(Math.sqrt));
+    const my = this.gy.moments(m.y.map(Math.sqrt));
+    return { norm: mx.norm, meanX: mx.mean, sigmaX: mx.sigma, meanY: my.mean, sigmaY: my.sigma };
+  }
+}
+
+// --- wells -----------------------------------------------------------------------------------------------------------------
+function bisect(f, lo, hi) {
+  for (let i = 0; i < 200; i++) {
+    const mid = 0.5 * (lo + hi);
+    if (mid <= lo || mid >= hi) break;
+    if (f(mid) < 0) lo = mid;
+    else hi = mid;
+  }
+  return 0.5 * (lo + hi);
+}
+
+class InfiniteWell {
+  constructor({ L, m = 1, hbar = 1 }) {
+    positive({ L, m, hbar });
+    Object.assign(this, { L, m, hbar });
+    this.nMin = 1;
+  }
+  k(n) {
+    positiveInt({ n });
+    return (n * PI) / this.L;
+  }
+  energy(n) {
+    const hk = this.hbar * this.k(n);
+    return (hk * hk) / (2 * this.m);
+  }
+  psi(n, x) {
+    const kn = this.k(n);
+    const L = this.L;
+    const a = Math.sqrt(2 / L);
+    return mapX(x, (v) => (v > 0 && v < L ? a * Math.sin(kn * v) : 0));
+  }
+  meanX(n) {
+    positiveInt({ n });
+    return this.L / 2;
+  }
+  sigmaX(n) {
+    positiveInt({ n });
+    return this.L * Math.sqrt(1 / 12 - 1 / (2 * (n * PI) ** 2));
+  }
+  sigmaP(n) {
+    return this.hbar * this.k(n);
+  }
+  xMatrix(i, j) {
+    positiveInt({ i, j });
+    if (i === j) return this.L / 2;
+    if ((i + j) % 2 === 0) return 0;
+    return (-8 * this.L * i * j) / (PI * PI * (i * i - j * j) ** 2);
+  }
+}
+
+class FiniteWell {
+  constructor({ V0, a, m = 1, hbar = 1 }) {
+    positive({ V0, a, m, hbar });
+    Object.assign(this, { V0, a, m, hbar });
+    this.nMin = 1;
+    this.gamma0 = (a * Math.sqrt(2 * m * V0)) / hbar;
+    const g0 = this.gamma0;
+    const root = (g) => Math.sqrt(Math.max((g0 * g0) / (g * g) - 1, 0));
+    const even = (g) => Math.tan(g) - root(g);
+    const odd = (g) => -1 / Math.tan(g) - root(g);
+    const gammas = [];
+    for (let j = 0; j * PI < g0; j++) {
+      gammas.push([bisect(even, j * PI, Math.min(j * PI + PI / 2, g0)), "even"]);
+      if (j * PI + PI / 2 < g0) gammas.push([bisect(odd, j * PI + PI / 2, Math.min((j + 1) * PI, g0)), "odd"]);
+    }
+    gammas.sort((p, q) => p[0] - q[0]);
+    this._states = gammas.map(([g, parity], i) => {
+      const l = g / a;
+      const E = (hbar * l) ** 2 / (2 * m) - V0;
+      const kappa = Math.sqrt(Math.max(-2 * m * E, 0)) / hbar;
+      return Object.freeze({ n: i + 1, parity, E, gamma: g, l, kappa });
+    });
+    this.count = this._states.length;
+  }
+  boundStates() {
+    return this._states.map((s) => ({ ...s }));
+  }
+  #state(n) {
+    positiveInt({ n });
+    if (n > this.count) throw new RangeError(`the well has ${this.count} bound states, asked for n=${n}`);
+    return this._states[n - 1];
+  }
+  energy(n) {
+    return this.#state(n).E;
+  }
+  psi(n, x) {
+    const s = this.#state(n);
+    const { a } = this;
+    const { l, kappa } = s;
+    if (s.parity === "even") {
+      const norm = 1 / Math.sqrt(a + Math.sin(2 * l * a) / (2 * l) + Math.cos(l * a) ** 2 / kappa);
+      const edge = Math.cos(l * a);
+      return mapX(x, (v) => norm * (Math.abs(v) < a ? Math.cos(l * v) : edge * Math.exp(-kappa * (Math.abs(v) - a))));
+    }
+    const norm = 1 / Math.sqrt(a - Math.sin(2 * l * a) / (2 * l) + Math.sin(l * a) ** 2 / kappa);
+    const edge = Math.sin(l * a);
+    return mapX(x, (v) => norm * (Math.abs(v) < a ? Math.sin(l * v) : Math.sign(v) * edge * Math.exp(-kappa * (Math.abs(v) - a))));
+  }
+}
+
+function nonnegInt(obj) {
+  for (const [k, v] of Object.entries(obj)) {
+    if (!Number.isInteger(v) || v < 0) throw new RangeError(`${k} must be a non-negative integer, got ${v}`);
+  }
+}
+
+class Harmonic {
+  constructor({ omega, m = 1, hbar = 1 }) {
+    positive({ omega, m, hbar });
+    Object.assign(this, { omega, m, hbar });
+    this.nMin = 0;
+    this.x0 = Math.sqrt(hbar / (m * omega));
+  }
+  energy(n) {
+    nonnegInt({ n });
+    return this.hbar * this.omega * (n + 0.5);
+  }
+  psi(n, x) {
+    nonnegInt({ n });
+    const x0 = this.x0;
+    const c0 = (PI * x0 * x0) ** -0.25;
+    return mapX(x, (v) => {
+      const xi = v / x0;
+      let prev = 0;
+      let cur = 1;
+      let power = -0.5 * xi * xi;
+      for (let j = 1; j <= n; j++) {
+        [prev, cur, power] = tame(cur, Math.sqrt(2 / j) * xi * cur - Math.sqrt((j - 1) / j) * prev, power);
+      }
+      return c0 * whole(cur, power);
+    });
+  }
+  meanX(n) {
+    nonnegInt({ n });
+    return 0;
+  }
+  sigmaX(n) {
+    nonnegInt({ n });
+    return this.x0 * Math.sqrt(n + 0.5);
+  }
+  sigmaP(n) {
+    nonnegInt({ n });
+    return (this.hbar / this.x0) * Math.sqrt(n + 0.5);
+  }
+  xMatrix(i, j) {
+    nonnegInt({ i, j });
+    return Math.abs(i - j) === 1 ? this.x0 * Math.sqrt(Math.max(i, j) / 2) : 0;
+  }
+}
+
+export const wells = Object.freeze({
+  infinite: (opts) => new InfiniteWell(opts),
+  finite: (opts) => new FiniteWell(opts),
+  harmonic: (opts) => new Harmonic(opts),
+});
+
+// --- scatter ---------------------------------------------------------------------------------------------------------------
+function energyCheck(E) {
+  if (!(E > 0)) throw new RangeError(`E must be positive, got ${E}`);
+}
+
+class Barrier {
+  constructor({ V0, a, m = 1, hbar = 1 }) {
+    positive({ V0, a, m, hbar });
+    Object.assign(this, { V0, a, m, hbar });
+  }
+  T(E) {
+    energyCheck(E);
+    const { V0, a, m, hbar } = this;
+    if (E < V0) {
+      const s = Math.sinh((Math.sqrt(2 * m * (V0 - E)) / hbar) * a);
+      return 1 / (1 + (V0 * V0 * s * s) / (4 * E * (V0 - E)));
+    }
+    if (E > V0) {
+      const s = Math.sin((Math.sqrt(2 * m * (E - V0)) / hbar) * a);
+      return 1 / (1 + (V0 * V0 * s * s) / (4 * E * (E - V0)));
+    }
+    return 1 / (1 + (m * V0 * a * a) / (2 * hbar * hbar));
+  }
+  R(E) {
+    return 1 - this.T(E);
+  }
+  TWide(E) {
+    energyCheck(E);
+    if (E >= this.V0) throw new RangeError("TWide needs E < V0");
+    const beta = Math.sqrt(2 * this.m * (this.V0 - E)) / this.hbar;
+    return ((16 * E * (this.V0 - E)) / (this.V0 * this.V0)) * Math.exp(-2 * beta * this.a);
+  }
+}
+
+class Well {
+  constructor({ V0, a, m = 1, hbar = 1 }) {
+    positive({ V0, a, m, hbar });
+    Object.assign(this, { V0, a, m, hbar });
+  }
+  T(E) {
+    energyCheck(E);
+    const s = Math.sin((2 * this.a * Math.sqrt(2 * this.m * (E + this.V0))) / this.hbar);
+    return 1 / (1 + (this.V0 * this.V0 * s * s) / (4 * E * (E + this.V0)));
+  }
+  R(E) {
+    return 1 - this.T(E);
+  }
+}
+
+class Step {
+  constructor({ V0, m = 1, hbar = 1 }) {
+    positive({ m, hbar });
+    Object.assign(this, { V0, m, hbar });
+  }
+  T(E) {
+    energyCheck(E);
+    if (E <= this.V0) return 0;
+    const k1 = Math.sqrt(E);
+    const k2 = Math.sqrt(E - this.V0);
+    return (4 * k1 * k2) / ((k1 + k2) * (k1 + k2));
+  }
+  R(E) {
+    return 1 - this.T(E);
+  }
+}
+
+function sincD(q, d) {
+  const z = C.scale(q, d);
+  if (Math.hypot(z[0], z[1]) < 1e-4) {
+    const z2 = C.mul(z, z);
+    const z4 = C.mul(z2, z2);
+    return C.scale(C.add(C.sub([1, 0], C.scale(z2, 1 / 6)), C.scale(z4, 1 / 120)), d);
+  }
+  return C.div(C.sin(z), q);
+}
+function propagate(q, d, psi, dpsi) {
+  const c = C.cos(C.scale(q, d));
+  const s = sincD(q, d);
+  const q2s = C.mul(C.mul(q, q), s);
+  return [C.add(C.mul(c, psi), C.mul(s, dpsi)), C.sub(C.mul(c, dpsi), C.mul(q2s, psi))];
+}
+
+class Piecewise {
+  constructor({ edges, V, m = 1, hbar = 1 }) {
+    positive({ m, hbar });
+    this.edges = Array.from(edges, Number);
+    this.V = Array.from(V, Number);
+    if (this.edges.length < 1 || this.V.length !== this.edges.length + 1) {
+      throw new RangeError("need at least one edge and V.length == edges.length + 1");
+    }
+    for (let i = 1; i < this.edges.length; i++) {
+      if (!(this.edges[i] > this.edges[i - 1])) throw new RangeError("edges must be strictly increasing");
+    }
+    this.m = m;
+    this.hbar = hbar;
+  }
+  solve(E) {
+    const { edges: e, V, m, hbar } = this;
+    if (!(E > V[0])) throw new RangeError("E must be above the potential on the incident (left) side");
+    const qs = V.map((v) => C.scale(C.sqrtReal(2 * m * (E - v)), 1 / hbar));
+    const k = qs[0][0];
+    const kout = qs[qs.length - 1];
+    let M = [[[1, 0], [0, 0]], [[0, 0], [1, 0]]];
+    for (let j = 1; j < e.length; j++) {
+      const q = qs[j];
+      const d = e[j] - e[j - 1];
+      const c = C.cos(C.scale(q, d));
+      const s = sincD(q, d);
+      const A = [[c, s], [C.scale(C.mul(C.mul(q, q), s), -1), c]];
+      M = [
+        [C.add(C.mul(A[0][0], M[0][0]), C.mul(A[0][1], M[1][0])), C.add(C.mul(A[0][0], M[0][1]), C.mul(A[0][1], M[1][1]))],
+        [C.add(C.mul(A[1][0], M[0][0]), C.mul(A[1][1], M[1][0])), C.add(C.mul(A[1][0], M[0][1]), C.mul(A[1][1], M[1][1]))],
+      ];
+    }
+    const ik = [0, k];
+    const iq = [-kout[1], kout[0]];
+    const kq = C.scale(kout, k);
+    const num = C.add(C.sub(C.add(M[1][0], C.mul(ik, M[1][1])), C.mul(iq, M[0][0])), C.mul(kq, M[0][1]));
+    const den = C.add(C.sub(C.add(C.mul(iq, M[0][0]), C.mul(kq, M[0][1])), M[1][0]), C.mul(ik, M[1][1]));
+    const r = C.div(num, den);
+    const starts = [[C.add([1, 0], r), C.mul(ik, C.sub([1, 0], r))]];
+    for (let j = 1; j < e.length; j++) starts.push(propagate(qs[j], e[j] - e[j - 1], ...starts[j - 1]));
+    // t straight from the matching conditions (det M = 1), not from the propagated state, whose growing and
+    // decaying parts cancel under a barrier and would leave t accurate only to absolute round-off.
+    const t = C.div(C.scale(ik, 2), den);
+    const T = E > V[V.length - 1] ? (kout[0] / k) * C.abs2(t) : 0;
+    const psiAt = (x) => {
+      if (x < e[0]) {
+        const u = x - e[0];
+        return C.add(C.expi(k * u), C.mul(r, C.expi(-k * u)));
+      }
+      if (x >= e[e.length - 1]) return C.mul(t, C.exp(C.mul([0, 1], C.scale(kout, x - e[e.length - 1]))));
+      let j = 1;
+      while (j < e.length && x >= e[j]) j++;
+      return propagate(qs[j], x - e[j - 1], ...starts[j - 1])[0];
+    };
+    return {
+      r: { re: r[0], im: r[1] },
+      t: { re: t[0], im: t[1] },
+      T,
+      R: C.abs2(r),
+      psi: (x) => mapXc(x, psiAt),
+    };
+  }
+}
+
+export const scatter = Object.freeze({
+  barrier: (opts) => new Barrier(opts),
+  well: (opts) => new Well(opts),
+  step: (opts) => new Step(opts),
+  piecewise: (opts) => new Piecewise(opts),
+});
+
+// --- packets ---------------------------------------------------------------------------------------------------------------
+class FreeGaussian {
+  constructor({ sigma0, x0 = 0, k0 = 0, m = 1, hbar = 1 }) {
+    positive({ sigma0, m, hbar });
+    Object.assign(this, { sigma0, x0, k0, m, hbar });
+    this.sigmaK = 1 / (2 * sigma0);
+  }
+  psi(x, t = 0) {
+    const { sigma0: s0, x0, k0, m, hbar } = this;
+    const s2 = [s0 * s0, (hbar * t) / (2 * m)];
+    const pref = C.scale(C.div([1, 0], C.sqrt(s2)), (2 * PI) ** -0.25 * Math.sqrt(s0));
+    const inv4s2 = C.div([1, 0], C.scale(s2, 4));
+    const v = (hbar * k0) / m;
+    const ph0 = (-hbar * k0 * k0 * t) / (2 * m);
+    return mapXc(x, (xv) => {
+      const u = xv - x0 - v * t;
+      const arg = C.add([0, k0 * (xv - x0) + ph0], C.scale(inv4s2, -u * u));
+      return C.mul(pref, C.exp(arg));
+    });
+  }
+  density(x, t = 0) {
+    const p = this.psi(x, t);
+    if (typeof x === "number") return p.re * p.re + p.im * p.im;
+    const out = new Float64Array(x.length);
+    for (let i = 0; i < x.length; i++) out[i] = p.re[i] * p.re[i] + p.im[i] * p.im[i];
+    return out;
+  }
+  phi(k, t = 0) {
+    const { sigma0: s0, x0, k0, m, hbar } = this;
+    const pref = ((2 * s0 * s0) / PI) ** 0.25;
+    return mapXc(k, (kv) => {
+      const a = pref * Math.exp(-s0 * s0 * (kv - k0) * (kv - k0));
+      const ph = -kv * x0 - (hbar * kv * kv * t) / (2 * m);
+      return [a * Math.cos(ph), a * Math.sin(ph)];
+    });
+  }
+  sigma(t = 0) {
+    const tau = (this.hbar * t) / (2 * this.m * this.sigma0 * this.sigma0);
+    return this.sigma0 * Math.sqrt(1 + tau * tau);
+  }
+  meanX(t = 0) {
+    return this.x0 + (this.hbar * this.k0 * t) / this.m;
+  }
+}
+
+export const packets = Object.freeze({ freeGaussian: (opts) => new FreeGaussian(opts) });
+
+// --- fourier ---------------------------------------------------------------------------------------------------------------
+class Box {
+  constructor({ a }) {
+    positive({ a });
+    this.a = a;
+  }
+  psi(x) {
+    const h = 1 / Math.sqrt(2 * this.a);
+    return mapX(x, (v) => (Math.abs(v) < this.a ? h : 0));
+  }
+  phi(k) {
+    const a = this.a;
+    const pref = Math.sqrt(a / PI);
+    return mapX(k, (kv) => {
+      const z = kv * a;
+      return pref * (Math.abs(z) < 1e-6 ? 1 - (z * z) / 6 : Math.sin(z) / z);
+    });
+  }
+  seriesCoeff(n, L) {
+    if (L < 2 * this.a) throw new RangeError("the period L must cover the box, L >= 2a");
+    if (!Number.isInteger(n)) throw new RangeError("n must be an integer");
+    return Math.sqrt((2 * PI) / L) * this.phi((2 * PI * n) / L);
+  }
+}
+
+export const fourier = Object.freeze({ box: (opts) => new Box(opts) });
+
+// --- superpose ---------------------------------------------------------------------------------------------------------------
+class Superposition {
+  constructor({ basis, coeffs, normalize = true }) {
+    const c = Array.from(coeffs, cplx);
+    const total = c.reduce((s, v) => s + C.abs2(v), 0);
+    if (c.length === 0 || total === 0) throw new RangeError("need at least one non-zero coefficient");
+    const scale = normalize ? 1 / Math.sqrt(total) : 1;
+    this.basis = basis;
+    this._c = c.map((v) => C.scale(v, scale));
+    this.coeffs = this._c.map((v) => ({ re: v[0], im: v[1] }));
+    this.probabilities = Float64Array.from(this._c, C.abs2);
+    this.nMin = basis.nMin ?? 1;
+    this.energies = Float64Array.from(this._c, (_, i) => basis.energy(i + this.nMin));
+    let mean = 0;
+    for (let i = 0; i < c.length; i++) mean += this.probabilities[i] * this.energies[i];
+    let v = 0;
+    for (let i = 0; i < c.length; i++) v += this.probabilities[i] * (this.energies[i] - mean) ** 2;
+    this.meanEnergy = mean;
+    this.deltaEnergy = Math.sqrt(Math.max(v, 0));
+  }
+  psi(x, t = 0) {
+    const terms = [];
+    this._c.forEach((cn, i) => {
+      if (cn[0] !== 0 || cn[1] !== 0) terms.push([i + this.nMin, C.mul(cn, C.expi((-this.energies[i] * t) / this.basis.hbar))]);
+    });
+    return mapXc(x, (xv) => {
+      let re = 0;
+      let im = 0;
+      for (const [n, w] of terms) {
+        const p = this.basis.psi(n, xv);
+        re += w[0] * p;
+        im += w[1] * p;
+      }
+      return [re, im];
+    });
+  }
+  density(x, t = 0) {
+    const p = this.psi(x, t);
+    if (typeof x === "number") return p.re * p.re + p.im * p.im;
+    const out = new Float64Array(x.length);
+    for (let i = 0; i < x.length; i++) out[i] = p.re[i] * p.re[i] + p.im[i] * p.im[i];
+    return out;
+  }
+  psiMap(x, t) {
+    const { hbar } = this.basis;
+    const nx = x.length;
+    const terms = [];
+    this._c.forEach((cn, i) => {
+      if (cn[0] !== 0 || cn[1] !== 0) terms.push([cn, this.energies[i], this.basis.psi(i + this.nMin, x)]);
+    });
+    const re = new Float64Array(t.length * nx);
+    const im = new Float64Array(t.length * nx);
+    for (let r = 0; r < t.length; r++) {
+      const o = r * nx;
+      for (const [cn, E, f] of terms) {
+        const w = C.mul(cn, C.expi((-E * t[r]) / hbar));
+        for (let i = 0; i < nx; i++) {
+          re[o + i] += w[0] * f[i];
+          im[o + i] += w[1] * f[i];
+        }
+      }
+    }
+    return { re, im };
+  }
+  meanX(t = 0) {
+    if (typeof this.basis.xMatrix !== "function") throw new RangeError("meanX needs a basis with xMatrix");
+    const c = this._c;
+    const hb = this.basis.hbar;
+    let total = 0;
+    for (let i = 0; i < c.length; i++) {
+      for (let j = 0; j < c.length; j++) {
+        if (C.abs2(c[i]) === 0 || C.abs2(c[j]) === 0) continue;
+        const w = C.mul(C.mul([c[i][0], -c[i][1]], c[j]), C.expi(((this.energies[i] - this.energies[j]) * t) / hb));
+        total += w[0] * this.basis.xMatrix(i + this.nMin, j + this.nMin);
+      }
+    }
+    return total;
+  }
+  beatPeriod(i, j) {
+    const dE = Math.abs(this.basis.energy(i) - this.basis.energy(j));
+    if (dE === 0) throw new RangeError("equal energies have no beat");
+    return (2 * PI * this.basis.hbar) / dE;
+  }
+}
+
+export function superpose(opts) {
+  return new Superposition(opts);
+}
+
+// --- solve1d ---------------------------------------------------------------------------------------------------------------
+function dirichletV(grid, V) {
+  if (grid.kind !== "dirichlet") throw new RangeError("solve1d needs a Dirichlet grid");
+  if (V.length !== grid.n) throw new RangeError(`V must have one value per grid point (${grid.n})`);
+  return Float64Array.from(V);
+}
+
+/** Eigenvalues below lam of the tridiagonal matrix with diagonal d and constant off-diagonal −t (Sturm count). */
+function sturmCount(d, t, lam) {
+  let count = 0;
+  let q = d[0] - lam;
+  const t2 = t * t;
+  const tiny = 1e-300;
+  for (let i = 0; ; ) {
+    if (q < 0) count++;
+    if (++i >= d.length) break;
+    q = d[i] - lam - t2 / (q === 0 ? tiny : q);
+  }
+  return count;
+}
+
+/** Solve a tridiagonal system with partial pivoting (LAPACK dgtsv); zero pivots become tiny. */
+function solveTridiagonal(dl, d, du, b) {
+  const n = d.length;
+  const tiny = 1e-300;
+  for (let i = 0; i < n - 1; i++) {
+    if (Math.abs(d[i]) >= Math.abs(dl[i])) {
+      if (d[i] === 0) d[i] = tiny;
+      const fact = dl[i] / d[i];
+      d[i + 1] -= fact * du[i];
+      b[i + 1] -= fact * b[i];
+      dl[i] = 0;
+    } else {
+      const fact = d[i] / dl[i];
+      d[i] = dl[i];
+      const temp = d[i + 1];
+      d[i + 1] = du[i] - fact * temp;
+      if (i < n - 2) {
+        dl[i] = du[i + 1];
+        du[i + 1] = -fact * dl[i];
+      }
+      du[i] = temp;
+      const tb = b[i];
+      b[i] = b[i + 1];
+      b[i + 1] = tb - fact * b[i + 1];
+    }
+  }
+  if (d[n - 1] === 0) d[n - 1] = tiny;
+  b[n - 1] /= d[n - 1];
+  if (n > 1) b[n - 2] = (b[n - 2] - du[n - 2] * b[n - 1]) / d[n - 2];
+  for (let i = n - 3; i >= 0; i--) b[i] = (b[i] - du[i] * b[i + 1] - dl[i] * b[i + 2]) / d[i];
+}
+
+function fixSign(v) {
+  let max = 0;
+  for (const x of v) max = Math.max(max, Math.abs(x));
+  for (let i = 0; i < v.length; i++) {
+    if (Math.abs(v[i]) > 1e-6 * max) {
+      if (v[i] < 0) for (let j = 0; j < v.length; j++) v[j] = -v[j];
+      break;
+    }
+  }
+  return v;
+}
+
+/** The lowest `count` eigenpairs of the tridiagonal matrix with diagonal d and constant off-diagonal −t, with Σv²·step = 1. */
+function lowest(d, t, count, step = 1) {
+  const n = d.length;
+  let lo0 = Infinity;
+  let hi0 = -Infinity;
+  for (const v of d) {
+    lo0 = Math.min(lo0, v - 2 * t);
+    hi0 = Math.max(hi0, v + 2 * t);
+  }
+  const energies = new Float64Array(count);
+  const states = [];
+  for (let i = 0; i < count; i++) {
+    // The (i+1)-th eigenvalue: the smallest lam with more than i eigenvalues below it.
+    let lo = i > 0 ? energies[i - 1] : lo0;
+    let hi = hi0;
+    for (let it = 0; it < 2000; it++) {
+      const mid = 0.5 * (lo + hi);
+      if (mid <= lo || mid >= hi) break;
+      if (sturmCount(d, t, mid) > i) hi = mid;
+      else lo = mid;
+    }
+    const lam = 0.5 * (lo + hi);
+    energies[i] = lam;
+    // Inverse iteration from a fixed, non-symmetric start vector.
+    let v = Float64Array.from({ length: n }, (_, j) => 1 + 0.5 * Math.sin(1.7 * j + 0.3));
+    for (let it = 0; it < 3; it++) {
+      const dl = new Float64Array(n - 1).fill(-t);
+      const du = new Float64Array(n - 1).fill(-t);
+      const dd = Float64Array.from(d, (x) => x - lam);
+      solveTridiagonal(dl, dd, du, v);
+      let s = 0;
+      for (const x of v) s += x * x;
+      const inv = 1 / Math.sqrt(s * step);
+      for (let j = 0; j < n; j++) v[j] *= inv;
+    }
+    states.push(fixSign(v));
+  }
+  return { energies, states };
+}
+
+function eigen({ V, grid, m = 1, hbar = 1, count = 5 }) {
+  const Vg = dirichletV(grid, V);
+  positive({ m, hbar });
+  positiveInt({ count });
+  const n = grid.n;
+  if (count > n) throw new RangeError("count is larger than the number of grid points");
+  const t = (hbar * hbar) / (2 * m * grid.dx * grid.dx);
+  return lowest(Float64Array.from(Vg, (v) => v + 2 * t), t, count, grid.dx);
+}
+
+function shoot({ V, grid, E, m = 1, hbar = 1 }) {
+  const Vg = dirichletV(grid, V);
+  positive({ m, hbar });
+  const n = grid.n;
+  const h2 = (grid.dx * grid.dx) / 12;
+  const g = (j) => (2 * m * (Vg[Math.min(Math.max(j - 1, 0), n - 1)] - E)) / (hbar * hbar);
+  const psi = new Float64Array(n + 2);
+  psi[1] = grid.dx;
+  for (let j = 1; j <= n; j++) {
+    psi[j + 1] = (2 * (1 + 5 * h2 * g(j)) * psi[j] - (1 - h2 * g(j - 1)) * psi[j - 1]) / (1 - h2 * g(j + 1));
+  }
+  return { psi: psi.slice(1, n + 1), mismatch: psi[n + 1] };
+}
+
+export const solve1d = Object.freeze({ eigen, shoot });
+
+// --- evolve1d ---------------------------------------------------------------------------------------------------------------
+class SplitStep {
+  constructor({ grid, V, dt, m = 1, hbar = 1, mask = null }) {
+    if (grid.kind !== "periodic") throw new RangeError("splitStep needs a periodic grid");
+    positive({ m, hbar });
+    const n = grid.n;
+    if (V.length !== n) throw new RangeError(`V must have one value per grid point (${n})`);
+    this.grid = grid;
+    this.dt = dt;
+    this._vRe = new Float64Array(n);
+    this._vIm = new Float64Array(n);
+    this._kRe = new Float64Array(n);
+    this._kIm = new Float64Array(n);
+    for (let j = 0; j < n; j++) {
+      const ph = (-0.5 * V[j] * dt) / hbar;
+      this._vRe[j] = Math.cos(ph);
+      this._vIm[j] = Math.sin(ph);
+      // FFT-ordered k: 0, 1, …, then the negatives.
+      const s = j < n - Math.floor(n / 2) ? j : j - n;
+      const k = s * grid.dk;
+      const pk = (-hbar * k * k * dt) / (2 * m);
+      this._kRe[j] = Math.cos(pk) / n; // the 1/n of the inverse FFT folded in
+      this._kIm[j] = Math.sin(pk) / n;
+    }
+    this._mask = mask ? Float64Array.from(mask) : null;
+  }
+  step(psi, steps = 1) {
+    positiveInt({ steps });
+    const { re, im } = asComplex(psi);
+    const n = re.length;
+    const { _vRe: vr, _vIm: vi, _kRe: kr, _kIm: ki, _mask: mask } = this;
+    for (let s = 0; s < steps; s++) {
+      for (let j = 0; j < n; j++) {
+        const r = re[j] * vr[j] - im[j] * vi[j];
+        im[j] = re[j] * vi[j] + im[j] * vr[j];
+        re[j] = r;
+      }
+      fft(re, im);
+      for (let j = 0; j < n; j++) {
+        // Multiply by the kinetic phase, then conjugate for the inverse transform.
+        const r = re[j] * kr[j] - im[j] * ki[j];
+        im[j] = -(re[j] * ki[j] + im[j] * kr[j]);
+        re[j] = r;
+      }
+      fft(re, im);
+      for (let j = 0; j < n; j++) {
+        const r = re[j];
+        const i = -im[j];
+        re[j] = r * vr[j] - i * vi[j];
+        im[j] = r * vi[j] + i * vr[j];
+        if (mask) {
+          re[j] *= mask[j];
+          im[j] *= mask[j];
+        }
+      }
+    }
+    return { re, im };
+  }
+}
+
+function absorbingMask({ grid, width }) {
+  positive({ width });
+  const left = grid.x[0];
+  const right = left + grid.n * grid.dx;
+  return mapX(grid.x, (x) => {
+    const d = Math.min(x - left, right - x);
+    const s = Math.min(Math.max(1 - d / width, 0), 1);
+    return Math.cos(0.5 * PI * s) ** 0.125;
+  });
+}
+
+export const evolve1d = Object.freeze({ splitStep: (opts) => new SplitStep(opts), absorbingMask });
+
+// --- evolve2d ---------------------------------------------------------------------------------------------------------------
+// Transforms along the first axis of an n × b array with contiguous rows, for n a power of two. The forward transform is
+// decimation in frequency and leaves its output in bit-reversed order; the inverse is decimation in time and takes that
+// order back, so neither permutes. Two radix-2 stages at a time; the inner loop runs along a row, which keeps it in cache.
+function rowsPlan(n) {
+  const key = `r${n}`;
+  let p = fftCache.get(key);
+  if (!p) {
+    p = { cos: new Float64Array(n), sin: new Float64Array(n), rev: new Uint32Array(n), odd: Math.log2(n) % 2 === 1 };
+    for (let k = 0; k < n; k++) {
+      p.cos[k] = Math.cos((2 * PI * k) / n);
+      p.sin[k] = -Math.sin((2 * PI * k) / n);
+      p.rev[k] = k & 1 ? (p.rev[k >> 1] >> 1) | (n >> 1) : p.rev[k >> 1] >> 1;
+    }
+    fftCache.set(key, p);
+  }
+  return p;
+}
+function radix2Rows(re, im, n, b) {
+  for (let blk = 0; blk < n; blk += 2) {
+    let p = blk * b;
+    const end = p + b;
+    for (let q = end; p < end; p++, q++) {
+      const r = re[q];
+      const i = im[q];
+      re[q] = re[p] - r;
+      im[q] = im[p] - i;
+      re[p] += r;
+      im[p] += i;
+    }
+  }
+}
+function forwardRows(re, im, n, b, { cos, sin, odd }) {
+  for (let len = n; len >= 4; len >>= 2) {
+    const quarter = len >> 2;
+    const st = n / len;
+    for (let blk = 0; blk < n; blk += len) {
+      for (let k = 0; k < quarter; k++) {
+        const w1r = cos[k * st], w1i = sin[k * st];
+        const w2r = cos[2 * k * st], w2i = sin[2 * k * st];
+        const w3r = cos[3 * k * st], w3i = sin[3 * k * st];
+        let i0 = (blk + k) * b;
+        let i1 = i0 + quarter * b, i2 = i1 + quarter * b, i3 = i2 + quarter * b;
+        for (const end = i0 + b; i0 < end; i0++, i1++, i2++, i3++) {
+          const s0r = re[i0] + re[i2], s0i = im[i0] + im[i2], d0r = re[i0] - re[i2], d0i = im[i0] - im[i2];
+          const s1r = re[i1] + re[i3], s1i = im[i1] + im[i3], d1r = re[i1] - re[i3], d1i = im[i1] - im[i3];
+          re[i0] = s0r + s1r;
+          im[i0] = s0i + s1i;
+          let r = s0r - s1r, i = s0i - s1i;
+          re[i1] = r * w2r - i * w2i;
+          im[i1] = r * w2i + i * w2r;
+          r = d0r + d1i;
+          i = d0i - d1r;
+          re[i2] = r * w1r - i * w1i;
+          im[i2] = r * w1i + i * w1r;
+          r = d0r - d1i;
+          i = d0i + d1r;
+          re[i3] = r * w3r - i * w3i;
+          im[i3] = r * w3i + i * w3r;
+        }
+      }
+    }
+  }
+  if (odd) radix2Rows(re, im, n, b);
+}
+function inverseRows(re, im, n, b, { cos, sin, odd }) {
+  if (odd) radix2Rows(re, im, n, b);
+  for (let len = odd ? 8 : 4; len <= n; len *= 4) {
+    const quarter = len >> 2;
+    const st = n / len;
+    for (let blk = 0; blk < n; blk += len) {
+      for (let k = 0; k < quarter; k++) {
+        const w1r = cos[k * st], w1i = -sin[k * st];
+        const w2r = cos[2 * k * st], w2i = -sin[2 * k * st];
+        const w3r = cos[3 * k * st], w3i = -sin[3 * k * st];
+        let i0 = (blk + k) * b;
+        let i1 = i0 + quarter * b, i2 = i1 + quarter * b, i3 = i2 + quarter * b;
+        for (const end = i0 + b; i0 < end; i0++, i1++, i2++, i3++) {
+          const c1r = re[i1] * w2r - im[i1] * w2i, c1i = re[i1] * w2i + im[i1] * w2r;
+          const c2r = re[i2] * w1r - im[i2] * w1i, c2i = re[i2] * w1i + im[i2] * w1r;
+          const c3r = re[i3] * w3r - im[i3] * w3i, c3i = re[i3] * w3i + im[i3] * w3r;
+          const s0r = re[i0] + c1r, s0i = im[i0] + c1i, s1r = re[i0] - c1r, s1i = im[i0] - c1i;
+          const d0r = c2r + c3r, d0i = c2i + c3i, d1r = c2r - c3r, d1i = c2i - c3i;
+          re[i0] = s0r + d0r;
+          im[i0] = s0i + d0i;
+          re[i1] = s1r - d1i;
+          im[i1] = s1i + d1r;
+          re[i2] = s0r - d0r;
+          im[i2] = s0i - d0i;
+          re[i3] = s1r + d1i;
+          im[i3] = s1i - d1r;
+        }
+      }
+    }
+  }
+}
+/** out[j * n + i] = a[i * b + j], in blocks so that both sides stay in cache. */
+function transpose(a, out, n, b) {
+  for (let i0 = 0; i0 < n; i0 += 16) {
+    const i1 = Math.min(i0 + 16, n);
+    for (let j0 = 0; j0 < b; j0 += 16) {
+      const j1 = Math.min(j0 + 16, b);
+      for (let i = i0; i < i1; i++) for (let j = j0; j < j1; j++) out[j * n + i] = a[i * b + j];
+    }
+  }
+}
+
+/** The kinetic phases e^{−iħk²dt/2m}/n of one axis, in bit-reversed order. */
+function kineticPhases(g, dt, m, hbar, rev) {
+  const c = new Float64Array(g.n);
+  const s = new Float64Array(g.n);
+  for (let j = 0; j < g.n; j++) {
+    const f = rev[j];
+    const k = (f < g.n / 2 ? f : f - g.n) * g.dk;
+    const ph = (-hbar * k * k * dt) / (2 * m);
+    c[j] = Math.cos(ph) / g.n;
+    s[j] = Math.sin(ph) / g.n;
+  }
+  return { c, s };
+}
+
+/**
+ * One axis of e^{−i dt (p − A)²/2mħ}. Along a single axis A is a pure gauge: `turn` is e^{iΛ/ħ}, with Λ the running integral of
+ * A less its mean so that it is periodic, and `phase` turns each p − mean, with the axis first and in bit-reversed order.
+ */
+function axisKinetic(g, A, lines, at, dt, m, hbar, rev) {
+  const { n, dx } = g;
+  const turn = { c: new Float64Array(n * lines), s: new Float64Array(n * lines) };
+  const phase = { c: new Float64Array(n * lines), s: new Float64Array(n * lines) };
+  const link = new Float64Array(n);
+  for (let b = 0; b < lines; b++) {
+    let mean = 0;
+    for (let i = 0; i < n; i++) {
+      const a = (j) => A[at(j & (n - 1), b)];
+      link[i] = (dx * (13 * (a(i) + a(i + 1)) - a(i - 1) - a(i + 2))) / 24;
+      mean += link[i];
+    }
+    mean /= g.length;
+    let run = 0;
+    for (let i = 0; i < n; i++) {
+      const lam = (run - mean * dx * i) / hbar;
+      run += link[i];
+      turn.c[at(i, b)] = Math.cos(lam);
+      turn.s[at(i, b)] = Math.sin(lam);
+      const f = rev[i];
+      const p = hbar * (f < n / 2 ? f : f - n) * g.dk - mean;
+      const ph = (-p * p * dt) / (2 * m * hbar);
+      phase.c[i * lines + b] = Math.cos(ph) / n;
+      phase.s[i * lines + b] = Math.sin(ph) / n;
+    }
+  }
+  return { turn, phase };
+}
+
+class SplitStep2D {
+  constructor({ grid, V, dt, m = 1, hbar = 1, mask = null, A = null }) {
+    if (!(grid instanceof Grid2D)) throw new RangeError("evolve2d needs a Grid2D");
+    positive({ m, hbar });
+    const { nx, ny, size } = grid;
+    for (const n of [nx, ny]) {
+      if (n < 2 || (n & (n - 1)) !== 0) throw new RangeError(`evolve2d needs a power of two along each axis, got ${n}`);
+    }
+    if (V.length !== size) throw new RangeError(`V must have one value per grid point (${size})`);
+    if (mask && mask.length !== size) throw new RangeError(`mask must have one value per grid point (${size})`);
+    if (A && (A.length !== 2 || A[0].length !== size || A[1].length !== size)) {
+      throw new RangeError(`A must be a pair of arrays with one value per grid point (${size})`);
+    }
+    this.grid = grid;
+    this.dt = dt;
+    this._px = rowsPlan(nx);
+    this._py = rowsPlan(ny);
+    this._kx = kineticPhases(grid.gx, dt, m, hbar, this._px.rev);
+    this._ky = kineticPhases(grid.gy, dt, m, hbar, this._py.rev);
+    // The first half step of the potential, the half step that closes a run (with the mask), and the two merged between steps.
+    this._half = { c: new Float64Array(size), s: new Float64Array(size) };
+    this._last = { c: new Float64Array(size), s: new Float64Array(size) };
+    this._full = { c: new Float64Array(size), s: new Float64Array(size) };
+    this._loss = mask ? Float64Array.from(mask, (w) => 1 - w * w) : null;
+    for (let q = 0; q < size; q++) {
+      const ph = (-0.5 * V[q] * dt) / hbar;
+      const w = mask ? mask[q] : 1;
+      this._half.c[q] = Math.cos(ph);
+      this._half.s[q] = Math.sin(ph);
+      this._last.c[q] = w * this._half.c[q];
+      this._last.s[q] = w * this._half.s[q];
+      this._full.c[q] = w * Math.cos(2 * ph);
+      this._full.s[q] = w * Math.sin(2 * ph);
+    }
+    this._tr = new Float64Array(size);
+    this._ti = new Float64Array(size);
+    this._gauge = null;
+    if (A) {
+      const x = axisKinetic(grid.gx, A[0], ny, (i, j) => i * ny + j, dt / 2, m, hbar, this._px.rev);
+      const y = axisKinetic(grid.gy, A[1], nx, (j, i) => i * ny + j, dt, m, hbar, this._py.rev);
+      // Between the two axes one gauge is undone and the other put on: e^{i(Λx − Λy)/ħ}, and back again.
+      const swap = { c: new Float64Array(size), s: new Float64Array(size) };
+      for (let q = 0; q < size; q++) {
+        swap.c[q] = x.turn.c[q] * y.turn.c[q] + x.turn.s[q] * y.turn.s[q];
+        swap.s[q] = x.turn.s[q] * y.turn.c[q] - x.turn.c[q] * y.turn.s[q];
+      }
+      const back = (f) => ({ c: f.c, s: f.s.map((v) => -v) });
+      this._gauge = { on: back(x.turn), off: x.turn, x: x.phase, y: y.phase, toY: swap, toX: back(swap) };
+    }
+  }
+  static #multiply(re, im, { c, s }) {
+    for (let q = 0; q < re.length; q++) {
+      const r = re[q];
+      re[q] = r * c[q] - im[q] * s[q];
+      im[q] = r * s[q] + im[q] * c[q];
+    }
+  }
+  #kinetic(re, im) {
+    const { nx, ny } = this.grid;
+    const { _kx: kx, _ky: ky, _tr: tr, _ti: ti } = this;
+    forwardRows(re, im, nx, ny, this._px);
+    transpose(re, tr, nx, ny);
+    transpose(im, ti, nx, ny);
+    forwardRows(tr, ti, ny, nx, this._py);
+    for (let j = 0, q = 0; j < ny; j++) {
+      const cy = ky.c[j];
+      const sy = ky.s[j];
+      for (let i = 0; i < nx; i++, q++) {
+        const c = kx.c[i] * cy - kx.s[i] * sy;
+        const s = kx.c[i] * sy + kx.s[i] * cy;
+        const r = tr[q];
+        tr[q] = r * c - ti[q] * s;
+        ti[q] = r * s + ti[q] * c;
+      }
+    }
+    inverseRows(tr, ti, ny, nx, this._py);
+    transpose(tr, re, ny, nx);
+    transpose(ti, im, ny, nx);
+    inverseRows(re, im, nx, ny, this._px);
+  }
+  /** The same with a vector potential, on ψ in the gauge that takes A_x away: x/2, y, x/2. */
+  #kineticA(re, im) {
+    const { nx, ny } = this.grid;
+    const { _px: px, _py: py, _tr: tr, _ti: ti, _gauge: g } = this;
+    const alongX = () => {
+      forwardRows(re, im, nx, ny, px);
+      SplitStep2D.#multiply(re, im, g.x);
+      inverseRows(re, im, nx, ny, px);
+    };
+    alongX();
+    SplitStep2D.#multiply(re, im, g.toY);
+    transpose(re, tr, nx, ny);
+    transpose(im, ti, nx, ny);
+    forwardRows(tr, ti, ny, nx, py);
+    SplitStep2D.#multiply(tr, ti, g.y);
+    inverseRows(tr, ti, ny, nx, py);
+    transpose(tr, re, ny, nx);
+    transpose(ti, im, ny, nx);
+    SplitStep2D.#multiply(re, im, g.toX);
+    alongX();
+  }
+  step(psi, steps = 1, absorbed = null) {
+    positiveInt({ steps });
+    const { re, im } = asComplex(psi);
+    const { size } = this.grid;
+    if (re.length !== size) throw new RangeError(`expected ${size} values, got ${re.length}`);
+    if (absorbed && absorbed.length !== size) throw new RangeError(`absorbed must have ${size} values`);
+    const { _loss: loss, _gauge: gauge } = this;
+    // V commutes with the change of gauge, so it is made once at each end and not at every step.
+    if (gauge) SplitStep2D.#multiply(re, im, gauge.on);
+    SplitStep2D.#multiply(re, im, this._half);
+    for (let s = 1; s <= steps; s++) {
+      if (gauge) this.#kineticA(re, im);
+      else this.#kinetic(re, im);
+      // The potential only turns phases, so |ψ|² here is already |ψ|² at the end of the step, before the mask.
+      if (absorbed && loss) for (let q = 0; q < size; q++) absorbed[q] += loss[q] * (re[q] * re[q] + im[q] * im[q]);
+      SplitStep2D.#multiply(re, im, s < steps ? this._full : this._last);
+    }
+    if (gauge) SplitStep2D.#multiply(re, im, gauge.off);
+    return { re, im };
+  }
+}
+
+function absorbingMask2D({ grid, width }) {
+  const [wx, wy] = pair(width, "width");
+  return grid.product(absorbingMask({ grid: grid.gx, width: wx }), absorbingMask({ grid: grid.gy, width: wy }));
+}
+
+function fluxTube({ grid, flux, radius, center = 0, hbar = 1 }) {
+  positive({ radius, hbar });
+  const [cx, cy] = pair(center, "center");
+  const Ax = new Float64Array(grid.size);
+  const Ay = new Float64Array(grid.size);
+  for (let i = 0, q = 0; i < grid.nx; i++) {
+    const x = grid.x[i] - cx;
+    for (let j = 0; j < grid.ny; j++, q++) {
+      const y = grid.y[j] - cy;
+      const w = (hbar * flux) / Math.max(x * x + y * y, radius * radius);
+      Ax[q] = -w * y;
+      Ay[q] = w * x;
+    }
+  }
+  return [Ax, Ay];
+}
+
+export const evolve2d = Object.freeze({ splitStep: (opts) => new SplitStep2D(opts), absorbingMask: absorbingMask2D, fluxTube });
+
+// --- solve2d ---------------------------------------------------------------------------------------------------------------
+/** Eigenvalues, ascending, and eigenvectors (columns of `z`, by rows) of a symmetric matrix `a`, by rows: Householder, then QL. */
+function symmetricEigen(a, n) {
+  const z = Float64Array.from(a);
+  const d = new Float64Array(n);
+  const e = new Float64Array(n);
+  for (let i = n - 1; i > 0; i--) {
+    const zi = i * n;
+    let scale = 0;
+    for (let k = 0; k < i; k++) scale += Math.abs(z[zi + k]);
+    let h = 0;
+    if (i === 1 || scale === 0) e[i] = z[zi + i - 1];
+    else {
+      for (let k = 0; k < i; k++) {
+        z[zi + k] /= scale;
+        h += z[zi + k] ** 2;
+      }
+      const f = z[zi + i - 1];
+      const g = f >= 0 ? -Math.sqrt(h) : Math.sqrt(h);
+      e[i] = scale * g;
+      h -= f * g;
+      z[zi + i - 1] = f - g;
+      let ff = 0;
+      for (let j = 0; j < i; j++) {
+        z[j * n + i] = z[zi + j] / h;
+        let s = 0;
+        for (let k = 0; k <= j; k++) s += z[j * n + k] * z[zi + k];
+        for (let k = j + 1; k < i; k++) s += z[k * n + j] * z[zi + k];
+        e[j] = s / h;
+        ff += e[j] * z[zi + j];
+      }
+      const hh = ff / (h + h);
+      for (let j = 0; j < i; j++) {
+        const u = z[zi + j];
+        const v = (e[j] -= hh * u);
+        for (let k = 0; k <= j; k++) z[j * n + k] -= u * e[k] + v * z[zi + k];
+      }
+    }
+    d[i] = h;
+  }
+  for (let i = 0; i < n; i++) {
+    if (i && d[i]) {
+      for (let j = 0; j < i; j++) {
+        let g = 0;
+        for (let k = 0; k < i; k++) g += z[i * n + k] * z[k * n + j];
+        for (let k = 0; k < i; k++) z[k * n + j] -= g * z[k * n + i];
+      }
+    }
+    d[i] = z[i * n + i];
+    z[i * n + i] = 1;
+    for (let j = 0; j < i; j++) z[j * n + i] = z[i * n + j] = 0;
+  }
+  e.copyWithin(0, 1);
+  e[n - 1] = 0;
+  for (let l = 0; l < n; l++) {
+    for (;;) {
+      let m = l;
+      for (; m < n - 1; m++) {
+        const dd = Math.abs(d[m]) + Math.abs(d[m + 1]);
+        if (Math.abs(e[m]) + dd === dd) break;
+      }
+      if (m === l) break;
+      let g = (d[l + 1] - d[l]) / (2 * e[l]);
+      let r = Math.hypot(g, 1);
+      g = d[m] - d[l] + e[l] / (g + (g >= 0 ? r : -r));
+      let [s, c, p] = [1, 1, 0];
+      let i = m - 1;
+      for (; i >= l; i--) {
+        let f = s * e[i];
+        const b = c * e[i];
+        e[i + 1] = r = Math.hypot(f, g);
+        if (r === 0) {
+          d[i + 1] -= p;
+          e[m] = 0;
+          break;
+        }
+        s = f / r;
+        c = g / r;
+        g = d[i + 1] - p;
+        r = (d[i] - g) * s + 2 * c * b;
+        p = s * r;
+        d[i + 1] = g + p;
+        g = c * r - b;
+        for (let k = 0; k < n; k++) {
+          const q = k * n + i;
+          f = z[q + 1];
+          z[q + 1] = s * z[q] + c * f;
+          z[q] = c * z[q] - s * f;
+        }
+      }
+      if (r === 0 && i >= l) continue;
+      d[l] -= p;
+      e[l] = g;
+      e[m] = 0;
+    }
+  }
+  const order = Array.from(d.keys()).sort((i, j) => d[i] - d[j]);
+  return { values: order.map((i) => d[i]), vector: (k) => Float64Array.from({ length: n }, (_, i) => z[i * n + order[k]]) };
+}
+
+const NEAR_WALL = 1e-4; // a point counts as this share of a step away from a wall at least
+
+/**
+ * The points inside, piece by piece, and the matrix of −(ħ²/2m)∇² + V on each: `diagonal`, and for each point the places `down` and `left`
+ * of the two neighbours that come before it, or −1. The points of a piece go along its short side first, which keeps the matrix narrow.
+ */
+function pieces({ nx, ny, size }, V, region, tx, ty) {
+  const inside = (q) => q >= ny && q % ny !== 0 && (!region || region[q] > 0);
+  const piece = new Int32Array(size).fill(-1);
+  const place = new Int32Array(size);
+  const out = [];
+  for (let first = 0; first < size; first++) {
+    if (piece[first] >= 0 || !inside(first)) continue;
+    const points = [first];
+    piece[first] = out.length;
+    let [i0, i1, j0, j1] = [nx, 0, ny, 0];
+    for (let p = 0; p < points.length; p++) {
+      const q = points[p];
+      const [i, j] = [Math.floor(q / ny), q % ny];
+      [i0, i1, j0, j1] = [Math.min(i0, i), Math.max(i1, i), Math.min(j0, j), Math.max(j1, j)];
+      for (const [to, there] of [[q - ny, true], [q - 1, true], [q + ny, i < nx - 1], [q + 1, j < ny - 1]]) {
+        if (!there || piece[to] >= 0 || !inside(to)) continue;
+        piece[to] = out.length;
+        points.push(to);
+      }
+    }
+    const upright = j1 - j0 > i1 - i0;
+    points.sort(upright ? (a, b) => (a % ny) - (b % ny) || a - b : (a, b) => a - b);
+    points.forEach((q, p) => (place[q] = p));
+    const n = points.length;
+    const diagonal = new Float64Array(n);
+    const [down, left] = [new Int32Array(n).fill(-1), new Int32Array(n).fill(-1)];
+    points.forEach((q, p) => {
+      const [i, j] = [Math.floor(q / ny), q % ny];
+      let sum = V[q];
+      // Past its last point the grid closes on its first, which is a wall.
+      for (const [to, t] of [[q - ny, tx], [i < nx - 1 ? q + ny : j, tx], [q - 1, ty], [j < ny - 1 ? q + 1 : q + 1 - ny, ty]]) {
+        sum += region && !(region[to] > 0) ? t / Math.max(region[q] / (region[q] - region[to]), NEAR_WALL) : t;
+      }
+      diagonal[p] = sum;
+      const [before, beside] = upright ? [[q - 1, ty], [q - ny, tx]] : [[q - ny, tx], [q - 1, ty]];
+      if (inside(before[0])) down[p] = place[before[0]];
+      if (inside(beside[0])) left[p] = place[beside[0]];
+    });
+    out.push({ points, diagonal, down, left, far: upright ? ty : tx, near: upright ? tx : ty });
+  }
+  return out;
+}
+
+/** Solves with one piece's matrix less `shift`, which must lie below its lowest eigenvalue: Cholesky, keeping each row from its first entry on. */
+function factorise({ diagonal, down, left, far, near }, shift) {
+  const n = diagonal.length;
+  const from = new Int32Array(n);
+  const start = new Float64Array(n + 1); // row p holds columns from[p] to p at start[p]
+  for (let p = 0; p < n; p++) {
+    from[p] = down[p] >= 0 ? down[p] : left[p] >= 0 ? left[p] : p;
+    start[p + 1] = start[p] + p - from[p] + 1;
+  }
+  const L = new Float64Array(start[n]);
+  const at = Int32Array.from(start, (s, p) => s - (from[p] ?? 0)); // L[at[p] + k] is row p, column k
+  for (let p = 0; p < n; p++) {
+    const row = at[p];
+    if (down[p] >= 0) L[row + down[p]] = -far;
+    if (left[p] >= 0) L[row + left[p]] = -near;
+    let rest = diagonal[p] - shift;
+    for (let k = from[p]; k < p; k++) {
+      const other = at[k];
+      let s = L[row + k];
+      for (let c = Math.max(from[p], from[k]); c < k; c++) s -= L[row + c] * L[other + c];
+      s *= L[other + k]; // the diagonal is kept as its inverse
+      L[row + k] = s;
+      rest -= s * s;
+    }
+    L[row + p] = 1 / Math.sqrt(rest);
+  }
+  /** Solves for four right-hand sides at once, which lie side by side in `b` and are replaced by the answers. */
+  return (b) => {
+    for (let p = 0; p < n; p++) {
+      const row = at[p];
+      const q = 4 * p;
+      let [s0, s1, s2, s3] = [b[q], b[q + 1], b[q + 2], b[q + 3]];
+      for (let k = from[p], c = 4 * k; k < p; k++, c += 4) {
+        const l = L[row + k];
+        s0 -= l * b[c];
+        s1 -= l * b[c + 1];
+        s2 -= l * b[c + 2];
+        s3 -= l * b[c + 3];
+      }
+      const l = L[row + p];
+      b[q] = s0 * l;
+      b[q + 1] = s1 * l;
+      b[q + 2] = s2 * l;
+      b[q + 3] = s3 * l;
+    }
+    for (let p = n - 1; p >= 0; p--) {
+      const row = at[p];
+      const q = 4 * p;
+      const l = L[row + p];
+      const [s0, s1, s2, s3] = [(b[q] *= l), (b[q + 1] *= l), (b[q + 2] *= l), (b[q + 3] *= l)];
+      for (let k = from[p], c = 4 * k; k < p; k++, c += 4) {
+        const l = L[row + k];
+        b[c] -= l * s0;
+        b[c + 1] -= l * s1;
+        b[c + 2] -= l * s2;
+        b[c + 3] -= l * s3;
+      }
+    }
+    return b;
+  };
+}
+/** Takes the four vectors that lie side by side in `Q` out of the four in `W`. Returns how much of each there was, by columns of `W`. */
+function takeOut(Q, W) {
+  const much = new Float64Array(16);
+  for (let c = 0; c < 4; c++) {
+    let [s0, s1, s2, s3] = [0, 0, 0, 0];
+    for (let q = 0; q < W.length; q += 4) {
+      const w = W[q + c];
+      s0 += Q[q] * w;
+      s1 += Q[q + 1] * w;
+      s2 += Q[q + 2] * w;
+      s3 += Q[q + 3] * w;
+    }
+    for (let q = 0; q < W.length; q += 4) W[q + c] -= s0 * Q[q] + s1 * Q[q + 1] + s2 * Q[q + 2] + s3 * Q[q + 3];
+    much.set([s0, s1, s2, s3], 4 * c);
+  }
+  return much;
+}
+/** Makes the four vectors side by side in `W` orthonormal, one after the other, twice for the sake of rounding. Returns the triangle R of W = QR, by columns. */
+function straighten(W) {
+  const R = new Float64Array(16);
+  for (let c = 0; c < 4; c++) {
+    for (let twice = 0; twice < 2; twice++) {
+      for (let b = 0; b < c; b++) {
+        let s = 0;
+        for (let q = 0; q < W.length; q += 4) s += W[q + b] * W[q + c];
+        for (let q = 0; q < W.length; q += 4) W[q + c] -= s * W[q + b];
+        R[4 * c + b] += s;
+      }
+    }
+    let s = 0;
+    for (let q = c; q < W.length; q += 4) s += W[q] * W[q];
+    R[5 * c] = s = Math.sqrt(s);
+    if (s > 0) for (let q = c; q < W.length; q += 4) W[q] /= s;
+  }
+  return R;
+}
+
+/**
+ * The lowest `count` eigenpairs of one piece. A small one is solved whole, a large one by Lanczos on
+ * the inverse, four vectors at a time, so that states of one energy are not missed.
+ */
+function lowestOf(piece, count, shift) {
+  const { diagonal, down, left, far, near } = piece;
+  const n = diagonal.length;
+  if (n <= 32 + 3 * count) {
+    const a = new Float64Array(n * n);
+    for (let p = 0; p < n; p++) {
+      a[p * n + p] = diagonal[p];
+      if (down[p] >= 0) a[p * n + down[p]] = a[down[p] * n + p] = -far;
+      if (left[p] >= 0) a[p * n + left[p]] = a[left[p] * n + p] = -near;
+    }
+    const { values, vector } = symmetricEigen(a, n);
+    return Array.from({ length: count }, (_, k) => ({ energy: values[k], vector: vector(k) }));
+  }
+  const solve = factorise(piece, shift);
+  // Any start will do that has something of every state in it.
+  const start = Float64Array.from({ length: 4 * n }, (_, q) => {
+    const [p, c] = [Math.floor(q / 4), q % 4];
+    return 1 + Math.sin((1.7 + c) * p + (0.3 * (c + 1) * p * p) / n + c);
+  });
+  straighten(start);
+  const basis = [start];
+  const links = []; // the inverse on the basis is T, with 4 by 4 blocks on its diagonal and below it: [middle, below]
+  for (let b = 0; ; b++) {
+    const W = solve(Float64Array.from(basis[b]));
+    const middle = takeOut(basis[b], W);
+    // Only the last two blocks have a share worth naming in W. The rest is rounding, but it would grow.
+    for (const Q of basis) takeOut(Q, W);
+    const below = straighten(W);
+    links.push([middle, below]);
+    const m = 4 * (b + 1);
+    const last = m + 8 > n;
+    if (last || (m >= 2 * count + 16 && b % 2)) {
+      const T = new Float64Array(m * m);
+      links.forEach(([mid, low], k) => {
+        for (let i = 0; i < 4; i++) {
+          for (let j = 0; j < 4; j++) {
+            T[(4 * k + i) * m + 4 * k + j] = (mid[4 * i + j] + mid[4 * j + i]) / 2;
+            if (k < b) T[(4 * k + 4 + i) * m + 4 * k + j] = T[(4 * k + j) * m + 4 * k + 4 + i] = low[4 * j + i];
+          }
+        }
+      });
+      const { values, vector } = symmetricEigen(T, m);
+      const found = Array.from({ length: count }, (_, k) => ({ value: values[m - 1 - k], mix: vector(m - 1 - k) }));
+      // How far each is from being a state: what the last block hands on to the next.
+      const miss = found.map(({ value, mix }) => {
+        let s = 0;
+        for (let i = 0; i < 4; i++) s += [0, 1, 2, 3].reduce((r, j) => r + below[4 * j + i] * mix[m - 4 + j], 0) ** 2;
+        return Math.sqrt(s) / value;
+      });
+      if (last || miss.every((r) => r < 1e-9)) {
+        return found.map(({ value, mix }) => {
+          const v = new Float64Array(n);
+          basis.forEach((Q, k) => {
+            const [a, b, c, d] = mix.subarray(4 * k);
+            for (let p = 0, q = 0; p < n; p++, q += 4) v[p] += a * Q[q] + b * Q[q + 1] + c * Q[q + 2] + d * Q[q + 3];
+          });
+          return { energy: shift + 1 / value, vector: v };
+        });
+      }
+    }
+    basis.push(W);
+  }
+}
+
+function eigen2D({ V, grid, region = null, m = 1, hbar = 1, count = 5 }) {
+  if (!(grid instanceof Grid2D)) throw new RangeError("solve2d needs a Grid2D");
+  const { size, dx, dy, dA } = grid;
+  if (V.length !== size) throw new RangeError(`V must have one value per grid point (${size})`);
+  if (region && region.length !== size) throw new RangeError(`region must have one value per grid point (${size})`);
+  positive({ m, hbar });
+  positiveInt({ count });
+  const [tx, ty] = [dx, dy].map((d) => (hbar * hbar) / (2 * m * d * d));
+  const all = pieces(grid, V, region, tx, ty);
+  if (count > all.reduce((n, { points }) => n + points.length, 0)) throw new RangeError("count is larger than the number of grid points inside");
+  const found = all.flatMap((piece) => {
+    const floor = piece.points.reduce((least, q) => Math.min(least, V[q]), Infinity);
+    return lowestOf(piece, Math.min(count, piece.points.length), floor).map((it) => ({ ...it, points: piece.points }));
+  });
+  found.sort((a, b) => a.energy - b.energy);
+  const best = found.slice(0, count);
+  return {
+    energies: Float64Array.from(best, (it) => it.energy),
+    states: best.map(({ vector, points }) => {
+      const psi = new Float64Array(size);
+      const scale = 1 / Math.sqrt(vector.reduce((s, v) => s + v * v, 0) * dA);
+      points.forEach((q, p) => (psi[q] = scale * vector[p]));
+      return fixSign(psi);
+    }),
+  };
+}
+
+/** Eigenstates of one particle on a 2D grid, in any potential and between walls of any shape. */
+export const solve2d = Object.freeze({ eigen: eigen2D });
+
+// --- phase space ---------------------------------------------------------------------------------------------------------------
+function wigner({ psi, grid, p, hbar = 1 }) {
+  if (grid.kind !== "periodic") throw new RangeError("wigner needs a periodic grid");
+  positive({ hbar });
+  const { re, im } = asComplex(psi);
+  const { n, dx } = grid;
+  if (re.length !== n) throw new RangeError(`expected ${n} values, got ${re.length}`);
+  const np = p.length;
+  if (Array.from(p).some((v) => !(Math.abs(v) <= ((PI * hbar) / (2 * dx)) * (1 + 1e-12)))) {
+    throw new RangeError("|p| must not exceed pi hbar / (2 dx)");
+  }
+  const out = new Float64Array(n * np);
+  const scale = dx / (PI * hbar);
+  for (let i = 0; i < n; i++) {
+    const reach = Math.min(i, n - 1 - i);
+    for (let j = 0; j < np; j++) {
+      // The terms at y and −y are conjugates, so the sum is real.
+      let sum = re[i] * re[i] + im[i] * im[i];
+      for (let s = 1; s <= reach; s++) {
+        const [a, b] = [i + s, i - s];
+        const ph = (2 * p[j] * s * dx) / hbar;
+        sum += 2 * ((re[a] * re[b] + im[a] * im[b]) * Math.cos(ph) - (re[a] * im[b] - im[a] * re[b]) * Math.sin(ph));
+      }
+      out[i * np + j] = sum * scale;
+    }
+  }
+  return out;
+}
+
+class Cat {
+  constructor({ alpha, phase = 0, kappa = 0, omega = 1, m = 1, hbar = 1 }) {
+    positive({ omega, m, hbar });
+    if (!(kappa >= 0)) throw new RangeError(`kappa must not be negative, got ${kappa}`);
+    const [re, im] = cplx(alpha);
+    Object.assign(this, { alpha: { re, im }, phase, kappa, omega, m, hbar, x0: Math.sqrt(hbar / (m * omega)) });
+    this._n = re * re + im * im;
+    this._c = Math.exp(-2 * this._n) * Math.cos(phase);
+    if (!(1 + this._c > 0)) throw new RangeError("an odd cat needs a non-zero alpha");
+  }
+  amplitude(t = 0) {
+    const [re, im] = C.mul([this.alpha.re, this.alpha.im], C.exp([(-this.kappa * t) / 2, -this.omega * t]));
+    return { re, im };
+  }
+  coherence(t = 0) {
+    return Math.exp(2 * this._n * Math.expm1(-this.kappa * t));
+  }
+  wigner(x, p, t = 0) {
+    const b = this.amplitude(t);
+    const [b0, b1] = [Math.SQRT2 * b.re, Math.SQRT2 * b.im];
+    const f = 2 * this.coherence(t);
+    const scale = 1 / (2 * (1 + this._c) * PI * this.hbar);
+    const np = p.length;
+    // Every term is a product of a function of x and one of p, the cosine after one use of the addition theorem.
+    const col = (g) => Float64Array.from(p, (v) => g((v * this.x0) / this.hbar));
+    const up = col((e) => Math.exp(-((e - b1) ** 2)));
+    const down = col((e) => Math.exp(-((e + b1) ** 2)));
+    const cos = col((e) => Math.exp(-e * e) * Math.cos(this.phase + 2 * e * b0));
+    const sin = col((e) => Math.exp(-e * e) * Math.sin(this.phase + 2 * e * b0));
+    const out = new Float64Array(x.length * np);
+    for (let i = 0, q = 0; i < x.length; i++) {
+      const xi = x[i] / this.x0;
+      const u = scale * Math.exp(-((xi - b0) ** 2));
+      const d = scale * Math.exp(-((xi + b0) ** 2));
+      const g = scale * f * Math.exp(-xi * xi);
+      const c = g * Math.cos(2 * xi * b1);
+      const s = g * Math.sin(2 * xi * b1);
+      for (let j = 0; j < np; j++, q++) out[q] = u * up[j] + d * down[j] + c * cos[j] + s * sin[j];
+    }
+    return out;
+  }
+  density(x, t = 0) {
+    const b = this.amplitude(t);
+    const [b0, b1] = [Math.SQRT2 * b.re, Math.SQRT2 * b.im];
+    const f = 2 * this.coherence(t);
+    const scale = 1 / (2 * (1 + this._c) * Math.sqrt(PI) * this.x0);
+    return mapX(x, (v) => {
+      const xi = v / this.x0;
+      return scale * (Math.exp(-((xi - b0) ** 2)) + Math.exp(-((xi + b0) ** 2))
+        + f * Math.exp(-xi * xi - b0 * b0) * Math.cos(this.phase - 2 * xi * b1));
+    });
+  }
+  meanN(t = 0) {
+    return (Math.exp(-this.kappa * t) * this._n * (1 - this._c)) / (1 + this._c);
+  }
+  purity(t = 0) {
+    const s = Math.exp(-2 * this._n * Math.exp(-this.kappa * t));
+    const g = C.scale(C.expi(this.phase), this.coherence(t));
+    const one = [1 + g[0] * s, g[1] * s];
+    return (2 * C.mul(one, one)[0] + 2 * C.abs2([s + g[0], g[1]])) / (4 * (1 + this._c) ** 2);
+  }
+}
+
+export const phaseSpace = Object.freeze({ wigner, cat: (opts) => new Cat(opts) });
+
+// --- hydrogen ------------------------------------------------------------------------------------------------------------------
+function quantumNumbers(n, l, m = 0) {
+  if (![n, l, m].every(Number.isInteger) || n < 1 || l < 0 || l >= n || Math.abs(m) > l) {
+    throw new RangeError(`need n >= 1, 0 <= l < n and |m| <= l, got ${n}, ${l}, ${m}`);
+  }
+}
+
+class Hydrogen {
+  constructor({ Z = 1, m = 1, k = 1, hbar = 1 } = {}) {
+    positive({ Z, m, k, hbar });
+    Object.assign(this, { Z, m, k, hbar, a: (hbar * hbar) / (m * k * Z) });
+  }
+  energy(n) {
+    quantumNumbers(n, 0);
+    return (-this.k * this.Z) / (2 * this.a * n * n);
+  }
+  radial(n, l, r) {
+    quantumNumbers(n, l);
+    const norm = Math.sqrt((2 / (n * this.a)) ** 3 / 2) / n;
+    return mapX(r, (v) => {
+      const rho = (2 * v) / (n * this.a);
+      let prev = 0;
+      let now = 1;
+      let power = -rho / 2;
+      // rho^l √(n(n−l−1)!/(n+l)!), a factor at a time.
+      for (let j = 1; j <= l; j++) [prev, now, power] = tame(prev, (now * rho) / Math.sqrt(n * n - j * j), power);
+      // Times the associated Laguerre polynomial L_q^{2l+1}, by its recurrence in q.
+      for (let q = 0; q < n - l - 1; q++) {
+        [prev, now, power] = tame(now, ((2 * q + 2 * l + 2 - rho) * now - (q + 2 * l + 1) * prev) / (q + 1), power);
+      }
+      return norm * whole(now, power);
+    });
+  }
+  polar(l, m, u) {
+    quantumNumbers(l + 1, l, m);
+    const q = Math.abs(m);
+    const norm = (m < 0 && q % 2 ? -1 : 1) / Math.sqrt(4 * PI);
+    return mapX(u, (c) => {
+      const s = Math.sqrt(Math.max(1 - c * c, 0));
+      let prev = 0;
+      let now = 1;
+      let power = 0;
+      for (let j = 1; j <= q; j++) [prev, now, power] = tame(prev, -now * s * Math.sqrt((2 * j + 1) / (2 * j)), power);
+      for (let j = q + 1; j <= l; j++) {
+        const back = Math.sqrt(((j - 1) ** 2 - q * q) / (4 * (j - 1) ** 2 - 1));
+        [prev, now, power] = tame(now, Math.sqrt((4 * j * j - 1) / (j * j - q * q)) * (c * now - back * prev), power);
+      }
+      return norm * whole(now, power);
+    });
+  }
+  psi([n, l, m], x, y, z) {
+    quantumNumbers(n, l, m);
+    const at = (a, b, c) => {
+      const r = Math.sqrt(a * a + b * b + c * c);
+      const size = this.radial(n, l, r) * this.polar(l, m, r > 0 ? c / r : 1);
+      const ph = m * Math.atan2(b, a);
+      return [size * Math.cos(ph), size * Math.sin(ph)];
+    };
+    if (typeof x === "number") {
+      const v = at(x, y, z);
+      return { re: v[0], im: v[1] };
+    }
+    if (y.length !== x.length || z.length !== x.length) throw new RangeError("x, y and z must have the same length");
+    const out = { re: new Float64Array(x.length), im: new Float64Array(x.length) };
+    for (let i = 0; i < x.length; i++) [out.re[i], out.im[i]] = at(x[i], y[i], z[i]);
+    return out;
+  }
+  meanR(n, l) {
+    quantumNumbers(n, l);
+    return (this.a * (3 * n * n - l * (l + 1))) / 2;
+  }
+  rMatrix(n1, l1, n2, l2) {
+    const n = Math.max(n1, n2);
+    // In ln r the product swings with up to n1 + n2, and the points have to be closer than one swing. Here at least three fall into each.
+    const per = Math.max(64, n);
+    const last = Math.ceil(per * Math.log(n * (4 * n + 80)));
+    const r = Float64Array.from({ length: last + 10 * per + 1 }, (_, i) => this.a * Math.exp(i / per - 10));
+    const f = this.radial(n1, l1, r);
+    const g = this.radial(n2, l2, r);
+    let sum = 0;
+    for (let i = 0; i < r.length; i++) sum += f[i] * g[i] * r[i] ** 4;
+    return sum / per;
+  }
+  positionMatrix([n1, l1, m1], [n2, l, m]) {
+    quantumNumbers(n1, l1, m1);
+    quantumNumbers(n2, l, m);
+    const vector = (x = [0, 0], y = [0, 0], z = 0) => [{ re: x[0], im: x[1] }, { re: y[0], im: y[1] }, { re: z, im: 0 }];
+    if (Math.abs(l1 - l) !== 1 || Math.abs(m1 - m) > 1) return vector();
+    const up = l1 === l + 1;
+    const den = up ? (2 * l + 1) * (2 * l + 3) : (2 * l - 1) * (2 * l + 1);
+    const R = this.rMatrix(n1, l1, n2, l);
+    if (m1 === m) return vector(undefined, undefined, R * Math.sqrt((up ? (l + 1) ** 2 - m * m : l * l - m * m) / den));
+    // From (x ± iy)/r, which raises or lowers m by one.
+    const s = m1 - m;
+    const w = up ? -s * Math.sqrt(((l + s * m + 1) * (l + s * m + 2)) / den) : s * Math.sqrt(((l - s * m) * (l - s * m - 1)) / den);
+    return vector([(R * w) / 2, 0], [0, (-s * R * w) / 2]);
+  }
+}
+
+export function hydrogen(opts) {
+  return new Hydrogen(opts);
+}
+
+// --- a driven qubit ------------------------------------------------------------------------------------------------------------
+function rotate(v, { omega = 0, delta = 0, phase = 0, t }) {
+  const [x, y, z] = v;
+  const w = Math.hypot(omega, delta);
+  if (w === 0) return [x, y, z];
+  const ax = (omega * Math.cos(phase)) / w;
+  const ay = (omega * Math.sin(phase)) / w;
+  const az = delta / w;
+  const c = Math.cos(w * t);
+  const s = Math.sin(w * t);
+  const d = (ax * x + ay * y + az * z) * (1 - c);
+  return [x * c + (ay * z - az * y) * s + ax * d, y * c + (az * x - ax * z) * s + ay * d, z * c + (ax * y - ay * x) * s + az * d];
+}
+export const qubit = Object.freeze({
+  bloch(c0, c1) {
+    const [a, b] = [cplx(c0), cplx(c1)];
+    const total = C.abs2(a) + C.abs2(b);
+    if (total === 0) throw new RangeError("the zero state has no Bloch vector");
+    const w = C.mul([a[0], -a[1]], b);
+    return [(2 * w[0]) / total, (2 * w[1]) / total, (C.abs2(a) - C.abs2(b)) / total];
+  },
+  rotate,
+  p1: (v) => (1 - v[2]) / 2,
+  rabi({ omega, delta = 0, t }) {
+    const w = Math.hypot(omega, delta);
+    return w === 0 ? 0 : ((omega / w) * Math.sin((w * t) / 2)) ** 2;
+  },
+  ramsey({ omega, delta = 0, wait }) {
+    positive({ omega });
+    const w = Math.hypot(omega, delta);
+    const half = (w * PI) / (4 * omega);
+    const turn = (delta * wait) / 2;
+    const inner = Math.cos(turn) * Math.cos(half) - (delta / w) * Math.sin(turn) * Math.sin(half);
+    return (((2 * omega) / w) * Math.sin(half) * inner) ** 2;
+  },
+});
+
+// --- a Bell test ---------------------------------------------------------------------------------------------------------------
+function correlation(a, b, visibility = 1) {
+  if (!(visibility >= 0 && visibility <= 1)) throw new RangeError(`visibility must lie in [0, 1], got ${visibility}`);
+  return -visibility * Math.cos(a - b);
+}
+function chsh(E) {
+  if (E.length !== 4) throw new RangeError("chsh needs four correlations");
+  return Math.abs(E[0] - E[1] + E[2] + E[3]);
+}
+export const bell = Object.freeze({
+  correlation,
+  probabilities(a, b, visibility = 1) {
+    const e = correlation(a, b, visibility);
+    return { pp: (1 + e) / 4, pm: (1 - e) / 4, mp: (1 - e) / 4, mm: (1 + e) / 4 };
+  },
+  localCorrelation(a, b) {
+    const d = Math.abs(a - b) % (2 * PI);
+    return -1 + (2 * Math.min(d, 2 * PI - d)) / PI;
+  },
+  chsh,
+  estimate(counts) {
+    if (counts.length !== 4 || counts.some((row) => row.length !== 4)) throw new RangeError("estimate needs four rows of four counts");
+    const E = [];
+    const sigmaE = [];
+    for (const [pp, pm, mp, mm] of counts) {
+      if (!(Math.min(pp, pm, mp, mm) >= 0)) throw new RangeError("counts must not be negative");
+      const n = pp + pm + mp + mm;
+      const d = pp + mm - pm - mp;
+      E.push(n ? d / n : 0);
+      sigmaE.push(Math.sqrt((1 - (d / (n + 2)) ** 2) / (n + 3)));
+    }
+    return { E, sigmaE, S: chsh(E), sigmaS: Math.hypot(...sigmaE) };
+  },
+});
+
+// --- a quantum eraser --------------------------------------------------------------------------------------------------------
+function visibility(theta, coherence = 1) {
+  if (!(coherence >= 0 && coherence <= 1)) throw new RangeError(`coherence must lie in [0, 1], got ${coherence}`);
+  return coherence * Math.abs(Math.sin(theta));
+}
+class Slits {
+  constructor({ separation, width, wavelength = 1, distance = 1 }) {
+    positive({ separation, width, wavelength, distance });
+    if (width > separation) throw new RangeError("the slits overlap: width must not exceed separation");
+    Object.assign(this, { separation, width, wavelength, distance, fringe: (wavelength * distance) / separation });
+  }
+  total(x) {
+    const s = this.width / (this.wavelength * this.distance);
+    return mapX(x, (v) => {
+      const u = PI * s * v;
+      return u === 0 ? s : s * (Math.sin(u) / u) ** 2;
+    });
+  }
+  joint(x, { theta, phase = 0, coherence = 1 }) {
+    visibility(theta, coherence);
+    const contrast = coherence * Math.sin(theta);
+    const side = (sign) => mapX(x, (v) => (this.total(v) / 2) * (1 + sign * contrast * Math.cos((2 * PI * v) / this.fringe - phase)));
+    return { plus: side(1), minus: side(-1) };
+  }
+}
+export const eraser = Object.freeze({
+  slits: (opts) => new Slits(opts),
+  visibility,
+  distinguishability: (theta) => Math.abs(Math.cos(theta)),
+});
+
+// --- ghost imaging -----------------------------------------------------------------------------------------------------------
+function erf(x) {
+  const a = Math.abs(x);
+  if (a >= 6) return Math.sign(x);
+  let term = a;
+  let sum = a;
+  for (let n = 1; term > 1e-17 * sum; n++) sum += term *= (2 * a * a) / (2 * n + 1); // every term is positive, so none cancel
+  return Math.sign(x) * Math.min((2 / Math.sqrt(PI)) * Math.exp(-a * a) * sum, 1);
+}
+const gauss = (x, v) => Math.exp((-x * x) / (2 * v)) / Math.sqrt(2 * PI * v);
+
+class PairSource {
+  /** `parts` maps each plane to its Gaussian parts: weight, variance on each side and covariance, the same along x and y. */
+  constructor(parts) {
+    this._parts = parts;
+    const sum = (plane, f) => parts[plane].reduce((s, p) => s + p.weight * 2 * f(p), 0);
+    this.product = Math.sqrt(sum("position", (p) => p.var - p.cov) * sum("momentum", (p) => p.var + p.cov));
+  }
+  parts(plane) {
+    if (!Object.hasOwn(this._parts, plane)) throw new RangeError(`plane must be "position" or "momentum", got ${plane}`);
+    return this._parts[plane].map((p) => ({ ...p }));
+  }
+  joint(plane, first, second) {
+    return this.parts(plane).reduce((total, { weight, var: v, cov }) => {
+      const along = (i) => gauss(first[i], v) * gauss(second[i] - (cov / v) * first[i], v - (cov * cov) / v);
+      return total + weight * along(0) * along(1);
+    }, 0);
+  }
+  beam(plane, x, y) {
+    const out = new Float64Array(x.length * y.length);
+    for (const { weight, var: v } of this.parts(plane)) {
+      const across = mapX(y, (q) => gauss(q, v));
+      for (let i = 0, q = 0; i < x.length; i++) {
+        const w = weight * gauss(x[i], v);
+        for (let j = 0; j < y.length; j++) out[q++] += w * across[j];
+      }
+    }
+    return out;
+  }
+  click(plane, rects) {
+    checkRects(rects);
+    return this.parts(plane).reduce((total, { weight, var: v }) => {
+      const share = (a, b) => (erf(b / Math.sqrt(2 * v)) - erf(a / Math.sqrt(2 * v))) / 2;
+      return total + weight * rects.reduce((s, [x0, x1, y0, y1]) => s + share(x0, x1) * share(y0, y1), 0);
+    }, 0);
+  }
+  image(plane, rects, x, y) {
+    checkRects(rects);
+    const out = new Float64Array(x.length * y.length);
+    for (const { weight, var: v, cov } of this.parts(plane)) {
+      const width = Math.sqrt(2 * (v - (cov * cov) / v));
+      // The density at q on the camera's side, along with the partner between a and b.
+      const side = (at, a, b) => mapX(at, (q) => (gauss(q, v) * (erf((b - (cov / v) * q) / width) - erf((a - (cov / v) * q) / width))) / 2);
+      for (const [x0, x1, y0, y1] of rects) {
+        const [along, across] = [side(x, x0, x1), side(y, y0, y1)];
+        for (let i = 0, q = 0; i < x.length; i++) for (let j = 0; j < y.length; j++) out[q++] += weight * along[i] * across[j];
+      }
+    }
+    return out;
+  }
+}
+function checkRects(rects) {
+  if (!rects.length || rects.some((r) => r.length !== 4 || !(r[0] < r[1] && r[2] < r[3]))) {
+    throw new RangeError("an object is a list of rectangles [x0, x1, y0, y1] with x0 < x1 and y0 < y1");
+  }
+}
+export const ghost = Object.freeze({
+  entangled({ delta, spread }) {
+    positive({ delta, spread });
+    const [d, s] = [delta ** 2, spread ** 2];
+    return new PairSource({
+      position: [{ weight: 1, var: s + d / 4, cov: s - d / 4 }],
+      momentum: [{ weight: 1, var: 1 / (16 * s) + 1 / (4 * d), cov: 1 / (16 * s) - 1 / (4 * d) }],
+    });
+  },
+  classical({ delta, spread }) {
+    positive({ delta, spread });
+    const [d, s] = [delta ** 2, spread ** 2];
+    if (d > 4 * s) throw new RangeError("classical pairs need delta <= 2 spread");
+    return new PairSource({ position: [{ weight: 1, var: s + d / 4, cov: s - d / 4 }], momentum: [{ weight: 1, var: 1 / (2 * d), cov: 0 }] });
+  },
+  thermal({ delta, spread }) {
+    positive({ delta, spread });
+    const parts = (v, grain) => {
+      const [minus, plus] = [(2 * v * grain) / (2 * v + grain), v / 2]; // of the bunched pairs: x₁ − x₂ and (x₁ + x₂)/2
+      const r = minus / (2 * v);
+      return [{ weight: 1 / (1 + r), var: v, cov: 0 }, { weight: r / (1 + r), var: plus + minus / 4, cov: plus - minus / 4 }];
+    };
+    const [d, v] = [delta ** 2, spread ** 2];
+    const k = 1 / (4 * v) + 1 / (2 * d);
+    return new PairSource({ position: parts(v, d), momentum: parts(k, (d * k) / v) });
+  },
+});
+
+// --- the path integral of a free particle --------------------------------------------------------------------------------------
+/** C(x) + iS(x), the integral of e^{iπu²/2} from 0 to x. */
+function fresnel(x) {
+  const a = Math.abs(x);
+  let out;
+  if (a === Infinity) out = [0.5, 0.5];
+  else if (a < 1.6) {
+    // The Taylor series, whose terms stay of order one here.
+    const z = [0, (PI * a * a) / 2];
+    let term = [1, 0];
+    out = [1, 0];
+    for (let n = 1; C.abs2(term) > 1e-36; n++) {
+      term = C.scale(C.mul(term, z), 1 / n);
+      out = C.add(out, C.scale(term, 1 / (2 * n + 1)));
+    }
+    out = C.scale(out, a);
+  } else {
+    // The continued fraction of the complementary error function.
+    let b = [1, -PI * a * a];
+    let c = [1e300, 0];
+    let d = C.div([1, 0], b);
+    let h = d;
+    for (let i = 0, n = 1; i < 200; i++, n += 2) {
+      const step = [-n * (n + 1), 0];
+      b = [b[0] + 4, b[1]];
+      d = C.div([1, 0], C.add(C.mul(step, d), b));
+      c = C.add(b, C.div(step, c));
+      const turn = C.mul(c, d);
+      h = C.mul(h, turn);
+      if (Math.hypot(turn[0] - 1, turn[1]) < 1e-16) break;
+    }
+    out = C.mul([0.5, 0.5], C.sub([1, 0], C.mul(C.mul(C.expi((PI * a * a) / 2), [a, -a]), h)));
+  }
+  return x < 0 ? C.scale(out, -1) : out;
+}
+class Free {
+  constructor({ t, m = 1, hbar = 1 }) {
+    positive({ t, m, hbar });
+    Object.assign(this, { t, m, hbar });
+  }
+  action(a, b) {
+    return mapX(b, (v) => (this.m * (v - a) ** 2) / (2 * this.t));
+  }
+  kernel(a, b) {
+    const size = Math.sqrt(this.m / (2 * PI * this.hbar * this.t));
+    return mapXc(b, (v) => C.scale(C.expi(this.action(a, v) / this.hbar - PI / 4), size));
+  }
+}
+/** Straight from a at time 0 to y at t1, then straight to b at t1 + t2. */
+class Kinked {
+  constructor({ t1, t2, m = 1, hbar = 1 }) {
+    positive({ t1, t2, m, hbar });
+    const stiff = (m * (t1 + t2)) / (t1 * t2); // S = S_straight + ½ stiff (y − y_straight)²
+    Object.assign(this, { t1, t2, m, hbar, zone: Math.sqrt((2 * PI * hbar) / stiff), whole: new Free({ t: t1 + t2, m, hbar }) });
+  }
+  straight(a, b) {
+    return (a * this.t2 + b * this.t1) / (this.t1 + this.t2);
+  }
+  action(a, y, b) {
+    return mapX(y, (v) => (this.m / 2) * ((v - a) ** 2 / this.t1 + (b - v) ** 2 / this.t2));
+  }
+  arrow(a, y, b) {
+    const size = this.m / (2 * PI * this.hbar * Math.sqrt(this.t1 * this.t2));
+    return mapXc(y, (v) => C.scale(C.expi(this.action(a, v, b) / this.hbar - PI / 2), size));
+  }
+  opening(a, b, y0, y1) {
+    if (!(y0 < y1)) throw new RangeError("an opening needs y0 < y1");
+    const [scale, at] = [Math.SQRT2 / this.zone, this.straight(a, b)];
+    const share = C.div(C.sub(fresnel((y1 - at) * scale), fresnel((y0 - at) * scale)), [1, 1]);
+    const [re, im] = C.mul(cplx(this.whole.kernel(a, b)), share);
+    return { re, im };
+  }
+}
+export const paths = Object.freeze({
+  free: (opts) => new Free(opts),
+  kinked: (opts) => new Kinked(opts),
+  action({ x, dt, m = 1, V = null }) {
+    positive({ dt, m });
+    if (x.length < 2) throw new RangeError("a path needs at least two points");
+    if (V && V.length !== x.length) throw new RangeError(`V must have one value per point of the path (${x.length})`);
+    let out = 0;
+    for (let j = 1; j < x.length; j++) out += (m * (x[j] - x[j - 1]) ** 2) / (2 * dt) - (V ? (dt * (V[j] + V[j - 1])) / 2 : 0);
+    return out;
+  },
+  meanArrow({ kinks, spread }) {
+    if (!Number.isInteger(kinks) || kinks < 0) throw new RangeError(`kinks must be a whole number from 0, got ${kinks}`);
+    positive({ spread });
+    const size = Math.hypot(1, spread) ** (-kinks / 2);
+    const turn = (kinks / 2) * Math.atan(spread);
+    return { re: size * Math.cos(turn), im: size * Math.sin(turn) };
+  },
+});
+
+// --- two particles at a beam splitter -------------------------------------------------------------------------------------------
+function share(obj) {
+  for (const [k, v] of Object.entries(obj)) if (!(v >= 0 && v <= 1)) throw new RangeError(`${k} must lie in [0, 1], got ${v}`);
+}
+export const hom = Object.freeze({
+  overlap(delay, { sigma, detuning = 0, angle = 0, purity = 1 }) {
+    positive({ sigma, purity });
+    share({ purity });
+    return mapX(delay, (t) => purity * Math.cos(angle) ** 2 * Math.exp(-((purity * sigma * t) ** 2) - (detuning / sigma) ** 2 / 4));
+  },
+  probabilities(overlap, { reflectivity = 0.5, statistics = "bosons" } = {}) {
+    share({ overlap, reflectivity });
+    if (statistics !== "bosons" && statistics !== "fermions") throw new RangeError(`statistics must be "bosons" or "fermions", got ${statistics}`);
+    const s = statistics === "bosons" ? overlap : -overlap;
+    const [R, T] = [reflectivity, 1 - reflectivity];
+    return { coincidence: R * R + T * T - 2 * R * T * s, first: R * T * (1 + s), second: R * T * (1 + s) };
+  },
+  visibility(overlap, { reflectivity = 0.5 } = {}) {
+    share({ overlap, reflectivity });
+    const [R, T] = [reflectivity, 1 - reflectivity];
+    return (2 * R * T * overlap) / (R * R + T * T);
+  },
+  classical(overlap, { reflectivity = 0.5 } = {}) {
+    share({ overlap, reflectivity });
+    return 1 - 2 * reflectivity * (1 - reflectivity) * overlap;
+  },
+});
+
+// --- quantum reference frames ----------------------------------------------------------------------------------------------------
+function squareSide(psi) {
+  const n = Math.round(Math.sqrt(psi.re.length));
+  if (n * n !== psi.re.length || n < 2 || n % 2) throw new RangeError(`psi must be square with an even side, got ${psi.re.length} values`);
+  return n;
+}
+export const frames = Object.freeze({
+  change(psi) {
+    const p = asComplex(psi);
+    const n = squareSide(p);
+    const out = { re: new Float64Array(n * n), im: new Float64Array(n * n) };
+    for (let b = 0, q = 0; b < n; b++) {
+      for (let c = 0; c < n; c++, q++) {
+        // ψ(x_a = −c, x_b = b − c), with x_i = (i − n/2) dx.
+        const from = ((n - c) % n) * n + ((b - c + n / 2 + n) % n);
+        out.re[q] = p.re[from];
+        out.im[q] = p.im[from];
+      }
+    }
+    return out;
+  },
+  purity(psi) {
+    const p = asComplex(psi);
+    const n = squareSide(p);
+    let total = 0;
+    let sum = 0;
+    for (let i = 0; i < n; i++) {
+      for (let k = 0; k <= i; k++) {
+        let re = 0;
+        let im = 0;
+        for (let j = 0, u = i * n, v = k * n; j < n; j++, u++, v++) {
+          re += p.re[u] * p.re[v] + p.im[u] * p.im[v];
+          im += p.im[u] * p.re[v] - p.re[u] * p.im[v];
+        }
+        if (i === k) total += re;
+        sum += (i === k ? 1 : 2) * (re * re + im * im);
+      }
+    }
+    if (total === 0) throw new RangeError("the zero state has no purity");
+    return sum / (total * total);
+  },
+});
+
+// --- a lattice, and a force along it ------------------------------------------------------------------------------------------------
+const WAVES = 12; // plane waves k + 2πj/d with |j| up to this
+
+class Optical {
+  constructor({ depth, d = 1, m = 1, hbar = 1 }) {
+    positive({ d, m, hbar });
+    if (!(depth >= 0)) throw new RangeError(`depth must not be negative, got ${depth}`);
+    Object.assign(this, { depth, d, m, hbar, recoil: ((PI * hbar) / d) ** 2 / (2 * m) });
+    this._solved = new Map();
+    const edge = this.energy(PI / d, 0);
+    this.width = edge - this.energy(0, 0);
+    this.gap = this.energy(PI / d, 1) - edge;
+  }
+  potential(x) {
+    return mapX(x, (v) => this.depth * Math.sin((PI * v) / this.d) ** 2);
+  }
+  /** The lowest `count` energies and plane-wave amplitudes at one crystal momentum. */
+  _solve(k, count) {
+    const G = (2 * PI) / this.d;
+    const reduced = k - G * Math.floor(k / G + 0.5); // into −π/d ≤ k < π/d
+    let it = this._solved.get(reduced);
+    if (!it || it.energies.length < count) {
+      const q = Float64Array.from({ length: 2 * WAVES + 1 }, (_, j) => reduced + G * (j - WAVES));
+      it = { q, ...lowest(q.map((v) => (this.hbar * v) ** 2 / (2 * this.m) + this.depth / 2), this.depth / 4, count) };
+      if (this._solved.size > 4096) this._solved.clear();
+      this._solved.set(reduced, it);
+    }
+    return it;
+  }
+  #band(band) {
+    if (!Number.isInteger(band) || band < 0 || band > WAVES) throw new RangeError(`band must be a whole number from 0 to ${WAVES}, got ${band}`);
+  }
+  energy(k, band = 0) {
+    this.#band(band);
+    return mapX(k, (v) => this._solve(v, band + 1).energies[band]);
+  }
+  velocity(k, band = 0) {
+    this.#band(band);
+    return mapX(k, (v) => {
+      const { q, states } = this._solve(v, band + 1);
+      return (this.hbar / this.m) * q.reduce((s, p, j) => s + p * states[band][j] ** 2, 0);
+    });
+  }
+  blochPeriod(force) {
+    positive({ force: Math.abs(force) });
+    return (2 * PI * this.hbar) / (Math.abs(force) * this.d);
+  }
+  swing(force) {
+    positive({ force: Math.abs(force) });
+    return this.width / Math.abs(force);
+  }
+  zener(force) {
+    positive({ force: Math.abs(force) });
+    return Math.exp((-(this.gap ** 2) * this.m * this.d) / (4 * this.hbar ** 2 * Math.abs(force)));
+  }
+  /** Calls `visit(k, on)` for each crystal momentum r·dk of the grid, `on` listing where its plane waves sit on grid.k. */
+  #cells(grid, visit) {
+    if (grid.kind !== "periodic") throw new RangeError("lattice states need a periodic grid");
+    const M = Math.round(grid.length / this.d);
+    if (M < 1 || Math.abs(grid.length / this.d - M) > 1e-9 * M) throw new RangeError("the grid must hold a whole number of lattice periods");
+    for (let r = -Math.floor(M / 2); r < M - Math.floor(M / 2); r++) {
+      const on = [];
+      for (let j = 0; j <= 2 * WAVES; j++) {
+        const at = r + Math.floor(grid.n / 2) + M * (j - WAVES);
+        if (at >= 0 && at < grid.n) on.push([j, at]);
+      }
+      visit(r * grid.dk, on);
+    }
+  }
+  packet({ grid, x0 = 0, sigma = 1, k0 = 0, band = 0 }) {
+    positive({ sigma });
+    this.#band(band);
+    const G = (2 * PI) / this.d;
+    const phi = { re: new Float64Array(grid.n), im: new Float64Array(grid.n) };
+    this.#cells(grid, (k, on) => {
+      const u = k - k0 - G * Math.floor((k - k0) / G + 0.5);
+      const c = this._solve(k, band + 1).states[band];
+      const [re, im] = C.scale(C.expi(-k * x0), Math.exp(-((sigma * u) ** 2)));
+      for (const [j, at] of on) [phi.re[at], phi.im[at]] = [re * c[j], im * c[j]];
+    });
+    return grid.normalize(grid.fromK(phi));
+  }
+  populations(psi, grid, count = 3) {
+    if (!Number.isInteger(count) || count < 1 || count > WAVES + 1) throw new RangeError(`count must be a whole number from 1 to ${WAVES + 1}, got ${count}`);
+    const phi = grid.toK(psi);
+    const out = new Float64Array(count);
+    this.#cells(grid, (k, on) => {
+      const { states } = this._solve(k, count);
+      for (let b = 0; b < count; b++) {
+        let re = 0;
+        let im = 0;
+        for (const [j, at] of on) {
+          re += states[b][j] * phi.re[at];
+          im += states[b][j] * phi.im[at];
+        }
+        out[b] += (re * re + im * im) * grid.dk;
+      }
+    });
+    return out;
+  }
+}
+export const lattice = Object.freeze({ optical: (opts) => new Optical(opts) });
+
+// --- Grover's search ------------------------------------------------------------------------------------------------------------
+function countOf(obj, least, most = Infinity) {
+  for (const [k, v] of Object.entries(obj)) {
+    if (!Number.isInteger(v) || v < least || v > most) {
+      throw new RangeError(`${k} must be a whole number ${most === Infinity ? `from ${least}` : `from ${least} to ${most}`}, got ${v}`);
+    }
+  }
+}
+class Search {
+  constructor({ items, marked = 1 }) {
+    countOf({ items }, 1);
+    countOf({ marked }, 1, items);
+    const angle = Math.asin(Math.sqrt(marked / items));
+    // The nearest whole step to the top of the first hump; of two that tie, the earlier.
+    Object.assign(this, { items, marked, angle, best: Math.max(0, Math.ceil(PI / (4 * angle) - 1 - 1e-9)) });
+  }
+  amplitudes(steps) {
+    if (!(steps >= 0)) throw new RangeError(`steps must not be negative, got ${steps}`);
+    const whole = Math.floor(steps);
+    const part = steps - whole;
+    const [c, s] = [Math.cos(this.angle), Math.sin(this.angle)];
+    const a = (2 * whole + 1) * this.angle;
+    // Along the even sum of the other items, and along that of the marked ones.
+    let rest = [Math.cos(a), 0];
+    let marked = C.scale(C.expi(2 * PI * Math.min(part, 0.5)), Math.sin(a));
+    if (part > 0.5) {
+      const along = C.add(C.scale(rest, c), C.scale(marked, s));
+      const turn = C.expi(-2 * PI * (part - 0.5));
+      const go = (v, on) => C.add(C.scale(along, on), C.mul(turn, C.sub(v, C.scale(along, on))));
+      [rest, marked] = [go(rest, c), go(marked, s)];
+    }
+    const each = (v, n) => (n ? { re: v[0] / Math.sqrt(n), im: v[1] / Math.sqrt(n) } : { re: 0, im: 0 });
+    return { marked: each(marked, this.marked), rest: each(rest, this.items - this.marked) };
+  }
+  success(steps) {
+    const { re, im } = this.amplitudes(steps).marked;
+    return this.marked * (re * re + im * im);
+  }
+  classical(looks) {
+    countOf({ looks }, 0);
+    let missed = 1;
+    for (let i = 0; i < looks && missed > 0; i++) missed *= Math.max(this.items - this.marked - i, 0) / (this.items - i);
+    return 1 - missed;
+  }
+}
+export const grover = Object.freeze({ search: (opts) => new Search(opts) });
+
+// --- Shor's algorithm -------------------------------------------------------------------------------------------------------------
+const gcd = (a, b) => (b ? gcd(b, a % b) : a);
+const MOST_QUBITS = 26; // products of two readings stay exact in a double
+function power(base, exponent, modulus) {
+  let [out, b] = [1 % modulus, base % modulus];
+  for (let e = exponent; e > 0; e = Math.floor(e / 2)) {
+    if (e % 2) out = (out * b) % modulus;
+    b = (b * b) % modulus;
+  }
+  return out;
+}
+function moduli({ base, modulus }) {
+  countOf({ modulus }, 2, 2 ** (MOST_QUBITS / 2));
+  countOf({ base }, 1);
+}
+class Register {
+  constructor({ period, qubits }) {
+    countOf({ qubits }, 1, MOST_QUBITS);
+    const size = 2 ** qubits;
+    countOf({ period }, 1, size);
+    Object.assign(this, { period, qubits, size });
+  }
+  teeth(offset = 0) {
+    countOf({ offset }, 0, this.period - 1);
+    return Math.ceil((this.size - offset) / this.period);
+  }
+  /** Σ e^{2πi·j·y/size} over so many teeth: its size with a sign, and the phase that goes with it. */
+  #sum(reading, teeth) {
+    const y = (this.period * reading) % this.size;
+    if (y === 0) return [teeth, 0];
+    const turn = (n) => (PI * ((n * y) % (2 * this.size))) / this.size;
+    return [Math.sin(turn(teeth)) / Math.sin(turn(1)), turn(teeth - 1)];
+  }
+  amplitude(reading, { offset = 0, teeth = null } = {}) {
+    countOf({ reading }, 0, this.size - 1);
+    const all = this.teeth(offset);
+    const n = teeth ?? all;
+    countOf({ teeth: n }, 1, all);
+    const [size, phase] = this.#sum(reading, n);
+    const [re, im] = C.scale(C.expi(phase + (2 * PI * ((offset * reading) % this.size)) / this.size), size / Math.sqrt(this.size * n));
+    return { re, im };
+  }
+  probability(reading) {
+    countOf({ reading }, 0, this.size - 1);
+    const few = Math.floor(this.size / this.period);
+    const longer = this.size - few * this.period; // so many offsets have one tooth more
+    return (longer * this.#sum(reading, few + 1)[0] ** 2 + (this.period - longer) * this.#sum(reading, few)[0] ** 2) / this.size ** 2;
+  }
+  probabilities() {
+    return Float64Array.from({ length: this.size }, (_, c) => this.probability(c));
+  }
+}
+export const shor = Object.freeze({
+  power({ base, exponent, modulus }) {
+    moduli({ base, modulus });
+    countOf({ exponent }, 0);
+    return power(base, exponent, modulus);
+  },
+  order({ base, modulus }) {
+    moduli({ base, modulus });
+    if (gcd(base, modulus) !== 1) throw new RangeError(`${base} and ${modulus} share a factor, so no power of one is 1 modulo the other`);
+    let r = 1;
+    for (let v = base % modulus; v !== 1; v = (v * (base % modulus)) % modulus) r++;
+    return r;
+  },
+  qubits({ modulus }) {
+    moduli({ base: 1, modulus });
+    let t = 1;
+    while (2 ** t < modulus * modulus) t++;
+    return t;
+  },
+  register: (opts) => new Register(opts),
+  convergents({ reading, qubits, modulus }) {
+    countOf({ qubits }, 1, MOST_QUBITS);
+    moduli({ base: 1, modulus });
+    const size = 2 ** qubits;
+    countOf({ reading }, 0, size - 1);
+    const out = [];
+    let [p0, q0, p1, q1] = [0, 1, 1, 0];
+    for (let [a, b] = [reading, size]; b; ) {
+      const n = Math.floor(a / b);
+      [p0, q0, p1, q1] = [p1, q1, n * p1 + p0, n * q1 + q0];
+      [a, b] = [b, a - n * b];
+      if (q1 >= modulus) break;
+      out.push([p1, q1]);
+    }
+    return out;
+  },
+  period({ reading, qubits, base, modulus }) {
+    moduli({ base, modulus });
+    return shor.convergents({ reading, qubits, modulus }).find(([, q]) => power(base, q, modulus) === 1 % modulus)?.[1] ?? 0;
+  },
+  factors({ base, period, modulus }) {
+    moduli({ base, modulus });
+    countOf({ period }, 0);
+    if (period === 0 || period % 2) return [];
+    const half = power(base, period / 2, modulus);
+    for (const v of [half - 1, half + 1]) {
+      const f = gcd(v, modulus);
+      if (f > 1 && f < modulus) return [Math.min(f, modulus / f), Math.max(f, modulus / f)];
+    }
+    return [];
+  },
+  chance({ base, modulus, qubits = shor.qubits({ modulus }) }) {
+    const register = new Register({ period: shor.order({ base, modulus }), qubits });
+    let sum = 0;
+    for (let reading = 0; reading < register.size; reading++) {
+      const p = register.probability(reading);
+      if (p > 1e-15 && shor.factors({ base, period: shor.period({ reading, qubits, base, modulus }), modulus }).length) sum += p;
+    }
+    return sum;
+  },
+});
+
+// --- two trapped ions and the motion they share --------------------------------------------------------------------------------------
+class Gate {
+  constructor({ coupling, detuning, nbar = 0, heating = 0 }) {
+    positive({ coupling, detuning: Math.abs(detuning) });
+    for (const [k, v] of Object.entries({ nbar, heating })) if (!(v >= 0)) throw new RangeError(`${k} must not be negative, got ${v}`);
+    Object.assign(this, { coupling, detuning, nbar, heating, radius: coupling / Math.abs(detuning), loopTime: (2 * PI) / Math.abs(detuning) });
+  }
+  displacement(t) {
+    const r = -this.coupling / this.detuning;
+    return mapXc(t, (v) => [r * (Math.cos(this.detuning * v) - 1), r * Math.sin(this.detuning * v)]);
+  }
+  phase(t) {
+    return mapX(t, (v) => this.radius ** 2 * (this.detuning * v - Math.sin(this.detuning * v)));
+  }
+  blur(t) {
+    return mapX(t, (v) => {
+      const turn = this.detuning * v;
+      const size = 4 * (this.radius * Math.sin(turn / 2)) ** 2;
+      return size * (this.nbar + 0.5) + 2 * this.heating * this.radius ** 2 * (v - Math.sin(turn) / this.detuning);
+    });
+  }
+  populations(t) {
+    const b = this.blur(t);
+    const even = (3 + Math.exp(-4 * b)) / 8;
+    const swing = (Math.exp(-b) * Math.cos(this.phase(t))) / 2;
+    return { both0: even + swing, odd: (1 - Math.exp(-4 * b)) / 4, both1: even - swing };
+  }
+  fidelity(t) {
+    const b = this.blur(t);
+    return (3 + Math.exp(-4 * b) + 4 * Math.exp(-b) * Math.sin(Math.abs(this.phase(t)))) / 8;
+  }
+}
+export const ions = Object.freeze({
+  gate: (opts) => new Gate(opts),
+  design({ coupling, loops = 1 }) {
+    positive({ coupling });
+    positiveInt({ loops });
+    const detuning = 2 * coupling * Math.sqrt(loops);
+    return { detuning, time: (2 * PI * loops) / detuning };
+  },
+});
+
+// --- the quantum Zeno effect ------------------------------------------------------------------------------------------------------
+// (1 − e^{−x})/x, and the same less 1. Each keeps its digits, the one for large x and the other for small x.
+function decayFraction(x) {
+  if (C.abs2(x) > 1) {
+    const whole = C.div(C.sub([1, 0], C.exp(C.scale(x, -1))), x);
+    return [whole, C.sub(whole, [1, 0])];
+  }
+  let term = C.scale(x, -1 / 2);
+  let total = term;
+  for (let k = 3; C.abs2(term) > 1e-34 * C.abs2(total); k++) {
+    term = C.mul(term, C.scale(x, -1 / k));
+    total = C.add(total, term);
+  }
+  return [C.add([1, 0], total), total];
+}
+// log(1 + y) − y for y up to 0.3, to its last digits for small y too.
+function logTail(y) {
+  let power = C.scale(C.mul(y, y), -1);
+  let term = C.scale(power, 1 / 2);
+  let total = term;
+  for (let k = 3; C.abs2(term) > 1e-34 * C.abs2(total); k++) {
+    power = C.mul(power, C.scale(y, -1));
+    term = C.scale(power, 1 / k);
+    total = C.add(total, term);
+  }
+  return total;
+}
+class Decay {
+  constructor({ rate, width, detuning = 0 }) {
+    positive({ rate, width });
+    Object.assign(this, { rate, width, detuning, golden: rate / (1 + (detuning / width) ** 2), zenoTime: Math.sqrt(2 / (rate * width)) });
+  }
+  #slow(t) {
+    // With a = (μ − D)/2 the amplitude is e^{−at}(1 + at·(1 − e^{−Dt})/(Dt)), which cannot overflow and has no trouble at D = 0. In a slow
+    // decay a is a small difference of large numbers, so it is written as rate·width/(μ + D). In one that swings fast it is not,
+    // and there its phase has to keep in step with D's. Returns at, that fraction, and it less 1.
+    const mu = [this.width, -this.detuning];
+    const pull = this.rate * this.width;
+    const d = C.sqrt(C.sub(C.mul(mu, mu), [2 * pull, 0]));
+    const a = 2 * pull < C.abs2(mu) ? C.div([pull, 0], C.add(mu, d)) : C.scale(C.sub(mu, d), 1 / 2);
+    return [C.scale(a, t), ...decayFraction(C.scale(d, t))];
+  }
+  amplitude(t) {
+    const [at, fraction] = this.#slow(t);
+    const [re, im] = C.mul(C.exp(C.scale(at, -1)), C.add([1, 0], C.mul(at, fraction)));
+    return { re, im };
+  }
+  survival(t) {
+    return mapX(t, (v) => C.abs2(cplx(this.amplitude(v))));
+  }
+  #logSurvival(t) {
+    // Not the logarithm of survival(t), which has no digits left once that rounds to 1.
+    const [at, fraction, tail] = this.#slow(t);
+    const y = C.mul(at, fraction);
+    if (Math.max(C.abs2(at), C.abs2(y)) > 0.09) return 2 * (Math.log(Math.hypot(1 + y[0], y[1])) - at[0]);
+    return 2 * (C.mul(at, tail)[0] + logTail(y)[0]);
+  }
+  watched(t, n) {
+    positiveInt({ n });
+    return Math.exp(n * this.#logSurvival(t / n));
+  }
+  watchedRate(interval) {
+    positive({ interval });
+    return -this.#logSurvival(interval) / interval;
+  }
+}
+export const zeno = Object.freeze({
+  driven({ n, angle = PI }) {
+    positiveInt({ n });
+    return Math.cos(angle / (2 * n)) ** (2 * n);
+  },
+  population({ n, angle = PI }) {
+    positiveInt({ n });
+    return (1 + Math.cos(angle / n) ** n) / 2;
+  },
+  decay: (opts) => new Decay(opts),
+});
+
+// --- atoms that arrive together or apart ----------------------------------------------------------------------------------------
+const SOURCES = { bosons: 1, fermions: -1, coherent: 0 };
+export const hbt = Object.freeze({
+  length({ size, t, m = 1, hbar = 1 }) {
+    positive({ size, t, m, hbar });
+    return (hbar * t) / (m * size);
+  },
+  g2(distance, { length, statistics = "bosons", blur = 0, axes = 1 }) {
+    positive({ length });
+    positiveInt({ axes });
+    if (!(blur >= 0)) throw new RangeError(`blur must not be negative, got ${blur}`);
+    if (!Object.hasOwn(SOURCES, statistics)) throw new RangeError(`statistics must be one of ${Object.keys(SOURCES).join(", ")}, got ${statistics}`);
+    const wide = length ** 2 + 4 * blur ** 2;
+    const top = SOURCES[statistics] * (length / Math.sqrt(wide)) ** axes;
+    return mapX(distance, (d) => 1 + top * Math.exp(-(d * d) / wide));
+  },
+  filling({ density, length, axes = 1 }) {
+    positive({ density, length });
+    positiveInt({ axes });
+    return density * (Math.sqrt(2 * PI) * length) ** axes;
+  },
+});
+
+// --- a spin of any size ---------------------------------------------------------------------------------------------------------
+const MOST_SPIN = 400; // the largest 2j
+function twiceSpin(j) {
+  const n = 2 * j;
+  if (!(Number.isInteger(n) && n >= 0 && n <= MOST_SPIN)) throw new RangeError(`j must be 0, 1/2, 1, … up to ${MOST_SPIN / 2}, got ${j}`);
+  return n;
+}
+function manySpins(n) {
+  if (!(Number.isInteger(n) && n >= 2 && n <= 1000)) throw new RangeError(`n must be a whole number from 2 to 1000, got ${n}`);
+}
+export const spin = Object.freeze({
+  rotation({ j, angle }) {
+    const n = twiceSpin(j);
+    const [c, s] = [Math.cos(angle / 2), Math.sin(angle / 2)];
+    let d = Float64Array.of(1);
+    // A spin of k halves is k spins of one half, symmetrised: each step adds one more.
+    for (let k = 1; k <= n; k++) {
+      const up = (i) => Math.sqrt(k - i); // √(j + m), where a parent has this half up
+      const down = (i) => Math.sqrt(i + 1); // √(j − m), where it has it down
+      const next = new Float64Array((k + 1) ** 2);
+      for (let a = 0; a < k; a++) {
+        for (let b = 0; b < k; b++) {
+          const v = d[a * k + b] / k;
+          const at = a * (k + 1) + b;
+          next[at] += c * up(a) * up(b) * v;
+          next[at + k + 1] += s * down(a) * up(b) * v;
+          next[at + 1] -= s * up(a) * down(b) * v;
+          next[at + k + 2] += c * down(a) * down(b) * v;
+        }
+      }
+      d = next;
+    }
+    return d;
+  },
+  kernel(j) {
+    const n = twiceSpin(j);
+    const dot = (a, b) => a.reduce((sum, v, i) => sum + v * b[i], 0);
+    const p = [new Float64Array(n + 1).fill(1 / Math.sqrt(n + 1))];
+    const out = new Float64Array(n + 1).fill(1 / (n + 1));
+    // The polynomials in m that are orthonormal over its values, each made from the one before and cleaned twice.
+    for (let k = 1; k <= n; k++) {
+      let v = p[k - 1].map((x, i) => x * (n / 2 - i));
+      for (let pass = 0; pass < 2; pass++) {
+        for (const q of p) {
+          const along = dot(q, v);
+          v = v.map((x, i) => x - along * q[i]);
+        }
+      }
+      const norm = Math.sqrt(dot(v, v));
+      v = v.map((x) => x / norm);
+      p.push(v);
+      const weight = Math.sqrt((2 * k + 1) / (n + 1));
+      for (let i = 0; i <= n; i++) out[i] += weight * v[i];
+    }
+    return out;
+  },
+  twisted({ n, angle }) {
+    manySpins(n);
+    const [re, im] = [new Float64Array(n + 1), new Float64Array(n + 1)];
+    let size = 2 ** (-n / 2);
+    for (let k = 0; k <= n; k++) {
+      const m = n / 2 - k;
+      re[k] = size * Math.cos(angle * m * m);
+      im[k] = -size * Math.sin(angle * m * m);
+      size *= Math.sqrt((n - k) / (k + 1));
+    }
+    return { re, im };
+  },
+  twist({ n, angle }) {
+    manySpins(n);
+    const a = 1 - Math.cos(2 * angle) ** (n - 2);
+    const b = 4 * Math.sin(angle) * Math.cos(angle) ** (n - 2);
+    const root = Math.hypot(a, b);
+    const q = (n - 1) / 4;
+    const mean = Math.cos(angle) ** (n - 1);
+    const square = mean * mean;
+    // 1 + q(a − root), written so that nothing is lost where the two nearly cancel. For two spins it is 1 − |sin|, which vanishes along with the mean.
+    const least = n === 2 ? square / (1 + Math.abs(Math.sin(angle))) : a + root > 0 ? 1 - (q * b * b) / (a + root) : 1;
+    return { mean, least, most: 1 + q * (a + root), tilt: root > 0 ? Math.atan2(b, a) / 2 : PI / 4, wineland: square > 0 ? least / square : Infinity };
+  },
+});
+
+// --- a condensate -----------------------------------------------------------------------------------------------------------------
+const ZETA2 = PI ** 2 / 6;
+const ZETA3 = 1.2020569031595942;
+// ζ(0), ζ(−1), ζ(−3), … over the factorials that go with them, by power of ln z.
+const LI2 = [[2, -1 / 4], [3, -1 / 72], [5, 1 / 14400], [7, -1 / 1270080], [9, 1 / 87091200], [11, -1 / 5269017600], [13, 691 / 32760 / 6227020800]];
+const LI3 = [[3, -1 / 12], [4, -1 / 288], [6, 1 / 86400], [8, -1 / 10160640], [10, 1 / 870912000], [12, -1 / 63228211200]];
+function li(order, z) {
+  if (z < 0.5) {
+    let out = 0;
+    for (let k = 1, power = z; power > 1e-18 * z && k < 80; k++, power *= z) out += power / (order === 2 ? k * k : k * k * k);
+    return out;
+  }
+  const u = Math.log(z);
+  if (u === 0) return order === 2 ? ZETA2 : ZETA3;
+  let tail = 0;
+  for (const [k, c] of order === 2 ? LI2 : LI3) tail += c * u ** k;
+  return order === 2 ? ZETA2 + u * (1 - Math.log(-u)) + tail : ZETA3 + ZETA2 * u + ((u * u) / 2) * (1.5 - Math.log(-u)) + tail;
+}
+function flown(flight) {
+  if (!(flight >= 0)) throw new RangeError(`flight must not be negative, got ${flight}`);
+}
+class Trap {
+  constructor({ atoms, axial, radial, a = 0, m = 1, hbar = 1 }) {
+    positive({ atoms, axial, radial, m, hbar });
+    if (!(a >= 0)) throw new RangeError(`a must not be negative, got ${a}`);
+    const omega = Math.cbrt(axial * radial * radial);
+    Object.assign(this, { atoms, axial, radial, a, m, hbar, omega, length: Math.sqrt(hbar / (m * omega)), kTc: hbar * omega * Math.cbrt(atoms / ZETA3) });
+    this.eta = this.chemical(1) / this.kTc;
+  }
+  /** The Thomas–Fermi chemical potential with this share of the atoms condensed. */
+  chemical(share) {
+    return 0.5 * this.hbar * this.omega * ((15 * share * this.atoms * this.a) / this.length) ** 0.4;
+  }
+  fraction(t) {
+    positive({ t });
+    if (t >= 1) return 0;
+    const k = (ZETA2 / ZETA3) * this.eta * t * t;
+    const most = 1 - t ** 3;
+    return k > 0 ? bisect((f) => f + k * f ** 0.4 - most, 0, most) : most;
+  }
+  fugacity(t) {
+    positive({ t });
+    return t <= 1 ? 1 : bisect((z) => li(3, z) - ZETA3 / t ** 3, 0, 1);
+  }
+  /** How many times the condensate has grown along the axis and across it, after Castin and Dum. */
+  scales(flight) {
+    flown(flight);
+    const [wa, wr] = [this.axial, this.radial];
+    if (this.a === 0) return [Math.hypot(1, wa * flight), Math.hypot(1, wr * flight)];
+    const n = Math.max(1, Math.ceil(50 * Math.max(wa, wr) * flight));
+    const h = flight / n;
+    const pull = (p, q) => {
+      const volume = p * q * q;
+      return [(wa * wa) / (p * volume), (wr * wr) / (q * volume)];
+    };
+    let [p, q, u, v] = [1, 1, 0, 0];
+    for (let i = 0; i < n; i++) {
+      const [a1, b1] = pull(p, q);
+      const [a2, b2] = pull(p + (h / 2) * u, q + (h / 2) * v);
+      const [a3, b3] = pull(p + (h / 2) * u + ((h * h) / 4) * a1, q + (h / 2) * v + ((h * h) / 4) * b1);
+      const [a4, b4] = pull(p + h * u + ((h * h) / 2) * a2, q + h * v + ((h * h) / 2) * b2);
+      p += h * u + ((h * h) / 6) * (a1 + a2 + a3);
+      u += (h / 6) * (a1 + 2 * a2 + 2 * a3 + a4);
+      q += h * v + ((h * h) / 6) * (b1 + b2 + b3);
+      v += (h / 6) * (b1 + 2 * b2 + 2 * b3 + b4);
+    }
+    return [p, q];
+  }
+  cloud(t, flight = 0) {
+    positive({ t });
+    flown(flight);
+    const speed = Math.sqrt((t * this.kTc) / this.m);
+    return [this.axial, this.radial].map((w) => (speed / w) * Math.hypot(1, w * flight));
+  }
+  core(t, flight = 0) {
+    const share = this.fraction(t);
+    const [p, q] = this.scales(flight);
+    if (this.a === 0) {
+      const rest = (w) => Math.sqrt(this.hbar / (2 * this.m * w));
+      return [rest(this.axial) * p, rest(this.radial) * q];
+    }
+    const speed = Math.sqrt((2 * this.chemical(share)) / this.m);
+    return [(speed / this.axial) * p, (speed / this.radial) * q];
+  }
+  column(x, y, { t, flight = 0 }) {
+    const [share, z] = [this.fraction(t), this.fugacity(t)];
+    const [sa, sr] = this.cloud(t, flight);
+    const over = (f) => {
+      const out = new Float64Array(x.length * y.length);
+      for (let i = 0, q = 0; i < x.length; i++) for (let j = 0; j < y.length; j++) out[q++] = f(x[i], y[j]);
+      return out;
+    };
+    const level = ((1 - share) * this.atoms) / (2 * PI * sa * sr * li(3, z));
+    const thermal = over((u, v) => level * li(2, z * Math.exp(-((u / sa) ** 2 + (v / sr) ** 2) / 2)));
+    if (share === 0) return { thermal, core: new Float64Array(thermal.length) };
+    const [ra, rr] = this.core(t, flight);
+    const r2 = (u, v) => (u / ra) ** 2 + (v / rr) ** 2;
+    const most = (share * this.atoms) / (2 * PI * ra * rr);
+    const core = over(this.a === 0 ? (u, v) => most * Math.exp(-r2(u, v) / 2) : (u, v) => 5 * most * Math.max(1 - r2(u, v), 0) ** 1.5);
+    return { thermal, core };
+  }
+}
+export const condensate = Object.freeze({
+  trap: (opts) => new Trap(opts),
+  polylog(order, z) {
+    if (order !== 2 && order !== 3) throw new RangeError(`order must be 2 or 3, got ${order}`);
+    return mapX(z, (v) => {
+      if (!(v >= 0 && v <= 1)) throw new RangeError(`z must lie in [0, 1], got ${v}`);
+      return li(order, v);
+    });
+  },
+});
+
+// --- teleportation ----------------------------------------------------------------------------------------------------------------
+// What each of Alice's four answers has done to Bob's arrow: nothing, or half a turn about z, x or y.
+const TURNS = [[1, 1, 1], [-1, -1, 1], [1, -1, -1], [-1, 1, -1]];
+function arrowOf(v) {
+  if (v.length !== 3 || !(v[0] ** 2 + v[1] ** 2 + v[2] ** 2 <= 1 + 1e-9)) throw new RangeError("a state is an arrow of three numbers, no longer than 1");
+  return v;
+}
+export const teleport = Object.freeze({
+  arrows(v, { quality = 1 } = {}) {
+    share({ quality });
+    arrowOf(v);
+    return TURNS.map((turn) => turn.map((s, i) => quality * s * v[i]));
+  },
+  fix(v, answer) {
+    if (!TURNS[answer]) throw new RangeError(`answer must be 0, 1, 2 or 3, got ${answer}`);
+    return TURNS[answer].map((s, i) => s * arrowOf(v)[i]);
+  },
+  fidelity(quality = 1) {
+    share({ quality });
+    return (1 + quality) / 2;
+  },
+});
+
+// --- Bragg pulses ------------------------------------------------------------------------------------------------------------------
+// ω_r = ħk²/2M is the unit of rate, 1/ω_r of time and ħk of momentum. The lattice stands still and cos(2kz) couples m to m ± 2.
+const BRAGG_CUT = 5; // a Gaussian pulse is followed this many widths to either side
+// Six stages of fourth order (Blanes and Moan 2002): shares of a step for the free phases and, between them, for the light.
+const FREE = [0.0792036964311957, 0.353172906049774, -0.0420650803577195];
+const LIGHT = [0.209515106613362, -0.143851773179818];
+FREE.push(1 - 2 * (FREE[0] + FREE[1] + FREE[2]), FREE[2], FREE[1], FREE[0]);
+LIGHT.push(0.5 - LIGHT[0] - LIGHT[1], 0.5 - LIGHT[0] - LIGHT[1], LIGHT[1], LIGHT[0]);
+// The reburp pulse of Geen and Freeman (1991): its cosines, divided by their sum so that the peak is 1.
+const REBURP = [0.48, 1.03, 1.09, 1.59, 0.86, 0.44, 0.27, 0.17, 0.1, 0.08, 0.04, 0.04, 0.01, 0.02, 0, 0.02].map((a) => a / 6.24);
+/** ∫ sin(u)/u du from 0 to x, by Simpson's rule. */
+function sineIntegral(x) {
+  const n = 2 * Math.ceil(100 + 20 * x);
+  let sum = 1 + Math.sin(x) / x;
+  for (let i = 1; i < n; i++) sum += ((i % 2 ? 4 : 2) * Math.sin((x * i) / n) * n) / (x * i);
+  return (sum * x) / (3 * n);
+}
+/** Turns the i-th of some amplitudes by i times the angle that has this cosine and sine. */
+function wind(re, im, cos, sin) {
+  for (let i = 1, c = cos, s = sin; i < re.length; i++) {
+    const [x, y] = [re[i], im[i]];
+    re[i] = x * c - y * s;
+    im[i] = x * s + y * c;
+    const next = c * cos - s * sin;
+    s = c * sin + s * cos;
+    c = next;
+  }
+}
+class BraggPulse {
+  constructor({ order, rabi, width, shape = "gaussian", step = 0.05, zeros = 3, tones = [[1, 0, 0]] }) {
+    positiveInt({ order });
+    positive({ width, step, zeros });
+    tones = Array.from(tones ?? [], (it) => Array.from(it ?? []));
+    if (!tones.length || !tones.every((it) => it.length === 3 && it.every(Number.isFinite))) throw new RangeError("tones must be one or more of [share, rate, phase]");
+    if (!(rabi >= 0)) throw new RangeError(`rabi must not be negative, got ${rabi}`);
+    const shapes = {
+      gaussian: [BRAGG_CUT * width, SQRT_2PI * width, width / 3, (t) => Math.exp((-t * t) / (2 * width * width))],
+      sine: [width / 2, width / 2, width / 12, (t) => Math.cos((PI * t) / width) ** 2],
+      square: [width / 2, width, Infinity, () => 1],
+      sinc: [width / 2, shape === "sinc" ? (width * sineIntegral(PI * zeros)) / (PI * zeros) : 0, width / (12 * Math.max(zeros, 1)), (t) => {
+        const x = (2 * PI * zeros * t) / width;
+        return x === 0 ? 1 : Math.sin(x) / x;
+      }],
+      reburp: [width / 2, width * REBURP[0], width / 180, (t) => REBURP.reduce((sum, a, n) => sum + a * Math.cos((2 * PI * n * t) / width), 0)],
+    };
+    if (!Object.hasOwn(shapes, shape)) throw new RangeError(`shape must be one of ${Object.keys(shapes).join(", ")}, got ${shape}`);
+    const [half, area, smooth, rise] = shapes[shape];
+    Object.assign(this, { order, rabi, width, shape, step, smooth, start: -half, end: half, area: rabi * area, rise, zeros, tones });
+    this.strongest = rabi * this.tones.reduce((sum, [share]) => sum + Math.abs(share), 0);
+  }
+  envelope(t) {
+    return mapX(t, (v) => (Math.abs(v) <= this.end ? this.rabi * this.rise(v) : 0));
+  }
+  /** The sum of the tones at time t, without the envelope: what takes m to m + 2. */
+  #sum(t) {
+    let [re, im] = [0, 0];
+    for (const [share, rate, phase] of this.tones) {
+      const turn = rate * t + phase;
+      re += share * Math.cos(turn);
+      im -= share * Math.sin(turn);
+    }
+    return [re, im];
+  }
+  drive(t) {
+    const one = (v) => {
+      const [rise, [re, im]] = [this.envelope(v), this.#sum(v)];
+      return { re: rise * re, im: rise * im };
+    };
+    if (typeof t === "number") return one(t);
+    const all = Array.from(t, one);
+    return { re: Float64Array.from(all, (z) => z.re), im: Float64Array.from(all, (z) => z.im) };
+  }
+  /** What a run at one offset needs: the states m, enough of them that none of the edge is ever reached, and their free energies. */
+  #basis(offset) {
+    const { order, strongest, step, smooth } = this;
+    // About the largest momentum that the light gives. Several tones can hand an atom on from one to the next, as far as any is resonant: at
+    // rate/4 − offset, halfway between two states.
+    const reach = Math.sqrt(strongest + order * order) + Math.max(Math.abs(offset), ...this.tones.map(([, rate]) => Math.max(Math.abs(rate / 4), Math.abs(rate / 4 - offset))));
+    const more = 4 + Math.ceil(Math.max(reach - order, 0) / 2);
+    const n = order + 1 + 2 * more;
+    const m = Float64Array.from({ length: n }, (_, i) => 2 * (i - more) - order);
+    const re = new Float64Array(n);
+    re[more] = 1; // every atom starts in −order
+    // Shorter steps for strong light, for neighbours far apart in energy and for fast tones, whose phase must not come round within one, and for
+    // short pulses.
+    const most = Math.min(step, Math.min(40 * step, 8) / strongest, Math.min(40 * step, 4) / (4 * (reach + 1)), smooth);
+    return { n, m, most, energy: m.map((v) => (v + offset) ** 2), re, im: new Float64Array(n), into: more + order };
+  }
+  /** Carries the amplitudes in `b` from t0 to t1, in equal steps no longer than `b.most`. */
+  #carry(b, t0, t1) {
+    if (!(t1 > t0)) return;
+    const { n, energy, most, re, im } = b;
+    const steps = Math.max(Math.ceil((t1 - t0) / most - 1e-9), 1);
+    const dt = (t1 - t0) / steps;
+    const turn = FREE.map((a) => energy.map((e) => Math.cos(a * dt * e)));
+    const lean = FREE.map((a) => energy.map((e) => -Math.sin(a * dt * e)));
+    const u = new Float64Array(n + 2); // a term of the series, with a zero at either end
+    const v = new Float64Array(n + 2);
+    for (let k = 0; k < steps; k++) {
+      let t = t0 + k * dt;
+      for (let s = 0; s < 7; s++) {
+        const c = turn[s];
+        const d = lean[s];
+        for (let i = 0; i < n; i++) {
+          const x = re[i];
+          re[i] = x * c[i] - im[i] * d[i];
+          im[i] = x * d[i] + im[i] * c[i];
+        }
+        if (s === 6) break;
+        t += FREE[s] * dt;
+        // A phase of the light is a phase between neighbours: it is taken out of the states and put back after.
+        const [f, g] = this.#sum(t);
+        const whole = g === 0 ? f : Math.hypot(f, g);
+        // e^{−iθX} with X the step to either neighbour, halved, which is never longer than 1: its power series, to the last digit.
+        const angle = this.rabi * this.rise(t) * LIGHT[s] * dt * whole;
+        if (Math.abs(angle) < 1e-16) continue; // too faint to change a digit, and maybe to have a phase
+        if (g !== 0) wind(re, im, f / whole, -g / whole);
+        for (let i = 0; i < n; i++) {
+          u[i + 1] = re[i];
+          v[i + 1] = im[i];
+        }
+        let size = 1;
+        for (let j = 1; ; j++) {
+          size *= Math.abs(angle) / j;
+          if (size < 1e-16) break;
+          const half = angle / (2 * j);
+          let x = 0; // the neighbour below, as it was
+          let y = 0;
+          for (let i = 1; i <= n; i++) {
+            const p = u[i];
+            const q = v[i];
+            const a = half * (y + v[i + 1]);
+            const b = -half * (x + u[i + 1]);
+            u[i] = a;
+            v[i] = b;
+            re[i - 1] += a;
+            im[i - 1] += b;
+            x = p;
+            y = q;
+          }
+        }
+        if (g !== 0) wind(re, im, f / whole, g / whole);
+      }
+    }
+  }
+  amplitudes(offset = 0, t = this.end) {
+    const b = this.#basis(offset);
+    this.#carry(b, this.start, Math.min(t, this.end));
+    return { orders: b.m, re: b.re, im: b.im };
+  }
+  transfer(offset = 0) {
+    return mapX(offset, (q) => {
+      const b = this.#basis(q);
+      this.#carry(b, this.start, this.end);
+      return b.re[b.into] ** 2 + b.im[b.into] ** 2;
+    });
+  }
+  trace(times, offset = 0) {
+    const b = this.#basis(offset);
+    let at = this.start;
+    const rows = Array.from(times, (t) => {
+      const to = Math.min(Math.max(t, this.start), this.end);
+      if (to < at) throw new RangeError("times must not go back");
+      this.#carry(b, at, to);
+      at = to;
+      return b.re.map((v, i) => v * v + b.im[i] ** 2);
+    });
+    return { orders: b.m, rows };
+  }
+}
+export const bragg = Object.freeze({
+  pulse: (opts) => new BraggPulse(opts),
+  effectiveRabi({ order, rabi }) {
+    positiveInt({ order });
+    let f = 1;
+    for (let j = 1; j < order; j++) f *= rabi / (8 * j * j);
+    return rabi * f;
+  },
+  twoLevel({ order, rabi, time, offset = 0 }) {
+    const w = bragg.effectiveRabi({ order, rabi });
+    return mapX(offset, (q) => {
+      const all = w * w + (4 * order * q) ** 2;
+      return all === 0 ? 0 : ((w * w) / all) * Math.sin((Math.sqrt(all) * time) / 2) ** 2;
+    });
+  },
+});
+
+export const version = "0.1.0";

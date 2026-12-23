@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Name that star · QMKit demos</title>
+<meta name="description" content="Find the elements whose lines are in a star's light, against the clock.">
+<meta name="theme-color" content="#000000">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=STIX+Two+Text:ital,wght@0,400;0,500;1,400&amp;display=swap">
+<link rel="stylesheet" href="../style.css?v=a605257e84">
+</head>
+<body data-demo="starlight">
+
+<nav class="tabs" aria-label="Demos">
+<a class="all" href="../">All demos</a>
+<a href="../tunnelling/">Tunnelling</a>
+<a href="../double-slit/">Double slit</a>
+<a href="../path-integral/">Path integral</a>
+<a href="../aharonov-bohm/">Aharonov–Bohm</a>
+<a href="../carpet/">Quantum carpet</a>
+<a href="../bloch-oscillations/">Bloch oscillations</a>
+<a href="../cat/">Cat state</a>
+<a href="../hydrogen/">Hydrogen</a>
+<a href="../bloch/">Bloch sphere</a>
+<a href="../zeno/">Quantum Zeno</a>
+<a href="../bell/">Bell test</a>
+<a href="../eraser/">Quantum eraser</a>
+<a href="../ghost/">Ghost imaging</a>
+<a href="../hong-ou-mandel/">Hong–Ou–Mandel</a>
+<a href="../reference-frames/">Reference frames</a>
+<a href="../grover/">Grover's search</a>
+<a href="../shor/">Shor's algorithm</a>
+<a href="../ion-gate/">Trapped-ion gate</a>
+<a href="../hanbury-brown-twiss/">Hanbury Brown–Twiss</a>
+<a href="../condensate/">Condensation</a>
+<a href="../stern-gerlach/">Stern–Gerlach</a>
+<a href="../squeezing/">Spin squeezing</a>
+<a href="../teleportation/">Teleportation</a>
+<a href="../sandbox/">Sandbox</a>
+<a href="../eigenstates/">Eigenstates</a>
+<a href="../bowling/">Bowling</a>
+<a href="../golf/">Mini golf</a>
+<a href="../galton/">Galton board</a>
+<a href="../sculptor/">Orbital sculptor</a>
+<a href="../catch/">Catch the electron</a>
+<a href="../interferometer/">Interferometer</a>
+<a href="../noughts/">Noughts and crosses</a>
+<a href="../starlight/" aria-current="page">Name that star</a>
+<a href="../periodic/">Periodic table</a>
+<a href="../bragg/">Bragg pulses</a>
+<a href="../superposed-bragg/">Two Bragg pulses in one</a>
+</nav>
+
+<main>
+<section class="demo"></section>
+<section class="notes">
+<h2>What is computed, and what is drawn</h2>
+<div class="columns">
+<div><h3>Where lines come from</h3><p>An electron in an atom can only have certain energies. A jump from one to another takes in or gives out light of exactly one wavelength, and since every element has its own set of energies, it has its own set of lines. For hydrogen, QMKit works them out from the wave equation. The small difference from the measured ones is what relativity and the electron's spin add.</p></div>
+<div><h3>Bright or dark</h3><p>A thin gas that glows by itself, as in a lamp, gives bright lines. In front of something hotter it takes the same wavelengths out, and they look dark. The rows show the bright lines of a lamp because they are easier to compare.</p></div>
+<div><h3>A missing line is not a missing element</h3><p>All the stars here are made of exactly the same mixture, the Sun's. Only the temperature differs. It decides how many atoms have an electron waiting on the right level, and how many have lost it. Cecilia Payne worked this out in 1925, and found that stars are nearly all hydrogen and helium when almost everyone thought they were made like the Earth.</p></div>
+<div><h3>What the ⁺ means</h3><p>Calcium⁺ is calcium that has lost one electron. Those that are left have other energies, so its lines are quite different ones. Helium⁺ has a single electron, like hydrogen, and is worked out by QMKit too.</p></div>
+<div><h3>What is real</h3><p>Wavelengths, strengths and energies are those of the NIST Atomic Spectra Database (physics.nist.gov/asd), in air. The mixture is from Asplund, Amarsi and Grevesse, Astronomy &#38; Astrophysics 653, A141 (2021), and the classes and their members from OpenStax Astronomy 2e, section 17.3.</p></div>
+<div><h3>What is made up</h3><p>No star here is a real one. Each has a temperature drawn from its class, and the stars named after it are well-known members of that class, whose light is not shown. The lines are worked out for one layer of gas at one temperature and pressure, which gets the order of the classes right but not the exact strength of a line.</p></div>
+<div><h3>What is left out</h3><p>Real light has thousands more lines. Here are eleven patterns, each with its strongest visible lines that show together. Lines that would take less than about a hundredth of a nanometre out of the light are left out, and all others are at least 40% dark. Lines are drawn wider than they are. The violet and the red are drawn as bright as the green, though your eye would hardly see their ends. Class M, the coolest, is missing, because molecules fill its light with bands.</p></div>
+<div><h3>Neighbours</h3><p>Helium's yellow line at 587.6 nm is so close to sodium's pair at 589, called D1 and D2, that it was named D3. It was seen in the light of the Sun in 1868, long before anyone had found helium on Earth. You will never have to tell the two apart here: a wrong element always has a line 8 nm or more from any in the light.</p></div>
+</div>
+</section>
+</main>
+<noscript><p class="top">Name that star: Find the elements whose lines are in a star's light, against the clock. It is worked out in your browser, so it needs JavaScript.</p></noscript>
+
+<script type="module" src="../main.js?v=a605257e84"></script>
+</body>
+</html>

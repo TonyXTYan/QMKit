@@ -1,0 +1,749 @@
+// A demo running in a page: mount(element, demo, options) gives a View, which is all that a page, a slide or the gallery has to know.
+// It keeps to its element. It sets nothing global, asks nothing of the page's styles, and destroy() leaves nothing behind.
+
+import { holds, settle } from "./define.js?v=a605257e84";
+import { themeOf } from "./draw.js?v=a605257e84";
+import { film, picture, recording } from "./film.js?v=a605257e84";
+import { connect } from "./line.js?v=a605257e84";
+import { Turntable, draw as drawStill } from "./pictures.js?v=a605257e84";
+import { stepOf } from "./run.js?v=a605257e84";
+
+// :where() has no weight of its own, so any rule of the page's wins over these.
+const STYLE = `
+:where(.qmkit-picture) { position: relative; width: 100%; height: 100%; overflow: hidden; }
+:where(.qmkit-picture canvas) { display: block; width: 100%; height: 100%; touch-action: pan-y; }
+:where(.qmkit-pin) { position: absolute; transform: translate(-50%, -50%); pointer-events: none; font: italic calc(19px * var(--qmkit-size, 1))/1 "STIX Two Text", "Times New Roman", serif; }
+:where(.qmkit-notice) { position: absolute; inset: 0 0 auto; margin: 0; padding: 4px 8px; font: calc(14px * var(--qmkit-size, 1))/1.4 system-ui, sans-serif; }
+:where(.qmkit-buttons) { position: absolute; left: 12px; right: 12px; bottom: 12px; display: flex; flex-wrap: wrap; gap: 8px; pointer-events: none; }
+:where(.qmkit-buttons button) { pointer-events: auto; min-height: 44px; padding: 0 16px; font: 15px system-ui, sans-serif; color: inherit; background: none; border: 1px solid currentcolor; border-radius: 6px; cursor: pointer; }
+:where(.qmkit-buttons.qmkit-tools) { top: 12px; bottom: auto; }
+:where(.qmkit-buttons button[aria-pressed="true"], .qmkit-buttons button.qmkit-main) { color: var(--qmkit-paper); background: var(--qmkit-ink); }
+:where(.qmkit-buttons button:disabled) { opacity: 0.4; cursor: default; }
+:where(.qmkit-buttons button.qmkit-hold) { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+:where(.qmkit-caption) { margin: 0.5em 0 0; font: calc(14px * var(--qmkit-size, 1))/1.45 system-ui, sans-serif; }
+:where(.qmkit-picture, .qmkit-buttons, .qmkit-caption) [hidden], :where(.qmkit-notice)[hidden] { display: none; }`;
+
+const make = (tag, name, parent, text) => {
+  const e = document.createElement(tag);
+  e.className = name;
+  if (text !== undefined) e.textContent = text;
+  parent?.append(e);
+  return e;
+};
+
+/** One picture of a view, in an element of its own. */
+class Shown {
+  #gone = new AbortController();
+  #pins = [];
+  #size = "";
+  constructor(view, element, name, { units = null, hands = true, notices = true, yaw = null, pitch = null, above = false }) {
+    const picture = view.demo.pictures[name];
+    if (!picture) throw new RangeError(`demo ${view.demo.name}: its pictures are ${Object.keys(view.demo.pictures).join(", ")}, not "${name}"`);
+    Object.assign(this, { view, picture, units, hands, dirty: true, keep: {}, room: 0, head: 0 });
+    this.style = make("style", "", element, STYLE);
+    this.box = make("div", "qmkit-picture", element);
+    this.canvas = make("canvas", "", this.box);
+    this.canvas.setAttribute("role", "img");
+    this.canvas.setAttribute("aria-label", picture.label ?? view.demo.title);
+    this.drawn = picture.live(this.canvas, () => (this.dirty = true));
+    if (picture.home) {
+      this.table = Object.assign(new Turntable(picture), { yaw, pitch, above: +above, goal: +above });
+    }
+    this.turns = Boolean(this.table && !this.drawn.flat);
+    this.notice = make("p", "qmkit-notice", this.box);
+    this.notice.hidden = true;
+    if (this.drawn.flat) {
+      this.canvas.setAttribute("aria-label", picture.flatLabel ?? picture.label);
+      if (notices && picture.flatNotice) this.#say(picture.flatNotice);
+    }
+    if (hands) this.#hands();
+  }
+  #say(text) {
+    this.notice.textContent = text;
+    this.notice.hidden = false;
+  }
+  #hands() {
+    const { canvas, picture, view } = this;
+    const { signal } = this.#gone;
+    const on = (type, f) => canvas.addEventListener(type, f, { signal });
+    if (picture.hand) this.#hand(picture.hand, on);
+    if (picture.touch) {
+      const go = (e) => {
+        const r = canvas.getBoundingClientRect();
+        const { w, h } = this.#points();
+        const t = picture.touch(((e.clientX - r.left) / r.width) * w, ((e.clientY - r.top) / r.height) * h, { ...view.shown, w, h, end: view.end });
+        if (t !== null) view.seek(t);
+        return t !== null;
+      };
+      let held = false;
+      canvas.style.cursor = picture.cursor ?? "crosshair";
+      on("pointerdown", (e) => {
+        if (e.pointerType === "touch") return; // a finger's drag is a scroll; its tap comes as a click
+        held = go(e);
+        if (!held) return;
+        canvas.setPointerCapture(e.pointerId);
+        view.hold(true);
+      });
+      on("pointermove", (e) => held && go(e));
+      on("click", go);
+      for (const end of ["pointerup", "pointercancel"]) on(end, () => (held = false, view.hold(false)));
+    }
+    if (!this.turns) return;
+    canvas.tabIndex = 0;
+    canvas.style.cursor = "grab";
+    let from = null;
+    on("pointerdown", (e) => {
+      if (this.busy) return; // a hand of the picture's own took it
+      from = [e.clientX, e.clientY];
+      canvas.setPointerCapture(e.pointerId);
+      canvas.style.cursor = "grabbing";
+    });
+    on("pointermove", (e) => {
+      if (!from) return;
+      this.turn((from[0] - e.clientX) * 0.006, e.pointerType === "touch" ? 0 : (e.clientY - from[1]) * 0.005);
+      from = [e.clientX, e.clientY];
+    });
+    for (const end of ["pointerup", "pointercancel"]) on(end, () => (from = null, canvas.style.cursor = "grab"));
+    on("keydown", (e) => {
+      if (e.defaultPrevented) return;
+      const by = { ArrowLeft: [0.1, 0], ArrowRight: [-0.1, 0], ArrowUp: [0, 0.07], ArrowDown: [0, -0.07] }[e.key];
+      if (!by || e.altKey || e.ctrlKey || e.metaKey) return;
+      e.preventDefault();
+      this.turn(...by);
+    });
+  }
+  /** What a picture lets a hand do on it: draw, throw, aim. See `hand` in pictures.js. */
+  #hand(hand, on) {
+    const { canvas, view } = this;
+    canvas.tabIndex = 0;
+    canvas.style.cursor = hand.cursor ?? "crosshair";
+    canvas.style.touchAction = hand.scroll ? "pan-y" : "none";
+    const tell = (name, what) => {
+      if (!hand[name] || !view.shown) return false;
+      const state = { ...view.shown, params: view.params, ...this.#points(), room: this.room, head: this.head, keep: this.keep, floor: (x, y) => this.#floor(x, y) };
+      const took = hand[name](what, state, view);
+      if (took !== false) this.dirty = true;
+      return took === "loose" ? took : took !== false;
+    };
+    const spot = (e) => {
+      const r = canvas.getBoundingClientRect();
+      const { w, h } = this.#points();
+      return { x: ((e.clientX - r.left) / r.width) * w, y: ((e.clientY - r.top) / r.height) * h, touch: e.pointerType === "touch" };
+    };
+    on("pointerdown", (e) => {
+      if (this.busy || (e.button ?? 0) > 0) return;
+      this.busy = tell("down", spot(e));
+      if (this.busy) canvas.setPointerCapture(e.pointerId);
+      this.finger = e.pointerId;
+    });
+    on("pointermove", (e) => {
+      if (this.busy ? e.pointerId === this.finger : e.pointerType !== "touch") tell(this.busy ? "move" : "over", spot(e));
+    });
+    const end = (name) => (e) => {
+      if (!this.busy || e.pointerId !== this.finger) return;
+      this.busy = false;
+      tell(name, spot(e));
+    };
+    on("pointerup", end("up"));
+    on("pointercancel", end("cancel"));
+    on("pointerleave", () => !this.busy && tell("leave", null));
+    on("blur", () => (tell("leave", null), tell("lift", null)));
+    on("keyup", (e) => tell("lift", e.key));
+    // A finger that has taken hold of something must not scroll the page too. pointerdown comes first, so that is known by now.
+    if (hand.scroll === "free") {
+      for (const type of ["touchstart", "touchmove"]) canvas.addEventListener(type, (e) => this.busy === true && e.cancelable && e.preventDefault(), { signal: this.#gone.signal, passive: false });
+    }
+    let pressed = null;
+    on("keydown", (e) => {
+      if (e.altKey || e.ctrlKey || e.metaKey) return;
+      // Held down, an arrow goes on moving. Any other key does its thing once, and must not scroll the page meanwhile.
+      const again = e.repeat && !e.key.startsWith("Arrow");
+      if (again ? e.key !== pressed : !tell("key", e.key)) return;
+      pressed = e.key;
+      e.preventDefault();
+    });
+  }
+  /** The point of the floor that shows at a point of a picture with depth, or null. */
+  #floor(x, y) {
+    const { w, h } = this.#points();
+    return this.drawn.floor?.(x / w, y / h) ?? null;
+  }
+  turn(dx, dy) {
+    if (this.table?.turn(dx, dy)) this.dirty = true;
+  }
+  #points() {
+    const [cw, ch] = [this.canvas.clientWidth, this.canvas.clientHeight];
+    const w = this.units ?? cw;
+    return { w, h: (w * ch) / Math.max(cw, 1) };
+  }
+  tick(seconds) {
+    const { canvas, table, picture, view } = this;
+    const ratio = Math.min(devicePixelRatio || 1, picture.dense ?? 2);
+    const [width, height] = [canvas.clientWidth, canvas.clientHeight].map((v) => Math.max(1, Math.round(v * ratio)));
+    if (canvas.width !== width || canvas.height !== height) {
+      Object.assign(canvas, { width, height });
+      this.dirty = true;
+    }
+    if (table?.advance(seconds)) this.dirty = true;
+    if (view.playing && this.turns && picture.spin && table.yaw !== null) this.turn(seconds * picture.spin, 0);
+    if (this.dirty && view.shown) this.draw();
+  }
+  draw() {
+    const { canvas, view, table, picture } = this;
+    const { w, h } = this.#points();
+    if (!w || !h) return; // nothing to see yet, so it stays due
+    this.dirty = false;
+    const state = { ...view.shown, w, h, theme: view.theme, keep: this.keep, still: false, hands: this.hands, room: this.room, head: this.head, ratio: canvas.width / w };
+    if (table) {
+      state.home = picture.home(w / h, state);
+      state.angle = table.angles(state.home);
+    }
+    const pins = this.drawn.draw(state) ?? [];
+    if (this.drawn.failed && this.notice.hidden) this.#say("This picture's graphics did not start in this browser.");
+    const size = `${this.units ? (canvas.clientWidth / this.units).toFixed(4) : 1} ${view.theme.name}`;
+    if (size !== this.#size) {
+      this.#size = size;
+      this.box.style.setProperty("--qmkit-size", size.split(" ")[0]);
+      this.box.style.setProperty("--qmkit-ink", view.theme.ink);
+      this.box.style.setProperty("--qmkit-paper", view.theme.paper);
+      this.box.style.color = view.theme.ink;
+      this.box.style.background = view.theme.paper;
+      this.notice.style.color = view.theme.soft;
+    }
+    // Words in the picture keep clear of a notice, which lies along the top.
+    const under = this.notice.hidden || !pins.length ? 0 : this.notice.offsetTop + this.notice.offsetHeight;
+    pins.forEach(({ text, at: [x, y] }, i) => {
+      const pin = (this.#pins[i] ??= make("span", "qmkit-pin", this.box, text));
+      if (pin.textContent !== text) pin.textContent = text;
+      pin.hidden = Math.min(x, y, 1 - x, 1 - y) < 0;
+      pin.style.left = `${(100 * x).toFixed(2)}%`;
+      pin.style.top = under ? `max(${(100 * y).toFixed(2)}%, ${under}px + 0.6em)` : `${(100 * y).toFixed(2)}%`;
+    });
+    this.#pins.splice(pins.length).forEach((pin) => pin.remove());
+    this.seen?.(canvas, pins, state); // while it is being recorded
+  }
+  destroy() {
+    this.#gone.abort();
+    this.drawn.destroy();
+    this.canvas.width = this.canvas.height = 1; // some browsers hold on to a canvas's pixels for a while
+    this.style.remove();
+    this.box.remove();
+  }
+}
+
+/**
+ * Runs `demo` in `element`, which needs a size of its own. The options, all of them optional:
+ *   params     settings to start from, by name; the rest start as the demo has them
+ *   time       a time to stand at, in the demo's own unit. Without it the demo plays
+ *   play       whether it plays. False where the reader has asked for less motion
+ *   speed      how fast it plays, against its usual pace
+ *   seed       a whole number: the same settings and time then always give the same picture
+ *   theme      "dark" or "light"
+ *   picture    which of the demo's pictures; "stage", the main one, if left out
+ *   units      how many points wide the picture is laid out, so that its words grow and shrink with it. Without it a point is a CSS
+ *              pixel and words keep their size
+ *   yaw, pitch, above   where a picture that can be turned is seen from, in radians, and from straight above
+ *   hands      false to leave pointers and keys alone
+ *   buttons    true for the demo's own buttons on the picture
+ *   caption    true for a sentence under it that says what is going on
+ *   watch      the element whose being on screen keeps it running, if not `element`
+ *   worker     false to keep heavy work on the page's own thread
+ */
+export function mount(element, demo, options = {}) {
+  return new View(element, demo, options);
+}
+
+export class View {
+  #shown = [];
+  #heard = new Map();
+  #gone = new AbortController();
+  #post;
+  #busy = false;
+  #due = {}; // what to tell the run next: set, seed, reset, acts
+  #took = false; // whether the last thing it was told was news, and not a time to go to
+  #goal = null; // the time to be at, while it is not
+  #pinned = null; // a time asked for while it stands still, which a change of settings does not lose
+  #at = 0; // the time the run itself has got to, which shows only once it is where it should be
+  #seed; // what each start goes by, or null for another sample every time
+  #off; // whether the run may be in a worker
+  #probe = null; // the time to stay at whatever is set, in units of clock.real where the demo has them
+  #real = 1; // how many of those go into one unit of the clock
+  #sought = false; // whether the last thing it was told was to go all the way to its goal
+  #turned = -Infinity; // when a setting last changed
+  #rough = null; // the settings that a quick look has taken the place of
+  #acts = null; // what it was told to do last
+  #owed = 0; // time played that the run has not been given yet
+  #rest = 0;
+  #held = false;
+  #waiting = [];
+  constructor(element, demo, { params = {}, time = null, play, seed = null, speed = 1, theme = "dark", picture = "stage", watch = element, worker: off = true, ...look } = {}) {
+    this.demo = demo;
+    this.params = settle(demo, params);
+    this.theme_ = themeOf(theme);
+    this.playing = time === null && (play ?? !matchMedia("(prefers-reduced-motion: reduce)").matches);
+    this.shown = null;
+    this.t = 0;
+    this.end = demo.clock.end ?? Infinity;
+    this.pace = 0;
+    this.speed = speed;
+    this.took = 0; // milliseconds that the last frame took to work out
+    this.worked = false; // whether something has been done to this run by hand, which its settings and seed do not tell
+    this.element = element;
+    this.#seed = seed;
+    this.#off = off;
+    this.#pinned = time;
+    this.#post = connect(demo, (m) => this.#receive(m), off);
+    this.main = this.show(element, picture, look);
+    if (look.buttons) {
+      buttons(this, this.main.box, this.#gone.signal);
+      this.main.room = 50;
+      if (demo.modes) this.main.head = 50;
+    }
+    if (look.caption) {
+      const p = make("p", "qmkit-caption", element);
+      this.main.box.style.height = "auto";
+      this.main.box.style.flex = "1 1 0";
+      const was = element.style.cssText;
+      Object.assign(element.style, { display: "flex", flexDirection: "column" });
+      this.on("frame", () => p.textContent !== this.caption && (p.textContent = this.caption));
+      this.#gone.signal.addEventListener("abort", () => (p.remove(), (element.style.cssText = was)));
+    }
+    this.#due.open = { name: demo.name, params: this.params, seed };
+    this.#ask();
+    this.#watch(watch);
+  }
+
+  // --- what a page does with it ---------------------------------------------------------------------------------------------
+  /** Another picture of the same run, in another element: a chart beside the text, say. */
+  show(element, picture = "stage", look = {}) {
+    const it = new Shown(this, element, picture, look);
+    this.#shown.push(it);
+    return it;
+  }
+  /**
+   * Changes some settings, by name. The run takes them in its stride or starts again, as the demo has it. `time` is where to be
+   * with them, for a picture that stands still.
+   */
+  set(params, { time = null } = {}) {
+    const now = settle(this.demo, params, this.params);
+    const changed = Object.keys(now).filter((name) => now[name] !== this.params[name]);
+    this.params = now;
+    if (changed.length) this.#due.set = { ...this.#due.set, ...Object.fromEntries(changed.map((name) => [name, now[name]])) };
+    if (changed.length) this.#turned = performance.now();
+    if (time !== null) this.#goal = this.#pinned = Math.max(time, 0);
+    this.#ask();
+  }
+  play() {
+    if (this.#probe !== null) this.probe(null);
+    this.#pinned = this.#goal = null;
+    this.#turnTo(true);
+  }
+  pause() {
+    this.#turnTo(false);
+  }
+  /** Stands still and moves on by `n` steps of the demo's own, or back. */
+  step(n = 1) {
+    this.pause();
+    return this.seek((this.#pinned ?? this.t) + n * stepOf(this.demo, this.end));
+  }
+  /** Goes to a time, in the demo's own unit. The promise is kept once that is on the screen. */
+  seek(t) {
+    this.#goal = Math.min(Math.max(t, 0), this.end);
+    if (!this.playing) this.#pinned = this.#goal;
+    if (this.#probe !== null) this.#probe = this.#goal * this.#real;
+    this.#owed = this.#rest = 0;
+    this.#ask();
+    return this.settled();
+  }
+  /**
+   * Stays at a time. Whatever is set from now on, the picture goes on showing that time, worked out anew from the start with the same
+   * chances. Where a clock counts passes or periods whose length the settings change, it is the time itself that stays, in units of
+   * `demo.clock.real`: with `real` that is also what `t` is in. Without `t` it is the time now, and null lets go, as `play()` does.
+   */
+  probe(t = this.t, { real = false } = {}) {
+    if (t === null) {
+      if (this.#probe === null) return;
+      this.#probe = null;
+      this.#pinned = this.t;
+      for (const name of Object.keys(this.demo.clock.quick ?? {})) this.#due.set = { [name]: this.params[name], ...this.#due.set };
+      this.#rough = null;
+      this.#sow(this.#seed);
+    } else {
+      if (this.#probe === null) this.#sow(this.#seed ?? this.seed ?? Math.floor(Math.random() * 2 ** 32));
+      this.pause();
+      this.#probe = Math.max(real ? t : t * this.#real, 0);
+      this.#goal = Math.min(this.#probe / this.#real, this.end);
+      this.#pinned = null;
+    }
+    this.#tell("play");
+    this.#ask();
+  }
+  /** The time it stays at, in the unit of `demo.clock.real` or else of its clock. Null while it does not. */
+  get probing() {
+    return this.#probe;
+  }
+  /** How many of `demo.clock.real.unit` one unit of the clock is with these settings: 1 for a clock that counts the time itself. */
+  get real() {
+    return this.#real;
+  }
+  /** How far it is on its way to the time that it should show, from 0 to 1. */
+  get progress() {
+    return this.#goal ? Math.min(this.#at / this.#goal, 1) : 1;
+  }
+  #sow(seed) {
+    if (this.#due.open) this.#due.open.seed = seed;
+    else this.#due.seed = seed;
+  }
+  /** The whole number that the run which shows started from. With it, `seed` gives the same run again. */
+  get seed() {
+    return this.shown?.sample ?? null;
+  }
+  /** Back to the start; with no seed, another sample. A `seed` given here is kept to from now on, and null goes back to another each time. */
+  reset({ seed } = {}) {
+    if (seed !== undefined) this.#sow((this.#seed = seed));
+    else if (this.#probe !== null && this.#seed === null) this.#sow(Math.floor(Math.random() * 2 ** 32));
+    this.#due.reset = true;
+    this.#goal = null;
+    this.#pinned = this.playing || this.#probe !== null ? null : 0;
+    this.#owed = this.#rest = 0;
+    this.#ask();
+  }
+  /** One of the things this demo's simulation can be told to do. */
+  act(name, ...rest) {
+    (this.#due.acts ??= []).push([name, ...rest]);
+    this.#ask();
+  }
+  /** While a hand is on the time, playing waits. */
+  hold(on) {
+    this.#held = on;
+  }
+  /** While a button of the demo's is held down, time runs even if it stood still. */
+  press(on) {
+    if (on && this.#probe !== null) this.probe(null);
+    this.pressed = on;
+  }
+  /** Turns the picture by these angles, in radians. */
+  turn(yaw, pitch = 0) {
+    this.main.turn(yaw, pitch);
+  }
+  /** Looks from given angles, in radians, and with `above` from 0 to 1 on the way to straight above. */
+  look({ yaw, pitch, above }) {
+    const { table } = this.main;
+    if (!table) return;
+    if (yaw !== undefined) table.yaw = yaw;
+    if (pitch !== undefined) table.pitch = pitch;
+    if (above !== undefined) table.above = table.goal = Math.min(Math.max(+above, 0), 1);
+    this.main.dirty = true;
+  }
+  /** Glides to the view from straight above, or back. */
+  fromAbove(on) {
+    if (this.main.table) this.main.table.goal = on ? 1 : 0;
+  }
+  get theme() {
+    return this.theme_;
+  }
+  set theme(name) {
+    this.theme_ = themeOf(name);
+    this.resize();
+  }
+  /** Draws again at the size it has now. It looks at its size by itself on every frame, so this is seldom needed. */
+  resize() {
+    for (const it of this.#shown) it.dirty = true;
+  }
+  /** The numbers behind the picture, by name. */
+  get readings() {
+    return this.shown ? this.demo.readings(this.shown.frame, this.shown.params) : {};
+  }
+  /** One or two sentences on what is going on. */
+  get caption() {
+    return (this.shown && this.demo.tell(this.shown.frame, this.shown.params).story) || this.demo.title;
+  }
+  /** What shows now as SVG text, at any size and on either theme. */
+  still({ theme = this.theme, ...rest } = {}) {
+    const { yaw, pitch, above } = this.main.table ?? {};
+    return drawStill(this.demo, this.shown, { yaw, pitch, above, ...rest, theme: themeOf(theme) });
+  }
+  /** What shows now as a PNG picture of any size in pixels, in a Blob: see `picture` in film.js. */
+  picture(options) {
+    return picture(this.demo, this.shown, this.#looks(options));
+  }
+  /**
+   * A film of this run from its start, or the frames of one: see `film` in film.js for the options. It is worked out frame by frame from
+   * the settings and the seed, so none is dropped, and nothing leaves the page. What shows here waits meanwhile.
+   */
+  async film(options) {
+    const { playing } = this;
+    this.pause();
+    try {
+      return await film(this.demo, { params: this.params, seed: this.seed ?? undefined, speed: this.speed, worker: this.#off, ...this.#looks(options) });
+    } finally {
+      if (playing) this.play();
+    }
+  }
+  /** Films what shows from now on, whatever a hand does with it, until `stop()`: see `recording` in film.js. */
+  record(options) {
+    return recording(this, options);
+  }
+  #looks({ theme = this.theme, ...rest } = {}) {
+    const { main: { table, picture, canvas } } = this;
+    const name = Object.keys(this.demo.pictures).find((k) => this.demo.pictures[k] === picture);
+    return { picture: name, width: canvas.width, height: canvas.height, ...(table && { yaw: table.yaw, pitch: table.pitch, above: table.above }), ...rest, theme: themeOf(theme) };
+  }
+  /** Calls `f(view)` on each "frame", on each "play" for starts and stops, and on "way" while it works towards a time. Returns what stops the calls. */
+  on(type, f) {
+    if (!this.#heard.has(type)) this.#heard.set(type, new Set());
+    this.#heard.get(type).add(f);
+    return () => this.#heard.get(type).delete(f);
+  }
+  /** A promise kept once everything asked for so far has been worked out and drawn. */
+  settled() {
+    return new Promise((done) => {
+      this.#waiting.push(done);
+      this.#rested();
+    });
+  }
+  destroy() {
+    if (this.#gone.signal.aborted) return;
+    this.#gone.abort();
+    this.#post.close();
+    for (const it of this.#shown) it.destroy();
+    this.#heard.clear();
+    this.#waiting.splice(0).forEach((done) => done());
+  }
+
+  // --- how it works ---------------------------------------------------------------------------------------------------------------
+  #tell(type) {
+    for (const f of this.#heard.get(type) ?? []) f(this);
+  }
+  #turnTo(playing) {
+    if (this.playing === playing) return;
+    this.playing = playing;
+    this.#owed = 0;
+    this.#tell("play");
+  }
+  /** Gives the run what is due, if it is free: one message is on its way at a time, and what piles up meanwhile goes as one. */
+  #ask() {
+    if (this.#busy || this.#gone.signal.aborted) return;
+    // Settings that change on every frame, as in a slide's glide, take turns with the way to a time, or it would never get there.
+    const onward = this.#goal !== null && !this.#due.reset && (this.#probe === null ? this.#took : this.#keepsOn());
+    const message = onward ? {} : this.#due;
+    if (!onward) this.#due = {};
+    this.#took = Boolean(Object.keys(message).length);
+    this.#sought = false;
+    if (message.set && this.#probe !== null) this.#hurry(message);
+    if (!this.#took) {
+      if (this.#goal !== null) {
+        const { most = Infinity, whole = false } = this.demo.clock;
+        const back = this.#goal < this.#at;
+        const goal = Math.min(this.#goal, this.end);
+        const by = back ? goal : goal - this.#at;
+        const from = back ? 0 : this.#at;
+        message.seek = by <= most || this.#rough ? goal : from + (whole && by >= 1 ? Math.floor(by) : most);
+        if (message.seek === goal) {
+          this.#goal = null;
+          this.#sought = true;
+        }
+      } else if (this.#owed > 0) {
+        message.advance = this.#owed;
+        this.#owed = 0;
+      } else return this.#rested();
+    }
+    this.#acts = message.acts;
+    this.#busy = true;
+    this.#post(message);
+  }
+  /**
+   * On the way to the time that it stays at: whether to get there before taking the next settings. While a slider moves it does, so that
+   * something shows, but not for the thorough run after a quick look, and not once the slider has come to rest.
+   */
+  #keepsOn() {
+    return performance.now() - this.#turned < 120 && (!this.demo.clock.quick || Boolean(this.#rough));
+  }
+  /** Settings that take long are first tried out with the ones in `clock.quick`, which give nearly the same at once. */
+  #hurry(message) {
+    const { quick } = this.demo.clock;
+    if (!quick || message.thorough) return void delete message.thorough;
+    const own = Object.fromEntries(Object.keys(quick).map((name) => [name, this.params[name]]));
+    if (Object.keys(quick).every((name) => own[name] === quick[name])) return;
+    this.#rough = own;
+    message.set = { ...message.set, ...quick };
+  }
+  #preview() {
+    const { still } = this.demo;
+    return typeof still === "function" ? still(this.params) : still;
+  }
+  #receive({ frame, params, t, end, pace, real, sample, fresh, took, failed }) {
+    if (this.#gone.signal.aborted) return;
+    this.#busy = false;
+    if (failed) throw new Error(failed);
+    this.#at = t;
+    this.#real = real;
+    this.took = took;
+    if (this.#acts) this.worked = !(t === 0 && this.#acts.every(([name]) => name === this.demo.again?.act));
+    else if (fresh) this.worked = false;
+    if (this.#probe !== null) {
+      const goal = Math.min(this.#probe / real, end);
+      const there = this.#sought || Math.abs(t - goal) <= 1e-9 * Math.max(goal, 1);
+      this.#goal = there ? null : goal;
+      if (!there && this.shown) { // the picture stays as it is until the new one is there
+        this.end = end;
+        this.#tell("way");
+        return this.#ask();
+      }
+      if (there && this.#rough) {
+        if (!this.#due.set) Object.assign(this.#due, { set: this.#rough, thorough: true });
+        this.#rough = null;
+      }
+    }
+    Object.assign(this, { shown: { frame, params, t, sample }, t, end, pace });
+    if (fresh && this.#probe === null) {
+      this.#owed = this.#rest = 0;
+      if (!this.playing) this.#goal ??= this.#pinned ?? this.#preview();
+    }
+    this.resize();
+    this.#tell("frame");
+    this.#ask();
+  }
+  #rested() {
+    if (this.#busy || this.#goal !== null || !this.shown || !this.#waiting.length) return;
+    for (const it of this.#shown) if (it.dirty) it.draw();
+    this.#waiting.splice(0).forEach((done) => done());
+  }
+  #watch(element) {
+    let id = 0;
+    let last;
+    const loop = (now) => {
+      id = requestAnimationFrame(loop);
+      // Time is counted from the first frame: a frame's own clock can read earlier than the moment that asked for it.
+      // An element that has just been hidden can get a frame or two before the observer hears of it.
+      if (!element.hidden) this.#tick(Math.min((now - (last ?? now)) / 1000, 0.1));
+      last = now;
+    };
+    const observer = new IntersectionObserver((entries) => {
+      const on = entries.at(-1).isIntersecting; // several can arrive together, oldest first
+      if (on && !id) {
+        last = undefined;
+        id = requestAnimationFrame(loop);
+      } else if (!on) {
+        cancelAnimationFrame(id);
+        id = 0;
+      }
+    });
+    observer.observe(element);
+    this.#gone.signal.addEventListener("abort", () => {
+      observer.disconnect();
+      cancelAnimationFrame(id);
+    });
+  }
+  #tick(seconds) {
+    if ((this.playing || this.pressed) && !this.#held && this.shown && this.#goal === null) {
+      if (this.t >= this.end) {
+        this.#rest += seconds;
+        const { rest = 1 } = this.demo.clock;
+        if (rest !== null && this.#rest > rest && !this.#busy) {
+          this.#rest = 0;
+          this.#due.reset = true;
+        }
+      } else this.#owed = Math.min(this.#owed + seconds * this.pace * this.speed, this.demo.clock.most ?? Infinity);
+      this.#ask();
+    }
+    for (const it of this.#shown) it.tick(seconds);
+  }
+}
+
+/** The buttons a demo has, on its picture. */
+function buttons(view, box, signal) {
+  const { demo } = view;
+  const row = make("div", "qmkit-buttons", box);
+  const add = (text, press, parent = row) => {
+    const b = make("button", "", parent, text);
+    b.type = "button";
+    if (press) b.addEventListener("click", press, { signal });
+    return b;
+  };
+  let top = null;
+  const bar = () => {
+    if (!top) {
+      top = make("div", "qmkit-buttons qmkit-tools", box);
+      top.setAttribute("role", "group");
+      top.setAttribute("aria-label", demo.params[demo.modes].label);
+    }
+    return top;
+  };
+  const play = playButton(view, row, signal);
+  const again = { label: "Start again", play: true, ...demo.again };
+  add(again.label, () => {
+    if (again.straighten) return view.look({ yaw: null, pitch: null });
+    if (again.act) view.act(again.act);
+    else view.reset();
+    if (again.play) view.play();
+  });
+  if (demo.pictures.stage.above && view.main.turns) {
+    const above = add("From above", () => {
+      const on = view.main.table.goal === 0;
+      view.fromAbove(on);
+      above.setAttribute("aria-pressed", String(on));
+    });
+    above.setAttribute("aria-pressed", String(view.main.table.goal === 1));
+  }
+  const own = demo.buttons.map((it) => {
+    const b = add(it.label, (it.act || it.set) && (() => {
+      if (it.set) view.set(it.set(view.params));
+      if (it.act) view.act(...[it.act].flat());
+      if (it.play) view.play();
+    }));
+    if (it.main) b.classList.add("qmkit-main");
+    if (it.hold) holdButton(view, b, it, signal);
+    return [b, it];
+  });
+  // The setting that says what a press on the picture does, as a row of its own along the top.
+  const modes = demo.modes ? demo.params[demo.modes].options.map(([value, words]) => [add(words, () => (view.set({ [demo.modes]: value }), show()), bar()), value]) : [];
+  const show = () => {
+    for (const [b, value] of modes) b.setAttribute("aria-pressed", String(view.params[demo.modes] === value));
+    for (const [b, it] of own) {
+      b.hidden = Boolean(it.when && !it.when(view.params));
+      b.disabled = Boolean(view.shown && it.off?.(view.shown.frame, view.shown.params));
+    }
+  };
+  view.on("frame", show);
+  show();
+  return { row, play };
+}
+function holdButton(view, b, it, signal) {
+  b.classList.add("qmkit-hold");
+  b.setAttribute("aria-pressed", "false");
+  let down = false;
+  const press = (e) => {
+    down = true;
+    if (e.pointerId !== undefined) b.setPointerCapture(e.pointerId);
+    b.setAttribute("aria-pressed", "true");
+    view.act(...it.hold);
+    view.press(true);
+  };
+  const release = () => {
+    if (!down) return;
+    down = false;
+    b.setAttribute("aria-pressed", "false");
+    view.act(...it.release);
+    view.press(false);
+  };
+  const on = (type, f) => b.addEventListener(type, f, { signal });
+  on("pointerdown", press);
+  for (const end of ["pointerup", "pointercancel", "blur", "keyup"]) on(end, release);
+  on("contextmenu", (e) => e.preventDefault()); // a long press on a phone would open one
+  on("keydown", (e) => {
+    if (e.key !== " " && e.key !== "Enter") return;
+    e.preventDefault();
+    if (!e.repeat) press(e);
+  });
+}
+/** A button that starts and stops a view, for anywhere on the page. */
+export function playButton(view, parent, signal) {
+  const b = make("button", "qmkit-play", parent);
+  b.type = "button";
+  const show = () => (b.textContent = view.playing ? "Pause" : "Play");
+  b.addEventListener("click", () => (view.playing ? view.pause() : view.play()), { signal });
+  view.on("play", show);
+  show();
+  return b;
+}
