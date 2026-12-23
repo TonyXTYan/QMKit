@@ -35,7 +35,8 @@ end
     fx, fy = qm.Packets.free_gaussian(sigma0 = 1.3, x0 = 0.9, k0 = 0.8), qm.Packets.free_gaussian(sigma0 = 1.1, x0 = -0.4, k0 = -0.6)
     a, b = sqrt(2π) .* qm.phi.((fx, fy), 0.5)
     psi, other = qm.psi.(fx, g.x) .* cis.(-0.5 .* g.x), qm.psi.(fy, g.y) .* cis.(-0.5 .* g.y)
-    @test abs(imag(a)) > 0.2 && qm.integrate(g.gx, psi) ≈ a rtol = 1e-12
+    @test abs(imag(a)) > 0.2
+    @test qm.integrate(g.gx, psi) ≈ a rtol = 1e-12
     @test qm.integrate(g.gx, real(psi)) ≈ real(a) rtol = 1e-12
     @test qm.integrate(g, psi .* transpose(other)) ≈ a * b rtol = 1e-12
     @test qm.overlap(g.gx, psi, 2im .* psi) ≈ 2im rtol = 1e-12

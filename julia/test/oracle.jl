@@ -30,13 +30,14 @@ function evaluate(func, p)
     elseif family == "gaussian"
         g = qm.Packets.free_gaussian(; pick(p, :sigma0, :x0, :k0)..., masses(p)...)
         name in ("sigma", "mean_x") && return getproperty(qm, Symbol(name))(g, p["t"])
-        return part(func, startswith(name, "psi") ? qm.psi(g, p["x"], p["t"]) : qm.phi(g, p["k"]))
+        return part(func, startswith(name, "psi") ? qm.psi(g, p["x"], p["t"]) : qm.phi(g, p["k"], get(p, "t", 0)))
     elseif family == "box"
         b = qm.Fourier.box(a = p["a"])
         return name == "phi" ? qm.phi(b, p["k"]) : qm.series_coeff(b, p["n"], p["L"])
     elseif startswith(family, "superpose")
         basis = haskey(p, "L") ? qm.Wells.infinite(; L = p["L"], masses(p)...) : qm.Wells.harmonic(; omega = p["omega"], masses(p)...)
         s = qm.superpose(basis, Float64.(p["coeffs"]))
+        startswith(name, "psi_map") && return part(func, qm.psi_map(s, Float64.(p["x"]), Float64.(p["t"]))[index(p)])
         name == "beat_period" && return qm.beat_period(s, p["i"], p["j"])
         return name == "mean_x" ? qm.mean_x(s, p["t"]) : getproperty(s, Symbol(name))
     elseif family == "solve1d"
@@ -46,7 +47,7 @@ function evaluate(func, p)
         return qm.Solve1D.eigen(V, g; count = p["level"] + 1, masses(p)...).energies[p["level"]+1]
     elseif func == "evolve2d.flux_tube"
         g = qm.Grid2D(n = p["n"], length = Tuple(p["length"]))
-        return qm.Evolve2D.flux_tube(g; pick(p, :flux, :radius, :hbar)..., center = Tuple(p["center"]))[findfirst(p["axis"], "xy")[1]][index(p)]
+        return qm.Evolve2D.flux_tube(g, p["flux"], p["radius"]; hbar = p["hbar"], center = Tuple(p["center"]))[findfirst(p["axis"], "xy")[1]][index(p)]
     elseif family in ("evolve1d", "evolve2d")
         array(x) = x[1] isa AbstractVector ? permutedims(reduce(hcat, Vector{Float64}.(x))) : Float64.(x)
         V, start = array(p["V"]), array(p["start"])

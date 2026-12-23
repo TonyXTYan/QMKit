@@ -42,11 +42,11 @@ value["well", name_, p_] := with[ScatterWell, p, {"V0", "a", "m", "hbar"}][name,
 value["step", name_, p_] := with[ScatterStep, p, {"V0", "m", "hbar"}][name, p["E"]]
 value["piecewise", name_, p_] := with[ScatterPiecewise, p, {"edges", "V", "m", "hbar"}]["solve", p["E"]][name]
 value["gaussian", name_, p_] := With[{g = with[PacketsFreeGaussian, p, {"sigma0", "x0", "k0", "m", "hbar"}]}, Which[
-  MemberQ[{"sigma", "mean_x"}, name], g[name, p["t"]], StringStartsQ[name, "psi"], part[name, g["psi", p["x"], p["t"]]], True, part[name, g["phi", p["k"]]]]]
+  MemberQ[{"sigma", "mean_x"}, name], g[name, p["t"]], StringStartsQ[name, "psi"], part[name, g["psi", p["x"], p["t"]]], True, part[name, g["phi", p["k"], Lookup[p, "t", 0]]]]]
 value["box", name_, p_] := If[name === "phi", FourierBox[p["a"]]["phi", p["k"]], FourierBox[p["a"]]["series_coeff", p["n"], p["L"]]]
 value["superpose" | "superpose_harmonic", name_, p_] := With[
   {s = Superpose[If[KeyExistsQ[p, "L"], with[WellsInfinite, p, {"L", "m", "hbar"}], with[WellsHarmonic, p, {"omega", "m", "hbar"}]], p["coeffs"]]},
-  Switch[name, "mean_x", s[name, p["t"]], "beat_period", s[name, p["i"], p["j"]], _, s[name]]]
+  Switch[name, "mean_x", s[name, p["t"]], "beat_period", s[name, p["i"], p["j"]], "psi_map_re" | "psi_map_im", part[name, Extract[s["psi_map", p["x"], p["t"]], p["at"] + 1]], _, s[name]]]
 value["solve1d", name_, p_] := With[{grid = GridDirichlet[Length[p["V"]], p["x_min"], p["x_max"]]}, If[name === "shoot",
   with[Solve1DShoot, p, {"V", "E", "m", "hbar"}, {"grid" -> grid}]["mismatch"],
   with[Solve1DEigen, p, {"V", "m", "hbar"}, {"grid" -> grid, "count" -> p["level"] + 1}]["energies"][[p["level"] + 1]]]]

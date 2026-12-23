@@ -178,7 +178,7 @@ function evaluate(qm, func, p) {
     }
     case "gaussian.phi_re":
     case "gaussian.phi_im": {
-      const v = qm.packets.freeGaussian({ sigma0: p.sigma0, x0: p.x0, k0: p.k0 }).phi(p.k);
+      const v = qm.packets.freeGaussian({ sigma0: p.sigma0, x0: p.x0, k0: p.k0, ...mh }).phi(p.k, p.t);
       return func.endsWith("re") ? v.re : v.im;
     }
     case "box.phi": return qm.fourier.box({ a: p.a }).phi(p.k);
@@ -187,6 +187,9 @@ function evaluate(qm, func, p) {
     case "superpose.delta_energy": return qm.superpose({ basis: qm.wells.infinite({ L: p.L, ...mh }), coeffs: p.coeffs }).deltaEnergy;
     case "superpose.mean_x": return qm.superpose({ basis: qm.wells.infinite({ L: p.L, ...mh }), coeffs: p.coeffs }).meanX(p.t);
     case "superpose.beat_period": return qm.superpose({ basis: qm.wells.infinite({ L: p.L, ...mh }), coeffs: p.coeffs }).beatPeriod(p.i, p.j);
+    case "superpose.psi_map_re":
+    case "superpose.psi_map_im":
+      return qm.superpose({ basis: qm.wells.infinite({ L: p.L, ...mh }), coeffs: p.coeffs }).psiMap(p.x, p.t)[func.slice(-2)][p.at[0] * p.x.length + p.at[1]];
     case "solve1d.eigen":
     case "solve1d.shoot": {
       const grid = qm.Grid.dirichlet({ n: p.V.length, xMin: p.x_min, xMax: p.x_max });
@@ -640,6 +643,9 @@ for (const name of wanted) {
     c.density(g.x).forEach((v, i) => assert.ok(Math.abs(v - psi.re[i] ** 2 - psi.im[i] ** 2) < 1e-10));
     assert.throws(() => qm.phaseSpace.cat({ alpha: 0, phase: Math.PI }), RangeError);
     assert.throws(() => qm.phaseSpace.wigner({ psi, grid: g, p: [99] }), RangeError);
+    const edge = Math.PI / (2 * g.dx);                                    // the largest momentum goes with ħ
+    assert.throws(() => qm.phaseSpace.wigner({ psi, grid: g, p: [0.6 * edge], hbar: 0.5 }), RangeError);
+    assert.equal(qm.phaseSpace.wigner({ psi, grid: g, p: [1.4 * edge], hbar: 1.5 }).length, g.n);
 
     const h = qm.hydrogen();
     const at = h.psi([3, 2, -1], [0.5], [-1.1], [2]);

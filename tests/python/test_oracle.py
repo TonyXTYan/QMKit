@@ -69,7 +69,7 @@ def evaluate(qm, func, p):
             v = g.psi(p["x"], p["t"])
             return v.real if func.endswith("re") else v.imag
         case "gaussian.phi_re" | "gaussian.phi_im":
-            v = qm.packets.free_gaussian(p["sigma0"], p["x0"], p["k0"]).phi(p["k"])
+            v = qm.packets.free_gaussian(p["sigma0"], p["x0"], p["k0"], **mh).phi(p["k"], p.get("t", 0.0))
             return v.real if func.endswith("re") else v.imag
         case "box.phi":
             return qm.fourier.box(p["a"]).phi(p["k"])
@@ -83,6 +83,9 @@ def evaluate(qm, func, p):
             return qm.superpose(qm.wells.infinite(p["L"], **mh), p["coeffs"]).mean_x(p["t"])
         case "superpose.beat_period":
             return qm.superpose(qm.wells.infinite(p["L"], **mh), p["coeffs"]).beat_period(p["i"], p["j"])
+        case "superpose.psi_map_re" | "superpose.psi_map_im":
+            v = qm.superpose(qm.wells.infinite(p["L"], **mh), p["coeffs"]).psi_map(p["x"], p["t"])[tuple(p["at"])]
+            return v.real if func.endswith("re") else v.imag
         case "solve1d.eigen" | "solve1d.shoot":
             g = qm.Grid.dirichlet(len(p["V"]), p["x_min"], p["x_max"])
             if func.endswith("shoot"):

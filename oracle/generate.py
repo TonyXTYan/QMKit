@@ -207,8 +207,11 @@ for s0, x0, k0, k in [(1.0, 0.5, 2.0, 1.7), (0.4, -1.0, 0.0, 0.9)]:
     w = 12 * s0_
     v = mp.quad(lambda x: psi0(x) * mp.exp(-1j * k_ * x), [x0_ - w, x0_, x0_ + w]) / mp.sqrt(2 * pi)
     p = {"sigma0": s0, "x0": x0, "k0": k0, "k": k}
-    add("gaussian.phi_re", p, mp.re(v), 1e-11, 1e-14)
-    add("gaussian.phi_im", p, mp.im(v), 1e-11, 1e-14)
+    for later in ({}, {**ODD, "t": 0.9}) if x0 == -1.0 else ({},):
+        if later:           # each plane wave turns at its own energy over ħ
+            v *= mp.expj(-(mp.mpf(1.3) * k_) ** 2 / (2 * mp.mpf(0.7)) * mp.mpf(0.9) / mp.mpf(1.3))
+        add("gaussian.phi_re", {**p, **later}, mp.re(v), 1e-11, 1e-14)
+        add("gaussian.phi_im", {**p, **later}, mp.im(v), 1e-11, 1e-14)
 
 # --- box (top hat) and its Fourier series ----------------------------------------------------------------------------------
 for a, k in [(1.0, 0.0), (1.0, 2.3), (0.5, -7.1)]:
@@ -240,6 +243,11 @@ for coeffs, L, units in ([1, 2 ** 0.5], 1.0, {}), ([1, 1, 1], 1.0, {}), ([0.6, 0
         # The time after which the phase between two of the states has gone round once.
         add("superpose.beat_period", {**p, "i": 1, "j": 3},
             mp.findroot(lambda t: mp.sin((En[2] - En[0]) * t / hb), [turns * pi * hb / (En[2] - En[0]) for turns in (1.7, 2.2)], solver="anderson"))
+        # A point of a map over places and times, one row for each time.
+        add("superpose.psi_map_re", {**p, "x": [0.4, 1.1, 2.0], "t": [0.0, 0.31], "at": [1, 2]}, mp.re(sum(
+            cn * isw_psi(L, n, mp.mpf(2)) * mp.expj(-en * mp.mpf(0.31) / hb) for n, (cn, en) in enumerate(zip(cs, En), 1))))
+        add("superpose.psi_map_im", {**p, "x": [0.4, 1.1, 2.0], "t": [0.0, 0.31], "at": [1, 2]}, mp.im(sum(
+            cn * isw_psi(L, n, mp.mpf(2)) * mp.expj(-en * mp.mpf(0.31) / hb) for n, (cn, en) in enumerate(zip(cs, En), 1))))
 
 # --- harmonic oscillator: Hermite functions from mpmath, moments and energies by quadrature ----------------------------------
 def ho_psi(omega, m, hb, n, x):
@@ -428,7 +436,7 @@ for l, m, u in [(0, 0, 0.3), (1, 1, 0.3), (2, -1, -0.8), (3, 0, 0.45), (4, 3, 0.
 ion = {"Z": 2.0, "m": 0.9, "k": 1.4, "hbar": 1.1}
 for s1, s2, units in [([2, 1, 0], [1, 0, 0], {}), ([1, 0, 0], [2, 1, 1], {}), ([3, 2, 1], [2, 1, 0], {}), ([3, 0, 0], [2, 1, -1], {}),
                       ([4, 3, -2], [3, 2, -1], {}), ([2, 1, 0], [2, 0, 0], {}), ([3, 2, 0], [1, 0, 0], {}),
-                      ([4, 3, 2], [3, 2, 2], {}), ([5, 4, -3], [4, 3, -3], {}), ([3, 2, 1], [2, 1, 1], ion), ([3, 2, 2], [2, 1, 1], ion)]:
+                      ([4, 3, 2], [3, 2, 2], {}), ([4, 3, -3], [5, 4, -3], {}), ([3, 2, 1], [2, 1, 1], ion), ([3, 2, 2], [2, 1, 1], ion)]:
     (n1, l1, m1), (n2, l2, m2) = s1, s2
     cuts = [0, 5, 20, 60, 160]
     a = mp.mpf(units["hbar"]) ** 2 / (mp.mpf(units["m"]) * mp.mpf(units["k"]) * mp.mpf(units["Z"])) if units else 1
