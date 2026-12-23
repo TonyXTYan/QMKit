@@ -266,7 +266,7 @@ Jeltes and others compared the two isotopes in such a fall in 2007 (*Nature* 445
 
 ## A big spin
 
-`spin` · [Stern–Gerlach demo](https://tonyxtyan.github.io/QMKit/demo/stern-gerlach/) · [squeezing demo](https://tonyxtyan.github.io/QMKit/demo/squeezing/)
+`spin` · [Stern–Gerlach demo](https://tonyxtyan.github.io/QMKit/demo/stern-gerlach/) · [squeezing demo](https://tonyxtyan.github.io/QMKit/demo/squeezing/) · [decoherence demo](https://tonyxtyan.github.io/QMKit/demo/qubit-decoherence/)
 
 A spin $j$ behaves like $2j$ spins of one half that do everything together. Turn it by an angle and measure again: the chances are the squares of the rotation matrix's elements ([proof](proofs.md#a-spin-one-half) for one half).
 
