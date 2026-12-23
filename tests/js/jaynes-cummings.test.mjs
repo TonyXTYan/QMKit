@@ -210,6 +210,12 @@ test("as a demo: it goes on where it was unless there is loss, and its numbers a
       assert.ok(!/undefined|NaN|null/.test(JSON.stringify([story, figure, rows.map(([name, v]) => [name, v ?? ""])])), story);
     }
   }
+  const story = (params) => demo.tell(run("jaynes-cummings", params, { seed: 1 }).frame, { ...defaults(demo), ...params }).story;
+  for (const params of [{ light: "fock", quanta: 0 }, { photons: 0 }, { light: "thermal", warmth: 0 }, { light: "squeezed", squeeze: 0 }, { light: "bright", photons: 0, squeeze: 0 }, { light: "cat", photons: 0 }]) {
+    assert.match(story(params), /^The box is dark/);
+    assert.match(story({ ...params, atom: "ground" }), /nothing ever happens/);
+  }
+  assert.match(story({ light: "cat", photons: 0, phase: 180 }), /^Exactly 1 photon,/);
   for (const [width, height] of [[1000, 640], [375, 480], [440, 260]]) assert.match(still("jaynes-cummings", { width, height }), /The atom.*The light/s);
 });
 

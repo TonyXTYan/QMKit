@@ -239,22 +239,23 @@ export class AtomAndLight {
   }
 }
 
-const DARK = "The box is dark, and still an excited atom gives up its quantum and takes it back, again and again. These are vacuum Rabi oscillations.";
+const dark = ({ atom }) => (atom === "ground" ? "An atom at rest in a dark box has nothing to give and nothing to take, so nothing ever happens."
+  : "The box is dark, and still an excited atom gives up its quantum and takes it back, again and again. These are vacuum Rabi oscillations.");
 const LIGHTS = {
-  fock: ({ quanta }) => (quanta === 0 ? DARK
+  fock: ({ quanta, atom }) => (quanta === 0 ? dark({ atom })
     : `Exactly ${quanta} ${quanta === 1 ? "photon" : "photons"}, so there is one rate of swinging and it never tires. The light has no phase, so its map is a set of rings.`),
   coherent(params) {
     const { photons, detuning } = params;
-    if (photons === 0) return DARK;
+    if (photons === 0) return dark(params);
     if (photons < 3) return "Weak laser light holds only a few numbers of photons at once, and their swings, each at a rate of its own, never settle into a pattern.";
     if (along(params)) return "Laser light turns an atom about one axis, and this atom starts along it. So it hardly swings, although it is halfway between its two states, and the light goes round slowly in one piece.";
     return `Laser light holds many numbers of photons at once, and each swings the atom at a rate of its own. The swings get out of step and die, and since photons come in whole numbers they fall back into step later.${detuning === 0
       ? " Meanwhile the light parts into two that go round opposite ways. Half way to the revival the atom is nearly on its own again, and the light is in two places at once." : ""}`;
   },
-  thermal: ({ warmth }) => (warmth === 0 ? DARK : "Light from something warm has a wide spread of numbers of photons, with none at all the likeliest. The swings are uneven almost at once and never find their step again. Such light has no phase, so it only moves an excited atom up and down the axis of the ball."),
-  squeezed: ({ squeeze }) => (squeeze === 0 ? DARK : "Squeezed vacuum only holds even numbers of photons. The more it is squeezed, the wider they are spread and the more uneven the swings, which never quite repeat."),
+  thermal: ({ warmth, atom }) => (warmth === 0 ? dark({ atom }) : "Light from something warm has a wide spread of numbers of photons, with none at all the likeliest. The swings are uneven almost at once and never find their step again. Such light has no phase, so it only moves an excited atom up and down the axis of the ball."),
+  squeezed: ({ squeeze, atom }) => (squeeze === 0 ? dark({ atom }) : "Squeezed vacuum only holds even numbers of photons. The more it is squeezed, the wider they are spread and the more uneven the swings, which never quite repeat."),
   bright: (params) => (params.photons === 0 ? LIGHTS.squeezed(params) : "Laser light with a quieter strength and a noisier phase. A little squeezing narrows the spread of photon numbers, so the swings last longer. A lot of it gives the spread a long tail with bumps in it."),
-  cat: ({ phase, photons, detuning }) => (photons === 0 ? (phase === 180 ? LIGHTS.fock({ quanta: 1 }) : DARK)
+  cat: ({ phase, photons, detuning, atom }) => (photons === 0 ? LIGHTS.fock({ quanta: phase === 180 ? 1 : 0, atom })
     : phase === 90 ? "This cat state has the same photon numbers as laser light, one by one. So an atom that starts excited, or at rest, swings the same in both, however different their maps are."
       : `Two coherent states at once, whose photon numbers are all ${phase === 0 ? "even" : "odd"}.${revival({ light: "cat", phase, photons, detuning }) ? " The numbers lie two apart, so the swings are back in step after half the time that laser light needs." : ""}`),
 };
