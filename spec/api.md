@@ -3,7 +3,7 @@
 This is the contract that every implementation meets: the 1D teaching toolkit, one particle on a 2D grid (`Grid2D`, `solve2d`, and `evolve2d` with a
 vector potential), and the physics behind the demos (`phase_space`, `hydrogen`, `qubit`, `bell`, `eraser`, `ghost`, `paths`, `hom`,
 `frames`, `lattice`, `grover`, `shor`, `ions`, `zeno`, `hbt`, `spin`, `condensate`, `teleport` and `bragg`), and small systems held in a matrix
-(`matrix`, `density`, `lindblad`, `fock` and `cavity`). N-D grids, `System`, `Hamiltonian`,
+(`matrix`, `levels`, `density`, `lindblad`, `fock`, `cavity` and `hubbard`). N-D grids, `System`, `Hamiltonian`,
 Bragg potentials on a grid and the lab-atom units are step 2 of [`docs/design.md`](../docs/design.md) and are not built yet.
 
 Every implementation (Python `qmkit`, JavaScript `qmkit.js`, Rust through `qmkit_rs` and the wasm build, the Julia package `QMKit`, and the
@@ -20,9 +20,9 @@ JavaScript. So `mean_energy` in Python is `meanEnergy` in JavaScript. Module pat
 options object, `rotate(v, { omega, delta, phase, t })`; the angles of the `bell` functions stay positional,
 and so do `x`, `y`, planes and objects in `eraser` and `ghost`: `slits.joint(x, { theta, phase, coherence })`. In `paths`, `hom` and
 `lattice`, places, delays, overlaps, wavenumbers, bands, forces and states are positional, and the rest is an options object. So are
-distances in `hbt`, temperatures and flights in `condensate`, arrows and answers in `teleport`, the `j` and `s` of `spin.kernel`, and
+distances in `hbt`, temperatures and flights in `condensate`, arrows and answers in `teleport`, the `j` and `s` of `spin.kernel`, the `j` of `spin.matrices`, and
 states; `spin`'s other functions take an options object, and so does what follows `x, y` in `column`. The methods of a `bragg` pulse take places and times by position. What `matrix`,
-`density`, `lindblad` and `fock` do is under [Small systems](#small-systems).
+`levels`, `density`, `lindblad`, `fock` and `hubbard` do is under [Small systems](#small-systems).
 
 In Julia the names are Python's, a module has a capital (`qm.Wells`), and a member is a function that takes the object first:
 `well.count` stays a field, and `well.energy(1)` is `qm.energy(well, 1)`. Keyword arguments are what JavaScript puts in its options object.
@@ -202,6 +202,18 @@ On a Dirichlet grid, with `V` sampled on `grid.x`:
   slope. Returns `{psi, mismatch}`: `psi` on `grid.x` and `mismatch = ψ(x_max)`, which crosses zero at each
   eigenvalue.
 
+On a periodic grid of at least 4 points:
+
+* `solve1d.condensate(V, grid, g, m=1, hbar=1)`: the state of least energy of `E = ∫ (ħ²/2m)|ψ′|² + V|ψ|² + (g/2)|ψ|⁴ dx` among those with `Σψ²dx = 1`, which solves the
+  Gross–Pitaevskii equation `−(ħ²/2m)ψ″ + Vψ + gψ³ = μψ`. Returns `{psi, mu, energy, kinetic, potential, interaction}`: `psi` is real, with a positive sum; `kinetic`,
+  `potential` and `interaction` are the three parts of `energy`, per atom, and `mu = energy + interaction`. `g` holds the number of atoms, may be negative or 0, and has the unit
+  energy × length.
+* `ψ″` is taken with the transform, as in `evolve1d`, so with the same `g` a split step leaves the state as it is, up to the step's own error.
+* The search is conjugate gradients on the unit sphere, from a state that is large where `V` is low. For `g > 0` there is one lowest state. For `g < 0` there may be several places
+  where the atoms could gather; the start is at the lowest point of `V`, of equal ones at the one nearest the middle of the grid, and a deeper state elsewhere may be missed.
+* The grid must resolve the healing length `ħ/√(2mg|ψ|²)`, or the size `2ħ²/(m|g|)` of a cloud that holds itself together. Beside a step in `V` that it cannot resolve, `psi` may
+  dip below 0 by a millionth of its height.
+
 ## `solve2d`
 
 * `solve2d.eigen(V, grid, region=None, m=1, hbar=1, count=5)`: the lowest `count` eigenpairs of `−(ħ²/2m)∇² + V` on a `Grid2D`, with the
@@ -219,9 +231,13 @@ On a Dirichlet grid, with `V` sampled on `grid.x`:
 
 ## `evolve1d`
 
-* `evolve1d.split_step(grid, V, dt, m=1, hbar=1, mask=None)`: Strang splitting (half potential, full kinetic, half
+* `evolve1d.split_step(grid, V, dt, m=1, hbar=1, mask=None, g=0)`: Strang splitting (half potential, full kinetic, half
   potential) on a periodic grid. `step(psi, steps=1)` returns the evolved state (JavaScript: a new `{re, im}`).
   `mask`, if given, is a real array multiplied in after every step, for absorbing edges.
+* With `g` the potential is `V + g|ψ|²`, with `ψ` as it is at the start of each half step (Gross–Pitaevskii). `ψ` is not normalised first.
+* `evolve1d.coupled(grid, V, dt, g=0, m=1, hbar=1, mask=None)`: the same for one wave on each of a few levels, `iħ ∂ψ_a/∂t = −(ħ²/2m)ψ_a″ + Σ_b V_ab ψ_b + g(Σ_b|ψ_b|²)ψ_a`.
+  `V` is a list of rows, and each entry is a number or one value per grid point; the matrix must be Hermitian at every point. Its half step is one exponential at each point.
+  `step(psi, steps=1)` takes and gives one wave per level: an array of shape `(levels, n)` in Python, and a list of waves in JavaScript, Julia and the Wolfram Language.
 * `evolve1d.absorbing_mask(grid, width)`: 1 in the interior and `cos(πs/2)^{1/8}` across a layer of `width` at each
   end, `s` running from 0 at the inner edge to 1 at the boundary.
 
@@ -548,6 +564,7 @@ A spin `j`, or `n = 2j` spins of one half that act as one. States and matrices r
 
 | Function | Value |
 |---|---|
+| `matrices(j)` | `{x, y, z}`, the matrices of `J_x`, `J_y` and `J_z` for `ħ = 1`. In Python and Julia `x` and `z` are real arrays; in JavaScript each is `{ re, im }` |
 | `rotation(j, angle)` | the real matrix `⟨j m′\|e^{−i·angle·J_y}\|j m⟩`, rows `m′`; row by row in JavaScript. Its squares are the chances to find `m′` along an axis tilted by `angle` |
 | `kernel(j, s=0)` | `Δ_m`, for which the picture on the sphere is `W(θ, φ) = Σ_m Δ_m p_m(θ, φ)`, with `p_m` the chance to find `m` along that direction. `W` averages to `1/(2j + 1)` over the sphere, and `Σ Δ_m = 1`. `s = 0` is the Wigner function, `−1` the Husimi function, for which only `Δ_j = 1` is left, and `1` the P function, for which they are `(−1)^{j−m}·C(2j+1, j−m+1)`. More below |
 | `twisted(n, angle)` | the state after `e^{−i·angle·J_z²}` on `n` spins that all point along x |
@@ -656,8 +673,8 @@ a third of the width of a Gaussian, a twelfth of a sine, a twelfth of a sinc ove
 
 ## Small systems
 
-`matrix`, `density`, `lindblad` and `fock` work on states that are short lists and on matrices over them. They are made for up to about 60 states
-with a density matrix and 200 with a state alone.
+`matrix`, `levels`, `density`, `lindblad`, `fock` and `hubbard` work on states that are short lists and on matrices over them. They are made for up to about 60 states
+with a density matrix and 200 with a state alone, and `hubbard` for up to 10 000.
 
 * A state is a list of amplitudes and need not be normalised, except where it says so. A matrix is square: an `(n, n)` array in Python, a matrix in Julia and the Wolfram
   Language, and in JavaScript and Rust a flat list, row by row. In JavaScript that is `{ re, im }`, or a plain list where it is real.
@@ -665,8 +682,8 @@ with a density matrix and 200 with a state alone.
 * `density.expect`, `lindblad.evolve` and `stepper.step` take a state in place of `rho`, and it stands for `|ψ⟩⟨ψ|`. The others need the matrix, which `density.pure` makes
   of a state: in a flat list, four amplitudes and a matrix of two rows look the same. In those three a single number is a matrix.
 * `H` must be Hermitian, to within 1e-10 of its largest entry.
-* In JavaScript the state or matrix comes first and settings follow as one object: `density.reduce(psi, { dims, keep })`. `matrix.evolve` and all of `lindblad` take
-  one object: `lindblad.evolve({ H, jumps, rho, times, hbar })`. `matrix.kron(A, B)`, `density.expect(rho, A)`, `fock.coherent(alpha, size)` and
+* In JavaScript the state or matrix comes first and settings follow as one object: `density.reduce(psi, { dims, keep })`. `matrix.evolve`, all of `lindblad` and `levels`, and `hubbard.chain` take
+  one object: `lindblad.evolve({ H, jumps, rho, times, hbar })`, `levels.follow({ H, values })`. A chain's members are positional, and so is `mu` in `hubbard.lobe(mu, { filling })`. `matrix.kron(A, B)`, `density.expect(rho, A)`, `fock.coherent(alpha, size)` and
   `fock.poisson(mean, n)` stay positional.
 * Parts and jumps (`keep`, `jump`) count from 0, and from 1 in Julia and the Wolfram Language.
 * One entry for each time comes back as an array with the time first, and in JavaScript as a list.
@@ -682,6 +699,25 @@ with a density matrix and 200 with a state alone.
 
 JavaScript and Rust, which have no matrices of their own, also have `multiply(A, B)`, `dagger(A)` for the conjugate transpose, and
 `sum([[factor, A], …])`, in JavaScript with factors that may be `{ re, im }`.
+
+## `levels`
+
+A few levels whose matrix changes. `H` is a function that gives a Hermitian matrix, as `matrix.eigh` takes it.
+
+| Function | Value |
+|---|---|
+| `evolve(H, psi, times, hbar=1, start=0, step=None)` | the state at each of the times, from `psi` at the time `start`, under `H(t)`. The times must not go back. Each step is one exponential, so the norm stays what it was |
+| `follow(H, values)` | `{values, vectors}`: the eigenvalues at each of the `values` of a parameter, and the eigenvectors as columns, where a level keeps its place in the list all along and its state goes on smoothly. In JavaScript, Rust and Julia a list with one entry for each value |
+
+`evolve` steps with Magnus' expansion to sixth order (Blanes, Casas, Oteo and Ros, *Physics Reports* 470, 151 (2009)), at three places in each step. The expansion to fourth order at
+the same places says how far off a step is, and its length is chosen to keep that below 1e-10 of the state. The first step is a hundredth of the time from `start` to the last of
+the times, and no later one is longer; `step` sets that length by hand, for an `H` that is still for long and then changes for a moment.
+
+In `follow` the levels start in the order of their energies, with the phases of `matrix.eigh`. If some are equal there, they are what they become just after. At the next value each
+line goes on in the state that holds most of the last one, with the phase that makes their product real and positive. Where that leaves a doubt, because a state holds less than ¾ of
+the last one or two lines have changed places, `follow` looks halfway, and again halfway, until it is settled or no number lies between. So two lines cross only where the levels
+meet, to within 1e-9 of the largest level. Lines that cross and cross back between two of the `values` end where they began, and `follow` does not notice. For a complex `H` the phase is
+that of parallel transport from one of the `values` to the next, and gathers a geometric phase as the steps become small.
 
 ## `density`
 
@@ -732,6 +768,25 @@ The same numbers give the same run in every implementation. A click at exactly o
 | `levels(n)` | the energies of the pair `\|e, n⟩`, `\|g, n+1⟩` from their middle, `∓ħ·rabi(n)/2` |
 | `excited(amplitudes, t)` | the chance to find the atom excited, for one time or several, if it starts so and the light has these amplitudes of `n` photons |
 
+## `hubbard`
+
+`hubbard.chain(atoms, sites, J=1, U=0, ring=False, hbar=1)`: bosons on a row of sites, or on a ring, `H = −J Σ(a_i†a_{i+1} + a_{i+1}†a_i) + (U/2) Σ n_i(n_i − 1)`. `J` is not
+negative. A ring of two sites has one bond, not two.
+
+| Member | Value |
+|---|---|
+| `states` | how many atoms are on each site, for each state, those with the most on the first site first: for two on two `[2, 0], [1, 1], [0, 2]`. States and amplitudes keep this order |
+| `ground()` | `{energy, psi}`: the lowest energy and its state, real, normalised, with a positive sum. For `J = 0`, where several states can share it, the part of it that lies along the even sum of all states |
+| `evolve(psi, t)` | the state a time `t` later, for one time or several, which need no order and may be negative. The norm stays what it was |
+| `numbers(psi)`, `variance(psi)` | the mean number on each site, and its variance |
+| `coherence(psi)` | the matrix of `⟨a_i†a_j⟩`, with the mean numbers on its diagonal |
+| `momentum(psi, k)` | `(1/sites) Σ_ij e^{ik(i−j)}⟨a_i†a_j⟩`, for one `k` or several: how many atoms fly off with the phase `k` from one site to the next. Over the `k = 2πq/sites` of a ring it adds up to `atoms` |
+
+`numbers`, `variance`, `coherence` and `momentum` normalise the state first. There may be at most 200 sites and 10 000 states, `C(atoms + sites − 1, atoms)`.
+
+`hubbard.lobe(mu, filling=1)`: the largest `zJ/U` at which a lattice with `z` neighbours to each site is a Mott insulator with `filling` atoms on each site, in mean field:
+`(n − μ)(μ − n + 1)/(1 + μ)` for the chemical potential `μ` in units of `U`, from `n − 1` to `n`, and 0 outside.
+
 ## Errors
 
 Invalid input raises (`ValueError` in Python, `RangeError` in JavaScript, `ArgumentError` in Julia, a message and a `Failure` in the Wolfram Language): a non-positive width, mass, `hbar`,
@@ -741,5 +796,5 @@ of two; a momentum past `πħ/(2dx)` in `wigner`; a negative `kappa`; hydrogen n
 an unknown plane; `classical` pairs with `delta > 2 spread`; an `overlap`, `purity` or `reflectivity` outside its range; unknown
 `statistics`; an opening with `y0 ≥ y1`; a path of fewer than two points; a `psi` that is not square with an even side in `frames`; a negative lattice `depth`, a zero force,
 a band outside 0 to 12 or a grid with a broken period in `lattice`; more marked places than items, negative steps or looks in `grover`; a number outside its range, or a `base`
-that shares a factor with the modulus where an order is asked for, in `shor`; a zero `detuning` or a negative `nbar` or `heating` in `ions`; `n < 1` looks in `zeno`; a negative `blur` in `hbt`; a `j` that is not a whole number of halves, sizes past their limits, an `s` outside `[−1, 1]`, a `twist` that is not symmetric, a time that is too long, or the zero state in `spin`; a temperature of 0 or a negative flight or `a` in `condensate`; an arrow longer than 1, a `quality` outside `[0, 1]` or an unknown answer in `teleport`; an `order` below 1, a negative `rabi`, an unknown `shape` or times that go back in `bragg`; a matrix that is not square or not finite, an `H` that is not Hermitian, `dims` that do not make up the system or a `keep` that is not among them, a state of zeros, a trace that is not positive in `purity` and `entropy`, times that go back, a `random` outside `[0, 1)` or more than one steady state in `lindblad`, a negative `mean`, a `size` below 1 or more than 8 modes of fermions in `fock`; negative counts; `n < 1` in the square wells or `n < 0` in the oscillator; a transform on a Dirichlet grid; `series_coeff` with
+that shares a factor with the modulus where an order is asked for, in `shor`; a zero `detuning` or a negative `nbar` or `heating` in `ions`; `n < 1` looks in `zeno`; a negative `blur` in `hbt`; a `j` that is not a whole number of halves, sizes past their limits, an `s` outside `[−1, 1]`, a `twist` that is not symmetric, a time that is too long, or the zero state in `spin`; a temperature of 0 or a negative flight or `a` in `condensate`; an arrow longer than 1, a `quality` outside `[0, 1]` or an unknown answer in `teleport`; an `order` below 1, a negative `rabi`, an unknown `shape` or times that go back in `bragg`; a matrix that is not square or not finite, an `H` that is not Hermitian, `dims` that do not make up the system or a `keep` that is not among them, a state of zeros, a trace that is not positive in `purity` and `entropy`, times that go back, a `random` outside `[0, 1)` or more than one steady state in `lindblad`, a negative `mean`, a `size` below 1 or more than 8 modes of fermions in `fock`; a `g` that is not finite, or fewer than 4 points, in `condensate`; rows of `V` that do not make a Hermitian matrix in `coupled`; no `values`, or a `step` that is not positive, in `levels`; no atoms or sites, a negative `J` or too many states in `hubbard`; negative counts; `n < 1` in the square wells or `n < 0` in the oscillator; a transform on a Dirichlet grid; `series_coeff` with
 `L < 2a`; `superpose` with all-zero coefficients; `T` of the finite well at `E ≤ 0`.

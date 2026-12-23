@@ -1657,6 +1657,9 @@ def test_single_runs(qm):
     # A state that cannot click never does, though round-off makes its norm waver.
     out = run([1, 0], np.arange(1, 200.0), [1 - 2.0**-53], H=np.diag([3.0, -1]))
     assert out["clicks"] == [] and np.allclose(out["states"][:, 0], np.exp(-3j * np.arange(1, 200.0)))
+    # With 0 drawn there is no click, however long the run and however little is left of the norm.
+    out = run([0, 1], [700.0, 5000.0], [0.0])
+    assert out["clicks"] == [] and np.allclose(np.abs(out["states"]), [[0, 1], [0, 1]])
     # With no jumps it is the plain evolution, phase and all.
     H = some_hermitian(rng, 4)
     assert np.allclose(qm.lindblad.trajectory(H, [], [1, 2j, 0, 1], [2.0], rng.random)["states"][0], qm.matrix.evolve(H, np.array([1, 2j, 0, 1]) / math.sqrt(6), 2.0))
@@ -1767,3 +1770,208 @@ def test_small_systems_refuse_bad_input(qm):
                 lambda: qm.cavity.jaynes_cummings(0), lambda: qm.cavity.jaynes_cummings(1).levels(-1), lambda: qm.cavity.jaynes_cummings(1).excited([0, 0], 1)):
         with pytest.raises(ValueError):
             bad()
+
+
+# --- condensates on a line, coupled levels, bosons on sites -----------------------------------------------------------------------------------------------------
+@pytest.mark.parametrize("g, mu, energy", [(0.0, 0.5, 0.5), (1.0, 0.86994381, 0.68948703), (10.0, 3.10724309, 1.94712722), (100.0, 14.13428709, 8.50852676)])
+def test_a_condensate_in_a_trap(qm, g, mu, energy):
+    grid = qm.Grid.periodic(256, 24.0)
+    V = grid.x**2 / 2
+    c = qm.solve1d.condensate(V, grid, g)
+    assert abs(c["mu"] - mu) < 2e-8 and abs(c["energy"] - energy) < 2e-8
+    assert abs(c["kinetic"] + c["potential"] + c["interaction"] - c["energy"]) < 1e-12 and abs(c["energy"] + c["interaction"] - c["mu"]) < 1e-12
+    assert abs(2 * c["kinetic"] - 2 * c["potential"] + c["interaction"]) < 1e-9 * c["energy"]                     # the virial theorem of a trap
+    psi = c["psi"]
+    assert abs(grid.norm(psi) - 1) < 1e-13 and np.min(psi) > -1e-9
+    k = 2 * math.pi * np.fft.fftfreq(256, grid.dx)
+    assert np.max(np.abs(np.fft.ifft(k**2 / 2 * np.fft.fft(psi)) + (V + g * psi**2 - c["mu"]) * psi)) < 1e-7
+    # Steps in time with the same g only turn its phase.
+    end = qm.evolve1d.split_step(grid, V, 0.002, g=g).step(psi, 500)
+    assert np.max(np.abs(np.abs(end) - np.abs(psi))) < 2e-6 and np.max(np.abs(end - psi * cmath.exp(-1j * c["mu"]))) < 2e-5 * (1 + g)
+
+
+def test_condensates_whose_state_is_a_formula(qm):
+    grid = qm.Grid.periodic(200, 30.0)
+    even = qm.solve1d.condensate(np.zeros(200), grid, 3.0, 0.7, 1.3)                                              # nothing holds it: it is spread evenly
+    assert np.max(np.abs(even["psi"] - 30**-0.5)) < 1e-9 and abs(even["mu"] - 0.1) < 1e-12 and abs(even["kinetic"]) < 1e-12
+    m, hbar, g = 0.7, 1.3, -4.0                                                                                   # atoms that attract hold themselves together
+    drawn, width = qm.solve1d.condensate(np.zeros(200), grid, g, m, hbar), 2 * hbar**2 / (m * abs(g))
+    assert abs(drawn["mu"] + m * g * g / (8 * hbar**2)) < 1e-8 and abs(grid.moments(drawn["psi"])["sigma"] - math.pi * width / math.sqrt(12)) < 1e-6
+    # In motion it keeps its shape, and without the attraction it spreads.
+    line = qm.Grid.periodic(512, 60.0)
+    start = np.exp(1j * line.x) / np.cosh(line.x + 5) / math.sqrt(2)
+    kept, spread = (qm.evolve1d.split_step(line, np.zeros(512), 0.002, g=g).step(start, 2000) for g in (-2.0, 0.0))
+    assert np.max(np.abs(np.abs(kept) - 1 / np.cosh(line.x + 1) / math.sqrt(2))) < 1e-4
+    assert abs(line.moments(spread)["sigma"] - math.sqrt(math.pi**2 / 12 + 4**2 / 3)) < 1e-7 and abs(line.moments(kept)["sigma"] - math.pi / math.sqrt(12)) < 1e-4
+    # Pushed aside in a trap the whole cloud swings as one particle does, however strongly the atoms repel.
+    trap = grid.x**2 / 2
+    cloud = np.interp(grid.x - 1, grid.x, qm.solve1d.condensate(trap, grid, 10.0)["psi"])
+    for steps in (314, 628):
+        assert abs(grid.moments(qm.evolve1d.split_step(grid, trap, 0.005, g=10.0).step(cloud, steps))["mean"] - math.cos(0.005 * steps)) < 2e-3
+
+
+def test_waves_on_coupled_levels(qm):
+    grid = qm.Grid.periodic(64, 16.0)
+    x, wave = grid.x, qm.packets.free_gaussian(1.0, -1.0, 1.2).psi(grid.x)
+    # One level is a split step, levels that are not coupled are one each, and with the same V on all of them the levels turn as small matrices do.
+    alone = qm.evolve1d.split_step(grid, x**2 / 2, 0.01, 0.7, 1.3, g=2.0).step(wave, 50)
+    assert np.max(np.abs(qm.evolve1d.coupled(grid, [[x**2 / 2]], 0.01, 2.0, 0.7, 1.3).step([wave], 50)[0] - alone)) < 1e-12
+    two = qm.evolve1d.coupled(grid, [[x**2 / 2, 0], [0, 0.3 * x]], 0.01, 0, 0.7, 1.3).step([wave, 1j * wave], 50)
+    for got, V, start in zip(two, (x**2 / 2, 0.3 * x), (wave, 1j * wave)):
+        assert np.max(np.abs(got - qm.evolve1d.split_step(grid, V, 0.01, 0.7, 1.3).step(start, 50))) < 1e-12
+    H = np.array([[0.4, 0.3 - 0.2j, 0], [0.3 + 0.2j, -0.1, 0.5j], [0, -0.5j, 0.2]])
+    free = qm.evolve1d.split_step(grid, np.zeros(64), 0.02, hbar=1.3).step(wave, 40)
+    turned = qm.matrix.evolve(H, [0.6, 0, 0.8j], 0.8, 1.3)
+    got = qm.evolve1d.coupled(grid, H, 0.02, hbar=1.3).step([0.6 * wave, 0 * wave, 0.8j * wave], 40)
+    assert np.max(np.abs(got - np.multiply.outer(turned, free))) < 1e-12
+    # A packet that crosses where two levels meet leaves e^{−2πΔ²/ħv(F₁−F₂)} on its line.
+    grid = qm.Grid.periodic(1024, 80.0)
+    psi = qm.packets.free_gaussian(2.0, -15.0, 10.0).psi(grid.x)
+    end = qm.evolve1d.coupled(grid, [[grid.x / 2, 1.0], [1.0, -grid.x / 2]], 0.01).step([psi, 0 * psi], 300)
+    left = grid.norm(end[0]) ** 2
+    assert abs(left + grid.norm(end[1]) ** 2 - 1) < 1e-12 and abs(left - 0.505988) < 2e-4 and abs(left - math.exp(-2 * math.pi / 10)) < 0.04
+    fades = qm.evolve1d.coupled(grid, [[0, 1], [1, 0]], 0.01, mask=qm.evolve1d.absorbing_mask(grid, 10.0)).step([psi, psi], 1)
+    assert np.all(np.abs(fades[:, 0]) <= np.abs(psi[0]))
+
+
+def test_levels_under_a_changing_matrix(qm):
+    rng = np.random.default_rng(3)
+    H, psi = some_hermitian(rng, 5), some_matrix(rng, 5)[0]
+    times = [0.0, 0.7, 0.7, 4.0]
+    still = qm.levels.evolve(lambda t: H, psi, times, 1.3)
+    assert still.shape == (4, 5) and np.max(np.abs(still - qm.matrix.evolve(H, psi, times, 1.3))) < 1e-10 * np.linalg.norm(psi)
+    # A spin in a field that goes round: from the frame that goes with it, one exponential.
+    w, field, J = 1.7, 0.9, qm.spin.matrices(1.5)
+    psi = np.array([1.0, 0, 0, 0])
+    for t, got in zip((0.5, 6.0), qm.levels.evolve(lambda t: field * (math.cos(w * t) * J["x"] + math.sin(w * t) * J["y"]) + 0.4 * J["z"], psi, [0.5, 6.0])):
+        want = np.exp(-1j * w * t * np.diag(J["z"]).real) * qm.matrix.evolve(field * J["x"] + (0.4 - w) * J["z"], psi, t)
+        assert np.max(np.abs(got - want)) < 1e-8 and abs(np.linalg.norm(got) - 1) < 1e-12
+    # Landau and Zener: the share that stays on its line.
+    sweep = lambda t: [[t, 0.5], [0.5, -t]]
+    end = qm.levels.evolve(sweep, [1, 0], [0.0, 20.0], start=-20.0)
+    assert abs(abs(end[1, 0]) ** 2 - 0.4785264192) < 1e-8 and abs(abs(end[1, 0]) ** 2 - math.exp(-math.pi / 4)) < 0.03
+    again = qm.levels.evolve(sweep, end[0], [20.0])[0]
+    assert np.max(np.abs(again - end[1])) < 1e-8
+    # A short pulse in a long wait is not missed when the longest step is said.
+    pulse = lambda t: [[0, math.pi / 2 * (5.0 <= t < 5.5)], [math.pi / 2 * (5.0 <= t < 5.5), 0]]
+    assert abs(abs(qm.levels.evolve(pulse, [1, 0], [2000.0], step=0.25)[0, 1]) ** 2 - 0.5) < 1e-6
+    assert qm.levels.evolve(lambda t: H, some_matrix(rng, 5)[0], []).shape == (0, 5)
+
+
+def test_levels_along_a_line(qm):
+    # Lines cross where nothing couples them, and turn away from each other where something does, however little.
+    places = [-1.0, -0.3, 0.4, 1.0]
+    for off, end in ((0, [1.0, -1.0]), (1e-6, [-1.0, 1.0])):
+        out = qm.levels.follow(lambda x: [[x, off], [off, -x]], places)
+        assert out["values"].shape == (4, 2) and out["vectors"].shape == (4, 2, 2) and np.max(np.abs(out["values"][-1] - end)) < 1e-9
+    # A half turns into its opposite in a whole turn of its field.
+    turn = qm.levels.follow(lambda a: [[math.cos(a), math.sin(a)], [math.sin(a), -math.cos(a)]], np.linspace(0, 2 * math.pi, 9))
+    assert np.max(np.abs(turn["vectors"][-1] + turn["vectors"][0])) < 1e-12 and np.max(np.abs(turn["values"] - [-1, 1])) < 1e-12
+    # Five levels of a spin of 2 that would all meet twice, and are kept apart by what is across.
+    J = qm.spin.matrices(2)
+    H = lambda x: (x * x / 2 - 2) * J["z"] + 0.5 * J["x"]
+    x = np.linspace(-4, 4, 81)
+    out = qm.levels.follow(H, x)
+    assert np.max(np.abs(out["values"] - np.multiply.outer(np.hypot(x * x / 2 - 2, 0.5), [-2, -1, 0, 1, 2]))) < 1e-12
+    for at, w, u in zip(x[::20], out["values"][::20], out["vectors"][::20]):
+        assert np.max(np.abs(H(at) @ u - u * w)) < 1e-12 and np.max(np.abs(u.conj().T @ u - np.eye(5))) < 1e-12
+    assert np.min(np.sum(out["vectors"][1:].conj() * out["vectors"][:-1], axis=1).real) > 0.5
+    # Equal at the start: what they are just after it tells them apart, and they do not jump.
+    out = qm.levels.follow(lambda x: x * np.array([[0, 1, 0], [1, 0, 0], [0, 0, 0.5]]), [0.0, 0.5, 1.0])
+    assert np.max(np.abs(out["values"][-1] - [-1, 0.5, 1])) < 1e-12 and np.max(np.abs(out["vectors"][-1] - out["vectors"][0])) < 1e-9
+    assert np.max(np.abs(qm.levels.follow(lambda x: np.eye(2), [1.0, 2.0])["values"] - 1)) < 1e-14
+
+
+@pytest.mark.parametrize("j", [0, 0.5, 1, 2, 7.5])
+def test_the_matrices_of_a_spin(qm, j):
+    x, y, z = (qm.spin.matrices(j)[axis] for axis in "xyz")
+    n = round(2 * j + 1)
+    assert x.shape == (n, n) and np.max(np.abs(x @ y - y @ x - 1j * z)) < 1e-12 * n
+    assert np.max(np.abs(x @ x + y @ y + z @ z - j * (j + 1) * np.eye(n))) < 1e-12 * n * n and np.allclose(np.diag(z), j - np.arange(n))
+    up = np.eye(n)[0]
+    assert np.max(np.abs(qm.matrix.evolve(y, up, 0.7) - qm.spin.rotation(j, 0.7) @ up)) < 1e-12
+
+
+@pytest.mark.parametrize("atoms, sites, U, energy, variance, beside, one_each", [
+    (2, 2, 4, -0.82842712, 0.14644661, 0.70710678, 0.853553), (4, 4, 0, -8, 0.75, 1, 0.09375), (4, 4, 4, -3.97651301, 0.33814320, 0.83520732, 0.405071),
+    (4, 4, 20, -0.81831833, 0.02128913, 0.20873545, 0.957858), (5, 5, 4, -4.82215149, 0.34377350, 0.82598865, 0.307780)])
+def test_the_ground_state_of_a_chain(qm, atoms, sites, U, energy, variance, beside, one_each):
+    chain = qm.hubbard.chain(atoms, sites, 1.0, U, ring=sites > 2)
+    low = chain.ground()
+    psi = low["psi"]
+    assert abs(low["energy"] - energy) < 1e-8 and np.max(np.abs(chain.variance(psi) - variance)) < 1e-8 and abs(chain.coherence(psi)[0, 1] - beside) < 1e-8
+    assert abs(psi[np.array(chain.states).tolist().index([1] * sites)] ** 2 - one_each) < 1e-6 and np.min(psi) > 0
+
+
+def test_bosons_on_sites(qm):
+    # Two atoms on two sites: E = (U − √(U² + 16J²))/2, and which state is which.
+    pair = qm.hubbard.chain(2, 2, 1.0, 4.0)
+    assert np.array(pair.states).tolist() == [[2, 0], [1, 1], [0, 2]]
+    low = pair.ground()
+    assert abs(low["energy"] - (2 - math.sqrt(8))) < 1e-13 and abs(low["psi"][1] ** 2 - 0.8535533905932737) < 1e-13
+    assert abs(qm.hubbard.chain(2, 2, 1.0, 4.0, ring=True).ground()["energy"] - low["energy"]) < 1e-13                          # two sites have one bond
+    out = pair.evolve([1, 0, 0], [[1.0, 0.5], [0.0, -0.5]])
+    assert out.shape == (2, 2, 3) and np.max(np.abs(out[1, 0] - [1, 0, 0])) < 1e-14 and np.max(np.abs(np.abs(out[0, 1]) - np.abs(out[1, 1]))) < 1e-13
+    H = np.array([[4, -math.sqrt(2), 0], [-math.sqrt(2), 0, -math.sqrt(2)], [0, -math.sqrt(2), 4]])
+    assert np.max(np.abs(out[0, 0] - qm.matrix.evolve(H, [1, 0, 0], 1.0))) < 1e-13
+    # Free atoms on a ring all have the momentum 0, and pushed together hard enough there is one on each site.
+    free, stuck = (qm.hubbard.chain(4, 4, 0.8, U, True, 1.2) for U in (0.0, 4000.0))
+    low = free.ground()
+    assert abs(low["energy"] + 2 * 0.8 * 4) < 1e-12 and np.max(np.abs(free.coherence(low["psi"]) - 1)) < 1e-12
+    k = 2 * math.pi * np.arange(4) / 4
+    assert np.max(np.abs(free.momentum(low["psi"], k) - [4, 0, 0, 0])) < 1e-12 and np.max(np.abs(free.variance(low["psi"]) - 0.75)) < 1e-12
+    low = stuck.ground()
+    assert np.max(stuck.variance(low["psi"])) < 1e-5 and np.max(np.abs(stuck.momentum(low["psi"], k) - 1)) < 3e-3
+    assert abs(low["energy"] + 4 * 2 * 2 * 0.8**2 / 4000) < 1e-6                                                                 # two hops there and back on each bond
+    # In between: the numbers add up in every state, and nothing of the energy or the norm is lost.
+    chain = qm.hubbard.chain(5, 4, 0.7, 1.9, True, 1.3)
+    psi = some_matrix(np.random.default_rng(8), 56)[0]
+    end = chain.evolve(psi, 3.0)
+    assert abs(np.linalg.norm(end) - np.linalg.norm(psi)) < 1e-12 * np.linalg.norm(psi) and abs(sum(chain.numbers(end)) - 5) < 1e-12
+    c = chain.coherence(end)
+    assert np.max(np.abs(c - c.conj().T)) < 1e-13 and np.max(np.abs(np.diag(c) - chain.numbers(end))) < 1e-13
+    assert abs(sum(chain.momentum(end, k)) - 5) < 1e-12 and isinstance(chain.momentum(end, 0.3), float)
+
+    def energy(psi):
+        c, n = chain.coherence(psi), chain.numbers(psi)
+        return -0.7 * 2 * sum(c[i, (i + 1) % 4].real for i in range(4)) + 1.9 / 2 * sum(chain.variance(psi) + n * n - n)
+    assert abs(energy(end) - energy(psi)) < 1e-11 and energy(end) > chain.ground()["energy"]
+    assert abs(energy(chain.ground()["psi"]) - chain.ground()["energy"]) < 1e-11
+    assert qm.hubbard.chain(3, 1, 1.0, 2.0).ground()["energy"] == 6.0 and abs(qm.hubbard.chain(3, 3, 0.0, 2.0).ground()["energy"]) < 1e-13
+
+
+def test_the_lobes_of_a_mott_state(qm):
+    mu = np.linspace(0, 3, 301)
+    for filling in (1, 2, 3):
+        edge = qm.hubbard.lobe(mu, filling)
+        tip = math.sqrt(filling * (filling + 1)) - 1
+        assert np.all(edge[(mu < filling - 1) | (mu > filling)] == 0) and np.all(edge >= 0) and np.max(edge) <= qm.hubbard.lobe(tip, filling)
+        assert abs(qm.hubbard.lobe(tip, filling) - (math.sqrt(filling + 1) - math.sqrt(filling)) ** 2) < 1e-14
+
+
+def test_these_refuse_bad_input(qm):
+    grid, walls, V = qm.Grid.periodic(16, 4.0), qm.Grid.dirichlet(16, 0.0, 1.0), np.zeros(16)
+    s, e, le, h, up = qm.solve1d, qm.evolve1d, qm.levels, qm.hubbard, [1, 0]
+    ok = lambda t: np.eye(2)
+    chain = h.chain(2, 2)
+    for bad in (lambda: s.condensate(V, walls, 1), lambda: s.condensate(V[1:], grid, 1), lambda: s.condensate(V + math.inf, grid, 1), lambda: s.condensate(V, grid, math.nan),
+                lambda: s.condensate(V, grid, 1, 0), lambda: s.condensate(V, grid, 1, 1, -1), lambda: s.condensate(V[:3], qm.Grid.periodic(3, 1.0), 1), lambda: e.split_step(grid, V, 0.1, g=math.inf),
+                lambda: e.coupled(walls, [[0]], 0.1), lambda: e.coupled(grid, [], 0.1), lambda: e.coupled(grid, [[0, 1]], 0.1), lambda: e.coupled(grid, [[0, 1], [2, 0]], 0.1),
+                lambda: e.coupled(grid, [[V[1:]]], 0.1), lambda: e.coupled(grid, [[math.nan]], 0.1), lambda: e.coupled(grid, [[0]], 0.1, math.nan),
+                lambda: e.coupled(grid, [[0]], 0.1).step(V, 1), lambda: e.coupled(grid, [[0]], 0.1).step([V, V], 1), lambda: e.coupled(grid, [[0]], 0.1).step([V], -1),
+                lambda: le.evolve(ok, [1, 0, 0], [1.0]), lambda: le.evolve(ok, [0, 0], [1.0]), lambda: le.evolve(ok, up, [1.0, 0.5]), lambda: le.evolve(ok, up, [-1.0]),
+                lambda: le.evolve(ok, up, [math.inf]), lambda: le.evolve(ok, up, [1.0], 0), lambda: le.evolve(ok, up, [1.0], step=0), lambda: le.evolve(ok, up, [1.0], start=math.nan),
+                lambda: le.evolve(lambda t: [[0, 1], [0, 0]], up, [1.0]), lambda: le.evolve(lambda t: [[t, math.nan], [0, 0]], up, [1.0]),
+                lambda: le.follow(ok, []), lambda: le.follow(ok, [math.nan]), lambda: le.follow(lambda x: [[0, x], [0, 0]], [0.0, 1.0]),
+                lambda: qm.spin.matrices(0.3), lambda: qm.spin.matrices(-1),
+                lambda: h.chain(0, 2), lambda: h.chain(2, 0), lambda: h.chain(1.5, 2), lambda: h.chain(2, 2, -1), lambda: h.chain(2, 2, 1, math.nan), lambda: h.chain(2, 2, hbar=0), lambda: h.chain(9, 9), lambda: h.chain(1, 201),
+                lambda: chain.evolve([1, 0], 1), lambda: chain.evolve([0, 0, 0], 1), lambda: chain.evolve([1, 0, 0], math.inf), lambda: chain.numbers([1, 0]), lambda: chain.variance([1, 0]),
+                lambda: chain.coherence([1, 0]), lambda: chain.momentum([0, 0, 0], 0), lambda: h.lobe(0.5, 0), lambda: h.lobe(0.5, 1.5)):
+        with pytest.raises(ValueError):
+            bad()
+
+    def broken(t):
+        raise KeyError("mine")
+    for call in (lambda: le.evolve(broken, up, [1.0]), lambda: le.follow(broken, [0.0, 1.0])):               # what H raises comes out as it is
+        with pytest.raises(KeyError, match="mine"):
+            call()

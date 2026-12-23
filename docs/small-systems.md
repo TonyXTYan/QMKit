@@ -1,6 +1,6 @@
 # Small systems
 
-Two levels, a few spins, a mode of light with some tens of photons: systems whose states make a short list, so that a matrix holds everything. Here they are allowed to lose energy, to be watched, and to be one part of something larger.
+Two levels, a few spins, a mode of light with some tens of photons, a handful of atoms in a lattice: systems whose states make a short list, so that a matrix holds everything. Here they are allowed to lose energy, to be watched, and to be one part of something larger.
 
 ```python
 import math
@@ -9,7 +9,7 @@ import qmkit as qm
 ```
 
 ```js
-import { matrix, density, lindblad, fock, cavity, qubit } from "./qmkit.js";
+import { matrix, levels, density, lindblad, fock, cavity, hubbard, qubit, spin } from "./qmkit.js";
 ```
 
 ```julia
@@ -68,6 +68,103 @@ QubitRabi[1., 0, 1]                                         (* 0.2298  the same 
 ```
 
 An eigenvector may be multiplied by any phase and stays one. `eigh` makes the first of its largest entries real and positive, so that a picture of it does not flicker while a parameter changes.
+
+## Levels that change
+
+`levels`
+
+A field that is swept, a laser that is switched on, a magnet that turns: then the matrix is a function of time. `levels.evolve` takes that function, and chooses its steps so that each is off by $10^{-10}$ at most. Every step is one exponential, so the norm stays what it was.
+
+Sweep two levels through each other, $\pm t$ apart from their middle and joined by a coupling of ½. If the sweep never ended, the share $e^{-\pi/4}$ would stay on its line (Landau and Zener):
+
+```python
+def sweep(t):
+    return [[t, 0.5], [0.5, -t]]
+
+end = qm.levels.evolve(sweep, [1, 0], times=[60], start=-60)[0]
+abs(end[0]) ** 2                                            # 0.4548
+math.exp(-math.pi / 4)                                      # 0.4559  for a sweep without end
+```
+
+```js
+const sweep = (t) => [t, 0.5, 0.5, -t];
+const [end] = levels.evolve({ H: sweep, psi: [1, 0], times: [60], start: -60 });
+end.re[0] ** 2 + end.im[0] ** 2;                            // 0.4548
+Math.exp(-Math.PI / 4);                                     // 0.4559  for a sweep without end
+```
+
+```julia
+sweep(t) = [t 0.5; 0.5 -t]
+
+last_state = only(qm.Levels.evolve(sweep, [1, 0], [60]; start = -60))
+abs2(last_state[1])                                         # 0.4548
+exp(-π / 4)                                                 # 0.4559  for a sweep without end
+```
+
+```wl
+sweep[t_] := {{t, 1/2}, {1/2, -t}}
+
+end = First[LevelsEvolve[sweep, {1, 0}, {60}, "start" -> -60]];
+Abs[end[[1]]]^2                                             (* 0.4548 *)
+Exp[-Pi/4.]                                                 (* 0.4559  for a sweep without end *)
+```
+
+The function is asked at a few times only. If it is still for long and then does something short, say with `step` how long a step may be.
+
+To draw levels against a field or a place, you need to know which is which. `eigh` puts them in order of energy, so where two lines cross they trade names. `levels.follow` keeps each line together, and turns each state's phase so that it goes on smoothly from one value to the next. Two lines cross only if the levels really meet. The smallest coupling keeps them apart:
+
+```python
+qm.levels.follow(lambda x: [[x, 0], [0, -x]], [-1, 1])["values"]          # [[-1, 1], [1, -1]]
+qm.levels.follow(lambda x: [[x, 0.01], [0.01, -x]], [-1, 1])["values"]    # [[-1.00005, 1.00005], [-1.00005, 1.00005]]
+```
+
+```js
+levels.follow({ H: (x) => [x, 0, 0, -x], values: [-1, 1] }).values;       // [[-1, 1], [1, -1]]
+levels.follow({ H: (x) => [x, 0.01, 0.01, -x], values: [-1, 1] }).values; // [[-1.00005, 1.00005], [-1.00005, 1.00005]]
+```
+
+```julia
+qm.Levels.follow(x -> [x 0; 0 -x], [-1, 1]).values                        # [[-1, 1], [1, -1]]
+qm.Levels.follow(x -> [x 0.01; 0.01 -x], [-1, 1]).values                  # [[-1.00005, 1.00005], [-1.00005, 1.00005]]
+```
+
+```wl
+LevelsFollow[{{#, 0}, {0, -#}} &, {-1, 1}]["values"]                      (* {{-1.0, 1.0}, {1.0, -1.0}} *)
+LevelsFollow[{{#, 0.01}, {0.01, -#}} &, {-1, 1}]["values"]                (* {{-1.00005, 1.00005}, {-1.00005, 1.00005}} *)
+```
+
+With the place as the value, the lines are the potentials that an atom feels while a radio wave mixes its levels. Take a spin of 2, whose five levels a magnetic trap shifts by $m\,(x^2/2 - 2)$, and a wave of strength ½ across it, with the matrices of [`spin`](atoms.md#a-big-spin). All five would meet at $x = \pm2$. Instead they turn away from each other, and the highest gets two hollows in place of one:
+
+```python
+J = qm.spin.matrices(2)
+mixed = qm.levels.follow(lambda x: (x**2 / 2 - 2) * J["z"] + 0.5 * J["x"], np.linspace(-4, 4, 81))
+mixed["values"][40]                                         # [-4.123, -2.062, 0.0, 2.062, 4.123]  in the middle, x = 0
+mixed["values"][20]                                         # [-1, -0.5, 0.0, 0.5, 1]  at x = -2, where nothing is lower
+```
+
+```js
+const J = spin.matrices(2);
+const places = Array.from({ length: 81 }, (_, i) => -4 + i / 10);
+const mixed = levels.follow({ H: (x) => matrix.sum([[(x * x) / 2 - 2, J.z], [0.5, J.x]]), values: places });
+mixed.values[40];                                           // [-4.123, -2.062, 0.0, 2.062, 4.123]  in the middle, x = 0
+mixed.values[20];                                           // [-1, -0.5, 0.0, 0.5, 1]  at x = -2, where nothing is lower
+```
+
+```julia
+J = qm.Spin.matrices(2)
+mixed = qm.Levels.follow(x -> (x^2 / 2 - 2) * J.z + 0.5J.x, -4:0.1:4)
+mixed.values[41]                                            # [-4.123, -2.062, 0.0, 2.062, 4.123]  in the middle, x = 0
+mixed.values[21]                                            # [-1, -0.5, 0.0, 0.5, 1]  at x = -2, where nothing is lower
+```
+
+```wl
+j = SpinMatrices[2];
+mixed = LevelsFollow[(#^2/2 - 2) j["z"] + j["x"]/2 &, Range[-4, 4, 1/10]];
+mixed["values"][[41]]                                       (* {-4.123, -2.062, 0.0, 2.062, 4.123}  in the middle, x = 0 *)
+mixed["values"][[21]]                                       (* {-1, -0.5, 0.0, 0.5, 1}  at x = -2, where nothing is lower *)
+```
+
+For levels that move as well, each with a wave of its own, see [`evolve1d.coupled`](evolution.md#several-levels-at-once).
 
 ## One part of a state
 
@@ -190,8 +287,10 @@ Math.round(run.clicks.length / 100) / 10;                   // 0.3  clicks per u
 ```julia
 quiet = qm.Lindblad.trajectory(zeros(2, 2), [fall], [1, 1], [1], () -> 0.1)
 abs2(quiet.states[1][2])                                    # 0.2689
-run = qm.Lindblad.trajectory(drive(1, 0), [fall], [1, 0], [2000], rand)
-round(length(run.clicks) / 2000; digits = 1)                # 0.3  clicks per unit of time, the rate times the third that is excited
+import Random
+rng = Random.Xoshiro(1)
+run = qm.Lindblad.trajectory(drive(1, 0), [fall], [1, 0], [10000], () -> rand(rng))
+round(length(run.clicks) / 10000; digits = 1)               # 0.3  clicks per unit of time, the rate times the third that is excited
 ```
 
 ```wl
@@ -334,8 +433,114 @@ Re[DensityPartialTrace[rho, {2, 4}, 1][[2, 2]]]             (* 0.6600  the atom 
 
 The [demo of the two](https://tonyxtyan.github.io/QMKit/demo/jaynes-cummings/) shows this for other light too, with a picture of the atom and one of the light.
 
+## Atoms on a few sites
+
+`hubbard`
+
+Atoms in a lattice of light sit in its valleys. They hop to the next one with a strength $J$, and each pair in one valley costs an energy $U$. For bosons that is the Bose–Hubbard model:
+
+$$
+H = -J\sum_{\langle ij\rangle}\big(\hat a_i^\dagger\hat a_j + \hat a_j^\dagger\hat a_i\big) + \frac U2\sum_i\hat n_i(\hat n_i - 1)
+$$
+
+`hubbard.chain` lists every way to put the atoms on a row of sites, or on a ring, and works in that list. Its ground state shows a quantum phase transition in small. Without $U$ each atom is spread over the whole ring, so the number on a site is uncertain, and if the lattice is switched off they all fly on with the same momentum. With a large $U$ there is one atom on each site, and nothing special about any momentum:
+
+```python
+def ground(U):
+    ring = qm.hubbard.chain(atoms=5, sites=5, J=1, U=U, ring=True)
+    psi = ring.ground()["psi"]
+    return [ring.variance(psi)[0], ring.momentum(psi, 0)]   # of the number on a site; how many atoms are at rest
+
+ground(0)                                                   # [0.8, 5.0]
+ground(4)                                                   # [0.3438, 4.147]
+ground(40)                                                  # [0.0050, 1.225]
+```
+
+```js
+function ground(U) {
+  const ring = hubbard.chain({ atoms: 5, sites: 5, J: 1, U, ring: true });
+  const { psi } = ring.ground();
+  return [ring.variance(psi)[0], ring.momentum(psi, 0)]; // of the number on a site; how many atoms are at rest
+}
+
+ground(0);                                                  // [0.8, 5.0]
+ground(4);                                                  // [0.3438, 4.147]
+ground(40);                                                 // [0.0050, 1.225]
+```
+
+```julia
+function lowest(U)
+    ring = qm.Hubbard.chain(atoms = 5, sites = 5, J = 1, U = U, ring = true)
+    psi = qm.ground(ring).psi
+    return [qm.variance(ring, psi)[1], qm.momentum(ring, psi, 0)]    # of the number on a site; how many atoms are at rest
+end
+
+lowest(0)                                                   # [0.8, 5.0]
+lowest(4)                                                   # [0.3438, 4.147]
+lowest(40)                                                  # [0.0050, 1.225]
+```
+
+```wl
+ground[u_] := Module[{ring = HubbardChain[5, 5, 1, u, True], psi},
+  psi = ring["ground"]["psi"];
+  {First[ring["variance", psi]], ring["momentum", psi, 0]}]  (* of the number on a site; how many atoms are at rest *)
+
+ground[0]                                                   (* {0.8, 5.0} *)
+ground[4]                                                   (* {0.3438, 4.147} *)
+ground[40]                                                  (* {0.0050, 1.225} *)
+```
+
+`evolve` moves any state on. Two atoms start in the left one of two wells. If they ignore each other at one moment both are in the other. If they repel each other strongly they stay, because a pair that broke up would have an energy that it cannot get rid of:
+
+```python
+pair = [qm.hubbard.chain(atoms=2, sites=2, U=U) for U in (0, 40)]
+pair[0].states.tolist()                                     # [[2, 0], [1, 1], [0, 2]]
+abs(pair[0].evolve([1, 0, 0], math.pi / 2)) ** 2            # [0.0, 0.0, 1.0]
+abs(pair[1].evolve([1, 0, 0], math.pi / 2)) ** 2            # [0.9938, 0.0001, 0.0061]
+```
+
+```js
+const pair = [0, 40].map((U) => hubbard.chain({ atoms: 2, sites: 2, U }));
+const chances = ({ re, im }) => Array.from(re, (v, i) => v * v + im[i] ** 2);
+pair[0].states.map((s) => Array.from(s));                   // [[2, 0], [1, 1], [0, 2]]
+chances(pair[0].evolve([1, 0, 0], Math.PI / 2));            // [0.0, 0.0, 1.0]
+chances(pair[1].evolve([1, 0, 0], Math.PI / 2));            // [0.9938, 0.0001, 0.0061]
+```
+
+```julia
+pair = [qm.Hubbard.chain(atoms = 2, sites = 2, U = U) for U in (0, 40)]
+pair[1].states                                              # [[2, 0], [1, 1], [0, 2]]
+abs2.(qm.evolve(pair[1], [1, 0, 0], π / 2))                 # [0.0, 0.0, 1.0]
+abs2.(qm.evolve(pair[2], [1, 0, 0], π / 2))                 # [0.9938, 0.0001, 0.0061]
+```
+
+```wl
+pair = HubbardChain[2, 2, 1, #] & /@ {0, 40};
+First[pair]["states"]                                       (* {{2, 0}, {1, 1}, {0, 2}} *)
+Abs[First[pair]["evolve", {1, 0, 0}, Pi/2]]^2               (* {0.0, 0.0, 1.0} *)
+Abs[Last[pair]["evolve", {1, 0, 0}, Pi/2]]^2                (* {0.9938, 0.0001, 0.0061} *)
+```
+
+In a large lattice the change is sudden. With $z$ neighbours to each site and in mean field, there is one atom on each site for as long as $zJ/U$ stays below `hubbard.lobe`, which depends on the chemical potential. It reaches furthest, to $3 - 2\sqrt2$, at $\mu/U = \sqrt2 - 1$:
+
+```python
+qm.hubbard.lobe(math.sqrt(2) - 1)                           # 0.1716
+```
+
+```js
+hubbard.lobe(Math.SQRT2 - 1);                               // 0.1716
+```
+
+```julia
+qm.Hubbard.lobe(sqrt(2) - 1)                                # 0.1716
+```
+
+```wl
+Simplify[HubbardLobe[Sqrt[2] - 1]]                          (* 3 - 2 Sqrt[2] *)
+```
+
 ## How large
 
-A density matrix of $n$ states has $n^2$ entries, and the equation for its steady state $n^4$. These functions are made for up to about 60 states with loss and 200 without, which a web page works out while you watch. For more, or for driving fields that change in time and noise that remembers, use [QuTiP](https://qutip.org).
+A density matrix of $n$ states has $n^2$ entries, and the equation for its steady state $n^4$. These functions are made for up to about 60 states with loss and 200 without, which a web page works out while you watch. `hubbard` keeps only the few neighbours of each state, and goes up to 10 000 of them, though an evolution over so many takes a second rather than a moment: five atoms on five sites have 126, and eight on eight 6435. For more, for loss under a field that changes in time, or for noise that remembers, use [QuTiP](https://qutip.org).
 
 Evolution is a power series in time, summed until its terms no longer count, in steps short enough that nothing cancels. Its error is round-off. The cost grows with the time and with the largest energy or rate, so take out of $H$ what is the same for all states that are ever reached. `steady` tells one steady state from several by a rate: what settles more than ten thousand million times more slowly than the fastest thing in the system counts as never settling.

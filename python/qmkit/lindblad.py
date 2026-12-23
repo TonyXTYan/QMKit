@@ -153,5 +153,7 @@ def trajectory(H, jumps, psi, times, random, hbar=1.0):
                     least = _drawn(random)
                     continue
             psi, now = at(1.0), t if step == t - now else now + step
+            if least == 0:  # then no click ever comes, and the norm would fall until nothing is left of it
+                psi = psi / np.linalg.norm(psi)
         states.append(psi / np.linalg.norm(psi) * np.exp(-1j * gen.shift * t))
     return {"states": np.array(states, dtype=complex).reshape(-1, gen.n), "clicks": clicks}

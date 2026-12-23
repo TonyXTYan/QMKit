@@ -29,16 +29,16 @@
 // Every number is computed in WebAssembly; this file only moves numbers in and out of the module's buffers and
 // builds the same objects js/qmkit.js returns. The op codes and buffer layouts are documented in src/lib.rs.
 
-const ABI = 10;
+const ABI = 11;
 const OP = {
   gridAxes: 1, toK: 2, fromK: 3, norm: 4, normalize: 5, overlap: 6, moments: 7, momentsK: 8, integrate: 9,
   units: 10, coverage: 11, infinite: 20, finite: 21, harmonic: 22, barrier: 30, well: 31, step: 32, piecewise: 33, gaussian: 40, box: 50,
-  superpose: 60, eigen: 70, shoot: 71, eigen2D: 72, splitStep: 80, mask: 81,
+  superpose: 60, eigen: 70, shoot: 71, eigen2D: 72, condensate1D: 73, splitStep: 80, mask: 81, coupled: 82,
   splitStep2D: 90, mask2D: 91, norm2D: 92, overlap2D: 93, marginals2D: 94, moments2D: 95, product2D: 96,
   fluxTube: 97, wigner: 100, cat: 101, hydrogen: 110, qubit: 120, bell: 130, eraser: 140, ghost: 150,
   paths: 160, hom: 170, frames: 180, lattice: 190, zeno: 200,
   grover: 300, shor: 310, ions: 320, hbt: 330, spin: 340, condensate: 350, teleport: 360, bragg: 370,
-  matrix: 400, density: 410, lindblad: 420, fock: 430, cavity: 440,
+  matrix: 400, density: 410, lindblad: 420, fock: 430, cavity: 440, levels: 450, hubbard: 460,
 };
 
 function cplx(c) {
@@ -443,7 +443,12 @@ export function load(bytes) {
     const v = call(OP.shoot, gridHeader(grid), E, m, hbar, V);
     return { psi: v.slice(1), mismatch: v[0] };
   }
-  const solve1d = Object.freeze({ eigen, shoot });
+  const condensate1D = ({ V, grid, g, m = 1, hbar = 1 }) => {
+    const v = call(OP.condensate1D, gridHeader(grid), g, m, hbar, V);
+    const [mu, energy, kinetic, potential, interaction] = v;
+    return { psi: v.slice(5), mu, energy, kinetic, potential, interaction };
+  };
+  const solve1d = Object.freeze({ eigen, shoot, condensate: condensate1D });
 
   // --- solve2d ---
   const solve2d = Object.freeze({
@@ -461,11 +466,11 @@ export function load(bytes) {
 
   // --- evolve1d ---
   class SplitStep {
-    constructor({ grid, V, dt, m = 1, hbar = 1, mask = null }) {
+    constructor({ grid, V, dt, m = 1, hbar = 1, mask = null, g = 0 }) {
       this.grid = grid;
       this.dt = dt;
       this._hdr = gridHeader(grid);
-      this._p = [dt, m, hbar];
+      this._p = [dt, m, hbar, g];
       this._v = Float64Array.from(V);
       this._mask = mask ? Float64Array.from(mask) : null;
       if (this._v.length !== grid.n) throw new RangeError(`V must have one value per grid point (${grid.n})`);
@@ -480,7 +485,33 @@ export function load(bytes) {
     }
   }
   const absorbingMask = ({ grid, width }) => call(OP.mask, gridHeader(grid), width);
-  const evolve1d = Object.freeze({ splitStep: (opts) => new SplitStep(opts), absorbingMask });
+  class Coupled {
+    constructor({ grid, V, dt, g = 0, m = 1, hbar = 1, mask = null }) {
+      const levels = V.length;
+      if (V.some((row) => row.length !== levels)) throw new RangeError("V must have as many entries in each row as it has rows");
+      const entry = (v) => {
+        if (typeof v === "number" || typeof v.re === "number") return cplx(v).map((x) => new Float64Array(grid.n).fill(x));
+        const parts = complexParts(v);
+        if (parts.some((p) => p.length !== grid.n)) throw new RangeError(`each entry of V must be a number or one value per grid point (${grid.n})`);
+        return parts.map((p) => Float64Array.from(p));
+      };
+      Object.assign(this, { grid, dt, g, m, hbar, levels });
+      this._p = [gridHeader(grid), dt, m, hbar, g];
+      this._v = [...(mask ? [1, Float64Array.from(mask)] : [0]), levels, V.flatMap((row) => Array.from(row, entry))];
+      this.step(Array.from({ length: levels }, () => new Float64Array(grid.n)));
+    }
+    step(psi, steps = 1) {
+      positiveInt({ steps });
+      const waves = Array.from(psi, complexParts);
+      if (waves.length !== this.levels || waves.some((w) => w.some((p) => p.length !== this.grid.n))) {
+        throw new RangeError(`psi must be a list of ${this.levels} waves of ${this.grid.n} values`);
+      }
+      const v = call(OP.coupled, this._p, steps, this._v, waves);
+      const size = 2 * this.grid.n;
+      return waves.map((_, i) => halves(v.slice(i * size, (i + 1) * size)));
+    }
+  }
+  const evolve1d = Object.freeze({ splitStep: (opts) => new SplitStep(opts), coupled: (opts) => new Coupled(opts), absorbingMask });
 
   // --- evolve2d ---
   class SplitStep2D {
@@ -820,6 +851,10 @@ export function load(bytes) {
 
   // --- a spin of any size ---
   const spin = Object.freeze({
+    matrices(j) {
+      const [x, y, z] = parted(call(OP.spin, 7, j), 3);
+      return { x, y, z };
+    },
     rotation: ({ j, angle }) => call(OP.spin, 0, j, angle),
     kernel: (j, s = 0) => call(OP.spin, 1, j, s),
     twisted: ({ n, angle }) => halves(call(OP.spin, 2, n, angle)),
@@ -1017,6 +1052,82 @@ export function load(bytes) {
   }
   const cavity = Object.freeze({ jaynesCummings: (opts) => new JaynesCummings(opts) });
 
+  // --- a few levels whose matrix changes ---
+  const levels = Object.freeze({
+    evolve({ H, psi, times, hbar = 1, start = 0, step = null }) {
+      if (step !== null && !(step > 0)) throw new RangeError(`step must be positive, got ${step}`);
+      const n = numbers(psi)[0];
+      const one = Float64Array.from({ length: n * n }, (_, q) => (q % (n + 1) === 0 ? 1 : 0));
+      let state = halves(call(OP.matrix, 1, numbers(one), numbers(psi), 1, 0)); // which checks it
+      const first = call(OP.levels, 0, hbar, start, step ?? 0, Array.from(times));
+      let [pace, nodes] = [first.slice(0, 4), Array.from(first.slice(4))];
+      return Array.from(times, (until) => {
+        while (pace[0] < until) {
+          const d = Math.min(pace[1], until - pace[0]);
+          const v = call(OP.levels, 1, pace, until, hbar, numbers(state), nodes.map((s) => numbers(H(pace[0] + d * s))));
+          pace = v.slice(1, 5);
+          if (v[0]) state = halves(v.slice(5));
+        }
+        return { re: state.re.slice(), im: state.im.slice() };
+      });
+    },
+    follow({ H, values }) {
+      const places = Array.from(values);
+      if (!places.length || !places.every(Number.isFinite)) throw new RangeError("values must be a list of finite numbers");
+      const at = (x) => matrix.eigh(H(x));
+      const given = ({ values: w, vectors: u }) => [w.length, w, u.re, u.im];
+      const near = (a, b) => call(OP.levels, 3, a.values.length, a.values, b.values);
+      const lineUp = (old, next, close) => {
+        const v = call(OP.levels, 2, given(old), given(next), close);
+        const n = next.values.length;
+        return { sure: v[0] === 1, values: v.slice(1, n + 1), vectors: halves(v.slice(n + 1)) };
+      };
+      const go = (a, here, b, there, close) => {
+        const next = lineUp(here, there, close);
+        const middle = (a + b) / 2;
+        if (next.sure || !(Math.min(a, b) < middle && middle < Math.max(a, b))) return next;
+        return go(middle, go(a, here, middle, at(middle), close), b, there, close);
+      };
+      let here = at(places[0]);
+      const [close, equal] = near(here, here);
+      if (places.length > 1 && equal) here = lineUp(at(places[0] + 1e-4 * (places[1] - places[0])), here, close);
+      const out = [here];
+      for (let i = 1; i < places.length; i++) {
+        const there = at(places[i]);
+        out.push(go(places[i - 1], out[i - 1], places[i], there, near(out[i - 1], there)[0]));
+      }
+      return { values: out.map((v) => v.values), vectors: out.map((v) => v.vectors) };
+    },
+  });
+
+  // --- bosons on a few sites ---
+  class Chain {
+    constructor({ atoms, sites, J = 1, U = 0, ring = false, hbar = 1 }) {
+      positiveInt({ atoms, sites });
+      Object.assign(this, { atoms, sites, J, U, ring, hbar });
+      this._p = [atoms, sites, J, U, ring ? 1 : 0, hbar];
+      const all = Array.from(this._ask(1));
+      this.states = Array.from({ length: all.length / sites }, (_, i) => all.slice(i * sites, (i + 1) * sites));
+    }
+    _ask(what, ...parts) { return call(OP.hubbard, what, this._p, ...parts); }
+    ground() {
+      const v = this._ask(2);
+      return { energy: v[0], psi: v.slice(1) };
+    }
+    evolve(psi, t) {
+      const v = this._ask(3, numbers(psi), xs(t));
+      return typeof t === "number" ? halves(v) : parted(v, t.length);
+    }
+    numbers(psi) { return this._ask(4, numbers(psi)); }
+    variance(psi) { return this._ask(5, numbers(psi)); }
+    coherence(psi) { return halves(this._ask(6, numbers(psi))); }
+    momentum(psi, k) { return scalarOrArray(k, this._ask(7, numbers(psi), xs(k))); }
+  }
+  const hubbard = Object.freeze({
+    chain: (opts) => new Chain(opts),
+    lobe: (mu, { filling = 1 } = {}) => scalarOrArray(mu, call(OP.hubbard, 0, filling, xs(mu))),
+  });
+
   return Object.freeze({
     units: Object.freeze(units),
     Grid,
@@ -1054,6 +1165,8 @@ export function load(bytes) {
     lindblad,
     fock,
     cavity,
+    levels,
+    hubbard,
     version: "0.1.0",
     abi: ABI,
   });

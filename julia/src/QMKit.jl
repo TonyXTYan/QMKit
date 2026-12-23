@@ -50,10 +50,12 @@ function displacement end
 function drive end
 function energy end
 function envelope end
+function evolve end
 function excited end
 function fidelity end
 function fraction end
 function fugacity end
+function ground end
 function image end
 function joint end
 function k end
@@ -62,6 +64,8 @@ function levels end
 function mean_n end
 function mean_r end
 function mean_x end
+function momentum end
+function numbers end
 function opening end
 function packet end
 function parts end
@@ -98,6 +102,7 @@ function teeth end
 function total end
 function trace end
 function transfer end
+function variance end
 function velocity end
 function watched end
 function watched_rate end
@@ -116,9 +121,10 @@ include("scatter.jl")
 include("packets.jl")
 include("fourier.jl")
 include("superpose.jl")
+include("matrix.jl")
+include("evolve.jl")
 include("solve1d.jl")
 include("solve2d.jl")
-include("evolve.jl")
 include("phase_space.jl")
 include("hydrogen.jl")
 include("qubit.jl")
@@ -138,10 +144,11 @@ include("spin.jl")
 include("condensate.jl")
 include("teleport.jl")
 include("bragg.jl")
-include("matrix.jl")
 include("density.jl")
 include("lindblad.jl")
 include("fock.jl")
 include("cavity.jl")
+include("levels.jl")
+include("hubbard.jl")
 
 end
