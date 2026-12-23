@@ -10010,14 +10010,14 @@ class Box {
     const flat = this.V.every((v) => v === 0);
     const states = hold(this.layers, flat ? null : (x, y) => height(this.V, x, y));
     this.version++;
-    if (!states) {
+    if (!states) { // the box before stays, in the state it was in
       const { layers, V } = this.past.pop();
       Object.assign(this, { layers, V, event: "small" });
       return;
     }
     this.states = states;
     this.event = event;
-    this.#choose([min(this.chosen[0], states.energies.length - 1)]);
+    this.#choose([event === "draw" ? 0 : min(this.chosen[0], states.energies.length - 1)]);
   }
   // --- what a hand can do ---
   /** Before a change: from here on is one thing to undo. */
@@ -10029,10 +10029,7 @@ class Box {
   }
   outline(points, how) {
     this.mark();
-    if (how === "draw") {
-      this.V = new Float32Array(wide * tall);
-      this.chosen = [0];
-    }
+    if (how === "draw") this.V = new Float32Array(wide * tall);
     this.layers = how === "draw" ? [add(points)] : [...this.layers, { how, points }];
     this.#solve(how);
   }

@@ -131,8 +131,11 @@ test("a new outline makes a new box, others join it or are cut out of it, and al
   assert.ok(two.energies.every((E, i) => Math.abs(E / one.energies[Math.floor(i / 2)] - 1) < 0.01), "every level twice");
   it.outline(circle(1, 3), "cut");
   near(it.frame().area, PI * 7, 0.08);
+  it.pick(6);
+  const kept = [it.chosen, it.lines, it.rates, it.since];
   it.outline(circle(0.1), "draw");
   assert.deepEqual([it.event, it.layers.length, it.past.length], ["small", 3, 3], "too small to be one");
+  assert.deepEqual([it.chosen, it.lines, it.rates, it.since], kept, "and the box before stays in the state it was in");
   near(it.frame().area, PI * 7, 0.08);
   while (it.past.length) it.undo();
   it.undo();
