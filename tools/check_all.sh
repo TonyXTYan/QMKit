@@ -5,7 +5,7 @@
 #     tools/check_all.sh reference     regenerate oracle/oracle.csv and fail if it changed: about five minutes
 #     tools/check_all.sh --oracle      the reference values, then everything else
 # Run from anywhere. Node 20.19 or later is needed throughout. `library` also needs the pinned Rust toolchain (rust/rust-toolchain.toml,
-# with the wasm32 target) and npm, and Python 3.10 or later with NumPy, pytest, Hypothesis and maturin; `reference` needs Python with
+# with the wasm32 target) and npm, and Python 3.10 or later with NumPy, SymPy, pytest, Hypothesis and maturin; `reference` needs Python with
 # mpmath. Julia 1.10 or later and a wolframscript with a licence are optional: without them those packages are skipped, and the last line
 # says so, but a part that was asked for by name fails. The Rust track's Python module is built into a throwaway virtual environment
 # under rust/target/, so nothing is installed into your own Python.
@@ -58,6 +58,7 @@ step "Python suite: qmkit and qmkit_rs"; QMKIT_STRICT=1 "$venv/bin/python" -m py
 step "JS suite: qmkit.js and wasm";     QMKIT_STRICT=1 node tests/js/test.mjs
 step "2D steps on the GPU";             node tests/js/webgpu.test.mjs   # on a GPU only where the npm package webgpu is there
 step "Formulas proved in lean/";        QMKIT_STRICT=1 "$venv/bin/python" lean/bridge/compare.py
+step "Feedback, derived with SymPy";    "$venv/bin/python" tests/symbolic/monitor.py; "$venv/bin/python" tests/symbolic/feedback.py
 step "CPU and GPU benchmark";           tools/build_wasm.sh demos/gpu/wasm; QMKIT_STRICT=1 node tests/js/gpu-page.test.mjs
 step "every demo on every backend";    QMKIT_STRICT=1 node tests/js/backends.test.mjs
 step "Documentation: examples";         for track in qmkit qmkit_rs; do MPLBACKEND=agg "$venv/bin/python" tests/docs/examples.py "$track"; done
