@@ -145,6 +145,11 @@ test("a loop or a potential that does not fit is refused", async () => {
     const changing = await webgpu.splitStep(still, { device: given, moving: true });
     const psi = { re: noise(1024), im: noise(1024) };
     changing.setPotential(options.V);
+    // With a g the push is there whatever `moving` says.
+    const pushed = await webgpu.splitStep(options, { device: given, moving: false });
+    const right = qm.evolve2d.splitStep(options).step(psi, 9);
+    assert.ok(pushed.moving && apart(right, await pushed.step(psi, 9)) < 1e-5);
+    pushed.destroy();
     assert.ok(apart(qm.evolve2d.splitStep({ ...still, V: options.V }).step(psi, 9), await changing.step(psi, 9)) < 1e-5);
     [s, fixed, changing].forEach((one) => one.destroy());
   }

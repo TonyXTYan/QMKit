@@ -10194,7 +10194,8 @@ function sharedDevice() {
  * all steppers share, and null keeps to JavaScript. The stepper's `on` says "gpu" or "cpu", and `why` the reason for the latter. With
  * `moving` it has `setPotential` and `follow`, as it has with a `g` anyway.
  */
-async function splitStep(options, { device, moving = Boolean(options.g) } = {}) {
+async function splitStep(options, { device, moving = false } = {}) {
+  moving ||= Boolean(options.g); // the tables of phases have no room for g|ψ|²
   const cpu = qm.evolve2d.splitStep(options); // checks the arguments and works out the phases
   const { V } = options;
   const asked = device !== undefined;
