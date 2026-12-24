@@ -644,6 +644,8 @@ pub fn trajectory(
 #[derive(Debug, Clone)]
 struct Channel {
     on: bool,
+    /// What the middle of L adds to the record.
+    apart: f64,
     kick: Sparse,
     size: f64,
     /// `√η(L + L†)`.
@@ -690,8 +692,21 @@ impl Monitor {
         hbar: f64,
     ) -> Result<Self> {
         positive(&[("dt", dt)])?;
-        let gen = Generator::new(h, jumps, hbar)?;
-        let n = gen.n;
+        let n = Generator::new(h, jumps, hbar)?.n;
+        // The middle c = tr L/n of a jump tells nothing: L − c with iħ(c*L − cL†)/2 more in H moves the same states, and adds 2√η Re c to
+        // the record. So it is taken out first, or the likelihoods would cancel only after the digits are gone.
+        let (given, mut jumps) = (jumps, jumps.to_vec());
+        let mut h = vec![(C64::new(1.0, 0.0), h.to_vec())];
+        let mut middles = Vec::new();
+        for (l, whole) in jumps.iter_mut().zip(given) {
+            let c = whole.iter().step_by(n + 1).sum::<C64>() / n as f64;
+            l.iter_mut().step_by(n + 1).for_each(|z| *z -= c);
+            let turn = C64::new(0.0, hbar / 2.0);
+            h.push((turn * c.conj(), l.clone()));
+            h.push((-turn * c, dagger(l)?));
+            middles.push(c);
+        }
+        let gen = Generator::new(&sum(&h)?, &jumps, hbar)?;
         numbers("efficiency", efficiency, jumps.len())?;
         if let Some(e) = efficiency.iter().find(|e| !(0.0..=1.0).contains(*e)) {
             return invalid(format!("efficiency must lie in [0, 1], got {e}"));
@@ -734,7 +749,7 @@ impl Monitor {
                 (half, multiply(&dagger(&whole)?, c)?),
                 (half, multiply(c, &whole)?),
             ];
-            for l in jumps {
+            for l in &jumps {
                 mean.push((half, multiply(&multiply(&dagger(l)?, c)?, l)?));
             }
             let push = pushes.iter().map(|f| {
@@ -751,6 +766,7 @@ impl Monitor {
             });
             Ok(Channel {
                 on: efficiency[j] > 0.0,
+                apart: 2.0 * efficiency[j].sqrt() * middles[j].re,
                 kick: Sparse::new(n, &kicks[j]),
                 size: widest(n, &kicks[j]),
                 seen: Sparse::new(n, c),
@@ -793,6 +809,27 @@ impl Monitor {
             return invalid(problem);
         }
         Ok(rho.into_iter().map(|z| z / total).collect())
+    }
+
+    /// e^{t·act} on a state, made whole after every short piece: the state may stay near 1 where its likelihood leaves the range of numbers.
+    fn along(
+        &self,
+        act: impl Fn(&[C64]) -> Vec<C64>,
+        size: f64,
+        mut v: Vec<C64>,
+        t: f64,
+    ) -> Result<Vec<C64>> {
+        let steps = (size * t.abs() / REACH).ceil();
+        if steps.is_nan() || steps > 1e6 {
+            return invalid("the step is too long for what is measured or driven");
+        }
+        for _ in 0..steps as u64 {
+            v = self.whole(
+                series(&act, &v, t / steps).1,
+                "this record cannot come from this state",
+            )?;
+        }
+        Ok(v)
     }
 
     /// A state stays one where all is seen.
@@ -840,14 +877,14 @@ impl Monitor {
             }
         }
         let half = |v: Vec<C64>| {
-            along(
+            self.along(
                 |v| act(&ways, &self.missed, v),
                 2.0 * size,
                 v,
                 self.dt / 2.0,
             )
         };
-        let mut rho = half(rho);
+        let mut rho = half(rho)?;
         let on: Vec<_> = self
             .channels
             .iter()
@@ -859,15 +896,15 @@ impl Monitor {
             let there = first.iter().map(|k| (k, 0.5));
             let back = first.iter().rev().map(|k| (k, 0.5));
             for ((c, y), share) in there.chain([(last, 1.0)]).chain(back) {
-                rho = along(
+                rho = self.along(
                     |v| act(&[(1.0, &c.kick)], &[], v),
                     2.0 * c.size,
                     rho,
                     *y * self.dt * share,
-                );
+                )?;
             }
         }
-        let rho = self.whole(half(rho), "this record cannot come from this state")?;
+        let rho = half(rho)?;
         Ok(if pure {
             rho.iter().map(|z| z * self.turn).collect()
         } else {
@@ -879,7 +916,12 @@ impl Monitor {
     pub fn follow(&self, rho: &[C64], record: &[f64], drive: &[f64]) -> Result<Vec<C64>> {
         numbers("record", record, self.channels.len())?;
         numbers("drive", drive, self.drives.len())?;
-        self.after(self.begin(rho)?, record, drive)
+        let bare: Vec<f64> = record
+            .iter()
+            .zip(&self.channels)
+            .map(|(r, c)| r - c.apart)
+            .collect();
+        self.after(self.begin(rho)?, &bare, drive)
     }
 
     /// The record that these normal numbers make, one for each jump, and the state after it.
@@ -903,7 +945,7 @@ impl Monitor {
             total
         };
         let now: Vec<f64> = self.channels.iter().map(|c| of(&c.seen)).collect();
-        let record = self
+        let bare = self
             .channels
             .iter()
             .enumerate()
@@ -920,8 +962,12 @@ impl Monitor {
             })
             .collect::<Vec<f64>>();
         Ok(Watched {
-            state: self.after(rho, &record, drive)?,
-            record,
+            state: self.after(rho, &bare, drive)?,
+            record: bare
+                .iter()
+                .zip(&self.channels)
+                .map(|(r, c)| r + c.apart)
+                .collect(),
         })
     }
 }

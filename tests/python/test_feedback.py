@@ -53,6 +53,21 @@ def test_nobody_watching_and_nothing_to_watch(qm):
     assert np.allclose(after, qm.lindblad.evolve(H, [], rho, [0.05])[0], rtol=0, atol=1e-12)
 
 
+def test_a_jump_with_a_large_part_that_tells_nothing(qm):
+    """L + c with a real c moves the record of a Hermitian L by 2c√η and nothing else, however far the likelihoods go."""
+    none, flip = np.zeros((2, 2)), np.array([[0, 1.0], [1, 0]])
+    for rho in (np.array([1.0, 0]), np.array([[0.7, 0.1], [0.1, 0.3]])):
+        for L in (0 * flip, flip):
+            for eta in (1, 0.6):
+                plain, moved = (qm.lindblad.monitor(none, [L + c * np.eye(2)], 1.0, eta) for c in (0, 20))
+                a, b = plain.step(rho, [0.3]), moved.step(rho, [0.3])
+                assert abs(b["record"][0] - a["record"][0] - 40 * eta**0.5) < 1e-11
+                assert np.abs(b["state"] - a["state"]).max() < 1e-9
+                assert np.abs(moved.follow(rho, b["record"]) - a["state"]).max() < 1e-9
+    with pytest.raises(ValueError, match="too long"):
+        qm.lindblad.monitor(none, [1e5 * flip], 1.0).step([1, 0], [0])
+
+
 def test_jumps_that_do_not_commute(qm):
     H, jumps, _, rho, _ = some(2)
     off = [np.abs(mean_step(qm.lindblad.monitor(H, jumps, dt), rho) - qm.lindblad.evolve(H, jumps, rho, [dt])[0]).max() for dt in (0.04, 0.02, 0.01)]

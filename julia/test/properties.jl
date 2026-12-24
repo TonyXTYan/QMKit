@@ -678,6 +678,14 @@ end
         quiet = qm.step(L.monitor(H, jumps, 0.05; efficiency = kept), rho, zeros(length(jumps)) .+ 0.3)
         @test all(iszero, quiet.record) && near(quiet.state, L.evolve(H, jumps, rho, [0.05])[1], 1e-12)
     end
+    # A large part of a jump that tells nothing moves the record alone, however far the likelihoods go.
+    for start in ([1.0, 0], [0.7 0.1; 0.1 0.3]), by in (0.0, 1.0)
+        plain, moved = (L.monitor(zeros(2, 2), [[c by; by c]], 1) for c in (0, 20))
+        a, b = qm.step(plain, start, [0.3]), qm.step(moved, start, [0.3])
+        @test abs(b.record[1] - a.record[1] - 40) < 1e-11
+        @test near(b.state, a.state, 1e-9) && near(qm.follow(moved, start, b.record), a.state, 1e-9)
+    end
+    @test_throws ArgumentError qm.step(L.monitor(zeros(2, 2), [[0 1e5; 1e5 0]], 1), [1, 0], 0)
     atom = qm.Feedback.oscillator(strength = 0.4, efficiency = 0.5, heating = 0.1, omega = 1.2, m = 0.8, hbar = 1.1)
     steps = qm.stepper(atom, 0.02)
     state = foldl((s, _) -> qm.step(steps, s, 0).state, 1:1500; init = qm.thermal(atom, 3))

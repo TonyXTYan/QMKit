@@ -191,12 +191,19 @@ class Monitor:
     """dρ = 𝓛ρ dt + Σ√η (Lρ + ρL† − ⟨L + L†⟩ρ) dW, with the record √η⟨L + L†⟩ + dW/dt averaged over each step.
 
     Without the last term it is linear in ρ: dρ = 𝓛ρ dt + Σ 𝓑ρ dY with 𝓑ρ = √η(Lρ + ρL†). For one step that gives e^(D dt/2) e^(𝓑Y) e^(D dt/2) with
-    D = 𝓛 − ½Σ𝓑², and each of the three keeps a density matrix positive and a pure state pure where nothing is missed."""
+    D = 𝓛 − ½Σ𝓑², and each of the three keeps a density matrix positive and a pure state pure where nothing is missed.
+
+    The middle c = tr L/n of a jump tells nothing: L − c with iħ(c*L − cL†)/2 more in H moves the same states, and adds 2√η Re c to the record. So it
+    is taken out first, or the likelihoods would cancel only after the digits are gone."""
 
     def __init__(self, H, jumps, dt, efficiency=1.0, drives=(), hbar=1.0):
         positive(dt=dt)
         gen = _Generator(H, jumps, hbar)
         n, self.n, self.dt = gen.n, gen.n, dt
+        middles = [np.trace(L) / n for L in gen.jumps]
+        bare = [L - c * np.eye(n) for L, c in zip(gen.jumps, middles)]
+        turning = (0.5j * hbar * (np.conj(c) * L - c * L.conj().T) for L, c in zip(bare, middles))
+        gen = _Generator(sum(turning, np.asarray(H, dtype=complex)), bare, hbar)
         eta = np.asarray(efficiency, dtype=float)
         eta = np.full(len(gen.jumps), float(eta)) if eta.ndim == 0 else _listed(eta, "efficiency", len(gen.jumps))
         if not np.all((eta >= 0) & (eta <= 1)):
@@ -204,6 +211,7 @@ class Monitor:
         drives = [hermitian(F, "each drive", n) for F in drives]
         width = lambda A: float(np.abs(A).sum(axis=1).max())
         self.watched = eta > 0
+        self._apart = np.array([2 * math.sqrt(e) * c.real for e, c in zip(eta, middles)])  # what the middles add to the record
         self._kicks = [math.sqrt(e) * L for e, L in zip(eta, gen.jumps)]  # √η L
         squares = [K @ K for K in self._kicks]
         self._G = gen.G - sum(squares, np.zeros((n, n), complex)) / 2
@@ -223,11 +231,23 @@ class Monitor:
         if np.ndim(rho) == 1 and self.n > 1 and not self._missed:
             psi = state(rho, "rho", self.n)
             return psi / np.linalg.norm(psi)
-        rho = _start(rho, self.n)
-        total = np.trace(rho).real
-        if not total > 0:
-            raise ValueError("rho must have a positive trace")
+        return self._whole(_start(rho, self.n), "rho must have a positive trace")
+
+    def _whole(self, rho, problem):
+        total = np.linalg.norm(rho) if rho.ndim == 1 else np.trace(rho).real
+        if not 0 < total < math.inf:
+            raise ValueError(problem)
         return rho / total
+
+    def _along(self, act, size, v, t):
+        """e^(t·act) on a state, made whole after every short piece: the state may stay near 1 where its likelihood leaves the range of numbers."""
+        steps = size * abs(t) / REACH
+        if not steps <= 1e6:
+            raise ValueError("the step is too long for what is measured or driven")
+        steps = math.ceil(steps)
+        for _ in range(steps):
+            v = self._whole(_series(act, v, t / steps)[1], "this record cannot come from this state")
+        return v
 
     def _after(self, rho, record, drive):
         G, size = self._G, self._size[0]
@@ -237,21 +257,17 @@ class Monitor:
             two = lambda A, _=None: lambda v: A @ v
         else:
             two = lambda A, missed=(): lambda v: sum((L @ v @ L.conj().T for L in missed), A @ v + v @ A.conj().T)
-        half = lambda v: _along(two(G, self._missed), 2 * size, v, self.dt / 2)
+        half = lambda v: self._along(two(G, self._missed), 2 * size, v, self.dt / 2)
         rho = half(rho)
         kicks = [(K, 2 * w, y * self.dt) for K, w, y, on in zip(self._kicks, self._size[2], record, self.watched) if on]
         there = [(K, w, y / 2) for K, w, y in kicks[:-1]]  # there and back, so that the order of the channels makes no first-order difference
         for K, w, y in there + kicks[-1:] + there[::-1]:
-            rho = _along(two(K), w, rho, y)
-        rho = half(rho)
-        total = np.linalg.norm(rho) if rho.ndim == 1 else np.trace(rho).real
-        if not (total > 0 and math.isfinite(total)):
-            raise ValueError("this record cannot come from this state")
-        return rho / total * (self._turn if rho.ndim == 1 else 1.0)
+            rho = self._along(two(K), w, rho, y)
+        return half(rho) * (self._turn if rho.ndim == 1 else 1.0)
 
     def follow(self, rho, record, drive=None):
         """The state after a step in which the detectors gave this record."""
-        return self._after(self._begin(rho), _listed(record, "record", len(self._kicks)), _listed(drive, "drive", len(self._drives)))
+        return self._after(self._begin(rho), _listed(record, "record", len(self._kicks)) - self._apart, _listed(drive, "drive", len(self._drives)))
 
     def step(self, rho, noise, drive=None):
         """The record that these normal numbers make, and the state after it."""
@@ -263,7 +279,7 @@ class Monitor:
         joint = np.array([[of(A) for A in row] for row in self._joint]).reshape(len(now), len(now)) - np.outer(now, now)
         xi = np.where(on, noise, 0.0)
         record = np.where(on, mean + (xi + self.dt / 2 * (joint @ xi)) / math.sqrt(self.dt), 0.0)
-        return {"state": self._after(rho, record, drive), "record": record}
+        return {"state": self._after(rho, record, drive), "record": record + self._apart}
 
 
 def monitor(H, jumps, dt, efficiency=1.0, drives=(), hbar=1.0):
