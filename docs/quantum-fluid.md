@@ -97,7 +97,8 @@ moment of the look, and its limit is wider: Γ < (ω_k/2) cot(ω_kτ/2), up to �
 | k² | V ∝ ∂n/∂t | each place answers to its own density and needs to know of no other |
 
 With `switched` the light at each place is on, off or the other way round and nothing between, as from an array of small mirrors. That cools as long as the light is weak. In a box of 50 ξ with sound of 0.3 radians, 8% of the sound's energy is left after 150 ξ/c with light of 0.01 μ,
-18% with 0.03 μ, 90% with 0.12 μ, and with 0.2 μ there is 29% more than at the start, because the edges of the bright patches shake the fluid.
+18% with 0.03 μ, 90% with 0.12 μ, and with 0.2 μ there is 29% more than at the start. The light by itself is not to blame: if it had the sign of ∂n/∂t at every place and answered at once, it would take out V₀∫|∂n/∂t| d²r, however strong its depth V₀. What heats is
+what stands between. The sign of the change within a band of lengths is not that of the change itself, and the answer is held until the next look. Without a band and with a look every 0.1 ξ/c, 21% is left at 0.2 μ.
 
 ## A loop that has to look
 
