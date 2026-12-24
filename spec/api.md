@@ -749,7 +749,7 @@ A few levels whose matrix changes. `H` is a function that gives a Hermitian matr
 `evolve` steps with Magnus' expansion to sixth order (Blanes, Casas, Oteo and Ros, *Physics Reports* 470, 151 (2009)), at three places in each step. The expansion to fourth order at
 the same places says how far off a step is, and its length is chosen to keep that below 1e-10 of the state. The first step is a hundredth of the time from `start` to the last of
 the times, and no later one is longer; `step` sets that length by hand, for an `H` that is still for long and then changes for a moment.
-Steps are counted from `start`, so only what lies between the times matters, however late the clock starts. `H` is still asked with the time on that clock, and a number near 1.7e9,
+Steps are counted from one of the times to the next, so only what lies between them matters, however late or early the clock starts. `H` is still asked with the time on that clock, and a number near 1.7e9,
 such as the seconds since 1970, tells apart only times 2.4e-7 from each other. For an `H` that changes faster, let the clock start near 0.
 
 In `follow` the levels start in the order of their energies, with the phases of `matrix.eigh`. If some are equal there, they are what they become just after. At the next value each

@@ -1936,6 +1936,9 @@ def test_levels_from_a_late_start(qm):
     want = qm.levels.evolve(field(0), [1, 0], [1000 + 1e-4 - 1000])[0]
     assert np.max(np.abs(qm.levels.evolve(field(1000), [1, 0], [1000 + 1e-4], start=1000)[0] - want)) < 1e-8
     assert np.max(np.abs(qm.levels.evolve(field(late), [1, 0], [late + 1e-4], start=late)[0] - qm.levels.evolve(field(0), [1, 0], [late + 1e-4 - late])[0])) < 1e-3
+    # Nor does a start long ago blur what is short now.
+    begins = counted(lambda t: [[0, t > 0], [t > 0, 0]])
+    assert np.max(np.abs(qm.levels.evolve(begins, [1, 0], [0, 1e-3, 1], start=-1e16) - [[1, 0], [math.cos(1e-3), -1j * math.sin(1e-3)], [math.cos(1), -1j * math.sin(1)]])) < 1e-14
     with pytest.raises(ValueError):
         qm.levels.evolve(counted(lambda t: H), psi, [2], start=1, step=1e-17)
 

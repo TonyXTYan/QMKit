@@ -1387,6 +1387,9 @@ for (const name of wanted) {
       const [got] = levels.evolve({ H: field(start), psi: [1, 0], times: [start + 1e-4], start });
       same(got, levels.evolve({ H: field(0), psi: [1, 0], times: [start + 1e-4 - start] })[0], by);
     }
+    // Nor does a start long ago blur what is short now.
+    const begins = counted((t) => (t > 0 ? [0, 1, 1, 0] : [0, 0, 0, 0]));
+    levels.evolve({ H: begins, psi: [1, 0], times: [0, 1e-3, 1], start: -1e16 }).forEach((got, i) => same(got, { re: [Math.cos([0, 1e-3, 1][i]), 0], im: [0, -Math.sin([0, 1e-3, 1][i])] }, 1e-14));
     assert.throws(() => levels.evolve({ H: counted(() => H), psi, times: [2], start: 1, step: 1e-17 }), RangeError);
   });
 

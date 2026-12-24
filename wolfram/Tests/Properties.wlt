@@ -314,8 +314,10 @@ VerificationTest[Module[{h = {{0.3, 0.4 - 0.5 I}, {0.4 + 0.5 I, -0.2}}, late = 1
     keeps[times_] := near[LevelsEvolve[counted[h &], {0.6, 0.8 I}, times, "start" -> late], MatrixEvolve[h, {0.6, 0.8 I}, #] & /@ (times - late), 10^-14];
     CheckAbort[{And @@ keeps /@ (late + {{0, 2.^-22}, {1.*^-6}, {2.*^-5, 1.*^-3}}),
       near[LevelsEvolve[field[1000.], {1, 0}, {1000. + 1.*^-4}, "start" -> 1000.], LevelsEvolve[field[0.], {1, 0}, {1000. + 1.*^-4 - 1000.}], 10^-8],
+      (* Nor does a start long ago blur what is short now. *)
+      near[LevelsEvolve[counted[Boole[# > 0] {{0, 1}, {1, 0}} &], {1, 0}, {0, 1.*^-3, 1}, "start" -> -1.*^16], {Cos[#], -I Sin[#]} & /@ {0, 1.*^-3, 1}, 10^-14],
       refused[LevelsEvolve[counted[h &], {1, 0}, {2}, "start" -> 1, "step" -> 1.*^-17]]}, "no end to the steps"]],
-  {True, True, True}, TestID -> "levels from a late start"]
+  {True, True, True, True}, TestID -> "levels from a late start"]
 VerificationTest[Module[{places = {-1, -0.3, 0.4, 1}, turn},
     turn = LevelsFollow[{{Cos[#], Sin[#]}, {Sin[#], -Cos[#]}} &, Range[0, 8] Pi/4]["vectors"];
     {near[Last[LevelsFollow[{{#, 0}, {0, -#}} &, places]["values"]], {1, -1}, 10^-9], near[Last[LevelsFollow[{{#, 10^-6}, {10^-6, -#}} &, places]["values"]], {-1, 1}, 10^-9],

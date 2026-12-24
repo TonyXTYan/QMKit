@@ -5649,18 +5649,19 @@ export const levels = Object.freeze({
     if (!Number.isFinite(start) || !all.every((v, i) => Number.isFinite(v) && v >= (i ? all[i - 1] : start))) {
       throw new RangeError("times must be a list of times from the start on that never go back");
     }
-    // Time counts from the start, because a short step added to a large time would be rounded, or lost.
     const span = all.length ? all[all.length - 1] - start : 0;
     if (step !== null && span + step === span) throw new RangeError("step is too short to count beside the time from the start to the last of the times");
     const most = step ?? span / 100;
     const size = Math.sqrt(sizeOf(state));
-    let [now, d] = [0, most];
+    let [from, d] = [start, most];
     return Array.from(all, (time) => {
-      const until = time - start;
+      // The way to each time counts from the one before, because a short step added to a large time would be rounded, or lost.
+      let now = 0;
+      const until = time - from;
       while (now < until) {
         const rest = until - now;
         const h = Math.min(d, rest);
-        const here = [0.5 - NODE, 0.5, 0.5 + NODE].map((s) => hermitian(H(start + (now + h * s)), "H", n));
+        const here = [0.5 - NODE, 0.5, 0.5 + NODE].map((s) => hermitian(H(from + (now + h * s)), "H", n));
         const [fine, rough] = magnus(here, h / hbar);
         const error = Math.sqrt(sizeOf(times(blend([1, fine], [-1, rough]), state))) / size;
         if (!Number.isFinite(error)) throw new RangeError("H is too large");
@@ -5674,6 +5675,7 @@ export const levels = Object.freeze({
         // A step cut short by the time asked for says nothing about the next, unless it was too long already.
         if (h !== rest || change < 1) d = Math.min(most, h * change);
       }
+      from = time;
       return { re: state.re.slice(), im: state.im.slice() };
     });
   },

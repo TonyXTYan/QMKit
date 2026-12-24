@@ -54,15 +54,15 @@ def evolve(H, psi, times, hbar=1.0, start=0.0, step=None):
         raise ValueError("times must be a list of times from the start on that never go back")
     if step is not None:
         positive(step=step)
-    # Time counts from the start, because a short step added to a large time would be rounded, or lost.
-    t = t - start
-    span = t[-1] if len(t) else 0.0
+    span = t[-1] - start if len(t) else 0.0
     most = step or span / 100
     if step is not None and span + step == span:
         raise ValueError("step is too short to count beside the time from the start to the last of the times")
-    now, d, out = 0.0, most, []
+    d, out = most, []
     size = np.linalg.norm(psi)
-    for until in t:
+    for time in t:
+        # The way to each time counts from the one before, because a short step added to a large time would be rounded, or lost.
+        now, until = 0.0, time - start
         while now < until:
             rest = until - now
             h = min(d, rest)
@@ -83,6 +83,7 @@ def evolve(H, psi, times, hbar=1.0, start=0.0, step=None):
             else:
                 now += h
             d = min(most, h * change)
+        start = time
         out.append(psi)
     return np.array(out, dtype=complex).reshape(-1, len(psi))
 

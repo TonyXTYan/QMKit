@@ -257,6 +257,13 @@ fn condensates_levels_and_sites_landmarks() {
         assert!((state[1].im + (t - late).sin()).abs() < 1e-15);
     }
     assert!(levels::evolve(&mut coupled, &start, &[2.0], 1.0, 1.0, Some(1e-17)).is_err());
+    // Nor does a start long ago blur what is short now.
+    let mut begins = |t: f64| {
+        let v = f64::from(u8::from(t > 0.0));
+        [0.0, v, v, 0.0].map(|v| C64::new(v, 0.0)).to_vec()
+    };
+    let states = levels::evolve(&mut begins, &start, &[0.0, 1.0], 1.0, -1e16, None).unwrap();
+    assert!(states[0] == start && (states[1][1].im + 1f64.sin()).abs() < 1e-14);
     let mut cross = |x: f64| [x, 0.0, 0.0, -x].map(|v| C64::new(v, 0.0)).to_vec();
     let lines = levels::follow(&mut cross, &[-1.0, -0.3, 0.4, 1.0]).unwrap();
     assert!(lines[3].values == [1.0, -1.0]);

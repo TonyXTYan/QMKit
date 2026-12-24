@@ -783,6 +783,9 @@ end
     for (start, by) in ((1000.0, 1e-8), (late, 1e-3))
         @test near(only(qm.Levels.evolve(fast(start), [1, 0], [start + 1e-4]; start)), only(qm.Levels.evolve(fast(0), [1, 0], [start + 1e-4 - start])), by)
     end
+    # Nor does a start long ago blur what is short now.
+    begins = qm.Levels.evolve(counted(t -> [0 t>0; t>0 0]), [1, 0], [0, 1e-3, 1]; start = -1e16)
+    @test all(near(got, [cos(t), -im * sin(t)], 1e-14) for (got, t) in zip(begins, (0, 1e-3, 1)))
     @test_throws ArgumentError qm.Levels.evolve(counted(t -> still), state, [2]; start = 1, step = 1e-17)
 
     for (off, now) in ((0, [1, -1]), (1e-6, [-1, 1]))

@@ -20,18 +20,19 @@ matrixAt[f_, v_, size_: All] := With[{h = f[v]},
 
 define[LevelsEvolve, {"H", "psi", "times", "hbar" -> 1, "start" -> 0, "step" -> None},
   "the state at each of the times, from psi at start, for a function H[t] that gives a small matrix. The steps choose their own length, at most step.",
-  Module[{f = #H, psi, now, d, most, span, h, fine, rough, off, change, size, hbar = N[#hbar], start = N[#start], cut},
+  Module[{f = #H, psi, now, d, most, span, h, fine, rough, off, change, size, hbar = N[#hbar], from = #start, until, cut},
     positive[#, "hbar"]; If[#step =!= None, positive[#, "step"]];
     If[Not[VectorQ[Append[#times, #start], NumericQ] && OrderedQ[N[Prepend[#times, #start]]]], refuse["times must be a list of times from the start on that never go back"]];
     psi = N[amplitudes[#psi, "psi"]]; size = Norm[psi];
-    (* Time counts from the start, because a short step added to a large time would be rounded, or lost. *)
-    now = 0.; span = If[#times === {}, 0., N[Last[#times] - #start]];
+    span = If[#times === {}, 0., N[Last[#times] - #start]];
     If[#step =!= None && N[span + #step] - span == 0, refuse["step is too short to count beside the time from the start to the last of the times"]];
     most = d = If[#step === None, span/100, N[#step]];
-    Function[until,
+    Function[time,
+      (* The way to each time counts from the one before, because a short step added to a large time would be rounded, or lost. *)
+      now = 0.; until = N[time - from];
       While[now < until,
         h = Min[d, until - now]; cut = h == until - now;
-        {fine, rough} = magnus[matrixAt[f, start + (now + h #), Length[psi]] & /@ (0.5 + Sqrt[0.15] {-1, 0, 1}), h/hbar];
+        {fine, rough} = magnus[matrixAt[f, N[from] + (now + h #), Length[psi]] & /@ (0.5 + Sqrt[0.15] {-1, 0, 1}), h/hbar];
         off = Norm[(fine - rough) . psi]/size;
         change = If[off > 0, Clip[0.9 (10.^-10/off)^0.2, {0.2, 4.}], 4.];
         If[off > 10^-10 && h > 10^-13 span, d = h change; Continue[]];
@@ -39,7 +40,7 @@ define[LevelsEvolve, {"H", "psi", "times", "hbar" -> 1, "start" -> 0, "step" -> 
         now = If[cut, until, now + h];
         (* A step cut short by the time asked for says nothing about the next, unless it was too long already. *)
         If[Not[cut] || change < 1, d = Min[most, h change]]];
-      psi] /@ N[#times - #start]] &]
+      from = time; psi] /@ #times] &]
 
 (* The levels at a new place, each put where the state goes on that it holds most of, and whether nothing is left in doubt: that no two have
    changed places, and each is clearly the same. Equal ones, no further apart than near, are mixed until they fit. A level is a value, and a state is a row here. *)

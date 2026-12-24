@@ -1720,8 +1720,8 @@ fn levels_of(a: &mut Args) -> Result<Eigh> {
 }
 
 /// H is a function on the caller's side, so its evolution goes step by step. what, then: 0 hbar, start, step (0 for none), times… → a pace of
-/// four numbers, of which the first is the time since the start and the second the next step's length, and the three shares of a step at which H is
-/// wanted; 1 the pace, until (since the start too), hbar, psi, the three matrices → 1 if the step counts, the pace after it, and the state it leads to, where the
+/// four numbers, of which the first is the time since the last of the times (0 as each new way begins) and the second the next step's length, and the three shares of a step at which H is
+/// wanted; 1 the pace, until (counted likewise), hbar, psi, the three matrices → 1 if the step counts, the pace after it, and the state it leads to, where the
 /// length was the smaller of the pace's and until − now; 2 the levels at one place, as `levels_of` reads them, and at the next, and how
 /// far apart equal ones may be → 1 if they are surely the same ones, the levels put in line, and the matrix of their states; 3 the levels at
 /// one place, a count and the numbers, and at the next → how far apart equal ones may be, and 1 if two at the first place are.
