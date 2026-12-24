@@ -1,0 +1,61 @@
+=== date ===
+Thu Dec 24 09:18:39 PST 2026
+=== uname ===
+Darwin 25.6.0 Darwin Kernel Version 25.6.0: Fri Jul 31 19:16:43 PDT 2026; root:xnu-12377.161.14~5/RELEASE_ARM64_VMAPPLE arm64
+=== sw_vers ===
+ProductName:		macOS
+ProductVersion:		26.6.2
+BuildVersion:		25G83
+=== hardware ===
+Hardware:
+
+    Hardware Overview:
+
+      Model Name: Apple Virtual Machine 1
+      Model Identifier: VirtualMac2,1
+      Model Number: VM0001LL/A
+      Chip: Apple M5 Pro (Virtual)
+      Total Number of Cores: 6
+      Memory: 10 GB
+      System Firmware Version: 18000.161.10
+      OS Loader Version: 18000.161.10
+
+=== cpu ===
+Apple M5 Pro (Virtual)
+6
+6
+6
+10737418240
+65536
+8388608
+=== gpu ioreg ===
+    | |   "IONameMatched" = "AppleVirtualPlatformARM"
+    | |       "IONameMatched" = "cpu"
+    | |       "IONameMatched" = "cpu"
+    | |       "IONameMatched" = "cpu"
+    | |       "IONameMatched" = "cpu"
+    | |       "IONameMatched" = "cpu"
+    | |       "IONameMatched" = "cpu"
+    | |   |   "IONameMatched" = "buttons"
+    | |       "IONameMatched" = "ARM,psci"
+    | |   |   "IONameMatched" = "arm-io,vmapple1"
+=== python ===
+Python 3.14.8
+=== node ===
+v24.22.1
+=== rust ===
+rustc 1.85.1 (4eb161250 2025-03-15)
+cargo 1.85.1 (d73d2caf9 2024-12-31)
+=== julia ===
+julia version 1.13.5
+=== chrome ===
+Google Chrome 159.0.8154.108 
+=== safari ===
+26.6.2
+=== wolfram ===
+wolframscript not found
+=== git ===
+111adaf862303fba1113de0372cbce7c32cbce42
+## cursor/cross-language-benchmark-5459
+ M .gitignore
+?? benchmarks/cross/

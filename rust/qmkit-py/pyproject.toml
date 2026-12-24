@@ -27,4 +27,5 @@ dynamic = ["version"]
 module-name = "qmkit_rs._qmkit_rs"
 python-source = "python"
 bindings = "pyo3"
-strip = true
+# Not stripped, here and in Cargo.toml: what the pinned Rust 1.85.1 strips, macOS 27 refuses to load.
+strip = false
