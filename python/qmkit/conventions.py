@@ -42,6 +42,10 @@ def convert(value, quantity, source, target):
     return out if v.ndim else float(out)
 
 
+def _plain(v):
+    return v if np.ndim(v) else np.asarray(v).item()
+
+
 class Fourier:
     """φ'(q) = factor ∫ψ(x) e^{−i·scale·q·x} dx, and ψ(x) = inverse ∫φ'(q) e^{+i·scale·q·x} dq."""
 
@@ -55,10 +59,10 @@ class Fourier:
         self.weight = self.inverse / self.factor
 
     def from_core(self, k, phi):
-        return {"q": np.asarray(k, dtype=float) / self.scale, "phi": np.asarray(phi) * (self.factor * math.sqrt(2 * _PI))}
+        return {"q": _plain(np.asarray(k, dtype=float) / self.scale), "phi": _plain(np.asarray(phi) * (self.factor * math.sqrt(2 * _PI)))}
 
     def to_core(self, q, phi):
-        return {"k": np.asarray(q, dtype=float) * self.scale, "phi": np.asarray(phi) / (self.factor * math.sqrt(2 * _PI))}
+        return {"k": _plain(np.asarray(q, dtype=float) * self.scale), "phi": _plain(np.asarray(phi) / (self.factor * math.sqrt(2 * _PI)))}
 
 
 def fourier(name="symmetric", sign=-1, hbar=1.0, factor=None, scale=None):

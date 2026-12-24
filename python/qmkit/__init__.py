@@ -3,6 +3,7 @@ behind the demo gallery (phase space, hydrogen, a driven qubit, a Bell test, a q
 interference, quantum reference frames, a tilted lattice, Grover's search, Shor's algorithm, a trapped-ion gate, the quantum
 Zeno effect, correlated atoms, large spins, a condensate, teleportation and Bragg pulses), and
 small systems of any kind: Hermitian matrices, levels that change in time, density matrices with loss, number states, and bosons on a few sites.
+Around the formulas: unit systems and a converter, errors carried through any calculation, and textbook conventions.
 
 The API is specified in spec/api.md; conventions are in spec/conventions.md.
 """

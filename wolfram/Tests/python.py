@@ -293,7 +293,7 @@ for name, made in (("ATOMIC", "UnitsAtomic"), ("LAB_ATOM", "UnitsLabAtom")):
 for system, made in ((u.relativistic("keV"), 'UnitsRelativistic["keV"]'), (u.scaled(3, 0.7, u.ATOMIC), 'UnitsScaled[3, 7/10, UnitsAtomic]'), (u.recoil(3, 0.7), 'UnitsRecoil[3, 7/10]')):
     row(f'{made} /@ {{"hbar", "h", "c", "m_e", "k_B", "m_u"}}', [getattr(system, f) for f in ("hbar", "h", "c", "m_e", "k_B", "m_u")])
 row('UnitsConvert[{v, 2}, "energy", UnitsRelativistic["MeV"], "h kHz"]', u.convert([0.7, 2], "energy", u.relativistic("MeV"), "h kHz"), v="7/10")
-row('UncertaintyCovariance[{1/10, 1/5}, {{1, r}, {r, 1}}]', qm.uncertainty.covariance([0.1, 0.2], [[1, 0.5], [0.5, 1]]).ravel(), r="1/2")
+row('UncertaintyCovariance[{1/10, 1/5}, {{1, 1/2}, {1/2, 1}}]', qm.uncertainty.covariance([0.1, 0.2], [[1, 0.5], [0.5, 1]]).ravel())
 got = qm.uncertainty.propagate(lambda x, y: [x * y, x + y], [3, 2], qm.uncertainty.covariance([0.1, 0.2], [[1, 0.5], [0.5, 1]]))
 row('Values[KeyDrop[UncertaintyPropagate[{#1 #2, #1 + #2} &, {3, 2}, {{1/100, 1/100}, {1/100, 1/25}}], {"method", "linear"}]]', [v for k, v in got.items() if k not in ("method", "linear")], 1e-10)
 

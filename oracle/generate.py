@@ -1521,9 +1521,9 @@ for name, values, errors, rho in [("well", [1.3, 0.7], [0.013, 0.004], 0.0), ("t
                                   ("sum", [1.0, 2.0], [0.3, 0.2], 0.5), ("product", [3.0, -2.0], [0.1, 0.2], 0.9), ("cubic", [1.5, 2.0], [0.02, 0.0], 0.0)]:
     slope, sigma = spread(name, values, product_of(errors, rho))
     p = {"f": name, "values": values, "errors": errors, "correlation": rho, "method": "derivative"}
-    add("uncertainty.sigma", p, sigma, 1e-7 if name in ("tunnel", "well") else 1e-11)
+    add("uncertainty.sigma", p, sigma, 1e-10)
     for i in (0, 1):
-        add("uncertainty.contributions", {**p, "at": i}, abs(slope[i]) * errors[i], 1e-7 if name in ("tunnel", "well") else 1e-11)
+        add("uncertainty.contributions", {**p, "at": i}, abs(slope[i]) * errors[i], 1e-10)
 # With independent errors a, b the parts of f that the tangent leaves out are, for xy, uv with u, v the errors, of mean square a²b²; and for x³ + y²,
 # 3xu² + u³ + v², of mean square 27x²a⁴ + 15a⁶ + 6xa²b² + 3b⁴.
 for name, values, errors in [("product", [3.0, -2.0], [0.1, 0.2]), ("product", [0.5, 0.2], [0.3, 0.3]), ("cubic", [1.5, 2.0], [0.2, 0.3]), ("cubic", [0.1, 2.0], [0.2, 0.3]), ("sum", [1.0, 2.0], [0.3, 0.2])]:
@@ -1531,8 +1531,8 @@ for name, values, errors in [("product", [3.0, -2.0], [0.1, 0.2]), ("product", [
     left = {"product": a**2 * b**2, "cubic": 27 * x**2 * a**4 + 15 * a**6 + 6 * x * a**2 * b**2 + 3 * b**4, "sum": mp.mpf(0)}[name]
     sigma = spread(name, values, product_of(errors))[1]
     p = {"f": name, "values": values, "errors": errors, "correlation": 0.0, "method": "derivative"}
-    add("uncertainty.nonlinearity", p, mp.sqrt(left) / sigma, 1e-9)
-    add("uncertainty.sigma_error", p, mp.sqrt(left), 1e-9)
+    add("uncertainty.nonlinearity", p, mp.sqrt(left) / sigma, 1e-10)
+    add("uncertainty.sigma_error", p, mp.sqrt(left), 1e-10)
 # Samples from given draws: the normal numbers of Box and Muller, and the statistics of a short list.
 draws = [float(mp.nstr(mp.frac((i + 1) * mp.sqrt(5) / 3 + (i % 7) * mp.sqrt(2)), 12)) for i in range(48)]
 for name, values, errors, rho in [("tunnel", [5.0, 2.0], [0.2, 0.3], 0.0), ("product", [0.5, 0.2], [0.3, 0.4], -0.8)]:
@@ -1549,11 +1549,11 @@ for name, values, errors, rho in [("tunnel", [5.0, 2.0], [0.2, 0.3], 0.0), ("pro
     p = {"f": name, "values": values, "errors": errors, "correlation": rho, "method": "sampling", "samples": count, "draws": draws}
     add("uncertainty.mean", p, mean, 1e-10)
     add("uncertainty.sigma", p, sigma, 1e-10)
-    add("uncertainty.sigma_error", p, sigma * mp.sqrt((m4 / m2**2 - 1) / (4 * count)), 1e-9)
+    add("uncertainty.sigma_error", p, sigma * mp.sqrt((m4 / m2**2 - 1) / (4 * count)), 1e-10)
     for field, share in (("low", mp.ncdf(-1)), ("high", mp.ncdf(1))):
         place = share * (count - 1)
         i = int(mp.floor(place))
-        add(f"uncertainty.{field}", p, got[i] + (place - i) * (got[i + 1] - got[i]), 1e-9)
+        add(f"uncertainty.{field}", p, got[i] + (place - i) * (got[i + 1] - got[i]), 1e-10)
 
 # --- conventions: each by what defines it in a book ---------------------------------------------------------------------------------------
 

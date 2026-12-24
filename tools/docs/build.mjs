@@ -33,6 +33,7 @@ export const CONTENTS = [
     ["grids", "docs/grids.md", "Grids and transforms"],
     ["evolution", "docs/evolution.md", "Evolving a wave"],
     ["states", "docs/states.md", "States and scattering"],
+    ["units", "docs/units.md", "Units, errors, conventions"],
   ]],
   ["Physics", [
     ["interference", "docs/interference.md", "Interference and entanglement"],

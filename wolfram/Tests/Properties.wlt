@@ -278,3 +278,32 @@ VerificationTest[With[{g = GridPeriodic[8, 1], v = ConstantArray[0, 8]}, {refuse
     refused[SpinMatrices[0.3]], refused[LevelsEvolve[{{0, 1}, {0, 0}} &, {1, 0}, {1}]], refused[LevelsEvolve[IdentityMatrix[2] &, {1, 0}, {1, 0}]], refused[LevelsEvolve[IdentityMatrix[3] &, {1, 0}, {1}]],
     refused[LevelsFollow[IdentityMatrix[2] &, {}]], refused[HubbardChain[0, 2]], refused[HubbardChain[2, 2, -1]], refused[HubbardChain[9, 9]], refused[HubbardChain[1, 201]], refused[HubbardChain[2, 2]["numbers", {1, 0}]], refused[HubbardLobe[1/2, 0]]}],
   ConstantArray[True, 18], TestID -> "condensates, levels and sites refuse wrong input"]
+
+(* Units, errors and conventions. *)
+VerificationTest[Module[{rb = UnitsRecoil[86.909180527, 2 Pi/0.780241209686, UnitsLabAtom], all},
+    all = {UnitsSI, UnitsEVNMFS, UnitsAtomic, UnitsLabAtom, UnitsRelativistic["eV"], UnitsRelativistic["TeV"]};
+    {And @@ Flatten[Table[near[UnitsConvert[1, q, s, s[q]], 1, 10^-11], {s, all}, {q, {"mass", "length", "time", "energy", "temperature"}}]],
+     And @@ Flatten[Table[near[UnitsConvert[s[First[c]], c[[2]], s, Last[c]], 1, 10^-11], {s, Append[all, rb]},
+       {c, {{"hbar", "action", "hbar"}, {"h", "action", "h"}, {"c", "velocity", "c"}, {"m_e", "mass", "m_e"}, {"m_u", "mass", "u"}, {"k_B", {1, 2, -2, -1}, "k_B"}}}]],
+     near[UnitsConvert[1, "time", UnitsAtomic, "s"] 10^17, 2.4188843265864, 10^-12], near[UnitsConvert[1, "energy", rb, "h kHz"], 3.771, 10^-4], UnitsConvert[v, "length", "um", "nm"]}],
+  {True, True, True, True, 1000 v}, TestID -> "units by their labels, their constants and published numbers"]
+VerificationTest[Module[{small = UncertaintyPropagate[Exp, 0, 0.05], large, s = 0.8, root, cov, both},
+    SeedRandom[1];
+    large = UncertaintyPropagate[Exp, 0, s, "samples" -> 20000];
+    root = UncertaintyPropagate[ScatterBarrier[#, 1]["T", 1] &, 1, 0.6, "method" -> "derivative"];
+    cov = UncertaintyCovariance[{0.1, 0.2}, {{1, 0.5}, {0.5, 1}}];
+    both = UncertaintyPropagate[{#1 + #2, #1 - #2} &, {1, 2}, cov];
+    {small["method"], small["linear"], near[small["sigma"], 0.05, 10^-7], large["method"], large["linear"], Abs[large["sigma"] - Sqrt[Exp[s^2] (Exp[s^2] - 1)]] < 5 large["sigma_error"],
+     near[large["low"], Exp[-s], 0.02], root["sigma_error"], root["linear"], near[both["covariance"], {{0.07, -0.03}, {-0.03, 0.03}}, 10^-13],
+     near[UncertaintyPropagate[{#1 + #2, #1 - #2}/2 &, both["value"], both["covariance"]]["covariance"], cov, 10^-13]}],
+  {"derivative", True, True, "sampling", False, True, True, Infinity, False, True, True}, TestID -> "errors through a calculation"]
+VerificationTest[Module[{w = ConventionsInfiniteWell[s, "centred"]},
+    {Table[Simplify[w["psi", n, x] - Sqrt[2/s] If[OddQ[n], Cos, Sin][n Pi x/s], s > 0 && -s/2 < x < s/2], {n, 4}], w["mean_x", 2], Simplify[w["x_matrix", 1, 2]],
+     Simplify[Superpose[w, {1, 1}]["mean_x", 0]], Simplify[ConventionsConvert[a, "gaussian_width", "exponent", "sigma"], a > 0]}],
+  {{0, 0, 0, 0}, 0, 16 s/(9 Pi^2), 16 s/(9 Pi^2), 1/(2 Sqrt[a])}, TestID -> "textbook conventions, as formulas"]
+VerificationTest[{refused[UnitsConvert[1, "energy", UnitsNatural, "eV"]], refused[UnitsConvert[1, "length", "nm", "s"]], refused[UnitsConvert[1, "length", "furlong", "m"]], refused[UnitsConvert[1, "length", "m/", "m"]],
+    refused[UnitsConvert[1, "length", "m^1.5", "m"]], refused[UnitsConvert[1, "size", "m", "m"]], refused[UnitsRelativistic["J"]], refused[UnitsScaled[0, 1]], refused[UncertaintyPropagate[Identity, 1, -1]],
+    refused[UncertaintyPropagate[Identity, 1, 1, "method" -> "best"]], refused[UncertaintyPropagate[I &, 1, 1]], refused[UncertaintyPropagate[Plus, {1, 1}, {{1, 2}, {2, 1}}]], refused[UncertaintyPropagate[Identity, 1, 1, "samples" -> 5]],
+    refused[UncertaintyCovariance[{1, 1}, {{2, 0}, {0, 1}}]], refused[ConventionsConvert[1, "size", "radius", "width"]], refused[ConventionsConvert[0, "decay", "population", "lifetime"]], refused[ConventionsFourier["mine"]],
+    refused[ConventionsFourier["scale" -> 0]], refused[ConventionsFourier["factor" -> -1]], refused[ConventionsInfiniteWell[1, "left"]], refused[ConventionsFiniteWell[1, 1, "zero" -> "top"]]},
+  ConstantArray[True, 21], TestID -> "units, errors and conventions refuse wrong input"]

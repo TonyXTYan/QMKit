@@ -3,8 +3,8 @@
 This is the contract that every implementation meets: the 1D teaching toolkit, one particle on a 2D grid (`Grid2D`, `solve2d`, and `evolve2d` with a
 vector potential), and the physics behind the demos (`phase_space`, `hydrogen`, `qubit`, `bell`, `eraser`, `ghost`, `paths`, `hom`,
 `frames`, `lattice`, `grover`, `shor`, `ions`, `zeno`, `hbt`, `spin`, `condensate`, `teleport` and `bragg`), and small systems held in a matrix
-(`matrix`, `levels`, `density`, `lindblad`, `fock`, `cavity` and `hubbard`). N-D grids, `System`, `Hamiltonian`,
-Bragg potentials on a grid and the lab-atom units are step 2 of [`docs/design.md`](../docs/design.md) and are not built yet.
+(`matrix`, `levels`, `density`, `lindblad`, `fock`, `cavity` and `hubbard`). Around the formulas stand `units`, `uncertainty` and `conventions`. N-D grids, `System`, `Hamiltonian` and
+Bragg potentials on a grid are step 2 of [`docs/design.md`](../docs/design.md) and are not built yet.
 
 Every implementation (Python `qmkit`, JavaScript `qmkit.js`, Rust through `qmkit_rs` and the wasm build, the Julia package `QMKit`, and the
 Wolfram Language paclet)
@@ -44,14 +44,30 @@ Every physics constructor takes `m` and `hbar`, both defaulting to 1. Nothing re
 
 ## `units`
 
-| Name | Length | Time | Energy | `hbar` | `m_e` |
-|---|---|---|---|---|---|
-| `NATURAL` | 1 | 1 | 1 | 1 | 1 |
-| `SI` | m | s | J | 1.054571817…e-34 | 9.1093837139e-31 |
-| `EV_NM_FS` | nm | fs | eV | 0.6582119569… | 5.68563… (eV fs² / nm²) |
+| Name | Length | Time | Energy | Temperature | `hbar` | `m_e` | Set to 1, `ones` |
+|---|---|---|---|---|---|---|---|
+| `NATURAL` | 1 | 1 | 1 | 1 | 1 | 1 | `hbar`, `m` |
+| `SI` | m | s | J | K | 1.054571817…e-34 | 9.1093837139e-31 | |
+| `EV_NM_FS` | nm | fs | eV | K | 0.6582119569… | 5.68563… (eV fs² / nm²) | |
+| `ATOMIC` | `a0` | `hbar/Eh` | `Eh` | K | 1 | 1 | `hbar`, `m_e`, `e`, `4 pi eps0` |
+| `LAB_ATOM` | µm | ms | u µm²/ms² | nK | 63.50779… | 5.48579…e-4 | |
 
-Each unit system also carries `h`, `c` and its unit labels (`length`, `time`, `energy`, `mass`). Values are CODATA
-2022; `h`, `c` and `e` are exact, so `hbar` is too.
+| Function | Value |
+|---|---|
+| `relativistic(energy)` | `ħ = c = k_B = 1`, with energies in `"eV"`, `"keV"`, `"MeV"`, `"GeV"` or `"TeV"` |
+| `scaled(m, length, base=SI)` | `ħ = m = k_B = 1` for a particle of mass `m`, with `length` as the unit of length, both in the units of `base`. Its unit of time is `m·length²/ħ` |
+| `recoil(m, k, base=SI)` | `ħ = k = E_r = k_B = 1`, `E_r = ħ²k²/2m`. So the mass is ½, and `m_e` and the rest are in units of `2m` |
+| `convert(value, quantity, source, target)` | `value` (a number or a list) from the units of `source` into those of `target`. All four are positional. Each side is a unit system or a unit as text |
+
+Each unit system also carries `h`, `c`, `k_B`, the atomic mass constant `m_u`, its unit labels (`length`, `time`, `energy`, `mass`, `temperature`), `ones`, and `scale`, the
+sizes of its units of mass, length, time and temperature in kg, m, s and K. JavaScript spells `mE`, `kB` and `mU`. `NATURAL` leaves its sizes open: there `scale` and `m_u` are empty
+(`None`, `null`, `nothing`), and `convert` and `base` refuse it. Its `c` and `m_e` are placeholders: with `ħ = m = 1` alone, `c` depends on the length. Values are CODATA 2022; `h`, `c`, `e` and `k_B` are exact, so `hbar` is too.
+
+* **Quantities:** `mass`, `length`, `time`, `temperature`, `energy`, `momentum`, `velocity`, `acceleration`, `force`, `wavenumber`, `frequency`, `action`, or the exponents of mass, length,
+  time and temperature as four numbers: `[1, 3, −2, 0]` for the `g` of a condensate on a line, `[0, −½, 0, 0]` for a wave there.
+* **Units as text:** names with a space between them, `^` and a whole number for a power, and one `/` at most, with all that follows below it: `"eV fs^2/nm^2"`, `"1/um"`. The names are `kg`, `u`,
+  `m_e`, `angstrom`, `a0`, `min`, `Eh`, the constants `h`, `hbar`, `c` and `k_B`, and `g`, `m`, `s`, `Hz`, `N`, `J`, `eV`, `K`, which take `f p n u m c k M G T` in front (`µ` for `u` too).
+  A unit of another quantity is refused. `Hz` is `1/s`, and no `2π` is ever added.
 
 ## `Grid` (1D)
 
@@ -787,6 +803,74 @@ negative. A ring of two sites has one bond, not two.
 `hubbard.lobe(mu, filling=1)`: the largest `zJ/U` at which a lattice with `z` neighbours to each site is a Mott insulator with `filling` atoms on each site, in mean field:
 `(n − μ)(μ − n + 1)/(1 + μ)` for the chemical potential `μ` in units of `U`, from `n − 1` to `n`, and 0 outside.
 
+## Around a formula
+
+### `uncertainty`
+
+`uncertainty.propagate(f, values, errors, method="auto", tolerance=0.1, samples=2000, random)`: what the errors of `values` make of `f(*values)`. The first three are positional.
+
+* `f` takes the values one by one and gives a real number or a list of them, as many each time.
+* `errors` holds one standard deviation for each value, or is their covariance matrix (in JavaScript a list of rows). For a single input `values` and `errors` may be plain numbers.
+* `method` is `"derivative"`, `"sampling"`, or `"auto"`: derivatives if `linear`, and otherwise sampling.
+* `random` gives numbers from 0 up to but not 1, by default the language's own. Pairs `u, v` of them become the normal numbers `√(−2 ln(1−u))·cos 2πv` and `…·sin 2πv`, which go to the inputs in turn,
+  so the same numbers give the same result in every implementation.
+
+| Field | By derivatives | By sampling |
+|---|---|---|
+| `value` | `f` at `values` | the same |
+| `method` | `"derivative"` | `"sampling"` |
+| `sigma` | `√(gᵀCg)`, `g` the gradient and `C` the covariance matrix | the standard deviation of the samples |
+| `low`, `high` | `value ∓ sigma` | where 15.87 % and 84.13 % of the samples lie below |
+| `mean` | `value` | the mean of the samples |
+| `sigma_error` | `nonlinearity·sigma` | the standard error of `sigma`, `σ√((m₄/m₂² − 1)/4N)` |
+| `covariance` | of the outputs, `JCJᵀ` | of the outputs |
+| `nonlinearity` | the root mean square of `f` less its tangent over the errors, over `sigma`; infinite where `f` refuses a place it needs | the same, and empty if `method="sampling"` was asked for, as are the two below |
+| `linear` | whether `nonlinearity ≤ tolerance`, for all outputs | |
+| `contributions` | `\|∂f/∂x_i\|·σ_i` for each input. With a covariance matrix they do not add up as squares | |
+
+If `f` gives a list, the fields are lists, `contributions` has a row for each input and `covariance` is a matrix.
+
+* The derivative is `(8(f₁ − f₋₁) − (f₂ − f₋₂))/12h` with `h = 0.1σ_i`.
+* With `C = LLᵀ` and `L` lower triangular, `f` is asked at `values + z·L_j` for the five Gauss–Hermite points `z = 0, ±√(5∓√10)`, and at `values + √(5−√10)·(L_j + L_k)` for every two columns, which gives
+  their product term. That makes `nonlinearity` exact for a polynomial of fourth order at most in which two inputs meet only as a product. `|σ_true − sigma|` and `|mean − value|` are then at most `sigma_error`.
+* What `f` raises about its input there counts as not linear. Anywhere else, and any other kind of error, it comes out as it is.
+
+`uncertainty.covariance(errors, correlation)`: the matrix `ρ_ij σ_i σ_j`. One that no errors can have is refused, one that leaves a direction without spread is not.
+
+### `conventions`
+
+`conventions.convert(value, quantity, source, target)`: a number or a list from one convention into another, all positional. The library's own name comes first.
+
+| Quantity | Names, for the library's `v` |
+|---|---|
+| `gaussian_width` | `sigma` = `v`, `amplitude` = `√2 v`, `waist` = `2v`, `fwhm` = `2√(2 ln 2) v`, `exponent` = `1/(4v²)` |
+| `size` | `width` = `v`, `half_width` = `v/2` |
+| `frequency` | `angular` = `v`, `cycles` = `v/2π`, `period` = `2π/v` |
+| `rabi` | `full` = `v` (`H = ½ħvσ_x`), `half` = `v/2`, `cycles` = `v/2π` |
+| `detuning` | `light_minus_atom` = `v`, `atom_minus_light` = `−v` |
+| `decay` | `population` = `v`, `amplitude` = `v/2`, `lifetime` = `1/v`, `half_life` = `ln 2/v`, `linewidth` = `v/2π` |
+| `lattice_depth` | `full` = `v` (`V sin²`), `cosine` = `v/2` |
+
+`conventions.fourier(name="symmetric", sign=-1, hbar=1, factor, scale)`: the transform `φ'(q) = factor ∫ψ e^{−i·scale·q·x} dx`. The names are `symmetric`, `one_sided`, `forward`, `cycles` and
+`momentum`, the last with `hbar`; a `factor` or `scale` takes the place of the named one's, and `sign` is that of `i` in the forward transform.
+
+| Member | Value |
+|---|---|
+| `factor`, `scale` | as they stand in the formula, `scale` with its sign |
+| `inverse` | `\|scale\|/(2π·factor)`, in front of the transform back |
+| `weight` | `inverse/factor`: `weight·∫\|φ'\|²dq = ∫\|ψ\|²dx` |
+| `from_core(k, phi)` | `{q, phi}`: `q = k/scale` and `φ' = factor·√(2π)·φ`, for one number or a list, in the order given |
+| `to_core(q, phi)` | `{k, phi}`, the way back |
+
+`conventions.infinite_well(size, layout="from_zero", m=1, hbar=1)` has the members of `wells.infinite`, and `conventions.finite_well(V0, size, layout="half_width", zero="rim", m=1, hbar=1)` the `count`,
+`energy` and `psi` of `wells.finite`.
+
+* `layout` is `"from_zero"` (`0 < x < size`), `"centred"` (`−size/2 < x < size/2`) or `"half_width"` (`−size < x < size`).
+* About zero the infinite well's states are `√(2/L) cos(nπx/L)` for odd `n` and `+√(2/L) sin(nπx/L)` for even `n`, and `x_matrix` has the signs that go with that.
+* `zero="bottom"` counts the energy from the bottom of the finite well.
+* Both also have `left`, `right`, the library's well as `core`, and `shift` and `lift`: `x_core = x + shift` and `E = E_core + lift`.
+* They serve `superpose` as a basis, but not in the Rust track, which takes its own three wells.
+
 ## Errors
 
 Invalid input raises (`ValueError` in Python, `RangeError` in JavaScript, `ArgumentError` in Julia, a message and a `Failure` in the Wolfram Language): a non-positive width, mass, `hbar`,
@@ -796,5 +880,5 @@ of two; a momentum past `πħ/(2dx)` in `wigner`; a negative `kappa`; hydrogen n
 an unknown plane; `classical` pairs with `delta > 2 spread`; an `overlap`, `purity` or `reflectivity` outside its range; unknown
 `statistics`; an opening with `y0 ≥ y1`; a path of fewer than two points; a `psi` that is not square with an even side in `frames`; a negative lattice `depth`, a zero force,
 a band outside 0 to 12 or a grid with a broken period in `lattice`; more marked places than items, negative steps or looks in `grover`; a number outside its range, or a `base`
-that shares a factor with the modulus where an order is asked for, in `shor`; a zero `detuning` or a negative `nbar` or `heating` in `ions`; `n < 1` looks in `zeno`; a negative `blur` in `hbt`; a `j` that is not a whole number of halves, sizes past their limits, an `s` outside `[−1, 1]`, a `twist` that is not symmetric, a time that is too long, or the zero state in `spin`; a temperature of 0 or a negative flight or `a` in `condensate`; an arrow longer than 1, a `quality` outside `[0, 1]` or an unknown answer in `teleport`; an `order` below 1, a negative `rabi`, an unknown `shape` or times that go back in `bragg`; a matrix that is not square or not finite, an `H` that is not Hermitian, `dims` that do not make up the system or a `keep` that is not among them, a state of zeros, a trace that is not positive in `purity` and `entropy`, times that go back, a `random` outside `[0, 1)` or more than one steady state in `lindblad`, a negative `mean`, a `size` below 1 or more than 8 modes of fermions in `fock`; a `g` that is not finite, or fewer than 4 points, in `condensate`; rows of `V` that do not make a Hermitian matrix in `coupled`; no `values`, or a `step` that is not positive, in `levels`; no atoms or sites, a negative `J` or too many states in `hubbard`; negative counts; `n < 1` in the square wells or `n < 0` in the oscillator; a transform on a Dirichlet grid; `series_coeff` with
+that shares a factor with the modulus where an order is asked for, in `shor`; a zero `detuning` or a negative `nbar` or `heating` in `ions`; `n < 1` looks in `zeno`; a negative `blur` in `hbt`; a `j` that is not a whole number of halves, sizes past their limits, an `s` outside `[−1, 1]`, a `twist` that is not symmetric, a time that is too long, or the zero state in `spin`; a temperature of 0 or a negative flight or `a` in `condensate`; an arrow longer than 1, a `quality` outside `[0, 1]` or an unknown answer in `teleport`; an `order` below 1, a negative `rabi`, an unknown `shape` or times that go back in `bragg`; a matrix that is not square or not finite, an `H` that is not Hermitian, `dims` that do not make up the system or a `keep` that is not among them, a state of zeros, a trace that is not positive in `purity` and `entropy`, times that go back, a `random` outside `[0, 1)` or more than one steady state in `lindblad`, a negative `mean`, a `size` below 1 or more than 8 modes of fermions in `fock`; a `g` that is not finite, or fewer than 4 points, in `condensate`; rows of `V` that do not make a Hermitian matrix in `coupled`; no `values`, or a `step` that is not positive, in `levels`; no atoms or sites, a negative `J` or too many states in `hubbard`; `NATURAL` in `convert`, a unit that is unknown or of another quantity in `units`; no `values`, a negative error, a covariance matrix that no errors can have, fewer than 10 `samples`, or an `f` that gives no real and finite number in `uncertainty`; an unknown name, a `scale` of 0, or a number that is not positive where a power is taken in `conventions`; negative counts; `n < 1` in the square wells or `n < 0` in the oscillator; a transform on a Dirichlet grid; `series_coeff` with
 `L < 2a`; `superpose` with all-zero coefficients; `T` of the finite well at `E ≤ 0`.

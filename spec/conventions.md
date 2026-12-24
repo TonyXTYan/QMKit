@@ -1,7 +1,8 @@
 # Conventions
 
 Position is `x`, and the infinite well has width `L` on `0 < x < L`, as in Griffiths. Geometry is always explicit in the API, so a textbook that
-puts the well on `−L/2 < x < L/2` maps to a shifted `x`, not to different functions.
+puts the well on `−L/2 < x < L/2` maps to a shifted `x`, not to different functions. [`conventions`](api.md#conventions) does that and other translations, and
+[Units, errors and conventions](../docs/units.md#conventions) explains them.
 
 ## 1. Units
 
@@ -12,7 +13,7 @@ u = qm.units.EV_NM_FS
 well = qm.wells.infinite(L=1.0, m=u.m_e, hbar=u.hbar)   # an electron in a 1 nm box, energies in eV
 ```
 
-`NATURAL` sets `ħ = m = 1`. Results carry whatever units the inputs had.
+`NATURAL` sets `ħ = m = 1`. Results carry whatever units the inputs had. [`units`](api.md#units) has more systems, each of which names in `ones` what it sets to 1, and converts between them.
 
 ## 2. Grids
 

@@ -210,7 +210,7 @@ for the demo gallery in `demos/`. It keeps the array layout of the planned N-D g
 same day, and with them, on both tracks: a vector potential in `evolve2d`, and `phase_space`, `hydrogen`, `qubit` and `bell`. The
 quantum eraser and ghost imaging followed, with `eraser` and `ghost`, then `paths`, `hom`, `frames`, `lattice` and `zeno`, then `grover`,
 `shor` and `ions`, and `hbt`, `spin`, `condensate` and `teleport`: twenty-nine demos in all, six of them to play with.
-Still step 2: `System`, `Hamiltonian`, more than two dimensions, and the lab-atom units.
+Still step 2: `System`, `Hamiltonian` and more than two dimensions.
 
 Status, 2026-12-23: `bragg`, pulses of an optical lattice in momentum space with every order kept, is built on both tracks for the first
 tool among the demos, a Bragg pulse calculator. It is new code, not the N-D split-step of step 2. The second tool puts two resonances in one
@@ -225,6 +225,11 @@ On 2026-12-24 three more followed, in every implementation: the one-dimensional 
 `evolve1d.split_step`), several coupled levels (`levels.evolve` under a matrix that changes in time, `levels.follow` along a parameter, `spin.matrices`, and
 `evolve1d.coupled` for levels that move) and bosons on a few lattice sites (`hubbard`). The condensate is found by conjugate gradients on the unit sphere and not in
 imaginary time, whose last digits are slow to come and depend on the step.
+
+The same day, what goes around a formula, in every implementation: `units` got atomic, cold-atom, recoil and `ħ = c = 1` units and a converter, `uncertainty` carries errors through any
+calculation, and `conventions` translates what textbooks choose differently (section 6's second job; the symbol sets are still to come). No formula and no default changed. The Rust core cannot call
+back to its host, so there `uncertainty` says where to ask the function and what the answers mean, and the host asks. `units` knows no particles, so a field theory can use it: charges and fields are left
+out, since there units differ by where the `4π` goes.
 
 ## 11. Open decisions
 

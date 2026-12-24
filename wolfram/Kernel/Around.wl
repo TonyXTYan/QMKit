@@ -116,10 +116,10 @@ layouts = <|"from_zero" -> {0, 1}, "centred" -> {-1/2, 1}, "half_width" -> {-1, 
 pick[what_, name_, among_] := Lookup[among, Key[name], refuse[what, " must be one of ", StringRiffle[Keys[among], ", "], ", got ", name]]
 
 define[ConventionsConvert, {"value", "quantity", "source", "target"}, "the value of a quantity such as \"gaussian_width\" in the convention source, in the convention target.",
-  Module[{table = pick["quantity", #quantity, translations], a, p, b, q, v = #value},
+  Module[{name = #quantity, table = pick["quantity", #quantity, translations], a, p, b, q, v = #value},
     {a, p} = pick["source", #source, table]; {b, q} = pick["target", #target, table];
     Which[#source === #target, v, p == q == 1, v b/a,
-      True, Scan[positive[<|#quantity -> #1|>, #quantity] &, Flatten[{v}]]; b (v/a)^(q/p)]] &]
+      True, Scan[Function[one, positive[<|name -> one|>, name]], Flatten[{v}]]; b (v/a)^(q/p)]] &]
 
 defineObject[ConventionsFourier, {"name" -> "symmetric", "sign" -> -1, "hbar" -> 1, "factor" -> None, "scale" -> None},
   "the transform phi(q) = factor Integrate[psi[x] Exp[-I scale q x], x], by a name (\"symmetric\", \"one_sided\", \"forward\", \"cycles\" or \"momentum\") or by its own factor and scale.",

@@ -7,7 +7,7 @@ QMKit is built twice, on purpose. One track is Python with a JavaScript module b
 | | Track | Language | Needs | Get it |
 |---|---|---|---|---|
 | `qmkit` | Python | Python 3.10 or later | NumPy | `pip install`, from the repository |
-| `qmkit.js` | Python | JavaScript, in a browser or Node 18 or later | nothing | copy one file, 200 kB |
+| `qmkit.js` | Python | JavaScript, in a browser or Node 18 or later | nothing | copy one file, 220 kB |
 | `qmkit-core` | Rust | Rust 1.85 or later | `rustfft` | a git dependency in `Cargo.toml` |
 | `qmkit_wasm.js` | Rust | JavaScript | its `.wasm` file | build it, 870 kB |
 | `qmkit_rs` | Rust | Python 3.9 or later | NumPy, and Rust to build it | `pip install`, from the repository |
@@ -120,7 +120,6 @@ None of this can be called today. [`docs/design.md`](design.md) has the reasons 
 
 - **More dimensions and particles:** grids in any number of dimensions, and several particles with their own masses on the product of their grids.
 - **Potentials as objects:** a lattice pulse with an envelope in time, and contact between a pair, added up in a Hamiltonian.
-- **Units for cold atoms:** micrometres, milliseconds and atomic mass units.
 - **Notation:** sets of symbols for different textbooks, for pages that show the results.
 
 A quantum field theory kit may come much later, as a project of its own.
