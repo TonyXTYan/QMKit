@@ -165,7 +165,7 @@ Geometry is always explicit: a well is built from its left edge and width, never
 
 The switcher has two different jobs, and they belong in two places.
 
-- **Symbol swaps** ($x$ or $z$, $L$ or $a$, $\sigma$ or $\Delta$, $\phi(k)$ or $\tilde\psi(p)$) are presentation. QMKit will ship them as data in `notation/`: one file of canonical macro names (`\pos`, `\wid` and so on) and one file per textbook set, compiled to a KaTeX macro map and to plain strings for plot axes and readouts. Widgets then label axes with the same names the equations use.
+- **Symbol swaps** ($x$ or $z$, $L$ or $a$, $\sigma$ or $\Delta$, $\phi(k)$ or $`\tilde\psi(p)`$) are presentation. QMKit will ship them as data in `notation/`: one file of canonical macro names (`\pos`, `\wid` and so on) and one file per textbook set, compiled to a KaTeX macro map and to plain strings for plot axes and readouts. Widgets then label axes with the same names the equations use.
 - **Convention changes** (a well on $-L/2$ to $L/2$ instead of 0 to $L$, $h$ against $\hbar$, where the $2\pi$ sits in the transform) change the functions themselves. Each set maps its convention to explicit core parameters, such as a shifted origin, and the core never knows which book is active.
 
 The switching mechanism lives with the pages (TeXCast or a teaching site), because it is generic; QMKit holds only the QM symbol data.

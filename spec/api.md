@@ -170,7 +170,7 @@ when $E$ is at or below the right-hand potential.
 ## `packets`
 
 `packets.free_gaussian(sigma0, x0=0, k0=0, m=1, hbar=1)`: $\sigma_0$ is the standard deviation of $|\psi(x,0)|^2$ (so a
-packet written $e^{-\alpha x^2}$ has $\alpha = 1/(4\sigma_0^2)$).
+packet written $e^{-\alpha x^2}$ has $`\alpha = 1/(4\sigma_0^2)`$).
 
 | Member | Value |
 |---|---|
@@ -237,7 +237,7 @@ On a periodic grid of at least 4 points:
   five-point stencil. Returns `{energies, states}`; each state is a real array on the grid, $`\sum\psi^2\,dA = 1`$, with the sign that `solve1d.eigen` gives it,
   its values taken in the order of the JavaScript array.
 * `region`, if given, is a real array on the grid that says where the walls are: the particle is where it is positive. Between a point inside and a
-  neighbour outside it counts as linear, which puts the wall at the share $\theta = \texttt{region\_in}/(\texttt{region\_in} - \texttt{region\_out})$ of the step, and the link to the
+  neighbour outside it counts as linear, which puts the wall at the share $`\theta = \texttt{region\_in}/(\texttt{region\_in} - \texttt{region\_out})`$ of the step, and the link to the
   wall weighs $\hbar^2/(2m\cdot dx^2)\cdot1/\theta$. That keeps the matrix symmetric and the energies second order in `dx`. $\theta$ counts as $10^{-4}$ at least. The distance to
   the wall, negative outside, is the natural choice; only its values next to the wall matter.
 * The first point along each axis, where the periodic grid closes on itself, is always a wall. So without a `region` the box is the whole grid,
@@ -564,7 +564,7 @@ A state that is looked at `n` times at equal intervals, each look asking only wh
 | Member of `decay` | Value |
 |---|---|
 | `amplitude(t)` | $e^{-\mu t/2}(\cosh(Dt/2) + (\mu/D) \sinh(Dt/2))$, $\mu = \texttt{width} - i\cdot\texttt{detuning}$, $D = \sqrt{\mu^2 - 2\cdot\texttt{rate}\cdot\texttt{width}}$; exact |
-| `survival(t)` | its modulus squared, $1 - (t/\texttt{zeno\_time})^2$ at first |
+| `survival(t)` | its modulus squared, $`1 - (t/\texttt{zeno\_time})^2`$ at first |
 | `zeno_time` | $\sqrt{2/(\texttt{rate}\cdot\texttt{width})}$ |
 | `golden` | the golden-rule rate, $\texttt{rate}/(1 + (\texttt{detuning}/\texttt{width})^2)$ |
 | `watched(t, n)` | still there at each of `n` looks up to `t`: $\texttt{survival}(t/n)^n$ |
@@ -602,7 +602,7 @@ A spin $j$, or $n = 2j$ spins of one half that act as one. States and matrices r
 
 | Function | Value |
 |---|---|
-| `evolve(state, t, field=(0, 0, 0), twist=0)` | the state after $e^{-iHt}$, $H = \sum \texttt{field}_a J_a + \sum \texttt{twist}_{ab} J_a J_b$ with $a$ and $b$ over `x, y, z` and `twist` a symmetric matrix of three rows. One-axis twisting has `twist_zz = 1` alone, two-axis twisting `twist_yz = twist_zy = 1`, for which spins along x get quieter along z and louder along y, their variances by $e^{\mp2nt}$ at first |
+| `evolve(state, t, field=(0, 0, 0), twist=0)` | the state after $e^{-iHt}$, $`H = \sum \texttt{field}_a J_a + \sum \texttt{twist}_{ab} J_a J_b`$ with $a$ and $b$ over `x, y, z` and `twist` a symmetric matrix of three rows. One-axis twisting has `twist_zz = 1` alone, two-axis twisting `twist_yz = twist_zy = 1`, for which spins along x get quieter along z and louder along y, their variances by $e^{\mp2nt}$ at first |
 | `moments(state)` | `{arrow, spread}`: $\langle J\rangle/j$, and the covariances of $J_x$, $J_y$ and $J_z$ over $n/4$, as a matrix of three rows |
 | `squeezing(state)` | what `twist` gives, for any state: `mean` is the length of the arrow, `least` and `most` are across it, and `tilt` is the angle from $\hat z \times \texttt{arrow}$ towards $\texttt{arrow} \times (\hat z \times \texttt{arrow})$, which for an arrow along x is from y towards z. Also `fisher`, the largest eigenvalue of `spread`: the quantum Fisher information of a pure state over `n`, so that the best measurement reads an angle with a squared error $1/(n\cdot\texttt{fisher})$. It is 1 for independent spins and at most `n`. Where `mean` is below 1e-9 the directions are those across x, and `wineland` is infinite |
 
@@ -632,13 +632,13 @@ Temperatures `t` are shares of the ideal gas's critical temperature.
 | `chemical(share)` | $\mu = \tfrac12 \hbar\bar\omega(15\cdot\texttt{share}\cdot\texttt{atoms}\cdot a/\texttt{length})^{2/5}$ |
 | `eta` | $\texttt{chemical}(1)/\texttt{kTc}$ |
 | `fraction(t)` | the condensed share $f$: $f = 1 - t^3 - (\zeta(2)/\zeta(3))\cdot\texttt{eta}\cdot t^2\cdot f^{2/5}$, and 0 from $t = 1$ |
-| `fugacity(t)` | 1 up to $t = 1$, then $\mathrm{Li}_3(z) = \zeta(3)/t^3$ |
+| `fugacity(t)` | 1 up to $t = 1$, then $`\mathrm{Li}_3(z) = \zeta(3)/t^3`$ |
 | `scales(flight)` | how many times the condensate has grown along the axis and across it since the trap went off: $\sqrt{1 + \omega^2\cdot\texttt{flight}^2}$ each when ideal, and otherwise $\ddot b_i = \omega_i^2/(b_i\cdot b_\text{axial}\cdot b_\text{radial}^2)$ (Castin and Dum, *Physical Review Letters* 77, 5315 (1996)) |
 | `cloud(t, flight=0)` | the thermal cloud's two widths, $\sqrt{kT/m}\cdot\sqrt{1 + \omega^2\cdot\texttt{flight}^2}/\omega$ |
 | `core(t, flight=0)` | the condensate's: Thomas–Fermi radii, or standard deviations when ideal |
 | `column(x, y, t, flight=0)` | atoms per area seen from the side, `{thermal, core}`, with `x` along the axis: a row for each `x` |
 
-`condensate.polylog(order, z)`: $\mathrm{Li}_2$ or $\mathrm{Li}_3$ for $0 \le z \le 1$.
+`condensate.polylog(order, z)`: $`\mathrm{Li}_2`$ or $`\mathrm{Li}_3`$ for $0 \le z \le 1$.
 
 ## `teleport`
 

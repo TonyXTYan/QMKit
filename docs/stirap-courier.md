@@ -16,11 +16,7 @@ of the simulation duration. The basis is $|1\rangle, |e\rangle, |3\rangle$, time
 frequencies are angular per $\tau$, $\hbar = 1$. The Hamiltonian in frequency units is
 
 ```math
-\begin{pmatrix}
-0 & P/2 & 0 \\
-P/2 & \Delta & S/2 \\
-0 & S/2 & \delta
-\end{pmatrix}
+\begin{pmatrix} 0 & P/2 & 0 \\ P/2 & \Delta & S/2 \\ 0 & S/2 & \delta \end{pmatrix}
 ```
 
 The real dark eigenvector $(S, 0, -P)/\sqrt{S^2 + P^2}$ applies on two-photon

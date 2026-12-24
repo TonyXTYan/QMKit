@@ -73,25 +73,28 @@ export const anchor = (text) => text.toLowerCase().replace(/[^\p{L}\p{N}\s_-]/gu
 
 const maths = (tex, display) => temml.renderToString(tex, { displayMode: display, throwOnError: true, strict: true });
 const INLINE = /^\$(?! )(?:`([^`\n]+)`|((?:\\.|[^$\\\n`])+?))(?<! )\$(?!\d)/;
-/** What GitHub would show wrongly of the LaTeX in a page's source, in words, one for each place. Its Markdown goes over $…$ and $$…$$ first and
- *  takes the backslash from \, \{ \! and their like and one from \\, so x\,dx comes out as x,dx. It leaves $`…`$ and blocks of `math` alone. It
- *  also takes no dollar for one that opens or closes a formula where a letter or a digit is on the outer side of it. */
+/** What GitHub would show wrongly of the LaTeX in a page's source, in words, one for each place. All of this was seen there:
+ *  - its Markdown goes over $…$ and $$…$$ first. It takes the backslash from \, \{ \_ and their like and one from \\, so x\,dx comes out as x,dx, and
+ *    reads _ after a bracket, or two *, as the marks of slanted words. It leaves $`…`$ and blocks of `math` alone
+ *  - it sees no formula where a letter or a digit touches a dollar from outside, nor in $…$ that ends in a bracket with another behind it
+ *  - in a block of `math` a line that ends in \\ gets a third backslash */
 export function trouble(source) {
-  const words = source.replace(/^( *)(`{3,})[^\n]*\n[\s\S]*?^\1\2 *$/gm, (block) => block.replace(/[^\n]/g, " "));
   const found = [];
+  const words = source.replace(/^( *)(`{3,})([^\n]*)\n([\s\S]*?)^\1\2 *$/gm, (_, indent, ticks, lang, text) => {
+    if (lang === "math" && /\\\\ *$/m.test(text)) found.push("put \\\\ at the start of the next line and not at the end of this one");
+    return "";
+  });
   if (/^ *\$\$/m.test(words)) found.push("write a displayed formula as a block of code marked `math`, not between $$");
+  const letter = /[\p{L}\p{N}]/u;
   for (let i = 0; i < words.length; i++) {
-    const code = words[i] === "`" && /^(`+)(?!`)[\s\S]*?[^`]\1(?!`)/.exec(words.slice(i));
-    if (code) { i += code[0].length - 1; continue; }
-    if (words[i] !== "$" || words[i - 1] === "$") continue;
-    const m = INLINE.exec(words.slice(i));
-    if (!m) continue;
-    const whole = m[0];
-    if (m[2] && /\\[^\w\s]/.test(m[2])) found.push(`write \$\`${m[2]}\`$ for ${whole}, or GitHub drops a backslash`);
-    if (/[\p{L}\p{N}]/u.test(words[i - 1] ?? "") || /[\p{L}\p{N}]/u.test(words[i + whole.length] ?? "")) found.push(`a letter touches ${whole}, which GitHub then leaves as it is`);
-    i += whole.length - 1;
+    const [code] = (words[i] === "`" && /^(`+)(?!`)[\s\S]*?[^`]\1(?!`)/.exec(words.slice(i))) || (words[i] === "$" && INLINE.exec(words.slice(i))) || [];
+    if (!code) continue;
+    const [before, after] = [words[i - 1] ?? "", words[i + code.length] ?? ""];
+    if (code[0] === "$" && (letter.test(before) || letter.test(after))) found.push(`a letter touches ${code}`);
+    else if (code[0] === "$" && code[1] !== "`" && (/\\[^A-Za-z0-9\s]|[^A-Za-z0-9\s\\]_|\*.*\*/.test(code) || (code.endsWith(")$") && after === ")"))) found.push(`write ${code} as $\`${code.slice(1, -1)}\`$`);
+    i += code.length - 1;
   }
-  return found;
+  return found.map((what) => `${what}, or GitHub shows it wrongly`);
 }
 const LANGUAGES = { python: "Python", js: "JavaScript", rust: "Rust", julia: "Julia", wl: "Wolfram", sh: "Shell", html: "HTML", latex: "LaTeX", toml: "TOML" };
 /** Code with its comments set back. `#` starts one in Python, Julia, shell and TOML, `//` in JavaScript and Rust, `%` in LaTeX and `(*` in

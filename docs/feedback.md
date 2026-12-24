@@ -158,16 +158,16 @@ For $H = p^2/2m + \frac12m\omega^2x^2$ and a watched position a Gaussian state s
 
 ```math
 \begin{aligned}
-d\langle x\rangle &= \langle p\rangle\,dt/m + 2\sqrt{\eta k}\,V_x\,dW \\
-d\langle p\rangle &= (F - m\omega^2\langle x\rangle)\,dt + 2\sqrt{\eta k}\,C\,dW
+d\langle x\rangle &= \langle p\rangle\,dt/m + 2\sqrt{\eta k}\,V_x\,dW
+\\ d\langle p\rangle &= (F - m\omega^2\langle x\rangle)\,dt + 2\sqrt{\eta k}\,C\,dW
 \end{aligned}
 ```
 
 ```math
 \begin{aligned}
-\dot V_x &= 2C/m - 4\eta k\,V_x^2 \\
-\dot V_p &= -2m\omega^2C + \hbar^2K - 4\eta k\,C^2 \\
-\dot C &= V_p/m - m\omega^2V_x - 4\eta k\,V_xC
+\dot V_x &= 2C/m - 4\eta k\,V_x^2
+\\ \dot V_p &= -2m\omega^2C + \hbar^2K - 4\eta k\,C^2
+\\ \dot C &= V_p/m - m\omega^2V_x - 4\eta k\,V_xC
 \end{aligned}
 ```
 
