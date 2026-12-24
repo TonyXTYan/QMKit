@@ -14,7 +14,7 @@ pip install "qmkit @ git+https://github.com/TonyXTYan/QMKit#subdirectory=python"
 
 ### JavaScript
 
-There is nothing to install. [`js/qmkit.js`](../js/qmkit.js) is one ES module without dependencies, 200 kB or 56 kB compressed. Copy it beside your page and import it:
+There is nothing to install. [`js/qmkit.js`](../js/qmkit.js) is one ES module without dependencies, 220 kB or 63 kB compressed. Copy it beside your page and import it:
 
 ```js
 import * as qm from "./qmkit.js";
@@ -200,7 +200,7 @@ This is a good habit for any simulation: find the limit in which you know the an
 
 ## Units
 
-Nothing in QMKit has a unit. You choose them by what you pass in, and `qm.units` holds constants for three choices. For electrons, electronvolts, nanometres and femtoseconds are handy:
+Nothing in QMKit has a unit. You choose them by what you pass in, and `qm.units` holds the constants for the usual choices. For electrons, electronvolts, nanometres and femtoseconds are handy:
 
 ```python
 u = qm.units.EV_NM_FS
@@ -243,6 +243,8 @@ closer["T", 1]/tip["T", 1]                                 (* 7.76 *)
 ```
 
 The last line is why a tunnelling microscope sees atoms: a gap that shrinks by 0.1 nm, less than half an atom, lets nearly eight times the current through.
+
+There are more systems, for cold atoms and for $\hbar = c = 1$ among others, and a converter: see [Units, errors and conventions](units.md).
 
 ## From Python to JavaScript
 

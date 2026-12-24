@@ -754,3 +754,84 @@ end
         @test_throws ArgumentError bad()
     end
 end
+
+@testset "units by their labels, their constants and published numbers" begin
+    u = qm.Units
+    rb = u.recoil(m = 86.909180527, k = 2π / 0.780241209686, base = u.LAB_ATOM)
+    for system in (u.SI, u.EV_NM_FS, u.ATOMIC, u.LAB_ATOM, u.relativistic("eV"), u.relativistic(:TeV), rb, u.scaled(m = 3, length = 0.7))
+        system.name in ("recoil", "scaled") || for q in (:mass, :length, :time, :energy, :temperature)
+            @test u.convert(1, q, system, system[q]) ≈ 1
+        end
+        for (field, q, unit) in ((:hbar, "action", "hbar"), (:h, "action", "h"), (:c, "velocity", "c"), (:m_e, "mass", "m_e"), (:m_u, "mass", "u"), (:k_B, (1, 2, -2, -1), "k_B"))
+            @test u.convert(system[field], q, system, unit) ≈ 1
+        end
+    end
+    @test isapprox(u.convert(1, "time", u.ATOMIC, "s"), 2.4188843265864e-17; rtol = 1e-13) && isapprox(u.convert(1, "length", u.relativistic("MeV"), "fm"), 197.3269804; rtol = 1e-9)
+    @test isapprox(u.convert(1, "energy", rb, "h kHz"), 3.771; rtol = 1e-4) && u.convert([1, 2.5], "time", "s", "ms") ≈ [1000, 2500] && u.convert(1, "length", "µm", "nm") ≈ 1000
+    c = u.convert
+    for bad in (() -> c(1, "energy", u.NATURAL, "eV"), () -> u.scaled(m = 1, length = 1, base = u.NATURAL), () -> u.scaled(m = 0, length = 1), () -> u.recoil(m = 1, k = 1, base = "SI"), () -> u.relativistic("J"), () -> c(1, "length", "nm", "s"),
+                () -> c(1, "length", "furlong", "m"), () -> c(1, "length", "", "m"), () -> c(1, "length", "m/", "m"), () -> c(1, "frequency", "1/s/s", "Hz"), () -> c(1, "length", "m^1.5", "m"), () -> c(1, "size", "m", "m"),
+                () -> c(1, (1, 0), "kg", "g"), () -> c(1, (0, NaN, 0, 0), "m", "m"), () -> c(1, "length", "^2", "m"))
+        @test_throws ArgumentError bad()
+    end
+end
+
+@testset "errors through a calculation" begin
+    p, covariance = qm.Uncertainty.propagate, qm.Uncertainty.covariance
+    dice = Random.Xoshiro(1)
+    random() = rand(dice)
+    small = p(exp, 0, 0.05)
+    @test small.method == :derivative && small.linear && abs(small.sigma - 0.05) < 1e-7 && 0.00216 < small.sigma_error < 0.00219
+    s = 0.8
+    large = p(exp, 0, s; random, samples = 20000)
+    @test large.method == :sampling && !large.linear && abs(large.sigma - sqrt(exp(s^2) * expm1(s^2))) < 5 * large.sigma_error
+    @test isapprox(large.low, exp(-s); rtol = 0.03) && isapprox(large.high, exp(s); rtol = 0.03)
+    for (f, x, e) in ((x -> x^2, 0, 1), (*, [0, 0], [1, 1]), (x -> x > 0.5 ? 1 : 0, 0, 1))
+        @test p(f, x, e; random).method == :sampling && !p(f, x, e; method = :derivative).linear
+    end
+    @test p(sqrt, 1, 0.6; method = "derivative").sigma_error == Inf
+    cov = covariance([0.1, 0.2], [1 0.5; 0.5 1])
+    both = p((x, y) -> [x + y, x - y], [1, 2], cov)
+    @test both.covariance ≈ [0.07 -0.03; -0.03 0.03] && p((a, b) -> [(a + b) / 2, (a - b) / 2], both.value, both.covariance).covariance ≈ cov
+    # An offset hides no error, and neither does a correlation that is almost perfect.
+    lifted = p(x -> 1e14 + x^2, 0, 1; random)
+    @test lifted.method == :sampling && !lifted.linear && isapprox(lifted.sigma, sqrt(2); rtol = 0.2)
+    @test isapprox(p(identity, 1e15, 1).sigma, 1; rtol = 1e-3) && p(x -> sin(x)^2 + cos(x)^2, 1, 0.3).method == :derivative
+    @test_throws ArgumentError p(identity, 1e16, 1)
+    drawn(top) = p(x -> top + x^2, 0, 1; method = :sampling, samples = 20000, random = () -> 0.5).sigma
+    @test isapprox(drawn(1e14), drawn(0); rtol = 0.01)
+    @test p(x -> 1e14, 0, 1).method == :derivative && p(x -> 1e14, 0, 1).sigma == 0
+    r = 1 - 1e-12
+    @test isapprox(p(-, [0, 0], [1 r; r 1]; method = :derivative).sigma, sqrt(2 * (1 - r)); rtol = 1e-3) && p((x, y) -> x - 3y, [0, 0], [9 3; 3 1]).sigma < 1e-15
+    one = p(x -> 2x, 1, 0.1; method = :sampling, random)
+    @test one.linear === one.nonlinearity === one.contributions === nothing
+    for bad in (() -> p(identity, 1, -1), () -> p(identity, 1, [1, 1]), () -> p(identity, Float64[], Float64[]), () -> p(identity, NaN, 1), () -> p(identity, 1, 1; method = :best), () -> p(identity, 1, 1; tolerance = -1), () -> p(identity, 1, 1; samples = 5),
+                () -> p(x -> 1im, 1, 1), () -> p(x -> Float64[], 1, 1), () -> p(x -> NaN, 1, 1), () -> p(x -> x > 1 ? [1, 1] : [1], 1, 1), () -> p(+, [1, 1], [1 2; 2 1]), () -> p(+, [1, 1], [1 0.5; 0 1]), () -> p(identity, 1, 1; method = :sampling, random = () -> 1),
+                () -> covariance([1, 1], [1 2; 2 1]), () -> covariance([1, 1], [1 0]), () -> covariance([1, -1], [1 0; 0 1]), () -> covariance([1, 1], [2 0; 0 1]))
+        @test_throws ArgumentError bad()
+    end
+    @test_throws KeyError p(x -> Dict()[x], 1, 1)
+end
+
+@testset "textbook conventions" begin
+    C = qm.Conventions
+    g = qm.PeriodicGrid(n = 256, length = 40, center = 0.7)
+    psi = qm.psi.(qm.Packets.free_gaussian(sigma0 = 1.3, x0 = 0.9, k0 = 1.5), g.x)
+    for name in (:symmetric, :one_sided, :forward, :cycles, :momentum), sign in (-1, 1)
+        F = C.fourier(; name, sign, hbar = 1.7)
+        q, phi = qm.from_core(F, g.k, qm.to_k(g, psi))
+        @test abs(phi[141] - F.factor * g.dx * sum(psi .* cis.(-F.scale * q[141] .* g.x))) < 1e-12
+        @test sum(abs2, phi) * abs(q[2] - q[1]) * F.weight ≈ 1 && near(qm.to_core(F, q, phi).phi, qm.to_k(g, psi), 1e-14)
+    end
+    w = C.infinite_well(size = 1.6, layout = :centred)
+    @test all(isapprox(qm.psi(w, n, 0.3), sqrt(2 / 1.6) * (isodd(n) ? cos : sin)(n * π * 0.3 / 1.6)) for n in 1:4)
+    @test qm.mean_x(w, 2) == 0 && qm.x_matrix(w, 1, 2) > 0 && qm.psi(w, 1, 0.81) == 0
+    @test qm.mean_x(qm.superpose(C.infinite_well(size = 1, layout = "centred"), [1, 1]), 0) ≈ 16 / 9π^2
+    rim, bottom = (C.finite_well(; V0 = 30, size = 0.8, zero) for zero in (:rim, :bottom))
+    @test qm.energy(bottom, 2) ≈ qm.energy(rim, 2) + 30 && qm.energy(rim, 2) == qm.energy(qm.Wells.finite(V0 = 30, a = 0.8), 2) && bottom.left == -0.8 && bottom.count == rim.count && rim.hbar == 1
+    @test C.convert(C.convert(1.7, "decay", "half_life", "linewidth"), :decay, :linewidth, :half_life) ≈ 1.7 && C.convert.([1, 2], :size, :half_width, :width) == [2, 4]
+    for bad in (() -> C.convert(1, :colour, :a, :b), () -> C.convert(1, :size, :radius, :width), () -> C.convert(0, :decay, :population, :lifetime), () -> C.fourier(name = :mine), () -> C.fourier(sign = 0), () -> C.fourier(hbar = 0), () -> C.fourier(factor = -1),
+                () -> C.fourier(factor = NaN), () -> C.fourier(scale = 0), () -> C.infinite_well(size = 1, layout = :left), () -> C.infinite_well(size = 0), () -> C.finite_well(V0 = 1, size = 1, zero = :top), () -> qm.energy(rim, 99))
+        @test_throws ArgumentError bad()
+    end
+end

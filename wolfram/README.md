@@ -36,7 +36,8 @@ ListLinePlot[Transpose[{grid["x"], Abs[psi]^2}], PlotRange -> All]
 | what belongs to an object, `well.energy(1)`, `well.count` | its name in the API as a string: `well["energy", 1]`, `well["count"]` |
 | settings, `hbar=2` | in their order, or by name: `WellsInfinite[1, "hbar" -> 2]` |
 | `Grid.periodic`, `Grid.dirichlet`, `Grid2D.periodic` | `GridPeriodic`, `GridDirichlet`, `Grid2DPeriodic` |
-| `units.SI`, `units.EV_NM_FS` | `UnitsSI["hbar"]`, `UnitsEVNMFS["m_e"]` |
+| `units.SI`, `units.EV_NM_FS`, `units.ATOMIC`, `units.LAB_ATOM` | `UnitsSI["hbar"]`, `UnitsEVNMFS["m_e"]`, `UnitsAtomic`, `UnitsLabAtom` |
+| `units.convert`, `uncertainty.propagate`, `conventions.infinite_well` | `UnitsConvert`, `UncertaintyPropagate`, `ConventionsInfiniteWell` |
 | a record, `{plus, minus}` | an association with those keys |
 
 `?WellsInfinite` says what the settings are, and `well["properties"]` lists what an object can be asked.
@@ -47,7 +48,7 @@ ListLinePlot[Transpose[{grid["x"], Abs[psi]^2}], PlotRange -> All]
   meaning of their own (levels, bands, readings, answers) stay as in the API.
 - **Exact or not** follows the input, as usual: `SpinKernel[1/2]` has square roots of 3, `SpinKernel[0.5]` has machine numbers. Grids, stepping, `Solve1D`, `Solve2D`, `Levels`,
   `ScatterPiecewise`, `LatticeOptical`, `BraggPulse` and Shor's register are numerical. `WellsFinite` finds its levels to as many digits as the input has.
-  `LindbladStepper`, `LindbladTrajectory` and the `"ground"` and `"evolve"` of a `HubbardChain` are numerical as well. In the other functions for small systems a symbol stands for a real number.
+  `UncertaintyPropagate`, `LindbladStepper`, `LindbladTrajectory` and the `"ground"` and `"evolve"` of a `HubbardChain` are numerical as well. In the other functions for small systems a symbol stands for a real number.
 - **Wrong input** gives a message and a `Failure` that say what was wrong.
 - **`"step"` with an array for `"absorbed"`** gives `{psi, absorbed}`, because an argument cannot be changed in place here.
 
@@ -56,7 +57,7 @@ ListLinePlot[Transpose[{grid["x"], Abs[psi]^2}], PlotRange -> All]
 QMKit does not need Wolfram: the other implementations are built, tested and used without it and without its licence, and this paclet is an extra.
 Whatever it can be asked is also compared with numbers that something else worked out:
 
-- the 1082 reference values, which come from mpmath. The formulas are held to them with exact numbers put in as well;
+- the 1249 reference values, which come from mpmath. The formulas are held to them with exact numbers put in as well;
 - for what those do not reach, the values of the Python version in [`Tests/python.json`](Tests/python.json), written by
   [`Tests/python.py`](Tests/python.py): once with exact numbers put in at the start, and once with the formula worked out in symbols and the numbers
   put in at the end.

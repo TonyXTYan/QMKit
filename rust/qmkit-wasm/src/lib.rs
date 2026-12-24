@@ -23,6 +23,7 @@ use std::cell::RefCell;
 use qmkit_core::bragg::{self, Pulse, Shape, Tone};
 use qmkit_core::cavity::JaynesCummings;
 use qmkit_core::condensate::{self, Trap};
+use qmkit_core::conventions::{self, Fourier as Convention};
 use qmkit_core::evolve1d::{absorbing_mask, Coupled, SplitStep};
 use qmkit_core::evolve2d;
 use qmkit_core::fourier::Box as FBox;
@@ -40,6 +41,8 @@ use qmkit_core::paths::{self, Free, Kinked};
 use qmkit_core::phase_space::{self, Cat};
 use qmkit_core::scatter::{Barrier, Piecewise, Step, Well};
 use qmkit_core::superpose::{AnyWell, Superposition};
+use qmkit_core::uncertainty::{self, Errors, Inputs};
+use qmkit_core::units::Unit;
 use qmkit_core::wells::{FiniteWell, Harmonic, InfiniteWell, Parity};
 use qmkit_core::zeno::{self, Decay};
 use qmkit_core::{
@@ -48,7 +51,7 @@ use qmkit_core::{
 };
 
 /// Bumped whenever an op's meaning or layout changes.
-pub const ABI_VERSION: u32 = 11;
+pub const ABI_VERSION: u32 = 12;
 
 thread_local! {
     static IN: RefCell<Vec<f64>> = const { RefCell::new(Vec::new()) };
@@ -122,6 +125,7 @@ pub fn dispatch(op: u32, input: &[f64]) -> Option<Result<Vec<f64>>> {
         8 => grid_moments_k,
         9 => grid_integrate,
         10 => unit_system,
+        12 => unit_convert,
         11 => grid_coverage,
         20 => infinite_well,
         21 => finite_well,
@@ -175,6 +179,8 @@ pub fn dispatch(op: u32, input: &[f64]) -> Option<Result<Vec<f64>>> {
         440 => cavity_op,
         450 => levels_op,
         460 => hubbard_op,
+        470 => uncertainty_op,
+        480 => conventions_op,
         _ => return None,
     };
     let out = f(&mut a);
@@ -244,6 +250,34 @@ impl<'a> Args<'a> {
         let s = &self.v[self.i..self.i + n];
         self.i += n;
         Ok(s)
+    }
+    /// Text, as its length and the numbers of its letters.
+    fn text(&mut self) -> Result<String> {
+        let n = self.len()?;
+        self.slice(n)?
+            .iter()
+            .map(|c| char::from_u32(*c as u32).ok_or(Error("bad text in input buffer".into())))
+            .collect()
+    }
+    /// A unit system by the sizes of its units, NaN where they are open. Nothing else about it is known here.
+    fn base(&mut self) -> Result<units::UnitSystem> {
+        let scale = [self.f()?, self.f()?, self.f()?, self.f()?];
+        Ok(units::UnitSystem {
+            scale: (!scale[0].is_nan()).then_some(scale),
+            ..units::NATURAL
+        })
+    }
+    /// 0 and a unit system, or 1 and a unit as text.
+    fn unit(&mut self) -> Result<std::result::Result<units::UnitSystem, String>> {
+        Ok(if self.whole("unit")? == 0 {
+            Ok(self.base()?)
+        } else {
+            Err(self.text()?)
+        })
+    }
+    /// `count` rows of `long` numbers.
+    fn rows(&mut self, count: usize, long: usize) -> Result<Vec<Vec<f64>>> {
+        (0..count).map(|_| Ok(self.slice(long)?.to_vec())).collect()
     }
     /// The rest of the buffer.
     fn rest(&mut self) -> &'a [f64] {
@@ -358,15 +392,48 @@ fn grid_coverage(a: &mut Args) -> Result<Vec<f64>> {
     g.coverage(a.f()?, a.f()?)
 }
 
-/// which (0 NATURAL, 1 SI, 2 EV_NM_FS) → hbar, h, c, m_e.
+/// which, then for some of them more → hbar, h, c, m_e, k_B, m_u and the sizes of the units of mass, length, time and temperature in SI
+/// units; NaN stands for what a system leaves open. 0 NATURAL, 1 SI, 2 EV_NM_FS, 3 ATOMIC, 4 LAB_ATOM; 5 the energy unit as text →
+/// relativistic; 6 m, length and the four sizes of the base → scaled; 7 m, k and the same → recoil.
 fn unit_system(a: &mut Args) -> Result<Vec<f64>> {
-    let u = match a.whole("which")? {
+    let which = a.whole("which")?;
+    let u = match which {
         0 => units::NATURAL,
         1 => units::SI,
         2 => units::EV_NM_FS,
-        w => return bad(format!("no unit system {w}")),
+        3 => units::ATOMIC,
+        4 => units::LAB_ATOM,
+        5 => units::relativistic(&a.text()?)?,
+        6 | 7 => {
+            let (m, by) = (a.f()?, a.f()?);
+            let base = a.base()?;
+            if which == 6 {
+                units::scaled(m, by, &base)?
+            } else {
+                units::recoil(m, by, &base)?
+            }
+        }
+        _ => return bad("unknown unit system"),
     };
-    Ok(vec![u.hbar, u.h, u.c, u.m_e])
+    let own = [u.hbar, u.h, u.c, u.m_e, u.k_b, u.m_u.unwrap_or(f64::NAN)];
+    Ok([&own[..], &u.scale.unwrap_or([f64::NAN; 4])].concat())
+}
+
+/// The quantity (0 and four exponents, or 1 and its name), what the values are in and what they are wanted in (each 0 and four sizes in SI
+/// units, or 1 and a unit as text), then the values → the values.
+fn unit_convert(a: &mut Args) -> Result<Vec<f64>> {
+    let power = if a.whole("quantity")? == 0 {
+        [a.f()?, a.f()?, a.f()?, a.f()?]
+    } else {
+        units::quantity(&a.text()?)?
+    };
+    let (source, target) = (a.unit()?, a.unit()?);
+    let of = |unit: &std::result::Result<units::UnitSystem, String>| match unit {
+        Ok(system) => units::factor(&power, Unit::System(system), Unit::System(&units::SI)),
+        Err(text) => units::factor(&power, Unit::Named(text), Unit::System(&units::SI)),
+    };
+    let factor = of(&source)? / of(&target)?;
+    Ok(a.rest().iter().map(|v| v * factor).collect())
 }
 
 /// L, m, hbar, what, then: 0 k(n), 1 energy(n), 2 psi(n, x…), 3 mean_x(n), 4 sigma_x(n), 5 sigma_p(n),
@@ -1484,6 +1551,126 @@ fn levels_op(a: &mut Args) -> Result<Vec<f64>> {
                 levels::near(one, next),
                 f64::from(u8::from(levels::has_equals(one))),
             ]
+        }
+    })
+}
+
+/// The function is on the caller's side, which asks it where this says and passes on what it gives. what, n, then: 0 n errors, n·n
+/// correlations → their covariance matrix. Otherwise n values, 0 and n errors or 1 and a covariance matrix, and: 1 → how many of the points
+/// that follow lie close by, where the function has to give a number, and the points, of n numbers each; 2 how many numbers the function
+/// gives, how many points came first, whether the others follow (0 or 1), and what it gave at each → for each of its numbers sigma, then
+/// sigma_error, then nonlinearity; for each input the contributions; the covariance; 3 how many samples, and numbers from 0 to 1, two for
+/// two of the values, → the points; 5 → 1 and the values, checked: what 1 is where nothing but samples is asked for. And 4, with how many numbers the function gives in place of n, and what it gave at each sample → for each
+/// of its numbers mean, then sigma, low, high and sigma_error; the covariance.
+fn uncertainty_op(a: &mut Args) -> Result<Vec<f64>> {
+    let what = a.whole("what")?;
+    let n = a.len()?;
+    if what == 0 {
+        let errors = a.slice(n)?;
+        return Ok(uncertainty::covariance(errors, &a.rows(n, n)?)?.concat());
+    }
+    if what == 4 {
+        let rows: Vec<Vec<f64>> = a.rest().chunks(n.max(1)).map(<[f64]>::to_vec).collect();
+        let s = uncertainty::statistics(&rows)?;
+        let each = [s.mean, s.sigma, s.low, s.high, s.sigma_error].concat();
+        return Ok([each, s.covariance.concat()].concat());
+    }
+    let values = a.slice(n)?;
+    let inputs = if a.whole("matrix")? == 0 {
+        Inputs::new(values, Errors::Independent(a.slice(n)?))?
+    } else {
+        Inputs::new(values, Errors::Covariance(&a.rows(n, n)?))?
+    };
+    Ok(match what {
+        1 => {
+            let near = inputs.beside();
+            let count = near.len() as f64;
+            [vec![count], near.concat(), inputs.probes().concat()].concat()
+        }
+        5 => [vec![1.0], inputs.values].concat(),
+        2 => {
+            let (outputs, first, more) = (a.count("outputs")?, a.len()?, a.len()?);
+            let near = a.rows(first, outputs)?;
+            let far: Vec<Vec<f64>> = a.rest().chunks(outputs).map(<[f64]>::to_vec).collect();
+            let t = inputs.tangent(&near, (more > 0).then_some(&far[..]))?;
+            let each = [t.sigma, t.sigma_error, t.nonlinearity].concat();
+            [each, t.contributions.concat(), t.covariance.concat()].concat()
+        }
+        _ => {
+            let count = a.count("samples")?;
+            let mut draws = a.rest().iter().copied();
+            inputs
+                .samples(count, || draws.next().unwrap_or(f64::NAN))?
+                .concat()
+        }
+    })
+}
+
+/// what, then: 0 quantity, source and target as text, values… → convert; 1 name as text, sign, hbar, factor and scale (NaN for the
+/// named one's) → factor, scale, inverse, weight; 2 factor, scale, direction (0 from the library, 1 to it), n, the axis, re (n), im (n) →
+/// the other axis, re, im; 3 size, layout as text, m, hbar, and what follows as in `infinite_well`, or 7 → left, right, shift; 4 V0, size,
+/// layout and zero as text, m, hbar, and 0 → left, right, shift, lift, a, count; 1 n → energy; 2 n, x… → psi.
+fn conventions_op(a: &mut Args) -> Result<Vec<f64>> {
+    Ok(match a.whole("what")? {
+        0 => {
+            let (quantity, source, target) = (a.text()?, a.text()?, a.text()?);
+            conventions::convert(a.rest(), &quantity, &source, &target)?
+        }
+        1 => {
+            let (name, sign, hbar) = (a.text()?, a.whole("sign")?, a.f()?);
+            let (factor, scale) = (a.f()?, a.f()?);
+            let own = |v: f64| (!v.is_nan()).then_some(v);
+            let f = Convention::named(&name, sign, hbar, own(factor), own(scale))?;
+            vec![f.factor, f.scale, f.inverse, f.weight]
+        }
+        2 => {
+            let f = Convention::new(a.f()?, a.f()?)?;
+            let back = a.whole("direction")? == 1;
+            let n = a.len()?;
+            let (axis, phi) = (a.slice(n)?, a.complex(n)?);
+            let (to, out): (Vec<f64>, Vec<C64>) = axis
+                .iter()
+                .zip(phi)
+                .map(|(&x, p)| {
+                    if back {
+                        f.to_core(x, p)
+                    } else {
+                        f.from_core(x, p)
+                    }
+                })
+                .unzip();
+            [to, split(&out)].concat()
+        }
+        3 => {
+            let (size, layout) = (a.f()?, a.text()?);
+            let w = conventions::InfiniteWell::new(size, &layout, a.f()?, a.f()?)?;
+            match a.whole("what")? {
+                0 => vec![w.k(a.count("n")?)?],
+                1 => vec![w.energy(a.count("n")?)?],
+                2 => {
+                    let n = a.count("n")?;
+                    let xs = a.rest().iter();
+                    xs.map(|&x| w.psi(n, x)).collect::<Result<_>>()?
+                }
+                3 => vec![w.mean_x(a.count("n")?)?],
+                4 => vec![w.sigma_x(a.count("n")?)?],
+                5 => vec![w.sigma_p(a.count("n")?)?],
+                6 => vec![w.x_matrix(a.count("i")?, a.count("j")?)?],
+                _ => vec![w.left, w.right, w.shift],
+            }
+        }
+        _ => {
+            let (v0, size, layout, zero) = (a.f()?, a.f()?, a.text()?, a.text()?);
+            let w = conventions::FiniteWell::new(v0, size, &layout, &zero, a.f()?, a.f()?)?;
+            match a.whole("what")? {
+                0 => vec![w.left, w.right, w.shift, w.lift, w.core.a, w.count() as f64],
+                1 => vec![w.energy(a.count("n")?)?],
+                _ => {
+                    let n = a.count("n")?;
+                    let xs = a.rest().iter();
+                    xs.map(|&x| w.psi(n, x)).collect::<Result<_>>()?
+                }
+            }
         }
     })
 }

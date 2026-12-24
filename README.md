@@ -16,6 +16,7 @@ and the whole API.
 | Area | Modules |
 |---|---|
 | Foundations | `units`, `Grid`, `Grid2D`, `fourier` |
+| Around a formula | `units.convert`, `uncertainty` (errors through any calculation) and `conventions` (what a textbook writes differently) |
 | One dimension | `wells`, `scatter`, `packets`, `superpose`, `solve1d`, `evolve1d`, `lattice` |
 | Two dimensions | `solve2d`, eigenstates between walls of any shape; `evolve2d`, with absorbing edges and a vector potential |
 | Atoms and spins | `hydrogen`, `qubit`, `spin`, `hbt`, `condensate`, `bragg` |
