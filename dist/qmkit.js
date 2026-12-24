@@ -5949,7 +5949,6 @@ function asked(f, x) {
   return { at, finite, centre: finite(x), one: count === -1 };
 }
 function byDerivative({ at, finite, centre }, x, sigma, L) {
-  const n = x.length;
   const outputs = centre.map((_, o) => o);
   const moved = (by) => x.map((v, i) => v + by(i));
   // What a whole error in each input changes, on the tangent.

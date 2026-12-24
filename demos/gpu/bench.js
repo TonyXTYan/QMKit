@@ -2,7 +2,7 @@
 // the wave is from the right one. No DOM here, so it also runs in Node.
 
 import * as qm from "../../js/qmkit.js";
-import { DoubleSlit, SLITS } from "../sim.js";
+import { DoubleSlit, SLITS } from "../parts/sim.js";
 import { apart as between } from "./kernels.js";
 
 export const PER_FRAME = 2; // steps between two pictures: the double slit demo makes about 100 a second

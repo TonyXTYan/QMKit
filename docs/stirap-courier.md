@@ -44,7 +44,7 @@ contracts include an off-resonance relay. The score rewards successful shorter
 transfers, not an experimental probability.
 
 ## Verification and scope
-`node --test tests/js/stirap.test.mjs` checks dark-state algebra, zero field,
+`node --test tests/js/demos/stirap-courier.test.mjs` checks dark-state algebra, zero field,
 argument validation, DOP853 reference values, step convergence, actual
 success/failure and replay through the registered demo.
 The independent script `python tests/reference/stirap.py` uses SciPy's adaptive

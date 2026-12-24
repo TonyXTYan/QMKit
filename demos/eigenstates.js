@@ -5,7 +5,7 @@ import { SANS, disc, polyline, signed } from "./kit/draw.js";
 import { lay, table as drawTable } from "./kit/field.js";
 import { canvas } from "./kit/pictures.js";
 import { ring, strike, wake } from "./kit/sound.js";
-import { LEVELS, MEV, hold, nodes, squeeze, thin, weyl, within } from "./shapes.js";
+import { LEVELS, MEV, hold, nodes, squeeze, thin, weyl, within } from "./parts/shapes.js";
 
 const { PI, abs, cos, sin, exp, min, max, hypot, sqrt, floor, round, ceil, log2 } = Math;
 const SHEET = { x0: -8, x1: 8, y0: -5, y1: 5 }; // what can be drawn on, in nm

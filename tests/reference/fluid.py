@@ -1,5 +1,5 @@
 """Independent reference for js/fluid.js, not a call to it: NumPy's transforms, plain formulas, double precision.
-Requires NumPy. python tests/reference/fluid.py prints the values that tests/js/quantum-fluid.test.mjs compares with.
+Requires NumPy. python tests/reference/fluid.py prints the values that tests/js/demos/quantum-fluid.test.mjs compares with.
 """
 import json
 

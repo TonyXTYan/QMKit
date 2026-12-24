@@ -3,7 +3,7 @@
 import { STORY, choice, define, range } from "./kit/define.js";
 import { SANS, SERIF, count, disc, glow, polyline, signed } from "./kit/draw.js";
 import { canvas } from "./kit/pictures.js";
-import { BELL, BellRun } from "./sim.js";
+import { BELL, BellRun } from "./parts/sim.js";
 
 const FLIGHT = 0.55; // seconds a drawn pair takes to reach its detectors
 const DRAWN = 5; // pairs drawn each second at most; the rest are only counted

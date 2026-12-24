@@ -130,7 +130,7 @@ export default define({
 const thin = (colour, a) => colour.replace(")", ` / ${a.toFixed(3)})`);
 
 function draw(c, state) {
-  const { w, h, theme, room, frame } = state;
+  const { w, h, room, frame } = state;
   const small = w < 620;
   const stacked = w < 1.15 * (h - room);
   const gutter = small ? 14 : Math.min(48, 0.04 * w);

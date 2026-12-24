@@ -322,7 +322,7 @@ export function layout({ n, parts }, { w, h, room: under = 0, head = 0 }) {
 const cellAt = ({ x, y, side, cell }, p) => (p.x >= x && p.y >= y && p.x < x + side && p.y < y + side ? [Math.floor((p.y - y) / cell), Math.floor((p.x - x) / cell)] : null);
 const LONG = 0.9; // of half a cell, for an entry of ½
 /** The entry that a point in the cell (i, j) stands for: a chance on the diagonal, and otherwise a complex number. */
-export function valueAt(on, [i, j], p) {
+function valueAt(on, [i, j], p) {
   if (i === j) return [min(max((on.y + (i + 1) * on.cell - p.y) / on.cell, 0), 1), 0];
   const k = on.cell * LONG;
   return [(p.x - on.x - (j + 0.5) * on.cell) / k, -(p.y - on.y - (i + 0.5) * on.cell) / k];

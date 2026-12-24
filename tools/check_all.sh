@@ -55,7 +55,7 @@ wheels="$(mktemp -d "$root/rust/target/wheels/XXXXXX")"   # a folder of its own:
 
 cd "$root"
 step "Python suite: qmkit and qmkit_rs"; QMKIT_STRICT=1 "$venv/bin/python" -m pytest -q tests/python
-step "JS suite: qmkit.js and wasm";     QMKIT_STRICT=1 node tests/js/test.mjs
+step "JS suite: qmkit.js and wasm";     QMKIT_STRICT=1 node tests/js/library.test.mjs
 step "2D steps on the GPU";             node tests/js/webgpu.test.mjs   # on a GPU only where the npm package webgpu is there
 step "Formulas proved in lean/";        QMKIT_STRICT=1 "$venv/bin/python" lean/bridge/compare.py
 step "Feedback, derived with SymPy";    "$venv/bin/python" tests/symbolic/monitor.py; "$venv/bin/python" tests/symbolic/feedback.py
@@ -71,41 +71,15 @@ fi
 cd "$root"
 if part demos; then
 step "Bundles";                         node tools/bundle.mjs --check
-step "Demo physics";                    node tests/js/demos.test.mjs
-step "Demo physics, the later five";    node tests/js/more-demos.test.mjs
-step "Demo physics, quantum computing"; node tests/js/quantum-computing.test.mjs
-step "Demo physics, five more";         node tests/js/five-demos.test.mjs
-step "Demos anywhere";                  node tests/js/kit.test.mjs
-step "One place for the look";          node tests/js/style.test.mjs
-step "Advanced settings, films";        node tests/js/advanced.test.mjs
-step "Demos to play with";              node tests/js/play.test.mjs
-step "More demos to play with";         node tests/js/play-more.test.mjs
-step "STIRAP quantum courier";          node tests/js/stirap.test.mjs
-step "Rice–Mele pump and game";         node tests/js/topological-conveyor.test.mjs
-step "The interferometer puzzle";       node tests/js/interferometer.test.mjs
-step "Quantum noughts and crosses";     node tests/js/noughts.test.mjs
-step "Spin squeezing";                 node tests/js/squeezing.test.mjs
-step "Watched and steered";            node tests/js/feedback.test.mjs
-step "A quantum fluid under control";  node tests/js/quantum-fluid.test.mjs
-step "Eigenstate sandbox";             node tests/js/eigenstates.test.mjs
-step "Quantum scars";                  node tests/js/scars.test.mjs
-step "Analytic Fourier flight";         node tests/js/fourier-flight.test.mjs
-step "Build the periodic table";        node tests/js/periodic.test.mjs
-step "Turning Stern–Gerlach magnets";  node tests/js/stern-gerlach.test.mjs
-step "Sounds of the demos";             node tests/js/sound.test.mjs
-step "States that fade";                node tests/js/decoherence.test.mjs
-step "An atom and light";               node tests/js/jaynes-cummings.test.mjs
-step "Two toys: matrix and photons";    node tests/js/toys.test.mjs
-step "Name that star";                  node tests/js/starlight.test.mjs
-step "WebXR scenes";                    node tests/js/xr.test.mjs
-step "Demo pages";                      node tests/js/gallery.test.mjs
+step "Every demo, the kit, the pages"
+# A test file is found by its place, so a new one needs no line here. Each runs in a process of its own, several at a time.
+node --test $(ls tests/js/demos/*.test.mjs | grep -v bragg) tests/js/{kit,choices,advanced,sound,style,gallery,xr}.test.mjs
 step "Documentation: pages and links";  site="$(mktemp -d)"; tools/build_site.sh "$site"; rm -r "$site"; node tests/docs/pages.test.mjs
 step "Documentation: what others copy"; node tests/docs/embed.test.mjs
 fi
 
 if part pulses; then
-step "Bragg pulses";                    node tests/js/bragg.test.mjs
-step "Superposed Bragg pulses";         node tests/js/superposed-bragg.test.mjs
+step "Bragg pulses"; node --test tests/js/demos/*bragg.test.mjs
 fi
 
 if part julia; then

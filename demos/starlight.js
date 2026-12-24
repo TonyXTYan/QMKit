@@ -6,7 +6,7 @@ import { css } from "./kit/colour.js";
 import { NIGHT, SANS, SERIF, count, disc, glow, polyline } from "./kit/draw.js";
 import { inTurn } from "./kit/effects.js";
 import { canvas } from "./kit/pictures.js";
-import { CLASSES, KINDS, MEASURED, RANGE, apart, glowing, hydrogenLevel, hydrogenLine, light, ready, star } from "./spectra.js";
+import { CLASSES, KINDS, MEASURED, RANGE, apart, glowing, hydrogenLevel, hydrogenLine, light, ready, star } from "./parts/spectra.js";
 
 const { abs, ceil, floor, max, min, round, sqrt } = Math;
 const clamp = (v, lo = 0, hi = 1) => min(max(v, lo), hi);
@@ -285,7 +285,7 @@ function strip(c, it, y, tall, nms, width) {
   }
 }
 function draw(c, state) {
-  const { frame, params, theme, keep, w, h, room } = state;
+  const { frame, params, theme, keep, w } = state;
   const { lines, options, phase, show, look, tried, since, kelvin, need } = frame;
   const it = lay(state, options.length);
   const { unit, slim, pad, names, x, wide, y, tall, top, row, at } = it;

@@ -10,7 +10,7 @@ import { canvas } from "./kit/pictures.js";
 const N = 2048;
 const SITES = 128; // lattice periods on the grid, with ħ = m = d = 1
 const EDGE = 14; // width of the layer at each end that takes away what reaches it
-export const PERIODS = 4;
+const PERIODS = 4;
 const ROWS = 240; // times kept for the map
 const COLUMNS = 320;
 const BANDS = 3;

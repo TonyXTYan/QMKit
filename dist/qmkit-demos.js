@@ -5949,7 +5949,6 @@ function asked(f, x) {
   return { at, finite, centre: finite(x), one: count === -1 };
 }
 function byDerivative({ at, finite, centre }, x, sigma, L) {
-  const n = x.length;
   const outputs = centre.map((_, o) => o);
   const moved = (by) => x.map((v, i) => v + by(i));
   // What a whole error in each input changes, on the tangent.
@@ -6803,7 +6802,7 @@ function css(linear, gain = 1) {
   };
   return `rgb(${f(linear[0])} ${f(linear[1])} ${f(linear[2])})`;
 }
-return { LIGHTNESS, CHROMA, GLSL_COLOUR, phaseColour, css };
+return { GLSL_COLOUR, phaseColour, css };
 })();
 
 // demos/kit/gathered.js
@@ -6984,7 +6983,6 @@ function buffer(gl, data, target = gl.ARRAY_BUFFER) {
 // --- a little camera ------------------------------------------------------------------------------------------------------
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-const unit = (a) => a.map((v) => v / Math.hypot(...a));
 
 /** View-projection matrix looking at `target` from `yaw`, `pitch` and `distance`; z is up. */
 function camera({ target, yaw, pitch, distance, aspect, shift = [0, 0], fov = 0.6 }) {
@@ -7652,6 +7650,7 @@ const m_demos_kit_soft_js = (() => {
 // JavaScript, for stills. A second or two for each, and the same picture as on the screen.
 
 const { phaseColour } = m_demos_kit_colour_js;
+const { themes } = m_demos_kit_style_js;
 const { camera, glass, GREY, MESH, project, turnedBody } = m_demos_kit_surface_js;
 const { Cloud, GAIN } = m_demos_kit_volume_js;
 
@@ -10518,9 +10517,9 @@ class CardWave {
 return { CardWave };
 })();
 
-// demos/sim.js
-const m_demos_sim_js = (() => {
-// The physics behind the gallery, on QMKit alone: no drawing and no DOM, so tests/js/demos.test.mjs runs it in Node.
+// demos/parts/sim.js
+const m_demos_parts_sim_js = (() => {
+// The physics behind the gallery, on QMKit alone: no drawing and no DOM, so tests/js/demos/sim.test.mjs runs it in Node.
 //
 // Natural units, ħ = m = 1, unless a demo says otherwise: a packet of wavenumber k moves at speed k with energy k²/2.
 
@@ -11664,7 +11663,7 @@ function electron(nm = 1) {
   const u = qm.units.EV_NM_FS;
   return { time: (u.mE * nm * nm) / u.hbar, energy: (u.hbar * u.hbar) / (u.mE * nm * nm) };
 }
-return { Pass, averageT, TUNNEL, Tunnelling, SLITS, DoubleSlit, fringePhase, sampleRow, SCREEN, SlitRun, carpetState, CARPET, CarpetRun, returned, carpetTexture, CAT, CatState, atomicUnits, Atom, STATES, AtomRun, Qubit, sequence, rabiCurve, ramseyCurve, measure, BLOCH, BlochRun, BELL, BellRun, ERASER, WAITING, EraserRun, GHOST, OBJECTS, GhostRun, electron };
+return { Pass, TUNNEL, Tunnelling, SLITS, DoubleSlit, fringePhase, sampleRow, SCREEN, SlitRun, carpetState, CARPET, CarpetRun, returned, carpetTexture, CAT, CatState, atomicUnits, Atom, STATES, AtomRun, Qubit, sequence, rabiCurve, ramseyCurve, measure, BLOCH, BlochRun, BELL, BellRun, ERASER, WAITING, EraserRun, GHOST, OBJECTS, GhostRun, electron };
 })();
 
 // demos/bell.js
@@ -11674,7 +11673,7 @@ const m_demos_bell_js = (() => {
 const { STORY, choice, define, range } = m_demos_kit_define_js;
 const { SANS, SERIF, count, disc, glow, polyline, signed } = m_demos_kit_draw_js;
 const { canvas } = m_demos_kit_pictures_js;
-const { BELL, BellRun } = m_demos_sim_js;
+const { BELL, BellRun } = m_demos_parts_sim_js;
 
 const FLIGHT = 0.55; // seconds a drawn pair takes to reach its detectors
 const DRAWN = 5; // pairs drawn each second at most; the rest are only counted
@@ -12083,7 +12082,7 @@ function chart(c, { frame, w, h, theme }) {
     disc(c, x(k), y(lines[b][i] + (at - i) * (lines[b][i + 1] - lines[b][i])), 2 + 6 * Math.sqrt(share), theme.strong);
   });
 }
-return { default: it_, PERIODS, Tilted };
+return { default: it_, Tilted };
 })();
 
 // demos/kit/globe.js
@@ -12188,7 +12187,7 @@ function byPhase(n) {
   const round = n[0] * n[0] + n[1] * n[1];
   return phaseColour(n[0], n[1]).map((v) => v * round + 0.5 * (1 - round));
 }
-return { Globe, byPhase };
+return { Globe };
 })();
 
 // demos/bloch.js
@@ -12200,7 +12199,7 @@ const { STORY, choice, define, range } = m_demos_kit_define_js;
 const { count, disc, percent, polyline, signed } = m_demos_kit_draw_js;
 const { Globe } = m_demos_kit_globe_js;
 const { canvas } = m_demos_kit_pictures_js;
-const { BLOCH, BlochRun, rabiCurve, ramseyCurve, sequence } = m_demos_sim_js;
+const { BLOCH, BlochRun, rabiCurve, ramseyCurve, sequence } = m_demos_parts_sim_js;
 
 const SPAN = 1.5; // MHz of detuning either side in the Ramsey chart
 const POLE = 0.02; // nearer the axis than this, there is no phase to speak of
@@ -12479,8 +12478,8 @@ const inTurn = (pitches, { gap = 0.09, ...note } = {}) => pitches.map((pitch, i)
 return { samples, pan, mix, play, scale, inTurn };
 })();
 
-// demos/pins.js
-const m_demos_pins_js = (() => {
+// demos/parts/pins.js
+const m_demos_parts_pins_js = (() => {
 // Ten pins and a ball after the first touch: discs that slide and knock one another over, and the score of a game. All of it is
 // ordinary mechanics and arithmetic. What decides the first touch is in bowling.js.
 
@@ -12610,11 +12609,11 @@ function marks(balls) {
     return mark;
   });
 }
-return { SPACING, PINS, BODIES, topple, score, freshRack, marks };
+return { PINS, BODIES, topple, score, freshRack, marks };
 })();
 
-// demos/table.js
-const m_demos_table_js = (() => {
+// demos/parts/table.js
+const m_demos_parts_table_js = (() => {
 // One particle on a table whose ground can change while it moves: what the sandbox and the games on a table run on. No drawing here.
 //
 // Natural units, ħ = m = 1. The grid is periodic, so a strip along its edges absorbs what reaches it, as if the table went on for
@@ -12843,7 +12842,7 @@ const m_demos_tunnelling_js = (() => {
 const { STORY, choice, define, onGrid, range } = m_demos_kit_define_js;
 const { percent } = m_demos_kit_draw_js;
 const { surface } = m_demos_kit_pictures_js;
-const { Pass, TUNNEL, Tunnelling, electron } = m_demos_sim_js;
+const { Pass, TUNNEL, Tunnelling, electron } = m_demos_parts_sim_js;
 
 const { energy, time } = electron(1);
 const UNITS = ["Units", `ħ and the particle's mass are 1. For an electron with lengths in nanometres, one unit of energy is ${energy.toFixed(4)} eV and one unit of time is ${time.toFixed(2)} fs.`];
@@ -12943,8 +12942,8 @@ const { STORY, choice, define, range } = m_demos_kit_define_js;
 const { percent, polyline } = m_demos_kit_draw_js;
 const { inTurn } = m_demos_kit_effects_js;
 const { canvas, surface } = m_demos_kit_pictures_js;
-const { BODIES, PINS, freshRack, marks, score, topple } = m_demos_pins_js;
-const { count, soft } = m_demos_table_js;
+const { BODIES, PINS, freshRack, marks, score, topple } = m_demos_parts_pins_js;
+const { count, soft } = m_demos_parts_table_js;
 const { slab } = m_demos_tunnelling_js;
 const { qm } = m_demos_kit_qm_js;
 
@@ -13480,11 +13479,11 @@ const bowling = define({
   ],
 });
 const it_ = bowling;
-return { default: it_, LANE, SPLIT, path, Throw, draw, TIMES, Game };
+return { default: it_, LANE, path, Throw, draw, TIMES, Game };
 })();
 
-// demos/helium.js
-const m_demos_helium_js = (() => {
+// demos/parts/helium.js
+const m_demos_parts_helium_js = (() => {
 // Metastable helium and light near 1083 nm: masses, and the lines from 2³S₁ to 2³P, for turning a laser into a lattice.
 
 const { qm } = m_demos_kit_qm_js;
@@ -13546,7 +13545,7 @@ function light(atom, { power, waist, laser, spin = "mean" }) {
   });
   return { intensity, rabi, scatter, near };
 }
-return { D0, GAMMA, atoms, spins, lattice, light };
+return { D0, atoms, spins, lattice, light };
 })();
 
 // demos/bragg.js
@@ -13556,7 +13555,7 @@ const m_demos_bragg_js = (() => {
 // clock only moves a line along the pulse.
 
 const { qm } = m_demos_kit_qm_js;
-const { D0, atoms, lattice, light } = m_demos_helium_js;
+const { atoms, lattice, light } = m_demos_parts_helium_js;
 const { STORY, choice, define, range } = m_demos_kit_define_js;
 const { SANS, disc, percent, pixels, polyline, signed } = m_demos_kit_draw_js;
 const { canvas } = m_demos_kit_pictures_js;
@@ -14181,7 +14180,7 @@ function chart(c, { frame: { profile, reach }, params: { spread }, w, h, theme }
   c.textAlign = "right";
   c.fillText(`${reach} mm/s`, w - 4, h - 4);
 }
-return { default: it_, MAP, scales, pulseOf, classes, quick, transferred, outcome, solve, bestMirror, Bragged, detail };
+return { default: it_, MAP, scales, pulseOf, classes, quick, transferred, outcome, solve, bestMirror, detail };
 })();
 
 // demos/calm-condensate.js
@@ -14588,7 +14587,7 @@ function chart(c, { frame: { history, late }, theme, w, h }) {
   }
   polyline(c, [[0, Y(0)], [w, Y(0)]], theme.rule, 1);
 }
-return { default: it_, STEPS, PIXELS, Rest, energyOf, lightOf, Calming };
+return { default: it_, STEPS, Rest, energyOf, lightOf, Calming };
 })();
 
 // demos/carpet.js
@@ -14600,7 +14599,7 @@ const { css, phaseColour } = m_demos_kit_colour_js;
 const { SERIF, percent, pixels, polyline } = m_demos_kit_draw_js;
 const { canvas } = m_demos_kit_pictures_js;
 const { paint } = m_demos_kit_plain_js;
-const { CARPET, CarpetRun } = m_demos_sim_js;
+const { CARPET, CarpetRun } = m_demos_parts_sim_js;
 const { UNITS } = m_demos_tunnelling_js;
 
 const GAIN = 0.38;
@@ -14730,8 +14729,8 @@ function draw(c, state) {
 return { default: it_ };
 })();
 
-// demos/decay.js
-const m_demos_decay_js = (() => {
+// demos/parts/decay.js
+const m_demos_parts_decay_js = (() => {
 // How a density matrix fades when each kind of disturbance takes its state up or down a ladder by a fixed number of rungs: quanta of an
 // oscillator lost one, two or three at a time, noise in its phase, qubits that relax together. No drawing and no page.
 //
@@ -14743,7 +14742,7 @@ const m_demos_decay_js = (() => {
 //
 // on a contour round the negative axis, where the eigenvalues of M are. The contour is Weideman's cotangent (Trefethen, Weideman and Schmelzer, BIT 46,
 // 653, 2006), and its error falls by 3.9 with each point: 24 of them, half of which are mirror images, give nine digits however long the time.
-// demos.test.mjs and decoherence.test.mjs hold it to closed forms and to a general solver.
+// sim.test.mjs and decay.test.mjs hold it to closed forms and to a general solver.
 
 const POINTS = 24;
 const CONTOUR = Array.from({ length: POINTS / 2 }, (_, q) => {
@@ -14939,8 +14938,8 @@ const qubitJumps = (n, { phase = 0, relax = 0, warmth = 0, turns = 0 }) => {
 return { matrix, pure, trace, purity, average, Decay, oscillatorJumps, qubitJumps };
 })();
 
-// demos/phase-space.js
-const m_demos_phase_space_js = (() => {
+// demos/parts/phase-space.js
+const m_demos_parts_phase_space_js = (() => {
 // Quantum states as pictures over phase space, for any demo: the Wigner function of an oscillator's density matrix in number states over
 // the plane, that of a spin's over the ball, and the pure states to start from. Nothing here knows what made the state.
 
@@ -15316,12 +15315,12 @@ const m_demos_cat_js = (() => {
 // it is negative. It starts as a cat state that loses quanta one at a time, for which the library has a closed form. Other states and other
 // disturbances are worked out in number states, by decay.js, and drawn from there by phase-space.js.
 
-const { Decay, average, oscillatorJumps, pure, purity } = m_demos_decay_js;
+const { Decay, average, oscillatorJumps, pure, purity } = m_demos_parts_decay_js;
 const { STORY, choice, define, range } = m_demos_kit_define_js;
 const { lowestOf, percent, polyline, signed } = m_demos_kit_draw_js;
 const { canvas, surface } = m_demos_kit_pictures_js;
-const { MOST, PlaneMap, levelsAt, oscillator, superpose } = m_demos_phase_space_js;
-const { CAT, CatState } = m_demos_sim_js;
+const { MOST, PlaneMap, levelsAt, oscillator, superpose } = m_demos_parts_phase_space_js;
+const { CAT, CatState } = m_demos_parts_sim_js;
 const { ring } = m_demos_tunnelling_js;
 
 const RELIEF = 4.2;
@@ -15567,7 +15566,7 @@ const it_ = define({
     ["Units", "Lengths are in x₀ = √(ħ/mω) and momenta in ħ/x₀, so the ground state is a round hill. Floor lines are 2 units apart. A turn is one period of the oscillator. Squeezing in dB is 10 log₁₀ of how much smaller the variance is than the ground state's."],
   ],
 });
-return { default: it_, startOf, Fading };
+return { default: it_, startOf };
 })();
 
 // demos/kit/field.js
@@ -15695,12 +15694,12 @@ const { disc, percent, polyline } = m_demos_kit_draw_js;
 const { inTurn } = m_demos_kit_effects_js;
 const { lay, table: drawTable } = m_demos_kit_field_js;
 const { canvas } = m_demos_kit_pictures_js;
-const { Table, count, soft, toSegment } = m_demos_table_js;
+const { Table, count, soft, toSegment } = m_demos_parts_table_js;
 
 const SANDBOX = { n: [256, 128], length: [57.6, 32], edge: 3.6, dt: 0.02, fastest: 5, pull: 0.45, still: 0.6, look: 1.3, blur: 0.6, undo: 40 };
 const HARD = 40; // walls nothing here gets over
 
-const { cos, sin, PI, hypot, abs } = Math;
+const { cos, sin, hypot, abs } = Math;
 /** What the table starts with: its ground, and the wave that is thrown at it. */
 const SCENES = {
   pinball: {
@@ -16056,7 +16055,7 @@ const { inTurn, scale } = m_demos_kit_effects_js;
 const { lay, table: drawTable } = m_demos_kit_field_js;
 const { canvas } = m_demos_kit_pictures_js;
 const { clampTo, label } = m_demos_sandbox_js;
-const { Table, count } = m_demos_table_js;
+const { Table, count } = m_demos_parts_table_js;
 
 const { cos, exp, floor, hypot, max, min, round, sin } = Math;
 const CHASE = {
@@ -16560,7 +16559,7 @@ function chart(c, { frame, params, w, h, theme }) {
   if (core !== null) polyline(c, ratios.map(([s, a]) => [x(s), y(a)]), theme.strong, 2);
   disc(c, x(frame.flight / params.flight), y(core ?? cloud), 5, theme.strong);
 }
-return { default: it_, HELIUM, ATOMS, RAMP, trapOf, Cooling };
+return { default: it_, HELIUM, ATOMS, trapOf, Cooling };
 })();
 
 // demos/density-matrix.js
@@ -17216,11 +17215,11 @@ const it_ = define({
     ["One qubit alone", "What there is to know about one of two qubits: the entries of the whole in which the other one is the same on both sides, added up. Point at an entry of a small matrix to see which two make it. Entanglement is the concurrence, which works for mixtures too."],
   ],
 });
-return { default: it_, SYSTEMS, trace, room, pullAlone, pullAll, weigh, unread, concurrence, startOf, Pulled, layout, valueAt, summed };
+return { default: it_, SYSTEMS, trace, room, pullAlone, pullAll, weigh, unread, concurrence, startOf, Pulled, layout, summed };
 })();
 
-// demos/shapes.js
-const m_demos_shapes_js = (() => {
+// demos/parts/shapes.js
+const m_demos_parts_shapes_js = (() => {
 // Boxes of any shape for a particle: outlines, what they make when one is added to or cut out of another, and the states that fit inside.
 // Lengths are in nanometres and the particle is an electron, with ħ = m = 1, so an energy of 1 is ħ²/(m·nm²) = 76.2 meV.
 
@@ -17464,7 +17463,7 @@ const { SANS, disc, polyline, signed } = m_demos_kit_draw_js;
 const { lay, table: drawTable } = m_demos_kit_field_js;
 const { canvas } = m_demos_kit_pictures_js;
 const { ring, strike, wake } = m_demos_kit_sound_js;
-const { LEVELS, MEV, hold, nodes, squeeze, thin, weyl, within } = m_demos_shapes_js;
+const { LEVELS, MEV, hold, nodes, squeeze, thin, weyl, within } = m_demos_parts_shapes_js;
 
 const { PI, abs, cos, sin, exp, min, max, hypot, sqrt, floor, round, ceil, log2 } = Math;
 const SHEET = { x0: -8, x1: 8, y0: -5, y1: 5 }; // what can be drawn on, in nm
@@ -18354,7 +18353,7 @@ const { css, phaseColour } = m_demos_kit_colour_js;
 const { STORY, choice, define, range } = m_demos_kit_define_js;
 const { count, disc, glow, polyline, signed } = m_demos_kit_draw_js;
 const { canvas } = m_demos_kit_pictures_js;
-const { ERASER, EraserRun, WAITING } = m_demos_sim_js;
+const { ERASER, EraserRun, WAITING } = m_demos_parts_sim_js;
 
 const FLIGHT = 0.7; // seconds a drawn pair takes
 const APART = 0.95; // seconds from one drawn pair to the next
@@ -18622,7 +18621,7 @@ const { STORY, choice, define, range } = m_demos_kit_define_js;
 const { disc, polyline, signed } = m_demos_kit_draw_js;
 const { canvas, surface } = m_demos_kit_pictures_js;
 const { qm } = m_demos_kit_qm_js;
-const { PlaneMap, oscillator, superpose } = m_demos_phase_space_js;
+const { PlaneMap, oscillator, superpose } = m_demos_parts_phase_space_js;
 const { ring } = m_demos_tunnelling_js;
 
 /** Steps to a turn, in each of which the detector gives one number and the push stays as it is. */
@@ -19103,8 +19102,8 @@ const freeFlight = Object.freeze({
 return { freeFlight };
 })();
 
-// demos/fourier-portrait.js
-const m_demos_fourier_portrait_js = (() => {
+// demos/parts/fourier-portrait.js
+const m_demos_parts_fourier_portrait_js = (() => {
 // Momentum target: 1933 portrait of Erwin Schrödinger, unknown photographer, NAC archive 1-E-939.
 // Public domain; local derivative downsized to 78×108, contrast adjusted, softly tapered. See docs/fourier-flight.md.
 const encoded = [
@@ -19226,7 +19225,7 @@ const m_demos_fourier_flight_js = (() => {
 // A hands-on Fourier instrument: draw one complex field, watch its conjugate plane, then release it.
 const { freeFlight } = m_js_free_flight_js;
 const { qm } = m_demos_kit_qm_js;
-const { portrait } = m_demos_fourier_portrait_js;
+const { portrait } = m_demos_parts_fourier_portrait_js;
 const { STORY, choice, define, range } = m_demos_kit_define_js;
 const { SANS, disc, pixels, polyline, percent } = m_demos_kit_draw_js;
 const { canvas } = m_demos_kit_pictures_js;
@@ -19859,7 +19858,7 @@ const m_demos_ghost_js = (() => {
 const { STORY, choice, define, range } = m_demos_kit_define_js;
 const { NIGHT, count, disc, glow, pixels, polyline } = m_demos_kit_draw_js;
 const { canvas } = m_demos_kit_pictures_js;
-const { GHOST, GhostRun } = m_demos_sim_js;
+const { GHOST, GhostRun } = m_demos_parts_sim_js;
 
 const DRAWN = 6; // pairs drawn each second at most; the rest are only counted
 const SHOWN = 0.45; // seconds a drawn pair stays
@@ -20051,7 +20050,7 @@ const { inTurn } = m_demos_kit_effects_js;
 const { lay, table: drawTable } = m_demos_kit_field_js;
 const { canvas } = m_demos_kit_pictures_js;
 const { aim, clampTo, label, pulled } = m_demos_sandbox_js;
-const { Table, count, soft } = m_demos_table_js;
+const { Table, count, soft } = m_demos_parts_table_js;
 
 const { abs, hypot, max, min } = Math;
 const GREEN = { n: [256, 128], length: [57.6, 32], edge: 0, dt: 0.02, half: [24.5, 11.5], wall: 40, cup: 1.4, soak: 9, blur: 0.6, run: 14, pace: 2.8 };
@@ -20499,7 +20498,7 @@ class Hunt {
   }
   frame() {
     const { search, real, places, steps, found, looks, hits } = this;
-    const { items, marked, angle } = search;
+    const { items, angle } = search;
     const { best } = real;
     const a = search.amplitudes(steps);
     return {
@@ -20581,7 +20580,7 @@ const FACES = (light) => (light ? [0.92, 0.6, 0.36] : [1, 0.42, 0.2]);
 
 function draw(c, state) {
   const { frame, w, h, theme, room } = state;
-  const { items, places, marked, rest, found, best, steps } = frame;
+  const { found, best, steps } = frame;
   const small = w < 620;
   const stacked = w < 1.15 * (h - room);
   const gutter = small ? 14 : Math.min(48, 0.04 * w);
@@ -20732,7 +20731,7 @@ function chart(c, { frame, params, w, h, theme }) {
     disc(c, x(steps), y(success), 4.5, theme.strong);
   }
 }
-return { default: it_, slipping, Hunt };
+return { default: it_, Hunt };
 })();
 
 // demos/hanbury-brown-twiss.js
@@ -21323,7 +21322,7 @@ const it_ = define({
 });
 
 function draw(c, { frame, params, t, w, h, theme, still, room }) {
-  const { latest, measured, expected, bin, delay, far } = frame;
+  const { latest, measured, bin, delay, far } = frame;
   const small = w < 620;
   const gutter = small ? 14 : Math.min(48, 0.04 * w);
   const bottom = h - 40 - room;
@@ -21439,7 +21438,7 @@ const { disc, pixels, polyline } = m_demos_kit_draw_js;
 const { canvas, cloud } = m_demos_kit_pictures_js;
 const { paint } = m_demos_kit_plain_js;
 const { GAIN } = m_demos_kit_volume_js;
-const { AtomRun, atomicUnits } = m_demos_sim_js;
+const { AtomRun, atomicUnits } = m_demos_parts_sim_js;
 
 const units = atomicUnits();
 const NAMES = [["1s", "1s"], ["2s", "2s"], ["2p0", "2p₀"], ["2p1", "2p₁"], ["3p0", "3p₀"], ["3d0", "3d₀"], ["3d1", "3d₁"], ["3d2", "3d₂"], ["4f0", "4f₀"], ["4f2", "4f₂"]];
@@ -21537,8 +21536,8 @@ function chart(c, { frame: { atom, mean }, t, theme, w, h }) {
 return { default: it_ };
 })();
 
-// demos/ladder.js
-const m_demos_ladder_js = (() => {
+// demos/parts/ladder.js
+const m_demos_parts_ladder_js = (() => {
 // A cloud of helium flown through one Bragg pulse after another, along the lattice: how much of it ends up in each momentum state, how
 // that depends on the phase of the light, and where the cloud is on the way. Nothing in here draws.
 //
@@ -21846,9 +21845,9 @@ return { RUNGS, momentum, Ladder, halves, add, angle };
 // demos/interferometer.js
 const m_demos_interferometer_js = (() => {
 // Close the interferometer: a cloud of helium falls, pulses of light split it and turn its halves around, and it interferes with itself
-// only if they are brought back to one place at one speed. The player puts the pulses in. demos/ladder.js flies the cloud.
+// only if they are brought back to one place at one speed. The player puts the pulses in. demos/parts/ladder.js flies the cloud.
 
-const { Ladder, RUNGS, add, halves, momentum } = m_demos_ladder_js;
+const { Ladder, RUNGS, add, halves, momentum } = m_demos_parts_ladder_js;
 const { STORY, choice, define, range } = m_demos_kit_define_js;
 const { SANS, disc, percent, pixels, polyline, signed } = m_demos_kit_draw_js;
 const { inTurn } = m_demos_kit_effects_js;
@@ -22408,7 +22407,7 @@ function draw(c, state) {
   const { at: [left, up, wideness, tall], put, turned, small } = on;
   const { light, ground } = theme;
   const { points: N, dx, data } = f;
-  const { columns, from, to } = BENCH;
+  const { columns } = BENCH;
   const low = Math.floor(f.extent.y0 / dx) + N / 2;
   const rows = Math.ceil((f.extent.y1 - f.extent.y0) / dx);
   const [width, height] = turned ? [rows, columns] : [columns, rows];
@@ -22557,8 +22556,7 @@ function draw(c, state) {
 }
 
 /** The shares in the outputs over a whole turn of the last pulse's phase. */
-function chart(c, { frame: { fringe, phase, value }, params, w, h, theme }) {
-  const level = levelOf(params);
+function chart(c, { frame: { fringe, phase }, w, h, theme }) {
   const y = (v) => h - 18 - v * (h - 26);
   polyline(c, [[0, y(0)], [w, y(0)]], theme.rule, 1);
   polyline(c, [[0, y(1)], [w, y(1)]], theme.line, 1, [3, 4]);
@@ -22821,7 +22819,7 @@ const it_ = define({
 const thin = (colour, a) => colour.replace(")", ` / ${a.toFixed(3)})`);
 
 function draw(c, state) {
-  const { w, h, theme, room, frame } = state;
+  const { w, h, room, frame } = state;
   const small = w < 620;
   const stacked = w < 1.15 * (h - room);
   const gutter = small ? 14 : Math.min(48, 0.04 * w);
@@ -22973,7 +22971,7 @@ const { STORY, choice, define, range } = m_demos_kit_define_js;
 const { SANS, disc, polyline, signed } = m_demos_kit_draw_js;
 const { Globe } = m_demos_kit_globe_js;
 const { canvas } = m_demos_kit_pictures_js;
-const { SpinMap, finely, magnified, paint } = m_demos_phase_space_js;
+const { SpinMap, finely, magnified, paint } = m_demos_parts_phase_space_js;
 
 const decibels = (v) => 10 * Math.log10(v);
 
@@ -23343,7 +23341,7 @@ function chart(c, { frame: { curve, wineland, t, far }, w, h, theme }) {
   }
   if (t <= far && wineland !== null && decibels(wineland) <= 4) disc(c, x(t), y(decibels(wineland)), 5, theme.strong);
 }
-return { default: it_, decibels, bestTwist, results, miscounted, measuring, surely, Squeezing };
+return { default: it_, decibels, bestTwist, results, measuring, surely, Squeezing };
 })();
 
 // demos/qubit-decoherence.js
@@ -23352,12 +23350,12 @@ const m_demos_qubit_decoherence_js = (() => {
 // plane, for a spin. The qubits all feel the same, so together they are one spin j = n/2, and one qubit is the ordinary Bloch ball.
 
 const { qm } = m_demos_kit_qm_js;
-const { Decay, pure, purity, qubitJumps } = m_demos_decay_js;
+const { Decay, pure, purity, qubitJumps } = m_demos_parts_decay_js;
 const { STORY, choice, define, range } = m_demos_kit_define_js;
 const { lowestOf, percent, polyline } = m_demos_kit_draw_js;
 const { Globe } = m_demos_kit_globe_js;
 const { canvas } = m_demos_kit_pictures_js;
-const { SpinMap, meanOver, paint, spinState, superpose } = m_demos_phase_space_js;
+const { SpinMap, meanOver, paint, spinState, superpose } = m_demos_parts_phase_space_js;
 const { bestTwist } = m_demos_squeezing_js;
 
 const TURNS = 8;
@@ -23587,7 +23585,7 @@ function chart(c, { frame: { n, chances }, theme, w, h }) {
   });
   polyline(c, [[0, h - 1], [w, h - 1]], theme.rule, 1);
 }
-return { default: it_, startOf, QubitsFading, arrowOf };
+return { default: it_, startOf, arrowOf };
 })();
 
 // demos/jaynes-cummings.js
@@ -23599,14 +23597,14 @@ const m_demos_jaynes_cummings_js = (() => {
 // and n + 1. With loss it is one density matrix of both, which the library takes on in steps.
 
 const { qm } = m_demos_kit_qm_js;
-const { average, pure, purity } = m_demos_decay_js;
+const { average, pure, purity } = m_demos_parts_decay_js;
 const { HUES, hues, level } = m_demos_kit_plain_js;
 const { STORY, choice, define, range } = m_demos_kit_define_js;
 const { SANS, SERIF, disc, lowestOf, percent, pixels, polyline } = m_demos_kit_draw_js;
 const { finer } = m_demos_kit_field_js;
 const { Globe } = m_demos_kit_globe_js;
 const { canvas } = m_demos_kit_pictures_js;
-const { MOST, PlaneMap, SpinMap, oscillator, paint, spinState, superpose } = m_demos_phase_space_js;
+const { MOST, PlaneMap, SpinMap, oscillator, paint, spinState, superpose } = m_demos_parts_phase_space_js;
 const { arrowOf } = m_demos_qubit_decoherence_js;
 
 const POINTS = 145; // across the light's map
@@ -24089,8 +24087,8 @@ function chart(c, { frame: { numbers, first }, theme, w, h }) {
 return { default: it_, lightOf, revival, drowned, AtomAndLight };
 })();
 
-// demos/noughts-rules.js
-const m_demos_noughts_rules_js = (() => {
+// demos/parts/noughts-rules.js
+const m_demos_parts_noughts_rules_js = (() => {
 // The rules of quantum noughts and crosses, the quantum state behind a position, and a search that plays it without a mistake.
 // Allan Goff's rules: American Journal of Physics 74, 962 (2006). What draws and plays it is in noughts.js.
 
@@ -24421,9 +24419,9 @@ const { STORY, choice, define, range } = m_demos_kit_define_js;
 const { SANS, SERIF, disc, percent, polyline } = m_demos_kit_draw_js;
 const { scale } = m_demos_kit_effects_js;
 const { canvas } = m_demos_kit_pictures_js;
-const { START, best, boards, free, kept, mover, odds, outcomes, path, place, score, settled } = m_demos_noughts_rules_js;
+const { START, best, boards, free, kept, mover, odds, outcomes, path, place, score, settled } = m_demos_parts_noughts_rules_js;
 
-const { PI, ceil, cos, floor, hypot, max, min, sin } = Math;
+const { ceil, floor, hypot, max, min } = Math;
 const clamp = (v) => min(max(v, 0), 1);
 const ease = (v) => clamp(v) ** 2 * (3 - 2 * clamp(v));
 
@@ -24761,7 +24759,7 @@ const hand = {
 
 function draw(c, state) {
   const { frame, theme, keep } = state;
-  const { marks, loop, ways, odds: share, fell, lines, since, turn, over } = frame;
+  const { marks, loop, ways, odds: share, fell, lines, since, over } = frame;
   const at = lay(state);
   const { size } = at;
   const [small, large] = [0.031 * size, 0.092 * size];
@@ -25540,7 +25538,7 @@ const it_ = define({
     ["Fewest that would do", "What is not known at the start, in bits. A yes or a no tells at most one bit, so no way of asking gets by with fewer atoms on average."],
   ],
 });
-return { default: it_, SIZE, meanOf, varianceOf, bitsOf, startOf, added, taken, yes, inStream, after, leaked, worth, best, LightBox, layout };
+return { default: it_, SIZE, meanOf, varianceOf, bitsOf, startOf, added, taken, yes, after, leaked, worth, best, LightBox, layout };
 })();
 
 // demos/path-integral.js
@@ -25867,8 +25865,8 @@ function chart(c, { frame, params, w, h, theme }) {
 return { default: it_, slits, KinkSum, RandomPaths };
 })();
 
-// demos/elements.js
-const m_demos_elements_js = (() => {
+// demos/parts/elements.js
+const m_demos_parts_elements_js = (() => {
 // The elements: their names, and what is known of each atom in its ground state. Nothing here is worked out.
 //
 // Which subshells the electrons are in, and the energy that takes the first of them away, are as listed by the National Institute of Standards
@@ -25938,8 +25936,8 @@ function ground(z) {
 return { LISTED, ELEMENTS, IONISATION, LETTERS, REGULAR, SHELLS, irregular, pour, ground };
 })();
 
-// demos/atoms.js
-const m_demos_atoms_js = (() => {
+// demos/parts/atoms.js
+const m_demos_parts_atoms_js = (() => {
 // Atoms built up one electron at a time. For each element: how tightly the next electron would be held in every subshell that has room, in
 // the field of the nucleus and of the electrons that are there already.
 //
@@ -25947,7 +25945,7 @@ const m_demos_atoms_js = (() => {
 // their charge, spread evenly around, and exchange is that of an even electron gas of the same density, −(3n/π)^⅓. No number is fitted.
 // Relativity is left out, which matters for the heaviest atoms.
 
-const { REGULAR, SHELLS, ground, pour } = m_demos_elements_js;
+const { REGULAR, SHELLS, ground, pour } = m_demos_parts_elements_js;
 
 const { PI, abs, cbrt, exp, log, max, min, sqrt } = Math;
 const HARTREE = 27.211386; // electronvolts
@@ -26148,8 +26146,8 @@ const agrees = (z) => step("real", z).right.includes(step("real", z).lowest[0]);
 return { HARTREE, BOHR, level, wave, field, settleField, POINTS, REACH, radius, RULES, roomOf, step, pictures, size, agrees };
 })();
 
-// demos/spectra.js
-const m_demos_spectra_js = (() => {
+// demos/parts/spectra.js
+const m_demos_parts_spectra_js = (() => {
 // The lines that atoms draw in light: where they are, and how strongly a star of a given temperature shows them. No drawing.
 //
 // Wavelengths (in air), oscillator strengths and energies are those of the NIST Atomic Spectra Database, read in December 2026
@@ -26161,7 +26159,7 @@ const m_demos_spectra_js = (() => {
 // the stars in her book Stellar Atmospheres (1925): much the same mixture everywhere, at different temperatures.
 
 const { hydrogen } = m_js_qmkit_js;
-const { atomicUnits } = m_demos_sim_js;
+const { atomicUnits } = m_demos_parts_sim_js;
 
 const { exp, log10, max, min } = Math;
 const K = 8.617333262e-5; // Boltzmann's constant, eV per kelvin
@@ -26364,7 +26362,7 @@ function glowing(kelvin) {
   const c = screen(sum).map((v) => max(v, 0));
   return c.map((v) => v / max(...c));
 }
-return { RANGE, ELEMENTS, MEASURED, inAir, oneElectron, hydrogenLine, hydrogenLevel, KINDS, LAYER, ionised, ready, thickness, FAINT, darkness, star, apart, CLASSES, light, glowing };
+return { RANGE, ELEMENTS, MEASURED, inAir, oneElectron, hydrogenLine, hydrogenLevel, KINDS, ionised, ready, thickness, FAINT, darkness, star, apart, CLASSES, light, glowing };
 })();
 
 // demos/periodic.js
@@ -26378,9 +26376,9 @@ const { STORY, choice, define, range } = m_demos_kit_define_js;
 const { css, phaseColour } = m_demos_kit_colour_js;
 const { SANS, disc, pixels, polyline } = m_demos_kit_draw_js;
 const { canvas } = m_demos_kit_pictures_js;
-const { BOHR, POINTS, REACH, RULES, pictures, roomOf, size, step } = m_demos_atoms_js;
-const { ELEMENTS, IONISATION, LETTERS, LISTED, SHELLS, irregular } = m_demos_elements_js;
-const { light } = m_demos_spectra_js;
+const { BOHR, POINTS, RULES, pictures, roomOf, size, step } = m_demos_parts_atoms_js;
+const { ELEMENTS, IONISATION, LETTERS, LISTED, SHELLS, irregular } = m_demos_parts_elements_js;
+const { light } = m_demos_parts_spectra_js;
 
 const { PI, abs, ceil, floor, log10, max, min, sin, sqrt } = Math;
 const clamp = (v) => min(max(v, 0), 1);
@@ -27425,7 +27423,7 @@ const it_ = define({
     ["Where things go in the table", "This is the long form, which has the f block in its place. Lutetium stands under yttrium, as some tables have it, because it is the 1st of its row's d block by count. By the same count helium would stand over beryllium. It is put at the other end, with the elements whose row is full."],
   ],
 });
-return { default: it_, TIME, BLOCKS, place, closes, Periodic, depth, energyAt, lay, shelves, under, aim, written, lineAt, given, lightName, strength, message };
+return { default: it_, TIME, place, closes, Periodic, depth, energyAt, lay, shelves, under, aim, written, lineAt, given, lightName, strength, message };
 })();
 
 // js/fluid.js
@@ -28849,8 +28847,8 @@ function likeness(list) {
 return { CORE, ROWS, Waves, RUBIDIUM, scales, rubidium, longestStep, soundAt, fastestFading, steadyGains, bessel, Directions, Fluid, likeness };
 })();
 
-// demos/fluid-run.js
-const m_demos_fluid_run_js = (() => {
+// demos/parts/fluid-run.js
+const m_demos_parts_fluid_run_js = (() => {
 // The simulation behind demos/quantum-fluid.js: the settings turned into what acts on the fluid of js/fluid.js, and what is measured on it while it runs.
 
 const { Directions, Fluid, likeness, rubidium, soundAt } = m_js_fluid_js;
@@ -29357,7 +29355,7 @@ class Stirred {
     };
   }
 }
-return { EVERY, NANOKELVIN, PARTS, ROW, ANY, gridFor, densityFor, startOf, Stirred };
+return { EVERY, PARTS, ROW, ANY, gridFor, densityFor, startOf, Stirred };
 })();
 
 // demos/kit/axes.js
@@ -29508,12 +29506,12 @@ function mapOf(name, theme) {
 return { mapOf };
 })();
 
-// demos/fluid-view.js
-const m_demos_fluid_view_js = (() => {
+// demos/parts/fluid-view.js
+const m_demos_parts_fluid_view_js = (() => {
 // The picture of demos/quantum-fluid.js: the fluid, its energy by scale and over time, and beside them as many more views as are asked for. It takes what the
 // frame of fluid-run.js holds and nothing else.
 
-const { ANY, ROW } = m_demos_fluid_run_js;
+const { ANY, ROW } = m_demos_parts_fluid_run_js;
 const { axes, decades, even, legend, ratios, round, upTo } = m_demos_kit_axes_js;
 const { chosen } = m_demos_kit_define_js;
 const { SANS, disc, pixels, polyline } = m_demos_kit_draw_js;
@@ -29996,12 +29994,12 @@ return { NAMES, lay, hand, draw, control, chart };
 // demos/quantum-fluid.js
 const m_demos_quantum_fluid_js = (() => {
 // A flat box of rubidium that can be stirred, cooled and fed at chosen length scales, with its vortices followed and its energy sorted by scale while
-// it runs. js/fluid.js does the physics, demos/fluid-run.js what goes on in this demo, demos/fluid-view.js its picture, and docs/quantum-fluid.md says how
+// it runs. js/fluid.js does the physics, demos/parts/fluid-run.js what goes on in this demo, demos/parts/fluid-view.js its picture, and docs/quantum-fluid.md says how
 // and what came of it. This file has its settings and its words.
 
 const { rubidium } = m_js_fluid_js;
-const { ANY, Stirred, densityFor } = m_demos_fluid_run_js;
-const { chart, draw, hand } = m_demos_fluid_view_js;
+const { ANY, Stirred, densityFor } = m_demos_parts_fluid_run_js;
+const { chart, draw, hand } = m_demos_parts_fluid_view_js;
 const { STORY, choice, define, range, several } = m_demos_kit_define_js;
 const { count } = m_demos_kit_draw_js;
 const { canvas } = m_demos_kit_pictures_js;
@@ -30179,7 +30177,7 @@ function story({ energies, plus, minus, alike, changes, late, flows, waits }, { 
   if (energies.sound > 0.12 * energies.vortical) return `The loop pushes against every ripple longer than ${micro(finest)} as it comes by. The ripples fade, and the vortices hardly notice.`;
   return alike < 0.35 ? `The sound longer than ${micro(finest)} is gone, and what is left is mostly vortices. Most have paired up with one that turns the other way.` : `The sound longer than ${micro(finest)} is gone, and what is left is mostly vortices, carried around by each other's flow.`;
 }
-return { EVERY: m_demos_fluid_run_js.EVERY, Stirred: m_demos_fluid_run_js.Stirred, gridFor: m_demos_fluid_run_js.gridFor, startOf: m_demos_fluid_run_js.startOf, default: it_ };
+return { EVERY: m_demos_parts_fluid_run_js.EVERY, Stirred: m_demos_parts_fluid_run_js.Stirred, gridFor: m_demos_parts_fluid_run_js.gridFor, startOf: m_demos_parts_fluid_run_js.startOf, default: it_ };
 })();
 
 // demos/reference-frames.js
@@ -30365,7 +30363,7 @@ function draw(c, { frame, params, w, h, theme, keep, still, room }) {
   if (!stacked) line.w = w - gutter - line.x;
 
   // The joint state on a plane, carried along by the jump. Its lumps are known in closed form, so it is worked out point by point.
-  const { lumps, sharp, size, s } = frame;
+  const { lumps, sharp, s } = frame;
   const cells = still ? 260 : 150;
   const [sa, sb] = [1 / (4 * sharp[0] ** 2), 1 / (4 * sharp[1] ** 2)];
   // Which lab point a pixel shows: the jump undone, which is linear.
@@ -30493,8 +30491,8 @@ function chart(c, { frame, params, w, h, theme }) {
 return { default: it_, BINS, lumps, carry, eased, Frames };
 })();
 
-// demos/billiard.js
-const m_demos_billiard_js = (() => {
+// demos/parts/billiard.js
+const m_demos_parts_billiard_js = (() => {
 // The states of a particle between hard walls, high up as well as low down, for a box that is the same left to right and upside down.
 //
 // In a flat box a state is a sum of plane waves that all have its own wavenumber k, so only the wall has to be got right: a few waves for every
@@ -30673,13 +30671,13 @@ const m_demos_scars_js = (() => {
 // The circle has the same radius. billiard.js finds the states. Both boxes are the same left to right and upside down, so a quarter of each is
 // enough to keep, and a state is known everywhere by its class, even or odd each way.
 
-const { CLASSES, gauss, levels, paint } = m_demos_billiard_js;
+const { CLASSES, gauss, levels, paint } = m_demos_parts_billiard_js;
 const { STORY, choice, define, range } = m_demos_kit_define_js;
 const { SANS, disc, pixels, polyline } = m_demos_kit_draw_js;
 const { finer, lay, table: drawTable } = m_demos_kit_field_js;
 const { mapOf } = m_demos_kit_maps_js;
 const { canvas } = m_demos_kit_pictures_js;
-const { MEV } = m_demos_shapes_js;
+const { MEV } = m_demos_parts_shapes_js;
 
 const { PI, abs, cos, sin, exp, hypot, max, min, round, sqrt } = Math;
 const STATES = 500; // how many states of a box there are to go through, and to make a packet of
@@ -31221,7 +31219,7 @@ const it_ = define({
     ["Where to read more", "E. J. Heller, Physical Review Letters 53, 1515 (1984), for scars. E. Vergini and M. Saraceno, Physical Review E 52, 2204 (1995), for the method. Leonid Bunimovich proved in the 1970s that the stadium is chaotic."],
   ],
 });
-return { default: it_, STATES, FROM, TUBE, BOXES, PATHS, kindOf, long, along, waves, inStep, STRONGEST, boxOf, packet, Scars };
+return { default: it_, STATES, FROM, BOXES, PATHS, long, along, waves, inStep, STRONGEST, boxOf, packet, Scars };
 })();
 
 // demos/sculptor.js
@@ -31234,7 +31232,7 @@ const { disc, pixels, polyline, signed } = m_demos_kit_draw_js;
 const { canvas, cloud } = m_demos_kit_pictures_js;
 const { paint } = m_demos_kit_plain_js;
 const { places } = m_demos_kit_volume_js;
-const { atomicUnits } = m_demos_sim_js;
+const { atomicUnits } = m_demos_parts_sim_js;
 const { qm } = m_demos_kit_qm_js;
 
 const units = atomicUnits();
@@ -31807,14 +31805,14 @@ function chart(c, { frame, w, h, theme }) {
 return { default: it_, PARTS, bases, baseFor, chances, Runs, verdict };
 })();
 
-// demos/slits.js
-const m_demos_slits_js = (() => {
+// demos/parts/slits.js
+const m_demos_parts_slits_js = (() => {
 // The double slit, built up one detection at a time: on its own, and with a solenoid behind its wall whose field no electron ever enters.
 
 const { STORY, choice, define, onGrid, range } = m_demos_kit_define_js;
 const { count, percent, polyline } = m_demos_kit_draw_js;
 const { canvas, surface } = m_demos_kit_pictures_js;
-const { SCREEN, SLITS, SlitRun } = m_demos_sim_js;
+const { SCREEN, SLITS, SlitRun } = m_demos_parts_sim_js;
 const { HEIGHT, METHOD, UNITS, box, ring, slab } = m_demos_tunnelling_js;
 
 const { reach: REACH, tall: TALL, bins: BINS } = SCREEN;
@@ -31989,13 +31987,13 @@ return { doubleSlit, aharonovBohm };
 // demos/aharonov-bohm.js
 const m_demos_aharonov_bohm_js = (() => {
 // The double slit with a coil behind its wall, so that a page can load it by its name: slits.js has both that share the wall.
-return { default: m_demos_slits_js.aharonovBohm };
+return { default: m_demos_parts_slits_js.aharonovBohm };
 })();
 
 // demos/double-slit.js
 const m_demos_double_slit_js = (() => {
 // The double slit by itself, so that a page can load it by its name: slits.js has both that share the wall.
-return { default: m_demos_slits_js.doubleSlit };
+return { default: m_demos_parts_slits_js.doubleSlit };
 })();
 
 // demos/starlight.js
@@ -32008,7 +32006,7 @@ const { css } = m_demos_kit_colour_js;
 const { NIGHT, SANS, SERIF, count, disc, glow, polyline } = m_demos_kit_draw_js;
 const { inTurn } = m_demos_kit_effects_js;
 const { canvas } = m_demos_kit_pictures_js;
-const { CLASSES, KINDS, MEASURED, RANGE, apart, glowing, hydrogenLevel, hydrogenLine, light, ready, star } = m_demos_spectra_js;
+const { CLASSES, KINDS, MEASURED, RANGE, apart, glowing, hydrogenLevel, hydrogenLine, light, ready, star } = m_demos_parts_spectra_js;
 
 const { abs, ceil, floor, max, min, round, sqrt } = Math;
 const clamp = (v, lo = 0, hi = 1) => min(max(v, lo), hi);
@@ -32287,7 +32285,7 @@ function strip(c, it, y, tall, nms, width) {
   }
 }
 function draw(c, state) {
-  const { frame, params, theme, keep, w, h, room } = state;
+  const { frame, params, theme, keep, w } = state;
   const { lines, options, phase, show, look, tried, since, kelvin, need } = frame;
   const it = lay(state, options.length);
   const { unit, slim, pad, names, x, wide, y, tall, top, row, at } = it;
@@ -33224,7 +33222,7 @@ function chart(c, { frame: { bins, shape, landed }, w, h, theme }) {
   polyline(c, shape.map((v, i) => [(i + 0.5) * cell, landed ? y(expected[i]) : base - (v / (Math.max(...shape, 1e-9) * 1.05)) * (h - 10)]), theme.strong, 1.5);
   polyline(c, [[0, base], [w, base]], theme.rule, 1);
 }
-return { default: it_, BINS, within, chainOf, chances, Beam };
+return { default: it_, BINS, within, chances, Beam };
 })();
 
 // js/stirap.js
@@ -33522,7 +33520,7 @@ function draw(c, { frame: f, params: p, w, h, theme, room }) {
   c.fillStyle=blue;c.fillRect(left+34,base+12,10,2);
   c.fillStyle=theme.ink;c.textAlign="right";c.fillText(fmt(f.t)+" / "+fmt(f.end)+" τ",right,base+13);
 }
-return { default: it_, MISSIONS, detuningsOf, evaluate, Courier };
+return { default: it_, MISSIONS, evaluate, Courier };
 })();
 
 // demos/superposed-bragg.js
@@ -33532,7 +33530,7 @@ const m_demos_superposed_bragg_js = (() => {
 
 const { qm } = m_demos_kit_qm_js;
 const { detail } = m_demos_bragg_js;
-const { lattice } = m_demos_helium_js;
+const { lattice } = m_demos_parts_helium_js;
 const { css, phaseColour } = m_demos_kit_colour_js;
 const { STORY, choice, define, range } = m_demos_kit_define_js;
 const { SANS, disc, percent, pixels, polyline, signed } = m_demos_kit_draw_js;
@@ -33851,7 +33849,7 @@ class Superposed {
   }
   /** The share transferred at every velocity, through the pulse. */
   #profile() {
-    const { p, s, pulse, span } = this;
+    const { s, pulse, span } = this;
     const q = places(this.map.reach / s.speed, resonances(s.shift, s.wide), s);
     // Moments kept of the pulse: 16 for each time that the light takes atoms to and fro, or that the two tones come round to each other. Where
     // that is too many, what is between two of them is not known, and only the moments themselves are shown.
@@ -34376,7 +34374,7 @@ function chart(c, { frame: { sides, shift, half }, w, h, theme }) {
     write(`${half} mm/s from the middle`, w - 4, h - 4, "right");
   }
 }
-return { default: it_, MAP, scales, tonesOf, pulseOf, matrix, imprint, windows, fringes, solve, Superposed, waveform };
+return { default: it_, MAP, scales, pulseOf, matrix, imprint, windows, fringes, solve, Superposed, waveform };
 })();
 
 // demos/teleportation.js
@@ -34670,7 +34668,7 @@ function chart(c, { frame: { results, quality }, params, w, h, theme }) {
     disc(c, x(r.quality), y(Math.max(r.value, 0.4)), 4, theme.strong);
   }
 }
-return { default: it_, SHOWN, STEPS, BITS, arrowOf, arrives, Teleporting };
+return { default: it_, SHOWN, STEPS, arrowOf, arrives, Teleporting };
 })();
 
 // js/rice-mele.js
@@ -36586,7 +36584,7 @@ const m_demos_kit_mount_js = (() => {
 // A demo running in a page: mount(element, demo, options) gives a View, which is all that a page, a slide or the gallery has to know.
 // It keeps to its element. It sets nothing global, asks nothing of the page's styles, and destroy() leaves nothing behind.
 
-const { holds, settle } = m_demos_kit_define_js;
+const { settle } = m_demos_kit_define_js;
 const { play: sound } = m_demos_kit_effects_js;
 const { connect } = m_demos_kit_line_js;
 const { film } = m_demos_kit_later_js;

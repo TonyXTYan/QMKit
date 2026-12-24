@@ -10,7 +10,7 @@ import { place } from "../../demos/page.js";
 import { inTurn, mix, samples, scale } from "../../demos/kit/effects.js";
 import { Run } from "../../demos/kit/run.js";
 import { heardAs } from "../../demos/starlight.js";
-import { KINDS } from "../../demos/spectra.js";
+import { KINDS } from "../../demos/parts/spectra.js";
 
 const near = (a, b, by, what) => assert.ok(Math.abs(a - b) <= by, `${what ?? ""} ${a}, not ${b} ± ${by}`);
 const sounding = demos.filter((demo) => demo.sound?.hear);

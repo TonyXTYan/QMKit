@@ -10,7 +10,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as qm from "../../js/qmkit.js";
 import * as webgpu from "../../js/qmkit-webgpu.js";
-import { DoubleSlit } from "../../demos/sim.js";
+import { DoubleSlit } from "../../demos/parts/sim.js";
 
 let device = null;
 try {

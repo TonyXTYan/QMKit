@@ -14,7 +14,7 @@ const RADIAL = 400; // Hz, the trap's pull across its axis
 const N = 160;
 const SIDE = 20; // of the floor, in the scene's own units
 const RELIEF = 11;
-export const RAMP = [1.35, 0.12]; // shares of the critical temperature, from the start of the cooling to its end
+const RAMP = [1.35, 0.12]; // shares of the critical temperature, from the start of the cooling to its end
 
 export const trapOf = ({ shape, push, atoms = ATOMS, across = RADIAL, scattering = 1e9 * HELIUM.a }) => {
   const radial = 2 * Math.PI * across;

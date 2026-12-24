@@ -1,8 +1,8 @@
 // One colour rule for the whole gallery: hue is the phase of ψ, brightness its size. The hues share one OKLCH lightness and
 // chroma, so no phase looks brighter than another. The GLSL and JavaScript versions are the same function.
 
-export const LIGHTNESS = 0.76;
-export const CHROMA = 0.125;
+const LIGHTNESS = 0.76;
+const CHROMA = 0.125;
 
 export const GLSL_COLOUR = `
 vec3 phaseColour(vec2 z) {

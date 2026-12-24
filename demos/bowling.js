@@ -5,8 +5,8 @@ import { STORY, choice, define, range } from "./kit/define.js";
 import { percent, polyline } from "./kit/draw.js";
 import { inTurn } from "./kit/effects.js";
 import { canvas, surface } from "./kit/pictures.js";
-import { BODIES, PINS, freshRack, marks, score, topple } from "./pins.js";
-import { count, soft } from "./table.js";
+import { BODIES, PINS, freshRack, marks, score, topple } from "./parts/pins.js";
+import { count, soft } from "./parts/table.js";
 import { slab } from "./tunnelling.js";
 import { qm } from "./kit/qm.js";
 
@@ -16,7 +16,7 @@ export const LANE = {
 };
 const RADIUS = BODIES.ball + BODIES.pin; // from the ball's centre to the pin's when they touch
 const ALL = PINS.map((_, i) => i);
-export const SPLIT = [6, 9]; // the back corners, as places in PINS
+const SPLIT = [6, 9]; // the back corners, as places in PINS
 const { cos, sin, tan, atan2, hypot, abs, PI } = Math;
 
 /** The packet's middle, `ahead` down the lane from where it starts. `side` is the way it is pushed: 1, 0 or −1. */

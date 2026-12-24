@@ -94,7 +94,7 @@ export class Globe {
 }
 
 /** Hue is the angle round the equator, which is the phase between a qubit's two states. A pole has no phase, so it has no colour. */
-export function byPhase(n) {
+function byPhase(n) {
   const round = n[0] * n[0] + n[1] * n[1];
   return phaseColour(n[0], n[1]).map((v) => v * round + 0.5 * (1 - round));
 }

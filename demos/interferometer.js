@@ -1,7 +1,7 @@
 // Close the interferometer: a cloud of helium falls, pulses of light split it and turn its halves around, and it interferes with itself
-// only if they are brought back to one place at one speed. The player puts the pulses in. demos/ladder.js flies the cloud.
+// only if they are brought back to one place at one speed. The player puts the pulses in. demos/parts/ladder.js flies the cloud.
 
-import { Ladder, RUNGS, add, halves, momentum } from "./ladder.js";
+import { Ladder, RUNGS, add, halves, momentum } from "./parts/ladder.js";
 import { STORY, choice, define, range } from "./kit/define.js";
 import { SANS, disc, percent, pixels, polyline, signed } from "./kit/draw.js";
 import { inTurn } from "./kit/effects.js";
@@ -561,7 +561,7 @@ function draw(c, state) {
   const { at: [left, up, wideness, tall], put, turned, small } = on;
   const { light, ground } = theme;
   const { points: N, dx, data } = f;
-  const { columns, from, to } = BENCH;
+  const { columns } = BENCH;
   const low = Math.floor(f.extent.y0 / dx) + N / 2;
   const rows = Math.ceil((f.extent.y1 - f.extent.y0) / dx);
   const [width, height] = turned ? [rows, columns] : [columns, rows];
@@ -710,8 +710,7 @@ function draw(c, state) {
 }
 
 /** The shares in the outputs over a whole turn of the last pulse's phase. */
-function chart(c, { frame: { fringe, phase, value }, params, w, h, theme }) {
-  const level = levelOf(params);
+function chart(c, { frame: { fringe, phase }, w, h, theme }) {
   const y = (v) => h - 18 - v * (h - 26);
   polyline(c, [[0, y(0)], [w, y(0)]], theme.rule, 1);
   polyline(c, [[0, y(1)], [w, y(1)]], theme.line, 1, [3, 4]);

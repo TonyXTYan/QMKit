@@ -149,7 +149,6 @@ export function buffer(gl, data, target = gl.ARRAY_BUFFER) {
 // --- a little camera ------------------------------------------------------------------------------------------------------
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-const unit = (a) => a.map((v) => v / Math.hypot(...a));
 
 /** View-projection matrix looking at `target` from `yaw`, `pitch` and `distance`; z is up. */
 export function camera({ target, yaw, pitch, distance, aspect, shift = [0, 0], fov = 0.6 }) {

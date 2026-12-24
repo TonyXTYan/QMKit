@@ -24,7 +24,7 @@ const apart = (a, b) => Math.abs(within(a - b));
 export const within = (v) => 180 - ((((180 - v) % 360) + 360) % 360);
 
 /** The magnets of a chain: their angles, and what is done with the beams between them. Without its angle the first one stands upright. */
-export function chainOf({ chain, first = 0, second, third, middle }) {
+function chainOf({ chain, first = 0, second, third, middle }) {
   const angles = [first, second, third].slice(0, chain).map(radians);
   return angles.map((angle, i) => ({ angle, after: i === chain - 1 ? "screen" : i === 0 ? "keep" : middle }));
 }

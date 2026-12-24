@@ -6,7 +6,7 @@ import { css, phaseColour } from "./kit/colour.js";
 import { STORY, choice, define, range } from "./kit/define.js";
 import { count, disc, glow, polyline, signed } from "./kit/draw.js";
 import { canvas } from "./kit/pictures.js";
-import { ERASER, EraserRun, WAITING } from "./sim.js";
+import { ERASER, EraserRun, WAITING } from "./parts/sim.js";
 
 const FLIGHT = 0.7; // seconds a drawn pair takes
 const APART = 0.95; // seconds from one drawn pair to the next

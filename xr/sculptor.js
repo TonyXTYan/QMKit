@@ -54,7 +54,7 @@ vec2 psi(vec3 p) {
   return sum;
 }`;
 
-export class Sculptor {
+class Sculptor {
   size = [0.74, 0.69];
   lift = 0.02;
   board = [0, -0.6, 0.34];

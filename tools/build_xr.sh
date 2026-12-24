@@ -5,16 +5,12 @@
 set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 out="${1:?usage: tools/build_xr.sh OUT}"
-mkdir -p "$out/kit" "$out/thumbs" "$out/demo/kit"
+. "$root/tools/demo_modules.sh"
+mkdir -p "$out/kit" "$out/thumbs"
 for f in "$root"/xr/*.js "$root"/xr/kit/*.js; do
   sed -e 's#"\.\./js/qmkit\.js"#"./demo/qmkit.js"#' -e 's#"\.\./demos/#"./demo/#' -e 's#"\.\./\.\./demos/#"../demo/#' "$f" > "$out/${f#"$root"/xr/}"
 done
-for f in "$root"/demos/*.js "$root"/demos/kit/*.js; do
-  f="${f#"$root"/demos/}"
-  case "$f" in index.js|bundle.js|texcast.js|main.js|page.js|embed.js) continue ;; esac # for other pages than these
-  sed 's#"\.\./js/#"./#; s#"\.\./\.\./js/#"../#; s#"\.\./\.\./rust/qmkit-wasm/js/#"../#' "$root/demos/$f" > "$out/demo/$f"
-done
-cp "$root"/js/*.js "$root/rust/qmkit-wasm/js/qmkit_wasm.js" "$root/LICENSE" "$root/rust/THIRD-PARTY.txt" "$out/demo/"
+demo_modules "$out/demo" index.js bundle.js texcast.js main.js page.js embed.js # these are for other pages
 cp "$root/xr/style.css" "$out/style.css"
 for f in "$root"/xr/thumbs/*.{mp4,webp}; do
   if [[ -e "$f" ]]; then cp "$f" "$out/thumbs/"; fi

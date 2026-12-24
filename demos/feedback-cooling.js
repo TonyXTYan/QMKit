@@ -6,7 +6,7 @@ import { STORY, choice, define, range } from "./kit/define.js";
 import { disc, polyline, signed } from "./kit/draw.js";
 import { canvas, surface } from "./kit/pictures.js";
 import { qm } from "./kit/qm.js";
-import { PlaneMap, oscillator, superpose } from "./phase-space.js";
+import { PlaneMap, oscillator, superpose } from "./parts/phase-space.js";
 import { ring } from "./tunnelling.js";
 
 /** Steps to a turn, in each of which the detector gives one number and the push stays as it is. */

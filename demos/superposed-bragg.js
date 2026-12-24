@@ -3,7 +3,7 @@
 
 import { qm } from "./kit/qm.js";
 import { detail } from "./bragg.js";
-import { lattice } from "./helium.js";
+import { lattice } from "./parts/helium.js";
 import { css, phaseColour } from "./kit/colour.js";
 import { STORY, choice, define, range } from "./kit/define.js";
 import { SANS, disc, percent, pixels, polyline, signed } from "./kit/draw.js";
@@ -49,7 +49,7 @@ export function scales(p) {
   };
 }
 /** The light: A at ω₀ + ω_m with the phase φ₀ + φ_m, and B at ω₀ − ω_m with φ₀ − φ_m. Together, for equal shares, a cosine. */
-export function tonesOf(p) {
+function tonesOf(p) {
   const rate = p.separation * scales(p).perKHz;
   return [[p.balance, rate, PI * (p.phase + p.modulation)], [1 - p.balance, -rate, PI * (p.phase - p.modulation)]];
 }
@@ -322,7 +322,7 @@ export class Superposed {
   }
   /** The share transferred at every velocity, through the pulse. */
   #profile() {
-    const { p, s, pulse, span } = this;
+    const { s, pulse, span } = this;
     const q = places(this.map.reach / s.speed, resonances(s.shift, s.wide), s);
     // Moments kept of the pulse: 16 for each time that the light takes atoms to and fro, or that the two tones come round to each other. Where
     // that is too many, what is between two of them is not known, and only the moments themselves are shown.

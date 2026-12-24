@@ -1,7 +1,7 @@
 // A hands-on Fourier instrument: draw one complex field, watch its conjugate plane, then release it.
 import { freeFlight } from "../js/free-flight.js";
 import { qm } from "./kit/qm.js";
-import { portrait } from "./fourier-portrait.js";
+import { portrait } from "./parts/fourier-portrait.js";
 import { STORY, choice, define, range } from "./kit/define.js";
 import { SANS, disc, pixels, polyline, percent } from "./kit/draw.js";
 import { canvas } from "./kit/pictures.js";

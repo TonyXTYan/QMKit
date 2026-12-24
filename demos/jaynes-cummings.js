@@ -5,14 +5,14 @@
 // and n + 1. With loss it is one density matrix of both, which the library takes on in steps.
 
 import { qm } from "./kit/qm.js";
-import { average, pure, purity } from "./decay.js";
+import { average, pure, purity } from "./parts/decay.js";
 import { HUES, hues, level } from "./kit/plain.js";
 import { STORY, choice, define, range } from "./kit/define.js";
 import { SANS, SERIF, disc, lowestOf, percent, pixels, polyline } from "./kit/draw.js";
 import { finer } from "./kit/field.js";
 import { Globe } from "./kit/globe.js";
 import { canvas } from "./kit/pictures.js";
-import { MOST, PlaneMap, SpinMap, oscillator, paint, spinState, superpose } from "./phase-space.js";
+import { MOST, PlaneMap, SpinMap, oscillator, paint, spinState, superpose } from "./parts/phase-space.js";
 import { arrowOf } from "./qubit-decoherence.js";
 
 const POINTS = 145; // across the light's map

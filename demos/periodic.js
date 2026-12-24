@@ -7,9 +7,9 @@ import { STORY, choice, define, range } from "./kit/define.js";
 import { css, phaseColour } from "./kit/colour.js";
 import { SANS, disc, pixels, polyline } from "./kit/draw.js";
 import { canvas } from "./kit/pictures.js";
-import { BOHR, POINTS, REACH, RULES, pictures, roomOf, size, step } from "./atoms.js";
-import { ELEMENTS, IONISATION, LETTERS, LISTED, SHELLS, irregular } from "./elements.js";
-import { light } from "./spectra.js";
+import { BOHR, POINTS, RULES, pictures, roomOf, size, step } from "./parts/atoms.js";
+import { ELEMENTS, IONISATION, LETTERS, LISTED, SHELLS, irregular } from "./parts/elements.js";
+import { light } from "./parts/spectra.js";
 
 const { PI, abs, ceil, floor, log10, max, min, sin, sqrt } = Math;
 const clamp = (v) => min(max(v, 0), 1);
@@ -28,7 +28,7 @@ const pause = (z) => (z < 5 ? 0.62 : max(0.09, 0.42 * 0.93 ** (z - 5)));
 
 // --- the table ----------------------------------------------------------------------------------------------------------------------------
 /** The blocks of the long table, from left to right: `l`, and the first of their columns. */
-export const BLOCKS = [{ l: 0, first: 0 }, { l: 3, first: 2 }, { l: 2, first: 16 }, { l: 1, first: 26 }];
+const BLOCKS = [{ l: 0, first: 0 }, { l: 3, first: 2 }, { l: 2, first: 16 }, { l: 1, first: 26 }];
 const FIRST = { 0: 0, 3: 2, 2: 16, 1: 26 };
 /** The order in which the table is filled: for each element the subshell that it is counted to, and which electron of it that is, from 0. */
 const orders = Object.fromEntries(Object.entries(RULES).map(([rule, { last, config }]) => {
