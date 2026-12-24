@@ -157,6 +157,14 @@ export function read(page) {
   const md = new Marked({
     extensions: [
       {
+        name: "formula", level: "block",
+        tokenizer(s) {
+          const m = /^\$`([^`\n]+)`\$ *(?:\n{2,}|\n?$)/.exec(s);
+          return m && { type: "formula", raw: m[0], text: m[1] };
+        },
+        renderer: (t) => `<div class="maths">${maths(t.text, true)}</div>\n`,
+      },
+      {
         name: "maths", level: "inline",
         start: (s) => s.indexOf("$"),
         tokenizer(s) {
@@ -167,10 +175,6 @@ export function read(page) {
       },
     ],
     renderer: {
-      paragraph({ tokens }) {
-        const all = tokens.flatMap((t) => (t.type === "text" && t.tokens) || [t]); // in a list the parts come one level down
-        return all.length === 1 && all[0].type === "maths" && `<div class="maths">${maths(all[0].text, true)}</div>\n`;
-      },
       heading({ tokens, depth }) {
         const html = this.parser.parseInline(tokens);
         if (depth === 1) {
