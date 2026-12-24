@@ -30,3 +30,7 @@ node_modules/
 # Built slides, and the WebAssembly of the benchmark page
 examples/texcast/build/
 demos/gpu/wasm/
+
+# Native cross-language benchmark
+benchmarks/cross/native/target/
+
