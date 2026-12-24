@@ -1,0 +1,43 @@
+# Working on QMKit
+
+For AI agents, and for anyone new to the code. The [README](README.md) says what QMKit is and [what is where](README.md#what-is-where). To *use* the library, read
+[`docs/start.md`](docs/start.md) and [`spec/api.md`](spec/api.md) instead, or [`llms.txt`](https://tonyxtyan.github.io/QMKit/llms.txt), which lists the documentation.
+
+## Before you change something
+
+- **One API, five implementations.** `spec/api.md` describes them all and wins where they differ. A function of the library exists in `python/qmkit/`,
+  `js/qmkit.js`, `rust/qmkit-core/` (with its bindings `qmkit-wasm` and `qmkit-py`), `julia/` and `wolfram/`, and all have to give the values in `oracle/oracle.csv`, which
+  `oracle/generate.py` works out by other means. [`docs/tracks.md`](docs/tracks.md) says how names carry over.
+- **Signs, factors and geometry** are fixed in [`spec/conventions.md`](spec/conventions.md). Arguments are plain numbers, `m` and `hbar` are 1 unless given, and nothing reads a global setting.
+- **Wolfram is an extra.** Everything builds, runs and passes its tests without it. What only Wolfram gives has to be named as such: [`wolfram/README.md`](wolfram/README.md).
+- **`dist/` is made** from `js/` and `demos/` by `node tools/bundle.mjs`. Run it after a change to either, and commit both.
+- **Addresses are public.** `demo/<name>/`, `embed/<name>/?setting=…`, `docs/<page>/` and the names of demos and settings are used on other pages and slides, so they stay.
+  `tests/docs/public-names.json` keeps the list.
+- **`main` is live.** Every push to it publishes the site at once, whatever the tests say. Work on a branch and open a pull request.
+
+## Demos
+
+One file in `demos/`, called by its name, and a line in each list of `demos/all.js`. Its page follows from that.
+[`docs/demos.md`](docs/demos.md#writing-a-demo) is the guide, with the rules that keep a demo usable elsewhere: chance only from `random`, the library only by way of `kit/qm.js`, colours only from the theme.
+What two demos share goes in `demos/parts/`, and drawing in `demos/kit/`.
+
+## Documentation
+
+`docs/*.md`, `spec/*.md` and the READMEs of `julia/` and `wolfram/` are the source of the pages, listed in reading order in `CONTENTS` in `tools/docs/build.mjs`. The build writes a page for people
+and the same Markdown for programs. `docs/notes/` is for plans, and is not published.
+
+- LaTeX goes between `$…$`, or `` $`…`$ `` if it has a backslash before a sign, and in blocks marked `math`. The build stops at what GitHub would show wrongly, and says what to write.
+- A value in a comment behind a line of an example is checked: the tests run every example. Beside each Python example in the guides stand its Julia and Wolfram versions.
+- Say what is computed, what is assumed and where a model stops.
+
+## Checks
+
+```sh
+tools/check_all.sh                  # everything: a quarter of an hour
+tools/check_all.sh demos            # one part: library, demos, pulses, julia, wolfram or reference
+node tests/js/demos/golf.test.mjs   # one file; tests/js/demos/ has those of single demos and of demos/parts/
+node tests/js/library.test.mjs      # js/qmkit.js against the reference values
+tools/build_site.sh /tmp/site && python3 -m http.server -d /tmp/site
+```
+
+The top of `tools/check_all.sh` says what each part needs. On GitHub every pull request runs all of them but `wolfram`.

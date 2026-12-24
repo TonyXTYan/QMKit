@@ -3,7 +3,7 @@
 # and Rust for the WebAssembly of the benchmark page.
 #     tools/build_site.sh OUT        OUT/ is the grid, OUT/demo/<name>/ each demo, OUT/embed/<name>/ the same by itself, for a
 #                                    frame on another page, OUT/xr/<name>/ each WebXR scene and OUT/docs/ the documentation.
-#                                    OUT/demo/ and OUT/demos/ send older links on
+#                                    OUT/demo/ and OUT/demos/ send older links on. OUT/llms.txt lists the documentation as Markdown
 # To look at it:
 #     tools/build_site.sh /tmp/site && python3 -m http.server -d /tmp/site
 set -euo pipefail
@@ -22,3 +22,4 @@ sha="$(git -C "$root" rev-parse --short=7 HEAD 2>/dev/null || true)"
 printf '{\n  "schema": 1,\n  "site": "QMKit",\n  "visibility": "public",\n  "previews": [\n    { "path": "./", "label": "QMKit demos", "branch": "main"%s }\n  ]\n}\n' \
   "${sha:+, \"sha\": \"$sha\"}" > "$out/previews.json"
 "$root/tools/build_docs.sh" "$out/docs"
+mv "$out/docs/llms.txt" "$out/llms.txt" # the list of the documentation for AI agents and other programs, at the top of the site

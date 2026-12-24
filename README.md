@@ -7,7 +7,7 @@ systems in closed form, and a gallery of demos that solve it all live in the bro
 Shor's algorithm and quantum mini golf.
 
 **[Read the documentation](https://tonyxtyan.github.io/QMKit/docs/)**: how to install and use it, how the methods work, the physics each module computes,
-and the whole API.
+and the whole API. AI agents and other programs find it as Markdown in [`llms.txt`](https://tonyxtyan.github.io/QMKit/llms.txt).
 
 **Status: version 0.1.0, early.** What is here is tested, but names may still change. Nothing is on PyPI, npm or crates.io yet. MIT licence.
 
@@ -27,7 +27,7 @@ and the whole API.
 Everything is built twice, so that the two can be compared: a Python track (NumPy, with a JavaScript module beside it) and a Rust track
 (WebAssembly for the browser, `qmkit_rs` for Python). Beside them stand a Julia package and a Wolfram Language paclet, with formulas where
 there are any. One [API](spec/api.md) describes them all, and every one has to reproduce the same
-high-precision reference values. [`docs/design.md`](docs/design.md) says why, and what is planned.
+high-precision reference values. [`docs/notes/design.md`](docs/notes/design.md) says why, and what is planned.
 
 ## Use it
 
@@ -128,11 +128,13 @@ one and a flat picture where there is not. The pages load one font from Google F
 | `xr/` | the WebXR scenes, with what they share in `xr/kit/` |
 | `dist/` | the library and the demos as plain scripts for other projects, written by `tools/bundle.mjs` |
 | `examples/texcast/` | three demos on TeXCast slides |
-| `docs/` | the documentation, which `tools/build_docs.sh` turns into pages together with `spec/` |
+| `docs/` | the documentation, which `tools/build_docs.sh` turns into pages together with `spec/`, and into Markdown for programs. `docs/notes/` has the design and plans, which are not pages |
 | `tests/` | one Python suite and one JavaScript suite (`library.test.mjs`), each run against both of its implementations. `tests/js/demos/` has a file for each demo, the rest of `tests/js/` what all demos share and the site |
 | `lean/` | Lean proofs about the time stepper, the momentum grid, the path integral, feedback, the watched step and the quantum fluid, and a check that the code computes what they prove |
 | `benchmarks/solver/` | how long four of the implementations take over the same 29 cases, and how close they come |
 | `tools/` | the builds, and `check_all.sh` |
+
+To change something, read [`AGENTS.md`](AGENTS.md) first. It is short, and meant for people too.
 
 ## Checks
 

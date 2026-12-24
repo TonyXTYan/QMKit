@@ -51,9 +51,11 @@ Expand[state["mean_x", state["beat_period", 1, 2]/2]]   (* 1/2 + 16/(9 Pi^2)  ha
 - **To use it for the first time:** [Getting started](start.md) installs it and solves one problem in two ways.
 - **To simulate something:** [Grids and transforms](grids.md), then [Evolving a wave](evolution.md). They say what a grid can hold, how large a time step may be, and how to check a result.
 - **To find a level or a transmission:** [States and scattering](states.md).
+- **To let a system lose energy, be watched, or be part of a larger one:** [Small systems](small-systems.md) holds it in a matrix, and [Counting quanta](quanta.md) does so for light in a cavity and atoms in a lattice.
 - **To put in measured numbers, or compare with a book:** [Units, errors and conventions](units.md) converts units, carries errors through a calculation, and translates textbook conventions.
 - **To see why a formula holds:** the pages on [interference and entanglement](interference.md), [atoms and spins](atoms.md), [quantum information](computing.md) and [measurement and feedback](feedback.md) derive what each module computes, from as little as it takes. [Proofs in Lean](proofs.md) lists the formulas that are proved, and what each proof assumes.
 - **To put a demo in your own page, notebook or slides:** [the guide](embed.md) has each way ready to copy, and [Every demo's settings](settings.md) says what each can be told. [Using and writing demos](demos.md) is for changing one or making a new one.
+- **To see how one demo works inside:** [a quantum fluid](quantum-fluid.md), [Fourier flight](fourier-flight.md), [Quantum Courier](stirap-courier.md) and the [topological conveyor](topological-conveyor.md) have a page each. The others say it under their picture.
 - **To look up a name:** the [API](../spec/api.md) lists everything, and [Conventions](../spec/conventions.md) fixes signs, factors and geometry.
 
 ## Three habits of the library
@@ -70,8 +72,12 @@ This is version 0.1.0. What these pages describe is built and tested, but names 
 
 | | |
 |---|---|
-| Built | One particle on a 1D or 2D periodic grid, with a static potential, absorbing edges and, in 2D, a vector potential. Eigenstates in 1D and 2D, and scattering in 1D. In 1D also a [condensate](evolution.md#atoms-that-push-each-other) whose atoms push each other, and a wave on each of [several levels](evolution.md#several-levels-at-once). [Small systems](small-systems.md) held in a matrix, with loss, with fields that change, or [watched and steered](feedback.md): up to about 60 states for a density matrix and 200 for a pure state, and bosons on a few sites. Closed forms for the rest |
+| Built | One particle on a 1D or 2D periodic grid, with a static potential, absorbing edges and, in 2D, a vector potential. Eigenstates in 1D and 2D, and scattering in 1D. In 1D also a [condensate](evolution.md#atoms-that-push-each-other) whose atoms push each other, and a wave on each of [several levels](evolution.md#several-levels-at-once). [Small systems](small-systems.md) held in a matrix, with loss, with fields that change, or [watched and steered](feedback.md): up to about 60 states for a density matrix and 200 for a pure state, and [bosons on a few sites](quanta.md#atoms-on-a-few-sites). Closed forms for the rest |
 | Planned | More than two dimensions, several particles on one grid, time-dependent and pair potentials as objects, and lattice pulses on a grid ([`bragg`](atoms.md) has them between momentum states) |
 | Not planned | Larger or more general open systems, which [QuTiP](https://qutip.org) does well, and plotting: functions return arrays |
 
 [Implementations](tracks.md) says how the languages differ.
+
+## For an AI agent
+
+Every page here is also plain Markdown with its LaTeX, at its own address with `.md` in place of the last slash. [`llms.txt`](https://tonyxtyan.github.io/QMKit/llms.txt) lists them all with a line on each. For changing the code, start with [`AGENTS.md`](../AGENTS.md).

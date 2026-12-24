@@ -13,7 +13,7 @@ Everything is about the formulas, in exact arithmetic, with no `sorry` and no ax
 | The index arithmetic in `toK` and the one in `splitStep` give each FFT bin the same momentum, $n$ even or odd; every bin is read once | `freq_src`, `srcJS_eq_src`, `srcEquiv`, `freq_of_even`, `freq_mem` | every grid |
 | `toK` is $\phi(k_m) = \frac{dx}{\sqrt{2\pi}} \sum \psi_j e^{-ik_m x_j}$; `fromK` undoes it; $`\sum\lvert\phi\rvert^2\,dk = \sum\lvert\psi\rvert^2\,dx`$ | `Grid.toK_eq`, `Grid.fromK_toK`, `Grid.toK_parseval` | every grid |
 | With $V = 0$ the time step is exact for every plane wave on the grid | `Grid.kinetic_planeWave` | `evolve1d`, `evolve2d` |
-| A `linspace(-π/dx, π/dx, n)` axis is too wide by $n/(n-1)$ | `Grid.linspace_spacing` | nothing here; the slip that section 8 of [`docs/design.md`](../docs/design.md) warns of |
+| A `linspace(-π/dx, π/dx, n)` axis is too wide by $n/(n-1)$ | `Grid.linspace_spacing` | nothing here; the slip that section 8 of [`docs/notes/design.md`](../docs/notes/design.md) warns of |
 | The step conserves the norm for every real $V$ and every $dt$, in 1D, in 2D and with a vector potential | `step_keeps`, `turnBins_keeps`, `kinetic2D_keeps`, `kineticA_keeps`, `gauge_keeps` | `evolve1d`, `evolve2d` |
 | A step by $-dt$ undoes a step by $dt$, vector potential or not, if there is no mask | `step_back`, `turnBins_neg`, `kinetic2D_neg`, `kineticA_neg` | `evolve1d`, `evolve2d` |
 | Merging the half steps, and changing gauge only at the ends, give the plain steps | `merged_eq`, `merged_gauge` | `evolve2d` |
@@ -77,7 +77,7 @@ between looks, and in strong light those feed the filter's own errors. `steadyGa
 Light that only switches on and off does not heat by itself, however strong it is (`switch_cools`). It does when a filter stands between the fluid and the switch, for which `fluid.py` has an
 example, or when it holds its answer for too long.
 
-In the other algorithms, no mistake. One note: the comment on `TUNNEL` in `demos/sim.js` sets the limit on $dt$ from $k_x$
+In the other algorithms, no mistake. One note: the comment on `TUNNEL` in `demos/parts/sim.js` sets the limit on $dt$ from $k_x$
 alone. That is right for a straight wall, which does not touch $k_y$. A pillar couples both, and `no_step_resonance` then asks
 for $dt$ below 0.01357, just under the 0.014 in use. Running the demo's own code at 0.014, with the default pillar and with a high
 wide one, less than one part in ten million of the wave ends up at the spurious energies, so nothing on the page is wrong.
