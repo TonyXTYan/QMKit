@@ -21845,7 +21845,7 @@ return { RUNGS, momentum, Ladder, halves, add, angle };
 // demos/interferometer.js
 const m_demos_interferometer_js = (() => {
 // Close the interferometer: a cloud of helium falls, pulses of light split it and turn its halves around, and it interferes with itself
-// only if they are brought back to one place at one speed. The player puts the pulses in. demos/ladder.js flies the cloud.
+// only if they are brought back to one place at one speed. The player puts the pulses in. demos/parts/ladder.js flies the cloud.
 
 const { Ladder, RUNGS, add, halves, momentum } = m_demos_parts_ladder_js;
 const { STORY, choice, define, range } = m_demos_kit_define_js;
@@ -29994,7 +29994,7 @@ return { NAMES, lay, hand, draw, control, chart };
 // demos/quantum-fluid.js
 const m_demos_quantum_fluid_js = (() => {
 // A flat box of rubidium that can be stirred, cooled and fed at chosen length scales, with its vortices followed and its energy sorted by scale while
-// it runs. js/fluid.js does the physics, demos/fluid-run.js what goes on in this demo, demos/fluid-view.js its picture, and docs/quantum-fluid.md says how
+// it runs. js/fluid.js does the physics, demos/parts/fluid-run.js what goes on in this demo, demos/parts/fluid-view.js its picture, and docs/quantum-fluid.md says how
 // and what came of it. This file has its settings and its words.
 
 const { rubidium } = m_js_fluid_js;
