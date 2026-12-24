@@ -158,17 +158,22 @@ For $H = p^2/2m + \frac12m\omega^2x^2$ and a watched position a Gaussian state s
 
 $$
 \begin{aligned}
-d\langle x\rangle &= \langle p\rangle\,dt/m + 2\sqrt{\eta k}\,V_x\,dW &
-\dot V_x &= 2C/m - 4\eta k\,V_x^2 \\
-d\langle p\rangle &= (F - m\omega^2\langle x\rangle)\,dt + 2\sqrt{\eta k}\,C\,dW &
-\dot V_p &= -2m\omega^2C + \hbar^2K - 4\eta k\,C^2 \\
-& & \dot C &= V_p/m - m\omega^2V_x - 4\eta k\,V_xC
+d\langle x\rangle &= \langle p\rangle\,dt/m + 2\sqrt{\eta k}\,V_x\,dW \\
+d\langle p\rangle &= (F - m\omega^2\langle x\rangle)\,dt + 2\sqrt{\eta k}\,C\,dW
 \end{aligned}
 $$
 
-The noise is only on the left. What is known about the oscillator does not depend on what the record says, nor on the force. This is the Kalman filter of a classical particle, with a kick that the uncertainty relation asks for.
+$$
+\begin{aligned}
+\dot V_x &= 2C/m - 4\eta k\,V_x^2 \\
+\dot V_p &= -2m\omega^2C + \hbar^2K - 4\eta k\,C^2 \\
+\dot C &= V_p/m - m\omega^2V_x - 4\eta k\,V_xC
+\end{aligned}
+$$
 
-**Where it settles.** Set the right column to 0, from the middle row up:
+There is noise in the means only. What is known about the oscillator does not depend on what the record says, nor on the force. This is the Kalman filter of a classical particle, with a kick that the uncertainty relation asks for.
+
+**Where it settles.** Set the last three rates to 0. The second gives $C$, then the first $V_x$ and the third $V_p$:
 
 $$
 C = \frac{\hbar^2K}{m\omega^2 + \sqrt{m^2\omega^4 + 4\eta k\,\hbar^2K}},
