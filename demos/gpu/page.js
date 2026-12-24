@@ -5,12 +5,12 @@ import { splitStep } from "../../js/qmkit-webgpu.js";
 import { css, phaseColour } from "../kit/colour.js";
 import { backends } from "./backends.js";
 import * as qm from "../../js/qmkit.js";
-import { PER_FRAME, breathe, compare, exact, play, slits, timeGrid, timeKernel } from "./bench.js";
+import { PER_FRAME, breathe, compare, exact, fluidBox, play, slits, timeGrid, timeKernel } from "./bench.js";
 import { kernels } from "./kernels.js";
 
 const SIZES = [128, 256, 512, 1024];
 const LARGE = 2048;
-const DEMOS = [["slit", "Double slit", null], ["ab", "Aharonov–Bohm", 0.5]];
+const DEMOS = [["slit", "Double slit", () => slits()], ["ab", "Aharonov–Bohm", () => slits(0.5)], ["fluid", "Quantum fluid", () => fluidBox()]];
 
 const $ = (id) => document.getElementById(id);
 const say = (id, words) => ($(id).textContent = words);
@@ -150,17 +150,17 @@ function showErrors(list, errors) {
     row.append(make("th", "", b.name));
     if (b.why) {
       const all = make("td", "why", b.why);
-      all.colSpan = 5;
+      all.colSpan = 6;
       row.append(all);
       return row;
     }
     const e = errors.get(b.id) ?? {};
     const own = (v) => (b.id === "js" && v === 0 ? "the reference" : v);
-    row.append(make("td", "", b.digits === "double" ? "double, 16 digits" : "single, 7 digits"), cell(e.exact), cell(own(e.slit?.wave)), cell(own(e.ab?.wave)), cell(e.slit && e.ab ? worst(e.slit.kept, e.ab.kept) : e.slit?.kept));
+    row.append(make("td", "", b.digits === "double" ? "double, 16 digits" : "single, 7 digits"), cell(e.exact), cell(own(e.slit?.wave)), cell(own(e.ab?.wave)), cell(own(e.fluid?.wave)), cell(DEMOS.map(([id]) => e[id]?.kept).filter((v) => typeof v === "number").reduce(worst, undefined)));
     return row;
   }));
 }
-const worst = (a, b) => (Math.abs(a) > Math.abs(b) ? a : b);
+const worst = (a, b) => (a !== undefined && Math.abs(a) > Math.abs(b) ? a : b);
 
 // --- what it comes to -------------------------------------------------------------------------------------------------------------
 /** The fastest of each kind for a picture of the double slit demo, against what the demos start with. */
@@ -202,7 +202,7 @@ const report = ({ list, webgpu, webgl }, sizes, { played, timed, errors, others 
     `processor threads: ${navigator.hardwareConcurrency ?? "not said"} | WebGPU: ${webgpu.name ?? "none"} | WebGL 2: ${webgl.name ?? "none"}`,
     ...here.map((b) => `${b.id} = ${b.name}, ${b.on}, ${b.digits} precision`),
     "",
-    "ms for a picture in a demo, 256 x 256, two steps and the wave back in the page: double slit | Aharonov-Bohm",
+    "ms for a picture in a demo, 256 x 256, two steps and the wave back in the page: double slit | Aharonov-Bohm | quantum fluid, with a look of its loop",
     ...by((b) => DEMOS.map(([id]) => played.get(`${b.id} ${id}`)?.failed ?? digits(played.get(`${b.id} ${id}`)?.picture)).join(" | ")),
     ...sizes.flatMap((n) => [
       "",
@@ -213,10 +213,10 @@ const report = ({ list, webgpu, webgl }, sizes, { played, timed, errors, others 
       }),
     ]),
     "",
-    "off by: free packet from its formula | double slit from js: wave | clicks | probability gained | Aharonov-Bohm from js: wave | clicks | probability gained",
+    "off by: free packet from its formula | double slit from js: wave | clicks | probability gained | Aharonov-Bohm from js: wave | clicks | probability gained | quantum fluid from js: wave | atoms gained",
     ...by((b) => {
       const e = errors.get(b.id) ?? {};
-      return [e.exact, ...["slit", "ab"].flatMap((id) => [e[id]?.wave, e[id]?.clicks, e[id]?.kept])].map(power).join(" | ");
+      return [e.exact, ...["slit", "ab"].flatMap((id) => [e[id]?.wave, e[id]?.clicks, e[id]?.kept]), e.fluid?.wave, e.fluid?.kept].map(power).join(" | ");
     }),
     "",
     "ms for the calculations of the other demos: js | wasm | how far wasm is from js",
@@ -249,8 +249,8 @@ async function run(found, state, sizes, go, short) {
   state.show = show;
   show();
   try {
-    for (const [id, title, flux] of DEMOS) {
-      const demo = { ...slits(flux), ...short };
+    for (const [id, title, made] of DEMOS) {
+      const demo = { ...made(), ...short };
       let right = null;
       for (const b of here) {
         const words = (share) => (button.textContent = `${title}, ${b.name}, ${Math.round(100 * share)}%`);
@@ -260,7 +260,7 @@ async function run(found, state, sizes, go, short) {
         played.set(`${b.id} ${id}`, r);
         if (!errors.has(b.id)) errors.set(b.id, { exact: await exact(b).catch(() => "could not run") });
         right ??= r;
-        errors.get(b.id)[id] = r.failed ? { wave: "could not run" } : compare(demo, right, r);
+        errors.get(b.id)[id] = r.failed ? { wave: r.failed } : compare(demo, right, r);
         show();
         tellSum(list, played, found.webgpu.soft || found.webgl.soft);
       }

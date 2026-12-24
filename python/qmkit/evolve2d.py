@@ -1,5 +1,6 @@
 """Strang split-step evolution on a periodic 2D grid (spec/api.md, `evolve2d`)."""
 
+import copy
 import math
 
 import numpy as np
@@ -25,16 +26,17 @@ def _axis_kinetic(g, A, axis, dt, m, hbar):
 
 
 class SplitStep:
-    def __init__(self, grid, V, dt, m=1.0, hbar=1.0, mask=None, A=None):
+    def __init__(self, grid, V, dt, m=1.0, hbar=1.0, mask=None, A=None, g=0.0):
         if not isinstance(grid, Grid2D):
             raise ValueError("evolve2d needs a Grid2D")
         positive(m=m, hbar=hbar)
+        if not math.isfinite(g):
+            raise ValueError(f"g must be finite, got {g}")
         for n in grid.shape:
             if n < 2 or n & (n - 1):
                 raise ValueError(f"evolve2d needs a power of two along each axis, got {n}")
-        V = grid._check(np.asarray(V, dtype=float))
-        self.grid, self.dt, self.m, self.hbar = grid, float(dt), float(m), float(hbar)
-        self._half_v = np.exp(-0.5j * V * dt / hbar)
+        self.grid, self.dt, self.m, self.hbar, self.g = grid, float(dt), float(m), float(hbar), float(g)
+        self._put(V)
         kx, ky = (2 * math.pi * np.fft.fftfreq(g.n, g.dx) for g in (grid.gx, grid.gy))
         kin = [np.exp(-1j * hbar * k * k * dt / (2 * m)) for k in (kx, ky)]
         self._kin = np.multiply.outer(*kin)
@@ -43,6 +45,22 @@ class SplitStep:
             Ax, Ay = (grid._check(np.asarray(a, dtype=float)) for a in A)
             self._gauge = (_axis_kinetic(grid.gx, Ax, 0, dt / 2, m, hbar), _axis_kinetic(grid.gy, Ay, 1, dt, m, hbar))
         self._mask = None if mask is None else grid._check(np.asarray(mask, dtype=float))
+
+    def _put(self, V):
+        self._half_v = np.exp(-0.5j * self.grid._check(np.asarray(V, dtype=float)) * self.dt / self.hbar)
+
+    def potential(self, V):
+        """The same steps in another potential."""
+        other = copy.copy(self)
+        other._put(V)
+        return other
+
+    def _half(self, psi):
+        """Half a step of V + g|ψ|². It turns phases only, so |ψ|² is the same all along it."""
+        psi *= self._half_v
+        if self.g:
+            psi *= np.exp(-0.5j * self.g * self.dt / self.hbar * np.abs(psi) ** 2)
+        return psi
 
     def _kinetic(self, psi):
         if self._gauge is None:
@@ -58,9 +76,7 @@ class SplitStep:
         if absorbed is not None:
             self.grid._check(absorbed)
         for _ in range(steps):
-            psi *= self._half_v
-            psi = self._kinetic(psi)
-            psi *= self._half_v
+            psi = self._half(self._kinetic(self._half(psi)))
             if self._mask is not None:
                 if absorbed is not None:
                     absorbed += np.abs(psi) ** 2 * (1 - self._mask ** 2)
@@ -68,8 +84,8 @@ class SplitStep:
         return psi
 
 
-def split_step(grid, V, dt, m=1.0, hbar=1.0, mask=None, A=None):
-    return SplitStep(grid, V, dt, m, hbar, mask, A)
+def split_step(grid, V, dt, m=1.0, hbar=1.0, mask=None, A=None, g=0.0):
+    return SplitStep(grid, V, dt, m, hbar, mask, A, g)
 
 
 def flux_tube(grid, flux, radius, center=0.0, hbar=1.0):

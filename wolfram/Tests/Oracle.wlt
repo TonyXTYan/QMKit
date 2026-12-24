@@ -61,7 +61,7 @@ value["evolve1d", name_, p_] := part[name, with[Evolve1DSplitStep, p, {"V", "dt"
   "step", p["start"], p["steps"]][[p["at"] + 1]]]
 value["evolve2d", "flux_tube", p_] := Extract[letter[p["axis"],
   with[Evolve2DFluxTube, p, {"flux", "radius", "center", "hbar"}, {"grid" -> Grid2DPeriodic[p["n"], p["length"]]}]], p["at"] + 1]
-value["evolve2d", name_, p_] := part[name, Extract[with[Evolve2DSplitStep, p, {"V", "dt", "m", "hbar", "A"},
+value["evolve2d", name_, p_] := part[name, Extract[with[Evolve2DSplitStep, p, {"V", "dt", "m", "hbar", "A", "g"},
   {"grid" -> Grid2DPeriodic[Dimensions[p["V"]], p["length"]]}]["step", p["start"], p["steps"]], p["at"] + 1]]
 value["phase_space", "wigner", p_] := With[{grid = GridPeriodic[p["n"], p["length"]]},
   PhaseSpaceWigner[with[PacketsFreeGaussian, p, {"sigma0", "x0", "k0"}]["psi", grid["x"]], grid, {p["p"]}, p["hbar"]][[p["at"] + 1, 1]]]
@@ -140,6 +140,25 @@ value["lindblad", name_, p_] := With[{h = table[p["H"]], jumps = table /@ p["jum
   True, Module[{k = 0, draws = p["draws"], click},
     click = LindbladTrajectory[h, jumps, vector[p["psi"]], {8}, (k++; If[k <= Length[draws], draws[[k]], 0]) &]["clicks"][[p["click"] + 1]];
     If[name === "click.t", click["t"], click["jump"] - 1]]]]
+gasOf[p_] := with[FluidGas, p, {"g", "density", "m", "hbar"}, {"grid" -> Grid2DPeriodic[If[KeyExistsQ[p, "psi"], Dimensions[p["psi", "re"]], {8, 4}], p["length"]]}]
+insideOf[p_] := Lookup[p, "inside", None] /. Null -> None
+waveOf[p_] := p["psi", "re"] + I p["psi", "im"]
+value["fluid", name_ /; StringStartsQ[name, "flat"], p_] := with[FluidFlat, p, {"a", "omega", "m", "hbar"}][StringDrop[name, 5]]
+value["fluid", "box", p_] := Extract[FluidBox[Grid2DPeriodic[p["n"], p["length"]], p["side"], p["height"], p["edge"]], p["at"] + 1]
+value["fluid", name_ /; StringStartsQ[name, "spectra"], p_] := gasOf[p]["spectra", waveOf[p], insideOf[p]][StringDrop[name, 8]][[p["ring"] + 1]]
+value["fluid", name_ /; StringStartsQ[name, "flux"], p_] := First[gasOf[p]["flux", waveOf[p], {p["scale"]}, p["V"], p["loop"]][StringDrop[name, 5]]]
+value["fluid", "vortices.count", p_] := Length[gasOf[p]["vortices", waveOf[p]]]
+value["fluid", name_ /; StringStartsQ[name, "vortices"], p_] := gasOf[p]["vortices", waveOf[p]][[p["at"] + 1]][StringDrop[name, 9]]
+value["fluid", "frequency", p_] := gasOf[p]["frequency", p["k"]]
+value["fluid", "fastest_fading", p_] := gasOf[p]["fastest_fading", p["k"], p["time"]]
+value["fluid", "energy", p_] := gasOf[p]["energy", waveOf[p], Lookup[p, "V", None]]
+value["fluid", name_ /; StringStartsQ[name, "imprint"], p_] := part[name, Extract[gasOf[p]["imprint", waveOf[p], p["vortices"], p["side"]], p["at"] + 1]]
+value["fluid", name_ /; StringStartsQ[name, "settle"], p_] := part[name, Extract[gasOf[p]["settle", waveOf[p], p["V"], p["time"]], p["at"] + 1]]
+value["fluid", "loop", p_] := Module[{watch = gasOf[p]["loop", p["rate"] Exp[-#^2] &, p["time"], p["most"]], density = Abs[waveOf[p]]^2, none},
+  {none, watch} = watch["look", density];
+  If[Max[Abs[none]] > 0, $Failed, Extract[First[watch["look", density + p["change"]]], p["at"] + 1]]]
+value["fluid", name_, p_] := gasOf[p][name]
+
 watched[p_] := with[FeedbackOscillator, p, {"strength", "efficiency", "heating", "omega", "m", "hbar"}]
 value["feedback", name_ /; StringStartsQ[name, "step"], p_] := With[{out = watched[p]["stepper", p["dt"]]["step", AssociationThread[{"x", "p", "xx", "pp", "xp"}, p["state"]], p["noise"], p["force"]]},
   If[name === "step.record", out["record"], out["state"][p["of"]]]]
@@ -214,10 +233,10 @@ VerificationTest[Select[calls, #["with"] =!= <||> && Not[TrueQ[far[late[#], #] <
 (* Everything that can be asked: every function, every member, and what an object works out when it is made, except for its workings and for
    what is there only to refuse. *)
 workings = {"n_min", "kind", "cross", "smooth", "half", "kinetic", "q", "starts", "edges", "gx", "gy", "position", "momentum",
-  "whole", "bound_states", "gen", "levels", "place", "H", "g", "flips"};
+  "whole", "bound_states", "waves", "slopes", "k2", "last", "waiting", "gain", "gen", "levels", "place", "H", "g", "flips"};
 refusals = {GridDirichlet, #} & /@ {"to_k", "from_k", "moments_k"};
 objects = DownValues[QMKit`Private`members][[All, 1, 1, 1]] // Cases[_Symbol?(Context[#] === "QMKit`" &)];
 everything = Join[List /@ Keys[settings] // Select[Not[MemberQ[objects, First[#]]] &],
-  Join @@ Table[{object, #} & /@ Join[Keys[QMKit`Private`members[object]], Complement[Lookup[held, object, {}], settings[object], workings]], {object, objects}]];
+  Join @@ Table[{object, #} & /@ Join[Keys[QMKit`Private`members[object]], Complement[Lookup[held, object, {}], Lookup[settings, object, {}], workings]], {object, objects}]];
 functions = Select[Names["QMKit`*"], StringContainsQ[ToString[ToExpression["QMKit`" <> # <> "::usage"]], "["] && Not[AssociationQ[ToExpression["QMKit`" <> #]]] &];
 VerificationTest[{Complement[functions, SymbolName /@ Keys[settings]], Complement[everything, asked, refusals, onlyWolfram]}, {{}, {}}, TestID -> "nothing rests on Wolfram alone"]

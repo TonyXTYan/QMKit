@@ -12,7 +12,7 @@ bands by carrying the wave across one period, Grover's search by matrices on the
 by gate and its fractions by best approximation, the trapped-ion gate by exponentials in the number basis of the motion, decay into a band by
 the matrix exponential of the level and one damped mode, correlated atoms by a Fourier integral over their source, large spins by exponentials of
 their matrices, the condensate in a trap by integrals along the line of sight, teleportation by projecting three qubits, and Bragg pulses by a Taylor series in time of the
-coupled equations, with more states than an implementation keeps. For small systems see the note at their section. What is defined on a grid (the levels of `solve1d.eigen`, steps in time) comes
+coupled equations, with more states than an implementation keeps. The flat fluid comes from sums over waves written out one by one. For small systems see the note at their section. What is defined on a grid (the levels of `solve1d.eigen`, steps in time) comes
 from dense matrices, and what follows a parameter (velocities, displacements, mean places) from derivatives and matrix elements, not from its formula.
 Each row is `id,func,params,expected,rtol,atol`; `params` is JSON. A test passes when
 `|got − expected| ≤ atol + rtol·|expected|`.
@@ -378,6 +378,200 @@ for at in ([5, 3], [2, 6]):                      # inside the tube, and outside
     p = {"n": 8, "length": length, "flux": flux, "radius": radius, "center": center, "hbar": ODD["hbar"], "at": at}
     add("evolve2d.flux_tube", {**p, "axis": "x"}, -round_ * y / r, 1e-12)
     add("evolve2d.flux_tube", {**p, "axis": "y"}, round_ * x / r, 1e-12)
+
+# --- a flat quantum fluid -----------------------------------------------------------------------------------------------------------
+# On 8 × 4 points, with every transform written out as a sum over waves, one axis at a time, and every derivative, blur and step as a dense matrix.
+NX, NY, fluid_length = 8, 4, [9.0, 4.2]
+fluid_units = {"g": 0.9, "density": 0.8, **ODD}
+g_, n0 = mp.mpf(0.9), mp.mpf(0.8)
+psi_ = {"re": [[0.6, -0.4, -0.9, 0.1], [1.1, -0.4, -0.8, 0.6], [1.1, -0.6, -0.7, 1.0], [0.5, -0.9, -0.5, 1.0], [-0.2, -1.2, -0.5, 0.6], [-0.7, -1.3, -0.5, 0.1], [-0.6, -1.0, -0.7, -0.3], [-0.1, -0.7, -0.8, -0.2]],
+        "im": [[-0.8, 0.1, -0.5, -1.3], [-0.7, 0.4, 0.0, -1.1], [-0.7, 0.5, 0.8, -0.4], [-0.6, 0.3, 1.3, 0.4], [-0.6, 0.0, 1.3, 0.8], [-0.6, -0.4, 0.8, 0.6], [-0.7, -0.5, 0.1, -0.1], [-0.8, -0.3, -0.4, -0.9]]}
+V_ = [[0.3, -0.2, 0.5, 0.1], [0.0, 0.4, -0.3, 0.2], [0.6, 0.1, 0.2, -0.4], [-0.1, 0.3, 0.0, 0.5], [0.2, -0.5, 0.4, 0.1], [0.3, 0.2, -0.2, 0.0], [-0.4, 0.1, 0.3, 0.6], [0.1, 0.0, -0.1, 0.2]]
+U_ = [[0.1, 0.2, -0.1, 0.0], [0.05, -0.2, 0.1, 0.15], [-0.1, 0.0, 0.2, 0.1], [0.2, 0.1, -0.05, -0.2], [0.0, 0.15, 0.1, -0.1], [-0.2, 0.05, 0.0, 0.1], [0.1, -0.15, 0.2, 0.0], [0.0, 0.1, -0.1, 0.05]]
+inside_ = [[1.0 if 0 < i < 7 else 0.0] * 4 for i in range(8)]
+lx, ly = map(mp.mpf, fluid_length)
+dA = lx * ly / (NX * NY)
+places = [(i, j) for i in range(NX) for j in range(NY)]
+PSI = {(i, j): mp.mpc(psi_["re"][i][j], psi_["im"][i][j]) for i, j in places}
+of = lambda table: {(i, j): mp.mpf(table[i][j]) for i, j in places}
+kx_, ky_ = ([2 * pi * (j if j < n // 2 else j - n) / side for j in range(n)] for n, side in ((NX, lx), (NY, ly)))
+
+
+def filtered(weight, k, n):
+    """The matrix that gives each wave along one axis this weight."""
+    return [[mp.fsum(weight(b, k[b]) * mp.expj(2 * pi * mp.mpf(b * (p - q)) / n) for b in range(n)) / n for q in range(n)] for p in range(n)]
+
+
+def apply(X, Y, f):
+    mid = f if X is None else {(i, j): mp.fsum(X[i][a] * f[a, j] for a in range(NX)) for i, j in places}
+    return mid if Y is None else {(i, j): mp.fsum(Y[j][b] * mid[i, b] for b in range(NY)) for i, j in places}
+
+
+Dx, Dy = filtered(lambda b, k: 0 if b == NX // 2 else 1j * k, kx_, NX), filtered(lambda b, k: 0 if b == NY // 2 else 1j * k, ky_, NY)
+Dxx, Dyy = filtered(lambda b, k: -k * k, kx_, NX), filtered(lambda b, k: -k * k, ky_, NY)
+slope = lambda f: (apply(Dx, None, f), apply(None, Dy, f))
+wave = lambda f, a, b: mp.fsum(f[i, j] * mp.expj(-2 * pi * (mp.mpf(a * i) / NX + mp.mpf(b * j) / NY)) for i, j in places) / (NX * NY)
+dens = {q: abs(PSI[q]) ** 2 for q in places}
+px, py = slope(PSI)
+bare = {"length": fluid_length, **fluid_units}
+given = {**bare, "psi": psi_}
+
+start = [[0.1, 0.4, 0.2, -0.3], [0.5, 1.0, 0.6, 0.0], [0.2, 0.7, -0.5, 0.1], [0.0, -0.2, 0.3, 0.1]]
+for push, vector in ((1.7, None), (-0.6, A)):
+    x, y = (along(axis, vector[axis] if vector else [[0] * 4] * 4, mp.mpf(dt) / (2 - axis)) for axis in (0, 1))
+    v = mp.matrix([value for row in start for value in row])
+    kick = lambda v: mp.matrix([z * mp.expj(-(mp.mpf(u) + mp.mpf(push) * abs(z) ** 2) * mp.mpf(dt) / (2 * hb)) for z, u in zip(v, [u for row in V for u in row])])
+    for _ in range(steps):
+        v = kick(x * (y * (x * kick(v))))
+    p = {"length": lengths, "V": V, **({"A": A} if vector else {}), "dt": dt, "steps": steps, "g": push, **ODD, "start": start, "at": [1, 2]}
+    add("evolve2d.step_re", p, mp.re(v[6]), 1e-11, 1e-14)
+    add("evolve2d.step_im", p, mp.im(v[6]), 1e-11, 1e-14)
+
+# μ from the uniform solution; ω from the two coupled equations of a small wave, as the root of their determinant.
+mu = g_ * n0
+add("fluid.mu", bare, mu)
+add("fluid.healing", bare, mp.sqrt(hb**2 / (m * mu)))
+add("fluid.speed", bare, mp.diff(lambda k: mp.sqrt((hb * k) ** 2 / (2 * m) * ((hb * k) ** 2 / (2 * m) + 2 * mu)) / hb, mp.mpf("1e-12"), h=mp.mpf("1e-14")), 1e-12)
+for k in (0.3, 2.5):
+    e_ = (hb * mp.mpf(k)) ** 2 / (2 * m)
+    det = lambda w: mp.det(mp.matrix([[e_ + mu - hb * w, mu], [mu, e_ + mu + hb * w]]))
+    add("fluid.frequency", {**bare, "k": k}, mp.findroot(det, mp.sqrt(e_ * e_ + 2 * e_ * mu) / hb * mp.mpf("1.01")), 1e-12)
+# The longest step: in one step the shortest wave turns by its kinetic energy and is sheared by the push, and where the trace of that is −2 it begins to grow.
+top = hb * (kx_[NX // 2] ** 2 + ky_[NY // 2] ** 2) / (2 * m)
+trace_of = lambda dt: mp.re((mp.matrix([[mp.cos(top * dt), mp.sin(top * dt)], [-mp.sin(top * dt), mp.cos(top * dt)]]) * mp.matrix([[1, 0], [-2 * mu * dt / hb, 1]]))[0, 0]) + mp.cos(top * dt)
+add("fluid.longest_step", bare, mp.findroot(lambda dt: trace_of(dt) + 2, (mp.mpf("0.5") * pi / top, mp.mpf("0.999") * pi / top), solver="anderson"), 1e-12)
+# The fastest fading: one look to the next of x″ = −ω²x − 2Γ·(the change between the last two looks)/τ, which begins to grow where an eigenvalue has the size 1.
+for k, tau in ((0.9, 0.25), (1.3, 0.6)):
+    e_ = (hb * mp.mpf(k)) ** 2 / (2 * m)
+    w, tau_ = mp.sqrt(e_ * e_ + 2 * e_ * mu) / hb, mp.mpf(tau)
+    C, S = mp.cos(w * tau_), mp.sin(w * tau_)
+
+    def largest(rate):
+        F = 2 * rate / tau_
+        return max(abs(v) for v in mp.eig(mp.matrix([[C - F * (1 - C) / w**2, S / w, F * (1 - C) / w**2], [-w * S - F * S / w, C, F * S / w], [1, 0, 0]]), left=False, right=False)) - 1
+
+    lo, hi = 1 / tau_ / 100, 2 / tau_
+    for _ in range(120):
+        mid = (lo + hi) / 2
+        lo, hi = (mid, hi) if largest(mid) < 0 else (lo, mid)
+    add("fluid.fastest_fading", {**bare, "k": k, "time": tau}, lo, 1e-11)
+add("fluid.fastest_fading", {**bare, "k": 2.5, "time": 0.4}, 0, 0, 1e-15)
+for potential in (None, V_):
+    lap = apply(Dxx, None, PSI), apply(None, Dyy, PSI)
+    total = mp.fsum(-hb**2 / (2 * m) * mp.re(mp.conj(PSI[q]) * (lap[0][q] + lap[1][q])) + g_ / 2 * (dens[q] - n0) ** 2 + (of(potential)[q] * dens[q] if potential else 0) for q in places)
+    add("fluid.energy", {**given, **({"V": potential} if potential else {})}, total * dA, 1e-12)
+
+flow = [{q: mp.im(mp.conj(PSI[q]) * f[q]) / abs(PSI[q]) for q in places} for f in (px, py)]
+press = [{q: mp.re(mp.conj(PSI[q]) * f[q]) / abs(PSI[q]) for q in places} for f in (px, py)]
+dk_ = 2 * pi / min(lx, ly)
+for ring in (0, 1):
+    sums = {"vortical": mp.mpf(0), "sound": mp.mpf(0), "pressure": mp.mpf(0), "squeezed": mp.mpf(0)}
+    for a, b in places:
+        q2 = kx_[a] ** 2 + ky_[b] ** 2
+        if int(mp.floor(mp.sqrt(q2) / dk_ + mp.mpf(0.5))) != ring:
+            continue
+        ux, uy = (wave(f, a, b) for f in flow)
+        # The flow across k is that of vortices, and along k that of sound.
+        across = abs(kx_[a] * uy - ky_[b] * ux) ** 2 / q2 if q2 else abs(ux) ** 2 + abs(uy) ** 2
+        sums["vortical"] += hb**2 / (2 * m) * across
+        sums["sound"] += hb**2 / (2 * m) * (abs(ux) ** 2 + abs(uy) ** 2 - across)
+        sums["pressure"] += hb**2 / (2 * m) * sum(abs(wave(f, a, b)) ** 2 for f in press)
+        sums["squeezed"] += g_ / 2 * abs(wave({q: (dens[q] - n0) * mp.mpf(inside_[q[0]][q[1]]) for q in places}, a, b)) ** 2
+    for name, value in sums.items():
+        add(f"fluid.spectra.{name}", {**given, "inside": inside_, "ring": ring}, value * lx * ly / dk_, 1e-11, 1e-13)
+
+U, W = of(V_), of(U_)
+force = [[{q: -dens[q] * mp.re(f[q]) for q in places} for f in slope(field)] for field in (U, W)]
+for K in (0.8, 1.9):
+    Sx, Sy = (filtered(lambda b, k: mp.exp(-k * k / (2 * mp.mpf(K) ** 2)), k, n) for k, n in ((kx_, NX), (ky_, NY)))
+    soft = lambda f: {q: mp.re(v) for q, v in apply(Sx, Sy, f).items()}
+    mass = {q: m * v for q, v in soft(dens).items()}
+    assert min(mass.values()) > m * n0 / 1000                                       # so that the least density does not come in
+    v = [{q: s[q] / mass[q] for q in places} for s in (soft({q: hb * mp.im(mp.conj(PSI[q]) * f[q]) for q in places}) for f in (px, py))]
+    bend = {(0, 0): apply(Dxx, None, dens), (0, 1): apply(Dx, Dy, dens), (1, 1): apply(None, Dyy, dens)}
+    R = {}
+    for a, b in ((0, 0), (0, 1), (1, 1)):
+        T = {q: hb**2 / m * (mp.re(mp.conj((px, py)[a][q]) * (px, py)[b][q]) - mp.re(bend[a, b][q]) / 4) + (g_ * dens[q] ** 2 / 2 if a == b else 0) for q in places}
+        smooth = soft(T)
+        R[a, b] = R[b, a] = {q: smooth[q] - mass[q] * v[a][q] * v[b][q] for q in places}
+    dv = [[{q: mp.re(x) for q, x in f.items()} for f in slope(c)] for c in v]
+    trace = {q: (R[0, 0][q] + R[1, 1][q]) / 2 for q in places}
+    values = {"held": mp.fsum(mass[q] * (v[0][q] ** 2 + v[1][q] ** 2) for q in places) / 2,
+              "up": mp.fsum((R[a, b][q] - (trace[q] if a == b else 0)) * dv[a][b][q] for a in (0, 1) for b in (0, 1) for q in places),
+              "pressure": mp.fsum(trace[q] * (dv[0][0][q] + dv[1][1][q]) for q in places)}
+    for name, pair_ in zip(("beams", "loop"), force):
+        values[name] = mp.fsum(v[a][q] * f[q] for a, f in enumerate(map(soft, pair_)) for q in places)
+    for name, value in values.items():
+        add(f"fluid.flux.{name}", {**given, "V": V_, "loop": U_, "scale": K}, value * dA, 1e-10, 1e-12)
+
+# The phase once around every square of four points, by the argument of the ratios of neighbours, and where the plane through them is zero.
+found = []
+for i, j in places:
+    a, b, c, d = (PSI[at] for at in ((i, j), ((i + 1) % NX, j), ((i + 1) % NX, (j + 1) % NY), (i, (j + 1) % NY)))
+    round_ = mp.arg(b / a) + mp.arg(c / b) + mp.arg(d / c) + mp.arg(a / d)
+    if abs(round_) > 1:
+        level, east, north = (a + b + c + d) / 4, (b + c - a - d) / 2, (c + d - a - b) / 2
+        u = mp.lu_solve(mp.matrix([[mp.re(east), mp.re(north)], [mp.im(east), mp.im(north)]]), -mp.matrix([mp.re(level), mp.im(level)]))
+        u = [min(max(v, mp.mpf(-0.5)), mp.mpf(0.5)) + 0.5 for v in u]
+        found.append({"x": -lx / 2 + (i + u[0]) * lx / NX, "y": -ly / 2 + (j + u[1]) * ly / NY, "sign": mp.sign(round_)})
+assert len(found) >= 2 and sum(v["sign"] for v in found) == 0
+add("fluid.vortices.count", given, len(found))
+for at in range(2):
+    for name, value in found[at].items():
+        add(f"fluid.vortices.{name}", {**given, "at": at}, value, 1e-11, 1e-13)
+
+# The loop: 2mΓ(k)/(n₀k²) times how fast each wave changes between two looks. Here Γ(k) = rate·e^{−k²}.
+rate, time = 0.4, 0.05                       # no wave of these is asked to fade faster than half of what the loop can do
+now = {q: dens[q] + W[q] for q in places}
+for most, at in ((50.0, [2, 1]), (50.0, [5, 3]), (0.1, [2, 1])):
+    push = mp.fsum(2 * m * mp.mpf(rate) * mp.exp(-(kx_[a] ** 2 + ky_[b] ** 2)) / (n0 * (kx_[a] ** 2 + ky_[b] ** 2)) * mp.re(
+        wave({q: W[q] / mp.mpf(time) for q in places}, a, b) * mp.expj(2 * pi * (mp.mpf(a * at[0]) / NX + mp.mpf(b * at[1]) / NY))) for a, b in places if (a, b) != (0, 0))
+    add("fluid.loop", {**given, "change": U_, "rate": rate, "time": time, "most": most, "at": at}, min(max(push, -mp.mpf(most)), mp.mpf(most)), 1e-11, 1e-13)
+
+# Vortices between four walls: θ₁ of a square lattice by its infinite product, on a cell twice as wide as the box.
+def theta_1(z, wide):
+    q = mp.exp(-pi)
+    z = pi * z / wide
+    return mp.sin(z) * mp.nprod(lambda r: 1 - 2 * q ** (2 * r) * mp.cos(2 * z) + q ** (4 * r), [1, 30])
+
+
+ones = {"re": [[1.0] * 8] * 8, "im": [[0.0] * 8] * 8}
+vortex_list, side = [{"x": -0.7, "y": 0.4, "sign": 1}, {"x": 1.2, "y": -0.9, "sign": -1}], 5.0
+for at in ([3, 5], [6, 2], [0, 7]):
+    X, Y = (min(max(-4 + mp.mpf(i), -mp.mpf(2.5)), mp.mpf(2.5)) for i in at)
+    z = mp.mpc(1)
+    for vortex in vortex_list:
+        x0, y0, way = mp.mpf(vortex["x"]), mp.mpf(vortex["y"]), vortex["sign"]
+        for u, v, turn in ((x0, y0, way), (-5 - x0, y0, -way), (x0, -5 - y0, -way), (-5 - x0, -5 - y0, way)):
+            f = theta_1(mp.mpc(X - u, Y - v), 10)
+            z *= mp.expj(turn * mp.arg(f))
+        r2 = (X - x0) ** 2 + (Y - y0) ** 2
+        z *= mp.sqrt(r2 / (r2 + hb**2 / (m * mu) / mp.mpf("0.8249") ** 2))
+    p = {"length": [8.0, 8.0], **fluid_units, "psi": ones, "vortices": vortex_list, "side": side, "at": at}
+    add("fluid.imprint_re", p, mp.re(z), 1e-11, 1e-13)
+    add("fluid.imprint_im", p, mp.im(z), 1e-11, 1e-13)
+
+# Coming to rest: steps of e^{−(H − μ)τ/ħ}, here two of them.
+time = 0.8
+count = max(int(mp.floor(mp.mpf(time) * mu / (hb / 5) + mp.mpf(0.5))), 1)
+tau = mp.mpf(time) / count / hb
+Fx, Fy = (filtered(lambda b, k: mp.exp(-tau * hb**2 * k * k / (2 * m)), k, n) for k, n in ((kx_, NX), (ky_, NY)))
+press_ = lambda f: {q: f[q] * mp.exp(-tau / 2 * (U[q] + g_ * abs(f[q]) ** 2 - mu)) for q in places}
+rest = PSI
+for _ in range(count):
+    rest = press_(apply(Fx, Fy, press_(rest)))
+add("fluid.settle_re", {**given, "V": V_, "time": time, "at": [3, 1]}, mp.re(rest[3, 1]), 1e-11, 1e-13)
+add("fluid.settle_im", {**given, "V": V_, "time": time, "at": [3, 1]}, mp.im(rest[3, 1]), 1e-11, 1e-13)
+
+# Squeezed flat: g is the push in space, 4πħ²a/m, times the mean of the squared density of the ground state across the plane.
+a_, omega_ = 0.05, 1.9
+ell = mp.sqrt(hb / (m * mp.mpf(omega_)))
+across = mp.quad(lambda z: (mp.exp(-(z / ell) ** 2) / (mp.sqrt(pi) * ell)) ** 2, [-mp.inf, 0, mp.inf])
+for name, value in (("thickness", ell), ("g", 4 * pi * hb**2 * mp.mpf(a_) / m * across), ("strength", 4 * pi * mp.mpf(a_) * across)):
+    add(f"fluid.flat.{name}", {"a": a_, "omega": omega_, **ODD}, value)
+for at in ([1, 3], [4, 4], [6, 7]):
+    X, Y = (abs(-mp.mpf(6) + mp.mpf(12) * i / 8) for i in at)
+    add("fluid.box", {"n": 8, "length": 12.0, "side": 7.0, "height": 5.0, "edge": 0.8, "at": at}, 5 / (1 + mp.exp(-2 * (max(X, Y) - mp.mpf(3.5)) / mp.mpf(0.8))), 1e-12, 1e-15)
 
 # --- damped cat states: amplitude damping applied to the density matrix in the number basis, not the closed form -------------
 def cat_rho(alpha, phase, kappa, omega, t, size=36):

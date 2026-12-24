@@ -29,7 +29,7 @@
 // Every number is computed in WebAssembly; this file only moves numbers in and out of the module's buffers and
 // builds the same objects js/qmkit.js returns. The op codes and buffer layouts are documented in src/lib.rs.
 
-const ABI = 13;
+const ABI = 14;
 const OP = {
   gridAxes: 1, toK: 2, fromK: 3, norm: 4, normalize: 5, overlap: 6, moments: 7, momentsK: 8, integrate: 9,
   units: 10, coverage: 11, unitConvert: 12, infinite: 20, finite: 21, harmonic: 22, barrier: 30, well: 31, step: 32, piecewise: 33, gaussian: 40, box: 50,
@@ -38,7 +38,7 @@ const OP = {
   fluxTube: 97, wigner: 100, cat: 101, hydrogen: 110, qubit: 120, bell: 130, eraser: 140, ghost: 150,
   paths: 160, hom: 170, frames: 180, lattice: 190, zeno: 200,
   grover: 300, shor: 310, ions: 320, hbt: 330, spin: 340, condensate: 350, teleport: 360, bragg: 370,
-  matrix: 400, density: 410, lindblad: 420, fock: 430, cavity: 440, levels: 450, hubbard: 460, uncertainty: 470, conventions: 480, feedback: 490,
+  matrix: 400, density: 410, lindblad: 420, fock: 430, cavity: 440, levels: 450, hubbard: 460, uncertainty: 470, conventions: 480, feedback: 490, fluid: 500,
 };
 
 function cplx(c) {
@@ -541,11 +541,11 @@ export function load(bytes) {
 
   // --- evolve2d ---
   class SplitStep2D {
-    constructor({ grid, V, dt, m = 1, hbar = 1, mask = null, A = null }) {
+    constructor({ grid, V, dt, m = 1, hbar = 1, mask = null, A = null, g = 0 }) {
       if (!(grid instanceof Grid2D)) throw new RangeError("evolve2d needs a Grid2D");
       this.grid = grid;
       this.dt = dt;
-      this._p = [dt, m, hbar];
+      this._p = [dt, m, hbar, g];
       this._v = Float64Array.from(V);
       this._mask = mask ? Float64Array.from(mask) : null;
       for (const [name, a] of [["V", this._v], ["mask", this._mask ?? this._v]]) {
@@ -557,6 +557,12 @@ export function load(bytes) {
       this._a = A ? [Float64Array.from(A[0]), Float64Array.from(A[1])] : [];
       // Construct once to check the arguments now rather than at the first step.
       this.step(new Float64Array(grid.size), 1);
+    }
+    /** The same steps in another potential. */
+    potential(V) {
+      const other = Object.assign(Object.create(SplitStep2D.prototype), this, { _v: Float64Array.from(V) });
+      if (other._v.length !== this.grid.size) throw new RangeError(`V must have one value per grid point (${this.grid.size})`);
+      return other;
     }
     step(psi, steps = 1, absorbed = null) {
       positiveInt({ steps });
@@ -1116,6 +1122,72 @@ export function load(bytes) {
   }
   const feedback = Object.freeze({ oscillator: (opts) => new WatchedOscillator(opts) });
 
+  // --- a flat quantum fluid ---
+  const spots = (vortices) => [vortices.length, vortices.map(({ x, y, sign }) => [number("x", x), number("y", y), number("sign", sign)])];
+  class Gas {
+    constructor({ grid, g = 1, density = 1, m = 1, hbar = 1 }) {
+      if (!(grid instanceof Grid2D)) throw new RangeError("fluid needs a Grid2D");
+      this._p = [grid._hdr, g, density, m, hbar];
+      const [mu, healing, speed, longestStep] = this._ask(3);
+      Object.assign(this, { grid, g, density, m, hbar, mu, healing, speed, longestStep });
+    }
+    _ask(what, ...parts) { return call(OP.fluid, what, this._p, ...parts); }
+    #field(name, f) {
+      if (f.length !== this.grid.size) throw new RangeError(`${name} must have one value per grid point (${this.grid.size})`);
+      return f;
+    }
+    #maybe(name, f) { return f ? [1, this.#field(name, f)] : [0]; }
+    #psi(psi) { return complexParts(psi).map((f) => this.#field("psi", f)); }
+    frequency(k) { return scalarOrArray(k, this._ask(4, xs(k))); }
+    fastestFading(k, time) { return scalarOrArray(k, this._ask(5, time, xs(k))); }
+    energy(psi, { V = null } = {}) { return this._ask(6, this.#maybe("V", V), ...this.#psi(psi))[0]; }
+    spectra(psi, { inside = null } = {}) {
+      const v = this._ask(7, this.#maybe("inside", inside), ...this.#psi(psi));
+      const n = v.length / 5;
+      return Object.fromEntries(["k", "vortical", "sound", "pressure", "squeezed"].map((name, i) => [name, v.slice(i * n, (i + 1) * n)]));
+    }
+    vortices(psi, { inside = null } = {}) {
+      const v = this._ask(8, this.#maybe("inside", inside), ...this.#psi(psi));
+      return Array.from({ length: v.length / 3 }, (_, i) => ({ x: v[3 * i], y: v[3 * i + 1], sign: v[3 * i + 2] }));
+    }
+    flux(psi, scales, { V = null, loop = null } = {}) {
+      const at = xs(scales);
+      const v = this._ask(9, at.length, at, this.#maybe("V", V), this.#maybe("loop", loop), ...this.#psi(psi));
+      return Object.fromEntries(["held", "up", "pressure", "beams", "loop"].map((name, i) => [name, Float64Array.from(at, (_, k) => v[5 * k + i])]));
+    }
+    loop({ rate, time, most = Infinity, delay = 0 }) {
+      if (!Number.isInteger(delay) || delay < 0) throw new RangeError(`delay must be a whole number from 0, got ${delay}`);
+      const { nx, ny, size, gx, gy } = this.grid;
+      const wave = (j, n, dk) => (j < n / 2 ? j : j - n) * dk;
+      const rates = new Float64Array(size - 1);
+      for (let q = 1; q < size; q++) rates[q - 1] = typeof rate === "function" ? rate(Math.hypot(wave(Math.floor(q / ny), nx, gx.dk), wave(q % ny, ny, gy.dk))) : rate;
+      const answer = (last, now) => this._ask(10, time, most, rates, last, now);
+      answer(new Float64Array(size), new Float64Array(size)); // to check the arguments now rather than at the second look
+      let last = null;
+      const waiting = [];
+      return Object.freeze({
+        time, most, delay,
+        look: (density) => {
+          const now = Float64Array.from(this.#field("density", density));
+          waiting.push(last ? answer(last, now) : new Float64Array(size));
+          last = now;
+          return waiting.length > delay ? waiting.shift() : new Float64Array(size);
+        },
+      });
+    }
+    imprint(psi, { vortices, side }) { return halves(this._ask(11, side, spots(vortices), ...this.#psi(psi))); }
+    settle(psi, { V, time }) { return halves(this._ask(12, time, this.#field("V", V), ...this.#psi(psi))); }
+  }
+  const fluid = Object.freeze({
+    gas: (opts) => new Gas(opts),
+    flat({ a, omega, m = 1, hbar = 1 }) {
+      const [thickness, strength, g] = call(OP.fluid, 0, a, omega, m, hbar);
+      return { thickness, strength, g };
+    },
+    box: ({ grid, side, height, edge = 1 }) => call(OP.fluid, 1, grid._hdr, side, height, edge),
+    likeness: (vortices) => call(OP.fluid, 2, spots(vortices))[0],
+  });
+
   // --- number states ---
   const cut = (v) => ({ ...halves(v.slice(1)), lost: v[0] });
   const fock = Object.freeze({
@@ -1388,6 +1460,7 @@ export function load(bytes) {
     density,
     lindblad,
     feedback,
+    fluid,
     fock,
     cavity,
     levels,

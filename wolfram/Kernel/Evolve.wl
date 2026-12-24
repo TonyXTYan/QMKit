@@ -20,12 +20,14 @@ stepper[p_] := Module[{grid = p["grid"], fit, flat},
   positive[p, "m", "hbar"];
   If[Not[NumericQ[p["g"]]], refuse["g must be a number, got ", p["g"]]];
   fit[f_] := N[fits[<|"shape" -> Lookup[First[grid], "shape", {grid["n"]}]|>, f]];
-  flat = Join[p, <|"half" -> Exp[-I fit[p["V"]] p["dt"]/(2. p["hbar"])], "mask" -> If[p["mask"] === None, None, fit[p["mask"]]]|>];
+  flat = Join[p, <|"half" -> halfTurnOf[p, fit[p["V"]]], "mask" -> If[p["mask"] === None, None, fit[p["mask"]]]|>];
   Append[KeyDrop[flat, {"V", "A"}], "kinetic" -> Which[
     Head[grid] === GridPeriodic, free[freeTurn[grid, p]],
     p["A"] === None, free[KroneckerProduct[freeTurn[grid["gx"], p], freeTurn[grid["gy"], p]]],
     True, If[Not[ListQ[p["A"]] && Length[p["A"]] == 2], refuse["A is a pair of arrays"]];
       bent[along[grid["gx"], Transpose[fit[p["A"][[1]]]], p["dt"]/2, p], along[grid["gy"], fit[p["A"][[2]]], p["dt"], p]]]]]
+
+halfTurnOf[p_, V_] := Exp[-I V p["dt"]/(2. p["hbar"])]
 
 kinetic[psi_, free[turn_]] := InverseFourier[turn Fourier[psi]]
 kinetic[psi_, bent[x_, y_]] := Transpose[turnRows[Transpose[turnRows[Transpose[turnRows[Transpose[psi], x]], y]], x]]
@@ -49,13 +51,15 @@ evolve[p_] := Module[{psi, lost = p["absorbed"], mask = p["mask"], gone},
 defineObject[Evolve1DSplitStep, {"grid", "V", "dt", Splice[masses], "mask" -> None, "g" -> 0},
   "a stepper on a periodic grid: stepper[\"step\", psi, steps] evolves a state, in V + g |psi|^2.",
   (If[Head[#grid] =!= GridPeriodic, refuse["a split step needs a periodic grid"]]; stepper[Append[#, "A" -> None]]) &]
-defineObject[Evolve2DSplitStep, {"grid", "V", "dt", Splice[masses], "mask" -> None, "A" -> None},
-  "a stepper on a two-dimensional grid, with the vector potential A, a pair of arrays, if there is one.",
+defineObject[Evolve2DSplitStep, {"grid", "V", "dt", Splice[masses], "mask" -> None, "A" -> None, "g" -> 0},
+  "a stepper on a two-dimensional grid, in V + g |psi|^2, with the vector potential A, a pair of arrays, if there is one.",
   (If[Head[#grid] =!= Grid2DPeriodic, refuse["Evolve2D needs a Grid2DPeriodic"]];
     If[Not[AllTrue[#grid["shape"], # >= 2 && IntegerQ[Log2[#]] &]], refuse["Evolve2D needs a power of two along each axis, got ", #grid["shape"]]];
-    stepper[Append[#, "g" -> 0]]) &]
+    stepper[#]) &]
 (* With an array for "absorbed" the answer is {psi, absorbed}: the density that the mask has taken out, added to what was there. *)
 Scan[member[#, "step", {"psi", "steps" -> 1, "absorbed" -> None}, evolve] &, {Evolve1DSplitStep, Evolve2DSplitStep}]
+(* The same steps in another potential. *)
+member[Evolve2DSplitStep, "potential", {"V"}, Evolve2DSplitStep[Append[KeyDrop[#, {"self", "V"}], "half" -> halfTurnOf[#, N[fits[First[#grid], #V]]]]] &]
 
 (* One wave for each of a few levels, which V mixes at every place. Its entries are numbers, or lists with one value per grid point. *)
 defineObject[Evolve1DCoupled, {"grid", "V", "dt", "g" -> 0, Splice[masses], "mask" -> None},

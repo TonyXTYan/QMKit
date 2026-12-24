@@ -13,7 +13,7 @@ import * as qm from "../../js/qmkit.js";
 import { demos } from "../../demos/all.js";
 import { $, parse } from "./page.mjs";
 import { backends } from "../../demos/gpu/backends.js";
-import { compare, exact, play, slits, timeGrid, timeKernel } from "../../demos/gpu/bench.js";
+import { compare, exact, fluidBox, play, slits, timeGrid, timeKernel } from "../../demos/gpu/bench.js";
 import { apart, kernels } from "../../demos/gpu/kernels.js";
 import { begin, ms, small, sumUp } from "../../demos/gpu/page.js";
 
@@ -50,7 +50,7 @@ async function checked(options) {
   assert.ok("disabled" in $("go").attributes);
   const found = await begin({ sizes: [16, 32], go: 2, short: { steps: 6 }, canvas: null, ...options });
   assert.equal($("go").disabled, false);
-  assert.equal($("demos").children.length, 2);
+  assert.equal($("demos").children.length, 3);
   assert.equal($("sizes").children.length, 2);
   assert.match(words("sizes"), /not timed yet/);
   assert.ok(document.querySelector("canvas").context.put.data.some((v, i) => i % 4 < 3 && v > 60), "a wave shows");
@@ -91,7 +91,7 @@ for (const [what, given] of [["no WebGPU", null], ["WebGPU and no graphics card"
     assert.match(said("wasm"), /not on this copy of the site/);
     assert.match(said("what"), /in JavaScript, and nothing here is faster/);
     assert.equal(said("best-cpu"), "nothing else ran");
-    assert.match(said("text"), /\njs: \S+ \| \S+ \| none\n/);
+    assert.match(said("text"), /\njs: \S+ \| \S+ \| \S+\n/);
     assert.equal(said("text").match(/^not here: /gm).length, 5);
   });
 }
@@ -100,15 +100,30 @@ test("every backend that is here ends with JavaScript's wave", { skip: built || 
   const { list, device } = await backends({ gpu, canvas: null, files: built ? files : none });
   const here = list.filter((b) => !b.why).map((b) => b.id);
   assert.deepEqual(here, ["js", ...(built ? ["wasm", "kept", "simd"] : []), ...(gpu ? ["webgpu"] : [])]);
-  for (const flux of [null, 0.5]) {
-    const demo = { ...slits(flux), steps: 301 }; // through the slits, and an odd number, so that the last picture has one step
+  for (const demo of [slits(), slits(0.5), fluidBox()]) {
+    if (!demo.loop) demo.steps = 301; // through the slits, and an odd number, so that the last picture has one step
+    else {
+      demo.steps = 81;
+      // The loop does what it is there for, and the vortices stay.
+      const { grid } = demo.options;
+      const gas = qm.fluid.gas({ grid });
+      const parts = async (steps, change = {}) => {
+        const { wave } = await play(list[0], { ...demo, ...change, steps });
+        const psi = { re: Float64Array.from({ length: grid.size }, (_, q) => wave[2 * q]), im: Float64Array.from({ length: grid.size }, (_, q) => wave[2 * q + 1]) };
+        const sound = gas.spectra(psi).sound.reduce((a, b) => a + b);
+        return [sound, gas.vortices(psi, { inside: demo.options.V.map((v) => Number(v < 0.05)) }).length];
+      };
+      const [[calmed, left], [loud, there]] = [await parts(160), await parts(160, { loop: null })];
+      assert.ok(calmed < 0.75 * loud && left === there && left > 40, `sound ${calmed} against ${loud}, vortices ${left} and ${there}`);
+    }
     let right = null;
     for (const b of list.filter((v) => !v.why)) {
       const got = await play(b, demo);
       if (!right) {
-        const want = new Float64Array(demo.options.grid.size);
-        const { re } = qm.evolve2d.splitStep(demo.options).step(demo.psi, demo.steps, want);
-        assert.ok(re.every((v, q) => Math.abs(v - got.wave[2 * q]) < 1e-6 * demo.peak), "two steps at a time are the same as all at once");
+        if (!demo.loop) {
+          const { re } = qm.evolve2d.splitStep(demo.options).step(demo.psi, demo.steps);
+          assert.ok(re.every((v, q) => Math.abs(v - got.wave[2 * q]) < 1e-6 * demo.peak), "two steps at a time are the same as all at once");
+        }
         right = got;
       }
       const c = compare(demo, right, got);

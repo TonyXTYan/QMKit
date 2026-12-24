@@ -252,6 +252,22 @@ row('With[{o = FeedbackOscillator[k, e, h, 13/10, 7/10, 7/5], xs = {"x", "p", "x
     'With[{a = o["stepper", 1/5]["step", o["thermal", 2], 2/5, 1/2]}, {Lookup[a["state"], xs], a["record"]}], Lookup[o["stepper", 1/5]["follow", o["thermal", 2], 3/10], xs]}]',
     [vals(atom.variances, *keys[2:]), atom.purity, atom.floor, atom.energy(at), hold.stiffness, hold.energy, vals(hold.spread, *keys[2:]), hold.force({"x": 1, "p": 2}),
      vals(after["state"], *keys), after["record"], vals(atom.stepper(0.2).follow(at, 0.3), *keys)], k="3/10", e="3/5", h="1/20")
+near = qm.fluid.flat(0.05, 1.9, 0.7, 1.3)
+row('Values[FluidFlat[a, w, m, h]]', vals(near, "thickness", "strength", "g"), a="1/20", w="19/10", m="7/10", h="13/10")
+seen = [{"x": 0, "y": 0, "sign": 1}, {"x": 1, "y": 0.5, "sign": 1}, {"x": 3, "y": 0, "sign": -1}]
+row('{FluidLikeness[{<|"x" -> 0, "y" -> 0, "sign" -> 1|>, <|"x" -> 1, "y" -> 1/2, "sign" -> 1|>, <|"x" -> 3, "y" -> 0, "sign" -> -1|>}], FluidLikeness[{}]}', [qm.fluid.likeness(seen), qm.fluid.likeness([])])
+fluid, around, wall = qm.fluid.gas(G, 0.9, 0.8, 0.7, 1.3), {"x": 0.7, "y": -0.4, "sign": -1}, qm.fluid.box(G, 5, 2, 0.7)
+gas = grids % ('With[{a = FluidGas[g, 9/10, 4/5, 7/10, 13/10], v = <|"x" -> 7/10, "y" -> -2/5, "sign" -> -1|>, w = FluidBox[g, 5, 2, 7/10], q = f + 1/2}, %s]')
+bulk = flat + 0.5
+row(gas % '{w, a["mu"], a["healing"], a["speed"], a["longest_step"], a["frequency", {0, 3/2}], a["fastest_fading", {0, 3/2, 40}, 1/5], a["energy", q], a["energy", q, w]}',
+    [wall, fluid.mu, fluid.healing, fluid.speed, fluid.longest_step, fluid.frequency([0, 1.5]), fluid.fastest_fading([0, 1.5, 40], 0.2), fluid.energy(bulk), fluid.energy(bulk, wall)])
+row(gas % '{Values[a["spectra", q]], Values[a["flux", q, {1/2, 1}, w, -w^2]], Values[a["vortices", a["imprint", q, {v}, 5]]], a["imprint", q, {v}, 5], a["settle", q, w, 1/2]}',
+    [*vals(fluid.spectra(bulk), "k", "vortical", "sound", "pressure", "squeezed"), *vals(fluid.flux(bulk, [0.5, 1], wall, -wall**2), "held", "up", "pressure", "beams", "loop"),
+     *[v for one in fluid.vortices(fluid.imprint(bulk, [around], 5)) for v in vals(one, "x", "y", "sign")], fluid.imprint(bulk, [around], 5), fluid.settle(bulk, wall, 0.5)])
+watch = fluid.loop(lambda k: 0.3 * math.exp(-k), 0.2, 0.4, 1)
+row(gas % 'Module[{l = a["loop", 3/10 Exp[-#] &, 1/5, 2/5, 1], none, first, now}, {none, l} = l["look", w]; {first, l} = l["look", w^2]; {now, l} = l["look", w]; {l["time"], l["most"], l["delay"], none, first, now}]',
+    [watch.time, watch.most, watch.delay, watch.look(wall), watch.look(wall**2), watch.look(wall)])
+row(grids % 'Evolve2DSplitStep[g, 0 Abs[f], 1/50, 7/10, 13/10, "g" -> 3/5]["potential", Outer[Plus, g["x"]^2, g["y"]^2]]["step", f, 5]', qm.evolve2d.split_step(G, 0 * hill, 0.02, 0.7, 1.3, g=0.6).potential(hill).step(flat, 5))
 row('{ConventionsConvert[v, "measurement", "double_commutator", "noise"], ConventionsConvert[v, "measurement", "record", "jump"]}',
     [qm.conventions.convert(0.7, "measurement", "double_commutator", "noise"), qm.conventions.convert(0.7, "measurement", "record", "jump")], v="7/10")
 row('{FockLower[4], FockModes[{2, 3}], FockFermions[3]}', [qm.fock.lower(4), *qm.fock.modes([2, 3]), *qm.fock.fermions(3)])

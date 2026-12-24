@@ -53,18 +53,23 @@ function energy end
 function envelope end
 function evolve end
 function excited end
+function fastest_fading end
 function fidelity end
+function flux end
 function follow end
 function force end
 function fraction end
+function frequency end
 function from_core end
 function fugacity end
 function ground end
 function image end
+function imprint end
 function joint end
 function k end
 function kernel end
 function levels end
+function look end
 function mean_n end
 function mean_r end
 function mean_x end
@@ -90,10 +95,12 @@ function R end
 function rabi end
 function scales end
 function series_coeff end
+function settle end
 function sigma end
 function sigma_p end
 function sigma_x end
 function solve end
+function spectra end
 function step end
 function step! end
 function stepper end
@@ -111,6 +118,7 @@ function trace end
 function transfer end
 function variance end
 function velocity end
+function vortices end
 function watched end
 function watched_rate end
 function wigner end
@@ -154,6 +162,7 @@ include("bragg.jl")
 include("density.jl")
 include("lindblad.jl")
 include("feedback.jl")
+include("fluid.jl")
 include("fock.jl")
 include("cavity.jl")
 include("levels.jl")

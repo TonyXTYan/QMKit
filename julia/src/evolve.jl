@@ -71,12 +71,14 @@ function along(half, g::PeriodicGrid, A, axis, dt, m, hbar)
     return Along(back(gauge), back(turn), plans(half, axis)...)
 end
 
+half_turn(grid, V, dt, hbar) = cis.(-dt / (2 * hbar) .* typeof(dt).(fits(grid, V)))
+
 function split_step(grid, V, dt; m, hbar, mask, A = nothing, g = 0)
     @positive m hbar
     isfinite(g) || invalid("g must be finite, got $g")
     T = float(real(eltype(V)))
     dt, m, hbar = T(dt), T(m), T(hbar)
-    half = cis.(-dt / (2 * hbar) .* T.(fits(grid, V)))
+    half = half_turn(grid, V, dt, hbar)
     if isnothing(A)
         kinetic = Free(place(half, free_turn(grid, dt, m, hbar)), plans(half, 1:ndims(half))...)
     else
@@ -88,6 +90,9 @@ function split_step(grid, V, dt; m, hbar, mask, A = nothing, g = 0)
     isnothing(mask) || (mask = place(real.(half), Array(fits(grid, mask))))
     return SplitStep(grid, half, kinetic, mask, dt, m, hbar, T(g))
 end
+
+"The same steps in another potential, one value for each point of the grid."
+potential(s::SplitStep, V) = SplitStep(s.grid, bring(s.half, half_turn(s.grid, V, s.dt, s.hbar)), s.kinetic, s.mask, s.dt, s.m, s.hbar, s.g)
 
 "Half a step of `V + g|ψ|²`. It turns phases only, so `|ψ|²` is the same all along it."
 function half!(psi, s::SplitStep)
@@ -136,7 +141,7 @@ import ..QMKit.Matrix: hermitian
 
 Strang splitting: half the potential, all of the kinetic energy, half the potential. `mask`, if given, is multiplied in after every step.
 With `g` the potential is `V + g|ψ|²`, as in a condensate.
-Evolve with [`step`](@ref QMKit.step) or [`step!`](@ref QMKit.step!).
+Evolve with [`step`](@ref QMKit.step) or [`step!`](@ref QMKit.step!), and go on in another potential with `qm.potential(stepper, V)`.
 
 The type of `V` decides where and how it runs: a `CuArray` runs on that card, and `Float32` values make the states `ComplexF32`.
 """
@@ -207,14 +212,14 @@ module Evolve2D
 import ..QMKit: Evolve1D, Grid2D, QMKit, both, invalid, @positive
 
 """
-    split_step(grid, V, dt; m = 1, hbar = 1, mask = nothing, A = nothing)
+    split_step(grid, V, dt; m = 1, hbar = 1, mask = nothing, A = nothing, g = 0)
 
-As in one dimension. `A`, a pair of real arrays on the grid, is the vector potential times the charge: the Hamiltonian is `(p − A)²/2m + V`.
+As in one dimension, with the push `g|ψ|²` too. `A`, a pair of real arrays on the grid, is the vector potential times the charge: the Hamiltonian is `(p − A)²/2m + V`.
 Both axes need a power-of-two number of points.
 """
-function split_step(grid::Grid2D, V, dt; m = 1, hbar = 1, mask = nothing, A = nothing)
+function split_step(grid::Grid2D, V, dt; m = 1, hbar = 1, mask = nothing, A = nothing, g = 0)
     all(n -> n >= 2 && ispow2(n), size(grid)) || invalid("Evolve2D needs a power of two along each axis, got $(size(grid))")
-    return QMKit.split_step(grid, V, dt; m, hbar, mask, A)
+    return QMKit.split_step(grid, V, dt; m, hbar, mask, A, g)
 end
 
 "The vector potential of a straight tube of `flux` (in units of `h/q`) through `center`: a pair for `A`."
