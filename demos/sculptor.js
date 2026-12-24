@@ -226,7 +226,7 @@ export default define({
   },
   notes: [
     ["The states", "Exact states of an electron round a fixed nucleus, without spin or relativity. The first number is the level, the letter the shape, and the small number m the turns of phase round z. Together the shares always make 100%."],
-    ["The picture", "Brightness follows |ψ|², counted from its value where the electron is likeliest to be. The cloud is sampled on 56 × 56 × 56 points that crowd towards the nucleus, so the finest detail right at the centre is smoothed."],
+    ["The picture", "Brightness follows |ψ|², counted from its value where the electron is likeliest to be. The cloud is sampled on 56 × 56 × 56 points, unless the advanced settings say otherwise, that crowd towards the nucleus, so the finest detail right at the centre is smoothed."],
     ["Time", "The slowest beat between two neighbouring levels is slowed down to seven seconds. The phase of the lowest level is taken out, so what you see turn is only what turns against it."],
     ["The planet", "The states 2p₊₁, 3d₊₂ and 4f₊₃ are the ones closest to a circular orbit. Added up, they make a lump that goes round the nucleus, which is as near as quantum mechanics comes to Bohr's picture with so few states."],
   ],

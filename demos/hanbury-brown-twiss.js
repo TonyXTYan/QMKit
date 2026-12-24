@@ -311,7 +311,7 @@ export default define({
     const near = p.bins / NEAR;
     const goal = (kind) => (Array.from({ length: near }, (_, i) => (2 * i + 1) * inBin(curve(kind, p, length), i, p.bins)).reduce((x, y) => x + y) / near ** 2).toFixed(2);
     return {
-      story: p.blur >= length.four * 400
+      story: p.four !== "condensate" && p.blur >= length.four * 750
         ? "The detector smears each atom by as much as the atoms know of each other. The clumps and the gaps are still there, but hardly show. This is why the first experiments with helium saw only a few per cent."
         : p.four === "condensate"
           ? "In a condensate every atom is in the same wave, with one phase throughout. There are no brighter patches to land in, so its atoms fall like raindrops, independent of each other. The helium-3 still spreads out."

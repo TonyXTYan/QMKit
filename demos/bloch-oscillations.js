@@ -133,7 +133,7 @@ export default define({
     ],
   }),
   notes: [
-    ["Units", "Lengths are in lattice periods d and energies in recoil energies E_R = π²ħ²/2md². The Bloch period is h/Fd and depends on nothing else. For strontium-88 in a lattice of 266 nm period that hangs under gravity, Fd/h is 574 Hz."],
+    ["Units", "Lengths are in lattice periods d and energies in recoil energies E_R = π²ħ²/2md². The Bloch period is h/Fd and depends on nothing else. For strontium-88 in a lattice of 266 nm period that hangs under gravity, Fd/h is 575 Hz."],
     ["Method", "The one-dimensional Schrödinger equation with the lattice and the force in it, by split-step evolution on 2,048 points. No band is put in by hand. The bands in the chart, and the packet's shares in them, are worked out separately from plane waves. What runs off the ends of the grid is taken away."],
     ["The formula", "Landau and Zener give the share that crosses as e to the power −Δ²md/4ħ²F, with Δ the gap. It takes the bands as two straight lines that would cross, which suits weak lattices best. From the second round on, the parts in different bands can meet again and interfere, so later rounds need not repeat the first."],
   ],

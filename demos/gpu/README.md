@@ -8,7 +8,7 @@ tools/build_wasm.sh demos/gpu/wasm && python3 -m http.server
 
 | On the page | Where | Precision | What it is |
 |---|---|---|---|
-| JavaScript | processor | double | `js/qmkit.js`, which the demos use |
+| JavaScript | processor | double | `js/qmkit.js`, which the demos start with |
 | Rust, library | processor | double | `rust/qmkit-wasm`, in WebAssembly, which hands the wave over at every call |
 | Rust, kept | processor | double | `rust/qmkit-stepper`, the same Rust code holding its wave between calls |
 | Rust, kept, SIMD | processor | double | the same, with `rustfft`'s SIMD transforms |

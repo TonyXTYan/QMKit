@@ -3,7 +3,7 @@
 Quantum mechanics for teaching and simulation: grids and transforms, wavepacket evolution in one and two dimensions, the textbook
 systems in closed form, and a gallery of demos that solve it all live in the browser.
 
-**[See the demos](https://tonyxtyan.github.io/QMKit/)**: forty-two of them, from tunnelling and the hydrogen atom to Bell tests,
+**[See the demos](https://tonyxtyan.github.io/QMKit/)**: more than forty of them, from tunnelling and the hydrogen atom to Bell tests,
 Shor's algorithm and quantum mini golf.
 
 **[Read the documentation](https://tonyxtyan.github.io/QMKit/docs/)**: how to install and use it, how the methods work, the physics each module computes,
@@ -70,7 +70,7 @@ qm.scatter.barrier({ V0: 6, a: 0.5 }).T(4.5);     // 0.4393
 ## Demos
 
 The front page of the site is a grid with a moving thumbnail for every demo, and each has a page of its own. The grid has a part for each `kind`: educational,
-games and sandboxes, and utilities. To build it and look at it (Node 18 or later):
+games and sandboxes, and utilities. To build it and look at it (Node 20.19 or later):
 
 ```sh
 tools/build_site.sh /tmp/site && python3 -m http.server -d /tmp/site
@@ -135,7 +135,7 @@ pip install numpy pytest hypothesis maturin
 tools/check_all.sh
 ```
 
-It also needs [rustup](https://rustup.rs), which fetches the pinned toolchain by itself, and Node 18 or later. It runs formatting, lints,
+It also needs [rustup](https://rustup.rs), which fetches the pinned toolchain by itself, and Node 20.19 or later. It runs formatting, lints,
 the Rust tests, the WebAssembly and `qmkit_rs` builds, both suites, the demos' physics, what every demo promises to a project that uses it,
 and the site's pages. Where there is a `julia` (1.10 or later), or a `wolframscript` with a licence, it tests those packages too, and otherwise it says that it did not. `--oracle` also works the reference values out again (needs `mpmath`, a few minutes). Name one or more parts, as in `tools/check_all.sh demos`, to run only those.
 

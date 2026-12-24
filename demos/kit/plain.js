@@ -2,6 +2,7 @@
 // surface.js, so what uses them need not care which it has.
 
 import { phaseColour } from "./colour.js";
+import { Gathered } from "./gathered.js";
 import { GREY, looks } from "./surface.js";
 
 // Hue and brightness are looked up rather than computed: a frame has 65,000 points and this runs on the page's own thread.
@@ -94,7 +95,7 @@ export class PlainSurface {
   constructor(context, { cut = 1e9, lines = 10, part = false } = {}) {
     Object.assign(this, { context, cut, lines, part });
     this.solids = [];
-    this.dots = { xyz: null, count: 0, drawn: 0, layer: null, key: "" };
+    this.dots = { xyz: null, count: 0, drawn: 0, layer: null, key: "", gathered: new Gathered() };
   }
   setField(grid, data) {
     this.grid = grid;
@@ -108,7 +109,7 @@ export class PlainSurface {
     this.screen = { x, y0, y1, height };
   }
   setDots(xyz, count) {
-    if (count < this.dots.count) this.dots.key = ""; // cleared, so start the layer again
+    if (this.dots.gathered.known(xyz, count) < this.dots.count) this.dots.key = ""; // others than before, so start the layer again
     Object.assign(this.dots, { xyz, count });
   }
   draw({ width, height, yaw, points, gain = 2.2, dotSize = 3, hue = 0, look = looks.dark }) {

@@ -17,15 +17,16 @@ One name per concept, spelled in each language's style: `snake_case` in Python a
 JavaScript. So `mean_energy` in Python is `meanEnergy` in JavaScript. Module paths are the same everywhere:
 `qm.wells.infinite(...)` in both. Keyword arguments in Python become one options object in JavaScript:
 `qm.wells.infinite(L=1, m=1)` is `qm.wells.infinite({ L: 1, m: 1 })`. The `qubit` functions take the state first and then one
-options object, `rotate(v, { omega, delta, phase, t })`; the angles of the `bell` functions stay positional,
-and so do `x`, `y`, planes and objects in `eraser` and `ghost`: `slits.joint(x, { theta, phase, coherence })`. In `paths`, `hom` and
-`lattice`, places, delays, overlaps, wavenumbers, bands, forces and states are positional, and the rest is an options object. So are
-distances in `hbt`, temperatures and flights in `condensate`, arrows and answers in `teleport`, the `j` and `s` of `spin.kernel`, the `j` of `spin.matrices`, and
+options object, `rotate(v, { omega, delta, phase, t })`; the angles and the visibility of the `bell` functions stay positional,
+and so do `x`, `y`, planes and objects in `eraser` and `ghost`: `slits.joint(x, { theta, phase, coherence })`, but `visibility(theta, coherence)`. In `paths`, `hom` and
+`lattice`, places, delays, overlaps, wavenumbers, bands, forces, grids, counts and states are positional, and the rest is an options object. So are
+distances in `hbt`, temperatures, flights and `polylog` in `condensate`, arrows, answers and qualities in `teleport`, the `j` and `s` of `spin.kernel`, the `j` of `spin.matrices`, and
 states; `spin`'s other functions take an options object, and so does what follows `x, y` in `column`. The methods of a `bragg` pulse take places and times by position. What `matrix`,
 `levels`, `density`, `lindblad`, `fock` and `hubbard` do is under [Small systems](#small-systems).
 
 In Julia the names are Python's, a module has a capital (`qm.Wells`), and a member is a function that takes the object first:
-`well.count` stays a field, and `well.energy(1)` is `qm.energy(well, 1)`. Keyword arguments are what JavaScript puts in its options object.
+`well.count` stays a field, and `well.energy(1)` is `qm.energy(well, 1)`. What a function works on goes by position, in the order it has here, and settings with a default are keyword arguments,
+as is all that a constructor such as `Wells.infinite` or `Scatter.barrier` takes.
 [`julia/README.md`](../julia/README.md) has the whole list.
 
 In the Wolfram Language a module and a function make one symbol, `BellCorrelation[a, b]`, and what belongs to an object keeps its name here as a
@@ -579,7 +580,7 @@ A spin `j`, or `n = 2j` spins of one half that act as one. States and matrices r
 
 | Function | Value |
 |---|---|
-| `evolve(state, t, field=(0, 0, 0), twist=0)` | the state after `e^{−iHt}`, `H = Σ field_a J_a + Σ twist_ab J_a J_b` with `a` and `b` over `x, y, z` and `twist` a symmetric matrix of three rows. One-axis twisting has `twist_zz = 1` alone, two-axis twisting `twist_yz = twist_zy = 1`, for which spins along x get quieter along z and louder along y, both by `e^{∓nt}` at first |
+| `evolve(state, t, field=(0, 0, 0), twist=0)` | the state after `e^{−iHt}`, `H = Σ field_a J_a + Σ twist_ab J_a J_b` with `a` and `b` over `x, y, z` and `twist` a symmetric matrix of three rows. One-axis twisting has `twist_zz = 1` alone, two-axis twisting `twist_yz = twist_zy = 1`, for which spins along x get quieter along z and louder along y, their variances by `e^{∓2nt}` at first |
 | `moments(state)` | `{arrow, spread}`: `⟨J⟩/j`, and the covariances of `J_x`, `J_y` and `J_z` over `n/4`, as a matrix of three rows |
 | `squeezing(state)` | what `twist` gives, for any state: `mean` is the length of the arrow, `least` and `most` are across it, and `tilt` is the angle from `ẑ × arrow` towards `arrow × (ẑ × arrow)`, which for an arrow along x is from y towards z. Also `fisher`, the largest eigenvalue of `spread`: the quantum Fisher information of a pure state over `n`, so that the best measurement reads an angle with a squared error `1/(n·fisher)`. It is 1 for independent spins and at most `n`. Where `mean` is below 1e-9 the directions are those across x, and `wineland` is infinite |
 
@@ -740,7 +741,7 @@ that of parallel transport from one of the `values` to the next, and gathers a g
 |---|---|
 | `evolve(H, jumps, rho, times, hbar=1)` | `ρ` at each of the times, which start at 0 or later and must not go back. `rho` is at time 0. It may be any square matrix, such as the `Aρ` that a correlation in time starts from |
 | `stepper(H, jumps, dt, hbar=1)` | `.step(rho, steps=1)` gives `ρ` a time `steps·dt` later |
-| `steady(H, jumps, hbar=1)` | the state of trace 1 that everything tends to. It is an error if there are several, which two different starts tell. What settles more slowly than 1e-10 of the fastest rate counts as never settling |
+| `steady(H, jumps, hbar=1)` | the state of trace 1 that everything tends to. It is an error if there are several. What settles more slowly than 1e-10 of the fastest rate counts as never settling |
 | `trajectory(H, jumps, psi, times, random, hbar=1)` | one single run from `ψ`, whose mean over many runs is `evolve`: `{states, clicks}`, with the normalised state at each of the times, and `{t, jump}` for each click up to the last |
 
 `random` is a function that gives a number from 0 up to but not 1. It is asked when the first click comes, then which jump that is, then when the next one comes, and so on:
@@ -766,7 +767,7 @@ The same numbers give the same run in every implementation. A click at exactly o
 |---|---|
 | `rabi(n)` | `√(4g²(n+1) + delta²)`: how fast an excited atom and `n` photons swing |
 | `levels(n)` | the energies of the pair `\|e, n⟩`, `\|g, n+1⟩` from their middle, `∓ħ·rabi(n)/2` |
-| `excited(amplitudes, t)` | the chance to find the atom excited, for one time or several, if it starts so and the light has these amplitudes of `n` photons |
+| `excited(amplitudes, t)` | the chance to find the atom excited, for one time or several, if it starts so and the light has these amplitudes of `n` photons. They are taken as they are, so amplitudes that do not add up to 1 give that much less or more |
 
 ## `hubbard`
 

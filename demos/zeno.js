@@ -103,7 +103,7 @@ export default define({
   thumb: { from: 0, to: 1, hold: 1 },
   params: {
     kind: choice("The atoms", [["driven", "Driven from one state to another"], ["decay", "Left to decay"]], "driven"),
-    looks: range("Looks in each round", [1, MOST, 1], 8),
+    looks: range("Looks in each round", [1, MOST, 1], 8, { whole: true }),
     width: range("Width of the band it decays into", [0.2, 20, 0.2], 2, { text: (v) => `${v.toFixed(1)} Γ`, off: (p) => !decays(p) }),
     detuning: range("How far off its centre", [0, 10, 0.2], 0, { text: (v) => `${v.toFixed(1)} Γ`, off: (p) => !decays(p) }),
     atoms: choice("Atoms in each round", [100, 400, 1600, 6400].map((n) => [n, count(n)]), ATOMS, { advanced: true, whole: true, note: "Four times as many halve the scatter of each round's result." }),
@@ -148,7 +148,9 @@ export default define({
           : looks === 1
             ? "One look, at the end, finds the decay as it runs by itself. Add looks along the way to see what they do."
             : expected < alone + 0.04
-              ? "These looks change next to nothing. The curve is flat only for as long as the band remembers the atom, and they come later than that. A decay that has settled into its steady rate cannot be slowed by looking."
+              ? alone > 0.9 ? "There is next to nothing to slow down. The band has so little to offer at the atom's energy that hardly any atom leaves by itself."
+                : LASTS / looks < 1 / p.width ? "At this pace the looks change next to nothing. They come while the band still remembers the atom, so with more of them it would stay longer."
+                  : "These looks change next to nothing. The curve is flat only for as long as the band remembers the atom, and they come later than that. A decay that has settled into its steady rate cannot be slowed by looking."
             : "The band remembers the atom for a while, and for that long the decay has not settled into its steady rate. Looks inside that time keep sending it back to the slow start.",
       figure: [it ? percent(it.value) : "–", it ? `never left, ± ${(100 * it.error).toFixed(1)}%, from ${count(it.atoms)} atoms` : "never left, once the first round ends"],
       key: `Share that never left, against looks in a round, from 1 to ${MOST}. Dots: rounds so far. Line: closed form.${decays(p) ? " Dashed: a decay with no memory, which no looking can change." : ""}`,

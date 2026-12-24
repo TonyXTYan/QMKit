@@ -377,7 +377,7 @@ const LIGHTS = {
   laser: ({ bright }) => `Laser light with ${bright.toFixed(1)} photons on average. It has no number of photons of its own: every bar is the chance to count that many.`,
   lamp: ({ warm }) => `Light from something warm, ${warm.toFixed(1)} photons on average. No photon at all is always the likeliest, with a long tail of many at once.`,
   even: () => "Anything from 0 to 15 photons, all alike. Four yes-or-no questions would do, if each of them parted what is left in half.",
-  exact: ({ exact }) => `Exactly ${exact} ${exact === 1 ? "photon" : "photons"}: a number state, or Fock state. Every atom agrees, and asking changes nothing.`,
+  exact: ({ exact, leak }, asked) => (asked && leak > 0 ? `It began with exactly ${exact}. Photons leak out and nobody sees one go, so the number has to be found again and again.` : `Exactly ${exact} ${exact === 1 ? "photon" : "photons"}: a number state, or Fock state. Every atom agrees, and asking changes nothing.`),
 };
 const ASKS = {
   steady: " A stream of atoms flies through, each asked about another set of numbers, and together they close in on one.",
@@ -405,7 +405,7 @@ export default define({
     light: choice("The light in the box", [["laser", "Laser light"], ["lamp", "Lamp light"], ["even", "0 to 15, all alike"], ["exact", "An exact number"]], "laser"),
     bright: range("Photons on average", [0.5, 12, 0.5], 5, { text: one, when: (p) => p.light === "laser" }),
     warm: range("Photons on average, n̄", [0.5, 5, 0.5], 3, { text: one, when: (p) => p.light === "lamp" }),
-    exact: range("Photons", [0, 15, 1], 4, { when: (p) => p.light === "exact" }),
+    exact: range("Photons", [0, 15, 1], 4, { whole: true, when: (p) => p.light === "exact" }),
     period: choice("Yes for every", COMBS.map((n) => [n, `${ordinal(n)} number`]), 16, { when: (p) => p.ask !== "best" }),
     shift: range("Counted from", [0, 31.5, 0.5], 0, { text: (v, p) => String(p ? wrapped(v, p.period) : v), when: mine }),
     leak: range("Photons leak out", [0, 0.02, 0.0005], 0.0015, { text: (v) => (v ? `each after ${round(1 / (v * PACE))} s or so` : "never") }),
@@ -459,7 +459,7 @@ export default define({
           ? `${likely} ${likely === 1 ? "photon" : "photons"}. ${{ exact: "", laser: "Laser light had no number for the atoms to find out. Their answers brought it to this one, and another box would end on another. " }[params.light] ?? "Another box would end on another number. "}${params.leak > 0 ? "It stays until a photon leaks out, and then the atoms notice." : "Ask as often as you like, it stays."}`
           : params.ask === "you"
             ? `The atom said ${event.yes ? "yes" : "no"}, which had a chance of ${percent(event.chance)}. ${event.gained > 0.02 ? "What does not agree with it has shrunk." : "That told you next to nothing: move the comb so that it parts the bars that are left."}`
-            : `${LIGHTS[params.light](params)}${ASKS[params.ask]}`),
+            : `${LIGHTS[params.light](params, true)}${ASKS[params.ask]}`),
         add: () => (event.twice ? twice.add : `One photon more, and now ${one(event.to)} on average after ${one(event.from)}. ${event.to - event.from > 1.05 ? "That is more than one, because light takes on another photon the more readily, the more are there already." : "The dashed bars are what it was."}`),
         take: () => (event.twice ? twice.take
           : event.to > event.from + 0.05 ? `You took a photon out, and now there are more: ${one(event.to)} on average after ${one(event.from)}. Light like this comes in bunches. That there was one to take says that the box was probably full.`

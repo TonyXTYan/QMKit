@@ -18,7 +18,7 @@ How each result is checked, how close it comes, and what limits it. You can run 
 | `evolve1d`, `evolve2d` | the time step, as $dt^2$, and the grid. Smooth potentials converge exponentially in $dx$, walls made with `coverage` faster than $dx^2$. See [Choosing the step](evolution.md#choosing-the-step) |
 | `solve1d.eigen` | the stencil, as $dx^2$ |
 | `solve2d.eigen` | the stencil and the place of the walls, both as $dx^2$; more slowly at a corner that points inwards. See [Walls of any shape](states.md#walls-of-any-shape) |
-| `solve1d.shoot` | Numerov's rule, as $dx^4$ for a smooth potential |
+| `solve1d.shoot` | Numerov's rule. The energies at which `mismatch` is 0 come as $dx^4$ for a smooth potential, `mismatch` and `psi` themselves as $dx^2$ |
 | `lattice` | 25 plane waves for each $k$. Enough for the lowest bands, and less so the higher the band and the deeper the lattice |
 | `bragg` | the time step, as $dt^4$. With the default step shares are good to about $10^{-7}$ at order 1 and $10^{-5}$ at order 5 |
 | `solve1d.condensate` | the grid, whose error falls faster than any power of $dx$ for a smooth $V$ once $dx$ is well below the healing length. Energies and $\mu$ then to about $10^{-11}$, the state to $10^{-8}$, because the energy is flat at its least |
@@ -80,6 +80,6 @@ pip install numpy pytest hypothesis maturin
 tools/check_all.sh
 ```
 
-It also needs [rustup](https://rustup.rs) and Node 18 or later. `tools/check_all.sh --oracle` works the reference values out again as well, with `mpmath`.
+It also needs [rustup](https://rustup.rs) and Node 20.19 or later. `tools/check_all.sh --oracle` works the reference values out again as well, with `mpmath`.
 
 The examples in these pages are part of the checks. Each value in a comment is compared with what the line gives, in Python on both tracks, in JavaScript on both, and in Julia and the Wolfram Language where those are installed. If you find one that is wrong, or a test that ought to exist, [open an issue](https://github.com/TonyXTYan/QMKit/issues).

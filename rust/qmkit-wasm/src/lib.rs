@@ -177,7 +177,13 @@ pub fn dispatch(op: u32, input: &[f64]) -> Option<Result<Vec<f64>>> {
         460 => hubbard_op,
         _ => return None,
     };
-    Some(f(&mut a))
+    let out = f(&mut a);
+    // What is left over was pushed out of its place by a list given for a single number, so the result would answer another question.
+    Some(if out.is_ok() && a.i < input.len() {
+        bad("a list was given where a single number is wanted")
+    } else {
+        out
+    })
 }
 
 fn bad<T>(msg: impl Into<String>) -> Result<T> {
@@ -486,11 +492,10 @@ fn gaussian(a: &mut Args) -> Result<Vec<f64>> {
     let g = FreeGaussian::new(a.f()?, a.f()?, a.f()?, a.f()?, a.f()?)?;
     let what = a.whole("what")?;
     let t = a.f().unwrap_or(0.0);
-    let xs = a.rest();
     Ok(match what {
-        1 => split(&xs.iter().map(|&x| g.psi(x, t)).collect::<Vec<_>>()),
-        2 => xs.iter().map(|&x| g.density(x, t)).collect(),
-        3 => split(&xs.iter().map(|&k| g.phi(k, t)).collect::<Vec<_>>()),
+        1 => split(&a.rest().iter().map(|&x| g.psi(x, t)).collect::<Vec<_>>()),
+        2 => a.rest().iter().map(|&x| g.density(x, t)).collect(),
+        3 => split(&a.rest().iter().map(|&k| g.phi(k, t)).collect::<Vec<_>>()),
         4 => vec![g.sigma(t)],
         5 => vec![g.mean_x(t)],
         _ => vec![g.sigma_k],

@@ -12,6 +12,10 @@ import { $, frames, observers, parse, run as pass, settle } from "./page.mjs";
 import { choice, define, demos, draw, mount, range, run, still } from "../../demos/index.js";
 import { serve } from "../../demos/kit/worker.js";
 import { component } from "../../demos/texcast.js";
+import { Gathered } from "../../demos/kit/gathered.js";
+import { within } from "../../demos/kit/film.js";
+import { lowestOf, signed } from "../../demos/kit/draw.js";
+import { panel } from "../../demos/kit/panel.js";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
 /** A time soon after the start, in units of the demo's own, that is quick to get to. */
@@ -265,4 +269,104 @@ test("a demo of one's own needs no more than this", async () => {
   await shown(10);
   assert.ok(view.t > 0.8 && view.caption === "Mine");
   view.destroy();
+});
+
+test("dots of another run are never taken for the ones that are there, however many they are", () => {
+  const dots = new Gathered();
+  const run = (from, count) => Float32Array.from({ length: 3 * count }, (_, i) => from + i / 7);
+  const [one, other] = [run(0, 900), run(1, 900)];
+  assert.equal(dots.known(one, 300), 0);
+  assert.equal(dots.known(one, 300), 300);
+  assert.equal(dots.known(one, 900), 300);
+  for (const count of [900, 901, 40]) {
+    dots.known(one, 900);
+    assert.equal(dots.known(run(1, count), count), 0);
+    assert.equal(dots.known(run(1, count), count), count);
+  }
+  const late = Float32Array.from(other); // the same but for one in the middle
+  dots.known(other, 900);
+  late[1500] += 1;
+  assert.equal(dots.known(late, 900), 0);
+});
+
+test("an error in a simulation is told, and the next settings go on from there", async () => {
+  const mine = define({
+    name: "mine",
+    title: "Mine",
+    params: { speed: range("Speed", [0, 5, 1], 1) },
+    clock: { unit: "s", pace: () => 1 },
+    simulate: (params) => ({
+      t: 0, params, set(p) { this.params = p; return true; }, advance(by) { this.t += by; },
+      frame() { if (this.params.speed === 3) throw new Error("not at 3"); return { t: this.t }; },
+    }),
+    pictures: { stage: { live: () => ({ draw() {}, destroy() {} }), still() {} } },
+  });
+  const view = mount($("a"), mine);
+  await shown(5);
+  assert.throws(() => { view.set({ speed: 3 }); }, /not at 3/);
+  view.set({ speed: 2 });
+  const before = view.t;
+  await shown(20);
+  assert.ok(view.t > before + 0.2 && view.shown.params.speed === 2, `${before} to ${view.t}`);
+  assert.throws(() => view.act("nothing"));
+  const then = view.t;
+  await shown(20);
+  assert.ok(view.t > then + 0.2);
+  view.destroy();
+});
+
+test("what counts is a whole number, also in an address or halfway through a glide", () => {
+  for (const [name, params] of [["zeno", { looks: 4.5 }], ["squeezing", { atoms: 20.5 }], ["qubit-decoherence", { qubits: 5.5 }], ["path-integral", { paths: "wild", kinks: 6.5 }], ["number-states", { light: "exact", exact: 4.5 }]]) {
+    const it = run(name, params, { seed: 1 });
+    it.advance(0.1);
+    sound(it.demo, it);
+    for (const [k, v] of Object.entries(params)) if (typeof v === "number") assert.ok(Number.isInteger(it.params[k]), name);
+  }
+});
+
+test("the trapped-ion gate stands an error that takes away all of the detuning", () => {
+  for (const params of [{ strength: 1, off: -2 }, { strength: 1.5, off: -3 }, { strength: 2, off: -4 }, { strength: 1, loops: 4, off: -4 }]) {
+    const it = run("ion-gate", params);
+    it.seek(it.end);
+    sound(it.demo, it);
+    // Without detuning the loop is a straight line, and next to that it is nearly one.
+    const close = run("ion-gate", { ...params, off: params.off + 1e-4 });
+    close.seek(close.end);
+    assert.ok(Math.abs(it.readings.fidelity - close.readings.fidelity) < 1e-3);
+    still("ion-gate", { params });
+    still("ion-gate", { params, picture: "chart" });
+  }
+});
+
+test("Hong, Ou and Mandel: what the words say of the dip is what the numbers say", () => {
+  const told = (params) => {
+    const it = run("hong-ou-mandel", { scan: "hold", delay: 0, ...params }, { seed: 1 });
+    it.seek(5e4);
+    return it.demo.tell(it.frame, it.params).story;
+  };
+  assert.match(told({}), /at zero delay they always do/);
+  assert.match(told({ reflectivity: 20 }), /68.0% of the pairs.*only 36.0% still split up/); // R² + T², and (T − R)²
+  assert.match(told({ angle: 75 }), /only 46.7% still split up/); // (1 − cos²75°)/2
+  assert.match(told({ kind: "fermions", angle: 90 }), /the peak is gone/);
+  assert.match(told({ kind: "laser", angle: 90 }), /there is no dip/);
+});
+
+test("a slider says its name and its value, which the label around it gives to the number beside it", async () => {
+  const view = mount($("a"), "bell");
+  const made = panel(view, $("b"));
+  await shown(5);
+  const sliders = [];
+  const look = (e) => (e.type === "range" && sliders.push(e), e.children?.forEach(look));
+  look($("b"));
+  assert.ok(sliders.length > 2);
+  for (const it of sliders) assert.ok(it.attributes["aria-label"] && it.attributes["aria-valuetext"], it.dataset.param);
+  made?.destroy?.();
+  view.destroy();
+});
+
+test("a picture of a very wide screen is as large as a film can be, and small numbers have no stray sign", () => {
+  assert.deepEqual(within(5120, 1786), { width: 4096, height: 1428 });
+  assert.deepEqual(within(1200, 800), { width: 1200, height: 800 });
+  assert.deepEqual([signed(-0.0004, 2), signed(0, 2, "+"), signed(-0.5, 1), signed(0.5, 1, "+")], ["0.00", "0.00", "−0.5", "+0.5"]);
+  assert.deepEqual([lowestOf(-1e-5), lowestOf(-0.003), lowestOf(-0.4)], ["nowhere negative", "−0.003", "−0.40"]);
 });
