@@ -285,14 +285,14 @@ export class Calming {
   }
 }
 
-const quanta = (v) => (v < 0.00995 ? v.toFixed(4) : v < 0.0995 ? v.toFixed(3) : v.toFixed(2));
+const quanta = (v) => (v < 5e-5 ? "0" : v < 0.00995 ? v.toFixed(4) : v < 0.0995 ? v.toFixed(3) : v.toFixed(2));
 
 export default define({
   name: "calm-condensate",
   title: "Calming a condensate",
   tab: "Calming",
   line: "A sloshing condensate is steered to rest by a camera that shakes it too.",
-  thumb: { from: 0.5, to: 12, seconds: 8 },
+  thumb: { from: 1, to: 8, seconds: 6 },
   params: {
     steer: choice("Steer by", [["off", "Nothing"], ["tilt", "Tilting the trap"], ["both", "Tilting and squeezing"]], "both"),
     light: range("Light from the camera", [0.0003, 1, 0.0001], 0.01, { log: true, text: (v) => `heats by ${quanta(v)} quanta a turn` }),
@@ -349,7 +349,7 @@ export default define({
     return {
       story: story(frame, params),
       figure: [quanta(over), "ħω above rest, for each atom"],
-      key: "Energy above rest over time, in layers. Brightest: the slosh. Middle: the breathing. Faintest: ripples, which this loop does not steer.",
+      key: "Energy above rest over time, in layers. Strongest: the slosh. Middle: the breathing. Faintest: ripples, which this loop does not steer.",
       rows: [
         ["In the slosh", `${quanta(slosh)} ħω`],
         ["In the breathing", `${quanta(breath)} ħω`],

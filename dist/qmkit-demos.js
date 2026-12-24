@@ -6777,11 +6777,11 @@ class PlainSurface {
       const { x, y0, y1, height: tall } = screen;
       outline([[x, y0], [x + tall, y0], [x + tall, y1], [x, y1]], `rgb(${rgb(look.glass)} / 0.09)`, `rgb(${rgb(look.rim)} / 0.55)`);
       this.#dots(width, height, at, dotSize, `rgb(${rgb(look.dot)} / 0.8)`);
-    } else if (this.dots.count) { // over the floor, where they may be others in every picture
+    } else if (this.dots.count) { // over the floor, where they may be others in every picture. What stands beside the map would tell nothing from here
       c.fillStyle = `rgb(${rgb(look.dot)} / 0.8)`;
       const { xyz, count } = this.dots;
       const wide = dotSize * pixel;
-      for (let i = 0; i < count; i++) c.fillRect(xyz[3 * i] - wide / 2, xyz[3 * i + 1] - wide / 2, wide, wide);
+      for (let i = 0; i < count; i++) if (xyz[3 * i + 1] >= ya) c.fillRect(xyz[3 * i] - wide / 2, xyz[3 * i + 1] - wide / 2, wide, wide);
     }
   }
   /** Dots stay where they land, so each is drawn once, on a layer of its own. */
@@ -13496,14 +13496,14 @@ class Calming {
   }
 }
 
-const quanta = (v) => (v < 0.00995 ? v.toFixed(4) : v < 0.0995 ? v.toFixed(3) : v.toFixed(2));
+const quanta = (v) => (v < 5e-5 ? "0" : v < 0.00995 ? v.toFixed(4) : v < 0.0995 ? v.toFixed(3) : v.toFixed(2));
 
 const it_ = define({
   name: "calm-condensate",
   title: "Calming a condensate",
   tab: "Calming",
   line: "A sloshing condensate is steered to rest by a camera that shakes it too.",
-  thumb: { from: 0.5, to: 12, seconds: 8 },
+  thumb: { from: 1, to: 8, seconds: 6 },
   params: {
     steer: choice("Steer by", [["off", "Nothing"], ["tilt", "Tilting the trap"], ["both", "Tilting and squeezing"]], "both"),
     light: range("Light from the camera", [0.0003, 1, 0.0001], 0.01, { log: true, text: (v) => `heats by ${quanta(v)} quanta a turn` }),
@@ -13560,7 +13560,7 @@ const it_ = define({
     return {
       story: story(frame, params),
       figure: [quanta(over), "ħω above rest, for each atom"],
-      key: "Energy above rest over time, in layers. Brightest: the slosh. Middle: the breathing. Faintest: ripples, which this loop does not steer.",
+      key: "Energy above rest over time, in layers. Strongest: the slosh. Middle: the breathing. Faintest: ripples, which this loop does not steer.",
       rows: [
         ["In the slosh", `${quanta(slosh)} ħω`],
         ["In the breathing", `${quanta(breath)} ħω`],
