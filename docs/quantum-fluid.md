@@ -27,7 +27,7 @@ rubidium({ density: 60, squeeze: 4 }).length;                    // 0.327, the h
 | View | which picture is large: the fluid, its waves in k-space, or the loop's potential in space or in k-space. The others can stand beside it as small ones. The colours of a density, which energies are drawn, how the spectrum is worked out, and over how long the spectrum and the number of vortices are averaged |
 
 The spectrum goes from k = π/L, half a wave across the box, to nearly the shortest wave that the grid can hold. No axis shrinks while a run goes on, so that a curve that moves means a number that changes. A press on the name of a curve shows or hides it, and the
-ends of the band in which the loop acts can be dragged in the spectrum. The energies are measured every 12 steps, vortices every 4, and spectra every 48, or 144 with the phase of the atoms.
+ends of the band in which the loop acts can be dragged in the spectrum. The energies are measured every 8 steps, vortices every 4, and spectra every 48, or 144 with the phase of the atoms.
 
 A beam under a pointer follows it no faster than the speed that is set, 1.3 c at first, and time goes on as it does. So a fast stir and a slow one do different things to the fluid.
 

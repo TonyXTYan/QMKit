@@ -15,7 +15,7 @@ const DEEP = 7; // and the pictures of waves
 /** What else there is to see: its name and what draws it. */
 const VIEWS = {
   fluid: { name: () => "The fluid", square: true },
-  push: { name: ({ frame }) => `Potential, ±${sized(frame.deep)}`, square: true },
+  push: { name: ({ frame }) => `Potential ±${sized(frame.deep)}`, square: true },
   pushk: { name: () => "Potential, k-space", square: true },
   waves: { name: () => "Fluid, k-space", square: true },
   flux: { name: () => "Who feeds the large scales" },
@@ -316,12 +316,18 @@ function waves(c, state, name, [x, y, side], large) {
   const { frame, params, theme, keep } = state;
   const it = name === "waves" ? frame.waves : frame.pushed;
   const map = mapOf(params.colours === "grey" ? "grey" : "lipari", theme);
+  // The potential has waves of the loop's own lengths only, so its picture goes no farther than those need.
+  const finest = Math.min(params.form === "lattice" ? params.grating : params.finest, params.feed > 0 ? params.feedAt : ANY);
+  const share = it && name === "pushk" ? Math.min((1.8 * 2 * PI * frame.unit.length) / finest / it.reach, 1) : 1;
+  const reach = it && share * it.reach;
   if (it) {
-    const { data, size, there } = it;
-    pixels(c, { width: size, height: size, at: [x, y, side, side], keep: (keep[name] ??= {}), fill: (out) => {
-      for (let i = 0, p = 0; i < size; i++) {
-        for (let j = 0; j < size; j++, p++) {
-          const m = there ? 3 * Math.round(255 * Math.max(1 + data[p] / DEEP, 0)) : 0;
+    const { data, size: all, there } = it;
+    const half = Math.max(Math.round((share * all) / 2), 6);
+    const [size, from] = [Math.min(2 * half, all), Math.max(Math.floor(all / 2) - half, 0)];
+    pixels(c, { width: size, height: size, at: [x, y, side, side], keep: (keep[`${name}${size}`] ??= {}), fill: (out) => {
+      for (let i = 0; i < size; i++) {
+        for (let j = 0; j < size; j++) {
+          const m = there ? 3 * Math.round(255 * Math.max(1 + data[(i + from) * all + j + from] / DEEP, 0)) : 0;
           const o = 4 * ((size - 1 - j) * size + i);
           for (let k = 0; k < 3; k++) out[o + k] = map[m + k];
           out[o + 3] = 255;
@@ -331,7 +337,7 @@ function waves(c, state, name, [x, y, side], large) {
     if (["all", "camera"].includes(params.loop) && params.form !== "lattice") {
       const [mx, my] = [x + side / 2, y + side / 2];
       for (const long of [params.finest, ...(params.coarsest < ANY ? [params.coarsest] : [])]) {
-        const r = ((2 * PI * frame.unit.length) / long / it.reach) * (side / 2);
+        const r = ((2 * PI * frame.unit.length) / long / reach) * (side / 2);
         if (r < side / 2) polyline(c, Array.from({ length: 49 }, (_, i) => [mx + r * Math.cos((PI * i) / 24), my + r * Math.sin((PI * i) / 24)]), theme.apart[0], 1.2, [4, 3]);
       }
     }
@@ -342,7 +348,7 @@ function waves(c, state, name, [x, y, side], large) {
   if (!large || side < 230 || !it) return;
   note(c, theme, `t = ${frame.late.toFixed(1)} ms`, x + 12, y + 22);
   note(c, theme, `${name === "waves" ? "Atoms" : "Potential squared"} at each k, on a scale of ${DEEP} powers of ten`, x + 12, y + side - 12);
-  note(c, theme, `kx and ky to ±${(it.reach / frame.unit.length).toFixed(1)} /µm`, x + side - 12, y + 22, -1);
+  note(c, theme, `kx and ky to ±${(reach / frame.unit.length).toFixed(1)} /µm`, x + side - 12, y + 22, -1);
 }
 
 /** Energy at each length scale, both by ratios. The ends of both axes hold still. */
@@ -393,7 +399,7 @@ function spectrum(c, state, { at: rect, names, full, some }) {
     c.textAlign = "left";
     c.fillText(words, Math.min((a[0] + b[0]) / 2 + 5, x + w - c.measureText(words).width - 4), Math.max((a[1] + b[1]) / 2 - 3, y + 11));
   };
-  if (full && shown.includes("vortical") && side > 90) {
+  if (full && shown.includes("vortical") && side > 90 && frame.vortices.length > 1) {
     guide(0.09, 0.32, -5 / 3, "slope −5/3");
     guide(0.6, 1.7, -3, "slope −3");
   }

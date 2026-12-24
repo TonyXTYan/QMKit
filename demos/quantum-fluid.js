@@ -105,7 +105,7 @@ export default define({
     "Small whirls make large ones": { ...PLAIN, start: "groups", vortices: 144, groups: 6 },
     "Stirred for ever": { ...PLAIN, start: "calm", finest: 1.8, stir: "paddles", paddles: 4, speed: 0.5 },
     "Fed at one length": { ...PLAIN, start: "calm", finest: 4, feed: 500, feedAt: 9, shake: 0.1 },
-    "One lattice shakes, another calms": { ...PLAIN, start: "calm", stir: "lattice", long: 9, swing: 0.05, beat: 1, form: "lattice", grating: 9, rate: 300 },
+    "One lattice shakes, another calms": { ...PLAIN, start: "calm", stir: "lattice", long: 9, swing: 0.03, beat: 1, form: "lattice", grating: 9, rate: 300 },
     "Turbulence after a quench": { ...PLAIN, start: "quench", vortices: 120, loop: "off" },
     "Round and round": { ...PLAIN, trap: "ring", flow: 16, start: "calm", shake: 0.2 },
     "A loop that is too slow": { ...PLAIN, start: "calm", delay: 0.8, shake: 0.2 },
@@ -140,10 +140,10 @@ export default define({
       rows: [
         ["Left and right", `${plus} and ${minus}`],
         ["Made and lost", `${changes.made} and ${changes.lost}`],
-        ["Flow of vortices", cold(energies.vortical)],
-        ["Flow of sound", cold(energies.sound)],
+        ["Vortex flow", cold(energies.vortical)],
+        ["Sound flow", cold(energies.sound)],
         ["Like neighbours", n > 1 ? `${Math.round(100 * alike)}%` : "–"],
-        ["Handed up", best.up > 0.002 ? `${best.up.toFixed(2)} nK/s, ${micro((2 * PI * unit.length) / best.K)}` : "none"],
+        ["Upward", best.up > 0.002 ? `${best.up.toFixed(2)} nK/s, ${micro((2 * PI * unit.length) / best.K)}` : "none"],
         ["Potential", deep ? `${(100 * deep).toFixed(deep < 0.1 ? 1 : 0)}% of μ` : "off"],
         ["Sound runs at", `${unit.speed.toFixed(1)} mm/s`],
       ],
@@ -161,13 +161,16 @@ export default define({
   ],
 });
 
-function story({ energies, plus, minus, alike, changes, late, flows, waits }, { loop, stir, start, feed, delay, finest }) {
+function story({ energies, plus, minus, alike, changes, late, flows, waits }, { loop, stir, start, feed, delay, finest, form, grating, long }) {
   const n = plus + minus;
   if (waits && stir === "none") return n ? "Sound and vortices share the box. The brighter and darker patches that run through it are sound. The marked points that hardly move are vortices. The loop is about to start." : "Sound runs through the box. The loop is about to start.";
   const hot = energies.sound > 0.6 * energies.vortical;
   if (cooling({ loop }) && delay > 0.25 && stir === "none" && feed === 0) return "The loop answers too late. By the time its push arrives, the short waves have swung on by more than a quarter of a turn, so the push drives them where it was to stop them. Waves slow enough for the delay are still cooled.";
   if (feed > 0) return "The loop pushes in step with waves of one length and makes them grow, until its potential can go no higher. Tall waves steepen, and dark lines in the density can break up into vortices.";
   if (stir === "paddles") return "Small paddles turn in opposite ways. Each leaves vortices behind, and the loop takes away the sound that they and the vortices make. After a while nearly as many vortices are lost as made.";
+  if (stir === "lattice") return form === "lattice" && cooling({ loop }) && Math.abs(Math.log(grating / long)) < 0.1 ? "The light shakes the fluid at one length, in step with its sound. The loop answers with a lattice of the same length and holds it down." : "The light shakes the fluid at one length. In step with sound of that length it drives it hard, and tall waves break up into shorter ones.";
+  if (stir === "random") return "Light with waves of one length that run every way shakes the fluid. Sound of that length grows, and sound of other lengths out of that.";
+  if (stir === "tilt") return "The whole box is shaken to and fro. The longest sound that fits into it swings from wall to wall.";
   if (stir !== "none") return changes.made > 4 ? "Vortices come off behind the beams, in pairs or small groups. When two that turn opposite ways meet, both are gone, and what is left of them is a burst of sound." : "The beams push the fluid aside. Below a critical speed it closes behind them without a trace. Above it, vortices come off.";
   if (n === 0) return loop === "off" ? "No vortices, only sound. It runs from wall to wall and does not fade, since nothing in a superfluid stops it." : energies.sound < 0.01 ? "It is calm. Drag through it to stir it up." : "No vortices, only sound, and that is fading. Drag through it to stir it up.";
   if (start === "groups") {

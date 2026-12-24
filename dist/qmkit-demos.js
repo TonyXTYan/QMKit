@@ -27814,7 +27814,7 @@ const { chosen } = m_demos_kit_define_js;
 
 const { PI } = Math;
 /** In steps of the fluid: between two looks for vortices, two sums of the energies, two spectra, two with the phase in them, which take longer, and two sums of what goes between the scales. */
-const EVERY = { vortices: 4, energies: 12, spectra: 48, phased: 144, flux: 288 };
+const EVERY = { vortices: 4, energies: 8, spectra: 48, phased: 144, flux: 288 };
 const NANOKELVIN = 47.992430; // for each kHz·h
 const EDGE = 20; // cells of the grid that the walls and the dark outside them take, at least
 const SCALES = 8; // where the flow of energy is told
@@ -28172,7 +28172,7 @@ class Stirred {
       const was = this.mean?.[part];
       return [part, now[part].map((v, i) => (w === 1 ? per * v : was[i] + w * (per * v - was[i])))];
     }));
-    for (const list of phase ? [this.mean.kinetic] : [this.mean.vortical, this.mean.sound]) this.most.spectrum = Math.max(this.most.spectrum, ...list);
+    for (const list of phase ? [this.mean.kinetic] : [this.mean.vortical, this.mean.sound, this.mean.pressure]) this.most.spectrum = Math.max(this.most.spectrum, ...list);
   }
   /** The energies of the parts, for the chart over time. */
   #weigh() {
@@ -28438,7 +28438,7 @@ const DEEP = 7; // and the pictures of waves
 /** What else there is to see: its name and what draws it. */
 const VIEWS = {
   fluid: { name: () => "The fluid", square: true },
-  push: { name: ({ frame }) => `Potential, ±${sized(frame.deep)}`, square: true },
+  push: { name: ({ frame }) => `Potential ±${sized(frame.deep)}`, square: true },
   pushk: { name: () => "Potential, k-space", square: true },
   waves: { name: () => "Fluid, k-space", square: true },
   flux: { name: () => "Who feeds the large scales" },
@@ -28739,12 +28739,18 @@ function waves(c, state, name, [x, y, side], large) {
   const { frame, params, theme, keep } = state;
   const it = name === "waves" ? frame.waves : frame.pushed;
   const map = mapOf(params.colours === "grey" ? "grey" : "lipari", theme);
+  // The potential has waves of the loop's own lengths only, so its picture goes no farther than those need.
+  const finest = Math.min(params.form === "lattice" ? params.grating : params.finest, params.feed > 0 ? params.feedAt : ANY);
+  const share = it && name === "pushk" ? Math.min((1.8 * 2 * PI * frame.unit.length) / finest / it.reach, 1) : 1;
+  const reach = it && share * it.reach;
   if (it) {
-    const { data, size, there } = it;
-    pixels(c, { width: size, height: size, at: [x, y, side, side], keep: (keep[name] ??= {}), fill: (out) => {
-      for (let i = 0, p = 0; i < size; i++) {
-        for (let j = 0; j < size; j++, p++) {
-          const m = there ? 3 * Math.round(255 * Math.max(1 + data[p] / DEEP, 0)) : 0;
+    const { data, size: all, there } = it;
+    const half = Math.max(Math.round((share * all) / 2), 6);
+    const [size, from] = [Math.min(2 * half, all), Math.max(Math.floor(all / 2) - half, 0)];
+    pixels(c, { width: size, height: size, at: [x, y, side, side], keep: (keep[`${name}${size}`] ??= {}), fill: (out) => {
+      for (let i = 0; i < size; i++) {
+        for (let j = 0; j < size; j++) {
+          const m = there ? 3 * Math.round(255 * Math.max(1 + data[(i + from) * all + j + from] / DEEP, 0)) : 0;
           const o = 4 * ((size - 1 - j) * size + i);
           for (let k = 0; k < 3; k++) out[o + k] = map[m + k];
           out[o + 3] = 255;
@@ -28754,7 +28760,7 @@ function waves(c, state, name, [x, y, side], large) {
     if (["all", "camera"].includes(params.loop) && params.form !== "lattice") {
       const [mx, my] = [x + side / 2, y + side / 2];
       for (const long of [params.finest, ...(params.coarsest < ANY ? [params.coarsest] : [])]) {
-        const r = ((2 * PI * frame.unit.length) / long / it.reach) * (side / 2);
+        const r = ((2 * PI * frame.unit.length) / long / reach) * (side / 2);
         if (r < side / 2) polyline(c, Array.from({ length: 49 }, (_, i) => [mx + r * Math.cos((PI * i) / 24), my + r * Math.sin((PI * i) / 24)]), theme.apart[0], 1.2, [4, 3]);
       }
     }
@@ -28765,7 +28771,7 @@ function waves(c, state, name, [x, y, side], large) {
   if (!large || side < 230 || !it) return;
   note(c, theme, `t = ${frame.late.toFixed(1)} ms`, x + 12, y + 22);
   note(c, theme, `${name === "waves" ? "Atoms" : "Potential squared"} at each k, on a scale of ${DEEP} powers of ten`, x + 12, y + side - 12);
-  note(c, theme, `kx and ky to ±${(it.reach / frame.unit.length).toFixed(1)} /µm`, x + side - 12, y + 22, -1);
+  note(c, theme, `kx and ky to ±${(reach / frame.unit.length).toFixed(1)} /µm`, x + side - 12, y + 22, -1);
 }
 
 /** Energy at each length scale, both by ratios. The ends of both axes hold still. */
@@ -28816,7 +28822,7 @@ function spectrum(c, state, { at: rect, names, full, some }) {
     c.textAlign = "left";
     c.fillText(words, Math.min((a[0] + b[0]) / 2 + 5, x + w - c.measureText(words).width - 4), Math.max((a[1] + b[1]) / 2 - 3, y + 11));
   };
-  if (full && shown.includes("vortical") && side > 90) {
+  if (full && shown.includes("vortical") && side > 90 && frame.vortices.length > 1) {
     guide(0.09, 0.32, -5 / 3, "slope −5/3");
     guide(0.6, 1.7, -3, "slope −3");
   }
@@ -29007,7 +29013,7 @@ const it_ = define({
     "Small whirls make large ones": { ...PLAIN, start: "groups", vortices: 144, groups: 6 },
     "Stirred for ever": { ...PLAIN, start: "calm", finest: 1.8, stir: "paddles", paddles: 4, speed: 0.5 },
     "Fed at one length": { ...PLAIN, start: "calm", finest: 4, feed: 500, feedAt: 9, shake: 0.1 },
-    "One lattice shakes, another calms": { ...PLAIN, start: "calm", stir: "lattice", long: 9, swing: 0.05, beat: 1, form: "lattice", grating: 9, rate: 300 },
+    "One lattice shakes, another calms": { ...PLAIN, start: "calm", stir: "lattice", long: 9, swing: 0.03, beat: 1, form: "lattice", grating: 9, rate: 300 },
     "Turbulence after a quench": { ...PLAIN, start: "quench", vortices: 120, loop: "off" },
     "Round and round": { ...PLAIN, trap: "ring", flow: 16, start: "calm", shake: 0.2 },
     "A loop that is too slow": { ...PLAIN, start: "calm", delay: 0.8, shake: 0.2 },
@@ -29042,10 +29048,10 @@ const it_ = define({
       rows: [
         ["Left and right", `${plus} and ${minus}`],
         ["Made and lost", `${changes.made} and ${changes.lost}`],
-        ["Flow of vortices", cold(energies.vortical)],
-        ["Flow of sound", cold(energies.sound)],
+        ["Vortex flow", cold(energies.vortical)],
+        ["Sound flow", cold(energies.sound)],
         ["Like neighbours", n > 1 ? `${Math.round(100 * alike)}%` : "–"],
-        ["Handed up", best.up > 0.002 ? `${best.up.toFixed(2)} nK/s, ${micro((2 * PI * unit.length) / best.K)}` : "none"],
+        ["Upward", best.up > 0.002 ? `${best.up.toFixed(2)} nK/s, ${micro((2 * PI * unit.length) / best.K)}` : "none"],
         ["Potential", deep ? `${(100 * deep).toFixed(deep < 0.1 ? 1 : 0)}% of μ` : "off"],
         ["Sound runs at", `${unit.speed.toFixed(1)} mm/s`],
       ],
@@ -29063,13 +29069,16 @@ const it_ = define({
   ],
 });
 
-function story({ energies, plus, minus, alike, changes, late, flows, waits }, { loop, stir, start, feed, delay, finest }) {
+function story({ energies, plus, minus, alike, changes, late, flows, waits }, { loop, stir, start, feed, delay, finest, form, grating, long }) {
   const n = plus + minus;
   if (waits && stir === "none") return n ? "Sound and vortices share the box. The brighter and darker patches that run through it are sound. The marked points that hardly move are vortices. The loop is about to start." : "Sound runs through the box. The loop is about to start.";
   const hot = energies.sound > 0.6 * energies.vortical;
   if (cooling({ loop }) && delay > 0.25 && stir === "none" && feed === 0) return "The loop answers too late. By the time its push arrives, the short waves have swung on by more than a quarter of a turn, so the push drives them where it was to stop them. Waves slow enough for the delay are still cooled.";
   if (feed > 0) return "The loop pushes in step with waves of one length and makes them grow, until its potential can go no higher. Tall waves steepen, and dark lines in the density can break up into vortices.";
   if (stir === "paddles") return "Small paddles turn in opposite ways. Each leaves vortices behind, and the loop takes away the sound that they and the vortices make. After a while nearly as many vortices are lost as made.";
+  if (stir === "lattice") return form === "lattice" && cooling({ loop }) && Math.abs(Math.log(grating / long)) < 0.1 ? "The light shakes the fluid at one length, in step with its sound. The loop answers with a lattice of the same length and holds it down." : "The light shakes the fluid at one length. In step with sound of that length it drives it hard, and tall waves break up into shorter ones.";
+  if (stir === "random") return "Light with waves of one length that run every way shakes the fluid. Sound of that length grows, and sound of other lengths out of that.";
+  if (stir === "tilt") return "The whole box is shaken to and fro. The longest sound that fits into it swings from wall to wall.";
   if (stir !== "none") return changes.made > 4 ? "Vortices come off behind the beams, in pairs or small groups. When two that turn opposite ways meet, both are gone, and what is left of them is a burst of sound." : "The beams push the fluid aside. Below a critical speed it closes behind them without a trace. Above it, vortices come off.";
   if (n === 0) return loop === "off" ? "No vortices, only sound. It runs from wall to wall and does not fade, since nothing in a superfluid stops it." : energies.sound < 0.01 ? "It is calm. Drag through it to stir it up." : "No vortices, only sound, and that is fading. Drag through it to stir it up.";
   if (start === "groups") {
@@ -36501,6 +36510,8 @@ function desk(view, box, parent, more, { heading = "h2" }) {
   const story = make("p", "story", box);
   follow(view, () => put(story, view.caption));
   const under = make("div", "under", parent);
+  const again = make("p", "story", under); // where the column is too short for it, the style sheet shows this one
+  follow(view, () => put(again, view.caption));
   for (const text of demo.words) if (text !== STORY) make("p", "", under, text);
   if (more) {
     const parts = make("div", "more", under);

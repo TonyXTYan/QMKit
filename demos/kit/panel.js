@@ -123,6 +123,8 @@ function desk(view, box, parent, more, { heading = "h2" }) {
   const story = make("p", "story", box);
   follow(view, () => put(story, view.caption));
   const under = make("div", "under", parent);
+  const again = make("p", "story", under); // where the column is too short for it, the style sheet shows this one
+  follow(view, () => put(again, view.caption));
   for (const text of demo.words) if (text !== STORY) make("p", "", under, text);
   if (more) {
     const parts = make("div", "more", under);

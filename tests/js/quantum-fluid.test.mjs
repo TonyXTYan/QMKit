@@ -644,6 +644,9 @@ test("a mean over time smooths the spectrum and the number, axes only ever grow,
   const { history } = run.frame;
   const times = [...history].filter((_, i) => i % 7 === 0);
   assert.ok(times.every((t, i) => !i || t > times[i - 1]) && times.at(-1) <= run.t);
+  // An axis has room for every curve, also where the fluid is at rest and only the quantum pressure is there.
+  const rest = new Run(demo, { ...small, start: "calm", shake: 0, loop: "off", box: 30, healing: 0.8 }, { seed: 2 });
+  assert.ok(rest.frame.most.spectrum >= Math.max(...rest.frame.lines.pressure));
   assert.equal(run.set({ spectrum: "phase" }), "kept");
   assert.equal(run.frame.lines.kinetic.length, run.frame.k.length);
   // What the loop is told to do is what the chart says it does.
