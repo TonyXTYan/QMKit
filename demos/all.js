@@ -33,6 +33,7 @@ import periodic from "./periodic.js";
 import qubitDecoherence from "./qubit-decoherence.js";
 import referenceFrames from "./reference-frames.js";
 import sandbox from "./sandbox.js";
+import scars from "./scars.js";
 import sculptor from "./sculptor.js";
 import shor from "./shor.js";
 import aharonovBohm from "./aharonov-bohm.js";
@@ -49,7 +50,7 @@ import zeno from "./zeno.js";
 import { know } from "./kit/known.js";
 
 export const demos = [
-  tunnelling, doubleSlit, pathIntegral, aharonovBohm, carpet, blochOscillations, cat, qubitDecoherence, hydrogen,
+  tunnelling, doubleSlit, pathIntegral, aharonovBohm, carpet, scars, blochOscillations, cat, qubitDecoherence, hydrogen,
   bloch, jaynesCummings, zeno, bell, eraser, ghost, hongOuMandel, referenceFrames,
   grover, shor, ionGate,
   hanburyBrownTwiss, condensate, calmCondensate, feedbackCooling, sternGerlach, squeezing, teleportation,
