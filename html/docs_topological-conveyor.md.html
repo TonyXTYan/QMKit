@@ -1,0 +1,87 @@
+<div id="file" class="md" data-path="docs/topological-conveyor.md"><article class="markdown-body entry-content container-lg" itemprop="text"><div class="markdown-heading" dir="auto"><h1 class="heading-element" dir="auto">Topological conveyor: a game of Thouless pumping</h1><a id="user-content-topological-conveyor-a-game-of-thouless-pumping" class="anchor" aria-label="Permalink: Topological conveyor: a game of Thouless pumping" href="#topological-conveyor-a-game-of-thouless-pumping"><svg data-component="Octicon" class="octicon octicon-link" viewBox="0 0 16 16" version="1.1" width="16" height="16" aria-hidden="true"><path d="m7.775 3.275 1.25-1.25a3.5 3.5 0 1 1 4.95 4.95l-2.5 2.5a3.5 3.5 0 0 1-4.95 0 .751.751 0 0 1 .018-1.042.751.751 0 0 1 1.042-.018 1.998 1.998 0 0 0 2.83 0l2.5-2.5a2.002 2.002 0 0 0-2.83-2.83l-1.25 1.25a.751.751 0 0 1-1.042-.018.751.751 0 0 1-.018-1.042Zm-4.69 9.64a1.998 1.998 0 0 0 2.83 0l1.25-1.25a.751.751 0 0 1 1.042.018.751.751 0 0 1 .018 1.042l-1.25 1.25a3.5 3.5 0 1 1-4.95-4.95l2.5-2.5a3.5 3.5 0 0 1 4.95 0 .751.751 0 0 1-.018 1.042.751.751 0 0 1-1.042.018 1.998 1.998 0 0 0-2.83 0l-2.5 2.5a1.998 1.998 0 0 0 0 2.83Z"></path></svg></a></div>
+<p dir="auto"><a href="https://tonyxtyan.github.io/QMKit/demo/topological-conveyor/" rel="nofollow">Topological conveyor</a> is a demo, and <code>js/rice-mele.js</code> the module under it, both by
+ChatGPT Dot. A lattice whose hops and site energies go slowly round a loop moves a filled band along by a whole number of particles. The game
+solves the equation of motion and is not an animation of it. Use the module without the demo:</p>
+<div class="highlight highlight-source-js notranslate position-relative overflow-auto" dir="auto" data-snippet-clipboard-copy-content="import { berryIndex, minimumGap, simulate } from &quot;./js/rice-mele.js&quot;;
+const f = simulate({ delta: 0.55, Delta: 1, bias: 0, duration: 16 });
+f.q;                             // 0.9945, carried past each cell boundary
+f.excitation;                    // 0.0058, left in the upper band
+berryIndex({ bias: 1.6 });       // 0.0000
+minimumGap({ bias: 1.6 });       // 0.9000"><pre><span class="pl-k">import</span> <span class="pl-kos">{</span> <span class="pl-s1">berryIndex</span><span class="pl-kos">,</span> <span class="pl-s1">minimumGap</span><span class="pl-kos">,</span> <span class="pl-s1">simulate</span> <span class="pl-kos">}</span> <span class="pl-k">from</span> <span class="pl-s">"./js/rice-mele.js"</span><span class="pl-kos">;</span>
+<span class="pl-k">const</span> <span class="pl-s1">f</span> <span class="pl-c1">=</span> <span class="pl-en">simulate</span><span class="pl-kos">(</span><span class="pl-kos">{</span> <span class="pl-c1">delta</span>: <span class="pl-c1">0.55</span><span class="pl-kos">,</span> <span class="pl-c1">Delta</span>: <span class="pl-c1">1</span><span class="pl-kos">,</span> <span class="pl-c1">bias</span>: <span class="pl-c1">0</span><span class="pl-kos">,</span> <span class="pl-c1">duration</span>: <span class="pl-c1">16</span> <span class="pl-kos">}</span><span class="pl-kos">)</span><span class="pl-kos">;</span>
+<span class="pl-s1">f</span><span class="pl-kos">.</span><span class="pl-c1">q</span><span class="pl-kos">;</span>                             <span class="pl-c">// 0.9945, carried past each cell boundary</span>
+<span class="pl-s1">f</span><span class="pl-kos">.</span><span class="pl-c1">excitation</span><span class="pl-kos">;</span>                    <span class="pl-c">// 0.0058, left in the upper band</span>
+<span class="pl-en">berryIndex</span><span class="pl-kos">(</span><span class="pl-kos">{</span> <span class="pl-c1">bias</span>: <span class="pl-c1">1.6</span> <span class="pl-kos">}</span><span class="pl-kos">)</span><span class="pl-kos">;</span>       <span class="pl-c">// 0.0000</span>
+<span class="pl-en">minimumGap</span><span class="pl-kos">(</span><span class="pl-kos">{</span> <span class="pl-c1">bias</span>: <span class="pl-c1">1.6</span> <span class="pl-kos">}</span><span class="pl-kos">)</span><span class="pl-kos">;</span>       <span class="pl-c">// 0.9000</span></pre></div>
+<div class="markdown-heading" dir="auto"><h2 class="heading-element" dir="auto">Playing</h2><a id="user-content-playing" class="anchor" aria-label="Permalink: Playing" href="#playing"><svg data-component="Octicon" class="octicon octicon-link" viewBox="0 0 16 16" version="1.1" width="16" height="16" aria-hidden="true"><path d="m7.775 3.275 1.25-1.25a3.5 3.5 0 1 1 4.95 4.95l-2.5 2.5a3.5 3.5 0 0 1-4.95 0 .751.751 0 0 1 .018-1.042.751.751 0 0 1 1.042-.018 1.998 1.998 0 0 0 2.83 0l2.5-2.5a2.002 2.002 0 0 0-2.83-2.83l-1.25 1.25a.751.751 0 0 1-1.042-.018.751.751 0 0 1-.018-1.042Zm-4.69 9.64a1.998 1.998 0 0 0 2.83 0l1.25-1.25a.751.751 0 0 1 1.042.018.751.751 0 0 1 .018 1.042l-1.25 1.25a3.5 3.5 0 1 1-4.95-4.95l2.5-2.5a3.5 3.5 0 0 1 4.95 0 .751.751 0 0 1-.018 1.042.751.751 0 0 1-1.042.018 1.998 1.998 0 0 0-2.83 0l-2.5 2.5a1.998 1.998 0 0 0 0 2.83Z"></path></svg></a></div>
+<p dir="auto">Each of the three assignments asks for a number of particles, forward or back, before a deadline and with little left in the upper band.
+Choose the bond contrast <math-renderer class="js-inline-math" style="display: inline-block" data-run-id="e90043555411f2e32e3b8621eccaaee8">$\delta$</math-renderer>, the onsite staggering <math-renderer class="js-inline-math" style="display: inline-block" data-run-id="e90043555411f2e32e3b8621eccaaee8">$\Delta$</math-renderer>, the static offset <math-renderer class="js-inline-math" style="display: inline-block" data-run-id="e90043555411f2e32e3b8621eccaaee8">$b$</math-renderer>, the time for a cycle and the way round the loop, then press Run
+delivery. Whatever else plays is a trial and earns nothing. What counts is the charge that was carried, and not the band index. A shorter
+successful run earns more, and the best score of each assignment stays while the settings change.</p>
+<p dir="auto">Each assignment narrows the settings: the second and third have a weaker lattice, and the third an offset that cannot be changed. Under
+Advanced a run can leave those limits, go round up to six times, and be worked out more finely or coarsely. Such a run is not scored if it is
+outside the limits or coarser than usual.</p>
+<div class="markdown-heading" dir="auto"><h2 class="heading-element" dir="auto">Physics</h2><a id="user-content-physics" class="anchor" aria-label="Permalink: Physics" href="#physics"><svg data-component="Octicon" class="octicon octicon-link" viewBox="0 0 16 16" version="1.1" width="16" height="16" aria-hidden="true"><path d="m7.775 3.275 1.25-1.25a3.5 3.5 0 1 1 4.95 4.95l-2.5 2.5a3.5 3.5 0 0 1-4.95 0 .751.751 0 0 1 .018-1.042.751.751 0 0 1 1.042-.018 1.998 1.998 0 0 0 2.83 0l2.5-2.5a2.002 2.002 0 0 0-2.83-2.83l-1.25 1.25a.751.751 0 0 1-1.042-.018.751.751 0 0 1-.018-1.042Zm-4.69 9.64a1.998 1.998 0 0 0 2.83 0l1.25-1.25a.751.751 0 0 1 1.042.018.751.751 0 0 1 .018 1.042l-1.25 1.25a3.5 3.5 0 1 1-4.95-4.95l2.5-2.5a3.5 3.5 0 0 1 4.95 0 .751.751 0 0 1-.018 1.042.751.751 0 0 1-1.042.018 1.998 1.998 0 0 0-2.83 0l-2.5 2.5a1.998 1.998 0 0 0 0 2.83Z"></path></svg></a></div>
+<p dir="auto">One band, filled and without interactions, on a lattice with two sites to a cell. <math-renderer class="js-inline-math" style="display: inline-block" data-run-id="e90043555411f2e32e3b8621eccaaee8">$\hbar = J = a = 1$</math-renderer>, with <math-renderer class="js-inline-math" style="display: inline-block" data-run-id="e90043555411f2e32e3b8621eccaaee8">$J$</math-renderer> the mean hop and <math-renderer class="js-inline-math" style="display: inline-block" data-run-id="e90043555411f2e32e3b8621eccaaee8">$a$</math-renderer> the length of a cell.
+For each momentum <math-renderer class="js-inline-math" style="display: inline-block" data-run-id="e90043555411f2e32e3b8621eccaaee8">$k$</math-renderer> and each phase <math-renderer class="js-inline-math" style="display: inline-block" data-run-id="e90043555411f2e32e3b8621eccaaee8">$\theta$</math-renderer> of the drive the Hamiltonian is <math-renderer class="js-inline-math" style="display: inline-block" data-run-id="e90043555411f2e32e3b8621eccaaee8">$H(k, \theta) = \mathbf d\cdot\boldsymbol\sigma$</math-renderer>, with</p>
+<ul dir="auto">
+<li>
+<math-renderer class="js-inline-math" style="display: inline-block" data-run-id="e90043555411f2e32e3b8621eccaaee8">$v = J + \delta\cos\theta$</math-renderer>, <math-renderer class="js-inline-math" style="display: inline-block" data-run-id="e90043555411f2e32e3b8621eccaaee8">$w = J - \delta\cos\theta$</math-renderer>
+</li>
+<li><math-renderer class="js-inline-math" style="display: inline-block" data-run-id="e90043555411f2e32e3b8621eccaaee8">$\mathbf d = (v + w\cos k,\ w\sin k,\ \Delta\sin\theta + b)$</math-renderer></li>
+<li>
+<math-renderer class="js-inline-math" style="display: inline-block" data-run-id="e90043555411f2e32e3b8621eccaaee8">$\theta = \pm2\pi t/T$</math-renderer>, forward or in reverse.</li>
+</ul>
+<p dir="auto">Every <math-renderer class="js-inline-math" style="display: inline-block" data-run-id="e90043555411f2e32e3b8621eccaaee8">$k$</math-renderer> starts in the lower state, and an even sum over <math-renderer class="js-inline-math" style="display: inline-block" data-run-id="e90043555411f2e32e3b8621eccaaee8">$k$</math-renderer> stands for the filled band. The Bloch vector of each obeys <math-renderer class="js-inline-math" style="display: inline-block" data-run-id="e90043555411f2e32e3b8621eccaaee8">$d\mathbf s/dt = 2\,\mathbf d\times\mathbf s$</math-renderer> and is
+turned by <math-renderer class="js-inline-math" style="display: inline-block" data-run-id="e90043555411f2e32e3b8621eccaaee8">$2|\mathbf d|\,dt$</math-renderer> about <math-renderer class="js-inline-math" style="display: inline-block" data-run-id="e90043555411f2e32e3b8621eccaaee8">$\mathbf d$</math-renderer> at the middle of each step. The number carried is <math-renderer class="js-inline-math" style="display: inline-block" data-run-id="e90043555411f2e32e3b8621eccaaee8">$Q = \int dt\,\langle\mathbf s\cdot\partial H/\partial k\rangle_k$</math-renderer>, whose integrand is taken at the
+middle of the step. What is in the upper band is <math-renderer class="js-inline-math" style="display: inline-block" data-run-id="e90043555411f2e32e3b8621eccaaee8">$\langle(1 + \mathbf s\cdot\mathbf d/|\mathbf d|)/2\rangle_k$</math-renderer>, which does not depend on how much has been carried. The smallest
+gap comes from <math-renderer class="js-inline-math" style="display: inline-block" data-run-id="e90043555411f2e32e3b8621eccaaee8">$k = \pi$</math-renderer> and the least over <math-renderer class="js-inline-math" style="display: inline-block" data-run-id="e90043555411f2e32e3b8621eccaaee8">$\sin\theta$</math-renderer> from <math-renderer class="js-inline-math" style="display: inline-block" data-run-id="e90043555411f2e32e3b8621eccaaee8">$-1$</math-renderer> to <math-renderer class="js-inline-math" style="display: inline-block" data-run-id="e90043555411f2e32e3b8621eccaaee8">$1$</math-renderer>.</p>
+<p dir="auto">The band index is the sum of the phases that the lower state gathers round each small square of a grid over <math-renderer class="js-inline-math" style="display: inline-block" data-run-id="e90043555411f2e32e3b8621eccaaee8">$k$</math-renderer> and <math-renderer class="js-inline-math" style="display: inline-block" data-run-id="e90043555411f2e32e3b8621eccaaee8">$\theta$</math-renderer>. With the signs used
+here it is the number carried by an infinitely slow cycle: <math-renderer class="js-inline-math" style="display: inline-block" data-run-id="e90043555411f2e32e3b8621eccaaee8">$+1$</math-renderer> for a loop forward round the point where the gap closes, <math-renderer class="js-inline-math" style="display: inline-block" data-run-id="e90043555411f2e32e3b8621eccaaee8">$-1$</math-renderer> in reverse, 0 for a loop
+that misses it, and none for <math-renderer class="js-inline-math" style="display: inline-block" data-run-id="e90043555411f2e32e3b8621eccaaee8">$|b| = \Delta$</math-renderer>, where the loop runs through it. A real run need not keep to it.</p>
+<p dir="auto">Edges, disorder, losses, interactions and a partly filled band are left out. Near a closing gap the steps in <math-renderer class="js-inline-math" style="display: inline-block" data-run-id="e90043555411f2e32e3b8621eccaaee8">$k$</math-renderer> and in time may have to be
+finer. The module is in JavaScript only and stands beside the library: Python, Rust, WebAssembly, Julia and Wolfram do not have it.</p>
+<div class="markdown-heading" dir="auto"><h2 class="heading-element" dir="auto">Verification</h2><a id="user-content-verification" class="anchor" aria-label="Permalink: Verification" href="#verification"><svg data-component="Octicon" class="octicon octicon-link" viewBox="0 0 16 16" version="1.1" width="16" height="16" aria-hidden="true"><path d="m7.775 3.275 1.25-1.25a3.5 3.5 0 1 1 4.95 4.95l-2.5 2.5a3.5 3.5 0 0 1-4.95 0 .751.751 0 0 1 .018-1.042.751.751 0 0 1 1.042-.018 1.998 1.998 0 0 0 2.83 0l2.5-2.5a2.002 2.002 0 0 0-2.83-2.83l-1.25 1.25a.751.751 0 0 1-1.042-.018.751.751 0 0 1-.018-1.042Zm-4.69 9.64a1.998 1.998 0 0 0 2.83 0l1.25-1.25a.751.751 0 0 1 1.042.018.751.751 0 0 1 .018 1.042l-1.25 1.25a3.5 3.5 0 1 1-4.95-4.95l2.5-2.5a3.5 3.5 0 0 1 4.95 0 .751.751 0 0 1-.018 1.042.751.751 0 0 1-1.042.018 1.998 1.998 0 0 0-2.83 0l-2.5 2.5a1.998 1.998 0 0 0 0 2.83Z"></path></svg></a></div>
+<p dir="auto"><code>node tests/js/topological-conveyor.test.mjs</code> solves the Schrödinger equation of the two amplitudes a second way, with fourth-order Runge–Kutta
+and a trapezoidal current, and compares. It also checks that the error falls with the step, both ways round the loop, a loop that misses, a closed gap,
+the norm, and assignments that succeed and fail. For <math-renderer class="js-inline-math" style="display: inline-block" data-run-id="e90043555411f2e32e3b8621eccaaee8">$\delta = 0.65$</math-renderer>, <math-renderer class="js-inline-math" style="display: inline-block" data-run-id="e90043555411f2e32e3b8621eccaaee8">$\Delta = 1.15$</math-renderer> and <math-renderer class="js-inline-math" style="display: inline-block" data-run-id="e90043555411f2e32e3b8621eccaaee8">$b = 0$</math-renderer>, with 80 momenta and steps of 0.025:</p>
+<markdown-accessiblity-table><table>
+<thead>
+<tr>
+<th>Time for a cycle</th>
+<th align="right">Way round</th>
+<th align="right">Carried</th>
+<th align="right">In the upper band</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>2</td>
+<td align="right">forward</td>
+<td align="right">0.6721</td>
+<td align="right">32.6979%</td>
+</tr>
+<tr>
+<td>40</td>
+<td align="right">forward</td>
+<td align="right">1.0002</td>
+<td align="right">0.0680%</td>
+</tr>
+<tr>
+<td>120</td>
+<td align="right">forward</td>
+<td align="right">1.0003</td>
+<td align="right">0.00605%</td>
+</tr>
+<tr>
+<td>40</td>
+<td align="right">reverse</td>
+<td align="right">−1.0002</td>
+<td align="right">0.0680%</td>
+</tr>
+</tbody>
+</table></markdown-accessiblity-table>
+<p dir="auto">For <math-renderer class="js-inline-math" style="display: inline-block" data-run-id="e90043555411f2e32e3b8621eccaaee8">$b = 1.6$</math-renderer> and a cycle of 40 the band index is 0, but about 0.0142 is carried rather than nothing.</p>
+<p dir="auto">Before it was merged, what is carried was also worked out on a ring of 40 cells in real space, with every orbital of the lower band filled, by counting
+the current through the cell boundaries. Both numbers agree to about 2 parts in 10,000 for the runs of the table and of the assignments.</p>
+</article></div>

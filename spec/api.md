@@ -239,9 +239,7 @@ On a periodic grid of at least 4 points:
 * `region`, if given, is a real array on the grid that says where the walls are: the particle is where it is positive. Between a point inside and a
   neighbour outside it counts as linear, which puts the wall at the share
 
-  ```math
-  \theta = \frac{\texttt{region\_in}}{\texttt{region\_in} - \texttt{region\_out}}
-  ```
+  $`\displaystyle \theta = \frac{\texttt{region\_in}}{\texttt{region\_in} - \texttt{region\_out}}`$
 
   of the step, and the link to the wall weighs $\hbar^2/(2m\cdot dx^2)\cdot1/\theta$. That keeps the matrix symmetric and the energies second order in `dx`. $\theta$ counts as $10^{-4}$ at least. The distance to
   the wall, negative outside, is the natural choice; only its values next to the wall matter.
@@ -259,9 +257,7 @@ On a periodic grid of at least 4 points:
 * With `g` the potential is $V + g|\psi|^2$, with $\psi$ as it is at the start of each half step (Gross–Pitaevskii). $\psi$ is not normalised first.
 * `evolve1d.coupled(grid, V, dt, g=0, m=1, hbar=1, mask=None)`: the same for one wave on each of a few levels,
 
-  ```math
-  i\hbar\,\frac{\partial\psi_a}{\partial t} = -\frac{\hbar^2}{2m}\psi_a'' + \sum_b V_{ab}\psi_b + g\Big(\sum_b|\psi_b|^2\Big)\psi_a.
-  ```
+  $`\displaystyle i\hbar\,\frac{\partial\psi_a}{\partial t} = -\frac{\hbar^2}{2m}\psi_a'' + \sum_b V_{ab}\psi_b + g\Big(\sum_b|\psi_b|^2\Big)\psi_a.`$
 
   `V` is a list of rows, and each entry is a number or one value per grid point; the matrix must be Hermitian at every point. Its half step is one exponential at each point.
   `step(psi, steps=1)` takes and gives one wave per level: an array of shape `(levels, n)` in Python, and a list of waves in JavaScript, Julia and the Wolfram Language.
@@ -280,9 +276,7 @@ On a periodic grid of at least 4 points:
   $V/2,\ x/2,\ y,\ x/2,\ V/2$. Along one axis `A` is a pure gauge, so each of those factors is exact, and the step is unitary
   and gauge covariant. The phase between neighbouring points is the fourth-order rule
 
-  ```math
-  \int A\,dx \approx \frac{dx}{24}\,\big(13(A_j + A_{j+1}) - A_{j-1} - A_{j+2}\big).
-  ```
+  $`\displaystyle \int A\,dx \approx \frac{dx}{24}\,\big(13(A_j + A_{j+1}) - A_{j-1} - A_{j+2}\big).`$
 
 * `evolve2d.flux_tube(grid, flux, radius, center=0, hbar=1)`: such a pair for a straight tube of uniform field through
   `center`, in the symmetric gauge: $|A| = \hbar\cdot\texttt{flux}/r$ outside `radius` and $\hbar\cdot\texttt{flux}\cdot r/\texttt{radius}^2$ inside, running
@@ -891,9 +885,7 @@ goes around the steps: walls, vortices to start with, what the energy is made of
   $g = \texttt{strength}\cdot\hbar^2/m$.
 * `fluid.box(grid, side, height, edge=1)`: walls around the middle of the grid,
 
-  ```math
-  \frac{\texttt{height}}{2}\left(1 + \tanh\frac{\max(|x|, |y|) - \texttt{side}/2}{\texttt{edge}}\right).
-  ```
+  $`\displaystyle \frac{\texttt{height}}{2}\left(1 + \tanh\frac{\max(|x|, |y|) - \texttt{side}/2}{\texttt{edge}}\right).`$
 
 * `fluid.likeness(vortices)`: the share of vortices whose nearest neighbour turns the same way, and ½ for fewer than two.
 * `fluid.gas(grid, g=1, density=1, m=1, hbar=1)`: a fluid with $|\psi|^2 = \texttt{density}$ where nothing is in the way, on a `Grid2D` with a power of two from 4 of points along each axis.
