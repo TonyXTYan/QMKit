@@ -1,5 +1,5 @@
 // Close the interferometer: a cloud of helium falls, pulses of light split it and turn its halves around, and it interferes with itself
-// only if they are brought back to one place at one speed. The player puts the pulses in. demos/ladder.js flies the cloud.
+// only if they are brought back to one place at one speed. The player puts the pulses in. demos/parts/ladder.js flies the cloud.
 
 import { Ladder, RUNGS, add, halves, momentum } from "./parts/ladder.js";
 import { STORY, choice, define, range } from "./kit/define.js";

@@ -2,7 +2,7 @@
 
 Everything starts from the Gross–Pitaevskii equation, and nothing is taken from the module. Where a formula of the module is long enough to be got
 wrong it is written out here once more, as it stands there, and held against what was derived. That the module computes these formulas is the business
-of tests/js/quantum-fluid.test.mjs and lean/bridge/compare.py. It needs SymPy and NumPy and takes about ten seconds. fluid.wls beside it does most
+of tests/js/demos/quantum-fluid.test.mjs and lean/bridge/compare.py. It needs SymPy and NumPy and takes about ten seconds. fluid.wls beside it does most
 of the same in the Wolfram Language, by other routes where there are any, and lean/README.md says what is proved besides.
 
 Checks whose line ends in "(numbers)" compare numbers. All others hold for every value of the symbols.

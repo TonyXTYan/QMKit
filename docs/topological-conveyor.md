@@ -47,7 +47,7 @@ finer. The module is in JavaScript only and stands beside the library: Python, R
 
 ## Verification
 
-`node tests/js/topological-conveyor.test.mjs` solves the Schrödinger equation of the two amplitudes a second way, with fourth-order Runge–Kutta
+`node tests/js/demos/topological-conveyor.test.mjs` solves the Schrödinger equation of the two amplitudes a second way, with fourth-order Runge–Kutta
 and a trapezoidal current, and compares. It also checks that the error falls with the step, both ways round the loop, a loop that misses, a closed gap,
 the norm, and assignments that succeed and fail. For δ = 0.65, Δ = 1.15 and b = 0, with 80 momenta and steps of 0.025:
 

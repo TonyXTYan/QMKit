@@ -121,12 +121,15 @@ one and a flat picture where there is not. The pages load one font from Google F
 | `rust/qmkit-py/` | the core as the Python module `qmkit_rs`, built with maturin |
 | `julia/` | the Julia package, with its own tests |
 | `wolfram/` | the Wolfram Language paclet, with its own tests |
-| `demos/` | one file for each demo, the simulations several share (`sim.js`, `table.js`, `pins.js`, `ladder.js`, `spectra.js`, `decay.js`), Wigner functions of mixed states (`phase-space.js`), and recorded thumbnails |
+| `demos/` | one file for each demo, called by its name, and what puts them on a page: `all.js` lists them, `index.js` is what another project imports |
+| `demos/parts/` | what several demos share, such as `sim.js`, `table.js` and Wigner functions of mixed states in `phase-space.js`, and the second file of a long one |
 | `demos/kit/` | what runs and draws them, on the site or in another project |
+| `demos/gpu/`, `demos/thumbs/` | the CPU and GPU benchmark, a page of its own, and the recorded thumbnails |
+| `xr/` | the WebXR scenes, with what they share in `xr/kit/` |
 | `dist/` | the library and the demos as plain scripts for other projects, written by `tools/bundle.mjs` |
 | `examples/texcast/` | three demos on TeXCast slides |
 | `docs/` | the documentation, which `tools/build_docs.sh` turns into pages together with `spec/` |
-| `tests/` | one Python suite and one JavaScript suite, each run against both of its implementations, and the demos' tests |
+| `tests/` | one Python suite and one JavaScript suite (`library.test.mjs`), each run against both of its implementations. `tests/js/demos/` has a file for each demo, the rest of `tests/js/` what all demos share and the site |
 | `lean/` | Lean proofs about the time stepper, the momentum grid, the path integral, feedback, the watched step and the quantum fluid, and a check that the code computes what they prove |
 | `benchmarks/solver/` | how long four of the implementations take over the same 29 cases, and how close they come |
 | `tools/` | the builds, and `check_all.sh` |
@@ -149,7 +152,7 @@ tests on a software graphics card. It leaves out the Wolfram paclet's own tests,
 ## Licence
 
 The code, tests, tools, text and thumbnails are under the MIT licence ([`LICENSE`](LICENSE)). Nothing from elsewhere is copied in but one
-photograph in the public domain, of Erwin Schrödinger, which `demos/fourier-portrait.js` holds in a small form
+photograph in the public domain, of Erwin Schrödinger, which `demos/parts/fourier-portrait.js` holds in a small form
 ([its source](docs/fourier-flight.md#portrait-preset)). What a
 build fetches has its own licence: `rustfft` with the small crates it needs and PyO3 (MIT or Apache-2.0) for the Rust track,
 whose notices [`rust/THIRD-PARTY.txt`](rust/THIRD-PARTY.txt) has and the site carries beside its WebAssembly, NumPy (BSD) for Python, and

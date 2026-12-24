@@ -2,7 +2,7 @@
 
 The simulation steps a wavepacket on a grid past a disc with the potential −iW. Here the packet is taken apart into plane waves and
 those into angular momenta, and each of these meets the disc by itself: an ordinary differential equation along r gives what is
-reflected, |S_m(k)|², and P = Σ_m ∫ k dk |a_m(k)|² (1 − |S_m(k)|²). Needs SciPy. The numbers it prints are in tests/js/play.test.mjs.
+reflected, |S_m(k)|², and P = Σ_m ∫ k dk |a_m(k)|² (1 − |S_m(k)|²). Needs SciPy. The numbers it prints are in tests/js/demos/bowling.test.mjs.
 
     python3 tests/reference/absorbing_disc.py
 """

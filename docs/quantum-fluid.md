@@ -16,7 +16,7 @@ rubidium({ density: 60, squeeze: 4 }).length;                    // 0.327, the h
 
 ## The demo
 
-`demos/quantum-fluid.js` has the settings and the words, `demos/fluid-run.js` the run and `demos/fluid-view.js` the picture. The settings are in five groups:
+`demos/quantum-fluid.js` has the settings and the words, `demos/parts/fluid-run.js` the run and `demos/parts/fluid-view.js` the picture. The settings are in five groups:
 
 | | |
 |---|---|
@@ -493,7 +493,7 @@ The demo takes a graphics card where there is one, and otherwise tries Rust agai
 ## Tests
 
 The library's part is held to the same reference values in every language, from sums over waves written out in full in [`oracle/generate.py`](../oracle/generate.py) without a fast transform, and to what has to hold for any fluid: the energies by scale add up to `energy` but for the shortest waves, in the corners of the grid outside the last ring (0.4% of the kinetic energy for two vortices in a box on 64 × 64 points), the flow between scales to its rate of change, and the loop leaves vortices alone.
-`node tests/js/quantum-fluid.test.mjs` compares the steps, the spectra and the flow between scales with `tests/reference/fluid.py`, written apart from the module with NumPy, and the physics with what is known: the frequency of sound, its fading and growing in the
+`node tests/js/demos/quantum-fluid.test.mjs` compares the steps, the spectra and the flow between scales with `tests/reference/fluid.py`, written apart from the module with NumPy, and the physics with what is known: the frequency of sound, its fading and growing in the
 loop, the speed of a pair of vortices between walls, the spectrum of a core, the warmth of waves under a camera, and energy, atoms and the budget between scales, which have to add up.
 
 What is [proved in Lean](proofs.md#a-quantum-fluid) of the statements above: that a step keeps the atoms, and how long it may be; that a loop which answers at once never heats, nor does light that only switches by the sign of ∂n/∂t itself; that sound fades as asked, and how hard a loop that looks now and

@@ -207,7 +207,8 @@ path/to/texcast/tools/texcast -m slides -H examples/texcast/qmkit-slides.tex
 A file in `demos/`, called by the demo's name, that ends in `export default define({ … })`, and a line for it in each list in `demos/all.js`. Its card in the grid and its
 page, with its picture, controls, figures and notes, are made from that: no page is edited by hand. Then record its thumbnail with
 `node tools/thumbs.mjs --with /tmp/thumbs <name>` (the top of that file says what it needs) and commit the two files it writes. Until
-then the grid shows a still, and `tools/check_all.sh` fails. `demos/bell.js` is the pattern for a picture drawn in 2D, and
+then the grid shows a still, and `tools/check_all.sh` fails. The checks of its physics go in `tests/js/demos/<name>.test.mjs`, where they are
+found without a line anywhere else, and a second file of its own, if it needs one, in `demos/parts/`. `demos/bell.js` is the pattern for a picture drawn in 2D, and
 `demos/tunnelling.js` for a surface in 3D.
 
 | Part | |
@@ -239,9 +240,9 @@ second while it plays), `dense` (the most pixels to a point) and `touch(x, y, st
 A `surface` with `part: true` shows a height of which only a share has a phase: `demos/condensate.js` is the pattern. A ball in a 2D picture,
 with its circles, letters, arrow and skin, is `Globe` in `kit/globe.js`.
 
-`demos/phase-space.js` draws any density matrix `{ n, re, im }` over phase space, whatever made it: `PlaneMap` for an oscillator's in number
+`demos/parts/phase-space.js` draws any density matrix `{ n, re, im }` over phase space, whatever made it: `PlaneMap` for an oscillator's in number
 states, as a field for a `surface`, and `SpinMap` with `paint` for a spin's, on a `Globe`. A `SpinMap` can be any picture
-from Husimi's to the P function: `new SpinMap(n, { s, ...finely(n) })`, as in `demos/squeezing.js`. The file also has the states to start from. `demos/decay.js`
+from Husimi's to the P function: `new SpinMap(n, { s, ...finely(n) })`, as in `demos/squeezing.js`. The file also has the states to start from. `demos/parts/decay.js`
 fades such a matrix under loss, warmth, phase noise and random turns, at any time at once: `demos/cat.js` and `demos/qubit-decoherence.js` are
 made of the two. `demos/jaynes-cummings.js` has both maps in one picture, of an atom and light that share a state.
 
@@ -253,18 +254,18 @@ turns the view: `demos/stern-gerlach.js` is the pattern, whose magnets turn. It 
 and a still show none of it, and its `scroll: "free"` lets a finger scroll the page except from a magnet. Where `down` returns `"loose"`, a press counts, but
 the finger may still go on to scroll, as before a game of `demos/periodic.js`. Leave room for the buttons: `state.head` at the top and `state.room` at the bottom. A demo that waits
 for a hand should do something by itself until there is one, for its thumbnail, a slide and a still.
-`demos/table.js` is the 2D table they run on: changing ground, waves thrown in, and measurements. `demos/kit/field.js` draws it.
-`demos/shapes.js` turns outlines drawn by hand into boxes, with their states, walls and nodes. `demos/billiard.js` finds the states of a box with two mirror lines far higher up, 500 of
+`demos/parts/table.js` is the 2D table they run on: changing ground, waves thrown in, and measurements. `demos/kit/field.js` draws it.
+`demos/parts/shapes.js` turns outlines drawn by hand into boxes, with their states, walls and nodes. `demos/parts/billiard.js` finds the states of a box with two mirror lines far higher up, 500 of
 them in about a second, as sums of plane waves and without a grid: `demos/scars.js` is made of them. `demos/kit/sound.js` strikes notes and holds
 chords whose parts change, once a press has allowed it: `demos/eigenstates.js` shows how a picture is wrapped to be heard.
-`demos/ladder.js` flies a cloud of helium through any list of Bragg pulses and gives its share in each momentum state, the fringe of the
+`demos/parts/ladder.js` flies a cloud of helium through any list of Bragg pulses and gives its share in each momentum state, the fringe of the
 last pulse, and its picture in space and time. `demos/interferometer.js` is the puzzle made of it.
-`demos/atoms.js` works out the levels and clouds of whole atoms, one electron after the other, and `demos/elements.js` has what is measured of
+`demos/parts/atoms.js` works out the levels and clouds of whole atoms, one electron after the other, and `demos/parts/elements.js` has what is measured of
 them. `demos/periodic.js` is the game made of both.
 `demos/feedback-cooling.js` follows a state that is watched, as a hill by formula or as a density matrix, and `demos/calm-condensate.js` a wave on a grid with a camera and a loop beside it.
 `demos/quantum-fluid.js` has a flat condensate with vortices, whose physics is in `js/fluid.js`: [its page](quantum-fluid.md) says what that can do. It is the pattern for `groups` and `"desk"`.
 `demos/kit/axes.js` draws the axes, the ticks and the legend of a chart in a picture, and `demos/kit/maps.js` has colours for a density: grey, Lipari and Heat.
-`demos/spectra.js` has the lines of nine elements from NIST, and says which of them a star of any temperature shows and how strongly.
+`demos/parts/spectra.js` has the lines of nine elements from NIST, and says which of them a star of any temperature shows and how strongly.
 `demos/starlight.js` is the game made of it.
 `demos/density-matrix.js` has what can be done to a small density matrix by hand: the room that an entry has while the others stay, the nearest
 matrix with an entry of one's own, and the entanglement of a mixture. `demos/number-states.js` has the chances of each number of photons, and
@@ -289,7 +290,7 @@ is needed. `demos/kit/effects.js` makes the samples from sines, `mix()` there pu
 **What a page loads.** On the site a page loads its own demo and no other: `demos/open.js` finds the file by the demo's name, and so does
 the worker. `tools/ahead.mjs` names all the scripts in the head of the page, so that they come at once. What few visits need is fetched when it is
 asked for: what makes films, and the library in Rust. So keep out of a demo's file whatever would bring another demo along. What two of them
-share goes in a file that is neither, as `demos/slits.js` and `demos/table.js` do. `mount("tunnelling")` from `demos/index.js`, and `dist/qmkit-demos.js`, still have every
+share goes in a file that is neither, as `demos/parts/slits.js` and `demos/parts/table.js` do. `mount("tunnelling")` from `demos/index.js`, and `dist/qmkit-demos.js`, still have every
 demo. `node tests/js/gallery.test.mjs` fails if a page grows past 230 KB of compressed scripts.
 
 **The simulation** is any object with `t`, `advance(by)` and `frame()`. `frame()` returns plain data, which is all that pictures and
@@ -368,7 +369,7 @@ ordinary 3D view.
 | `xr/gas.js` | its gas: the Gross–Pitaevskii equation on the graphics card, and the same sums in JavaScript to test them by |
 | `xr/threads.js` | finds the vortices in a block of ψ |
 | `xr/settings.js` | what the advanced part of a scene's page changes in the scene |
-| `xr/bell.js` | a scene without clouds, whose pairs come from `BellRun` in `demos/sim.js` like those of the demo |
+| `xr/bell.js` | a scene without clouds, whose pairs come from `BellRun` in `demos/parts/sim.js` like those of the demo |
 | `xr/kit/room.js` | the canvas, the headset, eyes, hands and a mouse. The top of the file lists what a scene has to have |
 | `xr/kit/fog.js` | works a wavefunction out into a block of values on the graphics card, once for both eyes, and looks through it |
 | `xr/kit/pace.js` | draws the clouds with fewer pixels when a frame is late |

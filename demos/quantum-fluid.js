@@ -1,5 +1,5 @@
 // A flat box of rubidium that can be stirred, cooled and fed at chosen length scales, with its vortices followed and its energy sorted by scale while
-// it runs. js/fluid.js does the physics, demos/fluid-run.js what goes on in this demo, demos/fluid-view.js its picture, and docs/quantum-fluid.md says how
+// it runs. js/fluid.js does the physics, demos/parts/fluid-run.js what goes on in this demo, demos/parts/fluid-view.js its picture, and docs/quantum-fluid.md says how
 // and what came of it. This file has its settings and its words.
 
 import { rubidium } from "../js/fluid.js";

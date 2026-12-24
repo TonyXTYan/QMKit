@@ -5949,7 +5949,6 @@ function asked(f, x) {
   return { at, finite, centre: finite(x), one: count === -1 };
 }
 function byDerivative({ at, finite, centre }, x, sigma, L) {
-  const n = x.length;
   const outputs = centre.map((_, o) => o);
   const moved = (by) => x.map((v, i) => v + by(i));
   // What a whole error in each input changes, on the tangent.
@@ -6803,7 +6802,7 @@ function css(linear, gain = 1) {
   };
   return `rgb(${f(linear[0])} ${f(linear[1])} ${f(linear[2])})`;
 }
-return { LIGHTNESS, CHROMA, GLSL_COLOUR, phaseColour, css };
+return { GLSL_COLOUR, phaseColour, css };
 })();
 
 // demos/kit/gathered.js
@@ -6984,7 +6983,6 @@ function buffer(gl, data, target = gl.ARRAY_BUFFER) {
 // --- a little camera ------------------------------------------------------------------------------------------------------
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-const unit = (a) => a.map((v) => v / Math.hypot(...a));
 
 /** View-projection matrix looking at `target` from `yaw`, `pitch` and `distance`; z is up. */
 function camera({ target, yaw, pitch, distance, aspect, shift = [0, 0], fov = 0.6 }) {
@@ -7652,6 +7650,7 @@ const m_demos_kit_soft_js = (() => {
 // JavaScript, for stills. A second or two for each, and the same picture as on the screen.
 
 const { phaseColour } = m_demos_kit_colour_js;
+const { themes } = m_demos_kit_style_js;
 const { camera, glass, GREY, MESH, project, turnedBody } = m_demos_kit_surface_js;
 const { Cloud, GAIN } = m_demos_kit_volume_js;
 
@@ -10520,7 +10519,7 @@ return { CardWave };
 
 // demos/parts/sim.js
 const m_demos_parts_sim_js = (() => {
-// The physics behind the gallery, on QMKit alone: no drawing and no DOM, so tests/js/demos.test.mjs runs it in Node.
+// The physics behind the gallery, on QMKit alone: no drawing and no DOM, so tests/js/demos/sim.test.mjs runs it in Node.
 //
 // Natural units, ħ = m = 1, unless a demo says otherwise: a packet of wavenumber k moves at speed k with energy k²/2.
 
@@ -11664,7 +11663,7 @@ function electron(nm = 1) {
   const u = qm.units.EV_NM_FS;
   return { time: (u.mE * nm * nm) / u.hbar, energy: (u.hbar * u.hbar) / (u.mE * nm * nm) };
 }
-return { Pass, averageT, TUNNEL, Tunnelling, SLITS, DoubleSlit, fringePhase, sampleRow, SCREEN, SlitRun, carpetState, CARPET, CarpetRun, returned, carpetTexture, CAT, CatState, atomicUnits, Atom, STATES, AtomRun, Qubit, sequence, rabiCurve, ramseyCurve, measure, BLOCH, BlochRun, BELL, BellRun, ERASER, WAITING, EraserRun, GHOST, OBJECTS, GhostRun, electron };
+return { Pass, TUNNEL, Tunnelling, SLITS, DoubleSlit, fringePhase, sampleRow, SCREEN, SlitRun, carpetState, CARPET, CarpetRun, returned, carpetTexture, CAT, CatState, atomicUnits, Atom, STATES, AtomRun, Qubit, sequence, rabiCurve, ramseyCurve, measure, BLOCH, BlochRun, BELL, BellRun, ERASER, WAITING, EraserRun, GHOST, OBJECTS, GhostRun, electron };
 })();
 
 // demos/bell.js
@@ -12083,7 +12082,7 @@ function chart(c, { frame, w, h, theme }) {
     disc(c, x(k), y(lines[b][i] + (at - i) * (lines[b][i + 1] - lines[b][i])), 2 + 6 * Math.sqrt(share), theme.strong);
   });
 }
-return { default: it_, PERIODS, Tilted };
+return { default: it_, Tilted };
 })();
 
 // demos/kit/globe.js
@@ -12188,7 +12187,7 @@ function byPhase(n) {
   const round = n[0] * n[0] + n[1] * n[1];
   return phaseColour(n[0], n[1]).map((v) => v * round + 0.5 * (1 - round));
 }
-return { Globe, byPhase };
+return { Globe };
 })();
 
 // demos/bloch.js
@@ -12610,7 +12609,7 @@ function marks(balls) {
     return mark;
   });
 }
-return { SPACING, PINS, BODIES, topple, score, freshRack, marks };
+return { PINS, BODIES, topple, score, freshRack, marks };
 })();
 
 // demos/parts/table.js
@@ -13480,7 +13479,7 @@ const bowling = define({
   ],
 });
 const it_ = bowling;
-return { default: it_, LANE, SPLIT, path, Throw, draw, TIMES, Game };
+return { default: it_, LANE, path, Throw, draw, TIMES, Game };
 })();
 
 // demos/parts/helium.js
@@ -13546,7 +13545,7 @@ function light(atom, { power, waist, laser, spin = "mean" }) {
   });
   return { intensity, rabi, scatter, near };
 }
-return { D0, GAMMA, atoms, spins, lattice, light };
+return { D0, atoms, spins, lattice, light };
 })();
 
 // demos/bragg.js
@@ -13556,7 +13555,7 @@ const m_demos_bragg_js = (() => {
 // clock only moves a line along the pulse.
 
 const { qm } = m_demos_kit_qm_js;
-const { D0, atoms, lattice, light } = m_demos_parts_helium_js;
+const { atoms, lattice, light } = m_demos_parts_helium_js;
 const { STORY, choice, define, range } = m_demos_kit_define_js;
 const { SANS, disc, percent, pixels, polyline, signed } = m_demos_kit_draw_js;
 const { canvas } = m_demos_kit_pictures_js;
@@ -14181,7 +14180,7 @@ function chart(c, { frame: { profile, reach }, params: { spread }, w, h, theme }
   c.textAlign = "right";
   c.fillText(`${reach} mm/s`, w - 4, h - 4);
 }
-return { default: it_, MAP, scales, pulseOf, classes, quick, transferred, outcome, solve, bestMirror, Bragged, detail };
+return { default: it_, MAP, scales, pulseOf, classes, quick, transferred, outcome, solve, bestMirror, detail };
 })();
 
 // demos/calm-condensate.js
@@ -14588,7 +14587,7 @@ function chart(c, { frame: { history, late }, theme, w, h }) {
   }
   polyline(c, [[0, Y(0)], [w, Y(0)]], theme.rule, 1);
 }
-return { default: it_, STEPS, PIXELS, Rest, energyOf, lightOf, Calming };
+return { default: it_, STEPS, Rest, energyOf, lightOf, Calming };
 })();
 
 // demos/carpet.js
@@ -14743,7 +14742,7 @@ const m_demos_parts_decay_js = (() => {
 //
 // on a contour round the negative axis, where the eigenvalues of M are. The contour is Weideman's cotangent (Trefethen, Weideman and Schmelzer, BIT 46,
 // 653, 2006), and its error falls by 3.9 with each point: 24 of them, half of which are mirror images, give nine digits however long the time.
-// demos.test.mjs and decoherence.test.mjs hold it to closed forms and to a general solver.
+// sim.test.mjs and decay.test.mjs hold it to closed forms and to a general solver.
 
 const POINTS = 24;
 const CONTOUR = Array.from({ length: POINTS / 2 }, (_, q) => {
@@ -15567,7 +15566,7 @@ const it_ = define({
     ["Units", "Lengths are in x₀ = √(ħ/mω) and momenta in ħ/x₀, so the ground state is a round hill. Floor lines are 2 units apart. A turn is one period of the oscillator. Squeezing in dB is 10 log₁₀ of how much smaller the variance is than the ground state's."],
   ],
 });
-return { default: it_, startOf, Fading };
+return { default: it_, startOf };
 })();
 
 // demos/kit/field.js
@@ -15700,7 +15699,7 @@ const { Table, count, soft, toSegment } = m_demos_parts_table_js;
 const SANDBOX = { n: [256, 128], length: [57.6, 32], edge: 3.6, dt: 0.02, fastest: 5, pull: 0.45, still: 0.6, look: 1.3, blur: 0.6, undo: 40 };
 const HARD = 40; // walls nothing here gets over
 
-const { cos, sin, PI, hypot, abs } = Math;
+const { cos, sin, hypot, abs } = Math;
 /** What the table starts with: its ground, and the wave that is thrown at it. */
 const SCENES = {
   pinball: {
@@ -16560,7 +16559,7 @@ function chart(c, { frame, params, w, h, theme }) {
   if (core !== null) polyline(c, ratios.map(([s, a]) => [x(s), y(a)]), theme.strong, 2);
   disc(c, x(frame.flight / params.flight), y(core ?? cloud), 5, theme.strong);
 }
-return { default: it_, HELIUM, ATOMS, RAMP, trapOf, Cooling };
+return { default: it_, HELIUM, ATOMS, trapOf, Cooling };
 })();
 
 // demos/density-matrix.js
@@ -17216,7 +17215,7 @@ const it_ = define({
     ["One qubit alone", "What there is to know about one of two qubits: the entries of the whole in which the other one is the same on both sides, added up. Point at an entry of a small matrix to see which two make it. Entanglement is the concurrence, which works for mixtures too."],
   ],
 });
-return { default: it_, SYSTEMS, trace, room, pullAlone, pullAll, weigh, unread, concurrence, startOf, Pulled, layout, valueAt, summed };
+return { default: it_, SYSTEMS, trace, room, pullAlone, pullAll, weigh, unread, concurrence, startOf, Pulled, layout, summed };
 })();
 
 // demos/parts/shapes.js
@@ -20499,7 +20498,7 @@ class Hunt {
   }
   frame() {
     const { search, real, places, steps, found, looks, hits } = this;
-    const { items, marked, angle } = search;
+    const { items, angle } = search;
     const { best } = real;
     const a = search.amplitudes(steps);
     return {
@@ -20581,7 +20580,7 @@ const FACES = (light) => (light ? [0.92, 0.6, 0.36] : [1, 0.42, 0.2]);
 
 function draw(c, state) {
   const { frame, w, h, theme, room } = state;
-  const { items, places, marked, rest, found, best, steps } = frame;
+  const { found, best, steps } = frame;
   const small = w < 620;
   const stacked = w < 1.15 * (h - room);
   const gutter = small ? 14 : Math.min(48, 0.04 * w);
@@ -20732,7 +20731,7 @@ function chart(c, { frame, params, w, h, theme }) {
     disc(c, x(steps), y(success), 4.5, theme.strong);
   }
 }
-return { default: it_, slipping, Hunt };
+return { default: it_, Hunt };
 })();
 
 // demos/hanbury-brown-twiss.js
@@ -21323,7 +21322,7 @@ const it_ = define({
 });
 
 function draw(c, { frame, params, t, w, h, theme, still, room }) {
-  const { latest, measured, expected, bin, delay, far } = frame;
+  const { latest, measured, bin, delay, far } = frame;
   const small = w < 620;
   const gutter = small ? 14 : Math.min(48, 0.04 * w);
   const bottom = h - 40 - room;
@@ -22408,7 +22407,7 @@ function draw(c, state) {
   const { at: [left, up, wideness, tall], put, turned, small } = on;
   const { light, ground } = theme;
   const { points: N, dx, data } = f;
-  const { columns, from, to } = BENCH;
+  const { columns } = BENCH;
   const low = Math.floor(f.extent.y0 / dx) + N / 2;
   const rows = Math.ceil((f.extent.y1 - f.extent.y0) / dx);
   const [width, height] = turned ? [rows, columns] : [columns, rows];
@@ -22557,8 +22556,7 @@ function draw(c, state) {
 }
 
 /** The shares in the outputs over a whole turn of the last pulse's phase. */
-function chart(c, { frame: { fringe, phase, value }, params, w, h, theme }) {
-  const level = levelOf(params);
+function chart(c, { frame: { fringe, phase }, w, h, theme }) {
   const y = (v) => h - 18 - v * (h - 26);
   polyline(c, [[0, y(0)], [w, y(0)]], theme.rule, 1);
   polyline(c, [[0, y(1)], [w, y(1)]], theme.line, 1, [3, 4]);
@@ -22821,7 +22819,7 @@ const it_ = define({
 const thin = (colour, a) => colour.replace(")", ` / ${a.toFixed(3)})`);
 
 function draw(c, state) {
-  const { w, h, theme, room, frame } = state;
+  const { w, h, room, frame } = state;
   const small = w < 620;
   const stacked = w < 1.15 * (h - room);
   const gutter = small ? 14 : Math.min(48, 0.04 * w);
@@ -23343,7 +23341,7 @@ function chart(c, { frame: { curve, wineland, t, far }, w, h, theme }) {
   }
   if (t <= far && wineland !== null && decibels(wineland) <= 4) disc(c, x(t), y(decibels(wineland)), 5, theme.strong);
 }
-return { default: it_, decibels, bestTwist, results, miscounted, measuring, surely, Squeezing };
+return { default: it_, decibels, bestTwist, results, measuring, surely, Squeezing };
 })();
 
 // demos/qubit-decoherence.js
@@ -23587,7 +23585,7 @@ function chart(c, { frame: { n, chances }, theme, w, h }) {
   });
   polyline(c, [[0, h - 1], [w, h - 1]], theme.rule, 1);
 }
-return { default: it_, startOf, QubitsFading, arrowOf };
+return { default: it_, startOf, arrowOf };
 })();
 
 // demos/jaynes-cummings.js
@@ -24423,7 +24421,7 @@ const { scale } = m_demos_kit_effects_js;
 const { canvas } = m_demos_kit_pictures_js;
 const { START, best, boards, free, kept, mover, odds, outcomes, path, place, score, settled } = m_demos_parts_noughts_rules_js;
 
-const { PI, ceil, cos, floor, hypot, max, min, sin } = Math;
+const { ceil, floor, hypot, max, min } = Math;
 const clamp = (v) => min(max(v, 0), 1);
 const ease = (v) => clamp(v) ** 2 * (3 - 2 * clamp(v));
 
@@ -24761,7 +24759,7 @@ const hand = {
 
 function draw(c, state) {
   const { frame, theme, keep } = state;
-  const { marks, loop, ways, odds: share, fell, lines, since, turn, over } = frame;
+  const { marks, loop, ways, odds: share, fell, lines, since, over } = frame;
   const at = lay(state);
   const { size } = at;
   const [small, large] = [0.031 * size, 0.092 * size];
@@ -25540,7 +25538,7 @@ const it_ = define({
     ["Fewest that would do", "What is not known at the start, in bits. A yes or a no tells at most one bit, so no way of asking gets by with fewer atoms on average."],
   ],
 });
-return { default: it_, SIZE, meanOf, varianceOf, bitsOf, startOf, added, taken, yes, inStream, after, leaked, worth, best, LightBox, layout };
+return { default: it_, SIZE, meanOf, varianceOf, bitsOf, startOf, added, taken, yes, after, leaked, worth, best, LightBox, layout };
 })();
 
 // demos/path-integral.js
@@ -26364,7 +26362,7 @@ function glowing(kelvin) {
   const c = screen(sum).map((v) => max(v, 0));
   return c.map((v) => v / max(...c));
 }
-return { RANGE, ELEMENTS, MEASURED, inAir, oneElectron, hydrogenLine, hydrogenLevel, KINDS, LAYER, ionised, ready, thickness, FAINT, darkness, star, apart, CLASSES, light, glowing };
+return { RANGE, ELEMENTS, MEASURED, inAir, oneElectron, hydrogenLine, hydrogenLevel, KINDS, ionised, ready, thickness, FAINT, darkness, star, apart, CLASSES, light, glowing };
 })();
 
 // demos/periodic.js
@@ -26378,7 +26376,7 @@ const { STORY, choice, define, range } = m_demos_kit_define_js;
 const { css, phaseColour } = m_demos_kit_colour_js;
 const { SANS, disc, pixels, polyline } = m_demos_kit_draw_js;
 const { canvas } = m_demos_kit_pictures_js;
-const { BOHR, POINTS, REACH, RULES, pictures, roomOf, size, step } = m_demos_parts_atoms_js;
+const { BOHR, POINTS, RULES, pictures, roomOf, size, step } = m_demos_parts_atoms_js;
 const { ELEMENTS, IONISATION, LETTERS, LISTED, SHELLS, irregular } = m_demos_parts_elements_js;
 const { light } = m_demos_parts_spectra_js;
 
@@ -27425,7 +27423,7 @@ const it_ = define({
     ["Where things go in the table", "This is the long form, which has the f block in its place. Lutetium stands under yttrium, as some tables have it, because it is the 1st of its row's d block by count. By the same count helium would stand over beryllium. It is put at the other end, with the elements whose row is full."],
   ],
 });
-return { default: it_, TIME, BLOCKS, place, closes, Periodic, depth, energyAt, lay, shelves, under, aim, written, lineAt, given, lightName, strength, message };
+return { default: it_, TIME, place, closes, Periodic, depth, energyAt, lay, shelves, under, aim, written, lineAt, given, lightName, strength, message };
 })();
 
 // js/fluid.js
@@ -29357,7 +29355,7 @@ class Stirred {
     };
   }
 }
-return { EVERY, NANOKELVIN, PARTS, ROW, ANY, gridFor, densityFor, startOf, Stirred };
+return { EVERY, PARTS, ROW, ANY, gridFor, densityFor, startOf, Stirred };
 })();
 
 // demos/kit/axes.js
@@ -30365,7 +30363,7 @@ function draw(c, { frame, params, w, h, theme, keep, still, room }) {
   if (!stacked) line.w = w - gutter - line.x;
 
   // The joint state on a plane, carried along by the jump. Its lumps are known in closed form, so it is worked out point by point.
-  const { lumps, sharp, size, s } = frame;
+  const { lumps, sharp, s } = frame;
   const cells = still ? 260 : 150;
   const [sa, sb] = [1 / (4 * sharp[0] ** 2), 1 / (4 * sharp[1] ** 2)];
   // Which lab point a pixel shows: the jump undone, which is linear.
@@ -31221,7 +31219,7 @@ const it_ = define({
     ["Where to read more", "E. J. Heller, Physical Review Letters 53, 1515 (1984), for scars. E. Vergini and M. Saraceno, Physical Review E 52, 2204 (1995), for the method. Leonid Bunimovich proved in the 1970s that the stadium is chaotic."],
   ],
 });
-return { default: it_, STATES, FROM, TUBE, BOXES, PATHS, kindOf, long, along, waves, inStep, STRONGEST, boxOf, packet, Scars };
+return { default: it_, STATES, FROM, BOXES, PATHS, long, along, waves, inStep, STRONGEST, boxOf, packet, Scars };
 })();
 
 // demos/sculptor.js
@@ -32287,7 +32285,7 @@ function strip(c, it, y, tall, nms, width) {
   }
 }
 function draw(c, state) {
-  const { frame, params, theme, keep, w, h, room } = state;
+  const { frame, params, theme, keep, w } = state;
   const { lines, options, phase, show, look, tried, since, kelvin, need } = frame;
   const it = lay(state, options.length);
   const { unit, slim, pad, names, x, wide, y, tall, top, row, at } = it;
@@ -33224,7 +33222,7 @@ function chart(c, { frame: { bins, shape, landed }, w, h, theme }) {
   polyline(c, shape.map((v, i) => [(i + 0.5) * cell, landed ? y(expected[i]) : base - (v / (Math.max(...shape, 1e-9) * 1.05)) * (h - 10)]), theme.strong, 1.5);
   polyline(c, [[0, base], [w, base]], theme.rule, 1);
 }
-return { default: it_, BINS, within, chainOf, chances, Beam };
+return { default: it_, BINS, within, chances, Beam };
 })();
 
 // js/stirap.js
@@ -33522,7 +33520,7 @@ function draw(c, { frame: f, params: p, w, h, theme, room }) {
   c.fillStyle=blue;c.fillRect(left+34,base+12,10,2);
   c.fillStyle=theme.ink;c.textAlign="right";c.fillText(fmt(f.t)+" / "+fmt(f.end)+" τ",right,base+13);
 }
-return { default: it_, MISSIONS, detuningsOf, evaluate, Courier };
+return { default: it_, MISSIONS, evaluate, Courier };
 })();
 
 // demos/superposed-bragg.js
@@ -33851,7 +33849,7 @@ class Superposed {
   }
   /** The share transferred at every velocity, through the pulse. */
   #profile() {
-    const { p, s, pulse, span } = this;
+    const { s, pulse, span } = this;
     const q = places(this.map.reach / s.speed, resonances(s.shift, s.wide), s);
     // Moments kept of the pulse: 16 for each time that the light takes atoms to and fro, or that the two tones come round to each other. Where
     // that is too many, what is between two of them is not known, and only the moments themselves are shown.
@@ -34376,7 +34374,7 @@ function chart(c, { frame: { sides, shift, half }, w, h, theme }) {
     write(`${half} mm/s from the middle`, w - 4, h - 4, "right");
   }
 }
-return { default: it_, MAP, scales, tonesOf, pulseOf, matrix, imprint, windows, fringes, solve, Superposed, waveform };
+return { default: it_, MAP, scales, pulseOf, matrix, imprint, windows, fringes, solve, Superposed, waveform };
 })();
 
 // demos/teleportation.js
@@ -34670,7 +34668,7 @@ function chart(c, { frame: { results, quality }, params, w, h, theme }) {
     disc(c, x(r.quality), y(Math.max(r.value, 0.4)), 4, theme.strong);
   }
 }
-return { default: it_, SHOWN, STEPS, BITS, arrowOf, arrives, Teleporting };
+return { default: it_, SHOWN, STEPS, arrowOf, arrives, Teleporting };
 })();
 
 // js/rice-mele.js
@@ -36586,7 +36584,7 @@ const m_demos_kit_mount_js = (() => {
 // A demo running in a page: mount(element, demo, options) gives a View, which is all that a page, a slide or the gallery has to know.
 // It keeps to its element. It sets nothing global, asks nothing of the page's styles, and destroy() leaves nothing behind.
 
-const { holds, settle } = m_demos_kit_define_js;
+const { settle } = m_demos_kit_define_js;
 const { play: sound } = m_demos_kit_effects_js;
 const { connect } = m_demos_kit_line_js;
 const { film } = m_demos_kit_later_js;

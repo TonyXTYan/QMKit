@@ -1,4 +1,4 @@
-// The physics behind the gallery, on QMKit alone: no drawing and no DOM, so tests/js/demos.test.mjs runs it in Node.
+// The physics behind the gallery, on QMKit alone: no drawing and no DOM, so tests/js/demos/sim.test.mjs runs it in Node.
 //
 // Natural units, ħ = m = 1, unless a demo says otherwise: a packet of wavenumber k moves at speed k with energy k²/2.
 

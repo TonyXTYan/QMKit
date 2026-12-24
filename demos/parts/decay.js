@@ -9,7 +9,7 @@
 //
 // on a contour round the negative axis, where the eigenvalues of M are. The contour is Weideman's cotangent (Trefethen, Weideman and Schmelzer, BIT 46,
 // 653, 2006), and its error falls by 3.9 with each point: 24 of them, half of which are mirror images, give nine digits however long the time.
-// demos.test.mjs and decoherence.test.mjs hold it to closed forms and to a general solver.
+// sim.test.mjs and decay.test.mjs hold it to closed forms and to a general solver.
 
 const POINTS = 24;
 const CONTOUR = Array.from({ length: POINTS / 2 }, (_, q) => {

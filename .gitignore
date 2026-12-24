@@ -27,6 +27,6 @@ node_modules/
 .vscode/
 .idea/
 
-# Built slides
+# Built slides, and the WebAssembly of the benchmark page
 examples/texcast/build/
 demos/gpu/wasm/
