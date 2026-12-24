@@ -26936,11 +26936,6 @@ class Scars {
     // Only the states that hold enough of the packet are summed each frame; the rest together are below a part in ten thousand.
     this.terms = this.packet.shares.map((share, n) => [n, share]).filter(([, [a, b]]) => a * a + b * b > 1e-6 * this.packet.caught);
   }
-  /** To the most scarred level along the orbit that is showing, or the vertical one where none is. */
-  find() {
-    this.params = { ...this.params, mode: "eigenstate", level: scarred(this.box.enhancement[this.params.orbit === "none" ? "vertical" : this.params.orbit]) };
-    return this.params;
-  }
   advance(by) {
     this.t += by;
   }
@@ -27071,7 +27066,7 @@ const it_ = define({
     launch: choice("Let go", [["horizontal", "Across, along the long path"], ["vertical", "Up, between the straight walls"], ["bowtie", "Diagonally, round the bow-tie"]], "bowtie", {
       off: ({ mode }) => mode !== "packet",
     }),
-    orbit: choice("Path that repeats", [["vertical", "Up and down"], ["horizontal", "Across"], ["bowtie", "Bow-tie"], ["none", "None drawn"]], "bowtie", { look: true }),
+    orbit: choice("Path that repeats", [["vertical", "Up and down"], ["horizontal", "Across"], ["bowtie", "Bow-tie"], ["none", "None drawn"]], "bowtie"),
     level: range("Level", [1, STATES, 1], 102, { whole: true, off: ({ mode }) => mode !== "eigenstate", text: (v) => String(round(v)) }),
     width: range("Packet width", [0.4, 1, 0.05], 0.6, {
       advanced: true, text: (v) => `${v.toFixed(2)} nm`, note: "How wide the packet is when it is let go. A narrower one holds higher states, and spreads the sooner.",
@@ -27091,7 +27086,8 @@ const it_ = define({
     "The circle instead": { shape: "circle", mode: "packet", launch: "bowtie", orbit: "bowtie" },
   },
   buttons: [
-    { label: "Find a scar", act: "find", when: ({ mode }) => mode === "eigenstate" },
+    // Through the run's settings, not the simulation alone, so the level control, sharing and saving agree.
+    { label: "Find a scar", set: ({ shape, orbit }) => ({ mode: "eigenstate", level: scarred(boxOf(shape).enhancement[orbit === "none" ? "vertical" : orbit]) }), when: ({ mode }) => mode === "eigenstate" },
     { label: "Hunt the states", set: () => ({ mode: "eigenstate" }), when: ({ mode }) => mode === "packet" },
     { label: "Let a packet go", set: () => ({ mode: "packet" }), when: ({ mode }) => mode === "eigenstate" },
   ],

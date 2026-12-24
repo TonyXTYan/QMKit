@@ -7,6 +7,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import scars, { ORBITS, STATES, Scars, boxOf, packet, scarred, usual } from "../../demos/scars.js";
 import { defaults } from "../../demos/kit/define.js";
+import { Run } from "../../demos/kit/run.js";
 
 const near = (a, b, tolerance, words = "") => assert.ok(Math.abs(a - b) <= tolerance, `${words} got ${a}, wanted ${b} ± ${tolerance}`);
 const own = defaults(scars);
@@ -106,8 +107,24 @@ test("the packet holds together, spreads, and comes back in part; a state only t
   for (let q = 0; q < first.data.length; q += 2) {
     near(later.data[q] ** 2 + later.data[q + 1] ** 2, first.data[q] ** 2 + first.data[q + 1] ** 2, 1e-6 * Math.max(1, first.data[q] ** 2 + first.data[q + 1] ** 2), "a state's density does not move");
   }
-  one.find();
-  assert.equal(one.frame().level, scarred(one.box.enhancement.vertical), "Find a scar goes to the most scarred level");
+});
+
+test("changing the path reaches the simulation, and Find a scar goes through the run's settings", () => {
+  const it = new Run(scars, { mode: "eigenstate" }, { seed: 1 });
+  const find = scars.buttons.find((button) => button.label === "Find a scar");
+  assert.equal(it.params.orbit, "bowtie");
+  assert.equal(it.frame.orbit, "bowtie");
+  // As mount.js presses it: view.set(button.set(view.params)).
+  it.set(find.set(it.params));
+  assert.equal(it.params.level, scarred(boxOf("stadium").enhancement.bowtie), "the run's level is the scarred one");
+  assert.equal(it.frame.level, it.params.level, "and the picture shows that level");
+  it.set({ orbit: "vertical" });
+  assert.equal(it.frame.orbit, "vertical", "the chart and readings follow the chosen path");
+  assert.equal(it.frame.best, scarred(boxOf("stadium").enhancement.vertical));
+  assert.equal(it.frame.level, it.params.level, "changing another setting does not restore a stale level");
+  it.set(find.set(it.params));
+  assert.equal(it.params.level, scarred(boxOf("stadium").enhancement.vertical));
+  assert.equal(it.frame.level, it.params.level);
 });
 
 test("the circle takes the same packet, and the readings say what the picture shows", () => {
