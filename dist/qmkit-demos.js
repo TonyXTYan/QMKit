@@ -34198,7 +34198,8 @@ class View {
   #ask() {
     if (this.#busy || this.#gone.signal.aborted) return;
     // Settings that change on every frame, as in a slide's glide, take turns with the way to a time, or it would never get there.
-    const onward = this.#goal !== null && !this.#due.reset && (this.#probe === null ? this.#took : this.#keepsOn());
+    // So do settings that change while it plays, and with what a hand does time goes on in the same message: moves come faster than frames.
+    const onward = this.#goal === null ? this.#took && this.#owed > 0 && !this.#due.reset : !this.#due.reset && (this.#probe === null ? this.#took : this.#keepsOn());
     const message = onward ? {} : this.#due;
     if (!onward) this.#due = {};
     this.#took = Boolean(Object.keys(message).length);
@@ -34206,6 +34207,10 @@ class View {
     if (message.set && this.#probe !== null) {
       message.anew = true; // a moment of the run that these settings give, and not of one that began with others
       this.#hurry(message);
+    }
+    if (this.#took && this.#owed > 0 && Object.keys(message).join() === "acts" && !message.acts.some(([name]) => name === this.demo.again?.act)) {
+      message.advance = this.#owed;
+      this.#owed = 0;
     }
     if (!this.#took) {
       if (this.#goal !== null) {
@@ -34220,7 +34225,7 @@ class View {
           this.#sought = goal;
         }
       } else if (this.#owed > 0) {
-        this.#rested(); // all that was asked for is there, and what comes now is only time that goes by
+        if (!Object.keys(this.#due).length) this.#rested(); // all that was asked for is there, and what comes now is only time that goes by
         message.advance = this.#owed;
         this.#owed = 0;
       } else return this.#rested();
