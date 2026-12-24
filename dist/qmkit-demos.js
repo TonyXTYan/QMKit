@@ -27470,7 +27470,7 @@ class Fluid {
       const plain = fr * fr + fi * fi;
       all += plain;
       // As in spectraAt: |k̂·v|² from a wave and the one that runs the other way.
-      along += (plain + ((kx[q] * kx[q] - ky[q] * ky[q]) * (fr * or - fi * oi) + 2 * kx[q] * ky[q] * (fr * oi + fi * or)) / (k2[q] || 1)) / 2;
+      if (k2[q]) along += (plain + ((kx[q] * kx[q] - ky[q] * ky[q]) * (fr * or - fi * oi) + 2 * kx[q] * ky[q] * (fr * oi + fi * or)) / k2[q]) / 2;
     }
     return { vortical: ((all - along) * dA) / size / 2, sound: (along * dA) / size / 2, pressure: (pressure * dA) / 2, squeezed: (squeezed * dA) / 2 };
   }
