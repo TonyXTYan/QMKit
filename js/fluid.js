@@ -1,0 +1,844 @@
+// A two-dimensional quantum fluid in a box with flat bottom and steep walls, with beams that stir it and a loop that cools it or feeds it at the
+// length scales that you choose. And what is measured in such a fluid: its energies and their spectra, its vortices, and the flow of energy
+// between large and small scales. For one demo, so far in JavaScript only, and so not a part of the library: docs/quantum-fluid.md is the guide.
+//
+//     import { Fluid, rubidium } from "./js/fluid.js";
+//     const gas = new Fluid({ n: 256, box: 236 });
+//     gas.imprint([{ x: -20, y: 0, sign: 1 }, { x: 20, y: 0, sign: -1 }]);
+//     gas.cool({ rate: (k) => 0.05 });
+//     gas.run(400);
+//     gas.vortices(); gas.spectra(); gas.flux([0.05, 0.1, 0.2]);
+//
+// The model is the Gross–Pitaevskii equation, iħ∂ψ/∂t = (−ħ²∇²/2m + V + g|ψ|²)ψ, in the units that belong to the fluid at its usual density n₀:
+// lengths in healing lengths ξ = ħ/√(m g n₀), times in ξ/c with the speed of sound c = √(g n₀/m), energies in μ = g n₀, and |ψ|² = 1 where nothing
+// is in the way. `rubidium` turns these into micrometres and milliseconds.
+
+const PI = Math.PI;
+const TAU = 2 * PI;
+/** How the density climbs out of a vortex: n = r²/(r² + CORE), which has the right slope in the middle (Bradley and Anderson, PRX 2, 041001). */
+export const CORE = 1 / 0.8249 ** 2;
+
+// --- transforms -----------------------------------------------------------------------------------------------------------------------------
+// The passes of evolve2d in js/qmkit.js, which keeps its own to itself: forward by decimation in frequency, back by decimation in time, so that
+// nothing is ever put in order. What is in between has the second axis first, and both in bit-reversed order.
+const plans = new Map();
+function planOf(n) {
+  if (!plans.has(n)) {
+    const p = { cos: new Float64Array(n), sin: new Float64Array(n), rev: new Uint32Array(n), odd: Math.log2(n) % 2 === 1 };
+    for (let k = 0; k < n; k++) {
+      p.cos[k] = Math.cos((TAU * k) / n);
+      p.sin[k] = -Math.sin((TAU * k) / n);
+      p.rev[k] = k & 1 ? (p.rev[k >> 1] >> 1) | (n >> 1) : p.rev[k >> 1] >> 1;
+    }
+    plans.set(n, p);
+  }
+  return plans.get(n);
+}
+function pairs(re, im, n) {
+  for (let blk = 0; blk < n; blk += 2) {
+    for (let p = blk * n, q = p + n; p < (blk + 1) * n; p++, q++) {
+      const [r, i] = [re[q], im[q]];
+      re[q] = re[p] - r;
+      im[q] = im[p] - i;
+      re[p] += r;
+      im[p] += i;
+    }
+  }
+}
+function forwardRows(re, im, n, { cos, sin, odd }) {
+  for (let len = n; len >= 4; len >>= 2) {
+    const quarter = len >> 2;
+    const st = n / len;
+    for (let blk = 0; blk < n; blk += len) {
+      for (let k = 0; k < quarter; k++) {
+        const w1r = cos[k * st], w1i = sin[k * st];
+        const w2r = cos[2 * k * st], w2i = sin[2 * k * st];
+        const w3r = cos[3 * k * st], w3i = sin[3 * k * st];
+        let i0 = (blk + k) * n;
+        let i1 = i0 + quarter * n, i2 = i1 + quarter * n, i3 = i2 + quarter * n;
+        for (const end = i0 + n; i0 < end; i0++, i1++, i2++, i3++) {
+          const s0r = re[i0] + re[i2], s0i = im[i0] + im[i2], d0r = re[i0] - re[i2], d0i = im[i0] - im[i2];
+          const s1r = re[i1] + re[i3], s1i = im[i1] + im[i3], d1r = re[i1] - re[i3], d1i = im[i1] - im[i3];
+          re[i0] = s0r + s1r;
+          im[i0] = s0i + s1i;
+          let r = s0r - s1r, i = s0i - s1i;
+          re[i1] = r * w2r - i * w2i;
+          im[i1] = r * w2i + i * w2r;
+          r = d0r + d1i;
+          i = d0i - d1r;
+          re[i2] = r * w1r - i * w1i;
+          im[i2] = r * w1i + i * w1r;
+          r = d0r - d1i;
+          i = d0i + d1r;
+          re[i3] = r * w3r - i * w3i;
+          im[i3] = r * w3i + i * w3r;
+        }
+      }
+    }
+  }
+  if (odd) pairs(re, im, n);
+}
+function inverseRows(re, im, n, { cos, sin, odd }) {
+  if (odd) pairs(re, im, n);
+  for (let len = odd ? 8 : 4; len <= n; len *= 4) {
+    const quarter = len >> 2;
+    const st = n / len;
+    for (let blk = 0; blk < n; blk += len) {
+      for (let k = 0; k < quarter; k++) {
+        const w1r = cos[k * st], w1i = -sin[k * st];
+        const w2r = cos[2 * k * st], w2i = -sin[2 * k * st];
+        const w3r = cos[3 * k * st], w3i = -sin[3 * k * st];
+        let i0 = (blk + k) * n;
+        let i1 = i0 + quarter * n, i2 = i1 + quarter * n, i3 = i2 + quarter * n;
+        for (const end = i0 + n; i0 < end; i0++, i1++, i2++, i3++) {
+          const c1r = re[i1] * w2r - im[i1] * w2i, c1i = re[i1] * w2i + im[i1] * w2r;
+          const c2r = re[i2] * w1r - im[i2] * w1i, c2i = re[i2] * w1i + im[i2] * w1r;
+          const c3r = re[i3] * w3r - im[i3] * w3i, c3i = re[i3] * w3i + im[i3] * w3r;
+          const s0r = re[i0] + c1r, s0i = im[i0] + c1i, s1r = re[i0] - c1r, s1i = im[i0] - c1i;
+          const d0r = c2r + c3r, d0i = c2i + c3i, d1r = c2r - c3r, d1i = c2i - c3i;
+          re[i0] = s0r + d0r;
+          im[i0] = s0i + d0i;
+          re[i1] = s1r - d1i;
+          im[i1] = s1i + d1r;
+          re[i2] = s0r - d0r;
+          im[i2] = s0i - d0i;
+          re[i3] = s1r + d1i;
+          im[i3] = s1i - d1r;
+        }
+      }
+    }
+  }
+}
+/** In place, in blocks that stay in the cache. */
+function transpose(a, n) {
+  for (let i0 = 0; i0 < n; i0 += 16) {
+    for (let j0 = i0; j0 < n; j0 += 16) {
+      for (let i = i0; i < i0 + 16 && i < n; i++) {
+        for (let j = i0 === j0 ? i + 1 : j0; j < j0 + 16 && j < n; j++) {
+          const v = a[i * n + j];
+          a[i * n + j] = a[j * n + i];
+          a[j * n + i] = v;
+        }
+      }
+    }
+  }
+}
+
+/** A square of n × n points, `side` across, and the waves that fit on it. Every table of waves is in the order that `forward` leaves them in. */
+export class Waves {
+  constructor(n, side) {
+    if (!(n >= 4) || (n & (n - 1)) !== 0) throw new RangeError(`the grid needs a power of two along each side, got ${n}`);
+    const { rev } = (this.plan = planOf(n));
+    const size = n * n;
+    Object.assign(this, { n, side, size, dx: side / n, dk: TAU / side });
+    this.x = Float64Array.from({ length: n }, (_, i) => (i + 0.5 - n / 2) * this.dx);
+    const along = Float64Array.from(rev, (f) => (f < n / 2 ? f : f - n) * this.dk);
+    const back = new Uint32Array(n); // where the wave that runs the other way is
+    for (let i = 0; i < n; i++) back[i] = rev[(n - rev[i]) % n];
+    for (const name of ["kx", "ky", "k2"]) this[name] = new Float64Array(size);
+    this.other = new Uint32Array(size);
+    this.ring = new Uint16Array(size);
+    for (let j = 0, q = 0; j < n; j++) {
+      for (let i = 0; i < n; i++, q++) {
+        this.kx[q] = along[i];
+        this.ky[q] = along[j];
+        this.k2[q] = along[i] ** 2 + along[j] ** 2;
+        this.other[q] = back[j] * n + back[i];
+        this.ring[q] = Math.round(Math.sqrt(this.k2[q]) / this.dk);
+      }
+    }
+    // A slope of the one wave that is its own opposite has no direction.
+    this.sx = this.kx.map((v) => (Math.abs(v) > (n / 2 - 0.5) * this.dk ? 0 : v));
+    this.sy = this.ky.map((v) => (Math.abs(v) > (n / 2 - 0.5) * this.dk ? 0 : v));
+  }
+  room() {
+    return { re: new Float64Array(this.size), im: new Float64Array(this.size) };
+  }
+  forward({ re, im }) {
+    const { n, plan } = this;
+    forwardRows(re, im, n, plan);
+    transpose(re, n);
+    transpose(im, n);
+    forwardRows(re, im, n, plan);
+  }
+  /** Back again, times `size`. */
+  inverse({ re, im }) {
+    const { n, plan } = this;
+    inverseRows(re, im, n, plan);
+    transpose(re, n);
+    transpose(im, n);
+    inverseRows(re, im, n, plan);
+  }
+}
+
+// --- the atoms ------------------------------------------------------------------------------------------------------------------------------
+export const RUBIDIUM = Object.freeze({ m: 1.443160648e-25, a: 100.4 * 5.29177210544e-11 }); // ⁸⁷Rb: kg, and m for two atoms that are both in F = 1 or both in F = 2, to about 1%
+const HBAR = 1.0545718176461563913e-34;
+/**
+ * The units of a flat gas of these atoms: `density` in atoms per µm², squeezed flat by a trap of `squeeze` kHz. `push` is g̃ = √(8π)·a/ℓ, the
+ * strength of the interaction without its units; `length` is ξ in µm, `time` ξ/c in ms, `speed` c in mm/s, `energy` μ/h in kHz and `atoms` how many
+ * there are to ξ². `flat` is μ over ħω of the squeeze, which has to be below 1 for the gas to have no thickness to speak of.
+ */
+export function scales({ density, squeeze, m, a }) {
+  const omega = TAU * 1e3 * squeeze;
+  const push = (Math.sqrt(8 * PI) * a) / Math.sqrt(HBAR / (m * omega));
+  const length = 1 / Math.sqrt(push * density * 1e12);
+  const speed = HBAR / (m * length);
+  const mu = m * speed * speed;
+  return { push, length: 1e6 * length, time: (1e3 * length) / speed, speed: 1e3 * speed, energy: (1e-3 * mu) / (TAU * HBAR), atoms: 1 / push, flat: mu / (HBAR * omega) };
+}
+export const rubidium = ({ density, squeeze }) => scales({ density, squeeze, ...RUBIDIUM });
+
+// --- vortices put in by hand ----------------------------------------------------------------------------------------------------------------
+/** ln θ₁(πz/L), on a torus twice as wide as the box: the flow around a vortex between four walls is that of the vortex and its mirror images. */
+function theta(x, y, wide) {
+  const [u, v] = [(PI * x) / wide, (PI * y) / wide];
+  let [re, im] = [0, 0];
+  for (let m = 0; m < 9; m++) {
+    const by = (m & 1 ? -1 : 1) * Math.exp(-PI * m * (m + 1));
+    const [s, c] = [Math.sin((2 * m + 1) * u), Math.cos((2 * m + 1) * u)];
+    re += by * s * Math.cosh((2 * m + 1) * v);
+    im += by * c * Math.sinh((2 * m + 1) * v);
+  }
+  return [re, im];
+}
+const lattices = new Map();
+/** That as phases e^{i·arg}, at every distance that a point can have from a vortex or an image of it: from −box to 2·box, always half a cell off. */
+function lattice(cells, dx) {
+  const key = `${cells} ${dx}`;
+  if (!lattices.has(key)) {
+    if (lattices.size > 1) lattices.clear();
+    const m = 3 * cells;
+    const [c, s] = [new Float32Array(m * m), new Float32Array(m * m)];
+    for (let i = 0, q = 0; i < m; i++) {
+      for (let j = 0; j < m; j++, q++) {
+        const [re, im] = theta((i - cells + 0.5) * dx, (j - cells + 0.5) * dx, 2 * cells * dx);
+        const r = Math.hypot(re, im) || 1;
+        c[q] = re / r;
+        s[q] = im / r;
+      }
+    }
+    lattices.set(key, { m, c, s });
+  }
+  return lattices.get(key);
+}
+
+const SLOW = 40; // ξ/c: a camera's loop takes what has not moved for this long for a hole and not for sound
+
+/** A random number from the normal distribution, from two uniform ones. */
+const normal = (random) => Math.sqrt(-2 * Math.log(1 - random())) * Math.cos(TAU * random());
+
+/** Adds a beam's potential where it is not too small to matter. */
+function spot(V, { x: X, y: Y, height, waist }, { x, n, dx }) {
+  const reach = 2.4 * waist;
+  const range = (at) => [Math.max(Math.ceil((at - reach - x[0]) / dx), 0), Math.min(Math.floor((at + reach - x[0]) / dx), n - 1)];
+  const [i0, i1] = range(X);
+  const [j0, j1] = range(Y);
+  const across = [];
+  for (let j = j0; j <= j1; j++) across.push(Math.exp(-2 * ((x[j] - Y) / waist) ** 2));
+  for (let i = i0; i <= i1; i++) {
+    const here = height * Math.exp(-2 * ((x[i] - X) / waist) ** 2);
+    for (let j = j0; j <= j1; j++) V[i * n + j] += here * across[j - j0];
+  }
+}
+
+/**
+ * `box` is the side of the square that holds the fluid, in ξ, in a grid of n × n points that are `dx` apart. Walls are `wall` high and climb over
+ * about `edge`. The longest step in time that the method takes is dx²/π.
+ */
+export class Fluid {
+  t = 0;
+  #count = 0;
+  #beams = [];
+  #cooler = null;
+  #warm = 0;
+  constructor({ n = 256, dx = 1, box = null, dt = 0.25 * dx * dx, wall = 5, edge = 1, psi = null } = {}) {
+    if (!(dt > 0 && dt <= (dx * dx) / PI)) throw new RangeError(`a step in time must be above 0 and at most dx²/π = ${(dx * dx) / PI}, got ${dt}`);
+    const grid = (this.grid = new Waves(n, n * dx));
+    // Whole cells, with a point in the middle of each, so that a vortex put in on a corner of a cell has its mirror images on corners too.
+    const cells = box === null ? n : 2 * Math.round(box / dx / 2);
+    if (cells > n || cells < 8) throw new RangeError(`the box must be between 8 cells and ${n * dx} wide, got ${box}`);
+    Object.assign(this, { n, dx, dt, dA: dx * dx, box: cells * dx, cells, open: box === null });
+    const { size, x } = grid;
+    this.walls = new Float64Array(size);
+    this.inside = new Uint8Array(size); // well inside, where vortices are looked for
+    const up = Float64Array.from(x, (v) => (this.open ? -1e9 : Math.abs(v) - this.box / 2));
+    for (let i = 0, q = 0; i < n; i++) {
+      for (let j = 0; j < n; j++, q++) {
+        const out = Math.max(up[i], up[j]);
+        this.walls[q] = out < -20 * edge ? 0 : (wall / 2) * (1 + Math.tanh(out / edge));
+        this.inside[q] = out < -3 ? 1 : 0;
+      }
+    }
+    this.V = Float64Array.from(this.walls); // all of it, beams and loop too
+    this.control = new Float64Array(size);
+    this.turn = { c: new Float64Array(size), s: new Float64Array(size) };
+    for (let q = 0; q < size; q++) {
+      this.turn.c[q] = Math.cos((-grid.k2[q] * dt) / 2) / size;
+      this.turn.s[q] = Math.sin((-grid.k2[q] * dt) / 2) / size;
+    }
+    this.psi = grid.room();
+    this.spare = [grid.room(), grid.room(), grid.room()];
+    this.density = new Float64Array(size);
+    this.work = 0; // that the loop has done on the fluid
+    if (psi) {
+      this.psi.re.set(psi.re);
+      this.psi.im.set(psi.im);
+    } else {
+      this.psi.re.forEach((_, q) => (this.psi.re[q] = Math.sqrt(Math.max(1 - this.walls[q], 0))));
+      this.settle(12);
+    }
+  }
+
+  // --- what acts on it --------------------------------------------------------------------------------------------------------------------
+  /**
+   * Beams of light that push the atoms away: a function of the time that gives a list of `{ x, y, height, waist }`, whose potential is
+   * height·e^{−2r²/waist²}, or null for none.
+   */
+  stir(beams) {
+    this.moving = beams;
+    this.#build();
+  }
+  /** A potential of your own, one number to a point, on top of the walls. It stays until another is given. */
+  block(V) {
+    this.fixed = V;
+    this.#build();
+  }
+  /**
+   * The loop. It looks at the density every `every` steps and answers with a potential whose part with the wave number k is 2·rate(k)/k² times how fast
+   * that part of the density changes. That takes a sound wave's energy away, and its amplitude fades as e^{−rate·t}; where `rate` is below 0
+   * it feeds the wave. `most` is the deepest potential it can make. `delay` counts looks between seeing and
+   * acting: a time T late, sound fades at rate·cos(ωT), so it is fed from a quarter of its period to three quarters, and cooled again about a whole period late.
+   *
+   * By itself it sees the density as it is. With `camera: { light, efficiency, blur, atoms, memory }` it goes by pictures: `light` is the strength κ of the
+   * measurement, the rate at which it scatters the phase of the atoms at each place, `blur` the finest detail it carries, `atoms` how many are in ξ²,
+   * and `memory` the longest time over which the loop averages, however faint the pictures are. `random` gives numbers from 0 to 1.
+   */
+  cool(options) {
+    if (!options) {
+      this.#cooler = null;
+      this.control.fill(0);
+      return this.#build();
+    }
+    const { rate, every = 2, most = Infinity, delay = 0, camera = null, random = Math.random } = options;
+    const { size, k2 } = this.grid;
+    const gain = new Float64Array(size);
+    for (let q = 0; q < size; q++) gain[q] = k2[q] > 0 ? (2 * rate(Math.sqrt(k2[q]))) / k2[q] / size : 0;
+    const before = this.#cooler;
+    this.#cooler = {
+      gain, every, most, delay, camera, random, at: this.#count, waiting: [], again: null,
+      last: before?.last ?? null, taken: Float64Array.from(this.#look()),
+    };
+    if (camera) {
+      const { light, efficiency, blur, atoms, memory = Infinity } = camera;
+      const { grid } = this;
+      const time = every * this.dt;
+      const soft = Float64Array.from(k2, (v) => Math.exp((-v * blur * blur) / 2));
+      const turn = { c: new Float64Array(size), s: new Float64Array(size), w: new Float64Array(size) };
+      const [first, second] = [new Float64Array(size), new Float64Array(size)];
+      for (let q = 0; q < size; q++) {
+        const w = Math.sqrt(k2[q] * (1 + k2[q] / 4)) || 1e-9;
+        [turn.w[q], turn.c[q], turn.s[q]] = [w, Math.cos(w * time), Math.sin(w * time)];
+        // The light's kicks against the camera's noise: √(D/R), for D = κk⁴ and R = 1/(4ηκ·atoms²), both seen through the blur.
+        const known = 2 * Math.sqrt(efficiency) * light * atoms * k2[q] * soft[q] ** 2;
+        let much = known > 0 ? (known * known) / (Math.sqrt(w ** 4 + known * known) + w * w) : 0;
+        much = Math.max(much, k2[q] > 0 ? soft[q] ** 4 / (2 * memory * memory) : 0); // but where the light carries little, there is little to go by
+        const by = soft[q] > 1e-3 ? time / soft[q] : 0;
+        [first[q], second[q]] = [Math.min(Math.sqrt(2 * much) * by, 1), much * by];
+      }
+      Object.assign(this.#cooler, {
+        soft, turn, first, second, seen: 0, q: grid.room(), p: grid.room(), mean: grid.room(), share: 1 - Math.exp(-time / SLOW),
+        grain: 1 / (atoms * Math.sqrt(4 * efficiency * light * time * this.dA)), kick: Math.sqrt((light * time) / this.dA),
+      });
+    }
+  }
+  /** A thermal cloud that rubs on the fluid at every scale alike, for comparison: (i − γ)ħ∂ψ/∂t = (H − μ)ψ. */
+  warm(gamma) {
+    this.#warm = gamma;
+    const { k2, size } = this.grid;
+    for (let q = 0; q < size; q++) {
+      const fade = Math.exp((-gamma * k2[q] * this.dt) / 2) / size;
+      this.turn.c[q] = Math.cos((-k2[q] * this.dt) / 2) * fade;
+      this.turn.s[q] = Math.sin((-k2[q] * this.dt) / 2) * fade;
+    }
+  }
+
+  // --- its motion ---------------------------------------------------------------------------------------------------------------------------
+  run(steps = 1) {
+    const { grid, psi, turn } = this;
+    this.#kick(0.5);
+    for (let s = 1; s <= steps; s++) {
+      grid.forward(psi);
+      const { re, im } = psi;
+      for (let q = 0; q < re.length; q++) {
+        const r = re[q] * turn.c[q] - im[q] * turn.s[q];
+        im[q] = re[q] * turn.s[q] + im[q] * turn.c[q];
+        re[q] = r;
+      }
+      grid.inverse(psi);
+      this.#count++;
+      this.t += this.dt;
+      this.#answer();
+      this.#build();
+      this.#kick(s < steps ? 1 : 0.5);
+    }
+    return this;
+  }
+  /** Turns every phase by the potential and the push for this share of a step. */
+  #kick(share) {
+    const { V, psi: { re, im } } = this;
+    const by = -share * this.dt;
+    const rub = this.#warm;
+    for (let q = 0; q < re.length; q++) {
+      const [a, b] = [re[q], im[q]];
+      const u = by * (V[q] + a * a + b * b - 1);
+      let [c, s] = [1, u];
+      if (u < 0.3 && u > -0.3) { // the usual case, good to 1e-11
+        const w = u * u;
+        c = 1 - w * (0.5 - w * (1 / 24 - w * (1 / 720 - w / 40320)));
+        s = u * (1 - w * (1 / 6 - w * (1 / 120 - w * (1 / 5040 - w / 362880))));
+      } else {
+        c = Math.cos(u);
+        s = Math.sin(u);
+      }
+      if (rub) {
+        const f = Math.exp(rub * u);
+        c *= f;
+        s *= f;
+      }
+      re[q] = a * c - b * s;
+      im[q] = a * s + b * c;
+    }
+  }
+  #look() {
+    const { density, psi: { re, im } } = this;
+    for (let q = 0; q < density.length; q++) density[q] = re[q] * re[q] + im[q] * im[q];
+    return density;
+  }
+  #answer() {
+    const it = this.#cooler;
+    if (!it || this.#count - it.at < it.every) return;
+    it.at = this.#count;
+    const { control, grid, spare: [z] } = this;
+    const { size } = grid;
+    const time = it.every * this.dt;
+    const n = this.#look();
+    let done = 0;
+    for (let q = 0; q < size; q++) {
+      done -= control[q] * (n[q] - it.taken[q]);
+      it.taken[q] = n[q];
+    }
+    this.work += done * this.dA;
+    if (it.camera) this.#watch(it, z, time);
+    else {
+      if (!it.last) {
+        it.last = Float64Array.from(n);
+        return;
+      }
+      for (let q = 0; q < size; q++) {
+        z.re[q] = (n[q] - it.last[q]) / time;
+        z.im[q] = 0;
+        it.last[q] = n[q];
+      }
+      grid.forward(z);
+      for (let q = 0; q < size; q++) {
+        z.re[q] *= it.gain[q];
+        z.im[q] *= it.gain[q];
+      }
+      grid.inverse(z);
+    }
+    let next = z.re;
+    if (it.delay) {
+      it.waiting.push(Float64Array.from(next));
+      if (it.waiting.length <= it.delay) return;
+      next = it.waiting.shift();
+    }
+    for (let q = 0; q < size; q++) control[q] = Math.min(Math.max(next[q], -it.most), it.most);
+  }
+  /**
+   * One picture, and what the loop makes of it. Each wave of the density is taken for an oscillator with the frequency of sound, which the light
+   * shakes: `q` is where the loop thinks it stands and `p` how fast it changes. A picture corrects both by the gains of the steady Kalman filter.
+   * What stays as it is for a long time, such as the holes of vortices, is no sound, so its mean is taken out first.
+   */
+  #watch(it, z, time) {
+    const { grid, density: n, psi: { re, im } } = this;
+    const { size, other } = grid;
+    const { q: x, p: v, mean, soft, turn, first, second, gain, share } = it;
+    // The density with the camera's noise, and beside it the random phases that the light leaves behind, in one transform.
+    for (let q = 0; q < size; q++) {
+      z.re[q] = n[q];
+      z.im[q] = it.kick * normal(it.random);
+    }
+    grid.forward(z);
+    const noise = it.grain * Math.sqrt(size / 2);
+    for (let q = 0; q < size; q++) {
+      const o = other[q];
+      if (o < q) continue; // the wave that runs the other way is its mirror image
+      const [br, bi] = [((z.im[q] + z.im[o]) / 2) * soft[q], ((z.re[o] - z.re[q]) / 2) * soft[q]];
+      let [yr, yi] = [((z.re[q] + z.re[o]) / 2) * soft[q], ((z.im[q] - z.im[o]) / 2) * soft[q]];
+      const alone = o === q ? Math.SQRT2 : 1;
+      yr += alone * noise * normal(it.random);
+      if (o !== q) yi += noise * normal(it.random);
+      if (it.seen === 0) [mean.re[q], mean.im[q]] = [yr, yi];
+      mean.re[q] += share * (yr - mean.re[q]);
+      mean.im[q] += share * (yi - mean.im[q]);
+      // On to the time of this picture, with the push of the potential that has been there meanwhile.
+      const push = (gain[q] * size * grid.k2[q]) * time;
+      const [c, s, w] = [turn.c[q], turn.s[q], turn.w[q]];
+      const [pr, pi] = [v.re[q] * (1 - push), v.im[q] * (1 - push)];
+      let [xr, xi] = [x.re[q] * c + (pr * s) / w, x.im[q] * c + (pi * s) / w];
+      let [wr, wi] = [pr * c - x.re[q] * w * s, pi * c - x.im[q] * w * s];
+      const [er, ei] = [yr - mean.re[q] - soft[q] * xr, yi - mean.im[q] - soft[q] * xi];
+      xr += first[q] * er;
+      xi += first[q] * ei;
+      wr += second[q] * er;
+      wi += second[q] * ei;
+      [x.re[q], x.im[q], v.re[q], v.im[q]] = [xr, xi, wr, wi];
+      // The answer in the real part, and the kick in the imaginary one: A + iB, and the same for the mirror image.
+      const [ar, ai] = [gain[q] * wr, gain[q] * wi];
+      z.re[q] = ar - bi / size;
+      z.im[q] = ai + br / size;
+      if (o !== q) {
+        z.re[o] = ar + bi / size;
+        z.im[o] = -ai + br / size;
+      }
+    }
+    it.seen++;
+    grid.inverse(z);
+    for (let q = 0; q < size; q++) {
+      const [c, s] = [Math.cos(z.im[q]), Math.sin(z.im[q])];
+      const r = re[q] * c - im[q] * s;
+      im[q] = re[q] * s + im[q] * c;
+      re[q] = r;
+    }
+  }
+  /** Adds up everything that pushes on the atoms now. */
+  #build() {
+    const { V, walls, control, fixed, grid: { x }, n, dx } = this;
+    if (fixed) for (let q = 0; q < V.length; q++) V[q] = walls[q] + control[q] + fixed[q];
+    else for (let q = 0; q < V.length; q++) V[q] = walls[q] + control[q];
+    this.#beams = this.moving?.(this.t) ?? [];
+    for (const beam of this.#beams) spot(V, beam, { x, n, dx });
+  }
+  get beams() {
+    return this.#beams;
+  }
+  /** Lets it come to rest for a while, with what is in the way held still: steps in imaginary time. */
+  settle(time) {
+    const { grid, psi, V } = this;
+    const { size, k2 } = grid;
+    this.#build();
+    const step = 0.2;
+    const fade = Float64Array.from(k2, (v) => Math.exp((-v * step) / 2) / size);
+    const press = () => {
+      for (let q = 0; q < size; q++) {
+        const f = Math.exp((-step / 2) * (V[q] + psi.re[q] ** 2 + psi.im[q] ** 2 - 1));
+        psi.re[q] *= f;
+        psi.im[q] *= f;
+      }
+    };
+    for (let i = 0; i < Math.round(time / step); i++) {
+      press();
+      grid.forward(psi);
+      for (let q = 0; q < size; q++) {
+        psi.re[q] *= fade[q];
+        psi.im[q] *= fade[q];
+      }
+      grid.inverse(psi);
+      press();
+    }
+    if (this.#cooler) [this.#cooler.last, this.#cooler.taken] = [null, Float64Array.from(this.#look())];
+  }
+  /** Puts vortices in, at the nearest corner between four points, each with the flow that the walls make of it, and lets them settle. */
+  imprint(list) {
+    const { n, dx, cells, psi: { re, im } } = this;
+    const from = (n - cells) / 2;
+    const { m, c, s } = lattice(cells, dx);
+    const corner = (v) => Math.min(Math.max(Math.round(v / dx + cells / 2), 1), cells - 1);
+    for (const { x, y, sign } of list) {
+      const [a, b] = [corner(x), corner(y)];
+      for (const [u, v, way] of [[a, b, sign], [-a, b, -sign], [a, -b, -sign], [-a, -b, sign]]) {
+        const real = u > 0 && v > 0;
+        for (let i = 0; i < n; i++) {
+          // Outside the box there is next to nothing to turn.
+          const p = Math.min(Math.max(i - from, 0), cells - 1);
+          for (let j = 0, q = i * n; j < n; j++, q++) {
+            const o = Math.min(Math.max(j - from, 0), cells - 1);
+            const at = (p - u + cells) * m + o - v + cells;
+            let [k, l] = [c[at], way * s[at]];
+            if (real) {
+              const r2 = ((p + 0.5 - u) ** 2 + (o + 0.5 - v) ** 2) * dx * dx;
+              const low = Math.sqrt(r2 / (r2 + CORE));
+              k *= low;
+              l *= low;
+            }
+            const r = re[q] * k - im[q] * l;
+            im[q] = re[q] * l + im[q] * k;
+            re[q] = r;
+          }
+        }
+      }
+    }
+    this.settle(3);
+  }
+  /** Shakes it: a potential of random waves, `strong` in size and with wave numbers around `k`, for an instant. What comes of it is sound. */
+  shake({ strong, k, wide = k / 3, random }) {
+    const { grid, psi: { re, im }, spare: [z] } = this;
+    for (let q = 0; q < grid.size; q++) [z.re[q], z.im[q]] = [normal(random), 0];
+    grid.forward(z);
+    let sum = 0;
+    for (let q = 0; q < grid.size; q++) {
+      const f = Math.exp(-((Math.sqrt(grid.k2[q]) - k) ** 2) / (2 * wide * wide));
+      z.re[q] *= f;
+      z.im[q] *= f;
+    }
+    grid.inverse(z);
+    for (const v of z.re) sum += v * v;
+    const by = strong / Math.sqrt(sum / grid.size);
+    for (let q = 0; q < grid.size; q++) {
+      const [c, s] = [Math.cos(by * z.re[q]), Math.sin(by * z.re[q])];
+      const r = re[q] * c - im[q] * s;
+      im[q] = re[q] * s + im[q] * c;
+      re[q] = r;
+    }
+  }
+
+  // --- what is measured ---------------------------------------------------------------------------------------------------------------------
+  /**
+   * The energy above that of the fluid at rest, in units of μ·n₀ξ², in its parts, and where it sits: `{ k, vortical, sound, pressure, squeezed }`, one
+   * number to each ring of wave numbers, so that their sum times `dk` is that part's energy. √n·v is split into a part without divergence,
+   * the flow around vortices, and one without curl, that of sound. `pressure` is the quantum pressure, |∇√n|²/2, and `squeezed` (n − 1)²/2.
+   */
+  spectra() {
+    const { grid, psi, spare: [z, u, w], dA } = this;
+    const { size, n, kx, ky, k2, other, ring, dk } = grid;
+    this.#slopes(u, w);
+    // Two real fields to each transform. First √n·v.
+    for (let q = 0; q < size; q++) {
+      const [a, b] = [psi.re[q], psi.im[q]];
+      const r = 1 / Math.max(Math.hypot(a, b), 1e-9);
+      const [ax, bx, ay, by] = [u.re[q], u.im[q], w.re[q], w.im[q]];
+      z.re[q] = (a * bx - b * ax) * r;
+      z.im[q] = (a * by - b * ay) * r;
+      u.re[q] = (a * ax + b * bx) * r;
+      u.im[q] = (a * ay + b * by) * r;
+      w.re[q] = this.inside[q] ? a * a + b * b - 1 : 0;
+      w.im[q] = 0;
+    }
+    const rings = Math.floor(n / 2);
+    const [vortical, sound, pressure, squeezed] = Array.from({ length: 4 }, () => new Float64Array(rings + 1));
+    for (const f of [z, u, w]) grid.forward(f);
+    const per = dA / size / 2 / dk;
+    for (let q = 0; q < size; q++) {
+      const r = ring[q];
+      if (r > rings) continue;
+      const o = other[q];
+      const [xr, xi, yr, yi] = [z.re[q] + z.re[o], z.im[q] - z.im[o], z.im[q] + z.im[o], z.re[o] - z.re[q]]; // twice each
+      const along = k2[q] > 0 ? ((kx[q] * xr + ky[q] * yr) ** 2 + (kx[q] * xi + ky[q] * yi) ** 2) / k2[q] : 0;
+      const all = xr * xr + xi * xi + yr * yr + yi * yi;
+      sound[r] += (along / 4) * per;
+      vortical[r] += ((all - along) / 4) * per;
+      pressure[r] += (u.re[q] ** 2 + u.im[q] ** 2) * per;
+      squeezed[r] += (w.re[q] ** 2 + w.im[q] ** 2) * per;
+    }
+    return { k: Float64Array.from({ length: rings + 1 }, (_, i) => i * dk), dk, vortical, sound, pressure, squeezed };
+  }
+  /** ∂ψ/∂x and ∂ψ/∂y. */
+  #slopes(u, w, psi = this.psi) {
+    const { grid } = this;
+    const { size, sx, sy } = grid;
+    u.re.set(psi.re);
+    u.im.set(psi.im);
+    grid.forward(u);
+    for (let q = 0; q < size; q++) {
+      const [a, b] = [u.re[q] / size, u.im[q] / size];
+      w.re[q] = -sy[q] * b;
+      w.im[q] = sy[q] * a;
+      u.re[q] = -sx[q] * b;
+      u.im[q] = sx[q] * a;
+    }
+    grid.inverse(u);
+    grid.inverse(w);
+  }
+  /** All the energy there is, less that of as many atoms with n = 1 and nothing in the way: Σ |∇ψ|²/2 + V|ψ|² + (|ψ|² − 1)²/2, with the walls and the beams and without the loop. */
+  energy() {
+    const { grid, psi, V, control, spare: [z], dA } = this;
+    const { size, k2 } = grid;
+    z.re.set(psi.re);
+    z.im.set(psi.im);
+    grid.forward(z);
+    let sum = 0;
+    for (let q = 0; q < size; q++) sum += (0.5 * k2[q] * (z.re[q] ** 2 + z.im[q] ** 2)) / size;
+    for (let q = 0; q < size; q++) {
+      const n = psi.re[q] ** 2 + psi.im[q] ** 2;
+      sum += (V[q] - control[q]) * n + 0.5 * n * n - n;
+    }
+    return sum * dA;
+  }
+  /** How many atoms there are, in units of n₀ξ². */
+  atoms() {
+    return this.#look().reduce((s, v) => s + v, 0) * this.dA;
+  }
+  /**
+   * The vortices, as `[{ x, y, sign }]`: places that the phase runs around once. Only well inside the box, and not where a beam has pushed the atoms
+   * away, since a phase means nothing where there are none.
+   */
+  vortices() {
+    const { n, dx, inside, psi: { re, im }, V, walls, control, grid: { x } } = this;
+    const phase = (this.phase ??= new Float32Array(n * n));
+    for (let q = 0; q < phase.length; q++) phase[q] = Math.atan2(im[q], re[q]);
+    const wrap = (v) => (v > PI ? v - TAU : v < -PI ? v + TAU : v);
+    const out = [];
+    for (let i = 0; i < n - 1; i++) {
+      for (let j = 0, q = i * n; j < n - 1; j++, q++) {
+        if (!inside[q]) continue;
+        const [a, b, c, d] = [phase[q], phase[q + n], phase[q + n + 1], phase[q + 1]];
+        const round = wrap(b - a) + wrap(c - b) + wrap(d - c) + wrap(a - d);
+        if (Math.abs(round) < 1) continue;
+        if (V[q] - walls[q] - control[q] > 0.4) continue;
+        // Where the plane through the four corners is zero.
+        const [r, s] = [re, im].map((f) => [(f[q] + f[q + n] + f[q + 1] + f[q + n + 1]) / 4, (f[q + n] + f[q + n + 1] - f[q] - f[q + 1]) / 2, (f[q + 1] + f[q + n + 1] - f[q] - f[q + n]) / 2]);
+        const det = r[1] * s[2] - r[2] * s[1];
+        const at = [(r[2] * s[0] - r[0] * s[2]) / det, (r[0] * s[1] - r[1] * s[0]) / det].map((v) => (Math.abs(v) < 0.5 ? v : Math.sign(v) * 0.5 || 0));
+        out.push({ x: x[i] + (0.5 + at[0]) * dx, y: x[j] + (0.5 + at[1]) * dx, sign: round > 0 ? 1 : -1 });
+      }
+    }
+    return out;
+  }
+  /**
+   * Who gives energy to the motion at large scales. For each K the density and the current are smoothed with e^{−k²/2K²}, and `held` is the energy of
+   * that smooth motion, ∫|j̄|²/2n̄. It changes by what comes `up` from the smaller scales through the stresses that the smoothing hides, by the
+   * pressure where the smooth flow spreads or converges (`pressure`), by the `beams` with the walls, and by the `loop`: these four add up to its rate
+   * of change. `up` below zero is energy handed down, as in a stirred cup of tea; above zero it is an inverse transfer.
+   */
+  flux(list) {
+    const { grid, psi, V, control, spare: [z, u, w] } = this;
+    const { size, k2 } = grid;
+    const coarse = this.#coarse();
+    const { small, pick } = coarse;
+    // Pairs of real fields, each as one complex one, in waves that the smaller grid has too.
+    const kept = [];
+    const keep = (a, b) => {
+      for (let q = 0; q < size; q++) [z.re[q], z.im[q]] = [a(q), b(q)];
+      grid.forward(z);
+      const it = small.room();
+      for (let p = 0; p < small.size; p++) if (pick[p] >= 0) [it.re[p], it.im[p]] = [z.re[pick[p]] / size, z.im[pick[p]] / size];
+      kept.push(it);
+    };
+    const { re: a, im: b } = psi;
+    this.#slopes(u, w);
+    const [ux, uy] = [u, w].map((f) => ({ re: Float64Array.from(f.re), im: Float64Array.from(f.im) }));
+    // The density and what the pressure and the stresses add up to along the diagonal.
+    const bump = grid.room();
+    for (let q = 0; q < size; q++) bump.re[q] = a[q] * a[q] + b[q] * b[q];
+    const dens = Float64Array.from(bump.re);
+    grid.forward(bump);
+    for (let q = 0; q < size; q++) {
+      bump.re[q] *= (0.25 * k2[q]) / size;
+      bump.im[q] *= (0.25 * k2[q]) / size;
+    }
+    grid.inverse(bump);
+    const trace = (q) => (ux.re[q] ** 2 + ux.im[q] ** 2 + uy.re[q] ** 2 + uy.im[q] ** 2 + bump.re[q] + dens[q] * dens[q]) / 2;
+    keep((q) => dens[q], trace);
+    keep((q) => a[q] * ux.im[q] - b[q] * ux.re[q], (q) => a[q] * uy.im[q] - b[q] * uy.re[q]);
+    // How the current changes under a part h = Hψ of the motion: with ψ̇ = −ih it is Re(h̄∇ψ − ψ̄∇h).
+    const h = grid.room();
+    const pushed = (part) => {
+      part(h);
+      this.#slopes(u, w, h);
+      const change = (s, d) => (q) => h.re[q] * s.re[q] + h.im[q] * s.im[q] - a[q] * d.re[q] - b[q] * d.im[q];
+      keep(change(ux, u), change(uy, w));
+    };
+    pushed((h) => {
+      h.re.set(a);
+      h.im.set(b);
+      grid.forward(h);
+      for (let q = 0; q < size; q++) {
+        h.re[q] *= (0.5 * k2[q]) / size;
+        h.im[q] *= (0.5 * k2[q]) / size;
+      }
+      grid.inverse(h);
+      for (let q = 0; q < size; q++) {
+        h.re[q] += dens[q] * a[q];
+        h.im[q] += dens[q] * b[q];
+      }
+    });
+    const change = Float64Array.from({ length: size }, (_, q) => 2 * (a[q] * h.im[q] - b[q] * h.re[q]));
+    keep((q) => change[q], () => 0);
+    const by = (field) => pushed((h) => {
+      for (let q = 0; q < size; q++) {
+        const v = field(q);
+        h.re[q] = v * a[q];
+        h.im[q] = v * b[q];
+      }
+    });
+    by((q) => V[q] - control[q]);
+    by((q) => control[q]);
+    const dS = small.dx * small.dx;
+    const f = kept.map(() => small.room());
+    const [g, d] = [small.room(), small.room()];
+    return list.map((K) => {
+      kept.forEach((it, i) => {
+        for (let p = 0; p < small.size; p++) {
+          const soft = Math.exp(-small.k2[p] / (2 * K * K));
+          f[i].re[p] = it.re[p] * soft;
+          f[i].im[p] = it.im[p] * soft;
+        }
+        small.inverse(f[i]);
+      });
+      const [{ re: dn, im: tr }, { re: jx, im: jy }, { re: ax, im: ay }, { re: grow }, { re: bx, im: by_ }, { re: cx, im: cy }] = f;
+      // ∇·ū, both components in one transform again.
+      for (let p = 0; p < small.size; p++) {
+        const rho = Math.max(dn[p], 1e-3);
+        g.re[p] = jx[p] / rho;
+        g.im[p] = jy[p] / rho;
+      }
+      const [vx, vy] = [Float64Array.from(g.re), Float64Array.from(g.im)];
+      small.forward(g);
+      for (let p = 0; p < small.size; p++) {
+        const o = small.other[p];
+        const [xr, xi, yr, yi] = [g.re[p] + g.re[o], g.im[p] - g.im[o], g.im[p] + g.im[o], g.re[o] - g.re[p]];
+        d.re[p] = -(small.sx[p] * xi + small.sy[p] * yi) / 2 / small.size;
+        d.im[p] = (small.sx[p] * xr + small.sy[p] * yr) / 2 / small.size;
+      }
+      small.inverse(d);
+      let [held, pressure, inner, beams, loop] = [0, 0, 0, 0, 0];
+      for (let p = 0; p < small.size; p++) {
+        const v2 = vx[p] * vx[p] + vy[p] * vy[p];
+        held += 0.5 * dn[p] * v2;
+        pressure += (tr[p] - 0.5 * dn[p] * v2) * d.re[p];
+        inner += vx[p] * ax[p] + vy[p] * ay[p] - 0.5 * v2 * grow[p];
+        beams += vx[p] * bx[p] + vy[p] * by_[p];
+        loop += vx[p] * cx[p] + vy[p] * cy[p];
+      }
+      return { K, held: held * dS, up: (inner - pressure) * dS, pressure: pressure * dS, beams: beams * dS, loop: loop * dS };
+    });
+  }
+  /** Half as many points each way, and where each of its waves is among those of the full grid. */
+  #coarse() {
+    if (this.coarse) return this.coarse;
+    const { grid, n } = this;
+    const small = new Waves(n / 2, grid.side);
+    const at = new Map();
+    const name = (g, q) => Math.round(g.kx[q] / g.dk) * 65536 + Math.round(g.ky[q] / g.dk);
+    for (let q = 0; q < grid.size; q++) at.set(name(grid, q), q);
+    const edge = n / 4;
+    const pick = Int32Array.from({ length: small.size }, (_, p) => (Math.round(Math.abs(small.kx[p]) / small.dk) >= edge || Math.round(Math.abs(small.ky[p]) / small.dk) >= edge ? -1 : at.get(name(small, p))));
+    return (this.coarse = { small, pick });
+  }
+}
+
+/** The share of vortices whose nearest neighbour turns the same way: ½ for signs drawn by lot, less for pairs and more for groups. */
+export function likeness(list) {
+  if (list.length < 2) return 0.5;
+  let same = 0;
+  for (const a of list) {
+    let [far, sign] = [Infinity, 0];
+    for (const b of list) {
+      const d = (a.x - b.x) ** 2 + (a.y - b.y) ** 2;
+      if (d < far && a !== b) [far, sign] = [d, b.sign];
+    }
+    if (sign === a.sign) same++;
+  }
+  return same / list.length;
+}

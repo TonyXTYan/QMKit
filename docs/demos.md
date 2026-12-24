@@ -257,6 +257,7 @@ last pulse, and its picture in space and time. `demos/interferometer.js` is the 
 `demos/atoms.js` works out the levels and clouds of whole atoms, one electron after the other, and `demos/elements.js` has what is measured of
 them. `demos/periodic.js` is the game made of both.
 `demos/feedback-cooling.js` follows a state that is watched, as a hill by formula or as a density matrix, and `demos/calm-condensate.js` a wave on a grid with a camera and a loop beside it.
+`demos/quantum-fluid.js` has a flat condensate with vortices, whose physics is in `js/fluid.js`: [its page](quantum-fluid.md) says what that can do.
 `demos/spectra.js` has the lines of nine elements from NIST, and says which of them a star of any temperature shows and how strongly.
 `demos/starlight.js` is the game made of it.
 `demos/density-matrix.js` has what can be done to a small density matrix by hand: the room that an entry has while the others stay, the nearest

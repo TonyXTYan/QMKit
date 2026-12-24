@@ -112,6 +112,7 @@ one and a flat picture where there is not. The pages load one font from Google F
 | `js/qmkit.js` | JavaScript track, one dependency-free ES module |
 | `js/stirap.js` | stimulated Raman adiabatic passage, for one demo. In JavaScript only, so not a part of the library |
 | `js/free-flight.js` | free flight into the far field, for one demo. In JavaScript only, so not a part of the library |
+| `js/fluid.js` | a two-dimensional quantum fluid with vortices, beams and a loop, and its spectra, for one demo. In JavaScript only, so not a part of the library |
 | `js/rice-mele.js` | a Thouless pump, for one demo. In JavaScript only, so not a part of the library |
 | `rust/qmkit-core/` | Rust track core |
 | `rust/qmkit-wasm/` | the core compiled to WebAssembly, with its loader `js/qmkit_wasm.js` |
