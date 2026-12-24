@@ -183,6 +183,8 @@ const SLOW = { start: 25, frame: 4 }; // and where another backend is worth a tr
 const median = (list) => [...list].sort((a, b) => a - b)[list.length >> 1];
 
 /**
+ * `find(name)` gives the demo, or a promise of it, and `send` takes the answers.
+ *
  * A run at the other end of a line: it takes one message at a time and answers each with a frame. A view talks to one of these,
  * and it makes no difference to the view whether that is in the same thread or in a worker.
  *
@@ -288,7 +290,7 @@ export function engine(find, send) {
     const from = now();
     let fresh = Boolean(open || reset);
     if (open) {
-      const demo = find(open.name);
+      const demo = yield find(open.name);
       fixed = Boolean(open.fixed);
       const params = settle(demo, open.params);
       const on = yield* chosen(demo, params);

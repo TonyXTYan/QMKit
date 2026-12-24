@@ -1,4 +1,5 @@
-// Every demo, in the order of the grid, which has a part for each `kind`. A new one is a file of its own and a line in each list here; its page follows by itself.
+// Every demo, in the order of the grid, which has a part for each `kind`. A new one is a file of its own, called by its
+// name, and a line in each list here; its page follows by itself. A page that shows one demo loads that one alone: open.js.
 
 import bell from "./bell.js";
 import blochOscillations from "./bloch-oscillations.js";
@@ -32,7 +33,8 @@ import referenceFrames from "./reference-frames.js";
 import sandbox from "./sandbox.js";
 import sculptor from "./sculptor.js";
 import shor from "./shor.js";
-import { aharonovBohm, doubleSlit } from "./slits.js";
+import aharonovBohm from "./aharonov-bohm.js";
+import doubleSlit from "./double-slit.js";
 import squeezing from "./squeezing.js";
 import starlight from "./starlight.js";
 import sternGerlach from "./stern-gerlach.js";
@@ -42,6 +44,7 @@ import teleportation from "./teleportation.js";
 import topologicalConveyor from "./topological-conveyor.js";
 import tunnelling from "./tunnelling.js";
 import zeno from "./zeno.js";
+import { know } from "./kit/known.js";
 
 export const demos = [
   tunnelling, doubleSlit, pathIntegral, aharonovBohm, carpet, blochOscillations, cat, qubitDecoherence, hydrogen,
@@ -52,4 +55,5 @@ export const demos = [
   densityMatrix, numberStates,
   bragg, superposedBragg,
 ];
+demos.forEach(know);
 export const find = (name) => demos.find((demo) => demo.name === name);

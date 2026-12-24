@@ -25,6 +25,13 @@ import { Cloud, Fog } from "./volume.js";
  *   dense      the most pixels it is drawn with for each point, 2 by default
  */
 
+export const LARGEST = 4096; // pixels a side of a picture to keep: some phones draw nothing larger
+/** The size of a picture on the screen, or as much of it as a film can have. */
+export const within = (width, height) => {
+  const by = Math.min(1, LARGEST / Math.max(width, height));
+  return { width: Math.floor(width * by), height: Math.floor(height * by) };
+};
+
 /** Pixels to a point in the parts of a still that are pixels: about `fine`, but no more than programs that read SVG take in one picture. */
 const density = (fine, { w, h }) => Math.min(fine, Math.sqrt(2.2e6 / (w * h)));
 

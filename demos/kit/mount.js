@@ -4,9 +4,9 @@
 import { holds, settle } from "./define.js";
 import { themeOf } from "./draw.js";
 import { play as sound } from "./effects.js";
-import { film, picture, recording, within } from "./film.js";
 import { connect } from "./line.js";
-import { Turntable, draw as drawStill } from "./pictures.js";
+import { film } from "./later.js";
+import { Turntable, draw as drawStill, within } from "./pictures.js";
 import { stepOf } from "./run.js";
 import { device, wake } from "./sound.js";
 
@@ -524,7 +524,8 @@ export class View {
   /** What shows now as a PNG picture of any size in pixels, in a Blob: see `picture` in film.js. */
   async picture(options) {
     if (!this.shown) await this.settled(); // a slow demo has its first picture a moment after it is mounted
-    return picture(this.demo, this.shown, this.#looks(options));
+    const now = [this.demo, this.shown, this.#looks(options)];
+    return (await film()).picture(...now);
   }
   /**
    * A film of this run from its start, or the frames of one: see `film` in film.js for the options. It is worked out frame by frame from
@@ -540,15 +541,16 @@ export class View {
       signal?.addEventListener("abort", () => stop.abort(signal.reason), { signal: stop.signal });
     }
     try {
-      return await film(this.demo, { params: this.resolved, seed: this.seed ?? undefined, speed: this.speed, worker: this.#off, ...this.#looks(options), signal: stop.signal });
+      const now = { params: this.resolved, seed: this.seed ?? undefined, speed: this.speed, worker: this.#off, ...this.#looks(options), signal: stop.signal };
+      return await (await film()).film(this.demo, now);
     } finally {
       if (playing && !this.gone) this.play();
       stop.abort(); // so that nothing goes on listening
     }
   }
   /** Films what shows from now on, whatever a hand does with it, until `stop()`: see `recording` in film.js. */
-  record(options) {
-    return recording(this, { ...options, gone: this.#gone.signal });
+  async record(options) {
+    return (await film()).recording(this, { ...options, gone: this.#gone.signal });
   }
   get #pictured() {
     return Object.keys(this.demo.pictures).find((name) => this.demo.pictures[name] === this.main.picture);
