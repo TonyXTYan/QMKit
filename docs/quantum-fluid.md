@@ -9,7 +9,7 @@ import { Fluid, rubidium } from "./js/fluid.js";
 const gas = new Fluid({ n: 128, box: 108 });                     // 128 × 128 points, a box 108 healing lengths wide
 gas.imprint([{ x: 0, y: -8, sign: 1 }, { x: 0, y: 8, sign: -1 }]); // two vortices that turn opposite ways
 gas.cool({ rate: (k) => (k < 0.75 ? 0.05 : 0) });                // sound longer than 2π/0.75 fades as e^(−0.05 t)
-gas.run(400);                                                    // 400 steps of 0.25
+gas.run(400);                                                    // to t = 100, in steps of 0.25
 gas.vortices().length;                                           // 2
 rubidium({ density: 60, squeeze: 4 }).length;                    // 0.327, the healing length in µm
 ```
