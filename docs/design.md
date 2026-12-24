@@ -234,7 +234,7 @@ out, since there units differ by where the `4π` goes.
 Measurement and feedback came last that day: `lindblad.monitor`, one step of any small system whose jumps are watched, with its record and with drives that can answer it, and `feedback.oscillator`,
 the formulas for a watched oscillator with its filter, its best force and the energy that is left. The step is made of three maps that each keep a density matrix positive, because Euler's rule and
 its relatives do not. It takes the noise from the caller, so every implementation gives the same run. Left out: photon counting with a strong reference beam and `trajectory` with a control, delays, a filter
-with many modes, and a watched field on a grid. A condensate in one classical wave with noise added is a model with choices in it, so it belongs in a demo that says what it leaves out.
+with many modes, and a watched field on a grid. A condensate in one classical wave with noise added is a model with choices in it, so it stays in a demo (`demos/calm-condensate.js`), which says what it leaves out.
 
 ## 11. Open decisions
 
