@@ -42,6 +42,7 @@ const box = (parent, name) => {
 
 export function place(demo, section) {
   const { name } = demo;
+  if (demo.shape === "desk") section.classList.add("desk");
   const stage = box(section, ["stage", demo.shape].filter(Boolean).join(" "));
   // A demo that needs its sound starts with it and says so. All others are silent until the reader presses the loudspeaker.
   const loud = Boolean(demo.sound?.needed) && !muted.now;
