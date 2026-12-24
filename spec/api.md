@@ -3,7 +3,7 @@
 This is the contract that every implementation meets: the 1D teaching toolkit, one particle on a 2D grid (`Grid2D`, `solve2d`, and `evolve2d` with a
 vector potential), and the physics behind the demos (`phase_space`, `hydrogen`, `qubit`, `bell`, `eraser`, `ghost`, `paths`, `hom`,
 `frames`, `lattice`, `grover`, `shor`, `ions`, `zeno`, `hbt`, `spin`, `condensate`, `teleport` and `bragg`), and small systems held in a matrix
-(`matrix`, `levels`, `density`, `lindblad`, `fock`, `cavity` and `hubbard`). Around the formulas stand `units`, `uncertainty` and `conventions`. N-D grids, `System`, `Hamiltonian` and
+(`matrix`, `levels`, `density`, `lindblad`, `feedback`, `fock`, `cavity` and `hubbard`). Around the formulas stand `units`, `uncertainty` and `conventions`. N-D grids, `System`, `Hamiltonian` and
 Bragg potentials on a grid are step 2 of [`docs/design.md`](../docs/design.md) and are not built yet.
 
 Every implementation (Python `qmkit`, JavaScript `qmkit.js`, Rust through `qmkit_rs` and the wasm build, the Julia package `QMKit`, and the
@@ -759,10 +759,56 @@ that of parallel transport from one of the `values` to the next, and gathers a g
 | `stepper(H, jumps, dt, hbar=1)` | `.step(rho, steps=1)` gives `ρ` a time `steps·dt` later |
 | `steady(H, jumps, hbar=1)` | the state of trace 1 that everything tends to. It is an error if there are several. What settles more slowly than 1e-10 of the fastest rate counts as never settling |
 | `trajectory(H, jumps, psi, times, random, hbar=1)` | one single run from `ψ`, whose mean over many runs is `evolve`: `{states, clicks}`, with the normalised state at each of the times, and `{t, jump}` for each click up to the last |
+| `monitor(H, jumps, dt, efficiency=1, drives=[], hbar=1)` | steps of a system whose jumps are watched all the time: see below |
 
 `random` is a function that gives a number from 0 up to but not 1. It is asked when the first click comes, then which jump that is, then when the next one comes, and so on:
 a click comes when the chance that there was none has fallen to the number, and the jump is the first whose share, added to those before it, passes the number.
 The same numbers give the same run in every implementation. A click at exactly one of the times is in that state.
+
+A monitor follows `dρ = 𝓛ρ dt + Σ √η_j (L_jρ + ρL_j† − ⟨L_j + L_j†⟩ρ) dW_j`, where `𝓛ρ` is the right side of the equation above, and its record is `r_j = √η_j⟨L_j + L_j†⟩ + dW_j/dt`, the mean of
+each step. `efficiency`, from 0 to 1, is one number for all jumps or one for each. The record of a jump with 0 is 0.
+`drives` are Hermitian matrices `F_k`. A step has `H + Σ u_k F_k` in place of `H`, with the `drive` `u`, which is all 0 if left out.
+
+| Member | Value |
+|---|---|
+| `step(rho, noise, drive)` | `{state, record}` after a step in which `noise` holds one number from the standard normal distribution for each jump. In JavaScript `step(rho, { noise, drive })` |
+| `follow(rho, record, drive)` | the state after a step with this record. In JavaScript `follow(rho, { record, drive })` |
+
+A state `ψ` in place of `rho` gives a state back if every `efficiency` is 1, with its phase, and a matrix otherwise. What comes out has norm or trace 1. The middle of a jump, `tr L_j/n`, tells
+nothing about the state and adds `s_j = 2√η_j Re tr L_j/n` to its record. With `𝓑_jρ = √η_j(L_jρ + ρL_j†) − s_jρ`, `y_j = r_j − s_j` and `D = 𝓛 − ½Σ𝓑_j²`, a step is `e^{D dt/2} e^{𝓑_1 y_1 dt/2} … e^{𝓑_n y_n dt} … e^{𝓑_1 y_1 dt/2} e^{D dt/2}`, brought to trace 1, over the jumps whose efficiency is not 0. So a density matrix stays positive
+whatever `dt` is. The record that a step draws is `r_j = ⟨c_j + ½dt·𝓛†c_j⟩ + (ξ_j + ½dt Σ_k C_jk ξ_k)/√dt`, with `c_j = √η_j(L_j + L_j†)`, `H` in `𝓛†` with its drives, the noise `ξ` and
+`C_jk = ½ Re⟨c_jK_k + K_k†c_j + c_kK_j + K_j†c_k⟩ − ⟨c_j⟩⟨c_k⟩`, `K_j = √η_j L_j`. Averaged over the noise it is `evolve` to second order in `dt` if the watched jumps commute with one another, and to first if not.
+In Python and Julia the noise, the record and the drive are arrays, and a single number will do for one jump or drive. The Wolfram paclet has no exact numbers here.
+
+## `feedback`
+
+`feedback.oscillator(strength, efficiency=1, heating=0, omega=1, m=1, hbar=1)`: a harmonic oscillator whose place is watched all the time, by the jump `√strength·x`, with a force that answers.
+`⟨p²⟩` grows by `ħ²(strength + heating)` a unit of time, and the record is `x` with white noise of density `1/(4·efficiency·strength)`. `heating` leaves no record. A state is Gaussian:
+`{x, p, xx, pp, xp}`, the means, the variances and the covariance `½⟨xp + px⟩ − ⟨x⟩⟨p⟩`.
+
+| Member | Value |
+|---|---|
+| `variances` | `{xx, pp, xp}`, where they settle whatever the record says: `xp = ħ²K/(mω² + √(m²ω⁴ + 4ηkħ²K))`, `xx = √(2xp/(4ηkm))`, `pp = m·xx(mω² + 4ηk·xp)`, with `k` the strength, `η` the efficiency and `K = k + heating` |
+| `purity` | `√(ηk/K)`, the `Tr ρ²` that goes with them |
+| `floor` | `mω²xx + 2ηk·xx·xp + ω·xp`, the least mean energy that a force through these estimates can hold, however hard |
+| `thermal(nbar=0)` | the state of `nbar` quanta on average |
+| `energy(state)` | `(p² + pp)/2m + ½mω²(x² + xx)` |
+| `stepper(dt)` | steps in which the force holds still, and whose record is the mean of `x` over the step with its noise. Exact for any `dt` |
+| `control(gain, stiffness)` | the force `−gain·p − m·stiffness·x`. Left out, `stiffness` is `ω·gain²/(√(4ω² + gain²) + 2ω)`, which with this `gain` is the best for some price on the force squared |
+
+| Member of a stepper | Value |
+|---|---|
+| `step(state, noise, force=0)` | `{state, record}`, with one number from the standard normal distribution. In JavaScript `step(state, { noise, force })` |
+| `follow(state, record, force=0)` | the state after a step with this record, which is a Kalman filter. In JavaScript `follow(state, { record, force })` |
+
+| Member of a control | Value |
+|---|---|
+| `gain`, `stiffness` | as given, or as chosen |
+| `force(state)` | the force for this state |
+| `wander`, `spread` | `{xx, pp, xp}` in the long run: of the estimated place and momentum, and of the oscillator itself, which is that and `variances` |
+| `energy` | the mean energy in the long run. It is above `floor` and tends to it as `gain` grows |
+
+The force acts at once and is not limited.
 
 ## `fock`
 
@@ -854,6 +900,7 @@ If `f` gives a list, the fields are lists, `contributions` has a row for each in
 | `detuning` | `light_minus_atom` = `v`, `atom_minus_light` = `−v` |
 | `decay` | `population` = `v`, `amplitude` = `v/2`, `lifetime` = `1/v`, `half_life` = `ln 2/v`, `linewidth` = `v/2π` |
 | `lattice_depth` | `full` = `v` (`V sin²`), `cosine` = `v/2` |
+| `measurement` | `jump` = `v` (`L = √v·x`), `double_commutator` = `v/2` (`−(v/2)[x, [x, ρ]]`), `record` = `4v` (`dR = x dt + dW/√(4v)`), `noise` = `1/(4v)`, the last two where nothing is missed |
 
 `conventions.fourier(name="symmetric", sign=-1, hbar=1, factor, scale)`: the transform `φ'(q) = factor ∫ψ e^{−i·scale·q·x} dx`. The names are `symmetric`, `one_sided`, `forward`, `cycles` and
 `momentum`, the last with `hbar`; a `factor` or `scale` takes the place of the named one's, and `sign` is that of `i` in the forward transform.
@@ -884,5 +931,5 @@ of two; a momentum past `πħ/(2dx)` in `wigner`; a negative `kappa`; hydrogen n
 an unknown plane; `classical` pairs with `delta > 2 spread`; an `overlap`, `purity` or `reflectivity` outside its range; unknown
 `statistics`; an opening with `y0 ≥ y1`; a path of fewer than two points; a `psi` that is not square with an even side in `frames`; a negative lattice `depth`, a zero force,
 a band outside 0 to 12 or a grid with a broken period in `lattice`; more marked places than items, negative steps or looks in `grover`; a number outside its range, or a `base`
-that shares a factor with the modulus where an order is asked for, in `shor`; a zero `detuning` or a negative `nbar` or `heating` in `ions`; `n < 1` looks in `zeno`; a negative `blur` in `hbt`; a `j` that is not a whole number of halves, sizes past their limits, an `s` outside `[−1, 1]`, a `twist` that is not symmetric, a time that is too long, or the zero state in `spin`; a temperature of 0 or a negative flight or `a` in `condensate`; an arrow longer than 1, a `quality` outside `[0, 1]` or an unknown answer in `teleport`; an `order` below 1, a negative `rabi`, an unknown `shape` or times that go back in `bragg`; a matrix that is not square or not finite, an `H` that is not Hermitian, `dims` that do not make up the system or a `keep` that is not among them, a state of zeros, a trace that is not positive in `purity` and `entropy`, times that go back, a `random` outside `[0, 1)` or more than one steady state in `lindblad`, a negative `mean`, a `size` below 1 or more than 8 modes of fermions in `fock`; a `g` that is not finite, or fewer than 4 points, in `condensate`; rows of `V` that do not make a Hermitian matrix in `coupled`; no `values`, or a `step` that is not positive, in `levels`; no atoms or sites, a negative `J` or too many states in `hubbard`; `NATURAL` in `convert`, a unit that is unknown or of another quantity in `units`; no `values`, a negative error, a covariance matrix that no errors can have, fewer than 10 `samples`, or an `f` that gives no real and finite number in `uncertainty`; an unknown name, a `scale` of 0, or a number that is not positive where a power is taken in `conventions`; negative counts; `n < 1` in the square wells or `n < 0` in the oscillator; a transform on a Dirichlet grid; `series_coeff` with
+that shares a factor with the modulus where an order is asked for, in `shor`; a zero `detuning` or a negative `nbar` or `heating` in `ions`; `n < 1` looks in `zeno`; a negative `blur` in `hbt`; a `j` that is not a whole number of halves, sizes past their limits, an `s` outside `[−1, 1]`, a `twist` that is not symmetric, a time that is too long, or the zero state in `spin`; a temperature of 0 or a negative flight or `a` in `condensate`; an arrow longer than 1, a `quality` outside `[0, 1]` or an unknown answer in `teleport`; an `order` below 1, a negative `rabi`, an unknown `shape` or times that go back in `bragg`; a matrix that is not square or not finite, an `H` that is not Hermitian, `dims` that do not make up the system or a `keep` that is not among them, a state of zeros, a trace that is not positive in `purity` and `entropy`, times that go back, a `random` outside `[0, 1)`, more than one steady state, an `efficiency` outside `[0, 1]` or a monitor's step that is too long for what is measured or driven in `lindblad`; a `strength`, `dt` or `gain` that is not positive, an `efficiency` of 0, a negative `heating`, a `stiffness` of `−ω²` or below, or variances that no state has in `feedback`; a negative `mean`, a `size` below 1 or more than 8 modes of fermions in `fock`; a `g` that is not finite, or fewer than 4 points, in `condensate`; rows of `V` that do not make a Hermitian matrix in `coupled`; no `values`, or a `step` that is not positive, in `levels`; no atoms or sites, a negative `J` or too many states in `hubbard`; `NATURAL` in `convert`, a unit that is unknown or of another quantity in `units`; no `values`, a negative error, a covariance matrix that no errors can have, fewer than 10 `samples`, or an `f` that gives no real and finite number in `uncertainty`; an unknown name, a `scale` of 0, or a number that is not positive where a power is taken in `conventions`; negative counts; `n < 1` in the square wells or `n < 0` in the oscillator; a transform on a Dirichlet grid; `series_coeff` with
 `L < 2a`; `superpose` with all-zero coefficients; `T` of the finite well at `E ≤ 0`.

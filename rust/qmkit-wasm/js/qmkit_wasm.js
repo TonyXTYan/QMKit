@@ -29,7 +29,7 @@
 // Every number is computed in WebAssembly; this file only moves numbers in and out of the module's buffers and
 // builds the same objects js/qmkit.js returns. The op codes and buffer layouts are documented in src/lib.rs.
 
-const ABI = 12;
+const ABI = 13;
 const OP = {
   gridAxes: 1, toK: 2, fromK: 3, norm: 4, normalize: 5, overlap: 6, moments: 7, momentsK: 8, integrate: 9,
   units: 10, coverage: 11, unitConvert: 12, infinite: 20, finite: 21, harmonic: 22, barrier: 30, well: 31, step: 32, piecewise: 33, gaussian: 40, box: 50,
@@ -38,7 +38,7 @@ const OP = {
   fluxTube: 97, wigner: 100, cat: 101, hydrogen: 110, qubit: 120, bell: 130, eraser: 140, ghost: 150,
   paths: 160, hom: 170, frames: 180, lattice: 190, zeno: 200,
   grover: 300, shor: 310, ions: 320, hbt: 330, spin: 340, condensate: 350, teleport: 360, bragg: 370,
-  matrix: 400, density: 410, lindblad: 420, fock: 430, cavity: 440, levels: 450, hubbard: 460, uncertainty: 470, conventions: 480,
+  matrix: 400, density: 410, lindblad: 420, fock: 430, cavity: 440, levels: 450, hubbard: 460, uncertainty: 470, conventions: 480, feedback: 490,
 };
 
 function cplx(c) {
@@ -1053,7 +1053,68 @@ export function load(bytes) {
       }
       return { states, clicks };
     },
+    monitor({ H, jumps, dt, efficiency = 1, drives = [], hbar = 1 }) {
+      const eta = typeof efficiency === "number" ? new Array(jumps.length).fill(efficiency) : Array.from(efficiency);
+      if (typeof efficiency === "number" && !(efficiency >= 0 && efficiency <= 1)) throw new RangeError(`efficiency must lie in [0, 1], got ${efficiency}`);
+      const all = flatten([system(H, jumps, hbar), dt, eta.length, eta, drives.length, Array.from(drives, numbers)], []);
+      const list = (v, size) => {
+        const out = v === undefined || v === null ? new Array(size).fill(0) : typeof v === "number" ? [v] : Array.from(v);
+        return [out.length, out];
+      };
+      call(OP.lindblad, 8, all);
+      const count = jumps.length;
+      return Object.freeze({
+        dt,
+        step(rho, { noise, drive }) {
+          if (noise === undefined) throw new RangeError("step needs noise");
+          const v = call(OP.lindblad, 9, all, numbers(rho), list(noise, count), list(drive, drives.length));
+          return { state: halves(v.slice(count)), record: v.slice(0, count) };
+        },
+        follow(rho, { record, drive }) {
+          if (record === undefined) throw new RangeError("follow needs a record");
+          return halves(call(OP.lindblad, 10, all, numbers(rho), list(record, count), list(drive, drives.length)));
+        },
+      });
+    },
   });
+
+  // --- an oscillator that is watched and steered ---
+  const spreadOf = ([xx, pp, xp]) => ({ xx, pp, xp });
+  const gaussian = ([x, p, ...rest]) => ({ x, p, ...spreadOf(rest) });
+  const number = (name, v) => {
+    if (typeof v !== "number" || Number.isNaN(v)) throw new RangeError(`${name} must be a finite number, got ${v}`);
+    return v;
+  };
+  const listOf = (state) => ["x", "p", "xx", "pp", "xp"].map((k) => number(k, state[k]));
+  class WatchedOscillator {
+    constructor({ strength, efficiency = 1, heating = 0, omega = 1, m = 1, hbar = 1 }) {
+      this._p = Object.entries({ strength, efficiency, heating, omega, m, hbar }).map(([name, v]) => number(name, v));
+      const v = this._ask(0);
+      Object.assign(this, { strength, efficiency, heating, omega, m, hbar, variances: spreadOf(v), purity: v[3], floor: v[4] });
+    }
+    _ask(...parts) { return call(OP.feedback, this._p, ...parts); }
+    thermal(nbar = 0) { return gaussian(this._ask(1, nbar)); }
+    energy(state) { return this._ask(2, listOf(state))[0]; }
+    stepper({ dt }) {
+      this._ask(3, dt);
+      return Object.freeze({
+        dt,
+        step: (state, { noise, force = 0 }) => {
+          const v = this._ask(4, dt, listOf(state), number("noise", noise), number("force", force));
+          return { state: gaussian(v.slice(0, 5)), record: v[5] };
+        },
+        follow: (state, { record, force = 0 }) => gaussian(this._ask(5, dt, listOf(state), number("record", record), number("force", force))),
+      });
+    }
+    control({ gain, stiffness = null }) {
+      const v = this._ask(6, number("gain", gain), stiffness === null ? NaN : number("stiffness", stiffness));
+      return {
+        gain: v[0], stiffness: v[1], wander: spreadOf(v.slice(2)), spread: spreadOf(v.slice(5)), energy: v[8],
+        force: ({ x, p }) => -v[0] * number("p", p) - this.m * v[1] * number("x", x),
+      };
+    }
+  }
+  const feedback = Object.freeze({ oscillator: (opts) => new WatchedOscillator(opts) });
 
   // --- number states ---
   const cut = (v) => ({ ...halves(v.slice(1)), lost: v[0] });
@@ -1326,6 +1387,7 @@ export function load(bytes) {
     matrix,
     density,
     lindblad,
+    feedback,
     fock,
     cavity,
     levels,

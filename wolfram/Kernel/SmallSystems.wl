@@ -165,6 +165,63 @@ define[LindbladTrajectory, {"H", "jumps", "psi", "times", "random", "hbar" -> 1}
       Normalize[psi] Exp[-I gen["shift"] t]] /@ N[inOrder[#times]];
     <|"states" -> states, "clicks" -> clicks|>] &]
 
+(* -- a system that is watched all the time: d rho = (evolve) dt + the sum of Sqrt[eta] (L rho + rho L* - <L + L*> rho) dW -- *)
+
+(* Without the last term the equation is linear in rho, with B rho = Sqrt[eta] (L rho + rho L* ) in front of the record's dY. A step is then E^(D dt/2) E^(B Y) E^(D dt/2)
+   with D the generator less half the sum of B^2, and each of the three keeps a density matrix positive, and a pure state pure where nothing is missed. *)
+(* The middle c = Tr[L]/n of a jump tells nothing: L - c with I hbar (Conjugate[c] L - c L* )/2 more in H moves the same states, and adds 2 Sqrt[eta] Re[c] to the record.
+   So it is taken out first, or the likelihoods would cancel only after the digits are gone. *)
+listOf[None, _, size_] := ConstantArray[0., size]
+listOf[v_, name_, size_] := With[{all = Flatten[{v}]}, If[Length[all] == size && VectorQ[all, realQ], N[all], refuse[name, " must hold ", size, " finite numbers, got ", v]]]
+defineObject[LindbladMonitor, {"H", "jumps", "dt", "efficiency" -> 1, "drives" -> {}, "hbar" -> 1},
+  "steps of a system whose jumps are watched all the time. efficiency is the share that the detectors see, for all or for each; the strengths of the drives can be set anew at each step.",
+  Module[{p = #, gen = generator[#], n, eta, act, kicks, drives, seen, back, middles, bare},
+    positive[p, "dt"]; known[p, "dt"]; n = gen["n"];
+    If[Not[gen["machine"]], refuse["a monitor needs numbers in H and in the jumps"]];
+    middles = Tr[#]/n & /@ gen["kicks"]; bare = MapThread[#1 - #2 IdentityMatrix[n] &, {gen["kicks"], middles}];
+    gen = generator[<|"H" -> N[p["H"]] + Total[Append[MapThread[I p["hbar"]/2. (Conjugate[#2] #1 - #2 ConjugateTranspose[#1]) &, {bare, middles}], 0. gen["act"]]],
+      "jumps" -> bare, "hbar" -> p["hbar"]|>];
+    eta = listOf[If[ListQ[p["efficiency"]], p["efficiency"], ConstantArray[p["efficiency"], Length[gen["jumps"]]]], "efficiency", Length[gen["jumps"]]];
+    If[Not[AllTrue[eta, 0 <= # <= 1 &]], refuse["efficiency must lie in [0, 1], got ", p["efficiency"]]];
+    act = gen["act"]; kicks = MapThread[Sqrt[#1] #2 &, {eta, gen["kicks"]}];
+    drives = Function[d, With[{m = hermitian[squareMatrix[d, "each drive", n], "each drive"]}, If[numeric[m], N[-I m/p["hbar"]], refuse["each drive must hold numbers"]]]] /@ p["drives"];
+    seen = # + ConjugateTranspose[#] & /@ kicks;
+    back[c_] := ConjugateTranspose[act] . c + c . act + Total[Append[ConjugateTranspose[#] . c . # & /@ gen["kicks"], 0. act]];
+    Join[p, <|"gen" -> <|"n" -> n, "eta" -> eta, "apart" -> 2 Sqrt[eta] Re[middles], "kicks" -> kicks, "pushes" -> drives, "missed" -> Pick[MapThread[Sqrt[1 - #1] #2 &, {eta, gen["kicks"]}], # < 1 & /@ eta],
+      "act" -> act - Total[Append[# . # & /@ kicks, 0. act]]/2, "size" -> gen["size"] + Total[Max[Total[Abs[# . #], {2}]] & /@ kicks]/2, "turn" -> Exp[-I gen["shift"] N[p["dt"]]],
+      "seen" -> seen, "mean" -> (# + p["dt"]/2. back[#] & /@ seen), "push" -> Table[p["dt"]/2. (c . f - f . c), {c, seen}, {f, drives}],
+      "joint" -> Table[(seen[[j]] . kicks[[k]] + ConjugateTranspose[kicks[[k]]] . seen[[j]] + seen[[k]] . kicks[[j]] + ConjugateTranspose[kicks[[j]]] . seen[[k]])/2,
+        {j, Length[kicks]}, {k, Length[kicks]}]|>|>]] &]
+overAll[rho_, problem_] := With[{all = If[VectorQ[rho], Norm[rho], Re[Tr[rho]]]}, If[TrueQ[0 < all < Infinity], rho/all, refuse[problem]]]
+(* A state stays one where all is seen. *)
+beginWith[p_, rho_] := overAll[N[If[VectorQ[rho] && p["missed"] === {}, amplitudes[rho, "rho", p["n"]], startOf[rho, p]]], "rho must have a positive trace"]
+(* The exponential in short pieces, the state made whole after each: it may stay near 1 where its likelihood leaves the range of numbers. move[t] is one piece. *)
+wholeAlong[move_, size_, v_, t_] := With[{steps = Ceiling[size Abs[t]/3]},
+  If[Not[TrueQ[steps <= 10^6]], refuse["the step is too long for what is measured or driven"]];
+  If[steps == 0, v, With[{one = move[t/steps]}, Nest[overAll[one[#], "this record cannot come from this state"] &, v, steps]]]]
+afterRecord[p_, start_, record_, drive_] := Module[{rho = start, half, act, size, on, there, kick, by, between},
+  act = p["act"] + Total[Append[drive p["pushes"], 0. p["act"]]];
+  size = p["size"] + Total[Append[Abs[drive] (Max[Total[Abs[#], {2}]] & /@ p["pushes"]), 0.]];
+  by[m_][t_] := With[{e = MatrixExp[t m]}, If[VectorQ[start], e . # &, e . # . ConjugateTranspose[e] &]];
+  between[t_] := Total[terms[act . # + # . ConjugateTranspose[act] + Total[Function[k, k . # . ConjugateTranspose[k]] /@ p["missed"]] &, #, t]] &;
+  half[v_] := wholeAlong[If[p["missed"] === {}, by[act], between], 2 size, v, N[p["dt"]]/2];
+  kick[v_, {k_, y_}] := wholeAlong[by[p["kicks"][[k]]], 2 Max[Total[Abs[p["kicks"][[k]]], {2}]], v, y];
+  rho = half[rho];
+  on = Flatten[Position[p["eta"], _?(# > 0 &), {1}]];
+  there = {#, record[[#]] N[p["dt"]]/2} & /@ Drop[on, -Min[1, Length[on]]];     (* there and back, so that the order of the jumps makes no first-order difference *)
+  rho = half[Fold[kick, rho, Join[there, {#, record[[#]] N[p["dt"]]} & /@ Take[on, -Min[1, Length[on]]], Reverse[there]]]];
+  rho If[VectorQ[rho], p["turn"], 1]]
+member[LindbladMonitor, "follow", {"rho", "record", "drive" -> None},
+  With[{p = Join[#, #gen]}, afterRecord[p, beginWith[p, p["rho"]], listOf[p["record"], "record", Length[p["kicks"]]] - p["apart"], listOf[p["drive"], "drive", Length[p["pushes"]]]]] &]
+member[LindbladMonitor, "step", {"rho", "noise", "drive" -> None}, Module[{p = Join[#, #gen], rho, noise, drive, of, now, on, record},
+  noise = listOf[p["noise"], "noise", Length[p["kicks"]]]; drive = listOf[p["drive"], "drive", Length[p["pushes"]]];
+  rho = beginWith[p, p["rho"]];
+  of[a_] := Re[If[VectorQ[rho], Conjugate[rho] . a . rho, Total[rho Transpose[a], 2]]];
+  now = of /@ p["seen"]; on = Boole[# > 0 & /@ p["eta"]];
+  record = Table[on[[j]] (of[p["mean"][[j]]] + drive . (of /@ p["push"][[j]])
+      + (noise[[j]] + p["dt"]/2 Sum[on[[k]] noise[[k]] (of[p["joint"][[j, k]]] - now[[j]] now[[k]]), {k, Length[now]}])/Sqrt[N[p["dt"]]]), {j, Length[now]}];
+  <|"state" -> afterRecord[p, rho, record, drive], "record" -> record + p["apart"]|>] &]
+
 (* -- number states: they count from 0, and of several modes the last runs fastest -- *)
 
 lowering[size_] := If[size == 1, {{0}}, DiagonalMatrix[Sqrt[Range[size - 1]], 1]]

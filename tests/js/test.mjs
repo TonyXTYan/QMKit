@@ -72,6 +72,11 @@ function small(qm, func, p) {
   if (module === "lindblad") {
     if (name === "evolve") return entry(qm.lindblad.evolve({ H, jumps, rho, times: [p.t], hbar: p.hbar })[0], ...p.at);
     if (name === "steady") return entry(qm.lindblad.steady({ H, jumps, hbar: p.hbar }), ...p.at);
+    if (name === "monitor") {
+      const watch = qm.lindblad.monitor({ H, jumps, dt: p.dt, efficiency: p.efficiency, drives: p.drives.map(flatten), hbar: p.hbar });
+      const { state, record } = watch.step(psi ?? rho, { noise: p.noise, drive: p.drive });
+      return more === "record" ? record[p.at] : entry(psi ? qm.density.pure(state) : state, ...p.at);
+    }
     let drawn = 0;
     return qm.lindblad.trajectory({ H, jumps, psi, times: [8], random: () => p.draws[drawn++] ?? 0 }).clicks[p.click][more];
   }
@@ -82,6 +87,18 @@ function small(qm, func, p) {
   }
   const atom = qm.cavity.jaynesCummings(p);
   return name === "level" ? atom.levels(p.n)[p.upper] : atom.excited(qm.fock.coherent(p.alpha, p.size), p.t);
+}
+
+/** Of an oscillator that is watched and steered. */
+function watched(qm, name, p) {
+  const atom = qm.feedback.oscillator(p);
+  if (name.startsWith("step")) {
+    const [x, y, xx, pp, xp] = p.state;
+    const out = atom.stepper(p).step({ x, p: y, xx, pp, xp }, p);
+    return name === "step.record" ? out.record : out.state[p.of];
+  }
+  const v = name.startsWith("control") ? atom.control(p)[name.slice(8)] : atom[name];
+  return "of" in p ? v[p.of] : v;
 }
 
 /** Of condensates on a line, coupled levels and bosons on sites, likewise. */
@@ -159,6 +176,7 @@ function evaluate(qm, func, p) {
     const v = small(qm, func.replace(/_(re|im)$/, "").replace("beam_splitter", "beamSplitter"), p);
     return typeof v === "number" ? v : func.endsWith("_im") ? v.im : v.re;
   }
+  if (func.startsWith("feedback.")) return watched(qm, func.slice(9), p);
   const mh = {};
   if ("m" in p) mh.m = p.m;
   if ("hbar" in p) mh.hbar = p.hbar;
@@ -1133,6 +1151,73 @@ for (const name of wanted) {
       assert.throws(() => lindblad.evolve({ ...ok, ...bad }), RangeError, Object.keys(bad)[0]);
     }
     for (const bad of [() => lindblad.stepper({ ...ok, dt: 0 }), () => lindblad.stepper({ ...ok, dt: 1 }).step([1, 0], -1), () => run([1], [1]), () => run([NaN], [1])]) assert.throws(bad, RangeError);
+  });
+
+  test(`${name}: watched all the time and steered`, () => {
+    const { density, feedback, fock, lindblad, matrix } = qm;
+    const random = dice(5);
+    const some = (size) => ({ re: Array.from({ length: 16 }, () => size * (random() - 0.5)), im: Array.from({ length: 16 }, () => size * (random() - 0.5)) });
+    const hermitian = (A) => matrix.sum([[0.5, A], [0.5, matrix.dagger(A)]]);
+    const [H, L, F, B] = [hermitian(some(4)), some(1), hermitian(some(4)), some(1)];
+    const rho = matrix.multiply(B, matrix.dagger(B));
+    const start = matrix.sum([[1 / density.expect(rho, one(4)).re, rho]]);
+    // The mean over every noise there can be, by Gauss and Hermite's rule for five points, is the master equation to dt².
+    const far = [0, Math.sqrt(5 - Math.sqrt(10)), Math.sqrt(5 + Math.sqrt(10))];
+    const points = [[0, 8 / 15], ...[1, -1].flatMap((s) => [[s * far[1], (7 + 2 * Math.sqrt(10)) / 60], [s * far[2], (7 - 2 * Math.sqrt(10)) / 60]])];
+    const off = [0.08, 0.04].map((dt) => {
+      const watch = lindblad.monitor({ H, jumps: [L], dt, efficiency: 0.7, drives: [F] });
+      const mean = matrix.sum(points.map(([xi, w]) => [w, watch.step(start, { noise: xi, drive: 0.6 }).state]));
+      const exact = lindblad.evolve({ H: matrix.sum([[1, H], [0.6, F]]), jumps: [L], rho: start, times: [dt] })[0];
+      return Math.max(...mean.re.map((v, q) => Math.hypot(v - exact.re[q], mean.im[q] - exact.im[q])));
+    });
+    assert.ok(off[1] < 1e-4 && off[0] / off[1] > 5, `${off}`);
+    // A state stays one where all is seen, and a record leads to the same state again.
+    for (const [jumps, noise] of [[[L, F], [0.3, -2]], [[], []]]) { // with nobody watching, or nothing to watch
+      const quiet = lindblad.monitor({ H, jumps, dt: 0.05, efficiency: 0 }).step(start, { noise });
+      assert.ok(quiet.record.every((v) => v === 0));
+      const [plain] = lindblad.evolve({ H, jumps, rho: start, times: [0.05] });
+      quiet.state.re.forEach((v, q) => assert.ok(Math.hypot(v - plain.re[q], quiet.state.im[q] - plain.im[q]) < 1e-12));
+    }
+    // A large part of a jump that tells nothing moves the record alone, however far the likelihoods go.
+    const none = { re: [0, 0, 0, 0], im: [0, 0, 0, 0] };
+    for (const rho of [[1, 0], [0.7, 0.1, 0.1, 0.3]]) {
+      for (const by of [0, 1]) {
+        const [plain, moved] = [0, 20].map((c) => lindblad.monitor({ H: none, jumps: [{ re: [c, by, by, c], im: [0, 0, 0, 0] }], dt: 1 }));
+        const [a, b] = [plain, moved].map((watch) => watch.step(rho, { noise: [0.3] }));
+        assert.ok(close(b.record[0] - a.record[0], 40, 1e-11));
+        for (const state of [b.state, moved.follow(rho, { record: b.record })]) {
+          state.re.forEach((v, q) => assert.ok(Math.hypot(v - a.state.re[q], state.im[q] - a.state.im[q]) < 1e-9));
+        }
+      }
+    }
+    assert.throws(() => lindblad.monitor({ H: none, jumps: [{ re: [0, 1e5, 1e5, 0], im: [0, 0, 0, 0] }], dt: 1 }).step([1, 0], { noise: 0 }), /too long/);
+    const sharp = lindblad.monitor({ H, jumps: [L, F], dt: 0.05 });
+    const out = sharp.step([1, 0, 2, 0], { noise: [0.4, -1.1] });
+    assert.ok(out.state.re.length === 4 && close(out.state.re.reduce((s, v, i) => s + v * v + out.state.im[i] ** 2, 0), 1, 1e-13));
+    same(sharp.follow([1, 0, 2, 0], { record: out.record }), out.state, 1e-13);
+    same(sharp.step(density.pure([1, 0, 2, 0]), { noise: [0.4, -1.1] }).state, density.pure(out.state), 1e-12);
+    // The oscillator: where its filter settles, what the loop makes of it, and the best strength.
+    const atom = feedback.oscillator({ strength: 0.4, efficiency: 0.5, heating: 0.1, omega: 1.2, m: 0.8, hbar: 1.1 });
+    const steps = atom.stepper({ dt: 0.02 });
+    let state = atom.thermal(3);
+    for (let k = 0; k < 1500; k++) state = steps.step(state, { noise: 0 }).state;
+    for (const k of ["xx", "pp", "xp"]) assert.ok(close(state[k], atom.variances[k], 2e-3));
+    const { xx, pp, xp } = atom.variances;
+    assert.ok(close(Math.sqrt(xx * pp - xp * xp), 1.1 / 2 / atom.purity, 1e-13) && atom.floor < atom.control({ gain: 5 }).energy && atom.control({ gain: 5 }).energy < atom.control({ gain: 1 }).energy);
+    const once = steps.step({ ...state, x: 1 }, { noise: -0.8, force: 0.3 });
+    const again = steps.follow({ ...state, x: 1 }, { record: once.record, force: 0.3 });
+    for (const k in again) assert.ok(close(again[k], once.state[k], 1e-13));
+    const floors = [0.01, 0.3, 30].map((strength) => feedback.oscillator({ strength, heating: 0.3 }).floor);
+    assert.ok(floors[1] < floors[0] && floors[1] < floors[2]);
+    const ok = { H: [0, 0, 0, 1], jumps: [fock.lower(2)], dt: 0.1 };
+    for (const bad of [{ dt: 0 }, { efficiency: 1.1 }, { efficiency: [1, 1] }, { drives: [[0, 1, 0, 0]] }, { drives: [one(3)] }, { hbar: 0 }]) assert.throws(() => lindblad.monitor({ ...ok, ...bad }), RangeError);
+    const watch = lindblad.monitor(ok);
+    for (const bad of [{ noise: [1, 2] }, { noise: NaN }, {}, { noise: 1, drive: [1] }]) assert.throws(() => watch.step([1, 0], bad), RangeError);
+    for (const bad of [{ strength: 0 }, { efficiency: 0 }, { heating: -1 }, { omega: 0 }]) assert.throws(() => feedback.oscillator({ strength: 1, ...bad }), RangeError);
+    const calm = atom.thermal();
+    for (const bad of [() => atom.stepper({ dt: 0 }), () => atom.thermal(-1), () => atom.control({ gain: 0 }), () => atom.control({ gain: 1, stiffness: -2 }), () => atom.energy({ ...calm, xx: calm.xx / 2 }), () => steps.step(calm, {})]) {
+      assert.throws(bad, RangeError);
+    }
   });
 
   test(`${name}: number states, a beam splitter, fermions and an atom in a cavity`, () => {

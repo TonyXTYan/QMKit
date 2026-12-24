@@ -9,7 +9,7 @@ import qmkit as qm
 ```
 
 ```js
-import { matrix, levels, density, lindblad, fock, cavity, hubbard, qubit, spin } from "./qmkit.js";
+import { matrix, levels, density, feedback, lindblad, fock, cavity, hubbard, qubit, spin } from "./qmkit.js";
 ```
 
 ```julia
@@ -299,6 +299,118 @@ Abs[quiet["states"][[1, 2]]]^2                              (* 0.2689 *)
 SeedRandom[1]; run = LindbladTrajectory[drive[1, 0], {fall}, {1, 0}, {500}, RandomReal];
 Round[Length[run["clicks"]]/500, 0.1]                       (* 0.3  clicks per unit of time, the rate times the third that is excited *)
 ```
+
+## Watched all the time
+
+A detector that clicks says nothing, then all at once a lot. One that looks through many photons says a little at every moment: its record is a noisy line, whose mean is $\sqrt\eta\,\langle L + L^\dagger\rangle$ for the jump $L$ and a share $\eta$ of the light. The state goes along with the record:
+
+$$
+d\rho = \Big(\!-\frac{i}{\hbar}[H, \rho] + \mathcal D[L]\rho\Big)dt + \sqrt\eta\,\big(L\rho + \rho L^\dagger - \langle L + L^\dagger\rangle\rho\big)\,dW
+$$
+
+where $\mathcal D[L]$ is the loss from above. `lindblad.monitor` takes steps of it. Each step asks for one number from a normal distribution for each jump, and gives the state and the record. Here the light tells whether an atom is up or down. One step with an upward swing of the noise makes up more likely, and the state stays a pure one, because nothing is missed:
+
+```python
+look = qm.lindblad.monitor(np.zeros((2, 2)), [np.diag([1, -1])], dt=0.1)
+seen = look.step([1, 1], noise=[1])
+seen["record"][0]                                           # 3.795
+abs(seen["state"][0]) ** 2                                  # 0.8202
+look.follow([1, 1], record=seen["record"])[0].real          # 0.9057  the same state, from the record alone
+```
+
+```js
+const look = lindblad.monitor({ H: [0, 0, 0, 0], jumps: [[1, 0, 0, -1]], dt: 0.1 });
+const seen = look.step([1, 1], { noise: [1] });
+seen.record[0];                                             // 3.795
+seen.state.re[0] ** 2 + seen.state.im[0] ** 2;              // 0.8202
+look.follow([1, 1], { record: seen.record }).re[0];         // 0.9057  the same state, from the record alone
+```
+
+```julia
+look = qm.Lindblad.monitor(zeros(2, 2), [[1 0; 0 -1]], 0.1)
+seen = qm.step(look, [1, 1], [1])
+seen.record[1]                                              # 3.795
+abs2(seen.state[1])                                         # 0.8202
+real(qm.follow(look, [1, 1], seen.record)[1])               # 0.9057  the same state, from the record alone
+```
+
+```wl
+look = LindbladMonitor[{{0, 0}, {0, 0}}, {{{1, 0}, {0, -1}}}, 0.1];
+seen = look["step", {1, 1}, {1}];
+seen["record"]                                              (* {3.795} *)
+Abs[seen["state"][[1]]]^2                                   (* 0.8202 *)
+Re[look["follow", {1, 1}, seen["record"]][[1]]]             (* 0.9057  the same state, from the record alone *)
+```
+
+`efficiency` is the share of the light that is seen, one number for all jumps or one for each, and 0 for a jump that nobody watches. `drives` are Hermitian matrices whose strengths can be new at each step, which is where feedback comes in: work out the strength from the state or the record so far, and give it to the next step as `drive`. `follow` is what an experiment does, which has a record and wants the state. The mean over many runs is what `evolve` gives, to second order in `dt`, or to first if jumps that do not commute are watched at once.
+
+## Steering an oscillator
+
+`feedback`
+
+A trapped atom, ion or glass bead whose place is watched is the case where all of this has a formula. The state stays Gaussian, so two means and three (co)variances say it all, and `feedback.oscillator` knows where they settle. The jump is $\sqrt k\,\hat x$ with the `strength` $k$. Looking kicks the momentum, $\langle p^2\rangle$ growing by $\hbar^2k$ a unit of time, and the record is $x$ with white noise of density $1/(4\eta k)$. `heating` is what kicks it besides and tells nobody, in the units of $k$.
+
+`control` is the force $-g\,p - m s\,x$ at the estimated place, and says at which energy that holds the oscillator. With the usual stiffness $s$ it is the best force there is for one that costs as its square. `floor` is what the hardest force could reach:
+
+```python
+bead = qm.feedback.oscillator(strength=0.1, efficiency=0.6, heating=0.1)
+bead.purity                                                 # 0.5477
+bead.floor                                                  # 1.0171  in ħω, where ½ is the ground state
+loop = bead.control(gain=0.3)
+loop.energy                                                 # 1.2803
+
+steps = bead.stepper(dt=0.1)
+hot = bead.thermal(7)                                       # seven quanta, and no idea where
+seen = steps.step(hot, noise=1, force=loop.force(hot))
+seen["record"], seen["state"]["x"]                          # (7.0114, 1.0679)
+steps.follow(hot, record=seen["record"])["xx"]              # 6.3597  it was 7.5
+```
+
+```js
+const bead = feedback.oscillator({ strength: 0.1, efficiency: 0.6, heating: 0.1 });
+bead.purity;                                                // 0.5477
+bead.floor;                                                 // 1.0171  in ħω, where ½ is the ground state
+const loop = bead.control({ gain: 0.3 });
+loop.energy;                                                // 1.2803
+
+const steps = bead.stepper({ dt: 0.1 });
+const hot = bead.thermal(7);                                // seven quanta, and no idea where
+const next = steps.step(hot, { noise: 1, force: loop.force(hot) });
+[next.record, next.state.x];                                // [7.0114, 1.0679]
+steps.follow(hot, { record: next.record }).xx;              // 6.3597  it was 7.5
+```
+
+```julia
+bead = qm.Feedback.oscillator(strength = 0.1, efficiency = 0.6, heating = 0.1)
+bead.purity                                                 # 0.5477
+bead.floor                                                  # 1.0171  in ħω, where ½ is the ground state
+loop = qm.control(bead, 0.3)
+loop.energy                                                 # 1.2803
+
+steps = qm.stepper(bead, 0.1)
+hot = qm.thermal(bead, 7)                                   # seven quanta, and no idea where
+next = qm.step(steps, hot, 1; force = qm.force(loop, hot))
+(next.record, next.state.x)                                 # (7.0114, 1.0679)
+qm.follow(steps, hot, next.record).xx                       # 6.3597  it was 7.5
+```
+
+```wl
+bead = FeedbackOscillator[1/10, 3/5, 1/10];
+N[bead["purity"]]                                           (* 0.5477 *)
+N[bead["floor"]]                                            (* 1.0171  in hbar omega, where 1/2 is the ground state *)
+loop = bead["control", 3/10];
+N[loop["energy"]]                                           (* 1.2803 *)
+
+steps = bead["stepper", 0.1];
+hot = bead["thermal", 7];                                   (* seven quanta, and no idea where *)
+next = steps["step", hot, 1, loop["force", hot]];
+{next["record"], next["state"]["x"]}                        (* {7.0114, 1.0679} *)
+steps["follow", hot, next["record"]]["xx"]                  (* 6.3597  it was 7.5 *)
+```
+
+Looking harder says more and heats more. Without other heating the gentlest look ends lowest, at $\hbar\omega/2\sqrt\eta$, but takes the longest to get there. With some, there is a best strength.
+
+Papers write the strength of a measurement in at least four ways, a factor of 2, 4 or 8 apart. `conventions.convert` with the quantity [`measurement`](units.md#one-number-for-another) goes between them. The force here acts at once: a delay is not in these formulas.
 
 ## Counting quanta
 

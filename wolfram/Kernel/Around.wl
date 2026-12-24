@@ -120,7 +120,8 @@ translations = <|
   "rabi" -> <|"full" -> {1, 1}, "half" -> {1/2, 1}, "cycles" -> {1/(2 Pi), 1}|>,
   "detuning" -> <|"light_minus_atom" -> {1, 1}, "atom_minus_light" -> {-1, 1}|>,
   "decay" -> <|"population" -> {1, 1}, "amplitude" -> {1/2, 1}, "lifetime" -> {1, -1}, "half_life" -> {Log[2], -1}, "linewidth" -> {1/(2 Pi), 1}|>,
-  "lattice_depth" -> <|"full" -> {1, 1}, "cosine" -> {1/2, 1}|>|>;
+  "lattice_depth" -> <|"full" -> {1, 1}, "cosine" -> {1/2, 1}|>,
+  "measurement" -> <|"jump" -> {1, 1}, "double_commutator" -> {1/2, 1}, "record" -> {4, 1}, "noise" -> {1/4, -1}|>|>;
 (* Where a well of width w starts, and its width, as shares of what the book calls its size. *)
 layouts = <|"from_zero" -> {0, 1}, "centred" -> {-1/2, 1}, "half_width" -> {-1, 2}|>;
 pick[what_, name_, among_] := Lookup[among, Key[name], refuse[what, " must be one of ", StringRiffle[Keys[among], ", "], ", got ", name]]

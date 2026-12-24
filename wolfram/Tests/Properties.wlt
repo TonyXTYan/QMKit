@@ -246,6 +246,32 @@ VerificationTest[BlockRandom[SeedRandom[1]; Module[{h = {{0.5, 0.5}, {0.5, -0.5}
     near[mean, First[LindbladEvolve[h, {up}, {1, 0}, {2.}]], 0.1]]], True, TestID -> "single runs on average"]
 VerificationTest[With[{run = LindbladTrajectory[{{0, 0}, {0, 0}}, {{{0, 1}, {0, 0}}}, {0, 1}, {700, 2000}, 0 &]}, run["clicks"] === {} && near[Abs[run["states"]], {{0, 1}, {0, 1}}, 10^-12]],
   True, TestID -> "a run without a click, when nothing is left of its norm"]
+VerificationTest[Module[{h = {{0.4, 0.3 - 0.2 I}, {0.3 + 0.2 I, -0.4}}, l = {{0.2, 0.7}, {0.1 I, -0.3}}, f = {{0, 1}, {1, 0}}, rho = {{0.7, 0.2 I}, {-0.2 I, 0.3}}, far, rule, off, watch, out},
+    far = Sqrt[5 + {-1, 1} Sqrt[10.]];    (* Gauss and Hermite's rule for five points: every noise there can be *)
+    rule = Join[{{0, 8/15.}}, Flatten[Table[{s far[[k]], (7 - (-1)^k 2 Sqrt[10.])/60}, {s, {1, -1}}, {k, 2}], 1]];
+    off = Table[With[{m = LindbladMonitor[h, {l}, dt, 0.7, {f}]}, Max[Abs[Total[#[[2]] m["step", rho, #[[1]], 0.6]["state"] & /@ rule] - First[LindbladEvolve[h + 0.6 f, {l}, rho, {dt}]]]]], {dt, {0.2, 0.1}}];
+    watch = LindbladMonitor[h, {l, 0.4 f}, 0.05]; out = watch["step", {1, 2 I}, {0.4, -1.1}];
+    {off[[2]] < 10^-4 && off[[1]]/off[[2]] > 5, near[Norm[out["state"]], 1, 10^-13], near[watch["follow", {1, 2 I}, out["record"]], out["state"], 10^-13],
+     near[watch["step", DensityPure[{1, 2 I}], {0.4, -1.1}]["state"], DensityPure[out["state"]], 10^-12],
+     near[LindbladMonitor[h, {l, f}, 0.1, 0]["step", rho, {1, -1}]["state"], First[LindbladEvolve[h, {l, f}, rho, {0.1}]], 10^-12],    (* nobody watching *)
+     near[LindbladMonitor[h, {}, 0.1]["step", {1, 2 I}, {}]["state"], MatrixExp[-0.1 I h] . {1, 2 I}/Sqrt[5], 10^-12],
+     (* A large part of a jump that tells nothing moves the record alone, however far the likelihoods go. *)
+     Table[With[{few = LindbladMonitor[0. h, {l0}, 1]["step", from, {0.3}], much = LindbladMonitor[0. h, {l0 + 20 IdentityMatrix[2]}, 1]["step", from, {0.3}]},
+       near[much["record"] - few["record"], {40}, 10^-11] && near[much["state"], few["state"], 10^-9]], {l0, {{{0., 0}, {0, 0}}, {{0, 1.}, {1, 0}}}}, {from, {{1, 0}, {{0.7, 0.1}, {0.1, 0.3}}}}],
+     refused[LindbladMonitor[0. h, {{{0, 1.*^5}, {1.*^5, 0}}}, 1]["step", {1, 0}, {0}]]}],
+  {True, True, True, True, True, True, {{True, True}, {True, True}}, True}, TestID -> "watched all the time, on average and in one run"]
+VerificationTest[Module[{o = FeedbackOscillator[k, e, q, w, m, h], v, positive = {k > 0, 0 < e < 1, q > 0, w > 0, m > 0, h > 0}, c, s, drift, noise},
+    v = o["variances"]; c = o["control", g, r]; s = {{c["wander"]["xx"], c["wander"]["xp"]}, {c["wander"]["xp"], c["wander"]["pp"]}};
+    drift = {{0, 1/m}, {-m (w^2 + r), -g}}; noise = 2 Sqrt[e k] {v["xx"], v["xp"]};
+    {FullSimplify[{2 v["xp"]/m - 4 e k v["xx"]^2, -2 m w^2 v["xp"] + h^2 (k + q) - 4 e k v["xp"]^2, v["pp"]/m - m w^2 v["xx"] - 4 e k v["xx"] v["xp"]}, positive],
+     FullSimplify[drift . s + s . Transpose[drift] + KroneckerProduct[noise, noise], Join[positive, {g > 0, r > 0}]],
+     FullSimplify[v["xx"] v["pp"] - v["xp"]^2 - h^2/4/o["purity"]^2, positive],
+     Simplify[Limit[FeedbackOscillator[k]["floor"], k -> 0]]}],
+  {{0, 0, 0}, {{0, 0}, {0, 0}}, 0, 1/2}, TestID -> "the filter's equations and the loop's, as formulas"]
+VerificationTest[Module[{o = FeedbackOscillator[1/2, 1, 1/10], s, a}, s = o["thermal", 1]; a = o["stepper", 1/10]["step", s, 1/2, 1/5];
+    {Union[FullSimplify[Values[o["stepper", 1/10]["follow", s, a["record"], 1/5] - a["state"]]]], o["energy", s], refused[FeedbackOscillator[0]], refused[FeedbackOscillator[1, 2]], refused[o["control", 0]], refused[o["control", 1, -2]],
+     refused[o["stepper", 0]], refused[o["energy", <|s, "xx" -> 1/100|>]], refused[LindbladMonitor[{{0, 0}, {0, 1}}, {{{0, 1}, {0, 0}}}, 1/10, 2]], refused[LindbladMonitor[{{0, 0}, {0, 1}}, {{{0, 1}, {0, 0}}}, 1/10]["step", {1, 0}, {1, 2}]]}],
+  {{0}, 3/2, True, True, True, True, True, True, True, True}, TestID -> "a record leads to its state, exactly, and wrong input is refused"]
 VerificationTest[Module[{f = FockFermions[3], out = FockBeamSplitter[{0, 0, 0, 0, 1, 0, 0, 0, 0}, {3, 3}, Pi/4]},
     {Table[f[[i]] . Transpose[f[[j]]] + Transpose[f[[j]]] . f[[i]] === KroneckerDelta[i, j] IdentityMatrix[8], {i, 3}, {j, 3}] // Flatten // Union, Simplify[Abs[out["psi"][[{3, 5, 7}]]]^2], out["lost"],
      DensityEntropy[DensityReduce[{1, 0, 0, 1}, {2, 2}, 1]]}], {{True}, {1/2, 0, 1/2}, 0, 1}, TestID -> "fermions, two photons on a beam splitter, a shared bit"]

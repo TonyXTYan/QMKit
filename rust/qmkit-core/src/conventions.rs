@@ -24,7 +24,7 @@ type Table = Vec<(&'static str, (f64, i32))>;
 /// What the names of a quantity stand for: the value is A·v^p, with v in the library's convention, which comes first.
 fn table(quantity: &str) -> Result<Table> {
     let turn = 2.0 * PI;
-    let all: [(&str, Table); 7] = [
+    let all: [(&str, Table); 8] = [
         (
             "gaussian_width",
             vec![
@@ -72,6 +72,15 @@ fn table(quantity: &str) -> Result<Table> {
         (
             "lattice_depth",
             vec![("full", (1.0, 1)), ("cosine", (0.5, 1))],
+        ),
+        (
+            "measurement",
+            vec![
+                ("jump", (1.0, 1)),
+                ("double_commutator", (0.5, 1)),
+                ("record", (4.0, 1)),
+                ("noise", (0.25, -1)),
+            ],
         ),
     ];
     let names: Vec<(&str, usize)> = all.iter().enumerate().map(|(i, t)| (t.0, i)).collect();

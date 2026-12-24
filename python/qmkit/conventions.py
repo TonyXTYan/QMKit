@@ -18,6 +18,7 @@ _TABLES = {
     "detuning": {"light_minus_atom": (1.0, 1), "atom_minus_light": (-1.0, 1)},
     "decay": {"population": (1.0, 1), "amplitude": (0.5, 1), "lifetime": (1.0, -1), "half_life": (math.log(2), -1), "linewidth": (1 / (2 * _PI), 1)},
     "lattice_depth": {"full": (1.0, 1), "cosine": (0.5, 1)},
+    "measurement": {"jump": (1.0, 1), "double_commutator": (0.5, 1), "record": (4.0, 1), "noise": (0.25, -1)},
 }
 
 

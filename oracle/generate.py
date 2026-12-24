@@ -1213,6 +1213,142 @@ for click in range(4):
     add("lindblad.click.t", {**p, "click": click}, now, 1e-11, 1e-13)
     add("lindblad.click.jump", {**p, "click": click}, which, 0.0)
 
+# One step of a system that is watched all the time. Everything is a matrix on the entries of ρ: 𝓑ρ = √η(Lρ + ρL†) for each jump, 𝓛 with the drives in H, and
+# D = 𝓛 − ½Σ𝓑². The record is (𝓑(1 + ½𝓛 dt)ρ plus noise, whose spread has the first correction in dt), and the step e^(D dt/2) e^(𝓑Y) e^(D dt/2),
+# where 𝓑 and the record are without 2√η Re tr L/n, which tells nothing about the state.
+tilt, tilt_m = table([[0.0, 0.4], [0.4, 0.0]], [[0.0, 0.3], [-0.3, 0.0]])
+pull, pull_m = table([[1.0, 0.0, 0.2, 0.0], [0.0, 0.5, 0.0, 0.0], [0.2, 0.0, 0.0, -0.4], [0.0, 0.0, -0.4, -1.0]])
+
+
+def one_step(H, H_m, jumps, eta, drives, drive_u, start, dt, noise, hbar):
+    n, step = H_m.rows, mp.mpf(dt)
+    pure = isinstance(start, list)
+    amps = mp.matrix([mp.mpc(*z) for z in start]) if pure else None
+    rho = amps * amps.H if pure else start[1]
+    rho = mp.matrix([rho[i, j] for i in range(n) for j in range(n)])
+    trace = lambda v: mp.re(mp.fsum(v[i * (n + 1)] for i in range(n)))
+    rho /= trace(rho)
+    whole = generator(sum((mp.mpf(u) * F for u, (_, F) in zip(drive_u, drives)), H_m), [m for _, m in jumps], hbar)
+    one = mp.eye(n)
+    lift = lambda A: mp.matrix([[A[i, k] * one[j, l] + one[i, k] * mp.conj(A[j, l]) for k in range(n) for l in range(n)] for i in range(n) for j in range(n)])
+    seen = [mp.sqrt(mp.mpf(e)) * lift(L) for e, (_, L) in zip(eta, jumps)]
+    now = [trace(B * rho) for B in seen]
+    record = []
+    for j, B in enumerate(seen):
+        beside = [trace((B * A + A * B) * rho) / 2 - now[j] * now[k] for k, A in enumerate(seen)]
+        off = mp.mpf(noise[j]) + step / 2 * mp.fsum(b * mp.mpf(x) for b, x, e in zip(beside, noise, eta) if e)
+        record.append(trace(B * (rho + step / 2 * (whole * rho))) + off / mp.sqrt(step) if eta[j] else mp.mpf(0))
+    idle = [2 * mp.sqrt(mp.mpf(e)) * mp.re(mp.fsum(L[i, i] for i in range(n))) / n for e, (_, L) in zip(eta, jumps)]
+    bare = [B - c * mp.eye(n * n) for B, c in zip(seen, idle)]
+    half = mp.expm((whole - sum((B * B for B in bare), mp.zeros(n * n)) / 2) * step / 2)
+    kicks = [B * (y - c) * step for B, y, c, e in zip(bare, record, idle, eta) if e]
+    kicks = [K / 2 for K in kicks[:-1]] + kicks[-1:] + [K / 2 for K in reversed(kicks[:-1])]
+    end = half * rho
+    for K in kicks:
+        end = mp.expm(K) * end
+    end = half * end
+    end /= trace(end)
+    p = {"H": H, "jumps": [j for j, _ in jumps], "hbar": hbar, "dt": dt, "efficiency": eta, "drives": [F for F, _ in drives], "drive": drive_u,
+         "noise": noise, "psi" if pure else "rho": start if pure else start[0]}
+    for j in range(len(jumps)):
+        add("lindblad.monitor.record", {**p, "at": j}, record[j], 1e-11, 1e-13)
+    for at in ((0, 0), (0, 1), (n - 1, n - 1), (n - 1, 0)):
+        parts("lindblad.monitor", {**p, "at": list(at)}, end[at[0] * n + at[1]])
+
+
+for case in [
+        (drive, drive_m, [decay], [1.0], [], [], [[0.6, 0.0], [0.0, 0.8]], 0.05, [0.7], 1.0),
+        (drive, drive_m, warm, [0.6, 0.0, 1.0], [(tilt, tilt_m)], [0.9], quarter, 0.1, [-1.2, 5.0, 0.4], 1.3),
+        (four, four_m, rough, [0.45], [(pull, pull_m)], [-0.7], table([[0.25] * 4] * 4), 0.02, [1.6], 0.8),
+        (four, four_m, rough, [1.0], [(pull, pull_m)], [1.5], [[0.5, 0.0], [0.0, -0.5], [0.1, 0.7], [0.0, 0.0]], 0.02, [-0.3], 1.0)]:
+    one_step(*case)
+
+# An oscillator that is watched and steered. Where the filter settles comes from the eigenvectors of its Riccati equation's Hamiltonian matrix, so does the best
+# force, how far the means wander from a linear equation, and a step from one matrix exponential (Van Loan's) and the textbook Kalman filter.
+
+
+def settled(A, C, Q, R):
+    """The positive V with AV + VAᵀ + Q − VCᵀCV/R = 0."""
+    n = A.rows
+    big = mp.zeros(2 * n)
+    for i in range(n):
+        for j in range(n):
+            big[i, j], big[i, n + j], big[n + i, j], big[n + i, n + j] = A.T[i, j], -(C.T * C)[i, j] / R, -Q[i, j], -A[i, j]
+    values, vectors = mp.eig(big)
+    kept = [k for k in range(2 * n) if mp.re(values[k]) < 0]
+    top, low = (mp.matrix([[vectors[o + i, k] for k in kept] for i in range(n)]) for o in (0, n))
+    return (low * top**-1).apply(mp.re)
+
+
+def steered(strength, efficiency, heating, omega, m, hbar):
+    k, eta, h, w, M, hb = map(mp.mpf, (strength, efficiency, heating, omega, m, hbar))
+    A, C = mp.matrix([[0, 1 / M], [-M * w**2, 0]]), mp.matrix([[1, 0]])
+    Q, R = mp.matrix([[0, 0], [0, hb**2 * (k + h)]]), 1 / (4 * eta * k)
+    V = settled(A, C, Q, R)
+    p = {"strength": strength, "efficiency": efficiency, "heating": heating, "omega": omega, "m": m, "hbar": hbar}
+    names = {"xx": (0, 0), "pp": (1, 1), "xp": (0, 1)}
+    for name, at in names.items():
+        add("feedback.variances", {**p, "of": name}, V[at], 1e-12)
+    add("feedback.purity", p, hb / 2 / mp.sqrt(mp.det(V)), 1e-12)
+    energy = lambda S: S[1, 1] / (2 * M) + M * w**2 * S[0, 0] / 2
+
+    def held(gain, stiffness):
+        """The variances over many runs, V and those of the means."""
+        F = mp.matrix([[0, 1 / M], [-M * (w**2 + stiffness), -gain]])
+        b = V * C.T / mp.sqrt(R)
+        out = mp.lu_solve(mp.matrix([[2 * F[0, 0], 2 * F[0, 1], 0], [F[1, 0], F[0, 0] + F[1, 1], F[0, 1]], [0, 2 * F[1, 0], 2 * F[1, 1]]]), -mp.matrix([b[0] ** 2, b[0] * b[1], b[1] ** 2]))
+        return mp.matrix([[out[0], out[1]], [out[1], out[2]]]) + V
+
+    for gain, stiffness in [(0.4, None), (6.0, None), (1.0, 0.0), (0.7, -0.1)]:
+        g = mp.mpf(gain)
+        if stiffness is None:                                      # the price on force² for which the best gain is this one, by bisection
+            best = lambda price: settled(A.T, mp.matrix([[0, 1]]), mp.matrix([[M * w**2 / 2, 0], [0, 1 / (2 * M)]]), price)[:, 1] / price
+            price = mp.e ** mp.findroot(lambda q: best(mp.e**q)[1] - g, mp.mpf(1) if gain < 1 else mp.mpf(-3), tol=1e-28)
+            assert abs(best(price)[1] - g) < 1e-25
+            stiff = best(price)[0] / M
+        else:
+            stiff = mp.mpf(stiffness)
+        S = held(g, stiff)
+        q = {**p, "gain": gain, "stiffness": stiffness}
+        add("feedback.control.stiffness", q, stiff, 1e-12, 1e-15)
+        add("feedback.control.energy", q, energy(S), 1e-12)
+        for name, at in names.items():
+            add("feedback.control.spread", {**q, "of": name}, S[at], 1e-12, 1e-14)
+    strong = mp.mpf(10) ** 30                                      # so strong a gain is as good as none stronger
+    add("feedback.floor", p, energy(held(strong, w * (mp.sqrt(4 * w**2 + strong**2) - 2 * w))), 1e-12)
+    for dt, state, noise, force in [(0.01, (0.3, -0.2, 2.0, 1.5, 0.4), 0.8, 0.6), (1.5, (-1.0, 0.5, 0.9, 3.0, -0.7), -1.3, -0.4)]:
+        wide = [hb * v for v in state[2:]]                         # no state is narrower than ħ allows
+        F = mp.zeros(3)                                            # of x, p and the area ∫x dt
+        F[0, 1], F[1, 0], F[2, 0] = A[0, 1], A[1, 0], 1
+        big = mp.zeros(6)
+        for i in range(3):
+            for j in range(3):
+                big[i, j], big[3 + i, 3 + j] = -F[i, j], F[j, i]
+        big[1, 4] = Q[1, 1]
+        out = mp.expm(big * mp.mpf(dt))
+        turn = mp.matrix([[out[3 + j, 3 + i] for j in range(3)] for i in range(3)])
+        stir = turn * mp.matrix([[out[i, 3 + j] for j in range(3)] for i in range(3)])
+        before = mp.matrix([[wide[0], wide[2], 0], [wide[2], wide[1], 0], [0, 0, 0]])
+        spread = turn * before * turn.T + stir
+        spread[2, 2] += R * dt
+        pushed = mp.zeros(4)
+        for i in range(3):
+            for j in range(3):
+                pushed[i, j] = F[i, j]
+        pushed[1, 3] = force
+        mean = mp.expm(pushed * mp.mpf(dt)) * mp.matrix([mp.mpf(state[0]), mp.mpf(state[1]), 0, 1])
+        off = mp.mpf(noise) * mp.sqrt(spread[2, 2])
+        after = {"x": mean[0] + spread[0, 2] / spread[2, 2] * off, "p": mean[1] + spread[1, 2] / spread[2, 2] * off,
+                 **{name: spread[at] - spread[at[0], 2] * spread[at[1], 2] / spread[2, 2] for name, at in names.items()}}
+        q = {**p, "dt": dt, "state": [state[0], state[1], *map(float, wide)], "noise": noise, "force": force}
+        for name, value in after.items():
+            add("feedback.step", {**q, "of": name}, value, 1e-11, 1e-13)
+        add("feedback.step.record", q, (mean[2] + off) / dt, 1e-11, 1e-13)
+
+
+for case in [(0.3, 0.6, 0.05, 1.3, 0.7, 1.4), (1.0, 1.0, 0.0, 1.0, 1.0, 1.0), (0.01, 0.2, 0.5, 2.0, 3.0, 1.0), (50.0, 0.9, 1.0, 0.5, 1.0, 1.0)]:
+    steered(*case)
+
 for mean, n in [(4.0, 4), (100.0, 100), (100.0, 60), (0.0, 0), (0.3, 7), (2500.0, 2400)]:
     add("fock.poisson", {"mean": mean, "n": n}, mp.exp(-mp.mpf(mean)) * mp.mpf(mean) ** n / mp.factorial(n), 1e-11)
 for alpha, size in [((2.0, 0.0), 10), ((0.6, -0.3), 8), ((3.0, 1.0), 6)]:
@@ -1590,6 +1726,12 @@ translates("decay", "half_life", "lifetime", 2.0, mp.quad(lambda t: t * mp.mpf(2
 line = lambda f: 1 / ((2 * pi * f) ** 2 + (mp.mpf(0.5) / 2) ** 2)   # the light of an atom that decays at the rate 0.5
 translates("decay", "population", "linewidth", 0.5, 2 * mp.findroot(lambda f: line(f) / line(0) - mp.mpf(1) / 2, 0.04))
 translates("lattice_depth", "full", "cosine", 3.0, -2 * mp.quad(lambda x: 3 * mp.sin(pi * x) ** 2 * mp.cos(2 * pi * x), [0, 1]))
+# What a measured place does: it wipes out what two places share at the rate v(x − x′)²/2, which is k(x − x′)² with a double commutator, and its record has white noise of density S,
+# with v·S = 1/4 where nothing is missed. That is written dR = x dt + dW/√κ too, with κ = 1/S.
+translates("measurement", "jump", "double_commutator", 0.7, mp.mpf(0.7) / 2)
+translates("measurement", "double_commutator", "noise", 0.7, 1 / (8 * mp.mpf(0.7)))
+translates("measurement", "noise", "record", 0.3, 1 / mp.mpf(0.3))
+translates("measurement", "record", "jump", 2.0, mp.mpf(0.5))
 
 for name, sign, hbar, forward in [
         ("symmetric", -1, 1.0, lambda q: (1 / mp.sqrt(2 * pi), q)), ("one_sided", -1, 1.0, lambda q: (1, q)), ("forward", -1, 1.0, lambda q: (1 / (2 * pi), q)),

@@ -12,7 +12,7 @@ import numpy as np
 from . import _qmkit_rs
 
 __version__ = _qmkit_rs.__version__
-__all__ = ["Grid", "Grid2D", "Hydrogen", "Superposition", "bell", "bragg", "cavity", "condensate", "conventions", "density", "eraser", "evolve1d", "evolve2d", "fock", "fourier",
+__all__ = ["Grid", "Grid2D", "Hydrogen", "Superposition", "bell", "bragg", "cavity", "condensate", "conventions", "density", "eraser", "evolve1d", "evolve2d", "feedback", "fock", "fourier",
            "frames", "ghost", "grover", "hbt", "hom", "hubbard", "hydrogen", "ions", "lattice", "levels", "lindblad", "matrix", "packets", "paths", "phase_space", "qubit",
            "scatter", "shor", "solve1d", "solve2d", "spin", "superpose", "teleport", "uncertainty", "units", "wells", "zeno"]
 
@@ -23,7 +23,7 @@ _OP = dict(grid_axes=1, to_k=2, from_k=3, norm=4, normalize=5, overlap=6, moment
            wigner=100, cat=101, hydrogen=110, qubit=120, bell=130, eraser=140, ghost=150,
            paths=160, hom=170, frames=180, lattice=190, zeno=200,
            grover=300, shor=310, ions=320, hbt=330, spin=340, condensate=350, teleport=360, bragg=370,
-           matrix=400, density=410, lindblad=420, fock=430, cavity=440, levels=450, hubbard=460, uncertainty=470, conventions=480)
+           matrix=400, density=410, lindblad=420, fock=430, cavity=440, levels=450, hubbard=460, uncertainty=470, conventions=480, feedback=490)
 
 
 def _flat(parts, out):
@@ -1591,8 +1591,41 @@ class Stepper:
         return _rows(_call("lindblad", 2, self._p, _mixed(rho), self.dt, steps))
 
 
+def _several(value, name, size):
+    """`size` real numbers with their count, or none of them, which are zeros."""
+    v = np.zeros(size) if value is None else np.atleast_1d(np.asarray(value, dtype=float))
+    if v.shape != (size,):
+        raise ValueError(f"{name} must hold {size} numbers, got shape {v.shape}")
+    return [size, v]
+
+
+class Monitor:
+    def __init__(self, H, jumps, dt, efficiency=1.0, drives=(), hbar=1.0):
+        jumps, drives = list(jumps), [_matrix(F, "each drive") for F in drives]
+        if np.ndim(efficiency) == 0:
+            if not 0 <= efficiency <= 1:
+                raise ValueError(f"efficiency must lie in [0, 1], got {efficiency}")
+            efficiency = np.full(len(jumps), float(efficiency))
+        self._p = np.concatenate(_flat([_system(H, jumps, hbar), dt, _several(efficiency, "efficiency", len(jumps)), len(drives), drives], []))
+        self.dt, self._n, self._jumps, self._drives = dt, len(H), len(jumps), len(drives)
+        _call("lindblad", 8, self._p)
+
+    def step(self, rho, noise, drive=None):
+        v = _call("lindblad", 9, self._p, _mixed(rho), _several(noise, "noise", self._jumps), _several(drive, "drive", self._drives))
+        return {"state": self._shaped(v[self._jumps:]), "record": v[:self._jumps]}
+
+    def follow(self, rho, record, drive=None):
+        return self._shaped(_call("lindblad", 10, self._p, _mixed(rho), _several(record, "record", self._jumps), _several(drive, "drive", self._drives)))
+
+    def _shaped(self, v):
+        """A matrix, or a state where one came in and all is seen."""
+        n = self._n
+        return _rows(v) if v.size == 2 * n * n else _halves(v)
+
+
 class _Lindblad:
     stepper = Stepper
+    monitor = Monitor
 
     @staticmethod
     def evolve(H, jumps, rho, times, hbar=1.0):
@@ -1623,6 +1656,72 @@ class _Lindblad:
 
 
 lindblad = _Lindblad()
+
+
+# --- an oscillator that is watched and steered -------------------------------------------------------------------------
+def _spread(v):
+    return dict(zip(("xx", "pp", "xp"), v.tolist()))
+
+
+def _gaussian(v):
+    return dict(zip(("x", "p", "xx", "pp", "xp"), v.tolist()))
+
+
+class WatchedOscillator:
+    def __init__(self, strength, efficiency=1.0, heating=0.0, omega=1.0, m=1.0, hbar=1.0):
+        self._p = [_known(float(v), k) for k, v in dict(strength=strength, efficiency=efficiency, heating=heating, omega=omega, m=m, hbar=hbar).items()]
+        self.strength, self.efficiency, self.heating, self.omega, self.m, self.hbar = self._p
+        v = self._ask(0)
+        self.variances, self.purity, self.floor = _spread(v[:3]), float(v[3]), float(v[4])
+
+    def _ask(self, *parts):
+        return _call("feedback", self._p, *parts)
+
+    def thermal(self, nbar=0.0):
+        return _gaussian(self._ask(1, nbar))
+
+    def energy(self, state):
+        return float(self._ask(2, self._read(state))[0])
+
+    def stepper(self, dt):
+        return _WatchedStepper(self, dt)
+
+    def control(self, gain, stiffness=None):
+        return _Control(self, gain, stiffness)
+
+    @staticmethod
+    def _read(state):
+        return [state[k] for k in ("x", "p", "xx", "pp", "xp")]
+
+
+class _WatchedStepper:
+    def __init__(self, atom, dt):
+        atom._ask(3, dt)
+        self.dt, self._atom = float(dt), atom
+
+    def step(self, state, noise, force=0.0):
+        v = self._atom._ask(4, self.dt, self._atom._read(state), noise, force)
+        return {"state": _gaussian(v[:5]), "record": float(v[5])}
+
+    def follow(self, state, record, force=0.0):
+        return _gaussian(self._atom._ask(5, self.dt, self._atom._read(state), record, force))
+
+
+class _Control:
+    def __init__(self, atom, gain, stiffness=None):
+        v = atom._ask(6, gain, math.nan if stiffness is None else _known(stiffness, "stiffness"))
+        self.gain, self.stiffness, self.energy, self._m = float(v[0]), float(v[1]), float(v[8]), atom.m
+        self.wander, self.spread = _spread(v[2:5]), _spread(v[5:8])
+
+    def force(self, state):
+        return -self.gain * state["p"] - self._m * self.stiffness * state["x"]
+
+
+class _Feedback:
+    oscillator = WatchedOscillator
+
+
+feedback = _Feedback()
 
 
 # --- number states -----------------------------------------------------------------------------------------------------
