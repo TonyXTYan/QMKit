@@ -201,7 +201,9 @@ class Fluid:
         still = np.where(self.k > 0, 0, np.abs(a) ** 2 + np.abs(b) ** 2)                    # a steady flow of everything counts as going round
         ring = np.rint(self.k / self.dk).astype(int)
         size = self.dA / self.n**2 / 2 / self.dk
-        return [np.array([p[ring == r].sum() * size for r in range(self.n // 2 + 1)]) for p in (parts[0], parts[1] + still, parts[2])]
+        rings = [np.array([p[ring == r].sum() * size for r in range(self.n // 2 + 1)]) for p in (parts[0], parts[1] + still, parts[2])]
+        whole = [p.sum() * size * self.dk for p in (parts[0], parts[1] + still, parts[2])]     # the corners of the grid too
+        return rings, whole
 
 
 # Monitor.lean -----------------------------------------------------------------------------------------------------------------

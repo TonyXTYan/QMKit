@@ -145,7 +145,8 @@ for n, dx, turns in ((8, 0.8, 0), (16, 1.0, 0), (16, 1.0, 2), (32, 0.6, 3)):    
     psi, U = f.run(wild, V, steps, (lambda k: rate if k < last else 0.0) if turns else None, every)
     case(f"fluid n={n} loop={turns > 0}", np.concatenate([psi.ravel(), U.ravel()]), None,
          ["fluid", dict(n=n, dx=dx, dt=dt, V=V.ravel().tolist(), psi=split(wild), steps=steps, rate=rate if turns else 0, last=last, every=every)], 1e-9)
-    case(f"spectra n={n}", np.concatenate(f.spectra(wild)), None, ["spectra", dict(n=n, dx=dx, dt=dt, psi=split(wild))], 1e-9)
+    rings, whole = f.spectra(wild)
+    case(f"spectra n={n}", np.concatenate([*rings, whole]), None, ["spectra", dict(n=n, dx=dx, dt=dt, psi=split(wild))], 1e-9)
 
 for n, dx in ((4, 0.9), (8, 0.7), (16, 1.1), (32, 0.6)):                                       # `fluid` and `evolve2d` with a push, which every track has
     dt, time, rate, last = 0.2 * dx * dx, rng.uniform(.1, .3), rng.uniform(.01, .1), 1.4
@@ -153,7 +154,7 @@ for n, dx in ((4, 0.9), (8, 0.7), (16, 1.1), (32, 0.6)):                        
     k = rng.uniform(.1, 5, 4)
     f = M.Fluid(n, dx, dt)
     gamma = np.where((f.k > 0) & (f.k < last), 2 * rate / np.where(f.k > 0, f.k, 1) ** 2, 0)
-    want = np.concatenate([f.run(wild, V, 3)[0].ravel(), M.answer(gamma, (then[1] - then[0]) / time).real.ravel(), *f.spectra(wild), [M.longestStep(dx)],
+    want = np.concatenate([f.run(wild, V, 3)[0].ravel(), M.answer(gamma, (then[1] - then[0]) / time).real.ravel(), *f.spectra(wild)[0], [M.longestStep(dx)],
                            [M.lookLimit(w, time) for w in k * np.sqrt(1 + k**2 / 4)]])
 
     def run(qm):

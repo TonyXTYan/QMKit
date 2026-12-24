@@ -51,8 +51,9 @@ const does = {
   gains: ({ w, t, known }) => (Fluid ? [steadyGains(w, t, known), [0, 0]] : null),
   spectra: ({ n, dx, dt, psi }) => {
     if (!Fluid) return null;
-    const { sound, vortical, pressure } = new Fluid({ n, dx, dt, psi: c(psi) }).spectra();
-    const all = [...sound, ...vortical, ...pressure];
+    const gas = new Fluid({ n, dx, dt, psi: c(psi) });
+    const { sound, vortical, pressure } = gas.spectra(), whole = gas.energies();
+    const all = [...sound, ...vortical, ...pressure, whole.sound, whole.vortical, whole.pressure];
     return [all, all.map(() => 0)];
   },
 };
