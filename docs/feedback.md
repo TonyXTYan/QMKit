@@ -87,44 +87,44 @@ Abs[look["follow", {1, 1}, {r}][[1]]]^2                     (* 0.8202 *)
 Let $dt \to 0$. Then $`r\,dt = \langle x\rangle dt + dW/2\sqrt k`$ with $dW^2 = dt$, and to first order in $dt$ the look above, followed by the normalisation, is
 
 ```math
-d\rho = \mathcal L\rho\,dt + \sqrt\eta\,\big(L\rho + \rho L^\dagger - \langle L + L^\dagger\rangle\rho\big)\,dW,
+d\rho = ℒ\rho\,dt + \sqrt\eta\,\big(L\rho + \rho L^\dagger - \langle L + L^\dagger\rangle\rho\big)\,dW,
 \qquad
-\mathcal L\rho = -\frac i\hbar[H, \rho] + L\rho L^\dagger - \tfrac12\{L^\dagger L, \rho\}
+ℒ\rho = -\frac i\hbar[H, \rho] + L\rho L^\dagger - \tfrac12\{L^\dagger L, \rho\}
 ```
 
 The first part is the loss of [`lindblad.evolve`](small-systems.md#loss), and averaging over $dW$ leaves only that. The second is what one learns. It has $\langle L + L^\dagger\rangle$ in it, so it is not linear in $\rho$. It becomes linear if the state may lose its norm:
 
 ```math
-d\tilde\rho = \mathcal L\tilde\rho\,dt + \mathcal B\tilde\rho\,dY,
+d\tilde\rho = ℒ\tilde\rho\,dt + ℬ\tilde\rho\,dY,
 \qquad
-\mathcal B\rho = \sqrt\eta\,(L\rho + \rho L^\dagger)
+ℬ\rho = \sqrt\eta\,(L\rho + \rho L^\dagger)
 ```
 
 where $dY$ is the record times $dt$. The trace of $\tilde\rho$ says how likely the record was, and $`\rho = \tilde\rho/\mathrm{Tr}\,\tilde\rho`$.
 
 ## A step of the equation
 
-If nothing got in the way of anything else, the linear equation would be solved by one exponential. Itô's rule $dY^2 = dt$ takes $\frac12\mathcal B^2$ off the part with $dt$:
+If nothing got in the way of anything else, the linear equation would be solved by one exponential. Itô's rule $dY^2 = dt$ takes $\frac12ℬ^2$ off the part with $dt$:
 
 ```math
-\tilde\rho \to e^{D\,dt + \mathcal BY}\tilde\rho,
+\tilde\rho \to e^{D\,dt + ℬY}\tilde\rho,
 \qquad
-D = \mathcal L - \tfrac12\mathcal B^2
+D = ℒ - \tfrac12ℬ^2
 ```
 
 `lindblad.monitor` splits it the way a split-step solver splits kinetic and potential energy:
 
 ```math
-\tilde\rho \to e^{D\,dt/2}\,e^{\mathcal BY}\,e^{D\,dt/2}\,\tilde\rho
+\tilde\rho \to e^{D\,dt/2}\,e^{ℬY}\,e^{D\,dt/2}\,\tilde\rho
 ```
 
 Each of the three maps keeps a state a state:
 
-- $e^{\mathcal BY}\rho = K\rho K^\dagger$ with $`K = e^{\sqrt\eta\,YL}`$.
+- $e^{ℬY}\rho = K\rho K^\dagger$ with $`K = e^{\sqrt\eta\,YL}`$.
 - $D\rho = G\rho + \rho G^\dagger + (1 - \eta)L\rho L^\dagger$ with $G = -\frac i\hbar H - \frac12L^\dagger L - \frac12\eta L^2$. That has the form of a loss equation, but for the trace, so $`e^{D\,dt/2}`$ keeps $\rho$ positive as well.
 - Where $\eta = 1$ the last term is gone, and a pure state stays one. The step then works on $\psi$ and not on $\rho$.
 
-With several jumps the $\mathcal B$'s go there and back, $\frac12, \frac12, \dots, 1, \dots, \frac12, \frac12$. Every exponential is a power series, in pieces short enough that no digits cancel. After each piece the state is made whole again, because its likelihood can leave the range of numbers while the state does not.
+With several jumps the $ℬ$'s go there and back, $\frac12, \frac12, \dots, 1, \dots, \frac12, \frac12$. Every exponential is a power series, in pieces short enough that no digits cancel. After each piece the state is made whole again, because its likelihood can leave the range of numbers while the state does not.
 
 One more thing is taken out first. The middle $`c = \mathrm{Tr}\,L/n`$ of a jump says nothing about the state. $L - c$, with $\frac{i\hbar}2(c^*L - cL^\dagger)$ added to $H$, moves the same states and only takes $`2\sqrt\eta\,\mathrm{Re}\,c`$ off the record.
 
@@ -142,7 +142,7 @@ It is longer than 1 whenever $dW^2 > dt$, which is one step in three, however sh
 
 ### How far off a step is
 
-The mean of one step over the noise ought to be $`e^{\mathcal L\,dt}\rho`$. This is by how much the largest entry misses, for a spin with $H = \sigma_x$, $`L = 0.7\,\sigma_z`$, $\eta = 0.6$ and $\psi = (0.6, 0.8i)$:
+The mean of one step over the noise ought to be $`e^{ℒ\,dt}\rho`$. This is by how much the largest entry misses, for a spin with $H = \sigma_x$, $`L = 0.7\,\sigma_z`$, $\eta = 0.6$ and $\psi = (0.6, 0.8i)$:
 
 | $dt$ | Euler | Rouchon and Ralph | `lindblad.monitor` |
 |---|---|---|---|

@@ -305,10 +305,10 @@ Round[Length[run["clicks"]]/500, 0.1]                       (* 0.3  clicks per u
 A detector that clicks says nothing, then all at once a lot. One that looks through many photons says a little at every moment: its record is a noisy line, whose mean is $`\sqrt\eta\,\langle L + L^\dagger\rangle`$ for the jump $L$ and a share $\eta$ of the light. The state goes along with the record:
 
 ```math
-d\rho = \Big(\!-\frac{i}{\hbar}[H, \rho] + \mathcal D[L]\rho\Big)dt + \sqrt\eta\,\big(L\rho + \rho L^\dagger - \langle L + L^\dagger\rangle\rho\big)\,dW
+d\rho = \Big(\!-\frac{i}{\hbar}[H, \rho] + 𝒟[L]\rho\Big)dt + \sqrt\eta\,\big(L\rho + \rho L^\dagger - \langle L + L^\dagger\rangle\rho\big)\,dW
 ```
 
-where $\mathcal D[L]$ is the loss from above. `lindblad.monitor` takes steps of it. Each step asks for one number from a normal distribution for each jump, and gives the state and the record. Here the light tells whether an atom is up or down. One step with an upward swing of the noise makes up more likely, and the state stays a pure one, because nothing is missed:
+where $𝒟[L]$ is the loss from above. `lindblad.monitor` takes steps of it. Each step asks for one number from a normal distribution for each jump, and gives the state and the record. Here the light tells whether an atom is up or down. One step with an upward swing of the noise makes up more likely, and the state stays a pure one, because nothing is missed:
 
 ```python
 look = qm.lindblad.monitor(np.zeros((2, 2)), [np.diag([1, -1])], dt=0.1)

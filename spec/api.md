@@ -788,10 +788,10 @@ The same numbers give the same run in every implementation. A click at exactly o
 A monitor follows
 
 ```math
-d\rho = \mathcal L\rho\,dt + \sum \sqrt{\eta_j}\, \big(L_j\rho + \rho L_j^\dagger - \langle L_j + L_j^\dagger\rangle\rho\big)\, dW_j,
+d\rho = ℒ\rho\,dt + \sum \sqrt{\eta_j}\, \big(L_j\rho + \rho L_j^\dagger - \langle L_j + L_j^\dagger\rangle\rho\big)\, dW_j,
 ```
 
-where $\mathcal L\rho$ is the right side of the equation above, and its record is $r_j = \sqrt{\eta_j}\langle L_j + L_j^\dagger\rangle + dW_j/dt$, the mean of
+where $ℒ\rho$ is the right side of the equation above, and its record is $r_j = \sqrt{\eta_j}\langle L_j + L_j^\dagger\rangle + dW_j/dt$, the mean of
 each step. `efficiency`, from 0 to 1, is one number for all jumps or one for each. The record of a jump with 0 is 0.
 `drives` are Hermitian matrices $F_k$. A step has $H + \sum u_k F_k$ in place of `H`, with the `drive` `u`, which is all 0 if left out.
 
@@ -801,8 +801,8 @@ each step. `efficiency`, from 0 to 1, is one number for all jumps or one for eac
 | `follow(rho, record, drive)` | the state after a step with this record. In JavaScript `follow(rho, { record, drive })` |
 
 A state $\psi$ in place of `rho` gives a state back if every `efficiency` is 1, with its phase, and a matrix otherwise. What comes out has norm or trace 1. The middle of a jump, $`\mathrm{tr}\,L_j/n`$, tells
-nothing about the state and adds $`s_j = 2\sqrt{\eta_j} \mathrm{Re}\,\mathrm{tr}\,L_j/n`$ to its record. With $\mathcal B_j\rho = \sqrt{\eta_j}(L_j\rho + \rho L_j^\dagger) - s_j\rho$, $y_j = r_j - s_j$ and $D = \mathcal L - \tfrac12 \sum\mathcal B_j^2$, a step is $`e^{D\,dt/2}\, e^{\mathcal B_1 y_1\,dt/2} \cdots e^{\mathcal B_n y_n\,dt} \cdots e^{\mathcal B_1 y_1\,dt/2}\, e^{D\,dt/2}`$, brought to trace 1, over the jumps whose efficiency is not 0. So a density matrix stays positive
-whatever `dt` is. The record that a step draws is $r_j = \langle c_j + \tfrac12dt\cdot\mathcal L^\dagger c_j\rangle + \big(\xi_j + \tfrac12dt \sum_k C_{jk} \xi_k\big)/\sqrt{dt}$, with $c_j = \sqrt{\eta_j}(L_j + L_j^\dagger)$, $H$ in $\mathcal L^\dagger$ with its drives, the noise $\xi$ and
+nothing about the state and adds $`s_j = 2\sqrt{\eta_j} \mathrm{Re}\,\mathrm{tr}\,L_j/n`$ to its record. With $ℬ_j\rho = \sqrt{\eta_j}(L_j\rho + \rho L_j^\dagger) - s_j\rho$, $y_j = r_j - s_j$ and $D = ℒ - \tfrac12 \sum ℬ_j^2$, a step is $`e^{D\,dt/2}\, e^{ℬ_1 y_1\,dt/2} \cdots e^{ℬ_n y_n\,dt} \cdots e^{ℬ_1 y_1\,dt/2}\, e^{D\,dt/2}`$, brought to trace 1, over the jumps whose efficiency is not 0. So a density matrix stays positive
+whatever `dt` is. The record that a step draws is $r_j = \langle c_j + \tfrac12dt\cdot ℒ^\dagger c_j\rangle + \big(\xi_j + \tfrac12dt \sum_k C_{jk} \xi_k\big)/\sqrt{dt}$, with $c_j = \sqrt{\eta_j}(L_j + L_j^\dagger)$, $H$ in $ℒ^\dagger$ with its drives, the noise $\xi$ and
 $`C_{jk} = \tfrac12 \mathrm{Re}\,\langle c_jK_k + K_k^\dagger c_j + c_kK_j + K_j^\dagger c_k\rangle - \langle c_j\rangle\langle c_k\rangle`$, $K_j = \sqrt{\eta_j} L_j$. Averaged over the noise it is `evolve` to second order in `dt` if the watched jumps commute with one another, and to first if not.
 In Python and Julia the noise, the record and the drive are arrays, and a single number will do for one jump or drive. The Wolfram paclet has no exact numbers here.
 
