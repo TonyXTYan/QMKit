@@ -5,6 +5,7 @@ import { pathToFileURL } from "node:url";
 const [script, wasm] = process.argv.slice(2);
 const code = await import(pathToFileURL(script).href);
 const qm = wasm ? await code.load(readFileSync(wasm)) : code;
+const { Fluid } = wasm ? {} : await import(new URL("fluid.js", pathToFileURL(script)).href); // it is in JavaScript only
 const jobs = JSON.parse(readFileSync(0, "utf8"));
 const c = (p) => ({ re: Float64Array.from(p[0]), im: Float64Array.from(p[1]) });
 const out = (p) => [Array.from(p.re), Array.from(p.im)];
@@ -29,5 +30,19 @@ const does = {
   },
   monitor: ({ H, jumps, dt, efficiency, drives, hbar, rho, record, drive }) =>
     out(qm.lindblad.monitor({ H: c(H), jumps: jumps.map(c), dt, efficiency, drives: drives.map(c), hbar }).follow(c(rho), { record, drive })),
+  fluid: ({ n, dx, dt, V, psi, steps, rate, last, every }) => {
+    if (!Fluid) return null;
+    const gas = new Fluid({ n, dx, dt, psi: c(psi) });
+    gas.block(Float64Array.from(V));
+    if (rate) gas.cool({ rate: (k) => (k < last ? rate : 0), every });
+    gas.run(steps);
+    return [[...gas.psi.re, ...gas.control], [...gas.psi.im, ...gas.control.map(() => 0)]];
+  },
+  spectra: ({ n, dx, dt, psi }) => {
+    if (!Fluid) return null;
+    const { sound, vortical, pressure } = new Fluid({ n, dx, dt, psi: c(psi) }).spectra();
+    const all = [...sound, ...vortical, ...pressure];
+    return [all, all.map(() => 0)];
+  },
 };
 console.log(JSON.stringify(jobs.map(([name, args]) => does[name](args))));
