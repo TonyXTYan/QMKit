@@ -174,6 +174,7 @@ struct Monitor{M,T,C} <: Model
     G::M
     size::T
     efficiency::Vector{Float64}
+    apart::Vector{Float64}     # what the middles of the jumps add to the record
     kicks::Vector{M}           # √η L
     missed::Vector{M}
     drives::Vector{M}          # −iF/ħ
@@ -190,7 +191,13 @@ the share of each jump that the detectors see, and `drives` are the matrices who
 function monitor(H, jumps, dt; efficiency = 1, drives = (), hbar = 1)
     @positive dt
     gen = Generator(H, jumps, hbar)
-    n, M = size(gen.G, 1), typeof(gen.G)
+    n = size(gen.G, 1)
+    # The middle c = tr L/n of a jump tells nothing: L − c with iħ(c*L − cL†)/2 more in H moves the same states, and adds 2√η Re c to the record.
+    # So it is taken out first, or the likelihoods would cancel only after the digits are gone.
+    middles = [sum(diag(L)) / n for L in gen.jumps]
+    bare = [L - c * I for (L, c) in zip(gen.jumps, middles)]
+    gen = Generator(sum((im * hbar / 2 * (conj(c) * L - c * L') for (L, c) in zip(bare, middles)); init = complex(float(H))), bare, hbar)
+    M = typeof(gen.G)
     eta = efficiency isa Number ? fill(Float64(efficiency), length(gen.jumps)) : listed(efficiency, "efficiency", length(gen.jumps))
     all(e -> 0 <= e <= 1, eta) || invalid("efficiency must lie in [0, 1], got $efficiency")
     kicks = M[sqrt(e) * L for (e, L) in zip(eta, gen.jumps)]
@@ -200,7 +207,7 @@ function monitor(H, jumps, dt; efficiency = 1, drives = (), hbar = 1)
     back(c) = sum((L' * c * L for L in gen.jumps); init = gen.G' * c + c * gen.G)
     joint(c, K, d, J) = (c * K + K' * c + d * J + J' * d) / 2
     size_ = gen.size + sum(widest, squares; init = 0.0) / 2
-    return Monitor(promote(dt, size_)[1], gen.G - sum(squares; init = zero(gen.G)) / 2, promote(dt, size_)[2], eta, kicks,
+    return Monitor(promote(dt, size_)[1], gen.G - sum(squares; init = zero(gen.G)) / 2, promote(dt, size_)[2], eta, [2sqrt(e) * real(c) for (e, c) in zip(eta, middles)], kicks,
                    M[sqrt(1 - e) * L for (e, L) in zip(eta, gen.jumps) if e < 1], drives, seen, M[c + dt / 2 * back(c) for c in seen],
                    M[dt / 2 * (c * F - F * c) for c in seen, F in drives],
                    M[joint(seen[j], kicks[k], seen[k], kicks[j]) for j in eachindex(kicks), k in eachindex(kicks)], cis(-gen.shift * dt))
@@ -232,25 +239,35 @@ act(A, rho, missed) = sum((L * rho * L' for L in missed); init = A * rho + rho *
 total(psi::AbstractVector) = norm(psi)
 total(rho) = real(sum(diag(rho)))
 
+whole(rho, problem) = (all_ = total(rho); 0 < all_ < Inf || invalid(problem); rho / all_)
+"`e^(t·act)` on a state, made whole after every short piece: the state may stay near 1 where its likelihood leaves the range of numbers."
+function whole_along(act, size, v, t)
+    steps = size * abs(t) / REACH
+    steps <= 1e6 || invalid("the step is too long for what is measured or driven")
+    steps = ceil(Int, steps)
+    for _ in 1:steps
+        v = whole(series(act, v, t / steps)[2], "this record cannot come from this state")
+    end
+    return v
+end
+
 function after(w::Monitor, rho, record, drive)
     G = sum((u * F for (u, F) in zip(drive, w.drives)); init = w.G)
     size_ = w.size + sum((abs(u) * widest(F) for (u, F) in zip(drive, w.drives)); init = 0.0)
-    half(v) = along(v -> act(G, v, w.missed), 2 * size_, v, w.dt / 2)
+    half(v) = whole_along(v -> act(G, v, w.missed), 2 * size_, v, w.dt / 2)
     rho = half(rho)
     on = findall(>(0), w.efficiency)
     there = [(k, record[k] * w.dt / 2) for k in on[1:max(end - 1, 0)]]    # there and back, so that the order of the jumps makes no first-order difference
     for (k, y) in [there; [(k, record[k] * w.dt) for k in last(on, 1)]; reverse(there)]
-        rho = along(v -> act(w.kicks[k], v, ()), 2 * widest(w.kicks[k]), rho, y)
+        rho = whole_along(v -> act(w.kicks[k], v, ()), 2 * widest(w.kicks[k]), rho, y)
     end
     rho = half(rho)
-    all_ = total(rho)
-    0 < all_ < Inf || invalid("this record cannot come from this state")
-    return rho isa AbstractVector ? rho / all_ * w.turn : rho / all_
+    return rho isa AbstractVector ? rho * w.turn : rho
 end
 
 "The state after a step in which the detectors gave this record: one number for each jump."
 follow(w::Monitor, rho, record, drive = nothing) =
-    after(w, begin_with(w, rho), listed(record, "record", length(w.kicks)), listed(drive, "drive", length(w.drives)))
+    after(w, begin_with(w, rho), listed(record, "record", length(w.kicks)) .- w.apart, listed(drive, "drive", length(w.drives)))
 
 "`(state, record)` after a step, where `noise` has a normal number for each jump, such as `randn`'s."
 function step(w::Monitor, rho, noise, drive = nothing)
@@ -264,7 +281,7 @@ function step(w::Monitor, rho, noise, drive = nothing)
         more = sum(((of(w.joint[j, k]) - now[j] * now[k]) * noise[k] for k in jumps if on[k]); init = 0.0)
         of(w.mean[j]) + sum((u * of(w.push[j, k]) for (k, u) in enumerate(drive)); init = 0.0) + (noise[j] + w.dt / 2 * more) / sqrt(w.dt)
     end
-    return (; state = after(w, rho, record, drive), record)
+    return (; state = after(w, rho, record, drive), record = record .+ w.apart)
 end
 
 end

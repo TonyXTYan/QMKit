@@ -1214,7 +1214,8 @@ for click in range(4):
     add("lindblad.click.jump", {**p, "click": click}, which, 0.0)
 
 # One step of a system that is watched all the time. Everything is a matrix on the entries of ρ: 𝓑ρ = √η(Lρ + ρL†) for each jump, 𝓛 with the drives in H, and
-# D = 𝓛 − ½Σ𝓑². The record is (𝓑(1 + ½𝓛 dt)ρ plus noise, whose spread has the first correction in dt), and the step e^(D dt/2) e^(𝓑Y) e^(D dt/2).
+# D = 𝓛 − ½Σ𝓑². The record is (𝓑(1 + ½𝓛 dt)ρ plus noise, whose spread has the first correction in dt), and the step e^(D dt/2) e^(𝓑Y) e^(D dt/2),
+# where 𝓑 and the record are without 2√η Re tr L/n, which tells nothing about the state.
 tilt, tilt_m = table([[0.0, 0.4], [0.4, 0.0]], [[0.0, 0.3], [-0.3, 0.0]])
 pull, pull_m = table([[1.0, 0.0, 0.2, 0.0], [0.0, 0.5, 0.0, 0.0], [0.2, 0.0, 0.0, -0.4], [0.0, 0.0, -0.4, -1.0]])
 
@@ -1237,8 +1238,10 @@ def one_step(H, H_m, jumps, eta, drives, drive_u, start, dt, noise, hbar):
         beside = [trace((B * A + A * B) * rho) / 2 - now[j] * now[k] for k, A in enumerate(seen)]
         off = mp.mpf(noise[j]) + step / 2 * mp.fsum(b * mp.mpf(x) for b, x, e in zip(beside, noise, eta) if e)
         record.append(trace(B * (rho + step / 2 * (whole * rho))) + off / mp.sqrt(step) if eta[j] else mp.mpf(0))
-    half = mp.expm((whole - sum((B * B for B in seen), mp.zeros(n * n)) / 2) * step / 2)
-    kicks = [B * y * step for B, y, e in zip(seen, record, eta) if e]
+    idle = [2 * mp.sqrt(mp.mpf(e)) * mp.re(mp.fsum(L[i, i] for i in range(n))) / n for e, (_, L) in zip(eta, jumps)]
+    bare = [B - c * mp.eye(n * n) for B, c in zip(seen, idle)]
+    half = mp.expm((whole - sum((B * B for B in bare), mp.zeros(n * n)) / 2) * step / 2)
+    kicks = [B * (y - c) * step for B, y, c, e in zip(bare, record, idle, eta) if e]
     kicks = [K / 2 for K in kicks[:-1]] + kicks[-1:] + [K / 2 for K in reversed(kicks[:-1])]
     end = half * rho
     for K in kicks:

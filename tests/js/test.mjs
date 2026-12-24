@@ -1178,6 +1178,19 @@ for (const name of wanted) {
       const [plain] = lindblad.evolve({ H, jumps, rho: start, times: [0.05] });
       quiet.state.re.forEach((v, q) => assert.ok(Math.hypot(v - plain.re[q], quiet.state.im[q] - plain.im[q]) < 1e-12));
     }
+    // A large part of a jump that tells nothing moves the record alone, however far the likelihoods go.
+    const none = { re: [0, 0, 0, 0], im: [0, 0, 0, 0] };
+    for (const rho of [[1, 0], [0.7, 0.1, 0.1, 0.3]]) {
+      for (const by of [0, 1]) {
+        const [plain, moved] = [0, 20].map((c) => lindblad.monitor({ H: none, jumps: [{ re: [c, by, by, c], im: [0, 0, 0, 0] }], dt: 1 }));
+        const [a, b] = [plain, moved].map((watch) => watch.step(rho, { noise: [0.3] }));
+        assert.ok(close(b.record[0] - a.record[0], 40, 1e-11));
+        for (const state of [b.state, moved.follow(rho, { record: b.record })]) {
+          state.re.forEach((v, q) => assert.ok(Math.hypot(v - a.state.re[q], state.im[q] - a.state.im[q]) < 1e-9));
+        }
+      }
+    }
+    assert.throws(() => lindblad.monitor({ H: none, jumps: [{ re: [0, 1e5, 1e5, 0], im: [0, 0, 0, 0] }], dt: 1 }).step([1, 0], { noise: 0 }), /too long/);
     const sharp = lindblad.monitor({ H, jumps: [L, F], dt: 0.05 });
     const out = sharp.step([1, 0, 2, 0], { noise: [0.4, -1.1] });
     assert.ok(out.state.re.length === 4 && close(out.state.re.reduce((s, v, i) => s + v * v + out.state.im[i] ** 2, 0), 1, 1e-13));

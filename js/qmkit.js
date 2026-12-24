@@ -4390,9 +4390,13 @@ function along(act, size, v, t) {
  *
  * Without the last term it is linear in ρ: dρ = 𝓛ρ dt + Σ 𝓑ρ dY with 𝓑ρ = √η(Lρ + ρL†). For one step that gives e^(D dt/2) e^(𝓑Y) e^(D dt/2)
  * with D = 𝓛 − ½Σ𝓑², and each of the three keeps a density matrix positive and a pure state pure where nothing is missed.
+ *
+ * The middle c = tr L/n of a jump tells nothing: L − c with iħ(c*L − cL†)/2 more in H moves the same states, and adds 2√η Re c to the record. So
+ * it is taken out first, or the likelihoods would cancel only after the digits are gone.
  */
 class Monitor {
   #n;
+  #apart; // what the middles add to the record
   #G;
   #kicks;
   #missed;
@@ -4405,9 +4409,19 @@ class Monitor {
   #joint;
   constructor({ H, jumps, dt, efficiency = 1, drives = [], hbar = 1 }) {
     positive({ dt });
-    const gen = new Generator(H, jumps, hbar);
-    const { n } = gen;
-    const each = Array.from(jumps, (L) => square(L, "each jump", n));
+    const { n } = new Generator(H, jumps, hbar);
+    const given = Array.from(jumps, (L) => square(L, "each jump", n));
+    const middles = given.map(({ re, im }) => [re, im].map((v) => v.reduce((s, x, q) => (q % (n + 1) ? s : s + x / n), 0)));
+    const each = given.map(({ re, im }, k) => {
+      const [out, [a, b]] = [{ n, re: Float64Array.from(re), im: Float64Array.from(im) }, middles[k]];
+      for (let q = 0; q < n * n; q += n + 1) [out.re[q], out.im[q]] = [out.re[q] - a, out.im[q] - b];
+      return out;
+    });
+    const turning = each.flatMap((L, k) => {
+      const [a, b] = middles[k].map((v) => (hbar / 2) * v);
+      return [[b, a, L], [b, -a, { n, ...dagger(L) }]]; // i(c*L − cL†)ħ/2
+    });
+    const gen = new Generator(gather(n, [[1, 0, hermitian(H, "H")], ...turning]), each, hbar);
     const eta = typeof efficiency === "number" ? new Float64Array(each.length).fill(efficiency) : listed(efficiency, "efficiency", each.length);
     if (!eta.every((v) => v >= 0 && v <= 1)) throw new RangeError(`efficiency must lie in [0, 1], got ${efficiency}`);
     const flip = (A) => ({ n, ...dagger(A) });
@@ -4424,6 +4438,7 @@ class Monitor {
     const pushes = Array.from(drives, (F) => gather(n, [[0, -1 / hbar, hermitian(F, "each drive", n)]]));
     this.dt = dt;
     this.#n = n;
+    this.#apart = middles.map(([a], k) => 2 * Math.sqrt(eta[k]) * a);
     this.#G = sparse(gather(n, [[1, 0, whole], ...squares.map((S) => [-0.5, 0, S])]));
     this.#kicks = kicks.map((K, k) => ({ on: eta[k] > 0, op: sparse(K), size: widest(K) }));
     this.#missed = each.flatMap((L, k) => (eta[k] < 1 ? [sparse(gather(n, [[Math.sqrt(1 - eta[k]), 0, L]]))] : []));
@@ -4452,6 +4467,13 @@ class Monitor {
     if (!(total > 0 && Number.isFinite(total))) throw new RangeError(problem);
     return scaled(v, 1 / total);
   }
+  /** e^{t·act} on a state, made whole after every short piece: the state may stay near 1 where its likelihood leaves the range of numbers. */
+  #along(act, size, v, t) {
+    const steps = Math.ceil((size * Math.abs(t)) / REACH);
+    if (!(steps <= 1e6)) throw new RangeError("the step is too long for what is measured or driven");
+    for (let k = 0; k < steps; k++) v = this.#whole(series(act, v, t / steps).total, "this record cannot come from this state");
+    return v;
+  }
   #after(rho, record, drive) {
     const n = this.#n;
     const pure = rho.re.length === n && n > 1;
@@ -4475,13 +4497,13 @@ class Monitor {
       }
       return out;
     };
-    const half = (v) => along(act(ways, this.#missed), 2 * size, v, this.dt / 2);
+    const half = (v) => this.#along(act(ways, this.#missed), 2 * size, v, this.dt / 2);
     rho = half(rho);
     const kicks = this.#kicks.map(({ on, op, size: w }, k) => ({ on, op, w, y: record[k] * this.dt })).filter(({ on }) => on);
     // There and back, so that the order of the channels makes no first-order difference.
     const there = kicks.slice(0, -1).map((k) => ({ ...k, y: k.y / 2 }));
-    for (const { op, w, y } of [...there, ...kicks.slice(-1), ...there.toReversed()]) rho = along(act([op], []), 2 * w, rho, y);
-    rho = this.#whole(half(rho), "this record cannot come from this state");
+    for (const { op, w, y } of [...there, ...kicks.slice(-1), ...there.toReversed()]) rho = this.#along(act([op], []), 2 * w, rho, y);
+    rho = half(rho);
     if (!pure) return rho;
     const [c, s] = this.#turn;
     return { re: rho.re.map((v, i) => v * c - rho.im[i] * s), im: rho.im.map((v, i) => v * c + rho.re[i] * s) };
@@ -4489,7 +4511,7 @@ class Monitor {
   /** The state after a step in which the detectors gave this record. */
   follow(rho, { record, drive }) {
     if (record === undefined) throw new RangeError("follow needs a record");
-    return this.#after(this.#begin(rho), listed(record, "record", this.#kicks.length), listed(drive, "drive", this.#drives.length));
+    return this.#after(this.#begin(rho), listed(record, "record", this.#kicks.length).map((r, k) => r - this.#apart[k]), listed(drive, "drive", this.#drives.length));
   }
   /** The record that these normal numbers make, and the state after it. */
   step(rho, { noise, drive }) {
@@ -4523,7 +4545,7 @@ class Monitor {
       for (let k = 0; k < count; k++) if (xi[k]) more += (of(this.#joint[j][k]) - now[j] * now[k]) * xi[k];
       return mean + (xi[j] + (dt / 2) * more) / Math.sqrt(dt);
     });
-    return { state: this.#after(at, record, u), record };
+    return { state: this.#after(at, record, u), record: record.map((r, k) => r + this.#apart[k]) };
   }
 }
 
