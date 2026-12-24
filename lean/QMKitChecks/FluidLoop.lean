@@ -16,12 +16,13 @@ import QMKitChecks.SplitStep
 
 * `energy_rate`, `atoms_stay` : on any grid, and for waves of any height, the energy without the loop changes by `−Σ U ∂n/∂t`, and the atoms stay.
 * `loop_rate`, `loop_cools` : with `U = γ_k ∂n_k/∂t` for each wave that is `−Σ γ_k|∂n_k/∂t|²/N`, so where no `γ_k` is below 0 the energy never rises.
+* `switch_cools` : light that only switches on and off by the rate at each place takes energy out too, however strong it is.
 * `fades`, `fades_within` : for sound that is friction. `ṅ² + 2Γnṅ + ω²n²` goes exactly as `e^{−2Γt}`, from any start.
 * `late_rate` : an answer that is `T` late damps at `Γ cos ωT`, to first order in `Γ`.
 * `look_isRoot`, `look_fades`, `look_limit` : a loop that takes the change between two looks and holds its answer until the next cools a wave exactly
   while `2Γ(1 − cos ωτ)/(ω²τ) < cos ωτ`, and so none from `ωτ = π/2` on.
 * `followed_isRoot`, `followed_fades` : one that knows the rate at the look does while `Γ < (ω/2)(1 + cos ωτ)/sin ωτ`.
-* `camera_gains` : the gains of a loop with a camera are those of the settled filter in `Feedback.lean`.
+* `camera_gains` : the gains of a camera that looks all the time are those of the settled filter in `Feedback.lean`. `Camera.lean` has those for looks at intervals.
 
 That sound obeys `n̈ = −ω²n − k²V` is derived with SymPy, in `tests/symbolic/fluid.py`.
 -/
@@ -126,6 +127,16 @@ theorem energy_rate (hA : A.IsHermitian) (h : Moves A V U ψ ψ') (t : ℝ) :
     ring
   rw [← Finset.sum_neg_distrib]
   simp only [← e, dotProduct, Complex.re_sum, Finset.mul_sum, Finset.sum_add_distrib]
+
+/-- Light that is only on or off, or the other way round, and goes by the rate of the density at each place itself, takes energy out at any strength. With
+a filter between, such as one that lets only long waves through, that is not so: `tests/symbolic/fluid.py` has a counterexample. -/
+theorem switch_cools (hA : A.IsHermitian) (h : Moves A V U ψ ψ') {most : ℝ} (hm : 0 ≤ most)
+    (hU : ∀ t q, U t q = most * SignType.sign (pace (ψ t) (ψ' t) q)) : Antitone fun t => energy A V (ψ t) := by
+  refine antitone_of_deriv_nonpos (fun t => (energy_rate hA h t).differentiableAt) fun t => ?_
+  rw [(energy_rate hA h t).deriv, neg_nonpos]
+  refine Finset.sum_nonneg fun q _ => ?_
+  rw [hU, mul_assoc, sign_mul_self]
+  positivity
 
 end Energy
 
@@ -549,12 +560,12 @@ noncomputable def cameraWave (κ η atoms soft k ω : ℝ) (hκ : 0 < κ) (hη :
   m_pos := one_pos
   hbar_pos := by positivity
 
-/-- What `cool` calls `known` and `much`. -/
+/-- `known` in `cool`, with `trust` and `kick` at 1, and the `b` of the guide. -/
 noncomputable def known (κ η atoms soft k : ℝ) : ℝ := 2 * √η * κ * atoms * k ^ 2 * soft ^ 2
 noncomputable def much (κ η atoms soft k ω : ℝ) : ℝ :=
   known κ η atoms soft k ^ 2 / (√(ω ^ 4 + known κ η atoms soft k ^ 2) + ω ^ 2)
 
-/-- The gains that `cool` gives to its filter, `√(2·much)` for the place and `much` for the rate, are those with which the filter has settled. -/
+/-- The gains of a camera that looks all the time are `√(2·much)` for the place and `much` for the rate: those with which the filter of `feedback.oscillator` has settled. -/
 theorem camera_gains {κ η atoms soft k ω : ℝ} (hκ : 0 < κ) (hη : 0 < η) (hη' : η ≤ 1) (ha : 0 < atoms) (hs : 0 < soft)
     (hk : 0 < k) (hω : 0 < ω) :
     let A := cameraWave κ η atoms soft k ω hκ hη hη' ha hs hk hω

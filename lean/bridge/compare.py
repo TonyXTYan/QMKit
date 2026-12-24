@@ -150,6 +150,8 @@ for n, dx, turns in ((8, 0.8, 0), (16, 1.0, 0), (16, 1.0, 2), (32, 0.6, 3)):    
 for _ in range(6):
     dx, w, t = rng.uniform(.3, 2), rng.uniform(.2, 4), rng.uniform(.1, 1)
     case("fluid limits", [M.longestStep(dx), M.lookLimit(w, t), M.followedLimit(w, t)], None, ["limits", dict(dx=dx, w=w, t=t)])
+    known = 10 ** rng.uniform(-2, 3)                                                             # from faint light to light far stronger than the wave
+    case("fluid camera", M.steadyGains(w, t, known), None, ["gains", dict(w=w, t=t, known=known)])
 
 for name, files in scripts.items():
     out = subprocess.run(["node", os.path.join(here, "js_side.mjs"), *(os.path.join(root, f) for f in files)], input=json.dumps(jobs),
