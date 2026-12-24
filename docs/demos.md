@@ -338,6 +338,7 @@ What stays as it is in every style:
 
 - **Phase:** hue is always the phase of ψ, in `kit/colour.js`. Quantum Courier has three hues that are none, `apart` in a style, and says so.
 - **Light itself:** the spectra in Name that star and the camera pictures in Ghost imaging are black where there is no light.
+- **A photograph:** Schrödinger's portrait in Fourier flight, and the maps beside it, stay dark on a light page, where they would be a negative.
 - **The headset:** the scenes are dark, because what they draw glows.
 - **The grid:** its moving pictures are recordings on black.
 - **Frames:** a page under `embed/` goes by `?theme=` alone, whatever a reader has picked on the site, and is dark without it.

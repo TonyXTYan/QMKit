@@ -94,6 +94,9 @@ export const themeOf = (it) => {
   return themes[it];
 };
 
+/** The style for a photograph, whose bright parts have to be the light ones: `theme` itself where it is dark, and otherwise the dark one. */
+export const photo = (theme) => (theme.light ? themes.dark : theme);
+
 /** For what is black whatever the page is: a camera's counts, a spectrum. */
 export const NIGHT = Object.freeze({ black: "#000000", white: "#ffffff", grey: "#8b8798", veil: (a) => `rgb(0 0 0 / ${a})` });
 

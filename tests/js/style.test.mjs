@@ -12,7 +12,7 @@ import { inflateSync } from "node:zlib";
 import vm from "node:vm";
 import { $, parse, run as pass, settle } from "./page.mjs";
 import { demos, draw, mount, still } from "../../demos/index.js";
-import { DEFAULT, linear, themeOf, themes } from "../../demos/kit/style.js";
+import { DEFAULT, linear, photo, themeOf, themes } from "../../demos/kit/style.js";
 import { asked, button, dressed, printed, sheet } from "../../tools/look.mjs";
 import { XR, embed, grid, page } from "../../tools/pages.mjs";
 
@@ -56,10 +56,22 @@ test("a style may have paper of any colour: no picture leaves a black or a white
   const night = ["ghost", "starlight"];
   for (const demo of demos) {
     if (night.includes(demo.name)) continue;
-    const at = { width: 120, height: 80, time: demo.heavy ? 0 : undefined };
+    const at = { width: 120, height: 80, time: demo.heavy ? 0 : undefined, ...(demo.name === "fourier-flight" && { params: { scene: "gaussian" } }) }; // its portrait has a test of its own
     assert.ok(!pixels(still(demo, { ...at, theme: own.navy })).has(0), `${demo.name} has black pixels on navy`);
     assert.ok(!pixels(still(demo, { ...at, theme: own.cream })).has(0xffffff), `${demo.name} has white pixels on cream`);
   }
+});
+
+test("Schrödinger's portrait is never a negative, and the other waves of Fourier flight go with the page", () => {
+  assert.deepEqual([photo(themes.dark), photo(themes.light), photo(themeOf(own.cream)), photo(themeOf(own.navy))], [themes.dark, themes.dark, themes.dark, themeOf(own.navy)]);
+  const flight = demos.find((demo) => demo.name === "fourier-flight");
+  const maps = (params, theme) => [...still(flight, { width: 300, height: 200, time: 60, params, theme }).matchAll(/base64,([^"]*)/g)].map(([, png]) => png);
+  for (const shade of ["density", "phase"]) {
+    assert.equal(maps({ shade }, "light").length, 3);
+    assert.deepEqual(maps({ shade }, "light"), maps({ shade }, "dark"));
+    for (const scene of ["gaussian", "two", "vortex", "grating"]) assert.notDeepEqual(maps({ scene, shade }, "light"), maps({ scene, shade }, "dark"));
+  }
+  assert.match(still(flight, { width: 300, height: 200, theme: "light" }), new RegExp(themes.light.ink), "what is written round the maps is for the page");
 });
 
 test("a demo that changes its style looks as one that had it from the start", async () => {
