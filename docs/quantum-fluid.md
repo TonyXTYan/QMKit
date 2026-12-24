@@ -224,6 +224,35 @@ each atom, with the standard error of `up`:
 
 `tests/reference/stirring.mjs` does one of these runs. The wide box takes some minutes.
 
+**Nor is there one in a box of 300 µm.** An inverse cascade would hand the same energy from each scale to the next, over a range that widens with the box, while something at the largest scales takes it out and nothing grows. So each run here has a sink, the same paddles 19 µm apart in every box, and goes on until
+nothing grows: the loop on sound, and a warm cloud with γ = 0.002, which rubs on vortices too. `up` in nK a second for each atom, with the standard error over four runs, or from one run where none is given:
+
+| motion longer than | 300 µm | 212 µm | 150 µm | 106 µm | 75 µm | 53 µm | 38 µm | 27 µm | 19 µm |
+|---|---|---|---|---|---|---|---|---|---|
+| box of 75 µm | | | | | 0.27 ± 0.04 | 0.58 ± 0.08 | 0.40 ± 0.19 | 0.05 ± 0.33 | −0.21 ± 0.41 |
+| box of 150 µm | | | 0.03 | 0.09 | 0.28 ± 0.01 | 0.57 ± 0.03 | 0.42 ± 0.09 | −0.06 ± 0.17 | −0.41 ± 0.20 |
+| box of 300 µm | 0.00 | 0.01 | 0.02 | 0.09 | 0.30 | 0.64 | 0.51 | 0.09 | −0.05 |
+
+The same with points 0.7 ξ apart in place of 1 ξ:
+
+| motion longer than | 220 µm | 155 µm | 110 µm | 78 µm | 55 µm | 39 µm | 27 µm | 19 µm |
+|---|---|---|---|---|---|---|---|---|
+| box of 110 µm | | | 0.08 ± 0.02 | 0.27 ± 0.03 | 0.59 ± 0.06 | 0.36 ± 0.10 | −0.31 ± 0.14 | −0.74 ± 0.15 |
+| box of 220 µm | 0.00 | 0.02 | 0.07 | 0.24 | 0.50 | 0.21 | −0.70 | −1.49 |
+| box of 110 µm, warm cloud five times as strong | | | 0.04 | 0.14 | 0.29 | 0.02 | −0.66 | −1.29 |
+| box of 110 µm, loop alone, 0.66 to 1.17 s, two runs | | | 0.08 | 0.32 | 0.77 | 0.61 | 0.02 | −0.03 |
+
+- Energy does climb, in every run, and nothing grows any more: about 1% of what the beams put in. Three quarters of it goes into the flow of vortices.
+- It is most at 55 µm, about three times the distance between the paddles, and halves or more with every further step of √2 in scale. A box four times as wide moves neither. With paddles half as far apart the peak is at half the length, at 27 µm (one run).
+- So the box does not end the climb. What is missing is a flow of vortices that would carry it on: the paddles shed vortices of both signs next to each other, 44 to 49% of nearest neighbours turn the same way, as if drawn by lot or less, and without groups of one sign there are no larger whirls to feed.
+- It does not hang on the sink either. A strong cloud halves the climb, a cloud four times weaker leaves it as it is, and with none, where only the loop on sound is left, it takes in one step more and still stops short of the box.
+- Paddles that push wider and slower, 2.6 µm wide at 0.35 c, give the same picture. Groups of one sign put in by hand do hand energy up, see above, for as long as they last.
+
+All this is for these paddles, up to 300 µm and 1.2 s, in a mean field. It is not a proof that no way of stirring could do it.
+
+`flux` takes `up` from the steps in time themselves, so that its four parts add up. With points 1 ξ apart, as in the demo, the grid holds on to the cores of vortices a little, and `up` counts that too: next to nothing at 53 µm and above, but 0.2 nK a second too low at 38 µm, 0.6 at 27 µm and 1 at 19 µm in the runs above. The tables of this part take `up`
+from the stresses alone. With points 0.7 ξ apart the two agree. These are runs of `tests/reference/wide_boxes.c`, read by `tests/reference/wide_boxes.mjs`; the widest takes about 12 minutes. In boxes above 170 µm the loop's gain is held at what it is there for the longest waves, since with a warm cloud beside it they would drive it to its limit.
+
 ## In every language
 
 The parts that do not belong to the demo alone are in the library, as [`fluid`](../spec/api.md#fluid), in Python, JavaScript, Rust, Julia and the Wolfram Language. There the units are yours: `gas` takes `g`, the usual density, `m` and `hbar`, and
