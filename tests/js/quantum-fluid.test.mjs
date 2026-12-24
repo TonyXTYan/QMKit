@@ -5,7 +5,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { CORE, Fluid, fastestFading, likeness, longestStep, rubidium } from "../../js/fluid.js";
+import { CORE, Directions, Fluid, bessel, fastestFading, likeness, longestStep, rubidium, soundAt } from "../../js/fluid.js";
 import { find } from "../../demos/all.js";
 import { defaults, settle } from "../../demos/kit/define.js";
 import { Run, randomFrom } from "../../demos/kit/run.js";
@@ -39,6 +39,18 @@ const REFERENCE = {
     vortical: [1.7932575607589514, 8.912656604329307, 0.8249140228908884, 0.14949399056942886],
     pressure: [4.7110730184838445, 7.041413168780933, 1.233748467897874, 0.5563033782134328],
   },
+  directions: {
+    0.05: { vortical: 0.2168030543, sound: 1.395212847, pressure: 0.04845546776 },
+    0.4: { vortical: 10.57635999, sound: 58.1656352, pressure: 6.88054233 },
+    1.3: { vortical: 1.366356542, sound: 1.710847557, pressure: 1.470752801 },
+    4.0: { vortical: 0.09654703805, sound: 0.1053874856, pressure: 0.06762701302 },
+  },
+  phase: {
+    0.05: { vortical: 0.2377615708, sound: 1.192132863, pressure: 0.6518110299, kinetic: 0.5650666091 },
+    0.4: { vortical: 4.860037144, sound: 34.50853051, pressure: 5.877321452, kinetic: 55.23799608 },
+    1.3: { vortical: 1.685936789, sound: 8.700196793, pressure: 1.10369632, kinetic: 12.85589967 },
+    4.0: { vortical: 0.08183270306, sound: 0.1484733601, pressure: 0.08757264279, kinetic: 0.1879974176 },
+  },
   flux: {
     0.3: { held: 1.8388054292104434, up: 0.000704554947564405, pressure: 0.017944366693743663, beams: -0.2485179518931176, loop: -0.09593928212669392 },
     0.6: { held: 5.844005256126457, up: 0.013191901494928625, pressure: -0.12177684814033096, beams: -0.46797420314186555, loop: -0.3680297018064229 },
@@ -65,6 +77,42 @@ test("the steps, the spectra and the budget are those of an independent calculat
   g.flux([0.3, 0.6]).forEach(({ K, ...it }) => {
     for (const [name, v] of Object.entries(it)) near(v, REFERENCE.flux[K][name], 2e-5 * REFERENCE.flux[K].held, `${name} at ${K}`);
   });
+});
+
+test("spectra at any wave number are the means over all directions, with the phase of the atoms and without", () => {
+  near(bessel(0, 5), -0.17759677131433830435, 1e-12);
+  near(bessel(2, 20), -0.16034135192299815017, 1e-12);
+  near(bessel(2, 12), bessel(2, 12 - 1e-9), 1e-8);
+  const g = uneven();
+  for (let i = 0; i < 40; i += 8) g.run(8);
+  const k = Object.keys(REFERENCE.phase).map(Number);
+  const ways = new Directions(64, 0.5, k);
+  for (const [name, phase] of [["directions", false], ["phase", true]]) {
+    const s = g.spectraAt(ways, { phase });
+    k.forEach((v, i) => Object.entries(REFERENCE[name][v]).forEach(([part, wanted]) => share(s[part][i], wanted, 2e-4, `${part} at ${v}`)));
+  }
+  assert.throws(() => new Directions(64, 0.5, [7]), RangeError);
+  assert.throws(() => g.spectraAt(new Directions(32, 0.5, [1])), RangeError);
+});
+test("what lies under such a spectrum is the energy, in the rings' sums and in the phase's parts alike, and what two parts make together adds up to nothing", () => {
+  const g = new Fluid({ n: 128, box: 100 });
+  g.imprint([{ x: -20, y: 5, sign: 1 }, { x: 10, y: -20, sign: -1 }, { x: 25, y: 25, sign: 1 }]);
+  g.shake({ strong: 0.3, k: 0.25, random: randomFrom(1) });
+  g.run(100);
+  const k = Array.from({ length: 270 }, (_, i) => 0.0101 * (i + 0.5));
+  const under = (part) => sum(part) * 0.0101;
+  const ways = new Directions(g.n, g.dx, k);
+  const [a, b, rings] = [g.spectraAt(ways), g.spectraAt(ways, { phase: true }), g.spectra()];
+  for (const part of ["vortical", "sound", "pressure"]) {
+    share(under(a[part]), a.energies[part], 0.01, part);
+    share(under(b[part]), a.energies[part], 0.05, `${part} with its phase`); // some of it is at larger k then
+    share(sum(rings[part]) * rings.dk, a.energies[part], 0.01, `${part} in rings`);
+    // From 0.3 on there are many waves to a ring, and the walls' images far away change little.
+    const [low, high] = [0.3, 1.2];
+    share(under(a[part].filter((_, i) => k[i] > low && k[i] < high)), sum(rings[part].filter((_, i) => rings.k[i] > low && rings.k[i] < high)) * rings.dk, 0.13, `${part} between`);
+  }
+  assert.ok(Math.max(...b.coupling) > 0 && Math.min(...b.coupling) < 0);
+  near(under(b.coupling), 0, 0.03 * under(b.kinetic));
 });
 
 // --- against what is known ----------------------------------------------------------------------------------------------------------------
@@ -285,6 +333,104 @@ test("with a camera, waves end up as warm as the noise, the light and the filter
   };
   const rings = [2, 3, 4, 5].map((r) => [...seen].filter(([q]) => grid.ring[q] === r));
   for (const ring of rings) share(mean(ring.map(([, v]) => v)), mean(ring.map(([q]) => wanted(Math.sqrt(grid.k2[q])))), 0.3, "warmth");
+});
+test("light in waves shakes sound of its own length up, in step with it", () => {
+  const g = new Fluid({ n: 64, dx: 1, dt: 0.1 });
+  const k = 5 * g.grid.dk;
+  const w = soundAt(k);
+  const h = 2e-5;
+  g.sway((t) => [{ kx: k, height: h * sin(w * t), phase: 0.4 }]);
+  const along = over(g, (x) => cos(k * x + 0.4));
+  // δn'' = −w²δn − k²V, so the ripple is h k²/2w (t cos wt − sin wt / w).
+  for (let i = 0; i < 20; i++) {
+    g.run(30);
+    const high = (2 * along.reduce((s, v, q) => s + v * (g.psi.re[q] ** 2 + g.psi.im[q] ** 2), 0)) / along.length;
+    near(high, ((h * k * k) / (2 * w)) * (g.t * cos(w * g.t) - sin(w * g.t) / w), 0.03 * ((h * k * k) / (2 * w)) * g.t, `at ${g.t}`);
+  }
+  // A leaning potential pulls everything the same way: the current grows as −tilt·t.
+  const box = new Fluid({ n: 64, dx: 1, dt: 0.1, box: 44 });
+  box.sway(() => [{ tilt: [0.001, 0] }]);
+  box.run(5);
+  const { re, im } = box.psi;
+  const q = 32 * 64 + 32;
+  near((re[q] * (im[q + 64] - im[q - 64]) - im[q] * (re[q + 64] - re[q - 64])) / 2, -0.001 * box.t, 2e-5);
+});
+test("a rate can go by the direction of a wave, and a loop that only switches is on, off or the other way round, and cools if its light is weak", () => {
+  for (const [m, way] of [["along", 1], ["across", 0]]) {
+    const { g } = rippling(4, 0.0005);
+    const energy = () => ((s) => sum(s.sound) + sum(s.squeezed) + sum(s.pressure))(g.spectra());
+    g.cool({ rate: (k, kx, ky) => (Math.abs(way ? kx : ky) > 1e-9 ? 0.05 : 0) });
+    const before = energy();
+    g.run(400);
+    share(energy() / before, way ? Math.exp(-0.1 * 40) : 1, 0.2, m);
+  }
+  const left = (most) => {
+    const g = new Fluid({ n: 64, box: 50 });
+    g.shake({ strong: 0.3, k: 0.3, random: randomFrom(2) });
+    const energy = () => ((s) => sum(s.sound) + sum(s.squeezed))(g.spectra());
+    const before = energy();
+    g.cool({ rate: (k) => 0.05 * Math.exp(-((k / 0.75) ** 6)), switched: true, most });
+    g.run(20);
+    assert.ok(g.control.every((v) => v === 0 || Math.abs(v) === most), "three values only");
+    g.run(580);
+    return energy() / before;
+  };
+  assert.ok(left(0.01) < 0.3, "weak light cools");
+  assert.ok(left(0.2) > 1, "strong light shakes the fluid itself");
+  assert.throws(() => new Fluid({ n: 64 }).cool({ rate: () => 1, switched: true }), RangeError);
+});
+test("the camera's light heats as it must, and `kick` times as much", () => {
+  const [light, blur] = [2e-4, 1.5];
+  for (const kick of [1, 3]) {
+    const g = new Fluid({ n: 64, dx: 1 });
+    const before = g.energy();
+    g.cool({ rate: () => 0, camera: { light, efficiency: 0.5, blur, atoms: 100, kick }, random: randomFrom(5) });
+    g.run(2000);
+    share((g.energy() - before) / g.atoms(), (kick * light * g.t) / (8 * Math.PI * blur ** 4), 0.1, `${kick}`);
+  }
+});
+test("in a ring the flow goes round for good, and vortices between round walls run along them", () => {
+  const g = new Fluid({ n: 128, box: 110 });
+  const [inner, outer] = [20, 50];
+  g.enclose(over(g, (x, y) => { const r = Math.hypot(x, y); return 2.5 * (2 + Math.tanh(r - outer) - Math.tanh(r - inner)); }));
+  g.wind(6);
+  const round = () => { // how often the phase goes round at the middle of the ring
+    let turns = 0;
+    let last = null;
+    for (let i = 0; i <= 720; i++) {
+      const [a, b] = [Math.round(35 * cos((i * Math.PI) / 360) / g.dx + 63.5), Math.round(35 * sin((i * Math.PI) / 360) / g.dx + 63.5)];
+      const now = Math.atan2(g.psi.im[128 * a + b], g.psi.re[128 * a + b]);
+      if (last !== null) turns += Math.atan2(sin(now - last), cos(now - last));
+      last = now;
+    }
+    return Math.round(turns / (2 * Math.PI));
+  };
+  assert.equal(round(), 6);
+  const flow = () => sum(g.spectra().vortical);
+  const before = flow();
+  g.run(800);
+  assert.equal(round(), 6);
+  share(flow(), before, 0.02);
+  assert.equal(g.vortices().length, 0);
+
+  const disc = new Fluid({ n: 128, box: 110 });
+  const R = 50;
+  disc.enclose(over(disc, (x, y) => 2.5 * (1 + Math.tanh(Math.hypot(x, y) - R))));
+  disc.imprintRound([{ x: 30, y: 0, sign: 1 }], R);
+  const at = () => disc.vortices()[0];
+  const from = at();
+  assert.equal(disc.vortices().length, 1);
+  disc.run(1200);
+  // Its image beyond the wall, R²/30 from the middle, carries it round at 30/(R² − 30²).
+  share(Math.abs(Math.atan2(at().y, at().x) - Math.atan2(from.y, from.x)), (300 * 1) / (R * R - 900), 0.15);
+  near(Math.hypot(at().x, at().y), 30, 1);
+});
+test("a quench leaves about as many vortices as its length says, of both signs", () => {
+  const g = new Fluid({ n: 128, box: 110 });
+  g.quench(5, randomFrom(1));
+  const list = g.vortices();
+  assert.ok(list.length > 22 && list.length < 48, `${list.length}`); // 110²/4π5² = 39 places where such a random wave is zero, of which some have met since
+  near(mean(list.map((v) => v.sign)), 0, 0.2);
 });
 test("rubidium at 60 atoms to a square micrometre has the healing length and the speed of sound of the formulas", () => {
   const it = rubidium({ density: 60, squeeze: 4 });
