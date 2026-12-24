@@ -30183,155 +30183,393 @@ function chart(c, { frame, params, w, h, theme }) {
 return { default: it_, BINS, lumps, carry, eased, Frames };
 })();
 
+// demos/billiard.js
+const m_demos_billiard_js = (() => {
+// The states of a particle between hard walls, high up as well as low down, for a box that is the same left to right and upside down.
+//
+// In a flat box a state is a sum of plane waves that all have its own wavenumber k, so only the wall has to be got right: a few waves for every
+// wavelength along it, and no grid. The waves that vanish on the wall are found for a whole window of k at once, by Vergini and Saraceno's
+// scaling method (Physical Review E 52, 2204, 1995). It rests on this: a state blown up by a hair is still a solution, one of slightly smaller k,
+// and is zero on a wall blown up by the same hair. So what a sum has on the wall, F, grows as the square of how far k is from the state's own, and
+// dF/dk over F says how far that is.
+//
+// The symmetry sorts the states into four classes, even or odd each way, so a quarter of the box is enough, with cosines or sines each way.
+
+const { qm } = m_demos_kit_qm_js;
+
+const { PI, abs, ceil, cos, max, min, sin, sqrt } = Math;
+const WINDOW = 0.4; // how wide a window of k is, times the box's reach: the error grows as the cube of the way to its edge
+const LOOSE = 0.05; // what a state may have on the wall, against its usual size inside. A true one has less than a hundredth
+const KEEP = 1e-13; // of the largest eigenvalue of F: below that a sum of waves is next to nothing everywhere, and says nothing
+const CLASSES = [["even", "even"], ["even", "odd"], ["odd", "even"], ["odd", "odd"]]; // left to right, and upside down
+
+/** Places and weights of the Gauss-Legendre rule of `n` points on 0 to 1. */
+function gauss(n) {
+  return Array.from({ length: n }, (_, i) => {
+    let x = cos((PI * (i + 0.75)) / (n + 0.5));
+    let slope = 1;
+    for (let turn = 0; turn < 8; turn++) {
+      let [p, before] = [1, 0];
+      for (let j = 1; j <= n; j++) [p, before] = [((2 * j - 1) * x * p - (j - 1) * before) / j, p];
+      slope = (n * (x * p - before)) / (x * x - 1);
+      x -= p / slope;
+    }
+    return [(1 - x) / 2, 1 / ((1 - x * x) * slope * slope)];
+  });
+}
+
+/** cos or sin of k·s for a wave that is even or odd, and its slope along s. */
+const wave = (parity, u) => (parity === "even" ? cos(u) : sin(u));
+const slope = (parity, u) => (parity === "even" ? -sin(u) : cos(u));
+
+/**
+ * One class of states with k from `k - half` to `k + half`. `wall(n)` gives points on the quarter's outer wall as [x, y, nx, ny, w]: a place, the way
+ * out, and a length of wall. Each state is { k, of, c }: its class, and what it has of each wave cos or sin(k x cos θ) · cos or sin(k y sin θ), with
+ * the directions θ evenly spread over the quarter, so that it is whole over the whole box.
+ */
+function near(wall, reach, of, k, half) {
+  const [px, py] = of;
+  const n = ceil((k * reach) / 2) + 6;
+  const points = wall(ceil(0.7 * k * reach) + 20);
+  const m = points.length;
+  const ways = Array.from({ length: n }, (_, i) => [cos(((i + 0.5) * PI) / (2 * n)), sin(((i + 0.5) * PI) / (2 * n))]);
+  // Each wave on the wall, and how it changes there as everything is blown up, both with the weight 1 / (r·n) that makes the states apart from each other.
+  const still = ways.map(() => new Float64Array(m));
+  const grows = ways.map(() => new Float64Array(m));
+  points.forEach(([x, y, nx, ny, w], q) => {
+    const root = sqrt(w / (x * nx + y * ny));
+    ways.forEach(([a, b], i) => {
+      const [u, v] = [k * x * a, k * y * b];
+      still[i][q] = root * wave(px, u) * wave(py, v);
+      grows[i][q] = (root / k) * (u * slope(px, u) * wave(py, v) + v * wave(px, u) * slope(py, v));
+    });
+  });
+  const dot = (a, b) => {
+    let sum = 0;
+    for (let q = 0; q < m; q++) sum += a[q] * b[q];
+    return sum;
+  };
+  const F = new Float64Array(n * n);
+  for (let i = 0; i < n; i++) for (let j = 0; j <= i; j++) F[i * n + j] = F[j * n + i] = dot(still[i], still[j]);
+  const { values, vectors } = qm.matrix.eigh({ n, re: F, im: new Float64Array(n * n) });
+  // The sums of waves that count, each made so that it has 1 on the wall, and dF/dk between them.
+  const kept = Array.from(values.keys()).filter((i) => values[i] > KEEP * values[n - 1]);
+  const mixed = (rows, i) => {
+    const out = new Float64Array(m);
+    for (let j = 0; j < n; j++) {
+      const c = vectors.re[j * n + i] / sqrt(values[i]);
+      for (let q = 0; q < m; q++) out[q] += c * rows[j][q];
+    }
+    return out;
+  };
+  const [A, B] = [kept.map((i) => mixed(still, i)), kept.map((i) => mixed(grows, i))];
+  const s = kept.length;
+  const D = new Float64Array(s * s);
+  for (let i = 0; i < s; i++) for (let j = 0; j <= i; j++) D[i * s + j] = D[j * s + i] = dot(A[i], B[j]) + dot(B[i], A[j]);
+  const found = qm.matrix.eigh({ n: s, re: D, im: new Float64Array(s * s) });
+  const states = [];
+  for (let l = 0; l < s; l++) {
+    const off = -2 / found.values[l];
+    if (!(off >= -half && off < half)) continue;
+    const own = k + off;
+    const c = new Float64Array(n);
+    for (let i = 0; i < s; i++) {
+      const share = found.vectors.re[i * s + l] / sqrt(values[kept[i]]);
+      for (let j = 0; j < n; j++) c[j] += share * vectors.re[j * n + kept[i]];
+    }
+    // Rellich: ∫|ψ|² over the box is ∮ (r·n) (∂ψ/∂n)² / 2k² round its wall, here four times a quarter.
+    let [whole, on, long] = [0, 0, 0];
+    for (const [x, y, nx, ny, w] of points) {
+      let [d, psi] = [0, 0];
+      ways.forEach(([a, b], i) => {
+        const [u, v] = [own * x * a, own * y * b];
+        psi += c[i] * wave(px, u) * wave(py, v);
+        d += c[i] * own * (nx * a * slope(px, u) * wave(py, v) + ny * b * wave(px, u) * slope(py, v));
+      });
+      whole += (4 * w * (x * nx + y * ny) * d * d) / (2 * own * own);
+      on += w * psi * psi;
+      long += w;
+    }
+    // Whichever sign it came with, the first large part is made positive.
+    const most = c.reduce((m, v) => max(m, abs(v)), 0);
+    const lead = c.find((v) => abs(v) > 0.51 * most);
+    states.push({ k: own, of, loose: sqrt(on / long / whole), c: c.map((v) => v / (sqrt(whole) * (lead < 0 ? -1 : 1))) });
+  }
+  return states;
+}
+
+/** Whether two states of one class with nearly the same k are one state, found from two windows: by their values at a few places. */
+function same(a, b, spots) {
+  let [ab, aa, bb] = [0, 0, 0];
+  for (const [x, y] of spots) {
+    const [[u], [v]] = [paint(a, [x], [y]), paint(b, [x], [y])];
+    ab += u * v;
+    aa += u * u;
+    bb += v * v;
+  }
+  return abs(ab) > 0.98 * sqrt(aa * bb);
+}
+/**
+ * The lowest `count` states of the box whose quarter has the wall `wall(n)`, in the order of their k. `area` is the whole box's, and `reach` how far
+ * the wall is from the middle at most.
+ */
+function levels({ wall, reach, area }, count) {
+  const spots = wall(6).map(([x, y], i) => [x * (0.25 + 0.05 * i), y * (0.8 - 0.05 * i)]);
+  const out = [];
+  let last = []; // those of the window before
+  let half = 0;
+  // No box has a state below the lowest of a circle with as much room: Faber and Krahn.
+  for (let k = 0.99 * 2.404826 * sqrt(PI / area); out.length < count + 8; k += half) {
+    half = min(WINDOW / reach, 0.03 * k) / 2;
+    k += half;
+    // Neighbouring windows overlap, so that a state between two of them is not lost, and is then counted once.
+    const now = CLASSES.flatMap((of) => near(wall, reach, of, k, 1.04 * half)).filter(({ loose }) => loose * sqrt(area) < LOOSE);
+    out.push(...now.filter((it) => !last.some((was) => was.of === it.of && abs(was.k - it.k) < 0.2 * half && same(was, it, spots))));
+    last = now;
+    if (k > 4 * sqrt((4 * PI * count) / area) + 4) throw new Error("the box has too few states: its wall must be wrong");
+  }
+  return out.sort((a, b) => a.k - b.k).slice(0, count);
+}
+
+/** A state at the places `x` by `y`, as rows along y. */
+function paint({ k, of: [px, py], c }, x, y, out = new Float64Array(x.length * y.length)) {
+  const n = c.length;
+  const [across, up] = [new Float64Array(x.length * n), new Float64Array(y.length * n)];
+  for (let i = 0; i < n; i++) {
+    const [a, b] = [cos(((i + 0.5) * PI) / (2 * n)), sin(((i + 0.5) * PI) / (2 * n))];
+    for (let q = 0; q < x.length; q++) across[q * n + i] = c[i] * wave(px, k * x[q] * a);
+    for (let q = 0; q < y.length; q++) up[q * n + i] = wave(py, k * y[q] * b);
+  }
+  for (let p = 0, at = 0; p < x.length; p++) {
+    for (let q = 0; q < y.length; q++, at++) {
+      let sum = 0;
+      for (let i = 0; i < n; i++) sum += across[p * n + i] * up[q * n + i];
+      out[at] = sum;
+    }
+  }
+  return out;
+}
+return { CLASSES, gauss, levels, paint };
+})();
+
 // demos/scars.js
 const m_demos_scars_js = (() => {
-// Quantum scars: a wavepacket in a stadium, whose classical paths are chaotic, and the states that nevertheless
-// gather along the few paths that repeat. The same packet in a circle, where nothing is chaotic, is the contrast.
+// Quantum scars: the high states of a stadium, whose classical paths are chaotic, and the ones that nevertheless gather along a path that
+// repeats. A packet can be let go along the same paths, and a circle, where nothing is chaotic, is the contrast.
 //
-// Lengths are in nanometres and the particle is an electron, with ħ = m = 1, as in shapes.js: an energy of 1 is
-// 76.2 meV, and a time of 1 is ħ/(76.2 meV) = 8.64 fs. The stadium has radius 3 nm and cap centres 3 nm either
-// side of the middle, so it is 12 nm long and 6 nm across. The circle has the same radius.
+// Lengths are in nanometres and the particle is an electron, with ħ = m = 1, as in shapes.js: an energy of 1 is 76.2 meV, and a time of 1 is
+// ħ/(76.2 meV) = 8.64 fs. The stadium has caps of radius 3 nm whose centres are 3 nm either side of the middle, so it is 12 nm long and 6 nm across.
+// The circle has the same radius. billiard.js finds the states. Both boxes are the same left to right and upside down, so a quarter of each is
+// enough to keep, and a state is known everywhere by its class, even or odd each way.
 
+const { CLASSES, gauss, levels, paint } = m_demos_billiard_js;
 const { STORY, choice, define, range } = m_demos_kit_define_js;
-const { SANS, disc, polyline, signed } = m_demos_kit_draw_js;
-const { lay, table: drawTable } = m_demos_kit_field_js;
+const { SANS, disc, pixels, polyline } = m_demos_kit_draw_js;
+const { finer, lay, table: drawTable } = m_demos_kit_field_js;
+const { mapOf } = m_demos_kit_maps_js;
 const { canvas } = m_demos_kit_pictures_js;
-const { MEV, hold } = m_demos_shapes_js;
+const { MEV } = m_demos_shapes_js;
 
-const { PI, cos, sin, exp, min, max, sqrt, round } = Math;
-const STATES = 130; // how many states the packet is built from, and the hunt goes through
+const { PI, abs, cos, sin, exp, hypot, max, min, round, sqrt } = Math;
+const STATES = 500; // how many states of a box there are to go through, and to make a packet of
+const FROM = 200; // the first level of the hunt: below it a wave is longer than 1 nm, too long to follow a path in a box of this size
+const TUBE = 0.3; // nm, half the width of the strip along a path in which a state is weighed
 const RADIUS = 3; // nm, of the caps and of the circle
-const HALF = 3; // nm, from the middle to each cap centre
-const TUBE = 0.45; // nm, half the width of the strip around an orbit that the enhancement counts
-const FS = 658.2119569 / MEV; // femtoseconds in one unit of time here: ħ in meV·fs, over what an energy of 1 is worth
-const SHEET = { x0: -6.7, x1: 6.7, y0: -3.7, y1: 3.7 };
+const HALF = 3; // nm, from the middle to the centre of each cap
+const STEP = 0.075; // nm, between the points of the grid: eight for the shortest wave
+const BLUR = 0.3; // of a wavelength: how far a picture is blurred to lose the ripples and keep where the state is
+const FS = 658.2119569 / MEV; // femtoseconds in a time of 1: ħ in meV·fs, over what an energy of 1 is worth
+const SHEET = { x0: -6.35, x1: 6.35, y0: -3.35, y1: 3.35 };
 
-const turn = (n, f) => Array.from({ length: n }, (_, i) => f((2 * PI * i) / n));
-const arc = (cx, from) => turn(65, (a) => [cx + RADIUS * cos(from + a / 2), RADIUS * sin(from + a / 2)]);
-/** The two boxes, as outlines for `hold`. The stadium is the circle's caps pulled apart, with straight walls between. */
+// --- the boxes and their paths -----------------------------------------------------------------------------------------------------------
+const cap = (x0) => (n) => gauss(n).map(([s, w]) => {
+  const [a, b] = [cos((s * PI) / 2), sin((s * PI) / 2)];
+  return [x0 + RADIUS * a, RADIUS * b, a, b, (w * RADIUS * PI) / 2];
+});
+const outline = (x0) => Array.from({ length: 131 }, (_, i) => { // one cap, the other, and back to where it began
+  const a = -PI / 2 + (2 * PI * (i > 64 ? i - 1 : i)) / 128;
+  return i === 130 ? [x0, -RADIUS] : [(i <= 64 ? x0 : -x0) + RADIUS * cos(a), RADIUS * sin(a)];
+});
 const BOXES = {
-  stadium: [{ how: "add", points: [...arc(HALF, -PI / 2), ...arc(-HALF, PI / 2)] }],
-  circle: [{ how: "add", points: turn(128, (a) => [RADIUS * cos(a), RADIUS * sin(a)]) }],
+  stadium: {
+    reach: HALF + RADIUS, area: 4 * HALF * RADIUS + PI * RADIUS ** 2, line: outline(HALF),
+    wall: (n) => [...gauss(n).map(([s, w]) => [HALF * s, RADIUS, 0, 1, HALF * w]), ...cap(HALF)(n)],
+    has: (x, y) => abs(y) < RADIUS && hypot(max(abs(x) - HALF, 0), y) < RADIUS,
+  },
+  circle: { reach: RADIUS, area: PI * RADIUS ** 2, line: outline(0), wall: cap(0), has: (x, y) => hypot(x, y) < RADIUS },
 };
 /**
- * The paths that repeat, as segments x, y, x, y. Up and down is a family of them, one for each place along the
- * straight walls; the one through the middle is drawn. Across goes through both cap centres and is unstable: a
- * path a hair off it veers away. The bow-tie is launched at 30° and meets the caps at 60° from their centres and crosses itself in the middle.
+ * The paths that repeat, from the middle of the box and back to it.
  *
- * Only the isolated unstable paths, across and the bow-tie, carry Heller scars. Up and down is a marginal
- * family — the parallel straight walls neither focus nor defocus a path a hair to the side — and the states
- * that gather on it are bouncing-ball modes, a different and plainer thing, however high their enhancement.
+ * In the stadium only the bow-tie and the path across are isolated and unstable: a ball a hair off one of them veers away. A state that gathers on such
+ * a path is scarred. The bow-tie leaves the middle at 30° and meets the caps 60° round from their tips. Up and down is one of a whole family, one for
+ * each place along the straight walls, and none of them is unstable: what gathers there are bouncing-ball modes, a plainer thing.
+ *
+ * In the circle every path through the middle is a diameter, whichever way it sets out.
  */
-const ORBITS = {
-  vertical: [0, -RADIUS, 0, RADIUS],
-  horizontal: [-(HALF + RADIUS), 0, HALF + RADIUS, 0],
-  bowtie: [
-    HALF + RADIUS * cos(PI / 3), RADIUS * sin(PI / 3), -HALF - RADIUS * cos(PI / 3), -RADIUS * sin(PI / 3),
-    -HALF - RADIUS * cos(PI / 3), -RADIUS * sin(PI / 3), -HALF - RADIUS * cos(PI / 3), RADIUS * sin(PI / 3),
-    -HALF - RADIUS * cos(PI / 3), RADIUS * sin(PI / 3), HALF + RADIUS * cos(PI / 3), -RADIUS * sin(PI / 3),
-    HALF + RADIUS * cos(PI / 3), -RADIUS * sin(PI / 3), HALF + RADIUS * cos(PI / 3), RADIUS * sin(PI / 3),
-  ],
+const CORNER = [HALF + RADIUS * cos(PI / 3), RADIUS * sin(PI / 3)];
+const PATHS = {
+  stadium: {
+    bowtie: [[0, 0], CORNER, [CORNER[0], -CORNER[1]], [-CORNER[0], CORNER[1]], [-CORNER[0], -CORNER[1]], [0, 0]],
+    horizontal: [[0, 0], [HALF + RADIUS, 0], [-HALF - RADIUS, 0], [0, 0]],
+    vertical: [[0, 0], [0, RADIUS], [0, -RADIUS], [0, 0]],
+  },
+  circle: Object.fromEntries([["bowtie", PI / 6], ["horizontal", 0], ["vertical", PI / 2]].map(([name, a]) => {
+    const [x, y] = [RADIUS * cos(a), RADIUS * sin(a)];
+    return [name, [[0, 0], [x, y], [-x, -y], [0, 0]]];
+  })),
 };
-/** What gathering on each path means: a Heller scar on an isolated unstable path, or a bouncing-ball mode on the marginal family. */
-const ORBIT_KIND = { vertical: "bouncing-ball", horizontal: "scar", bowtie: "scar" };
-/**
- * The segments to draw for a path in a box. The paths belong to the stadium: in the circle the up-and-down and
- * across paths are diameters, drawn only across the circle, and the bow-tie is not drawn at all — its segments
- * would run outside the 3 nm circle, and it is not a path of the circle in any case.
- */
-function drawnOrbit(shape, orbit) {
-  if (orbit === "none") return [];
-  if (shape !== "circle") return ORBITS[orbit];
-  if (orbit === "vertical") return ORBITS.vertical;
-  if (orbit === "horizontal") return [-RADIUS, 0, RADIUS, 0];
-  return [];
+/** What it is when a state gathers along a path. */
+const kindOf = (shape, orbit) => (shape === "circle" ? "regular" : orbit === "vertical" ? "bouncing-ball" : "scar");
+const long = (path) => path.slice(1).reduce((sum, [x, y], i) => sum + hypot(x - path[i][0], y - path[i][1]), 0);
+/** The place on a path this far along it, round and round. */
+function along(path, far) {
+  let left = far % long(path);
+  for (let i = 1; i < path.length; i++) {
+    const [[x, y], [u, v]] = [path[i - 1], path[i]];
+    const side = hypot(u - x, v - y);
+    if (left <= side || i === path.length - 1) return [x + ((u - x) * left) / side, y + ((v - y) * left) / side];
+    left -= side;
+  }
 }
-/** Where a packet is let go, and which way it is pushed, for each launch: a place and a direction. */
-const LAUNCHES = {
-  horizontal: [[-3, 0], [1, 0]],
-  vertical: [[0, 0], [0, 1]],
-  bowtie: [[0, 0], [cos(PI / 6), sin(PI / 6)]],
-};
+/** How far a place is from a path. */
+function off(path, x, y) {
+  let near = Infinity;
+  for (let i = 1; i < path.length; i++) {
+    const [x1, y1] = path[i - 1];
+    const [vx, vy] = [path[i][0] - x1, path[i][1] - y1];
+    const s = min(max(((x - x1) * vx + (y - y1) * vy) / (vx * vx + vy * vy), 0), 1);
+    near = min(near, hypot(x - x1 - s * vx, y - y1 - s * vy));
+  }
+  return near;
+}
+/** How many waves of wavenumber `k` there are in once round a path of the stadium. */
+const waves = (orbit, k) => (k * long(PATHS.stadium[orbit])) / (2 * PI);
+/**
+ * The number of waves nearest to `n` with which a state of class `of` can build up on a path of the stadium.
+ *
+ * Half way round, a wave is in the middle again and goes the mirror image of the way it set out: left to right on the bow-tie and across, upside down
+ * on the way up and down. A state is its own mirror image or the opposite, so by then the wave must have come to + or - what it was. On the way each
+ * bounce turns it over, as at any hard wall, and each bounce off a cap brings it to a focus, which sets it back by a quarter of a wave.
+ *   bow-tie       two bounces, two foci    even states have an odd number of waves round the whole path, and odd ones an even number
+ *   across        one bounce, one focus    even ones half a wave less than an even number, and odd ones half a wave more
+ *   up and down   one bounce, no focus     as for the bow-tie
+ */
+function inStep(orbit, of, n) {
+  const even = of[orbit === "vertical" ? 1 : 0] === "even";
+  const first = orbit === "horizontal" ? (even ? 1.5 : 0.5) : even ? 1 : 0;
+  return first + 2 * round((n - first) / 2);
+}
+/** Whether a state is zero all along a path because of its symmetry alone. */
+const never = (orbit, of) => orbit === "horizontal" && of[1] === "odd";
 
-const ready = new Map(); // the states of each box, once worked out: they never change
-/** The states of one box, from shapes.js, with the scar enhancement of every state along every orbit. */
+/** The six levels of the hunt that gather most on each path of the stadium, the first the most. The tests work them out again. */
+const STRONGEST = { bowtie: [434, 229, 214, 455, 395, 202], horizontal: [249, 232, 216, 375, 330, 419], vertical: [482, 431, 384, 297, 220, 258] };
+const next = (list, level) => list[(list.indexOf(level) + 1) % list.length];
+
+// --- the states ---------------------------------------------------------------------------------------------------------------------------
+const places = (n) => Float64Array.from({ length: n }, (_, i) => (i + 0.5) * STEP);
+const flip = (parity, on) => (on && parity === "odd" ? -1 : 1);
+const SIGNS = [[0, 0], [0, 1], [1, 0], [1, 1]]; // whether a quarter is turned over left to right, and upside down
+
+const ready = new Map(); // what has been worked out for each box: it never changes
+/** The states of one box: k and class of each, its values on the quarter grid, and how much of each lies along each path. */
 function boxOf(shape) {
-  if (!ready.has(shape)) {
-    const box = hold(BOXES[shape], null, STATES);
-    box.enhancement = Object.fromEntries(Object.keys(ORBITS).map((orbit) => [orbit, enhancement(box, orbit)]));
-    ready.set(shape, box);
-  }
-  return ready.get(shape);
-}
-/** How far a place is from a segment. */
-function fromSegment(x, y, x1, y1, x2, y2) {
-  const [vx, vy] = [x2 - x1, y2 - y1];
-  const along = min(max(((x - x1) * vx + (y - y1) * vy) / (vx * vx + vy * vy), 0), 1);
-  return Math.hypot(x - x1 - along * vx, y - y1 - along * vy);
-}
-/**
- * For each state, the share of it that lies in a strip TUBE wide either side of the orbit, over the share of the
- * box's area that the strip covers. A state spread evenly gives 1. A gathered one gives two or three.
- */
-function enhancement(box, orbit) {
-  const { grid, region, states, area } = box;
-  const segments = ORBITS[orbit];
-  const inside = [];
-  let strip = 0;
-  for (let i = 0, q = 0; i < grid.nx; i++) {
-    for (let j = 0; j < grid.ny; j++, q++) {
-      if (region[q] <= 0) continue;
-      let near = Infinity;
-      for (let k = 0; k < segments.length; k += 4) near = min(near, fromSegment(grid.x[i], grid.y[j], ...segments.slice(k, k + 4)));
-      if (near < TUBE) {
-        inside.push(q);
-        strip += grid.dA;
+  if (ready.has(shape)) return ready.get(shape);
+  const box = BOXES[shape];
+  const [x, y] = [places(Math.ceil(box.reach / STEP)), places(Math.ceil(RADIUS / STEP))];
+  const inside = new Uint8Array(x.length * y.length);
+  x.forEach((u, i) => y.forEach((v, j) => { inside[i * y.length + j] = box.has(u, v) ? 1 : 0; }));
+  const states = levels(box, STATES).map((state) => {
+    const psi = paint(state, x, y, new Float32Array(inside.length));
+    for (let q = 0; q < psi.length; q++) if (!inside[q]) psi[q] = 0;
+    return { ...state, psi, kind: CLASSES.indexOf(state.of) };
+  });
+  // Where the density is looked at, all four quarters of it are the same, so a strip can be folded onto one of them.
+  const room = inside.reduce((n, v) => n + v, 0);
+  const strips = Object.fromEntries(Object.entries(PATHS[shape]).map(([orbit, path]) => {
+    const weight = new Float32Array(inside.length);
+    x.forEach((u, i) => y.forEach((v, j) => {
+      const q = i * y.length + j;
+      if (inside[q]) weight[q] = SIGNS.filter(([a, b]) => off(path, a ? -u : u, b ? -v : v) < TUBE).length / 4;
+    }));
+    const covers = weight.reduce((n, v) => n + v, 0) / room;
+    const shares = Float64Array.from(states, ({ psi }) => {
+      let [there, all] = [0, 0];
+      for (let q = 0; q < psi.length; q++) {
+        there += weight[q] * psi[q] * psi[q];
+        all += psi[q] * psi[q];
       }
-    }
-  }
-  const share = strip / area;
-  return Float64Array.from(states, (psi) => (inside.reduce((sum, q) => sum + psi[q] * psi[q], 0) * grid.dA) / share);
+      return there / all;
+    });
+    const gathered = shares.map((v) => v / covers);
+    const hunted = [...gathered.slice(FROM - 1)].sort((a, b) => a - b);
+    return [orbit, { covers, shares, gathered, usual: hunted[hunted.length >> 1], much: hunted[Math.floor(0.95 * hunted.length)], best: hunted.at(-1) }];
+  }));
+  const it = {
+    shape, x, y, inside, states, strips, k: Float64Array.from(states, ({ k }) => k),
+    sides: Object.fromEntries(Object.keys(strips).map((orbit) => [orbit, Uint8Array.from(states, ({ of }) => of[orbit === "vertical" ? 1 : 0] === "even")])),
+  };
+  ready.set(shape, it);
+  return it;
 }
-/** The middle enhancement of the levels from `from` on, so that one state can be set against the usual. */
-const usual = (values, from = 40) => [...values.slice(from)].sort((a, b) => a - b)[Math.floor((values.length - from) / 2)];
-/** The level, counting from 1, whose enhancement from `from` on is the greatest: the one the hunt is after. */
-function scarred(values, from = 40) {
-  let best = from;
-  for (let n = from; n < values.length; n++) if (values[n] > values[best]) best = n;
-  return best + 1;
-}
+
 /**
- * A Gaussian packet let go at the launch's place, pushed along its direction, as its share of each state:
- * overlaps, the share of the packet that the STATES states hold, and its mean energy. The packet is cut off by
- * the walls and then made whole again, so what is left out is only what higher states would have held.
+ * A round Gaussian packet let go in the middle of the box and pushed along a path, as its share of each state. The walls cut its edge off, and
+ * it is then made whole again. `caught` is how much of it the states there are hold.
  */
-function packet(box, launch, width, push) {
-  const { grid, region, states, energies } = box;
-  const [[x0, y0], [ux, uy]] = LAUNCHES[launch];
-  const [re, im] = [new Float64Array(grid.size), new Float64Array(grid.size)];
+function packet(box, orbit, width, push) {
+  const { x, y, inside, states, shape } = box;
+  const [, [ux, uy]] = PATHS[shape][orbit];
+  const way = hypot(ux, uy);
+  // The part of the packet in each class, over one quarter.
+  const parts = CLASSES.map(() => [new Float64Array(inside.length), new Float64Array(inside.length)]);
   let whole = 0;
-  for (let i = 0, q = 0; i < grid.nx; i++) {
-    for (let j = 0; j < grid.ny; j++, q++) {
-      if (region[q] <= 0) continue;
-      const [x, y] = [grid.x[i] - x0, grid.y[j] - y0];
-      const fall = exp(-(x * x + y * y) / (4 * width * width));
-      const phase = push * (ux * x + uy * y);
-      re[q] = fall * cos(phase);
-      im[q] = fall * sin(phase);
-      whole += (re[q] * re[q] + im[q] * im[q]) * grid.dA;
+  x.forEach((u, i) => y.forEach((v, j) => {
+    const q = i * y.length + j;
+    if (!inside[q]) return;
+    const fall = exp(-(u * u + v * v) / (4 * width * width));
+    whole += 4 * fall * fall;
+    for (const [a, b] of SIGNS) {
+      const phase = (push * ((a ? -u : u) * ux + (b ? -v : v) * uy)) / way;
+      CLASSES.forEach(([px, py], n) => {
+        const sign = flip(px, a) * flip(py, b);
+        parts[n][0][q] += sign * fall * cos(phase);
+        parts[n][1][q] += sign * fall * sin(phase);
+      });
     }
-  }
-  const shares = states.map((psi) => {
+  }));
+  const shares = states.map(({ psi, kind }) => {
+    const [re, im] = parts[kind];
     let [a, b] = [0, 0];
-    for (let q = 0; q < grid.size; q++) {
+    for (let q = 0; q < psi.length; q++) {
       a += psi[q] * re[q];
       b += psi[q] * im[q];
     }
-    return [(a * grid.dA) / sqrt(whole), (b * grid.dA) / sqrt(whole)];
+    return [(a * STEP) / sqrt(whole), (b * STEP) / sqrt(whole)];
   });
   const caught = shares.reduce((sum, [a, b]) => sum + a * a + b * b, 0);
-  const mean = shares.reduce((sum, [a, b], n) => sum + (a * a + b * b) * energies[n], 0) / caught;
+  const mean = shares.reduce((sum, [a, b], n) => sum + ((a * a + b * b) * states[n].k ** 2) / 2, 0) / caught;
   return { shares, caught, mean };
+}
+
+/** A density over the whole grid, blurred by a round Gaussian of width `by` in nm. */
+function blurred(density, nx, ny, by) {
+  const reach = Math.ceil((3 * by) / STEP);
+  const bell = Array.from({ length: 2 * reach + 1 }, (_, i) => exp(-(((i - reach) * STEP) ** 2) / (2 * by * by)));
+  const sum = bell.reduce((a, b) => a + b, 0);
+  const pass = (from, n, stride, lines, apart) => {
+    const to = new Float32Array(from.length);
+    for (let l = 0; l < lines; l++) {
+      for (let i = 0; i < n; i++) {
+        let v = 0;
+        for (let d = max(-reach, -i); d <= min(reach, n - 1 - i); d++) v += bell[d + reach] * from[l * apart + (i + d) * stride];
+        to[l * apart + i * stride] = v / sum;
+      }
+    }
+    return to;
+  };
+  return pass(pass(density, ny, 1, nx, ny), nx, ny, ny, 1);
 }
 
 class Scars {
@@ -30343,15 +30581,15 @@ class Scars {
   set(params) {
     const was = this.params;
     this.params = params;
-    if (params.shape !== was.shape || params.launch !== was.launch || params.width !== was.width || params.push !== was.push) this.#make();
+    if (["shape", "mode", "orbit", "width", "push"].some((name) => params[name] !== was[name])) this.#make();
     return true;
   }
   #make() {
-    const { shape, launch, width, push } = this.params;
+    const { shape, orbit, width, push } = this.params;
     this.box = boxOf(shape);
-    this.packet = packet(this.box, launch, width, push);
-    // Only the states that hold enough of the packet are summed each frame; the rest together are below a part in ten thousand.
-    this.terms = this.packet.shares.map((share, n) => [n, share]).filter(([, [a, b]]) => a * a + b * b > 1e-6 * this.packet.caught);
+    this.packet = packet(this.box, orbit, width, push);
+    // What is too small to be seen is left out of the sum for each picture.
+    this.terms = this.packet.shares.map(([a, b], n) => [n, a, b]).filter(([, a, b]) => a * a + b * b > 1e-6);
   }
   advance(by) {
     this.t += by;
@@ -30359,116 +30597,223 @@ class Scars {
   seek(t) {
     this.t = t;
   }
-  /** The wave now, and what the figures say. In eigenstate mode its phase turns at its energy; a packet's phases run apart. */
   frame() {
     const { box, params } = this;
-    const { grid, energies } = box;
-    const data = new Float32Array(2 * grid.size);
-    const time = this.t / FS; // in the units the energies are in
-    let back = 1; // |<ψ(0)|ψ(t)>|², for a packet
-    if (params.mode === "eigenstate") {
-      const psi = box.states[params.level - 1];
-      const phase = -energies[params.level - 1] * time;
-      const [c, s] = [cos(phase), sin(phase)];
-      for (let q = 0; q < grid.size; q++) {
-        data[2 * q] = c * psi[q];
-        data[2 * q + 1] = s * psi[q];
+    const { x, y, states, strips } = box;
+    const [mx, my] = [x.length, y.length];
+    const [nx, ny] = [2 * mx + 2, 2 * my + 2]; // with a row of nothing all round, for the walls
+    const time = this.t / FS;
+    const single = params.mode === "eigenstate";
+    const now = states[params.level - 1];
+    // The wave on one quarter, class by class.
+    const parts = CLASSES.map(() => null);
+    const add = ({ psi, kind }, a, b) => {
+      const [re, im] = (parts[kind] ??= [new Float64Array(psi.length), new Float64Array(psi.length)]);
+      for (let q = 0; q < psi.length; q++) {
+        re[q] += a * psi[q];
+        im[q] += b * psi[q];
       }
-    } else {
-      let [a, b] = [0, 0];
-      for (const [n, [x, y]] of this.terms) {
-        const phase = -energies[n] * time;
-        const [c, s] = [cos(phase), sin(phase)];
-        const [u, v] = [x * c - y * s, x * s + y * c];
-        const psi = box.states[n];
-        for (let q = 0; q < grid.size; q++) {
-          data[2 * q] += u * psi[q];
-          data[2 * q + 1] += v * psi[q];
+    };
+    let back = 1; // |⟨ψ(0)|ψ(t)⟩|²
+    if (single) add(now, cos((now.k ** 2 / 2) * time), -sin((now.k ** 2 / 2) * time));
+    else {
+      let [u, v] = [0, 0];
+      for (const [n, a, b] of this.terms) {
+        const [c, s] = [cos((states[n].k ** 2 / 2) * time), -sin((states[n].k ** 2 / 2) * time)];
+        add(states[n], a * c - b * s, a * s + b * c);
+        u += (a * a + b * b) * c;
+        v += (a * a + b * b) * s;
+      }
+      const held = this.terms.reduce((sum, [, a, b]) => sum + a * a + b * b, 0);
+      back = (u * u + v * v) / (held * held);
+    }
+    // And over the whole box.
+    const data = new Float32Array(2 * nx * ny);
+    parts.forEach((part, n) => {
+      if (!part) return;
+      const [[re, im], [px, py]] = [part, CLASSES[n]];
+      for (const [a, b] of SIGNS) {
+        const sign = flip(px, a) * flip(py, b);
+        for (let i = 0, q = 0; i < mx; i++) {
+          const column = (a ? mx - i : mx + 1 + i) * ny;
+          for (let j = 0; j < my; j++, q++) {
+            const p = 2 * (column + (b ? my - j : my + 1 + j));
+            data[p] += sign * re[q];
+            data[p + 1] += sign * im[q];
+          }
         }
       }
-      this.packet.shares.forEach(([x, y], n) => {
-        const share = x * x + y * y;
-        a += share * cos(energies[n] * time);
-        b -= share * sin(energies[n] * time);
-      });
-      back = (a * a + b * b) / (this.packet.caught * this.packet.caught);
+    });
+    const line = (n) => Float64Array.from({ length: n }, (_, i) => (i - (n - 1) / 2) * STEP);
+    const grid = { x: line(nx), y: line(ny), nx, ny, dx: STEP, dy: STEP };
+    const k = single ? now.k : sqrt(2 * this.packet.mean);
+    let density = null;
+    if (params.view !== "wave") {
+      density = new Float32Array(nx * ny);
+      for (let q = 0; q < density.length; q++) density[q] = data[2 * q] ** 2 + data[2 * q + 1] ** 2;
+      if (params.view === "blurred") density = blurred(density, nx, ny, (BLUR * 2 * PI) / k);
     }
-    const orbit = params.orbit === "none" ? "vertical" : params.orbit;
-    const values = box.enhancement[orbit];
+    const { covers, shares, gathered, usual, much, best } = strips[params.orbit];
+    const n = params.level - 1;
+    const path = PATHS[params.shape][params.orbit];
     return {
-      grid: { x: grid.x, y: grid.y, nx: grid.nx, ny: grid.ny, dx: grid.dx, dy: grid.dy },
-      data, spare: [data], walls: box.walls, area: box.area,
-      level: params.level, energy: energies[params.level - 1] * MEV,
-      enhancement: values[params.level - 1], usual: usual(values), best: scarred(values), bestValue: max(...values.slice(40)),
-      values, orbit, kind: ORBIT_KIND[orbit], shape: params.shape, back, caught: this.packet.caught, mean: this.packet.mean * MEV,
+      grid, data, density, spare: density ? [data, density] : [data], area: BOXES[params.shape].area,
+      ball: along(path, (single ? now.k : params.push) * time), // where a ball of the same speed would be
+      k: now.k, energy: (now.k ** 2 / 2) * MEV, of: now.of.join(), covers, share: shares[n], gathered: gathered[n], usual, much, best,
+      values: gathered, ks: box.k, sides: box.sides[params.orbit], back, caught: this.packet.caught, mean: this.packet.mean * MEV,
     };
   }
 }
 
-// --- the picture -------------------------------------------------------------------------------------------------------------------------------
-const lines = (c, on, all, style, width, dash = []) => {
-  c.beginPath();
-  for (let k = 0; k < all.length; k += 4) {
-    c.moveTo(...on.put(all[k], all[k + 1]));
-    c.lineTo(...on.put(all[k + 2], all[k + 3]));
-  }
-  c.setLineDash(dash);
-  c.strokeStyle = style;
-  c.lineWidth = width;
-  c.stroke();
-  c.setLineDash([]);
-};
+// --- the picture --------------------------------------------------------------------------------------------------------------------------
+/** The density in colour, on the place that `lay` made, and nothing outside the walls. */
+function paintDensity(c, { frame, params, theme, keep }, on, corner) {
+  const { grid, density, area } = frame;
+  const all = { i0: 0, i1: grid.nx, j0: 0, j1: grid.ny };
+  const [W, H] = [2 * grid.nx - 1, 2 * grid.ny - 1];
+  const fine = (keep.fine = finer(density, 1, 0, grid, all, keep.fine));
+  const { has } = BOXES[params.shape];
+  const map = mapOf(theme.light ? "heat" : "lipari", theme);
+  const most = (params.view === "blurred" ? 2.6 : 5.5) / area; // in a wave with no order to it the usual is 1 / area, with a few peaks at eight times that
+  const [width, height] = on.turned ? [H, W] : [W, H];
+  pixels(c, {
+    width, height, at: corner, keep: (keep.dense ??= {}),
+    fill: (out) => {
+      for (let i = 0, q = 0; i < W; i++) {
+        const x = grid.x[0] + (i * grid.dx) / 2;
+        for (let j = 0; j < H; j++, q++) {
+          const p = 4 * (on.turned ? (W - 1 - i) * width + (H - 1 - j) : (H - 1 - j) * width + i);
+          const y = grid.y[0] + (j * grid.dy) / 2;
+          const at = 3 * round(255 * min(max(fine[q], 0) / most, 1) ** 0.8);
+          const within = has(x, y);
+          for (let n = 0; n < 3; n++) out[p + n] = within ? map[at + n] : theme.tone(n, 0);
+          out[p + 3] = 255;
+        }
+      }
+    },
+  });
+}
 
 function draw(c, state) {
   const { frame, params, theme } = state;
   const on = lay(SHEET, state, 10);
   const { grid } = frame;
-  const corner = [on.put(grid.x[0] - grid.dx / 4, grid.y[0] - grid.dy / 4), on.put(grid.x[grid.nx - 1] + grid.dx / 4, grid.y[grid.ny - 1] + grid.dy / 4)];
-  const [left, right] = [min(corner[0][0], corner[1][0]), max(corner[0][0], corner[1][0])];
-  const [up, down] = [min(corner[0][1], corner[1][1]), max(corner[0][1], corner[1][1])];
-  drawTable(c, {
-    grid, data: frame.data, V: new Float64Array(grid.nx * grid.ny), version: params.shape, crop: { i0: 0, i1: grid.nx, j0: 0, j1: grid.ny },
-    on: { turned: on.turned, at: [left, up, right - left, down - up] }, theme, keep: state.keep, gain: 2.6, tallest: 200 / MEV,
-  });
-  lines(c, on, drawnOrbit(params.shape, params.orbit), theme.veil(0.85), max(1.4, min(0.05 * on.k, 2.6)), [6, 5]);
-  lines(c, on, frame.walls, theme.strong, max(1.6, min(0.055 * on.k, 3)));
+  const ends = [on.put(grid.x[0] - grid.dx / 4, grid.y[0] - grid.dy / 4), on.put(grid.x[grid.nx - 1] + grid.dx / 4, grid.y[grid.ny - 1] + grid.dy / 4)];
+  const [left, right] = [min(ends[0][0], ends[1][0]), max(ends[0][0], ends[1][0])];
+  const [up, down] = [min(ends[0][1], ends[1][1]), max(ends[0][1], ends[1][1])];
+  const corner = [left, up, right - left, down - up];
+  if (frame.density) paintDensity(c, state, on, corner);
+  else {
+    drawTable(c, {
+      grid, data: frame.data, V: (state.keep.flat ??= new Float64Array(1)).length === grid.nx * grid.ny ? state.keep.flat : (state.keep.flat = new Float64Array(grid.nx * grid.ny)),
+      version: params.shape, crop: { i0: 0, i1: grid.nx, j0: 0, j1: grid.ny }, on: { turned: on.turned, at: corner }, theme, keep: state.keep, gain: 2.6,
+    });
+  }
+  const put = (points) => points.map(([x, y]) => on.put(x, y));
+  if (params.path === "on") {
+    polyline(c, put(PATHS[params.shape][params.orbit]), theme.veil(0.8), max(1.1, min(0.03 * on.k, 2)), [5, 6]);
+    const [x, y] = on.put(...frame.ball);
+    disc(c, x, y, max(3.5, min(0.12 * on.k, 7)), theme.strong);
+  }
+  polyline(c, put(BOXES[params.shape].line), theme.strong, max(1.6, min(0.055 * on.k, 3)));
   c.font = `15px ${SANS}`;
   c.fillStyle = theme.ink;
   c.textAlign = "left";
-  const what = params.mode === "eigenstate" ? `Level ${frame.level} · ${signed(frame.energy, 0)} meV` : params.shape === "stadium" ? "A packet in the stadium" : "The same packet in a circle";
-  c.fillText(what, on.at[0] + 6, on.at[1] + 16);
-  if (params.mode === "eigenstate") {
-    c.font = `13px ${SANS}`;
-    c.fillStyle = theme.soft;
-    c.fillText(`${frame.enhancement.toFixed(2)}× as much along the orbit as an even spread`, on.at[0] + 6, on.at[1] + 34);
-  }
+  c.fillText(params.mode === "packet" ? "A packet" : `Level ${params.level}`, 8, on.at[1] + 12);
 }
 
-/** The enhancement of every level along the orbit that is showing: the hunt, as a chart. */
-function chart(c, { frame, theme, w, h }) {
-  const { values, level, usual: middle } = frame;
-  const [left, right, top, base] = [34, w - 8, 10, h - 24];
-  const most = max(3, frame.bestValue * 1.1);
-  const X = (n) => left + ((n - 1) / (values.length - 1)) * (right - left);
-  const Y = (v) => base - (min(v, most) / most) * (base - top);
-  polyline(c, [[left, top], [left, base], [right, base]], theme.rule, 1);
-  polyline(c, [[left, Y(1)], [right, Y(1)]], theme.soft, 1, [4, 4]); // an even spread
-  polyline(c, [[left, Y(middle)], [right, Y(middle)]], theme.rule, 1, [2, 4]);
-  values.forEach((v, n) => polyline(c, [[X(n + 1), base], [X(n + 1), Y(v)]], n + 1 === level ? theme.strong : theme.bar, n + 1 === level ? 2.5 : 1.1));
-  disc(c, X(frame.best), Y(frame.bestValue), 4, theme.strong);
+const frameOf = ({ w, h }) => [34, 18, w - 34 - 8, h - 18 - 30];
+const topOf = ({ values }) => Math.ceil(5 * max(...values)) / 5 + 0.1;
+const spanOf = (params, { ks }) => (params.shape === "stadium" ? 10.5 : Math.ceil(ks.at(-1)));
+/**
+ * Every level as a dot, by its wavenumber and how much of it is along the path. In the stadium those with the symmetry of the level that shows stand out,
+ * and the marks along the top say where a wave of that symmetry is in step.
+ */
+function chart(c, state) {
+  const { frame, params, theme } = state;
+  const [x, y, w, h] = frameOf(state);
+  const [end, top] = [spanOf(params, frame), topOf(frame)];
+  const X = (k) => x + (k / end) * w;
+  const Y = (v) => y + h - (v / top) * h;
+  polyline(c, [[x, y], [x, y + h], [x + w, y + h]], theme.rule, 1);
+  polyline(c, [[x, Y(1)], [x + w, Y(1)]], theme.soft, 1, [4, 4]);
   c.font = `12px ${SANS}`;
   c.fillStyle = theme.soft;
   c.textAlign = "right";
-  c.fillText("1×", left - 5, Y(1) + 4);
-  c.fillText(`${most.toFixed(0)}×`, left - 5, top + 4);
-  c.textAlign = "left";
-  c.fillText("level 1", left, h - 8);
-  c.textAlign = "right";
-  c.fillText(String(values.length), right, h - 8);
-  c.fillText("along the orbit, against an even spread", right, top + 4);
+  for (let v = 1; v < top; v++) c.fillText(`${v}×`, x - 5, Y(v) + 4);
+  c.textAlign = "center";
+  for (let k = 2; k < end; k += end > 12 ? 4 : 2) {
+    polyline(c, [[X(k), y + h], [X(k), y + h + 4]], theme.rule, 1);
+    c.fillText(String(k), X(k), y + h + 15);
+  }
+  c.fillText("wavenumber k, 1/nm", x + w / 2, y + h + 28);
+  const single = params.mode === "eigenstate";
+  const apart = single && params.shape === "stadium";
+  if (apart && !never(params.orbit, frame.of.split(","))) {
+    const each = 1 / waves(params.orbit, 1);
+    for (let n = inStep(params.orbit, frame.of.split(","), 2); n * each < end; n += 2) if (n > 0) polyline(c, [[X(n * each), y - 11], [X(n * each), y - 3]], theme.soft, 1);
+  }
+  const size = w > 420 ? 1.9 : 1.4;
+  const side = frame.sides[params.level - 1];
+  for (const front of [false, true]) {
+    frame.values.forEach((v, n) => {
+      if ((!apart || frame.sides[n] === side) !== front) return;
+      const high = params.shape === "stadium" && n >= FROM - 1 && v >= frame.much;
+      disc(c, X(frame.ks[n]), Y(v), high ? size + 0.7 : size, front ? (high ? theme.strong : theme.bar) : theme.line);
+    });
+  }
+  if (single) {
+    const [px, py] = [X(frame.k), Y(frame.gathered)];
+    disc(c, px, py, 6, null, theme.strong, 2);
+    polyline(c, [[px, y - 2], [px, py - 6]], theme.veil(0.45), 1);
+  }
+}
+/** The level whose dot is nearest to a press on the chart. */
+function pick(point, state, view) {
+  const { frame, params } = state;
+  const [x, y, w, h] = frameOf(state);
+  let [near, best] = [30, 0];
+  frame.values.forEach((v, n) => {
+    const far = hypot(x + (frame.ks[n] / spanOf(params, frame)) * w - point.x, y + h - (v / topOf(frame)) * h - point.y);
+    if (far < near) [near, best] = [far, n + 1];
+  });
+  if (best) view.set({ mode: "eigenstate", level: best });
+  return best > 0;
 }
 
-const ORBIT_WORDS = { vertical: "the up-and-down path", horizontal: "the path across", bowtie: "the bow-tie path" };
+const WORDS = {
+  stadium: { bowtie: "the bow-tie", horizontal: "the path across", vertical: "the way up and down" },
+  circle: { bowtie: "the slanting diameter", horizontal: "the diameter across", vertical: "the upright diameter" },
+};
+const percent = (v) => `${round(100 * v)}%`;
+const times = (v) => `${v.toFixed(2)}×`;
+
+function story(frame, params) {
+  const { shape, mode, orbit, level } = params;
+  const path = WORDS[shape][orbit];
+  if (mode === "packet") {
+    if (shape === "circle") return "The packet spreads out here too, but its turning about the middle never changes. It goes on running through the middle, and more of it comes back to where it began than in the stadium.";
+    return orbit === "vertical"
+      ? "The packet goes up and down between the straight walls. It spreads, but only slowly does it leave this family of paths, so now and then a good part of it is back where it began."
+      : `The packet sets out along ${path} with a ball of the same speed. At first they go together. Then each bounce off a cap spreads the wave, and before the ball is round twice the wave is all over the stadium. Little of it is ever back at the start at once.`;
+  }
+  const lies = `${percent(frame.share)} of level ${level} lies within ${TUBE} nm of ${path}, a strip with ${percent(frame.covers)} of the room`;
+  if (shape === "circle") return `${lies}. Whatever gathers here is no scar. A state of the circle has a definite turning, and those that turn little keep to the middle.`;
+  const [high, usual] = [frame.gathered >= frame.much, frame.gathered >= frame.usual ? "not much more than usual" : "no more than usual"];
+  if (never(orbit, frame.of.split(","))) return `${lies}. This state is zero all along the middle line, because its lower half is the opposite of its upper half. So it cannot have a scar across.`;
+  if (level < FROM) return `${lies}. A wave this low is ${((2 * PI) / frame.k).toFixed(1)} nm long, too coarse for the eye to tell a path in it. The hunt starts at level ${FROM}.`;
+  if (kindOf(shape, orbit) === "bouncing-ball") {
+    return high
+      ? `${lies}. This is a bouncing-ball mode and not a scar: a ball between the straight walls goes up and down wherever it starts, and one a hair off stays near.`
+      : `${lies}. That is ${usual} for this box.`;
+  }
+  return high
+    ? `${lies}. That is a scar. A ball a hair off this path would soon have left it, and yet the wave gathers there.`
+    : `${lies}. That is ${usual}. This one has no scar here, like most.`;
+}
+
+const hunts = (orbit) => ({ mode, shape, orbit: now }) => mode === "eigenstate" && shape === "stadium" && (now === "vertical") === (orbit === "vertical");
+const nextOf = ({ orbit, level }) => ({ level: next(STRONGEST[orbit], level) });
 
 const it_ = define({
   name: "scars",
@@ -30476,110 +30821,94 @@ const it_ = define({
   tab: "Scars",
   kind: "educational",
   line: "In a chaotic stadium, some states gather along the few paths that repeat.",
-  thumb: { from: 0, to: 90, seconds: 8, width: 520 },
+  thumb: { from: 0, to: 28.494, seconds: 8, fade: 0, width: 520 }, // once round for the ball
   params: {
     shape: choice("Box", [["stadium", "Stadium"], ["circle", "Circle"]], "stadium"),
-    mode: choice("Show", [["packet", "A packet let go"], ["eigenstate", "One state, hunted"]], "packet"),
-    launch: choice("Let go", [["horizontal", "Across, along the long path"], ["vertical", "Up, between the straight walls"], ["bowtie", "Diagonally, round the bow-tie"]], "bowtie", {
-      off: ({ mode }) => mode !== "packet",
-    }),
-    orbit: choice("Path that repeats", [["vertical", "Up and down (bouncing-ball family)"], ["horizontal", "Across (unstable)"], ["bowtie", "Bow-tie (unstable)"], ["none", "None drawn"]], "bowtie"),
-    level: range("Level", [1, STATES, 1], 83, { whole: true, off: ({ mode }) => mode !== "eigenstate", text: (v) => String(round(v)) }),
+    mode: choice("Show", [["eigenstate", "One state"], ["packet", "A packet let go"]], "eigenstate", { brings: (mode) => ({ view: mode === "packet" ? "wave" : "density" }) }),
+    orbit: choice("Path", [["bowtie", "Bow-tie, unstable"], ["horizontal", "Across, unstable"], ["vertical", "Up and down, one of a family"]], "bowtie"),
+    level: range("Level", [1, STATES, 1], STRONGEST.bowtie[0], { whole: true, off: ({ mode }) => mode !== "eigenstate", text: (v) => String(round(v)) }),
+    view: choice("Picture", [["density", "How likely it is there"], ["blurred", "The same, blurred"], ["wave", "The wave, hue for phase"]], "density"),
+    path: choice("The path and a ball on it", [["on", "Shown"], ["off", "Hidden"]], "on", { look: true }),
     width: range("Packet width", [0.4, 1, 0.05], 0.6, {
-      advanced: true, text: (v) => `${v.toFixed(2)} nm`, note: "How wide the packet is when it is let go. A narrower one holds higher states, and spreads the sooner.",
+      advanced: true, off: ({ mode }) => mode !== "packet", text: (v) => `${v.toFixed(2)} nm`, note: "How wide the packet is when it is let go. A narrow one spreads sooner.",
     }),
-    push: range("Push", [1.5, 4, 0.1], 3, {
-      advanced: true, text: (v) => `${v.toFixed(1)} /nm`, note: "The wavenumber it is let go with, so its mean energy goes as half its square. More push, shorter waves, finer scars.",
+    push: range("Push", [1.5, 6, 0.1], 4, {
+      advanced: true, off: ({ mode }) => mode !== "packet", text: (v) => `${v.toFixed(1)} /nm`, note: "The wavenumber it is let go with. More of it makes shorter waves and a faster packet.",
     }),
   },
-  clock: { unit: "fs", step: 2, most: 4, pace: () => 14, end: 280, rest: 2 },
-  still: 24,
-  heavy: true, // the states of a box take a second or so to find, in a worker
-  backends: ["rust", "js"], // Rust finds them in about half the time, as in the eigenstate sandbox
+  clock: { unit: "fs", step: 1, most: 4, pace: ({ mode }) => (mode === "packet" ? 10 : 2.5), end: 280, rest: 2 },
+  still: 3,
+  heavy: true, // the 500 states of a box take about a second, in a worker
   simulate: (params) => new Scars(params),
-  readings: ({ level, energy, enhancement, usual: middle, best, back, caught, mean }) => ({ level, energy, enhancement, usual: middle, best, back, caught, mean }),
+  readings: ({ k, energy, share, covers, gathered, usual, best, back, caught, mean }) => ({ k, energy, share, covers, gathered, usual, best, back, caught, mean }),
   presets: {
-    "A Heller scar": { shape: "stadium", mode: "eigenstate", orbit: "bowtie", level: 83 },
-    "A bouncing-ball mode": { shape: "stadium", mode: "eigenstate", orbit: "vertical", level: 102 },
-    "The circle instead": { shape: "circle", mode: "packet", launch: "bowtie", orbit: "none" },
+    "A scar on the bow-tie": { shape: "stadium", mode: "eigenstate", orbit: "bowtie", level: STRONGEST.bowtie[0], view: "density" },
+    "The same, blurred": { shape: "stadium", mode: "eigenstate", orbit: "bowtie", level: STRONGEST.bowtie[0], view: "blurred" },
+    "A scar across": { shape: "stadium", mode: "eigenstate", orbit: "horizontal", level: STRONGEST.horizontal[0], view: "density" },
+    "A bouncing-ball mode": { shape: "stadium", mode: "eigenstate", orbit: "vertical", level: STRONGEST.vertical[0], view: "density" },
+    "No scar": { shape: "stadium", mode: "eigenstate", orbit: "bowtie", level: 446, view: "density" },
+    "A packet let go": { shape: "stadium", mode: "packet", orbit: "bowtie", view: "wave" },
+    "The circle instead": { shape: "circle", mode: "packet", orbit: "bowtie", view: "wave" },
   },
   buttons: [
-    // Through the run's settings, not the simulation alone, so the level control, sharing and saving agree.
-    // The label follows the path: only an isolated unstable path in the stadium has scars to find.
-    { label: "Find a scar", set: ({ shape, orbit }) => ({ mode: "eigenstate", level: scarred(boxOf(shape).enhancement[orbit]) }), when: ({ mode, shape, orbit }) => mode === "eigenstate" && shape === "stadium" && ORBIT_KIND[orbit] === "scar" },
-    { label: "Find a bouncing-ball mode", set: ({ shape }) => ({ mode: "eigenstate", level: scarred(boxOf(shape).enhancement.vertical) }), when: ({ mode, shape, orbit }) => mode === "eigenstate" && shape === "stadium" && ORBIT_KIND[orbit] !== "scar" },
-    { label: "Find the most gathered", set: ({ shape, orbit }) => ({ mode: "eigenstate", level: scarred(boxOf(shape).enhancement[orbit === "none" ? "vertical" : orbit]) }), when: ({ mode, shape }) => mode === "eigenstate" && shape === "circle" },
-    { label: "Hunt the states", set: () => ({ mode: "eigenstate" }), when: ({ mode }) => mode === "packet" },
-    { label: "Let a packet go", set: () => ({ mode: "packet" }), when: ({ mode }) => mode === "eigenstate" },
+    { label: "Next scar", set: nextOf, when: hunts("bowtie"), main: true },
+    { label: "Next bouncing ball", set: nextOf, when: hunts("vertical"), main: true },
+    { label: "Let a packet go", set: () => ({ mode: "packet" }), when: ({ mode }) => mode === "eigenstate", play: true },
+    { label: "Back to the states", set: () => ({ mode: "eigenstate" }), when: ({ mode }) => mode === "packet" },
   ],
   pictures: {
     stage: canvas(draw, {
-      label: "A wave in a stadium, or in a circle of the same radius, with a dashed path that repeats drawn over it. Colour is the phase of the wave and brightness its size. In one mode a packet is let go and bounces about; in the other, one state at a time is shown, and some of them gather along the dashed path.",
+      label: "A box with round ends seen from above, and in it how likely the particle is to be at each place, or its wave with hue for phase. A dashed line is a path that a ball could go round for ever, with a ball on it.",
     }),
-    chart: canvas(chart, { label: "How much of each level lies along the path that repeats, against an even spread. Most levels are near once; a few stand two or three times as high. On an isolated unstable path those are Heller scars; up and down, they are bouncing-ball modes of the marginal family between the straight walls." }),
+    chart: canvas(chart, {
+      label: "Every level as a dot: its wavenumber across, and upwards how much of it lies along the path against an even spread. Most are near once. The level that shows has a ring. A press on a dot shows that level.",
+      hand: { down: pick, scroll: "free" },
+    }),
   },
   words: [
-    "A ball bouncing in a stadium — a rectangle with a semicircle at each end — never settles: two balls let go a hair apart soon have nothing in common. That is chaos, in a box with no corners to blame. A ball in a circle, by contrast, keeps its turning for ever.",
-    "So a quantum state in the stadium might be expected to spread itself evenly, and most do. But a few do not: they gather along the rare isolated paths that repeat exactly, as if the wave remembered them, though a ball a hair off such a path veers away. Eric Heller found them in 1984 and called them scars. Not every gathered state is one: between the parallel straight walls there is a whole family of up-and-down paths, and the states that gather there are bouncing-ball modes, a plainer thing. Let a packet go, then hunt through the states and tell the two apart in the chart.",
+    "A ball in a stadium, two straight walls with a half circle at each end, is chaos in a simple box: two balls let go a hair apart soon have nothing in common. Only a few paths repeat, and nearly all of those are unstable.",
+    "A quantum state so high up should then fill the stadium evenly, and most do. Some do not: they stay brighter along a path that repeats, although no ball could keep to it. Eric Heller found them in 1984 and called them scars.",
     STORY,
   ],
   tell: (frame, params) => {
-    const path = ORBIT_WORDS[frame.orbit];
-    // Only an isolated unstable path in the stadium carries Heller scars. Up and down is the marginal
-    // bouncing-ball family, and in the circle gathering is separability; neither is a scar, however high it reads.
-    const scarPath = params.shape === "stadium" && frame.kind === "scar";
-    const bestWords = scarPath ? "Most scarred, from 41 on" : params.shape === "stadium" ? "Most gathered bouncing-ball mode, from 41 on" : "Most gathered, from 41 on";
-    const key = scarPath
-      ? "Every level's share along the path, against an even spread. The ringed one is the most scarred from level 41 on."
-      : params.shape === "stadium"
-        ? "Every level's share along the up-and-down family, against an even spread. The ringed one is the most gathered bouncing-ball mode from level 41 on — not a Heller scar."
-        : "Every level's share along the strip, against an even spread. The ringed one is the most gathered from level 41 on; in the circle that is separability, not a scar.";
-    if (params.mode === "eigenstate") {
-      const gathered = frame.enhancement > 2 * frame.usual;
-      const story = params.shape === "circle"
-        ? `Level ${frame.level} holds ${frame.enhancement.toFixed(2)} times an even share along ${path}, against a usual ${frame.usual.toFixed(2)}. In the circle that gathering is separability — each state has a definite turning — not a scar: nothing here is chaotic for a scar to be a memory of.`
-        : frame.kind === "bouncing-ball"
-          ? gathered
-            ? `This is a bouncing-ball mode, not a Heller scar: ${frame.enhancement.toFixed(1)} times as much of it lies along ${path} as an even spread would put there, where the usual level manages about ${frame.usual.toFixed(1)}. But up and down is a whole family of paths between the parallel straight walls, neither focusing nor defocusing — marginal, not isolated and unstable — so gathering there is the plainer thing. For a scar, choose the bow-tie or across.`
-            : `Level ${frame.level} is spread much as the others are along ${path}: ${frame.enhancement.toFixed(2)} times an even share, against a usual ${frame.usual.toFixed(2)}. The most gathered bouncing-ball mode reaches ${frame.bestValue.toFixed(1)} times, at level ${frame.best} — still not a Heller scar, because the up-and-down paths are a marginal family.`
-          : gathered
-            ? `This one is scarred: ${frame.enhancement.toFixed(1)} times as much of it lies along ${path} as an even spread would put there, where the usual level manages about ${frame.usual.toFixed(1)}. The path is isolated and unstable — a ball a hair off it veers away — and still the wave gathers on it. That is Heller's scar.`
-            : `Level ${frame.level} is spread much as the others are: ${frame.enhancement.toFixed(2)} times an even share along ${path}, against a usual ${frame.usual.toFixed(2)}. Keep hunting, or press Find a scar: the best of them reaches ${frame.bestValue.toFixed(1)} times, at level ${frame.best}.`;
-      return {
-        story,
-        figure: [`${frame.enhancement.toFixed(2)}×`, `along ${path}, against an even spread`],
-        key,
-        rows: [
-          ["Level", `${frame.level} of ${STATES}`],
-          ["Energy", `${signed(frame.energy, 0)} meV`],
-          ["The usual level", `${frame.usual.toFixed(2)}×`],
-          [bestWords, `level ${frame.best}, ${frame.bestValue.toFixed(2)}×`],
-        ],
-      };
-    }
+    const { shape, orbit, mode } = params;
+    const stadium = shape === "stadium";
+    const range_ = [`The usual level, from ${FROM} on`, times(frame.usual)];
     return {
-      story: params.shape === "stadium"
-        ? "The packet starts along a path that repeats, and for the first few crossings it holds together, guided by it. Then the chaos takes it: it spreads over the whole stadium, and only in part and now and then does it come back to where it began. The states it is made of include the scarred ones, which is why it remembers the path at all."
-        : "In the circle nothing is chaotic: the packet keeps its turning, runs round the wall, and comes back to itself far more completely. Switch back to the stadium and the same packet falls apart — the difference is the shape alone, and the scars are what little order the stadium keeps.",
-      figure: [`${round(100 * frame.back)}%`, "back where it started, overlap with the start"],
-      key,
-      rows: [
-        ["Mean energy", `${signed(frame.mean, 0)} meV`],
-        ["In the states there are", `${round(100 * frame.caught)}% of the packet`],
-        [bestWords, `level ${frame.best}, ${frame.bestValue.toFixed(2)}× along ${path}`],
-      ],
+      story: story(frame, params),
+      figure: mode === "packet"
+        ? [percent(frame.back), "back where it started: its overlap with the start"]
+        : [times(frame.gathered), `as much along ${WORDS[shape][orbit]} as in an even spread`],
+      key: stadium
+        ? `Each dot is a level. Press one to see it.${mode === "eigenstate" ? " Those with the symmetry of this one stand out, and the marks along the top are where a wave of that symmetry is in step with itself on the path. What gathers most is near a mark." : ""}`
+        : "Each dot is a level. Press one to see it.",
+      rows: mode === "packet"
+        ? [
+          ["Mean energy", `${round(frame.mean)} meV`],
+          ["Held by the states there are", `${(100 * frame.caught).toFixed(1)}%`],
+          ["Length of the path", `${long(PATHS[shape][orbit]).toFixed(1)} nm`],
+        ]
+        : [
+          ["Energy", `${round(frame.energy)} meV`],
+          ["Wavelength", `${((2 * PI) / frame.k).toFixed(2)} nm`],
+          ...(stadium && !never(orbit, frame.of.split(",")) ? [["Waves round the path", `${waves(orbit, frame.k).toFixed(1)}, in step at ${inStep(orbit, frame.of.split(","), waves(orbit, frame.k))}`]] : []),
+          range_,
+          [stadium ? `The most, level ${STRONGEST[orbit][0]}` : "The most", times(frame.best)],
+        ],
     };
   },
   notes: [
-    ["What is computed", `The lowest ${STATES} states of one electron between hard walls, by the same signed-distance walls as the eigenstate sandbox, on a grid of some 4,200 points inside the box. A packet is the sum of those states with the overlaps it starts with, each phase turning at its own energy, so it can be shown at any time at once and nothing leaks through the walls. The figures say how much of the packet those states hold; at the usual width and push it is more than 99%.`],
-    ["The enhancement", `For each state, the share of it within ${TUBE} nm of the path, divided by the share of the box's area that strip covers. An even spread gives 1. The chart shows every level, and the usual one is the middle of levels 41 to ${STATES}: below that the waves are too long to gather on a path. The highest reading of all is a bouncing-ball mode, about two and a half times an even spread along the up-and-down family; the best Heller scar, on the bow-tie, reaches about 1.65 times, and across about 2.3 times.`],
-    ["Why the circle is different", "A circle's states are not scarred but separable: each has a definite turning, and some gather along a diameter for that plain reason, which is why its chart has high bars too. Nothing in the circle is chaotic, so there is nothing for a scar to be a memory of. The stadium and the circle here have the same radius; the stadium has more area, so its levels lie closer together."],
-    ["The paths", "Up and down between the straight walls is a family of repeating paths, one for each place along them, and the middle one is drawn. It is marginal: a path a hair to the side is neither focused back nor driven away, so the states that gather there are bouncing-ball modes, not Heller scars. Across, through both cap centres, is a single isolated path and unstable, as is the bow-tie, launched at 30°, meeting the caps at 60° from their centres and crossing itself in the middle; gathering on either of those is a scar. A packet let go along any of them is guided by it for a few crossings, the more so the narrower it is across the path. In the circle the stadium paths are not drawn beyond its wall: up-and-down and across become diameters, and the bow-tie, which is not a path of the circle, is not drawn."],
-    ["Time and size", `The box is 12 nm long, a quantum dot's size, and the clock counts femtoseconds of the electron's own time, slowed some ten billion times to watch. A packet crosses the stadium in about 40 fs. Real walls are not infinitely high, so real levels lie a little lower than these.`],
-    ["Where scars were found", "E. J. Heller, Physical Review Letters 53, 1515 (1984), for states gathering on isolated unstable periodic orbits in the stadium that Leonid Bunimovich had shown to be chaotic. The bouncing-ball modes of the parallel walls were already familiar as a marginal family, and are not what Heller named. Scars have since been seen in microwave cavities, in ripples on water, and in the states of atoms held in shaped traps."],
+    ["What is computed", `The lowest ${STATES} states of one electron between hard walls, each as a sum of plane waves of its own wavelength. Only the wall has to be got right then, and the scaling method of Eduardo Vergini and Marcos Saraceno finds the sums that vanish there, a dozen or so states at a time, for levels far above what a grid could reach here. A packet is a sum of these states, each with its phase turning at its own energy, so any time can be shown at once and nothing leaks out.`],
+    ["How a scar is measured", `The share of a state that lies within ${TUBE} nm of the path, over the share of the box which that strip covers. An even spread gives 1. The words above call a level a scar if it is among the top twentieth from level ${FROM} on. That line is ours: scarring comes in all strengths. Even in the strongest here more than half of the state is somewhere else.`],
+    ["Where scars fall", "A wave that comes back along a path in step with itself can build up there. Half way round the bow-tie it is in the middle again, and goes the mirror image of the way it set out. A state is its own mirror image or the opposite, so the wave must be too. The walls and the caps also shift it on its way: each bounce turns it over, and each focus after a cap sets it back by a quarter of a wave. All that together says that a scar on the bow-tie has a whole number of waves round the path, odd for states that are even left to right, and even for odd ones. For the path across it is a whole number and a half. Of either symmetry they come at regular steps in wavenumber, 0.40 /nm for the bow-tie, which is 31.2 nm round. In step is not enough by itself: most levels near a mark have no scar."],
+    ["Bouncing balls", "Between the straight walls a ball can go up and down wherever it starts, and one a hair off drifts away slowly instead of fast. States that gather there are strong and plain to see, but they belong to a whole family of paths, none of them unstable. They are not scars."],
+    ["The blurred picture", `A state is a standing wave, so it is all peaks and gaps, half a wavelength apart. Blurring its density over ${BLUR} of a wavelength takes those out and leaves where the state is. Nothing else is done to it. Hide the dashed path to judge for yourself.`],
+    ["The circle", "A circle has the same round wall and no chaos: the turning of a ball about the middle never changes. A state then has a definite turning too, and one with little of it stays near the middle and along every diameter. So its dots reach higher than the stadium's, for a plain reason."],
+    ["Size and time", "The box is 12 nm long, about the size of a quantum dot, and the clock counts femtoseconds. Real walls are not infinitely high, so real levels lie a little lower. The ball has the speed that goes with the wavelength, ħk/m."],
+    ["Where to read more", "E. J. Heller, Physical Review Letters 53, 1515 (1984), for scars. E. Vergini and M. Saraceno, Physical Review E 52, 2204 (1995), for the method. Leonid Bunimovich proved in the 1970s that the stadium is chaotic."],
   ],
 });
-return { default: it_, STATES, BOXES, ORBITS, ORBIT_KIND, drawnOrbit, boxOf, enhancement, usual, scarred, packet, Scars };
+return { default: it_, STATES, FROM, TUBE, BOXES, PATHS, kindOf, long, along, waves, inStep, STRONGEST, boxOf, packet, Scars };
 })();
 
 // demos/sculptor.js
