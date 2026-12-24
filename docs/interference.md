@@ -193,10 +193,10 @@ N[{r["S"], r["sigma_S"]}]                         (* {2.72, 0.147} *)
 
 Two photons meet at a mirror that reflects a share $R$ and passes $T = 1 - R$. One in each output can happen in two ways: both reflected or both passed. Keeping probabilities requires a relative minus sign between them, so for identical photons the amplitude is $R - T$, and at a half mirror it vanishes. They leave together.
 
-As far as the photons differ, the two ways can be told apart, and that share adds up as probabilities do. With the overlap $\mathcal O = \operatorname{Tr}\rho_1\rho_2$,
+As far as the photons differ, the two ways can be told apart, and that share adds up as probabilities do. With the overlap $𝒪 = \operatorname{Tr}\rho_1\rho_2$,
 
 ```math
-P_\text{coincidence} = R^2 + T^2 \mp 2RT\,\mathcal O
+P_\text{coincidence} = R^2 + T^2 \mp 2RT\,𝒪
 ```
 
 with the upper sign for bosons and the lower one for fermions, which then never leave together. For bosons the formula is [proved in Lean](proofs.md#two-photons-at-a-mirror).
@@ -222,7 +222,7 @@ HomProbabilities[1, "statistics" -> "fermions"]["coincidence"]    (* 1 *)
 HomClassical[1]                                                   (* 1/2  light pulses dip halfway at most *)
 ```
 
-`overlap(delay, sigma, …)` works $\mathcal O$ out for Gaussian packets that differ in arrival, colour, polarisation or purity.
+`overlap(delay, sigma, …)` works $𝒪$ out for Gaussian packets that differ in arrival, colour, polarisation or purity.
 
 ## A picture from light that missed the object
 

@@ -29,7 +29,7 @@ Everything is about the formulas, in exact arithmetic, with no `sorry` and no ax
 | At one price on the force squared, `control(gain)` with its usual stiffness costs least of all forces that hold a steady state | `Atom.control_is_best` | `control` |
 | `_push` and `_stir` are the integrals over the step of what a force and the kicks do | `Atom.push_eq`, `Atom.stir_eq` | `stepper` |
 | A step of any length turns a state that uncertainty allows into one that it allows, so a run is never refused half way | `Atom.after_physical` | `stepper` |
-| $\mathcal L - \tfrac12 \sum\mathcal B^2$ is $\rho\to G\rho + \rho G^\dagger + \sum(1 - \eta)L\rho L^\dagger$ with the `G` of the code, and a jump without its middle is the same equation | `Monitor.split_eq`, `Monitor.middle_out`, `Monitor.middle_tells` | `lindblad.monitor` |
+| $ℒ - \tfrac12 \sum ℬ^2$ is $\rho\to G\rho + \rho G^\dagger + \sum(1 - \eta)L\rho L^\dagger$ with the `G` of the code, and a jump without its middle is the same equation | `Monitor.split_eq`, `Monitor.middle_out`, `Monitor.middle_tells` | `lindblad.monitor` |
 | Whatever the records say and however long the step is, a density matrix comes out as one, and its trace is never 0 | `Monitor.step_state` | the same |
 | With nothing missed a pure state stays pure, and the step done on $\psi$ is the same step | `Monitor.step_pure` | the same |
 | A step of the Gross–Pitaevskii equation keeps the atoms and can be undone, whatever the potentials. Its kick is the exact motion without the kinetic energy | `Fluid.fluidStep_keeps`, `Fluid.fluidStep_back`, `Fluid.kick_solves` | `evolve2d` with `g`, `js/fluid.js` |

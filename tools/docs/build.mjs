@@ -85,6 +85,7 @@ const INLINE = /^\$(?! )(?:`([^`\n]+)`|((?:\\.|[^$\\\n`])+?))(?<! )\$(?!\d)/;
  *  - its Markdown goes over $…$ and $$…$$ first. It takes the backslash from \, \{ \_ and their like and one from \\, so x\,dx comes out as x,dx, and
  *    reads _ after a bracket, or two *, as the marks of slanted words. It leaves $`…`$ and blocks of `math` alone
  *  - it sees no formula where a letter or a digit touches a dollar from outside, nor in $…$ that ends in a bracket with another behind it
+ *  - it leaves the letters to the browser, and Chrome draws \mathcal L as a plain L. The letter ℒ itself stays what it is
  *  - in a block of `math` a line that ends in \\ gets a third backslash, and such a block inside a list stays code. There a $`\displaystyle …`$ that is
  *    a paragraph of its own does the same, and here it is set as a block is */
 export function trouble(source) {
@@ -94,6 +95,7 @@ export function trouble(source) {
     if (lang === "math" && /\\\\ *$/m.test(text)) found.push("put \\\\ at the start of the next line and not at the end of this one");
     return "";
   });
+  if (/\$[^$\n]*\\mathcal\b|^```math\n[^`]*\\mathcal\b/m.test(source)) found.push("write the script letter itself, such as ℒ, and not \\mathcal L");
   if (/^ *\$\$/m.test(words)) found.push("write a displayed formula as a block of code marked `math`, not between $$");
   const letter = /[\p{L}\p{N}]/u;
   for (let i = 0; i < words.length; i++) {
@@ -101,7 +103,7 @@ export function trouble(source) {
     if (!code) continue;
     const [before, after] = [words[i - 1] ?? "", words[i + code.length] ?? ""];
     if (code[0] === "$" && (letter.test(before) || letter.test(after))) found.push(`a letter touches ${code}`);
-    else if (code[0] === "$" && code[1] !== "`" && (/\\[^A-Za-z0-9\s]|[^A-Za-z0-9\s\\]_|\*.*\*/.test(code) || (code.endsWith(")$") && after === ")"))) found.push(`write ${code} as $\`${code.slice(1, -1)}\`$`);
+    else if (code[0] === "$" && code[1] !== "`" && (/\\[^A-Za-z0-9\s]|[^\p{L}\p{N}\s\\]_|\*.*\*/u.test(code) || (code.endsWith(")$") && after === ")"))) found.push(`write ${code} as $\`${code.slice(1, -1)}\`$`);
     i += code.length - 1;
   }
   return found.map((what) => `${what}, or GitHub shows it wrongly`);
