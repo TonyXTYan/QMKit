@@ -7,6 +7,7 @@ import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 import { anchor, check, pages, read, root, tabs, write } from "../../tools/docs/build.mjs";
 import { demos } from "../../demos/all.js";
 import { PAGES } from "../../tools/pages.mjs";

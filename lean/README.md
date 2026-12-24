@@ -77,7 +77,7 @@ between looks, and in strong light those feed the filter's own errors. `steadyGa
 Light that only switches on and off does not heat by itself, however strong it is (`switch_cools`). It does when a filter stands between the fluid and the switch, for which `fluid.py` has an
 example, or when it holds its answer for too long.
 
-In the other algorithms, no mistake. One note: the comment on `TUNNEL` in `demos/parts/sim.js` sets the limit on `dt` from `k_x`
+In the other algorithms, no mistake. One note: the comment on `TUNNEL` in `demos/sim.js` sets the limit on `dt` from `k_x`
 alone. That is right for a straight wall, which does not touch `k_y`. A pillar couples both, and `no_step_resonance` then asks
 for `dt` below 0.01357, just under the 0.014 in use. Running the demo's own code at 0.014, with the default pillar and with a high
 wide one, less than one part in ten million of the wave ends up at the spurious energies, so nothing on the page is wrong.
