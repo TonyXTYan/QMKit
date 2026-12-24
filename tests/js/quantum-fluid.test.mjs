@@ -5,7 +5,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { CORE, Fluid, likeness, rubidium } from "../../js/fluid.js";
+import { CORE, Fluid, fastestFading, likeness, longestStep, rubidium } from "../../js/fluid.js";
 import { find } from "../../demos/all.js";
 import { defaults, settle } from "../../demos/kit/define.js";
 import { Run, randomFrom } from "../../demos/kit/run.js";
@@ -111,6 +111,54 @@ test("a loop that answers late cools and feeds in turns: sound fades at the rate
     const [before, start] = [energy(), g.t];
     g.run(300);
     near(Math.log(energy() / before) / (-2 * (g.t - start)), rate * cos(w * T), 0.07 * rate, `${turns} turns late:`);
+  }
+});
+test("a step in time may be as long as longestStep, and a longer one stirs up a fluid at rest", () => {
+  near(longestStep(1), 0.2657, 1e-4);
+  for (const dx of [0.5, 1, 1.12]) {
+    const wildest = (share) => {
+      const g = new Fluid({ n: 32, dx });
+      assert.ok(g.dt < longestStep(dx));
+      g.dt = share * longestStep(dx);
+      g.warm(0); // which works the kinetic phases out anew
+      const random = randomFrom(3);
+      for (let q = 0; q < g.psi.re.length; q++) g.psi.re[q] = 1 + 1e-3 * (random() - 0.5);
+      g.run(Math.round(400 / dx ** 2));
+      return Math.max(...g.psi.re.map((a, q) => Math.abs(a * a + g.psi.im[q] ** 2 - 1)));
+    };
+    const [short, long] = [wildest(0.97), wildest(1.05)];
+    assert.ok(short < 0.02 && long > 0.2, `dx = ${dx}: ${short} and ${long}`);
+  }
+});
+test("fastestFading is where a loop that looks now and then begins to feed what it should cool", () => {
+  // One wave between two looks, exactly: x'' = −w²x − F, with F as the last look left it.
+  const left = (w, time, rate, followed) => {
+    const [c, s] = [cos(w * time), sin(w * time)];
+    let [x, v, before] = [1, 0, 1];
+    for (let i = 0; i < 4000; i++) {
+      const force = 2 * rate * (followed ? v : (x - before) / time);
+      before = x;
+      [x, v] = [x * c + (v * s) / w - (force * (1 - c)) / w ** 2, v * c - x * w * s - (force * s) / w];
+    }
+    return Math.hypot(x, v / w);
+  };
+  for (const [followed, turns] of [[false, [0.1, 0.8, 1.5]], [true, [0.1, 1.5, 3]]]) {
+    for (const a of turns) {
+      const [w, time] = [1.7, a / 1.7];
+      const most = fastestFading(w, time, followed);
+      assert.ok(left(w, time, 0.95 * most, followed) < 0.5 && !(left(w, time, 1.05 * most, followed) < 1), `${a}: ${most}`);
+    }
+    assert.equal(fastestFading(1, followed ? 3.2 : 1.6, followed), 0);
+  }
+});
+test("however fast sound is asked to fade, the loop feeds none of it", () => {
+  for (const m of [2, 6, 14, 20, 26, 31]) {
+    const { g } = rippling(m, 0.0005);
+    const energy = () => ((s) => sum(s.sound) + sum(s.squeezed) + sum(s.pressure))(g.spectra());
+    g.cool({ rate: () => 100, every: 5 });
+    const before = energy();
+    g.run(500);
+    assert.ok(energy() < 1.02 * before, `wave ${m}: ${energy() / before}`);
   }
 });
 test("energy and atoms stay, and the loop's work is the energy that goes", () => {
@@ -281,6 +329,14 @@ test("cleaning up: the sound goes and the vortices stay", () => {
   const finer = new Run(demo, { ...demo.presets["Clean up the sound"], ...small, wait: 1, finest: 1.5 }, { seed: 4 });
   finer.advance(25);
   assert.ok(finer.readings.sound < 0.7 * after.sound && finer.readings.vortices >= before.vortices - 2, `${finer.readings.sound} and ${after.sound}`);
+});
+test("the hardest that the loop can be asked to cool stays cold", () => {
+  const s = new Stirred(settle(demo, { density: 10, finest: 1.5, rate: 600, wait: 0 }), { random: randomFrom(1) });
+  const before = s.now.energies.sound;
+  for (let i = 0; i < 5; i++) {
+    s.advance(20);
+    assert.ok(s.now.energies.sound < 0.2 * before, `${s.now.energies.sound} at ${s.t} ms, from ${before}`);
+  }
 });
 test("groups of one sign hand energy up to larger scales", () => {
   for (const seed of [1, 2]) {
