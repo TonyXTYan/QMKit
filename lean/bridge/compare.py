@@ -147,6 +147,10 @@ for n, dx, turns in ((8, 0.8, 0), (16, 1.0, 0), (16, 1.0, 2), (32, 0.6, 3)):    
          ["fluid", dict(n=n, dx=dx, dt=dt, V=V.ravel().tolist(), psi=split(wild), steps=steps, rate=rate if turns else 0, last=last, every=every)], 1e-9)
     case(f"spectra n={n}", np.concatenate(f.spectra(wild)), None, ["spectra", dict(n=n, dx=dx, dt=dt, psi=split(wild))], 1e-9)
 
+for _ in range(6):
+    dx, w, t = rng.uniform(.3, 2), rng.uniform(.2, 4), rng.uniform(.1, 1)
+    case("fluid limits", [M.longestStep(dx), M.lookLimit(w, t), M.followedLimit(w, t)], None, ["limits", dict(dx=dx, w=w, t=t)])
+
 for name, files in scripts.items():
     out = subprocess.run(["node", os.path.join(here, "js_side.mjs"), *(os.path.join(root, f) for f in files)], input=json.dumps(jobs),
                          capture_output=True, text=True)

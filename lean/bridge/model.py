@@ -141,6 +141,19 @@ def kick(V, s, psi): return turn(-(s * (V + np.abs(psi) ** 2 - 1)), psi)
 def fluidStep(V, W, dt, K, psi): return kick(W, dt / 2, K(kick(V, dt / 2, psi)))
 
 
+def longestStep(dx):
+    """Where `longest` and `2 arctan` make up π, by halving."""
+    low, high = 0.0, dx * dx / np.pi
+    for _ in range(80):
+        dt = (low + high) / 2
+        low, high = (dt, high) if np.pi**2 * dt / dx**2 + 2 * np.arctan(dt) < np.pi else (low, dt)
+    return low
+
+
+def lookLimit(w, t): return np.cos(w * t) * w**2 * t / (2 * (1 - np.cos(w * t))) if w * t < np.pi / 2 else 0.0     # look_limit, look_never
+def followedLimit(w, t): return w / 2 * (np.cos(w * t / 2) / np.sin(w * t / 2)) if w * t < np.pi else 0.0          # followed_fades
+
+
 def answer(gamma, x): return invX(invY(gamma * fwdY(fwdX(x))))
 
 

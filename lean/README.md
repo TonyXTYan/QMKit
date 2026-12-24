@@ -33,10 +33,10 @@ Everything is about the formulas, in exact arithmetic, with no `sorry` and no ax
 | Whatever the records say and however long the step is, a density matrix comes out as one, and its trace is never 0 | `Monitor.step_state` | the same |
 | With nothing missed a pure state stays pure, and the step done on `ψ` is the same step | `Monitor.step_pure` | the same |
 | A step of the Gross–Pitaevskii equation keeps the atoms and can be undone, whatever the potentials. Its kick is the exact motion without the kinetic energy | `Fluid.fluidStep_keeps`, `Fluid.fluidStep_back`, `Fluid.kick_solves` | `js/fluid.js` |
-| The fluid at rest stays calm if `ħ(π²/dx² + π²/dy²)dt/2m + 2·arctan(g n₀ dt/ħ) < π`, and a wave past that limit grows in every step | `Fluid.calm_on_grid`, `Fluid.ripple_calm`, `Fluid.ripple_boils` | the choice of `dt` there |
+| The fluid at rest stays calm if `ħ(π²/dx² + π²/dy²)dt/2m + 2·arctan(g n₀ dt/ħ) < π`, and a wave past that limit grows in every step | `Fluid.calm_on_grid`, `Fluid.ripple_calm`, `Fluid.ripple_boils` | `longestStep` |
 | A loop that answers `γ_k ∂n_k/∂t` with no `γ_k < 0` never raises the energy, whatever the state | `FluidLoop.energy_rate`, `FluidLoop.loop_rate`, `FluidLoop.loop_cools` | `cool` |
 | Sound under the loop fades as `e^{−Γt}`; an answer `T` late damps at `Γ cos ωT` to first order in `Γ` | `FluidLoop.fades`, `FluidLoop.fades_within`, `FluidLoop.late_rate` | the same |
-| A loop that looks every `τ` and holds its answer cools a wave exactly up to a certain `Γ`, given in closed form, with a camera or without | `FluidLoop.look_limit`, `FluidLoop.look_never`, `FluidLoop.followed_fades` | the same |
+| A loop that looks every `τ` and holds its answer cools a wave exactly up to a certain `Γ`, given in closed form, whether it takes the rate from two looks or knows it | `FluidLoop.look_limit`, `FluidLoop.look_never`, `FluidLoop.followed_fades` | `fastestFading` |
 | The gains of the loop with a camera are those of the settled filter of `feedback.oscillator` | `FluidLoop.camera_gains` | the same |
 | Flow along `k`, flow across it and quantum pressure add up to the kinetic energy | `Fluid.along_across`, `Fluid.flow_and_pressure` | `spectra` |
 
@@ -54,6 +54,8 @@ Everything is about the formulas, in exact arithmetic, with no `sorry` and no ax
 - **How far off a step of `monitor` is.** SymPy finds the order of the mean error on small systems with fractions for entries, and nothing bounds its size.
 - **From the Gross–Pitaevskii equation to sound.** `FluidLoop.lean` starts from `n̈ = −ω²n − k²V` for a small wave, and `ripple` is the step for one. SymPy derives both.
   Nothing bounds what waves of a finite height add to that. That the equations have a solution is taken for granted, and the loop has no greatest depth here.
+- **The camera's filter from look to look.** `camera_gains` is about a filter that looks all the time. `cool` uses its gains times the time between looks. That is close only while `much·τ²` is
+  well below 1, and nothing here says what happens beyond.
 - **2D and masked error bounds.** `strang_error` covers any two bounded generators whose exponentials, and that of their sum, never lengthen a vector, but only the 1D loop without a mask is tied
   to it, and the vector potential's inner splitting has no bound yet.
 

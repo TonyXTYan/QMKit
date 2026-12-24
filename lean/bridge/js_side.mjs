@@ -5,7 +5,7 @@ import { pathToFileURL } from "node:url";
 const [script, wasm] = process.argv.slice(2);
 const code = await import(pathToFileURL(script).href);
 const qm = wasm ? await code.load(readFileSync(wasm)) : code;
-const { Fluid } = wasm ? {} : await import(new URL("fluid.js", pathToFileURL(script)).href); // it is in JavaScript only
+const { Fluid, fastestFading, longestStep } = wasm ? {} : await import(new URL("fluid.js", pathToFileURL(script)).href); // it is in JavaScript only
 const jobs = JSON.parse(readFileSync(0, "utf8"));
 const c = (p) => ({ re: Float64Array.from(p[0]), im: Float64Array.from(p[1]) });
 const out = (p) => [Array.from(p.re), Array.from(p.im)];
@@ -38,6 +38,7 @@ const does = {
     gas.run(steps);
     return [[...gas.psi.re, ...gas.control], [...gas.psi.im, ...gas.control.map(() => 0)]];
   },
+  limits: ({ dx, w, t }) => (Fluid ? [[longestStep(dx), fastestFading(w, t), fastestFading(w, t, true)], [0, 0, 0]] : null),
   spectra: ({ n, dx, dt, psi }) => {
     if (!Fluid) return null;
     const { sound, vortical, pressure } = new Fluid({ n, dx, dt, psi: c(psi) }).spectra();
