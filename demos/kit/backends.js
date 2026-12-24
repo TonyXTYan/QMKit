@@ -10,13 +10,13 @@ export const SOFT = /swiftshader|llvmpipe|softpipe|basic render|software/i;
 /** evolve2d.splitStep with rust/qmkit-stepper, which works on two numbers at a time. */
 class Quick {
   #x;
-  constructor(module, { grid, V, dt, m = 1, hbar = 1, mask = null, A = null }) {
+  constructor(module, { grid, V, dt, m = 1, hbar = 1, g = 0, mask = null, A = null }) {
     const x = (this.#x = new WebAssembly.Instance(module, {}).exports);
     Object.assign(this, { grid, dt, masked: Boolean(mask) });
     const fields = [V, ...(mask ? [mask] : []), ...(A ?? [])];
     const at = x.input(fields.length * grid.size);
     fields.forEach((f, k) => this.#view(at + 8 * k * grid.size, grid.size).set(f));
-    if (x.open(grid.nx, grid.ny, grid.nx * grid.dx, grid.ny * grid.dy, dt, m, hbar, Number(this.masked), Number(Boolean(A)))) throw new RangeError("the stepper refused this grid");
+    if (x.open(grid.nx, grid.ny, grid.nx * grid.dx, grid.ny * grid.dy, dt, m, hbar, g, Number(this.masked), Number(Boolean(A)))) throw new RangeError("the stepper refused this grid");
   }
   // The memory can move when it grows, so a view of it is made each time.
   #view(at, length) {

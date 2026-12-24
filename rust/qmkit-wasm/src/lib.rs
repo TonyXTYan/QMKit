@@ -28,6 +28,7 @@ use qmkit_core::conventions::{self, Fourier as Convention};
 use qmkit_core::evolve1d::{absorbing_mask, Coupled, SplitStep};
 use qmkit_core::evolve2d;
 use qmkit_core::feedback::{self, Control, Oscillator};
+use qmkit_core::fluid::{self, Gas, Loop, Vortex};
 use qmkit_core::fourier::Box as FBox;
 use qmkit_core::ghost::{Plane, Rect, Source};
 use qmkit_core::hbt::{self, Source as Atoms};
@@ -53,7 +54,7 @@ use qmkit_core::{
 };
 
 /// Bumped whenever an op's meaning or layout changes.
-pub const ABI_VERSION: u32 = 13;
+pub const ABI_VERSION: u32 = 14;
 
 thread_local! {
     static IN: RefCell<Vec<f64>> = const { RefCell::new(Vec::new()) };
@@ -184,6 +185,7 @@ pub fn dispatch(op: u32, input: &[f64]) -> Option<Result<Vec<f64>>> {
         470 => uncertainty_op,
         480 => conventions_op,
         490 => feedback_op,
+        500 => fluid_op,
         _ => return None,
     };
     let out = f(&mut a);
@@ -728,12 +730,12 @@ fn mask(a: &mut Args) -> Result<Vec<f64>> {
     absorbing_mask(&g, a.f()?)
 }
 
-/// 2D grid, dt, m, hbar, steps, has mask (0 or 1), has A (0 or 1), V (nx·ny), mask (nx·ny, if any), A_x, A_y (if any),
+/// 2D grid, dt, m, hbar, g, steps, has mask (0 or 1), has A (0 or 1), V (nx·ny), mask (nx·ny, if any), A_x, A_y (if any),
 /// ψ re, ψ im → ψ re, ψ im, absorbed density (nx·ny, only with a mask).
 fn split_step_2d(a: &mut Args) -> Result<Vec<f64>> {
     let g = a.grid2d()?;
     let size = g.size();
-    let (dt, m, hbar) = (a.f()?, a.f()?, a.f()?);
+    let (dt, m, hbar, push) = (a.f()?, a.f()?, a.f()?, a.f()?);
     let steps = a.count("steps")?;
     let has_mask = a.f()? != 0.0;
     let has_a = a.f()? != 0.0;
@@ -745,7 +747,7 @@ fn split_step_2d(a: &mut Args) -> Result<Vec<f64>> {
         None
     };
     let psi = a.complex(size)?;
-    let s = evolve2d::SplitStep::new(&g, v, dt, m, hbar, mk, potential)?;
+    let s = evolve2d::SplitStep::new(&g, v, dt, m, hbar, mk, potential)?.with_push(push)?;
     let mut absorbed = vec![0.0; if has_mask { size } else { 0 }];
     let track = if has_mask {
         Some(absorbed.as_mut_slice())
@@ -1565,6 +1567,97 @@ fn feedback_op(a: &mut Args) -> Result<Vec<f64>> {
             v.extend(of(c.spread));
             v.push(c.energy);
             v
+        }
+    })
+}
+
+/// what, then: 0 a, omega, m, hbar → what a gas becomes that is squeezed flat; 1 2D grid, side, height, edge → the walls of a box; 2 a count, then x, y and
+/// sign of each vortex → the share whose nearest neighbour turns the same way. The rest begin with a 2D grid, g, density, m, hbar: 3 → mu, healing, speed,
+/// longest step; 4 k… → the frequency at each; 5 time, k… → the fastest fading at each; 6 has V, V, ψ → energy; 7 has inside, inside, ψ → k, then the four parts; 8 the
+/// same → x, y and sign of each vortex; 9 a count, scales, has V, V, has loop, loop, ψ → held, up, pressure, beams and loop for each scale; 10 time, most, rate of every
+/// wave but the first, the last density and this one → the loop's potential; 11 side, vortices as in 2, ψ → ψ; 12 time, V, ψ → ψ.
+fn fluid_op(a: &mut Args) -> Result<Vec<f64>> {
+    fn field<'a>(a: &mut Args<'a>, size: usize) -> Result<Option<&'a [f64]>> {
+        Ok(if a.f()? != 0.0 {
+            Some(a.slice(size)?)
+        } else {
+            None
+        })
+    }
+    fn listed(a: &mut Args) -> Result<Vec<Vortex>> {
+        (0..a.len()?)
+            .map(|_| {
+                Ok(Vortex {
+                    x: a.f()?,
+                    y: a.f()?,
+                    sign: a.whole("the sign of a vortex")?.clamp(-2, 2) as i32,
+                })
+            })
+            .collect()
+    }
+    let what = a.whole("what")?;
+    match what {
+        0 => {
+            let f = fluid::flat(a.f()?, a.f()?, a.f()?, a.f()?)?;
+            return Ok(vec![f.thickness, f.strength, f.g]);
+        }
+        1 => {
+            let g = a.grid2d()?;
+            return fluid::walls(&g, a.f()?, a.f()?, a.f()?);
+        }
+        2 => return Ok(vec![fluid::likeness(&listed(a)?)]),
+        _ => {}
+    }
+    let gas = Gas::new(&a.grid2d()?, a.f()?, a.f()?, a.f()?, a.f()?)?;
+    let size = gas.grid.size();
+    Ok(match what {
+        3 => vec![gas.mu, gas.healing, gas.speed, gas.longest_step],
+        4 => a.rest().iter().map(|k| gas.frequency(*k)).collect(),
+        5 => {
+            let time = a.f()?;
+            let ks = a.rest().iter();
+            ks.map(|k| gas.fastest_fading(*k, time))
+                .collect::<Result<_>>()?
+        }
+        6 => {
+            let v = field(a, size)?;
+            vec![gas.energy(&a.complex(size)?, v)?]
+        }
+        7 => {
+            let inside = field(a, size)?;
+            let s = gas.spectra(&a.complex(size)?, inside)?;
+            [s.k, s.vortical, s.sound, s.pressure, s.squeezed].concat()
+        }
+        8 => {
+            let inside = field(a, size)?;
+            let found = gas.vortices(&a.complex(size)?, inside)?;
+            let each = found.iter().map(|v| [v.x, v.y, f64::from(v.sign)]);
+            each.flatten().collect()
+        }
+        9 => {
+            let count = a.len()?;
+            let scales = a.slice(count)?;
+            let (v, steer) = (field(a, size)?, field(a, size)?);
+            let each = gas.flux(&a.complex(size)?, scales, v, steer)?;
+            let each = each
+                .iter()
+                .map(|b| [b.held, b.up, b.pressure, b.beams, b.looped]);
+            each.flatten().collect()
+        }
+        10 => {
+            let (time, most) = (a.f()?, a.f()?);
+            let mut rates = a.slice(size - 1)?.iter();
+            let rate = |_: f64| rates.next().copied().unwrap_or(f64::NAN);
+            let watch = Loop::new(&gas, rate, time, most, 0)?;
+            watch.answer(a.slice(size)?, a.slice(size)?)?
+        }
+        11 => {
+            let (side, vortices) = (a.f()?, listed(a)?);
+            split(&gas.imprint(&a.complex(size)?, &vortices, side)?)
+        }
+        _ => {
+            let (time, v) = (a.f()?, a.slice(size)?);
+            split(&gas.settle(&a.complex(size)?, v, time)?)
         }
     })
 }

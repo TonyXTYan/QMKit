@@ -48,13 +48,13 @@ class Handing {
 
 /** rust/qmkit-stepper: the wave stays in WebAssembly's memory. */
 class Keeping {
-  constructor(instance, { grid, V, dt, m = 1, hbar = 1, mask = null, A = null }) {
+  constructor(instance, { grid, V, dt, m = 1, hbar = 1, g = 0, mask = null, A = null }) {
     this.x = instance.exports;
     this.size = grid.size;
     const fields = [V, ...(mask ? [mask] : []), ...(A ?? [])];
     const at = this.x.input(fields.length * grid.size);
     fields.forEach((f, k) => new Float64Array(this.x.memory.buffer, at + 8 * k * grid.size, grid.size).set(f));
-    if (this.x.open(grid.nx, grid.ny, grid.nx * grid.dx, grid.ny * grid.dy, dt, m, hbar, Number(Boolean(mask)), Number(Boolean(A)))) {
+    if (this.x.open(grid.nx, grid.ny, grid.nx * grid.dx, grid.ny * grid.dy, dt, m, hbar, g, Number(Boolean(mask)), Number(Boolean(A)))) {
       throw new Error("the stepper refused this grid");
     }
     this.masked = Boolean(mask);

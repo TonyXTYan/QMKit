@@ -5,7 +5,8 @@
 //! show what that is worth: an instance holds one stepper and its wave. `demos/gpu/backends.js` drives it and nothing else uses it.
 //!
 //! `input(len)` makes room for V, then the mask, A_x and A_y if there are any, and gives the address. `open(...)` builds the
-//! stepper from that: 0 if all is well, 1 if not. `wave()` is the address of ψ, `size` pairs of doubles, to write a new one into.
+//! stepper from that: 0 if all is well, 1 if not. The potential is V + g|ψ|². `potential()` takes another V from the same room, and
+//! ψ stays. `wave()` is the address of ψ, `size` pairs of doubles, to write a new one into.
 //! `run(steps)` goes on from it, and `picture()` writes ψ down as pairs of floats, which is what a page draws from, and gives the
 //! address. `absorbed()` is what the mask has taken so far.
 
@@ -46,7 +47,7 @@ fn build(
     fields: &[f64],
     n: [usize; 2],
     length: [f64; 2],
-    [dt, m, hbar]: [f64; 3],
+    [dt, m, hbar, g]: [f64; 4],
     [masked, magnetic]: [bool; 2],
 ) -> Result<Held> {
     // The stepper takes no notice of where the grid's middle is.
@@ -62,7 +63,8 @@ fn build(
         hbar,
         masked.then(|| part(1)),
         magnetic.then(|| [part(first), part(first + 1)]),
-    )?;
+    )?
+    .with_push(g)?;
     Ok(Held {
         stepper,
         psi: vec![C64::new(0.0, 0.0); size],
@@ -82,6 +84,7 @@ pub extern "C" fn open(
     dt: f64,
     m: f64,
     hbar: f64,
+    g: f64,
     masked: u32,
     magnetic: u32,
 ) -> u32 {
@@ -90,13 +93,19 @@ pub extern "C" fn open(
         &fields,
         [nx, ny],
         [length_x, length_y],
-        [dt, m, hbar],
+        [dt, m, hbar, g],
         [masked != 0, magnetic != 0],
     )
     .ok();
     let status = u32::from(made.is_none());
     HELD.with(|h| *h.borrow_mut() = made);
     status
+}
+
+#[no_mangle]
+pub extern "C" fn potential() -> u32 {
+    let v = IN.with(|b| std::mem::take(&mut *b.borrow_mut()));
+    held(1, |h| u32::from(h.stepper.set_potential(&v).is_err()))
 }
 
 #[no_mangle]
@@ -147,14 +156,24 @@ mod tests {
             .map(|q| C64::new(noise(5 * q), noise(q + 9)))
             .collect();
         let grid = Grid2D::periodic(n, [8.0, 9.0], [0.0, 0.0]).unwrap();
-        let one = SplitStep::new(&grid, &v, 0.01, 1.3, 0.8, Some(&mask), Some([&a, &v])).unwrap();
+        let field = v.clone();
+        let one = |v: &[f64]| {
+            SplitStep::new(&grid, v, 0.01, 1.3, 0.8, Some(&mask), Some([&a, &field]))
+                .and_then(|s| s.with_push(0.6))
+                .unwrap()
+        };
         let mut taken = vec![0.0; size];
-        let want = one.step(&psi, 5, Some(&mut taken)).unwrap();
+        let other: Vec<f64> = v.iter().map(|v| 1.0 - v).collect();
+        let want = one(&v).step(&psi, 5, Some(&mut taken)).unwrap();
+        let want = one(&other).step(&want, 2, Some(&mut taken)).unwrap();
 
-        let fields = [v.clone(), mask, a, v].concat();
-        let mut h = build(&fields, n, [8.0, 9.0], [0.01, 1.3, 0.8], [true, true]).unwrap();
+        let fields = [&v[..], &mask, &a, &v].concat();
+        let mut h = build(&fields, n, [8.0, 9.0], [0.01, 1.3, 0.8, 0.6], [true, true]).unwrap();
         h.psi.copy_from_slice(&psi);
-        for steps in [2, 3] {
+        for (steps, v) in [(2, None), (3, None), (2, Some(&other))] {
+            if let Some(v) = v {
+                h.stepper.set_potential(v).unwrap();
+            }
             h.stepper
                 .advance(&mut h.psi, &mut h.room, steps, Some(&mut h.absorbed))
                 .unwrap();
@@ -170,7 +189,7 @@ mod tests {
             &fields[..size],
             n,
             [8.0, 9.0],
-            [0.01, 1.0, 1.0],
+            [0.01, 1.0, 1.0, 0.0],
             [true, false]
         )
         .is_err());
@@ -178,7 +197,7 @@ mod tests {
             &fields,
             [15, 32],
             [8.0, 9.0],
-            [0.01, 1.0, 1.0],
+            [0.01, 1.0, 1.0, 0.0],
             [false, false]
         )
         .is_err());
