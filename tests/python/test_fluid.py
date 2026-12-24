@@ -1,0 +1,212 @@
+"""A flat quantum fluid (spec/api.md, `fluid`), on every Python track: what has to stay, what has to add up, and what is known of sound and vortices."""
+
+import math
+
+import numpy as np
+import pytest
+
+
+def smooth(g, seed, amount=0.25, waves=2):
+    """A wave around ψ = 1 made of a few long waves, so that the grid resolves its square and its slopes."""
+    r = np.random.default_rng(seed)
+    x, y = (2 * math.pi * np.arange(n) / n for n in g.shape)
+    out = np.ones(g.shape, complex)
+    for a in range(-waves, waves + 1):
+        for b in range(-waves, waves + 1):
+            out += amount / (1 + a * a + b * b) * (r.normal() + 1j * r.normal()) * np.exp(1j * (a * x[:, None] + b * y[None, :]))
+    return out
+
+
+def test_steps_with_a_push_keep_the_norm_go_back_and_are_of_second_order(qm):
+    g = qm.Grid2D.periodic((32, 64), (12.0, 20.0))
+    V, psi = np.real(smooth(g, 1)), smooth(g, 2)
+    ends = [qm.evolve2d.split_step(g, V, dt, m=0.7, hbar=1.3, g=0.9).step(psi, round(0.4 / dt)) for dt in (0.02, 0.01, 0.0025)]
+    assert math.isclose(g.norm(ends[0]), g.norm(psi), rel_tol=1e-12)
+    assert np.max(abs(qm.evolve2d.split_step(g, V, -0.02, m=0.7, hbar=1.3, g=0.9).step(ends[0], 20) - psi)) < 1e-11
+    assert 3.8 < np.max(abs(ends[0] - ends[2])) / np.max(abs(ends[1] - ends[2])) < 4.5
+
+
+def test_a_run_with_a_push_is_its_steps_one_by_one(qm):
+    g = qm.Grid2D.periodic((16, 32), (8.0, 9.0))
+    V, psi, A = np.real(smooth(g, 3)), smooth(g, 4), (np.real(smooth(g, 5)), np.real(smooth(g, 6)))
+    mask = qm.evolve2d.absorbing_mask(g, 2.0)
+    for more in ({}, {"mask": mask}, {"mask": mask, "A": A}):
+        s = qm.evolve2d.split_step(g, V, 0.05, g=2.0, **more)
+        at_once, lost, one, lost_too = s.step(psi, 5, whole := np.zeros(g.shape)), whole, psi, np.zeros(g.shape)
+        for _ in range(5):
+            one = s.step(one, 1, lost_too)
+        assert np.max(abs(at_once - one)) < 1e-13 and np.max(abs(lost - lost_too)) < 1e-13
+        if more:
+            assert math.isclose(g.norm(one) ** 2 + g.integrate(lost), g.norm(psi) ** 2, rel_tol=1e-12)
+
+
+def test_another_potential_is_another_stepper(qm):
+    g = qm.Grid2D.periodic(16, 8.0)
+    V, U, psi, mask = np.real(smooth(g, 3)), np.real(smooth(g, 7)), smooth(g, 4), qm.evolve2d.absorbing_mask(g, 2.0)
+    s = qm.evolve2d.split_step(g, V, 0.05, m=0.6, hbar=1.2, mask=mask, g=0.8)
+    before, other = s.step(psi, 3), s.potential(U)
+    assert np.array_equal(s.step(psi, 3), before)
+    assert np.max(abs(other.step(psi, 3) - qm.evolve2d.split_step(g, U, 0.05, m=0.6, hbar=1.2, mask=mask, g=0.8).step(psi, 3))) < 1e-14
+
+
+def test_at_rest_there_is_nothing_and_the_energy_stays(qm):
+    g = qm.Grid2D.periodic((32, 64), (20.0, 36.0), 1.7)
+    gas = qm.fluid.gas(g, g=0.9, density=1.3, m=0.7, hbar=1.2)
+    rest = np.full(g.shape, math.sqrt(1.3) * np.exp(0.4j))
+    parts = gas.spectra(rest)
+    assert abs(gas.energy(rest)) < 1e-10 and gas.vortices(rest) == []
+    assert all(np.max(abs(parts[name])) < 1e-10 for name in ("vortical", "sound", "pressure", "squeezed"))
+    V, psi = 0.3 * np.real(smooth(g, 8)), math.sqrt(1.3) * smooth(g, 9)
+    after = qm.evolve2d.split_step(g, V, 0.005, m=0.7, hbar=1.2, g=0.9).step(psi, 200)
+    assert math.isclose(gas.energy(after, V), gas.energy(psi, V), rel_tol=1e-6)
+    assert not math.isclose(gas.energy(after), gas.energy(psi), rel_tol=1e-3)                    # by itself this part changes
+
+
+def test_the_parts_add_up_to_the_energy(qm):
+    g = qm.Grid2D.periodic((64, 64), (20.0, 20.0))
+    gas = qm.fluid.gas(g, g=1.4, density=0.8, m=0.9, hbar=1.1)
+    psi = math.sqrt(0.8) * smooth(g, 10, 0.12)
+    parts = gas.spectra(psi)
+    dk = parts["k"][1]
+    assert math.isclose(sum(np.sum(parts[name]) for name in ("vortical", "sound", "pressure", "squeezed")) * dk, gas.energy(psi), rel_tol=1e-8)
+    # A flow with a phase alone has no curl, but where the density is uneven √n·v has.
+    ripple = np.exp(0.3j * np.cos(2 * math.pi * 3 * g.x / 20.0))[:, None] * np.ones(g.ny) * math.sqrt(0.8)
+    parts = gas.spectra(ripple)
+    assert np.max(parts["vortical"]) < 1e-12 * np.max(parts["sound"]) and np.argmax(parts["sound"]) == 3
+
+
+def test_units_only_change_the_units(qm):
+    """The same fluid in the units that belong to it, and in others."""
+    m, hbar, push, density = 0.6, 1.4, 0.7, 2.5
+    n = (32, 16)
+    own = qm.fluid.gas(qm.Grid2D.periodic(n, (18.0, 11.0)))
+    probe = qm.fluid.gas(qm.Grid2D.periodic(n, 1.0), push, density, m, hbar)
+    xi, mu, tau = probe.healing, probe.mu, hbar / probe.mu
+    assert math.isclose(xi / tau, probe.speed, rel_tol=1e-14)
+    other = qm.fluid.gas(qm.Grid2D.periodic(n, (18.0 * xi, 11.0 * xi)), push, density, m, hbar)
+    assert math.isclose(other.longest_step, own.longest_step * tau, rel_tol=1e-12)
+    psi, V = smooth(own.grid, 11, 0.5), np.real(smooth(own.grid, 12))
+    there, energy = math.sqrt(density) * psi, mu * density * xi * xi
+    assert math.isclose(other.energy(there, mu * V), energy * own.energy(psi, V), rel_tol=1e-12)
+    a, b = own.spectra(psi), other.spectra(there)
+    for name in ("vortical", "sound", "pressure", "squeezed"):
+        np.testing.assert_allclose(b[name], a[name] * energy * xi, rtol=1e-11, atol=1e-12)
+    a, b = own.flux(psi, [0.7, 1.5], V, V / 3), other.flux(there, [0.7 / xi, 1.5 / xi], mu * V, mu * V / 3)
+    np.testing.assert_allclose(b["held"], a["held"] * energy, rtol=1e-11)
+    for name in ("up", "pressure", "beams", "loop"):
+        np.testing.assert_allclose(b[name], a[name] * energy / tau, rtol=1e-9, atol=1e-10)
+    np.testing.assert_allclose(other.settle(there, mu * V, 0.9 * tau), math.sqrt(density) * own.settle(psi, V, 0.9), rtol=1e-11)
+    watch, same = own.loop(0.2, 0.3), other.loop(0.2 / tau, 0.3 * tau)
+    for w, factor, state in ((watch, 1, psi), (same, density, psi)):
+        w.look(factor * abs(state) ** 2)
+    np.testing.assert_allclose(same.look(density * V), mu * watch.look(V), rtol=1e-10, atol=1e-12)
+
+
+def test_sound_swings_at_its_frequency_and_the_loop_lets_it_fade(qm):
+    g = qm.Grid2D.periodic((32, 4), (32.0, 4.0))
+    gas = qm.fluid.gas(g)
+    for wave, rate in ((2, 0.0), (2, 0.05), (2, -0.03), (6, 0.1)):
+        k = 2 * math.pi * wave / 32
+        ripple = np.cos(k * g.x)[:, None] * np.ones(4)
+        psi = np.sqrt(1 + 1e-4 * ripple).astype(complex)
+        s, watch = qm.evolve2d.split_step(g, np.zeros(g.shape), 0.05, g=1), gas.loop(lambda k, rate=rate: rate, 0.1)
+        watch.look(abs(psi) ** 2)
+        w = math.sqrt(gas.frequency(k) ** 2 - rate**2)
+        for i in range(1, 101):
+            psi = s.step(psi, 2)
+            s = s.potential(watch.look(abs(psi) ** 2))
+            t, fade = i / 10, math.exp(-rate * i / 10)
+            got = 2 * np.mean(ripple * abs(psi) ** 2) / 1e-4
+            assert abs(got - fade * (math.cos(w * t) + rate / w * math.sin(w * t))) < 0.05 * max(fade, 1), (wave, rate, t)
+
+
+def test_the_loop_is_late_by_as_many_looks_as_asked_keeps_its_depth_and_feeds_nothing_it_should_cool(qm):
+    g = qm.Grid2D.periodic(16, 12.0)
+    gas = qm.fluid.gas(g)
+    looks = [abs(smooth(g, seed)) ** 2 for seed in range(6)]
+    prompt, late, shallow = gas.loop(0.3, 0.2), gas.loop(0.3, 0.2, delay=2), gas.loop(0.3, 0.2, most=0.1)
+    now, then, held = ([w.look(n) for n in looks] for w in (prompt, late, shallow))
+    assert not np.any(now[0]) and np.any(now[1])
+    for i, V in enumerate(then):
+        assert np.array_equal(V, now[i - 2] if i >= 2 else np.zeros(g.shape))
+    np.testing.assert_allclose(held[1], np.clip(now[1], -0.1, 0.1), atol=1e-15)
+    # Half of the fastest fading is all that a wave gets, and what turns by a quarter or more between two looks gets nothing.
+    greedy, half = gas.loop(1e6, 0.5), gas.loop(lambda k: gas.fastest_fading(k, 0.5) / 2, 0.5)
+    for w in (greedy, half):
+        w.look(looks[0])
+    np.testing.assert_allclose(greedy.look(looks[1]), half.look(looks[1]), atol=1e-11)
+    assert gas.fastest_fading(2.2, 0.5) == 0 and math.isclose(gas.fastest_fading(0.0, 0.5), 2.0)
+    assert math.isclose(gas.fastest_fading(1e-5, 0.5), 2.0, rel_tol=1e-6)
+
+
+def test_the_longest_step_is_where_a_fluid_at_rest_begins_to_boil(qm):
+    g = qm.Grid2D.periodic((16, 32), (16.0, 40.0))
+    gas = qm.fluid.gas(g, g=0.8, density=1.5, m=0.9, hbar=1.1)
+    r = np.random.default_rng(2)
+    rest = np.sqrt(1.5) * (1 + 1e-4 * r.normal(size=g.shape)).astype(complex)
+    noise = [np.max(abs(abs(qm.evolve2d.split_step(g, np.zeros(g.shape), share * gas.longest_step, m=0.9, hbar=1.1, g=0.8).step(rest, 600)) ** 2 - 1.5))
+             for share in (0.97, 1.05)]
+    assert noise[0] < 0.01 and noise[1] > 0.1, noise
+
+
+def test_vortices_come_in_pairs_on_a_closed_sheet(qm):
+    g = qm.Grid2D.periodic((32, 64), (9.0, 13.0), (0.4, -2.0))
+    gas = qm.fluid.gas(g)
+    for seed in range(5):
+        found = gas.vortices(smooth(g, seed, 2.0, 3) - 1)
+        assert found and sum(v["sign"] for v in found) == 0
+        assert all(g.x[0] <= v["x"] <= g.x[-1] + g.dx and g.y[0] <= v["y"] <= g.y[-1] + g.dy for v in found)
+        left = (np.arange(32)[:, None] < 16) * np.ones(64)
+        assert [v for v in found if v["x"] <= g.x[15]] == gas.vortices(smooth(g, seed, 2.0, 3) - 1, left)
+
+
+def test_vortices_put_in_a_box_are_found_there_and_flow_along_its_walls(qm):
+    g = qm.Grid2D.periodic(64, 64.0, (3.0, -5.0))
+    gas = qm.fluid.gas(g, g=2.0, density=0.5)                                                    # lengths and energies as in the fluid's own units
+    V = qm.fluid.box(g, 48.0, 5.0)
+    assert math.isclose(V[32, 32], 0, abs_tol=1e-12) and math.isclose(V[0, 32], 5, rel_tol=1e-6) and math.isclose(V[8, 32], 2.5)
+    psi = gas.settle(np.sqrt(np.maximum(0.5 * (1 - V), 0)), V, 12.0)
+    want = [{"x": -7.3, "y": 6.2, "sign": 1}, {"x": 12.4, "y": -14.6, "sign": -1}, {"x": 18.0, "y": 9.1, "sign": -1}]
+    start = gas.imprint(psi, want, 48.0)
+    inside = V < 0.02
+    found = sorted(gas.vortices(start, inside), key=lambda v: v["x"])
+    assert [v["sign"] for v in found] == [1, -1, -1]
+    assert all(math.hypot(v["x"] - w["x"], v["y"] - w["y"]) < 0.1 for v, w in zip(found, want))
+    # Across a wall there is no flow: next to the left one the current runs along it.
+    flow = [np.imag(np.conj(start) * (np.roll(start, -1, axis) - np.roll(start, 1, axis)))[9, 12:-12] for axis in (0, 1)]
+    assert np.sum(flow[0] ** 2) < 0.05 * np.sum(flow[1] ** 2)
+    calm = gas.settle(start, V, 3.0)
+    assert gas.energy(calm, V) < gas.energy(start, V) and len(gas.vortices(calm, inside)) == 3
+    assert qm.fluid.likeness(want) == pytest.approx(2 / 3) and qm.fluid.likeness(want[:1]) == 0.5
+
+
+def test_who_feeds_the_large_scales_adds_up_to_how_fast_they_gain(qm):
+    g = qm.Grid2D.periodic(64, 40.0)
+    gas = qm.fluid.gas(g, g=0.9, density=1.2, m=0.8, hbar=1.1)
+    psi, V, U = math.sqrt(1.2) * smooth(g, 21, 0.15), 0.2 * np.real(smooth(g, 22)), 0.1 * np.real(smooth(g, 23))
+    scales, dt = [0.2, 0.4, 0.8], 0.004
+    given = gas.flux(psi, scales, V, U)
+    ends = [gas.flux(qm.evolve2d.split_step(g, V + U, way * dt, m=0.8, hbar=1.1, g=0.9).step(psi), scales)["held"] for way in (-1, 1)]
+    np.testing.assert_allclose(sum(given[name] for name in ("up", "pressure", "beams", "loop")), (ends[1] - ends[0]) / (2 * dt), rtol=2e-3)
+    alone = gas.flux(psi, scales)
+    assert not np.any(alone["beams"]) and not np.any(alone["loop"]) and np.allclose(alone["up"], given["up"])
+
+
+def test_squeezed_flat_and_bad_input(qm):
+    # 60 rubidium atoms in a square micrometre, squeezed by 4 kHz, with lengths in µm, times in ms and masses in u.
+    u = qm.units.LAB_ATOM
+    f = qm.fluid.flat(5.313e-3, 2 * math.pi * 4, 86.909, u.hbar)
+    gas = qm.fluid.gas(qm.Grid2D.periodic(16, 4.0), f["g"], 60.0, 86.909, u.hbar)
+    assert abs(gas.healing - 0.327) < 1e-3 and abs(gas.speed - 2.237) < 0.01 and abs(f["strength"] - 0.156) < 1e-3
+    g = qm.Grid2D.periodic(16, 8.0)
+    gas, one = qm.fluid.gas(g), np.ones(g.shape, complex)
+    vortex = {"x": 0.3, "y": 0.2, "sign": 1}
+    for call in (lambda: qm.fluid.gas(g, g=0.0), lambda: qm.fluid.gas(g, density=-1.0), lambda: qm.fluid.gas(qm.Grid2D.periodic((12, 16), 8.0)), lambda: qm.fluid.gas(qm.Grid.periodic(16, 8.0)),
+                 lambda: qm.fluid.box(g, 0.0, 5.0), lambda: qm.fluid.flat(0.1, 0.0), lambda: gas.energy(np.ones((8, 32))), lambda: gas.energy(one, np.ones(256)),
+                 lambda: gas.spectra(one, np.ones((4, 4))), lambda: gas.vortices(np.ones((4, 4))), lambda: gas.flux(one, [0.0]), lambda: gas.flux(one, [1.0], np.ones(3)),
+                 lambda: gas.loop(0.1, 0.0), lambda: gas.loop(0.1, 0.1, most=0.0), lambda: gas.loop(0.1, 0.1, delay=1.5), lambda: gas.loop(0.1, 0.1, delay=-1), lambda: gas.loop(math.nan, 0.1),
+                 lambda: gas.loop(0.1, 0.1).look(np.ones((4, 4))), lambda: gas.imprint(one, [vortex], 0.0), lambda: gas.imprint(one, [{**vortex, "x": 4.0}], 6.0),
+                 lambda: gas.imprint(one, [{**vortex, "sign": 2}], 6.0), lambda: gas.settle(one, one.real, 0.0), lambda: gas.settle(one, np.ones(3), 1.0), lambda: gas.fastest_fading(1.0, 0.0),
+                 lambda: qm.evolve2d.split_step(g, one.real, 0.1, g=math.inf), lambda: qm.evolve2d.split_step(g, one.real, 0.1).potential(np.ones(3))):
+        with pytest.raises(ValueError):
+            call()
