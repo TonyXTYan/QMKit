@@ -2,6 +2,8 @@
 
 import { Directions, Fluid, likeness, rubidium, soundAt } from "../js/fluid.js";
 import { chosen } from "./kit/define.js";
+import { qm } from "./kit/qm.js";
+import { webgpu } from "./kit/where.js";
 
 const { PI } = Math;
 /** In steps of the fluid: between two looks for vortices, two sums of the energies, two spectra, two with the phase in them, which take longer, and two sums of what goes between the scales. */
@@ -104,14 +106,17 @@ const cools = (p) => p.loop === "all" || p.loop === "camera";
 export class Stirred {
   t = 0;
   count = 0;
-  constructor(params, { random }) {
+  /** `rows` are js/fluid.js's passes in Rust, and `gpu` a graphics card, whose steps come back as promises. `by` is what is asked to do the work. */
+  constructor(params, { random, rows = null, gpu = null, by = "js" }) {
+    if (by === "rust" && !rows) throw new Error("this browser's WebAssembly has no SIMD, which the fluid needs");
     this.random = random;
     const { box, squeeze } = params;
     this.density = densityFor(params);
     this.unit = rubidium({ density: this.density, squeeze });
     const side = (this.side = box / this.unit.length);
     const { n, dx, dt } = gridFor(side);
-    const fluid = (this.fluid = new Fluid({ n, dx, dt, box: side }));
+    const work = rows?.(n);
+    const fluid = (this.fluid = new Fluid({ n, dx, dt, box: side, rows: work }));
     this.step = dt * this.unit.time; // ms
     this.kelvin = (this.unit.energy * NANOKELVIN) / side ** 2; // nK for each atom, for the energy that js/fluid.js counts as 1, in the square box
     this.scales = Array.from({ length: SCALES }, (_, i) => ((2 * PI) / side) * (0.62 * side * 0.075) ** (i / (SCALES - 1)));
@@ -122,7 +127,7 @@ export class Stirred {
     this.#stand(params);
     if (params.trap !== "box") this.kelvin *= side ** 2 / fluid.atoms();
     const [low, high] = [PI / side, Math.min(2.7, (0.96 * PI) / dx)];
-    this.ways = new Directions(n, dx, Array.from({ length: POINTS }, (_, i) => low * (high / low) ** (i / (POINTS - 1))));
+    this.ways = new Directions(n, dx, Array.from({ length: POINTS }, (_, i) => low * (high / low) ** (i / (POINTS - 1))), work);
     this.rest = fluid.energies(); // what is left of the edges of the box, which are always there
     this.#begin(params);
     fluid.t = 0;
@@ -140,6 +145,26 @@ export class Stirred {
     this.#sort();
     this.#weigh();
     this.#tally();
+    this.rust = Boolean(rows);
+    if (gpu) this.ready = this.#borrow(gpu);
+  }
+  /** Has a graphics card take the steps from here on. */
+  async #borrow(device) {
+    const { fluid } = this;
+    const { splitStep } = await webgpu();
+    const grid = qm.Grid2D.periodic({ n: fluid.n, length: fluid.grid.side });
+    const card = await splitStep({ grid, V: fluid.walls.map((v) => v - 1), dt: fluid.dt, g: 1 }, { device });
+    if (card.on !== "gpu") throw new Error(card.why);
+    if (this.gone) return card.destroy();
+    fluid.lend(this.card = card);
+  }
+  destroy() {
+    this.gone = true;
+    this.card?.destroy();
+  }
+  /** What does the work instead of the card, where it cannot, and why. */
+  get instead() {
+    return this.card && this.fluid.near ? { backend: this.rust ? "rust" : "js", why: this.fluid.near } : null;
   }
   set(params, changed) {
     if (["box", "healing", "squeeze", "trap", "flow", "start", "vortices", "groups", "shake"].some((k) => changed.includes(k))) return false;
@@ -389,17 +414,37 @@ export class Stirred {
   advance(by) {
     this.t += by;
     const to = Math.floor(this.t / this.step + 1e-6);
+    if (this.ready) return (this.ready = this.ready.then(() => this.#far(to)));
     while (this.count < to) {
-      const { fluid, params } = this;
-      this.#follow(fluid.dt);
-      fluid.run(1);
+      this.#follow(this.fluid.dt);
+      this.fluid.run(1);
       this.count++;
-      if (!this.on && this.count * this.step >= params.wait) this.#act(params);
-      if (this.count % EVERY.vortices === 0) this.#find();
-      if (this.count % EVERY.energies === 0) this.#weigh();
-      if (this.count % (params.spectrum === "phase" ? EVERY.phased : EVERY.spectra) === 0) this.#sort();
-      if (this.count % EVERY.flux === 0) this.#tally();
+      this.#measure();
     }
+  }
+  /** The same on a graphics card, as many steps at a time as go by between two looks. */
+  async #far(to) {
+    const { fluid } = this;
+    while (this.count < to) {
+      const { params: { wait, stir }, held } = this;
+      const starts = this.on ? Infinity : Math.max(Math.ceil(wait / this.step), this.count + 1);
+      const next = Math.min(to, starts, EVERY.vortices * (Math.floor(this.count / EVERY.vortices) + 1));
+      const moves = stir !== "none" || this.hand || held.height > 0;
+      await fluid.runOn(next - this.count, moves ? () => {
+        this.#follow(fluid.dt);
+        this.count++;
+      } : null);
+      this.count = next;
+      this.#measure();
+    }
+  }
+  #measure() {
+    const { count, params } = this;
+    if (!this.on && count * this.step >= params.wait) this.#act(params);
+    if (count % EVERY.vortices === 0) this.#find();
+    if (count % EVERY.energies === 0) this.#weigh();
+    if (count % (params.spectrum === "phase" ? EVERY.phased : EVERY.spectra) === 0) this.#sort();
+    if (count % EVERY.flux === 0) this.#tally();
   }
   /** A field over the waves of the grid, with none in the middle: the logarithm to base ten of |f|², against the largest, on at most 128 × 128 points. */
   #waves(put) {

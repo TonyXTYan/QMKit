@@ -109,10 +109,10 @@ export default define({
     "Round and round": { ...PLAIN, trap: "ring", flow: 16, start: "calm", shake: 0.2 },
     "A loop that is too slow": { ...PLAIN, start: "calm", delay: 0.8, shake: 0.2 },
   },
-  clock: { unit: "ms", step: 0.5, most: 0.5, pace: (p, run) => (run?.fluid.n > 256 ? 0.9 : 3.4) },
+  clock: { unit: "ms", step: 0.5, most: 0.5, pace: (p, run) => (run?.fluid.n > 256 ? (run.card ? 2 : 0.9) : 3.4) },
   still: 12,
   heavy: true,
-  backends: ["js"],
+  backends: ["js", "rust", "webgpu"],
   simulate: (params, more) => new Stirred(params, more),
   readings: ({ energies, plus, minus, alike, number, changes, flows, deep }) => ({
     vortices: plus + minus, plus, minus, alike, mean: number, made: changes.made, lost: changes.lost, vortical: energies.vortical, sound: energies.sound, pressure: energies.pressure, squeezed: energies.squeezed,
@@ -156,7 +156,7 @@ export default define({
     ["The spectrum", "The flow is weighed by the square root of the density and split into a part without divergence, which is that of vortices (incompressible), and one without curl, which is that of sound (compressible). Each is worked out at 100 wave numbers at once from how the flow at one place goes with the flow at another, after Bradley and others, with no sorting into rings. The curves are a mean over the last few milliseconds, as long as you set it. With the atoms' phase the parts are those of the kinetic energy, and what two parts make together is left out of the picture. The guide lines are slopes to compare with: k^{−5/3} for a cascade and k^{−3} for the cores of vortices, which are there in any fluid with vortices. A slope alone proves no cascade."],
     ["Does energy climb to larger scales?", "The chart of the energy between scales, under View, measures it. The flow is smoothed over each length, and the stresses that the smoothing hides show how much energy the smaller whirls hand up. Vortices that start in groups of one sign do hand energy up, for tens of milliseconds, as the groups merge. Vortices strewn at random pass it up at one moment and down at another. Under steady stirring a little climbs past the distance between the paddles, about a hundredth of what the beams put in, and the beams feed the large scales directly about as strongly. In a box twice as wide, worked out ahead, it shows clearly at 40 to 60 µm. That is too narrow a range, and still growing, for a steady inverse cascade. The guide in the documentation has the numbers."],
     ["A warm cloud instead", "A gas of warm atoms around the fluid also damps sound, at all lengths alike, in the usual simple model of a damped Gross–Pitaevskii equation. It rubs on vortices too: for the same damping of sound, a pair closes in at least six times as fast as with the loop."],
-    ["How it is worked out", "Split steps on 256 × 256 points about a healing length apart, or fewer for a small box and 512 × 512 for a large one. Vortices are places that the phase winds around once. One is followed from look to look, and counts as made or lost only if it lasts. Without colour the picture is what a camera would see, with its contrast raised."],
+    ["How it is worked out", "Split steps on 256 × 256 points about a healing length apart, or fewer for a small box and 512 × 512 for a large one, by JavaScript, Rust or a graphics card, whichever turns out fastest. Vortices are places that the phase winds around once. One is followed from look to look, and counts as made or lost only if it lasts. Without colour the picture is what a camera would see, with its contrast raised."],
   ],
 });
 

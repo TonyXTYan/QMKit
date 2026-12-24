@@ -231,6 +231,45 @@ test("energy and atoms stay, and the loop's work is the energy that goes", () =>
   assert.ok(gone < -20);
   share(g.work, gone, 0.04);
 });
+test("a loop goes on when it is changed: told the same again it does the same, and a new rate leaves no gap", () => {
+  const start = (delay) => {
+    const { g } = rippling(3, 0.01);
+    const cool = (more) => g.cool({ rate: () => 0.05, every: 4, delay, ...more });
+    cool();
+    return { g, cool };
+  };
+  for (const delay of [0, 2]) {
+    const [still, told] = [start(delay), start(delay)];
+    for (let i = 0; i < 60; i++) {
+      for (const { g } of [still, told]) g.run(1);
+      told.cool();
+    }
+    assert.deepEqual([told.g.psi, told.g.control], [still.g.psi, still.g.control]);
+    share(told.g.work, still.g.work, 1e-9);
+    // What is held stays until the next look, no deeper than it may be from now on.
+    const held = still.g.control.slice();
+    const top = Math.max(...held);
+    assert.ok(top > 1e-3);
+    still.cool({ rate: () => 0.08 });
+    assert.deepEqual(still.g.control, held);
+    for (let i = 0; i < 60; i++) {
+      still.cool({ rate: () => 0.08 + 1e-3 * (i % 2) }); // as from a slider that is drawn along
+      still.g.run(1);
+      assert.ok(still.g.control.some((v) => v !== 0), "no gap");
+    }
+    const most = Math.max(...still.g.control) / 2;
+    still.cool({ most });
+    assert.ok(still.g.control.every((v) => Math.abs(v) <= most));
+    // Other looks and another delay: it goes by the time that has really passed, so nothing jumps.
+    const { g, cool } = told;
+    g.run(3);
+    const before = Math.max(...g.control.map(Math.abs));
+    cool({ every: 1, delay: delay + 1 });
+    for (let i = 0; i < 12; i++) assert.ok(Math.max(...g.run(1).control.map(Math.abs)) < 2.5 * before);
+    g.cool(null);
+    assert.ok(g.control.every((v) => v === 0));
+  }
+});
 test("vortices are found where they were put, with their signs, and flow along the walls and never through them", () => {
   const g = new Fluid({ n: 128, box: 108 });
   const put = [{ x: -30, y: 12, sign: 1 }, { x: 4, y: 40, sign: 1 }, { x: 22, y: -33, sign: -1 }, { x: -41, y: -40, sign: 1 }];

@@ -38,7 +38,7 @@ if part library; then
 cd "$root/rust"
 step "format";       cargo fmt --all -- --check; (cd qmkit-py && cargo fmt -- --check)
 step "lint";         cargo clippy --workspace --all-targets --locked -- -D warnings
-                     cargo clippy -p qmkit-wasm -p qmkit-stepper --target wasm32-unknown-unknown --locked -- -D warnings
+                     cargo clippy -p qmkit-wasm -p qmkit-stepper -p qmkit-rows --target wasm32-unknown-unknown --locked -- -D warnings
                      (cd qmkit-py && cargo clippy --locked -- -D warnings)
 step "Rust tests";   cargo test --workspace --locked -q
 step "wasm build";   cargo build --release --locked --target wasm32-unknown-unknown -p qmkit-wasm

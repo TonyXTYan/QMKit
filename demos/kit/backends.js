@@ -1,6 +1,7 @@
 // What can do a demo's physics: QMKit in JavaScript, QMKit in Rust as WebAssembly, and for a wave on a grid the graphics card. The answers
 // are the same to 9 digits or more between the first two, and to about 4 on the card, which works in single precision.
 
+import { rowsFrom } from "../../js/fluid-rust.js";
 import * as js from "../../js/qmkit.js";
 import { bytes, rust, webgpu } from "./where.js";
 
@@ -52,9 +53,14 @@ export async function rustFrom(library, stepper = null) {
   return module ? { ...qm, evolve2d: { ...qm.evolve2d, splitStep: (options) => new Quick(module, options) } } : qm;
 }
 const DIR = "../gpu/wasm/";
+/** The passes of js/fluid.js in Rust, for the quantum fluid, whichever steps it takes them for. Null where there is no SIMD. */
+const rows = () => bytes(`${DIR}rows-simd.wasm`).then(rowsFrom).catch(() => null);
 const openers = {
   js: async () => ({ library: js }),
-  rust: async () => ({ library: await rustFrom(bytes(`${DIR}qmkit.wasm`), bytes(`${DIR}stepper-simd.wasm`).catch(() => null)) }),
+  async rust() {
+    const [library, passes] = await Promise.all([rustFrom(bytes(`${DIR}qmkit.wasm`), bytes(`${DIR}stepper-simd.wasm`).catch(() => null)), rows()]);
+    return { library, rows: passes };
+  },
   async webgpu() {
     const gpu = globalThis.navigator?.gpu;
     if (!gpu) throw new Error("this browser has no WebGPU, or the page is not on https");
@@ -63,7 +69,7 @@ const openers = {
     if (!device) throw new Error("WebGPU finds no graphics card that it can use");
     device.lost.then(() => opened.delete("webgpu")); // the next one to ask gets another
     const { vendor, architecture, description, isFallbackAdapter } = device.adapterInfo ?? {};
-    return { library: js, device, soft: Boolean(isFallbackAdapter) || SOFT.test([vendor, architecture, description].join(" ")) };
+    return { library: js, device, rows: await rows(), soft: Boolean(isFallbackAdapter) || SOFT.test([vendor, architecture, description].join(" ")) };
   },
 };
 const opened = new Map();

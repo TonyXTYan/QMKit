@@ -1,0 +1,13 @@
+[package]
+name = "qmkit-rows"
+description = "The passes of js/fluid.js in WebAssembly, for its demo: transforms, turns and kicks of a wave in the page's own arrays"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
