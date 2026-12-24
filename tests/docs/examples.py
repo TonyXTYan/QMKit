@@ -69,8 +69,6 @@ def main(module="qmkit"):
         if module == "qmkit":
             sys.modules.pop("qmkit_rs", None)
         for line, code in blocks(page.read_text(), "python"):
-            if name.name == "design.md":      # a sketch of what is planned
-                continue
             if name.name == "conventions.md":
                 names.setdefault("qm", qm)
             tree = ast.parse(code)

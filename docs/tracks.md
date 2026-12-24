@@ -116,7 +116,7 @@ A module and a function make one symbol, and what belongs to an object is asked 
 
 ## What is planned
 
-None of this can be called today. [`docs/design.md`](design.md) has the reasons and the order.
+None of this can be called today. [`docs/notes/design.md`](notes/design.md) has the reasons and the order.
 
 - **More dimensions and particles:** grids in any number of dimensions, and several particles with their own masses on the product of their grids.
 - **Potentials as objects:** a lattice pulse with an envelope in time, and contact between a pair, added up in a Hamiltonian.

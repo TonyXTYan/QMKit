@@ -136,7 +136,7 @@ export const grid = ({ at = "", links = [], all = [...demos, ...PAGES], xr = nul
   title: "QMKit: quantum mechanics, live in your browser",
   up: at,
   description: `Quantum mechanics solved live in the browser with QMKit, in ${demos.length} demos: ${demos.map((d) => d.title).join(", ")}.`,
-  more: `<script>
+  more: `${links.length ? '<link rel="alternate" type="text/markdown" href="llms.txt" title="The documentation as Markdown, for programs">\n' : ""}<script>
 // Demos used to be tabs of one page, with addresses such as #hydrogen.
 {
   ${follow(`\nif (names.includes(name)) location.replace(\`${at}\${name}/\`);`).replaceAll("\n", "\n  ")}

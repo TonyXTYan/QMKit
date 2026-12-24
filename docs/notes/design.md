@@ -1,7 +1,7 @@
 # QMKit design (v0)
 
 Status: the design of 17 December 2026, brought up to date as parts are built. Section 10 says what exists. The API as built is in
-[`spec/api.md`](../spec/api.md), which wins wherever the two differ.
+[`spec/api.md`](../../spec/api.md), which wins wherever the two differ.
 
 QMKit is a shared quantum mechanics core: wavefunctions on grids, their evolution, and the closed forms an introductory course needs. Two uses shaped it: matter-wave simulations such as [`halo_simulations`](https://github.com/TonyXTYan/halo_simulations), and interactive teaching pages. Anything inferred rather than read or measured is marked *(inferred)*.
 
@@ -35,31 +35,7 @@ Teaching needs closed forms and 1D numerics in a browser; the simulations need l
 
 ## 2. Repository layout
 
-```
-QMKit/
-  docs/design.md          this file
-  docs/*.md               the documentation, published with spec/ at tonyxtyan.github.io/QMKit/docs/
-  spec/                   the API and conventions: names, arguments, units
-  oracle/                 reference values, shared by every implementation
-    generate.py           mpmath, high precision; writes oracle.csv
-    oracle.csv
-  python/                 Python track: package `qmkit`
-  js/                     Python track's browser half: qmkit.js, zero dependencies
-  rust/                   Rust track
-    qmkit-core/           the physics
-    qmkit-wasm/           browser binding, same JS API as js/qmkit.js
-    qmkit-stepper/        one 2D stepper that keeps its wave, for the demos and the benchmark page
-    qmkit-rows/           the passes of js/fluid.js, for the quantum fluid
-    qmkit-py/             PyO3 binding, module `qmkit_rs`
-  julia/                  the same API as a Julia package, held to the same oracle
-  wolfram/                the same API as a Wolfram Language paclet, held to the same oracle
-  demos/                  the demo gallery, on js/qmkit.js
-  dist/                   the library and the demos as plain scripts
-  examples/texcast/       demos on TeXCast slides
-  tests/                  one Python suite and one JS suite, each run against both tracks
-  tools/check_all.sh      runs every check, or the parts named
-  notation/               planned: symbol sets for the notation switcher (section 6)
-```
+The [README](../../README.md#what-is-where) says what is where, and [AGENTS.md](../../AGENTS.md) how to build and check it. Still planned is a folder `notation/`, with the symbol sets for the notation switcher (section 6).
 
 ## 3. Two tracks, one contract
 
@@ -116,7 +92,7 @@ This is the plan. What is built so far, and what was added for the demos ahead o
 
 ## 5. API sketch
 
-A sketch from before anything was built, kept for the N-D part, which is still to come. For what can be called today see [`spec/api.md`](../spec/api.md).
+A sketch from before anything was built, kept for the N-D part, which is still to come. For what can be called today see [`spec/api.md`](../../spec/api.md).
 
 Python (identical for `qmkit` and `qmkit_rs`):
 
@@ -191,7 +167,7 @@ A periodic grid of $n$ points has spacing $dx = \text{length}/n$, and the FFT's 
 
 ## 9. Licence
 
-MIT ([`LICENSE`](../LICENSE)), for the code, the text and the figures, as in SRKit.
+MIT ([`LICENSE`](../../LICENSE)), for the code, the text and the figures, as in SRKit.
 
 ## 10. Order of work
 

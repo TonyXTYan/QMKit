@@ -4,12 +4,11 @@
 
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { test } from "node:test";
-import { fileURLToPath } from "node:url";
-import { anchor, check, pages, read, root, tabs, trouble, write } from "../../tools/docs/build.mjs";
+import { anchor, check, mdOf, pages, read, root, tabs, trouble, write } from "../../tools/docs/build.mjs";
 import { demos } from "../../demos/all.js";
 import { PAGES } from "../../tools/pages.mjs";
 
@@ -18,9 +17,9 @@ process.on("exit", () => rmSync(out, { recursive: true, force: true }));
 const all = write(out);
 const html = new Map(pages.map(({ slug }) => [slug, readFileSync(join(out, slug, "index.html"), "utf8")]));
 
-test("every file in docs/ and spec/ is a page, but for the design notes and a plan, and so are the READMEs of Julia and the Wolfram Language", () => {
+test("every file in docs/ and spec/ is a page, and so are the READMEs of Julia and the Wolfram Language", () => {
   const files = ["docs", "spec"].flatMap((dir) => readdirSync(join(root, dir)).filter((f) => f.endsWith(".md")).map((f) => `${dir}/${f}`));
-  assert.deepEqual([...files.filter((f) => !["docs/design.md", "docs/demo-backend-release-plan.md"].includes(f)), "julia/README.md", "wolfram/README.md"].sort(), pages.map((p) => p.file).sort());
+  assert.deepEqual([...files, "julia/README.md", "wolfram/README.md"].sort(), pages.map((p) => p.file).sort());
 });
 
 test("links inside the site lead to a page and a heading that exist, or to a demo that does", () => {
@@ -31,7 +30,7 @@ test("links inside the site lead to a page and a heading that exist, or to a dem
       const { pathname, hash } = new URL(href, `https://site.example/docs/${slug && `${slug}/`}`);
       const to = pathname.slice(1);
       if (!to.startsWith("docs/")) {
-        assert.ok(to === "" || known.has(to), `${slug}: ${href}`);
+        assert.ok(["", "llms.txt"].includes(to) || known.has(to), `${slug}: ${href}`);
         continue;
       }
       const file = to.slice("docs/".length);
@@ -69,6 +68,32 @@ test("GitHub shows every formula in the repository's Markdown as the pages do", 
   const page = read(pages.find((p) => p.slug === "feedback")).body;
   assert.match(page, /<div class="maths"><math[^>]* display="block"/);
   assert.doesNotMatch(page, /data-lang=""><code>[^<]*\\frac/);
+});
+
+/** Where the links of some Markdown lead, but for those in code. */
+const linksIn = (text) => [...text.replace(/^ *```[\s\S]*?^ *```$/gm, "").replace(/(^|[^\]])`[^`\n]+`(?!\]\()/gm, "$1").matchAll(/\]\(([^()\s]+)\)/g)].map((m) => m[1]);
+
+test("every page is there as Markdown too, whose links lead on, and llms.txt has them all", () => {
+  const list = readFileSync(join(out, "llms.txt"), "utf8");
+  assert.doesNotMatch(list, /undefined|\[object|&#|<\/?(a|b|code|em|i|math|span|strong)\b/);
+  for (const page of pages) {
+    const text = readFileSync(join(out, mdOf(page)), "utf8");
+    assert.ok(text.startsWith("# ") && !text.includes("<!-- every demo"), page.slug);
+    assert.ok(html.get(page.slug).includes(`<link rel="alternate" type="text/markdown" href="${page.slug ? "../" : ""}${mdOf(page)}"`), page.slug);
+    assert.equal(list.split(`](https://tonyxtyan.github.io/QMKit/docs/${mdOf(page)}): `).length, 2, `${page.slug} in the list`);
+    for (const href of linksIn(text)) {
+      if (/^(https:|#)/.test(href)) continue;
+      assert.ok(existsSync(join(out, href.split("#")[0])), `${mdOf(page)}: ${href}`);
+    }
+    assert.deepEqual(text.match(/\$[^$\n]+\$|```math[\s\S]*?```/g), readFileSync(join(root, page.file), "utf8").replace(/^<!-- every demo.*$/m, "").match(/\$[^$\n]+\$|```math[\s\S]*?```/g), `${page.slug}: the same LaTeX`);
+  }
+});
+
+test("a link between files of the repository leads to one that is there", () => {
+  const files = execFileSync("git", ["ls-files", "*.md"], { cwd: root, encoding: "utf8" }).trim().split("\n");
+  for (const file of files) for (const href of linksIn(readFileSync(join(root, file), "utf8"))) {
+    if (!/^(https?:|#)/.test(href)) assert.ok(existsSync(join(root, dirname(file), href.split("#")[0])), `${file}: ${href}`);
+  }
 });
 
 test("each demo that has a module is linked from the page that explains it", () => {

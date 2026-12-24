@@ -11,6 +11,9 @@
 // - under a block marked `js live` the page runs that very code, on an element called `element`, and under one marked `html live` it has
 //   that very HTML, with what it asks of the site taken from the same build
 // - docs/settings.md is filled in with the settings of every demo, from tools/docs/settings.mjs
+//
+// For programs that read, such as AI agents, the same Markdown goes beside each page, start.md beside start/, with links that lead to the Markdown of
+// the other pages. OUT/llms.txt lists it all, from CONTENTS (https://llmstxt.org).
 
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
@@ -42,16 +45,19 @@ export const CONTENTS = [
     ["atoms", "docs/atoms.md", "Atoms and spins"],
     ["computing", "docs/computing.md", "Quantum information"],
     ["small-systems", "docs/small-systems.md", "Small systems"],
+    ["quanta", "docs/quanta.md", "Counting quanta"],
     ["feedback", "docs/feedback.md", "Measurement and feedback"],
   ]],
   ["Demos", [
     ["embed", "docs/embed.md", "In your own page or slides"],
     ["settings", "docs/settings.md", "Every demo's settings"],
     ["demos", "docs/demos.md", "Using and writing demos"],
-    ["stirap-courier", "docs/stirap-courier.md", "Quantum Courier (JS)"],
-    ["topological-conveyor", "docs/topological-conveyor.md", "Topological conveyor (JS)"],
-    ["fourier-flight", "docs/fourier-flight.md", "Fourier flight (JS)"],
+  ]],
+  ["Single demos", [
     ["quantum-fluid", "docs/quantum-fluid.md", "A quantum fluid"],
+    ["fourier-flight", "docs/fourier-flight.md", "Fourier flight"],
+    ["stirap-courier", "docs/stirap-courier.md", "Quantum Courier"],
+    ["topological-conveyor", "docs/topological-conveyor.md", "Topological conveyor"],
   ]],
   ["Reference", [
     ["api", "spec/api.md", "API"],
@@ -116,9 +122,56 @@ function code(text, lang) {
   }).join("\n");
 }
 
+/** The Markdown of a page, with what the build fills in. */
+const sourceOf = (page) => readFileSync(join(root, page.file), "utf8").replace(LIST, () => list());
+/** The file of the repository that a link in `from` leads to, and the page it is, if it is one. */
+function behind(from, href) {
+  const [path, hash = ""] = href.split("#");
+  const file = relative(root, resolve(root, dirname(from), path)).split(sep).join("/");
+  if (file.startsWith("..") || !existsSync(join(root, file))) throw new Error(`${from}: there is no ${file}`);
+  return { file, hash: hash && `#${hash}`, page: pages.find((p) => p.file === file) };
+}
+const onGitHub = (file) => `${REPO}/${statSync(join(root, file)).isDirectory() ? "tree" : "blob"}/main/${file}`;
+
+/** Where the Markdown of a page lies beside the pages. */
+export const mdOf = (page) => `${page.slug || "index"}.md`;
+/** A page's Markdown for that place: the source as it is, but for the links, which lead to the other pages' Markdown, to GitHub, or to the pictures there. */
+export function markdown(page) {
+  const lead = (href) => {
+    if (/^(#|https:)/.test(href)) return href;
+    const { file, hash, page: to } = behind(page.file, href);
+    if (file.startsWith("docs/figures/")) return file.slice("docs/".length);
+    return (to ? mdOf(to) : onGitHub(file)) + hash;
+  };
+  // What stands in code is left alone.
+  return sourceOf(page).split(/(^ *```[\s\S]*?^ *```$|`[^`\n]+`(?!\]\())/m).map((text, i) => (i % 2 ? text : text.replace(/\]\(([^()\s]+)\)/g, (_, href) => `](${lead(href)})`))).join("");
+}
+
+/** The list for programs that read: what there is, in the order of CONTENTS, with the first sentence and the parts of each page. `all` are the pages as `read` gives them. */
+export const llms = (all) => `# QMKit
+
+> Quantum mechanics for teaching and simulation: grids and transforms, wavepacket evolution in one and two dimensions, the textbook systems in closed form, small open systems, and a gallery of live demos. The same API in Python, JavaScript, Rust, Julia and the Wolfram Language.
+
+- Version 0.1.0. Nothing is on PyPI, npm or crates.io: [Getting started](${SITE}docs/start.md) says how to install it from the repository
+- Names are those of the [API](${SITE}docs/api.md), snake_case in Python and Julia, camelCase in JavaScript, and one symbol such as WellsInfinite in the Wolfram Language
+- Every constructor takes m and hbar, both 1 unless you say otherwise. [Conventions](${SITE}docs/conventions.md) fixes signs, factors and geometry
+- Each page below is Markdown with LaTeX. The same address with a slash in place of .md, such as ${SITE}docs/start/, is the page for people
+
+${CONTENTS.map(([group, its]) => `## ${group}\n\n${its.map(([slug]) => {
+  const page = all.find((p) => p.slug === slug);
+  const parts = page.headings.filter((h) => h.depth === 2).map((h) => plain(h.html));
+  return `- [${plain(page.title)}](${SITE}docs/${mdOf(page)}): ${page.about.replace(/\s+/g, " ")}${parts.length > 1 && parts.length < 15 ? ` Its parts: ${parts.join("; ")}` : ""}`;
+}).join("\n")}`).join("\n\n")}
+
+## Optional
+
+- [The demos](${SITE}): the gallery itself, one page for each demo at demo/NAME/
+- [The code](${REPO}), with [AGENTS.md](${REPO}/blob/main/AGENTS.md) for whoever changes it
+`;
+
 /** Reads one page: its HTML, title, first paragraph, headings, and the links to look at once all pages are read. */
 export function read(page) {
-  const source = readFileSync(join(root, page.file), "utf8").replace(LIST, () => list());
+  const source = sourceOf(page);
   const headings = [];
   const links = [];
   const taken = new Map();
@@ -141,13 +194,10 @@ export function read(page) {
     }
     if (/^https:\/\//.test(href)) return href;
     if (/^[a-z]+:/.test(href)) fail(`what is ${href}?`);
-    const [path, hash = ""] = href.split("#");
-    const file = relative(root, resolve(root, dirname(page.file), path)).split(sep).join("/");
-    if (file.startsWith("..") || !existsSync(join(root, file))) fail(`there is no ${file}`);
-    const to = pages.find((p) => p.file === file);
-    if (!to) return `${REPO}/${statSync(join(root, file)).isDirectory() ? "tree" : "blob"}/main/${file}${hash && `#${hash}`}`;
-    links.push([to.slug, hash]);
-    return `${up}${to.slug ? `${to.slug}/` : up ? "" : "./"}${hash && `#${hash}`}`;
+    const { file, hash, page: to } = behind(page.file, href);
+    if (!to) return onGitHub(file) + hash;
+    links.push([to.slug, hash.slice(1)]);
+    return `${up}${to.slug ? `${to.slug}/` : up ? "" : "./"}${hash}`;
   }
 
   const md = new Marked({
@@ -244,6 +294,7 @@ export const html = (page) => {
 ${dressed}
 ${fonts({ maths: true })}
 <link rel="stylesheet" href="${up}style.css">
+<link rel="alternate" type="text/markdown" href="${up}${mdOf(page)}" title="This page as Markdown">
 </head>
 <body>
 <a class="skip" href="#text">Skip to the text</a>
@@ -256,7 +307,7 @@ ${menu(page.slug)}
 <h1>${page.title}</h1>
 ${parts.length > 2 ? `<details class="parts"${parts.length > 12 ? " open" : ""}><summary>On this page</summary><ul>\n${parts.map((h) => `<li><a href="#${safe(h.id)}">${h.html}</a></li>`).join("\n")}\n</ul></details>\n` : ""}${page.body}
 ${around(page)}
-<footer><a href="${REPO}/blob/main/${page.file}">This page's source</a>, MIT licence. A mistake here? <a href="${REPO}/issues">Tell us on GitHub</a>.</footer>
+<footer><a href="${REPO}/blob/main/${page.file}">This page's source</a>, or <a href="${up}${mdOf(page)}">as Markdown</a> for a program to read. MIT licence. A mistake here? <a href="${REPO}/issues">Tell us on GitHub</a>.</footer>
 </main>
 </div>
 <script src="${up}page.js"></script>
@@ -279,7 +330,9 @@ export function write(out) {
     const to = join(out, page.slug);
     mkdirSync(to, { recursive: true });
     writeFileSync(join(to, "index.html"), html(page));
+    writeFileSync(join(out, mdOf(page)), markdown(page));
   }
+  writeFileSync(join(out, "llms.txt"), llms(all));
   writeFileSync(join(out, "style.css"), sheet(join(root, "tools/docs/style.css")) + printed);
   cpSync(join(root, "tools/docs/page.js"), join(out, "page.js"));
   cpSync(join(root, "docs/figures"), join(out, "figures"), { recursive: true });

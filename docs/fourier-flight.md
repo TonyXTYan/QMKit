@@ -32,4 +32,4 @@ Unknown photographer, **Erwin Schrödinger, 1933**, Polish National Digital Arch
 
 ## Validation
 
-`node --test tests/js/fourier-flight.test.mjs`: independent direct quadrature, round trip and Parseval on a rectangular offset grid; plane-wave phase including non-unit $m$, $\hbar$ and negative-time reversal; analytical free Gaussian density in both propagation representations; displacement/phase-ramp invariants; actual inverse portrait preparation, late convergence, brush and undo, SVG embed smoke.
+`node --test tests/js/demos/fourier-flight.test.mjs`: independent direct quadrature, round trip and Parseval on a rectangular offset grid; plane-wave phase including non-unit $m$, $\hbar$ and negative-time reversal; analytical free Gaussian density in both propagation representations; displacement/phase-ramp invariants; actual inverse portrait preparation, late convergence, brush and undo, SVG embed smoke.

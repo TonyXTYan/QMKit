@@ -48,7 +48,6 @@ globalThis.QMKitDemos ??= globalThis.window?.QMKitDemos;
 
 const pages = ["README.md", ...["docs", "spec"].flatMap((dir) => readdirSync(join(root, dir)).filter((f) => f.endsWith(".md")).map((f) => `${dir}/${f}`))];
 for (const page of pages) {
-  if (page === "docs/design.md") continue; // a sketch, with values left out
   const text = readFileSync(join(root, page), "utf8");
   let code = "";
   for (const m of text.matchAll(/^```js(?: live)?\n([\s\S]*?)^```$/gm)) {
