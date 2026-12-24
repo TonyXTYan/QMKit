@@ -3,6 +3,7 @@
 
 import { GLSL_COLOUR } from "./colour.js";
 import { Gathered } from "./gathered.js";
+import { themes } from "./style.js";
 
 /** Linear light of what has no phase, where it stands beside what has one. */
 export const GREY = [0.44, 0.45, 0.5];
@@ -59,7 +60,8 @@ uniform float sign_;
 uniform float part;
 uniform vec2 hue;      // the phase of that share
 uniform float lines;   // floor lines are this far apart
-uniform vec3 paper;    // the background from 0 (black) to 1 (white), then how strong colours and shadows are on it
+uniform vec3 paper;    // the background, in linear light
+uniform vec3 on;       // 1 if that is light and 0 if it is dark, then how strong colours and shadows are on it
 in vec2 at;
 out vec4 colour;
 vec2 field_(vec2 p) { return sampleField(vec2(p.y * cells.y, p.x * cells.x)); }
@@ -75,15 +77,15 @@ void main() {
   vec3 normal = normalize(vec3(-slope, 1.0));
   vec3 look = normalize(eye - vec3(world, relief * tall(z)));
   vec3 light = normalize(vec3(-0.35, 0.55, 0.9));
-  float lit = mix(1.0, mix(0.35, 0.6, sign_) + mix(0.85, 0.7, sign_) * max(dot(normal, light), 0.0), min(relief, 1.0) * paper.z);
+  float lit = mix(1.0, mix(0.35, 0.6, sign_) + mix(0.85, 0.7, sign_) * max(dot(normal, light), 0.0), min(relief, 1.0) * on.z);
   float shine = min(relief, 1.0) * pow(max(dot(normal, normalize(light + look)), 0.0), 60.0);
   float glow = 1.0 - exp(-gain * size);
   // Floor lines one pixel wide at any distance.
   vec2 g = abs(fract(world / lines + 0.5) - 0.5) * lines / fwidth(world);
-  float line = mix(0.022, -0.16, paper.x) * (1.0 - min(min(g.x, g.y), 1.0));
+  float line = mix(0.022, -0.16, on.x) * (1.0 - min(min(g.x, g.y), 1.0));
   vec3 tone = part > 0.5 ? mix(vec3(${GREY.map((v) => v.toFixed(2)).join(", ")}), phaseColour(hue), clamp(z.y, 0.0, 1.0)) : phaseColour(z);
-  vec3 wave = tone * lit * paper.y + 0.45 * shine;
-  colour = vec4(encode(mix(vec3(paper.x + line), wave, glow)), 1.0);
+  vec3 wave = tone * lit * on.y + 0.45 * shine;
+  colour = vec4(encode(mix(paper + line, wave, glow)), 1.0);
 }`;
 
 const SOLID_VERTEX = `#version 300 es
@@ -177,11 +179,6 @@ export function project(m, [x, y, z]) {
   const w = m[3] * x + m[7] * y + m[11] * z + m[15];
   return [(m[0] * x + m[4] * y + m[8] * z + m[12]) / w, (m[1] * x + m[5] * y + m[9] * z + m[13]) / w];
 }
-/** How the 3D pictures look on each theme: linear light, as the shaders take it, and the tints of glass, its edges and dots. */
-export const looks = {
-  dark: { paper: 0, strength: 1, shadow: 1, gain: 1, glass: [0.72, 0.76, 0.86], rim: [0.85, 0.88, 0.95], dot: [1, 1, 1] },
-  light: { paper: 1, strength: 0.88, shadow: 0.55, gain: 1.6, glass: [0.3, 0.33, 0.42], rim: [0.2, 0.22, 0.28], dot: [0.06, 0.05, 0.09] },
-};
 
 /** The camera that just fits `points` inside the frame, from the given direction. */
 export function fit(points, { yaw, pitch, aspect, margin = 0.94 }) {
@@ -335,10 +332,10 @@ export class Surface {
     gl.uniform1i(solid.at("round_"), round);
     gl.drawArrays(mode, 0, count);
   }
-  draw({ width, height, view, relief, gain = 2.2, dotSize = 3, hue = 0, look = looks.dark }) {
+  draw({ width, height, view, relief, gain = 2.2, dotSize = 3, hue = 0, look = themes.dark.look }) {
     const { gl, grid, surface, solid } = this;
     gl.viewport(0, 0, width, height);
-    gl.clearColor(look.paper, look.paper, look.paper, 1);
+    gl.clearColor(...look.back, 1);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     gl.enableVertexAttribArray(0);
     if (!grid) return;
@@ -360,7 +357,8 @@ export class Surface {
     gl.uniform1f(surface.at("part"), this.part ? 1 : 0);
     gl.uniform2f(surface.at("hue"), Math.cos(hue), Math.sin(hue));
     gl.uniform1f(surface.at("lines"), this.lines);
-    gl.uniform3f(surface.at("paper"), look.paper, look.strength, look.shadow);
+    gl.uniform3fv(surface.at("paper"), look.paper);
+    gl.uniform3f(surface.at("on"), look.light ? 1 : 0, look.strength, look.shadow);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.corners);
     gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.index);

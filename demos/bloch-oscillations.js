@@ -170,7 +170,7 @@ function draw(c, { frame, params, t, w, h, theme, keep, room }) {
     c.lineTo(x1 + 1, y1);
     c.lineTo(x1 + 1, floor(q[0]));
     c.closePath();
-    c.fillStyle = css(phaseColour(re, im), theme.name === "light" ? 0.8 : 1);
+    c.fillStyle = css(phaseColour(re, im), theme.light ? 0.8 : 1);
     c.fill();
   }
   polyline(c, points, theme.soft, 1.5);
@@ -184,7 +184,6 @@ function draw(c, { frame, params, t, w, h, theme, keep, room }) {
 
   // Where it has been, time running down.
   const roof = split + 12;
-  const light = theme.name === "light";
   c.save();
   c.beginPath();
   c.rect(left, roof, right - left, bottom - roof);
@@ -194,14 +193,14 @@ function draw(c, { frame, params, t, w, h, theme, keep, room }) {
     fill: (out) => {
       for (let q = 0; q < map.length; q++) {
         const v = q < rows * COLUMNS ? map[q] : 0;
-        out[4 * q] = out[4 * q + 1] = out[4 * q + 2] = light ? 255 - v : v;
+        for (let k = 0; k < 3; k++) out[4 * q + k] = theme.tone(k, v / 255);
         out[4 * q + 3] = 255;
       }
     },
   });
   const y = (s) => roof + (s / PERIODS) * (bottom - roof);
   const curve = Array.from({ length: PERIODS * 32 + 1 }, (_, i) => [x(path[(2 * i) % 64]), y(i / 32)]);
-  polyline(c, curve, theme.name === "light" ? theme.soft : theme.bar, 1.5, [4, 5]);
+  polyline(c, curve, theme.light ? theme.soft : theme.bar, 1.5, [4, 5]);
   c.restore();
   polyline(c, [[left, y(t)], [right, y(t)]], theme.rule, 1);
   c.textAlign = "right";

@@ -4,6 +4,7 @@
 import * as qm from "../js/qmkit.js";
 import { range } from "../demos/kit/define.js";
 import { SANS, SERIF, count } from "../demos/kit/draw.js";
+import { ROOM } from "../demos/kit/style.js";
 import { BELL, BellRun } from "../demos/sim.js";
 import { sign } from "./kit/board.js";
 import { add, after, back, clamp, mixed, place, times, turnAbout, turned } from "./kit/math.js";
@@ -24,9 +25,7 @@ const SETTINGS = {
   many: range("Pairs a second, many at once", [50, 5000, 50], MANY, { advanced: true, log: true, text: (v) => count(v) }),
 };
 const PICTURE = { at: [0, 0.37, -0.12], size: [0.96, 0.5] };
-const INK = "#f1eff6";
-const SOFT = "#a9a6b6";
-const DIM = "#5d5a6b";
+const { ink: INK, soft: SOFT, dim: DIM } = ROOM;
 const WHITE = [0.95, 0.94, 0.97];
 const GREY = [0.66, 0.65, 0.71];
 const middle = (side) => [side ? SIDE : -SIDE, LOW, 0];
@@ -252,10 +251,10 @@ export class Bell {
 function paint(c, w, h, { marks, S, sigmaS, source, left: kept }) {
   c.beginPath();
   c.roundRect(1, 1, w - 2, h - 2, 24);
-  c.fillStyle = "rgb(10 9 14 / 0.82)";
+  c.fillStyle = ROOM.board;
   c.fill();
   c.lineWidth = 1.5;
-  c.strokeStyle = "#34323f";
+  c.strokeStyle = ROOM.line;
   c.stroke();
   const text = (words, x, y, { size = 23, colour = SOFT, font = SANS, align = "center" } = {}) => {
     c.font = `400 ${size}px ${font}`;
@@ -278,7 +277,7 @@ function paint(c, w, h, { marks, S, sigmaS, source, left: kept }) {
   const y = (e) => bottom - ((bottom - top) * (e + 1)) / 2;
   text("How the two ends agree", (left + right) / 2, 42, { size: 29, colour: INK, font: SERIF });
   for (const [e, words] of [[-1, "opposite"], [0, "unrelated"], [1, "alike"]]) {
-    trace([[left, y(e)], [right, y(e)]], "#34323f", 1.5);
+    trace([[left, y(e)], [right, y(e)]], ROOM.line, 1.5);
     text(words, left - 14, y(e), { align: "right" });
   }
   for (const d of [0, 90, 180]) text(`${d}°`, x(d), bottom + 26);
@@ -299,7 +298,7 @@ function paint(c, w, h, { marks, S, sigmaS, source, left: kept }) {
     trace([[x(d), y(clamp(e - sigma, -1, 1))], [x(d), y(clamp(e + sigma, -1, 1))]], INK, 3);
     c.beginPath();
     c.arc(x(d), y(e), 9, 0, 2 * Math.PI);
-    c.fillStyle = "#0a090e";
+    c.fillStyle = ROOM.solid;
     c.fill();
     c.lineWidth = 3.5;
     c.strokeStyle = INK;
@@ -309,12 +308,12 @@ function paint(c, w, h, { marks, S, sigmaS, source, left: kept }) {
   const [low, high] = [640, 692];
   const up = (s) => bottom - ((bottom - top) * Math.min(s, 3.2)) / 3.2;
   text(S === null ? "S" : `S = ${S.toFixed(2)}`, (low + high) / 2, 42, { size: 29, colour: INK, font: SERIF });
-  c.fillStyle = "#1b1922";
+  c.fillStyle = ROOM.key;
   c.fillRect(low, up(3.2), high - low, bottom - up(3.2));
   if (S !== null) {
-    c.fillStyle = "#8f8c9c";
+    c.fillStyle = ROOM.mark;
     c.fillRect(low, up(S), high - low, bottom - up(S));
-    c.fillStyle = "rgb(241 239 246 / 0.35)";
+    c.fillStyle = ROOM.faint;
     const [a, b] = [Math.min(S + sigmaS, 3.2), Math.max(S - sigmaS, 0)];
     c.fillRect(low, up(a), high - low, up(b) - up(a));
     trace([[low, up(S)], [high, up(S)]], INK, 4);

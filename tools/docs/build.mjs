@@ -15,6 +15,7 @@ import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, wri
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { fresh } from "../fresh.mjs";
+import { button, dressed, fonts, printed, sheet } from "../look.mjs";
 import { Marked } from "marked";
 import temml from "temml";
 import { LIST, list } from "./settings.mjs";
@@ -163,8 +164,9 @@ export function read(page) {
         const file = join(dirname(page.file), href);
         if (!text) fail(`${href} needs words for those who cannot see it`);
         if (!existsSync(join(root, file))) fail(`there is no ${file}`);
-        const [, w, h] = /viewBox="0 0 (\d+) (\d+)"/.exec(readFileSync(join(root, file), "utf8")) ?? fail(`${href} has no viewBox`);
-        return `<img src="${up}${safe(href)}" alt="${safe(text)}" width="${w}" height="${h}">`;
+        const drawn = readFileSync(join(root, file), "utf8").trim();
+        if (!/^<svg [^>]*viewBox="0 0 \d+ \d+"/.test(drawn)) fail(`${href} is no SVG with a viewBox`);
+        return drawn.replace("<svg ", `<svg class="drawn" role="img" aria-label="${safe(text)}" `); // in the page itself, so that it takes the page's colours
       },
       code({ text, lang = "" }) {
         const [name, live] = lang.split(" ");
@@ -219,13 +221,13 @@ export const html = (page) => {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${page.slug ? `${safe(plain(page.title))} · ` : ""}QMKit documentation</title>
 <meta name="description" content="${safe(page.about)}">
-<meta name="theme-color" content="#000000">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=STIX+Two+Math&amp;family=STIX+Two+Text:ital,wght@0,400;0,500;1,400&amp;display=swap">
+${dressed}
+${fonts({ maths: true })}
 <link rel="stylesheet" href="${up}style.css">
 </head>
 <body>
 <a class="skip" href="#text">Skip to the text</a>
-<header><a class="home" href="${up}../">QMKit</a><a href="${up || "./"}">Documentation</a><a href="${up}../">Demos</a><a href="${REPO}">GitHub</a></header>
+<header><a class="home" href="${up}../">QMKit</a><a href="${up || "./"}">Documentation</a><a href="${up}../">Demos</a><a href="${REPO}">GitHub</a>${button}</header>
 <div class="page">
 <details class="menu" open><summary>All pages</summary><nav aria-label="Pages">
 ${menu(page.slug)}
@@ -258,7 +260,8 @@ export function write(out) {
     mkdirSync(to, { recursive: true });
     writeFileSync(join(to, "index.html"), html(page));
   }
-  for (const file of ["style.css", "page.js"]) cpSync(join(root, "tools/docs", file), join(out, file));
+  writeFileSync(join(out, "style.css"), sheet(join(root, "tools/docs/style.css")) + printed);
+  cpSync(join(root, "tools/docs/page.js"), join(out, "page.js"));
   cpSync(join(root, "docs/figures"), join(out, "figures"), { recursive: true });
   cpSync(join(root, "dist/qmkit-demos.js"), join(out, "qmkit-demos.js"));
   fresh(out);

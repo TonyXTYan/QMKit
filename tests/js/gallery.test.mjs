@@ -503,7 +503,7 @@ test("without a front page, the grid stands beside its demos", { skip: process.p
 });
 
 test("a link to another page of the site stands after the parts", () => {
-  assert.match(grid({ links: [["docs/", "Documentation"]] }), /<\/span><\/a>\n<a class="link" href="docs\/">Documentation<\/a>\n<\/nav>/);
+  assert.match(grid({ links: [["docs/", "Documentation"]] }), /<\/span><\/a>\n<a class="link" href="docs\/">Documentation<\/a>\n<button class="look"/);
 });
 
 const MARK = /\?v=\w{10}$/;

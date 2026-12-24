@@ -1,6 +1,6 @@
 // A still picture of a demo as SVG text, for a PDF, for print, or for a page before its scripts run. Works in Node.
 
-import { themeOf } from "./draw.js";
+import { themeOf } from "./style.js";
 import { draw } from "./pictures.js";
 import { Run } from "./run.js";
 

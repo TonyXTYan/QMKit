@@ -4,6 +4,7 @@ import { SPEEDS, form, part } from "./advanced.js";
 import { controls, make, put } from "./controls.js";
 import { choice, range } from "./define.js";
 import { within } from "./film.js";
+import { DEFAULT, themes } from "./style.js";
 
 const SIZES = [["here", "As it shows"], ["1280x720", "1280 × 720"], ["1920x1080", "1920 × 1080"], ["3840x2160", "3840 × 2160"], ["1080x1080", "Square"], ["1080x1920", "Upright"]];
 const WORDS = { film: "Make the film", frames: "Save the frames", picture: "Save the picture", numbers: "Save the numbers" };
@@ -15,7 +16,8 @@ const megabytes = (blob) => (blob.size < 1e6 ? `${Math.max(1, Math.round(blob.si
 export function saving(view, parent) {
   const { demo } = view;
   const it = part(parent, "saving", "Save a picture or a film", (box) => {
-    const given = { what: "film", size: "1920x1080", theme: view.theme.name, fps: 30, speed: 1, from: 0, seconds: null };
+    const here = () => (Object.hasOwn(themes, view.theme.name) ? view.theme.name : DEFAULT);
+    const given = { what: "film", size: "1920x1080", theme: here(), fps: 30, speed: 1, from: 0, seconds: null };
     /** From `from` to the end of the run, or ten seconds of one that has none. */
     const whole = () => {
       const left = (view.end - given.from) / (view.pace * given.speed);
@@ -24,7 +26,7 @@ export function saving(view, parent) {
     const settings = {
       what: choice("What to save", [["film", "Film"], ["frames", "Frames"], ["picture", "Picture"], ["numbers", "Numbers"]], "film"),
       size: choice("Size", SIZES, "1920x1080", { when: drawn }),
-      theme: choice("Background", [["dark", "Black"], ["light", "White"]], "dark", { when: drawn }),
+      theme: choice("Background", Object.values(themes).map((it) => [it.name, it.called]), DEFAULT, { when: drawn }),
       from: range("Starts at", [0, 1, 1e-3], 0, { exact: true, unit: demo.clock.unit, when: moving }),
       seconds: range("Lasts", [0.5, 60, 0.5], 10, { exact: true, unit: "s", when: moving }),
       speed: choice("Speed", SPEEDS, 1, { when: moving }),
@@ -157,6 +159,7 @@ export function saving(view, parent) {
         numbers: `A CSV table of the readings at ${count} times, with nothing drawn.`,
       }[at] + (view.worked && moving(given) ? " It leaves out what you did by hand: for that, record it live." : ""));
     };
+    view.on("theme", () => change({ theme: here() }));
     return show;
   });
   view.on("frame", it.follow);

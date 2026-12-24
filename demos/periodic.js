@@ -449,7 +449,7 @@ function orbital(c, { x, y, r }, { frame: { wave, key, seat }, theme, keep, rati
   const n = min(ceil(2 * r * (still ? 1 : ratio)), 150);
   const [ca, sa, cb, sb] = [Math.cos(0.5), sin(0.5), Math.cos(0.4), sin(0.4)];
   const hues = [phaseColour(1, 0), phaseColour(-1, 0)];
-  const paper = theme.name === "dark" ? 0 : 1;
+  const { ground } = theme;
   const encode = (v) => 255 * (v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055);
   pixels(c, {
     width: n, height: n, at: [x - r, y - r, 2 * r, 2 * r], keep: (keep.orbital ??= {}), key: `${key} ${seat} ${wave[8]} ${wave[20]} ${theme.name} ${n} ${w}`,
@@ -470,7 +470,7 @@ function orbital(c, { x, y, r }, { frame: { wave, key, seat }, theme, keep, rati
           }
           const light = clamp(abs(most)) ** 0.9;
           const hue = hues[most < 0 ? 1 : 0];
-          for (let q = 0; q < 3; q++) out[4 * (j * n + i) + q] = encode(clamp(paper + (hue[q] * (paper ? 0.62 : 1) - paper) * light));
+          for (let q = 0; q < 3; q++) out[4 * (j * n + i) + q] = encode(clamp(ground[q] + (hue[q] * (theme.light ? 0.62 : 1) - ground[q]) * light));
           out[4 * (j * n + i) + 3] = 255;
         }
       }
@@ -728,7 +728,7 @@ function holding(c, L, { keep: { spot: { x, y, touch } }, theme }, { key, energy
 function tag(c, text, [x, y], px, right, theme, light = 1) {
   c.font = `600 ${px.toFixed(1)}px ${SANS}`;
   const wide = c.measureText(text).width;
-  c.fillStyle = theme.name === "dark" ? `rgb(0 0 0 / ${0.75 * light})` : `rgb(255 255 255 / ${0.8 * light})`;
+  c.fillStyle = theme.sheer((theme.light ? 0.8 : 0.75) * light);
   c.fillRect(right ? x - 4 : x - wide - 4, y - px, wide + 8, 1.35 * px);
   c.fillStyle = theme.veil(light.toFixed(3));
   c.textAlign = right ? "left" : "right";
@@ -797,7 +797,7 @@ function shine(c, L, all, state) {
   const [x, y] = mix(way.start, way.end, 0.5);
   const s = age / life;
   const seen = lightName(flash.lost) !== "infrared" && flash.lost < 3.26;
-  const [red, green, blue] = seen ? css(light(NM / flash.lost).map((v) => (theme.name === "dark" ? 0.1 + 1.6 * v : 0.6 * v))).match(/[\d.]+/g) : theme.veil(1).match(/\d+/g);
+  const [red, green, blue] = seen ? css(light(NM / flash.lost).map((v) => (theme.light ? 0.6 * v : 0.1 + 1.6 * v))).match(/[\d.]+/g) : theme.veil(1).match(/\d+/g);
   const veil = (a) => `rgb(${red} ${green} ${blue} / ${a.toFixed(3)})`;
   const bright = 0.35 + 0.65 * min(much, 1);
   if (age < 0.45) {
@@ -842,7 +842,7 @@ function speak(c, L, { frame, params, theme, still }) {
   const { z, left } = frame;
   const all = z === RULES[params.rule].last;
   const lines = [all ? "The whole table" : `You reached ${name(z)}`, all && params.clock === "race" ? `with ${left.toFixed(1)} s left` : `element ${z} of ${RULES[params.rule].last}, ${standing(frame)}`, "Press to play again"];
-  c.fillStyle = theme.name === "dark" ? "rgb(0 0 0 / 0.9)" : "rgb(255 255 255 / 0.92)";
+  c.fillStyle = theme.sheer(theme.light ? 0.92 : 0.9);
   const middle = L.x + L.wide / 2;
   const line = min(0.16 * space.h, 2.6 * font);
   const across = min(L.wide, 15 * line);

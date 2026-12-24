@@ -3,7 +3,8 @@
 
 import { phaseColour } from "./colour.js";
 import { Gathered } from "./gathered.js";
-import { GREY, looks } from "./surface.js";
+import { themes } from "./style.js";
+import { GREY } from "./surface.js";
 
 // Hue and brightness are looked up rather than computed: a frame has 65,000 points and this runs on the page's own thread.
 export const HUES = 1024;
@@ -22,11 +23,11 @@ export const level = (c) => encoded[Math.min(LEVELS, Math.round(c * LEVELS))];
 
 /** Colours `data` (re, im pairs) into the bytes `out`. `size` turns |ψ|² into what brightness follows.
  * With a `hue`, `data` is a height and the share of it that has that phase, as in a `part` surface. */
-export function paint(data, out, { gain, size = Math.sqrt, phase = true, hue = null, look = looks.dark }) {
+export function paint(data, out, { gain, size = Math.sqrt, phase = true, hue = null, look = themes.dark.look }) {
   const turn = HUES / (2 * Math.PI);
   const { paper, strength } = look;
   gain *= look.gain;
-  const grey = paper ? [0.03, 0.03, 0.05] : [0.92, 0.94, 1];
+  const grey = look.light ? [0.03, 0.03, 0.05] : [0.92, 0.94, 1];
   const own = hue === null ? null : phaseColour(Math.cos(hue), Math.sin(hue));
   for (let i = 0, n = data.length / 2; i < n; i++) {
     const re = data[2 * i];
@@ -34,16 +35,16 @@ export function paint(data, out, { gain, size = Math.sqrt, phase = true, hue = n
     if (own) {
       const glow = 1 - Math.exp(-gain * Math.abs(re));
       const share = Math.min(Math.max(im, 0), 1);
-      for (let k = 0; k < 3; k++) out[4 * i + k] = level(paper * (1 - glow) + (GREY[k] * (1 - share) + own[k] * share) * strength * glow);
+      for (let k = 0; k < 3; k++) out[4 * i + k] = level(paper[k] * (1 - glow) + (GREY[k] * (1 - share) + own[k] * share) * strength * glow);
       out[4 * i + 3] = 255;
       continue;
     }
     const glow = 1 - Math.exp(-gain * size(re * re + im * im));
     if (phase) {
       const h = 3 * ((Math.round(Math.atan2(im, re) * turn) + HUES) % HUES);
-      for (let k = 0; k < 3; k++) out[4 * i + k] = level(paper * (1 - glow) + hues[h + k] * strength * glow);
+      for (let k = 0; k < 3; k++) out[4 * i + k] = level(paper[k] * (1 - glow) + hues[h + k] * strength * glow);
     } else {
-      for (let k = 0; k < 3; k++) out[4 * i + k] = level(paper * (1 - glow) + grey[k] * glow);
+      for (let k = 0; k < 3; k++) out[4 * i + k] = level(paper[k] * (1 - glow) + grey[k] * glow);
     }
     out[4 * i + 3] = 255;
   }
@@ -112,11 +113,10 @@ export class PlainSurface {
     if (this.dots.gathered.known(xyz, count) < this.dots.count) this.dots.key = ""; // others than before, so start the layer again
     Object.assign(this.dots, { xyz, count });
   }
-  draw({ width, height, yaw, points, gain = 2.2, dotSize = 3, hue = 0, look = looks.dark }) {
+  draw({ width, height, yaw, points, gain = 2.2, dotSize = 3, hue = 0, look = themes.dark.look }) {
     const { context: c, grid, screen } = this;
-    const dark = look.paper === 0;
     c.setTransform(1, 0, 0, 1, 0, 0);
-    c.fillStyle = dark ? "#000" : "#fff";
+    c.fillStyle = look.sheet;
     c.fillRect(0, 0, width, height);
     if (!grid) return;
     if (this.stale || this.look !== look || this.hue !== hue) {
@@ -146,13 +146,13 @@ export class PlainSurface {
     // Floor lines, only where the wave is fainter than they are.
     const [xa, xb] = [grid.x[0], grid.x[0] + rows * grid.dx];
     const [ya, yb] = [grid.y[0], grid.y[0] + grid.ny * grid.dy];
-    c.globalCompositeOperation = dark ? "lighten" : "darken";
+    c.globalCompositeOperation = look.light ? "darken" : "lighten";
     c.beginPath();
     const { lines } = this;
     for (let x = lines * Math.ceil(xa / lines); x < xb; x += lines) c.moveTo(x, ya), c.lineTo(x, yb);
     for (let y = lines * Math.ceil(ya / lines); y < yb; y += lines) c.moveTo(xa, y), c.lineTo(xb, y);
     c.lineWidth = pixel;
-    c.strokeStyle = dark ? "#282828" : "#ececef";
+    c.strokeStyle = look.floor;
     c.stroke();
     c.globalCompositeOperation = "source-over";
 

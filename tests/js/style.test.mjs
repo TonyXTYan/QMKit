@@ -1,0 +1,174 @@
+// One place for the look: demos/kit/style.js. That every style there is whole and works on every picture and page, that a page changes from one
+// to another, and that no other file has colours of its own.
+//
+//     node tests/js/style.test.mjs
+
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync, readdirSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { inflateSync } from "node:zlib";
+import vm from "node:vm";
+import { $, parse, run as pass, settle } from "./page.mjs";
+import { demos, draw, mount, still } from "../../demos/index.js";
+import { DEFAULT, linear, themeOf, themes } from "../../demos/kit/style.js";
+import { asked, button, dressed, printed, sheet } from "../../tools/look.mjs";
+import { XR, embed, grid, page } from "../../tools/pages.mjs";
+
+const root = fileURLToPath(new URL("../..", import.meta.url));
+const read = (file) => readFileSync(join(root, file), "utf8");
+const own = { cream: { ...themes.light, paper: "#f6e8c8" }, navy: { ...themes.dark, paper: "#102040" } };
+
+test("a style is whole, says itself whether it is light, and may leave out what others follow from", () => {
+  assert.equal(DEFAULT, "dark", "pages elsewhere count on it");
+  const names = Object.keys(themes.dark).sort();
+  for (const it of [...Object.values(themes), ...Object.values(own).map(themeOf)]) {
+    assert.deepEqual(Object.keys(it).sort(), names);
+    assert.ok(Object.values(it).every((v) => v !== undefined));
+  }
+  assert.deepEqual([themes.dark.light, themes.light.light, themeOf(own.cream).light, themeOf(own.navy).light], [false, true, true, false]);
+  assert.deepEqual([linear("#000000"), linear("#ffffff")], [[0, 0, 0], [1, 1, 1]], "exactly");
+  assert.equal(themeOf(own.cream), themeOf(own.cream), "the same object is the same style, so a picture is not worked out again");
+  assert.notEqual(themeOf(own.navy).name, "dark", "and never goes by the name of the one it was made from");
+  const { paper, ink, strong, soft, bar, rule, line, well } = themes.light;
+  const least = themeOf({ paper, ink, strong, soft, bar, rule, line, well });
+  assert.ok(least.light && least.text === ink && least.look.strength === themes.light.look.strength);
+  assert.throws(() => themeOf({ ...themes.dark, paper: "navy" }), /written as #rrggbb, not "navy"/);
+  assert.throws(() => themeOf("blue"), /theme can be dark or light, not "blue"/);
+  assert.throws(() => themeOf("constructor"), /theme can be/);
+});
+
+/** The pixels of the pictures inside an SVG, as RGB triples in one number each. */
+const pixels = (svg) => new Set([...svg.matchAll(/base64,([^"]*)/g)].flatMap(([, text]) => {
+  const png = Buffer.from(text, "base64");
+  const wide = png.readUInt32BE(16);
+  const parts = [];
+  for (let i = 8; i < png.length; i += 12 + png.readUInt32BE(i)) if (png.toString("latin1", i + 4, i + 8) === "IDAT") parts.push(png.subarray(i + 8, i + 8 + png.readUInt32BE(i)));
+  const raw = inflateSync(Buffer.concat(parts));
+  const seen = new Set();
+  for (let q = 0; q < raw.length; q++) if (q % (4 * wide + 1) && (q % (4 * wide + 1)) % 4 === 1) seen.add((raw[q] << 16) | (raw[q + 1] << 8) | raw[q + 2]);
+  return [...seen];
+}));
+
+test("a style may have paper of any colour: no picture leaves a black or a white patch on it", () => {
+  // Black whatever the page is: a camera's counts and a spectrum.
+  const night = ["ghost", "starlight"];
+  for (const demo of demos) {
+    if (night.includes(demo.name)) continue;
+    const at = { width: 120, height: 80, time: demo.heavy ? 0 : undefined };
+    assert.ok(!pixels(still(demo, { ...at, theme: own.navy })).has(0), `${demo.name} has black pixels on navy`);
+    assert.ok(!pixels(still(demo, { ...at, theme: own.cream })).has(0xffffff), `${demo.name} has white pixels on cream`);
+  }
+});
+
+test("a demo that changes its style looks as one that had it from the start", async () => {
+  parse('<body><div id="a"></div><div id="b"></div></body>');
+  for (const demo of demos.filter((d) => !d.heavy)) {
+    const more = { seed: 3, time: Math.min(Number.isFinite(demo.clock.end) ? demo.clock.end / 3 : 2, 40), worker: false };
+    const one = mount($("a"), demo, more);
+    const two = mount($("b"), demo, { ...more, theme: "light" });
+    settle([$("a"), $("b")]);
+    await pass(4);
+    let told = 0;
+    one.on("theme", () => told++);
+    one.theme = "light";
+    await pass(2);
+    const drawn = ["a", "b"].map((id) => $(id).querySelectorAll("canvas")[0].context);
+    const last = drawn.map(({ images, put }) => (images.at(-1)?.context?.put ?? put)?.data);
+    assert.equal(told, 1);
+    assert.equal(one.theme, themes.light);
+    if (last[0] || last[1]) assert.ok(Buffer.compare(Buffer.from(last[0]), Buffer.from(last[1])) === 0, demo.name);
+    one.destroy();
+    two.destroy();
+  }
+});
+
+/** The page's own part of the look, with just enough of a browser round it. */
+function visit(kept) {
+  const heard = {};
+  const on = (type, f) => (heard[type] ??= []).push(f);
+  const meta = { content: "" };
+  const storage = new Map(Object.entries(kept ?? {}));
+  const told = [];
+  const page = vm.createContext({
+    document: { documentElement: { dataset: {} }, querySelector: () => meta, addEventListener: on },
+    addEventListener: on, CustomEvent: class { constructor(type, { detail }) { Object.assign(this, { type, detail }); } }, dispatchEvent: (e) => told.push([e.type, e.detail]),
+    localStorage: kept === null ? { getItem() { throw new Error("no storage"); }, setItem() { throw new Error("no storage"); } } : { getItem: (k) => storage.get(k) ?? null, setItem: (k, v) => storage.set(k, v) },
+  });
+  vm.runInContext(/<script>([\s\S]*)<\/script>/.exec(dressed)[1], page);
+  return {
+    get theme() { return page.document.documentElement.dataset.theme; }, meta, storage, told,
+    fire: (type, e) => heard[type].forEach((f) => f(e)), press: (it = {}) => heard.click.forEach((f) => f({ target: { closest: (s) => (s === ".look" ? it : null) } })),
+  };
+}
+
+test("a page starts dark, wears what was picked before, and passes it on when the button is pressed", () => {
+  const first = visit({});
+  assert.equal(first.theme, "dark");
+  first.press(null);
+  assert.equal(first.theme, "dark", "a press elsewhere on the page does nothing");
+  first.press();
+  assert.deepEqual([first.theme, first.meta.content, first.storage.get("qmkit-theme"), first.told], ["light", "#ffffff", "light", [["qmkit-theme", "light"]]]);
+  const next = visit(Object.fromEntries(first.storage));
+  assert.equal(next.theme, "light");
+  assert.deepEqual(next.told, [], "nothing is drawn yet, so there is nothing to tell");
+  next.press();
+  assert.equal(next.theme, "dark", "round again");
+  first.fire("storage", { key: "qmkit-theme", newValue: "dark" });
+  assert.equal(first.theme, "dark", "changed in another tab");
+  first.storage.set("qmkit-theme", "light");
+  first.fire("pageshow", { persisted: true });
+  assert.equal(first.theme, "light", "and before the reader came back to this page");
+  assert.equal(visit({ "qmkit-theme": "plaid" }).theme, "dark");
+  const bare = visit(null);
+  bare.press();
+  assert.equal(bare.theme, "light", "without storage it lasts for this page");
+});
+
+test("every page of the site has the button, and a frame goes by its address alone", () => {
+  for (const html of [grid({ xr: XR }), page(demos[0])]) {
+    assert.equal(html.split(button).length, 2);
+    assert.ok(html.indexOf(dressed) < html.indexOf("</head>") && html.includes(dressed));
+  }
+  assert.match(read("demos/gpu/index.html"), /<!-- the look -->[\s\S]*<!-- its button -->/);
+  const frame = embed(demos[0], "../");
+  assert.ok(!frame.includes(button) && !frame.includes("localStorage") && frame.includes(asked));
+  const worn = (search) => {
+    const html = { dataset: {} };
+    vm.runInNewContext(/<script>([\s\S]*)<\/script>/.exec(asked)[1], { document: { documentElement: html }, location: { search } });
+    return html.dataset.theme;
+  };
+  assert.deepEqual(["?theme=light", "?a=1&theme=light&b=2", "?theme=light;aim=2", "?theme=dark", "?theme=lighter", "?mytheme=light", ""].map(worn), ["light", "light", "light", undefined, undefined, undefined, undefined]);
+});
+
+test("the style sheets have a value for every variable they use, in every style", () => {
+  for (const [file, more] of [["demos/style.css", ""], ["tools/docs/style.css", printed]]) {
+    const css = sheet(join(root, file)) + more;
+    const used = new Set([...css.matchAll(/var\(--([\w-]+)\)/g)].map((m) => m[1]));
+    const shared = /:root \{([^}]*)\}/.exec(css)[1];
+    for (const name of Object.keys(themes)) {
+      const its = new RegExp(`\\[data-theme="${name}"\\] \\{([^}]*)\\}`).exec(css)[1];
+      for (const v of used) assert.ok(`${shared}${its}`.includes(`--${v}: `), `${file}: --${v} in ${name}`);
+    }
+  }
+});
+
+test("no other file has colours or fonts of its own", () => {
+  const files = ["demos", "demos/kit", "demos/gpu", "xr", "xr/kit", "tools", "tools/docs"].flatMap((folder) => readdirSync(join(root, folder)).filter((f) => /\.(js|mjs|css|html)$/.test(f)).map((f) => `${folder}/${f}`));
+  const allowed = {
+    "demos/kit/style.js": /./,
+    "demos/kit/draw.js": /Style = "#000"/, // what a canvas and an SVG start with
+    "tools/xr_film.mjs": /<!DOCTYPE html>|fonts\.googleapis|fonts\.load/, // these two make the recordings in the grid, which are dark
+    "tools/thumbs.mjs": /serifFamily/,
+    "tools/look.mjs": /fonts\.googleapis/,
+    "tools/docs/figures.mjs": /font-family=/, // files that show on GitHub too, where the page's fonts are not
+  };
+  for (const file of files) {
+    read(file).split("\n").forEach((line, i) => {
+      if (allowed[file]?.test(line) || /^\s*(\/\/|\/?\*)/.test(line)) return;
+      assert.doesNotMatch(line.replace(/&#\d+;|&#\$/g, ""), /(?<![\w&])#(?:[0-9a-f]{3}|[0-9a-f]{6})\b(?!-)|\brgba?\(\s*\d|sans-serif|\bmonospace\b|STIX/i, `${file}:${i + 1}`);
+    });
+  }
+  assert.ok(files.includes("demos/style.css") && files.includes("tools/docs/style.css"));
+});

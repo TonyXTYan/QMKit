@@ -1,28 +1,17 @@
-/* The documentation. Black, white and greys, as on the demos' pages, where colour always means phase. */
-:root {
-  color-scheme: dark;
-  --ink: #f1eff6;
-  --text: #cfccd9;
-  --soft: #a9a6b6;
-  --line: #34323f;
-  --panel: #131219;
-  --serif: "STIX Two Text", "STIX Two Text Regular", "Times New Roman", serif;
-  --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
-  --gutter: clamp(16px, 4vw, 48px);
-}
+/* The documentation. The colours, fonts and other variables are in demos/kit/style.js, and tools/look.mjs puts them in front of this file. */
 * { box-sizing: border-box; min-width: 0; }
 html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; scroll-padding-top: 64px; }
-body { margin: 0; background: #000; color: var(--text); font: 16px/1.6 var(--sans); overflow-x: clip; }
-a { color: var(--ink); text-underline-offset: 0.22em; text-decoration-color: #6d6a7c; }
+body { margin: 0; background: var(--paper); color: var(--text); font: 16px/1.6 var(--sans); overflow-x: clip; }
+a { color: var(--ink); text-underline-offset: 0.22em; text-decoration-color: var(--mid); }
 a:hover { text-decoration-color: var(--ink); }
-:focus-visible { outline: 2px solid #fff; outline-offset: 3px; border-radius: 3px; }
+:focus-visible { outline: 2px solid var(--strong); outline-offset: 3px; border-radius: 3px; }
 .skip { position: absolute; left: -999px; }
-.skip:focus { left: var(--gutter); top: 10px; z-index: 3; padding: 4px 8px; background: #000; }
+.skip:focus { left: var(--gutter); top: 10px; z-index: 3; padding: 4px 8px; background: var(--paper); }
 
-header { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 24px; padding: 10px var(--gutter); background: #000; border-bottom: 1px solid var(--line); font-size: 15px; }
+header { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 24px; padding: 10px var(--gutter); background: var(--paper); border-bottom: 1px solid var(--line); font-size: 15px; }
 header a { color: var(--soft); text-decoration: none; padding: 2px 0; }
 header a:hover { color: var(--ink); text-decoration: underline; }
+header .look { align-self: center; height: 32px; margin: 0 -12px 0 auto; }
 header .home { font: 500 1.35rem/1.2 var(--serif); color: var(--ink); }
 
 .page { display: grid; grid-template-columns: 220px minmax(0, 760px); gap: 0 clamp(32px, 5vw, 80px); max-width: 1240px; margin: 0 auto; padding: 0 var(--gutter) 72px; }
@@ -52,9 +41,9 @@ main > ul, main > ol { padding-left: 22px; }
 strong { color: var(--ink); font-weight: 600; }
 
 code { font: 0.875em/1.5 var(--mono); }
-p code, li code, td code, th code { padding: 1px 4px; border-radius: 4px; background: #1b1a23; color: var(--ink); }
+p code, li code, td code, th code { padding: 1px 4px; border-radius: 4px; background: var(--code); color: var(--ink); }
 td code { white-space: nowrap; }
-pre { position: relative; margin: 0 0 20px; padding: 14px 16px; overflow-x: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; color: var(--ink); }
+pre { position: relative; margin: 0 0 20px; padding: 14px 16px; overflow-x: auto; background: var(--panel); border: 1px solid var(--line); border-radius: var(--corner); color: var(--ink); }
 pre code { font-size: 13.5px; }
 pre i { font-style: normal; color: var(--soft); }
 pre button { position: absolute; top: 7px; right: 7px; opacity: 0; }
@@ -64,13 +53,13 @@ button:hover { color: var(--ink); border-color: var(--soft); }
 .tabs { margin-bottom: 20px; }
 .tabs pre { margin-bottom: 8px; }
 .tabs [role="tablist"] { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
-.tabs [role="tab"][aria-selected="true"] { color: #000; background: var(--ink); border-color: var(--ink); }
-.live { height: clamp(300px, 46vh, 420px); margin: -8px 0 24px; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+.tabs [role="tab"][aria-selected="true"] { color: var(--paper); background: var(--ink); border-color: var(--ink); }
+.live { height: clamp(300px, 46vh, 420px); margin: -8px 0 24px; border: 1px solid var(--line); border-radius: var(--corner); overflow: hidden; }
 .live.html { height: auto; }
 .live iframe { display: block; }
 @media (hover: none) { pre button { opacity: 1; } pre { padding-top: 40px; } }
 
-math { font-family: "STIX Two Math", "STIXTwoMath", "Cambria Math", math; font-size: 1.1em; color: var(--ink); }
+math { font-family: var(--maths); font-size: 1.1em; color: var(--ink); }
 math * { border-color: currentColor; }
 .maths { margin: 4px 0 20px; padding: 6px 0; overflow-x: auto; overflow-y: hidden; }
 .maths math { display: block; }
@@ -79,10 +68,10 @@ math * { border-color: currentColor; }
 table { width: 100%; border-collapse: collapse; font-size: 15px; line-height: 1.5; }
 th, td { padding: 8px 16px 8px 0; text-align: left; vertical-align: top; border-bottom: 1px solid var(--line); }
 th { color: var(--ink); font-weight: 600; }
-main > p:has(> img) { max-width: none; margin: 6px 0 22px; overflow-x: auto; }
-main img { display: block; width: 100%; min-width: 600px; height: auto; border-radius: 6px; }
+main > p:has(> .drawn) { max-width: none; margin: 6px 0 22px; overflow-x: auto; }
+main .drawn { display: block; width: 100%; min-width: 600px; height: auto; border-radius: var(--corner); }
 
-.parts { margin-bottom: 24px; padding: 10px 16px; border: 1px solid var(--line); border-radius: 6px; font-size: 15px; }
+.parts { margin-bottom: 24px; padding: 10px 16px; border: 1px solid var(--line); border-radius: var(--corner); font-size: 15px; }
 .parts summary { color: var(--ink); }
 .parts ul { margin-top: 8px; columns: 2; column-gap: 32px; }
 .parts li { margin: 0 0 4px; break-inside: avoid; }
@@ -108,8 +97,6 @@ footer a { color: var(--soft); }
 }
 @media (max-width: 480px) { .parts ul { columns: 1; } }
 @media print {
-  :root { color-scheme: light; --ink: #000; --text: #111; --soft: #444; --line: #bbb; --panel: #fff; }
-  body { background: #fff; }
   header, .menu, .parts, .next, footer, button { display: none; }
   .page { display: block; }
   p code, li code, td code, th code { background: none; }

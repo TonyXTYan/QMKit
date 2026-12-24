@@ -1,12 +1,11 @@
 // The board that stands below a scene inside the headset: what is going on, in words, and buttons to pinch. On the page the same words
 // and buttons are ordinary HTML, from page.js.
 
-import { SANS, SERIF } from "../../demos/kit/draw.js";
+import { NIGHT, ROOM, SANS, SERIF } from "../../demos/kit/style.js";
 import { place, turnAbout } from "./math.js";
 
 const DOTS = 1600; // pixels to a metre of a board
-const INK = "#f1eff6";
-const SOFT = "#b9b6c6";
+const { ink: INK, words: SOFT } = ROOM;
 /** Text of `size` metres in lines that fit `width` metres, from `y` down. Returns where the next line would go. `c` is in metres. */
 export function wrap(c, text, [x, y], width, { size, font = SANS, colour = INK, weight = 400, gap = 1.35 }) {
   // A canvas cannot set type a few hundredths of a unit high, so it is set a thousand times larger and shrunk.
@@ -60,10 +59,10 @@ export function board({ at, lean = 0.62, figure = [], story = "", hint = "", but
       draw(c, w) {
         c.scale(w / WIDE, w / WIDE);
         box(c, 0.001, 0.001, WIDE - 0.002, TALL - 0.002, 0.03);
-        c.fillStyle = "rgb(10 9 14 / 0.82)";
+        c.fillStyle = ROOM.board;
         c.fill();
         c.lineWidth = 0.0015;
-        c.strokeStyle = "#34323f";
+        c.strokeStyle = ROOM.line;
         c.stroke();
         let y = EDGE;
         if (hint) y = wrap(c, hint, [EDGE, y], WIDE - 2 * EDGE, { size: 0.026, font: SERIF });
@@ -81,15 +80,15 @@ export function board({ at, lean = 0.62, figure = [], story = "", hint = "", but
         buttons.forEach((b, i) => {
           const [x, top, wide, high] = spots[i];
           box(c, x, top, wide, high, 0.014);
-          c.fillStyle = b.on ? INK : hot.has(`button ${b.label}`) ? "#3a3747" : "#1b1922";
+          c.fillStyle = b.on ? INK : hot.has(`button ${b.label}`) ? ROOM.hot : ROOM.key;
           c.fill();
-          c.strokeStyle = "#5d5a6b";
+          c.strokeStyle = ROOM.dim;
           c.stroke();
           c.save();
           c.scale(1e-3, 1e-3);
           c.textAlign = "center";
           c.textBaseline = "middle";
-          c.fillStyle = b.on ? "#000" : INK;
+          c.fillStyle = b.on ? NIGHT.black : INK;
           c.font = `500 21px ${SANS}`;
           c.fillText(b.label, 1e3 * (x + wide / 2), 1e3 * (top + high / 2), 1e3 * (wide - 0.016));
           c.restore();

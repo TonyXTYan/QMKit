@@ -3,7 +3,7 @@
 
 import { STORY, choice, define, range } from "./kit/define.js";
 import { css } from "./kit/colour.js";
-import { SANS, SERIF, count, disc, glow, polyline } from "./kit/draw.js";
+import { NIGHT, SANS, SERIF, count, disc, glow, polyline } from "./kit/draw.js";
 import { inTurn } from "./kit/effects.js";
 import { canvas } from "./kit/pictures.js";
 import { CLASSES, KINDS, MEASURED, RANGE, apart, glowing, hydrogenLevel, hydrogenLine, light, ready, star } from "./spectra.js";
@@ -194,7 +194,7 @@ const hue = (nm) => {
   if (!hues.has(key)) hues.set(key, css(light(key)));
   return hues.get(key);
 };
-const BLACK = (a) => `rgb(0 0 0 / ${a})`; // the dark between lines is dark on either theme
+const BLACK = NIGHT.veil; // the dark between lines is dark on every theme
 
 /** Words within a width, line after line, each at most `most` lines; returns the y after the last. */
 function write(c, text, x, y, wide, step) {
@@ -411,7 +411,7 @@ function draw(c, state) {
     for (const nm of tried.missing) {
       polyline(c, [[at(nm), sy], [at(nm), y + tall]], theme.ink, 1.2, [4, 3]);
       disc(c, at(nm), y + tall / 2, 6 * unit, null, BLACK(1), 3.6);
-      disc(c, at(nm), y + tall / 2, 6 * unit, null, theme.name === "dark" ? theme.strong : theme.paper, 1.8);
+      disc(c, at(nm), y + tall / 2, 6 * unit, null, NIGHT.white, 1.8);
     }
     c.globalAlpha = 1;
   }

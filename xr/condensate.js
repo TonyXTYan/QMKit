@@ -3,6 +3,7 @@
 import * as qm from "../js/qmkit.js";
 import { HELIUM } from "../demos/condensate.js";
 import { range } from "../demos/kit/define.js";
+import { ROOM } from "../demos/kit/style.js";
 import { Baker } from "./kit/fog.js";
 import { sign } from "./kit/board.js";
 import { after, back, clamp, cross, ease, fromTo, length, mixed, place, sub, times, turnAbout, turned, unit } from "./kit/math.js";
@@ -12,7 +13,7 @@ import { GAS, Gas, Lookout, BEAM, REST, WALL, stepFor, stiff, wall } from "./gas
 const METRES = 0.85 / GAS.reach; // to a unit of the equation
 const SPEED = { held: 1.5, flying: 0.4 }; // units of its time for each second of watching
 const MOST = 5; // steps in one picture
-const SOFT = "#a9a6b6";
+const SOFT = ROOM.soft;
 const GREY = [0.7, 0.69, 0.76];
 const LIGHT = [0.62, 0.86, 0.68];
 const LAMP = unit([-0.6, 0.65, 0.45]);

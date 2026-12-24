@@ -9,7 +9,7 @@ mkdir -p "$out/kit" "$out/thumbs" "$out/demo/kit"
 for f in "$root"/xr/*.js "$root"/xr/kit/*.js; do
   sed -e 's#"\.\./js/qmkit\.js"#"./demo/qmkit.js"#' -e 's#"\.\./demos/#"./demo/#' -e 's#"\.\./\.\./demos/#"../demo/#' "$f" > "$out/${f#"$root"/xr/}"
 done
-for f in "$root"/demos/*.js "$root"/demos/kit/*.js "$root"/demos/style.css; do
+for f in "$root"/demos/*.js "$root"/demos/kit/*.js; do
   f="${f#"$root"/demos/}"
   case "$f" in index.js|bundle.js|texcast.js|main.js|page.js|embed.js) continue ;; esac # for other pages than these
   sed 's#"\.\./js/#"./#; s#"\.\./\.\./js/#"../#; s#"\.\./\.\./rust/qmkit-wasm/js/#"../#' "$root/demos/$f" > "$out/demo/$f"

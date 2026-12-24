@@ -93,8 +93,8 @@ export default define({
 
 /** The colours of the two sorted piles. */
 const colours = ({ phase, visibility }, theme) => {
-  const grey = theme.name === "dark" ? 0.58 : 0.25;
-  const strength = theme.name === "dark" ? 1 : 0.8;
+  const grey = theme.light ? 0.25 : 0.58;
+  const strength = theme.light ? 0.8 : 1;
   return [0, Math.PI].map((more) => css(phaseColour(Math.cos(phase + more), Math.sin(phase + more)).map((v) => grey + (strength * v - grey) * visibility)));
 };
 
@@ -127,7 +127,7 @@ function draw(c, state) {
     return { top, bottom: top + height, split: top + 0.42 * height }; // dots above the split, bars below it
   });
   const colour = colours(frame, theme);
-  const ink = [theme.name === "dark" ? "#c9c6d4" : theme.rule, ...colour];
+  const ink = [theme.grain, ...colour];
 
   // The apparatus: the partner's polariser on the left, the pair's source, and on the right the slits and the screen seen from above.
   const beam = small ? 38 : strip * 0.42;

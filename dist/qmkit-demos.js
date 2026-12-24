@@ -5301,35 +5301,125 @@ const version = "0.1.0";
 return { fft, units, Grid, Grid2D, wells, scatter, packets, fourier, superpose, solve1d, evolve1d, evolve2d, solve2d, phaseSpace, hydrogen, qubit, bell, eraser, ghost, paths, hom, frames, lattice, grover, shor, ions, zeno, hbt, spin, condensate, teleport, bragg, matrix, density, lindblad, fock, cavity, levels, hubbard, uncertainty, conventions, version };
 })();
 
-// demos/kit/draw.js
-const m_demos_kit_draw_js = (() => {
-// What pictures drawn with a 2D context share: two themes, a few strokes, and a context that writes SVG instead of pixels, so that
-// the code that draws a demo on the screen also draws its still.
+// demos/kit/style.js
+const m_demos_kit_style_js = (() => {
+// The look of everything here, in one place: the colours of each style and the fonts, for the pictures, the pages and the documentation.
+// A new style is one more entry in `styles`, and docs/demos.md says what else to look at. No other file names a colour, but for the hues
+// of a phase in colour.js and of real light in spectra.js, which mean something. tests/js/style.test.mjs sees to that.
 
+// A canvas and an SVG take the first two. The pages have longer lists, and what mount() writes on a page that is not ours has a short one.
 const SANS = "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
 const SERIF = "'STIX Two Text', 'Times New Roman', serif";
+const PLAIN = "system-ui, sans-serif";
+const PAGE_FONTS = Object.freeze({
+  serif: '"STIX Two Text", "STIX Two Text Regular", "Times New Roman", serif',
+  sans: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif',
+  mono: 'ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace',
+  maths: '"STIX Two Math", "STIXTwoMath", "Cambria Math", math',
+});
 
 /**
- * Greys only: colour always means phase. Each name says what it is for, never how light it is, so that both themes work.
+ * Greys only: colour always means phase. Each name says what it is for, never how light it is, so that every style works. Needed:
  *   paper   the background             ink     words and values          strong  the brightest line, the result itself
- *   soft    secondary words and lines  bar     counted things             rule    axes
+ *   soft    secondary words and lines  bar     counted things             rule    axes, and the edges of buttons
  *   line    the faintest line          well    a slightly raised box
- * `veil(a)` is the strong colour at an opacity.
+ *   called  a word for its background
+ * What an entry leaves out, `usual` below fills in from those.
  */
-const theme = (name, colours, rgb) => Object.freeze({ name, ...colours, veil: (a) => `rgb(${rgb} / ${a})` });
-const themes = Object.freeze({
-  dark: theme("dark", {
+const styles = {
+  dark: {
+    called: "Black",
     paper: "#000000", ink: "#f1eff6", strong: "#ffffff", soft: "#a9a6b6", bar: "#8b8798", rule: "#5d5a6b", line: "#34323f", well: "#0d0c11",
-  }, "255 255 255"),
-  light: theme("light", {
+    text: "#cfccd9", panel: "#131219", code: "#1b1a23", mid: "#6d6a7b", trough: "#2b2935",
+    grain: "#c9c6d4", plate: "#26242f", opening: "#b9b5c6",
+  },
+  light: {
+    called: "White",
     paper: "#ffffff", ink: "#1b1a21", strong: "#000000", soft: "#5d5a6b", bar: "#9a96a8", rule: "#8b8798", line: "#d4d2dc", well: "#f3f2f6",
-  }, "0 0 0"),
+    text: "#35333f", code: "#eceaf1", mid: "#a5a1b2",
+  },
+};
+/** The style of whatever asks for none: a page, a frame, mount(). Pages elsewhere count on it, so it stays as it is. */
+const DEFAULT = "dark";
+
+/**
+ *   text    a page of running text     panel   a block of code            code    a word of it in a line
+ *   mid     the lesser of two bars     trough  what a bar fills           cover   how well a button on a picture hides it, from 0 to 1
+ *   grain   single dots by the thousand        plate, opening             a sheet with holes, lit from behind
+ *   apart   three hues for a picture that has to tell three things apart and says that they are no phases
+ */
+const usual = (light, { paper, ink, soft, bar, rule, line, well }) => ({
+  text: ink, panel: well, code: line, mid: bar, trough: line, cover: light ? 0.7 : 0.55,
+  grain: light ? rule : ink, plate: light ? soft : line, opening: light ? paper : soft,
+  apart: light ? ["#166b9b", "#ae531b", "#187943"] : ["#67c5ed", "#ed9c65", "#71d9a1"],
 });
+/** Linear light of what a 3D picture has besides its wave, and how strong colours, shadows and brightness are on its paper. */
+const depth = (light) => (light
+  ? { strength: 0.88, shadow: 0.55, gain: 1.6, floor: "#ececef", glass: [0.3, 0.33, 0.42], rim: [0.2, 0.22, 0.28], dot: [0.06, 0.05, 0.09] }
+  : { strength: 1, shadow: 1, gain: 1, floor: "#282828", glass: [0.72, 0.76, 0.86], rim: [0.85, 0.88, 0.95], dot: [1, 1, 1] });
+
+const bytes = (hex) => {
+  const m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex);
+  if (!m) throw new RangeError(`a style's colours are written as #rrggbb, not "${hex}"`);
+  return m.slice(1).map((v) => parseInt(v, 16));
+};
+/** Linear light of a colour, each part from 0 to 1. */
+const linear = (hex) => bytes(hex).map((v) => (v <= 10 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4));
+
+const made = new WeakSet();
+/**
+ * A style as the pictures use it. Added to its colours: `light`, whether its paper is; `ground`, the paper in linear light, for pictures
+ * made of pixels; `veil(a)`, the strong colour at an opacity, and `sheer(a)`, the paper at one; `tone(k, s)`, red, green or blue from 0 to
+ * 255 at the share `s` of the way from the paper to the strong colour; `look`, for a picture in 3D.
+ */
+function make(name, { called = name, look, ...given }) {
+  const paper = linear(given.paper);
+  const light = 0.2126 * paper[0] + 0.7152 * paper[1] + 0.0722 * paper[2] > 0.18;
+  const it = { ...usual(light, given), ...given, name, called, light, ground: Object.freeze(paper) };
+  const [strong, sheet] = [bytes(it.strong), bytes(it.paper)];
+  it.veil = (a) => `rgb(${strong.join(" ")} / ${a})`;
+  it.sheer = (a) => `rgb(${sheet.join(" ")} / ${a})`;
+  it.tone = (k, s) => sheet[k] * (1 - s) + strong[k] * s;
+  it.look = Object.freeze({ ...depth(light), ...look, paper: it.ground, sheet: it.paper, back: Object.freeze(sheet.map((v) => v / 255)), light });
+  made.add(it);
+  return Object.freeze(it);
+}
+const themes = Object.freeze(Object.fromEntries(Object.entries(styles).map(([name, it]) => [name, make(name, it)])));
+
+const own = new WeakMap();
+let count = 0;
+/** A style by its name, or one of your own: an object with the colours above, for one `{ ...themes.light, paper: "#f6efe0" }`. */
 const themeOf = (it) => {
-  if (typeof it === "object") return it;
-  if (!themes[it]) throw new RangeError(`theme can be ${Object.keys(themes).join(" or ")}, not "${it}"`);
+  if (it && typeof it === "object") {
+    if (made.has(it)) return it;
+    if (!own.has(it)) own.set(it, make(`own ${++count}`, it));
+    return own.get(it);
+  }
+  if (!Object.hasOwn(themes, it)) throw new RangeError(`theme can be ${Object.keys(themes).join(" or ")}, not "${it}"`);
   return themes[it];
 };
+
+/** For what is black whatever the page is: a camera's counts, a spectrum. */
+const NIGHT = Object.freeze({ black: "#000000", white: "#ffffff", grey: "#8b8798", veil: (a) => `rgb(0 0 0 / ${a})` });
+
+/** The boards that hang in the room of a headset, which is always dark. */
+const ROOM = Object.freeze({
+  ink: themes.dark.ink, soft: themes.dark.soft, dim: themes.dark.rule, line: themes.dark.line, words: "#b9b6c6",
+  board: "rgb(10 9 14 / 0.82)", solid: "#0a090e", key: "#1b1922", hot: "#3a3747", mark: "#8f8c9c", faint: "rgb(241 239 246 / 0.35)",
+});
+
+/** The documentation on real paper. */
+const PRINT = Object.freeze({ paper: "#ffffff", ink: "#000000", text: "#111111", soft: "#444444", line: "#bbbbbb", panel: "#ffffff" });
+return { SANS, SERIF, PLAIN, PAGE_FONTS, DEFAULT, linear, themes, themeOf, NIGHT, ROOM, PRINT };
+})();
+
+// demos/kit/draw.js
+const m_demos_kit_draw_js = (() => {
+// What pictures drawn with a 2D context share: the styles of style.js, a few strokes, and a context that writes SVG instead of pixels, so that
+// the code that draws a demo on the screen also draws its still.
+
+
+const { SANS } = m_demos_kit_style_js;
 
 const percent = (p) => `${(100 * Math.min(Math.max(p, 0), 1)).toFixed(1)}%`;
 const count = (n) => n.toLocaleString("en-AU");
@@ -5621,7 +5711,7 @@ function png(width, height, rgba) {
   }
   return `data:image/png;base64,${base64(file)}`;
 }
-return { SANS, SERIF, themes, themeOf, percent, count, signed, lowestOf, polyline, disc, glow, pixels, Recorder, png };
+return { NIGHT: m_demos_kit_style_js.NIGHT, SANS: m_demos_kit_style_js.SANS, SERIF: m_demos_kit_style_js.SERIF, themeOf: m_demos_kit_style_js.themeOf, themes: m_demos_kit_style_js.themes, percent, count, signed, lowestOf, polyline, disc, glow, pixels, Recorder, png };
 })();
 
 // demos/kit/define.js
@@ -5826,6 +5916,7 @@ const m_demos_kit_surface_js = (() => {
 
 const { GLSL_COLOUR } = m_demos_kit_colour_js;
 const { Gathered } = m_demos_kit_gathered_js;
+const { themes } = m_demos_kit_style_js;
 
 /** Linear light of what has no phase, where it stands beside what has one. */
 const GREY = [0.44, 0.45, 0.5];
@@ -5882,7 +5973,8 @@ uniform float sign_;
 uniform float part;
 uniform vec2 hue;      // the phase of that share
 uniform float lines;   // floor lines are this far apart
-uniform vec3 paper;    // the background from 0 (black) to 1 (white), then how strong colours and shadows are on it
+uniform vec3 paper;    // the background, in linear light
+uniform vec3 on;       // 1 if that is light and 0 if it is dark, then how strong colours and shadows are on it
 in vec2 at;
 out vec4 colour;
 vec2 field_(vec2 p) { return sampleField(vec2(p.y * cells.y, p.x * cells.x)); }
@@ -5898,15 +5990,15 @@ void main() {
   vec3 normal = normalize(vec3(-slope, 1.0));
   vec3 look = normalize(eye - vec3(world, relief * tall(z)));
   vec3 light = normalize(vec3(-0.35, 0.55, 0.9));
-  float lit = mix(1.0, mix(0.35, 0.6, sign_) + mix(0.85, 0.7, sign_) * max(dot(normal, light), 0.0), min(relief, 1.0) * paper.z);
+  float lit = mix(1.0, mix(0.35, 0.6, sign_) + mix(0.85, 0.7, sign_) * max(dot(normal, light), 0.0), min(relief, 1.0) * on.z);
   float shine = min(relief, 1.0) * pow(max(dot(normal, normalize(light + look)), 0.0), 60.0);
   float glow = 1.0 - exp(-gain * size);
   // Floor lines one pixel wide at any distance.
   vec2 g = abs(fract(world / lines + 0.5) - 0.5) * lines / fwidth(world);
-  float line = mix(0.022, -0.16, paper.x) * (1.0 - min(min(g.x, g.y), 1.0));
+  float line = mix(0.022, -0.16, on.x) * (1.0 - min(min(g.x, g.y), 1.0));
   vec3 tone = part > 0.5 ? mix(vec3(${GREY.map((v) => v.toFixed(2)).join(", ")}), phaseColour(hue), clamp(z.y, 0.0, 1.0)) : phaseColour(z);
-  vec3 wave = tone * lit * paper.y + 0.45 * shine;
-  colour = vec4(encode(mix(vec3(paper.x + line), wave, glow)), 1.0);
+  vec3 wave = tone * lit * on.y + 0.45 * shine;
+  colour = vec4(encode(mix(paper + line, wave, glow)), 1.0);
 }`;
 
 const SOLID_VERTEX = `#version 300 es
@@ -6000,11 +6092,6 @@ function project(m, [x, y, z]) {
   const w = m[3] * x + m[7] * y + m[11] * z + m[15];
   return [(m[0] * x + m[4] * y + m[8] * z + m[12]) / w, (m[1] * x + m[5] * y + m[9] * z + m[13]) / w];
 }
-/** How the 3D pictures look on each theme: linear light, as the shaders take it, and the tints of glass, its edges and dots. */
-const looks = {
-  dark: { paper: 0, strength: 1, shadow: 1, gain: 1, glass: [0.72, 0.76, 0.86], rim: [0.85, 0.88, 0.95], dot: [1, 1, 1] },
-  light: { paper: 1, strength: 0.88, shadow: 0.55, gain: 1.6, glass: [0.3, 0.33, 0.42], rim: [0.2, 0.22, 0.28], dot: [0.06, 0.05, 0.09] },
-};
 
 /** The camera that just fits `points` inside the frame, from the given direction. */
 function fit(points, { yaw, pitch, aspect, margin = 0.94 }) {
@@ -6158,10 +6245,10 @@ class Surface {
     gl.uniform1i(solid.at("round_"), round);
     gl.drawArrays(mode, 0, count);
   }
-  draw({ width, height, view, relief, gain = 2.2, dotSize = 3, hue = 0, look = looks.dark }) {
+  draw({ width, height, view, relief, gain = 2.2, dotSize = 3, hue = 0, look = themes.dark.look }) {
     const { gl, grid, surface, solid } = this;
     gl.viewport(0, 0, width, height);
-    gl.clearColor(look.paper, look.paper, look.paper, 1);
+    gl.clearColor(...look.back, 1);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     gl.enableVertexAttribArray(0);
     if (!grid) return;
@@ -6183,7 +6270,8 @@ class Surface {
     gl.uniform1f(surface.at("part"), this.part ? 1 : 0);
     gl.uniform2f(surface.at("hue"), Math.cos(hue), Math.sin(hue));
     gl.uniform1f(surface.at("lines"), this.lines);
-    gl.uniform3f(surface.at("paper"), look.paper, look.strength, look.shadow);
+    gl.uniform3fv(surface.at("paper"), look.paper);
+    gl.uniform3f(surface.at("on"), look.light ? 1 : 0, look.strength, look.shadow);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.corners);
     gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.index);
@@ -6211,7 +6299,7 @@ class Surface {
     gl.depthMask(true);
   }
 }
-return { GREY, program, MESH, buffer, camera, project, looks, fit, glass, turnedBody, Surface };
+return { GREY, program, MESH, buffer, camera, project, fit, glass, turnedBody, Surface };
 })();
 
 // demos/kit/plain.js
@@ -6221,7 +6309,8 @@ const m_demos_kit_plain_js = (() => {
 
 const { phaseColour } = m_demos_kit_colour_js;
 const { Gathered } = m_demos_kit_gathered_js;
-const { GREY, looks } = m_demos_kit_surface_js;
+const { themes } = m_demos_kit_style_js;
+const { GREY } = m_demos_kit_surface_js;
 
 // Hue and brightness are looked up rather than computed: a frame has 65,000 points and this runs on the page's own thread.
 const HUES = 1024;
@@ -6240,11 +6329,11 @@ const level = (c) => encoded[Math.min(LEVELS, Math.round(c * LEVELS))];
 
 /** Colours `data` (re, im pairs) into the bytes `out`. `size` turns |ψ|² into what brightness follows.
  * With a `hue`, `data` is a height and the share of it that has that phase, as in a `part` surface. */
-function paint(data, out, { gain, size = Math.sqrt, phase = true, hue = null, look = looks.dark }) {
+function paint(data, out, { gain, size = Math.sqrt, phase = true, hue = null, look = themes.dark.look }) {
   const turn = HUES / (2 * Math.PI);
   const { paper, strength } = look;
   gain *= look.gain;
-  const grey = paper ? [0.03, 0.03, 0.05] : [0.92, 0.94, 1];
+  const grey = look.light ? [0.03, 0.03, 0.05] : [0.92, 0.94, 1];
   const own = hue === null ? null : phaseColour(Math.cos(hue), Math.sin(hue));
   for (let i = 0, n = data.length / 2; i < n; i++) {
     const re = data[2 * i];
@@ -6252,16 +6341,16 @@ function paint(data, out, { gain, size = Math.sqrt, phase = true, hue = null, lo
     if (own) {
       const glow = 1 - Math.exp(-gain * Math.abs(re));
       const share = Math.min(Math.max(im, 0), 1);
-      for (let k = 0; k < 3; k++) out[4 * i + k] = level(paper * (1 - glow) + (GREY[k] * (1 - share) + own[k] * share) * strength * glow);
+      for (let k = 0; k < 3; k++) out[4 * i + k] = level(paper[k] * (1 - glow) + (GREY[k] * (1 - share) + own[k] * share) * strength * glow);
       out[4 * i + 3] = 255;
       continue;
     }
     const glow = 1 - Math.exp(-gain * size(re * re + im * im));
     if (phase) {
       const h = 3 * ((Math.round(Math.atan2(im, re) * turn) + HUES) % HUES);
-      for (let k = 0; k < 3; k++) out[4 * i + k] = level(paper * (1 - glow) + hues[h + k] * strength * glow);
+      for (let k = 0; k < 3; k++) out[4 * i + k] = level(paper[k] * (1 - glow) + hues[h + k] * strength * glow);
     } else {
-      for (let k = 0; k < 3; k++) out[4 * i + k] = level(paper * (1 - glow) + grey[k] * glow);
+      for (let k = 0; k < 3; k++) out[4 * i + k] = level(paper[k] * (1 - glow) + grey[k] * glow);
     }
     out[4 * i + 3] = 255;
   }
@@ -6330,11 +6419,10 @@ class PlainSurface {
     if (this.dots.gathered.known(xyz, count) < this.dots.count) this.dots.key = ""; // others than before, so start the layer again
     Object.assign(this.dots, { xyz, count });
   }
-  draw({ width, height, yaw, points, gain = 2.2, dotSize = 3, hue = 0, look = looks.dark }) {
+  draw({ width, height, yaw, points, gain = 2.2, dotSize = 3, hue = 0, look = themes.dark.look }) {
     const { context: c, grid, screen } = this;
-    const dark = look.paper === 0;
     c.setTransform(1, 0, 0, 1, 0, 0);
-    c.fillStyle = dark ? "#000" : "#fff";
+    c.fillStyle = look.sheet;
     c.fillRect(0, 0, width, height);
     if (!grid) return;
     if (this.stale || this.look !== look || this.hue !== hue) {
@@ -6364,13 +6452,13 @@ class PlainSurface {
     // Floor lines, only where the wave is fainter than they are.
     const [xa, xb] = [grid.x[0], grid.x[0] + rows * grid.dx];
     const [ya, yb] = [grid.y[0], grid.y[0] + grid.ny * grid.dy];
-    c.globalCompositeOperation = dark ? "lighten" : "darken";
+    c.globalCompositeOperation = look.light ? "darken" : "lighten";
     c.beginPath();
     const { lines } = this;
     for (let x = lines * Math.ceil(xa / lines); x < xb; x += lines) c.moveTo(x, ya), c.lineTo(x, yb);
     for (let y = lines * Math.ceil(ya / lines); y < yb; y += lines) c.moveTo(xa, y), c.lineTo(xb, y);
     c.lineWidth = pixel;
-    c.strokeStyle = dark ? "#282828" : "#ececef";
+    c.strokeStyle = look.floor;
     c.stroke();
     c.globalCompositeOperation = "source-over";
 
@@ -6422,7 +6510,8 @@ const m_demos_kit_volume_js = (() => {
 // Both take a context, data and sizes, and know nothing about the page.
 
 const { GLSL_COLOUR } = m_demos_kit_colour_js;
-const { buffer, looks, program } = m_demos_kit_surface_js;
+const { themes } = m_demos_kit_style_js;
+const { buffer, program } = m_demos_kit_surface_js;
 
 const GAIN = 20;
 
@@ -6439,7 +6528,8 @@ uniform vec3 eye, right, up, back; // the camera, with the edge of what there is
 uniform vec2 lens;         // half the picture's width and height at a distance of 1
 uniform float gain;
 uniform float cut;         // density below this does not show
-uniform vec2 paper;        // the background from 0 (black) to 1 (white), and how strong colours are on it
+uniform vec3 paper;        // the background, in linear light
+uniform vec2 on;           // 1 if that is light and 0 if it is dark, and how strong colours are on it
 in vec2 at;
 out vec4 colour;
 ${GLSL_COLOUR}
@@ -6466,7 +6556,7 @@ void main() {
       // Shaded by whether the cloud thins out or thickens towards the lamp, which gives it a body.
       vec2 lamp = psi(p + 0.07 * normalize(0.55 * up + 0.35 * back - 0.75 * right));
       float open_ = 1.0 - max(dot(lamp, lamp) - cut, 0.0) / (here + 0.02);
-      light += clear * glow * paper.y * phaseColour(z) * clamp(0.62 + 0.55 * open_, 0.16, 1.25);
+      light += clear * glow * on.y * phaseColour(z) * clamp(0.62 + 0.55 * open_, 0.16, 1.25);
       clear *= 1.0 - glow;
     }
   }
@@ -6474,8 +6564,8 @@ void main() {
   vec3 side = cross(ray, vec3(0.0, 0.0, 1.0));
   float miss = abs(dot(eye, side)) / max(length(side), 1e-6);
   float along = (eye.z - ray.z * dot(eye, ray)) / max(dot(side, side), 1e-6);
-  if (abs(along) < 1.0) light += mix(0.06, -0.45, paper.x) * clear * (1.0 - smoothstep(0.5, 1.5, miss / fwidth(miss)));
-  colour = vec4(encode(light + clear * paper.x), 1.0);
+  if (abs(along) < 1.0) light += mix(0.06, -0.45, on.x) * clear * (1.0 - smoothstep(0.5, 1.5, miss / fwidth(miss)));
+  colour = vec4(encode(light + clear * paper), 1.0);
 }`;
 
 const ATOM = `
@@ -6528,7 +6618,7 @@ class Volume {
     this.quad = buffer(gl, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]));
   }
   /** `own(at)` sets what is particular to the kind of volume. */
-  render({ width, height, yaw, pitch, gain = GAIN, cut = 0, look = looks.dark }, own) {
+  render({ width, height, yaw, pitch, gain = GAIN, cut = 0, look = themes.dark.look }, own) {
     const { gl, program: { p, at } } = this;
     gl.viewport(0, 0, width, height);
     const back = [Math.sin(yaw) * Math.cos(pitch), -Math.cos(yaw) * Math.cos(pitch), Math.sin(pitch)];
@@ -6546,7 +6636,8 @@ class Volume {
     gl.uniform2fv(at("lens"), lens);
     gl.uniform1f(at("gain"), gain);
     gl.uniform1f(at("cut"), cut);
-    gl.uniform2f(at("paper"), look.paper, look.strength);
+    gl.uniform3fv(at("paper"), look.paper);
+    gl.uniform2f(at("on"), look.light ? 1 : 0, look.strength);
     gl.enableVertexAttribArray(0);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.quad);
     gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
@@ -6634,7 +6725,7 @@ const m_demos_kit_soft_js = (() => {
 // JavaScript, for stills. A second or two for each, and the same picture as on the screen.
 
 const { phaseColour } = m_demos_kit_colour_js;
-const { camera, glass, GREY, looks, MESH, project, turnedBody } = m_demos_kit_surface_js;
+const { camera, glass, GREY, MESH, project, turnedBody } = m_demos_kit_surface_js;
 const { Cloud, GAIN } = m_demos_kit_volume_js;
 
 const encode = (v) => 255 * (v <= 0.0031308 ? 12.92 * Math.max(v, 0) : 1.055 * Math.min(v, 1) ** (1 / 2.4) - 0.055);
@@ -6667,7 +6758,7 @@ function sampler({ nx, ny }, data) {
 }
 
 /** What Surface.draw draws, into the RGBA bytes `out`. */
-function softSurface(out, { width, height, view, relief, gain, look = looks.dark, dotSize, grid, data, solids = [], screen = null, dots = null, cut = 1e9, lines = 10, signed = false, part = false, hue = 0 }) {
+function softSurface(out, { width, height, view, relief, gain, look = themes.dark.look, dotSize, grid, data, solids = [], screen = null, dots = null, cut = 1e9, lines = 10, signed = false, part = false, hue = 0 }) {
   const { matrix: m } = view;
   const at = sampler(grid, data);
   const [x0, y0, sx, sy] = [grid.x[0], grid.y[0], grid.nx * grid.dx, grid.ny * grid.dy];
@@ -6724,7 +6815,8 @@ function softSurface(out, { width, height, view, relief, gain, look = looks.dark
     }
   }
   const { paper, strength, shadow } = look;
-  const rgb = new Float32Array(3 * width * height).fill(encode(paper));
+  const rgb = new Float32Array(3 * width * height);
+  for (let i = 0; i < rgb.length; i++) rgb[i] = encode(paper[i % 3]);
   const light = unit([-0.35, 0.55, 0.9]);
   const flat = Math.min(relief, 1);
   const [dp, dq] = [1 / grid.nx, 1 / grid.ny];
@@ -6751,8 +6843,8 @@ function softSurface(out, { width, height, view, relief, gain, look = looks.dark
       const steps = [beside, below].map((o) => (near[o] ? world(o) : [x, y]));
       const reach = [0, 1].map((k) => Math.abs(steps[0][k] - [x, y][k]) + Math.abs(steps[1][k] - [x, y][k]) || 1e-6);
       const g = [x, y].map((v, k) => (Math.abs(v / lines - Math.round(v / lines)) * lines) / reach[k]);
-      const line = mix(0.022, -0.16, paper) * (1 - Math.min(g[0], g[1], 1));
-      tone(z).forEach((v, k) => (rgb[3 * pixel + k] = encode(mix(paper + line, v * lit * strength + 0.45 * shine, shown))));
+      const line = (look.light ? -0.16 : 0.022) * (1 - Math.min(g[0], g[1], 1));
+      tone(z).forEach((v, k) => (rgb[3 * pixel + k] = encode(mix(paper[k] + line, v * lit * strength + 0.45 * shine, shown))));
     }
   }
 
@@ -6856,7 +6948,7 @@ function fromBlock(block, n) {
 }
 
 /** What Cloud.draw or Fog.draw draws, into the RGBA bytes `out`. */
-function softCloud(out, { width, height, atom, block, n, yaw, pitch, beat, gain = GAIN, cut = 0, look = looks.dark }) {
+function softCloud(out, { width, height, atom, block, n, yaw, pitch, beat, gain = GAIN, cut = 0, look = themes.dark.look }) {
   const back = [Math.sin(yaw) * Math.cos(pitch), -Math.cos(yaw) * Math.cos(pitch), Math.sin(pitch)];
   const right = [Math.cos(yaw), Math.sin(yaw), 0];
   const up = [-Math.sin(yaw) * Math.sin(pitch), Math.cos(yaw) * Math.sin(pitch), Math.cos(pitch)];
@@ -6898,8 +6990,8 @@ function softCloud(out, { width, height, atom, block, n, yaw, pitch, beat, gain 
       const across = Math.max(Math.hypot(side[0], side[1]), 1e-6);
       const miss = Math.abs(eye[0] * side[0] + eye[1] * side[1]) / across;
       const along = (eye[2] - ray[2] * b) / across ** 2;
-      const line = Math.abs(along) < 1 && miss < axis ? mix(0.06, -0.45, paper) * clear : 0;
-      for (let k = 0; k < 3; k++) out[q + k] = encode(light[k] + line + clear * paper);
+      const line = Math.abs(along) < 1 && miss < axis ? (look.light ? -0.45 : 0.06) * clear : 0;
+      for (let k = 0; k < 3; k++) out[q + k] = encode(light[k] + line + clear * paper[k]);
       out[q + 3] = 255;
     }
   }
@@ -6916,7 +7008,7 @@ const m_demos_kit_pictures_js = (() => {
 const { Recorder, SANS, SERIF, pixels } = m_demos_kit_draw_js;
 const { PlainSurface } = m_demos_kit_plain_js;
 const { softCloud, softSurface } = m_demos_kit_soft_js;
-const { Surface, camera, fit, looks, project } = m_demos_kit_surface_js;
+const { Surface, camera, fit, project } = m_demos_kit_surface_js;
 const { Cloud, Fog } = m_demos_kit_volume_js;
 
 /*
@@ -7052,7 +7144,7 @@ const surface = (scene, { cut, lines, signed, part, ...more }) => ({
         }
         if (s.dots) g.made.setDots(s.dots, s.dots.length / 3);
         const { width, height } = element;
-        const look = looks[state.theme.name] ?? looks.dark;
+        const look = state.theme.look;
         const dotSize = (2.6 * width) / state.w;
         if (g.flat) {
           g.made.draw({ width, height, yaw: state.home.above ?? 0, points: s.corners(0), gain: s.gain, hue: s.hue, dotSize, look });
@@ -7075,7 +7167,7 @@ const surface = (scene, { cut, lines, signed, part, ...more }) => ({
     pixels(c, {
       width, height, at: [0, 0, state.w, state.h],
       fill: (out) => softSurface(out, {
-        width, height, view, relief, gain: s.gain, look: looks[state.theme.name], dotSize: 2.6 * fine,
+        width, height, view, relief, gain: s.gain, look: state.theme.look, dotSize: 2.6 * fine,
         ...s.field, hue: s.hue, solids: s.solids, screen: s.screen, dots: s.dots, cut, lines, signed, part,
       }),
     });
@@ -7130,7 +7222,7 @@ const cloud = (scene, slice, more) => ({
         if (!g.made) return [];
         const { width, height } = element;
         const s = scene(state);
-        const look = looks[state.theme.name] ?? looks.dark;
+        const look = state.theme.look;
         if (g.flat) {
           const c = g.made;
           c.setTransform(1, 0, 0, 1, 0, 0);
@@ -7156,7 +7248,7 @@ const cloud = (scene, slice, more) => ({
     const s = scene(state);
     const { yaw, pitch } = state.angle;
     const [width, height] = [state.w, state.h].map((v) => Math.round(v * density(1.6, state)));
-    pixels(c, { width, height, at: [0, 0, state.w, state.h], fill: (out) => softCloud(out, { width, height, ...s, yaw, pitch, look: looks[state.theme.name] }) });
+    pixels(c, { width, height, at: [0, 0, state.w, state.h], fill: (out) => softCloud(out, { width, height, ...s, yaw, pitch, look: state.theme.look }) });
     letter(c, pinned(s.pins, across(state)), state);
   },
 });
@@ -9520,7 +9612,7 @@ function draw(c, { frame, params, t, w, h, theme, keep, room }) {
     c.lineTo(x1 + 1, y1);
     c.lineTo(x1 + 1, floor(q[0]));
     c.closePath();
-    c.fillStyle = css(phaseColour(re, im), theme.name === "light" ? 0.8 : 1);
+    c.fillStyle = css(phaseColour(re, im), theme.light ? 0.8 : 1);
     c.fill();
   }
   polyline(c, points, theme.soft, 1.5);
@@ -9534,7 +9626,6 @@ function draw(c, { frame, params, t, w, h, theme, keep, room }) {
 
   // Where it has been, time running down.
   const roof = split + 12;
-  const light = theme.name === "light";
   c.save();
   c.beginPath();
   c.rect(left, roof, right - left, bottom - roof);
@@ -9544,14 +9635,14 @@ function draw(c, { frame, params, t, w, h, theme, keep, room }) {
     fill: (out) => {
       for (let q = 0; q < map.length; q++) {
         const v = q < rows * COLUMNS ? map[q] : 0;
-        out[4 * q] = out[4 * q + 1] = out[4 * q + 2] = light ? 255 - v : v;
+        for (let k = 0; k < 3; k++) out[4 * q + k] = theme.tone(k, v / 255);
         out[4 * q + 3] = 255;
       }
     },
   });
   const y = (s) => roof + (s / PERIODS) * (bottom - roof);
   const curve = Array.from({ length: PERIODS * 32 + 1 }, (_, i) => [x(path[(2 * i) % 64]), y(i / 32)]);
-  polyline(c, curve, theme.name === "light" ? theme.soft : theme.bar, 1.5, [4, 5]);
+  polyline(c, curve, theme.light ? theme.soft : theme.bar, 1.5, [4, 5]);
   c.restore();
   polyline(c, [[left, y(t)], [right, y(t)]], theme.rule, 1);
   c.textAlign = "right";
@@ -9649,12 +9740,12 @@ class Globe {
     const { radius, right, up, back } = this;
     const size = Math.max(1, Math.round(Math.min(2 * radius, most)));
     const light = [-0.4, 0.62, 0.67];
-    const dark = theme.name === "dark";
-    const paper = dark ? 0 : 255;
+    const paper = [0, 1, 2].map((k) => theme.tone(k, 0));
+    const { ground } = theme;
     const fill = (out) => {
       for (let j = 0, q = 0; j < size; j++) {
         for (let i = 0; i < size; i++, q += 4) {
-          out[q] = out[q + 1] = out[q + 2] = paper;
+          for (let k = 0; k < 3; k++) out[q + k] = paper[k];
           out[q + 3] = 255;
           const a = (2 * i + 1) / size - 1;
           const b = 1 - (2 * j + 1) / size;
@@ -9667,8 +9758,8 @@ class Globe {
           const linear = colour(n, lit, d);
           for (let k = 0; k < 3; k++) {
             const shade = own ? linear[k]
-              : dark ? (0.05 + 0.16 * lit + 0.34 * (1 - d) ** 2) * linear[k] : 1 - (0.16 + 0.3 * (1 - lit) + 0.3 * (1 - d) ** 2) * (1 - 0.8 * linear[k]);
-            out[q + k] = paper + (encode(shade) - paper) * edge;
+              : theme.light ? ground[k] - (0.16 + 0.3 * (1 - lit) + 0.3 * (1 - d) ** 2) * (1 - 0.8 * linear[k]) : ground[k] + (0.05 + 0.16 * lit + 0.34 * (1 - d) ** 2) * linear[k];
+            out[q + k] = paper[k] + (encode(shade) - paper[k]) * edge;
           }
         }
       }
@@ -11478,7 +11569,6 @@ function ticks(top) {
 
 function draw(c, { frame: f, params: p, t, w, h, theme, keep, room }) {
   const { left: a, right: b } = plan(w, h, room);
-  const light = theme.name === "light";
   c.font = `13px ${SANS}`;
 
   // Every order's share through the pulse, over the pulse itself.
@@ -11531,12 +11621,12 @@ function draw(c, { frame: f, params: p, t, w, h, theme, keep, room }) {
   // The map.
   const { map } = f;
   pixels(c, {
-    width: map.width, height: map.height, at: [b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0], keep, key: `${map.key}${light}`,
+    width: map.width, height: map.height, at: [b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0], keep, key: `${map.key}${theme.name}`,
     fill: (out) => {
       for (let r = 0, q = 0; r < map.height; r++) {
         for (let i = (map.height - 1 - r) * map.width, k = 0; k < map.width; k++, i++, q += 4) {
           const v = map.data[i];
-          out[q] = out[q + 1] = out[q + 2] = light ? 255 - 0.8 * v : 12 + 0.95 * v;
+          for (let j = 0; j < 3; j++) out[q + j] = theme.tone(j, (theme.light ? 0.8 * v : 12 + 0.95 * v) / 255);
           out[q + 3] = 255;
         }
       }
@@ -11599,7 +11689,6 @@ const { css, phaseColour } = m_demos_kit_colour_js;
 const { SERIF, percent, pixels, polyline } = m_demos_kit_draw_js;
 const { canvas } = m_demos_kit_pictures_js;
 const { paint } = m_demos_kit_plain_js;
-const { looks } = m_demos_kit_surface_js;
 const { CARPET, CarpetRun } = m_demos_sim_js;
 const { UNITS } = m_demos_tunnelling_js;
 
@@ -11696,7 +11785,7 @@ function draw(c, state) {
   const [width, height] = upright ? [FINE, CARPET.rows] : [CARPET.rows, FINE];
   pixels(c, {
     width, height, at, keep: (keep.map ??= {}), key: [nameOf(map), upright, phase, theme.name].join(),
-    fill: (out) => paint(weave(map, upright), out, { gain: GAIN, size: (v) => v, phase, look: looks[theme.name] }),
+    fill: (out) => paint(weave(map, upright), out, { gain: GAIN, size: (v) => v, phase, look: theme.look }),
   });
 
   // |Ψ|² at the chosen time, along the same edge of the carpet that position runs along.
@@ -12289,7 +12378,7 @@ const RULE = Array.from({ length: ROWS }, (_, i) => {
 
 /** Draws such a map on a Globe, with its `rows` and `columns` if it has others than usual: one hue above zero, the opposite one below, brighter as |W| grows by `gain`, turned round the axis by `turn`. */
 function paint(ball, c, { map, rows = ROWS, columns = COLUMNS, theme, keep, key, gain = 1.1, turn = 0 }) {
-  const dark = theme.name === "dark";
+  const { light, ground } = theme;
   const [plus, minus] = [phaseColour(1, 0), phaseColour(-1, 0)];
   ball.skin(c, {
     theme, keep, own: true, most: 340, key,
@@ -12302,8 +12391,8 @@ function paint(ball, c, { map, rows = ROWS, columns = COLUMNS, theme, keep, key,
       const value = (1 - a) * ((1 - b) * at(i, j) + b * at(i, j + 1)) + a * ((1 - b) * at(i + 1, j) + b * at(i + 1, j + 1));
       const glow = 1 - Math.exp(-gain * Math.abs(value));
       const hue = value > 0 ? plus : minus;
-      const glass = dark ? 0.02 + 0.03 * lit + 0.1 * (1 - d) ** 2 : 1 - (0.06 + 0.1 * (1 - lit) + 0.2 * (1 - d) ** 2);
-      return hue.map((q) => glass * (1 - glow) + (dark ? q : 0.85 * q) * glow * (0.88 + 0.3 * lit));
+      const glass = light ? -(0.06 + 0.1 * (1 - lit) + 0.2 * (1 - d) ** 2) : 0.02 + 0.03 * lit + 0.1 * (1 - d) ** 2;
+      return hue.map((q, k) => (ground[k] + glass) * (1 - glow) + (light ? 0.85 * q : q) * glow * (0.88 + 0.3 * lit));
     },
   });
 }
@@ -12659,7 +12748,7 @@ function table(c, { grid, data, V, version, crop, on, theme, keep, gain = 3, tal
   keep.re = finer(data, 2, 0, grid, crop, keep.re);
   keep.im = finer(data, 2, 1, grid, crop, keep.im);
   const { re, im, shade } = keep;
-  const light = theme.name === "light";
+  const { light, ground: paper } = theme;
   const turn = HUES / (2 * Math.PI);
   const strength = light ? 0.88 : 1;
   const bright = gain * (light ? 1.6 : 1);
@@ -12673,11 +12762,10 @@ function table(c, { grid, data, V, version, crop, on, theme, keep, gain = 3, tal
           const [a, b] = [re[q], im[q]];
           const shown = 1 - Math.exp(-bright * Math.sqrt(a * a + b * b));
           const hue = 3 * ((Math.round(Math.atan2(b, a) * turn) + HUES) % HUES);
-          const ground = light ? Math.max(1 - 1.5 * shade[q], 0) : shade[q];
-          const rest = (1 - shown) * ground;
-          out[p] = level(rest + hues[hue] * strength * shown);
-          out[p + 1] = level(rest + hues[hue + 1] * strength * shown);
-          out[p + 2] = level(rest + hues[hue + 2] * strength * shown);
+          for (let k = 0; k < 3; k++) {
+            const ground = light ? Math.max(paper[k] - 1.5 * shade[q], 0) : paper[k] + shade[q];
+            out[p + k] = level((1 - shown) * ground + hues[hue + k] * strength * shown);
+          }
           out[p + 3] = 255;
         }
       }
@@ -15442,8 +15530,8 @@ const it_ = define({
 
 /** The colours of the two sorted piles. */
 const colours = ({ phase, visibility }, theme) => {
-  const grey = theme.name === "dark" ? 0.58 : 0.25;
-  const strength = theme.name === "dark" ? 1 : 0.8;
+  const grey = theme.light ? 0.25 : 0.58;
+  const strength = theme.light ? 0.8 : 1;
   return [0, Math.PI].map((more) => css(phaseColour(Math.cos(phase + more), Math.sin(phase + more)).map((v) => grey + (strength * v - grey) * visibility)));
 };
 
@@ -15476,7 +15564,7 @@ function draw(c, state) {
     return { top, bottom: top + height, split: top + 0.42 * height }; // dots above the split, bars below it
   });
   const colour = colours(frame, theme);
-  const ink = [theme.name === "dark" ? "#c9c6d4" : theme.rule, ...colour];
+  const ink = [theme.grain, ...colour];
 
   // The apparatus: the partner's polariser on the left, the pair's source, and on the right the slits and the screen seen from above.
   const beam = small ? 38 : strip * 0.42;
@@ -16008,11 +16096,10 @@ function renderPlane(c,b,wave,state){
       const q=(first+i)*n+first+side-1-row, v=box((d[q]/A)**params.contrast,0,1);
       if(params.shade==="phase"){
         // The hues of every other demo, over the paper of the theme.
-        const a=3*((Math.round(atan2(wave.im[q],wave.re[q])*HUES/(2*PI))+HUES)%HUES), light=v*v, paper=theme.name==="light"?1-light:0;
-        for(let m=0;m<3;m++)out[p+m]=level(paper+hues[a+m]*light);
+        const a=3*((Math.round(atan2(wave.im[q],wave.re[q])*HUES/(2*PI))+HUES)%HUES), light=v*v;
+        for(let m=0;m<3;m++)out[p+m]=level(theme.ground[m]*(1-light)+hues[a+m]*light);
       }else{
-        const x=Math.round(255*(theme.name==="light"?1-v:v));
-        out[p]=out[p+1]=out[p+2]=x;
+        for(let m=0;m<3;m++)out[p+m]=Math.round(theme.tone(m,v));
       }
       out[p+3]=255;
     }
@@ -16274,7 +16361,6 @@ function draw(c, state) {
   const key = [rows, params.watched, params.from, params.phase, stretch.toFixed(2)].join();
   if (keep.key !== key) Object.assign(keep, { key, light: field(stages, round(stretch * 100) / 100) });
   const { light: { W, H, reach, re, im, all } } = keep;
-  const light = theme.name === "light";
   // Each drop is a pulse that runs down the board over a faint picture of the whole way.
   const share = (t % 1) / LANDS;
   const at = share * (rows + 2.4) - 0.9;
@@ -16294,8 +16380,8 @@ function draw(c, state) {
           const part = whole < 1e-9 ? 0 : own / whole; // what is left of the phase is what there is of colour
           const hue = 3 * ((round(atan2(im[q], re[q]) * turn) + HUES) % HUES);
           for (let k = 0; k < 3; k++) {
-            const tint = (light ? 0.88 : 1) * (part * hues[hue + k] + (1 - part) * (light ? 0.22 : 0.42));
-            data[p + k] = level((light ? 1 - shown : 0) + tint * shown);
+            const tint = (theme.light ? 0.88 : 1) * (part * hues[hue + k] + (1 - part) * (theme.light ? 0.22 : 0.42));
+            data[p + k] = level(theme.ground[k] * (1 - shown) + tint * shown);
           }
           data[p + 3] = 255;
         }
@@ -16423,7 +16509,7 @@ const m_demos_ghost_js = (() => {
 // other beam. In greys, because nothing here is a phase.
 
 const { STORY, choice, define, range } = m_demos_kit_define_js;
-const { count, disc, glow, pixels, polyline } = m_demos_kit_draw_js;
+const { NIGHT, count, disc, glow, pixels, polyline } = m_demos_kit_draw_js;
 const { canvas } = m_demos_kit_pictures_js;
 const { GHOST, GhostRun } = m_demos_sim_js;
 
@@ -16553,9 +16639,9 @@ function draw(c, { frame, params, t, theme, w, h, keep, still, room }) {
   }
   // The object is a plate with openings. Behind it, one detector takes whatever comes through.
   const [ox, oy, side] = at.object;
-  c.fillStyle = theme.name === "dark" ? "#26242f" : theme.soft;
+  c.fillStyle = theme.plate;
   c.fillRect(ox, oy, side, side);
-  c.fillStyle = theme.name === "dark" ? "#b9b5c6" : theme.paper;
+  c.fillStyle = theme.opening;
   for (const [x0, x1, y0, y1] of object) {
     const [a, b] = [inside(at.object, [x0, y1]), inside(at.object, [x1, y0])];
     c.fillRect(a[0] - 0.25, a[1] - 0.25, b[0] - a[0] + 0.5, b[1] - a[1] + 0.5); // touching openings leave no seam
@@ -16572,8 +16658,8 @@ function draw(c, { frame, params, t, theme, w, h, keep, still, room }) {
     const mark = (box, spot, bright) => {
       const [x, y] = inside(box, spot);
       if (x < box[0] || x > box[0] + box[2] || y < box[1] || y > box[1] + box[2]) return;
-      disc(c, x, y, 5, null, "#000000", 5);
-      disc(c, x, y, 5, null, bright ? "#ffffff" : "#8b8798", 2);
+      disc(c, x, y, 5, null, NIGHT.black, 5);
+      disc(c, x, y, 5, null, bright ? NIGHT.white : NIGHT.grey, 2);
     };
     mark(at.object, latest.first, latest.click);
     mark(at.every, latest.second, latest.click);
@@ -17143,7 +17229,7 @@ const it_ = define({
 
 // --- the pictures ---------------------------------------------------------------------------------------------------------------------
 /** The three faces of a column that anyone sees, darker away from the light. */
-const FACES = { dark: [1, 0.42, 0.2], light: [0.92, 0.6, 0.36] };
+const FACES = (light) => (light ? [0.92, 0.6, 0.36] : [1, 0.42, 0.2]);
 
 function draw(c, state) {
   const { frame, w, h, theme, room } = state;
@@ -17199,10 +17285,10 @@ function field(c, { theme, frame }, box) {
   const m = side > 24 ? 0.06 : 0.09; // the gap round a column
   const height = (z) => (z[0] ** 2 + z[1] ** 2) ** 0.5 * tall;
   // Brightness is the size of the amplitude, against the most that a right answer can have.
-  const paints = (z, plain = false) => FACES[theme.name].map((g) => {
+  const paints = (z, plain = false) => FACES(theme.light).map((g) => {
     if (plain) return theme.veil(g);
     const bright = 0.16 + 0.84 * Math.min(Math.hypot(...z) * Math.sqrt(places.length), 1) ** 0.8;
-    return css(phaseColour(z[0], z[1]).map((v) => (theme.name === "dark" ? v * g * bright : 1 - (1 - v * g) * (0.35 + 0.65 * bright))));
+    return css(phaseColour(z[0], z[1]).map((v, k) => theme.ground[k] - (theme.ground[k] - v * g) * (theme.light ? 0.35 + 0.65 * bright : bright)));
   });
   // Columns on one diagonal never hide each other, so each diagonal goes in one go, from the back to the front.
   const columns = (cells, up, [lid, left, near]) => {
@@ -17651,7 +17737,7 @@ function draw(c, { frame, params, w, h, theme, keep, room }) {
   const square = stacked ? Math.min((w - 2 * gutter - gap) / 2, (bottom - top) * 0.56) : Math.min(bottom - top, (w - 2 * gutter) * 0.32);
   const y0 = stacked ? top : top + (bottom - top - square) / 2;
   const from = stacked ? (w - 2 * square - gap) / 2 : gutter;
-  const dark = theme.name === "dark";
+  const { light, ground } = theme;
   c.font = `13px ${SANS}`;
   [["four", params.four === "condensate" && square > 170 ? "Helium-4, condensed" : "Helium-4", from], ["three", "Helium-3", from + square + gap]].forEach(([kind, name, x0]) => {
     c.fillStyle = theme.soft;
@@ -17666,7 +17752,7 @@ function draw(c, { frame, params, w, h, theme, keep, room }) {
             const k = 2 * (i * FIELD + (FIELD - 1 - j));
             const [re, im] = [field[k], field[k + 1]];
             const glow = 0.62 * (1 - Math.exp((-0.9 * (re * re + im * im)) / bright));
-            phaseColour(re, im).forEach((v, n) => (out[4 * q + n] = encode(dark ? v * glow : 1 - glow * 1.25 * (1 - v))));
+            phaseColour(re, im).forEach((v, n) => (out[4 * q + n] = encode(ground[n] - glow * (light ? 1.25 : 1) * (ground[n] - v))));
             out[4 * q + 3] = 255;
           }
         },
@@ -18972,7 +19058,7 @@ function draw(c, state) {
   const level = levelOf(params);
   const on = lay(f.extent, state);
   const { at: [left, up, wideness, tall], put, turned, small } = on;
-  const light = theme.name === "light";
+  const { light, ground } = theme;
   const { points: N, dx, data } = f;
   const { columns, from, to } = BENCH;
   const low = Math.floor(f.extent.y0 / dx) + N / 2;
@@ -18989,14 +19075,14 @@ function draw(c, state) {
           const d = data[q];
           out[p + 3] = 255;
           if (d < 1e-9) {
-            out[p] = out[p + 1] = out[p + 2] = light ? 255 : 0;
+            for (let k = 0; k < 3; k++) out[p + k] = theme.tone(k, 0);
             continue;
           }
           const [a, b] = [data[q + 1], data[q + 2]];
           const shown = 1 - Math.exp(-gain * (d / f.peak) ** 0.8);
           const pure = min(hypot(a, b) / d, 1); // less where clouds of other phases cross
           const hue = 3 * ((round((atan2(b, a) * HUES) / TAU) + HUES) % HUES);
-          for (let k = 0; k < 3; k++) out[p + k] = shade((light ? 1 - shown : 0) + (light ? 0.88 : 1) * shown * (pure * hues[hue + k] + (1 - pure) * 0.5));
+          for (let k = 0; k < 3; k++) out[p + k] = shade(ground[k] * (1 - shown) + (light ? 0.88 : 1) * shown * (pure * hues[hue + k] + (1 - pure) * 0.5));
         }
       }
     },
@@ -20559,9 +20645,9 @@ function plane(c, { map, grid }, { at: [x, y], radius, theme, keep, letters }) {
   const { nx } = grid;
   keep.fine = finer(map, 1, 0, grid, { i0: 0, i1: nx, j0: 0, j1: nx }, keep.fine);
   const size = 2 * nx - 1;
-  const dark = theme.name === "dark";
-  const gain = dark ? 3.5 : 5;
-  const [plus, minus] = [0, 3 * (HUES / 2)].map((h) => [0, 1, 2].map((k) => hues[h + k] * (dark ? 1 : 0.85)));
+  const { light, ground } = theme;
+  const gain = light ? 5 : 3.5;
+  const [plus, minus] = [0, 3 * (HUES / 2)].map((h) => [0, 1, 2].map((k) => hues[h + k] * (light ? 0.85 : 1)));
   pixels(c, {
     width: size, height: size, at: [x - radius, y - radius, 2 * radius, 2 * radius], keep: (keep.sheet ??= {}),
     fill: (out) => {
@@ -20572,7 +20658,7 @@ function plane(c, { map, grid }, { at: [x, y], radius, theme, keep, letters }) {
           const v = a * a + b * b < 1 ? keep.fine[i * size + j] : 0;
           const glow = 1 - Math.exp(-gain * Math.abs(v));
           const hue = v > 0 ? plus : minus;
-          for (let k = 0; k < 3; k++) out[p + k] = level((dark ? 0 : 1 - glow) + hue[k] * glow);
+          for (let k = 0; k < 3; k++) out[p + k] = level(ground[k] * (1 - glow) + hue[k] * glow);
           out[p + 3] = 255;
         }
       }
@@ -22305,7 +22391,7 @@ const it_ = define({
 
 const tint = ([x, y]) => css(phaseColour(x, y));
 /** Darker on paper, so that thin coloured lines still show. */
-const ink = (arrow, theme) => (theme.name === "light" ? css(phaseColour(...arrow), 0.62) : tint(arrow));
+const ink = (arrow, theme) => (theme.light ? css(phaseColour(...arrow), 0.62) : tint(arrow));
 
 function draw(c, { frame, params, w, h, theme, room }) {
   const small = w < 620;
@@ -23372,7 +23458,7 @@ function orbital(c, { x, y, r }, { frame: { wave, key, seat }, theme, keep, rati
   const n = min(ceil(2 * r * (still ? 1 : ratio)), 150);
   const [ca, sa, cb, sb] = [Math.cos(0.5), sin(0.5), Math.cos(0.4), sin(0.4)];
   const hues = [phaseColour(1, 0), phaseColour(-1, 0)];
-  const paper = theme.name === "dark" ? 0 : 1;
+  const { ground } = theme;
   const encode = (v) => 255 * (v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055);
   pixels(c, {
     width: n, height: n, at: [x - r, y - r, 2 * r, 2 * r], keep: (keep.orbital ??= {}), key: `${key} ${seat} ${wave[8]} ${wave[20]} ${theme.name} ${n} ${w}`,
@@ -23393,7 +23479,7 @@ function orbital(c, { x, y, r }, { frame: { wave, key, seat }, theme, keep, rati
           }
           const light = clamp(abs(most)) ** 0.9;
           const hue = hues[most < 0 ? 1 : 0];
-          for (let q = 0; q < 3; q++) out[4 * (j * n + i) + q] = encode(clamp(paper + (hue[q] * (paper ? 0.62 : 1) - paper) * light));
+          for (let q = 0; q < 3; q++) out[4 * (j * n + i) + q] = encode(clamp(ground[q] + (hue[q] * (theme.light ? 0.62 : 1) - ground[q]) * light));
           out[4 * (j * n + i) + 3] = 255;
         }
       }
@@ -23651,7 +23737,7 @@ function holding(c, L, { keep: { spot: { x, y, touch } }, theme }, { key, energy
 function tag(c, text, [x, y], px, right, theme, light = 1) {
   c.font = `600 ${px.toFixed(1)}px ${SANS}`;
   const wide = c.measureText(text).width;
-  c.fillStyle = theme.name === "dark" ? `rgb(0 0 0 / ${0.75 * light})` : `rgb(255 255 255 / ${0.8 * light})`;
+  c.fillStyle = theme.sheer((theme.light ? 0.8 : 0.75) * light);
   c.fillRect(right ? x - 4 : x - wide - 4, y - px, wide + 8, 1.35 * px);
   c.fillStyle = theme.veil(light.toFixed(3));
   c.textAlign = right ? "left" : "right";
@@ -23720,7 +23806,7 @@ function shine(c, L, all, state) {
   const [x, y] = mix(way.start, way.end, 0.5);
   const s = age / life;
   const seen = lightName(flash.lost) !== "infrared" && flash.lost < 3.26;
-  const [red, green, blue] = seen ? css(light(NM / flash.lost).map((v) => (theme.name === "dark" ? 0.1 + 1.6 * v : 0.6 * v))).match(/[\d.]+/g) : theme.veil(1).match(/\d+/g);
+  const [red, green, blue] = seen ? css(light(NM / flash.lost).map((v) => (theme.light ? 0.6 * v : 0.1 + 1.6 * v))).match(/[\d.]+/g) : theme.veil(1).match(/\d+/g);
   const veil = (a) => `rgb(${red} ${green} ${blue} / ${a.toFixed(3)})`;
   const bright = 0.35 + 0.65 * min(much, 1);
   if (age < 0.45) {
@@ -23765,7 +23851,7 @@ function speak(c, L, { frame, params, theme, still }) {
   const { z, left } = frame;
   const all = z === RULES[params.rule].last;
   const lines = [all ? "The whole table" : `You reached ${name(z)}`, all && params.clock === "race" ? `with ${left.toFixed(1)} s left` : `element ${z} of ${RULES[params.rule].last}, ${standing(frame)}`, "Press to play again"];
-  c.fillStyle = theme.name === "dark" ? "rgb(0 0 0 / 0.9)" : "rgb(255 255 255 / 0.92)";
+  c.fillStyle = theme.sheer(theme.light ? 0.92 : 0.9);
   const middle = L.x + L.wide / 2;
   const line = min(0.16 * space.h, 2.6 * font);
   const across = min(L.wide, 15 * line);
@@ -24160,7 +24246,7 @@ function draw(c, { frame, params, w, h, theme, keep, still, room }) {
   const [sa, sb] = [1 / (4 * sharp[0] ** 2), 1 / (4 * sharp[1] ** 2)];
   // Which lab point a pixel shows: the jump undone, which is linear.
   const [ex, ey] = [carry([1, 0], -s), carry([0, 1], -s)];
-  const light = theme.name === "light";
+  const { light, ground } = theme;
   pixels(c, {
     width: cells, height: cells, at: [map.x, map.y, side, side], keep,
     fill: (out) => {
@@ -24178,7 +24264,7 @@ function draw(c, { frame, params, w, h, theme, keep, still, room }) {
           const glow = Math.min(1.5 * Math.hypot(re, im), 1);
           const rgb = glow > 0.004 ? phaseColour(re, im) : [0, 0, 0];
           for (let k = 0; k < 3; k++) {
-            const lit = light ? 1 - glow * (1 - rgb[k] * 0.8) : rgb[k] * glow;
+            const lit = ground[k] - glow * (ground[k] - rgb[k] * (light ? 0.8 : 1));
             out[q + k] = 255 * (lit <= 0.0031308 ? 12.92 * lit : 1.055 * Math.min(lit, 1) ** (1 / 2.4) - 0.055);
           }
           out[q + 3] = 255;
@@ -24699,7 +24785,7 @@ const it_ = define({
 /** The amplitudes of the readings, across, for the comb's first few teeth, downwards on a logarithmic scale up to all of them. */
 function fringes({ period, qubits, offset, teeth, size }, wide, theme) {
   const register = qm.shor.register({ period, qubits });
-  const dark = theme.name === "dark";
+  const { light, ground } = theme;
   const encode = (v) => 255 * (v <= 0.0031308 ? 12.92 * v : 1.055 * Math.min(v, 1) ** (1 / 2.4) - 0.055);
   // A column that covers many readings shows the one nearest to a peak, if it has one, so that no line is lost.
   const shown = Array.from({ length: wide }, (_, i) => {
@@ -24726,7 +24812,7 @@ function fringes({ period, qubits, offset, teeth, size }, wide, theme) {
         }
       }
       const bright = Math.min(Math.sqrt(much) * scale, 1) ** 1.3;
-      phaseColour(re, im).forEach((v, k) => (out[q + k] = encode(dark ? v * bright : 1 - bright * (1 - 0.85 * v))));
+      phaseColour(re, im).forEach((v, k) => (out[q + k] = encode(ground[k] - bright * (ground[k] - (light ? 0.85 : 1) * v))));
       out[q + 3] = 255;
     }
   };
@@ -24873,7 +24959,7 @@ const m_demos_starlight_js = (() => {
 
 const { STORY, choice, define, range } = m_demos_kit_define_js;
 const { css } = m_demos_kit_colour_js;
-const { SANS, SERIF, count, disc, glow, polyline } = m_demos_kit_draw_js;
+const { NIGHT, SANS, SERIF, count, disc, glow, polyline } = m_demos_kit_draw_js;
 const { inTurn } = m_demos_kit_effects_js;
 const { canvas } = m_demos_kit_pictures_js;
 const { CLASSES, KINDS, MEASURED, RANGE, apart, glowing, hydrogenLevel, hydrogenLine, light, ready, star } = m_demos_spectra_js;
@@ -25064,7 +25150,7 @@ const hue = (nm) => {
   if (!hues.has(key)) hues.set(key, css(light(key)));
   return hues.get(key);
 };
-const BLACK = (a) => `rgb(0 0 0 / ${a})`; // the dark between lines is dark on either theme
+const BLACK = NIGHT.veil; // the dark between lines is dark on every theme
 
 /** Words within a width, line after line, each at most `most` lines; returns the y after the last. */
 function write(c, text, x, y, wide, step) {
@@ -25281,7 +25367,7 @@ function draw(c, state) {
     for (const nm of tried.missing) {
       polyline(c, [[at(nm), sy], [at(nm), y + tall]], theme.ink, 1.2, [4, 3]);
       disc(c, at(nm), y + tall / 2, 6 * unit, null, BLACK(1), 3.6);
-      disc(c, at(nm), y + tall / 2, 6 * unit, null, theme.name === "dark" ? theme.strong : theme.paper, 1.8);
+      disc(c, at(nm), y + tall / 2, 6 * unit, null, NIGHT.white, 1.8);
     }
     c.globalAlpha = 1;
   }
@@ -26343,8 +26429,7 @@ const it_ = define({
 
 function draw(c, { frame: f, params: p, w, h, theme, room }) {
   const m = missionOf(p), narrow = w < 570, bottom = Math.max(118, h - room - (room ? (narrow ? 58 : 8) : 0)), short = bottom < 235, gap = narrow ? 12 : 25;
-  const dark = theme.name !== "light";
-  const colors = dark ? ["#67c5ed", "#ed9c65", "#71d9a1"] : ["#166b9b", "#ae531b", "#187943"];
+  const colors = theme.apart; // no phases, as the notes say
   const [blue, orange, green] = colors;
   const x = [w * 0.19, w * 0.5, w * 0.81], cy = short ? 32 : bottom * 0.28;
   const radius = short ? 11 : Math.max(12, Math.min(32, w * 0.07, bottom * 0.10));
@@ -27196,14 +27281,13 @@ function draw(c, { frame: f, params: p, w, h, theme, keep, room }) {
 
   // The same for every ω_m.
   const { map } = f;
-  const bright = theme.name === "light";
   pixels(c, {
-    width: map.columns, height: map.rows, at: [m.x0, m.y0, m.x1 - m.x0, m.y1 - m.y0], keep, key: `${map.key}${bright}`,
+    width: map.columns, height: map.rows, at: [m.x0, m.y0, m.x1 - m.x0, m.y1 - m.y0], keep, key: `${map.key}${theme.name}`,
     fill: (out) => {
       for (let r = 0, q = 0; r < map.rows; r++) {
         for (let i = (map.rows - 1 - r) * map.columns, k = 0; k < map.columns; k++, i++, q += 4) {
-          const v = 255 * Math.min(Math.max(map.data[i], 0), 1);
-          out[q] = out[q + 1] = out[q + 2] = bright ? 255 - 0.8 * v : 12 + 0.95 * v;
+          const v = Math.min(Math.max(map.data[i], 0), 1);
+          for (let j = 0; j < 3; j++) out[q + j] = theme.tone(j, theme.light ? 0.8 * v : 12 / 255 + 0.95 * v);
           out[q + 3] = 255;
         }
       }
@@ -30292,7 +30376,7 @@ const m_demos_kit_film_js = (() => {
 // slow the demo or large the picture. `recording` takes what a view shows while it shows it, for what a hand has done.
 
 const { settle } = m_demos_kit_define_js;
-const { themeOf } = m_demos_kit_draw_js;
+const { DEFAULT, themeOf } = m_demos_kit_style_js;
 const { connect } = m_demos_kit_line_js;
 const { mp4 } = m_demos_kit_mp4_js;
 const { Turntable, letter } = m_demos_kit_pictures_js;
@@ -30322,7 +30406,7 @@ const sized = ({ width = 1920, height = 1080 }) => [width, height].map((v) => {
 
 /** One of a demo's pictures on a canvas of its own, which is on no page, drawn as on the screen but without anything for a hand. */
 class Easel {
-  constructor(demo, { picture = "stage", points, theme = "dark", yaw = null, pitch = null, above = 0, ...size }) {
+  constructor(demo, { picture = "stage", points, theme = DEFAULT, yaw = null, pitch = null, above = 0, ...size }) {
     this.picture = demo.pictures[picture];
     if (!this.picture) throw new RangeError(`demo ${demo.name}: its pictures are ${Object.keys(demo.pictures).join(", ")}, not "${picture}"`);
     const [width, height] = sized(size);
@@ -30453,7 +30537,7 @@ async function film(demo, options = {}) {
     const name = (end) => `qmkit-${demo.name}${easel ? `-${width}x${height}` : ""}.${end}`;
     if (as === "numbers") return { blob: new Blob([numbers], { type: "text/csv" }), name: name("csv"), type: "text/csv", ...about };
     if (as === "frames") {
-      const { from = 0, theme = "dark", picture: which = "stage" } = options;
+      const { from = 0, theme = DEFAULT, picture: which = "stage" } = options;
       await to.zip.add("numbers.csv", numbers);
       await to.zip.add("settings.json", `${JSON.stringify({ demo: demo.name, params, seed, from, speed, fps, theme: themeOf(theme).name, picture: which, width, height, ...about }, null, 2)}\n`);
     }
@@ -30664,30 +30748,30 @@ const m_demos_kit_mount_js = (() => {
 // It keeps to its element. It sets nothing global, asks nothing of the page's styles, and destroy() leaves nothing behind.
 
 const { holds, settle } = m_demos_kit_define_js;
-const { themeOf } = m_demos_kit_draw_js;
 const { play: sound } = m_demos_kit_effects_js;
 const { film, picture, recording, within } = m_demos_kit_film_js;
 const { connect } = m_demos_kit_line_js;
 const { Turntable, draw: drawStill } = m_demos_kit_pictures_js;
 const { stepOf } = m_demos_kit_run_js;
 const { device, wake } = m_demos_kit_sound_js;
+const { DEFAULT, PLAIN, SERIF, themeOf } = m_demos_kit_style_js;
 
 // :where() has no weight of its own, so any rule of the page's wins over these.
 const STYLE = `
 :where(.qmkit-picture) { position: relative; width: 100%; height: 100%; overflow: hidden; }
 :where(.qmkit-picture canvas) { display: block; width: 100%; height: 100%; touch-action: pan-y; }
-:where(.qmkit-pin) { position: absolute; transform: translate(-50%, -50%); pointer-events: none; font: italic calc(19px * var(--qmkit-size, 1))/1 "STIX Two Text", "Times New Roman", serif; }
-:where(.qmkit-notice) { position: absolute; inset: 0 0 auto; margin: 0; padding: 4px 8px; font: calc(14px * var(--qmkit-size, 1))/1.4 system-ui, sans-serif; }
+:where(.qmkit-pin) { position: absolute; transform: translate(-50%, -50%); pointer-events: none; font: italic calc(19px * var(--qmkit-size, 1))/1 ${SERIF}; }
+:where(.qmkit-notice) { position: absolute; inset: 0 0 auto; margin: 0; padding: 4px 8px; font: calc(14px * var(--qmkit-size, 1))/1.4 ${PLAIN}; }
 :where(.qmkit-buttons) { position: absolute; left: 12px; right: 12px; bottom: 12px; display: flex; flex-wrap: wrap; gap: 8px; pointer-events: none; }
-:where(.qmkit-buttons button) { pointer-events: auto; min-height: 44px; padding: 0 16px; font: 15px system-ui, sans-serif; color: inherit; background: none; border: 1px solid currentcolor; border-radius: 6px; cursor: pointer; }
+:where(.qmkit-buttons button) { pointer-events: auto; min-height: 44px; padding: 0 16px; font: 15px ${PLAIN}; color: inherit; background: none; border: 1px solid currentcolor; border-radius: 6px; cursor: pointer; }
 :where(.qmkit-buttons.qmkit-tools) { top: 12px; bottom: auto; }
 :where(.qmkit-buttons button[aria-pressed="true"], .qmkit-buttons button.qmkit-main) { color: var(--qmkit-paper); background: var(--qmkit-ink); }
 :where(.qmkit-buttons button:disabled) { opacity: 0.4; cursor: default; }
 :where(.qmkit-buttons button.qmkit-hold) { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 :where(.qmkit-buttons button.qmkit-sound) { width: 44px; margin-left: auto; padding: 0; display: grid; place-items: center; }
 :where(.qmkit-sound svg) { width: 24px; height: 24px; fill: none; stroke: currentcolor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-:where(.qmkit-hint) { position: absolute; right: 12px; text-wrap: balance; max-width: min(300px, calc(100% - 24px)); padding: 10px 14px; font: 15px/1.4 system-ui, sans-serif; color: var(--qmkit-paper); background: var(--qmkit-ink); border-radius: 6px; pointer-events: none; transition: opacity 0.4s; }
-:where(.qmkit-caption) { margin: 0.5em 0 0; font: calc(14px * var(--qmkit-size, 1))/1.45 system-ui, sans-serif; }
+:where(.qmkit-hint) { position: absolute; right: 12px; text-wrap: balance; max-width: min(300px, calc(100% - 24px)); padding: 10px 14px; font: 15px/1.4 ${PLAIN}; color: var(--qmkit-paper); background: var(--qmkit-ink); border-radius: 6px; pointer-events: none; transition: opacity 0.4s; }
+:where(.qmkit-caption) { margin: 0.5em 0 0; font: calc(14px * var(--qmkit-size, 1))/1.45 ${PLAIN}; }
 :where(.qmkit-picture, .qmkit-buttons, .qmkit-caption) [hidden], :where(.qmkit-notice)[hidden] { display: none; }`;
 
 const make = (tag, name, parent, text) => {
@@ -30906,7 +30990,7 @@ class Shown {
  *   speed      how fast it plays, against its usual pace
  *   seed       a whole number: the same settings and time then always give the same picture. What the settings leave to the device,
  *              the backend and the grid, is then the same on every device too
- *   theme      "dark" or "light"
+ *   theme      "dark", "light" or any other style of style.js, or an object of your own with its colours
  *   picture    which of the demo's pictures; "stage", the main one, if left out
  *   units      how many points wide the picture is laid out, so that its words grow and shrink with it. Without it a point is a CSS
  *              pixel and words keep their size
@@ -30956,7 +31040,7 @@ class View {
   #waiting = [];
   #sounds = false;
   #leapt = false; // whether the frame on its way is of a time that was gone to, and not played up to
-  constructor(element, demo, { params = {}, time = null, play, seed = null, speed = 1, theme = "dark", picture = "stage", watch = element, worker: off = true, sound: loud = null, hint = false, ...look } = {}) {
+  constructor(element, demo, { params = {}, time = null, play, seed = null, speed = 1, theme = DEFAULT, picture = "stage", watch = element, worker: off = true, sound: loud = null, hint = false, ...look } = {}) {
     this.demo = demo;
     const { hear, needed, setting } = demo.sound ?? {};
     this.params = settle(demo, setting ? { [setting]: loud ? "on" : "off", ...params } : params);
@@ -31150,6 +31234,7 @@ class View {
   set theme(name) {
     this.theme_ = themeOf(name);
     this.resize();
+    this.#tell("theme");
   }
   /** Whether it is heard. Switch it on from a press of the reader's, because browsers let nothing sound before one. */
   get sound() {
@@ -31220,8 +31305,8 @@ class View {
     return { picture: this.#pictured, ...within(canvas.width, canvas.height), ...(table && { yaw: table.yaw, pitch: table.pitch, above: table.above }), ...rest, theme: themeOf(theme) };
   }
   /**
-   * Calls `f(view)` on each "frame", on each "play" for starts and stops, on "way" while it works towards a time, on "sound" when that is
-   * switched, and on "gone" when it is destroyed. Returns what stops the calls.
+   * Calls `f(view)` on each "frame", on each "play" for starts and stops, on "way" while it works towards a time, on "sound" and "theme" when
+   * those are changed, and on "gone" when it is destroyed. Returns what stops the calls.
    */
   on(type, f) {
     if (!this.#heard.has(type)) this.#heard.set(type, new Set());
@@ -31559,7 +31644,7 @@ return { mount, View, playButton };
 const m_demos_kit_still_js = (() => {
 // A still picture of a demo as SVG text, for a PDF, for print, or for a page before its scripts run. Works in Node.
 
-const { themeOf } = m_demos_kit_draw_js;
+const { themeOf } = m_demos_kit_style_js;
 const { draw } = m_demos_kit_pictures_js;
 const { Run } = m_demos_kit_run_js;
 
@@ -31582,6 +31667,7 @@ const m_demos_kit_given_js = (() => {
 // same names, the demo's own settings and those in OWN.
 
 const { settle } = m_demos_kit_define_js;
+const { themes } = m_demos_kit_style_js;
 
 /** What every demo can be given besides its own settings. */
 const OWN = ["time", "play", "seed", "theme", "picture", "points", "yaw", "pitch", "above", "sound"];
@@ -31640,7 +31726,7 @@ function read(demo, search) {
     params: kept, time: numeric("time") && Math.max(number("time"), 0), seed: numeric("seed"),
     play: own.play === undefined || yes(own.play) ? undefined : false, // it plays by itself, but never for a reader who has asked for less motion
     sound: own.sound === undefined ? undefined : yes(own.sound),
-    theme: allowed("theme", (v) => ["dark", "light"].includes(v), "can be dark or light"),
+    theme: allowed("theme", (v) => Object.hasOwn(themes, v), `can be ${Object.keys(themes).join(" or ")}`),
     picture: allowed("picture", (v) => Object.hasOwn(demo.pictures, v), `can be ${Object.keys(demo.pictures).join(" or ")}`),
   };
   for (const name of ["yaw", "pitch", "above"]) if (numeric(name) !== undefined) options[name] = angles[name];
@@ -31882,6 +31968,7 @@ const m_demos_kit_advanced_js = (() => {
 
 const { controls, make, put } = m_demos_kit_controls_js;
 const { choice, usual } = m_demos_kit_define_js;
+const { DEFAULT, themes } = m_demos_kit_style_js;
 
 const DEGREE = Math.PI / 180;
 const tidy = (v) => (typeof v === "number" ? +v.toPrecision(6) : v);
@@ -31911,6 +31998,8 @@ function seen({ main: { table }, shown }) {
 }
 /** Which picture it shows, if not the main one. */
 const pictured = ({ demo, main }) => Object.keys(demo.pictures).slice(1).filter((name) => demo.pictures[name] === main.picture).map((name) => ["picture", name]);
+/** Its style, if that has a name and is not the usual one. */
+const styled = ({ theme: { name } }) => (name !== DEFAULT && Object.hasOwn(themes, name) ? [["theme", name]] : []);
 const SITE = "https://tonyxtyan.github.io/QMKit/embed/";
 /** What `view` shows as names and values, as an address or a slide has them. */
 const pairs = (view) => [
@@ -31919,7 +32008,7 @@ const pairs = (view) => [
 ];
 /** A frame for a page elsewhere that shows what `view` shows: see docs/embed.md. */
 function asFrame(view) {
-  const all = [...pairs(view), ...(view.theme.name === "dark" ? [] : [["theme", view.theme.name]]), ...(view.probing === null ? [] : [["stay", "on"], ["controls", "on"]])];
+  const all = [...pairs(view), ...styled(view), ...(view.probing === null ? [] : [["stay", "on"], ["controls", "on"]])];
   const title = view.demo.title.replaceAll("&", "&amp;").replaceAll('"', "&quot;");
   return `<iframe src="${SITE}${view.demo.name}/?${all.map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join("&")}" title="${title}"\n  style="width: 100%; height: 480px; border: 0" loading="lazy"></iframe>`;
 }
@@ -31932,7 +32021,7 @@ function asPage(view) {
     `seed: ${view.seed}`,
     ...(view.speed === 1 ? [] : [`speed: ${view.speed}`]),
     ...pictured(view).map(([k, v]) => `${k}: "${v}"`),
-    ...(view.theme.name === "dark" ? [] : [`theme: "${view.theme.name}"`]),
+    ...styled(view).map(([k, v]) => `${k}: "${v}"`),
     ...seen(view).map(([k, v]) => `${k}: ${+v.toFixed(3)}`),
   ];
   return `mount(element, "${view.demo.name}", { ${more.join(", ")} });`;
@@ -32078,6 +32167,7 @@ const { SPEEDS, form, part } = m_demos_kit_advanced_js;
 const { controls, make, put } = m_demos_kit_controls_js;
 const { choice, range } = m_demos_kit_define_js;
 const { within } = m_demos_kit_film_js;
+const { DEFAULT, themes } = m_demos_kit_style_js;
 
 const SIZES = [["here", "As it shows"], ["1280x720", "1280 × 720"], ["1920x1080", "1920 × 1080"], ["3840x2160", "3840 × 2160"], ["1080x1080", "Square"], ["1080x1920", "Upright"]];
 const WORDS = { film: "Make the film", frames: "Save the frames", picture: "Save the picture", numbers: "Save the numbers" };
@@ -32089,7 +32179,8 @@ const megabytes = (blob) => (blob.size < 1e6 ? `${Math.max(1, Math.round(blob.si
 function saving(view, parent) {
   const { demo } = view;
   const it = part(parent, "saving", "Save a picture or a film", (box) => {
-    const given = { what: "film", size: "1920x1080", theme: view.theme.name, fps: 30, speed: 1, from: 0, seconds: null };
+    const here = () => (Object.hasOwn(themes, view.theme.name) ? view.theme.name : DEFAULT);
+    const given = { what: "film", size: "1920x1080", theme: here(), fps: 30, speed: 1, from: 0, seconds: null };
     /** From `from` to the end of the run, or ten seconds of one that has none. */
     const whole = () => {
       const left = (view.end - given.from) / (view.pace * given.speed);
@@ -32098,7 +32189,7 @@ function saving(view, parent) {
     const settings = {
       what: choice("What to save", [["film", "Film"], ["frames", "Frames"], ["picture", "Picture"], ["numbers", "Numbers"]], "film"),
       size: choice("Size", SIZES, "1920x1080", { when: drawn }),
-      theme: choice("Background", [["dark", "Black"], ["light", "White"]], "dark", { when: drawn }),
+      theme: choice("Background", Object.values(themes).map((it) => [it.name, it.called]), DEFAULT, { when: drawn }),
       from: range("Starts at", [0, 1, 1e-3], 0, { exact: true, unit: demo.clock.unit, when: moving }),
       seconds: range("Lasts", [0.5, 60, 0.5], 10, { exact: true, unit: "s", when: moving }),
       speed: choice("Speed", SPEEDS, 1, { when: moving }),
@@ -32231,6 +32322,7 @@ function saving(view, parent) {
         numbers: `A CSV table of the readings at ${count} times, with nothing drawn.`,
       }[at] + (view.worked && moving(given) ? " It leaves out what you did by hand: for that, record it live." : ""));
     };
+    view.on("theme", () => change({ theme: here() }));
     return show;
   });
   view.on("frame", it.follow);

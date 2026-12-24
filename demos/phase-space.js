@@ -346,7 +346,7 @@ const RULE = Array.from({ length: ROWS }, (_, i) => {
 
 /** Draws such a map on a Globe, with its `rows` and `columns` if it has others than usual: one hue above zero, the opposite one below, brighter as |W| grows by `gain`, turned round the axis by `turn`. */
 export function paint(ball, c, { map, rows = ROWS, columns = COLUMNS, theme, keep, key, gain = 1.1, turn = 0 }) {
-  const dark = theme.name === "dark";
+  const { light, ground } = theme;
   const [plus, minus] = [phaseColour(1, 0), phaseColour(-1, 0)];
   ball.skin(c, {
     theme, keep, own: true, most: 340, key,
@@ -359,8 +359,8 @@ export function paint(ball, c, { map, rows = ROWS, columns = COLUMNS, theme, kee
       const value = (1 - a) * ((1 - b) * at(i, j) + b * at(i, j + 1)) + a * ((1 - b) * at(i + 1, j) + b * at(i + 1, j + 1));
       const glow = 1 - Math.exp(-gain * Math.abs(value));
       const hue = value > 0 ? plus : minus;
-      const glass = dark ? 0.02 + 0.03 * lit + 0.1 * (1 - d) ** 2 : 1 - (0.06 + 0.1 * (1 - lit) + 0.2 * (1 - d) ** 2);
-      return hue.map((q) => glass * (1 - glow) + (dark ? q : 0.85 * q) * glow * (0.88 + 0.3 * lit));
+      const glass = light ? -(0.06 + 0.1 * (1 - lit) + 0.2 * (1 - d) ** 2) : 0.02 + 0.03 * lit + 0.1 * (1 - d) ** 2;
+      return hue.map((q, k) => (ground[k] + glass) * (1 - glow) + (light ? 0.85 * q : q) * glow * (0.88 + 0.3 * lit));
     },
   });
 }

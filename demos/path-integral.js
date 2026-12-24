@@ -206,7 +206,7 @@ export default define({
 
 const tint = ([x, y]) => css(phaseColour(x, y));
 /** Darker on paper, so that thin coloured lines still show. */
-const ink = (arrow, theme) => (theme.name === "light" ? css(phaseColour(...arrow), 0.62) : tint(arrow));
+const ink = (arrow, theme) => (theme.light ? css(phaseColour(...arrow), 0.62) : tint(arrow));
 
 function draw(c, { frame, params, w, h, theme, room }) {
   const small = w < 620;

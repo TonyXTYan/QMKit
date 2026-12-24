@@ -3,6 +3,7 @@
 import * as qm from "../js/qmkit.js";
 import sculptor from "../demos/sculptor.js";
 import { range } from "../demos/kit/define.js";
+import { ROOM } from "../demos/kit/style.js";
 import { Baker, table } from "./kit/fog.js";
 import { sign } from "./kit/board.js";
 import { after, clamp, cross, dot, fromTo, length, place, sub, times, turnAbout, turned, unit } from "./kit/math.js";
@@ -18,7 +19,7 @@ const SPOTS = KEYS.map((_, i) => {
   const a = ((207 - (234 * i) / (KEYS.length - 1)) * Math.PI) / 180;
   return [Math.cos(a), Math.sin(a), 0];
 });
-const SOFT = "#a9a6b6";
+const SOFT = ROOM.soft;
 const thin = 0.12; // the density below which nothing shows, and how solid the rest is: as in the demo
 const GAIN = 44;
 const SETTINGS = {

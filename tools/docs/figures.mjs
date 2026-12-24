@@ -7,8 +7,9 @@
 import { writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import * as qm from "../../js/qmkit.js";
+import { DEFAULT, themes } from "../../demos/kit/style.js";
 
-const INK = "#f1eff6", SOFT = "#a9a6b6", LINE = "#34323f";
+const { ink: INK, soft: SOFT, line: LINE, panel: PANEL } = themes[DEFAULT];
 const safe = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;");
 const n1 = (v) => String(Math.round(v * 10) / 10);
 
@@ -33,7 +34,7 @@ function plot({ w = 760, h = 340, box = [70, 44, 24, 52], x, y, lines, notes = [
     ...notes.map(([a, b, words, more]) => text(X(a) + (more?.dx ?? 0), Y(b) + (more?.dy ?? 0), words, { fill: INK, ...more })),
   ];
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" font-family="-apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="14">
-<rect width="${w}" height="${h}" rx="6" fill="#131219"/>
+<rect width="${w}" height="${h}" rx="6" fill="${PANEL}"/>
 ${parts.filter(Boolean).join("\n")}
 </svg>
 `;
@@ -67,7 +68,7 @@ const density = (psi) => psi.re.map((re, i) => re * re + psi.im[i] ** 2);
   for (const x of [-20, -10, 0, 10, 20]) parts.push(`<text x="${n1(X(x))}" y="${20 + 3 * row + 20}" text-anchor="middle" fill="${SOFT}">${String(x).replace("-", "−")}</text>`);
   parts.push(`<text x="${n1(X(24))}" y="${20 + 3 * row + 20}" text-anchor="end" fill="${SOFT}">x</text>`);
   save("packet", `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" font-family="-apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="14">
-<rect width="${w}" height="${h}" rx="6" fill="#131219"/>
+<rect width="${w}" height="${h}" rx="6" fill="${PANEL}"/>
 ${parts.join("\n")}
 </svg>
 `);
