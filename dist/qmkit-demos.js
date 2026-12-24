@@ -6777,6 +6777,11 @@ class PlainSurface {
       const { x, y0, y1, height: tall } = screen;
       outline([[x, y0], [x + tall, y0], [x + tall, y1], [x, y1]], `rgb(${rgb(look.glass)} / 0.09)`, `rgb(${rgb(look.rim)} / 0.55)`);
       this.#dots(width, height, at, dotSize, `rgb(${rgb(look.dot)} / 0.8)`);
+    } else if (this.dots.count) { // over the floor, where they may be others in every picture
+      c.fillStyle = `rgb(${rgb(look.dot)} / 0.8)`;
+      const { xyz, count } = this.dots;
+      const wide = dotSize * pixel;
+      for (let i = 0; i < count; i++) c.fillRect(xyz[3 * i] - wide / 2, xyz[3 * i + 1] - wide / 2, wide, wide);
     }
   }
   /** Dots stay where they land, so each is drawn once, on a layer of its own. */
