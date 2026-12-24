@@ -4,6 +4,7 @@
 //     await interleaved()                      ψ in the page as pairs of 32-bit floats, which is what the demos draw from
 //     await absorbed()                         what the mask has taken since load
 //     await draw(peak)                         a picture that stays on the graphics card, for those that are on it
+//     follow(loop, every)                      from here on a loop looks at |ψ|² every so many steps, `{ density, rate, time, most }`
 //     destroy()
 //
 // No DOM here, so it also runs in Node.
@@ -27,14 +28,27 @@ function pack({ re, im }) {
 /** One that hands the whole wave over at every call, as js/qmkit.js and the library's WebAssembly do. */
 class Handing {
   constructor(library, options) {
-    this.stepper = library.evolve2d.splitStep(options);
+    Object.assign(this, { library, options, stepper: library.evolve2d.splitStep(options), loop: null });
   }
   load(psi) {
     this.psi = psi;
     this.taken = new Float64Array(psi.re.length);
   }
+  follow(loop, every) {
+    const { density } = loop;
+    this.loop = { it: this.library.fluid.gas({ ...this.options, density }).loop(loop), every, steps: 0 };
+  }
   run(steps) {
-    this.psi = this.stepper.step(this.psi, steps, this.taken);
+    const { loop, options } = this;
+    for (let left = steps; left > 0;) {
+      const now = loop ? Math.min(left, loop.every - (loop.steps % loop.every)) : left;
+      this.psi = this.stepper.step(this.psi, now, this.taken);
+      left -= now;
+      if (!loop || (loop.steps += now) % loop.every) continue;
+      const { re, im } = this.psi;
+      const answer = loop.it.look(re.map((a, q) => a * a + im[q] * im[q]));
+      this.stepper = this.stepper.potential(options.V.map((v, q) => v + answer[q]));
+    }
   }
   async done() {}
   async interleaved() {
@@ -50,6 +64,7 @@ class Handing {
 class Keeping {
   constructor(instance, { grid, V, dt, m = 1, hbar = 1, g = 0, mask = null, A = null }) {
     this.x = instance.exports;
+    this.grid = grid;
     this.size = grid.size;
     const fields = [V, ...(mask ? [mask] : []), ...(A ?? [])];
     const at = this.x.input(fields.length * grid.size);
@@ -70,6 +85,13 @@ class Keeping {
       wave[2 * q + 1] = psi.im[q];
     }
     if (this.masked) this.#view(this.x.absorbed(), Float64Array, this.size).fill(0);
+  }
+  follow({ density, rate, time, most = Infinity, delay = 0 }, every) {
+    const { size, grid: { nx, ny, gx, gy } } = this;
+    const wave = (j, n, dk) => (j < n / 2 ? j : j - n) * dk;
+    const rates = this.#view(this.x.input(size - 1), Float64Array, size - 1);
+    for (let q = 1; q < size; q++) rates[q - 1] = rate(Math.hypot(wave(Math.floor(q / ny), nx, gx.dk), wave(q % ny, ny, gy.dk)));
+    if (this.x.follow(density, time, most, delay, every)) throw new Error("the stepper refused this loop");
   }
   run(steps) {
     this.x.run(steps);
@@ -120,7 +142,8 @@ async function onWebGpu(options, device) {
     device.queue.submit([encoder.finish()]);
     await s.done();
   };
-  const { destroy } = Object.getPrototypeOf(s);
+  const { destroy, follow } = Object.getPrototypeOf(s);
+  s.follow = (loop, every) => follow.call(s, qm.fluid.gas({ ...options, density: loop.density }).loop(loop), every);
   s.destroy = () => {
     destroy.call(s);
     target.destroy();
@@ -183,7 +206,10 @@ export async function backends({ gpu = globalThis.navigator?.gpu, canvas = globa
   const { gl, why, name } = context(canvas);
   const webgl = async () => {
     if (!gl) throw new Error(why);
-    return async (options) => new WebGlSplitStep2D(gl, options, PAINT);
+    return async (options) => {
+      if (options.g) throw new Error("not written for it");
+      return new WebGlSplitStep2D(gl, options, PAINT);
+    };
   };
   const info = () => {
     const { vendor, architecture, description, isFallbackAdapter } = device?.adapterInfo ?? {};

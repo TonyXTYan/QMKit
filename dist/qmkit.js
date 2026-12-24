@@ -31,7 +31,7 @@ const m_js_qmkit_js = (() => {
 // QMKit, Python track's browser half: the 1D teaching toolkit, 2D evolution and the demo gallery's
 // physics (phase space, hydrogen, a driven qubit, a Bell test, a quantum eraser, ghost imaging, paths, two-photon interference,
 // quantum reference frames, a tilted lattice, Grover's search, Shor's algorithm, a trapped-ion gate, the quantum Zeno effect, bunched atoms,
-// large spins, a condensate, teleportation, Bragg pulses) and small systems of any kind (Hermitian matrices, levels that change in time,
+// large spins, a condensate, teleportation, Bragg pulses), a flat quantum fluid, and small systems of any kind (Hermitian matrices, levels that change in time,
 // density matrices with loss, continuous measurement and feedback, number states, bosons on a few sites) as one zero-dependency ES module.
 //
 // The API is specified in spec/api.md and the conventions in spec/conventions.md. Names are the Python names in
@@ -1718,14 +1718,14 @@ function axisKinetic(g, A, lines, at, dt, m, hbar, rev) {
 }
 
 class SplitStep2D {
-  constructor({ grid, V, dt, m = 1, hbar = 1, mask = null, A = null }) {
+  constructor({ grid, V, dt, m = 1, hbar = 1, mask = null, A = null, g = 0 }) {
     if (!(grid instanceof Grid2D)) throw new RangeError("evolve2d needs a Grid2D");
     positive({ m, hbar });
+    if (!Number.isFinite(g)) throw new RangeError(`g must be finite, got ${g}`);
     const { nx, ny, size } = grid;
     for (const n of [nx, ny]) {
       if (n < 2 || (n & (n - 1)) !== 0) throw new RangeError(`evolve2d needs a power of two along each axis, got ${n}`);
     }
-    if (V.length !== size) throw new RangeError(`V must have one value per grid point (${size})`);
     if (mask && mask.length !== size) throw new RangeError(`mask must have one value per grid point (${size})`);
     if (A && (A.length !== 2 || A[0].length !== size || A[1].length !== size)) {
       throw new RangeError(`A must be a pair of arrays with one value per grid point (${size})`);
@@ -1736,21 +1736,11 @@ class SplitStep2D {
     this._py = rowsPlan(ny);
     this._kx = kineticPhases(grid.gx, dt, m, hbar, this._px.rev);
     this._ky = kineticPhases(grid.gy, dt, m, hbar, this._py.rev);
-    // The first half step of the potential, the half step that closes a run (with the mask), and the two merged between steps.
-    this._half = { c: new Float64Array(size), s: new Float64Array(size) };
-    this._last = { c: new Float64Array(size), s: new Float64Array(size) };
-    this._full = { c: new Float64Array(size), s: new Float64Array(size) };
+    this._mask = mask;
     this._loss = mask ? Float64Array.from(mask, (w) => 1 - w * w) : null;
-    for (let q = 0; q < size; q++) {
-      const ph = (-0.5 * V[q] * dt) / hbar;
-      const w = mask ? mask[q] : 1;
-      this._half.c[q] = Math.cos(ph);
-      this._half.s[q] = Math.sin(ph);
-      this._last.c[q] = w * this._half.c[q];
-      this._last.s[q] = w * this._half.s[q];
-      this._full.c[q] = w * Math.cos(2 * ph);
-      this._full.s[q] = w * Math.sin(2 * ph);
-    }
+    this._pace = dt / hbar;
+    this._push = (g * dt) / hbar;
+    this._put(V);
     this._tr = new Float64Array(size);
     this._ti = new Float64Array(size);
     this._gauge = null;
@@ -1767,6 +1757,33 @@ class SplitStep2D {
       this._gauge = { on: back(x.turn), off: x.turn, x: x.phase, y: y.phase, toY: swap, toX: back(swap) };
     }
   }
+  /** The first half step of the potential, the half step that closes a run (with the mask), and the two merged between steps. */
+  _put(V) {
+    const { size } = this.grid;
+    const { _mask: mask, _pace: pace } = this;
+    if (V.length !== size) throw new RangeError(`V must have one value per grid point (${size})`);
+    const room = () => ({ c: new Float64Array(size), s: new Float64Array(size) });
+    const [half, last, full] = [room(), room(), room()];
+    Object.assign(this, { _half: half, _last: last, _full: full });
+    for (let q = 0; q < size; q++) {
+      const ph = -0.5 * V[q] * pace;
+      const w = mask ? mask[q] : 1;
+      const c = Math.cos(ph);
+      const s = Math.sin(ph);
+      half.c[q] = c;
+      half.s[q] = s;
+      last.c[q] = w * c;
+      last.s[q] = w * s;
+      full.c[q] = w * (c * c - s * s);
+      full.s[q] = w * 2 * c * s;
+    }
+  }
+  /** The same steps in another potential. */
+  potential(V) {
+    const other = Object.assign(Object.create(SplitStep2D.prototype), this);
+    other._put(V);
+    return other;
+  }
   static #multiply(re, im, { c, s }) {
     for (let q = 0; q < re.length; q++) {
       const r = re[q];
@@ -1774,7 +1791,26 @@ class SplitStep2D {
       im[q] = r * s[q] + im[q] * c[q];
     }
   }
-  #kinetic(re, im) {
+  /** The phases `f` and those of the push `by`·|ψ|². They leave |ψ|² as it is, so it is the same all along. */
+  static #kick(re, im, f, by) {
+    if (by === 0) return SplitStep2D.#multiply(re, im, f);
+    const { c, s } = f;
+    for (let q = 0; q < re.length; q++) {
+      const a = re[q];
+      const b = im[q];
+      const u = -by * (a * a + b * b);
+      const w = u * u;
+      // A few terms of the series do to the last digit where u is small, as it is with a step in time that is short enough to be right.
+      const small = w < 0.09;
+      const x = small ? 1 - (w / 2) * (1 - (w / 12) * (1 - (w / 30) * (1 - (w / 56) * (1 - (w / 90) * (1 - w / 132))))) : Math.cos(u);
+      const y = small ? u * (1 - (w / 6) * (1 - (w / 20) * (1 - (w / 42) * (1 - (w / 72) * (1 - w / 110))))) : Math.sin(u);
+      const r = a * c[q] - b * s[q];
+      const i = a * s[q] + b * c[q];
+      re[q] = r * x - i * y;
+      im[q] = r * y + i * x;
+    }
+  }
+  _kinetic(re, im) {
     const { nx, ny } = this.grid;
     const { _kx: kx, _ky: ky, _tr: tr, _ti: ti } = this;
     forwardRows(re, im, nx, ny, this._px);
@@ -1798,7 +1834,7 @@ class SplitStep2D {
     inverseRows(re, im, nx, ny, this._px);
   }
   /** The same with a vector potential, on ψ in the gauge that takes A_x away: x/2, y, x/2. */
-  #kineticA(re, im) {
+  _kineticA(re, im) {
     const { nx, ny } = this.grid;
     const { _px: px, _py: py, _tr: tr, _ti: ti, _gauge: g } = this;
     const alongX = () => {
@@ -1827,13 +1863,20 @@ class SplitStep2D {
     const { _loss: loss, _gauge: gauge } = this;
     // V commutes with the change of gauge, so it is made once at each end and not at every step.
     if (gauge) SplitStep2D.#multiply(re, im, gauge.on);
-    SplitStep2D.#multiply(re, im, this._half);
+    const push = this._push;
+    SplitStep2D.#kick(re, im, this._half, push / 2);
+    // Two half steps of the push make a whole one, unless the mask comes between them.
+    const apart = push !== 0 && loss !== null;
     for (let s = 1; s <= steps; s++) {
-      if (gauge) this.#kineticA(re, im);
-      else this.#kinetic(re, im);
+      if (gauge) this._kineticA(re, im);
+      else this._kinetic(re, im);
       // The potential only turns phases, so |ψ|² here is already |ψ|² at the end of the step, before the mask.
       if (absorbed && loss) for (let q = 0; q < size; q++) absorbed[q] += loss[q] * (re[q] * re[q] + im[q] * im[q]);
-      SplitStep2D.#multiply(re, im, s < steps ? this._full : this._last);
+      if (s < steps && !apart) SplitStep2D.#kick(re, im, this._full, push);
+      else {
+        SplitStep2D.#kick(re, im, this._last, push / 2);
+        if (s < steps) SplitStep2D.#kick(re, im, this._half, push / 2);
+      }
     }
     if (gauge) SplitStep2D.#multiply(re, im, gauge.off);
     return { re, im };
@@ -4802,6 +4845,442 @@ class Control {
 }
 const feedback = Object.freeze({ oscillator: (opts) => new WatchedOscillator(opts) });
 
+// --- a flat quantum fluid -----------------------------------------------------------------------------------------------------------
+const CORE = 1 / 0.8249 ** 2; // n = r²/(r² + CORE·ξ²) has the right slope in the middle of a vortex (Bradley and Anderson, PRX 2, 041001)
+const THIN = 1e-3; // the least density, as a share of the usual one, that a smooth flow is worked out with
+
+/** The waves of a grid. Every table of them is in the order that `forward` leaves them in: the second axis first, and both in bit-reversed order. */
+class Sheet {
+  constructor({ gx, gy, nx, ny, size }) {
+    for (const n of [nx, ny]) if (n < 4 || (n & (n - 1)) !== 0) throw new RangeError(`fluid needs a power of two from 4 along each axis, got ${n}`);
+    const [px, py] = (this.plans = [rowsPlan(nx), rowsPlan(ny)]);
+    Object.assign(this, { nx, ny, size });
+    const along = (g, { rev }) => Float64Array.from(rev, (f) => (f < g.n / 2 ? f : f - g.n) * g.dk);
+    const back = ({ rev }, n) => Uint32Array.from(rev, (f) => rev[(n - f) % n]); // where the wave that runs the other way is
+    const [ax, ay, bx, by] = [along(gx, px), along(gy, py), back(px, nx), back(py, ny)];
+    for (const name of ["kx", "ky", "k2", "sx", "sy"]) this[name] = new Float64Array(size);
+    this.other = new Uint32Array(size);
+    for (let j = 0, q = 0; j < ny; j++) {
+      for (let i = 0; i < nx; i++, q++) {
+        this.kx[q] = ax[i];
+        this.ky[q] = ay[j];
+        this.k2[q] = ax[i] ** 2 + ay[j] ** 2;
+        // A slope of the one wave that is its own opposite has no direction.
+        this.sx[q] = px.rev[i] === nx / 2 ? 0 : ax[i];
+        this.sy[q] = py.rev[j] === ny / 2 ? 0 : ay[j];
+        this.other[q] = by[j] * nx + bx[i];
+      }
+    }
+    this.spare = [];
+  }
+  room() {
+    return this.spare.pop() ?? { re: new Float64Array(this.size), im: new Float64Array(this.size) };
+  }
+  /** Takes rooms that nobody needs any more, to give them out again. */
+  done(...rooms) {
+    this.spare.push(...rooms);
+  }
+  #turn(f, n, b) {
+    const room = this.room();
+    transpose(f.re, room.re, n, b);
+    transpose(f.im, room.im, n, b);
+    [f.re, room.re, f.im, room.im] = [room.re, f.re, room.im, f.im];
+    this.done(room);
+  }
+  forward(f) {
+    const { nx, ny, plans: [px, py] } = this;
+    forwardRows(f.re, f.im, nx, ny, px);
+    this.#turn(f, nx, ny);
+    forwardRows(f.re, f.im, ny, nx, py);
+    return f;
+  }
+  /** Back again. */
+  inverse(f) {
+    const { nx, ny, size, plans: [px, py] } = this;
+    inverseRows(f.re, f.im, ny, nx, py);
+    this.#turn(f, ny, nx);
+    inverseRows(f.re, f.im, nx, ny, px);
+    for (let q = 0; q < size; q++) {
+      f.re[q] /= size;
+      f.im[q] /= size;
+    }
+    return f;
+  }
+  /** Two real fields in one: a + ib. */
+  pair(a, b) {
+    const f = this.room();
+    for (let q = 0; q < this.size; q++) [f.re[q], f.im[q]] = [a(q), b(q)];
+    return f;
+  }
+  /** The slope of what has the waves `f`: along x with s = sx, along y with s = sy. */
+  slope(f, s) {
+    const out = this.room();
+    for (let q = 0; q < this.size; q++) {
+      out.re[q] = -s[q] * f.im[q];
+      out.im[q] = s[q] * f.re[q];
+    }
+    return this.inverse(out);
+  }
+}
+/** ln θ₁(π(x + iy)/wide) for a square lattice as a phase e^{i·arg}: once around at every place of the lattice, and 0 on it. */
+function latticePhase(xs, ys, wide) {
+  const terms = [0, 1, 2, 3, 4, 5, 6, 7].map((j) => ({ a: ((2 * j + 1) * PI) / wide, size: (j & 1 ? -1 : 1) * Math.exp(-PI * j * (j + 1)) }));
+  const across = Array.from(xs, (x) => terms.map(({ a, size }) => [size * Math.sin(a * x), size * Math.cos(a * x)]));
+  const up = Array.from(ys, (y) => terms.map(({ a }) => [Math.cosh(a * y), Math.sinh(a * y)]));
+  return (i, j) => {
+    let [re, im] = [0, 0];
+    for (let t = 0; t < terms.length; t++) {
+      re += across[i][t][0] * up[j][t][0];
+      im += across[i][t][1] * up[j][t][1];
+    }
+    const r = Math.hypot(re, im);
+    return r > 0 ? [re / r, im / r] : [0, 0];
+  };
+}
+const middleOf = (g) => g.x[0] + g.length / 2;
+
+/** `density` is the usual one, n₀, and the push of the atoms on each other is g|ψ|². */
+class Gas {
+  constructor({ grid, g = 1, density = 1, m = 1, hbar = 1 }) {
+    if (!(grid instanceof Grid2D)) throw new RangeError("fluid needs a Grid2D");
+    positive({ g, density, m, hbar });
+    this._waves = new Sheet(grid);
+    const mu = g * density;
+    Object.assign(this, { grid, g, density, m, hbar, mu, healing: hbar / Math.sqrt(m * mu), speed: Math.sqrt(mu / m) });
+    // In a step the shortest wave turns by its kinetic energy, and by up to 2·arctan(mu·dt/ħ) more by the push. Half a turn in all is too much.
+    const turn = (hbar * PI * PI * (1 / grid.dx ** 2 + 1 / grid.dy ** 2)) / (2 * m);
+    this.longestStep = bisect((dt) => turn * dt + 2 * Math.atan((mu * dt) / hbar) - PI, 0, PI / turn);
+  }
+  #field(name, f) {
+    if (f.length !== this.grid.size) throw new RangeError(`${name} must have one value per grid point (${this.grid.size})`);
+    return f;
+  }
+  #psi(psi) {
+    const f = asComplex(psi);
+    this.#field("psi", f.re);
+    return f;
+  }
+  /** Of sound with the wavenumber k, after Bogoliubov. */
+  frequency(k) {
+    if (typeof k !== "number") return Float64Array.from(k, (v) => this.frequency(v));
+    const free = (this.hbar * k) ** 2 / (2 * this.m);
+    return Math.sqrt(free * (free + 2 * this.mu)) / this.hbar;
+  }
+  /** The rate beyond which a loop that looks every `time`, and holds its answer, feeds this wave: none from a quarter of a turn on. */
+  fastestFading(k, time) {
+    positive({ time });
+    if (typeof k !== "number") return Float64Array.from(k, (v) => this.fastestFading(v, time));
+    const w = this.frequency(k);
+    const turn = w * time;
+    if (!(turn > 0)) return 1 / time;
+    return turn < PI / 2 ? (Math.cos(turn) * w * w * time) / (4 * Math.sin(turn / 2) ** 2) : 0;
+  }
+  /** ∫ħ²|∇ψ|²/2m + V|ψ|² + g(|ψ|² − n₀)²/2, which is zero for the fluid at rest. */
+  energy(psi, { V = null } = {}) {
+    const f = this.#psi(psi);
+    const { _waves: w, g, density, grid: { size, dA } } = this;
+    if (V) this.#field("V", V);
+    let [rest, moving] = [0, 0];
+    for (let q = 0; q < size; q++) {
+      const n = f.re[q] ** 2 + f.im[q] ** 2;
+      rest += (g / 2) * (n - density) ** 2 + (V ? V[q] * n : 0);
+    }
+    w.forward(f);
+    for (let q = 0; q < size; q++) moving += w.k2[q] * (f.re[q] ** 2 + f.im[q] ** 2);
+    return (rest + (this.hbar ** 2 * moving) / (2 * this.m * size)) * dA;
+  }
+  /**
+   * The energy by scale, in rings of wavenumbers `k`: that of the flow √n·v around vortices (without divergence) and of sound (without curl), of
+   * the slopes of √n, and of the squeezing, where `inside` weighs the places.
+   */
+  spectra(psi, { inside = null } = {}) {
+    const f = this.#psi(psi);
+    if (inside) this.#field("inside", inside);
+    const { _waves: w, grid: { gx, gy, nx, ny, size, dA } } = this;
+    const { kx, ky, k2, other } = w;
+    const waves = w.forward({ re: f.re.slice(), im: f.im.slice() });
+    const [u, v] = [w.slope(waves, w.sx), w.slope(waves, w.sy)];
+    // ψ*∇ψ/|ψ|: its real part is ∇√n and its imaginary part √n·v. Two real fields to each transform.
+    const [flow, press, dense] = [w.room(), w.room(), w.room()];
+    for (let q = 0; q < size; q++) {
+      const [a, b] = [f.re[q], f.im[q]];
+      const far = Math.hypot(a, b);
+      const r = far > 0 ? 1 / far : 0;
+      flow.re[q] = (a * u.im[q] - b * u.re[q]) * r;
+      flow.im[q] = (a * v.im[q] - b * v.re[q]) * r;
+      press.re[q] = (a * u.re[q] + b * u.im[q]) * r;
+      press.im[q] = (a * v.re[q] + b * v.im[q]) * r;
+      dense.re[q] = (a * a + b * b - this.density) * (inside ? inside[q] : 1);
+      dense.im[q] = 0;
+    }
+    for (const it of [flow, press, dense]) w.forward(it);
+    const dk = Math.max(gx.dk, gy.dk);
+    const rings = Math.floor(Math.min(nx * gx.dk, ny * gy.dk) / (2 * dk) + 1e-9);
+    const [vortical, sound, pressure, squeezed] = Array.from({ length: 4 }, () => new Float64Array(rings + 1));
+    const [kin, push] = [this.hbar ** 2 / (2 * this.m), this.g / 2].map((v) => (v * dA) / size / dk);
+    for (let q = 0; q < size; q++) {
+      const ring = Math.floor(Math.sqrt(k2[q]) / dk + 0.5);
+      if (ring > rings) continue;
+      const o = other[q];
+      const [xr, xi, yr, yi] = [flow.re[q] + flow.re[o], flow.im[q] - flow.im[o], flow.im[q] + flow.im[o], flow.re[o] - flow.re[q]]; // twice each
+      const along = k2[q] > 0 ? ((kx[q] * xr + ky[q] * yr) ** 2 + (kx[q] * xi + ky[q] * yi) ** 2) / k2[q] : 0;
+      sound[ring] += (kin * along) / 4;
+      vortical[ring] += (kin * (xr * xr + xi * xi + yr * yr + yi * yi - along)) / 4;
+      pressure[ring] += kin * (press.re[q] ** 2 + press.im[q] ** 2); // over a ring the two fields part by themselves
+      squeezed[ring] += push * (dense.re[q] ** 2 + dense.im[q] ** 2);
+    }
+    w.done(waves, u, v, flow, press, dense);
+    return { k: Float64Array.from({ length: rings + 1 }, (_, i) => i * dk), vortical, sound, pressure, squeezed };
+  }
+  /** The places that the phase runs around once, `[{ x, y, sign }]`, in the squares of four points whose corners all have `inside` above 0. */
+  vortices(psi, { inside = null } = {}) {
+    const { re, im } = this.#psi(psi);
+    if (inside) this.#field("inside", inside);
+    const { nx, ny, dx, dy, x, y, size } = this.grid;
+    const phase = new Float64Array(size);
+    for (let q = 0; q < size; q++) phase[q] = Math.atan2(im[q], re[q]);
+    const wrap = (v) => (v > PI ? v - 2 * PI : v < -PI ? v + 2 * PI : v);
+    const out = [];
+    for (let i = 0; i < nx; i++) {
+      const [here, east] = [i * ny, ((i + 1) % nx) * ny];
+      for (let j = 0; j < ny; j++) {
+        const north = (j + 1) % ny;
+        const [a, b, c, d] = [here + j, east + j, east + north, here + north];
+        const turns = wrap(phase[b] - phase[a]) + wrap(phase[c] - phase[b]) + wrap(phase[d] - phase[c]) + wrap(phase[a] - phase[d]);
+        if (!(Math.abs(turns) > 1)) continue;
+        if (inside && !(inside[a] > 0 && inside[b] > 0 && inside[c] > 0 && inside[d] > 0)) continue;
+        // Where the plane through the four corners is zero.
+        const [r, s] = [re, im].map((f) => [(f[a] + f[b] + f[c] + f[d]) / 4, (f[b] + f[c] - f[a] - f[d]) / 2, (f[c] + f[d] - f[a] - f[b]) / 2]);
+        const det = r[1] * s[2] - r[2] * s[1];
+        const at = det === 0 ? [0, 0] : [(r[2] * s[0] - r[0] * s[2]) / det, (r[0] * s[1] - r[1] * s[0]) / det];
+        const [u, v] = at.map((w) => Math.min(Math.max(w, -0.5), 0.5) + 0.5);
+        out.push({ x: x[i] + u * dx, y: y[j] + v * dy, sign: turns > 0 ? 1 : -1 });
+      }
+    }
+    return out;
+  }
+  /**
+   * For each wavenumber K of `scales`, the density and the flow of momentum are smoothed with e^{−k²/2K²}. `held` is the energy of that smooth motion, and the other four
+   * add up to its rate of change: what comes `up` from smaller scales through the stresses that the smoothing hides, what the `pressure` does where the smooth
+   * flow spreads, and what the forces of `V` (`beams`) and of a loop's potential (`loop`) do.
+   */
+  flux(psi, scales, { V = null, loop = null } = {}) {
+    const f = this.#psi(psi);
+    const { _waves: w, grid: { size, dA }, hbar, m } = this;
+    const { k2, sx, sy, kx, ky } = w;
+    const list = typeof scales === "number" ? [scales] : Array.from(scales);
+    for (const K of list) if (!(K > 0)) throw new RangeError(`scales must be positive wavenumbers, got ${K}`);
+    const { re: a, im: b } = f;
+    const waves = w.forward({ re: a.slice(), im: b.slice() });
+    const [u, v] = [w.slope(waves, sx), w.slope(waves, sy)];
+    const dens = Float64Array.from(a, (r, q) => r * r + b[q] * b[q]);
+    const thick = w.forward(w.pair((q) => dens[q], () => 0));
+    const kin = hbar ** 2 / m;
+    const push = this.g / 2;
+    // Pairs of real fields: the flow of momentum, what of it is carried along x and across, along y, and the forces.
+    const flow = w.forward(w.pair((q) => hbar * (a[q] * u.im[q] - b[q] * u.re[q]), (q) => hbar * (a[q] * v.im[q] - b[q] * v.re[q])));
+    const one = w.forward(w.pair((q) => kin * (u.re[q] ** 2 + u.im[q] ** 2) + push * dens[q] ** 2, (q) => kin * (u.re[q] * v.re[q] + u.im[q] * v.im[q])));
+    const two = w.forward(w.pair((q) => kin * (v.re[q] ** 2 + v.im[q] ** 2) + push * dens[q] ** 2, () => 0));
+    for (let q = 0; q < size; q++) {
+      const [xx, xy, yy] = [kx[q] ** 2, sx[q] * sy[q], ky[q] ** 2].map((k) => (kin * k) / 4);
+      one.re[q] += xx * thick.re[q] - xy * thick.im[q];
+      one.im[q] += xx * thick.im[q] + xy * thick.re[q];
+      two.re[q] += yy * thick.re[q];
+      two.im[q] += yy * thick.im[q];
+    }
+    const force = (name, U) => {
+      if (!U) return null;
+      this.#field(name, U);
+      const up = w.forward(w.pair((q) => U[q], () => 0));
+      const [x, y] = [w.slope(up, sx), w.slope(up, sy)];
+      return w.forward(w.pair((q) => -dens[q] * x.re[q], (q) => -dens[q] * y.re[q]));
+    };
+    const [beams, steer] = [force("V", V), force("loop", loop)];
+    const out = Object.fromEntries(["held", "up", "pressure", "beams", "loop"].map((name) => [name, new Float64Array(list.length)]));
+    list.forEach((K, at) => {
+      const soft = (f) => {
+        const g = w.room();
+        for (let q = 0; q < size; q++) {
+          const blur = Math.exp(-k2[q] / (2 * K * K));
+          g.re[q] = f.re[q] * blur;
+          g.im[q] = f.im[q] * blur;
+        }
+        return w.inverse(g);
+      };
+      const [n, j, S, T] = [thick, flow, one, two].map(soft);
+      const mass = Float64Array.from(n.re, (v) => m * Math.max(v, THIN * this.density));
+      const vel = w.pair((q) => j.re[q] / mass[q], (q) => j.im[q] / mass[q]);
+      const [vx, vy] = [vel.re.slice(), vel.im.slice()];
+      w.forward(vel);
+      const [ddx, ddy] = [w.slope(vel, sx), w.slope(vel, sy)]; // how both components change along x, and along y
+      let [held, up, pressure] = [0, 0, 0];
+      for (let q = 0; q < size; q++) {
+        const [x, y] = [vx[q], vy[q]];
+        const [Rxx, Rxy, Ryy] = [S.re[q] - mass[q] * x * x, S.im[q] - mass[q] * x * y, T.re[q] - mass[q] * y * y];
+        held += (mass[q] * (x * x + y * y)) / 2;
+        up += ((Rxx - Ryy) / 2) * (ddx.re[q] - ddy.im[q]) + Rxy * (ddy.re[q] + ddx.im[q]);
+        pressure += ((Rxx + Ryy) / 2) * (ddx.re[q] + ddy.im[q]);
+      }
+      [out.held[at], out.up[at], out.pressure[at]] = [held * dA, up * dA, pressure * dA];
+      for (const [name, F] of [["beams", beams], ["loop", steer]]) {
+        if (!F) continue;
+        const g = soft(F);
+        let sum = 0;
+        for (let q = 0; q < size; q++) sum += vx[q] * g.re[q] + vy[q] * g.im[q];
+        out[name][at] = sum * dA;
+        w.done(g);
+      }
+      w.done(n, j, S, T, vel, ddx, ddy);
+    });
+    return out;
+  }
+  loop(options) {
+    return new Loop(this, options);
+  }
+  /** ψ with vortices `[{ x, y, sign }]` in it, each with the flow that the four walls of a box make of it, `side` wide around the middle of the grid. */
+  imprint(psi, { vortices, side }) {
+    const { re, im } = this.#psi(psi);
+    positive({ side });
+    const { gx, gy } = this.grid;
+    const half = side / 2;
+    const [cx, cy] = [middleOf(gx), middleOf(gy)];
+    const within = (g, c) => Float64Array.from(g.x, (v) => Math.min(Math.max(v - c, -half), half));
+    const [x, y] = [within(gx, cx), within(gy, cy)];
+    for (const vortex of vortices) {
+      const { sign } = vortex;
+      if (sign !== 1 && sign !== -1) throw new RangeError(`the sign of a vortex is 1 or -1, got ${sign}`);
+      const [X, Y] = [vortex.x - cx, vortex.y - cy];
+      if (!(Math.abs(X) < half && Math.abs(Y) < half)) throw new RangeError(`a vortex must be inside the box, got (${vortex.x}, ${vortex.y})`);
+      // The flow between four walls is that of the vortex and its mirror images, and of theirs: a lattice twice as wide as the box.
+      const around = [[X, Y, sign], [-side - X, Y, -sign], [X, -side - Y, -sign], [-side - X, -side - Y, sign]].map(
+        ([u, v, way]) => [latticePhase(x.map((s) => s - u), y.map((s) => s - v), 2 * side), way]);
+      for (let i = 0, q = 0; i < x.length; i++) {
+        for (let j = 0; j < y.length; j++, q++) {
+          const r2 = (x[i] - X) ** 2 + (y[j] - Y) ** 2;
+          let [c, s] = [Math.sqrt(r2 / (r2 + CORE * this.healing ** 2)), 0];
+          for (const [phase, way] of around) {
+            const [k, l] = phase(i, j);
+            [c, s] = [c * k - s * way * l, c * way * l + s * k];
+          }
+          [re[q], im[q]] = [re[q] * c - im[q] * s, re[q] * s + im[q] * c];
+        }
+      }
+    }
+    return { re, im };
+  }
+  /** Lets ψ come to rest for a while in V at the chemical potential `mu`: steps of about 0.2ħ/mu in imaginary time. */
+  settle(psi, { V, time }) {
+    const f = this.#psi(psi);
+    this.#field("V", V);
+    positive({ time });
+    const { _waves: w, hbar, m, g, mu, grid: { size } } = this;
+    const steps = Math.max(Math.floor((time * mu) / (0.2 * hbar) + 0.5), 1);
+    const step = time / steps / hbar;
+    const fade = w.k2.map((k2) => Math.exp((-step * hbar ** 2 * k2) / (2 * m)));
+    const press = () => {
+      for (let q = 0; q < size; q++) {
+        const by = Math.exp((-step / 2) * (V[q] + g * (f.re[q] ** 2 + f.im[q] ** 2) - mu));
+        f.re[q] *= by;
+        f.im[q] *= by;
+      }
+    };
+    for (let i = 0; i < steps; i++) {
+      press();
+      w.forward(f);
+      for (let q = 0; q < size; q++) {
+        f.re[q] *= fade[q];
+        f.im[q] *= fade[q];
+      }
+      w.inverse(f);
+      press();
+    }
+    return f;
+  }
+}
+
+/**
+ * A loop that looks at the density every `time` and answers with a potential that has, for each wave, 2mΓ(k)/(n₀k²) times how fast that wave changes.
+ * Sound then fades as e^{−Γt}, and grows where Γ is below 0. No Γ is more than half the fastest fading.
+ */
+class Loop {
+  #gas;
+  #last = null;
+  #waiting = [];
+  constructor(gas, { rate, time, most = Infinity, delay = 0 }) {
+    positive({ time, most });
+    if (!Number.isInteger(delay) || delay < 0) throw new RangeError(`delay must be a whole number from 0, got ${delay}`);
+    Object.assign(this, { time, most, delay });
+    this.#gas = gas;
+    this._gain = gas._waves.k2.map((k2) => {
+      if (k2 === 0) return 0;
+      const k = Math.sqrt(k2);
+      const asked = typeof rate === "function" ? rate(k) : rate;
+      if (!Number.isFinite(asked)) throw new RangeError("rate must be finite for every k above 0");
+      const limit = gas.fastestFading(k, time) / 2;
+      return (2 * gas.m * Math.min(Math.max(asked, -limit), limit)) / (gas.density * k2);
+    });
+  }
+  /** The same loop, before it has looked at anything. */
+  again() {
+    const other = new Loop(this.#gas, { rate: 0, time: this.time, most: this.most, delay: this.delay });
+    other._gain = this._gain;
+    return other;
+  }
+  /** The potential to go on with, after this look at the density. The first looks give none. */
+  look(density) {
+    const { grid: { size }, _waves: w } = this.#gas;
+    if (density.length !== size) throw new RangeError(`density must have one value per grid point (${size})`);
+    const now = Float64Array.from(density);
+    const [last, gain, most] = [this.#last, this._gain, this.most];
+    this.#last = now;
+    let push = new Float64Array(size);
+    if (last) {
+      const f = w.forward(w.pair((q) => (now[q] - last[q]) / this.time, () => 0));
+      for (let q = 0; q < size; q++) {
+        f.re[q] *= gain[q];
+        f.im[q] *= gain[q];
+      }
+      w.inverse(f);
+      push = f.re.map((v) => Math.min(Math.max(v, -most), most));
+      w.done(f);
+    }
+    this.#waiting.push(push);
+    return this.#waiting.length > this.delay ? this.#waiting.shift() : new Float64Array(size);
+  }
+}
+const fluid = Object.freeze({
+  gas: (opts) => new Gas(opts),
+  /** What a gas becomes that a trap with the angular frequency `omega` squeezes flat: `strength` is √(8π)·a/thickness, and `g` that times ħ²/m. */
+  flat({ a, omega, m = 1, hbar = 1 }) {
+    positive({ a, omega, m, hbar });
+    const thickness = Math.sqrt(hbar / (m * omega));
+    const strength = (Math.sqrt(8 * PI) * a) / thickness;
+    return { thickness, strength, g: (strength * hbar ** 2) / m };
+  },
+  /** A box with a flat bottom, `side` wide around the middle of the grid, and walls that climb to `height` over about `edge`. */
+  box({ grid, side, height, edge = 1 }) {
+    positive({ side, edge });
+    const [x, y] = [grid.gx, grid.gy].map((g) => g.x.map((v) => Math.abs(v - middleOf(g))));
+    const out = new Float64Array(grid.size);
+    for (let i = 0, q = 0; i < grid.nx; i++) for (let j = 0; j < grid.ny; j++, q++) out[q] = (height / 2) * (1 + Math.tanh((Math.max(x[i], y[j]) - side / 2) / edge));
+    return out;
+  },
+  /** The share of vortices whose nearest neighbour turns the same way: ½ for signs drawn by lot, less for pairs and more for groups. */
+  likeness(vortices) {
+    if (vortices.length < 2) return 0.5;
+    let same = 0;
+    for (const a of vortices) {
+      let [far, sign] = [Infinity, 0];
+      for (const b of vortices) {
+        const d = (a.x - b.x) ** 2 + (a.y - b.y) ** 2;
+        if (d < far && a !== b) [far, sign] = [d, b.sign];
+      }
+      if (sign === a.sign) same++;
+    }
+    return same / vortices.length;
+  },
+});
+
 // --- number states -------------------------------------------------------------------------------------------------------------------
 const MODES = 8; // the most fermion modes, which make 256 states
 /** e^{−root²/2} rootⁿ/√n! for n below `count`. */
@@ -5605,7 +6084,7 @@ const conventions = Object.freeze({
 });
 
 const version = "0.1.0";
-return { fft, units, Grid, Grid2D, wells, scatter, packets, fourier, superpose, solve1d, evolve1d, evolve2d, solve2d, phaseSpace, hydrogen, qubit, bell, eraser, ghost, paths, hom, frames, lattice, grover, shor, ions, zeno, hbt, spin, condensate, teleport, bragg, matrix, density, lindblad, feedback, fock, cavity, levels, hubbard, uncertainty, conventions, version };
+return { fft, units, Grid, Grid2D, wells, scatter, packets, fourier, superpose, solve1d, evolve1d, evolve2d, solve2d, phaseSpace, hydrogen, qubit, bell, eraser, ghost, paths, hom, frames, lattice, grover, shor, ions, zeno, hbt, spin, condensate, teleport, bragg, matrix, density, lindblad, feedback, fluid, fock, cavity, levels, hubbard, uncertainty, conventions, version };
 })();
 
 return { ...m_js_qmkit_js };

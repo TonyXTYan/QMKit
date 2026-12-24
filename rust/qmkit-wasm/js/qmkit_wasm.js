@@ -1123,7 +1123,7 @@ export function load(bytes) {
   const feedback = Object.freeze({ oscillator: (opts) => new WatchedOscillator(opts) });
 
   // --- a flat quantum fluid ---
-  const listed = (vortices) => [vortices.length, vortices.map(({ x, y, sign }) => [number("x", x), number("y", y), number("sign", sign)])];
+  const spots = (vortices) => [vortices.length, vortices.map(({ x, y, sign }) => [number("x", x), number("y", y), number("sign", sign)])];
   class Gas {
     constructor({ grid, g = 1, density = 1, m = 1, hbar = 1 }) {
       if (!(grid instanceof Grid2D)) throw new RangeError("fluid needs a Grid2D");
@@ -1175,7 +1175,7 @@ export function load(bytes) {
         },
       });
     }
-    imprint(psi, { vortices, side }) { return halves(this._ask(11, side, listed(vortices), ...this.#psi(psi))); }
+    imprint(psi, { vortices, side }) { return halves(this._ask(11, side, spots(vortices), ...this.#psi(psi))); }
     settle(psi, { V, time }) { return halves(this._ask(12, time, this.#field("V", V), ...this.#psi(psi))); }
   }
   const fluid = Object.freeze({
@@ -1185,7 +1185,7 @@ export function load(bytes) {
       return { thickness, strength, g };
     },
     box: ({ grid, side, height, edge = 1 }) => call(OP.fluid, 1, grid._hdr, side, height, edge),
-    likeness: (vortices) => call(OP.fluid, 2, listed(vortices))[0],
+    likeness: (vortices) => call(OP.fluid, 2, spots(vortices))[0],
   });
 
   // --- number states ---

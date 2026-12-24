@@ -1760,12 +1760,14 @@ class SplitStep2D {
     for (let q = 0; q < size; q++) {
       const ph = -0.5 * V[q] * pace;
       const w = mask ? mask[q] : 1;
-      half.c[q] = Math.cos(ph);
-      half.s[q] = Math.sin(ph);
-      last.c[q] = w * half.c[q];
-      last.s[q] = w * half.s[q];
-      full.c[q] = w * Math.cos(2 * ph);
-      full.s[q] = w * Math.sin(2 * ph);
+      const c = Math.cos(ph);
+      const s = Math.sin(ph);
+      half.c[q] = c;
+      half.s[q] = s;
+      last.c[q] = w * c;
+      last.s[q] = w * s;
+      full.c[q] = w * (c * c - s * s);
+      full.s[q] = w * 2 * c * s;
     }
   }
   /** The same steps in another potential. */
@@ -1786,7 +1788,8 @@ class SplitStep2D {
     if (by === 0) return SplitStep2D.#multiply(re, im, f);
     const { c, s } = f;
     for (let q = 0; q < re.length; q++) {
-      const [a, b] = [re[q], im[q]];
+      const a = re[q];
+      const b = im[q];
       const u = -by * (a * a + b * b);
       const w = u * u;
       // A few terms of the series do to the last digit where u is small, as it is with a step in time that is short enough to be right.

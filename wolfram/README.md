@@ -48,8 +48,9 @@ ListLinePlot[Transpose[{grid["x"], Abs[psi]^2}], PlotRange -> All]
   meaning of their own (levels, bands, readings, answers) stay as in the API.
 - **Exact or not** follows the input, as usual: `SpinKernel[1/2]` has square roots of 3, `SpinKernel[0.5]` has machine numbers. Grids, stepping, `Solve1D`, `Solve2D`, `Levels`,
   `ScatterPiecewise`, `LatticeOptical`, `BraggPulse` and Shor's register are numerical. `WellsFinite` finds its levels to as many digits as the input has.
-  `UncertaintyPropagate`, `LindbladStepper`, `LindbladTrajectory`, `LindbladMonitor` and the `"ground"` and `"evolve"` of a `HubbardChain` are numerical as well. In the other functions for small systems a symbol stands for a real number.
+  `UncertaintyPropagate`, what a `FluidGas` does with a wave, `LindbladStepper`, `LindbladTrajectory`, `LindbladMonitor` and the `"ground"` and `"evolve"` of a `HubbardChain` are numerical as well. In the other functions for small systems a symbol stands for a real number.
 - **Wrong input** gives a message and a `Failure` that say what was wrong.
+- **A loop** of `FluidGas` cannot change in place either: `loop["look", density]` gives `{potential, loop}`.
 - **`"step"` with an array for `"absorbed"`** gives `{psi, absorbed}`, because an argument cannot be changed in place here.
 
 ## No result rests on Wolfram alone

@@ -50,7 +50,7 @@ export const CONTENTS = [
     ["stirap-courier", "docs/stirap-courier.md", "Quantum Courier (JS)"],
     ["topological-conveyor", "docs/topological-conveyor.md", "Topological conveyor (JS)"],
     ["fourier-flight", "docs/fourier-flight.md", "Fourier flight (JS)"],
-    ["quantum-fluid", "docs/quantum-fluid.md", "Quantum fluid (JS)"],
+    ["quantum-fluid", "docs/quantum-fluid.md", "A quantum fluid"],
   ]],
   ["Reference", [
     ["api", "spec/api.md", "API"],

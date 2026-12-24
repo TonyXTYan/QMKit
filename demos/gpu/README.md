@@ -19,6 +19,8 @@ tools/build_wasm.sh demos/gpu/wasm && python3 -m http.server
 
 The other demos do other work, and [`kernels.js`](kernels.js) has eight of their calculations at the sizes they use, in JavaScript and Rust. They were picked by timing every call that the demos make to the library, at the start and while playing. A build of the whole library with SIMD was no faster at them, so it is not on the page.
 
+The third demo is the quantum fluid's opening scene: two steps with `g`, and a look of its loop between pictures, by [`fluid`](../../spec/api.md#fluid) of each version. WebGL 2 has no version of it.
+
 Left out: Rust in several threads, because the memory they share needs the headers of a cross-origin isolated page, which GitHub Pages does not send; `wgpu`, which ends in the same WebGPU; and Python and native Rust, which do not run in a page and are in [`benchmarks/solver`](../../benchmarks/solver/README.md).
 
 Its card in the grid shows a double slit on 1024 × 1024 points, over 48 × 60 units, at k = 9 and dt = 0.0025, taken with the same stepper and drawn from above.
@@ -44,6 +46,32 @@ From an earlier version of the page, which had JavaScript and WebGPU alone. One 
 | 2048 × 2048 | 143 | 0.712 | 201 | 286 | 19.5 | 15 |
 
 At 60 pictures a second a frame has 16.7 ms. JavaScript fills most of that at 512 × 512. The GPU does 2048 × 2048 in time in Chrome, and 1024 × 1024 in Safari, which copies more slowly. Most of a GPU frame is that copy: at 1024 × 1024 in Chrome, all but 0.26 ms. Drawing from the stepper's `wave` buffer saves it.
+
+## C++ beside Rust
+
+Would C or C++ be faster? The step of the quantum fluid was written again in C++, line for line like `evolve2d.rs`, with three libraries for its transforms. They end with the same numbers to all twelve digits printed. Milliseconds a step, the middle of nine goes, on a cloud computer with
+an Intel Xeon at 2.3 GHz, 24 December 2026, GCC 13.3 with `-O3 -march=native`, Rust with the settings of this repository:
+
+| One thread | 256 × 256 | 512 × 512 | 1024 × 1024 |
+|---|---|---|---|
+| Rust, `rustfft` | 1.40 | 6.8 | 37 |
+| C++, PFFFT | 1.53 | 6.7 | 35 |
+| C++, FFTW | 1.65 | 6.9 | 36 |
+| C++, PocketFFT | 1.94 | 8.7 | 44 |
+| C++, PFFFT, four threads | 0.69 | 2.3 | 15 |
+
+As WebAssembly in Node 22, which has Chrome's engine:
+
+| | 256 × 256 | 512 × 512 |
+|---|---|---|
+| Rust, kept, SIMD | 2.6 | 12.6 |
+| C++, PFFFT, SIMD | 2.2 to 2.5 | 10 to 11.5 |
+| Rust, kept | 3.3 to 3.7 | 16 |
+| C++, PocketFFT | 2.6 to 2.9 | 12 |
+| JavaScript | 4.7 to 5.1 | 25 |
+
+Both languages go through the same compiler, LLVM, and most of the time goes into the transforms, so what is left is which library does those. It is up to a fifth, in a browser only. A graphics card gives a factor of ten and more, and threads two to three, in either language. So there is no
+version in C or C++.
 
 ## Accuracy
 

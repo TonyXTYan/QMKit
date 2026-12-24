@@ -13,10 +13,13 @@
 // Comparisons are written `!(x > 0.0)` on purpose: unlike `x <= 0.0` they also reject a NaN.
 #![allow(clippy::neg_cmp_op_on_partial_ord, clippy::nonminimal_bool)]
 
-/// Runs the Rust in the guide, so that it stays right.
+/// Runs the Rust in the guides, so that it stays right.
 #[cfg(doctest)]
 #[doc = include_str!("../../../docs/feedback.md")]
 struct Guide;
+#[cfg(doctest)]
+#[doc = include_str!("../../../docs/quantum-fluid.md")]
+struct FluidGuide;
 
 pub mod bell;
 pub mod bragg;
