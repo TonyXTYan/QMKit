@@ -4,3 +4,6 @@ import QMKitChecks.SplitStep
 import QMKitChecks.Strang
 import QMKitChecks.StepError
 import QMKitChecks.PathTail
+import QMKitChecks.Monitor
+import QMKitChecks.Feedback
+import QMKitChecks.Settle

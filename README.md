@@ -126,14 +126,14 @@ one and a flat picture where there is not. The pages load one font from Google F
 | `examples/texcast/` | three demos on TeXCast slides |
 | `docs/` | the documentation, which `tools/build_docs.sh` turns into pages together with `spec/` |
 | `tests/` | one Python suite and one JavaScript suite, each run against both of its implementations, and the demos' tests |
-| `lean/` | Lean proofs about the time stepper, the momentum grid and the path integral, and a check that the code computes what they prove |
+| `lean/` | Lean proofs about the time stepper, the momentum grid, the path integral, feedback and the watched step, and a check that the code computes what they prove |
 | `benchmarks/solver/` | how long four of the implementations take over the same 29 cases, and how close they come |
 | `tools/` | the builds, and `check_all.sh` |
 
 ## Checks
 
 ```sh
-pip install numpy pytest hypothesis maturin
+pip install numpy pytest hypothesis maturin sympy
 tools/check_all.sh
 ```
 

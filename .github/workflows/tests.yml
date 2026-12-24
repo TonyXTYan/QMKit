@@ -38,7 +38,7 @@ jobs:
           python-version: "3.13"
       - name: Python packages
         if: matrix.part == 'library' || matrix.part == 'reference'
-        run: python -m pip install numpy pytest hypothesis maturin mpmath
+        run: python -m pip install numpy pytest hypothesis maturin mpmath sympy
       # With no graphics card here, Mesa's software one runs the WebGPU tests. WEBGPU_MODULE makes them fail rather than skip without it.
       - name: A software graphics card
         if: matrix.part == 'library'
