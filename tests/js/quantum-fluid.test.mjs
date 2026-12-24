@@ -98,13 +98,20 @@ test("the loop makes sound fade at the rate that was asked for, and grow where t
     }
   }
 });
-test("a loop that answers a half turn late feeds the sound that it was to cool", () => {
-  const { g, k } = rippling(8);
-  const energy = () => sum(g.spectra().sound) + sum(g.spectra().squeezed);
-  const before = energy();
-  g.cool({ rate: () => 0.03, every: 2, delay: Math.round(Math.PI / frequency(k) / 0.2) });
-  g.run(400);
-  assert.ok(energy() > 2 * before, `${energy()} from ${before}`);
+test("a loop that answers late cools and feeds in turns: sound fades at the rate Γ cos(ωT)", () => {
+  for (const turns of [0, 0.25, 0.5, 0.75, 1, 1.5]) {
+    const { g, k } = rippling(8, 0.0005);
+    const energy = () => ((s) => sum(s.sound) + sum(s.squeezed) + sum(s.pressure))(g.spectra());
+    const [rate, w, look] = [0.003, frequency(k), 0.2];
+    const delay = Math.round((turns * 2 * Math.PI) / w / look);
+    g.cool({ rate: () => rate, every: 2, delay });
+    // A change is that between two looks and its answer is held for one more, which makes the loop one look later. Nothing acts before.
+    const T = (delay + 1) * look;
+    g.run(Math.round(T / 0.1) + 80);
+    const [before, start] = [energy(), g.t];
+    g.run(300);
+    near(Math.log(energy() / before) / (-2 * (g.t - start)), rate * cos(w * T), 0.07 * rate, `${turns} turns late:`);
+  }
 });
 test("energy and atoms stay, and the loop's work is the energy that goes", () => {
   const g = new Fluid({ n: 128, box: 108 });

@@ -307,7 +307,8 @@ export class Fluid {
   /**
    * The loop. It looks at the density every `every` steps and answers with a potential whose part with the wave number k is 2·rate(k)/k² times how fast
    * that part of the density changes. That takes a sound wave's energy away, and its amplitude fades as e^{−rate·t}; where `rate` is below 0
-   * it feeds the wave. `most` is the deepest potential it can make. `delay` counts looks between seeing and acting.
+   * it feeds the wave. `most` is the deepest potential it can make. `delay` counts looks between seeing and
+   * acting: a time T late, sound fades at rate·cos(ωT), so it is fed from a quarter of its period to three quarters, and cooled again about a whole period late.
    *
    * By itself it sees the density as it is. With `camera: { light, efficiency, blur, atoms, memory }` it goes by pictures: `light` is the strength κ of the
    * measurement, the rate at which it scatters the phase of the atoms at each place, `blur` the finest detail it carries, `atoms` how many are in ξ²,

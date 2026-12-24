@@ -63,8 +63,9 @@ How much closer a pair of vortices d apart comes while sound fades by a factor o
 The warm cloud is the damped equation (i − γ)ħ ∂ψ/∂t = (H − μ)ψ with the γ that damps long waves as fast. So the loop is a sink for sound and leaves vortices nearly alone, and the more so
 the farther apart they are. It is also the reason why it cannot be a sink for the flow of vortices at large scales.
 
-**Delay.** The answer to a wave has to come within a quarter of its period. With a delay T, waves with ω_k T > π/2 are fed. The loop here acts at once and still looks only every 0.5 ξ/c, which already sets
-an upper limit: a rate that does not go down at large k, at about 2/ξ and beyond, blows up.
+**Delay.** An answer that comes a time T late damps a wave at the rate Γ cos(ω_k T), as long as Γ is small beside ω_k. Up to a quarter of a period, ω_k T < π/2, it still cools, though less. From there to three
+quarters of a period it feeds the wave, about a whole period late it cools again, and so on in turns. Only the first of these bands is of use where waves of many lengths are there at once, so the rule is to keep
+ω_k T < π/2 for every wave that the loop acts on. Even with no delay the loop looks only every 0.5 ξ/c, which already sets an upper limit: a rate that does not go down at large k, at about 2/ξ and beyond, blows up.
 
 ## A loop that has to look
 

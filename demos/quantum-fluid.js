@@ -329,7 +329,7 @@ export default define({
     height: range("How hard a beam pushes", [0.3, 10, 0.1], 4, { advanced: true, log: true, text: (v) => `${v.toFixed(1)} μ`, note: "Against the chemical potential μ. Above 1 it makes a hole in the fluid." }),
     depth: range("The strongest potential the loop can make", [0.05, 2, 0.05], 0.5, { advanced: true, text: (v) => `${v.toFixed(2)} μ`, off: (p) => !cooling(p) && !p.feed }),
     wait: range("Before the loop starts", [0, 20, 0.5], 3, { advanced: true, text: (v) => (v ? `${v.toFixed(1)} ms` : "no wait"), off: (p) => p.loop === "off" && !p.feed }),
-    delay: range("Delay of the loop", [0, 2, 0.05], 0, { advanced: true, text: (v) => (v ? `${v.toFixed(2)} ms` : "none"), off: (p) => !cooling(p) && !p.feed, note: "Waves that turn by more than a quarter in this time are fed and not cooled." }),
+    delay: range("Delay of the loop", [0, 2, 0.05], 0, { advanced: true, text: (v) => (v ? `${v.toFixed(2)} ms` : "none"), off: (p) => !cooling(p) && !p.feed, note: "Waves that turn by a quarter to three quarters in this time are fed and not cooled. About a whole turn late, the push is of use again." }),
     light: range("Light from the camera", [0.1, 100, 0.1], 3, { advanced: true, log: true, when: (p) => p.loop === "camera", text: (v) => `heats by ${v < 1 ? v.toFixed(1) : Math.round(v)} nK a second` }),
     efficiency: range("Light that reaches the camera", [2, 100, 1], 60, { advanced: true, when: (p) => p.loop === "camera", text: (v) => `${Math.round(v)}%` }),
     blur: range("The finest detail in the light", [0.5, 3, 0.1], 1, { advanced: true, when: (p) => p.loop === "camera", text: micro, note: "Finer pictures show shorter waves and kick each atom harder." }),
@@ -415,7 +415,7 @@ function story({ energies, plus, minus, alike, changes, late, flows, waits }, { 
   const n = plus + minus;
   if (waits && stir === "none") return n ? "Sound and vortices share the box. The brighter and darker patches that run through it are sound. The marked points that hardly move are vortices. The loop is about to start." : "Sound runs through the box. The loop is about to start.";
   const hot = energies.sound > 0.6 * energies.vortical;
-  if (cooling({ loop }) && delay > 0.25 && stir === "none" && feed === 0) return "The loop answers too late. By the time its push arrives, the short waves have swung on, so the push drives them where it was to stop them. Only waves slow enough for the delay are cooled.";
+  if (cooling({ loop }) && delay > 0.25 && stir === "none" && feed === 0) return "The loop answers too late. By the time its push arrives, the short waves have swung on by more than a quarter of a turn, so the push drives them where it was to stop them. Waves slow enough for the delay are still cooled.";
   if (feed > 0) return "The loop pushes in step with waves of one length and makes them grow, until its potential can go no higher. Tall waves steepen, and dark lines in the density can break up into vortices.";
   if (stir === "paddles") return "Small paddles turn in opposite ways. Each leaves vortices behind, and the loop takes away the sound that they and the vortices make. After a while nearly as many vortices are lost as made.";
   if (stir !== "none") return changes.made > 4 ? "Vortices come off behind the beams, in pairs or small groups. When two that turn opposite ways meet, both are gone, and what is left of them is a burst of sound." : "The beams push the fluid aside. Below a critical speed it closes behind them without a trace. Above it, vortices come off.";
