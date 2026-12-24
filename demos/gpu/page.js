@@ -163,7 +163,7 @@ function showErrors(list, errors) {
 const worst = (a, b) => (Math.abs(a) > Math.abs(b) ? a : b);
 
 // --- what it comes to -------------------------------------------------------------------------------------------------------------
-/** The fastest of each kind for a picture of the double slit demo, against what the demos use now. */
+/** The fastest of each kind for a picture of the double slit demo, against what the demos start with. */
 export function sumUp(list, played) {
   const of = (b) => played.get(`${b.id} slit`)?.picture ?? null;
   const now = of(list[0]);

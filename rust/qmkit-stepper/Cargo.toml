@@ -1,6 +1,6 @@
 [package]
 name = "qmkit-stepper"
-description = "One evolve2d stepper in WebAssembly that keeps its wave between calls, for the benchmark page demos/gpu"
+description = "One evolve2d stepper in WebAssembly that keeps its wave between calls, for the demos and the benchmark page demos/gpu"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

@@ -381,13 +381,16 @@ export class Superposed {
         return null;
       };
       const [low, high] = [cross(-1), cross(1)];
-      let place = mine[top][0];
+      let [place, value] = mine[top];
       if (mine[top - 1] && mine[top + 1]) {
         const [[x0, y0], [x1, y1], [x2, y2]] = [mine[top - 1], mine[top], mine[top + 1]];
         const [d0, d1] = [(y1 - y0) / (x1 - x0), (y2 - y1) / (x2 - x1)];
-        if (d0 > d1) place = (x0 + x1) / 2 + (d0 * (x2 - x0)) / 2 / (d0 - d1);
+        if (d0 > d1) {
+          place = (x0 + x1) / 2 + (d0 * (x2 - x0)) / 2 / (d0 - d1);
+          value = y1 + ((d0 - d1) * (place - x1) ** 2) / (x2 - x0); // the top of the parabola through the three
+        }
       }
-      return { place, value: mine[top][1], width: low === null || high === null ? null : high - low };
+      return { place, value, width: low === null || high === null ? null : high - low };
     });
   }
   /** What each window gets, by both resonances together and by the wrong one alone. */

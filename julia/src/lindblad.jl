@@ -94,10 +94,11 @@ function steady(H, jumps; hbar = 1)
     act = real(L + flipped) + imag(L + flipped) + real(im * (L - flipped)) + imag(im * (L - flipped))
     epsilon = 2 * SLOW * gen.size
     back = lu(epsilon * I - act / 2)
-    # Two states that differ in everything: a mixture with uneven shares, and a pure one with uneven amplitudes and phases.
-    share(x) = 1 .+ mod.(x .* (1:n), 1)
-    wave = sqrt.(share(sqrt(2) - 1)) .* cis.((0:n-1) .^ 2)
-    x = [vec(Base.Matrix(Diagonal(share((sqrt(5) - 1) / 2)))) vec(real(wave * wave') + imag(wave * wave'))]
+    # A mixture with shares √1, √2, …, and a pure state with even shares and uneven phases. No set of the n states but all of them has the same
+    # chance in both: the largest prime p up to n is over n/2, so √p comes in once and nothing cancels it. So whatever set is never left, such
+    # as the states of one parity, tells the two apart.
+    wave = cis.((0:n-1) .^ 2)
+    x = [vec(Base.Matrix(Diagonal(sqrt.(1:n)))) vec(real(wave * wave') + imag(wave * wave'))]
     apart = Inf
     for _ in 1:20
         x = back \ x

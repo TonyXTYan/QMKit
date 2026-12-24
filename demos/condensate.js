@@ -157,7 +157,7 @@ export default define({
           : share < 0.12
             ? "Below the critical temperature the atoms crowd into the lowest state of the trap, although each of them could have the energy for many others. A spike starts to grow out of the hill."
             : share < 0.8
-              ? "A peak on a hill: two clouds in one place. The peak is a single wave with hundreds of thousands of atoms in it. The hill is the rest, still warm."
+              ? `A peak on a hill: two clouds in one place. The peak is a single wave with ${count(Number((share * p.atoms).toPrecision(1)))} atoms or so in it. The hill is the rest, still warm.`
               : "Nearly every atom is in the one wave now. What is left of the hill hardly shows.",
       figure: [percent(share), "of the atoms are condensed"],
       key: flying ? "Length along the axis over length across. Line: condensate. Dashed: thermal cloud. The faint line is a round cloud." : "Condensed share against temperature. Line: these atoms. Dashed: atoms that ignore each other, 1 − (T/Tc)³.",
@@ -171,7 +171,7 @@ export default define({
     };
   },
   notes: [
-    ["The atoms", "Half a million helium-4 atoms in their metastable state, in a trap of 400 Hz across its axis. The thermal cloud is an ideal Bose gas. The condensate has its Thomas–Fermi shape, and grows in flight by the equations of Castin and Dum (Physical Review Letters 77, 5315, 1996)."],
+    ["The atoms", "Helium-4 atoms in their metastable state: half a million in a trap of 400 Hz across its axis, unless the advanced settings say otherwise. The thermal cloud is an ideal Bose gas. The condensate has its Thomas–Fermi shape, and grows in flight by the equations of Castin and Dum (Physical Review Letters 77, 5315, 1996)."],
     ["What is left out", "Interactions push some atoms out of the condensate, and that is counted to first order. They also move the critical temperature down a little and dent the thermal cloud, and that is not. Nor is the small effect of having half a million atoms rather than infinitely many, or the loss of atoms that real cooling needs."],
     ["The picture", "Height is the square root of the number of atoms in line with the camera, so that the hill still shows beside the peak. While the cloud cools all pictures share one scale. While it flies each is scaled to its own peak, and the frame grows with the cloud. The flight also winds the condensate's phase up from its middle outwards, in rings far too fine to show, so the colour is that of the middle. Anderson and others made the first such pictures, with rubidium, in 1995 (Science 269, 198)."],
   ],

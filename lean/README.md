@@ -31,7 +31,7 @@ Everything is about the formulas, in exact arithmetic, with no `sorry` and no ax
 - **Rounding.** Real and complex numbers here are exact.
 - **The fast transforms.** `dft` is the sum. That radix 2, radix 4 and Bluestein compute it is only tested.
 - **The continuum.** `evolve1d_error` compares with the exact evolution of the grid, not with the Schrödinger equation on a line.
-- **2D and masked error bounds.** `strang_error` covers any two bounded generators, but only the 1D loop without a mask is tied
+- **2D and masked error bounds.** `strang_error` covers any two bounded generators whose exponentials, and that of their sum, never lengthen a vector, but only the 1D loop without a mask is tied
   to it, and the vector potential's inner splitting has no bound yet.
 
 The error bound shows the order for certain, and is a useful number only for smooth potentials or coarse grids: it is about

@@ -1628,13 +1628,48 @@ def test_a_cat_that_leaks(qm):
         assert qm.density.purity(rho) == pytest.approx(closed.purity(0.5), abs=1e-10)
 
 
+SWAP, FLIP = np.array([[0, 1], [1, 0]]), np.diag([1, -1])
+
+
 @pytest.mark.parametrize("H, jumps", [
     (np.zeros((2, 2)), [np.diag([1, -1])]), ([[0, 1], [1, 0]], []), (np.zeros((3, 3)), []),
     (np.zeros((4, 4)), [np.kron([[0, 1], [0, 0]], np.eye(2))]), (np.diag([0.0, 1, 2]), [np.array([[0, 1, 0], [0, 0, 0], [0, 0, 0]])]),
-], ids=["dephasing", "a bare drive", "nothing", "one atom of two", "a level cut off"])
+    (np.kron(SWAP, SWAP), [0.3 * np.kron(FLIP, np.eye(2)), 0.4 * np.kron(np.eye(2), FLIP)]),
+], ids=["dephasing", "a bare drive", "nothing", "one atom of two", "a level cut off", "two qubits of one parity"])
 def test_more_than_one_steady_state_is_refused(qm, H, jumps):
     with pytest.raises(ValueError, match="more than one"):
         qm.lindblad.steady(H, jumps)
+
+
+@pytest.mark.parametrize("n", range(2, 9))
+def test_however_the_states_fall_into_two_sets_it_is_noticed(qm, n):
+    """Chances spread evenly over each of two sets of states, and nothing goes from one to the other."""
+    for inside in range(1, 2 ** (n - 1)):
+        sets = [[i for i in range(n) if (inside >> i & 1) == one] for one in (0, 1)]
+        jumps = [np.outer(np.eye(n)[a], np.eye(n)[b]) for own in sets for a, b in zip(own, own[1:] + own[:1])]
+        with pytest.raises(ValueError, match="more than one"):
+            qm.lindblad.steady(np.zeros((n, n)), jumps)
+
+
+def test_a_list_for_a_single_number_is_no_answer(qm):
+    """Either each of them is answered, or the call is refused. What must not come back is one number."""
+    three = np.array([0.1, 0.2, 0.3])
+    for call in (lambda: qm.scatter.barrier(6, 0.5).T(three), lambda: qm.scatter.well(6, 0.5).R(three), lambda: qm.bell.correlation(three, 0.5),
+                 lambda: qm.qubit.rabi(1, three, 1), lambda: qm.hom.visibility(three), lambda: qm.wells.infinite(1).energy(np.array([1, 2, 3])),
+                 lambda: qm.packets.free_gaussian(1, 0, 1).mean_x(three), lambda: qm.packets.free_gaussian(1, 0, 1).psi(0.5, three)):
+        try:
+            assert np.shape(call()) == (3,)
+        except (ValueError, TypeError):
+            pass
+
+
+def test_eigenstates_need_finite_numbers(qm):
+    grid = qm.Grid2D.periodic(16, 1)
+    for at in range(2):
+        V, region = np.zeros(grid.shape), np.ones(grid.shape)
+        (V, region)[at][6, 4] = np.nan
+        with pytest.raises(ValueError):
+            qm.solve2d.eigen(V, grid, region=region, count=1)
 
 
 def test_steady_state_of_a_driven_cavity(qm):

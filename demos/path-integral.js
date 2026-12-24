@@ -143,7 +143,7 @@ export default define({
     detector: range("Detector", [-3, 3, 0.05], 0.8, { text: two }),
     separation: range("Slit separation", [0.8, 3, 0.05], 1.6, { text: two, off: (p) => p.paths !== "two" }),
     width: range("Slit width", [0.1, 0.8, 0.05], 0.3, { text: two, off: (p) => !inSlits(p) }),
-    kinks: range("Kinks in each path", [1, 24, 1], 6, { off: (p) => !wild(p) }),
+    kinks: range("Kinks in each path", [1, 24, 1], 6, { whole: true, off: (p) => !wild(p) }),
     rate: choice("Paths each second", [[10, "10"], [200, "200"], [3000, "3,000"]], 200, { off: (p) => !wild(p) }),
     lines: range("Paths drawn as lines, at most", [10, 400, 10], LINES, { advanced: true, whole: true, note: "Every path counts in the sum, drawn or not." }),
     spread: range("Extra action of the random paths", [0.1, 3, 0.1], SPREAD, { advanced: true, off: (p) => !wild(p), text: (v) => `${v.toFixed(1)} ħ for each two kinks`, note: "The wilder the paths, the more of their arrows cancel." }),
@@ -199,7 +199,7 @@ export default define({
   },
   notes: [
     ["What is added up", "Source and detector are points, 2 units of time apart, for a particle with mass 1. A path runs straight to its kink at half time and straight on. For a free particle the kinks at one moment already give the exact propagator, once all of them are counted. Here they stop 4 units out, and the sum circles the exact value ever closer, with an error that falls as one over the reach."],
-    ["Many kinks", "Paths are drawn at random with probability falling as e to the minus extra action over ħ, and each still adds an arrow of length 1. With K kinks the mean arrow has length 2 to the power −K/4, so the number of paths you need doubles with every 2 kinks more."],
+    ["Many kinks", "Paths are drawn at random with probability falling as e to the minus extra action over ħ, and each still adds an arrow of length 1. With K kinks and the usual spread the mean arrow has length 2 to the power −K/4, so the number of paths you need doubles with every 2 kinks more."],
     ["The slits", "Motion towards the wall is taken as steady, so all paths cross it at half time. The wall stops every path that misses a slit, and nothing else about it matters. Feynman set the method out in Reviews of Modern Physics 20, 367 (1948)."],
   ],
 });

@@ -2,6 +2,7 @@
 // Takes a context and sizes, and knows nothing about the page.
 
 import { GLSL_COLOUR } from "./colour.js";
+import { Gathered } from "./gathered.js";
 
 /** Linear light of what has no phase, where it stands beside what has one. */
 export const GREY = [0.44, 0.45, 0.5];
@@ -263,7 +264,7 @@ export class Surface {
     this.index = buffer(gl, index, gl.ELEMENT_ARRAY_BUFFER);
     this.count = index.length;
     this.solids = [];
-    this.dots = { buffer: gl.createBuffer(), count: 0, room: 0 };
+    this.dots = { buffer: gl.createBuffer(), count: 0, room: 0, gathered: new Gathered() };
   }
   setField(grid, data) {
     this.grid = grid;
@@ -315,15 +316,16 @@ export class Surface {
   /** Points as x, y, z triples. Give the same ones with more at the end as they gather, and only the new ones are sent. */
   setDots(xyz, count = xyz.length / 3) {
     const { gl, dots } = this;
-    if (count === dots.count) return;
+    let known = dots.gathered.known(xyz, count);
+    dots.count = count;
+    if (known === count) return;
     gl.bindBuffer(gl.ARRAY_BUFFER, dots.buffer);
-    if (count > dots.room || count < dots.count) {
+    if (count > dots.room) {
       dots.room = Math.max(1024, 2 * count);
       gl.bufferData(gl.ARRAY_BUFFER, 12 * dots.room, gl.DYNAMIC_DRAW);
-      dots.count = 0;
+      known = 0;
     }
-    gl.bufferSubData(gl.ARRAY_BUFFER, 12 * dots.count, xyz.subarray(3 * dots.count, 3 * count));
-    dots.count = count;
+    gl.bufferSubData(gl.ARRAY_BUFFER, 12 * known, xyz.subarray(3 * known, 3 * count));
   }
   #draw(buf, mode, count, tint, round = 0) {
     const { gl, solid } = this;

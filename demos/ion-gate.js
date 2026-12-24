@@ -12,11 +12,15 @@ const TREMBLE = 9; // swings of the drawn ions in a gate; real ones make a hundr
 const SPAN = 4; // kHz either way
 const EDGE = 2.3; // spreads from the middle of a patch to where it has faded out
 
+const LEAST = 1e-6; // kHz: without any detuning the loop would be a straight line that never comes back, and this is as good as one
+
 /** The gate with these settings, and the time that its light is on: always the one that would be right without the error. */
-export function gateFor({ loops, off, warm, heating, strength = COUPLING }, error = off) {
+export function gateFor({ loops, off: set, warm, heating, strength = COUPLING }, error = set) {
   const coupling = 2 * Math.PI * 1e-3 * strength; // radians a microsecond
   const { detuning, time } = qm.ions.design({ coupling, loops: Math.max(1, Math.round(loops)) });
-  return { gate: qm.ions.gate({ coupling, detuning: detuning + 2 * Math.PI * error * 1e-3, nbar: warm, heating: heating * 1e-6 }), time };
+  const off = detuning + 2 * Math.PI * error * 1e-3;
+  const least = 2 * Math.PI * LEAST * 1e-3;
+  return { gate: qm.ions.gate({ coupling, detuning: Math.abs(off) < least ? least : off, nbar: warm, heating: heating * 1e-6 }), time };
 }
 
 export class IonGate {
@@ -116,7 +120,7 @@ export default define({
     };
   },
   notes: [
-    ["The model", "The gate of Sørensen and Mølmer (Physical Review Letters 82, 1971, 1999; Physical Review A 62, 022311, 2000), for one shared mode and ions that stay small compared with the light's wavelength, solved in closed form. The coupling is 5 kHz, so one loop takes 100 µs and more loops take longer. The light goes off at the time that would be right without the error."],
+    ["The model", "The gate of Sørensen and Mølmer (Physical Review Letters 82, 1971, 1999; Physical Review A 62, 022311, 2000), for one shared mode and ions that stay small compared with the light's wavelength, solved in closed form. With the usual coupling of 5 kHz one loop takes 100 µs, and more loops take longer. The light goes off at the time that would be right without the error."],
     ["Warm ions", "The loop is the same wherever the motion starts, so a warm start does no harm to a loop that closes. In a real trap it does some, because the push itself depends a little on the motion. That is left out here. Heating is another matter: kicks during the gate cost about the rate times the time over twice the number of loops."],
     ["The picture", "A patch is where the shared motion may be found, in position across and momentum up, seen from a frame that turns with the trap. The filled loop has the colour of its phase, which starts at the colour of the patch that stays put. The ions above are drawn out of scale and slowed down, with a ghost for each of the three parts."],
   ],

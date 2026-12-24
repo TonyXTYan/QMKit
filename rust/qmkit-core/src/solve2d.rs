@@ -438,10 +438,19 @@ pub fn eigen(
     if let Some(r) = region {
         grid.check("region", r.len())?;
     }
+    if region.is_some_and(|r| r.iter().any(|x| x.is_nan())) {
+        return invalid("region must hold numbers");
+    }
     positive(&[("m", m), ("hbar", hbar)])?;
     positive_int("count", count as i64)?;
     let t = [grid.gx.dx, grid.gy.dx].map(|d| hbar * hbar / (2.0 * m * d * d));
     let all = pieces(grid.gx.n, grid.gy.n, v, region, t);
+    if !all
+        .iter()
+        .all(|it| it.diagonal.iter().all(|x| x.is_finite()))
+    {
+        return invalid("V and region must be finite inside the walls");
+    }
     if count > all.iter().map(|it| it.points.len()).sum() {
         return invalid("count is larger than the number of grid points inside");
     }

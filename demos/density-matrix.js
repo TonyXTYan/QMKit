@@ -261,7 +261,7 @@ export class Pulled {
       return this.#changed(weigh(rho, i, chance), { kind: "bar", i, chance });
     }
     const { r } = room(rho, i, j);
-    this.#changed((way === "stay" ? pullAlone : pullAll)(rho, i, j, [x, y]), { kind: way, i, j, stuck: r < 2e-3 });
+    this.#changed((way === "stay" ? pullAlone : pullAll)(rho, i, j, [x, y]), { kind: way, i, j, stuck: r < 2e-3, empty: rho.re[i * (rho.n + 1)] * rho.re[j * (rho.n + 1)] < 4e-6 });
   }
   letGo() {
     this.held = null;
@@ -616,7 +616,8 @@ export default define({
         start: () => `${STARTS[params.start](n, params)}${params.start === "mixed" ? "" : FADING(params)}`,
         give: () => `You set the entry between ${between(event, system)}. The others moved as little as they could, so that no chance of anything comes out below zero.${pure ? " It is one pure state now." : ""} Press Play to let time run on.`,
         stay: () => (event.stuck
-          ? "It does not move. This state is known for certain, or nearly, and then every arrow follows from the others, so none has any room. Let the rest give way, or press Play: as phases get lost, room opens up."
+          ? event.empty ? "It does not move. One of its two states has no chance of being found, and an arrow is never longer than its two bars allow. Pull that bar up first."
+          : "It does not move. This state is known for certain, or nearly, and then every arrow follows from the others, so none has any room. Let the rest give way, or press Play: as phases get lost, room opens up."
           : `With the others held still, the arrow between ${between(event, system)} can go anywhere in its disc. Beyond the edge, some measurement would have a chance below zero.`),
         bar: () => `You set the chance of ${ket(system.names[event.i])} to ${percent(event.chance)}. The other bars make room, and each arrow changes with the two bars it stands between, so a pure state stays pure.`,
         read: () => (first

@@ -414,12 +414,13 @@ pub fn steady(h: &[C64], jumps: &[Vec<C64>], hbar: f64) -> Result<Vec<C64>> {
     if gen.size == 0.0 {
         return refuse();
     }
-    // Two states that differ in everything: a mixture with uneven shares, and a pure one with uneven amplitudes and phases.
-    let share = |x: f64, i: usize| 1.0 + (x * (i + 1) as f64).fract();
+    // A mixture with shares √1, √2, …, and a pure state with even shares and uneven phases. No set of the n states but all of them has the same
+    // chance in both: the largest prime p up to n is over n/2, so √p comes in once and nothing cancels it. So whatever set is never left, such
+    // as the states of one parity, tells the two apart.
     let mut a = vec![0.0; n * n];
-    (0..n).for_each(|i| a[i * n + i] = share((5f64.sqrt() - 1.0) / 2.0, i));
+    (0..n).for_each(|i| a[i * n + i] = ((i + 1) as f64).sqrt());
     let wave: Vec<C64> = (0..n)
-        .map(|i| C64::from_polar(share(2f64.sqrt() - 1.0, i).sqrt(), (i * i) as f64))
+        .map(|i| C64::from_polar(1.0, (i * i) as f64))
         .collect();
     let mut b: Vec<f64> = outer(&wave).iter().map(|z| z.re + z.im).collect();
     let inverse = Narrow::new(&gen.real_columns(SLOW * 2.0 * gen.size));

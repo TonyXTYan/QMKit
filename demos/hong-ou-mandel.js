@@ -118,16 +118,20 @@ export default define({
     const overlap = alike(p)(delay);
     const m = measured[bin];
     const best = expected[(BINS - 1) / 2];
+    const same = alike(p)(0);
+    const even = Math.abs(p.reflectivity - 50) < 1;
     return {
       story: p.kind === "fermions"
-        ? "Fermions change the sign between the two ways, so the ways reinforce each other instead. Two alike fermions never leave by the same side, and the dip turns into a peak."
+        ? `Fermions change the sign between the two ways, so the ways reinforce each other instead. Two alike fermions never leave by the same side, and the dip turns into a peak.${same > 0.98 ? "" : p.angle > 80 ? " But turned across each other these two can be told apart, and the peak is gone." : " These two are only partly alike, so the peak is lower."}`
         : p.kind === "laser"
-          ? "Two ordinary light pulses with a random phase between them also make a dip, because a wave that gets brighter on one side gets dimmer on the other. But it never goes below half the level far away. A deeper dip needs single photons."
+          ? p.angle > 80 ? "Two light pulses turned across each other do not interfere at all, so there is no dip."
+            : "Two ordinary light pulses with a random phase between them also make a dip, because a wave that gets brighter on one side gets dimmer on the other. But it never goes below half the level far away. A deeper dip needs single photons."
           : p.angle > 80
             ? "Turned across each other, the photons could be told apart by their polarisation, whether or not anyone looks. The dip is gone."
             : p.purity < 70
               ? "Each photon's arrival jitters at random, more than its colour makes necessary. Then two photons are rarely in the same state even at zero delay, and the dip is only as deep as their purity."
-              : "Far from zero delay each photon picks a side for itself, and half the pairs split up. As the two become alike, they start to leave together, and at zero delay they always do.",
+              : `Far from zero delay each photon picks a side for itself, and ${even ? "half" : percent(far)} ${even ? "the" : "of the"} pairs split up. As the two become alike, they start to leave together, and at zero delay ${best < 0.005 ? "they always do"
+                : `only ${percent(best)} still split up. ${even ? "The two are never quite alike, so the two ways cancel only in part" : same > 0.98 ? "The mirror does not share evenly, so one way is stronger than the other and they cannot quite cancel" : "Neither the mirror nor the two photons are even enough for the two ways to cancel"}`}.`,
       figure: [m.total >= 20 ? percent(m.value) : "–", `of pairs split up at ${signed(delay, 0)} fs${m.total >= 20 ? `, ± ${(100 * m.error).toFixed(1)}%` : ""}`],
       rows: [
         ["Expected at this delay", percent(expected[bin])],

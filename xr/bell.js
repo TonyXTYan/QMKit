@@ -352,7 +352,7 @@ export default {
   flat: "Drag the end of a hand to turn it. Drag anywhere else to look from the side.",
   notes: [
     ["What is computed", "Every pair is drawn by chance from the quantum probabilities for two spins in the singlet state, or from the arrows if you gave them some. S and its error come from the pairs counted so far, and start again when you turn a hand. These are simulated pairs, so they show what quantum mechanics predicts and prove nothing about nature. Laboratories have done that, with the ends too far apart to tell each other anything in time."],
-    ["Why 2", "Suppose that every pair carries four answers of + or −1: one for a, a′, b and b′. Then a(b − b′) + a′(b + b′) is always +2 or −2, because one bracket is 0 and the other is ±2. No average of such numbers is beyond 2. The arrows are only one story of this kind, but none does better."],
+    ["Why 2", "Suppose that every pair carries four answers of +1 or −1: one for a, a′, b and b′. Then a(b − b′) + a′(b + b′) is always +2 or −2, because one bracket is 0 and the other is ±2. No average of such numbers is beyond 2. The arrows are only one story of this kind, but none does better."],
     ["What is only drawn", "The spins are drawn as points of light that fly for 0.8 seconds, and nobody could watch one without disturbing it. When many are sent at once, 400 a second are counted and about 2 are drawn. Both dials face you so that their angles are easy to compare. The ball in a dial moves towards the tip of the chosen hand for +, and away from it for −."],
   ],
 };

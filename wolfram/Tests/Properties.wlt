@@ -207,6 +207,9 @@ VerificationTest[Module[{rate = 6., phase = 0.7, two, plain = BraggPulse[1, 0.4,
      near[two["transfer", rate/4], plain["transfer"], 0.02], Total[Abs[Pick[ladder["psi"], Thread[ladder["orders"] > 11]]]^2] > 0.05 && Abs[Last[ladder["psi"]]]^2 < 10^-12}],
   {True, True, True, True}, TestID -> "Bragg pulses of several tones"]
 
+With[{x = N[PauliMatrix[1]], z = N[PauliMatrix[3]], one = N[IdentityMatrix[2]]},
+  VerificationTest[refused[LindbladSteady[KroneckerProduct[x, x], {0.3 KroneckerProduct[z, one], 0.4 KroneckerProduct[one, z]}]], True, TestID -> "Two qubits remember their parity"]]
+
 VerificationTest[{refused[WellsInfinite[-1]], refused[WellsInfinite[]], refused[WellsInfinite[1, "l" -> 2]], refused[WellsInfinite[1]["energy", 0]], refused[WellsInfinite[1]["enrgy", 1]],
     refused[WellsFinite[10, 1]["energy", 9]], refused[ScatterWell[1, 1]["T", 0]], refused[ScatterPiecewise[{1, 1}, {0, 1, 0}]], refused[GridDirichlet[8, 0, 1]["to_k", Range[8]]],
     refused[GridPeriodic[8, 1]["norm", Range[9]]], refused[Evolve2DSplitStep[Grid2DPeriodic[{12, 16}, 8], ConstantArray[0, {12, 16}], 0.1]], refused[Evolve2DSplitStep[Grid2DPeriodic[{16, 16}, 8], ConstantArray[0, {16, 16}], 0.1, "A" -> ConstantArray[0, {3, 16, 16}]]], refused[Hydrogen[]["psi", {2, 1}, 1, 1, 1]], refused[Hydrogen[]["r_matrix", n, 1, 2, 0]], refused[Evolve1DSplitStep[GridPeriodic[8, 1], ConstantArray[0, 8], 0.1]["step", ConstantArray[1, 8], n]],

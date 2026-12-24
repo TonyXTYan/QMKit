@@ -301,7 +301,8 @@ export default define({
       story: watched === 0
         ? from === "both" && phase === 90 && straight === 50
           ? "At this phase the two sides cancel in one direction, right at the first peg. The whole wave starts out to one side."
-          : `Nobody watches, so the ways to each bin add up like waves. In some bins they cancel, and ${straight === 50 ? "most balls end up far out" : `the balls end up ${own > plain ? "further out" : "closer together"} than on an ordinary board with pegs like these`}.`
+          : `Nobody watches, so the ways to each bin add up like waves. ${odds.every((v, k) => Math.abs(v - bell[k]) < 1e-9) ? "But on so short a board no two of them meet with different phases, and the balls land as on an ordinary one. Add a row."
+            : `In some bins they cancel, and ${own > 1.25 * plain && straight === 50 ? "most balls end up far out" : `the balls end up ${own > plain ? "further out" : "closer together"} than on an ordinary board with pegs like these`}.`}`
         : watched >= 100
           ? "At every row something notes which way the ball went. The ways to a bin can no longer cancel, their chances just add up, and out comes the bell curve."
           : "Now and then something notes which way the ball went. What was noted loses its phase, shown here as its colour, and the two peaks sink towards the bell curve.",

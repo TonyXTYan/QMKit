@@ -1010,6 +1010,34 @@ for (const name of wanted) {
     }
   });
 
+  test(`${name}: a superposition's density over many places, and Numerov in a potential that is not flat`, () => {
+    const it = qm.superpose({ basis: qm.wells.infinite({ L: 1 }), coeffs: [1, { re: 0, im: 1 }] });
+    const places = [0.1, 0.35, 0.8];
+    const psi = it.psi(places, 0.3);
+    it.density(places, 0.3).forEach((v, i) => assert.ok(close(v, psi.re[i] ** 2 + psi.im[i] ** 2, 1e-13)));
+    // V = 30x between walls at 0 and 1: the lowest energy is where a combination of Airy functions is 0 at both, 18.0828 by mpmath.
+    const grid = qm.Grid.dirichlet({ n: 399, xMin: 0, xMax: 1 });
+    const V = grid.x.map((x) => 30 * x);
+    const miss = (E) => qm.solve1d.shoot({ V, grid, E }).mismatch;
+    let [lo, hi] = [10, 25];
+    for (let i = 0; i < 60; i++) [lo, hi] = miss((lo + hi) / 2) * miss(lo) > 0 ? [(lo + hi) / 2, hi] : [lo, (lo + hi) / 2];
+    assert.ok(close(lo, 18.08281359139873, 1e-8), `${lo}`);
+  });
+
+  test(`${name}: what does not fit is refused, and does not come back as a number`, () => {
+    const three = [0.1, 0.2, 0.3];
+    const flat = new Float64Array(8);
+    const line = qm.Grid.periodic({ n: 8, length: 1 });
+    const plane = qm.Grid2D.periodic({ n: 16, length: 1 });
+    const spoilt = (v) => new Float64Array(256).fill(v).fill(NaN, 100, 101);
+    for (const bad of [() => qm.scatter.barrier({ V0: 6, a: 0.5 }).T(three), () => qm.wells.infinite({ L: 1 }).energy([1, 2, 3]),
+      () => qm.evolve1d.splitStep({ grid: line, V: flat, dt: 0.1 }).step(new Float64Array(5)), () => qm.evolve1d.splitStep({ grid: line, V: flat, dt: 0.1 }).step(new Float64Array(12)),
+      () => qm.evolve1d.splitStep({ grid: line, V: flat, dt: 0.1, mask: new Float64Array(5) }).step(flat),
+      () => qm.solve2d.eigen({ grid: plane, V: spoilt(0), count: 1 }), () => qm.solve2d.eigen({ grid: plane, V: new Float64Array(256), region: spoilt(1), count: 1 })]) {
+      assert.throws(bad, RangeError);
+    }
+  });
+
   test(`${name}: loss, heat, steady states and single runs`, () => {
     const { density, fock, lindblad, matrix, phaseSpace } = qm;
     const lower = fock.lower(2);
@@ -1042,7 +1070,8 @@ for (const name of wanted) {
     assert.ok(close(density.expect(late, one(40)).re, 1, 1e-13) && Math.min(...matrix.eigh(late).values) > -1e-13);
     const still = lindblad.steady({ H, jumps });
     same(lindblad.evolve({ H, jumps, rho: still, times: [2] })[0], still);
-    for (const [energy, kicks] of [[nothing, [[1, 0, 0, -1]]], [[0, 1, 1, 0], []], [new Float64Array(16), [matrix.kron(lower, one(2))]]]) {
+    for (const [energy, kicks] of [[nothing, [[1, 0, 0, -1]]], [[0, 1, 1, 0], []], [new Float64Array(16), [matrix.kron(lower, one(2))]],
+      [matrix.kron([0, 1, 1, 0], [0, 1, 1, 0]), [matrix.sum([[0.3, matrix.kron([1, 0, 0, -1], one(2))]]), matrix.sum([[0.4, matrix.kron(one(2), [1, 0, 0, -1])]])]]]) {
       assert.throws(() => lindblad.steady({ H: energy, jumps: kicks }), /more than one/);
     }
     // Single runs: when each click comes, how the state leans while there is none, and their average.

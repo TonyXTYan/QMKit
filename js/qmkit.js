@@ -1281,6 +1281,7 @@ class SplitStep {
       this._kRe[j] = Math.cos(pk) / n; // the 1/n of the inverse FFT folded in
       this._kIm[j] = Math.sin(pk) / n;
     }
+    if (mask && mask.length !== n) throw new RangeError(`the mask must have one value per grid point (${n})`);
     this._mask = mask ? Float64Array.from(mask) : null;
     this.g = g;
     this._turn = g ? Float64Array.from(V, (v) => (-v * dt) / hbar) : null; // what a whole step of V turns the phase by
@@ -1319,7 +1320,8 @@ class SplitStep {
   step(psi, steps = 1) {
     positiveInt({ steps });
     const { re, im } = asComplex(psi);
-    const n = re.length;
+    const n = this.grid.n;
+    if (re.length !== n || im.length !== n) throw new RangeError(`psi must have one value per grid point (${n})`);
     if (this.g) return this._meanField(re, im, steps);
     const { _vRe: vr, _vIm: vi, _kRe: kr, _kIm: ki, _mask: mask } = this;
     for (let s = 0; s < steps; s++) {
@@ -2071,7 +2073,9 @@ function eigen2D({ V, grid, region = null, m = 1, hbar = 1, count = 5 }) {
   positive({ m, hbar });
   positiveInt({ count });
   const [tx, ty] = [dx, dy].map((d) => (hbar * hbar) / (2 * m * d * d));
+  if (region && Array.prototype.some.call(region, Number.isNaN)) throw new RangeError("region must hold numbers");
   const all = pieces(grid, V, region, tx, ty);
+  if (!all.every(({ diagonal }) => diagonal.every(Number.isFinite))) throw new RangeError("V and region must be finite inside the walls");
   if (count > all.reduce((n, { points }) => n + points.length, 0)) throw new RangeError("count is larger than the number of grid points inside");
   const found = all.flatMap((piece) => {
     const floor = piece.points.reduce((least, q) => Math.min(least, V[q]), Infinity);
@@ -4267,14 +4271,13 @@ export const lindblad = Object.freeze({
     if (n === 1) return { re: Float64Array.of(1), im: Float64Array.of(0) };
     const refuse = () => { throw new RangeError("there is more than one steady state"); };
     if (gen.size === 0) refuse();
-    // Two states that differ in everything: a mixture with uneven shares, and a pure one with uneven amplitudes and phases.
-    const share = (x, i) => 1 + ((x * (i + 1)) % 1);
+    // A mixture with shares √1, √2, …, and a pure state with even shares and uneven phases. No set of the n states but all of them has the same
+    // chance in both: the largest prime p up to n is over n/2, so √p comes in once and nothing cancels it. So whatever set is never left, such
+    // as the states of one parity, tells the two apart.
     let a = new Float64Array(n * n);
-    for (let i = 0; i < n; i++) a[i * n + i] = share((Math.sqrt(5) - 1) / 2, i);
+    for (let i = 0; i < n; i++) a[i * n + i] = Math.sqrt(i + 1);
     const wave = zeros(n);
-    for (let i = 0; i < n; i++) {
-      [wave.re[i], wave.im[i]] = C.scale(C.expi(i * i), Math.sqrt(share(Math.SQRT2 - 1, i)));
-    }
+    for (let i = 0; i < n; i++) [wave.re[i], wave.im[i]] = C.expi(i * i);
     const pair = outer(wave);
     let b = pair.re.map((v, q) => v + pair.im[q]);
     const inverse = new Narrow(realColumns(gen, SLOW * 2 * gen.size));

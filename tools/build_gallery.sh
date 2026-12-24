@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds the demos' site, a grid and a page for each demo, into a folder that any static host can serve. Needs Node 18 or later.
+# Builds the demos' site, a grid and a page for each demo, into a folder that any static host can serve. Needs Node 20.19 or later.
 #     tools/build_gallery.sh OUT             the site
 #     tools/build_gallery.sh OUT FORWARD     and in FORWARD a page that sends old links on to it
 #     tools/build_gallery.sh OUT FORWARD FRONT   the grid in FRONT instead: tools/build_site.sh does this

@@ -188,7 +188,7 @@ export class Ladder {
   /**
    * |ψ|² of a cloud at the time `t`, and at `count` times in all that are `by` apart, on `points` places `dx` apart, from −window/2 up. It is
    * added to `out` from the row `at` on, three numbers a place: how much there is, and that times e^{iφ}, with φ the phase of its envelope.
-   * Different rungs do not interfere in it, because their fringes are half a micrometre apart. With `all` it holds `fine` windows of space,
+   * Different rungs do not interfere in it, because their fringes are 0.8 µm apart or less. With `all` it holds `fine` windows of space,
    * and as many times more places.
    */
   look({ re, im }, t, out, at = 0, scale = 1, { by = 0, count = 1, all = false } = {}) {

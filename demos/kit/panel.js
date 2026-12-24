@@ -40,6 +40,7 @@ export function numbers(view, parent) {
     const output = make("output", "", row);
     const input = make("input", "", row);
     Object.assign(input, { type: "range", min: 0, step: demo.scrub.step });
+    input.setAttribute("aria-label", demo.scrub.label ?? "Time"); // the label around them names the value beside it
     input.dataset.param = "time";
     input.addEventListener("input", () => view.seek(+input.value));
     input.addEventListener("pointerdown", () => view.hold(true));
@@ -48,6 +49,7 @@ export function numbers(view, parent) {
       output.value = demo.scrub.text(view.t, view.params);
       input.max = view.end;
       input.value = view.t;
+      input.setAttribute("aria-valuetext", output.value);
     };
   }
   if (demo.bare) playButton(view, make("div", "buttons inline", box));

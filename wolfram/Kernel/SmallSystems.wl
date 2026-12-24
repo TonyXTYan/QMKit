@@ -111,7 +111,7 @@ member[LindbladStepper, "step", {"rho", "steps" -> 1}, (whole[#, 0, "steps"]; kn
   If[Not[#gen["machine"]], refuse["a stepper needs numbers in H and in the jumps"]];
   flow[#gen, N[startOf[#rho, #gen]], N[#dt #steps]]) &]
 define[LindbladSteady, {"H", "jumps", "hbar" -> 1}, "the density matrix that no longer changes. A formula with symbols holds where nothing in it vanishes.",
-  Module[{gen = generator[#], n, all, back, share, wave, x, no},
+  Module[{gen = generator[#], n, all, back, wave, x, no},
     n = gen["n"]; all = superoperator[gen];
     no[] := refuse["there is more than one steady state"];
     If[Not[gen["machine"] && inexact[#H, #jumps, #hbar]],
@@ -122,9 +122,10 @@ define[LindbladSteady, {"H", "jumps", "hbar" -> 1}, "the density matrix that no 
       If[gen["size"] == 0, no[]];
       (* eps/(eps - L) on rho is the mean of rho(t) over a very long time. It is taken of two starts, which must come to the same. *)
       back = Quiet[LinearSolve[2.*^-10 gen["size"] IdentityMatrix[n^2, SparseArray] - N[all]], LinearSolve::luc];
-      share[v_] := 1 + Mod[v Range[n], 1];
-      wave = Sqrt[share[Sqrt[2.] - 1]] Exp[I (Range[n] - 1.)^2];
-      x = Transpose[{Flatten[DiagonalMatrix[share[(Sqrt[5.] - 1)/2]]], Flatten[KroneckerProduct[wave, Conjugate[wave]]]}];
+      (* Shares Sqrt[1], Sqrt[2], ... against even ones: no set of the states but all of them has the same chance in both, as Sqrt[p] of the
+         largest prime p up to n comes in once and nothing cancels it. *)
+      wave = Exp[I (Range[n] - 1.)^2];
+      x = Transpose[{Flatten[DiagonalMatrix[Sqrt[N[Range[n]]]]], Flatten[KroneckerProduct[wave, Conjugate[wave]]]}];
       Do[x = Quiet[back[x], LinearSolve::luc]; x = Transpose[Transpose[x]/Total[x[[;; ;; n + 1]]]];
         If[Max[Abs[x[[All, 1]] - x[[All, 2]]]] < 10^-13, Break[]], 20];
       If[Not[TrueQ[Max[Abs[x[[All, 1]] - x[[All, 2]]]] < 10^-9]], no[]];

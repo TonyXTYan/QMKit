@@ -88,10 +88,11 @@ def stepper(H, jumps, dt, hbar=1.0):
 
 
 def _starts(n):
-    """Two states that differ in everything: a mixture with uneven shares, and a pure one with uneven amplitudes and phases."""
-    share = lambda x: 1 + np.modf(x * np.arange(1, n + 1))[0]
-    a, b = share((math.sqrt(5) - 1) / 2), np.sqrt(share(math.sqrt(2) - 1)) * np.exp(1j * np.arange(n) ** 2)
-    return np.diag(a / a.sum()).astype(complex), np.outer(b, b.conj()) / np.sum(np.abs(b) ** 2)
+    """Two states: a mixture with shares √1, √2, …, and a pure one with even shares and uneven phases. No set of the n states but all of them has
+    the same chance in both: the largest prime p up to n is over n/2, so √p comes in once and nothing cancels it. So whatever set is never left,
+    such as the states of one parity, tells the two apart."""
+    a, b = np.sqrt(np.arange(1, n + 1)), np.exp(1j * np.arange(n) ** 2)
+    return np.diag(a / a.sum()).astype(complex), np.outer(b, b.conj()) / n
 
 
 def steady(H, jumps, hbar=1.0):

@@ -14,7 +14,7 @@ QMKit is built twice, on purpose. One track is Python with a JavaScript module b
 | `QMKit` | Julia | Julia 1.10 or later | FFTW.jl, SpecialFunctions.jl | `Pkg.add`, from the repository |
 | ``QMKit` `` | Wolfram | Mathematica or Wolfram Engine, tested on 15.0.1 | nothing | load the folder `wolfram/` |
 
-**Which one to use.** In Python take `qmkit`, and in a page `qmkit.js`: they need no compiler, and `qmkit` lets you read and change the physics as plain Python. The demos run on `qmkit.js`. Take `qmkit-core` if your program is in Rust, the Julia package if it is in Julia, and the Wolfram paclet for formulas and notebooks. The other two are there so that the tracks can be compared, and work wherever their siblings do.
+**Which one to use.** In Python take `qmkit`, and in a page `qmkit.js`: they need no compiler, and `qmkit` lets you read and change the physics as plain Python. The demos start on `qmkit.js`, and go over to the Rust track or a graphics card [where that is faster](demos.md#what-works-a-demo-out). Take `qmkit-core` if your program is in Rust, the Julia package if it is in Julia, and the Wolfram paclet for formulas and notebooks. The other two are there so that the tracks can be compared, and work wherever their siblings do.
 
 All of them have everything in the [API](../spec/api.md). The differences are small:
 
