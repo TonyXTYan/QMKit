@@ -399,7 +399,7 @@ function spectrum(c, state, { at: rect, names, full, some }) {
     c.textAlign = "left";
     c.fillText(words, Math.min((a[0] + b[0]) / 2 + 5, x + w - c.measureText(words).width - 4), Math.max((a[1] + b[1]) / 2 - 3, y + 11));
   };
-  if (full && shown.includes("vortical") && side > 90 && frame.vortices.length > 1) {
+  if (full && shown.includes("vortical") && side > 90 && frame.vortices.length > 1 && frame.energies.vortical > frame.energies.sound) {
     guide(0.09, 0.32, -5 / 3, "slope −5/3");
     guide(0.6, 1.7, -3, "slope −3");
   }

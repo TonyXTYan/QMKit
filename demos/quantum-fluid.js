@@ -10,7 +10,6 @@ import { count } from "./kit/draw.js";
 import { canvas } from "./kit/pictures.js";
 
 export { EVERY, Stirred, gridFor, startOf } from "./fluid-run.js";
-const { PI } = Math;
 const micro = (v) => `${v < 9.95 ? v.toFixed(1) : Math.round(v)} µm`;
 const cold = (v) => `${Math.abs(v) < 0.0005 ? "0" : Math.abs(v) < 0.0995 ? v.toFixed(3) : v.toFixed(2)} nK`.replace("-", "−");
 const depths = (v) => `${v < 0.0995 ? v.toFixed(3) : v.toFixed(2)} μ`;
@@ -138,12 +137,12 @@ export default define({
       story: story(frame, params),
       figure: [count(n), n === 1 ? "vortex" : "vortices"],
       rows: [
-        ["Left and right", `${plus} and ${minus}`],
-        ["Made and lost", `${changes.made} and ${changes.lost}`],
+        ["Left, right", `${plus}, ${minus}`],
+        ["Made, lost", `${changes.made}, ${changes.lost}`],
         ["Vortex flow", cold(energies.vortical)],
         ["Sound flow", cold(energies.sound)],
         ["Like neighbours", n > 1 ? `${Math.round(100 * alike)}%` : "–"],
-        ["Upward", best.up > 0.002 ? `${best.up.toFixed(2)} nK/s, ${micro((2 * PI * unit.length) / best.K)}` : "none"],
+        ["Upward", best.up > 0.002 ? `${best.up.toFixed(2)} nK/s` : "none"],
         ["Potential", deep ? `${(100 * deep).toFixed(deep < 0.1 ? 1 : 0)}% of μ` : "off"],
         ["Sound runs at", `${unit.speed.toFixed(1)} mm/s`],
       ],

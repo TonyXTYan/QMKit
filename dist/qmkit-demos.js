@@ -28822,7 +28822,7 @@ function spectrum(c, state, { at: rect, names, full, some }) {
     c.textAlign = "left";
     c.fillText(words, Math.min((a[0] + b[0]) / 2 + 5, x + w - c.measureText(words).width - 4), Math.max((a[1] + b[1]) / 2 - 3, y + 11));
   };
-  if (full && shown.includes("vortical") && side > 90 && frame.vortices.length > 1) {
+  if (full && shown.includes("vortical") && side > 90 && frame.vortices.length > 1 && frame.energies.vortical > frame.energies.sound) {
     guide(0.09, 0.32, -5 / 3, "slope −5/3");
     guide(0.6, 1.7, -3, "slope −3");
   }
@@ -28918,7 +28918,6 @@ const { count } = m_demos_kit_draw_js;
 const { canvas } = m_demos_kit_pictures_js;
 
 
-const { PI } = Math;
 const micro = (v) => `${v < 9.95 ? v.toFixed(1) : Math.round(v)} µm`;
 const cold = (v) => `${Math.abs(v) < 0.0005 ? "0" : Math.abs(v) < 0.0995 ? v.toFixed(3) : v.toFixed(2)} nK`.replace("-", "−");
 const depths = (v) => `${v < 0.0995 ? v.toFixed(3) : v.toFixed(2)} μ`;
@@ -29046,12 +29045,12 @@ const it_ = define({
       story: story(frame, params),
       figure: [count(n), n === 1 ? "vortex" : "vortices"],
       rows: [
-        ["Left and right", `${plus} and ${minus}`],
-        ["Made and lost", `${changes.made} and ${changes.lost}`],
+        ["Left, right", `${plus}, ${minus}`],
+        ["Made, lost", `${changes.made}, ${changes.lost}`],
         ["Vortex flow", cold(energies.vortical)],
         ["Sound flow", cold(energies.sound)],
         ["Like neighbours", n > 1 ? `${Math.round(100 * alike)}%` : "–"],
-        ["Upward", best.up > 0.002 ? `${best.up.toFixed(2)} nK/s, ${micro((2 * PI * unit.length) / best.K)}` : "none"],
+        ["Upward", best.up > 0.002 ? `${best.up.toFixed(2)} nK/s` : "none"],
         ["Potential", deep ? `${(100 * deep).toFixed(deep < 0.1 ? 1 : 0)}% of μ` : "off"],
         ["Sound runs at", `${unit.speed.toFixed(1)} mm/s`],
       ],
