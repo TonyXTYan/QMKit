@@ -132,7 +132,7 @@ One more thing is taken out first. The middle $c = \mathrm{Tr}\,L/n$ of a jump s
 
 ### Why not Euler's rule
 
-Because it does not give states. Put $L = \sigma_z$, $\eta = 1$ and an arrow along $x$ into the equation, and add up one step. The arrow becomes
+Because it does not give states. Put $H = 0$, $L = \sigma_z$, $\eta = 1$ and an arrow along $x$ into the equation, and add up one step. The arrow becomes
 
 $$
 (1 - 2\,dt,\; 0,\; 2\,dW), \qquad \text{length}^2 = 1 + 4\,(dW^2 - dt) + 4\,dt^2
