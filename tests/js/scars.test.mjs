@@ -212,7 +212,10 @@ test("the buttons and settings reach the simulation, and a new way to show bring
     near(it.frame.k, boxOf("stadium").k[it.params.level - 1], 1e-12);
   }
   assert.deepEqual(seen, [...STRONGEST.bowtie, STRONGEST.bowtie[0]]);
+  it.advance(40);
   press("Let a packet go");
+  assert.equal(it.t, 0, "a packet is seen from the moment it is let go");
+  near(it.frame.back, 1, 1e-6);
   assert.equal(it.params.view, "wave");
   assert.equal(it.frame.density, null);
   press("Back to the states");

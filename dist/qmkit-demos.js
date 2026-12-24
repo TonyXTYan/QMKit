@@ -30582,7 +30582,9 @@ class Scars {
   set(params) {
     const was = this.params;
     this.params = params;
-    if (["shape", "mode", "orbit", "width", "push"].some((name) => params[name] !== was[name])) this.#make();
+    if (["shape", "mode", "orbit", "width", "push"].every((name) => params[name] === was[name])) return true;
+    if (params.mode === "packet") return false; // it is let go anew, from the start
+    this.#make();
     return true;
   }
   #make() {
