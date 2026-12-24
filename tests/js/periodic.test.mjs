@@ -11,7 +11,7 @@ import { draw } from "../../demos/kit/pictures.js";
 import { randomFrom } from "../../demos/kit/run.js";
 import { HARTREE, POINTS, REACH, RULES, agrees, field, level, pictures, radius, settleField, size, step } from "../../demos/atoms.js";
 import { ELEMENTS, IONISATION, LISTED, REGULAR, SHELLS, ground, irregular, pour } from "../../demos/elements.js";
-import { Periodic, TIME, aim, closes, depth, energyAt, lay, lightName, lineAt, message, place, shelves, strength, under, written } from "../../demos/periodic.js";
+import { Periodic, TIME, aim, closes, depth, energyAt, given, lay, lightName, lineAt, message, place, shelves, strength, under, written } from "../../demos/periodic.js";
 
 const near = (a, b, tolerance, words = "") => assert.ok(Math.abs(a - b) <= tolerance, `${words} got ${a}, wanted ${b} ± ${tolerance}`);
 const total = (config) => Object.values(config).reduce((s, v) => s + v, 0);
@@ -224,6 +224,25 @@ test("an electron let go at any height falls to the lowest level with room, and 
     for (let i = 0; i < 20; i++) other.release(0);
     assert.ok(other.z === 20 && other.last.lost > 0 && other.left === TIME.race - 20 * TIME.slip, rule);
   }
+});
+test("a fall gives about the light that is measured: hydrogen, the noble gases and the alkali metals", () => {
+  // The strongest line to the ground state, in eV, from the wavelengths in the NIST Atomic Spectra Database, both of a doublet taken together.
+  const LINES = [["H", "2p", "1s", 10.2], ["He", "2p", "1s", 21.22], ["Li", "2p", "2s", 1.848], ["Ne", "3s", "2p", 16.8], ["Na", "3p", "3s", 2.104], ["Ar", "4s", "3p", 11.7],
+    ["K", "4p", "4s", 1.615], ["Kr", "5s", "4p", 10.3], ["Rb", "5p", "5s", 1.58], ["Xe", "6s", "5p", 8.9], ["Cs", "6p", "6s", 1.43]];
+  for (const [name, from, to, measured] of LINES) {
+    const z = number(name);
+    const at = (key) => step("real", z).levels.find((it) => it.key === key).energy;
+    near(given("real", z, at(from), at(to)) / measured, 1, 0.1, name);
+    near(given("real", z, 0, at(to)), IONISATION[z - 1], 1e-12, `${name}, from outside`);
+  }
+  assert.equal(given("real", LISTED + 1, -2, -8), 6, "nothing is measured there");
+  assert.equal(given("alone", 2, -13.6, -54.4), 54.4 - 13.6);
+  const it = game({ clock: "calm" });
+  it.begin();
+  it.drop("1s");
+  it.drop("2p");
+  near(it.last.lost, 21.6, 0.05, "as the notes say");
+  assert.match(run("periodic").demo.notes.map(([, text]) => text).join(" "), /from 2p to 1s gives 21\.6 eV, and 21\.2 eV is measured/);
 });
 test("light has its name and its strength by its energy, and is drawn for every fall", () => {
   assert.deepEqual([0.5, 1.89, 2.55, 2.86, 10.2, 1000].map(lightName), ["infrared", "red", "blue", "violet", "ultraviolet", "X-rays"]); // 1.89, 2.55 and 2.86 are hydrogen's

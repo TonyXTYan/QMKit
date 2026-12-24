@@ -122,3 +122,21 @@ test("a magnification between two choices, as a slide passes through, still draw
   const at=(zoom,spread)=>light({...defaults(demo),scene:"gaussian",zoom,spread});
   assert.ok(at(1.5,1)>at(1,1)*.9&&at(3,2.7)>at(4,2)*.5,"no plane goes black");
 });
+test("without a pointer a brush paints by keys, and the arrows are for the time while there is none",()=>{
+  const { hand }=demo.pictures.stage, run=new FlightRun({...defaults(demo),scene:"gaussian"}), params={...run.params,tool:"erase",brush:.1}, said=[];
+  const view={hold:on=>said.push(on),step:n=>said.push(n),act:(name,...a)=>run[name](...a)};
+  const keep={}, press=key=>hand.key(key,{frame:run.frame(),params,w:1000,h:500,keep},view);
+  const middle=()=>{const n=run.grid.nx;return Math.hypot(run.initial.re[(n/2)*n+n/2],run.initial.im[(n/2)*n+n/2]);};
+  press("ArrowRight");assert.deepEqual(said.splice(0),[1]);
+  assert.equal(press("x"),false);
+  for(const key of ["1","ArrowRight","ArrowLeft"])assert.equal(press(key),true);
+  assert.equal(run.past.length,0,"it only moves until it is put down");
+  const before=middle();
+  for(const key of [" ","ArrowUp","ArrowUp"," "])press(key);
+  assert.equal(run.past.length,1,"one stroke, one step back");
+  assert.ok(middle()<.1*before&&keep.brush.at[1]>0);
+  run.undo();assert.ok(err(middle(),before)<1e-12);
+  press("2");assert.deepEqual([keep.brush.plane,keep.brush.at],["momentum",[0,0]]);
+  press("Escape");press("ArrowLeft");assert.equal(said.at(-1),-1);
+  press("1");press(" ");hand.lift(null,{keep},view);assert.deepEqual([keep.brush,said.at(-1)],[null,false],"a picture that is left holds nothing");
+});

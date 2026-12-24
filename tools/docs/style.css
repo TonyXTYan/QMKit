@@ -27,9 +27,10 @@ header .home { font: 500 1.35rem/1.2 var(--serif); color: var(--ink); }
 
 .page { display: grid; grid-template-columns: 220px minmax(0, 760px); gap: 0 clamp(32px, 5vw, 80px); max-width: 1240px; margin: 0 auto; padding: 0 var(--gutter) 72px; }
 summary { cursor: pointer; }
-.menu { font-size: 15px; }
+/* The whole menu stays in view and not the list in it: a browser may lay the list out in a box of its own that ends where the list does. */
+.menu { position: sticky; top: 50px; align-self: start; max-height: calc(100vh - 50px); overflow-y: auto; font-size: 15px; }
 .menu > summary { display: none; }
-.menu nav { position: sticky; top: 50px; max-height: calc(100vh - 50px); overflow-y: auto; padding: 26px 0 40px; }
+.menu nav { padding: 26px 0 40px; }
 .menu h2 { margin: 20px 0 4px; font: 500 1.05rem/1.3 var(--serif); color: var(--ink); }
 .menu h2:first-child { margin-top: 0; }
 .menu ul, .parts ul { list-style: none; margin: 0; padding: 0; }
@@ -100,8 +101,8 @@ footer a { color: var(--soft); }
 @media (max-width: 860px) {
   .page { display: block; }
   .menu > summary { display: block; padding: 12px 0; color: var(--ink); }
-  .menu { border-bottom: 1px solid var(--line); }
-  .menu nav { position: static; max-height: none; padding: 4px 0 20px; }
+  .menu { position: static; max-height: none; border-bottom: 1px solid var(--line); }
+  .menu nav { padding: 4px 0 20px; }
   main { padding-top: 24px; }
   header { position: static; }
   html { scroll-padding-top: 12px; }

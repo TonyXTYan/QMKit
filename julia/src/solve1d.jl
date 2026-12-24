@@ -70,7 +70,8 @@ function condensate(V, grid::PeriodicGrid, g::Real; m = 1, hbar = 1)
     if g < 0                                              # drawn together at one place, or an even spread would never break up
         middle = argmin(i -> (W[i], abs(i - 1 - n ÷ 2)), 1:n)
         far = abs.(grid.x .- grid.x[middle])
-        psi ./= cosh.(min.(m * abs(g) / 2hbar^2 .* min.(far, grid.length .- far), 300))
+        far = min.(far, grid.length .- far)
+        psi .*= (1 .- far ./ 4grid.length) ./ cosh.(min.(m * abs(g) / 2hbar^2 .* far, 300)) # the first factor breaks a tie also where g is tiny
     end
     psi = unit(abs.(psi))
     # Conjugate gradients on the unit sphere, each step led by the energy's own curvature.

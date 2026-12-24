@@ -71,6 +71,9 @@ section[id] > h2, section[id] > p { max-width: 1500px; margin-inline: auto; padd
 section[id]:last-child { padding-bottom: 72px; }
 
 /* --- links to the other demos: one row that stays at the top, and scrolls sideways where it does not fit --- */
+.skip { position: absolute; left: -999px; }
+.skip:focus { left: var(--gutter); top: 10px; z-index: 3; padding: 4px 8px; background: #000; }
+#demo:focus { outline: none; }
 .tabs { position: sticky; top: 0; z-index: 2; display: flex; gap: 4px; padding: 0; scroll-padding: 0 56px 0 calc(var(--gutter) + 120px); overflow-x: auto; scrollbar-width: none; background: #000; border-bottom: 1px solid var(--line); }
 .tabs::-webkit-scrollbar { display: none; }
 /* Fades the row out at the right edge while more tabs follow. After the last tab it lies on empty space.

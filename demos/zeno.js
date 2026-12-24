@@ -113,7 +113,7 @@ export default define({
     "Short memory": { kind: "decay", looks: 3, width: 20, detuning: 0 },
     "Speed it up": { kind: "decay", looks: 6, width: 1, detuning: 6 },
   },
-  clock: { unit: "rounds", step: 1, pace: () => 0.28 },
+  clock: { unit: "rounds", step: 1, most: 100, pace: () => 0.28 },
   still: 0.8,
   print: 1,
   simulate: (p, { random }) => new Watched(p, { random }),

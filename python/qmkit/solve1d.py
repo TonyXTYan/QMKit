@@ -85,7 +85,8 @@ def condensate(V, grid, g, m=1.0, hbar=1.0):
     if g < 0:  # drawn together at one place, or an even spread would never break up
         lowest = np.flatnonzero(W == 0)
         far = np.abs(grid.x - grid.x[lowest[np.argmin(np.abs(lowest - n // 2))]])
-        psi = psi / np.cosh(np.minimum(m * abs(g) / (2 * hbar * hbar) * np.minimum(far, grid.length - far), 300))
+        far = np.minimum(far, grid.length - far)
+        psi = psi * (1 - far / (4 * grid.length)) / np.cosh(np.minimum(m * abs(g) / (2 * hbar * hbar) * far, 300))  # the first factor breaks a tie also where g is tiny
     psi = unit(np.abs(psi))
     before, least, waited = None, np.inf, 0
     while True:

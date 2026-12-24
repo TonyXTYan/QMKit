@@ -14,10 +14,11 @@ import { serve } from "../../demos/kit/worker.js";
 import { component } from "../../demos/texcast.js";
 import { Gathered } from "../../demos/kit/gathered.js";
 import { within } from "../../demos/kit/pictures.js";
-import { lowestOf, signed } from "../../demos/kit/draw.js";
+import { lowestOf, signed, themes } from "../../demos/kit/draw.js";
 import { panel } from "../../demos/kit/panel.js";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
+const named = (name) => demos.find((demo) => demo.name === name);
 /** A time soon after the start, in units of the demo's own, that is quick to get to. */
 const soon = (demo) => (demo.heavy ? 0.04 : Math.min(400, Number.isFinite(run(demo).end) ? run(demo).end / 5 : demo.clock.unit === "pairs" ? 400 : 2));
 
@@ -369,4 +370,49 @@ test("a picture of a very wide screen is as large as a film can be, and small nu
   assert.deepEqual(within(1200, 800), { width: 1200, height: 800 });
   assert.deepEqual([signed(-0.0004, 2), signed(0, 2, "+"), signed(-0.5, 1), signed(0.5, 1, "+")], ["0.00", "0.00", "−0.5", "+0.5"]);
   assert.deepEqual([lowestOf(-1e-5), lowestOf(-0.003), lowestOf(-0.4)], ["nowhere negative", "−0.003", "−0.40"]);
+});
+test("a promise is kept while a demo plays that needs all its time, and by a view that is gone", async () => {
+  parse('<body><div id="s"></div></body>');
+  const slow = { ...named("tunnelling"), heavy: true }; // each answer comes a moment later, and by then more time is owed
+  const view = mount($("s"), slow, { seed: 1, worker: false });
+  settle([$("s")]);
+  const within = (promise) => Promise.race([promise.then(() => "kept"), pass(60).then(() => "not kept")]);
+  assert.equal(view.playing, true);
+  assert.equal(await within(view.settled()), "kept");
+  assert.equal(await within(view.seek(0.01)), "kept");
+  view.destroy();
+  assert.equal(await within(view.settled()), "kept");
+  assert.equal(await within(view.seek(0.5)), "kept");
+  await assert.rejects(mountAndGo(), /destroyed before it had a picture/);
+  async function mountAndGo() {
+    const it = mount($("s"), slow, { seed: 1, worker: false });
+    const picture = it.picture();
+    it.destroy();
+    await picture;
+  }
+});
+test("a time far away is reached in pieces that leave the page its turns, however many they are", async () => {
+  parse('<body><div id="s"></div></body>');
+  for (const [name, t] of [["starlight", 900], ["zeno", 4000]]) {
+    const view = mount($("s"), name, { seed: 1, time: 0 });
+    settle([$("s")]);
+    await pass(3);
+    await view.seek(t);
+    assert.ok(Math.abs(view.t - t) < 1e-6, `${name} ${view.t}`);
+    view.destroy();
+  }
+});
+test("a picture has the colours of its theme before its first frame, and says so when that takes a while", async () => {
+  parse('<body><div id="s"></div></body>');
+  const demo = { ...named("bragg"), heavy: true };
+  const view = mount($("s"), demo, { seed: 1, theme: "light", worker: false });
+  assert.equal(view.main.box.style.background, themes.light.paper);
+  assert.equal(view.main.notice.hidden, true);
+  view.main.wait(); // as after 400 ms
+  assert.deepEqual([view.main.notice.hidden, view.main.notice.textContent], [false, "Working it out…"]);
+  settle([$("s")]);
+  await view.settled();
+  await pass(3);
+  assert.equal(view.main.notice.hidden, true);
+  view.destroy();
 });

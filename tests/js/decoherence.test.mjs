@@ -303,6 +303,27 @@ test("a cat of n qubits loses its stripes n² times as fast, and depolarising ta
     near(it.readings.coherence, Math.exp((-0.03 * n * (n + 1) * 1.5) / 2), 1e-9);
   }
 });
+test("what remains of a superposition starts at 1, falls but for a ripple of 2%, and is 0 once every qubit is in 0", () => {
+  for (const axis of ["poles", "equator"]) {
+    for (const n of [2, 3, 8]) {
+      for (const [decay, rate] of [["relax", { relax: 0.4 }], ["phase", { dephase: 0.4 }], ["turns", { shake: 0.4 }]]) {
+        const it = run("qubit-decoherence", { qubits: n, axis, decay, ...rate, span: 60 }, { seed: 1 });
+        near(it.readings.coherence, 1, 1e-12, `${axis} ${n}`);
+        let last = 1;
+        for (let t = 0.1; t < 60; t *= 1.5) {
+          it.seek(t);
+          assert.ok(it.readings.coherence < last + 0.02, `${axis} ${n} ${decay} ${t}`);
+          last = it.readings.coherence;
+        }
+        it.seek(60);
+        near(it.readings.coherence, 0, 1e-4, `${axis} ${n} ${decay}`);
+      }
+    }
+  }
+  assert.equal(run("qubit-decoherence", { qubits: 1, axis: "equator" }).readings.coherence, null, "one qubit that points both ways along x is simply 0");
+  const { demo, frame, params } = run("qubit-decoherence", { axis: "equator" });
+  assert.deepEqual(demo.tell(frame, params).figure, ["100.0%", "of the superposition remaining"]);
+});
 test("relaxation ends with every qubit in 0, or in the balance that warm surroundings set, and a Dicke state has no phase to lose", () => {
   const n = 9;
   const start = pure(spinState.coherent(n, 2.5));

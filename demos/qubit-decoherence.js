@@ -51,8 +51,9 @@ export class QubitsFading {
     const rates = (this.rates = { phase: on("dephase"), relax: on("relax"), warmth: on("warmth"), turns: on("shake") });
     this.start = pure(startOf(params));
     this.decay = new Decay(n + 1, qubitJumps(n, rates));
-    // The two places of a cat, to ask how much of the superposition of just those two is left.
+    // The two places of a cat, to ask how much of the superposition of just those two remains.
     this.ends = state !== "cat" ? null : axis === "poles" ? [spinState.dicke(n, 0), spinState.dicke(n, n)] : [0, Math.PI].map((phi) => spinState.coherent(n, Math.PI / 2, phi));
+    this.whole = this.ends && between(this.start, ...this.ends); // 0 for one qubit that points both ways along x: that is the state 0
     this.along = qm.spin.rotation({ j: n / 2, angle: Math.PI / 2 }); // its columns are the results along x
     const both = rates.relax * (1 + 2 * rates.warmth);
     this.times = n > 1 ? null : { t1: 1 / (both + rates.turns), t2: 1 / (rates.phase / 2 + both / 2 + rates.turns) };
@@ -74,7 +75,7 @@ export class QubitsFading {
     const map = mapFor(n).wigner(rho);
     return {
       n, turn, map, purity: purity(rho), arrow: arrowOf(rho, turn), chances: this.#along(rho, turn), times: this.times,
-      coherence: this.ends && 2 * element(rho, ...this.ends), lowest: Math.min(0, ...map), below: (n + 1) * meanOver(map, (v) => Math.max(-v, 0)),
+      coherence: this.whole > 1e-9 ? Math.max(between(rho, ...this.ends) / this.whole, 0) : null, lowest: Math.min(0, ...map), below: (n + 1) * meanOver(map, (v) => Math.max(-v, 0)),
     };
   }
   /** The chance to find k qubits in the state 1 when each is measured along x: 0 is then the one that points along +x. */
@@ -91,19 +92,22 @@ export class QubitsFading {
     });
   }
 }
-/** |⟨a|ρ|b⟩| for amplitudes a and b. */
-function element({ n, re, im }, a, b) {
-  let [x, y] = [0, 0];
+/**
+ * The real part of ⟨a|ρ|b⟩ for amplitudes a and b, without the diagonal of ρ. That holds how likely each number of ones is, and no superposition of them,
+ * but the two places of a cat across the equator overlap in it: with it, two qubits that are simply 00 would still count for a half.
+ */
+function between({ n, re, im }, a, b) {
+  let x = 0;
   for (let i = 0; i < n; i++) {
     let [u, v] = [0, 0];
     for (let j = 0; j < n; j++) {
+      if (i === j) continue;
       u += re[i * n + j] * b.re[j] - im[i * n + j] * b.im[j];
       v += re[i * n + j] * b.im[j] + im[i * n + j] * b.re[j];
     }
     x += a.re[i] * u + a.im[i] * v;
-    y += a.re[i] * v - a.im[i] * u;
   }
-  return Math.hypot(x, y);
+  return x;
 }
 /** ⟨J⟩/j: which way the qubits point on average, 1 long if they all point the same way for certain. */
 export function arrowOf({ n: size, re, im }, turn = 0) {
@@ -189,7 +193,7 @@ export default define({
     const half = decay !== "phase" || !own || params.axis !== "poles" ? null : dephase > 0 ? (2 * Math.LN2) / (n * n * dephase) : Infinity;
     return {
       story: `${STATES[params.state](params)} ${FADES[decay](params)}`,
-      figure: own ? [percent(coherence), "of the superposition left"] : [percent(pureness), "pure, as Tr ρ²"],
+      figure: own ? [percent(coherence), "of the superposition remaining"] : [percent(pureness), "pure, as Tr ρ²"],
       key: `How many qubits would be found ${n === 1 ? "in 1, none or one," : `in 1, from 0 to ${n},`} if each were measured along x. 0 is then the state that points along +x.`,
       rows: [
         ["Relaxation time, T₁", times && turns(times.t1)],
@@ -203,9 +207,10 @@ export default define({
     };
   },
   notes: [
-    ["The model", "Qubits with H = −ħωJ_z, so that the state 0, at the top, is the ground state, and the Lindblad equation dρ/dt = iω[J_z, ρ] + Σ (LρL† − ½{L†L, ρ}). A turn is one period of ω. Dephasing has L = √γ J_z, so ρ between kets with k and k′ ones falls as e^{−γ(k−k′)²t/2}. Relaxation takes 1 to 0 with √(Γ(n̄+1)) J₊, and warm surroundings add √(Γn̄) J₋. Depolarising has √Γᵣ times each of J_x, J_y and J_z, and makes the part of W with angular momentum l fall as e^{−l(l+1)Γᵣt/2}."],
+    ["The model", "Qubits with H = −ħωJ_z, so that the state 0, at the top, is the ground state, and the Lindblad equation dρ/dt = iω[J_z, ρ] + Σ (LρL† − ½{L†L, ρ}). A turn is one period of ω. Dephasing has L = √γ J_z, so ρ between kets with k and k′ ones falls as exp(−γ(k−k′)²t/2). Relaxation takes 1 to 0 with √(Γ(n̄+1)) J₊, and warm surroundings add √(Γn̄) J₋. Depolarising has √Γᵣ times each of J_x, J_y and J_z, and makes the part of W with angular momentum l fall as e^{−l(l+1)Γᵣt/2}."],
     ["One qubit", "Then these are the usual times: 1/T₁ = Γ(2n̄+1) + Γᵣ and 1/T₂ = γ/2 + Γ(2n̄+1)/2 + Γᵣ, so T₂ is at most 2T₁. For one qubit the average arrow is its Bloch vector."],
     ["Many qubits", "They all feel the same disturbance, as atoms in one trap feel one noisy magnetic field, and so they stay one spin n/2, which is what one ball can show. A cat from pole to pole then loses its stripes n² times as fast as one qubit loses its phase. If each qubit had noise of its own it would be n times, but the state would leave this one spin, so that is not here."],
+    ["The superposition remaining", "How large the coherence between the cat's two places is, ⟨a|ρ|b⟩, against the start. The diagonal of ρ is left out, because it only says how likely each number of ones is. So it begins at 100% and goes to 0 when the qubits all end in 0, or when nothing but those chances is left."],
     ["The ball", "The Wigner function of a spin, as Stratonovich and Agarwal defined it, scaled so that its mean over the ball is 1/(n+1). One hue is above zero and the opposite one below. The white arrow is the average direction."],
     ["How it is worked out", "Each of these disturbances keeps the diagonals of ρ apart, so each is a small problem of its own, solved for any time at once and not in steps, as in the cat state demo."],
   ],

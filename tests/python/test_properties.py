@@ -1838,6 +1838,16 @@ def test_a_condensate_in_a_trap(qm, g, mu, energy):
     assert np.max(np.abs(np.abs(end) - np.abs(psi))) < 2e-6 and np.max(np.abs(end - psi * cmath.exp(-1j * c["mu"]))) < 2e-5 * (1 + g)
 
 
+def test_a_condensate_that_attracts_ever_so_little_still_takes_one_of_two_wells(qm):
+    # Two deep wells far apart: an atom hardly ever gets across, so even g = -1e-5 is more than what crossing costs.
+    grid = qm.Grid.periodic(128, 16.0)
+    V = (grid.x**2 - 9) ** 2 / 2
+    one, none = qm.solve1d.condensate(V, grid, -1e-5), qm.solve1d.condensate(V, grid, 0.0)
+    p = one["psi"] ** 2 * grid.dx
+    assert max(p[grid.x > 0].sum(), p[grid.x < 0].sum()) > 0.999
+    assert abs(none["energy"] - one["energy"] - 1e-5 / 2 * (one["psi"] ** 4).sum() * grid.dx) < 1e-9                  # twice what two halves would gain
+
+
 def test_condensates_whose_state_is_a_formula(qm):
     grid = qm.Grid.periodic(200, 30.0)
     even = qm.solve1d.condensate(np.zeros(200), grid, 3.0, 0.7, 1.3)                                              # nothing holds it: it is spread evenly

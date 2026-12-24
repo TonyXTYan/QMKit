@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { $, parse, run as pass, settle } from "./page.mjs";
 import * as qm from "../../js/qmkit.js";
 import { controls, mount, run, still } from "../../demos/index.js";
-import demo, { AtomAndLight, lightOf, revival } from "../../demos/jaynes-cummings.js";
+import demo, { AtomAndLight, drowned, lightOf, revival } from "../../demos/jaynes-cummings.js";
 import { defaults } from "../../demos/kit/define.js";
 
 const near = (a, b, tol, what = "") => assert.ok(Math.abs(a - b) <= tol, `${what} ${a} is not ${b} to ${tol}`);
@@ -139,6 +139,22 @@ test("the swings die as e^{−t²/2}, and come back where revival() says, for ca
   for (const light of ["fock", "thermal", "squeezed"]) assert.equal(revival({ light, photons: 9, detuning: 0 }), null);
 });
 
+test("a revival is only promised where enough of it is left", () => {
+  const says = (params) => { const it = run("jaynes-cummings", { light: "coherent", photons: 9, atom: "excited", detuning: 0, leak: 0, decay: 0, ...params }); return demo.tell(it.frame, it.params).story; };
+  assert.match(says({}), /fall back into step later\. Meanwhile/);
+  assert.match(says({ leak: 0.2 }), /In a closed box they would fall back into step later, but here too many photons are lost before that\./);
+  const swing = (params) => {
+    const it = make({ light: "coherent", photons: 9, span: 2, ...params });
+    const at = Array.from({ length: 41 }, (_, i) => (it.seek(revival(it.params) - 2 + i / 10), it.frame().excited));
+    return Math.max(...at) - Math.min(...at);
+  };
+  const whole = swing({});
+  for (const params of [{ leak: 0.005 }, { leak: 0.02 }, { decay: 0.05 }, { decay: 0.2 }]) {
+    const loss = revival({ light: "coherent", photons: 9, detuning: 0 }) * (9 * (params.leak ?? 0) + (params.decay ?? 0) / 2);
+    near(swing(params) / whole, Math.exp(-loss), 0.07, JSON.stringify(params));
+    assert.equal(drowned({ light: "coherent", photons: 9, detuning: 0, ...params }), loss > 1.5);
+  }
+});
 test("half way to the revival the atom is nearly pure again, and along the light's axis it hardly moves", () => {
   const it = make({ photons: 16 });
   assert.ok(frameAt(it, it.back / 5).atomPurity < 0.7);

@@ -37,7 +37,7 @@ export default define({
     window: range("Length of the steady drive, and of the chart", [1, 20, 0.5], BLOCH.window, { advanced: true, text: (v) => `${v.toFixed(1)} µs`, off: (p) => p.mode === "ramsey" }),
     shots: range("Measurements for each dot", [10, 2000, 10], BLOCH.shots, { advanced: true, whole: true, log: true, text: count, off: (p) => p.mode !== "ramsey", note: "Four times as many halve the scatter of the dots." }),
   },
-  clock: { unit: "µs", step: 0.1, pace: () => 0.45 },
+  clock: { unit: "µs", step: 0.1, most: 200, pace: () => 0.45 },
   still: (p) => (byHand(p) ? 0 : 0.6 * sequence(p.mode, p).total),
   simulate: (params, more) => new BlochRun(params, more),
   readings: ({ v, p1, time }) => ({ x: v[0], y: v[1], z: v[2], p1, time }),
