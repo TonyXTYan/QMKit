@@ -941,6 +941,33 @@ export class Fluid {
     }
     return { k: Float64Array.from({ length: rings + 1 }, (_, i) => i * dk), dk, vortical, sound, pressure, squeezed };
   }
+  /** The energies of the four parts, `{ vortical, sound, pressure, squeezed }`, without their spectra and so several times as fast. Those of the walls and what is close to them are left out. */
+  energies() {
+    const { grid, psi, inside, spare: [z, u, w], dA } = this;
+    const { size, kx, ky, k2, other } = grid;
+    this.#slopes(u, w);
+    let [pressure, squeezed, along, all] = [0, 0, 0, 0];
+    for (let q = 0; q < size; q++) {
+      const a = psi.re[q], b = psi.im[q];
+      const n = a * a + b * b;
+      const r = 1 / Math.max(Math.sqrt(n), 1e-9);
+      z.re[q] = (a * u.im[q] - b * u.re[q]) * r;
+      z.im[q] = (a * w.im[q] - b * w.re[q]) * r;
+      if (!inside[q]) continue;
+      pressure += ((a * u.re[q] + b * u.im[q]) ** 2 + (a * w.re[q] + b * w.im[q]) ** 2) * r * r;
+      squeezed += (n - 1) ** 2;
+    }
+    grid.forward(z);
+    for (let q = 0; q < size; q++) {
+      const o = other[q];
+      const fr = z.re[q], fi = z.im[q], or = z.re[o], oi = z.im[o];
+      const plain = fr * fr + fi * fi;
+      all += plain;
+      // As in spectraAt: |k̂·v|² from a wave and the one that runs the other way.
+      if (k2[q]) along += (plain + ((kx[q] * kx[q] - ky[q] * ky[q]) * (fr * or - fi * oi) + 2 * kx[q] * ky[q] * (fr * oi + fi * or)) / k2[q]) / 2;
+    }
+    return { vortical: ((all - along) * dA) / size / 2, sound: (along * dA) / size / 2, pressure: (pressure * dA) / 2, squeezed: (squeezed * dA) / 2 };
+  }
   /**
    * The same parts at the wave numbers of `ways`, a `Directions` for this grid: smooth curves with as many points as one likes, where `spectra` has a sum for each
    * ring. Each is a density in k whose integral over all k is that part's energy, in `energies`, with `squeezed` among them too. For the flow
@@ -948,8 +975,10 @@ export class Fluid {
    *
    * With `phase` it is in, as the paper has it: ∇ψ is made of the three parts times e^{iΘ}, and their spectra and `coupling`, what each two of them
    * make together, add up at every k to `kinetic`, the spectrum of the whole kinetic energy. `coupling` is above and below zero and adds up to nothing.
+   *
+   * The walls and what is close to them have a quantum pressure too, more than many vortices. With `edges` false it is left out, but with `phase` only of `energies`, since the spectra have to add up.
    */
-  spectraAt(ways, { phase = false } = {}) {
+  spectraAt(ways, { phase = false, edges = true } = {}) {
     const { grid, psi, spare: [z, u, w], dA } = this;
     const { size } = grid;
     if (ways.n !== this.n || ways.dx !== this.dx) throw new RangeError(`these directions are for ${ways.n} points each way ${ways.dx} apart, and the fluid has ${this.n}, ${this.dx} apart`);
@@ -962,9 +991,10 @@ export class Fluid {
       const [ax, bx, ay, by] = [u.re[q], u.im[q], w.re[q], w.im[q]];
       z.re[q] = (a * bx - b * ax) * r;
       z.im[q] = (a * by - b * ay) * r;
-      u.re[q] = (a * ax + b * bx) * r;
-      u.im[q] = (a * ay + b * by) * r;
-      energies.pressure += ((u.re[q] ** 2 + u.im[q] ** 2) * dA) / 2;
+      const whole = edges || phase || this.inside[q] ? r : 0;
+      u.re[q] = (a * ax + b * bx) * whole;
+      u.im[q] = (a * ay + b * by) * whole;
+      if (edges || this.inside[q]) energies.pressure += ((u.re[q] ** 2 + u.im[q] ** 2) * dA) / 2;
       if (this.inside[q]) energies.squeezed += ((a * a + b * b - 1) ** 2 * dA) / 2;
     }
     const { along: ks, back } = ways;
@@ -1103,16 +1133,22 @@ export class Fluid {
    */
   vortices() {
     const { n, dx, inside, psi: { re, im }, V, walls, control, grid: { x } } = this;
-    const phase = (this.phase ??= new Float32Array(n * n));
-    for (let q = 0; q < phase.length; q++) phase[q] = Math.atan2(im[q], re[q]);
-    const wrap = (v) => (v > PI ? v - TAU : v < -PI ? v + TAU : v);
+    // How often the short way from one value of ψ to the next goes through the negative real axis, upwards −1 and downwards 1: around four points that adds up to
+    // the turns of the phase.
+    const through = (p, q) => {
+      const up = im[p] < 0;
+      if (up === im[q] < 0) return 0;
+      const side = re[p] * im[q] - re[q] * im[p]; // where it meets the axis, times im[q] − im[p]
+      return up ? (side < 0 ? -1 : 0) : side > 0 ? 1 : 0;
+    };
     const out = [];
     for (let i = 0; i < n - 1; i++) {
       for (let j = 0, q = i * n; j < n - 1; j++, q++) {
         if (!inside[q]) continue;
-        const [a, b, c, d] = [phase[q], phase[q + n], phase[q + n + 1], phase[q + 1]];
-        const round = wrap(b - a) + wrap(c - b) + wrap(d - c) + wrap(a - d);
-        if (Math.abs(round) < 1) continue;
+        const low = im[q] < 0;
+        if (low === im[q + n] < 0 && low === im[q + n + 1] < 0 && low === im[q + 1] < 0) continue;
+        const round = through(q, q + n) + through(q + n, q + n + 1) + through(q + n + 1, q + 1) + through(q + 1, q);
+        if (!round) continue;
         if (V[q] - walls[q] - control[q] > 0.4) continue;
         // Where the plane through the four corners is zero.
         const [r, s] = [re, im].map((f) => [(f[q] + f[q + n] + f[q + 1] + f[q + n + 1]) / 4, (f[q + n] + f[q + n + 1] - f[q] - f[q + 1]) / 2, (f[q + 1] + f[q + n + 1] - f[q] - f[q + n]) / 2]);

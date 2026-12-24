@@ -6531,6 +6531,7 @@ const m_demos_kit_define_js = (() => {
  *   log: true             the slider goes by ratios. Its least value must be above 0
  *   advanced: true        it is for those who want more: a control for it is only in the advanced part of a panel. For everything else
  *                         it is a setting like any other. `note` is a sentence on what it does
+ *   group: "loop"         which of the demo's `groups` it stands in, for a demo with too many settings for one list
  */
 const range = (label, [min, max, step], value, more = {}) => ({ kind: "range", label, min, max, step, value, text: String, ...more });
 
@@ -6541,6 +6542,15 @@ const range = (label, [min, max, step], value, more = {}) => ({ kind: "range", l
 const choice = (label, options, value, more = {}) => ({
   kind: "choice", label, options, value, ...more, text: (v) => options.find(([o]) => o === v)?.[1] ?? String(v),
 });
+
+/**
+ * Any number of a few: `[[value, words], …]`, then what it starts with, the values with a + between them, or "none". Takes `off`, `when` and `look` too.
+ * `chosen(text)` gives the list.
+ */
+const several = (label, options, value, more = {}) => ({
+  kind: "several", label, options, value, ...more, text: (v) => chosen(v).map((one) => options.find(([o]) => o === one)?.[1] ?? one).join(", ") || "none",
+});
+const chosen = (text) => (text === "none" ? [] : String(text).split("+"));
 
 /** Two advanced settings of a wave on a grid: how fine the grid is, and how long the steps in time are. `work` is what twice as fine costs. */
 const onGrid = (work) => ({
@@ -6583,6 +6593,9 @@ function define(demo) {
   for (const [name, p] of Object.entries(demo.params)) {
     if (settleOne(demo, name, p.value) !== p.value) throw new TypeError(`demo ${demo.name}: ${name} cannot start at ${p.value}`);
   }
+  for (const [name, { group }] of Object.entries(demo.params)) {
+    if (group && !demo.groups?.some(([id]) => id === group)) throw new TypeError(`demo ${demo.name}: ${name} is in a group called ${group}, which is not one of its groups`);
+  }
   const { sound, notes = [] } = demo;
   if (sound?.hear && (!sound.says || demo.params.sound)) {
     throw new TypeError(`demo ${demo.name}: ${sound.says ? "its sound is switched by a button, so no setting can be called sound" : "its sound needs `says`, what it stands for"}`);
@@ -6604,6 +6617,12 @@ function settleOne(demo, name, given) {
     if (given === "" || !Number.isFinite(v)) throw wrong(`must be a number, not "${given}"`);
     return Math.min(Math.max(p.whole ? Math.round(v) : v, p.min), p.max);
   }
+  if (p.kind === "several") { // in the order of the options, whatever order they were given in; a + in an address can arrive as a space
+    const all = String(given).split(/[+\s]+/).filter((o) => o && o !== "none");
+    const strange = all.find((o) => !p.options.some(([v]) => v === o));
+    if (strange) throw wrong(`can be any of ${p.options.map(([o]) => o).join(", ")} with + between them, or none, not "${given}"`);
+    return p.options.map(([o]) => o).filter((o) => all.includes(o)).join("+") || "none";
+  }
   const found = p.options.find(([o]) => String(o) === String(given));
   if (found) return found[0];
   // Between numbers, as when a slide moves from one to the next, anything within their range will do, but for sizes of a grid and the like.
@@ -6616,8 +6635,18 @@ function settleOne(demo, name, given) {
 
 const defaults = (demo) => Object.fromEntries(Object.entries(demo.params).map(([k, p]) => [k, p.value]));
 
+/** `given` with today's names: `demo.former` has the names that settings no longer go by, which links elsewhere still use, and what each comes to now. */
+function renamed(demo, given, from = {}) {
+  const { former = {} } = demo;
+  const old = Object.keys(given).filter((name) => Object.hasOwn(former, name) && given[name] !== undefined);
+  if (!old.length) return given;
+  const rest = Object.fromEntries(Object.entries(given).filter(([name]) => !old.includes(name)));
+  return Object.assign({}, ...old.map((name) => former[name](Number(given[name]), { ...defaults(demo), ...from, ...rest })), rest);
+}
+
 /** `given` on top of `from`: names checked, text turned into numbers, and numbers kept in range. */
 function settle(demo, given = {}, from = defaults(demo)) {
+  given = renamed(demo, given, from);
   const all = Object.entries(given).filter(([, value]) => value !== undefined).map(([name, value]) => [name, settleOne(demo, name, value)]);
   // What a new pick brings goes first, so that a setting given with it stands.
   const brought = all.map(([name, value]) => (value === from[name] ? {} : demo.params[name].brings?.(value)));
@@ -6632,7 +6661,7 @@ function settle(demo, given = {}, from = defaults(demo)) {
 }
 /** What a demo starts with once the settings that bring others are as in `params`. */
 const usual = (demo, params) => settle(demo, Object.fromEntries(Object.entries(demo.params).filter(([, p]) => p.brings).map(([name]) => [name, params[name]])));
-return { range, choice, onGrid, FINENESS, KINDS, holds, STORY, define, defaults, settle, usual };
+return { range, choice, several, chosen, onGrid, FINENESS, KINDS, holds, STORY, define, defaults, renamed, settle, usual };
 })();
 
 // demos/kit/colour.js
@@ -28197,6 +28226,33 @@ class Fluid {
     }
     return { k: Float64Array.from({ length: rings + 1 }, (_, i) => i * dk), dk, vortical, sound, pressure, squeezed };
   }
+  /** The energies of the four parts, `{ vortical, sound, pressure, squeezed }`, without their spectra and so several times as fast. Those of the walls and what is close to them are left out. */
+  energies() {
+    const { grid, psi, inside, spare: [z, u, w], dA } = this;
+    const { size, kx, ky, k2, other } = grid;
+    this.#slopes(u, w);
+    let [pressure, squeezed, along, all] = [0, 0, 0, 0];
+    for (let q = 0; q < size; q++) {
+      const a = psi.re[q], b = psi.im[q];
+      const n = a * a + b * b;
+      const r = 1 / Math.max(Math.sqrt(n), 1e-9);
+      z.re[q] = (a * u.im[q] - b * u.re[q]) * r;
+      z.im[q] = (a * w.im[q] - b * w.re[q]) * r;
+      if (!inside[q]) continue;
+      pressure += ((a * u.re[q] + b * u.im[q]) ** 2 + (a * w.re[q] + b * w.im[q]) ** 2) * r * r;
+      squeezed += (n - 1) ** 2;
+    }
+    grid.forward(z);
+    for (let q = 0; q < size; q++) {
+      const o = other[q];
+      const fr = z.re[q], fi = z.im[q], or = z.re[o], oi = z.im[o];
+      const plain = fr * fr + fi * fi;
+      all += plain;
+      // As in spectraAt: |k̂·v|² from a wave and the one that runs the other way.
+      if (k2[q]) along += (plain + ((kx[q] * kx[q] - ky[q] * ky[q]) * (fr * or - fi * oi) + 2 * kx[q] * ky[q] * (fr * oi + fi * or)) / k2[q]) / 2;
+    }
+    return { vortical: ((all - along) * dA) / size / 2, sound: (along * dA) / size / 2, pressure: (pressure * dA) / 2, squeezed: (squeezed * dA) / 2 };
+  }
   /**
    * The same parts at the wave numbers of `ways`, a `Directions` for this grid: smooth curves with as many points as one likes, where `spectra` has a sum for each
    * ring. Each is a density in k whose integral over all k is that part's energy, in `energies`, with `squeezed` among them too. For the flow
@@ -28204,8 +28260,10 @@ class Fluid {
    *
    * With `phase` it is in, as the paper has it: ∇ψ is made of the three parts times e^{iΘ}, and their spectra and `coupling`, what each two of them
    * make together, add up at every k to `kinetic`, the spectrum of the whole kinetic energy. `coupling` is above and below zero and adds up to nothing.
+   *
+   * The walls and what is close to them have a quantum pressure too, more than many vortices. With `edges` false it is left out, but with `phase` only of `energies`, since the spectra have to add up.
    */
-  spectraAt(ways, { phase = false } = {}) {
+  spectraAt(ways, { phase = false, edges = true } = {}) {
     const { grid, psi, spare: [z, u, w], dA } = this;
     const { size } = grid;
     if (ways.n !== this.n || ways.dx !== this.dx) throw new RangeError(`these directions are for ${ways.n} points each way ${ways.dx} apart, and the fluid has ${this.n}, ${this.dx} apart`);
@@ -28218,9 +28276,10 @@ class Fluid {
       const [ax, bx, ay, by] = [u.re[q], u.im[q], w.re[q], w.im[q]];
       z.re[q] = (a * bx - b * ax) * r;
       z.im[q] = (a * by - b * ay) * r;
-      u.re[q] = (a * ax + b * bx) * r;
-      u.im[q] = (a * ay + b * by) * r;
-      energies.pressure += ((u.re[q] ** 2 + u.im[q] ** 2) * dA) / 2;
+      const whole = edges || phase || this.inside[q] ? r : 0;
+      u.re[q] = (a * ax + b * bx) * whole;
+      u.im[q] = (a * ay + b * by) * whole;
+      if (edges || this.inside[q]) energies.pressure += ((u.re[q] ** 2 + u.im[q] ** 2) * dA) / 2;
       if (this.inside[q]) energies.squeezed += ((a * a + b * b - 1) ** 2 * dA) / 2;
     }
     const { along: ks, back } = ways;
@@ -28359,16 +28418,22 @@ class Fluid {
    */
   vortices() {
     const { n, dx, inside, psi: { re, im }, V, walls, control, grid: { x } } = this;
-    const phase = (this.phase ??= new Float32Array(n * n));
-    for (let q = 0; q < phase.length; q++) phase[q] = Math.atan2(im[q], re[q]);
-    const wrap = (v) => (v > PI ? v - TAU : v < -PI ? v + TAU : v);
+    // How often the short way from one value of ψ to the next goes through the negative real axis, upwards −1 and downwards 1: around four points that adds up to
+    // the turns of the phase.
+    const through = (p, q) => {
+      const up = im[p] < 0;
+      if (up === im[q] < 0) return 0;
+      const side = re[p] * im[q] - re[q] * im[p]; // where it meets the axis, times im[q] − im[p]
+      return up ? (side < 0 ? -1 : 0) : side > 0 ? 1 : 0;
+    };
     const out = [];
     for (let i = 0; i < n - 1; i++) {
       for (let j = 0, q = i * n; j < n - 1; j++, q++) {
         if (!inside[q]) continue;
-        const [a, b, c, d] = [phase[q], phase[q + n], phase[q + n + 1], phase[q + 1]];
-        const round = wrap(b - a) + wrap(c - b) + wrap(d - c) + wrap(a - d);
-        if (Math.abs(round) < 1) continue;
+        const low = im[q] < 0;
+        if (low === im[q + n] < 0 && low === im[q + n + 1] < 0 && low === im[q + 1] < 0) continue;
+        const round = through(q, q + n) + through(q + n, q + n + 1) + through(q + n + 1, q + 1) + through(q + 1, q);
+        if (!round) continue;
         if (V[q] - walls[q] - control[q] > 0.4) continue;
         // Where the plane through the four corners is zero.
         const [r, s] = [re, im].map((f) => [(f[q] + f[q + n] + f[q + 1] + f[q + n + 1]) / 4, (f[q + n] + f[q + n + 1] - f[q] - f[q + 1]) / 2, (f[q + 1] + f[q + n + 1] - f[q] - f[q + n]) / 2]);
@@ -28519,25 +28584,28 @@ function likeness(list) {
 return { CORE, Waves, RUBIDIUM, scales, rubidium, longestStep, soundAt, fastestFading, steadyGains, bessel, Directions, Fluid, likeness };
 })();
 
-// demos/quantum-fluid.js
-const m_demos_quantum_fluid_js = (() => {
-// A flat box of rubidium that can be stirred, cooled and fed at chosen length scales, with its vortices followed and its energy sorted by scale while
-// it runs. js/fluid.js does the physics, and docs/quantum-fluid.md says how and what came of it.
+// demos/fluid-run.js
+const m_demos_fluid_run_js = (() => {
+// The simulation behind demos/quantum-fluid.js: the settings turned into what acts on the fluid of js/fluid.js, and what is measured on it while it runs.
 
-const { Fluid, likeness, rubidium, soundAt } = m_js_fluid_js;
-const { STORY, choice, define, range } = m_demos_kit_define_js;
-const { SANS, count, disc, pixels, polyline } = m_demos_kit_draw_js;
-const { canvas } = m_demos_kit_pictures_js;
-const { HUES, hues, level } = m_demos_kit_plain_js;
+const { Directions, Fluid, likeness, rubidium, soundAt } = m_js_fluid_js;
+const { chosen } = m_demos_kit_define_js;
 
 const { PI } = Math;
-/** In steps of the fluid: between two looks for vortices, two spectra, and two sums of what goes between the scales. */
-const EVERY = { vortices: 4, spectra: 24, flux: 120 };
+/** In steps of the fluid: between two looks for vortices, two sums of the energies, two spectra, two with the phase in them, which take longer, and two sums of what goes between the scales. */
+const EVERY = { vortices: 4, energies: 8, spectra: 48, phased: 144, flux: 288 };
 const NANOKELVIN = 47.992430; // for each kHz·h
 const EDGE = 20; // cells of the grid that the walls and the dark outside them take, at least
 const SCALES = 8; // where the flow of energy is told
 const TRAIL = 26;
 const KEEP = 5; // in the average of what goes between the scales, how many sums count
+const POINTS = 110; // of a spectrum
+const LEAST = 0.4; // the inner radius of a ring against the outer one
+const PARTS = ["vortical", "sound", "pressure", "squeezed"];
+/** What stands in a row of the history: a time, the energies, how many vortices, and their running average. */
+const ROW = 7;
+const ROWS = 2000;
+const ANY = 150; // µm: at this length the band of the loop has no upper end
 
 /** The grid for a box of `side` healing lengths. */
 function gridFor(side) {
@@ -28547,20 +28615,47 @@ function gridFor(side) {
   const dx = side / cells;
   return { n, dx, dt: Math.min(0.25 * dx * dx, 0.3) };
 }
-/** Where vortices start: [{ x, y, sign }], in shares of the box. */
-function startOf({ start, vortices, groups }, random) {
-  if (start === "calm") return [];
+/** How dense a gas squeezed by so many kHz is whose healing length is this many µm. */
+const densityFor = ({ healing, squeeze }) => 1 / (rubidium({ density: 1, squeeze }).push * healing * healing);
+
+/** Where vortices start: [{ x, y, sign }], in shares of the box. `side` is how many healing lengths that has. */
+function startOf({ start, vortices, groups }, random, side = 200) {
   const half = Math.round(vortices / 2);
   const out = [];
   const apart = (x, y, least) => out.every((v) => Math.hypot(v.x - x, v.y - y) > least);
-  if (start === "random") {
+  if (start === "random" || start === "same") {
     const least = 0.45 / Math.sqrt(2 * half);
     for (let tries = 0; out.length < 2 * half && tries < 20000; tries++) {
       const [x, y] = [0.9 * random() - 0.45, 0.9 * random() - 0.45];
-      if (apart(x, y, tries < 10000 ? least : least / 2)) out.push({ x, y, sign: out.length % 2 ? 1 : -1 });
+      if (apart(x, y, tries < 10000 ? least : least / 2)) out.push({ x, y, sign: start === "random" && out.length % 2 === 0 ? -1 : 1 });
     }
     return out;
   }
+  if (start === "pairs") {
+    // Of opposite signs, about six healing lengths apart, turned any way.
+    const [wide, least] = [6 / side, Math.min(0.55 / Math.sqrt(half), 14 / side)];
+    for (let tries = 0; out.length < 2 * half && tries < 20000; tries++) {
+      const [x, y, a] = [0.88 * random() - 0.44, 0.88 * random() - 0.44, 2 * PI * random()];
+      if (!apart(x, y, tries < 10000 ? least : least / 2)) continue;
+      const [u, v] = [(wide / 2) * Math.cos(a), (wide / 2) * Math.sin(a)];
+      out.push({ x: x + u, y: y + v, sign: 1 }, { x: x - u, y: y - v, sign: -1 });
+    }
+    return out;
+  }
+  if (start === "clusters") {
+    const least = 0.3 / Math.sqrt(half);
+    for (const sign of [1, -1]) {
+      for (let made = 0, tries = 0; made < half && tries < 20000; tries++) {
+        const [r, a] = [0.19 * Math.sqrt(random()), 2 * PI * random()];
+        const [x, y] = [0.23 * sign + r * Math.cos(a), 1.3 * r * Math.sin(a)];
+        if (!apart(x, y, least * 0.99 ** (tries / 5))) continue;
+        out.push({ x, y, sign });
+        made++;
+      }
+    }
+    return out;
+  }
+  if (start !== "groups") return [];
   // A chessboard of groups that turn opposite ways, none of them quite in its place or quite round, or the board would keep still for long.
   // `half` of each sign, shared out over the groups of that sign as evenly as they go.
   const share = half / (groups ** 2 / 2);
@@ -28582,47 +28677,93 @@ function startOf({ start, vortices, groups }, random) {
   }
   return out;
 }
+/** A place in a square with sides from −½ to ½ as one in a disc or a ring of the same width. */
+function rounded({ x, y, sign }, trap) {
+  const [u, v] = [2 * x, 2 * y];
+  const [a, b] = [u * Math.sqrt(1 - (v * v) / 2), v * Math.sqrt(1 - (u * u) / 2)];
+  const r = Math.hypot(a, b) || 1e-9;
+  const to = trap === "ring" ? 0.5 * (LEAST + 0.06 + (0.94 - LEAST) * r) : r / 2;
+  return { x: (a / r) * to, y: (b / r) * to, sign };
+}
 /** To and fro between −1 and 1 at an even pace. */
 const swing = (t) => 4 * Math.abs((((t / 4 + 0.25) % 1) + 1) % 1 - 0.5) - 1;
+const cools = (p) => p.loop === "all" || p.loop === "camera";
 
 class Stirred {
   t = 0;
   count = 0;
   constructor(params, { random }) {
     this.random = random;
-    const { box, density, squeeze } = params;
-    this.unit = rubidium({ density, squeeze });
+    const { box, squeeze } = params;
+    this.density = densityFor(params);
+    this.unit = rubidium({ density: this.density, squeeze });
     const side = (this.side = box / this.unit.length);
     const { n, dx, dt } = gridFor(side);
-    this.fluid = new Fluid({ n, dx, dt, box: side });
+    const fluid = (this.fluid = new Fluid({ n, dx, dt, box: side }));
     this.step = dt * this.unit.time; // ms
-    this.kelvin = (this.unit.energy * NANOKELVIN) / side ** 2; // nK for each atom, for the energy that js/fluid.js counts as 1
+    this.kelvin = (this.unit.energy * NANOKELVIN) / side ** 2; // nK for each atom, for the energy that js/fluid.js counts as 1, in the square box
     this.scales = Array.from({ length: SCALES }, (_, i) => ((2 * PI) / side) * (0.62 * side * 0.075) ** (i / (SCALES - 1)));
     this.phases = Array.from({ length: 64 }, () => 2 * PI * random());
+    this.held = { x: 0, y: 0, height: 0, speed: 0, path: [] };
     this.hand = null;
-    this.held = { x: 0, y: 0, height: 0 };
+    if (params.trap !== "box") this.#round(params.trap);
     this.#stand(params);
-    const at = startOf(params, random).map(({ x, y, sign }) => ({ x: x * side, y: y * side, sign }));
-    this.rest = this.fluid.spectra(); // the edges of the box, which are always there
-    if (at.length) this.fluid.imprint(at);
-    if (params.shake > 0) this.fluid.shake({ strong: params.shake, k: 0.22, wide: 0.09, random });
-    this.fluid.t = 0;
+    if (params.trap !== "box") this.kelvin *= side ** 2 / fluid.atoms();
+    const [low, high] = [PI / side, Math.min(2.7, (0.96 * PI) / dx)];
+    this.ways = new Directions(n, dx, Array.from({ length: POINTS }, (_, i) => low * (high / low) ** (i / (POINTS - 1))));
+    this.rest = fluid.energies(); // what is left of the edges of the box, which are always there
+    this.#begin(params);
+    fluid.t = 0;
     this.#act(params);
     this.tracks = [];
     this.changes = { made: 0, lost: 0 };
-    this.history = [];
-    this.each = 1; // spectra to a point of the history
+    this.history = new Float32Array(ROW * ROWS);
+    this.rows = 0;
+    this.most = { spectrum: 0, squeezed: 0, vortical: 0, sound: 0, pressure: 0, number: 0 }; // the most there has been, so that no axis of a chart goes to and fro
     this.flows = this.scales.map((K) => ({ K, held: 0, up: 0, pressure: 0, beams: 0, loop: 0 }));
     this.sums = 0;
+    this.mean = null;
+    this.number = null;
     this.#find();
     this.#sort();
+    this.#weigh();
     this.#tally();
   }
   set(params, changed) {
-    if (["box", "density", "squeeze", "start", "vortices", "groups", "shake"].some((k) => changed.includes(k))) return false;
-    if (changed.some((k) => ["barrier"].includes(k))) this.#stand(params);
+    if (["box", "healing", "squeeze", "trap", "flow", "start", "vortices", "groups", "shake"].some((k) => changed.includes(k))) return false;
+    if (changed.includes("barrier")) this.#stand(params);
+    if (changed.includes("spectrum")) this.mean = null;
     this.#act(params, changed);
+    if (changed.includes("spectrum")) this.#sort();
     return true;
+  }
+  /** Round walls in the square box, with a hole in the middle for a ring. */
+  #round(trap) {
+    const { fluid, side } = this;
+    const { grid: { x }, n } = fluid;
+    const R = side / 2 - 1;
+    const V = new Float64Array(n * n);
+    for (let i = 0, q = 0; i < n; i++) {
+      for (let j = 0; j < n; j++, q++) {
+        const r = Math.hypot(x[i], x[j]);
+        V[q] = 2.5 * (1 + Math.tanh(r - R) + (trap === "ring" ? 1 - Math.tanh(r - LEAST * R) : 0));
+      }
+    }
+    fluid.enclose(V);
+    this.radius = R;
+  }
+  #begin(params) {
+    const { fluid, side, random } = this;
+    const { start, trap, vortices, shake, flow } = params;
+    if (start === "quench") fluid.quench(Math.max(side * Math.sqrt(0.9 / (4 * PI * vortices)), 2), random);
+    if (start === "storm") fluid.shake({ strong: 5, k: (2 * PI * 4) / side, random });
+    if (trap === "ring" && flow > 0) fluid.wind(flow);
+    const at = startOf(params, random, side).map((v) => (trap === "box" ? v : rounded(v, trap))).map(({ x, y, sign }) => ({ x: x * side, y: y * side, sign }));
+    if (at.length) {
+      if (trap === "box") fluid.imprint(at);
+      else fluid.imprintRound(at, this.radius);
+    }
+    if (shake > 0) fluid.shake({ strong: shake, k: 0.22, wide: 0.09, random });
   }
   /** What stands still in the box. */
   #stand({ barrier }) {
@@ -28648,38 +28789,79 @@ class Stirred {
     fluid.block(V);
     if (this.count === 0) fluid.settle(6);
   }
-  /** The loop and the beams, as the settings have them now. */
+  #rate(perSecond) {
+    return (perSecond * this.unit.time) / 1000; // in units of c/ξ
+  }
+  #wave(length) {
+    return (2 * PI * this.unit.length) / length;
+  }
+  /** How fast the loop makes sound of each wave number fade, against its rate: the band and how the potential goes with k, and for a lattice its one length. */
+  #shape({ form, finest, coarsest, grating }) {
+    const high = this.#wave(finest);
+    const low = coarsest < ANY ? this.#wave(coarsest) : 0;
+    if (form === "lattice") {
+      const { dk } = this.fluid.grid;
+      const K = Math.max(Math.round(this.#wave(grating) / dk), 1) * dk;
+      const at = (a, b) => Math.abs(Math.abs(a) - K) < dk / 2 && Math.abs(b) < dk / 2;
+      return { fastest: K, of: (k, kx, ky) => (kx === undefined ? Math.abs(k - K) < dk : at(kx, ky) || at(ky, kx) ? 1 : 0) };
+    }
+    const power = { scatter: 1, local: 2 }[form] ?? 0;
+    return { fastest: high, of: (k) => (Math.min(k, high) / high) ** power * Math.exp(-((k / high) ** 6)) * (low ? 1 - Math.exp(-((k / low) ** 6)) : 1) };
+  }
+  /** The loop and the light, as the settings have them now. */
   #act(params, changed = null) {
     this.params = params;
-    const { fluid, unit, random } = this;
-    const { loop: picked, rate, finest, feed: fed, feedAt, depth, delay, light, efficiency, blur } = params;
+    const { fluid, random } = this;
+    const { loop: picked, rate, form, feed: fed, feedAt, depth, delay, light, efficiency, blur, kick, trust, memory, still } = params;
     this.on = this.count * this.step >= params.wait;
     const [loop, feed] = this.on ? [picked, fed] : ["off", 0];
-    const of = (seconds) => (seconds * unit.time) / 1000; // a rate in units of c/ξ
-    const wave = (length) => (2 * PI * unit.length) / length;
-    if (!changed || ["loop", "rate", "finest", "feed", "feedAt", "depth", "delay", "light", "efficiency", "blur", "wait"].some((k) => changed.includes(k))) {
-      fluid.warm(loop === "warm" ? of(rate) : 0);
-      const [last, at] = [wave(finest), wave(feedAt)];
-      this.band = { last, at: feed > 0 ? at : null };
+    const mine = ["loop", "rate", "form", "finest", "coarsest", "grating", "feed", "feedAt", "depth", "delay", "light", "efficiency", "blur", "kick", "trust", "memory", "still", "wait"];
+    if (!changed || mine.some((k) => changed.includes(k))) {
+      const top = this.#rate(rate);
+      fluid.warm(loop === "warm" ? top : 0);
+      const at = this.#wave(feedAt);
       const cooled = loop === "all" || loop === "camera";
+      const shape = this.#shape(params);
+      const feeds = this.#rate(feed);
+      const grow = (k) => (feed > 0 ? Math.exp(-(((k - at) / (0.15 * at)) ** 2) / 2) : 0);
+      // How it goes with k, from 0 to 1, for the charts: below zero it feeds.
+      const planned = cools(params) || params.feed > 0;
+      const highest = Math.max(cools(params) ? rate : 0, params.feed);
+      this.response = planned ? Array.from(this.ways.k, (k) => ((cools(params) ? rate * shape.of(k) : 0) - params.feed * Math.exp(-(((k - at) / (0.15 * at)) ** 2) / 2)) / highest) : null;
       // It has to look several times while the fastest wave that it acts on swings once.
-      const fastest = soundAt(Math.max(cooled ? last : 0, feed > 0 ? 1.3 * at : 0));
-      const every = Math.max(Math.min(Math.round(0.5 / fluid.dt), Math.floor(1 / (fastest * fluid.dt))), 1);
+      const fastest = soundAt(Math.max(cooled ? shape.fastest : 0, feed > 0 ? 1.3 * at : 0));
+      const every = Math.max(Math.min(Math.round(0.5 / fluid.dt), Math.floor(1 / (fastest * fluid.dt))), 1) * (loop === "camera" ? 2 : 1);
       fluid.cool(cooled || feed > 0 ? {
-        rate: (k) => (cooled ? of(rate) * Math.exp(-((k / last) ** 6)) : 0) - of(feed) * Math.exp(-(((k - at) / (0.15 * at)) ** 2) / 2),
-        every: loop === "camera" ? 2 * every : every, most: depth, random,
-        delay: Math.round(delay / (every * this.step * (loop === "camera" ? 2 : 1))),
-        camera: loop === "camera" ? this.#camera({ light, efficiency, blur }) : null,
+        rate: (k, kx, ky) => (cooled ? top * shape.of(k, kx, ky) : 0) - feeds * grow(k),
+        every, most: depth, random, switched: form === "switch",
+        delay: Math.round(delay / (every * this.step)),
+        camera: loop === "camera" ? this.#camera({ light, efficiency, blur, kick, trust, memory, still }) : null,
       } : null);
     }
     fluid.stir((t) => this.#beams(t));
+    fluid.sway(this.#light(params));
   }
-  /** `light` heats each atom by so many nK a second. */
-  #camera({ light, efficiency, blur }) {
+  /** `light` heats each atom by so many nK a second, or `kick` times as much. */
+  #camera({ light, efficiency, blur, kick, trust, memory, still }) {
     const { unit } = this;
     const fine = blur / unit.length;
-    const heat = (light * unit.time) / 1000 / (unit.energy * NANOKELVIN);
-    return { light: heat * 8 * PI * fine ** 4, efficiency: efficiency / 100, blur: fine, atoms: unit.atoms };
+    const heat = this.#rate(light) / (unit.energy * NANOKELVIN);
+    return { light: heat * 8 * PI * fine ** 4, efficiency: efficiency / 100, blur: fine, atoms: unit.atoms, kick, trust, memory: memory / unit.time, still: still / unit.time };
+  }
+  /** Light all over the box: a lattice whose depth swings, waves that run every way, or a slope that leans to and fro. */
+  #light({ stir, swing: high, long, beat }) {
+    const { side, phases } = this;
+    const rise = (t) => Math.min(t / 30, 1);
+    if (stir === "tilt") {
+      const w = beat * soundAt(PI / side);
+      return (t) => [{ tilt: [(rise(t) * high * Math.sin(w * t)) / (side / 2), 0] }];
+    }
+    const K = this.#wave(long);
+    const w = beat * soundAt(K);
+    if (stir === "lattice") return (t) => [{ kx: K, height: (rise(t) * high * Math.sin(w * t)) / 2 }, { ky: K, height: (rise(t) * high * Math.sin(w * t)) / 2 }];
+    if (stir !== "random") return null;
+    const many = 12;
+    return (t) => Array.from({ length: many }, (_, i) => ({ kx: K * Math.cos(phases[i]), ky: K * Math.sin(phases[i]), height: (rise(t) * high) / Math.sqrt(2 * many), phase: phases[i + many] - w * t }));
   }
   #beams(t) {
     const { side, held, params: { stir, speed, beam, height, paddles }, phases } = this;
@@ -28701,24 +28883,29 @@ class Stirred {
         put(((i + 0.5) / paddles - 0.5) * side + r * Math.cos(turn), ((j + 0.5) / paddles - 0.5) * side + r * Math.sin(turn));
       }
     }
-    if (held.height > 0) out.push({ ...held, height: height * held.height, waist });
+    if (held.height > 0) out.push({ x: held.x, y: held.y, height: height * held.height, waist });
     return out;
   }
   /** A beam in somebody's hand, at a place in shares of the box, or null when it is let go. */
   hold(at) {
-    if (at && !this.hand && this.held.height === 0) Object.assign(this.held, { x: at[0] * this.side, y: at[1] * this.side });
+    if (at && !this.hand && this.held.height === 0) Object.assign(this.held, { x: at[0] * this.side, y: at[1] * this.side, path: [] });
     this.hand = at && at.map((v) => Math.min(Math.max(v, -0.48), 0.48) * this.side);
   }
-  /** The beam follows the hand, but no faster than sound by much. */
+  /** The beam follows the hand, but no faster than it may. */
   #follow(time) {
-    const { hand, held } = this;
+    const { hand, held, params: { follow } } = this;
     held.height = Math.min(Math.max(held.height + ((hand ? 1 : -1) * time) / 6, 0), 1);
     if (!hand) return;
     const [dx, dy] = [hand[0] - held.x, hand[1] - held.y];
     const far = Math.hypot(dx, dy);
-    const by = far > 0 ? Math.min((1.3 * time) / far, 1) : 0;
+    const by = far > 0 ? Math.min((follow * time) / far, 1) : 0;
     held.x += dx * by;
     held.y += dy * by;
+    held.speed += 0.1 * ((far * by) / time - held.speed); // over about ten steps
+    if (this.count % 8 === 0) {
+      held.path.push(held.x, held.y);
+      if (held.path.length > 160) held.path.splice(0, 2);
+    }
   }
   /** Looks for vortices, and says which of them it has seen before. */
   #find() {
@@ -28745,23 +28932,36 @@ class Stirred {
     this.changes.made += first ? 0 : tracks.filter((it) => it.age === 4 && it.missed === 0 && !it.told && (it.told = true)).length;
     this.changes.lost += tracks.filter((it) => it.missed > 3 && it.told).length;
     this.tracks = tracks.filter((it) => it.missed <= 3).concat([...free].map((v) => ({ ...v, age: 0, missed: 0, told: first, trail: [v.x, v.y] })));
+    const many = this.seen.length;
+    this.number = this.number === null ? many : this.number + this.#weight(EVERY.vortices, this.params.evenly) * (many - this.number);
+    this.most.number = Math.max(this.most.number, many);
   }
-  /** The energy by parts and scales. */
+  /** What the newest of values that come every `steps` counts for in a running average over `long` ms. */
+  #weight(steps, long) {
+    return long > 0 ? 1 - Math.exp((-steps * this.step) / long) : 1;
+  }
+  /** The energy at each scale. */
   #sort() {
-    const now = this.fluid.spectra();
+    const { kelvin, params: { spectrum, average }, unit, ways } = this;
+    const phase = spectrum === "phase";
+    const now = this.fluid.spectraAt(ways, { phase, edges: false });
+    const per = kelvin * unit.length; // in nK for each atom in a wave number of 1/µm
+    const w = this.mean ? this.#weight(phase ? EVERY.phased : EVERY.spectra, average) : 1;
+    this.mean = Object.fromEntries(["vortical", "sound", "pressure", ...(phase ? ["kinetic"] : [])].map((part) => {
+      const was = this.mean?.[part];
+      return [part, now[part].map((v, i) => (w === 1 ? per * v : was[i] + w * (per * v - was[i])))];
+    }));
+    for (const list of phase ? [this.mean.kinetic] : [this.mean.vortical, this.mean.sound, this.mean.pressure]) this.most.spectrum = Math.max(this.most.spectrum, ...list);
+  }
+  /** The energies of the parts, for the chart over time. */
+  #weigh() {
     const { rest, kelvin } = this;
-    const sum = (part, less) => part.reduce((s, v, i) => s + v - (less ? rest[less][i] : 0), 0) * now.dk * kelvin;
-    this.now = {
-      k: now.k, dk: now.dk, vortical: now.vortical, sound: now.sound, pressure: now.pressure.map((v, i) => Math.max(v - rest.pressure[i], 0)),
-      energies: { vortical: sum(now.vortical), sound: sum(now.sound), pressure: sum(now.pressure, "pressure"), squeezed: sum(now.squeezed, "squeezed") },
-    };
-    if (Math.round(this.count / EVERY.spectra) % this.each) return;
-    const { vortical, sound, pressure } = this.now.energies;
-    this.history.push([this.count * this.step, vortical, sound, pressure, this.seen.length]);
-    if (this.history.length > 700) {
-      this.history = this.history.filter((_, i) => i % 2 === 0);
-      this.each *= 2;
-    }
+    const now = this.fluid.energies();
+    this.energies = Object.fromEntries(PARTS.map((part) => [part, kelvin * (part === "pressure" || part === "squeezed" ? Math.max(now[part] - rest[part], 0) : now[part])]));
+    for (const part of PARTS) this.most[part] = Math.max(this.most[part], this.energies[part]);
+    if (this.rows === ROWS) this.history.copyWithin(0, ROW);
+    else this.rows++;
+    this.history.set([this.count * this.step, ...PARTS.map((part) => this.energies[part]), this.seen.length, this.number], ROW * (this.rows - 1));
   }
   /** Who gives energy to the large scales. */
   #tally() {
@@ -28778,18 +28978,38 @@ class Stirred {
     this.t += by;
     const to = Math.floor(this.t / this.step + 1e-6);
     while (this.count < to) {
-      const { fluid } = this;
+      const { fluid, params } = this;
       this.#follow(fluid.dt);
       fluid.run(1);
       this.count++;
-      if (!this.on && this.count * this.step >= this.params.wait) this.#act(this.params);
+      if (!this.on && this.count * this.step >= params.wait) this.#act(params);
       if (this.count % EVERY.vortices === 0) this.#find();
-      if (this.count % EVERY.spectra === 0) this.#sort();
+      if (this.count % EVERY.energies === 0) this.#weigh();
+      if (this.count % (params.spectrum === "phase" ? EVERY.phased : EVERY.spectra) === 0) this.#sort();
       if (this.count % EVERY.flux === 0) this.#tally();
     }
   }
+  /** A field over the waves of the grid, with none in the middle: the logarithm to base ten of |f|², against the largest, on at most 128 × 128 points. */
+  #waves(put) {
+    const { fluid: { grid } } = this;
+    const { n, size, dk, plan: { rev } } = grid;
+    const z = (this.room ??= grid.room());
+    put(z);
+    grid.forward(z);
+    const by = Math.max(n / 128, 1);
+    const wide = n / by;
+    const data = new Float32Array(wide * wide);
+    const to = rev.map((f) => Math.floor(((f + n / 2) % n) / by));
+    for (let j = 0, q = 0; j < n; j++) for (let i = 0; i < n; i++, q++) data[to[i] * wide + to[j]] += z.re[q] ** 2 + z.im[q] ** 2;
+    // The still part is no wave, and so large that nothing else would show.
+    let most = 0;
+    const middle = (wide / 2) * wide + wide / 2;
+    for (let p = 0; p < data.length; p++) if (p !== middle) most = Math.max(most, data[p]);
+    for (let p = 0; p < data.length; p++) data[p] = Math.log10(Math.min(data[p] / (most || 1), 1) + 1e-12);
+    return { data, size: wide, reach: (n / 2) * dk, there: most > 1e-20 * size };
+  }
   frame() {
-    const { fluid, now, unit, side, kelvin, seen, params } = this;
+    const { fluid, unit, side, kelvin, seen, params, held, mean, history, rows } = this;
     const { n, cells, psi: { re, im }, control } = fluid;
     const from = (n - cells) / 2 - 3;
     const size = n - 2 * from;
@@ -28797,209 +29017,387 @@ class Stirred {
     for (let i = 0, p = 0; i < size; i++) {
       for (let j = 0, q = (i + from) * n + from; j < size; j++, q++, p += 2) [data[p], data[p + 1]] = [re[q], im[q]];
     }
+    const spare = [data];
+    const views = [...chosen(params.views), params.large];
+    let push = null;
+    if (views.includes("push")) {
+      push = new Float32Array(size * size);
+      for (let i = 0, p = 0; i < size; i++) for (let j = 0, q = (i + from) * n + from; j < size; j++) push[p++] = control[q++];
+      spare.push(push);
+    }
+    const pushed = views.includes("pushk") ? this.#waves((z) => (z.re.set(control), z.im.fill(0))) : null;
+    const waves = views.includes("waves") ? this.#waves((z) => (z.re.set(re), z.im.set(im))) : null;
+    for (const it of [pushed, waves]) if (it) spare.push(it.data);
     let deep = 0;
     for (const v of control) deep = Math.max(deep, Math.abs(v));
     const plus = seen.filter((v) => v.sign > 0).length;
-    // From rings of wave numbers to about twelve points for each factor of ten, as a line through the first few would only jump about.
-    const lines = { k: [], vortical: [], sound: [], pressure: [] };
-    for (let i = 1; i < now.k.length; ) {
-      const last = Math.max(Math.floor(i * 1.16), i);
-      for (const name of ["k", "vortical", "sound", "pressure"]) {
-        let s = 0;
-        for (let j = i; j <= last && j < now.k.length; j++) s += now[name][j];
-        lines[name].push((s / (Math.min(last, now.k.length - 1) - i + 1)) * (name === "k" ? 1 : kelvin));
-      }
-      i = last + 1;
-    }
     const rate = (kelvin / unit.time) * 1000; // nK a second for each atom
+    const kept = history.slice(0, ROW * rows);
+    spare.push(kept);
     return {
-      data, size, edge: 3 / size, spare: [data],
+      data, size, edge: 3 / size, spare, push, pushed, waves,
       vortices: seen.map(({ x, y, sign, trail }) => ({ x: x / side, y: y / side, sign, trail: trail.map((v) => v / side) })),
       beams: fluid.beams.map(({ x, y, height, waist }) => ({ x: x / side, y: y / side, r: height > 0 ? waist / side : 0 })),
-      plus, minus: seen.length - plus, alike: likeness(seen), changes: { ...this.changes }, energies: now.energies, lines, band: { ...this.band, on: this.on && params.loop !== "off" }, waits: !this.on && (params.loop !== "off" || params.feed > 0),
-      history: this.history, flows: this.flows.map((f) => Object.fromEntries(Object.entries(f).map(([k, v]) => [k, k === "K" ? v : k === "held" ? v * kelvin : v * rate]))),
-      unit, side, deep: params.loop === "off" || params.loop === "warm" ? (params.feed > 0 ? deep : 0) : deep, late: this.t, points: n,
+      hand: held.height > 0 ? { x: held.x / side, y: held.y / side, speed: held.speed, path: held.path.map((v) => v / side) } : null,
+      plus, minus: seen.length - plus, alike: likeness(seen), number: this.number, changes: { ...this.changes }, energies: this.energies,
+      k: this.ways.k, lines: mean, most: { ...this.most }, response: this.response,
+      acts: this.on, waits: !this.on && (params.loop !== "off" || params.feed > 0),
+      history: kept, flows: this.flows.map((f) => Object.fromEntries(Object.entries(f).map(([k, v]) => [k, k === "K" ? v : k === "held" ? v * kelvin : v * rate]))),
+      unit, side, density: this.density, deep, late: this.t, points: n,
     };
   }
 }
+return { EVERY, NANOKELVIN, PARTS, ROW, ANY, gridFor, densityFor, startOf, Stirred };
+})();
 
+// demos/kit/axes.js
+const m_demos_kit_axes_js = (() => {
+// The frame of a chart: axes with ticks, numbers and names, and a legend. The curves are the caller's.
+
+const { polyline } = m_demos_kit_draw_js;
+
+/** The next of 1, 2, 5, 10, 20 … that is not below `v`, for the end of an axis that is not to change with every value. */
+function round(v) {
+  const p = 10 ** Math.floor(Math.log10(Math.max(v, 1e-12)));
+  return [1, 2, 5, 10].map((m) => m * p).find((x) => x >= v * (1 - 1e-9));
+}
+const plain = (v) => String(+v.toPrecision(6)).replace("-", "−");
+/** Even ticks from `a` to `b`, some four or five of them. */
+function even(a, b, most = 5) {
+  const step = round((b - a) / most);
+  const out = [];
+  for (let i = Math.ceil(a / step - 1e-9); i * step <= b + 1e-9 * step; i++) out.push([i * step, plain(i * step)]);
+  return out;
+}
+/** Even ticks from 0 to an end that `round` gave, with one at the end. */
+const upTo = (end) => {
+  const parts = Number(end.toExponential(0)[0]) === 2 ? 4 : 5;
+  return Array.from({ length: parts + 1 }, (_, i) => [(i * end) / parts, plain((i * end) / parts)]);
+};
+const UP = ["⁰", "¹", "²", "³", "⁴", "⁵", "⁶", "⁷", "⁸", "⁹"];
+const power = (n) => (n === 0 ? "1" : n === 1 ? "10" : `10${n < 0 ? "⁻" : ""}${[...String(Math.abs(n))].map((d) => UP[d]).join("")}`);
+/** Powers of ten from 10^a to 10^b. */
+const decades = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => [10 ** (a + i), power(a + i)]);
+/** 1, 2 and 5 times powers of ten that lie between `a` and `b`. */
+function ratios(a, b) {
+  const out = [];
+  for (let e = Math.floor(Math.log10(a)); e <= Math.log10(b); e++) for (const m of [1, 2, 5]) if (m * 10 ** e >= a * 0.999 && m * 10 ** e <= b * 1.001) out.push([m * 10 ** e, plain(m * 10 ** e)]);
+  return out;
+}
+
+/**
+ * Draws a frame at [x, y, w, h] and the axes around it: `{ bottom, top, left, right }`, each `{ at, ticks, name, colour }`, where `at(v)` is where a value stands and
+ * `ticks` are `[value, words]`. Numbers that would run into each other are left out.
+ */
+function axes(c, theme, [x, y, w, h], { bottom, top, left, right }) {
+  c.strokeStyle = theme.rule;
+  c.lineWidth = 1;
+  c.strokeRect(x, y, w, h);
+  for (const [it, base, way] of [[bottom, y + h, 1], [top, y, -1]]) {
+    if (!it) continue;
+    c.fillStyle = it.colour ?? theme.soft;
+    let last = -Infinity;
+    for (const [v, words] of it.ticks) {
+      const at = it.at(v);
+      if (at < x - 0.5 || at > x + w + 0.5) continue;
+      polyline(c, [[at, base], [at, base - way * 4]], theme.rule, 1);
+      const wide = c.measureText(words).width;
+      const from = Math.min(Math.max(at - wide / 2, x - 6), x + w + 6 - wide);
+      if (from < last + 7) continue;
+      c.textAlign = "left";
+      c.fillText(words, from, way > 0 ? base + 13 : base - 5);
+      last = from + wide;
+    }
+    if (it.name) {
+      c.textAlign = "center";
+      c.fillText(it.name, x + w / 2, way > 0 ? base + 28 : base - 19);
+    }
+  }
+  for (const [it, base, way] of [[left, x, -1], [right, x + w, 1]]) {
+    if (!it) continue;
+    c.fillStyle = it.colour ?? theme.soft;
+    let last = Infinity;
+    let wide = 0;
+    for (const [v, words] of [...it.ticks].sort((a, b) => a[0] - b[0])) {
+      const at = it.at(v);
+      if (at < y - 0.5 || at > y + h + 0.5) continue;
+      polyline(c, [[base, at], [base - way * 4, at]], theme.rule, 1);
+      if (last - at < 13) continue;
+      c.textAlign = way < 0 ? "right" : "left";
+      c.fillText(words, base + way * 5, Math.max(at + 4, y + 8));
+      wide = Math.max(wide, c.measureText(words).width);
+      last = at;
+    }
+    if (it.name) {
+      c.save();
+      c.translate(base + way * (wide + 10) + (way > 0 ? 9 : 0), y + h / 2);
+      c.rotate(-Math.PI / 2);
+      c.textAlign = "center";
+      c.fillText(it.name, 0, 0);
+      c.restore();
+    }
+  }
+}
+
+/**
+ * A row of names along `y`, each with a piece of its line before it: `[words, colour, width, dash, off]`. Says where each stands, as `[x0, x1]`, so that a press can find
+ * it, and `null` for one that has no room.
+ */
+function legend(c, theme, list, [x, y, w]) {
+  c.textAlign = "left";
+  let at = x;
+  return list.map(([words, colour, wide = 2, dash = [], off = false]) => {
+    const long = 18 + c.measureText(words).width;
+    if (at + long > x + w) return null;
+    const from = at;
+    polyline(c, [[at, y - 4], [at + 14, y - 4]], off ? theme.line : colour, wide, dash);
+    c.fillStyle = off ? theme.rule : theme.ink;
+    c.fillText(words, at + 18, y);
+    at += long + 12;
+    return [from, from + long];
+  });
+}
+return { round, even, upTo, power, decades, ratios, axes, legend };
+})();
+
+// demos/kit/maps.js
+const m_demos_kit_maps_js = (() => {
+// Colour maps for a picture of one number at each place, where hue is not wanted for a phase: ink on paper, and two that people know from elsewhere.
+
+const read = (text) => {
+  const n = text.length / 6;
+  return Array.from({ length: n }, (_, i) => [0, 2, 4].map((c) => parseInt(text.slice(6 * i + c, 6 * i + c + 2), 16)));
+};
+/**
+ * Stops from low to high, as bytes of red, green and blue.
+ *   lipari   one of the Scientific colour maps of Fabio Crameri, https://doi.org/10.5281/zenodo.1243862, here in 18 of its 256 steps, which is within 2 of
+ *            255 of it in between. MIT licence, copyright (c) 2020 Fabio Crameri
+ *   heat     `heat` of Plots.jl: light yellow, orange, dark red. PlotUtils.jl, MIT licence, copyright (c) 2016 Thomas Breloff
+ */
+const STOPS = {
+  lipari: read("031326082642153b5e2f4e734c5a7a605e78715f7483606f98616ab06364ca675fe07460ea8a69e89e77e5b186e8c69cf1ddb9fdf5da"),
+  heat: read("ffffe0ffa5008b0000"),
+};
+const LEVELS = 256;
+const made = new Map();
+/** 256 colours from low to high, three bytes each: a map by its name, or from the paper of `theme` to its strongest ink for any other name. */
+function mapOf(name, theme) {
+  const stops = STOPS[name] ?? [0, 1].map((s) => [0, 1, 2].map((k) => theme.tone(k, s)));
+  const key = stops.flat().join();
+  if (!made.has(key)) {
+    const out = new Uint8ClampedArray(3 * LEVELS);
+    for (let i = 0; i < LEVELS; i++) {
+      const at = (i / (LEVELS - 1)) * (stops.length - 1);
+      const a = Math.min(Math.floor(at), stops.length - 2);
+      for (let k = 0; k < 3; k++) out[3 * i + k] = stops[a][k] + (at - a) * (stops[a + 1][k] - stops[a][k]);
+    }
+    made.set(key, out);
+  }
+  return made.get(key);
+}
+return { mapOf };
+})();
+
+// demos/fluid-view.js
+const m_demos_fluid_view_js = (() => {
+// The picture of demos/quantum-fluid.js: the fluid, its energy by scale and over time, and beside them as many more views as are asked for. It takes what the
+// frame of fluid-run.js holds and nothing else.
+
+const { ANY, ROW } = m_demos_fluid_run_js;
+const { axes, decades, even, legend, ratios, round, upTo } = m_demos_kit_axes_js;
+const { chosen } = m_demos_kit_define_js;
+const { SANS, disc, pixels, polyline } = m_demos_kit_draw_js;
+const { mapOf } = m_demos_kit_maps_js;
+const { HUES, hues, level } = m_demos_kit_plain_js;
+
+const { PI } = Math;
+const M = 12;
+const LOWEST = 5; // decades that the spectrum shows
+const DEEP = 7; // and the pictures of waves
+/** What else there is to see: its name and what draws it. */
+const VIEWS = {
+  fluid: { name: () => "The fluid", square: true },
+  push: { name: ({ frame }) => `Potential ±${sized(frame.deep)}`, square: true },
+  pushk: { name: () => "Potential, k-space", square: true },
+  waves: { name: () => "Fluid, k-space", square: true },
+  flux: { name: () => "Who feeds the large scales" },
+};
+const sized = (v) => (v > 0 ? `${v < 0.0995 ? (100 * v).toFixed(v < 0.00995 ? 2 : 1) : Math.round(100 * v)}% of μ` : "0");
 const micro = (v) => `${v < 9.95 ? v.toFixed(1) : Math.round(v)} µm`;
-const cold = (v) => `${Math.abs(v) < 0.0005 ? "0" : Math.abs(v) < 0.0995 ? v.toFixed(3) : v.toFixed(2)} nK`.replace("-", "−");
-const LOOPS = [["off", "Nothing"], ["all", "A loop that sees all"], ["camera", "A loop with a camera"], ["warm", "A warm cloud"]];
-const cooling = (p) => p.loop === "all" || p.loop === "camera";
+const NAMES = { vortical: "Vortices", sound: "Sound", pressure: "Quantum pressure", squeezed: "Squeezing", kinetic: "All kinetic" };
 
-/** What every preset starts from, so that none keeps what the one before it had set. */
-const PLAIN = { loop: "all", rate: 120, finest: 2.8, delay: 0, stir: "none", feed: 0, barrier: "none", start: "random", vortices: 48, shake: 0 };
-
-const it_ = define({
-  name: "quantum-fluid",
-  title: "A quantum fluid under control",
-  tab: "Quantum fluid",
-  line: "Stir a flat box of rubidium, take its sound out and keep the vortices.",
-  shape: "tall",
-  thumb: { from: 0, to: 24, seconds: 6, width: 680 },
-  params: {
-    loop: choice("Take the sound out by", LOOPS, "all"),
-    rate: range("How fast sound fades", [10, 600, 10], 120, { log: true, text: (v) => `to a third in ${(1000 / v).toFixed(v > 200 ? 1 : 0)} ms`, off: (p) => p.loop === "off" }),
-    finest: range("It acts on waves longer than", [1.5, 30, 0.1], 2.8, { log: true, text: micro, off: (p) => !cooling(p) }),
-    stir: choice("Stir with", [["none", "Nothing"], ["spoon", "One beam in a circle"], ["comb", "A comb of beams"], ["paddles", "Many small paddles"]], "none"),
-    speed: range("Speed of the beams, against sound", [0.1, 1.4, 0.05], 0.55, { text: (v) => v.toFixed(2), off: (p) => p.stir === "none" }),
-    barrier: choice("In the way", [["none", "Nothing"], ["wall", "A wall with two gates"], ["pins", "Pins"]], "none"),
-    feed: range("Feed waves at", [0, 800, 10], 0, { text: (v) => (v ? `${v} a second` : "no rate") }),
-    feedAt: range("Length of the waves it feeds", [1.5, 30, 0.1], 8, { log: true, text: micro, off: (p) => !p.feed }),
-    start: choice("Start with", [["random", "Vortices anywhere"], ["groups", "Vortices in groups"], ["calm", "No vortices"]], "random"),
-    show: choice("Show", [["phase", "Phase and density"], ["density", "Density alone"], ["bare", "No marks"]], "phase", { look: true }),
-    vortices: range("Vortices at the start", [2, 200, 2], 48, { advanced: true, whole: true, text: count, off: (p) => p.start === "calm" }),
-    groups: range("Groups along each side", [2, 8, 2], 6, { advanced: true, whole: true, when: (p) => p.start === "groups", text: String }),
-    shake: range("Sound at the start", [0, 0.8, 0.05], 0.35, { advanced: true, text: (v) => (v ? v.toFixed(2) : "none"), note: "How far the phase is shaken, in radians, by waves around 9 µm long." }),
-    paddles: range("Paddles along each side", [2, 8, 2], 4, { advanced: true, whole: true, when: (p) => p.stir === "paddles", text: String }),
-    beam: range("Width of a beam", [0.8, 5, 0.1], 1.6, { advanced: true, text: micro, note: "Its radius, where the light is down to 1/e²." }),
-    height: range("How hard a beam pushes", [0.3, 10, 0.1], 4, { advanced: true, log: true, text: (v) => `${v.toFixed(1)} μ`, note: "Against the chemical potential μ. Above 1 it makes a hole in the fluid." }),
-    depth: range("The strongest potential the loop can make", [0.05, 2, 0.05], 0.5, { advanced: true, text: (v) => `${v.toFixed(2)} μ`, off: (p) => !cooling(p) && !p.feed }),
-    wait: range("Before the loop starts", [0, 20, 0.5], 3, { advanced: true, text: (v) => (v ? `${v.toFixed(1)} ms` : "no wait"), off: (p) => p.loop === "off" && !p.feed }),
-    delay: range("Delay of the loop", [0, 2, 0.05], 0, { advanced: true, text: (v) => (v ? `${v.toFixed(2)} ms` : "none"), off: (p) => !cooling(p) && !p.feed, note: "Waves that turn by a quarter to three quarters in this time are fed and not cooled. About a whole turn late, the push is of use again." }),
-    light: range("Light from the camera", [0.1, 100, 0.1], 3, { advanced: true, log: true, when: (p) => p.loop === "camera", text: (v) => `heats by ${v < 1 ? v.toFixed(1) : Math.round(v)} nK a second` }),
-    efficiency: range("Light that reaches the camera", [2, 100, 1], 60, { advanced: true, when: (p) => p.loop === "camera", text: (v) => `${Math.round(v)}%` }),
-    blur: range("The finest detail in the light", [0.5, 3, 0.1], 1, { advanced: true, when: (p) => p.loop === "camera", text: micro, note: "Finer pictures show shorter waves and kick each atom harder." }),
-    box: range("Side of the box", [30, 150, 1], 74, { advanced: true, text: (v) => `${Math.round(v)} µm`, note: "More than about 90 µm at the usual density takes four times as many points and runs slowly.", limits: ({ density, squeeze }) => [30, Math.max(Math.min(150, 540 * rubidium({ density, squeeze }).length), 30)] }),
-    density: range("Atoms in a square micrometre", [10, 100, 1], 60, { advanced: true, whole: true, text: count }),
-    squeeze: range("Squeezed flat by a trap of", [1, 8, 0.1], 4, { advanced: true, text: (v) => `${v.toFixed(1)} kHz` }),
-  },
-  presets: {
-    "Clean up the sound": { ...PLAIN, shake: 0.35 },
-    "Left alone": { ...PLAIN, loop: "off", shake: 0.35 },
-    "Small whirls make large ones": { ...PLAIN, start: "groups", vortices: 144, groups: 6 },
-    "Stirred for ever": { ...PLAIN, start: "calm", finest: 1.8, stir: "paddles", paddles: 4, speed: 0.5 },
-    "Fed at one length": { ...PLAIN, start: "calm", finest: 4, feed: 500, feedAt: 9, shake: 0.1 },
-    "A loop that is too slow": { ...PLAIN, start: "calm", delay: 0.8, shake: 0.2 },
-  },
-  clock: { unit: "ms", step: 0.5, most: 0.5, pace: (p, run) => (run?.fluid.n > 256 ? 0.9 : 3.4) },
-  still: 12,
-  heavy: true,
-  backends: ["js"],
-  simulate: (params, more) => new Stirred(params, more),
-  readings: ({ energies, plus, minus, alike, changes, flows, deep }) => ({
-    vortices: plus + minus, plus, minus, alike, made: changes.made, lost: changes.lost, vortical: energies.vortical, sound: energies.sound, pressure: energies.pressure, squeezed: energies.squeezed,
-    up: Math.max(...flows.map((f) => f.up)), depth: deep,
-  }),
-  pictures: {
-    stage: canvas(draw, {
-      hand: {
-        down: (at, state, view) => grab(at, state, view),
-        move: (at, state, view) => state.keep.held && grab(at, state, view),
-        up: (at, state, view) => drop(state, view),
-        cancel: (at, state, view) => drop(state, view),
-        leave: (at, state, view) => drop(state, view),
-        key: (name, state, view) => {
-          const way = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[name];
-          if (!way) return name === "Escape" && state.keep.held ? drop(state, view) : false;
-          const [x, y] = state.keep.held ?? [0, 0];
-          state.keep.held = [x + 0.05 * way[0], y + 0.05 * way[1]].map((v) => Math.min(Math.max(v, -0.47), 0.47));
-          view.act("hold", state.keep.held);
-        },
-      },
-      scroll: "free",
-      label: "A square box of fluid from above. Colour is its phase and brightness its density. Vortices are marked: a full disc turns anticlockwise, a ring clockwise. Beside it, the energy at each length scale and over time. Drag on the fluid to push a beam through it, or use the arrow keys, and Escape to let go.",
-    }),
-    chart: canvas(chart, { label: "What gives energy to the motion at large scales, for each scale: smaller whirls as a line, and beams, walls and loop as a dashed one" }),
-  },
-  words: [
-    STORY,
-    "Drag through the fluid to push a beam of light through it yourself. Slowly, it lets the beam pass without a trace. Faster than about half the speed of sound, vortices come off behind it, always in pairs that turn opposite ways.",
-  ],
-  tell: (frame, params) => {
-    const { energies, plus, minus, alike, changes, unit, side, flows, deep } = frame;
-    const n = plus + minus;
-    const best = flows.reduce((a, b) => (b.up > a.up ? b : a));
-    return {
-      story: story(frame, params),
-      figure: [count(n), n === 1 ? "vortex" : "vortices"],
-      key: "What feeds the motion at each length and above, against the energy it has. Line: handed up by smaller whirls. Dashed: beams, walls and loop together. Below the middle it is a loss.",
-      rows: [
-        ["Turning left and right", `${plus} and ${minus}`],
-        ["Vortices made and lost", `${changes.made} and ${changes.lost}`],
-        ["Nearest neighbour turns the same way", n > 1 ? `${Math.round(100 * alike)}%, by lot 50%` : "–"],
-        ["Energy in the flow round vortices", `${cold(energies.vortical)} an atom`],
-        ["In the flow of sound", `${cold(energies.sound)} an atom`],
-        ["Most that is handed up", best.up > 0.002 ? `${best.up.toFixed(2)} nK a second, at ${micro((2 * PI * unit.length) / best.K)}` : "none"],
-        ["The loop's potential, at its deepest", deep ? `${(100 * deep).toFixed(deep < 0.1 ? 1 : 0)}% of μ` : "off"],
-        ["The box", `${Math.round(side)} healing lengths of ${unit.length.toFixed(2)} µm`],
-        ["Speed of sound", `${unit.speed.toFixed(1)} mm/s`],
-      ],
-    };
-  },
-  notes: [
-    ["The model", "Rubidium-87 squeezed so flat that it moves in a plane only, in a box with steep walls, by the Gross–Pitaevskii equation: one wave ψ for all atoms. Its interaction strength is g̃ = √(8π)a/ℓ, with the scattering length a = 5.3 nm and the thickness ℓ of the squeeze. The healing length ξ = 1/√(g̃n) is the size of a vortex's core. Every number here follows from the density, the squeeze and the size of the box, in the advanced settings."],
-    ["The loop", "It watches how fast the density changes and answers with a potential, wave by wave: V = 2Γ/k² times the rate of change, in units of the fluid. That takes energy out at the rate Σ(2Γ/k²)|∂n/∂t|², so a sound wave fades as e^{−Γt} at any length that you choose, and is fed where Γ is below zero. Potentials act on the density. A vortex's flow does not change the density, so the loop cannot touch it, apart from the small hole at its core that moves along. While a sound wave fades to a third, a pair of vortices 12ξ apart comes closer by about a hundredth of that, and a wider pair by still less."],
-    ["With a camera", "The loop then knows only blurred, noisy pictures. It takes each wave for an oscillator and follows it with a Kalman filter, as in Calming a condensate. The light shakes the phase of the atoms at random, as it must. At this density a long wave comes down to about one quantum of sound, while the light heats the shorter ones, which the camera cannot see. This is one wave with noise put in by hand and no full quantum treatment."],
-    ["The spectrum", "The flow is weighed by the square root of the density and split into a part without divergence, which is that of vortices, and one without curl, which is that of sound. Each is sorted by wave number. The guide lines are slopes to compare with: k^{−5/3} for a cascade and k^{−3} for the cores of vortices, which are there in any fluid with vortices. A slope alone proves no cascade."],
-    ["Does energy climb to larger scales?", "The chart under the picture measures it. The flow is smoothed over each length, and the stresses that the smoothing hides show how much energy the smaller whirls hand up. Vortices that start in groups of one sign do hand energy up, for tens of milliseconds, as the groups merge. Vortices strewn at random pass it up at one moment and down at another. Under steady stirring a little climbs past the distance between the paddles, about a hundredth of what the beams put in, and the beams feed the large scales directly about as strongly. In a box twice as wide, worked out ahead, it shows clearly at 40 to 60 µm. That is too narrow a range, and still growing, for a steady inverse cascade. The guide in the documentation has the numbers."],
-    ["A warm cloud instead", "A gas of warm atoms around the fluid also damps sound, at all lengths alike, in the usual simple model of a damped Gross–Pitaevskii equation. It rubs on vortices too: for the same damping of sound, a pair closes in at least six times as fast as with the loop."],
-    ["How it is worked out", "Split steps on 256 × 256 points about a healing length apart, or fewer for a small box and 512 × 512 for a large one. Vortices are places that the phase winds around once. One is followed from look to look, and counts as made or lost only if it lasts. Without colour the picture is what a camera would see, with its contrast raised."],
-  ],
-});
-
-function story({ energies, plus, minus, alike, changes, late, flows, waits }, { loop, stir, start, feed, delay, finest }) {
-  const n = plus + minus;
-  if (waits && stir === "none") return n ? "Sound and vortices share the box. The brighter and darker patches that run through it are sound. The marked points that hardly move are vortices. The loop is about to start." : "Sound runs through the box. The loop is about to start.";
-  const hot = energies.sound > 0.6 * energies.vortical;
-  if (cooling({ loop }) && delay > 0.25 && stir === "none" && feed === 0) return "The loop answers too late. By the time its push arrives, the short waves have swung on by more than a quarter of a turn, so the push drives them where it was to stop them. Waves slow enough for the delay are still cooled.";
-  if (feed > 0) return "The loop pushes in step with waves of one length and makes them grow, until its potential can go no higher. Tall waves steepen, and dark lines in the density can break up into vortices.";
-  if (stir === "paddles") return "Small paddles turn in opposite ways. Each leaves vortices behind, and the loop takes away the sound that they and the vortices make. After a while nearly as many vortices are lost as made.";
-  if (stir !== "none") return changes.made > 4 ? "Vortices come off behind the beams, in pairs or small groups. When two that turn opposite ways meet, both are gone, and what is left of them is a burst of sound." : "The beams push the fluid aside. Below a critical speed it closes behind them without a trace. Above it, vortices come off.";
-  if (n === 0) return loop === "off" ? "No vortices, only sound. It runs from wall to wall and does not fade, since nothing in a superfluid stops it." : energies.sound < 0.01 ? "It is calm. Drag through it to stir it up." : "No vortices, only sound, and that is fading. Drag through it to stir it up.";
-  if (start === "groups") {
-    const up = Math.max(...flows.map((f) => f.up));
-    return up > 0.5 && late > 10 ? "Neighbouring groups that turn the same way run into each other and merge, and their energy moves to larger whirls. Nothing drives this: it is what vortices of one sign do in two dimensions." : "Groups of vortices that turn the same way lie like a chessboard. Each group is one larger whirl.";
+/** Where everything goes. A wide picture has the large view at the left and the charts at the right, a tall one has them below it. */
+function lay({ w, h, room = 0, head = 0, params }) {
+  const views = chosen(params.views).filter((v) => v !== params.large);
+  if (params.large !== "fluid") views.unshift("fluid");
+  const top = head ? head + 6 : M;
+  const free = h - top - (room ? room + 8 : M);
+  const wide = w > 1.25 * free;
+  const small = (x, y, width, high) => { // a row of small views
+    const each = Math.min((width - 10 * (views.length - 1)) / Math.max(views.length, 1), 1.5 * high);
+    const side = Math.min(each, high - 16);
+    return views.map((name, i) => [name, [x + i * (each + 10) + (VIEWS[name].square ? (each - side) / 2 : 0), y + 16, VIEWS[name].square ? side : each, side]]);
+  };
+  // What a chart needs around it, for numbers and names. A small picture has the numbers only, or not even those.
+  const frame = (x, y, width, high, double) => {
+    const [full, some] = [width > 270 && high > 165, width > 150 && high > 70];
+    const [l, r, t, b] = full ? [50, double ? 44 : 10, double ? 18 : 48, 32] : some ? [32, double ? 24 : 6, 16, 15] : [2, 2, 14, 2];
+    return { at: [x + l, y + t, Math.max(width - l - r, 10), Math.max(high - t - b, 10)], names: [x + (full ? 4 : 2), y + 11, width - 4], full, some };
+  };
+  if (wide) {
+    const side = Math.min(free, 0.62 * (w - 3 * M));
+    const left = M;
+    const x = left + side + 1.5 * M;
+    const width = Math.min(w - x - M, 760);
+    const tall = Math.max(side, Math.min(free, 1.15 * side));
+    const y = top + (free - tall) / 2;
+    const under = views.length ? Math.min(0.34 * tall, (width - 10 * (views.length - 1)) / Math.min(views.length, 3) + 16) : 0;
+    const each = (tall - under - (views.length ? 10 : 0) - 8) / 2;
+    return { large: [left, top + (free - side) / 2, side], charts: [frame(x, y, width, each, false), frame(x, y + each + 8, width, each, true)], small: small(x, y + 2 * each + 18, width, under) };
   }
-  if (loop === "off") return hot || late < 8 ? "Sound and vortices share the box. Left alone, the sound stays, and each pair of vortices that meets and vanishes adds to it." : "The sound stays. Where a pair of vortices meets and vanishes, it goes off as a ring of more.";
-  if (loop === "warm") return "A warm cloud rubs on everything. The sound fades, and the vortices are pulled together too, so more of them vanish.";
-  if (loop === "camera") return "The loop sees only noisy, blurred pictures. It calms the long waves, but the camera's own light keeps shaking the atoms, and waves shorter than it can see stay or grow.";
-  if (energies.sound > 0.12 * energies.vortical) return `The loop pushes against every ripple longer than ${micro(finest)} as it comes by. The ripples fade, and the vortices hardly notice.`;
-  return alike < 0.35 ? `The sound longer than ${micro(finest)} is gone, and what is left is mostly vortices. Most have paired up with one that turns the other way.` : `The sound longer than ${micro(finest)} is gone, and what is left is mostly vortices, carried around by each other's flow.`;
-}
-
-// --- the picture ----------------------------------------------------------------------------------------------------------------------------
-/** Where the fluid and the two charts go: side by side in a wide picture, and one above the other in a tall one. */
-function lay({ w, h, room = 0, head = 0 }) {
-  const m = 12;
-  const top = head ? head + 6 : m;
-  const free = h - top - (room ? room + 6 : m) - 8;
-  if (w > 1.25 * free) {
-    const side = Math.min(free, 0.6 * (w - 3 * m));
-    const left = Math.max((w - side - 3 * m - 460) / 2, m);
-    const wide = Math.min(w - left - side - 2.6 * m, 440);
-    const each = (side - 40) / 2;
-    return { fluid: [left, top + (free - side) / 2, side], charts: [0, 1].map((i) => [left + side + 1.9 * m, top + (free - side) / 2 + i * (each + 28), wide, each]) };
+  const side = Math.min(w - 2 * M, Math.max(0.5 * free, free - 380));
+  const y = top + side + 8;
+  const left = top + free - y;
+  const under = views.length ? Math.min(0.32 * left, 150) : 0;
+  const each = left - under - (views.length ? 8 : 0);
+  const large = [(w - side) / 2, top, side];
+  const views_ = small(M, y + each + 8, w - 2 * M, under);
+  if (each < 230 && w > 300) { // side by side where they cannot stand one above the other
+    const width = (w - 3 * M) / 2;
+    return { large, charts: [0, 1].map((i) => frame(M + i * (width + M), y, width, each, i === 1)), small: views_ };
   }
-  const low = Math.min(Math.max(0.28 * free, 84), 170);
-  const side = Math.min(w - 2 * m, free - low - 30);
-  const y = top + side + 18;
-  const wide = (w - 3 * m) / 2;
-  return { fluid: [(w - side) / 2, top, side], charts: [0, 1].map((i) => [m + i * (wide + m), y, wide, free - side - 40]) };
+  return { large, charts: [frame(4, y, w - 8, each / 2 - 4, false), frame(4, y + each / 2 + 4, w - 8, each / 2 - 4, true)], small: views_ };
 }
+const placed = (state) => {
+  const { large, small } = lay(state);
+  return state.params.large === "fluid" ? large : small.find(([name]) => name === "fluid")[1];
+};
+/** Where the wave numbers of the spectrum stand. */
+const along = ({ k }, [x, , w]) => {
+  const [low, high] = [Math.log(k[0]), Math.log(k.at(-1))];
+  return { X: (v) => x + ((Math.log(v) - low) / (high - low)) * w, back: (at) => Math.exp(low + ((at - x) / w) * (high - low)) };
+};
+const curves = (params) => ["vortical", "sound", "pressure", ...(params.spectrum === "phase" ? ["kinetic"] : [])];
+
+// --- a hand on it --------------------------------------------------------------------------------------------------------------------------
 const placeOf = (at, state) => {
-  const [x, y, side] = lay(state).fluid;
+  const [x, y, side] = placed(state);
   const { edge } = state.frame;
   const own = side * (1 - 2 * edge);
   return [(at.x - x - side * edge) / own - 0.5, 0.5 - (at.y - y - side * edge) / own];
 };
-function grab(at, state, view) {
-  const place = placeOf(at, state);
-  if (!state.keep.held && place.some((v) => Math.abs(v) > 0.5)) return false;
-  state.keep.held = place;
-  view.act("hold", place);
+/** The end of the loop's band that is under a pointer in the spectrum. */
+function endAt(at, state) {
+  const { frame, params } = state;
+  const { at: rect } = lay(state).charts[0];
+  if (!["all", "camera"].includes(params.loop) || params.form === "lattice" || at.y < rect[1] || at.y > rect[1] + rect[3]) return null;
+  const { X } = along(frame, rect);
+  const near = ["finest", "coarsest"].map((name) => [name, Math.abs(X((2 * PI * frame.unit.length) / params[name]) - at.x)]).filter(([name]) => name === "finest" || params.coarsest < ANY);
+  const [name, far] = near.sort((a, b) => a[1] - b[1])[0];
+  return far < (at.touch ? 22 : 9) ? name : null;
+}
+function drag(name, at, state, view) {
+  const { back } = along(state.frame, lay(state).charts[0].at);
+  const long = (2 * PI * state.frame.unit.length) / back(at.x);
+  const { min, max } = view.demo.params[name];
+  const { finest, coarsest } = state.params;
+  view.set({ [name]: name === "finest" ? Math.min(Math.max(long, min), Math.min(max, 0.8 * coarsest)) : Math.min(Math.max(long, 1.25 * finest, min), max) });
 }
 function drop(state, view) {
+  state.keep.end = null;
   if (!state.keep.held) return;
   state.keep.held = null;
   view.act("hold", null);
 }
+const hand = {
+  down(at, state, view) {
+    const named = state.keep.legend?.find(([, y, from, to]) => Math.abs(at.y - y + 4) < 11 && at.x > from - 4 && at.x < to + 4);
+    if (named) {
+      const now = chosen(state.params.curves);
+      view.set({ curves: (now.includes(named[0]) ? now.filter((v) => v !== named[0]) : [...now, named[0]]).join("+") || "none" });
+      return true;
+    }
+    state.keep.end = endAt(at, state);
+    if (state.keep.end) return true;
+    const place = placeOf(at, state);
+    if (place.some((v) => Math.abs(v) > 0.5)) return false;
+    state.keep.held = place;
+    view.act("hold", place);
+    return true;
+  },
+  move(at, state, view) {
+    if (state.keep.end) return drag(state.keep.end, at, state, view);
+    if (!state.keep.held) return false;
+    state.keep.held = placeOf(at, state);
+    view.act("hold", state.keep.held);
+    return true;
+  },
+  up: (at, state, view) => drop(state, view),
+  cancel: (at, state, view) => drop(state, view),
+  leave: (at, state, view) => drop(state, view),
+  key(name, state, view) {
+    const way = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[name];
+    if (!way) return name === "Escape" && state.keep.held ? drop(state, view) : false;
+    const [x, y] = state.keep.held ?? [0, 0];
+    state.keep.held = [x + 0.05 * way[0], y + 0.05 * way[1]].map((v) => Math.min(Math.max(v, -0.47), 0.47));
+    view.act("hold", state.keep.held);
+    return true;
+  },
+};
 
+// --- the whole -----------------------------------------------------------------------------------------------------------------------------
 function draw(c, state) {
+  const { params, keep } = state;
+  const { large, charts, small } = lay(state);
+  c.font = `12px ${SANS}`;
+  keep.legend = [];
+  square(c, state, params.large, large, true);
+  for (const [name, [x, y, w, h]] of small) {
+    if (h < 24) continue;
+    c.fillStyle = state.theme.soft;
+    c.textAlign = "left";
+    c.fillText(fitted(c, VIEWS[name].name(state), w + (VIEWS[name].square ? 8 : 0)), x, y - 4);
+    if (VIEWS[name].square) square(c, state, name, [x, y, h], false);
+    else flux(c, state, [x, y, w, h - 14]);
+  }
+  spectrum(c, state, charts[0]);
+  course(c, state, charts[1]);
+}
+function fitted(c, text, wide) {
+  let out = text;
+  while (out.length > 3 && c.measureText(out).width > wide) out = out.slice(0, -1);
+  return out === text ? out : `${out.slice(0, -1).trimEnd()}…`;
+}
+function square(c, state, name, at, large) {
+  if (name === "fluid") fluid(c, state, at, large);
+  else if (name === "push") push(c, state, at, large);
+  else waves(c, state, name, at, large);
+}
+/** A line of words in a corner of a view, on a piece of paper that lets it be read. */
+function note(c, theme, words, x, y, way = 1) {
+  const wide = c.measureText(words).width;
+  c.fillStyle = theme.sheer(0.72);
+  c.fillRect(way > 0 ? x - 5 : x - wide - 5, y - 13, wide + 10, 18);
+  c.fillStyle = theme.ink;
+  c.textAlign = way > 0 ? "left" : "right";
+  c.fillText(words, x, y);
+}
+
+/** How the loop answers, as a formula and in words. */
+function control({ loop, form, finest, coarsest, grating, delay }) {
+  if (loop === "off") return null;
+  if (loop === "warm") return { formula: "", words: "A warm cloud, no potential" };
+  const band = form === "lattice" ? `at ${micro(grating)}` : coarsest < ANY ? `${micro(finest)} to ${micro(coarsest)}` : `longer than ${micro(finest)}`;
+  const [formula, name] = {
+    even: ["V = (2Γ/k²) ∂n/∂t", "Band-selective damping"], scatter: ["V ∝ (1/k) ∂n/∂t", "Damping as by thermal atoms"], local: ["V ∝ ∂n/∂t", "Local damping"],
+    lattice: ["V = a(t) cos(Kr + φ(t))", "Damping lattice"], switch: ["V = ±V₀ or 0", "Switched light"],
+  }[form];
+  return { formula, words: `${name}, ${band}${loop === "camera" ? ", by camera" : ""}${delay > 0 ? `, ${delay.toFixed(2)} ms late` : ""}` };
+}
+
+function fluid(c, state, [x, y, side], large) {
   const { frame, params, theme, keep, ratio = 1 } = state;
-  const { fluid: [x, y, side], charts } = lay(state);
-  field(c, frame, { at: [x, y, side, side], theme, keep, colour: params.show !== "density", fine: frame.size < 0.8 * side * ratio });
+  field(c, frame, { at: [x, y, side, side], theme, keep: (keep.field ??= {}), params, fine: large && frame.size < 0.8 * side * ratio });
   const own = side * (1 - 2 * frame.edge);
   const put = (a, b) => [x + side * frame.edge + (a + 0.5) * own, y + side * frame.edge + (0.5 - b) * own];
   if (params.show !== "bare") {
@@ -29012,147 +29410,466 @@ function draw(c, state) {
     for (const { x: a, y: b, sign } of frame.vortices) disc(c, ...put(a, b), r, sign > 0 ? theme.strong : theme.paper, sign > 0 ? theme.paper : theme.strong, 1.4);
     for (const { x: a, y: b, r: wide } of frame.beams) if (wide) disc(c, ...put(a, b), wide * own, null, theme.veil(0.8), 1.2);
   }
-  c.font = `12px ${SANS}`;
-  spectrum(c, state, charts[0]);
-  course(c, state, charts[1]);
+  if (frame.hand) { // the way of a beam in the hand, how fast it goes, and where the hand is
+    const { path, x: a, y: b, speed } = frame.hand;
+    const points = [];
+    for (let i = 0; i < path.length; i += 2) points.push(put(path[i], path[i + 1]));
+    polyline(c, [...points, put(a, b)], theme.veil(0.8), 1.4, [4, 3]);
+    if (keep.held && large) {
+      polyline(c, [put(a, b), put(...keep.held)], theme.veil(0.5), 1);
+      const [u, v] = put(a, b);
+      note(c, theme, `${speed.toFixed(2)} c`, u + 14, v - 10);
+    }
+  }
+  if (!large || side < 230) return;
+  note(c, theme, `t = ${frame.late.toFixed(1)} ms`, x + 12, y + 22);
+  const now = control(params);
+  if (now) note(c, theme, fitted(c, frame.waits ? `${now.words}, from ${params.wait.toFixed(1)} ms` : now.words, side - 24), x + 12, y + side - 12);
+  if (params.show === "density") bar(c, theme, params.colours, [x + side - 122, y + 11, 78, 9], "0", "1.3 n₀");
 }
-/** How bright a density is: ripples of a few percent have to show beside holes. */
+function bar(c, theme, name, [x, y, w, h], from, to) {
+  const wide = c.measureText(to).width;
+  c.fillStyle = theme.sheer(0.72);
+  c.fillRect(x - 16, y - 5, w + wide + 28, h + 11);
+  const map = mapOf(name, theme);
+  const n = 40;
+  for (let i = 0; i < n; i++) {
+    const m = 3 * Math.round((255 * i) / (n - 1));
+    c.fillStyle = `rgb(${map[m]} ${map[m + 1]} ${map[m + 2]})`;
+    c.fillRect(x + (i * w) / n, y, w / n + 0.5, h);
+  }
+  c.fillStyle = theme.ink;
+  c.textAlign = "right";
+  c.fillText(from, x - 4, y + 9);
+  c.textAlign = "left";
+  c.fillText(to, x + w + 5, y + 9);
+}
+/** How bright a density is beside its phase: ripples of a few percent have to show beside holes. */
 const shade = (n) => 0.62 * Math.min(n, 1.6) ** 3;
-function field(c, { data, size }, { at, theme, keep, colour, fine }) {
+function field(c, { data, size }, { at, theme, keep, params, fine }) {
   const by = fine ? 2 : 1;
   const wide = by * size - (by - 1);
   const { ground, light } = theme;
   const turn = HUES / (2 * PI);
-  pixels(c, { width: wide, height: wide, at, keep: (keep.sheet ??= {}), fill: (out) => {
+  const map = params.show === "density" ? mapOf(params.colours, theme) : null;
+  const plain = map && params.colours === "grey";
+  pixels(c, { width: wide, height: wide, at, keep, fill: (out) => {
     for (let i = 0; i < wide; i++) {
       const [i0, i1] = [i >> (by - 1), Math.min((i + by - 1) >> (by - 1), size - 1)];
       for (let j = 0; j < wide; j++) {
         const [j0, j1] = [j >> (by - 1), Math.min((j + by - 1) >> (by - 1), size - 1)];
-        const [p, q, r, s] = [2 * (i0 * size + j0), 2 * (i1 * size + j0), 2 * (i0 * size + j1), 2 * (i1 * size + j1)];
-        const [a, b] = [(data[p] + data[q] + data[r] + data[s]) / 4, (data[p + 1] + data[q + 1] + data[r + 1] + data[s + 1]) / 4];
-        const shown = Math.min(shade(a * a + b * b), 1);
+        const p = 2 * (i0 * size + j0), q = 2 * (i1 * size + j0), r = 2 * (i0 * size + j1), s = 2 * (i1 * size + j1);
+        const a = (data[p] + data[q] + data[r] + data[s]) / 4, b = (data[p + 1] + data[q + 1] + data[r + 1] + data[s + 1]) / 4;
         const o = 4 * ((wide - 1 - j) * wide + i);
-        const hue = 3 * ((Math.round(Math.atan2(b, a) * turn) + HUES) % HUES);
-        for (let k = 0; k < 3; k++) {
-          const own = colour ? 1.25 * hues[hue + k] : light ? 0.05 : 0.95;
-          out[o + k] = level(Math.min(Math.max(ground[k] + (own - ground[k]) * (light ? Math.min(1.25 * shown, 1) : shown), 0), 1));
-        }
+        const n = a * a + b * b;
         out[o + 3] = 255;
+        if (map) {
+          const m = 3 * Math.min(Math.round((plain ? shade(n) : n / 1.3) * 255), 255);
+          out[o] = map[m];
+          out[o + 1] = map[m + 1];
+          out[o + 2] = map[m + 2];
+          continue;
+        }
+        const shown = Math.min(shade(n), 1);
+        const hue = 3 * ((Math.round(Math.atan2(b, a) * turn) + HUES) % HUES);
+        for (let k = 0; k < 3; k++) out[o + k] = level(Math.min(Math.max(ground[k] + (1.25 * hues[hue + k] - ground[k]) * (light ? Math.min(1.25 * shown, 1) : shown), 0), 1));
       }
     }
   } });
 }
+/** Bytes of a colour that is written as #rrggbb. */
+const bytes = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
 
-const LENGTHS = [100, 50, 20, 10, 5, 2, 1];
-/** A row of words along the top of a chart, each in the colour of what it names. As many as fit. */
-function names(c, list, [x, y, w]) {
-  c.textAlign = "left";
-  let at = x + 6;
-  for (const [words, colour] of list) {
-    const wide = c.measureText(words).width;
-    if (at + wide > x + w - 2) break;
-    c.fillStyle = colour;
-    c.fillText(words, at, y + 13);
-    at += wide + 13;
+/** What the loop shines on the fluid: one hue where it pushes the atoms away, another where it draws them in. These hues are no phases. */
+function push(c, state, [x, y, side], large) {
+  const { frame, params, theme, keep } = state;
+  const { push: v, size, deep } = frame;
+  const ends = [theme.apart[1], theme.apart[0]].map(bytes);
+  const paper = [0, 1, 2].map((k) => theme.tone(k, 0));
+  if (v) {
+    pixels(c, { width: size, height: size, at: [x, y, side, side], keep: (keep.push ??= {}), fill: (out) => {
+      for (let i = 0, p = 0; i < size; i++) {
+        for (let j = 0; j < size; j++, p++) {
+          const s = deep ? v[p] / deep : 0;
+          const end = ends[s > 0 ? 0 : 1];
+          const o = 4 * ((size - 1 - j) * size + i);
+          for (let k = 0; k < 3; k++) out[o + k] = paper[k] + (end[k] - paper[k]) * Math.sqrt(Math.abs(s));
+          out[o + 3] = 255;
+        }
+      }
+    } });
   }
-}
-/** Energy at each length scale, both by ratios. */
-function spectrum(c, { frame: { lines, band, unit, side }, theme }, [x, y, w, h]) {
-  const [low, high] = [Math.log(1.6 * PI / side), Math.log(2.6)];
-  const X = (k) => x + ((Math.log(k) - low) / (high - low)) * w;
-  const parts = [["pressure", theme.apart[2]], ["sound", theme.apart[1]], ["vortical", theme.apart[0]]];
-  // The scale moves by whole factors of ten only, so that a change of the height is a change of the energy.
-  const top = Math.ceil(Math.log10(Math.max(...lines.vortical, ...lines.sound, 1e-6)) + 0.4);
-  const head = 18; // room for the names
-  const Y = (v) => y + head + (h - head) * Math.min(Math.max((top - Math.log10(Math.max(v, 1e-12))) / 4.9, 0), 1);
-  if (band.on) {
-    const end = Math.min(X(band.last), x + w);
-    c.fillStyle = theme.veil(0.07);
-    c.fillRect(x, y, Math.max(end - x, 0), h);
-  }
-  if (band.at) polyline(c, [[X(band.at), y], [X(band.at), y + h]], theme.soft, 1, [3, 3]);
   c.strokeStyle = theme.rule;
   c.lineWidth = 1;
-  c.strokeRect(x, y, w, h);
-  c.textAlign = "center";
-  c.fillStyle = theme.soft;
-  let last = -Infinity;
-  for (const length of LENGTHS) {
-    const at = X((2 * PI * unit.length) / length);
-    if (at < x + 14 || at > x + w - 14 || at - last < 44) continue;
-    polyline(c, [[at, y + h], [at, y + h - 4]], theme.rule, 1);
-    c.fillText(`${length} µm`, at, y + h + 14);
-    last = at;
+  c.strokeRect(x, y, side, side);
+  if (!large && side > 90 && !deep) {
+    c.fillStyle = theme.soft;
+    c.textAlign = "center";
+    c.fillText(control(params) || params.feed ? "none yet" : "no loop", x + side / 2, y + side / 2 + 4);
   }
+  if (!large || side < 230) return;
+  const now = control(params);
+  note(c, theme, `t = ${frame.late.toFixed(1)} ms`, x + 12, y + 22);
+  note(c, theme, `up to ±${sized(deep)}`, x + side - 12, y + 22, -1);
+  if (now) note(c, theme, fitted(c, `${now.formula ? `${now.formula}: ` : ""}${now.words}`, side - 24), x + 12, y + side - 12);
+}
+/** A picture over kx and ky, with none in the middle, and circles at the ends of the loop's band. */
+function waves(c, state, name, [x, y, side], large) {
+  const { frame, params, theme, keep } = state;
+  const it = name === "waves" ? frame.waves : frame.pushed;
+  const map = mapOf(params.colours === "grey" ? "grey" : "lipari", theme);
+  // The potential has waves of the loop's own lengths only, so its picture goes no farther than those need.
+  const finest = Math.min(params.form === "lattice" ? params.grating : params.finest, params.feed > 0 ? params.feedAt : ANY);
+  const share = it && name === "pushk" ? Math.min((1.8 * 2 * PI * frame.unit.length) / finest / it.reach, 1) : 1;
+  const reach = it && share * it.reach;
+  if (it) {
+    const { data, size: all, there } = it;
+    const half = Math.max(Math.round((share * all) / 2), 6);
+    const [size, from] = [Math.min(2 * half, all), Math.max(Math.floor(all / 2) - half, 0)];
+    pixels(c, { width: size, height: size, at: [x, y, side, side], keep: (keep[`${name}${size}`] ??= {}), fill: (out) => {
+      for (let i = 0; i < size; i++) {
+        for (let j = 0; j < size; j++) {
+          const m = there ? 3 * Math.round(255 * Math.max(1 + data[(i + from) * all + j + from] / DEEP, 0)) : 0;
+          const o = 4 * ((size - 1 - j) * size + i);
+          for (let k = 0; k < 3; k++) out[o + k] = map[m + k];
+          out[o + 3] = 255;
+        }
+      }
+    } });
+    if (["all", "camera"].includes(params.loop) && params.form !== "lattice") {
+      const [mx, my] = [x + side / 2, y + side / 2];
+      for (const long of [params.finest, ...(params.coarsest < ANY ? [params.coarsest] : [])]) {
+        const r = ((2 * PI * frame.unit.length) / long / reach) * (side / 2);
+        if (r < side / 2) polyline(c, Array.from({ length: 49 }, (_, i) => [mx + r * Math.cos((PI * i) / 24), my + r * Math.sin((PI * i) / 24)]), theme.apart[0], 1.2, [4, 3]);
+      }
+    }
+  }
+  c.strokeStyle = theme.rule;
+  c.lineWidth = 1;
+  c.strokeRect(x, y, side, side);
+  if (!large || side < 230 || !it) return;
+  note(c, theme, `t = ${frame.late.toFixed(1)} ms`, x + 12, y + 22);
+  note(c, theme, `${name === "waves" ? "Atoms" : "Potential squared"} at each k, on a scale of ${DEEP} powers of ten`, x + 12, y + side - 12);
+  note(c, theme, `kx and ky to ±${(reach / frame.unit.length).toFixed(1)} /µm`, x + side - 12, y + 22, -1);
+}
+
+/** Energy at each length scale, both by ratios. The ends of both axes hold still. */
+function spectrum(c, state, { at: rect, names, full, some }) {
+  const { frame, params, theme, keep, hands } = state;
+  const { k, lines, most, response, unit, acts, side } = frame;
+  const [x, y, w, h] = rect;
+  const { X } = along(frame, rect);
+  const top = Math.ceil(Math.log10(Math.max(most.spectrum, 1e-9)) + 0.45);
+  const Y = (v) => y + h * Math.min(Math.max((top - Math.log10(Math.max(v, 1e-30))) / LOWEST, 0), 1);
+  if (response) { // how strongly the loop acts at each length, as a hill from the bottom, and where it feeds from the top
+    for (const [way, base] of [[1, y + h], [-1, y]]) {
+      const points = Array.from(k, (v, i) => [X(v), base - way * 0.92 * h * Math.max(way * response[i], 0)]);
+      c.beginPath();
+      c.moveTo(x, base);
+      for (const p of points) c.lineTo(...p);
+      c.lineTo(x + w, base);
+      c.closePath();
+      c.fillStyle = theme.veil(acts ? 0.11 : 0.05);
+      c.fill();
+    }
+    if (hands && ["all", "camera"].includes(params.loop) && params.form !== "lattice") {
+      for (const long of [params.finest, ...(params.coarsest < ANY ? [params.coarsest] : [])]) {
+        const at = X((2 * PI * unit.length) / long);
+        if (at < x || at > x + w) continue;
+        polyline(c, [[at, y], [at, y + h]], theme.veil(0.4), 1);
+        c.fillStyle = theme.soft;
+        c.fillRect(at - 2.5, y + h / 2 - 9, 5, 18);
+      }
+    }
+  }
+  const [low, high] = [k[0], k.at(-1)].map((v) => v / unit.length); // in 1/µm
+  axes(c, theme, rect, {
+    bottom: some && { at: (v) => X(v * unit.length), ticks: ratios(low, high), name: full && "Wave number k, 1/µm" },
+    top: full && { at: (v) => X((2 * PI * unit.length) / v), ticks: [200, 100, 50, 20, 10, 5, 2, 1].map((v) => [v, String(v)]), name: "Length 2π/k, µm" },
+    left: some && { at: Y, ticks: decades(top - LOWEST, top), name: full && "Energy per k, nK·µm" },
+  });
   // Slopes to compare with, set above the curve and not laid over it.
-  const guide = (from, to, power, words) => {
-    const near = lines.k.map((k, i) => (k > 0.8 * from && k < 1.25 * to ? lines.vortical[i] / k ** power : 0));
-    const base = 2.2 * Math.max(...near);
-    if (!(base * from ** power > 1e-6)) return;
-    const [a, b] = [[X(from), Y(base * from ** power)], [X(to), Y(base * to ** power)]];
+  const shown = chosen(params.curves);
+  const guide = (from, to, slope, words) => {
+    let base = 0;
+    k.forEach((v, i) => v > 0.8 * from && v < 1.25 * to && (base = Math.max(base, lines.vortical[i] / v ** slope)));
+    base *= 1.8;
+    if (!(base * from ** slope > 10 ** (top - LOWEST)) || base * from ** slope > 10 ** top || from < 1.5 * k[0]) return;
+    const [a, b] = [[X(from), Y(base * from ** slope)], [X(to), Y(base * to ** slope)]];
     polyline(c, [a, b], theme.soft, 1, [5, 4]);
     c.fillStyle = theme.soft;
     c.textAlign = "left";
-    c.fillText(words, Math.min((a[0] + b[0]) / 2 + 5, x + w - c.measureText(words).width - 4), (a[1] + b[1]) / 2 - 3);
+    c.fillText(words, Math.min((a[0] + b[0]) / 2 + 5, x + w - c.measureText(words).width - 4), Math.max((a[1] + b[1]) / 2 - 3, y + 11));
   };
-  if (w > 260) {
+  if (full && shown.includes("vortical") && side > 90 && frame.vortices.length > 1 && frame.energies.vortical > frame.energies.sound) {
     guide(0.09, 0.32, -5 / 3, "slope −5/3");
     guide(0.6, 1.7, -3, "slope −3");
   }
-  for (const [name, colour] of parts) {
+  const colours = { vortical: theme.apart[0], sound: theme.apart[1], pressure: theme.apart[2], kinetic: theme.ink };
+  const all = curves(params);
+  for (const name of [...all].reverse()) {
+    if (!shown.includes(name) || !lines[name]) continue;
     const points = [];
-    lines.k.forEach((k, i) => k < 2.6 && lines[name][i] > 1e-11 && points.push([X(k), Y(lines[name][i])]));
-    if (points.length > 1) polyline(c, points, colour, name === "vortical" ? 2.2 : 1.6);
+    k.forEach((v, i) => points.push([X(v), Y(lines[name][i])]));
+    polyline(c, points, colours[name], name === "vortical" ? 2.2 : 1.6);
   }
-  names(c, [["Vortices", theme.apart[0]], ["Sound", theme.apart[1]], ["Quantum pressure", theme.apart[2]]], [x, y, w]);
-}
-/** The energies over time, and how many vortices there were. */
-function course(c, { frame: { history, late }, theme }, [x, y, w, h]) {
-  const long = Math.max(late, 10);
-  const most = 1.22 * Math.max(...history.map(([, a, b, d]) => Math.max(a, b, d)), 0.01);
-  const many = 1.22 * Math.max(...history.map((p) => p[4]), 4);
-  const X = (t) => x + (t / long) * w;
-  const line = (of, top) => history.map((p) => [X(p[0]), y + h - (Math.max(of(p), 0) / top) * h]);
-  c.strokeStyle = theme.rule;
-  c.lineWidth = 1;
-  c.strokeRect(x, y, w, h);
-  if (history.length > 1) {
-    polyline(c, line((p) => p[4], many), theme.soft, 1.2, [2, 3]);
-    polyline(c, line((p) => p[3], most), theme.apart[2], 1.6);
-    polyline(c, line((p) => p[2], most), theme.apart[1], 1.6);
-    polyline(c, line((p) => p[1], most), theme.apart[0], 2.2);
+  const list = all.map((name) => [NAMES[name], colours[name], name === "vortical" ? 2.2 : 1.6, [], !shown.includes(name)]);
+  legend(c, theme, list, names).forEach((it, i) => it && keep.legend?.push([all[i], names[1], ...it]));
+  if (full && params.average > 0) {
+    c.fillStyle = theme.soft;
+    c.textAlign = "right";
+    c.fillText(`mean of ${params.average < 10 ? +params.average.toFixed(1) : Math.round(params.average)} ms`, x + w - 6, y + 14);
   }
-  names(c, [["Energy", theme.ink], ["Number of vortices, dotted", theme.soft]], [x, y, w]);
-  c.fillStyle = theme.soft;
-  c.textAlign = "right";
-  c.fillText(`${late.toFixed(0)} ms`, x + w, y + h + 14);
-  c.textAlign = "left";
-  c.fillText("0", x, y + h + 14);
 }
+/** The energies over time, on the axis at the left, and how many vortices there were, on the one at the right. */
+function course(c, state, { at: rect, names, full, some }) {
+  const { frame: { history, most, late }, params, theme, keep } = state;
+  const [x, y, w, h] = rect;
+  const [to, long] = [Math.max(late, params.span), params.span];
+  const shown = chosen(params.curves);
+  const parts = ["vortical", "sound", "pressure", "squeezed"];
+  const colours = { vortical: theme.apart[0], sound: theme.apart[1], pressure: theme.apart[2], squeezed: theme.bar };
+  const energy = round(1.05 * Math.max(...parts.map((name) => (shown.includes(name) ? most[name] : 0)), 0.01));
+  const number = round(1.05 * Math.max(most.number, 4));
+  const X = (t) => x + ((t - to + long) / long) * w;
+  const rows = history.length / ROW;
+  let first = 0;
+  while (first < rows - 2 && history[ROW * (first + 1)] < to - long) first++;
+  const line = (column, top) => {
+    const points = [];
+    for (let i = first; i < rows; i++) points.push([X(history[ROW * i]), y + h - (Math.max(history[ROW * i + column], 0) / top) * h]);
+    if (points.length) points.push([X(late), points.at(-1)[1]]); // up to now
+    if (points.length > 1 && points[0][0] < x) { // cut off at the left end
+      const [[a, b], [u, v]] = points;
+      points[0] = [x, b + ((v - b) * (x - a)) / Math.max(u - a, 1e-9)];
+    }
+    return points;
+  };
+  axes(c, theme, rect, {
+    bottom: some && { at: X, ticks: even(to - long, to), name: full && "Time, ms" },
+    left: some && { at: (v) => y + h - (v / energy) * h, ticks: upTo(energy), name: full && "Energy, nK an atom" },
+    right: some && { at: (v) => y + h - (v / number) * h, ticks: upTo(number).filter(([v]) => Number.isInteger(v)), name: full && "Number of vortices" },
+  });
+  if (rows > 0) {
+    polyline(c, line(5, number), theme.rule, 1);
+    polyline(c, line(6, number), theme.ink, 1.6, [2, 3]);
+    parts.forEach((name, i) => shown.includes(name) && polyline(c, line(1 + i, energy), colours[name], name === "vortical" ? 2.2 : 1.6));
+  }
+  const list = [["Number", theme.ink, 1.6, [2, 3]], ...parts.map((name) => [NAMES[name], colours[name], name === "vortical" ? 2.2 : 1.6, [], !shown.includes(name)])];
+  legend(c, theme, list, names).forEach((it, i) => it && i && keep.legend?.push([parts[i - 1], names[1], ...it]));
+}
+
 /** What gives energy to the motion at large scales, for each scale. */
-function chart(c, { frame: { flows, unit }, theme, w, h }) {
+function chart(c, { frame, theme, w, h }) {
+  c.font = `12px ${SANS}`;
+  flux(c, { frame, theme }, [2, 14, Math.max(w - 4, 10), Math.max(h - 30, 10)]);
+}
+function flux(c, { frame: { flows, unit }, theme }, [x, y, w, h]) {
   const parts = [["rest", theme.soft, 1.5, [6, 4]], ["up", theme.strong, 2.2, []]];
   // As shares of the energy that the motion at that scale holds, or the fine scales, which hold most, would hide the others.
-  const all = flows.map((f) => ({ K: f.K, up: f.up / (f.held + 1e-3), rest: (f.beams + f.pressure + f.loop) / (f.held + 1e-3) }));
-  const top = 1.15 * Math.max(...all.flatMap((f) => [Math.abs(f.up), Math.abs(f.rest)]), 0.5);
+  const least = 0.02 * Math.max(...flows.map((f) => f.held)) + 1e-3;
+  const all = flows.map((f) => ({ K: f.K, up: f.up / (f.held + least), rest: (f.beams + f.pressure + f.loop) / (f.held + least) }));
+  const top = round(1.05 * Math.max(...all.flatMap((f) => [Math.abs(f.up), Math.abs(f.rest)]), 0.5));
   const [low, high] = [Math.log(flows[0].K), Math.log(flows.at(-1).K)];
-  const base = h - 16;
-  const X = (K) => 8 + ((Math.log(K) - low) / (high - low)) * (w - 16);
-  const Y = (v) => base / 2 - (v / top) * (base / 2 - 4);
-  polyline(c, [[0, Y(0)], [w, Y(0)]], theme.rule, 1);
+  const X = (K) => x + ((Math.log(K) - low) / (high - low)) * w;
+  const Y = (v) => y + h / 2 - (v / top) * (h / 2);
+  axes(c, theme, [x, y, w, h], { bottom: { at: (v) => X((2 * PI * unit.length) / v), ticks: [1, 2, 5, 10, 20, 50, 100].reverse().map((v) => [v, `${v}${v === 10 ? " µm" : ""}`]) } });
+  polyline(c, [[x, Y(0)], [x + w, Y(0)]], theme.rule, 1);
   for (const [name, colour, wide, dash] of parts) polyline(c, all.map((f) => [X(f.K), Y(f[name])]), colour, wide, dash);
-  c.font = `12px ${SANS}`;
   c.fillStyle = theme.soft;
-  c.textAlign = "center";
-  let last = -Infinity;
-  for (const length of LENGTHS) {
-    const at = X((2 * PI * unit.length) / length);
-    if (at < 16 || at > w - 18 || at - last < 40) continue;
-    c.fillText(`${length} µm`, at, h - 3);
-    last = at;
-  }
+  c.textAlign = "left";
+  if (h > 60) c.fillText(`+${top} a second`, x + 4, y + 12);
 }
-return { default: it_, EVERY, gridFor, startOf, Stirred };
+return { NAMES, lay, hand, draw, control, chart };
+})();
+
+// demos/quantum-fluid.js
+const m_demos_quantum_fluid_js = (() => {
+// A flat box of rubidium that can be stirred, cooled and fed at chosen length scales, with its vortices followed and its energy sorted by scale while
+// it runs. js/fluid.js does the physics, demos/fluid-run.js what goes on in this demo, demos/fluid-view.js its picture, and docs/quantum-fluid.md says how
+// and what came of it. This file has its settings and its words.
+
+const { rubidium } = m_js_fluid_js;
+const { ANY, Stirred, densityFor } = m_demos_fluid_run_js;
+const { chart, draw, hand } = m_demos_fluid_view_js;
+const { STORY, choice, define, range, several } = m_demos_kit_define_js;
+const { count } = m_demos_kit_draw_js;
+const { canvas } = m_demos_kit_pictures_js;
+
+
+const micro = (v) => `${v < 9.95 ? v.toFixed(1) : Math.round(v)} µm`;
+const cold = (v) => `${Math.abs(v) < 0.0005 ? "0" : Math.abs(v) < 0.0995 ? v.toFixed(3) : v.toFixed(2)} nK`.replace("-", "−");
+const depths = (v) => `${v < 0.0995 ? v.toFixed(3) : v.toFixed(2)} μ`;
+const cooling = (p) => p.loop === "all" || p.loop === "camera";
+const beams = (p) => ["spoon", "comb", "paddles"].includes(p.stir);
+const lit = (p) => ["lattice", "random", "tilt"].includes(p.stir);
+const WITH_VORTICES = ["random", "pairs", "groups", "clusters", "same", "quench"];
+/** How far a wall is from the other at most, in healing lengths, for the grid to be fine enough. */
+const WIDEST = 540;
+
+/** What every preset starts from, so that none keeps what the one before it had set. */
+const PLAIN = {
+  loop: "all", form: "even", rate: 120, finest: 2.8, coarsest: ANY, depth: 0.5, delay: 0, stir: "none", feed: 0, trap: "box", barrier: "none", start: "random", vortices: 48, shake: 0,
+};
+
+const it_ = define({
+  name: "quantum-fluid",
+  title: "A quantum fluid under control",
+  tab: "Quantum fluid",
+  line: "Stir a flat box of rubidium, take its sound out and keep the vortices.",
+  shape: "desk",
+  thumb: { from: 0, to: 24, seconds: 6, width: 680 },
+  groups: [["fluid", "Fluid"], ["stir", "Stir"], ["loop", "Loop"], ["camera", "Camera"], ["view", "View"]],
+  params: {
+    start: choice("Start with", [["random", "Vortices anywhere"], ["pairs", "Close pairs"], ["groups", "Groups"], ["clusters", "Two large whirls"], ["same", "All turning one way"], ["quench", "A sudden quench"], ["storm", "A wild flow"], ["calm", "No vortices"]], "random", {
+      group: "fluid",
+    }),
+    vortices: range(({ start }) => (start === "quench" ? "Vortices at the start, about" : "Vortices at the start"), [2, 200, 2], 48, { group: "fluid", whole: true, text: count, when: (p) => WITH_VORTICES.includes(p.start) }),
+    groups: range("Groups along each side", [2, 8, 2], 6, { group: "fluid", whole: true, when: (p) => p.start === "groups", text: String }),
+    shake: range("Sound at the start", [0, 0.8, 0.05], 0.35, { group: "fluid", text: (v) => (v ? `${v.toFixed(2)} rad` : "none") }),
+    trap: choice("Walls", [["box", "Square box"], ["disc", "Round box"], ["ring", "Ring"]], "box", { group: "fluid" }),
+    flow: range("Flow round the ring", [0, 24, 1], 12, { group: "fluid", whole: true, when: (p) => p.trap === "ring", text: (v) => (v ? `${v} turn${v === 1 ? "" : "s"} of the phase` : "none") }),
+    barrier: choice("In the way", [["none", "Nothing"], ["wall", "A wall with two gates"], ["pins", "Pins"]], "none", { group: "fluid", when: (p) => p.trap === "box" }),
+    healing: range("Healing length ξ", [0.25, 0.8, 0.001], 0.327, {
+      group: "fluid", text: (v, p) => `${v.toFixed(2)} µm, ${densityFor(p).toFixed(0)} atoms/µm²`,
+      note: "The size of a vortex's core, ξ = 1/√(g̃n). The density n follows from it and from the squeeze: a longer ξ is a thinner gas.",
+    }),
+    squeeze: range("Squeezed flat by a trap of", [1, 8, 0.1], 4, { group: "fluid", text: (v) => `${v.toFixed(1)} kHz` }),
+    box: range("Side of the box", [30, 150, 1], 74, {
+      group: "fluid", text: (v, p) => `${Math.round(v)} µm, ${Math.round(v / p.healing)} ξ`, note: "Above about 265 ξ it takes four times as many points and runs slowly.",
+      limits: ({ healing }) => [30, Math.max(Math.min(150, WIDEST * healing), 30)],
+    }),
+
+    stir: choice("Put energy in with", [["none", "Nothing"], ["spoon", "One beam in a circle"], ["comb", "A comb of beams"], ["paddles", "Many small paddles"], ["lattice", "A shaken lattice"], ["random", "Random light"], ["tilt", "A box that is shaken"]], "none", { group: "stir" }),
+    speed: range("Speed of the beams, against sound", [0.1, 1.4, 0.05], 0.55, { group: "stir", text: (v) => `${v.toFixed(2)} c`, when: beams }),
+    paddles: range("Paddles along each side", [2, 8, 2], 4, { group: "stir", whole: true, when: (p) => p.stir === "paddles", text: String }),
+    long: range("Wavelength of the light", [2, 74, 0.1], 9, { group: "stir", log: true, text: micro, when: (p) => p.stir === "lattice" || p.stir === "random", note: "Energy goes in as sound of this length." }),
+    swing: range("How far the light swings", [0.01, 1, 0.01], 0.1, { group: "stir", log: true, text: depths, when: lit }),
+    beat: range("How fast, against sound of that length", [0.2, 2, 0.05], 1, { group: "stir", text: (v) => `${v.toFixed(2)}×`, when: lit, note: "At 1 it is in step with that sound and drives it hardest. For the box it is the sound that fits in once." }),
+    beam: range("Width of a beam", [0.8, 5, 0.1], 1.6, { group: "stir", text: micro, note: "Its radius, where the light is down to 1/e². Also for the one in your hand." }),
+    height: range("How hard a beam pushes", [0.3, 10, 0.1], 4, { group: "stir", log: true, text: (v) => `${v.toFixed(1)} μ`, note: "Against the chemical potential μ. Above 1 it makes a hole in the fluid." }),
+    follow: range("Your beam goes at most", [0.1, 2, 0.05], 1.3, { group: "stir", text: (v) => `${v.toFixed(2)} c`, note: "Drag on the fluid. The beam comes after the pointer no faster than this, and says how fast it is. Below about half of c no vortices come off." }),
+    feed: range("Let the loop feed waves", [0, 800, 10], 0, { group: "stir", text: (v) => (v ? `${v} a second` : "no") }),
+    feedAt: range("Length of the waves it feeds", [1.5, 30, 0.1], 8, { group: "stir", log: true, text: micro, when: (p) => p.feed > 0 }),
+
+    loop: choice("Take the sound out by", [["off", "Nothing"], ["all", "A loop that sees all"], ["camera", "A loop with a camera"], ["warm", "A warm cloud"]], "all", { group: "loop" }),
+    form: choice("How its potential damps", [["even", "Band-selective, V ∝ ∂n/∂t / k²"], ["scatter", "Like thermal atoms, V ∝ ∂n/∂t / k"], ["local", "Each place by itself, V ∝ ∂n/∂t"], ["lattice", "A lattice of one length"], ["switch", "Light on or off"]], "even", {
+      group: "loop", when: cooling, brings: (form) => ({ depth: form === "switch" ? 0.02 : 0.5 }),
+    }),
+    rate: range(({ form, loop }) => (loop !== "warm" && ["scatter", "local"].includes(form) ? "How fast the shortest of them fade" : "How fast sound fades"), [10, 600, 10], 120, { group: "loop", log: true, text: (v) => `to a third in ${(1000 / v).toFixed(v > 200 ? 1 : 0)} ms`, when: (p) => p.loop !== "off" }),
+    finest: range("It acts on waves from", [1.5, 30, 0.1], 2.8, { group: "loop", log: true, text: micro, when: (p) => cooling(p) && p.form !== "lattice" }),
+    coarsest: range("up to", [2, ANY, 0.1], ANY, { group: "loop", log: true, text: (v) => (v < ANY ? micro(v) : "any length"), when: (p) => cooling(p) && p.form !== "lattice", note: "You can also drag the two ends of the band in the spectrum." }),
+    grating: range("Wavelength of the lattice", [2, 74, 0.1], 9, { group: "loop", log: true, text: micro, when: (p) => cooling(p) && p.form === "lattice", note: "Its depth and its place follow the sound of that one length along x and y, and no other. It holds down what a shaken lattice of the same length drives." }),
+    depth: range("The strongest potential it can make", [0.005, 2, 0.005], 0.5, { group: "loop", log: true, text: depths, when: (p) => cooling(p) || p.feed > 0 }),
+    delay: range("Delay of the loop", [0, 2, 0.05], 0, { group: "loop", text: (v) => (v ? `${v.toFixed(2)} ms` : "none"), when: (p) => cooling(p) || p.feed > 0, note: "Waves that turn by a quarter to three quarters in this time are fed and not cooled." }),
+    wait: range("Before the loop starts", [0, 20, 0.5], 3, { group: "loop", text: (v) => (v ? `${v.toFixed(1)} ms` : "no wait"), when: (p) => p.loop !== "off" || p.feed > 0 }),
+
+    light: range("Light from the camera", [0.1, 100, 0.1], 3, { group: "camera", log: true, off: (p) => p.loop !== "camera", text: (v, p) => `heats by ${(v * p.kick < 1 ? (v * p.kick).toFixed(1) : Math.round(v * p.kick))} nK a second`, note: "For the loop with a camera. More light shows more and kicks the atoms harder." }),
+    kick: range("Kicks, against the least there must be", [0, 10, 0.1], 1, { group: "camera", off: (p) => p.loop !== "camera", text: (v) => `${v.toFixed(1)}×`, note: "The back-action of the light. Below 1 no camera can do it." }),
+    efficiency: range("Light that reaches the camera", [2, 100, 1], 60, { group: "camera", off: (p) => p.loop !== "camera", text: (v) => `${Math.round(v)}%` }),
+    blur: range("Blur of its pictures", [0.5, 6, 0.1], 1, { group: "camera", off: (p) => p.loop !== "camera", text: micro, note: "The width σ of the blur e^(−r²/2σ²). A finer picture shows shorter waves and kicks each atom harder." }),
+    trust: range("The filter's trust in a picture", [0.1, 10, 0.1], 1, { group: "camera", log: true, off: (p) => p.loop !== "camera", text: (v) => `${v < 0.95 ? v.toFixed(1) : +v.toFixed(1)}× the best`, note: "The Kalman filter weighs each picture against what it expects. At 1 it weighs them as the noise asks for." }),
+    memory: range("It averages over at most", [1, 200, 1], 200, { group: "camera", log: true, off: (p) => p.loop !== "camera", text: (v) => (v < 200 ? `${Math.round(v)} ms` : "any time") }),
+    still: range("It takes for a hole what stays for", [1, 50, 1], 6, { group: "camera", log: true, off: (p) => p.loop !== "camera", text: (v) => `${Math.round(v)} ms`, note: "Vortices hardly move, and the loop leaves alone what does not." }),
+
+    large: choice("Large picture", [["fluid", "Fluid"], ["waves", "Fluid in k-space"], ["push", "Loop's potential"], ["pushk", "Potential in k-space"]], "fluid", { group: "view" }),
+    views: several("Also show", [["push", "Loop's potential"], ["pushk", "Potential in k-space"], ["waves", "Fluid in k-space"], ["flux", "Energy between scales"]], "none", { group: "view" }),
+    show: choice("Colour the fluid by", [["phase", "Phase and density"], ["density", "Density alone"], ["bare", "No marks"]], "phase", { group: "view", look: true }),
+    colours: choice("Colours of a density", [["grey", "Grey"], ["lipari", "Lipari"], ["heat", "Heat"]], "lipari", { group: "view", look: true }),
+    curves: several("Energy of", [["vortical", "Vortices (incompressible)"], ["sound", "Sound (compressible)"], ["pressure", "Quantum pressure"], ["squeezed", "Squeezing"], ["kinetic", "All kinetic"]], "vortical+sound+pressure", {
+      group: "view", look: true, note: "A press on a name above a chart does the same. Squeezing has no spectrum here, and all kinetic only one with the phase.",
+    }),
+    spectrum: choice("Spectrum", [["power", "Of the flow"], ["phase", "With the atoms' phase"]], "power", { group: "view", note: "Both after Bradley and others, Phys. Rev. A 106, 043322. With the phase the parts belong to the kinetic energy at each k, and it is worked out less often." }),
+    average: range("Mean of the spectrum over", [0, 50, 0.5], 5, { group: "view", text: (v) => (v ? `${v.toFixed(1)} ms` : "no time") }),
+    evenly: range("Mean of the number of vortices over", [0, 50, 0.5], 3, { group: "view", text: (v) => (v ? `${v.toFixed(1)} ms` : "no time") }),
+    span: choice("Time axis", [[20, "20 ms"], [50, "50 ms"], [100, "100 ms"], [200, "200 ms"], [500, "500 ms"]], 20, { group: "view", look: true, whole: true }),
+  },
+  former: { density: (density, { squeeze }) => ({ healing: rubidium({ density: Math.min(Math.max(density, 10), 100), squeeze: Number(squeeze) }).length }) },
+  presets: {
+    "Clean up the sound": { ...PLAIN, shake: 0.35 },
+    "Left alone": { ...PLAIN, loop: "off", shake: 0.35 },
+    "Small whirls make large ones": { ...PLAIN, start: "groups", vortices: 144, groups: 6 },
+    "Stirred for ever": { ...PLAIN, start: "calm", finest: 1.8, stir: "paddles", paddles: 4, speed: 0.5 },
+    "Fed at one length": { ...PLAIN, start: "calm", finest: 4, feed: 500, feedAt: 9, shake: 0.1 },
+    "One lattice shakes, another calms": { ...PLAIN, start: "calm", stir: "lattice", long: 9, swing: 0.03, beat: 1, form: "lattice", grating: 9, rate: 300 },
+    "Turbulence after a quench": { ...PLAIN, start: "quench", vortices: 120, loop: "off" },
+    "Round and round": { ...PLAIN, trap: "ring", flow: 16, start: "calm", shake: 0.2 },
+    "A loop that is too slow": { ...PLAIN, start: "calm", delay: 0.8, shake: 0.2 },
+  },
+  clock: { unit: "ms", step: 0.5, most: 0.5, pace: (p, run) => (run?.fluid.n > 256 ? 0.9 : 3.4) },
+  still: 12,
+  heavy: true,
+  backends: ["js"],
+  simulate: (params, more) => new Stirred(params, more),
+  readings: ({ energies, plus, minus, alike, number, changes, flows, deep }) => ({
+    vortices: plus + minus, plus, minus, alike, mean: number, made: changes.made, lost: changes.lost, vortical: energies.vortical, sound: energies.sound, pressure: energies.pressure, squeezed: energies.squeezed,
+    up: Math.max(...flows.map((f) => f.up)), depth: deep,
+  }),
+  pictures: {
+    stage: canvas(draw, {
+      hand, scroll: "free",
+      label: "A square of fluid from above. Colour is its phase and brightness its density. Vortices are marked: a full disc turns anticlockwise, a ring clockwise. Beside it, the energy at each length scale, and over time with the number of vortices. Drag on the fluid to push a beam through it, or use the arrow keys, and Escape to let go.",
+    }),
+    chart: canvas(chart, { label: "What gives energy to the motion at large scales, for each scale: smaller whirls as a line, and beams, walls and loop as a dashed one" }),
+  },
+  words: [
+    STORY,
+    "Drag through the fluid to push a beam of light through it yourself. Slowly, it lets the beam pass without a trace. Faster than about half the speed of sound, vortices come off behind it, always in pairs that turn opposite ways.",
+  ],
+  tell: (frame, params) => {
+    const { energies, plus, minus, alike, changes, unit, flows, deep } = frame;
+    const n = plus + minus;
+    const best = flows.reduce((a, b) => (b.up > a.up ? b : a));
+    return {
+      story: story(frame, params),
+      figure: [count(n), n === 1 ? "vortex" : "vortices"],
+      rows: [
+        ["Left, right", `${plus}, ${minus}`],
+        ["Made, lost", `${changes.made}, ${changes.lost}`],
+        ["Vortex flow", cold(energies.vortical)],
+        ["Sound flow", cold(energies.sound)],
+        ["Like neighbours", n > 1 ? `${Math.round(100 * alike)}%` : "–"],
+        ["Upward", best.up > 0.002 ? `${best.up.toFixed(2)} nK/s` : "none"],
+        ["Potential", deep ? `${(100 * deep).toFixed(deep < 0.1 ? 1 : 0)}% of μ` : "off"],
+        ["Sound runs at", `${unit.speed.toFixed(1)} mm/s`],
+      ],
+    };
+  },
+  notes: [
+    ["The model", "Rubidium-87 squeezed so flat that it moves in a plane only, in a box with steep walls, by the Gross–Pitaevskii equation: one wave ψ for all atoms. Its interaction strength is g̃ = √(8π)a/ℓ, with the scattering length a = 5.3 nm and the thickness ℓ of the squeeze. The healing length ξ = 1/√(g̃n) is the size of a vortex's core. Every number here follows from ξ, the squeeze and the size of the box, all three under Fluid."],
+    ["The loop", "It watches how fast the density changes and answers with a potential, wave by wave: V = 2Γ/k² times the rate of change, in units of the fluid. That takes energy out at the rate Σ(2Γ/k²)|∂n/∂t|², so a sound wave fades as e^{−Γt} at any length that you choose, and is fed where Γ is below zero. Potentials act on the density. A vortex's flow does not change the density, so the loop cannot touch it, apart from the small hole at its core that moves along. While a sound wave fades to a third, a pair of vortices 12ξ apart comes closer by about a hundredth of that, and a wider pair by still less."],
+    ["With a camera", "The loop then knows only blurred, noisy pictures. It takes each wave for an oscillator and follows it with a Kalman filter, as in Calming a condensate. The light shakes the phase of the atoms at random, as it must. At this density a long wave comes down to about one quantum of sound, while the light heats the shorter ones, which the camera cannot see. This is one wave with noise put in by hand and no full quantum treatment."],
+    ["Ways to damp", "Every potential of the loop goes by how fast the density changes, and what differs is how strongly each wave is weighed. With 1/k² sound of all lengths in the band fades alike. With 1/k short waves fade faster, which is what thermal atoms do that scatter off the fluid without joining it. With no weight each place answers to its own density alone. A lattice acts on waves of one length only, and light that is on or off cools as long as it is weak. The potential that the loop makes at this moment, in space and in k-space, is under View."],
+    ["The spectrum", "The flow is weighed by the square root of the density and split into a part without divergence, which is that of vortices (incompressible), and one without curl, which is that of sound (compressible). Each is worked out at 100 wave numbers at once from how the flow at one place goes with the flow at another, after Bradley and others, with no sorting into rings. The curves are a mean over the last few milliseconds, as long as you set it. With the atoms' phase the parts are those of the kinetic energy, and what two parts make together is left out of the picture. The guide lines are slopes to compare with: k^{−5/3} for a cascade and k^{−3} for the cores of vortices, which are there in any fluid with vortices. A slope alone proves no cascade."],
+    ["Does energy climb to larger scales?", "The chart of the energy between scales, under View, measures it. The flow is smoothed over each length, and the stresses that the smoothing hides show how much energy the smaller whirls hand up. Vortices that start in groups of one sign do hand energy up, for tens of milliseconds, as the groups merge. Vortices strewn at random pass it up at one moment and down at another. Under steady stirring a little climbs past the distance between the paddles, about a hundredth of what the beams put in, and the beams feed the large scales directly about as strongly. In a box twice as wide, worked out ahead, it shows clearly at 40 to 60 µm. That is too narrow a range, and still growing, for a steady inverse cascade. The guide in the documentation has the numbers."],
+    ["A warm cloud instead", "A gas of warm atoms around the fluid also damps sound, at all lengths alike, in the usual simple model of a damped Gross–Pitaevskii equation. It rubs on vortices too: for the same damping of sound, a pair closes in at least six times as fast as with the loop."],
+    ["How it is worked out", "Split steps on 256 × 256 points about a healing length apart, or fewer for a small box and 512 × 512 for a large one. Vortices are places that the phase winds around once. One is followed from look to look, and counts as made or lost only if it lasts. Without colour the picture is what a camera would see, with its contrast raised."],
+  ],
+});
+
+function story({ energies, plus, minus, alike, changes, late, flows, waits }, { loop, stir, start, feed, delay, finest, form, grating, long }) {
+  const n = plus + minus;
+  if (waits && stir === "none") return n ? "Sound and vortices share the box. The brighter and darker patches that run through it are sound. The marked points that hardly move are vortices. The loop is about to start." : "Sound runs through the box. The loop is about to start.";
+  const hot = energies.sound > 0.6 * energies.vortical;
+  if (cooling({ loop }) && delay > 0.25 && stir === "none" && feed === 0) return "The loop answers too late. By the time its push arrives, the short waves have swung on by more than a quarter of a turn, so the push drives them where it was to stop them. Waves slow enough for the delay are still cooled.";
+  if (feed > 0) return "The loop pushes in step with waves of one length and makes them grow, until its potential can go no higher. Tall waves steepen, and dark lines in the density can break up into vortices.";
+  if (stir === "paddles") return "Small paddles turn in opposite ways. Each leaves vortices behind, and the loop takes away the sound that they and the vortices make. After a while nearly as many vortices are lost as made.";
+  if (stir === "lattice") return form === "lattice" && cooling({ loop }) && Math.abs(Math.log(grating / long)) < 0.1 ? "The light shakes the fluid at one length, in step with its sound. The loop answers with a lattice of the same length and holds it down." : "The light shakes the fluid at one length. In step with sound of that length it drives it hard, and tall waves break up into shorter ones.";
+  if (stir === "random") return "Light with waves of one length that run every way shakes the fluid. Sound of that length grows, and sound of other lengths out of that.";
+  if (stir === "tilt") return "The whole box is shaken to and fro. The longest sound that fits into it swings from wall to wall.";
+  if (stir !== "none") return changes.made > 4 ? "Vortices come off behind the beams, in pairs or small groups. When two that turn opposite ways meet, both are gone, and what is left of them is a burst of sound." : "The beams push the fluid aside. Below a critical speed it closes behind them without a trace. Above it, vortices come off.";
+  if (n === 0) return loop === "off" ? "No vortices, only sound. It runs from wall to wall and does not fade, since nothing in a superfluid stops it." : energies.sound < 0.01 ? "It is calm. Drag through it to stir it up." : "No vortices, only sound, and that is fading. Drag through it to stir it up.";
+  if (start === "groups") {
+    const up = Math.max(...flows.map((f) => f.up));
+    return up > 0.5 && late > 10 ? "Neighbouring groups that turn the same way run into each other and merge, and their energy moves to larger whirls. Nothing drives this: it is what vortices of one sign do in two dimensions." : "Groups of vortices that turn the same way lie like a chessboard. Each group is one larger whirl.";
+  }
+  if (loop === "off") return hot || late < 8 ? "Sound and vortices share the box. Left alone, the sound stays, and each pair of vortices that meets and vanishes adds to it." : "The sound stays. Where a pair of vortices meets and vanishes, it goes off as a ring of more.";
+  if (loop === "warm") return "A warm cloud rubs on everything. The sound fades, and the vortices are pulled together too, so more of them vanish.";
+  if (loop === "camera") return "The loop sees only noisy, blurred pictures. It calms the long waves, but the camera's own light keeps shaking the atoms, and waves shorter than it can see stay or grow.";
+  if (energies.sound > 0.12 * energies.vortical) return `The loop pushes against every ripple longer than ${micro(finest)} as it comes by. The ripples fade, and the vortices hardly notice.`;
+  return alike < 0.35 ? `The sound longer than ${micro(finest)} is gone, and what is left is mostly vortices. Most have paired up with one that turns the other way.` : `The sound longer than ${micro(finest)} is gone, and what is left is mostly vortices, carried around by each other's flow.`;
+}
+return { EVERY: m_demos_fluid_run_js.EVERY, Stirred: m_demos_fluid_run_js.Stirred, gridFor: m_demos_fluid_run_js.gridFor, startOf: m_demos_fluid_run_js.startOf, default: it_ };
 })();
 
 // demos/reference-frames.js
@@ -35686,7 +36403,7 @@ const m_demos_kit_given_js = (() => {
 // Settings given as names and text: in the params of a TeXCast slide, or in the address of a page made for a frame. Both use the
 // same names, the demo's own settings and those in OWN.
 
-const { settle } = m_demos_kit_define_js;
+const { renamed, settle } = m_demos_kit_define_js;
 const { themes } = m_demos_kit_style_js;
 
 /** What every demo can be given besides its own settings. */
@@ -35735,7 +36452,7 @@ function read(demo, search) {
   const isNumber = (v) => Number.isFinite(+v);
   const numeric = (name) => (allowed(name, isNumber, "is a number") === undefined ? undefined : number(name));
   const kept = {};
-  for (const [name, value] of Object.entries(params)) {
+  for (const [name, value] of Object.entries(renamed(demo, params))) {
     try {
       kept[name] = settle(demo, { [name]: value }, {})[name];
     } catch (e) {
@@ -35836,7 +36553,7 @@ return { component, register };
 const m_demos_kit_controls_js = (() => {
 // A demo's settings as a form, and the small things that it shares with the rest of a panel.
 
-const { holds } = m_demos_kit_define_js;
+const { chosen, holds } = m_demos_kit_define_js;
 
 const make = (tag, name, parent, text) => {
   const e = document.createElement(tag);
@@ -35857,23 +36574,67 @@ function box(parent, p) {
   if (p.unit) make("span", "", wrap, p.unit);
   return field;
 }
+/** From how many letters on the words of a choice are a list that opens, and no row of buttons, in a panel that has little room. */
+const LONG = 45;
 let forms = 0;
 /**
  * A form with a control for each setting. It follows the settings when something else changes them. The advanced ones are left out, or
- * with `advanced: true` they are the only ones. In place of a view it takes anything with `demo.params`, `params`, `set` and `on`.
+ * with `advanced: true` they are the only ones. Where a demo has `groups`, each is a page of the form with a tab for it, and has all of its settings,
+ * advanced or not. In place of a view it takes anything with `demo.params`, `params`, `set` and `on`.
  */
 function controls(view, parent, { advanced = false } = {}) {
   const { demo } = view;
   const form = make("form", "controls", parent);
   const id = `qmkit${++forms}`;
   form.addEventListener("submit", (e) => e.preventDefault());
-  const rows = Object.entries(demo.params).filter(([, p]) => Boolean(p.advanced) === advanced).map(([name, p]) => {
+  const pages = demo.groups && !advanced ? tabs(demo, form, id) : null;
+  const rows = Object.entries(demo.params).filter(([, p]) => (p.group ? Boolean(pages) : Boolean(p.advanced) === advanced)).map(([name, p]) => {
+    const place = p.group ? pages[p.group] : form;
     const label = () => (typeof p.label === "function" ? p.label(view.params) : p.label);
     const off = () => Boolean(p.off?.(view.params));
     const gone = () => Boolean(p.when && !p.when(view.params));
     const note = (parent) => p.note && make("small", "", parent, p.note);
+    if (p.kind === "several") {
+      const set = make("fieldset", "choice several", place);
+      const legend = make("legend", "", set, label());
+      const inputs = p.options.map(([value, text]) => {
+        const l = make("label", "", set);
+        const input = Object.assign(make("input", "", l), { type: "checkbox", name: `${id}-${name}`, value });
+        input.dataset.param = name;
+        make("span", "", l, text);
+        input.addEventListener("input", () => {
+          const others = chosen(view.params[name]).filter((v) => v !== value);
+          change({ [name]: [...others, ...(input.checked ? [value] : [])].join("+") || "none" });
+        });
+        return [input, value];
+      });
+      note(set);
+      return () => {
+        put(legend, label());
+        set.disabled = off();
+        set.hidden = gone();
+        const now = chosen(view.params[name]);
+        for (const [input, value] of inputs) input.checked = now.includes(value);
+      };
+    }
+    if (p.kind === "choice" && pages && p.options.length > 3 && p.options.reduce((n, [, text]) => n + text.length, 0) > LONG) {
+      const row = make("label", "field pick", place);
+      const words = make("span", "", row);
+      const pick = make("select", "", row);
+      pick.dataset.param = name;
+      p.options.forEach(([, text], i) => (make("option", "", pick, text).value = String(i)));
+      note(row);
+      pick.addEventListener("change", () => change({ [name]: p.options[pick.value][0] }));
+      return () => {
+        put(words, label());
+        pick.disabled = off();
+        row.hidden = gone();
+        const now = String(p.options.findIndex(([value]) => value === view.params[name]));
+        if (pick.value !== now) pick.value = now;
+      };
+    }
     if (p.kind === "choice") {
-      const set = make("fieldset", "choice", form);
+      const set = make("fieldset", "choice", place);
       const legend = make("legend", "", set, label());
       const inputs = p.options.map(([value, text]) => {
         const l = make("label", "", set);
@@ -35891,7 +36652,7 @@ function controls(view, parent, { advanced = false } = {}) {
         for (const [input, value] of inputs) input.checked = view.params[name] === value;
       };
     }
-    const row = make("label", "slide", form);
+    const row = make("label", "slide", place);
     const words = make("span", "", row);
     const field = p.exact ? box(row, p) : null;
     const output = field ? null : make("output", "", row);
@@ -35935,7 +36696,18 @@ function controls(view, parent, { advanced = false } = {}) {
     show();
   };
   const presets = advanced ? [] : Object.entries(demo.presets ?? {});
-  if (presets.length) {
+  if (presets.length && pages) {
+    const pick = make("select", "presets");
+    pick.setAttribute("aria-label", "Something to try");
+    make("option", "", pick, "Something to try…").value = "";
+    for (const [text] of presets) make("option", "", pick, text).value = text;
+    pick.addEventListener("change", () => demo.presets[pick.value] && change(demo.presets[pick.value]));
+    form.prepend(pick);
+    rows.push(() => { // it goes on naming a preset for as long as everything is as that has it
+      const now = presets.find(([, params]) => Object.entries(params).every(([k, v]) => view.params[k] === v))?.[0] ?? "";
+      if (pick.value !== now) pick.value = now;
+    });
+  } else if (presets.length) {
     const row = make("div", "buttons inline", form);
     for (const [text, params] of presets) {
       const b = make("button", "", row, text);
@@ -35947,6 +36719,44 @@ function controls(view, parent, { advanced = false } = {}) {
   show();
   view.on("frame", show);
   return form;
+}
+
+/** A row of tabs and a page for each of a demo's groups, of which one shows. The arrow keys go from tab to tab. */
+function tabs({ groups }, form, id) {
+  const row = make("div", "groups", form);
+  row.setAttribute("role", "tablist");
+  const all = groups.map(([group, words]) => {
+    const tab = make("button", "", row, words);
+    Object.assign(tab, { type: "button", id: `${id}-tab-${group}` });
+    tab.setAttribute("role", "tab");
+    tab.setAttribute("aria-controls", `${id}-${group}`);
+    const page = make("div", "group", form);
+    page.id = `${id}-${group}`;
+    page.setAttribute("role", "tabpanel");
+    page.setAttribute("aria-labelledby", tab.id);
+    return { group, tab, page };
+  });
+  const open = (it) => {
+    for (const { tab, page } of all) {
+      const on = page === it.page;
+      tab.setAttribute("aria-selected", String(on));
+      tab.tabIndex = on ? 0 : -1;
+      page.hidden = !on;
+    }
+  };
+  all.forEach((it, i) => {
+    it.tab.addEventListener("click", () => open(it));
+    it.tab.addEventListener("keydown", (e) => {
+      const by = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+      if (!by) return;
+      e.preventDefault();
+      const next = all[(i + by + all.length) % all.length];
+      open(next);
+      next.tab.focus();
+    });
+  });
+  open(all[0]);
+  return Object.fromEntries(all.map(({ group, page }) => [group, page]));
 }
 
 /** Whether the picture stays at one time whatever is set, and at which. */
@@ -36081,7 +36891,7 @@ function part(parent, name, title, fill) {
 
 function advanced(view, parent) {
   const { demo } = view;
-  const own = Object.entries(demo.params).filter(([, p]) => p.advanced);
+  const own = Object.entries(demo.params).filter(([, p]) => p.advanced && !p.group);
   const it = part(parent, "advanced", "Advanced", (box) => {
     if (own.length) {
       const mine = make("div", "", box);
@@ -36386,7 +37196,7 @@ function numbers(view, parent) {
   const [value, unit] = [make("b", "", figure), make("span", "", figure)];
   figure.insertBefore(document.createTextNode(" "), unit);
   let bar = null;
-  if (demo.pictures.chart) view.show(make("div", "chart", box), "chart");
+  if (demo.pictures.chart && demo.shape !== "desk") view.show(make("div", "chart", box), "chart");
   const key = make("p", "key", box);
   let time = null;
   if (demo.scrub) {
@@ -36453,10 +37263,12 @@ function numbers(view, parent) {
 
 /**
  * All three side by side, and under them two parts that start out closed: more to set and to read, and pictures and films to save. `heading`
- * is the element of the title, "h2" unless told otherwise, and `more: false` leaves the two out.
+ * is the element of the title, "h2" unless told otherwise, and `more: false` leaves the two out. For a demo of the shape "desk" they stand one above the
+ * other, for a column beside the picture, and everything else goes in a box of its own under the two.
  */
 function panel(view, parent, { more = true, ...options } = {}) {
   const box = make("div", "panel", parent);
+  if (view.demo.shape === "desk") return desk(view, box, parent, more, options);
   words(view, box, options);
   controls(view, box);
   numbers(view, box);
@@ -36464,6 +37276,25 @@ function panel(view, parent, { more = true, ...options } = {}) {
     const under = make("div", "more", box);
     advanced(view, under);
     saving(view, under);
+  }
+  return box;
+}
+
+function desk(view, box, parent, more, { heading = "h2" }) {
+  const { demo } = view;
+  make(heading, "", box, demo.title);
+  controls(view, box);
+  numbers(view, box);
+  const story = make("p", "story", box);
+  follow(view, () => put(story, view.caption));
+  const under = make("div", "under", parent);
+  const again = make("p", "story", under); // where the column is too short for it, the style sheet shows this one
+  follow(view, () => put(again, view.caption));
+  for (const text of demo.words) if (text !== STORY) make("p", "", under, text);
+  if (more) {
+    const parts = make("div", "more", under);
+    advanced(view, parts);
+    saving(view, parts);
   }
   return box;
 }

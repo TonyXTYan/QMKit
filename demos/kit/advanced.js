@@ -96,7 +96,7 @@ export function part(parent, name, title, fill) {
 
 export function advanced(view, parent) {
   const { demo } = view;
-  const own = Object.entries(demo.params).filter(([, p]) => p.advanced);
+  const own = Object.entries(demo.params).filter(([, p]) => p.advanced && !p.group);
   const it = part(parent, "advanced", "Advanced", (box) => {
     if (own.length) {
       const mine = make("div", "", box);

@@ -503,16 +503,15 @@ test("a preset keeps nothing of the one before it", () => {
   const own = Object.values(demo.presets);
   const told = new Set(own.flatMap(Object.keys));
   // What only goes with one way to stir, to feed or to start is set where that way is picked.
-  const idle = { paddles: (p) => p.stir === "none", speed: (p) => p.stir === "none", feedAt: (p) => !p.feed, groups: (p) => p.start !== "groups" };
+  const idle = { paddles: (p) => p.stir !== "paddles", grating: (p) => p.form !== "lattice", speed: (p) => !["spoon", "comb", "paddles"].includes(p.stir), feedAt: (p) => !p.feed, groups: (p) => p.start !== "groups", ...Object.fromEntries(["long", "swing", "beat"].map((name) => [name, (p) => p.stir !== "lattice"])), flow: (p) => p.trap !== "ring" };
   for (const p of own) for (const name of told) assert.ok(name in p || idle[name]?.(p), `${JSON.stringify(p)} leaves out ${name}`);
   const usual = defaults(demo);
   for (const [name, v] of Object.entries(demo.presets["Clean up the sound"])) assert.equal(v, usual[name], name);
 });
 test("cleaning up: the sound goes and the vortices stay", () => {
   const run = new Run(demo, { ...demo.presets["Clean up the sound"], ...small, wait: 1 }, { seed: 4 });
-  run.advance(1);
   const before = run.readings;
-  run.advance(24);
+  run.advance(25);
   const after = run.readings;
   assert.ok(after.sound < before.sound / 15, `${before.sound} to ${after.sound}`);
   assert.ok(after.vortices >= before.vortices - 2 && after.vortical > 0.85 * before.vortical, `${before.vortices} to ${after.vortices}`);
@@ -525,11 +524,11 @@ test("cleaning up: the sound goes and the vortices stay", () => {
   assert.ok(finer.readings.sound < 0.7 * after.sound && finer.readings.vortices >= before.vortices - 2, `${finer.readings.sound} and ${after.sound}`);
 });
 test("the hardest that the loop can be asked to cool stays cold", () => {
-  const s = new Stirred(settle(demo, { density: 10, finest: 1.5, rate: 600, wait: 0 }), { random: randomFrom(1) });
-  const before = s.now.energies.sound;
+  const s = new Stirred(settle(demo, { healing: 0.8, finest: 1.5, rate: 600, wait: 0 }), { random: randomFrom(1) });
+  const before = s.energies.sound;
   for (let i = 0; i < 5; i++) {
     s.advance(20);
-    assert.ok(s.now.energies.sound < 0.2 * before, `${s.now.energies.sound} at ${s.t} ms, from ${before}`);
+    assert.ok(s.energies.sound < 0.2 * before, `${s.energies.sound} at ${s.t} ms, from ${before}`);
   }
 });
 test("groups of one sign hand energy up to larger scales", () => {
@@ -582,6 +581,111 @@ test("the loop and the beams change in their stride, the box and the start begin
     return it.readings;
   });
   assert.deepEqual(a, b);
+});
+test("each way to damp takes sound out, each way to drive puts energy in, and none of them shakes the walls loose", () => {
+  const energy = (run) => run.readings.sound + run.readings.squeezed + run.readings.pressure + run.readings.vortical;
+  const small = { box: 38, start: "calm", wait: 0 };
+  const after = (more, time = 12) => {
+    const run = new Run(demo, { ...small, ...more }, { seed: 3 });
+    const before = energy(run);
+    run.advance(time);
+    return energy(run) / before;
+  };
+  const alone = after({ loop: "off" });
+  const left = Object.fromEntries(["even", "scatter", "local", "switch"].map((form) => [form, after({ form })]));
+  assert.ok(left.even < left.scatter && left.scatter < left.local && left.local < 0.75 * alone && left.switch < 0.5 * alone, JSON.stringify({ alone, ...left }));
+  // A lattice acts on one length, and holds down what another one of that length drives.
+  const driven = (more) => {
+    const run = new Run(demo, { ...small, shake: 0, stir: "lattice", long: 9, swing: 0.03, rate: 300, ...more }, { seed: 3 });
+    run.advance(12);
+    return energy(run);
+  };
+  const [free, matched, other] = [driven({ loop: "off" }), driven({ form: "lattice", grating: 9 }), driven({ form: "lattice", grating: 14 })];
+  assert.ok(matched < 0.35 * free && other > 0.7 * free, `${free}, ${matched} and ${other}`);
+  // Only what is in the band goes: sound starts around 9 µm.
+  assert.ok(after({ finest: 1.5, coarsest: 4 }) > 3 * after({ finest: 4, coarsest: 20 }));
+  for (const stir of ["lattice", "random", "tilt"]) {
+    const more = (beat) => after({ loop: "off", shake: 0.05, stir, beat }, 9);
+    const [step, off] = [more(1), more(1.8)];
+    assert.ok(step > 3 && (stir === "tilt" || step > 1.5 * off), `${stir}: ${step} in step and ${off} out of it`);
+  }
+});
+test("every start has what it says, in every shape of the walls", () => {
+  const at = (more) => new Stirred(settings({ box: 38, shake: 0, vortices: 20, ...more }), { random: randomFrom(6) });
+  const close = (list) => mean(list.map((v) => Math.min(...list.filter((w) => w !== v && w.sign !== v.sign).map((w) => Math.hypot(v.x - w.x, v.y - w.y)))));
+  for (const trap of ["box", "disc", "ring"]) {
+    for (const start of ["random", "pairs", "clusters", "same", "groups", "quench"]) {
+      const s = at({ trap, start, flow: 0 });
+      const n = s.seen.length;
+      assert.ok(start === "quench" ? n > (trap === "ring" ? 3 : 8) && n < 40 : n > (trap === "box" ? 15 : 6) && n <= 22, `${start} in a ${trap}: ${n}`);
+      const turn = mean(s.seen.map((v) => v.sign));
+      if (start === "same") assert.equal(turn, 1);
+      else near(turn, 0, 0.3, `${start} in a ${trap}`);
+      if (trap === "box" && start === "pairs") assert.ok(close(s.seen) < 9);
+      if (trap === "box" && start === "clusters") assert.ok(close(s.seen) > 15);
+    }
+  }
+  const ring = at({ trap: "ring", start: "calm", flow: 8 });
+  assert.equal(ring.seen.length, 0);
+  assert.ok(ring.energies.vortical > 50 * Math.max(ring.energies.sound, 1e-6), JSON.stringify(ring.energies));
+  assert.ok(at({ start: "storm", box: 38 }).energies.sound > 0.5);
+});
+test("a mean over time smooths the spectrum and the number, axes only ever grow, and the views come when they are asked for", () => {
+  const run = new Run(demo, { ...small, average: 0, evenly: 20 }, { seed: 2 });
+  assert.equal(run.frame.push ?? run.frame.waves, null);
+  run.advance(3);
+  const [raw, most] = [run.frame.lines.sound, run.frame.most.sound];
+  assert.equal(run.set({ average: 20, views: "push+waves", large: "pushk" }), "kept");
+  assert.ok(run.frame.push && run.frame.waves && run.frame.pushed);
+  run.advance(6);
+  const rough = (list) => mean([...list].slice(1).map((v, i) => Math.abs(Math.log(v / list[i]))));
+  assert.ok(rough(run.frame.lines.sound) < rough(raw));
+  assert.ok(run.frame.most.sound >= most);
+  const { history } = run.frame;
+  const times = [...history].filter((_, i) => i % 7 === 0);
+  assert.ok(times.every((t, i) => !i || t > times[i - 1]) && times.at(-1) <= run.t);
+  // An axis has room for every curve, also where the fluid is at rest and only the quantum pressure is there.
+  const rest = new Run(demo, { ...small, start: "calm", shake: 0, loop: "off", box: 30, healing: 0.8 }, { seed: 2 });
+  assert.ok(rest.frame.most.spectrum >= Math.max(...rest.frame.lines.pressure));
+  assert.equal(run.set({ spectrum: "phase" }), "kept");
+  assert.equal(run.frame.lines.kinetic.length, run.frame.k.length);
+  // What the loop is told to do is what the chart says it does.
+  run.set({ finest: 3, coarsest: 9, feed: 0 });
+  const { response, k, unit } = run.frame;
+  const at = (long) => response[k.findIndex((v) => v > (2 * Math.PI * unit.length) / long)];
+  assert.ok(at(5.2) > 0.85 && at(20) < 0.02 && at(1.8) < 0.02);
+});
+test("a press on a name shows or hides its curve, one on the end of the band moves it, and one on the fluid holds a beam", async () => {
+  const { lay, hand, draw } = await import("../../demos/fluid-view.js");
+  const { Recorder } = await import("../../demos/kit/draw.js");
+  const { themes } = await import("../../demos/kit/style.js");
+  const run = new Run(demo, { ...small, coarsest: 9 }, { seed: 2 });
+  const said = [];
+  const view = { demo, act: (...what) => said.push(what), set: (what) => (said.push(what), run.set(what)) };
+  for (const [w, h] of [[1050, 740], [390, 850]]) {
+    const state = () => ({ frame: run.frame, params: run.params, w, h, room: 50, head: 0, theme: themes.dark, keep, hands: true });
+    const keep = {};
+    draw(new Recorder(), state());
+    const [name, y, from, to] = keep.legend.find(([name]) => name === "sound");
+    assert.equal(hand.down({ x: (from + to) / 2, y: y - 4 }, state(), view), true);
+    assert.deepEqual(said.pop(), { curves: "vortical+pressure" }, name);
+    run.set({ curves: "vortical+sound+pressure" });
+    const { charts: [{ at: [x, top, wide, high] }], large: [a, b, side] } = lay(state());
+    const { k, unit } = run.frame;
+    const place = (long) => x + (Math.log((2 * Math.PI * unit.length) / long / k[0]) / Math.log(k.at(-1) / k[0])) * wide;
+    hand.down({ x: place(9) + 2, y: top + high / 2 }, state(), view);
+    hand.move({ x: place(12), y: top + high / 2 }, state(), view);
+    near(run.params.coarsest, 12, 0.05);
+    hand.up(null, state(), view);
+    run.set({ coarsest: 9 });
+    said.length = 0;
+    assert.equal(hand.down({ x: a + side / 2, y: b + side / 2 }, state(), view), true);
+    assert.equal(said[0][0], "hold");
+    near(said[0][1][0], 0, 1e-9);
+    hand.up(null, state(), view);
+    assert.deepEqual(said.pop(), ["hold", null]);
+    assert.equal(hand.down({ x: 2, y: 2 }, state(), view), false);
+  }
 });
 test("starts are even between the signs, apart from each other and in the box, and the grid is fine enough for every box", () => {
   for (const start of ["random", "groups"]) {

@@ -1,7 +1,7 @@
 // Settings given as names and text: in the params of a TeXCast slide, or in the address of a page made for a frame. Both use the
 // same names, the demo's own settings and those in OWN.
 
-import { settle } from "./define.js";
+import { renamed, settle } from "./define.js";
 import { themes } from "./style.js";
 
 /** What every demo can be given besides its own settings. */
@@ -50,7 +50,7 @@ export function read(demo, search) {
   const isNumber = (v) => Number.isFinite(+v);
   const numeric = (name) => (allowed(name, isNumber, "is a number") === undefined ? undefined : number(name));
   const kept = {};
-  for (const [name, value] of Object.entries(params)) {
+  for (const [name, value] of Object.entries(renamed(demo, params))) {
     try {
       kept[name] = settle(demo, { [name]: value }, {})[name];
     } catch (e) {
