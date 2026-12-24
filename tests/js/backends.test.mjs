@@ -226,14 +226,58 @@ test("quantum-fluid: the graphics card gives JavaScript's fluid, and hands over 
       if (taken) assert.match(using.why, /on the processor/);
     }
     const [a, b] = frames;
-    // Light that only switches does so a look earlier or later where the last digit decides.
-    const within = more.form === "switch" ? 5e-3 : 3e-5;
+    // Light that only switches goes the other way where the last digit decides, and the test after this one sees that it does so nowhere else. One place
+    // that has it for one look, half a unit of time, turns ψ there by up to 0.02 · 0.5. JavaScript with its own ψ off by 1e-6 at every step comes to 6e-3.
+    const within = more.form === "switch" ? 1e-2 : 3e-5;
     const off = Math.max(...a.data.map((v, q) => Math.abs(v - b.data[q])));
     assert.ok(off < within, `${JSON.stringify(more)}: ψ is off by ${off}`);
     for (const part of ["vortical", "sound"]) assert.ok(Math.abs(a.energies[part] - b.energies[part]) < within * a.energies[part], part);
     assert.equal(a.vortices.length, b.vortices.length);
     if (more.form !== "switch") assert.ok(a.push.every((v, q) => Math.abs(v - b.push[q]) < within), "the loop's potential");
   }
+});
+
+test("light that only switches does the same on the graphics card, but where JavaScript's own number is at the edge", { skip: noCard }, async () => {
+  const [n, most, every] = [64, 0.02, 2];
+  let looks = 0;
+  for (let start = 0; start < 6; start++) {
+    const [js, on] = [0, 1].map(() => {
+      let seed = start + 7;
+      const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+      const fluid = new Fluid({ n, dx: 1, dt: 0.25, box: 44 });
+      fluid.imprint([{ x: -8, y: 3 + start, sign: 1 }, { x: 9, y: -5, sign: -1 }]);
+      fluid.shake({ strong: 0.3, k: 0.6, random });
+      fluid.cool({ rate: () => 0.05, every, most, switched: true });
+      return fluid;
+    });
+    const stepper = await splitStep({ grid: qm.Grid2D.periodic({ n, length: js.grid.side }), V: on.walls.map((v) => v - 1), dt: on.dt, g: 1 }, { device });
+    on.lend(stepper);
+    // What the light goes by, before it is made to switch.
+    let asked = null;
+    const { inverse } = js.grid;
+    js.grid.inverse = function (z) {
+      inverse.call(this, z);
+      if (z !== js.psi) asked = Float64Array.from(z.re);
+    };
+    // Up to the first look at which the two differ. After that they are two fluids.
+    for (let look = 1, same = true; look <= 60 && same; look++) {
+      js.run(every);
+      await on.runOn(every);
+      const off = js.psi.re.reduce((far, v, q) => Math.max(far, Math.hypot(v - on.psi.re[q], js.psi.im[q] - on.psi.im[q])), 0);
+      js.control.forEach((v, q) => {
+        if (Math.abs(v - on.control[q]) < 1e-6) return;
+        same = false;
+        const from = Math.abs(asked[q]) / (most / 10) - 1;
+        assert.ok(Math.abs(from) < 2e-3, `start ${start}, look ${look}: ${v} and ${on.control[q]}, ${from} from the edge`);
+      });
+      if (!same) break;
+      looks++;
+      assert.ok(off < 3e-5, `start ${start}, look ${look}: ψ is off by ${off}`);
+      if (look > 1) assert.ok(js.control.some((v) => v > 0) && js.control.some((v) => v < 0) && js.control.some((v) => v === 0), "it is on, off and the other way round");
+    }
+    stepper.destroy();
+  }
+  assert.ok(looks >= 20, `only ${looks} looks to go by`);
 });
 
 test("a loop that is changed while it runs goes on the same way on the graphics card, with what it has seen and what is on its way", { skip: noCard }, async () => {
