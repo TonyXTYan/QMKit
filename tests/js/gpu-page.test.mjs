@@ -136,7 +136,8 @@ test("every backend that is here ends with JavaScript's wave", { skip: built || 
   for (const b of list.filter((v) => !v.why)) {
     assert.ok((await exact(b)) < (b.digits === "double" ? 1e-7 : 1e-5), b.name);
     const t = await timeGrid(b, 32, { go: 2 });
-    const fine = (goes) => goes.length === 3 && goes.every((ms) => ms > 0);
+    // One go is enough where a step takes long, as on a slow software card, and there are three otherwise.
+    const fine = (goes) => [1, 3].includes(goes.length) && goes.every((ms) => ms > 0);
     assert.ok(fine(t.step) && fine(t.picture) && (b.on === "GPU" ? fine(t.onCard) : t.onCard === null), b.name);
   }
   device?.destroy(); // or it keeps Node alive
