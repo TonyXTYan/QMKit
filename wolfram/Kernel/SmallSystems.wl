@@ -132,7 +132,7 @@ define[LindbladSteady, {"H", "jumps", "hbar" -> 1}, "the density matrix that no 
       Do[x = Quiet[back[x], LinearSolve::luc]; x = Transpose[Transpose[x]/Total[x[[;; ;; n + 1]]]];
         If[Max[Abs[x[[All, 1]] - x[[All, 2]]]] < 10^-13, Break[]], 20];
       If[Not[TrueQ[Max[Abs[x[[All, 1]] - x[[All, 2]]]] < 10^-9]], no[]];
-      size = Quiet[Total[Log[Abs[Diagonal[First[LUDecomposition[Normal[less[#]]]]]]]], LUDecomposition::luc] & /@ {1/20, 1/200, 1/2000};
+      size = Total[Log[Abs[Diagonal[Last[QRDecomposition[Normal[less[#]]]]]]]] & /@ {1/20, 1/200, 1/2000};
       If[Not[TrueQ[size . {-1, 11, -10}/(9 Log[10]) < 1.9]], no[]];
       x = Partition[x[[All, 1]], n];
       (x + ConjugateTranspose[x])/2]] &]
