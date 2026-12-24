@@ -149,7 +149,7 @@ correlation C(x) = ∫ u(R)·u(R + x) d²R of a field with itself,
 
 ε(k) = (k/4π) ∫ J₀(kr) C(x) d²x.
 
-The parts of a flow along and across k come from the correlations of its components in the same way, since the mean of k̂ₐk̂_b e^{ik·x} over all directions is ½δₐ_b J₀(kr) − (x̂ₐx̂_b − ½δₐ_b) J₂(kr). They are those of a flow in open space, where `spectra()` counts the images of the box too.
+The parts of a flow along and across k come from the correlations of its components in the same way, since the mean of k̂ₐk̂_b e^{ik·x} over all directions is ½δₐ_b J₀(kr) − (x̂ₐx̂_b − ½δₐ_b) J₂(kr). They are those of a flow in open space, where `spectra()` counts the images of the box too. The library has the same in every language, [as `spectra_at`](#in-every-language).
 
 ```js
 import { Directions } from "./js/fluid.js";
@@ -418,7 +418,7 @@ fn main() -> qmkit_core::Result<()> {
 }
 ```
 
-What stays with the demo is the loop with a camera, the warm cloud, the beams that move, the scales of rubidium as the demo shows them, and the picture. In a page the steps and the loop can go on the graphics card, with ψ staying there until it is asked for
+What stays with the demo is the loop with a camera, the warm cloud, the spectra with the phase in them, the beams that move, the scales of rubidium as the demo shows them, and the picture. In a page the steps and the loop can go on the graphics card, with ψ staying there until it is asked for
 ([API](../spec/api.md#on-the-gpu-jsqmkit-webgpujs)):
 
 ```js
