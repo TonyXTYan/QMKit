@@ -1,6 +1,6 @@
 # Proofs about QMKit's algorithms
 
-Lean 4 proofs of what the time stepper, the momentum grid, the path-integral demo, the filter and force of `feedback`, the step of `lindblad.monitor` and the quantum fluid of `js/fluid.js` claim. Nothing else in QMKit
+Lean 4 proofs of what the time stepper, the momentum grid, the path-integral demo, the filter and force of `feedback`, the step of `lindblad.monitor` and the quantum fluid of `fluid` and `js/fluid.js` claim. Nothing else in QMKit
 needs Lean: not the library, not the site, not `tools/check_all.sh`. Lean and Mathlib are v4.36.0.
 
 ## What is proved
@@ -32,18 +32,21 @@ Everything is about the formulas, in exact arithmetic, with no `sorry` and no ax
 | `𝓛 − ½Σ𝓑²` is `ρ → Gρ + ρG† + Σ(1 − η)LρL†` with the `G` of the code, and a jump without its middle is the same equation | `Monitor.split_eq`, `Monitor.middle_out`, `Monitor.middle_tells` | `lindblad.monitor` |
 | Whatever the records say and however long the step is, a density matrix comes out as one, and its trace is never 0 | `Monitor.step_state` | the same |
 | With nothing missed a pure state stays pure, and the step done on `ψ` is the same step | `Monitor.step_pure` | the same |
-| A step of the Gross–Pitaevskii equation keeps the atoms and can be undone, whatever the potentials. Its kick is the exact motion without the kinetic energy | `Fluid.fluidStep_keeps`, `Fluid.fluidStep_back`, `Fluid.kick_solves` | `js/fluid.js` |
-| The fluid at rest stays calm if `ħ(π²/dx² + π²/dy²)dt/2m + 2·arctan(g n₀ dt/ħ) < π`, and a wave past that limit grows in every step | `Fluid.calm_on_grid`, `Fluid.ripple_calm`, `Fluid.ripple_boils` | `longestStep` |
-| A loop that answers `γ_k ∂n_k/∂t` with no `γ_k < 0` never raises the energy, whatever the state | `FluidLoop.energy_rate`, `FluidLoop.loop_rate`, `FluidLoop.loop_cools` | `cool` |
+| A step of the Gross–Pitaevskii equation keeps the atoms and can be undone, whatever the potentials. Its kick is the exact motion without the kinetic energy | `Fluid.fluidStep_keeps`, `Fluid.fluidStep_back`, `Fluid.kick_solves` | `evolve2d` with `g`, `js/fluid.js` |
+| The fluid at rest stays calm if `ħ(π²/dx² + π²/dy²)dt/2m + 2·arctan(g n₀ dt/ħ) < π`, and a wave past that limit grows in every step | `Fluid.calm_on_grid`, `Fluid.ripple_calm`, `Fluid.ripple_boils` | `longestStep`, and `longest_step` of `fluid.gas` |
+| A loop that answers `γ_k ∂n_k/∂t` with no `γ_k < 0` never raises the energy, whatever the state | `FluidLoop.energy_rate`, `FluidLoop.loop_rate`, `FluidLoop.loop_cools` | `cool`, and `loop` of `fluid.gas` |
 | Sound under the loop fades as `e^{−Γt}`; an answer `T` late damps at `Γ cos ωT` to first order in `Γ` | `FluidLoop.fades`, `FluidLoop.fades_within`, `FluidLoop.late_rate` | the same |
-| A loop that looks every `τ` and holds its answer cools a wave exactly up to a certain `Γ`, given in closed form, whether it takes the rate from two looks or knows it | `FluidLoop.look_limit`, `FluidLoop.look_never`, `FluidLoop.followed_fades` | `fastestFading` |
-| The gains of the loop with a camera are those of the settled filter of `feedback.oscillator` | `FluidLoop.camera_gains` | the same |
-| Flow along `k`, flow across it and quantum pressure add up to the kinetic energy | `Fluid.along_across`, `Fluid.flow_and_pressure` | `spectra` |
+| A loop that looks every `τ` and holds its answer cools a wave exactly up to a certain `Γ`, given in closed form, whether it takes the rate from two looks or knows it | `FluidLoop.look_limit`, `FluidLoop.look_never`, `FluidLoop.followed_fades` | `fastestFading`, and `fastest_fading` of `fluid.gas` |
+| Light that is only on or off, by the sign of `∂n/∂t` at each place itself, takes energy out at any strength, if it answers at once | `FluidLoop.switch_cools` | `cool` with `switched` |
+| A loop with a camera that looks every `τ`: its gains are those at which the Kalman filter stands still, for light of any strength above 0, some noise, and `ωτ` no multiple of `π` | `Camera.steadyGains_rest` | `steadyGains` |
+| But for new noise, what that filter has wrong is multiplied at every look by a matrix whose eigenvalues both have the size `ρ < 1`. So it dies out in the long run, though it may grow from one look to the next, and filter and loop together cool a wave exactly up to the limit of a loop that knows the rate | `Camera.error_shrinks`, `Camera.error_alone`, `Camera.camera_loop` | `cool` with `camera` |
+| With a camera that looks all the time, its gains are those of the settled filter of `feedback.oscillator` | `FluidLoop.camera_gains` | the same |
+| Flow along `k`, flow across it and quantum pressure add up to the kinetic energy, where `ψ` is not 0 and for the slopes that are put in | `Fluid.along_across`, `Fluid.flow_and_pressure` | `spectra` |
 
 ## What is not
 
 - **The code.** The theorems are about the definitions in these files. `bridge/compare.py` holds the Python, JavaScript and Rust
-  code against those definitions on random inputs, but for the gains of the fluid's camera, and `tools/check_all.sh` runs it. That is sampling, not proof: change a
+  code against those definitions on random inputs, and `tools/check_all.sh` runs it. That is sampling, not proof: change a
   formula in the code and it fails, but only the Lean file says what the new formula conserves.
 - **Rounding.** Real and complex numbers here are exact.
 - **The fast transforms.** `dft` is the sum. That radix 2, radix 4 and Bluestein compute it is only tested.
@@ -51,11 +54,13 @@ Everything is about the formulas, in exact arithmetic, with no `sorry` and no ax
 - **From the master equation to the filter.** That a watched oscillator stays Gaussian, and that its means and variances obey the equations
   that `Feedback.lean` starts from, needs Itô's calculus, which Mathlib does not have yet. SymPy derives it instead. "Holds a steady state" means here that the
   averages of `x²`, `p²` and `xp` of the estimates stand still, by those equations. That the filter's equation has a solution is taken for granted.
+- **That the spectra hold all the energy of a state on the grid.** `flow_and_pressure` is about one place where `ψ ≠ 0`, and any slope there. The code gives the shortest wave of the grid, two points long, no slope, but its
+  full `k²` in a step and in `energy`. So `ψ = (−1)ⁱ` has kinetic energy and empty spectra. The rings also stop at the edge of the grid and leave out its corners. In a fluid that the grid resolves neither holds much: 0.4% of the kinetic energy for two vortices and some sound on 64 × 64 points.
 - **How far off a step of `monitor` is.** SymPy finds the order of the mean error on small systems with fractions for entries, and nothing bounds its size.
 - **From the Gross–Pitaevskii equation to sound.** `FluidLoop.lean` starts from `n̈ = −ω²n − k²V` for a small wave, and `ripple` is the step for one. SymPy derives both.
   Nothing bounds what waves of a finite height add to that. That the equations have a solution is taken for granted, and the loop has no greatest depth here.
-- **The camera's filter from look to look.** `camera_gains` is about a filter that looks all the time. `cool` uses its gains times the time between looks. That is close only while `much·τ²` is
-  well below 1, and nothing here says what happens beyond.
+- **That the camera's gains are the best.** `Camera.lean` shows that they let the filter stand still and that its errors die out. That a Kalman filter beats every other is a known theorem,
+  not proved here. Nor is that the filter gets to these gains from any start: `cool` uses them from the first look on. The blur of the camera and the least gain that `memory` sets are not in it.
 - **2D and masked error bounds.** `strang_error` covers any two bounded generators whose exponentials, and that of their sum, never lengthen a vector, but only the 1D loop without a mask is tied
   to it, and the vector potential's inner splitting has no bound yet.
 
@@ -64,9 +69,13 @@ The error bound shows the order for certain, and is a useful number only for smo
 
 ## What turned up
 
-In `js/fluid.js`, two limits that the first version had wrong. It took steps up to `dx²/π`, which leaves out the push of the atoms on each other, so
+In `js/fluid.js`, three limits that early versions had wrong. The first took steps up to `dx²/π`, which leaves out the push of the atoms on each other, so
 a fluid at rest boiled within 200 steps of 0.29 with points 1 apart, where the limit is 0.2657. And its loop pulled on waves too short for the pace at which
-it looks, which heated a thin fluid at some settings of the demo.
+it looks, which heated a thin fluid at some settings of the demo. The third was in the filter for the camera. It used the gains of a camera that looks all the time, multiplied by the time
+between looks, and in strong light those feed the filter's own errors. `steadyGains` has replaced them.
+
+Light that only switches on and off does not heat by itself, however strong it is (`switch_cools`). It does when a filter stands between the fluid and the switch, for which `fluid.py` has an
+example, or when it holds its answer for too long.
 
 In the other algorithms, no mistake. One note: the comment on `TUNNEL` in `demos/sim.js` sets the limit on `dt` from `k_x`
 alone. That is right for a straight wall, which does not touch `k_y`. A pillar couples both, and `no_step_resonance` then asks
@@ -82,7 +91,8 @@ Three SymPy scripts in [`tests/symbolic/`](../tests/symbolic) run with the other
 - `monitor.py` derives the split step for any jumps, the mean and the spread of its record, and the four ways to write a strength. Then it does the step as a power
   series in `√dt`. On average it is off by `dt³` if the watched jumps commute, and by `dt²` in an example where they do not.
 - `fluid.py` starts from the Gross–Pitaevskii equation and derives the formulas of [the quantum fluid](../docs/quantum-fluid.md): its units, the balance of atoms, momentum and
-  energy, sound and what the loop does to it, the limits on the step and on the loop, the camera's heat and noise, the budget between scales and a vortex's spectrum.
+  energy, sound and what the loop does to it, the limits on the step and on the loop, the camera's heat, noise and gains, the budget between scales, the spectra at any wave number, a
+  vortex's spectrum, other ways to damp, and a vortex between round walls.
   `fluid.wls` does most of it once more in the Wolfram Language.
 
 The Wolfram paclet's own tests have a few of the same formulas by another route, such as the best force from `RiccatiSolve`. They are a second opinion: nothing here rests on them.
@@ -98,7 +108,7 @@ By what a proof buys: easy to get wrong, hard to see in a picture, shared by man
 | 3 | Time-step choice | the same | a resonance is faint and passes for diffraction. **Criterion done** |
 | 4 | Path-integral cut-off | one demo | the error falls so slowly that it is easy to quote too small. **Done** |
 | 5 | A watched step keeps a state a state; where the filter settles; the force | `lindblad.monitor`, `feedback`, two demos | a chance slightly below 0, or a wrong factor in the noise, drowns in the noise. **Done**, but for the order of the step |
-| 6 | How long a step of the quantum fluid may be, and how hard its loop may pull | `js/fluid.js`, one demo | both look fine until something boils. **Done** for small waves |
+| 6 | How long a step of the quantum fluid may be, and how hard its loop may pull | `js/fluid.js`, `fluid`, one demo | both look fine until something boils. **Done** for small waves, with a camera too |
 | 7 | Lowest states of a tridiagonal matrix: Sturm count, bisection | `solve1d`, the lattice | a skipped level looks like a correct list |
 | 8 | Finite-well brackets hold exactly one root each | `wells` | the same |
 | 9 | Three-point stencil and Numerov error | `solve1d` | the error has a closed form for the infinite well |

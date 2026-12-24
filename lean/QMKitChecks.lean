@@ -9,3 +9,4 @@ import QMKitChecks.Feedback
 import QMKitChecks.Settle
 import QMKitChecks.Fluid
 import QMKitChecks.FluidLoop
+import QMKitChecks.Camera

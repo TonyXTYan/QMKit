@@ -60,6 +60,20 @@ much = known^2/(Sqrt[w^4 + known^2] + w^2) /. some;
 spread = RiccatiSolve[{{{0, -w^2}, {1, 0}} /. some, {{1}, {0}}}, {{{0, 0}, {0, kicks}}, {{noise}}}];
 check["the gains of the filter, from RiccatiSolve", Max[Abs[spread[[1]]/noise - {Sqrt[2 much], much}]] < 10^-10];
 
+(* A camera that looks every tau: the gains as `steadyGains` writes them, against DiscreteRiccatiSolve. *)
+gains[w0_, t0_, g0_] := Module[{c0 = Cos[w0 t0], s0 = Sin[w0 t0], m0, e0, h0, r0},
+  m0 = (g0 t0 s0/w0/2)^2; e0 = (m0 - s0^2 + Sqrt[s0^4 + 2 m0 (1 + c0^2) + m0^2])/2; h0 = Sqrt[1 + e0]; r0 = h0 - Sqrt[e0];
+  {1 - r0^2, 2 r0 c0 w0 e0/(s0 h0)}];
+found[w0_, t0_, g0_] := Module[{fly = {{Cos[w0 t0], Sin[w0 t0]/w0}, {-w0 Sin[w0 t0], Cos[w0 t0]}}, before},
+  before = DiscreteRiccatiSolve[{Transpose[fly], {{1}, {0}}}, {fly . DiagonalMatrix[{0, (g0 t0)^2}] . Transpose[fly], {{1}}}];
+  before[[1]]/(before[[1, 1]] + 1)];
+check["the gains for looks at intervals, from DiscreteRiccatiSolve",
+  AllTrue[{{0.7, 0.5, 0.3}, {1.9, 1., 40.}, {2.6, 1.1, 5.}, {0.3, 1.7, 200.}}, Max[Abs[found @@ # - gains @@ #]] < 10^-8 &]];
+
+(* Spectra at any wave number: the mean of khat_a khat_b Exp[I k.x] over the directions of k. *)
+check["the mean over the directions of k is (J0 - J2)/2 along x and (J0 + J2)/2 across it",
+  zero[{Integrate[Cos[q]^2 Cos[k Cos[q]], {q, 0, Pi}]/Pi - (BesselJ[0, k] - BesselJ[2, k])/2, Integrate[Sin[q]^2 Cos[k Cos[q]], {q, 0, Pi}]/Pi - (BesselJ[0, k] + BesselJ[2, k])/2}]];
+
 (* A vortex. *)
 tail = a/2 (BesselI[0, k a/2] BesselK[1, k a/2] - BesselI[1, k a/2] BesselK[0, k a/2]);
 core = Integrate[(1 - r/Sqrt[r^2 + a^2]) BesselJ[1, k r], {r, 0, Infinity}, Assumptions -> k > 0 && a > 0];
