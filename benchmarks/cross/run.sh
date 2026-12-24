@@ -10,7 +10,7 @@ mkdir -p "$out"
 cd "$root"
 
 # Drop last run's optional outputs so a skipped track cannot reuse them.
-rm -f "$out/wasm.json" "$out/rust.json" "$out/rust-python.json" "$out/julia.json" "$out/gpu.json" "$out/scars.json"
+rm -f "$out/wasm.json" "$out/rust.json" "$out/rust-python.json" "$out/julia.json" "$out/wolfram.json" "$out/gpu.json" "$out/scars.json"
 
 python3 benchmarks/cross/python.py --track qmkit --repeats "$repeats" --warmups "$warmups" > "$out/python.json"
 node benchmarks/cross/node.mjs qmkit.js "$repeats" "$warmups" > "$out/js.json"
@@ -36,6 +36,12 @@ else
   echo "julia is not installed; skip the Julia track" >&2
 fi
 
+if [[ "$(wolframscript -code 1+1 2>/dev/null)" == 2 ]]; then
+  VECLIB_MAXIMUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 wolframscript -file benchmarks/cross/wolfram.wls "$repeats" "$warmups" > "$out/wolfram.json"
+else
+  echo "there is no wolframscript with a licence; skip the Wolfram track" >&2
+fi
+
 node benchmarks/cross/scars.mjs "$repeats" "$warmups" > "$out/scars.json"
 if ! WEBGPU_MODULE="${WEBGPU_MODULE:-webgpu}" node benchmarks/cross/gpu.mjs "$repeats" "$warmups" > "$out/gpu.json"; then
   rm -f "$out/gpu.json"
@@ -47,6 +53,7 @@ files=("$out/python.json" "$out/js.json")
 [[ -f "$out/rust.json" ]] && files+=("$out/rust.json")
 [[ -f "$out/rust-python.json" ]] && files+=("$out/rust-python.json")
 [[ -f "$out/julia.json" ]] && files+=("$out/julia.json")
+[[ -f "$out/wolfram.json" ]] && files+=("$out/wolfram.json")
 [[ -f "$out/gpu.json" ]] && files+=("$out/gpu.json")
 [[ -f "$out/scars.json" ]] && files+=("$out/scars.json")
 python3 benchmarks/cross/report.py "${files[@]}" > "$out/RESULTS.md"

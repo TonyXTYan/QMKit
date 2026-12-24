@@ -1,8 +1,8 @@
 # Cross-language QMKit benchmark
 
-Times the same public-API work in every implementation that can run on the machine: the Python track, JavaScript, native Rust, WebAssembly, Rust-backed Python, and Julia. It also times the quantum-fluid workloads that sit on that API, the JavaScript-only quantum-scars stadium, and 2D steps on WebGPU where a device is present.
+Times the same public-API work in every implementation that can run on the machine: the Python track, JavaScript, native Rust, WebAssembly, Rust-backed Python, Julia, and Wolfram. It also times the quantum-fluid workloads that sit on that API, the JavaScript-only quantum-scars stadium, and 2D steps on WebGPU where a device is present.
 
-Wolfram is left out unless a licensed kernel is already installed; this harness does not add one.
+Wolfram runs where there is a `wolframscript` with a licence, and is left out otherwise.
 
 ## What is timed
 
@@ -19,7 +19,7 @@ Input preparation is outside the clock, except where a public call builds its ow
 | `scars_*` | 500 states of the stadium or the circle, JavaScript only |
 | `gpu_free2d` | the same 2D packet on JavaScript, WASM and WebGPU |
 
-Python pins BLAS to one thread. Julia pins both BLAS and FFTW to one thread. Compare only runs from the same machine and the same repeat policy. A skipped optional track is left out of that run's report.
+Python pins BLAS to one thread. Julia pins both BLAS and FFTW to one thread. Wolfram is asked for one thread by its own option and by the environment. Compare only runs from the same machine and the same repeat policy. A skipped optional track is left out of that run's report.
 
 ## Reproduce
 
