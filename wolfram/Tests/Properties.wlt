@@ -268,6 +268,15 @@ VerificationTest[Module[{o = FeedbackOscillator[k, e, q, w, m, h], v, positive =
      FullSimplify[v["xx"] v["pp"] - v["xp"]^2 - h^2/4/o["purity"]^2, positive],
      Simplify[Limit[FeedbackOscillator[k]["floor"], k -> 0]]}],
   {{0, 0, 0}, {{0, 0}, {0, 0}}, 0, 1/2}, TestID -> "the filter's equations and the loop's, as formulas"]
+VerificationTest[Module[{o = FeedbackOscillator[k, e, q, w, m, h], c = FeedbackOscillator[3/10, 3/5, 1/20, 13/10, 7/10, 7/5]["control", 3/10], price, turn, all, after},
+    price = 1/(7/5 (9/100 - 2 c["stiffness"]));    (* of the force squared, for which this gain is the best *)
+    turn = {{Cos[w d], Sin[w d]/(m w)}, {-m w Sin[w d], Cos[w d]}, {Sin[w d]/w, (1 - Cos[w d])/(m w^2)}};
+    all = turn . DiagonalMatrix[{h/(2 m w), h m w/2}] . Transpose[turn] + DiagonalMatrix[{0, 0, d/(4 e k)}]
+      + h^2 (k + q) Integrate[KroneckerProduct[#, #] &[{Sin[w t]/(m w), Cos[w t], (1 - Cos[w t])/(m w^2)}], {t, 0, d}];
+    after = o["stepper", d]["follow", o["thermal"], 0];
+    {Max[Abs[Last[RiccatiSolve[N[{{{0, 10/7}, {-1183/1000, 0}}, {{0}, {1}}}, 40], N[{DiagonalMatrix[{1183/2000, 5/7}], {{price}}}, 40]]]/price - {7/10 c["stiffness"], 3/10}]] < 10^-20,
+     FullSimplify[{after["xx"], after["pp"], after["xp"]} - {all[[1, 1]] - all[[1, 3]]^2/all[[3, 3]], all[[2, 2]] - all[[2, 3]]^2/all[[3, 3]], all[[1, 2]] - all[[1, 3]] all[[2, 3]]/all[[3, 3]]}]}],
+  {True, {0, 0, 0}}, TestID -> "the best force from its Riccati equation, and a step from its integrals"]
 VerificationTest[Module[{o = FeedbackOscillator[1/2, 1, 1/10], s, a}, s = o["thermal", 1]; a = o["stepper", 1/10]["step", s, 1/2, 1/5];
     {Union[FullSimplify[Values[o["stepper", 1/10]["follow", s, a["record"], 1/5] - a["state"]]]], o["energy", s], refused[FeedbackOscillator[0]], refused[FeedbackOscillator[1, 2]], refused[o["control", 0]], refused[o["control", 1, -2]],
      refused[o["stepper", 0]], refused[o["energy", <|s, "xx" -> 1/100|>]], refused[LindbladMonitor[{{0, 0}, {0, 1}}, {{{0, 1}, {0, 0}}}, 1/10, 2]], refused[LindbladMonitor[{{0, 0}, {0, 1}}, {{{0, 1}, {0, 0}}}, 1/10]["step", {1, 0}, {1, 2}]]}],
@@ -313,6 +322,36 @@ VerificationTest[With[{g = GridPeriodic[8, 1], v = ConstantArray[0, 8]}, {refuse
     refused[SpinMatrices[0.3]], refused[LevelsEvolve[{{0, 1}, {0, 0}} &, {1, 0}, {1}]], refused[LevelsEvolve[IdentityMatrix[2] &, {1, 0}, {1, 0}]], refused[LevelsEvolve[IdentityMatrix[3] &, {1, 0}, {1}]],
     refused[LevelsFollow[IdentityMatrix[2] &, {}]], refused[HubbardChain[0, 2]], refused[HubbardChain[2, 2, -1]], refused[HubbardChain[9, 9]], refused[HubbardChain[1, 201]], refused[HubbardChain[2, 2]["numbers", {1, 0}]], refused[HubbardLobe[1/2, 0]]}],
   ConstantArray[True, 18], TestID -> "condensates, levels and sites refuse wrong input"]
+
+(* A flat quantum fluid. *)
+VerificationTest[Module[{r = FluidGas[Grid2DPeriodic[16, 16], g, n, m, h], flat, positive = {g > 0, n > 0, m > 0, h > 0, k > 0, t > 0, w > 0, a > 0}, c}, flat = FluidFlat[a, w, m, h]; c = r["speed"];
+    {FullSimplify[r["healing"] c m/h, positive], FullSimplify[flat["strength"] - Sqrt[8 Pi] a/flat["thickness"], positive], FullSimplify[r["frequency", k]^2 - (c k)^2 (1 + (k r["healing"])^2/4), positive]}],
+  {1, 0, 0}, TestID -> "a flat quantum fluid, as formulas"]
+VerificationTest[Module[{grid = Grid2DPeriodic[64, 64, {3, -5}], gas, V, inside, want, start, found, psi, first, norm, open, stepper, watch, push},
+    gas = FluidGas[grid, 2, 1/2]; V = FluidBox[grid, 48, 5]; inside = 1 - UnitStep[V - 0.02];
+    want = {<|"x" -> -7.3, "y" -> 6.2, "sign" -> 1|>, <|"x" -> 12.4, "y" -> -14.6, "sign" -> -1|>, <|"x" -> 18., "y" -> 9.1, "sign" -> -1|>};
+    start = gas["imprint", gas["settle", Sqrt[Clip[(1 - V)/2, {0, 1}]], V, 12], want, 48];
+    found = SortBy[gas["vortices", start, inside], #x &];
+    psi = gas["settle", start, V, 3]; first = gas["energy", psi, V]; norm = grid["norm", psi];
+    stepper = open = Evolve2DSplitStep[grid, V, 1/4, "g" -> 2]; watch = gas["loop", 0.05 Exp[-(#/0.75)^6] &, 1/2];
+    Do[psi = stepper["step", psi, 2]; {push, watch} = watch["look", Abs[psi]^2]; stepper = open["potential", V + push], {60}];
+    {found[[All, "sign"]], Max[Abs[Values[found] - Values[want]]] < 0.1, FluidLikeness[want], gas["energy", psi, V] < first - 0.01, Length[gas["vortices", psi, inside]], near[grid["norm", psi], norm, 10^-10]}],
+  {{1, -1, -1}, True, 2/3, True, 3, True}, TestID -> "a loop calms a fluid and leaves its vortices"]
+VerificationTest[Module[{grid = Grid2DPeriodic[{32, 64}, {20, 30}], gas, ripple, psi, U, W, parts, flux, held, wild},
+    gas = FluidGas[grid, 0.9, 1.2, 0.8, 1.1];
+    ripple[a_, b_, by_] := by Table[Cos[2. Pi (a i/32 + b j/64) + a - b/3], {i, 0, 31}, {j, 0, 63}];
+    psi = 1.1 + ripple[1, 0, 0.1] + ripple[1, 2, 0.08] + I (ripple[0, 1, 0.1] + ripple[2, -1, 0.05]); U = ripple[1, 1, 0.2]; W = ripple[2, 1, 0.1];
+    parts = gas["spectra", psi]; flux = gas["flux", psi, {0.4, 0.9}, U, W];
+    held = gas["flux", Evolve2DSplitStep[grid, U + W, # 0.004, 0.8, 1.1, "g" -> 0.9]["step", psi], {0.4, 0.9}]["held"] & /@ {-1, 1};
+    SeedRandom[1]; wild = RandomComplex[{-1 - I, 1 + I}, {32, 64}];
+    {near[Total[Total[parts /@ {"vortical", "sound", "pressure", "squeezed"}]] parts["k"][[2]], gas["energy", psi], 10^-7],
+     near[Total[flux /@ {"up", "pressure", "beams", "loop"}], (Last[held] - First[held])/0.008, 2 10^-3], Total[gas["vortices", wild][[All, "sign"]]]}],
+  {True, True, 0}, TestID -> "a fluid's energies and the flow between its scales add up"]
+VerificationTest[Module[{grid = Grid2DPeriodic[{16, 32}, {20, 30}], gas, one = ConstantArray[1, {16, 32}], v = <|"x" -> 1, "y" -> 1, "sign" -> 1|>}, gas = FluidGas[grid];
+    {refused[FluidGas[grid, 0]], refused[FluidGas[Grid2DPeriodic[{12, 16}, 8]]], refused[FluidBox[grid, 0, 5]], refused[FluidFlat[1, 0]], refused[gas["energy", IdentityMatrix[3]]], refused[gas["energy", one, IdentityMatrix[3]]],
+     refused[gas["flux", one, {0}]], refused[gas["loop", 1, 0]], refused[gas["loop", 1, 1, "delay" -> -1]], refused[gas["loop", 1, 1]["look", IdentityMatrix[3]]], refused[gas["settle", one, one, 0]],
+     refused[gas["imprint", one, {<|v, "x" -> 9|>}, 12]], refused[gas["imprint", one, {<|v, "sign" -> 3|>}, 12]], refused[gas["fastest_fading", 1, 0]], refused[Evolve2DSplitStep[grid, one, 1]["potential", IdentityMatrix[3]]]}],
+  ConstantArray[True, 15], TestID -> "a fluid refuses wrong input"]
 
 (* Units, errors and conventions. *)
 VerificationTest[Module[{rb = UnitsRecoil[86.909180527, 2 Pi/0.780241209686, UnitsLabAtom], all},

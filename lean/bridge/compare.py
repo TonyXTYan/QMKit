@@ -44,7 +44,7 @@ jobs, rows = [], []
 
 def case(label, want, py, js, scale=None):
     jobs.append(js)
-    rows.append((label, np.asarray(want).ravel(), {name: np.asarray(py(qm)).ravel() for name, qm in modules.items()}, scale))
+    rows.append((label, np.asarray(want).ravel(), {name: np.asarray(py(qm)).ravel() for name, qm in modules.items()} if py else {}, scale))
 
 
 for n in (1, 2, 3, 5, 8, 15, 16, 31, 64, 100, 128):
@@ -107,6 +107,49 @@ for _ in range(12):
     total = (f.sum() - (f[0] + f[-1]) / 2) * (u[1] - u[0])                        # the integral of kinks_error
     case("paths opening", [total], lambda qm: qm.paths.kinked(t1, t2, m, hb).opening(a, b, s - R, s + R), ["opening", dict(args, y0=s - R, y1=s + R)], 1e-8)
     margin = max(margin, abs(total - K) / (2 / np.pi * z / R * abs(K)))
+
+for _ in range(12):
+    k, eta, hot, w, m, hb, g = [*rng.uniform(.05, 1, 3), *rng.uniform(.4, 2.5, 3), rng.uniform(.1, 4)]
+    a, s, dt = M.Atom(k, eta, hot, w, m, hb), rng.uniform(-.3, 1) * w**2, rng.uniform(.6, 2)
+    setting = dict(strength=k, efficiency=eta, heating=hot, omega=w, m=m, hbar=hb)
+    where, spread = rng.uniform(-2, 2, 2), hb * rng.uniform(.8, 3, 2)
+    start = dict(x=where[0], p=where[1], xx=spread[0], pp=spread[1], xp=hb * rng.uniform(-.5, .5))
+    record, force = rng.normal(), rng.normal()
+    c, sn, (fx, fp, fy) = np.cos(w * dt), np.sin(w * dt), a.push(dt)
+    xx, pp, xp, gx, gp = a.after(dt, start["xx"], start["pp"], start["xp"])
+    off = record * dt - (sn / w * where[0] + (1 - c) / (m * w * w) * where[1] + fy * force)
+    want = [a.xx, a.pp, a.xp, a.purity, a.floor, a.usual(g), a.energy(g, a.usual(g)), *a.wander(g, s), a.energy(g, s),
+            c * where[0] + sn / (m * w) * where[1] + fx * force + gx * off, -m * w * sn * where[0] + c * where[1] + fp * force + gp * off, xx, pp, xp]
+
+    def run(qm):
+        atom, five = qm.feedback.oscillator(k, eta, hot, w, m, hb), ("x", "p", "xx", "pp", "xp")
+        usual, other, v = atom.control(g), atom.control(g, s), atom.variances
+        after = atom.stepper(dt).follow(start, record, force)
+        return [*(v[q] for q in five[2:]), atom.purity, atom.floor, usual.stiffness, usual.energy, *(other.wander[q] for q in five[2:]), other.energy, *(after[q] for q in five)]
+
+    case("feedback", want, run, ["feedback", dict(setting=setting, gain=g, stiffness=s, dt=dt, start=start, record=record, force=force)])
+
+for n, count in ((2, 1), (2, 2), (3, 1), (3, 3), (4, 2)):
+    A, F = wave((n, n)), wave((n, n)); H, F = A + A.conj().T, F + F.conj().T
+    jumps, eta, y, u = [wave((n, n)) / 2 for _ in range(count)], rng.uniform(.1, 1, count), rng.normal(size=count) * 3, rng.normal()
+    B = wave((n, n)); rho = B @ B.conj().T; rho /= np.trace(rho).real
+    dt, hb = .1, rng.uniform(.6, 1.6)
+    want = M.watchedStep(H + u * F, list(zip(jumps, eta, y)), dt, hb, rho)
+    case(f"monitor n={n} jumps={count}", want, lambda qm: qm.lindblad.monitor(H, jumps, dt, eta, [F], hb).follow(rho, y, [u]),
+         ["monitor", dict(H=split(H), jumps=[split(L) for L in jumps], dt=dt, efficiency=eta.tolist(), drives=[split(F)], hbar=hb, rho=split(rho), record=y.tolist(), drive=[u])])
+
+for n, dx, turns in ((8, 0.8, 0), (16, 1.0, 0), (16, 1.0, 2), (32, 0.6, 3)):                 # js/fluid.js, which is in JavaScript only
+    dt, every, steps, rate, last = 0.2 * dx * dx, max(turns, 1), 3 * max(turns, 1) + 1, 0.08, 1.4
+    wild, V = wave((n, n)) / 2, rng.normal(size=(n, n))
+    f = M.Fluid(n, dx, dt)
+    psi, U = f.run(wild, V, steps, (lambda k: rate if k < last else 0.0) if turns else None, every)
+    case(f"fluid n={n} loop={turns > 0}", np.concatenate([psi.ravel(), U.ravel()]), None,
+         ["fluid", dict(n=n, dx=dx, dt=dt, V=V.ravel().tolist(), psi=split(wild), steps=steps, rate=rate if turns else 0, last=last, every=every)], 1e-9)
+    case(f"spectra n={n}", np.concatenate(f.spectra(wild)), None, ["spectra", dict(n=n, dx=dx, dt=dt, psi=split(wild))], 1e-9)
+
+for _ in range(6):
+    dx, w, t = rng.uniform(.3, 2), rng.uniform(.2, 4), rng.uniform(.1, 1)
+    case("fluid limits", [M.longestStep(dx), M.lookLimit(w, t), M.followedLimit(w, t)], None, ["limits", dict(dx=dx, w=w, t=t)])
 
 for name, files in scripts.items():
     out = subprocess.run(["node", os.path.join(here, "js_side.mjs"), *(os.path.join(root, f) for f in files)], input=json.dumps(jobs),

@@ -1,0 +1,285 @@
+"A flat quantum fluid: its energies by scale, its vortices, the flow of energy between scales, and a loop that acts on its sound."
+module Fluid
+
+import ..QMKit: QMKit, Grid2D, Model, both, energy, fastest_fading, fits, flux, floats, frequency, imprint, invalid, look, settle, spectra, vortices, wavenumbers, @nonnegative, @positive
+import ..QMKit: bisect
+import AbstractFFTs: fft, ifft
+
+const CORE = 1 / 0.8249^2     # n = r²/(r² + CORE·ξ²) has the right slope in the middle of a vortex (Bradley and Anderson, PRX 2, 041001)
+const THIN = 1e-3             # the least density, as a share of the usual one, that a smooth flow is worked out with
+
+"""
+    flat(; a, omega, m = 1, hbar = 1)
+
+What a gas with the scattering length `a` becomes that a trap with the angular frequency `omega` squeezes flat: `thickness`, `√(ħ/mω)`, `strength`,
+`√(8π)·a/thickness`, and `g`, that times `ħ²/m`.
+"""
+function flat(; a, omega, m = 1, hbar = 1)
+    @positive a omega m hbar
+    a, omega, m, hbar = floats(a, omega, m, hbar)
+    thickness = sqrt(hbar / (m * omega))
+    strength = sqrt(8 * oftype(a, π)) * a / thickness
+    return (thickness = thickness, strength = strength, g = strength * hbar^2 / m)
+end
+
+middle(g) = first(g.x) + g.length / 2
+
+"A box with a flat bottom, `side` wide around the middle of the grid, and walls that climb to `height` over about `edge`."
+function box(grid::Grid2D, side::Real, height::Real; edge::Real = 1)
+    @positive side edge
+    far(x, y) = max(abs(x - middle(grid.gx)), abs(y - middle(grid.gy))) - side / 2
+    return height / 2 .* (1 .+ tanh.(far.(grid.x, transpose(grid.y)) ./ edge))
+end
+
+"The share of vortices whose nearest neighbour turns the same way: ½ for signs drawn by lot, less for pairs and more for groups."
+function likeness(vortices)
+    length(vortices) < 2 && return 0.5
+    same = count(eachindex(vortices)) do i
+        v = vortices[i]
+        near = argmin(j -> j == i ? Inf : (vortices[j].x - v.x)^2 + (vortices[j].y - v.y)^2, eachindex(vortices))
+        vortices[near].sign == v.sign
+    end
+    return same / length(vortices)
+end
+
+struct Gas{G<:Grid2D,T,A} <: Model
+    grid::G
+    g::T
+    density::T
+    m::T
+    hbar::T
+    mu::T
+    healing::T
+    speed::T
+    longest_step::T
+    k::NTuple{2,A}
+    slope::NTuple{2,A}
+    k2::A
+end
+Base.show(io::IO, gas::Gas) = print(io, "gas(g = ", gas.g, ", density = ", gas.density, ") on ", gas.grid)
+
+"""
+    gas(grid; g = 1, density = 1, m = 1, hbar = 1)
+
+A flat quantum fluid whose usual density is `density`, with the push `g|ψ|²` of its atoms on each other. It has `mu`, `healing`, `speed` (of sound) and
+`longest_step`, the longest step in time that leaves the fluid at rest in peace. What it does: `qm.frequency`, `qm.fastest_fading`, `qm.energy`, `qm.spectra`, `qm.vortices`,
+`qm.flux`, `qm.imprint`, `qm.settle` and `qm.Fluid.loop`.
+"""
+function gas(grid::Grid2D; g = 1, density = 1, m = 1, hbar = 1)
+    @positive g density m hbar
+    all(n -> n >= 4 && ispow2(n), size(grid)) || invalid("Fluid needs a power of two from 4 along each axis, got $(size(grid))")
+    _, g, density, m, hbar = floats(grid.dx, g, density, m, hbar)
+    kx, ky = wavenumbers(grid.gx), wavenumbers(grid.gy)
+    # A slope of the one wave that is its own opposite has no direction.
+    still(k) = [j == length(k) ÷ 2 + 1 ? zero(v) : v for (j, v) in enumerate(k)]
+    wide(x, y) = (x .* one.(transpose(y)), one.(x) .* transpose(y))
+    mu = g * density
+    # In a step the shortest wave turns by its kinetic energy, and by up to 2·arctan(mu·dt/ħ) more by the push. Half a turn in all is too much.
+    turn = hbar * oftype(mu, π)^2 * (1 / grid.dx^2 + 1 / grid.dy^2) / (2 * m)
+    longest = bisect(dt -> turn * dt + 2 * atan(mu * dt / hbar) - π, zero(mu), π / turn)
+    k = wide(kx, ky)
+    return Gas(grid, g, density, m, hbar, mu, hbar / sqrt(m * mu), sqrt(mu / m), oftype(mu, longest), k, wide(still(kx), still(ky)), k[1] .^ 2 .+ k[2] .^ 2)
+end
+
+"The angular frequency of sound with the wavenumber `k`, after Bogoliubov."
+function frequency(f::Gas, k)
+    free = (f.hbar * k)^2 / (2 * f.m)
+    return sqrt(free * (free + 2 * f.mu)) / f.hbar
+end
+
+"The rate beyond which a loop that looks every `time`, and holds its answer, feeds this wave: none from a quarter of a turn on."
+function fastest_fading(f::Gas, k, time)
+    @positive time
+    w = frequency(f, k)
+    turn = w * time
+    turn > 0 || return one(turn) / time
+    return turn < π / 2 ? cos(turn) * w^2 * time / (4 * sin(turn / 2)^2) : zero(turn) / time
+end
+
+wave(f::Gas, psi) = complex.(float.(fits(f.grid, psi)))
+"The slopes along `x` and `y` of what has these waves."
+slopes(f::Gas, waves) = map(k -> ifft(im .* k .* waves), f.slope)
+
+"`∫ħ²|∇ψ|²/2m + V|ψ|² + g(|ψ|² − n₀)²/2`, which is zero for the fluid at rest."
+function energy(f::Gas, psi; V = nothing)
+    psi = wave(f, psi)
+    n = abs2.(psi)
+    moving = f.hbar^2 / (2 * f.m) * sum(f.k2 .* abs2.(fft(psi))) / length(psi)
+    rest = f.g / 2 * sum(abs2, n .- f.density)
+    return (moving + rest + (isnothing(V) ? zero(rest) : sum(fits(f.grid, V) .* n))) * f.grid.dA
+end
+
+"""
+    spectra(gas, psi; inside = nothing)
+
+The energy by scale, in rings of wavenumbers `k`, so that the sum of a part times the width of a ring is its energy: `vortical`, of the flow `√n·v` around vortices, which has no
+divergence, `sound`, of that without curl, `pressure`, of the slopes of `√n`, and `squeezed`, of the squeezing, where `inside` weighs the places.
+"""
+function spectra(f::Gas, psi; inside = nothing)
+    psi, g = wave(f, psi), f.grid
+    isnothing(inside) || fits(g, inside)
+    size = abs.(psi)
+    s = map(d -> ifelse.(size .> 0, conj.(psi) .* d ./ max.(size, floatmin(f.mu)), zero(eltype(psi))), slopes(f, fft(psi)))
+    flow, press = map(d -> fft(imag.(d)), s), map(d -> fft(real.(d)), s)
+    dense = fft((size .^ 2 .- f.density) .* (isnothing(inside) ? 1 : inside))
+    along = abs2.(f.k[1] .* flow[1] .+ f.k[2] .* flow[2]) ./ ifelse.(f.k2 .> 0, f.k2, one(f.mu))
+    dx, dy = 2 * oftype(f.mu, π) / g.gx.length, 2 * oftype(f.mu, π) / g.gy.length
+    dk = max(dx, dy)
+    rings = floor(Int, min(g.nx * dx, g.ny * dy) / (2 * dk) + 1e-9)
+    kin, push = f.hbar^2 / (2 * f.m), f.g / 2
+    ring = floor.(Int, sqrt.(f.k2) ./ dk .+ 1 / 2)
+    function add(part, weight)
+        out = zeros(eltype(part), rings + 1)
+        for q in eachindex(ring)
+            ring[q] <= rings && (out[ring[q]+1] += part[q])
+        end
+        return out .* (weight * g.dA / length(psi) / dk)
+    end
+    return (k = collect(0:rings) .* dk, vortical = add(abs2.(flow[1]) .+ abs2.(flow[2]) .- along, kin), sound = add(along, kin),
+            pressure = add(abs2.(press[1]) .+ abs2.(press[2]), kin), squeezed = add(abs2.(dense), push))
+end
+
+"The places that the phase runs around once, `[(x, y, sign), …]`, in the squares of four points whose corners all have `inside` above 0."
+function vortices(f::Gas, psi; inside = nothing)
+    psi, g = wave(f, psi), f.grid
+    isnothing(inside) || fits(g, inside)
+    phase = angle.(psi)
+    wrap(d) = d > π ? d - 2π : d < -π ? d + 2π : d
+    out = NamedTuple{(:x, :y, :sign),Tuple{typeof(f.mu),typeof(f.mu),Int}}[]
+    for i in 1:g.nx, j in 1:g.ny
+        east, north = mod1(i + 1, g.nx), mod1(j + 1, g.ny)
+        at = ((i, j), (east, j), (east, north), (i, north))
+        turns = sum(wrap(phase[at[mod1(c + 1, 4)]...] - phase[at[c]...]) for c in 1:4)
+        abs(turns) > 1 || continue
+        isnothing(inside) || all(q -> inside[q...] > 0, at) || continue
+        # Where the plane through the four corners is zero.
+        a, b, c, d = (psi[q...] for q in at)
+        level, right, up = (a + b + c + d) / 4, (b + c - a - d) / 2, (c + d - a - b) / 2
+        det = real(right) * imag(up) - real(up) * imag(right)
+        u, v = iszero(det) ? (det, det) : ((real(up) * imag(level) - real(level) * imag(up)) / det, (real(level) * imag(right) - real(right) * imag(level)) / det)
+        push!(out, (x = g.x[i] + (clamp(u, -1 / 2, 1 / 2) + 1 / 2) * g.dx, y = g.y[j] + (clamp(v, -1 / 2, 1 / 2) + 1 / 2) * g.dy, sign = turns > 0 ? 1 : -1))
+    end
+    return out
+end
+
+"""
+    flux(gas, psi, scales; V = nothing, loop = nothing)
+
+For each wavenumber of `scales`, the density and the flow of momentum are smoothed with `e^{−k²/2K²}`. `held` is the energy of that smooth motion, and the other four add up to its rate of
+change: what comes `up` from smaller scales through the stresses that the smoothing hides, what the `pressure` does where the smooth flow spreads, and what the forces of `V`
+(`beams`) and of a loop's potential (`loop`) do.
+"""
+function flux(f::Gas, psi, scales; V = nothing, loop = nothing)
+    psi, g = wave(f, psi), f.grid
+    all(>(0), scales) || invalid("scales must be positive wavenumbers, got $scales")
+    n, s = abs2.(psi), slopes(f, fft(psi))
+    waves = fft(n)
+    flow = map(d -> fft(f.hbar .* imag.(conj.(psi) .* d)), s)
+    kin = f.hbar^2 / f.m
+    stress(a, b) = kin .* (fft(real.(conj.(s[a]) .* s[b])) .+ f.k[a] .* f.k[b] .* waves ./ 4)       # what of the component a of momentum is carried along b
+    push = f.g / 2 .* fft(n .^ 2)
+    tensor = (stress(1, 1) .+ push, stress(1, 2), stress(2, 2) .+ push)
+    force(U) = isnothing(U) ? nothing : map(d -> fft(-n .* real.(d)), slopes(f, fft(fits(g, U))))
+    beams, steer = force(V), force(loop)
+    each = map(collect(scales)) do K
+        blur = exp.(-f.k2 ./ (2 * K^2))
+        soft(w) = real.(ifft(w .* blur))
+        mass = f.m .* max.(soft(waves), THIN * f.density)
+        v = map(w -> soft(w) ./ mass, flow)
+        (xx, xy), (yx, yy) = map(c -> map(d -> real.(d), slopes(f, fft(c))), v)
+        Txx, Txy, Tyy = map(soft, tensor)
+        Rxx, Rxy, Ryy = Txx .- mass .* v[1] .^ 2, Txy .- mass .* v[1] .* v[2], Tyy .- mass .* v[2] .^ 2
+        work(F) = isnothing(F) ? zero(f.mu) : sum(v[1] .* soft(F[1]) .+ v[2] .* soft(F[2])) * g.dA
+        (held = sum(mass .* (v[1] .^ 2 .+ v[2] .^ 2)) / 2 * g.dA, up = sum((Rxx .- Ryy) ./ 2 .* (xx .- yy) .+ Rxy .* (xy .+ yx)) * g.dA,
+         pressure = sum((Rxx .+ Ryy) ./ 2 .* (xx .+ yy)) * g.dA, beams = work(beams), loop = work(steer))
+    end
+    return (held = [e.held for e in each], up = [e.up for e in each], pressure = [e.pressure for e in each], beams = [e.beams for e in each], loop = [e.loop for e in each])
+end
+
+"`θ₁(π(x + iy)/wide)` for a square lattice, but for a constant factor: zero at every place of the lattice, once around in phase."
+function theta(x, y, wide)
+    sum(0:7) do j
+        a = (2j + 1) * oftype(wide, π) / wide
+        (-1)^j * exp(-oftype(wide, π) * j * (j + 1)) .* (sin.(a .* x) .* transpose(cosh.(a .* y)) .+ im .* cos.(a .* x) .* transpose(sinh.(a .* y)))
+    end
+end
+
+"`psi` with `vortices`, each `(x, y, sign)`, in it, each with the flow that the four walls of a box make of it, `side` wide around the middle of the grid."
+function imprint(f::Gas, psi, vortices, side::Real)
+    @positive side
+    psi, g = copy(wave(f, psi)), f.grid
+    half = side / 2
+    cx, cy = middle(g.gx), middle(g.gy)
+    x, y = clamp.(g.x .- cx, -half, half), clamp.(g.y .- cy, -half, half)
+    for v in vortices
+        abs(v.sign) == 1 || invalid("the sign of a vortex is 1 or -1, got $(v.sign)")
+        X, Y = v.x - cx, v.y - cy
+        abs(X) < half && abs(Y) < half || invalid("a vortex must be inside the box, got $v")
+        # The flow between four walls is that of the vortex and its mirror images, and of theirs: a lattice twice as wide as the box.
+        for (u, w, way) in ((X, Y, v.sign), (-side - X, Y, -v.sign), (X, -side - Y, -v.sign), (-side - X, -side - Y, v.sign))
+            turn = sign.(theta(x .- u, y .- w, 2 * float(side)))
+            psi .*= way > 0 ? turn : conj.(turn)
+        end
+        r2 = (x .- X) .^ 2 .+ transpose(y .- Y) .^ 2
+        psi .*= sqrt.(r2 ./ (r2 .+ CORE * f.healing^2))
+    end
+    return psi
+end
+
+"Lets `psi` come to rest for a while in `V` at the chemical potential `mu`: steps of about `0.2ħ/mu` in imaginary time."
+function settle(f::Gas, psi, V, time::Real)
+    @positive time
+    psi, V = copy(wave(f, psi)), fits(f.grid, V)
+    steps = max(floor(Int, time * f.mu / (f.hbar / 5) + 1 / 2), 1)
+    tau = time / steps / f.hbar
+    fade = exp.(-tau * f.hbar^2 / (2 * f.m) .* f.k2)
+    press!() = psi .*= exp.(-tau / 2 .* (V .+ f.g .* abs2.(psi) .- f.mu))
+    for _ in 1:steps
+        press!()
+        psi .= ifft(fft(psi) .* fade)
+        press!()
+    end
+    return psi
+end
+
+mutable struct Loop{G<:Gas,T,A} <: Model
+    const gas::G
+    const gain::A
+    const time::T
+    const most::T
+    const delay::Int
+    last::Union{Nothing,A}
+    const waiting::Vector{A}
+end
+Base.show(io::IO, w::Loop) = print(io, "loop(time = ", w.time, ", delay = ", w.delay, ") on ", w.gas)
+
+"""
+    loop(gas, rate, time; most = Inf, delay = 0)
+
+A loop that looks at the density every `time`, with [`look`](@ref QMKit.look), and answers with a potential no deeper than `most`, `delay` looks late. `rate`, a number or a function of the wavenumber, is how fast
+sound shall fade, and where it is below 0 sound grows. No wave gets more than half of what [`fastest_fading`](@ref QMKit.fastest_fading) allows.
+"""
+function loop(f::Gas, rate, time::Real; most::Real = Inf, delay::Integer = 0)
+    @positive time most
+    @nonnegative delay
+    gain = map(f.k2) do k2
+        iszero(k2) && return zero(f.mu)
+        k = sqrt(k2)
+        asked = rate isa Number ? rate : rate(k)
+        isfinite(asked) || invalid("rate must be finite for every k above 0")
+        limit = fastest_fading(f, k, time) / 2
+        return oftype(f.mu, 2 * f.m * clamp(asked, -limit, limit) / (f.density * k2))
+    end
+    return Loop(f, gain, oftype(f.mu, time), oftype(f.mu, most), Int(delay), nothing, typeof(gain)[])
+end
+
+"The potential to go on with, after this look at the density. The first looks give none."
+function look(w::Loop, density)
+    now = convert(typeof(w.gain), collect(fits(w.gas.grid, density)))
+    push = isnothing(w.last) ? zero(now) : clamp.(real.(ifft(fft((now .- w.last) ./ w.time) .* w.gain)), -w.most, w.most)
+    w.last = now
+    push!(w.waiting, push)
+    return length(w.waiting) > w.delay ? popfirst!(w.waiting) : zero(now)
+end
+
+end

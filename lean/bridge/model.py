@@ -85,3 +85,152 @@ def arrow(m, hbar, t1, t2, a, y, b):
 
 def straight(t1, t2, a, b): return (a * t2 + b * t1) / (t1 + t2)
 def zone(m, hbar, t1, t2): return np.sqrt(2 * np.pi * hbar / (m * (t1 + t2) / (t1 * t2)))
+
+
+# Feedback.lean ----------------------------------------------------------------------------------------------------------------
+
+class Atom:
+    def __init__(self, strength, efficiency, heating, omega, m, hbar):
+        self.omega, self.m = omega, m
+        self.kick, self.seen, self.spring = hbar**2 * (strength + heating), 4 * efficiency * strength, m * omega**2
+        self.xp = self.kick / (self.spring + np.sqrt(self.spring**2 + self.seen * self.kick))
+        self.xx = np.sqrt(2 * self.xp / (self.seen * m))
+        self.pp = m * self.xx * (self.spring + self.seen * self.xp)
+        self.purity = np.sqrt(efficiency * strength / (strength + heating))
+        self.floor = self.spring * self.xx + self.seen * self.xx * self.xp / 2 + omega * self.xp
+
+    def usual(self, g):
+        return self.omega * g**2 / (np.sqrt(4 * self.omega**2 + g**2) + 2 * self.omega)
+
+    def wander(self, g, s):
+        w, m, bx = self.omega, self.m, self.seen * self.xx**2
+        pp = (self.seen * self.xp**2 + m**2 * (w**2 + s) * bx) / (2 * g)
+        return (pp / m + g * m * bx / 2 + self.seen * self.xx * self.xp) / (m * (w**2 + s)), pp, -m * bx / 2
+
+    def energy(self, g, s):
+        xx, pp, _ = self.wander(g, s)
+        return (pp + self.pp) / (2 * self.m) + self.m * self.omega**2 * (xx + self.xx) / 2
+
+    def push(self, t):
+        w, m = self.omega, self.m
+        return (1 - np.cos(w * t)) / (m * w * w), np.sin(w * t) / w, less(w * t) / (m * w**3)
+
+    def after(self, t, X, P, C):
+        """`ahead`, and then `afterXX`, `afterPP`, `afterXP`; with them how much of what the record says goes to the place and the momentum."""
+        w, m, K = self.omega, self.m, self.kick / self.omega
+        c, sn, one, two = np.cos(w * t), np.sin(w * t), less(w * t), less(2 * (w * t)) / 4
+        b, d, e, f = sn / (m * w), -m * w * sn, sn / w, (1 - c) / (m * w * w)
+        ux, up = X * e + C * f, C * e + P * f
+        xx = c * c * X + 2 * c * b * C + b * b * P + K * two / (m * w) ** 2
+        pp = d * d * X + 2 * d * c * C + c * c * P + K * (w * t - two)
+        xp = c * d * X + (c * c + b * d) * C + b * c * P + K * sn * sn / (2 * m * w)
+        var = e * ux + f * up + K * (2 * one - two) / (m * w * w) ** 2 + t / self.seen
+        gx = c * ux + b * up + K * (1 - c) * (1 - c) / (2 * m * m * w**3)
+        gp = d * ux + c * up + K * (two - one) / (m * w * w)
+        return xx - gx * gx / var, pp - gp * gp / var, xp - gx * gp / var, gx / var, gp / var
+
+
+def less(a): return a - np.sin(a)
+
+
+# Fluid.lean and FluidLoop.lean ------------------------------------------------------------------------------------------------
+
+def kick(V, s, psi): return turn(-(s * (V + np.abs(psi) ** 2 - 1)), psi)
+
+
+def fluidStep(V, W, dt, K, psi): return kick(W, dt / 2, K(kick(V, dt / 2, psi)))
+
+
+def longestStep(dx):
+    """Where `longest` and `2 arctan` make up π, by halving."""
+    low, high = 0.0, dx * dx / np.pi
+    for _ in range(80):
+        dt = (low + high) / 2
+        low, high = (dt, high) if np.pi**2 * dt / dx**2 + 2 * np.arctan(dt) < np.pi else (low, dt)
+    return low
+
+
+def lookLimit(w, t): return np.cos(w * t) * w**2 * t / (2 * (1 - np.cos(w * t))) if w * t < np.pi / 2 else 0.0     # look_limit, look_never
+def followedLimit(w, t): return w / 2 * (np.cos(w * t / 2) / np.sin(w * t / 2)) if w * t < np.pi else 0.0          # followed_fades
+
+
+def answer(gamma, x): return invX(invY(gamma * fwdY(fwdX(x))))
+
+
+class Fluid:
+    """n × n points, dx apart, with ħ = m = 1."""
+
+    def __init__(self, n, dx, dt):
+        self.n, self.dt, self.dk = n, dt, 2 * np.pi / (n * dx)
+        self.dA, self.axis = dx * dx, np.array([freq(n, b) * self.dk for b in range(n)])
+        self.kx, self.ky = np.meshgrid(self.axis, self.axis, indexing="ij")
+        self.k = np.sqrt(self.kx**2 + self.ky**2)
+
+    def run(self, psi, V, steps, rate=None, every=1):
+        """The loop looks after every so many steps and answers from its second look on."""
+        K = lambda f: kinetic2D(-self.axis**2 * self.dt / 2, -self.axis**2 * self.dt / 2, f)
+        U, before = np.zeros_like(V), None
+        gamma = None if rate is None else np.array([[2 * rate(k) / k**2 if k > 0 else 0.0 for k in row] for row in self.k])
+        for i in range(1, steps + 1):
+            psi = K(kick(V + U, self.dt / 2, psi))
+            if rate and i % every == 0:                   # a look, between the free flight and the second half kick, which leaves the density alone
+                now = np.abs(psi) ** 2
+                if before is not None:
+                    U = answer(gamma, (now - before) / (every * self.dt)).real
+                before = now
+            psi = kick(V + U, self.dt / 2, psi)
+        return psi, U
+
+    def spectra(self, psi):
+        """The parts of `along_across` and `flow_and_pressure`, added up in rings of k up to the edge of the grid."""
+        flat = np.where(2 * np.abs(self.axis) > (self.n - 1) * self.dk, 0, self.axis)       # the wave that is its own opposite has no slope
+        there = fwdY(fwdX(psi))
+        slope = [invX(invY(1j * k * there)) for k in np.meshgrid(flat, flat, indexing="ij")]
+        (a, b), (c, d) = ([fwdY(fwdX(part(np.conj(psi) * s) / np.abs(psi))) for s in slope] for part in (np.imag, np.real))
+        k2 = np.where(self.k > 0, self.k**2, 1)
+        parts = (np.abs(self.kx * a + self.ky * b) ** 2 / k2, np.abs(self.kx * b - self.ky * a) ** 2 / k2, np.abs(c) ** 2 + np.abs(d) ** 2)
+        still = np.where(self.k > 0, 0, np.abs(a) ** 2 + np.abs(b) ** 2)                    # a steady flow of everything counts as going round
+        ring = np.rint(self.k / self.dk).astype(int)
+        size = self.dA / self.n**2 / 2 / self.dk
+        return [np.array([p[ring == r].sum() * size for r in range(self.n // 2 + 1)]) for p in (parts[0], parts[1] + still, parts[2])]
+
+
+# Monitor.lean -----------------------------------------------------------------------------------------------------------------
+
+def exponential(A):
+    """e^A as a plain sum, after as many halvings as make A small."""
+    halvings = max(0, int(np.ceil(np.log2(np.abs(A).sum(axis=1).max() + 1e-300))) + 3)
+    out = term = np.eye(len(A), dtype=complex)
+    for n in range(1, 25):
+        term = term @ A * 0.5**halvings / n
+        out = out + term
+    for _ in range(halvings):
+        out = out @ out
+    return out
+
+
+def sandwich(A, B): return np.kron(A, B.T)               # ρ ↦ AρB, on the entries of ρ row by row
+
+
+def flow(G, J):
+    one = np.eye(len(G))
+    return sandwich(G, one) + sandwich(one, G.conj().T) + sum((sandwich(L, L.conj().T) for L in J), np.zeros((len(G) ** 2,) * 2))
+
+
+def watchedStep(H, looks, dt, hbar, rho):
+    """`looks` holds the jump, the efficiency and the record of each. The middles go first, as in `middle_out`."""
+    n, bare = len(H), []
+    for L, eta, y in looks:
+        c = np.trace(L) / n
+        L0 = L - c * np.eye(n)
+        H = H + 0.5j * hbar * (np.conj(c) * L0 - c * L0.conj().T)
+        bare.append((L0, eta, y - 2 * np.sqrt(eta) * c.real))
+    looks = bare
+    G = -1j * H / hbar - sum((L.conj().T @ L + eta * L @ L for L, eta, _ in looks), np.zeros((n, n))) / 2
+    half = exponential(dt / 2 * flow(G, [np.sqrt(1 - eta) * L for L, eta, _ in looks]))
+    kicks = [flow(np.sqrt(eta) * y * dt * L, []) for L, eta, y in looks]
+    out = half @ rho.ravel()
+    for K in [K / 2 for K in kicks[:-1]] + kicks[-1:] + [K / 2 for K in kicks[:-1]][::-1]:
+        out = exponential(K) @ out
+    out = (half @ out).reshape(n, n)
+    return out / np.trace(out)

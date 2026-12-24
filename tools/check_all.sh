@@ -59,6 +59,7 @@ step "JS suite: qmkit.js and wasm";     QMKIT_STRICT=1 node tests/js/test.mjs
 step "2D steps on the GPU";             node tests/js/webgpu.test.mjs   # on a GPU only where the npm package webgpu is there
 step "Formulas proved in lean/";        QMKIT_STRICT=1 "$venv/bin/python" lean/bridge/compare.py
 step "Feedback, derived with SymPy";    "$venv/bin/python" tests/symbolic/monitor.py; "$venv/bin/python" tests/symbolic/feedback.py
+step "Quantum fluid, derived with SymPy"; "$venv/bin/python" tests/symbolic/fluid.py
 step "CPU and GPU benchmark";           tools/build_wasm.sh demos/gpu/wasm; QMKIT_STRICT=1 node tests/js/gpu-page.test.mjs
 step "every demo on every backend";    QMKIT_STRICT=1 node tests/js/backends.test.mjs
 step "Documentation: examples";         for track in qmkit qmkit_rs; do MPLBACKEND=agg "$venv/bin/python" tests/docs/examples.py "$track"; done
@@ -115,7 +116,7 @@ fi
 
 if part wolfram; then
 step "Wolfram paclet"
-if [[ "$(wolframscript -code 1+1 2> /dev/null)" == 2 ]]; then wolframscript -file wolfram/Tests/run.wls
+if [[ "$(wolframscript -code 1+1 2> /dev/null)" == 2 ]]; then wolframscript -file wolfram/Tests/run.wls; wolframscript -file tests/symbolic/fluid.wls
 else skip Wolfram "there is no wolframscript with a licence on this machine"; fi
 fi
 

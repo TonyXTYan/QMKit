@@ -342,7 +342,7 @@ Abs[seen["state"][[1]]]^2                                   (* 0.8202 *)
 Re[look["follow", {1, 1}, seen["record"]][[1]]]             (* 0.9057  the same state, from the record alone *)
 ```
 
-`efficiency` is the share of the light that is seen, one number for all jumps or one for each, and 0 for a jump that nobody watches. `drives` are Hermitian matrices whose strengths can be new at each step, which is where feedback comes in: work out the strength from the state or the record so far, and give it to the next step as `drive`. `follow` is what an experiment does, which has a record and wants the state. The mean over many runs is what `evolve` gives, to second order in `dt`, or to first if jumps that do not commute are watched at once.
+`efficiency` is the share of the light that is seen, one number for all jumps or one for each, and 0 for a jump that nobody watches. `drives` are Hermitian matrices whose strengths can be new at each step, which is where feedback comes in: work out the strength from the state or the record so far, and give it to the next step as `drive`. `follow` is what an experiment does, which has a record and wants the state. The mean over many runs is what `evolve` gives. [Measurement and feedback](feedback.md) derives the equation, and says how a step is taken and how far off it is.
 
 ## Steering an oscillator
 
@@ -408,9 +408,7 @@ next = steps["step", hot, 1, loop["force", hot]];
 steps["follow", hot, next["record"]]["xx"]                  (* 6.3597  it was 7.5 *)
 ```
 
-Looking harder says more and heats more. Without other heating the gentlest look ends lowest, at $\hbar\omega/2\sqrt\eta$, but takes the longest to get there. With some, there is a best strength, which [Feedback cooling](https://tonyxtyan.github.io/QMKit/demo/feedback-cooling/) lets you find. [Calming a condensate](https://tonyxtyan.github.io/QMKit/demo/calm-condensate/) uses the same formulas for the slosh of a whole cloud.
-
-Papers write the strength of a measurement in at least four ways, a factor of 2, 4 or 8 apart. `conventions.convert` with the quantity [`measurement`](units.md#one-number-for-another) goes between them. The force here acts at once: a delay is not in these formulas.
+Looking harder says more and heats more, so there is a [best strength](feedback.md#the-best-strength), which [Feedback cooling](https://tonyxtyan.github.io/QMKit/demo/feedback-cooling/) lets you find by hand. [Measurement and feedback](feedback.md) derives these formulas and holds them against a density matrix. Papers write the strength in at least four ways, and `conventions.convert` with the quantity [`measurement`](units.md#one-number-for-another) goes between them.
 
 ## Counting quanta
 

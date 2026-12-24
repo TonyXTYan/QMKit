@@ -391,6 +391,27 @@ test("a promise is kept while a demo plays that needs all its time, and by a vie
     await picture;
   }
 });
+test("time goes on while a hand moves on the picture or a slider is drawn, however often they say so", async () => {
+  parse('<body><div id="s"></div></body>');
+  const slow = { ...named("quantum-fluid"), clock: { unit: "ms", pace: () => 1, step: 1, most: 0.05 } }; // each answer comes a moment later
+  slow.simulate = () => ({ t: 0, at: null, advance(by) { this.t += by; }, frame() { return { at: this.at }; }, hold(at) { this.at = at; }, set: () => true });
+  slow.pictures = { stage: { live: () => ({ flat: false, draw() {}, destroy() {} }) } };
+  for (const move of [(view, i) => view.act("hold", i), (view, i) => view.set({ rate: 20 + 10 * (i % 50) })]) {
+    const view = mount($("s"), slow, { worker: false });
+    settle([$("s")]);
+    await pass(3);
+    const from = view.t;
+    // A pointer tells of its moves faster than the run answers, so something new is always waiting.
+    for (let i = 0; i < 40; i++) {
+      move(view, i);
+      await pass(1);
+      move(view, i + 0.5);
+    }
+    assert.ok(view.t > from + 0.5, `only from ${from} to ${view.t}`);
+    await view.settled();
+    view.destroy();
+  }
+});
 test("a time far away is reached in pieces that leave the page its turns, however many they are", async () => {
   parse('<body><div id="s"></div></body>');
   for (const [name, t] of [["starlight", 900], ["zeno", 4000]]) {

@@ -34,7 +34,8 @@ function range(name, p, start) {
   return `${span}${/^([°%]|π$)/.test(high) ? "" : " "}${high}`;
 }
 function row(name, p, start) {
-  const values = p.kind === "range" ? cell(range(name, p, start)) : p.options.map(([value, words]) => (String(value) === String(words) ? `\`${value}\`` : `\`${value}\` ${cell(words)}`)).join(", ");
+  const some = p.kind === "several" ? "`none`, or any of these with a + between them: " : "";
+  const values = p.kind === "range" ? cell(range(name, p, start)) : some + p.options.map(([value, words]) => (String(value) === String(words) ? `\`${value}\`` : `\`${value}\` ${cell(words)}`)).join(", ");
   const label = `${text(p.label, start)}${p.advanced ? " (advanced)" : ""}`;
   return `| \`${name}\` | ${cell(label)} | ${values} | \`${p.value}\` |`;
 }

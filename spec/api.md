@@ -3,7 +3,7 @@
 This is the contract that every implementation meets: the 1D teaching toolkit, one particle on a 2D grid (`Grid2D`, `solve2d`, and `evolve2d` with a
 vector potential), and the physics behind the demos (`phase_space`, `hydrogen`, `qubit`, `bell`, `eraser`, `ghost`, `paths`, `hom`,
 `frames`, `lattice`, `grover`, `shor`, `ions`, `zeno`, `hbt`, `spin`, `condensate`, `teleport` and `bragg`), and small systems held in a matrix
-(`matrix`, `levels`, `density`, `lindblad`, `feedback`, `fock`, `cavity` and `hubbard`). Around the formulas stand `units`, `uncertainty` and `conventions`. N-D grids, `System`, `Hamiltonian` and
+(`matrix`, `levels`, `density`, `lindblad`, `feedback`, `fock`, `cavity` and `hubbard`), and a flat quantum fluid (`fluid`). Around the formulas stand `units`, `uncertainty` and `conventions`. N-D grids, `System`, `Hamiltonian` and
 Bragg potentials on a grid are step 2 of [`docs/design.md`](../docs/design.md) and are not built yet.
 
 Every implementation (Python `qmkit`, JavaScript `qmkit.js`, Rust through `qmkit_rs` and the wasm build, the Julia package `QMKit`, and the
@@ -260,8 +260,11 @@ On a periodic grid of at least 4 points:
 
 ## `evolve2d`
 
-* `evolve2d.split_step(grid, V, dt, m=1, hbar=1, mask=None, A=None)`: the same Strang splitting on a `Grid2D`, with `V`
-  and `mask` sampled on the grid. Both axes need a power-of-two number of points.
+* `evolve2d.split_step(grid, V, dt, m=1, hbar=1, mask=None, A=None, g=0)`: the same Strang splitting on a `Grid2D`, with `V`
+  and `mask` sampled on the grid. Both axes need a power-of-two number of points. With `g` the potential is `V + g|ψ|²`, for atoms that push on
+  each other (Gross and Pitaevskii). In half a step of the potential `|ψ|²` stays as it is, so that factor is exact.
+* `potential(V)`: a stepper for the same steps in another potential, which leaves the first as it is. It costs far less than a new one. In Rust
+  `set_potential(&v)` changes the stepper itself.
 * `A`, if given, is a pair of real arrays on the grid, the vector potential times the charge (`qA`, a momentum), and the
   Hamiltonian is `(p − A)²/2m + V`. The two components of the kinetic energy no longer commute, so each step is
   `V/2, x/2, y, x/2, V/2`. Along one axis `A` is a pure gauge, so each of those factors is exact, and the step is unitary
@@ -282,9 +285,9 @@ On a periodic grid of at least 4 points:
 In JavaScript only, a module of its own that imports `./qmkit.js`. It applies the phases that `evolve2d` works out, through WebGPU, in single
 precision. Python and Rust have no counterpart.
 
-* `await splitStep(options, { device })`: `options` as for `evolve2d.splitStep`, with the same errors, as a rejected promise. `device` is the
+* `await splitStep(options, { device, moving })`: `options` as for `evolve2d.splitStep`, with the same errors, as a rejected promise. `device` is the
   `GPUDevice` to use; without it all steppers share one, and `null` keeps to JavaScript. JavaScript takes over too if there is no WebGPU, if an axis has fewer
-  than 16 points or more than the device takes (2048 at least), or if the GPU refuses.
+  than 16 points or more than the device takes (2048 at least), or if the GPU refuses. `moving`, which is on wherever there is a `g`, is for a potential that changes.
 * `await gpuDevice(gpu=navigator.gpu)`: a device with the largest limits its adapter gives, or `null`.
 
 | Member of a stepper | |
@@ -296,6 +299,9 @@ precision. Python and Rust have no counterpart.
 | `await done()` | when the queue is empty |
 | `await interleaved()` | ψ as a `Float32Array`, real and imaginary parts in turn |
 | `await absorbed()` | what `load` emptied and `run` has filled, a `Float32Array` |
+| `setPotential(V)` | with `moving`: another potential from the next step on |
+| `follow(loop, every=1)` | with `moving`: from here on a [`fluid`](#fluid) loop looks at the density every `every` steps, which have to take its `time`, and adds its potential to `V`. All of it happens on the GPU. `load` starts it afresh, and `null` ends it |
+| `await answer()` | the potential that the loop gives now, a `Float32Array` |
 | `destroy()` | frees the memory on the GPU |
 | `device`, `wave`, `taken` | on the GPU only: the device, and the buffers of ψ (`array<vec2f>`) and of what is absorbed (`array<f32>`), laid out like the grid. They are storage buffers, so a shader of the same device can read them |
 
@@ -806,7 +812,7 @@ In Python and Julia the noise, the record and the drive are arrays, and a single
 | `gain`, `stiffness` | as given, or as chosen |
 | `force(state)` | the force for this state |
 | `wander`, `spread` | `{xx, pp, xp}` in the long run: of the estimated place and momentum, and of the oscillator itself, which is that and `variances` |
-| `energy` | the mean energy in the long run. It is above `floor` and tends to it as `gain` grows |
+| `energy` | the mean energy in the long run, always above `floor`. It tends to `floor` as `gain` grows if `stiffness` is left out. With a `stiffness` that stays the same it grows without end instead |
 
 The force acts at once and is not limited.
 
@@ -849,6 +855,36 @@ negative. A ring of two sites has one bond, not two.
 
 `hubbard.lobe(mu, filling=1)`: the largest `zJ/U` at which a lattice with `z` neighbours to each site is a Mott insulator with `filling` atoms on each site, in mean field:
 `(n − μ)(μ − n + 1)/(1 + μ)` for the chemical potential `μ` in units of `U`, from `n − 1` to `n`, and 0 outside.
+
+## `fluid`
+
+Atoms squeezed so flat that they move in a plane, all in one wave `ψ` with `iħ ∂ψ/∂t = (−ħ²∇²/2m + V + g|ψ|²) ψ`, which `evolve2d.split_step(..., g=g)` steps. This is what
+goes around the steps: walls, vortices to start with, what the energy is made of, and a loop that calms or feeds the sound. The guide is [`quantum-fluid.md`](../docs/quantum-fluid.md).
+
+* `fluid.flat(a, omega, m=1, hbar=1)`: what a trap with the angular frequency `omega` makes of atoms with the scattering length `a`: `thickness = √(ħ/mω)`, `strength = √(8π)·a/thickness` and
+  `g = strength·ħ²/m`.
+* `fluid.box(grid, side, height, edge=1)`: walls `height·(1 + tanh((max(|x|, |y|) − side/2)/edge))/2` around the middle of the grid.
+* `fluid.likeness(vortices)`: the share of vortices whose nearest neighbour turns the same way, and ½ for fewer than two.
+* `fluid.gas(grid, g=1, density=1, m=1, hbar=1)`: a fluid with `|ψ|² = density` where nothing is in the way, on a `Grid2D` with a power of two from 4 of points along each axis.
+  All sums over waves take the grid as closed on itself, and the wave that is its own opposite has no slope.
+
+| Member | Value |
+|---|---|
+| `mu`, `healing`, `speed` | `g·density`, `ħ/√(m·mu)` and `√(mu/m)` |
+| `longest_step` | the `dt` with `ħ(π²/dx² + π²/dy²)dt/2m + 2·arctan(mu·dt/ħ) = π`. With longer steps a fluid at rest boils |
+| `frequency(k)` | of sound: `√(ε(ε + 2mu))/ħ` with `ε = ħ²k²/2m` |
+| `fastest_fading(k, time)` | the `Γ` up to which a loop that looks every `time`, and holds its answer until the next look, calms a wave: `cos θ·ω²·time/(2(1 − cos θ))` with `θ = ω·time`, and 0 from `θ = π/2` on |
+| `energy(psi, V=None)` | `∫ ħ²\|∇ψ\|²/2m + g(\|ψ\|² − density)²/2 + V\|ψ\|²`, which is 0 for the fluid at rest |
+| `spectra(psi, inside=None)` | `{k, vortical, sound, pressure, squeezed}`: energy per unit of `k` in rings `dk` wide, the larger of the two axes'. `√n·v`, the flow, falls into a part across `k`, which is that of vortices, and one along it. `pressure` is that of `ħ\|∇√n\|`, and `squeezed` that of `g(n − density)²/2`, with `n − density` times `inside` first |
+| `vortices(psi, inside=None)` | a list of `{x, y, sign}`: the squares of four points that the phase runs around once, `sign` 1 if anticlockwise. Of a square with a corner where `inside` is not above 0 nothing is said. The place is where the plane through the four values is 0 |
+| `flux(psi, scales, V=None, loop=None)` | `{held, up, pressure, beams, loop}`, each one number for each of the `scales`. For a `K`, density and momentum are smoothed with `e^{−k²/2K²}` to `n̄`, `j̄`; `held` is the energy `∫ j̄²/2mn̄` of the smooth motion, and the other four add up to its rate of change: what smaller scales hand `up` through the stresses, the `pressure` where the smooth flow spreads, and the forces of the potentials `V` (`beams`) and `loop` |
+| `loop(rate, time, most=∞, delay=0)` | a loop: see below |
+| `imprint(psi, vortices, side)` | `ψ` with vortices put in, each with its flow between four walls `side` apart and a hole of the right slope in the middle |
+| `settle(psi, V, time)` | `ψ` after about that long in imaginary time, in steps of `0.2ħ/mu`, which takes out what does not belong. Vortices stay for a while |
+
+A loop has one member, `look(density)`, for every `time`: it gives the potential to add from then until the next look. That is, for each wave, `2mΓ(k)/(density·k²)` times the change since the last look over
+`time`, and then no deeper than `most`, either way. The sound then fades as `e^{−Γt}`, and grows where `rate`, the function `Γ(k)` or a number, is below 0. A wave gets at most half its `fastest_fading`, whatever `rate` says.
+The first look gives no potential, and with a `delay` each comes that many looks late. In the Wolfram Language `loop["look", density]` gives `{potential, loop}`, with the loop to go on with.
 
 ## Around a formula
 

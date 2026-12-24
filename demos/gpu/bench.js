@@ -135,13 +135,32 @@ export function slits(flux = null) {
 }
 
 /**
+ * What the quantum fluid demo opens with, by the library alone: 48 vortices in a box 228 healing lengths wide, on points one healing length
+ * apart, and a loop that takes the long sound out. It looks every two steps, so once to a picture.
+ */
+export function fluidBox(n = 256) {
+  const grid = qm.Grid2D.periodic({ n, length: n });
+  const gas = qm.fluid.gas({ grid });
+  const [side, dt, every] = [0.89 * n, 0.25, 2];
+  const V = qm.fluid.box({ grid, side, height: 5 });
+  // Places from a sequence that fills a square evenly, so that they are the same every time.
+  const place = (i, by) => (((i * by) % 1) - 0.5) * 0.9 * side;
+  const vortices = Array.from({ length: 48 }, (_, i) => ({ x: place(i + 0.5, 0.7548776662466927), y: place(i + 0.5, 0.5698402909980532), sign: i % 2 ? 1 : -1 }));
+  const still = gas.settle(V.map((v) => Math.sqrt(Math.max(1 - v, 0))), { V, time: 4 });
+  const psi = gas.settle(gas.imprint(still, { vortices, side }), { V, time: 2 });
+  const loop = { density: 1, rate: (k) => 0.05 * Math.exp(-((k / 0.75) ** 6)), time: every * dt };
+  return { options: { grid, V, dt, g: 1 }, psi, peak: 1, steps: 400, loop, every };
+}
+
+/**
  * A demo from start to end the way it plays, two steps to a picture with the wave back in the page each time. Gives the time of a
  * picture, the last wave and what the mask took. `told` hears the share that is done.
  */
-export async function play(backend, { options, psi, steps }, told = () => {}) {
+export async function play(backend, { options, psi, steps, loop = null, every }, told = () => {}) {
   const s = await backend.open(options);
   try {
     s.load(psi);
+    if (loop) s.follow(loop, every);
     const stretches = [];
     let data;
     for (let done = 0; done < steps;) {
@@ -166,8 +185,8 @@ export async function play(backend, { options, psi, steps }, told = () => {}) {
   }
 }
 
-/** Two results of `play` against each other: the wave and the clicks, against their peaks, and the probability that `run` gained or lost. */
-export function compare({ options: { grid } }, right, run) {
+/** Two results of `play` against each other: the wave and the clicks, against their peaks, and the share of the atoms that `run` gained or lost. */
+export function compare({ options: { grid }, psi }, right, run) {
   const { size } = grid;
   const half = (data, k) => Float64Array.from({ length: size }, (_, q) => data[2 * q + k]);
   let [click, most] = [0, 0];
@@ -176,5 +195,5 @@ export function compare({ options: { grid } }, right, run) {
     most = Math.max(most, right.taken[q]);
   }
   const [want, got] = [right, run].map(({ wave }) => ({ re: half(wave, 0), im: half(wave, 1) }));
-  return { wave: apart(run.wave, want), clicks: click / most, kept: grid.norm(got) ** 2 + grid.integrate(run.taken) - 1 };
+  return { wave: apart(run.wave, want), clicks: most > 0 ? click / most : 0, kept: (grid.norm(got) ** 2 + grid.integrate(run.taken)) / grid.norm(psi) ** 2 - 1 };
 }

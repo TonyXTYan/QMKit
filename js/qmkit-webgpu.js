@@ -16,6 +16,15 @@
 // 10⁸ at every step, and the norm drifts in proportion to time. In two parts the rest is far above the round-off of the product it is added
 // to, so it counts, and what error is left has no preferred sign. Written as plain products, a·coarse + a·rest is something a shader
 // compiler may turn into a·(coarse + rest), one float again; so they are fma calls. Whether a GPU fuses those or not, the result is good.
+//
+// Where atoms push on each other, V + g|ψ|², or V changes on the way, the shader works that phase u out itself, and hands it over in two parts
+// again, 1 and e^{iu} − 1. A loop of js/qmkit.js's `fluid` runs on the card too, so ψ has to come back only to be looked at:
+//
+//     const stepper = await webgpu.splitStep({ grid, V, dt, g });
+//     stepper.load(psi);
+//     stepper.follow(gas.loop({ rate, time: 2 * dt }), 2);      // a look every two steps
+//     stepper.setPotential(stirred);                            // another V from here on
+//     stepper.run(100);
 
 import * as qm from "./qmkit.js";
 
@@ -80,11 +89,8 @@ fn mul(a: vec2f, w: vec4f) -> vec2f {
 fn back(a: vec2f, w: vec4f) -> vec2f { return mul(a, vec4f(w.x, -w.y, w.z, -w.w)); }
 `;
 
-/**
- * One axis: lines of n points, `at` the WGSL for the place of point p of line g.x. `each` line may have phases of its own, `turn` says
- * whether another phase follows at every point, and `take` whether the mask's share of |ψ|² is written down before that.
- */
-function axisShader({ n, at, each = false, turn = false, take = false }) {
+/** The transform of the n points in workgroup memory `a`, there and back, as WGSL. `tw` holds the twiddles and `l` is the invocation. */
+function transform(n) {
   const lanes = Math.min(256, n / 4);
   const loop = (count, body) => `for (var b = l; b < ${count}u; b += ${lanes}u) {${body}}\n  workgroupBarrier();`;
   const stages = [];
@@ -111,6 +117,41 @@ function axisShader({ n, at, each = false, turn = false, take = false }) {
     let p0 = a[i0] + c2; let p2 = a[i0] - c2; let p1 = c1 + c3;
     let d = c1 - c3; let p3 = vec2f(-d.y, d.x);
     a[i0] = p0 + p1; a[i1] = p2 + p3; a[i2] = p0 - p1; a[i3] = p2 - p3;`)));
+  return { lanes, loop, forward: forward.join("\n  "), inverse: inverse.join("\n  "), room: `var<workgroup> a: array<vec2f, ${n}>;` };
+}
+
+/**
+ * e^{−iu}ψ with u from |ψ|² and the two potentials that change, `shift`, which the page writes, and `answer`, a loop's. The series is good to
+ * the last digit of a float up to an eighth of a turn, and the rest are whole quarters.
+ */
+const KICK = /* wgsl */ `
+@group(0) @binding(6) var<uniform> pace: vec4f;
+@group(0) @binding(7) var<storage, read> shift: array<f32>;
+@group(0) @binding(8) var<storage, read> answer: array<f32>;
+fn kick(z: vec2f, q: u32, loss: f32) -> vec2f {
+  let u = -pace.x * dot(z, z) * (1. - pace.y * loss) - pace.z * (shift[q] + answer[q]);
+  let k = round(u * 0.63661977);
+  let v = fma(-k, 1.5707963, u);
+  let w = v * v;
+  let less = -0.5 * w * (1. - w / 12. * (1. - w / 30. * (1. - w / 56.)));
+  let s = v * (1. - w / 6. * (1. - w / 20. * (1. - w / 42. * (1. - w / 72.))));
+  let p = z + vec2f(z.x * less - z.y * s, z.x * s + z.y * less);
+  switch (i32(k) & 3) {
+    case 1: { return vec2f(-p.y, p.x); }
+    case 2: { return -p; }
+    case 3: { return vec2f(p.y, -p.x); }
+    default: { return p; }
+  }
+}`;
+
+/**
+ * One axis: lines of n points, `at` the WGSL for the place of point p of line g.x. `each` line may have phases of its own, `turn` says
+ * whether another phase follows at every point, `kick` whether one that the shader works out does too, and `take` whether the mask's
+ * share of |ψ|² is written down before that.
+ */
+function axisShader({ n, at, each = false, turn = false, take = false, kick = false }) {
+  const { lanes, loop, forward, inverse, room } = transform(n);
+  const after = kick ? `kick(a[p], q, ${take ? "loss[q]" : "0."})` : "a[p]";
   return /* wgsl */ `
 @group(0) @binding(0) var<storage, read_write> psi: array<vec2f>;
 @group(0) @binding(1) var<storage, read> kin: array<vec4f>;
@@ -118,31 +159,66 @@ function axisShader({ n, at, each = false, turn = false, take = false }) {
 ${turn ? "@group(0) @binding(3) var<storage, read> turn: array<vec4f>;" : ""}
 ${take ? `@group(0) @binding(4) var<storage, read> loss: array<f32>;
 @group(0) @binding(5) var<storage, read_write> absorbed: array<f32>;` : ""}
-var<workgroup> a: array<vec2f, ${n}>;
+${room}
 ${MUL}
+${kick ? KICK : ""}
 @compute @workgroup_size(${lanes})
 fn main(@builtin(workgroup_id) g: vec3u, @builtin(local_invocation_index) l: u32) {
   ${loop(n, `let p = b; a[p] = psi[${at}];`)}
-  ${forward.join("\n  ")}
+  ${forward}
   ${loop(n, `a[b] = mul(a[b], kin[${each ? `g.x * ${n}u + b` : "b"}]);`)}
-  ${inverse.join("\n  ")}
+  ${inverse}
   for (var p = l; p < ${n}u; p += ${lanes}u) {
     let q = ${at};
     ${take ? "absorbed[q] += loss[q] * dot(a[p], a[p]);" : ""}
-    psi[q] = ${turn ? "mul(a[p], turn[q])" : "a[p]"};
+    psi[q] = ${turn ? `mul(${after}, turn[q])` : after};
   }
 }`;
 }
 
-const turnShader = /* wgsl */ `
-@group(0) @binding(0) var<storage, read_write> psi: array<vec2f>;
-@group(0) @binding(3) var<storage, read> turn: array<vec4f>;
-${MUL}
+/** The body of a shader that does something at every point q. */
+const everywhere = (body) => /* wgsl */ `
 @compute @workgroup_size(64)
 fn main(@builtin(global_invocation_id) g: vec3u, @builtin(num_workgroups) w: vec3u) {
   let q = g.y * w.x * 64u + g.x;
-  if (q < arrayLength(&psi)) { psi[q] = mul(psi[q], turn[q]); }
+  if (q < arrayLength(&psi)) { ${body} }
 }`;
+const turnShader = (kick) => /* wgsl */ `
+@group(0) @binding(0) var<storage, read_write> psi: array<vec2f>;
+@group(0) @binding(3) var<storage, read> turn: array<vec4f>;
+${MUL}
+${kick ? KICK : ""}
+${everywhere(`psi[q] = mul(${kick ? "kick(psi[q], q, 0.)" : "psi[q]"}, turn[q]);`)}`;
+
+// A loop on the card. A look writes the change of the density since the last one, over the time between, into `work`; there it goes to
+// waves along x, then along y and back with the gain of each wave in between, and back along x, where its real part, cut off at `most`,
+// is the potential.
+const lookShader = /* wgsl */ `
+@group(0) @binding(0) var<storage, read> psi: array<vec2f>;
+@group(0) @binding(1) var<storage, read_write> before: array<f32>;
+@group(0) @binding(2) var<storage, read_write> work: array<vec2f>;
+@group(0) @binding(3) var<uniform> often: vec4f;
+${everywhere("let n = dot(psi[q], psi[q]); work[q] = vec2f((n - before[q]) * often.x, 0.); before[q] = n;")}`;
+function wavesShader({ n, at, part }) {
+  const { lanes, loop, forward, inverse, room } = transform(n);
+  const [there, back] = [part !== "back", part !== "there"];
+  return /* wgsl */ `
+@group(0) @binding(0) var<storage, read_write> work: array<vec2f>;
+@group(0) @binding(1) var<storage, read> tw: array<vec4f>;
+${there && back ? "@group(0) @binding(2) var<storage, read> gain: array<f32>;" : ""}
+${there ? "" : `@group(0) @binding(2) var<storage, read_write> push: array<f32>;
+@group(0) @binding(3) var<uniform> most: vec4f;`}
+${room}
+${MUL}
+@compute @workgroup_size(${lanes})
+fn main(@builtin(workgroup_id) g: vec3u, @builtin(local_invocation_index) l: u32) {
+  ${loop(n, `let p = b; a[p] = work[${at}];`)}
+  ${there ? forward : ""}
+  ${there && back ? loop(n, `let p = b; a[p] *= gain[${at}];`) : ""}
+  ${back ? inverse : ""}
+  for (var p = l; p < ${n}u; p += ${lanes}u) { ${there ? `work[${at}] = a[p];` : `push[${at}] = clamp(a[p].x, -most.x, most.x);`} }
+}`;
+}
 
 const SMALLEST = 16;
 /** Why this device cannot take the grid, or null if it can. */
@@ -160,62 +236,101 @@ class GpuSplitStep2D {
   why = null;
   #buffers = [];
   #spare = new Map(); // buffers to read back through, by size
-  constructor(device, cpu) {
+  #tw; // the twiddles, the lines and the count of workgroups for a pass over all points, which a loop needs too
+  #from; // where js/qmkit.js keeps the wave that the forward transform leaves at each place, along x and along y
+  #lines;
+  #all;
+  #at = null; // the potential in the tables
+  #nothing = null; // zeros, for a stepper that follows no loop
+  #kicks; // the bind groups with a buffer for a loop's answer
+  #now;
+  #loop = null;
+  constructor(device, cpu, V, moving) {
     const { grid, dt, _gauge: gauge, _loss: loss } = cpu;
     const { nx, ny, size } = grid;
-    Object.assign(this, { device, grid, dt });
-    const constant = (data) => {
-      const b = this.#buffer(data.byteLength, GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST);
-      device.queue.writeBuffer(b, 0, data);
-      return b;
-    };
+    Object.assign(this, { device, grid, dt, moving });
+    const constant = (data, usage = GPUBufferUsage.STORAGE) => this.#constant(data, usage);
     const kept = GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC;
     this.wave = this.#buffer(8 * size, kept);
     this.taken = this.#buffer(4 * size, kept); // what the mask has absorbed, an array<f32>
     this.masked = loss !== null;
 
     // js/qmkit.js keeps its kinetic phases in bit-reversed order, with the axis first and then the line.
-    const kinetic = (n, plan, phases, lines) => {
+    const places = ({ rev }, n) => {
       const place = new Uint32Array(n);
-      plan.rev.forEach((f, b) => (place[f] = b));
-      const from = digitOrder(n).map((f) => place[f]);
-      return constant(twoParts(n * lines, (q) => {
-        const at = from[q % n] * lines + Math.floor(q / n);
-        return [phases.c[at], phases.s[at]];
-      }, 1 / n));
+      rev.forEach((f, b) => (place[f] = b));
+      return digitOrder(n).map((f) => place[f]);
     };
+    this.#from = [places(cpu._px, nx), places(cpu._py, ny)];
+    const kinetic = (n, from, phases, lines) => constant(twoParts(n * lines, (q) => {
+      const at = from[q % n] * lines + Math.floor(q / n);
+      return [phases.c[at], phases.s[at]];
+    }, 1 / n));
     const twiddles = (n) => constant(twoParts(n, (j) => [Math.cos((2 * Math.PI * j) / n), -Math.sin((2 * Math.PI * j) / n)]));
     const turning = (f, g) => constant(turns(f, g));
 
-    const pipeline = (code) => device.createComputePipeline({ layout: "auto", compute: { module: device.createShaderModule({ code }) } });
-    const bind = (p, count, entries) => ({
-      pipeline: p,
-      count,
-      group: device.createBindGroup({
-        layout: p.getBindGroupLayout(0),
-        entries: Object.entries(entries).map(([binding, buffer]) => ({ binding: Number(binding), resource: { buffer } })),
-      }),
-    });
+    const pipeline = (code) => this.#pipeline(code);
+    const bind = (p, count, entries) => this.#bind(p, count, entries);
     const alongX = { n: nx, at: `p * ${ny}u + g.x`, each: gauge !== null };
     const alongY = { n: ny, at: `g.x * ${ny}u + p`, each: gauge !== null };
     const take = this.masked;
     const books = take ? { 4: constant(Float32Array.from(loss)), 5: this.taken } : {};
-    const x = { 0: this.wave, 1: kinetic(nx, cpu._px, gauge?.x ?? cpu._kx, gauge ? ny : 1), 2: twiddles(nx) };
-    const y = { 0: this.wave, 1: kinetic(ny, cpu._py, gauge?.y ?? cpu._ky, gauge ? nx : 1), 2: twiddles(ny) };
+    this.#tw = [twiddles(nx), twiddles(ny)];
+    const x = { 0: this.wave, 1: kinetic(nx, this.#from[0], gauge?.x ?? cpu._kx, gauge ? ny : 1), 2: this.#tw[0] };
+    const y = { 0: this.wave, 1: kinetic(ny, this.#from[1], gauge?.y ?? cpu._ky, gauge ? nx : 1), 2: this.#tw[1] };
+    this.#lines = [{ n: nx, at: alongX.at, count: [ny] }, { n: ny, at: alongY.at, count: [nx] }];
+    this.#all = [Math.min(Math.ceil(size / 64), 32768), Math.ceil(size / 64 / 32768)];
 
-    // The passes of a step but its last, and the last, which ends in the potential. The two gauge changes at the ends go with that too.
-    const start = pipeline(turnShader);
-    this.start = bind(start, [Math.min(Math.ceil(size / 64), 32768), Math.ceil(size / 64 / 32768)], { 0: this.wave, 3: turning(cpu._half, gauge?.on) });
+    // What the shader's own phase is made of: how much of |ψ|², how much less of it the mask leaves for the second half, and of the potentials.
+    const own = (push, less, pace) => (moving ? { 6: constant(Float32Array.of(push, less, pace, 0), GPUBufferUsage.UNIFORM), 7: this.shift } : {});
+    if (moving) {
+      this.#at = Float64Array.from(V);
+      this.shift = this.#buffer(4 * size, kept); // V now less V at the start
+      this.#nothing = this.#buffer(4 * size, kept);
+    }
+
+    // The passes of a step but its last, and the last, which ends in the potential. The two gauge changes at the ends go with that too. With
+    // the mask, |ψ|² is less in the second of the two half steps of the push that `between` makes one of.
+    const [push, pace] = [cpu._push, cpu._pace];
+    const start = pipeline(turnShader(moving));
     const [close, lines, held] = gauge ? [alongX, ny, x] : [alongY, nx, y];
-    const last = pipeline(axisShader({ ...close, turn: true, take }));
-    this.between = bind(last, [lines], { ...held, ...books, 3: turning(cpu._full) });
-    this.end = bind(last, [lines], { ...held, ...books, 3: turning(cpu._last, gauge?.off) });
+    const last = pipeline(axisShader({ ...close, turn: true, take, kick: moving }));
+    const [first, full, closing] = [turning(cpu._half, gauge?.on), turning(cpu._full), turning(cpu._last, gauge?.off)];
+    const [one, whole, two] = [own(push / 2, 0, pace / 2), own(push, take ? 0.5 : 0, pace), own(push / 2, 0, pace / 2)];
+    this.#kicks = (answer) => {
+      const own = moving ? { 8: answer } : {};
+      return {
+        start: bind(start, this.#all, { 0: this.wave, 3: first, ...one, ...own }),
+        between: bind(last, [lines], { ...held, ...books, 3: full, ...whole, ...own }),
+        end: bind(last, [lines], { ...held, ...books, 3: closing, ...two, ...own }),
+      };
+    };
+    this.#now = this.#kicks(this.#nothing);
     this.passes = gauge
       ? [
           bind(pipeline(axisShader({ ...alongX, turn: true })), [ny], { ...x, 3: turning(gauge.toY) }),
           bind(pipeline(axisShader({ ...alongY, turn: true })), [nx], { ...y, 3: turning(gauge.toX) }),
         ]
       : [bind(pipeline(axisShader(alongX)), [ny], x)];
+  }
+  #pipeline(code) {
+    const { device } = this;
+    return device.createComputePipeline({ layout: "auto", compute: { module: device.createShaderModule({ code }) } });
+  }
+  #bind(pipeline, count, entries) {
+    return {
+      pipeline,
+      count,
+      group: this.device.createBindGroup({
+        layout: pipeline.getBindGroupLayout(0),
+        entries: Object.entries(entries).map(([binding, buffer]) => ({ binding: Number(binding), resource: { buffer } })),
+      }),
+    };
+  }
+  #constant(data, usage) {
+    const b = this.#buffer(data.byteLength, usage | GPUBufferUsage.COPY_DST);
+    this.device.queue.writeBuffer(b, 0, data);
+    return b;
   }
   #buffer(size, usage) {
     const b = this.device.createBuffer({ size, usage });
@@ -226,12 +341,63 @@ class GpuSplitStep2D {
     const data = pack(psi, this.grid.size);
     this.device.queue.writeBuffer(this.wave, 0, data);
     this.device.queue.writeBuffer(this.taken, 0, new Float32Array(this.grid.size));
+    if (this.#loop) this.#forget();
+  }
+  /** Another potential from here on. */
+  setPotential(V) {
+    asMoving(this, V);
+    this.device.queue.writeBuffer(this.shift, 0, Float32Array.from(V, (v, q) => v - this.#at[q]));
+  }
+  /** From here on the card looks at the density every so many steps itself and answers as `loop`, one of js/qmkit.js's fluid, would. Null ends it. */
+  follow(loop, every = 1) {
+    this.#loop?.buffers.forEach((b) => {
+      b.destroy();
+      this.#buffers.splice(this.#buffers.indexOf(b), 1);
+    });
+    this.#loop = null;
+    this.#now = this.#kicks(this.#nothing);
+    if (!loop) return;
+    asLoop(this, loop, every);
+    const { grid: { size, nx, ny } } = this;
+    const held = this.#buffers.length;
+    const kept = GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC;
+    const [before, work] = [this.#buffer(4 * size, kept), this.#buffer(8 * size, kept)];
+    // One for each look on its way: a late loop writes one and answers with an older one.
+    const answers = Array.from({ length: loop.delay + 1 }, () => this.#buffer(4 * size, kept));
+    const uniform = (v) => this.#constant(Float32Array.of(v, 0, 0, 0), GPUBufferUsage.UNIFORM);
+    // The gain of each wave stands where the forward transforms leave that wave, with the 1/n of the way back. The loop's own table goes line by
+    // line of y.
+    const [fx, fy] = this.#from;
+    const gain = this.#constant(Float32Array.from({ length: size }, (_, q) => loop._gain[fy[q % ny] * nx + fx[Math.floor(q / ny)]] / size), GPUBufferUsage.STORAGE);
+    const look = this.#pipeline(lookShader);
+    const looks = [0, 1 / loop.time].map((often) => this.#bind(look, this.#all, { 0: this.wave, 1: before, 2: work, 3: uniform(often) }));
+    const [x, y] = this.#lines;
+    const waves = [
+      this.#bind(this.#pipeline(wavesShader({ ...x, part: "there" })), x.count, { 0: work, 1: this.#tw[0] }),
+      this.#bind(this.#pipeline(wavesShader({ ...y, part: "both" })), y.count, { 0: work, 1: this.#tw[1], 2: gain }),
+    ];
+    const back = this.#pipeline(wavesShader({ ...x, part: "back" }));
+    const most = uniform(Math.min(loop.most, 3e38));
+    this.#loop = {
+      every, answers, looks, waves,
+      writes: answers.map((push) => this.#bind(back, x.count, { 0: work, 1: this.#tw[0], 2: push, 3: most })),
+      kicks: answers.map((answer) => this.#kicks(answer)),
+      buffers: this.#buffers.slice(held),
+    };
+    this.#forget();
+  }
+  #forget() {
+    const { answers, kicks } = this.#loop;
+    Object.assign(this.#loop, { seen: 0, steps: 0 });
+    for (const b of answers) this.device.queue.writeBuffer(b, 0, new Float32Array(this.grid.size));
+    this.#now = kicks[0];
   }
   run(steps = 1) {
     whole(steps);
     // Few steps to a submission on a large grid, so that a browser's watchdog never sees one long job.
     const most = Math.min(64, Math.max(1, Math.floor(2 ** 24 / this.grid.size)));
-    for (let done = 0; done < steps;) {
+    const loop = this.#loop;
+    for (let done = 0, open = false; done < steps;) {
       const encoder = this.device.createCommandEncoder();
       const pass = encoder.beginComputePass();
       const go = ({ pipeline, group, count }) => {
@@ -239,11 +405,19 @@ class GpuSplitStep2D {
         pass.setBindGroup(0, group);
         pass.dispatchWorkgroups(...count);
       };
-      if (done === 0) go(this.start);
       for (const to = Math.min(steps, done + most); done < to;) {
+        if (!open) go(this.#now.start);
         done++;
         this.passes.forEach(go);
-        go(done < steps ? this.between : this.end);
+        const look = loop && ++loop.steps % loop.every === 0;
+        open = done < steps && !look;
+        go(open ? this.#now.between : this.#now.end);
+        if (!look) continue;
+        const { length } = loop.answers;
+        go(loop.looks[loop.seen > 0 ? 1 : 0]);
+        loop.waves.forEach(go);
+        go(loop.writes[loop.seen % length]);
+        this.#now = loop.kicks[++loop.seen % length]; // the oldest, which is this one where there is no delay
       }
       pass.end();
       this.device.queue.submit([encoder.finish()]);
@@ -267,6 +441,10 @@ class GpuSplitStep2D {
   }
   absorbed() {
     return this.#read(this.taken);
+  }
+  /** The potential that a loop gives now. */
+  answer() {
+    return this.#loop ? this.#read(this.#loop.answers[this.#loop.seen % this.#loop.answers.length]) : Promise.resolve(new Float32Array(this.grid.size));
   }
   done() {
     return this.device.queue.onSubmittedWorkDone();
@@ -295,8 +473,12 @@ class GpuSplitStep2D {
 /** The same members on js/qmkit.js, in double precision. */
 class CpuSplitStep2D {
   on = "cpu";
-  constructor(cpu, why) {
-    Object.assign(this, { why, grid: cpu.grid, dt: cpu.dt, stepper: cpu, masked: cpu._loss !== null });
+  #V;
+  #loop = null;
+  #answer = null;
+  constructor(cpu, why, V, moving) {
+    Object.assign(this, { why, grid: cpu.grid, dt: cpu.dt, stepper: cpu, masked: cpu._loss !== null, moving });
+    this.#V = V;
     this.load(new Float64Array(this.grid.size));
   }
   load(psi) {
@@ -304,10 +486,37 @@ class CpuSplitStep2D {
     const { re, im } = parts(psi, size);
     this.psi = { re: Float64Array.from(re), im: im ? Float64Array.from(im) : new Float64Array(size) };
     this.taken = new Float64Array(size);
+    if (this.#loop) this.follow(this.#loop.loop, this.#loop.every);
+  }
+  #put() {
+    this.stepper = this.stepper.potential(this.#answer ? this.#V.map((v, q) => v + this.#answer[q]) : this.#V);
+  }
+  setPotential(V) {
+    asMoving(this, V);
+    this.#V = Float64Array.from(V);
+    this.#put();
+  }
+  follow(loop, every = 1) {
+    if (loop) asLoop(this, loop, every);
+    this.#loop = loop ? { loop, every, steps: 0, fresh: loop.again() } : null;
+    this.#answer = null;
+    if (this.moving) this.#put();
   }
   run(steps = 1) {
     whole(steps);
-    this.psi = this.stepper.step(this.psi, steps, this.taken);
+    const loop = this.#loop;
+    for (let left = steps; left > 0;) {
+      const now = loop ? Math.min(left, loop.every - (loop.steps % loop.every)) : left;
+      this.psi = this.stepper.step(this.psi, now, this.taken);
+      left -= now;
+      if (!loop || (loop.steps += now) % loop.every) continue;
+      const { re, im } = this.psi;
+      this.#answer = loop.fresh.look(re.map((a, q) => a * a + im[q] * im[q]));
+      this.#put();
+    }
+  }
+  async answer() {
+    return Float32Array.from(this.#answer ?? new Float32Array(this.grid.size));
   }
   async interleaved() {
     return pack(this.psi, this.grid.size);
@@ -317,13 +526,28 @@ class CpuSplitStep2D {
   }
   async done() {}
   async step(psi, steps = 1, absorbed = null) {
-    return this.stepper.step(psi, steps, absorbed);
+    if (!this.#loop) return this.stepper.step(psi, steps, absorbed);
+    fits(absorbed, this.grid.size);
+    this.load(psi);
+    this.run(steps);
+    absorbed?.forEach((v, q) => (absorbed[q] = v + this.taken[q]));
+    return this.psi;
   }
   destroy() {}
 }
 
 function whole(steps) {
   if (!Number.isInteger(steps) || steps < 1) throw new RangeError(`steps must be a positive integer, got ${steps}`);
+}
+function asMoving({ moving, grid: { size } }, V) {
+  if (!moving) throw new RangeError("ask splitStep for a stepper with moving: true to change its potential");
+  if (V && V.length !== size) throw new RangeError(`V must have one value per grid point (${size})`);
+}
+function asLoop(stepper, loop, every) {
+  asMoving(stepper);
+  whole(every);
+  if (loop._gain?.length !== stepper.grid.size) throw new RangeError("the loop is for another grid");
+  if (Math.abs(every * stepper.dt - loop.time) > 1e-9 * loop.time) throw new RangeError(`${every} steps take ${every * stepper.dt} and the loop looks every ${loop.time}`);
 }
 function fits(absorbed, size) {
   if (absorbed && absorbed.length !== size) throw new RangeError(`absorbed must have ${size} values`);
@@ -362,19 +586,22 @@ function sharedDevice() {
 
 /**
  * A stepper for the arguments of qm.evolve2d.splitStep, on the GPU if that can be. `device` is the GPUDevice to use, by default one that
- * all steppers share, and null keeps to JavaScript. The stepper's `on` says "gpu" or "cpu", and `why` the reason for the latter.
+ * all steppers share, and null keeps to JavaScript. The stepper's `on` says "gpu" or "cpu", and `why` the reason for the latter. With
+ * `moving` it has `setPotential` and `follow`, as it has with a `g` anyway.
  */
-export async function splitStep(options, { device } = {}) {
+export async function splitStep(options, { device, moving = false } = {}) {
+  moving ||= Boolean(options.g); // the tables of phases have no room for g|ψ|²
   const cpu = qm.evolve2d.splitStep(options); // checks the arguments and works out the phases
+  const { V } = options;
   const asked = device !== undefined;
   if (!asked) device = await sharedDevice();
-  if (!device) return new CpuSplitStep2D(cpu, asked ? "asked to" : "there is no WebGPU here");
+  if (!device) return new CpuSplitStep2D(cpu, asked ? "asked to" : "there is no WebGPU here", V, moving);
   const why = unfit(device, cpu.grid);
-  if (why) return new CpuSplitStep2D(cpu, why);
+  if (why) return new CpuSplitStep2D(cpu, why, V, moving);
   for (const kind of ["validation", "out-of-memory", "internal"]) device.pushErrorScope(kind);
-  const stepper = new GpuSplitStep2D(device, cpu);
+  const stepper = new GpuSplitStep2D(device, cpu, V, moving);
   const wrong = (await Promise.all([1, 2, 3].map(() => device.popErrorScope()))).find((e) => e);
   if (!wrong) return stepper;
   stepper.destroy();
-  return new CpuSplitStep2D(cpu, `the GPU refused: ${wrong.message}`);
+  return new CpuSplitStep2D(cpu, `the GPU refused: ${wrong.message}`, V, moving);
 }

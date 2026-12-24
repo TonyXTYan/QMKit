@@ -1,0 +1,261 @@
+"""A flat quantum fluid: its energies by scale, its vortices, the flow of energy between scales, and a loop that acts on its sound (spec/api.md, `fluid`)."""
+
+import math
+from collections import deque
+
+import numpy as np
+
+from ._check import count_of, positive
+from .condensate import _bisect as bisect
+from .grid2d import Grid2D
+
+_CORE = 1 / 0.8249**2  # n = r²/(r² + _CORE·ξ²) has the right slope in the middle of a vortex (Bradley and Anderson, PRX 2, 041001)
+_THIN = 1e-3  # the least density, as a share of the usual one, that a smooth flow is worked out with
+
+
+def flat(a, omega, m=1.0, hbar=1.0):
+    positive(a=a, omega=omega, m=m, hbar=hbar)
+    thickness = math.sqrt(hbar / (m * omega))
+    strength = math.sqrt(8 * math.pi) * a / thickness
+    return {"thickness": thickness, "strength": strength, "g": strength * hbar**2 / m}
+
+
+def _middle(grid):
+    return tuple(float(g.x[0]) + g.length / 2 for g in (grid.gx, grid.gy))
+
+
+def box(grid, side, height, edge=1.0):
+    positive(side=side, edge=edge)
+    x, y = (np.abs(v - c) for v, c in zip((grid.x, grid.y), _middle(grid)))
+    return height / 2 * (1 + np.tanh((np.maximum.outer(x, y) - side / 2) / edge))
+
+
+def likeness(vortices):
+    if len(vortices) < 2:
+        return 0.5
+    x, y, sign = (np.array([v[name] for v in vortices], dtype=float) for name in ("x", "y", "sign"))
+    far = np.subtract.outer(x, x) ** 2 + np.subtract.outer(y, y) ** 2
+    np.fill_diagonal(far, np.inf)
+    return float(np.mean(sign[np.argmin(far, axis=1)] == sign))
+
+
+class Gas:
+    """`density` is the usual one, n₀, and the push of the atoms on each other is g|ψ|²."""
+
+    def __init__(self, grid, g=1.0, density=1.0, m=1.0, hbar=1.0):
+        if not isinstance(grid, Grid2D):
+            raise ValueError("fluid needs a Grid2D")
+        positive(g=g, density=density, m=m, hbar=hbar)
+        for n in grid.shape:
+            if n < 4 or n & (n - 1):
+                raise ValueError(f"fluid needs a power of two from 4 along each axis, got {n}")
+        self.grid, self.g, self.density, self.m, self.hbar = grid, float(g), float(density), float(m), float(hbar)
+        self.mu = self.g * self.density
+        self.healing = self.hbar / math.sqrt(self.m * self.mu)
+        self.speed = math.sqrt(self.mu / self.m)
+        ks = [2 * math.pi * np.fft.fftfreq(a.n, a.dx) for a in (grid.gx, grid.gy)]
+        self._k = np.meshgrid(*ks, indexing="ij")
+        # The one wave that is its own opposite has no slope.
+        self._slope = np.meshgrid(*(np.where(np.arange(a.n) == a.n // 2, 0.0, k) for a, k in zip((grid.gx, grid.gy), ks)), indexing="ij")
+        self._k2 = self._k[0] ** 2 + self._k[1] ** 2
+        # In a step the shortest wave turns by its kinetic energy, and by up to 2·arctan(mu·dt/ħ) more by the push. Half a turn in all is too much.
+        turn = self.hbar * float(self._k2.max()) / (2 * self.m)
+        self.longest_step = bisect(lambda dt: turn * dt + 2 * math.atan(self.mu * dt / self.hbar) - math.pi, 0.0, math.pi / turn)
+
+    def frequency(self, k):
+        """Of sound with the wavenumber k, after Bogoliubov."""
+        free = (self.hbar * np.asarray(k, dtype=float)) ** 2 / (2 * self.m)
+        w = np.sqrt(free * (free + 2 * self.mu)) / self.hbar
+        return float(w) if w.ndim == 0 else w
+
+    def fastest_fading(self, k, time):
+        """The rate beyond which a loop that looks every `time`, and holds its answer, feeds this wave: none from a quarter of a turn on."""
+        positive(time=time)
+        w = np.asarray(self.frequency(k))
+        turn = w * time
+        out = np.full(w.shape, 1 / float(time))
+        np.divide(np.cos(turn) * w * w * time, 4 * np.sin(turn / 2) ** 2, out=out, where=(turn > 0) & (turn < math.pi / 2))
+        out = np.where(turn < math.pi / 2, out, 0.0)
+        return float(out) if out.ndim == 0 else out
+
+    def _wave(self, psi):
+        return self.grid._check(np.asarray(psi, dtype=complex))
+
+    def _real(self, f):
+        return self.grid._check(np.asarray(f, dtype=float))
+
+    def _slopes(self, f):
+        f = np.fft.fft2(f)
+        return [np.fft.ifft2(1j * k * f) for k in self._slope]
+
+    def energy(self, psi, V=None):
+        psi = self._wave(psi)
+        n = np.abs(psi) ** 2
+        moving = self.hbar**2 / (2 * self.m) * float(np.sum(self._k2 * np.abs(np.fft.fft2(psi)) ** 2)) / psi.size
+        rest = self.g / 2 * (n - self.density) ** 2
+        return (moving + float(np.sum(rest if V is None else rest + self._real(V) * n))) * self.grid.dA
+
+    def spectra(self, psi, inside=None):
+        psi, grid = self._wave(psi), self.grid
+        size = np.abs(psi)
+        slopes = [np.divide(np.conj(psi) * s, size, out=np.zeros_like(psi), where=size > 0) for s in self._slopes(psi)]
+        flow, press = ([np.fft.fft2(f) for f in part] for part in ([s.imag for s in slopes], [s.real for s in slopes]))
+        dense = np.fft.fft2((size**2 - self.density) * (1 if inside is None else self._real(inside)))
+        along = np.abs(self._k[0] * flow[0] + self._k[1] * flow[1]) ** 2 / np.where(self._k2 > 0, self._k2, 1)
+        whole = np.abs(flow[0]) ** 2 + np.abs(flow[1]) ** 2
+        dk = max(grid.gx.dk, grid.gy.dk)
+        rings = math.floor(min(grid.nx * grid.gx.dk, grid.ny * grid.gy.dk) / (2 * dk) + 1e-9)
+        ring = np.floor(np.sqrt(self._k2) / dk + 0.5).astype(int).ravel()
+        kin = self.hbar**2 / (2 * self.m)
+        out = {"k": dk * np.arange(rings + 1)}
+        for name, weight, part in (("vortical", kin, whole - along), ("sound", kin, along), ("pressure", kin, np.abs(press[0]) ** 2 + np.abs(press[1]) ** 2),
+                                   ("squeezed", self.g / 2, np.abs(dense) ** 2)):
+            out[name] = np.bincount(ring, part.ravel(), rings + 1)[:rings + 1] * weight * grid.dA / psi.size / dk
+        return out
+
+    def vortices(self, psi, inside=None):
+        psi, grid = self._wave(psi), self.grid
+        phase = np.angle(psi)
+
+        def corners(f):  # of each square of four points, once around it, with the grid closed on itself
+            east = np.roll(f, -1, 0)
+            return f, east, np.roll(east, -1, 1), np.roll(f, -1, 1)
+
+        around = corners(phase)
+        turns = sum(np.where(d > math.pi, d - 2 * math.pi, np.where(d < -math.pi, d + 2 * math.pi, d)) for d in (around[(i + 1) % 4] - around[i] for i in range(4)))
+        found = np.abs(turns) > 1
+        if inside is not None:
+            for f in corners(self._real(inside)):
+                found &= f > 0
+        a, b, c, d = corners(psi)
+        out = []
+        for i, j in np.argwhere(found):
+            # Where the plane through the four corners is zero.
+            here = [v[i, j] for v in (a, b, c, d)]
+            level, east, north = sum(here) / 4, (here[1] + here[2] - here[0] - here[3]) / 2, (here[2] + here[3] - here[0] - here[1]) / 2
+            det = east.real * north.imag - north.real * east.imag
+            at = (0.0, 0.0)
+            if det != 0:
+                at = ((north.real * level.imag - level.real * north.imag) / det, (level.real * east.imag - east.real * level.imag) / det)
+            u, v = (min(max(w, -0.5), 0.5) + 0.5 for w in at)
+            out.append({"x": float(grid.x[i] + u * grid.dx), "y": float(grid.y[j] + v * grid.dy), "sign": 1 if turns[i, j] > 0 else -1})
+        return out
+
+    def flux(self, psi, scales, V=None, loop=None):
+        psi, grid = self._wave(psi), self.grid
+        scales = np.atleast_1d(np.asarray(scales, dtype=float))
+        if not np.all(scales > 0):
+            raise ValueError(f"scales must be positive wavenumbers, got {scales}")
+        n, slopes = np.abs(psi) ** 2, self._slopes(psi)
+        waves = np.fft.fft2(n)
+        flow = [self.hbar * np.fft.fft2((np.conj(psi) * s).imag) for s in slopes]  # of momentum
+        kin = self.hbar**2 / self.m
+
+        def stress(a, b):
+            """What of the component a of momentum is carried along b, less the part along the diagonal that the push adds."""
+            return kin * (np.fft.fft2((np.conj(slopes[a]) * slopes[b]).real) + self._k[a] * self._k[b] * waves / 4)
+
+        push = self.g / 2 * np.fft.fft2(n * n)
+        T = [[stress(0, 0) + push, stress(0, 1)], [None, stress(1, 1) + push]]
+
+        def force(U):
+            return None if U is None else [np.fft.fft2(-n * s.real) for s in self._slopes(self._real(U))]
+
+        beams, steer = force(V), force(loop)
+        out = {name: np.zeros(len(scales)) for name in ("held", "up", "pressure", "beams", "loop")}
+        for at, K in enumerate(scales):
+            blur = np.exp(-self._k2 / (2 * K * K))
+
+            def soft(f):
+                return np.fft.ifft2(f * blur).real
+
+            mass = self.m * np.maximum(soft(waves), _THIN * self.density)
+            v = [soft(f) / mass for f in flow]
+            (xx, xy), (yx, yy) = ([s.real for s in self._slopes(c)] for c in v)  # how component one changes along two
+            Rxx, Rxy, Ryy = (soft(T[a][b]) - mass * v[a] * v[b] for a, b in ((0, 0), (0, 1), (1, 1)))
+            lean = (Rxx - Ryy) / 2
+            out["held"][at] = np.sum(mass * (v[0] ** 2 + v[1] ** 2)) / 2
+            out["up"][at] = np.sum(lean * (xx - yy) + Rxy * (xy + yx))
+            out["pressure"][at] = np.sum((Rxx + Ryy) / 2 * (xx + yy))
+            for name, F in (("beams", beams), ("loop", steer)):
+                if F is not None:
+                    out[name][at] = np.sum(v[0] * soft(F[0]) + v[1] * soft(F[1]))
+        return {name: f * grid.dA for name, f in out.items()}
+
+    def loop(self, rate, time, most=math.inf, delay=0):
+        return Loop(self, rate, time, most, delay)
+
+    def imprint(self, psi, vortices, side):
+        psi, grid = np.array(self._wave(psi)), self.grid
+        positive(side=side)
+        cx, cy = _middle(grid)
+        x, y = (np.clip(v - c, -side / 2, side / 2) for v, c in ((grid.x, cx), (grid.y, cy)))
+        soft = _CORE * self.healing**2
+        for vortex in vortices:
+            X, Y, sign = vortex["x"] - cx, vortex["y"] - cy, vortex["sign"]
+            if sign not in (1, -1):
+                raise ValueError(f"the sign of a vortex is 1 or -1, got {sign!r}")
+            if not (abs(X) < side / 2 and abs(Y) < side / 2):
+                raise ValueError(f"a vortex must be inside the box, got {vortex}")
+            # The flow between four walls is that of the vortex and its mirror images, and of theirs: a lattice twice as wide as the box.
+            for u, v, way in ((X, Y, sign), (-side - X, Y, -sign), (X, -side - Y, -sign), (-side - X, -side - Y, sign)):
+                f = _theta(x - u, y - v, 2 * side)
+                r = np.abs(f)
+                f = np.divide(f, r, out=np.zeros_like(f), where=r > 0)
+                psi *= f if way > 0 else np.conj(f)
+            r2 = np.add.outer((x - X) ** 2, (y - Y) ** 2)
+            psi *= np.sqrt(r2 / (r2 + soft))
+        return psi
+
+    def settle(self, psi, V, time):
+        psi, V = np.array(self._wave(psi)), self._real(V)
+        positive(time=time)
+        steps = max(math.floor(time * self.mu / (0.2 * self.hbar) + 0.5), 1)
+        step = time / steps / self.hbar
+        fade = np.exp(-step * self.hbar**2 * self._k2 / (2 * self.m))
+        for _ in range(steps):
+            for last in (False, True):
+                psi *= np.exp(-step / 2 * (V + self.g * np.abs(psi) ** 2 - self.mu))
+                if not last:
+                    psi = np.fft.ifft2(np.fft.fft2(psi) * fade)
+        return psi
+
+
+def _theta(x, y, wide):
+    """θ₁(π(x + iy)/wide) for a square lattice, but for a constant factor: zero at every place of the lattice, once around in phase."""
+    out = 0
+    for j in range(8):
+        a = (2 * j + 1) * math.pi / wide
+        size = (-1) ** j * math.exp(-math.pi * j * (j + 1))
+        out = out + size * (np.multiply.outer(np.sin(a * x), np.cosh(a * y)) + 1j * np.multiply.outer(np.cos(a * x), np.sinh(a * y)))
+    return out
+
+
+class Loop:
+    """Its potential has, for each wave, 2mΓ(k)/(n₀k²) times how fast that wave of the density changes. No Γ is more than half the fastest fading."""
+
+    def __init__(self, gas, rate, time, most=math.inf, delay=0):
+        positive(time=time, most=most)
+        count_of(0, delay=delay)
+        k = np.sqrt(gas._k2)
+        rates = np.array([0.0] + [rate(float(v)) if callable(rate) else rate for v in k.ravel()[1:]], dtype=float).reshape(k.shape)
+        if not np.all(np.isfinite(rates)):
+            raise ValueError("rate must be finite for every k above 0")
+        most_rate = gas.fastest_fading(k, time) / 2
+        rates = np.clip(rates, -most_rate, most_rate)
+        self.time, self.most, self.delay = float(time), float(most), int(delay)
+        self._gain = 2 * gas.m * rates / (gas.density * np.where(k > 0, k, 1) ** 2)
+        self._gas, self._last, self._waiting = gas, None, deque()
+
+    def look(self, density):
+        """The potential to go on with, after this look at the density."""
+        now = np.array(self._gas._real(density))
+        last, self._last = self._last, now
+        push = np.zeros(now.shape)
+        if last is not None:
+            push = np.fft.ifft2(np.fft.fft2((now - last) / self.time) * self._gain).real.clip(-self.most, self.most)
+        self._waiting.append(push)
+        return self._waiting.popleft() if len(self._waiting) > self.delay else np.zeros(now.shape)
+
+
+gas = Gas

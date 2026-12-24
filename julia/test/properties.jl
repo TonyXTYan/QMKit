@@ -887,3 +887,59 @@ end
         @test_throws ArgumentError bad()
     end
 end
+
+@testset "a flat quantum fluid" begin
+    g = qm.Grid2D(n = 64, length = 64, center = (3, -5))
+    gas = qm.Fluid.gas(g; g = 2, density = 0.5)
+    V = qm.Fluid.box(g, 48, 5)
+    rest = qm.settle(gas, sqrt.(max.(0.5 .* (1 .- V), 0)), V, 12)
+    want = [(x = -7.3, y = 6.2, sign = 1), (x = 12.4, y = -14.6, sign = -1), (x = 18.0, y = 9.1, sign = -1)]
+    inside = V .< 0.02
+    start = qm.imprint(gas, rest, want, 48)
+    found = sort(qm.vortices(gas, start; inside); by = v -> v.x)
+    @test length(found) == 3 && all(v.sign == w.sign && hypot(v.x - w.x, v.y - w.y) < 0.1 for (v, w) in zip(found, want))
+    @test qm.Fluid.likeness(want) ≈ 2 / 3 && qm.Fluid.likeness(want[1:1]) == 0.5
+    # The loop takes energy out, and the vortices stay. A potential put in leaves the stepper it came from as it was.
+    psi = qm.settle(gas, start, V, 3)
+    first_, norm_ = qm.energy(gas, psi; V), qm.norm(g, psi)
+    open_ = qm.Evolve2D.split_step(g, V, 0.25; g = 2)
+    once, stepper, watch = qm.step(open_, psi, 2), open_, qm.Fluid.loop(gas, k -> 0.05 * exp(-(k / 0.75)^6), 0.5)
+    begun = copy(psi)
+    for _ in 1:60
+        psi = qm.step(stepper, psi, 2)
+        stepper = qm.potential(stepper, V .+ qm.look(watch, abs2.(psi)))
+    end
+    @test qm.energy(gas, psi; V) < first_ - 0.01 && length(qm.vortices(gas, psi; inside)) == 3 && qm.norm(g, psi) ≈ norm_
+    @test qm.step(open_, begun, 2) == once
+
+    rng = Random.Xoshiro(4)
+    h = qm.Grid2D(n = (32, 64), length = (20, 30))
+    ripple(a, b, by) = by .* cospi.(2 .* (a .* (0:31) ./ 32 .+ b .* (0:63)' ./ 64) .+ a .- b ./ 3)
+    free = qm.Fluid.gas(h; g = 0.9, density = 1.2, m = 0.8, hbar = 1.1)
+    psi = 1.1 .+ ripple(1, 0, 0.1) .+ ripple(1, 2, 0.08) .+ im .* (ripple(0, 1, 0.1) .+ ripple(2, -1, 0.05))
+    parts = qm.spectra(free, psi)
+    @test sum(sum(parts[name]) for name in (:vortical, :sound, :pressure, :squeezed)) * parts.k[2] ≈ qm.energy(free, psi) rtol = 1e-7
+    U, W, dt = ripple(1, 1, 0.2), ripple(2, 1, 0.1), 0.004
+    given = qm.flux(free, psi, [0.4, 0.9]; V = U, loop = W)
+    held = map(step -> qm.flux(free, qm.step(qm.Evolve2D.split_step(h, U .+ W, step; m = 0.8, hbar = 1.1, g = 0.9), psi), [0.4, 0.9]).held, (-dt, dt))
+    @test given.up .+ given.pressure .+ given.beams .+ given.loop ≈ (held[2] .- held[1]) ./ 2dt rtol = 2e-3
+    wild = randn(rng, ComplexF64, size(h))
+    @test !isempty(qm.vortices(free, wild)) && sum(v.sign for v in qm.vortices(free, wild)) == 0
+    looks = [abs2.(randn(rng, 32, 64)) for _ in 1:5]
+    prompt, late, greedy, half = qm.Fluid.loop(free, 0.3, 0.2), qm.Fluid.loop(free, 0.3, 0.2; delay = 2), qm.Fluid.loop(free, 1e6, 0.2; most = 1.5),
+        qm.Fluid.loop(free, k -> qm.fastest_fading(free, k, 0.2) / 2, 0.2; most = 1.5)
+    now, then = [qm.look(prompt, n) for n in looks], [qm.look(late, n) for n in looks]
+    @test iszero(now[1]) && !iszero(now[2]) && iszero(then[1]) && iszero(then[2]) && then[4] == now[2]
+    deep = [qm.look(w, n) for n in looks, w in (greedy, half)]
+    @test deep[3, 1] ≈ deep[3, 2] && maximum(abs, deep[3, 1]) <= 1.5
+    # With points of one healing length, half a turn in all.
+    @test 2 * π^2 / 2 * qm.Fluid.gas(qm.Grid2D(n = 16, length = 16)).longest_step + 2atan(qm.Fluid.gas(qm.Grid2D(n = 16, length = 16)).longest_step) ≈ π
+
+    one_, vortex = ones(32, 64), (x = 0.3, y = 0.2, sign = 1)
+    for bad in (() -> qm.Fluid.gas(h; g = 0), () -> qm.Fluid.gas(qm.Grid2D(n = (12, 16), length = 8)), () -> qm.Fluid.box(h, 0, 5), () -> qm.Fluid.flat(a = 1, omega = 0),
+                () -> qm.energy(free, ones(3, 3)), () -> qm.energy(free, one_; V = ones(3)), () -> qm.spectra(free, one_; inside = ones(3)), () -> qm.vortices(free, one_; inside = ones(3)), () -> qm.flux(free, one_, [0.0]),
+                () -> qm.Fluid.loop(free, 1, 0), () -> qm.Fluid.loop(free, NaN, 1), () -> qm.Fluid.loop(free, 1, 1; delay = -1), () -> qm.look(qm.Fluid.loop(free, 1, 1), ones(3)), () -> qm.settle(free, one_, one_, 0),
+                () -> qm.imprint(free, one_, [merge(vortex, (x = 9.0,))], 12), () -> qm.imprint(free, one_, [merge(vortex, (sign = 3,))], 12), () -> qm.fastest_fading(free, 1, 0), () -> qm.potential(open_, ones(3)))
+        @test_throws ArgumentError bad()
+    end
+end

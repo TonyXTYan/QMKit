@@ -18,7 +18,7 @@ and the whole API.
 | Foundations | `units`, `Grid`, `Grid2D`, `fourier` |
 | Around a formula | `units.convert`, `uncertainty` (errors through any calculation) and `conventions` (what a textbook writes differently) |
 | One dimension | `wells`, `scatter`, `packets`, `superpose`, `solve1d`, `evolve1d`, `lattice` |
-| Two dimensions | `solve2d`, eigenstates between walls of any shape; `evolve2d`, with absorbing edges and a vector potential |
+| Two dimensions | `solve2d`, eigenstates between walls of any shape; `evolve2d`, with absorbing edges, a vector potential and atoms that push on each other; `fluid`, a flat quantum fluid with its vortices, its energies by scale and a loop that calms it |
 | Atoms and spins | `hydrogen`, `qubit`, `spin`, `hbt`, `condensate`, `bragg` |
 | Foundations of quantum theory | `phase_space`, `bell`, `eraser`, `ghost`, `paths`, `hom`, `frames`, `zeno` |
 | Small systems, up to about 60 states | `matrix`, `density`, `lindblad`, `fock`, `cavity`, with loss, single runs and continuous measurement; `feedback`, an oscillator that is watched and steered; `levels` that change in time; `hubbard`, bosons on a few sites |
@@ -112,6 +112,7 @@ one and a flat picture where there is not. The pages load one font from Google F
 | `js/qmkit.js` | JavaScript track, one dependency-free ES module |
 | `js/stirap.js` | stimulated Raman adiabatic passage, for one demo. In JavaScript only, so not a part of the library |
 | `js/free-flight.js` | free flight into the far field, for one demo. In JavaScript only, so not a part of the library |
+| `js/fluid.js` | a two-dimensional quantum fluid with vortices, beams and a loop, and its spectra, for one demo. In JavaScript only, so not a part of the library |
 | `js/rice-mele.js` | a Thouless pump, for one demo. In JavaScript only, so not a part of the library |
 | `rust/qmkit-core/` | Rust track core |
 | `rust/qmkit-wasm/` | the core compiled to WebAssembly, with its loader `js/qmkit_wasm.js` |
@@ -125,14 +126,14 @@ one and a flat picture where there is not. The pages load one font from Google F
 | `examples/texcast/` | three demos on TeXCast slides |
 | `docs/` | the documentation, which `tools/build_docs.sh` turns into pages together with `spec/` |
 | `tests/` | one Python suite and one JavaScript suite, each run against both of its implementations, and the demos' tests |
-| `lean/` | Lean proofs about the time stepper, the momentum grid and the path integral, and a check that the code computes what they prove |
+| `lean/` | Lean proofs about the time stepper, the momentum grid, the path integral, feedback and the watched step, and a check that the code computes what they prove |
 | `benchmarks/solver/` | how long four of the implementations take over the same 29 cases, and how close they come |
 | `tools/` | the builds, and `check_all.sh` |
 
 ## Checks
 
 ```sh
-pip install numpy pytest hypothesis maturin
+pip install numpy pytest hypothesis maturin sympy
 tools/check_all.sh
 ```
 

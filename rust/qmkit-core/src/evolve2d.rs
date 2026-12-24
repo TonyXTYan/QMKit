@@ -21,6 +21,11 @@ pub struct SplitStep {
     fx: [Arc<dyn Fft<f64>>; 2],
     fy: [Arc<dyn Fft<f64>>; 2],
     gauge: Option<Gauge>,
+    mask: Option<Vec<f64>>,
+    /// dt/ħ, which turns a potential into a phase.
+    pace: f64,
+    /// g·dt/ħ, where the potential is V + g|ψ|².
+    push: f64,
 }
 
 /// What a vector potential adds. Along one axis A is a pure gauge, so each axis is exact in the gauge that takes its own
@@ -84,7 +89,7 @@ fn kinetic(g: &Grid, dt: f64, m: f64, hbar: f64) -> Vec<C64> {
 }
 
 /// `out[j * n + i] = a[i * b + j]`, in blocks so that both sides stay in cache.
-fn transpose(a: &[C64], out: &mut [C64], n: usize, b: usize) {
+pub(crate) fn transpose(a: &[C64], out: &mut [C64], n: usize, b: usize) {
     const B: usize = 16;
     for i0 in (0..n).step_by(B) {
         for j0 in (0..b).step_by(B) {
@@ -99,6 +104,33 @@ fn transpose(a: &[C64], out: &mut [C64], n: usize, b: usize) {
 
 fn multiply(psi: &mut [C64], f: &[C64]) {
     psi.iter_mut().zip(f).for_each(|(p, w)| *p *= w);
+}
+
+/// e^{iu}. With a step in time that is short enough to be right, u is small, and a few terms of the series do to the last digit.
+#[inline(always)]
+fn turn(u: f64) -> C64 {
+    if u.abs() > 0.3 {
+        return C64::from_polar(1.0, u);
+    }
+    let w = u * u;
+    C64::new(
+        1.0 - w / 2.0
+            * (1.0
+                - w / 12.0
+                    * (1.0 - w / 30.0 * (1.0 - w / 56.0 * (1.0 - w / 90.0 * (1.0 - w / 132.0))))),
+        u * (1.0
+            - w / 6.0 * (1.0 - w / 20.0 * (1.0 - w / 42.0 * (1.0 - w / 72.0 * (1.0 - w / 110.0))))),
+    )
+}
+
+/// The phases `f` and those of the push `by`·|ψ|². They leave |ψ|² as it is, so it is the same all along.
+fn kick(psi: &mut [C64], f: &[C64], by: f64) {
+    if by == 0.0 {
+        return multiply(psi, f);
+    }
+    for (p, w) in psi.iter_mut().zip(f) {
+        *p = *p * w * turn(-by * p.norm_sqr());
+    }
 }
 
 impl SplitStep {
@@ -135,31 +167,59 @@ impl SplitStep {
                 Some(Gauge { x, swap, kx, ky })
             }
         };
-        let phase = |share: f64| -> Vec<C64> {
-            v.iter()
-                .map(|x| C64::from_polar(1.0, -share * x * dt / hbar))
-                .collect()
-        };
-        let masked = |mut f: Vec<C64>| {
-            if let Some(mk) = mask {
-                f.iter_mut().zip(mk).for_each(|(p, w)| *p *= w);
-            }
-            f
-        };
         let mut planner = FftPlanner::new();
-        Ok(SplitStep {
+        let mut made = SplitStep {
             nx,
             ny,
-            half_v: phase(0.5),
-            full_v: masked(phase(1.0)),
-            last_v: masked(phase(0.5)),
+            half_v: Vec::new(),
+            full_v: Vec::new(),
+            last_v: Vec::new(),
             loss: mask.map_or(Vec::new(), |mk| mk.iter().map(|w| 1.0 - w * w).collect()),
             kx: kinetic(&grid.gx, dt, m, hbar),
             ky: kinetic(&grid.gy, dt, m, hbar),
             fx: [planner.plan_fft_forward(nx), planner.plan_fft_inverse(nx)],
             fy: [planner.plan_fft_forward(ny), planner.plan_fft_inverse(ny)],
             gauge,
-        })
+            mask: mask.map(<[f64]>::to_vec),
+            pace: dt / hbar,
+            push: 0.0,
+        };
+        made.set_potential(v)?;
+        Ok(made)
+    }
+
+    /// Atoms that push on each other: the potential is V + g|ψ|² from now on.
+    pub fn with_push(mut self, g: f64) -> Result<Self> {
+        if !g.is_finite() {
+            return invalid(format!("g must be finite, got {g}"));
+        }
+        self.push = g * self.pace;
+        Ok(self)
+    }
+
+    /// Another potential from now on. Nothing else has to be worked out again.
+    pub fn set_potential(&mut self, v: &[f64]) -> Result<()> {
+        let size = self.nx * self.ny;
+        if v.len() != size {
+            return invalid(format!("V needs {size} values, got {}", v.len()));
+        }
+        self.half_v.clear();
+        self.half_v
+            .extend(v.iter().map(|x| turn(-0.5 * x * self.pace)));
+        self.full_v.clear();
+        self.last_v.clear();
+        match &self.mask {
+            Some(mask) => {
+                let both = self.half_v.iter().zip(mask);
+                self.last_v.extend(both.clone().map(|(h, w)| h * w));
+                self.full_v.extend(both.map(|(h, w)| h * h * w));
+            }
+            None => {
+                self.last_v.extend_from_slice(&self.half_v);
+                self.full_v.extend(self.half_v.iter().map(|h| h * h));
+            }
+        }
+        Ok(())
     }
 
     /// `steps` steps. `absorbed`, if given, gains the density the mask removes: |ψ|²(1 − mask²) at every step.
@@ -198,7 +258,9 @@ impl SplitStep {
         if let Some(g) = &self.gauge {
             a.iter_mut().zip(&g.x).for_each(|(p, w)| *p *= w.conj());
         }
-        multiply(a, &self.half_v);
+        kick(a, &self.half_v, self.push / 2.0);
+        // Two half steps of the push make a whole one, unless the mask comes between them.
+        let apart = self.push != 0.0 && self.mask.is_some();
         for s in 1..=steps {
             match &self.gauge {
                 Some(g) => self.kinetic_a(g, a, b),
@@ -210,14 +272,14 @@ impl SplitStep {
                     *o += l * p.norm_sqr();
                 }
             }
-            multiply(
-                a,
+            if s < steps && !apart {
+                kick(a, &self.full_v, self.push);
+            } else {
+                kick(a, &self.last_v, self.push / 2.0);
                 if s < steps {
-                    &self.full_v
-                } else {
-                    &self.last_v
-                },
-            );
+                    kick(a, &self.half_v, self.push / 2.0);
+                }
+            }
         }
         if let Some(g) = &self.gauge {
             multiply(a, &g.x);

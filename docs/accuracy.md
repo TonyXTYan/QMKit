@@ -4,7 +4,7 @@ How each result is checked, how close it comes, and what limits it. You can run 
 
 ## Three independent checks
 
-**Against numbers worked out another way.** [`oracle/generate.py`](../oracle/generate.py) computes 1439 reference values with 18 to 40 digits, using nothing from QMKit: closed forms in high precision, and series, integrals and differential equations where there is none. `qmkit`, `qmkit.js`, `qmkit_rs`, the WebAssembly build, the Julia package and the Wolfram paclet all have to reproduce them. The tolerance stands beside each value in [`oracle.csv`](../oracle/oracle.csv): a relative $10^{-10}$ or better for all but 134 of them, 46 of which are Bragg pulses, and never worse than $10^{-6}$.
+**Against numbers worked out another way.** [`oracle/generate.py`](../oracle/generate.py) computes well over a thousand reference values with 18 to 40 digits, using nothing from QMKit: closed forms in high precision, and series, integrals and differential equations where there is none. `qmkit`, `qmkit.js`, `qmkit_rs`, the WebAssembly build, the Julia package and the Wolfram paclet all have to reproduce them. The tolerance stands beside each value in [`oracle.csv`](../oracle/oracle.csv): a relative $10^{-10}$ or better for nine in ten of them, looser for the rest, many of which are Bragg pulses, and never worse than $10^{-6}$.
 
 **Against the laws.** Property tests draw random settings and check what must hold for any: the norm is kept, a step back undoes a step, the transform and its inverse cancel, $T + R = 1$, eigenstates are orthogonal and solve their equation, an eraser's two halves add up to the whole. Where a simulation and a closed form describe the same thing, they are compared: a free packet, transmission through a wall, cyclotron motion, the Aharonov–Bohm phase.
 
@@ -28,13 +28,14 @@ How each result is checked, how close it comes, and what limits it. You can run 
 | `matrix`, `density`, `lindblad`, `cavity` | round-off. `lindblad.steady` goes on until two different starts agree, and loses digits as the slowest rate falls behind the fastest |
 | `lindblad.monitor` | the time step. One step is off by about $dt^3$ on average over the noise if the watched jumps commute, and by $dt^2$ if not; a single run comes nearer to the true one with the same record as $dt$ gets shorter |
 | `feedback` | round-off, and for `stepper` too, whatever `dt` is |
+| [`js/fluid.js`](quantum-fluid.md) | the grid, which has to resolve a healing length, and the time step, as $dt^2$. With points $dx$ apart a step has to stay below $\pi^2dt/dx^2 + 2\arctan dt = \pi$, or a fluid at rest boils |
 | `units`, `conventions` | round-off, and the constants: CODATA 2022 gives $m_e$ and the atomic mass unit to three parts in $10^{10}$, the Bohr radius to two |
 | `uncertainty` | the tangent, by as much as `sigma_error` says, or the number of samples. See [When the tangent is not enough](units.md#when-the-tangent-is-not-enough) |
 | `fock` | round-off, and the room you give it: `coherent` and `beam_splitter` say what did not fit |
 | `condensate` | the model: many atoms, Thomas–Fermi shape, interactions to first order |
 | `shor` | memory and patience: moduli up to 8192 and registers up to 26 qubits |
 
-An agreement with a closed form says that the equation was solved well. Many of the closed forms are also [proved in Lean](proofs.md), which says that the formula is right and not that the code is. Whether the equation describes your experiment is another question. Each demo's page says what its model leaves out, and so does the [API](../spec/api.md) for each function.
+An agreement with a closed form says that the equation was solved well. Many of the closed forms are also [proved in Lean](proofs.md), which says that the formula is right and not that the code is. Those of `feedback` are derived from the master equation with [SymPy](../tests/symbolic/feedback.py) as well, and there the code itself runs on symbols. Those of the [quantum fluid](quantum-fluid.md) are derived from the Gross–Pitaevskii equation [in the same way](../tests/symbolic/fluid.py), and the code is compared with them in numbers. Whether the equation describes your experiment is another question. Each demo's page says what its model leaves out, and so does the [API](../spec/api.md) for each function.
 
 ## How long it takes
 
@@ -80,7 +81,7 @@ What cannot be refused is a grid that is too coarse or a step that is too long. 
 
 ```sh
 git clone https://github.com/TonyXTYan/QMKit && cd QMKit
-pip install numpy pytest hypothesis maturin
+pip install numpy pytest hypothesis maturin sympy
 tools/check_all.sh
 ```
 
