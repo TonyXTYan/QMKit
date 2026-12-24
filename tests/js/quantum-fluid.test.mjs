@@ -415,7 +415,7 @@ test("a rate can go by the direction of a wave, and a loop that only switches is
     return energy() / before;
   };
   assert.ok(left(0.01) < 0.3, "weak light cools");
-  assert.ok(left(0.2) > 1, "strong light shakes the fluid itself");
+  assert.ok(left(0.2) > 1, "strong light that goes by a band of lengths and stands still between two looks heats");
   assert.throws(() => new Fluid({ n: 64 }).cool({ rate: () => 1, switched: true }), RangeError);
 });
 test("the camera's light heats as it must, and `kick` times as much", () => {
