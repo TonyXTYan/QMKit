@@ -109,10 +109,10 @@ export default define({
     "Round and round": { ...PLAIN, trap: "ring", flow: 16, start: "calm", shake: 0.2 },
     "A loop that is too slow": { ...PLAIN, start: "calm", delay: 0.8, shake: 0.2 },
   },
-  clock: { unit: "ms", step: 0.5, most: 0.5, pace: (p, run) => (run?.fluid.n > 256 ? 0.9 : 3.4) },
+  clock: { unit: "ms", step: 0.5, most: 0.5, pace: (p, run) => (run?.fluid.n > 256 ? (run.card ? 2 : 0.9) : 3.4) },
   still: 12,
   heavy: true,
-  backends: ["js"],
+  backends: ["js", "rust", "webgpu"],
   simulate: (params, more) => new Stirred(params, more),
   readings: ({ energies, plus, minus, alike, number, changes, flows, deep }) => ({
     vortices: plus + minus, plus, minus, alike, mean: number, made: changes.made, lost: changes.lost, vortical: energies.vortical, sound: energies.sound, pressure: energies.pressure, squeezed: energies.squeezed,

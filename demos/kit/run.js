@@ -38,7 +38,7 @@ export class Run {
   reset() {
     this.sample = this.seed ?? Math.floor(Math.random() * 2 ** 32);
     this.close();
-    this.#sim = this.#do(() => this.demo.simulate(this.#own, { random: randomFrom(this.sample), gpu: this.on.device }));
+    this.#sim = this.#do(() => this.demo.simulate(this.#own, { random: randomFrom(this.sample), gpu: this.on.device, rows: this.on.rows, by: this.on.id }));
     this.ready = this.#sim.ready ?? null;
     this.#frame = null;
     this.#past = [{ params: this.params }];
@@ -84,6 +84,10 @@ export class Run {
   }
   get t() {
     return this.#sim.t;
+  }
+  /** What does the work if it is not what was picked, `{ backend, why }`: a simulation can have settings that a graphics card is no good for. */
+  get instead() {
+    return this.#sim.instead ?? null;
   }
   /** Where the run stops, or Infinity. */
   get end() {
@@ -346,7 +350,7 @@ export function engine(find, send) {
     }
     yield run.ready;
     const { frame, params, t, end, pace, real, sample, on } = run;
-    const using = { backend: on.id, why: on.why, grid: run.fineness };
+    const using = { backend: on.id, why: on.why, grid: run.fineness, ...run.instead };
     send({ frame, params, t, end, pace, real, sample, fresh, using, took: now() - from });
     if (frame.spare) run.spend();
   }

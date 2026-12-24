@@ -1,5 +1,5 @@
 [workspace]
-members = ["qmkit-core", "qmkit-wasm", "qmkit-stepper"]
+members = ["qmkit-core", "qmkit-wasm", "qmkit-stepper", "qmkit-rows"]
 # qmkit-py needs a Python toolchain (PyO3 + maturin), so it is its own workspace; build it with maturin.
 exclude = ["qmkit-py"]
 resolver = "2"

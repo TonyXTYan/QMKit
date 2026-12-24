@@ -192,7 +192,7 @@ ${everywhere(`psi[q] = mul(${kick ? "kick(psi[q], q, 0.)" : "psi[q]"}, turn[q]);
 
 // A loop on the card. A look writes the change of the density since the last one, over the time between, into `work`; there it goes to
 // waves along x, then along y and back with the gain of each wave in between, and back along x, where its real part, cut off at `most`,
-// is the potential.
+// is the potential. For light that only switches it is `most` or nothing.
 const lookShader = /* wgsl */ `
 @group(0) @binding(0) var<storage, read> psi: array<vec2f>;
 @group(0) @binding(1) var<storage, read_write> before: array<f32>;
@@ -216,7 +216,10 @@ fn main(@builtin(workgroup_id) g: vec3u, @builtin(local_invocation_index) l: u32
   ${there ? forward : ""}
   ${there && back ? loop(n, `let p = b; a[p] *= gain[${at}];`) : ""}
   ${back ? inverse : ""}
-  for (var p = l; p < ${n}u; p += ${lanes}u) { ${there ? `work[${at}] = a[p];` : `push[${at}] = clamp(a[p].x, -most.x, most.x);`} }
+  for (var p = l; p < ${n}u; p += ${lanes}u) {
+    ${there ? `work[${at}] = a[p];` : `let v = a[p].x;
+    push[${at}] = select(clamp(v, -most.x, most.x), select(0., sign(v) * most.x, abs(v) > most.x / 10.), most.y > 0.);`}
+  }
 }`;
 }
 
@@ -244,6 +247,7 @@ class GpuSplitStep2D {
   #nothing = null; // zeros, for a stepper that follows no loop
   #kicks; // the bind groups with a buffer for a loop's answer
   #now;
+  #rest; // the pass along y without the potential that goes with it otherwise
   #loop = null;
   constructor(device, cpu, V, moving) {
     const { grid, dt, _gauge: gauge, _loss: loss } = cpu;
@@ -297,12 +301,15 @@ class GpuSplitStep2D {
     const last = pipeline(axisShader({ ...close, turn: true, take, kick: moving }));
     const [first, full, closing] = [turning(cpu._half, gauge?.on), turning(cpu._full), turning(cpu._last, gauge?.off)];
     const [one, whole, two] = [own(push / 2, 0, pace / 2), own(push, take ? 0.5 : 0, pace), own(push / 2, 0, pace / 2)];
+    this.#rest = moving && !gauge && !take ? bind(pipeline(axisShader(alongY)), [nx], y) : null;
     this.#kicks = (answer) => {
       const own = moving ? { 8: answer } : {};
       return {
         start: bind(start, this.#all, { 0: this.wave, 3: first, ...one, ...own }),
         between: bind(last, [lines], { ...held, ...books, 3: full, ...whole, ...own }),
         end: bind(last, [lines], { ...held, ...books, 3: closing, ...two, ...own }),
+        // The same two by themselves, for a look that comes before them.
+        ...(this.#rest && { turn: bind(start, this.#all, { 0: this.wave, 3: full, ...whole, ...own }), rest: bind(start, this.#all, { 0: this.wave, 3: closing, ...two, ...own }) }),
       };
     };
     this.#now = this.#kicks(this.#nothing);
@@ -364,7 +371,7 @@ class GpuSplitStep2D {
     const [before, work] = [this.#buffer(4 * size, kept), this.#buffer(8 * size, kept)];
     // One for each look on its way: a late loop writes one and answers with an older one.
     const answers = Array.from({ length: loop.delay + 1 }, () => this.#buffer(4 * size, kept));
-    const uniform = (v) => this.#constant(Float32Array.of(v, 0, 0, 0), GPUBufferUsage.UNIFORM);
+    const uniform = (v, w = 0) => this.#constant(Float32Array.of(v, w, 0, 0), GPUBufferUsage.UNIFORM);
     // The gain of each wave stands where the forward transforms leave that wave, with the 1/n of the way back. The loop's own table goes line by
     // line of y.
     const [fx, fy] = this.#from;
@@ -377,7 +384,7 @@ class GpuSplitStep2D {
       this.#bind(this.#pipeline(wavesShader({ ...y, part: "both" })), y.count, { 0: work, 1: this.#tw[1], 2: gain }),
     ];
     const back = this.#pipeline(wavesShader({ ...x, part: "back" }));
-    const most = uniform(Math.min(loop.most, 3e38));
+    const most = uniform(Math.min(loop.most, 3e38), loop.switched ? 1 : 0);
     this.#loop = {
       every, answers, looks, waves,
       writes: answers.map((push) => this.#bind(back, x.count, { 0: work, 1: this.#tw[0], 2: push, 3: most })),
@@ -392,36 +399,59 @@ class GpuSplitStep2D {
     for (const b of answers) this.device.queue.writeBuffer(b, 0, new Float32Array(this.grid.size));
     this.#now = kicks[0];
   }
-  run(steps = 1) {
+  /**
+   * Goes on by so many steps. The two options are for js/fluid.js, whose potential moves with the time: `each` is called in the middle of every step
+   * and gives the potential from there on, and with `soon` an answer of the loop counts from the middle of the step that ends in the look.
+   */
+  run(steps = 1, { each = null, soon = false } = {}) {
     whole(steps);
+    if (soon && !this.#rest) throw new RangeError("an answer can count from the middle of a step only without a mask and a vector potential");
     // Few steps to a submission on a large grid, so that a browser's watchdog never sees one long job.
     const most = Math.min(64, Math.max(1, Math.floor(2 ** 24 / this.grid.size)));
     const loop = this.#loop;
-    for (let done = 0, open = false; done < steps;) {
-      const encoder = this.device.createCommandEncoder();
-      const pass = encoder.beginComputePass();
-      const go = ({ pipeline, group, count }) => {
-        pass.setPipeline(pipeline);
-        pass.setBindGroup(0, group);
-        pass.dispatchWorkgroups(...count);
-      };
-      for (const to = Math.min(steps, done + most); done < to;) {
-        if (!open) go(this.#now.start);
-        done++;
-        this.passes.forEach(go);
-        const look = loop && ++loop.steps % loop.every === 0;
-        open = done < steps && !look;
-        go(open ? this.#now.between : this.#now.end);
-        if (!look) continue;
-        const { length } = loop.answers;
-        go(loop.looks[loop.seen > 0 ? 1 : 0]);
-        loop.waves.forEach(go);
-        go(loop.writes[loop.seen % length]);
-        this.#now = loop.kicks[++loop.seen % length]; // the oldest, which is this one where there is no delay
-      }
+    let encoder = null;
+    let pass;
+    const go = ({ pipeline, group, count }) => {
+      if (!encoder) pass = (encoder = this.device.createCommandEncoder()).beginComputePass();
+      pass.setPipeline(pipeline);
+      pass.setBindGroup(0, group);
+      pass.dispatchWorkgroups(...count);
+    };
+    const submit = () => {
+      if (!encoder) return;
       pass.end();
       this.device.queue.submit([encoder.finish()]);
+      encoder = null;
+    };
+    const see = () => {
+      const { length } = loop.answers;
+      go(loop.looks[loop.seen > 0 ? 1 : 0]);
+      loop.waves.forEach(go);
+      go(loop.writes[loop.seen % length]);
+      this.#now = loop.kicks[++loop.seen % length]; // the oldest, which is this one where there is no delay
+    };
+    for (let done = 0, open = false; done < steps;) {
+      if (!open) go(this.#now.start);
+      done++;
+      this.passes.forEach(go);
+      if (each) {
+        submit(); // or the new potential would be there for what has been asked for already
+        this.setPotential(each());
+      }
+      const look = loop && ++loop.steps % loop.every === 0;
+      if (look && soon) { // the kick to come turns phases only, so the density is that of the whole step
+        go(this.#rest);
+        see();
+        open = done < steps;
+        go(open ? this.#now.turn : this.#now.rest);
+      } else {
+        open = done < steps && !look;
+        go(open ? this.#now.between : this.#now.end);
+        if (look) see();
+      }
+      if (done % most === 0) submit();
     }
+    submit();
   }
   async #read(buffer) {
     const { size } = buffer;
