@@ -41,7 +41,9 @@ An agreement with a closed form says that the equation was solved well. Many of 
 
 [`benchmarks/solver/`](../benchmarks/solver/README.md) times 29 cases in Python, JavaScript, Rust and WebAssembly beside their errors, and has the [results](../benchmarks/solver/RESULTS.md) of two machines. The errors come out the same everywhere, and the times do not.
 
-Those leave out the browser and the graphics card. The [CPU and GPU benchmark](https://tonyxtyan.github.io/QMKit/demo/gpu/) times JavaScript, WebAssembly, WebGL 2 and WebGPU on your own device, both in a long run and picture by picture as a demo does. The order can differ between the two, because in a demo handing the wave over can cost more than the steps.
+[`tools/bench.py`](../benchmarks/cross/README.md) times one list of cases in every implementation that your machine has, Julia, Wolfram and Rust by itself among them, and tells what became slower from one run to the next.
+
+The browser has a page of its own. The [CPU and GPU benchmark](https://tonyxtyan.github.io/QMKit/demo/gpu/) times JavaScript, WebAssembly, WebGL 2 and WebGPU on your own device, both in a long run and picture by picture as a demo does. The order can differ between the two, because in a demo handing the wave over can cost more than the steps.
 
 ## Errors
 

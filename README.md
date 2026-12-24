@@ -132,8 +132,8 @@ one and a flat picture where there is not. The pages load one font from Google F
 | `tests/` | one Python suite and one JavaScript suite (`library.test.mjs`), each run against both of its implementations. `tests/js/demos/` has a file for each demo, the rest of `tests/js/` what all demos share and the site |
 | `lean/` | Lean proofs about the time stepper, the momentum grid, the path integral, feedback, the watched step and the quantum fluid, and a check that the code computes what they prove |
 | `benchmarks/solver/` | how long four of the implementations take over the same 29 cases, and how close they come |
-| `benchmarks/cross/` | the same work in Python, JavaScript, Rust, WebAssembly, Julia and, where it is there, WebGPU, with the quantum fluid and the scars demo |
-| `tools/` | the builds, and `check_all.sh` |
+| `benchmarks/cross/` | the same work timed in every implementation, by `tools/bench.py`, which also compares two runs |
+| `tools/` | the builds, `bench.py` and `check_all.sh` |
 
 To change something, read [`AGENTS.md`](AGENTS.md) first. It is short, and meant for people too.
 
