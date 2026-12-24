@@ -1,8 +1,8 @@
 // Quantum states as pictures over phase space, for any demo: the Wigner function of an oscillator's density matrix in number states over
 // the plane, that of a spin's over the ball, and the pure states to start from. Nothing here knows what made the state.
 
-import { qm } from "./kit/qm.js";
-import { phaseColour } from "./kit/colour.js";
+import { qm } from "../kit/qm.js";
+import { phaseColour } from "../kit/colour.js";
 
 // --- an oscillator, over the plane ------------------------------------------------------------------------------------------------
 export const MOST = 96; // the most number states

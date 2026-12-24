@@ -9,7 +9,7 @@ import { find } from "../../demos/all.js";
 import { randomFrom } from "../../demos/kit/run.js";
 import { mount, run } from "../../demos/index.js";
 import { panel } from "../../demos/kit/panel.js";
-import { SpinMap, finely, magnified } from "../../demos/phase-space.js";
+import { SpinMap, finely, magnified } from "../../demos/parts/phase-space.js";
 import { bestTwist, measuring, surely } from "../../demos/squeezing.js";
 import * as qm from "../../js/qmkit.js";
 

@@ -5,7 +5,7 @@ import { disc, pixels, polyline } from "./kit/draw.js";
 import { canvas, cloud } from "./kit/pictures.js";
 import { paint } from "./kit/plain.js";
 import { GAIN } from "./kit/volume.js";
-import { AtomRun, atomicUnits } from "./sim.js";
+import { AtomRun, atomicUnits } from "./parts/sim.js";
 
 const units = atomicUnits();
 const NAMES = [["1s", "1s"], ["2s", "2s"], ["2p0", "2p₀"], ["2p1", "2p₁"], ["3p0", "3p₀"], ["3d0", "3d₀"], ["3d1", "3d₁"], ["3d2", "3d₂"], ["4f0", "4f₀"], ["4f2", "4f₂"]];

@@ -10,7 +10,7 @@ import { mount, run } from "../../demos/index.js";
 import { defaults } from "../../demos/kit/define.js";
 import { randomFrom } from "../../demos/kit/run.js";
 import { Noughts, SHOW, WAIT, fraction, lay, points, rack } from "../../demos/noughts.js";
-import { BOOK, START, Search, best, boards, free, kept, mover, odds, outcomes, path, place, score, settle, settled } from "../../demos/noughts-rules.js";
+import { BOOK, START, Search, best, boards, free, kept, mover, odds, outcomes, path, place, score, settle, settled } from "../../demos/parts/noughts-rules.js";
 
 const near = (a, b, tolerance, words = "") => assert.ok(Math.abs(a - b) <= tolerance, `${words} got ${a}, wanted ${b} ± ${tolerance}`);
 const after = (...pairs) => pairs.reduce((position, [a, b]) => place(position, a, b), START);

@@ -15,7 +15,7 @@ import { lay } from "../../demos/kit/field.js";
 import { randomFrom } from "../../demos/kit/run.js";
 import { places } from "../../demos/kit/volume.js";
 import { CLAY, N, Sculpture, amplitudes } from "../../demos/sculptor.js";
-import { Table } from "../../demos/table.js";
+import { Table } from "../../demos/parts/table.js";
 import * as qm from "../../js/qmkit.js";
 
 const near = (a, b, tolerance, words = "") => assert.ok(Math.abs(a - b) <= tolerance, `${words} got ${a}, wanted ${b} ± ${tolerance}`);

@@ -1,6 +1,6 @@
 // Metastable helium and light near 1083 nm: masses, and the lines from 2³S₁ to 2³P, for turning a laser into a lattice.
 
-import { qm } from "./kit/qm.js";
+import { qm } from "../kit/qm.js";
 
 const { h: H, hbar: HBAR, c: LIGHT } = qm.units.SI;
 const UNIT = 1.66053906892e-27; // kg, CODATA 2022

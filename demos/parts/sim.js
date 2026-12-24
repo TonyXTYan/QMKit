@@ -2,9 +2,9 @@
 //
 // Natural units, ħ = m = 1, unless a demo says otherwise: a packet of wavenumber k moves at speed k with energy k²/2.
 
-import { qm } from "./kit/qm.js";
-import { CardWave } from "./kit/card.js";
-import { FINENESS } from "./kit/define.js";
+import { qm } from "../kit/qm.js";
+import { CardWave } from "../kit/card.js";
+import { FINENESS } from "../kit/define.js";
 
 // Each demo's simulation keeps to one form, which kit/run.js drives: `t` is its clock, `advance(by)` moves that on, and `frame()` is
 // what there is to see and to read. Some also have `end`, `set`, `seek` or something that can be asked of them by name.

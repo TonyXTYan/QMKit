@@ -2,12 +2,12 @@
 // plane, for a spin. The qubits all feel the same, so together they are one spin j = n/2, and one qubit is the ordinary Bloch ball.
 
 import { qm } from "./kit/qm.js";
-import { Decay, pure, purity, qubitJumps } from "./decay.js";
+import { Decay, pure, purity, qubitJumps } from "./parts/decay.js";
 import { STORY, choice, define, range } from "./kit/define.js";
 import { lowestOf, percent, polyline } from "./kit/draw.js";
 import { Globe } from "./kit/globe.js";
 import { canvas } from "./kit/pictures.js";
-import { SpinMap, meanOver, paint, spinState, superpose } from "./phase-space.js";
+import { SpinMap, meanOver, paint, spinState, superpose } from "./parts/phase-space.js";
 import { bestTwist } from "./squeezing.js";
 
 const TURNS = 8;

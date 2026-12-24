@@ -3,7 +3,7 @@
 import { STORY, choice, define, onGrid, range } from "./kit/define.js";
 import { percent } from "./kit/draw.js";
 import { surface } from "./kit/pictures.js";
-import { Pass, TUNNEL, Tunnelling, electron } from "./sim.js";
+import { Pass, TUNNEL, Tunnelling, electron } from "./parts/sim.js";
 
 const { energy, time } = electron(1);
 export const UNITS = ["Units", `ħ and the particle's mass are 1. For an electron with lengths in nanometres, one unit of energy is ${energy.toFixed(4)} eV and one unit of time is ${time.toFixed(2)} fs.`];

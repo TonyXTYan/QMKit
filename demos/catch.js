@@ -7,7 +7,7 @@ import { inTurn, scale } from "./kit/effects.js";
 import { lay, table as drawTable } from "./kit/field.js";
 import { canvas } from "./kit/pictures.js";
 import { clampTo, label } from "./sandbox.js";
-import { Table, count } from "./table.js";
+import { Table, count } from "./parts/table.js";
 
 const { cos, exp, floor, hypot, max, min, round, sin } = Math;
 export const CHASE = {

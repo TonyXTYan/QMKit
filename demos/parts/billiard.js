@@ -8,7 +8,7 @@
 //
 // The symmetry sorts the states into four classes, even or odd each way, so a quarter of the box is enough, with cosines or sines each way.
 
-import { qm } from "./kit/qm.js";
+import { qm } from "../kit/qm.js";
 
 const { PI, abs, ceil, cos, max, min, sin, sqrt } = Math;
 const WINDOW = 0.4; // how wide a window of k is, times the box's reach: the error grows as the cube of the way to its edge

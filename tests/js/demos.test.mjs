@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import {
   Atom, BELL, BellRun, CAT, CatState, DoubleSlit, ERASER, EraserRun, GHOST, GhostRun, OBJECTS, Qubit, Tunnelling, atomicUnits, carpetState, carpetTexture, fringePhase, measure, rabiCurve, ramseyCurve,
   returned, sampleRow, sequence,
-} from "../../demos/sim.js";
+} from "../../demos/parts/sim.js";
 import * as qm from "../../js/qmkit.js";
 
 const finish = (scene) => {

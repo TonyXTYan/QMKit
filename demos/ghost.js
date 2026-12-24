@@ -4,7 +4,7 @@
 import { STORY, choice, define, range } from "./kit/define.js";
 import { NIGHT, count, disc, glow, pixels, polyline } from "./kit/draw.js";
 import { canvas } from "./kit/pictures.js";
-import { GHOST, GhostRun } from "./sim.js";
+import { GHOST, GhostRun } from "./parts/sim.js";
 
 const DRAWN = 6; // pairs drawn each second at most; the rest are only counted
 const SHOWN = 0.45; // seconds a drawn pair stays

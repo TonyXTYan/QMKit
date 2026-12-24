@@ -9,7 +9,7 @@ import { $, parse, run as pass, settle } from "./page.mjs";
 import { mount, run } from "../../demos/index.js";
 import { BENCH, LEVELS, Puzzle, arrange, chsh } from "../../demos/interferometer.js";
 import { defaults } from "../../demos/kit/define.js";
-import { Ladder, RUNGS, halves, momentum } from "../../demos/ladder.js";
+import { Ladder, RUNGS, halves, momentum } from "../../demos/parts/ladder.js";
 
 const { PI, abs, cos, sin, exp, sqrt, max, min, ceil } = Math;
 const near = (a, b, tolerance, words = "") => assert.ok(abs(a - b) <= tolerance, `${words} got ${a}, wanted ${b} ± ${tolerance}`);

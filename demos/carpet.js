@@ -5,7 +5,7 @@ import { css, phaseColour } from "./kit/colour.js";
 import { SERIF, percent, pixels, polyline } from "./kit/draw.js";
 import { canvas } from "./kit/pictures.js";
 import { paint } from "./kit/plain.js";
-import { CARPET, CarpetRun } from "./sim.js";
+import { CARPET, CarpetRun } from "./parts/sim.js";
 import { UNITS } from "./tunnelling.js";
 
 const GAIN = 0.38;

@@ -8,7 +8,7 @@
 // on the level that a line starts from, and Saha's how many have lost an electron. This is how Cecilia Payne explained the spectra of
 // the stars in her book Stellar Atmospheres (1925): much the same mixture everywhere, at different temperatures.
 
-import { hydrogen } from "../js/qmkit.js";
+import { hydrogen } from "../../js/qmkit.js";
 import { atomicUnits } from "./sim.js";
 
 const { exp, log10, max, min } = Math;

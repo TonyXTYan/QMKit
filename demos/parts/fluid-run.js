@@ -1,9 +1,9 @@
 // The simulation behind demos/quantum-fluid.js: the settings turned into what acts on the fluid of js/fluid.js, and what is measured on it while it runs.
 
-import { Directions, Fluid, likeness, rubidium, soundAt } from "../js/fluid.js";
-import { chosen } from "./kit/define.js";
-import { qm } from "./kit/qm.js";
-import { webgpu } from "./kit/where.js";
+import { Directions, Fluid, likeness, rubidium, soundAt } from "../../js/fluid.js";
+import { chosen } from "../kit/define.js";
+import { qm } from "../kit/qm.js";
+import { webgpu } from "../kit/where.js";
 
 const { PI } = Math;
 /** In steps of the fluid: between two looks for vortices, two sums of the energies, two spectra, two with the phase in them, which take longer, and two sums of what goes between the scales. */

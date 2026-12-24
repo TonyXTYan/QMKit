@@ -6,13 +6,13 @@
 // The circle has the same radius. billiard.js finds the states. Both boxes are the same left to right and upside down, so a quarter of each is
 // enough to keep, and a state is known everywhere by its class, even or odd each way.
 
-import { CLASSES, gauss, levels, paint } from "./billiard.js";
+import { CLASSES, gauss, levels, paint } from "./parts/billiard.js";
 import { STORY, choice, define, range } from "./kit/define.js";
 import { SANS, disc, pixels, polyline } from "./kit/draw.js";
 import { finer, lay, table as drawTable } from "./kit/field.js";
 import { mapOf } from "./kit/maps.js";
 import { canvas } from "./kit/pictures.js";
-import { MEV } from "./shapes.js";
+import { MEV } from "./parts/shapes.js";
 
 const { PI, abs, cos, sin, exp, hypot, max, min, round, sqrt } = Math;
 export const STATES = 500; // how many states of a box there are to go through, and to make a packet of

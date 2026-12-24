@@ -5,8 +5,8 @@ import { STORY, choice, define, range } from "./kit/define.js";
 import { percent, polyline } from "./kit/draw.js";
 import { inTurn } from "./kit/effects.js";
 import { canvas, surface } from "./kit/pictures.js";
-import { BODIES, PINS, freshRack, marks, score, topple } from "./pins.js";
-import { count, soft } from "./table.js";
+import { BODIES, PINS, freshRack, marks, score, topple } from "./parts/pins.js";
+import { count, soft } from "./parts/table.js";
 import { slab } from "./tunnelling.js";
 import { qm } from "./kit/qm.js";
 

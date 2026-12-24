@@ -5,7 +5,7 @@ import * as qm from "../js/qmkit.js";
 import { range } from "../demos/kit/define.js";
 import { SANS, SERIF, count } from "../demos/kit/draw.js";
 import { ROOM } from "../demos/kit/style.js";
-import { BELL, BellRun } from "../demos/sim.js";
+import { BELL, BellRun } from "../demos/parts/sim.js";
 import { sign } from "./kit/board.js";
 import { add, after, back, clamp, mixed, place, times, turnAbout, turned } from "./kit/math.js";
 import { allowed, usual } from "./settings.js";

@@ -2,12 +2,12 @@
 // it is negative. It starts as a cat state that loses quanta one at a time, for which the library has a closed form. Other states and other
 // disturbances are worked out in number states, by decay.js, and drawn from there by phase-space.js.
 
-import { Decay, average, oscillatorJumps, pure, purity } from "./decay.js";
+import { Decay, average, oscillatorJumps, pure, purity } from "./parts/decay.js";
 import { STORY, choice, define, range } from "./kit/define.js";
 import { lowestOf, percent, polyline, signed } from "./kit/draw.js";
 import { canvas, surface } from "./kit/pictures.js";
-import { MOST, PlaneMap, levelsAt, oscillator, superpose } from "./phase-space.js";
-import { CAT, CatState } from "./sim.js";
+import { MOST, PlaneMap, levelsAt, oscillator, superpose } from "./parts/phase-space.js";
+import { CAT, CatState } from "./parts/sim.js";
 import { ring } from "./tunnelling.js";
 
 const RELIEF = 4.2;

@@ -695,7 +695,7 @@ test("a mean over time smooths the spectrum and the number, axes only ever grow,
   assert.ok(at(5.2) > 0.85 && at(20) < 0.02 && at(1.8) < 0.02);
 });
 test("a press on a name shows or hides its curve, one on the end of the band moves it, and one on the fluid holds a beam", async () => {
-  const { lay, hand, draw } = await import("../../demos/fluid-view.js");
+  const { lay, hand, draw } = await import("../../demos/parts/fluid-view.js");
   const { Recorder } = await import("../../demos/kit/draw.js");
   const { themes } = await import("../../demos/kit/style.js");
   const run = new Run(demo, { ...small, coarsest: 9 }, { seed: 2 });

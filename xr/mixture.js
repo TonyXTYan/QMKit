@@ -3,7 +3,7 @@
 
 import * as qm from "../js/qmkit.js";
 import { CLAY } from "../demos/sculptor.js";
-import { atomicUnits } from "../demos/sim.js";
+import { atomicUnits } from "../demos/parts/sim.js";
 import { ease } from "./kit/math.js";
 
 export const units = atomicUnits();

@@ -3,7 +3,7 @@
 // Natural units, ħ = m = 1. The grid is periodic, so a strip along its edges absorbs what reaches it, as if the table went on for
 // ever. What is absorbed has left: `lost` is the chance of that, and it stays in the books through every measurement.
 
-import { qm } from "./kit/qm.js";
+import { qm } from "../kit/qm.js";
 
 /** A step from 1 inside to 0 outside, over about a cell. `d` is the distance out from the edge. */
 export const soft = (d, over) => 1 / (1 + Math.exp(Math.min(Math.max(d / over, -40), 40)));

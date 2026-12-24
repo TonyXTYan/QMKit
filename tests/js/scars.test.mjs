@@ -6,10 +6,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import scars, { BOXES, FROM, PATHS, STATES, STRONGEST, Scars, along, boxOf, inStep, long, packet, waves } from "../../demos/scars.js";
-import { paint } from "../../demos/billiard.js";
+import { paint } from "../../demos/parts/billiard.js";
 import { defaults, settle } from "../../demos/kit/define.js";
 import { Run } from "../../demos/kit/run.js";
-import { hold } from "../../demos/shapes.js";
+import { hold } from "../../demos/parts/shapes.js";
 
 const { PI, abs, cos, hypot, max, min, sin, sqrt } = Math;
 const near = (a, b, tolerance, words = "") => assert.ok(abs(a - b) <= tolerance, `${words} got ${a}, wanted ${b} ± ${tolerance}`);

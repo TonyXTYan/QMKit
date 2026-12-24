@@ -9,8 +9,8 @@ import { mount, run } from "../../demos/index.js";
 import { themes } from "../../demos/kit/draw.js";
 import { draw } from "../../demos/kit/pictures.js";
 import { randomFrom } from "../../demos/kit/run.js";
-import { HARTREE, POINTS, REACH, RULES, agrees, field, level, pictures, radius, settleField, size, step } from "../../demos/atoms.js";
-import { ELEMENTS, IONISATION, LISTED, REGULAR, SHELLS, ground, irregular, pour } from "../../demos/elements.js";
+import { HARTREE, POINTS, REACH, RULES, agrees, field, level, pictures, radius, settleField, size, step } from "../../demos/parts/atoms.js";
+import { ELEMENTS, IONISATION, LISTED, REGULAR, SHELLS, ground, irregular, pour } from "../../demos/parts/elements.js";
 import { Periodic, TIME, aim, closes, depth, energyAt, given, lay, lightName, lineAt, message, place, shelves, strength, under, written } from "../../demos/periodic.js";
 
 const near = (a, b, tolerance, words = "") => assert.ok(Math.abs(a - b) <= tolerance, `${words} got ${a}, wanted ${b} ± ${tolerance}`);

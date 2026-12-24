@@ -9,7 +9,7 @@ import { ATOMS, Cooling, trapOf } from "../../demos/condensate.js";
 import { BINS, REACH, Shots, inBin } from "../../demos/hanbury-brown-twiss.js";
 import { defaults } from "../../demos/kit/define.js";
 import { Run, randomFrom } from "../../demos/kit/run.js";
-import { SpinMap } from "../../demos/phase-space.js";
+import { SpinMap } from "../../demos/parts/phase-space.js";
 import { bestTwist, results } from "../../demos/squeezing.js";
 import { Beam, chances } from "../../demos/stern-gerlach.js";
 import { STEPS, Teleporting, arrowOf } from "../../demos/teleportation.js";

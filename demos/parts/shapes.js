@@ -1,7 +1,7 @@
 // Boxes of any shape for a particle: outlines, what they make when one is added to or cut out of another, and the states that fit inside.
 // Lengths are in nanometres and the particle is an electron, with ħ = m = 1, so an energy of 1 is ħ²/(m·nm²) = 76.2 meV.
 
-import { qm } from "./kit/qm.js";
+import { qm } from "../kit/qm.js";
 
 export const MEV = 76.19964; // ħ²/(m·nm²) for an electron
 export const LEVELS = 24; // how many states are worked out

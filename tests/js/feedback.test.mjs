@@ -9,7 +9,7 @@ import { Calming, Rest, STEPS as PICTURES, energyOf, lightOf } from "../../demos
 import { RANGE, STEPS, Watching, bestStrength, momentsOf, settled, watched } from "../../demos/feedback-cooling.js";
 import { defaults } from "../../demos/kit/define.js";
 import { Run, randomFrom } from "../../demos/kit/run.js";
-import { PlaneMap } from "../../demos/phase-space.js";
+import { PlaneMap } from "../../demos/parts/phase-space.js";
 
 const settings = (name, more = {}) => ({ ...defaults(find(name)), ...more });
 const near = (a, b, tolerance, words = "") => assert.ok(Math.abs(a - b) <= tolerance, `${words} got ${a}, wanted ${b} ± ${tolerance}`);

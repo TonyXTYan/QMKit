@@ -6,8 +6,8 @@
 // rungs for each q, worked out by qm.bragg with every order kept, and between two pulses a rung only turns its phase at a rate of its own.
 // Times are in µs and places in µm.
 
-import { qm } from "./kit/qm.js";
-import { pulseOf, scales, solve } from "./bragg.js";
+import { qm } from "../kit/qm.js";
+import { pulseOf, scales, solve } from "../bragg.js";
 
 const { PI, abs, cos, sin, sqrt, max, min, ceil, exp, atan2 } = Math;
 const G = 9.80665e-6; // µm/µs²

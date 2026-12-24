@@ -1,10 +1,10 @@
 // The double slit, built up one detection at a time: on its own, and with a solenoid behind its wall whose field no electron ever enters.
 
-import { STORY, choice, define, onGrid, range } from "./kit/define.js";
-import { count, percent, polyline } from "./kit/draw.js";
-import { canvas, surface } from "./kit/pictures.js";
+import { STORY, choice, define, onGrid, range } from "../kit/define.js";
+import { count, percent, polyline } from "../kit/draw.js";
+import { canvas, surface } from "../kit/pictures.js";
 import { SCREEN, SLITS, SlitRun } from "./sim.js";
-import { HEIGHT, METHOD, UNITS, box, ring, slab } from "./tunnelling.js";
+import { HEIGHT, METHOD, UNITS, box, ring, slab } from "../tunnelling.js";
 
 const { reach: REACH, tall: TALL, bins: BINS } = SCREEN;
 

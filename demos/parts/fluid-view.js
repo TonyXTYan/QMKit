@@ -2,11 +2,11 @@
 // frame of fluid-run.js holds and nothing else.
 
 import { ANY, ROW } from "./fluid-run.js";
-import { axes, decades, even, legend, ratios, round, upTo } from "./kit/axes.js";
-import { chosen } from "./kit/define.js";
-import { SANS, disc, pixels, polyline } from "./kit/draw.js";
-import { mapOf } from "./kit/maps.js";
-import { HUES, hues, level } from "./kit/plain.js";
+import { axes, decades, even, legend, ratios, round, upTo } from "../kit/axes.js";
+import { chosen } from "../kit/define.js";
+import { SANS, disc, pixels, polyline } from "../kit/draw.js";
+import { mapOf } from "../kit/maps.js";
+import { HUES, hues, level } from "../kit/plain.js";
 
 const { PI } = Math;
 const M = 12;

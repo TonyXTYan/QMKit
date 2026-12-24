@@ -6,7 +6,7 @@ import { STORY, choice, define, range } from "./kit/define.js";
 import { SANS, disc, polyline, signed } from "./kit/draw.js";
 import { Globe } from "./kit/globe.js";
 import { canvas } from "./kit/pictures.js";
-import { SpinMap, finely, magnified, paint } from "./phase-space.js";
+import { SpinMap, finely, magnified, paint } from "./parts/phase-space.js";
 
 export const decibels = (v) => 10 * Math.log10(v);
 

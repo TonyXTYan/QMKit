@@ -7,11 +7,11 @@ import assert from "node:assert/strict";
 import { $, parse, run as pass, settle } from "./page.mjs";
 import * as qm from "../../js/qmkit.js";
 import { startOf } from "../../demos/cat.js";
-import { Decay, average, matrix, oscillatorJumps, pure, purity, qubitJumps, trace } from "../../demos/decay.js";
+import { Decay, average, matrix, oscillatorJumps, pure, purity, qubitJumps, trace } from "../../demos/parts/decay.js";
 import { controls, mount, run } from "../../demos/index.js";
-import { PlaneMap, SpinMap, levelsAt, meanOver, oscillator, spinState, superpose } from "../../demos/phase-space.js";
+import { PlaneMap, SpinMap, levelsAt, meanOver, oscillator, spinState, superpose } from "../../demos/parts/phase-space.js";
 import { arrowOf, startOf as qubitsOf } from "../../demos/qubit-decoherence.js";
-import { CAT, CatState } from "../../demos/sim.js";
+import { CAT, CatState } from "../../demos/parts/sim.js";
 
 const near = (a, b, tol, what = "") => assert.ok(Math.abs(a - b) <= tol, `${what} ${a} is not ${b} to ${tol}`);
 const apart = (a, b) => a.reduce((most, v, i) => Math.max(most, Math.abs(v - b[i])), 0);

@@ -7,7 +7,7 @@ import { inTurn } from "./kit/effects.js";
 import { lay, table as drawTable } from "./kit/field.js";
 import { canvas } from "./kit/pictures.js";
 import { aim, clampTo, label, pulled } from "./sandbox.js";
-import { Table, count, soft } from "./table.js";
+import { Table, count, soft } from "./parts/table.js";
 
 const { abs, hypot, max, min } = Math;
 export const GREEN = { n: [256, 128], length: [57.6, 32], edge: 0, dt: 0.02, half: [24.5, 11.5], wall: 40, cup: 1.4, soak: 9, blur: 0.6, run: 14, pace: 2.8 };

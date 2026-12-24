@@ -13,9 +13,9 @@ import { lay } from "../../demos/kit/field.js";
 import { randomFrom } from "../../demos/kit/run.js";
 import { camera, project } from "../../demos/kit/surface.js";
 import { onFloor } from "../../demos/kit/pictures.js";
-import { BODIES, PINS, freshRack, marks, score, topple } from "../../demos/pins.js";
+import { BODIES, PINS, freshRack, marks, score, topple } from "../../demos/parts/pins.js";
 import { SANDBOX, SCENES, SandboxRun } from "../../demos/sandbox.js";
-import { Table } from "../../demos/table.js";
+import { Table } from "../../demos/parts/table.js";
 import * as qm from "../../js/qmkit.js";
 
 const near = (a, b, tolerance, words = "") => assert.ok(Math.abs(a - b) <= tolerance, `${words} got ${a}, wanted ${b} ± ${tolerance}`);

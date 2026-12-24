@@ -5,7 +5,7 @@ import { STORY, choice, define, range } from "./kit/define.js";
 import { count, disc, percent, polyline, signed } from "./kit/draw.js";
 import { Globe } from "./kit/globe.js";
 import { canvas } from "./kit/pictures.js";
-import { BLOCH, BlochRun, rabiCurve, ramseyCurve, sequence } from "./sim.js";
+import { BLOCH, BlochRun, rabiCurve, ramseyCurve, sequence } from "./parts/sim.js";
 
 const SPAN = 1.5; // MHz of detuning either side in the Ramsey chart
 const POLE = 0.02; // nearer the axis than this, there is no phase to speak of

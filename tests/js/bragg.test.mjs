@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { parse, run as pass, settle } from "./page.mjs";
 import * as qm from "../../js/qmkit.js";
 import bragg, { bestMirror, classes, outcome, pulseOf, quick, scales, solve, transferred } from "../../demos/bragg.js";
-import { atoms, lattice, light, spins } from "../../demos/helium.js";
+import { atoms, lattice, light, spins } from "../../demos/parts/helium.js";
 import { defaults, settle as settings } from "../../demos/kit/define.js";
 import { run } from "../../demos/index.js";
 

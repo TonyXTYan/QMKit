@@ -6,7 +6,7 @@ import { disc, pixels, polyline, signed } from "./kit/draw.js";
 import { canvas, cloud } from "./kit/pictures.js";
 import { paint } from "./kit/plain.js";
 import { places } from "./kit/volume.js";
-import { atomicUnits } from "./sim.js";
+import { atomicUnits } from "./parts/sim.js";
 import { qm } from "./kit/qm.js";
 
 const units = atomicUnits();

@@ -3,7 +3,7 @@
 // clock only moves a line along the pulse.
 
 import { qm } from "./kit/qm.js";
-import { D0, atoms, lattice, light } from "./helium.js";
+import { D0, atoms, lattice, light } from "./parts/helium.js";
 import { STORY, choice, define, range } from "./kit/define.js";
 import { SANS, disc, percent, pixels, polyline, signed } from "./kit/draw.js";
 import { canvas } from "./kit/pictures.js";

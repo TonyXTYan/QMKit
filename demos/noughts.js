@@ -6,7 +6,7 @@ import { STORY, choice, define, range } from "./kit/define.js";
 import { SANS, SERIF, disc, percent, polyline } from "./kit/draw.js";
 import { scale } from "./kit/effects.js";
 import { canvas } from "./kit/pictures.js";
-import { START, best, boards, free, kept, mover, odds, outcomes, path, place, score, settled } from "./noughts-rules.js";
+import { START, best, boards, free, kept, mover, odds, outcomes, path, place, score, settled } from "./parts/noughts-rules.js";
 
 const { PI, ceil, cos, floor, hypot, max, min, sin } = Math;
 const clamp = (v) => min(max(v, 0), 1);

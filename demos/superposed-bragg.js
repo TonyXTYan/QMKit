@@ -3,7 +3,7 @@
 
 import { qm } from "./kit/qm.js";
 import { detail } from "./bragg.js";
-import { lattice } from "./helium.js";
+import { lattice } from "./parts/helium.js";
 import { css, phaseColour } from "./kit/colour.js";
 import { STORY, choice, define, range } from "./kit/define.js";
 import { SANS, disc, percent, pixels, polyline, signed } from "./kit/draw.js";

@@ -9,7 +9,7 @@ import { mount, run } from "../../demos/index.js";
 import { defaults } from "../../demos/kit/define.js";
 import { randomFrom } from "../../demos/kit/run.js";
 import { Box, BOXES, height, hertz, pitch, places, rungs, voices } from "../../demos/eigenstates.js";
-import { LEVELS, MEV, contour, depth, hold, nodes, squeeze, thin, turned, weyl } from "../../demos/shapes.js";
+import { LEVELS, MEV, contour, depth, hold, nodes, squeeze, thin, turned, weyl } from "../../demos/parts/shapes.js";
 
 const near = (a, b, tolerance, words = "") => assert.ok(Math.abs(a - b) <= tolerance, `${words} got ${a}, wanted ${b} ± ${tolerance}`);
 const { PI } = Math;

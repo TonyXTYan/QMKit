@@ -3,13 +3,13 @@
 // and what came of it. This file has its settings and its words.
 
 import { rubidium } from "../js/fluid.js";
-import { ANY, Stirred, densityFor } from "./fluid-run.js";
-import { chart, draw, hand } from "./fluid-view.js";
+import { ANY, Stirred, densityFor } from "./parts/fluid-run.js";
+import { chart, draw, hand } from "./parts/fluid-view.js";
 import { STORY, choice, define, range, several } from "./kit/define.js";
 import { count } from "./kit/draw.js";
 import { canvas } from "./kit/pictures.js";
 
-export { EVERY, Stirred, gridFor, startOf } from "./fluid-run.js";
+export { EVERY, Stirred, gridFor, startOf } from "./parts/fluid-run.js";
 const micro = (v) => `${v < 9.95 ? v.toFixed(1) : Math.round(v)} µm`;
 const cold = (v) => `${Math.abs(v) < 0.0005 ? "0" : Math.abs(v) < 0.0995 ? v.toFixed(3) : v.toFixed(2)} nK`.replace("-", "−");
 const depths = (v) => `${v < 0.0995 ? v.toFixed(3) : v.toFixed(2)} μ`;
