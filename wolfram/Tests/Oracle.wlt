@@ -134,9 +134,17 @@ value["density", name_, p_] := Which[
 value["lindblad", name_, p_] := With[{h = table[p["H"]], jumps = table /@ p["jumps"]}, Which[
   StringStartsQ[name, "evolve"], part[name, Extract[First[LindbladEvolve[h, jumps, table[p["rho"]], {p["t"]}, p["hbar"]]], p["at"] + 1]],
   StringStartsQ[name, "steady"], part[name, Extract[LindbladSteady[h, jumps, p["hbar"]], p["at"] + 1]],
+  StringStartsQ[name, "monitor"], With[{out = LindbladMonitor[h, jumps, p["dt"], p["efficiency"], table /@ p["drives"], p["hbar"]]["step",
+      If[KeyExistsQ[p, "psi"], vector[p["psi"]], table[p["rho"]]], p["noise"], p["drive"]]},
+    If[name === "monitor.record", out["record"][[p["at"] + 1]], part[name, Extract[If[VectorQ[out["state"]], DensityPure[out["state"]], out["state"]], p["at"] + 1]]]],
   True, Module[{k = 0, draws = p["draws"], click},
     click = LindbladTrajectory[h, jumps, vector[p["psi"]], {8}, (k++; If[k <= Length[draws], draws[[k]], 0]) &]["clicks"][[p["click"] + 1]];
     If[name === "click.t", click["t"], click["jump"] - 1]]]]
+watched[p_] := with[FeedbackOscillator, p, {"strength", "efficiency", "heating", "omega", "m", "hbar"}]
+value["feedback", name_ /; StringStartsQ[name, "step"], p_] := With[{out = watched[p]["stepper", p["dt"]]["step", AssociationThread[{"x", "p", "xx", "pp", "xp"}, p["state"]], p["noise"], p["force"]]},
+  If[name === "step.record", out["record"], out["state"][p["of"]]]]
+value["feedback", name_, p_] := With[{v = If[StringStartsQ[name, "control"], watched[p]["control", p["gain"], p["stiffness"] /. Null -> Automatic][StringDrop[name, 8]], watched[p][name]]},
+  If[KeyExistsQ[p, "of"], v[p["of"]], v]]
 value["fock", "poisson", p_] := FockPoisson[p["mean"], p["n"]]
 value["fock", name_, p_] := With[{out = If[StringStartsQ[name, "coherent"], FockCoherent[vector[p["alpha"]], p["size"]],
     FockBeamSplitter[vector[p["psi"]], p["sizes"], p["theta"], p["phase"]]]},

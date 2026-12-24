@@ -13,6 +13,7 @@ const TABLES = (
     detuning = (light_minus_atom = (1.0, 1), atom_minus_light = (-1.0, 1)),
     decay = (population = (1.0, 1), amplitude = (0.5, 1), lifetime = (1.0, -1), half_life = (log(2), -1), linewidth = (1 / 2π, 1)),
     lattice_depth = (full = (1.0, 1), cosine = (0.5, 1)),
+    measurement = (jump = (1.0, 1), double_commutator = (0.5, 1), record = (4.0, 1), noise = (0.25, -1)),
 )
 # Where a well of width w starts, and its width, as shares of what the book calls its size.
 const LAYOUTS = (from_zero = (0, 1), centred = (-1 // 2, 1), half_width = (-1, 2))

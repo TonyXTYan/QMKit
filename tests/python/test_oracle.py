@@ -44,6 +44,12 @@ def _small(qm, func, p):
             return qm.lindblad.evolve(H, jumps, _table(p["rho"]), [p["t"]], p["hbar"])[0][at]
         if name == "steady":
             return qm.lindblad.steady(H, jumps, p["hbar"])[at]
+        if name.startswith("monitor"):
+            watch = qm.lindblad.monitor(H, jumps, p["dt"], p["efficiency"], [_table(F) for F in p["drives"]], p["hbar"])
+            out = watch.step(_state(p["psi"]) if "psi" in p else _table(p["rho"]), p["noise"], p["drive"])
+            if name == "monitor.record":
+                return out["record"][at]
+            return out["state"][at[0]] * np.conj(out["state"][at[1]]) if "psi" in p else out["state"][at]
         draws = iter(p["draws"])
         return qm.lindblad.trajectory(H, jumps, _state(p["psi"]), [8.0], lambda: next(draws, 0.0))["clicks"][p["click"]][name[6:]]
     if module == "fock":
@@ -54,6 +60,16 @@ def _small(qm, func, p):
         return out["lost"] if name.endswith("lost") else out["psi"][at[0] * p["sizes"][1] + at[1] if beam else at]
     atom = qm.cavity.jaynes_cummings(p["g"], p["delta"], p["hbar"])
     return atom.levels(p["n"])[p["upper"]] if name == "level" else atom.excited(qm.fock.coherent(p["alpha"], p["size"])["psi"], p["t"])
+
+
+def _watched(qm, name, p):
+    """Of an oscillator that is watched and steered."""
+    atom = qm.feedback.oscillator(p["strength"], p["efficiency"], p["heating"], p["omega"], p["m"], p["hbar"])
+    if name.startswith("step"):
+        out = atom.stepper(p["dt"]).step(dict(zip(("x", "p", "xx", "pp", "xp"), p["state"])), p["noise"], p["force"])
+        return out["record"] if name == "step.record" else out["state"][p["of"]]
+    v = getattr(atom.control(p["gain"], p["stiffness"]), name[8:]) if name.startswith("control") else getattr(atom, name)
+    return v[p["of"]] if "of" in p else v
 
 
 def _several(qm, func, p):
@@ -135,6 +151,8 @@ def evaluate(qm, func, p):
     if module in ("matrix", "density", "lindblad", "fock", "cavity"):
         v = _small(qm, func.removesuffix("_re").removesuffix("_im"), p)
         return np.imag(v) if func.endswith("_im") else np.real(v)
+    if module == "feedback":
+        return _watched(qm, func[9:], p)
     mh = _mp(p, "m", "hbar")
     if func.startswith("units."):
         _, system, field = func.split(".")
@@ -366,5 +384,5 @@ def test_every_function_is_covered():
                                                         "hydrogen", "qubit", "bell", "eraser", "ghost", "paths",
                                                         "hom", "frames", "lattice", "grover", "shor", "ions", "zeno", "hbt", "spin", "condensate", "teleport", "bragg",
                                                         "solve1d", "solve2d", "evolve1d", "evolve2d", "phase_space",
-                                                        "matrix", "density", "lindblad", "fock", "cavity", "condensate1d", "coupled1d", "levels", "hubbard"}
+                                                        "matrix", "density", "lindblad", "feedback", "fock", "cavity", "condensate1d", "coupled1d", "levels", "hubbard"}
     assert not math.isnan(len(ROWS))

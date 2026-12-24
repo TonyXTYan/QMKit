@@ -657,6 +657,43 @@ end
     end
 end
 
+@testset "watched all the time and steered" begin
+    rng, L = Random.Xoshiro(9), qm.Lindblad
+    some(size = 1.0) = size * randn(rng, ComplexF64, 4, 4)
+    A, K, F, B = some(), some(0.3), some(), some()
+    H, F = A + A', F + F'
+    rho = B * B' / real(sum(abs2, B))
+    far = [0, sqrt(5 - √10), -sqrt(5 - √10), sqrt(5 + √10), -sqrt(5 + √10)]
+    share = [8 / 15, (7 + 2√10) / 60, (7 + 2√10) / 60, (7 - 2√10) / 60, (7 - 2√10) / 60]    # Gauss and Hermite's rule: every noise there can be
+    off = map((0.08, 0.04)) do dt
+        watch = L.monitor(H, [K], dt; efficiency = 0.7, drives = [F])
+        maximum(abs, sum(w * qm.step(watch, rho, xi, 0.6).state for (w, xi) in zip(share, far)) - L.evolve(H + 0.6F, [K], rho, [dt])[1])
+    end
+    @test off[2] < 1e-3 && off[1] / off[2] > 5
+    watch = L.monitor(H, [K, F / 3], 0.05)
+    out = qm.step(watch, [1, 0, 2im, 0], [0.4, -1.1])
+    @test out.state isa Vector && sum(abs2, out.state) ≈ 1 && near(qm.follow(watch, [1, 0, 2im, 0], out.record), out.state, 1e-13)
+    @test near(qm.step(watch, qm.Density.pure([1, 0, 2im, 0]), [0.4, -1.1]).state, qm.Density.pure(out.state), 1e-12)
+    atom = qm.Feedback.oscillator(strength = 0.4, efficiency = 0.5, heating = 0.1, omega = 1.2, m = 0.8, hbar = 1.1)
+    steps = qm.stepper(atom, 0.02)
+    state = foldl((s, _) -> qm.step(steps, s, 0).state, 1:1500; init = qm.thermal(atom, 3))
+    (; xx, pp, xp) = atom.variances
+    @test state.xx ≈ xx rtol = 2e-3
+    @test sqrt(xx * pp - xp^2) ≈ 1.1 / 2 / atom.purity
+    @test atom.floor < qm.control(atom, 5).energy < qm.control(atom, 1).energy
+    hold, start = qm.control(atom, 1), merge(state, (x = 1.0,))
+    once = qm.step(steps, start, -0.8; force = qm.force(hold, start))
+    @test all(values(qm.follow(steps, start, once.record; force = qm.force(hold, start))) .≈ values(once.state))
+    @test qm.energy(atom, qm.thermal(atom, 2)) ≈ 2.5 * 1.1 * 1.2
+    best = qm.Feedback.oscillator(strength = big(3) / 10)            # in any precision
+    @test abs(best.variances.xx * best.variances.pp - best.variances.xp^2 - big(1) / 4) < 1e-70
+    for bad in (() -> L.monitor(H, [K], 0), () -> L.monitor(H, [K], 1; efficiency = 2), () -> L.monitor(H, [K], 1; drives = [K]), () -> qm.step(watch, [1, 0, 0, 0], [1]), () -> qm.step(watch, [1, 0, 0, 0], [1, NaN]),
+                () -> qm.Feedback.oscillator(strength = 0), () -> qm.Feedback.oscillator(strength = 1, efficiency = 0), () -> qm.stepper(atom, 0), () -> qm.control(atom, 0), () -> qm.control(atom, 1; stiffness = -2),
+                () -> qm.thermal(atom, -1), () -> qm.energy(atom, merge(state, (xx = 0.01,))), () -> qm.step(steps, state, Inf))
+        @test_throws ArgumentError bad()
+    end
+end
+
 @testset "number states and a cavity" begin
     a = qm.Fock.lower(5)
     @test a * a' - a' * a ≈ [i == j ? (i == 5 ? -4 : 1) : 0 for i in 1:5, j in 1:5]

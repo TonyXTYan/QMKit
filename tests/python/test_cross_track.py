@@ -246,6 +246,10 @@ def test_small_systems(pair):
             run = qm.lindblad.trajectory(H, jumps, psi, [0.0, 0.3, 0.9], iter(draws).__next__, 1.3)
             row += [*qm.matrix.eigh(H).values(), qm.matrix.evolve(H, psi, [0.2, 3.0], 1.3), qm.lindblad.evolve(H, jumps, some(n), [0.0, 0.4, 2.0], 1.3), qm.lindblad.steady(H, jumps, 1.3),
                     qm.lindblad.stepper(H, jumps, 0.1, 1.3).step(psi, 7), run["states"], [c["t"] for c in run["clicks"]], [c["jump"] for c in run["clicks"]]]
+            watch = qm.lindblad.monitor(H, jumps, 0.05, [0.4] * len(jumps), [H], 1.3)
+            for start in (psi, some(n) @ some(n).conj().T):
+                step = watch.step(start, np.linspace(-1, 1.5, len(jumps)), [0.3])
+                row += [step["state"], step["record"], watch.follow(start, step["record"])]
         s, a = qm.fock.modes([2, 12])                                     # an atom in a cavity that leaks, driven and dephasing
         H, jumps = 0.8 * (s.T @ a + a.T @ s) + 0.3 * (a + a.T) - 0.4 * s.T @ s, [s, 0.7 * a, 0.2 * s.T @ s]
         rho = qm.lindblad.steady(H, jumps)

@@ -24,7 +24,7 @@
 // physics (phase space, hydrogen, a driven qubit, a Bell test, a quantum eraser, ghost imaging, paths, two-photon interference,
 // quantum reference frames, a tilted lattice, Grover's search, Shor's algorithm, a trapped-ion gate, the quantum Zeno effect, bunched atoms,
 // large spins, a condensate, teleportation, Bragg pulses) and small systems of any kind (Hermitian matrices, levels that change in time,
-// density matrices with loss, number states, bosons on a few sites) as one zero-dependency ES module.
+// density matrices with loss, continuous measurement and feedback, number states, bosons on a few sites) as one zero-dependency ES module.
 //
 // The API is specified in spec/api.md and the conventions in spec/conventions.md. Names are the Python names in
 // camelCase; module functions and constructors take one options object, methods take positional arguments.
@@ -4180,18 +4180,9 @@ class Generator {
     }
     // Taking the middle out of H changes no density matrix, and shortens the series.
     for (let i = 0; i < n; i++) re[i * n + i] -= (low + high) / 2;
-    const widest = (a) => {
-      let most = 0;
-      for (let i = 0; i < n; i++) {
-        let sum = 0;
-        for (let j = 0; j < n; j++) sum += Math.hypot(a.re[i * n + j], a.im[i * n + j]);
-        most = Math.max(most, sum);
-      }
-      return most;
-    };
     this.n = n;
     this.shift = (low + high) / 2 / hbar;
-    this.size = widest({ re, im }) / hbar + widest(loss) / 2;
+    this.size = widest({ n, re, im }) / hbar + widest({ n, ...loss }) / 2;
     if (!Number.isFinite(this.size)) throw new RangeError("H and the jumps are too large");
     this.G = sparse({ n, re: im.map((v, q) => v / hbar - loss.re[q] / 2), im: re.map((v, q) => -v / hbar - loss.im[q] / 2) });
     this.jumps = each.map(sparse);
@@ -4213,9 +4204,7 @@ class Generator {
     return v.re.length === this.n && this.n > 1 ? outer(stateOf(v, "rho")) : square(v, "rho", this.n);
   }
   flow(rho, t) {
-    const steps = Math.ceil((2 * this.size * t) / REACH);
-    for (let k = 0; k < steps; k++) rho = series((v) => this.apply(v), rho, t / steps).total;
-    return rho;
+    return along((v) => this.apply(v), 2 * this.size, rho, t);
   }
 }
 /** The terms (t·act)^k v / k! until they no longer count, and their sum. */
@@ -4361,6 +4350,183 @@ function drawn(random) {
   return v;
 }
 
+/** `size` real numbers, or none of them, which are zeros. */
+function listed(value, name, size) {
+  if (value === undefined || value === null) return new Float64Array(size);
+  const out = Float64Array.from(typeof value === "number" ? [value] : value);
+  if (out.length !== size) throw new RangeError(`${name} must hold ${size} numbers, got ${out.length}`);
+  if (!out.every(Number.isFinite)) throw new RangeError(`${name} must hold finite numbers`);
+  return out;
+}
+/** Σ (x + iy)·A over parts [x, y, A], for matrices of n rows. */
+function gather(n, parts) {
+  const out = { n, ...zeros(n * n) };
+  for (const [x, y, A] of parts) {
+    for (let q = 0; q < n * n; q++) {
+      out.re[q] += x * A.re[q] - y * A.im[q];
+      out.im[q] += x * A.im[q] + y * A.re[q];
+    }
+  }
+  return out;
+}
+function widest({ n, re, im }) {
+  let most = 0;
+  for (let i = 0; i < n; i++) {
+    let sum = 0;
+    for (let j = 0; j < n; j++) sum += Math.hypot(re[i * n + j], im[i * n + j]);
+    most = Math.max(most, sum);
+  }
+  return most;
+}
+/** e^{t·act} on v, in steps short enough for the series. `size` is a bound on the norm of `act`. */
+function along(act, size, v, t) {
+  const steps = Math.ceil((size * Math.abs(t)) / REACH);
+  for (let k = 0; k < steps; k++) v = series(act, v, t / steps).total;
+  return v;
+}
+
+/**
+ * dρ = 𝓛ρ dt + Σ√η (Lρ + ρL† − ⟨L + L†⟩ρ) dW, with the record √η⟨L + L†⟩ + dW/dt averaged over each step.
+ *
+ * Without the last term it is linear in ρ: dρ = 𝓛ρ dt + Σ 𝓑ρ dY with 𝓑ρ = √η(Lρ + ρL†). For one step that gives e^(D dt/2) e^(𝓑Y) e^(D dt/2)
+ * with D = 𝓛 − ½Σ𝓑², and each of the three keeps a density matrix positive and a pure state pure where nothing is missed.
+ */
+class Monitor {
+  #n;
+  #G;
+  #kicks;
+  #missed;
+  #drives;
+  #turn;
+  #size;
+  #seen;
+  #mean;
+  #push;
+  #joint;
+  constructor({ H, jumps, dt, efficiency = 1, drives = [], hbar = 1 }) {
+    positive({ dt });
+    const gen = new Generator(H, jumps, hbar);
+    const { n } = gen;
+    const each = Array.from(jumps, (L) => square(L, "each jump", n));
+    const eta = typeof efficiency === "number" ? new Float64Array(each.length).fill(efficiency) : listed(efficiency, "efficiency", each.length);
+    if (!eta.every((v) => v >= 0 && v <= 1)) throw new RangeError(`efficiency must lie in [0, 1], got ${efficiency}`);
+    const flip = (A) => ({ n, ...dagger(A) });
+    const times = (...all) => all.reduce((A, B) => ({ n, ...multiply(A, B) }));
+    const whole = { n, ...zeros(n * n) }; // the generator's G in full
+    for (let i = 0; i < n; i++) {
+      for (let e = gen.G.start[i]; e < gen.G.start[i + 1]; e++) {
+        whole.re[i * n + gen.G.at[e]] = gen.G.re[e];
+        whole.im[i * n + gen.G.at[e]] = gen.G.im[e];
+      }
+    }
+    const kicks = each.map((L, k) => gather(n, [[Math.sqrt(eta[k]), 0, L]])); // √η L
+    const squares = kicks.map((K) => times(K, K));
+    const pushes = Array.from(drives, (F) => gather(n, [[0, -1 / hbar, hermitian(F, "each drive", n)]]));
+    this.dt = dt;
+    this.#n = n;
+    this.#G = sparse(gather(n, [[1, 0, whole], ...squares.map((S) => [-0.5, 0, S])]));
+    this.#kicks = kicks.map((K, k) => ({ on: eta[k] > 0, op: sparse(K), size: widest(K) }));
+    this.#missed = each.flatMap((L, k) => (eta[k] < 1 ? [sparse(gather(n, [[Math.sqrt(1 - eta[k]), 0, L]]))] : []));
+    this.#drives = pushes.map((F) => ({ op: sparse(F), size: widest(F) }));
+    this.#size = gen.size + squares.reduce((s, S) => s + widest(S) / 2, 0);
+    this.#turn = C.expi(-gen.shift * dt);
+    // What the record of a step is on average, ⟨mean + Σu·push⟩, and how the records of the channels vary together beside the noise.
+    const seen = kicks.map((K) => gather(n, [[1, 0, K], [1, 0, flip(K)]]));
+    this.#seen = seen.map(sparse);
+    this.#mean = seen.map((c) => sparse(gather(n, [[1, 0, c], [dt / 2, 0, times(flip(whole), c)], [dt / 2, 0, times(c, whole)], ...each.map((L) => [dt / 2, 0, times(flip(L), c, L)])])));
+    this.#push = seen.map((c) => pushes.map((F) => sparse(gather(n, [[dt / 2, 0, times(c, F)], [-dt / 2, 0, times(F, c)]]))));
+    this.#joint = seen.map((c, j) => seen.map((d, k) => sparse(gather(n, [[c, kicks[k]], [d, kicks[j]]].flatMap(([a, K]) => [[0.5, 0, times(a, K)], [0.5, 0, times(flip(K), a)]])))));
+  }
+  /** A state stays one where all is seen. */
+  #begin(rho) {
+    const n = this.#n;
+    const v = finite(rho, "rho");
+    if (v.re.length === n && n > 1 && !this.#missed.length) return scaled(stateOf(v, "rho"), 1 / Math.sqrt(sizeOf(v)));
+    const { re, im } = v.re.length === n && n > 1 ? outer(stateOf(v, "rho")) : square(v, "rho", n);
+    return this.#whole({ re, im }, "rho must have a positive trace");
+  }
+  #whole(v, problem) {
+    let total = 0;
+    if (v.re.length === this.#n && this.#n > 1) total = Math.sqrt(sizeOf(v));
+    else for (let q = 0; q < v.re.length; q += this.#n + 1) total += v.re[q];
+    if (!(total > 0 && Number.isFinite(total))) throw new RangeError(problem);
+    return scaled(v, 1 / total);
+  }
+  #after(rho, record, drive) {
+    const n = this.#n;
+    const pure = rho.re.length === n && n > 1;
+    let size = this.#size;
+    const ways = [this.#G];
+    this.#drives.forEach(({ op, size: w }, k) => {
+      if (drive[k] === 0) return;
+      ways.push({ ...op, ...scaled(op, drive[k]) });
+      size += Math.abs(drive[k]) * w;
+    });
+    const act = (ops, missed) => (v) => {
+      const out = zeros(v.re.length);
+      for (const A of ops) {
+        addLeft(A, v, out, pure ? 1 : n);
+        if (!pure) addRight(A, v, out);
+      }
+      for (const L of missed) {
+        const half = zeros(n * n);
+        addLeft(L, v, half, n);
+        addRight(L, half, out);
+      }
+      return out;
+    };
+    const half = (v) => along(act(ways, this.#missed), 2 * size, v, this.dt / 2);
+    rho = half(rho);
+    const kicks = this.#kicks.map(({ on, op, size: w }, k) => ({ on, op, w, y: record[k] * this.dt })).filter(({ on }) => on);
+    // There and back, so that the order of the channels makes no first-order difference.
+    const there = kicks.slice(0, -1).map((k) => ({ ...k, y: k.y / 2 }));
+    for (const { op, w, y } of [...there, ...kicks.slice(-1), ...there.toReversed()]) rho = along(act([op], []), 2 * w, rho, y);
+    rho = this.#whole(half(rho), "this record cannot come from this state");
+    if (!pure) return rho;
+    const [c, s] = this.#turn;
+    return { re: rho.re.map((v, i) => v * c - rho.im[i] * s), im: rho.im.map((v, i) => v * c + rho.re[i] * s) };
+  }
+  /** The state after a step in which the detectors gave this record. */
+  follow(rho, { record, drive }) {
+    if (record === undefined) throw new RangeError("follow needs a record");
+    return this.#after(this.#begin(rho), listed(record, "record", this.#kicks.length), listed(drive, "drive", this.#drives.length));
+  }
+  /** The record that these normal numbers make, and the state after it. */
+  step(rho, { noise, drive }) {
+    if (noise === undefined) throw new RangeError("step needs noise");
+    const count = this.#kicks.length;
+    const { dt } = this;
+    const xi = listed(noise, "noise", count).map((v, k) => (this.#kicks[k].on ? v : 0));
+    const u = listed(drive, "drive", this.#drives.length);
+    const at = this.#begin(rho);
+    const n = this.#n;
+    const pure = at.re.length === n && n > 1;
+    const of = (A) => { // Re tr(ρA)
+      let sum = 0;
+      for (let i = 0; i < n; i++) {
+        for (let e = A.start[i]; e < A.start[i + 1]; e++) {
+          const j = A.at[e];
+          const [x, y] = pure
+            ? [at.re[j] * at.re[i] + at.im[j] * at.im[i], at.im[j] * at.re[i] - at.re[j] * at.im[i]]
+            : [at.re[j * n + i], at.im[j * n + i]];
+          sum += x * A.re[e] - y * A.im[e];
+        }
+      }
+      return sum;
+    };
+    const now = this.#seen.map(of);
+    const record = Float64Array.from({ length: count }, (_, j) => {
+      if (!this.#kicks[j].on) return 0;
+      let mean = of(this.#mean[j]);
+      this.#push[j].forEach((P, k) => (mean += u[k] ? u[k] * of(P) : 0));
+      let more = 0;
+      for (let k = 0; k < count; k++) if (xi[k]) more += (of(this.#joint[j][k]) - now[j] * now[k]) * xi[k];
+      return mean + (xi[j] + (dt / 2) * more) / Math.sqrt(dt);
+    });
+    return { state: this.#after(at, record, u), record };
+  }
+}
+
 export const lindblad = Object.freeze({
   evolve({ H, jumps, rho, times, hbar = 1 }) {
     const gen = new Generator(H, jumps, hbar);
@@ -4487,7 +4653,124 @@ export const lindblad = Object.freeze({
     }
     return { states, clicks };
   },
+  monitor: (opts) => new Monitor(opts),
 });
+
+// --- an oscillator that is watched and steered ---------------------------------------------------------------------------------------
+function numberFrom(name, v, least = -Infinity) {
+  if (!(typeof v === "number" && Number.isFinite(v) && v >= least)) throw new RangeError(`${name} must be a finite number${least === -Infinity ? "" : ` from ${least}`}, got ${v}`);
+  return v;
+}
+/** a − sin a, without the loss of digits where a is small. */
+function lessSine(a) {
+  if (Math.abs(a) > 0.5) return a - Math.sin(a);
+  let term = a ** 3 / 6;
+  let total = term;
+  for (let k = 4; Math.abs(term) > 1e-17 * Math.abs(total); k += 2) total += term *= (-a * a) / (k * (k + 1));
+  return total;
+}
+
+/**
+ * Its state is Gaussian: the means `x` and `p`, the variances `xx` and `pp`, and the covariance `xp`. The measurement is the jump √strength·x: it
+ * kicks p by ħ²·strength a unit of time, and its record is x with white noise of density 1/(4·efficiency·strength). `heating` kicks p as so much
+ * more strength would, and nobody sees it.
+ */
+class WatchedOscillator {
+  constructor({ strength, efficiency = 1, heating = 0, omega = 1, m = 1, hbar = 1 }) {
+    positive({ strength, omega, m, hbar });
+    if (!(efficiency > 0 && efficiency <= 1)) throw new RangeError(`efficiency must lie in (0, 1], got ${efficiency}`);
+    Object.assign(this, { strength, efficiency, heating: numberFrom("heating", heating, 0), omega, m, hbar });
+    const [kick, seen, spring] = [this._kick, this._seen, m * omega ** 2];
+    // Where the filter settles: 4ηk·xp² + 2mω²·xp = ħ²(k + heating), written so that it keeps its digits when little is seen.
+    const xp = kick / (spring + Math.sqrt(spring ** 2 + seen * kick));
+    const xx = Math.sqrt((2 * xp) / (seen * m));
+    this.variances = { xx, pp: m * xx * (spring + seen * xp), xp };
+    this.purity = Math.sqrt((efficiency * strength) / (strength + heating));
+    this.floor = spring * xx + (seen * xx * xp) / 2 + omega * xp;
+  }
+  get _kick() { return this.hbar ** 2 * (this.strength + this.heating); }
+  get _seen() { return 4 * this.efficiency * this.strength; }
+  thermal(nbar = 0) {
+    const n = numberFrom("nbar", nbar, 0) + 0.5;
+    return { x: 0, p: 0, xx: (n * this.hbar) / (this.m * this.omega), pp: n * this.hbar * this.m * this.omega, xp: 0 };
+  }
+  energy(state) {
+    const [x, p, xx, pp] = this._read(state);
+    return (p * p + pp) / (2 * this.m) + (this.m * this.omega ** 2 * (x * x + xx)) / 2;
+  }
+  stepper({ dt }) { return new WatchedStepper(this, dt); }
+  control({ gain, stiffness = null }) { return new Control(this, gain, stiffness); }
+  _read(state) {
+    const [x, p, xx, pp, xp] = ["x", "p", "xx", "pp", "xp"].map((k) => numberFrom(k, state[k]));
+    if (!(xx > 0 && pp > 0 && xx * pp - xp * xp >= (this.hbar ** 2 / 4) * (1 - 1e-9))) throw new RangeError("no state has these variances: xx·pp − xp² must be at least ħ²/4");
+    return [x, p, xx, pp, xp];
+  }
+}
+/** Steps of dt, each with a force that holds still. The record is the mean of a step, and the state is what follows from the records so far. */
+class WatchedStepper {
+  constructor(atom, dt) {
+    positive({ dt });
+    this.dt = dt;
+    this._atom = atom;
+    const { omega: w, m } = atom;
+    const a = w * dt;
+    const [c, s, v] = [Math.cos(a), Math.sin(a), 2 * Math.sin(a / 2) ** 2]; // v = 1 − cos
+    this._move = [c, s / (m * w), -m * w * s, c];
+    this._area = [s / w, v / (m * w * w)]; // ∫x dt over the step is this much of x and p at its start
+    this._push = [v / (m * w * w), s / w, lessSine(a) / (m * w ** 3)]; // what one unit of force adds to x, p and the area
+    // Kicks of p that come during the step, on x, p and the area.
+    const [k, one, two] = [atom._kick / w, lessSine(a), lessSine(2 * a) / 4];
+    this._stir = [(k * two) / (m * w) ** 2, k * (a - two), (k * s * s) / (2 * m * w), (k * v * v) / (2 * m * m * w ** 3), (k * (two - one)) / (m * w * w), (k * (2 * one - two)) / (m * w * w) ** 2];
+  }
+  /** The state after the step if nobody looked, the area, its variance, and how it goes together with x and p. */
+  _ahead(state, force) {
+    const [x, p, xx, pp, xp] = this._atom._read(state);
+    numberFrom("force", force);
+    const [a, b, c, d] = this._move;
+    const [e, f] = this._area;
+    const [qxx, qpp, qxp, qxy, qpy, qyy] = this._stir;
+    const [fx, fp, fy] = this._push;
+    const [ux, up] = [xx * e + xp * f, xp * e + pp * f];
+    return {
+      x: a * x + b * p + fx * force, p: c * x + d * p + fp * force, area: e * x + f * p + fy * force,
+      xx: a * a * xx + 2 * a * b * xp + b * b * pp + qxx, pp: c * c * xx + 2 * c * d * xp + d * d * pp + qpp, xp: a * c * xx + (a * d + b * c) * xp + b * d * pp + qxp,
+      vary: e * ux + f * up + qyy + this.dt / this._atom._seen, gx: a * ux + b * up + qxy, gp: c * ux + d * up + qpy,
+    };
+  }
+  /** Once the area has turned out to be so far off what was expected. */
+  _after({ x, p, xx, pp, xp, vary, gx, gp }, off) {
+    return { x: x + (gx / vary) * off, p: p + (gp / vary) * off, xx: xx - (gx * gx) / vary, pp: pp - (gp * gp) / vary, xp: xp - (gx * gp) / vary };
+  }
+  follow(state, { record, force = 0 }) {
+    const ahead = this._ahead(state, force);
+    return this._after(ahead, numberFrom("record", record) * this.dt - ahead.area);
+  }
+  step(state, { noise, force = 0 }) {
+    const ahead = this._ahead(state, force);
+    const off = numberFrom("noise", noise) * Math.sqrt(ahead.vary);
+    return { state: this._after(ahead, off), record: (ahead.area + off) / this.dt };
+  }
+}
+/** The force −gain·p − m·stiffness·x at the expected place and momentum, and what it comes to in the long run. */
+class Control {
+  constructor(atom, gain, stiffness) {
+    this.gain = numberFrom("gain", gain, 0);
+    positive({ gain });
+    const { omega: w, m, variances: { xx, pp: own, xp }, _seen: seen } = atom;
+    this.stiffness = stiffness === null ? (w * gain * gain) / (Math.sqrt(4 * w * w + gain * gain) + 2 * w) : numberFrom("stiffness", stiffness);
+    const pull = w * w + this.stiffness;
+    if (!(pull > 0)) throw new RangeError("stiffness must be above −omega²");
+    this._m = m;
+    // How far the expected place and momentum still wander, stirred by the record's noise: 0 = As + sAᵀ + bbᵀ.
+    const [bx, bp] = [seen * xx * xx, seen * xp * xp]; // b², and the product of the two is seen·xx·xp
+    const pp = (bp + m * m * pull * bx) / (2 * gain);
+    this.wander = { xx: (pp / m + (gain * m * bx) / 2 + seen * xx * xp) / (m * pull), pp, xp: (-m * bx) / 2 };
+    this.spread = { xx: xx + this.wander.xx, pp: own + pp, xp: xp + this.wander.xp };
+    this.energy = this.spread.pp / (2 * m) + (m * w * w * this.spread.xx) / 2;
+  }
+  force({ x, p }) { return -this.gain * numberFrom("p", p) - this._m * this.stiffness * numberFrom("x", x); }
+}
+export const feedback = Object.freeze({ oscillator: (opts) => new WatchedOscillator(opts) });
 
 // --- number states -------------------------------------------------------------------------------------------------------------------
 const MODES = 8; // the most fermion modes, which make 256 states
@@ -5202,6 +5485,7 @@ const TRANSLATIONS = {
   detuning: { light_minus_atom: [1, 1], atom_minus_light: [-1, 1] },
   decay: { population: [1, 1], amplitude: [0.5, 1], lifetime: [1, -1], half_life: [Math.LN2, -1], linewidth: [1 / (2 * PI), 1] },
   lattice_depth: { full: [1, 1], cosine: [0.5, 1] },
+  measurement: { jump: [1, 1], double_commutator: [0.5, 1], record: [4, 1], noise: [0.25, -1] },
 };
 // Where a well of width w starts, and its width, as shares of what the book calls its size.
 const LAYOUTS = { from_zero: [0, 1], centred: [-0.5, 1], half_width: [-1, 2] };

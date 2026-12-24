@@ -30,6 +30,12 @@ function small(family, name, p)
         H, jumps = table(p["H"]), table.(p["jumps"])
         name == "evolve" && return qm.Lindblad.evolve(H, jumps, table(p["rho"]), [p["t"]]; hbar = p["hbar"])[1][at()]
         name == "steady" && return qm.Lindblad.steady(H, jumps; hbar = p["hbar"])[at()]
+        if startswith(name, "monitor")
+            watch = qm.Lindblad.monitor(H, jumps, p["dt"]; efficiency = p["efficiency"], drives = table.(p["drives"]), hbar = p["hbar"])
+            out = qm.step(watch, haskey(p, "psi") ? state(p["psi"]) : table(p["rho"]), p["noise"], p["drive"])
+            name == "monitor.record" && return out.record[p["at"]+1]
+            return (haskey(p, "psi") ? out.state * out.state' : out.state)[at()]
+        end
         draws = Iterators.Stateful(Iterators.flatten((p["draws"], Iterators.repeated(0.0))))
         click = qm.Lindblad.trajectory(H, jumps, state(p["psi"]), [8.0], () -> popfirst!(draws)).clicks[p["click"]+1]
         return name == "click.t" ? click.t : click.jump - 1
@@ -41,6 +47,18 @@ function small(family, name, p)
     end
     atom = qm.Cavity.jaynes_cummings(; pick(p, :g, :delta, :hbar)...)
     return name == "level" ? qm.levels(atom, p["n"])[p["upper"]+1] : qm.excited(atom, qm.Fock.coherent(p["alpha"], p["size"]).psi, p["t"])
+end
+
+"Of an oscillator that is watched and steered."
+function watched(name, p)
+    atom = qm.Feedback.oscillator(; pick(p, :strength, :efficiency, :heating, :omega, :m, :hbar)...)
+    if startswith(name, "step")
+        out = qm.step(qm.stepper(atom, p["dt"]), NamedTuple{(:x, :p, :xx, :pp, :xp)}(Tuple(Float64.(p["state"]))), p["noise"]; force = p["force"])
+        return name == "step.record" ? out.record : getproperty(out.state, Symbol(p["of"]))
+    end
+    v = startswith(name, "control") ? getproperty(qm.control(atom, p["gain"]; stiffness = p["stiffness"]), Symbol(chopprefix(name, "control."))) :
+        getproperty(atom, Symbol(name))
+    return haskey(p, "of") ? getproperty(v, Symbol(p["of"])) : v
 end
 
 "Of condensates on a line, coupled levels and bosons on sites, likewise."
@@ -112,6 +130,7 @@ function evaluate(func, p)
     if family in ("matrix", "density", "lindblad", "fock", "cavity")
         return endswith(func, "_im") ? imag(small(family, chopsuffix(name, "_im"), p)) : real(small(family, chopsuffix(name, "_re"), p))
     end
+    family == "feedback" && return watched(name, p)
     if family == "units"
         system, field = split(name, ".")
         return getproperty(getproperty(qm.Units, Symbol(system)), Symbol(field))

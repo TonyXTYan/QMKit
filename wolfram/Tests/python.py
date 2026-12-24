@@ -240,6 +240,20 @@ draws = [0.62, 0.2, 0.35, 0.93, 0.81, 0.71, 0.5]
 run = qm.lindblad.trajectory(drive, [lose, warm], [0.6, 0.8j], [0.5, 4], iter(draws + 9 * [0.0]).__next__, 1.3)
 row(f'Module[{{k = 0, draws = {{31/50, 1/5, 7/20, 93/100, 81/100, 71/100, 1/2}}, run}}, run = LindbladTrajectory[{made}, {{3/5, 4 I/5}}, {{1/2, 4}}, (k++; If[k > 7, 0, draws[[k]]]) &, 13/10]; '
     '{run["states"], {#["t"], #["jump"]} & /@ run["clicks"]}]', [run["states"], [[c["t"], c["jump"] + 1] for c in run["clicks"]]], 1e-10)
+watch = qm.lindblad.monitor(drive, [lose, warm], 0.1, [0.6, 1], [[[0, 1], [1, 0]]], 1.3)
+seen = watch.step([1, 2j], [0.4, -1.1], [0.7])
+row(f'With[{{m = LindbladMonitor[{made}, 1/10, {{3/5, 1}}, {{{{{{0, 1}}, {{1, 0}}}}}}, 13/10]}}, {{Lookup[m["step", {{1, 2 I}}, {{2/5, -11/10}}, 7/10], {{"state", "record"}}], m["follow", {{1, 2 I}}, {{1/2, -1}}]}}]',
+    [*vals(seen, "state", "record"), watch.follow([1, 2j], [0.5, -1])])
+atom = qm.feedback.oscillator(0.3, 0.6, 0.05, 1.3, 0.7, 1.4)
+hold, at, keys = atom.control(1.1), atom.thermal(2), ("x", "p", "xx", "pp", "xp")
+after = atom.stepper(0.2).step(at, 0.4, 0.5)
+row('With[{o = FeedbackOscillator[k, e, h, 13/10, 7/10, 7/5], xs = {"x", "p", "xx", "pp", "xp"}}, {Lookup[o["variances"], xs[[3 ;;]]], o["purity"], o["floor"], o["energy", o["thermal", 2]], '
+    'o["control", 11/10]["stiffness"], o["control", 11/10]["energy"], Lookup[o["control", 11/10]["spread"], xs[[3 ;;]]], o["control", 11/10]["force", <|"x" -> 1, "p" -> 2|>], '
+    'With[{a = o["stepper", 1/5]["step", o["thermal", 2], 2/5, 1/2]}, {Lookup[a["state"], xs], a["record"]}], Lookup[o["stepper", 1/5]["follow", o["thermal", 2], 3/10], xs]}]',
+    [vals(atom.variances, *keys[2:]), atom.purity, atom.floor, atom.energy(at), hold.stiffness, hold.energy, vals(hold.spread, *keys[2:]), hold.force({"x": 1, "p": 2}),
+     vals(after["state"], *keys), after["record"], vals(atom.stepper(0.2).follow(at, 0.3), *keys)], k="3/10", e="3/5", h="1/20")
+row('{ConventionsConvert[v, "measurement", "double_commutator", "noise"], ConventionsConvert[v, "measurement", "record", "jump"]}',
+    [qm.conventions.convert(0.7, "measurement", "double_commutator", "noise"), qm.conventions.convert(0.7, "measurement", "record", "jump")], v="7/10")
 row('{FockLower[4], FockModes[{2, 3}], FockFermions[3]}', [qm.fock.lower(4), *qm.fock.modes([2, 3]), *qm.fock.fermions(3)])
 row('{FockPoisson[m, 3], FockPoisson[m, {0, 5}]}', [qm.fock.poisson(1.7, 3), qm.fock.poisson(1.7, [0, 5])], m="17/10")
 light = qm.fock.coherent(0.9 - 0.4j, 5)

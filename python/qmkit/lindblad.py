@@ -50,11 +50,16 @@ def _series(act, v, t):
     return terms, total
 
 
-def _flow(gen, rho, t):
-    steps = math.ceil(2 * gen.size * t / REACH)
+def _along(act, size, v, t):
+    """e^(t·act) on v, in steps short enough for the series. `size` is a bound on the norm of `act`."""
+    steps = math.ceil(size * abs(t) / REACH)
     for _ in range(steps):
-        rho = _series(gen, rho, t / steps)[1]
-    return rho
+        v = _series(act, v, t / steps)[1]
+    return v
+
+
+def _flow(gen, rho, t):
+    return _along(gen, 2 * gen.size, rho, t)
 
 
 def _start(rho, n):
@@ -167,3 +172,99 @@ def trajectory(H, jumps, psi, times, random, hbar=1.0):
                 psi = psi / np.linalg.norm(psi)
         states.append(psi / np.linalg.norm(psi) * np.exp(-1j * gen.shift * t))
     return {"states": np.array(states, dtype=complex).reshape(-1, gen.n), "clicks": clicks}
+
+
+def _listed(value, name, size):
+    """`size` real numbers, or none of them, which are zeros."""
+    if value is None:
+        return np.zeros(size)
+    out = np.asarray(value, dtype=float)
+    out = out.reshape(1) if out.ndim == 0 else out
+    if out.shape != (size,):
+        raise ValueError(f"{name} must hold {size} numbers, got shape {out.shape}")
+    if not np.all(np.isfinite(out)):
+        raise ValueError(f"{name} must hold finite numbers")
+    return out
+
+
+class Monitor:
+    """dρ = 𝓛ρ dt + Σ√η (Lρ + ρL† − ⟨L + L†⟩ρ) dW, with the record √η⟨L + L†⟩ + dW/dt averaged over each step.
+
+    Without the last term it is linear in ρ: dρ = 𝓛ρ dt + Σ 𝓑ρ dY with 𝓑ρ = √η(Lρ + ρL†). For one step that gives e^(D dt/2) e^(𝓑Y) e^(D dt/2) with
+    D = 𝓛 − ½Σ𝓑², and each of the three keeps a density matrix positive and a pure state pure where nothing is missed."""
+
+    def __init__(self, H, jumps, dt, efficiency=1.0, drives=(), hbar=1.0):
+        positive(dt=dt)
+        gen = _Generator(H, jumps, hbar)
+        n, self.n, self.dt = gen.n, gen.n, dt
+        eta = np.asarray(efficiency, dtype=float)
+        eta = np.full(len(gen.jumps), float(eta)) if eta.ndim == 0 else _listed(eta, "efficiency", len(gen.jumps))
+        if not np.all((eta >= 0) & (eta <= 1)):
+            raise ValueError(f"efficiency must lie in [0, 1], got {efficiency}")
+        drives = [hermitian(F, "each drive", n) for F in drives]
+        width = lambda A: float(np.abs(A).sum(axis=1).max())
+        self.watched = eta > 0
+        self._kicks = [math.sqrt(e) * L for e, L in zip(eta, gen.jumps)]  # √η L
+        squares = [K @ K for K in self._kicks]
+        self._G = gen.G - sum(squares, np.zeros((n, n), complex)) / 2
+        self._missed = [math.sqrt(1 - e) * L for e, L in zip(eta, gen.jumps) if e < 1]
+        self._drives = [-1j * F / hbar for F in drives]
+        self._size = gen.size + sum(map(width, squares)) / 2, [width(F) for F in self._drives], [width(K) for K in self._kicks]
+        self._turn = np.exp(-1j * gen.shift * dt)
+        # What the record of a step is on average, ⟨mean + Σu·push⟩, and how the records of the channels vary together beside the noise.
+        seen = [K + K.conj().T for K in self._kicks]
+        back = lambda c: gen.G.conj().T @ c + c @ gen.G + sum((L.conj().T @ c @ L for L in gen.jumps), np.zeros((n, n), complex))
+        self._seen, self._mean = seen, [c + dt / 2 * back(c) for c in seen]
+        self._push = [[dt / 2 * (c @ F - F @ c) for F in self._drives] for c in seen]
+        self._joint = [[(c @ K + K.conj().T @ c + d @ J + J.conj().T @ d) / 2 for d, K in zip(seen, self._kicks)] for c, J in zip(seen, self._kicks)]
+
+    def _begin(self, rho):
+        """A state stays one where all is seen."""
+        if np.ndim(rho) == 1 and self.n > 1 and not self._missed:
+            psi = state(rho, "rho", self.n)
+            return psi / np.linalg.norm(psi)
+        rho = _start(rho, self.n)
+        total = np.trace(rho).real
+        if not total > 0:
+            raise ValueError("rho must have a positive trace")
+        return rho / total
+
+    def _after(self, rho, record, drive):
+        G, size = self._G, self._size[0]
+        for u, F, w in zip(drive, self._drives, self._size[1]):
+            G, size = G + u * F, size + abs(u) * w
+        if rho.ndim == 1:
+            two = lambda A, _=None: lambda v: A @ v
+        else:
+            two = lambda A, missed=(): lambda v: sum((L @ v @ L.conj().T for L in missed), A @ v + v @ A.conj().T)
+        half = lambda v: _along(two(G, self._missed), 2 * size, v, self.dt / 2)
+        rho = half(rho)
+        kicks = [(K, 2 * w, y * self.dt) for K, w, y, on in zip(self._kicks, self._size[2], record, self.watched) if on]
+        there = [(K, w, y / 2) for K, w, y in kicks[:-1]]  # there and back, so that the order of the channels makes no first-order difference
+        for K, w, y in there + kicks[-1:] + there[::-1]:
+            rho = _along(two(K), w, rho, y)
+        rho = half(rho)
+        total = np.linalg.norm(rho) if rho.ndim == 1 else np.trace(rho).real
+        if not (total > 0 and math.isfinite(total)):
+            raise ValueError("this record cannot come from this state")
+        return rho / total * (self._turn if rho.ndim == 1 else 1.0)
+
+    def follow(self, rho, record, drive=None):
+        """The state after a step in which the detectors gave this record."""
+        return self._after(self._begin(rho), _listed(record, "record", len(self._kicks)), _listed(drive, "drive", len(self._drives)))
+
+    def step(self, rho, noise, drive=None):
+        """The record that these normal numbers make, and the state after it."""
+        noise, drive = _listed(noise, "noise", len(self._kicks)), _listed(drive, "drive", len(self._drives))
+        rho, on = self._begin(rho), self.watched
+        of = (lambda A: np.vdot(rho, A @ rho).real) if rho.ndim == 1 else (lambda A: np.sum(rho * A.T).real)
+        now = np.array([of(c) for c in self._seen])
+        mean = np.array([of(m) + sum(u * of(P) for u, P in zip(drive, push)) for m, push in zip(self._mean, self._push)])
+        joint = np.array([[of(A) for A in row] for row in self._joint]).reshape(len(now), len(now)) - np.outer(now, now)
+        xi = np.where(on, noise, 0.0)
+        record = np.where(on, mean + (xi + self.dt / 2 * (joint @ xi)) / math.sqrt(self.dt), 0.0)
+        return {"state": self._after(rho, record, drive), "record": record}
+
+
+def monitor(H, jumps, dt, efficiency=1.0, drives=(), hbar=1.0):
+    return Monitor(H, jumps, dt, efficiency, drives, hbar)

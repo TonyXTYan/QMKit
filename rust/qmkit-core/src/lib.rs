@@ -3,7 +3,8 @@
 //! quantum eraser, ghost imaging, paths, two-photon interference, quantum reference frames, a tilted lattice,
 //! Grover's search, Shor's algorithm, a trapped-ion gate, the quantum Zeno effect, correlated atoms, large spins,
 //! a condensate, teleportation and Bragg pulses), and small systems of any kind: Hermitian matrices, levels
-//! that change in time, density matrices with loss, number states, and bosons on a few sites.
+//! that change in time, density matrices with loss, continuous measurement and feedback, number states,
+//! and bosons on a few sites.
 //!
 //! The API is specified in `spec/api.md` and the conventions in `spec/conventions.md`; this crate follows them
 //! name for name, in `snake_case`. The WebAssembly binding (`qmkit-wasm`) and the Python binding (`qmkit-py`,
@@ -21,6 +22,7 @@ pub mod density;
 pub mod eraser;
 pub mod evolve1d;
 pub mod evolve2d;
+pub mod feedback;
 pub mod fock;
 pub mod fourier;
 pub mod frames;

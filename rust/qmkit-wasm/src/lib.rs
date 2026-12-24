@@ -2,7 +2,8 @@
 //!
 //! A plain C ABI with no generated glue, in the style of SRKit's: the caller writes numbers into a shared input
 //! buffer, calls `qmkit_call(op)`, and reads numbers back from a shared output buffer. Calls are stateless (a grid
-//! or a well is sent again with every call), so the module needs no handles and imports nothing; it instantiates
+//! or a well is sent again with every call; only the last watched system of `lindblad` is kept, for speed, and compared
+//! with what is sent), so the module needs no handles and imports nothing; it instantiates
 //! synchronously from bytes in a browser, a worker or Node. The hand-written loader `js/qmkit_wasm.js` wraps the
 //! calls in objects with the same API as `js/qmkit.js`, so one test suite runs on both.
 //!
@@ -26,6 +27,7 @@ use qmkit_core::condensate::{self, Trap};
 use qmkit_core::conventions::{self, Fourier as Convention};
 use qmkit_core::evolve1d::{absorbing_mask, Coupled, SplitStep};
 use qmkit_core::evolve2d;
+use qmkit_core::feedback::{self, Control, Oscillator};
 use qmkit_core::fourier::Box as FBox;
 use qmkit_core::ghost::{Plane, Rect, Source};
 use qmkit_core::hbt::{self, Source as Atoms};
@@ -34,7 +36,7 @@ use qmkit_core::hubbard::{self, Chain};
 use qmkit_core::hydrogen::{Hydrogen, State};
 use qmkit_core::lattice::Optical;
 use qmkit_core::levels::{self, Pace};
-use qmkit_core::lindblad::{self, Runner, Stepper};
+use qmkit_core::lindblad::{self, Monitor, Runner, Stepper};
 use qmkit_core::matrix::Eigh;
 use qmkit_core::packets::FreeGaussian;
 use qmkit_core::paths::{self, Free, Kinked};
@@ -51,7 +53,7 @@ use qmkit_core::{
 };
 
 /// Bumped whenever an op's meaning or layout changes.
-pub const ABI_VERSION: u32 = 12;
+pub const ABI_VERSION: u32 = 13;
 
 thread_local! {
     static IN: RefCell<Vec<f64>> = const { RefCell::new(Vec::new()) };
@@ -181,6 +183,7 @@ pub fn dispatch(op: u32, input: &[f64]) -> Option<Result<Vec<f64>>> {
         460 => hubbard_op,
         470 => uncertainty_op,
         480 => conventions_op,
+        490 => feedback_op,
         _ => return None,
     };
     let out = f(&mut a);
@@ -1417,9 +1420,14 @@ fn density_op(a: &mut Args) -> Result<Vec<f64>> {
 /// what, hbar, H, how many jumps, the jumps, all as in `matrix_op`, then: 0 rho, times… → ρ at each; 1 → the steady state; 2 rho, dt,
 /// steps → ρ after them. A run goes piece by piece, because its random numbers come from outside: 3 psi → the state to start from; 4 psi,
 /// now, until, least → 1 for a click, when, and the state there; 5 psi, pick → which jump, and the state after it; 6 psi, t → the state to
-/// show at t. Only checks of the settings: 7.
+/// show at t. Only checks of the settings: 7. A watched system goes on with dt, the efficiencies as a count and so many numbers, and the drives
+/// as the jumps, and then: 8 nothing more, to check them; 9 rho, noise and drive, each as a count and so many numbers → the records, and the
+/// state; 10 rho, record and drive → the state.
 fn lindblad_op(a: &mut Args) -> Result<Vec<f64>> {
     let what = a.whole("what")?;
+    if (8..=10).contains(&what) {
+        return monitor_op(what, a);
+    }
     let (hbar, h) = (a.f()?, a.numbers()?);
     let jumps = (0..a.len()?)
         .map(|_| a.numbers())
@@ -1458,6 +1466,105 @@ fn lindblad_op(a: &mut Args) -> Result<Vec<f64>> {
                 }
                 _ => split(&run.seen(&psi, a.f()?)),
             }
+        }
+    })
+}
+
+thread_local! {
+    /// The last watched system and the numbers that it was made of. Making one takes as long as several steps, and a run sends the
+    /// same one with every step.
+    static WATCHED: RefCell<Option<(Vec<f64>, Monitor)>> = const { RefCell::new(None) };
+}
+
+/// A count, and then so many numbers.
+fn list<'a>(a: &mut Args<'a>) -> Result<&'a [f64]> {
+    let n = a.len()?;
+    a.slice(n)
+}
+
+fn monitor_op(what: i64, a: &mut Args) -> Result<Vec<f64>> {
+    let start = a.i;
+    a.f()?;
+    a.numbers()?;
+    let lists = |a: &mut Args| {
+        (0..a.len()?)
+            .map(|_| a.numbers())
+            .collect::<Result<Vec<_>>>()
+    };
+    lists(a)?;
+    a.f()?;
+    list(a)?;
+    lists(a)?;
+    let made_of = &a.v[start..a.i];
+    WATCHED.with_borrow_mut(|last| {
+        if !last.as_ref().is_some_and(|(of, _)| of == made_of) {
+            let mut b = Args { v: made_of, i: 0 };
+            let (hbar, h, jumps) = (b.f()?, b.numbers()?, lists(&mut b)?);
+            let (dt, efficiency, drives) = (b.f()?, list(&mut b)?, lists(&mut b)?);
+            let it = Monitor::new(&h, &jumps, dt, efficiency, &drives, hbar)?;
+            *last = Some((made_of.to_vec(), it));
+        }
+        let Some((_, it)) = last.as_ref() else {
+            return bad("no watched system");
+        };
+        if what == 8 {
+            return Ok(Vec::new());
+        }
+        let rho = a.numbers()?;
+        let (one, drive) = (list(a)?, list(a)?);
+        Ok(if what == 9 {
+            let out = it.step(&rho, one, drive)?;
+            [out.record, split(&out.state)].concat()
+        } else {
+            split(&it.follow(&rho, one, drive)?)
+        })
+    })
+}
+
+/// strength, efficiency, heating, omega, m, hbar, what, and then: 0 → the settled xx, pp and xp, the purity and the floor; 1 nbar → the
+/// thermal state; 2 a state → its energy; 3 dt → only a check; 4 dt, a state, noise, force → the state, and the record; 5 dt, a state,
+/// record, force → the state; 6 gain, stiffness (NaN for its own) → both, the wander, the spread, and the energy. A state is x, p, xx, pp, xp.
+fn feedback_op(a: &mut Args) -> Result<Vec<f64>> {
+    let atom = Oscillator::new(a.f()?, a.f()?, a.f()?, a.f()?, a.f()?, a.f()?)?;
+    let state = |a: &mut Args| -> Result<feedback::State> {
+        Ok(feedback::State {
+            x: a.f()?,
+            p: a.f()?,
+            spread: feedback::Spread {
+                xx: a.f()?,
+                pp: a.f()?,
+                xp: a.f()?,
+            },
+        })
+    };
+    let of = |v: feedback::Spread| [v.xx, v.pp, v.xp];
+    let out = |s: feedback::State| [vec![s.x, s.p], of(s.spread).to_vec()].concat();
+    Ok(match a.whole("what")? {
+        0 => [&of(atom.variances)[..], &[atom.purity, atom.floor]].concat(),
+        1 => out(atom.thermal(a.f()?)?),
+        2 => vec![atom.energy(&state(a)?)?],
+        3 => {
+            feedback::Stepper::new(atom, a.f()?)?;
+            Vec::new()
+        }
+        4 => {
+            let steps = feedback::Stepper::new(atom, a.f()?)?;
+            let (after, record) = steps.step(&state(a)?, a.f()?, a.f()?)?;
+            [out(after), vec![record]].concat()
+        }
+        5 => {
+            let steps = feedback::Stepper::new(atom, a.f()?)?;
+            out(steps.follow(&state(a)?, a.f()?, a.f()?)?)
+        }
+        _ => {
+            let (gain, stiffness) = (a.f()?, a.f()?);
+            let own = (!stiffness.is_nan()).then_some(stiffness);
+            let c = Control::new(&atom, gain, own)?;
+            let mut v = vec![c.gain, c.stiffness];
+            v.extend(of(c.wander));
+            v.extend(of(c.spread));
+            v.push(c.energy);
+            v
         }
     })
 }

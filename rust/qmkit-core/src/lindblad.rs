@@ -3,7 +3,7 @@
 //! Matrices are row by row, and the rates stand inside the jumps.
 
 use crate::density::outer;
-use crate::matrix::{dagger, hermitian, multiply, square, state};
+use crate::matrix::{dagger, hermitian, multiply, square, state, sum};
 use crate::{invalid, positive, Result, C64};
 
 /// The largest norm of a step's exponent: far enough to be quick, short enough that no digits cancel.
@@ -93,6 +93,22 @@ pub(crate) fn series(
     (terms, total)
 }
 
+/// e^{t·act} on v, in steps short enough for the series. `size` is a bound on the norm of `act`.
+fn along(act: impl Fn(&[C64]) -> Vec<C64>, size: f64, mut v: Vec<C64>, t: f64) -> Vec<C64> {
+    let steps = (size * t.abs() / REACH).ceil() as u64;
+    for _ in 0..steps {
+        v = series(&act, &v, t / steps as f64).1;
+    }
+    v
+}
+
+/// The largest sum of a row's sizes, a bound on the norm.
+fn widest(n: usize, a: &[C64]) -> f64 {
+    a.chunks_exact(n)
+        .map(|row| row.iter().map(|z| z.norm()).sum())
+        .fold(0.0, f64::max)
+}
+
 /// `dρ/dt = Gρ + ρG† + Σ LρL†`, with `G = −iH/ħ − ½ΣL†L`.
 #[derive(Debug, Clone)]
 pub struct Generator {
@@ -120,12 +136,7 @@ impl Generator {
             + levels().fold(f64::NEG_INFINITY, f64::max))
             / 2.0;
         h.iter_mut().step_by(n + 1).for_each(|z| z.re -= middle);
-        let widest = |a: &[C64]| {
-            a.chunks_exact(n)
-                .map(|row| row.iter().map(|z| z.norm()).sum())
-                .fold(0.0, f64::max)
-        };
-        let size = widest(&h) / hbar + widest(&loss) / 2.0;
+        let size = widest(n, &h) / hbar + widest(n, &loss) / 2.0;
         if !size.is_finite() {
             return invalid("H and the jumps are too large");
         }
@@ -166,12 +177,8 @@ impl Generator {
         Ok(rho.to_vec())
     }
 
-    fn flow(&self, mut rho: Vec<C64>, t: f64) -> Vec<C64> {
-        let steps = (2.0 * self.size * t / REACH).ceil() as u64;
-        for _ in 0..steps {
-            rho = series(|v| self.apply(v), &rho, t / steps as f64).1;
-        }
-        rho
+    fn flow(&self, rho: Vec<C64>, t: f64) -> Vec<C64> {
+        along(|v| self.apply(v), 2.0 * self.size, rho, t)
     }
 
     /// The columns of ε − 𝓛 for a Hermitian ρ written as the real matrix Re ρ + Im ρ.
@@ -631,4 +638,300 @@ pub fn trajectory(
         states.push(run.seen(&psi, t));
     }
     Ok(Trajectory { states, clicks })
+}
+
+/// One channel of a [`Monitor`]: `√η·L`, and what its record needs to be drawn.
+#[derive(Debug, Clone)]
+struct Channel {
+    on: bool,
+    kick: Sparse,
+    size: f64,
+    /// `√η(L + L†)`.
+    seen: Sparse,
+    /// Its mean over a step, to second order, and what one unit of each drive adds to that.
+    mean: Sparse,
+    push: Vec<Sparse>,
+    /// How its record varies together with that of each channel, beside the noise.
+    joint: Vec<Sparse>,
+}
+
+/// `dρ = 𝓛ρ dt + Σ√η (Lρ + ρL† − ⟨L + L†⟩ρ) dW`, with the record `√η⟨L + L†⟩ + dW/dt` averaged over each step.
+///
+/// Without the last term it is linear in ρ: `dρ = 𝓛ρ dt + Σ 𝓑ρ dY` with `𝓑ρ = √η(Lρ + ρL†)`. For one step that gives
+/// `e^(D dt/2) e^(𝓑Y) e^(D dt/2)` with `D = 𝓛 − ½Σ𝓑²`, and each of the three keeps a density matrix positive and a pure
+/// state pure where nothing is missed.
+#[derive(Debug, Clone)]
+pub struct Monitor {
+    n: usize,
+    pub dt: f64,
+    g: Sparse,
+    size: f64,
+    channels: Vec<Channel>,
+    missed: Vec<Sparse>,
+    drives: Vec<(Sparse, f64)>,
+    turn: C64,
+}
+
+/// The state after a step, as a list of amplitudes or a density matrix, and the record of each jump.
+#[derive(Debug, Clone)]
+pub struct Watched {
+    pub state: Vec<C64>,
+    pub record: Vec<f64>,
+}
+
+impl Monitor {
+    /// `efficiency` holds one number for each jump.
+    pub fn new(
+        h: &[C64],
+        jumps: &[Vec<C64>],
+        dt: f64,
+        efficiency: &[f64],
+        drives: &[Vec<C64>],
+        hbar: f64,
+    ) -> Result<Self> {
+        positive(&[("dt", dt)])?;
+        let gen = Generator::new(h, jumps, hbar)?;
+        let n = gen.n;
+        numbers("efficiency", efficiency, jumps.len())?;
+        if let Some(e) = efficiency.iter().find(|e| !(0.0..=1.0).contains(*e)) {
+            return invalid(format!("efficiency must lie in [0, 1], got {e}"));
+        }
+        let real = |x: f64| C64::new(x, 0.0);
+        let half = real(dt / 2.0);
+        let times = |a: &[C64], x: C64| -> Vec<C64> { a.iter().map(|z| z * x).collect() };
+        let mut whole = vec![ZERO; n * n];
+        for (i, row) in gen.g.0.iter().enumerate() {
+            row.iter().for_each(|&(j, z)| whole[i * n + j] = z);
+        }
+        let kicks: Vec<_> = jumps
+            .iter()
+            .zip(efficiency)
+            .map(|(l, e)| times(l, real(e.sqrt())))
+            .collect();
+        let mut pushes = Vec::new();
+        for f in drives {
+            let (size, f) = hermitian(f, "each drive")?;
+            if size != n {
+                return invalid(format!("each drive must have {n} rows, got {size}"));
+            }
+            pushes.push(times(&f, C64::new(0.0, -1.0 / hbar)));
+        }
+        let mut size = gen.size;
+        let mut g = vec![(real(1.0), whole.clone())];
+        for k in &kicks {
+            let twice = multiply(k, k)?;
+            size += widest(n, &twice) / 2.0;
+            g.push((real(-0.5), twice));
+        }
+        let seen: Vec<_> = kicks
+            .iter()
+            .map(|k| sum(&[(real(1.0), k.clone()), (real(1.0), dagger(k)?)]))
+            .collect::<Result<_>>()?;
+        let channel = |j: usize| -> Result<Channel> {
+            let c = &seen[j];
+            let mut mean = vec![
+                (real(1.0), c.clone()),
+                (half, multiply(&dagger(&whole)?, c)?),
+                (half, multiply(c, &whole)?),
+            ];
+            for l in jumps {
+                mean.push((half, multiply(&multiply(&dagger(l)?, c)?, l)?));
+            }
+            let push = pushes.iter().map(|f| {
+                let there = sum(&[(half, multiply(c, f)?), (-half, multiply(f, c)?)])?;
+                Ok(Sparse::new(n, &there))
+            });
+            let joint = seen.iter().zip(&kicks).map(|(d, k)| {
+                let mut parts = Vec::new();
+                for (a, k) in [(c, k), (d, &kicks[j])] {
+                    parts.push((real(0.5), multiply(a, k)?));
+                    parts.push((real(0.5), multiply(&dagger(k)?, a)?));
+                }
+                Ok(Sparse::new(n, &sum(&parts)?))
+            });
+            Ok(Channel {
+                on: efficiency[j] > 0.0,
+                kick: Sparse::new(n, &kicks[j]),
+                size: widest(n, &kicks[j]),
+                seen: Sparse::new(n, c),
+                mean: Sparse::new(n, &sum(&mean)?),
+                push: push.collect::<Result<_>>()?,
+                joint: joint.collect::<Result<_>>()?,
+            })
+        };
+        let missed = jumps.iter().zip(efficiency).filter(|(_, e)| **e < 1.0);
+        Ok(Monitor {
+            n,
+            dt,
+            g: Sparse::new(n, &sum(&g)?),
+            size,
+            channels: (0..kicks.len()).map(channel).collect::<Result<_>>()?,
+            missed: missed
+                .map(|(l, e)| Sparse::new(n, &times(l, real((1.0 - e).sqrt()))))
+                .collect(),
+            drives: pushes
+                .iter()
+                .map(|f| (Sparse::new(n, f), widest(n, f)))
+                .collect(),
+            turn: C64::from_polar(1.0, -gen.shift * dt),
+        })
+    }
+
+    /// Whether these are the amplitudes of a state.
+    fn listed(&self, rho: &[C64]) -> bool {
+        rho.len() == self.n && self.n > 1
+    }
+
+    /// Over its norm or its trace.
+    fn whole(&self, rho: Vec<C64>, problem: &str) -> Result<Vec<C64>> {
+        let total = if self.listed(&rho) {
+            weight(&rho).sqrt()
+        } else {
+            rho.iter().step_by(self.n + 1).map(|z| z.re).sum()
+        };
+        if !(total > 0.0 && total.is_finite()) {
+            return invalid(problem);
+        }
+        Ok(rho.into_iter().map(|z| z / total).collect())
+    }
+
+    /// A state stays one where all is seen.
+    fn begin(&self, rho: &[C64]) -> Result<Vec<C64>> {
+        let start = if self.listed(rho) {
+            state(rho, "rho", None)?;
+            if self.missed.is_empty() {
+                rho.to_vec()
+            } else {
+                outer(rho)
+            }
+        } else {
+            square(rho, "rho", Some(self.n))?;
+            rho.to_vec()
+        };
+        self.whole(start, "rho must have a positive trace")
+    }
+
+    fn after(&self, rho: Vec<C64>, record: &[f64], drive: &[f64]) -> Result<Vec<C64>> {
+        let n = self.n;
+        let pure = self.listed(&rho);
+        let act = |ops: &[(f64, &Sparse)], missed: &[Sparse], v: &[C64]| -> Vec<C64> {
+            let mut out = vec![ZERO; v.len()];
+            for &(u, op) in ops {
+                let mut one = vec![ZERO; v.len()];
+                op.left(v, &mut one, if pure { 1 } else { n });
+                if !pure {
+                    op.right(v, &mut one);
+                }
+                out.iter_mut().zip(one).for_each(|(o, z)| *o += z * u);
+            }
+            for l in missed {
+                let mut half = vec![ZERO; n * n];
+                l.left(v, &mut half, n);
+                l.right(&half, &mut out);
+            }
+            out
+        };
+        let mut size = self.size;
+        let mut ways = vec![(1.0, &self.g)];
+        for ((op, w), &u) in self.drives.iter().zip(drive) {
+            if u != 0.0 {
+                ways.push((u, op));
+                size += u.abs() * w;
+            }
+        }
+        let half = |v: Vec<C64>| {
+            along(
+                |v| act(&ways, &self.missed, v),
+                2.0 * size,
+                v,
+                self.dt / 2.0,
+            )
+        };
+        let mut rho = half(rho);
+        let on: Vec<_> = self
+            .channels
+            .iter()
+            .zip(record)
+            .filter(|(c, _)| c.on)
+            .collect();
+        // There and back, so that the order of the channels makes no first-order difference.
+        if let Some((last, first)) = on.split_last() {
+            let there = first.iter().map(|k| (k, 0.5));
+            let back = first.iter().rev().map(|k| (k, 0.5));
+            for ((c, y), share) in there.chain([(last, 1.0)]).chain(back) {
+                rho = along(
+                    |v| act(&[(1.0, &c.kick)], &[], v),
+                    2.0 * c.size,
+                    rho,
+                    *y * self.dt * share,
+                );
+            }
+        }
+        let rho = self.whole(half(rho), "this record cannot come from this state")?;
+        Ok(if pure {
+            rho.iter().map(|z| z * self.turn).collect()
+        } else {
+            rho
+        })
+    }
+
+    /// The state after a step in which the detectors gave this record.
+    pub fn follow(&self, rho: &[C64], record: &[f64], drive: &[f64]) -> Result<Vec<C64>> {
+        numbers("record", record, self.channels.len())?;
+        numbers("drive", drive, self.drives.len())?;
+        self.after(self.begin(rho)?, record, drive)
+    }
+
+    /// The record that these normal numbers make, one for each jump, and the state after it.
+    pub fn step(&self, rho: &[C64], noise: &[f64], drive: &[f64]) -> Result<Watched> {
+        numbers("noise", noise, self.channels.len())?;
+        numbers("drive", drive, self.drives.len())?;
+        let rho = self.begin(rho)?;
+        let pure = self.listed(&rho);
+        let of = |a: &Sparse| -> f64 {
+            let mut total = 0.0;
+            for (i, row) in a.0.iter().enumerate() {
+                for &(j, x) in row {
+                    let z = if pure {
+                        rho[j] * rho[i].conj()
+                    } else {
+                        rho[j * self.n + i]
+                    };
+                    total += (z * x).re;
+                }
+            }
+            total
+        };
+        let now: Vec<f64> = self.channels.iter().map(|c| of(&c.seen)).collect();
+        let record = self
+            .channels
+            .iter()
+            .enumerate()
+            .map(|(j, c)| {
+                if !c.on {
+                    return 0.0;
+                }
+                let push: f64 = c.push.iter().zip(drive).map(|(p, u)| u * of(p)).sum();
+                let more: f64 = (0..noise.len())
+                    .filter(|&k| self.channels[k].on)
+                    .map(|k| (of(&c.joint[k]) - now[j] * now[k]) * noise[k])
+                    .sum();
+                of(&c.mean) + push + (noise[j] + self.dt / 2.0 * more) / self.dt.sqrt()
+            })
+            .collect::<Vec<f64>>();
+        Ok(Watched {
+            state: self.after(rho, &record, drive)?,
+            record,
+        })
+    }
+}
+
+fn numbers(name: &str, v: &[f64], size: usize) -> Result<()> {
+    if v.len() != size {
+        return invalid(format!("{name} must hold {size} numbers, got {}", v.len()));
+    }
+    if !v.iter().all(|x| x.is_finite()) {
+        return invalid(format!("{name} must hold finite numbers"));
+    }
+    Ok(())
 }

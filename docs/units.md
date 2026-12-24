@@ -325,6 +325,7 @@ The first name of each quantity is the library's own.
 | `detuning` | `light_minus_atom`; `atom_minus_light` |
 | `decay` | `population`, $\gamma$ in $e^{-\gamma t}$ for the chance; `amplitude`, the same for the amplitude; `lifetime`, $1/\gamma$; `half_life`; `linewidth`, $\gamma/2\pi$, the full width at half maximum of the line in cycles per unit of time |
 | `lattice_depth` | `full`, $V$ in $V\sin^2 kx$; `cosine`, $U$ in $-U\cos 2kx$ |
+| `measurement` of a place, or of any observable, all of whose record is seen | `jump`, $k$ in the jump $\sqrt k\,\hat x$, so that $\dot\rho = -\tfrac k2[\hat x, [\hat x, \rho]]$; `double_commutator`, $\kappa$ in $-\kappa[\hat x, [\hat x, \rho]]$; `record`, $\lambda$ in $dR = x\,dt + dW/\sqrt\lambda$; `noise`, the density $1/\lambda$ of that noise |
 
 ### Where the well is
 

@@ -44,6 +44,7 @@ function click end
 function cloud end
 function coherence end
 function column end
+function control end
 function core end
 function density end
 function displacement end
@@ -53,6 +54,8 @@ function envelope end
 function evolve end
 function excited end
 function fidelity end
+function follow end
+function force end
 function fraction end
 function from_core end
 function fugacity end
@@ -93,6 +96,7 @@ function sigma_x end
 function solve end
 function step end
 function step! end
+function stepper end
 function straight end
 function success end
 function survival end
@@ -100,6 +104,7 @@ function swing end
 function T end
 function T_wide end
 function teeth end
+function thermal end
 function to_core end
 function total end
 function trace end
@@ -148,6 +153,7 @@ include("teleport.jl")
 include("bragg.jl")
 include("density.jl")
 include("lindblad.jl")
+include("feedback.jl")
 include("fock.jl")
 include("cavity.jl")
 include("levels.jl")
