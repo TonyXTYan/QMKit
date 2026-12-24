@@ -5684,6 +5684,9 @@ const themeOf = (it) => {
   return themes[it];
 };
 
+/** The style for a photograph, whose bright parts have to be the light ones: `theme` itself where it is dark, and otherwise the dark one. */
+const photo = (theme) => (theme.light ? themes.dark : theme);
+
 /** For what is black whatever the page is: a camera's counts, a spectrum. */
 const NIGHT = Object.freeze({ black: "#000000", white: "#ffffff", grey: "#8b8798", veil: (a) => `rgb(0 0 0 / ${a})` });
 
@@ -5695,7 +5698,7 @@ const ROOM = Object.freeze({
 
 /** The documentation on real paper. */
 const PRINT = Object.freeze({ paper: "#ffffff", ink: "#000000", text: "#111111", soft: "#444444", line: "#bbbbbb", panel: "#ffffff" });
-return { SANS, SERIF, PLAIN, PAGE_FONTS, DEFAULT, linear, themes, themeOf, NIGHT, ROOM, PRINT };
+return { SANS, SERIF, PLAIN, PAGE_FONTS, DEFAULT, linear, themes, themeOf, photo, NIGHT, ROOM, PRINT };
 })();
 
 // demos/kit/draw.js
@@ -17437,6 +17440,7 @@ const { portrait } = m_demos_fourier_portrait_js;
 const { STORY, choice, define, range } = m_demos_kit_define_js;
 const { SANS, disc, pixels, polyline, percent } = m_demos_kit_draw_js;
 const { canvas } = m_demos_kit_pictures_js;
+const { photo } = m_demos_kit_style_js;
 const { HUES, hues, level } = m_demos_kit_plain_js;
 
 const { PI, sin, cos, atan2, hypot, sqrt, exp, max, min } = Math;
@@ -17629,9 +17633,12 @@ const hand={
   },
   lift(key,{keep},view){if(key!==null||!keep.brush)return false;keep.brush=null;view.hold(false);return true;}, // the picture is no longer in focus
 };
+// Schrödinger's portrait is a photograph, and in dark ink on light paper it would be the negative of one. All three maps go with it, because
+// the flight brings the portrait to the detector.
+const inks=({theme,params})=>params.scene==="portrait"?photo(theme):theme;
 const reads=(v)=>v>=100?v.toFixed(0):v.toPrecision(3); // and never 1.26e+3
 function renderPlane(c,b,wave,state){
-  const {frame,params,theme,keep}=state, n=frame.n, d=density(wave);
+  const {frame,params,theme,keep}=state, n=frame.n, d=density(wave), map=inks(state);
   const side=shownOf(frame,b.plane,params), first=(n-side)/2; // the samples that show
   // Auto-exposed independently: honest probability maps, not a shared intensity unit.
   const A=peak(d)||1;
@@ -17640,11 +17647,11 @@ function renderPlane(c,b,wave,state){
     for(let row=0,p=0;row<side;row++)for(let i=0;i<side;i++,p+=4){
       const q=(first+i)*n+first+side-1-row, v=box((d[q]/A)**params.contrast,0,1);
       if(params.shade==="phase"){
-        // The hues of every other demo, over the paper of the theme.
+        // The hues of every other demo, over the paper of the map.
         const a=3*((Math.round(atan2(wave.im[q],wave.re[q])*HUES/(2*PI))+HUES)%HUES), light=v*v;
-        for(let m=0;m<3;m++)out[p+m]=level(theme.ground[m]*(1-light)+hues[a+m]*light);
+        for(let m=0;m<3;m++)out[p+m]=level(map.ground[m]*(1-light)+hues[a+m]*light);
       }else{
-        for(let m=0;m<3;m++)out[p+m]=Math.round(theme.tone(m,v));
+        for(let m=0;m<3;m++)out[p+m]=Math.round(map.tone(m,v));
       }
       out[p+3]=255;
     }
@@ -17668,7 +17675,7 @@ function draw(c,state){
     const {plane,at,down}=state.keep.brush, b=layout(state).find(v=>v.plane===plane), {half}=bounds(frame,plane,state.params);
     const [x,y]=[b.x+b.s*(1+at[0]/half)/2,b.y+b.s*(1-at[1]/half)/2];
     c.beginPath();c.arc(x,y,max(4,b.s*state.params.brush/2),0,2*PI);
-    c.strokeStyle=theme.strong;c.lineWidth=down?3:1.5;c.stroke();
+    c.strokeStyle=inks(state).strong;c.lineWidth=down?3:1.5;c.stroke();
   }
   if(!state.still){
     const r=timeBar(state), x=r.left+(r.right-r.left)*frame.t/frame.end;
