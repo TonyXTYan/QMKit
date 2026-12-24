@@ -1366,6 +1366,33 @@ for (const name of wanted) {
     assert.throws(() => levels.evolve({ H: () => { throw new TypeError("mine"); }, psi: [1, 0], times: [1] }), { name: "TypeError", message: "mine" }); // what H throws comes out as it is
   });
 
+  test(`${name}: levels from a late start`, () => {
+    // A clock may count from 1970. The steps are then shorter than what it can tell apart, and still have to add up (issue 60).
+    const { levels, matrix } = qm;
+    const counted = (H, left = 50000) => (t) => { assert.ok(left-- > 0, "no end to the steps"); return H(t); };
+    const [psi, late] = [{ re: [0.6, 0], im: [0, 0.8] }, 1.7e9];
+    const H = { re: [0.3, 0.4, 0.4, -0.2], im: [0, -0.5, 0.5, 0] };
+    const times = [late, late + 2 ** -22, late + 1e-6, late + 2e-5, late + 1e-3];
+    levels.evolve({ H: counted(() => H), psi, times, start: late }).forEach((got, i) => same(got, matrix.evolve({ H, psi, t: times[i] - late }), 1e-14));
+    same(levels.evolve({ H: counted(() => H), psi, times: [late + 2], start: late })[0], matrix.evolve({ H, psi, t: 2 }), 1e-12);
+    same(levels.evolve({ H: counted(() => [0, 0, 0, 0]), psi, times: [times[1]], start: late })[0], psi, 1e-16);
+
+    // A field that goes round fast, for which the steps have to be tried again: the same from 1000 on as from 0.
+    const w = 1e5;
+    const field = (start) => counted((t) => {
+      const [c, s] = [0.45 * w * Math.cos(w * (t - start)), 0.45 * w * Math.sin(w * (t - start))];
+      return { re: [0.2 * w, c, c, -0.2 * w], im: [0, -s, s, 0] };
+    });
+    for (const [start, by] of [[1000, 1e-8], [late, 1e-3]]) {
+      const [got] = levels.evolve({ H: field(start), psi: [1, 0], times: [start + 1e-4], start });
+      same(got, levels.evolve({ H: field(0), psi: [1, 0], times: [start + 1e-4 - start] })[0], by);
+    }
+    // Nor does a start long ago blur what is short now.
+    const begins = counted((t) => (t > 0 ? [0, 1, 1, 0] : [0, 0, 0, 0]));
+    levels.evolve({ H: begins, psi: [1, 0], times: [0, 1e-3, 1], start: -1e16 }).forEach((got, i) => same(got, { re: [Math.cos([0, 1e-3, 1][i]), 0], im: [0, -Math.sin([0, 1e-3, 1][i])] }, 1e-14));
+    assert.throws(() => levels.evolve({ H: counted(() => H), psi, times: [2], start: 1, step: 1e-17 }), RangeError);
+  });
+
   test(`${name}: bosons on a few sites`, () => {
     const { hubbard } = qm;
     const row = hubbard.chain({ atoms: 2, sites: 2, U: 4 });

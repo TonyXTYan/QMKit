@@ -5649,7 +5649,6 @@ function keepsOrder(a, b, close) {
 
 const levels = Object.freeze({
   evolve({ H, psi, times: at, hbar = 1, start = 0, step = null }) {
-    let now = start;
     let state = stateOf(psi, "psi");
     const n = state.re.length;
     positive({ hbar });
@@ -5659,14 +5658,18 @@ const levels = Object.freeze({
       throw new RangeError("times must be a list of times from the start on that never go back");
     }
     const span = all.length ? all[all.length - 1] - start : 0;
+    if (step !== null && span + step === span) throw new RangeError("step is too short to count beside the time from the start to the last of the times");
     const most = step ?? span / 100;
     const size = Math.sqrt(sizeOf(state));
-    let d = most;
-    return Array.from(all, (until) => {
+    let [from, d] = [start, most];
+    return Array.from(all, (time) => {
+      // The way to each time counts from the one before, because a short step added to a large time would be rounded, or lost.
+      let now = 0;
+      const until = time - from;
       while (now < until) {
         const rest = until - now;
         const h = Math.min(d, rest);
-        const here = [0.5 - NODE, 0.5, 0.5 + NODE].map((s) => hermitian(H(now + h * s), "H", n));
+        const here = [0.5 - NODE, 0.5, 0.5 + NODE].map((s) => hermitian(H(from + (now + h * s)), "H", n));
         const [fine, rough] = magnus(here, h / hbar);
         const error = Math.sqrt(sizeOf(times(blend([1, fine], [-1, rough]), state))) / size;
         if (!Number.isFinite(error)) throw new RangeError("H is too large");
@@ -5680,6 +5683,7 @@ const levels = Object.freeze({
         // A step cut short by the time asked for says nothing about the next, unless it was too long already.
         if (h !== rest || change < 1) d = Math.min(most, h * change);
       }
+      from = time;
       return { re: state.re.slice(), im: state.im.slice() };
     });
   },
@@ -9471,13 +9475,17 @@ function load(bytes) {
       let state = halves(call(OP.matrix, 1, numbers(one), numbers(psi), 1, 0)); // which checks it
       const first = call(OP.levels, 0, hbar, start, step ?? 0, Array.from(times));
       let [pace, nodes] = [first.slice(0, 4), Array.from(first.slice(4))];
-      return Array.from(times, (until) => {
+      let from = start;
+      return Array.from(times, (time) => {
+        const until = time - from; // the pace counts from one of the times to the next
+        pace[0] = 0;
         while (pace[0] < until) {
           const d = Math.min(pace[1], until - pace[0]);
-          const v = call(OP.levels, 1, pace, until, hbar, numbers(state), nodes.map((s) => numbers(H(pace[0] + d * s))));
+          const v = call(OP.levels, 1, pace, until, hbar, numbers(state), nodes.map((s) => numbers(H(from + (pace[0] + d * s)))));
           pace = v.slice(1, 5);
           if (v[0]) state = halves(v.slice(5));
         }
+        from = time;
         return { re: state.re.slice(), im: state.im.slice() };
       });
     },
