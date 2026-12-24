@@ -135,7 +135,10 @@ const demosOf = ({ demos }) => DEMOS.filter(([id]) => demos.includes(id));
 /** Everything that was timed, drawn again. `state` is what `begin` makes. */
 function show(state) {
   const { list, rust } = state.found;
-  const { choice, played, timed, others, errors, saved } = state;
+  const { choice, timed, others, errors, saved } = state;
+  // A picture that was timed with another number of steps is not what these charts would call it. The run keeps it, for its report and its file.
+  const same = choice.steps === state.ran.steps;
+  const played = same ? state.played : new Map();
   const shown = list.filter((b) => choice.backends.includes(b.id));
   const was = (b, name) => saved?.of(b.id, name);
   $("of-demos").hidden = !choice.demos.length;
@@ -150,7 +153,7 @@ function show(state) {
     const r = timed.get(`${b.id} ${n}`);
     const row = (name, goes, file) => ({ name, on: b.on, goes, why: missed(b.why ?? r?.failed), was: was(b, file) });
     if ($("steps").checked) return [row(b.name, r?.step, named.step(n))];
-    return [row(b.name, r?.picture, named.picture(n, choice.steps)), ...(r?.onCard ? [row(`${b.name}, drawn on the card`, r.onCard, named.onCard(n, choice.steps))] : [])];
+    return [row(b.name, same ? r?.picture : undefined, named.picture(n, choice.steps)), ...(same && r?.onCard ? [row(`${b.name}, drawn on the card`, r.onCard, named.onCard(n, choice.steps))] : [])];
   }))));
   $("others").replaceChildren(...kernels.map((k) => {
     const [js, other] = others.get(k.id) ?? [];
@@ -411,8 +414,6 @@ export async function begin({ gpu = navigator.gpu, canvas = document.createEleme
   look(found);
   const link = () => `${location.origin ?? ""}${location.pathname ?? ""}${toAddress(choice)}`;
   choosing(state, sizes ?? SIZES, () => {
-    // What was timed for another choice of steps is not what these charts would call it.
-    if (choice.steps !== state.ran.steps) for (const m of [state.played, state.timed]) m.clear();
     globalThis.history?.replaceState(null, "", link());
     say("linked", "");
     $("go").disabled = !(choice.demos.length || choice.sizes.length || choice.others);

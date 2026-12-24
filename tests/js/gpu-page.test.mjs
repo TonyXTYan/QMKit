@@ -277,3 +277,35 @@ test("a saved run stands beside this one", async () => {
   assert.match(said("beside"), /^Not read: this is not a JSON file/);
   assert.ok($("alone").hidden && !/0\.50 ms, now/.test(words("sizes")));
 });
+
+test("other steps for the next run leave the last one as it was, in the report, the file and the charts", async () => {
+  await opened("?demos=slit&sizes=64&others=no&care=quick");
+  $("go").click();
+  await until(() => !$("go").disabled);
+  const kept = [said("text"), words("demos"), words("sizes")];
+  const steps = (n) => {
+    $("each").value = String(n);
+    $("each").fire("change");
+  };
+  steps(4);
+  assert.match(words("demos"), /not timed yet/, "a picture of 4 steps has not been timed");
+  assert.match(words("sizes"), /not timed yet/);
+  $("device").fire("input");
+  assert.equal(said("text"), kept[0]);
+  const [{ createObjectURL }, { setTimeout }] = [URL, globalThis];
+  let blob = null;
+  // The link leads nowhere, and nothing is left to be cleared away ten seconds later.
+  URL.createObjectURL = (made) => (blob = made, location.hash);
+  globalThis.setTimeout = () => {};
+  try {
+    $("save").click();
+  } finally {
+    URL.createObjectURL = createObjectURL;
+    globalThis.setTimeout = setTimeout;
+  }
+  const { of } = fromFile(await blob.text());
+  for (const name of [named.demo("slit", 2), named.step(64), named.picture(64, 2)]) assert.ok(of("js", name) > 0, name);
+  assert.equal(of("js", named.picture(64, 4)), undefined);
+  steps(2);
+  assert.deepEqual([words("demos"), words("sizes")], kept.slice(1));
+});
