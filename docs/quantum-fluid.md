@@ -38,6 +38,18 @@ A step is a Strang splitting, as in [`evolve2d`](evolution.md), with the push of
 dt turns the shortest wave on the grid by the phase π²dt/dx², and the push of the atoms on each other turns it by up to 2 arctan(dt) more. The two together have to stay below π, which
 with points one ξ apart means dt < 0.266. Longer steps make a fluid at rest boil, so `Fluid` refuses them. `longestStep(dx)` is the limit.
 
+## Other walls, starts and light
+
+| | |
+|---|---|
+| `enclose(V)` | walls of another shape, such as a disc or a ring |
+| `wind(times)` | the phase runs so many times round the middle: a flow that lasts, in a ring |
+| `imprintRound(list, R)` | vortices between round walls, each with its image beyond the wall |
+| `quench(length)` | phases drawn by lot that are alike over `length`, filled up with atoms: vortices of both signs, about 1/(4π·length²) to an area at first, and much sound |
+| `stir(t => beams)`, `sway(t => waves)` | light that moves: beams, and plane waves `{ kx, ky, height, phase }` or a potential that leans, `{ tilt: [a, b] }` |
+
+A lattice whose depth swings at the frequency of sound of its own length shakes that sound up. In step, its density grows as hk²t/2ω for a depth h.
+
 ## The loop
 
 Let the loop make a potential V. The energy E of the fluid, without V, changes at the rate
@@ -76,13 +88,32 @@ and at larger Γ the loop feeds it. From ω_kτ = π/2 on, which is k = 2.14/ξ 
 `fastestFading` is the limit. The demo also looks more often, up to every step, when it is to act on waves so short that they need it. A loop with a camera knows how fast each wave changes at the
 moment of the look, and its limit is wider: Γ < (ω_k/2) cot(ω_kτ/2), up to ω_kτ = π.
 
+**Which waves, and how.** `rate(k, kx, ky)` can be any function, so the loop can act on a band of lengths, on a lattice of one length, or on waves along one direction. How it goes with k is what tells one way of damping from another:
+
+| Γ goes as | the potential | |
+|---|---|---|
+| a constant | V_k ∝ (1/k²) ∂n_k/∂t | sound of every length in the band fades alike |
+| k | V_k ∝ (1/k) ∂n_k/∂t | what thermal atoms do in three dimensions that scatter off the fluid without joining it, the energy damping of S. J. Rooney, P. B. Blakie and A. S. Bradley, *Physical Review A* 86, 053634 (2012) |
+| k² | V ∝ ∂n/∂t | each place answers to its own density and needs to know of no other |
+
+With `switched` the light at each place is on, off or the other way round and nothing between, as from an array of small mirrors. That cools as long as the light is weak. In a box of 50 ξ with sound of 0.3 radians, 8% of the sound's energy is left after 150 ξ/c with light of 0.01 μ,
+18% with 0.03 μ, 90% with 0.12 μ, and with 0.2 μ there is 29% more than at the start, because the edges of the bright patches shake the fluid.
+
 ## A loop that has to look
 
 With `camera` the loop goes by pictures. Light of strength κ shows the density with a white noise of density 1/(4ηκ), blurred over `blur`, with η the share of the light that is caught. It must
 also turn the phase of the atoms at random, with a density κ and blurred alike, as in [Calming a condensate](https://tonyxtyan.github.io/QMKit/demo/calm-condensate/). Each atom gains κħ²/(8π·blur⁴·m) of energy in a unit of time.
 
-The loop takes every wave for an oscillator with Bogoliubov's frequency ω_k = ck√(1 + (kξ)²/4) and follows it by the steady Kalman filter for these kicks and this noise. What stays put for 40 ξ/c, such as the holes of
-vortices, is left out. The tests compare the warmth of the waves with the solution for a single oscillator that is watched and steered.
+The loop takes every wave for an oscillator with Bogoliubov's frequency ω_k = ck√(1 + (kξ)²/4) and follows it by the steady Kalman filter for these kicks and this noise. Between two looks,
+a time τ apart, the filter lets the wave swing on by itself, with the push of the loop's potential, which stands still meanwhile. The filter that looks all the time would put the place and the speed right by √(2b)·τ and b·τ, with b = √(ω⁴ + g²) − ω² and
+g = 2√η·κ·n·k²·e^(−k²·blur²) for n atoms to ξ². That fails in strong light: from about bτ² = 2 on it makes the waves grow. `steadyGains` has the gains for looks at intervals. With c = cos ωτ, s = sin ωτ and m = (gτs/2ω)²,
+
+h² − 1 = (m − s² + √(s⁴ + 2m(1 + c²) + m²))/2, ρ = h − √(h² − 1),
+
+and the place is put right by 1 − ρ² of what a picture shows it to be off, the speed by 2ρcω(h² − 1)/(sh). An error shrinks by ρ < 1 from look to look, however strong the light. What stays put for 40 ξ/c, such as the holes of
+vortices, is left out (`still`). `trust` makes the filter go more by its pictures than is best, or less, `memory` is the longest time that it averages over, and `kick` is how many times as hard as it must
+the light kicks the atoms. A filter that is told to believe noise, by a large `trust` or a short
+`memory`, makes a loop that shakes the fluid with that noise. As it should be, the loop leaves less energy in the fluid than the light puts in at any strength of the light. The tests check that, compare the gains with the filter's equation, solved step by step, and compare the warmth of the waves with the solution for a single oscillator that is watched and steered.
 
 At 60 atoms/µm² there are only 6 atoms to ξ². Long waves then come down to about one quantum of sound each, while waves shorter than the blur are out of reach and take up the heat of the light.
 
@@ -91,6 +122,24 @@ At 60 atoms/µm² there are only 6 atoms to ξ². Long waves then come down to a
 **Energies.** `spectra()` takes √n·v = Im(ψ*∇ψ)/|ψ| apart by its Fourier parts along k, which is the flow of sound, and across k, which is that of vortices, and adds up |·|²/2 in rings of k (Nore, Abid and Brachet,
 *Physical Review Letters* 78, 3896 (1997); for this geometry Bradley and Anderson, *Physical Review X* 2, 041001 (2012)). The quantum pressure |∇√n|²/2 is the third part. A vortex by itself gives πk·G(k)², which is π/k at small k and
 falls as k⁻³ inside the core. That tail is there with any vortices, so it says nothing about turbulence.
+
+`spectra()` has as many points as there are rings, one to each 2π/L, and at long waves a ring holds only a few of the grid's waves. **`spectraAt(ways)`** gives the same parts at any wave numbers, as close as one likes, and adds up no rings. It
+follows A. S. Bradley, R. Kishor Kumar, S. Pal and X. Yu, "Spectral analysis for compressible quantum fluids", *Physical Review A* 106, 043322 (2022), [arXiv:2112.04012](https://arxiv.org/abs/2112.04012): the integral over the directions of k is done by hand, and what is left is the
+correlation C(x) = ∫ u(R)·u(R + x) d²R of a field with itself,
+
+ε(k) = (k/4π) ∫ J₀(kr) C(x) d²x.
+
+The parts of a flow along and across k come from the correlations of its components in the same way, since the mean of k̂ₐk̂_b e^{ik·x} over all directions is ½δₐ_b J₀(kr) − (x̂ₐx̂_b − ½δₐ_b) J₂(kr). They are those of a flow in open space, where `spectra()` counts the images of the box too.
+
+```js
+import { Directions } from "./js/fluid.js";
+const k = Array.from({ length: 100 }, (_, i) => 0.02 * 130 ** (i / 99)); // even steps by ratio, in 1/ξ
+const ways = new Directions(gas.n, gas.dx, k);                           // made once for a grid
+gas.spectraAt(ways).vortical.length;                                     // 100
+```
+
+These are power spectra of √n·v, which know nothing of the phase of the atoms, so the parts do not add up to the spectrum of the kinetic energy at each k. With `{ phase: true }` they do: each part of ∇ψ keeps its phase, and `coupling`, what two parts make together,
+completes the sum to `kinetic`. It moves energy between scales and adds up to nothing over all k.
 
 **Vortices.** The phase runs once around each. `vortices()` adds up its steps around every square of four points. The demo follows them from look to look, 1 ξ/c apart.
 
