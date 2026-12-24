@@ -101,6 +101,7 @@ function sigma_p end
 function sigma_x end
 function solve end
 function spectra end
+function spectra_at end
 function step end
 function step! end
 function stepper end

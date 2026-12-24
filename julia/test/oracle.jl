@@ -57,6 +57,7 @@ function fluid(name, p)
     psi = haskey(p, "psi") ? table(p["psi"]) : zeros(8, 4)
     gas = qm.Fluid.gas(qm.Grid2D(n = size(psi), length = Tuple(p["length"])); pick(p, :g, :density, :m, :hbar)...)
     V = plane("V")
+    startswith(name, "spectra_at") && return getproperty(qm.spectra_at(gas, psi, p["k"]; inside = plane("inside")), Symbol(name[12:end]))[1]
     startswith(name, "spectra") && return getproperty(qm.spectra(gas, psi; inside = plane("inside")), Symbol(name[9:end]))[p["ring"]+1]
     startswith(name, "flux") && return getproperty(qm.flux(gas, psi, [p["scale"]]; V, loop = plane("loop")), Symbol(name[6:end]))[1]
     if startswith(name, "vortices")

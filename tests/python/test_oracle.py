@@ -81,6 +81,8 @@ def _fluid(qm, name, p):
     psi = _table(p["psi"]) if "psi" in p else np.zeros((8, 4))
     gas = qm.fluid.gas(qm.Grid2D.periodic(psi.shape, p["length"]), p["g"], p["density"], p["m"], p["hbar"])
     V, loop = (np.array(p[key]) if key in p else None for key in ("V", "loop"))
+    if name.startswith("spectra_at"):
+        return gas.spectra_at(psi, p["k"], np.array(p["inside"]))[name[11:]][0]
     if name.startswith("spectra"):
         return gas.spectra(psi, np.array(p["inside"]))[name[8:]][p["ring"]]
     if name.startswith("flux"):

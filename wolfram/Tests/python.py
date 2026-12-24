@@ -261,6 +261,7 @@ gas = grids % ('With[{a = FluidGas[g, 9/10, 4/5, 7/10, 13/10], v = <|"x" -> 7/10
 bulk = flat + 0.5
 row(gas % '{w, a["mu"], a["healing"], a["speed"], a["longest_step"], a["frequency", {0, 3/2}], a["fastest_fading", {0, 3/2, 40}, 1/5], a["energy", q], a["energy", q, w]}',
     [wall, fluid.mu, fluid.healing, fluid.speed, fluid.longest_step, fluid.frequency([0, 1.5]), fluid.fastest_fading([0, 1.5, 40], 0.2), fluid.energy(bulk), fluid.energy(bulk, wall)])
+row(gas % 'Values[a["spectra_at", q, {1/2, 9}, w]]', vals(fluid.spectra_at(bulk, [0.5, 9], wall), "k", "vortical", "sound", "pressure", "squeezed"))
 row(gas % '{Values[a["spectra", q]], Values[a["flux", q, {1/2, 1}, w, -w^2]], Values[a["vortices", a["imprint", q, {v}, 5]]], a["imprint", q, {v}, 5], a["settle", q, w, 1/2]}',
     [*vals(fluid.spectra(bulk), "k", "vortical", "sound", "pressure", "squeezed"), *vals(fluid.flux(bulk, [0.5, 1], wall, -wall**2), "held", "up", "pressure", "beams", "loop"),
      *[v for one in fluid.vortices(fluid.imprint(bulk, [around], 5)) for v in vals(one, "x", "y", "sign")], fluid.imprint(bulk, [around], 5), fluid.settle(bulk, wall, 0.5)])

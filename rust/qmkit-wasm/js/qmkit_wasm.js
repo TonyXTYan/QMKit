@@ -29,7 +29,7 @@
 // Every number is computed in WebAssembly; this file only moves numbers in and out of the module's buffers and
 // builds the same objects js/qmkit.js returns. The op codes and buffer layouts are documented in src/lib.rs.
 
-const ABI = 14;
+const ABI = 15;
 const OP = {
   gridAxes: 1, toK: 2, fromK: 3, norm: 4, normalize: 5, overlap: 6, moments: 7, momentsK: 8, integrate: 9,
   units: 10, coverage: 11, unitConvert: 12, infinite: 20, finite: 21, harmonic: 22, barrier: 30, well: 31, step: 32, piecewise: 33, gaussian: 40, box: 50,
@@ -1141,8 +1141,12 @@ export function load(bytes) {
     frequency(k) { return scalarOrArray(k, this._ask(4, xs(k))); }
     fastestFading(k, time) { return scalarOrArray(k, this._ask(5, time, xs(k))); }
     energy(psi, { V = null } = {}) { return this._ask(6, this.#maybe("V", V), ...this.#psi(psi))[0]; }
-    spectra(psi, { inside = null } = {}) {
-      const v = this._ask(7, this.#maybe("inside", inside), ...this.#psi(psi));
+    spectra(psi, { inside = null } = {}) { return this.#named(this._ask(7, this.#maybe("inside", inside), ...this.#psi(psi))); }
+    spectraAt(psi, k, { inside = null } = {}) {
+      const at = xs(k);
+      return this.#named(this._ask(13, at.length, at, this.#maybe("inside", inside), ...this.#psi(psi)));
+    }
+    #named(v) {
       const n = v.length / 5;
       return Object.fromEntries(["k", "vortical", "sound", "pressure", "squeezed"].map((name, i) => [name, v.slice(i * n, (i + 1) * n)]));
     }

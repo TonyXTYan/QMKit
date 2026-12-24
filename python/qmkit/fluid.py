@@ -39,6 +39,28 @@ def likeness(vortices):
     return float(np.mean(sign[np.argmin(far, axis=1)] == sign))
 
 
+def _bessel(z):
+    """J₀ and J₂, by their series, and by Hankel's from where that loses digits: good to about 1e-11."""
+    z = np.asarray(z, dtype=float)
+    near, out = z < 14, []
+    for n in (0, 2):
+        small = np.where(near, z, 0.0)
+        term = np.full(z.shape, 1.0) if n == 0 else small * small / 8
+        total = term.copy()
+        for j in range(1, 48):
+            term = term * -(small * small) / (4 * j * (j + n))
+            total += term
+        large = np.where(near, 14.0, z)
+        p, q, term = np.ones(z.shape), np.zeros(z.shape), np.ones(z.shape)
+        for j in range(1, 26):
+            term = term * (4 * n * n - (2 * j - 1) ** 2) / (8 * j * large)
+            part = q if j % 2 else p
+            part += -term if (j // 2) % 2 else term
+        at = large - n * math.pi / 2 - math.pi / 4
+        out.append(np.where(near, total, np.sqrt(2 / (math.pi * large)) * (p * np.cos(at) - q * np.sin(at))))
+    return out
+
+
 class Gas:
     """`density` is the usual one, n₀, and the push of the atoms on each other is g|ψ|²."""
 
@@ -95,12 +117,16 @@ class Gas:
         rest = self.g / 2 * (n - self.density) ** 2
         return (moving + float(np.sum(rest if V is None else rest + self._real(V) * n))) * self.grid.dA
 
-    def spectra(self, psi, inside=None):
-        psi, grid = self._wave(psi), self.grid
+    def _parts(self, psi, inside):
+        """√n·v and ∇√n, each along x and y, and the squeezing."""
+        psi = self._wave(psi)
         size = np.abs(psi)
         slopes = [np.divide(np.conj(psi) * s, size, out=np.zeros_like(psi), where=size > 0) for s in self._slopes(psi)]
-        flow, press = ([np.fft.fft2(f) for f in part] for part in ([s.imag for s in slopes], [s.real for s in slopes]))
-        dense = np.fft.fft2((size**2 - self.density) * (1 if inside is None else self._real(inside)))
+        return [s.imag for s in slopes], [s.real for s in slopes], (size**2 - self.density) * (1 if inside is None else self._real(inside))
+
+    def spectra(self, psi, inside=None):
+        flow, press, dense = self._parts(psi, inside)
+        flow, press, dense, grid = [np.fft.fft2(f) for f in flow], [np.fft.fft2(f) for f in press], np.fft.fft2(dense), self.grid
         along = np.abs(self._k[0] * flow[0] + self._k[1] * flow[1]) ** 2 / np.where(self._k2 > 0, self._k2, 1)
         whole = np.abs(flow[0]) ** 2 + np.abs(flow[1]) ** 2
         dk = max(grid.gx.dk, grid.gy.dk)
@@ -110,8 +136,39 @@ class Gas:
         out = {"k": dk * np.arange(rings + 1)}
         for name, weight, part in (("vortical", kin, whole - along), ("sound", kin, along), ("pressure", kin, np.abs(press[0]) ** 2 + np.abs(press[1]) ** 2),
                                    ("squeezed", self.g / 2, np.abs(dense) ** 2)):
-            out[name] = np.bincount(ring, part.ravel(), rings + 1)[:rings + 1] * weight * grid.dA / psi.size / dk
+            out[name] = np.bincount(ring, part.ravel(), rings + 1)[:rings + 1] * weight * grid.dA / (grid.nx * grid.ny) / dk
         return out
+
+    def spectra_at(self, psi, k, inside=None):
+        k = np.atleast_1d(np.asarray(k, dtype=float))
+        if not np.all(k > 0) or not np.all(np.isfinite(k)):
+            raise ValueError(f"spectra_at needs wavenumbers above 0, got {k}")
+        grid = self.grid
+        nx, ny = grid.shape
+        flow, press, dense = self._parts(psi, inside)
+        # On twice as many points each way no field meets its own images.
+        (ux, uy), (px, py), dense = ([np.fft.fft2(f, (2 * nx, 2 * ny)) for f in part] for part in (flow, press, [dense]))
+        twice = np.where(np.arange(nx) > 0, 2, 1)[:, None] * np.where(np.arange(ny) > 0, 2, 1) / 2
+
+        def pairs(waves, way=1):
+            """What these fields add up to with themselves, over all pairs of points i and j steps apart, forwards and backwards."""
+            f = np.fft.ifft2(waves).real
+            return twice * (f[:nx, :ny] + way * f[-np.arange(nx), :ny])
+
+        x, y = np.meshgrid(np.arange(nx) * grid.dx, np.arange(ny) * grid.dy, indexing="ij")
+        r2 = x * x + y * y
+        r2[0, 0] = 1
+        # The integral over the directions of k, done by hand: J₀ and J₂ of the distance (Bradley, Kumar, Pal and Yu, PRA 106, 043322).
+        whole = pairs(np.abs(ux) ** 2 + np.abs(uy) ** 2)
+        turned = ((x * x - y * y) * pairs(np.abs(ux) ** 2 - np.abs(uy) ** 2) + 2 * x * y * pairs(2 * (np.conj(ux) * uy).real, -1)) / r2
+        steep, squeezed = pairs(np.abs(px) ** 2 + np.abs(py) ** 2), pairs(np.abs(dense[0]) ** 2)
+        r = np.hypot(x, y)
+        sums = np.empty((4, len(k)))
+        for at, one in enumerate(k):
+            j0, j2 = _bessel(one * r)
+            sums[:, at] = np.sum(j0 * whole), np.sum(j2 * turned), np.sum(j0 * steep), np.sum(j0 * squeezed)
+        kin, push = (weight * k * grid.dA**2 / (2 * math.pi) for weight in (self.hbar**2 / (2 * self.m), self.g / 2))
+        return {"k": k, "vortical": kin * (sums[0] + sums[1]) / 2, "sound": kin * (sums[0] - sums[1]) / 2, "pressure": kin * sums[2], "squeezed": push * sums[3]}
 
     def vortices(self, psi, inside=None):
         psi, grid = self._wave(psi), self.grid

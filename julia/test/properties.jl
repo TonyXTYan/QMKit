@@ -919,6 +919,12 @@ end
     psi = 1.1 .+ ripple(1, 0, 0.1) .+ ripple(1, 2, 0.08) .+ im .* (ripple(0, 1, 0.1) .+ ripple(2, -1, 0.05))
     parts = qm.spectra(free, psi)
     @test sum(sum(parts[name]) for name in (:vortical, :sound, :pressure, :squeezed)) * parts.k[2] ≈ qm.energy(free, psi) rtol = 1e-7
+    # A hill in the phase makes a flow without vortices, whose spectrum is known.
+    s, k = 1.6, [0.1, 1, 1.7]
+    hill = 0.3 .* exp.(.-(h.x .^ 2 .+ transpose(h.y) .^ 2) ./ (2 * s^2))
+    at = qm.spectra_at(free, sqrt(1.2) .* cis.(hill), k)
+    @test at.sound ≈ (1.2 * 1.1^2 / 0.8) .* π .* s^4 .* 0.09 .* k .^ 3 .* exp.(.-(k .* s) .^ 2) rtol = 1e-6
+    @test maximum(abs, at.vortical) < 1e-7
     U, W, dt = ripple(1, 1, 0.2), ripple(2, 1, 0.1), 0.004
     given = qm.flux(free, psi, [0.4, 0.9]; V = U, loop = W)
     held = map(step -> qm.flux(free, qm.step(qm.Evolve2D.split_step(h, U .+ W, step; m = 0.8, hbar = 1.1, g = 0.9), psi), [0.4, 0.9]).held, (-dt, dt))
@@ -937,7 +943,7 @@ end
 
     one_, vortex = ones(32, 64), (x = 0.3, y = 0.2, sign = 1)
     for bad in (() -> qm.Fluid.gas(h; g = 0), () -> qm.Fluid.gas(qm.Grid2D(n = (12, 16), length = 8)), () -> qm.Fluid.box(h, 0, 5), () -> qm.Fluid.flat(a = 1, omega = 0),
-                () -> qm.energy(free, ones(3, 3)), () -> qm.energy(free, one_; V = ones(3)), () -> qm.spectra(free, one_; inside = ones(3)), () -> qm.vortices(free, one_; inside = ones(3)), () -> qm.flux(free, one_, [0.0]),
+                () -> qm.energy(free, ones(3, 3)), () -> qm.energy(free, one_; V = ones(3)), () -> qm.spectra(free, one_; inside = ones(3)), () -> qm.spectra_at(free, one_, 0), () -> qm.vortices(free, one_; inside = ones(3)), () -> qm.flux(free, one_, [0.0]),
                 () -> qm.Fluid.loop(free, 1, 0), () -> qm.Fluid.loop(free, NaN, 1), () -> qm.Fluid.loop(free, 1, 1; delay = -1), () -> qm.look(qm.Fluid.loop(free, 1, 1), ones(3)), () -> qm.settle(free, one_, one_, 0),
                 () -> qm.imprint(free, one_, [merge(vortex, (x = 9.0,))], 12), () -> qm.imprint(free, one_, [merge(vortex, (sign = 3,))], 12), () -> qm.fastest_fading(free, 1, 0), () -> qm.potential(open_, ones(3)))
         @test_throws ArgumentError bad()

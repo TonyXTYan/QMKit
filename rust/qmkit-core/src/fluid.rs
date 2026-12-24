@@ -81,7 +81,37 @@ pub fn likeness(vortices: &[Vortex]) -> f64 {
     same.count() as f64 / vortices.len() as f64
 }
 
-/// Where the energy sits, one number to each ring of wavenumbers `k`, so that the sum of a part times the width of a ring is its energy.
+/// J₀ or J₂, by its series, and by Hankel's from where that loses digits: good to about 1e-11.
+fn bessel_even(n: usize, z: f64) -> f64 {
+    let order = n as f64;
+    if z < 14.0 {
+        let mut term = if n == 0 { 1.0 } else { z * z / 8.0 };
+        let mut sum = term;
+        for j in 1..48 {
+            let j = f64::from(j);
+            term *= -z * z / (4.0 * j * (j + order));
+            sum += term;
+            if term.abs() < 1e-18 {
+                break;
+            }
+        }
+        return sum;
+    }
+    let (mut p, mut q, mut term) = (1.0, 0.0, 1.0_f64);
+    for j in 1..26 {
+        let odd = f64::from(2 * j - 1);
+        term *= (4.0 * order * order - odd * odd) / (8.0 * f64::from(j) * z);
+        let part = if (j / 2) % 2 == 1 { -term } else { term };
+        *(if j % 2 == 1 { &mut q } else { &mut p }) += part;
+        if term.abs() < 1e-18 {
+            break;
+        }
+    }
+    let at = z - order * PI / 2.0 - PI / 4.0;
+    (2.0 / (PI * z)).sqrt() * (p * at.cos() - q * at.sin())
+}
+
+/// Where the energy sits, one number to each wavenumber `k`. In rings, the sum of a part times the width of a ring is its energy.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Spectra {
     pub k: Vec<f64>,
@@ -266,33 +296,8 @@ impl Gas {
     /// The energy by scale: that of the flow √n·v around vortices (without divergence) and of sound (without curl), of the slopes of
     /// √n, and of the squeezing, where `inside` weighs the places.
     pub fn spectra(&self, psi: &[C64], inside: Option<&[f64]>) -> Result<Spectra> {
-        self.grid.check("psi", psi.len())?;
-        if let Some(f) = inside {
-            self.grid.check("inside", f.len())?;
-        }
         let (gx, gy) = (&self.grid.gx, &self.grid.gy);
-        let slopes = self.slopes(&self.forward(psi.to_vec()));
-        // ψ*∇ψ/|ψ|, whose real part is ∇√n and whose imaginary part √n·v.
-        let [x, y] = slopes.map(|s| -> Field {
-            s.iter()
-                .zip(psi)
-                .map(|(s, p)| {
-                    let size = p.norm();
-                    if size > 0.0 {
-                        p.conj() * s / size
-                    } else {
-                        re(0.0)
-                    }
-                })
-                .collect()
-        });
-        let [ux, uy] = [&x, &y].map(|f| self.waves(f.iter().map(|z| z.im)));
-        let [px, py] = [&x, &y].map(|f| self.waves(f.iter().map(|z| z.re)));
-        let dense = self.waves(
-            psi.iter()
-                .enumerate()
-                .map(|(q, p)| (p.norm_sqr() - self.density) * inside.map_or(1.0, |f| f[q])),
-        );
+        let [ux, uy, px, py, dense] = self.parts(psi, inside)?.map(|f| self.waves(f.into_iter()));
         let dk = gx.dk.max(gy.dk);
         let rings =
             ((gx.n as f64 * gx.dk).min(gy.n as f64 * gy.dk) / (2.0 * dk) + 1e-9).floor() as usize;
@@ -325,6 +330,111 @@ impl Gas {
             out.vortical[ring] += kin * (ux[q].norm_sqr() + uy[q].norm_sqr() - along);
             out.pressure[ring] += kin * (px[q].norm_sqr() + py[q].norm_sqr());
             out.squeezed[ring] += push * dense[q].norm_sqr();
+        }
+        Ok(out)
+    }
+
+    /// √n·v along x and y, ∇√n along x and y, and the squeezing.
+    fn parts(&self, psi: &[C64], inside: Option<&[f64]>) -> Result<[Vec<f64>; 5]> {
+        self.grid.check("psi", psi.len())?;
+        if let Some(f) = inside {
+            self.grid.check("inside", f.len())?;
+        }
+        // ψ*∇ψ/|ψ|, whose real part is ∇√n and whose imaginary part √n·v.
+        let [x, y] = self.slopes(&self.forward(psi.to_vec())).map(|s| -> Field {
+            s.iter()
+                .zip(psi)
+                .map(|(s, p)| {
+                    let size = p.norm();
+                    if size > 0.0 {
+                        p.conj() * s / size
+                    } else {
+                        re(0.0)
+                    }
+                })
+                .collect()
+        });
+        let dense = psi
+            .iter()
+            .enumerate()
+            .map(|(q, p)| (p.norm_sqr() - self.density) * inside.map_or(1.0, |f| f[q]))
+            .collect();
+        let im = |f: &Field| f.iter().map(|z| z.im).collect();
+        let real = |f: &Field| f.iter().map(|z| z.re).collect();
+        Ok([im(&x), im(&y), real(&x), real(&y), dense])
+    }
+
+    /// The same parts at any wavenumbers `k`, for fields that have nothing beyond the grid: smooth curves, with no sorting into rings. The
+    /// integral over the directions of k is done by hand, which leaves the correlations of the fields weighed by Bessel functions of the
+    /// distance (Bradley, Kumar, Pal and Yu, PRA 106, 043322).
+    pub fn spectra_at(&self, psi: &[C64], k: &[f64], inside: Option<&[f64]>) -> Result<Spectra> {
+        if !k.iter().all(|k| *k > 0.0 && k.is_finite()) {
+            return invalid("spectra_at needs wavenumbers above 0");
+        }
+        let (nx, ny) = (self.grid.gx.n, self.grid.gy.n);
+        let (dx, dy) = (self.grid.gx.dx, self.grid.gy.dx);
+        // On twice as many points each way no field meets its own images.
+        let length = [2.0 * self.grid.gx.length, 2.0 * self.grid.gy.length];
+        let wide = Grid2D::periodic([2 * nx, 2 * ny], length, [0.0, 0.0])?;
+        let wide = Gas::new(&wide, self.g, self.density, self.m, self.hbar)?;
+        let [ux, uy, px, py, dense] = self.parts(psi, inside)?.map(|f| {
+            let mut all = vec![re(0.0); 4 * f.len()];
+            for (q, v) in f.into_iter().enumerate() {
+                all[q / ny * 2 * ny + q % ny] = re(v);
+            }
+            wide.forward(all)
+        });
+        // What all pairs of points i and j steps apart add up to, forwards and backwards.
+        let pairs = |way: f64, of: &dyn Fn(usize) -> f64| -> Vec<f64> {
+            let f = wide.back((0..4 * nx * ny).map(|q| re(of(q))).collect());
+            (0..nx * ny)
+                .map(|q| {
+                    let (i, j) = (q / ny, q % ny);
+                    let twice = if i > 0 { 1.0 } else { 0.5 } * if j > 0 { 2.0 } else { 1.0 };
+                    let there = (2 * nx - i) % (2 * nx);
+                    twice * (f[2 * i * ny + j].re + way * f[2 * there * ny + j].re)
+                })
+                .collect()
+        };
+        let whole = pairs(1.0, &|q| ux[q].norm_sqr() + uy[q].norm_sqr());
+        let less = pairs(1.0, &|q| ux[q].norm_sqr() - uy[q].norm_sqr());
+        let cross = pairs(-1.0, &|q| 2.0 * (ux[q].conj() * uy[q]).re);
+        let steep = pairs(1.0, &|q| px[q].norm_sqr() + py[q].norm_sqr());
+        let squeezes = pairs(1.0, &|q| dense[q].norm_sqr());
+        let places: Vec<(f64, f64)> = (0..nx * ny)
+            .map(|q| {
+                let (x, y) = ((q / ny) as f64 * dx, (q % ny) as f64 * dy);
+                let r2 = x * x + y * y;
+                if q == 0 {
+                    return (0.0, 0.0);
+                }
+                let turned = (x * x - y * y) * less[q] + 2.0 * x * y * cross[q];
+                (r2.sqrt(), turned / r2)
+            })
+            .collect();
+        let empty = || Vec::with_capacity(k.len());
+        let mut out = Spectra {
+            k: k.to_vec(),
+            vortical: empty(),
+            sound: empty(),
+            pressure: empty(),
+            squeezed: empty(),
+        };
+        for k in k {
+            let mut sums = [0.0; 4];
+            for (q, (r, turned)) in places.iter().enumerate() {
+                let (j0, j2) = (bessel_even(0, k * r), bessel_even(2, k * r));
+                sums[0] += j0 * whole[q];
+                sums[1] += j2 * turned;
+                sums[2] += j0 * steep[q];
+                sums[3] += j0 * squeezes[q];
+            }
+            let per = k * self.grid.da().powi(2) / (2.0 * PI);
+            let kin = per * self.hbar * self.hbar / (2.0 * self.m);
+            out.vortical.push(kin * (sums[0] + sums[1]) / 2.0);
+            out.sound.push(kin * (sums[0] - sums[1]) / 2.0);
+            out.pressure.push(kin * sums[2]);
+            out.squeezed.push(per * self.g / 2.0 * sums[3]);
         }
         Ok(out)
     }

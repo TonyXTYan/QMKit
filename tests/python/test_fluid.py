@@ -75,6 +75,33 @@ def test_the_parts_add_up_to_the_energy(qm):
     assert np.max(parts["vortical"]) < 1e-12 * np.max(parts["sound"]) and np.argmax(parts["sound"]) == 3
 
 
+def test_the_parts_at_any_scale(qm):
+    """A hill in the density and one in the phase, whose spectra are known: ε = ħ²πs⁴h²k³e^(−k²s²)/m."""
+    g = qm.Grid2D.periodic((64, 64), (40.0, 30.0), (3.0, -1.0))
+    gas = qm.fluid.gas(g, g=1.4, density=0.8, m=0.9, hbar=1.1)
+    s, height, k = 1.7, 0.3, np.array([0.05, 0.4, 1.0, 1.8])
+    hill = height * np.exp(-((g.x[:, None] - 3) ** 2 + (g.y + 1) ** 2) / (2 * s * s))
+    want = 1.1 ** 2 / 0.9 * math.pi * s ** 4 * height ** 2 * k ** 3 * np.exp(-(k * s) ** 2)
+    parts = gas.spectra_at(math.sqrt(0.8) + hill, k)
+    np.testing.assert_allclose(parts["pressure"], want, rtol=1e-6)
+    assert np.array_equal(parts["k"], k) and np.max(abs(parts["sound"])) < 1e-15 and np.max(abs(parts["vortical"])) < 1e-15
+    parts = gas.spectra_at(math.sqrt(0.8) * np.exp(1j * hill), k)
+    np.testing.assert_allclose(parts["sound"], 0.8 * want, rtol=1e-6)
+    assert np.max(abs(parts["vortical"])) < 1e-7 and np.max(abs(parts["pressure"])) < 1e-15 and np.max(abs(parts["squeezed"])) < 1e-15
+    # Over all k they hold the same energy as the rings, and in the units of another gas they are the same.
+    psi = math.sqrt(0.8) * np.exp(1j * hill) * (1 + hill * np.cos(g.x[:, None] + 0.3 * g.y))
+    fine = np.linspace(0.02, 5, 250)
+    parts, rings = gas.spectra_at(psi, fine), gas.spectra(psi)
+    for name in ("vortical", "sound", "pressure", "squeezed"):
+        assert math.isclose(np.sum(parts[name]) * (fine[1] - fine[0]), np.sum(rings[name]) * rings["k"][1], rel_tol=2e-3, abs_tol=1e-4)
+    own = qm.fluid.gas(qm.Grid2D.periodic((64, 64), (40.0 / gas.healing, 30.0 / gas.healing)))
+    there = own.spectra_at(psi / math.sqrt(0.8), k * gas.healing)
+    np.testing.assert_allclose(there["sound"] * gas.mu * 0.8 * gas.healing ** 3, gas.spectra_at(psi, k)["sound"], rtol=1e-10)
+    for wrong in (0.0, [1.0, -1.0], [math.nan], math.inf):
+        with pytest.raises(ValueError):
+            gas.spectra_at(psi, wrong)
+
+
 def test_units_only_change_the_units(qm):
     """The same fluid in the units that belong to it, and in others."""
     m, hbar, push, density = 0.6, 1.4, 0.7, 2.5

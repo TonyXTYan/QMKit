@@ -479,6 +479,20 @@ for ring in (0, 1):
         sums["squeezed"] += g_ / 2 * abs(wave({q: (dens[q] - n0) * mp.mpf(inside_[q[0]][q[1]]) for q in places}, a, b)) ** 2
     for name, value in sums.items():
         add(f"fluid.spectra.{name}", {**given, "inside": inside_, "ring": ring}, value * lx * ly / dk_, 1e-11, 1e-13)
+# At any one k, for fields with nothing outside the grid: a sum over directions, which for waves of finite width is as good as the integral.
+for k in (0.8, 2.9):
+    around = 60
+    sums = dict.fromkeys(("vortical", "sound", "pressure", "squeezed"), mp.mpf(0))
+    for turn in range(around):
+        ex, ey = mp.cos(2 * pi * turn / around), mp.sin(2 * pi * turn / around)
+        far = lambda f: mp.fsum(f[i, j] * mp.expj(-k * (ex * i * lx / NX + ey * j * ly / NY)) for i, j in places) * dA
+        ux, uy = map(far, flow)
+        sums["vortical"] += hb**2 / (2 * m) * abs(ex * uy - ey * ux) ** 2
+        sums["sound"] += hb**2 / (2 * m) * abs(ex * ux + ey * uy) ** 2
+        sums["pressure"] += hb**2 / (2 * m) * sum(abs(far(f)) ** 2 for f in press)
+        sums["squeezed"] += g_ / 2 * abs(far({q: (dens[q] - n0) * mp.mpf(inside_[q[0]][q[1]]) for q in places})) ** 2
+    for name, value in sums.items():
+        add(f"fluid.spectra_at.{name}", {**given, "inside": inside_, "k": k}, value * k / (2 * pi * around), 1e-9, 1e-12)
 
 U, W = of(V_), of(U_)
 force = [[{q: -dens[q] * mp.re(f[q]) for q in places} for f in slope(field)] for field in (U, W)]
