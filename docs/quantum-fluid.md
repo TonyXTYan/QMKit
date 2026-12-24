@@ -427,16 +427,11 @@ card.run(200);
 ## What works the demo out
 
 `js/fluid.js` spends its time in four passes: the transforms there and back, the turn of each wave and the kick by the potential. `js/fluid-rust.js` has
-them in Rust (`rust/qmkit-rows`), which does the same sums in the same order. So `new Fluid({ n, rows })` gives the same numbers to the last bit, but for a warm cloud:
-
-```js
-import { rowsFrom } from "./js/fluid-rust.js";
-const rows = await rowsFrom(bytes);                    // of rows-simd.wasm, which tools/build_wasm.sh makes
-const fast = new Fluid({ n: 256, box: 236, rows: rows(256) });
-```
+them in Rust (`rust/qmkit-rows`), which does the same sums in the same order. So a fluid that goes by them has the same numbers to the last bit, but for a warm cloud. With
+`const rows = await rowsFrom(bytes)`, where `bytes` are those of `rows-simd.wasm` from `tools/build_wasm.sh`, it is `new Fluid({ n: 256, box: 236, rows: rows(256) })`.
 
 On a graphics card (`fluid.lend(card)`, `await fluid.runOn(steps)`) the steps and the loop stay there, and ψ comes back for every look at the vortices. The card counts in single
-precision, and after 44 steps ψ is off by 5·10⁻⁶ with beams, a loop or a late one. The loop with a camera and the warm cloud are worked out on the processor even then.
+precision, and after 44 steps ψ is off by 5·10⁻⁶ with beams, a loop or a late one. The loop's `work` is not added up there. The loop with a camera and the warm cloud are worked out on the processor even then.
 Milliseconds a step on one core of a server, with a loop that looks every two steps, and in brackets with all that the demo measures on the way:
 
 | Points | JavaScript | Rust |

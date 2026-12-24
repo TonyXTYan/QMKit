@@ -27836,7 +27836,7 @@ class Fluid {
     this.psi = grid.room();
     this.spare = [grid.room(), grid.room(), grid.room()];
     this.density = new Float64Array(size);
-    this.work = 0; // that the loop has done on the fluid
+    this.work = 0; // that the loop has done on the fluid, while the steps are taken here
     if (psi) {
       this.psi.re.set(psi.re);
       this.psi.im.set(psi.im);
@@ -27989,7 +27989,7 @@ class Fluid {
   }
   /**
    * The same as `run` on the card, if one is lent and can do it, and here if not. `each` is called before every step, for whoever moves the beams, and has to be there
-   * if they do move. The card counts in single precision. Everything is back here when the promise is kept, and nothing may be changed before.
+   * if they do move. The card counts in single precision, and does not add up what its loop does: `work` is no number from then on. Everything is back here when the promise is kept, and nothing may be changed before.
    */
   async runOn(steps = 1, each = null) {
     const card = this.#card;
@@ -28025,6 +28025,7 @@ class Fluid {
     });
     if (!each) this.t += steps * this.dt;
     this.#count += steps;
+    if (it) this.work = NaN;
     const [wave, answer] = await Promise.all([card.interleaved(), card.answer()]);
     for (let q = 0; q < size; q++) [psi.re[q], psi.im[q]] = [wave[2 * q], wave[2 * q + 1]];
     control.set(answer);
