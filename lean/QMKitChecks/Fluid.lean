@@ -22,7 +22,7 @@ energy, free flight on the grid, and half a kick by what is there then.
   in a step, and `κ = g n₀ dt/ħ`.
 * `ripple_boils` : past that, some wave grows by a factor above 1 in every step.
 * `calm_on_grid` : if the shortest wave of the grid is on the right side of the limit, all are.
-* `along_across`, `flow_and_pressure` : the parts in which `spectra` counts the energy add up.
+* `along_across`, `flow_and_pressure` : the parts in which `spectra` counts the energy add up, at a place where `ψ` is not 0.
 
 That `ripple φ κ` is the step for a small wave is derived with SymPy, in `tests/symbolic/fluid.py`.
 -/
