@@ -95,7 +95,7 @@ footer a { color: var(--soft); }
   header { position: static; }
   html { scroll-padding-top: 12px; }
 }
-@media (max-width: 480px) { header { column-gap: 12px; } .parts ul { columns: 1; } }
+@media (max-width: 480px) { header { column-gap: 10px; } header .look { width: 32px; margin-right: -6px; } .parts ul { columns: 1; } }
 @media print {
   header, .menu, .parts, .next, footer, button { display: none; }
   .page { display: block; }
