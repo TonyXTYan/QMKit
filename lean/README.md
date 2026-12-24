@@ -72,8 +72,8 @@ a fluid at rest boiled within 200 steps of 0.29 with points 1 apart, where the l
 it looks, which heated a thin fluid at some settings of the demo. The third was in the filter for the camera. It used the gains of a camera that looks all the time, multiplied by the time
 between looks, and in strong light those feed the filter's own errors. `steadyGains` has replaced them.
 
-Two sentences that sound right are not. Light that only switches on and off does not heat by itself, however strong it is (`switch_cools`): it does when a filter stands between the fluid and
-the switch, for which `fluid.py` has an example, or when it holds its answer for too long. And `coupling` in `spectra` adds up to 0 only for a fluid without waves shorter than the grid shows.
+Light that only switches on and off does not heat by itself, however strong it is (`switch_cools`). It does when a filter stands between the fluid and the switch, for which `fluid.py` has an
+example, or when it holds its answer for too long.
 
 In the other algorithms, no mistake. One note: the comment on `TUNNEL` in `demos/sim.js` sets the limit on `dt` from `k_x`
 alone. That is right for a straight wall, which does not touch `k_y`. A pillar couples both, and `no_step_resonance` then asks

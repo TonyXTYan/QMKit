@@ -378,24 +378,26 @@ root_n, angle, ux_, uy_ = (sp.Function(q)(x, y) for q in ("f", "Theta", "u_x", "
 turned_ = lambda e: sp.expand(e * exp(-I * angle))
 check("∇ψ is (∇√n + i√n·v)e^{iΘ}, so the spectra of its parts with the phase kept and what they make together add up to the kinetic energy",
       *(turned_((root_n * exp(I * angle)).diff(p_)) - root_n.diff(p_) - I * root_n * angle.diff(p_) for p_ in axis))
-# In the sum over all k, pressure and flow have nothing in common at any place, and the two parts of the flow have ∫u_i·u_c. That is 0 over the whole plane, but
-# `spectraAt` leaves out what of the parts lies beyond the grid, where the whole flow is 0 and so u_i = −u_c. So `coupling` adds up to ∫|u_c|² out there.
+# In the sum over all k, pressure and flow have nothing in common at any place, and the two parts of the flow have ∫u_i·u_c. The code takes them apart on the points of the
+# grid, all around the box, where that is 0. Until then it did so in a box twice as wide and cut the parts to the grid, which left out what of them lies beyond it.
 rng = np.random.default_rng(1)
 side = 24
-bell = np.exp(-((np.arange(side) - side / 2 + 0.5) ** 2) / 18)
 stream = rng.normal(size=(2, side, side))
-stream = np.fft.ifft2(np.fft.fft2(stream) * np.exp(-3 * np.add.outer(np.fft.fftfreq(side) ** 2, np.fft.fftfreq(side) ** 2) * 40)).real * np.outer(bell, bell)
-wide = 2 * side
-k1, k2_ = np.meshgrid(np.fft.fftfreq(wide), np.fft.fftfreq(wide), indexing="ij")
-waves = np.fft.fft2(stream, s=(wide, wide))
-lengthwise = (k1 * waves[0] + k2_ * waves[1]) / np.where(k1**2 + k2_**2 > 0, k1**2 + k2_**2, 1)
-spread = np.fft.ifft2(np.array([k1 * lengthwise, k2_ * lengthwise])).real                   # u_c, and the rest of the flow is u_i
-round_ = -spread
-round_[:, :side, :side] += stream
-inside_ = (spread * round_)[:, :side, :side].sum()
-close(inside_, (spread**2).sum() - (spread[:, :side, :side] ** 2).sum(), 1e-10, "what lies beyond")
-assert abs((spread * round_).sum()) < 1e-12 * (stream**2).sum() and inside_ > 1e-4 * (stream**2).sum()
-check("with the phase kept, `coupling` adds up to ∫|u_c|² beyond the grid: little, but not nothing (numbers)")
+short = np.add.outer(np.fft.fftfreq(side) ** 2, np.fft.fftfreq(side) ** 2)
+stream = np.fft.ifft2(np.fft.fft2(stream) * (short < 0.15)).real                             # any flow without the shortest waves, which have no partner on the grid
+
+
+def apart(flow_, wide):
+    k1, k2_ = np.meshgrid(np.fft.fftfreq(wide), np.fft.fftfreq(wide), indexing="ij")
+    waves = np.fft.fft2(flow_, s=(wide, wide))
+    lengthwise = (k1 * waves[0] + k2_ * waves[1]) / np.where(k1**2 + k2_**2 > 0, k1**2 + k2_**2, 1)
+    spread = np.fft.ifft2(np.array([k1 * lengthwise, k2_ * lengthwise])).real[:, :side, :side]
+    return spread, flow_ - spread                                                            # u_c and u_i
+
+
+both = [(u_c * u_i).sum() / (stream**2).sum() for u_c, u_i in (apart(stream, side), apart(stream, 2 * side))]
+assert abs(both[0]) < 1e-14 and both[1] > 1e-3, both
+check("with the phase kept, `coupling` adds up to 0 over all k, because the parts of the flow are taken all around the box (numbers)")
 
 # 12. OTHER WAYS TO DAMP ---------------------------------------------------------------------------------------------------------------------------------
 check("Γ ∝ k² is a potential in proportion to ∂n/∂t at each place, the same for every k", sp.diff((2 * G / k**2).subs(G, gk * k**2), k), sp.diff((2 * G / k**2).subs(G, gk * k) * k, k))
