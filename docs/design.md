@@ -11,22 +11,22 @@ QMKit is a shared quantum mechanics core: wavefunctions on grids, their evolutio
 
 ### Halo simulations
 
-- **State:** one particle on a 2D (x, z) grid up to 1501², or two particles (He-3, He-4) on a 4D grid ψ(x₃, z₃, x₄, z₄) at 121⁴ ≈ 2.1×10⁸ points, which is 3.4 GB in complex128 per array.
-- **Evolution:** Strang split-step Fourier. Half step in position (a Bragg lattice cos(2k·r) per particle with a Gaussian time envelope, plus a smoothed contact pair potential of radius a₃₄), full kinetic step in momentum, half step in position. FFTs through pyFFTW with threads, phase loops through Numba `prange`.
-- **Units:** µm, ms and atomic mass units, so ħ = 63.5078 u·µm²/ms. The Bragg depth comes from beam intensity, saturation intensity, linewidth and detuning through the two-photon Rabi frequency.
-- **Analysis:** single-particle marginals, momentum-space pair correlations g⁽²⁾ in halo regions, the correlator E = (N₊₊ + N₋₋ − N₊₋ − N₋₊)/ΣN, CHSH-style sums over four settings, and scans to find the π-pulse duration.
+- **State:** one particle on a 2D $(x, z)$ grid up to $1501^2$, or two particles (He-3, He-4) on a 4D grid $\psi(x_3, z_3, x_4, z_4)$ at $121^4 \approx 2.1\times10^8$ points, which is 3.4 GB in complex128 per array.
+- **Evolution:** Strang split-step Fourier. Half step in position (a Bragg lattice $\cos(2\mathbf k\cdot\mathbf r)$ per particle with a Gaussian time envelope, plus a smoothed contact pair potential of radius $a_{34}$), full kinetic step in momentum, half step in position. FFTs through pyFFTW with threads, phase loops through Numba `prange`.
+- **Units:** µm, ms and atomic mass units, so $\hbar = 63.5078$ u·µm²/ms. The Bragg depth comes from beam intensity, saturation intensity, linewidth and detuning through the two-photon Rabi frequency.
+- **Analysis:** single-particle marginals, momentum-space pair correlations $g^{(2)}$ in halo regions, the correlator $E = (N_{++} + N_{--} - N_{+-} - N_{-+})/\sum N$, CHSH-style sums over four settings, and scans to find the $\pi$-pulse duration.
 - **What a shared core would improve:** grids and constants passed in rather than global, one implementation in place of a copy per notebook, transforms that carry their own measure, and fewer copies of the 4D arrays in memory.
 
 ### Teaching pages
 
 A teaching page is static, with no server, and draws its own widgets. The first ones need these computations, all 1D and small:
 
-- infinite well eigenstates and energies on 0 < x < L, with a shooting-method view
-- finite well bound states (even and odd roots against γ₀), barrier and well T(E) and R(E) with R + T = 1
-- free Gaussian packet: closed form, spreading σ(t), ΔxΔk
+- infinite well eigenstates and energies on $0 < x < L$, with a shooting-method view
+- finite well bound states (even and odd roots against $\gamma_0$), barrier and well $T(E)$ and $R(E)$ with $R + T = 1$
+- free Gaussian packet: closed form, spreading $\sigma(t)$, $`\Delta x\,\Delta k`$
 - Fourier series becoming the transform, for a box and a Gaussian
-- moments of a |Ψ|²: norm, ⟨x⟩, σ; overlap integrals for orthogonality
-- superpositions cₙ e^(−iEₙt/ħ): ⟨x⟩(t), ⟨E⟩, ΔE, beating
+- moments of a $|\Psi|^2$: norm, $\langle x\rangle$, $\sigma$; overlap integrals for orthogonality
+- superpositions $c_n e^{-iE_nt/\hbar}$: $\langle x\rangle(t)$, $\langle E\rangle$, $\Delta E$, beating
 - a packet hitting a well or barrier, which needs a 1D time-dependent solver
 
 ### What they share
@@ -78,7 +78,7 @@ QMKit/
 
 | Question | Measure |
 |---|---|
-| Halo speed | steps per second and peak memory for a 1501² one-particle Bragg run and a 64⁴ two-particle run, on the same Mac |
+| Halo speed | steps per second and peak memory for a $1501^2$ one-particle Bragg run and a $64^4$ two-particle run, on the same Mac |
 | Writing new physics | time and lines to add a new potential, from Python |
 | Browser cost | bundle size, time to first frame and frame time for the packet-on-a-barrier widget on a phone |
 | Upkeep | lines of code per track, and how often a change in one track forces work in the other |
@@ -86,7 +86,7 @@ QMKit/
 
 **Expected trade-offs**, to be confirmed or overturned by those measurements:
 
-- The Python track keeps custom potentials as plain Python, and through an `xp` array namespace it can try JAX, CuPy or MLX later. MLX has FFTs on Apple GPUs, and a 121⁴ complex64 state (1.7 GB) fits in unified memory *(inferred, not tested)*. JAX would also make pulse parameters differentiable, which could replace π-pulse scans with optimisation. The cost is two implementations of the 1D kernel.
+- The Python track keeps custom potentials as plain Python, and through an `xp` array namespace it can try JAX, CuPy or MLX later. MLX has FFTs on Apple GPUs, and a $121^4$ complex64 state (1.7 GB) fits in unified memory *(inferred, not tested)*. JAX would also make pulse parameters differentiable, which could replace $\pi$-pulse scans with optimisation. The cost is two implementations of the 1D kernel.
 - The Rust track gives one source and bit-identical native and wasm results. The cost is that potentials have to be written in Rust or passed in as arrays (a 4D pair potential is another 1.7 to 3.4 GB), and there is no GPU route.
 - Pyodide is ruled out for the browser on either track: a 10 MB-plus download and a slow start on a phone.
 
@@ -96,19 +96,19 @@ This is the plan. What is built so far, and what was added for the demos ahead o
 
 **In:**
 
-- `units`: unit systems as objects. Lab atoms (µm, ms, u), SI, eV-nm for electrons (ħc = 197.327 eV·nm) and dimensionless (ħ = m = 1).
-- `Grid`: uniform periodic N-D grids built correctly once (see section 8), with matching momentum axes, cell measures and unitary, measure-aware transforms, so ∫|φ(p)|²dp = 1 holds with no correction factor.
+- `units`: unit systems as objects. Lab atoms (µm, ms, u), SI, eV-nm for electrons ($\hbar c = 197.327$ eV·nm) and dimensionless ($\hbar = m = 1$).
+- `Grid`: uniform periodic N-D grids built correctly once (see section 8), with matching momentum axes, cell measures and unitary, measure-aware transforms, so $`\int|\phi(p)|^2\,dp = 1`$ holds with no correction factor.
 - `System` and `State`: particles with masses, each on its own spatial grid. The state is the tensor-product grid with axes labelled by particle. Norm, marginals, moments and overlaps.
 - `potentials`: per-particle external terms (Bragg lattice with a pulse envelope and the Rabi-to-depth conversion, wells, barriers, harmonic) and pair terms (smoothed contact).
 - `propagate`: Strang split-step, in place, with separable kinetic phases built from 1D factors, so no N-D exponential is ever formed for the kinetic step.
-- `analysis`: region masks in momentum space, pair counts, the correlator E and CHSH sums.
-- `analytic` (1D, in every implementation): infinite and finite wells, harmonic oscillator, step and barrier scattering, free Gaussian packets, Fourier pairs, superpositions with ⟨E⟩ and ΔE, a shooting or Numerov solver, and a finite-difference eigen-solver.
+- `analysis`: region masks in momentum space, pair counts, the correlator $E$ and CHSH sums.
+- `analytic` (1D, in every implementation): infinite and finite wells, harmonic oscillator, step and barrier scattering, free Gaussian packets, Fourier pairs, superpositions with $\langle E\rangle$ and $\Delta E$, a shooting or Numerov solver, and a finite-difference eigen-solver.
 - `io`: checkpoints as compressed `.npz` or HDF5, with the grid and parameters stored alongside the array.
 
 **Out, with a note on where each would go:**
 
 - Spin, angular momentum and hydrogen: planned for v1. The demos have since brought in hydrogen, a driven qubit and large spins.
-- Mean-field GPE: v1. The propagator accepts a potential that depends on ψ, so a nonlinear term is a new potential, not a redesign. In one dimension it is in since 2026-12-24, with its ground state; in two and three it is still to come.
+- Mean-field GPE: v1. The propagator accepts a potential that depends on $\psi$, so a nonlinear term is a new potential, not a redesign. In one dimension it is in since 2026-12-24, with its ground state; in two and three it is still to come.
 - Large finite-dimensional and open systems: QuTiP covers these, so QMKit doesn't rebuild them. Small ones are in since 2026-12-23, because a page has to work them out while someone watches, without Python: up to about 60 states for density matrices and about 200 for pure states. Couplings of a pure state may change in time; loss has fixed couplings and rates.
 - Plotting, movies and widgets: these stay in the consumers. The core returns arrays.
 - Helium-experiment specifics (He-3/He-4 parameters, pulse sequences, CHSH setting choices, figures) stay in `halo_simulations`, which could become a thin layer of notebooks and scripts on QMKit.
@@ -165,29 +165,29 @@ Geometry is always explicit: a well is built from its left edge and width, never
 
 The switcher has two different jobs, and they belong in two places.
 
-- **Symbol swaps** (x or z, L or a, σ or Δ, φ(k) or ψ̃(p)) are presentation. QMKit will ship them as data in `notation/`: one file of canonical macro names (`\pos`, `\wid` and so on) and one file per textbook set, compiled to a KaTeX macro map and to plain strings for plot axes and readouts. Widgets then label axes with the same names the equations use.
-- **Convention changes** (a well on −L/2 to L/2 instead of 0 to L, h against ħ, where the 2π sits in the transform) change the functions themselves. Each set maps its convention to explicit core parameters, such as a shifted origin, and the core never knows which book is active.
+- **Symbol swaps** ($x$ or $z$, $L$ or $a$, $\sigma$ or $\Delta$, $\phi(k)$ or $\tilde\psi(p)$) are presentation. QMKit will ship them as data in `notation/`: one file of canonical macro names (`\pos`, `\wid` and so on) and one file per textbook set, compiled to a KaTeX macro map and to plain strings for plot axes and readouts. Widgets then label axes with the same names the equations use.
+- **Convention changes** (a well on $-L/2$ to $L/2$ instead of 0 to $L$, $h$ against $\hbar$, where the $2\pi$ sits in the transform) change the functions themselves. Each set maps its convention to explicit core parameters, such as a shifted origin, and the core never knows which book is active.
 
 The switching mechanism lives with the pages (TeXCast or a teaching site), because it is generic; QMKit holds only the QM symbol data.
 
 ## 7. Testing
 
-- **Oracle:** high-precision golden values covering well energies, finite-well roots for a set of γ₀, T(E) and R(E), Gaussian σ(t), oscillator levels and Fourier pairs.
+- **Oracle:** high-precision golden values covering well energies, finite-well roots for a set of $\gamma_0$, $T(E)$ and $R(E)$, Gaussian $\sigma(t)$, oscillator levels and Fourier pairs.
 - **Properties** (Hypothesis in Python, run against both tracks):
   - norm conserved to round-off for real potentials
   - forward then backward evolution returns the start state
   - Parseval and transform round trips
   - a moving Gaussian matches its closed form
-  - energy conserved for time-independent H
-  - Strang second order: halving dt cuts the error by 4
-- **Physics checks**, planned with the lattice pulses: in the deep Bragg regime, a π pulse transfers nearly all population at the predicted two-photon Rabi frequency, and a scattering run conserves total momentum.
-- **Regression:** a 32⁴ two-particle run kept as a golden result, compared against the existing notebook code. Planned, with step 3.
+  - energy conserved for time-independent $H$
+  - Strang second order: halving $dt$ cuts the error by 4
+- **Physics checks**, planned with the lattice pulses: in the deep Bragg regime, a $\pi$ pulse transfers nearly all population at the predicted two-photon Rabi frequency, and a scattering run conserves total momentum.
+- **Regression:** a $32^4$ two-particle run kept as a golden result, compared against the existing notebook code. Planned, with step 3.
 - **Cross-track:** the Python and Rust tracks agree with each other to a stated tolerance on every oracle row and on the regression run.
 - **CI:** GitHub Actions runs `tools/check_all.sh` on every pull request and on `main`, all but the Wolfram paclet's own tests, which need a licence. The Lean proofs are checked when they change. The site is built and published by a workflow of its own, which does not wait for the tests.
 
 ## 8. Grids, built once
 
-A periodic grid of n points has spacing dx = length/n, and the FFT's momenta are spaced 2πħ/(n·dx), with zero among them. Writing the momentum axis as `linspace(−πħ/dx, πħ/dx, n)` is an easy slip: it stretches the axis by n/(n−1), and with it the kinetic phase by twice that share. It is also easy to leave the measure dp out of the transform and make up for it with a factor of one's own. `Grid` builds both axes and both measures together, so neither can happen.
+A periodic grid of $n$ points has spacing $dx = \text{length}/n$, and the FFT's momenta are spaced $2\pi\hbar/(n\cdot dx)$, with zero among them. Writing the momentum axis as `linspace(−πħ/dx, πħ/dx, n)` is an easy slip: it stretches the axis by $n/(n-1)$, and with it the kinetic phase by twice that share. It is also easy to leave the measure $dp$ out of the transform and make up for it with a factor of one's own. `Grid` builds both axes and both measures together, so neither can happen.
 
 ## 9. Licence
 
@@ -196,8 +196,8 @@ MIT ([`LICENSE`](../LICENSE)), for the code, the text and the figures, as in SRK
 ## 10. Order of work
 
 1. `spec/`, units, Grid and transforms, the 1D analytic toolkit and the oracle, in both tracks, with the shared tests.
-2. System, Hamiltonian and split-step in both tracks. Reproduce a one-particle Bragg π-pulse scan on a small grid.
-3. The 32⁴ two-particle regression, then move one real halo notebook onto QMKit, once per track.
+2. System, Hamiltonian and split-step in both tracks. Reproduce a one-particle Bragg $\pi$-pulse scan on a small grid.
+3. The $32^4$ two-particle regression, then move one real halo notebook onto QMKit, once per track.
 4. One teaching widget (a packet hitting a barrier) on `qmkit.js` and on the wasm build.
 5. Run the comparison in section 3 and decide which track continues.
 6. The notation data files.
@@ -207,7 +207,7 @@ packets, superpositions, `solve1d` and a 1D split-step, on both tracks, against 
 N-D grid, `System`, `Hamiltonian` and the simulation side are left for step 2.
 
 Status, 2026-12-22: one particle on a periodic 2D grid (`Grid2D`, `evolve2d`) is built ahead of step 2, on both tracks,
-for the demo gallery in `demos/`. It keeps the array layout of the planned N-D grid, x first. Five more demos followed the
+for the demo gallery in `demos/`. It keeps the array layout of the planned N-D grid, $x$ first. Five more demos followed the
 same day, and with them, on both tracks: a vector potential in `evolve2d`, and `phase_space`, `hydrogen`, `qubit` and `bell`. The
 quantum eraser and ghost imaging followed, with `eraser` and `ghost`, then `paths`, `hom`, `frames`, `lattice` and `zeno`, then `grover`,
 `shor` and `ions`, and `hbt`, `spin`, `condensate` and `teleport`: twenty-nine demos in all, six of them to play with.
@@ -227,10 +227,10 @@ On 2026-12-24 three more followed, in every implementation: the one-dimensional 
 `evolve1d.coupled` for levels that move) and bosons on a few lattice sites (`hubbard`). The condensate is found by conjugate gradients on the unit sphere and not in
 imaginary time, whose last digits are slow to come and depend on the step.
 
-The same day, what goes around a formula, in every implementation: `units` got atomic, cold-atom, recoil and `ħ = c = 1` units and a converter, `uncertainty` carries errors through any
+The same day, what goes around a formula, in every implementation: `units` got atomic, cold-atom, recoil and $\hbar = c = 1$ units and a converter, `uncertainty` carries errors through any
 calculation, and `conventions` translates what textbooks choose differently (section 6's second job; the symbol sets are still to come). No formula and no default changed. The Rust core cannot call
 back to its host, so there `uncertainty` says where to ask the function and what the answers mean, and the host asks. `units` knows no particles, so a field theory can use it: charges and fields are left
-out, since there units differ by where the `4π` goes.
+out, since there units differ by where the $4\pi$ goes.
 
 Measurement and feedback came last that day: `lindblad.monitor`, one step of any small system whose jumps are watched, with its record and with drives that can answer it, and `feedback.oscillator`,
 the formulas for a watched oscillator with its filter, its best force and the energy that is left. The step is made of three maps that each keep a density matrix positive, because Euler's rule and

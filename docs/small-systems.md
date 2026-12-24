@@ -28,9 +28,9 @@ In Python and Julia a matrix is an array. In JavaScript it is a list of numbers,
 
 A light wave drives an atom with two levels. In a frame that turns with the light, and with the atom at rest as state 0,
 
-$$
+```math
 H = \frac{\hbar}{2}\begin{pmatrix}\Delta & \Omega\\ \Omega & -\Delta\end{pmatrix}
-$$
+```
 
 where $\Omega$ is the strength of the drive and $\Delta$ the light's frequency less the atom's. This is the turn that [`qubit`](atoms.md) describes with arrows.
 
@@ -133,7 +133,7 @@ LevelsFollow[{{#, 0}, {0, -#}} &, {-1, 1}]["values"]                      (* {{-
 LevelsFollow[{{#, 0.01}, {0.01, -#}} &, {-1, 1}]["values"]                (* {{-1.00005, 1.00005}, {-1.00005, 1.00005}} *)
 ```
 
-With the place as the value, the lines are the potentials that an atom feels while a radio wave mixes its levels. Take a spin of 2, whose five levels a magnetic trap shifts by $m\,(x^2/2 - 2)$, and a wave of strength ½ across it, with the matrices of [`spin`](atoms.md#a-big-spin). All five would meet at $x = \pm2$. Instead they turn away from each other, and the highest gets two hollows in place of one:
+With the place as the value, the lines are the potentials that an atom feels while a radio wave mixes its levels. Take a spin of 2, whose five levels a magnetic trap shifts by $`m\,(x^2/2 - 2)`$, and a wave of strength ½ across it, with the matrices of [`spin`](atoms.md#a-big-spin). All five would meet at $x = \pm2$. Instead they turn away from each other, and the highest gets two hollows in place of one:
 
 ```python
 J = qm.spin.matrices(2)
@@ -172,11 +172,11 @@ For levels that move as well, each with a wave of its own, see [`evolve1d.couple
 
 Two qubits in the state $(2|00\rangle + |01\rangle + |10\rangle + 2|11\rangle)/\sqrt{10}$. Whoever holds only the first cannot describe it by a state of its own. Every chance it has comes from summing over what the other may be, which leaves a matrix:
 
-$$
+```math
 \rho_{aa'} = \sum_b \psi_{ab}\,\psi^*_{a'b}
-$$
+```
 
-Its purity $\mathrm{Tr}\,\rho^2$ is 1 for a state and less the more is shared, and its entropy counts what is shared in bits.
+Its purity $`\mathrm{Tr}\,\rho^2`$ is 1 for a state and less the more is shared, and its entropy counts what is shared in bits.
 
 ```python
 psi = np.array([2, 1, 1, 2]) / math.sqrt(10)
@@ -221,11 +221,11 @@ DensityConcurrence[psi]                                     (* 3/5 *)
 
 An excited atom sends out a photon that never comes back. If the surroundings forget fast, all that matters about them is a rate for each thing that can happen, and the matrix obeys
 
-$$
+```math
 \dot\rho = -\frac{i}{\hbar}[H, \rho] + \sum_j\Big(L_j\rho L_j^\dagger - \tfrac12\{L_j^\dagger L_j, \rho\}\Big)
-$$
+```
 
-Each jump $L_j$ is what happens, times the root of its rate. For an atom that decays at the rate $\gamma$ it is $\sqrt\gamma\,|0\rangle\langle1|$, which `fock.lower(2)` is for $\gamma = 1$. Here the drive works against it, until the two come to rest:
+Each jump $L_j$ is what happens, times the root of its rate. For an atom that decays at the rate $\gamma$ it is $`\sqrt\gamma\,|0\rangle\langle1|`$, which `fock.lower(2)` is for $\gamma = 1$. Here the drive works against it, until the two come to rest:
 
 ```python
 fall = qm.fock.lower(2)
@@ -302,11 +302,11 @@ Round[Length[run["clicks"]]/500, 0.1]                       (* 0.3  clicks per u
 
 ## Watched all the time
 
-A detector that clicks says nothing, then all at once a lot. One that looks through many photons says a little at every moment: its record is a noisy line, whose mean is $\sqrt\eta\,\langle L + L^\dagger\rangle$ for the jump $L$ and a share $\eta$ of the light. The state goes along with the record:
+A detector that clicks says nothing, then all at once a lot. One that looks through many photons says a little at every moment: its record is a noisy line, whose mean is $`\sqrt\eta\,\langle L + L^\dagger\rangle`$ for the jump $L$ and a share $\eta$ of the light. The state goes along with the record:
 
-$$
+```math
 d\rho = \Big(\!-\frac{i}{\hbar}[H, \rho] + \mathcal D[L]\rho\Big)dt + \sqrt\eta\,\big(L\rho + \rho L^\dagger - \langle L + L^\dagger\rangle\rho\big)\,dW
-$$
+```
 
 where $\mathcal D[L]$ is the loss from above. `lindblad.monitor` takes steps of it. Each step asks for one number from a normal distribution for each jump, and gives the state and the record. Here the light tells whether an atom is up or down. One step with an upward swing of the noise makes up more likely, and the state stays a pure one, because nothing is missed:
 
@@ -348,9 +348,9 @@ Re[look["follow", {1, 1}, seen["record"]][[1]]]             (* 0.9057  the same 
 
 `feedback`
 
-A trapped atom, ion or glass bead whose place is watched is the case where all of this has a formula. The state stays Gaussian, so two means and three (co)variances say it all, and `feedback.oscillator` knows where they settle. The jump is $\sqrt k\,\hat x$ with the `strength` $k$. Looking kicks the momentum, $\langle p^2\rangle$ growing by $\hbar^2k$ a unit of time, and the record is $x$ with white noise of density $1/(4\eta k)$. `heating` is what kicks it besides and tells nobody, in the units of $k$.
+A trapped atom, ion or glass bead whose place is watched is the case where all of this has a formula. The state stays Gaussian, so two means and three (co)variances say it all, and `feedback.oscillator` knows where they settle. The jump is $`\sqrt k\,\hat x`$ with the `strength` $k$. Looking kicks the momentum, $\langle p^2\rangle$ growing by $\hbar^2k$ a unit of time, and the record is $x$ with white noise of density $1/(4\eta k)$. `heating` is what kicks it besides and tells nobody, in the units of $k$.
 
-`control` is the force $-g\,p - m s\,x$ at the estimated place, and says at which energy that holds the oscillator. With the usual stiffness $s$ it is the best force there is for one that costs as its square. `floor` is what the hardest force could reach:
+`control` is the force $`-g\,p - m s\,x`$ at the estimated place, and says at which energy that holds the oscillator. With the usual stiffness $s$ it is the best force there is for one that costs as its square. `floor` is what the hardest force could reach:
 
 ```python
 bead = qm.feedback.oscillator(strength=0.1, efficiency=0.6, heating=0.1)
@@ -549,9 +549,9 @@ The [demo of the two](https://tonyxtyan.github.io/QMKit/demo/jaynes-cummings/) s
 
 Atoms in a lattice of light sit in its valleys. They hop to the next one with a strength $J$, and each pair in one valley costs an energy $U$. For bosons that is the Bose–Hubbard model:
 
-$$
+```math
 H = -J\sum_{\langle ij\rangle}\big(\hat a_i^\dagger\hat a_j + \hat a_j^\dagger\hat a_i\big) + \frac U2\sum_i\hat n_i(\hat n_i - 1)
-$$
+```
 
 `hubbard.chain` lists every way to put the atoms on a row of sites, or on a ring, and works in that list. Its ground state shows a quantum phase transition in small. Without $U$ each atom is spread over the whole ring, so the number on a site is uncertain, and if the lattice is switched off they all fly on with the same momentum. With a large $U$ there is one atom on each site, and nothing special about any momentum:
 

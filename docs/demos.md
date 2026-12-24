@@ -89,7 +89,7 @@ setting `backend` picks one, and nearly every demo that uses the library has it,
 |---|---|
 | `js` | `js/qmkit.js`. Always there |
 | `rust` | the library in Rust. The same numbers, to 9 digits or more. Its files are about 0.5 MB compressed, fetched when first needed. They are part of the site, and not of `dist/qmkit-demos.js` |
-| `webgpu` | the wave stays on the graphics card: the double slit, Aharonov–Bohm, tunnelling and the quantum fluid. The card counts in single precision, so the wave is off by about 10⁻⁵ of its peak |
+| `webgpu` | the wave stays on the graphics card: the double slit, Aharonov–Bohm, tunnelling and the quantum fluid. The card counts in single precision, so the wave is off by about $10^{-5}$ of its peak |
 | `auto` | what turns out best on the device, and where each demo starts |
 
 `auto` decides by timing, not by the name of the device:
@@ -344,7 +344,7 @@ const warm = mount(element, "double-slit", { theme: cream });
 
 What stays as it is in every style:
 
-- **Phase:** hue is always the phase of ψ, in `kit/colour.js`. Quantum Courier has three hues that are none, `apart` in a style, and says so.
+- **Phase:** hue is always the phase of $\psi$, in `kit/colour.js`. Quantum Courier has three hues that are none, `apart` in a style, and says so.
 - **Light itself:** the spectra in Name that star and the camera pictures in Ghost imaging are black where there is no light.
 - **A photograph:** Schrödinger's portrait in Fourier flight, and the maps beside it, stay dark on a light page, where they would be a negative.
 - **The headset:** the scenes are dark, because what they draw glows.
@@ -366,7 +366,7 @@ ordinary 3D view.
 | `xr/mixture.js` | its physics, which draws nothing |
 | `xr/condensate.js` | another scene, whose cloud is worked out anew for every picture |
 | `xr/gas.js` | its gas: the Gross–Pitaevskii equation on the graphics card, and the same sums in JavaScript to test them by |
-| `xr/threads.js` | finds the vortices in a block of ψ |
+| `xr/threads.js` | finds the vortices in a block of $\psi$ |
 | `xr/settings.js` | what the advanced part of a scene's page changes in the scene |
 | `xr/bell.js` | a scene without clouds, whose pairs come from `BellRun` in `demos/sim.js` like those of the demo |
 | `xr/kit/room.js` | the canvas, the headset, eyes, hands and a mouse. The top of the file lists what a scene has to have |

@@ -39,7 +39,7 @@ A unit system is a bundle of constants, made for one choice of what counts as 1.
 | `EV_NM_FS` | | nm, fs, eV, eV fs²/nm² |
 | `ATOMIC` | $\hbar$, $m_e$, $e$, $4\pi\varepsilon_0$ | Bohr radius, $\hbar/E_h$, hartree, electron mass |
 | `LAB_ATOM` | | µm, ms, u µm²/ms², u, and temperatures in nK |
-| `relativistic("MeV")` | $\hbar$, $c$, $k_B$ | $\hbar c/$MeV, $\hbar/$MeV, MeV, MeV/$c^2$ |
+| `relativistic("MeV")` | $\hbar$, $c$, $k_B$ | $\hbar c/\text{MeV}$, $\hbar/\text{MeV}$, MeV, $\text{MeV}/c^2$ |
 | `scaled(m, length)` | $\hbar$, $m$, $k_B$ | the length you give, $m\ell^2/\hbar$, $\hbar^2/m\ell^2$, $m$ |
 | `recoil(m, k)` | $\hbar$, $k$, $E_r$, $k_B$ | $1/k$, $\hbar/E_r$, $E_r = \hbar^2k^2/2m$, $2m$ |
 
@@ -195,11 +195,11 @@ got["sigma"]                 (* 3.02*^-6 *)
 got["contributions"]         (* {2.44*^-6, 1.77*^-6}  the height's error, and the width's *)
 ```
 
-The usual rule stands behind this. Close to the measured values a function is nearly its tangent, so an error $\sigma_i$ of input $i$ changes the result by $\sigma_i\,\partial f/\partial x_i$, and independent errors add as squares:
+The usual rule stands behind this. Close to the measured values a function is nearly its tangent, so an error $\sigma_i$ of input $i$ changes the result by $`\sigma_i\,\partial f/\partial x_i`$, and independent errors add as squares:
 
-$$
+```math
 \sigma^2 = \sum_i \left(\frac{\partial f}{\partial x_i}\right)^2 \sigma_i^2
-$$
+```
 
 ### When the tangent is not enough
 
@@ -275,7 +275,7 @@ together = UncertaintyCovariance[{0.05, 0.01}, {{1, -0.9}, {-0.9, 1}}];
 UncertaintyPropagate[t, {5, 2}, together]["sigma"]           (* 1.149*^-6 *)
 ```
 
-A change of units is a factor, so `convert` takes a `sigma` as it takes a value. The error here is that of a measurement. [The spread of a quantum state](../spec/conventions.md#6-spread) is another thing, though both are called σ.
+A change of units is a factor, so `convert` takes a `sigma` as it takes a value. The error here is that of a measurement. [The spread of a quantum state](../spec/conventions.md#6-spread) is another thing, though both are called $\sigma$.
 
 ## Conventions
 
@@ -325,7 +325,7 @@ The first name of each quantity is the library's own.
 | `detuning` | `light_minus_atom`; `atom_minus_light` |
 | `decay` | `population`, $\gamma$ in $e^{-\gamma t}$ for the chance; `amplitude`, the same for the amplitude; `lifetime`, $1/\gamma$; `half_life`; `linewidth`, $\gamma/2\pi$, the full width at half maximum of the line in cycles per unit of time |
 | `lattice_depth` | `full`, $V$ in $V\sin^2 kx$; `cosine`, $U$ in $-U\cos 2kx$ |
-| `measurement` of a place, or of any observable, all of whose record is seen | `jump`, $k$ in the jump $\sqrt k\,\hat x$, so that $\dot\rho = -\tfrac k2[\hat x, [\hat x, \rho]]$; `double_commutator`, $\kappa$ in $-\kappa[\hat x, [\hat x, \rho]]$; `record`, $\lambda$ in $dR = x\,dt + dW/\sqrt\lambda$; `noise`, the density $1/\lambda$ of that noise |
+| `measurement` of a place, or of any observable, all of whose record is seen | `jump`, $k$ in the jump $`\sqrt k\,\hat x`$, so that $\dot\rho = -\tfrac k2[\hat x, [\hat x, \rho]]$; `double_commutator`, $\kappa$ in $-\kappa[\hat x, [\hat x, \rho]]$; `record`, $\lambda$ in $`dR = x\,dt + dW/\sqrt\lambda`$; `noise`, the density $1/\lambda$ of that noise |
 
 ### Where the well is
 
@@ -381,17 +381,17 @@ The layouts are `"from_zero"`, $0 < x < L$; `"centred"`, $-L/2 < x < L/2$; and `
 
 A transform is fixed by a factor $A$ in front and a scale $s$ in the exponent:
 
-$$
+```math
 \phi'(q) = A\int \psi(x)\,e^{-isqx}\,dx, \qquad \psi(x) = \frac{|s|}{2\pi A}\int \phi'(q)\,e^{+isqx}\,dq
-$$
+```
 
 | Name | $A$ | $s$ | The way back |
 |---|---|---|---|
-| `symmetric`, the library's | $1/\sqrt{2\pi}$ | 1 | $\frac{1}{\sqrt{2\pi}}\int\phi\,e^{ikx}dk$ |
-| `one_sided` | 1 | 1 | $\int\phi'\,e^{ikx}\frac{dk}{2\pi}$ |
-| `forward` | $1/2\pi$ | 1 | $\int\phi'\,e^{ikx}dk$ |
-| `cycles` | 1 | $2\pi$ | $\int\phi'\,e^{2\pi i\nu x}d\nu$ |
-| `momentum` | $1/\sqrt{2\pi\hbar}$ | $1/\hbar$ | $\frac{1}{\sqrt{2\pi\hbar}}\int\phi'\,e^{ipx/\hbar}dp$ |
+| `symmetric`, the library's | $1/\sqrt{2\pi}$ | 1 | $`\frac{1}{\sqrt{2\pi}}\int\phi\,e^{ikx}dk`$ |
+| `one_sided` | 1 | 1 | $`\int\phi'\,e^{ikx}\frac{dk}{2\pi}`$ |
+| `forward` | $1/2\pi$ | 1 | $`\int\phi'\,e^{ikx}dk`$ |
+| `cycles` | 1 | $2\pi$ | $`\int\phi'\,e^{2\pi i\nu x}d\nu`$ |
+| `momentum` | $1/\sqrt{2\pi\hbar}$ | $1/\hbar$ | $`\frac{1}{\sqrt{2\pi\hbar}}\int\phi'\,e^{ipx/\hbar}dp`$ |
 
 `sign=1` puts $+i$ into the forward transform, and your own `factor` and `scale` make any other. `from_core` takes what the library gives, an axis $k$ and values $\phi$, and gives the book's axis and values; `to_core` goes back.
 

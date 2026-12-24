@@ -12,17 +12,19 @@ console.log(r.fidelity, r.maximumIntermediate, r.normError);
 ```
 
 Positive `delay` puts Stokes before pump; `width` and `delay` are fractions
-of the simulation duration. The basis is `|1>,|e>,|3>`, time is τ, all
-frequencies are angular per τ, ħ=1. The Hamiltonian in frequency units is
+of the simulation duration. The basis is $|1\rangle, |e\rangle, |3\rangle$, time is $\tau$, all
+frequencies are angular per $\tau$, $\hbar = 1$. The Hamiltonian in frequency units is
 
-```
-[0     P/2    0  ]
-[P/2   Δ      S/2]
-[0     S/2    δ  ]
+```math
+\begin{pmatrix}
+0 & P/2 & 0 \\
+P/2 & \Delta & S/2 \\
+0 & S/2 & \delta
+\end{pmatrix}
 ```
 
-The real dark eigenvector `(S,0,-P)/hypot(S,P)` applies on two-photon
-resonance δ=0. The numerical state is not assumed dark: RK4 integrates the
+The real dark eigenvector $(S, 0, -P)/\sqrt{S^2 + P^2}$ applies on two-photon
+resonance $\delta = 0$. The numerical state is not assumed dark: RK4 integrates the
 complex amplitudes directly, without forced renormalization. The API returns
 the sampled states (real and imaginary amplitudes and populations), final
 target fidelity, maximum intermediate population over every integration
@@ -30,7 +32,7 @@ step, integrated intermediate population, and max norm drift. The peak is
 an estimate at finite time steps, not an analytic upper bound. The default
 steps conservatively scale with duration, coupling and detuning; refine
 `steps` and compare for research. Gaussian tails are truncated at the
-finite interval, and the initial state is exactly |1>. No decay, spatial
+finite interval, and the initial state is exactly $|1\rangle$. No decay, spatial
 movement, pulse noise, or laboratory hardware is modelled.
 
 ## Playing
@@ -48,7 +50,7 @@ transfers, not an experimental probability.
 argument validation, DOP853 reference values, step convergence, actual
 success/failure and replay through the registered demo.
 The independent script `python tests/reference/stirap.py` uses SciPy's adaptive
-complex integrator, not the JS code. Example: Stokes-first at 90 τ gives
+complex integrator, not the JS code. Example: Stokes-first at $`90\,\tau`$ gives
 99.9997939% final fidelity and about 2.64016% peak intermediate population;
 with the same pulses reversed, 38.6732271% reaches the target and about
 99.9491074% populates the intermediate state at some point. Neither is a

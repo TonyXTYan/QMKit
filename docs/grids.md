@@ -6,15 +6,15 @@ A computer holds $\psi$ at $n$ points. This page derives what follows from that:
 
 Take $n$ points a distance $dx = \ell/n$ apart, on a line of length $\ell$ whose ends are joined. The waves that fit are those that close on themselves, $e^{ik\ell} = 1$:
 
-$$
+```math
 k_m = m\,dk, \qquad dk = \frac{2\pi}{\ell}
-$$
+```
 
 There are only $n$ of them that the points can tell apart, because $k$ and $k + 2\pi/dx$ agree at every point. So the box sets the spacing in $k$, and the spacing in $x$ sets the reach in $k$:
 
-$$
+```math
 dk = \frac{2\pi}{\ell}, \qquad |k| \le \frac{\pi}{dx}
-$$
+```
 
 ```python
 import numpy as np
@@ -63,17 +63,17 @@ The last point is one step short of the far end, because the far end is the firs
 
 The convention is the symmetric one, with the minus sign on the way to $k$:
 
-$$
+```math
 \phi(k) = \frac{1}{\sqrt{2\pi}}\int \psi(x)\,e^{-ikx}\,dx, \qquad
 \psi(x) = \frac{1}{\sqrt{2\pi}}\int \phi(k)\,e^{ikx}\,dk
-$$
+```
 
-On the grid the integral is a sum, $\phi_m = \frac{dx}{\sqrt{2\pi}}\sum_j \psi_j e^{-ik_m x_j}$. Square it, sum over $m$, and use $\sum_m e^{ik_m(x_j - x_{j'})} = n\,\delta_{jj'}$:
+On the grid the integral is a sum, $\phi_m = \frac{dx}{\sqrt{2\pi}}\sum_j \psi_j e^{-ik_m x_j}$. Square it, sum over $m$, and use $`\sum_m e^{ik_m(x_j - x_{j'})} = n\,\delta_{jj'}`$:
 
-$$
+```math
 \sum_m |\phi_m|^2\,dk = \frac{dx^2}{2\pi}\,n\,dk \sum_j|\psi_j|^2 = \sum_j |\psi_j|^2\,dx
 \qquad\text{since}\qquad dx\,dk = \frac{2\pi}{n}
-$$
+```
 
 So the norm is the same on both sides, exactly and not only in the limit, provided each sum carries its own measure. `to_k` and `from_k` have the factors in them:
 
@@ -153,11 +153,11 @@ inX["sigma"] inK["sigma"]                  (* 0.5000  the least there is *)
 
 A barrier from 0 to 0.5 has edges, and they rarely fall on grid points. If each point asks only whether it is inside, the barrier is wrong in width by up to a spacing, and a tunnelling chance depends on the width exponentially.
 
-What matters is not the value at a point but the integral of $V$ times something smooth. So `coverage(a, b)` gives each point the weight that makes $\sum_j c_j f(x_j)\,dx$ equal to $\int_a^b f\,dx$. Start from weights $h_j$ that integrate the straight lines between the points exactly. On a curve they give too much by $\frac{1}{12}dx^2\int f''$, and taking a twelfth of the weights' second difference away removes that:
+What matters is not the value at a point but the integral of $V$ times something smooth. So `coverage(a, b)` gives each point the weight that makes $`\sum_j c_j f(x_j)\,dx`$ equal to $`\int_a^b f\,dx`$. Start from weights $h_j$ that integrate the straight lines between the points exactly. On a curve they give too much by $\frac{1}{12}dx^2\int f''$, and taking a twelfth of the weights' second difference away removes that:
 
-$$
+```math
 c_j = h_j - \tfrac{1}{12}\left(h_{j-1} - 2h_j + h_{j+1}\right) = \tfrac{1}{12}\left(14h_j - h_{j-1} - h_{j+1}\right)
-$$
+```
 
 The weights overshoot 1 a little beside an edge, and that is right: it is what cancels the error.
 
@@ -213,7 +213,7 @@ The answer is 0.4427. The plain wall misses it by more than a quarter at a spaci
 
 ## Two dimensions
 
-`Grid2D` is the product of two periodic grids, `gx` and `gy`, with the measure $dA = dx\,dy$. `x` is the first axis: element `[i, j]` is the point $(x_i, y_j)$, in Julia and the Wolfram Language too, counted from 1, and in JavaScript and Rust it is element `i * ny + j` of a flat array.
+`Grid2D` is the product of two periodic grids, `gx` and `gy`, with the measure $`dA = dx\,dy`$. `x` is the first axis: element `[i, j]` is the point $(x_i, y_j)$, in Julia and the Wolfram Language too, counted from 1, and in JavaScript and Rust it is element `i * ny + j` of a flat array.
 
 ```python
 plane = qm.Grid2D.periodic(n=(128, 64), length=(32, 16))

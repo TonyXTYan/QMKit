@@ -24,12 +24,12 @@ rubidium({ density: 60, squeeze: 4 }).length;                    // 0.327, the h
 | Stir | beams in a circle, a comb or many paddles; a lattice of any wavelength whose depth swings, light that is random in space, or a box that is shaken; the width, the strength and the greatest speed of the beam in your hand; and a loop that feeds waves of one length |
 | Loop | what takes sound out, how its potential damps, the band of lengths that it acts on, how strong it may be and how late it answers |
 | Camera | the light, how hard it kicks the atoms, the share that is caught, the blur, how far the Kalman filter trusts a picture, how long it averages, and what it takes for a hole |
-| View | which picture is large: the fluid, its waves in k-space, or the loop's potential in space or in k-space. The others can stand beside it as small ones. The colours of a density, which energies are drawn, how the spectrum is worked out, and over how long the spectrum and the number of vortices are averaged |
+| View | which picture is large: the fluid, its waves in $k$-space, or the loop's potential in space or in $k$-space. The others can stand beside it as small ones. The colours of a density, which energies are drawn, how the spectrum is worked out, and over how long the spectrum and the number of vortices are averaged |
 
-The spectrum goes from k = π/L, half a wave across the box, to nearly the shortest wave that the grid can hold. No axis shrinks while a run goes on, so that a curve that moves means a number that changes. A press on the name of a curve shows or hides it, and the
+The spectrum goes from $k = \pi/L$, half a wave across the box, to nearly the shortest wave that the grid can hold. No axis shrinks while a run goes on, so that a curve that moves means a number that changes. A press on the name of a curve shows or hides it, and the
 ends of the band in which the loop acts can be dragged in the spectrum. The energies are measured every 8 steps, vortices every 4, and spectra every 48, or 144 with the phase of the atoms.
 
-A beam under a pointer follows it no faster than the speed that is set, 1.3 c at first, and time goes on as it does. So a fast stir and a slow one do different things to the fluid.
+A beam under a pointer follows it no faster than the speed that is set, $`1.3\,c`$ at first, and time goes on as it does. So a fast stir and a slow one do different things to the fluid.
 
 The colours Lipari are by Fabio Crameri, *Scientific colour maps*, [doi.org/10.5281/zenodo.1243862](https://doi.org/10.5281/zenodo.1243862), and Heat is that of Plots in Julia.
 
@@ -37,25 +37,27 @@ The colours Lipari are by Fabio Crameri, *Scientific colour maps*, [doi.org/10.5
 
 Atoms that are squeezed flat move in a plane, and at low temperature all of them share one wave, which follows the Gross–Pitaevskii equation
 
-iħ ∂ψ/∂t = (−ħ²∇²/2m + V + g|ψ|²) ψ, g = g̃ħ²/m, g̃ = √(8π)·a/ℓ,
+```math
+i\hbar\,\frac{\partial\psi}{\partial t} = \left(-\frac{\hbar^2\nabla^2}{2m} + V + g|\psi|^2\right)\psi, \qquad g = \frac{\tilde g\hbar^2}{m}, \qquad \tilde g = \sqrt{8\pi}\,\frac{a}{\ell},
+```
 
-with the scattering length `a` and the thickness ℓ = √(ħ/mω) of the squeeze. The module counts in the fluid's own units: lengths in healing lengths ξ = 1/√(g̃n₀), times in ξ/c,
-energies in μ = gn₀, and |ψ|² = 1 where nothing is in the way. Then only the size of the box in ξ is left. `rubidium` gives the units:
+with the scattering length $a$ and the thickness $\ell = \sqrt{\hbar/m\omega}$ of the squeeze. The module counts in the fluid's own units: lengths in healing lengths $\xi = 1/\sqrt{\tilde gn_0}$, times in $\xi/c$,
+energies in $\mu = gn_0$, and $|\psi|^2 = 1$ where nothing is in the way. Then only the size of the box in $\xi$ is left. `rubidium` gives the units:
 
 | Rubidium-87, squeezed by 4 kHz | 10 atoms/µm² | 60 atoms/µm² | 100 atoms/µm² |
 |---|---|---|---|
-| healing length ξ | 0.80 µm | 0.33 µm | 0.25 µm |
-| speed of sound c | 0.91 mm/s | 2.24 mm/s | 2.89 mm/s |
-| ξ/c | 0.88 ms | 0.15 ms | 0.09 ms |
-| a box of 74 µm | 92 ξ | 227 ξ | 292 ξ |
+| healing length $\xi$ | 0.80 µm | 0.33 µm | 0.25 µm |
+| speed of sound $c$ | 0.91 mm/s | 2.24 mm/s | 2.89 mm/s |
+| $\xi/c$ | 0.88 ms | 0.15 ms | 0.09 ms |
+| a box of 74 µm | $`92\,\xi`$ | $`227\,\xi`$ | $`292\,\xi`$ |
 
-Turbulence needs room between the box and ξ, so the demo starts at 60 atoms/µm². It has a slider for ξ, and the density follows from that. The model is one classical field. It has no atoms outside the condensate and no
+Turbulence needs room between the box and $\xi$, so the demo starts at 60 atoms/µm². It has a slider for $\xi$, and the density follows from that. The model is one classical field. It has no atoms outside the condensate and no
 correlations between atoms.
 
 A step is a Strang splitting, as in [`evolve2d`](evolution.md), with the push of the atoms and everything that changes in time added to the potential. With points one
-ξ apart a vortex keeps its speed to within what the tests can tell, and the energy drifts by less than a part in a million over 400 steps. A step of
-dt turns the shortest wave on the grid by the phase π²dt/dx², and the push of the atoms on each other turns it by up to 2 arctan(dt) more. The two together have to stay below π, which
-with points one ξ apart means dt < 0.266. Longer steps make a fluid at rest boil, so `Fluid` refuses them. `longestStep(dx)` is the limit.
+$\xi$ apart a vortex keeps its speed to within what the tests can tell, and the energy drifts by less than a part in a million over 400 steps. A step of
+$dt$ turns the shortest wave on the grid by the phase $\pi^2dt/dx^2$, and the push of the atoms on each other turns it by up to $2 \arctan(dt)$ more. The two together have to stay below $\pi$, which
+with points one $\xi$ apart means $dt < 0.266$. Longer steps make a fluid at rest boil, so `Fluid` refuses them. `longestStep(dx)` is the limit.
 
 ## Other walls, starts and light
 
@@ -64,92 +66,102 @@ with points one ξ apart means dt < 0.266. Longer steps make a fluid at rest boi
 | `enclose(V)` | walls of another shape, such as a disc or a ring |
 | `wind(times)` | the phase runs so many times round the middle: a flow that lasts, in a ring |
 | `imprintRound(list, R)` | vortices between round walls, each with its image beyond the wall |
-| `quench(length)` | phases drawn by lot that are alike over `length`, filled up with atoms: vortices of both signs, about 1/(4π·length²) to an area at first, and much sound |
+| `quench(length)` | phases drawn by lot that are alike over `length`, filled up with atoms: vortices of both signs, about $1/(4\pi\cdot\texttt{length}^2)$ to an area at first, and much sound |
 | `stir(t => beams)`, `sway(t => waves)` | light that moves: beams, and plane waves `{ kx, ky, height, phase }` or a potential that leans, `{ tilt: [a, b] }` |
 
-A lattice whose depth swings at the frequency of sound of its own length shakes that sound up. In step, its density grows as hk²t/2ω for a depth h.
+A lattice whose depth swings at the frequency of sound of its own length shakes that sound up. In step, its density grows as $hk^2t/2\omega$ for a depth $h$.
 
 ## The loop
 
-Let the loop make a potential V. The energy E of the fluid, without V, changes at the rate
+Let the loop make a potential $V$. The energy $E$ of the fluid, without $V$, changes at the rate
 
-dE/dt = −∫ V ∂n/∂t d²r.
+```math
+\frac{dE}{dt} = -\int V\,\frac{\partial n}{\partial t}\,d^2r.
+```
 
-So a potential that follows the change of the density, wave by wave, V_k = γ_k ∂n_k/∂t, takes out γ_k|∂n_k/∂t|² from each. For small waves the density obeys
-∂²n_k/∂t² = −ω_k² n_k − (n₀k²/m)V_k, an oscillator with friction, and its amplitude fades as e^(−Γt) with Γ = n₀k²γ_k/2m. In the fluid's units
+So a potential that follows the change of the density, wave by wave, $V_k = \gamma_k \partial n_k/\partial t$, takes out $\gamma_k|\partial n_k/\partial t|^2$ from each. For small waves the density obeys
+$\partial^2n_k/\partial t^2 = -\omega_k^2 n_k - (n_0k^2/m)V_k$, an oscillator with friction, and its amplitude fades as $e^{-\Gamma t}$ with $\Gamma = n_0k^2\gamma_k/2m$. In the fluid's units
 
-V_k = (2Γ(k)/k²) ∂n_k/∂t.
+```math
+V_k = \frac{2\Gamma(k)}{k^2}\,\frac{\partial n_k}{\partial t}.
+```
 
-`cool({ rate })` takes Γ as a function of k. Where it is above zero the loop is a sink, and where it is below zero it feeds, up to the depth `most` that its potential may have.
+`cool({ rate })` takes $\Gamma$ as a function of $k$. Where it is above zero the loop is a sink, and where it is below zero it feeds, up to the depth `most` that its potential may have.
 That a potential in proportion to a velocity must cool is an old idea: Haine, Ferris, Close and Hope, *Physical Review A* 69, 013605 (2004), use it for a condensate as a whole.
 
 **What it does to vortices.** A potential acts on the density, and the flow around a vortex does not change the density. What does is the core, a small hole that moves along.
-How much closer a pair of vortices d apart comes while sound fades by a factor of e, as a share of d, by the tests' program:
+How much closer a pair of vortices $d$ apart comes while sound fades by a factor of $e$, as a share of $d$, by the tests' program:
 
-| | d = 12 ξ | 16 ξ | 24 ξ |
+| | $`d = 12\,\xi`$ | $`16\,\xi`$ | $`24\,\xi`$ |
 |---|---|---|---|
-| the loop, at every k | 0.8% | 0.4% | 0.1% |
-| the loop, below k = 0.75/ξ | 0.4% | 0.2% | 0.06% |
+| the loop, at every $k$ | 0.8% | 0.4% | 0.1% |
+| the loop, below $k = 0.75/\xi$ | 0.4% | 0.2% | 0.06% |
 | a warm cloud | 5.4% | 2.7% | 1.1% |
 
-The warm cloud is the damped equation (i − γ)ħ ∂ψ/∂t = (H − μ)ψ with the γ that damps long waves as fast. So the loop is a sink for sound and leaves vortices nearly alone, and the more so
+The warm cloud is the damped equation $`(i - \gamma)\hbar\,\partial\psi/\partial t = (H - \mu)\psi`$ with the $\gamma$ that damps long waves as fast. So the loop is a sink for sound and leaves vortices nearly alone, and the more so
 the farther apart they are. It is also the reason why it cannot be a sink for the flow of vortices at large scales.
 
-**Delay.** An answer that comes a time T late damps a wave at the rate Γ cos(ω_k T), as long as Γ is small beside ω_k. Up to a quarter of a period, ω_k T < π/2, it still cools, though less. From there to three
+**Delay.** An answer that comes a time $T$ late damps a wave at the rate $\Gamma\cos(\omega_k T)$, as long as $\Gamma$ is small beside $\omega_k$. Up to a quarter of a period, $\omega_k T < \pi/2$, it still cools, though less. From there to three
 quarters of a period it feeds the wave, about a whole period late it cools again, and so on in turns. Only the first of these bands is of use where waves of many lengths are there at once, so the rule is to keep
-ω_k T < π/2 for every wave that the loop acts on. 
+$\omega_k T < \pi/2$ for every wave that the loop acts on. 
 
-**Looking now and then.** Even with no delay the loop looks only every τ = 0.5 ξ/c, takes the change since the look before and holds its answer until the next. A wave then fades only as long as
+**Looking now and then.** Even with no delay the loop looks only every $`\tau = 0.5\,\xi/c`$, takes the change since the look before and holds its answer until the next. A wave then fades only as long as
 
-2Γ(1 − cos ω_kτ)/(ω_k²τ) < cos ω_kτ,
+```math
+\frac{2\Gamma(1 - \cos\omega_k\tau)}{\omega_k^2\tau} < \cos\omega_k\tau,
+```
 
-and at larger Γ the loop feeds it. From ω_kτ = π/2 on, which is k = 2.14/ξ here, no Γ is small enough. `cool` gives each wave at most half of what this allows, and none beyond, whatever `rate` asks for:
+and at larger $\Gamma$ the loop feeds it. From $\omega_k\tau = \pi/2$ on, which is $k = 2.14/\xi$ here, no $\Gamma$ is small enough. `cool` gives each wave at most half of what this allows, and none beyond, whatever `rate` asks for:
 `fastestFading` is the limit. The demo also looks more often, up to every step, when it is to act on waves so short that they need it. A loop with a camera knows how fast each wave changes at the
-moment of the look, and its limit is wider: Γ < (ω_k/2) cot(ω_kτ/2), up to ω_kτ = π.
+moment of the look, and its limit is wider: $\Gamma < (\omega_k/2) \cot(\omega_k\tau/2)$, up to $\omega_k\tau = \pi$.
 
-**Which waves, and how.** `rate(k, kx, ky)` can be any function, so the loop can act on a band of lengths, on a lattice of one length, or on waves along one direction. How it goes with k is what tells one way of damping from another:
+**Which waves, and how.** `rate(k, kx, ky)` can be any function, so the loop can act on a band of lengths, on a lattice of one length, or on waves along one direction. How it goes with $k$ is what tells one way of damping from another:
 
-| Γ goes as | the potential | |
+| $\Gamma$ goes as | the potential | |
 |---|---|---|
-| a constant | V_k ∝ (1/k²) ∂n_k/∂t | sound of every length in the band fades alike |
-| k | V_k ∝ (1/k) ∂n_k/∂t | what thermal atoms do in three dimensions that scatter off the fluid without joining it, the energy damping of S. J. Rooney, P. B. Blakie and A. S. Bradley, *Physical Review A* 86, 053634 (2012) |
-| k² | V ∝ ∂n/∂t | each place answers to its own density and needs to know of no other |
+| a constant | $`V_k \propto (1/k^2)\, \partial n_k/\partial t`$ | sound of every length in the band fades alike |
+| $k$ | $`V_k \propto (1/k)\, \partial n_k/\partial t`$ | what thermal atoms do in three dimensions that scatter off the fluid without joining it, the energy damping of S. J. Rooney, P. B. Blakie and A. S. Bradley, *Physical Review A* 86, 053634 (2012) |
+| $k^2$ | $V \propto \partial n/\partial t$ | each place answers to its own density and needs to know of no other |
 
-With `switched` the light at each place is on, off or the other way round and nothing between, as from an array of small mirrors. That cools as long as the light is weak. In a box of 50 ξ with sound of 0.3 radians, 8% of the sound's energy is left after 150 ξ/c with light of 0.01 μ,
-18% with 0.03 μ, 90% with 0.12 μ, and with 0.2 μ there is 29% more than at the start. The light by itself is not to blame: if it had the sign of ∂n/∂t at every place and answered at once, it would take out V₀∫|∂n/∂t| d²r, however strong its depth V₀. What heats is
-what stands between. The sign of the change within a band of lengths is not that of the change itself, and the answer is held until the next look. Without a band and with a look every 0.1 ξ/c, 21% is left at 0.2 μ.
+With `switched` the light at each place is on, off or the other way round and nothing between, as from an array of small mirrors. That cools as long as the light is weak. In a box of $`50\,\xi`$ with sound of 0.3 radians, 8% of the sound's energy is left after $`150\,\xi/c`$ with light of $`0.01\,\mu`$,
+18% with $`0.03\,\mu`$, 90% with $`0.12\,\mu`$, and with $`0.2\,\mu`$ there is 29% more than at the start. The light by itself is not to blame: if it had the sign of $\partial n/\partial t$ at every place and answered at once, it would take out $`V_0\int|\partial n/\partial t|\,d^2r`$, however strong its depth $V_0$. What heats is
+what stands between. The sign of the change within a band of lengths is not that of the change itself, and the answer is held until the next look. Without a band and with a look every $`0.1\,\xi/c`$, 21% is left at $`0.2\,\mu`$.
 
 ## A loop that has to look
 
-With `camera` the loop goes by pictures. Light of strength κ shows the density with a white noise of density 1/(4ηκ), blurred over `blur`, with η the share of the light that is caught. It must
-also turn the phase of the atoms at random, with a density κ and blurred alike, as in [Calming a condensate](https://tonyxtyan.github.io/QMKit/demo/calm-condensate/). Each atom gains κħ²/(8π·blur⁴·m) of energy in a unit of time.
+With `camera` the loop goes by pictures. Light of strength $\kappa$ shows the density with a white noise of density $1/(4\eta\kappa)$, blurred over `blur`, with $\eta$ the share of the light that is caught. It must
+also turn the phase of the atoms at random, with a density $\kappa$ and blurred alike, as in [Calming a condensate](https://tonyxtyan.github.io/QMKit/demo/calm-condensate/). Each atom gains $\kappa\hbar^2/(8\pi\cdot\texttt{blur}^4\cdot m)$ of energy in a unit of time.
 
-The loop takes every wave for an oscillator with Bogoliubov's frequency ω_k = ck√(1 + (kξ)²/4) and follows it by the steady Kalman filter for these kicks and this noise. Between two looks,
-a time τ apart, the filter lets the wave swing on by itself, with the push of the loop's potential, which stands still meanwhile. The filter that looks all the time would put the place and the speed right by √(2b)·τ and b·τ, with b = √(ω⁴ + g²) − ω² and
-g = 2√η·κ·n·k²·e^(−k²·blur²) for n atoms to ξ². That fails in strong light: from about bτ² = 2 on it makes the waves grow. `steadyGains` has the gains for looks at intervals. With c = cos ωτ, s = sin ωτ and m = (gτs/2ω)²,
+The loop takes every wave for an oscillator with Bogoliubov's frequency $\omega_k = ck\sqrt{1 + (k\xi)^2/4}$ and follows it by the steady Kalman filter for these kicks and this noise. Between two looks,
+a time $\tau$ apart, the filter lets the wave swing on by itself, with the push of the loop's potential, which stands still meanwhile. The filter that looks all the time would put the place and the speed right by $\sqrt{2b}\cdot\tau$ and $b\cdot\tau$, with $b = \sqrt{\omega^4 + g^2} - \omega^2$ and
+$g = 2\sqrt\eta\cdot\kappa\cdot n\cdot k^2\cdot e^{-k^2\cdot\texttt{blur}^2}$ for $n$ atoms to $\xi^2$. That fails in strong light: from about $b\tau^2 = 2$ on it makes the waves grow. `steadyGains` has the gains for looks at intervals. With $c = \cos\omega\tau$, $s = \sin\omega\tau$ and $m = (g\tau s/2\omega)^2$,
 
-h² − 1 = (m − s² + √(s⁴ + 2m(1 + c²) + m²))/2, ρ = h − √(h² − 1),
+```math
+h^2 - 1 = \frac{m - s^2 + \sqrt{s^4 + 2m(1 + c^2) + m^2}}{2}, \qquad \rho = h - \sqrt{h^2 - 1},
+```
 
-and the place is put right by 1 − ρ² of what a picture shows it to be off, the speed by 2ρcω(h² − 1)/(sh). An error dies out as ρʲ over j looks, with ρ < 1 however strong the light, though from one look to the next it can grow. What stays put for 40 ξ/c, such as the holes of
+and the place is put right by $1 - \rho^2$ of what a picture shows it to be off, the speed by $2\rho c\omega(h^2 - 1)/(sh)$. An error dies out as $\rho^j$ over $j$ looks, with $\rho < 1$ however strong the light, though from one look to the next it can grow. What stays put for $`40\,\xi/c`$, such as the holes of
 vortices, is left out (`still`). `trust` makes the filter go more by its pictures than is best, or less, `memory` is the longest time that it averages over, and `kick` is how many times as hard as it must
 the light kicks the atoms. A filter that is told to believe noise, by a large `trust` or a short
 `memory`, makes a loop that shakes the fluid with that noise. As it should be, the loop leaves less energy in the fluid than the light puts in at any strength of the light. The tests check that, compare the gains with the filter's equation, solved step by step, and compare the warmth of the waves with the solution for a single oscillator that is watched and steered.
 
-At 60 atoms/µm² there are only 6 atoms to ξ². Long waves then come down to about one quantum of sound each, while waves shorter than the blur are out of reach and take up the heat of the light.
+At 60 atoms/µm² there are only 6 atoms to $\xi^2$. Long waves then come down to about one quantum of sound each, while waves shorter than the blur are out of reach and take up the heat of the light.
 
 ## What is measured
 
-**Energies.** `spectra()` takes √n·v = Im(ψ*∇ψ)/|ψ| apart by its Fourier parts along k, which is the flow of sound, and across k, which is that of vortices, and adds up |·|²/2 in rings of k (Nore, Abid and Brachet,
-*Physical Review Letters* 78, 3896 (1997); for this geometry Bradley and Anderson, *Physical Review X* 2, 041001 (2012)). The quantum pressure |∇√n|²/2 is the third part. A vortex by itself gives πk·G(k)², which is π/k at small k and
-falls as k⁻³ inside the core. That tail is there with any vortices, so it says nothing about turbulence.
+**Energies.** `spectra()` takes $\sqrt n\cdot v = \mathrm{Im}(\psi^*\nabla\psi)/|\psi|$ apart by its Fourier parts along $k$, which is the flow of sound, and across $k$, which is that of vortices, and adds up $|\cdot|^2/2$ in rings of $k$ (Nore, Abid and Brachet,
+*Physical Review Letters* 78, 3896 (1997); for this geometry Bradley and Anderson, *Physical Review X* 2, 041001 (2012)). The quantum pressure $|\nabla\sqrt n|^2/2$ is the third part. A vortex by itself gives $\pi k\cdot G(k)^2$, which is $\pi/k$ at small $k$ and
+falls as $k^{-3}$ inside the core. That tail is there with any vortices, so it says nothing about turbulence.
 
-`spectra()` has as many points as there are rings, one to each 2π/L, and at long waves a ring holds only a few of the grid's waves. **`spectraAt(ways)`** gives the same parts at any wave numbers, as close as one likes, and adds up no rings. It
-follows A. S. Bradley, R. Kishor Kumar, S. Pal and X. Yu, "Spectral analysis for compressible quantum fluids", *Physical Review A* 106, 043322 (2022), [arXiv:2112.04012](https://arxiv.org/abs/2112.04012): the integral over the directions of k is done by hand, and what is left is the
-correlation C(x) = ∫ u(R)·u(R + x) d²R of a field with itself,
+`spectra()` has as many points as there are rings, one to each $2\pi/L$, and at long waves a ring holds only a few of the grid's waves. **`spectraAt(ways)`** gives the same parts at any wave numbers, as close as one likes, and adds up no rings. It
+follows A. S. Bradley, R. Kishor Kumar, S. Pal and X. Yu, "Spectral analysis for compressible quantum fluids", *Physical Review A* 106, 043322 (2022), [arXiv:2112.04012](https://arxiv.org/abs/2112.04012): the integral over the directions of $k$ is done by hand, and what is left is the
+correlation $`C(x) = \int u(R)\cdot u(R + x)\,d^2R`$ of a field with itself,
 
-ε(k) = (k/4π) ∫ J₀(kr) C(x) d²x.
+```math
+\varepsilon(k) = \frac{k}{4\pi}\int J_0(kr)\,C(x)\,d^2x.
+```
 
-The parts of a flow along and across k come from the correlations of its components in the same way, since the mean of k̂ₐk̂_b e^{ik·x} over all directions is ½δₐ_b J₀(kr) − (x̂ₐx̂_b − ½δₐ_b) J₂(kr). They are those of a flow in open space, where `spectra()` counts the images of the box too. The library has the same in every language, [as `spectra_at`](#in-every-language).
+The parts of a flow along and across $k$ come from the correlations of its components in the same way, since the mean of $`\hat k_a\hat k_b\, e^{ik\cdot x}`$ over all directions is $\tfrac12\delta_{ab} J_0(kr) - (\hat x_a\hat x_b - \tfrac12\delta_{ab}) J_2(kr)$. They are those of a flow in open space, where `spectra()` counts the images of the box too. The library has the same in every language, [as `spectra_at`](#in-every-language).
 
 ```js
 import { Directions } from "./js/fluid.js";
@@ -158,22 +170,22 @@ const ways = new Directions(gas.n, gas.dx, k);                           // made
 gas.spectraAt(ways).vortical.length;                                     // 100
 ```
 
-These are power spectra of √n·v, which know nothing of the phase of the atoms, so the parts do not add up to the spectrum of the kinetic energy at each k. With `{ phase: true }` they do: each part of ∇ψ keeps its phase, and `coupling`, what two parts make together,
-completes the sum to `kinetic`. It moves energy between scales and adds up to nothing over all k. For that the flow is taken apart on the points of the grid, as in `spectra()`.
+These are power spectra of $\sqrt{n}\cdot v$, which know nothing of the phase of the atoms, so the parts do not add up to the spectrum of the kinetic energy at each $k$. With `{ phase: true }` they do: each part of $\nabla\psi$ keeps its phase, and `coupling`, what two parts make together,
+completes the sum to `kinetic`. It moves energy between scales and adds up to nothing over all $k$. For that the flow is taken apart on the points of the grid, as in `spectra()`.
 
 That needs more Fourier transforms and takes about 2.5 times as long. With `{ edges: false }` the steep edges at the walls are left out of the quantum pressure, which they would fill otherwise.
 
 `energies()` gives the four totals alone, at any moment and in a fraction of that time.
 
-**Vortices.** The phase runs once around each. `vortices()` counts how often ψ crosses the negative real axis around every square of four points, and in which sense. The demo follows them from look to look, 1 ξ/c apart.
+**Vortices.** The phase runs once around each. `vortices()` counts how often $\psi$ crosses the negative real axis around every square of four points, and in which sense. The demo follows them from look to look, $`1\,\xi/c`$ apart.
 
-**The flow of energy between scales.** A slope of −5/3 in a spectrum does not show a cascade. `flux(list)` measures the energy that changes hands. For each K the density and the current are smoothed with e^(−k²/2K²), to n̄ and j̄, and the energy of the smooth motion is
-∫ j̄²/2n̄. It changes by four things, and `flux` gives each:
+**The flow of energy between scales.** A slope of $-5/3$ in a spectrum does not show a cascade. `flux(list)` measures the energy that changes hands. For each $K$ the density and the current are smoothed with $e^{-k^2/2K^2}$, to $\bar n$ and $\bar j$, and the energy of the smooth motion is
+$\int \bar j^2/2\bar n$. It changes by four things, and `flux` gives each:
 
 | | |
 |---|---|
-| `up` | what the smaller scales hand up, through the stresses R that the smoothing hides: ∫ R'·∇(j̄/n̄), with R' the part of R without a trace. Below zero it is handed down |
-| `pressure` | the trace of R against the divergence of the smooth flow |
+| `up` | what the smaller scales hand up, through the stresses $R$ that the smoothing hides: $\int R'\cdot\nabla(\bar j/\bar n)$, with $R'$ the part of $R$ without a trace. Below zero it is handed down |
+| `pressure` | the trace of $R$ against the divergence of the smooth flow |
 | `beams` | the force of the beams and walls, smoothed, times the smooth flow |
 | `loop` | the same for the loop |
 
@@ -224,7 +236,7 @@ each atom, with the standard error of `up`:
 
 `tests/reference/stirring.mjs` does one of these runs. The wide box takes some minutes.
 
-**Nor is there one in boxes up to 300 µm with these paddles.** An inverse cascade would hand the same energy from each scale to the next, over a range that widens with the box, while something takes it out at the largest scales and nothing grows. So these runs have two sinks, the loop on sound and a warm cloud with γ = 0.002, which rubs on vortices too, the
+**Nor is there one in boxes up to 300 µm with these paddles.** An inverse cascade would hand the same energy from each scale to the next, over a range that widens with the box, while something takes it out at the largest scales and nothing grows. So these runs have two sinks, the loop on sound and a warm cloud with $\gamma = 0.002$, which rubs on vortices too, the
 same paddles 19 µm apart in every box, and are looked at late, from 0.22 to 0.44 s. `up` in nK a second for each atom, with the standard error over four runs, or from one run where none is given:
 
 | motion longer than | 300 µm | 212 µm | 150 µm | 106 µm | 75 µm | 53 µm | 38 µm | 27 µm | 19 µm |
@@ -233,7 +245,7 @@ same paddles 19 µm apart in every box, and are looked at late, from 0.22 to 0.4
 | box of 150 µm | | | 0.03 | 0.09 ± 0.01 | 0.28 ± 0.01 | 0.52 ± 0.02 | 0.30 ± 0.06 | −0.17 ± 0.15 | −0.35 ± 0.22 |
 | box of 300 µm, one run | 0.00 | 0.01 | 0.03 | 0.09 | 0.30 | 0.64 | 0.51 | 0.09 | −0.05 |
 
-The same with points 0.7 ξ apart in place of 1 ξ:
+The same with points $`0.7\,\xi`$ apart in place of $`1\,\xi`$:
 
 | motion longer than | 220 µm | 155 µm | 110 µm | 78 µm | 55 µm | 39 µm | 27 µm | 19 µm |
 |---|---|---|---|---|---|---|---|---|
@@ -245,17 +257,17 @@ The same with points 0.7 ξ apart in place of 1 ξ:
 | loop alone, 0.66 to 1.17 s, two runs | | | 0.08 ± 0.05 | 0.32 ± 0.11 | 0.77 ± 0.16 | 0.61 ± 0.21 | 0.02 ± 0.19 | −0.03 ± 0.17 |
 
 - Energy does climb, in every run: about 1% of what the beams put in. Some 70% of it goes into the flow of vortices, the rest into long sound.
-- It is most at about 55 µm, three times the distance between the paddles, and halves or more with every further step of √2 in scale. A box four times as wide moves neither. With paddles half as far apart the peak is at half the length, at 27 µm (one run).
+- It is most at about 55 µm, three times the distance between the paddles, and halves or more with every further step of $\sqrt{2}$ in scale. A box four times as wide moves neither. With paddles half as far apart the peak is at half the length, at 27 µm (one run).
 - The large scales no longer grow, as far as the runs can tell: the slope of their energy over the looks is 0.009 ± 0.019 nK a second at 55 µm and 0.000 ± 0.006 at 110 µm in the box of 110 µm, −0.025 ± 0.024 at 53 µm in that of 150 µm.
 - So the box does not end the climb. What seems to be missing is a flow of vortices that would carry it on: the paddles shed vortices of both signs next to each other, 43 to 50% of nearest neighbours turn the same way, about as if drawn by lot, and without groups of one sign there are no larger whirls to feed.
 - Less friction lets more climb. A strong cloud halves it. With the loop alone it is up by half and reaches down to shorter lengths, but it falls off towards the box just the same.
-- Paddles that push wider and slower, 2.6 µm wide at 0.35 c, give a peak at the same place and half as high, in one run whose flow was still fading. Groups of one sign put in by hand do hand energy up, see above, for as long as they last.
+- Paddles that push wider and slower, 2.6 µm wide at $`0.35\,c`$, give a peak at the same place and half as high, in one run whose flow was still fading. Groups of one sign put in by hand do hand energy up, see above, for as long as they last.
 
 All this is for these paddles, up to 300 µm and 1.2 s, in a mean field, with few runs of each kind. It is not a proof that no way of stirring could do it.
 
-**What these numbers are.** `up` here is the work of the stresses, as in the table of `flux` further up. `flux` itself works out its four parts from how ψ would change at that moment by the beams, the loop and the atoms' own motion. The warm cloud is not among them, so with a cloud the four do not add up to the growth, which is given by itself. Even without one their means match it only roughly, since the parts swing much and a run has 16 looks, 15 ms apart. With points 1 ξ apart, as in the demo, the
-`up` of `flux` also comes out lower than the work of the stresses: by 0.07 nK a second at 53 µm, 0.2 at 38 µm, 0.55 at 27 µm and 1 at 19 µm. That is an error of the grid in the numbers, since cores are hardly wider than the distance between two points, and not a force that was measured. For the same ψ worked out between the points as well, `flux` agrees with the stresses, and so
-it does in the runs with 0.7 ξ, except late in those without a cloud, which fill with short sound.
+**What these numbers are.** `up` here is the work of the stresses, as in the table of `flux` further up. `flux` itself works out its four parts from how $\psi$ would change at that moment by the beams, the loop and the atoms' own motion. The warm cloud is not among them, so with a cloud the four do not add up to the growth, which is given by itself. Even without one their means match it only roughly, since the parts swing much and a run has 16 looks, 15 ms apart. With points $`1\,\xi`$ apart, as in the demo, the
+`up` of `flux` also comes out lower than the work of the stresses: by 0.07 nK a second at 53 µm, 0.2 at 38 µm, 0.55 at 27 µm and 1 at 19 µm. That is an error of the grid in the numbers, since cores are hardly wider than the distance between two points, and not a force that was measured. For the same $\psi$ worked out between the points as well, `flux` agrees with the stresses, and so
+it does in the runs with $`0.7\,\xi`$, except late in those without a cloud, which fill with short sound.
 
 The runs are those of `tests/reference/wide_boxes.c`, read by `tests/reference/wide_boxes.mjs`. `tests/reference/wide_boxes.json` has the options of every row and the numbers of every run, slopes too. The flow is chaotic and the program picks its Fourier transforms by speed, so a run done again gives other numbers, within the errors. The widest takes about 12 minutes. In boxes above
 170 µm the loop's gain is held at what it is there for the longest waves, since with a warm cloud beside it they would drive it to its limit.
@@ -454,7 +466,7 @@ fn main() -> qmkit_core::Result<()> {
 }
 ```
 
-What stays with the demo is the loop with a camera, the warm cloud, the spectra with the phase in them, the beams that move, the scales of rubidium as the demo shows them, and the picture. In a page the steps and the loop can go on the graphics card, with ψ staying there until it is asked for
+What stays with the demo is the loop with a camera, the warm cloud, the spectra with the phase in them, the beams that move, the scales of rubidium as the demo shows them, and the picture. In a page the steps and the loop can go on the graphics card, with $\psi$ staying there until it is asked for
 ([API](../spec/api.md#on-the-gpu-jsqmkit-webgpujs)):
 
 ```js
@@ -472,8 +484,8 @@ card.run(200);
 them in Rust (`rust/qmkit-rows`), which does the same sums in the same order. So a fluid that goes by them has the same numbers to the last bit, but for a warm cloud. With
 `const rows = await rowsFrom(bytes)`, where `bytes` are those of `rows-simd.wasm` from `tools/build_wasm.sh`, it is `new Fluid({ n: 256, box: 236, rows: rows(256) })`.
 
-On a graphics card (`fluid.lend(card)`, `await fluid.runOn(steps)`) the steps and the loop stay there, and ψ comes back for every look at the vortices. The card counts in single
-precision, and after 44 steps ψ is off by 5·10⁻⁶ with beams, a loop or a late one. A loop that is changed while it runs goes on there as it does here, from the last look and with the same potential until the next. The loop's `work` is not added up there. The loop with a camera and the warm cloud are worked out on the processor even then.
+On a graphics card (`fluid.lend(card)`, `await fluid.runOn(steps)`) the steps and the loop stay there, and $\psi$ comes back for every look at the vortices. The card counts in single
+precision, and after 44 steps $\psi$ is off by $5\cdot10^{-6}$ with beams, a loop or a late one. A loop that is changed while it runs goes on there as it does here, from the last look and with the same potential until the next. The loop's `work` is not added up there. The loop with a camera and the warm cloud are worked out on the processor even then.
 Milliseconds a step on one core of a server, with a loop that looks every two steps, and in brackets with all that the demo measures on the way:
 
 | Points | JavaScript | Rust |
@@ -486,7 +498,7 @@ The demo takes a graphics card where there is one, and otherwise tries Rust agai
 ## What is left out
 
 - Any other atom. `scales({ density, squeeze, m, a })` takes the mass and the scattering length of one.
-- Loss of atoms, a warm cloud that moves, and the third direction, which is safe to leave out as long as μ is well below ħω of the squeeze: 27% at the start.
+- Loss of atoms, a warm cloud that moves, and the third direction, which is safe to leave out as long as $\mu$ is well below $\hbar\omega$ of the squeeze: 27% at the start.
 - Threads. The site cannot offer the shared memory that they need in a browser.
 - C or C++. The same step in C++, timed beside the Rust version, is as fast outside a browser and up to a fifth faster in one, which is not worth a sixth language: see [the benchmark](../demos/gpu/README.md#c-beside-rust).
 
@@ -496,6 +508,6 @@ The library's part is held to the same reference values in every language, from 
 `node tests/js/quantum-fluid.test.mjs` compares the steps, the spectra and the flow between scales with `tests/reference/fluid.py`, written apart from the module with NumPy, and the physics with what is known: the frequency of sound, its fading and growing in the
 loop, the speed of a pair of vortices between walls, the spectrum of a core, the warmth of waves under a camera, and energy, atoms and the budget between scales, which have to add up.
 
-What is [proved in Lean](proofs.md#a-quantum-fluid) of the statements above: that a step keeps the atoms, and how long it may be; that a loop which answers at once never heats, nor does light that only switches by the sign of ∂n/∂t itself; that sound fades as asked, and how hard a loop that looks now and
+What is [proved in Lean](proofs.md#a-quantum-fluid) of the statements above: that a step keeps the atoms, and how long it may be; that a loop which answers at once never heats, nor does light that only switches by the sign of $\partial n/\partial t$ itself; that sound fades as asked, and how hard a loop that looks now and
 then may pull; and that the gains of `steadyGains` are those of the filter that has settled, in light of any strength. The equation of sound, the budget between scales, the spectra at any wave number, the heat of the camera's light and the spectrum of a vortex are derived with
 [SymPy](../tests/symbolic/fluid.py), and so are the lattice that shakes sound up, the vortices between round walls and the number that a quench leaves. The [Wolfram Language](../tests/symbolic/fluid.wls) finds many of these a second time. What becomes of the energy under stirring, in any box, comes from simulations alone. `tests/js/backends.test.mjs` holds Rust and the graphics card to JavaScript.

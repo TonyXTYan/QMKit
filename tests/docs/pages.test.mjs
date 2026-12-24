@@ -3,12 +3,13 @@
 //     node tests/docs/pages.test.mjs        after tools/build_docs.sh, which fetches what the build needs
 
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { anchor, check, pages, read, root, tabs, write } from "../../tools/docs/build.mjs";
+import { anchor, check, pages, read, root, tabs, trouble, write } from "../../tools/docs/build.mjs";
 import { demos } from "../../demos/all.js";
 import { PAGES } from "../../tools/pages.mjs";
 
@@ -57,6 +58,17 @@ test("no Markdown or LaTeX is left in the words, and nothing is undefined", () =
     assert.doesNotMatch(words, /\$|\*\*|\]\(|```|\\[a-z]+|undefined|\[object/, slug);
     assert.equal(text.match(/<h1>/g).length, 1, slug);
   }
+});
+
+test("GitHub shows every formula in the repository's Markdown as the pages do", () => {
+  const files = execFileSync("git", ["ls-files", "*.md"], { cwd: root, encoding: "utf8" }).trim().split("\n");
+  assert.ok(files.length > 25);
+  for (const file of files) assert.deepEqual(trouble(readFileSync(join(root, file), "utf8")), [], file);
+  for (const fine of ["$x$ and $\\hbar\\omega$, $`x\\,dx`$.", "```math\nx\\,dx\n```", "`$x\\,dx$`", "```sh\necho $$ $x\\,$\n```", "costs $5 or $6"]) assert.deepEqual(trouble(fine), [], fine);
+  for (const wrong of ["$x\\,dx$", "a $\\{x\\}$ b", "$$\nx\n$$", "$c/$MeV", "2$x$"]) assert.equal(trouble(wrong).length, 1, wrong);
+  const page = read(pages.find((p) => p.slug === "feedback")).body;
+  assert.match(page, /<div class="maths"><math[^>]* display="block"/);
+  assert.doesNotMatch(page, /data-lang=""><code>[^<]*\\frac/);
 });
 
 test("each demo that has a module is linked from the page that explains it", () => {
