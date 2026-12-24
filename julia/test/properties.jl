@@ -640,6 +640,8 @@ end
             (none, [[cos(1) (1-√2)/(1+√2); (1-√2)/(1+√2) -cos(1)]]))    # an axis where both starts have the same populations
         @test_throws "more than one" L.steady(H, jumps)
     end
+    falls = [sqrt(k == 10 ? 1 : 1e-9) * [i == 1 && j == k for i in 1:10, j in 1:10] for k in 2:10]    # slow rates are no steady states
+    @test L.steady(zeros(10, 10), falls)[1, 1] ≈ 1 atol = 1e-6
     run(draws, times) = (all = Iterators.Stateful(draws); L.trajectory(none, [lower], [1, 1], times, () -> popfirst!(all)))
     @test isempty(run([0.6], [1]).clicks) && abs2(run([0.6], [1]).states[1][2]) ≈ 1 / (1 + ℯ)
     out = run([0.7, 0.4, 0], [0.5, 1])

@@ -10,8 +10,8 @@ use crate::{invalid, positive, Result, C64};
 pub(crate) const REACH: f64 = 3.0;
 /// The rate, over the fastest, that tells what stays from what goes.
 const SLOW: f64 = 1e-10;
-/// Two smaller ε, to count the steady states by, as shares of the first: far below the slowest rate, and far above round-off.
-const LESS: [f64; 2] = [0.05, 0.0005];
+/// Three smaller ε, a tenth of each other, to count the steady states by, as shares of the first.
+const LESS: [f64; 3] = [0.05, 0.005, 0.0005];
 const ZERO: C64 = C64::new(0.0, 0.0);
 
 fn weight(v: &[C64]) -> f64 {
@@ -410,7 +410,8 @@ impl Narrow {
 }
 
 /// ε(ε − 𝓛)⁻¹ρ is the mean of ρ(t) over a very long time. It is taken of two starts, which must come to the same. Two starts can be alike in
-/// just what a system keeps, so the steady states are counted too: each makes det(ε − 𝓛) smaller in step with ε, and nothing that fades does.
+/// just what a system keeps, so the steady states are counted too: each makes det(ε − 𝓛) smaller in step with ε. What fades, at a rate λ, adds
+/// ln(λ + ε) to ln det, which is nearly straight in ε. Three ε a tenth of each other take that out, however many slow rates there are.
 pub fn steady(h: &[C64], jumps: &[Vec<C64>], hbar: f64) -> Result<Vec<C64>> {
     let gen = Generator::new(h, jumps, hbar)?;
     let n = gen.n;
@@ -452,8 +453,8 @@ pub fn steady(h: &[C64], jumps: &[Vec<C64>], hbar: f64) -> Result<Vec<C64>> {
     if !(apart < 1e-9) || a.iter().any(|v| !v.is_finite()) {
         return refuse();
     }
-    let [more, less] = LESS.map(|share| Narrow::new(&gen.real_columns(share * eps)).size());
-    if !(more - less < 1.9 * (LESS[0] / LESS[1]).ln()) {
+    let [p, q, r] = LESS.map(|share| Narrow::new(&gen.real_columns(share * eps)).size());
+    if !((10.0 * (q - r) - (p - q)) / (9.0 * std::f64::consts::LN_10) < 1.9) {
         return refuse();
     }
     Ok((0..n * n)

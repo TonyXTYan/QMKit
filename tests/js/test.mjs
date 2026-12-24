@@ -1076,6 +1076,11 @@ for (const name of wanted) {
       [nothing, [[Math.cos(1), (1 - Math.SQRT2) / (1 + Math.SQRT2), (1 - Math.SQRT2) / (1 + Math.SQRT2), -Math.cos(1)]]]]) {
       assert.throws(() => lindblad.steady({ H: energy, jumps: kicks }), /more than one/);
     }
+    // Slow rates are no steady states, however many there are: levels that each leak into the first, far slower than the last does.
+    for (const [levels, slow] of [[10, 1e-9], [22, 5e-10]]) {
+      const falls = Array.from({ length: levels - 1 }, (_, k) => Float64Array.from({ length: levels ** 2 }, (_, q) => (q === k + 1 ? Math.sqrt(k === levels - 2 ? 1 : slow) : 0)));
+      assert.ok(close(lindblad.steady({ H: new Float64Array(levels ** 2), jumps: falls }).re[0], 1, 1e-6));
+    }
     // Single runs: when each click comes, how the state leans while there is none, and their average.
     const run = (draws, times, more = {}) => lindblad.trajectory({ H: nothing, jumps: [lower], psi: [1, 1], times, random: () => draws.shift(), ...more });
     let out = run([0.6], [1]);

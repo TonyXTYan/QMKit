@@ -4008,7 +4008,7 @@ const density = Object.freeze({
 // --- loss, heat and single runs ------------------------------------------------------------------------------------------------------
 const REACH = 3; // the largest norm of a step's exponent: far enough to be quick, short enough that no digits cancel
 const SLOW = 1e-10; // the rate, over the fastest, that tells what stays from what goes
-const LESS = [0.05, 0.0005]; // two smaller ε, to count the steady states by, as shares of the first: far below the slowest rate, and far above round-off
+const LESS = [0.05, 0.005, 0.0005]; // three smaller ε, a tenth of each other, to count the steady states by, as shares of the first
 
 /** The entries of a matrix that are not zero, row by row: `{n, start, at, re, im}`. */
 function sparse({ n, re, im }) {
@@ -4282,7 +4282,8 @@ const lindblad = Object.freeze({
   },
   /**
    * ε(ε − 𝓛)⁻¹ρ is the mean of ρ(t) over a very long time. It is taken of two starts, which must come to the same. Two starts can be alike in
-   * just what a system keeps, so the steady states are counted too: each makes det(ε − 𝓛) smaller in step with ε, and nothing that fades does.
+   * just what a system keeps, so the steady states are counted too: each makes det(ε − 𝓛) smaller in step with ε. What fades, at a rate λ, adds
+   * ln(λ + ε) to ln det, which is nearly straight in ε. Three ε a tenth of each other take that out, however many slow rates there are.
    */
   steady({ H, jumps, hbar = 1 }) {
     const gen = new Generator(H, jumps, hbar);
@@ -4312,8 +4313,8 @@ const lindblad = Object.freeze({
       apart = a.reduce((most, v, q) => Math.max(most, Math.abs(v - b[q])), 0);
     }
     if (!(apart < 1e-9)) refuse();
-    const [more, less] = LESS.map((share) => new Narrow(realColumns(gen, share * eps)).size());
-    if (!(more - less < 1.9 * Math.log(LESS[0] / LESS[1]))) refuse();
+    const [p, q, r] = LESS.map((share) => new Narrow(realColumns(gen, share * eps)).size());
+    if (!((10 * (q - r) - (p - q)) / (9 * Math.LN10) < 1.9)) refuse();
     const out = zeros(n * n);
     for (let i = 0; i < n; i++) {
       for (let j = 0; j < n; j++) {

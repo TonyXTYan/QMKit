@@ -7,7 +7,7 @@ import ..Matrix: hermitian, square, state
 
 const REACH = 3       # the largest norm of a step's exponent: far enough to be quick, short enough that no digits cancel
 const SLOW = 1e-10    # the rate, over the fastest, that tells what stays from what goes
-const LESS = 1 // 20, 1 // 2000    # two smaller ε, to count the steady states by, as shares of the first: far below the slowest rate, and far above round-off
+const LESS = 1 // 20, 1 // 200, 1 // 2000    # three smaller ε, a tenth of each other, to count the steady states by, as shares of the first
 
 "`dρ/dt = Gρ + ρG† + Σ LρL†`, with `G = −iH/ħ − ½ΣL†L`."
 struct Generator{M,T}
@@ -81,7 +81,8 @@ end
 """
 The density matrix that no longer changes. `ε(ε − 𝓛)⁻¹ρ` is the mean of `ρ(t)` over a very long time. It is taken of two starts, which must
 come to the same. Two starts can be alike in just what a system keeps, so the steady states are counted too: each makes `det(ε − 𝓛)` smaller in
-step with `ε`, and nothing that fades does.
+step with `ε`. What fades, at a rate `λ`, adds `ln(λ + ε)` to `ln det`, which is nearly straight in `ε`. Three `ε` a tenth of each other take that
+out, however many slow rates there are.
 """
 function steady(H, jumps; hbar = 1)
     gen = Generator(H, jumps, hbar)
@@ -108,8 +109,8 @@ function steady(H, jumps; hbar = 1)
         apart < 1e-13 && break
     end
     apart < 1e-9 || refuse()
-    more, less = (first(logabsdet(lu(share * epsilon * I - act / 2))) for share in LESS)
-    more - less < 1.9 * log(LESS[1] / LESS[2]) || refuse()
+    p, q, r = (first(logabsdet(lu(share * epsilon * I - act / 2))) for share in LESS)
+    (10 * (q - r) - (p - q)) / (9 * log(10)) < 1.9 || refuse()
     x = reshape(x[:, 1], n, n)
     return (x + x') / 2 + im * (x - x') / 2
 end

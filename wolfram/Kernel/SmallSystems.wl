@@ -111,7 +111,7 @@ member[LindbladStepper, "step", {"rho", "steps" -> 1}, (whole[#, 0, "steps"]; kn
   If[Not[#gen["machine"]], refuse["a stepper needs numbers in H and in the jumps"]];
   flow[#gen, N[startOf[#rho, #gen]], N[#dt #steps]]) &]
 define[LindbladSteady, {"H", "jumps", "hbar" -> 1}, "the density matrix that no longer changes. A formula with symbols holds where nothing in it vanishes.",
-  Module[{gen = generator[#], n, all, back, less, wave, x, no},
+  Module[{gen = generator[#], n, all, back, less, size, wave, x, no},
     n = gen["n"]; all = superoperator[gen];
     no[] := refuse["there is more than one steady state"];
     If[Not[gen["machine"] && inexact[#H, #jumps, #hbar]],
@@ -121,7 +121,8 @@ define[LindbladSteady, {"H", "jumps", "hbar" -> 1}, "the density matrix that no 
       If[n == 1, Return[{{1.}}, Module]];
       If[gen["size"] == 0, no[]];
       (* eps/(eps - L) on rho is the mean of rho(t) over a very long time. It is taken of two starts, which must come to the same.
-         Two starts can be alike in just what a system keeps, so the steady states are counted too: each makes det(eps - L) smaller in step with eps. *)
+         Two starts can be alike in just what a system keeps, so the steady states are counted too: each makes det(eps - L) smaller in step with eps.
+         What fades at a rate r adds Log[r + eps] to its logarithm, nearly straight in eps, and three eps a tenth of each other take that out. *)
       less[e_] := 2.*^-10 e IdentityMatrix[n^2, SparseArray] - N[all]/gen["size"];
       back = Quiet[LinearSolve[less[1]], LinearSolve::luc];
       (* Shares Sqrt[1], Sqrt[2], ... against even ones: no set of the states but all of them has the same chance in both, as Sqrt[p] of the
@@ -131,7 +132,8 @@ define[LindbladSteady, {"H", "jumps", "hbar" -> 1}, "the density matrix that no 
       Do[x = Quiet[back[x], LinearSolve::luc]; x = Transpose[Transpose[x]/Total[x[[;; ;; n + 1]]]];
         If[Max[Abs[x[[All, 1]] - x[[All, 2]]]] < 10^-13, Break[]], 20];
       If[Not[TrueQ[Max[Abs[x[[All, 1]] - x[[All, 2]]]] < 10^-9]], no[]];
-      If[Not[TrueQ[Quiet[Log[100, Abs[Det[less[1/20]]/Det[less[1/2000]]]], Det::luc] < 1.9]], no[]];
+      size = Quiet[Total[Log[Abs[Diagonal[First[LUDecomposition[Normal[less[#]]]]]]]], LUDecomposition::luc] & /@ {1/20, 1/200, 1/2000};
+      If[Not[TrueQ[size . {-1, 11, -10}/(9 Log[10]) < 1.9]], no[]];
       x = Partition[x[[All, 1]], n];
       (x + ConjugateTranspose[x])/2]] &]
 drawn[random_] := With[{v = random[]}, If[TrueQ[0 <= v < 1], v, refuse["random must give numbers from 0 up to but not 1, got ", v]]]

@@ -1658,10 +1658,10 @@ def test_steady_states_are_counted_in_any_basis(qm):
     for x, d in axes:
         with pytest.raises(ValueError, match="more than one"):
             qm.lindblad.steady(np.zeros((2, 2)), [[[x, d], [d, -x]]])
-    # Many slow rates do not count as steady states: eight levels that each leak into the first, a billion times slower than a ninth.
-    n = 10
-    fall = [math.sqrt(1 if k == 9 else 1e-9) * np.outer(np.eye(n)[0], np.eye(n)[k]) for k in range(1, n)]
-    assert np.allclose(qm.lindblad.steady(np.zeros((n, n)), fall), np.outer(np.eye(n)[0], np.eye(n)[0]), atol=1e-6)
+    # Slow rates do not count as steady states, however many there are: levels that each leak into the first, far slower than the last does.
+    for n, slow in ((10, 1e-9), (22, 5e-10)):
+        fall = [math.sqrt(1 if k == n - 1 else slow) * np.outer(np.eye(n)[0], np.eye(n)[k]) for k in range(1, n)]
+        assert np.allclose(qm.lindblad.steady(np.zeros((n, n)), fall), np.outer(np.eye(n)[0], np.eye(n)[0]), atol=1e-6)
 
 
 def test_a_list_for_a_single_number_is_no_answer(qm):
