@@ -44,7 +44,7 @@ jobs, rows = [], []
 
 def case(label, want, py, js, scale=None):
     jobs.append(js)
-    rows.append((label, np.asarray(want).ravel(), {name: np.asarray(py(qm)).ravel() for name, qm in modules.items()}, scale))
+    rows.append((label, np.asarray(want).ravel(), {name: np.asarray(py(qm)).ravel() for name, qm in modules.items()} if py else {}, scale))
 
 
 for n in (1, 2, 3, 5, 8, 15, 16, 31, 64, 100, 128):
@@ -137,6 +137,19 @@ for n, count in ((2, 1), (2, 2), (3, 1), (3, 3), (4, 2)):
     want = M.watchedStep(H + u * F, list(zip(jumps, eta, y)), dt, hb, rho)
     case(f"monitor n={n} jumps={count}", want, lambda qm: qm.lindblad.monitor(H, jumps, dt, eta, [F], hb).follow(rho, y, [u]),
          ["monitor", dict(H=split(H), jumps=[split(L) for L in jumps], dt=dt, efficiency=eta.tolist(), drives=[split(F)], hbar=hb, rho=split(rho), record=y.tolist(), drive=[u])])
+
+for n, dx, turns in ((8, 0.8, 0), (16, 1.0, 0), (16, 1.0, 2), (32, 0.6, 3)):                 # js/fluid.js, which is in JavaScript only
+    dt, every, steps, rate, last = 0.2 * dx * dx, max(turns, 1), 3 * max(turns, 1) + 1, 0.08, 1.4
+    wild, V = wave((n, n)) / 2, rng.normal(size=(n, n))
+    f = M.Fluid(n, dx, dt)
+    psi, U = f.run(wild, V, steps, (lambda k: rate if k < last else 0.0) if turns else None, every)
+    case(f"fluid n={n} loop={turns > 0}", np.concatenate([psi.ravel(), U.ravel()]), None,
+         ["fluid", dict(n=n, dx=dx, dt=dt, V=V.ravel().tolist(), psi=split(wild), steps=steps, rate=rate if turns else 0, last=last, every=every)], 1e-9)
+    case(f"spectra n={n}", np.concatenate(f.spectra(wild)), None, ["spectra", dict(n=n, dx=dx, dt=dt, psi=split(wild))], 1e-9)
+
+for _ in range(6):
+    dx, w, t = rng.uniform(.3, 2), rng.uniform(.2, 4), rng.uniform(.1, 1)
+    case("fluid limits", [M.longestStep(dx), M.lookLimit(w, t), M.followedLimit(w, t)], None, ["limits", dict(dx=dx, w=w, t=t)])
 
 for name, files in scripts.items():
     out = subprocess.run(["node", os.path.join(here, "js_side.mjs"), *(os.path.join(root, f) for f in files)], input=json.dumps(jobs),

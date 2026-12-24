@@ -133,6 +133,68 @@ class Atom:
 def less(a): return a - np.sin(a)
 
 
+# Fluid.lean and FluidLoop.lean ------------------------------------------------------------------------------------------------
+
+def kick(V, s, psi): return turn(-(s * (V + np.abs(psi) ** 2 - 1)), psi)
+
+
+def fluidStep(V, W, dt, K, psi): return kick(W, dt / 2, K(kick(V, dt / 2, psi)))
+
+
+def longestStep(dx):
+    """Where `longest` and `2 arctan` make up π, by halving."""
+    low, high = 0.0, dx * dx / np.pi
+    for _ in range(80):
+        dt = (low + high) / 2
+        low, high = (dt, high) if np.pi**2 * dt / dx**2 + 2 * np.arctan(dt) < np.pi else (low, dt)
+    return low
+
+
+def lookLimit(w, t): return np.cos(w * t) * w**2 * t / (2 * (1 - np.cos(w * t))) if w * t < np.pi / 2 else 0.0     # look_limit, look_never
+def followedLimit(w, t): return w / 2 * (np.cos(w * t / 2) / np.sin(w * t / 2)) if w * t < np.pi else 0.0          # followed_fades
+
+
+def answer(gamma, x): return invX(invY(gamma * fwdY(fwdX(x))))
+
+
+class Fluid:
+    """n × n points, dx apart, with ħ = m = 1."""
+
+    def __init__(self, n, dx, dt):
+        self.n, self.dt, self.dk = n, dt, 2 * np.pi / (n * dx)
+        self.dA, self.axis = dx * dx, np.array([freq(n, b) * self.dk for b in range(n)])
+        self.kx, self.ky = np.meshgrid(self.axis, self.axis, indexing="ij")
+        self.k = np.sqrt(self.kx**2 + self.ky**2)
+
+    def run(self, psi, V, steps, rate=None, every=1):
+        """The loop looks after every so many steps and answers from its second look on."""
+        K = lambda f: kinetic2D(-self.axis**2 * self.dt / 2, -self.axis**2 * self.dt / 2, f)
+        U, before = np.zeros_like(V), None
+        gamma = None if rate is None else np.array([[2 * rate(k) / k**2 if k > 0 else 0.0 for k in row] for row in self.k])
+        for i in range(1, steps + 1):
+            psi = K(kick(V + U, self.dt / 2, psi))
+            if rate and i % every == 0:                   # a look, between the free flight and the second half kick, which leaves the density alone
+                now = np.abs(psi) ** 2
+                if before is not None:
+                    U = answer(gamma, (now - before) / (every * self.dt)).real
+                before = now
+            psi = kick(V + U, self.dt / 2, psi)
+        return psi, U
+
+    def spectra(self, psi):
+        """The parts of `along_across` and `flow_and_pressure`, added up in rings of k up to the edge of the grid."""
+        flat = np.where(2 * np.abs(self.axis) > (self.n - 1) * self.dk, 0, self.axis)       # the wave that is its own opposite has no slope
+        there = fwdY(fwdX(psi))
+        slope = [invX(invY(1j * k * there)) for k in np.meshgrid(flat, flat, indexing="ij")]
+        (a, b), (c, d) = ([fwdY(fwdX(part(np.conj(psi) * s) / np.abs(psi))) for s in slope] for part in (np.imag, np.real))
+        k2 = np.where(self.k > 0, self.k**2, 1)
+        parts = (np.abs(self.kx * a + self.ky * b) ** 2 / k2, np.abs(self.kx * b - self.ky * a) ** 2 / k2, np.abs(c) ** 2 + np.abs(d) ** 2)
+        still = np.where(self.k > 0, 0, np.abs(a) ** 2 + np.abs(b) ** 2)                    # a steady flow of everything counts as going round
+        ring = np.rint(self.k / self.dk).astype(int)
+        size = self.dA / self.n**2 / 2 / self.dk
+        return [np.array([p[ring == r].sum() * size for r in range(self.n // 2 + 1)]) for p in (parts[0], parts[1] + still, parts[2])]
+
+
 # Monitor.lean -----------------------------------------------------------------------------------------------------------------
 
 def exponential(A):

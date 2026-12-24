@@ -132,3 +132,23 @@ For [`lindblad.monitor`](small-systems.md#watched-all-the-time) and [`feedback`]
 - **An exact step:** the closed forms in `stepper` are the integrals they stand for (`push_eq`, `stir_eq`), and no step leaves a state that uncertainty forbids (`after_physical`).
 
 They start from the equations for the means and the variances. That those follow from the master equation is [derived with SymPy](../tests/symbolic/feedback.py), not proved, and so is [the order of a step](../tests/symbolic/monitor.py).
+
+## A quantum fluid
+
+For [the fluid](quantum-fluid.md) that is stirred and cooled. These proofs are in the repository too, in [`Fluid.lean`](../lean/QMKitChecks/Fluid.lean) and [`FluidLoop.lean`](../lean/QMKitChecks/FluidLoop.lean). $\hbar$, $m$ and $gn_0$ are 1 here, as in the guide.
+
+- **A step:** it keeps the atoms and can be undone, whatever the beams and the loop do and however high the waves are (`fluidStep_keeps`, `fluidStep_back`).
+- **How long a step may be:** the fluid at rest stays calm as long as $\pi^2 dt/dx^2 + 2\arctan dt < \pi$ (`ripple_calm`, `calm_on_grid`). That is `longestStep`. If a wave of the grid is past the limit, every step makes it higher (`ripple_boils`).
+- **The loop never heats:** if it answers at once and feeds no wave, the energy of the fluid never rises, with sound of any height, vortices and walls, as long as no beam moves (`loop_cools`). The loop's own potential is not counted in it.
+- **Sound fades as asked:** $\dot n^2 + 2\Gamma n\dot n + \omega^2 n^2$ goes exactly as $e^{-2\Gamma t}$ (`fades`). An answer that is $T$ late damps at $\Gamma\cos\omega T$, to first order in $\Gamma$ (`late_rate`).
+- **Looking now and then:** a loop that looks every $\tau$, takes the change since the last look and holds its answer until the next makes a wave fade exactly if
+
+$$
+\Gamma < \frac{\omega^2\tau\cos\omega\tau}{2(1 - \cos\omega\tau)}
+$$
+
+(`look_limit`), so at no $\Gamma$ from $\omega\tau = \pi/2$ on (`look_never`). If it knows the rate of the density at the look, the limit is $\frac\omega2\cot\frac{\omega\tau}2$ (`followed_fades`). Both are for $\omega\tau < \pi$, and `fastestFading` gives both.
+
+- **With a camera:** each wave is the watched oscillator of [`feedback`](small-systems.md#steering-an-oscillator), and the gains are those with which its filter has settled, for a camera that looks all the time (`camera_gains`).
+
+The last four are about the equation of a small wave, $\ddot n = -\omega^2 n - k^2 V$. That it follows from the Gross–Pitaevskii equation is [derived with SymPy](../tests/symbolic/fluid.py), not proved. So are the budget between large and small scales, the heat of the camera's light and the spectrum of a vortex. The [Wolfram Language](../tests/symbolic/fluid.wls) finds most of these again by other routes. The proofs take it for granted that the equations have a solution, and leave out the greatest depth that the loop's potential may have. What the guide says about vortices that stay and energy that climbs comes from simulations alone.

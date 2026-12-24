@@ -1,6 +1,6 @@
 # Proofs about QMKit's algorithms
 
-Lean 4 proofs of what the time stepper, the momentum grid, the path-integral demo, the filter and force of `feedback` and the step of `lindblad.monitor` claim. Nothing else in QMKit
+Lean 4 proofs of what the time stepper, the momentum grid, the path-integral demo, the filter and force of `feedback`, the step of `lindblad.monitor` and the quantum fluid of `js/fluid.js` claim. Nothing else in QMKit
 needs Lean: not the library, not the site, not `tools/check_all.sh`. Lean and Mathlib are v4.36.0.
 
 ## What is proved
@@ -32,11 +32,18 @@ Everything is about the formulas, in exact arithmetic, with no `sorry` and no ax
 | `𝓛 − ½Σ𝓑²` is `ρ → Gρ + ρG† + Σ(1 − η)LρL†` with the `G` of the code, and a jump without its middle is the same equation | `Monitor.split_eq`, `Monitor.middle_out`, `Monitor.middle_tells` | `lindblad.monitor` |
 | Whatever the records say and however long the step is, a density matrix comes out as one, and its trace is never 0 | `Monitor.step_state` | the same |
 | With nothing missed a pure state stays pure, and the step done on `ψ` is the same step | `Monitor.step_pure` | the same |
+| A step of the Gross–Pitaevskii equation keeps the atoms and can be undone, whatever the potentials. Its kick is the exact motion without the kinetic energy | `Fluid.fluidStep_keeps`, `Fluid.fluidStep_back`, `Fluid.kick_solves` | `js/fluid.js` |
+| The fluid at rest stays calm if `ħ(π²/dx² + π²/dy²)dt/2m + 2·arctan(g n₀ dt/ħ) < π`, and a wave past that limit grows in every step | `Fluid.calm_on_grid`, `Fluid.ripple_calm`, `Fluid.ripple_boils` | `longestStep` |
+| A loop that answers `γ_k ∂n_k/∂t` with no `γ_k < 0` never raises the energy, whatever the state | `FluidLoop.energy_rate`, `FluidLoop.loop_rate`, `FluidLoop.loop_cools` | `cool` |
+| Sound under the loop fades as `e^{−Γt}`; an answer `T` late damps at `Γ cos ωT` to first order in `Γ` | `FluidLoop.fades`, `FluidLoop.fades_within`, `FluidLoop.late_rate` | the same |
+| A loop that looks every `τ` and holds its answer cools a wave exactly up to a certain `Γ`, given in closed form, whether it takes the rate from two looks or knows it | `FluidLoop.look_limit`, `FluidLoop.look_never`, `FluidLoop.followed_fades` | `fastestFading` |
+| The gains of the loop with a camera are those of the settled filter of `feedback.oscillator` | `FluidLoop.camera_gains` | the same |
+| Flow along `k`, flow across it and quantum pressure add up to the kinetic energy | `Fluid.along_across`, `Fluid.flow_and_pressure` | `spectra` |
 
 ## What is not
 
 - **The code.** The theorems are about the definitions in these files. `bridge/compare.py` holds the Python, JavaScript and Rust
-  code against those definitions on random inputs, and `tools/check_all.sh` runs it. That is sampling, not proof: change a
+  code against those definitions on random inputs, but for the gains of the fluid's camera, and `tools/check_all.sh` runs it. That is sampling, not proof: change a
   formula in the code and it fails, but only the Lean file says what the new formula conserves.
 - **Rounding.** Real and complex numbers here are exact.
 - **The fast transforms.** `dft` is the sum. That radix 2, radix 4 and Bluestein compute it is only tested.
@@ -45,6 +52,10 @@ Everything is about the formulas, in exact arithmetic, with no `sorry` and no ax
   that `Feedback.lean` starts from, needs Itô's calculus, which Mathlib does not have yet. SymPy derives it instead. "Holds a steady state" means here that the
   averages of `x²`, `p²` and `xp` of the estimates stand still, by those equations. That the filter's equation has a solution is taken for granted.
 - **How far off a step of `monitor` is.** SymPy finds the order of the mean error on small systems with fractions for entries, and nothing bounds its size.
+- **From the Gross–Pitaevskii equation to sound.** `FluidLoop.lean` starts from `n̈ = −ω²n − k²V` for a small wave, and `ripple` is the step for one. SymPy derives both.
+  Nothing bounds what waves of a finite height add to that. That the equations have a solution is taken for granted, and the loop has no greatest depth here.
+- **The camera's filter from look to look.** `camera_gains` is about a filter that looks all the time. `cool` uses its gains times the time between looks. That is close only while `much·τ²` is
+  well below 1, and nothing here says what happens beyond.
 - **2D and masked error bounds.** `strang_error` covers any two bounded generators whose exponentials, and that of their sum, never lengthen a vector, but only the 1D loop without a mask is tied
   to it, and the vector potential's inner splitting has no bound yet.
 
@@ -53,19 +64,26 @@ The error bound shows the order for certain, and is a useful number only for smo
 
 ## What turned up
 
-No mistake in the algorithms read here. One note: the comment on `TUNNEL` in `demos/sim.js` sets the limit on `dt` from `k_x`
+In `js/fluid.js`, two limits that the first version had wrong. It took steps up to `dx²/π`, which leaves out the push of the atoms on each other, so
+a fluid at rest boiled within 200 steps of 0.29 with points 1 apart, where the limit is 0.2657. And its loop pulled on waves too short for the pace at which
+it looks, which heated a thin fluid at some settings of the demo.
+
+In the other algorithms, no mistake. One note: the comment on `TUNNEL` in `demos/sim.js` sets the limit on `dt` from `k_x`
 alone. That is right for a straight wall, which does not touch `k_y`. A pillar couples both, and `no_step_resonance` then asks
 for `dt` below 0.01357, just under the 0.014 in use. Running the demo's own code at 0.014, with the default pillar and with a high
 wide one, less than one part in ten million of the wave ends up at the spurious energies, so nothing on the page is wrong.
 
 ## Symbolic checks
 
-Two SymPy scripts in [`tests/symbolic/`](../tests/symbolic) run with the other tests and need neither Lean nor Wolfram.
+Three SymPy scripts in [`tests/symbolic/`](../tests/symbolic) run with the other tests and need neither Lean nor Wolfram.
 
 - `feedback.py` starts from the master equation of a watched oscillator and derives every closed form of `feedback`: the filter, `variances`, `purity`, `control`
   and its price, `energy`, `floor`, their limits, and the integrals in `stepper`. It holds them against the library's own Python code, which it runs on symbols.
 - `monitor.py` derives the split step for any jumps, the mean and the spread of its record, and the four ways to write a strength. Then it does the step as a power
   series in `√dt`. On average it is off by `dt³` if the watched jumps commute, and by `dt²` in an example where they do not.
+- `fluid.py` starts from the Gross–Pitaevskii equation and derives the formulas of [the quantum fluid](../docs/quantum-fluid.md): its units, the balance of atoms, momentum and
+  energy, sound and what the loop does to it, the limits on the step and on the loop, the camera's heat and noise, the budget between scales and a vortex's spectrum.
+  `fluid.wls` does most of it once more in the Wolfram Language.
 
 The Wolfram paclet's own tests have a few of the same formulas by another route, such as the best force from `RiccatiSolve`. They are a second opinion: nothing here rests on them.
 
@@ -80,13 +98,14 @@ By what a proof buys: easy to get wrong, hard to see in a picture, shared by man
 | 3 | Time-step choice | the same | a resonance is faint and passes for diffraction. **Criterion done** |
 | 4 | Path-integral cut-off | one demo | the error falls so slowly that it is easy to quote too small. **Done** |
 | 5 | A watched step keeps a state a state; where the filter settles; the force | `lindblad.monitor`, `feedback`, two demos | a chance slightly below 0, or a wrong factor in the noise, drowns in the noise. **Done**, but for the order of the step |
-| 6 | Lowest states of a tridiagonal matrix: Sturm count, bisection | `solve1d`, the lattice | a skipped level looks like a correct list |
-| 7 | Finite-well brackets hold exactly one root each | `wells` | the same |
-| 8 | Three-point stencil and Numerov error | `solve1d` | the error has a closed form for the infinite well |
-| 9 | Transfer matrix: `R + T = 1`, `t` from `det M = 1` | the scattering curves | `R` is computed on its own, so tests would see it |
-| 10 | Shor: the first good convergent is the order | one demo | exact integers, checked against brute force |
-| 11 | Fast transforms | every grid | widely shared, but a mistake breaks every picture and test at once |
-| 12 | Closed forms: hydrogen, spin, Bell, eraser, ghost, ions, Zeno, condensate | one or two each | held against high-precision values or a second route in the tests; the general ones are proved in `physlib_*`, see below |
+| 6 | How long a step of the quantum fluid may be, and how hard its loop may pull | `js/fluid.js`, one demo | both look fine until something boils. **Done** for small waves |
+| 7 | Lowest states of a tridiagonal matrix: Sturm count, bisection | `solve1d`, the lattice | a skipped level looks like a correct list |
+| 8 | Finite-well brackets hold exactly one root each | `wells` | the same |
+| 9 | Three-point stencil and Numerov error | `solve1d` | the error has a closed form for the infinite well |
+| 10 | Transfer matrix: `R + T = 1`, `t` from `det M = 1` | the scattering curves | `R` is computed on its own, so tests would see it |
+| 11 | Shor: the first good convergent is the order | one demo | exact integers, checked against brute force |
+| 12 | Fast transforms | every grid | widely shared, but a mistake breaks every picture and test at once |
+| 13 | Closed forms: hydrogen, spin, Bell, eraser, ghost, ions, Zeno, condensate | one or two each | held against high-precision values or a second route in the tests; the general ones are proved in `physlib_*`, see below |
 
 [`physlib_QuantumMechanics`](https://github.com/TonyXTYan/physlib_QuantumMechanics) and
 [`physlib_QuantumOptics`](https://github.com/TonyXTYan/physlib_QuantumOptics) prove many of the closed forms, among them the wells, barriers, Rabi
@@ -112,6 +131,7 @@ python3 lean/bridge/compare.py            # the code against the formulas; needs
 python3 lean/bridge/leading_term.py       # the error's first term is -[A,[A,B]]/24 - [B,[A,B]]/12; needs SymPy
 python3 tests/symbolic/feedback.py        # the formulas of `feedback`, from the master equation; needs SymPy
 python3 tests/symbolic/monitor.py         # the step of `lindblad.monitor`; needs SymPy and NumPy
+python3 tests/symbolic/fluid.py           # the formulas of the quantum fluid; needs SymPy and NumPy
 ```
 
 `bridge/model.py` is the Lean definitions written out in NumPy by hand. If a definition changes in one, change it in the other.
