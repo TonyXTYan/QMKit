@@ -1,6 +1,6 @@
 # Proofs about QMKit's algorithms
 
-Lean 4 proofs of what the time stepper, the momentum grid, the path-integral demo, the filter and force of `feedback`, the step of `lindblad.monitor` and the quantum fluid of `js/fluid.js` claim. Nothing else in QMKit
+Lean 4 proofs of what the time stepper, the momentum grid, the path-integral demo, the filter and force of `feedback`, the step of `lindblad.monitor` and the quantum fluid of `fluid` and `js/fluid.js` claim. Nothing else in QMKit
 needs Lean: not the library, not the site, not `tools/check_all.sh`. Lean and Mathlib are v4.36.0.
 
 ## What is proved
@@ -32,11 +32,11 @@ Everything is about the formulas, in exact arithmetic, with no `sorry` and no ax
 | `𝓛 − ½Σ𝓑²` is `ρ → Gρ + ρG† + Σ(1 − η)LρL†` with the `G` of the code, and a jump without its middle is the same equation | `Monitor.split_eq`, `Monitor.middle_out`, `Monitor.middle_tells` | `lindblad.monitor` |
 | Whatever the records say and however long the step is, a density matrix comes out as one, and its trace is never 0 | `Monitor.step_state` | the same |
 | With nothing missed a pure state stays pure, and the step done on `ψ` is the same step | `Monitor.step_pure` | the same |
-| A step of the Gross–Pitaevskii equation keeps the atoms and can be undone, whatever the potentials. Its kick is the exact motion without the kinetic energy | `Fluid.fluidStep_keeps`, `Fluid.fluidStep_back`, `Fluid.kick_solves` | `js/fluid.js` |
-| The fluid at rest stays calm if `ħ(π²/dx² + π²/dy²)dt/2m + 2·arctan(g n₀ dt/ħ) < π`, and a wave past that limit grows in every step | `Fluid.calm_on_grid`, `Fluid.ripple_calm`, `Fluid.ripple_boils` | `longestStep` |
-| A loop that answers `γ_k ∂n_k/∂t` with no `γ_k < 0` never raises the energy, whatever the state | `FluidLoop.energy_rate`, `FluidLoop.loop_rate`, `FluidLoop.loop_cools` | `cool` |
+| A step of the Gross–Pitaevskii equation keeps the atoms and can be undone, whatever the potentials. Its kick is the exact motion without the kinetic energy | `Fluid.fluidStep_keeps`, `Fluid.fluidStep_back`, `Fluid.kick_solves` | `evolve2d` with `g`, `js/fluid.js` |
+| The fluid at rest stays calm if `ħ(π²/dx² + π²/dy²)dt/2m + 2·arctan(g n₀ dt/ħ) < π`, and a wave past that limit grows in every step | `Fluid.calm_on_grid`, `Fluid.ripple_calm`, `Fluid.ripple_boils` | `longestStep`, and `longest_step` of `fluid.gas` |
+| A loop that answers `γ_k ∂n_k/∂t` with no `γ_k < 0` never raises the energy, whatever the state | `FluidLoop.energy_rate`, `FluidLoop.loop_rate`, `FluidLoop.loop_cools` | `cool`, and `loop` of `fluid.gas` |
 | Sound under the loop fades as `e^{−Γt}`; an answer `T` late damps at `Γ cos ωT` to first order in `Γ` | `FluidLoop.fades`, `FluidLoop.fades_within`, `FluidLoop.late_rate` | the same |
-| A loop that looks every `τ` and holds its answer cools a wave exactly up to a certain `Γ`, given in closed form, whether it takes the rate from two looks or knows it | `FluidLoop.look_limit`, `FluidLoop.look_never`, `FluidLoop.followed_fades` | `fastestFading` |
+| A loop that looks every `τ` and holds its answer cools a wave exactly up to a certain `Γ`, given in closed form, whether it takes the rate from two looks or knows it | `FluidLoop.look_limit`, `FluidLoop.look_never`, `FluidLoop.followed_fades` | `fastestFading`, and `fastest_fading` of `fluid.gas` |
 | Light that is only on or off, by the sign of `∂n/∂t` at each place itself, takes energy out at any strength, if it answers at once | `FluidLoop.switch_cools` | `cool` with `switched` |
 | A loop with a camera that looks every `τ`: its gains are those at which the Kalman filter stands still, for light of any strength | `Camera.steadyGains_rest` | `steadyGains` |
 | What that filter has wrong shrinks by a fixed `ρ < 1` from look to look, so filter and loop together cool a wave exactly up to the limit of a loop that knows the rate | `Camera.error_shrinks`, `Camera.error_alone`, `Camera.camera_loop` | `cool` with `camera` |
@@ -106,7 +106,7 @@ By what a proof buys: easy to get wrong, hard to see in a picture, shared by man
 | 3 | Time-step choice | the same | a resonance is faint and passes for diffraction. **Criterion done** |
 | 4 | Path-integral cut-off | one demo | the error falls so slowly that it is easy to quote too small. **Done** |
 | 5 | A watched step keeps a state a state; where the filter settles; the force | `lindblad.monitor`, `feedback`, two demos | a chance slightly below 0, or a wrong factor in the noise, drowns in the noise. **Done**, but for the order of the step |
-| 6 | How long a step of the quantum fluid may be, and how hard its loop may pull | `js/fluid.js`, one demo | both look fine until something boils. **Done** for small waves, with a camera too |
+| 6 | How long a step of the quantum fluid may be, and how hard its loop may pull | `js/fluid.js`, `fluid`, one demo | both look fine until something boils. **Done** for small waves, with a camera too |
 | 7 | Lowest states of a tridiagonal matrix: Sturm count, bisection | `solve1d`, the lattice | a skipped level looks like a correct list |
 | 8 | Finite-well brackets hold exactly one root each | `wells` | the same |
 | 9 | Three-point stencil and Numerov error | `solve1d` | the error has a closed form for the infinite well |

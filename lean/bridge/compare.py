@@ -138,7 +138,7 @@ for n, count in ((2, 1), (2, 2), (3, 1), (3, 3), (4, 2)):
     case(f"monitor n={n} jumps={count}", want, lambda qm: qm.lindblad.monitor(H, jumps, dt, eta, [F], hb).follow(rho, y, [u]),
          ["monitor", dict(H=split(H), jumps=[split(L) for L in jumps], dt=dt, efficiency=eta.tolist(), drives=[split(F)], hbar=hb, rho=split(rho), record=y.tolist(), drive=[u])])
 
-for n, dx, turns in ((8, 0.8, 0), (16, 1.0, 0), (16, 1.0, 2), (32, 0.6, 3)):                 # js/fluid.js, which is in JavaScript only
+for n, dx, turns in ((8, 0.8, 0), (16, 1.0, 0), (16, 1.0, 2), (32, 0.6, 3)):                 # js/fluid.js, which only the demo has
     dt, every, steps, rate, last = 0.2 * dx * dx, max(turns, 1), 3 * max(turns, 1) + 1, 0.08, 1.4
     wild, V = wave((n, n)) / 2, rng.normal(size=(n, n))
     f = M.Fluid(n, dx, dt)
@@ -146,6 +146,26 @@ for n, dx, turns in ((8, 0.8, 0), (16, 1.0, 0), (16, 1.0, 2), (32, 0.6, 3)):    
     case(f"fluid n={n} loop={turns > 0}", np.concatenate([psi.ravel(), U.ravel()]), None,
          ["fluid", dict(n=n, dx=dx, dt=dt, V=V.ravel().tolist(), psi=split(wild), steps=steps, rate=rate if turns else 0, last=last, every=every)], 1e-9)
     case(f"spectra n={n}", np.concatenate(f.spectra(wild)), None, ["spectra", dict(n=n, dx=dx, dt=dt, psi=split(wild))], 1e-9)
+
+for n, dx in ((4, 0.9), (8, 0.7), (16, 1.1), (32, 0.6)):                                       # `fluid` and `evolve2d` with a push, which every track has
+    dt, time, rate, last = 0.2 * dx * dx, rng.uniform(.1, .3), rng.uniform(.01, .1), 1.4
+    wild, V, then = wave((n, n)) / 2, rng.normal(size=(n, n)), [np.abs(wave((n, n))) ** 2 for _ in range(2)]
+    k = rng.uniform(.1, 5, 4)
+    f = M.Fluid(n, dx, dt)
+    gamma = np.where((f.k > 0) & (f.k < last), 2 * rate / np.where(f.k > 0, f.k, 1) ** 2, 0)
+    want = np.concatenate([f.run(wild, V, 3)[0].ravel(), M.answer(gamma, (then[1] - then[0]) / time).real.ravel(), *f.spectra(wild), [M.longestStep(dx)],
+                           [M.lookLimit(w, time) for w in k * np.sqrt(1 + k**2 / 4)]])
+
+    def run(qm):
+        grid = qm.Grid2D.periodic(n, n * dx)
+        gas = qm.fluid.gas(grid)
+        loop, parts = gas.loop(lambda q: rate if q < last else 0.0, time), gas.spectra(wild)
+        loop.look(then[0])
+        return np.concatenate([np.ravel(qm.evolve2d.split_step(grid, V - 1, dt, g=1.0).step(wild, 3)), np.ravel(loop.look(then[1])),
+                               parts["sound"], parts["vortical"], parts["pressure"], [gas.longest_step], gas.fastest_fading(k, time)])
+
+    case(f"a fluid in the library n={n}", want, run, ["gas", dict(n=n, length=n * dx, dt=dt, time=time, rate=rate, last=last, V=(V - 1).ravel().tolist(),
+                                                                   psi=split(wild), then=[d.ravel().tolist() for d in then], k=k.tolist())])
 
 for _ in range(6):
     dx, w, t = rng.uniform(.3, 2), rng.uniform(.2, 4), rng.uniform(.1, 1)
