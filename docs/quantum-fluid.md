@@ -158,7 +158,7 @@ gas.spectraAt(ways).vortical.length;                                     // 100
 ```
 
 These are power spectra of √n·v, which know nothing of the phase of the atoms, so the parts do not add up to the spectrum of the kinetic energy at each k. With `{ phase: true }` they do: each part of ∇ψ keeps its phase, and `coupling`, what two parts make together,
-completes the sum to `kinetic`. It moves energy between scales and adds up to nothing over all k.
+completes the sum to `kinetic`. It moves energy between scales and adds up to nothing over all k. For that the flow is taken apart on the points of the grid, as in `spectra()`.
 
 That needs more Fourier transforms and takes about 2.5 times as long. With `{ edges: false }` the steep edges at the walls are left out of the quantum pressure, which they would fill otherwise.
 

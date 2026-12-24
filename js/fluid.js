@@ -839,10 +839,11 @@ export class Fluid {
     const corner = (v) => Math.round(v / dx) * dx; // between four points
     for (const { x: a, y: b, sign } of list) {
       const [u, v] = [corner(a), corner(b)];
-      const far = round ** 2 / Math.max(u * u + v * v, 1e-6);
+      const far = u || v ? round ** 2 / (u * u + v * v) : 0;
       for (let i = 0, q = 0; i < n; i++) {
         for (let j = 0; j < n; j++, q++) {
-          const [px, py, ox, oy] = [x[i] - u, x[j] - v, x[i] - u * far, x[j] - v * far];
+          const [px, py] = [x[i] - u, x[j] - v];
+          const [ox, oy] = far ? [x[i] - u * far, x[j] - v * far] : [1, 0]; // one in the middle has its image beyond everything
           const r2 = px * px + py * py;
           const low = Math.sqrt(r2 / (r2 + CORE)) / Math.sqrt(r2 * (ox * ox + oy * oy));
           const [k, l] = [low * (px * ox + py * oy), sign * low * (py * ox - px * oy)];
@@ -996,11 +997,10 @@ export class Fluid {
       if (edges || this.inside[q]) energies.pressure += ((u.re[q] ** 2 + u.im[q] ** 2) * dA) / 2;
       if (this.inside[q]) energies.squeezed += ((a * a + b * b - 1) ** 2 * dA) / 2;
     }
-    const flow = ways.waves(z, 0);
     const { along: ks, back } = ways;
-    let [along, all] = [0, 0];
-    const done = () => ([energies.sound, energies.vortical] = [(along * dA) / (m * m) / 2, ((all - along) * dA) / (m * m) / 2]);
     if (!phase) {
+      const flow = ways.waves(z, 0);
+      let [along, all] = [0, 0];
       const press = ways.waves(u, 1);
       const [t, d] = [ways.room(2), ways.room(3)];
       // Two real fields packed as f = x + iy have |x|² + |y|² = (|f|² + |f'|²)/2, with f' the wave that runs the other way, and |x|² − |y|² + 2i·Re(x*y) = f·f'.
@@ -1019,36 +1019,39 @@ export class Fluid {
           d.im[q] = (press.re[q] ** 2 + press.im[q] ** 2 + press.re[o] ** 2 + press.im[o] ** 2) / 2;
         }
       }
-      done();
+      [energies.sound, energies.vortical] = [(along * dA) / (m * m) / 2, ((all - along) * dA) / (m * m) / 2];
       ways.places(t);
       ways.places(d);
       const [sound, vortical] = ways.parts(t.re, t.im, d.re);
       return { k: ways.k, vortical, sound, pressure: ways.spectrum(d.im), energies };
     }
-    // The part along k, k̂(k̂·v), packed the same way: (f + e^{2iθ} f'*)/2. Then back to the places.
-    const part = ways.room(1);
-    for (let j = 0, q = 0; j < m; j++) {
-      for (let i = 0, ky = ks[j]; i < m; i++, q++) {
-        const o = back[j] * m + back[i];
-        const kx = ks[i];
-        const k2 = kx * kx + ky * ky;
-        const c = k2 ? (kx * kx - ky * ky) / k2 : 0, s = k2 ? (2 * kx * ky) / k2 : 0;
-        part.re[q] = (flow.re[q] + c * flow.re[o] + s * flow.im[o]) / 2;
-        part.im[q] = (flow.im[q] + s * flow.re[o] - c * flow.im[o]) / 2;
-        all += flow.re[q] ** 2 + flow.im[q] ** 2;
-        along += part.re[q] ** 2 + part.im[q] ** 2;
-      }
+    // The part along k, k̂(k̂·v), packed the same way: (f + e^{2iθ} f'*)/2. Then back to the places. This is done on the points of the grid, as in spectra(): the parts then
+    // stay where the fluid is, what each adds up to is its energy, and the two together have none. A flow of the whole box goes with the part across.
+    const [flow, part] = [grid.room(), grid.room()];
+    flow.re.set(z.re);
+    flow.im.set(z.im);
+    grid.forward(flow);
+    let [along, all] = [0, 0];
+    for (let q = 0; q < size; q++) {
+      const { other, kx, ky, k2 } = grid;
+      const o = other[q];
+      all += flow.re[q] ** 2 + flow.im[q] ** 2;
+      if (!k2[q]) continue;
+      const c = (kx[q] ** 2 - ky[q] ** 2) / k2[q], s = (2 * kx[q] * ky[q]) / k2[q];
+      part.re[q] = (flow.re[q] + c * flow.re[o] + s * flow.im[o]) / 2;
+      part.im[q] = (flow.im[q] + s * flow.re[o] - c * flow.im[o]) / 2;
+      along += part.re[q] ** 2 + part.im[q] ** 2;
     }
-    done();
-    ways.places(part);
+    [energies.sound, energies.vortical] = [(along * dA) / size / 2, ((all - along) * dA) / size / 2];
+    grid.inverse(part);
     // Each part times e^{iΘ}, and i for the two of the flow, along x and along y, in waves.
     const [px, py] = [grid.room(), grid.room()];
     const pieces = [0, 1, 2].map((which) => {
       for (let i = 0, q = 0; i < this.n; i++) {
-        for (let j = 0, at = i * m; j < this.n; j++, q++, at++) {
+        for (let j = 0; j < this.n; j++, q++) {
           const r = 1 / Math.max(Math.hypot(psi.re[q], psi.im[q]), 1e-9);
           const c = psi.re[q] * r, s = psi.im[q] * r;
-          const sx = part.re[at] / (m * m), sy = part.im[at] / (m * m);
+          const sx = part.re[q] / size, sy = part.im[q] / size;
           const vx = which === 0 ? z.re[q] - sx : which === 1 ? sx : u.re[q];
           const vy = which === 0 ? z.im[q] - sy : which === 1 ? sy : u.im[q];
           const er = which === 2 ? c : -s, ei = which === 2 ? s : c;
