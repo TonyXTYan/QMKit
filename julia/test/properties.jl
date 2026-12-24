@@ -674,6 +674,10 @@ end
     out = qm.step(watch, [1, 0, 2im, 0], [0.4, -1.1])
     @test out.state isa Vector && sum(abs2, out.state) ≈ 1 && near(qm.follow(watch, [1, 0, 2im, 0], out.record), out.state, 1e-13)
     @test near(qm.step(watch, qm.Density.pure([1, 0, 2im, 0]), [0.4, -1.1]).state, qm.Density.pure(out.state), 1e-12)
+    for (jumps, kept) in (([K, F], [0, 0]), (Matrix{ComplexF64}[], 1.0))    # with nobody watching, or nothing to watch
+        quiet = qm.step(L.monitor(H, jumps, 0.05; efficiency = kept), rho, zeros(length(jumps)) .+ 0.3)
+        @test all(iszero, quiet.record) && near(quiet.state, L.evolve(H, jumps, rho, [0.05])[1], 1e-12)
+    end
     atom = qm.Feedback.oscillator(strength = 0.4, efficiency = 0.5, heating = 0.1, omega = 1.2, m = 0.8, hbar = 1.1)
     steps = qm.stepper(atom, 0.02)
     state = foldl((s, _) -> qm.step(steps, s, 0).state, 1:1500; init = qm.thermal(atom, 3))

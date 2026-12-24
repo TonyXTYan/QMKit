@@ -197,7 +197,7 @@ afterRecord[p_, start_, record_, drive_] := Module[{rho = start, half, act, size
   kick[v_, {k_, y_}] := With[{by = MatrixExp[y p["kicks"][[k]]]}, If[VectorQ[v], by . v, by . v . ConjugateTranspose[by]]];
   rho = half[rho];
   on = Flatten[Position[p["eta"], _?(# > 0 &), {1}]];
-  there = {#, record[[#]] N[p["dt"]]/2} & /@ Most[on];     (* there and back, so that the order of the jumps makes no first-order difference *)
+  there = {#, record[[#]] N[p["dt"]]/2} & /@ Drop[on, -Min[1, Length[on]]];     (* there and back, so that the order of the jumps makes no first-order difference *)
   rho = half[Fold[kick, rho, Join[there, {#, record[[#]] N[p["dt"]]} & /@ Take[on, -Min[1, Length[on]]], Reverse[there]]]];
   overAll[rho, "this record cannot come from this state"] If[VectorQ[rho], p["turn"], 1]]
 member[LindbladMonitor, "follow", {"rho", "record", "drive" -> None},

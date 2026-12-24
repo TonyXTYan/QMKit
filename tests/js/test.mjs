@@ -1172,6 +1172,12 @@ for (const name of wanted) {
     });
     assert.ok(off[1] < 1e-4 && off[0] / off[1] > 5, `${off}`);
     // A state stays one where all is seen, and a record leads to the same state again.
+    for (const [jumps, noise] of [[[L, F], [0.3, -2]], [[], []]]) { // with nobody watching, or nothing to watch
+      const quiet = lindblad.monitor({ H, jumps, dt: 0.05, efficiency: 0 }).step(start, { noise });
+      assert.ok(quiet.record.every((v) => v === 0));
+      const [plain] = lindblad.evolve({ H, jumps, rho: start, times: [0.05] });
+      quiet.state.re.forEach((v, q) => assert.ok(Math.hypot(v - plain.re[q], quiet.state.im[q] - plain.im[q]) < 1e-12));
+    }
     const sharp = lindblad.monitor({ H, jumps: [L, F], dt: 0.05 });
     const out = sharp.step([1, 0, 2, 0], { noise: [0.4, -1.1] });
     assert.ok(out.state.re.length === 4 && close(out.state.re.reduce((s, v, i) => s + v * v + out.state.im[i] ** 2, 0), 1, 1e-13));
