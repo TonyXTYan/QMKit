@@ -1,226 +1,169 @@
-// Cross-language QMKit benchmark: js/qmkit.js or the WebAssembly library.
-import { readFileSync, existsSync } from "node:fs";
-import { join, dirname } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
-import { execSync } from "node:child_process";
-import { cpus, platform, release, arch } from "node:os";
-import { performance } from "node:perf_hooks";
+// Runner of tools/bench.py for js/qmkit.js, the WebAssembly library and WebGPU:  node.mjs js|wasm|webgpu cases.txt repeats warmups min_ms
+import { readFileSync } from "node:fs";
 
-const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
-const track = process.argv[2] ?? "qmkit.js";
-const repeats = Number(process.argv[3] ?? 5);
-const warmups = Number(process.argv[4] ?? 2);
-if (!["qmkit.js", "wasm"].includes(track) || !Number.isInteger(repeats) || repeats < 1 || !Number.isInteger(warmups) || warmups < 1) {
-  throw Error("usage: node node.mjs [qmkit.js|wasm] [repeats] [warmups]");
+const at = (path) => new URL(`../../${path}`, import.meta.url);
+const [track, path, ...numbers] = process.argv.slice(2);
+const [repeats, warmups, minMs] = numbers.map(Number);
+
+const js = await import(at("js/qmkit.js"));
+let qm = js;
+let card = null; // for webgpu: a stepper on the graphics card, which is made once and keeps its wave there
+if (track === "wasm") {
+  const { load } = await import(at("rust/qmkit-wasm/js/qmkit_wasm.js"));
+  qm = await load(readFileSync(at("rust/target/wasm32-unknown-unknown/release/qmkit_wasm.wasm")));
+}
+if (track === "webgpu") {
+  const { create, globals } = await import(process.env.WEBGPU_MODULE ?? "webgpu");
+  Object.assign(globalThis, globals);
+  const gpu = (globalThis.gpu = create([])); // Dawn's bindings crash if this is ever collected
+  const { gpuDevice, splitStep } = await import(at("js/qmkit-webgpu.js"));
+  const device = await gpuDevice(gpu);
+  card = async (options) => {
+    const stepper = await splitStep(options, { device });
+    if (stepper.on !== "gpu") throw Error(`WebGPU did not take the wave: ${stepper.why}`);
+    return stepper;
+  };
 }
 
-let qm;
-if (track === "qmkit.js") qm = await import(pathToFileURL(join(ROOT, "js/qmkit.js")));
-else {
-  const wasmPath = join(ROOT, "rust/target/wasm32-unknown-unknown/release/qmkit_wasm.wasm");
-  if (!existsSync(wasmPath)) throw Error("Build the WASM library first; see README.md.");
-  const { load } = await import(pathToFileURL(join(ROOT, "rust/qmkit-wasm/js/qmkit_wasm.js")));
-  qm = await load(readFileSync(wasmPath));
+async function measure(run) {
+  let out;
+  // A call that gives no promise is not waited for, which would cost time of its own.
+  const batch = async (calls) => {
+    const start = performance.now();
+    for (let i = 0; i < calls; i++) {
+      out = run();
+      if (out instanceof Promise) out = await out;
+    }
+    return (performance.now() - start) / calls;
+  };
+  await batch(1);
+  let calls = 1;
+  for (let i = 0; i <= warmups; i++) calls = Math.max(1, Math.ceil(minMs / Math.max(await batch(calls), 1e-6))); // each a better guess of how many last minMs
+  const samples = [];
+  for (let i = 0; i < repeats; i++) samples.push(await batch(calls));
+  return { calls, samples_ms: samples, out };
+}
+
+const sum = (a) => a.reduce((p, q) => p + q, 0);
+const norm2 = ({ re, im }) => re.reduce((all, v, q) => all + v * v + im[q] * im[q], 0);
+const packet = (x, t, sigma0, x0, k0) => js.packets.freeGaussian({ sigma0, x0, k0 }).psi(x, t);
+const waveCheck = (exact, cell) => (psi) => ({ l2: Math.sqrt(psi.re.reduce((all, v, q) => all + (v - exact.re[q]) ** 2 + (psi.im[q] - exact.im[q]) ** 2, 0) * cell), norm: norm2(psi) * cell });
+const levelCheck = (continuum) => ({ energies }) => ({ energy0: energies[0], rel: Math.max(...Array.from(energies, (v, i) => Math.abs(v / continuum[i] - 1))) });
+const range = (n) => Array.from({ length: n }, (_, i) => i + 1);
+
+const starts = new Map();
+function fluidStart(n) {
+  if (!starts.has(n)) {
+    const grid = js.Grid2D.periodic({ n, length: n });
+    const gas = js.fluid.gas({ grid });
+    const side = 0.89 * n;
+    const V = js.fluid.box({ grid, side, height: 5 });
+    const place = (i, by) => ((((i + 0.5) * by) % 1) - 0.5) * 0.9 * side;
+    const vortices = Array.from({ length: 48 }, (_, i) => ({ x: place(i, 0.7548776662466927), y: place(i, 0.5698402909980532), sign: i % 2 ? 1 : -1 }));
+    const still = gas.settle(V.map((v) => Math.sqrt(Math.max(1 - v, 0))), { V, time: 4 });
+    starts.set(n, { side, gas, V, psi: gas.settle(gas.imprint(still, { vortices, side }), { V, time: 2 }) });
+  }
+  return { ...starts.get(n), grid: qm.Grid2D.periodic({ n, length: n }) };
+}
+const fluidCheck = ({ gas, V, grid }) => (psi) => ({ energy: gas.energy(psi, { V }), norm: norm2(psi) * grid.dA });
+
+/** Each gives what is timed and what is said of its answer. */
+const CASES = {
+  free1d({ n, dt, steps }) {
+    const grid = qm.Grid.periodic({ n, length: 32 });
+    const [V, psi0] = [new Float64Array(n), packet(grid.x, 0, 0.6, -4, 5)];
+    return [() => qm.evolve1d.splitStep({ grid, V, dt }).step(psi0, steps), waveCheck(packet(grid.x, dt * steps, 0.6, -4, 5), grid.dx)];
+  },
+  harmonic1d({ n, dt, steps }) {
+    const grid = qm.Grid.periodic({ n, length: 20 });
+    const V = grid.x.map((x) => (x * x) / 2);
+    const re = grid.x.map((x) => Math.PI ** -0.25 * Math.exp((-x * x) / 2));
+    const psi0 = { re, im: new Float64Array(n) };
+    const turn = (dt * steps) / 2;
+    return [() => qm.evolve1d.splitStep({ grid, V, dt }).step(psi0, steps), waveCheck({ re: re.map((v) => v * Math.cos(turn)), im: re.map((v) => -v * Math.sin(turn)) }, grid.dx)];
+  },
+  free2d({ n, dt, steps }) {
+    const grid = qm.Grid2D.periodic({ n, length: 24 });
+    const V = new Float64Array(n * n);
+    const wave = (t) => js.Grid2D.periodic({ n, length: 24 }).product(packet(grid.x, t, 0.7, -3, 2), packet(grid.y, t, 0.8, 1, -1));
+    const psi0 = wave(0);
+    return [() => qm.evolve2d.splitStep({ grid, V, dt }).step(psi0, steps), waveCheck(wave(dt * steps), grid.dA)];
+  },
+  eigen1d({ n, count }) {
+    const [grid, V] = [qm.Grid.dirichlet({ n, xMin: 0, xMax: 1 }), new Float64Array(n)];
+    return [() => qm.solve1d.eigen({ grid, V, count }), levelCheck(range(count).map((j) => (Math.PI * j) ** 2 / 2))];
+  },
+  eigen2d({ n, count }) {
+    const [grid, V] = [qm.Grid2D.periodic({ n, length: [3, 2] }), new Float64Array(n * n)];
+    const all = range(n - 1).flatMap((i) => range(n - 1).map((j) => ((Math.PI * i) / 3) ** 2 / 2 + ((Math.PI * j) / 2) ** 2 / 2));
+    return [() => qm.solve2d.eigen({ grid, V, count }), levelCheck(all.sort((a, b) => a - b))];
+  },
+  barrier({ energies, width }) {
+    const each = Array.from({ length: energies }, (_, i) => [0.2, 0.8, 1, 1 + 1e-10, 1.2, 4][i % 6]);
+    const right = (e) => {
+      if (e === 1) return 1 / (1 + width ** 2 / 2);
+      const w = Math.sqrt(2 * Math.abs(e - 1)) * width;
+      return 1 / (1 + (e < 1 ? Math.sinh(w) : Math.sin(w)) ** 2 / (4 * e * Math.abs(e - 1)));
+    };
+    return [() => {
+      const thing = qm.scatter.piecewise({ edges: [0, width], V: [0, 1, 0] });
+      return each.map((e) => thing.solve(e));
+    }, (out) => ({ T: out.at(-1).T, max_abs: Math.max(...out.map((s, i) => Math.abs(s.T - right(each[i])))), flux: Math.max(...out.map((s) => Math.abs(s.T + s.R - 1))) })];
+  },
+  bragg: ({ order, rabi, width, offset, step }) => [() => qm.bragg.pulse({ order, rabi, width, shape: "square", step }).amplitudes(offset), ({ orders, re, im }) => {
+    const i = Array.from(orders).indexOf(order);
+    return { transfer: re[i] ** 2 + im[i] ** 2 };
+  }],
+  fluid({ n, dt, steps }) {
+    const start = fluidStart(n);
+    const { grid, V, psi } = start;
+    return [() => qm.evolve2d.splitStep({ grid, V, dt, g: 1 }).step(psi, steps), fluidCheck(start)];
+  },
+  spectra({ n, dt, steps }) {
+    const { V, psi } = fluidStart(n);
+    const gas = qm.fluid.gas({ grid: qm.Grid2D.periodic({ n, length: n }) });
+    const later = js.evolve2d.splitStep({ grid: js.Grid2D.periodic({ n, length: n }), V, dt, g: 1 }).step(psi, steps);
+    return [() => gas.spectra(later), (out) => ({ sound: sum(out.sound), vortical: sum(out.vortical), rings: out.k.length })];
+  },
+};
+const ON_CARD = {
+  async free2d(settings) {
+    const [, check] = CASES.free2d(settings);
+    const grid = js.Grid2D.periodic({ n: settings.n, length: 24 });
+    const psi0 = grid.product(packet(grid.x, 0, 0.7, -3, 2), packet(grid.y, 0, 0.8, 1, -1));
+    const s = await card({ grid, V: new Float64Array(grid.size), dt: settings.dt });
+    return [() => s.step(psi0, settings.steps), check, () => s.destroy()];
+  },
+  async fluid({ n, dt, steps }) {
+    const start = fluidStart(n);
+    const s = await card({ grid: start.grid, V: start.V, dt, g: 1 });
+    return [() => s.step(start.psi, steps), fluidCheck(start), () => s.destroy()];
+  },
+};
+if (track === "js") {
+  // Only the demo of quantum scars has these, not the library.
+  const { gauss, levels } = await import(at("demos/parts/billiard.js"));
+  const [RADIUS, HALF] = [3, 3];
+  const cap = (x0) => (n) => gauss(n).map(([s, w]) => {
+    const [a, b] = [Math.cos((s * Math.PI) / 2), Math.sin((s * Math.PI) / 2)];
+    return [x0 + RADIUS * a, RADIUS * b, a, b, (w * RADIUS * Math.PI) / 2];
+  });
+  const BOXES = {
+    stadium: { reach: HALF + RADIUS, area: 4 * HALF * RADIUS + Math.PI * RADIUS ** 2, wall: (n) => [...gauss(n).map(([s, w]) => [HALF * s, RADIUS, 0, 1, HALF * w]), ...cap(HALF)(n)] },
+    circle: { reach: RADIUS, area: Math.PI * RADIUS ** 2, wall: cap(0) },
+  };
+  CASES.scars = ({ box, count }) => [() => levels(BOXES[box], count), (out) => ({ states: out.length, first: out[0].k, last: out.at(-1).k })];
 }
 
 const rows = [];
-const median = (values) => {
-  const ordered = [...values].sort((a, b) => a - b);
-  const mid = ordered.length >> 1;
-  return ordered.length % 2 ? ordered[mid] : 0.5 * (ordered[mid - 1] + ordered[mid]);
-};
-const zeros = (n) => new Float64Array(n);
-const line = (n, f) => Float64Array.from({ length: n }, (_, i) => f(i));
-
-function measure(caseName, params, run, check) {
-  for (let i = 0; i < warmups; i++) run();
-  let out;
-  const samples = [];
-  for (let i = 0; i < repeats; i++) {
-    const start = performance.now();
-    out = run();
-    samples.push(performance.now() - start);
-  }
-  const got = check(out);
-  const row = {
-    case: caseName,
-    params,
-    samples_ms: samples,
-    median_ms: median(samples),
-    min_ms: Math.min(...samples),
-    max_ms: Math.max(...samples),
-    spread_ms: Math.max(...samples) - Math.min(...samples),
-    check: got,
-  };
-  if (![row.median_ms, ...Object.values(got)].every(Number.isFinite)) throw Error(`nonfinite ${caseName}`);
-  rows.push(row);
+for (const [line, text] of readFileSync(path, "utf8").trimEnd().split("\n").entries()) {
+  const [name, ...settings] = text.trim().split(/\s+/);
+  const open = (track === "webgpu" ? ON_CARD : CASES)[name];
+  if (!open) continue;
+  const [run, check, close] = await open(Object.fromEntries(settings.map((s) => s.split("=")).map(([k, v]) => [k, Number.isNaN(Number(v)) ? v : Number(v)])));
+  const { out, ...timed } = await measure(run);
+  rows.push({ line, ...timed, check: check(out) });
+  close?.();
 }
-
-function gaussian(x, t, sigma, x0, k) {
-  const q = t / (2 * sigma * sigma);
-  const mag = Math.hypot(1, q);
-  const angle = Math.atan(q);
-  const scale = (2 * Math.PI * sigma * sigma) ** -0.25 / Math.sqrt(mag);
-  const re = zeros(x.length);
-  const im = zeros(x.length);
-  for (let i = 0; i < x.length; i++) {
-    const z = (x[i] - x0 - k * t) ** 2 / (4 * sigma * sigma);
-    const r = scale * Math.exp(-z / (1 + q * q));
-    const ph = (z * q) / (1 + q * q) - angle / 2 + k * (x[i] - x0 - (k * t) / 2);
-    re[i] = r * Math.cos(ph);
-    im[i] = r * Math.sin(ph);
-  }
-  return { re, im };
-}
-
-function product(a, b) {
-  const re = zeros(a.re.length * b.re.length);
-  const im = zeros(re.length);
-  for (let i = 0, q = 0; i < a.re.length; i++) {
-    for (let j = 0; j < b.re.length; j++, q++) {
-      re[q] = a.re[i] * b.re[j] - a.im[i] * b.im[j];
-      im[q] = a.re[i] * b.im[j] + a.im[i] * b.re[j];
-    }
-  }
-  return { re, im };
-}
-
-function waveCheck(value, exact, weight) {
-  let err = 0;
-  let norm = 0;
-  for (let i = 0; i < value.re.length; i++) {
-    err += (value.re[i] - exact.re[i]) ** 2 + (value.im[i] - exact.im[i]) ** 2;
-    norm += value.re[i] ** 2 + value.im[i] ** 2;
-  }
-  return { l2: Math.sqrt(err * weight), norm: norm * weight };
-}
-
-for (const n of [64, 128, 256, 512, 1024]) {
-  const grid = qm.Grid.periodic({ n, length: 32 });
-  const psi0 = gaussian(grid.x, 0, 0.6, -4, 5);
-  const exact = gaussian(grid.x, 1, 0.6, -4, 5);
-  const V = zeros(n);
-  measure("free1d", { n, dt: 0.01, steps: 100 }, () => qm.evolve1d.splitStep({ grid, V, dt: 0.01 }).step(psi0, 100), (value) => waveCheck(value, exact, grid.dx));
-}
-
-{
-  const grid = qm.Grid.periodic({ n: 512, length: 20 });
-  const V = Float64Array.from(grid.x, (x) => 0.5 * x * x);
-  const re = Float64Array.from(grid.x, (x) => Math.PI ** -0.25 * Math.exp((-x * x) / 2));
-  const psi0 = { re, im: zeros(512) };
-  const exact = { re: re.map((v) => v * Math.cos(1)), im: re.map((v) => -v * Math.sin(1)) };
-  for (const steps of [10, 20, 40, 80, 160]) {
-    const dt = 2 / steps;
-    measure("harmonic1d_time", { n: 512, dt, steps }, () => qm.evolve1d.splitStep({ grid, V, dt }).step(psi0, steps), (value) => waveCheck(value, exact, grid.dx));
-  }
-}
-
-for (const n of [32, 64, 128, 256]) {
-  const grid = qm.Grid2D.periodic({ n: [n, n], length: [24, 24] });
-  const V = zeros(n * n);
-  const psi0 = product(gaussian(grid.x, 0, 0.7, -3, 2), gaussian(grid.y, 0, 0.8, 1, -1));
-  const exact = product(gaussian(grid.x, 1, 0.7, -3, 2), gaussian(grid.y, 1, 0.8, 1, -1));
-  measure("free2d", { n, dt: 0.025, steps: 40 }, () => qm.evolve2d.splitStep({ grid, V, dt: 0.025 }).step(psi0, 40), (value) => waveCheck(value, exact, grid.dA));
-}
-
-for (const n of [63, 127, 255, 511, 1023]) {
-  const grid = qm.Grid.dirichlet({ n, xMin: 0, xMax: 1 });
-  const V = zeros(n);
-  const continuum = [1, 2, 3].map((k) => (Math.PI * k) ** 2 / 2);
-  measure("eigen1d_box", { n, count: 3 }, () => qm.solve1d.eigen({ grid, V, count: 3 }), (out) => ({
-    energy0: out.energies[0],
-    rel: Math.max(...[...out.energies].map((v, i) => Math.abs(v / continuum[i] - 1))),
-  }));
-}
-
-for (const n of [12, 24, 48, 72]) {
-  const grid = qm.Grid2D.periodic({ n: [n, n], length: [3, 2] });
-  const V = zeros(n * n);
-  const levels = Array.from({ length: n - 1 }, (_, i) => i + 1);
-  const continuum = levels.flatMap((i) => levels.map((j) => ((Math.PI * i) / 3) ** 2 / 2 + ((Math.PI * j) / 2) ** 2 / 2)).sort((a, b) => a - b).slice(0, 6);
-  measure("eigen2d_box", { n, count: 6 }, () => qm.solve2d.eigen({ grid, V, count: 6 }), (out) => ({
-    energy0: out.energies[0],
-    rel: Math.max(...[...out.energies].map((v, i) => Math.abs(v / continuum[i] - 1))),
-  }));
-}
-
-{
-  const a = 1.3;
-  const energies = Array.from({ length: 20 }, () => [0.2, 0.8, 1, 1 + 1e-10, 1.2, 4]).flat();
-  const expected = energies.map((E) => {
-    const z = E - 1;
-    if (z === 0) return 1 / (1 + (a * a) / 2);
-    const w = Math.sqrt(2 * Math.abs(z)) * a;
-    const v = z < 0 ? Math.sinh(w) : Math.sin(w);
-    return 1 / (1 + (v * v) / (4 * E * Math.abs(z)));
-  });
-  measure("rectangular_barrier", { energies: energies.length, height: 1, width: a }, () => {
-    const barrier = qm.scatter.piecewise({ edges: [0, a], V: [0, 1, 0] });
-    return energies.map((E) => barrier.solve(E));
-  }, (out) => ({
-    T: out[5].T,
-    max_abs: Math.max(...out.map((shot, i) => Math.abs(shot.T - expected[i]))),
-    flux: Math.max(...out.map((shot) => Math.abs(shot.T + shot.R - 1))),
-  }));
-}
-
-const P_REF = 0.88335341101115;
-for (const step of [0.1, 0.05, 0.025, 0.0125, 0.00625]) {
-  measure("bragg_square", { order: 1, rabi: 4, width: 0.8, offset: 0.13, step }, () => qm.bragg.pulse({ order: 1, rabi: 4, width: 0.8, shape: "square", step }).amplitudes(0.13), (out) => {
-    const i = Array.from(out.orders).indexOf(1);
-    const transfer = out.re[i] ** 2 + out.im[i] ** 2;
-    return { transfer, abs_err: Math.abs(transfer - P_REF) };
-  });
-}
-
-function vorticesFor(n) {
-  const side = 0.89 * n;
-  const place = (i, by) => (((i * by) % 1) - 0.5) * 0.9 * side;
-  return Array.from({ length: 48 }, (_, i) => ({
-    x: place(i + 0.5, 0.7548776662466927),
-    y: place(i + 0.5, 0.5698402909980532),
-    sign: i % 2 ? 1 : -1,
-  }));
-}
-
-function fluidStart(n) {
-  const grid = qm.Grid2D.periodic({ n: [n, n], length: [n, n] });
-  const gas = qm.fluid.gas({ grid });
-  const side = 0.89 * n;
-  const V = qm.fluid.box({ grid, side, height: 5 });
-  const still = gas.settle({ re: V.map((v) => Math.sqrt(Math.max(1 - v, 0))), im: zeros(grid.size) }, { V, time: 4 });
-  const psi = gas.settle(gas.imprint(still, { vortices: vorticesFor(n), side }), { V, time: 2 });
-  return { grid, gas, V, psi };
-}
-
-for (const [n, steps] of [[128, 80], [256, 80]]) {
-  const { grid, gas, V, psi } = fluidStart(n);
-  measure("fluid_evolve", { n, dt: 0.25, steps }, () => qm.evolve2d.splitStep({ grid, V, dt: 0.25, g: 1 }).step(psi, steps), (value) => {
-    let norm = 0;
-    for (let q = 0; q < value.re.length; q++) norm += value.re[q] ** 2 + value.im[q] ** 2;
-    return { energy: gas.energy(value, { V }), vortices: gas.vortices(value).length, norm: norm * grid.dA };
-  });
-  const evolved = qm.evolve2d.splitStep({ grid, V, dt: 0.25, g: 1 }).step(psi, steps);
-  measure("fluid_spectra", { n }, () => gas.spectra(evolved), (out) => ({
-    sound: out.sound.reduce((a, b) => a + b, 0),
-    vortical: out.vortical.reduce((a, b) => a + b, 0),
-    rings: out.k.length,
-  }));
-}
-
-let revision = null;
-try {
-  revision = execSync("git rev-parse HEAD", { cwd: ROOT, stdio: ["ignore", "pipe", "ignore"] }).toString().trim();
-} catch {}
-
-console.log(JSON.stringify({
-  schema: 2,
-  track,
-  source_revision: revision,
-  runtime: process.version,
-  platform: [platform(), release(), arch()].join(" "),
-  cpu: cpus()[0]?.model ?? null,
-  warmups,
-  repeats,
-  rows,
-}, null, 2));
+console.log(JSON.stringify({ runtime: `Node ${process.versions.node}`, rows }));
+if (track === "webgpu") process.exit(0); // Dawn would keep the process open
