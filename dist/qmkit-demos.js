@@ -5149,12 +5149,15 @@ const uncertainty = Object.freeze({
       y.push(ask.finite(x.map((v, i) => v + z.reduce((sum, w, j) => sum + L[i][j] * w, 0))));
     }
     const over = (g) => y.reduce((sum, row) => sum + g(row), 0);
-    const mean = outputs.map((o) => over((row) => row[o]) / samples);
-    const cov = (a, b) => over((row) => (row[a] - mean[a]) * (row[b] - mean[b])) / (samples - 1);
+    // Counted from the first sample, so that a large offset costs no digits.
+    const lead = outputs.map((o) => over((row) => row[o] - y[0][o]) / samples);
+    const mean = outputs.map((o) => y[0][o] + lead[o]);
+    const off = (row, o) => row[o] - y[0][o] - lead[o];
+    const cov = (a, b) => over((row) => off(row, a) * off(row, b)) / (samples - 1);
     const spread = outputs.map((o) => Math.sqrt(cov(o, o)));
     const doubt = outputs.map((o) => {
       const second = (spread[o] ** 2 * (samples - 1)) / samples;
-      return second > 0 ? spread[o] * Math.sqrt(Math.max(over((row) => (row[o] - mean[o]) ** 4) / samples / second ** 2 - 1, 0) / (4 * samples)) : 0;
+      return second > 0 ? spread[o] * Math.sqrt(Math.max(over((row) => off(row, o) ** 4) / samples / second ** 2 - 1, 0) / (4 * samples)) : 0;
     });
     const [low, high] = SHARES.map((share) => outputs.map((o) => {
       const sorted = Float64Array.from(y, (row) => row[o]).sort();

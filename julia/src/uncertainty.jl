@@ -172,8 +172,9 @@ function propagate(f, values, errors; method = :auto, tolerance = 0.1, samples =
     n, count = length(x), Int(samples)
     z = reshape(normals(random, count * n), n, count)
     y = reduce(hcat, [first(finite(f, x .+ L * z[:, s], q)) for s in 1:count])
-    mean = vec(sum(y; dims = 2)) ./ count
-    off = y .- mean
+    off = y .- y[:, 1] # counted from the first sample, so that a large offset costs no digits
+    lead = vec(sum(off; dims = 2)) ./ count
+    mean, off = y[:, 1] .+ lead, off .- lead
     cov = off * off' ./ (count - 1)
     s = sqrt.(diag(cov))
     known = map(1:q) do o

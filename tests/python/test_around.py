@@ -182,6 +182,12 @@ def test_an_offset_hides_no_error(qm):
     got = qm.uncertainty.propagate(lambda x: 1e14 + x * x, 0, 1)
     assert got["method"] == "sampling" and not got["linear"]
     assert got["sigma"] == pytest.approx(math.sqrt(2), rel=0.2)
+    # The same draws, with and without the offset; 1e10 leaves them six digits.
+    spread = lambda top: qm.uncertainty.propagate(lambda x: top + x * x, 0, 1, method="sampling", samples=20000, random=seeded(3))
+    for top in (1e10, 1e14):
+        for field in ("sigma", "sigma_error"):
+            assert spread(top)[field] == pytest.approx(spread(0)[field], rel=1e-17 * top + 1e-9)
+        assert spread(top)["mean"] - top == pytest.approx(spread(0)["mean"], abs=2e-16 * top)
     flat = qm.uncertainty.propagate(lambda x: 1e14, 0, 1)
     assert (flat["method"], flat["sigma"], flat["sigma_error"]) == ("derivative", 0, 0)
 

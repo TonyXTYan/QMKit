@@ -95,7 +95,8 @@ define[UncertaintyPropagate, {"f", "values", "errors", "method" -> "auto", "tole
         "sigma_error" -> list[stray]|>, told, <|"covariance" -> square[cov]|>],
       points = Partition[normals[random, samples n], n];
       y = finite[x + low . #] & /@ points;
-      mean = Mean[y]; off = # - mean & /@ y;
+      off = # - First[y] & /@ y; mean = Mean[off]; (* counted from the first sample, so that a large offset costs no digits *)
+      off = # - mean & /@ off; mean = First[y] + mean;
       cov = Transpose[off] . off/(samples - 1);
       spread = Sqrt[Diagonal[cov]];
       Join[<|"value" -> list[centre], "sigma" -> list[spread], "low" -> list[between[#, First[shares]] & /@ Transpose[y]], "high" -> list[between[#, Last[shares]] & /@ Transpose[y]],

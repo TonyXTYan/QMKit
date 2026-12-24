@@ -792,6 +792,8 @@ end
     # An offset hides no error, and neither does a correlation that is almost perfect.
     lifted = p(x -> 1e14 + x^2, 0, 1; random)
     @test lifted.method == :sampling && !lifted.linear && isapprox(lifted.sigma, sqrt(2); rtol = 0.2)
+    drawn(top) = p(x -> top + x^2, 0, 1; method = :sampling, samples = 20000, random = () -> 0.5).sigma
+    @test isapprox(drawn(1e14), drawn(0); rtol = 0.01)
     @test p(x -> 1e14, 0, 1).method == :derivative && p(x -> 1e14, 0, 1).sigma == 0
     r = 1 - 1e-12
     @test isapprox(p(-, [0, 0], [1 r; r 1]; method = :derivative).sigma, sqrt(2 * (1 - r)); rtol = 1e-3) && p((x, y) -> x - 3y, [0, 0], [9 3; 3 1]).sigma < 1e-15

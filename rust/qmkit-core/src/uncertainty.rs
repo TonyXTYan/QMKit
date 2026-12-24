@@ -340,16 +340,17 @@ pub fn statistics(rows: &[Vec<f64>]) -> Result<Statistics> {
         return invalid("f must give as many numbers each time");
     }
     let many = count as f64;
-    let mean: Vec<f64> = (0..outputs)
-        .map(|o| rows.iter().map(|r| r[o]).sum::<f64>() / many)
+    // Counted from the first sample, so that a large offset costs no digits.
+    let first = &rows[0];
+    let lead: Vec<f64> = (0..outputs)
+        .map(|o| rows.iter().map(|r| r[o] - first[o]).sum::<f64>() / many)
         .collect();
+    let mean = (0..outputs).map(|o| first[o] + lead[o]).collect();
+    let off = |r: &[f64], o: usize| r[o] - first[o] - lead[o];
     let covariance: Rows = (0..outputs)
         .map(|a| {
             (0..outputs)
-                .map(|b| {
-                    let off = |r: &Vec<f64>| (r[a] - mean[a]) * (r[b] - mean[b]);
-                    rows.iter().map(off).sum::<f64>() / (many - 1.0)
-                })
+                .map(|b| rows.iter().map(|r| off(r, a) * off(r, b)).sum::<f64>() / (many - 1.0))
                 .collect()
         })
         .collect();
@@ -360,7 +361,7 @@ pub fn statistics(rows: &[Vec<f64>]) -> Result<Statistics> {
             if !(second > 0.0) {
                 return 0.0;
             }
-            let fourth = rows.iter().map(|r| (r[o] - mean[o]).powi(4)).sum::<f64>() / many;
+            let fourth = rows.iter().map(|r| off(r, o).powi(4)).sum::<f64>() / many;
             sigma[o] * ((fourth / (second * second) - 1.0).max(0.0) / (4.0 * many)).sqrt()
         })
         .collect();

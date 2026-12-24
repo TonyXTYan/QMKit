@@ -167,8 +167,9 @@ def propagate(f, values, errors, *, method="auto", tolerance=0.1, samples=2000, 
     samples = int(samples)
     z = _normals(random or np.random.default_rng().random, samples * len(x)).reshape(samples, len(x))
     y = np.array([f.finite(x + L @ row) for row in z])
-    mean = y.mean(axis=0)
-    off = y - mean
+    off = y - y[0]  # counted from the first sample, so that a large offset costs no digits
+    lead = off.mean(axis=0)
+    mean, off = y[0] + lead, off - lead
     second = (off**2).mean(axis=0)
     spread = np.sqrt(second * samples / (samples - 1))
     with np.errstate(divide="ignore", invalid="ignore"):
