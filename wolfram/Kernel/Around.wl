@@ -11,8 +11,11 @@ shares = {0.15865525393145705, 0.8413447460685429}; (* of a normal distribution,
 realQ[v_] := NumericQ[v] && Im[v] == 0 && Abs[v] < Infinity
 errorQ[v_] := realQ[v] && v >= 0
 
-(* The lower triangle L with L.Transpose[L] = cov. A direction without spread gives a column of zeros. *)
-rootOf[given_] := Module[{cov, n, size, low, left, rest},
+rounding = 10.^-15; (* as a share of the largest number that goes in: less than this is nothing *)
+
+(* The lower triangle L with L.Transpose[L] = cov. A direction without spread gives a column of zeros. Where next to nothing is left of a direction, it counts if
+   the rest of the matrix agrees with it, and as the rounding of the matrix if not. *)
+rootOf[given_] := Module[{cov, n, size, low, left, rest, agrees},
   If[Not[SquareMatrixQ[given] && MatrixQ[given, realQ]], refuse["a covariance matrix must be square, symmetric and finite"]];
   cov = N[given]; n = Length[cov];
   If[AnyTrue[Flatten[Abs[cov - Transpose[cov]] - 10.^-9 Abs[cov]], # > 0 &], refuse["a covariance matrix must be square, symmetric and finite"]];
@@ -21,8 +24,9 @@ rootOf[given_] := Module[{cov, n, size, low, left, rest},
   Do[
     left = cov[[j, j]] - Total[low[[j]]^2];
     rest = Table[cov[[i, j]] - low[[i]] . low[[j]], {i, j + 1, n}];
+    agrees := And @@ Table[rest[[i - j]]^2/left <= cov[[i, i]] - Total[low[[i]]^2] + 10.^-10 size[[i]]^2, {i, j + 1, n}];
     Which[
-      left > 10.^-10 size[[j]]^2, low[[j, j]] = Sqrt[left]; If[j < n, low[[j + 1 ;;, j]] = rest/low[[j, j]]],
+      left > 10.^-10 size[[j]]^2 || left > j rounding size[[j]]^2 && agrees, low[[j, j]] = Sqrt[left]; If[j < n, low[[j + 1 ;;, j]] = rest/low[[j, j]]],
       left < -10.^-10 size[[j]]^2 || Or @@ Thread[Abs[rest] > 10.^-5 size[[j]] size[[j + 1 ;;]]],
         refuse["no set of errors has this covariance matrix: it is not positive"]], {j, n}];
   low]
@@ -80,7 +84,7 @@ define[UncertaintyPropagate, {"f", "values", "errors", "method" -> "auto", "tole
         mean = Table[five[[All, 2]] . row, {row, off}];
         both = MapThread[((#1 - beside[#2[[1]]][[1]] - beside[#2[[2]]][[1]] + centre)/near5^2)^2 &, {Last[probes], Subsets[used, {2}]}];
         Table[With[{v = Sqrt[Total[mean[[All, o]]]^2 + Sum[five[[All, 2]] . off[[a, All, o]]^2 - mean[[a, o]]^2, {a, Length[used]}] + Total[both[[All, o]]]]},
-          Which[Not[realQ[v]], Infinity, v <= 10.^-13 Max[Abs[centre[[o]]], Abs[Flatten[First[probes][[All, All, o]]]]], 0., True, v]], {o, q}]];
+          Which[Not[realQ[v]], Infinity, v <= rounding Max[Abs[centre[[o]]], Abs[Flatten[First[probes][[All, All, o]]]]], 0., True, v]], {o, q}]];
       cov = Transpose[along] . along;
       spread = Sqrt[Diagonal[cov]];
       share = MapThread[Which[#1 == 0, 0., #2 == 0, Infinity, True, #1/#2] &, {stray, spread}];

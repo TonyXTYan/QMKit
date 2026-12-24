@@ -8,7 +8,7 @@ STEP = 0.1  # of an error: how far the derivative looks to either side, and twic
 # Where five points stand for a normal distribution, in standard deviations, and what each weighs: exact for powers up to the ninth.
 NEAR, FAR = math.sqrt(5 - math.sqrt(10)), math.sqrt(5 + math.sqrt(10))
 W_NEAR, W_FAR = (7 + 2 * math.sqrt(10)) / 60, (7 - 2 * math.sqrt(10)) / 60
-ROUNDING = 1e-13
+ROUNDING = 1e-15  # as a share of the largest number that goes in: less than this is nothing
 LOW, HIGH = 0.15865525393145705, 0.8413447460685429  # the shares of a normal distribution below −σ and below +σ
 
 
@@ -25,7 +25,8 @@ def covariance(errors, correlation):
 
 
 def _root(cov):
-    """The lower triangle L with LLᵀ = cov. A direction without spread gives a column of zeros."""
+    """The lower triangle L with LLᵀ = cov. A direction without spread gives a column of zeros. Where next to nothing is left of a
+    direction, it counts if the rest of the matrix agrees with it, and as the rounding of the matrix if not."""
     if not np.all(np.isfinite(cov)) or not np.allclose(cov, cov.T, rtol=1e-9, atol=0):
         raise ValueError("a covariance matrix must be symmetric and finite")
     n = len(cov)
@@ -35,7 +36,9 @@ def _root(cov):
         left = cov[j, j] - L[j, :j] @ L[j, :j]
         rest = cov[j + 1 :, j] - L[j + 1 :, :j] @ L[j, :j]
         slack = 1e-10 * size[j]
-        if left > slack * size[j]:
+        below = np.diag(cov)[j + 1 :] - (L[j + 1 :, :j] ** 2).sum(axis=1)
+        agrees = lambda: np.all(rest**2 / left <= below + 1e-10 * size[j + 1 :] ** 2)
+        if left > slack * size[j] or (left > (j + 1) * ROUNDING * size[j] ** 2 and agrees()):
             L[j, j] = math.sqrt(left)
             L[j + 1 :, j] = rest / L[j, j]
         elif left < -slack * size[j] or np.any(np.abs(rest) > 1e-5 * size[j] * size[j + 1 :]):

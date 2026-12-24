@@ -789,6 +789,12 @@ end
     cov = covariance([0.1, 0.2], [1 0.5; 0.5 1])
     both = p((x, y) -> [x + y, x - y], [1, 2], cov)
     @test both.covariance ≈ [0.07 -0.03; -0.03 0.03] && p((a, b) -> [(a + b) / 2, (a - b) / 2], both.value, both.covariance).covariance ≈ cov
+    # An offset hides no error, and neither does a correlation that is almost perfect.
+    lifted = p(x -> 1e14 + x^2, 0, 1; random)
+    @test lifted.method == :sampling && !lifted.linear && isapprox(lifted.sigma, sqrt(2); rtol = 0.2)
+    @test p(x -> 1e14, 0, 1).method == :derivative && p(x -> 1e14, 0, 1).sigma == 0
+    r = 1 - 1e-12
+    @test isapprox(p(-, [0, 0], [1 r; r 1]; method = :derivative).sigma, sqrt(2 * (1 - r)); rtol = 1e-3) && p((x, y) -> x - 3y, [0, 0], [9 3; 3 1]).sigma < 1e-15
     one = p(x -> 2x, 1, 0.1; method = :sampling, random)
     @test one.linear === one.nonlinearity === one.contributions === nothing
     for bad in (() -> p(identity, 1, -1), () -> p(identity, 1, [1, 1]), () -> p(identity, Float64[], Float64[]), () -> p(identity, NaN, 1), () -> p(identity, 1, 1; method = :best), () -> p(identity, 1, 1; tolerance = -1), () -> p(identity, 1, 1; samples = 5),

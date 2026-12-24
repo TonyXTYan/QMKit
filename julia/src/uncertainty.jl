@@ -8,7 +8,7 @@ const STEP = 0.1 # of an error: how far the derivative looks to either side, and
 # Where five points stand for a normal distribution, in standard deviations, and what each weighs: exact for powers up to the ninth.
 const NEAR, FAR = sqrt(5 - sqrt(10)), sqrt(5 + sqrt(10))
 const FIVE = ((NEAR, (7 + 2sqrt(10)) / 60), (-NEAR, (7 + 2sqrt(10)) / 60), (FAR, (7 - 2sqrt(10)) / 60), (-FAR, (7 - 2sqrt(10)) / 60))
-const ROUNDING = 1e-13
+const ROUNDING = 1e-15 # as a share of the largest number that goes in: less than this is nothing
 const LOW, HIGH = 0.15865525393145705, 0.8413447460685429 # the shares of a normal distribution below −σ and below +σ
 
 checked(errors) = all(v -> v >= 0 && isfinite(v), errors) || invalid("errors must be numbers that are not negative")
@@ -23,16 +23,21 @@ function covariance(errors, correlation)
     return out
 end
 
-"The lower triangle L with LLᵀ = cov. A direction without spread gives a column of zeros."
+"""
+The lower triangle L with LLᵀ = cov. A direction without spread gives a column of zeros. Where next to nothing is left of a direction, it counts if
+the rest of the matrix agrees with it, and as the rounding of the matrix if not.
+"""
 function root(cov)
     all(isfinite, cov) && all(abs.(cov .- cov') .<= 1e-9 .* abs.(cov)) || invalid("a covariance matrix must be symmetric and finite")
     n = size(cov, 1)
     s = sqrt.(max.(diag(cov), 0))
     L = zeros(n, n)
     for j in 1:n
-        rest(i) = cov[i, j] - sum(L[i, k] * L[j, k] for k in 1:j-1; init = 0.0)
+        less(i, m) = cov[i, m] - sum(L[i, k] * L[m, k] for k in 1:j-1; init = 0.0)
+        rest(i) = less(i, j)
         left, slack = rest(j), 1e-10 * s[j]^2
-        if left > slack
+        agrees() = all(i -> rest(i)^2 / left <= less(i, i) + 1e-10 * s[i]^2, j+1:n)
+        if left > slack || (left > j * ROUNDING * s[j]^2 && agrees())
             L[j, j] = sqrt(left)
             for i in j+1:n
                 L[i, j] = rest(i) / L[j, j]

@@ -297,6 +297,13 @@ VerificationTest[Module[{small = UncertaintyPropagate[Exp, 0, 0.05], large, s = 
      near[large["low"], Exp[-s], 0.02], root["sigma_error"], root["linear"], near[both["covariance"], {{0.07, -0.03}, {-0.03, 0.03}}, 10^-13],
      near[UncertaintyPropagate[{#1 + #2, #1 - #2}/2 &, both["value"], both["covariance"]]["covariance"], cov, 10^-13]}],
   {"derivative", True, True, "sampling", False, True, True, Infinity, False, True, True}, TestID -> "errors through a calculation"]
+VerificationTest[Module[{lifted, r = 1. - 10.^-12},
+    SeedRandom[1];
+    lifted = UncertaintyPropagate[10.^14 + #^2 &, 0, 1];
+    {lifted["method"], lifted["linear"], near[lifted["sigma"], Sqrt[2.], 0.2], UncertaintyPropagate[10.^14 &, 0, 1][[{"method", "sigma"}]],
+     near[UncertaintyPropagate[#1 - #2 &, {0, 0}, {{1, r}, {r, 1}}, "method" -> "derivative"]["sigma"], Sqrt[2 (1 - r)], 10^-3],
+     UncertaintyPropagate[#1 - 3 #2 &, {0, 0}, {{9, 3}, {3, 1}}]["sigma"] < 10^-15}],
+  {"sampling", False, True, <|"method" -> "derivative", "sigma" -> 0.|>, True, True}, TestID -> "an offset hides no error, nor does a correlation that is almost perfect"]
 VerificationTest[Module[{w = ConventionsInfiniteWell[s, "centred"]},
     {Table[Simplify[w["psi", n, x] - Sqrt[2/s] If[OddQ[n], Cos, Sin][n Pi x/s], s > 0 && -s/2 < x < s/2], {n, 4}], w["mean_x", 2], Simplify[w["x_matrix", 1, 2]],
      Simplify[Superpose[w, {1, 1}]["mean_x", 0]], Simplify[ConventionsConvert[a, "gaussian_width", "exponent", "sigma"], a > 0]}],

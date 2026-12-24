@@ -1294,6 +1294,13 @@ for (const name of wanted) {
     [[0.07, -0.03], [-0.03, 0.03]].forEach((row, i) => row.forEach((v, j) => assert.ok(Math.abs(both.covariance[i][j] - v) < 1e-14)));
     const back = propagate((a, b) => [(a + b) / 2, (a - b) / 2], both.value, both.covariance);
     cov.forEach((row, i) => row.forEach((v, j) => assert.ok(Math.abs(back.covariance[i][j] - v) < 1e-14)));
+    // An offset hides no error, and neither does a correlation that is almost perfect.
+    const lifted = propagate((x) => 1e14 + x * x, 0, 1, { random });
+    assert.ok(lifted.method === "sampling" && !lifted.linear && Math.abs(lifted.sigma - Math.SQRT2) < 0.3, `sigma ${lifted.sigma}`);
+    assert.deepEqual([propagate(() => 1e14, 0, 1).method, propagate(() => 1e14, 0, 1).sigma], ["derivative", 0]);
+    const r = 1 - 1e-12;
+    assert.ok(Math.abs(propagate((x, y) => x - y, [0, 0], [[1, r], [r, 1]], { method: "derivative" }).sigma / Math.sqrt(2 * (1 - r)) - 1) < 1e-3);
+    assert.ok(propagate((x, y) => x - 3 * y, [0, 0], [[9, 3], [3, 1]]).sigma < 1e-15);
     const one = propagate((x) => 2 * x, 1, 0.1, { method: "sampling", random });
     assert.deepEqual([one.linear, one.nonlinearity, one.contributions], [null, null, null]);
     const f = (x) => x;

@@ -4983,7 +4983,11 @@ const FIVE = [[NEAR, (7 + 2 * Math.sqrt(10)) / 60], [-NEAR, (7 + 2 * Math.sqrt(1
 const SHARES = [0.15865525393145705, 0.8413447460685429]; // of a normal distribution, below −σ and below +σ
 const allErrors = (errors) => errors.every((v) => v >= 0 && Number.isFinite(v));
 
-/** The lower triangle L with LLᵀ = cov, as rows. A direction without spread gives a column of zeros. */
+const ROUNDING = 1e-15; // as a share of the largest number that goes in: less than this is nothing
+/**
+ * The lower triangle L with LLᵀ = cov, as rows. A direction without spread gives a column of zeros. Where next to nothing is left of a
+ * direction, it counts if the rest of the matrix agrees with it, and as the rounding of the matrix if not.
+ */
 function rootOf(cov) {
   const n = cov.length;
   const like = (a, b) => Math.abs(a - b) <= 1e-9 * Math.abs(b);
@@ -4993,14 +4997,16 @@ function rootOf(cov) {
   const size = cov.map((row, i) => Math.sqrt(Math.max(row[i], 0)));
   const L = cov.map(() => new Float64Array(n));
   for (let j = 0; j < n; j++) {
-    const rest = (i) => {
-      let v = cov[i][j];
-      for (let k = 0; k < j; k++) v -= L[i][k] * L[j][k];
+    const less = (i, m) => {
+      let v = cov[i][m];
+      for (let k = 0; k < j; k++) v -= L[i][k] * L[m][k];
       return v;
     };
+    const rest = (i) => less(i, j);
     const left = rest(j);
     const slack = 1e-10 * size[j] * size[j];
-    if (left > slack) {
+    const agrees = () => cov.every((_, i) => i <= j || rest(i) ** 2 / left <= less(i, i) + 1e-10 * size[i] * size[i]);
+    if (left > slack || (left > (j + 1) * ROUNDING * size[j] * size[j] && agrees())) {
       L[j][j] = Math.sqrt(left);
       for (let i = j + 1; i < n; i++) L[i][j] = rest(i) / L[j][j];
     } else if (left < -slack || L.some((_, i) => i > j && Math.abs(rest(i)) > 1e-5 * size[j] * size[i])) {
@@ -5079,7 +5085,7 @@ function byDerivative({ at, finite, centre }, x, sigma, L) {
     }));
     stray = outputs.map((o) => {
       const v = Math.sqrt(Math.max(square[o] + shift[o] ** 2, 0));
-      return Number.isNaN(v) ? Infinity : v <= 1e-13 * size[o] ? 0 : v;
+      return Number.isNaN(v) ? Infinity : v <= ROUNDING * size[o] ? 0 : v;
     });
   } catch (error) {
     if (!(error instanceof RangeError)) throw error;

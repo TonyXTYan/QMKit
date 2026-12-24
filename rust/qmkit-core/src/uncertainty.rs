@@ -10,7 +10,8 @@ use crate::{invalid, Result};
 
 /// Of an error: how far the derivative looks to either side, and twice as far.
 const STEP: f64 = 0.1;
-const ROUNDING: f64 = 1e-13;
+/// As a share of the largest number that goes in: less than this is nothing.
+const ROUNDING: f64 = 1e-15;
 /// The shares of a normal distribution below −σ and below +σ.
 const SHARES: [f64; 2] = [0.158_655_253_931_457_05, 0.841_344_746_068_542_9];
 
@@ -57,7 +58,8 @@ pub fn covariance(errors: &[f64], correlation: &[Vec<f64>]) -> Result<Rows> {
     Ok(out)
 }
 
-/// The lower triangle L with LLᵀ = cov, as rows. A direction without spread gives a column of zeros.
+/// The lower triangle L with LLᵀ = cov, as rows. A direction without spread gives a column of zeros. Where next to nothing is left of a
+/// direction, it counts if the rest of the matrix agrees with it, and as the rounding of the matrix if not.
 fn root(cov: &[Vec<f64>]) -> Result<Rows> {
     let n = cov.len();
     let like = |a: f64, b: f64| (a - b).abs() <= 1e-9 * b.abs();
@@ -70,11 +72,15 @@ fn root(cov: &[Vec<f64>]) -> Result<Rows> {
     let size: Vec<f64> = (0..n).map(|i| cov[i][i].max(0.0).sqrt()).collect();
     let mut l = vec![vec![0.0; n]; n];
     for j in 0..n {
-        let rest: Vec<f64> = (0..n)
-            .map(|i| cov[i][j] - (0..j).map(|k| l[i][k] * l[j][k]).sum::<f64>())
-            .collect();
+        let less = |i: usize, m: usize| cov[i][m] - (0..j).map(|k| l[i][k] * l[m][k]).sum::<f64>();
+        let rest: Vec<f64> = (0..n).map(|i| less(i, j)).collect();
         let slack = 1e-10 * size[j] * size[j];
-        if rest[j] > slack {
+        let agrees = || {
+            (j + 1..n)
+                .all(|i| rest[i] * rest[i] / rest[j] <= less(i, i) + 1e-10 * size[i] * size[i])
+        };
+        if rest[j] > slack || (rest[j] > (j + 1) as f64 * ROUNDING * size[j] * size[j] && agrees())
+        {
             l[j][j] = rest[j].sqrt();
             for i in j + 1..n {
                 l[i][j] = rest[i] / l[j][j];

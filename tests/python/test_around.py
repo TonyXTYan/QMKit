@@ -178,6 +178,34 @@ def test_correlated_inputs_and_outputs(qm):
     assert drawn["nonlinearity"] is None and drawn["linear"] is None and drawn["contributions"] is None
 
 
+def test_an_offset_hides_no_error(qm):
+    got = qm.uncertainty.propagate(lambda x: 1e14 + x * x, 0, 1)
+    assert got["method"] == "sampling" and not got["linear"]
+    assert got["sigma"] == pytest.approx(math.sqrt(2), rel=0.2)
+    flat = qm.uncertainty.propagate(lambda x: 1e14, 0, 1)
+    assert (flat["method"], flat["sigma"], flat["sigma_error"]) == ("derivative", 0, 0)
+
+
+def test_what_almost_perfect_correlation_leaves(qm):
+    for gap in (1e-6, 1e-9, 1e-12, 1e-14):
+        r = 1 - gap
+        got = qm.uncertainty.propagate(lambda x, y: x - y, [0, 0], [[1, r], [r, 1]], method="derivative")
+        assert got["sigma"] == pytest.approx(math.sqrt(2 * (1 - r)), rel=1e-15 / gap + 1e-9)
+    same = qm.uncertainty.propagate(lambda x, y: x - 3 * y, [0, 0], [[9, 3], [3, 1]])
+    assert same["sigma"] == pytest.approx(0, abs=1e-15)
+
+
+def test_one_cause_for_every_error(qm):
+    # Four inputs that a single number moves, as a program prints the matrix: with all its digits, and with twelve.
+    rng = np.random.default_rng(3)
+    for _ in range(100):
+        moves = rng.normal(size=4) * [1, 1e-3, 50, 7]
+        full = np.outer(moves, moves)
+        for cov in (full, np.array([[float(f"{v:.12g}") for v in row] for row in full])):
+            got = qm.uncertainty.propagate(lambda *x: list(x), [0] * 4, cov, method="derivative")
+            assert np.allclose(got["covariance"], full, rtol=1e-9)
+
+
 def test_a_level_of_a_well_against_its_own_derivative(qm):
     # The virial of a finite well: dE/dV0 = −(chance to be inside), dE/dm = −⟨p²⟩/2m², here by quadrature of the state.
     V0, a = 20.0, 1.0
