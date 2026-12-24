@@ -43,4 +43,4 @@ export WEBGPU_MODULE=/tmp/qmkit-gpu/node_modules/webgpu/index.js
 QMKIT_RS_PYTHON=$PWD/.venv/bin/python benchmarks/cross/run.sh 5 2
 ```
 
-Raw JSON and the merged tables go to `benchmarks/cross/results/`. The existing solver harness in [`../solver`](../solver/README.md) remains the accuracy-focused 29-case suite; this one adds Julia, native Rust, fluid, scars and GPU.
+Raw JSON and the merged tables go to `benchmarks/cross/results/`. Those there are from a virtual machine; [`results/m5-max/`](results/m5-max/RESULTS.md) has a run on an Apple M5 Max with macOS 27. The existing solver harness in [`../solver`](../solver/README.md) remains the accuracy-focused 29-case suite; this one adds Julia, native Rust, fluid, scars and GPU.
