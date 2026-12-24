@@ -168,7 +168,7 @@ Largest absolute difference of each check field against the first library track.
 | fluid_spectra | n=256 | vortical | 2.4e-10 | 2.44e-10 | 7.28e-12 | 7.28e-12 | 1.13e-10 | 4e-11 |
 | fluid_spectra | n=256 | rings | 0 | 0 | 0 | 0 | 0 | 0 |
 
-Largest relative or discrete disagreement recorded above: 0.0119.
+No track is further than 3.3 × 10⁻¹⁰ from the first. `l2`, `rel`, `max_abs`, `flux` and `abs_err` are errors themselves, some of them no more than rounding; the other values agree to 4 × 10⁻¹¹ of their size.
 
 ## 2D free packet, including GPU backends
 
