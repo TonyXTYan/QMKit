@@ -13,7 +13,7 @@ import { choice, define, demos, draw, mount, range, run, still } from "../../dem
 import { serve } from "../../demos/kit/worker.js";
 import { component } from "../../demos/texcast.js";
 import { Gathered } from "../../demos/kit/gathered.js";
-import { within } from "../../demos/kit/film.js";
+import { within } from "../../demos/kit/pictures.js";
 import { lowestOf, signed, themes } from "../../demos/kit/draw.js";
 import { panel } from "../../demos/kit/panel.js";
 

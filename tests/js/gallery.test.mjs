@@ -11,10 +11,15 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
+import { gzipSync } from "node:zlib";
 import { $, all, clock, frames, observers, parse, run, settle } from "./page.mjs";
 import { demos, find } from "../../demos/all.js";
 import { KINDS, choice, define } from "../../demos/kit/define.js";
-import { forward, grid, lineOf, LINKS, XR, page, PAGES, parts, recorded } from "../../tools/pages.mjs";
+import { knows } from "../../demos/kit/known.js";
+import { serve } from "../../demos/kit/worker.js";
+import { open as byName } from "../../demos/open.js";
+import { ahead } from "../../tools/ahead.mjs";
+import { embed, forward, grid, lineOf, LINKS, XR, page, PAGES, parts, recorded } from "../../tools/pages.mjs";
 import { fresh } from "../../tools/fresh.mjs";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
@@ -88,6 +93,38 @@ test("the page's own script starts the demo that the page names", async () => {
   parse(page(find("cat")));
   await import("../../demos/main.js");
   assert.equal(document.querySelector(".words h1").textContent, "A cat state fading");
+});
+
+test("a demo that does not come or does not start says so on its page", async () => {
+  for (const demo of ["bell", "nothing"]) {
+    parse(page(find("bell")).replace('data-demo="bell"', `data-demo="${demo}"`));
+    const visit = import(`../../demos/main.js?${demo}`);
+    if (demo === "bell") await visit;
+    else await assert.rejects(visit, /nothing\.js/);
+    assert.equal(document.querySelector(".failed").hidden, demo === "bell");
+  }
+  assert.match(document.querySelector(".failed").textContent, /^Bell test did not load\./);
+  for (const html of [page(find("bell")), embed(find("bell"), "../../demo/")]) assert.match(html, /<script type="module" src="[^"]*" onerror="[^"]*\.failed[^"]*"/, "nor does it stay blank without its scripts");
+});
+
+test("every demo opens by its name, from a file of that name, as the one that is in the list", async () => {
+  for (const demo of demos) {
+    assert.equal(await byName(demo.name), demo);
+    assert.ok(knows(demo));
+  }
+  await assert.rejects(byName("nothing"));
+  assert.ok(!knows({ ...find("bell") }), "a worker would not know somebody else's demo of the same name");
+});
+
+test("a worker gets the demo that it is asked for", async () => {
+  const said = [];
+  const scope = { postMessage: (message) => said.push(message) };
+  serve(scope);
+  scope.onmessage({ data: { open: { name: "bell", seed: 1, params: { rate: 200 } } } });
+  scope.onmessage({ data: { seek: 50 } });
+  for (let i = 0; i < 200 && said.length < 2; i++) await new Promise((done) => setTimeout(done, 5));
+  assert.deepEqual(said.map((m) => m.t), [0, 50], "in turn, though the demo comes later than both messages");
+  assert.equal(said[1].params.rate, 200);
 });
 
 test("dots build up while only the double slit's numbers are on screen", async () => {
@@ -537,6 +574,24 @@ test("a page asks for its styles and scripts by an address that changes when any
   }
 });
 
+test("a page names every script it will need, and none that waits to be asked for", () => {
+  const folder = mkdtempSync(join(tmpdir(), "qmkit-ahead-"));
+  try {
+    mkdirSync(join(folder, "kit"));
+    mkdirSync(join(folder, "bell"));
+    writeFileSync(join(folder, "main.js"), 'import {\n  a,\n} from "./kit/a.js";\nexport const later = () => import("./later.js");\n');
+    writeFileSync(join(folder, "kit/a.js"), 'import * as b from "../b.js";\nexport { c } from "./a.js";\n// import "./no.js"\n');
+    writeFileSync(join(folder, "b.js"), "");
+    writeFileSync(join(folder, "own.js"), 'import "./b.js";\n');
+    const html = '<head></head><script type="module" src="../main.js"></script>';
+    assert.deepEqual([...ahead(html, join(folder, "bell"), ["../own.js"]).matchAll(/<link rel="modulepreload" href="(.*?)">/g)].map((m) => m[1]),
+      ["../main.js", "../kit/a.js", "../b.js", "../own.js"]);
+    assert.throws(() => ahead(html, join(folder, "bell"), ["../gone.js"]), /gone\.js/);
+  } finally {
+    rmSync(folder, { recursive: true });
+  }
+});
+
 test("tools/build_site.sh writes every file that the pages and scripts need", { skip: process.platform === "win32" }, () => {
   const site = mkdtempSync(join(tmpdir(), "qmkit-site-"));
   try {
@@ -563,6 +618,18 @@ test("tools/build_site.sh writes every file that the pages and scripts need", { 
       const marks = new Set(asked(under));
       assert.equal(marks.size, 1);
       assert.match([...marks][0], MARK);
+    }
+    // A page loads its own demo and no other, and hears of all its scripts at once.
+    for (const { name } of demos) {
+      for (const under of ["demo", "embed"]) {
+        const at = join(site, under, name);
+        const ahead = [...readFileSync(join(at, "index.html"), "utf8").matchAll(/<link rel="modulepreload" href="([^"?]*)/g)].map((m) => join(at, m[1]));
+        const own = ahead.map((file) => file.slice(join(site, "demo/").length));
+        assert.ok(own.includes(`${name}.js`) && own.includes("qmkit.js"), `${under}/${name}`);
+        assert.ok(!own.some((file) => /^(all|qmkit_wasm)\.js$|film|zip|mp4/.test(file)), `${under}/${name} loads what few visits need`);
+        const sizes = ahead.reduce((sum, file) => sum + gzipSync(readFileSync(file)).length, 0) / 1024;
+        assert.ok(sizes < 230, `${under}/${name} loads ${sizes.toFixed(0)} KB of scripts: does its file import another demo's?`);
+      }
     }
     // The licence goes with the site, and whole with each script that is made to be copied by itself.
     const licence = readFileSync(join(root, "LICENSE"), "utf8");

@@ -2,9 +2,7 @@
 // are the same to 9 digits or more between the first two, and to about 4 on the card, which works in single precision.
 
 import * as js from "../../js/qmkit.js";
-import { gpuDevice } from "../../js/qmkit-webgpu.js";
-import { load } from "../../rust/qmkit-wasm/js/qmkit_wasm.js";
-import { bytes } from "./where.js";
+import { bytes, rust, webgpu } from "./where.js";
 
 /** Graphics cards that are not there: the work is done by the processor. */
 export const SOFT = /swiftshader|llvmpipe|softpipe|basic render|software/i;
@@ -48,9 +46,10 @@ class Quick {
 /** The library in Rust, out of its files' bytes. Without the second file, or without SIMD, waves in 2D go through the first too. */
 export async function rustFrom(library, stepper = null) {
   if (!globalThis.WebAssembly) throw new Error("there is no WebAssembly here");
-  const rust = load(await library);
+  const [{ load }, file] = await Promise.all([rust(), library]);
+  const qm = load(file);
   const module = await Promise.resolve(stepper).then((file) => file && WebAssembly.compile(file)).catch(() => null);
-  return module ? { ...rust, evolve2d: { ...rust.evolve2d, splitStep: (options) => new Quick(module, options) } } : rust;
+  return module ? { ...qm, evolve2d: { ...qm.evolve2d, splitStep: (options) => new Quick(module, options) } } : qm;
 }
 const DIR = "../gpu/wasm/";
 const openers = {
@@ -59,6 +58,7 @@ const openers = {
   async webgpu() {
     const gpu = globalThis.navigator?.gpu;
     if (!gpu) throw new Error("this browser has no WebGPU, or the page is not on https");
+    const { gpuDevice } = await webgpu();
     const device = await gpuDevice(gpu);
     if (!device) throw new Error("WebGPU finds no graphics card that it can use");
     device.lost.then(() => opened.delete("webgpu")); // the next one to ask gets another
