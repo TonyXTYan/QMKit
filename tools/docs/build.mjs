@@ -147,8 +147,8 @@ export function markdown(page) {
     if (file.startsWith("docs/figures/")) return file.slice("docs/".length);
     return (to ? mdOf(to) : onGitHub(file)) + hash;
   };
-  // What stands in code is left alone.
-  return sourceOf(page).split(/(^ *```[\s\S]*?^ *```$|`[^`\n]+`(?!\]\())/m).map((text, i) => (i % 2 ? text : text.replace(/\]\(([^()\s]+)\)/g, (_, href) => `](${lead(href)})`))).join("");
+  // A block or a span of code is taken whole and left alone, so that only links are changed, also those whose words are code.
+  return sourceOf(page).replace(/^ *(`{3,})[\s\S]*?^ *\1 *$|(`+)(?!`)[^\n]*?[^`\n]\2(?!`)|\]\(([^()\s]+)\)/gm, (it, _block, _span, href) => (href ? `](${lead(href)})` : it));
 }
 
 /** The list for programs that read: what there is, in the order of CONTENTS, with the first sentence and the parts of each page. `all` are the pages as `read` gives them. */

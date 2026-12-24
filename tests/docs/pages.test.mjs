@@ -71,8 +71,8 @@ test("GitHub shows every formula in the repository's Markdown as the pages do", 
   assert.match(html.get("api"), /<li>(?:(?!<\/li>)[\s\S])*<div class="maths"><math[^>]* display="block"/, "a paragraph that is only a formula, in a list");
 });
 
-/** Where the links of some Markdown lead, but for those in code. */
-const linksIn = (text) => [...text.replace(/^ *```[\s\S]*?^ *```$/gm, "").replace(/(^|[^\]])`[^`\n]+`(?!\]\()/gm, "$1").matchAll(/\]\(([^()\s]+)\)/g)].map((m) => m[1]);
+/** Where the links of some Markdown lead, but for those in blocks of code. */
+const linksIn = (text) => [...text.replace(/^ *```[\s\S]*?^ *```$/gm, "").matchAll(/\]\(([^()\s]+)\)/g)].map((m) => m[1]);
 
 test("every page is there as Markdown too, whose links lead on, and llms.txt has them all", () => {
   const list = readFileSync(join(out, "llms.txt"), "utf8");
