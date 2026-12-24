@@ -5,7 +5,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { CORE, Directions, Fluid, bessel, fastestFading, likeness, longestStep, rubidium, soundAt } from "../../js/fluid.js";
+import { CORE, Directions, Fluid, bessel, fastestFading, likeness, longestStep, rubidium, soundAt, steadyGains } from "../../js/fluid.js";
 import { find } from "../../demos/all.js";
 import { defaults, settle } from "../../demos/kit/define.js";
 import { Run, randomFrom } from "../../demos/kit/run.js";
@@ -333,6 +333,37 @@ test("with a camera, waves end up as warm as the noise, the light and the filter
   };
   const rings = [2, 3, 4, 5].map((r) => [...seen].filter(([q]) => grid.ring[q] === r));
   for (const ring of rings) share(mean(ring.map(([, v]) => v)), mean(ring.map(([q]) => wanted(Math.sqrt(grid.k2[q])))), 0.3, "warmth");
+});
+test("the camera's filter has the gains that its equation settles to, and no light is too strong for it", () => {
+  for (const w of [0.3, 1, 2, 3.5]) {
+    for (const time of [0.5, 0.8, 1.7]) {
+      const [c, s] = [Math.cos(w * time), Math.sin(w * time)];
+      for (const known of [0.1, 1, 10, 300]) {
+        // How unsure it is of the place, of both together and of the speed, before a picture. The noise of a picture is 1.
+        let [a, b, d, gains] = [1, 0, 1, []];
+        for (let i = 0; i < 3000; i++) {
+          gains = [a / (a + 1), b / (a + 1)];
+          const [x, y, z] = [a - gains[0] * a, b - gains[0] * b, d - gains[1] * b + (known * time) ** 2]; // a picture, and a kick
+          [a, b, d] = [c * c * x + (2 * c * s * y) / w + (s * s * z) / w ** 2, -c * w * s * x + (c * c - s * s) * y + (c * s * z) / w, (w * s) ** 2 * x - 2 * w * s * c * y + c * c * z];
+        }
+        const [place, speed] = steadyGains(w, time, known);
+        near(place, gains[0], 1e-9);
+        near(speed, gains[1], 1e-9 * Math.max(1, Math.abs(gains[1])));
+      }
+    }
+  }
+  const b = Math.sqrt(0.7 ** 4 + 0.4 ** 2) - 0.7 ** 2; // looks in quick succession
+  const [place, speed] = steadyGains(0.7, 1e-4, 0.4);
+  share(place, Math.sqrt(2 * b) * 1e-4, 1e-3);
+  share(speed, b * 1e-4, 1e-3);
+  for (const [light, trust] of [[1, 1], [3, 1], [10, 1], [3, 10]]) {
+    const g = new Fluid({ n: 64, dx: 1, dt: 0.25 });
+    const [blur, before] = [3, g.energy()];
+    g.cool({ rate: () => 0.05, every: 4, camera: { light, efficiency: 1, blur, atoms: 20, trust }, random: randomFrom(3) });
+    g.run(400);
+    const heat = (light / (8 * Math.PI * blur ** 4)) * g.t * g.atoms();
+    assert.ok(g.energy() - before < 0.5 * heat, `${light}, ${trust}: ${g.energy() - before} of ${heat}`);
+  }
 });
 test("light in waves shakes sound of its own length up, in step with it", () => {
   const g = new Fluid({ n: 64, dx: 1, dt: 0.1 });

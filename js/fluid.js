@@ -252,6 +252,23 @@ export function fastestFading(w, time, followed = false) {
   return a < PI / 2 ? (Math.cos(a) * w * w * time) / (4 * Math.sin(a / 2) ** 2) : 0;
 }
 
+/**
+ * The gains of the steady Kalman filter for a wave of the frequency `w` that is looked at every `time`: by how much of the difference between a picture and
+ * what was expected the place and the speed are put right. Between two looks the wave swings freely. At each look the light also kicks its speed, by D·time in the
+ * mean square, and the picture has a noise of R/time, so that all that counts is `known` = √(D/R). For looks in quick succession they are √(2b)·time and
+ * b·time with b = √(w⁴ + known²) − w², those of a camera that looks all the time. The error that is left turns by less and less: it shrinks by ρ from look to look, always below 1.
+ */
+export function steadyGains(w, time, known) {
+  const [c, s] = [Math.cos(w * time), Math.sin(w * time)];
+  const m = ((known * time * s) / w / 2) ** 2;
+  if (!(m > 0)) return [0, 0];
+  // The poles z solve (z + 1/z)/2 = c ± i√m. With h = (ρ + 1/ρ)/2 this is h² − 1, written so that no digits cancel.
+  const over = (m + (2 * m * (1 + c * c) + m * m) / (Math.sqrt(s ** 4 + 2 * m * (1 + c * c) + m * m) + s * s)) / 2;
+  const h = Math.sqrt(1 + over);
+  const rho = 1 / (h + Math.sqrt(over));
+  return [1 - rho * rho, (2 * rho * c * w * over) / (s * h)];
+}
+
 // --- spectra at any wave number -------------------------------------------------------------------------------------------------------------
 /** The Bessel function Jₙ of a whole order, by its series, and by Hankel's from where that loses digits: good to 1e-9 for the orders 0 and 2. */
 export function bessel(n, z) {
@@ -555,10 +572,11 @@ export class Fluid {
         [turn.w[q], turn.c[q], turn.s[q]] = [w, Math.cos(w * time), Math.sin(w * time)];
         // The light's kicks against the camera's noise: √(D/R), for D = κk⁴ and R = 1/(4ηκ·atoms²), both seen through the blur.
         const known = 2 * trust * Math.sqrt(efficiency * kick) * light * atoms * k2[q] * soft[q] ** 2;
-        let much = known > 0 ? (known * known) / (Math.sqrt(w ** 4 + known * known) + w * w) : 0;
-        much = Math.max(much, k2[q] > 0 ? soft[q] ** 4 / (2 * memory * memory) : 0); // but where the light carries little, there is little to go by
-        const by = soft[q] > 1e-3 ? time / soft[q] : 0;
-        [first[q], second[q]] = [Math.min(Math.sqrt(2 * much) * by, 1), much * by];
+        // Where the light carries little there is little to go by, but the average goes over `memory` at most.
+        const least = k2[q] > 0 ? soft[q] ** 4 / (2 * memory * memory) : 0;
+        const [a, b] = steadyGains(w, time, Math.max(known, Math.sqrt(least * (least + 2 * w * w))));
+        const by = soft[q] > 1e-3 ? 1 / soft[q] : 0;
+        [first[q], second[q]] = [a * by, b * by];
       }
       Object.assign(this.#cooler, {
         soft, turn, first, second, seen: 0, q: grid.room(), p: grid.room(), mean: grid.room(), share: 1 - Math.exp(-time / still),
@@ -697,12 +715,12 @@ export class Fluid {
       if (it.seen === 0) [mean.re[q], mean.im[q]] = [yr, yi];
       mean.re[q] += share * (yr - mean.re[q]);
       mean.im[q] += share * (yi - mean.im[q]);
-      // On to the time of this picture, with the push of the potential that has been there meanwhile.
-      const push = (gain[q] * size * grid.k2[q]) * time;
+      // On to the time of this picture, with the push of the potential that has stood still meanwhile: −2Γ times the speed of the look before.
       const [c, s, w] = [turn.c[q], turn.s[q], turn.w[q]];
-      const [pr, pi] = [v.re[q] * (1 - push), v.im[q] * (1 - push)];
-      let [xr, xi] = [x.re[q] * c + (pr * s) / w, x.im[q] * c + (pi * s) / w];
-      let [wr, wi] = [pr * c - x.re[q] * w * s, pi * c - x.im[q] * w * s];
+      const push = gain[q] * size * grid.k2[q];
+      const [far, fast] = [s / w - (push * (1 - c)) / (w * w), c - (push * s) / w];
+      let [xr, xi] = [x.re[q] * c + v.re[q] * far, x.im[q] * c + v.im[q] * far];
+      let [wr, wi] = [v.re[q] * fast - x.re[q] * w * s, v.im[q] * fast - x.im[q] * w * s];
       const [er, ei] = [yr - mean.re[q] - soft[q] * xr, yi - mean.im[q] - soft[q] * xi];
       xr += first[q] * er;
       xi += first[q] * ei;

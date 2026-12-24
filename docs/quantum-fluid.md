@@ -104,9 +104,16 @@ With `switched` the light at each place is on, off or the other way round and no
 With `camera` the loop goes by pictures. Light of strength κ shows the density with a white noise of density 1/(4ηκ), blurred over `blur`, with η the share of the light that is caught. It must
 also turn the phase of the atoms at random, with a density κ and blurred alike, as in [Calming a condensate](https://tonyxtyan.github.io/QMKit/demo/calm-condensate/). Each atom gains κħ²/(8π·blur⁴·m) of energy in a unit of time.
 
-The loop takes every wave for an oscillator with Bogoliubov's frequency ω_k = ck√(1 + (kξ)²/4) and follows it by the steady Kalman filter for these kicks and this noise. What stays put for 40 ξ/c, such as the holes of
+The loop takes every wave for an oscillator with Bogoliubov's frequency ω_k = ck√(1 + (kξ)²/4) and follows it by the steady Kalman filter for these kicks and this noise. Between two looks,
+a time τ apart, the filter lets the wave swing on by itself, with the push of the loop's potential, which stands still meanwhile. The filter that looks all the time would put the place and the speed right by √(2b)·τ and b·τ, with b = √(ω⁴ + g²) − ω² and
+g = 2√η·κ·n·k²·e^(−k²·blur²) for n atoms to ξ². That fails in strong light: from about bτ² = 2 on it makes the waves grow. `steadyGains` has the gains for looks at intervals. With c = cos ωτ, s = sin ωτ and m = (gτs/2ω)²,
+
+h² − 1 = (m − s² + √(s⁴ + 2m(1 + c²) + m²))/2, ρ = h − √(h² − 1),
+
+and the place is put right by 1 − ρ² of what a picture shows it to be off, the speed by 2ρcω(h² − 1)/(sh). An error shrinks by ρ < 1 from look to look, however strong the light. What stays put for 40 ξ/c, such as the holes of
 vortices, is left out (`still`). `trust` makes the filter go more by its pictures than is best, or less, `memory` is the longest time that it averages over, and `kick` is how many times as hard as it must
-the light kicks the atoms. The tests compare the warmth of the waves with the solution for a single oscillator that is watched and steered.
+the light kicks the atoms. A filter that is told to believe noise, by a large `trust` or a short
+`memory`, makes a loop that shakes the fluid with that noise. As it should be, the loop leaves less energy in the fluid than the light puts in at any strength of the light. The tests check that, compare the gains with the filter's equation, solved step by step, and compare the warmth of the waves with the solution for a single oscillator that is watched and steered.
 
 At 60 atoms/µm² there are only 6 atoms to ξ². Long waves then come down to about one quantum of sound each, while waves shorter than the blur are out of reach and take up the heat of the light.
 
