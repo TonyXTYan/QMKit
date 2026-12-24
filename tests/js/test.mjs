@@ -1187,8 +1187,8 @@ for (const name of wanted) {
     const drawn = solve1d.condensate({ V: new Float64Array(256), grid, g: -4, m, hbar });
     // Two deep wells far apart: with ever so little attraction the atoms are still all in one of them.
     const near = qm.Grid.periodic({ n: 128, length: 16 });
-    const one = solve1d.condensate({ V: near.x.map((x) => (x * x - 9) ** 2 / 2), grid: near, g: -1e-5 }).psi;
-    const right = one.reduce((sum, v, i) => sum + (near.x[i] > 0 ? v * v * near.dx : 0), 0);
+    const drop = solve1d.condensate({ V: near.x.map((x) => (x * x - 9) ** 2 / 2), grid: near, g: -1e-5 }).psi;
+    const right = drop.reduce((sum, v, i) => sum + (near.x[i] > 0 ? v * v * near.dx : 0), 0);
     assert.ok(Math.max(right, 1 - right) > 0.999, `${right}`);
     assert.ok(close(drawn.mu, (-m * 16) / (8 * hbar * hbar), 0, 1e-6) && close(solve1d.condensate({ V: new Float64Array(256), grid, g: 3 }).mu, 1 / 8, 1e-12));
     const line = qm.Grid.periodic({ n: 512, length: 60 });
