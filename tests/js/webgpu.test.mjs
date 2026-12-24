@@ -78,6 +78,85 @@ test("without WebGPU the steps are JavaScript's own, and it says why", async () 
   }
 });
 
+/** A fluid with walls, vortices and sound, and a loop. */
+function fluid(n, { mask = false, delay = 0 } = {}) {
+  const grid = qm.Grid2D.periodic({ n, length: [n[0] * 0.9, n[1] * 0.8], center: [1, -2] });
+  const gas = qm.fluid.gas({ grid, g: 1.3, density: 0.7, m: 0.8, hbar: 1.1 });
+  const side = 0.6 * Math.min(...n);
+  const V = qm.fluid.box({ grid, side, height: 4 });
+  const ripple = noise(grid.size, 0.05);
+  const psi = gas.imprint(ripple.map((r, q) => (V[q] < 1 ? 0.8 : 0.1) + r), { side, vortices: [{ x: 2, y: 0, sign: 1 }, { x: -1.5, y: -3, sign: -1 }] });
+  const dt = 0.5 * gas.longestStep;
+  const { g, m, hbar } = gas;
+  const options = { grid, V, dt, m, hbar, g, mask: mask ? Float64Array.from(noise(grid.size), (v) => 1 - 0.01 * Math.abs(v)) : null };
+  const loop = () => gas.loop({ rate: (k) => 0.4 * Math.exp(-k * k), time: 2 * dt, most: 0.05, delay });
+  return { psi, options, loop };
+}
+/** A run by js/qmkit.js alone, with the potential changed on the way. */
+function byHand({ psi, options, loop }, looks, moved) {
+  const [steppers, watch, taken] = [qm.evolve2d.splitStep(options), loop(), new Float64Array(options.grid.size)];
+  let [s, answer] = [steppers, new Float64Array(taken.length)];
+  for (let i = 0; i < looks; i++) {
+    psi = s.step(psi, 2, taken);
+    answer = watch.look(psi.re.map((a, q) => a * a + psi.im[q] ** 2));
+    s = steppers.potential((i < 3 ? options.V : moved).map((v, q) => v + answer[q]));
+  }
+  return { psi, taken, answer };
+}
+
+for (const [given, name] of [[() => ({ device: null }), "in JavaScript"], [() => ({ device }), "on the card"]]) {
+  test(`a fluid with a loop, and a potential that changes, ${name}`, { skip: name === "on the card" && skip }, async () => {
+    for (const [n, what] of [[[32, 64], {}], [[64, 32], { mask: true, delay: 2 }]]) {
+      const all = fluid(n, what);
+      const { psi, options } = all;
+      const s = await webgpu.splitStep(options, given());
+      assert.equal(s.on, name === "on the card" ? "gpu" : "cpu", s.why);
+      const got = await s.step(psi, 40);
+      assert.ok(apart(qm.evolve2d.splitStep(options).step(psi, 40), got) < 1e-5);
+      const moved = options.V.map((v, q) => v + 0.2 * Math.sin(q));
+      s.follow(all.loop(), 2);
+      for (let again = 0; again < 2; again++) { // a new ψ starts the loop afresh
+        s.setPotential(options.V);
+        s.load(psi);
+        for (const steps of [3, 4, 1]) s.run(steps);
+        s.setPotential(moved);
+        s.run(13);
+        s.run(3);
+        const want = byHand(all, 12, moved);
+        const data = await s.interleaved();
+        assert.ok(apart(want.psi, { re: want.psi.re.map((_, q) => data[2 * q]), im: want.psi.im.map((_, q) => data[2 * q + 1]) }) < 1e-5);
+        assert.ok(furthest(want.answer, await s.answer()) < 1e-4);
+        if (what.mask) assert.ok(furthest(want.taken, await s.absorbed()) < 1e-5);
+      }
+      s.follow(null);
+      s.setPotential(options.V);
+      assert.ok(apart(got, await s.step(psi, 40)) < 1e-6);
+      assert.ok((await s.answer()).every((v) => v === 0));
+      s.destroy();
+    }
+  });
+}
+test("a loop or a potential that does not fit is refused", async () => {
+  const { options, loop } = fluid([32, 32]);
+  const [other, still] = [fluid([32, 64]), noisy([32, 32]).options];
+  for (const given of [null, device]) {
+    const [s, fixed] = await Promise.all([webgpu.splitStep(options, { device: given }), webgpu.splitStep(still, { device: given })]);
+    for (const bad of [() => s.setPotential([1]), () => s.follow(loop(), 3), () => s.follow(loop(), 0), () => s.follow(other.loop(), 2), () => s.follow({}), () => fixed.setPotential(still.V), () => fixed.follow(loop(), 2)]) assert.throws(bad, RangeError);
+    const changing = await webgpu.splitStep(still, { device: given, moving: true });
+    const psi = { re: noise(1024), im: noise(1024) };
+    changing.setPotential(options.V);
+    assert.ok(apart(qm.evolve2d.splitStep({ ...still, V: options.V }).step(psi, 9), await changing.step(psi, 9)) < 1e-5);
+    [s, fixed, changing].forEach((one) => one.destroy());
+  }
+});
+test("a fluid's norm does not drift", { skip }, async () => {
+  const { psi, options } = fluid([64, 64]);
+  const s = await webgpu.splitStep(options, { device });
+  const drift = options.grid.norm(await s.step(psi, 4000)) ** 2 / options.grid.norm(psi) ** 2 - 1;
+  assert.ok(Math.abs(drift) < 1e-5, `norm² moved by ${drift}`);
+  s.destroy();
+});
+
 test("wrong arguments are refused as evolve2d refuses them", async () => {
   const { psi, options } = noisy([32, 16]);
   await assert.rejects(webgpu.splitStep({ ...options, V: new Float64Array(3) }), RangeError);
