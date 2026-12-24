@@ -7,6 +7,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
+import { ROWS } from "../../js/fluid.js";
+import { rowsFrom } from "../../js/fluid-rust.js";
 import * as qm from "../../js/qmkit.js";
 import { gpuDevice } from "../../js/qmkit-webgpu.js";
 import { demos, find } from "../../demos/all.js";
@@ -16,10 +18,11 @@ import { qm as behind } from "../../demos/kit/qm.js";
 import { Run, engine } from "../../demos/kit/run.js";
 
 const file = (name) => new URL(`../../demos/gpu/wasm/${name}.wasm`, import.meta.url);
-const built = ["qmkit", "stepper-simd"].every((name) => existsSync(file(name)));
+const built = ["qmkit", "stepper-simd", "rows-simd"].every((name) => existsSync(file(name)));
 if (process.env.QMKIT_STRICT && !built) throw new Error("no WebAssembly: run tools/build_wasm.sh demos/gpu/wasm");
 const noRust = built ? false : "there is no WebAssembly here";
-const openRust = async () => ({ library: await rustFrom(readFileSync(file("qmkit")), readFileSync(file("stepper-simd"))) });
+const rows = built ? await rowsFrom(readFileSync(file("rows-simd"))) : null;
+const openRust = async () => ({ library: await rustFrom(readFileSync(file("qmkit")), readFileSync(file("stepper-simd"))), rows });
 const without = async () => { throw new Error("it is not on this copy of the site"); };
 provide("rust", built ? openRust : without);
 
@@ -34,7 +37,7 @@ try {
   if (process.env.WEBGPU_MODULE) throw why;
 }
 const noCard = device ? false : "no WebGPU here: see the top of webgpu.test.mjs";
-const card = (more) => async () => ({ library: qm, device, ...more });
+const card = (more) => async () => ({ library: qm, device, rows, ...more });
 
 /** All the numbers of a frame, by where they are in it. */
 function numbers(it, at = "", out = new Map()) {
@@ -84,7 +87,7 @@ for (const demo of demos) {
       ? new Proxy(it, { apply: (f, self, a) => (used++, Reflect.apply(f, self, a)), get: (f, k) => (typeof f[k] === "function" && !Object.hasOwn(Function.prototype, k) ? watched(f[k]) : f[k]) })
       : Object.fromEntries(Object.entries(it).map(([k, v]) => [k, typeof v === "function" ? watched(v) : v])));
     const library = Object.fromEntries(Object.entries(qm).map(([k, v]) => [k, watched(v)]));
-    const run = new Run(demo, {}, { seed: 1, on: { ...JS, library } });
+    const run = new Run(demo, {}, { seed: 1, on: { ...JS, library, rows: () => (used++, ROWS) } });
     run.advance(run.pace / 2);
     void run.frame;
     const pick = Object.entries(demo.params).find(([, p]) => p.kind === "choice" && !p.advanced && !p.look);
@@ -183,6 +186,55 @@ for (const [name, at] of [["double-slit", 1.4], ["aharonov-bohm", 1.2], ["tunnel
     }
   });
 }
+
+const FLUID = { box: 30, vortices: 8, wait: 0.2 };
+const WAYS = [
+  {}, { loop: "off", stir: "paddles", barrier: "wall" }, { stir: "random", delay: 0.2, coarsest: 6 }, { start: "calm", stir: "lattice", form: "lattice", spectrum: "phase" }, { trap: "ring", start: "calm", form: "scatter", feed: 100 },
+  { loop: "camera" }, { loop: "warm" }, { form: "switch", depth: 0.02 },
+];
+test("quantum-fluid: Rust gives the same numbers to the last bit, whatever acts on the fluid", { skip: noRust }, async () => {
+  const on = await backend("rust");
+  for (const more of WAYS) {
+    const [a, b] = [JS, on].map((it) => new Run(find("quantum-fluid"), { ...FLUID, ...more, views: "push+pushk+waves" }, { seed: 3, on: it }));
+    for (const run of [a, b]) {
+      run.advance(0.5);
+      run.act("hold", [0.1, 0.2]);
+      run.advance(0.7);
+    }
+    // The warm cloud needs an e^x, which every engine rounds its own way.
+    same(a.frame, b.frame, more.loop === "warm" ? 1e-12 : 0, JSON.stringify(more));
+    assert.ok(more.start === "calm" || a.frame.vortices.length > 0);
+  }
+  await assert.rejects(async () => new Run(find("quantum-fluid"), FLUID, { on: { ...on, rows: null } }), /no SIMD/);
+});
+test("quantum-fluid: the graphics card gives JavaScript's fluid, and hands over what it cannot do", { skip: noCard || noRust }, async () => {
+  provide("webgpu", card());
+  for (const more of WAYS) {
+    const frames = [];
+    for (const id of ["js", "webgpu"]) {
+      const { ask, first, close } = told(find("quantum-fluid"), { params: { ...FLUID, ...more, backend: id, views: "push" }, seed: 3 });
+      await first;
+      await ask({ advance: 0.5 });
+      const { frame, using } = await ask({ acts: [["hold", [0.1, 0.2]]], advance: 0.7 });
+      frames.push(frame);
+      const back = await ask({ set: { loop: "all", form: "even" }, advance: 0.1 });
+      assert.equal(back.using.backend, id);
+      close();
+      if (id === "js") continue;
+      const taken = ["camera", "warm"].includes(more.loop);
+      assert.deepEqual([using.backend, using.why === null], taken ? ["rust", false] : ["webgpu", true], JSON.stringify(more));
+      if (taken) assert.match(using.why, /on the processor/);
+    }
+    const [a, b] = frames;
+    // Light that only switches does so a look earlier or later where the last digit decides.
+    const within = more.form === "switch" ? 5e-3 : 3e-5;
+    const off = Math.max(...a.data.map((v, q) => Math.abs(v - b.data[q])));
+    assert.ok(off < within, `${JSON.stringify(more)}: ψ is off by ${off}`);
+    for (const part of ["vortical", "sound"]) assert.ok(Math.abs(a.energies[part] - b.energies[part]) < within * a.energies[part], part);
+    assert.equal(a.vortices.length, b.vortices.length);
+    if (more.form !== "switch") assert.ok(a.push.every((v, q) => Math.abs(v - b.push[q]) < within), "the loop's potential");
+  }
+});
 
 test("a real card is taken without asking, with a grid that it can do in time; one that is only the processor is not", { skip: noCard }, async () => {
   provide("webgpu", card({ soft: true }));

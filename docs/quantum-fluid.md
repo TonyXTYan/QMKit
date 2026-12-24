@@ -424,6 +424,28 @@ card.run(200);
 (await card.interleaved()).length;                                        // 8192, the real and imaginary parts in turn
 ```
 
+## What works the demo out
+
+`js/fluid.js` spends its time in four passes: the transforms there and back, the turn of each wave and the kick by the potential. `js/fluid-rust.js` has
+them in Rust (`rust/qmkit-rows`), which does the same sums in the same order. So `new Fluid({ n, rows })` gives the same numbers to the last bit, but for a warm cloud:
+
+```js
+import { rowsFrom } from "./js/fluid-rust.js";
+const rows = await rowsFrom(bytes);                    // of rows-simd.wasm, which tools/build_wasm.sh makes
+const fast = new Fluid({ n: 256, box: 236, rows: rows(256) });
+```
+
+On a graphics card (`fluid.lend(card)`, `await fluid.runOn(steps)`) the steps and the loop stay there, and ψ comes back for every look at the vortices. The card counts in single
+precision, and after 44 steps ψ is off by 5·10⁻⁶ with beams, a loop or a late one. The loop with a camera and the warm cloud are worked out on the processor even then.
+Milliseconds a step on one core of a server, with a loop that looks every two steps, and in brackets with all that the demo measures on the way:
+
+| Points | JavaScript | Rust |
+|---|---|---|
+| 256 × 256 | 8.3 (11) | 4.0 (8) |
+| 512 × 512 | 46 (71) | 18 (30) |
+
+The demo takes a graphics card where there is one, and otherwise tries Rust against JavaScript: [what works a demo out](demos.md#what-works-a-demo-out).
+
 ## What is left out
 
 - Any other atom. `scales({ density, squeeze, m, a })` takes the mass and the scattering length of one.
@@ -436,3 +458,7 @@ card.run(200);
 The library's part is held to the same reference values in every language, from sums over waves written out in full in [`oracle/generate.py`](../oracle/generate.py) without a fast transform, and to what has to hold for any fluid: the energies by scale add up to `energy`, the flow between scales to its rate of change, and the loop leaves vortices alone.
 `node tests/js/quantum-fluid.test.mjs` compares the steps, the spectra and the flow between scales with `tests/reference/fluid.py`, written apart from the module with NumPy, and the physics with what is known: the frequency of sound, its fading and growing in the
 loop, the speed of a pair of vortices between walls, the spectrum of a core, the warmth of waves under a camera, and energy, atoms and the budget between scales, which have to add up.
+
+Four of the statements above are [proved in Lean](proofs.md#a-quantum-fluid): that a step keeps the atoms, how long it may be, that a loop which answers at once never heats, and how hard one that looks now and then may
+pull. The equation of sound, the budget between scales, the heat of the camera's light and the spectrum of a vortex are derived with [SymPy](../tests/symbolic/fluid.py), most of them a second time in the
+[Wolfram Language](../tests/symbolic/fluid.wls). `tests/js/backends.test.mjs` holds Rust and the graphics card to JavaScript.
