@@ -72,6 +72,41 @@ def _watched(qm, name, p):
     return v[p["of"]] if "of" in p else v
 
 
+def _fluid(qm, name, p):
+    """Of a flat quantum fluid."""
+    if name.startswith("flat"):
+        return qm.fluid.flat(p["a"], p["omega"], p["m"], p["hbar"])[name[5:]]
+    if name == "box":
+        return qm.fluid.box(qm.Grid2D.periodic(p["n"], p["length"]), p["side"], p["height"], p["edge"])[tuple(p["at"])]
+    psi = _table(p["psi"]) if "psi" in p else np.zeros((8, 4))
+    gas = qm.fluid.gas(qm.Grid2D.periodic(psi.shape, p["length"]), p["g"], p["density"], p["m"], p["hbar"])
+    V, loop = (np.array(p[key]) if key in p else None for key in ("V", "loop"))
+    if name.startswith("spectra"):
+        return gas.spectra(psi, np.array(p["inside"]))[name[8:]][p["ring"]]
+    if name.startswith("flux"):
+        return gas.flux(psi, [p["scale"]], V, loop)[name[5:]][0]
+    if name.startswith("vortices"):
+        found = gas.vortices(psi)
+        return len(found) if name == "vortices.count" else found[p["at"]][name[9:]]
+    match name:
+        case "frequency":
+            return gas.frequency(p["k"])
+        case "fastest_fading":
+            return gas.fastest_fading(p["k"], p["time"])
+        case "energy":
+            return gas.energy(psi, V)
+        case "imprint":
+            return gas.imprint(psi, p["vortices"], p["side"])[tuple(p["at"])]
+        case "settle":
+            return gas.settle(psi, V, p["time"])[tuple(p["at"])]
+        case "loop":
+            watch = gas.loop(lambda k: p["rate"] * math.exp(-k * k), p["time"], p["most"])
+            density = np.abs(psi) ** 2
+            assert not np.any(watch.look(density))
+            return watch.look(density + np.array(p["change"]))[tuple(p["at"])]
+    return getattr(gas, name)
+
+
 def _several(qm, func, p):
     """Of condensates on a line, coupled levels and bosons on sites."""
     module, name = func.split(".", 1)
@@ -153,6 +188,9 @@ def evaluate(qm, func, p):
         return np.imag(v) if func.endswith("_im") else np.real(v)
     if module == "feedback":
         return _watched(qm, func[9:], p)
+    if module == "fluid":
+        v = _fluid(qm, func[6:].removesuffix("_re").removesuffix("_im"), p)
+        return np.imag(v) if func.endswith("_im") else np.real(v)
     mh = _mp(p, "m", "hbar")
     if func.startswith("units."):
         _, system, field = func.split(".")
@@ -239,7 +277,7 @@ def evaluate(qm, func, p):
         case "evolve2d.step_re" | "evolve2d.step_im":
             V, start, A = np.array(p["V"]), np.array(p["start"]), [np.array(a) for a in p["A"]] if "A" in p else None
             g = qm.Grid2D.periodic(V.shape, p["length"])
-            v = qm.evolve2d.split_step(g, V, p["dt"], A=A, **mh).step(start, p["steps"])[tuple(p["at"])]
+            v = qm.evolve2d.split_step(g, V, p["dt"], A=A, **mh, **_mp(p, "g")).step(start, p["steps"])[tuple(p["at"])]
             return v.real if func.endswith("re") else v.imag
         case "evolve2d.flux_tube":
             g = qm.Grid2D.periodic(p["n"], p["length"])
@@ -384,5 +422,5 @@ def test_every_function_is_covered():
                                                         "hydrogen", "qubit", "bell", "eraser", "ghost", "paths",
                                                         "hom", "frames", "lattice", "grover", "shor", "ions", "zeno", "hbt", "spin", "condensate", "teleport", "bragg",
                                                         "solve1d", "solve2d", "evolve1d", "evolve2d", "phase_space",
-                                                        "matrix", "density", "lindblad", "feedback", "fock", "cavity", "condensate1d", "coupled1d", "levels", "hubbard"}
+                                                        "matrix", "density", "lindblad", "feedback", "fluid", "fock", "cavity", "condensate1d", "coupled1d", "levels", "hubbard"}
     assert not math.isnan(len(ROWS))

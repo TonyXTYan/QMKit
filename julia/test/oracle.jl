@@ -49,6 +49,34 @@ function small(family, name, p)
     return name == "level" ? qm.levels(atom, p["n"])[p["upper"]+1] : qm.excited(atom, qm.Fock.coherent(p["alpha"], p["size"]).psi, p["t"])
 end
 
+"Of a flat quantum fluid."
+function fluid(name, p)
+    startswith(name, "flat") && return getproperty(qm.Fluid.flat(; pick(p, :a, :omega, :m, :hbar)...), Symbol(name[6:end]))
+    name == "box" && return qm.Fluid.box(qm.Grid2D(n = p["n"], length = p["length"]), p["side"], p["height"]; edge = p["edge"])[index(p)]
+    plane(key) = haskey(p, key) ? permutedims(reduce(hcat, Vector{Float64}.(p[key]))) : nothing
+    psi = haskey(p, "psi") ? table(p["psi"]) : zeros(8, 4)
+    gas = qm.Fluid.gas(qm.Grid2D(n = size(psi), length = Tuple(p["length"])); pick(p, :g, :density, :m, :hbar)...)
+    V = plane("V")
+    startswith(name, "spectra") && return getproperty(qm.spectra(gas, psi; inside = plane("inside")), Symbol(name[9:end]))[p["ring"]+1]
+    startswith(name, "flux") && return getproperty(qm.flux(gas, psi, [p["scale"]]; V, loop = plane("loop")), Symbol(name[6:end]))[1]
+    if startswith(name, "vortices")
+        found = qm.vortices(gas, psi)
+        return name == "vortices.count" ? length(found) : getproperty(found[p["at"]+1], Symbol(name[10:end]))
+    end
+    name == "frequency" && return qm.frequency(gas, p["k"])
+    name == "fastest_fading" && return qm.fastest_fading(gas, p["k"], p["time"])
+    name == "energy" && return qm.energy(gas, psi; V)
+    name in ("settle_re", "settle_im") && return part(name, qm.settle(gas, psi, V, p["time"])[index(p)])
+    name in ("imprint_re", "imprint_im") &&
+        return part(name, qm.imprint(gas, psi, [(x = v["x"], y = v["y"], sign = v["sign"]) for v in p["vortices"]], p["side"])[index(p)])
+    if name == "loop"
+        watch = qm.Fluid.loop(gas, k -> p["rate"] * exp(-k^2), p["time"]; most = p["most"])
+        @assert iszero(qm.look(watch, abs2.(psi)))
+        return qm.look(watch, abs2.(psi) .+ plane("change"))[index(p)]
+    end
+    return getproperty(gas, Symbol(name))
+end
+
 "Of an oscillator that is watched and steered."
 function watched(name, p)
     atom = qm.Feedback.oscillator(; pick(p, :strength, :efficiency, :heating, :omega, :m, :hbar)...)
@@ -131,6 +159,7 @@ function evaluate(func, p)
         return endswith(func, "_im") ? imag(small(family, chopsuffix(name, "_im"), p)) : real(small(family, chopsuffix(name, "_re"), p))
     end
     family == "feedback" && return watched(name, p)
+    family == "fluid" && return fluid(name, p)
     if family == "units"
         system, field = split(name, ".")
         return getproperty(getproperty(qm.Units, Symbol(system)), Symbol(field))

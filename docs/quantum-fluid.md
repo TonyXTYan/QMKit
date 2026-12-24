@@ -200,14 +200,215 @@ each atom, with the standard error of `up`:
 
 `tests/reference/stirring.mjs` does one of these runs. The wide box takes some minutes.
 
+## In every language
+
+The parts that do not belong to the demo alone are in the library, as [`fluid`](../spec/api.md#fluid), in Python, JavaScript, Rust, Julia and the Wolfram Language. There the units are yours: `gas` takes `g`, the usual density, `m` and `hbar`, and
+with none of them given it counts in the fluid's own units like `js/fluid.js`. For the atoms of the demo:
+
+```python
+import numpy as np
+import qmkit as qm
+
+rubidium = {"m": 1.44316e-25, "hbar": 1.054572e-34}                       # in SI units
+squeezed = qm.fluid.flat(a=5.31e-9, omega=2 * np.pi * 4000, **rubidium)
+squeezed["strength"]                                                      # 0.1561, which is g̃
+real = qm.fluid.gas(qm.Grid2D.periodic(n=64, length=20e-6), g=squeezed["g"], density=60e12, **rubidium)
+1e6 * real.healing                                                        # 0.327, in µm
+1e3 * real.speed                                                          # 2.236, in mm/s
+```
+
+```js
+import * as qm from "./qmkit.js";
+
+const rb = { m: 1.44316e-25, hbar: 1.054572e-34 };                        // in SI units
+const squeezed = qm.fluid.flat({ a: 5.31e-9, omega: 2 * Math.PI * 4000, ...rb });
+squeezed.strength;                                                        // 0.1561, which is g̃
+const real = qm.fluid.gas({ grid: qm.Grid2D.periodic({ n: 64, length: 20e-6 }), g: squeezed.g, density: 60e12, ...rb });
+1e6 * real.healing;                                                       // 0.327, in µm
+1e3 * real.speed;                                                         // 2.236, in mm/s
+```
+
+```julia
+import QMKit as qm
+
+rubidium = (m = 1.44316e-25, hbar = 1.054572e-34)                         # in SI units
+squeezed = qm.Fluid.flat(; a = 5.31e-9, omega = 2π * 4000, rubidium...)
+squeezed.strength                                                         # 0.1561, which is g̃
+real_gas = qm.Fluid.gas(qm.Grid2D(n = 64, length = 20e-6); g = squeezed.g, density = 60e12, rubidium...)
+1e6 * real_gas.healing                                                    # 0.327, in µm
+1e3 * real_gas.speed                                                      # 2.236, in mm/s
+```
+
+```wl
+Needs["QMKit`"];
+
+rubidium = Sequence["m" -> 1.44316*^-25, "hbar" -> 1.054572*^-34];        (* in SI units *)
+squeezed = FluidFlat[5.31*^-9, 2 Pi 4000, rubidium];
+squeezed["strength"]                                                      (* 0.1561, which is g̃ *)
+real = FluidGas[Grid2DPeriodic[64, 20*^-6], squeezed["g"], 60*^12, rubidium];
+10^6 real["healing"]                                                      (* 0.327, in µm *)
+10^3 real["speed"]                                                        (* 2.236, in mm/s *)
+```
+
+Now a small box of the fluid with a pair of vortices, and a loop that takes the long sound out. `evolve2d` takes the steps, with `g`, and `potential` gives the same steps in another potential:
+
+```python
+grid = qm.Grid2D.periodic(n=64, length=64)
+fluid = qm.fluid.gas(grid)                                                # g = density = m = ħ = 1
+fluid.longest_step                                                        # 0.2657
+walls = qm.fluid.box(grid, side=48, height=5)
+inside = walls < 0.05
+start = fluid.settle(np.sqrt(np.clip(1 - walls, 0, 1)), walls, time=12)   # at rest between the walls
+start = fluid.imprint(start, [{"x": 0, "y": -6, "sign": 1}, {"x": 0, "y": 6, "sign": -1}], side=48)
+
+still = qm.evolve2d.split_step(grid, walls, dt=0.25, g=1)
+loop = fluid.loop(rate=lambda k: 0.05 if k < 0.75 else 0, time=0.5)       # a look every two steps
+psi, now = start, still
+for _ in range(100):
+    psi = now.step(psi, 2)
+    answer = loop.look(np.abs(psi) ** 2)
+    now = still.potential(walls + answer)
+
+[v["sign"] for v in sorted(fluid.vortices(psi, inside), key=lambda v: v["y"])]   # [1, -1]
+parts, free = fluid.spectra(psi, inside), fluid.spectra(still.step(start, 200), inside)
+sum(parts["sound"]) * parts["k"][1]                                       # 0.0696
+sum(free["sound"]) * free["k"][1]                                         # 0.171  without the loop
+sum(parts["vortical"]) * parts["k"][1]                                    # 13.96
+sum(free["vortical"]) * free["k"][1]                                      # 13.86
+fluid.flux(psi, [0.2], walls, answer)["held"][0]                          # 2.330
+```
+
+```js
+const grid = qm.Grid2D.periodic({ n: 64, length: 64 });
+const fluid = qm.fluid.gas({ grid });                                     // g = density = m = ħ = 1
+fluid.longestStep;                                                        // 0.2657
+const walls = qm.fluid.box({ grid, side: 48, height: 5 });
+const inside = walls.map((v) => (v < 0.05 ? 1 : 0));
+let start = fluid.settle(walls.map((v) => Math.sqrt(Math.min(Math.max(1 - v, 0), 1))), { V: walls, time: 12 });  // at rest between the walls
+start = fluid.imprint(start, { vortices: [{ x: 0, y: -6, sign: 1 }, { x: 0, y: 6, sign: -1 }], side: 48 });
+
+const still = qm.evolve2d.splitStep({ grid, V: walls, dt: 0.25, g: 1 });
+const loop = fluid.loop({ rate: (k) => (k < 0.75 ? 0.05 : 0), time: 0.5 }); // a look every two steps
+let [psi, now, answer] = [start, still, null];
+for (let i = 0; i < 100; i++) {
+  psi = now.step(psi, 2);
+  answer = loop.look(psi.re.map((a, q) => a * a + psi.im[q] ** 2));
+  now = still.potential(walls.map((v, q) => v + answer[q]));
+}
+
+fluid.vortices(psi, { inside }).toSorted((a, b) => a.y - b.y).map((v) => v.sign);   // [1, -1]
+const [parts, free] = [fluid.spectra(psi, { inside }), fluid.spectra(still.step(start, 200), { inside })];
+const all = (list) => list.reduce((a, b) => a + b);
+all(parts.sound) * parts.k[1];                                            // 0.0696
+all(free.sound) * free.k[1];                                              // 0.171  without the loop
+all(parts.vortical) * parts.k[1];                                         // 13.96
+all(free.vortical) * free.k[1];                                           // 13.86
+fluid.flux(psi, [0.2], { V: walls, loop: answer }).held[0];               // 2.330
+```
+
+```julia
+grid = qm.Grid2D(n = 64, length = 64)
+fluid = qm.Fluid.gas(grid)                                                # g = density = m = ħ = 1
+fluid.longest_step                                                        # 0.2657
+walls = qm.Fluid.box(grid, 48, 5)
+inside = walls .< 0.05
+start = qm.settle(fluid, sqrt.(clamp.(1 .- walls, 0, 1)), walls, 12)      # at rest between the walls
+start = qm.imprint(fluid, start, [(x = 0, y = -6, sign = 1), (x = 0, y = 6, sign = -1)], 48)
+
+still = qm.Evolve2D.split_step(grid, walls, 0.25; g = 1)
+function calm(psi)
+    watch = qm.Fluid.loop(fluid, k -> k < 0.75 ? 0.05 : 0, 0.5)           # a look every two steps
+    now, answer = still, zero(walls)
+    for _ in 1:100
+        psi = qm.step(now, psi, 2)
+        answer = qm.look(watch, abs2.(psi))
+        now = qm.potential(still, walls .+ answer)
+    end
+    psi, answer
+end
+psi, answer = calm(start);
+
+[v.sign for v in sort(qm.vortices(fluid, psi; inside), by = v -> v.y)]    # [1, -1]
+parts, free = qm.spectra(fluid, psi; inside), qm.spectra(fluid, qm.step(still, start, 200); inside)
+sum(parts.sound) * parts.k[2]                                             # 0.0696
+sum(free.sound) * free.k[2]                                               # 0.171  without the loop
+sum(parts.vortical) * parts.k[2]                                          # 13.96
+sum(free.vortical) * free.k[2]                                            # 13.86
+qm.flux(fluid, psi, [0.2]; V = walls, loop = answer).held[1]              # 2.330
+```
+
+```wl
+grid = Grid2DPeriodic[64, 64];
+fluid = FluidGas[grid];                                                   (* g = density = m = ħ = 1 *)
+fluid["longest_step"]                                                     (* 0.2657 *)
+walls = FluidBox[grid, 48, 5];
+inside = UnitStep[0.05 - walls];
+start = fluid["settle", Sqrt[Clip[1 - walls, {0, 1}]], walls, 12];        (* at rest between the walls *)
+start = fluid["imprint", start, {<|"x" -> 0, "y" -> -6, "sign" -> 1|>, <|"x" -> 0, "y" -> 6, "sign" -> -1|>}, 48];
+
+still = now = Evolve2DSplitStep[grid, walls, 1/4, "g" -> 1];
+loop = fluid["loop", If[# < 0.75, 0.05, 0] &, 1/2];                       (* a look every two steps *)
+psi = start;
+Do[psi = now["step", psi, 2]; {answer, loop} = loop["look", Abs[psi]^2]; now = still["potential", walls + answer], {100}];
+
+SortBy[fluid["vortices", psi, inside], #y &][[All, "sign"]]               (* {1, -1} *)
+{parts, free} = {fluid["spectra", psi, inside], fluid["spectra", still["step", start, 200], inside]};
+Total[parts["sound"]] parts["k"][[2]]                                     (* 0.0696 *)
+Total[free["sound"]] free["k"][[2]]                                       (* 0.171  without the loop *)
+Total[parts["vortical"]] parts["k"][[2]]                                  (* 13.96 *)
+Total[free["vortical"]] free["k"][[2]]                                    (* 13.86 *)
+fluid["flux", psi, {0.2}, walls, answer]["held"][[1]]                     (* 2.330 *)
+```
+
+```rust
+use qmkit_core::fluid::{walls, Gas, Loop, Vortex};
+use qmkit_core::{evolve2d::SplitStep, Grid2D, C64};
+
+fn main() -> qmkit_core::Result<()> {
+    let grid = Grid2D::periodic([64, 64], [64.0, 64.0], [0.0, 0.0])?;
+    let gas = Gas::new(&grid, 1.0, 1.0, 1.0, 1.0)?; // g, density, m, hbar
+    let v = walls(&grid, 48.0, 5.0, 1.0)?;
+    let inside: Vec<f64> = v.iter().map(|v| f64::from(*v < 0.05)).collect();
+    let rest: Vec<C64> = v.iter().map(|v| C64::new((1.0 - v).clamp(0.0, 1.0).sqrt(), 0.0)).collect();
+    let pair = [Vortex { x: 0.0, y: -6.0, sign: 1 }, Vortex { x: 0.0, y: 6.0, sign: -1 }];
+    let mut psi = gas.imprint(&gas.settle(&rest, &v, 12.0)?, &pair, 48.0)?;
+
+    let mut stepper = SplitStep::new(&grid, &v, 0.25, 1.0, 1.0, None, None)?.with_push(1.0)?;
+    let mut watch = Loop::new(&gas, |k| if k < 0.75 { 0.05 } else { 0.0 }, 0.5, f64::INFINITY, 0)?;
+    for _ in 0..100 {
+        psi = stepper.step(&psi, 2, None)?;
+        let density: Vec<f64> = psi.iter().map(C64::norm_sqr).collect();
+        let answer = watch.look(&density)?;
+        stepper.set_potential(&v.iter().zip(&answer).map(|(v, a)| v + a).collect::<Vec<_>>())?;
+    }
+    let parts = gas.spectra(&psi, Some(&inside))?;
+    assert_eq!(gas.vortices(&psi, Some(&inside))?.len(), 2);
+    assert_eq!(format!("{:.4}", parts.sound.iter().sum::<f64>() * parts.k[1]), "0.0696");
+    Ok(())
+}
+```
+
+What stays with the demo is the loop with a camera, the warm cloud, the beams that move, the scales of rubidium as the demo shows them, and the picture. In a page the steps and the loop can go on the graphics card, with ψ staying there until it is asked for
+([API](../spec/api.md#on-the-gpu-jsqmkit-webgpujs)):
+
+```js
+import { splitStep } from "./qmkit-webgpu.js";
+const card = await splitStep({ grid, V: walls, dt: 0.25, g: 1 });         // or JavaScript, where there is no WebGPU
+card.load(start);
+card.follow(fluid.loop({ rate: (k) => (k < 0.75 ? 0.05 : 0), time: 0.5 }), 2);
+card.run(200);
+(await card.interleaved()).length;                                        // 8192, the real and imaginary parts in turn
+```
+
 ## What is left out
 
 - Any other atom. `scales({ density, squeeze, m, a })` takes the mass and the scattering length of one.
 - Loss of atoms, a warm cloud that moves, and the third direction, which is safe to leave out as long as μ is well below ħω of the squeeze: 27% at the start.
-- Python, Rust, Julia and Wolfram. If the parts prove useful, this is a sensible order for the library: `g` in `evolve2d`, then the spectra and the vortices, then the loop, then the flow between scales.
-- A graphics card. JavaScript takes about 3 ms for a step on 256 × 256 points.
+- Threads. The site cannot offer the shared memory that they need in a browser.
+- C or C++. The same step in C++, timed beside the Rust version, is as fast outside a browser and up to a fifth faster in one, which is not worth a sixth language: see [the benchmark](../demos/gpu/README.md#c-beside-rust).
 
 ## Tests
 
+The library's part is held to the same reference values in every language, from sums over waves written out in full in [`oracle/generate.py`](../oracle/generate.py) without a fast transform, and to what has to hold for any fluid: the energies by scale add up to `energy`, the flow between scales to its rate of change, and the loop leaves vortices alone.
 `node tests/js/quantum-fluid.test.mjs` compares the steps, the spectra and the flow between scales with `tests/reference/fluid.py`, written apart from the module with NumPy, and the physics with what is known: the frequency of sound, its fading and growing in the
 loop, the speed of a pair of vortices between walls, the spectrum of a core, the warmth of waves under a camera, and energy, atoms and the budget between scales, which have to add up.

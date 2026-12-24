@@ -2,7 +2,7 @@
 //! evolution, and the physics behind the demo gallery (phase space, hydrogen, a driven qubit, a Bell test, a
 //! quantum eraser, ghost imaging, paths, two-photon interference, quantum reference frames, a tilted lattice,
 //! Grover's search, Shor's algorithm, a trapped-ion gate, the quantum Zeno effect, correlated atoms, large spins,
-//! a condensate, teleportation and Bragg pulses), and small systems of any kind: Hermitian matrices, levels
+//! a condensate, teleportation and Bragg pulses), a flat quantum fluid, and small systems of any kind: Hermitian matrices, levels
 //! that change in time, density matrices with loss, continuous measurement and feedback, number states,
 //! and bosons on a few sites.
 //!
@@ -13,10 +13,13 @@
 // Comparisons are written `!(x > 0.0)` on purpose: unlike `x <= 0.0` they also reject a NaN.
 #![allow(clippy::neg_cmp_op_on_partial_ord, clippy::nonminimal_bool)]
 
-/// Runs the Rust in the guide, so that it stays right.
+/// Runs the Rust in the guides, so that it stays right.
 #[cfg(doctest)]
 #[doc = include_str!("../../../docs/feedback.md")]
 struct Guide;
+#[cfg(doctest)]
+#[doc = include_str!("../../../docs/quantum-fluid.md")]
+struct FluidGuide;
 
 pub mod bell;
 pub mod bragg;
@@ -28,6 +31,7 @@ pub mod eraser;
 pub mod evolve1d;
 pub mod evolve2d;
 pub mod feedback;
+pub mod fluid;
 pub mod fock;
 pub mod fourier;
 pub mod frames;

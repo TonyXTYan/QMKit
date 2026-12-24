@@ -4,7 +4,9 @@ Every number comes from `qmkit-core` through the private extension `_qmkit_rs`, 
 wasm build. This package only converts arguments and results to and from NumPy.
 """
 
+import copy
 import math
+from collections import deque
 from dataclasses import dataclass
 
 import numpy as np
@@ -12,7 +14,7 @@ import numpy as np
 from . import _qmkit_rs
 
 __version__ = _qmkit_rs.__version__
-__all__ = ["Grid", "Grid2D", "Hydrogen", "Superposition", "bell", "bragg", "cavity", "condensate", "conventions", "density", "eraser", "evolve1d", "evolve2d", "feedback", "fock", "fourier",
+__all__ = ["Grid", "Grid2D", "Hydrogen", "Superposition", "bell", "bragg", "cavity", "condensate", "conventions", "density", "eraser", "evolve1d", "evolve2d", "feedback", "fluid", "fock", "fourier",
            "frames", "ghost", "grover", "hbt", "hom", "hubbard", "hydrogen", "ions", "lattice", "levels", "lindblad", "matrix", "packets", "paths", "phase_space", "qubit",
            "scatter", "shor", "solve1d", "solve2d", "spin", "superpose", "teleport", "uncertainty", "units", "wells", "zeno"]
 
@@ -23,7 +25,7 @@ _OP = dict(grid_axes=1, to_k=2, from_k=3, norm=4, normalize=5, overlap=6, moment
            wigner=100, cat=101, hydrogen=110, qubit=120, bell=130, eraser=140, ghost=150,
            paths=160, hom=170, frames=180, lattice=190, zeno=200,
            grover=300, shor=310, ions=320, hbt=330, spin=340, condensate=350, teleport=360, bragg=370,
-           matrix=400, density=410, lindblad=420, fock=430, cavity=440, levels=450, hubbard=460, uncertainty=470, conventions=480, feedback=490)
+           matrix=400, density=410, lindblad=420, fock=430, cavity=440, levels=450, hubbard=460, uncertainty=470, conventions=480, feedback=490, fluid=500)
 
 
 def _flat(parts, out):
@@ -713,16 +715,21 @@ evolve1d = _Evolve1d()
 
 # --- evolve2d ----------------------------------------------------------------------------------------------------------
 class SplitStep2D:
-    def __init__(self, grid, V, dt, m=1.0, hbar=1.0, mask=None, A=None):
+    def __init__(self, grid, V, dt, m=1.0, hbar=1.0, mask=None, A=None, g=0.0):
         if not isinstance(grid, Grid2D):
             raise ValueError("evolve2d needs a Grid2D made by qmkit_rs")
-        self.grid, self.dt, self.m, self.hbar = grid, float(dt), float(m), float(hbar)
+        self.grid, self.dt, self.m, self.hbar, self.g = grid, float(dt), float(m), float(hbar), float(g)
         self._v = grid._check(np.asarray(V, dtype=float))
         self._mask = None if mask is None else grid._check(np.asarray(mask, dtype=float))
         if A is not None and len(A) != 2:
             raise ValueError("A must be a pair of arrays")
         self._a = [] if A is None else [grid._check(np.asarray(a, dtype=float)) for a in A]
         self.step(np.zeros(grid.shape), 1)  # check the arguments now rather than at the first step
+
+    def potential(self, V):
+        other = copy.copy(self)
+        other._v = self.grid._check(np.asarray(V, dtype=float))
+        return other
 
     def step(self, psi, steps=1, absorbed=None):
         steps = _positive_int("steps", steps)
@@ -731,7 +738,7 @@ class SplitStep2D:
             g._check(absorbed)
         fields = [self._v] + ([] if self._mask is None else [self._mask]) + self._a
         flags = [float(self._mask is not None), float(bool(self._a))]
-        v = _call("split_step_2d", g._hdr, self.dt, self.m, self.hbar, steps, flags, fields, _parts(g._check(psi)))
+        v = _call("split_step_2d", g._hdr, self.dt, self.m, self.hbar, self.g, steps, flags, fields, _parts(g._check(psi)))
         size = g.nx * g.ny
         if absorbed is not None and self._mask is not None:
             absorbed += v[2 * size:].reshape(g.shape)
@@ -742,8 +749,8 @@ class _Evolve2d:
     SplitStep = SplitStep2D
 
     @staticmethod
-    def split_step(grid, V, dt, m=1.0, hbar=1.0, mask=None, A=None):
-        return SplitStep2D(grid, V, dt, m, hbar, mask, A)
+    def split_step(grid, V, dt, m=1.0, hbar=1.0, mask=None, A=None, g=0.0):
+        return SplitStep2D(grid, V, dt, m, hbar, mask, A, g)
 
     @staticmethod
     def absorbing_mask(grid, width):
@@ -1722,6 +1729,99 @@ class _Feedback:
 
 
 feedback = _Feedback()
+
+
+# --- a flat quantum fluid -----------------------------------------------------------------------------------------------
+def _listed(vortices):
+    return [len(vortices), [[v["x"], v["y"], v["sign"]] for v in vortices]]
+
+
+class FluidGas:
+    def __init__(self, grid, g=1.0, density=1.0, m=1.0, hbar=1.0):
+        if not isinstance(grid, Grid2D):
+            raise ValueError("fluid needs a Grid2D made by qmkit_rs")
+        self.grid, self.g, self.density, self.m, self.hbar = grid, float(g), float(density), float(m), float(hbar)
+        self.mu, self.healing, self.speed, self.longest_step = self._ask(3).tolist()
+
+    def _ask(self, what, *parts):
+        return _call("fluid", what, self.grid._hdr, self.g, self.density, self.m, self.hbar, *parts)
+
+    def _field(self, f):
+        return [0.0] if f is None else [1.0, self.grid._check(np.asarray(f, dtype=float))]
+
+    def _psi(self, psi):
+        return _parts(self.grid._check(psi))
+
+    def frequency(self, k):
+        return _real_or_array(k, self._ask(4, k))
+
+    def fastest_fading(self, k, time):
+        return _real_or_array(k, self._ask(5, time, k))
+
+    def energy(self, psi, V=None):
+        return float(self._ask(6, self._field(V), self._psi(psi))[0])
+
+    def spectra(self, psi, inside=None):
+        v = self._ask(7, self._field(inside), self._psi(psi)).reshape(5, -1)
+        return dict(zip(("k", "vortical", "sound", "pressure", "squeezed"), v))
+
+    def vortices(self, psi, inside=None):
+        v = self._ask(8, self._field(inside), self._psi(psi)).reshape(-1, 3)
+        return [{"x": x, "y": y, "sign": int(sign)} for x, y, sign in v.tolist()]
+
+    def flux(self, psi, scales, V=None, loop=None):
+        scales = np.atleast_1d(np.asarray(scales, dtype=float))
+        v = self._ask(9, len(scales), scales, self._field(V), self._field(loop), self._psi(psi)).reshape(-1, 5)
+        return dict(zip(("held", "up", "pressure", "beams", "loop"), v.T))
+
+    def loop(self, rate, time, most=math.inf, delay=0):
+        return _FluidLoop(self, rate, time, most, delay)
+
+    def imprint(self, psi, vortices, side):
+        return _halves(self._ask(11, side, _listed(vortices), self._psi(psi))).reshape(self.grid.shape)
+
+    def settle(self, psi, V, time):
+        return _halves(self._ask(12, time, self.grid._check(np.asarray(V, dtype=float)), self._psi(psi))).reshape(self.grid.shape)
+
+
+class _FluidLoop:
+    def __init__(self, gas, rate, time, most, delay):
+        if isinstance(delay, bool) or int(delay) != delay or delay < 0:
+            raise ValueError(f"delay must be a whole number from 0, got {delay!r}")
+        self.time, self.most, self.delay = float(time), float(most), int(delay)
+        kx, ky = (2 * math.pi * np.fft.fftfreq(a.n, a.dx) for a in (gas.grid.gx, gas.grid.gy))
+        k = np.hypot(kx[:, None], ky[None, :]).ravel()[1:]
+        self._rates = np.array([rate(float(v)) for v in k], dtype=float) if callable(rate) else np.full(k.shape, float(rate))
+        self._gas, self._last, self._waiting = gas, None, deque()
+        self._answer(np.zeros(gas.grid.shape), np.zeros(gas.grid.shape))  # check the arguments now rather than at the second look
+
+    def _answer(self, last, now):
+        return self._gas._ask(10, self.time, self.most, self._rates, last, now).reshape(now.shape)
+
+    def look(self, density):
+        now = np.array(self._gas.grid._check(np.asarray(density, dtype=float)))
+        last, self._last = self._last, now
+        self._waiting.append(np.zeros(now.shape) if last is None else self._answer(last, now))
+        return self._waiting.popleft() if len(self._waiting) > self.delay else np.zeros(now.shape)
+
+
+class _Fluid:
+    gas = FluidGas
+
+    @staticmethod
+    def flat(a, omega, m=1.0, hbar=1.0):
+        return dict(zip(("thickness", "strength", "g"), _call("fluid", 0, a, omega, m, hbar).tolist()))
+
+    @staticmethod
+    def box(grid, side, height, edge=1.0):
+        return _call("fluid", 1, grid._hdr, side, height, edge).reshape(grid.shape)
+
+    @staticmethod
+    def likeness(vortices):
+        return _one("fluid", 2, _listed(vortices))
+
+
+fluid = _Fluid()
 
 
 # --- number states -----------------------------------------------------------------------------------------------------

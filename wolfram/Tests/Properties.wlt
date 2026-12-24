@@ -323,6 +323,36 @@ VerificationTest[With[{g = GridPeriodic[8, 1], v = ConstantArray[0, 8]}, {refuse
     refused[LevelsFollow[IdentityMatrix[2] &, {}]], refused[HubbardChain[0, 2]], refused[HubbardChain[2, 2, -1]], refused[HubbardChain[9, 9]], refused[HubbardChain[1, 201]], refused[HubbardChain[2, 2]["numbers", {1, 0}]], refused[HubbardLobe[1/2, 0]]}],
   ConstantArray[True, 18], TestID -> "condensates, levels and sites refuse wrong input"]
 
+(* A flat quantum fluid. *)
+VerificationTest[Module[{r = FluidGas[Grid2DPeriodic[16, 16], g, n, m, h], flat, positive = {g > 0, n > 0, m > 0, h > 0, k > 0, t > 0, w > 0, a > 0}, c}, flat = FluidFlat[a, w, m, h]; c = r["speed"];
+    {FullSimplify[r["healing"] c m/h, positive], FullSimplify[flat["strength"] - Sqrt[8 Pi] a/flat["thickness"], positive], FullSimplify[r["frequency", k]^2 - (c k)^2 (1 + (k r["healing"])^2/4), positive]}],
+  {1, 0, 0}, TestID -> "a flat quantum fluid, as formulas"]
+VerificationTest[Module[{grid = Grid2DPeriodic[64, 64, {3, -5}], gas, V, inside, want, start, found, psi, first, norm, open, stepper, watch, push},
+    gas = FluidGas[grid, 2, 1/2]; V = FluidBox[grid, 48, 5]; inside = 1 - UnitStep[V - 0.02];
+    want = {<|"x" -> -7.3, "y" -> 6.2, "sign" -> 1|>, <|"x" -> 12.4, "y" -> -14.6, "sign" -> -1|>, <|"x" -> 18., "y" -> 9.1, "sign" -> -1|>};
+    start = gas["imprint", gas["settle", Sqrt[Clip[(1 - V)/2, {0, 1}]], V, 12], want, 48];
+    found = SortBy[gas["vortices", start, inside], #x &];
+    psi = gas["settle", start, V, 3]; first = gas["energy", psi, V]; norm = grid["norm", psi];
+    stepper = open = Evolve2DSplitStep[grid, V, 1/4, "g" -> 2]; watch = gas["loop", 0.05 Exp[-(#/0.75)^6] &, 1/2];
+    Do[psi = stepper["step", psi, 2]; {push, watch} = watch["look", Abs[psi]^2]; stepper = open["potential", V + push], {60}];
+    {found[[All, "sign"]], Max[Abs[Values[found] - Values[want]]] < 0.1, FluidLikeness[want], gas["energy", psi, V] < first - 0.01, Length[gas["vortices", psi, inside]], near[grid["norm", psi], norm, 10^-10]}],
+  {{1, -1, -1}, True, 2/3, True, 3, True}, TestID -> "a loop calms a fluid and leaves its vortices"]
+VerificationTest[Module[{grid = Grid2DPeriodic[{32, 64}, {20, 30}], gas, ripple, psi, U, W, parts, flux, held, wild},
+    gas = FluidGas[grid, 0.9, 1.2, 0.8, 1.1];
+    ripple[a_, b_, by_] := by Table[Cos[2. Pi (a i/32 + b j/64) + a - b/3], {i, 0, 31}, {j, 0, 63}];
+    psi = 1.1 + ripple[1, 0, 0.1] + ripple[1, 2, 0.08] + I (ripple[0, 1, 0.1] + ripple[2, -1, 0.05]); U = ripple[1, 1, 0.2]; W = ripple[2, 1, 0.1];
+    parts = gas["spectra", psi]; flux = gas["flux", psi, {0.4, 0.9}, U, W];
+    held = gas["flux", Evolve2DSplitStep[grid, U + W, # 0.004, 0.8, 1.1, "g" -> 0.9]["step", psi], {0.4, 0.9}]["held"] & /@ {-1, 1};
+    SeedRandom[1]; wild = RandomComplex[{-1 - I, 1 + I}, {32, 64}];
+    {near[Total[Total[parts /@ {"vortical", "sound", "pressure", "squeezed"}]] parts["k"][[2]], gas["energy", psi], 10^-7],
+     near[Total[flux /@ {"up", "pressure", "beams", "loop"}], (Last[held] - First[held])/0.008, 2 10^-3], Total[gas["vortices", wild][[All, "sign"]]]}],
+  {True, True, 0}, TestID -> "a fluid's energies and the flow between its scales add up"]
+VerificationTest[Module[{grid = Grid2DPeriodic[{16, 32}, {20, 30}], gas, one = ConstantArray[1, {16, 32}], v = <|"x" -> 1, "y" -> 1, "sign" -> 1|>}, gas = FluidGas[grid];
+    {refused[FluidGas[grid, 0]], refused[FluidGas[Grid2DPeriodic[{12, 16}, 8]]], refused[FluidBox[grid, 0, 5]], refused[FluidFlat[1, 0]], refused[gas["energy", IdentityMatrix[3]]], refused[gas["energy", one, IdentityMatrix[3]]],
+     refused[gas["flux", one, {0}]], refused[gas["loop", 1, 0]], refused[gas["loop", 1, 1, "delay" -> -1]], refused[gas["loop", 1, 1]["look", IdentityMatrix[3]]], refused[gas["settle", one, one, 0]],
+     refused[gas["imprint", one, {<|v, "x" -> 9|>}, 12]], refused[gas["imprint", one, {<|v, "sign" -> 3|>}, 12]], refused[gas["fastest_fading", 1, 0]], refused[Evolve2DSplitStep[grid, one, 1]["potential", IdentityMatrix[3]]]}],
+  ConstantArray[True, 15], TestID -> "a fluid refuses wrong input"]
+
 (* Units, errors and conventions. *)
 VerificationTest[Module[{rb = UnitsRecoil[86.909180527, 2 Pi/0.780241209686, UnitsLabAtom], all},
     all = {UnitsSI, UnitsEVNMFS, UnitsAtomic, UnitsLabAtom, UnitsRelativistic["eV"], UnitsRelativistic["TeV"]};
