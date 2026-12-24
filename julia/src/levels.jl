@@ -44,13 +44,16 @@ function evolve(H, psi, times; hbar = 1, start = 0, step = nothing)
     isnothing(step) || @positive step
     all(isfinite, times) && isfinite(start) && issorted([start; times]) || invalid("times must run from the start on and never go back")
     psi = complex(float(state(psi)))
-    now, size = float(start), norm(psi)
-    span = isempty(times) ? zero(now) : last(times) - now
+    # Time counts from the start, because a short step added to a large time would be rounded, or lost.
+    now, size = zero(float(start)), norm(psi)
+    span = isempty(times) ? now : float(last(times) - start)
+    isnothing(step) || span + step != span || invalid("step is too short to count beside the time from the start to the last of the times")
     most = d = isnothing(step) ? span / 100 : float(step)
-    return map(times) do until
+    return map(times) do time
+        until = float(time - start)
         while now < until
             h = min(d, until - now)
-            here = (hermitian(H(now + h * s), "H", length(psi)) for s in (0.5 - NODE, 0.5, 0.5 + NODE))
+            here = (hermitian(H(start + (now + h * s)), "H", length(psi)) for s in (0.5 - NODE, 0.5, 0.5 + NODE))
             fine, rough = magnus(here..., h / hbar)
             error = norm((fine - rough) * psi) / size
             isfinite(error) || invalid("H is too large")
@@ -61,7 +64,7 @@ function evolve(H, psi, times; hbar = 1, start = 0, step = nothing)
             end
             psi = turned(fine, psi)
             cut = h == until - now
-            now = cut ? float(until) : now + h
+            now = cut ? until : now + h
             # A step cut short by the time asked for says nothing about the next, unless it was too long already.
             (!cut || change < 1) && (d = min(most, h * change))
         end

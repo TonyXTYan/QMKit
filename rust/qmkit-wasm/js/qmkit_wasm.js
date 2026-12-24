@@ -1224,10 +1224,11 @@ export function load(bytes) {
       let state = halves(call(OP.matrix, 1, numbers(one), numbers(psi), 1, 0)); // which checks it
       const first = call(OP.levels, 0, hbar, start, step ?? 0, Array.from(times));
       let [pace, nodes] = [first.slice(0, 4), Array.from(first.slice(4))];
-      return Array.from(times, (until) => {
+      return Array.from(times, (time) => {
+        const until = time - start; // the pace counts from the start
         while (pace[0] < until) {
           const d = Math.min(pace[1], until - pace[0]);
-          const v = call(OP.levels, 1, pace, until, hbar, numbers(state), nodes.map((s) => numbers(H(pace[0] + d * s))));
+          const v = call(OP.levels, 1, pace, until, hbar, numbers(state), nodes.map((s) => numbers(H(start + (pace[0] + d * s)))));
           pace = v.slice(1, 5);
           if (v[0]) state = halves(v.slice(5));
         }

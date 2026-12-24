@@ -1916,6 +1916,30 @@ def test_levels_under_a_changing_matrix(qm):
     assert qm.levels.evolve(lambda t: H, some_matrix(rng, 5)[0], []).shape == (0, 5)
 
 
+def test_levels_from_a_late_start(qm):
+    # A clock may count from 1970. The steps are then shorter than what it can tell apart, and still have to add up (issue 60).
+    def counted(H, most=50000):
+        calls = iter(range(most))
+        return lambda t: H(t) if next(calls, None) is not None else pytest.fail(f"no end after {most} calls")
+
+    H, psi, late = [[0.3, 0.4 - 0.5j], [0.4 + 0.5j, -0.2]], [0.6, 0.8j], 1.7e9
+    times = np.array([late, np.nextafter(late, np.inf), late + 1e-6, late + 2e-5, late + 1e-3, late + 2])
+    got = qm.levels.evolve(counted(lambda t: H), psi, times[:-1], start=late)
+    assert np.max(np.abs(got - qm.matrix.evolve(H, psi, times[:-1] - late))) < 1e-14
+    assert np.max(np.abs(qm.levels.evolve(counted(lambda t: H), psi, times, start=late) - qm.matrix.evolve(H, psi, times - late))) < 1e-12
+    assert np.array_equal(qm.levels.evolve(counted(lambda t: np.zeros((2, 2))), psi, times[:2], start=late), [psi, psi])
+
+    # A field that goes round fast, for which the steps have to be tried again: the same from 1000 on as from 0.
+    def field(start, w=1e5):
+        return counted(lambda t: [[0.2 * w, 0.45 * w * np.exp(-1j * w * (t - start))], [0.45 * w * np.exp(1j * w * (t - start)), -0.2 * w]])
+
+    want = qm.levels.evolve(field(0), [1, 0], [1000 + 1e-4 - 1000])[0]
+    assert np.max(np.abs(qm.levels.evolve(field(1000), [1, 0], [1000 + 1e-4], start=1000)[0] - want)) < 1e-8
+    assert np.max(np.abs(qm.levels.evolve(field(late), [1, 0], [late + 1e-4], start=late)[0] - qm.levels.evolve(field(0), [1, 0], [late + 1e-4 - late])[0])) < 1e-3
+    with pytest.raises(ValueError):
+        qm.levels.evolve(counted(lambda t: H), psi, [2], start=1, step=1e-17)
+
+
 def test_levels_along_a_line(qm):
     # Lines cross where nothing couples them, and turn away from each other where something does, however little.
     places = [-1.0, -0.3, 0.4, 1.0]

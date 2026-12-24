@@ -5641,7 +5641,6 @@ function keepsOrder(a, b, close) {
 
 export const levels = Object.freeze({
   evolve({ H, psi, times: at, hbar = 1, start = 0, step = null }) {
-    let now = start;
     let state = stateOf(psi, "psi");
     const n = state.re.length;
     positive({ hbar });
@@ -5650,15 +5649,18 @@ export const levels = Object.freeze({
     if (!Number.isFinite(start) || !all.every((v, i) => Number.isFinite(v) && v >= (i ? all[i - 1] : start))) {
       throw new RangeError("times must be a list of times from the start on that never go back");
     }
+    // Time counts from the start, because a short step added to a large time would be rounded, or lost.
     const span = all.length ? all[all.length - 1] - start : 0;
+    if (step !== null && span + step === span) throw new RangeError("step is too short to count beside the time from the start to the last of the times");
     const most = step ?? span / 100;
     const size = Math.sqrt(sizeOf(state));
-    let d = most;
-    return Array.from(all, (until) => {
+    let [now, d] = [0, most];
+    return Array.from(all, (time) => {
+      const until = time - start;
       while (now < until) {
         const rest = until - now;
         const h = Math.min(d, rest);
-        const here = [0.5 - NODE, 0.5, 0.5 + NODE].map((s) => hermitian(H(now + h * s), "H", n));
+        const here = [0.5 - NODE, 0.5, 0.5 + NODE].map((s) => hermitian(H(start + (now + h * s)), "H", n));
         const [fine, rough] = magnus(here, h / hbar);
         const error = Math.sqrt(sizeOf(times(blend([1, fine], [-1, rough]), state))) / size;
         if (!Number.isFinite(error)) throw new RangeError("H is too large");

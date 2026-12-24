@@ -243,6 +243,20 @@ fn condensates_levels_and_sites_landmarks() {
     let start = [C64::new(1.0, 0.0), C64::new(0.0, 0.0)];
     let end = levels::evolve(&mut sweep, &start, &[20.0], 1.0, -20.0, None).unwrap();
     assert!((end[0][0].norm_sqr() - 0.4785264192).abs() < 1e-8);
+    // From a late start the steps are shorter than what the clock can tell apart, and still have to add up (issue 60).
+    let (late, mut left) = (1.7e9, 5000);
+    let mut coupled = |_: f64| {
+        left -= 1;
+        assert!(left > 0, "no end to the steps");
+        [0.0, 1.0, 1.0, 0.0].map(|v| C64::new(v, 0.0)).to_vec()
+    };
+    let times = [late + 2f64.powi(-22), late + 1e-6, late + 2e-5, late + 1e-3];
+    assert!(levels::evolve(&mut coupled, &start, &times[..2], 1.0, late, None).is_ok());
+    let states = levels::evolve(&mut coupled, &start, &times, 1.0, late, None).unwrap();
+    for (state, t) in states.iter().zip(times) {
+        assert!((state[1].im + (t - late).sin()).abs() < 1e-15);
+    }
+    assert!(levels::evolve(&mut coupled, &start, &[2.0], 1.0, 1.0, Some(1e-17)).is_err());
     let mut cross = |x: f64| [x, 0.0, 0.0, -x].map(|v| C64::new(v, 0.0)).to_vec();
     let lines = levels::follow(&mut cross, &[-1.0, -0.3, 0.4, 1.0]).unwrap();
     assert!(lines[3].values == [1.0, -1.0]);

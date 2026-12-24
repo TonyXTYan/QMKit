@@ -771,6 +771,20 @@ end
     sweep = only(qm.Levels.evolve(t -> [t 0.5; 0.5 -t], [1, 0], [20]; start = -20))
     @test abs(abs2(sweep[1]) - 0.4785264192) < 1e-8 && sum(abs2, sweep) ≈ 1
 
+    # A clock may count from 1970. The steps are then shorter than what it can tell apart, and still have to add up (issue 60).
+    counted(H, left = Ref(50000)) = t -> (left[] -= 1) < 0 ? error("no end to the steps") : H(t)
+    still, state, late = [0.3 0.4-0.5im; 0.4+0.5im -0.2], [0.6, 0.8im], 1.7e9
+    for times in ([late, nextfloat(late)], [late + 1e-6], [late + 2e-5, late + 1e-3])
+        @test all(near(got, qm.Matrix.evolve(still, state, t - late), 1e-14) for (got, t) in zip(qm.Levels.evolve(counted(t -> still), state, times; start = late), times))
+    end
+    @test near(only(qm.Levels.evolve(counted(t -> still), state, [late + 2]; start = late)), qm.Matrix.evolve(still, state, 2), 1e-12)
+    # A field that goes round fast, for which the steps have to be tried again: the same from 1000 on as from 0.
+    fast(start, w = 1e5) = counted(t -> w * [0.2 0.45cis(-w * (t - start)); 0.45cis(w * (t - start)) -0.2])
+    for (start, by) in ((1000.0, 1e-8), (late, 1e-3))
+        @test near(only(qm.Levels.evolve(fast(start), [1, 0], [start + 1e-4]; start)), only(qm.Levels.evolve(fast(0), [1, 0], [start + 1e-4 - start])), by)
+    end
+    @test_throws ArgumentError qm.Levels.evolve(counted(t -> still), state, [2]; start = 1, step = 1e-17)
+
     for (off, now) in ((0, [1, -1]), (1e-6, [-1, 1]))
         @test near(qm.Levels.follow(x -> [x off; off -x], [-1, -0.3, 0.4, 1]).values[4], now, 1e-9)
     end
