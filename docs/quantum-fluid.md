@@ -177,7 +177,7 @@ That needs more Fourier transforms and takes about 2.5 times as long. With `{ ed
 | `beams` | the force of the beams and walls, smoothed, times the smooth flow |
 | `loop` | the same for the loop |
 
-The four add up to the rate of change, which the tests check to 2%. This is the usual way for classical turbulence (Eyink, *Physica D* 207, 91 (2005)). It has the advantage here that all fields are smooth, although the velocity is infinite in every core.
+The four add up to the rate of change, which the tests check to 2%, as long as no warm cloud rubs on the fluid: its part is not among them. This is the usual way for classical turbulence (Eyink, *Physica D* 207, 91 (2005)). It has the advantage here that all fields are smooth, although the velocity is infinite in every core.
 
 ## What came of it
 
@@ -223,6 +223,42 @@ each atom, with the standard error of `up`:
 - The beams feed the large scales directly too, about as strongly as the smaller whirls do. Growth at large scales alone would have looked like a cascade.
 
 `tests/reference/stirring.mjs` does one of these runs. The wide box takes some minutes.
+
+**Nor is there one in boxes up to 300 µm with these paddles.** An inverse cascade would hand the same energy from each scale to the next, over a range that widens with the box, while something takes it out at the largest scales and nothing grows. So these runs have two sinks, the loop on sound and a warm cloud with γ = 0.002, which rubs on vortices too, the
+same paddles 19 µm apart in every box, and are looked at late, from 0.22 to 0.44 s. `up` in nK a second for each atom, with the standard error over four runs, or from one run where none is given:
+
+| motion longer than | 300 µm | 212 µm | 150 µm | 106 µm | 75 µm | 53 µm | 38 µm | 27 µm | 19 µm |
+|---|---|---|---|---|---|---|---|---|---|
+| box of 75 µm | | | | | 0.22 ± 0.05 | 0.44 ± 0.12 | 0.23 ± 0.18 | −0.02 ± 0.19 | −0.06 ± 0.31 |
+| box of 150 µm | | | 0.03 | 0.09 ± 0.01 | 0.28 ± 0.01 | 0.52 ± 0.02 | 0.30 ± 0.06 | −0.17 ± 0.15 | −0.35 ± 0.22 |
+| box of 300 µm, one run | 0.00 | 0.01 | 0.03 | 0.09 | 0.30 | 0.64 | 0.51 | 0.09 | −0.05 |
+
+The same with points 0.7 ξ apart in place of 1 ξ:
+
+| motion longer than | 220 µm | 155 µm | 110 µm | 78 µm | 55 µm | 39 µm | 27 µm | 19 µm |
+|---|---|---|---|---|---|---|---|---|
+| box of 110 µm | | | 0.08 ± 0.02 | 0.25 ± 0.04 | 0.51 ± 0.06 | 0.21 ± 0.10 | −0.56 ± 0.13 | −1.10 ± 0.16 |
+| box of 220 µm, one run | 0.00 | 0.02 | 0.08 | 0.24 | 0.50 | 0.21 | −0.70 | −1.49 |
+| box of 110 µm, warm cloud four times weaker, two runs | | | 0.07 ± 0.01 | 0.24 ± 0.02 | 0.57 ± 0.01 | 0.39 ± 0.02 | −0.25 | −0.62 ± 0.01 |
+| warm cloud five times as strong, one run | | | 0.04 | 0.14 | 0.29 | 0.02 | −0.66 | −1.29 |
+| loop alone, one run | | | 0.08 | 0.35 | 0.87 | 0.93 | 0.55 | 0.25 |
+| loop alone, 0.66 to 1.17 s, two runs | | | 0.08 ± 0.05 | 0.32 ± 0.11 | 0.77 ± 0.16 | 0.61 ± 0.21 | 0.02 ± 0.19 | −0.03 ± 0.17 |
+
+- Energy does climb, in every run: about 1% of what the beams put in. Some 70% of it goes into the flow of vortices, the rest into long sound.
+- It is most at about 55 µm, three times the distance between the paddles, and halves or more with every further step of √2 in scale. A box four times as wide moves neither. With paddles half as far apart the peak is at half the length, at 27 µm (one run).
+- The large scales no longer grow, as far as the runs can tell: the slope of their energy over the looks is 0.009 ± 0.019 nK a second at 55 µm and 0.000 ± 0.006 at 110 µm in the box of 110 µm, −0.025 ± 0.024 at 53 µm in that of 150 µm.
+- So the box does not end the climb. What seems to be missing is a flow of vortices that would carry it on: the paddles shed vortices of both signs next to each other, 43 to 50% of nearest neighbours turn the same way, about as if drawn by lot, and without groups of one sign there are no larger whirls to feed.
+- Less friction lets more climb. A strong cloud halves it. With the loop alone it is up by half and reaches down to shorter lengths, but it falls off towards the box just the same.
+- Paddles that push wider and slower, 2.6 µm wide at 0.35 c, give a peak at the same place and half as high, in one run whose flow was still fading. Groups of one sign put in by hand do hand energy up, see above, for as long as they last.
+
+All this is for these paddles, up to 300 µm and 1.2 s, in a mean field, with few runs of each kind. It is not a proof that no way of stirring could do it.
+
+**What these numbers are.** `up` here is the work of the stresses, as in the table of `flux` further up. `flux` itself works out its four parts from how ψ would change at that moment by the beams, the loop and the atoms' own motion. The warm cloud is not among them, so with a cloud the four do not add up to the growth, which is given by itself. Even without one their means match it only roughly, since the parts swing much and a run has 16 looks, 15 ms apart. With points 1 ξ apart, as in the demo, the
+`up` of `flux` also comes out lower than the work of the stresses: by 0.07 nK a second at 53 µm, 0.2 at 38 µm, 0.55 at 27 µm and 1 at 19 µm. That is an error of the grid in the numbers, since cores are hardly wider than the distance between two points, and not a force that was measured. For the same ψ worked out between the points as well, `flux` agrees with the stresses, and so
+it does in the runs with 0.7 ξ, except late in those without a cloud, which fill with short sound.
+
+The runs are those of `tests/reference/wide_boxes.c`, read by `tests/reference/wide_boxes.mjs`. `tests/reference/wide_boxes.json` has the options of every row and the numbers of every run, slopes too. The flow is chaotic and the program picks its Fourier transforms by speed, so a run done again gives other numbers, within the errors. The widest takes about 12 minutes. In boxes above
+170 µm the loop's gain is held at what it is there for the longest waves, since with a warm cloud beside it they would drive it to its limit.
 
 ## In every language
 
