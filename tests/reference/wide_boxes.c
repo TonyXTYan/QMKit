@@ -25,16 +25,28 @@ static double option(const char *name, double usual) {
 }
 static float density(Point z) { return crealf(z) * crealf(z) + cimagf(z) * cimagf(z); }
 
+/* As in js/fluid.js: with longer steps the shortest wave meets itself again at every step and grows. */
+static double longest_step(double dx) {
+  double low = 0, high = dx * dx / M_PI;
+  for (int i = 0; i < 60; i++) {
+    const double mid = (low + high) / 2;
+    if (M_PI * M_PI * mid / (dx * dx) + 2 * atan(mid) < M_PI) low = mid;
+    else high = mid;
+  }
+  return low;
+}
+
 int main(int argc, char **argv) {
   if (argc < 2 || strchr(argv[argc - 1], '=')) return fprintf(stderr, "the last word is the file to write\n"), 1;
   count = argc - 1;
   given = argv;
   const int n = option("n", 512), side = option("paddles", 8), paddles = side * side;
-  const double box = option("box", 459), dx = option("dx", 1), dt = option("dt", 0.25), until = option("until", 3000), from = option("from", 1500), look = option("look", 100);
+  const double box = option("box", 459), dx = option("dx", 1), dt = option("dt", fmin(0.25 * dx * dx, 0.95 * longest_step(dx))), until = option("until", 3000), from = option("from", 1500), look = option("look", 100);
   const double speed = option("speed", 0.5), waist = option("waist", 4.9), height = option("height", 4), radius = option("radius", 0.24) * box / side;
   const double rate = option("rate", 0.0176), cut = option("cut", 1.14), warm = option("warm", 0), off = option("off", 1e30);
   const double longest = 2 * M_PI / option("longest", 512); // waves longer than this get no deeper potential than it, or in the widest box the loop's limit is all it does
   const int every = lround(0.5 / dt); // the loop looks every 0.5 ξ/c or so
+  if (!(dt > 0 && dt <= longest_step(dx))) return fprintf(stderr, "a step in time must be above 0 and at most %g with points %g apart, got %g\n", longest_step(dx), dx, dt), 1;
   srand48((long)option("seed", 1));
 
   const size_t size = (size_t)n * n;

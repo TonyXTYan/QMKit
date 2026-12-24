@@ -1,8 +1,9 @@
 // What feeds the motion at each scale in the runs of wide_boxes.c, for the tables in docs/quantum-fluid.md. Give it the same options as the run, and the
-// files of several seeds in order, the first with `seed` = 1 if nothing else is given; `after` leaves out looks before that time. Rates are in 10⁻⁷ of μ·n·c/ξ for each area, with the standard error of `up` over the seeds.
-// Here `up` is worked out from the stresses themselves, ∫ R'·∇(j̄/n̄), and split into what goes to the smooth flow without divergence, that of vortices, and
-// what goes to the rest, long sound. `flux` takes it from the steps instead, and so counts with it the force of the grid on the cores of vortices, which are
-// hardly wider than the distance between two points. The difference is `grid`: it says how far a run can be trusted, and is small for dx = 0.7.
+// files of several seeds in order, the first with `seed` = 1 if nothing else is given. `after` leaves out looks before that time, and json=1 prints one line
+// for each run, as in wide_boxes.json. Rates are in 10⁻⁷ of μ·n·c/ξ for each area, with the standard error over the seeds.
+// Here `up` is the work of the stresses, ∫ R'·∇(j̄/n̄), on all points, split into what goes to the smooth flow without divergence, that of vortices, and what goes
+// to the rest, long sound. `flux` works it out from how ψ changes. `grid` is how much more `flux` gives: an error of the numbers with points as far apart as
+// the cores are wide, which goes away on a finer grid. A warm cloud is in neither, so with one the parts do not add up to `growth`.
 //
 //     node tests/reference/wide_boxes.mjs n=512 box=459 paddles=8 run1.bin run2.bin run3.bin
 
@@ -25,7 +26,7 @@ function drand(seed) {
   return () => Number((x = (x * 0x5deece66dn + 0xbn) & ((1n << 48n) - 1n))) / 2 ** 48;
 }
 
-/** What `flux` gives, with `up` from the stresses and its two parts, and what is left of it as `grid`. */
+/** What `flux` gives, with `up` from the stresses and its two parts, and as `grid` the difference from what `flux` has for it. */
 function budget(fluid, list) {
   const { grid, psi, dA } = fluid;
   const { kx, ky, sx, sy, other } = grid;
@@ -140,6 +141,27 @@ function read(file, seed) {
 }
 
 const runs = files.map((file, i) => read(file, seed + i));
+/** How fast a number grows from look to look, by the straight line of least squares. */
+const slope = (looks, f) => {
+  const t = mean(looks.map((it) => it.t));
+  const v = mean(looks.map(f));
+  return looks.reduce((s, it) => s + (it.t - t) * (f(it) - v), 0) / looks.reduce((s, it) => s + (it.t - t) ** 2, 0);
+};
+// With json=1, one line for each run in place of the table: means over its looks, and the slopes, for wide_boxes.json.
+if (options.json) {
+  const short = (v) => +v.toPrecision(4);
+  runs.forEach((looks, i) => {
+    const each = (f) => scales.map((_, k) => short(f(k)));
+    console.log(JSON.stringify({
+      seed: seed + i, looks: looks.length, from: looks[0].t, to: looks.at(-1).t, scale: each((k) => scales[k]),
+      ...Object.fromEntries(PARTS.map((name, j) => [name, each((k) => mean(looks.map((it) => it.budget[k][j])))])),
+      growth: each((k) => slope(looks, (it) => it.budget[k][0])),
+      ...Object.fromEntries(["vortices", "alike", "vortical", "sound"].map((name) => [name, short(mean(looks.map((it) => it[name])))])),
+      "vortices, slope": short(slope(looks, (it) => it.vortices)), "vortical, slope": short(slope(looks, (it) => it.vortical)),
+    }));
+  });
+  process.exit();
+}
 const line = (name, f, digits = 1) => console.log(name.padEnd(12) + scales.map((_, i) => f(i).toFixed(digits).padStart(8)).join(""));
 console.log(`${runs.length} runs, ${runs[0].length} looks from ${runs[0][0].t} to ${runs[0].at(-1).t} ξ/c`);
 line("scale", (i) => scales[i], 0);
@@ -148,6 +170,6 @@ for (let j = 1; j < PARTS.length; j++) {
   line(PARTS[j], (i) => mean(part(j)(i)));
   if (j < 5 && runs.length > 1) line("  ±", (i) => { const all = part(j)(i), m = mean(all); return Math.sqrt(all.reduce((s, v) => s + (v - m) ** 2, 0) / all.length / (all.length - 1)); });
 }
-line("growth", (i) => mean(runs.map((looks) => (looks.at(-1).budget[i][0] - looks[0].budget[i][0]) / (looks.at(-1).t - looks[0].t))));
+line("growth", (i) => mean(runs.map((looks) => slope(looks, (it) => it.budget[i][0]))));
 line("held", (i) => mean(part(0)(i)), 0);
 for (const name of ["vortices", "alike", "vortical", "sound"]) console.log(name.padEnd(12), runs.map((looks) => mean(looks.map((it) => it[name])).toFixed(2)).join("  "));
