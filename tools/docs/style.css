@@ -67,6 +67,21 @@ math * { border-color: currentColor; }
 /* Equations under one another line up at their =. Safari wants its own word for it. */
 .tml-right { text-align: right; text-align: -webkit-right; }
 .tml-left { text-align: left; text-align: -webkit-left; }
+.tml-right > *, .tml-left > * { text-align: start; }
+/* Bars, hats, tildes and raised signs over and beside slanted letters, by Temml's own sizes. Safari sets an accent a letter too high. */
+.tml-sml-pad { padding-left: 0.05em; }
+.tml-med-pad { padding-left: 0.1em; }
+.tml-lrg-pad { padding-left: 0.15em; }
+.chr-sml { transform: translate(0.07em, 0); }
+.chr-med { transform: translate(0.14em, 0); }
+.chr-lrg { transform: translate(0.21em, 0); }
+@supports (-moz-appearance: none) { .tml-sml-pad, .tml-med-pad, .tml-lrg-pad { padding-left: 0; } .chr-sml, .chr-med, .chr-lrg { transform: none; } }
+@supports (-webkit-backdrop-filter: blur(1px)) {
+  .wbk-acc { transform: translate(0, 0.431em); }
+  .wbk-sml-acc { transform: translate(0.07em, 0.431em); }
+  .wbk-med-acc { transform: translate(0.14em, 0.431em); }
+  .wbk-lrg-acc { transform: translate(0.21em, 0.431em); }
+}
 .tml-jot > mtr > mtd { padding-top: 0.35ex; padding-bottom: 0.35ex; }
 
 .table { margin: 0 0 22px; overflow-x: auto; }

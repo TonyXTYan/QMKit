@@ -65,9 +65,9 @@ The Rust core also runs behind the Python and JavaScript names, as a second Pyth
 
 A particle of energy $E$ meets a barrier of height $V_0 > E$ and width $a$. Under the barrier the wave does not travel, it falls off as $e^{-\beta x}$ with $\beta = \sqrt{2m(V_0 - E)}/\hbar$, and what is left at the far side goes on:
 
-$$
+```math
 T = \left[1 + \frac{V_0^2 \sinh^2 \beta a}{4E(V_0 - E)}\right]^{-1}
-$$
+```
 
 This formula is [proved in Lean](proofs.md#steps-barriers-and-wells).
 
@@ -164,9 +164,9 @@ grid["integrate", Abs[psi]^2 UnitStep[grid["x"] - 0.5]]    (* 0.4424 *)
 
 The closed form is for one energy. A packet of width $\sigma_0$ holds a spread of wavenumbers $\sigma_k = 1/2\sigma_0$, here $3 \pm 0.5$, and each passes with its own $T$. So the packet's chance is an average over its own momenta, which `packet.phi` gives:
 
-$$
+```math
 P = \int_0^\infty |\phi(k)|^2 \, T\!\left(\frac{\hbar^2k^2}{2m}\right) dk
-$$
+```
 
 ```python
 import numpy as np

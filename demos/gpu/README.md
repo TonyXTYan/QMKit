@@ -23,11 +23,11 @@ The third demo is the quantum fluid's opening scene: two steps with `g`, and a l
 
 Left out: Rust in several threads, because the memory they share needs the headers of a cross-origin isolated page, which GitHub Pages does not send; `wgpu`, which ends in the same WebGPU; and Python and native Rust, which do not run in a page and are in [`benchmarks/solver`](../../benchmarks/solver/README.md).
 
-Its card in the grid shows a double slit on 1024 × 1024 points, over 48 × 60 units, at k = 9 and dt = 0.0025, taken with the same stepper and drawn from above.
+Its card in the grid shows a double slit on 1024 × 1024 points, over 48 × 60 units, at $k = 9$ and $dt = 0.0025$, taken with the same stepper and drawn from above.
 
 ## Speed of WebGPU
 
-From an earlier version of the page, which had JavaScript and WebGPU alone. One Mac with an Apple GPU, 23 December 2026, in milliseconds. A frame is two steps, with ψ copied back so that a page can draw it.
+From an earlier version of the page, which had JavaScript and WebGPU alone. One Mac with an Apple GPU, 23 December 2026, in milliseconds. A frame is two steps, with $\psi$ copied back so that a page can draw it.
 
 | Chrome 159 | Step, JavaScript | Step, GPU | Ratio | Frame, JavaScript | Frame, GPU | Ratio |
 |---|---|---|---|---|---|---|

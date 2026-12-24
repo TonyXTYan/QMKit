@@ -9,39 +9,39 @@ Everything is about the formulas, in exact arithmetic, with no `sorry` and no ax
 
 | Statement | Lean | Used by |
 |---|---|---|
-| The transform inverts, and `Σ\|X\|² = n Σ\|x\|²`; the inverse by conjugation is the inverse | `idft_dft`, `dft_idft`, `sumSq_dft`, `idft_eq_conj_dft_conj` | every grid |
-| The index arithmetic in `toK` and the one in `splitStep` give each FFT bin the same momentum, `n` even or odd; every bin is read once | `freq_src`, `srcJS_eq_src`, `srcEquiv`, `freq_of_even`, `freq_mem` | every grid |
-| `toK` is `φ(k_m) = (dx/√2π) Σ ψ_j e^{-ik_m x_j}`; `fromK` undoes it; `Σ\|φ\|²dk = Σ\|ψ\|²dx` | `Grid.toK_eq`, `Grid.fromK_toK`, `Grid.toK_parseval` | every grid |
-| With `V = 0` the time step is exact for every plane wave on the grid | `Grid.kinetic_planeWave` | `evolve1d`, `evolve2d` |
-| A `linspace(-π/dx, π/dx, n)` axis is too wide by `n/(n-1)` | `Grid.linspace_spacing` | nothing here; the slip that section 8 of [`docs/design.md`](../docs/design.md) warns of |
-| The step conserves the norm for every real `V` and every `dt`, in 1D, in 2D and with a vector potential | `step_keeps`, `turnBins_keeps`, `kinetic2D_keeps`, `kineticA_keeps`, `gauge_keeps` | `evolve1d`, `evolve2d` |
-| A step by `-dt` undoes a step by `dt`, vector potential or not, if there is no mask | `step_back`, `turnBins_neg`, `kinetic2D_neg`, `kineticA_neg` | `evolve1d`, `evolve2d` |
+| The transform inverts, and $\sum\lvert X\rvert^2 = n \sum\lvert x\rvert^2$; the inverse by conjugation is the inverse | `idft_dft`, `dft_idft`, `sumSq_dft`, `idft_eq_conj_dft_conj` | every grid |
+| The index arithmetic in `toK` and the one in `splitStep` give each FFT bin the same momentum, $n$ even or odd; every bin is read once | `freq_src`, `srcJS_eq_src`, `srcEquiv`, `freq_of_even`, `freq_mem` | every grid |
+| `toK` is $\phi(k_m) = \frac{dx}{\sqrt{2\pi}} \sum \psi_j e^{-ik_m x_j}$; `fromK` undoes it; $`\sum\lvert\phi\rvert^2\,dk = \sum\lvert\psi\rvert^2\,dx`$ | `Grid.toK_eq`, `Grid.fromK_toK`, `Grid.toK_parseval` | every grid |
+| With $V = 0$ the time step is exact for every plane wave on the grid | `Grid.kinetic_planeWave` | `evolve1d`, `evolve2d` |
+| A `linspace(-π/dx, π/dx, n)` axis is too wide by $n/(n-1)$ | `Grid.linspace_spacing` | nothing here; the slip that section 8 of [`docs/design.md`](../docs/design.md) warns of |
+| The step conserves the norm for every real $V$ and every $dt$, in 1D, in 2D and with a vector potential | `step_keeps`, `turnBins_keeps`, `kinetic2D_keeps`, `kineticA_keeps`, `gauge_keeps` | `evolve1d`, `evolve2d` |
+| A step by $-dt$ undoes a step by $dt$, vector potential or not, if there is no mask | `step_back`, `turnBins_neg`, `kinetic2D_neg`, `kineticA_neg` | `evolve1d`, `evolve2d` |
 | Merging the half steps, and changing gauge only at the ends, give the plain steps | `merged_eq`, `merged_gauge` | `evolve2d` |
 | What is left plus what `absorbed` holds is constant, for any real mask | `books_close`, `absorbed_density` | `evolve2d` |
-| One Strang step is within `dt³(‖[A,[A,B]]‖/24 + ‖[B,[A,B]]‖/12)` of `e^{dt(A+B)}`, and `N` steps within `N` times that | `Strang.strang_error`, `Strang.strang_global_error` | any split step |
-| The same for the 1D loop itself against `e^{-iHt/ħ}`, `H` the grid's Hamiltonian | `strang_mulVec`, `Grid.evolve1d_error` | `evolve1d` |
-| No two momenta on a 2D grid can be coupled by a resonance of the step when `dt · E_max/ħ < 2π`, `E_max` taken over both axes | `no_step_resonance` | the choice of `dt` in the demos |
-| Kinks up to `R` either side of the straight path miss the propagator by at most `(2/π) zone/R` of its size | `Paths.fresnel`, `Paths.kinks_error` | the path-integral demo |
-| `variances` stand still under the filter, nothing else with `xx ≥ 0` does, uncertainty allows them, and `purity` is their `ħ/2√det` | `Atom.settled`, `Atom.settled_unique`, `Atom.settled_physical`, `Atom.purity_eq` | `feedback.oscillator` |
-| The variances get there from every start. How far off they are, as `tr(V⁻¹V′) + tr(V′⁻¹V) − 4`, falls at the rate `4ηk·xx` at least | `Atom.settles`, `Atom.apart_le` | the same |
+| One Strang step is within $dt^3\big(\lVert[A,[A,B]]\rVert/24 + \lVert[B,[A,B]]\rVert/12\big)$ of $e^{dt(A+B)}$, and $N$ steps within $N$ times that | `Strang.strang_error`, `Strang.strang_global_error` | any split step |
+| The same for the 1D loop itself against $e^{-iHt/\hbar}$, $H$ the grid's Hamiltonian | `strang_mulVec`, `Grid.evolve1d_error` | `evolve1d` |
+| No two momenta on a 2D grid can be coupled by a resonance of the step when $dt \cdot E_\text{max}/\hbar < 2\pi$, $E_\text{max}$ taken over both axes | `no_step_resonance` | the choice of $dt$ in the demos |
+| Kinks up to $R$ either side of the straight path miss the propagator by at most $(2/\pi) \texttt{zone}/R$ of its size | `Paths.fresnel`, `Paths.kinks_error` | the path-integral demo |
+| `variances` stand still under the filter, nothing else with $\texttt{xx} \ge 0$ does, uncertainty allows them, and `purity` is their $\hbar/2\sqrt{\det}$ | `Atom.settled`, `Atom.settled_unique`, `Atom.settled_physical`, `Atom.purity_eq` | `feedback.oscillator` |
+| The variances get there from every start. How far off they are, as $\mathrm{tr}(V^{-1}V') + \mathrm{tr}(V'^{-1}V) - 4$, falls at the rate $4\eta k\cdot\texttt{xx}$ at least | `Atom.settles`, `Atom.apart_le` | the same |
 | No force that holds a steady state has a mean energy below `floor`, whatever it makes of the record, and every `control` is above it | `Atom.floor_le`, `Atom.floor_lt_energy` | the same |
-| The loop is stable for every `gain > 0` and `stiffness > −ω²`, and `wander` is the only state in which it rests | `Atom.loop_stable`, `Atom.wander_rests`, `Atom.wander_unique` | `control` |
+| The loop is stable for every $\texttt{gain} > 0$ and $\texttt{stiffness} > -\omega^2$, and `wander` is the only state in which it rests | `Atom.loop_stable`, `Atom.wander_rests`, `Atom.wander_unique` | `control` |
 | At one price on the force squared, `control(gain)` with its usual stiffness costs least of all forces that hold a steady state | `Atom.control_is_best` | `control` |
 | `_push` and `_stir` are the integrals over the step of what a force and the kicks do | `Atom.push_eq`, `Atom.stir_eq` | `stepper` |
 | A step of any length turns a state that uncertainty allows into one that it allows, so a run is never refused half way | `Atom.after_physical` | `stepper` |
-| `𝓛 − ½Σ𝓑²` is `ρ → Gρ + ρG† + Σ(1 − η)LρL†` with the `G` of the code, and a jump without its middle is the same equation | `Monitor.split_eq`, `Monitor.middle_out`, `Monitor.middle_tells` | `lindblad.monitor` |
+| $ℒ - \tfrac12 \sum ℬ^2$ is $\rho\to G\rho + \rho G^\dagger + \sum(1 - \eta)L\rho L^\dagger$ with the `G` of the code, and a jump without its middle is the same equation | `Monitor.split_eq`, `Monitor.middle_out`, `Monitor.middle_tells` | `lindblad.monitor` |
 | Whatever the records say and however long the step is, a density matrix comes out as one, and its trace is never 0 | `Monitor.step_state` | the same |
-| With nothing missed a pure state stays pure, and the step done on `ψ` is the same step | `Monitor.step_pure` | the same |
+| With nothing missed a pure state stays pure, and the step done on $\psi$ is the same step | `Monitor.step_pure` | the same |
 | A step of the Gross–Pitaevskii equation keeps the atoms and can be undone, whatever the potentials. Its kick is the exact motion without the kinetic energy | `Fluid.fluidStep_keeps`, `Fluid.fluidStep_back`, `Fluid.kick_solves` | `evolve2d` with `g`, `js/fluid.js` |
-| The fluid at rest stays calm if `ħ(π²/dx² + π²/dy²)dt/2m + 2·arctan(g n₀ dt/ħ) < π`, and a wave past that limit grows in every step | `Fluid.calm_on_grid`, `Fluid.ripple_calm`, `Fluid.ripple_boils` | `longestStep`, and `longest_step` of `fluid.gas` |
-| A loop that answers `γ_k ∂n_k/∂t` with no `γ_k < 0` never raises the energy, whatever the state | `FluidLoop.energy_rate`, `FluidLoop.loop_rate`, `FluidLoop.loop_cools` | `cool`, and `loop` of `fluid.gas` |
-| Sound under the loop fades as `e^{−Γt}`; an answer `T` late damps at `Γ cos ωT` to first order in `Γ` | `FluidLoop.fades`, `FluidLoop.fades_within`, `FluidLoop.late_rate` | the same |
-| A loop that looks every `τ` and holds its answer cools a wave exactly up to a certain `Γ`, given in closed form, whether it takes the rate from two looks or knows it | `FluidLoop.look_limit`, `FluidLoop.look_never`, `FluidLoop.followed_fades` | `fastestFading`, and `fastest_fading` of `fluid.gas` |
-| Light that is only on or off, by the sign of `∂n/∂t` at each place itself, takes energy out at any strength, if it answers at once | `FluidLoop.switch_cools` | `cool` with `switched` |
-| A loop with a camera that looks every `τ`: its gains are those at which the Kalman filter stands still, for light of any strength above 0, some noise, and `ωτ` no multiple of `π` | `Camera.steadyGains_rest` | `steadyGains` |
-| But for new noise, what that filter has wrong is multiplied at every look by a matrix whose eigenvalues both have the size `ρ < 1`. So it dies out in the long run, though it may grow from one look to the next, and filter and loop together cool a wave exactly up to the limit of a loop that knows the rate | `Camera.error_shrinks`, `Camera.error_alone`, `Camera.camera_loop` | `cool` with `camera` |
+| The fluid at rest stays calm if $`\hbar(\pi^2/dx^2 + \pi^2/dy^2)\,dt/2m + 2\arctan(g n_0\,dt/\hbar) < \pi`$, and a wave past that limit grows in every step | `Fluid.calm_on_grid`, `Fluid.ripple_calm`, `Fluid.ripple_boils` | `longestStep`, and `longest_step` of `fluid.gas` |
+| A loop that answers $\gamma_k \partial n_k/\partial t$ with no $\gamma_k < 0$ never raises the energy, whatever the state | `FluidLoop.energy_rate`, `FluidLoop.loop_rate`, `FluidLoop.loop_cools` | `cool`, and `loop` of `fluid.gas` |
+| Sound under the loop fades as $e^{-\Gamma t}$; an answer $T$ late damps at $\Gamma\cos\omega T$ to first order in $\Gamma$ | `FluidLoop.fades`, `FluidLoop.fades_within`, `FluidLoop.late_rate` | the same |
+| A loop that looks every $\tau$ and holds its answer cools a wave exactly up to a certain $\Gamma$, given in closed form, whether it takes the rate from two looks or knows it | `FluidLoop.look_limit`, `FluidLoop.look_never`, `FluidLoop.followed_fades` | `fastestFading`, and `fastest_fading` of `fluid.gas` |
+| Light that is only on or off, by the sign of $\partial n/\partial t$ at each place itself, takes energy out at any strength, if it answers at once | `FluidLoop.switch_cools` | `cool` with `switched` |
+| A loop with a camera that looks every $\tau$: its gains are those at which the Kalman filter stands still, for light of any strength above 0, some noise, and $\omega\tau$ no multiple of $\pi$ | `Camera.steadyGains_rest` | `steadyGains` |
+| But for new noise, what that filter has wrong is multiplied at every look by a matrix whose eigenvalues both have the size $\rho < 1$. So it dies out in the long run, though it may grow from one look to the next, and filter and loop together cool a wave exactly up to the limit of a loop that knows the rate | `Camera.error_shrinks`, `Camera.error_alone`, `Camera.camera_loop` | `cool` with `camera` |
 | With a camera that looks all the time, its gains are those of the settled filter of `feedback.oscillator` | `FluidLoop.camera_gains` | the same |
-| Flow along `k`, flow across it and quantum pressure add up to the kinetic energy, where `ψ` is not 0 and for the slopes that are put in | `Fluid.along_across`, `Fluid.flow_and_pressure` | `spectra` |
+| Flow along $k$, flow across it and quantum pressure add up to the kinetic energy, where $\psi$ is not 0 and for the slopes that are put in | `Fluid.along_across`, `Fluid.flow_and_pressure` | `spectra` |
 
 ## What is not
 
@@ -53,11 +53,11 @@ Everything is about the formulas, in exact arithmetic, with no `sorry` and no ax
 - **The continuum.** `evolve1d_error` compares with the exact evolution of the grid, not with the Schrödinger equation on a line.
 - **From the master equation to the filter.** That a watched oscillator stays Gaussian, and that its means and variances obey the equations
   that `Feedback.lean` starts from, needs Itô's calculus, which Mathlib does not have yet. SymPy derives it instead. "Holds a steady state" means here that the
-  averages of `x²`, `p²` and `xp` of the estimates stand still, by those equations. That the filter's equation has a solution is taken for granted.
-- **That the spectra hold all the energy of a state on the grid.** `flow_and_pressure` is about one place where `ψ ≠ 0`, and any slope there. The code gives the shortest wave of the grid, two points long, no slope, but its
-  full `k²` in a step and in `energy`. So `ψ = (−1)ⁱ` has kinetic energy and empty spectra. The rings also stop at the edge of the grid and leave out its corners. In a fluid that the grid resolves neither holds much: 0.4% of the kinetic energy for two vortices and some sound on 64 × 64 points.
+  averages of $x^2$, $p^2$ and $xp$ of the estimates stand still, by those equations. That the filter's equation has a solution is taken for granted.
+- **That the spectra hold all the energy of a state on the grid.** `flow_and_pressure` is about one place where $\psi\ne 0$, and any slope there. The code gives the shortest wave of the grid, two points long, no slope, but its
+  full $k^2$ in a step and in `energy`. So $\psi = (-1)^i$ has kinetic energy and empty spectra. The rings also stop at the edge of the grid and leave out its corners. In a fluid that the grid resolves neither holds much: 0.4% of the kinetic energy for two vortices and some sound on 64 × 64 points.
 - **How far off a step of `monitor` is.** SymPy finds the order of the mean error on small systems with fractions for entries, and nothing bounds its size.
-- **From the Gross–Pitaevskii equation to sound.** `FluidLoop.lean` starts from `n̈ = −ω²n − k²V` for a small wave, and `ripple` is the step for one. SymPy derives both.
+- **From the Gross–Pitaevskii equation to sound.** `FluidLoop.lean` starts from $\ddot n = -\omega^2n - k^2V$ for a small wave, and `ripple` is the step for one. SymPy derives both.
   Nothing bounds what waves of a finite height add to that. That the equations have a solution is taken for granted, and the loop has no greatest depth here.
 - **That the camera's gains are the best.** `Camera.lean` shows that they let the filter stand still and that its errors die out. That a Kalman filter beats every other is a known theorem,
   not proved here. Nor is that the filter gets to these gains from any start: `cool` uses them from the first look on. The blur of the camera and the least gain that `memory` sets are not in it.
@@ -69,7 +69,7 @@ The error bound shows the order for certain, and is a useful number only for smo
 
 ## What turned up
 
-In `js/fluid.js`, three limits that early versions had wrong. The first took steps up to `dx²/π`, which leaves out the push of the atoms on each other, so
+In `js/fluid.js`, three limits that early versions had wrong. The first took steps up to $dx^2/\pi$, which leaves out the push of the atoms on each other, so
 a fluid at rest boiled within 200 steps of 0.29 with points 1 apart, where the limit is 0.2657. And its loop pulled on waves too short for the pace at which
 it looks, which heated a thin fluid at some settings of the demo. The third was in the filter for the camera. It used the gains of a camera that looks all the time, multiplied by the time
 between looks, and in strong light those feed the filter's own errors. `steadyGains` has replaced them.
@@ -77,9 +77,9 @@ between looks, and in strong light those feed the filter's own errors. `steadyGa
 Light that only switches on and off does not heat by itself, however strong it is (`switch_cools`). It does when a filter stands between the fluid and the switch, for which `fluid.py` has an
 example, or when it holds its answer for too long.
 
-In the other algorithms, no mistake. One note: the comment on `TUNNEL` in `demos/sim.js` sets the limit on `dt` from `k_x`
-alone. That is right for a straight wall, which does not touch `k_y`. A pillar couples both, and `no_step_resonance` then asks
-for `dt` below 0.01357, just under the 0.014 in use. Running the demo's own code at 0.014, with the default pillar and with a high
+In the other algorithms, no mistake. One note: the comment on `TUNNEL` in `demos/sim.js` sets the limit on $dt$ from $k_x$
+alone. That is right for a straight wall, which does not touch $k_y$. A pillar couples both, and `no_step_resonance` then asks
+for $dt$ below 0.01357, just under the 0.014 in use. Running the demo's own code at 0.014, with the default pillar and with a high
 wide one, less than one part in ten million of the wave ends up at the spurious energies, so nothing on the page is wrong.
 
 ## Symbolic checks
@@ -89,7 +89,7 @@ Three SymPy scripts in [`tests/symbolic/`](../tests/symbolic) run with the other
 - `feedback.py` starts from the master equation of a watched oscillator and derives every closed form of `feedback`: the filter, `variances`, `purity`, `control`
   and its price, `energy`, `floor`, their limits, and the integrals in `stepper`. It holds them against the library's own Python code, which it runs on symbols.
 - `monitor.py` derives the split step for any jumps, the mean and the spread of its record, and the four ways to write a strength. Then it does the step as a power
-  series in `√dt`. On average it is off by `dt³` if the watched jumps commute, and by `dt²` in an example where they do not.
+  series in $\sqrt{dt}$. On average it is off by $dt^3$ if the watched jumps commute, and by $dt^2$ in an example where they do not.
 - `fluid.py` starts from the Gross–Pitaevskii equation and derives the formulas of [the quantum fluid](../docs/quantum-fluid.md): its units, the balance of atoms, momentum and
   energy, sound and what the loop does to it, the limits on the step and on the loop, the camera's heat, noise and gains, the budget between scales, the spectra at any wave number, a
   vortex's spectrum, other ways to damp, and a vortex between round walls.
@@ -112,7 +112,7 @@ By what a proof buys: easy to get wrong, hard to see in a picture, shared by man
 | 7 | Lowest states of a tridiagonal matrix: Sturm count, bisection | `solve1d`, the lattice | a skipped level looks like a correct list |
 | 8 | Finite-well brackets hold exactly one root each | `wells` | the same |
 | 9 | Three-point stencil and Numerov error | `solve1d` | the error has a closed form for the infinite well |
-| 10 | Transfer matrix: `R + T = 1`, `t` from `det M = 1` | the scattering curves | `R` is computed on its own, so tests would see it |
+| 10 | Transfer matrix: $R + T = 1$, $t$ from $\det M = 1$ | the scattering curves | $R$ is computed on its own, so tests would see it |
 | 11 | Shor: the first good convergent is the order | one demo | exact integers, checked against brute force |
 | 12 | Fast transforms | every grid | widely shared, but a mistake breaks every picture and test at once |
 | 13 | Closed forms: hydrogen, spin, Bell, eraser, ghost, ions, Zeno, condensate | one or two each | held against high-precision values or a second route in the tests; the general ones are proved in `physlib_*`, see below |

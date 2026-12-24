@@ -24,9 +24,9 @@ Needs["QMKit`"]
 
 In the frame that turns with the drive, an atom with levels 0 and 1 has the Hamiltonian
 
-$$
+```math
 H = \frac{\hbar}{2}\left(\Omega\cos\varphi\,\sigma_x + \Omega\sin\varphi\,\sigma_y + \Delta\,\sigma_z\right)
-$$
+```
 
 $\Omega$ is the strength of the drive, $\varphi$ its phase and $\Delta$ its detuning. Any state is an arrow on the Bloch sphere, and any such $H$ turns the arrow about $(\Omega\cos\varphi, \Omega\sin\varphi, \Delta)$ at the rate $W = \sqrt{\Omega^2 + \Delta^2}$. Starting from the pole, the arrow gets furthest from it by twice the axis's own angle, so the chance to be excited peaks at $\Omega^2/W^2$ ([proof](proofs.md#a-driven-two-level-atom)):
 
@@ -70,9 +70,9 @@ It would be 0 for pulses that take no time.
 
 A state starts to leave slowly. The amplitude to have left grows as $t$, so the chance grows as $t^2$, and a look that finds the atom still there starts it again from the beginning. $n$ looks in a fixed time leave a chance of order $n\cdot(1/n)^2 = 1/n$. For a pulse that would turn the atom over once,
 
-$$
+```math
 P_n = \cos^{2n}\!\left(\frac{\pi}{2n}\right) \approx 1 - \frac{\pi^2}{4n}
-$$
+```
 
 ```python
 [qm.zeno.driven(n) for n in (1, 10, 100)]            # [0.0000, 0.7805, 0.9756]
@@ -115,7 +115,7 @@ decay["watched_rate", 0.01]                           (* 0.0050  looked at all t
 
 $V = V_0\sin^2(\pi x/d)$ joins only plane waves whose wavenumbers differ by $2\pi/d$. For each $k$ that leaves a small matrix, and its eigenvalues are the bands $E_n(k)$, each repeating with $2\pi/d$. The natural unit of energy is the recoil, $E_R = \pi^2\hbar^2/2md^2$.
 
-A constant force $F$ moves the wavenumber steadily, $\hbar\,dk/dt = F$. But $E(k)$ is periodic, so the velocity $\frac1\hbar dE/dk$ is too, and a steady push makes the particle swing with the period $h/Fd$, over a distance of the band's width divided by $F$:
+A constant force $F$ moves the wavenumber steadily, $`\hbar\,dk/dt = F`$. But $E(k)$ is periodic, so the velocity $\frac1\hbar dE/dk$ is too, and a steady push makes the particle swing with the period $h/Fd$, over a distance of the band's width divided by $F$:
 
 ```python
 E_R = pi**2 / 2
@@ -147,7 +147,7 @@ Push hard and the particle crosses the gap at the zone's edge instead of turning
 
 `bragg` · [calculator](https://tonyxtyan.github.io/QMKit/demo/bragg/) · [two resonances from one pulse](https://tonyxtyan.github.io/QMKit/demo/superposed-bragg/)
 
-Two beams make a lattice of light. An atom takes $n$ photons from one and gives $n$ to the other, so its momentum changes by $2n\hbar k$, with $k$ half the lattice's wavenumber. Count momenta in $\hbar k$, energies in $\hbar\omega_r = \hbar^2k^2/2M$ and times in $1/\omega_r$. A state of momentum $m + q$ then has the energy $(m+q)^2$, and a lattice of depth $\Omega\cos 2kz$ joins $m$ to $m \pm 2$ with $\Omega/2$. An atom at $-n$ and one at $+n$ have the same energy, the orders between them do not, so a long, gentle pulse passes atoms from one to the other and leaves nothing in between. For $n = 1$ its area $\int\Omega\,dt$ is all that counts, and $\pi$ makes a mirror. For a square pulse there is a [proof](proofs.md#bragg-pulses), with a bound on what the other orders change:
+Two beams make a lattice of light. An atom takes $n$ photons from one and gives $n$ to the other, so its momentum changes by $2n\hbar k$, with $k$ half the lattice's wavenumber. Count momenta in $\hbar k$, energies in $\hbar\omega_r = \hbar^2k^2/2M$ and times in $1/\omega_r$. A state of momentum $m + q$ then has the energy $(m+q)^2$, and a lattice of depth $\Omega\cos 2kz$ joins $m$ to $m \pm 2$ with $\Omega/2$. An atom at $-n$ and one at $+n$ have the same energy, the orders between them do not, so a long, gentle pulse passes atoms from one to the other and leaves nothing in between. For $n = 1$ its area $`\int\Omega\,dt`$ is all that counts, and $\pi$ makes a mirror. For a square pulse there is a [proof](proofs.md#bragg-pulses), with a bound on what the other orders change:
 
 ```python
 long = qm.bragg.pulse(order=1, rabi=0.4, width=pi / 0.4, shape="square")
@@ -212,9 +212,9 @@ two["transfer", {-0.25, 0, 0.25}]                     (* {0.997, 0.000, 0.997} *
 
 Two atoms leave a small source of size $s$ and two detectors click. There are two ways that can happen, straight and crossed. For identical atoms nothing records which, so the amplitudes add, for bosons with a plus and for fermions with a minus. The phase between the two ways depends on where in the source the atoms began. Averaged over a Gaussian source,
 
-$$
+```math
 g^{(2)}(d) = 1 \pm e^{-d^2/\ell^2}, \qquad \ell = \frac{\hbar t}{ms}
-$$
+```
 
 At the same spot bosons come twice as often as chance would have it, and fermions never:
 
@@ -358,9 +358,9 @@ Those of the P function grow as $2^n$ and nearly cancel, so with it a small erro
 
 In a harmonic trap at a temperature $T$, with $\omega$ the geometric mean of its three frequencies, the excited states hold at most $\zeta(3)(kT/\hbar\omega)^3$ bosons, because their occupation cannot pass that of a gas with zero chemical potential. Below the temperature at which that number equals $N$, the rest have only the ground state to go to:
 
-$$
+```math
 kT_c = \hbar\omega\left(\frac{N}{\zeta(3)}\right)^{1/3}, \qquad \frac{N_0}{N} = 1 - \left(\frac{T}{T_c}\right)^3
-$$
+```
 
 ```python
 ideal = qm.condensate.trap(atoms=1e5, axial=1, radial=1)

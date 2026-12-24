@@ -26,9 +26,9 @@ One of $N$ places is right, and a test tells you so when you are there. Start fr
 
 A step is two mirrors. The test turns the sign of $|w\rangle$, which mirrors the state at the axis of the others. Then every amplitude is mirrored at the mean, which mirrors the state at $|s\rangle$. Two mirrors with an angle $\theta$ between them make a turn by $2\theta$, so after $k$ steps
 
-$$
+```math
 P_k = \sin^2\big((2k + 1)\theta\big)
-$$
+```
 
 and the top is reached after about $\frac{\pi}{4}\sqrt N$ steps.
 
@@ -131,9 +131,9 @@ Two ions in a trap share one motion. Light near its frequency pushes them with a
 
 It is not quite the same as before. Going round a loop in phase space earns a phase, the area over $\hbar$, and the area goes with $m^2$. So the motion ends up knowing nothing, and the spins have a phase that depends on both of them together, which is what entangles:
 
-$$
+```math
 \Theta = \left(\frac{\Omega}{\delta}\right)^2(\delta t - \sin\delta t), \qquad \Theta = \frac{\pi}{2}\ \text{ at }\ \delta = 2\Omega,\ t = \frac{2\pi}{\delta}
-$$
+```
 
 ```python
 plan = qm.ions.design(coupling=0.5)
