@@ -3,6 +3,7 @@
 import { SPEEDS, form, part } from "./advanced.js";
 import { controls, make, put } from "./controls.js";
 import { choice, range } from "./define.js";
+import { within } from "./film.js";
 
 const SIZES = [["here", "As it shows"], ["1280x720", "1280 × 720"], ["1920x1080", "1920 × 1080"], ["3840x2160", "3840 × 2160"], ["1080x1080", "Square"], ["1080x1920", "Upright"]];
 const WORDS = { film: "Make the film", frames: "Save the frames", picture: "Save the picture", numbers: "Save the numbers" };
@@ -66,8 +67,9 @@ export function saving(view, parent) {
 
     const size = () => {
       const { canvas } = view.main;
-      const [width, height] = given.size === "here" ? [canvas.width, canvas.height] : given.size.split("x").map(Number);
-      return { width, height, ...(given.size === "here" && { points: canvas.clientWidth }) };
+      if (given.size === "here") return { ...within(canvas.width, canvas.height), points: canvas.clientWidth };
+      const [width, height] = given.size.split("x").map(Number);
+      return { width, height };
     };
     const save = async (signal) => {
       const look = { theme: given.theme, ...size() };

@@ -108,9 +108,13 @@ export function load(bytes) {
     };
     return f.re !== undefined ? { re: part(f.re), im: part(f.im) } : part(f);
   };
-  const scalarOrArray = (x, v) => (typeof x === "number" ? v[0] : v);
+  const single = (v, size = 1) => { // a list for a single number, such as the time, was read as more places
+    if (v.length !== size) throw new RangeError("a list was given where a single number is wanted");
+    return v;
+  };
+  const scalarOrArray = (x, v) => (typeof x === "number" ? single(v)[0] : single(v, x.length));
   const complexOut = (x, v) => {
-    const h = halves(v);
+    const h = halves(single(v, 2 * (typeof x === "number" ? 1 : x.length)));
     return typeof x === "number" ? { re: h.re[0], im: h.im[0] } : h;
   };
   const xs = (x) => (typeof x === "number" ? [x] : Array.from(x, Number));

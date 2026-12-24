@@ -4,7 +4,7 @@
 
 import { Decay, average, oscillatorJumps, pure, purity } from "./decay.js";
 import { STORY, choice, define, range } from "./kit/define.js";
-import { percent, polyline, signed } from "./kit/draw.js";
+import { lowestOf, percent, polyline, signed } from "./kit/draw.js";
 import { canvas, surface } from "./kit/pictures.js";
 import { MOST, PlaneMap, levelsAt, oscillator, superpose } from "./phase-space.js";
 import { CAT, CatState } from "./sim.js";
@@ -218,7 +218,7 @@ export default define({
   ],
   tell: (frame, params) => {
     const { coherence, energy, lowest, halves, purity: pureness, quanta, parity, below } = frame;
-    const lowestRow = ["Lowest point, where −1 is the limit", lowest > -5e-4 ? "nowhere negative" : `−${Math.abs(lowest).toFixed(2)}`];
+    const lowestRow = ["Lowest point, where −1 is the limit", lowestOf(lowest)];
     const story = `${STATES[params.state]} ${FADES[params.decay](params)}`;
     if (coherence !== null) {
       return {

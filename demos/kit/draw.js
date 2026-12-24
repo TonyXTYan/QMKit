@@ -28,8 +28,13 @@ export const themeOf = (it) => {
 
 export const percent = (p) => `${(100 * Math.min(Math.max(p, 0), 1)).toFixed(1)}%`;
 export const count = (n) => n.toLocaleString("en-AU");
-/** A number with a real minus sign. */
-export const signed = (v, digits, plus = "") => `${v < 0 ? "−" : plus}${Math.abs(v).toFixed(digits)}`;
+/** A number with a real minus sign, and none where it rounds to zero. */
+export const signed = (v, digits, plus = "") => {
+  const size = Math.abs(v).toFixed(digits);
+  return `${Number(size) === 0 ? "" : v < 0 ? "−" : plus}${size}`;
+};
+/** The lowest value of a map that can go below zero. */
+export const lowestOf = (v) => (v > -5e-4 ? "nowhere negative" : signed(v, v > -0.0995 ? 3 : 2));
 
 export function polyline(c, points, style, width = 2, dash = []) {
   c.beginPath();

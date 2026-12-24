@@ -8,7 +8,7 @@ import { qm } from "./kit/qm.js";
 import { average, pure, purity } from "./decay.js";
 import { HUES, hues, level } from "./kit/plain.js";
 import { STORY, choice, define, range } from "./kit/define.js";
-import { SANS, SERIF, disc, percent, pixels, polyline } from "./kit/draw.js";
+import { SANS, SERIF, disc, lowestOf, percent, pixels, polyline } from "./kit/draw.js";
 import { finer } from "./kit/field.js";
 import { Globe } from "./kit/globe.js";
 import { canvas } from "./kit/pictures.js";
@@ -244,8 +244,10 @@ export class AtomAndLight {
 const dark = ({ atom }) => (atom === "ground" ? "An atom at rest in a dark box has nothing to give and nothing to take, so nothing ever happens."
   : "The box is dark, and still an excited atom gives up its quantum and takes it back, again and again. These are vacuum Rabi oscillations.");
 const LIGHTS = {
-  fock: ({ quanta, atom }) => (quanta === 0 ? dark({ atom })
-    : `Exactly ${quanta} ${quanta === 1 ? "photon" : "photons"}, so there is one rate of swinging and it never tires. The light has no phase, so its map is a set of rings.`),
+  fock: ({ quanta, atom, leak = 0, decay = 0 }) => (quanta === 0 ? dark({ atom })
+    : `Exactly ${quanta} ${quanta === 1 ? "photon" : "photons"}, ${atom === "both"
+      ? "but this atom is in both its states at once, and each of them swings at a rate of its own. So the swings beat. The light begins without a phase, its map a set of rings, and gets one from the atom."
+      : `so there is one rate of swinging${leak > 0 || decay > 0 ? "" : " and it never tires"}. The light has no phase, so its map is a set of rings.`}`),
   coherent(params) {
     const { photons, detuning } = params;
     if (photons === 0) return dark(params);
@@ -263,7 +265,7 @@ const LIGHTS = {
 };
 /** Whether the atom starts along the axis that the light turns it about. */
 const along = ({ light, atom, turn, detuning, photons }) => light === "coherent" && photons >= 3 && atom === "both" && turn % 180 === 0 && detuning === 0;
-const atomTells = (params) => (params.atom !== "both" || along(params) ? ""
+const atomTells = (params) => (params.atom !== "both" || along(params) || (params.light === "fock" && params.quanta > 0) ? ""
   : ["fock", "thermal"].includes(params.light) ? " The atom starts in both its states at once, but the light has no phase to compare that with." : " The atom starts in both its states at once, so the phase between them counts too.");
 const lossTells = ({ leak, decay }) => (leak > 0 || decay > 0 ? ` ${leak > 0 && decay > 0 ? "Photons leak out of the box, and the atom sends some elsewhere" : leak > 0 ? "Photons leak out of the box" : "The atom sends some of its light out sideways"}. That takes the ripples of the light's map first, and in the end the atom is at rest and the box is dark.` : "");
 const rate = { text: (v) => `${v.toFixed(3)} g` };
@@ -336,13 +338,14 @@ export default define({
     figure: [percent(excited), "chance that the atom is excited"],
     key: "How likely each number of photons is, from none up. Outlined: at the start.",
     rows: [
-      ["One swing takes", params.light === "fock" && (params.quanta > 0 || params.atom !== "ground") ? `${((2 * Math.PI) / rabiOf(params.detuning)(params.quanta - (params.atom === "ground" ? 1 : 0))).toFixed(2)} / g` : null],
+      ["One swing takes", params.light !== "fock" ? null : [params.atom !== "ground" && 0, params.atom !== "excited" && params.quanta > 0 && 1].filter((fewer) => fewer !== false)
+        .map((fewer) => `${((2 * Math.PI) / rabiOf(params.detuning)(params.quanta - fewer)).toFixed(2)} / g`).join(" and ") || null],
       ["Back in step after about", back ? `${back.toFixed(1)} / g` : null],
       ["Photons on average", photons.toFixed(2)],
       ["Entanglement of the two", shared === null ? null : `${Math.max(shared, 0).toFixed(3)} of 1 bit`],
       ["Purity of the atom alone, Tr ρ²", percent(atomPurity)],
       ["Purity of the light alone", percent(lightPurity)],
-      ["Lowest point of the light’s map", lowest > -5e-4 ? "nowhere negative" : `−${Math.abs(lowest).toFixed(2)}`],
+      ["Lowest point of the light’s map", lowestOf(lowest)],
       ["Volume below zero", below < 5e-4 ? "none" : below.toFixed(3)],
     ],
   }),

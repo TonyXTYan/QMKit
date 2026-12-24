@@ -53,10 +53,10 @@ the norm, and assignments that succeed and fail. For δ = 0.65, Δ = 1.15 and b 
 
 | Time for a cycle | Way round | Carried | In the upper band |
 |---|---:|---:|---:|
-| 2 | forward | 0.672109 | 32.6979% |
-| 40 | forward | 1.000202 | 0.0680% |
-| 120 | forward | 1.000292 | 0.00605% |
-| 40 | reverse | −1.000202 | 0.0680% |
+| 2 | forward | 0.6721 | 32.6979% |
+| 40 | forward | 1.0002 | 0.0680% |
+| 120 | forward | 1.0003 | 0.00605% |
+| 40 | reverse | −1.0002 | 0.0680% |
 
 For b = 1.6 and a cycle of 40 the band index is 0, but about 0.0142 is carried rather than nothing.
 

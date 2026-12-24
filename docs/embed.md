@@ -102,7 +102,7 @@ To fetch the script from a terminal:
 curl -O https://raw.githubusercontent.com/TonyXTYan/QMKit/main/dist/qmkit-demos.js
 ```
 
-It is one file with every demo in it, 1.1 MB or 0.3 MB compressed, and it brings nothing else along. Your copy stays as it is until you fetch it again. The licence is MIT: keep the notice at the top of the file.
+It is one file with every demo in it, 1.6 MB or 0.5 MB compressed, and it brings nothing else along. Your copy stays as it is until you fetch it again. The licence is MIT: keep the notice at the top of the file.
 
 Three things to know:
 
@@ -170,7 +170,7 @@ This one needs the network during the talk. For the still, `bowling.pdf` or `bow
 
 ## As a still picture
 
-With Node 18 or later, one command writes any demo as an SVG file, on a light page unless you say `theme: "dark"`:
+With Node 20.19 or later, one command writes any demo as an SVG file, on a light page unless you say `theme: "dark"`:
 
 ```sh
 node -e 'require("./qmkit-demos.js"); console.log(QMKitDemos.still("bowling", { width: 880, height: 550 }))' > bowling.svg

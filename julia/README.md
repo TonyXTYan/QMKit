@@ -29,7 +29,8 @@ qm.integrate(grid, abs2.(psi) .* (grid.x .> 0.5))         # 0.4409 gets through
 | a module, `wells`, `evolve2d`, `phase_space` | a module with a capital: `qm.Wells`, `qm.Evolve2D`, `qm.PhaseSpace` |
 | something that belongs to an object, `well.energy(1)` | a function that takes the object first: `qm.energy(well, 1)` |
 | a value that belongs to an object, `well.count` | the same: `well.count` |
-| settings, which JavaScript takes as one object | keyword arguments: `qm.Scatter.barrier(V0 = 6, a = 0.5)` |
+| what a constructor takes, and settings that have a default | keyword arguments: `qm.Scatter.barrier(V0 = 6, a = 0.5)` |
+| what a function works on, also where JavaScript takes it in an object | by position: `qm.Lindblad.steady(H, jumps)` |
 | `Grid.periodic`, `Grid.dirichlet`, `Grid2D.periodic` | `qm.PeriodicGrid`, `qm.DirichletGrid`, `qm.Grid2D` |
 | arrays of places or times | a dot: `qm.psi.(well, 1, xs)` |
 | a map over two axes: `psi_map`, `wigner`, `beam`, `image`, `column` | two vectors in, a matrix out: `qm.wigner(cat, xs, ps)` |

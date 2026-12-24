@@ -129,7 +129,7 @@ export default define({
             : after < 1.2
               ? slip > 0 && top < 0.9
                 ? "Now is the time to look, although steps that went wrong have already spoiled some of the runs. Going on would lose more to them than it gains."
-                : "Now is the time to look. Nearly all the amplitude stands at the right answer."
+                : `Now is the time to look. ${success > 0.95 ? "Nearly all the amplitude stands" : "As much of the amplitude as there will be stands"} at the right ${M === 1 ? "answer" : "answers"}.`
               : after < 2
                 ? "Too long. The state has turned past the right answer, and every further step takes amplitude away from it."
                 : "It goes round and round. Without knowing how many answers are right, you would not know when to stop.",

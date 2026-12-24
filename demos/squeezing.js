@@ -208,14 +208,14 @@ const WIGNER = 1.1;
 /** What happens on the ball, by the way that was picked. */
 const STORIES = {
   start: "To begin with every atom points the same way, and no direction across the arrow is quieter than any other.",
-  twist: ({ t, best }) =>
+  twist: ({ t, best }, { show }) =>
     t < 1.25 * best
       ? "The twist turns the top of the spot one way and the bottom the other, because each atom's turn depends on where all the others point. The spot is sheared into a thin ellipse, quieter than independent atoms can be along one direction."
       : t < Math.max(0.32, 2 * best)
         ? "Now the ellipse is so long that it bends round the ball. It is thinner in the middle, but no straight cut through it is, so the gain is lost again. This is twisting too far."
         : t < 1.5
-          ? "Wrapped all the way round, the state meets itself and interferes. The two colours are the Wigner function above and below zero, which no cloud of ordinary arrows can give. At simple fractions of a turn it gathers into several spots."
-          : "Every atom points one way and every atom points the opposite way, both at once: a cat state. The stripes between the two spots are what tells it from a mere either-or.",
+          ? `Wrapped all the way round, the state meets itself and interferes. ${show === "wigner" ? "The two colours are the Wigner function above and below zero, which no cloud of ordinary arrows can give. " : show === "husimi" ? "The Husimi function hides most of that: it is never below zero. " : ""}At simple fractions of a turn it gathers into several spots.`
+          : `Every atom points one way and every atom points the opposite way, both at once: a cat state. ${show === "husimi" ? "What tells it from a mere either-or are stripes between the two spots, which the Wigner function shows and this one hides." : "The stripes between the two spots are what tells it from a mere either-or."}`,
   twoaxis: ({ t, best }) =>
     t < 1.15 * best
       ? "Two twists, the opposite way about two axes, act at once. Together they draw the spot out along the equator and press it in from north and south, and those directions stay put. The noise falls exponentially, and goes on falling where one twist alone would already bend the ellipse."
@@ -250,7 +250,7 @@ export default define({
   params: {
     way: choice("Squeeze by", [["twist", "One twist"], ["twoaxis", "Two twists at right angles"], ["turn", "Twist and turn"], ["measure", "Measuring"]], "twist"),
     reach: choice("Twist", [["squeeze", "To the best and past it"], ["cat", "All the way to a cat"]], "squeeze", { when: (p) => p.way === "twist" }),
-    atoms: range("Atoms", [6, 60, 2], 40),
+    atoms: range("Atoms", [6, 60, 2], 40, { whole: true }),
     show: choice("On the ball", [["wigner", "Wigner function"], ["husimi", "Husimi function"], ["order", "Any between, up to P"]], "wigner"),
     s: range("From Husimi to P, s", [-1, 1, 0.02], -0.5, { when: (p) => p.show === "order", text: ordering }),
     along: choice("Measure along", [["quiet", "The quiet direction"], ["loud", "The loud one"]], "quiet"),
@@ -275,12 +275,13 @@ export default define({
   },
 
   words: ["Each atom is a qubit, and together they are one long arrow. Its tip is never sharp: atoms that know nothing of each other leave a round spot of noise, and that is the standard quantum limit.", STORY],
-  tell: (frame, { way, show, s: asked }) => {
+  tell: (frame, params) => {
+    const { way, show, s: asked } = params;
     const { n, t, best, wineland, least, most, mean, axis, top, fisher, s, height, quiet } = frame;
     const db = wineland === null ? null : decibels(wineland);
     const measured = way === "measure";
     return {
-      story: t < (measured ? 0.02 : 0.03 * best) ? STORIES.start : STORIES[way](frame),
+      story: t < (measured ? 0.02 : 0.03 * best) ? STORIES.start : STORIES[way](frame, params),
       figure: [db === null ? "–" : `${Math.abs(db).toFixed(1)} dB`, db === null ? "the arrow has no length left to read" : db < -0.05 ? "below the standard quantum limit in noise" : db < 0.05 ? "at the standard quantum limit" : "above the standard quantum limit in noise"],
       key: measured
         ? "Line: this run, against how sharp the reading is. Dashed: independent atoms, the standard quantum limit. Lower is better."
@@ -290,7 +291,7 @@ export default define({
         [measured ? "Variance of what is measured" : "Variance along the quiet direction", `${(100 * least).toFixed(least < 0.1 ? 1 : 0)}% of independent atoms'`],
         [measured ? "Round the equator" : "Along the loud one", `${most.toFixed(1)} times theirs`],
         [measured ? "Length of the arrow, along the equator" : "Length of the arrow", `${(100 * mean).toFixed(1)}%`],
-        ["As good as this many independent atoms", wineland === null ? "none" : `${(n / wineland).toFixed(0)}`],
+        ["As good as this many independent atoms", wineland === null ? "none" : `${(n / wineland).toFixed(n / wineland < 9.95 ? 1 : 0)}`],
         ["With the cleverest measurement", `${(n * fisher).toFixed(0)}`],
         ["Direction measured", `${Math.round((((axis * 180) / Math.PI) % 180 + 180) % 180)}° from the equator`],
         ...(show === "order"

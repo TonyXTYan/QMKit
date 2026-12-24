@@ -7,6 +7,8 @@
 - Pull request #42 is merged: [docs/embed.md](embed.md) is the guide, and a test keeps the names of demos and settings that are public.
 - The cat state and spin squeezing now also use models of their own, `demos/phase-space.js` and `demos/decay.js`, and so do two demos added since, qubit decoherence and Jaynes–Cummings. By the measure of the map below all four are "Mixed".
 - The library has gained `matrix`, `density`, `lindblad`, `fock` and `cavity` ([small systems](small-systems.md)). They are in every implementation, and the benchmark does not cover them.
+- There are 43 demos. Nearly all can run on JavaScript or Rust and three on WebGPU, by the `backends` that each declares: [what works a demo out](demos.md#what-works-a-demo-out).
+  The benchmark page has six backends. `levels`, `hubbard`, `solve1d.condensate` and `evolve1d.coupled` are new in the library.
 - [`pages.yml`](../.github/workflows/pages.yml) already publishes the site when the preview does not build. The site still does not wait for the tests.
 
 ## 1. Demo-to-backend map

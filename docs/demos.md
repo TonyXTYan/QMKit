@@ -83,12 +83,12 @@ its own under `settings`, holds their values in `given` and takes others through
 ## What works a demo out
 
 A demo's physics can be done by QMKit in JavaScript, by QMKit in Rust as WebAssembly, and for some by the graphics card through WebGPU. The
-setting `backend` picks one, and every demo that uses the library has it, among the advanced ones:
+setting `backend` picks one, and nearly every demo that uses the library has it, among the advanced ones:
 
 | `backend` | |
 |---|---|
 | `js` | `js/qmkit.js`. Always there |
-| `rust` | the library in Rust. The same numbers, to 9 digits or more. Its files are about 0.5 MB, fetched when first needed. They are part of the site, and not of `dist/qmkit-demos.js` |
+| `rust` | the library in Rust. The same numbers, to 9 digits or more. Its files are about 0.5 MB compressed, fetched when first needed. They are part of the site, and not of `dist/qmkit-demos.js` |
 | `webgpu` | the wave stays on the graphics card: the double slit, Aharonov–Bohm and tunnelling. The card counts in single precision, so the wave is off by about 10⁻⁵ of its peak |
 | `auto` | what turns out best on the device, and where each demo starts |
 
@@ -96,6 +96,7 @@ setting `backend` picks one, and every demo that uses the library has it, among 
 
 - Where there is a graphics card that the demo can use, the card does it. With `grid: "auto"` the grid then gets finer, up to four times as many
   points each way, as long as a frame takes less than 8 ms and a new start less than 350.
+- The eigenstate sandbox starts in Rust, which finds the states of a drawn shape in half the time or less.
 - Otherwise JavaScript starts. If its start takes more than 25 ms or a frame more than 4, both do the same start and the same few frames once,
   and Rust goes on where it is at least a fifth faster.
 - On a processor `grid: "auto"` is always the usual one. The coarse one has only three points to a wavelength in the double slit, so a slow device
@@ -213,7 +214,7 @@ then the grid shows a still, and `tools/check_all.sh` fails. `demos/bell.js` is 
 | `line` | what it shows, in one sentence of at most 90 letters, for its card |
 | `kind` | the part of the grid that it goes in: `"educational"`, which it is by itself, `"games"` or `"utilities"`. A part shows once it has a demo. `KINDS` in `kit/define.js` has their headings |
 | `thumb` | what its thumbnail shows, if not the first stretch of the clock: `from`, `to`, `log`, `params`, `seconds`, `hold`, `fade`, `width`, as `tools/thumbs.mjs` has them |
-| `params` | `range(label, [min, max, step], value, more)` and `choice(label, [[value, words], …], value, more)`. For a tool, `more` can have `exact: true` for a value that can be typed, with its `unit`; `log: true` for a slider that goes by ratios; `whole: true` for a count, which is rounded, or for a choice of numbers with nothing between them; and `when(params)`, false while a setting does not apply and has no control. `demos/bragg.js` is the pattern. Where one setting narrows another, `limits(params)` gives the least and most it can be now, and a choice can have `brings(value)`, other settings that start anew with each pick: `demos/topological-conveyor.js` has both, for its assignments. `advanced: true` moves a setting to the advanced part, where `note` can say in a sentence what it does; `onGrid(work)` gives the two that a wave on a grid has, how fine it is and how long its steps are A setting's name, and the values of a choice, stay once they are public, because frames and slides elsewhere use them: `node tests/docs/embed.test.mjs --write` notes new ones, and the test fails if one goes. The names in the table above are taken |
+| `params` | `range(label, [min, max, step], value, more)` and `choice(label, [[value, words], …], value, more)`. For a tool, `more` can have `exact: true` for a value that can be typed, with its `unit`; `log: true` for a slider that goes by ratios; `whole: true` for a count, which is rounded, or for a choice of numbers with nothing between them; and `when(params)`, false while a setting does not apply and has no control. `demos/bragg.js` is the pattern. Where one setting narrows another, `limits(params)` gives the least and most it can be now, and a choice can have `brings(value)`, other settings that start anew with each pick: `demos/topological-conveyor.js` has both, for its assignments. `advanced: true` moves a setting to the advanced part, where `note` can say in a sentence what it does; `onGrid(work)` gives the two that a wave on a grid has, how fine it is and how long its steps are. A setting's name, and the values of a choice, stay once they are public, because frames and slides elsewhere use them: `node tests/docs/embed.test.mjs --write` notes new ones, and the test fails if one goes. The names in the table above are taken |
 | `clock` | `unit`; `pace(params, run)`, units a second; `step`, for one press of a step key; if it ends, `end` and the `rest` in seconds before it starts over; and for slow ones, `most`, the longest stretch to work out between two frames (with `whole`, whole units go at once and `most` is for the rest). `real: { unit, per(params, run) }` says how much time one unit is where the settings change that, `quick` has the settings for a first look while a slider moves, such as a coarse grid, and `hold: false` keeps a demo from offering to stay at a time |
 | `simulate(params, { random, gpu })` | returns the simulation. `gpu` is a GPUDevice when the graphics card is to do it |
 | `backends` | what can work it out: `["js", "rust"]`, if left out. `auto` starts with the first. `["js"]` for one that does without the library, and `"webgpu"` besides for one whose simulation takes `gpu` |

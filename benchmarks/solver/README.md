@@ -4,7 +4,7 @@ This benchmark is a measured, reproducible first slice of QMKit's numerical test
 
 ## Reproduce
 
-From the repository root, with Python 3.10+ / NumPy, Node 18+, and optionally the pinned Rust toolchain, Python development environment and maturin:
+From the repository root, with Python 3.10+ / NumPy, Node 20.19+, and optionally the pinned Rust toolchain, Python development environment and maturin:
 
 ```sh
 python3 benchmarks/solver/benchmark.py --track qmkit > python.json

@@ -9,6 +9,7 @@ from ._operator import hermitian, matrix, state, times_of
 
 REACH = 3.0  # the largest norm of a step's exponent: far enough to be quick, short enough that no digits cancel
 SLOW = 1e-10  # the rate, over the fastest, that tells what stays from what goes
+LESS = 0.05, 0.005, 0.0005  # three smaller ε, a tenth of each other, to count the steady states by, as shares of the first
 
 
 class _Generator:
@@ -88,14 +89,17 @@ def stepper(H, jumps, dt, hbar=1.0):
 
 
 def _starts(n):
-    """Two states that differ in everything: a mixture with uneven shares, and a pure one with uneven amplitudes and phases."""
-    share = lambda x: 1 + np.modf(x * np.arange(1, n + 1))[0]
-    a, b = share((math.sqrt(5) - 1) / 2), np.sqrt(share(math.sqrt(2) - 1)) * np.exp(1j * np.arange(n) ** 2)
-    return np.diag(a / a.sum()).astype(complex), np.outer(b, b.conj()) / np.sum(np.abs(b) ** 2)
+    """Two states: a mixture with shares √1, √2, …, and a pure one with even shares and uneven phases. No set of the n states but all of them has
+    the same chance in both: the largest prime p up to n is over n/2, so √p comes in once and nothing cancels it."""
+    a, b = np.sqrt(np.arange(1, n + 1)), np.exp(1j * np.arange(n) ** 2)
+    return np.diag(a / a.sum()).astype(complex), np.outer(b, b.conj()) / n
 
 
 def steady(H, jumps, hbar=1.0):
-    """ε(ε − 𝓛)⁻¹ρ is the mean of ρ(t) over a very long time. It is taken of two starts, which must come to the same."""
+    """ε(ε − 𝓛)⁻¹ρ is the mean of ρ(t) over a very long time. It is taken of two starts, which must come to the same.
+    Two starts can be alike in just what a system keeps, so the steady states are counted too: each makes det(ε − 𝓛) smaller in step with ε. What
+    fades, at a rate λ, adds ln(λ + ε) to ln det, which is nearly straight in ε. Three ε a tenth of each other take that out, however many slow
+    rates there are."""
     gen = _Generator(H, jumps, hbar)
     n, one = gen.n, np.eye(gen.n)
     if gen.size > 0:
@@ -106,14 +110,20 @@ def steady(H, jumps, hbar=1.0):
         flip = np.arange(n * n).reshape(n, n).T.ravel()
         up = (L + L[:, flip] + 1j * (L - L[:, flip])) / 2
         eps = SLOW * 2 * gen.size
-        back = np.linalg.inv(eps * np.eye(n * n) - up.real - up.imag)
+        less = lambda e: e * np.eye(n * n) - up.real - up.imag
+        back = np.linalg.inv(less(eps))
         x = np.array([(r.real + r.imag).ravel() for r in _starts(n)]).T
         for _ in range(20):
             x = back @ x
             x /= x[:: n + 1].sum(axis=0)
             if np.abs(x[:, 0] - x[:, 1]).max() < 1e-13:
                 break
-        if np.abs(x[:, 0] - x[:, 1]).max() < 1e-9:
+
+        def count():
+            p, q, r = (np.linalg.slogdet(less(share * eps))[1] for share in LESS)
+            return (10 * (q - r) - (p - q)) / (9 * math.log(10))
+
+        if np.abs(x[:, 0] - x[:, 1]).max() < 1e-9 and count() < 1.9:
             x = x[:, 0].reshape(n, n)
             return (x + x.T) / 2 + 1j * (x - x.T) / 2
     elif n == 1:

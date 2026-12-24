@@ -54,7 +54,7 @@ pre { overflow-x: auto; font-size: 13px; line-height: 1.6; padding: 14px; border
 <section class="check">
 <div>
 <h1>CPU and GPU benchmark</h1>
-<p>The demos take the steps of a wave in JavaScript, on the processor. This page times five other ways beside it on your own device, and says how far each is from the right answer.</p>
+<p>The demos start in JavaScript, on the processor, and go over to another way where that is faster. This page times five other ways beside it on your own device, and says how far each is from the right answer.</p>
 <div class="do">
 <button id="go" type="button" disabled>Run the benchmark</button>
 <label for="large"><input id="large" type="checkbox"> With 2048 × 2048, which needs about 2 GB of memory</label>
@@ -114,7 +114,7 @@ pre { overflow-x: auto; font-size: 13px; line-height: 1.6; padding: 14px; border
 <section class="part">
 <h2>What is timed</h2>
 <dl class="what">
-<div><dt>JavaScript</dt><dd><code>js/qmkit.js</code>, one thread. The demos use it.</dd></div>
+<div><dt>JavaScript</dt><dd><code>js/qmkit.js</code>, one thread. The demos start with it.</dd></div>
 <div><dt>Rust, library</dt><dd>The Rust version of QMKit, which runs in a page as WebAssembly. Every call hands over the whole wave and plans its transforms again.</dd></div>
 <div><dt>Rust, kept</dt><dd>The same Rust code, set up once and holding its wave between calls. With SIMD its transforms also work on two numbers at a time.</dd></div>
 <div><dt>WebGL 2</dt><dd>Fragment shaders. Older browsers have it, and the demos draw with it.</dd></div>

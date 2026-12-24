@@ -132,8 +132,8 @@ export class Noughts {
   }
   set(params, changed) {
     this.params = params;
-    // Points so far belong to who played whom, and by what rule. How well the computer plays can change on the way.
-    if (changed.some((name) => name !== "level")) {
+    // Points so far belong to who played whom, and by what rule. How well and how fast the computer plays can change on the way.
+    if (changed.some((name) => !["level", "pause", "slips"].includes(name))) {
       this.#clear();
       if (this.show) this.#open();
       else this.begin();

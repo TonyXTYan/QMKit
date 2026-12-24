@@ -379,7 +379,15 @@ export function engine(find, send) {
   }
   let tail = null; // what is still being waited for, if anything: messages are taken in turn
   const receive = (message) => {
-    const go = () => (closed ? undefined : through(safely(message))?.catch((e) => send({ failed: e.message })));
+    const failed = (e) => send({ failed: e.message }); // or whoever asked would wait for ever
+    const go = () => {
+      if (closed) return;
+      try {
+        return through(safely(message))?.catch(failed);
+      } catch (e) {
+        failed(e);
+      }
+    };
     const mine = tail ? tail.then(go) : go();
     if (!mine) return;
     tail = mine;

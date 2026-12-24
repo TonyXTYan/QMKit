@@ -70,7 +70,6 @@ export function controls(view, parent, { advanced = false } = {}) {
     input.addEventListener("input", () => change({ [name]: from(+input.value) }));
     if (field) {
       field.dataset.exact = name;
-      input.setAttribute("aria-label", label());
       field.addEventListener("change", () => {
         const v = Number(field.value);
         if (field.value !== "" && Number.isFinite(v)) change({ [name]: v });
@@ -80,6 +79,9 @@ export function controls(view, parent, { advanced = false } = {}) {
     return () => {
       const v = view.params[name];
       put(words, label());
+      // The label around them names the first of the two, which is what shows the value, so the slider has to be told its own name.
+      input.setAttribute("aria-label", label());
+      input.setAttribute("aria-valuetext", p.text(v, view.params));
       const [min, max] = p.limits?.(view.params) ?? [p.min, p.max];
       if (scale === p && (Number(input.max) !== max || Number(input.min) !== min)) Object.assign(input, { min, max });
       if (output) output.value = p.text(v, view.params);

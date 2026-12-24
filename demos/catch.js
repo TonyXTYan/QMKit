@@ -217,7 +217,7 @@ function draw(c, state) {
     c.fillRect(x0, y0, wide * (left / params.seconds), 3);
   } else {
     disc(c, x, y, r * (1 + 1.2 * min(since, 1)), null, theme.veil(result.caught ? max(1 - since, 0) : 0), 3);
-    label(c, on, theme, result.caught ? (show ? "Caught" : `Caught, ${result.points} points`) : "It got away", x, y - r - 9);
+    label(c, on, theme, result.caught ? (show ? "Caught" : `Caught, ${result.points} ${result.points === 1 ? "point" : "points"}`) : "It got away", x, y - r - 9);
   }
   if (keep.cursor) disc(c, ...keep.cursor, 4, theme.veil(0.9));
 }

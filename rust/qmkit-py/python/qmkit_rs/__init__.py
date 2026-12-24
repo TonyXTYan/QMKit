@@ -56,12 +56,18 @@ def _int(name, v):
     return int(v)
 
 
+def _single(v, size=1):
+    if v.size != size:  # a list for a single number, such as the time, was read as more places
+        raise ValueError("a list was given where a single number is wanted")
+    return v
+
+
 def _real_or_array(x, v):
-    return float(v[0]) if np.ndim(x) == 0 else v.reshape(np.shape(x))
+    return float(_single(v)[0]) if np.ndim(x) == 0 else v.reshape(np.shape(x))
 
 
 def _complex_or_array(x, v):
-    z = _halves(v)
+    z = _halves(_single(v, 2) if np.ndim(x) == 0 else v)
     return complex(z[0]) if np.ndim(x) == 0 else z.reshape(np.shape(x))
 
 

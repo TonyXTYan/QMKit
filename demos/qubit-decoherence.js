@@ -4,7 +4,7 @@
 import { qm } from "./kit/qm.js";
 import { Decay, pure, purity, qubitJumps } from "./decay.js";
 import { STORY, choice, define, range } from "./kit/define.js";
-import { percent, polyline } from "./kit/draw.js";
+import { lowestOf, percent, polyline } from "./kit/draw.js";
 import { Globe } from "./kit/globe.js";
 import { canvas } from "./kit/pictures.js";
 import { SpinMap, meanOver, paint, spinState, superpose } from "./phase-space.js";
@@ -126,7 +126,7 @@ const STATES = {
     : `${n} qubits, ${axis === "poles" ? "all 0 and all 1" : "all one way and all the opposite way along x"}, both at once. The stripes between the two spots tell it from a mere either-or.`),
   coherent: ({ qubits: n }) => (n === 1 ? "One qubit pointing one way. The map is above zero on that side and below on the other." : `${n} qubits all pointing the same way make one round spot, as sharp as independent qubits allow.`),
   dicke: ({ qubits: n, ones }) => `Exactly ${Math.min(ones, n)} of ${n} ${n === 1 ? "qubit is" : "qubits are"} 1, and nothing says which. It has no phase, so the map is the same all the way round, as for a Fock state.`,
-  squeezed: ({ qubits: n }) => (n > 2 ? `${n} qubits twisted until their noise along the equator is as small as twisting makes it, which is where a clock reads its phase.` : "It takes at least three qubits to squeeze, so these all point one way."),
+  squeezed: ({ qubits: n }) => (n > 2 ? `${n} qubits twisted until their noise along the equator is as small as twisting makes it, which is where a clock reads its phase.` : n === 1 ? "One qubit has nothing to be squeezed against, so this one points one way." : "Two qubits have no best twist: the more they are squeezed, the less of an arrow is left. So these two point one way."),
 };
 const FADES = {
   phase: ({ state, qubits: n }) => (state === "dicke"
@@ -144,7 +144,7 @@ export default define({
   line: "The cat state on the Bloch ball: dephasing, relaxation and random turns.",
   thumb: { from: 0, to: 4, seconds: 7, width: 440 },
   params: {
-    qubits: range("Qubits", [1, 40, 1], 8),
+    qubits: range("Qubits", [1, 40, 1], 8, { whole: true }),
     state: choice("Start as", [["cat", "Cat state (GHZ)"], ["coherent", "All one way"], ["dicke", "Dicke state"], ["squeezed", "Spin-squeezed"]], "cat"),
     axis: choice("The cat lies", [["poles", "Pole to pole"], ["equator", "Across the equator"]], "poles", { when: (p) => p.state === "cat" }),
     polar: range("Angle from the state 0", [0, 180, 5], 90, { text: (v) => `${v}°`, when: (p) => p.state === "coherent" }),
@@ -197,7 +197,7 @@ export default define({
         ["Half the superposition is gone in", half === null ? null : turns(half)],
         ["Purity, Tr ρ²", own ? percent(pureness) : null],
         ["Length of the average arrow", percent(Math.hypot(...arrow))],
-        ["Lowest point", lowest > -5e-4 ? "nowhere negative" : `−${Math.abs(lowest).toFixed(2)}`],
+        ["Lowest point", lowestOf(lowest)],
         ["Volume below zero", below < 5e-4 ? "none" : below.toFixed(3)],
       ],
     };

@@ -4,7 +4,7 @@
 #     tools/check_all.sh demos pulses  only the parts named
 #     tools/check_all.sh reference     regenerate oracle/oracle.csv and fail if it changed: about five minutes
 #     tools/check_all.sh --oracle      the reference values, then everything else
-# Run from anywhere. Node 18 or later is needed throughout. `library` also needs the pinned Rust toolchain (rust/rust-toolchain.toml,
+# Run from anywhere. Node 20.19 or later is needed throughout. `library` also needs the pinned Rust toolchain (rust/rust-toolchain.toml,
 # with the wasm32 target) and npm, and Python 3.10 or later with NumPy, pytest, Hypothesis and maturin; `reference` needs Python with
 # mpmath. Julia 1.10 or later and a wolframscript with a licence are optional: without them those packages are skipped, and the last line
 # says so, but a part that was asked for by name fails. The Rust track's Python module is built into a throwaway virtual environment

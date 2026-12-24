@@ -284,7 +284,7 @@ end
 
 @testset "hydrogen" begin
     h = qm.hydrogen()
-    # High states, where the factorials alone are 0: the values are Wolfram's, from exact input.
+    # High states, where the factorials alone are 0: the values are Wolfram's, from exact input, and mpmath gives the same.
     far(T, l) = qm.radial(qm.hydrogen(Z = T(1)), 100, l, T(10000))
     @test all(near(far(T, l) / value, 1, 200 * max(eps(T), eps())) for T in (Float32, Float64, BigFloat), (l, value) in
               ((0, -7.717727014223306e-7), (50, -6.372316331701358e-7), (99, 2.3747727337966815e-6)))
@@ -635,9 +635,13 @@ end
     @test qm.Density.purity(rho) ≈ qm.purity(closed, 0.5) && sum(n * real(rho[n+1, n+1]) for n in 0:29) ≈ qm.mean_n(closed, 0.5)
     exact = L.evolve(big.(none), [big.(lower)], BigFloat[0, 1], [big(1)])[1]
     @test abs(exact[2, 2] - exp(-big(1))) < 1e-70
-    for (H, jumps) in ((none, [[1 0; 0 -1]]), ([0 1; 1 0], Base.Matrix{Float64}[]), (none, Base.Matrix{Float64}[]), (zeros(4, 4), [kron(lower, [1 0; 0 1])]))
+    for (H, jumps) in ((none, [[1 0; 0 -1]]), ([0 1; 1 0], Base.Matrix{Float64}[]), (none, Base.Matrix{Float64}[]), (zeros(4, 4), [kron(lower, [1 0; 0 1])]),
+            (kron([0 1; 1 0], [0 1; 1 0]), [0.3kron([1 0; 0 -1], [1 0; 0 1]), 0.4kron([1 0; 0 1], [1 0; 0 -1])]),
+            (none, [[cos(1) (1-√2)/(1+√2); (1-√2)/(1+√2) -cos(1)]]))    # an axis where both starts have the same populations
         @test_throws "more than one" L.steady(H, jumps)
     end
+    falls = [sqrt(k == 10 ? 1 : 1e-9) * [i == 1 && j == k for i in 1:10, j in 1:10] for k in 2:10]    # slow rates are no steady states
+    @test L.steady(zeros(10, 10), falls)[1, 1] ≈ 1 atol = 1e-6
     run(draws, times) = (all = Iterators.Stateful(draws); L.trajectory(none, [lower], [1, 1], times, () -> popfirst!(all)))
     @test isempty(run([0.6], [1]).clicks) && abs2(run([0.6], [1]).states[1][2]) ≈ 1 / (1 + ℯ)
     out = run([0.7, 0.4, 0], [0.5, 1])

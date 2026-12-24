@@ -4,7 +4,7 @@
 import { holds, settle } from "./define.js";
 import { themeOf } from "./draw.js";
 import { play as sound } from "./effects.js";
-import { film, picture, recording } from "./film.js";
+import { film, picture, recording, within } from "./film.js";
 import { connect } from "./line.js";
 import { Turntable, draw as drawStill } from "./pictures.js";
 import { stepOf } from "./run.js";
@@ -555,7 +555,7 @@ export class View {
   }
   #looks({ theme = this.theme, ...rest } = {}) {
     const { main: { table, canvas } } = this;
-    return { picture: this.#pictured, width: canvas.width, height: canvas.height, ...(table && { yaw: table.yaw, pitch: table.pitch, above: table.above }), ...rest, theme: themeOf(theme) };
+    return { picture: this.#pictured, ...within(canvas.width, canvas.height), ...(table && { yaw: table.yaw, pitch: table.pitch, above: table.above }), ...rest, theme: themeOf(theme) };
   }
   /**
    * Calls `f(view)` on each "frame", on each "play" for starts and stops, on "way" while it works towards a time, on "sound" when that is

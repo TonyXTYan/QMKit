@@ -21,6 +21,11 @@ const breathe = () => new Promise((done) => {
   port2.postMessage(0);
 });
 const sheet = (width, height) => Object.assign(document.createElement("canvas"), { width, height });
+/** The size of a picture on the screen, or as much of it as a film can have. */
+export const within = (width, height) => {
+  const by = Math.min(1, LARGEST / Math.max(width, height));
+  return { width: Math.floor(width * by), height: Math.floor(height * by) };
+};
 /** A size in pixels that a film can have: whole and even. */
 const sized = ({ width = 1920, height = 1080 }) => [width, height].map((v) => {
   if (!(v >= 16 && v <= LARGEST)) throw new RangeError(`A picture can be from 16 to ${LARGEST} pixels wide and high, not ${v}.`);
