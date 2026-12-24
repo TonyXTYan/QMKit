@@ -8,7 +8,7 @@ import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
-import { anchor, check, mdOf, pages, read, root, tabs, trouble, write } from "../../tools/docs/build.mjs";
+import { anchor, check, mdOf, MOVED, pages, read, root, tabs, trouble, write } from "../../tools/docs/build.mjs";
 import { demos } from "../../demos/all.js";
 import { PAGES } from "../../tools/pages.mjs";
 
@@ -87,6 +87,24 @@ test("every page is there as Markdown too, whose links lead on, and llms.txt has
       assert.ok(existsSync(join(out, href.split("#")[0])), `${mdOf(page)}: ${href}`);
     }
     assert.deepEqual(text.match(/\$[^$\n]+\$|```math[\s\S]*?```/g), readFileSync(join(root, page.file), "utf8").replace(/^<!-- every demo.*$/m, "").match(/\$[^$\n]+\$|```math[\s\S]*?```/g), `${page.slug}: the same LaTeX`);
+  }
+});
+
+test("a link to a heading that went to another page leads there", () => {
+  for (const [slug, headings] of Object.entries(MOVED)) {
+    const script = /<script>\n(\{[\s\S]*?\n\})\n<\/script>\n<\/head>/.exec(html.get(slug))[1];
+    const sent = (hash) => {
+      let to = null;
+      new Function("location", script)({ hash, replace: (address) => (to = address) });
+      return to;
+    };
+    assert.equal(sent(""), null);
+    for (const [old, now] of Object.entries(headings)) {
+      assert.ok(!html.get(slug).includes(`id="${old}"`), `${old} is still on its page`);
+      const [page, id] = now.split("/#");
+      assert.ok(html.get(page).includes(`id="${id}"`), now);
+      assert.equal(sent(`#${old}`), `../${now}`);
+    }
   }
 });
 

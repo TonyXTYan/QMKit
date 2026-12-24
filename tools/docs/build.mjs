@@ -69,6 +69,10 @@ export const CONTENTS = [
     ["proofs", "docs/proofs.md", "Proofs in Lean"],
   ]],
 ];
+/** Headings that went to another page, by the page they were on: a link to the old place leads to the new one. */
+export const MOVED = {
+  "small-systems": { "counting-quanta": "quanta/#light-in-a-mode", "an-atom-in-a-cavity": "quanta/#an-atom-in-a-cavity", "atoms-on-a-few-sites": "quanta/#atoms-on-a-few-sites" },
+};
 export const pages = CONTENTS.flatMap(([group, its]) => its.map(([slug, file, short]) => ({ group, slug, file, short })));
 
 const safe = (text) => String(text).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -309,7 +313,13 @@ ${dressed}
 ${fonts({ maths: true })}
 <link rel="stylesheet" href="${up}style.css">
 <link rel="alternate" type="text/markdown" href="${up}${mdOf(page)}" title="This page as Markdown">
-</head>
+${MOVED[page.slug] ? `<script>
+{
+  const to = ${JSON.stringify(MOVED[page.slug])}[location.hash.slice(1)];
+  if (to) location.replace("../" + to);
+}
+</script>
+` : ""}</head>
 <body>
 <a class="skip" href="#text">Skip to the text</a>
 <header><a class="home" href="${up}../">QMKit</a><a href="${up || "./"}">Documentation</a><a href="${up}../">Demos</a><a href="${REPO}">GitHub</a>${button}</header>
