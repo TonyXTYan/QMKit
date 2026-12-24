@@ -52,11 +52,13 @@ ${fonts()}
  *  grid, and `guide` the one to the page that has every demo's settings, where the site has it. */
 export const page = (demo, home = "../", guide = "") => `${head({ title: `${demo.title} · QMKit demos`, description: lineOf(demo), up: "../" })}<body data-demo="${demo.name}">
 
+<div class="head">
 <nav class="tabs" aria-label="Demos">
 <a class="all" href="${home}">All demos</a>
 ${ordered.map((d) => `<a href="../${d.name}/"${d === demo ? ' aria-current="page"' : ""}>${safe(d.tab ?? d.title)}</a>`).join("\n")}
-${button}
 </nav>
+${button}
+</div>
 
 <main>
 <section class="demo"></section>
@@ -141,10 +143,12 @@ export const grid = ({ at = "", links = [], all = [...demos, ...PAGES], xr = nul
 <button class="motion" type="button" hidden>Pause the pictures</button>
 </header>
 
+<div class="head">
 <nav class="kinds" aria-label="QMKit">
 ${parts(all).map(([kind, heading, , its]) => `<a href="#${kind}">${safe(heading)} <span>${its.length}</span></a>`).join("\n")}${xr ? `\n<a href="#${xr.kind}">${safe(xr.heading)} <span>${xr.scenes.length}</span></a>` : ""}${links.map(([to, words]) => `\n<a class="link" href="${to}">${safe(words)}</a>`).join("")}
-${button}
 </nav>
+${button}
+</div>
 
 <main>
 ${parts(all).map(([kind, heading, words, its]) => `<section id="${kind}">

@@ -26,11 +26,13 @@ ${fonts()}
 </head>
 <body data-scene="${scene.name}">
 
+<div class="head">
 <nav class="tabs" aria-label="WebXR experiences">
 <a class="all" href="../../#webxr">QMKit</a>
 ${scenes.map((s) => `<a href="../${s.name}/"${s === scene ? ' aria-current="page"' : ""}>${safe(s.title)}</a>`).join("\n")}
-${button}
 </nav>
+${button}
+</div>
 
 <main>
 <section class="demo"></section>
