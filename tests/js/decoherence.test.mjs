@@ -322,7 +322,7 @@ test("what remains of a superposition starts at 1, falls but for a ripple of 2%,
   }
   assert.equal(run("qubit-decoherence", { qubits: 1, axis: "equator" }).readings.coherence, null, "one qubit that points both ways along x is simply 0");
   const { demo, frame, params } = run("qubit-decoherence", { axis: "equator" });
-  assert.deepEqual(demo.tell(frame, params).figure, ["100%", "of the superposition remaining"]);
+  assert.deepEqual(demo.tell(frame, params).figure, ["100.0%", "of the superposition remaining"]);
 });
 test("relaxation ends with every qubit in 0, or in the balance that warm surroundings set, and a Dicke state has no phase to lose", () => {
   const n = 9;

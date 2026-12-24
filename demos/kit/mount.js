@@ -540,7 +540,7 @@ export class View {
   }
   /** What shows now as a PNG picture of any size in pixels, in a Blob: see `picture` in film.js. */
   async picture(options) {
-    await this.#begun(); // a slow demo has its first picture a moment after it is mounted
+    if (!this.shown) await this.#begun(); // a slow demo has its first picture a moment after it is mounted
     return picture(this.demo, this.shown, this.#looks(options));
   }
   /**
@@ -548,7 +548,7 @@ export class View {
    * the settings and the seed, so none is dropped, and nothing leaves the page. What shows here waits meanwhile.
    */
   async film(options) {
-    await this.#begun(); // the first answer says which sample this is
+    if (!this.shown) await this.#begun(); // the first answer says which sample this is
     const { playing } = this;
     this.pause();
     const stop = new AbortController(); // for whoever asked, and for the end of this view
@@ -568,7 +568,7 @@ export class View {
     return recording(this, { ...options, gone: this.#gone.signal });
   }
   async #begun() {
-    if (!this.shown) await this.settled();
+    await this.settled();
     if (!this.shown) throw new Error(`demo ${this.demo.name}: the view was destroyed before it had a picture`);
   }
   get #pictured() {
