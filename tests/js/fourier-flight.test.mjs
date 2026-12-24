@@ -6,6 +6,7 @@ import {freeFlight} from "../../js/free-flight.js";
 import demo,{FlightRun,prepare} from "../../demos/fourier-flight.js";
 import {defaults} from "../../demos/kit/define.js";
 import {still} from "../../demos/kit/still.js";
+import {themes} from "../../demos/kit/style.js";
 const PI=Math.PI, err=(a,b)=>Math.abs(a-b);
 function packet(g,{sigma=.9,x0=.3,y0=-.7,kx=1.1,ky=-.4}={}){
   const re=new Float64Array(g.size),im=new Float64Array(g.size);
@@ -117,7 +118,7 @@ test("what was painted outlives the flight and Start again, and only Reload pres
 test("a magnification between two choices, as a slide passes through, still draws the wave",()=>{
   const light=(params)=>{let sum=0;const c=new Proxy({},{get:()=>()=>{},set:()=>true});
     const doc=globalThis.document;globalThis.document={createElement:()=>({getContext:()=>({createImageData:(w,h)=>({data:new Uint8ClampedArray(4*w*h)}),putImageData:i=>{for(let p=0;p<i.data.length;p+=4)sum+=i.data[p];}})})};
-    try{demo.pictures.stage.still(c,{frame:new FlightRun(params).frame(),params,w:900,h:400,keep:{},still:true,theme:{name:"dark"}});}finally{globalThis.document=doc;}
+    try{demo.pictures.stage.still(c,{frame:new FlightRun(params).frame(),params,w:900,h:400,keep:{},still:true,theme:themes.dark});}finally{globalThis.document=doc;}
     return sum;};
   const at=(zoom,spread)=>light({...defaults(demo),scene:"gaussian",zoom,spread});
   assert.ok(at(1.5,1)>at(1,1)*.9&&at(3,2.7)>at(4,2)*.5,"no plane goes black");
