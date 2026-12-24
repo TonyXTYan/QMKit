@@ -5,7 +5,7 @@ import { pathToFileURL } from "node:url";
 const [script, wasm] = process.argv.slice(2);
 const code = await import(pathToFileURL(script).href);
 const qm = wasm ? await code.load(readFileSync(wasm)) : code;
-const { Fluid, fastestFading, longestStep } = wasm ? {} : await import(new URL("fluid.js", pathToFileURL(script)).href); // it is in JavaScript only
+const { Fluid, fastestFading, longestStep, steadyGains } = wasm ? {} : await import(new URL("fluid.js", pathToFileURL(script)).href); // only the demo has these
 const jobs = JSON.parse(readFileSync(0, "utf8"));
 const c = (p) => ({ re: Float64Array.from(p[0]), im: Float64Array.from(p[1]) });
 const out = (p) => [Array.from(p.re), Array.from(p.im)];
@@ -39,10 +39,21 @@ const does = {
     return [[...gas.psi.re, ...gas.control], [...gas.psi.im, ...gas.control.map(() => 0)]];
   },
   limits: ({ dx, w, t }) => (Fluid ? [[longestStep(dx), fastestFading(w, t), fastestFading(w, t, true)], [0, 0, 0]] : null),
+  gas: ({ n, length, dt, time, rate, last, V, psi, then, k }) => {
+    const grid = qm.Grid2D.periodic({ n, length });
+    const gas = qm.fluid.gas({ grid });
+    const loop = gas.loop({ rate: (q) => (q < last ? rate : 0), time });
+    loop.look(Float64Array.from(then[0]));
+    const after = qm.evolve2d.splitStep({ grid, V, dt, g: 1 }).step(c(psi), 3), parts = gas.spectra(c(psi));
+    const rest = [...loop.look(Float64Array.from(then[1])), ...parts.sound, ...parts.vortical, ...parts.pressure, gas.longestStep, ...k.map((q) => gas.fastestFading(q, time))];
+    return [[...after.re, ...rest], [...after.im, ...rest.map(() => 0)]];
+  },
+  gains: ({ w, t, known }) => (Fluid ? [steadyGains(w, t, known), [0, 0]] : null),
   spectra: ({ n, dx, dt, psi }) => {
     if (!Fluid) return null;
-    const { sound, vortical, pressure } = new Fluid({ n, dx, dt, psi: c(psi) }).spectra();
-    const all = [...sound, ...vortical, ...pressure];
+    const gas = new Fluid({ n, dx, dt, psi: c(psi) });
+    const { sound, vortical, pressure } = gas.spectra(), whole = gas.energies();
+    const all = [...sound, ...vortical, ...pressure, whole.sound, whole.vortical, whole.pressure];
     return [all, all.map(() => 0)];
   },
 };
