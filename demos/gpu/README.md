@@ -1,6 +1,6 @@
 # What the graphics card is worth
 
-The page [CPU and GPU benchmark](https://tonyxtyan.github.io/QMKit/demo/gpu/) times six ways of taking the steps of a 2D wave on your own device, and says how far each is from the right answer. It ends in a report to copy and sends nothing. Without the site, make the WebAssembly, serve the repository at its root, and open `http://localhost:8000/demos/gpu/`:
+The page [CPU and GPU benchmark](https://tonyxtyan.github.io/QMKit/demo/gpu/) times six ways of taking the steps of a 2D wave on your own device, and says how far each is from the right answer. It ends in a report to copy and a file to save, and sends nothing. Without the site, make the WebAssembly, serve the repository at its root, and open `http://localhost:8000/demos/gpu/`:
 
 ```sh
 tools/build_wasm.sh demos/gpu/wasm && python3 -m http.server
@@ -15,7 +15,26 @@ tools/build_wasm.sh demos/gpu/wasm && python3 -m http.server
 | WebGL 2 | graphics card | single | [`webgl.js`](webgl.js), fragment shaders, for this page alone |
 | WebGPU | graphics card | single | [`js/qmkit-webgpu.js`](../../js/qmkit-webgpu.js), compute shaders |
 
-[`bench.js`](bench.js) times each in a long run, and picture by picture as a demo does: two steps, and the wave back in the page. The two can give a different order, because handing the wave over costs time too. For the graphics card there is also a picture that is drawn there and never comes back. A new way is an entry in [`backends.js`](backends.js).
+## Choosing what to run
+
+*Choose what to run* has the ways, the demos, the sizes of the grid, the steps to a picture and how carefully to time. The address of the page keeps the choice, so a link opens the same benchmark on another device:
+
+| In the address | What it can be |
+|---|---|
+| `backends` | `js`, `wasm`, `kept`, `simd`, `webgl`, `webgpu`. `js` always runs, because the others are held against it |
+| `demos` | `slit`, `ab`, `fluid`, or `none` |
+| `sizes` | `64`, `128`, `256`, `512`, `1024`, `2048`, or `none` |
+| `others` | `no` leaves out the calculations of the other demos |
+| `steps` | the steps to a picture, from 1 to 50. The demos take 2 |
+| `care` | `quick`, `usual` or `careful` |
+
+For example, `?backends=js,webgpu&demos=fluid&sizes=512,1024&others=no&care=careful`. What the address leaves out is as usual, and so is what it gets wrong.
+
+A saved run is a JSON file with every sample. Under *Compare with a saved run* its times stand below those of the present run, for two browsers, two devices or two versions. A time is found again only for the same size, demo and number of steps. What the two were made on is for the reader to mind: the page says where the file is from.
+
+## What is timed
+
+[`bench.js`](bench.js) times each in a long run, and picture by picture as a demo does: two steps unless chosen otherwise, and the wave back in the page. The two can give a different order, because handing the wave over costs time too. For the graphics card there is also a picture that is drawn there and never comes back. A new way is an entry in [`backends.js`](backends.js) and its name in the list of [`choice.js`](choice.js), which has the choice, the address and the file.
 
 The other demos do other work, and [`kernels.js`](kernels.js) has eight of their calculations at the sizes they use, in JavaScript and Rust. They were picked by timing every call that the demos make to the library, at the start and while playing. A build of the whole library with SIMD was no faster at them, so it is not on the page.
 

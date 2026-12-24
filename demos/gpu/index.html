@@ -14,11 +14,16 @@
 .check .do label { color: var(--soft); font-size: 15px; display: flex; align-items: center; gap: 8px; min-height: 44px; }
 .check input { width: 18px; height: 18px; accent-color: var(--ink); }
 .part { max-width: 1500px; margin: 0 auto; padding: 40px var(--gutter) 0; }
-.part:last-child { padding-bottom: 72px; }
+section.part[id] { padding: 40px var(--gutter) 0; } /* ../style.css has another plan for a section with an id */
+section.part[id] > h2, section.part[id] > p { max-width: none; padding: 0; }
+section.part:last-child { padding-bottom: 72px; }
 .sizes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 460px), 1fr)); gap: 24px clamp(28px, 4vw, 64px); margin-top: 20px; }
 .sizes h3 { margin: 0 0 8px; }
 .time { display: grid; grid-template-columns: minmax(0, 13.5em) minmax(0, 1fr); gap: 12px; align-items: center; min-height: 28px; font-size: 15px; font-variant-numeric: tabular-nums; }
 .time .name { color: var(--soft); }
+.bars { display: grid; gap: 2px; }
+.was { color: var(--soft); font-size: 13px; }
+.time .was i { height: 4px; opacity: 0.6; }
 .track { display: flex; align-items: center; gap: 10px; white-space: nowrap; }
 .time i { flex: none; height: 12px; min-width: 2px; border-radius: 2px; background: var(--mid); }
 .time.gpu i { background: var(--ink); }
@@ -29,7 +34,13 @@
 .key { display: inline-block; width: 12px; height: 12px; border-radius: 2px; background: var(--mid); }
 .key.gpu { background: var(--ink); }
 .pick { border: 0; padding: 0; margin: 14px 0 0; display: flex; flex-wrap: wrap; gap: 4px 24px; }
-.pick label { display: flex; align-items: center; gap: 8px; min-height: 44px; font-size: 15px; }
+.pick label, .set label { display: flex; align-items: center; gap: 8px; min-height: 44px; font-size: 15px; }
+#choose { border: 0; padding: 0; margin: 0; min-width: 0; }
+#choose:disabled { opacity: 0.5; }
+.set h3 { margin: 0 0 4px; }
+.set input[type="number"] { width: 5em; height: 44px; padding: 0 8px; font: inherit; font-size: 16px; color: var(--ink); background: transparent; border: 1px solid var(--line); border-radius: var(--corner); }
+.does { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; }
+.does label { font-size: 15px; }
 #device { width: min(100%, 320px); height: 44px; padding: 0 12px; font: inherit; font-size: 16px; color: var(--ink); background: transparent; border: 1px solid var(--line); border-radius: var(--corner); accent-color: auto; }
 .scroll { overflow-x: auto; }
 table { border-collapse: collapse; margin-top: 16px; font-size: 15px; font-variant-numeric: tabular-nums; }
@@ -59,9 +70,9 @@ pre { overflow-x: auto; font-size: 13px; line-height: 1.6; padding: 14px; border
 <p>The demos start in JavaScript, on the processor, and go over to another way where that is faster. This page times five other ways beside it on your own device, and says how far each is from the right answer.</p>
 <div class="do">
 <button id="go" type="button" disabled>Run the benchmark</button>
-<label for="large"><input id="large" type="checkbox"> With 2048 × 2048, which needs about 2 GB of memory</label>
+<button id="stop" type="button" hidden>Stop</button>
 </div>
-<p id="note">It takes a minute or two, and the page may stutter meanwhile. Nothing leaves your browser: at the end there is a report to copy.</p>
+<p id="note">As it opens it takes a minute or two, and the page may stutter meanwhile. Nothing leaves your browser: at the end there is a report to copy and a file to save.</p>
 <dl>
 <div><dt>WebGPU</dt><dd id="webgpu">looking</dd></div>
 <div><dt>WebGL 2</dt><dd id="webgl">looking</dd></div>
@@ -73,7 +84,7 @@ pre { overflow-x: auto; font-size: 13px; line-height: 1.6; padding: 14px; border
 <canvas id="wave" width="256" height="154" role="img" aria-label="A wave going through a double slit, seen from above"></canvas>
 <div class="figure"><b id="times">?</b><span id="what">Run the benchmark to see what is fastest here.</span></div>
 <dl id="found" hidden>
-<div><dt>A picture of the double slit demo now</dt><dd id="now"></dd></div>
+<div><dt id="now-of"></dt><dd id="now"></dd></div>
 <div><dt>Fastest other way on the processor</dt><dd id="best-cpu"></dd></div>
 <div><dt>Fastest way on the graphics card</dt><dd id="best-gpu"></dd></div>
 </dl>
@@ -81,28 +92,55 @@ pre { overflow-x: auto; font-size: 13px; line-height: 1.6; padding: 14px; border
 </section>
 
 <section class="part">
+<details>
+<summary>Choose what to run</summary>
+<fieldset id="choose">
+<div class="inside">
+<div class="set"><h3>Ways</h3><div id="pick-backends"></div></div>
+<div class="set"><h3>Demos</h3><div id="pick-demos"></div>
+<label for="others-too"><input id="others-too" type="checkbox"> The calculations of the other demos</label>
+</div>
+<div class="set"><h3>Sizes of the grid</h3><div id="pick-sizes"></div></div>
+<div class="set"><h3>How</h3>
+<label for="each">Steps to a picture <input id="each" type="number" min="1" max="50" step="1"></label>
+<label for="quick"><input id="quick" name="care" type="radio"> Quick: 3 goes of 0.04 s for each time</label>
+<label for="usual"><input id="usual" name="care" type="radio"> As usual: 3 goes of 0.15 s</label>
+<label for="careful"><input id="careful" name="care" type="radio"> Careful: 9 goes of 0.3 s</label>
+</div>
+<p class="wide does"><button id="link" type="button">Copy a link to this choice</button> <span id="linked" role="status"></span></p>
+</div>
+</fieldset>
+</details>
+<details>
+<summary>Compare with a saved run</summary>
+<p>A file from this page, of another browser, another device or another day. Its times stand under those of this run, as thin bars, and × says how many times as long it takes now. It is read in your browser and goes nowhere.</p>
+<p class="does"><label for="load">The file <input id="load" type="file" accept=".json,application/json"></label> <button id="alone" type="button" hidden>Leave it out again</button> <span id="beside" role="status"></span></p>
+</details>
+</section>
+
+<section class="part" id="of-demos">
 <h2>As a demo uses it</h2>
-<p>Three demos on 256 × 256 points, played from start to end. A picture takes two steps, and in the quantum fluid also a look of the loop that calms it, which is as much work as another step or so. Then the wave has to be back in the page, which is where the demos draw from. Shorter is faster, and at 60 pictures a second there are 16.7 ms for each. <span class="key"></span> processor, <span class="key gpu"></span> graphics card.</p>
+<p>Demos on 256 × 256 points, played from start to end. A picture takes two steps unless you chose otherwise, and in the quantum fluid also a look of the loop that calms it, which is as much work as another step or so. Then the wave has to be back in the page, which is where the demos draw from. Shorter is faster, and at 60 pictures a second there are 16.7 ms for each. Where the goes of one time lie more than 5% apart, ± says how far. <span class="key"></span> processor, <span class="key gpu"></span> graphics card.</p>
 <div class="sizes" id="demos"></div>
 </section>
 
-<section class="part">
+<section class="part" id="of-sizes">
 <h2>By the size of the grid</h2>
 <p>A long run shows what a step costs by itself. A picture adds what it costs to hand the wave over, which decides how well a way suits a demo.</p>
 <fieldset class="pick" aria-label="What to show">
-<label for="pictures"><input id="pictures" name="kind" type="radio" checked> A picture: two steps and the wave</label>
+<label for="pictures"><input id="pictures" name="kind" type="radio" checked> A picture: its steps and the wave</label>
 <label for="steps"><input id="steps" name="kind" type="radio"> A step of a long run</label>
 </fieldset>
 <div class="sizes" id="sizes"></div>
 </section>
 
-<section class="part">
+<section class="part" id="of-others">
 <h2>The other demos</h2>
 <p>Most of the other demos do something else than carry a 2D wave: many short transforms, a differential equation, a matrix. These calculations take most of their time, at the size they have there. Rust hands its numbers over at every call here too, but where one call does a lot of work that hardly counts. None of them has a version for the graphics card.</p>
 <div class="sizes" id="others"></div>
 </section>
 
-<section class="part">
+<section class="part" id="of-errors">
 <h2>Is it the same wave?</h2>
 <p>The first check is against a formula: a free packet after 200 steps, off by this share of its peak. The wave is read back as 32-bit floats, so 6 × 10⁻⁸ is as near as any can come. The demos have no formula and are held against JavaScript, in double precision. For scale: halving the time step of the double slit moves its wave by 5 × 10⁻³ of its peak.</p>
 <div class="scroll">
@@ -127,9 +165,9 @@ pre { overflow-x: auto; font-size: 13px; line-height: 1.6; padding: 14px; border
 
 <section class="part" id="out" hidden>
 <h2>The report</h2>
-<p><label for="device">Your name for this device, if you want it in the report</label></p>
+<p><label for="device">Your name for this device, if you want it in the report and the file</label></p>
 <p><input id="device" type="text" maxlength="60" autocomplete="off"></p>
-<p><button id="copy" type="button">Copy the report</button> <span id="said" role="status"></span></p>
+<p><button id="copy" type="button">Copy the report</button> <button id="save" type="button">Save the run as a file</button> <span id="said" role="status"></span></p>
 <pre id="text"></pre>
 </section>
 </main>

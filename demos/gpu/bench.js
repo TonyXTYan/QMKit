@@ -5,9 +5,8 @@ import * as qm from "../../js/qmkit.js";
 import { DoubleSlit, SLITS } from "../parts/sim.js";
 import { apart as between } from "./kernels.js";
 
-export const PER_FRAME = 2; // steps between two pictures: the double slit demo makes about 100 a second
+export const PER_FRAME = 2; // steps between two pictures as the demos play: the double slit makes about 100 a second
 const now = () => performance.now();
-export const middle = (a) => a.toSorted((p, q) => p - q)[a.length >> 1];
 /** Lets the page draw. */
 export const breathe = () => new Promise((r) => setTimeout(r, 0));
 
@@ -21,27 +20,32 @@ export function scene(n) {
   return { options: { grid, V, dt: 0.001 }, psi };
 }
 
-/** Milliseconds a step takes: the middle of three goes, each long enough (`go` ms) for a browser's coarse clock. */
-async function perStep(run, go) {
+/** Milliseconds a step takes, in each of `goes` goes that are long enough (`go` ms) for a browser's coarse clock. `signal` ends it early, by throwing. */
+async function perStep(run, { go = 150, goes = 3, signal }) {
   await run(1); // the first is slower: code is compiled and memory is touched
   let steps = 1;
   let ms = await run(steps);
   while (ms < go && steps < 50000) {
+    signal?.throwIfAborted();
     steps = Math.min(50000, Math.ceil(steps * Math.min(8, Math.max(1.5, (1.2 * go) / Math.max(ms, 0.1)))));
     ms = await run(steps);
     await breathe();
   }
-  const goes = [ms / steps];
-  // A step that takes seconds is not worth three goes.
-  for (let i = 0; i < 2 && ms < 4 * go; i++) goes.push((await run(steps)) / steps);
-  return middle(goes);
+  const each = [ms / steps];
+  // A step that takes seconds is not worth more than one go.
+  for (let i = 1; i < goes && ms < 4 * go; i++) {
+    signal?.throwIfAborted();
+    each.push((await run(steps)) / steps);
+  }
+  return each;
 }
 
 /**
- * Times one backend on an n × n grid, in milliseconds: `step`, one of many in a row; `picture`, PER_FRAME steps and the wave back in the
+ * Times one backend on an n × n grid, in milliseconds: `step`, one of many in a row; `picture`, `each` steps and the wave back in the
  * page; and `onCard`, the same with the picture drawn on the graphics card instead, or null for one that is not on it.
+ * Each is the list of its goes. `care` is `{ go, goes, signal }`.
  */
-export async function timeGrid(backend, n, { go = 150 } = {}) {
+export async function timeGrid(backend, n, { each = PER_FRAME, ...care } = {}) {
   const { options, psi } = scene(n);
   const s = await backend.open(options);
   const timed = (work) => perStep(async (count) => {
@@ -49,7 +53,7 @@ export async function timeGrid(backend, n, { go = 150 } = {}) {
     const t = now();
     await work(count);
     return now() - t;
-  }, go);
+  }, care);
   try {
     s.load(psi);
     const step = await timed(async (steps) => {
@@ -58,13 +62,13 @@ export async function timeGrid(backend, n, { go = 150 } = {}) {
     });
     const picture = await timed(async (frames) => {
       for (let f = 0; f < frames; f++) {
-        s.run(PER_FRAME);
+        s.run(each);
         await s.interleaved();
       }
     });
     const onCard = s.draw ? await timed(async (frames) => {
       for (let f = 0; f < frames; f++) {
-        s.run(PER_FRAME);
+        s.run(each);
         await s.draw(0.3);
       }
     }) : null;
@@ -74,8 +78,8 @@ export async function timeGrid(backend, n, { go = 150 } = {}) {
   }
 }
 
-/** Times one of kernels.js on each of `libraries`, the first of which is the reference: `[{ ms, off }]`, or `{ failed }` for one that cannot. */
-export async function timeKernel(kernel, libraries, { go = 150 } = {}) {
+/** Times one of kernels.js on each of `libraries`, the first of which is the reference: `[{ goes, off }]`, or `{ failed }` for one that cannot. */
+export async function timeKernel(kernel, libraries, care = {}) {
   let right = null;
   const out = [];
   for (const library of libraries) {
@@ -83,14 +87,15 @@ export async function timeKernel(kernel, libraries, { go = 150 } = {}) {
       const work = kernel.open(library);
       const got = work();
       right ??= got;
-      const ms = await perStep(async (times) => {
+      const goes = await perStep(async (times) => {
         await breathe();
         const t = now();
         for (let i = 0; i < times; i++) work();
         return now() - t;
-      }, go);
-      out.push({ ms, off: between(right, got) });
+      }, care);
+      out.push({ goes, off: between(right, got) });
     } catch (e) {
+      care.signal?.throwIfAborted();
       out.push({ failed: `could not run: ${e.message}` });
     }
   }
@@ -153,10 +158,10 @@ export function fluidBox(n = 256) {
 }
 
 /**
- * A demo from start to end the way it plays, two steps to a picture with the wave back in the page each time. Gives the time of a
- * picture, the last wave and what the mask took. `told` hears the share that is done.
+ * A demo from start to end the way it plays, `each` steps to a picture with the wave back in the page each time. Gives the time of a
+ * picture, in every tenth of a second, the last wave and what the mask took. `told` hears the share that is done.
  */
-export async function play(backend, { options, psi, steps, loop = null, every }, told = () => {}) {
+export async function play(backend, { options, psi, steps, loop = null, every }, told = () => {}, { each = PER_FRAME, signal } = {}) {
   const s = await backend.open(options);
   try {
     s.load(psi);
@@ -168,18 +173,19 @@ export async function play(backend, { options, psi, steps, loop = null, every },
       const t = now();
       let pictures = 0;
       while (done < steps && now() - t < 100) {
-        s.run(Math.min(PER_FRAME, steps - done));
+        s.run(Math.min(each, steps - done));
         data = await s.interleaved();
-        done += PER_FRAME;
+        done += each;
         pictures++;
       }
       stretches.push([(now() - t) / pictures, pictures]);
       told(Math.min(done / steps, 1));
       await breathe();
+      signal?.throwIfAborted();
     }
     // The last stretch is a short one, so it does not count if there are others.
-    const each = stretches.length > 1 ? stretches.slice(0, -1) : stretches;
-    return { picture: middle(each.map(([ms]) => ms)), wave: data, taken: await s.absorbed() };
+    const full = stretches.length > 1 ? stretches.slice(0, -1) : stretches;
+    return { picture: full.map(([ms]) => ms), wave: data, taken: await s.absorbed() };
   } finally {
     s.destroy();
   }
