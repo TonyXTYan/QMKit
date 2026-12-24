@@ -1297,6 +1297,8 @@ for (const name of wanted) {
     // An offset hides no error, and neither does a correlation that is almost perfect.
     const lifted = propagate((x) => 1e14 + x * x, 0, 1, { random });
     assert.ok(lifted.method === "sampling" && !lifted.linear && Math.abs(lifted.sigma - Math.SQRT2) < 0.3, `sigma ${lifted.sigma}`);
+    assert.ok(Math.abs(propagate((x) => x, 1e15, 1).sigma - 1) < 1e-3 && propagate((x) => Math.sin(x) ** 2 + Math.cos(x) ** 2, 1, 0.3).method === "derivative");
+    assert.throws(() => propagate((x) => x, 1e16, 1), { name: "RangeError", message: /nearer origin/ });
     const drawn = (top) => propagate((x) => top + x * x, 0, 1, { method: "sampling", samples: 20000, random: () => 0.5 }).sigma;
     assert.ok(Math.abs(drawn(1e14) / drawn(0) - 1) < 0.01, `sigma ${drawn(1e14)} for ${drawn(0)}`);
     assert.deepEqual([propagate(() => 1e14, 0, 1).method, propagate(() => 1e14, 0, 1).sigma], ["derivative", 0]);

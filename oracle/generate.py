@@ -1531,8 +1531,8 @@ for name, values, errors in [("product", [3.0, -2.0], [0.1, 0.2]), ("product", [
     left = {"product": a**2 * b**2, "cubic": 27 * x**2 * a**4 + 15 * a**6 + 6 * x * a**2 * b**2 + 3 * b**4, "sum": mp.mpf(0)}[name]
     sigma = spread(name, values, product_of(errors))[1]
     p = {"f": name, "values": values, "errors": errors, "correlation": 0.0, "method": "derivative"}
-    add("uncertainty.nonlinearity", p, mp.sqrt(left) / sigma, 1e-10)
-    add("uncertainty.sigma_error", p, mp.sqrt(left), 1e-10)
+    add("uncertainty.nonlinearity", p, mp.sqrt(left) / sigma, 1e-10, 1e-13 if left == 0 else 0.0)  # for the sum only rounding is left
+    add("uncertainty.sigma_error", p, mp.sqrt(left), 1e-10, 1e-13 if left == 0 else 0.0)
 # Samples from given draws: the normal numbers of Box and Muller, and the statistics of a short list.
 draws = [float(mp.nstr(mp.frac((i + 1) * mp.sqrt(5) / 3 + (i % 7) * mp.sqrt(2)), 12)) for i in range(48)]
 for name, values, errors, rho in [("tunnel", [5.0, 2.0], [0.2, 0.3], 0.0), ("product", [0.5, 0.2], [0.3, 0.4], -0.8)]:

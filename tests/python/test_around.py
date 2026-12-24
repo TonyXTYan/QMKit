@@ -192,6 +192,18 @@ def test_an_offset_hides_no_error(qm):
     assert (flat["method"], flat["sigma"], flat["sigma_error"]) == ("derivative", 0, 0)
 
 
+def test_an_input_near_its_last_digit(qm):
+    # At 1e15 the numbers lie an eighth apart, so a step of a tenth is not a tenth.
+    for x, f, slope in ((1e15, lambda x: x, 1), (1e15, lambda x: 1.1 * x, 1.1), (1e15, lambda x: x - 1e15, 1), (-3e12, lambda x: 7 * x, 7)):
+        got = qm.uncertainty.propagate(f, x, 1, random=seeded(3))
+        assert abs(got["sigma"] - slope) <= max(5 * got["sigma_error"], 1e-3), got
+    with pytest.raises((ValueError, RuntimeError), match="nearer origin"):
+        qm.uncertainty.propagate(lambda x: x, 1e16, 1)
+    # A constant that rounding stirs is a constant.
+    circle = qm.uncertainty.propagate(lambda x: math.sin(x) ** 2 + math.cos(x) ** 2, 1, 0.3)
+    assert circle["method"] == "derivative" and circle["sigma"] < 1e-14
+
+
 def test_what_almost_perfect_correlation_leaves(qm):
     for gap in (1e-6, 1e-9, 1e-12, 1e-14):
         r = 1 - gap

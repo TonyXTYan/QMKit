@@ -60,6 +60,9 @@ function spread(cov::AbstractMatrix, n)
 end
 spread(error::Real, n) = spread([error], n)
 
+"How far apart `x - by` and `x + by` are, once rounded."
+apart(x, by) = (x + by) - (x - by)
+
 "What `f` gives, as a list of real numbers of one length."
 function ask(f, x, long = nothing)
     out = f(x...)
@@ -80,7 +83,8 @@ function derivative(f, x, sigma, L, centre)
     slope = zeros(n, q) # what a whole error in each input changes, on the tangent
     for i in findall(>(0), sigma)
         at(s) = first(finite(f, [k == i ? x[k] + s * STEP * sigma[i] : x[k] for k in 1:n], q))
-        slope[i, :] = (8 .* (at(1) .- at(-1)) .- (at(2) .- at(-2))) ./ (12 * STEP)
+        near, far = apart(x[i], STEP * sigma[i]), apart(x[i], 2STEP * sigma[i])
+        slope[i, :] = sigma[i] .* (4 .* (at(1) .- at(-1)) ./ near .- (at(2) .- at(-2)) ./ far) ./ 3
     end
     along = [sum(sigma[i] > 0 ? L[i, j] * slope[i, o] / sigma[i] : 0.0 for i in 1:n) for j in 1:n, o in 1:q]
     used = [j for j in 1:n if any(!iszero, L[:, j])]
@@ -104,15 +108,18 @@ function derivative(f, x, sigma, L, centre)
             both = first(ask(f, x .+ NEAR .* (L[:, j] .+ L[:, k]), q))
             square .+= ((both .- beside[j] .- beside[k] .+ centre) ./ NEAR^2) .^ 2
         end
-        map(square, shift, size) do s, m, all
+        map(square, shift) do s, m
             v = sqrt(max(s, 0) + m^2)
-            isnan(v) ? Inf : v <= ROUNDING * all ? 0.0 : v
+            isnan(v) ? Inf : v
         end
     catch error
         error isa Union{ArgumentError,DomainError} || rethrow() # f does not accept what lies within the errors
         fill(Inf, q)
     end
-    return slope, along, stray
+    s = sqrt.(vec(sum(abs2, along; dims = 1)))
+    # Where all that f does is lost in the rounding, which the short step of the derivative magnifies, f counts as constant.
+    share = [a <= ROUNDING * all && b <= ROUNDING / STEP * all ? 0.0 : a / b for (a, b, all) in zip(stray, s, size)]
+    return slope, along, stray, s, share
 end
 
 function drawn(random)
@@ -152,16 +159,16 @@ function propagate(f, values, errors; method = :auto, tolerance = 0.1, samples =
     x = values isa Real ? [float(values)] : collect(float.(values))
     !isempty(x) && all(isfinite, x) || invalid("values must be a list of finite numbers")
     sigma, L = spread(errors, length(x))
+    any(i -> sigma[i] > 0 && iszero(apart(x[i], STEP * sigma[i])), eachindex(x)) &&
+        invalid("an error is too small beside its value to be told from none: give the value from a nearer origin, or an error of 0")
     centre, one = finite(f, x)
     q = length(centre)
     list(v) = one ? v[1] : collect(v)
     square(m) = one ? m[1, 1] : m
     told = (nonlinearity = nothing, linear = nothing, contributions = nothing)
     if way != :sampling
-        slope, along, stray = derivative(f, x, sigma, L, centre)
+        slope, along, stray, s, share = derivative(f, x, sigma, L, centre)
         cov = along' * along
-        s = sqrt.(diag(cov))
-        share = [iszero(a) ? 0.0 : a / b for (a, b) in zip(stray, s)]
         linear = all(<=(tolerance), share)
         told = (nonlinearity = list(share), linear, contributions = one ? abs.(slope[:, 1]) : abs.(slope))
         if linear || way == :derivative

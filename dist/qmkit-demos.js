@@ -5015,7 +5015,16 @@ function rootOf(cov) {
   }
   return L;
 }
+// How far apart x − by and x + by are, once rounded.
+const apart = (x, by) => x + by - (x - by);
 function errorsOf(values, errors) {
+  const got = readErrors(values, errors);
+  if (got.x.some((v, i) => got.sigma[i] > 0 && apart(v, STEP * got.sigma[i]) === 0)) {
+    throw new RangeError("an error is too small beside its value to be told from none: give the value from a nearer origin, or an error of 0");
+  }
+  return got;
+}
+function readErrors(values, errors) {
   const x = typeof values === "number" ? [values] : Array.from(values);
   if (x.length === 0 || !x.every(Number.isFinite)) throw new RangeError("values must be a list of finite numbers");
   const given = typeof errors === "number" ? [errors] : Array.from(errors);
@@ -5053,7 +5062,8 @@ function byDerivative({ at, finite, centre }, x, sigma, L) {
   const slope = x.map((_, i) => {
     if (sigma[i] === 0) return outputs.map(() => 0);
     const [a, b, c, d] = [1, -1, 2, -2].map((s) => finite(moved((k) => (k === i ? s * STEP * sigma[i] : 0))));
-    return outputs.map((o) => (8 * (a[o] - b[o]) - (c[o] - d[o])) / (12 * STEP));
+    const [near, far] = [STEP * sigma[i], 2 * STEP * sigma[i]].map((by) => apart(x[i], by));
+    return outputs.map((o) => (sigma[i] * ((4 * (a[o] - b[o])) / near - (c[o] - d[o]) / far)) / 3);
   });
   const along = x.map((_, j) => outputs.map((o) => x.reduce((sum, _x, i) => sum + (sigma[i] > 0 ? (L[i][j] * slope[i][o]) / sigma[i] : 0), 0)));
   // How far f strays from its tangent, along each direction of the errors and where two of them go together.
@@ -5085,13 +5095,16 @@ function byDerivative({ at, finite, centre }, x, sigma, L) {
     }));
     stray = outputs.map((o) => {
       const v = Math.sqrt(Math.max(square[o] + shift[o] ** 2, 0));
-      return Number.isNaN(v) ? Infinity : v <= ROUNDING * size[o] ? 0 : v;
+      return Number.isNaN(v) ? Infinity : v;
     });
   } catch (error) {
     if (!(error instanceof RangeError)) throw error;
     stray = outputs.map(() => Infinity); // f does not accept what lies within the errors
   }
-  return { slope, along, stray };
+  const spread = outputs.map((o) => Math.sqrt(along.reduce((sum, d) => sum + d[o] ** 2, 0)));
+  // Where all that f does is lost in the rounding, which the short step of the derivative magnifies, f counts as constant.
+  const share = outputs.map((o) => (stray[o] <= ROUNDING * size[o] && spread[o] <= (ROUNDING / STEP) * size[o] ? 0 : stray[o] / spread[o]));
+  return { slope, along, stray, spread, share };
 }
 const uncertainty = Object.freeze({
   /** The covariance matrix, as a list of rows, of these errors with this correlation matrix. */
@@ -5118,9 +5131,7 @@ const uncertainty = Object.freeze({
     const matrix = (entry) => (one ? entry(0, 0) : outputs.map((a) => Float64Array.from(outputs, (b) => entry(a, b))));
     let about = { nonlinearity: null, linear: null, contributions: null };
     if (method !== "sampling") {
-      const { slope, along, stray } = byDerivative(ask, x, sigma, L);
-      const spread = outputs.map((o) => Math.sqrt(along.reduce((sum, d) => sum + d[o] ** 2, 0)));
-      const share = outputs.map((o) => (stray[o] === 0 ? 0 : stray[o] / spread[o]));
+      const { slope, along, stray, spread, share } = byDerivative(ask, x, sigma, L);
       const linear = share.every((v) => v <= tolerance);
       about = { nonlinearity: list(share), linear, contributions: one ? Float64Array.from(slope, (row) => Math.abs(row[0])) : slope.map((row) => Float64Array.from(row, Math.abs)) };
       if (linear || method === "derivative") {

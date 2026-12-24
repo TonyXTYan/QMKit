@@ -46,7 +46,19 @@ def _root(cov):
     return L
 
 
+def _apart(x, by):
+    """How far apart x − by and x + by are, once rounded."""
+    return (x + by) - (x - by)
+
+
 def _inputs(values, errors):
+    x, sigma, L = _read(values, errors)
+    if np.any((sigma > 0) & (_apart(x, STEP * sigma) == 0)):
+        raise ValueError("an error is too small beside its value to be told from none: give the value from a nearer origin, or an error of 0")
+    return x, sigma, L
+
+
+def _read(values, errors):
     values = np.atleast_1d(np.asarray(values, dtype=float))
     errors = np.asarray(errors, dtype=float)
     if values.ndim != 1 or len(values) == 0 or not np.all(np.isfinite(values)):
@@ -101,7 +113,8 @@ def _derivative(f, x, sigma, L, centre):
     slope = np.zeros((n, len(centre)))  # what a whole error in each input changes, on the tangent
     for i in np.nonzero(sigma)[0]:
         at = lambda s: f.finite(x + np.eye(n)[i] * s * STEP * sigma[i])
-        slope[i] = (8 * (at(1) - at(-1)) - (at(2) - at(-2))) / (12 * STEP)
+        near, far = _apart(x[i], STEP * sigma[i]), _apart(x[i], 2 * STEP * sigma[i])
+        slope[i] = sigma[i] * (4 * (at(1) - at(-1)) / near - (at(2) - at(-2)) / far) / 3
     along = np.array([L[:, j] @ np.divide(slope, sigma[:, None], out=np.zeros_like(slope), where=sigma[:, None] > 0) for j in range(n)])
 
     # How far f strays from its tangent, along each direction of the errors and where two of them go together.
@@ -126,8 +139,12 @@ def _derivative(f, x, sigma, L, centre):
         stray = np.sqrt(np.maximum(square + shift**2, 0.0))
     except (ValueError, ArithmeticError):  # f does not accept what lies within the errors
         stray = np.full(len(centre), math.inf)
-    stray = np.where(np.isfinite(stray), np.where(stray <= ROUNDING * size, 0.0, stray), math.inf)
-    return slope, along, stray
+    stray = np.where(np.isfinite(stray), stray, math.inf)
+    spread = np.sqrt((along**2).sum(axis=0))
+    # Where all that f does is lost in the rounding, which the short step of the derivative magnifies, f counts as constant.
+    lost = (stray <= ROUNDING * size) & (spread <= ROUNDING / STEP * size)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        return slope, along, stray, spread, np.where(lost, 0.0, stray / spread)
 
 
 def _result(shape, f, **parts):
@@ -155,10 +172,7 @@ def propagate(f, values, errors, *, method="auto", tolerance=0.1, samples=2000, 
     centre = f.finite(x)
     about = dict(nonlinearity=None, linear=None, contributions=None)
     if method != "sampling":
-        slope, along, stray = _derivative(f, x, sigma, L, centre)
-        spread = np.sqrt((along**2).sum(axis=0))
-        with np.errstate(divide="ignore", invalid="ignore"):
-            nonlinearity = np.where(stray == 0, 0.0, stray / spread)
+        slope, along, stray, spread, nonlinearity = _derivative(f, x, sigma, L, centre)
         linear = bool(np.all(nonlinearity <= tolerance))
         about = dict(nonlinearity=nonlinearity, linear=linear, contributions=np.abs(slope))
         if linear or method == "derivative":

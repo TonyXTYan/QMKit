@@ -830,9 +830,11 @@ negative. A ring of two sites has one bond, not two.
 
 If `f` gives a list, the fields are lists, `contributions` has a row for each input and `covariance` is a matrix.
 
-* The derivative is `(8(f₁ − f₋₁) − (f₂ − f₋₂))/12h` with `h = 0.1σ_i`.
+* The derivative is `(8(f₁ − f₋₁) − (f₂ − f₋₂))/12h` with `h = 0.1σ_i`, each difference over the distance that rounding leaves between its two places. An error so small beside its value that `h` vanishes is
+  refused.
 * With `C = LLᵀ` and `L` lower triangular, `f` is asked at `values + z·L_j` for the five Gauss–Hermite points `z = 0, ±√(5∓√10)`, and at `values + √(5−√10)·(L_j + L_k)` for every two columns, which gives
-  their product term. That makes `nonlinearity` exact for a polynomial of fourth order at most in which two inputs meet only as a product. `|σ_true − sigma|` and `|mean − value|` are then at most `sigma_error`.
+  their product term. That makes `nonlinearity` exact for a polynomial of fourth order at most in which two inputs meet only as a product. `|σ_true − sigma|` and `|mean − value|` are then at most `sigma_error`. Where `f` does no
+  more than rounding does (`sigma_error` below `10⁻¹⁵` and `sigma` below `10⁻¹⁴` of the largest value of `f`), `nonlinearity` is 0.
 * What `f` raises about its input there counts as not linear. Anywhere else, and any other kind of error, it comes out as it is.
 
 `uncertainty.covariance(errors, correlation)`: the matrix `ρ_ij σ_i σ_j`. One that no errors can have is refused, one that leaves a direction without spread is not.

@@ -24,6 +24,11 @@ fn five() -> [(f64, f64); 4] {
     [(near, w), (-near, w), (far, v), (-far, v)]
 }
 
+/// How far apart x − by and x + by are, once rounded.
+fn apart(x: f64, by: f64) -> f64 {
+    (x + by) - (x - by)
+}
+
 type Rows = Vec<Vec<f64>>;
 
 /// The errors of the inputs: one standard deviation each, or their covariance matrix.
@@ -154,6 +159,9 @@ impl Inputs {
                 ((0..n).map(|i| c[i][i].max(0.0).sqrt()).collect(), root)
             }
         };
+        if (0..n).any(|i| sigma[i] > 0.0 && apart(values[i], STEP * sigma[i]) == 0.0) {
+            return invalid("an error is too small beside its value to be told from none: give the value from a nearer origin, or an error of 0");
+        }
         Ok(Inputs {
             values: values.to_vec(),
             sigma,
@@ -238,8 +246,11 @@ impl Inputs {
         let mut slope = vec![vec![0.0; outputs]; n];
         for (q, &i) in varied.iter().enumerate() {
             let at = &near[1 + 4 * q..];
+            let (x, by) = (self.values[i], STEP * self.sigma[i]);
+            let (near, far) = (apart(x, by), apart(x, 2.0 * by));
             for o in 0..outputs {
-                slope[i][o] = (8.0 * (at[0][o] - at[1][o]) - (at[2][o] - at[3][o])) / (12.0 * STEP);
+                let steep = 4.0 * (at[0][o] - at[1][o]) / near - (at[2][o] - at[3][o]) / far;
+                slope[i][o] = self.sigma[i] * steep / 3.0;
             }
         }
         let along = |j: usize, o: usize| -> f64 {
@@ -260,21 +271,29 @@ impl Inputs {
             })
             .collect();
         let sigma: Vec<f64> = (0..outputs).map(|o| covariance[o][o].sqrt()).collect();
-        let stray: Vec<f64> = (0..outputs)
-            .map(|o| far.map_or(f64::INFINITY, |far| stray(centre[o], &along, far, o)))
+        let stray: Vec<(f64, f64)> = (0..outputs)
+            .map(|o| {
+                far.map_or((f64::INFINITY, centre[o].abs()), |far| {
+                    stray(centre[o], &along, far, o)
+                })
+            })
             .collect();
+        // Where all that f does is lost in the rounding, which the short step of the derivative magnifies, f counts as constant.
+        let share = |((off, size), all): (&(f64, f64), &f64)| {
+            if *off <= ROUNDING * size && *all <= ROUNDING / STEP * size {
+                0.0
+            } else {
+                off / all
+            }
+        };
         Ok(Tangent {
-            nonlinearity: stray
-                .iter()
-                .zip(&sigma)
-                .map(|(s, all)| if *s == 0.0 { 0.0 } else { s / all })
-                .collect(),
+            nonlinearity: stray.iter().zip(&sigma).map(share).collect(),
             contributions: slope
                 .iter()
                 .map(|row| row.iter().map(|v| v.abs()).collect())
                 .collect(),
             sigma,
-            sigma_error: stray,
+            sigma_error: stray.iter().map(|(off, _)| *off).collect(),
             covariance,
         })
     }
@@ -299,8 +318,8 @@ impl Inputs {
     }
 }
 
-/// The root mean square distance of f from its tangent over the errors.
-fn stray(centre: f64, along: &[Vec<f64>], far: &[Vec<f64>], o: usize) -> f64 {
+/// The root mean square distance of f from its tangent over the errors, and the largest number that f gave.
+fn stray(centre: f64, along: &[Vec<f64>], far: &[Vec<f64>], o: usize) -> (f64, f64) {
     let (mut square, mut shift, mut size) = (0.0, 0.0, centre.abs());
     let points = five();
     for (j, d) in along.iter().enumerate() {
@@ -325,11 +344,9 @@ fn stray(centre: f64, along: &[Vec<f64>], far: &[Vec<f64>], o: usize) -> f64 {
     }
     let v = (square.max(0.0) + shift * shift).sqrt();
     if v.is_nan() || square.is_nan() {
-        f64::INFINITY
-    } else if v <= ROUNDING * size {
-        0.0
+        (f64::INFINITY, size)
     } else {
-        v
+        (v, size)
     }
 }
 

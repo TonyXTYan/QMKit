@@ -8,6 +8,7 @@
 near5 = Sqrt[5. - Sqrt[10.]];
 five = With[{far = Sqrt[5. + Sqrt[10.]], w = (7. + 2. Sqrt[10.])/60, v = (7. - 2. Sqrt[10.])/60}, {{near5, w}, {-near5, w}, {far, v}, {-far, v}}];
 shares = {0.15865525393145705, 0.8413447460685429}; (* of a normal distribution, below -sigma and below +sigma *)
+apart[x_, by_] := (x + by) - (x - by) (* how far apart these two are, once rounded *)
 realQ[v_] := NumericQ[v] && Im[v] == 0 && Abs[v] < Infinity
 errorQ[v_] := realQ[v] && v >= 0
 
@@ -45,7 +46,7 @@ normals[random_, count_] := Take[Flatten[Table[
 define[UncertaintyPropagate, {"f", "values", "errors", "method" -> "auto", "tolerance" -> 1/10, "samples" -> 2000, "random" -> RandomReal},
   "what the errors of the values make of f[values...], which gives a number or a list. errors holds one standard deviation for each value, or is their covariance matrix.",
   Module[{f = #f, x = Flatten[{#values}], e = #errors, method = #method, samples = #samples, tolerance = #tolerance, random = #random, sigma, low, n, one = None, ask, finite, centre, q,
-      list, square, told = <|"nonlinearity" -> None, "linear" -> None, "contributions" -> None|>, slope, along, used, stray, probes, beside, both, off, mean, spread, share, linear, points, y, cov},
+      list, square, told = <|"nonlinearity" -> None, "linear" -> None, "contributions" -> None|>, slope, along, used, stray, size, probes, beside, both, off, mean, spread, share, linear, points, y, cov},
     If[Not[MemberQ[{"auto", "derivative", "sampling"}, method]], refuse["method must be \"auto\", \"derivative\" or \"sampling\", got ", method]];
     If[Not[errorQ[tolerance]], refuse["tolerance must not be negative, got ", tolerance]];
     If[Not[IntegerQ[samples] && samples >= 10], refuse["samples must be a whole number from 10, got ", samples]];
@@ -57,6 +58,8 @@ define[UncertaintyPropagate, {"f", "values", "errors", "method" -> "auto", "tole
       low = rootOf[e]; sigma = Sqrt[Clip[N[Diagonal[e]], {0, Infinity}]],
       If[Not[VectorQ[e, errorQ] && Length[e] == n], refuse["errors must hold one number that is not negative for each value, or be their covariance matrix"]];
       sigma = N[e]; low = DiagonalMatrix[sigma]];
+    If[Or @@ MapThread[#2 > 0 && apart[#1, 0.1 #2] == 0 &, {x, sigma}],
+      refuse["an error is too small beside its value to be told from none: give the value from a nearer origin, or an error of 0"]];
     ask[at_] := Module[{out = f @@ at},
       If[Not[NumericQ[out] || VectorQ[out, NumericQ] || MatchQ[out, Indeterminate | _DirectedInfinity]] || out === {} || AnyTrue[Flatten[{out}], Im[#] != 0 &],
         refuse["f must give a real number or a list of them"]];
@@ -71,7 +74,7 @@ define[UncertaintyPropagate, {"f", "values", "errors", "method" -> "auto", "tole
     If[method =!= "sampling",
       (* What a whole error in each input changes, on the tangent; the derivative looks a tenth of the error to either side, and twice as far. *)
       slope = Table[If[sigma[[i]] == 0, ConstantArray[0., q],
-        With[{at = Function[s, finite[x + 0.1 s sigma[[i]] UnitVector[n, i]]]}, (8. (at[1] - at[-1]) - (at[2] - at[-2]))/1.2]], {i, n}];
+        With[{at = Function[s, finite[x + 0.1 s sigma[[i]] UnitVector[n, i]]]}, sigma[[i]] (4. (at[1] - at[-1])/apart[x[[i]], 0.1 sigma[[i]]] - (at[2] - at[-2])/apart[x[[i]], 0.2 sigma[[i]]])/3]], {i, n}];
       along = Table[Sum[If[sigma[[i]] > 0, low[[i, j]] slope[[i]]/sigma[[i]], 0. centre], {i, n}], {j, n}];
       used = Select[Range[n], AnyTrue[low[[All, #]], # != 0 &] &];
       (* How far f strays from its tangent, along each direction of the errors and where two of them go together. *)
@@ -84,10 +87,12 @@ define[UncertaintyPropagate, {"f", "values", "errors", "method" -> "auto", "tole
         mean = Table[five[[All, 2]] . row, {row, off}];
         both = MapThread[((#1 - beside[#2[[1]]][[1]] - beside[#2[[2]]][[1]] + centre)/near5^2)^2 &, {Last[probes], Subsets[used, {2}]}];
         Table[With[{v = Sqrt[Total[mean[[All, o]]]^2 + Sum[five[[All, 2]] . off[[a, All, o]]^2 - mean[[a, o]]^2, {a, Length[used]}] + Total[both[[All, o]]]]},
-          Which[Not[realQ[v]], Infinity, v <= rounding Max[Abs[centre[[o]]], Abs[Flatten[First[probes][[All, All, o]]]]], 0., True, v]], {o, q}]];
+          If[realQ[v], v, Infinity]], {o, q}]];
       cov = Transpose[along] . along;
       spread = Sqrt[Diagonal[cov]];
-      share = MapThread[Which[#1 == 0, 0., #2 == 0, Infinity, True, #1/#2] &, {stray, spread}];
+      (* Where all that f does is lost in the rounding, which the short step of the derivative magnifies, f counts as constant. *)
+      size = If[ListQ[probes], Table[Max[Abs[centre[[o]]], Abs[Flatten[First[probes][[All, All, o]]]]], {o, q}], Abs[centre]];
+      share = MapThread[Which[#1 <= rounding #3 && #2 <= 10 rounding #3, 0., #2 == 0, Infinity, True, #1/#2] &, {stray, spread, size}];
       linear = AllTrue[share, # <= tolerance &];
       told = <|"nonlinearity" -> list[share], "linear" -> linear, "contributions" -> If[First[one], Abs[slope[[All, 1]]], Abs[slope]]|>];
     If[method === "derivative" || linear === True,
