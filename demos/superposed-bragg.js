@@ -798,14 +798,13 @@ function draw(c, { frame: f, params: p, w, h, theme, keep, room }) {
 
   // The same for every ω_m.
   const { map } = f;
-  const bright = theme.name === "light";
   pixels(c, {
-    width: map.columns, height: map.rows, at: [m.x0, m.y0, m.x1 - m.x0, m.y1 - m.y0], keep, key: `${map.key}${bright}`,
+    width: map.columns, height: map.rows, at: [m.x0, m.y0, m.x1 - m.x0, m.y1 - m.y0], keep, key: `${map.key}${theme.name}`,
     fill: (out) => {
       for (let r = 0, q = 0; r < map.rows; r++) {
         for (let i = (map.rows - 1 - r) * map.columns, k = 0; k < map.columns; k++, i++, q += 4) {
-          const v = 255 * Math.min(Math.max(map.data[i], 0), 1);
-          out[q] = out[q + 1] = out[q + 2] = bright ? 255 - 0.8 * v : 12 + 0.95 * v;
+          const v = Math.min(Math.max(map.data[i], 0), 1);
+          for (let j = 0; j < 3; j++) out[q + j] = theme.tone(j, theme.light ? 0.8 * v : 12 / 255 + 0.95 * v);
           out[q + 3] = 255;
         }
       }

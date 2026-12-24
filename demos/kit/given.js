@@ -2,6 +2,7 @@
 // same names, the demo's own settings and those in OWN.
 
 import { settle } from "./define.js";
+import { themes } from "./style.js";
 
 /** What every demo can be given besides its own settings. */
 export const OWN = ["time", "play", "seed", "theme", "picture", "points", "yaw", "pitch", "above", "sound"];
@@ -60,7 +61,7 @@ export function read(demo, search) {
     params: kept, time: numeric("time") && Math.max(number("time"), 0), seed: numeric("seed"),
     play: own.play === undefined || yes(own.play) ? undefined : false, // it plays by itself, but never for a reader who has asked for less motion
     sound: own.sound === undefined ? undefined : yes(own.sound),
-    theme: allowed("theme", (v) => ["dark", "light"].includes(v), "can be dark or light"),
+    theme: allowed("theme", (v) => Object.hasOwn(themes, v), `can be ${Object.keys(themes).join(" or ")}`),
     picture: allowed("picture", (v) => Object.hasOwn(demo.pictures, v), `can be ${Object.keys(demo.pictures).join(" or ")}`),
   };
   for (const name of ["yaw", "pitch", "above"]) if (numeric(name) !== undefined) options[name] = angles[name];

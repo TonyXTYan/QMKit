@@ -85,7 +85,7 @@ export function table(c, { grid, data, V, version, crop, on, theme, keep, gain =
   keep.re = finer(data, 2, 0, grid, crop, keep.re);
   keep.im = finer(data, 2, 1, grid, crop, keep.im);
   const { re, im, shade } = keep;
-  const light = theme.name === "light";
+  const { light, ground: paper } = theme;
   const turn = HUES / (2 * Math.PI);
   const strength = light ? 0.88 : 1;
   const bright = gain * (light ? 1.6 : 1);
@@ -99,11 +99,10 @@ export function table(c, { grid, data, V, version, crop, on, theme, keep, gain =
           const [a, b] = [re[q], im[q]];
           const shown = 1 - Math.exp(-bright * Math.sqrt(a * a + b * b));
           const hue = 3 * ((Math.round(Math.atan2(b, a) * turn) + HUES) % HUES);
-          const ground = light ? Math.max(1 - 1.5 * shade[q], 0) : shade[q];
-          const rest = (1 - shown) * ground;
-          out[p] = level(rest + hues[hue] * strength * shown);
-          out[p + 1] = level(rest + hues[hue + 1] * strength * shown);
-          out[p + 2] = level(rest + hues[hue + 2] * strength * shown);
+          for (let k = 0; k < 3; k++) {
+            const ground = light ? Math.max(paper[k] - 1.5 * shade[q], 0) : paper[k] + shade[q];
+            out[p + k] = level((1 - shown) * ground + hues[hue + k] * strength * shown);
+          }
           out[p + 3] = 255;
         }
       }

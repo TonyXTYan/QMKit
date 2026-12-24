@@ -5,9 +5,11 @@
 
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { scenes } from "../xr/all.js";
 import { ahead } from "./ahead.mjs";
 import { fresh } from "./fresh.mjs";
+import { button, dressed, fonts, sheet } from "./look.mjs";
 import { FAILED, failed } from "./pages.mjs";
 
 const safe = (text) => String(text).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -19,17 +21,20 @@ const page = (scene) => `<!DOCTYPE html>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${safe(scene.title)} in WebXR · QMKit</title>
 <meta name="description" content="${safe(scene.line)}">
-<meta name="theme-color" content="#000000">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=STIX+Two+Text:ital,wght@0,400;0,500;1,400&amp;display=swap">
+${dressed}
+${fonts()}
 <link rel="stylesheet" href="../demo/style.css">
 <link rel="stylesheet" href="../style.css">
 </head>
 <body data-scene="${scene.name}">
 
+<div class="head">
 <nav class="tabs" aria-label="WebXR experiences">
 <a class="all" href="../../#webxr">QMKit</a>
 ${scenes.map((s) => `<a href="../${s.name}/"${s === scene ? ' aria-current="page"' : ""}>${safe(s.title)}</a>`).join("\n")}
 </nav>
+${button}
+</div>
 
 <main>
 <section class="demo"></section>
@@ -50,6 +55,8 @@ ${scene.notes.map(([title, text]) => `<div><h3>${safe(title)}</h3><p>${safe(text
 
 const out = process.argv[2];
 if (!out) throw new Error("usage: node tools/xr_pages.mjs OUT");
+mkdirSync(join(out, "demo"), { recursive: true });
+writeFileSync(join(out, "demo/style.css"), sheet(fileURLToPath(new URL("../demos/style.css", import.meta.url))));
 for (const scene of scenes) {
   mkdirSync(join(out, scene.name), { recursive: true });
   writeFileSync(join(out, scene.name, "index.html"), ahead(page(scene), join(out, scene.name), [`../${scene.name}.js`]));

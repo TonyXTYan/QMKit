@@ -1,30 +1,8 @@
-// What pictures drawn with a 2D context share: two themes, a few strokes, and a context that writes SVG instead of pixels, so that
+// What pictures drawn with a 2D context share: the styles of style.js, a few strokes, and a context that writes SVG instead of pixels, so that
 // the code that draws a demo on the screen also draws its still.
 
-export const SANS = "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
-export const SERIF = "'STIX Two Text', 'Times New Roman', serif";
-
-/**
- * Greys only: colour always means phase. Each name says what it is for, never how light it is, so that both themes work.
- *   paper   the background             ink     words and values          strong  the brightest line, the result itself
- *   soft    secondary words and lines  bar     counted things             rule    axes
- *   line    the faintest line          well    a slightly raised box
- * `veil(a)` is the strong colour at an opacity.
- */
-const theme = (name, colours, rgb) => Object.freeze({ name, ...colours, veil: (a) => `rgb(${rgb} / ${a})` });
-export const themes = Object.freeze({
-  dark: theme("dark", {
-    paper: "#000000", ink: "#f1eff6", strong: "#ffffff", soft: "#a9a6b6", bar: "#8b8798", rule: "#5d5a6b", line: "#34323f", well: "#0d0c11",
-  }, "255 255 255"),
-  light: theme("light", {
-    paper: "#ffffff", ink: "#1b1a21", strong: "#000000", soft: "#5d5a6b", bar: "#9a96a8", rule: "#8b8798", line: "#d4d2dc", well: "#f3f2f6",
-  }, "0 0 0"),
-});
-export const themeOf = (it) => {
-  if (typeof it === "object") return it;
-  if (!themes[it]) throw new RangeError(`theme can be ${Object.keys(themes).join(" or ")}, not "${it}"`);
-  return themes[it];
-};
+export { NIGHT, SANS, SERIF, themeOf, themes } from "./style.js";
+import { SANS } from "./style.js";
 
 export const percent = (p) => `${(100 * Math.min(Math.max(p, 0), 1)).toFixed(1)}%`;
 export const count = (n) => n.toLocaleString("en-AU");

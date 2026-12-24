@@ -2,7 +2,7 @@
 // other beam. In greys, because nothing here is a phase.
 
 import { STORY, choice, define, range } from "./kit/define.js";
-import { count, disc, glow, pixels, polyline } from "./kit/draw.js";
+import { NIGHT, count, disc, glow, pixels, polyline } from "./kit/draw.js";
 import { canvas } from "./kit/pictures.js";
 import { GHOST, GhostRun } from "./sim.js";
 
@@ -132,9 +132,9 @@ function draw(c, { frame, params, t, theme, w, h, keep, still, room }) {
   }
   // The object is a plate with openings. Behind it, one detector takes whatever comes through.
   const [ox, oy, side] = at.object;
-  c.fillStyle = theme.name === "dark" ? "#26242f" : theme.soft;
+  c.fillStyle = theme.plate;
   c.fillRect(ox, oy, side, side);
-  c.fillStyle = theme.name === "dark" ? "#b9b5c6" : theme.paper;
+  c.fillStyle = theme.opening;
   for (const [x0, x1, y0, y1] of object) {
     const [a, b] = [inside(at.object, [x0, y1]), inside(at.object, [x1, y0])];
     c.fillRect(a[0] - 0.25, a[1] - 0.25, b[0] - a[0] + 0.5, b[1] - a[1] + 0.5); // touching openings leave no seam
@@ -151,8 +151,8 @@ function draw(c, { frame, params, t, theme, w, h, keep, still, room }) {
     const mark = (box, spot, bright) => {
       const [x, y] = inside(box, spot);
       if (x < box[0] || x > box[0] + box[2] || y < box[1] || y > box[1] + box[2]) return;
-      disc(c, x, y, 5, null, "#000000", 5);
-      disc(c, x, y, 5, null, bright ? "#ffffff" : "#8b8798", 2);
+      disc(c, x, y, 5, null, NIGHT.black, 5);
+      disc(c, x, y, 5, null, bright ? NIGHT.white : NIGHT.grey, 2);
     };
     mark(at.object, latest.first, latest.click);
     mark(at.every, latest.second, latest.click);

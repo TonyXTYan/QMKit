@@ -1,33 +1,7 @@
-/* Black, white and greys only: on this page colour always means phase. */
-:root {
-  color-scheme: dark;
-  --ink: #f1eff6;
-  --soft: #a9a6b6;
-  --line: #34323f;
-  --paper: #000;
-  --strong: #fff;
-  --edge: #5d5a6b;
-  --well: #0d0c11;
-  --veil: rgb(0 0 0 / 0.55);
-  --serif: "STIX Two Text", "STIX Two Text Regular", "Times New Roman", serif;
-  --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  --gutter: clamp(16px, 4vw, 48px);
-}
-/* Only the pages for frames, at the end of this file, can be light. */
-[data-theme="light"] {
-  color-scheme: light;
-  --ink: #1b1a21;
-  --soft: #5d5a6b;
-  --line: #d4d2dc;
-  --paper: #fff;
-  --strong: #000;
-  --edge: #8b8798;
-  --well: #f3f2f6;
-  --veil: rgb(255 255 255 / 0.7);
-}
+/* The demos' pages. The colours, fonts and other variables are in demos/kit/style.js, and tools/look.mjs puts them in front of this file. */
 * { box-sizing: border-box; min-width: 0; }
 html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
-body { margin: 0; background: #000; color: var(--ink); font: 16px/1.55 var(--sans); overflow-x: clip; }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 16px/1.55 var(--sans); overflow-x: clip; }
 canvas { display: block; }
 h1, h2, h3, .figure b { font-family: var(--serif); font-weight: 500; line-height: 1.1; margin: 0; }
 h1 { font-size: clamp(2rem, 4.5vw, 2.75rem); white-space: nowrap; letter-spacing: -0.01em; }
@@ -42,10 +16,10 @@ a:hover { text-decoration-color: var(--ink); }
 .top p { margin: 0; }
 .wheel { display: inline-block; width: 26px; height: 26px; vertical-align: -7px; margin: 0 4px; }
 
-/* --- the grid: pictures on the page's own black, so nothing frames them --- */
+/* --- the grid: pictures on the page's own background, so nothing frames them --- */
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 36px clamp(20px, 2.5vw, 36px); max-width: 1500px; margin: 0 auto; padding: 24px var(--gutter) 0; list-style: none; }
-.card { display: block; height: 100%; text-decoration: none; border-radius: 6px; }
-.picture { display: block; position: relative; aspect-ratio: 8 / 5; border-radius: 6px; overflow: hidden; background: #000; }
+.card { display: block; height: 100%; text-decoration: none; border-radius: var(--corner); }
+.picture { display: block; position: relative; aspect-ratio: 8 / 5; border-radius: var(--corner); overflow: hidden; background: var(--paper); }
 .picture > * { display: block; width: 100%; height: 100%; object-fit: cover; }
 .picture video { position: absolute; inset: 0; opacity: 0; } /* until it plays, the still under it shows */
 .picture video.on { opacity: 1; }
@@ -55,12 +29,17 @@ a:hover { text-decoration-color: var(--ink); }
 .card:hover h3 { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 0.2em; }
 .card p { margin-top: 6px; font-size: 15px; }
 .motion { justify-self: end; }
-/* Its parts, one for each kind of demo, and the row of links to them, which stays at the top. */
-.kinds { position: sticky; top: 0; z-index: 2; display: flex; gap: 4px 28px; padding: 0 var(--gutter); overflow-x: auto; scrollbar-width: none; background: #000; border-bottom: 1px solid var(--line); }
+/* The row that stays at the top of a page: links, and at the right the button for the style, which does not scroll with them. */
+.head { position: sticky; top: 0; z-index: 2; display: flex; background: var(--paper); border-bottom: 1px solid var(--line); }
+.head nav { flex: 1; }
+.head .look { width: auto; padding: 0 var(--gutter) 0 12px; border-radius: 0; }
+.head .look:focus-visible { outline-offset: -3px; }
+/* The grid's parts, one for each kind of demo, and the links to them. */
+.kinds { display: flex; gap: 4px 28px; padding: 0 12px 0 var(--gutter); overflow-x: auto; scrollbar-width: none; }
 .kinds::-webkit-scrollbar { display: none; }
 .kinds a { flex: none; padding: 11px 0; text-decoration: none; white-space: nowrap; }
 .kinds a:hover { text-decoration: underline; }
-.kinds a:focus-visible { outline-offset: -3px; border-radius: 6px; }
+.kinds a:focus-visible { outline-offset: -3px; border-radius: var(--corner); }
 /* Other pages of the site, at the right where there is room. */
 .kinds .link { color: var(--soft); }
 .kinds .link:hover { color: var(--ink); }
@@ -72,20 +51,20 @@ section[id]:last-child { padding-bottom: 72px; }
 
 /* --- links to the other demos: one row that stays at the top, and scrolls sideways where it does not fit --- */
 .skip { position: absolute; left: -999px; }
-.skip:focus { left: var(--gutter); top: 10px; z-index: 3; padding: 4px 8px; background: #000; }
+.skip:focus { left: var(--gutter); top: 10px; z-index: 3; padding: 4px 8px; background: var(--paper); }
 #demo:focus { outline: none; }
-.tabs { position: sticky; top: 0; z-index: 2; display: flex; gap: 4px; padding: 0; scroll-padding: 0 56px 0 calc(var(--gutter) + 120px); overflow-x: auto; scrollbar-width: none; background: #000; border-bottom: 1px solid var(--line); }
+.tabs { display: flex; gap: 4px; padding: 0; scroll-padding: 0 56px 0 calc(var(--gutter) + 120px); overflow-x: auto; scrollbar-width: none; }
 .tabs::-webkit-scrollbar { display: none; }
 /* Fades the row out at the right edge while more tabs follow. After the last tab it lies on empty space.
    The row has no padding on that side, which would hold the fade short of the edge. The way back to the grid stays at the left. */
-.tabs::after { content: ""; flex: none; position: sticky; right: 0; width: 56px; background: linear-gradient(to right, transparent, #000 85%); pointer-events: none; }
+.tabs::after { content: ""; flex: none; position: sticky; right: 0; width: 56px; background: linear-gradient(to right, transparent, var(--paper) 85%); pointer-events: none; }
 .tabs a { flex: none; padding: 11px 12px 9px; border-bottom: 3px solid transparent; color: var(--soft); text-decoration: none; white-space: nowrap; }
 .tabs a:hover { color: var(--ink); }
-.tabs .all { position: sticky; left: 0; z-index: 1; padding: 11px 8px 9px var(--gutter); margin-right: 16px; color: var(--ink); background: #000; }
+.tabs .all { position: sticky; left: 0; z-index: 1; padding: 11px 8px 9px var(--gutter); margin-right: 16px; color: var(--ink); background: var(--paper); }
 /* Tabs that scroll under it fade out before they reach its words. The fade takes no clicks from them. */
-.tabs .all::after { content: ""; position: absolute; left: 100%; top: 0; bottom: -3px; width: 28px; background: linear-gradient(to right, #000, transparent); pointer-events: none; }
+.tabs .all::after { content: ""; position: absolute; left: 100%; top: 0; bottom: -3px; width: 28px; background: linear-gradient(to right, var(--paper), transparent); pointer-events: none; }
 .tabs a[aria-current="page"] { color: var(--ink); border-color: var(--ink); }
-.tabs a:focus-visible { outline-offset: -3px; border-radius: 6px; }
+.tabs a:focus-visible { outline-offset: -3px; border-radius: var(--corner); }
 
 /* --- a demo: a full-width stage, then what it means, what to change, and what comes out --- */
 .demo { padding-bottom: 56px; }
@@ -104,7 +83,7 @@ dd { text-align: right; }
 .buttons, .qmkit-buttons { left: var(--gutter); right: var(--gutter); display: flex; flex-wrap: wrap; gap: 8px; }
 .buttons.inline { margin-top: 8px; }
 .qmkit-buttons button { font: inherit; font-size: 15px; background: var(--veil); border: 1px solid var(--edge); }
-button { font: inherit; font-size: 15px; color: var(--ink); background: var(--veil); border: 1px solid var(--edge); border-radius: 6px; min-height: 44px; padding: 0 16px; cursor: pointer; }
+button { font: inherit; font-size: 15px; color: var(--ink); background: var(--veil); border: 1px solid var(--edge); border-radius: var(--corner); min-height: 44px; padding: 0 16px; cursor: pointer; }
 .qmkit-buttons .qmkit-sound { padding: 0; }
 .qmkit-hint { right: var(--gutter); }
 button:disabled { opacity: 0.4; cursor: default; }
@@ -117,7 +96,7 @@ button[aria-pressed="true"], .qmkit-buttons button[aria-pressed="true"], .qmkit-
 .choice legend { padding: 0; margin-bottom: 4px; font-size: 15px; color: var(--soft); }
 .choice label { position: relative; cursor: pointer; }
 .choice input { position: absolute; inset: 0; opacity: 0; margin: 0; width: 100%; height: 100%; cursor: pointer; }
-.choice span { display: grid; place-items: center; min-height: 40px; padding: 0 13px; border: 1px solid var(--line); border-radius: 6px; font-size: 15px; white-space: nowrap; }
+.choice span { display: grid; place-items: center; min-height: 40px; padding: 0 13px; border: 1px solid var(--line); border-radius: var(--corner); font-size: 15px; white-space: nowrap; }
 .choice label:hover span { border-color: var(--soft); }
 .choice input:checked + span { background: var(--ink); border-color: var(--ink); color: var(--paper); }
 .choice input:focus-visible + span { outline: 2px solid var(--strong); outline-offset: 3px; }
@@ -130,7 +109,7 @@ button[aria-pressed="true"], .qmkit-buttons button[aria-pressed="true"], .qmkit-
 .slide input::-moz-range-thumb { width: 22px; height: 22px; border-radius: 50%; background: var(--ink); border: 0; }
 .slide[hidden], .choice[hidden] { display: none; }
 .slide .exact { display: flex; align-items: center; gap: 6px; }
-.slide .exact input { width: 5.6em; height: 32px; padding: 0 8px; font: inherit; font-variant-numeric: tabular-nums; text-align: right; color: var(--ink); background: var(--well); border: 1px solid var(--edge); border-radius: 6px; -webkit-appearance: none; appearance: textfield; cursor: text; }
+.slide .exact input { width: 5.6em; height: 32px; padding: 0 8px; font: inherit; font-variant-numeric: tabular-nums; text-align: right; color: var(--ink); background: var(--well); border: 1px solid var(--edge); border-radius: var(--corner); -webkit-appearance: none; appearance: textfield; cursor: text; }
 .slide .exact input::-webkit-inner-spin-button { display: none; }
 .slide .exact span { min-width: 2.4em; }
 .off { opacity: 0.35; }
@@ -145,7 +124,7 @@ button[aria-pressed="true"], .qmkit-buttons button[aria-pressed="true"], .qmkit-
 .stay label { display: flex; align-items: center; gap: 8px; min-height: 40px; cursor: pointer; }
 .stay input[type="checkbox"] { width: 20px; height: 20px; margin: 0; accent-color: var(--ink); }
 .exact { display: flex; align-items: center; gap: 6px; }
-.stay .exact input, .field input { width: 5.6em; height: 32px; padding: 0 8px; font: inherit; font-variant-numeric: tabular-nums; text-align: right; color: var(--ink); background: var(--well); border: 1px solid var(--edge); border-radius: 6px; -webkit-appearance: none; appearance: textfield; }
+.stay .exact input, .field input { width: 5.6em; height: 32px; padding: 0 8px; font: inherit; font-variant-numeric: tabular-nums; text-align: right; color: var(--ink); background: var(--well); border: 1px solid var(--edge); border-radius: var(--corner); -webkit-appearance: none; appearance: textfield; }
 .stay .exact input::-webkit-inner-spin-button, .field input::-webkit-inner-spin-button { display: none; }
 small { display: block; font-size: 14px; line-height: 1.45; color: var(--soft); }
 small:empty { display: none; }
@@ -163,7 +142,7 @@ summary:hover { text-decoration: underline; text-decoration-thickness: 1px; text
 .wide { grid-column: 1 / -1; }
 .field { display: flex; justify-content: space-between; align-items: center; margin-top: 14px; font-size: 15px; color: var(--soft); }
 .field input { width: 8em; }
-textarea, .inside pre { width: 100%; margin: 0; padding: 10px 12px; font: 14px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--ink); background: var(--well); border: 1px solid var(--edge); border-radius: 6px; resize: vertical; }
+textarea, .inside pre { width: 100%; margin: 0; padding: 10px 12px; font: 14px/1.5 var(--mono); color: var(--ink); background: var(--well); border: 1px solid var(--edge); border-radius: var(--corner); resize: vertical; }
 .inside pre { margin-top: 10px; border-color: var(--line); white-space: pre-wrap; overflow-wrap: anywhere; }
 .readings { width: 100%; border-collapse: collapse; font-size: 15px; }
 .readings th { padding: 6px 12px 6px 0; font-weight: 400; text-align: left; color: var(--soft); border-top: 1px solid var(--line); }
@@ -175,9 +154,9 @@ progress { width: 100%; height: 6px; margin-top: 14px; accent-color: var(--ink);
 .figure { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; }
 .figure b { font-size: 2.9rem; font-variant-numeric: tabular-nums lining-nums; }
 .figure > span { color: var(--soft); }
-.bar { position: relative; height: 8px; margin: 12px 0 14px; background: #2b2935; border-radius: 4px; }
+.bar { position: relative; height: 8px; margin: 12px 0 14px; background: var(--trough); border-radius: 4px; }
 .bar i { position: absolute; inset: 0 auto 0 0; width: 0; background: var(--ink); border-radius: 4px; }
-.bar u { position: absolute; top: -5px; bottom: -5px; width: 2px; margin-left: -1px; background: #fff; }
+.bar u { position: absolute; top: -5px; bottom: -5px; width: 2px; margin-left: -1px; background: var(--strong); }
 dl { margin: 10px 0 0; font-size: 15px; }
 dl > div { display: flex; justify-content: space-between; gap: 16px; padding: 7px 0; border-top: 1px solid var(--line); }
 dl > div[hidden] { display: none; }

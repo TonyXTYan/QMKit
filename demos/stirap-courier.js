@@ -169,8 +169,7 @@ export default define({
 
 function draw(c, { frame: f, params: p, w, h, theme, room }) {
   const m = missionOf(p), narrow = w < 570, bottom = Math.max(118, h - room - (room ? (narrow ? 58 : 8) : 0)), short = bottom < 235, gap = narrow ? 12 : 25;
-  const dark = theme.name !== "light";
-  const colors = dark ? ["#67c5ed", "#ed9c65", "#71d9a1"] : ["#166b9b", "#ae531b", "#187943"];
+  const colors = theme.apart; // no phases, as the notes say
   const [blue, orange, green] = colors;
   const x = [w * 0.19, w * 0.5, w * 0.81], cy = short ? 32 : bottom * 0.28;
   const radius = short ? 11 : Math.max(12, Math.min(32, w * 0.07, bottom * 0.10));

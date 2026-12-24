@@ -45,7 +45,7 @@ export function place(demo, section) {
   const stage = box(section, ["stage", demo.shape].filter(Boolean).join(" "));
   // A demo that needs its sound starts with it and says so. All others are silent until the reader presses the loudspeaker.
   const loud = Boolean(demo.sound?.needed) && !muted.now;
-  const options = { buttons: !demo.bare, watch: section, hint: loud, ...(loud && { sound: true }) };
+  const options = { theme: document.documentElement?.dataset.theme, buttons: !demo.bare, watch: section, hint: loud, ...(loud && { sound: true }) };
   let view;
   const { [demo.sound?.setting]: was, ...before } = store.read(name); // a sound of the demo's own goes by the tab too
   try {
@@ -54,6 +54,7 @@ export function place(demo, section) {
     stage.replaceChildren(); // settings kept from another version of the page
     view = mount(stage, demo, options);
   }
+  addEventListener("qmkit-theme", (e) => (view.theme = e.detail)); // the button in the row of demos: tools/look.mjs
   view.on("sound", () => (muted.now = !view.sound));
   demo.tools?.(view, box(section, "tools"));
   panel(view, section, { heading: "h1" });

@@ -174,7 +174,7 @@ export default define({
 /** The amplitudes of the readings, across, for the comb's first few teeth, downwards on a logarithmic scale up to all of them. */
 function fringes({ period, qubits, offset, teeth, size }, wide, theme) {
   const register = qm.shor.register({ period, qubits });
-  const dark = theme.name === "dark";
+  const { light, ground } = theme;
   const encode = (v) => 255 * (v <= 0.0031308 ? 12.92 * v : 1.055 * Math.min(v, 1) ** (1 / 2.4) - 0.055);
   // A column that covers many readings shows the one nearest to a peak, if it has one, so that no line is lost.
   const shown = Array.from({ length: wide }, (_, i) => {
@@ -201,7 +201,7 @@ function fringes({ period, qubits, offset, teeth, size }, wide, theme) {
         }
       }
       const bright = Math.min(Math.sqrt(much) * scale, 1) ** 1.3;
-      phaseColour(re, im).forEach((v, k) => (out[q + k] = encode(dark ? v * bright : 1 - bright * (1 - 0.85 * v))));
+      phaseColour(re, im).forEach((v, k) => (out[q + k] = encode(ground[k] - bright * (ground[k] - (light ? 0.85 : 1) * v))));
       out[q + 3] = 255;
     }
   };

@@ -9,7 +9,7 @@ set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 out="${1:?usage: tools/build_gallery.sh OUT [FORWARD [FRONT]]}"
 mkdir -p "$out/kit" "$out/thumbs"
-for f in "$root"/demos/*.js "$root"/demos/kit/*.js "$root"/demos/style.css; do
+for f in "$root"/demos/*.js "$root"/demos/kit/*.js; do
   f="${f#"$root"/demos/}"
   case "$f" in index.js|bundle.js|texcast.js) continue ;; esac # for other projects, not for this page
   sed 's#"\.\./js/#"./#; s#"\.\./\.\./js/#"../#; s#"\.\./\.\./rust/qmkit-wasm/js/#"../#' "$root/demos/$f" > "$out/$f"

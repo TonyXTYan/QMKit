@@ -3,7 +3,8 @@
 // Both take a context, data and sizes, and know nothing about the page.
 
 import { GLSL_COLOUR } from "./colour.js";
-import { buffer, looks, program } from "./surface.js";
+import { themes } from "./style.js";
+import { buffer, program } from "./surface.js";
 
 export const GAIN = 20;
 
@@ -20,7 +21,8 @@ uniform vec3 eye, right, up, back; // the camera, with the edge of what there is
 uniform vec2 lens;         // half the picture's width and height at a distance of 1
 uniform float gain;
 uniform float cut;         // density below this does not show
-uniform vec2 paper;        // the background from 0 (black) to 1 (white), and how strong colours are on it
+uniform vec3 paper;        // the background, in linear light
+uniform vec2 on;           // 1 if that is light and 0 if it is dark, and how strong colours are on it
 in vec2 at;
 out vec4 colour;
 ${GLSL_COLOUR}
@@ -47,7 +49,7 @@ void main() {
       // Shaded by whether the cloud thins out or thickens towards the lamp, which gives it a body.
       vec2 lamp = psi(p + 0.07 * normalize(0.55 * up + 0.35 * back - 0.75 * right));
       float open_ = 1.0 - max(dot(lamp, lamp) - cut, 0.0) / (here + 0.02);
-      light += clear * glow * paper.y * phaseColour(z) * clamp(0.62 + 0.55 * open_, 0.16, 1.25);
+      light += clear * glow * on.y * phaseColour(z) * clamp(0.62 + 0.55 * open_, 0.16, 1.25);
       clear *= 1.0 - glow;
     }
   }
@@ -55,8 +57,8 @@ void main() {
   vec3 side = cross(ray, vec3(0.0, 0.0, 1.0));
   float miss = abs(dot(eye, side)) / max(length(side), 1e-6);
   float along = (eye.z - ray.z * dot(eye, ray)) / max(dot(side, side), 1e-6);
-  if (abs(along) < 1.0) light += mix(0.06, -0.45, paper.x) * clear * (1.0 - smoothstep(0.5, 1.5, miss / fwidth(miss)));
-  colour = vec4(encode(light + clear * paper.x), 1.0);
+  if (abs(along) < 1.0) light += mix(0.06, -0.45, on.x) * clear * (1.0 - smoothstep(0.5, 1.5, miss / fwidth(miss)));
+  colour = vec4(encode(light + clear * paper), 1.0);
 }`;
 
 const ATOM = `
@@ -109,7 +111,7 @@ class Volume {
     this.quad = buffer(gl, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]));
   }
   /** `own(at)` sets what is particular to the kind of volume. */
-  render({ width, height, yaw, pitch, gain = GAIN, cut = 0, look = looks.dark }, own) {
+  render({ width, height, yaw, pitch, gain = GAIN, cut = 0, look = themes.dark.look }, own) {
     const { gl, program: { p, at } } = this;
     gl.viewport(0, 0, width, height);
     const back = [Math.sin(yaw) * Math.cos(pitch), -Math.cos(yaw) * Math.cos(pitch), Math.sin(pitch)];
@@ -127,7 +129,8 @@ class Volume {
     gl.uniform2fv(at("lens"), lens);
     gl.uniform1f(at("gain"), gain);
     gl.uniform1f(at("cut"), cut);
-    gl.uniform2f(at("paper"), look.paper, look.strength);
+    gl.uniform3fv(at("paper"), look.paper);
+    gl.uniform2f(at("on"), look.light ? 1 : 0, look.strength);
     gl.enableVertexAttribArray(0);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.quad);
     gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);

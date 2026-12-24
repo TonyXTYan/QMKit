@@ -520,7 +520,6 @@ function ticks(top) {
 
 function draw(c, { frame: f, params: p, t, w, h, theme, keep, room }) {
   const { left: a, right: b } = plan(w, h, room);
-  const light = theme.name === "light";
   c.font = `13px ${SANS}`;
 
   // Every order's share through the pulse, over the pulse itself.
@@ -573,12 +572,12 @@ function draw(c, { frame: f, params: p, t, w, h, theme, keep, room }) {
   // The map.
   const { map } = f;
   pixels(c, {
-    width: map.width, height: map.height, at: [b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0], keep, key: `${map.key}${light}`,
+    width: map.width, height: map.height, at: [b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0], keep, key: `${map.key}${theme.name}`,
     fill: (out) => {
       for (let r = 0, q = 0; r < map.height; r++) {
         for (let i = (map.height - 1 - r) * map.width, k = 0; k < map.width; k++, i++, q += 4) {
           const v = map.data[i];
-          out[q] = out[q + 1] = out[q + 2] = light ? 255 - 0.8 * v : 12 + 0.95 * v;
+          for (let j = 0; j < 3; j++) out[q + j] = theme.tone(j, (theme.light ? 0.8 * v : 12 + 0.95 * v) / 255);
           out[q + 3] = 255;
         }
       }

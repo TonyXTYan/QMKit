@@ -13,9 +13,11 @@ import { KINDS, STORY } from "../demos/kit/define.js";
 import { demos } from "../demos/all.js";
 import { css, phaseColour } from "../demos/kit/colour.js";
 import { still } from "../demos/kit/still.js";
+import { DEFAULT } from "../demos/kit/style.js";
 import { scenes } from "../xr/all.js";
 import { ahead } from "./ahead.mjs";
 import { fresh } from "./fresh.mjs";
+import { asked, button, dressed, fonts, sheet } from "./look.mjs";
 
 /** Other pages of the site that the front page links to: `[address from there, words]`. tests/js/gallery.test.mjs fails if one is missing. */
 export const LINKS = [["docs/", "Documentation"]];
@@ -45,8 +47,8 @@ const head = ({ title, description, up = "", more = "" }) => `<!DOCTYPE html>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${safe(title)}</title>
 <meta name="description" content="${safe(description)}">
-<meta name="theme-color" content="#000000">
-${more}<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=STIX+Two+Text:ital,wght@0,400;0,500;1,400&amp;display=swap">
+${more}${dressed}
+${fonts()}
 <link rel="stylesheet" href="${up}style.css">
 </head>
 `;
@@ -56,10 +58,13 @@ ${more}<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=STI
 export const page = (demo, home = "../", guide = "") => `${head({ title: `${demo.title} · QMKit demos`, description: lineOf(demo), up: "../" })}<body data-demo="${demo.name}">
 
 <a class="skip" href="#demo">Skip to the demo</a>
+<div class="head">
 <nav class="tabs" aria-label="Demos">
 <a class="all" href="${home}">All demos</a>
 ${ordered.map((d) => `<a href="../${d.name}/"${d === demo ? ' aria-current="page"' : ""}>${safe(d.tab ?? d.title)}</a>`).join("\n")}
 </nav>
+${button}
+</div>
 
 <main id="demo" tabindex="-1">
 <section class="demo"></section>
@@ -89,7 +94,7 @@ export const embed = (demo, at) => `<!DOCTYPE html>
 <meta name="description" content="${safe(lineOf(demo))}">
 <meta name="robots" content="noindex">
 <link rel="stylesheet" href="${at}style.css">
-<script>/* before anything is drawn, so that a light page never flashes */ if (/[?&;]theme=light(?![^&;])/.test(location.search)) document.documentElement.dataset.theme = "light";</script>
+${asked}
 </head>
 <body class="embed" data-demo="${demo.name}">
 ${failed(demo.title)}
@@ -146,9 +151,12 @@ export const grid = ({ at = "", links = [], all = [...demos, ...PAGES], xr = nul
 <button class="motion" type="button" hidden>Pause the pictures</button>
 </header>
 
+<div class="head">
 <nav class="kinds" aria-label="QMKit">
 ${parts(all).map(([kind, heading, , its]) => `<a href="#${kind}">${safe(heading)} <span>${its.length}</span></a>`).join("\n")}${xr ? `\n<a href="#${xr.kind}">${safe(xr.heading)} <span>${xr.scenes.length}</span></a>` : ""}${links.map(([to, words]) => `\n<a class="link" href="${to}">${safe(words)}</a>`).join("")}
 </nav>
+${button}
+</div>
 
 <main>
 ${parts(all).map(([kind, heading, words, its]) => `<section id="${kind}">
@@ -231,6 +239,7 @@ export function write(out, old, front) {
     writeFileSync(join(folder, file), text);
   };
   const home = front ?? out;
+  put("style.css", sheet(join(dirname(thumbs), "style.css")));
   const embeds = front ? join(front, "embed") : null;
   if (front) {
     put("index.html", grid({ at: way(front, out), links: LINKS, xr: XR }), front);
@@ -249,12 +258,12 @@ export function write(out, old, front) {
     }
     if (!recorded(demo)) {
       console.error(`${demo.name} has no moving thumbnail yet, so the grid shows a still: see tools/thumbs.mjs`);
-      put(`thumbs/${demo.name}.svg`, still(demo, { theme: "dark", width: 480, height: 300 }));
+      put(`thumbs/${demo.name}.svg`, still(demo, { theme: DEFAULT, width: 480, height: 300 }));
     }
   }
   for (const { name } of PAGES) {
     const text = readFileSync(join(dirname(thumbs), name, "index.html"), "utf8");
-    put(`${name}/index.html`, text.replace('<a class="all" href="../">', `<a class="all" href="../${way(out, home)}">`));
+    put(`${name}/index.html`, text.replace("<!-- the look -->", `${dressed}\n${fonts()}`).replace("<!-- its button -->", button).replace('<a class="all" href="../">', `<a class="all" href="../${way(out, home)}">`));
   }
   if (old) put("index.html", forward(way(old, home), way(old, out)), old);
   fresh(out, front ? [join(front, "index.html"), ...demos.map(({ name }) => join(embeds, name, "index.html"))] : []);

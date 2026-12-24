@@ -184,7 +184,7 @@ function draw(c, { frame, params, w, h, theme, keep, still, room }) {
   const [sa, sb] = [1 / (4 * sharp[0] ** 2), 1 / (4 * sharp[1] ** 2)];
   // Which lab point a pixel shows: the jump undone, which is linear.
   const [ex, ey] = [carry([1, 0], -s), carry([0, 1], -s)];
-  const light = theme.name === "light";
+  const { light, ground } = theme;
   pixels(c, {
     width: cells, height: cells, at: [map.x, map.y, side, side], keep,
     fill: (out) => {
@@ -202,7 +202,7 @@ function draw(c, { frame, params, w, h, theme, keep, still, room }) {
           const glow = Math.min(1.5 * Math.hypot(re, im), 1);
           const rgb = glow > 0.004 ? phaseColour(re, im) : [0, 0, 0];
           for (let k = 0; k < 3; k++) {
-            const lit = light ? 1 - glow * (1 - rgb[k] * 0.8) : rgb[k] * glow;
+            const lit = ground[k] - glow * (ground[k] - rgb[k] * (light ? 0.8 : 1));
             out[q + k] = 255 * (lit <= 0.0031308 ? 12.92 * lit : 1.055 * Math.min(lit, 1) ** (1 / 2.4) - 0.055);
           }
           out[q + 3] = 255;

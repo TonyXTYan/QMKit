@@ -559,7 +559,7 @@ function draw(c, state) {
   const level = levelOf(params);
   const on = lay(f.extent, state);
   const { at: [left, up, wideness, tall], put, turned, small } = on;
-  const light = theme.name === "light";
+  const { light, ground } = theme;
   const { points: N, dx, data } = f;
   const { columns, from, to } = BENCH;
   const low = Math.floor(f.extent.y0 / dx) + N / 2;
@@ -576,14 +576,14 @@ function draw(c, state) {
           const d = data[q];
           out[p + 3] = 255;
           if (d < 1e-9) {
-            out[p] = out[p + 1] = out[p + 2] = light ? 255 : 0;
+            for (let k = 0; k < 3; k++) out[p + k] = theme.tone(k, 0);
             continue;
           }
           const [a, b] = [data[q + 1], data[q + 2]];
           const shown = 1 - Math.exp(-gain * (d / f.peak) ** 0.8);
           const pure = min(hypot(a, b) / d, 1); // less where clouds of other phases cross
           const hue = 3 * ((round((atan2(b, a) * HUES) / TAU) + HUES) % HUES);
-          for (let k = 0; k < 3; k++) out[p + k] = shade((light ? 1 - shown : 0) + (light ? 0.88 : 1) * shown * (pure * hues[hue + k] + (1 - pure) * 0.5));
+          for (let k = 0; k < 3; k++) out[p + k] = shade(ground[k] * (1 - shown) + (light ? 0.88 : 1) * shown * (pure * hues[hue + k] + (1 - pure) * 0.5));
         }
       }
     },

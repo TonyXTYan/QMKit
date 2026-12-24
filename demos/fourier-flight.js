@@ -209,11 +209,10 @@ function renderPlane(c,b,wave,state){
       const q=(first+i)*n+first+side-1-row, v=box((d[q]/A)**params.contrast,0,1);
       if(params.shade==="phase"){
         // The hues of every other demo, over the paper of the theme.
-        const a=3*((Math.round(atan2(wave.im[q],wave.re[q])*HUES/(2*PI))+HUES)%HUES), light=v*v, paper=theme.name==="light"?1-light:0;
-        for(let m=0;m<3;m++)out[p+m]=level(paper+hues[a+m]*light);
+        const a=3*((Math.round(atan2(wave.im[q],wave.re[q])*HUES/(2*PI))+HUES)%HUES), light=v*v;
+        for(let m=0;m<3;m++)out[p+m]=level(theme.ground[m]*(1-light)+hues[a+m]*light);
       }else{
-        const x=Math.round(255*(theme.name==="light"?1-v:v));
-        out[p]=out[p+1]=out[p+2]=x;
+        for(let m=0;m<3;m++)out[p+m]=Math.round(theme.tone(m,v));
       }
       out[p+3]=255;
     }

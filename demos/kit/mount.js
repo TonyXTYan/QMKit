@@ -2,30 +2,30 @@
 // It keeps to its element. It sets nothing global, asks nothing of the page's styles, and destroy() leaves nothing behind.
 
 import { holds, settle } from "./define.js";
-import { themeOf } from "./draw.js";
 import { play as sound } from "./effects.js";
 import { connect } from "./line.js";
 import { film } from "./later.js";
 import { Turntable, draw as drawStill, within } from "./pictures.js";
 import { stepOf } from "./run.js";
 import { device, wake } from "./sound.js";
+import { DEFAULT, PLAIN, SERIF, themeOf } from "./style.js";
 
 // :where() has no weight of its own, so any rule of the page's wins over these.
 const STYLE = `
 :where(.qmkit-picture) { position: relative; width: 100%; height: 100%; overflow: hidden; }
 :where(.qmkit-picture canvas) { display: block; width: 100%; height: 100%; touch-action: pan-y; }
-:where(.qmkit-pin) { position: absolute; transform: translate(-50%, -50%); pointer-events: none; font: italic calc(19px * var(--qmkit-size, 1))/1 "STIX Two Text", "Times New Roman", serif; }
-:where(.qmkit-notice) { position: absolute; inset: 0 0 auto; margin: 0; padding: 4px 8px; font: calc(14px * var(--qmkit-size, 1))/1.4 system-ui, sans-serif; }
+:where(.qmkit-pin) { position: absolute; transform: translate(-50%, -50%); pointer-events: none; font: italic calc(19px * var(--qmkit-size, 1))/1 ${SERIF}; }
+:where(.qmkit-notice) { position: absolute; inset: 0 0 auto; margin: 0; padding: 4px 8px; font: calc(14px * var(--qmkit-size, 1))/1.4 ${PLAIN}; }
 :where(.qmkit-buttons) { position: absolute; left: 12px; right: 12px; bottom: 12px; display: flex; flex-wrap: wrap; gap: 8px; pointer-events: none; }
-:where(.qmkit-buttons button) { pointer-events: auto; min-height: 44px; padding: 0 16px; font: 15px system-ui, sans-serif; color: inherit; background: none; border: 1px solid currentcolor; border-radius: 6px; cursor: pointer; }
+:where(.qmkit-buttons button) { pointer-events: auto; min-height: 44px; padding: 0 16px; font: 15px ${PLAIN}; color: inherit; background: none; border: 1px solid currentcolor; border-radius: 6px; cursor: pointer; }
 :where(.qmkit-buttons.qmkit-tools) { top: 12px; bottom: auto; }
 :where(.qmkit-buttons button[aria-pressed="true"], .qmkit-buttons button.qmkit-main) { color: var(--qmkit-paper); background: var(--qmkit-ink); }
 :where(.qmkit-buttons button:disabled) { opacity: 0.4; cursor: default; }
 :where(.qmkit-buttons button.qmkit-hold) { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 :where(.qmkit-buttons button.qmkit-sound) { width: 44px; margin-left: auto; padding: 0; display: grid; place-items: center; }
 :where(.qmkit-sound svg) { width: 24px; height: 24px; fill: none; stroke: currentcolor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-:where(.qmkit-hint) { position: absolute; right: 12px; text-wrap: balance; max-width: min(300px, calc(100% - 24px)); padding: 10px 14px; font: 15px/1.4 system-ui, sans-serif; color: var(--qmkit-paper); background: var(--qmkit-ink); border-radius: 6px; pointer-events: none; transition: opacity 0.4s; }
-:where(.qmkit-caption) { margin: 0.5em 0 0; font: calc(14px * var(--qmkit-size, 1))/1.45 system-ui, sans-serif; }
+:where(.qmkit-hint) { position: absolute; right: 12px; text-wrap: balance; max-width: min(300px, calc(100% - 24px)); padding: 10px 14px; font: 15px/1.4 ${PLAIN}; color: var(--qmkit-paper); background: var(--qmkit-ink); border-radius: 6px; pointer-events: none; transition: opacity 0.4s; }
+:where(.qmkit-caption) { margin: 0.5em 0 0; font: calc(14px * var(--qmkit-size, 1))/1.45 ${PLAIN}; }
 :where(.qmkit-picture, .qmkit-buttons, .qmkit-caption) [hidden], :where(.qmkit-notice)[hidden] { display: none; }`;
 
 const make = (tag, name, parent, text) => {
@@ -256,7 +256,7 @@ class Shown {
  *   speed      how fast it plays, against its usual pace
  *   seed       a whole number: the same settings and time then always give the same picture. What the settings leave to the device,
  *              the backend and the grid, is then the same on every device too
- *   theme      "dark" or "light"
+ *   theme      "dark", "light" or any other style of style.js, or an object of your own with its colours
  *   picture    which of the demo's pictures; "stage", the main one, if left out
  *   units      how many points wide the picture is laid out, so that its words grow and shrink with it. Without it a point is a CSS
  *              pixel and words keep their size
@@ -307,7 +307,7 @@ export class View {
   #waiting = [];
   #sounds = false;
   #leapt = false; // whether the frame on its way is of a time that was gone to, and not played up to
-  constructor(element, demo, { params = {}, time = null, play, seed = null, speed = 1, theme = "dark", picture = "stage", watch = element, worker: off = true, sound: loud = null, hint = false, ...look } = {}) {
+  constructor(element, demo, { params = {}, time = null, play, seed = null, speed = 1, theme = DEFAULT, picture = "stage", watch = element, worker: off = true, sound: loud = null, hint = false, ...look } = {}) {
     this.demo = demo;
     const { hear, needed, setting } = demo.sound ?? {};
     this.params = settle(demo, setting ? { [setting]: loud ? "on" : "off", ...params } : params);
@@ -505,6 +505,7 @@ export class View {
   set theme(name) {
     this.theme_ = themeOf(name);
     this.resize();
+    this.#tell("theme");
   }
   /** Whether it is heard. Switch it on from a press of the reader's, because browsers let nothing sound before one. */
   get sound() {
@@ -581,8 +582,8 @@ export class View {
     return { picture: this.#pictured, ...within(canvas.width, canvas.height), ...(table && { yaw: table.yaw, pitch: table.pitch, above: table.above }), ...rest, theme: themeOf(theme) };
   }
   /**
-   * Calls `f(view)` on each "frame", on each "play" for starts and stops, on "way" while it works towards a time, on "sound" when that is
-   * switched, and on "gone" when it is destroyed. Returns what stops the calls.
+   * Calls `f(view)` on each "frame", on each "play" for starts and stops, on "way" while it works towards a time, on "sound" and "theme" when
+   * those are changed, and on "gone" when it is destroyed. Returns what stops the calls.
    */
   on(type, f) {
     if (!this.#heard.has(type)) this.#heard.set(type, new Set());

@@ -152,7 +152,7 @@ export default define({
 
 // --- the pictures ---------------------------------------------------------------------------------------------------------------------
 /** The three faces of a column that anyone sees, darker away from the light. */
-const FACES = { dark: [1, 0.42, 0.2], light: [0.92, 0.6, 0.36] };
+const FACES = (light) => (light ? [0.92, 0.6, 0.36] : [1, 0.42, 0.2]);
 
 function draw(c, state) {
   const { frame, w, h, theme, room } = state;
@@ -208,10 +208,10 @@ function field(c, { theme, frame }, box) {
   const m = side > 24 ? 0.06 : 0.09; // the gap round a column
   const height = (z) => (z[0] ** 2 + z[1] ** 2) ** 0.5 * tall;
   // Brightness is the size of the amplitude, against the most that a right answer can have.
-  const paints = (z, plain = false) => FACES[theme.name].map((g) => {
+  const paints = (z, plain = false) => FACES(theme.light).map((g) => {
     if (plain) return theme.veil(g);
     const bright = 0.16 + 0.84 * Math.min(Math.hypot(...z) * Math.sqrt(places.length), 1) ** 0.8;
-    return css(phaseColour(z[0], z[1]).map((v) => (theme.name === "dark" ? v * g * bright : 1 - (1 - v * g) * (0.35 + 0.65 * bright))));
+    return css(phaseColour(z[0], z[1]).map((v, k) => theme.ground[k] - (theme.ground[k] - v * g) * (theme.light ? 0.35 + 0.65 * bright : bright)));
   });
   // Columns on one diagonal never hide each other, so each diagonal goes in one go, from the back to the front.
   const columns = (cells, up, [lid, left, near]) => {

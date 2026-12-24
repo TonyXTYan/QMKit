@@ -4,7 +4,7 @@
 // slow the demo or large the picture. `recording` takes what a view shows while it shows it, for what a hand has done.
 
 import { settle } from "./define.js";
-import { themeOf } from "./draw.js";
+import { DEFAULT, themeOf } from "./style.js";
 import { connect } from "./line.js";
 import { mp4 } from "./mp4.js";
 import { LARGEST, Turntable, letter } from "./pictures.js";
@@ -28,7 +28,7 @@ const sized = ({ width = 1920, height = 1080 }) => [width, height].map((v) => {
 
 /** One of a demo's pictures on a canvas of its own, which is on no page, drawn as on the screen but without anything for a hand. */
 class Easel {
-  constructor(demo, { picture = "stage", points, theme = "dark", yaw = null, pitch = null, above = 0, ...size }) {
+  constructor(demo, { picture = "stage", points, theme = DEFAULT, yaw = null, pitch = null, above = 0, ...size }) {
     this.picture = demo.pictures[picture];
     if (!this.picture) throw new RangeError(`demo ${demo.name}: its pictures are ${Object.keys(demo.pictures).join(", ")}, not "${picture}"`);
     const [width, height] = sized(size);
@@ -159,7 +159,7 @@ export async function film(demo, options = {}) {
     const name = (end) => `qmkit-${demo.name}${easel ? `-${width}x${height}` : ""}.${end}`;
     if (as === "numbers") return { blob: new Blob([numbers], { type: "text/csv" }), name: name("csv"), type: "text/csv", ...about };
     if (as === "frames") {
-      const { from = 0, theme = "dark", picture: which = "stage" } = options;
+      const { from = 0, theme = DEFAULT, picture: which = "stage" } = options;
       await to.zip.add("numbers.csv", numbers);
       await to.zip.add("settings.json", `${JSON.stringify({ demo: demo.name, params, seed, from, speed, fps, theme: themeOf(theme).name, picture: which, width, height, ...about }, null, 2)}\n`);
     }

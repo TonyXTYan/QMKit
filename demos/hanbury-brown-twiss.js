@@ -346,7 +346,7 @@ function draw(c, { frame, params, w, h, theme, keep, room }) {
   const square = stacked ? Math.min((w - 2 * gutter - gap) / 2, (bottom - top) * 0.56) : Math.min(bottom - top, (w - 2 * gutter) * 0.32);
   const y0 = stacked ? top : top + (bottom - top - square) / 2;
   const from = stacked ? (w - 2 * square - gap) / 2 : gutter;
-  const dark = theme.name === "dark";
+  const { light, ground } = theme;
   c.font = `13px ${SANS}`;
   [["four", params.four === "condensate" && square > 170 ? "Helium-4, condensed" : "Helium-4", from], ["three", "Helium-3", from + square + gap]].forEach(([kind, name, x0]) => {
     c.fillStyle = theme.soft;
@@ -361,7 +361,7 @@ function draw(c, { frame, params, w, h, theme, keep, room }) {
             const k = 2 * (i * FIELD + (FIELD - 1 - j));
             const [re, im] = [field[k], field[k + 1]];
             const glow = 0.62 * (1 - Math.exp((-0.9 * (re * re + im * im)) / bright));
-            phaseColour(re, im).forEach((v, n) => (out[4 * q + n] = encode(dark ? v * glow : 1 - glow * 1.25 * (1 - v))));
+            phaseColour(re, im).forEach((v, n) => (out[4 * q + n] = encode(ground[n] - glow * (light ? 1.25 : 1) * (ground[n] - v))));
             out[4 * q + 3] = 255;
           }
         },

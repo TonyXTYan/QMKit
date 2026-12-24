@@ -8,6 +8,7 @@ import { holds } from "./kit/define.js";
 import { read } from "./kit/given.js";
 import { mount, playButton } from "./kit/mount.js";
 import { saving } from "./kit/saving.js";
+import { DEFAULT } from "./kit/style.js";
 import { open } from "./open.js";
 
 /** Starts the demo in `page`, the body, as an address has it. */
@@ -15,7 +16,7 @@ export function start(demo, page, search) {
   const { options, parts, wrong } = read(demo, search);
   for (const why of wrong) console.warn(`QMKit, ${demo.name}: ${why}`);
   const { buttons, caption = false, controls: form = false, advanced: more = false, stay = false, link = true } = parts;
-  page.dataset.theme = options.theme ?? "dark";
+  page.dataset.theme = options.theme ?? DEFAULT;
   const main = page.querySelector("main");
   const stage = Object.assign(document.createElement("div"), { className: "stage" });
   main.append(stage);

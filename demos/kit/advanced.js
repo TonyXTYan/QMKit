@@ -3,6 +3,7 @@
 
 import { controls, make, put } from "./controls.js";
 import { choice, usual } from "./define.js";
+import { DEFAULT, themes } from "./style.js";
 
 const DEGREE = Math.PI / 180;
 const tidy = (v) => (typeof v === "number" ? +v.toPrecision(6) : v);
@@ -32,6 +33,8 @@ function seen({ main: { table }, shown }) {
 }
 /** Which picture it shows, if not the main one. */
 const pictured = ({ demo, main }) => Object.keys(demo.pictures).slice(1).filter((name) => demo.pictures[name] === main.picture).map((name) => ["picture", name]);
+/** Its style, if that has a name and is not the usual one. */
+const styled = ({ theme: { name } }) => (name !== DEFAULT && Object.hasOwn(themes, name) ? [["theme", name]] : []);
 const SITE = "https://tonyxtyan.github.io/QMKit/embed/";
 /** What `view` shows as names and values, as an address or a slide has them. */
 const pairs = (view) => [
@@ -40,7 +43,7 @@ const pairs = (view) => [
 ];
 /** A frame for a page elsewhere that shows what `view` shows: see docs/embed.md. */
 export function asFrame(view) {
-  const all = [...pairs(view), ...(view.theme.name === "dark" ? [] : [["theme", view.theme.name]]), ...(view.probing === null ? [] : [["stay", "on"], ["controls", "on"]])];
+  const all = [...pairs(view), ...styled(view), ...(view.probing === null ? [] : [["stay", "on"], ["controls", "on"]])];
   const title = view.demo.title.replaceAll("&", "&amp;").replaceAll('"', "&quot;");
   return `<iframe src="${SITE}${view.demo.name}/?${all.map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join("&")}" title="${title}"\n  style="width: 100%; height: 480px; border: 0" loading="lazy"></iframe>`;
 }
@@ -53,7 +56,7 @@ export function asPage(view) {
     `seed: ${view.seed}`,
     ...(view.speed === 1 ? [] : [`speed: ${view.speed}`]),
     ...pictured(view).map(([k, v]) => `${k}: "${v}"`),
-    ...(view.theme.name === "dark" ? [] : [`theme: "${view.theme.name}"`]),
+    ...styled(view).map(([k, v]) => `${k}: "${v}"`),
     ...seen(view).map(([k, v]) => `${k}: ${+v.toFixed(3)}`),
   ];
   return `mount(element, "${view.demo.name}", { ${more.join(", ")} });`;

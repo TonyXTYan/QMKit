@@ -5,12 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>CPU and GPU benchmark · QMKit demos</title>
 <meta name="description" content="Times QMKit's steps of a 2D wave in your browser, on the processor and the graphics card, and says how far each is from the right answer.">
-<meta name="theme-color" content="#000000">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=STIX+Two+Text:ital,wght@0,400;0,500;1,400&amp;display=swap">
+<!-- the look -->
 <link rel="stylesheet" href="../style.css">
 <style>
 .check { max-width: 1500px; margin: 0 auto; padding: 28px var(--gutter) 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 28px clamp(28px, 4vw, 64px); align-items: start; }
-.check canvas { width: 100%; aspect-ratio: 52 / 36; border-radius: 6px; background: #000; border: 1px solid var(--line); }
+.check canvas { width: 100%; aspect-ratio: 52 / 36; border-radius: var(--corner); border: 1px solid var(--line); }
 .check .do { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; margin: 18px 0; }
 .check .do label { color: var(--soft); font-size: 15px; display: flex; align-items: center; gap: 8px; min-height: 44px; }
 .check input { width: 18px; height: 18px; accent-color: var(--ink); }
@@ -21,23 +20,23 @@
 .time { display: grid; grid-template-columns: minmax(0, 13.5em) minmax(0, 1fr); gap: 12px; align-items: center; min-height: 28px; font-size: 15px; font-variant-numeric: tabular-nums; }
 .time .name { color: var(--soft); }
 .track { display: flex; align-items: center; gap: 10px; white-space: nowrap; }
-.time i { flex: none; height: 12px; min-width: 2px; border-radius: 2px; background: #6d6a7b; }
+.time i { flex: none; height: 12px; min-width: 2px; border-radius: 2px; background: var(--mid); }
 .time.gpu i { background: var(--ink); }
 .under { color: var(--soft); font-size: 15px; margin: -2px 0 8px; }
 .why { color: var(--soft); white-space: normal; }
 .what > div { display: grid; grid-template-columns: minmax(0, 13.5em) minmax(0, 60ch); justify-content: start; gap: 0 28px; }
 .what dd { text-align: left; }
-.key { display: inline-block; width: 12px; height: 12px; border-radius: 2px; background: #6d6a7b; }
+.key { display: inline-block; width: 12px; height: 12px; border-radius: 2px; background: var(--mid); }
 .key.gpu { background: var(--ink); }
 .pick { border: 0; padding: 0; margin: 14px 0 0; display: flex; flex-wrap: wrap; gap: 4px 24px; }
 .pick label { display: flex; align-items: center; gap: 8px; min-height: 44px; font-size: 15px; }
-#device { width: min(100%, 320px); height: 44px; padding: 0 12px; font: inherit; font-size: 16px; color: var(--ink); background: transparent; border: 1px solid var(--line); border-radius: 6px; accent-color: auto; }
+#device { width: min(100%, 320px); height: 44px; padding: 0 12px; font: inherit; font-size: 16px; color: var(--ink); background: transparent; border: 1px solid var(--line); border-radius: var(--corner); accent-color: auto; }
 .scroll { overflow-x: auto; }
 table { border-collapse: collapse; margin-top: 16px; font-size: 15px; font-variant-numeric: tabular-nums; }
 th, td { text-align: left; font-weight: 400; padding: 8px 28px 8px 0; border-top: 1px solid var(--line); }
 tbody th, thead th { color: var(--soft); }
 thead th { border: 0; }
-pre { overflow-x: auto; font-size: 13px; line-height: 1.6; padding: 14px; border: 1px solid var(--line); border-radius: 6px; }
+pre { overflow-x: auto; font-size: 13px; line-height: 1.6; padding: 14px; border: 1px solid var(--line); border-radius: var(--corner); }
 [hidden] { display: none !important; }
 @media (max-width: 800px) { .check { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 480px) { .what > div { grid-template-columns: minmax(0, 1fr); } .time { grid-template-columns: minmax(0, 1fr); gap: 0; padding: 5px 0; } }
@@ -45,10 +44,13 @@ pre { overflow-x: auto; font-size: 13px; line-height: 1.6; padding: 14px; border
 </head>
 <body>
 
+<div class="head">
 <nav class="tabs" aria-label="QMKit">
 <a class="all" href="../">All demos</a>
 <a href="./" aria-current="page">CPU and GPU benchmark</a>
 </nav>
+<!-- its button -->
+</div>
 
 <main>
 <section class="check">

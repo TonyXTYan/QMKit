@@ -36,7 +36,7 @@ const view = mount(element, "tunnelling", { params: { height: 8 }, theme: "light
 | `play` | whether it plays; `false` by itself where the reader has asked for less motion |
 | `speed` | how fast it plays, against its usual pace |
 | `seed` | a whole number. The same settings, seed and time give the same picture every time |
-| `theme` | `"dark"` or `"light"` |
+| `theme` | `"dark"` or `"light"`, or [a style of your own](#the-look) |
 | `picture` | `"stage"`, or another that the demo has, such as `"chart"` |
 | `units` | lay the picture out this many points wide, so that its words scale with it. Otherwise they keep their size |
 | `yaw`, `pitch`, `above` | where a 3D picture is seen from: radians, and 0 to 1 towards straight above |
@@ -61,7 +61,7 @@ const view = mount(element, "tunnelling", { params: { height: 8 }, theme: "light
 | `still({ width, height, theme })` | what shows now, as SVG text |
 | `picture()`, `film()`, `record()` | what shows now as PNG, a film of the run, or a recording. See below |
 | `show(element, "chart")` | another picture of the same run, elsewhere |
-| `on("frame", f)`, `on("play", f)`, `on("sound", f)`, `on("gone", f)` | returns what stops the calls |
+| `on("frame", f)`, `on("play", f)`, `on("sound", f)`, `on("theme", f)`, `on("gone", f)` | returns what stops the calls |
 | `act(name, …)` | something the simulation can be told, such as the eraser's `measure` |
 | `destroy()` | stops everything, frees the graphics memory and empties the element |
 
@@ -303,13 +303,47 @@ demo. `node tests/js/gallery.test.mjs` fails if a page grows past 230 KB of comp
   What moves by itself is worked out from `t`. `keep` is an empty object of the picture's own, for what is costly to make twice.
   `room` is the height that buttons take at the bottom, and `ratio` how many pixels a point has.
 - A heavy demo's `frame()` may list arrays it made for that frame alone as `spare`. They are then handed over, not copied.
-- Colours come from `theme` (`ink`, `soft`, `strong`, `rule`, …) or, for a phase, `phaseColour`. Never `#fff`.
+- Colours come from `theme` (`ink`, `soft`, `strong`, `rule`, …) or, for a phase, `phaseColour`. Never `#fff`. Pixels start from
+  `theme.ground`, the paper in linear light. Ask for `theme.light` and never for a style by its name. See [The look](#the-look).
 - Lay out in `w` and `h`, which are points. On a slide they are often around 440 by 260.
 - `c` may be the SVG recorder in `kit/draw.js`, which has the usual calls. For a picture made of pixels, use `pixels()` there.
 - Nothing at the top of a file may touch the page, because the file is also loaded in Node and in a worker.
 
 `node tests/js/kit.test.mjs` checks these for every demo in `demos/all.js`. `node tools/bundle.mjs` writes `dist/` again, and
 `tools/check_all.sh` fails if that was forgotten.
+
+## The look
+
+`demos/kit/style.js` is the one place for the colours and fonts of the demos, their pages, this documentation and the boards in a
+headset. Each style is one entry there, and `dark` and `light` are the two so far. To add one:
+
+1. Copy the nearer of the two entries, give it a name of its own, and change its colours, each written as `#rrggbb`. The paper can have
+   any colour. Whether a style counts as light follows from that, and with it how strongly phases show. The comments say what each colour
+   is for, and which can be left out.
+2. Run `node tools/bundle.mjs`, then `node tests/js/style.test.mjs`. It draws every demo in black, white and two other papers, and fails if a
+   file elsewhere has a colour of its own.
+3. Build the site and look. The button in the row at the top of every page goes on to the new style by itself, `mount()` and
+   `?theme=` take its name, and saved pictures and films offer it as a background.
+
+A page elsewhere needs no change here for a style of its own:
+
+```js
+import { draw } from "./demos/index.js";
+
+const cream = { ...draw.themes.light, paper: "#f6efe0" };
+const warm = mount(element, "double-slit", { theme: cream });
+```
+
+What stays as it is in every style:
+
+- **Phase:** hue is always the phase of ψ, in `kit/colour.js`. Quantum Courier has three hues that are none, `apart` in a style, and says so.
+- **Light itself:** the spectra in Name that star and the camera pictures in Ghost imaging are black where there is no light.
+- **The headset:** the scenes are dark, because what they draw glows.
+- **The grid:** its moving pictures are recordings on black.
+- **Frames:** a page under `embed/` goes by `?theme=` alone, whatever a reader has picked on the site, and is dark without it.
+
+The site remembers what a reader picks, in that browser, and is dark until then. `tools/look.mjs` has that, and puts the colours in
+front of the pages' style sheets.
 
 ## In a headset
 

@@ -2,7 +2,7 @@
 // JavaScript, for stills. A second or two for each, and the same picture as on the screen.
 
 import { phaseColour } from "./colour.js";
-import { camera, glass, GREY, looks, MESH, project, turnedBody } from "./surface.js";
+import { camera, glass, GREY, MESH, project, turnedBody } from "./surface.js";
 import { Cloud, GAIN } from "./volume.js";
 
 const encode = (v) => 255 * (v <= 0.0031308 ? 12.92 * Math.max(v, 0) : 1.055 * Math.min(v, 1) ** (1 / 2.4) - 0.055);
@@ -35,7 +35,7 @@ function sampler({ nx, ny }, data) {
 }
 
 /** What Surface.draw draws, into the RGBA bytes `out`. */
-export function softSurface(out, { width, height, view, relief, gain, look = looks.dark, dotSize, grid, data, solids = [], screen = null, dots = null, cut = 1e9, lines = 10, signed = false, part = false, hue = 0 }) {
+export function softSurface(out, { width, height, view, relief, gain, look = themes.dark.look, dotSize, grid, data, solids = [], screen = null, dots = null, cut = 1e9, lines = 10, signed = false, part = false, hue = 0 }) {
   const { matrix: m } = view;
   const at = sampler(grid, data);
   const [x0, y0, sx, sy] = [grid.x[0], grid.y[0], grid.nx * grid.dx, grid.ny * grid.dy];
@@ -92,7 +92,8 @@ export function softSurface(out, { width, height, view, relief, gain, look = loo
     }
   }
   const { paper, strength, shadow } = look;
-  const rgb = new Float32Array(3 * width * height).fill(encode(paper));
+  const rgb = new Float32Array(3 * width * height);
+  for (let i = 0; i < rgb.length; i++) rgb[i] = encode(paper[i % 3]);
   const light = unit([-0.35, 0.55, 0.9]);
   const flat = Math.min(relief, 1);
   const [dp, dq] = [1 / grid.nx, 1 / grid.ny];
@@ -119,8 +120,8 @@ export function softSurface(out, { width, height, view, relief, gain, look = loo
       const steps = [beside, below].map((o) => (near[o] ? world(o) : [x, y]));
       const reach = [0, 1].map((k) => Math.abs(steps[0][k] - [x, y][k]) + Math.abs(steps[1][k] - [x, y][k]) || 1e-6);
       const g = [x, y].map((v, k) => (Math.abs(v / lines - Math.round(v / lines)) * lines) / reach[k]);
-      const line = mix(0.022, -0.16, paper) * (1 - Math.min(g[0], g[1], 1));
-      tone(z).forEach((v, k) => (rgb[3 * pixel + k] = encode(mix(paper + line, v * lit * strength + 0.45 * shine, shown))));
+      const line = (look.light ? -0.16 : 0.022) * (1 - Math.min(g[0], g[1], 1));
+      tone(z).forEach((v, k) => (rgb[3 * pixel + k] = encode(mix(paper[k] + line, v * lit * strength + 0.45 * shine, shown))));
     }
   }
 
@@ -224,7 +225,7 @@ function fromBlock(block, n) {
 }
 
 /** What Cloud.draw or Fog.draw draws, into the RGBA bytes `out`. */
-export function softCloud(out, { width, height, atom, block, n, yaw, pitch, beat, gain = GAIN, cut = 0, look = looks.dark }) {
+export function softCloud(out, { width, height, atom, block, n, yaw, pitch, beat, gain = GAIN, cut = 0, look = themes.dark.look }) {
   const back = [Math.sin(yaw) * Math.cos(pitch), -Math.cos(yaw) * Math.cos(pitch), Math.sin(pitch)];
   const right = [Math.cos(yaw), Math.sin(yaw), 0];
   const up = [-Math.sin(yaw) * Math.sin(pitch), Math.cos(yaw) * Math.sin(pitch), Math.cos(pitch)];
@@ -266,8 +267,8 @@ export function softCloud(out, { width, height, atom, block, n, yaw, pitch, beat
       const across = Math.max(Math.hypot(side[0], side[1]), 1e-6);
       const miss = Math.abs(eye[0] * side[0] + eye[1] * side[1]) / across;
       const along = (eye[2] - ray[2] * b) / across ** 2;
-      const line = Math.abs(along) < 1 && miss < axis ? mix(0.06, -0.45, paper) * clear : 0;
-      for (let k = 0; k < 3; k++) out[q + k] = encode(light[k] + line + clear * paper);
+      const line = Math.abs(along) < 1 && miss < axis ? (look.light ? -0.45 : 0.06) * clear : 0;
+      for (let k = 0; k < 3; k++) out[q + k] = encode(light[k] + line + clear * paper[k]);
       out[q + 3] = 255;
     }
   }

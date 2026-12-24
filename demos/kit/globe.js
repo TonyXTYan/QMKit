@@ -56,12 +56,12 @@ export class Globe {
     const { radius, right, up, back } = this;
     const size = Math.max(1, Math.round(Math.min(2 * radius, most)));
     const light = [-0.4, 0.62, 0.67];
-    const dark = theme.name === "dark";
-    const paper = dark ? 0 : 255;
+    const paper = [0, 1, 2].map((k) => theme.tone(k, 0));
+    const { ground } = theme;
     const fill = (out) => {
       for (let j = 0, q = 0; j < size; j++) {
         for (let i = 0; i < size; i++, q += 4) {
-          out[q] = out[q + 1] = out[q + 2] = paper;
+          for (let k = 0; k < 3; k++) out[q + k] = paper[k];
           out[q + 3] = 255;
           const a = (2 * i + 1) / size - 1;
           const b = 1 - (2 * j + 1) / size;
@@ -74,8 +74,8 @@ export class Globe {
           const linear = colour(n, lit, d);
           for (let k = 0; k < 3; k++) {
             const shade = own ? linear[k]
-              : dark ? (0.05 + 0.16 * lit + 0.34 * (1 - d) ** 2) * linear[k] : 1 - (0.16 + 0.3 * (1 - lit) + 0.3 * (1 - d) ** 2) * (1 - 0.8 * linear[k]);
-            out[q + k] = paper + (encode(shade) - paper) * edge;
+              : theme.light ? ground[k] - (0.16 + 0.3 * (1 - lit) + 0.3 * (1 - d) ** 2) * (1 - 0.8 * linear[k]) : ground[k] + (0.05 + 0.16 * lit + 0.34 * (1 - d) ** 2) * linear[k];
+            out[q + k] = paper[k] + (encode(shade) - paper[k]) * edge;
           }
         }
       }

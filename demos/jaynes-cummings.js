@@ -413,9 +413,9 @@ function plane(c, { map, grid }, { at: [x, y], radius, theme, keep, letters }) {
   const { nx } = grid;
   keep.fine = finer(map, 1, 0, grid, { i0: 0, i1: nx, j0: 0, j1: nx }, keep.fine);
   const size = 2 * nx - 1;
-  const dark = theme.name === "dark";
-  const gain = dark ? 3.5 : 5;
-  const [plus, minus] = [0, 3 * (HUES / 2)].map((h) => [0, 1, 2].map((k) => hues[h + k] * (dark ? 1 : 0.85)));
+  const { light, ground } = theme;
+  const gain = light ? 5 : 3.5;
+  const [plus, minus] = [0, 3 * (HUES / 2)].map((h) => [0, 1, 2].map((k) => hues[h + k] * (light ? 0.85 : 1)));
   pixels(c, {
     width: size, height: size, at: [x - radius, y - radius, 2 * radius, 2 * radius], keep: (keep.sheet ??= {}),
     fill: (out) => {
@@ -426,7 +426,7 @@ function plane(c, { map, grid }, { at: [x, y], radius, theme, keep, letters }) {
           const v = a * a + b * b < 1 ? keep.fine[i * size + j] : 0;
           const glow = 1 - Math.exp(-gain * Math.abs(v));
           const hue = v > 0 ? plus : minus;
-          for (let k = 0; k < 3; k++) out[p + k] = level((dark ? 0 : 1 - glow) + hue[k] * glow);
+          for (let k = 0; k < 3; k++) out[p + k] = level(ground[k] * (1 - glow) + hue[k] * glow);
           out[p + 3] = 255;
         }
       }

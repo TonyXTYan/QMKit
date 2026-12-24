@@ -5,7 +5,7 @@
 import { Recorder, SANS, SERIF, pixels } from "./draw.js";
 import { PlainSurface } from "./plain.js";
 import { softCloud, softSurface } from "./soft.js";
-import { Surface, camera, fit, looks, project } from "./surface.js";
+import { Surface, camera, fit, project } from "./surface.js";
 import { Cloud, Fog } from "./volume.js";
 
 /*
@@ -148,7 +148,7 @@ export const surface = (scene, { cut, lines, signed, part, ...more }) => ({
         }
         if (s.dots) g.made.setDots(s.dots, s.dots.length / 3);
         const { width, height } = element;
-        const look = looks[state.theme.name] ?? looks.dark;
+        const look = state.theme.look;
         const dotSize = (2.6 * width) / state.w;
         if (g.flat) {
           g.made.draw({ width, height, yaw: state.home.above ?? 0, points: s.corners(0), gain: s.gain, hue: s.hue, dotSize, look });
@@ -171,7 +171,7 @@ export const surface = (scene, { cut, lines, signed, part, ...more }) => ({
     pixels(c, {
       width, height, at: [0, 0, state.w, state.h],
       fill: (out) => softSurface(out, {
-        width, height, view, relief, gain: s.gain, look: looks[state.theme.name], dotSize: 2.6 * fine,
+        width, height, view, relief, gain: s.gain, look: state.theme.look, dotSize: 2.6 * fine,
         ...s.field, hue: s.hue, solids: s.solids, screen: s.screen, dots: s.dots, cut, lines, signed, part,
       }),
     });
@@ -226,7 +226,7 @@ export const cloud = (scene, slice, more) => ({
         if (!g.made) return [];
         const { width, height } = element;
         const s = scene(state);
-        const look = looks[state.theme.name] ?? looks.dark;
+        const look = state.theme.look;
         if (g.flat) {
           const c = g.made;
           c.setTransform(1, 0, 0, 1, 0, 0);
@@ -252,7 +252,7 @@ export const cloud = (scene, slice, more) => ({
     const s = scene(state);
     const { yaw, pitch } = state.angle;
     const [width, height] = [state.w, state.h].map((v) => Math.round(v * density(1.6, state)));
-    pixels(c, { width, height, at: [0, 0, state.w, state.h], fill: (out) => softCloud(out, { width, height, ...s, yaw, pitch, look: looks[state.theme.name] }) });
+    pixels(c, { width, height, at: [0, 0, state.w, state.h], fill: (out) => softCloud(out, { width, height, ...s, yaw, pitch, look: state.theme.look }) });
     letter(c, pinned(s.pins, across(state)), state);
   },
 });

@@ -5,7 +5,6 @@ import { css, phaseColour } from "./kit/colour.js";
 import { SERIF, percent, pixels, polyline } from "./kit/draw.js";
 import { canvas } from "./kit/pictures.js";
 import { paint } from "./kit/plain.js";
-import { looks } from "./kit/surface.js";
 import { CARPET, CarpetRun } from "./sim.js";
 import { UNITS } from "./tunnelling.js";
 
@@ -102,7 +101,7 @@ function draw(c, state) {
   const [width, height] = upright ? [FINE, CARPET.rows] : [CARPET.rows, FINE];
   pixels(c, {
     width, height, at, keep: (keep.map ??= {}), key: [nameOf(map), upright, phase, theme.name].join(),
-    fill: (out) => paint(weave(map, upright), out, { gain: GAIN, size: (v) => v, phase, look: looks[theme.name] }),
+    fill: (out) => paint(weave(map, upright), out, { gain: GAIN, size: (v) => v, phase, look: theme.look }),
   });
 
   // |Ψ|² at the chosen time, along the same edge of the carpet that position runs along.

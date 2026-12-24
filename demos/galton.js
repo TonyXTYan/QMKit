@@ -183,7 +183,6 @@ function draw(c, state) {
   const key = [rows, params.watched, params.from, params.phase, stretch.toFixed(2)].join();
   if (keep.key !== key) Object.assign(keep, { key, light: field(stages, round(stretch * 100) / 100) });
   const { light: { W, H, reach, re, im, all } } = keep;
-  const light = theme.name === "light";
   // Each drop is a pulse that runs down the board over a faint picture of the whole way.
   const share = (t % 1) / LANDS;
   const at = share * (rows + 2.4) - 0.9;
@@ -203,8 +202,8 @@ function draw(c, state) {
           const part = whole < 1e-9 ? 0 : own / whole; // what is left of the phase is what there is of colour
           const hue = 3 * ((round(atan2(im[q], re[q]) * turn) + HUES) % HUES);
           for (let k = 0; k < 3; k++) {
-            const tint = (light ? 0.88 : 1) * (part * hues[hue + k] + (1 - part) * (light ? 0.22 : 0.42));
-            data[p + k] = level((light ? 1 - shown : 0) + tint * shown);
+            const tint = (theme.light ? 0.88 : 1) * (part * hues[hue + k] + (1 - part) * (theme.light ? 0.22 : 0.42));
+            data[p + k] = level(theme.ground[k] * (1 - shown) + tint * shown);
           }
           data[p + 3] = 255;
         }

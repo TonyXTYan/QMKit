@@ -14,6 +14,7 @@ const make = (parent, tag, more = {}) => {
 
 export function page(scene, section) {
   const stage = make(section, "div", { className: "stage tall xr" });
+  stage.dataset.theme = "dark";
   const canvas = make(stage, "canvas", { tabIndex: 0 });
   canvas.setAttribute("role", "img");
   canvas.setAttribute("aria-label", `${scene.title}. ${scene.flat}`);
