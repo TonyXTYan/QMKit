@@ -182,11 +182,11 @@ defineObject[LindbladMonitor, {"H", "jumps", "dt", "efficiency" -> 1, "drives" -
     drives = Function[d, With[{m = hermitian[squareMatrix[d, "each drive", n], "each drive"]}, If[numeric[m], N[-I m/p["hbar"]], refuse["each drive must hold numbers"]]]] /@ p["drives"];
     seen = # + ConjugateTranspose[#] & /@ kicks;
     back[c_] := ConjugateTranspose[act] . c + c . act + Total[Append[ConjugateTranspose[#] . c . # & /@ gen["kicks"], 0. act]];
-    Join[p, <|"n" -> n, "eta" -> eta, "kicks" -> kicks, "pushes" -> drives, "missed" -> Pick[MapThread[Sqrt[1 - #1] #2 &, {eta, gen["kicks"]}], # < 1 & /@ eta],
+    Join[p, <|"gen" -> <|"n" -> n, "eta" -> eta, "kicks" -> kicks, "pushes" -> drives, "missed" -> Pick[MapThread[Sqrt[1 - #1] #2 &, {eta, gen["kicks"]}], # < 1 & /@ eta],
       "act" -> act - Total[Append[# . # & /@ kicks, 0. act]]/2, "size" -> gen["size"] + Total[Max[Total[Abs[# . #], {2}]] & /@ kicks]/2, "turn" -> Exp[-I gen["shift"] N[p["dt"]]],
       "seen" -> seen, "mean" -> (# + p["dt"]/2. back[#] & /@ seen), "push" -> Table[p["dt"]/2. (c . f - f . c), {c, seen}, {f, drives}],
       "joint" -> Table[(seen[[j]] . kicks[[k]] + ConjugateTranspose[kicks[[k]]] . seen[[j]] + seen[[k]] . kicks[[j]] + ConjugateTranspose[kicks[[j]]] . seen[[k]])/2,
-        {j, Length[kicks]}, {k, Length[kicks]}]|>]] &]
+        {j, Length[kicks]}, {k, Length[kicks]}]|>|>]] &]
 overAll[rho_, problem_] := With[{all = If[VectorQ[rho], Norm[rho], Re[Tr[rho]]]}, If[TrueQ[0 < all < Infinity], rho/all, refuse[problem]]]
 (* A state stays one where all is seen. *)
 beginWith[p_, rho_] := overAll[N[If[VectorQ[rho] && p["missed"] === {}, amplitudes[rho, "rho", p["n"]], startOf[rho, p]]], "rho must have a positive trace"]
@@ -201,8 +201,8 @@ afterRecord[p_, start_, record_, drive_] := Module[{rho = start, half, act, size
   rho = half[Fold[kick, rho, Join[there, {#, record[[#]] N[p["dt"]]} & /@ Take[on, -Min[1, Length[on]]], Reverse[there]]]];
   overAll[rho, "this record cannot come from this state"] If[VectorQ[rho], p["turn"], 1]]
 member[LindbladMonitor, "follow", {"rho", "record", "drive" -> None},
-  afterRecord[#, beginWith[#, #rho], listOf[#record, "record", Length[#kicks]], listOf[#drive, "drive", Length[#pushes]]] &]
-member[LindbladMonitor, "step", {"rho", "noise", "drive" -> None}, Module[{p = #, rho, noise, drive, of, now, on, record},
+  With[{p = Join[#, #gen]}, afterRecord[p, beginWith[p, p["rho"]], listOf[p["record"], "record", Length[p["kicks"]]], listOf[p["drive"], "drive", Length[p["pushes"]]]]] &]
+member[LindbladMonitor, "step", {"rho", "noise", "drive" -> None}, Module[{p = Join[#, #gen], rho, noise, drive, of, now, on, record},
   noise = listOf[p["noise"], "noise", Length[p["kicks"]]]; drive = listOf[p["drive"], "drive", Length[p["pushes"]]];
   rho = beginWith[p, p["rho"]];
   of[a_] := Re[If[VectorQ[rho], Conjugate[rho] . a . rho, Total[rho Transpose[a], 2]]];

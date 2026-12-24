@@ -263,9 +263,9 @@ VerificationTest[Module[{o = FeedbackOscillator[k, e, q, w, m, h], v, positive =
      Simplify[Limit[FeedbackOscillator[k]["floor"], k -> 0]]}],
   {{0, 0, 0}, {{0, 0}, {0, 0}}, 0, 1/2}, TestID -> "the filter's equations and the loop's, as formulas"]
 VerificationTest[Module[{o = FeedbackOscillator[1/2, 1, 1/10], s, a}, s = o["thermal", 1]; a = o["stepper", 1/10]["step", s, 1/2, 1/5];
-    {o["stepper", 1/10]["follow", s, a["record"], 1/5] == a["state"] // Simplify, o["energy", s], refused[FeedbackOscillator[0]], refused[FeedbackOscillator[1, 2]], refused[o["control", 0]], refused[o["control", 1, -2]],
+    {Union[FullSimplify[Values[o["stepper", 1/10]["follow", s, a["record"], 1/5] - a["state"]]]], o["energy", s], refused[FeedbackOscillator[0]], refused[FeedbackOscillator[1, 2]], refused[o["control", 0]], refused[o["control", 1, -2]],
      refused[o["stepper", 0]], refused[o["energy", <|s, "xx" -> 1/100|>]], refused[LindbladMonitor[{{0, 0}, {0, 1}}, {{{0, 1}, {0, 0}}}, 1/10, 2]], refused[LindbladMonitor[{{0, 0}, {0, 1}}, {{{0, 1}, {0, 0}}}, 1/10]["step", {1, 0}, {1, 2}]]}],
-  {True, 3/2, True, True, True, True, True, True, True, True}, TestID -> "a record leads to its state, exactly, and wrong input is refused"]
+  {{0}, 3/2, True, True, True, True, True, True, True, True}, TestID -> "a record leads to its state, exactly, and wrong input is refused"]
 VerificationTest[Module[{f = FockFermions[3], out = FockBeamSplitter[{0, 0, 0, 0, 1, 0, 0, 0, 0}, {3, 3}, Pi/4]},
     {Table[f[[i]] . Transpose[f[[j]]] + Transpose[f[[j]]] . f[[i]] === KroneckerDelta[i, j] IdentityMatrix[8], {i, 3}, {j, 3}] // Flatten // Union, Simplify[Abs[out["psi"][[{3, 5, 7}]]]^2], out["lost"],
      DensityEntropy[DensityReduce[{1, 0, 0, 1}, {2, 2}, 1]]}], {{True}, {1/2, 0, 1/2}, 0, 1}, TestID -> "fermions, two photons on a beam splitter, a shared bit"]
