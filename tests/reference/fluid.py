@@ -68,17 +68,15 @@ def directions(psi, k, phase):
     if not phase:
         along, across = cos * wave(u[0]) + sin * wave(u[1]), cos * wave(u[1]) - sin * wave(u[0])
         return {"vortical": float(k * np.pi * (np.abs(across) ** 2).mean()), "sound": float(k * np.pi * (np.abs(along) ** 2).mean()), "pressure": mean(*q)}
-    # The part of the flow along k, on twice as many points each way, and back. Where k = 0 half of it is along any direction.
-    m = 2 * np.pi * np.fft.fftfreq(2 * N, DX)
+    # The part of the flow along k, on the points themselves, and back. Where k = 0 none of it is.
+    m = 2 * np.pi * np.fft.fftfreq(N, DX)
     MX, MY = np.meshgrid(m, m, indexing="ij")
-    f = [np.fft.fft2(c, (2 * N, 2 * N)) for c in u]
+    f = [np.fft.fft2(c) for c in u]
     size2 = np.where(MX**2 + MY**2 > 0, MX**2 + MY**2, 1)
     along = (MX * f[0] + MY * f[1]) / size2
     c = []
     for i, M in enumerate((MX, MY)):
-        g = M * along
-        g[0, 0] = f[i][0, 0] / 2
-        c.append(np.fft.ifft2(g).real[:N, :N])
+        c.append(np.fft.ifft2(M * along).real)
     turn = psi / size
     parts = {"vortical": [1j * turn * (u[i] - c[i]) for i in (0, 1)], "sound": [1j * turn * c[i] for i in (0, 1)], "pressure": [turn * q[i] for i in (0, 1)]}
     return {name: mean(*p) for name, p in parts.items()} | {"kinetic": mean(gx, gy)}

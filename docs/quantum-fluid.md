@@ -139,7 +139,7 @@ gas.spectraAt(ways).vortical.length;                                     // 100
 ```
 
 These are power spectra of √n·v, which know nothing of the phase of the atoms, so the parts do not add up to the spectrum of the kinetic energy at each k. With `{ phase: true }` they do: each part of ∇ψ keeps its phase, and `coupling`, what two parts make together,
-completes the sum to `kinetic`. It moves energy between scales and adds up to nothing over all k.
+completes the sum to `kinetic`. It moves energy between scales and adds up to nothing over all k. For that the flow is taken apart on the points of the grid, as in `spectra()`.
 
 **Vortices.** The phase runs once around each. `vortices()` adds up its steps around every square of four points. The demo follows them from look to look, 1 ξ/c apart.
 
