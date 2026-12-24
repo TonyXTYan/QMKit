@@ -1560,7 +1560,7 @@ fn levels_op(a: &mut Args) -> Result<Vec<f64>> {
 /// that follow lie close by, where the function has to give a number, and the points, of n numbers each; 2 how many numbers the function
 /// gives, how many points came first, whether the others follow (0 or 1), and what it gave at each → for each of its numbers sigma, then
 /// sigma_error, then nonlinearity; for each input the contributions; the covariance; 3 how many samples, and numbers from 0 to 1, two for
-/// two of the values, → the points. And 4, with how many numbers the function gives in place of n, and what it gave at each sample → for each
+/// two of the values, → the points; 5 → 1 and the values, checked: what 1 is where nothing but samples is asked for. And 4, with how many numbers the function gives in place of n, and what it gave at each sample → for each
 /// of its numbers mean, then sigma, low, high and sigma_error; the covariance.
 fn uncertainty_op(a: &mut Args) -> Result<Vec<f64>> {
     let what = a.whole("what")?;
@@ -1587,6 +1587,7 @@ fn uncertainty_op(a: &mut Args) -> Result<Vec<f64>> {
             let count = near.len() as f64;
             [vec![count], near.concat(), inputs.probes().concat()].concat()
         }
+        5 => [vec![1.0], inputs.values].concat(),
         2 => {
             let (outputs, first, more) = (a.count("outputs")?, a.len()?, a.len()?);
             let near = a.rows(first, outputs)?;

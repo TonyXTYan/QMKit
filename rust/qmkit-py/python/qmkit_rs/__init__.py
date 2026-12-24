@@ -1825,7 +1825,7 @@ class _Uncertainty:
                 raise ValueError(f"f gives {out.tolist() if shape[0] else float(out[0])} at {at.tolist()}, which lies within the errors")
             return out
 
-        points = _call("uncertainty", 1, *inputs)
+        points = _call("uncertainty", 5 if method == "sampling" else 1, *inputs)
         near, far = np.split(points[1:].reshape(-1, n), [int(points[0])])
         told = dict(nonlinearity=None, linear=None, contributions=None)
         centre = finite(near[0])

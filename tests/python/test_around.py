@@ -235,6 +235,12 @@ def test_second_order_is_exact_with_correlation_too(qm):
         assert got["sigma_error"] == pytest.approx(math.sqrt(np.trace(HC @ HC) / 2 + np.trace(HC) ** 2 / 4), rel=1e-9)
 
 
+def test_sampling_takes_many_inputs(qm):
+    n = 1000  # half a million pairs, which sampling has no use for
+    got = qm.uncertainty.propagate(lambda *x: math.fsum(x), [1.0] * n, [0.1] * n, method="sampling", samples=100, random=seeded(3))
+    assert got["value"] == n and got["sigma"] == pytest.approx(0.1 * math.sqrt(n), rel=0.3)
+
+
 def test_a_count_may_be_written_as_a_float(qm):
     few, same = (qm.uncertainty.propagate(lambda x: x * x, 1, 1, method="sampling", samples=n, random=seeded(3)) for n in (1e2, 100))
     assert few == same

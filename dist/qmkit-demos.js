@@ -29437,7 +29437,7 @@ function load(bytes) {
         if (!list.every(Number.isFinite)) throw new RangeError(`f gives ${list} at ${at}, which lies within the errors`);
         return list;
       };
-      const plan = call(OP.uncertainty, 1, inputs);
+      const plan = call(OP.uncertainty, method === "sampling" ? 5 : 1, inputs);
       const points = rowsOf(plan.slice(1), n);
       const centre = Float64Array.from(finite(points[0]));
       const q = centre.length;
