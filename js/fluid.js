@@ -305,7 +305,7 @@ export function fastestFading(w, time, followed = false) {
  * The gains of the steady Kalman filter for a wave of the frequency `w` that is looked at every `time`: by how much of the difference between a picture and
  * what was expected the place and the speed are put right. Between two looks the wave swings freely. At each look the light also kicks its speed, by D·time in the
  * mean square, and the picture has a noise of R/time, so that all that counts is `known` = √(D/R). For looks in quick succession they are √(2b)·time and
- * b·time with b = √(w⁴ + known²) − w², those of a camera that looks all the time. The error that is left turns by less and less: it shrinks by ρ from look to look, always below 1.
+ * b·time with b = √(w⁴ + known²) − w², those of a camera that looks all the time. The error that is left dies out as ρʲ over j looks, with ρ below 1, though from one look to the next it can grow.
  */
 export function steadyGains(w, time, known) {
   const [c, s] = [Math.cos(w * time), Math.sin(w * time)];
@@ -491,7 +491,7 @@ export class Fluid {
   #warm = 0;
   #card = null;
   #there = false; // whether the card has ψ as it is now
-  #told = null; // the loop that it follows
+  #told = null; // the loop that it follows, whose looks are there and not here
   constructor({ n = 256, dx = 1, box = null, dt = Math.min(0.25 * dx * dx, 0.95 * longestStep(dx)), wall = 5, edge = 1, psi = null, rows = ROWS } = {}) {
     if (!(dt > 0 && dt <= longestStep(dx))) throw new RangeError(`a step in time must be above 0 and at most ${longestStep(dx)} with points ${dx} apart, got ${dt}`);
     const grid = (this.grid = new Waves(n, n * dx, rows));
@@ -585,8 +585,12 @@ export class Fluid {
    * and `memory` the longest time over which the loop averages, however faint the pictures are. What stays put for `still` counts as a hole and not as
    * sound. The light kicks the atoms `kick` times as hard as it must. `trust` is how much more the filter goes by its pictures than would be best, or less if
    * below 1. `random` gives numbers from 0 to 1.
+   *
+   * A loop that is changed while it runs goes on: the potential of the one before stays, no deeper than the new `most`, until the next look, which comes as long after
+   * the last one as the new `every` says, and answers that are still on their way arrive. Only what a camera's filter knows is found out anew.
    */
   cool(options) {
+    this.#pay();
     if (!options) {
       this.#cooler = null;
       this.control.fill(0);
@@ -602,10 +606,8 @@ export class Fluid {
       gain[q] = (2 * Math.min(Math.max(rate(k, kx[q], ky[q]), -most), most)) / k2[q] / size;
     }
     const before = this.#cooler;
-    this.#cooler = {
-      gain, every, most, delay, camera, switched, random, at: this.#count, waiting: [],
-      last: before?.last ?? null, taken: Float64Array.from(this.#look()),
-    };
+    this.#cooler = { gain, every, most, delay, camera, switched, random, at: this.#count, waiting: [], last: null, taken: Float64Array.from(this.#look()), far: false };
+    if (before) this.#goOn(before);
     if (camera) {
       const { light, efficiency, blur, atoms, memory = Infinity, still = SLOW, kick = 1, trust = 1 } = camera;
       const { grid } = this;
@@ -630,6 +632,44 @@ export class Fluid {
       });
     }
   }
+  /** Has the loop go on from what the one before saw and did. */
+  #goOn({ at, last, waiting, far }) {
+    const it = this.#cooler;
+    const { most, delay } = it;
+    const held = (list) => {
+      for (let q = 0; q < list.length; q++) list[q] = Math.min(Math.max(list[q], -most), most);
+      return list;
+    };
+    // A camera sees through its filter, which starts anew.
+    Object.assign(it, { at, last: it.camera ? null : last, far, waiting: delay ? waiting.slice(-delay).map((list) => held(Float64Array.from(list))) : [] });
+    held(this.control);
+    this.#build();
+  }
+  /** Fetches what a loop on the card has seen and what is on its way there. */
+  async #recall() {
+    const it = this.#cooler;
+    const { last, waiting, since } = await this.#card.looks();
+    Object.assign(this.#told, { last, waiting, at: this.#count - since, far: false });
+    if (it === this.#told) it.taken.set(this.#look());
+    else this.#goOn(this.#told);
+  }
+  /** Leaves on the card what its loop has seen, which cannot be had without waiting for it: this one looks anew. */
+  #part() {
+    if (this.#cooler?.far) Object.assign(this.#cooler, { last: null, waiting: [], far: false });
+  }
+  /** Adds up what the loop's potential has done on the fluid since this was last asked. */
+  #pay() {
+    const it = this.#cooler;
+    if (!it) return;
+    const { control } = this;
+    const n = this.#look();
+    let done = 0;
+    for (let q = 0; q < n.length; q++) {
+      done -= control[q] * (n[q] - it.taken[q]);
+      it.taken[q] = n[q];
+    }
+    this.work += done * this.dA;
+  }
   /** A thermal cloud that rubs on the fluid at every scale alike, for comparison: (i − γ)ħ∂ψ/∂t = (H − μ)ψ. */
   warm(gamma) {
     this.#warm = gamma;
@@ -645,6 +685,7 @@ export class Fluid {
   run(steps = 1) {
     const { grid, psi, turn } = this;
     this.#there = false;
+    this.#part();
     this.#kick(0.5);
     for (let s = 1; s <= steps; s++) {
       grid.forward(psi);
@@ -664,6 +705,7 @@ export class Fluid {
   }
   /** Lets a graphics card take the steps of `runOn`: a stepper of js/qmkit-webgpu.js for this grid, this dt, g = 1 and `walls` less 1, on "gpu". Null takes it away. */
   lend(card) {
+    this.#part();
     [this.#card, this.#there, this.#told] = [card, false, null];
   }
   /** Why the card cannot take the steps as things are, or null. */
@@ -678,6 +720,8 @@ export class Fluid {
    */
   async runOn(steps = 1, each = null) {
     const card = this.#card;
+    const it = this.#cooler;
+    if (it?.far && (this.near || it !== this.#told || !this.#there)) await this.#recall();
     if (this.near) {
       for (let s = 0; s < steps; s++) {
         each?.();
@@ -686,7 +730,6 @@ export class Fluid {
       return this;
     }
     const { psi, control, grid: { size } } = this;
-    const it = this.#cooler;
     if (!this.#there) card.load(psi);
     if (it !== this.#told || !this.#there) {
       let loop = null;
@@ -694,9 +737,10 @@ export class Fluid {
         // Waves are in the same order there as here.
         loop = { _gain: it.gain.map((v) => v * size), time: it.every * this.dt, most: it.most, delay: it.delay, switched: it.switched };
       }
-      card.follow(loop, it?.every ?? 1);
+      card.follow(loop, it?.every ?? 1, it && { last: it.last, held: control, waiting: it.waiting, since: this.#count - it.at });
     }
     [this.#there, this.#told] = [true, it];
+    if (it) it.far = true;
     this.#build(true);
     card.setPotential(this.V);
     card.run(steps, {
@@ -725,17 +769,11 @@ export class Fluid {
   #answer() {
     const it = this.#cooler;
     if (!it || this.#count - it.at < it.every) return;
+    const time = (this.#count - it.at) * this.dt; // more than `every` steps where the loop has just been told to look more often
     it.at = this.#count;
-    const { control, grid, spare: [z] } = this;
+    const { control, grid, density: n, spare: [z] } = this;
     const { size } = grid;
-    const time = it.every * this.dt;
-    const n = this.#look();
-    let done = 0;
-    for (let q = 0; q < size; q++) {
-      done -= control[q] * (n[q] - it.taken[q]);
-      it.taken[q] = n[q];
-    }
-    this.work += done * this.dA;
+    this.#pay();
     if (it.camera) this.#watch(it, z, time);
     else {
       if (!it.last) {
@@ -755,13 +793,14 @@ export class Fluid {
       grid.inverse(z);
     }
     let next = z.re;
+    if (it.switched) for (let q = 0; q < size; q++) next[q] = Math.abs(next[q]) > it.most / 10 ? Math.sign(next[q]) * it.most : 0;
+    else for (let q = 0; q < size; q++) next[q] = Math.min(Math.max(next[q], -it.most), it.most);
     if (it.delay) {
       it.waiting.push(Float64Array.from(next));
       if (it.waiting.length <= it.delay) return;
       next = it.waiting.shift();
     }
-    if (it.switched) for (let q = 0; q < size; q++) control[q] = Math.abs(next[q]) > it.most / 10 ? Math.sign(next[q]) * it.most : 0;
-    else for (let q = 0; q < size; q++) control[q] = Math.min(Math.max(next[q], -it.most), it.most);
+    control.set(next);
   }
   /**
    * One picture, and what the loop makes of it. Each wave of the density is taken for an oscillator with the frequency of sound, which the light
@@ -859,7 +898,8 @@ export class Fluid {
       grid.inverse(psi);
       press();
     }
-    if (this.#cooler) [this.#cooler.last, this.#cooler.taken] = [null, Float64Array.from(this.#look())];
+    // What a loop saw before is of no use now.
+    if (this.#cooler) Object.assign(this.#cooler, { last: null, waiting: [], far: false, taken: Float64Array.from(this.#look()) });
   }
   /** Puts vortices in, at the nearest corner between four points, each with the flow that the walls make of it, and lets them settle. */
   imprint(list) {

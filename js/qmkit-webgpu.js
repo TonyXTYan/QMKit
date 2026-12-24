@@ -249,6 +249,7 @@ class GpuSplitStep2D {
   #now;
   #rest; // the pass along y without the potential that goes with it otherwise
   #loop = null;
+  #passes = null; // the pipelines of a loop
   constructor(device, cpu, V, moving) {
     const { grid, dt, _gauge: gauge, _loss: loss } = cpu;
     const { nx, ny, size } = grid;
@@ -355,8 +356,12 @@ class GpuSplitStep2D {
     asMoving(this, V);
     this.device.queue.writeBuffer(this.shift, 0, Float32Array.from(V, (v, q) => v - this.#at[q]));
   }
-  /** From here on the card looks at the density every so many steps itself and answers as `loop`, one of js/qmkit.js's fluid, would. Null ends it. */
-  follow(loop, every = 1) {
+  /**
+   * From here on the card looks at the density every so many steps itself and answers as `loop`, one of js/qmkit.js's fluid, would. Null ends it.
+   * For js/fluid.js, a loop can go on from `before`: the density at the last look or null, `since` steps ago, the potential that is `held` since, and the answers that are
+   * still `waiting`, the oldest first.
+   */
+  follow(loop, every = 1, before = null) {
     this.#loop?.buffers.forEach((b) => {
       b.destroy();
       this.#buffers.splice(this.#buffers.indexOf(b), 1);
@@ -368,7 +373,7 @@ class GpuSplitStep2D {
     const { grid: { size, nx, ny } } = this;
     const held = this.#buffers.length;
     const kept = GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC;
-    const [before, work] = [this.#buffer(4 * size, kept), this.#buffer(8 * size, kept)];
+    const [last, work] = [this.#buffer(4 * size, kept), this.#buffer(8 * size, kept)];
     // One for each look on its way: a late loop writes one and answers with an older one.
     const answers = Array.from({ length: loop.delay + 1 }, () => this.#buffer(4 * size, kept));
     const uniform = (v, w = 0) => this.#constant(Float32Array.of(v, w, 0, 0), GPUBufferUsage.UNIFORM);
@@ -376,27 +381,34 @@ class GpuSplitStep2D {
     // line of y.
     const [fx, fy] = this.#from;
     const gain = this.#constant(Float32Array.from({ length: size }, (_, q) => loop._gain[fy[q % ny] * nx + fx[Math.floor(q / ny)]] / size), GPUBufferUsage.STORAGE);
-    const look = this.#pipeline(lookShader);
-    const looks = [0, 1 / loop.time].map((often) => this.#bind(look, this.#all, { 0: this.wave, 1: before, 2: work, 3: uniform(often) }));
     const [x, y] = this.#lines;
+    const [look, there, both, back] = (this.#passes ??= [lookShader, wavesShader({ ...x, part: "there" }), wavesShader({ ...y, part: "both" }), wavesShader({ ...x, part: "back" })].map((code) => this.#pipeline(code)));
+    // A loop that is told to look more often finds its last look longer ago than that.
+    const [often, first] = [every, Math.max(every, (before?.since ?? 0) + 1)].map((steps) => (
+      this.#bind(look, this.#all, { 0: this.wave, 1: last, 2: work, 3: uniform(every / steps / loop.time) })
+    ));
     const waves = [
-      this.#bind(this.#pipeline(wavesShader({ ...x, part: "there" })), x.count, { 0: work, 1: this.#tw[0] }),
-      this.#bind(this.#pipeline(wavesShader({ ...y, part: "both" })), y.count, { 0: work, 1: this.#tw[1], 2: gain }),
+      this.#bind(there, x.count, { 0: work, 1: this.#tw[0] }),
+      this.#bind(both, y.count, { 0: work, 1: this.#tw[1], 2: gain }),
     ];
-    const back = this.#pipeline(wavesShader({ ...x, part: "back" }));
     const most = uniform(Math.min(loop.most, 3e38), loop.switched ? 1 : 0);
     this.#loop = {
-      every, answers, looks, waves,
+      every, last, answers, often, first, waves,
       writes: answers.map((push) => this.#bind(back, x.count, { 0: work, 1: this.#tw[0], 2: push, 3: most })),
       kicks: answers.map((answer) => this.#kicks(answer)),
       buffers: this.#buffers.slice(held),
     };
-    this.#forget();
+    this.#forget(before);
   }
-  #forget() {
-    const { answers, kicks } = this.#loop;
-    Object.assign(this.#loop, { seen: 0, steps: 0 });
-    for (const b of answers) this.device.queue.writeBuffer(b, 0, new Float32Array(this.grid.size));
+  /** Has the loop start with nothing seen, or go on as `follow` says. */
+  #forget(before = null) {
+    const { answers, kicks, last } = this.#loop;
+    Object.assign(this.#loop, { written: 0, since: before?.since ?? 0, look: before?.last ? "first" : null });
+    const put = (b, data) => this.device.queue.writeBuffer(b, 0, Float32Array.from(data));
+    if (before?.last) put(last, before.last);
+    // The first stands for what is held now, and the others come after it in turn: what is waiting last, and until then what is held.
+    const { held = new Float32Array(this.grid.size), waiting = [] } = before ?? {};
+    answers.forEach((b, i) => put(b, waiting[i - answers.length + waiting.length] ?? held));
     this.#now = kicks[0];
   }
   /**
@@ -425,10 +437,13 @@ class GpuSplitStep2D {
     };
     const see = () => {
       const { length } = loop.answers;
-      go(loop.looks[loop.seen > 0 ? 1 : 0]);
+      const { look } = loop;
+      go(loop[look ?? "often"]);
+      Object.assign(loop, { look: "often", since: 0 });
+      if (!look) return; // there is no change before there are two looks
       loop.waves.forEach(go);
-      go(loop.writes[loop.seen % length]);
-      this.#now = loop.kicks[++loop.seen % length]; // the oldest, which is this one where there is no delay
+      go(loop.writes[loop.written % length]);
+      this.#now = loop.kicks[++loop.written % length]; // the oldest, which is this one where there is no delay
     };
     for (let done = 0, open = false; done < steps;) {
       if (!open) go(this.#now.start);
@@ -438,7 +453,7 @@ class GpuSplitStep2D {
         submit(); // or the new potential would be there for what has been asked for already
         this.setPotential(each());
       }
-      const look = loop && ++loop.steps % loop.every === 0;
+      const look = loop && ++loop.since >= loop.every;
       if (look && soon) { // the kick to come turns phases only, so the density is that of the whole step
         go(this.#rest);
         see();
@@ -474,7 +489,13 @@ class GpuSplitStep2D {
   }
   /** The potential that a loop gives now. */
   answer() {
-    return this.#loop ? this.#read(this.#loop.answers[this.#loop.seen % this.#loop.answers.length]) : Promise.resolve(new Float32Array(this.grid.size));
+    return this.#loop ? this.#read(this.#loop.answers[this.#loop.written % this.#loop.answers.length]) : Promise.resolve(new Float32Array(this.grid.size));
+  }
+  /** What the loop goes by: the density at its last look or null, how many steps ago that was, and the answers on their way, the oldest first. */
+  async looks() {
+    const { answers, written, last, look, since } = this.#loop;
+    const [density, ...waiting] = await Promise.all([look && this.#read(last), ...answers.slice(1).map((_, i) => this.#read(answers[(written + 1 + i) % answers.length]))]);
+    return { last: density, since, waiting };
   }
   done() {
     return this.device.queue.onSubmittedWorkDone();

@@ -7,10 +7,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
-import { ROWS } from "../../js/fluid.js";
+import { Fluid, ROWS } from "../../js/fluid.js";
 import { rowsFrom } from "../../js/fluid-rust.js";
 import * as qm from "../../js/qmkit.js";
-import { gpuDevice } from "../../js/qmkit-webgpu.js";
+import { gpuDevice, splitStep } from "../../js/qmkit-webgpu.js";
 import { demos, find } from "../../demos/all.js";
 import { JS, backend, provide, rustFrom } from "../../demos/kit/backends.js";
 import { defaults } from "../../demos/kit/define.js";
@@ -233,6 +233,56 @@ test("quantum-fluid: the graphics card gives JavaScript's fluid, and hands over 
     for (const part of ["vortical", "sound"]) assert.ok(Math.abs(a.energies[part] - b.energies[part]) < within * a.energies[part], part);
     assert.equal(a.vortices.length, b.vortices.length);
     if (more.form !== "switch") assert.ok(a.push.every((v, q) => Math.abs(v - b.push[q]) < within), "the loop's potential");
+  }
+});
+
+test("a loop that is changed while it runs goes on the same way on the graphics card, with what it has seen and what is on its way", { skip: noCard }, async () => {
+  const [n, size] = [64, 64 * 64];
+  const rate = (r) => (k) => r * Math.exp(-(k ** 4));
+  const camera = { light: 1e-4, efficiency: 1, blur: 1, atoms: 50 };
+  const loops = { every: 4, rate: rate(0.05), most: 0.02 };
+  const late = { ...loops, delay: 2 };
+  // How many steps, then what is changed. None of them falls on a look alone.
+  const runs = {
+    "the rate": [[21, loops], [1, { ...loops, rate: rate(0.08) }], [2, { ...loops, rate: rate(0.03) }], [9, { ...loops, rate: rate(0.08) }], [5]],
+    "the rate of a late one": [[21, late], [1, { ...late, rate: rate(0.08) }], [2, { ...late, rate: rate(0.03) }], [9, { ...late, rate: rate(0.08) }], [15]],
+    "how late": [[21, late], [6, { ...late, delay: 0 }], [5, { ...late, delay: 3 }], [7, { ...late, delay: 1 }], [17]],
+    "how often": [[21, late], [7, { ...late, every: 1 }], [3, { ...late, every: 6 }], [5, { ...late, every: 2 }], [14]],
+    "before two looks": [[2, late], [3, { ...late, rate: rate(0.08) }], [1, { ...late, rate: rate(0.02) }], [18]],
+    "how deep": [[21, late], [2, { ...late, most: 0.004 }], [13]],
+    "off and on": [[21, late], [3, null], [6, late], [18]],
+    "a shake and new vortices": [[21, late], [6, "shake"], [14, "imprint"], [19]],
+    "a camera between": [[21, late], [6, { ...late, camera }], [7, late], [17]],
+  };
+  for (const [name, list] of Object.entries(runs)) {
+    const [a, b] = [0, 1].map(() => new Fluid({ n, box: 44 }));
+    const s = await splitStep({ grid: qm.Grid2D.periodic({ n, length: n }), V: b.walls.map((v) => v - 1), dt: b.dt, g: 1 }, { device });
+    assert.equal(s.on, "gpu", s.why);
+    let held = 0;
+    for (const g of [a, b]) {
+      let seed = 5;
+      const random = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
+      g.imprint([{ x: -8, y: 3, sign: 1 }, { x: 7, y: -5, sign: -1 }]);
+      g.shake({ strong: 0.3, k: 0.4, random });
+      if (g === b) g.lend(s);
+      g.cool({ ...loops, ...list[0][1], random });
+      for (const [i, [steps, what]] of list.entries()) {
+        if (what === "shake") g.shake({ strong: 0.1, k: 0.3, random });
+        else if (what === "imprint") g.imprint([{ x: 2, y: 9, sign: 1 }]);
+        else if (what !== undefined && i > 0) g.cool(what && { ...what, random });
+        // In bits, as a page asks for them.
+        for (let left = steps; left > 0; left -= 3) await g.runOn(Math.min(left, 3));
+        if (g === a) held = Math.max(held, ...a.control);
+      }
+    }
+    let [off, push] = [0, 0];
+    for (let q = 0; q < size; q++) {
+      off = Math.max(off, Math.hypot(a.psi.re[q] - b.psi.re[q], a.psi.im[q] - b.psi.im[q]));
+      push = Math.max(push, Math.abs(a.control[q] - b.control[q]));
+    }
+    s.destroy();
+    assert.ok(held > 3e-3, `${name}: the loop does something`);
+    assert.ok(off < 3e-5 && push < 3e-3 * held, `${name}: ψ is off by ${off}, and the potential by ${push} of ${held}`);
   }
 });
 

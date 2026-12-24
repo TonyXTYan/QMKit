@@ -88,6 +88,7 @@ step "Spin squeezing";                 node tests/js/squeezing.test.mjs
 step "Watched and steered";            node tests/js/feedback.test.mjs
 step "A quantum fluid under control";  node tests/js/quantum-fluid.test.mjs
 step "Eigenstate sandbox";             node tests/js/eigenstates.test.mjs
+step "Quantum scars";                  node tests/js/scars.test.mjs
 step "Analytic Fourier flight";         node tests/js/fourier-flight.test.mjs
 step "Build the periodic table";        node tests/js/periodic.test.mjs
 step "Turning Stern–Gerlach magnets";  node tests/js/stern-gerlach.test.mjs
