@@ -31,7 +31,7 @@ export function numbers(view, parent) {
   const [value, unit] = [make("b", "", figure), make("span", "", figure)];
   figure.insertBefore(document.createTextNode(" "), unit);
   let bar = null;
-  if (demo.pictures.chart) view.show(make("div", "chart", box), "chart");
+  if (demo.pictures.chart && demo.shape !== "desk") view.show(make("div", "chart", box), "chart");
   const key = make("p", "key", box);
   let time = null;
   if (demo.scrub) {
@@ -98,10 +98,12 @@ export function numbers(view, parent) {
 
 /**
  * All three side by side, and under them two parts that start out closed: more to set and to read, and pictures and films to save. `heading`
- * is the element of the title, "h2" unless told otherwise, and `more: false` leaves the two out.
+ * is the element of the title, "h2" unless told otherwise, and `more: false` leaves the two out. For a demo of the shape "desk" they stand one above the
+ * other, for a column beside the picture, and everything else goes in a box of its own under the two.
  */
 export function panel(view, parent, { more = true, ...options } = {}) {
   const box = make("div", "panel", parent);
+  if (view.demo.shape === "desk") return desk(view, box, parent, more, options);
   words(view, box, options);
   controls(view, box);
   numbers(view, box);
@@ -109,6 +111,23 @@ export function panel(view, parent, { more = true, ...options } = {}) {
     const under = make("div", "more", box);
     advanced(view, under);
     saving(view, under);
+  }
+  return box;
+}
+
+function desk(view, box, parent, more, { heading = "h2" }) {
+  const { demo } = view;
+  make(heading, "", box, demo.title);
+  controls(view, box);
+  numbers(view, box);
+  const story = make("p", "story", box);
+  follow(view, () => put(story, view.caption));
+  const under = make("div", "under", parent);
+  for (const text of demo.words) if (text !== STORY) make("p", "", under, text);
+  if (more) {
+    const parts = make("div", "more", under);
+    advanced(view, parts);
+    saving(view, parts);
   }
   return box;
 }

@@ -14,6 +14,25 @@ gas.vortices().length;                                           // 2
 rubidium({ density: 60, squeeze: 4 }).length;                    // 0.327, the healing length in µm
 ```
 
+## The demo
+
+`demos/quantum-fluid.js` has the settings and the words, `demos/fluid-run.js` the run and `demos/fluid-view.js` the picture. The settings are in five groups:
+
+| | |
+|---|---|
+| Fluid | eight ways to start, a square box, a round one or a ring, walls and pins, the healing length, the squeeze and the size of the box |
+| Stir | beams in a circle, a comb or many paddles; a lattice of any wavelength whose depth swings, light that is random in space, or a box that is shaken; the width, the strength and the greatest speed of the beam in your hand; and a loop that feeds waves of one length |
+| Loop | what takes sound out, how its potential damps, the band of lengths that it acts on, how strong it may be and how late it answers |
+| Camera | the light, how hard it kicks the atoms, the share that is caught, the blur, how far the Kalman filter trusts a picture, how long it averages, and what it takes for a hole |
+| View | which picture is large: the fluid, its waves in k-space, or the loop's potential in space or in k-space. The others can stand beside it as small ones. The colours of a density, which energies are drawn, how the spectrum is worked out, and over how long the spectrum and the number of vortices are averaged |
+
+The spectrum goes from k = π/L, half a wave across the box, to nearly the shortest wave that the grid can hold. No axis shrinks while a run goes on, so that a curve that moves means a number that changes. A press on the name of a curve shows or hides it, and the
+ends of the band in which the loop acts can be dragged in the spectrum. The energies are measured every 12 steps, vortices every 4, and spectra every 48, or 144 with the phase of the atoms.
+
+A beam under a pointer follows it no faster than the speed that is set, 1.3 c at first, and time goes on as it does. So a fast stir and a slow one do different things to the fluid.
+
+The colours Lipari are by Fabio Crameri, *Scientific colour maps*, [doi.org/10.5281/zenodo.1243862](https://doi.org/10.5281/zenodo.1243862), and Heat is that of Plots in Julia.
+
 ## The fluid
 
 Atoms that are squeezed flat move in a plane, and at low temperature all of them share one wave, which follows the Gross–Pitaevskii equation
@@ -30,7 +49,7 @@ energies in μ = gn₀, and |ψ|² = 1 where nothing is in the way. Then only th
 | ξ/c | 0.88 ms | 0.15 ms | 0.09 ms |
 | a box of 74 µm | 92 ξ | 227 ξ | 292 ξ |
 
-Turbulence needs room between the box and ξ, so the demo starts at 60 atoms/µm². The model is one classical field. It has no atoms outside the condensate and no
+Turbulence needs room between the box and ξ, so the demo starts at 60 atoms/µm². It has a slider for ξ, and the density follows from that. The model is one classical field. It has no atoms outside the condensate and no
 correlations between atoms.
 
 A step is a Strang splitting, as in [`evolve2d`](evolution.md), with the push of the atoms and everything that changes in time added to the potential. With points one
@@ -134,7 +153,11 @@ gas.spectraAt(ways).vortical.length;                                     // 100
 These are power spectra of √n·v, which know nothing of the phase of the atoms, so the parts do not add up to the spectrum of the kinetic energy at each k. With `{ phase: true }` they do: each part of ∇ψ keeps its phase, and `coupling`, what two parts make together,
 completes the sum to `kinetic`. It moves energy between scales and adds up to nothing over all k.
 
-**Vortices.** The phase runs once around each. `vortices()` adds up its steps around every square of four points. The demo follows them from look to look, 1 ξ/c apart.
+That needs more Fourier transforms and takes about 2.5 times as long. With `{ edges: false }` the steep edges at the walls are left out of the quantum pressure, which they would fill otherwise.
+
+`energies()` gives the four totals alone, at any moment and in a fraction of that time.
+
+**Vortices.** The phase runs once around each. `vortices()` counts how often ψ crosses the negative real axis around every square of four points, and in which sense. The demo follows them from look to look, 1 ξ/c apart.
 
 **The flow of energy between scales.** A slope of −5/3 in a spectrum does not show a cascade. `flux(list)` measures the energy that changes hands. For each K the density and the current are smoothed with e^(−k²/2K²), to n̄ and j̄, and the energy of the smooth motion is
 ∫ j̄²/2n̄. It changes by four things, and `flux` gives each:

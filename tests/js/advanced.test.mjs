@@ -56,7 +56,7 @@ const boxes = async (blob) => {
 // --- settings -------------------------------------------------------------------------------------------------------------------
 test("an advanced setting is a setting like any other, and only a panel keeps it apart", async () => {
   const own = demos.filter((d) => Object.values(d.params).some((p) => p.advanced));
-  assert.deepEqual(demos.filter((d) => !own.includes(d)).map((d) => d.name), [], "every demo has something of its own there");
+  assert.deepEqual(demos.filter((d) => !own.includes(d) && !d.groups).map((d) => d.name), [], "every demo has something of its own there, or all its settings sorted into groups");
   for (const demo of own) {
     assert.ok(Object.values(demo.params).some((p) => !p.advanced), `${demo.name} has ordinary ones too`);
     for (const p of Object.values(demo.params)) if (p.note) assert.match(p.note, /[.]$/, `${demo.name}: a note is a sentence`);

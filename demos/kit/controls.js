@@ -1,6 +1,6 @@
 // A demo's settings as a form, and the small things that it shares with the rest of a panel.
 
-import { holds } from "./define.js";
+import { chosen, holds } from "./define.js";
 
 export const make = (tag, name, parent, text) => {
   const e = document.createElement(tag);
@@ -24,20 +24,46 @@ function box(parent, p) {
 let forms = 0;
 /**
  * A form with a control for each setting. It follows the settings when something else changes them. The advanced ones are left out, or
- * with `advanced: true` they are the only ones. In place of a view it takes anything with `demo.params`, `params`, `set` and `on`.
+ * with `advanced: true` they are the only ones. Where a demo has `groups`, each is a page of the form with a tab for it, and has all of its settings,
+ * advanced or not. In place of a view it takes anything with `demo.params`, `params`, `set` and `on`.
  */
 export function controls(view, parent, { advanced = false } = {}) {
   const { demo } = view;
   const form = make("form", "controls", parent);
   const id = `qmkit${++forms}`;
   form.addEventListener("submit", (e) => e.preventDefault());
-  const rows = Object.entries(demo.params).filter(([, p]) => Boolean(p.advanced) === advanced).map(([name, p]) => {
+  const pages = demo.groups && !advanced ? tabs(demo, form, id) : null;
+  const rows = Object.entries(demo.params).filter(([, p]) => (p.group ? Boolean(pages) : Boolean(p.advanced) === advanced)).map(([name, p]) => {
+    const place = p.group ? pages[p.group] : form;
     const label = () => (typeof p.label === "function" ? p.label(view.params) : p.label);
     const off = () => Boolean(p.off?.(view.params));
     const gone = () => Boolean(p.when && !p.when(view.params));
     const note = (parent) => p.note && make("small", "", parent, p.note);
+    if (p.kind === "several") {
+      const set = make("fieldset", "choice several", place);
+      const legend = make("legend", "", set, label());
+      const inputs = p.options.map(([value, text]) => {
+        const l = make("label", "", set);
+        const input = Object.assign(make("input", "", l), { type: "checkbox", name: `${id}-${name}`, value });
+        input.dataset.param = name;
+        make("span", "", l, text);
+        input.addEventListener("input", () => {
+          const others = chosen(view.params[name]).filter((v) => v !== value);
+          change({ [name]: [...others, ...(input.checked ? [value] : [])].join("+") || "none" });
+        });
+        return [input, value];
+      });
+      note(set);
+      return () => {
+        put(legend, label());
+        set.disabled = off();
+        set.hidden = gone();
+        const now = chosen(view.params[name]);
+        for (const [input, value] of inputs) input.checked = now.includes(value);
+      };
+    }
     if (p.kind === "choice") {
-      const set = make("fieldset", "choice", form);
+      const set = make("fieldset", "choice", place);
       const legend = make("legend", "", set, label());
       const inputs = p.options.map(([value, text]) => {
         const l = make("label", "", set);
@@ -55,7 +81,7 @@ export function controls(view, parent, { advanced = false } = {}) {
         for (const [input, value] of inputs) input.checked = view.params[name] === value;
       };
     }
-    const row = make("label", "slide", form);
+    const row = make("label", "slide", place);
     const words = make("span", "", row);
     const field = p.exact ? box(row, p) : null;
     const output = field ? null : make("output", "", row);
@@ -99,7 +125,18 @@ export function controls(view, parent, { advanced = false } = {}) {
     show();
   };
   const presets = advanced ? [] : Object.entries(demo.presets ?? {});
-  if (presets.length) {
+  if (presets.length && pages) {
+    const pick = make("select", "presets");
+    pick.setAttribute("aria-label", "Something to try");
+    make("option", "", pick, "Something to try…").value = "";
+    for (const [text] of presets) make("option", "", pick, text).value = text;
+    pick.addEventListener("change", () => demo.presets[pick.value] && change(demo.presets[pick.value]));
+    form.prepend(pick);
+    rows.push(() => { // it goes on naming a preset for as long as everything is as that has it
+      const now = presets.find(([, params]) => Object.entries(params).every(([k, v]) => view.params[k] === v))?.[0] ?? "";
+      if (pick.value !== now) pick.value = now;
+    });
+  } else if (presets.length) {
     const row = make("div", "buttons inline", form);
     for (const [text, params] of presets) {
       const b = make("button", "", row, text);
@@ -111,6 +148,44 @@ export function controls(view, parent, { advanced = false } = {}) {
   show();
   view.on("frame", show);
   return form;
+}
+
+/** A row of tabs and a page for each of a demo's groups, of which one shows. The arrow keys go from tab to tab. */
+function tabs({ groups }, form, id) {
+  const row = make("div", "groups", form);
+  row.setAttribute("role", "tablist");
+  const all = groups.map(([group, words]) => {
+    const tab = make("button", "", row, words);
+    Object.assign(tab, { type: "button", id: `${id}-tab-${group}` });
+    tab.setAttribute("role", "tab");
+    tab.setAttribute("aria-controls", `${id}-${group}`);
+    const page = make("div", "group", form);
+    page.id = `${id}-${group}`;
+    page.setAttribute("role", "tabpanel");
+    page.setAttribute("aria-labelledby", tab.id);
+    return { group, tab, page };
+  });
+  const open = (it) => {
+    for (const { tab, page } of all) {
+      const on = page === it.page;
+      tab.setAttribute("aria-selected", String(on));
+      tab.tabIndex = on ? 0 : -1;
+      page.hidden = !on;
+    }
+  };
+  all.forEach((it, i) => {
+    it.tab.addEventListener("click", () => open(it));
+    it.tab.addEventListener("keydown", (e) => {
+      const by = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+      if (!by) return;
+      e.preventDefault();
+      const next = all[(i + by + all.length) % all.length];
+      open(next);
+      next.tab.focus();
+    });
+  });
+  open(all[0]);
+  return Object.fromEntries(all.map(({ group, page }) => [group, page]));
 }
 
 /** Whether the picture stays at one time whatever is set, and at which. */
