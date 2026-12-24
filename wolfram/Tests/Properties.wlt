@@ -259,7 +259,7 @@ VerificationTest[Module[{h = {{0.4, 0.3 - 0.2 I}, {0.3 + 0.2 I, -0.4}}, l = {{0.
      Table[With[{few = LindbladMonitor[0. h, {l0}, 1]["step", from, {0.3}], much = LindbladMonitor[0. h, {l0 + 20 IdentityMatrix[2]}, 1]["step", from, {0.3}]},
        near[much["record"] - few["record"], {40}, 10^-11] && near[much["state"], few["state"], 10^-9]], {l0, {{{0., 0}, {0, 0}}, {{0, 1.}, {1, 0}}}}, {from, {{1, 0}, {{0.7, 0.1}, {0.1, 0.3}}}}],
      refused[LindbladMonitor[0. h, {{{0, 1.*^5}, {1.*^5, 0}}}, 1]["step", {1, 0}, {0}]]}],
-  {True, True, True, True, True, True}, TestID -> "watched all the time, on average and in one run"]
+  {True, True, True, True, True, True, {{True, True}, {True, True}}, True}, TestID -> "watched all the time, on average and in one run"]
 VerificationTest[Module[{o = FeedbackOscillator[k, e, q, w, m, h], v, positive = {k > 0, 0 < e < 1, q > 0, w > 0, m > 0, h > 0}, c, s, drift, noise},
     v = o["variances"]; c = o["control", g, r]; s = {{c["wander"]["xx"], c["wander"]["xp"]}, {c["wander"]["xp"], c["wander"]["pp"]}};
     drift = {{0, 1/m}, {-m (w^2 + r), -g}}; noise = 2 Sqrt[e k] {v["xx"], v["xp"]};
