@@ -1,7 +1,7 @@
 // Atoms of both isotopes of helium, shot after shot, landing on a detector. Every shot is drawn from the many-atom state itself, so the
 // bunching is there to be counted and is never put in. The wave behind the bosons has colour; the atoms are only counts.
 
-import * as qm from "../js/qmkit.js";
+import { qm } from "./kit/qm.js";
 import { phaseColour } from "./kit/colour.js";
 import { STORY, choice, define, range } from "./kit/define.js";
 import { SANS, count, disc, pixels, polyline } from "./kit/draw.js";

@@ -7,7 +7,7 @@ import { canvas, cloud } from "./kit/pictures.js";
 import { paint } from "./kit/plain.js";
 import { places } from "./kit/volume.js";
 import { atomicUnits } from "./sim.js";
-import * as qm from "../js/qmkit.js";
+import { qm } from "./kit/qm.js";
 
 const units = atomicUnits();
 const { abs, cos, hypot, max, min, round, sin, sqrt, PI } = Math;

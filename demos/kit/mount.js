@@ -242,7 +242,8 @@ class Shown {
  *   time       a time to stand at, in the demo's own unit. Without it the demo plays
  *   play       whether it plays. False where the reader has asked for less motion
  *   speed      how fast it plays, against its usual pace
- *   seed       a whole number: the same settings and time then always give the same picture
+ *   seed       a whole number: the same settings and time then always give the same picture. What the settings leave to the device,
+ *              the backend and the grid, is then the same on every device too
  *   theme      "dark" or "light"
  *   picture    which of the demo's pictures; "stage", the main one, if left out
  *   units      how many points wide the picture is laid out, so that its words grow and shrink with it. Without it a point is a CSS
@@ -304,6 +305,7 @@ export class View {
     this.end = demo.clock.end ?? Infinity;
     this.pace = 0;
     this.speed = speed;
+    this.using = null; // what works it out, `backend` and `grid`, and `why` if that is not what the settings ask for
     this.took = 0; // milliseconds that the last frame took to work out
     this.worked = false; // whether something has been done to this run by hand, which its settings and seed do not tell
     this.element = element;
@@ -333,7 +335,7 @@ export class View {
     if (this.sound && globalThis.navigator?.userActivation?.hasBeenActive) wake();
     this.#tell("sound");
     if (hint && needed && (!setting || this.params[setting] === "on")) tellOfSound(this.main, this.#gone.signal);
-    this.#due.open = { name: demo.name, params: this.params, seed };
+    this.#due.open = { name: demo.name, params: this.params, seed, fixed: seed !== null };
     this.#ask();
     this.#watch(watch);
   }
@@ -413,6 +415,10 @@ export class View {
   get probing() {
     return this.#probe;
   }
+  /** The settings with what this device made of an "auto", so that they give the same elsewhere too. */
+  get resolved() {
+    return Object.fromEntries(Object.entries(this.params).map(([name, v]) => [name, (v === "auto" && this.using?.[name]) || v]));
+  }
   /** How many of `demo.clock.real.unit` one unit of the clock is with these settings: 1 for a clock that counts the time itself. */
   get real() {
     return this.#real;
@@ -431,7 +437,10 @@ export class View {
   }
   /** Back to the start; with no seed, another sample. A `seed` given here is kept to from now on, and null goes back to another each time. */
   reset({ seed } = {}) {
-    if (seed !== undefined) this.#seed = seed;
+    if (seed !== undefined) {
+      this.#seed = seed;
+      (this.#due.open ?? this.#due).fixed = seed !== null;
+    }
     this.#unsown = false;
     // Another sample at a time that it stays at is one sample too, whatever is set after it.
     if (this.#probe !== null && this.#seed === null) this.#sow(Math.floor(Math.random() * 2 ** 32));
@@ -531,7 +540,7 @@ export class View {
       signal?.addEventListener("abort", () => stop.abort(signal.reason), { signal: stop.signal });
     }
     try {
-      return await film(this.demo, { params: this.params, seed: this.seed ?? undefined, speed: this.speed, worker: this.#off, ...this.#looks(options), signal: stop.signal });
+      return await film(this.demo, { params: this.resolved, seed: this.seed ?? undefined, speed: this.speed, worker: this.#off, ...this.#looks(options), signal: stop.signal });
     } finally {
       if (playing && !this.gone) this.play();
       stop.abort(); // so that nothing goes on listening
@@ -649,7 +658,7 @@ export class View {
     const { still } = this.demo;
     return typeof still === "function" ? still(this.params) : still;
   }
-  #receive({ frame, params, t, end, pace, real, sample, fresh, took, failed }) {
+  #receive({ frame, params, t, end, pace, real, sample, fresh, took, using, failed }) {
     if (this.#gone.signal.aborted) return;
     this.#busy = false;
     if (failed) throw new Error(failed);
@@ -657,6 +666,7 @@ export class View {
     this.#at = t;
     this.#real = real;
     this.took = took;
+    this.using = using;
     if (this.#acts) this.worked = !(t === 0 && this.#acts.every(([name]) => name === this.demo.again?.act));
     else if (fresh) this.worked = false;
     if (this.#probe !== null) {

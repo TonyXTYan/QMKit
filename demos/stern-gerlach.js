@@ -1,7 +1,7 @@
 // Atoms go one by one through a chain of Stern–Gerlach magnets, each turned to an angle of its own, by hand if you like, and land on a
 // screen. In greys: only counts here.
 
-import * as qm from "../js/qmkit.js";
+import { qm } from "./kit/qm.js";
 import { STORY, choice, define, range } from "./kit/define.js";
 import { SANS, count, disc, percent, polyline } from "./kit/draw.js";
 import { Globe } from "./kit/globe.js";

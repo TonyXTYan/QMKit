@@ -1,6 +1,6 @@
 // Many atoms at once, each asked at every look whether it is still where it started. In greys: only counts here.
 
-import * as qm from "../js/qmkit.js";
+import { qm } from "./kit/qm.js";
 import { STORY, choice, define, range } from "./kit/define.js";
 import { SANS, count, disc, percent, polyline } from "./kit/draw.js";
 import { canvas } from "./kit/pictures.js";

@@ -95,7 +95,7 @@ async function* frames(demo, { params, seed, from = 0, to = null, seconds = null
     line(message);
   });
   try {
-    let it = await ask({ open: { name: demo.name, params, seed }, seek: from });
+    let it = await ask({ open: { name: demo.name, params, seed, fixed: true }, seek: from });
     const last = Math.min(to ?? Infinity, it.end);
     // Where neither it nor the run itself says when to stop, ten seconds.
     const least = seconds ?? (it.pace > 0 && last < Infinity ? null : 10);

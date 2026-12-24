@@ -55,6 +55,7 @@ const view = mount(element, "tunnelling", { params: { height: 8 }, theme: "light
 | `probe(t)` | stay at a time: whatever is set from now on, the picture goes on showing that time. See below |
 | `params`, `t`, `end`, `playing`, `speed`, `readings`, `caption` | what it is doing; `readings` are numbers by name |
 | `seed`, `took`, `worked` | what this run started from; the milliseconds its last frame took; whether something was done to it by hand |
+| `using`, `resolved` | what works it out, `{ backend, grid, why }`; the settings with that in place of every `auto` |
 | `sound = true` | switches the sound on, from a press of the reader's, or off |
 | `theme = "light"`, `look({ yaw, pitch, above })`, `turn(dyaw, dpitch)`, `resize()` | it follows its element's size by itself |
 | `still({ width, height, theme })` | what shows now, as SVG text |
@@ -78,6 +79,33 @@ the names that code uses, and all settings as text, which can be copied as a cal
 
 The WebXR scenes are pages of their own and not made by `mount`, so they bring such a part themselves. A scene lists
 its own under `settings`, holds their values in `given` and takes others through `tune(values)`; `xr/page.js` does the rest.
+
+## What works a demo out
+
+A demo's physics can be done by QMKit in JavaScript, by QMKit in Rust as WebAssembly, and for some by the graphics card through WebGPU. The
+setting `backend` picks one, and every demo that uses the library has it, among the advanced ones:
+
+| `backend` | |
+|---|---|
+| `js` | `js/qmkit.js`. Always there |
+| `rust` | the library in Rust. The same numbers, to 9 digits or more. Its files are about 0.5 MB, fetched when first needed. They are part of the site, and not of `dist/qmkit-demos.js` |
+| `webgpu` | the wave stays on the graphics card: the double slit, Aharonov–Bohm and tunnelling. The card counts in single precision, so the wave is off by about 10⁻⁵ of its peak |
+| `auto` | what turns out best on the device, and where each demo starts |
+
+`auto` decides by timing, not by the name of the device:
+
+- Where there is a graphics card that the demo can use, the card does it. With `grid: "auto"` the grid then gets finer, up to four times as many
+  points each way, as long as a frame takes less than 8 ms and a new start less than 350.
+- Otherwise JavaScript starts. If its start takes more than 25 ms or a frame more than 4, both do the same start and the same few frames once,
+  and Rust goes on where it is at least a fifth faster.
+- On a processor `grid: "auto"` is always the usual one. The coarse one has only three points to a wavelength in the double slit, so a slow device
+  shows fewer frames and not a worse wave.
+
+A backend that is not there leaves the work to JavaScript. `view.using` says what is at work: `{ backend, grid, why }`, with the reason in `why`.
+
+**A seed** has to give the same run on every device, so a view that is mounted with one, or reset to one, takes `auto` as JavaScript and the usual grid. The
+advanced part copies the backend and the grid that show, along with the seed. Films, held times and tables of numbers go by those too. Between
+JavaScript and a card a dot of the double slit can fall one step sooner or later, and a rare one elsewhere.
 
 ## Staying at a time
 
@@ -187,7 +215,8 @@ then the grid shows a still, and `tools/check_all.sh` fails. `demos/bell.js` is 
 | `thumb` | what its thumbnail shows, if not the first stretch of the clock: `from`, `to`, `log`, `params`, `seconds`, `hold`, `fade`, `width`, as `tools/thumbs.mjs` has them |
 | `params` | `range(label, [min, max, step], value, more)` and `choice(label, [[value, words], …], value, more)`. For a tool, `more` can have `exact: true` for a value that can be typed, with its `unit`; `log: true` for a slider that goes by ratios; `whole: true` for a count, which is rounded, or for a choice of numbers with nothing between them; and `when(params)`, false while a setting does not apply and has no control. `demos/bragg.js` is the pattern. Where one setting narrows another, `limits(params)` gives the least and most it can be now, and a choice can have `brings(value)`, other settings that start anew with each pick: `demos/topological-conveyor.js` has both, for its assignments. `advanced: true` moves a setting to the advanced part, where `note` can say in a sentence what it does; `onGrid(work)` gives the two that a wave on a grid has, how fine it is and how long its steps are A setting's name, and the values of a choice, stay once they are public, because frames and slides elsewhere use them: `node tests/docs/embed.test.mjs --write` notes new ones, and the test fails if one goes. The names in the table above are taken |
 | `clock` | `unit`; `pace(params, run)`, units a second; `step`, for one press of a step key; if it ends, `end` and the `rest` in seconds before it starts over; and for slow ones, `most`, the longest stretch to work out between two frames (with `whole`, whole units go at once and `most` is for the rest). `real: { unit, per(params, run) }` says how much time one unit is where the settings change that, `quick` has the settings for a first look while a slider moves, such as a coarse grid, and `hold: false` keeps a demo from offering to stay at a time |
-| `simulate(params, { random })` | returns the simulation |
+| `simulate(params, { random, gpu })` | returns the simulation. `gpu` is a GPUDevice when the graphics card is to do it |
+| `backends` | what can work it out: `["js", "rust"]`, if left out. `auto` starts with the first. `["js"]` for one that does without the library, and `"webgpu"` besides for one whose simulation takes `gpu` |
 | `pictures` | `stage`, and `chart` if there is one |
 | `tell(frame, params)` | the words that change: `story`, `figure: [value, text]`, `bar`, `key`, `rows: [[name, text], …]` |
 | `readings(frame, params)` | the same as numbers, for other code |
@@ -255,9 +284,12 @@ is needed. `demos/kit/effects.js` makes the samples from sines, `mix()` there pu
 - `seek(t)`, if it can go to any time at once
 - `end`, if that depends on the settings
 - methods of its own, for `act`
+- `ready`, a promise of its start, and an `advance` that returns a promise, if the graphics card does the work. `destroy()` then frees it
 
 **Rules that keep a demo usable elsewhere**
 
+- The library comes from `kit/qm.js`, `import { qm } from "./kit/qm.js"`, and never straight from `js/qmkit.js`, because what stands behind it
+  changes with the backend. Call it from the simulation, and not at the top of the file.
 - Chance comes from `random` only, never `Math.random`. Let what happens depend on the time reached and not on how many calls it
   took: count in the clock's own unit, as the Bell test fires `floor(t)` pairs.
 - A picture is a function of its state: `draw(c, { frame, params, t, w, h, theme, keep, still })`. No clocks, no elements, no globals.

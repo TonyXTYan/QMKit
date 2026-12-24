@@ -1,7 +1,7 @@
 // A cloud of metastable helium-4, cooled until it condenses, or let go to fly. The hill is what a camera beside the cloud would see. Only the
 // condensate has a phase, so only the condensate has a colour.
 
-import * as qm from "../js/qmkit.js";
+import { qm } from "./kit/qm.js";
 import { STORY, choice, define, range } from "./kit/define.js";
 import { count, disc, percent, polyline } from "./kit/draw.js";
 import { canvas, surface } from "./kit/pictures.js";

@@ -1,7 +1,7 @@
 // Grover's search over a floor of places: every place is a column as high as its amplitude and coloured by its phase, and beside them
 // the same state as an arrow that two mirrors turn. The state between two steps is a real one too, so nothing here is filled in.
 
-import * as qm from "../js/qmkit.js";
+import { qm } from "./kit/qm.js";
 import { css, phaseColour } from "./kit/colour.js";
 import { STORY, choice, define, range } from "./kit/define.js";
 import { SANS, count, disc, percent, polyline } from "./kit/draw.js";

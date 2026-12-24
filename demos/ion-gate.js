@@ -1,7 +1,7 @@
 // Two trapped ions become entangled through the motion they share. Light pushes the parts of their state round loops in phase space; when
 // the loops close, the motion is as it was, and only the phase that the area gave is left. That phase is the colour.
 
-import * as qm from "../js/qmkit.js";
+import { qm } from "./kit/qm.js";
 import { css, phaseColour } from "./kit/colour.js";
 import { STORY, define, range } from "./kit/define.js";
 import { SANS, SERIF, disc, percent, polyline, signed } from "./kit/draw.js";

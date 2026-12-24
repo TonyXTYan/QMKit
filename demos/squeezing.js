@@ -1,7 +1,7 @@
 // Many atoms as one large spin, twisted or measured until its noise is squeezed, and then too far. The ball shows the spin's Wigner function, its
 // Husimi function, or any other of their family up to the P function; all come from the exact state of the whole ensemble.
 
-import * as qm from "../js/qmkit.js";
+import { qm } from "./kit/qm.js";
 import { STORY, choice, define, range } from "./kit/define.js";
 import { SANS, disc, polyline, signed } from "./kit/draw.js";
 import { Globe } from "./kit/globe.js";

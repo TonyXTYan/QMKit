@@ -1,7 +1,7 @@
 // A density matrix to pull at. Every entry off the diagonal is an arrow, and a density matrix is not just any table of numbers: pull one
 // arrow and the others have to give way, or, if they are to stay as they are, it only goes so far. Bars on the diagonal, colour for phase.
 
-import * as qm from "../js/qmkit.js";
+import { qm } from "./kit/qm.js";
 import { css, phaseColour } from "./kit/colour.js";
 import { STORY, choice, define, range } from "./kit/define.js";
 import { SANS, SERIF, disc, percent, polyline } from "./kit/draw.js";

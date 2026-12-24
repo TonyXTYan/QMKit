@@ -1,7 +1,7 @@
 // A box of light and the question how many photons are in it. Atoms fly through one by one, and each can be asked one thing: is the number
 // one of these? Every answer takes numbers away until one is left. Photons can also be put in and taken out. In greys: only counts here.
 
-import * as qm from "../js/qmkit.js";
+import { qm } from "./kit/qm.js";
 import { STORY, choice, define, range } from "./kit/define.js";
 import { SANS, disc, percent, polyline } from "./kit/draw.js";
 import { inTurn } from "./kit/effects.js";

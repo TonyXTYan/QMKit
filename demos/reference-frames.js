@@ -1,6 +1,6 @@
 // Two particles and a laboratory, described from the lab, then from one particle, then from the other. The state is only relabelled.
 
-import * as qm from "../js/qmkit.js";
+import { qm } from "./kit/qm.js";
 import { css, phaseColour } from "./kit/colour.js";
 import { STORY, choice, define, range } from "./kit/define.js";
 import { SANS, count, disc, pixels, polyline } from "./kit/draw.js";

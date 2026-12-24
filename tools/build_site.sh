@@ -11,11 +11,11 @@ root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 out="${1:?usage: tools/build_site.sh OUT}"
 "$root/tools/build_gallery.sh" "$out/demo" "$out/demos" "$out"
 "$root/tools/build_xr.sh" "$out/xr"
-# For the benchmark page alone, which says so where it is missing. So a site can be built without Rust, and a broken build of this part
+# For the demos in Rust and the benchmark page. Where it is missing JavaScript does the work, and they say so. So a site can be built without Rust, and a broken build of this part
 # does not hold back the rest.
 if ! command -v cargo > /dev/null || ! "$root/tools/build_wasm.sh" "$out/demo/gpu/wasm"; then
   rm -rf "$out/demo/gpu/wasm"
-  echo "warning: the site has no WebAssembly for its benchmark page" >&2
+  echo "warning: the site has no WebAssembly, so its demos run in JavaScript alone" >&2
 fi
 # Read by tonyxtyan.github.io/previews/, which lists every site of the account.
 sha="$(git -C "$root" rev-parse --short=7 HEAD 2>/dev/null || true)"

@@ -988,6 +988,7 @@ export default define({
   clock: { unit: "s", step: 0.5, most: 0.1, pace: () => 1 },
   still: 12.5,
   heavy: true, // a new element is a new atom to work out
+  backends: ["js"], // none of its work is the library's
   simulate: (params) => new Periodic(params),
   readings: ({ z, left, slips, best }) => ({ elements: z, left, slips, best }),
   tools: keeper,

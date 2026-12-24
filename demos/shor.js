@@ -1,7 +1,7 @@
 // Shor's algorithm on small numbers, one run after another. The powers of a number repeat, and the comb of places where one value turns
 // up is a grating: tooth by tooth its interference sharpens into peaks, and where the reading falls gives the period and the factors.
 
-import * as qm from "../js/qmkit.js";
+import { qm } from "./kit/qm.js";
 import { phaseColour } from "./kit/colour.js";
 import { STORY, choice, define, range } from "./kit/define.js";
 import { SANS, SERIF, count, disc, percent, pixels, polyline } from "./kit/draw.js";

@@ -570,6 +570,7 @@ export default define({
   clock: { unit: "s", step: 0.5, most: 0.1, pace: () => 1 },
   still: 5.8,
   heavy: true, // the perfect player thinks for up to a second
+  backends: ["js"], // none of its work is the library's
   simulate: (params, { random }) => new Noughts(params, { random }),
   readings: ({ count, odds: share, kept: runs, points: [crosses, noughts] }) => ({ boards: count, bits: share.at(-1)?.bits ?? 0, kept: runs, crosses, noughts }),
   again: { label: "New game", act: "begin", play: true },

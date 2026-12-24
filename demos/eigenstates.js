@@ -825,6 +825,7 @@ export default define({
   clock: { unit: "s", step: 0.25, most: 0.12, pace: () => 1 },
   still: DRAW + 9 * EACH + 0.4,
   heavy: true, // a new box takes a few tenths of a second
+  backends: ["rust", "js"], // Rust finds the states of a new shape in about half the time, or a quarter in Safari
   simulate: (params, { random }) => new Box(params, { random }),
   readings: ({ energies, chosen, area, edge, mev }) => ({ level: chosen[0] + 1, energy: energies[chosen[0]] * mev, lowest: energies[0] * mev, area, edge }),
   again: { label: "Climb", act: "climb", play: true },

@@ -125,6 +125,7 @@ export default define({
   },
   clock: { unit: "τ", step: 1, rest: null, pace: (p) => p.duration / 8, hold: false }, // staying at a time starts the run again, and the scores are in the run
   still: 0,
+  backends: ["js"], // none of its work is the library's
   simulate: (p) => new Courier(p),
   again: { label: "Reset contract", act: "resetContract", play: false },
   buttons: [

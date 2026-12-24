@@ -257,6 +257,7 @@ export default define({
   still: (p) => 0.6 * p.duration * cyclesOf(p),
   print: (p) => p.duration * cyclesOf(p),
   scrub: { label: "Look back at", step: 0.05, text: (t) => `${two(t)} ħ/J` },
+  backends: ["js"], // its matrices are its own
   simulate: (p) => new Conveyor(p),
   again: { label: "Start again", act: "restart", play: true },
   buttons: [

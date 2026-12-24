@@ -8,7 +8,7 @@ import { canvas, surface } from "./kit/pictures.js";
 import { BODIES, PINS, freshRack, marks, score, topple } from "./pins.js";
 import { count, soft } from "./table.js";
 import { slab } from "./tunnelling.js";
-import * as qm from "../js/qmkit.js";
+import { qm } from "./kit/qm.js";
 
 export const LANE = {
   n: [256, 128], length: [40, 16], center: [-3, 0], half: 5.25, start: -15, long: 1.4, dt: 0.01, chunk: 4,
