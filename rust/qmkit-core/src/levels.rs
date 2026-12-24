@@ -111,7 +111,8 @@ pub fn attempt(h: [&[C64]; 3], psi: &[C64], d: f64, hbar: f64) -> Result<(f64, V
     Ok((error, turned(fine, psi)))
 }
 
-/// Chooses the steps of [`evolve`]: ask for the next one, try it, and say how far it was off.
+/// Chooses the steps of [`evolve`]: ask for the next one, try it, and say how far it was off. The way to each time counts
+/// from the one before, because a short step added to a large time would be rounded, or lost: set `now` to 0 on the way to the next.
 #[derive(Debug, Clone, Copy)]
 pub struct Pace {
     pub now: f64,
@@ -138,9 +139,12 @@ impl Pace {
             return invalid("start must be finite");
         }
         let span = last - start;
+        if step.is_some_and(|step| span + step == span) {
+            return invalid("step is too short to count beside the time from the start to the last of the times");
+        }
         let most = step.unwrap_or(span / 100.0);
         Ok(Pace {
-            now: start,
+            now: 0.0,
             d: most,
             most,
             span,
@@ -185,16 +189,19 @@ pub fn evolve(
     state(psi, "psi", None)?;
     let mut pace = Pace::new(times, hbar, start, step)?;
     let mut psi = psi.to_vec();
-    let mut out = Vec::with_capacity(times.len());
-    for &until in times {
+    let (mut from, mut out) = (start, Vec::with_capacity(times.len()));
+    for &time in times {
+        let until = time - from;
+        pace.now = 0.0;
         while pace.now < until {
             let d = pace.next(until);
-            let here = nodes().map(|s| h(pace.now + d * s));
+            let here = nodes().map(|s| h(from + (pace.now + d * s)));
             let (error, after) = attempt([&here[0], &here[1], &here[2]], &psi, d, hbar)?;
             if pace.done(until, error) {
                 psi = after;
             }
         }
+        from = time;
         out.push(psi.clone());
     }
     Ok(out)

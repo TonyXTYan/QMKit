@@ -1896,13 +1896,15 @@ class _Levels:
         _call("matrix", 1, _matrix(np.eye(len(psi))), _state(psi), 1.0, 0.0)  # which checks it
         v = _call("levels", 0, hbar, start, step or 0.0, t)
         pace, nodes, out = v[:4], v[4:], []
-        for until in t:
+        for time in t:
+            pace[0], until = 0.0, time - start  # the pace counts from one of the times to the next
             while pace[0] < until:
                 d = min(pace[1], until - pace[0])
-                v = _call("levels", 1, pace, until, hbar, _state(psi), [_matrix(H(pace[0] + d * s), "H") for s in nodes])
+                v = _call("levels", 1, pace, until, hbar, _state(psi), [_matrix(H(start + (pace[0] + d * s)), "H") for s in nodes])
                 pace = v[1:5]
                 if v[0]:
                     psi = _halves(v[5:])
+            start = time
             out.append(psi)
         return np.array(out, dtype=complex).reshape(-1, len(psi))
 
