@@ -303,6 +303,9 @@ const cold = (v) => `${Math.abs(v) < 0.0005 ? "0" : Math.abs(v) < 0.0995 ? v.toF
 const LOOPS = [["off", "Nothing"], ["all", "A loop that sees all"], ["camera", "A loop with a camera"], ["warm", "A warm cloud"]];
 const cooling = (p) => p.loop === "all" || p.loop === "camera";
 
+/** What every preset starts from, so that none keeps what the one before it had set. */
+const PLAIN = { loop: "all", rate: 120, finest: 2.8, delay: 0, stir: "none", feed: 0, barrier: "none", start: "random", vortices: 48, shake: 0 };
+
 export default define({
   name: "quantum-fluid",
   title: "A quantum fluid under control",
@@ -338,12 +341,12 @@ export default define({
     squeeze: range("Squeezed flat by a trap of", [1, 8, 0.1], 4, { advanced: true, text: (v) => `${v.toFixed(1)} kHz` }),
   },
   presets: {
-    "Clean up the sound": { start: "random", loop: "all", stir: "none", feed: 0, barrier: "none", shake: 0.35, vortices: 48 },
-    "Left alone": { start: "random", loop: "off", stir: "none", feed: 0, barrier: "none", shake: 0.35, vortices: 48 },
-    "Small whirls make large ones": { start: "groups", loop: "all", stir: "none", feed: 0, barrier: "none", shake: 0, vortices: 144 },
-    "Stirred for ever": { start: "calm", loop: "all", finest: 1.8, stir: "paddles", paddles: 4, speed: 0.5, feed: 0, barrier: "none", shake: 0 },
-    "Fed at one length": { start: "calm", loop: "all", finest: 4, feed: 500, feedAt: 9, stir: "none", barrier: "none", shake: 0.1 },
-    "A loop that is too slow": { start: "calm", loop: "all", delay: 0.8, stir: "none", feed: 0, barrier: "none", shake: 0.2 },
+    "Clean up the sound": { ...PLAIN, shake: 0.35 },
+    "Left alone": { ...PLAIN, loop: "off", shake: 0.35 },
+    "Small whirls make large ones": { ...PLAIN, start: "groups", vortices: 144, groups: 6 },
+    "Stirred for ever": { ...PLAIN, start: "calm", finest: 1.8, stir: "paddles", paddles: 4, speed: 0.5 },
+    "Fed at one length": { ...PLAIN, start: "calm", finest: 4, feed: 500, feedAt: 9, shake: 0.1 },
+    "A loop that is too slow": { ...PLAIN, start: "calm", delay: 0.8, shake: 0.2 },
   },
   clock: { unit: "ms", step: 0.5, most: 0.5, pace: (p, run) => (run?.fluid.n > 256 ? 0.9 : 3.4) },
   still: 12,
