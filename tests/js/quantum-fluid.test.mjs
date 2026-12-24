@@ -46,10 +46,10 @@ const REFERENCE = {
     4.0: { vortical: 0.09654703805, sound: 0.1053874856, pressure: 0.06762701302 },
   },
   phase: {
-    0.05: { vortical: 0.2377615708, sound: 1.192132863, pressure: 0.6518110299, kinetic: 0.5650666091 },
-    0.4: { vortical: 4.860037144, sound: 34.50853051, pressure: 5.877321452, kinetic: 55.23799608 },
-    1.3: { vortical: 1.685936789, sound: 8.700196793, pressure: 1.10369632, kinetic: 12.85589967 },
-    4.0: { vortical: 0.08183270306, sound: 0.1484733601, pressure: 0.08757264279, kinetic: 0.1879974176 },
+    0.05: { vortical: 0.08343678638, sound: 1.264184469, pressure: 0.6518110299, kinetic: 0.5650666091 },
+    0.4: { vortical: 3.823672847, sound: 39.77808381, pressure: 5.877321452, kinetic: 55.23799608 },
+    1.3: { vortical: 1.243437544, sound: 10.18195337, pressure: 1.10369632, kinetic: 12.85589967 },
+    4.0: { vortical: 0.05664418359, sound: 0.2076235654, pressure: 0.08757264279, kinetic: 0.1879974176 },
   },
   flux: {
     0.3: { held: 1.8388054292104434, up: 0.000704554947564405, pressure: 0.017944366693743663, beams: -0.2485179518931176, loop: -0.09593928212669392 },
@@ -112,7 +112,15 @@ test("what lies under such a spectrum is the energy, in the rings' sums and in t
     share(under(a[part].filter((_, i) => k[i] > low && k[i] < high)), sum(rings[part].filter((_, i) => rings.k[i] > low && rings.k[i] < high)) * rings.dk, 0.13, `${part} between`);
   }
   assert.ok(Math.max(...b.coupling) > 0 && Math.min(...b.coupling) < 0);
-  near(under(b.coupling), 0, 0.03 * under(b.kinetic));
+  near(under(b.coupling), 0, 0.01 * under(b.kinetic));
+  // Also where the whole box flows, with no walls to stop at: the parts are those of the box, and none of them is lost beyond it.
+  const all = new Fluid({ n: 32, dx: 1, dt: 0.1 });
+  const { x } = all.grid;
+  for (let i = 0, q = 0; i < 32; i++) for (let j = 0; j < 32; j++, q++) [all.psi.re[q], all.psi.im[q]] = [Math.cos((2 * Math.PI * x[i]) / 32) + 0.2 * Math.cos((4 * Math.PI * x[j]) / 32), Math.sin((2 * Math.PI * x[i]) / 32)];
+  const fine = Array.from({ length: 312 }, (_, i) => 0.01 * (i + 0.5));
+  const c = all.spectraAt(new Directions(32, 1, fine), { phase: true });
+  for (const part of ["vortical", "sound"]) share(sum(c[part]) * 0.01, c.energies[part], 0.08, part);
+  near(sum(c.coupling) * 0.01, 0, 0.02 * sum(c.kinetic) * 0.01);
 });
 
 // --- against what is known ----------------------------------------------------------------------------------------------------------------
@@ -455,6 +463,15 @@ test("in a ring the flow goes round for good, and vortices between round walls r
   // Its image beyond the wall, R²/30 from the middle, carries it round at 30/(R² − 30²).
   share(Math.abs(Math.atan2(at().y, at().x) - Math.atan2(from.y, from.x)), (300 * 1) / (R * R - 900), 0.15);
   near(Math.hypot(at().x, at().y), 30, 1);
+});
+test("a vortex in the middle of a round wall turns there, though its image is nowhere", () => {
+  for (const at of [0, 0.3, 1]) {
+    const g = new Fluid({ n: 64, dx: 1, dt: 0.2 });
+    g.imprintRound([{ x: at, y: 0, sign: -1 }], 25);
+    const list = g.vortices();
+    assert.deepEqual(list.map((v) => v.sign), [-1], `${at}`);
+    assert.ok(Math.hypot(list[0].x, list[0].y) < 2);
+  }
 });
 test("a quench leaves about as many vortices as its length says, of both signs", () => {
   const g = new Fluid({ n: 128, box: 110 });
