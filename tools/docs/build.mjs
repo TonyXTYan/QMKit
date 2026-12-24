@@ -77,16 +77,20 @@ const plain = (html) => html.replace(/<annotation[\s\S]*?<\/annotation>|<[^>]*>/
 /** The name GitHub gives a heading, so that a link with # works there and here. */
 export const anchor = (text) => text.toLowerCase().replace(/[^\p{L}\p{N}\s_-]/gu, "").trim().replace(/\s/g, "-");
 
-const maths = (tex, display) => temml.renderToString(tex, { displayMode: display, throwOnError: true, strict: true });
+/** A sign that is a whole raised or lowered part, such as a dagger, stands without the space it would have between two terms. */
+const maths = (tex, display) => temml.renderToString(tex, { displayMode: display, throwOnError: true, strict: true })
+  .replace(/<mo(?![^>]*lspace)([^>]*>[^<]*<\/mo><\/m(?:sub|sup|subsup)>)/g, '<mo lspace="0em" rspace="0em"$1');
 const INLINE = /^\$(?! )(?:`([^`\n]+)`|((?:\\.|[^$\\\n`])+?))(?<! )\$(?!\d)/;
 /** What GitHub would show wrongly of the LaTeX in a page's source, in words, one for each place. All of this was seen there:
  *  - its Markdown goes over $…$ and $$…$$ first. It takes the backslash from \, \{ \_ and their like and one from \\, so x\,dx comes out as x,dx, and
  *    reads _ after a bracket, or two *, as the marks of slanted words. It leaves $`…`$ and blocks of `math` alone
  *  - it sees no formula where a letter or a digit touches a dollar from outside, nor in $…$ that ends in a bracket with another behind it
- *  - in a block of `math` a line that ends in \\ gets a third backslash */
+ *  - in a block of `math` a line that ends in \\ gets a third backslash, and such a block inside a list stays code. There a $`\displaystyle …`$ that is
+ *    a paragraph of its own does the same, and here it is set as a block is */
 export function trouble(source) {
   const found = [];
   const words = source.replace(/^( *)(`{3,})([^\n]*)\n([\s\S]*?)^\1\2 *$/gm, (_, indent, ticks, lang, text) => {
+    if (lang === "math" && indent) found.push("write a displayed formula in a list as a paragraph that is only $`\\displaystyle …`$");
     if (lang === "math" && /\\\\ *$/m.test(text)) found.push("put \\\\ at the start of the next line and not at the end of this one");
     return "";
   });
@@ -213,6 +217,10 @@ export function read(page) {
       },
     ],
     renderer: {
+      paragraph({ tokens }) {
+        const all = tokens.flatMap((t) => (t.type === "text" && t.tokens) || [t]); // in a list the parts come one level down
+        return all.length === 1 && all[0].type === "maths" && `<div class="maths">${maths(all[0].text, true)}</div>\n`;
+      },
       heading({ tokens, depth }) {
         const html = this.parser.parseInline(tokens);
         if (depth === 1) {

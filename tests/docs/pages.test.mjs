@@ -64,10 +64,11 @@ test("GitHub shows every formula in the repository's Markdown as the pages do", 
   assert.ok(files.length > 25);
   for (const file of files) assert.deepEqual(trouble(readFileSync(join(root, file), "utf8")), [], file);
   for (const fine of ["$x$ and $\\hbar\\omega$, $`x\\,dx`$.", "```math\nx\\,dx\n```", "`$x\\,dx$`", "```sh\necho $$ $x\\,$\n```", "costs $5 or $6", "($`f(x)`$)", "```math\n a\n\\\\ b\n```"]) assert.deepEqual(trouble(fine), [], fine);
-  for (const wrong of ["$x\\,dx$", "a $\\{x\\}$ b", "$$\nx\n$$", "$c/$MeV", "2$x$", "($f(x)$)", "$\\texttt{a}_b$", "$\\psi^*(x) \\psi^*$", "$\\texttt{a\\_b}$", "```math\na \\\\\nb\n```"]) assert.equal(trouble(wrong).length, 1, wrong);
+  for (const wrong of ["$x\\,dx$", "a $\\{x\\}$ b", "$$\nx\n$$", "$c/$MeV", "2$x$", "($f(x)$)", "$\\texttt{a}_b$", "$\\psi^*(x) \\psi^*$", "$\\texttt{a\\_b}$", "```math\na \\\\\nb\n```", "* a\n\n  ```math\n  b\n  ```"]) assert.equal(trouble(wrong).length, 1, wrong);
   const page = read(pages.find((p) => p.slug === "feedback")).body;
   assert.match(page, /<div class="maths"><math[^>]* display="block"/);
   assert.doesNotMatch(page, /data-lang=""><code>[^<]*\\frac/);
+  assert.match(html.get("api"), /<li>(?:(?!<\/li>)[\s\S])*<div class="maths"><math[^>]* display="block"/, "a paragraph that is only a formula, in a list");
 });
 
 /** Where the links of some Markdown lead, but for those in code. */
