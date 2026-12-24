@@ -257,6 +257,15 @@ test("a grid that cannot hold the fluid, and a step that would blow up, are refu
 const demo = find("quantum-fluid");
 const settings = (more = {}) => settle(demo, more, defaults(demo));
 const small = { box: 38, vortices: 14 }; // half the side, for speed
+test("a preset keeps nothing of the one before it", () => {
+  const own = Object.values(demo.presets);
+  const told = new Set(own.flatMap(Object.keys));
+  // What only goes with one way to stir, to feed or to start is set where that way is picked.
+  const idle = { paddles: (p) => p.stir === "none", speed: (p) => p.stir === "none", feedAt: (p) => !p.feed, groups: (p) => p.start !== "groups" };
+  for (const p of own) for (const name of told) assert.ok(name in p || idle[name]?.(p), `${JSON.stringify(p)} leaves out ${name}`);
+  const usual = defaults(demo);
+  for (const [name, v] of Object.entries(demo.presets["Clean up the sound"])) assert.equal(v, usual[name], name);
+});
 test("cleaning up: the sound goes and the vortices stay", () => {
   const run = new Run(demo, { ...demo.presets["Clean up the sound"], ...small, wait: 1 }, { seed: 4 });
   run.advance(1);
