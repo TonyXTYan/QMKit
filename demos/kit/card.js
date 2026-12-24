@@ -1,7 +1,7 @@
 // A wave on a 2D grid that stays on the graphics card between frames, on js/qmkit-webgpu.js. What a picture needs is read back, and what
 // happens between two pictures is noted down on the card: how much each row of a screen has taken so far, and how much is in a spot.
 
-import { splitStep } from "../../js/qmkit-webgpu.js";
+import { webgpu } from "./where.js";
 
 const tally = (size, ny, first, spot) => /* wgsl */ `
 @group(0) @binding(0) var<storage, read> psi: array<vec2f>;
@@ -32,6 +32,7 @@ export class CardWave {
   }
   async #open(options, spot) {
     const { device, grid: { size, ny }, first } = this;
+    const { splitStep } = await webgpu(); // here already, because `device` came from it
     this.stepper = await splitStep(options, { device });
     if (this.stepper.on !== "gpu") throw new Error(this.stepper.why);
     if (first === null) return;

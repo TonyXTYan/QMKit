@@ -2,7 +2,6 @@
 // fills the frame, and its address says how it is set up: docs/embed.md. Nothing is kept between visits, so an address always shows the
 // same thing.
 
-import { find } from "./all.js";
 import { advanced } from "./kit/advanced.js";
 import { controls } from "./kit/controls.js";
 import { holds } from "./kit/define.js";
@@ -10,6 +9,7 @@ import { read } from "./kit/given.js";
 import { mount, playButton } from "./kit/mount.js";
 import { saving } from "./kit/saving.js";
 import { DEFAULT } from "./kit/style.js";
+import { open } from "./open.js";
 
 /** Starts the demo in `page`, the body, as an address has it. */
 export function start(demo, page, search) {
@@ -46,4 +46,11 @@ export function start(demo, page, search) {
 }
 
 const { demo } = document.body.dataset;
-if (demo) start(find(demo), document.body, location.search);
+if (demo) {
+  try {
+    start(await open(demo), document.body, location.search);
+  } catch (e) {
+    document.querySelector(".failed").hidden = false; // what the page says too when this script itself does not come
+    throw e;
+  }
+}

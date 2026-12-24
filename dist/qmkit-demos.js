@@ -5714,6 +5714,18 @@ function png(width, height, rgba) {
 return { NIGHT: m_demos_kit_style_js.NIGHT, SANS: m_demos_kit_style_js.SANS, SERIF: m_demos_kit_style_js.SERIF, themeOf: m_demos_kit_style_js.themeOf, themes: m_demos_kit_style_js.themes, percent, count, signed, lowestOf, polyline, disc, glow, pixels, Recorder, png };
 })();
 
+// demos/kit/known.js
+const m_demos_kit_known_js = (() => {
+// The demos that a worker can open by their names: those of this collection that are loaded here. One that somebody else wrote is not
+// among them, even if it is called the same.
+
+const own = new Set();
+/** Says so of a demo, and gives it back. */
+const know = (demo) => (own.add(demo), demo);
+const knows = (demo) => own.has(demo);
+return { know, knows };
+})();
+
 // demos/kit/define.js
 const m_demos_kit_define_js = (() => {
 // What a demo is: settings, a simulation and pictures of it, written down as plain data and functions. docs/demos.md is the guide.
@@ -7028,6 +7040,13 @@ const { Cloud, Fog } = m_demos_kit_volume_js;
  *   dense      the most pixels it is drawn with for each point, 2 by default
  */
 
+const LARGEST = 4096; // pixels a side of a picture to keep: some phones draw nothing larger
+/** The size of a picture on the screen, or as much of it as a film can have. */
+const within = (width, height) => {
+  const by = Math.min(1, LARGEST / Math.max(width, height));
+  return { width: Math.floor(width * by), height: Math.floor(height * by) };
+};
+
 /** Pixels to a point in the parts of a still that are pixels: about `fine`, but no more than programs that read SVG take in one picture. */
 const density = (fine, { w, h }) => Math.min(fine, Math.sqrt(2.2e6 / (w * h)));
 
@@ -7304,7 +7323,7 @@ function draw(demo, { frame, params, t }, { picture = "stage", width = 640, heig
   p.still(c, state);
   return c.svg(width, height, { title: p.label, paper: theme.paper });
 }
-return { canvas, surface, onFloor, letter, cloud, Turntable, draw };
+return { LARGEST, within, canvas, surface, onFloor, letter, cloud, Turntable, draw };
 })();
 
 // demos/kit/qm.js
@@ -7330,6 +7349,1327 @@ function within(library, f) {
   }
 }
 return { qm, within };
+})();
+
+// rust/qmkit-wasm/js/qmkit_wasm.js
+const m_rust_qmkit_wasm_js_qmkit_wasm_js = (() => {
+// QMKit, Rust track's browser half: a loader that wraps the qmkit-wasm module in the same API as js/qmkit.js.
+//
+//     import { load } from "./qmkit_wasm.js";
+//     const qm = load(bytes);          // bytes of qmkit_wasm.wasm; instantiates synchronously, imports nothing
+//     qm.wells.infinite({ L: 1 }).energy(2);
+//
+// Every number is computed in WebAssembly; this file only moves numbers in and out of the module's buffers and
+// builds the same objects js/qmkit.js returns. The op codes and buffer layouts are documented in src/lib.rs.
+
+const ABI = 12;
+const OP = {
+  gridAxes: 1, toK: 2, fromK: 3, norm: 4, normalize: 5, overlap: 6, moments: 7, momentsK: 8, integrate: 9,
+  units: 10, coverage: 11, unitConvert: 12, infinite: 20, finite: 21, harmonic: 22, barrier: 30, well: 31, step: 32, piecewise: 33, gaussian: 40, box: 50,
+  superpose: 60, eigen: 70, shoot: 71, eigen2D: 72, condensate1D: 73, splitStep: 80, mask: 81, coupled: 82,
+  splitStep2D: 90, mask2D: 91, norm2D: 92, overlap2D: 93, marginals2D: 94, moments2D: 95, product2D: 96,
+  fluxTube: 97, wigner: 100, cat: 101, hydrogen: 110, qubit: 120, bell: 130, eraser: 140, ghost: 150,
+  paths: 160, hom: 170, frames: 180, lattice: 190, zeno: 200,
+  grover: 300, shor: 310, ions: 320, hbt: 330, spin: 340, condensate: 350, teleport: 360, bragg: 370,
+  matrix: 400, density: 410, lindblad: 420, fock: 430, cavity: 440, levels: 450, hubbard: 460, uncertainty: 470, conventions: 480,
+};
+
+function cplx(c) {
+  if (typeof c === "number") return [c, 0];
+  if (Array.isArray(c)) return [c[0], c[1]];
+  return [c.re, c.im];
+}
+function complexParts(psi) {
+  if (psi && psi.re !== undefined && psi.im !== undefined) return [psi.re, psi.im];
+  return [psi, new Float64Array(psi.length)];
+}
+function positiveInt(obj) {
+  for (const [k, v] of Object.entries(obj)) {
+    if (!Number.isInteger(v) || v < 1) throw new RangeError(`${k} must be a positive integer, got ${v}`);
+  }
+}
+
+function load(bytes) {
+  const x = new WebAssembly.Instance(new WebAssembly.Module(bytes), {}).exports;
+  if (x.qmkit_abi_version() !== ABI) {
+    throw new Error(`qmkit-wasm: the module (ABI ${x.qmkit_abi_version()}) does not match this loader (ABI ${ABI})`);
+  }
+  const decoder = new TextDecoder();
+
+  // Flattens numbers, typed arrays and nested plain arrays into the input buffer, runs the op, and returns a copy
+  // of the output.
+  function flatten(parts, out) {
+    for (const p of parts) {
+      if (typeof p === "number") out.push(p);
+      else if (Array.isArray(p)) flatten(p, out);
+      else out.push(p);
+    }
+    return out;
+  }
+  function call(op, ...parts) {
+    const flat = flatten(parts, []);
+    let len = 0;
+    for (const p of flat) len += typeof p === "number" ? 1 : p.length;
+    const ptr = x.qmkit_in(len);
+    const buf = new Float64Array(x.memory.buffer, ptr, len);
+    let i = 0;
+    for (const p of flat) {
+      if (typeof p === "number") buf[i++] = p;
+      else {
+        buf.set(p, i);
+        i += p.length;
+      }
+    }
+    const status = x.qmkit_call(op);
+    if (status === 2) {
+      const msg = decoder.decode(new Uint8Array(x.memory.buffer, x.qmkit_err(), x.qmkit_err_len()));
+      throw new RangeError(msg);
+    }
+    if (status !== 0) throw new Error(`qmkit-wasm: unknown op ${op}`);
+    return new Float64Array(x.memory.buffer, x.qmkit_out(), x.qmkit_out_len()).slice();
+  }
+  const one = (op, ...parts) => call(op, ...parts)[0];
+  const halves = (v) => {
+    const n = v.length / 2;
+    return { re: v.slice(0, n), im: v.slice(n) };
+  };
+  // Real values give a number, complex ones {re, im}.
+  const eachPart = (f, n, sum) => {
+    const part = (values) => {
+      if (values.length !== n) throw new RangeError(`expected ${n} values, got ${values.length}`);
+      return sum(values);
+    };
+    return f.re !== undefined ? { re: part(f.re), im: part(f.im) } : part(f);
+  };
+  const single = (v, size = 1) => { // a list for a single number, such as the time, was read as more places
+    if (v.length !== size) throw new RangeError("a list was given where a single number is wanted");
+    return v;
+  };
+  const scalarOrArray = (x, v) => (typeof x === "number" ? single(v)[0] : single(v, x.length));
+  const complexOut = (x, v) => {
+    const h = halves(single(v, 2 * (typeof x === "number" ? 1 : x.length)));
+    return typeof x === "number" ? { re: h.re[0], im: h.im[0] } : h;
+  };
+  const xs = (x) => (typeof x === "number" ? [x] : Array.from(x, Number));
+
+  // --- units ---
+  const text = (name, v) => {
+    if (typeof v !== "string") throw new RangeError(`${name} must be text, got ${v}`);
+    return [v.length, ...Array.from({ length: v.length }, (_, i) => v.charCodeAt(i))];
+  };
+  function unitSystem(name, [length, time, energy, mass, temperature], ones, ...which) {
+    const v = Array.from(call(OP.units, ...which), (n) => (Number.isNaN(n) ? null : n));
+    const [hbar, h, c, mE, kB, mU] = v;
+    const scale = v[6] === null ? null : Object.freeze(v.slice(6));
+    return Object.freeze({ name, hbar, h, c, mE, length, time, energy, mass, kB, mU, temperature, ones: Object.freeze(ones), scale });
+  }
+  const sizesOf = (base) => {
+    if (!base || typeof base !== "object" || base.scale === undefined) throw new RangeError(`base must be a unit system, got ${base}`);
+    return base.scale ?? [NaN, NaN, NaN, NaN];
+  };
+  const unitOf = (unit) => (typeof unit === "string" ? [1, text("a unit", unit)] : [0, sizesOf(unit)]);
+  const units = Object.freeze({
+    NATURAL: unitSystem("natural", ["1", "1", "1", "1", "1"], ["hbar", "m"], 0),
+    SI: unitSystem("SI", ["m", "s", "J", "kg", "K"], [], 1),
+    EV_NM_FS: unitSystem("eV-nm-fs", ["nm", "fs", "eV", "eV fs^2/nm^2", "K"], [], 2),
+    ATOMIC: unitSystem("atomic", ["a0", "hbar/Eh", "Eh", "m_e", "K"], ["hbar", "m_e", "e", "4 pi eps0"], 3),
+    LAB_ATOM: unitSystem("lab-atom", ["um", "ms", "u um^2/ms^2", "u", "nK"], [], 4),
+    relativistic: (energy) => unitSystem(`relativistic ${energy}`, [`hbar c/${energy}`, `hbar/${energy}`, energy, `${energy}/c^2`, `${energy}/k_B`],
+      ["hbar", "c", "k_B"], 5, text("energy", energy)),
+    scaled: ({ m, length, base = units.SI }) => unitSystem("scaled", ["length", "m length^2/hbar", "hbar^2/(m length^2)", "m", "hbar^2/(m length^2 k_B)"],
+      ["hbar", "m", "k_B"], 6, m, length, sizesOf(base)),
+    recoil: ({ m, k, base = units.SI }) => unitSystem("recoil", ["1/k", "hbar/E_r", "E_r", "2 m", "E_r/k_B"], ["hbar", "k", "E_r", "k_B"], 7, m, k, sizesOf(base)),
+    convert(value, quantity, source, target) {
+      const power = typeof quantity === "string" ? [1, text("quantity", quantity)] : [0, Array.from(quantity)];
+      if (power[0] === 0 && power[1].length !== 4) throw new RangeError("a quantity is a name or the exponents of mass, length, time and temperature");
+      return scalarOrArray(value, call(OP.unitConvert, power, unitOf(source), unitOf(target), xs(value)));
+    },
+  });
+
+  // --- Grid ---
+  class Grid {
+    constructor(kind, n, p, q) {
+      this.kind = kind;
+      this.n = n;
+      this._hdr = [kind === "periodic" ? 0 : 1, n, p, q];
+      const v = call(OP.gridAxes, this._hdr);
+      this.dx = v[0];
+      this.x = v.slice(2, 2 + n);
+      if (kind === "periodic") {
+        this.length = p;
+        this.dk = v[1];
+        this.k = v.slice(2 + n, 2 + 2 * n);
+      } else {
+        this.xMin = p;
+        this.xMax = q;
+      }
+    }
+    static periodic({ n, length, center = 0 }) {
+      positiveInt({ n });
+      return new Grid("periodic", n, length, center);
+    }
+    static dirichlet({ n, xMin, xMax }) {
+      positiveInt({ n });
+      return new Grid("dirichlet", n, xMin, xMax);
+    }
+    #c(psi) {
+      const [re, im] = complexParts(psi);
+      if (re.length !== this.n) throw new RangeError(`expected ${this.n} values, got ${re.length}`);
+      return [re, im];
+    }
+    toK(psi) {
+      return halves(call(OP.toK, this._hdr, ...this.#c(psi)));
+    }
+    fromK(phi) {
+      return halves(call(OP.fromK, this._hdr, ...this.#c(phi)));
+    }
+    coverage(a, b) {
+      return call(OP.coverage, this._hdr, a, b);
+    }
+    integrate(f) {
+      return eachPart(f, this.n, (part) => one(OP.integrate, this._hdr, part));
+    }
+    norm(psi) {
+      return one(OP.norm, this._hdr, ...this.#c(psi));
+    }
+    normalize(psi) {
+      return halves(call(OP.normalize, this._hdr, ...this.#c(psi)));
+    }
+    overlap(a, b) {
+      const v = call(OP.overlap, this._hdr, ...this.#c(a), ...this.#c(b));
+      return { re: v[0], im: v[1] };
+    }
+    moments(psi) {
+      const v = call(OP.moments, this._hdr, ...this.#c(psi));
+      return { norm: v[0], mean: v[1], sigma: v[2] };
+    }
+    momentsK(phi) {
+      const v = call(OP.momentsK, this._hdr, ...this.#c(phi));
+      return { norm: v[0], mean: v[1], sigma: v[2] };
+    }
+  }
+
+  // --- Grid2D ---
+  function pair(v, name) {
+    if (typeof v === "number") return [v, v];
+    if (!v || v.length !== 2) throw new RangeError(`${name} must be a number or a pair`);
+    return [v[0], v[1]];
+  }
+  class Grid2D {
+    constructor(gx, gy, hdr) {
+      Object.assign(this, { kind: "periodic", gx, gy, nx: gx.n, ny: gy.n, dx: gx.dx, dy: gy.dx, x: gx.x, y: gy.x });
+      this.size = this.nx * this.ny;
+      this.dA = this.dx * this.dy;
+      this._hdr = hdr;
+    }
+    static periodic({ n, length, center = 0 }) {
+      const [nx, ny] = pair(n, "n");
+      const [lx, ly] = pair(length, "length");
+      const [cx, cy] = pair(center, "center");
+      const gx = Grid.periodic({ n: nx, length: lx, center: cx });
+      const gy = Grid.periodic({ n: ny, length: ly, center: cy });
+      return new Grid2D(gx, gy, [nx, lx, cx, ny, ly, cy]);
+    }
+    #c(psi) {
+      const [re, im] = complexParts(psi);
+      if (re.length !== this.size) throw new RangeError(`expected ${this.size} values, got ${re.length}`);
+      return [re, im];
+    }
+    product(fx, fy) {
+      if ((fx.re ?? fx).length !== this.nx || (fy.re ?? fy).length !== this.ny) {
+        throw new RangeError(`product needs ${this.nx} and ${this.ny} values`);
+      }
+      const v = halves(call(OP.product2D, this._hdr, ...complexParts(fx), ...complexParts(fy)));
+      return fx.re !== undefined || fy.re !== undefined ? v : v.re;
+    }
+    integrate(f) {
+      return eachPart(f, this.size, (part) => part.reduce((s, v) => s + v, 0) * this.dA);
+    }
+    norm(psi) {
+      return one(OP.norm2D, this._hdr, ...this.#c(psi));
+    }
+    normalize(psi) {
+      const nrm = this.norm(psi);
+      if (nrm === 0) throw new RangeError("cannot normalise a zero wavefunction");
+      const [re, im] = this.#c(psi);
+      return { re: Float64Array.from(re, (v) => v / nrm), im: Float64Array.from(im, (v) => v / nrm) };
+    }
+    overlap(a, b) {
+      const v = call(OP.overlap2D, this._hdr, ...this.#c(a), ...this.#c(b));
+      return { re: v[0], im: v[1] };
+    }
+    marginals(psi) {
+      const v = call(OP.marginals2D, this._hdr, ...this.#c(psi));
+      return { x: v.slice(0, this.nx), y: v.slice(this.nx) };
+    }
+    moments(psi) {
+      const [norm, meanX, sigmaX, meanY, sigmaY] = call(OP.moments2D, this._hdr, ...this.#c(psi));
+      return { norm, meanX, sigmaX, meanY, sigmaY };
+    }
+  }
+
+  // --- wells ---
+  class InfiniteWell {
+    constructor({ L, m = 1, hbar = 1 }) {
+      this._p = [L, m, hbar];
+      call(OP.infinite, this._p, 7);
+      Object.assign(this, { L, m, hbar });
+      this.nMin = 1;
+    }
+    k(n) { return one(OP.infinite, this._p, 0, n); }
+    energy(n) { return one(OP.infinite, this._p, 1, n); }
+    psi(n, x) { return scalarOrArray(x, call(OP.infinite, this._p, 2, n, xs(x))); }
+    meanX(n) { return one(OP.infinite, this._p, 3, n); }
+    sigmaX(n) { return one(OP.infinite, this._p, 4, n); }
+    sigmaP(n) { return one(OP.infinite, this._p, 5, n); }
+    xMatrix(i, j) { return one(OP.infinite, this._p, 6, i, j); }
+  }
+
+  class FiniteWell {
+    constructor({ V0, a, m = 1, hbar = 1 }) {
+      this._p = [V0, a, m, hbar];
+      const v = call(OP.finite, this._p, 0);
+      Object.assign(this, { V0, a, m, hbar });
+      this.nMin = 1;
+      this.gamma0 = v[0];
+      this.count = v[1];
+      this._states = [];
+      for (let i = 0; i < this.count; i++) {
+        const [n, parity, E, gamma, l, kappa] = v.slice(2 + 6 * i, 8 + 6 * i);
+        this._states.push(Object.freeze({ n, parity: parity === 0 ? "even" : "odd", E, gamma, l, kappa }));
+      }
+    }
+    boundStates() { return this._states.map((s) => ({ ...s })); }
+    energy(n) { return one(OP.finite, this._p, 1, n); }
+    psi(n, x) { return scalarOrArray(x, call(OP.finite, this._p, 2, n, xs(x))); }
+  }
+
+  class Harmonic {
+    constructor({ omega, m = 1, hbar = 1 }) {
+      this._p = [omega, m, hbar];
+      this.x0 = one(OP.harmonic, this._p, 0);
+      Object.assign(this, { omega, m, hbar });
+      this.nMin = 0;
+    }
+    energy(n) { return one(OP.harmonic, this._p, 1, n); }
+    psi(n, x) { return scalarOrArray(x, call(OP.harmonic, this._p, 2, n, xs(x))); }
+    meanX(n) { return one(OP.harmonic, this._p, 3, n); }
+    sigmaX(n) { return one(OP.harmonic, this._p, 4, n); }
+    sigmaP(n) { return one(OP.harmonic, this._p, 5, n); }
+    xMatrix(i, j) { return one(OP.harmonic, this._p, 6, i, j); }
+  }
+
+  const wells = Object.freeze({
+    infinite: (opts) => new InfiniteWell(opts),
+    finite: (opts) => new FiniteWell(opts),
+    harmonic: (opts) => new Harmonic(opts),
+  });
+
+  // --- scatter ---
+  class Barrier {
+    constructor({ V0, a, m = 1, hbar = 1 }) {
+      this._p = [V0, a, m, hbar];
+      call(OP.barrier, this._p, 3);
+      Object.assign(this, { V0, a, m, hbar });
+    }
+    T(E) { return one(OP.barrier, this._p, 0, E); }
+    R(E) { return one(OP.barrier, this._p, 1, E); }
+    TWide(E) { return one(OP.barrier, this._p, 2, E); }
+  }
+  class Well {
+    constructor({ V0, a, m = 1, hbar = 1 }) {
+      this._p = [V0, a, m, hbar];
+      call(OP.well, this._p, 3);
+      Object.assign(this, { V0, a, m, hbar });
+    }
+    T(E) { return one(OP.well, this._p, 0, E); }
+    R(E) { return one(OP.well, this._p, 1, E); }
+  }
+  class Step {
+    constructor({ V0, m = 1, hbar = 1 }) {
+      this._p = [V0, m, hbar];
+      call(OP.step, this._p, 3);
+      Object.assign(this, { V0, m, hbar });
+    }
+    T(E) { return one(OP.step, this._p, 0, E); }
+    R(E) { return one(OP.step, this._p, 1, E); }
+  }
+  class Piecewise {
+    constructor({ edges, V, m = 1, hbar = 1 }) {
+      this.edges = Array.from(edges, Number);
+      this.V = Array.from(V, Number);
+      this.m = m;
+      this.hbar = hbar;
+      if (this.V.length !== this.edges.length + 1) {
+        throw new RangeError("need at least one edge and V.length == edges.length + 1");
+      }
+      this._p = [m, hbar, this.edges.length, this.edges, this.V];
+      call(OP.piecewise, this._p, 0);
+    }
+    solve(E) {
+      const v = call(OP.piecewise, this._p, 1, E);
+      const p = this._p;
+      return {
+        r: { re: v[0], im: v[1] },
+        t: { re: v[2], im: v[3] },
+        T: v[4],
+        R: v[5],
+        psi: (x) => complexOut(x, call(OP.piecewise, p, 1, E, xs(x)).slice(6)),
+      };
+    }
+  }
+  const scatter = Object.freeze({
+    barrier: (opts) => new Barrier(opts),
+    well: (opts) => new Well(opts),
+    step: (opts) => new Step(opts),
+    piecewise: (opts) => new Piecewise(opts),
+  });
+
+  // --- packets ---
+  class FreeGaussian {
+    constructor({ sigma0, x0 = 0, k0 = 0, m = 1, hbar = 1 }) {
+      this._p = [sigma0, x0, k0, m, hbar];
+      this.sigmaK = one(OP.gaussian, this._p, 0);
+      Object.assign(this, { sigma0, x0, k0, m, hbar });
+    }
+    psi(x, t = 0) { return complexOut(x, call(OP.gaussian, this._p, 1, t, xs(x))); }
+    density(x, t = 0) { return scalarOrArray(x, call(OP.gaussian, this._p, 2, t, xs(x))); }
+    phi(k, t = 0) { return complexOut(k, call(OP.gaussian, this._p, 3, t, xs(k))); }
+    sigma(t = 0) { return one(OP.gaussian, this._p, 4, t); }
+    meanX(t = 0) { return one(OP.gaussian, this._p, 5, t); }
+  }
+  const packets = Object.freeze({ freeGaussian: (opts) => new FreeGaussian(opts) });
+
+  // --- fourier ---
+  class Box {
+    constructor({ a }) {
+      call(OP.box, a, 0);
+      this.a = a;
+    }
+    psi(x) { return scalarOrArray(x, call(OP.box, this.a, 1, xs(x))); }
+    phi(k) { return scalarOrArray(k, call(OP.box, this.a, 2, xs(k))); }
+    seriesCoeff(n, L) {
+      if (!Number.isInteger(n)) throw new RangeError("n must be an integer");
+      return one(OP.box, this.a, 3, n, L);
+    }
+  }
+  const fourier = Object.freeze({ box: (opts) => new Box(opts) });
+
+  // --- superpose ---
+  class Superposition {
+    constructor({ basis, coeffs, normalize = true }) {
+      let head;
+      if (basis instanceof InfiniteWell) head = [0, basis.L, basis.m, basis.hbar, 0];
+      else if (basis instanceof FiniteWell) head = [1, basis.V0, basis.a, basis.m, basis.hbar];
+      else if (basis instanceof Harmonic) head = [2, basis.omega, basis.m, basis.hbar, 0];
+      else throw new RangeError("the wasm build superposes wells made by this module");
+      const c = Array.from(coeffs, cplx);
+      this._p = [head, normalize ? 1 : 0, c.length, c.map((v) => v[0]), c.map((v) => v[1])];
+      const v = call(OP.superpose, this._p, 0);
+      const n = c.length;
+      this.basis = basis;
+      this.nMin = basis.nMin;
+      this.coeffs = Array.from({ length: n }, (_, i) => ({ re: v[i], im: v[n + i] }));
+      this.probabilities = v.slice(2 * n, 3 * n);
+      this.energies = v.slice(3 * n, 4 * n);
+      this.meanEnergy = v[4 * n];
+      this.deltaEnergy = v[4 * n + 1];
+    }
+    psi(x, t = 0) { return complexOut(x, call(OP.superpose, this._p, 1, t, xs(x))); }
+    density(x, t = 0) { return scalarOrArray(x, call(OP.superpose, this._p, 2, t, xs(x))); }
+    psiMap(x, t) {
+      return halves(call(OP.superpose, this._p, 5, t.length, Array.from(t), xs(x)));
+    }
+    meanX(t = 0) { return one(OP.superpose, this._p, 3, t); }
+    beatPeriod(i, j) { return one(OP.superpose, this._p, 4, i, j); }
+  }
+  const superpose = (opts) => new Superposition(opts);
+
+  // --- solve1d ---
+  const gridHeader = (grid) => {
+    if (!(grid instanceof Grid)) throw new RangeError("pass a grid made by this module");
+    return grid._hdr;
+  };
+  function eigen({ V, grid, m = 1, hbar = 1, count = 5 }) {
+    positiveInt({ count });
+    const v = call(OP.eigen, gridHeader(grid), m, hbar, count, V);
+    const n = grid.n;
+    const states = [];
+    for (let i = 0; i < count; i++) states.push(v.slice(count + i * n, count + (i + 1) * n));
+    return { energies: v.slice(0, count), states };
+  }
+  function shoot({ V, grid, E, m = 1, hbar = 1 }) {
+    const v = call(OP.shoot, gridHeader(grid), E, m, hbar, V);
+    return { psi: v.slice(1), mismatch: v[0] };
+  }
+  const condensate1D = ({ V, grid, g, m = 1, hbar = 1 }) => {
+    const v = call(OP.condensate1D, gridHeader(grid), g, m, hbar, V);
+    const [mu, energy, kinetic, potential, interaction] = v;
+    return { psi: v.slice(5), mu, energy, kinetic, potential, interaction };
+  };
+  const solve1d = Object.freeze({ eigen, shoot, condensate: condensate1D });
+
+  // --- solve2d ---
+  const solve2d = Object.freeze({
+    eigen({ V, grid, region = null, m = 1, hbar = 1, count = 5 }) {
+      if (!(grid instanceof Grid2D)) throw new RangeError("solve2d needs a Grid2D");
+      positiveInt({ count });
+      const { size } = grid;
+      for (const [name, a] of [["V", V], ["region", region ?? V]]) {
+        if (a.length !== size) throw new RangeError(`${name} must have one value per grid point (${size})`);
+      }
+      const v = call(OP.eigen2D, grid._hdr, m, hbar, count, region ? 1 : 0, V, region ?? []);
+      return { energies: v.slice(0, count), states: Array.from({ length: count }, (_, k) => v.slice(count + k * size, count + (k + 1) * size)) };
+    },
+  });
+
+  // --- evolve1d ---
+  class SplitStep {
+    constructor({ grid, V, dt, m = 1, hbar = 1, mask = null, g = 0 }) {
+      this.grid = grid;
+      this.dt = dt;
+      this._hdr = gridHeader(grid);
+      this._p = [dt, m, hbar, g];
+      this._v = Float64Array.from(V);
+      this._mask = mask ? Float64Array.from(mask) : null;
+      if (this._v.length !== grid.n) throw new RangeError(`V must have one value per grid point (${grid.n})`);
+      // Construct once to check the arguments now rather than at the first step.
+      this.step(new Float64Array(grid.n), 1);
+    }
+    step(psi, steps = 1) {
+      positiveInt({ steps });
+      const [re, im] = complexParts(psi);
+      const mask = this._mask ? [1, this._v, this._mask] : [0, this._v];
+      return halves(call(OP.splitStep, this._hdr, this._p, steps, ...mask, re, im));
+    }
+  }
+  const absorbingMask = ({ grid, width }) => call(OP.mask, gridHeader(grid), width);
+  class Coupled {
+    constructor({ grid, V, dt, g = 0, m = 1, hbar = 1, mask = null }) {
+      const levels = V.length;
+      if (V.some((row) => row.length !== levels)) throw new RangeError("V must have as many entries in each row as it has rows");
+      const entry = (v) => {
+        if (typeof v === "number" || typeof v.re === "number") return cplx(v).map((x) => new Float64Array(grid.n).fill(x));
+        const parts = complexParts(v);
+        if (parts.some((p) => p.length !== grid.n)) throw new RangeError(`each entry of V must be a number or one value per grid point (${grid.n})`);
+        return parts.map((p) => Float64Array.from(p));
+      };
+      Object.assign(this, { grid, dt, g, m, hbar, levels });
+      this._p = [gridHeader(grid), dt, m, hbar, g];
+      this._v = [...(mask ? [1, Float64Array.from(mask)] : [0]), levels, V.flatMap((row) => Array.from(row, entry))];
+      this.step(Array.from({ length: levels }, () => new Float64Array(grid.n)));
+    }
+    step(psi, steps = 1) {
+      positiveInt({ steps });
+      const waves = Array.from(psi, complexParts);
+      if (waves.length !== this.levels || waves.some((w) => w.some((p) => p.length !== this.grid.n))) {
+        throw new RangeError(`psi must be a list of ${this.levels} waves of ${this.grid.n} values`);
+      }
+      const v = call(OP.coupled, this._p, steps, this._v, waves);
+      const size = 2 * this.grid.n;
+      return waves.map((_, i) => halves(v.slice(i * size, (i + 1) * size)));
+    }
+  }
+  const evolve1d = Object.freeze({ splitStep: (opts) => new SplitStep(opts), coupled: (opts) => new Coupled(opts), absorbingMask });
+
+  // --- evolve2d ---
+  class SplitStep2D {
+    constructor({ grid, V, dt, m = 1, hbar = 1, mask = null, A = null }) {
+      if (!(grid instanceof Grid2D)) throw new RangeError("evolve2d needs a Grid2D");
+      this.grid = grid;
+      this.dt = dt;
+      this._p = [dt, m, hbar];
+      this._v = Float64Array.from(V);
+      this._mask = mask ? Float64Array.from(mask) : null;
+      for (const [name, a] of [["V", this._v], ["mask", this._mask ?? this._v]]) {
+        if (a.length !== grid.size) throw new RangeError(`${name} must have one value per grid point (${grid.size})`);
+      }
+      if (A && (A.length !== 2 || A[0].length !== grid.size || A[1].length !== grid.size)) {
+        throw new RangeError(`A must be a pair of arrays with one value per grid point (${grid.size})`);
+      }
+      this._a = A ? [Float64Array.from(A[0]), Float64Array.from(A[1])] : [];
+      // Construct once to check the arguments now rather than at the first step.
+      this.step(new Float64Array(grid.size), 1);
+    }
+    step(psi, steps = 1, absorbed = null) {
+      positiveInt({ steps });
+      const { size, _hdr } = this.grid;
+      const [re, im] = complexParts(psi);
+      if (re.length !== size) throw new RangeError(`expected ${size} values, got ${re.length}`);
+      if (absorbed && absorbed.length !== size) throw new RangeError(`absorbed must have ${size} values`);
+      const fields = [this._v, ...(this._mask ? [this._mask] : []), ...this._a];
+      const v = call(OP.splitStep2D, _hdr, this._p, steps, this._mask ? 1 : 0, this._a.length ? 1 : 0, ...fields, re, im);
+      if (absorbed && this._mask) for (let q = 0; q < size; q++) absorbed[q] += v[2 * size + q];
+      return { re: v.slice(0, size), im: v.slice(size, 2 * size) };
+    }
+  }
+  const evolve2d = Object.freeze({
+    splitStep: (opts) => new SplitStep2D(opts),
+    absorbingMask: ({ grid, width }) => call(OP.mask2D, grid._hdr, pair(width, "width")),
+    fluxTube({ grid, flux, radius, center = 0, hbar = 1 }) {
+      const v = call(OP.fluxTube, grid._hdr, flux, radius, pair(center, "center"), hbar);
+      return [v.slice(0, grid.size), v.slice(grid.size)];
+    },
+  });
+
+  // --- phase space ---
+  class Cat {
+    constructor({ alpha, phase = 0, kappa = 0, omega = 1, m = 1, hbar = 1 }) {
+      const [re, im] = cplx(alpha);
+      this._p = [re, im, phase, kappa, omega, m, hbar];
+      Object.assign(this, { alpha: { re, im }, phase, kappa, omega, m, hbar, x0: one(OP.cat, this._p, 0) });
+    }
+    amplitude(t = 0) {
+      const [re, im] = call(OP.cat, this._p, 1, t);
+      return { re, im };
+    }
+    coherence(t = 0) { return one(OP.cat, this._p, 2, t); }
+    meanN(t = 0) { return one(OP.cat, this._p, 3, t); }
+    purity(t = 0) { return one(OP.cat, this._p, 4, t); }
+    density(x, t = 0) { return scalarOrArray(x, call(OP.cat, this._p, 5, t, xs(x))); }
+    wigner(x, p, t = 0) { return call(OP.cat, this._p, 6, t, x.length, xs(x), xs(p)); }
+  }
+  const phaseSpace = Object.freeze({
+    wigner({ psi, grid, p, hbar = 1 }) {
+      const [re, im] = complexParts(psi);
+      if (re.length !== grid.n) throw new RangeError(`expected ${grid.n} values, got ${re.length}`);
+      return call(OP.wigner, gridHeader(grid), hbar, re, im, xs(p));
+    },
+    cat: (opts) => new Cat(opts),
+  });
+
+  // --- hydrogen ---
+  class Hydrogen {
+    constructor({ Z = 1, m = 1, k = 1, hbar = 1 } = {}) {
+      this._p = [Z, m, k, hbar];
+      Object.assign(this, { Z, m, k, hbar, a: one(OP.hydrogen, this._p, 0) });
+    }
+    energy(n) { return one(OP.hydrogen, this._p, 1, n); }
+    radial(n, l, r) { return scalarOrArray(r, call(OP.hydrogen, this._p, 2, n, l, xs(r))); }
+    polar(l, m, u) { return scalarOrArray(u, call(OP.hydrogen, this._p, 3, l, m, xs(u))); }
+    psi(state, x, y, z) {
+      if (y.length !== x.length || z.length !== x.length) throw new RangeError("x, y and z must have the same length");
+      return complexOut(x, call(OP.hydrogen, this._p, 4, state, xs(x), xs(y), xs(z)));
+    }
+    meanR(n, l) { return one(OP.hydrogen, this._p, 5, n, l); }
+    rMatrix(n1, l1, n2, l2) { return one(OP.hydrogen, this._p, 6, n1, l1, n2, l2); }
+    positionMatrix(s1, s2) {
+      const v = call(OP.hydrogen, this._p, 7, s1, s2);
+      return [0, 2, 4].map((i) => ({ re: v[i], im: v[i + 1] }));
+    }
+  }
+  const hydrogen = (opts) => new Hydrogen(opts);
+
+  // --- qubit and bell ---
+  const qubit = Object.freeze({
+    bloch: (c0, c1) => Array.from(call(OP.qubit, 0, cplx(c0), cplx(c1))),
+    rotate: (v, { omega = 0, delta = 0, phase = 0, t }) => Array.from(call(OP.qubit, 1, Array.from(v), omega, delta, phase, t)),
+    rabi: ({ omega, delta = 0, t }) => one(OP.qubit, 2, omega, delta, t),
+    ramsey: ({ omega, delta = 0, wait }) => one(OP.qubit, 3, omega, delta, wait),
+    p1: (v) => one(OP.qubit, 4, Array.from(v)),
+  });
+  const bell = Object.freeze({
+    correlation: (a, b, visibility = 1) => one(OP.bell, 0, a, b, visibility),
+    probabilities(a, b, visibility = 1) {
+      const [pp, pm, mp, mm] = call(OP.bell, 1, a, b, visibility);
+      return { pp, pm, mp, mm };
+    },
+    localCorrelation: (a, b) => one(OP.bell, 2, a, b),
+    chsh(E) {
+      if (E.length !== 4) throw new RangeError("chsh needs four correlations");
+      return one(OP.bell, 3, Array.from(E));
+    },
+    estimate(counts) {
+      if (counts.length !== 4 || counts.some((row) => row.length !== 4)) throw new RangeError("estimate needs four rows of four counts");
+      const v = Array.from(call(OP.bell, 4, counts.map((row) => Array.from(row))));
+      return { E: v.slice(0, 4), sigmaE: v.slice(4, 8), S: v[8], sigmaS: v[9] };
+    },
+  });
+
+  // --- the eraser and ghost imaging ---
+  class Slits {
+    constructor({ separation, width, wavelength = 1, distance = 1 }) {
+      this._p = [separation, width, wavelength, distance];
+      Object.assign(this, { separation, width, wavelength, distance, fringe: one(OP.eraser, 2, this._p) });
+    }
+    total(x) { return scalarOrArray(x, call(OP.eraser, 3, this._p, xs(x))); }
+    joint(x, { theta, phase = 0, coherence = 1 }) {
+      const v = call(OP.eraser, 4, this._p, theta, phase, coherence, xs(x));
+      return { plus: scalarOrArray(x, v.slice(0, v.length / 2)), minus: scalarOrArray(x, v.slice(v.length / 2)) };
+    }
+  }
+  const eraser = Object.freeze({
+    slits: (opts) => new Slits(opts),
+    visibility: (theta, coherence = 1) => one(OP.eraser, 0, theta, coherence),
+    distinguishability: (theta) => one(OP.eraser, 1, theta),
+  });
+  const planeOf = (plane) => {
+    const at = ["position", "momentum"].indexOf(plane);
+    if (at < 0) throw new RangeError(`plane must be "position" or "momentum", got ${plane}`);
+    return at;
+  };
+  const rectangles = (rects) => {
+    if (rects.some((r) => r.length !== 4)) throw new RangeError("a rectangle is [x0, x1, y0, y1]");
+    return rects.map((r) => Array.from(r));
+  };
+  class PairSource {
+    constructor(kind, { delta, spread }) {
+      this._p = [kind, delta, spread];
+      this.product = one(OP.ghost, this._p, 0);
+    }
+    parts(plane) {
+      const v = call(OP.ghost, this._p, 1, planeOf(plane));
+      return Array.from({ length: v.length / 3 }, (_, i) => ({ weight: v[3 * i], var: v[3 * i + 1], cov: v[3 * i + 2] }));
+    }
+    joint(plane, first, second) { return one(OP.ghost, this._p, 2, planeOf(plane), first, second); }
+    beam(plane, x, y) { return call(OP.ghost, this._p, 3, planeOf(plane), x.length, xs(x), xs(y)); }
+    click(plane, rects) { return one(OP.ghost, this._p, 4, planeOf(plane), rectangles(rects)); }
+    image(plane, rects, x, y) { return call(OP.ghost, this._p, 5, planeOf(plane), x.length, xs(x), y.length, xs(y), rectangles(rects)); }
+  }
+  const ghost = Object.freeze({
+    entangled: (opts) => new PairSource(0, opts),
+    classical: (opts) => new PairSource(1, opts),
+    thermal: (opts) => new PairSource(2, opts),
+  });
+
+  // --- paths ---
+  const thirds = (v) => {
+    const n = v.length / 3;
+    return [v.slice(0, n), v.slice(n)];
+  };
+  const complexOne = (v) => ({ re: v[0], im: v[1] });
+  class Free {
+    constructor({ t, m = 1, hbar = 1 }) {
+      this._p = [t, m, hbar];
+      Object.assign(this, { t, m, hbar });
+      call(OP.paths, 2, this._p, 0); // checks the numbers
+    }
+    action(a, b) { return scalarOrArray(b, thirds(call(OP.paths, 2, this._p, a, xs(b)))[0]); }
+    kernel(a, b) { return complexOut(b, thirds(call(OP.paths, 2, this._p, a, xs(b)))[1]); }
+  }
+  class Kinked {
+    constructor({ t1, t2, m = 1, hbar = 1 }) {
+      this._p = [t1, t2, m, hbar];
+      Object.assign(this, { t1, t2, m, hbar, zone: one(OP.paths, 3, this._p), whole: new Free({ t: t1 + t2, m, hbar }) });
+    }
+    straight(a, b) { return one(OP.paths, 4, this._p, a, b); }
+    action(a, y, b) { return scalarOrArray(y, thirds(call(OP.paths, 5, this._p, a, b, xs(y)))[0]); }
+    arrow(a, y, b) { return complexOut(y, thirds(call(OP.paths, 5, this._p, a, b, xs(y)))[1]); }
+    opening(a, b, y0, y1) { return complexOne(call(OP.paths, 6, this._p, a, b, y0, y1)); }
+  }
+  const paths = Object.freeze({
+    free: (opts) => new Free(opts),
+    kinked: (opts) => new Kinked(opts),
+    action({ x, dt, m = 1, V = null }) {
+      if (V && V.length !== x.length) throw new RangeError(`V must have one value per point of the path (${x.length})`);
+      return one(OP.paths, 1, dt, m, x.length, xs(x), V ? xs(V) : []);
+    },
+    meanArrow: ({ kinks, spread }) => complexOne(call(OP.paths, 0, kinks, spread)),
+  });
+
+  // --- two particles at a beam splitter ---
+  const hom = Object.freeze({
+    overlap: (delay, { sigma, detuning = 0, angle = 0, purity = 1 }) => scalarOrArray(delay, call(OP.hom, 0, sigma, detuning, angle, purity, xs(delay))),
+    probabilities(overlap, { reflectivity = 0.5, statistics = "bosons" } = {}) {
+      const kind = ["bosons", "fermions"].indexOf(statistics);
+      if (kind < 0) throw new RangeError(`statistics must be "bosons" or "fermions", got ${statistics}`);
+      const [coincidence, first, second] = call(OP.hom, 1, overlap, reflectivity, kind);
+      return { coincidence, first, second };
+    },
+    visibility: (overlap, { reflectivity = 0.5 } = {}) => one(OP.hom, 2, overlap, reflectivity),
+    classical: (overlap, { reflectivity = 0.5 } = {}) => one(OP.hom, 3, overlap, reflectivity),
+  });
+
+  // --- quantum reference frames ---
+  const frames = Object.freeze({
+    change: (psi) => halves(call(OP.frames, 0, ...complexParts(psi))),
+    purity: (psi) => one(OP.frames, 1, ...complexParts(psi)),
+  });
+
+  // --- a lattice, and a force along it ---
+  class Optical {
+    constructor({ depth, d = 1, m = 1, hbar = 1 }) {
+      this._p = [depth, d, m, hbar];
+      const [recoil, width, gap] = call(OP.lattice, this._p, 0);
+      Object.assign(this, { depth, d, m, hbar, recoil, width, gap });
+    }
+    potential(x) { return scalarOrArray(x, call(OP.lattice, this._p, 1, xs(x))); }
+    energy(k, band = 0) { return scalarOrArray(k, call(OP.lattice, this._p, 2, band, xs(k))); }
+    velocity(k, band = 0) { return scalarOrArray(k, call(OP.lattice, this._p, 3, band, xs(k))); }
+    blochPeriod(force) { return call(OP.lattice, this._p, 4, force)[0]; }
+    swing(force) { return call(OP.lattice, this._p, 4, force)[1]; }
+    zener(force) { return call(OP.lattice, this._p, 4, force)[2]; }
+    packet({ grid, x0 = 0, sigma = 1, k0 = 0, band = 0 }) {
+      return halves(call(OP.lattice, this._p, 5, gridHeader(grid), x0, sigma, k0, band));
+    }
+    populations(psi, grid, count = 3) { return call(OP.lattice, this._p, 6, gridHeader(grid), count, ...complexParts(psi)); }
+  }
+  const lattice = Object.freeze({ optical: (opts) => new Optical(opts) });
+
+  // --- Grover's search, Shor's algorithm and a trapped-ion gate ---
+  class Search {
+    constructor({ items, marked = 1 }) {
+      this._p = [items, marked];
+      const [angle, best] = call(OP.grover, this._p, 0);
+      Object.assign(this, { items, marked, angle, best });
+    }
+    amplitudes(steps) {
+      const [a, b, c, d] = call(OP.grover, this._p, 1, steps);
+      return { marked: { re: a, im: c }, rest: { re: b, im: d } };
+    }
+    success(steps) { return one(OP.grover, this._p, 2, steps); }
+    classical(looks) { return one(OP.grover, this._p, 3, looks); }
+  }
+  const grover = Object.freeze({ search: (opts) => new Search(opts) });
+
+  class Register {
+    constructor({ period, qubits }) {
+      this._p = [period, qubits];
+      one(OP.shor, 7, this._p, 0); // refuses what cannot be
+      Object.assign(this, { period, qubits, size: 2 ** qubits });
+    }
+    teeth(offset = 0) { return one(OP.shor, 7, this._p, offset); }
+    amplitude(reading, { offset = 0, teeth = null } = {}) {
+      if (teeth !== null) positiveInt({ teeth });
+      return complexOne(call(OP.shor, 8, this._p, reading, offset, teeth ?? 0));
+    }
+    probability(reading) { return one(OP.shor, 9, this._p, reading); }
+    probabilities() { return call(OP.shor, 10, this._p); }
+  }
+  const shor = Object.freeze({
+    power: ({ base, exponent, modulus }) => one(OP.shor, 0, base, exponent, modulus),
+    order: ({ base, modulus }) => one(OP.shor, 1, base, modulus),
+    qubits: ({ modulus }) => one(OP.shor, 2, modulus),
+    register: (opts) => new Register(opts),
+    convergents({ reading, qubits, modulus }) {
+      const v = call(OP.shor, 3, reading, qubits, modulus);
+      return Array.from({ length: v.length / 2 }, (_, i) => [v[2 * i], v[2 * i + 1]]);
+    },
+    period: ({ reading, qubits, base, modulus }) => one(OP.shor, 4, reading, qubits, base, modulus),
+    factors: ({ base, period, modulus }) => Array.from(call(OP.shor, 5, base, period, modulus)),
+    chance: ({ base, modulus, qubits = shor.qubits({ modulus }) }) => one(OP.shor, 6, base, modulus, qubits),
+  });
+
+  class Gate {
+    constructor({ coupling, detuning, nbar = 0, heating = 0 }) {
+      this._p = [coupling, detuning, nbar, heating];
+      const [radius, loopTime] = call(OP.ions, 1, this._p);
+      Object.assign(this, { coupling, detuning, nbar, heating, radius, loopTime });
+    }
+    displacement(t) {
+      const v = call(OP.ions, 2, this._p, xs(t));
+      return typeof t === "number" ? complexOne(v) : halves(v);
+    }
+    phase(t) { return scalarOrArray(t, call(OP.ions, 3, this._p, xs(t))); }
+    blur(t) { return scalarOrArray(t, call(OP.ions, 4, this._p, xs(t))); }
+    populations(t) {
+      const [both0, odd, both1] = call(OP.ions, 5, this._p, t);
+      return { both0, odd, both1 };
+    }
+    fidelity(t) { return one(OP.ions, 6, this._p, t); }
+  }
+  const ions = Object.freeze({
+    gate: (opts) => new Gate(opts),
+    design({ coupling, loops = 1 }) {
+      const [detuning, time] = call(OP.ions, 0, coupling, loops);
+      return { detuning, time };
+    },
+  });
+
+  // --- the quantum Zeno effect ---
+  class Decay {
+    constructor({ rate, width, detuning = 0 }) {
+      this._p = [rate, width, detuning];
+      const [golden, zenoTime] = call(OP.zeno, 2, this._p);
+      Object.assign(this, { rate, width, detuning, golden, zenoTime });
+    }
+    amplitude(t) { return complexOne(call(OP.zeno, 3, this._p, t)); }
+    survival(t) {
+      const { re, im } = halves(call(OP.zeno, 3, this._p, xs(t)));
+      return scalarOrArray(t, re.map((v, i) => v * v + im[i] * im[i]));
+    }
+    watched(t, n) { return one(OP.zeno, 4, this._p, t, n); }
+    watchedRate(interval) { return one(OP.zeno, 5, this._p, interval); }
+  }
+  const zeno = Object.freeze({
+    driven: ({ n, angle = Math.PI }) => one(OP.zeno, 0, n, angle),
+    population: ({ n, angle = Math.PI }) => one(OP.zeno, 1, n, angle),
+    decay: (opts) => new Decay(opts),
+  });
+
+  // --- atoms that arrive together or apart ---
+  const hbt = Object.freeze({
+    length: ({ size, t, m = 1, hbar = 1 }) => one(OP.hbt, 0, size, t, m, hbar),
+    g2(distance, { length, statistics = "bosons", blur = 0, axes = 1 }) {
+      const kind = ["bosons", "fermions", "coherent"].indexOf(statistics);
+      if (kind < 0) throw new RangeError(`statistics must be one of bosons, fermions, coherent, got ${statistics}`);
+      return scalarOrArray(distance, call(OP.hbt, 1, length, kind, blur, axes, xs(distance)));
+    },
+    filling: ({ density, length, axes = 1 }) => one(OP.hbt, 2, density, length, axes),
+  });
+
+  // --- a spin of any size ---
+  const spin = Object.freeze({
+    matrices(j) {
+      const [x, y, z] = parted(call(OP.spin, 7, j), 3);
+      return { x, y, z };
+    },
+    rotation: ({ j, angle }) => call(OP.spin, 0, j, angle),
+    kernel: (j, s = 0) => call(OP.spin, 1, j, s),
+    twisted: ({ n, angle }) => halves(call(OP.spin, 2, n, angle)),
+    twist({ n, angle }) {
+      const [mean, least, most, tilt, wineland] = call(OP.spin, 3, n, angle);
+      return { mean, least, most, tilt, wineland };
+    },
+    evolve(state, { t, field = [0, 0, 0], twist = [[0, 0, 0], [0, 0, 0], [0, 0, 0]] }) {
+      if (field.length !== 3 || twist.length !== 3 || twist.some((row) => row.length !== 3)) throw new RangeError("field is three numbers, and twist three rows of three");
+      return halves(call(OP.spin, 4, Number(t), field, twist, complexParts(state)));
+    },
+    moments(state) {
+      const v = Array.from(call(OP.spin, 5, complexParts(state)));
+      return { arrow: v.slice(0, 3), spread: [3, 6, 9].map((i) => v.slice(i, i + 3)) };
+    },
+    squeezing(state) {
+      const [mean, least, most, tilt, wineland, fisher] = call(OP.spin, 6, complexParts(state));
+      return { mean, least, most, tilt, wineland, fisher };
+    },
+  });
+
+  // --- a condensate ---
+  class Trap {
+    constructor({ atoms, axial, radial, a = 0, m = 1, hbar = 1 }) {
+      this._p = [atoms, axial, radial, a, m, hbar];
+      const [omega, length, kTc, eta] = call(OP.condensate, 1, this._p);
+      Object.assign(this, { atoms, axial, radial, a, m, hbar, omega, length, kTc, eta });
+    }
+    chemical(share) { return one(OP.condensate, 8, this._p, share); }
+    fraction(t) { return one(OP.condensate, 2, this._p, t); }
+    fugacity(t) { return one(OP.condensate, 3, this._p, t); }
+    scales(flight) { return Array.from(call(OP.condensate, 4, this._p, flight)); }
+    cloud(t, flight = 0) { return Array.from(call(OP.condensate, 5, this._p, t, flight)); }
+    core(t, flight = 0) { return Array.from(call(OP.condensate, 6, this._p, t, flight)); }
+    column(x, y, { t, flight = 0 }) {
+      const { re, im } = halves(call(OP.condensate, 7, this._p, t, flight, x.length, xs(x), xs(y)));
+      return { thermal: re, core: im };
+    }
+  }
+  const condensate = Object.freeze({
+    trap: (opts) => new Trap(opts),
+    polylog: (order, z) => scalarOrArray(z, call(OP.condensate, 0, order, xs(z))),
+  });
+
+  // --- teleportation ---
+  const arrowOf = (v) => {
+    if (v.length !== 3) throw new RangeError("a state is an arrow of three numbers, no longer than 1");
+    return xs(v);
+  };
+  const teleport = Object.freeze({
+    arrows(v, { quality = 1 } = {}) {
+      const out = Array.from(call(OP.teleport, 0, arrowOf(v), quality));
+      return [0, 3, 6, 9].map((i) => out.slice(i, i + 3));
+    },
+    fix: (v, answer) => Array.from(call(OP.teleport, 1, arrowOf(v), answer)),
+    fidelity: (quality = 1) => one(OP.teleport, 2, quality),
+  });
+
+  // --- Bragg pulses ---
+  const SHAPES = ["gaussian", "sine", "square", "sinc", "reburp"];
+  /** The states of an answer that holds `n` of them: from −(n − 1) up, in steps of 2. */
+  const orders = (n) => Float64Array.from({ length: n }, (_, i) => 2 * i - n + 1);
+  class BraggPulse {
+    constructor({ order, rabi, width, shape = "gaussian", step = 0.05, zeros = 3, tones = [[1, 0, 0]] }) {
+      const kind = SHAPES.indexOf(shape);
+      if (kind < 0) throw new RangeError(`shape must be one of ${SHAPES.join(", ")}, got ${shape}`);
+      tones = Array.from(tones ?? [], (it) => Array.from(it ?? []));
+      if (!tones.length || !tones.every((it) => it.length === 3 && it.every(Number.isFinite))) throw new RangeError("tones must be one or more of [share, rate, phase]");
+      this._p = [order, rabi, width, kind, step, zeros, tones.length, ...tones];
+      const [start, end, area] = call(OP.bragg, 2, this._p);
+      Object.assign(this, { order, rabi, width, shape, step, zeros, tones, start, end, area });
+    }
+    envelope(t) { return scalarOrArray(t, call(OP.bragg, 3, this._p, xs(t))); }
+    drive(t) { return complexOut(t, call(OP.bragg, 7, this._p, xs(t))); }
+    amplitudes(offset = 0, t = this.end) {
+      const v = halves(call(OP.bragg, 4, this._p, offset, t));
+      return { orders: orders(v.re.length), ...v };
+    }
+    transfer(offset = 0) { return scalarOrArray(offset, call(OP.bragg, 5, this._p, xs(offset))); }
+    trace(times, offset = 0) {
+      const v = call(OP.bragg, 6, this._p, offset, xs(times));
+      const n = times.length ? v.length / times.length : this.amplitudes(offset, this.start).re.length;
+      return { orders: orders(n), rows: Array.from(times, (_, i) => v.slice(i * n, (i + 1) * n)) };
+    }
+  }
+  const bragg = Object.freeze({
+    pulse: (opts) => new BraggPulse(opts),
+    effectiveRabi: ({ order, rabi }) => one(OP.bragg, 0, order, rabi),
+    twoLevel: ({ order, rabi, time, offset = 0 }) => scalarOrArray(offset, call(OP.bragg, 1, order, rabi, time, xs(offset))),
+  });
+
+  // --- small matrices ---
+  /** A state or a matrix as the module reads it: a count, the real parts, the imaginary ones. */
+  const numbers = (v) => {
+    const [re, im] = complexParts(v);
+    if (re.length !== im.length) throw new RangeError("there must be as many imaginary parts as real ones");
+    return [re.length, Array.from(re), Array.from(im)];
+  };
+  /** An answer that holds so many states or matrices. */
+  const parted = (v, count) => {
+    const size = v.length / count;
+    return Array.from({ length: count }, (_, i) => halves(v.slice(i * size, (i + 1) * size)));
+  };
+  const matrix = Object.freeze({
+    eigh(H) {
+      const v = call(OP.matrix, 0, numbers(H));
+      const n = numbers(H)[0] ** 0.5;
+      return { values: v.slice(0, n), vectors: halves(v.slice(n)) };
+    },
+    evolve({ H, psi, t, hbar = 1 }) {
+      const v = call(OP.matrix, 1, numbers(H), numbers(psi), hbar, xs(t));
+      return typeof t === "number" ? halves(v) : parted(v, t.length);
+    },
+    kron: (A, B) => halves(call(OP.matrix, 2, numbers(A), numbers(B))),
+    multiply: (A, B) => halves(call(OP.matrix, 3, numbers(A), numbers(B))),
+    dagger: (A) => halves(call(OP.matrix, 4, numbers(A))),
+    sum: (terms) => halves(call(OP.matrix, 5, terms.length, terms.map(([factor, A]) => [cplx(factor), numbers(A)]))),
+  });
+
+  // --- density matrices ---
+  const listed = (v) => [typeof v === "number" ? 1 : v.length, xs(v)];
+  const density = Object.freeze({
+    pure: (psi) => halves(call(OP.density, 0, numbers(psi))),
+    partialTrace: (rho, { dims, keep }) => halves(call(OP.density, 1, numbers(rho), listed(dims), listed(keep))),
+    reduce: (psi, { dims, keep }) => halves(call(OP.density, 2, numbers(psi), listed(dims), listed(keep))),
+    expect: (rho, A) => complexOne(call(OP.density, 3, numbers(rho), numbers(A))),
+    purity: (rho) => one(OP.density, 4, numbers(rho)),
+    entropy: (rho, { base = 2 } = {}) => one(OP.density, 5, numbers(rho), base),
+    concurrence: (psi) => one(OP.density, 6, numbers(psi)),
+  });
+
+  // --- loss, heat and single runs ---
+  const system = (H, jumps, hbar) => [hbar, numbers(H), jumps.length, Array.from(jumps, numbers)];
+  const inOrder = (times) => {
+    const t = Array.from(times, Number);
+    if (!t.every((v, i) => Number.isFinite(v) && v >= (i ? t[i - 1] : 0))) throw new RangeError("times must be a list of times from 0 on that never go back");
+    return t;
+  };
+  const drawn = (random) => {
+    const v = random();
+    if (!(v >= 0 && v < 1)) throw new RangeError(`random must give numbers from 0 up to but not 1, got ${v}`);
+    return v;
+  };
+  const lindblad = Object.freeze({
+    evolve: ({ H, jumps, rho, times, hbar = 1 }) => parted(call(OP.lindblad, 0, system(H, jumps, hbar), numbers(rho), inOrder(times)), times.length),
+    steady: ({ H, jumps, hbar = 1 }) => halves(call(OP.lindblad, 1, system(H, jumps, hbar))),
+    stepper({ H, jumps, dt, hbar = 1 }) {
+      const all = system(H, jumps, hbar);
+      call(OP.lindblad, 7, all, dt);
+      return Object.freeze({ dt, step: (rho, steps = 1) => halves(call(OP.lindblad, 2, all, numbers(rho), dt, steps)) });
+    },
+    trajectory({ H, jumps, psi, times, random, hbar = 1 }) {
+      const all = system(H, jumps, hbar);
+      let at = halves(call(OP.lindblad, 3, all, numbers(psi)));
+      let now = 0;
+      const [states, clicks] = [[], []];
+      const until = inOrder(times);
+      let least = drawn(random);
+      for (const t of until) {
+        for (;;) {
+          const v = call(OP.lindblad, 4, all, numbers(at), now, t, least);
+          [now, at] = [v[1], halves(v.slice(2))];
+          if (v[0] === 0) break;
+          const after = call(OP.lindblad, 5, all, numbers(at), drawn(random));
+          at = halves(after.slice(1));
+          clicks.push({ t: now, jump: after[0] });
+          least = drawn(random);
+        }
+        states.push(halves(call(OP.lindblad, 6, all, numbers(at), t)));
+      }
+      return { states, clicks };
+    },
+  });
+
+  // --- number states ---
+  const cut = (v) => ({ ...halves(v.slice(1)), lost: v[0] });
+  const fock = Object.freeze({
+    lower: (size) => halves(call(OP.fock, 0, size)),
+    poisson: (mean, n) => scalarOrArray(n, call(OP.fock, 1, mean, listed(n))),
+    coherent: (alpha, size) => cut(call(OP.fock, 2, cplx(alpha), size)),
+    modes: (sizes) => parted(call(OP.fock, 3, listed(sizes)), listed(sizes)[0]),
+    beamSplitter: (psi, { sizes, theta, phase = 0 }) => cut(call(OP.fock, 4, theta, phase, listed(sizes), numbers(psi))),
+    fermions: (modes) => parted(call(OP.fock, 5, modes), modes),
+  });
+
+  // --- an atom in a cavity ---
+  class JaynesCummings {
+    constructor({ g, delta = 0, hbar = 1 }) {
+      Object.assign(this, { g, delta, hbar });
+      this.rabi(0);
+    }
+    rabi(n) { return one(OP.cavity, 0, this.g, this.delta, this.hbar, n); }
+    levels(n) { return Array.from(call(OP.cavity, 1, this.g, this.delta, this.hbar, n)); }
+    excited(amplitudes, t) { return scalarOrArray(t, call(OP.cavity, 2, this.g, this.delta, this.hbar, numbers(amplitudes), xs(t))); }
+  }
+  const cavity = Object.freeze({ jaynesCummings: (opts) => new JaynesCummings(opts) });
+
+  // --- a few levels whose matrix changes ---
+  const levels = Object.freeze({
+    evolve({ H, psi, times, hbar = 1, start = 0, step = null }) {
+      if (step !== null && !(step > 0)) throw new RangeError(`step must be positive, got ${step}`);
+      const n = numbers(psi)[0];
+      const one = Float64Array.from({ length: n * n }, (_, q) => (q % (n + 1) === 0 ? 1 : 0));
+      let state = halves(call(OP.matrix, 1, numbers(one), numbers(psi), 1, 0)); // which checks it
+      const first = call(OP.levels, 0, hbar, start, step ?? 0, Array.from(times));
+      let [pace, nodes] = [first.slice(0, 4), Array.from(first.slice(4))];
+      return Array.from(times, (until) => {
+        while (pace[0] < until) {
+          const d = Math.min(pace[1], until - pace[0]);
+          const v = call(OP.levels, 1, pace, until, hbar, numbers(state), nodes.map((s) => numbers(H(pace[0] + d * s))));
+          pace = v.slice(1, 5);
+          if (v[0]) state = halves(v.slice(5));
+        }
+        return { re: state.re.slice(), im: state.im.slice() };
+      });
+    },
+    follow({ H, values }) {
+      const places = Array.from(values);
+      if (!places.length || !places.every(Number.isFinite)) throw new RangeError("values must be a list of finite numbers");
+      const at = (x) => matrix.eigh(H(x));
+      const given = ({ values: w, vectors: u }) => [w.length, w, u.re, u.im];
+      const near = (a, b) => call(OP.levels, 3, a.values.length, a.values, b.values);
+      const lineUp = (old, next, close) => {
+        const v = call(OP.levels, 2, given(old), given(next), close);
+        const n = next.values.length;
+        return { sure: v[0] === 1, values: v.slice(1, n + 1), vectors: halves(v.slice(n + 1)) };
+      };
+      const go = (a, here, b, there, close) => {
+        const next = lineUp(here, there, close);
+        const middle = (a + b) / 2;
+        if (next.sure || !(Math.min(a, b) < middle && middle < Math.max(a, b))) return next;
+        return go(middle, go(a, here, middle, at(middle), close), b, there, close);
+      };
+      let here = at(places[0]);
+      const [close, equal] = near(here, here);
+      if (places.length > 1 && equal) here = lineUp(at(places[0] + 1e-4 * (places[1] - places[0])), here, close);
+      const out = [here];
+      for (let i = 1; i < places.length; i++) {
+        const there = at(places[i]);
+        out.push(go(places[i - 1], out[i - 1], places[i], there, near(out[i - 1], there)[0]));
+      }
+      return { values: out.map((v) => v.values), vectors: out.map((v) => v.vectors) };
+    },
+  });
+
+  // --- bosons on a few sites ---
+  class Chain {
+    constructor({ atoms, sites, J = 1, U = 0, ring = false, hbar = 1 }) {
+      positiveInt({ atoms, sites });
+      Object.assign(this, { atoms, sites, J, U, ring, hbar });
+      this._p = [atoms, sites, J, U, ring ? 1 : 0, hbar];
+      const all = Array.from(this._ask(1));
+      this.states = Array.from({ length: all.length / sites }, (_, i) => all.slice(i * sites, (i + 1) * sites));
+    }
+    _ask(what, ...parts) { return call(OP.hubbard, what, this._p, ...parts); }
+    ground() {
+      const v = this._ask(2);
+      return { energy: v[0], psi: v.slice(1) };
+    }
+    evolve(psi, t) {
+      const v = this._ask(3, numbers(psi), xs(t));
+      return typeof t === "number" ? halves(v) : parted(v, t.length);
+    }
+    numbers(psi) { return this._ask(4, numbers(psi)); }
+    variance(psi) { return this._ask(5, numbers(psi)); }
+    coherence(psi) { return halves(this._ask(6, numbers(psi))); }
+    momentum(psi, k) { return scalarOrArray(k, this._ask(7, numbers(psi), xs(k))); }
+  }
+  const hubbard = Object.freeze({
+    chain: (opts) => new Chain(opts),
+    lobe: (mu, { filling = 1 } = {}) => scalarOrArray(mu, call(OP.hubbard, 0, filling, xs(mu))),
+  });
+
+  // --- errors carried through a calculation: f runs here, and where to ask it and what the answers say comes from the core ---
+  const rowsOf = (v, long) => Array.from({ length: v.length / long }, (_, i) => v.slice(i * long, (i + 1) * long));
+  const evenDraw = (random) => {
+    const v = random();
+    if (!(v >= 0 && v < 1)) throw new RangeError(`random must give numbers from 0 up to but not 1, got ${v}`);
+    return v;
+  };
+  const uncertainty = Object.freeze({
+    covariance(errors, correlation) {
+      const n = errors.length;
+      const rows = Array.from(correlation, (row) => Array.from(row));
+      if (rows.length !== n || rows.some((row) => row.length !== n)) {
+        throw new RangeError("correlation must be a square matrix, as large as errors is long, with 1 on its diagonal");
+      }
+      return rowsOf(call(OP.uncertainty, 0, n, Array.from(errors), rows), n);
+    },
+    propagate(f, values, errors, { method = "auto", tolerance = 0.1, samples = 2000, random = Math.random } = {}) {
+      if (!["auto", "derivative", "sampling"].includes(method)) throw new RangeError(`method must be "auto", "derivative" or "sampling", got ${method}`);
+      if (!(tolerance >= 0)) throw new RangeError(`tolerance must not be negative, got ${tolerance}`);
+      if (!Number.isInteger(samples) || samples < 10) throw new RangeError(`samples must be a whole number from 10, got ${samples}`);
+      const x = typeof values === "number" ? [values] : Array.from(values);
+      const e = typeof errors === "number" ? [errors] : Array.from(errors);
+      const n = x.length;
+      const matrix = e.some((row) => typeof row !== "number");
+      if (e.length !== n || (matrix && e.some((row) => row.length !== n))) {
+        throw new RangeError("errors must hold one number for each value, or be their covariance matrix, as a list of rows");
+      }
+      const inputs = [n, x, matrix ? 1 : 0, matrix ? e.map((row) => Array.from(row)) : e];
+      let count = null;
+      const ask = (at) => {
+        const got = f(...at);
+        const list = typeof got === "number" ? [got] : ArrayBuffer.isView(got) || Array.isArray(got) ? Array.from(got) : [];
+        if (list.length === 0 || !list.every((v) => typeof v === "number")) throw new RangeError("f must give a real number or a list of them");
+        count ??= typeof got === "number" ? -1 : list.length;
+        if (count !== (typeof got === "number" ? -1 : list.length)) throw new RangeError("f must give as many numbers each time");
+        return list;
+      };
+      const finite = (at) => {
+        const list = ask(at);
+        if (!list.every(Number.isFinite)) throw new RangeError(`f gives ${list} at ${at}, which lies within the errors`);
+        return list;
+      };
+      const plan = call(OP.uncertainty, method === "sampling" ? 5 : 1, inputs);
+      const points = rowsOf(plan.slice(1), n);
+      const centre = Float64Array.from(finite(points[0]));
+      const q = centre.length;
+      const list = (v) => (count === -1 ? v[0] : v);
+      const square = (v) => (count === -1 ? v[0] : rowsOf(v, q));
+      let told = { nonlinearity: null, linear: null, contributions: null };
+      if (method !== "sampling") {
+        const near = [Array.from(centre), ...points.slice(1, plan[0]).map(finite)];
+        let far = [];
+        try {
+          far = points.slice(plan[0]).map(ask);
+        } catch (error) {
+          if (!(error instanceof RangeError)) throw error; // f does not accept what lies within the errors
+        }
+        const v = call(OP.uncertainty, 2, inputs, q, near.length, far.length === points.length - plan[0] ? 1 : 0, near, far);
+        const [sigma, stray, share] = rowsOf(v.slice(0, 3 * q), q);
+        const each = v.slice(3 * q, (3 + n) * q);
+        const linear = share.every((s) => s <= tolerance);
+        told = { nonlinearity: list(share), linear, contributions: count === -1 ? each : rowsOf(each, q) };
+        if (linear || method === "derivative") {
+          return {
+            value: list(centre), sigma: list(sigma), low: list(centre.map((c, o) => c - sigma[o])), high: list(centre.map((c, o) => c + sigma[o])), mean: list(centre),
+            method: "derivative", sigmaError: list(stray), ...told, covariance: square(v.slice((3 + n) * q)),
+          };
+        }
+      }
+      const draws = Float64Array.from({ length: 2 * Math.ceil((samples * n) / 2) }, () => evenDraw(random));
+      const v = call(OP.uncertainty, 4, q, rowsOf(call(OP.uncertainty, 3, inputs, samples, draws), n).map(finite));
+      const [mean, sigma, low, high, known] = rowsOf(v.slice(0, 5 * q), q).map(list);
+      return { value: list(centre), sigma, low, high, mean, method: "sampling", sigmaError: known, ...told, covariance: square(v.slice(5 * q)) };
+    },
+  });
+
+  // --- textbook conventions ---
+  class FourierConvention {
+    constructor(v) {
+      [this.factor, this.scale, this.inverse, this.weight] = v;
+    }
+    _other(to, axis, phi) {
+      const at = xs(axis);
+      const whole = phi.re !== undefined;
+      const [re, im] = whole ? [xs(phi.re), xs(phi.im)] : [xs(phi), at.map(() => 0)];
+      const v = call(OP.conventions, 2, this.factor, this.scale, to, at.length, at, re, im);
+      const out = complexOut(axis, v.slice(at.length));
+      return [scalarOrArray(axis, v.slice(0, at.length)), whole ? out : out.re];
+    }
+    fromCore(k, phi) {
+      const [q, out] = this._other(0, k, phi);
+      return { q, phi: out };
+    }
+    toCore(q, phi) {
+      const [k, out] = this._other(1, q, phi);
+      return { k, phi: out };
+    }
+  }
+  class PlacedInfiniteWell {
+    constructor({ size, layout = "from_zero", m = 1, hbar = 1 }) {
+      this._p = [3, size, text("layout", layout), m, hbar];
+      const [left, right, shift] = this._ask(7);
+      Object.assign(this, { core: new InfiniteWell({ L: right - left, m, hbar }), left, right, shift, lift: 0, m, hbar, nMin: 1 });
+    }
+    _ask(...parts) { return call(OP.conventions, this._p, ...parts); }
+    k(n) { return this._ask(0, n)[0]; }
+    energy(n) { return this._ask(1, n)[0]; }
+    psi(n, x) { return scalarOrArray(x, this._ask(2, n, xs(x))); }
+    meanX(n) { return this._ask(3, n)[0]; }
+    sigmaX(n) { return this._ask(4, n)[0]; }
+    sigmaP(n) { return this._ask(5, n)[0]; }
+    xMatrix(i, j) { return this._ask(6, i, j)[0]; }
+  }
+  class PlacedFiniteWell {
+    constructor({ V0, size, layout = "half_width", zero = "rim", m = 1, hbar = 1 }) {
+      this._p = [4, V0, size, text("layout", layout), text("zero", zero), m, hbar];
+      const [left, right, shift, lift, a, count] = this._ask(0);
+      Object.assign(this, { core: new FiniteWell({ V0, a, m, hbar }), left, right, shift, lift, count, m, hbar, nMin: 1 });
+    }
+    _ask(...parts) { return call(OP.conventions, this._p, ...parts); }
+    energy(n) { return this._ask(1, n)[0]; }
+    psi(n, x) { return scalarOrArray(x, this._ask(2, n, xs(x))); }
+  }
+  const conventions = Object.freeze({
+    convert: (value, quantity, source, target) =>
+      scalarOrArray(value, call(OP.conventions, 0, text("quantity", quantity), text("source", source), text("target", target), xs(value))),
+    fourier({ name = "symmetric", sign = -1, hbar = 1, factor = null, scale = null } = {}) {
+      const own = (what, v) => {
+        if (Number.isNaN(v)) throw new RangeError(`${what} must be a number, got ${v}`);
+        return v ?? NaN;
+      };
+      return new FourierConvention(call(OP.conventions, 1, text("name", name), sign, hbar, own("factor", factor), own("scale", scale)));
+    },
+    infiniteWell: (opts) => new PlacedInfiniteWell(opts),
+    finiteWell: (opts) => new PlacedFiniteWell(opts),
+  });
+
+  return Object.freeze({
+    units,
+    Grid,
+    Grid2D,
+    wells,
+    scatter,
+    packets,
+    fourier,
+    superpose,
+    solve1d,
+    solve2d,
+    evolve1d,
+    evolve2d,
+    phaseSpace,
+    hydrogen,
+    qubit,
+    bell,
+    eraser,
+    ghost,
+    paths,
+    hom,
+    frames,
+    lattice,
+    grover,
+    shor,
+    ions,
+    zeno,
+    hbt,
+    spin,
+    condensate,
+    teleport,
+    bragg,
+    matrix,
+    density,
+    lindblad,
+    fock,
+    cavity,
+    levels,
+    hubbard,
+    uncertainty,
+    conventions,
+    version: "0.1.0",
+    abi: ABI,
+  });
+}
+return { load };
 })();
 
 // js/qmkit-webgpu.js
@@ -7717,12 +9057,22 @@ async function splitStep(options, { device } = {}) {
 return { digitOrder, twoParts, times, gpuDevice, splitStep };
 })();
 
+// demos/kit/where.js
+const m_demos_kit_where_js = (() => {
+const glue = m_rust_qmkit_wasm_js_qmkit_wasm_js;
+const card = m_js_qmkit_webgpu_js;
+const bytes = async () => { throw new Error("this one script has only JavaScript in it, not the Rust version"); };
+const rust = async () => glue;
+const webgpu = async () => card;
+return { bytes, rust, webgpu };
+})();
+
 // demos/kit/card.js
 const m_demos_kit_card_js = (() => {
 // A wave on a 2D grid that stays on the graphics card between frames, on js/qmkit-webgpu.js. What a picture needs is read back, and what
 // happens between two pictures is noted down on the card: how much each row of a screen has taken so far, and how much is in a spot.
 
-const { splitStep } = m_js_qmkit_webgpu_js;
+const { webgpu } = m_demos_kit_where_js;
 
 const tally = (size, ny, first, spot) => /* wgsl */ `
 @group(0) @binding(0) var<storage, read> psi: array<vec2f>;
@@ -7753,6 +9103,7 @@ class CardWave {
   }
   async #open(options, spot) {
     const { device, grid: { size, ny }, first } = this;
+    const { splitStep } = await webgpu(); // here already, because `device` came from it
     this.stepper = await splitStep(options, { device });
     if (this.stepper.on !== "gpu") throw new Error(this.stepper.why);
     if (first === null) return;
@@ -8984,283 +10335,6 @@ function electron(nm = 1) {
 return { Pass, averageT, TUNNEL, Tunnelling, SLITS, DoubleSlit, fringePhase, sampleRow, SCREEN, SlitRun, carpetState, CARPET, CarpetRun, returned, carpetTexture, CAT, CatState, atomicUnits, Atom, STATES, AtomRun, Qubit, sequence, rabiCurve, ramseyCurve, measure, BLOCH, BlochRun, BELL, BellRun, ERASER, WAITING, EraserRun, GHOST, OBJECTS, GhostRun, electron };
 })();
 
-// demos/tunnelling.js
-const m_demos_tunnelling_js = (() => {
-// A wavepacket meets a wall, two walls or a pillar.
-
-const { STORY, choice, define, onGrid, range } = m_demos_kit_define_js;
-const { percent } = m_demos_kit_draw_js;
-const { surface } = m_demos_kit_pictures_js;
-const { Pass, TUNNEL, Tunnelling, electron } = m_demos_sim_js;
-
-const { energy, time } = electron(1);
-const UNITS = ["Units", `ħ and the particle's mass are 1. For an electron with lengths in nanometres, one unit of energy is ${energy.toFixed(4)} eV and one unit of time is ${time.toFixed(2)} fs.`];
-const METHOD = ["Method", "This solves the time-dependent Schrödinger equation in two dimensions, by split-step Fourier evolution on about 65,000 points, or up to a million where a graphics card does it. Waves that reach the edge are absorbed and still counted."];
-const HEIGHT = ["Height and brightness", "Both follow |ψ|, not |ψ|², so that faint waves stay visible. Glass walls are drawn taller for a higher potential, but on their own scale. Floor lines are 10 units apart."];
-
-/** The corners of a box, for what must fit in a picture. */
-const box = (x0, x1, y0, y1, h0, h1 = h0) => [y0, y1].flatMap((y) => [[x0, y, 0], [x0, y, h0], [x1, y, 0], [x1, y, h1]]);
-const slab = (x0, x1, y0, y1, height) => ({ outline: [[x0, y0], [x1, y0], [x1, y1], [x0, y1]], height });
-
-/** The outline of something round. */
-const ring = ([x, y], r, n = 48) => Array.from({ length: n }, (_, i) => [x + r * Math.cos((2 * Math.PI * i) / n), y + r * Math.sin((2 * Math.PI * i) / n)]);
-
-const it_ = define({
-  name: "tunnelling",
-  title: "Tunnelling",
-  line: "A wave meets a wall too high to climb, and some of it gets through.",
-  thumb: { from: 0.05, to: 0.95 },
-  params: {
-    shape: choice("Obstacle", [["wall", "Wall"], ["double", "Two walls"], ["pillar", "Pillar"]], "wall"),
-    energy: range("Packet energy", [1.5, 9, 0.1], 4.5, { text: (v) => v.toFixed(1) }),
-    height: range("Wall height", [0, 16, 0.25], 6, { text: (v) => v.toFixed(2) }),
-    size: range((p) => (p.shape === "pillar" ? "Pillar radius" : "Wall thickness"), [0.2, 3, 0.05], 0.5, { text: (v) => v.toFixed(2) }),
-    angle: range("Angle", [0, 40, 1], 0, { text: (v) => `${Math.round(v)}°` }),
-    sigma: range("Spread of the packet", [1, 3, 0.1], TUNNEL.sigma, { advanced: true, text: (v) => v.toFixed(1), note: "A narrow packet has a wide spread of energies." }),
-    gap: range("Gap between the two walls", [0.5, 5, 0.1], TUNNEL.gap, { advanced: true, text: (v) => v.toFixed(1), when: (p) => p.shape === "double" }),
-    edge: range("Absorbing edge", [0, 8, 0.5], TUNNEL.edge, { advanced: true, text: (v) => (v ? v.toFixed(1) : "none"), note: "With none, what leaves at one side comes back in at the other." }),
-    ...onGrid(16),
-  },
-  // The clock runs from 0 to 1 over one pass, and about the same distance is covered on screen each second, whatever the energy.
-  clock: { unit: "passes", real: { unit: "units of time", per: (p, run) => run.scene.tEnd }, quick: { grid: "coarse" }, end: 1, rest: 0.8, most: 0.03, pace: (p, run) => 5.2 / Math.sqrt(2 * p.energy) / run.scene.tEnd },
-  still: 0.38,
-  heavy: true,
-  simulate: (params, { gpu }) => new Pass(new Tunnelling({ ...params, gpu })),
-  backends: ["js", "rust", "webgpu"],
-  readings: ({ shares, expected }) => ({ ...shares, expected }),
-
-  pictures: {
-    stage: surface(({ frame, params }) => {
-      const { edges } = frame;
-      const tall = 0.8 + 0.45 * params.height;
-      const reach = TUNNEL.length[1] / 2;
-      return {
-        field: frame,
-        relief: 6,
-        gain: 2.2,
-        corners: (up) => box(-18, 18, -11, 11, 4.5 * up),
-        solids: params.height === 0
-          ? []
-          : params.shape === "pillar"
-            ? [{ outline: ring([0, 0], edges[1], 64), height: tall }]
-            : edges.flatMap((e, i) => (i % 2 ? [] : [slab(e, edges[i + 1], -reach, reach, tall)])),
-      };
-    }, {
-      label: "A wavepacket meets a wall. Its height is the size of ψ and its colour the phase. Arrow keys turn the view.",
-      flatLabel: "A wavepacket meets a wall, seen from above. Its brightness is the size of ψ and its colour the phase.",
-      flatNotice: "No WebGL 2 in this browser, so this is the view from above.",
-      above: true,
-      home: (aspect) => (aspect > 1 ? { yaw: -0.5, pitch: 0.6, above: 0 } : { yaw: -0.95, pitch: 0.72, above: -Math.PI / 2 }),
-    }),
-  },
-
-  tell: ({ shares, expected }, { shape, energy, height, angle }) => {
-    const pillar = shape === "pillar";
-    const forward = energy * Math.cos((angle * Math.PI) / 180) ** 2;
-    return {
-      story: height === 0
-        ? "With no wall there is nothing to tunnel through. The packet only spreads as it moves."
-        : pillar
-          ? "The wave splits round the pillar and the two halves interfere behind it, while rings spread out from the front."
-          : shape === "double"
-            ? "Two thin walls make a trap. At the right energy the waves inside build up, and the pair lets through more than you would expect from one wall after another."
-            : forward < height
-              ? "The packet has too little energy to climb the wall, so a classical particle would always bounce. Part of the wave gets through anyway."
-              : "The packet has enough energy to clear the wall, so a classical particle would never bounce. Part of the wave turns back anyway.",
-      figure: [percent(shares.beyond), pillar ? "past the pillar" : shape === "double" ? "through both walls" : "through the wall"],
-      bar: { value: shares.beyond, mark: expected },
-      rows: [
-        ["Closed form for this packet", expected === null ? null : percent(expected)],
-        ["Still inside", percent(shares.inside)],
-        ["In front", percent(shares.before)],
-      ],
-    };
-  },
-  words: [STORY, "In front of the wall, the incoming and reflected waves overlap and stand in ridges half a wavelength apart."],
-  notes: [UNITS, METHOD, HEIGHT, ["The closed-form figure", "It averages the exact transmission of a straight wall over the packet's spread of momentum. The simulation agrees to about half a percentage point."]],
-});
-return { default: it_, UNITS, METHOD, HEIGHT, box, slab, ring };
-})();
-
-// demos/slits.js
-const m_demos_slits_js = (() => {
-// The double slit, built up one detection at a time: on its own, and with a solenoid behind its wall whose field no electron ever enters.
-
-const { STORY, choice, define, onGrid, range } = m_demos_kit_define_js;
-const { count, percent, polyline } = m_demos_kit_draw_js;
-const { canvas, surface } = m_demos_kit_pictures_js;
-const { SCREEN, SLITS, SlitRun } = m_demos_sim_js;
-const { HEIGHT, METHOD, UNITS, box, ring, slab } = m_demos_tunnelling_js;
-
-const { reach: REACH, tall: TALL, bins: BINS } = SCREEN;
-
-const two = (v) => v.toFixed(2);
-const wave = range("Wavelength", [1.1, 2.4, 0.05], 1.25, { text: two });
-const fired = (words, rates) => choice(words, rates.map((n) => [n, count(n)]), 1000);
-
-const DETECTIONS = ["Detections", "The screen is an absorbing layer. Each dot's position along it is drawn at random from the probability absorbed there. Its height on the screen means nothing and only keeps dots from overlapping, because the simulation has no third dimension. Most particles hit the wall and leave no dot."];
-
-const more = {
-  beam: range("Spread of the packet along the wall", [1.5, 6, 0.1], SLITS.sigma[1], { advanced: true, text: (v) => v.toFixed(1), note: "A narrow one lights the slits unevenly, and fewer particles meet the wall." }),
-  ...onGrid(8),
-};
-/** What both have in common. `tube` says whether the coil is there. */
-const slits = (tube, { settings, ...its }) => define({
-  // A pass takes about nine seconds to watch, whatever the wavelength.
-  clock: { unit: "passes", real: { unit: "units of time", per: (p, run) => run.period * run.beat }, quick: { grid: "coarse" }, step: 0.05, most: 0.03, whole: true, pace: (p, run) => (5.6 * p.wave) / (2 * Math.PI) / (run.period * run.beat) },
-  still: 0.35,
-  print: 3.4, // by then there are dots
-  heavy: true,
-  backends: ["js", "rust", "webgpu"],
-  simulate: (p, { random, gpu }) => {
-    const run = new SlitRun({ ...settings(p), gpu }, { rate: p.rate, random });
-    run.set = (now, changed) => {
-      run.rate = now.rate; // from the next pass on
-      return changed.every((k) => k === "rate");
-    };
-    return run;
-  },
-  readings: ({ hits, fired, fringe, shift, inTube }) => ({ hits, fired, fringe, ...(tube && { shift, inTube }) }),
-  again: { label: "Clear the screen", act: "clear", play: false },
-  sound: {
-    says: "A drop for each dot, its pitch and its side by where on the screen the dot lands: low at one end, high at the other. Dots come at random, but not at every pitch. The gaps you hear between groups of pitches are the dark fringes.",
-    hear: ({ frame, t }, was) => {
-      const before = Math.min(was.frame.hits, SCREEN.room);
-      const fresh = Math.min(frame.hits, SCREEN.room) - before;
-      return Array.from({ length: Math.max(fresh, 0) }, (_, i) => {
-        const at = frame.dots[3 * (before + i) + 1] / REACH;
-        return { body: "tick", pitch: 700 * 2 ** (1.4 * at), seconds: 0.09, side: 0.8 * at, loud: 0.22, t: was.t + ((t - was.t) * (i + 0.5)) / fresh };
-      });
-    },
-  },
-  pictures: {
-    stage: surface(({ frame, params }) => {
-      const [a, b] = SLITS.wall;
-      const solids = [];
-      let from = -REACH;
-      for (const [lo, hi] of [...frame.slits].sort((p, q) => p[0] - q[0])) {
-        solids.push(slab(a, b, from, lo, 5));
-        from = hi;
-      }
-      solids.push(slab(a, b, from, REACH, 5));
-      if (tube) {
-        const { at, radius, shield } = SLITS.tube;
-        solids.push({ outline: ring(at, shield), height: 7.5 });
-        solids.push({ outline: ring(at, radius), height: 9, light: 0.12 + 0.3 * Math.min(Math.abs(params.flux), 2) });
-      }
-      return {
-        field: frame, solids, dots: frame.dots,
-        screen: { x: SLITS.screen, y0: -REACH, y1: REACH, height: TALL },
-        relief: 5,
-        gain: 4,
-        corners: (up) => [...box(-15, 0, -REACH + 6, REACH - 6, (tube ? 5 : 2) * up), ...box(SLITS.screen, SLITS.screen, -REACH, REACH, TALL * up)],
-      };
-    }, {
-      cut: SLITS.screen,
-      above: true,
-      home: (aspect) => (aspect > 1 ? { yaw: -0.78, pitch: 0.5, above: 0 } : { yaw: -0.9, pitch: 0.62, above: -Math.PI / 2 }),
-      label: `A wavepacket passes two slits${tube ? " on either side of a shielded coil" : ""} and reaches an upright screen, where detections build up as dots. Arrow keys turn the view.`,
-      flatLabel: `A wavepacket passes two slits${tube ? " on either side of a shielded coil" : ""}, seen from above, and reaches a screen laid flat, where detections build up as dots.`,
-      flatNotice: "No WebGL 2 in this browser, so this is the view from above, with the detector screen laid flat.",
-    }),
-    chart: canvas(chart, {
-      label: `Dots counted along the screen, with the computed probability as a line${tube ? " and the same with no flux as a dashed line" : ""}`,
-    }),
-  },
-  ...its,
-});
-
-/** Bars for the dots counted, and as a line the chance they are drawn from, scaled to them. */
-function chart(c, { frame, theme, w, h }) {
-  const { grid, curve, bins, hits, without, finished } = frame;
-  const total = curve.reduce((s, v) => s + v, 0);
-  const scale = ((hits || 1) / Math.max(total, 1e-12)) * ((2 * REACH) / BINS / grid.dy);
-  const trace = (p) => {
-    const out = [];
-    for (let j = 0; j < grid.ny; j++) if (Math.abs(grid.y[j]) <= REACH) out.push([((grid.y[j] + REACH) / (2 * REACH)) * w, p[j] * scale]);
-    return out;
-  };
-  const line = trace(curve);
-  const other = without && finished ? trace(without) : [];
-  const top = Math.max(...bins, ...line.map((p) => p[1]), ...other.map((p) => p[1]), 1e-9) * 1.06;
-  const y = (v) => h - 1 - (v / top) * (h - 4);
-  const step = w / BINS;
-  c.fillStyle = theme.rule;
-  c.fillRect(0, h - 1, w, 1);
-  c.fillStyle = theme.bar;
-  bins.forEach((n, i) => c.fillRect(i * step + 0.5, y(n), step - 1, h - 1 - y(n)));
-  if (total < 1e-6) return;
-  const place = (points) => points.map(([x, v]) => [x, y(v)]);
-  if (other.length) polyline(c, place(other), theme.soft, 1.5, [4, 4]);
-  polyline(c, place(line), theme.strong, 2);
-}
-const dotted = ({ hits, fired, flying }) => [count(hits), `dots from ${count(fired)} fired${flying ? ", the latest still in flight" : ""}`];
-const key = ({ finished }) => `Bars count dots along the screen. The line is the probability they are drawn from${finished ? "" : ", still arriving"}.`;
-
-const doubleSlit = slits(false, {
-  name: "double-slit",
-  title: "Double slit",
-  line: "Particles land one at a time, and fringes build up out of the dots.",
-  thumb: { from: 2, to: 4, seconds: 7 },
-  settings: ({ open, separation, width, wave, beam, grid, steps }) => ({ open, separation, width, k: (2 * Math.PI) / wave, beam, grid, steps }),
-  params: {
-    open: choice("Slits open", [["both", "Both"], ["upper", "Far one"], ["lower", "Near one"]], "both"),
-    rate: fired("Particles fired each pass", [10, 100, 1000, 10000]),
-    separation: range("Slit separation", [3, 10, 0.25], 6, { text: two }),
-    width: range("Slit width", [0.5, 2.5, 0.1], 1.2, { text: (v) => v.toFixed(1) }),
-    wave,
-    ...more,
-  },
-  words: ["Every dot is one particle, found at a random place with probability |ψ|². No dot shows a pattern. The fringes only appear as the dots pile up.", STORY],
-  tell: (frame, { open }) => ({
-    story: "Close one slit and the dark bands fill in.",
-    figure: dotted(frame),
-    key: key(frame),
-    rows: [["Fringe spacing, λD/d", open === "both" ? frame.fringe.toFixed(1) : "one slit, no fringes"]],
-  }),
-  notes: [UNITS, METHOD, HEIGHT, DETECTIONS],
-});
-
-const aharonovBohm = slits(true, {
-  name: "aharonov-bohm",
-  title: "Aharonov–Bohm effect",
-  tab: "Aharonov–Bohm",
-  line: "A magnetic field that the electron never meets still moves its fringes.",
-  thumb: { from: 2, to: 4, seconds: 7 },
-  settings: ({ flux, separation, wave, beam, grid, steps }) => ({ flux, separation, k: (2 * Math.PI) / wave, beam, grid, steps }),
-  params: {
-    flux: range("Flux in the coil", [0, 2, 0.05], 0.5, { text: (v) => `${v.toFixed(2)} h/e` }),
-    separation: range("Slit separation", [4, 10, 0.25], 6, { text: two }),
-    wave,
-    rate: fired("Electrons fired each pass", [100, 1000, 10000]),
-    ...more,
-  },
-  words: ["A long coil stands inside the wall, between the slits, in a sleeve the electron cannot enter. All of its magnetic field is inside the coil. Where the electron goes there is none, and yet the flux moves the fringes.", STORY],
-  tell: (frame, { flux }) => ({
-    story: flux === 0
-      ? "With no current in the coil this is an ordinary double slit."
-      : flux % 1 === 0
-        ? "A whole number of flux quanta turns the two paths against each other by full circles, so the fringes are back where they were."
-        : flux % 1 === 0.5
-          ? "Half a flux quantum puts the two paths exactly out of step. Where the brightest band was, there is now a dark one."
-          : "The two paths pick up different phases as they pass the coil on either side, so the fringes slide along under the same envelope.",
-    figure: dotted(frame),
-    key: `${key(frame)} Dashed: the same with no flux.`,
-    rows: [
-      ["Phase between the paths, 2πΦe/h", `${Math.round(360 * flux) % 360}°`],
-      ["Fringe shift in the simulation", frame.finished ? `${Math.round(frame.shift ?? 0) % 360}°` : "after one pass"],
-      ["Chance of being in the field", frame.inTube < 1e-6 ? "less than 1 in a million" : percent(frame.inTube)],
-    ],
-  }),
-  notes: [
-    UNITS, METHOD, HEIGHT, DETECTIONS,
-    ["The coil", "The electron's vector potential is in the equation, and the flux is not put into the fringes by hand. The coil's field is uniform out to a radius of 0.5, inside a sleeve of radius 1.1. Both are drawn at the right width and an arbitrary height. Flux is in units of h/e, about 4.14 × 10⁻¹⁵ Wb."],
-    ["Colour and gauge", "The colour of ψ depends on the choice of gauge, here the symmetric one. Its brightness and the dots do not."],
-  ],
-});
-return { doubleSlit, aharonovBohm };
-})();
-
 // demos/bell.js
 const m_demos_bell_js = (() => {
 // A Bell test, one simulated pair at a time. In greys, because nothing here is a phase.
@@ -10428,6 +11502,104 @@ class Table {
 /** A clock of whole steps: `count(t)` is how many steps of `dt` fit in t, the same however the time was cut into frames. */
 const count = (t, dt) => Math.floor(t / dt + 1e-6);
 return { soft, toSegment, normal, Table, count };
+})();
+
+// demos/tunnelling.js
+const m_demos_tunnelling_js = (() => {
+// A wavepacket meets a wall, two walls or a pillar.
+
+const { STORY, choice, define, onGrid, range } = m_demos_kit_define_js;
+const { percent } = m_demos_kit_draw_js;
+const { surface } = m_demos_kit_pictures_js;
+const { Pass, TUNNEL, Tunnelling, electron } = m_demos_sim_js;
+
+const { energy, time } = electron(1);
+const UNITS = ["Units", `ħ and the particle's mass are 1. For an electron with lengths in nanometres, one unit of energy is ${energy.toFixed(4)} eV and one unit of time is ${time.toFixed(2)} fs.`];
+const METHOD = ["Method", "This solves the time-dependent Schrödinger equation in two dimensions, by split-step Fourier evolution on about 65,000 points, or up to a million where a graphics card does it. Waves that reach the edge are absorbed and still counted."];
+const HEIGHT = ["Height and brightness", "Both follow |ψ|, not |ψ|², so that faint waves stay visible. Glass walls are drawn taller for a higher potential, but on their own scale. Floor lines are 10 units apart."];
+
+/** The corners of a box, for what must fit in a picture. */
+const box = (x0, x1, y0, y1, h0, h1 = h0) => [y0, y1].flatMap((y) => [[x0, y, 0], [x0, y, h0], [x1, y, 0], [x1, y, h1]]);
+const slab = (x0, x1, y0, y1, height) => ({ outline: [[x0, y0], [x1, y0], [x1, y1], [x0, y1]], height });
+
+/** The outline of something round. */
+const ring = ([x, y], r, n = 48) => Array.from({ length: n }, (_, i) => [x + r * Math.cos((2 * Math.PI * i) / n), y + r * Math.sin((2 * Math.PI * i) / n)]);
+
+const it_ = define({
+  name: "tunnelling",
+  title: "Tunnelling",
+  line: "A wave meets a wall too high to climb, and some of it gets through.",
+  thumb: { from: 0.05, to: 0.95 },
+  params: {
+    shape: choice("Obstacle", [["wall", "Wall"], ["double", "Two walls"], ["pillar", "Pillar"]], "wall"),
+    energy: range("Packet energy", [1.5, 9, 0.1], 4.5, { text: (v) => v.toFixed(1) }),
+    height: range("Wall height", [0, 16, 0.25], 6, { text: (v) => v.toFixed(2) }),
+    size: range((p) => (p.shape === "pillar" ? "Pillar radius" : "Wall thickness"), [0.2, 3, 0.05], 0.5, { text: (v) => v.toFixed(2) }),
+    angle: range("Angle", [0, 40, 1], 0, { text: (v) => `${Math.round(v)}°` }),
+    sigma: range("Spread of the packet", [1, 3, 0.1], TUNNEL.sigma, { advanced: true, text: (v) => v.toFixed(1), note: "A narrow packet has a wide spread of energies." }),
+    gap: range("Gap between the two walls", [0.5, 5, 0.1], TUNNEL.gap, { advanced: true, text: (v) => v.toFixed(1), when: (p) => p.shape === "double" }),
+    edge: range("Absorbing edge", [0, 8, 0.5], TUNNEL.edge, { advanced: true, text: (v) => (v ? v.toFixed(1) : "none"), note: "With none, what leaves at one side comes back in at the other." }),
+    ...onGrid(16),
+  },
+  // The clock runs from 0 to 1 over one pass, and about the same distance is covered on screen each second, whatever the energy.
+  clock: { unit: "passes", real: { unit: "units of time", per: (p, run) => run.scene.tEnd }, quick: { grid: "coarse" }, end: 1, rest: 0.8, most: 0.03, pace: (p, run) => 5.2 / Math.sqrt(2 * p.energy) / run.scene.tEnd },
+  still: 0.38,
+  heavy: true,
+  simulate: (params, { gpu }) => new Pass(new Tunnelling({ ...params, gpu })),
+  backends: ["js", "rust", "webgpu"],
+  readings: ({ shares, expected }) => ({ ...shares, expected }),
+
+  pictures: {
+    stage: surface(({ frame, params }) => {
+      const { edges } = frame;
+      const tall = 0.8 + 0.45 * params.height;
+      const reach = TUNNEL.length[1] / 2;
+      return {
+        field: frame,
+        relief: 6,
+        gain: 2.2,
+        corners: (up) => box(-18, 18, -11, 11, 4.5 * up),
+        solids: params.height === 0
+          ? []
+          : params.shape === "pillar"
+            ? [{ outline: ring([0, 0], edges[1], 64), height: tall }]
+            : edges.flatMap((e, i) => (i % 2 ? [] : [slab(e, edges[i + 1], -reach, reach, tall)])),
+      };
+    }, {
+      label: "A wavepacket meets a wall. Its height is the size of ψ and its colour the phase. Arrow keys turn the view.",
+      flatLabel: "A wavepacket meets a wall, seen from above. Its brightness is the size of ψ and its colour the phase.",
+      flatNotice: "No WebGL 2 in this browser, so this is the view from above.",
+      above: true,
+      home: (aspect) => (aspect > 1 ? { yaw: -0.5, pitch: 0.6, above: 0 } : { yaw: -0.95, pitch: 0.72, above: -Math.PI / 2 }),
+    }),
+  },
+
+  tell: ({ shares, expected }, { shape, energy, height, angle }) => {
+    const pillar = shape === "pillar";
+    const forward = energy * Math.cos((angle * Math.PI) / 180) ** 2;
+    return {
+      story: height === 0
+        ? "With no wall there is nothing to tunnel through. The packet only spreads as it moves."
+        : pillar
+          ? "The wave splits round the pillar and the two halves interfere behind it, while rings spread out from the front."
+          : shape === "double"
+            ? "Two thin walls make a trap. At the right energy the waves inside build up, and the pair lets through more than you would expect from one wall after another."
+            : forward < height
+              ? "The packet has too little energy to climb the wall, so a classical particle would always bounce. Part of the wave gets through anyway."
+              : "The packet has enough energy to clear the wall, so a classical particle would never bounce. Part of the wave turns back anyway.",
+      figure: [percent(shares.beyond), pillar ? "past the pillar" : shape === "double" ? "through both walls" : "through the wall"],
+      bar: { value: shares.beyond, mark: expected },
+      rows: [
+        ["Closed form for this packet", expected === null ? null : percent(expected)],
+        ["Still inside", percent(shares.inside)],
+        ["In front", percent(shares.before)],
+      ],
+    };
+  },
+  words: [STORY, "In front of the wall, the incoming and reflected waves overlap and stand in ridges half a wavelength apart."],
+  notes: [UNITS, METHOD, HEIGHT, ["The closed-form figure", "It averages the exact transmission of a straight wall over the packet's spread of momentum. The simulation agrees to about half a percentage point."]],
+});
+return { default: it_, UNITS, METHOD, HEIGHT, box, slab, ring };
 })();
 
 // demos/bowling.js
@@ -24952,6 +26124,197 @@ function chart(c, { frame, w, h, theme }) {
 return { default: it_, PARTS, bases, baseFor, chances, Runs, verdict };
 })();
 
+// demos/slits.js
+const m_demos_slits_js = (() => {
+// The double slit, built up one detection at a time: on its own, and with a solenoid behind its wall whose field no electron ever enters.
+
+const { STORY, choice, define, onGrid, range } = m_demos_kit_define_js;
+const { count, percent, polyline } = m_demos_kit_draw_js;
+const { canvas, surface } = m_demos_kit_pictures_js;
+const { SCREEN, SLITS, SlitRun } = m_demos_sim_js;
+const { HEIGHT, METHOD, UNITS, box, ring, slab } = m_demos_tunnelling_js;
+
+const { reach: REACH, tall: TALL, bins: BINS } = SCREEN;
+
+const two = (v) => v.toFixed(2);
+const wave = range("Wavelength", [1.1, 2.4, 0.05], 1.25, { text: two });
+const fired = (words, rates) => choice(words, rates.map((n) => [n, count(n)]), 1000);
+
+const DETECTIONS = ["Detections", "The screen is an absorbing layer. Each dot's position along it is drawn at random from the probability absorbed there. Its height on the screen means nothing and only keeps dots from overlapping, because the simulation has no third dimension. Most particles hit the wall and leave no dot."];
+
+const more = {
+  beam: range("Spread of the packet along the wall", [1.5, 6, 0.1], SLITS.sigma[1], { advanced: true, text: (v) => v.toFixed(1), note: "A narrow one lights the slits unevenly, and fewer particles meet the wall." }),
+  ...onGrid(8),
+};
+/** What both have in common. `tube` says whether the coil is there. */
+const slits = (tube, { settings, ...its }) => define({
+  // A pass takes about nine seconds to watch, whatever the wavelength.
+  clock: { unit: "passes", real: { unit: "units of time", per: (p, run) => run.period * run.beat }, quick: { grid: "coarse" }, step: 0.05, most: 0.03, whole: true, pace: (p, run) => (5.6 * p.wave) / (2 * Math.PI) / (run.period * run.beat) },
+  still: 0.35,
+  print: 3.4, // by then there are dots
+  heavy: true,
+  backends: ["js", "rust", "webgpu"],
+  simulate: (p, { random, gpu }) => {
+    const run = new SlitRun({ ...settings(p), gpu }, { rate: p.rate, random });
+    run.set = (now, changed) => {
+      run.rate = now.rate; // from the next pass on
+      return changed.every((k) => k === "rate");
+    };
+    return run;
+  },
+  readings: ({ hits, fired, fringe, shift, inTube }) => ({ hits, fired, fringe, ...(tube && { shift, inTube }) }),
+  again: { label: "Clear the screen", act: "clear", play: false },
+  sound: {
+    says: "A drop for each dot, its pitch and its side by where on the screen the dot lands: low at one end, high at the other. Dots come at random, but not at every pitch. The gaps you hear between groups of pitches are the dark fringes.",
+    hear: ({ frame, t }, was) => {
+      const before = Math.min(was.frame.hits, SCREEN.room);
+      const fresh = Math.min(frame.hits, SCREEN.room) - before;
+      return Array.from({ length: Math.max(fresh, 0) }, (_, i) => {
+        const at = frame.dots[3 * (before + i) + 1] / REACH;
+        return { body: "tick", pitch: 700 * 2 ** (1.4 * at), seconds: 0.09, side: 0.8 * at, loud: 0.22, t: was.t + ((t - was.t) * (i + 0.5)) / fresh };
+      });
+    },
+  },
+  pictures: {
+    stage: surface(({ frame, params }) => {
+      const [a, b] = SLITS.wall;
+      const solids = [];
+      let from = -REACH;
+      for (const [lo, hi] of [...frame.slits].sort((p, q) => p[0] - q[0])) {
+        solids.push(slab(a, b, from, lo, 5));
+        from = hi;
+      }
+      solids.push(slab(a, b, from, REACH, 5));
+      if (tube) {
+        const { at, radius, shield } = SLITS.tube;
+        solids.push({ outline: ring(at, shield), height: 7.5 });
+        solids.push({ outline: ring(at, radius), height: 9, light: 0.12 + 0.3 * Math.min(Math.abs(params.flux), 2) });
+      }
+      return {
+        field: frame, solids, dots: frame.dots,
+        screen: { x: SLITS.screen, y0: -REACH, y1: REACH, height: TALL },
+        relief: 5,
+        gain: 4,
+        corners: (up) => [...box(-15, 0, -REACH + 6, REACH - 6, (tube ? 5 : 2) * up), ...box(SLITS.screen, SLITS.screen, -REACH, REACH, TALL * up)],
+      };
+    }, {
+      cut: SLITS.screen,
+      above: true,
+      home: (aspect) => (aspect > 1 ? { yaw: -0.78, pitch: 0.5, above: 0 } : { yaw: -0.9, pitch: 0.62, above: -Math.PI / 2 }),
+      label: `A wavepacket passes two slits${tube ? " on either side of a shielded coil" : ""} and reaches an upright screen, where detections build up as dots. Arrow keys turn the view.`,
+      flatLabel: `A wavepacket passes two slits${tube ? " on either side of a shielded coil" : ""}, seen from above, and reaches a screen laid flat, where detections build up as dots.`,
+      flatNotice: "No WebGL 2 in this browser, so this is the view from above, with the detector screen laid flat.",
+    }),
+    chart: canvas(chart, {
+      label: `Dots counted along the screen, with the computed probability as a line${tube ? " and the same with no flux as a dashed line" : ""}`,
+    }),
+  },
+  ...its,
+});
+
+/** Bars for the dots counted, and as a line the chance they are drawn from, scaled to them. */
+function chart(c, { frame, theme, w, h }) {
+  const { grid, curve, bins, hits, without, finished } = frame;
+  const total = curve.reduce((s, v) => s + v, 0);
+  const scale = ((hits || 1) / Math.max(total, 1e-12)) * ((2 * REACH) / BINS / grid.dy);
+  const trace = (p) => {
+    const out = [];
+    for (let j = 0; j < grid.ny; j++) if (Math.abs(grid.y[j]) <= REACH) out.push([((grid.y[j] + REACH) / (2 * REACH)) * w, p[j] * scale]);
+    return out;
+  };
+  const line = trace(curve);
+  const other = without && finished ? trace(without) : [];
+  const top = Math.max(...bins, ...line.map((p) => p[1]), ...other.map((p) => p[1]), 1e-9) * 1.06;
+  const y = (v) => h - 1 - (v / top) * (h - 4);
+  const step = w / BINS;
+  c.fillStyle = theme.rule;
+  c.fillRect(0, h - 1, w, 1);
+  c.fillStyle = theme.bar;
+  bins.forEach((n, i) => c.fillRect(i * step + 0.5, y(n), step - 1, h - 1 - y(n)));
+  if (total < 1e-6) return;
+  const place = (points) => points.map(([x, v]) => [x, y(v)]);
+  if (other.length) polyline(c, place(other), theme.soft, 1.5, [4, 4]);
+  polyline(c, place(line), theme.strong, 2);
+}
+const dotted = ({ hits, fired, flying }) => [count(hits), `dots from ${count(fired)} fired${flying ? ", the latest still in flight" : ""}`];
+const key = ({ finished }) => `Bars count dots along the screen. The line is the probability they are drawn from${finished ? "" : ", still arriving"}.`;
+
+const doubleSlit = slits(false, {
+  name: "double-slit",
+  title: "Double slit",
+  line: "Particles land one at a time, and fringes build up out of the dots.",
+  thumb: { from: 2, to: 4, seconds: 7 },
+  settings: ({ open, separation, width, wave, beam, grid, steps }) => ({ open, separation, width, k: (2 * Math.PI) / wave, beam, grid, steps }),
+  params: {
+    open: choice("Slits open", [["both", "Both"], ["upper", "Far one"], ["lower", "Near one"]], "both"),
+    rate: fired("Particles fired each pass", [10, 100, 1000, 10000]),
+    separation: range("Slit separation", [3, 10, 0.25], 6, { text: two }),
+    width: range("Slit width", [0.5, 2.5, 0.1], 1.2, { text: (v) => v.toFixed(1) }),
+    wave,
+    ...more,
+  },
+  words: ["Every dot is one particle, found at a random place with probability |ψ|². No dot shows a pattern. The fringes only appear as the dots pile up.", STORY],
+  tell: (frame, { open }) => ({
+    story: "Close one slit and the dark bands fill in.",
+    figure: dotted(frame),
+    key: key(frame),
+    rows: [["Fringe spacing, λD/d", open === "both" ? frame.fringe.toFixed(1) : "one slit, no fringes"]],
+  }),
+  notes: [UNITS, METHOD, HEIGHT, DETECTIONS],
+});
+
+const aharonovBohm = slits(true, {
+  name: "aharonov-bohm",
+  title: "Aharonov–Bohm effect",
+  tab: "Aharonov–Bohm",
+  line: "A magnetic field that the electron never meets still moves its fringes.",
+  thumb: { from: 2, to: 4, seconds: 7 },
+  settings: ({ flux, separation, wave, beam, grid, steps }) => ({ flux, separation, k: (2 * Math.PI) / wave, beam, grid, steps }),
+  params: {
+    flux: range("Flux in the coil", [0, 2, 0.05], 0.5, { text: (v) => `${v.toFixed(2)} h/e` }),
+    separation: range("Slit separation", [4, 10, 0.25], 6, { text: two }),
+    wave,
+    rate: fired("Electrons fired each pass", [100, 1000, 10000]),
+    ...more,
+  },
+  words: ["A long coil stands inside the wall, between the slits, in a sleeve the electron cannot enter. All of its magnetic field is inside the coil. Where the electron goes there is none, and yet the flux moves the fringes.", STORY],
+  tell: (frame, { flux }) => ({
+    story: flux === 0
+      ? "With no current in the coil this is an ordinary double slit."
+      : flux % 1 === 0
+        ? "A whole number of flux quanta turns the two paths against each other by full circles, so the fringes are back where they were."
+        : flux % 1 === 0.5
+          ? "Half a flux quantum puts the two paths exactly out of step. Where the brightest band was, there is now a dark one."
+          : "The two paths pick up different phases as they pass the coil on either side, so the fringes slide along under the same envelope.",
+    figure: dotted(frame),
+    key: `${key(frame)} Dashed: the same with no flux.`,
+    rows: [
+      ["Phase between the paths, 2πΦe/h", `${Math.round(360 * flux) % 360}°`],
+      ["Fringe shift in the simulation", frame.finished ? `${Math.round(frame.shift ?? 0) % 360}°` : "after one pass"],
+      ["Chance of being in the field", frame.inTube < 1e-6 ? "less than 1 in a million" : percent(frame.inTube)],
+    ],
+  }),
+  notes: [
+    UNITS, METHOD, HEIGHT, DETECTIONS,
+    ["The coil", "The electron's vector potential is in the equation, and the flux is not put into the fringes by hand. The coil's field is uniform out to a radius of 0.5, inside a sleeve of radius 1.1. Both are drawn at the right width and an arbitrary height. Flux is in units of h/e, about 4.14 × 10⁻¹⁵ Wb."],
+    ["Colour and gauge", "The colour of ψ depends on the choice of gauge, here the symmetric one. Its brightness and the dots do not."],
+  ],
+});
+return { doubleSlit, aharonovBohm };
+})();
+
+// demos/aharonov-bohm.js
+const m_demos_aharonov_bohm_js = (() => {
+// The double slit with a coil behind its wall, so that a page can load it by its name: slits.js has both that share the wall.
+return { default: m_demos_slits_js.aharonovBohm };
+})();
+
+// demos/double-slit.js
+const m_demos_double_slit_js = (() => {
+// The double slit by itself, so that a page can load it by its name: slits.js has both that share the wall.
+return { default: m_demos_slits_js.doubleSlit };
+})();
+
 // demos/starlight.js
 const m_demos_starlight_js = (() => {
 // Name that star: the light of a star with its dark lines, the bright lines of a few elements under it, and a clock. Whose lines are in
@@ -28285,7 +29648,8 @@ return { default: it_, ATOMS, staying, Watched };
 
 // demos/all.js
 const m_demos_all_js = (() => {
-// Every demo, in the order of the grid, which has a part for each `kind`. A new one is a file of its own and a line in each list here; its page follows by itself.
+// Every demo, in the order of the grid, which has a part for each `kind`. A new one is a file of its own, called by its
+// name, and a line in each list here; its page follows by itself. A page that shows one demo loads that one alone: open.js.
 
 const bell = m_demos_bell_js.default;
 const blochOscillations = m_demos_bloch_oscillations_js.default;
@@ -28319,7 +29683,8 @@ const referenceFrames = m_demos_reference_frames_js.default;
 const sandbox = m_demos_sandbox_js.default;
 const sculptor = m_demos_sculptor_js.default;
 const shor = m_demos_shor_js.default;
-const { aharonovBohm, doubleSlit } = m_demos_slits_js;
+const aharonovBohm = m_demos_aharonov_bohm_js.default;
+const doubleSlit = m_demos_double_slit_js.default;
 const squeezing = m_demos_squeezing_js.default;
 const starlight = m_demos_starlight_js.default;
 const sternGerlach = m_demos_stern_gerlach_js.default;
@@ -28329,6 +29694,7 @@ const teleportation = m_demos_teleportation_js.default;
 const topologicalConveyor = m_demos_topological_conveyor_js.default;
 const tunnelling = m_demos_tunnelling_js.default;
 const zeno = m_demos_zeno_js.default;
+const { know } = m_demos_kit_known_js;
 
 const demos = [
   tunnelling, doubleSlit, pathIntegral, aharonovBohm, carpet, blochOscillations, cat, qubitDecoherence, hydrogen,
@@ -28339,1335 +29705,9 @@ const demos = [
   densityMatrix, numberStates,
   bragg, superposedBragg,
 ];
+demos.forEach(know);
 const find = (name) => demos.find((demo) => demo.name === name);
 return { demos, find };
-})();
-
-// rust/qmkit-wasm/js/qmkit_wasm.js
-const m_rust_qmkit_wasm_js_qmkit_wasm_js = (() => {
-// QMKit, Rust track's browser half: a loader that wraps the qmkit-wasm module in the same API as js/qmkit.js.
-//
-//     import { load } from "./qmkit_wasm.js";
-//     const qm = load(bytes);          // bytes of qmkit_wasm.wasm; instantiates synchronously, imports nothing
-//     qm.wells.infinite({ L: 1 }).energy(2);
-//
-// Every number is computed in WebAssembly; this file only moves numbers in and out of the module's buffers and
-// builds the same objects js/qmkit.js returns. The op codes and buffer layouts are documented in src/lib.rs.
-
-const ABI = 12;
-const OP = {
-  gridAxes: 1, toK: 2, fromK: 3, norm: 4, normalize: 5, overlap: 6, moments: 7, momentsK: 8, integrate: 9,
-  units: 10, coverage: 11, unitConvert: 12, infinite: 20, finite: 21, harmonic: 22, barrier: 30, well: 31, step: 32, piecewise: 33, gaussian: 40, box: 50,
-  superpose: 60, eigen: 70, shoot: 71, eigen2D: 72, condensate1D: 73, splitStep: 80, mask: 81, coupled: 82,
-  splitStep2D: 90, mask2D: 91, norm2D: 92, overlap2D: 93, marginals2D: 94, moments2D: 95, product2D: 96,
-  fluxTube: 97, wigner: 100, cat: 101, hydrogen: 110, qubit: 120, bell: 130, eraser: 140, ghost: 150,
-  paths: 160, hom: 170, frames: 180, lattice: 190, zeno: 200,
-  grover: 300, shor: 310, ions: 320, hbt: 330, spin: 340, condensate: 350, teleport: 360, bragg: 370,
-  matrix: 400, density: 410, lindblad: 420, fock: 430, cavity: 440, levels: 450, hubbard: 460, uncertainty: 470, conventions: 480,
-};
-
-function cplx(c) {
-  if (typeof c === "number") return [c, 0];
-  if (Array.isArray(c)) return [c[0], c[1]];
-  return [c.re, c.im];
-}
-function complexParts(psi) {
-  if (psi && psi.re !== undefined && psi.im !== undefined) return [psi.re, psi.im];
-  return [psi, new Float64Array(psi.length)];
-}
-function positiveInt(obj) {
-  for (const [k, v] of Object.entries(obj)) {
-    if (!Number.isInteger(v) || v < 1) throw new RangeError(`${k} must be a positive integer, got ${v}`);
-  }
-}
-
-function load(bytes) {
-  const x = new WebAssembly.Instance(new WebAssembly.Module(bytes), {}).exports;
-  if (x.qmkit_abi_version() !== ABI) {
-    throw new Error(`qmkit-wasm: the module (ABI ${x.qmkit_abi_version()}) does not match this loader (ABI ${ABI})`);
-  }
-  const decoder = new TextDecoder();
-
-  // Flattens numbers, typed arrays and nested plain arrays into the input buffer, runs the op, and returns a copy
-  // of the output.
-  function flatten(parts, out) {
-    for (const p of parts) {
-      if (typeof p === "number") out.push(p);
-      else if (Array.isArray(p)) flatten(p, out);
-      else out.push(p);
-    }
-    return out;
-  }
-  function call(op, ...parts) {
-    const flat = flatten(parts, []);
-    let len = 0;
-    for (const p of flat) len += typeof p === "number" ? 1 : p.length;
-    const ptr = x.qmkit_in(len);
-    const buf = new Float64Array(x.memory.buffer, ptr, len);
-    let i = 0;
-    for (const p of flat) {
-      if (typeof p === "number") buf[i++] = p;
-      else {
-        buf.set(p, i);
-        i += p.length;
-      }
-    }
-    const status = x.qmkit_call(op);
-    if (status === 2) {
-      const msg = decoder.decode(new Uint8Array(x.memory.buffer, x.qmkit_err(), x.qmkit_err_len()));
-      throw new RangeError(msg);
-    }
-    if (status !== 0) throw new Error(`qmkit-wasm: unknown op ${op}`);
-    return new Float64Array(x.memory.buffer, x.qmkit_out(), x.qmkit_out_len()).slice();
-  }
-  const one = (op, ...parts) => call(op, ...parts)[0];
-  const halves = (v) => {
-    const n = v.length / 2;
-    return { re: v.slice(0, n), im: v.slice(n) };
-  };
-  // Real values give a number, complex ones {re, im}.
-  const eachPart = (f, n, sum) => {
-    const part = (values) => {
-      if (values.length !== n) throw new RangeError(`expected ${n} values, got ${values.length}`);
-      return sum(values);
-    };
-    return f.re !== undefined ? { re: part(f.re), im: part(f.im) } : part(f);
-  };
-  const single = (v, size = 1) => { // a list for a single number, such as the time, was read as more places
-    if (v.length !== size) throw new RangeError("a list was given where a single number is wanted");
-    return v;
-  };
-  const scalarOrArray = (x, v) => (typeof x === "number" ? single(v)[0] : single(v, x.length));
-  const complexOut = (x, v) => {
-    const h = halves(single(v, 2 * (typeof x === "number" ? 1 : x.length)));
-    return typeof x === "number" ? { re: h.re[0], im: h.im[0] } : h;
-  };
-  const xs = (x) => (typeof x === "number" ? [x] : Array.from(x, Number));
-
-  // --- units ---
-  const text = (name, v) => {
-    if (typeof v !== "string") throw new RangeError(`${name} must be text, got ${v}`);
-    return [v.length, ...Array.from({ length: v.length }, (_, i) => v.charCodeAt(i))];
-  };
-  function unitSystem(name, [length, time, energy, mass, temperature], ones, ...which) {
-    const v = Array.from(call(OP.units, ...which), (n) => (Number.isNaN(n) ? null : n));
-    const [hbar, h, c, mE, kB, mU] = v;
-    const scale = v[6] === null ? null : Object.freeze(v.slice(6));
-    return Object.freeze({ name, hbar, h, c, mE, length, time, energy, mass, kB, mU, temperature, ones: Object.freeze(ones), scale });
-  }
-  const sizesOf = (base) => {
-    if (!base || typeof base !== "object" || base.scale === undefined) throw new RangeError(`base must be a unit system, got ${base}`);
-    return base.scale ?? [NaN, NaN, NaN, NaN];
-  };
-  const unitOf = (unit) => (typeof unit === "string" ? [1, text("a unit", unit)] : [0, sizesOf(unit)]);
-  const units = Object.freeze({
-    NATURAL: unitSystem("natural", ["1", "1", "1", "1", "1"], ["hbar", "m"], 0),
-    SI: unitSystem("SI", ["m", "s", "J", "kg", "K"], [], 1),
-    EV_NM_FS: unitSystem("eV-nm-fs", ["nm", "fs", "eV", "eV fs^2/nm^2", "K"], [], 2),
-    ATOMIC: unitSystem("atomic", ["a0", "hbar/Eh", "Eh", "m_e", "K"], ["hbar", "m_e", "e", "4 pi eps0"], 3),
-    LAB_ATOM: unitSystem("lab-atom", ["um", "ms", "u um^2/ms^2", "u", "nK"], [], 4),
-    relativistic: (energy) => unitSystem(`relativistic ${energy}`, [`hbar c/${energy}`, `hbar/${energy}`, energy, `${energy}/c^2`, `${energy}/k_B`],
-      ["hbar", "c", "k_B"], 5, text("energy", energy)),
-    scaled: ({ m, length, base = units.SI }) => unitSystem("scaled", ["length", "m length^2/hbar", "hbar^2/(m length^2)", "m", "hbar^2/(m length^2 k_B)"],
-      ["hbar", "m", "k_B"], 6, m, length, sizesOf(base)),
-    recoil: ({ m, k, base = units.SI }) => unitSystem("recoil", ["1/k", "hbar/E_r", "E_r", "2 m", "E_r/k_B"], ["hbar", "k", "E_r", "k_B"], 7, m, k, sizesOf(base)),
-    convert(value, quantity, source, target) {
-      const power = typeof quantity === "string" ? [1, text("quantity", quantity)] : [0, Array.from(quantity)];
-      if (power[0] === 0 && power[1].length !== 4) throw new RangeError("a quantity is a name or the exponents of mass, length, time and temperature");
-      return scalarOrArray(value, call(OP.unitConvert, power, unitOf(source), unitOf(target), xs(value)));
-    },
-  });
-
-  // --- Grid ---
-  class Grid {
-    constructor(kind, n, p, q) {
-      this.kind = kind;
-      this.n = n;
-      this._hdr = [kind === "periodic" ? 0 : 1, n, p, q];
-      const v = call(OP.gridAxes, this._hdr);
-      this.dx = v[0];
-      this.x = v.slice(2, 2 + n);
-      if (kind === "periodic") {
-        this.length = p;
-        this.dk = v[1];
-        this.k = v.slice(2 + n, 2 + 2 * n);
-      } else {
-        this.xMin = p;
-        this.xMax = q;
-      }
-    }
-    static periodic({ n, length, center = 0 }) {
-      positiveInt({ n });
-      return new Grid("periodic", n, length, center);
-    }
-    static dirichlet({ n, xMin, xMax }) {
-      positiveInt({ n });
-      return new Grid("dirichlet", n, xMin, xMax);
-    }
-    #c(psi) {
-      const [re, im] = complexParts(psi);
-      if (re.length !== this.n) throw new RangeError(`expected ${this.n} values, got ${re.length}`);
-      return [re, im];
-    }
-    toK(psi) {
-      return halves(call(OP.toK, this._hdr, ...this.#c(psi)));
-    }
-    fromK(phi) {
-      return halves(call(OP.fromK, this._hdr, ...this.#c(phi)));
-    }
-    coverage(a, b) {
-      return call(OP.coverage, this._hdr, a, b);
-    }
-    integrate(f) {
-      return eachPart(f, this.n, (part) => one(OP.integrate, this._hdr, part));
-    }
-    norm(psi) {
-      return one(OP.norm, this._hdr, ...this.#c(psi));
-    }
-    normalize(psi) {
-      return halves(call(OP.normalize, this._hdr, ...this.#c(psi)));
-    }
-    overlap(a, b) {
-      const v = call(OP.overlap, this._hdr, ...this.#c(a), ...this.#c(b));
-      return { re: v[0], im: v[1] };
-    }
-    moments(psi) {
-      const v = call(OP.moments, this._hdr, ...this.#c(psi));
-      return { norm: v[0], mean: v[1], sigma: v[2] };
-    }
-    momentsK(phi) {
-      const v = call(OP.momentsK, this._hdr, ...this.#c(phi));
-      return { norm: v[0], mean: v[1], sigma: v[2] };
-    }
-  }
-
-  // --- Grid2D ---
-  function pair(v, name) {
-    if (typeof v === "number") return [v, v];
-    if (!v || v.length !== 2) throw new RangeError(`${name} must be a number or a pair`);
-    return [v[0], v[1]];
-  }
-  class Grid2D {
-    constructor(gx, gy, hdr) {
-      Object.assign(this, { kind: "periodic", gx, gy, nx: gx.n, ny: gy.n, dx: gx.dx, dy: gy.dx, x: gx.x, y: gy.x });
-      this.size = this.nx * this.ny;
-      this.dA = this.dx * this.dy;
-      this._hdr = hdr;
-    }
-    static periodic({ n, length, center = 0 }) {
-      const [nx, ny] = pair(n, "n");
-      const [lx, ly] = pair(length, "length");
-      const [cx, cy] = pair(center, "center");
-      const gx = Grid.periodic({ n: nx, length: lx, center: cx });
-      const gy = Grid.periodic({ n: ny, length: ly, center: cy });
-      return new Grid2D(gx, gy, [nx, lx, cx, ny, ly, cy]);
-    }
-    #c(psi) {
-      const [re, im] = complexParts(psi);
-      if (re.length !== this.size) throw new RangeError(`expected ${this.size} values, got ${re.length}`);
-      return [re, im];
-    }
-    product(fx, fy) {
-      if ((fx.re ?? fx).length !== this.nx || (fy.re ?? fy).length !== this.ny) {
-        throw new RangeError(`product needs ${this.nx} and ${this.ny} values`);
-      }
-      const v = halves(call(OP.product2D, this._hdr, ...complexParts(fx), ...complexParts(fy)));
-      return fx.re !== undefined || fy.re !== undefined ? v : v.re;
-    }
-    integrate(f) {
-      return eachPart(f, this.size, (part) => part.reduce((s, v) => s + v, 0) * this.dA);
-    }
-    norm(psi) {
-      return one(OP.norm2D, this._hdr, ...this.#c(psi));
-    }
-    normalize(psi) {
-      const nrm = this.norm(psi);
-      if (nrm === 0) throw new RangeError("cannot normalise a zero wavefunction");
-      const [re, im] = this.#c(psi);
-      return { re: Float64Array.from(re, (v) => v / nrm), im: Float64Array.from(im, (v) => v / nrm) };
-    }
-    overlap(a, b) {
-      const v = call(OP.overlap2D, this._hdr, ...this.#c(a), ...this.#c(b));
-      return { re: v[0], im: v[1] };
-    }
-    marginals(psi) {
-      const v = call(OP.marginals2D, this._hdr, ...this.#c(psi));
-      return { x: v.slice(0, this.nx), y: v.slice(this.nx) };
-    }
-    moments(psi) {
-      const [norm, meanX, sigmaX, meanY, sigmaY] = call(OP.moments2D, this._hdr, ...this.#c(psi));
-      return { norm, meanX, sigmaX, meanY, sigmaY };
-    }
-  }
-
-  // --- wells ---
-  class InfiniteWell {
-    constructor({ L, m = 1, hbar = 1 }) {
-      this._p = [L, m, hbar];
-      call(OP.infinite, this._p, 7);
-      Object.assign(this, { L, m, hbar });
-      this.nMin = 1;
-    }
-    k(n) { return one(OP.infinite, this._p, 0, n); }
-    energy(n) { return one(OP.infinite, this._p, 1, n); }
-    psi(n, x) { return scalarOrArray(x, call(OP.infinite, this._p, 2, n, xs(x))); }
-    meanX(n) { return one(OP.infinite, this._p, 3, n); }
-    sigmaX(n) { return one(OP.infinite, this._p, 4, n); }
-    sigmaP(n) { return one(OP.infinite, this._p, 5, n); }
-    xMatrix(i, j) { return one(OP.infinite, this._p, 6, i, j); }
-  }
-
-  class FiniteWell {
-    constructor({ V0, a, m = 1, hbar = 1 }) {
-      this._p = [V0, a, m, hbar];
-      const v = call(OP.finite, this._p, 0);
-      Object.assign(this, { V0, a, m, hbar });
-      this.nMin = 1;
-      this.gamma0 = v[0];
-      this.count = v[1];
-      this._states = [];
-      for (let i = 0; i < this.count; i++) {
-        const [n, parity, E, gamma, l, kappa] = v.slice(2 + 6 * i, 8 + 6 * i);
-        this._states.push(Object.freeze({ n, parity: parity === 0 ? "even" : "odd", E, gamma, l, kappa }));
-      }
-    }
-    boundStates() { return this._states.map((s) => ({ ...s })); }
-    energy(n) { return one(OP.finite, this._p, 1, n); }
-    psi(n, x) { return scalarOrArray(x, call(OP.finite, this._p, 2, n, xs(x))); }
-  }
-
-  class Harmonic {
-    constructor({ omega, m = 1, hbar = 1 }) {
-      this._p = [omega, m, hbar];
-      this.x0 = one(OP.harmonic, this._p, 0);
-      Object.assign(this, { omega, m, hbar });
-      this.nMin = 0;
-    }
-    energy(n) { return one(OP.harmonic, this._p, 1, n); }
-    psi(n, x) { return scalarOrArray(x, call(OP.harmonic, this._p, 2, n, xs(x))); }
-    meanX(n) { return one(OP.harmonic, this._p, 3, n); }
-    sigmaX(n) { return one(OP.harmonic, this._p, 4, n); }
-    sigmaP(n) { return one(OP.harmonic, this._p, 5, n); }
-    xMatrix(i, j) { return one(OP.harmonic, this._p, 6, i, j); }
-  }
-
-  const wells = Object.freeze({
-    infinite: (opts) => new InfiniteWell(opts),
-    finite: (opts) => new FiniteWell(opts),
-    harmonic: (opts) => new Harmonic(opts),
-  });
-
-  // --- scatter ---
-  class Barrier {
-    constructor({ V0, a, m = 1, hbar = 1 }) {
-      this._p = [V0, a, m, hbar];
-      call(OP.barrier, this._p, 3);
-      Object.assign(this, { V0, a, m, hbar });
-    }
-    T(E) { return one(OP.barrier, this._p, 0, E); }
-    R(E) { return one(OP.barrier, this._p, 1, E); }
-    TWide(E) { return one(OP.barrier, this._p, 2, E); }
-  }
-  class Well {
-    constructor({ V0, a, m = 1, hbar = 1 }) {
-      this._p = [V0, a, m, hbar];
-      call(OP.well, this._p, 3);
-      Object.assign(this, { V0, a, m, hbar });
-    }
-    T(E) { return one(OP.well, this._p, 0, E); }
-    R(E) { return one(OP.well, this._p, 1, E); }
-  }
-  class Step {
-    constructor({ V0, m = 1, hbar = 1 }) {
-      this._p = [V0, m, hbar];
-      call(OP.step, this._p, 3);
-      Object.assign(this, { V0, m, hbar });
-    }
-    T(E) { return one(OP.step, this._p, 0, E); }
-    R(E) { return one(OP.step, this._p, 1, E); }
-  }
-  class Piecewise {
-    constructor({ edges, V, m = 1, hbar = 1 }) {
-      this.edges = Array.from(edges, Number);
-      this.V = Array.from(V, Number);
-      this.m = m;
-      this.hbar = hbar;
-      if (this.V.length !== this.edges.length + 1) {
-        throw new RangeError("need at least one edge and V.length == edges.length + 1");
-      }
-      this._p = [m, hbar, this.edges.length, this.edges, this.V];
-      call(OP.piecewise, this._p, 0);
-    }
-    solve(E) {
-      const v = call(OP.piecewise, this._p, 1, E);
-      const p = this._p;
-      return {
-        r: { re: v[0], im: v[1] },
-        t: { re: v[2], im: v[3] },
-        T: v[4],
-        R: v[5],
-        psi: (x) => complexOut(x, call(OP.piecewise, p, 1, E, xs(x)).slice(6)),
-      };
-    }
-  }
-  const scatter = Object.freeze({
-    barrier: (opts) => new Barrier(opts),
-    well: (opts) => new Well(opts),
-    step: (opts) => new Step(opts),
-    piecewise: (opts) => new Piecewise(opts),
-  });
-
-  // --- packets ---
-  class FreeGaussian {
-    constructor({ sigma0, x0 = 0, k0 = 0, m = 1, hbar = 1 }) {
-      this._p = [sigma0, x0, k0, m, hbar];
-      this.sigmaK = one(OP.gaussian, this._p, 0);
-      Object.assign(this, { sigma0, x0, k0, m, hbar });
-    }
-    psi(x, t = 0) { return complexOut(x, call(OP.gaussian, this._p, 1, t, xs(x))); }
-    density(x, t = 0) { return scalarOrArray(x, call(OP.gaussian, this._p, 2, t, xs(x))); }
-    phi(k, t = 0) { return complexOut(k, call(OP.gaussian, this._p, 3, t, xs(k))); }
-    sigma(t = 0) { return one(OP.gaussian, this._p, 4, t); }
-    meanX(t = 0) { return one(OP.gaussian, this._p, 5, t); }
-  }
-  const packets = Object.freeze({ freeGaussian: (opts) => new FreeGaussian(opts) });
-
-  // --- fourier ---
-  class Box {
-    constructor({ a }) {
-      call(OP.box, a, 0);
-      this.a = a;
-    }
-    psi(x) { return scalarOrArray(x, call(OP.box, this.a, 1, xs(x))); }
-    phi(k) { return scalarOrArray(k, call(OP.box, this.a, 2, xs(k))); }
-    seriesCoeff(n, L) {
-      if (!Number.isInteger(n)) throw new RangeError("n must be an integer");
-      return one(OP.box, this.a, 3, n, L);
-    }
-  }
-  const fourier = Object.freeze({ box: (opts) => new Box(opts) });
-
-  // --- superpose ---
-  class Superposition {
-    constructor({ basis, coeffs, normalize = true }) {
-      let head;
-      if (basis instanceof InfiniteWell) head = [0, basis.L, basis.m, basis.hbar, 0];
-      else if (basis instanceof FiniteWell) head = [1, basis.V0, basis.a, basis.m, basis.hbar];
-      else if (basis instanceof Harmonic) head = [2, basis.omega, basis.m, basis.hbar, 0];
-      else throw new RangeError("the wasm build superposes wells made by this module");
-      const c = Array.from(coeffs, cplx);
-      this._p = [head, normalize ? 1 : 0, c.length, c.map((v) => v[0]), c.map((v) => v[1])];
-      const v = call(OP.superpose, this._p, 0);
-      const n = c.length;
-      this.basis = basis;
-      this.nMin = basis.nMin;
-      this.coeffs = Array.from({ length: n }, (_, i) => ({ re: v[i], im: v[n + i] }));
-      this.probabilities = v.slice(2 * n, 3 * n);
-      this.energies = v.slice(3 * n, 4 * n);
-      this.meanEnergy = v[4 * n];
-      this.deltaEnergy = v[4 * n + 1];
-    }
-    psi(x, t = 0) { return complexOut(x, call(OP.superpose, this._p, 1, t, xs(x))); }
-    density(x, t = 0) { return scalarOrArray(x, call(OP.superpose, this._p, 2, t, xs(x))); }
-    psiMap(x, t) {
-      return halves(call(OP.superpose, this._p, 5, t.length, Array.from(t), xs(x)));
-    }
-    meanX(t = 0) { return one(OP.superpose, this._p, 3, t); }
-    beatPeriod(i, j) { return one(OP.superpose, this._p, 4, i, j); }
-  }
-  const superpose = (opts) => new Superposition(opts);
-
-  // --- solve1d ---
-  const gridHeader = (grid) => {
-    if (!(grid instanceof Grid)) throw new RangeError("pass a grid made by this module");
-    return grid._hdr;
-  };
-  function eigen({ V, grid, m = 1, hbar = 1, count = 5 }) {
-    positiveInt({ count });
-    const v = call(OP.eigen, gridHeader(grid), m, hbar, count, V);
-    const n = grid.n;
-    const states = [];
-    for (let i = 0; i < count; i++) states.push(v.slice(count + i * n, count + (i + 1) * n));
-    return { energies: v.slice(0, count), states };
-  }
-  function shoot({ V, grid, E, m = 1, hbar = 1 }) {
-    const v = call(OP.shoot, gridHeader(grid), E, m, hbar, V);
-    return { psi: v.slice(1), mismatch: v[0] };
-  }
-  const condensate1D = ({ V, grid, g, m = 1, hbar = 1 }) => {
-    const v = call(OP.condensate1D, gridHeader(grid), g, m, hbar, V);
-    const [mu, energy, kinetic, potential, interaction] = v;
-    return { psi: v.slice(5), mu, energy, kinetic, potential, interaction };
-  };
-  const solve1d = Object.freeze({ eigen, shoot, condensate: condensate1D });
-
-  // --- solve2d ---
-  const solve2d = Object.freeze({
-    eigen({ V, grid, region = null, m = 1, hbar = 1, count = 5 }) {
-      if (!(grid instanceof Grid2D)) throw new RangeError("solve2d needs a Grid2D");
-      positiveInt({ count });
-      const { size } = grid;
-      for (const [name, a] of [["V", V], ["region", region ?? V]]) {
-        if (a.length !== size) throw new RangeError(`${name} must have one value per grid point (${size})`);
-      }
-      const v = call(OP.eigen2D, grid._hdr, m, hbar, count, region ? 1 : 0, V, region ?? []);
-      return { energies: v.slice(0, count), states: Array.from({ length: count }, (_, k) => v.slice(count + k * size, count + (k + 1) * size)) };
-    },
-  });
-
-  // --- evolve1d ---
-  class SplitStep {
-    constructor({ grid, V, dt, m = 1, hbar = 1, mask = null, g = 0 }) {
-      this.grid = grid;
-      this.dt = dt;
-      this._hdr = gridHeader(grid);
-      this._p = [dt, m, hbar, g];
-      this._v = Float64Array.from(V);
-      this._mask = mask ? Float64Array.from(mask) : null;
-      if (this._v.length !== grid.n) throw new RangeError(`V must have one value per grid point (${grid.n})`);
-      // Construct once to check the arguments now rather than at the first step.
-      this.step(new Float64Array(grid.n), 1);
-    }
-    step(psi, steps = 1) {
-      positiveInt({ steps });
-      const [re, im] = complexParts(psi);
-      const mask = this._mask ? [1, this._v, this._mask] : [0, this._v];
-      return halves(call(OP.splitStep, this._hdr, this._p, steps, ...mask, re, im));
-    }
-  }
-  const absorbingMask = ({ grid, width }) => call(OP.mask, gridHeader(grid), width);
-  class Coupled {
-    constructor({ grid, V, dt, g = 0, m = 1, hbar = 1, mask = null }) {
-      const levels = V.length;
-      if (V.some((row) => row.length !== levels)) throw new RangeError("V must have as many entries in each row as it has rows");
-      const entry = (v) => {
-        if (typeof v === "number" || typeof v.re === "number") return cplx(v).map((x) => new Float64Array(grid.n).fill(x));
-        const parts = complexParts(v);
-        if (parts.some((p) => p.length !== grid.n)) throw new RangeError(`each entry of V must be a number or one value per grid point (${grid.n})`);
-        return parts.map((p) => Float64Array.from(p));
-      };
-      Object.assign(this, { grid, dt, g, m, hbar, levels });
-      this._p = [gridHeader(grid), dt, m, hbar, g];
-      this._v = [...(mask ? [1, Float64Array.from(mask)] : [0]), levels, V.flatMap((row) => Array.from(row, entry))];
-      this.step(Array.from({ length: levels }, () => new Float64Array(grid.n)));
-    }
-    step(psi, steps = 1) {
-      positiveInt({ steps });
-      const waves = Array.from(psi, complexParts);
-      if (waves.length !== this.levels || waves.some((w) => w.some((p) => p.length !== this.grid.n))) {
-        throw new RangeError(`psi must be a list of ${this.levels} waves of ${this.grid.n} values`);
-      }
-      const v = call(OP.coupled, this._p, steps, this._v, waves);
-      const size = 2 * this.grid.n;
-      return waves.map((_, i) => halves(v.slice(i * size, (i + 1) * size)));
-    }
-  }
-  const evolve1d = Object.freeze({ splitStep: (opts) => new SplitStep(opts), coupled: (opts) => new Coupled(opts), absorbingMask });
-
-  // --- evolve2d ---
-  class SplitStep2D {
-    constructor({ grid, V, dt, m = 1, hbar = 1, mask = null, A = null }) {
-      if (!(grid instanceof Grid2D)) throw new RangeError("evolve2d needs a Grid2D");
-      this.grid = grid;
-      this.dt = dt;
-      this._p = [dt, m, hbar];
-      this._v = Float64Array.from(V);
-      this._mask = mask ? Float64Array.from(mask) : null;
-      for (const [name, a] of [["V", this._v], ["mask", this._mask ?? this._v]]) {
-        if (a.length !== grid.size) throw new RangeError(`${name} must have one value per grid point (${grid.size})`);
-      }
-      if (A && (A.length !== 2 || A[0].length !== grid.size || A[1].length !== grid.size)) {
-        throw new RangeError(`A must be a pair of arrays with one value per grid point (${grid.size})`);
-      }
-      this._a = A ? [Float64Array.from(A[0]), Float64Array.from(A[1])] : [];
-      // Construct once to check the arguments now rather than at the first step.
-      this.step(new Float64Array(grid.size), 1);
-    }
-    step(psi, steps = 1, absorbed = null) {
-      positiveInt({ steps });
-      const { size, _hdr } = this.grid;
-      const [re, im] = complexParts(psi);
-      if (re.length !== size) throw new RangeError(`expected ${size} values, got ${re.length}`);
-      if (absorbed && absorbed.length !== size) throw new RangeError(`absorbed must have ${size} values`);
-      const fields = [this._v, ...(this._mask ? [this._mask] : []), ...this._a];
-      const v = call(OP.splitStep2D, _hdr, this._p, steps, this._mask ? 1 : 0, this._a.length ? 1 : 0, ...fields, re, im);
-      if (absorbed && this._mask) for (let q = 0; q < size; q++) absorbed[q] += v[2 * size + q];
-      return { re: v.slice(0, size), im: v.slice(size, 2 * size) };
-    }
-  }
-  const evolve2d = Object.freeze({
-    splitStep: (opts) => new SplitStep2D(opts),
-    absorbingMask: ({ grid, width }) => call(OP.mask2D, grid._hdr, pair(width, "width")),
-    fluxTube({ grid, flux, radius, center = 0, hbar = 1 }) {
-      const v = call(OP.fluxTube, grid._hdr, flux, radius, pair(center, "center"), hbar);
-      return [v.slice(0, grid.size), v.slice(grid.size)];
-    },
-  });
-
-  // --- phase space ---
-  class Cat {
-    constructor({ alpha, phase = 0, kappa = 0, omega = 1, m = 1, hbar = 1 }) {
-      const [re, im] = cplx(alpha);
-      this._p = [re, im, phase, kappa, omega, m, hbar];
-      Object.assign(this, { alpha: { re, im }, phase, kappa, omega, m, hbar, x0: one(OP.cat, this._p, 0) });
-    }
-    amplitude(t = 0) {
-      const [re, im] = call(OP.cat, this._p, 1, t);
-      return { re, im };
-    }
-    coherence(t = 0) { return one(OP.cat, this._p, 2, t); }
-    meanN(t = 0) { return one(OP.cat, this._p, 3, t); }
-    purity(t = 0) { return one(OP.cat, this._p, 4, t); }
-    density(x, t = 0) { return scalarOrArray(x, call(OP.cat, this._p, 5, t, xs(x))); }
-    wigner(x, p, t = 0) { return call(OP.cat, this._p, 6, t, x.length, xs(x), xs(p)); }
-  }
-  const phaseSpace = Object.freeze({
-    wigner({ psi, grid, p, hbar = 1 }) {
-      const [re, im] = complexParts(psi);
-      if (re.length !== grid.n) throw new RangeError(`expected ${grid.n} values, got ${re.length}`);
-      return call(OP.wigner, gridHeader(grid), hbar, re, im, xs(p));
-    },
-    cat: (opts) => new Cat(opts),
-  });
-
-  // --- hydrogen ---
-  class Hydrogen {
-    constructor({ Z = 1, m = 1, k = 1, hbar = 1 } = {}) {
-      this._p = [Z, m, k, hbar];
-      Object.assign(this, { Z, m, k, hbar, a: one(OP.hydrogen, this._p, 0) });
-    }
-    energy(n) { return one(OP.hydrogen, this._p, 1, n); }
-    radial(n, l, r) { return scalarOrArray(r, call(OP.hydrogen, this._p, 2, n, l, xs(r))); }
-    polar(l, m, u) { return scalarOrArray(u, call(OP.hydrogen, this._p, 3, l, m, xs(u))); }
-    psi(state, x, y, z) {
-      if (y.length !== x.length || z.length !== x.length) throw new RangeError("x, y and z must have the same length");
-      return complexOut(x, call(OP.hydrogen, this._p, 4, state, xs(x), xs(y), xs(z)));
-    }
-    meanR(n, l) { return one(OP.hydrogen, this._p, 5, n, l); }
-    rMatrix(n1, l1, n2, l2) { return one(OP.hydrogen, this._p, 6, n1, l1, n2, l2); }
-    positionMatrix(s1, s2) {
-      const v = call(OP.hydrogen, this._p, 7, s1, s2);
-      return [0, 2, 4].map((i) => ({ re: v[i], im: v[i + 1] }));
-    }
-  }
-  const hydrogen = (opts) => new Hydrogen(opts);
-
-  // --- qubit and bell ---
-  const qubit = Object.freeze({
-    bloch: (c0, c1) => Array.from(call(OP.qubit, 0, cplx(c0), cplx(c1))),
-    rotate: (v, { omega = 0, delta = 0, phase = 0, t }) => Array.from(call(OP.qubit, 1, Array.from(v), omega, delta, phase, t)),
-    rabi: ({ omega, delta = 0, t }) => one(OP.qubit, 2, omega, delta, t),
-    ramsey: ({ omega, delta = 0, wait }) => one(OP.qubit, 3, omega, delta, wait),
-    p1: (v) => one(OP.qubit, 4, Array.from(v)),
-  });
-  const bell = Object.freeze({
-    correlation: (a, b, visibility = 1) => one(OP.bell, 0, a, b, visibility),
-    probabilities(a, b, visibility = 1) {
-      const [pp, pm, mp, mm] = call(OP.bell, 1, a, b, visibility);
-      return { pp, pm, mp, mm };
-    },
-    localCorrelation: (a, b) => one(OP.bell, 2, a, b),
-    chsh(E) {
-      if (E.length !== 4) throw new RangeError("chsh needs four correlations");
-      return one(OP.bell, 3, Array.from(E));
-    },
-    estimate(counts) {
-      if (counts.length !== 4 || counts.some((row) => row.length !== 4)) throw new RangeError("estimate needs four rows of four counts");
-      const v = Array.from(call(OP.bell, 4, counts.map((row) => Array.from(row))));
-      return { E: v.slice(0, 4), sigmaE: v.slice(4, 8), S: v[8], sigmaS: v[9] };
-    },
-  });
-
-  // --- the eraser and ghost imaging ---
-  class Slits {
-    constructor({ separation, width, wavelength = 1, distance = 1 }) {
-      this._p = [separation, width, wavelength, distance];
-      Object.assign(this, { separation, width, wavelength, distance, fringe: one(OP.eraser, 2, this._p) });
-    }
-    total(x) { return scalarOrArray(x, call(OP.eraser, 3, this._p, xs(x))); }
-    joint(x, { theta, phase = 0, coherence = 1 }) {
-      const v = call(OP.eraser, 4, this._p, theta, phase, coherence, xs(x));
-      return { plus: scalarOrArray(x, v.slice(0, v.length / 2)), minus: scalarOrArray(x, v.slice(v.length / 2)) };
-    }
-  }
-  const eraser = Object.freeze({
-    slits: (opts) => new Slits(opts),
-    visibility: (theta, coherence = 1) => one(OP.eraser, 0, theta, coherence),
-    distinguishability: (theta) => one(OP.eraser, 1, theta),
-  });
-  const planeOf = (plane) => {
-    const at = ["position", "momentum"].indexOf(plane);
-    if (at < 0) throw new RangeError(`plane must be "position" or "momentum", got ${plane}`);
-    return at;
-  };
-  const rectangles = (rects) => {
-    if (rects.some((r) => r.length !== 4)) throw new RangeError("a rectangle is [x0, x1, y0, y1]");
-    return rects.map((r) => Array.from(r));
-  };
-  class PairSource {
-    constructor(kind, { delta, spread }) {
-      this._p = [kind, delta, spread];
-      this.product = one(OP.ghost, this._p, 0);
-    }
-    parts(plane) {
-      const v = call(OP.ghost, this._p, 1, planeOf(plane));
-      return Array.from({ length: v.length / 3 }, (_, i) => ({ weight: v[3 * i], var: v[3 * i + 1], cov: v[3 * i + 2] }));
-    }
-    joint(plane, first, second) { return one(OP.ghost, this._p, 2, planeOf(plane), first, second); }
-    beam(plane, x, y) { return call(OP.ghost, this._p, 3, planeOf(plane), x.length, xs(x), xs(y)); }
-    click(plane, rects) { return one(OP.ghost, this._p, 4, planeOf(plane), rectangles(rects)); }
-    image(plane, rects, x, y) { return call(OP.ghost, this._p, 5, planeOf(plane), x.length, xs(x), y.length, xs(y), rectangles(rects)); }
-  }
-  const ghost = Object.freeze({
-    entangled: (opts) => new PairSource(0, opts),
-    classical: (opts) => new PairSource(1, opts),
-    thermal: (opts) => new PairSource(2, opts),
-  });
-
-  // --- paths ---
-  const thirds = (v) => {
-    const n = v.length / 3;
-    return [v.slice(0, n), v.slice(n)];
-  };
-  const complexOne = (v) => ({ re: v[0], im: v[1] });
-  class Free {
-    constructor({ t, m = 1, hbar = 1 }) {
-      this._p = [t, m, hbar];
-      Object.assign(this, { t, m, hbar });
-      call(OP.paths, 2, this._p, 0); // checks the numbers
-    }
-    action(a, b) { return scalarOrArray(b, thirds(call(OP.paths, 2, this._p, a, xs(b)))[0]); }
-    kernel(a, b) { return complexOut(b, thirds(call(OP.paths, 2, this._p, a, xs(b)))[1]); }
-  }
-  class Kinked {
-    constructor({ t1, t2, m = 1, hbar = 1 }) {
-      this._p = [t1, t2, m, hbar];
-      Object.assign(this, { t1, t2, m, hbar, zone: one(OP.paths, 3, this._p), whole: new Free({ t: t1 + t2, m, hbar }) });
-    }
-    straight(a, b) { return one(OP.paths, 4, this._p, a, b); }
-    action(a, y, b) { return scalarOrArray(y, thirds(call(OP.paths, 5, this._p, a, b, xs(y)))[0]); }
-    arrow(a, y, b) { return complexOut(y, thirds(call(OP.paths, 5, this._p, a, b, xs(y)))[1]); }
-    opening(a, b, y0, y1) { return complexOne(call(OP.paths, 6, this._p, a, b, y0, y1)); }
-  }
-  const paths = Object.freeze({
-    free: (opts) => new Free(opts),
-    kinked: (opts) => new Kinked(opts),
-    action({ x, dt, m = 1, V = null }) {
-      if (V && V.length !== x.length) throw new RangeError(`V must have one value per point of the path (${x.length})`);
-      return one(OP.paths, 1, dt, m, x.length, xs(x), V ? xs(V) : []);
-    },
-    meanArrow: ({ kinks, spread }) => complexOne(call(OP.paths, 0, kinks, spread)),
-  });
-
-  // --- two particles at a beam splitter ---
-  const hom = Object.freeze({
-    overlap: (delay, { sigma, detuning = 0, angle = 0, purity = 1 }) => scalarOrArray(delay, call(OP.hom, 0, sigma, detuning, angle, purity, xs(delay))),
-    probabilities(overlap, { reflectivity = 0.5, statistics = "bosons" } = {}) {
-      const kind = ["bosons", "fermions"].indexOf(statistics);
-      if (kind < 0) throw new RangeError(`statistics must be "bosons" or "fermions", got ${statistics}`);
-      const [coincidence, first, second] = call(OP.hom, 1, overlap, reflectivity, kind);
-      return { coincidence, first, second };
-    },
-    visibility: (overlap, { reflectivity = 0.5 } = {}) => one(OP.hom, 2, overlap, reflectivity),
-    classical: (overlap, { reflectivity = 0.5 } = {}) => one(OP.hom, 3, overlap, reflectivity),
-  });
-
-  // --- quantum reference frames ---
-  const frames = Object.freeze({
-    change: (psi) => halves(call(OP.frames, 0, ...complexParts(psi))),
-    purity: (psi) => one(OP.frames, 1, ...complexParts(psi)),
-  });
-
-  // --- a lattice, and a force along it ---
-  class Optical {
-    constructor({ depth, d = 1, m = 1, hbar = 1 }) {
-      this._p = [depth, d, m, hbar];
-      const [recoil, width, gap] = call(OP.lattice, this._p, 0);
-      Object.assign(this, { depth, d, m, hbar, recoil, width, gap });
-    }
-    potential(x) { return scalarOrArray(x, call(OP.lattice, this._p, 1, xs(x))); }
-    energy(k, band = 0) { return scalarOrArray(k, call(OP.lattice, this._p, 2, band, xs(k))); }
-    velocity(k, band = 0) { return scalarOrArray(k, call(OP.lattice, this._p, 3, band, xs(k))); }
-    blochPeriod(force) { return call(OP.lattice, this._p, 4, force)[0]; }
-    swing(force) { return call(OP.lattice, this._p, 4, force)[1]; }
-    zener(force) { return call(OP.lattice, this._p, 4, force)[2]; }
-    packet({ grid, x0 = 0, sigma = 1, k0 = 0, band = 0 }) {
-      return halves(call(OP.lattice, this._p, 5, gridHeader(grid), x0, sigma, k0, band));
-    }
-    populations(psi, grid, count = 3) { return call(OP.lattice, this._p, 6, gridHeader(grid), count, ...complexParts(psi)); }
-  }
-  const lattice = Object.freeze({ optical: (opts) => new Optical(opts) });
-
-  // --- Grover's search, Shor's algorithm and a trapped-ion gate ---
-  class Search {
-    constructor({ items, marked = 1 }) {
-      this._p = [items, marked];
-      const [angle, best] = call(OP.grover, this._p, 0);
-      Object.assign(this, { items, marked, angle, best });
-    }
-    amplitudes(steps) {
-      const [a, b, c, d] = call(OP.grover, this._p, 1, steps);
-      return { marked: { re: a, im: c }, rest: { re: b, im: d } };
-    }
-    success(steps) { return one(OP.grover, this._p, 2, steps); }
-    classical(looks) { return one(OP.grover, this._p, 3, looks); }
-  }
-  const grover = Object.freeze({ search: (opts) => new Search(opts) });
-
-  class Register {
-    constructor({ period, qubits }) {
-      this._p = [period, qubits];
-      one(OP.shor, 7, this._p, 0); // refuses what cannot be
-      Object.assign(this, { period, qubits, size: 2 ** qubits });
-    }
-    teeth(offset = 0) { return one(OP.shor, 7, this._p, offset); }
-    amplitude(reading, { offset = 0, teeth = null } = {}) {
-      if (teeth !== null) positiveInt({ teeth });
-      return complexOne(call(OP.shor, 8, this._p, reading, offset, teeth ?? 0));
-    }
-    probability(reading) { return one(OP.shor, 9, this._p, reading); }
-    probabilities() { return call(OP.shor, 10, this._p); }
-  }
-  const shor = Object.freeze({
-    power: ({ base, exponent, modulus }) => one(OP.shor, 0, base, exponent, modulus),
-    order: ({ base, modulus }) => one(OP.shor, 1, base, modulus),
-    qubits: ({ modulus }) => one(OP.shor, 2, modulus),
-    register: (opts) => new Register(opts),
-    convergents({ reading, qubits, modulus }) {
-      const v = call(OP.shor, 3, reading, qubits, modulus);
-      return Array.from({ length: v.length / 2 }, (_, i) => [v[2 * i], v[2 * i + 1]]);
-    },
-    period: ({ reading, qubits, base, modulus }) => one(OP.shor, 4, reading, qubits, base, modulus),
-    factors: ({ base, period, modulus }) => Array.from(call(OP.shor, 5, base, period, modulus)),
-    chance: ({ base, modulus, qubits = shor.qubits({ modulus }) }) => one(OP.shor, 6, base, modulus, qubits),
-  });
-
-  class Gate {
-    constructor({ coupling, detuning, nbar = 0, heating = 0 }) {
-      this._p = [coupling, detuning, nbar, heating];
-      const [radius, loopTime] = call(OP.ions, 1, this._p);
-      Object.assign(this, { coupling, detuning, nbar, heating, radius, loopTime });
-    }
-    displacement(t) {
-      const v = call(OP.ions, 2, this._p, xs(t));
-      return typeof t === "number" ? complexOne(v) : halves(v);
-    }
-    phase(t) { return scalarOrArray(t, call(OP.ions, 3, this._p, xs(t))); }
-    blur(t) { return scalarOrArray(t, call(OP.ions, 4, this._p, xs(t))); }
-    populations(t) {
-      const [both0, odd, both1] = call(OP.ions, 5, this._p, t);
-      return { both0, odd, both1 };
-    }
-    fidelity(t) { return one(OP.ions, 6, this._p, t); }
-  }
-  const ions = Object.freeze({
-    gate: (opts) => new Gate(opts),
-    design({ coupling, loops = 1 }) {
-      const [detuning, time] = call(OP.ions, 0, coupling, loops);
-      return { detuning, time };
-    },
-  });
-
-  // --- the quantum Zeno effect ---
-  class Decay {
-    constructor({ rate, width, detuning = 0 }) {
-      this._p = [rate, width, detuning];
-      const [golden, zenoTime] = call(OP.zeno, 2, this._p);
-      Object.assign(this, { rate, width, detuning, golden, zenoTime });
-    }
-    amplitude(t) { return complexOne(call(OP.zeno, 3, this._p, t)); }
-    survival(t) {
-      const { re, im } = halves(call(OP.zeno, 3, this._p, xs(t)));
-      return scalarOrArray(t, re.map((v, i) => v * v + im[i] * im[i]));
-    }
-    watched(t, n) { return one(OP.zeno, 4, this._p, t, n); }
-    watchedRate(interval) { return one(OP.zeno, 5, this._p, interval); }
-  }
-  const zeno = Object.freeze({
-    driven: ({ n, angle = Math.PI }) => one(OP.zeno, 0, n, angle),
-    population: ({ n, angle = Math.PI }) => one(OP.zeno, 1, n, angle),
-    decay: (opts) => new Decay(opts),
-  });
-
-  // --- atoms that arrive together or apart ---
-  const hbt = Object.freeze({
-    length: ({ size, t, m = 1, hbar = 1 }) => one(OP.hbt, 0, size, t, m, hbar),
-    g2(distance, { length, statistics = "bosons", blur = 0, axes = 1 }) {
-      const kind = ["bosons", "fermions", "coherent"].indexOf(statistics);
-      if (kind < 0) throw new RangeError(`statistics must be one of bosons, fermions, coherent, got ${statistics}`);
-      return scalarOrArray(distance, call(OP.hbt, 1, length, kind, blur, axes, xs(distance)));
-    },
-    filling: ({ density, length, axes = 1 }) => one(OP.hbt, 2, density, length, axes),
-  });
-
-  // --- a spin of any size ---
-  const spin = Object.freeze({
-    matrices(j) {
-      const [x, y, z] = parted(call(OP.spin, 7, j), 3);
-      return { x, y, z };
-    },
-    rotation: ({ j, angle }) => call(OP.spin, 0, j, angle),
-    kernel: (j, s = 0) => call(OP.spin, 1, j, s),
-    twisted: ({ n, angle }) => halves(call(OP.spin, 2, n, angle)),
-    twist({ n, angle }) {
-      const [mean, least, most, tilt, wineland] = call(OP.spin, 3, n, angle);
-      return { mean, least, most, tilt, wineland };
-    },
-    evolve(state, { t, field = [0, 0, 0], twist = [[0, 0, 0], [0, 0, 0], [0, 0, 0]] }) {
-      if (field.length !== 3 || twist.length !== 3 || twist.some((row) => row.length !== 3)) throw new RangeError("field is three numbers, and twist three rows of three");
-      return halves(call(OP.spin, 4, Number(t), field, twist, complexParts(state)));
-    },
-    moments(state) {
-      const v = Array.from(call(OP.spin, 5, complexParts(state)));
-      return { arrow: v.slice(0, 3), spread: [3, 6, 9].map((i) => v.slice(i, i + 3)) };
-    },
-    squeezing(state) {
-      const [mean, least, most, tilt, wineland, fisher] = call(OP.spin, 6, complexParts(state));
-      return { mean, least, most, tilt, wineland, fisher };
-    },
-  });
-
-  // --- a condensate ---
-  class Trap {
-    constructor({ atoms, axial, radial, a = 0, m = 1, hbar = 1 }) {
-      this._p = [atoms, axial, radial, a, m, hbar];
-      const [omega, length, kTc, eta] = call(OP.condensate, 1, this._p);
-      Object.assign(this, { atoms, axial, radial, a, m, hbar, omega, length, kTc, eta });
-    }
-    chemical(share) { return one(OP.condensate, 8, this._p, share); }
-    fraction(t) { return one(OP.condensate, 2, this._p, t); }
-    fugacity(t) { return one(OP.condensate, 3, this._p, t); }
-    scales(flight) { return Array.from(call(OP.condensate, 4, this._p, flight)); }
-    cloud(t, flight = 0) { return Array.from(call(OP.condensate, 5, this._p, t, flight)); }
-    core(t, flight = 0) { return Array.from(call(OP.condensate, 6, this._p, t, flight)); }
-    column(x, y, { t, flight = 0 }) {
-      const { re, im } = halves(call(OP.condensate, 7, this._p, t, flight, x.length, xs(x), xs(y)));
-      return { thermal: re, core: im };
-    }
-  }
-  const condensate = Object.freeze({
-    trap: (opts) => new Trap(opts),
-    polylog: (order, z) => scalarOrArray(z, call(OP.condensate, 0, order, xs(z))),
-  });
-
-  // --- teleportation ---
-  const arrowOf = (v) => {
-    if (v.length !== 3) throw new RangeError("a state is an arrow of three numbers, no longer than 1");
-    return xs(v);
-  };
-  const teleport = Object.freeze({
-    arrows(v, { quality = 1 } = {}) {
-      const out = Array.from(call(OP.teleport, 0, arrowOf(v), quality));
-      return [0, 3, 6, 9].map((i) => out.slice(i, i + 3));
-    },
-    fix: (v, answer) => Array.from(call(OP.teleport, 1, arrowOf(v), answer)),
-    fidelity: (quality = 1) => one(OP.teleport, 2, quality),
-  });
-
-  // --- Bragg pulses ---
-  const SHAPES = ["gaussian", "sine", "square", "sinc", "reburp"];
-  /** The states of an answer that holds `n` of them: from −(n − 1) up, in steps of 2. */
-  const orders = (n) => Float64Array.from({ length: n }, (_, i) => 2 * i - n + 1);
-  class BraggPulse {
-    constructor({ order, rabi, width, shape = "gaussian", step = 0.05, zeros = 3, tones = [[1, 0, 0]] }) {
-      const kind = SHAPES.indexOf(shape);
-      if (kind < 0) throw new RangeError(`shape must be one of ${SHAPES.join(", ")}, got ${shape}`);
-      tones = Array.from(tones ?? [], (it) => Array.from(it ?? []));
-      if (!tones.length || !tones.every((it) => it.length === 3 && it.every(Number.isFinite))) throw new RangeError("tones must be one or more of [share, rate, phase]");
-      this._p = [order, rabi, width, kind, step, zeros, tones.length, ...tones];
-      const [start, end, area] = call(OP.bragg, 2, this._p);
-      Object.assign(this, { order, rabi, width, shape, step, zeros, tones, start, end, area });
-    }
-    envelope(t) { return scalarOrArray(t, call(OP.bragg, 3, this._p, xs(t))); }
-    drive(t) { return complexOut(t, call(OP.bragg, 7, this._p, xs(t))); }
-    amplitudes(offset = 0, t = this.end) {
-      const v = halves(call(OP.bragg, 4, this._p, offset, t));
-      return { orders: orders(v.re.length), ...v };
-    }
-    transfer(offset = 0) { return scalarOrArray(offset, call(OP.bragg, 5, this._p, xs(offset))); }
-    trace(times, offset = 0) {
-      const v = call(OP.bragg, 6, this._p, offset, xs(times));
-      const n = times.length ? v.length / times.length : this.amplitudes(offset, this.start).re.length;
-      return { orders: orders(n), rows: Array.from(times, (_, i) => v.slice(i * n, (i + 1) * n)) };
-    }
-  }
-  const bragg = Object.freeze({
-    pulse: (opts) => new BraggPulse(opts),
-    effectiveRabi: ({ order, rabi }) => one(OP.bragg, 0, order, rabi),
-    twoLevel: ({ order, rabi, time, offset = 0 }) => scalarOrArray(offset, call(OP.bragg, 1, order, rabi, time, xs(offset))),
-  });
-
-  // --- small matrices ---
-  /** A state or a matrix as the module reads it: a count, the real parts, the imaginary ones. */
-  const numbers = (v) => {
-    const [re, im] = complexParts(v);
-    if (re.length !== im.length) throw new RangeError("there must be as many imaginary parts as real ones");
-    return [re.length, Array.from(re), Array.from(im)];
-  };
-  /** An answer that holds so many states or matrices. */
-  const parted = (v, count) => {
-    const size = v.length / count;
-    return Array.from({ length: count }, (_, i) => halves(v.slice(i * size, (i + 1) * size)));
-  };
-  const matrix = Object.freeze({
-    eigh(H) {
-      const v = call(OP.matrix, 0, numbers(H));
-      const n = numbers(H)[0] ** 0.5;
-      return { values: v.slice(0, n), vectors: halves(v.slice(n)) };
-    },
-    evolve({ H, psi, t, hbar = 1 }) {
-      const v = call(OP.matrix, 1, numbers(H), numbers(psi), hbar, xs(t));
-      return typeof t === "number" ? halves(v) : parted(v, t.length);
-    },
-    kron: (A, B) => halves(call(OP.matrix, 2, numbers(A), numbers(B))),
-    multiply: (A, B) => halves(call(OP.matrix, 3, numbers(A), numbers(B))),
-    dagger: (A) => halves(call(OP.matrix, 4, numbers(A))),
-    sum: (terms) => halves(call(OP.matrix, 5, terms.length, terms.map(([factor, A]) => [cplx(factor), numbers(A)]))),
-  });
-
-  // --- density matrices ---
-  const listed = (v) => [typeof v === "number" ? 1 : v.length, xs(v)];
-  const density = Object.freeze({
-    pure: (psi) => halves(call(OP.density, 0, numbers(psi))),
-    partialTrace: (rho, { dims, keep }) => halves(call(OP.density, 1, numbers(rho), listed(dims), listed(keep))),
-    reduce: (psi, { dims, keep }) => halves(call(OP.density, 2, numbers(psi), listed(dims), listed(keep))),
-    expect: (rho, A) => complexOne(call(OP.density, 3, numbers(rho), numbers(A))),
-    purity: (rho) => one(OP.density, 4, numbers(rho)),
-    entropy: (rho, { base = 2 } = {}) => one(OP.density, 5, numbers(rho), base),
-    concurrence: (psi) => one(OP.density, 6, numbers(psi)),
-  });
-
-  // --- loss, heat and single runs ---
-  const system = (H, jumps, hbar) => [hbar, numbers(H), jumps.length, Array.from(jumps, numbers)];
-  const inOrder = (times) => {
-    const t = Array.from(times, Number);
-    if (!t.every((v, i) => Number.isFinite(v) && v >= (i ? t[i - 1] : 0))) throw new RangeError("times must be a list of times from 0 on that never go back");
-    return t;
-  };
-  const drawn = (random) => {
-    const v = random();
-    if (!(v >= 0 && v < 1)) throw new RangeError(`random must give numbers from 0 up to but not 1, got ${v}`);
-    return v;
-  };
-  const lindblad = Object.freeze({
-    evolve: ({ H, jumps, rho, times, hbar = 1 }) => parted(call(OP.lindblad, 0, system(H, jumps, hbar), numbers(rho), inOrder(times)), times.length),
-    steady: ({ H, jumps, hbar = 1 }) => halves(call(OP.lindblad, 1, system(H, jumps, hbar))),
-    stepper({ H, jumps, dt, hbar = 1 }) {
-      const all = system(H, jumps, hbar);
-      call(OP.lindblad, 7, all, dt);
-      return Object.freeze({ dt, step: (rho, steps = 1) => halves(call(OP.lindblad, 2, all, numbers(rho), dt, steps)) });
-    },
-    trajectory({ H, jumps, psi, times, random, hbar = 1 }) {
-      const all = system(H, jumps, hbar);
-      let at = halves(call(OP.lindblad, 3, all, numbers(psi)));
-      let now = 0;
-      const [states, clicks] = [[], []];
-      const until = inOrder(times);
-      let least = drawn(random);
-      for (const t of until) {
-        for (;;) {
-          const v = call(OP.lindblad, 4, all, numbers(at), now, t, least);
-          [now, at] = [v[1], halves(v.slice(2))];
-          if (v[0] === 0) break;
-          const after = call(OP.lindblad, 5, all, numbers(at), drawn(random));
-          at = halves(after.slice(1));
-          clicks.push({ t: now, jump: after[0] });
-          least = drawn(random);
-        }
-        states.push(halves(call(OP.lindblad, 6, all, numbers(at), t)));
-      }
-      return { states, clicks };
-    },
-  });
-
-  // --- number states ---
-  const cut = (v) => ({ ...halves(v.slice(1)), lost: v[0] });
-  const fock = Object.freeze({
-    lower: (size) => halves(call(OP.fock, 0, size)),
-    poisson: (mean, n) => scalarOrArray(n, call(OP.fock, 1, mean, listed(n))),
-    coherent: (alpha, size) => cut(call(OP.fock, 2, cplx(alpha), size)),
-    modes: (sizes) => parted(call(OP.fock, 3, listed(sizes)), listed(sizes)[0]),
-    beamSplitter: (psi, { sizes, theta, phase = 0 }) => cut(call(OP.fock, 4, theta, phase, listed(sizes), numbers(psi))),
-    fermions: (modes) => parted(call(OP.fock, 5, modes), modes),
-  });
-
-  // --- an atom in a cavity ---
-  class JaynesCummings {
-    constructor({ g, delta = 0, hbar = 1 }) {
-      Object.assign(this, { g, delta, hbar });
-      this.rabi(0);
-    }
-    rabi(n) { return one(OP.cavity, 0, this.g, this.delta, this.hbar, n); }
-    levels(n) { return Array.from(call(OP.cavity, 1, this.g, this.delta, this.hbar, n)); }
-    excited(amplitudes, t) { return scalarOrArray(t, call(OP.cavity, 2, this.g, this.delta, this.hbar, numbers(amplitudes), xs(t))); }
-  }
-  const cavity = Object.freeze({ jaynesCummings: (opts) => new JaynesCummings(opts) });
-
-  // --- a few levels whose matrix changes ---
-  const levels = Object.freeze({
-    evolve({ H, psi, times, hbar = 1, start = 0, step = null }) {
-      if (step !== null && !(step > 0)) throw new RangeError(`step must be positive, got ${step}`);
-      const n = numbers(psi)[0];
-      const one = Float64Array.from({ length: n * n }, (_, q) => (q % (n + 1) === 0 ? 1 : 0));
-      let state = halves(call(OP.matrix, 1, numbers(one), numbers(psi), 1, 0)); // which checks it
-      const first = call(OP.levels, 0, hbar, start, step ?? 0, Array.from(times));
-      let [pace, nodes] = [first.slice(0, 4), Array.from(first.slice(4))];
-      return Array.from(times, (until) => {
-        while (pace[0] < until) {
-          const d = Math.min(pace[1], until - pace[0]);
-          const v = call(OP.levels, 1, pace, until, hbar, numbers(state), nodes.map((s) => numbers(H(pace[0] + d * s))));
-          pace = v.slice(1, 5);
-          if (v[0]) state = halves(v.slice(5));
-        }
-        return { re: state.re.slice(), im: state.im.slice() };
-      });
-    },
-    follow({ H, values }) {
-      const places = Array.from(values);
-      if (!places.length || !places.every(Number.isFinite)) throw new RangeError("values must be a list of finite numbers");
-      const at = (x) => matrix.eigh(H(x));
-      const given = ({ values: w, vectors: u }) => [w.length, w, u.re, u.im];
-      const near = (a, b) => call(OP.levels, 3, a.values.length, a.values, b.values);
-      const lineUp = (old, next, close) => {
-        const v = call(OP.levels, 2, given(old), given(next), close);
-        const n = next.values.length;
-        return { sure: v[0] === 1, values: v.slice(1, n + 1), vectors: halves(v.slice(n + 1)) };
-      };
-      const go = (a, here, b, there, close) => {
-        const next = lineUp(here, there, close);
-        const middle = (a + b) / 2;
-        if (next.sure || !(Math.min(a, b) < middle && middle < Math.max(a, b))) return next;
-        return go(middle, go(a, here, middle, at(middle), close), b, there, close);
-      };
-      let here = at(places[0]);
-      const [close, equal] = near(here, here);
-      if (places.length > 1 && equal) here = lineUp(at(places[0] + 1e-4 * (places[1] - places[0])), here, close);
-      const out = [here];
-      for (let i = 1; i < places.length; i++) {
-        const there = at(places[i]);
-        out.push(go(places[i - 1], out[i - 1], places[i], there, near(out[i - 1], there)[0]));
-      }
-      return { values: out.map((v) => v.values), vectors: out.map((v) => v.vectors) };
-    },
-  });
-
-  // --- bosons on a few sites ---
-  class Chain {
-    constructor({ atoms, sites, J = 1, U = 0, ring = false, hbar = 1 }) {
-      positiveInt({ atoms, sites });
-      Object.assign(this, { atoms, sites, J, U, ring, hbar });
-      this._p = [atoms, sites, J, U, ring ? 1 : 0, hbar];
-      const all = Array.from(this._ask(1));
-      this.states = Array.from({ length: all.length / sites }, (_, i) => all.slice(i * sites, (i + 1) * sites));
-    }
-    _ask(what, ...parts) { return call(OP.hubbard, what, this._p, ...parts); }
-    ground() {
-      const v = this._ask(2);
-      return { energy: v[0], psi: v.slice(1) };
-    }
-    evolve(psi, t) {
-      const v = this._ask(3, numbers(psi), xs(t));
-      return typeof t === "number" ? halves(v) : parted(v, t.length);
-    }
-    numbers(psi) { return this._ask(4, numbers(psi)); }
-    variance(psi) { return this._ask(5, numbers(psi)); }
-    coherence(psi) { return halves(this._ask(6, numbers(psi))); }
-    momentum(psi, k) { return scalarOrArray(k, this._ask(7, numbers(psi), xs(k))); }
-  }
-  const hubbard = Object.freeze({
-    chain: (opts) => new Chain(opts),
-    lobe: (mu, { filling = 1 } = {}) => scalarOrArray(mu, call(OP.hubbard, 0, filling, xs(mu))),
-  });
-
-  // --- errors carried through a calculation: f runs here, and where to ask it and what the answers say comes from the core ---
-  const rowsOf = (v, long) => Array.from({ length: v.length / long }, (_, i) => v.slice(i * long, (i + 1) * long));
-  const evenDraw = (random) => {
-    const v = random();
-    if (!(v >= 0 && v < 1)) throw new RangeError(`random must give numbers from 0 up to but not 1, got ${v}`);
-    return v;
-  };
-  const uncertainty = Object.freeze({
-    covariance(errors, correlation) {
-      const n = errors.length;
-      const rows = Array.from(correlation, (row) => Array.from(row));
-      if (rows.length !== n || rows.some((row) => row.length !== n)) {
-        throw new RangeError("correlation must be a square matrix, as large as errors is long, with 1 on its diagonal");
-      }
-      return rowsOf(call(OP.uncertainty, 0, n, Array.from(errors), rows), n);
-    },
-    propagate(f, values, errors, { method = "auto", tolerance = 0.1, samples = 2000, random = Math.random } = {}) {
-      if (!["auto", "derivative", "sampling"].includes(method)) throw new RangeError(`method must be "auto", "derivative" or "sampling", got ${method}`);
-      if (!(tolerance >= 0)) throw new RangeError(`tolerance must not be negative, got ${tolerance}`);
-      if (!Number.isInteger(samples) || samples < 10) throw new RangeError(`samples must be a whole number from 10, got ${samples}`);
-      const x = typeof values === "number" ? [values] : Array.from(values);
-      const e = typeof errors === "number" ? [errors] : Array.from(errors);
-      const n = x.length;
-      const matrix = e.some((row) => typeof row !== "number");
-      if (e.length !== n || (matrix && e.some((row) => row.length !== n))) {
-        throw new RangeError("errors must hold one number for each value, or be their covariance matrix, as a list of rows");
-      }
-      const inputs = [n, x, matrix ? 1 : 0, matrix ? e.map((row) => Array.from(row)) : e];
-      let count = null;
-      const ask = (at) => {
-        const got = f(...at);
-        const list = typeof got === "number" ? [got] : ArrayBuffer.isView(got) || Array.isArray(got) ? Array.from(got) : [];
-        if (list.length === 0 || !list.every((v) => typeof v === "number")) throw new RangeError("f must give a real number or a list of them");
-        count ??= typeof got === "number" ? -1 : list.length;
-        if (count !== (typeof got === "number" ? -1 : list.length)) throw new RangeError("f must give as many numbers each time");
-        return list;
-      };
-      const finite = (at) => {
-        const list = ask(at);
-        if (!list.every(Number.isFinite)) throw new RangeError(`f gives ${list} at ${at}, which lies within the errors`);
-        return list;
-      };
-      const plan = call(OP.uncertainty, method === "sampling" ? 5 : 1, inputs);
-      const points = rowsOf(plan.slice(1), n);
-      const centre = Float64Array.from(finite(points[0]));
-      const q = centre.length;
-      const list = (v) => (count === -1 ? v[0] : v);
-      const square = (v) => (count === -1 ? v[0] : rowsOf(v, q));
-      let told = { nonlinearity: null, linear: null, contributions: null };
-      if (method !== "sampling") {
-        const near = [Array.from(centre), ...points.slice(1, plan[0]).map(finite)];
-        let far = [];
-        try {
-          far = points.slice(plan[0]).map(ask);
-        } catch (error) {
-          if (!(error instanceof RangeError)) throw error; // f does not accept what lies within the errors
-        }
-        const v = call(OP.uncertainty, 2, inputs, q, near.length, far.length === points.length - plan[0] ? 1 : 0, near, far);
-        const [sigma, stray, share] = rowsOf(v.slice(0, 3 * q), q);
-        const each = v.slice(3 * q, (3 + n) * q);
-        const linear = share.every((s) => s <= tolerance);
-        told = { nonlinearity: list(share), linear, contributions: count === -1 ? each : rowsOf(each, q) };
-        if (linear || method === "derivative") {
-          return {
-            value: list(centre), sigma: list(sigma), low: list(centre.map((c, o) => c - sigma[o])), high: list(centre.map((c, o) => c + sigma[o])), mean: list(centre),
-            method: "derivative", sigmaError: list(stray), ...told, covariance: square(v.slice((3 + n) * q)),
-          };
-        }
-      }
-      const draws = Float64Array.from({ length: 2 * Math.ceil((samples * n) / 2) }, () => evenDraw(random));
-      const v = call(OP.uncertainty, 4, q, rowsOf(call(OP.uncertainty, 3, inputs, samples, draws), n).map(finite));
-      const [mean, sigma, low, high, known] = rowsOf(v.slice(0, 5 * q), q).map(list);
-      return { value: list(centre), sigma, low, high, mean, method: "sampling", sigmaError: known, ...told, covariance: square(v.slice(5 * q)) };
-    },
-  });
-
-  // --- textbook conventions ---
-  class FourierConvention {
-    constructor(v) {
-      [this.factor, this.scale, this.inverse, this.weight] = v;
-    }
-    _other(to, axis, phi) {
-      const at = xs(axis);
-      const whole = phi.re !== undefined;
-      const [re, im] = whole ? [xs(phi.re), xs(phi.im)] : [xs(phi), at.map(() => 0)];
-      const v = call(OP.conventions, 2, this.factor, this.scale, to, at.length, at, re, im);
-      const out = complexOut(axis, v.slice(at.length));
-      return [scalarOrArray(axis, v.slice(0, at.length)), whole ? out : out.re];
-    }
-    fromCore(k, phi) {
-      const [q, out] = this._other(0, k, phi);
-      return { q, phi: out };
-    }
-    toCore(q, phi) {
-      const [k, out] = this._other(1, q, phi);
-      return { k, phi: out };
-    }
-  }
-  class PlacedInfiniteWell {
-    constructor({ size, layout = "from_zero", m = 1, hbar = 1 }) {
-      this._p = [3, size, text("layout", layout), m, hbar];
-      const [left, right, shift] = this._ask(7);
-      Object.assign(this, { core: new InfiniteWell({ L: right - left, m, hbar }), left, right, shift, lift: 0, m, hbar, nMin: 1 });
-    }
-    _ask(...parts) { return call(OP.conventions, this._p, ...parts); }
-    k(n) { return this._ask(0, n)[0]; }
-    energy(n) { return this._ask(1, n)[0]; }
-    psi(n, x) { return scalarOrArray(x, this._ask(2, n, xs(x))); }
-    meanX(n) { return this._ask(3, n)[0]; }
-    sigmaX(n) { return this._ask(4, n)[0]; }
-    sigmaP(n) { return this._ask(5, n)[0]; }
-    xMatrix(i, j) { return this._ask(6, i, j)[0]; }
-  }
-  class PlacedFiniteWell {
-    constructor({ V0, size, layout = "half_width", zero = "rim", m = 1, hbar = 1 }) {
-      this._p = [4, V0, size, text("layout", layout), text("zero", zero), m, hbar];
-      const [left, right, shift, lift, a, count] = this._ask(0);
-      Object.assign(this, { core: new FiniteWell({ V0, a, m, hbar }), left, right, shift, lift, count, m, hbar, nMin: 1 });
-    }
-    _ask(...parts) { return call(OP.conventions, this._p, ...parts); }
-    energy(n) { return this._ask(1, n)[0]; }
-    psi(n, x) { return scalarOrArray(x, this._ask(2, n, xs(x))); }
-  }
-  const conventions = Object.freeze({
-    convert: (value, quantity, source, target) =>
-      scalarOrArray(value, call(OP.conventions, 0, text("quantity", quantity), text("source", source), text("target", target), xs(value))),
-    fourier({ name = "symmetric", sign = -1, hbar = 1, factor = null, scale = null } = {}) {
-      const own = (what, v) => {
-        if (Number.isNaN(v)) throw new RangeError(`${what} must be a number, got ${v}`);
-        return v ?? NaN;
-      };
-      return new FourierConvention(call(OP.conventions, 1, text("name", name), sign, hbar, own("factor", factor), own("scale", scale)));
-    },
-    infiniteWell: (opts) => new PlacedInfiniteWell(opts),
-    finiteWell: (opts) => new PlacedFiniteWell(opts),
-  });
-
-  return Object.freeze({
-    units,
-    Grid,
-    Grid2D,
-    wells,
-    scatter,
-    packets,
-    fourier,
-    superpose,
-    solve1d,
-    solve2d,
-    evolve1d,
-    evolve2d,
-    phaseSpace,
-    hydrogen,
-    qubit,
-    bell,
-    eraser,
-    ghost,
-    paths,
-    hom,
-    frames,
-    lattice,
-    grover,
-    shor,
-    ions,
-    zeno,
-    hbt,
-    spin,
-    condensate,
-    teleport,
-    bragg,
-    matrix,
-    density,
-    lindblad,
-    fock,
-    cavity,
-    levels,
-    hubbard,
-    uncertainty,
-    conventions,
-    version: "0.1.0",
-    abi: ABI,
-  });
-}
-return { load };
-})();
-
-// demos/kit/where.js
-const m_demos_kit_where_js = (() => {
-const bytes = async () => { throw new Error("this one script has only JavaScript in it, not the Rust version"); };
-return { bytes };
 })();
 
 // demos/kit/backends.js
@@ -29676,9 +29716,7 @@ const m_demos_kit_backends_js = (() => {
 // are the same to 9 digits or more between the first two, and to about 4 on the card, which works in single precision.
 
 const js = m_js_qmkit_js;
-const { gpuDevice } = m_js_qmkit_webgpu_js;
-const { load } = m_rust_qmkit_wasm_js_qmkit_wasm_js;
-const { bytes } = m_demos_kit_where_js;
+const { bytes, rust, webgpu } = m_demos_kit_where_js;
 
 /** The backends by their names in a demo's settings. */
 const BACKENDS = { js: "JavaScript", rust: "Rust", webgpu: "Graphics card" };
@@ -29724,9 +29762,10 @@ class Quick {
 /** The library in Rust, out of its files' bytes. Without the second file, or without SIMD, waves in 2D go through the first too. */
 async function rustFrom(library, stepper = null) {
   if (!globalThis.WebAssembly) throw new Error("there is no WebAssembly here");
-  const rust = load(await library);
+  const [{ load }, file] = await Promise.all([rust(), library]);
+  const qm = load(file);
   const module = await Promise.resolve(stepper).then((file) => file && WebAssembly.compile(file)).catch(() => null);
-  return module ? { ...rust, evolve2d: { ...rust.evolve2d, splitStep: (options) => new Quick(module, options) } } : rust;
+  return module ? { ...qm, evolve2d: { ...qm.evolve2d, splitStep: (options) => new Quick(module, options) } } : qm;
 }
 const DIR = "../gpu/wasm/";
 const openers = {
@@ -29735,6 +29774,7 @@ const openers = {
   async webgpu() {
     const gpu = globalThis.navigator?.gpu;
     if (!gpu) throw new Error("this browser has no WebGPU, or the page is not on https");
+    const { gpuDevice } = await webgpu();
     const device = await gpuDevice(gpu);
     if (!device) throw new Error("WebGPU finds no graphics card that it can use");
     device.lost.then(() => opened.delete("webgpu")); // the next one to ask gets another
@@ -29950,6 +29990,8 @@ const SLOW = { start: 25, frame: 4 }; // and where another backend is worth a tr
 const median = (list) => [...list].sort((a, b) => a - b)[list.length >> 1];
 
 /**
+ * `find(name)` gives the demo, or a promise of it, and `send` takes the answers.
+ *
  * A run at the other end of a line: it takes one message at a time and answers each with a frame. A view talks to one of these,
  * and it makes no difference to the view whether that is in the same thread or in a worker.
  *
@@ -30055,7 +30097,7 @@ function engine(find, send) {
     const from = now();
     let fresh = Boolean(open || reset);
     if (open) {
-      const demo = find(open.name);
+      const demo = yield find(open.name);
       fixed = Boolean(open.fixed);
       const params = settle(demo, open.params);
       const on = yield* chosen(demo, params);
@@ -30171,9 +30213,9 @@ return { randomFrom, Run, stepOf, engine };
 
 // demos/kit/thread.js
 const m_demos_kit_thread_js = (() => {
-const { find } = m_demos_all_js;
+const { knows } = m_demos_kit_known_js;
 function worker(demo) {
-  if (typeof Worker === "undefined" || typeof Blob === "undefined" || find(demo.name) !== demo) return null;
+  if (typeof Worker === "undefined" || typeof Blob === "undefined" || !knows(demo)) return null;
   const url = URL.createObjectURL(new Blob(["(" + BUNDLE + ")()"], { type: "text/javascript" }));
   try {
     return new Worker(url);
@@ -30379,10 +30421,9 @@ const { settle } = m_demos_kit_define_js;
 const { DEFAULT, themeOf } = m_demos_kit_style_js;
 const { connect } = m_demos_kit_line_js;
 const { mp4 } = m_demos_kit_mp4_js;
-const { Turntable, letter } = m_demos_kit_pictures_js;
+const { LARGEST, Turntable, letter } = m_demos_kit_pictures_js;
 const { Zip } = m_demos_kit_zip_js;
 
-const LARGEST = 4096; // pixels a side: some phones draw nothing larger
 const MOST = 20000; // frames
 const LONGEST = 600; // seconds of a recording, which would otherwise go on in a page that was left alone
 const pause = (ms) => new Promise((done) => setTimeout(done, ms));
@@ -30393,11 +30434,6 @@ const breathe = () => new Promise((done) => {
   port2.postMessage(0);
 });
 const sheet = (width, height) => Object.assign(document.createElement("canvas"), { width, height });
-/** The size of a picture on the screen, or as much of it as a film can have. */
-const within = (width, height) => {
-  const by = Math.min(1, LARGEST / Math.max(width, height));
-  return { width: Math.floor(width * by), height: Math.floor(height * by) };
-};
 /** A size in pixels that a film can have: whole and even. */
 const sized = ({ width = 1920, height = 1080 }) => [width, height].map((v) => {
   if (!(v >= 16 && v <= LARGEST)) throw new RangeError(`A picture can be from 16 to ${LARGEST} pixels wide and high, not ${v}.`);
@@ -30739,7 +30775,14 @@ async function recording(view, { width: most = 1920, fps = 60, longest = LONGEST
   if (view.shown) main.draw();
   return it;
 }
-return { within, picture, film, codecs, recording };
+return { picture, film, codecs, recording };
+})();
+
+// demos/kit/later.js
+const m_demos_kit_later_js = (() => {
+const it = m_demos_kit_film_js;
+const film = async () => it;
+return { film };
 })();
 
 // demos/kit/mount.js
@@ -30749,9 +30792,9 @@ const m_demos_kit_mount_js = (() => {
 
 const { holds, settle } = m_demos_kit_define_js;
 const { play: sound } = m_demos_kit_effects_js;
-const { film, picture, recording, within } = m_demos_kit_film_js;
 const { connect } = m_demos_kit_line_js;
-const { Turntable, draw: drawStill } = m_demos_kit_pictures_js;
+const { film } = m_demos_kit_later_js;
+const { Turntable, draw: drawStill, within } = m_demos_kit_pictures_js;
 const { stepOf } = m_demos_kit_run_js;
 const { device, wake } = m_demos_kit_sound_js;
 const { DEFAULT, PLAIN, SERIF, themeOf } = m_demos_kit_style_js;
@@ -31271,7 +31314,8 @@ class View {
   /** What shows now as a PNG picture of any size in pixels, in a Blob: see `picture` in film.js. */
   async picture(options) {
     if (!this.shown) await this.settled(); // a slow demo has its first picture a moment after it is mounted
-    return picture(this.demo, this.shown, this.#looks(options));
+    const now = [this.demo, this.shown, this.#looks(options)];
+    return (await film()).picture(...now);
   }
   /**
    * A film of this run from its start, or the frames of one: see `film` in film.js for the options. It is worked out frame by frame from
@@ -31287,15 +31331,16 @@ class View {
       signal?.addEventListener("abort", () => stop.abort(signal.reason), { signal: stop.signal });
     }
     try {
-      return await film(this.demo, { params: this.resolved, seed: this.seed ?? undefined, speed: this.speed, worker: this.#off, ...this.#looks(options), signal: stop.signal });
+      const now = { params: this.resolved, seed: this.seed ?? undefined, speed: this.speed, worker: this.#off, ...this.#looks(options), signal: stop.signal };
+      return await (await film()).film(this.demo, now);
     } finally {
       if (playing && !this.gone) this.play();
       stop.abort(); // so that nothing goes on listening
     }
   }
   /** Films what shows from now on, whatever a hand does with it, until `stop()`: see `recording` in film.js. */
-  record(options) {
-    return recording(this, { ...options, gone: this.#gone.signal });
+  async record(options) {
+    return (await film()).recording(this, { ...options, gone: this.#gone.signal });
   }
   get #pictured() {
     return Object.keys(this.demo.pictures).find((name) => this.demo.pictures[name] === this.main.picture);
@@ -32166,7 +32211,7 @@ const m_demos_kit_saving_js = (() => {
 const { SPEEDS, form, part } = m_demos_kit_advanced_js;
 const { controls, make, put } = m_demos_kit_controls_js;
 const { choice, range } = m_demos_kit_define_js;
-const { within } = m_demos_kit_film_js;
+const { within } = m_demos_kit_pictures_js;
 const { DEFAULT, themes } = m_demos_kit_style_js;
 
 const SIZES = [["here", "As it shows"], ["1280x720", "1280 × 720"], ["1920x1080", "1920 × 1080"], ["3840x2160", "3840 × 2160"], ["1080x1080", "Square"], ["1080x1920", "Upright"]];
@@ -32489,11 +32534,18 @@ if (typeof globalThis.TeXCast?.component === "function") register();
 return { ...m_demos_index_js };
 })();
 
+// demos/open.js
+const m_demos_open_js = (() => {
+const { find } = m_demos_all_js;
+const open = async (name) => find(name);
+return { open };
+})();
+
 // demos/kit/worker.js
 const m_demos_kit_worker_js = (() => {
 // Runs one demo's simulation off the page's own thread: messages in, frames out, as engine() in run.js has them.
 
-const { find } = m_demos_all_js;
+const { open } = m_demos_open_js;
 const { engine } = m_demos_kit_run_js;
 
 const buffers = (it, found = new Set()) => {
@@ -32501,6 +32553,10 @@ const buffers = (it, found = new Set()) => {
   else if (it && typeof it === "object") for (const v of Object.values(it)) buffers(v, found);
   return found;
 };
+/** The demo it is asked for, and no other. If its file does not come, this fails as a worker that does not start, and the page goes on by itself. */
+const find = (name) => open(name).catch((e) => new Promise(() => setTimeout(() => {
+  throw e;
+})));
 function serve(scope) {
   // Whatever a heavy demo's frame() lists under `spare` was made for this frame alone, so it is handed over instead of copied.
   const receive = engine(find, (message) => {

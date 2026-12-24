@@ -15,6 +15,7 @@ import { css, phaseColour } from "../demos/kit/colour.js";
 import { still } from "../demos/kit/still.js";
 import { DEFAULT } from "../demos/kit/style.js";
 import { scenes } from "../xr/all.js";
+import { ahead } from "./ahead.mjs";
 import { fresh } from "./fresh.mjs";
 import { asked, button, dressed, fonts, sheet } from "./look.mjs";
 
@@ -27,6 +28,10 @@ const thumbs = join(dirname(fileURLToPath(import.meta.url)), "../demos/thumbs");
 const safe = (text) => String(text).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 /** The sentence under a demo's picture in the grid: its own `line`, or how it begins to explain itself. */
 export const lineOf = (demo) => demo.line || /^.*?[.?!](?=\s|$)/.exec(demo.words.find((w) => w !== STORY) ?? "")?.[0] || demo.title;
+/** What a page says if its demo does not come or does not start, hidden until then: main.js shows it, and so does `FAILED` on the tag of a
+ *  script, because main.js itself may be what is missing. */
+export const failed = (title) => `<p class="use failed" role="alert" hidden>${safe(title)} did not load. Reload the page to try again.</p>`;
+export const FAILED = `onerror="document.querySelector('.failed').hidden = false"`;
 export const recorded = (demo) => ["mp4", "webp"].every((end) => existsSync(join(thumbs, `${demo.name}.${end}`)));
 
 /** The parts of the grid that have a demo in them: `[id, heading, sentence, demos]`. */
@@ -62,6 +67,7 @@ ${button}
 
 <main>
 <section class="demo"></section>
+${failed(demo.title)}
 ${guide ? `<p class="use"><a href="${guide}#${demo.name}">Put this demo in your own page or slides</a></p>\n` : ""}${demo.notes.length ? `<section class="notes">
 <h2>What is computed, and what is drawn</h2>
 <div class="columns">
@@ -71,7 +77,7 @@ ${demo.notes.map(([title, text]) => `<div><h3>${safe(title)}</h3><p>${safe(text)
 ` : ""}</main>
 <noscript><p class="top">${safe(demo.title)}: ${safe(lineOf(demo))} It is worked out in your browser, so it needs JavaScript.</p></noscript>
 
-<script type="module" src="../main.js"></script>
+<script type="module" src="../main.js" ${FAILED}></script>
 </body>
 </html>
 `;
@@ -90,10 +96,11 @@ export const embed = (demo, at) => `<!DOCTYPE html>
 ${asked}
 </head>
 <body class="embed" data-demo="${demo.name}">
+${failed(demo.title)}
 <main></main>
 <footer><a href="${at}${demo.name}/" target="_blank" rel="noopener">${safe(demo.title)}, in QMKit</a></footer>
 <noscript><p>${safe(demo.title)}: ${safe(lineOf(demo))} It is worked out in your browser, so it needs JavaScript.</p></noscript>
-<script type="module" src="${at}embed.js"></script>
+<script type="module" src="${at}embed.js" ${FAILED}></script>
 </body>
 </html>
 `;
@@ -240,8 +247,14 @@ export function write(out, old, front) {
     put("index.html", grid());
   }
   for (const demo of demos) {
-    put(`${demo.name}/index.html`, page(demo, `../${way(out, home)}`, front && `../${way(out, front)}docs/settings/`));
-    if (embeds) put(`${demo.name}/index.html`, embed(demo, `../${way(embeds, out)}`), embeds);
+    // What a page asks for once it runs: its demo, and where a graphics card may do the work, what drives that.
+    const own = (at) => [`${demo.name}.js`, ...(demo.backends.includes("webgpu") ? ["qmkit-webgpu.js"] : [])].map((file) => at + file);
+    const file = `${demo.name}/index.html`;
+    put(file, ahead(page(demo, `../${way(out, home)}`, front && `../${way(out, front)}docs/settings/`), join(out, demo.name), own("../")));
+    if (embeds) {
+      const at = `../${way(embeds, out)}`;
+      put(file, ahead(embed(demo, at), join(embeds, demo.name), own(at)), embeds);
+    }
     if (!recorded(demo)) {
       console.error(`${demo.name} has no moving thumbnail yet, so the grid shows a still: see tools/thumbs.mjs`);
       put(`thumbs/${demo.name}.svg`, still(demo, { theme: DEFAULT, width: 480, height: 300 }));
