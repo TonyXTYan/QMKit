@@ -64,6 +64,10 @@ math { font-family: var(--maths); font-size: 1.1em; color: var(--ink); }
 math * { border-color: currentColor; }
 .maths { margin: 4px 0 20px; padding: 6px 0; overflow-x: auto; overflow-y: hidden; }
 .maths math { display: block; }
+/* Equations under one another line up at their =. Safari wants its own word for it. */
+.tml-right { text-align: right; text-align: -webkit-right; }
+.tml-left { text-align: left; text-align: -webkit-left; }
+.tml-jot > mtr > mtd { padding-top: 0.35ex; padding-bottom: 0.35ex; }
 
 .table { margin: 0 0 22px; overflow-x: auto; }
 table { width: 100%; border-collapse: collapse; font-size: 15px; line-height: 1.5; }
