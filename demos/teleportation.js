@@ -11,7 +11,7 @@ export const SHOWN = 6; // seconds that a drawn run takes
 /** The steps of a drawn run, as shares of it. */
 export const STEPS = { ask: 0.2, send: 0.34, turn: 0.64, there: 0.8 };
 const AXES = [null, [0, 0, 1], [1, 0, 0], [0, 1, 0]]; // what Bob turns about after each answer
-export const BITS = ["00", "01", "10", "11"];
+const BITS = ["00", "01", "10", "11"];
 const CLASSICAL = 2 / 3;
 
 export const arrowOf = ({ tilt, turn }) => {

@@ -1,7 +1,7 @@
 // A demo running in a page: mount(element, demo, options) gives a View, which is all that a page, a slide or the gallery has to know.
 // It keeps to its element. It sets nothing global, asks nothing of the page's styles, and destroy() leaves nothing behind.
 
-import { holds, settle } from "./define.js";
+import { settle } from "./define.js";
 import { play as sound } from "./effects.js";
 import { connect } from "./line.js";
 import { film } from "./later.js";

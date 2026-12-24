@@ -10,7 +10,7 @@ import { Table, count, soft, toSegment } from "./parts/table.js";
 export const SANDBOX = { n: [256, 128], length: [57.6, 32], edge: 3.6, dt: 0.02, fastest: 5, pull: 0.45, still: 0.6, look: 1.3, blur: 0.6, undo: 40 };
 const HARD = 40; // walls nothing here gets over
 
-const { cos, sin, PI, hypot, abs } = Math;
+const { cos, sin, hypot, abs } = Math;
 /** What the table starts with: its ground, and the wave that is thrown at it. */
 export const SCENES = {
   pinball: {

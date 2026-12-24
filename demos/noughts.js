@@ -8,7 +8,7 @@ import { scale } from "./kit/effects.js";
 import { canvas } from "./kit/pictures.js";
 import { START, best, boards, free, kept, mover, odds, outcomes, path, place, score, settled } from "./parts/noughts-rules.js";
 
-const { PI, ceil, cos, floor, hypot, max, min, sin } = Math;
+const { ceil, floor, hypot, max, min } = Math;
 const clamp = (v) => min(max(v, 0), 1);
 const ease = (v) => clamp(v) ** 2 * (3 - 2 * clamp(v));
 
@@ -346,7 +346,7 @@ const hand = {
 
 function draw(c, state) {
   const { frame, theme, keep } = state;
-  const { marks, loop, ways, odds: share, fell, lines, since, turn, over } = frame;
+  const { marks, loop, ways, odds: share, fell, lines, since, over } = frame;
   const at = lay(state);
   const { size } = at;
   const [small, large] = [0.031 * size, 0.092 * size];

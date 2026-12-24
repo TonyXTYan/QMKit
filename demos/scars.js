@@ -17,7 +17,7 @@ import { MEV } from "./parts/shapes.js";
 const { PI, abs, cos, sin, exp, hypot, max, min, round, sqrt } = Math;
 export const STATES = 500; // how many states of a box there are to go through, and to make a packet of
 export const FROM = 200; // the first level of the hunt: below it a wave is longer than 1 nm, too long to follow a path in a box of this size
-export const TUBE = 0.3; // nm, half the width of the strip along a path in which a state is weighed
+const TUBE = 0.3; // nm, half the width of the strip along a path in which a state is weighed
 const RADIUS = 3; // nm, of the caps and of the circle
 const HALF = 3; // nm, from the middle to the centre of each cap
 const STEP = 0.075; // nm, between the points of the grid: eight for the shortest wave
@@ -64,7 +64,7 @@ export const PATHS = {
   })),
 };
 /** What it is when a state gathers along a path. */
-export const kindOf = (shape, orbit) => (shape === "circle" ? "regular" : orbit === "vertical" ? "bouncing-ball" : "scar");
+const kindOf = (shape, orbit) => (shape === "circle" ? "regular" : orbit === "vertical" ? "bouncing-ball" : "scar");
 export const long = (path) => path.slice(1).reduce((sum, [x, y], i) => sum + hypot(x - path[i][0], y - path[i][1]), 0);
 /** The place on a path this far along it, round and round. */
 export function along(path, far) {

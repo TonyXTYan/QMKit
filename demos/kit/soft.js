@@ -2,6 +2,7 @@
 // JavaScript, for stills. A second or two for each, and the same picture as on the screen.
 
 import { phaseColour } from "./colour.js";
+import { themes } from "./style.js";
 import { camera, glass, GREY, MESH, project, turnedBody } from "./surface.js";
 import { Cloud, GAIN } from "./volume.js";
 

@@ -16,7 +16,7 @@ export const LANE = {
 };
 const RADIUS = BODIES.ball + BODIES.pin; // from the ball's centre to the pin's when they touch
 const ALL = PINS.map((_, i) => i);
-export const SPLIT = [6, 9]; // the back corners, as places in PINS
+const SPLIT = [6, 9]; // the back corners, as places in PINS
 const { cos, sin, tan, atan2, hypot, abs, PI } = Math;
 
 /** The packet's middle, `ahead` down the lane from where it starts. `side` is the way it is pushed: 1, 0 or −1. */

@@ -120,7 +120,7 @@ export const KINDS = Object.fromEntries([
 
 // --- a star -------------------------------------------------------------------------------------------------------------------------
 /** The layer: the pressure of its free electrons in pascals, its hydrogen in atoms per square metre, and the speed of its gas in m/s. */
-export const LAYER = { pressure: 10, column: 1e28, speed: 2000 };
+const LAYER = { pressure: 10, column: 1e28, speed: 2000 };
 
 /** Which share of an element's atoms has lost no electron, one, or two, by Saha's equation. */
 export function ionised(element, kelvin, pressure = LAYER.pressure) {

@@ -5,7 +5,7 @@ import { qm } from "../kit/qm.js";
 const { h: H, hbar: HBAR, c: LIGHT } = qm.units.SI;
 const UNIT = 1.66053906892e-27; // kg, CODATA 2022
 export const D0 = 276764.0947; // GHz: 2³S₁ → 2³P₀ of helium-4, which laser frequencies are counted from
-export const GAMMA = 1.0216e7; // 1/s, how fast 2³P decays
+const GAMMA = 1.0216e7; // 1/s, how fast 2³P decays
 const SATURATION = (H * LIGHT * GAMMA * Math.PI) / (3 * (LIGHT / (1e9 * D0)) ** 3); // W/m², of the closed transition: 0.167 mW/cm²
 
 /**

@@ -45,7 +45,7 @@ function edgeOf({ state, alpha, squeeze, quanta, decay, warmth }) {
 const planes = {}; // by their points: the tables are costly to make, and the same for every run
 
 /** An oscillator that fades, with a clock that counts turns of it. */
-export class Fading {
+class Fading {
   t = 0;
   constructor(params) {
     this.set(params);

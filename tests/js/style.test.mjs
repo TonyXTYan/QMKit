@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 import { inflateSync } from "node:zlib";
 import vm from "node:vm";
 import { $, parse, run as pass, settle } from "./page.mjs";
-import { demos, draw, mount, still } from "../../demos/index.js";
+import { demos, mount, still } from "../../demos/index.js";
 import { DEFAULT, linear, photo, themeOf, themes } from "../../demos/kit/style.js";
 import { asked, button, dressed, printed, sheet } from "../../tools/look.mjs";
 import { XR, embed, grid, page } from "../../tools/pages.mjs";

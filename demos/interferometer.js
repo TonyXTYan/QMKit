@@ -561,7 +561,7 @@ function draw(c, state) {
   const { at: [left, up, wideness, tall], put, turned, small } = on;
   const { light, ground } = theme;
   const { points: N, dx, data } = f;
-  const { columns, from, to } = BENCH;
+  const { columns } = BENCH;
   const low = Math.floor(f.extent.y0 / dx) + N / 2;
   const rows = Math.ceil((f.extent.y1 - f.extent.y0) / dx);
   const [width, height] = turned ? [rows, columns] : [columns, rows];
@@ -710,8 +710,7 @@ function draw(c, state) {
 }
 
 /** The shares in the outputs over a whole turn of the last pulse's phase. */
-function chart(c, { frame: { fringe, phase, value }, params, w, h, theme }) {
-  const level = levelOf(params);
+function chart(c, { frame: { fringe, phase }, w, h, theme }) {
   const y = (v) => h - 18 - v * (h - 26);
   polyline(c, [[0, y(0)], [w, y(0)]], theme.rule, 1);
   polyline(c, [[0, y(1)], [w, y(1)]], theme.line, 1, [3, 4]);

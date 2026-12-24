@@ -179,7 +179,7 @@ function draw(c, { frame, params, w, h, theme, keep, still, room }) {
   if (!stacked) line.w = w - gutter - line.x;
 
   // The joint state on a plane, carried along by the jump. Its lumps are known in closed form, so it is worked out point by point.
-  const { lumps, sharp, size, s } = frame;
+  const { lumps, sharp, s } = frame;
   const cells = still ? 260 : 150;
   const [sa, sb] = [1 / (4 * sharp[0] ** 2), 1 / (4 * sharp[1] ** 2)];
   // Which lab point a pixel shows: the jump undone, which is linear.

@@ -38,7 +38,7 @@ const mapFor = (n) => {
 };
 
 /** Qubits that fade, with a clock that counts turns about the axis. */
-export class QubitsFading {
+class QubitsFading {
   t = 0;
   constructor(params) {
     this.set(params);

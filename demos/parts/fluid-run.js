@@ -8,7 +8,7 @@ import { webgpu } from "../kit/where.js";
 const { PI } = Math;
 /** In steps of the fluid: between two looks for vortices, two sums of the energies, two spectra, two with the phase in them, which take longer, and two sums of what goes between the scales. */
 export const EVERY = { vortices: 4, energies: 8, spectra: 48, phased: 144, flux: 288 };
-export const NANOKELVIN = 47.992430; // for each kHz·h
+const NANOKELVIN = 47.992430; // for each kHz·h
 const EDGE = 20; // cells of the grid that the walls and the dark outside them take, at least
 const SCALES = 8; // where the flow of energy is told
 const TRAIL = 26;

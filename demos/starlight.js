@@ -285,7 +285,7 @@ function strip(c, it, y, tall, nms, width) {
   }
 }
 function draw(c, state) {
-  const { frame, params, theme, keep, w, h, room } = state;
+  const { frame, params, theme, keep, w } = state;
   const { lines, options, phase, show, look, tried, since, kelvin, need } = frame;
   const it = lay(state, options.length);
   const { unit, slim, pad, names, x, wide, y, tall, top, row, at } = it;

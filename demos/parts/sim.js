@@ -115,7 +115,7 @@ export class Pass {
 }
 
 /** ∫|φ(k)|² T(k²/2) dk: what a wall that is straight along y lets through of a packet with a spread of k_x. */
-export function averageT(packet, barrier) {
+function averageT(packet, barrier) {
   const s = packet.sigmaK;
   const lo = Math.max(packet.k0 - 7 * s, 1e-3);
   const n = 1200;

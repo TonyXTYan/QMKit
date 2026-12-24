@@ -42,7 +42,7 @@ export const taken = (p) => (p[0] > 1 - 1e-9 ? null : scaled(p.map((_, n) => (n 
 /** How likely an atom says yes to n photons. The comb has a tooth at `shift` and at every `period` from there. `wrong` of the answers are read wrongly. */
 export const yes = (n, { period, shift, wrong = 0 }) => wrong + (1 - 2 * wrong) * cos((PI * (n - shift)) / period) ** 2;
 /** Where the combs of a stream stand, one atom after the other. */
-export const inStream = (period) => [0, 1, 2, 3].map((k) => (k * period) / 8);
+const inStream = (period) => [0, 1, 2, 3].map((k) => (k * period) / 8);
 /** What an answer leaves. */
 export const after = (p, comb, answer) => scaled(p.map((v, n) => v * (answer ? yes(n, comb) : 1 - yes(n, comb))));
 

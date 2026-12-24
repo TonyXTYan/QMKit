@@ -17,7 +17,7 @@ const searchOf = (p) => {
  * What a look finds after `steps`, if each step has the chance `slip` of leaving the register in a random mixture of all its places. The
  * steps after that change nothing about such a mixture, so only the runs without a slip still turn. `best` is the whole step to look at.
  */
-export function slipping(search, slip) {
+function slipping(search, slip) {
   const guess = search.marked / search.items;
   const success = (steps) => {
     const clean = (1 - slip) ** steps;
@@ -74,7 +74,7 @@ export class Hunt {
   }
   frame() {
     const { search, real, places, steps, found, looks, hits } = this;
-    const { items, marked, angle } = search;
+    const { items, angle } = search;
     const { best } = real;
     const a = search.amplitudes(steps);
     return {
@@ -156,7 +156,7 @@ const FACES = (light) => (light ? [0.92, 0.6, 0.36] : [1, 0.42, 0.2]);
 
 function draw(c, state) {
   const { frame, w, h, theme, room } = state;
-  const { items, places, marked, rest, found, best, steps } = frame;
+  const { found, best, steps } = frame;
   const small = w < 620;
   const stacked = w < 1.15 * (h - room);
   const gutter = small ? 14 : Math.min(48, 0.04 * w);

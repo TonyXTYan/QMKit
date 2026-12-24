@@ -32,7 +32,7 @@ export function results({ re, im }, n, a) {
 }
 
 /** The same bars where the count is out by `miss` atoms, rms, in the number up less the number down. What would lie past an end is counted at the end. */
-export function miscounted(chances, miss) {
+function miscounted(chances, miss) {
   if (!miss) return chances;
   const out = new Float64Array(chances.length);
   const parts = Array.from({ length: 81 }, (_, i) => [(i - 40) / 10, Math.exp(-(((i - 40) / 10) ** 2) / 2)]);

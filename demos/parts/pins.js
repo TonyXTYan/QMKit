@@ -2,7 +2,7 @@
 // ordinary mechanics and arithmetic. What decides the first touch is in bowling.js.
 
 /** Pin spots, from the head pin back, with x down the lane. The pins stand 3 apart, as real ones stand 12 inches apart. */
-export const SPACING = 3;
+const SPACING = 3;
 export const PINS = [0, 1, 2, 3].flatMap((row) => Array.from({ length: row + 1 }, (_, i) => [row * SPACING * Math.sqrt(0.75), (row / 2 - i) * SPACING]));
 
 /**

@@ -13,7 +13,6 @@ a package which is not installed is left out, and said to be.
 import ast
 import cmath
 import importlib
-import json
 import pathlib
 import re
 import sys

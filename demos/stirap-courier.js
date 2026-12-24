@@ -15,7 +15,7 @@ export const MISSIONS = [
 const missionOf = (p) => MISSIONS[Math.round(p.mission)];
 /** Detunings of one's own come on top of the contract's. That is for trying things out: it changes the task, so no contract is cleared by it. */
 const altered = ({ extra = 0, offset = 0 }) => extra !== 0 || offset !== 0;
-export const detuningsOf = (p) => {
+const detuningsOf = (p) => {
   const { detuning, twoPhoton } = missionOf(p);
   return { detuning: detuning + (p.extra ?? 0), twoPhoton: twoPhoton + (p.offset ?? 0) };
 };
