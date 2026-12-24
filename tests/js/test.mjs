@@ -1071,7 +1071,9 @@ for (const name of wanted) {
     const still = lindblad.steady({ H, jumps });
     same(lindblad.evolve({ H, jumps, rho: still, times: [2] })[0], still);
     for (const [energy, kicks] of [[nothing, [[1, 0, 0, -1]]], [[0, 1, 1, 0], []], [new Float64Array(16), [matrix.kron(lower, one(2))]],
-      [matrix.kron([0, 1, 1, 0], [0, 1, 1, 0]), [matrix.sum([[0.3, matrix.kron([1, 0, 0, -1], one(2))]]), matrix.sum([[0.4, matrix.kron(one(2), [1, 0, 0, -1])]])]]]) {
+      [matrix.kron([0, 1, 1, 0], [0, 1, 1, 0]), [matrix.sum([[0.3, matrix.kron([1, 0, 0, -1], one(2))]]), matrix.sum([[0.4, matrix.kron(one(2), [1, 0, 0, -1])]])]],
+      // An axis where both starts have the same populations, so that only a count tells.
+      [nothing, [[Math.cos(1), (1 - Math.SQRT2) / (1 + Math.SQRT2), (1 - Math.SQRT2) / (1 + Math.SQRT2), -Math.cos(1)]]]]) {
       assert.throws(() => lindblad.steady({ H: energy, jumps: kicks }), /more than one/);
     }
     // Single runs: when each click comes, how the state leans while there is none, and their average.

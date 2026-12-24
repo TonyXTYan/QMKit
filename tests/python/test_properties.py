@@ -1651,6 +1651,19 @@ def test_however_the_states_fall_into_two_sets_it_is_noticed(qm, n):
             qm.lindblad.steady(np.zeros((n, n)), jumps)
 
 
+def test_steady_states_are_counted_in_any_basis(qm):
+    """Dephasing along an axis where the populations of both starts are alike, which only a count tells, and the like for every other pair of starts."""
+    z = (1 - math.sqrt(2)) / (1 + math.sqrt(2))
+    axes = [(math.cos(1), z)] + [(math.cos(a), math.sin(a)) for a in np.linspace(0, math.pi, 25)]
+    for x, d in axes:
+        with pytest.raises(ValueError, match="more than one"):
+            qm.lindblad.steady(np.zeros((2, 2)), [[[x, d], [d, -x]]])
+    # Many slow rates do not count as steady states: eight levels that each leak into the first, a billion times slower than a ninth.
+    n = 10
+    fall = [math.sqrt(1 if k == 9 else 1e-9) * np.outer(np.eye(n)[0], np.eye(n)[k]) for k in range(1, n)]
+    assert np.allclose(qm.lindblad.steady(np.zeros((n, n)), fall), np.outer(np.eye(n)[0], np.eye(n)[0]), atol=1e-6)
+
+
 def test_a_list_for_a_single_number_is_no_answer(qm):
     """Either each of them is answered, or the call is refused. What must not come back is one number."""
     three = np.array([0.1, 0.2, 0.3])

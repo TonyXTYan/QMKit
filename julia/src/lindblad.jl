@@ -1,12 +1,13 @@
 "Small systems that lose, gain or dephase: the master equation, and single runs of it. The rates stand inside the jumps."
 module Lindblad
 
-import LinearAlgebra: Diagonal, I, diag, kron, lu, norm
+import LinearAlgebra: Diagonal, I, diag, kron, logabsdet, lu, norm
 import ..QMKit: Model, invalid, step, @positive
 import ..Matrix: hermitian, square, state
 
 const REACH = 3       # the largest norm of a step's exponent: far enough to be quick, short enough that no digits cancel
 const SLOW = 1e-10    # the rate, over the fastest, that tells what stays from what goes
+const LESS = 1 // 20, 1 // 2000    # two smaller ε, to count the steady states by, as shares of the first: far below the slowest rate, and far above round-off
 
 "`dρ/dt = Gρ + ρG† + Σ LρL†`, with `G = −iH/ħ − ½ΣL†L`."
 struct Generator{M,T}
@@ -79,7 +80,8 @@ end
 
 """
 The density matrix that no longer changes. `ε(ε − 𝓛)⁻¹ρ` is the mean of `ρ(t)` over a very long time. It is taken of two starts, which must
-come to the same.
+come to the same. Two starts can be alike in just what a system keeps, so the steady states are counted too: each makes `det(ε − 𝓛)` smaller in
+step with `ε`, and nothing that fades does.
 """
 function steady(H, jumps; hbar = 1)
     gen = Generator(H, jumps, hbar)
@@ -95,8 +97,7 @@ function steady(H, jumps; hbar = 1)
     epsilon = 2 * SLOW * gen.size
     back = lu(epsilon * I - act / 2)
     # A mixture with shares √1, √2, …, and a pure state with even shares and uneven phases. No set of the n states but all of them has the same
-    # chance in both: the largest prime p up to n is over n/2, so √p comes in once and nothing cancels it. So whatever set is never left, such
-    # as the states of one parity, tells the two apart.
+    # chance in both: the largest prime p up to n is over n/2, so √p comes in once and nothing cancels it.
     wave = cis.((0:n-1) .^ 2)
     x = [vec(Base.Matrix(Diagonal(sqrt.(1:n)))) vec(real(wave * wave') + imag(wave * wave'))]
     apart = Inf
@@ -107,6 +108,8 @@ function steady(H, jumps; hbar = 1)
         apart < 1e-13 && break
     end
     apart < 1e-9 || refuse()
+    more, less = (first(logabsdet(lu(share * epsilon * I - act / 2))) for share in LESS)
+    more - less < 1.9 * log(LESS[1] / LESS[2]) || refuse()
     x = reshape(x[:, 1], n, n)
     return (x + x') / 2 + im * (x - x') / 2
 end

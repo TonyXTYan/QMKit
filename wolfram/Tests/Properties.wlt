@@ -209,6 +209,8 @@ VerificationTest[Module[{rate = 6., phase = 0.7, two, plain = BraggPulse[1, 0.4,
 
 With[{x = N[PauliMatrix[1]], z = N[PauliMatrix[3]], one = N[IdentityMatrix[2]]},
   VerificationTest[refused[LindbladSteady[KroneckerProduct[x, x], {0.3 KroneckerProduct[z, one], 0.4 KroneckerProduct[one, z]}]], True, TestID -> "Two qubits remember their parity"]]
+With[{d = N[(1 - Sqrt[2])/(1 + Sqrt[2])], c = Cos[1.]},
+  VerificationTest[refused[LindbladSteady[N[{{0, 0}, {0, 0}}], {{{c, d}, {d, -c}}}]], True, TestID -> "Steady states are counted, whatever the basis"]]
 
 VerificationTest[{refused[WellsInfinite[-1]], refused[WellsInfinite[]], refused[WellsInfinite[1, "l" -> 2]], refused[WellsInfinite[1]["energy", 0]], refused[WellsInfinite[1]["enrgy", 1]],
     refused[WellsFinite[10, 1]["energy", 9]], refused[ScatterWell[1, 1]["T", 0]], refused[ScatterPiecewise[{1, 1}, {0, 1, 0}]], refused[GridDirichlet[8, 0, 1]["to_k", Range[8]]],

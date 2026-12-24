@@ -741,7 +741,7 @@ that of parallel transport from one of the `values` to the next, and gathers a g
 |---|---|
 | `evolve(H, jumps, rho, times, hbar=1)` | `ρ` at each of the times, which start at 0 or later and must not go back. `rho` is at time 0. It may be any square matrix, such as the `Aρ` that a correlation in time starts from |
 | `stepper(H, jumps, dt, hbar=1)` | `.step(rho, steps=1)` gives `ρ` a time `steps·dt` later |
-| `steady(H, jumps, hbar=1)` | the state of trace 1 that everything tends to. It is an error if there are several, which two different starts tell. What settles more slowly than 1e-10 of the fastest rate counts as never settling |
+| `steady(H, jumps, hbar=1)` | the state of trace 1 that everything tends to. It is an error if there are several. What settles more slowly than 1e-10 of the fastest rate counts as never settling |
 | `trajectory(H, jumps, psi, times, random, hbar=1)` | one single run from `ψ`, whose mean over many runs is `evolve`: `{states, clicks}`, with the normalised state at each of the times, and `{t, jump}` for each click up to the last |
 
 `random` is a function that gives a number from 0 up to but not 1. It is asked when the first click comes, then which jump that is, then when the next one comes, and so on:

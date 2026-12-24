@@ -10,6 +10,8 @@ use crate::{invalid, positive, Result, C64};
 pub(crate) const REACH: f64 = 3.0;
 /// The rate, over the fastest, that tells what stays from what goes.
 const SLOW: f64 = 1e-10;
+/// Two smaller ε, to count the steady states by, as shares of the first: far below the slowest rate, and far above round-off.
+const LESS: [f64; 2] = [0.05, 0.0005];
 const ZERO: C64 = C64::new(0.0, 0.0);
 
 fn weight(v: &[C64]) -> f64 {
@@ -345,6 +347,10 @@ impl Narrow {
         it.factor();
         it
     }
+    /// ln|det|
+    fn size(&self) -> f64 {
+        (0..self.n).map(|k| self.a[self.at(k, k)].abs().ln()).sum()
+    }
 
     fn at(&self, r: usize, c: usize) -> usize {
         if self.width == self.n {
@@ -403,7 +409,8 @@ impl Narrow {
     }
 }
 
-/// ε(ε − 𝓛)⁻¹ρ is the mean of ρ(t) over a very long time. It is taken of two starts, which must come to the same.
+/// ε(ε − 𝓛)⁻¹ρ is the mean of ρ(t) over a very long time. It is taken of two starts, which must come to the same. Two starts can be alike in
+/// just what a system keeps, so the steady states are counted too: each makes det(ε − 𝓛) smaller in step with ε, and nothing that fades does.
 pub fn steady(h: &[C64], jumps: &[Vec<C64>], hbar: f64) -> Result<Vec<C64>> {
     let gen = Generator::new(h, jumps, hbar)?;
     let n = gen.n;
@@ -415,15 +422,15 @@ pub fn steady(h: &[C64], jumps: &[Vec<C64>], hbar: f64) -> Result<Vec<C64>> {
         return refuse();
     }
     // A mixture with shares √1, √2, …, and a pure state with even shares and uneven phases. No set of the n states but all of them has the same
-    // chance in both: the largest prime p up to n is over n/2, so √p comes in once and nothing cancels it. So whatever set is never left, such
-    // as the states of one parity, tells the two apart.
+    // chance in both: the largest prime p up to n is over n/2, so √p comes in once and nothing cancels it.
     let mut a = vec![0.0; n * n];
     (0..n).for_each(|i| a[i * n + i] = ((i + 1) as f64).sqrt());
     let wave: Vec<C64> = (0..n)
         .map(|i| C64::from_polar(1.0, (i * i) as f64))
         .collect();
     let mut b: Vec<f64> = outer(&wave).iter().map(|z| z.re + z.im).collect();
-    let inverse = Narrow::new(&gen.real_columns(SLOW * 2.0 * gen.size));
+    let eps = SLOW * 2.0 * gen.size;
+    let inverse = Narrow::new(&gen.real_columns(eps));
     let next = |x: &[f64]| {
         let y = inverse.solve(x);
         let total: f64 = y.iter().step_by(n + 1).sum();
@@ -443,6 +450,10 @@ pub fn steady(h: &[C64], jumps: &[Vec<C64>], hbar: f64) -> Result<Vec<C64>> {
     }
     // `fold` with `max` passes over a NaN, which a matrix that cannot be solved with would leave.
     if !(apart < 1e-9) || a.iter().any(|v| !v.is_finite()) {
+        return refuse();
+    }
+    let [more, less] = LESS.map(|share| Narrow::new(&gen.real_columns(share * eps)).size());
+    if !(more - less < 1.9 * (LESS[0] / LESS[1]).ln()) {
         return refuse();
     }
     Ok((0..n * n)

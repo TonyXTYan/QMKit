@@ -636,7 +636,8 @@ end
     exact = L.evolve(big.(none), [big.(lower)], BigFloat[0, 1], [big(1)])[1]
     @test abs(exact[2, 2] - exp(-big(1))) < 1e-70
     for (H, jumps) in ((none, [[1 0; 0 -1]]), ([0 1; 1 0], Base.Matrix{Float64}[]), (none, Base.Matrix{Float64}[]), (zeros(4, 4), [kron(lower, [1 0; 0 1])]),
-            (kron([0 1; 1 0], [0 1; 1 0]), [0.3kron([1 0; 0 -1], [1 0; 0 1]), 0.4kron([1 0; 0 1], [1 0; 0 -1])]))
+            (kron([0 1; 1 0], [0 1; 1 0]), [0.3kron([1 0; 0 -1], [1 0; 0 1]), 0.4kron([1 0; 0 1], [1 0; 0 -1])]),
+            (none, [[cos(1) (1-√2)/(1+√2); (1-√2)/(1+√2) -cos(1)]]))    # an axis where both starts have the same populations
         @test_throws "more than one" L.steady(H, jumps)
     end
     run(draws, times) = (all = Iterators.Stateful(draws); L.trajectory(none, [lower], [1, 1], times, () -> popfirst!(all)))
