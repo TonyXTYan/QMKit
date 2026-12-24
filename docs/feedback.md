@@ -128,7 +128,7 @@ With several jumps the $\mathcal B$'s go there and back, $\frac12, \frac12, \dot
 
 One more thing is taken out first. The middle $c = \mathrm{Tr}\,L/n$ of a jump says nothing about the state. $L - c$, with $\frac{i\hbar}2(c^*L - cL^\dagger)$ added to $H$, moves the same states and only takes $2\sqrt\eta\,\mathrm{Re}\,c$ off the record.
 
-**The record of a step** is drawn from one normal number $\xi$ for each jump, which the caller gives, so that all languages can make the same run. Its mean is $\langle L + L^\dagger\rangle$ halfway through the step, and its spread has the first correction for how much the state itself is unsure of. The formula is in the [API](../spec/api.md#lindblad).
+**The record of a step** is drawn from one normal number $\xi$ for each jump, which the caller gives, so that all languages can make the same run. Its mean is $\sqrt\eta\,\langle L + L^\dagger\rangle$ halfway through the step, and its spread has the first correction for how much the state itself is unsure of. The formula is in the [API](../spec/api.md#lindblad).
 
 ### Why not Euler's rule
 
