@@ -26818,6 +26818,10 @@ const BOXES = {
  * The paths that repeat, as segments x, y, x, y. Up and down is a family of them, one for each place along the
  * straight walls; the one through the middle is drawn. Across goes through both cap centres and is unstable: a
  * path a hair off it veers away. The bow-tie is launched at 30° and meets the caps at 60° from their centres and crosses itself in the middle.
+ *
+ * Only the isolated unstable paths, across and the bow-tie, carry Heller scars. Up and down is a marginal
+ * family — the parallel straight walls neither focus nor defocus a path a hair to the side — and the states
+ * that gather on it are bouncing-ball modes, a different and plainer thing, however high their enhancement.
  */
 const ORBITS = {
   vertical: [0, -RADIUS, 0, RADIUS],
@@ -26829,6 +26833,20 @@ const ORBITS = {
     HALF + RADIUS * cos(PI / 3), -RADIUS * sin(PI / 3), HALF + RADIUS * cos(PI / 3), RADIUS * sin(PI / 3),
   ],
 };
+/** What gathering on each path means: a Heller scar on an isolated unstable path, or a bouncing-ball mode on the marginal family. */
+const ORBIT_KIND = { vertical: "bouncing-ball", horizontal: "scar", bowtie: "scar" };
+/**
+ * The segments to draw for a path in a box. The paths belong to the stadium: in the circle the up-and-down and
+ * across paths are diameters, drawn only across the circle, and the bow-tie is not drawn at all — its segments
+ * would run outside the 3 nm circle, and it is not a path of the circle in any case.
+ */
+function drawnOrbit(shape, orbit) {
+  if (orbit === "none") return [];
+  if (shape !== "circle") return ORBITS[orbit];
+  if (orbit === "vertical") return ORBITS.vertical;
+  if (orbit === "horizontal") return [-RADIUS, 0, RADIUS, 0];
+  return [];
+}
 /** Where a packet is let go, and which way it is pushed, for each launch: a place and a direction. */
 const LAUNCHES = {
   horizontal: [[-3, 0], [1, 0]],
@@ -26854,7 +26872,7 @@ function fromSegment(x, y, x1, y1, x2, y2) {
 }
 /**
  * For each state, the share of it that lies in a strip TUBE wide either side of the orbit, over the share of the
- * box's area that the strip covers. A state spread evenly gives 1. A scarred one gives two or three.
+ * box's area that the strip covers. A state spread evenly gives 1. A gathered one gives two or three.
  */
 function enhancement(box, orbit) {
   const { grid, region, states, area } = box;
@@ -26877,7 +26895,7 @@ function enhancement(box, orbit) {
 }
 /** The middle enhancement of the levels from `from` on, so that one state can be set against the usual. */
 const usual = (values, from = 40) => [...values.slice(from)].sort((a, b) => a - b)[Math.floor((values.length - from) / 2)];
-/** The level, counting from 1, whose enhancement from `from` on is the greatest: the scar the hunt is after. */
+/** The level, counting from 1, whose enhancement from `from` on is the greatest: the one the hunt is after. */
 function scarred(values, from = 40) {
   let best = from;
   for (let n = from; n < values.length; n++) if (values[n] > values[best]) best = n;
@@ -26983,7 +27001,7 @@ class Scars {
       data, spare: [data], walls: box.walls, area: box.area,
       level: params.level, energy: energies[params.level - 1] * MEV,
       enhancement: values[params.level - 1], usual: usual(values), best: scarred(values), bestValue: max(...values.slice(40)),
-      values, orbit, back, caught: this.packet.caught, mean: this.packet.mean * MEV,
+      values, orbit, kind: ORBIT_KIND[orbit], shape: params.shape, back, caught: this.packet.caught, mean: this.packet.mean * MEV,
     };
   }
 }
@@ -27013,7 +27031,7 @@ function draw(c, state) {
     grid, data: frame.data, V: new Float64Array(grid.nx * grid.ny), version: params.shape, crop: { i0: 0, i1: grid.nx, j0: 0, j1: grid.ny },
     on: { turned: on.turned, at: [left, up, right - left, down - up] }, theme, keep: state.keep, gain: 2.6, tallest: 200 / MEV,
   });
-  if (params.orbit !== "none") lines(c, on, ORBITS[params.orbit], theme.veil(0.85), max(1.4, min(0.05 * on.k, 2.6)), [6, 5]);
+  lines(c, on, drawnOrbit(params.shape, params.orbit), theme.veil(0.85), max(1.4, min(0.05 * on.k, 2.6)), [6, 5]);
   lines(c, on, frame.walls, theme.strong, max(1.6, min(0.055 * on.k, 3)));
   c.font = `15px ${SANS}`;
   c.fillStyle = theme.ink;
@@ -27066,8 +27084,8 @@ const it_ = define({
     launch: choice("Let go", [["horizontal", "Across, along the long path"], ["vertical", "Up, between the straight walls"], ["bowtie", "Diagonally, round the bow-tie"]], "bowtie", {
       off: ({ mode }) => mode !== "packet",
     }),
-    orbit: choice("Path that repeats", [["vertical", "Up and down"], ["horizontal", "Across"], ["bowtie", "Bow-tie"], ["none", "None drawn"]], "bowtie"),
-    level: range("Level", [1, STATES, 1], 102, { whole: true, off: ({ mode }) => mode !== "eigenstate", text: (v) => String(round(v)) }),
+    orbit: choice("Path that repeats", [["vertical", "Up and down (bouncing-ball family)"], ["horizontal", "Across (unstable)"], ["bowtie", "Bow-tie (unstable)"], ["none", "None drawn"]], "bowtie"),
+    level: range("Level", [1, STATES, 1], 83, { whole: true, off: ({ mode }) => mode !== "eigenstate", text: (v) => String(round(v)) }),
     width: range("Packet width", [0.4, 1, 0.05], 0.6, {
       advanced: true, text: (v) => `${v.toFixed(2)} nm`, note: "How wide the packet is when it is let go. A narrower one holds higher states, and spreads the sooner.",
     }),
@@ -27082,12 +27100,16 @@ const it_ = define({
   simulate: (params) => new Scars(params),
   readings: ({ level, energy, enhancement, usual: middle, best, back, caught, mean }) => ({ level, energy, enhancement, usual: middle, best, back, caught, mean }),
   presets: {
-    "A scarred state": { shape: "stadium", mode: "eigenstate", orbit: "vertical", level: 102 },
-    "The circle instead": { shape: "circle", mode: "packet", launch: "bowtie", orbit: "bowtie" },
+    "A Heller scar": { shape: "stadium", mode: "eigenstate", orbit: "bowtie", level: 83 },
+    "A bouncing-ball mode": { shape: "stadium", mode: "eigenstate", orbit: "vertical", level: 102 },
+    "The circle instead": { shape: "circle", mode: "packet", launch: "bowtie", orbit: "none" },
   },
   buttons: [
     // Through the run's settings, not the simulation alone, so the level control, sharing and saving agree.
-    { label: "Find a scar", set: ({ shape, orbit }) => ({ mode: "eigenstate", level: scarred(boxOf(shape).enhancement[orbit === "none" ? "vertical" : orbit]) }), when: ({ mode }) => mode === "eigenstate" },
+    // The label follows the path: only an isolated unstable path in the stadium has scars to find.
+    { label: "Find a scar", set: ({ shape, orbit }) => ({ mode: "eigenstate", level: scarred(boxOf(shape).enhancement[orbit]) }), when: ({ mode, shape, orbit }) => mode === "eigenstate" && shape === "stadium" && ORBIT_KIND[orbit] === "scar" },
+    { label: "Find a bouncing-ball mode", set: ({ shape }) => ({ mode: "eigenstate", level: scarred(boxOf(shape).enhancement.vertical) }), when: ({ mode, shape, orbit }) => mode === "eigenstate" && shape === "stadium" && ORBIT_KIND[orbit] !== "scar" },
+    { label: "Find the most gathered", set: ({ shape, orbit }) => ({ mode: "eigenstate", level: scarred(boxOf(shape).enhancement[orbit === "none" ? "vertical" : orbit]) }), when: ({ mode, shape }) => mode === "eigenstate" && shape === "circle" },
     { label: "Hunt the states", set: () => ({ mode: "eigenstate" }), when: ({ mode }) => mode === "packet" },
     { label: "Let a packet go", set: () => ({ mode: "packet" }), when: ({ mode }) => mode === "eigenstate" },
   ],
@@ -27095,28 +27117,44 @@ const it_ = define({
     stage: canvas(draw, {
       label: "A wave in a stadium, or in a circle of the same radius, with a dashed path that repeats drawn over it. Colour is the phase of the wave and brightness its size. In one mode a packet is let go and bounces about; in the other, one state at a time is shown, and some of them gather along the dashed path.",
     }),
-    chart: canvas(chart, { label: "How much of each level lies along the path that repeats, against an even spread. Most levels are near once; a few stand two or three times as high, and those are the scarred ones." }),
+    chart: canvas(chart, { label: "How much of each level lies along the path that repeats, against an even spread. Most levels are near once; a few stand two or three times as high. On an isolated unstable path those are Heller scars; up and down, they are bouncing-ball modes of the marginal family between the straight walls." }),
   },
   words: [
     "A ball bouncing in a stadium — a rectangle with a semicircle at each end — never settles: two balls let go a hair apart soon have nothing in common. That is chaos, in a box with no corners to blame. A ball in a circle, by contrast, keeps its turning for ever.",
-    "So a quantum state in the stadium might be expected to spread itself evenly, and most do. But a few do not: they gather along the rare paths that repeat exactly, as if the wave remembered them. Eric Heller found them in 1984 and called them scars. Let a packet go and watch it follow a repeating path for a while, then hunt through the states one by one and find the scarred ones standing out in the chart.",
+    "So a quantum state in the stadium might be expected to spread itself evenly, and most do. But a few do not: they gather along the rare isolated paths that repeat exactly, as if the wave remembered them, though a ball a hair off such a path veers away. Eric Heller found them in 1984 and called them scars. Not every gathered state is one: between the parallel straight walls there is a whole family of up-and-down paths, and the states that gather there are bouncing-ball modes, a plainer thing. Let a packet go, then hunt through the states and tell the two apart in the chart.",
     STORY,
   ],
   tell: (frame, params) => {
     const path = ORBIT_WORDS[frame.orbit];
+    // Only an isolated unstable path in the stadium carries Heller scars. Up and down is the marginal
+    // bouncing-ball family, and in the circle gathering is separability; neither is a scar, however high it reads.
+    const scarPath = params.shape === "stadium" && frame.kind === "scar";
+    const bestWords = scarPath ? "Most scarred, from 41 on" : params.shape === "stadium" ? "Most gathered bouncing-ball mode, from 41 on" : "Most gathered, from 41 on";
+    const key = scarPath
+      ? "Every level's share along the path, against an even spread. The ringed one is the most scarred from level 41 on."
+      : params.shape === "stadium"
+        ? "Every level's share along the up-and-down family, against an even spread. The ringed one is the most gathered bouncing-ball mode from level 41 on — not a Heller scar."
+        : "Every level's share along the strip, against an even spread. The ringed one is the most gathered from level 41 on; in the circle that is separability, not a scar.";
     if (params.mode === "eigenstate") {
-      const scarredHere = frame.enhancement > 2 * frame.usual;
+      const gathered = frame.enhancement > 2 * frame.usual;
+      const story = params.shape === "circle"
+        ? `Level ${frame.level} holds ${frame.enhancement.toFixed(2)} times an even share along ${path}, against a usual ${frame.usual.toFixed(2)}. In the circle that gathering is separability — each state has a definite turning — not a scar: nothing here is chaotic for a scar to be a memory of.`
+        : frame.kind === "bouncing-ball"
+          ? gathered
+            ? `This is a bouncing-ball mode, not a Heller scar: ${frame.enhancement.toFixed(1)} times as much of it lies along ${path} as an even spread would put there, where the usual level manages about ${frame.usual.toFixed(1)}. But up and down is a whole family of paths between the parallel straight walls, neither focusing nor defocusing — marginal, not isolated and unstable — so gathering there is the plainer thing. For a scar, choose the bow-tie or across.`
+            : `Level ${frame.level} is spread much as the others are along ${path}: ${frame.enhancement.toFixed(2)} times an even share, against a usual ${frame.usual.toFixed(2)}. The most gathered bouncing-ball mode reaches ${frame.bestValue.toFixed(1)} times, at level ${frame.best} — still not a Heller scar, because the up-and-down paths are a marginal family.`
+          : gathered
+            ? `This one is scarred: ${frame.enhancement.toFixed(1)} times as much of it lies along ${path} as an even spread would put there, where the usual level manages about ${frame.usual.toFixed(1)}. The path is isolated and unstable — a ball a hair off it veers away — and still the wave gathers on it. That is Heller's scar.`
+            : `Level ${frame.level} is spread much as the others are: ${frame.enhancement.toFixed(2)} times an even share along ${path}, against a usual ${frame.usual.toFixed(2)}. Keep hunting, or press Find a scar: the best of them reaches ${frame.bestValue.toFixed(1)} times, at level ${frame.best}.`;
       return {
-        story: scarredHere
-          ? `This one is scarred: ${frame.enhancement.toFixed(1)} times as much of it lies along ${path} as an even spread would put there, where the usual level manages about ${frame.usual.toFixed(1)}. The path is unstable — a ball a hair off it veers away — and still the wave gathers on it.`
-          : `Level ${frame.level} is spread much as the others are: ${frame.enhancement.toFixed(2)} times an even share along ${path}, against a usual ${frame.usual.toFixed(2)}. Keep hunting, or press Find a scar: the best of them reaches ${frame.bestValue.toFixed(1)} times, at level ${frame.best}.`,
+        story,
         figure: [`${frame.enhancement.toFixed(2)}×`, `along ${path}, against an even spread`],
-        key: "Every level's share along the path, against an even spread. The ringed one is the most scarred from level 41 on.",
+        key,
         rows: [
           ["Level", `${frame.level} of ${STATES}`],
           ["Energy", `${signed(frame.energy, 0)} meV`],
           ["The usual level", `${frame.usual.toFixed(2)}×`],
-          ["Most scarred, from 41 on", `level ${frame.best}, ${frame.bestValue.toFixed(2)}×`],
+          [bestWords, `level ${frame.best}, ${frame.bestValue.toFixed(2)}×`],
         ],
       };
     }
@@ -27125,24 +27163,24 @@ const it_ = define({
         ? "The packet starts along a path that repeats, and for the first few crossings it holds together, guided by it. Then the chaos takes it: it spreads over the whole stadium, and only in part and now and then does it come back to where it began. The states it is made of include the scarred ones, which is why it remembers the path at all."
         : "In the circle nothing is chaotic: the packet keeps its turning, runs round the wall, and comes back to itself far more completely. Switch back to the stadium and the same packet falls apart — the difference is the shape alone, and the scars are what little order the stadium keeps.",
       figure: [`${round(100 * frame.back)}%`, "back where it started, overlap with the start"],
-      key: "Every level's share along the path, against an even spread. The ringed one is the most scarred from level 41 on.",
+      key,
       rows: [
         ["Mean energy", `${signed(frame.mean, 0)} meV`],
         ["In the states there are", `${round(100 * frame.caught)}% of the packet`],
-        ["Most scarred, from 41 on", `level ${frame.best}, ${frame.bestValue.toFixed(2)}× along ${path}`],
+        [bestWords, `level ${frame.best}, ${frame.bestValue.toFixed(2)}× along ${path}`],
       ],
     };
   },
   notes: [
     ["What is computed", `The lowest ${STATES} states of one electron between hard walls, by the same signed-distance walls as the eigenstate sandbox, on a grid of some 4,200 points inside the box. A packet is the sum of those states with the overlaps it starts with, each phase turning at its own energy, so it can be shown at any time at once and nothing leaks through the walls. The figures say how much of the packet those states hold; at the usual width and push it is more than 99%.`],
-    ["The enhancement", `For each state, the share of it within ${TUBE} nm of the path, divided by the share of the box's area that strip covers. An even spread gives 1. The chart shows every level, and the usual one is the middle of levels 41 to ${STATES}: below that the waves are too long to scar. The best stadium states reach about two and a half times an even spread along the up-and-down path.`],
+    ["The enhancement", `For each state, the share of it within ${TUBE} nm of the path, divided by the share of the box's area that strip covers. An even spread gives 1. The chart shows every level, and the usual one is the middle of levels 41 to ${STATES}: below that the waves are too long to gather on a path. The highest reading of all is a bouncing-ball mode, about two and a half times an even spread along the up-and-down family; the best Heller scar, on the bow-tie, reaches about 1.65 times, and across about 2.3 times.`],
     ["Why the circle is different", "A circle's states are not scarred but separable: each has a definite turning, and some gather along a diameter for that plain reason, which is why its chart has high bars too. Nothing in the circle is chaotic, so there is nothing for a scar to be a memory of. The stadium and the circle here have the same radius; the stadium has more area, so its levels lie closer together."],
-    ["The paths", "Up and down between the straight walls is a family of repeating paths, one for each place along them, and the middle one is drawn. Across, through both cap centres, is a single path and unstable. The bow-tie is launched at 30°, meets the caps at 60° from their centres, and crosses itself in the middle. A packet let go along any of them is guided by it for a few crossings, the more so the narrower it is across the path."],
+    ["The paths", "Up and down between the straight walls is a family of repeating paths, one for each place along them, and the middle one is drawn. It is marginal: a path a hair to the side is neither focused back nor driven away, so the states that gather there are bouncing-ball modes, not Heller scars. Across, through both cap centres, is a single isolated path and unstable, as is the bow-tie, launched at 30°, meeting the caps at 60° from their centres and crossing itself in the middle; gathering on either of those is a scar. A packet let go along any of them is guided by it for a few crossings, the more so the narrower it is across the path. In the circle the stadium paths are not drawn beyond its wall: up-and-down and across become diameters, and the bow-tie, which is not a path of the circle, is not drawn."],
     ["Time and size", `The box is 12 nm long, a quantum dot's size, and the clock counts femtoseconds of the electron's own time, slowed some ten billion times to watch. A packet crosses the stadium in about 40 fs. Real walls are not infinitely high, so real levels lie a little lower than these.`],
-    ["Where scars were found", "E. J. Heller, Physical Review Letters 53, 1515 (1984), in the stadium that Leonid Bunimovich had shown to be chaotic. Scars have since been seen in microwave cavities, in ripples on water, and in the states of atoms held in shaped traps."],
+    ["Where scars were found", "E. J. Heller, Physical Review Letters 53, 1515 (1984), for states gathering on isolated unstable periodic orbits in the stadium that Leonid Bunimovich had shown to be chaotic. The bouncing-ball modes of the parallel walls were already familiar as a marginal family, and are not what Heller named. Scars have since been seen in microwave cavities, in ripples on water, and in the states of atoms held in shaped traps."],
   ],
 });
-return { default: it_, STATES, BOXES, ORBITS, boxOf, enhancement, usual, scarred, packet, Scars };
+return { default: it_, STATES, BOXES, ORBITS, ORBIT_KIND, drawnOrbit, boxOf, enhancement, usual, scarred, packet, Scars };
 })();
 
 // demos/sculptor.js

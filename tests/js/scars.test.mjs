@@ -5,7 +5,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import scars, { ORBITS, STATES, Scars, boxOf, packet, scarred, usual } from "../../demos/scars.js";
+import scars, { ORBITS, ORBIT_KIND, STATES, Scars, boxOf, drawnOrbit, packet, scarred, usual } from "../../demos/scars.js";
 import { defaults } from "../../demos/kit/define.js";
 import { Run } from "../../demos/kit/run.js";
 
@@ -28,14 +28,18 @@ test("the circle's lowest levels are the Bessel zeros', and its states are whole
   near(apart, 0, 1e-12, "levels 11 and 61 are apart");
 });
 
-test("the stadium has scarred states: twice the usual share along a repeating path", () => {
+test("the stadium has scarred states on its isolated unstable paths, and bouncing-ball modes on the marginal family", () => {
   const stadium = boxOf("stadium");
+  // Only the isolated unstable paths carry Heller scars; up and down is the marginal bouncing-ball family.
+  assert.equal(ORBIT_KIND.vertical, "bouncing-ball");
+  assert.equal(ORBIT_KIND.horizontal, "scar");
+  assert.equal(ORBIT_KIND.bowtie, "scar");
   for (const orbit of ["vertical", "horizontal"]) {
     const values = stadium.enhancement[orbit];
     const middle = usual(values);
     assert.ok(middle > 0.6 && middle < 1.2, `${orbit}: the usual level is spread about evenly, ${middle}`);
     const best = scarred(values);
-    assert.ok(best > 40 && best <= STATES, `${orbit}: the most scarred is level ${best}`);
+    assert.ok(best > 40 && best <= STATES, `${orbit}: the most gathered is level ${best}`);
     assert.ok(values[best - 1] > 2 * middle, `${orbit}: level ${best} holds ${values[best - 1]}× an even share, against a usual ${middle}×`);
     assert.ok(values[best - 1] > 2, `${orbit}: and more than twice an even share outright`);
   }
@@ -101,7 +105,8 @@ test("the packet holds together, spreads, and comes back in part; a state only t
 
   const one = run({ mode: "eigenstate", orbit: "vertical", level: 102 });
   const first = one.frame();
-  assert.ok(first.enhancement > 2 * first.usual, `level 102 is scarred, ${first.enhancement}× against a usual ${first.usual}×`);
+  assert.equal(first.kind, "bouncing-ball", "level 102 on the up-and-down family is a bouncing-ball mode, not a Heller scar");
+  assert.ok(first.enhancement > 2 * first.usual, `level 102 is gathered, ${first.enhancement}× against a usual ${first.usual}×`);
   one.seek(37);
   const later = one.frame();
   for (let q = 0; q < first.data.length; q += 2) {
@@ -112,6 +117,9 @@ test("the packet holds together, spreads, and comes back in part; a state only t
 test("changing the path reaches the simulation, and Find a scar goes through the run's settings", () => {
   const it = new Run(scars, { mode: "eigenstate" }, { seed: 1 });
   const find = scars.buttons.find((button) => button.label === "Find a scar");
+  const findBall = scars.buttons.find((button) => button.label === "Find a bouncing-ball mode");
+  assert.ok(find.when(it.params), "on the bow-tie the button offers to find a scar");
+  assert.ok(!findBall.when(it.params), "and not a bouncing-ball mode");
   assert.equal(it.params.orbit, "bowtie");
   assert.equal(it.frame.orbit, "bowtie");
   // As mount.js presses it: view.set(button.set(view.params)).
@@ -120,9 +128,12 @@ test("changing the path reaches the simulation, and Find a scar goes through the
   assert.equal(it.frame.level, it.params.level, "and the picture shows that level");
   it.set({ orbit: "vertical" });
   assert.equal(it.frame.orbit, "vertical", "the chart and readings follow the chosen path");
+  assert.equal(it.frame.kind, "bouncing-ball");
   assert.equal(it.frame.best, scarred(boxOf("stadium").enhancement.vertical));
   assert.equal(it.frame.level, it.params.level, "changing another setting does not restore a stale level");
-  it.set(find.set(it.params));
+  assert.ok(!find.when(it.params), "on the marginal family there is no scar to find");
+  assert.ok(findBall.when(it.params), "the button offers a bouncing-ball mode instead");
+  it.set(findBall.set(it.params));
   assert.equal(it.params.level, scarred(boxOf("stadium").enhancement.vertical));
   assert.equal(it.frame.level, it.params.level);
 });
@@ -135,4 +146,27 @@ test("the circle takes the same packet, and the readings say what the picture sh
   assert.equal(readings.level, own.level);
   near(readings.back, 1, 1e-9);
   assert.ok(readings.best > 40 && readings.best <= STATES);
+});
+
+test("presets name a Heller scar, a bouncing-ball mode, and no stadium path in the circle", () => {
+  const scar = scars.presets["A Heller scar"];
+  assert.equal(ORBIT_KIND[scar.orbit], "scar");
+  assert.equal(scar.level, scarred(boxOf("stadium").enhancement[scar.orbit]), "the preset is the best scar on its path");
+  const ball = scars.presets["A bouncing-ball mode"];
+  assert.equal(ORBIT_KIND[ball.orbit], "bouncing-ball");
+  assert.equal(ball.level, scarred(boxOf("stadium").enhancement.vertical));
+  const circle = scars.presets["The circle instead"];
+  assert.deepEqual(drawnOrbit(circle.shape, circle.orbit), [], "the circle preset draws no stadium path");
+});
+
+test("no drawn path leaves its box: the stadium bow-tie is never drawn in the circle", () => {
+  assert.deepEqual(drawnOrbit("circle", "bowtie"), [], "the bow-tie belongs to the stadium");
+  assert.deepEqual(drawnOrbit("circle", "none"), []);
+  for (const orbit of ["vertical", "horizontal", "bowtie"]) {
+    const segments = drawnOrbit("circle", orbit);
+    for (let k = 0; k < segments.length; k += 2) {
+      assert.ok(Math.hypot(segments[k], segments[k + 1]) <= 3 + 1e-12, `${orbit} in the circle stays within its 3 nm radius`);
+    }
+    assert.deepEqual(drawnOrbit("stadium", orbit), ORBITS[orbit], `${orbit} is drawn whole in the stadium`);
+  }
 });

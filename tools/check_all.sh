@@ -85,6 +85,7 @@ step "The interferometer puzzle";       node tests/js/interferometer.test.mjs
 step "Quantum noughts and crosses";     node tests/js/noughts.test.mjs
 step "Spin squeezing";                 node tests/js/squeezing.test.mjs
 step "Watched and steered";            node tests/js/feedback.test.mjs
+step "A quantum fluid under control";  node tests/js/quantum-fluid.test.mjs
 step "Eigenstate sandbox";             node tests/js/eigenstates.test.mjs
 step "Quantum scars";                  node tests/js/scars.test.mjs
 step "Analytic Fourier flight";         node tests/js/fourier-flight.test.mjs
