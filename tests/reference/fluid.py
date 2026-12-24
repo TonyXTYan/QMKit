@@ -54,6 +54,34 @@ def spectra(psi):
     return out
 
 
+def directions(psi, k, phase):
+    """Spectra at one wave number k, as they are defined: the mean over 512 directions of what is there, with nothing outside the points."""
+    size = np.abs(psi)
+    gx, gy = slopes(psi)
+    u = [(psi.conj() * g).imag / size for g in (gx, gy)]
+    q = [(psi.conj() * g).real / size for g in (gx, gy)]
+    a = 2 * np.pi * (np.arange(512) + 0.5) / 512
+    cos, sin = np.cos(a), np.sin(a)
+    ex, ey = np.exp(-1j * k * np.outer(cos, x)), np.exp(-1j * k * np.outer(sin, x))
+    wave = lambda f: np.einsum("ai,ij,aj->a", ex, f, ey) * DX**2 / (2 * np.pi)
+    mean = lambda *f: float(k * np.pi * sum(np.abs(wave(v)) ** 2 for v in f).mean())
+    if not phase:
+        along, across = cos * wave(u[0]) + sin * wave(u[1]), cos * wave(u[1]) - sin * wave(u[0])
+        return {"vortical": float(k * np.pi * (np.abs(across) ** 2).mean()), "sound": float(k * np.pi * (np.abs(along) ** 2).mean()), "pressure": mean(*q)}
+    # The part of the flow along k, on the points themselves, and back. Where k = 0 none of it is.
+    m = 2 * np.pi * np.fft.fftfreq(N, DX)
+    MX, MY = np.meshgrid(m, m, indexing="ij")
+    f = [np.fft.fft2(c) for c in u]
+    size2 = np.where(MX**2 + MY**2 > 0, MX**2 + MY**2, 1)
+    along = (MX * f[0] + MY * f[1]) / size2
+    c = []
+    for i, M in enumerate((MX, MY)):
+        c.append(np.fft.ifft2(M * along).real)
+    turn = psi / size
+    parts = {"vortical": [1j * turn * (u[i] - c[i]) for i in (0, 1)], "sound": [1j * turn * c[i] for i in (0, 1)], "pressure": [turn * q[i] for i in (0, 1)]}
+    return {name: mean(*p) for name, p in parts.items()} | {"kinetic": mean(gx, gy)}
+
+
 def flux(psi, K):
     """The budget of the smooth motion, from the stress tensor, with nothing taken from differences in time."""
     n = np.abs(psi) ** 2
@@ -81,5 +109,7 @@ print(json.dumps({
     "after": [[float(after[p].real), float(after[p].imag)] for p in at],
     "warm": [[float(warm[p].real), float(warm[p].imag)] for p in at],
     "spectra": spectra(after),
+    "directions": {str(k): directions(after, k, False) for k in (0.05, 0.4, 1.3, 4.0)},
+    "phase": {str(k): directions(after, k, True) for k in (0.05, 0.4, 1.3, 4.0)},
     "flux": {str(K): flux(start(), K) for K in (0.3, 0.6)},
 }, indent=1))

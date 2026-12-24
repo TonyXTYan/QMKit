@@ -34,9 +34,9 @@ function planOf(n) {
   }
   return plans.get(n);
 }
-function pairs(re, im, n) {
+function pairs(re, im, n, wide) {
   for (let blk = 0; blk < n; blk += 2) {
-    for (let p = blk * n, q = p + n; p < (blk + 1) * n; p++, q++) {
+    for (let p = blk * n, q = p + n, end = p + wide; p < end; p++, q++) {
       const [r, i] = [re[q], im[q]];
       re[q] = re[p] - r;
       im[q] = im[p] - i;
@@ -45,7 +45,8 @@ function pairs(re, im, n) {
     }
   }
 }
-function forwardRows(re, im, n, { cos, sin, odd }) {
+/** Along the first axis, for the first `wide` numbers of each row. */
+function forwardRows(re, im, n, { cos, sin, odd }, wide = n) {
   for (let len = n; len >= 4; len >>= 2) {
     const quarter = len >> 2;
     const st = n / len;
@@ -56,7 +57,7 @@ function forwardRows(re, im, n, { cos, sin, odd }) {
         const w3r = cos[3 * k * st], w3i = sin[3 * k * st];
         let i0 = (blk + k) * n;
         let i1 = i0 + quarter * n, i2 = i1 + quarter * n, i3 = i2 + quarter * n;
-        for (const end = i0 + n; i0 < end; i0++, i1++, i2++, i3++) {
+        for (const end = i0 + wide; i0 < end; i0++, i1++, i2++, i3++) {
           const s0r = re[i0] + re[i2], s0i = im[i0] + im[i2], d0r = re[i0] - re[i2], d0i = im[i0] - im[i2];
           const s1r = re[i1] + re[i3], s1i = im[i1] + im[i3], d1r = re[i1] - re[i3], d1i = im[i1] - im[i3];
           re[i0] = s0r + s1r;
@@ -76,10 +77,10 @@ function forwardRows(re, im, n, { cos, sin, odd }) {
       }
     }
   }
-  if (odd) pairs(re, im, n);
+  if (odd) pairs(re, im, n, wide);
 }
-function inverseRows(re, im, n, { cos, sin, odd }) {
-  if (odd) pairs(re, im, n);
+function inverseRows(re, im, n, { cos, sin, odd }, wide = n) {
+  if (odd) pairs(re, im, n, wide);
   for (let len = odd ? 8 : 4; len <= n; len *= 4) {
     const quarter = len >> 2;
     const st = n / len;
@@ -90,7 +91,7 @@ function inverseRows(re, im, n, { cos, sin, odd }) {
         const w3r = cos[3 * k * st], w3i = -sin[3 * k * st];
         let i0 = (blk + k) * n;
         let i1 = i0 + quarter * n, i2 = i1 + quarter * n, i3 = i2 + quarter * n;
-        for (const end = i0 + n; i0 < end; i0++, i1++, i2++, i3++) {
+        for (const end = i0 + wide; i0 < end; i0++, i1++, i2++, i3++) {
           const c1r = re[i1] * w2r - im[i1] * w2i, c1i = re[i1] * w2i + im[i1] * w2r;
           const c2r = re[i2] * w1r - im[i2] * w1i, c2i = re[i2] * w1i + im[i2] * w1r;
           const c3r = re[i3] * w3r - im[i3] * w3i, c3i = re[i3] * w3i + im[i3] * w3r;
@@ -251,7 +252,159 @@ export function fastestFading(w, time, followed = false) {
   return a < PI / 2 ? (Math.cos(a) * w * w * time) / (4 * Math.sin(a / 2) ** 2) : 0;
 }
 
-const SLOW = 40; // ξ/c: a camera's loop takes what has not moved for this long for a hole and not for sound
+/**
+ * The gains of the steady Kalman filter for a wave of the frequency `w` that is looked at every `time`: by how much of the difference between a picture and
+ * what was expected the place and the speed are put right. Between two looks the wave swings freely. At each look the light also kicks its speed, by D·time in the
+ * mean square, and the picture has a noise of R/time, so that all that counts is `known` = √(D/R). For looks in quick succession they are √(2b)·time and
+ * b·time with b = √(w⁴ + known²) − w², those of a camera that looks all the time. The error that is left turns by less and less: it shrinks by ρ from look to look, always below 1.
+ */
+export function steadyGains(w, time, known) {
+  const [c, s] = [Math.cos(w * time), Math.sin(w * time)];
+  const m = ((known * time * s) / w / 2) ** 2;
+  if (!(m > 0)) return [0, 0];
+  // The poles z solve (z + 1/z)/2 = c ± i√m. With h = (ρ + 1/ρ)/2 this is h² − 1, written so that no digits cancel.
+  const over = (m + (2 * m * (1 + c * c) + m * m) / (Math.sqrt(s ** 4 + 2 * m * (1 + c * c) + m * m) + s * s)) / 2;
+  const h = Math.sqrt(1 + over);
+  const rho = 1 / (h + Math.sqrt(over));
+  return [1 - rho * rho, (2 * rho * c * w * over) / (s * h)];
+}
+
+// --- spectra at any wave number -------------------------------------------------------------------------------------------------------------
+/** The Bessel function Jₙ of a whole order, by its series, and by Hankel's from where that loses digits: good to 1e-9 for the orders 0 and 2. */
+export function bessel(n, z) {
+  if (z < 12) {
+    let term = 1;
+    for (let i = 1; i <= n; i++) term *= z / 2 / i;
+    let sum = term;
+    for (let m = 1; m < 60 && Math.abs(term) > 1e-17; m++) sum += term *= (-z * z) / 4 / m / (m + n);
+    return sum;
+  }
+  let [p, q, term] = [1, 0, 1];
+  for (let m = 1; m < 24; m++) {
+    term *= (4 * n * n - (2 * m - 1) ** 2) / (m * 8 * z);
+    const signed = (m >> 1) & 1 ? -term : term;
+    if (m & 1) q += signed;
+    else p += signed;
+    if (Math.abs(term) < 1e-17) break;
+  }
+  const at = z - (n * PI) / 2 - PI / 4;
+  return Math.sqrt(2 / (PI * z)) * (p * Math.cos(at) - q * Math.sin(at));
+}
+const FINE = 8; // points of the radial grid to a cell
+const NEAR = 6; // how many of them a distance is shared out over
+/**
+ * Spectra at the wave numbers `k`, as many and as close as one likes, of fields on n × n points `dx` apart that vanish outside. Nothing is added up in
+ * rings: the integral over all directions of k is done by hand, and what is left is the correlation of the field with itself, weighed at each distance r by
+ * k·J₀(kr)/2π. This is the method of A. S. Bradley, R. K. Kumar, S. Pal and X. Yu, "Spectral analysis for compressible quantum fluids",
+ * Phys. Rev. A 106, 043322 (2022), written from the paper. The correlation takes twice as many points each way, so that no field meets its own images.
+ *
+ * The parts along and across k come from the correlations of the flow itself, by the same integral with the direction of k in it:
+ * ∫dθ/2π k̂ₐk̂_b e^{ik·x} = ½δₐ_b J₀(kr) − (x̂ₐx̂_b − ½δₐ_b) J₂(kr). So they are those of a flow in open space, with no images of the box around it.
+ */
+export class Directions {
+  #rooms = [];
+  constructor(n, dx, k) {
+    const m = 2 * n;
+    Object.assign(this, { n, m, dx, k: Float64Array.from(k), plan: planOf(m) });
+    if (this.k.some((v) => !(v > 0 && v < PI / dx))) throw new RangeError(`with points ${dx} apart, wave numbers must be above 0 and below ${PI / dx}`);
+    const { rev } = this.plan;
+    this.back = Uint32Array.from({ length: m }, (_, i) => rev[(m - rev[i]) % m]);
+    this.along = Float64Array.from(rev, (f) => ((f < n ? f : f - m) * TAU) / (m * dx));
+    // Where the distance of i and j steps falls on a radial grid, and its shares of the nearest points there, after Lagrange.
+    this.first = new Int32Array((n * (n + 1)) / 2);
+    this.share = new Float64Array(NEAR * this.first.length);
+    for (let i = 0, p = 0; i < n; i++) {
+      for (let j = 0; j <= i; j++, p++) {
+        const r = FINE * Math.hypot(i, j);
+        const from = (this.first[p] = Math.floor(r) - NEAR / 2 + 1);
+        for (let a = 0; a < NEAR; a++) {
+          let w = 1;
+          for (let b = 0; b < NEAR; b++) if (b !== a) w *= (r - from - b) / (a - b);
+          this.share[NEAR * p + a] = w;
+        }
+      }
+    }
+    this.reach = Math.ceil(FINE * Math.SQRT2 * n) + NEAR;
+    [this.j0, this.j2] = [0, 2].map((order) => {
+      const table = new Float64Array(this.k.length * this.reach);
+      this.k.forEach((v, l) => {
+        for (let r = 0; r < this.reach; r++) table[l * this.reach + r] = bessel(order, (v * r * dx) / FINE);
+      });
+      return table;
+    });
+  }
+  room(i) {
+    return (this.#rooms[i] ??= { re: new Float64Array(this.m ** 2), im: new Float64Array(this.m ** 2) });
+  }
+  /** A field on n × n points in waves, in the `i`th room. */
+  waves({ re, im }, i) {
+    const { n, m, plan } = this;
+    const z = this.room(i);
+    for (const [to, from] of [[z.re, re], [z.im, im]]) {
+      to.fill(0);
+      for (let a = 0; a < n; a++) to.set(from.subarray(a * n, (a + 1) * n), a * m);
+    }
+    forwardRows(z.re, z.im, m, plan, n);
+    transpose(z.re, m);
+    transpose(z.im, m);
+    forwardRows(z.re, z.im, m, plan);
+    return z;
+  }
+  /** Back to places, times m², for the first n numbers of each row. */
+  places(z) {
+    const { n, m, plan } = this;
+    inverseRows(z.re, z.im, m, plan);
+    transpose(z.re, m);
+    transpose(z.im, m);
+    inverseRows(z.re, z.im, m, plan, n);
+  }
+  /**
+   * What fields add up to at each distance from the middle, from their values at m × m places. `even` is the same at x and at −x. With `other` the two are the
+   * parts of a flow's correlation that turn with twice the angle φ of the place, C_xx − C_yy and C_xy + C_yx, and are weighed by cos 2φ and sin 2φ.
+   */
+  #around(even, other = null) {
+    const { n, m, first, share, reach } = this;
+    const out = new Float64Array(reach);
+    for (let i = 0, p = 0; i < n; i++) {
+      const down = i ? m - i : 0;
+      for (let j = 0; j <= i; j++, p++) {
+        // i, j and −i, j, and the same with the two the other way round: as much again is at the opposite of each, but for the axes.
+        const left = j ? m - j : 0;
+        let v = even[i * m + j] + even[down * m + j];
+        if (other) {
+          const [c, s] = i ? [(i * i - j * j) / (i * i + j * j), (2 * i * j) / (i * i + j * j)] : [0, 0];
+          v = c * v + s * (other[i * m + j] - other[down * m + j]);
+          if (i !== j) v += s * (other[j * m + i] - other[left * m + i]) - c * (even[j * m + i] + even[left * m + i]);
+        } else if (i !== j) v += even[j * m + i] + even[left * m + i];
+        v *= j ? 2 : i ? 1 : 0.5;
+        for (let a = 0, at = first[p], q = NEAR * p; a < NEAR; a++, at++, q++) out[at < 0 ? -at : at] += v * share[q];
+      }
+    }
+    return out;
+  }
+  /** Σ over the distances, times `table`, for each k. */
+  #under(table, list) {
+    const { reach, k, dx, m } = this;
+    const per = dx ** 4 / (m * m) / (4 * PI);
+    return Float64Array.from(k, (v, i) => {
+      let sum = 0;
+      for (let r = 0, q = i * reach; r < reach; r++, q++) sum += table[q] * list[r];
+      return v * per * sum;
+    });
+  }
+  /** The spectrum of a field from its correlation with itself. */
+  spectrum(even) {
+    return this.#under(this.j0, this.#around(even));
+  }
+  /** Of a flow, the part along k and the part across it, from C_xx + C_yy, C_xx − C_yy and C_xy + C_yx. */
+  parts(even, difference, cross) {
+    const all = this.#under(this.j0, this.#around(even));
+    const turned = this.#under(this.j2, this.#around(difference, cross));
+    return [all.map((v, i) => (v - turned[i]) / 2), all.map((v, i) => (v + turned[i]) / 2)];
+  }
+}
+
+const SLOW = 40; // ξ/c: a camera's loop takes what has not moved for this long for a hole and not for sound, unless told otherwise
 
 /** A random number from the normal distribution, from two uniform ones. */
 const normal = (random) => Math.sqrt(-2 * Math.log(1 - random())) * Math.cos(TAU * random());
@@ -267,6 +420,20 @@ function spot(V, { x: X, y: Y, height, waist }, { x, n, dx }) {
   for (let i = i0; i <= i1; i++) {
     const here = height * Math.exp(-2 * ((x[i] - X) / waist) ** 2);
     for (let j = j0; j <= j1; j++) V[i * n + j] += here * across[j - j0];
+  }
+}
+
+/** Adds light in waves: `height`·cos(kx·x + ky·y + phase) for each, and `tilt`·(x, y) for a potential that leans. */
+function ripple(V, waves, { x, n }) {
+  for (const { kx = 0, ky = 0, height = 0, phase = 0, tilt = null } of waves) {
+    const across = Float64Array.from(x, (y) => height * Math.cos(ky * y)), beside = Float64Array.from(x, (y) => height * Math.sin(ky * y));
+    for (let i = 0, q = 0; i < n; i++) {
+      const c = Math.cos(kx * x[i] + phase), s = Math.sin(kx * x[i] + phase);
+      const lean = tilt ? tilt[0] * x[i] : 0;
+      if (tilt) for (let j = 0; j < n; j++) V[q + j] += lean + tilt[1] * x[j];
+      if (height) for (let j = 0; j < n; j++) V[q + j] += c * across[j] - s * beside[j];
+      q += n;
+    }
   }
 }
 
@@ -327,21 +494,51 @@ export class Fluid {
     this.moving = beams;
     this.#build();
   }
+  /** Light in waves, such as a lattice whose depth swings: a function of the time that gives a list of `{ kx, ky, height, phase }`, or `{ tilt: [a, b] }` for one that leans, or null. */
+  sway(waves) {
+    this.swaying = waves;
+    this.#build();
+  }
+  /** Walls of another shape, one number to a point, on top of the square ones. The fluid is where they are next to nothing. Then it comes to rest in them. */
+  enclose(V) {
+    const { n, inside, walls, psi } = this;
+    for (let q = 0; q < walls.length; q++) {
+      walls[q] += V[q];
+      if (walls[q] > 0.5) inside[q] = 0;
+      const least = Math.sqrt(Math.max(1 - walls[q], 0));
+      psi.re[q] = least;
+      psi.im[q] = 0;
+    }
+    // A strip as wide as at the square walls stays out of the search for vortices.
+    const was = Uint8Array.from(inside);
+    const near = Math.ceil(3 / this.dx);
+    for (let i = 0, q = 0; i < n; i++) {
+      for (let j = 0; j < n; j++, q++) {
+        if (!was[q]) continue;
+        for (let a = -near; a <= near && inside[q]; a++) if (!was[q + a * n] || !was[q + a]) inside[q] = 0;
+      }
+    }
+    this.#build();
+    this.settle(12);
+  }
   /** A potential of your own, one number to a point, on top of the walls. It stays until another is given. */
   block(V) {
     this.fixed = V;
     this.#build();
   }
   /**
-   * The loop. It looks at the density every `every` steps and answers with a potential whose part with the wave number k is 2·rate(k)/k² times how fast
+   * The loop. It looks at the density every `every` steps and answers with a potential whose part with the wave number k is 2·rate(k, kx, ky)/k² times how fast
    * that part of the density changes. That takes a sound wave's energy away, and its amplitude fades as e^{−rate·t}; where `rate` is below 0
    * it feeds the wave. A loop that looks now and then can do this only up to `fastestFading`, and beyond it feeds what it should cool, so no wave gets
    * more than half of that. `most` is the deepest potential it can make. `delay` counts looks between seeing and
    * acting: a time T late, sound fades at rate·cos(ωT), so it is fed from a quarter of its period to three quarters, and cooled again about a whole period late.
+   * With `switched` the light at each place is only on, off or the other way round, always `most` strong, and off where less than a tenth of that is asked for.
    *
    * By itself it sees the density as it is. With `camera: { light, efficiency, blur, atoms, memory }` it goes by pictures: `light` is the strength κ of the
    * measurement, the rate at which it scatters the phase of the atoms at each place, `blur` the finest detail it carries, `atoms` how many are in ξ²,
-   * and `memory` the longest time over which the loop averages, however faint the pictures are. `random` gives numbers from 0 to 1.
+   * and `memory` the longest time over which the loop averages, however faint the pictures are. What stays put for `still` counts as a hole and not as
+   * sound. The light kicks the atoms `kick` times as hard as it must. `trust` is how much more the filter goes by its pictures than would be best, or less if
+   * below 1. `random` gives numbers from 0 to 1.
    */
   cool(options) {
     if (!options) {
@@ -349,21 +546,22 @@ export class Fluid {
       this.control.fill(0);
       return this.#build();
     }
-    const { rate, every = 2, most = Infinity, delay = 0, camera = null, random = Math.random } = options;
-    const { size, k2 } = this.grid;
+    const { rate, every = 2, most = Infinity, delay = 0, camera = null, switched = false, random = Math.random } = options;
+    const { size, k2, kx, ky } = this.grid;
+    if (switched && !Number.isFinite(most)) throw new RangeError("a loop that only switches needs `most`, how strong its light is");
     const gain = new Float64Array(size);
     for (let q = 1; q < size; q++) {
       const k = Math.sqrt(k2[q]);
       const most = fastestFading(soundAt(k), every * this.dt, camera !== null) / 2;
-      gain[q] = (2 * Math.min(Math.max(rate(k), -most), most)) / k2[q] / size;
+      gain[q] = (2 * Math.min(Math.max(rate(k, kx[q], ky[q]), -most), most)) / k2[q] / size;
     }
     const before = this.#cooler;
     this.#cooler = {
-      gain, every, most, delay, camera, random, at: this.#count, waiting: [], again: null,
+      gain, every, most, delay, camera, switched, random, at: this.#count, waiting: [], again: null,
       last: before?.last ?? null, taken: Float64Array.from(this.#look()),
     };
     if (camera) {
-      const { light, efficiency, blur, atoms, memory = Infinity } = camera;
+      const { light, efficiency, blur, atoms, memory = Infinity, still = SLOW, kick = 1, trust = 1 } = camera;
       const { grid } = this;
       const time = every * this.dt;
       const soft = Float64Array.from(k2, (v) => Math.exp((-v * blur * blur) / 2));
@@ -373,15 +571,16 @@ export class Fluid {
         const w = soundAt(Math.sqrt(k2[q])) || 1e-9;
         [turn.w[q], turn.c[q], turn.s[q]] = [w, Math.cos(w * time), Math.sin(w * time)];
         // The light's kicks against the camera's noise: √(D/R), for D = κk⁴ and R = 1/(4ηκ·atoms²), both seen through the blur.
-        const known = 2 * Math.sqrt(efficiency) * light * atoms * k2[q] * soft[q] ** 2;
-        let much = known > 0 ? (known * known) / (Math.sqrt(w ** 4 + known * known) + w * w) : 0;
-        much = Math.max(much, k2[q] > 0 ? soft[q] ** 4 / (2 * memory * memory) : 0); // but where the light carries little, there is little to go by
-        const by = soft[q] > 1e-3 ? time / soft[q] : 0;
-        [first[q], second[q]] = [Math.min(Math.sqrt(2 * much) * by, 1), much * by];
+        const known = 2 * trust * Math.sqrt(efficiency * kick) * light * atoms * k2[q] * soft[q] ** 2;
+        // Where the light carries little there is little to go by, but the average goes over `memory` at most.
+        const least = k2[q] > 0 ? soft[q] ** 4 / (2 * memory * memory) : 0;
+        const [a, b] = steadyGains(w, time, Math.max(known, Math.sqrt(least * (least + 2 * w * w))));
+        const by = soft[q] > 1e-3 ? 1 / soft[q] : 0;
+        [first[q], second[q]] = [a * by, b * by];
       }
       Object.assign(this.#cooler, {
-        soft, turn, first, second, seen: 0, q: grid.room(), p: grid.room(), mean: grid.room(), share: 1 - Math.exp(-time / SLOW),
-        grain: 1 / (atoms * Math.sqrt(4 * efficiency * light * time * this.dA)), kick: Math.sqrt((light * time) / this.dA),
+        soft, turn, first, second, seen: 0, q: grid.room(), p: grid.room(), mean: grid.room(), share: 1 - Math.exp(-time / still),
+        grain: 1 / (atoms * Math.sqrt(4 * efficiency * light * time * this.dA)), kick: Math.sqrt((kick * light * time) / this.dA),
       });
     }
   }
@@ -486,7 +685,8 @@ export class Fluid {
       if (it.waiting.length <= it.delay) return;
       next = it.waiting.shift();
     }
-    for (let q = 0; q < size; q++) control[q] = Math.min(Math.max(next[q], -it.most), it.most);
+    if (it.switched) for (let q = 0; q < size; q++) control[q] = Math.abs(next[q]) > it.most / 10 ? Math.sign(next[q]) * it.most : 0;
+    else for (let q = 0; q < size; q++) control[q] = Math.min(Math.max(next[q], -it.most), it.most);
   }
   /**
    * One picture, and what the loop makes of it. Each wave of the density is taken for an oscillator with the frequency of sound, which the light
@@ -515,12 +715,12 @@ export class Fluid {
       if (it.seen === 0) [mean.re[q], mean.im[q]] = [yr, yi];
       mean.re[q] += share * (yr - mean.re[q]);
       mean.im[q] += share * (yi - mean.im[q]);
-      // On to the time of this picture, with the push of the potential that has been there meanwhile.
-      const push = (gain[q] * size * grid.k2[q]) * time;
+      // On to the time of this picture, with the push of the potential that has stood still meanwhile: −2Γ times the speed of the look before.
       const [c, s, w] = [turn.c[q], turn.s[q], turn.w[q]];
-      const [pr, pi] = [v.re[q] * (1 - push), v.im[q] * (1 - push)];
-      let [xr, xi] = [x.re[q] * c + (pr * s) / w, x.im[q] * c + (pi * s) / w];
-      let [wr, wi] = [pr * c - x.re[q] * w * s, pi * c - x.im[q] * w * s];
+      const push = gain[q] * size * grid.k2[q];
+      const [far, fast] = [s / w - (push * (1 - c)) / (w * w), c - (push * s) / w];
+      let [xr, xi] = [x.re[q] * c + v.re[q] * far, x.im[q] * c + v.im[q] * far];
+      let [wr, wi] = [v.re[q] * fast - x.re[q] * w * s, v.im[q] * fast - x.im[q] * w * s];
       const [er, ei] = [yr - mean.re[q] - soft[q] * xr, yi - mean.im[q] - soft[q] * xi];
       xr += first[q] * er;
       xi += first[q] * ei;
@@ -552,6 +752,8 @@ export class Fluid {
     else for (let q = 0; q < V.length; q++) V[q] = walls[q] + control[q];
     this.#beams = this.moving?.(this.t) ?? [];
     for (const beam of this.#beams) spot(V, beam, { x, n, dx });
+    const waves = this.swaying?.(this.t);
+    if (waves) ripple(V, waves, this.grid);
   }
   get beams() {
     return this.#beams;
@@ -613,6 +815,69 @@ export class Fluid {
       }
     }
     this.settle(3);
+  }
+  /** Sets it flowing `times` whole turns of the phase around the middle, for walls that leave the middle empty. */
+  wind(times) {
+    const { n, grid: { x }, psi: { re, im } } = this;
+    for (let i = 0, q = 0; i < n; i++) {
+      for (let j = 0; j < n; j++, q++) {
+        const a = times * Math.atan2(x[j], x[i]);
+        const [c, s] = [Math.cos(a), Math.sin(a)];
+        const r = re[q] * c - im[q] * s;
+        im[q] = re[q] * s + im[q] * c;
+        re[q] = r;
+      }
+    }
+    this.settle(3);
+  }
+  /**
+   * Vortices between round walls `round` from the middle: each with the flow that such a wall makes of it, which is that of a second one beyond the wall that
+   * turns the other way. A wall inside the fluid is not reckoned with, and there some of the flow starts out as sound.
+   */
+  imprintRound(list, round) {
+    const { n, dx, grid: { x }, psi: { re, im } } = this;
+    const corner = (v) => Math.round(v / dx) * dx; // between four points
+    for (const { x: a, y: b, sign } of list) {
+      const [u, v] = [corner(a), corner(b)];
+      const far = u || v ? round ** 2 / (u * u + v * v) : 0;
+      for (let i = 0, q = 0; i < n; i++) {
+        for (let j = 0; j < n; j++, q++) {
+          const [px, py] = [x[i] - u, x[j] - v];
+          const [ox, oy] = far ? [x[i] - u * far, x[j] - v * far] : [1, 0]; // one in the middle has its image beyond everything
+          const r2 = px * px + py * py;
+          const low = Math.sqrt(r2 / (r2 + CORE)) / Math.sqrt(r2 * (ox * ox + oy * oy));
+          const [k, l] = [low * (px * ox + py * oy), sign * low * (py * ox - px * oy)];
+          const r = re[q] * k - im[q] * l;
+          im[q] = re[q] * l + im[q] * k;
+          re[q] = r;
+        }
+      }
+    }
+    this.settle(3);
+  }
+  /**
+   * Leaves it as after a sudden cooling: every place has taken a phase of its own, alike only over about `length`, and the density has filled up since. Vortices of
+   * both signs are all over it, with much sound.
+   */
+  quench(length, random = Math.random) {
+    const { grid, psi, walls, spare: [z] } = this;
+    const { size, k2 } = grid;
+    for (let q = 0; q < size; q++) [z.re[q], z.im[q]] = [normal(random), normal(random)];
+    grid.forward(z);
+    for (let q = 0; q < size; q++) {
+      const soft = Math.exp((-k2[q] * length * length) / 2);
+      z.re[q] *= soft;
+      z.im[q] *= soft;
+    }
+    grid.inverse(z);
+    let mean = 0;
+    for (let q = 0; q < size; q++) mean += (z.re[q] ** 2 + z.im[q] ** 2) / size;
+    const by = 1 / Math.sqrt(mean);
+    for (let q = 0; q < size; q++) {
+      const there = Math.sqrt(Math.max(1 - walls[q], 0));
+      [psi.re[q], psi.im[q]] = [by * z.re[q] * there, by * z.im[q] * there];
+    }
+    this.settle(4);
   }
   /** Shakes it: a potential of random waves, `strong` in size and with wave numbers around `k`, for an instant. What comes of it is sound. */
   shake({ strong, k, wide = k / 3, random }) {
@@ -676,6 +941,156 @@ export class Fluid {
     }
     return { k: Float64Array.from({ length: rings + 1 }, (_, i) => i * dk), dk, vortical, sound, pressure, squeezed };
   }
+  /** The energies of the four parts, `{ vortical, sound, pressure, squeezed }`, without their spectra and so several times as fast. Those of the walls and what is close to them are left out. */
+  energies() {
+    const { grid, psi, inside, spare: [z, u, w], dA } = this;
+    const { size, kx, ky, k2, other } = grid;
+    this.#slopes(u, w);
+    let [pressure, squeezed, along, all] = [0, 0, 0, 0];
+    for (let q = 0; q < size; q++) {
+      const a = psi.re[q], b = psi.im[q];
+      const n = a * a + b * b;
+      const r = 1 / Math.max(Math.sqrt(n), 1e-9);
+      z.re[q] = (a * u.im[q] - b * u.re[q]) * r;
+      z.im[q] = (a * w.im[q] - b * w.re[q]) * r;
+      if (!inside[q]) continue;
+      pressure += ((a * u.re[q] + b * u.im[q]) ** 2 + (a * w.re[q] + b * w.im[q]) ** 2) * r * r;
+      squeezed += (n - 1) ** 2;
+    }
+    grid.forward(z);
+    for (let q = 0; q < size; q++) {
+      const o = other[q];
+      const fr = z.re[q], fi = z.im[q], or = z.re[o], oi = z.im[o];
+      const plain = fr * fr + fi * fi;
+      all += plain;
+      // As in spectraAt: |k̂·v|² from a wave and the one that runs the other way.
+      if (k2[q]) along += (plain + ((kx[q] * kx[q] - ky[q] * ky[q]) * (fr * or - fi * oi) + 2 * kx[q] * ky[q] * (fr * oi + fi * or)) / k2[q]) / 2;
+    }
+    return { vortical: ((all - along) * dA) / size / 2, sound: (along * dA) / size / 2, pressure: (pressure * dA) / 2, squeezed: (squeezed * dA) / 2 };
+  }
+  /**
+   * The same parts at the wave numbers of `ways`, a `Directions` for this grid: smooth curves with as many points as one likes, where `spectra` has a sum for each
+   * ring. Each is a density in k whose integral over all k is that part's energy, in `energies`, with `squeezed` among them too. For the flow
+   * it is the power spectrum of √n·v, which leaves the phase of the atoms out.
+   *
+   * With `phase` it is in, as the paper has it: ∇ψ is made of the three parts times e^{iΘ}, and their spectra and `coupling`, what each two of them
+   * make together, add up at every k to `kinetic`, the spectrum of the whole kinetic energy. `coupling` is above and below zero and adds up to nothing.
+   *
+   * The walls and what is close to them have a quantum pressure too, more than many vortices. With `edges` false it is left out, but with `phase` only of `energies`, since the spectra have to add up.
+   */
+  spectraAt(ways, { phase = false, edges = true } = {}) {
+    const { grid, psi, spare: [z, u, w], dA } = this;
+    const { size } = grid;
+    if (ways.n !== this.n || ways.dx !== this.dx) throw new RangeError(`these directions are for ${ways.n} points each way ${ways.dx} apart, and the fluid has ${this.n}, ${this.dx} apart`);
+    const { m } = ways;
+    this.#slopes(u, w);
+    const energies = { vortical: 0, sound: 0, pressure: 0, squeezed: 0 };
+    for (let q = 0; q < size; q++) {
+      const [a, b] = [psi.re[q], psi.im[q]];
+      const r = 1 / Math.max(Math.hypot(a, b), 1e-9);
+      const [ax, bx, ay, by] = [u.re[q], u.im[q], w.re[q], w.im[q]];
+      z.re[q] = (a * bx - b * ax) * r;
+      z.im[q] = (a * by - b * ay) * r;
+      const whole = edges || phase || this.inside[q] ? r : 0;
+      u.re[q] = (a * ax + b * bx) * whole;
+      u.im[q] = (a * ay + b * by) * whole;
+      if (edges || this.inside[q]) energies.pressure += ((u.re[q] ** 2 + u.im[q] ** 2) * dA) / 2;
+      if (this.inside[q]) energies.squeezed += ((a * a + b * b - 1) ** 2 * dA) / 2;
+    }
+    const { along: ks, back } = ways;
+    if (!phase) {
+      const flow = ways.waves(z, 0);
+      let [along, all] = [0, 0];
+      const press = ways.waves(u, 1);
+      const [t, d] = [ways.room(2), ways.room(3)];
+      // Two real fields packed as f = x + iy have |x|² + |y|² = (|f|² + |f'|²)/2, with f' the wave that runs the other way, and |x|² − |y|² + 2i·Re(x*y) = f·f'.
+      for (let j = 0, q = 0; j < m; j++) {
+        for (let i = 0, ky = ks[j]; i < m; i++, q++) {
+          const o = back[j] * m + back[i];
+          const kx = ks[i];
+          const k2 = kx * kx + ky * ky || 1;
+          const fr = flow.re[q], fi = flow.im[q], or = flow.re[o], oi = flow.im[o];
+          const plain = (fr * fr + fi * fi + or * or + oi * oi) / 2, x = fr * or - fi * oi, y = fr * oi + fi * or;
+          all += plain;
+          along += (plain + ((kx * kx - ky * ky) * x + 2 * kx * ky * y) / k2) / 2;
+          t.re[q] = plain;
+          t.im[q] = x;
+          d.re[q] = y;
+          d.im[q] = (press.re[q] ** 2 + press.im[q] ** 2 + press.re[o] ** 2 + press.im[o] ** 2) / 2;
+        }
+      }
+      [energies.sound, energies.vortical] = [(along * dA) / (m * m) / 2, ((all - along) * dA) / (m * m) / 2];
+      ways.places(t);
+      ways.places(d);
+      const [sound, vortical] = ways.parts(t.re, t.im, d.re);
+      return { k: ways.k, vortical, sound, pressure: ways.spectrum(d.im), energies };
+    }
+    // The part along k, k̂(k̂·v), packed the same way: (f + e^{2iθ} f'*)/2. Then back to the places. This is done on the points of the grid, as in spectra(): the parts then
+    // stay where the fluid is, what each adds up to is its energy, and the two together have none. A flow of the whole box goes with the part across.
+    const [flow, part] = [grid.room(), grid.room()];
+    flow.re.set(z.re);
+    flow.im.set(z.im);
+    grid.forward(flow);
+    let [along, all] = [0, 0];
+    for (let q = 0; q < size; q++) {
+      const { other, kx, ky, k2 } = grid;
+      const o = other[q];
+      all += flow.re[q] ** 2 + flow.im[q] ** 2;
+      if (!k2[q]) continue;
+      const c = (kx[q] ** 2 - ky[q] ** 2) / k2[q], s = (2 * kx[q] * ky[q]) / k2[q];
+      part.re[q] = (flow.re[q] + c * flow.re[o] + s * flow.im[o]) / 2;
+      part.im[q] = (flow.im[q] + s * flow.re[o] - c * flow.im[o]) / 2;
+      along += part.re[q] ** 2 + part.im[q] ** 2;
+    }
+    [energies.sound, energies.vortical] = [(along * dA) / size / 2, ((all - along) * dA) / size / 2];
+    grid.inverse(part);
+    // Each part times e^{iΘ}, and i for the two of the flow, along x and along y, in waves.
+    const [px, py] = [grid.room(), grid.room()];
+    const pieces = [0, 1, 2].map((which) => {
+      for (let i = 0, q = 0; i < this.n; i++) {
+        for (let j = 0; j < this.n; j++, q++) {
+          const r = 1 / Math.max(Math.hypot(psi.re[q], psi.im[q]), 1e-9);
+          const c = psi.re[q] * r, s = psi.im[q] * r;
+          const sx = part.re[q] / size, sy = part.im[q] / size;
+          const vx = which === 0 ? z.re[q] - sx : which === 1 ? sx : u.re[q];
+          const vy = which === 0 ? z.im[q] - sy : which === 1 ? sy : u.im[q];
+          const er = which === 2 ? c : -s, ei = which === 2 ? s : c;
+          px.re[q] = vx * er;
+          px.im[q] = vx * ei;
+          py.re[q] = vy * er;
+          py.im[q] = vy * ei;
+        }
+      }
+      return [ways.waves(px, 2 + 2 * which), ways.waves(py, 3 + 2 * which)];
+    });
+    const [t, d] = [ways.room(0), ways.room(1)];
+    for (const f of [t.re, t.im, d.re, d.im]) f.fill(0);
+    const [[ax, ay], [bx, by], [cx, cy]] = pieces;
+    for (const [a, b, c] of [[ax, bx, cx], [ay, by, cy]]) {
+      for (const name of ["re", "im"]) {
+        const [x, y, w] = [a[name], b[name], c[name]];
+        for (let q = 0; q < m * m; q++) {
+          t.re[q] += x[q] * x[q];
+          t.im[q] += y[q] * y[q];
+          d.re[q] += w[q] * w[q];
+          d.im[q] += (x[q] + y[q] + w[q]) ** 2;
+        }
+      }
+    }
+    // The means of each wave and the one that runs the other way, which have the same directions around them.
+    for (const f of [t.re, t.im, d.re, d.im]) {
+      for (let j = 0, q = 0; j < m; j++) {
+        for (let i = 0; i < m; i++, q++) {
+          const o = back[j] * m + back[i];
+          if (o > q) f[q] = f[o] = (f[q] + f[o]) / 2;
+        }
+      }
+    }
+    ways.places(t);
+    ways.places(d);
+    const [vortical, sound, pressure, kinetic] = [t.re, t.im, d.re, d.im].map((f) => ways.spectrum(f));
+    return { k: ways.k, vortical, sound, pressure, kinetic, coupling: kinetic.map((v, i) => v - vortical[i] - sound[i] - pressure[i]), energies };
+  }
   /** ∂ψ/∂x and ∂ψ/∂y. */
   #slopes(u, w, psi = this.psi) {
     const { grid } = this;
@@ -718,16 +1133,22 @@ export class Fluid {
    */
   vortices() {
     const { n, dx, inside, psi: { re, im }, V, walls, control, grid: { x } } = this;
-    const phase = (this.phase ??= new Float32Array(n * n));
-    for (let q = 0; q < phase.length; q++) phase[q] = Math.atan2(im[q], re[q]);
-    const wrap = (v) => (v > PI ? v - TAU : v < -PI ? v + TAU : v);
+    // How often the short way from one value of ψ to the next goes through the negative real axis, upwards −1 and downwards 1: around four points that adds up to
+    // the turns of the phase.
+    const through = (p, q) => {
+      const up = im[p] < 0;
+      if (up === im[q] < 0) return 0;
+      const side = re[p] * im[q] - re[q] * im[p]; // where it meets the axis, times im[q] − im[p]
+      return up ? (side < 0 ? -1 : 0) : side > 0 ? 1 : 0;
+    };
     const out = [];
     for (let i = 0; i < n - 1; i++) {
       for (let j = 0, q = i * n; j < n - 1; j++, q++) {
         if (!inside[q]) continue;
-        const [a, b, c, d] = [phase[q], phase[q + n], phase[q + n + 1], phase[q + 1]];
-        const round = wrap(b - a) + wrap(c - b) + wrap(d - c) + wrap(a - d);
-        if (Math.abs(round) < 1) continue;
+        const low = im[q] < 0;
+        if (low === im[q + n] < 0 && low === im[q + n + 1] < 0 && low === im[q + 1] < 0) continue;
+        const round = through(q, q + n) + through(q + n, q + n + 1) + through(q + n + 1, q + 1) + through(q + 1, q);
+        if (!round) continue;
         if (V[q] - walls[q] - control[q] > 0.4) continue;
         // Where the plane through the four corners is zero.
         const [r, s] = [re, im].map((f) => [(f[q] + f[q + n] + f[q + 1] + f[q + n + 1]) / 4, (f[q + n] + f[q + n + 1] - f[q] - f[q + 1]) / 2, (f[q + 1] + f[q + n + 1] - f[q] - f[q + n]) / 2]);

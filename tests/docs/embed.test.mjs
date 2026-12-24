@@ -15,6 +15,7 @@ import vm from "node:vm";
 import { frames, parse, run, settle } from "../js/page.mjs";
 import { demos, find } from "../../demos/all.js";
 import { component } from "../../demos/texcast.js";
+import { settle as settled } from "../../demos/kit/define.js";
 import { OWN, PARTS, read } from "../../demos/kit/given.js";
 import { embed } from "../../tools/pages.mjs";
 import { LIST, list } from "../../tools/docs/settings.mjs";
@@ -26,7 +27,9 @@ const blocks = (page, lang) => [...pages[page].matchAll(new RegExp(`^\`\`\`${lan
 const everything = Object.values(pages).join("\n");
 
 const NAMES = join(root, "tests/docs/public-names.json");
-const now = Object.fromEntries(demos.map((d) => [d.name, Object.fromEntries(Object.entries(d.params).map(([k, p]) => [k, p.kind === "range" ? "number" : p.options.map(([v]) => v)]))]));
+const now = Object.fromEntries(demos.map((d) => [d.name, ({
+  ...Object.fromEntries(Object.keys(d.former ?? {}).map((k) => [k, "number"])), ...Object.fromEntries(Object.entries(d.params).map(([k, p]) => [k, p.kind === "range" ? "number" : p.options.map(([v]) => v)])),
+})]));
 const line = (settings) => `{ ${Object.entries(settings).map(([k, v]) => `"${k}": ${JSON.stringify(v)}`).join(", ")} }`;
 if (process.argv.includes("--write")) {
   const all = JSON.parse(at("tests/docs/public-names.json"));
@@ -120,6 +123,16 @@ test("a frame can stay at a time while its settings change, and can have the adv
     assert.deepEqual([view.probing, said], [null, []], `${name} ${search}`);
     view.destroy();
   }
+});
+
+test("a setting that has another name now is still understood by its old one, in an address and in code", () => {
+  const fluid = find("quantum-fluid");
+  const near = (params) => assert.ok(Math.abs(params.healing - 0.6732) < 1e-3, JSON.stringify(params));
+  near(read(fluid, "density=10&squeeze=8").options.params);
+  near(settled(fluid, { density: "10", squeeze: "8" }));
+  assert.equal(read(fluid, "density=60").wrong.length, 0);
+  assert.equal(read(fluid, "density=many").wrong.length, 1);
+  assert.equal(settled(fluid, { density: 10, healing: 0.5 }).healing, 0.5);
 });
 
 test("nothing in an address stops a demo: what it does not know is passed over, and told", async () => {

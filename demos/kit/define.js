@@ -12,6 +12,7 @@
  *   log: true             the slider goes by ratios. Its least value must be above 0
  *   advanced: true        it is for those who want more: a control for it is only in the advanced part of a panel. For everything else
  *                         it is a setting like any other. `note` is a sentence on what it does
+ *   group: "loop"         which of the demo's `groups` it stands in, for a demo with too many settings for one list
  */
 export const range = (label, [min, max, step], value, more = {}) => ({ kind: "range", label, min, max, step, value, text: String, ...more });
 
@@ -22,6 +23,15 @@ export const range = (label, [min, max, step], value, more = {}) => ({ kind: "ra
 export const choice = (label, options, value, more = {}) => ({
   kind: "choice", label, options, value, ...more, text: (v) => options.find(([o]) => o === v)?.[1] ?? String(v),
 });
+
+/**
+ * Any number of a few: `[[value, words], …]`, then what it starts with, the values with a + between them, or "none". Takes `off`, `when` and `look` too.
+ * `chosen(text)` gives the list.
+ */
+export const several = (label, options, value, more = {}) => ({
+  kind: "several", label, options, value, ...more, text: (v) => chosen(v).map((one) => options.find(([o]) => o === one)?.[1] ?? one).join(", ") || "none",
+});
+export const chosen = (text) => (text === "none" ? [] : String(text).split("+"));
 
 /** Two advanced settings of a wave on a grid: how fine the grid is, and how long the steps in time are. `work` is what twice as fine costs. */
 export const onGrid = (work) => ({
@@ -64,6 +74,9 @@ export function define(demo) {
   for (const [name, p] of Object.entries(demo.params)) {
     if (settleOne(demo, name, p.value) !== p.value) throw new TypeError(`demo ${demo.name}: ${name} cannot start at ${p.value}`);
   }
+  for (const [name, { group }] of Object.entries(demo.params)) {
+    if (group && !demo.groups?.some(([id]) => id === group)) throw new TypeError(`demo ${demo.name}: ${name} is in a group called ${group}, which is not one of its groups`);
+  }
   const { sound, notes = [] } = demo;
   if (sound?.hear && (!sound.says || demo.params.sound)) {
     throw new TypeError(`demo ${demo.name}: ${sound.says ? "its sound is switched by a button, so no setting can be called sound" : "its sound needs `says`, what it stands for"}`);
@@ -85,6 +98,12 @@ function settleOne(demo, name, given) {
     if (given === "" || !Number.isFinite(v)) throw wrong(`must be a number, not "${given}"`);
     return Math.min(Math.max(p.whole ? Math.round(v) : v, p.min), p.max);
   }
+  if (p.kind === "several") { // in the order of the options, whatever order they were given in; a + in an address can arrive as a space
+    const all = String(given).split(/[+\s]+/).filter((o) => o && o !== "none");
+    const strange = all.find((o) => !p.options.some(([v]) => v === o));
+    if (strange) throw wrong(`can be any of ${p.options.map(([o]) => o).join(", ")} with + between them, or none, not "${given}"`);
+    return p.options.map(([o]) => o).filter((o) => all.includes(o)).join("+") || "none";
+  }
   const found = p.options.find(([o]) => String(o) === String(given));
   if (found) return found[0];
   // Between numbers, as when a slide moves from one to the next, anything within their range will do, but for sizes of a grid and the like.
@@ -97,8 +116,18 @@ function settleOne(demo, name, given) {
 
 export const defaults = (demo) => Object.fromEntries(Object.entries(demo.params).map(([k, p]) => [k, p.value]));
 
+/** `given` with today's names: `demo.former` has the names that settings no longer go by, which links elsewhere still use, and what each comes to now. */
+export function renamed(demo, given, from = {}) {
+  const { former = {} } = demo;
+  const old = Object.keys(given).filter((name) => Object.hasOwn(former, name) && given[name] !== undefined);
+  if (!old.length) return given;
+  const rest = Object.fromEntries(Object.entries(given).filter(([name]) => !old.includes(name)));
+  return Object.assign({}, ...old.map((name) => former[name](Number(given[name]), { ...defaults(demo), ...from, ...rest })), rest);
+}
+
 /** `given` on top of `from`: names checked, text turned into numbers, and numbers kept in range. */
 export function settle(demo, given = {}, from = defaults(demo)) {
+  given = renamed(demo, given, from);
   const all = Object.entries(given).filter(([, value]) => value !== undefined).map(([name, value]) => [name, settleOne(demo, name, value)]);
   // What a new pick brings goes first, so that a setting given with it stands.
   const brought = all.map(([name, value]) => (value === from[name] ? {} : demo.params[name].brings?.(value)));
