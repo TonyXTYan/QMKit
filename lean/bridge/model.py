@@ -133,7 +133,7 @@ class Atom:
 def less(a): return a - np.sin(a)
 
 
-# Fluid.lean and FluidLoop.lean ------------------------------------------------------------------------------------------------
+# Fluid.lean, FluidLoop.lean and Camera.lean -----------------------------------------------------------------------------------
 
 def kick(V, s, psi): return turn(-(s * (V + np.abs(psi) ** 2 - 1)), psi)
 
@@ -152,6 +152,15 @@ def longestStep(dx):
 
 def lookLimit(w, t): return np.cos(w * t) * w**2 * t / (2 * (1 - np.cos(w * t))) if w * t < np.pi / 2 else 0.0     # look_limit, look_never
 def followedLimit(w, t): return w / 2 * (np.cos(w * t / 2) / np.sin(w * t / 2)) if w * t < np.pi else 0.0          # followed_fades
+
+
+def steadyGains(w, t, known):
+    """`gainPlace` and `gainRate` of Camera.lean, with `strength` for m."""
+    c, s = np.cos(w * t), np.sin(w * t)
+    m = known**2 * t**2 * s**2 / (4 * w**2)                                                                         # J/N = known² τ²
+    over = (m + (2 * m * (1 + c * c) + m * m) / (np.sqrt(s**4 + 2 * m * (1 + c * c) + m * m) + s * s)) / 2
+    shrink = 1 / (np.sqrt(1 + over) + np.sqrt(over))
+    return 1 - shrink * shrink, 2 * shrink * c * w * over / (s * np.sqrt(1 + over))
 
 
 def answer(gamma, x): return invX(invY(gamma * fwdY(fwdX(x))))
@@ -192,7 +201,9 @@ class Fluid:
         still = np.where(self.k > 0, 0, np.abs(a) ** 2 + np.abs(b) ** 2)                    # a steady flow of everything counts as going round
         ring = np.rint(self.k / self.dk).astype(int)
         size = self.dA / self.n**2 / 2 / self.dk
-        return [np.array([p[ring == r].sum() * size for r in range(self.n // 2 + 1)]) for p in (parts[0], parts[1] + still, parts[2])]
+        rings = [np.array([p[ring == r].sum() * size for r in range(self.n // 2 + 1)]) for p in (parts[0], parts[1] + still, parts[2])]
+        whole = [p.sum() * size * self.dk for p in (parts[0], parts[1] + still, parts[2])]     # the corners of the grid too
+        return rings, whole
 
 
 # Monitor.lean -----------------------------------------------------------------------------------------------------------------

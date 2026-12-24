@@ -2,7 +2,7 @@
 
 Everything starts from the Gross–Pitaevskii equation, and nothing is taken from the module. Where a formula of the module is long enough to be got
 wrong it is written out here once more, as it stands there, and held against what was derived. That the module computes these formulas is the business
-of tests/js/quantum-fluid.test.mjs and lean/bridge/compare.py. It needs SymPy and NumPy and takes about half a minute. fluid.wls beside it does most
+of tests/js/quantum-fluid.test.mjs and lean/bridge/compare.py. It needs SymPy and NumPy and takes about ten seconds. fluid.wls beside it does most
 of the same in the Wolfram Language, by other routes where there are any, and lean/README.md says what is proved besides.
 
 Checks whose line ends in "(numbers)" compare numbers. All others hold for every value of the symbols.
@@ -316,5 +316,112 @@ assert worst < 1e-12 and abs(flow_at(mp.mpc(0, 0.5)).real) > 0.1, worst
 check("the images leave no flow through any of the four walls (numbers)")
 close((mp.pi / 2) / mp.tan(mp.pi * 0.3 / 2), mp.mpf(1) / 0.3 + mp.nsum(lambda i: 2 * 0.3 / (0.3**2 - 4 * i**2), [1, mp.inf]), 1e-12, "a row")
 check("a row of vortices 2 apart moves one at the distance d by (π/2)cot(πd/2), which is 1/d nearby (numbers)")
+
+# 10. A CAMERA THAT LOOKS NOW AND THEN ------------------------------------------------------------------------------------------------------------------
+# `steadyGains`. Between two looks the wave swings freely. A picture has the noise N, and after it the light kicks the rate by J. X, Q and S are the
+# variances of what the filter has wrong before a look; everything is written with ρ, the size of the poles, so that it dies out as ρʲ over j looks.
+shr, sn, N_ = sp.symbols("rho s N", positive=True)
+cs = sp.Symbol("c", real=True)
+on_circle = lambda e: sp.rem(sp.numer(sp.together(e)), cs**2 + sn**2 - 1, cs)            # with c² + s² = 1
+high_, over = (shr + 1 / shr) / 2, ((1 / shr - shr) / 2) ** 2                              # h and h² − 1 of the guide
+m_ = over * (over + sn**2) / (1 + over)
+check("h² − 1 = (m − s² + √(s⁴ + 2m(1 + c²) + m²))/2, which is m = (h² − 1)(h² − 1 + s²)/h²",
+      high_**2 - over - 1, on_circle((2 * over - m_ + sn**2) ** 2 - (sn**4 + 2 * m_ * (1 + cs**2) + m_**2)))
+kicks = 4 * om**2 * m_ / sn**2 * N_                           # J, from m = (known·τ·s/2ω)² and known²τ² = J/N
+K1, K2 = 1 - shr**2, 2 * shr * cs * om * over / (sn * high_)
+X_, Q_ = N_ * K1 / shr**2, N_ * K2 / shr**2
+S_ = (X_ - cs**2 * shr**2 * X_ - 2 * cs * sn / om * shr**2 * Q_) * om**2 / sn**2 - kicks + K2 * Q_       # so that X stands still
+fly = sp.Matrix([[cs, sn / om], [-om * sn, cs]])
+before, keep = sp.Matrix([[X_, Q_], [Q_, S_]]), sp.Matrix([[1 - K1, 0], [-K2, 1]])
+check("the gains of `steadyGains` are those at which the Kalman filter stands still from look to look (proved in lean/)", X_ / (X_ + N_) - K1, Q_ / (X_ + N_) - K2,
+      *(on_circle(e) for e in fly * (keep * before + sp.diag(0, kicks)) * fly.T - before))
+check("what the filter has wrong dies out as ρʲ over j looks: its poles have the product ρ² and the sum 2ρc/h, so both have the size ρ (proved in lean/)",
+      on_circle((keep * fly).det() - shr**2), on_circle((keep * fly).trace() - 2 * shr * cs / high_))
+small = (sqrt(om**4 + g**2) - om**2) / 2                      # b/2, which is (h² − 1)/τ² for short τ, since s is ωτ and m is (known·τ²/2)² there
+check("for looks in quick succession the gains are √(2b)·τ and b·τ, b = √(ω⁴ + known²) − ω²", small * (small + om**2) - g**2 / 4,
+      sp.limit((1 - (sqrt(1 + small * tau**2) - sqrt(small) * tau) ** 2) / tau, tau, 0) - sqrt(2 * (2 * small)), 2 * om * small * tau**2 / (om * tau) - 2 * small * tau)
+
+# 11. SPECTRA AT ANY WAVE NUMBER ------------------------------------------------------------------------------------------------------------------------
+# `Directions`. The mean over the directions of k of k̂ₐk̂_b·e^{ik·x}, term by term in kr = ζ: the mean of cos^{2j}θ is (2j)!/(4^j j!²).
+i_ = sp.Symbol("i", integer=True, nonnegative=True)
+mean_cos = lambda e: sp.factorial(e) / (2**e * sp.factorial(e / 2) ** 2)
+bessel_term = lambda order: (-1) ** (i_ - order / sp.Integer(2)) / (sp.factorial(i_ - order / sp.Integer(2)) * sp.gamma(i_ + order / sp.Integer(2) + 1)) / 4**i_    # of ζ^{2i} in J
+wave_term = (-1) ** i_ / sp.factorial(2 * i_)
+tidy = lambda e: sp.simplify(sp.combsimp(sp.gammasimp(sp.expand_func(e.rewrite(sp.gamma)))))
+along_x = wave_term * mean_cos(2 * i_ + 2)
+check("the mean of e^{ik·x} is J₀(kr), and that of k̂ₐk̂_b e^{ik·x} is (J₀ − J₂)/2 along x and (J₀ + J₂)/2 across it",
+      tidy(wave_term * mean_cos(2 * i_) / bessel_term(0) - 1), tidy((along_x - (bessel_term(0) - bessel_term(2)) / 2) / bessel_term(0)),
+      tidy((wave_term * mean_cos(2 * i_) - along_x - (bessel_term(0) + bessel_term(2)) / 2) / bessel_term(0)))
+ph, J0, J2 = sp.symbols("varphi J_0 J_2", real=True)
+Cxx, Cxy, Cyx, Cyy = sp.symbols("C_xx C_xy C_yx C_yy", real=True)
+to = sp.Matrix([cos(ph), sin(ph)])
+mean_kk = sp.eye(2) * J0 / 2 - (to * to.T - sp.eye(2) / 2) * J2
+Cs = sp.Matrix([[Cxx, Cxy], [Cyx, Cyy]])
+per = R(1, 2) * k / (2 * pi) ** 2 * 2 * pi                    # half the square of a wave, on a ring of k, with the mean over its directions
+inner = per * sum(mean_kk[p, q] * Cs[p, q] for p in range(2) for q in range(2))
+check("ε(k) is (k/4π)∫J₀(kr)·C, and its part along k (k/8π)∫[J₀(C_xx + C_yy) − J₂(cos 2φ(C_xx − C_yy) + sin 2φ(C_xy + C_yx))]", per - k / (4 * pi),
+      sp.expand_trig(inner - k / (8 * pi) * (J0 * (Cxx + Cyy) - J2 * (cos(2 * ph) * (Cxx - Cyy) + sin(2 * ph) * (Cxy + Cyx)))))
+# One flow that is all along k, ∇e^{−r²/2}, whose spectrum is πk³e^{−k²}. Its correlations are −∂ₐ∂_b πe^{−r²/4}.
+bump = pi * exp(-(x**2 + y**2) / 4)
+polar = {x: rad * cos(ph), y: rad * sin(ph)}
+corr = [[-bump.diff(p_, q_).subs(polar) for q_ in axis] for p_ in axis]
+plain, twice = pi * (1 - rad**2 / 4) * exp(-(rad**2) / 4), -pi * rad**2 / 4 * exp(-(rad**2) / 4)
+check("neither combination of these depends on the direction of the place", corr[0][0] + corr[1][1] - plain,
+      cos(2 * ph) * (corr[0][0] - corr[1][1]) + sin(2 * ph) * (corr[0][1] + corr[1][0]) - twice)
+for k_ in (0.3, 1.0, 2.2):
+    parts_ = [k_ / (8 * mp.pi) * mp.quad(lambda r_: (mp.besselj(0, k_ * r_) * a0(r_) + way * mp.besselj(2, k_ * r_) * a2(r_)) * r_ * 2 * mp.pi, mp.linspace(0, 16, 17))
+              for a0, a2 in [(sp.lambdify(rad, plain, "mpmath"), sp.lambdify(rad, twice, "mpmath"))] for way in (-1, 1)]
+    close(parts_[0], mp.pi * k_**3 * mp.exp(-(k_**2)), 1e-12, "the part along k")
+    assert abs(parts_[1]) < 1e-14
+check("a flow out of one place is all along k, with the spectrum that its transform has (numbers)")
+root_n, angle, ux_, uy_ = (sp.Function(q)(x, y) for q in ("f", "Theta", "u_x", "u_y"))
+turned_ = lambda e: sp.expand(e * exp(-I * angle))
+check("∇ψ is (∇√n + i√n·v)e^{iΘ}, so the spectra of its parts with the phase kept and what they make together add up to the kinetic energy",
+      *(turned_((root_n * exp(I * angle)).diff(p_)) - root_n.diff(p_) - I * root_n * angle.diff(p_) for p_ in axis))
+# In the sum over all k, pressure and flow have nothing in common at any place, and the two parts of the flow have ∫u_i·u_c. The code takes them apart on the points of the
+# grid, all around the box, where that is 0. Until then it did so in a box twice as wide and cut the parts to the grid, which left out what of them lies beyond it.
+rng = np.random.default_rng(1)
+side = 24
+stream = rng.normal(size=(2, side, side))
+short = np.add.outer(np.fft.fftfreq(side) ** 2, np.fft.fftfreq(side) ** 2)
+stream = np.fft.ifft2(np.fft.fft2(stream) * (short < 0.15)).real                             # any flow without the shortest waves, which have no partner on the grid
+
+
+def apart(flow_, wide):
+    k1, k2_ = np.meshgrid(np.fft.fftfreq(wide), np.fft.fftfreq(wide), indexing="ij")
+    waves = np.fft.fft2(flow_, s=(wide, wide))
+    lengthwise = (k1 * waves[0] + k2_ * waves[1]) / np.where(k1**2 + k2_**2 > 0, k1**2 + k2_**2, 1)
+    spread = np.fft.ifft2(np.array([k1 * lengthwise, k2_ * lengthwise])).real[:, :side, :side]
+    return spread, flow_ - spread                                                            # u_c and u_i
+
+
+both = [(u_c * u_i).sum() / (stream**2).sum() for u_c, u_i in (apart(stream, side), apart(stream, 2 * side))]
+assert abs(both[0]) < 1e-14 and both[1] > 1e-3, both
+check("with the phase kept, `coupling` adds up to 0 over all k, because the parts of the flow are taken all around the box (numbers)")
+
+# 12. OTHER WAYS TO DAMP ---------------------------------------------------------------------------------------------------------------------------------
+check("Γ ∝ k² is a potential in proportion to ∂n/∂t at each place, the same for every k", sp.diff((2 * G / k**2).subs(G, gk * k**2), k), sp.diff((2 * G / k**2).subs(G, gk * k) * k, k))
+# Light that is only on or off, V = most·sign(F). If F is ∂n/∂t itself then V·∂n/∂t = most·|∂n/∂t| (proved in lean/). If F has passed a filter it need not be:
+# here only the longest wave gets through, and the density also changes in the wave of a third of that length.
+eighth = [2 * pi * q / 8 + pi / 8 for q in range(8)]
+change = [cos(a_) + 5 * cos(3 * a_) for a_ in eighth]
+longest_ = [cos(a_) * sum(c_ * cos(b_) for c_, b_ in zip(change, eighth)) / 4 + sin(a_) * sum(c_ * sin(b_) for c_, b_ in zip(change, eighth)) / 4 for a_ in eighth]
+check("a filter that lets one wave through gives that wave", *(q - cos(a_) for q, a_ in zip(longest_, eighth)))
+taken = sp.simplify(sum(sp.sign(sp.N(q)) * c_ for q, c_ in zip(longest_, change)))
+assert sum(q * c_ for q, c_ in zip(longest_, change)).equals(4) and taken.evalf() < -2, taken
+check("the filtered answer takes energy out, but light that only switches by it puts energy in, and so does any answer that is cut off far below its height")
+check("in step with a lattice of the depth h, the density grows as hk²t/2ω", (-(k**2) * P * t / (2 * om) * sin(om * t)).diff(t, 2) + om**2 * (-(k**2) * P * t / (2 * om) * sin(om * t)) + k**2 * P * cos(om * t))
+
+# 13. ROUND WALLS AND A QUENCH ---------------------------------------------------------------------------------------------------------------------------
+far_, at_ = sp.symbols("R d", positive=True)                  # the wall, and the vortex at (d, 0): its image is at R²/d and turns the other way
+square = lambda place: (far_ * cos(th) - place) ** 2 + (far_ * sin(th)) ** 2
+check("between round walls a vortex and its image let nothing through: their stream lines follow the wall", sp.simplify(sp.diff(sp.simplify(square(at_) / square(far_**2 / at_)), th)))
+# Phases drawn by lot: ψ is Gaussian, with ⟨|ψ|²⟩ = 1 and waves weighed by e^{−k²L²}, so each slope has the variance ½⟨k²⟩, and slopes and ψ are independent.
+long_, a_, w_ = sp.symbols("L a w", positive=True)
+weight = lambda f_: sp.integrate(f_ * exp(-(k**2) * long_**2) * k, (k, 0, oo))
+var = weight(k**2) / weight(1) / 2
+mean_slope = sp.integrate(a_ * 2 * a_ / w_ * exp(-(a_**2) / w_), (a_, 0, oo))              # of |∂ₓψ|
+# With ∂ₓψ given, Im(∂ₓψ*·∂_yψ) is Gaussian with the variance |∂ₓψ|²w/2, and a Gaussian of the variance v has the mean size √(2v/π).
+check("a quench over the length L leaves 1/(4πL²) vortices to an area at first", (1 / pi * mean_slope * sqrt(2 * w_ / 2 / pi)).subs(w_, var) - 1 / (4 * pi * long_**2))
 
 print(f"{passed} statements checked")
