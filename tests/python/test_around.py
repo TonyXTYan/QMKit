@@ -224,6 +224,22 @@ def test_one_cause_for_every_error(qm):
             assert np.allclose(got["covariance"], full, rtol=1e-9)
 
 
+def test_second_order_is_exact_with_correlation_too(qm):
+    # For xᵀHx/2 what the tangent leaves out has the mean tr(HC)/2 and the variance tr(HCHC)/2.
+    rng = np.random.default_rng(5)
+    for _ in range(20):
+        H, root = rng.normal(size=(2, 3, 3))
+        H, cov = H + H.T, root @ root.T
+        got = qm.uncertainty.propagate(lambda *x: float(np.array(x) @ H @ np.array(x) / 2), [1, -2, 0.5], cov, method="derivative")
+        HC = H @ cov
+        assert got["sigma_error"] == pytest.approx(math.sqrt(np.trace(HC @ HC) / 2 + np.trace(HC) ** 2 / 4), rel=1e-9)
+
+
+def test_a_count_may_be_written_as_a_float(qm):
+    few, same = (qm.uncertainty.propagate(lambda x: x * x, 1, 1, method="sampling", samples=n, random=seeded(3)) for n in (1e2, 100))
+    assert few == same
+
+
 def test_a_level_of_a_well_against_its_own_derivative(qm):
     # The virial of a finite well: dE/dV0 = −(chance to be inside), dE/dm = −⟨p²⟩/2m², here by quadrature of the state.
     V0, a = 20.0, 1.0

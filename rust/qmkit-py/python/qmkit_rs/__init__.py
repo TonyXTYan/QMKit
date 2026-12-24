@@ -1795,7 +1795,8 @@ class _Uncertainty:
             raise ValueError(f'method must be "auto", "derivative" or "sampling", got {method!r}')
         if not tolerance >= 0:
             raise ValueError(f"tolerance must not be negative, got {tolerance!r}")
-        if _int("samples", samples) < 10:
+        samples = _int("samples", samples)
+        if samples < 10:
             raise ValueError(f"samples must be a whole number from 10, got {samples!r}")
         x, e = np.atleast_1d(np.asarray(values, dtype=float)), np.atleast_1d(np.asarray(errors, dtype=float))
         n = x.size
