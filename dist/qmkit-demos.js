@@ -27364,10 +27364,14 @@ function startOf({ start, vortices, groups }, random) {
     return out;
   }
   // A chessboard of groups that turn opposite ways, none of them quite in its place or quite round, or the board would keep still for long.
-  const each = Math.max(Math.round((2 * half) / groups ** 2), 1);
-  const least = 0.5 / groups / Math.sqrt(each);
+  // `half` of each sign, shared out over the groups of that sign as evenly as they go.
+  const share = half / (groups ** 2 / 2);
+  const least = 0.5 / groups / Math.sqrt(Math.ceil(share));
+  const nth = [0, 0];
   for (let i = 0; i < groups; i++) {
     for (let j = 0; j < groups; j++) {
+      const q = nth[(i + j) % 2]++;
+      const each = Math.round((q + 1) * share) - Math.round(q * share);
       const [X, Y] = [i, j].map((v) => (v + 0.5 + 0.16 * (random() - 0.5)) / groups - 0.5);
       for (let made = 0, tries = 0; made < each; tries++) {
         const [r, a] = [(0.38 / groups) * Math.sqrt(random()), 2 * PI * random()];
@@ -27855,8 +27859,9 @@ function spectrum(c, { frame: { lines, band, unit, side }, theme }, [x, y, w, h]
   const X = (k) => x + ((Math.log(k) - low) / (high - low)) * w;
   const parts = [["pressure", theme.apart[2]], ["sound", theme.apart[1]], ["vortical", theme.apart[0]]];
   // The scale moves by whole factors of ten only, so that a change of the height is a change of the energy.
-  const top = Math.ceil(Math.log10(Math.max(...lines.vortical, ...lines.sound, 1e-6)) + 0.6);
-  const Y = (v) => y + h * Math.min(Math.max((top - Math.log10(Math.max(v, 1e-12))) / 5.4, 0), 1);
+  const top = Math.ceil(Math.log10(Math.max(...lines.vortical, ...lines.sound, 1e-6)) + 0.4);
+  const head = 18; // room for the names
+  const Y = (v) => y + head + (h - head) * Math.min(Math.max((top - Math.log10(Math.max(v, 1e-12))) / 4.9, 0), 1);
   if (band.on) {
     const end = Math.min(X(band.last), x + w);
     c.fillStyle = theme.veil(0.07);
@@ -27876,14 +27881,16 @@ function spectrum(c, { frame: { lines, band, unit, side }, theme }, [x, y, w, h]
     c.fillText(`${length} µm`, at, y + h + 14);
     last = at;
   }
-  // Slopes to compare with, set beside the curves and not laid over them.
+  // Slopes to compare with, set above the curve and not laid over it.
   const guide = (from, to, power, words) => {
-    const base = 10 ** (top - 1.1) / from ** power;
+    const near = lines.k.map((k, i) => (k > 0.8 * from && k < 1.25 * to ? lines.vortical[i] / k ** power : 0));
+    const base = 2.2 * Math.max(...near);
+    if (!(base * from ** power > 1e-6)) return;
     const [a, b] = [[X(from), Y(base * from ** power)], [X(to), Y(base * to ** power)]];
     polyline(c, [a, b], theme.soft, 1, [5, 4]);
     c.fillStyle = theme.soft;
     c.textAlign = "left";
-    c.fillText(words, (a[0] + b[0]) / 2 + 5, (a[1] + b[1]) / 2 - 3);
+    c.fillText(words, Math.min((a[0] + b[0]) / 2 + 5, x + w - c.measureText(words).width - 4), (a[1] + b[1]) / 2 - 3);
   };
   if (w > 260) {
     guide(0.09, 0.32, -5 / 3, "slope −5/3");

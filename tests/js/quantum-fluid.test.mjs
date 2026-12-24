@@ -320,6 +320,13 @@ test("starts are even between the signs, apart from each other and in the box, a
     assert.equal(sum(list.map((v) => v.sign)), 0);
     assert.ok(list.every((v) => Math.max(Math.abs(v.x), Math.abs(v.y)) < 0.48));
   }
+  for (const groups of [2, 4, 6, 8]) {
+    for (let vortices = 2; vortices <= 200; vortices += 6) {
+      const list = startOf({ start: "groups", vortices, groups }, randomFrom(3));
+      assert.equal(list.length, vortices, `${vortices} in ${groups} × ${groups} groups`);
+      assert.equal(sum(list.map((v) => v.sign)), 0);
+    }
+  }
   for (let side = 36; side <= 540; side += 9) {
     const { n, dx, dt } = gridFor(side);
     assert.ok(dx <= 1.13 && dx > 0.45 && dt <= (dx * dx) / Math.PI && side / dx <= n - 18, `${side}: ${n}, ${dx}`);
