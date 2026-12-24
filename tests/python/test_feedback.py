@@ -42,6 +42,33 @@ def test_the_mean_over_all_records_is_the_master_equation(qm, efficiency):
     assert off[0] / off[1] > 5 and off[1] / off[2] > 5.5  # 8 for an error of dt³ a step
 
 
+def test_the_table_in_the_guide(qm):
+    """docs/feedback.md, "How far off a step is": the mean of one step, by Euler's rule, by Rouchon and Ralph's, and by `monitor`."""
+    H, L, eta = np.array([[0, 1], [1, 0]]), 0.7 * np.diag([1.0, -1.0]), 0.6
+    rho = qm.density.pure([0.6, 0.8j])
+    seen = 2 * np.trace(L @ rho).real
+
+    def euler(rho, dW, dt):
+        return rho + dt * (-1j * (H @ rho - rho @ H) + L @ rho @ L - (L @ L @ rho + rho @ L @ L) / 2) + eta**0.5 * dW * (L @ rho + rho @ L - seen * rho)
+
+    def rouchon(rho, dW, dt):
+        dY = eta**0.5 * seen * dt + dW
+        M = np.eye(2) - dt * (1j * H + L @ L / 2) + eta**0.5 * dY * L + eta / 2 * (dY**2 - dt) * L @ L
+        out = M @ rho @ M.conj().T + (1 - eta) * dt * L @ rho @ L
+        return out / np.trace(out).real
+
+    table = {0.1: (8.2e-3, 3.6e-3, 3.3e-5), 0.05: (2.1e-3, 1.0e-3, 4.4e-6), 0.025: (5.4e-4, 2.6e-4, 7.9e-7)}
+    for dt, row in table.items():
+        watch, want = qm.lindblad.monitor(H, [L], dt, eta), qm.lindblad.evolve(H, [L], rho, [dt])[0]
+        rules = (lambda xi: euler(rho, xi * dt**0.5, dt), lambda xi: rouchon(rho, xi * dt**0.5, dt), lambda xi: watch.step(rho, [xi])["state"])
+        for rule, off in zip(rules, row):
+            assert f"{np.abs(sum(w * rule(xi) for xi, w in zip(NODES, WEIGHTS)) - want).max():.1e}" == f"{off:.1e}"
+    # Euler's rule makes an arrow too long as soon as dW² > dt (and a little more): no state.
+    H, L, eta, seen = 0 * H, np.diag([1.0, -1.0]), 1.0, 0.0
+    for xi, state in ((0.99, True), (1.01, False)):
+        assert (np.linalg.eigvalsh(euler(np.full((2, 2), 0.5), xi * 0.01, 1e-4)).min() >= 0) == state
+
+
 def test_nobody_watching_and_nothing_to_watch(qm):
     H, jumps, _, rho, psi = some(4)
     quiet = qm.lindblad.monitor(H, jumps, 0.05, efficiency=0).step(rho, [0.3, -2.0])

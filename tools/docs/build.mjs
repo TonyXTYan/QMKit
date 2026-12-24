@@ -41,6 +41,7 @@ export const CONTENTS = [
     ["atoms", "docs/atoms.md", "Atoms and spins"],
     ["computing", "docs/computing.md", "Quantum information"],
     ["small-systems", "docs/small-systems.md", "Small systems"],
+    ["feedback", "docs/feedback.md", "Measurement and feedback"],
   ]],
   ["Demos", [
     ["embed", "docs/embed.md", "In your own page or slides"],
