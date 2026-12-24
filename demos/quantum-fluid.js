@@ -1,7 +1,7 @@
 // A flat box of rubidium that can be stirred, cooled and fed at chosen length scales, with its vortices followed and its energy sorted by scale while
 // it runs. js/fluid.js does the physics, and docs/quantum-fluid.md says how and what came of it.
 
-import { Fluid, likeness, rubidium } from "../js/fluid.js";
+import { Fluid, likeness, rubidium, soundAt } from "../js/fluid.js";
 import { STORY, choice, define, range } from "./kit/define.js";
 import { SANS, count, disc, pixels, polyline } from "./kit/draw.js";
 import { canvas } from "./kit/pictures.js";
@@ -135,11 +135,13 @@ export class Stirred {
     const of = (seconds) => (seconds * unit.time) / 1000; // a rate in units of c/ξ
     const wave = (length) => (2 * PI * unit.length) / length;
     if (!changed || ["loop", "rate", "finest", "feed", "feedAt", "depth", "delay", "light", "efficiency", "blur", "wait"].some((k) => changed.includes(k))) {
-      const every = Math.max(Math.round(0.5 / fluid.dt), 1);
       fluid.warm(loop === "warm" ? of(rate) : 0);
       const [last, at] = [wave(finest), wave(feedAt)];
       this.band = { last, at: feed > 0 ? at : null };
       const cooled = loop === "all" || loop === "camera";
+      // It has to look several times while the fastest wave that it acts on swings once.
+      const fastest = soundAt(Math.max(cooled ? last : 0, feed > 0 ? 1.3 * at : 0));
+      const every = Math.max(Math.min(Math.round(0.5 / fluid.dt), Math.floor(1 / (fastest * fluid.dt))), 1);
       fluid.cool(cooled || feed > 0 ? {
         rate: (k) => (cooled ? of(rate) * Math.exp(-((k / last) ** 6)) : 0) - of(feed) * Math.exp(-(((k - at) / (0.15 * at)) ** 2) / 2),
         every: loop === "camera" ? 2 * every : every, most: depth, random,

@@ -34,8 +34,9 @@ Turbulence needs room between the box and ξ, so the demo starts at 60 atoms/µm
 correlations between atoms.
 
 A step is a Strang splitting, as in [`evolve2d`](evolution.md), with the push of the atoms and everything that changes in time added to the potential. With points one
-ξ apart a vortex keeps its speed to within what the tests can tell, and the energy drifts by less than a part in a million over 400 steps. A step may be at most
-dx²/π long. Beyond that the splitting feeds its own errors.
+ξ apart a vortex keeps its speed to within what the tests can tell, and the energy drifts by less than a part in a million over 400 steps. A step of
+dt turns the shortest wave on the grid by the phase π²dt/dx², and the push of the atoms on each other turns it by up to 2 arctan(dt) more. The two together have to stay below π, which
+with points one ξ apart means dt < 0.266. Longer steps make a fluid at rest boil, so `Fluid` refuses them. `longestStep(dx)` is the limit.
 
 ## The loop
 
@@ -56,7 +57,7 @@ How much closer a pair of vortices d apart comes while sound fades by a factor o
 
 | | d = 12 ξ | 16 ξ | 24 ξ |
 |---|---|---|---|
-| the loop, at every k | 0.9% | 0.4% | 0.1% |
+| the loop, at every k | 0.8% | 0.4% | 0.1% |
 | the loop, below k = 0.75/ξ | 0.4% | 0.2% | 0.06% |
 | a warm cloud | 5.4% | 2.7% | 1.1% |
 
@@ -65,7 +66,15 @@ the farther apart they are. It is also the reason why it cannot be a sink for th
 
 **Delay.** An answer that comes a time T late damps a wave at the rate Γ cos(ω_k T), as long as Γ is small beside ω_k. Up to a quarter of a period, ω_k T < π/2, it still cools, though less. From there to three
 quarters of a period it feeds the wave, about a whole period late it cools again, and so on in turns. Only the first of these bands is of use where waves of many lengths are there at once, so the rule is to keep
-ω_k T < π/2 for every wave that the loop acts on. Even with no delay the loop looks only every 0.5 ξ/c, which already sets an upper limit: a rate that does not go down at large k, at about 2/ξ and beyond, blows up.
+ω_k T < π/2 for every wave that the loop acts on. 
+
+**Looking now and then.** Even with no delay the loop looks only every τ = 0.5 ξ/c, takes the change since the look before and holds its answer until the next. A wave then fades only as long as
+
+2Γ(1 − cos ω_kτ)/(ω_k²τ) < cos ω_kτ,
+
+and at larger Γ the loop feeds it. From ω_kτ = π/2 on, which is k = 2.14/ξ here, no Γ is small enough. `cool` gives each wave at most half of what this allows, and none beyond, whatever `rate` asks for:
+`fastestFading` is the limit. The demo also looks more often, up to every step, when it is to act on waves so short that they need it. A loop with a camera knows how fast each wave changes at the
+moment of the look, and its limit is wider: Γ < (ω_k/2) cot(ω_kτ/2), up to ω_kτ = π.
 
 ## A loop that has to look
 

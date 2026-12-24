@@ -223,6 +223,34 @@ function lattice(cells, dx) {
   return lattices.get(key);
 }
 
+/**
+ * The longest step in time that leaves the fluid at rest in peace, with points `dx` apart: π²dt/dx² + 2·arctan(dt) = π. In one step the kinetic energy
+ * turns the shortest wave by π²dt/dx², and the push of the atoms on each other by up to 2·arctan(dt) more. Past half a turn in all, the
+ * wave meets itself again at every step and grows.
+ */
+export function longestStep(dx) {
+  let [lo, hi] = [0, (dx * dx) / PI];
+  for (let i = 0; i < 60; i++) {
+    const mid = (lo + hi) / 2;
+    if ((PI * PI * mid) / (dx * dx) + 2 * Math.atan(mid) < PI) lo = mid;
+    else hi = mid;
+  }
+  return lo;
+}
+/** The frequency of sound, after Bogoliubov. */
+export const soundAt = (k) => k * Math.sqrt(1 + (k * k) / 4);
+/**
+ * The fastest fading that a loop can ask of sound at the frequency `w` before it feeds it instead, when it looks every `time` and its answer stands still until
+ * the next look. From the change between two looks it is where 2Γ(1 − cos wτ)/(w²τ) = cos wτ, and none from a quarter of a turn on. With `followed`, for a loop
+ * that knows how fast the wave changes at the moment of the look, it is (w/2)·cot(wτ/2), and none from half a turn on.
+ */
+export function fastestFading(w, time, followed = false) {
+  const a = w * time;
+  if (!(a > 0)) return 1 / time;
+  if (followed) return a < PI ? w / 2 / Math.tan(a / 2) : 0;
+  return a < PI / 2 ? (Math.cos(a) * w * w * time) / (4 * Math.sin(a / 2) ** 2) : 0;
+}
+
 const SLOW = 40; // ξ/c: a camera's loop takes what has not moved for this long for a hole and not for sound
 
 /** A random number from the normal distribution, from two uniform ones. */
@@ -244,7 +272,7 @@ function spot(V, { x: X, y: Y, height, waist }, { x, n, dx }) {
 
 /**
  * `box` is the side of the square that holds the fluid, in ξ, in a grid of n × n points that are `dx` apart. Walls are `wall` high and climb over
- * about `edge`. The longest step in time that the method takes is dx²/π.
+ * about `edge`. The longest step in time that the method takes is `longestStep(dx)`.
  */
 export class Fluid {
   t = 0;
@@ -252,8 +280,8 @@ export class Fluid {
   #beams = [];
   #cooler = null;
   #warm = 0;
-  constructor({ n = 256, dx = 1, box = null, dt = 0.25 * dx * dx, wall = 5, edge = 1, psi = null } = {}) {
-    if (!(dt > 0 && dt <= (dx * dx) / PI)) throw new RangeError(`a step in time must be above 0 and at most dx²/π = ${(dx * dx) / PI}, got ${dt}`);
+  constructor({ n = 256, dx = 1, box = null, dt = Math.min(0.25 * dx * dx, 0.95 * longestStep(dx)), wall = 5, edge = 1, psi = null } = {}) {
+    if (!(dt > 0 && dt <= longestStep(dx))) throw new RangeError(`a step in time must be above 0 and at most ${longestStep(dx)} with points ${dx} apart, got ${dt}`);
     const grid = (this.grid = new Waves(n, n * dx));
     // Whole cells, with a point in the middle of each, so that a vortex put in on a corner of a cell has its mirror images on corners too.
     const cells = box === null ? n : 2 * Math.round(box / dx / 2);
@@ -307,7 +335,8 @@ export class Fluid {
   /**
    * The loop. It looks at the density every `every` steps and answers with a potential whose part with the wave number k is 2·rate(k)/k² times how fast
    * that part of the density changes. That takes a sound wave's energy away, and its amplitude fades as e^{−rate·t}; where `rate` is below 0
-   * it feeds the wave. `most` is the deepest potential it can make. `delay` counts looks between seeing and
+   * it feeds the wave. A loop that looks now and then can do this only up to `fastestFading`, and beyond it feeds what it should cool, so no wave gets
+   * more than half of that. `most` is the deepest potential it can make. `delay` counts looks between seeing and
    * acting: a time T late, sound fades at rate·cos(ωT), so it is fed from a quarter of its period to three quarters, and cooled again about a whole period late.
    *
    * By itself it sees the density as it is. With `camera: { light, efficiency, blur, atoms, memory }` it goes by pictures: `light` is the strength κ of the
@@ -323,7 +352,11 @@ export class Fluid {
     const { rate, every = 2, most = Infinity, delay = 0, camera = null, random = Math.random } = options;
     const { size, k2 } = this.grid;
     const gain = new Float64Array(size);
-    for (let q = 0; q < size; q++) gain[q] = k2[q] > 0 ? (2 * rate(Math.sqrt(k2[q]))) / k2[q] / size : 0;
+    for (let q = 1; q < size; q++) {
+      const k = Math.sqrt(k2[q]);
+      const most = fastestFading(soundAt(k), every * this.dt, camera !== null) / 2;
+      gain[q] = (2 * Math.min(Math.max(rate(k), -most), most)) / k2[q] / size;
+    }
     const before = this.#cooler;
     this.#cooler = {
       gain, every, most, delay, camera, random, at: this.#count, waiting: [], again: null,
@@ -337,7 +370,7 @@ export class Fluid {
       const turn = { c: new Float64Array(size), s: new Float64Array(size), w: new Float64Array(size) };
       const [first, second] = [new Float64Array(size), new Float64Array(size)];
       for (let q = 0; q < size; q++) {
-        const w = Math.sqrt(k2[q] * (1 + k2[q] / 4)) || 1e-9;
+        const w = soundAt(Math.sqrt(k2[q])) || 1e-9;
         [turn.w[q], turn.c[q], turn.s[q]] = [w, Math.cos(w * time), Math.sin(w * time)];
         // The light's kicks against the camera's noise: √(D/R), for D = κk⁴ and R = 1/(4ηκ·atoms²), both seen through the blur.
         const known = 2 * Math.sqrt(efficiency) * light * atoms * k2[q] * soft[q] ** 2;
