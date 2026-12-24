@@ -24,17 +24,17 @@ Needs["QMKit`"]
 
 `paths` · [demo](https://tonyxtyan.github.io/QMKit/demo/path-integral/)
 
-A free particle goes from $a$ to $b$ in a time $t$. Each path adds an arrow $e^{iS/\hbar}$ with its action $S = \int \tfrac12 mv^2\,dt$. For the straight path $S = m(b-a)^2/2t$, and the sum over all of them is the propagator
+A free particle goes from $a$ to $b$ in a time $t$. Each path adds an arrow $e^{iS/\hbar}$ with its action $`S = \int \tfrac12 mv^2\,dt`$. For the straight path $S = m(b-a)^2/2t$, and the sum over all of them is the propagator
 
-$$
+```math
 K(b, a; t) = \sqrt{\frac{m}{2\pi i\hbar t}}\; e^{im(b-a)^2/2\hbar t}
-$$
+```
 
 Look at paths with one kink, at $y$ at the time $t_1$. The action is least on the straight line, at $y_s$, and grows as a square beside it:
 
-$$
+```math
 S(y) = S(y_s) + \frac{m}{2}\,\frac{t_1 + t_2}{t_1 t_2}\,(y - y_s)^2
-$$
+```
 
 Near $y_s$ the arrows point the same way and add up. Further out they turn ever faster and cancel. The extra action reaches $\pi\hbar$, an arrow pointing back, at a distance `zone` from the line:
 
@@ -85,9 +85,9 @@ A particle passes two slits, and a partner is left in state $|0\rangle$ or $|1\r
 
 Now ask the partner in a tilted basis, $|+\rangle = \cos\frac\theta2|0\rangle + e^{i\varphi}\sin\frac\theta2|1\rangle$ and its opposite. Among the particles whose partner said $+$, the state is a sum of both ways again, and
 
-$$
+```math
 P_\pm(x) = \tfrac12 P(x)\left[1 \pm \sin\theta\cos\!\left(\frac{2\pi x}{\Lambda} - \varphi\right)\right]
-$$
+```
 
 ```python
 slits = qm.eraser.slits(separation=0.1, width=0.02)
@@ -144,9 +144,9 @@ Two spins in the singlet state are measured along $a$ and $b$. The state looks t
 
 Suppose instead that each pair carries its answers with it, $A, A', B, B' = \pm1$ for two settings on each side. Then for every pair
 
-$$
+```math
 AB - AB' + A'B + A'B' = A(B - B') + A'(B + B') = \pm2
-$$
+```
 
 because one bracket is 0 and the other $\pm2$. An average of such numbers lies between $-2$ and $2$ ([proof](proofs.md#bells-inequality)). The singlet does not:
 
@@ -195,9 +195,9 @@ Two photons meet at a mirror that reflects a share $R$ and passes $T = 1 - R$. O
 
 As far as the photons differ, the two ways can be told apart, and that share adds up as probabilities do. With the overlap $\mathcal O = \operatorname{Tr}\rho_1\rho_2$,
 
-$$
+```math
 P_\text{coincidence} = R^2 + T^2 \mp 2RT\,\mathcal O
-$$
+```
 
 with the upper sign for bosons and the lower one for fermions, which then never leave together. For bosons the formula is [proved in Lean](proofs.md#two-photons-at-a-mirror).
 
@@ -230,7 +230,7 @@ HomClassical[1]                                                   (* 1/2  light 
 
 One photon of a pair meets an object with a detector behind it that only says "something came". The other goes to a camera. Counting the camera's photons together with the clicks gives a picture of the object.
 
-Sharing a place is enough for that, and needs no entanglement. The difference shows when both sides look at direction instead of place. For two separate particles $\Delta(x_1 - x_2)\,\Delta(k_1 + k_2) \ge 1$. An entangled pair can be sharp in both:
+Sharing a place is enough for that, and needs no entanglement. The difference shows when both sides look at direction instead of place. For two separate particles $`\Delta(x_1 - x_2)\,\Delta(k_1 + k_2) \ge 1`$. An entangled pair can be sharp in both:
 
 ```python
 entangled = qm.ghost.entangled(delta=0.1, spread=1)
@@ -264,17 +264,17 @@ The joint density in the position plane is the same for the two sources, so ther
 
 The Wigner function puts a state on the plane of position and momentum:
 
-$$
+```math
 W(x, p) = \frac{1}{\pi\hbar}\int \psi^*(x + y)\,\psi(x - y)\,e^{2ipy/\hbar}\,dy
-$$
+```
 
 Summed over $p$ it is the density in $x$, and the other way round. It can be negative, and there it shows interference that no cloud of points could have.
 
 `cat(alpha)` is an oscillator in two coherent states at once, $|\alpha\rangle + |{-\alpha}\rangle$. $W$ then has two hills with ripples between them. When quanta leak out at a rate $\kappa$, each one that leaves carries a record of the side it came from. The hills fade slowly, as $e^{-\kappa t}$. The ripples are down by
 
-$$
+```math
 f = \exp\left[-2|\alpha|^2\left(1 - e^{-\kappa t}\right)\right]
-$$
+```
 
 which at first falls $2|\alpha|^2$ times as fast as the energy:
 
@@ -327,9 +327,9 @@ w[[65, 41]] Pi                                    (* -1.0000  one quantum, at th
 
 Only distances between bodies mean anything. From a laboratory C, particles A and B have the positions $x_A, x_B$. From A, the laboratory is at $q_C = -x_A$ and B at $q_B = x_B - x_A$. Put that into the wavefunction:
 
-$$
+```math
 \psi'(q_B, q_C) = \psi(x_A = -q_C,\; x_B = q_B - q_C)
-$$
+```
 
 If A is in two places at once and B is somewhere definite, then seen from A the laboratory and B are both in two places, always in step. A product has become an entangled state:
 

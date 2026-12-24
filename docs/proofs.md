@@ -26,7 +26,7 @@ For [its bound states](states.md#the-finite-well). The theorems put the zero of 
 
 For [the barrier](start.md#a-barrier-in-closed-form), [scattering](states.md#scattering) and `scatter` in the [API](../spec/api.md#scatter). The theorems are about steady waves of one energy that come from the left.
 
-- **Barrier:** $T$ below the top ([`barrier_below`](https://github.com/TonyXTYan/physlib_QuantumMechanics/blob/6a29ac25dfa680854c4dbc8edb0c095527011028/PhyslibQuantumMechanics/OneDimension/Scattering.lean#L271)), at it ([`barrier_top`](https://github.com/TonyXTYan/physlib_QuantumMechanics/blob/6a29ac25dfa680854c4dbc8edb0c095527011028/PhyslibQuantumMechanics/OneDimension/Scattering.lean#L310)) and above it ([`barrier_above`](https://github.com/TonyXTYan/physlib_QuantumMechanics/blob/6a29ac25dfa680854c4dbc8edb0c095527011028/PhyslibQuantumMechanics/OneDimension/Scattering.lean#L290)), with $y = E/V_0$ and $\gamma = \sqrt{2mV_0}\,a/\hbar$.
+- **Barrier:** $T$ below the top ([`barrier_below`](https://github.com/TonyXTYan/physlib_QuantumMechanics/blob/6a29ac25dfa680854c4dbc8edb0c095527011028/PhyslibQuantumMechanics/OneDimension/Scattering.lean#L271)), at it ([`barrier_top`](https://github.com/TonyXTYan/physlib_QuantumMechanics/blob/6a29ac25dfa680854c4dbc8edb0c095527011028/PhyslibQuantumMechanics/OneDimension/Scattering.lean#L310)) and above it ([`barrier_above`](https://github.com/TonyXTYan/physlib_QuantumMechanics/blob/6a29ac25dfa680854c4dbc8edb0c095527011028/PhyslibQuantumMechanics/OneDimension/Scattering.lean#L290)), with $y = E/V_0$ and $`\gamma = \sqrt{2mV_0}\,a/\hbar`$.
 - **Wide barrier:** the exact $T$ divided by `T_wide` tends to 1 as the barrier gets wider ([`barrier_thick`](https://github.com/TonyXTYan/physlib_QuantumMechanics/blob/6a29ac25dfa680854c4dbc8edb0c095527011028/PhyslibQuantumMechanics/OneDimension/Scattering.lean#L383)).
 - **Well:** $T$ from [`slab_transmission`](https://github.com/TonyXTYan/physlib_QuantumMechanics/blob/6a29ac25dfa680854c4dbc8edb0c095527011028/PhyslibQuantumMechanics/OneDimension/Scattering.lean#L188), with $q^2 = (E + V_0)/E$ and $\theta$ the phase across the whole width $2a$.
 - **Step:** $r$ and $t$ ([`step_iff`](https://github.com/TonyXTYan/physlib_QuantumMechanics/blob/6a29ac25dfa680854c4dbc8edb0c095527011028/PhyslibQuantumMechanics/OneDimension/Scattering.lean#L80)), and $R + T = 1$ with the factor $k_\text{out}/k_\text{in}$ in $T$ ([`step_flux`](https://github.com/TonyXTYan/physlib_QuantumMechanics/blob/6a29ac25dfa680854c4dbc8edb0c095527011028/PhyslibQuantumMechanics/OneDimension/Scattering.lean#L93)).
@@ -46,7 +46,7 @@ For `wells.harmonic` in the [API](../spec/api.md#wells). $\xi$ there is $x_0$.
 For [the atom](states.md#hydrogen), in Bohr radii.
 
 - **Mean radius:** $\langle r\rangle = (3n^2 - l(l+1))/2$ ([`mean_radius`](https://github.com/TonyXTYan/physlib_QuantumMechanics/blob/6a29ac25dfa680854c4dbc8edb0c095527011028/PhyslibQuantumMechanics/ThreeDimensions/HydrogenRadial.lean#L217)). The theorem starts from a wave that solves the radial equation with the energy $E_n$. It does not derive the levels.
-- **From 2p to 1s:** the matrix element of $z$ is $4!\,(2/3)^5/\sqrt{18} = 0.7449$ ([`dipole_one_two`](https://github.com/TonyXTYan/physlib_QuantumMechanics/blob/6a29ac25dfa680854c4dbc8edb0c095527011028/PhyslibQuantumMechanics/ThreeDimensions/HydrogenRadial.lean#L378)). The theorem does the integral over $r$ and takes the factor $1/\sqrt3$ from the angles as given.
+- **From 2p to 1s:** the matrix element of $z$ is $`4!\,(2/3)^5/\sqrt{18} = 0.7449`$ ([`dipole_one_two`](https://github.com/TonyXTYan/physlib_QuantumMechanics/blob/6a29ac25dfa680854c4dbc8edb0c095527011028/PhyslibQuantumMechanics/ThreeDimensions/HydrogenRadial.lean#L378)). The theorem does the integral over $r$ and takes the factor $1/\sqrt3$ from the angles as given.
 
 ## The free packet
 
@@ -60,7 +60,7 @@ For `packets.free_gaussian`, as [Conventions](../spec/conventions.md#5-time-depe
 
 For [the exponential](evolution.md) that the time step stands in for, and [the phase of an energy state](states.md#adding-states-up).
 
-- **The exponential:** every solution of $i\hbar\,\partial_t\psi = H\psi$ is $e^{-iHt/\hbar}\psi(0)$ ([`eq_evol_of_hasDerivAt`](https://github.com/TonyXTYan/physlib_QuantumMechanics/blob/6a29ac25dfa680854c4dbc8edb0c095527011028/PhyslibQuantumMechanics/Dynamics/TimeEvolution.lean#L123)), and it keeps the norm where $H$ is self-adjoint ([`norm_evol_apply`](https://github.com/TonyXTYan/physlib_QuantumMechanics/blob/6a29ac25dfa680854c4dbc8edb0c095527011028/PhyslibQuantumMechanics/Dynamics/TimeEvolution.lean#L174)). $H$ has to be bounded, as it is on a grid. On the whole line $p^2/2m$ is not, and that case is not covered.
+- **The exponential:** every solution of $`i\hbar\,\partial_t\psi = H\psi`$ is $e^{-iHt/\hbar}\psi(0)$ ([`eq_evol_of_hasDerivAt`](https://github.com/TonyXTYan/physlib_QuantumMechanics/blob/6a29ac25dfa680854c4dbc8edb0c095527011028/PhyslibQuantumMechanics/Dynamics/TimeEvolution.lean#L123)), and it keeps the norm where $H$ is self-adjoint ([`norm_evol_apply`](https://github.com/TonyXTYan/physlib_QuantumMechanics/blob/6a29ac25dfa680854c4dbc8edb0c095527011028/PhyslibQuantumMechanics/Dynamics/TimeEvolution.lean#L174)). $H$ has to be bounded, as it is on a grid. On the whole line $p^2/2m$ is not, and that case is not covered.
 - **Energy states:** the factor in time is $e^{-iEt/\hbar}$ ([`separated_time`](https://github.com/TonyXTYan/physlib_QuantumMechanics/blob/6a29ac25dfa680854c4dbc8edb0c095527011028/PhyslibQuantumMechanics/OneDimension/ProbabilityFlow.lean#L483)), on a line too.
 
 How far the split step is from that exponential is proved in [`lean/`](../lean/README.md).
@@ -86,9 +86,9 @@ For [`bragg`](atoms.md#kicked-by-a-lattice) at order 1, with a square pulse and 
 
 With momenta in $\hbar k$, rates in $\omega_r$ and $|q| < \tfrac43$, the bound is
 
-$$
+```math
 \frac{\Omega}{8 - 6|q|}\left(1 + \frac t4\sqrt{3\Omega^2 + 16q^2}\right)
-$$
+```
 
 The theorems assume a lattice at rest with a constant depth, and atoms that do not meet. They are about every solution of the equations, and that there is one is not proved. `bragg.pulse` also takes other shapes, higher orders and several tones, and always keeps the other states. None of that has a theorem. The lattice there is $\cos(Kx + \varphi)$, so $\varphi$ is minus the phase of a tone here.
 
@@ -114,7 +114,7 @@ For [`eraser`](interference.md#a-record-of-the-path).
 
 For [`hom`](interference.md#two-photons-one-mirror).
 
-- **Coincidences:** $R^2 + T^2 - 2RT\,\mathcal O$, with $\mathcal O = |\langle\phi_1|\phi_2\rangle|^2$ for pure photons ([`coincProb_product`](https://github.com/TonyXTYan/physlib_QuantumOptics/blob/6ef50b42aed5826a087e0f3103d61974ba6e6799/PhyslibQuantumOptics/LinearOptics/HongOuMandel.lean#L182)) and $\operatorname{Tr}\rho_1\rho_2$ for mixed ones ([`mixedCoincProb_product`](https://github.com/TonyXTYan/physlib_QuantumOptics/blob/6ef50b42aed5826a087e0f3103d61974ba6e6799/PhyslibQuantumOptics/LinearOptics/MixedInputs.lean#L116)).
+- **Coincidences:** $`R^2 + T^2 - 2RT\,\mathcal O`$, with $\mathcal O = |\langle\phi_1|\phi_2\rangle|^2$ for pure photons ([`coincProb_product`](https://github.com/TonyXTYan/physlib_QuantumOptics/blob/6ef50b42aed5826a087e0f3103d61974ba6e6799/PhyslibQuantumOptics/LinearOptics/HongOuMandel.lean#L182)) and $\operatorname{Tr}\rho_1\rho_2$ for mixed ones ([`mixedCoincProb_product`](https://github.com/TonyXTYan/physlib_QuantumOptics/blob/6ef50b42aed5826a087e0f3103d61974ba6e6799/PhyslibQuantumOptics/LinearOptics/MixedInputs.lean#L116)).
 
 The theorems are about bosons, whose colour, time and polarisation take finitely many values. The plus sign of fermions and the overlap of Gaussian packets are not covered.
 
@@ -144,9 +144,9 @@ For [the fluid](quantum-fluid.md) that is stirred and cooled. These proofs are i
 - **Sound fades as asked:** $\dot n^2 + 2\Gamma n\dot n + \omega^2 n^2$ goes exactly as $e^{-2\Gamma t}$ (`fades`). An answer that is $T$ late damps at $\Gamma\cos\omega T$, to first order in $\Gamma$ (`late_rate`).
 - **Looking now and then:** a loop that looks every $\tau$, takes the change since the last look and holds its answer until the next makes a wave fade exactly if
 
-$$
+```math
 \Gamma < \frac{\omega^2\tau\cos\omega\tau}{2(1 - \cos\omega\tau)}
-$$
+```
 
 (`look_limit`), so at no $\Gamma$ from $\omega\tau = \pi/2$ on (`look_never`). If it knows the rate of the density at the look, the limit is $\frac\omega2\cot\frac{\omega\tau}2$ (`followed_fades`). Both are for $\omega\tau < \pi$, and `fastestFading` gives both.
 

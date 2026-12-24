@@ -6,9 +6,9 @@ Bound states are standing waves: only certain energies let the wave fit. Scatter
 
 Between walls at 0 and $L$ the wave must vanish at both ends, so a whole number of half waves fits: $k_n = n\pi/L$, and with $E = \hbar^2k^2/2m$
 
-$$
+```math
 E_n = \frac{n^2\pi^2\hbar^2}{2mL^2}, \qquad \psi_n(x) = \sqrt{\tfrac{2}{L}}\,\sin\frac{n\pi x}{L}
-$$
+```
 
 ```python
 import numpy as np
@@ -50,9 +50,9 @@ That these are all the levels is [proved in Lean](proofs.md#the-infinite-well), 
 
 With $V = -V_0$ on $-a < x < a$ the wave leaks out: $\cos lx$ or $\sin lx$ inside, $e^{-\kappa|x|}$ outside, with
 
-$$
+```math
 l = \frac{\sqrt{2m(E + V_0)}}{\hbar}, \qquad \kappa = \frac{\sqrt{-2mE}}{\hbar}, \qquad (la)^2 + (\kappa a)^2 = \gamma_0^2 \equiv \frac{2mV_0a^2}{\hbar^2}
-$$
+```
 
 Matching value and slope at $a$ gives $\kappa = l\tan la$ for even states and $\kappa = -l\cot la$ for odd ones. Each quarter wave more in the well brings one more state, so there are $\lceil 2\gamma_0/\pi\rceil$ of them, and never fewer than one. The library finds each root by bisection between the poles, where there is exactly one. The conditions and the count are [proved in Lean](proofs.md#the-finite-well).
 
@@ -90,9 +90,9 @@ Lookup[well["bound_states"], "parity"]          (* {"even", "odd", "even"} *)
 
 Each energy state only turns its phase, $e^{-iE_nt/\hbar}$, so a sum of them is known at any time without solving anything:
 
-$$
+```math
 \Psi(x, t) = \sum_n c_n \psi_n(x)\,e^{-iE_nt/\hbar}
-$$
+```
 
 Probabilities move only through differences of energy. Two states beat with the period $2\pi\hbar/|E_m - E_n|$, and everything that moves in the infinite well comes back after $2\pi\hbar/E_1$, because every $E_n/E_1$ is a whole number ([proof](proofs.md#the-infinite-well)).
 
@@ -252,19 +252,19 @@ In the [eigenstate sandbox](https://tonyxtyan.github.io/QMKit/demo/eigenstates/)
 
 `scatter.barrier`, `scatter.well` and `scatter.step` are the closed forms, with the geometry in [Conventions](../spec/conventions.md#4-wells-barriers-steps). $T$ and $R$ are shares of the current and not of $|\psi|^2$, so they add up to 1 at a step too, where the speed changes:
 
-$$
+```math
 T = \frac{k_\text{out}}{k_\text{in}}\,|t|^2
-$$
+```
 
 The closed forms, and the sum for a step, are [proved in Lean](proofs.md#steps-barriers-and-wells).
 
 For anything made of flat pieces there is `scatter.piecewise`. Inside a piece with wavenumber $q$ the solution at one end follows from that at the other,
 
-$$
+```math
 \begin{pmatrix}\psi\\ \psi'\end{pmatrix}_{\!x+d} =
 \begin{pmatrix}\cos qd & \sin(qd)/q\\ -q\sin qd & \cos qd\end{pmatrix}
 \begin{pmatrix}\psi\\ \psi'\end{pmatrix}_{\!x}
-$$
+```
 
 and $\psi$ and $\psi'$ are continuous, so the pieces multiply. Below a barrier $q$ is imaginary and the same matrix holds.
 
@@ -314,9 +314,9 @@ two["solve", 1.0]["T"]                          (* 0.0081 *)
 
 An electron at a distance $a$ has the potential energy $-ke^2/a$, and pays about $\hbar^2/2ma^2$ for being held there. The sum is least at the Bohr radius $a = \hbar^2/mke^2$, and the exact levels are
 
-$$
+```math
 E_n = -\frac{\hbar^2}{2ma^2}\,\frac{1}{n^2}
-$$
+```
 
 `qm.hydrogen()` works in atomic units. States are `[n, l, m]`, and `psi` takes Cartesian points.
 

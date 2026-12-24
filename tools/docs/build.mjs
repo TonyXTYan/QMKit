@@ -3,7 +3,8 @@
 //     node tools/docs/build.mjs OUT
 //
 // The Markdown stays plain enough to read on GitHub. What is done to it here:
-// - $…$ and $$…$$ hold LaTeX, which becomes MathML, so a page needs no script or font of its own to show it
+// - $…$, $`…`$ and blocks marked `math` hold LaTeX, which becomes MathML, so a page needs no script or font of its own to show it. GitHub
+//   shows the same three, but takes backslashes such as that of \, out of $…$ and $$…$$ before it reads them: see `trouble`
 // - a link to another page's file leads to that page, a link to any other file of the repository to GitHub, and a full address on
 //   the site becomes a relative one. A link to nothing stops the build
 // - blocks of code in different languages that follow each other directly become tabs
@@ -71,6 +72,30 @@ const plain = (html) => html.replace(/<annotation[\s\S]*?<\/annotation>|<[^>]*>/
 export const anchor = (text) => text.toLowerCase().replace(/[^\p{L}\p{N}\s_-]/gu, "").trim().replace(/\s/g, "-");
 
 const maths = (tex, display) => temml.renderToString(tex, { displayMode: display, throwOnError: true, strict: true });
+const INLINE = /^\$(?! )(?:`([^`\n]+)`|((?:\\.|[^$\\\n`])+?))(?<! )\$(?!\d)/;
+/** What GitHub would show wrongly of the LaTeX in a page's source, in words, one for each place. All of this was seen there:
+ *  - its Markdown goes over $…$ and $$…$$ first. It takes the backslash from \, \{ \_ and their like and one from \\, so x\,dx comes out as x,dx, and
+ *    reads _ after a bracket, or two *, as the marks of slanted words. It leaves $`…`$ and blocks of `math` alone
+ *  - it sees no formula where a letter or a digit touches a dollar from outside, nor in $…$ that ends in a bracket with another behind it
+ *  - in a block of `math` a line that ends in \\ gets a third backslash */
+export function trouble(source) {
+  const found = [];
+  const words = source.replace(/^( *)(`{3,})([^\n]*)\n([\s\S]*?)^\1\2 *$/gm, (_, indent, ticks, lang, text) => {
+    if (lang === "math" && /\\\\ *$/m.test(text)) found.push("put \\\\ at the start of the next line and not at the end of this one");
+    return "";
+  });
+  if (/^ *\$\$/m.test(words)) found.push("write a displayed formula as a block of code marked `math`, not between $$");
+  const letter = /[\p{L}\p{N}]/u;
+  for (let i = 0; i < words.length; i++) {
+    const [code] = (words[i] === "`" && /^(`+)(?!`)[\s\S]*?[^`]\1(?!`)/.exec(words.slice(i))) || (words[i] === "$" && INLINE.exec(words.slice(i))) || [];
+    if (!code) continue;
+    const [before, after] = [words[i - 1] ?? "", words[i + code.length] ?? ""];
+    if (code[0] === "$" && (letter.test(before) || letter.test(after))) found.push(`a letter touches ${code}`);
+    else if (code[0] === "$" && code[1] !== "`" && (/\\[^A-Za-z0-9\s]|[^A-Za-z0-9\s\\]_|\*.*\*/.test(code) || (code.endsWith(")$") && after === ")"))) found.push(`write ${code} as $\`${code.slice(1, -1)}\`$`);
+    i += code.length - 1;
+  }
+  return found.map((what) => `${what}, or GitHub shows it wrongly`);
+}
 const LANGUAGES = { python: "Python", js: "JavaScript", rust: "Rust", julia: "Julia", wl: "Wolfram", sh: "Shell", html: "HTML", latex: "LaTeX", toml: "TOML" };
 /** Code with its comments set back. `#` starts one in Python, Julia, shell and TOML, `//` in JavaScript and Rust, `%` in LaTeX and `(*` in
  *  the Wolfram Language, where it ends with the line in these pages. */
@@ -99,6 +124,7 @@ export function read(page) {
   const taken = new Map();
   let count = 0;
   const fail = (what) => { throw new Error(`${page.file}: ${what}`); };
+  for (const what of trouble(source)) fail(what);
   const up = page.slug ? "../" : "";
 
   function address(href) {
@@ -127,20 +153,11 @@ export function read(page) {
   const md = new Marked({
     extensions: [
       {
-        name: "display", level: "block",
-        start: (s) => s.match(/^\$\$/m)?.index,
-        tokenizer(s) {
-          const m = /^\$\$\n([\s\S]+?)\n\$\$(?:\n|$)/.exec(s);
-          return m && { type: "display", raw: m[0], text: m[1] };
-        },
-        renderer: (t) => `<div class="maths">${maths(t.text, true)}</div>\n`,
-      },
-      {
         name: "maths", level: "inline",
         start: (s) => s.indexOf("$"),
         tokenizer(s) {
-          const m = /^\$(?! )((?:\\.|[^$\\\n])+?)(?<! )\$(?!\d)/.exec(s);
-          return m && { type: "maths", raw: m[0], text: m[1] };
+          const m = INLINE.exec(s);
+          return m && { type: "maths", raw: m[0], text: m[1] ?? m[2] };
         },
         renderer: (t) => maths(t.text, false),
       },
@@ -171,6 +188,7 @@ export function read(page) {
         return drawn.replace("<svg ", `<svg class="drawn" role="img" aria-label="${safe(text)}" `); // in the page itself, so that it takes the page's colours
       },
       code({ text, lang = "" }) {
+        if (lang === "math") return `<div class="maths">${maths(text, true)}</div>\n`;
         const [name, live] = lang.split(" ");
         const block = `<pre data-lang="${LANGUAGES[name] ?? ""}"><code>${code(text, name)}</code></pre>\n`;
         if (live !== "live") return block;

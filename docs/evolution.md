@@ -1,14 +1,14 @@
 # Evolving a wave
 
-The Schrödinger equation in time, $i\hbar\,\partial_t\psi = (T + V)\psi$, is solved by $\psi(t + dt) = e^{-i(T + V)dt/\hbar}\psi(t)$. For a wave on a grid that is [proved in Lean](proofs.md#evolution-in-time). This page derives the method that `evolve1d` and `evolve2d` use for that exponential, and says how to choose the step, let waves leave, and count what left.
+The Schrödinger equation in time, $`i\hbar\,\partial_t\psi = (T + V)\psi`$, is solved by $\psi(t + dt) = e^{-i(T + V)dt/\hbar}\psi(t)$. For a wave on a grid that is [proved in Lean](proofs.md#evolution-in-time). This page derives the method that `evolve1d` and `evolve2d` use for that exponential, and says how to choose the step, let waves leave, and count what left.
 
 ## The split step
 
 Each half of the Hamiltonian is easy by itself. $V$ is diagonal in $x$, so $e^{-iV dt/\hbar}$ is a phase at each point. $T = p^2/2m$ is diagonal in $k$, so $e^{-iT dt/\hbar}$ is a phase at each wavenumber, with a transform either side. The two do not commute, and applying one after the other is wrong at order $dt^2$ in each step. Putting half of $V$ on either side makes the step symmetric in time, which removes every even order of the error:
 
-$$
+```math
 e^{-i(T+V)dt/\hbar} = e^{-iV dt/2\hbar}\; e^{-iT dt/\hbar}\; e^{-iV dt/2\hbar} + O(dt^3)
-$$
+```
 
 After a fixed time $t$ there are $t/dt$ steps, so the error is of order $dt^2$. Two properties hold exactly, whatever the step:
 
@@ -92,9 +92,9 @@ miss[0.1]/miss[0.05]       (* 4.00 *)
 
 The error comes from the commutator of $T$ and $V$, so it grows with how steep the potential is and how fast the wave crosses it. A step is a fair first guess when the phases it applies are well below 1 for the energies that take part:
 
-$$
+```math
 \frac{V dt}{\hbar} \ll 1, \qquad \frac{\hbar k^2 dt}{2m} \ll 1
-$$
+```
 
 Then halve it and see whether the number you want moves. Do the same with the spacing. The two errors are independent, so a finer grid does not repair a long step.
 
@@ -234,11 +234,11 @@ The fringes stand where they should. Two slits a distance $s = 4$ apart are in s
 
 A vector potential changes $T$ to $(p - A)^2/2m$. Pass `A` as a pair of arrays on the grid, the potential times the charge. The two parts of the kinetic energy no longer commute, so a step has five factors, $V/2,\ x/2,\ y,\ x/2,\ V/2$, and is still second order.
 
-Along one axis a vector potential is only a change of phase: with $\Lambda(x) = \int^x A\,dx'$,
+Along one axis a vector potential is only a change of phase: with $`\Lambda(x) = \int^x A\,dx'`$,
 
-$$
+```math
 (p - A)\,e^{i\Lambda/\hbar}f = e^{i\Lambda/\hbar}\,p f
-$$
+```
 
 So each factor undoes the phase, turns each $k$ as before, and puts the phase back. It is exact in itself, which keeps the step unitary and independent of the gauge.
 
@@ -341,9 +341,9 @@ Building a stepper costs about as much as a step. Potentials that know their own
 
 A condensate is many atoms in one wave, and each of them feels all the others. On average that is one more potential, in proportion to how dense the atoms are, and the wave obeys the Gross–Pitaevskii equation:
 
-$$
+```math
 i\hbar\,\partial_t\psi = \Big(-\frac{\hbar^2}{2m}\partial_x^2 + V + g|\psi|^2\Big)\psi
-$$
+```
 
 The wave keeps $\int|\psi|^2dx = 1$, so $g$ holds the number of atoms as well. Atoms with $g > 0$ push each other away, and with $g < 0$ they pull.
 

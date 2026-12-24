@@ -24,19 +24,19 @@ Needs["QMKit`"]
 
 Let a meter show a number $r$ that is Gaussian around the position $x$, and the more spread out the shorter the look. A look of length $dt$ at the strength $k$ multiplies the wave by
 
-$$
+```math
 \psi(x) \to e^{-k\,dt\,(r - x)^2}\,\psi(x)
-$$
+```
 
 That is the only assumption. The rest follows.
 
-**What it says.** The chance of $r$ is the square of the factor, averaged over $|\psi|^2$. So $r$ has the variance $1/(4k\,dt)$ around $x$, and a run of looks gives $x$ with white noise of density $1/4k$.
+**What it says.** The chance of $r$ is the square of the factor, averaged over $|\psi|^2$. So $r$ has the variance $`1/(4k\,dt)`$ around $x$, and a run of looks gives $x$ with white noise of density $1/4k$.
 
 **What it does.** Average over every $r$. The coherence between $x$ and $x'$ is left with
 
-$$
+```math
 \int e^{-k\,dt\,[(r - x)^2 + (r - x')^2]}\,dr \;\propto\; e^{-k\,dt\,(x - x')^2/2}
-$$
+```
 
 which is a random kick of the momentum: $\langle p^2\rangle$ grows by $\hbar^2k$ a unit of time.
 
@@ -80,69 +80,69 @@ look = LindbladMonitor[{{0, 0}, {0, 0}}, {{{1, 0}, {0, -1}}}, 0.1];
 Abs[look["follow", {1, 1}, {r}][[1]]]^2                     (* 0.8202 *)
 ```
 
-`lindblad.monitor` takes any matrix $L$ for what is watched. Its record is $\sqrt\eta\,\langle L + L^\dagger\rangle$ and noise of density 1, so for a position $L = \sqrt k\,x$ and the record is $2\sqrt{\eta k}$ times the $r$ from above. `feedback` divides that out and gives $x$. Papers choose differently, and [`conventions`](units.md#one-number-for-another) translates.
+`lindblad.monitor` takes any matrix $L$ for what is watched. Its record is $`\sqrt\eta\,\langle L + L^\dagger\rangle`$ and noise of density 1, so for a position $`L = \sqrt k\,x`$ and the record is $2\sqrt{\eta k}$ times the $r$ from above. `feedback` divides that out and gives $x$. Papers choose differently, and [`conventions`](units.md#one-number-for-another) translates.
 
 ## From looks to an equation
 
-Let $dt \to 0$. Then $r\,dt = \langle x\rangle dt + dW/2\sqrt k$ with $dW^2 = dt$, and to first order in $dt$ the look above, followed by the normalisation, is
+Let $dt \to 0$. Then $`r\,dt = \langle x\rangle dt + dW/2\sqrt k`$ with $dW^2 = dt$, and to first order in $dt$ the look above, followed by the normalisation, is
 
-$$
+```math
 d\rho = \mathcal L\rho\,dt + \sqrt\eta\,\big(L\rho + \rho L^\dagger - \langle L + L^\dagger\rangle\rho\big)\,dW,
 \qquad
 \mathcal L\rho = -\frac i\hbar[H, \rho] + L\rho L^\dagger - \tfrac12\{L^\dagger L, \rho\}
-$$
+```
 
 The first part is the loss of [`lindblad.evolve`](small-systems.md#loss), and averaging over $dW$ leaves only that. The second is what one learns. It has $\langle L + L^\dagger\rangle$ in it, so it is not linear in $\rho$. It becomes linear if the state may lose its norm:
 
-$$
+```math
 d\tilde\rho = \mathcal L\tilde\rho\,dt + \mathcal B\tilde\rho\,dY,
 \qquad
 \mathcal B\rho = \sqrt\eta\,(L\rho + \rho L^\dagger)
-$$
+```
 
-where $dY$ is the record times $dt$. The trace of $\tilde\rho$ says how likely the record was, and $\rho = \tilde\rho/\mathrm{Tr}\,\tilde\rho$.
+where $dY$ is the record times $dt$. The trace of $\tilde\rho$ says how likely the record was, and $`\rho = \tilde\rho/\mathrm{Tr}\,\tilde\rho`$.
 
 ## A step of the equation
 
 If nothing got in the way of anything else, the linear equation would be solved by one exponential. Itô's rule $dY^2 = dt$ takes $\frac12\mathcal B^2$ off the part with $dt$:
 
-$$
+```math
 \tilde\rho \to e^{D\,dt + \mathcal BY}\tilde\rho,
 \qquad
 D = \mathcal L - \tfrac12\mathcal B^2
-$$
+```
 
 `lindblad.monitor` splits it the way a split-step solver splits kinetic and potential energy:
 
-$$
+```math
 \tilde\rho \to e^{D\,dt/2}\,e^{\mathcal BY}\,e^{D\,dt/2}\,\tilde\rho
-$$
+```
 
 Each of the three maps keeps a state a state:
 
-- $e^{\mathcal BY}\rho = K\rho K^\dagger$ with $K = e^{\sqrt\eta\,YL}$.
-- $D\rho = G\rho + \rho G^\dagger + (1 - \eta)L\rho L^\dagger$ with $G = -\frac i\hbar H - \frac12L^\dagger L - \frac12\eta L^2$. That has the form of a loss equation, but for the trace, so $e^{D\,dt/2}$ keeps $\rho$ positive as well.
+- $e^{\mathcal BY}\rho = K\rho K^\dagger$ with $`K = e^{\sqrt\eta\,YL}`$.
+- $D\rho = G\rho + \rho G^\dagger + (1 - \eta)L\rho L^\dagger$ with $G = -\frac i\hbar H - \frac12L^\dagger L - \frac12\eta L^2$. That has the form of a loss equation, but for the trace, so $`e^{D\,dt/2}`$ keeps $\rho$ positive as well.
 - Where $\eta = 1$ the last term is gone, and a pure state stays one. The step then works on $\psi$ and not on $\rho$.
 
 With several jumps the $\mathcal B$'s go there and back, $\frac12, \frac12, \dots, 1, \dots, \frac12, \frac12$. Every exponential is a power series, in pieces short enough that no digits cancel. After each piece the state is made whole again, because its likelihood can leave the range of numbers while the state does not.
 
-One more thing is taken out first. The middle $c = \mathrm{Tr}\,L/n$ of a jump says nothing about the state. $L - c$, with $\frac{i\hbar}2(c^*L - cL^\dagger)$ added to $H$, moves the same states and only takes $2\sqrt\eta\,\mathrm{Re}\,c$ off the record.
+One more thing is taken out first. The middle $`c = \mathrm{Tr}\,L/n`$ of a jump says nothing about the state. $L - c$, with $\frac{i\hbar}2(c^*L - cL^\dagger)$ added to $H$, moves the same states and only takes $`2\sqrt\eta\,\mathrm{Re}\,c`$ off the record.
 
-**The record of a step** is drawn from one normal number $\xi$ for each jump, which the caller gives, so that all languages can make the same run. Its mean is $\sqrt\eta\,\langle L + L^\dagger\rangle$ halfway through the step, and its spread has the first correction for how much the state itself is unsure of. The formula is in the [API](../spec/api.md#lindblad).
+**The record of a step** is drawn from one normal number $\xi$ for each jump, which the caller gives, so that all languages can make the same run. Its mean is $`\sqrt\eta\,\langle L + L^\dagger\rangle`$ halfway through the step, and its spread has the first correction for how much the state itself is unsure of. The formula is in the [API](../spec/api.md#lindblad).
 
 ### Why not Euler's rule
 
 Because it does not give states. Put $H = 0$, $L = \sigma_z$, $\eta = 1$ and an arrow along $x$ into the equation, and add up one step. The arrow becomes
 
-$$
+```math
 (1 - 2\,dt,\; 0,\; 2\,dW), \qquad \text{length}^2 = 1 + 4\,(dW^2 - dt) + 4\,dt^2
-$$
+```
 
 It is longer than 1 whenever $dW^2 > dt$, which is one step in three, however short the step. A chance below 0 follows, and since the equation is quadratic in $\rho$, the error can feed itself and run away. The map $\rho \to M\rho M^\dagger$ of Rouchon and Ralph, with the terms of $dY^2$ in $M$, cures that. It is right to first order in $dt$. The split above is as safe and one order better on average.
 
 ### How far off a step is
 
-The mean of one step over the noise ought to be $e^{\mathcal L\,dt}\rho$. This is by how much the largest entry misses, for a spin with $H = \sigma_x$, $L = 0.7\,\sigma_z$, $\eta = 0.6$ and $\psi = (0.6, 0.8i)$:
+The mean of one step over the noise ought to be $`e^{\mathcal L\,dt}\rho`$. This is by how much the largest entry misses, for a spin with $H = \sigma_x$, $`L = 0.7\,\sigma_z`$, $\eta = 0.6$ and $\psi = (0.6, 0.8i)$:
 
 | $dt$ | Euler | Rouchon and Ralph | `lindblad.monitor` |
 |---|---|---|---|
@@ -156,76 +156,76 @@ The first two columns fall as $dt^2$. The last falls as $dt^3$ once $dt$ is smal
 
 For $H = p^2/2m + \frac12m\omega^2x^2$ and a watched position a Gaussian state stays one, because the look multiplies by a Gaussian. Five numbers hold it. Write $V_x$, $V_p$ and $C$ for the variances and the covariance, $K = k + h$ for all that kicks, with $h$ the `heating` that nobody sees, and $F$ for the force. The equation for $\rho$ gives
 
-$$
+```math
 \begin{aligned}
-d\langle x\rangle &= \langle p\rangle\,dt/m + 2\sqrt{\eta k}\,V_x\,dW \\
-d\langle p\rangle &= (F - m\omega^2\langle x\rangle)\,dt + 2\sqrt{\eta k}\,C\,dW
+d\langle x\rangle &= \langle p\rangle\,dt/m + 2\sqrt{\eta k}\,V_x\,dW
+\\ d\langle p\rangle &= (F - m\omega^2\langle x\rangle)\,dt + 2\sqrt{\eta k}\,C\,dW
 \end{aligned}
-$$
+```
 
-$$
+```math
 \begin{aligned}
-\dot V_x &= 2C/m - 4\eta k\,V_x^2 \\
-\dot V_p &= -2m\omega^2C + \hbar^2K - 4\eta k\,C^2 \\
-\dot C &= V_p/m - m\omega^2V_x - 4\eta k\,V_xC
+\dot V_x &= 2C/m - 4\eta k\,V_x^2
+\\ \dot V_p &= -2m\omega^2C + \hbar^2K - 4\eta k\,C^2
+\\ \dot C &= V_p/m - m\omega^2V_x - 4\eta k\,V_xC
 \end{aligned}
-$$
+```
 
 There is noise in the means only. What is known about the oscillator does not depend on what the record says, nor on the force. This is the Kalman filter of a classical particle, with a kick that the uncertainty relation asks for.
 
 **Where it settles.** Set the last three rates to 0. The second gives $C$, then the first $V_x$ and the third $V_p$:
 
-$$
+```math
 C = \frac{\hbar^2K}{m\omega^2 + \sqrt{m^2\omega^4 + 4\eta k\,\hbar^2K}},
 \qquad
 V_x = \sqrt{\frac{2C}{4\eta k\,m}},
 \qquad
 V_p = m\,V_x\,(m\omega^2 + 4\eta k\,C)
-$$
+```
 
-They multiply out to $V_xV_p - C^2 = \hbar^2K/4\eta k$, so the purity is $\sqrt{\eta k/K}$. All the light and no other heating make the state pure, whatever it was. These are `variances` and `purity`. Whatever was wrong at the start fades from the variances at the rate $4\eta k\,V_x$ in the end, and from the means at half of it.
+They multiply out to $V_xV_p - C^2 = \hbar^2K/4\eta k$, so the purity is $\sqrt{\eta k/K}$. All the light and no other heating make the state pure, whatever it was. These are `variances` and `purity`. Whatever was wrong at the start fades from the variances at the rate $`4\eta k\,V_x`$ in the end, and from the means at half of it.
 
-**An exact step.** Over a step of any length, the place, the momentum and the area $\int x\,dt$ under the path are Gaussian together, with the force and the kicks in them, and sines and cosines say how. The record is the area divided by $dt$, with noise of variance $1/4\eta k\,dt$. Conditioning a Gaussian on one of its numbers is exact too, and that is the step of `stepper`. So $dt$ limits only how often the force changes. Differences such as $a - \sin a$ are summed as a series where $a = \omega\,dt$ is small, or the kicks would lose their digits.
+**An exact step.** Over a step of any length, the place, the momentum and the area $`\int x\,dt`$ under the path are Gaussian together, with the force and the kicks in them, and sines and cosines say how. The record is the area divided by $dt$, with noise of variance $`1/4\eta k\,dt`$. Conditioning a Gaussian on one of its numbers is exact too, and that is the step of `stepper`. So $dt$ limits only how often the force changes. Differences such as $a - \sin a$ are summed as a series where $`a = \omega\,dt`$ is small, or the kicks would lose their digits.
 
 ## The best force
 
 Let the force cost something, or an infinite one is best: make $\langle\text{energy}\rangle + \lambda\langle F^2\rangle$ least. The variances do not depend on the force, so it can only work on the means, and the best one is linear in them:
 
-$$
+```math
 F = -g\,\langle p\rangle - m\,s\,\langle x\rangle
-$$
+```
 
 A cost to go that is quadratic in $\langle x\rangle$ and $\langle p\rangle$ leaves two equations for $g$, $s$ and $\lambda$:
 
-$$
+```math
 2\lambda m\,(2\omega^2s + s^2) = \omega^2,
 \qquad
 2\lambda m\,(g^2 - 2s) = 1
-$$
+```
 
 Divide one by the other and the price is gone: $g^2 = 4s + s^2/\omega^2$. So there is one stiffness for each gain,
 
-$$
+```math
 s = \frac{\omega\,g^2}{\sqrt{4\omega^2 + g^2} + 2\omega}
-$$
+```
 
-and `control(gain)` takes it unless you give another. The means still wander, because each record moves them by $2\sqrt{\eta k}\,(V_x, C)$. The variance of that is a linear equation, and `energy` is what both add up to.
+and `control(gain)` takes it unless you give another. The means still wander, because each record moves them by $`2\sqrt{\eta k}\,(V_x, C)`$. The variance of that is a linear equation, and `energy` is what both add up to.
 
-A very hard force stops $\langle p\rangle$ at once and lets $\langle x\rangle$ slide back at the rate $\omega$. The wander left is $\langle x\rangle^2 = 4\eta k\,V_x^2/2\omega = C/m\omega$, which costs $\omega C$ in all, and the least energy that any force can hold is
+A very hard force stops $\langle p\rangle$ at once and lets $\langle x\rangle$ slide back at the rate $\omega$. The wander left is $`\langle x\rangle^2 = 4\eta k\,V_x^2/2\omega = C/m\omega`$, which costs $\omega C$ in all, and the least energy that any force can hold is
 
-$$
+```math
 \text{floor} = m\omega^2V_x + 2\eta k\,V_xC + \omega C
-$$
+```
 
 ## The best strength
 
-As long as the kicks are weak, $4\eta k\,\hbar^2K \ll m^2\omega^4$, the floor is about
+As long as the kicks are weak, $`4\eta k\,\hbar^2K \ll m^2\omega^4`$, the floor is about
 
-$$
+```math
 \frac{\hbar\omega}2\sqrt{\frac{k + h}{\eta k}}
-$$
+```
 
-Without other heating it falls to $\hbar\omega/2\sqrt\eta$ as the look gets weaker: ½ħω if all the light is seen, for whoever has the time. With other heating $h$ a weak look loses the atom and a strong one heats it, and there is a best strength between:
+Without other heating it falls to $\hbar\omega/2\sqrt\eta$ as the look gets weaker: $\tfrac12 \hbar\omega$ if all the light is seen, for whoever has the time. With other heating $h$ a weak look loses the atom and a strong one heats it, and there is a best strength between:
 
 ```python
 floor = lambda k: qm.feedback.oscillator(strength=k, efficiency=0.6, heating=0.1).floor

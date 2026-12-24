@@ -60,7 +60,7 @@ Expand[state["mean_x", state["beat_period", 1, 2]/2]]   (* 1/2 + 16/(9 Pi^2)  ha
 
 **It takes plain numbers.** Every constructor has `m` and `hbar`, both 1 unless you say otherwise, and nothing reads a global setting. Results come out in the units that went in. [Getting started](start.md#units) has an electron in electronvolts and nanometres.
 
-**Geometry is explicit.** The infinite well is `0 < x < L`, the finite well `-a < x < a`, the barrier `0 < x < a`. If your book puts them elsewhere, [`conventions`](units.md#where-the-well-is) translates.
+**Geometry is explicit.** The infinite well is $0 < x < L$, the finite well $-a < x < a$, the barrier $0 < x < a$. If your book puts them elsewhere, [`conventions`](units.md#where-the-well-is) translates.
 
 **A grid carries its own measure.** Sums over `x` have `dx` in them and sums over `k` have `dk`, so $\int|\psi|^2dx$ and $\int|\phi|^2dk$ are both 1 and no factor is left for you to remember. [Grids and transforms](grids.md) says where the factors come from.
 
