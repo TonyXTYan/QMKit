@@ -12,18 +12,18 @@ import numpy as np
 from . import _qmkit_rs
 
 __version__ = _qmkit_rs.__version__
-__all__ = ["Grid", "Grid2D", "Hydrogen", "Superposition", "bell", "bragg", "cavity", "condensate", "density", "eraser", "evolve1d", "evolve2d", "fock", "fourier",
+__all__ = ["Grid", "Grid2D", "Hydrogen", "Superposition", "bell", "bragg", "cavity", "condensate", "conventions", "density", "eraser", "evolve1d", "evolve2d", "fock", "fourier",
            "frames", "ghost", "grover", "hbt", "hom", "hubbard", "hydrogen", "ions", "lattice", "levels", "lindblad", "matrix", "packets", "paths", "phase_space", "qubit",
-           "scatter", "shor", "solve1d", "solve2d", "spin", "superpose", "teleport", "units", "wells", "zeno"]
+           "scatter", "shor", "solve1d", "solve2d", "spin", "superpose", "teleport", "uncertainty", "units", "wells", "zeno"]
 
 _OP = dict(grid_axes=1, to_k=2, from_k=3, norm=4, normalize=5, overlap=6, moments=7, moments_k=8, integrate=9,
-           units=10, coverage=11, infinite=20, finite=21, harmonic=22, barrier=30, well=31, step=32, piecewise=33, gaussian=40, box=50,
+           units=10, coverage=11, unit_convert=12, infinite=20, finite=21, harmonic=22, barrier=30, well=31, step=32, piecewise=33, gaussian=40, box=50,
            superpose=60, eigen=70, shoot=71, eigen_2d=72, condensate_1d=73, split_step=80, mask=81, coupled=82,
            split_step_2d=90, mask_2d=91, norm_2d=92, overlap_2d=93, marginals_2d=94, moments_2d=95, product_2d=96, flux_tube=97,
            wigner=100, cat=101, hydrogen=110, qubit=120, bell=130, eraser=140, ghost=150,
            paths=160, hom=170, frames=180, lattice=190, zeno=200,
            grover=300, shor=310, ions=320, hbt=330, spin=340, condensate=350, teleport=360, bragg=370,
-           matrix=400, density=410, lindblad=420, fock=430, cavity=440, levels=450, hubbard=460)
+           matrix=400, density=410, lindblad=420, fock=430, cavity=440, levels=450, hubbard=460, uncertainty=470, conventions=480)
 
 
 def _flat(parts, out):
@@ -82,16 +82,63 @@ class UnitSystem:
     time: str
     energy: str
     mass: str
+    k_B: float = 1.0
+    m_u: float | None = None
+    temperature: str = "1"
+    ones: tuple = ()
+    scale: tuple | None = None
+
+
+def _text(name, v):
+    if not isinstance(v, str):
+        raise ValueError(f"{name} must be text, got {v!r}")
+    return [len(v), *map(ord, v)]
+
+
+def _system_of(name, labels, ones, *which):
+    v = [None if math.isnan(x) else x for x in _call("units", *which).tolist()]
+    length, time, energy, mass, temperature = labels
+    return UnitSystem(name, *v[:4], length, time, energy, mass, v[4], v[5], temperature, ones, None if v[6] is None else tuple(v[6:]))
+
+
+def _base(base):
+    if not isinstance(base, UnitSystem):
+        raise ValueError(f"base must be a unit system, got {base!r}")
+    return base.scale or (math.nan,) * 4
 
 
 class _Units:
-    def __init__(self):
-        meta = [("NATURAL", "natural", "1", "1", "1", "1"), ("SI", "SI", "m", "s", "J", "kg"),
-                ("EV_NM_FS", "eV-nm-fs", "nm", "fs", "eV", "eV fs^2/nm^2")]
-        for i, (key, name, length, time, energy, mass) in enumerate(meta):
-            hbar, h, c, m_e = (float(v) for v in _call("units", i))
-            setattr(self, key, UnitSystem(name, hbar, h, c, m_e, length, time, energy, mass))
-        self.UnitSystem = UnitSystem
+    UnitSystem = UnitSystem
+    NATURAL = _system_of("natural", ("1", "1", "1", "1", "1"), ("hbar", "m"), 0)
+    SI = _system_of("SI", ("m", "s", "J", "kg", "K"), (), 1)
+    EV_NM_FS = _system_of("eV-nm-fs", ("nm", "fs", "eV", "eV fs^2/nm^2", "K"), (), 2)
+    ATOMIC = _system_of("atomic", ("a0", "hbar/Eh", "Eh", "m_e", "K"), ("hbar", "m_e", "e", "4 pi eps0"), 3)
+    LAB_ATOM = _system_of("lab-atom", ("um", "ms", "u um^2/ms^2", "u", "nK"), (), 4)
+
+    @staticmethod
+    def relativistic(energy):
+        labels = (f"hbar c/{energy}", f"hbar/{energy}", energy, f"{energy}/c^2", f"{energy}/k_B")
+        return _system_of(f"relativistic {energy}", labels, ("hbar", "c", "k_B"), 5, _text("energy", energy))
+
+    @staticmethod
+    def scaled(m, length, base=SI):
+        labels = ("length", "m length^2/hbar", "hbar^2/(m length^2)", "m", "hbar^2/(m length^2 k_B)")
+        return _system_of("scaled", labels, ("hbar", "m", "k_B"), 6, m, length, _base(base))
+
+    @staticmethod
+    def recoil(m, k, base=SI):
+        return _system_of("recoil", ("1/k", "hbar/E_r", "E_r", "2 m", "E_r/k_B"), ("hbar", "k", "E_r", "k_B"), 7, m, k, _base(base))
+
+    @staticmethod
+    def convert(value, quantity, source, target):
+        if isinstance(quantity, str):
+            power = [1, _text("quantity", quantity)]
+        else:
+            power = [0, list(quantity)]
+            if len(power[1]) != 4:
+                raise ValueError("a quantity is a name or the exponents of mass, length, time and temperature")
+        side = lambda unit: [1, _text("a unit", unit)] if isinstance(unit, str) else [0, _base(unit)]
+        return _real_or_array(value, _call("unit_convert", power, side(source), side(target), np.asarray(value, dtype=float)))
 
 
 units = _Units()
@@ -1729,3 +1776,169 @@ class _Hubbard:
 
 
 hubbard = _Hubbard()
+
+
+# --- errors carried through a calculation --------------------------------------------------------------------------------
+class _Uncertainty:
+    """The function runs here; where to ask it, and what the answers say, comes from the core."""
+
+    @staticmethod
+    def covariance(errors, correlation):
+        e, c = np.asarray(errors, dtype=float), np.asarray(correlation, dtype=float)
+        if e.ndim != 1 or c.shape != (e.size, e.size):
+            raise ValueError("correlation must be a square matrix, as large as errors is long, with 1 on its diagonal")
+        return _call("uncertainty", 0, e.size, e, c).reshape(c.shape)
+
+    @staticmethod
+    def propagate(f, values, errors, *, method="auto", tolerance=0.1, samples=2000, random=None):
+        if method not in ("auto", "derivative", "sampling"):
+            raise ValueError(f'method must be "auto", "derivative" or "sampling", got {method!r}')
+        if not tolerance >= 0:
+            raise ValueError(f"tolerance must not be negative, got {tolerance!r}")
+        if _int("samples", samples) < 10:
+            raise ValueError(f"samples must be a whole number from 10, got {samples!r}")
+        x, e = np.atleast_1d(np.asarray(values, dtype=float)), np.atleast_1d(np.asarray(errors, dtype=float))
+        n = x.size
+        if x.ndim != 1 or e.shape not in ((n,), (n, n)):
+            raise ValueError("errors must hold one number for each value, or be their covariance matrix")
+        inputs, shape = [n, x, e.ndim - 1, e], []
+
+        def ask(at):
+            out = np.asarray(f(*at.tolist()))
+            if np.iscomplexobj(out) or out.ndim > 1 or out.size == 0:
+                raise ValueError("f must give a real number or a list of them")
+            if (shape or [out.shape])[0] != out.shape:
+                raise ValueError("f must give as many numbers each time")
+            shape[:] = [out.shape]
+            return np.atleast_1d(out.astype(float))
+
+        def finite(at):
+            out = ask(at)
+            if not np.all(np.isfinite(out)):
+                raise ValueError(f"f gives {out.tolist() if shape[0] else float(out[0])} at {at.tolist()}, which lies within the errors")
+            return out
+
+        points = _call("uncertainty", 1, *inputs)
+        near, far = np.split(points[1:].reshape(-1, n), [int(points[0])])
+        told = dict(nonlinearity=None, linear=None, contributions=None)
+        centre = finite(near[0])
+        q = centre.size
+        list_ = lambda v: v if shape[0] else float(v[0])
+        square = lambda v: v.reshape(q, q) if shape[0] else float(v[0])
+        if method != "sampling":
+            close = [centre] + [finite(at) for at in near[1:]]
+            try:
+                probes = [ask(at) for at in far]
+            except (ValueError, ArithmeticError):  # f does not accept what lies within the errors
+                probes = []
+            v = _call("uncertainty", 2, *inputs, q, len(close), int(len(probes) == len(far)), close, probes)
+            sigma, stray, share = v[:3 * q].reshape(3, q)
+            each = v[3 * q:(3 + n) * q].reshape(n, q)
+            linear = bool(np.all(share <= tolerance))
+            told = dict(nonlinearity=list_(share), linear=linear, contributions=each if shape[0] else each[:, 0])
+            if linear or method == "derivative":
+                return dict(value=list_(centre), sigma=list_(sigma), low=list_(centre - sigma), high=list_(centre + sigma), mean=list_(centre),
+                            method="derivative", sigma_error=list_(stray), **told, covariance=square(v[(3 + n) * q:]))
+        random = random or np.random.default_rng().random
+        draws = np.array([_drawn(random) for _ in range(2 * ((samples * n + 1) // 2))])
+        at = _call("uncertainty", 3, *inputs, samples, draws).reshape(samples, n)
+        v = _call("uncertainty", 4, q, [finite(p) for p in at])
+        mean, sigma, low, high, known = v[:5 * q].reshape(5, q)
+        return dict(value=list_(centre), sigma=list_(sigma), low=list_(low), high=list_(high), mean=list_(mean), method="sampling",
+                    sigma_error=list_(known), **told, covariance=square(v[5 * q:]))
+
+
+uncertainty = _Uncertainty()
+
+
+# --- textbook conventions --------------------------------------------------------------------------------------------------
+class _Convention:
+    def __init__(self, v):
+        self.factor, self.scale, self.inverse, self.weight = v.tolist()
+
+    def _other(self, to, axis, phi):
+        axis = np.asarray(axis, dtype=float)
+        v = _call("conventions", 2, self.factor, self.scale, to, axis.size, axis, _parts(phi))
+        out = _complex_or_array(axis, v[axis.size:])
+        return _real_or_array(axis, v[:axis.size]), out if np.iscomplexobj(phi) else out.real
+
+    def from_core(self, k, phi):
+        return dict(zip(("q", "phi"), self._other(0, k, phi)))
+
+    def to_core(self, q, phi):
+        return dict(zip(("k", "phi"), self._other(1, q, phi)))
+
+
+class _PlacedInfinite:
+    n_min = 1
+
+    def __init__(self, size, layout="from_zero", m=1.0, hbar=1.0):
+        self._p = [3, size, _text("layout", layout), m, hbar]
+        self.left, self.right, self.shift = self._ask(7).tolist()
+        self.core, self.lift, self.m, self.hbar = InfiniteWell(self.right - self.left, m, hbar), 0.0, float(m), float(hbar)
+
+    def _ask(self, *parts):
+        return _call("conventions", self._p, *parts)
+
+    def k(self, n):
+        return float(self._ask(0, n)[0])
+
+    def energy(self, n):
+        return float(self._ask(1, n)[0])
+
+    def psi(self, n, x):
+        return _real_or_array(x, self._ask(2, n, np.asarray(x, dtype=float)))
+
+    def mean_x(self, n):
+        return float(self._ask(3, n)[0])
+
+    def sigma_x(self, n):
+        return float(self._ask(4, n)[0])
+
+    def sigma_p(self, n):
+        return float(self._ask(5, n)[0])
+
+    def x_matrix(self, i, j):
+        return float(self._ask(6, i, j)[0])
+
+
+class _PlacedFinite:
+    n_min = 1
+
+    def __init__(self, V0, size, layout="half_width", zero="rim", m=1.0, hbar=1.0):
+        self._p = [4, V0, size, _text("layout", layout), _text("zero", zero), m, hbar]
+        self.left, self.right, self.shift, self.lift, a, count = self._ask(0).tolist()
+        self.core, self.count, self.m, self.hbar = FiniteWell(V0, a, m, hbar), int(count), float(m), float(hbar)
+
+    def _ask(self, *parts):
+        return _call("conventions", self._p, *parts)
+
+    def energy(self, n):
+        return float(self._ask(1, n)[0])
+
+    def psi(self, n, x):
+        return _real_or_array(x, self._ask(2, n, np.asarray(x, dtype=float)))
+
+
+class _Conventions:
+    infinite_well = _PlacedInfinite
+    finite_well = _PlacedFinite
+
+    @staticmethod
+    def convert(value, quantity, source, target):
+        names = [_text(what, v) for what, v in (("quantity", quantity), ("source", source), ("target", target))]
+        return _real_or_array(value, _call("conventions", 0, names, np.asarray(value, dtype=float)))
+
+    @staticmethod
+    def fourier(name="symmetric", sign=-1, hbar=1.0, factor=None, scale=None):
+        own = lambda v, what: math.nan if v is None else _known(v, what)
+        return _Convention(_call("conventions", 1, _text("name", name), sign, hbar, own(factor, "factor"), own(scale, "scale")))
+
+
+def _known(v, what):
+    if math.isnan(v):
+        raise ValueError(f"{what} must be a number, got {v!r}")
+    return v
+
+
+conventions = _Conventions()

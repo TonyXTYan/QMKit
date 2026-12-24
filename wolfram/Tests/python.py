@@ -271,6 +271,32 @@ row('With[{chain = HubbardChain[2, 3], psi = {a, 0, I, 1, 1/5, 0}}, {chain["numb
     [f(state) for f in (chain.numbers, chain.variance, chain.coherence)] + [chain.momentum(state, [0, 0.4])], a="1/2", k="2/5")
 row('{HubbardLobe[u], HubbardLobe[{0, 6/5, 3}, 2]}', [qm.hubbard.lobe(0.3), qm.hubbard.lobe([0, 1.2, 3], 2)], u="3/10")
 
+# -- what goes around a formula: units, errors and conventions --
+c, u = qm.conventions, qm.units
+row('ConventionsConvert[v, "decay", "half_life", "linewidth"]', c.convert(0.7, "decay", "half_life", "linewidth"), v="7/10")
+row('ConventionsConvert[{v, 2}, "gaussian_width", "exponent", "fwhm"]', c.convert([0.7, 2], "gaussian_width", "exponent", "fwhm"), v="7/10")
+F, own = c.fourier("momentum", 1, 1.3), c.fourier(factor=0.5, scale=3)
+row('With[{f = ConventionsFourier["momentum", 1, h]}, {f["factor"], f["scale"], f["inverse"], f["weight"], Values[f["from_core", k, z]], Values[f["to_core", {k, 2}, {z, I}]]}]',
+    [F.factor, F.scale, F.inverse, F.weight, *F.from_core(0.4, 2 + 1j).values(), *F.to_core([0.4, 2], [2 + 1j, 1j]).values()], h="13/10", k="2/5", z="2 + I")
+row('With[{f = ConventionsFourier["factor" -> 1/2, "scale" -> 3]}, {f["factor"], f["scale"], f["inverse"], f["weight"]}]', [own.factor, own.scale, own.inverse, own.weight])
+W = c.infinite_well(1.6, "half_width", 0.7, 1.3)
+made = 'ConventionsInfiniteWell[s, "half_width", 7/10, 13/10]'
+row(f'{{{made}["k", 3], {made}["energy", 3], {made}["mean_x", 3], {made}["sigma_x", 3], {made}["sigma_p", 3], {made}["x_matrix", 2, 3], {made}["x_matrix", 2, 2]}}',
+    [W.k(3), W.energy(3), W.mean_x(3), W.sigma_x(3), W.sigma_p(3), W.x_matrix(2, 3), W.x_matrix(2, 2)], s="8/5")
+row(f'{{{made}["psi", 2, {{-2, x, 1/2}}], {made}["left"], {made}["right"], {made}["shift"], {made}["lift"], {made}["core"]["energy", 1]}}',
+    [W.psi(2, [-2, 0.3, 0.5]), W.left, W.right, W.shift, W.lift, W.core.energy(1)], s="8/5", x="3/10")
+W = c.finite_well(20.0, 1.2, "from_zero", "bottom", 0.7, 1.3)
+row('With[{w = ConventionsFiniteWell[20, 6/5, "from_zero", "bottom", 7/10, 13/10]}, {w["energy", 2], w["psi", 2, {-1/2, 3/10, 2}], w["left"], w["right"], w["shift"], w["lift"], w["count"], w["core"]["energy", 1]}]',
+    [W.energy(2), W.psi(2, [-0.5, 0.3, 2]), W.left, W.right, W.shift, W.lift, W.count, W.core.energy(1)])
+for name, made in (("ATOMIC", "UnitsAtomic"), ("LAB_ATOM", "UnitsLabAtom")):
+    row(f'{made} /@ {{"hbar", "h", "c", "m_e", "k_B", "m_u", "scale"}}', [getattr(getattr(u, name), f) for f in ("hbar", "h", "c", "m_e", "k_B", "m_u", "scale")])
+for system, made in ((u.relativistic("keV"), 'UnitsRelativistic["keV"]'), (u.scaled(3, 0.7, u.ATOMIC), 'UnitsScaled[3, 7/10, UnitsAtomic]'), (u.recoil(3, 0.7), 'UnitsRecoil[3, 7/10]')):
+    row(f'{made} /@ {{"hbar", "h", "c", "m_e", "k_B", "m_u"}}', [getattr(system, f) for f in ("hbar", "h", "c", "m_e", "k_B", "m_u")])
+row('UnitsConvert[{v, 2}, "energy", UnitsRelativistic["MeV"], "h kHz"]', u.convert([0.7, 2], "energy", u.relativistic("MeV"), "h kHz"), v="7/10")
+row('UncertaintyCovariance[{1/10, 1/5}, {{1, r}, {r, 1}}]', qm.uncertainty.covariance([0.1, 0.2], [[1, 0.5], [0.5, 1]]).ravel(), r="1/2")
+got = qm.uncertainty.propagate(lambda x, y: [x * y, x + y], [3, 2], qm.uncertainty.covariance([0.1, 0.2], [[1, 0.5], [0.5, 1]]))
+row('Values[KeyDrop[UncertaintyPropagate[{#1 #2, #1 + #2} &, {3, 2}, {{1/100, 1/100}, {1/100, 1/25}}], {"method", "linear"}]]', [v for k, v in got.items() if k not in ("method", "linear")], 1e-10)
+
 path = pathlib.Path(__file__).with_name("python.json")
 if "--check" in sys.argv:
     kept = json.loads(path.read_text())

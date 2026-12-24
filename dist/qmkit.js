@@ -252,14 +252,79 @@ function fft(re, im) {
 }
 
 // --- units -------------------------------------------------------------------------------------------------------------
-const H = 6.62607015e-34;
-const CL = 299792458.0;
-const E_CHARGE = 1.602176634e-19;
-const ME = 9.1093837139e-31;
+const H = 6.62607015e-34; // J s, exact
+const CL = 299792458.0; // m / s, exact
+const E_CHARGE = 1.602176634e-19; // C, exact
+const KB = 1.380649e-23; // J / K, exact
+const ME = 9.1093837139e-31; // kg, CODATA 2022, as are the three below
+const MU = 1.66053906892e-27;
+const A0 = 5.29177210544e-11; // m
+const EH = 4.359744722206e-18; // J
+const HBAR = H / (2 * PI);
 const C_NMFS = (CL * 1e9) / 1e15;
+/** The constants in units of these sizes, in kg, m, s and K. `exact` holds those that are 1 by definition and not by a division that rounds. */
+function unitSystem(name, scale, [length, time, energy, mass, temperature], ones = [], exact = {}) {
+  const [kg, metre, second, kelvin] = scale;
+  const action = ((kg * metre) / second) * metre;
+  return Object.freeze({
+    name, hbar: HBAR / action, h: exact.hbar === 1 ? 2 * PI : H / action, c: (CL * second) / metre, mE: ME / kg, length, time, energy, mass,
+    kB: (KB * kelvin) / (action / second), mU: MU / kg, temperature, ones: Object.freeze(ones), scale: Object.freeze(scale), ...exact,
+  });
+}
+function sizesOf(base) {
+  if (!base || typeof base !== "object" || base.scale === undefined) throw new RangeError(`base must be a unit system, got ${base}`);
+  if (base.scale === null) throw new RangeError(`the ${base.name} units leave the sizes of mass and length open; units.scaled({ m, length, base }) sets them`);
+  return base.scale;
+}
+// Exponents of mass, length, time and temperature.
+const QUANTITIES = {
+  mass: [1, 0, 0, 0], length: [0, 1, 0, 0], time: [0, 0, 1, 0], temperature: [0, 0, 0, 1], energy: [1, 2, -2, 0], momentum: [1, 1, -1, 0],
+  velocity: [0, 1, -1, 0], acceleration: [0, 1, -2, 0], force: [1, 1, -2, 0], wavenumber: [0, -1, 0, 0], frequency: [0, 0, -1, 0], action: [1, 2, -1, 0],
+};
+const UNITS = {
+  kg: [1, "mass"], g: [1e-3, "mass"], u: [MU, "mass"], m_e: [ME, "mass"], m: [1, "length"], angstrom: [1e-10, "length"], a0: [A0, "length"],
+  s: [1, "time"], min: [60, "time"], Hz: [1, "frequency"], N: [1, "force"], J: [1, "energy"], eV: [E_CHARGE, "energy"], Eh: [EH, "energy"],
+  K: [1, "temperature"], h: [H, "action"], hbar: [HBAR, "action"], c: [CL, "velocity"], k_B: [KB, null],
+};
+const PREFIXES = { f: 1e-15, p: 1e-12, n: 1e-9, u: 1e-6, "\u00b5": 1e-6, "\u03bc": 1e-6, m: 1e-3, c: 1e-2, k: 1e3, M: 1e6, G: 1e9, T: 1e12 };
+const PREFIXED = ["g", "m", "s", "Hz", "N", "J", "eV", "K"];
+/** A unit written like "eV fs^2/nm^2": its size in SI units, and its exponents. */
+function readUnit(text) {
+  let size = 1;
+  const power = [0, 0, 0, 0];
+  const halves = text.split("/").map((half) => half.split(/\s+/).filter(Boolean));
+  if (halves.length > 2 || halves.some((half) => half.length === 0)) {
+    throw new RangeError(`a unit is written like "eV fs^2/nm^2", with one / at most, got ${JSON.stringify(text)}`);
+  }
+  halves.forEach((half, below) => {
+    for (const word of half) {
+      if (word === "1") continue;
+      let [, name, n = "1"] = /^([^^]+)(?:\^(-?[0-9]+))?$/.exec(word) ?? [null, word];
+      let factor = 1;
+      if (!Object.hasOwn(UNITS, name) && Object.hasOwn(PREFIXES, name[0]) && PREFIXED.includes(name.slice(1))) {
+        factor = PREFIXES[name[0]];
+        name = name.slice(1);
+      }
+      if (!Object.hasOwn(UNITS, name)) throw new RangeError(`unknown unit ${JSON.stringify(word)} in ${JSON.stringify(text)}`);
+      const [of, quantity] = UNITS[name];
+      const times = below ? -Number(n) : Number(n);
+      size *= (factor * of) ** times;
+      (quantity ? QUANTITIES[quantity] : [1, 2, -2, -1]).forEach((d, i) => { power[i] += times * d; });
+    }
+  });
+  return { size, power };
+}
+function sizeOfUnit(of, quantity, power) {
+  if (typeof of !== "string") return sizesOf(of).reduce((all, s, i) => all * s ** power[i], 1);
+  const has = readUnit(of);
+  if (has.power.some((d, i) => d !== power[i])) throw new RangeError(`${JSON.stringify(of)} is not a unit of ${quantity}`);
+  return has.size;
+}
 const units = Object.freeze({
-  NATURAL: Object.freeze({ name: "natural", hbar: 1, h: 2 * PI, c: 1, mE: 1, length: "1", time: "1", energy: "1", mass: "1" }),
-  SI: Object.freeze({ name: "SI", hbar: H / (2 * PI), h: H, c: CL, mE: ME, length: "m", time: "s", energy: "J", mass: "kg" }),
+  NATURAL: Object.freeze({
+    name: "natural", hbar: 1, h: 2 * PI, c: 1, mE: 1, length: "1", time: "1", energy: "1", mass: "1", kB: 1, mU: null, temperature: "1", ones: Object.freeze(["hbar", "m"]), scale: null,
+  }),
+  SI: unitSystem("SI", [1, 1, 1, 1], ["m", "s", "J", "kg", "K"]),
   EV_NM_FS: Object.freeze({
     name: "eV-nm-fs",
     hbar: (H / (2 * PI) / E_CHARGE) * 1e15,
@@ -267,7 +332,52 @@ const units = Object.freeze({
     c: C_NMFS,
     mE: (ME * CL * CL) / E_CHARGE / (C_NMFS * C_NMFS),
     length: "nm", time: "fs", energy: "eV", mass: "eV fs^2/nm^2",
+    kB: KB / E_CHARGE,
+    mU: (MU * CL * CL) / E_CHARGE / (C_NMFS * C_NMFS),
+    temperature: "K", ones: Object.freeze([]), scale: Object.freeze([E_CHARGE * 1e-12, 1e-9, 1e-15, 1]),
   }),
+  ATOMIC: unitSystem("atomic", [((HBAR / A0) * HBAR) / A0 / EH, A0, HBAR / EH, 1], ["a0", "hbar/Eh", "Eh", "m_e", "K"], ["hbar", "m_e", "e", "4 pi eps0"], { hbar: 1, mE: 1 }),
+  LAB_ATOM: unitSystem("lab-atom", [MU, 1e-6, 1e-3, 1e-9], ["um", "ms", "u um^2/ms^2", "u", "nK"], [], { mU: 1 }),
+
+  /** ħ = c = k_B = 1, with energies in eV, keV, MeV, GeV or TeV. */
+  relativistic(energy) {
+    const powers = { eV: 1, keV: 1e3, MeV: 1e6, GeV: 1e9, TeV: 1e12 };
+    if (!Object.hasOwn(powers, energy)) throw new RangeError(`energy must be one of ${Object.keys(powers).join(", ")}, got ${energy}`);
+    const joule = powers[energy] * E_CHARGE;
+    return unitSystem(`relativistic ${energy}`, [joule / CL / CL, (HBAR * CL) / joule, HBAR / joule, joule / KB],
+      [`hbar c/${energy}`, `hbar/${energy}`, energy, `${energy}/c^2`, `${energy}/k_B`], ["hbar", "c", "k_B"], { hbar: 1, c: 1, kB: 1 });
+  },
+  /** ħ = m = k_B = 1 for a particle of mass `m`, with this `length` as the unit of length. Both are in the units of `base`. */
+  scaled({ m, length, base = units.SI }) {
+    positive({ m, length });
+    const [ofMass, ofLength] = sizesOf(base);
+    const kg = m * ofMass;
+    const metre = length * ofLength;
+    const second = ((kg * metre) / HBAR) * metre;
+    return unitSystem("scaled", [kg, metre, second, HBAR / second / KB], ["length", "m length^2/hbar", "hbar^2/(m length^2)", "m", "hbar^2/(m length^2 k_B)"],
+      ["hbar", "m", "k_B"], { hbar: 1, kB: 1 });
+  },
+  /** ħ = k = E_r = k_B = 1, with E_r = ħ²k²/2m, so the mass is ½. */
+  recoil({ m, k, base = units.SI }) {
+    positive({ m, k });
+    const [ofMass, ofLength] = sizesOf(base);
+    const kg = 2 * m * ofMass;
+    const metre = ofLength / k;
+    const second = ((kg * metre) / HBAR) * metre;
+    return unitSystem("recoil", [kg, metre, second, HBAR / second / KB], ["1/k", "hbar/E_r", "E_r", "2 m", "E_r/k_B"], ["hbar", "k", "E_r", "k_B"], { hbar: 1, kB: 1 });
+  },
+  /** `value` of a `quantity`, from the units of `source` into those of `target`: each a unit system or a unit such as "nm" or "u um^2/ms^2". */
+  convert(value, quantity, source, target) {
+    let power = quantity;
+    if (typeof quantity === "string") {
+      if (!Object.hasOwn(QUANTITIES, quantity)) throw new RangeError(`quantity must be one of ${Object.keys(QUANTITIES).join(", ")}, or four exponents, got ${quantity}`);
+      power = QUANTITIES[quantity];
+    } else if (!quantity || quantity.length !== 4 || !Array.from(quantity).every(Number.isFinite)) {
+      throw new RangeError("a quantity is a name or the exponents of mass, length, time and temperature");
+    }
+    const factor = sizeOfUnit(source, quantity, power) / sizeOfUnit(target, quantity, power);
+    return mapX(value, (v) => v * factor);
+  },
 });
 
 // --- Grid ----------------------------------------------------------------------------------------------------------------
@@ -4864,8 +4974,294 @@ const hubbard = Object.freeze({
   },
 });
 
+// --- uncertainty: errors carried through any calculation --------------------------------------------------------------------
+const STEP = 0.1; // of an error: how far the derivative looks to either side, and twice as far
+// Where five points stand for a normal distribution, in standard deviations, and what each weighs: exact for powers up to the ninth.
+const NEAR = Math.sqrt(5 - Math.sqrt(10));
+const FAR = Math.sqrt(5 + Math.sqrt(10));
+const FIVE = [[NEAR, (7 + 2 * Math.sqrt(10)) / 60], [-NEAR, (7 + 2 * Math.sqrt(10)) / 60], [FAR, (7 - 2 * Math.sqrt(10)) / 60], [-FAR, (7 - 2 * Math.sqrt(10)) / 60]];
+const SHARES = [0.15865525393145705, 0.8413447460685429]; // of a normal distribution, below −σ and below +σ
+const allErrors = (errors) => errors.every((v) => v >= 0 && Number.isFinite(v));
+
+/** The lower triangle L with LLᵀ = cov, as rows. A direction without spread gives a column of zeros. */
+function rootOf(cov) {
+  const n = cov.length;
+  const like = (a, b) => Math.abs(a - b) <= 1e-9 * Math.abs(b);
+  if (cov.some((row, i) => row.length !== n || row.some((v, j) => !Number.isFinite(v) || !like(v, cov[j][i])))) {
+    throw new RangeError("a covariance matrix must be square, symmetric and finite");
+  }
+  const size = cov.map((row, i) => Math.sqrt(Math.max(row[i], 0)));
+  const L = cov.map(() => new Float64Array(n));
+  for (let j = 0; j < n; j++) {
+    const rest = (i) => {
+      let v = cov[i][j];
+      for (let k = 0; k < j; k++) v -= L[i][k] * L[j][k];
+      return v;
+    };
+    const left = rest(j);
+    const slack = 1e-10 * size[j] * size[j];
+    if (left > slack) {
+      L[j][j] = Math.sqrt(left);
+      for (let i = j + 1; i < n; i++) L[i][j] = rest(i) / L[j][j];
+    } else if (left < -slack || L.some((_, i) => i > j && Math.abs(rest(i)) > 1e-5 * size[j] * size[i])) {
+      throw new RangeError("no set of errors has this covariance matrix: it is not positive");
+    }
+  }
+  return L;
+}
+function errorsOf(values, errors) {
+  const x = typeof values === "number" ? [values] : Array.from(values);
+  if (x.length === 0 || !x.every(Number.isFinite)) throw new RangeError("values must be a list of finite numbers");
+  const given = typeof errors === "number" ? [errors] : Array.from(errors);
+  if (given.length !== x.length) throw new RangeError("errors must hold one number for each value, or be their covariance matrix, as a list of rows");
+  if (given.every((v) => typeof v === "number")) {
+    if (!allErrors(given)) throw new RangeError("errors must not be negative");
+    return { x, sigma: given, L: given.map((v, i) => Float64Array.from(given, (_, j) => (i === j ? v : 0))) };
+  }
+  const cov = given.map((row) => Array.from(row));
+  return { x, L: rootOf(cov), sigma: cov.map((row, i) => Math.sqrt(Math.max(row[i], 0))) };
+}
+/** The function, giving its real numbers as a list whose length may not change. */
+function asked(f, x) {
+  let count = null;
+  const at = (point) => {
+    const got = f(...point);
+    const list = typeof got === "number" ? [got] : ArrayBuffer.isView(got) || Array.isArray(got) ? Array.from(got) : [];
+    if (list.length === 0 || !list.every((v) => typeof v === "number")) throw new RangeError("f must give a real number or a list of them");
+    count ??= typeof got === "number" ? -1 : list.length;
+    if (count !== (typeof got === "number" ? -1 : list.length)) throw new RangeError("f must give as many numbers each time");
+    return list;
+  };
+  const finite = (point) => {
+    const list = at(point);
+    if (!list.every(Number.isFinite)) throw new RangeError(`f gives ${list} at ${point}, which lies within the errors`);
+    return list;
+  };
+  return { at, finite, centre: finite(x), one: count === -1 };
+}
+function byDerivative({ at, finite, centre }, x, sigma, L) {
+  const n = x.length;
+  const outputs = centre.map((_, o) => o);
+  const moved = (by) => x.map((v, i) => v + by(i));
+  // What a whole error in each input changes, on the tangent.
+  const slope = x.map((_, i) => {
+    if (sigma[i] === 0) return outputs.map(() => 0);
+    const [a, b, c, d] = [1, -1, 2, -2].map((s) => finite(moved((k) => (k === i ? s * STEP * sigma[i] : 0))));
+    return outputs.map((o) => (8 * (a[o] - b[o]) - (c[o] - d[o])) / (12 * STEP));
+  });
+  const along = x.map((_, j) => outputs.map((o) => x.reduce((sum, _x, i) => sum + (sigma[i] > 0 ? (L[i][j] * slope[i][o]) / sigma[i] : 0), 0)));
+  // How far f strays from its tangent, along each direction of the errors and where two of them go together.
+  const used = x.map((_, j) => j).filter((j) => L.some((row) => row[j] !== 0));
+  const square = outputs.map(() => 0);
+  const shift = outputs.map(() => 0);
+  const size = centre.map(Math.abs);
+  let stray;
+  try {
+    const beside = [];
+    for (const j of used) {
+      const there = FIVE.map(([z]) => at(moved((i) => z * L[i][j])));
+      beside[j] = there[0];
+      for (const o of outputs) {
+        let [mean, mean2] = [0, 0];
+        FIVE.forEach(([z, w], k) => {
+          const off = there[k][o] - centre[o] - z * along[j][o];
+          size[o] = Math.max(size[o], Math.abs(there[k][o]));
+          mean += w * off;
+          mean2 += w * off * off;
+        });
+        shift[o] += mean;
+        square[o] += mean2 - mean * mean;
+      }
+    }
+    used.forEach((j, a) => used.slice(a + 1).forEach((k) => {
+      const both = at(moved((i) => NEAR * (L[i][j] + L[i][k])));
+      for (const o of outputs) square[o] += ((both[o] - beside[j][o] - beside[k][o] + centre[o]) / (NEAR * NEAR)) ** 2;
+    }));
+    stray = outputs.map((o) => {
+      const v = Math.sqrt(Math.max(square[o] + shift[o] ** 2, 0));
+      return Number.isNaN(v) ? Infinity : v <= 1e-13 * size[o] ? 0 : v;
+    });
+  } catch (error) {
+    if (!(error instanceof RangeError)) throw error;
+    stray = outputs.map(() => Infinity); // f does not accept what lies within the errors
+  }
+  return { slope, along, stray };
+}
+const uncertainty = Object.freeze({
+  /** The covariance matrix, as a list of rows, of these errors with this correlation matrix. */
+  covariance(errors, correlation) {
+    const s = Array.from(errors);
+    const rows = Array.from(correlation, (row) => Array.from(row));
+    if (!allErrors(s)) throw new RangeError("errors must be a list of numbers that are not negative");
+    if (rows.length !== s.length || rows.some((row, i) => row.length !== s.length || row[i] !== 1)) {
+      throw new RangeError("correlation must be a square matrix, as large as errors is long, with 1 on its diagonal");
+    }
+    const out = rows.map((row, i) => Float64Array.from(row, (v, j) => v * s[i] * s[j]));
+    rootOf(out);
+    return out;
+  },
+  propagate(f, values, errors, { method = "auto", tolerance = 0.1, samples = 2000, random = Math.random } = {}) {
+    if (!["auto", "derivative", "sampling"].includes(method)) throw new RangeError(`method must be "auto", "derivative" or "sampling", got ${method}`);
+    if (!(tolerance >= 0)) throw new RangeError(`tolerance must not be negative, got ${tolerance}`);
+    if (!Number.isInteger(samples) || samples < 10) throw new RangeError(`samples must be a whole number from 10, got ${samples}`);
+    const { x, sigma, L } = errorsOf(values, errors);
+    const ask = asked(f, x);
+    const { centre, one } = ask;
+    const outputs = centre.map((_, o) => o);
+    const list = (v) => (one ? v[0] : Float64Array.from(v));
+    const matrix = (entry) => (one ? entry(0, 0) : outputs.map((a) => Float64Array.from(outputs, (b) => entry(a, b))));
+    let about = { nonlinearity: null, linear: null, contributions: null };
+    if (method !== "sampling") {
+      const { slope, along, stray } = byDerivative(ask, x, sigma, L);
+      const spread = outputs.map((o) => Math.sqrt(along.reduce((sum, d) => sum + d[o] ** 2, 0)));
+      const share = outputs.map((o) => (stray[o] === 0 ? 0 : stray[o] / spread[o]));
+      const linear = share.every((v) => v <= tolerance);
+      about = { nonlinearity: list(share), linear, contributions: one ? Float64Array.from(slope, (row) => Math.abs(row[0])) : slope.map((row) => Float64Array.from(row, Math.abs)) };
+      if (linear || method === "derivative") {
+        return {
+          value: list(centre), sigma: list(spread), low: list(outputs.map((o) => centre[o] - spread[o])), high: list(outputs.map((o) => centre[o] + spread[o])),
+          mean: list(centre), method: "derivative", sigmaError: list(stray), ...about, covariance: matrix((a, b) => along.reduce((sum, d) => sum + d[a] * d[b], 0)),
+        };
+      }
+    }
+    // Pairs of normal numbers from pairs of even ones (Box and Muller).
+    let spare = null;
+    const normal = () => {
+      if (spare !== null) {
+        const v = spare;
+        spare = null;
+        return v;
+      }
+      const [u, v] = [drawn(random), drawn(random)];
+      const r = Math.sqrt(-2 * Math.log(1 - u));
+      spare = r * Math.sin(2 * PI * v);
+      return r * Math.cos(2 * PI * v);
+    };
+    const y = [];
+    for (let s = 0; s < samples; s++) {
+      const z = x.map(normal);
+      y.push(ask.finite(x.map((v, i) => v + z.reduce((sum, w, j) => sum + L[i][j] * w, 0))));
+    }
+    const over = (g) => y.reduce((sum, row) => sum + g(row), 0);
+    const mean = outputs.map((o) => over((row) => row[o]) / samples);
+    const cov = (a, b) => over((row) => (row[a] - mean[a]) * (row[b] - mean[b])) / (samples - 1);
+    const spread = outputs.map((o) => Math.sqrt(cov(o, o)));
+    const doubt = outputs.map((o) => {
+      const second = (spread[o] ** 2 * (samples - 1)) / samples;
+      return second > 0 ? spread[o] * Math.sqrt(Math.max(over((row) => (row[o] - mean[o]) ** 4) / samples / second ** 2 - 1, 0) / (4 * samples)) : 0;
+    });
+    const [low, high] = SHARES.map((share) => outputs.map((o) => {
+      const sorted = Float64Array.from(y, (row) => row[o]).sort();
+      const at = share * (samples - 1);
+      const i = Math.floor(at);
+      return sorted[i] + (at - i) * (sorted[i + 1] - sorted[i]);
+    }));
+    return {
+      value: list(centre), sigma: list(spread), low: list(low), high: list(high), mean: list(mean), method: "sampling", sigmaError: list(doubt), ...about, covariance: matrix(cov),
+    };
+  },
+});
+
+// --- conventions: textbook choices, translated to and from the library's (spec/conventions.md) -------------------------------------
+// For each quantity what the names stand for: the value is A·v^p, with v in the library's convention, which comes first.
+const TRANSLATIONS = {
+  gaussian_width: { sigma: [1, 1], amplitude: [Math.SQRT2, 1], waist: [2, 1], fwhm: [2 * Math.sqrt(2 * Math.LN2), 1], exponent: [0.25, -2] },
+  size: { width: [1, 1], half_width: [0.5, 1] },
+  frequency: { angular: [1, 1], cycles: [1 / (2 * PI), 1], period: [2 * PI, -1] },
+  rabi: { full: [1, 1], half: [0.5, 1], cycles: [1 / (2 * PI), 1] },
+  detuning: { light_minus_atom: [1, 1], atom_minus_light: [-1, 1] },
+  decay: { population: [1, 1], amplitude: [0.5, 1], lifetime: [1, -1], half_life: [Math.LN2, -1], linewidth: [1 / (2 * PI), 1] },
+  lattice_depth: { full: [1, 1], cosine: [0.5, 1] },
+};
+// Where a well of width w starts, and its width, as shares of what the book calls its size.
+const LAYOUTS = { from_zero: [0, 1], centred: [-0.5, 1], half_width: [-1, 2] };
+function choose(what, name, among) {
+  if (!Object.hasOwn(among, name)) throw new RangeError(`${what} must be one of ${Object.keys(among).join(", ")}, got ${name}`);
+  return among[name];
+}
+/** φ'(q) = factor ∫ψ(x) e^{−i·scale·q·x} dx, and ψ(x) = inverse ∫φ'(q) e^{+i·scale·q·x} dq. */
+class FourierConvention {
+  constructor(factor, scale) {
+    if (!(factor > 0 && Number.isFinite(factor))) throw new RangeError(`factor must be positive, got ${factor}`);
+    if (!(scale !== 0 && Number.isFinite(scale))) throw new RangeError(`scale must be a finite number other than 0, got ${scale}`);
+    const inverse = Math.abs(scale) / (2 * PI * factor);
+    Object.assign(this, { factor, scale, inverse, weight: inverse / factor });
+  }
+  fromCore(k, phi) {
+    return { q: mapX(k, (v) => v / this.scale), phi: timesReal(phi, this.factor * SQRT_2PI) };
+  }
+  toCore(q, phi) {
+    return { k: mapX(q, (v) => v * this.scale), phi: timesReal(phi, 1 / (this.factor * SQRT_2PI)) };
+  }
+}
+function timesReal(v, by) {
+  return v.re !== undefined ? { re: mapX(v.re, (a) => a * by), im: mapX(v.im, (a) => a * by) } : mapX(v, (a) => a * by);
+}
+/** A well of the library, seen from other axes: x_core = x + shift, E = E_core + lift, and a state may have the other sign. */
+class PlacedWell {
+  constructor(core, start, width, coreStart, lift) {
+    Object.assign(this, { core, left: start, right: start + width, shift: coreStart - start, lift, m: core.m, hbar: core.hbar, nMin: 1 });
+  }
+  _sign() { return 1; }
+  energy(n) { return this.core.energy(n) + this.lift; }
+  psi(n, x) {
+    const sign = this._sign(n);
+    const out = this.core.psi(n, mapX(x, (v) => v + this.shift));
+    return mapX(out, (v) => sign * v);
+  }
+}
+/** The states of a well that is centred are cos for odd n and +sin for even n, as books write them. */
+class PlacedInfiniteWell extends PlacedWell {
+  constructor({ size, layout = "from_zero", m = 1, hbar = 1 }) {
+    const [start, width] = choose("layout", layout, LAYOUTS);
+    positive({ size });
+    super(new InfiniteWell({ L: width * size, m, hbar }), start * size, width * size, 0, 0);
+    this._turned = layout !== "from_zero";
+  }
+  _sign(n) { return this._turned && Math.floor(n / 2) % 2 ? -1 : 1; }
+  k(n) { return this.core.k(n); }
+  meanX(n) { return this.core.meanX(n) - this.shift; }
+  sigmaX(n) { return this.core.sigmaX(n); }
+  sigmaP(n) { return this.core.sigmaP(n); }
+  xMatrix(i, j) { return i === j ? this.meanX(i) : this._sign(i) * this._sign(j) * this.core.xMatrix(i, j); }
+}
+/** `zero` says where the energy is 0: at the "rim" of the well, as in the library, or at its "bottom". */
+class PlacedFiniteWell extends PlacedWell {
+  constructor({ V0, size, layout = "half_width", zero = "rim", m = 1, hbar = 1 }) {
+    const [start, width] = choose("layout", layout, LAYOUTS);
+    const lift = choose("zero", zero, { rim: 0, bottom: 1 });
+    positive({ size, V0 });
+    super(new FiniteWell({ V0, a: (width * size) / 2, m, hbar }), start * size, width * size, (-width * size) / 2, lift * V0);
+    this.count = this.core.count;
+  }
+}
+const conventions = Object.freeze({
+  convert(value, quantity, source, target) {
+    const table = choose("quantity", quantity, TRANSLATIONS);
+    const [a, p] = choose("source", source, table);
+    const [b, q] = choose("target", target, table);
+    return mapX(value, (v) => {
+      if (source === target) return v;
+      if (p === 1 && q === 1) return v * (b / a);
+      if (!(v > 0)) throw new RangeError(`${quantity} must be positive here, got ${v}`);
+      return b * (v / a) ** (q / p);
+    });
+  },
+  /** A convention by its name, or by its own `factor` and `scale`. */
+  fourier({ name = "symmetric", sign = -1, hbar = 1, factor = null, scale = null } = {}) {
+    positive({ hbar });
+    if (sign !== 1 && sign !== -1) throw new RangeError(`sign must be -1 or 1, got ${sign}`);
+    const [a, s] = choose("name", name, {
+      symmetric: [1 / SQRT_2PI, 1], one_sided: [1, 1], forward: [1 / (2 * PI), 1], cycles: [1, 2 * PI], momentum: [1 / Math.sqrt(2 * PI * hbar), 1 / hbar],
+    });
+    return new FourierConvention(factor ?? a, -sign * (scale ?? s));
+  },
+  infiniteWell: (opts) => new PlacedInfiniteWell(opts),
+  finiteWell: (opts) => new PlacedFiniteWell(opts),
+});
+
 const version = "0.1.0";
-return { fft, units, Grid, Grid2D, wells, scatter, packets, fourier, superpose, solve1d, evolve1d, evolve2d, solve2d, phaseSpace, hydrogen, qubit, bell, eraser, ghost, paths, hom, frames, lattice, grover, shor, ions, zeno, hbt, spin, condensate, teleport, bragg, matrix, density, lindblad, fock, cavity, levels, hubbard, version };
+return { fft, units, Grid, Grid2D, wells, scatter, packets, fourier, superpose, solve1d, evolve1d, evolve2d, solve2d, phaseSpace, hydrogen, qubit, bell, eraser, ghost, paths, hom, frames, lattice, grover, shor, ions, zeno, hbt, spin, condensate, teleport, bragg, matrix, density, lindblad, fock, cavity, levels, hubbard, uncertainty, conventions, version };
 })();
 
 return { ...m_js_qmkit_js };

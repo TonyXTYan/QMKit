@@ -29,16 +29,16 @@
 // Every number is computed in WebAssembly; this file only moves numbers in and out of the module's buffers and
 // builds the same objects js/qmkit.js returns. The op codes and buffer layouts are documented in src/lib.rs.
 
-const ABI = 11;
+const ABI = 12;
 const OP = {
   gridAxes: 1, toK: 2, fromK: 3, norm: 4, normalize: 5, overlap: 6, moments: 7, momentsK: 8, integrate: 9,
-  units: 10, coverage: 11, infinite: 20, finite: 21, harmonic: 22, barrier: 30, well: 31, step: 32, piecewise: 33, gaussian: 40, box: 50,
+  units: 10, coverage: 11, unitConvert: 12, infinite: 20, finite: 21, harmonic: 22, barrier: 30, well: 31, step: 32, piecewise: 33, gaussian: 40, box: 50,
   superpose: 60, eigen: 70, shoot: 71, eigen2D: 72, condensate1D: 73, splitStep: 80, mask: 81, coupled: 82,
   splitStep2D: 90, mask2D: 91, norm2D: 92, overlap2D: 93, marginals2D: 94, moments2D: 95, product2D: 96,
   fluxTube: 97, wigner: 100, cat: 101, hydrogen: 110, qubit: 120, bell: 130, eraser: 140, ghost: 150,
   paths: 160, hom: 170, frames: 180, lattice: 190, zeno: 200,
   grover: 300, shor: 310, ions: 320, hbt: 330, spin: 340, condensate: 350, teleport: 360, bragg: 370,
-  matrix: 400, density: 410, lindblad: 420, fock: 430, cavity: 440, levels: 450, hubbard: 460,
+  matrix: 400, density: 410, lindblad: 420, fock: 430, cavity: 440, levels: 450, hubbard: 460, uncertainty: 470, conventions: 480,
 };
 
 function cplx(c) {
@@ -116,15 +116,37 @@ export function load(bytes) {
   const xs = (x) => (typeof x === "number" ? [x] : Array.from(x, Number));
 
   // --- units ---
-  const UNIT_META = [
-    ["NATURAL", "natural", "1", "1", "1", "1"],
-    ["SI", "SI", "m", "s", "J", "kg"],
-    ["EV_NM_FS", "eV-nm-fs", "nm", "fs", "eV", "eV fs^2/nm^2"],
-  ];
-  const units = {};
-  UNIT_META.forEach(([key, name, length, time, energy, mass], i) => {
-    const [hbar, h, c, mE] = call(OP.units, i);
-    units[key] = Object.freeze({ name, hbar, h, c, mE, length, time, energy, mass });
+  const text = (name, v) => {
+    if (typeof v !== "string") throw new RangeError(`${name} must be text, got ${v}`);
+    return [v.length, ...Array.from({ length: v.length }, (_, i) => v.charCodeAt(i))];
+  };
+  function unitSystem(name, [length, time, energy, mass, temperature], ones, ...which) {
+    const v = Array.from(call(OP.units, ...which), (n) => (Number.isNaN(n) ? null : n));
+    const [hbar, h, c, mE, kB, mU] = v;
+    const scale = v[6] === null ? null : Object.freeze(v.slice(6));
+    return Object.freeze({ name, hbar, h, c, mE, length, time, energy, mass, kB, mU, temperature, ones: Object.freeze(ones), scale });
+  }
+  const sizesOf = (base) => {
+    if (!base || typeof base !== "object" || base.scale === undefined) throw new RangeError(`base must be a unit system, got ${base}`);
+    return base.scale ?? [NaN, NaN, NaN, NaN];
+  };
+  const unitOf = (unit) => (typeof unit === "string" ? [1, text("a unit", unit)] : [0, sizesOf(unit)]);
+  const units = Object.freeze({
+    NATURAL: unitSystem("natural", ["1", "1", "1", "1", "1"], ["hbar", "m"], 0),
+    SI: unitSystem("SI", ["m", "s", "J", "kg", "K"], [], 1),
+    EV_NM_FS: unitSystem("eV-nm-fs", ["nm", "fs", "eV", "eV fs^2/nm^2", "K"], [], 2),
+    ATOMIC: unitSystem("atomic", ["a0", "hbar/Eh", "Eh", "m_e", "K"], ["hbar", "m_e", "e", "4 pi eps0"], 3),
+    LAB_ATOM: unitSystem("lab-atom", ["um", "ms", "u um^2/ms^2", "u", "nK"], [], 4),
+    relativistic: (energy) => unitSystem(`relativistic ${energy}`, [`hbar c/${energy}`, `hbar/${energy}`, energy, `${energy}/c^2`, `${energy}/k_B`],
+      ["hbar", "c", "k_B"], 5, text("energy", energy)),
+    scaled: ({ m, length, base = units.SI }) => unitSystem("scaled", ["length", "m length^2/hbar", "hbar^2/(m length^2)", "m", "hbar^2/(m length^2 k_B)"],
+      ["hbar", "m", "k_B"], 6, m, length, sizesOf(base)),
+    recoil: ({ m, k, base = units.SI }) => unitSystem("recoil", ["1/k", "hbar/E_r", "E_r", "2 m", "E_r/k_B"], ["hbar", "k", "E_r", "k_B"], 7, m, k, sizesOf(base)),
+    convert(value, quantity, source, target) {
+      const power = typeof quantity === "string" ? [1, text("quantity", quantity)] : [0, Array.from(quantity)];
+      if (power[0] === 0 && power[1].length !== 4) throw new RangeError("a quantity is a name or the exponents of mass, length, time and temperature");
+      return scalarOrArray(value, call(OP.unitConvert, power, unitOf(source), unitOf(target), xs(value)));
+    },
   });
 
   // --- Grid ---
@@ -1128,8 +1150,145 @@ export function load(bytes) {
     lobe: (mu, { filling = 1 } = {}) => scalarOrArray(mu, call(OP.hubbard, 0, filling, xs(mu))),
   });
 
+  // --- errors carried through a calculation: f runs here, and where to ask it and what the answers say comes from the core ---
+  const rowsOf = (v, long) => Array.from({ length: v.length / long }, (_, i) => v.slice(i * long, (i + 1) * long));
+  const evenDraw = (random) => {
+    const v = random();
+    if (!(v >= 0 && v < 1)) throw new RangeError(`random must give numbers from 0 up to but not 1, got ${v}`);
+    return v;
+  };
+  const uncertainty = Object.freeze({
+    covariance(errors, correlation) {
+      const n = errors.length;
+      const rows = Array.from(correlation, (row) => Array.from(row));
+      if (rows.length !== n || rows.some((row) => row.length !== n)) {
+        throw new RangeError("correlation must be a square matrix, as large as errors is long, with 1 on its diagonal");
+      }
+      return rowsOf(call(OP.uncertainty, 0, n, Array.from(errors), rows), n);
+    },
+    propagate(f, values, errors, { method = "auto", tolerance = 0.1, samples = 2000, random = Math.random } = {}) {
+      if (!["auto", "derivative", "sampling"].includes(method)) throw new RangeError(`method must be "auto", "derivative" or "sampling", got ${method}`);
+      if (!(tolerance >= 0)) throw new RangeError(`tolerance must not be negative, got ${tolerance}`);
+      if (!Number.isInteger(samples) || samples < 10) throw new RangeError(`samples must be a whole number from 10, got ${samples}`);
+      const x = typeof values === "number" ? [values] : Array.from(values);
+      const e = typeof errors === "number" ? [errors] : Array.from(errors);
+      const n = x.length;
+      const matrix = e.some((row) => typeof row !== "number");
+      if (e.length !== n || (matrix && e.some((row) => row.length !== n))) {
+        throw new RangeError("errors must hold one number for each value, or be their covariance matrix, as a list of rows");
+      }
+      const inputs = [n, x, matrix ? 1 : 0, matrix ? e.map((row) => Array.from(row)) : e];
+      let count = null;
+      const ask = (at) => {
+        const got = f(...at);
+        const list = typeof got === "number" ? [got] : ArrayBuffer.isView(got) || Array.isArray(got) ? Array.from(got) : [];
+        if (list.length === 0 || !list.every((v) => typeof v === "number")) throw new RangeError("f must give a real number or a list of them");
+        count ??= typeof got === "number" ? -1 : list.length;
+        if (count !== (typeof got === "number" ? -1 : list.length)) throw new RangeError("f must give as many numbers each time");
+        return list;
+      };
+      const finite = (at) => {
+        const list = ask(at);
+        if (!list.every(Number.isFinite)) throw new RangeError(`f gives ${list} at ${at}, which lies within the errors`);
+        return list;
+      };
+      const plan = call(OP.uncertainty, 1, inputs);
+      const points = rowsOf(plan.slice(1), n);
+      const centre = Float64Array.from(finite(points[0]));
+      const q = centre.length;
+      const list = (v) => (count === -1 ? v[0] : v);
+      const square = (v) => (count === -1 ? v[0] : rowsOf(v, q));
+      let told = { nonlinearity: null, linear: null, contributions: null };
+      if (method !== "sampling") {
+        const near = [Array.from(centre), ...points.slice(1, plan[0]).map(finite)];
+        let far = [];
+        try {
+          far = points.slice(plan[0]).map(ask);
+        } catch (error) {
+          if (!(error instanceof RangeError)) throw error; // f does not accept what lies within the errors
+        }
+        const v = call(OP.uncertainty, 2, inputs, q, near.length, far.length === points.length - plan[0] ? 1 : 0, near, far);
+        const [sigma, stray, share] = rowsOf(v.slice(0, 3 * q), q);
+        const each = v.slice(3 * q, (3 + n) * q);
+        const linear = share.every((s) => s <= tolerance);
+        told = { nonlinearity: list(share), linear, contributions: count === -1 ? each : rowsOf(each, q) };
+        if (linear || method === "derivative") {
+          return {
+            value: list(centre), sigma: list(sigma), low: list(centre.map((c, o) => c - sigma[o])), high: list(centre.map((c, o) => c + sigma[o])), mean: list(centre),
+            method: "derivative", sigmaError: list(stray), ...told, covariance: square(v.slice((3 + n) * q)),
+          };
+        }
+      }
+      const draws = Float64Array.from({ length: 2 * Math.ceil((samples * n) / 2) }, () => evenDraw(random));
+      const v = call(OP.uncertainty, 4, q, rowsOf(call(OP.uncertainty, 3, inputs, samples, draws), n).map(finite));
+      const [mean, sigma, low, high, known] = rowsOf(v.slice(0, 5 * q), q).map(list);
+      return { value: list(centre), sigma, low, high, mean, method: "sampling", sigmaError: known, ...told, covariance: square(v.slice(5 * q)) };
+    },
+  });
+
+  // --- textbook conventions ---
+  class FourierConvention {
+    constructor(v) {
+      [this.factor, this.scale, this.inverse, this.weight] = v;
+    }
+    _other(to, axis, phi) {
+      const at = xs(axis);
+      const whole = phi.re !== undefined;
+      const [re, im] = whole ? [xs(phi.re), xs(phi.im)] : [xs(phi), at.map(() => 0)];
+      const v = call(OP.conventions, 2, this.factor, this.scale, to, at.length, at, re, im);
+      const out = complexOut(axis, v.slice(at.length));
+      return [scalarOrArray(axis, v.slice(0, at.length)), whole ? out : out.re];
+    }
+    fromCore(k, phi) {
+      const [q, out] = this._other(0, k, phi);
+      return { q, phi: out };
+    }
+    toCore(q, phi) {
+      const [k, out] = this._other(1, q, phi);
+      return { k, phi: out };
+    }
+  }
+  class PlacedInfiniteWell {
+    constructor({ size, layout = "from_zero", m = 1, hbar = 1 }) {
+      this._p = [3, size, text("layout", layout), m, hbar];
+      const [left, right, shift] = this._ask(7);
+      Object.assign(this, { core: new InfiniteWell({ L: right - left, m, hbar }), left, right, shift, lift: 0, m, hbar, nMin: 1 });
+    }
+    _ask(...parts) { return call(OP.conventions, this._p, ...parts); }
+    k(n) { return this._ask(0, n)[0]; }
+    energy(n) { return this._ask(1, n)[0]; }
+    psi(n, x) { return scalarOrArray(x, this._ask(2, n, xs(x))); }
+    meanX(n) { return this._ask(3, n)[0]; }
+    sigmaX(n) { return this._ask(4, n)[0]; }
+    sigmaP(n) { return this._ask(5, n)[0]; }
+    xMatrix(i, j) { return this._ask(6, i, j)[0]; }
+  }
+  class PlacedFiniteWell {
+    constructor({ V0, size, layout = "half_width", zero = "rim", m = 1, hbar = 1 }) {
+      this._p = [4, V0, size, text("layout", layout), text("zero", zero), m, hbar];
+      const [left, right, shift, lift, a, count] = this._ask(0);
+      Object.assign(this, { core: new FiniteWell({ V0, a, m, hbar }), left, right, shift, lift, count, m, hbar, nMin: 1 });
+    }
+    _ask(...parts) { return call(OP.conventions, this._p, ...parts); }
+    energy(n) { return this._ask(1, n)[0]; }
+    psi(n, x) { return scalarOrArray(x, this._ask(2, n, xs(x))); }
+  }
+  const conventions = Object.freeze({
+    convert: (value, quantity, source, target) =>
+      scalarOrArray(value, call(OP.conventions, 0, text("quantity", quantity), text("source", source), text("target", target), xs(value))),
+    fourier({ name = "symmetric", sign = -1, hbar = 1, factor = null, scale = null } = {}) {
+      const own = (what, v) => {
+        if (Number.isNaN(v)) throw new RangeError(`${what} must be a number, got ${v}`);
+        return v ?? NaN;
+      };
+      return new FourierConvention(call(OP.conventions, 1, text("name", name), sign, hbar, own("factor", factor), own("scale", scale)));
+    },
+    infiniteWell: (opts) => new PlacedInfiniteWell(opts),
+    finiteWell: (opts) => new PlacedFiniteWell(opts),
+  });
+
   return Object.freeze({
-    units: Object.freeze(units),
+    units,
     Grid,
     Grid2D,
     wells,
@@ -1167,6 +1326,8 @@ export function load(bytes) {
     cavity,
     levels,
     hubbard,
+    uncertainty,
+    conventions,
     version: "0.1.0",
     abi: ABI,
   });

@@ -94,8 +94,41 @@ def _several(qm, func, p):
     return chain.momentum(out["psi"], p["k"])
 
 
+def _system(qm, given):
+    """A unit system from its name, or from a list such as ["recoil", 87, 8, "LAB_ATOM"]. Anything else is a unit."""
+    if isinstance(given, list):
+        return getattr(qm.units, given[0])(*[_system(qm, g) for g in given[1:]])
+    return getattr(qm.units, given) if given in ("SI", "EV_NM_FS", "ATOMIC", "LAB_ATOM") else given
+
+
+def _around(qm, func, p):
+    """Of what goes around a formula: units, errors and conventions."""
+    module, name = func.split(".", 1)
+    if name == "convert":
+        return getattr(qm, module).convert(p["value"], p["quantity"], _system(qm, p["from"]), _system(qm, p["to"]))
+    if module == "uncertainty":
+        f = {"well": lambda L, m: qm.wells.infinite(L, m).energy(1), "tunnel": lambda V0, a: qm.scatter.barrier(V0, a).T(1.0), "sum": lambda x, y: x + 2 * y,
+             "product": lambda x, y: x * y, "cubic": lambda x, y: x**3 + y**2}[p["f"]]
+        errors = qm.uncertainty.covariance(p["errors"], [[1, p["correlation"]], [p["correlation"], 1]]) if p["correlation"] else p["errors"]
+        draws = iter(p.get("draws", []))
+        got = qm.uncertainty.propagate(f, p["values"], errors, random=lambda: next(draws), **_mp(p, "method", "samples"))[name]
+        return got[p["at"]] if "at" in p else got
+    if name.startswith("fourier"):
+        F, packet = qm.conventions.fourier(p["name"], p["sign"], p["hbar"]), qm.packets.free_gaussian(p["sigma0"], p["x0"], p["k0"])
+        k = F.to_core([p["q"]], [0])["k"]
+        out = F.from_core(k, packet.phi(k))
+        assert abs(out["q"][0] - p["q"]) < 1e-15
+        return out["phi"][0]
+    kind, name = name.split(".")
+    well = getattr(qm.conventions, f"{kind}_well")(**_mp(p, "V0", "size", "layout", "zero", "m", "hbar"))
+    return getattr(well, name)(*[p[k] for k in ("n", "i", "j", "x") if k in p])
+
+
 def evaluate(qm, func, p):
     module = func.split(".")[0]
+    if module in ("uncertainty", "conventions") or func == "units.convert":
+        v = _around(qm, func.removesuffix("_re").removesuffix("_im"), p)
+        return np.imag(v) if func.endswith("_im") else np.real(v)
     if module in ("condensate1d", "coupled1d", "levels", "hubbard"):
         v = _several(qm, func.removesuffix("_re").removesuffix("_im"), p)
         return np.imag(v) if func.endswith("_im") else np.real(v)

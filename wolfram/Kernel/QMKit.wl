@@ -13,7 +13,7 @@
 BeginPackage["QMKit`"];
 
 QMKit;
-UnitsNatural; UnitsSI; UnitsEVNMFS;
+UnitsNatural; UnitsSI; UnitsEVNMFS; UnitsAtomic; UnitsLabAtom; UnitsRelativistic; UnitsScaled; UnitsRecoil; UnitsConvert;
 GridPeriodic; GridDirichlet; Grid2DPeriodic;
 WellsInfinite; WellsFinite; WellsHarmonic;
 ScatterBarrier; ScatterWell; ScatterStep; ScatterPiecewise;
@@ -41,11 +41,13 @@ FockLower; FockPoisson; FockCoherent; FockModes; FockBeamSplitter; FockFermions;
 CavityJaynesCummings;
 LevelsEvolve; LevelsFollow;
 HubbardChain; HubbardLobe;
+UncertaintyCovariance; UncertaintyPropagate;
+ConventionsConvert; ConventionsFourier; ConventionsInfiniteWell; ConventionsFiniteWell;
 
 Begin["`Private`"];
 
 Get[FileNameJoin[{DirectoryName[$InputFileName], # <> ".wl"}]] & /@
-  {"Common", "Units", "Grids", "OneDimension", "Evolve", "PhaseSpace", "Hydrogen", "Spins", "Pairs", "Paths", "Lattice", "Computing", "Atoms", "SmallSystems", "Levels", "Hubbard"};
+  {"Common", "Units", "Grids", "OneDimension", "Evolve", "PhaseSpace", "Hydrogen", "Spins", "Pairs", "Paths", "Lattice", "Computing", "Atoms", "SmallSystems", "Levels", "Hubbard", "Around"};
 
 End[];
 EndPackage[];

@@ -54,6 +54,7 @@ function evolve end
 function excited end
 function fidelity end
 function fraction end
+function from_core end
 function fugacity end
 function ground end
 function image end
@@ -99,6 +100,7 @@ function swing end
 function T end
 function T_wide end
 function teeth end
+function to_core end
 function total end
 function trace end
 function transfer end
@@ -150,5 +152,7 @@ include("fock.jl")
 include("cavity.jl")
 include("levels.jl")
 include("hubbard.jl")
+include("uncertainty.jl")
+include("conventions.jl")
 
 end

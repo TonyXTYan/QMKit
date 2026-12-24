@@ -73,8 +73,39 @@ function several(family, name, p)
     return name == "coherence" ? qm.coherence(chain, psi)[index(p)] : qm.momentum(chain, psi, p["k"])
 end
 
+"Of what goes around a formula: units, errors and conventions."
+function around(family, name, p)
+    known(x) = x isa AbstractString && x in ("SI", "EV_NM_FS", "ATOMIC", "LAB_ATOM") ? getproperty(qm.Units, Symbol(x)) : x
+    system(x) = known(x)
+    function system(x::AbstractVector)
+        x[1] == "relativistic" && return qm.Units.relativistic(x[2])
+        return x[1] == "recoil" ? qm.Units.recoil(m = x[2], k = x[3], base = known(x[4])) : qm.Units.scaled(m = x[2], length = x[3], base = known(x[4]))
+    end
+    name == "convert" && return getproperty(qm, family == "units" ? :Units : :Conventions).convert(p["value"], p["quantity"], system(p["from"]), system(p["to"]))
+    if family == "uncertainty"
+        f = Dict("well" => (L, m) -> qm.energy(qm.Wells.infinite(; L, m), 1), "tunnel" => (V0, a) -> qm.T(qm.Scatter.barrier(; V0, a), 1), "sum" => (x, y) -> x + 2y, "product" => *, "cubic" => (x, y) -> x^3 + y^2)[p["f"]]
+        c = p["correlation"]
+        errors = iszero(c) ? Float64.(p["errors"]) : qm.Uncertainty.covariance(Float64.(p["errors"]), [1 c; c 1])
+        draws = Iterators.Stateful(get(p, "draws", []))
+        got = getproperty(qm.Uncertainty.propagate(f, Float64.(p["values"]), errors; random = () -> popfirst!(draws), pick(p, :method, :samples)...), Symbol(name))
+        return haskey(p, "at") ? got[p["at"]+1] : got
+    elseif name == "fourier"
+        F = qm.Conventions.fourier(; pick(p, :name, :sign, :hbar)...)
+        k = qm.to_core(F, p["q"], 0).k
+        q, phi = qm.from_core(F, k, qm.phi(qm.Packets.free_gaussian(; pick(p, :sigma0, :x0, :k0)...), k))
+        @test abs(q - p["q"]) < 1e-15
+        return phi
+    end
+    kind, name = split(name, ".")
+    well = getproperty(qm.Conventions, Symbol(kind, "_well"))(; pick(p, :V0, :size, :layout, :zero, :m, :hbar)...)
+    return getproperty(qm, Symbol(name))(well, (p[key] for key in ("n", "i", "j", "x") if haskey(p, key))...)
+end
+
 function evaluate(func, p)
     family, name = split(func, "."; limit = 2)
+    if family in ("uncertainty", "conventions") || func == "units.convert"
+        return endswith(func, "_im") ? imag(around(family, chopsuffix(name, "_im"), p)) : real(around(family, chopsuffix(name, "_re"), p))
+    end
     if family in ("condensate1d", "coupled1d", "levels", "hubbard")
         return endswith(func, "_im") ? imag(several(family, chopsuffix(name, "_im"), p)) : real(several(family, chopsuffix(name, "_re"), p))
     end

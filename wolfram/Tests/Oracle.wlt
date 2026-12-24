@@ -30,7 +30,12 @@ part[name_, z_] := If[StringEndsQ[name, "_re"], Re[z], Im[z]]
 letter[x_, list_] := list[[x /. {"x" -> 1, "y" -> 2, "z" -> 3}]]
 masses = {"m", "hbar"};
 
-value["units", name_, p_] := StringSplit[name, "."] /. {system_, field_} :> (system /. {"SI" -> UnitsSI, "EV_NM_FS" -> UnitsEVNMFS})[field]
+system[name_] := name /. {"SI" -> UnitsSI, "EV_NM_FS" -> UnitsEVNMFS, "ATOMIC" -> UnitsAtomic, "LAB_ATOM" -> UnitsLabAtom}
+system[{"relativistic", energy_}] := UnitsRelativistic[energy]
+system[{"recoil", m_, k_, base_}] := UnitsRecoil[m, k, system[base]]
+system[{"scaled", m_, length_, base_}] := UnitsScaled[m, length, system[base]]
+value["units", "convert", p_] := UnitsConvert[p["value"], p["quantity"], system[p["from"]], system[p["to"]]]
+value["units", name_, p_] := StringSplit[name, "."] /. {of_, field_} :> system[of][field]
 well[f_, names_][name_, p_] := With[{w = with[f, p, Join[names, masses]]}, Switch[name,
   "count", w["count"], "uncertainty", w["sigma_x", p["n"]] w["sigma_p", p["n"]],
   _, w[name, Sequence @@ Lookup[p, Select[{"n", "i", "j", "x"}, KeyExistsQ[p, #] &]]]]]
@@ -156,6 +161,19 @@ value["hubbard", name_, p_] := With[{chain = with[HubbardChain, p, {"atoms", "si
   _, With[{psi = chain["evolve", UnitVector[Length[chain["states"]], 1], p["t"]]},
     If[name === "numbers", chain["numbers", psi][[p["site"] + 1]], part[name, psi[[p["at"] + 1]]]]]]]
 
+(* What goes around a formula: units, errors and conventions. *)
+known = <|"well" -> (WellsInfinite[#1, #2]["energy", 1] &), "tunnel" -> (ScatterBarrier[#1, #2]["T", 1] &), "sum" -> (#1 + 2 #2 &), "product" -> Times, "cubic" -> (#1^3 + #2^2 &)|>;
+value["uncertainty", name_, p_] := Module[{k = 0, c = p["correlation"], got},
+  got = UncertaintyPropagate[known[p["f"]], p["values"], If[c == 0, p["errors"], UncertaintyCovariance[p["errors"], {{1, c}, {c, 1}}]],
+    Sequence @@ Normal[KeyTake[p, {"method", "samples"}]], "random" -> (p["draws"][[++k]] &)][name];
+  If[KeyExistsQ[p, "at"], got[[p["at"] + 1]], got]]
+value["conventions", "convert", p_] := ConventionsConvert[p["value"], p["quantity"], p["from"], p["to"]]
+value["conventions", name : "fourier_re" | "fourier_im", p_] := With[{f = with[ConventionsFourier, p, {"name", "sign", "hbar"}]}, With[{k = f["to_core", p["q"], 0]["k"]},
+  part[name, f["from_core", k, with[PacketsFreeGaussian, p, {"sigma0", "x0", "k0"}]["phi", k]]["phi"]]]]
+value["conventions", name_, p_] := With[{names = StringSplit[name, "."]},
+  with[If[First[names] === "infinite", ConventionsInfiniteWell, ConventionsFiniteWell], p, {"V0", "size", "layout", "zero", "m", "hbar"}][
+    Last[names], Sequence @@ Lookup[p, Select[{"n", "i", "j", "x"}, KeyExistsQ[p, #] &]]]]
+
 (* A row's miss as a share of what it may be, and the rows whose miss is too large or no number at all. *)
 miss[row_] := With[{got = value[Sequence @@ StringSplit[row["func"], ".", 2], row["p"]]}, If[NumericQ[got],
   Abs[N[got - row["expected"]]] - row["atol"] - row["rtol"] Abs[row["expected"]], got]]
@@ -188,7 +206,7 @@ VerificationTest[Select[calls, #["with"] =!= <||> && Not[TrueQ[far[late[#], #] <
 (* Everything that can be asked: every function, every member, and what an object works out when it is made, except for its workings and for
    what is there only to refuse. *)
 workings = {"n_min", "kind", "cross", "smooth", "half", "kinetic", "q", "starts", "edges", "gx", "gy", "position", "momentum",
-  "whole", "bound_states", "gen", "levels", "place", "H", "g"};
+  "whole", "bound_states", "gen", "levels", "place", "H", "g", "flips"};
 refusals = {GridDirichlet, #} & /@ {"to_k", "from_k", "moments_k"};
 objects = DownValues[QMKit`Private`members][[All, 1, 1, 1]] // Cases[_Symbol?(Context[#] === "QMKit`" &)];
 everything = Join[List /@ Keys[settings] // Select[Not[MemberQ[objects, First[#]]] &],

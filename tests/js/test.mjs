@@ -116,7 +116,41 @@ function several(qm, func, p) {
   return name === "coherence" ? place(chain.coherence(psi), p.at[0] * p.sites + p.at[1]) : chain.momentum(psi, p.k);
 }
 
+/** Of what goes around a formula: units, errors and conventions. */
+function around(qm, func, p) {
+  const [module, name, more] = func.split(".");
+  if (name === "convert") {
+    const u = qm.units;
+    const own = { recoil: (m, k, base) => u.recoil({ m, k, base: u[base] }), scaled: (m, length, base) => u.scaled({ m, length, base: u[base] }), relativistic: u.relativistic };
+    const system = (given) => (Array.isArray(given) ? own[given[0]](...given.slice(1)) : ["SI", "EV_NM_FS", "ATOMIC", "LAB_ATOM"].includes(given) ? u[given] : given);
+    return qm[module].convert(p.value, p.quantity, system(p.from), system(p.to));
+  }
+  if (module === "uncertainty") {
+    const f = {
+      well: (L, m) => qm.wells.infinite({ L, m }).energy(1), tunnel: (V0, a) => qm.scatter.barrier({ V0, a }).T(1), sum: (x, y) => x + 2 * y, product: (x, y) => x * y, cubic: (x, y) => x ** 3 + y * y,
+    }[p.f];
+    const errors = p.correlation ? qm.uncertainty.covariance(p.errors, [[1, p.correlation], [p.correlation, 1]]) : p.errors;
+    const draws = (p.draws ?? []).values();
+    const got = qm.uncertainty.propagate(f, p.values, errors, { method: p.method, samples: p.samples, random: () => draws.next().value })[name === "sigma_error" ? "sigmaError" : name];
+    return "at" in p ? got[p.at] : got;
+  }
+  if (name === "fourier") {
+    const F = qm.conventions.fourier({ name: p.name, sign: p.sign, hbar: p.hbar });
+    const { k } = F.toCore([p.q], [0]);
+    const { q, phi } = F.fromCore(k, qm.packets.freeGaussian({ sigma0: p.sigma0, x0: p.x0, k0: p.k0 }).phi(k));
+    assert.ok(Math.abs(q[0] - p.q) < 1e-15);
+    return { re: phi.re[0], im: phi.im[0] };
+  }
+  const { V0, size, layout, zero, m, hbar } = p;
+  const well = qm.conventions[`${name}Well`]({ V0, size, layout, zero, m, hbar });
+  return well[{ mean_x: "meanX", x_matrix: "xMatrix" }[more] ?? more](...["n", "i", "j", "x"].filter((key) => key in p).map((key) => p[key]));
+}
+
 function evaluate(qm, func, p) {
+  if (["uncertainty", "conventions"].includes(func.split(".")[0]) || func === "units.convert") {
+    const v = around(qm, func.replace(/_(re|im)$/, ""), p);
+    return typeof v === "number" ? v : func.endsWith("_im") ? v.im : v.re;
+  }
   if (["condensate1d", "coupled1d", "levels", "hubbard"].includes(func.split(".")[0])) {
     const v = several(qm, func.replace(/_(re|im)$/, ""), p);
     return typeof v === "number" ? v : func.endsWith("_im") ? v.im : v.re;
@@ -130,7 +164,7 @@ function evaluate(qm, func, p) {
   if ("hbar" in p) mh.hbar = p.hbar;
   if (func.startsWith("units.")) {
     const [, system, field] = func.split(".");
-    return qm.units[system][field === "m_e" ? "mE" : field];
+    return qm.units[system][{ m_e: "mE", m_u: "mU", k_B: "kB" }[field] ?? field];
   }
   switch (func) {
     case "infinite.energy": return qm.wells.infinite({ L: p.L, ...mh }).energy(p.n);
@@ -1211,6 +1245,97 @@ for (const name of wanted) {
     assert.ok(maxAbsDiff(row(3), row(0)) < 1e-11);
     const mirror = { re: row(0).re.reverse().map((v) => -v), im: row(0).im.reverse().map((v) => -v) };
     assert.ok(maxAbsDiff(row(2), mirror) < 1e-11);
+  });
+
+  test(`${name}: units, by their labels, their constants and published numbers`, () => {
+    const u = qm.units;
+    const same = (got, want, rel = 1e-11) => assert.ok(Math.abs(got / want - 1) < rel, `${got}, not ${want}`);
+    const rb = u.recoil({ m: 86.909180527, k: (2 * Math.PI) / 0.780241209686, base: u.LAB_ATOM });
+    for (const system of [u.SI, u.EV_NM_FS, u.ATOMIC, u.LAB_ATOM, u.relativistic("eV"), u.relativistic("TeV"), rb, u.scaled({ m: 3, length: 0.7 })]) {
+      if (system !== rb && system.name !== "scaled") for (const q of ["mass", "length", "time", "energy", "temperature"]) same(u.convert(1, q, system, system[q]), 1);
+      for (const [field, q, unit] of [["hbar", "action", "hbar"], ["h", "action", "h"], ["c", "velocity", "c"], ["mE", "mass", "m_e"], ["mU", "mass", "u"], ["kB", [1, 2, -2, -1], "k_B"]]) {
+        same(u.convert(system[field], q, system, unit), 1);
+      }
+    }
+    same(u.convert(1, "time", u.ATOMIC, "s"), 2.4188843265864e-17, 1e-13);
+    same(u.convert(1, "length", u.relativistic("MeV"), "fm"), 197.3269804, 1e-9);
+    same(u.convert(1, "energy", rb, "h kHz"), 3.771, 1e-4);
+    assert.deepEqual([...u.convert([1, 2.5], "time", "s", "ms")], [1000, 2500]);
+    assert.deepEqual([u.NATURAL.scale, u.NATURAL.mU, ...u.NATURAL.ones], [null, null, "hbar", "m"]);
+    const c = u.convert;
+    for (const bad of [() => c(1, "energy", u.NATURAL, "eV"), () => u.scaled({ m: 1, length: 1, base: u.NATURAL }), () => u.scaled({ m: 0, length: 1 }), () => u.recoil({ m: 1, k: 1, base: "SI" }), () => u.relativistic("J"),
+      () => c(1, "length", "nm", "s"), () => c(1, "length", "furlong", "m"), () => c(1, "length", "toString", "m"), () => c(1, "length", "", "m"), () => c(1, "length", "m/", "m"), () => c(1, "frequency", "1/s/s", "Hz"), () => c(1, "length", "m^1.5", "m"),
+      () => c(1, "size", "m", "m"), () => c(1, "toString", "m", "m"), () => c(1, [1, 0], "kg", "g"), () => c(1, [0, NaN, 0, 0], "m", "m"), () => c(1, "length", null, "m"), () => c(1, "length", "^2", "m")]) assert.throws(bad, RangeError);
+  });
+
+  test(`${name}: errors through a calculation`, () => {
+    const { propagate, covariance } = qm.uncertainty;
+    let seed = 1;
+    const random = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
+    const small = propagate(Math.exp, 0, 0.05);
+    assert.equal(small.method, "derivative");
+    assert.ok(Math.abs(small.sigma - 0.05) < 1e-7 && small.sigmaError > 0.00216 && small.sigmaError < 0.00219);
+    const s = 0.8;
+    const large = propagate(Math.exp, 0, s, { random, samples: 20000 });
+    const spread = Math.sqrt(Math.exp(s * s) * Math.expm1(s * s));
+    assert.ok(large.method === "sampling" && !large.linear && Math.abs(large.sigma - spread) < 5 * large.sigmaError);
+    assert.ok(Math.abs(large.low / Math.exp(-s) - 1) < 0.03 && Math.abs(large.high / Math.exp(s) - 1) < 0.03);
+    for (const [f, x, e] of [[(x) => x * x, 0, 1], [(x, y) => x * y, [0, 0], [1, 1]], [(x) => (x > 0.5 ? 1 : 0), 0, 1]]) {
+      assert.equal(propagate(f, x, e, { random }).method, "sampling");
+      assert.equal(propagate(f, x, e, { method: "derivative" }).linear, false);
+    }
+    const root = (x) => {
+      if (x < 0) throw new RangeError("below 0");
+      return Math.sqrt(x);
+    };
+    assert.equal(propagate(root, 1, 0.6, { method: "derivative" }).sigmaError, Infinity);
+    const cov = covariance([0.1, 0.2], [[1, 0.5], [0.5, 1]]);
+    const both = propagate((x, y) => [x + y, x - y], [1, 2], cov);
+    [[0.07, -0.03], [-0.03, 0.03]].forEach((row, i) => row.forEach((v, j) => assert.ok(Math.abs(both.covariance[i][j] - v) < 1e-14)));
+    const back = propagate((a, b) => [(a + b) / 2, (a - b) / 2], both.value, both.covariance);
+    cov.forEach((row, i) => row.forEach((v, j) => assert.ok(Math.abs(back.covariance[i][j] - v) < 1e-14)));
+    const one = propagate((x) => 2 * x, 1, 0.1, { method: "sampling", random });
+    assert.deepEqual([one.linear, one.nonlinearity, one.contributions], [null, null, null]);
+    const f = (x) => x;
+    for (const bad of [() => propagate(f, 1, -1), () => propagate(f, 1, [1, 1]), () => propagate(f, [], []), () => propagate(f, NaN, 1), () => propagate(f, 1, 1, { method: "best" }), () => propagate(f, 1, 1, { tolerance: -1 }), () => propagate(f, 1, 1, { samples: 5 }),
+      () => propagate(() => ({ re: 1, im: 1 }), 1, 1), () => propagate(() => [], 1, 1), () => propagate(() => NaN, 1, 1), () => propagate((x) => (x > 1 ? [1, 1] : [1]), 1, 1), () => propagate((x, y) => x + y, [1, 1], [[1, 2], [2, 1]]),
+      () => propagate((x, y) => x + y, [1, 1], [[1, 0.5], [0, 1]]), () => propagate((x, y) => x + y, [1, 1], [[1], [0, 1]]), () => propagate(f, 1, 1, { method: "sampling", random: () => 1 }), () => covariance([1, 1], [[1, 2], [2, 1]]), () => covariance([1, 1], [[1, 0]]),
+      () => covariance([1, -1], [[1, 0], [0, 1]]), () => covariance([1, 1], [[2, 0], [0, 1]])]) assert.throws(bad, RangeError);
+    assert.throws(() => propagate(() => { throw new TypeError("mine"); }, 1, 1), /mine/);
+  });
+
+  test(`${name}: textbook conventions`, () => {
+    const { convert, fourier, infiniteWell, finiteWell } = qm.conventions;
+    const g = qm.Grid.periodic({ n: 256, length: 40, center: 0.7 });
+    const psi = qm.packets.freeGaussian({ sigma0: 1.3, x0: 0.9, k0: 1.5 }).psi(g.x);
+    for (const name of ["symmetric", "one_sided", "forward", "cycles", "momentum"]) {
+      for (const sign of [-1, 1]) {
+        const F = fourier({ name, sign, hbar: 1.7 });
+        const { q, phi } = F.fromCore(g.k, g.toK(psi));
+        let [re, im] = [0, 0];
+        g.x.forEach((x, i) => {
+          const angle = -F.scale * q[140] * x;
+          re += psi.re[i] * Math.cos(angle) - psi.im[i] * Math.sin(angle);
+          im += psi.re[i] * Math.sin(angle) + psi.im[i] * Math.cos(angle);
+        });
+        assert.ok(Math.hypot(phi.re[140] - F.factor * g.dx * re, phi.im[140] - F.factor * g.dx * im) < 1e-12 && Math.sign(F.scale) === -sign);
+        const total = phi.re.reduce((sum, v, i) => sum + v * v + phi.im[i] ** 2, 0) * Math.abs(q[1] - q[0]) * F.weight;
+        assert.ok(Math.abs(total - 1) < 1e-12);
+        const home = F.toCore(q, phi);
+        assert.ok(maxAbsDiff(home.phi, g.toK(psi)) < 1e-14 && Math.abs(home.k[3] - g.k[3]) < 1e-13);
+      }
+    }
+    assert.deepEqual(fourier({ factor: 0.5, scale: 3 }).fromCore(1.5, 0), { q: 0.5, phi: 0 });
+    const w = infiniteWell({ size: 1.6, layout: "centred" });
+    [Math.cos, Math.sin, Math.cos, Math.sin].forEach((f, i) => assert.ok(Math.abs(w.psi(i + 1, 0.3) - Math.sqrt(2 / 1.6) * f(((i + 1) * Math.PI * 0.3) / 1.6)) < 1e-14));
+    assert.ok(Math.abs(w.meanX(2)) < 1e-15 && w.xMatrix(1, 2) > 0 && w.psi(1, 0.81) === 0 && w.psi(1, [0, 0.81]).length === 2);
+    const [rim, bottom] = ["rim", "bottom"].map((zero) => finiteWell({ V0: 30, size: 0.8, layout: "half_width", zero }));
+    assert.ok(Math.abs(bottom.energy(2) - rim.energy(2) - 30) < 1e-12 && rim.energy(2) === qm.wells.finite({ V0: 30, a: 0.8 }).energy(2) && bottom.left === -0.8);
+    assert.ok(Math.abs(convert(convert(1.7, "decay", "half_life", "linewidth"), "decay", "linewidth", "half_life") - 1.7) < 1e-15);
+    for (const bad of [() => convert(1, "colour", "a", "b"), () => convert(1, "size", "radius", "width"), () => convert(1, "size", "width", "toString"), () => convert(0, "decay", "population", "lifetime"), () => fourier({ name: "mine" }), () => fourier({ sign: 0 }),
+      () => fourier({ hbar: 0 }), () => fourier({ factor: -1 }), () => fourier({ factor: NaN }), () => fourier({ scale: 0 }), () => infiniteWell({ size: 1, layout: "left" }), () => infiniteWell({ size: 0 }), () => finiteWell({ V0: 1, size: 1, zero: "top" }), () => rim.energy(99)]) {
+      assert.throws(bad, RangeError);
+    }
   });
 }
 

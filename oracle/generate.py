@@ -1437,6 +1437,192 @@ for mu, filling in [(0.41421356, 1), (0.1, 1), (0.95, 1), (1.4, 2), (2.7, 3)]:
 for mu, filling in [(1.2, 1), (0.8, 2)]:
     add("hubbard.lobe", {"mu": mu, "filling": filling}, 0, 0.0, 0.0)
 
+# --- unit systems and conversions: each unit made up from the constants in SI units, by the definition of its system -----------------------------
+light = mp.mpf("299792458")
+mu_si = mp.mpf("1.66053906892e-27")
+kb_si = mp.mpf("1.380649e-23")
+a0_si = mp.mpf("5.29177210544e-11")
+eh_si = mp.mpf("4.3597447222060e-18")
+for name, value in [("hbar", 1), ("h", 2 * pi), ("m_e", 1), ("c", light * hbar_si / (eh_si * a0_si)), ("k_B", kb_si / eh_si), ("m_u", mu_si * eh_si * a0_si**2 / hbar_si**2)]:
+    add(f"units.ATOMIC.{name}", {}, value, 1e-14)
+lab = mu_si * mp.mpf("1e-12") / mp.mpf("1e-6")         # u µm²/ms² in J
+for name, value in [("hbar", hbar_si / (lab * mp.mpf("1e-3"))), ("h", h / (lab * mp.mpf("1e-3"))), ("c", light * 1000), ("m_e", me_si / mu_si), ("k_B", kb_si * mp.mpf("1e-9") / lab), ("m_u", 1)]:
+    add(f"units.LAB_ATOM.{name}", {}, value, 1e-14)
+add("units.SI.k_B", {}, kb_si, 1e-15)
+add("units.SI.m_u", {}, mu_si, 1e-15)
+add("units.EV_NM_FS.k_B", {}, kb_si / e, 1e-14)
+add("units.EV_NM_FS.m_u", {}, mu_si * light**2 / e / c_nmfs**2, 1e-14)
+
+
+def converts(value, quantity, source, target, expected, rtol=1e-13):
+    add("units.convert", {"value": value, "quantity": quantity, "from": source, "to": target}, mp.mpf(value) * expected, rtol)
+
+
+MeV = e * mp.mpf("1e6")
+converts(1.0, "length", ["relativistic", "MeV"], "fm", hbar_si * light / MeV * mp.mpf("1e15"))
+converts(1.0, "time", ["relativistic", "GeV"], "s", hbar_si / MeV / 1000)
+converts(2.5, "temperature", ["relativistic", "eV"], "K", e / kb_si)
+converts(938.272, "mass", ["relativistic", "MeV"], "kg", MeV / light**2)
+converts(1.0, "energy", "eV", "h THz", e / h * mp.mpf("1e-12"))
+converts(3.0, "energy", "ATOMIC", "eV", eh_si / e)
+converts(-1.2, "velocity", "ATOMIC", "SI", a0_si * eh_si / hbar_si)
+converts(5.0, "acceleration", "ATOMIC", "LAB_ATOM", a0_si * (eh_si / hbar_si) ** 2)       # µm/ms² is m/s²
+converts(0.7, "force", "EV_NM_FS", "N", e / mp.mpf("1e-9"))
+converts(1.0, "momentum", "EV_NM_FS", "u m/s", e * mp.mpf("1e-6") / mu_si)                 # eV fs/nm
+converts(4.0, "frequency", "kHz", "LAB_ATOM", 1)
+converts(1.0, "wavenumber", "1/nm", "ATOMIC", a0_si * mp.mpf("1e9"))
+converts(1.0, "action", "hbar", "u um^2/ms", hbar_si / (mu_si * mp.mpf("1e-9")))
+converts(1.0, [1, 3, -2, 0], "LAB_ATOM", "J m", lab * mp.mpf("1e-6"))                      # the strength g of atoms that push each other on a line
+converts(2.0, [0, -0.5, 0, 0], "LAB_ATOM", "SI", 1000)                                     # a wave on a line
+for m, k, name, number in [(86.909180527, 8.052874, "u", mu_si), (3.0160293, 5.8, "u", mu_si)]:
+    m_si, k_si = mp.mpf(m) * number, mp.mpf(k) * mp.mpf("1e6")
+    system = ["recoil", m, k, "LAB_ATOM"]
+    e_r = (hbar_si * k_si) ** 2 / (2 * m_si)
+    converts(1.0, "energy", system, "h kHz", e_r / h / 1000)
+    converts(1.0, "velocity", system, "mm/s", e_r / (hbar_si * k_si) * 1000)               # of ħk/2m, as the mass is ½
+    converts(1.0, "temperature", system, "nK", e_r / kb_si * mp.mpf("1e9"))
+    converts(1.0, "time", system, "LAB_ATOM", hbar_si / e_r * 1000)
+    converts(1.0, "mass", system, "u", 2 * m_si / mu_si)
+for m, length, base, kg, metre in [(86.909180527, 1.5, "LAB_ATOM", mu_si, mp.mpf("1e-6")), (0.067, 20.0, "ATOMIC", hbar_si**2 / eh_si / a0_si**2, a0_si)]:
+    m_si, l_si = mp.mpf(m) * kg, mp.mpf(length) * metre
+    converts(10.0, "time", ["scaled", m, length, base], "s", m_si * l_si**2 / hbar_si)
+    converts(4.5, "energy", ["scaled", m, length, base], "J", hbar_si**2 / (m_si * l_si**2))
+    converts(1.0, "momentum", ["scaled", m, length, base], "SI", hbar_si / l_si)
+
+# --- errors carried through a calculation: derivatives by mpmath, and means of polynomials over a normal distribution by their moments -----------------
+
+
+def well_energy(L, m):
+    return mp.quad(lambda x: mp.diff(lambda y: isw_psi(L, 1, y), x) ** 2, [0, L]) / (2 * m)
+
+
+def tunnel(V0, a):
+    # Matching at both edges, for E = 1 and ħ = m = 1.
+    k, b = mp.sqrt(2), mp.sqrt(2 * (V0 - 1))
+    A = mp.matrix([[1, -1, -1, 0], [-1j * k, -b, b, 0], [0, mp.exp(b * a), mp.exp(-b * a), -mp.expj(k * a)], [0, b * mp.exp(b * a), -b * mp.exp(-b * a), -1j * k * mp.expj(k * a)]])
+    return abs(mp.lu_solve(A, mp.matrix([-1, -1j * k, 0, 0]))[3]) ** 2
+
+
+KNOWN = {"well": well_energy, "tunnel": tunnel, "sum": lambda x, y: x + 2 * y, "product": lambda x, y: x * y, "cubic": lambda x, y: x**3 + y**2}
+
+
+def spread(name, values, cov):
+    f, at = KNOWN[name], [mp.mpf(v) for v in values]
+    slope = [mp.diff(f, tuple(at), tuple(int(i == j) for j in range(len(at)))) for i in range(len(at))]
+    return slope, mp.sqrt(mp.fsum(slope[i] * slope[j] * cov[i][j] for i in range(len(at)) for j in range(len(at))))
+
+
+def product_of(errors, rho=0.0):
+    a, b = map(mp.mpf, errors)
+    return [[a * a, mp.mpf(rho) * a * b], [mp.mpf(rho) * a * b, b * b]]
+
+
+for name, values, errors, rho in [("well", [1.3, 0.7], [0.013, 0.004], 0.0), ("tunnel", [5.0, 0.5], [0.05, 0.004], 0.0), ("tunnel", [5.0, 0.5], [0.05, 0.004], -0.6),
+                                  ("sum", [1.0, 2.0], [0.3, 0.2], 0.5), ("product", [3.0, -2.0], [0.1, 0.2], 0.9), ("cubic", [1.5, 2.0], [0.02, 0.0], 0.0)]:
+    slope, sigma = spread(name, values, product_of(errors, rho))
+    p = {"f": name, "values": values, "errors": errors, "correlation": rho, "method": "derivative"}
+    add("uncertainty.sigma", p, sigma, 1e-7 if name in ("tunnel", "well") else 1e-11)
+    for i in (0, 1):
+        add("uncertainty.contributions", {**p, "at": i}, abs(slope[i]) * errors[i], 1e-7 if name in ("tunnel", "well") else 1e-11)
+# With independent errors a, b the parts of f that the tangent leaves out are, for xy, uv with u, v the errors, of mean square a²b²; and for x³ + y²,
+# 3xu² + u³ + v², of mean square 27x²a⁴ + 15a⁶ + 6xa²b² + 3b⁴.
+for name, values, errors in [("product", [3.0, -2.0], [0.1, 0.2]), ("product", [0.5, 0.2], [0.3, 0.3]), ("cubic", [1.5, 2.0], [0.2, 0.3]), ("cubic", [0.1, 2.0], [0.2, 0.3]), ("sum", [1.0, 2.0], [0.3, 0.2])]:
+    (x, y), (a, b) = map(mp.mpf, values), map(mp.mpf, errors)
+    left = {"product": a**2 * b**2, "cubic": 27 * x**2 * a**4 + 15 * a**6 + 6 * x * a**2 * b**2 + 3 * b**4, "sum": mp.mpf(0)}[name]
+    sigma = spread(name, values, product_of(errors))[1]
+    p = {"f": name, "values": values, "errors": errors, "correlation": 0.0, "method": "derivative"}
+    add("uncertainty.nonlinearity", p, mp.sqrt(left) / sigma, 1e-9)
+    add("uncertainty.sigma_error", p, mp.sqrt(left), 1e-9)
+# Samples from given draws: the normal numbers of Box and Muller, and the statistics of a short list.
+draws = [float(mp.nstr(mp.frac((i + 1) * mp.sqrt(5) / 3 + (i % 7) * mp.sqrt(2)), 12)) for i in range(48)]
+for name, values, errors, rho in [("tunnel", [5.0, 2.0], [0.2, 0.3], 0.0), ("product", [0.5, 0.2], [0.3, 0.4], -0.8)]:
+    normal = []
+    for u, v in zip(draws[::2], draws[1::2]):
+        r = mp.sqrt(-2 * mp.log(1 - mp.mpf(u)))
+        normal += [r * mp.cos(2 * pi * mp.mpf(v)), r * mp.sin(2 * pi * mp.mpf(v))]
+    a, b = map(mp.mpf, errors)
+    got = [KNOWN[name](values[0] + a * z, values[1] + b * (mp.mpf(rho) * z + mp.sqrt(1 - mp.mpf(rho) ** 2) * w)) for z, w in zip(normal[::2], normal[1::2])]
+    count, mean = len(got), mp.fsum(got) / len(got)
+    m2, m4 = (mp.fsum((g - mean) ** q for g in got) / count for q in (2, 4))
+    sigma = mp.sqrt(m2 * count / (count - 1))
+    got.sort()
+    p = {"f": name, "values": values, "errors": errors, "correlation": rho, "method": "sampling", "samples": count, "draws": draws}
+    add("uncertainty.mean", p, mean, 1e-10)
+    add("uncertainty.sigma", p, sigma, 1e-10)
+    add("uncertainty.sigma_error", p, sigma * mp.sqrt((m4 / m2**2 - 1) / (4 * count)), 1e-9)
+    for field, share in (("low", mp.ncdf(-1)), ("high", mp.ncdf(1))):
+        place = share * (count - 1)
+        i = int(mp.floor(place))
+        add(f"uncertainty.{field}", p, got[i] + (place - i) * (got[i + 1] - got[i]), 1e-9)
+
+# --- conventions: each by what defines it in a book ---------------------------------------------------------------------------------------
+
+
+def translates(quantity, source, target, value, expected, rtol=1e-13):
+    add("conventions.convert", {"value": value, "quantity": quantity, "from": source, "to": target}, expected, rtol)
+
+
+def width_where(density, share):
+    return mp.findroot(lambda x: density(x) / density(0) - share, 1)
+
+
+sigma = mp.mpf(0.8)
+dens = lambda x: mp.exp(-(x**2) / (2 * sigma**2))                   # |ψ|², whose standard deviation is σ
+translates("gaussian_width", "sigma", "fwhm", 0.8, 2 * width_where(dens, mp.mpf(1) / 2))
+translates("gaussian_width", "sigma", "waist", 0.8, width_where(dens, mp.exp(-2)))
+translates("gaussian_width", "sigma", "amplitude", 0.8, width_where(dens, mp.exp(-1)))
+translates("gaussian_width", "sigma", "exponent", 0.8, -mp.log(mp.sqrt(dens(1))))   # ψ = e^{−αx²}
+translates("gaussian_width", "exponent", "fwhm", 0.4, 2 * width_where(lambda x: mp.exp(-2 * mp.mpf(0.4) * x**2), mp.mpf(1) / 2))
+translates("gaussian_width", "fwhm", "sigma", 1.7, mp.sqrt(mp.quad(lambda x: x**2 * mp.mpf(2) ** (-4 * x**2 / mp.mpf(1.7) ** 2), [-mp.inf, 0, mp.inf])
+                                                          / mp.quad(lambda x: mp.mpf(2) ** (-4 * x**2 / mp.mpf(1.7) ** 2), [-mp.inf, 0, mp.inf])))
+translates("size", "half_width", "width", 0.6, 2 * mp.mpf(0.6))
+translates("frequency", "angular", "period", 1.7, 2 * pi / mp.mpf(1.7))
+translates("frequency", "period", "cycles", 0.3, 1 / mp.mpf(0.3))
+turn = lambda rate, t: abs(mp.expm(-1j * rate * mp.matrix([[0, 1], [1, 0]]) * t)[1, 0]) ** 2          # H = ħ·rate·σx
+flop = pi / (2 * mp.mpf(1.3))
+assert abs(turn(mp.mpf(1.3), flop) - 1) < mp.mpf("1e-30")
+translates("rabi", "half", "full", 1.3, pi / flop)                  # sin²(Ωt/2) is first 1 at π/Ω
+translates("rabi", "half", "cycles", 1.3, 1 / (2 * flop))
+translates("detuning", "atom_minus_light", "light_minus_atom", 0.4, -mp.mpf(0.4))
+translates("decay", "population", "half_life", 0.5, mp.findroot(lambda t: mp.exp(-mp.mpf(0.5) * t) - mp.mpf(1) / 2, 1))
+translates("decay", "amplitude", "population", 0.5, -mp.log(mp.exp(-mp.mpf(0.5)) ** 2))
+translates("decay", "half_life", "lifetime", 2.0, mp.quad(lambda t: t * mp.mpf(2) ** (-t / 2), [0, 10, 40, mp.inf]) / mp.quad(lambda t: mp.mpf(2) ** (-t / 2), [0, 10, 40, mp.inf]))
+line = lambda f: 1 / ((2 * pi * f) ** 2 + (mp.mpf(0.5) / 2) ** 2)   # the light of an atom that decays at the rate 0.5
+translates("decay", "population", "linewidth", 0.5, 2 * mp.findroot(lambda f: line(f) / line(0) - mp.mpf(1) / 2, 0.04))
+translates("lattice_depth", "full", "cosine", 3.0, -2 * mp.quad(lambda x: 3 * mp.sin(pi * x) ** 2 * mp.cos(2 * pi * x), [0, 1]))
+
+for name, sign, hbar, forward in [
+        ("symmetric", -1, 1.0, lambda q: (1 / mp.sqrt(2 * pi), q)), ("one_sided", -1, 1.0, lambda q: (1, q)), ("forward", -1, 1.0, lambda q: (1 / (2 * pi), q)),
+        ("cycles", -1, 1.0, lambda q: (1, 2 * pi * q)), ("momentum", -1, 1.3, lambda q: (1 / mp.sqrt(2 * pi * mp.mpf(1.3)), q / mp.mpf(1.3))), ("symmetric", 1, 1.0, lambda q: (1 / mp.sqrt(2 * pi), -q)),
+        ("momentum", 1, 1.3, lambda q: (1 / mp.sqrt(2 * pi * mp.mpf(1.3)), -q / mp.mpf(1.3)))]:
+    q = 0.35
+    size, k = forward(mp.mpf(q))
+    s0, x0, k0 = mp.mpf(0.8), mp.mpf(0.5), mp.mpf(1.1)
+    psi = lambda x: (2 * pi * s0**2) ** mp.mpf(-0.25) * mp.exp(-((x - x0) ** 2) / (4 * s0**2) + 1j * k0 * (x - x0))
+    parts("conventions.fourier", {"name": name, "sign": sign, "hbar": hbar, "q": q, "sigma0": 0.8, "x0": 0.5, "k0": 1.1},
+          size * mp.quad(lambda x: psi(x) * mp.expj(-k * x), [-15, -5, 0, 5, 15]), 1e-12, 1e-15)
+
+for size, layout, n, book in [(2.0, "centred", 1, lambda x: mp.cos(pi * x / 2)), (2.0, "centred", 2, lambda x: mp.sin(pi * x)), (2.0, "centred", 3, lambda x: mp.cos(3 * pi * x / 2)),
+                              (2.0, "centred", 4, lambda x: mp.sin(2 * pi * x)), (1.0, "half_width", 5, lambda x: mp.cos(5 * pi * x / 2)), (2.0, "from_zero", 3, lambda x: mp.sin(3 * pi * x / 2))]:
+    p = {"size": size, "layout": layout, "n": n}
+    for x in (0.3, 0.8):
+        add("conventions.infinite.psi", {**p, "x": x}, book(mp.mpf(x)), 1e-12, 1e-14)          # all of width 2, where √(2/L) is 1
+    lo = 0 if layout == "from_zero" else -1
+    slope2 = mp.quad(lambda x: mp.diff(book, x) ** 2, [lo, lo + 1, lo + 2])
+    add("conventions.infinite.energy", p, slope2 / 2, 1e-12)
+    add("conventions.infinite.mean_x", p, mp.quad(lambda x: x * book(x) ** 2, [lo, lo + 1, lo + 2]), 1e-12, 1e-14)
+    if layout == "centred" and n < 4:
+        other = {1: lambda x: mp.sin(pi * x), 2: lambda x: mp.cos(3 * pi * x / 2), 3: lambda x: mp.sin(2 * pi * x)}[n]
+        add("conventions.infinite.x_matrix", {"size": size, "layout": layout, "i": n, "j": n + 1}, mp.quad(lambda x: x * book(x) * other(x), [-1, 0, 1]), 1e-12, 1e-14)
+for V0, a, m, hb, size, layout, zero in [(10.0, 1.0, 1.0, 1.0, 1.0, "half_width", "bottom"), (10.0, 1.0, 1.0, 1.0, 2.0, "centred", "rim"), (3.0, 1.2, 0.8, 1.1, 2.4, "from_zero", "bottom")]:
+    for n, (E, parity, l) in enumerate(fsw_states(V0, a, m, hb), 1):
+        f = fsw_psi_unnorm(*map(mp.mpf, (V0, a, m, hb)), E, parity, l)
+        norm = mp.sqrt(2 * mp.quad(lambda x: f(x) ** 2, [0, mp.mpf(a), mp.mpf(a) + 5, mp.inf]))
+        p = {"V0": V0, "size": size, "layout": layout, "zero": zero, "m": m, "hbar": hb, "n": n}
+        add("conventions.finite.energy", p, E + (mp.mpf(V0) if zero == "bottom" else 0), 1e-11, 1e-13)
+        for x in (0.2, 2.9):
+            add("conventions.finite.psi", {**p, "x": x}, f(mp.mpf(x) - (mp.mpf(a) if layout == "from_zero" else 0)) / norm, 1e-10, 1e-13)
+
 out = pathlib.Path(__file__).with_name("oracle.csv")
 with out.open("w", newline="") as fh:
     w = csv.DictWriter(fh, fieldnames=["id", "func", "params", "expected", "rtol", "atol"], lineterminator="\n")
