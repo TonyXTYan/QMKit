@@ -42,6 +42,17 @@ def test_the_mean_over_all_records_is_the_master_equation(qm, efficiency):
     assert off[0] / off[1] > 5 and off[1] / off[2] > 5.5  # 8 for an error of dt³ a step
 
 
+def test_nobody_watching_and_nothing_to_watch(qm):
+    H, jumps, _, rho, psi = some(4)
+    quiet = qm.lindblad.monitor(H, jumps, 0.05, efficiency=0).step(rho, [0.3, -2.0])
+    assert np.all(quiet["record"] == 0)
+    assert np.allclose(quiet["state"], qm.lindblad.evolve(H, jumps, rho, [0.05])[0], rtol=0, atol=1e-12)
+    alone = qm.lindblad.monitor(H, [], 0.05)
+    assert np.allclose(alone.step(psi, [])["state"], alone.follow(psi, []), rtol=0, atol=1e-13)
+    after = alone.step(rho, [])["state"]
+    assert np.allclose(after, qm.lindblad.evolve(H, [], rho, [0.05])[0], rtol=0, atol=1e-12)
+
+
 def test_jumps_that_do_not_commute(qm):
     H, jumps, _, rho, _ = some(2)
     off = [np.abs(mean_step(qm.lindblad.monitor(H, jumps, dt), rho) - qm.lindblad.evolve(H, jumps, rho, [dt])[0]).max() for dt in (0.04, 0.02, 0.01)]

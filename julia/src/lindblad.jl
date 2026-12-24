@@ -238,8 +238,8 @@ function after(w::Monitor, rho, record, drive)
     half(v) = along(v -> act(G, v, w.missed), 2 * size_, v, w.dt / 2)
     rho = half(rho)
     on = findall(>(0), w.efficiency)
-    there = [(k, record[k] * w.dt / 2) for k in on[1:end-1]]    # there and back, so that the order of the jumps makes no first-order difference
-    for (k, y) in [there; [(k, record[k] * w.dt) for k in on[end:end]]; reverse(there)]
+    there = [(k, record[k] * w.dt / 2) for k in on[1:max(end - 1, 0)]]    # there and back, so that the order of the jumps makes no first-order difference
+    for (k, y) in [there; [(k, record[k] * w.dt) for k in last(on, 1)]; reverse(there)]
         rho = along(v -> act(w.kicks[k], v, ()), 2 * widest(w.kicks[k]), rho, y)
     end
     rho = half(rho)

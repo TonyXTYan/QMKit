@@ -252,8 +252,10 @@ VerificationTest[Module[{h = {{0.4, 0.3 - 0.2 I}, {0.3 + 0.2 I, -0.4}}, l = {{0.
     off = Table[With[{m = LindbladMonitor[h, {l}, dt, 0.7, {f}]}, Max[Abs[Total[#[[2]] m["step", rho, #[[1]], 0.6]["state"] & /@ rule] - First[LindbladEvolve[h + 0.6 f, {l}, rho, {dt}]]]]], {dt, {0.2, 0.1}}];
     watch = LindbladMonitor[h, {l, 0.4 f}, 0.05]; out = watch["step", {1, 2 I}, {0.4, -1.1}];
     {off[[2]] < 10^-4 && off[[1]]/off[[2]] > 5, near[Norm[out["state"]], 1, 10^-13], near[watch["follow", {1, 2 I}, out["record"]], out["state"], 10^-13],
-     near[watch["step", DensityPure[{1, 2 I}], {0.4, -1.1}]["state"], DensityPure[out["state"]], 10^-12]}],
-  {True, True, True, True}, TestID -> "watched all the time, on average and in one run"]
+     near[watch["step", DensityPure[{1, 2 I}], {0.4, -1.1}]["state"], DensityPure[out["state"]], 10^-12],
+     near[LindbladMonitor[h, {l, f}, 0.1, 0]["step", rho, {1, -1}]["state"], First[LindbladEvolve[h, {l, f}, rho, {0.1}]], 10^-12],    (* nobody watching *)
+     near[LindbladMonitor[h, {}, 0.1]["step", {1, 2 I}, {}]["state"], MatrixExp[-0.1 I h] . {1, 2 I}/Sqrt[5], 10^-12]}],
+  {True, True, True, True, True, True}, TestID -> "watched all the time, on average and in one run"]
 VerificationTest[Module[{o = FeedbackOscillator[k, e, q, w, m, h], v, positive = {k > 0, 0 < e < 1, q > 0, w > 0, m > 0, h > 0}, c, s, drift, noise},
     v = o["variances"]; c = o["control", g, r]; s = {{c["wander"]["xx"], c["wander"]["xp"]}, {c["wander"]["xp"], c["wander"]["pp"]}};
     drift = {{0, 1/m}, {-m (w^2 + r), -g}}; noise = 2 Sqrt[e k] {v["xx"], v["xp"]};
