@@ -319,7 +319,7 @@ check("a row of vortices 2 apart moves one at the distance d by (π/2)cot(πd/2)
 
 # 10. A CAMERA THAT LOOKS NOW AND THEN ------------------------------------------------------------------------------------------------------------------
 # `steadyGains`. Between two looks the wave swings freely. A picture has the noise N, and after it the light kicks the rate by J. X, Q and S are the
-# variances of what the filter has wrong before a look; everything is written with ρ, by which that shrinks from look to look.
+# variances of what the filter has wrong before a look; everything is written with ρ, the size of the poles, so that it dies out as ρʲ over j looks.
 shr, sn, N_ = sp.symbols("rho s N", positive=True)
 cs = sp.Symbol("c", real=True)
 on_circle = lambda e: sp.rem(sp.numer(sp.together(e)), cs**2 + sn**2 - 1, cs)            # with c² + s² = 1
@@ -335,7 +335,7 @@ fly = sp.Matrix([[cs, sn / om], [-om * sn, cs]])
 before, keep = sp.Matrix([[X_, Q_], [Q_, S_]]), sp.Matrix([[1 - K1, 0], [-K2, 1]])
 check("the gains of `steadyGains` are those at which the Kalman filter stands still from look to look (proved in lean/)", X_ / (X_ + N_) - K1, Q_ / (X_ + N_) - K2,
       *(on_circle(e) for e in fly * (keep * before + sp.diag(0, kicks)) * fly.T - before))
-check("what the filter has wrong shrinks by ρ from look to look: its poles have the product ρ² and the sum 2ρc/h (proved in lean/)",
+check("what the filter has wrong dies out as ρʲ over j looks: its poles have the product ρ² and the sum 2ρc/h, so both have the size ρ (proved in lean/)",
       on_circle((keep * fly).det() - shr**2), on_circle((keep * fly).trace() - 2 * shr * cs / high_))
 small = (sqrt(om**4 + g**2) - om**2) / 2                      # b/2, which is (h² − 1)/τ² for short τ, since s is ωτ and m is (known·τ²/2)² there
 check("for looks in quick succession the gains are √(2b)·τ and b·τ, b = √(ω⁴ + known²) − ω²", small * (small + om**2) - g**2 / 4,

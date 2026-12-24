@@ -13,7 +13,8 @@ then kicks the rate, by `J` in the mean square. `X`, `C` and `V` are the varianc
 together, and of the rate. With `c = cos ωτ` and `s = sin ωτ`:
 
 * `steadyGains_rest` : with the gains of the code the three stay as they are from look to look, and they are variances that can be.
-* `error_shrinks` : what the filter has wrong shrinks by exactly `ρ < 1` from look to look, but for new noise, however strong the light is.
+* `error_shrinks` : but for new noise, what the filter has wrong dies out as `ρʲ` over `j` looks, `ρ < 1`, however strong the light is. That is the size of both eigenvalues,
+  not a bound for each look: from one look to the next an error may grow.
 * `error_alone` : and it does so whatever the loop does, because the filter reckons with the push that has stood still since the last look.
 * `camera_loop` : so the loop with a camera cools a wave up to the same `Γ` as one that knows the rate.
 
@@ -182,7 +183,8 @@ theorem steadyGains_rest {ω c s N J : ℝ} (hω : 0 < ω) (hs : s ≠ 0) (hcs :
 /-- What the filter has wrong after one look is this times what it had wrong after the one before. -/
 noncomputable def passes (ω c s K L : ℝ) : Matrix (Fin 2) (Fin 2) ℝ := left K L * swing ω c s
 
-/-- **An error shrinks by `ρ` from look to look:** both factors of `passes` have the size `ρ`, which is below 1 in light of any strength. -/
+/-- **An error dies out as `ρʲ` over `j` looks:** both eigenvalues of `passes` have the size `ρ`, which is below 1 in light of any strength. A single look may still lengthen
+an error, since `passes` is not normal. -/
 theorem error_shrinks {ω m c s : ℝ} (hω : 0 < ω) (hs : s ≠ 0) (hcs : c ^ 2 + s ^ 2 = 1) (hm : 0 < m) {z : ℂ}
     (h : ((passes ω c s (gainPlace m c s) (gainRate ω m c s)).map ((↑) : ℝ → ℂ)).charpoly.IsRoot z) :
     ‖z‖ = shrink m c s ∧ shrink m c s < 1 := by

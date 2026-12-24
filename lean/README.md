@@ -38,10 +38,10 @@ Everything is about the formulas, in exact arithmetic, with no `sorry` and no ax
 | Sound under the loop fades as `e^{−Γt}`; an answer `T` late damps at `Γ cos ωT` to first order in `Γ` | `FluidLoop.fades`, `FluidLoop.fades_within`, `FluidLoop.late_rate` | the same |
 | A loop that looks every `τ` and holds its answer cools a wave exactly up to a certain `Γ`, given in closed form, whether it takes the rate from two looks or knows it | `FluidLoop.look_limit`, `FluidLoop.look_never`, `FluidLoop.followed_fades` | `fastestFading`, and `fastest_fading` of `fluid.gas` |
 | Light that is only on or off, by the sign of `∂n/∂t` at each place itself, takes energy out at any strength, if it answers at once | `FluidLoop.switch_cools` | `cool` with `switched` |
-| A loop with a camera that looks every `τ`: its gains are those at which the Kalman filter stands still, for light of any strength | `Camera.steadyGains_rest` | `steadyGains` |
-| What that filter has wrong shrinks by a fixed `ρ < 1` from look to look, so filter and loop together cool a wave exactly up to the limit of a loop that knows the rate | `Camera.error_shrinks`, `Camera.error_alone`, `Camera.camera_loop` | `cool` with `camera` |
+| A loop with a camera that looks every `τ`: its gains are those at which the Kalman filter stands still, for light of any strength above 0, some noise, and `ωτ` no multiple of `π` | `Camera.steadyGains_rest` | `steadyGains` |
+| But for new noise, what that filter has wrong is multiplied at every look by a matrix whose eigenvalues both have the size `ρ < 1`. So it dies out in the long run, though it may grow from one look to the next, and filter and loop together cool a wave exactly up to the limit of a loop that knows the rate | `Camera.error_shrinks`, `Camera.error_alone`, `Camera.camera_loop` | `cool` with `camera` |
 | With a camera that looks all the time, its gains are those of the settled filter of `feedback.oscillator` | `FluidLoop.camera_gains` | the same |
-| Flow along `k`, flow across it and quantum pressure add up to the kinetic energy | `Fluid.along_across`, `Fluid.flow_and_pressure` | `spectra` |
+| Flow along `k`, flow across it and quantum pressure add up to the kinetic energy, where `ψ` is not 0 and for the slopes that are put in | `Fluid.along_across`, `Fluid.flow_and_pressure` | `spectra` |
 
 ## What is not
 
@@ -54,6 +54,8 @@ Everything is about the formulas, in exact arithmetic, with no `sorry` and no ax
 - **From the master equation to the filter.** That a watched oscillator stays Gaussian, and that its means and variances obey the equations
   that `Feedback.lean` starts from, needs Itô's calculus, which Mathlib does not have yet. SymPy derives it instead. "Holds a steady state" means here that the
   averages of `x²`, `p²` and `xp` of the estimates stand still, by those equations. That the filter's equation has a solution is taken for granted.
+- **That the spectra hold all the energy of a state on the grid.** `flow_and_pressure` is about one place where `ψ ≠ 0`, and any slope there. The code gives the shortest wave of the grid, two points long, no slope, but its
+  full `k²` in a step and in `energy`. So `ψ = (−1)ⁱ` has kinetic energy and empty spectra. The rings also stop at the edge of the grid and leave out its corners. In a fluid that the grid resolves neither holds much: 0.4% of the kinetic energy for two vortices and some sound on 64 × 64 points.
 - **How far off a step of `monitor` is.** SymPy finds the order of the mean error on small systems with fractions for entries, and nothing bounds its size.
 - **From the Gross–Pitaevskii equation to sound.** `FluidLoop.lean` starts from `n̈ = −ω²n − k²V` for a small wave, and `ripple` is the step for one. SymPy derives both.
   Nothing bounds what waves of a finite height add to that. That the equations have a solution is taken for granted, and the loop has no greatest depth here.
