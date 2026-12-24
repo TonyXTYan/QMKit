@@ -202,7 +202,7 @@ path/to/texcast/tools/texcast -m slides -H examples/texcast/qmkit-slides.tex
 
 ## Writing a demo
 
-A file in `demos/` that ends in `export default define({ … })`, and a line for it in each list in `demos/all.js`. Its card in the grid and its
+A file in `demos/`, called by the demo's name, that ends in `export default define({ … })`, and a line for it in each list in `demos/all.js`. Its card in the grid and its
 page, with its picture, controls, figures and notes, are made from that: no page is edited by hand. Then record its thumbnail with
 `node tools/thumbs.mjs --with /tmp/thumbs <name>` (the top of that file says what it needs) and commit the two files it writes. Until
 then the grid shows a still, and `tools/check_all.sh` fails. `demos/bell.js` is the pattern for a picture drawn in 2D, and
@@ -277,6 +277,12 @@ A note is `{ body, pitch, to, seconds, loud, side, t, after }`: `"tone"`, `"tick
 die away; 0.2 for an ordinary loudness; −1 for left to 1 for right; when it came, on the demo's clock; and seconds to wait after that. Only `pitch`
 is needed. `demos/kit/effects.js` makes the samples from sines, `mix()` there puts notes together without a page, and
 `demos/bell.js` is the pattern. `tests/js/sound.test.mjs` checks every demo's notes.
+
+**What a page loads.** On the site a page loads its own demo and no other: `demos/open.js` finds the file by the demo's name, and so does
+the worker. `tools/ahead.mjs` names all the scripts in the head of the page, so that they come at once. What few visits need is fetched when it is
+asked for: what makes films, and the library in Rust. So keep out of a demo's file whatever would bring another demo along. What two of them
+share goes in a file that is neither, as `demos/slits.js` and `demos/table.js` do. `mount("tunnelling")` from `demos/index.js`, and `dist/qmkit-demos.js`, still have every
+demo. `node tests/js/gallery.test.mjs` fails if a page grows past 230 KB of compressed scripts.
 
 **The simulation** is any object with `t`, `advance(by)` and `frame()`. `frame()` returns plain data, which is all that pictures and
 `tell` ever see. It may also have

@@ -15,9 +15,9 @@ const LICENCE = readFileSync(resolve(root, "LICENSE"), "utf8").trimEnd().split("
 
 // A worker cannot be started from a file here, so it is started from this script's own text.
 const THREAD = `
-import { find } from "../all.js";
+import { knows } from "./known.js";
 export function worker(demo) {
-  if (typeof Worker === "undefined" || typeof Blob === "undefined" || find(demo.name) !== demo) return null;
+  if (typeof Worker === "undefined" || typeof Blob === "undefined" || !knows(demo)) return null;
   const url = URL.createObjectURL(new Blob(["(" + BUNDLE + ")()"], { type: "text/javascript" }));
   try {
     return new Worker(url);
@@ -28,8 +28,19 @@ export function worker(demo) {
   }
 }`;
 
-// Nor are there files beside this one.
-const WHERE = `export const bytes = async () => { throw new Error("this one script has only JavaScript in it, not the Rust version"); };`;
+// Nor are there files beside this one, so nothing in it can be fetched later: every demo is in it, and all that they may need.
+const WHERE = `
+import * as glue from "../../rust/qmkit-wasm/js/qmkit_wasm.js";
+import * as card from "../../js/qmkit-webgpu.js";
+export const bytes = async () => { throw new Error("this one script has only JavaScript in it, not the Rust version"); };
+export const rust = async () => glue;
+export const webgpu = async () => card;`;
+const LATER = `
+import * as it from "./film.js";
+export const film = async () => it;`;
+const OPEN = `
+import { find } from "./all.js";
+export const open = async (name) => find(name);`;
 
 function bundle(entry, name, note, { swap = {}, also = [] } = {}) {
   const order = [];
@@ -84,7 +95,7 @@ function bundle(entry, name, note, { swap = {}, also = [] } = {}) {
 
 const made = {
   "dist/qmkit-demos.js": bundle("demos/bundle.js", "QMKitDemos", "QMKit's demos as one plain script: window.QMKitDemos, and TeXCast components on a TeXCast deck.", {
-    swap: { "demos/kit/thread.js": THREAD, "demos/kit/where.js": WHERE }, also: ["demos/kit/worker.js"],
+    swap: { "demos/kit/thread.js": THREAD, "demos/kit/where.js": WHERE, "demos/kit/later.js": LATER, "demos/open.js": OPEN }, also: ["demos/kit/worker.js"],
   }),
   "dist/qmkit.js": bundle("js/qmkit.js", "QMKit", "QMKit as one plain script: window.QMKit."),
 };
