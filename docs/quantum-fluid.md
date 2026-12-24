@@ -130,7 +130,7 @@ g = 2√η·κ·n·k²·e^(−k²·blur²) for n atoms to ξ². That fails in st
 
 h² − 1 = (m − s² + √(s⁴ + 2m(1 + c²) + m²))/2, ρ = h − √(h² − 1),
 
-and the place is put right by 1 − ρ² of what a picture shows it to be off, the speed by 2ρcω(h² − 1)/(sh). An error shrinks by ρ < 1 from look to look, however strong the light. What stays put for 40 ξ/c, such as the holes of
+and the place is put right by 1 − ρ² of what a picture shows it to be off, the speed by 2ρcω(h² − 1)/(sh). An error dies out as ρʲ over j looks, with ρ < 1 however strong the light, though from one look to the next it can grow. What stays put for 40 ξ/c, such as the holes of
 vortices, is left out (`still`). `trust` makes the filter go more by its pictures than is best, or less, `memory` is the longest time that it averages over, and `kick` is how many times as hard as it must
 the light kicks the atoms. A filter that is told to believe noise, by a large `trust` or a short
 `memory`, makes a loop that shakes the fluid with that noise. As it should be, the loop leaves less energy in the fluid than the light puts in at any strength of the light. The tests check that, compare the gains with the filter's equation, solved step by step, and compare the warmth of the waves with the solution for a single oscillator that is watched and steered.
@@ -431,7 +431,7 @@ them in Rust (`rust/qmkit-rows`), which does the same sums in the same order. So
 `const rows = await rowsFrom(bytes)`, where `bytes` are those of `rows-simd.wasm` from `tools/build_wasm.sh`, it is `new Fluid({ n: 256, box: 236, rows: rows(256) })`.
 
 On a graphics card (`fluid.lend(card)`, `await fluid.runOn(steps)`) the steps and the loop stay there, and ψ comes back for every look at the vortices. The card counts in single
-precision, and after 44 steps ψ is off by 5·10⁻⁶ with beams, a loop or a late one. The loop's `work` is not added up there. The loop with a camera and the warm cloud are worked out on the processor even then.
+precision, and after 44 steps ψ is off by 5·10⁻⁶ with beams, a loop or a late one. A loop that is changed while it runs goes on there as it does here, from the last look and with the same potential until the next. The loop's `work` is not added up there. The loop with a camera and the warm cloud are worked out on the processor even then.
 Milliseconds a step on one core of a server, with a loop that looks every two steps, and in brackets with all that the demo measures on the way:
 
 | Points | JavaScript | Rust |
@@ -450,7 +450,7 @@ The demo takes a graphics card where there is one, and otherwise tries Rust agai
 
 ## Tests
 
-The library's part is held to the same reference values in every language, from sums over waves written out in full in [`oracle/generate.py`](../oracle/generate.py) without a fast transform, and to what has to hold for any fluid: the energies by scale add up to `energy`, the flow between scales to its rate of change, and the loop leaves vortices alone.
+The library's part is held to the same reference values in every language, from sums over waves written out in full in [`oracle/generate.py`](../oracle/generate.py) without a fast transform, and to what has to hold for any fluid: the energies by scale add up to `energy` but for the shortest waves, in the corners of the grid outside the last ring (0.4% of the kinetic energy for two vortices in a box on 64 × 64 points), the flow between scales to its rate of change, and the loop leaves vortices alone.
 `node tests/js/quantum-fluid.test.mjs` compares the steps, the spectra and the flow between scales with `tests/reference/fluid.py`, written apart from the module with NumPy, and the physics with what is known: the frequency of sound, its fading and growing in the
 loop, the speed of a pair of vortices between walls, the spectrum of a core, the warmth of waves under a camera, and energy, atoms and the budget between scales, which have to add up.
 
