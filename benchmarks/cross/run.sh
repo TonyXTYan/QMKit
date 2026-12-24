@@ -9,6 +9,9 @@ out="$root/benchmarks/cross/results"
 mkdir -p "$out"
 cd "$root"
 
+# Drop last run's optional outputs so a skipped track cannot reuse them.
+rm -f "$out/wasm.json" "$out/rust.json" "$out/rust-python.json" "$out/julia.json" "$out/gpu.json" "$out/scars.json"
+
 python3 benchmarks/cross/python.py --track qmkit --repeats "$repeats" --warmups "$warmups" > "$out/python.json"
 node benchmarks/cross/node.mjs qmkit.js "$repeats" "$warmups" > "$out/js.json"
 
@@ -34,7 +37,10 @@ else
 fi
 
 node benchmarks/cross/scars.mjs "$repeats" "$warmups" > "$out/scars.json"
-WEBGPU_MODULE="${WEBGPU_MODULE:-webgpu}" node benchmarks/cross/gpu.mjs "$repeats" "$warmups" > "$out/gpu.json" || echo "GPU benchmark did not run" >&2
+if ! WEBGPU_MODULE="${WEBGPU_MODULE:-webgpu}" node benchmarks/cross/gpu.mjs "$repeats" "$warmups" > "$out/gpu.json"; then
+  rm -f "$out/gpu.json"
+  echo "GPU benchmark did not run" >&2
+fi
 
 files=("$out/python.json" "$out/js.json")
 [[ -f "$out/wasm.json" ]] && files+=("$out/wasm.json")

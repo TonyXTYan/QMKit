@@ -1,6 +1,8 @@
 # Cross-language QMKit benchmark: the Julia package.
 using FFTW
+using LinearAlgebra
 FFTW.set_num_threads(1)
+BLAS.set_num_threads(1)
 
 ROOT = abspath(joinpath(@__DIR__, "..", ".."))
 push!(LOAD_PATH, joinpath(ROOT, "julia", "src"))
@@ -178,11 +180,10 @@ end
 
 for (n, steps) in ((128, 80), (256, 80))
     grid, gas, V, psi = fluid_start(n)
-    stepper = qm.Evolve2D.split_step(grid, V, 0.25; g = 1)
     measure("fluid_evolve", Dict("n" => n, "dt" => 0.25, "steps" => steps),
-        () -> qm.step(stepper, psi, steps),
+        () -> qm.step(qm.Evolve2D.split_step(grid, V, 0.25; g = 1), psi, steps),
         value -> Dict("energy" => qm.energy(gas, value; V), "vortices" => length(qm.vortices(gas, value)), "norm" => grid.dA * sum(abs2, value)))
-    evolved = qm.step(stepper, psi, steps)
+    evolved = qm.step(qm.Evolve2D.split_step(grid, V, 0.25; g = 1), psi, steps)
     measure("fluid_spectra", Dict("n" => n),
         () -> qm.spectra(gas, evolved),
         out -> Dict("sound" => sum(out.sound), "vortical" => sum(out.vortical), "rings" => length(out.k)))
@@ -203,6 +204,7 @@ println(json(Dict(
     "cpu" => Sys.CPU_NAME,
     "warmups" => warmups,
     "repeats" => repeats,
-    "fftw_threads" => 1,
+    "fftw_threads" => FFTW.get_num_threads(),
+    "blas_threads" => BLAS.get_num_threads(),
     "rows" => rows,
 )))

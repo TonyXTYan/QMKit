@@ -14,12 +14,12 @@ Input preparation is outside the clock, except where a public call builds its ow
 | `eigen1d_box`, `eigen2d_box` | lowest eigenpairs of a box |
 | `rectangular_barrier` | 120 piecewise transmissions |
 | `bragg_square` | one square Bragg pulse |
-| `fluid_evolve` | 80 Gross–Pitaevskii steps of a 48-vortex fluid |
+| `fluid_evolve` | construct the stepper, then 80 Gross–Pitaevskii steps of a 48-vortex fluid |
 | `fluid_spectra` | energy spectra of that evolved fluid |
 | `scars_*` | 500 states of the stadium or the circle, JavaScript only |
 | `gpu_free2d` | the same 2D packet on JavaScript, WASM and WebGPU |
 
-Python and Julia pin BLAS/FFTW to one thread. Compare only runs from the same machine and the same repeat policy.
+Python pins BLAS to one thread. Julia pins both BLAS and FFTW to one thread. Compare only runs from the same machine and the same repeat policy. A skipped optional track is left out of that run's report.
 
 ## Reproduce
 

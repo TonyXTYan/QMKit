@@ -209,16 +209,15 @@ fn main() {
             Vortex { x: place(0.7548776662466927), y: place(0.5698402909980532), sign: if i % 2 == 1 { 1 } else { -1 } }
         }).collect();
         let psi = gas.settle(&gas.imprint(&still, &vortices, side).unwrap(), &walls, 2.0).unwrap();
-        let stepper = Split2::new(&grid, &walls, 0.25, 1.0, 1.0, None, None).unwrap().with_push(1.0).unwrap();
         measure(&mut rows, "fluid_evolve", format!("{{\"n\": {n}, \"dt\": 0.25, \"steps\": {steps}}}"), warmups, repeats, || {
-            stepper.step(&psi, steps, None).unwrap()
+            Split2::new(&grid, &walls, 0.25, 1.0, 1.0, None, None).unwrap().with_push(1.0).unwrap().step(&psi, steps, None).unwrap()
         }, |value| {
             let energy = gas.energy(value, Some(&walls)).unwrap();
             let vortices = gas.vortices(value, None).unwrap().len();
             let norm = value.iter().map(|z| z.norm_sqr()).sum::<f64>() * grid.da();
             format!("{{\"energy\": {}, \"vortices\": {}, \"norm\": {}}}", json_num(energy), vortices, json_num(norm))
         });
-        let evolved = stepper.step(&psi, steps, None).unwrap();
+        let evolved = Split2::new(&grid, &walls, 0.25, 1.0, 1.0, None, None).unwrap().with_push(1.0).unwrap().step(&psi, steps, None).unwrap();
         measure(&mut rows, "fluid_spectra", format!("{{\"n\": {n}}}"), warmups, repeats, || {
             gas.spectra(&evolved, None).unwrap()
         }, |out| {
