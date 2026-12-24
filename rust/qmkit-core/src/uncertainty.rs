@@ -532,6 +532,9 @@ pub fn propagate(
         .iter()
         .map(|x| finite(&mut f, x))
         .collect::<Result<_>>()?;
+    if rows.iter().any(|row| row.len() != value.len()) {
+        return invalid("f must give as many numbers each time");
+    }
     let s = statistics(&rows)?;
     Ok(Propagated {
         value,
@@ -565,6 +568,18 @@ mod tests {
         .unwrap();
         assert_eq!((got.method, got.linear), (Method::Derivative, Some(true)));
         assert!((got.sigma[0] - 0.5).abs() < 1e-12);
+    }
+
+    #[test]
+    fn f_has_to_give_as_many_numbers_each_time() {
+        let sampling = Options {
+            method: Method::Sampling,
+            ..Options::default()
+        };
+        let f = |x: &[f64]| Ok(vec![0.0; if x[0] == 1.0 { 1 } else { 2 }]);
+        for (errors, options) in [([0.1], Options::default()), ([0.1], sampling)] {
+            assert!(propagate(f, &[1.0], Errors::Independent(&errors), options, || 0.3).is_err());
+        }
     }
 
     #[test]
