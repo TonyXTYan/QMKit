@@ -13202,6 +13202,413 @@ function chart(c, { frame: { profile, reach }, params: { spread }, w, h, theme }
 return { default: it_, MAP, scales, pulseOf, classes, quick, transferred, outcome, solve, bestMirror, Bragged, detail };
 })();
 
+// demos/calm-condensate.js
+const m_demos_calm_condensate_js = (() => {
+// A condensate that sloshes and breathes in its trap, watched by a camera through weak light. A loop takes the slosh and the breathing out of the noisy
+// pictures, and tilts and squeezes the trap against them. The light that makes the pictures also shakes every atom, so it can be too much.
+
+const { STORY, choice, define, range } = m_demos_kit_define_js;
+const { count, polyline } = m_demos_kit_draw_js;
+const { canvas, surface } = m_demos_kit_pictures_js;
+const { qm } = m_demos_kit_qm_js;
+
+/** Pictures to a turn of the trap, and steps of the wave to a picture. Everything here has ħ = m = ω = 1. */
+const STEPS = 48;
+const FINER = 10;
+const DT = (2 * Math.PI) / STEPS;
+const N = 128;
+const HALF = 12; // of the grid, in x₀
+const PIXELS = 64;
+const ROWS = 2; // of the river to each picture
+const LONG = 4.5; // turns of it
+const ACROSS = 8.5; // half of what shows
+const TURN = 4.4; // the length of one turn on the floor
+const RELIEF = 4.2;
+const STRIPES = 2; // to a turn, in the colour of a condensate at rest
+const MOST = { tilt: 1.6, squeeze: 0.7 }; // that the trap can be tilted, in ħω/x₀, and squeezed, as a share of itself
+
+const add = (a) => a.reduce((s, v) => s + v, 0);
+
+/** The condensate at rest, and what the loop knows of its shape: the camera's picture of it, and how that changes if it moves or swells. */
+class Rest {
+  constructor({ push, blur }) {
+    this.grid = qm.Grid.periodic({ n: N, length: 2 * HALF });
+    const { x, dx } = this.grid;
+    this.V = Float64Array.from(x, (v) => (v * v) / 2);
+    this.found = qm.solve1d.condensate({ V: this.V, grid: this.grid, g: push });
+    this.psi = Float64Array.from(this.found.psi.re ?? this.found.psi);
+    this.energy = energyOf({ re: this.psi, im: new Float64Array(N) }, this.grid, push);
+    const { kinetic, trap, meeting } = this.energy;
+    this.square = 2 * trap; // ⟨x²⟩
+    // The shape keeps while it swells by 1 + b, to first order, which gives the frequency: 2 for a gas that ignores itself, √3 for a hard-pushing one.
+    this.breath = Math.sqrt((6 * kinetic + 2 * meeting + 2 * trap) / (2 * trap));
+    this.blur = blur;
+    const wide = Math.ceil((4 * blur) / dx);
+    const kernel = Array.from({ length: 2 * wide + 1 }, (_, i) => Math.exp(-(((i - wide) * dx) ** 2) / (2 * blur * blur)) / (blur * Math.sqrt(2 * Math.PI)));
+    this.kernel = kernel;
+    this.blurred = (v) => Float64Array.from({ length: N }, (_, i) => {
+      let s = 0;
+      for (let k = -wide; k <= wide; k++) s += kernel[k + wide] * v[(i + k + N) % N];
+      return s * dx;
+    });
+    this.seen = this.blurred(this.psi.map((v) => v * v));
+    this.slope = this.seen.map((_, i) => (this.seen[(i + 1) % N] - this.seen[(i + N - 1) % N]) / (2 * dx));
+    this.pixels = Float64Array.from({ length: PIXELS }, (_, i) => -HALF + ((i + 0.5) * 2 * HALF) / PIXELS);
+    // How sharply light of strength κ = 1 tells a shift of one atom's worth from none, and a swelling.
+    const steep = (f) => add(Array.from(x, (v, i) => f(v, i) ** 2)) * dx;
+    this.shift = steep((_, i) => this.slope[i]);
+    this.swell = steep((v, i) => this.seen[i] + v * this.slope[i]);
+    /** The energy that light of strength κ gives each atom in a unit of time is κ times this. */
+    this.kick = 1 / (8 * Math.sqrt(Math.PI) * blur ** 3);
+  }
+  /** Picture, slope and swelling at a place, for a cloud at X that has swollen by 1 + b. */
+  at(place, X, b) {
+    const u = (place - X) / (1 + b);
+    const s = (u + HALF) / this.grid.dx;
+    if (s < 0 || s >= N - 1) return [0, 0, 0];
+    const i = Math.floor(s);
+    const f = s - i;
+    const n = this.seen[i] * (1 - f) + this.seen[i + 1] * f;
+    const d = this.slope[i] * (1 - f) + this.slope[i + 1] * f;
+    return [n / (1 + b), -d / (1 + b) ** 2, -(n + u * d) / (1 + b) ** 2];
+  }
+}
+/** The parts of the energy per atom, and of those that are motion of the whole: ⟨x⟩, ⟨p⟩ and how it swells. */
+function energyOf({ re, im }, { x, dx }, g) {
+  let [sum, X, P, trap, meeting] = [0, 0, 0, 0, 0];
+  for (let i = 0; i < N; i++) {
+    const n = (re[i] ** 2 + im[i] ** 2) * dx;
+    sum += n;
+    X += n * x[i];
+    trap += (n * x[i] ** 2) / 2;
+    meeting += (n * n * g) / (2 * dx);
+  }
+  let [kinetic, stretch] = [0, 0];
+  const [ur, ui] = slopeOf(re, im, dx);
+  for (let i = 0; i < N; i++) {
+    kinetic += ((ur[i] ** 2 + ui[i] ** 2) * dx) / 2;
+    const j = (re[i] * ui[i] - im[i] * ur[i]) * dx;
+    P += j;
+    stretch += j * x[i];
+  }
+  X /= sum;
+  return { X, P: P / sum, kinetic, trap, meeting, all: kinetic + trap + meeting, square: (2 * trap) / sum - X * X, stretch: stretch / sum - X * (P / sum) };
+}
+/** dψ/dx by differences to the eighth order. */
+function slopeOf(re, im, dx) {
+  const c = [4 / 5, -1 / 5, 4 / 105, -1 / 280].map((v) => v / dx);
+  const one = (f) => Float64Array.from({ length: N }, (_, i) => c.reduce((s, v, k) => s + v * (f[(i + k + 1) % N] - f[(i - k - 1 + N) % N]), 0));
+  return [one(re), one(im)];
+}
+
+/** κ of the light, from the quanta that it gives each atom in a turn. */
+const lightOf = (quanta, rest) => quanta / (2 * Math.PI * rest.kick);
+
+class Calming {
+  t = 0;
+  count = 0;
+  crossings = [];
+  constructor(params, { random }) {
+    this.random = random;
+    this.rest = new Rest(params);
+    const { grid, V, psi } = this.rest;
+    this.wave = qm.evolve1d.splitStep({ grid, V, dt: DT / FINER, g: params.push });
+    this.#take(params);
+    // It starts off the middle, and squeezed or stretched.
+    const { slosh, breath } = params;
+    const X = (random() < 0.5 ? -1 : 1) * slosh;
+    const b = 1 + breath / 100;
+    const shape = Float64Array.from(grid.x, (x) => {
+      const s = ((x - X) / b + HALF) / grid.dx;
+      const i = Math.floor(s);
+      return s < 0 || s >= N - 1 ? 0 : (psi[i] * (1 - s + i) + psi[i + 1] * (s - i)) / Math.sqrt(b);
+    });
+    const size = 1 / Math.sqrt(add(shape.map((v) => v * v)) * grid.dx);
+    this.psi = { re: shape.map((v) => v * size), im: new Float64Array(N) };
+    // The loop knows no more than that it may be anywhere near.
+    const mass = params.atoms;
+    this.slosh = { x: 0, p: 0, xx: 6, pp: 6 * mass * mass, xp: 0 };
+    this.breath = { x: 0, p: 0, xx: 0.05, pp: 0.05 * (mass * this.rest.square * this.rest.breath) ** 2, xp: 0 };
+    this.force = { tilt: 0, squeeze: 0 };
+    const rows = Math.round(LONG * STEPS * ROWS);
+    this.river = { re: new Float32Array(rows * N), im: new Float32Array(rows * N), rows, at: 0, filled: 0 };
+    this.trail = [];
+    this.history = [];
+    this.image = null;
+    this.#pour(0);
+    this.#look();
+  }
+  #take(params) {
+    const { rest } = this;
+    this.params = params;
+    const { atoms, light, efficiency, shake, gain } = params;
+    this.light = lightOf(light, rest);
+    const eta = efficiency / 100;
+    this.shaking = shake / Math.PI; // ⟨p²⟩ of each atom from the shaking, in a unit of time
+    const seen = this.light * atoms * atoms;
+    this.sloshing = qm.feedback.oscillator({ strength: seen * rest.shift, efficiency: eta, heating: this.shaking * atoms * atoms, m: atoms });
+    this.breathing = qm.feedback.oscillator({ strength: seen * rest.swell, efficiency: eta, omega: rest.breath, m: atoms * rest.square });
+    this.steppers = [this.sloshing, this.breathing].map((it) => it.stepper({ dt: DT }));
+    this.controls = [this.sloshing.control({ gain }), this.breathing.control({ gain })];
+    this.grain = 1 / Math.sqrt(4 * eta * this.light * DT * ((2 * HALF) / PIXELS)); // the camera's noise in one pixel of one picture, in atoms to x₀
+  }
+  set(params, changed) {
+    if (["atoms", "push", "blur", "slosh", "breath"].some((k) => changed.includes(k))) return false;
+    this.#take(params);
+    return true;
+  }
+  #normal() {
+    return Math.sqrt(-2 * Math.log(1 - this.random())) * Math.cos(2 * Math.PI * this.random());
+  }
+  get steering() {
+    return this.params.steer !== "off" && this.count >= this.params.wait * STEPS;
+  }
+  /** One picture's worth of time. */
+  #step() {
+    const { rest, params, steppers: [slosh, breath], controls } = this;
+    const { grid } = rest;
+    const { atoms } = params;
+    const { tilt, squeeze } = this.force;
+    // What the light does to the atoms: a random phase that differs from place to place, as far apart as the camera can tell. And the trap shakes.
+    const noise = Float64Array.from({ length: N }, () => this.#normal());
+    const rough = rest.blurred(noise).map((v) => v * Math.sqrt((this.light * DT) / grid.dx));
+    const shake = this.#normal() * Math.sqrt(this.shaking * DT);
+    const seen = new Float64Array(N);
+    let psi = this.psi;
+    for (let k = 0; k < FINER; k++) {
+      psi = this.wave.step(psi);
+      const { re, im } = psi;
+      const kicked = k + 1 === FINER / 2; // all at once, so that each kick adds its energy in full
+      for (let i = 0; i < N; i++) {
+        const x = grid.x[i];
+        const turn = ((tilt * x - (squeeze * x * x) / 2) * DT) / FINER + (kicked ? shake * x + rough[i] : 0);
+        const [c, s] = [Math.cos(turn), Math.sin(turn)];
+        [re[i], im[i]] = [re[i] * c - im[i] * s, re[i] * s + im[i] * c];
+        seen[i] += (re[i] ** 2 + im[i] ** 2) / FINER;
+      }
+      this.psi = psi;
+      if ((k + 1) % (FINER / ROWS) === 0) this.#pour(this.count + (k + 1) / FINER);
+    }
+    // The picture, and what it says of the two motions that the loop looks for, against where it expects them.
+    const smooth = rest.blurred(seen);
+    const half = DT / 2;
+    const ahead = ({ x, p }, { omega, m }) => x * Math.cos(omega * half) + (p / (m * omega)) * Math.sin(omega * half);
+    const X = ahead(this.slosh, this.sloshing);
+    const b = Math.min(Math.max(ahead(this.breath, this.breathing), -0.5), 1);
+    const [here, shift] = [new Float64Array(PIXELS), [0, 0]];
+    const size = [0, 0];
+    for (let j = 0; j < PIXELS; j++) {
+      const s = (rest.pixels[j] + HALF) / grid.dx;
+      const i = Math.floor(s);
+      here[j] = atoms * (smooth[i] * (1 - s + i) + smooth[(i + 1) % N] * (s - i)) + this.grain * this.#normal();
+      const [n, ...ways] = rest.at(rest.pixels[j], X, b);
+      ways.forEach((way, k) => {
+        shift[k] += way * atoms * (here[j] - atoms * n);
+        size[k] += (way * atoms) ** 2;
+      });
+    }
+    this.image = here;
+    this.slosh = slosh.follow(this.slosh, { record: X + shift[0] / size[0], force: tilt * atoms });
+    this.breath = breath.follow(this.breath, { record: b + shift[1] / size[1], force: -squeeze * atoms * rest.square * (1 + b) });
+    this.count++;
+    const within = (v, most) => Math.min(Math.max(v, -most), most);
+    this.force = this.steering ? {
+      tilt: within(controls[0].force(this.slosh) / atoms, MOST.tilt),
+      squeeze: params.steer === "both" ? within(-controls[1].force(this.breath) / (atoms * rest.square), MOST.squeeze) : 0,
+    } : { tilt: 0, squeeze: 0 };
+    const before = this.now.X;
+    this.#look();
+    this.said = X + shift[0] / size[0];
+    if (before * this.now.X < 0) this.crossings = [...this.crossings.slice(-7), { at: this.count, swing: Math.hypot(this.now.X, this.now.P), way: Math.sign(this.now.X) }];
+    this.trail.push([this.slosh.x, this.count]);
+    if (this.trail.length > LONG * STEPS) this.trail.shift();
+  }
+  /** The energy above that of the condensate at rest, in what sloshes, what breathes and all the rest. */
+  #look() {
+    const { rest } = this;
+    const it = energyOf(this.psi, rest.grid, this.params.push);
+    const slosh = (it.X ** 2 + it.P ** 2) / 2;
+    const b = Math.sqrt(it.square / rest.square) - 1;
+    const breath = (rest.square * ((rest.breath * b) ** 2 + (it.stretch / it.square) ** 2)) / 2;
+    const over = Math.max(it.all - rest.energy.all, 0);
+    this.now = { X: it.X, P: it.P, b, over, slosh, breath: Math.min(breath, Math.max(over - slosh, 0)) };
+    this.now.ripples = Math.max(over - slosh - this.now.breath, 0);
+    if (this.count % 6 === 0) this.history.push([this.count / STEPS, slosh, this.now.breath, this.now.ripples]);
+  }
+  /** Writes ψ into the river, with most of the phase that all of it goes through together taken out. */
+  #pour(at) {
+    const { river, rest: { found }, psi: { re, im } } = this;
+    const turn = (found.mu - STRIPES) * at * DT;
+    const [c, s] = [Math.cos(turn), Math.sin(turn)];
+    const to = river.at * N;
+    for (let i = 0; i < N; i++) {
+      river.re[to + i] = re[i] * c - im[i] * s;
+      river.im[to + i] = re[i] * s + im[i] * c;
+    }
+    river.at = (river.at + 1) % river.rows;
+    river.filled = Math.min(river.filled + 1, river.rows);
+  }
+  advance(by) {
+    this.t += by;
+    const to = Math.floor(this.t * STEPS + 1e-6);
+    while (this.count < to) this.#step();
+  }
+  frame() {
+    const { river, rest, count: done, params } = this;
+    const { grid } = rest;
+    const from = Math.ceil((HALF - ACROSS) / grid.dx);
+    const nx = N - 2 * from;
+    const { rows } = river;
+    const data = new Float32Array(2 * nx * rows);
+    const top = 1 / Math.max(...rest.psi) ** 2;
+    for (let j = 0; j < river.filled; j++) {
+      const row = ((river.at - 1 - j + rows) % rows) * N;
+      // The far end sinks into the floor.
+      const fade = top * Math.min(1, (rows - j) / (0.12 * rows)) * Math.min(1, (river.filled - j) / 6);
+      for (let i = 0; i < nx; i++) {
+        const [a, b] = [river.re[row + from + i], river.im[row + from + i]];
+        const high = Math.hypot(a, b) * fade;
+        data[2 * (i * rows + j)] = a * high;
+        data[2 * (i * rows + j) + 1] = b * high;
+      }
+    }
+    const step = TURN / (STEPS * ROWS);
+    const late = Math.max(this.t * STEPS - done, 0) * ROWS * step;
+    const dots = [];
+    const show = params.show !== "wave";
+    if (show) {
+      if (this.image) this.image.forEach((v, j) => {
+        const x = rest.pixels[j];
+        if (Math.abs(x) < ACROSS) for (let k = 0; k < 3; k++) dots.push(x + (k - 1) * 0.07, -1.1, (RELIEF * top * v) / params.atoms);
+      });
+      for (const [x, at] of this.trail) if (Math.abs(x) < ACROSS && done - at < 0.88 * LONG * STEPS) dots.push(x, (done - at) * ROWS * step + late, 1.04 * RELIEF);
+    }
+    return {
+      grid: { nx, ny: rows, dx: grid.dx, dy: step, x: grid.x.slice(from, from + nx), y: Float64Array.from({ length: rows }, (_, j) => late + j * step) }, data,
+      dots: Float32Array.from(dots), count: done, ...this.now, guess: { X: this.slosh.x, b: this.breath.x }, known: Math.sqrt(this.slosh.xx), steering: this.steering, tilt: this.force.tilt, squeeze: this.force.squeeze,
+      history: this.history, crossings: this.crossings, grain: this.grain / (params.atoms * Math.max(...rest.seen)), breathes: rest.breath, late: this.t,
+    };
+  }
+}
+
+const quanta = (v) => (v < 0.00995 ? v.toFixed(4) : v < 0.0995 ? v.toFixed(3) : v.toFixed(2));
+
+const it_ = define({
+  name: "calm-condensate",
+  title: "Calming a condensate",
+  tab: "Calming",
+  line: "A sloshing condensate is steered to rest by a camera that shakes it too.",
+  thumb: { from: 0.5, to: 12, seconds: 8 },
+  params: {
+    steer: choice("Steer by", [["off", "Nothing"], ["tilt", "Tilting the trap"], ["both", "Tilting and squeezing"]], "both"),
+    light: range("Light from the camera", [0.0003, 1, 0.0001], 0.01, { log: true, text: (v) => `heats by ${quanta(v)} quanta a turn` }),
+    efficiency: range("Light that reaches the camera", [2, 100, 1], 60, { text: (v) => `${Math.round(v)}%` }),
+    gain: range("How hard it is steered", [0.05, 1.5, 0.05], 0.35, { text: (v) => `${v.toFixed(2)} ω`, off: (p) => p.steer === "off" }),
+    show: choice("Show", [["all", "Wave, camera and estimate"], ["wave", "The wave alone"]], "all"),
+    slosh: range("How far off the middle it starts", [0, 4, 0.1], 2.8, { advanced: true, text: (v) => `${v.toFixed(1)} x₀` }),
+    breath: range("How swollen it starts", [-40, 40, 5], -25, { advanced: true, text: (v) => `${v > 0 ? "+" : v < 0 ? "−" : ""}${Math.abs(v)}%` }),
+    atoms: range("Atoms", [200, 100000, 100], 2000, { advanced: true, whole: true, log: true, text: count, note: "More atoms make a clearer picture for the same light on each." }),
+    push: range("How hard the atoms push each other, gN", [0, 80, 2], 40, { advanced: true, text: (v) => `${v} ħω·x₀` }),
+    blur: range("The finest detail in the light", [0.25, 0.8, 0.05], 0.35, { advanced: true, text: (v) => `${v.toFixed(2)} x₀`, note: "Finer pictures kick each atom harder." }),
+    shake: range("The trap shakes", [0, 0.3, 0.01], 0.05, { advanced: true, text: (v) => (v ? `${v.toFixed(2)} quanta a turn` : "no") }),
+    wait: range("Turns before the steering starts", [0, 10, 1], 3, { advanced: true, whole: true, when: (p) => p.steer !== "off" }),
+  },
+  presets: {
+    "Too little light": { steer: "both", light: 0.0003 },
+    "Too much light": { steer: "both", light: 1 },
+    "Tilting only": { steer: "tilt", light: 0.01 },
+  },
+  clock: { unit: "turns of the trap", end: 20, rest: 2, step: 0.25, pace: () => 1 / 3.4 },
+  still: 4.6,
+  simulate: (params, more) => new Calming(params, more),
+  readings: ({ over, slosh, breath, ripples, X, guess, count: n, tilt, squeeze }) => ({ energy: over, slosh, breath, ripples, X, guess: guess.X, tilt, squeeze, pictures: n }),
+  sound: {
+    says: "A note each time the condensate passes the middle of its trap, on the side it is heading for. The wider it sloshes, the higher and louder the note.",
+    hear: ({ frame }, { frame: was }) => frame.crossings.filter(({ at }) => at > was.count).map(({ at, swing, way }) => ({
+      pitch: 110 * 2 ** (Math.min(swing, 6) / 2.4), seconds: 0.9, loud: Math.min(0.04 + 0.07 * swing, 0.3), side: 0.7 * way, t: at / STEPS,
+    })),
+  },
+  pictures: {
+    stage: surface(({ frame }) => ({
+      field: { grid: frame.grid, data: frame.data },
+      relief: RELIEF,
+      gain: 3.2,
+      dots: frame.dots,
+      corners: (up) => [[-0.9, -1.4], [0.9, -1.4], [0.9, LONG * TURN], [-0.9, LONG * TURN]].map(([x, y]) => [x * ACROSS, y, 0]).concat([[-5, 0, RELIEF * up], [5, 0, RELIEF * up], [-3, 0.9 * LONG * TURN, RELIEF * up], [3, 0.9 * LONG * TURN, RELIEF * up]]),
+      pins: [{ text: "x", at: [0.96 * ACROSS, -1, 0] }, { text: "earlier", at: [-1.02 * ACROSS, 0.55 * LONG * TURN, 0] }],
+    }), {
+      lines: 2,
+      above: true,
+      home: (aspect) => ({ yaw: 0.42, pitch: aspect > 1.2 ? 0.62 : 0.72, above: 0 }),
+      label: "A condensate's wave along its trap, with earlier times farther away: a ridge that winds from side to side and swells and shrinks, until steering straightens it. Its colour is its phase. In front, as dots, is the camera's noisy picture. Arrow keys turn the view.",
+      flatLabel: "A condensate's wave along its trap, with earlier times farther away, seen from above: a band that winds from side to side until steering straightens it.",
+      flatNotice: "No WebGL 2 in this browser, so this is the view from above.",
+    }),
+    chart: canvas(chart, { label: "The energy above that of a condensate at rest over time, in three layers: sloshing, breathing and ripples" }),
+  },
+  words: [
+    STORY,
+    "The river is the condensate's wave: its place in the trap goes across, and earlier times lie farther back. Colour is phase. Where the condensate moves, the stripes slant, and once it is calm they lie straight across.",
+  ],
+  tell: (frame, params) => {
+    const { over, slosh, breath, ripples, guess, X, steering, grain, known } = frame;
+    return {
+      story: story(frame, params),
+      figure: [quanta(over), "ħω above rest, for each atom"],
+      key: "Energy above rest over time, in layers. Brightest: the slosh. Middle: the breathing. Faintest: ripples, which this loop does not steer.",
+      rows: [
+        ["In the slosh", `${quanta(slosh)} ħω`],
+        ["In the breathing", `${quanta(breath)} ħω`],
+        ["In ripples", `${quanta(ripples)} ħω`],
+        ["Where the middle of it is", `${X < 0 ? "−" : ""}${Math.abs(X).toFixed(2)} x₀`],
+        ["Where the loop thinks it is", `${guess.X < 0 ? "−" : ""}${Math.abs(guess.X).toFixed(2)} ± ${known.toFixed(2)} x₀`],
+        ["The camera's noise in one pixel", `${Math.round(100 * grain)}% of the peak`],
+        ["The trap now", steering ? `tilted by ${Math.abs(frame.tilt).toFixed(2)} ħω/x₀, ${frame.squeeze < 0 ? "loosened" : "squeezed"} by ${Math.round(100 * Math.abs(frame.squeeze))}%` : "left alone"],
+      ],
+    };
+  },
+  notes: [
+    ["The model", "A condensate along a narrow trap, by the Gross–Pitaevskii equation: iħ∂ψ/∂t = (−ħ²∂²/2m + mω²x²/2 + gN|ψ|²)ψ, with the tilt and the squeeze of the trap added. The camera sees the density, blurred, with white noise of density 1/(4ηκ) in space and time. Light of that strength must also give the atoms a random phase that changes from place to place, with the density κ of its own, or the pair would beat the uncertainty principle. Heating is what one atom takes from those kicks."],
+    ["What is not in it", "This is one wave with noise put in by hand, so it cannot show atoms leaving the condensate, nor correlations between them. Szigeti, Hush, Carvalho and Hope found that such simple pictures get the heating by the measurement wrong in detail, and that a full many-mode treatment is needed (Physical Review A 80, 013614, 2009, and Hush and others, New Journal of Physics 15, 113060, 2013). Take it as a picture of the idea and not of an experiment."],
+    ["The loop", "It never sees ψ. From each picture it takes two numbers: how far the cloud lies from where it was expected, and how much it has swollen. Each goes to the estimator for a watched oscillator that Feedback cooling uses, with the mass of all the atoms, and at ω for the slosh and close to √3 ω for the breathing. The tilt and the squeeze follow from those estimates. It has no delay."],
+    ["The best light", "With little light the pictures are nearly all noise and the loop acts late and clumsily. With much light it knows everything about the slosh, and the kicks fill the cloud with ripples that it does not look for. More atoms move the best light down, since each picture then has more signal for the same kick to each atom."],
+    ["How it is worked out", `${STEPS} pictures to a turn of the trap, ${FINER} steps of the wave to a picture, ${N} points over ${2 * HALF} x₀ with x₀ = √(ħ/mω), and ${PIXELS} pixels. The dots in front are the last picture alone. Height is the density. Dots along the river are where the loop thought the middle was. The colour leaves out most of the phase that the whole condensate goes through together, so that a calm one has ${STRIPES} stripes to a turn.`],
+  ],
+});
+
+function story({ steering, slosh, breath, over, grain, late: t }, { steer, light, wait }) {
+  if (!steering) {
+    return steer === "off"
+      ? "Nobody steers. The condensate swings from side to side and swells and shrinks, and nothing in the trap stops it. The light only adds ripples."
+      : `The condensate was let go off its middle, and squeezed. The camera's pictures are noisy, and the loop first finds the motion in them. It starts to steer after ${wait === 1 ? "1 turn" : `${wait} turns`}.`;
+  }
+  if (over > 0.4 && light * t > 0.45 * over && slosh < 0.3 * over) return "The slosh is under control, but the light itself has heated the cloud: it is full of ripples and has swollen. The loop knows only two motions, and these are not among them.";
+  if (light < 0.001 && grain > 1 && slosh > 0.3) return "In this little light the pictures are nearly all noise. The loop is slow to be sure of anything, and each push is partly a guess.";
+  if (slosh > 0.3) return steer === "both" ? "The trap tilts against the swing and tightens against the swelling, both by what the noisy pictures say." : "The trap tilts against the swing that the noisy pictures show.";
+  if (breath > 0.05 && steer === "tilt") return "The swing is gone, but it still swells and shrinks. Tilting cannot reach that: only squeezing the trap can.";
+  return over < 0.25 ? "Calm. The stripes lie straight, so all of the condensate goes through its phase together. What energy is left is mostly what the light and the shaking put in." : "The big motions are gone. What is left is in finer ripples, from the light.";
+}
+
+function chart(c, { frame: { history, late }, theme, w, h }) {
+  if (history.length < 2) return;
+  const all = history.map(([, a, b, d]) => a + b + d);
+  const top = 1.08 * Math.max(...all, 0.2);
+  const long = Math.max(6, late);
+  const [X, Y] = [(t) => (t / long) * w, (v) => h - 2 - (v / top) * (h - 6)];
+  const layers = [[() => 0, ([, , , d]) => d, 0.14], [([, , , d]) => d, ([, , b, d]) => b + d, 0.38], [([, , b, d]) => b + d, ([, a, b, d]) => a + b + d, 0.85]];
+  for (const [low, high, shade] of layers) {
+    c.beginPath();
+    history.forEach((it, i) => c[i ? "lineTo" : "moveTo"](X(it[0]), Y(high(it))));
+    for (const it of [...history].reverse()) c.lineTo(X(it[0]), Y(low(it)));
+    c.closePath();
+    c.fillStyle = theme.veil(shade);
+    c.fill();
+  }
+  polyline(c, [[0, Y(0)], [w, Y(0)]], theme.rule, 1);
+}
+return { default: it_, STEPS, PIXELS, Rest, energyOf, lightOf, Calming };
+})();
+
 // demos/carpet.js
 const m_demos_carpet_js = (() => {
 // A quantum carpet: a particle in a box, with position along one axis and time along the other.
@@ -17221,6 +17628,407 @@ function bound(c, { frame: { n, waiting, contrast: { sorted }, visibility, disti
   c.fillText(`V² + D² = ${(visibility ** 2 + distinguishability ** 2).toFixed(2)}`, ox + size + 24, oy - size / 2);
 }
 return { default: it_ };
+})();
+
+// demos/feedback-cooling.js
+const m_demos_feedback_cooling_js = (() => {
+// An atom in a trap that is watched and steered. Watching pins down where it is, and a push that depends on what was seen brings it to rest. The
+// picture is the state of whoever has the record: its Wigner function. A state that starts as one round hill keeps the shape of a hill,
+// for which the library has formulas. A cat or an exact number of quanta goes by its density matrix, until it is such a hill too.
+
+const { STORY, choice, define, range } = m_demos_kit_define_js;
+const { disc, polyline, signed } = m_demos_kit_draw_js;
+const { canvas, surface } = m_demos_kit_pictures_js;
+const { qm } = m_demos_kit_qm_js;
+const { PlaneMap, oscillator, superpose } = m_demos_phase_space_js;
+const { ring } = m_demos_tunnelling_js;
+
+/** Steps to a turn, in each of which the detector gives one number and the push stays as it is. */
+const STEPS = 48;
+const DT = (2 * Math.PI) / STEPS; // with ħ = m = ω = 1
+const LEVELS = 52;
+const REACH = 6.4; // of the map of a state in number states, and of any other until it needs more
+const RELIEF = 4.6;
+const TRAIL = 1.5 * STEPS;
+const SHOWN = 6 * STEPS; // of the record, in the chart
+const PUSH = 0.9; // the force of a push by hand, in ħω/x₀
+const CROWDED = 60; // quanta: a run that nobody steers starts again from there
+
+/** Quanta a turn, from kicks of the momentum, to what the library calls strength and heating: ⟨p²⟩/2 grows by strength/2 a unit of time. */
+const kicks = (quanta) => quanta / Math.PI;
+const watched = ({ strength, efficiency, heat }) => qm.feedback.oscillator({ strength: kicks(strength), efficiency: efficiency / 100, heating: kicks(heat) });
+/** The energy that steering settles at for any strength, in ħω. */
+const settled = (params, strength = params.strength) => watched({ ...params, strength }).control({ gain: params.gain }).energy;
+const RANGE = [0.01, 10]; // quanta a turn
+/** The strength with the least of it, by thirds of what is left on a log scale. */
+function bestStrength(params) {
+  let [a, b] = RANGE.map(Math.log);
+  for (let i = 0; i < 40; i++) {
+    const [u, v] = [a + (b - a) / 3, b - (b - a) / 3];
+    if (settled(params, Math.exp(u)) < settled(params, Math.exp(v))) b = v;
+    else a = u;
+  }
+  return Math.exp((a + b) / 2);
+}
+
+/** x, p and their squares in number states, for moments and for the push. */
+function ladder(n) {
+  const zero = () => ({ n, re: new Float64Array(n * n), im: new Float64Array(n * n) });
+  const [x, p, H] = [zero(), zero(), zero()];
+  for (let i = 0; i < n; i++) {
+    H.re[i * n + i] = i + 0.5;
+    if (!i) continue;
+    const v = Math.sqrt(i / 2);
+    x.re[(i - 1) * n + i] = x.re[i * n + i - 1] = v;
+    p.im[(i - 1) * n + i] = -v;
+    p.im[i * n + i - 1] = v;
+  }
+  return { x, p, H };
+}
+const scaled = (A, s) => ({ n: A.n, re: A.re.map((v) => v * s), im: A.im.map((v) => v * s) });
+
+/** Means, variances and what tells a hill from anything else: how pure it is against a hill as wide, and how its tails go. */
+function momentsOf({ n, re, im }) {
+  // ⟨a^s⟩ weighted by levels gives every moment up to the fourth.
+  const root = (i, s) => {
+    let v = 1;
+    for (let k = 1; k <= s; k++) v *= i + k;
+    return Math.sqrt(v);
+  };
+  const of = (s, weight) => { // tr(ρ a^s f(n)), with f by the level that is left
+    let [u, v] = [0, 0];
+    for (let i = 0; i + s < n; i++) {
+      const w = root(i, s) * weight(i);
+      u += w * re[(i + s) * n + i];
+      v += w * im[(i + s) * n + i];
+    }
+    return [u, v];
+  };
+  const [a, b] = of(1, () => 1);
+  const [c, d] = of(2, () => 1);
+  const [N] = of(0, (i) => i);
+  const [x, p] = [Math.SQRT2 * a, Math.SQRT2 * b];
+  const [xx, pp, xp] = [N + 0.5 + c - x * x, N + 0.5 - c - p * p, d - x * p];
+  let pure = 0;
+  for (let q = 0; q < re.length; q++) pure += re[q] * re[q] + im[q] * im[q];
+  return { x, p, xx, pp, xp, pure, like: 1 / (2 * Math.sqrt(xx * pp - xp * xp)) };
+}
+
+const maps = {}; // by their points: the tables are costly to make
+
+class Watching {
+  t = 0;
+  count = 0;
+  hand = 0;
+  crossings = [];
+  constructor(params, { random }) {
+    this.random = random;
+    this.#take(params);
+    this.#begin();
+  }
+  #take(params) {
+    this.params = params;
+    this.atom = watched(params);
+    this.stepper = this.atom.stepper({ dt: DT });
+    this.control = this.atom.control({ gain: params.gain });
+    this.best = bestStrength(params);
+    this.curve = Array.from({ length: 49 }, (_, i) => {
+      const s = RANGE[0] * (RANGE[1] / RANGE[0]) ** (i / 48);
+      return [s, settled(params, s), watched({ ...params, strength: s }).floor];
+    });
+    this.monitor = null;
+  }
+  set(params, changed) {
+    if (["start", "warmth", "alpha", "quanta", "phase"].some((k) => changed.includes(k))) return false;
+    this.#take(params);
+    if (changed.includes("steer")) this.hand = 0;
+    return true;
+  }
+  /** What is known at the start. `rho` holds a state that is not one round hill. */
+  #begin() {
+    const { start, warmth, alpha, quanta } = this.params;
+    const { coherent, fock } = oscillator;
+    this.rho = null;
+    this.now = this.atom.thermal(warmth);
+    this.edge = this.least = start === "warm" ? Math.min(2.6 * Math.sqrt(warmth + 0.5) + 1, 12) : 5.2;
+    if (start !== "warm") {
+      this.rho = matrixOf(start === "cat" ? superpose([[1, 0, coherent(LEVELS, alpha)], [1, 0, coherent(LEVELS, alpha, Math.PI)]]) : fock(LEVELS, quanta));
+      this.now = momentsOf(this.rho);
+    }
+    this.trail = [];
+    this.record = [];
+  }
+  /** One of a normal distribution. */
+  #normal() {
+    return Math.sqrt(-2 * Math.log(1 - this.random())) * Math.cos(2 * Math.PI * this.random());
+  }
+  get steering() {
+    return this.params.steer === "loop" && this.count >= this.params.wait * STEPS - 1e-9;
+  }
+  get force() {
+    if (this.params.steer === "hand") return this.hand * PUSH;
+    return this.steering ? this.control.force(this.now) : 0;
+  }
+  push(way) {
+    this.hand = Math.sign(way);
+  }
+  #step() {
+    const { force, now } = this;
+    const noise = this.#normal();
+    let record;
+    if (this.rho) {
+      if (!this.monitor) {
+        const { x, H } = (this.ladder ??= ladder(LEVELS));
+        const { strength, heating, efficiency } = this.atom;
+        this.monitor = qm.lindblad.monitor({
+          H, jumps: [scaled(x, Math.sqrt(strength)), ...(heating > 0 ? [scaled(x, Math.sqrt(heating))] : [])], dt: DT,
+          efficiency: heating > 0 ? [efficiency, 0] : [efficiency], drives: [scaled(x, -1)],
+        });
+      }
+      const heard = this.atom.heating > 0 ? 2 : 1;
+      const { state, record: said } = this.monitor.step(this.rho, { noise: heard === 2 ? [noise, 0] : [noise], drive: [force] });
+      this.rho = state.re.length === LEVELS ? matrixOf(state) : { n: LEVELS, re: state.re, im: state.im };
+      this.now = momentsOf(this.rho);
+      record = said[0] / (2 * Math.sqrt(this.atom.efficiency * this.atom.strength)); // the library's is √η⟨L + L†⟩
+      // One hill by now, so go on with that. It is the same state to within a part in a few hundred.
+      if (Math.abs(this.now.pure / this.now.like - 1) < 3e-3 || this.now.x ** 2 + this.now.p ** 2 > 40) this.rho = null;
+    } else {
+      ({ state: this.now, record } = this.stepper.step(now, { noise, force }));
+    }
+    this.count++;
+    const { x, p, xx } = this.now;
+    if (now.x * x < 0) this.crossings = [...this.crossings.slice(-7), { at: this.count, swing: Math.hypot(x, p), way: Math.sign(x - now.x), known: this.now.pure ?? 1 }];
+    this.trail.push([x, p, this.count]);
+    this.record.push([this.count, record, x, Math.sqrt(xx), force]);
+    if (this.trail.length > TRAIL) this.trail.shift();
+    if (this.record.length > SHOWN) this.record.shift();
+    // The picture makes room at once and closes in slowly.
+    const wants = Math.max(4.2, Math.hypot(x, p) + 2.2 * Math.sqrt(Math.max(xx, this.now.pp)) + 0.8);
+    this.edge += (wants - this.edge) * (wants > this.edge ? 0.12 : 0.006);
+    if (this.atom.energy(this.now) > CROWDED) this.#begin();
+  }
+  advance(by) {
+    this.t += by;
+    const to = Math.floor(this.t * STEPS + 1e-6);
+    while (this.count < to) this.#step();
+  }
+  frame() {
+    const { params, atom, edge, count } = this;
+    const riding = params.view === "riding";
+    const since = 2 * Math.PI * Math.max(this.t - count / STEPS, 0); // between two numbers from the detector it only turns
+    const turned = riding ? -(2 * Math.PI * count) / STEPS : since;
+    const now = turnedBy(this.now, turned);
+    const points = params.detail;
+    let field;
+    let [lowest, height] = [0, 0];
+    if (this.rho) {
+      const map = (maps[points] ??= new PlaneMap({ reach: REACH, points }));
+      const W = map.wigner(this.rho, turned);
+      const data = new Float32Array(2 * W.length);
+      W.forEach((w, q) => {
+        data[2 * q] = w;
+        lowest = Math.min(lowest, w);
+        height = Math.max(height, w);
+      });
+      field = { grid: map.grid, data };
+    } else {
+      field = hill(now, Math.max(edge, REACH), points);
+      height = 1 / (2 * Math.sqrt(now.xx * now.pp - now.xp ** 2));
+    }
+    const energy = (now.x ** 2 + now.p ** 2 + now.xx + now.pp) / 2;
+    const dots = new Float32Array(9 * this.trail.length);
+    this.trail.forEach(([x, p, at], i) => {
+      for (let k = 0; k < 3; k++) { // on the way to the next number it turns
+        const by = at === count ? since : (k * DT) / 3;
+        const it = turnedBy({ x, p }, riding ? -(2 * Math.PI * at) / STEPS : (at === count ? (k * by) / 2 : by));
+        dots.set([it.x, it.p, 0.03], 9 * i + 3 * k);
+      }
+    });
+    return {
+      ...field, dots, edge, lowest, height, energy, steering: this.steering, whole: !this.rho, count, crossings: this.crossings, best: this.best,
+      where: Math.sqrt(this.now.xx), pure: this.rho ? this.now.pure : height, swing: Math.hypot(now.x, now.p), force: this.force,
+      settles: this.control.energy, floor: atom.floor, known: Math.sqrt(atom.variances.xx), record: this.record, noise: Math.sqrt(1 / (4 * atom.efficiency * atom.strength * DT)),
+      curve: this.curve,
+    };
+  }
+}
+/** |ψ⟩⟨ψ| */
+function matrixOf({ re, im }) {
+  const n = re.length;
+  const out = { n, re: new Float64Array(n * n), im: new Float64Array(n * n) };
+  for (let i = 0; i < n; i++) {
+    for (let j = 0; j < n; j++) {
+      out.re[i * n + j] = re[i] * re[j] + im[i] * im[j];
+      out.im[i * n + j] = im[i] * re[j] - re[i] * im[j];
+    }
+  }
+  return out;
+}
+/** A state after the trap alone has turned it by this angle. */
+function turnedBy({ x, p, xx = 0, pp = 0, xp = 0 }, angle) {
+  const [c, s] = [Math.cos(angle), Math.sin(angle)];
+  return { x: c * x + s * p, p: c * p - s * x, xx: c * c * xx + 2 * c * s * xp + s * s * pp, pp: s * s * xx - 2 * c * s * xp + c * c * pp, xp: c * s * (pp - xx) + (c * c - s * s) * xp };
+}
+/** πħW of a round or oval hill, by rows of x and then p. */
+function hill({ x, p, xx, pp, xp }, half, points) {
+  const step = (2 * half) / (points - 1);
+  const at = Float64Array.from({ length: points }, (_, i) => i * step - half);
+  const det = xx * pp - xp * xp;
+  const data = new Float32Array(2 * points * points);
+  const top = 1 / (2 * Math.sqrt(det));
+  for (let i = 0; i < points; i++) {
+    const u = at[i] - x;
+    for (let j = 0; j < points; j++) {
+      const v = at[j] - p;
+      data[2 * (i * points + j)] = top * Math.exp(-(pp * u * u - 2 * xp * u * v + xx * v * v) / (2 * det));
+    }
+  }
+  return { grid: { x: at, y: at, dx: step, dy: step, nx: points, ny: points }, data };
+}
+
+const quanta = (v) => (v < 0.0995 ? v.toFixed(3) : v < 9.95 ? v.toFixed(2) : v.toFixed(1));
+const beginning = {
+  warm: "At first all that is known is how warm it was, so the state is one low, wide hill.",
+  cat: "It starts in two places at once, with ripples between them.",
+  fock: "It starts with an exact number of quanta: rings, and no telling where on them.",
+};
+function story({ steering, whole, pure, swing, energy, settles }, { start, steer, wait }, early) {
+  if (early) return `${beginning[start]} Each number from the detector says a little about where it is, and the hill draws together.`;
+  if (!whole) return "The record is deciding between the places it could be in. Ripples need both of them, so they go as it finds out.";
+  if (steer === "hand") return "Now you hold the trap. Push against the way it is moving, a quarter of a turn before it is farthest out. The figures say whether that took energy away.";
+  if (!steering) {
+    return steer === "loop"
+      ? `Whoever has the record knows where it is by now, yet it swings as widely as before. The steering starts after ${wait === 1 ? "1 turn" : `${wait} turns`}.`
+      : "Whoever has the record knows where it is, and it swings on all the same. Looking also kicks it, so by itself it only gets hotter.";
+  }
+  if (swing > 2.2 && energy > 1.6 * settles) return "Each push goes against the motion that the record shows, so the hill spirals in towards the middle.";
+  return pure > 0.6
+    ? "It is held near the middle. What is left is mostly the uncertainty principle and the kicks of the looking itself."
+    : "It is held near the middle, but the record leaves much open, so the hill stays low and wide. More light reaching the detector would help.";
+}
+
+const it_ = define({
+  name: "feedback-cooling",
+  title: "Feedback cooling",
+  line: "Watch an atom, push back at what you see, and it comes to rest.",
+  thumb: { from: 0, to: 13, seconds: 8 },
+  params: {
+    start: choice("Start as", [["warm", "Warm"], ["cat", "Cat state"], ["fock", "Exact number"]], "warm"),
+    steer: choice("Steering", [["off", "Off"], ["loop", "By the record"], ["hand", "By hand"]], "loop"),
+    strength: range("How hard it is watched", RANGE.concat(0.01), 0.3, { log: true, text: (v) => `heats by ${quanta(v)} quanta a turn` }),
+    efficiency: range("Light that reaches the detector", [2, 100, 1], 60, { text: (v) => `${Math.round(v)}%` }),
+    heat: range("Heating from elsewhere", [0, 3, 0.01], 0.3, { text: (v) => (v ? `${v.toFixed(2)} quanta a turn` : "none") }),
+    gain: range("How hard it is steered", [0.05, 2, 0.05], 0.3, { text: (v) => `${v.toFixed(2)} ω`, off: (p) => p.steer !== "loop" }),
+    below: choice("Under the picture", [["record", "The record"], ["best", "The best strength"]], "record", { look: true }),
+    view: choice("Watch", [["still", "Standing still"], ["riding", "Riding along"]], "still"),
+    warmth: range("Quanta at the start", [1, 20, 1], 7, { advanced: true, whole: true, when: (p) => p.start === "warm" }),
+    alpha: range("Distance between the two places", [1, 2.4, 0.1], 2.2, { advanced: true, text: (v) => `${(2 * Math.SQRT2 * v).toFixed(1)} x₀`, when: (p) => p.start === "cat" }),
+    quanta: range("Quanta, n", [1, 10, 1], 5, { advanced: true, whole: true, when: (p) => p.start === "fock" }),
+    wait: range("Turns before the steering starts", [0, 12, 1], 4, { advanced: true, whole: true, when: (p) => p.steer === "loop", note: "It has to be found before it can be steered." }),
+    detail: choice("Points across the map", [80, 160, 240].map((n) => [n, String(n)]), 160, { advanced: true, whole: true, note: "Only the picture depends on it." }),
+  },
+  presets: {
+    "Watch only": { steer: "off" },
+    "Nearly perfect": { steer: "loop", strength: 0.3, efficiency: 100, heat: 0, gain: 1 },
+    "Too much light": { steer: "loop", strength: 10, efficiency: 60, heat: 0.3 },
+  },
+  buttons: [
+    { label: "Hold: push left", hold: ["push", -1], release: ["push", 0], when: (p) => p.steer === "hand" },
+    { label: "Hold: push right", hold: ["push", 1], release: ["push", 0], when: (p) => p.steer === "hand" },
+  ],
+  clock: { unit: "turns", step: 0.125, pace: () => 1 / 3.2, most: 0.25, hold: true },
+  still: 5.4,
+  simulate: (params, more) => new Watching(params, more),
+  readings: ({ energy, settles, floor, best, where, pure, lowest, force, count }) => ({ energy, settles, floor, best, where, purity: pure, lowest, force, count }),
+  sound: {
+    says: "A note each time the atom passes the middle of the trap, on the side it is heading for. The wider it swings, the higher and louder the note, so you hear it calm down.",
+    hear: ({ frame }, { frame: was }) => frame.crossings.filter(({ at }) => at > was.count).map(({ at, swing, way }) => ({
+      pitch: 165 * 2 ** (Math.min(swing, 9) / 3), seconds: 0.7, loud: Math.min(0.04 + 0.045 * swing, 0.3), side: 0.7 * way, t: at / STEPS,
+    })),
+  },
+  pictures: {
+    stage: surface(({ frame }) => {
+      const { edge } = frame;
+      return {
+        field: { grid: frame.grid, data: frame.data },
+        relief: RELIEF * (edge / 5),
+        gain: 5,
+        dots: frame.dots,
+        corners: (up) => [...ring([0, 0], edge, 24).map((p) => [...p, 0]), [0, 0, Math.max(0.8, frame.height) * RELIEF * (edge / 5) * up]],
+        pins: [{ text: "x", at: [edge, 0, 0] }, { text: "p", at: [0, edge, 0] }],
+      };
+    }, {
+      lines: 2,
+      signed: true,
+      above: true,
+      home: () => ({ yaw: -0.5, pitch: 0.66, above: 0 }),
+      label: "What is known of an atom in a trap, as its Wigner function over position and momentum: a hill that draws together as the atom is watched, goes round the middle, and spirals in once it is steered. Arrow keys turn the view.",
+      flatLabel: "What is known of an atom in a trap, over position and momentum, seen from above: a bright patch that goes round the middle, and spirals in once it is steered.",
+      flatNotice: "No WebGL 2 in this browser, so this is the view from above.",
+    }),
+    chart: canvas((c, state) => (state.params.below === "best" ? best : record)(c, state), { label: "The noisy record of the detector with the place worked out from it, or the energy that steering settles at against how hard the atom is watched" }),
+  },
+  words: [
+    STORY,
+    "Nobody can look for free. More light says more about where the atom is, and kicks it more. Too little loses it, too much heats it, so there is a best strength. Turn the first slider to find it.",
+  ],
+  tell: (frame, params) => {
+    const { energy, settles, best: at, floor, where, pure, lowest, count, noise } = frame;
+    const near = Math.abs(Math.log(params.strength / at)) < 0.2;
+    return {
+      story: story(frame, params, count < 0.6 * STEPS),
+      figure: [energy.toFixed(energy < 9.95 ? 2 : 1), "ħω of energy. The least there is is ½"],
+      key: params.below === "best"
+        ? "Energy that steering settles at, against how hard the atom is watched, both on log scales. The dot is where you are. Dashed: if the push were as hard as it takes."
+        : `Dots: what the detector said, one number each 1/${STEPS} of a turn, off by ${noise.toFixed(1)} x₀. Line: where the atom is by all of them so far, with the band it is known to.`,
+      rows: [
+        ["Steered, it settles on average at", `${settles.toFixed(2)} ħω`],
+        ["The best strength for that", near ? "about this one" : `${quanta(at)} quanta a turn, for ${settled(params, at).toFixed(2)} ħω`],
+        ["The least a harder push could reach", `${floor.toFixed(2)} ħω`],
+        ["Its place is known to", `±${where.toFixed(2)} x₀`],
+        ["Purity, Tr ρ²", pure.toFixed(2)],
+        ["Lowest point of the map", lowest < -5e-3 ? signed(lowest, 2) : "nowhere negative"],
+      ],
+    };
+  },
+  notes: [
+    ["The model", "A harmonic oscillator whose position is watched all the time, as light scattered by a trapped atom, ion or glass bead does. The state follows dρ = −(i/ħ)[H, ρ]dt + 𝓓[L]ρ dt + √η (Lρ + ρL† − ⟨L + L†⟩ρ)dW, with L = √k x and efficiency η, and the record is x with white noise of density 1/(4ηk). The looking kicks the momentum by ħ²k a unit of time, or πk quanta a turn with k in ω/x₀². Heating from elsewhere kicks it in the same way, and leaves no record."],
+    ["Whose state it is", "The hill is what the record lets one say about the atom, and not a cloud of atoms. Someone without the record would have to go on with a wide hill. Averaged over many runs the hills add up to that one, as the tests of the library check."],
+    ["The steering", "The push is −g p − s x at the estimated place, with s = g²/(√(4ω² + g²) + 2ω) for damping g. For a push that costs as its square this is the best there is. It acts at once. In a laboratory it comes late, which is not in here."],
+    ["The best strength", "The energy that it settles at is a closed form. With all the light caught and no other heating, the weakest look is the best and leads to ½ħω, though slowly. Heating from elsewhere has to be outrun, and that is what makes a best strength. Experiments with a levitated glass bead have come down to about half a quantum above the ground state this way (Magrini and others, Nature 595, 373, 2021)."],
+    ["How it is worked out", `Each turn has ${STEPS} steps with one number from the detector in each. A round hill stays one, and its middle and widths follow exactly by a Kalman filter. A cat or an exact number goes by its density matrix in ${LEVELS} number states until it is a round hill to within 0.3% in its purity, usually after a turn or two.`],
+    ["The picture", "Height is πħW, so 1 is a pure round hill. The dots on the floor are the last turn and a half of its middle. The picture closes in as the swing gets smaller: floor lines stay 2 x₀ apart, with x₀ = √(ħ/mω)."],
+  ],
+});
+
+function record(c, { frame: { record: list, count, noise }, theme, w, h }) {
+  if (!list.length) return;
+  const tall = Math.max(4.5, ...list.map(([, , x, wide]) => Math.abs(x) + 1.4 * wide), Math.min(1.1 * noise, 7));
+  const [X, Y] = [(at) => w - 6 - ((count - at) / SHOWN) * (w - 6), (v) => h / 2 - (v / tall) * (h / 2 - 3)];
+  polyline(c, [[0, Y(0)], [w, Y(0)]], theme.line, 1);
+  c.beginPath();
+  list.forEach(([at, , x, wide], i) => c[i ? "lineTo" : "moveTo"](X(at), Y(x + wide)));
+  for (const [at, , x, wide] of [...list].reverse()) c.lineTo(X(at), Y(x - wide));
+  c.closePath();
+  c.fillStyle = theme.veil(0.16);
+  c.fill();
+  for (const [at, said] of list) if (Math.abs(said) < tall) disc(c, X(at), Y(said), 1.2, theme.bar);
+  polyline(c, list.map(([at, , x]) => [X(at), Y(x)]), theme.strong, 2);
+  const [, , x] = list.at(-1);
+  disc(c, X(count), Y(x), 3.5, theme.strong);
+}
+function best(c, { frame: { curve, settles, best: at }, params, theme, w, h }) {
+  const top = Math.log(Math.min(Math.max(...curve.map(([, e]) => e), 1), 60));
+  const low = Math.log(0.45);
+  const X = (s) => 6 + (Math.log(s / RANGE[0]) / Math.log(RANGE[1] / RANGE[0])) * (w - 12);
+  const Y = (e) => h - 4 - ((Math.log(e) - low) / (top - low)) * (h - 12);
+  polyline(c, [[0, Y(0.5)], [w, Y(0.5)]], theme.rule, 1);
+  polyline(c, curve.map(([s, , floor]) => [X(s), Y(floor)]), theme.soft, 1.5, [5, 5]);
+  polyline(c, curve.map(([s, e]) => [X(s), Y(e)]), theme.strong, 2);
+  polyline(c, [[X(at), Y(settled(params, at)) + 5], [X(at), h]], theme.rule, 1, [2, 4]);
+  disc(c, X(params.strength), Y(settles), 5, theme.strong);
+}
+return { default: it_, STEPS, watched, settled, RANGE, bestStrength, momentsOf, Watching };
 })();
 
 // js/free-flight.js
@@ -30064,6 +30872,7 @@ const blochOscillations = m_demos_bloch_oscillations_js.default;
 const bloch = m_demos_bloch_js.default;
 const bowling = m_demos_bowling_js.default;
 const bragg = m_demos_bragg_js.default;
+const calmCondensate = m_demos_calm_condensate_js.default;
 const carpet = m_demos_carpet_js.default;
 const cat = m_demos_cat_js.default;
 const catchElectron = m_demos_catch_js.default;
@@ -30071,6 +30880,7 @@ const condensate = m_demos_condensate_js.default;
 const densityMatrix = m_demos_density_matrix_js.default;
 const eigenstates = m_demos_eigenstates_js.default;
 const eraser = m_demos_eraser_js.default;
+const feedbackCooling = m_demos_feedback_cooling_js.default;
 const fourierFlight = m_demos_fourier_flight_js.default;
 const galton = m_demos_galton_js.default;
 const ghost = m_demos_ghost_js.default;
@@ -30108,7 +30918,7 @@ const demos = [
   tunnelling, doubleSlit, pathIntegral, aharonovBohm, carpet, blochOscillations, cat, qubitDecoherence, hydrogen,
   bloch, jaynesCummings, zeno, bell, eraser, ghost, hongOuMandel, referenceFrames,
   grover, shor, ionGate,
-  hanburyBrownTwiss, condensate, sternGerlach, squeezing, teleportation,
+  hanburyBrownTwiss, condensate, calmCondensate, feedbackCooling, sternGerlach, squeezing, teleportation,
   sandbox, eigenstates, fourierFlight, bowling, golf, galton, sculptor, catchElectron, interferometer, stirapCourier, topologicalConveyor, noughts, starlight, periodic,
   densityMatrix, numberStates,
   bragg, superposedBragg,

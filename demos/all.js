@@ -6,6 +6,7 @@ import blochOscillations from "./bloch-oscillations.js";
 import bloch from "./bloch.js";
 import bowling from "./bowling.js";
 import bragg from "./bragg.js";
+import calmCondensate from "./calm-condensate.js";
 import carpet from "./carpet.js";
 import cat from "./cat.js";
 import catchElectron from "./catch.js";
@@ -13,6 +14,7 @@ import condensate from "./condensate.js";
 import densityMatrix from "./density-matrix.js";
 import eigenstates from "./eigenstates.js";
 import eraser from "./eraser.js";
+import feedbackCooling from "./feedback-cooling.js";
 import fourierFlight from "./fourier-flight.js";
 import galton from "./galton.js";
 import ghost from "./ghost.js";
@@ -50,7 +52,7 @@ export const demos = [
   tunnelling, doubleSlit, pathIntegral, aharonovBohm, carpet, blochOscillations, cat, qubitDecoherence, hydrogen,
   bloch, jaynesCummings, zeno, bell, eraser, ghost, hongOuMandel, referenceFrames,
   grover, shor, ionGate,
-  hanburyBrownTwiss, condensate, sternGerlach, squeezing, teleportation,
+  hanburyBrownTwiss, condensate, calmCondensate, feedbackCooling, sternGerlach, squeezing, teleportation,
   sandbox, eigenstates, fourierFlight, bowling, golf, galton, sculptor, catchElectron, interferometer, stirapCourier, topologicalConveyor, noughts, starlight, periodic,
   densityMatrix, numberStates,
   bragg, superposedBragg,

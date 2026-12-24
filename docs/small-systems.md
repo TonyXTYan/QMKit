@@ -408,7 +408,7 @@ next = steps["step", hot, 1, loop["force", hot]];
 steps["follow", hot, next["record"]]["xx"]                  (* 6.3597  it was 7.5 *)
 ```
 
-Looking harder says more and heats more. Without other heating the gentlest look ends lowest, at $\hbar\omega/2\sqrt\eta$, but takes the longest to get there. With some, there is a best strength.
+Looking harder says more and heats more. Without other heating the gentlest look ends lowest, at $\hbar\omega/2\sqrt\eta$, but takes the longest to get there. With some, there is a best strength, which [Feedback cooling](https://tonyxtyan.github.io/QMKit/demo/feedback-cooling/) lets you find. [Calming a condensate](https://tonyxtyan.github.io/QMKit/demo/calm-condensate/) uses the same formulas for the slosh of a whole cloud.
 
 Papers write the strength of a measurement in at least four ways, a factor of 2, 4 or 8 apart. `conventions.convert` with the quantity [`measurement`](units.md#one-number-for-another) goes between them. The force here acts at once: a delay is not in these formulas.
 
