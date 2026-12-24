@@ -34,7 +34,7 @@ How each result is checked, how close it comes, and what limits it. You can run 
 | `condensate` | the model: many atoms, Thomas–Fermi shape, interactions to first order |
 | `shor` | memory and patience: moduli up to 8192 and registers up to 26 qubits |
 
-An agreement with a closed form says that the equation was solved well. Many of the closed forms are also [proved in Lean](proofs.md), which says that the formula is right and not that the code is. Whether the equation describes your experiment is another question. Each demo's page says what its model leaves out, and so does the [API](../spec/api.md) for each function.
+An agreement with a closed form says that the equation was solved well. Many of the closed forms are also [proved in Lean](proofs.md), which says that the formula is right and not that the code is. Those of `feedback` are derived from the master equation with [SymPy](../tests/symbolic/feedback.py) as well, and there the code itself runs on symbols. Whether the equation describes your experiment is another question. Each demo's page says what its model leaves out, and so does the [API](../spec/api.md) for each function.
 
 ## How long it takes
 
@@ -80,7 +80,7 @@ What cannot be refused is a grid that is too coarse or a step that is too long. 
 
 ```sh
 git clone https://github.com/TonyXTYan/QMKit && cd QMKit
-pip install numpy pytest hypothesis maturin
+pip install numpy pytest hypothesis maturin sympy
 tools/check_all.sh
 ```
 

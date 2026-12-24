@@ -2,7 +2,7 @@
 
 Many of the formulas QMKit computes are theorems in two other libraries, checked by [Lean](https://lean-lang.org): [physlib_QuantumMechanics](https://github.com/TonyXTYan/physlib_QuantumMechanics) and [physlib_QuantumOptics](https://github.com/TonyXTYan/physlib_QuantumOptics). This page links each formula to its theorem, and says where the theorem uses other letters or assumes more than QMKit does.
 
-A proof covers the formula, in exact arithmetic and under its own assumptions. It does not cover QMKit's code or rounding: that the code gives the formula's numbers is [tested](accuracy.md). What is proved about QMKit's own algorithms, the time step and the grid, is in [`lean/`](../lean/README.md).
+A proof covers the formula, in exact arithmetic and under its own assumptions. It does not cover QMKit's code or rounding: that the code gives the formula's numbers is [tested](accuracy.md). What is proved about QMKit's own algorithms, the time step, the grid, the filter and the watched step, is in [`lean/`](../lean/README.md).
 
 The links lead to one fixed version of each library, the one these pages were compared with. Lean accepts every proof in it without `sorry` and without axioms beyond its three standard ones.
 
@@ -121,3 +121,14 @@ The theorems are about bosons, whose colour, time and polarisation take finitely
 ## A spin one half
 
 For [`spin.rotation`](atoms.md#a-big-spin) with $j = \tfrac12$: a spin that is up stays up along an axis tilted by $\theta$ with the chance $\cos^2(\theta/2)$ ([`prob_up_of_z_up`](https://github.com/TonyXTYan/physlib_QuantumMechanics/blob/6a29ac25dfa680854c4dbc8edb0c095527011028/PhyslibQuantumMechanics/States/SpinHalf.lean#L291)), and one that is down is found up with the chance $\sin^2(\theta/2)$ ([`prob_up_of_z_down`](https://github.com/TonyXTYan/physlib_QuantumMechanics/blob/6a29ac25dfa680854c4dbc8edb0c095527011028/PhyslibQuantumMechanics/States/SpinHalf.lean#L295)). Larger spins are not covered.
+
+## Watching and steering
+
+For [`lindblad.monitor`](small-systems.md#watched-all-the-time) and [`feedback`](small-systems.md#steering-an-oscillator). These proofs are about QMKit's own formulas, so they are in the repository, in [`Monitor.lean`](../lean/QMKitChecks/Monitor.lean), [`Feedback.lean`](../lean/QMKitChecks/Feedback.lean) and [`Settle.lean`](../lean/QMKitChecks/Settle.lean).
+
+- **A step gives a state:** whatever the record says and however long the step is, a density matrix comes out positive and with a trace that is not 0 (`step_state`). Where nothing is missed a pure state stays pure (`step_pure`).
+- **The filter settles:** at `variances`, from every start (`settles`), and nowhere else (`settled_unique`).
+- **The force:** the loop is stable (`loop_stable`), no force at all gets below `floor` (`floor_le`), and none does better than `control` at its price (`control_is_best`).
+- **An exact step:** the closed forms in `stepper` are the integrals they stand for (`push_eq`, `stir_eq`), and no step leaves a state that uncertainty forbids (`after_physical`).
+
+They start from the equations for the means and the variances. That those follow from the master equation is [derived with SymPy](../tests/symbolic/feedback.py), not proved, and so is [the order of a step](../tests/symbolic/monitor.py).

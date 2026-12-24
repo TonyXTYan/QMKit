@@ -85,3 +85,90 @@ def arrow(m, hbar, t1, t2, a, y, b):
 
 def straight(t1, t2, a, b): return (a * t2 + b * t1) / (t1 + t2)
 def zone(m, hbar, t1, t2): return np.sqrt(2 * np.pi * hbar / (m * (t1 + t2) / (t1 * t2)))
+
+
+# Feedback.lean ----------------------------------------------------------------------------------------------------------------
+
+class Atom:
+    def __init__(self, strength, efficiency, heating, omega, m, hbar):
+        self.omega, self.m = omega, m
+        self.kick, self.seen, self.spring = hbar**2 * (strength + heating), 4 * efficiency * strength, m * omega**2
+        self.xp = self.kick / (self.spring + np.sqrt(self.spring**2 + self.seen * self.kick))
+        self.xx = np.sqrt(2 * self.xp / (self.seen * m))
+        self.pp = m * self.xx * (self.spring + self.seen * self.xp)
+        self.purity = np.sqrt(efficiency * strength / (strength + heating))
+        self.floor = self.spring * self.xx + self.seen * self.xx * self.xp / 2 + omega * self.xp
+
+    def usual(self, g):
+        return self.omega * g**2 / (np.sqrt(4 * self.omega**2 + g**2) + 2 * self.omega)
+
+    def wander(self, g, s):
+        w, m, bx = self.omega, self.m, self.seen * self.xx**2
+        pp = (self.seen * self.xp**2 + m**2 * (w**2 + s) * bx) / (2 * g)
+        return (pp / m + g * m * bx / 2 + self.seen * self.xx * self.xp) / (m * (w**2 + s)), pp, -m * bx / 2
+
+    def energy(self, g, s):
+        xx, pp, _ = self.wander(g, s)
+        return (pp + self.pp) / (2 * self.m) + self.m * self.omega**2 * (xx + self.xx) / 2
+
+    def push(self, t):
+        w, m = self.omega, self.m
+        return (1 - np.cos(w * t)) / (m * w * w), np.sin(w * t) / w, less(w * t) / (m * w**3)
+
+    def after(self, t, X, P, C):
+        """`ahead`, and then `afterXX`, `afterPP`, `afterXP`; with them how much of what the record says goes to the place and the momentum."""
+        w, m, K = self.omega, self.m, self.kick / self.omega
+        c, sn, one, two = np.cos(w * t), np.sin(w * t), less(w * t), less(2 * (w * t)) / 4
+        b, d, e, f = sn / (m * w), -m * w * sn, sn / w, (1 - c) / (m * w * w)
+        ux, up = X * e + C * f, C * e + P * f
+        xx = c * c * X + 2 * c * b * C + b * b * P + K * two / (m * w) ** 2
+        pp = d * d * X + 2 * d * c * C + c * c * P + K * (w * t - two)
+        xp = c * d * X + (c * c + b * d) * C + b * c * P + K * sn * sn / (2 * m * w)
+        var = e * ux + f * up + K * (2 * one - two) / (m * w * w) ** 2 + t / self.seen
+        gx = c * ux + b * up + K * (1 - c) * (1 - c) / (2 * m * m * w**3)
+        gp = d * ux + c * up + K * (two - one) / (m * w * w)
+        return xx - gx * gx / var, pp - gp * gp / var, xp - gx * gp / var, gx / var, gp / var
+
+
+def less(a): return a - np.sin(a)
+
+
+# Monitor.lean -----------------------------------------------------------------------------------------------------------------
+
+def exponential(A):
+    """e^A as a plain sum, after as many halvings as make A small."""
+    halvings = max(0, int(np.ceil(np.log2(np.abs(A).sum(axis=1).max() + 1e-300))) + 3)
+    out = term = np.eye(len(A), dtype=complex)
+    for n in range(1, 25):
+        term = term @ A * 0.5**halvings / n
+        out = out + term
+    for _ in range(halvings):
+        out = out @ out
+    return out
+
+
+def sandwich(A, B): return np.kron(A, B.T)               # ρ ↦ AρB, on the entries of ρ row by row
+
+
+def flow(G, J):
+    one = np.eye(len(G))
+    return sandwich(G, one) + sandwich(one, G.conj().T) + sum((sandwich(L, L.conj().T) for L in J), np.zeros((len(G) ** 2,) * 2))
+
+
+def watchedStep(H, looks, dt, hbar, rho):
+    """`looks` holds the jump, the efficiency and the record of each. The middles go first, as in `middle_out`."""
+    n, bare = len(H), []
+    for L, eta, y in looks:
+        c = np.trace(L) / n
+        L0 = L - c * np.eye(n)
+        H = H + 0.5j * hbar * (np.conj(c) * L0 - c * L0.conj().T)
+        bare.append((L0, eta, y - 2 * np.sqrt(eta) * c.real))
+    looks = bare
+    G = -1j * H / hbar - sum((L.conj().T @ L + eta * L @ L for L, eta, _ in looks), np.zeros((n, n))) / 2
+    half = exponential(dt / 2 * flow(G, [np.sqrt(1 - eta) * L for L, eta, _ in looks]))
+    kicks = [flow(np.sqrt(eta) * y * dt * L, []) for L, eta, y in looks]
+    out = half @ rho.ravel()
+    for K in [K / 2 for K in kicks[:-1]] + kicks[-1:] + [K / 2 for K in kicks[:-1]][::-1]:
+        out = exponential(K) @ out
+    out = (half @ out).reshape(n, n)
+    return out / np.trace(out)

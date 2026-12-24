@@ -268,6 +268,15 @@ VerificationTest[Module[{o = FeedbackOscillator[k, e, q, w, m, h], v, positive =
      FullSimplify[v["xx"] v["pp"] - v["xp"]^2 - h^2/4/o["purity"]^2, positive],
      Simplify[Limit[FeedbackOscillator[k]["floor"], k -> 0]]}],
   {{0, 0, 0}, {{0, 0}, {0, 0}}, 0, 1/2}, TestID -> "the filter's equations and the loop's, as formulas"]
+VerificationTest[Module[{o = FeedbackOscillator[k, e, q, w, m, h], c = FeedbackOscillator[3/10, 3/5, 1/20, 13/10, 7/10, 7/5]["control", 3/10], price, turn, all, after},
+    price = 1/(7/5 (9/100 - 2 c["stiffness"]));    (* of the force squared, for which this gain is the best *)
+    turn = {{Cos[w d], Sin[w d]/(m w)}, {-m w Sin[w d], Cos[w d]}, {Sin[w d]/w, (1 - Cos[w d])/(m w^2)}};
+    all = turn . DiagonalMatrix[{h/(2 m w), h m w/2}] . Transpose[turn] + DiagonalMatrix[{0, 0, d/(4 e k)}]
+      + h^2 (k + q) Integrate[KroneckerProduct[#, #] &[{Sin[w t]/(m w), Cos[w t], (1 - Cos[w t])/(m w^2)}], {t, 0, d}];
+    after = o["stepper", d]["follow", o["thermal"], 0];
+    {Max[Abs[Last[RiccatiSolve[N[{{{0, 10/7}, {-1183/1000, 0}}, {{0}, {1}}}, 40], N[{DiagonalMatrix[{1183/2000, 5/7}], {{price}}}, 40]]]/price - {7/10 c["stiffness"], 3/10}]] < 10^-20,
+     FullSimplify[{after["xx"], after["pp"], after["xp"]} - {all[[1, 1]] - all[[1, 3]]^2/all[[3, 3]], all[[2, 2]] - all[[2, 3]]^2/all[[3, 3]], all[[1, 2]] - all[[1, 3]] all[[2, 3]]/all[[3, 3]]}]}],
+  {True, {0, 0, 0}}, TestID -> "the best force from its Riccati equation, and a step from its integrals"]
 VerificationTest[Module[{o = FeedbackOscillator[1/2, 1, 1/10], s, a}, s = o["thermal", 1]; a = o["stepper", 1/10]["step", s, 1/2, 1/5];
     {Union[FullSimplify[Values[o["stepper", 1/10]["follow", s, a["record"], 1/5] - a["state"]]]], o["energy", s], refused[FeedbackOscillator[0]], refused[FeedbackOscillator[1, 2]], refused[o["control", 0]], refused[o["control", 1, -2]],
      refused[o["stepper", 0]], refused[o["energy", <|s, "xx" -> 1/100|>]], refused[LindbladMonitor[{{0, 0}, {0, 1}}, {{{0, 1}, {0, 0}}}, 1/10, 2]], refused[LindbladMonitor[{{0, 0}, {0, 1}}, {{{0, 1}, {0, 0}}}, 1/10]["step", {1, 0}, {1, 2}]]}],

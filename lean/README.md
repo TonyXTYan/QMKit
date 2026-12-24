@@ -1,6 +1,6 @@
 # Proofs about QMKit's algorithms
 
-Lean 4 proofs of what the time stepper, the momentum grid and the path-integral demo claim. Nothing else in QMKit
+Lean 4 proofs of what the time stepper, the momentum grid, the path-integral demo, the filter and force of `feedback` and the step of `lindblad.monitor` claim. Nothing else in QMKit
 needs Lean: not the library, not the site, not `tools/check_all.sh`. Lean and Mathlib are v4.36.0.
 
 ## What is proved
@@ -22,6 +22,16 @@ Everything is about the formulas, in exact arithmetic, with no `sorry` and no ax
 | The same for the 1D loop itself against `e^{-iHt/ħ}`, `H` the grid's Hamiltonian | `strang_mulVec`, `Grid.evolve1d_error` | `evolve1d` |
 | No two momenta on a 2D grid can be coupled by a resonance of the step when `dt · E_max/ħ < 2π`, `E_max` taken over both axes | `no_step_resonance` | the choice of `dt` in the demos |
 | Kinks up to `R` either side of the straight path miss the propagator by at most `(2/π) zone/R` of its size | `Paths.fresnel`, `Paths.kinks_error` | the path-integral demo |
+| `variances` stand still under the filter, nothing else with `xx ≥ 0` does, uncertainty allows them, and `purity` is their `ħ/2√det` | `Atom.settled`, `Atom.settled_unique`, `Atom.settled_physical`, `Atom.purity_eq` | `feedback.oscillator` |
+| The variances get there from every start. How far off they are, as `tr(V⁻¹V′) + tr(V′⁻¹V) − 4`, falls at the rate `4ηk·xx` at least | `Atom.settles`, `Atom.apart_le` | the same |
+| No force that holds a steady state has a mean energy below `floor`, whatever it makes of the record, and every `control` is above it | `Atom.floor_le`, `Atom.floor_lt_energy` | the same |
+| The loop is stable for every `gain > 0` and `stiffness > −ω²`, and `wander` is the only state in which it rests | `Atom.loop_stable`, `Atom.wander_rests`, `Atom.wander_unique` | `control` |
+| At one price on the force squared, `control(gain)` with its usual stiffness costs least of all forces that hold a steady state | `Atom.control_is_best` | `control` |
+| `_push` and `_stir` are the integrals over the step of what a force and the kicks do | `Atom.push_eq`, `Atom.stir_eq` | `stepper` |
+| A step of any length turns a state that uncertainty allows into one that it allows, so a run is never refused half way | `Atom.after_physical` | `stepper` |
+| `𝓛 − ½Σ𝓑²` is `ρ → Gρ + ρG† + Σ(1 − η)LρL†` with the `G` of the code, and a jump without its middle is the same equation | `Monitor.split_eq`, `Monitor.middle_out`, `Monitor.middle_tells` | `lindblad.monitor` |
+| Whatever the records say and however long the step is, a density matrix comes out as one, and its trace is never 0 | `Monitor.step_state` | the same |
+| With nothing missed a pure state stays pure, and the step done on `ψ` is the same step | `Monitor.step_pure` | the same |
 
 ## What is not
 
@@ -31,6 +41,10 @@ Everything is about the formulas, in exact arithmetic, with no `sorry` and no ax
 - **Rounding.** Real and complex numbers here are exact.
 - **The fast transforms.** `dft` is the sum. That radix 2, radix 4 and Bluestein compute it is only tested.
 - **The continuum.** `evolve1d_error` compares with the exact evolution of the grid, not with the Schrödinger equation on a line.
+- **From the master equation to the filter.** That a watched oscillator stays Gaussian, and that its means and variances obey the equations
+  that `Feedback.lean` starts from, needs Itô's calculus, which Mathlib does not have yet. SymPy derives it instead. "Holds a steady state" means here that the
+  averages of `x²`, `p²` and `xp` of the estimates stand still, by those equations. That the filter's equation has a solution is taken for granted.
+- **How far off a step of `monitor` is.** SymPy finds the order of the mean error on small systems with fractions for entries, and nothing bounds its size.
 - **2D and masked error bounds.** `strang_error` covers any two bounded generators whose exponentials, and that of their sum, never lengthen a vector, but only the 1D loop without a mask is tied
   to it, and the vector potential's inner splitting has no bound yet.
 
@@ -44,6 +58,17 @@ alone. That is right for a straight wall, which does not touch `k_y`. A pillar c
 for `dt` below 0.01357, just under the 0.014 in use. Running the demo's own code at 0.014, with the default pillar and with a high
 wide one, less than one part in ten million of the wave ends up at the spurious energies, so nothing on the page is wrong.
 
+## Symbolic checks
+
+Two SymPy scripts in [`tests/symbolic/`](../tests/symbolic) run with the other tests and need neither Lean nor Wolfram.
+
+- `feedback.py` starts from the master equation of a watched oscillator and derives every closed form of `feedback`: the filter, `variances`, `purity`, `control`
+  and its price, `energy`, `floor`, their limits, and the integrals in `stepper`. It holds them against the library's own Python code, which it runs on symbols.
+- `monitor.py` derives the split step for any jumps, the mean and the spread of its record, and the four ways to write a strength. Then it does the step as a power
+  series in `√dt`. On average it is off by `dt³` if the watched jumps commute, and by `dt²` in an example where they do not.
+
+The Wolfram paclet's own tests have a few of the same formulas by another route, such as the best force from `RiccatiSolve`. They are a second opinion: nothing here rests on them.
+
 ## Ranking
 
 By what a proof buys: easy to get wrong, hard to see in a picture, shared by many demos.
@@ -54,13 +79,14 @@ By what a proof buys: easy to get wrong, hard to see in a picture, shared by man
 | 2 | Momentum axis and bin order | the same, and every momentum picture | off by one bin or by 1% is invisible. **Done** |
 | 3 | Time-step choice | the same | a resonance is faint and passes for diffraction. **Criterion done** |
 | 4 | Path-integral cut-off | one demo | the error falls so slowly that it is easy to quote too small. **Done** |
-| 5 | Lowest states of a tridiagonal matrix: Sturm count, bisection | `solve1d`, the lattice | a skipped level looks like a correct list |
-| 6 | Finite-well brackets hold exactly one root each | `wells` | the same |
-| 7 | Three-point stencil and Numerov error | `solve1d` | the error has a closed form for the infinite well |
-| 8 | Transfer matrix: `R + T = 1`, `t` from `det M = 1` | the scattering curves | `R` is computed on its own, so tests would see it |
-| 9 | Shor: the first good convergent is the order | one demo | exact integers, checked against brute force |
-| 10 | Fast transforms | every grid | widely shared, but a mistake breaks every picture and test at once |
-| 11 | Closed forms: hydrogen, spin, Bell, eraser, ghost, ions, Zeno, condensate | one or two each | held against high-precision values or a second route in the tests; the general ones are proved in `physlib_*`, see below |
+| 5 | A watched step keeps a state a state; where the filter settles; the force | `lindblad.monitor`, `feedback`, two demos | a chance slightly below 0, or a wrong factor in the noise, drowns in the noise. **Done**, but for the order of the step |
+| 6 | Lowest states of a tridiagonal matrix: Sturm count, bisection | `solve1d`, the lattice | a skipped level looks like a correct list |
+| 7 | Finite-well brackets hold exactly one root each | `wells` | the same |
+| 8 | Three-point stencil and Numerov error | `solve1d` | the error has a closed form for the infinite well |
+| 9 | Transfer matrix: `R + T = 1`, `t` from `det M = 1` | the scattering curves | `R` is computed on its own, so tests would see it |
+| 10 | Shor: the first good convergent is the order | one demo | exact integers, checked against brute force |
+| 11 | Fast transforms | every grid | widely shared, but a mistake breaks every picture and test at once |
+| 12 | Closed forms: hydrogen, spin, Bell, eraser, ghost, ions, Zeno, condensate | one or two each | held against high-precision values or a second route in the tests; the general ones are proved in `physlib_*`, see below |
 
 [`physlib_QuantumMechanics`](https://github.com/TonyXTYan/physlib_QuantumMechanics) and
 [`physlib_QuantumOptics`](https://github.com/TonyXTYan/physlib_QuantumOptics) prove many of the closed forms, among them the wells, barriers, Rabi
@@ -84,6 +110,8 @@ Without Lean, from the top of the repository:
 ```sh
 python3 lean/bridge/compare.py            # the code against the formulas; needs NumPy and Node
 python3 lean/bridge/leading_term.py       # the error's first term is -[A,[A,B]]/24 - [B,[A,B]]/12; needs SymPy
+python3 tests/symbolic/feedback.py        # the formulas of `feedback`, from the master equation; needs SymPy
+python3 tests/symbolic/monitor.py         # the step of `lindblad.monitor`; needs SymPy and NumPy
 ```
 
 `bridge/model.py` is the Lean definitions written out in NumPy by hand. If a definition changes in one, change it in the other.

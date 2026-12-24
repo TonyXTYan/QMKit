@@ -806,7 +806,7 @@ In Python and Julia the noise, the record and the drive are arrays, and a single
 | `gain`, `stiffness` | as given, or as chosen |
 | `force(state)` | the force for this state |
 | `wander`, `spread` | `{xx, pp, xp}` in the long run: of the estimated place and momentum, and of the oscillator itself, which is that and `variances` |
-| `energy` | the mean energy in the long run. It is above `floor` and tends to it as `gain` grows |
+| `energy` | the mean energy in the long run, always above `floor`. It tends to `floor` as `gain` grows if `stiffness` is left out. With a `stiffness` that stays the same it grows without end instead |
 
 The force acts at once and is not limited.
 

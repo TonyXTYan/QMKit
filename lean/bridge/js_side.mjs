@@ -21,5 +21,13 @@ const does = {
   },
   arrow: ({ t1, t2, m, hbar, a, y, b }) => out(qm.paths.kinked({ t1, t2, m, hbar }).arrow(a, Float64Array.from(y), b)),
   opening: ({ t1, t2, m, hbar, a, b, y0, y1 }) => { const z = qm.paths.kinked({ t1, t2, m, hbar }).opening(a, b, y0, y1); return [z.re, z.im]; },
+  feedback: ({ setting, gain, stiffness, dt, start, record, force }) => {
+    const atom = qm.feedback.oscillator(setting), usual = atom.control({ gain }), other = atom.control({ gain, stiffness });
+    const three = (v) => [v.xx, v.pp, v.xp], after = atom.stepper({ dt }).follow(start, { record, force });
+    const all = [...three(atom.variances), atom.purity, atom.floor, usual.stiffness, usual.energy, ...three(other.wander), other.energy, after.x, after.p, ...three(after)];
+    return [all, all.map(() => 0)];
+  },
+  monitor: ({ H, jumps, dt, efficiency, drives, hbar, rho, record, drive }) =>
+    out(qm.lindblad.monitor({ H: c(H), jumps: jumps.map(c), dt, efficiency, drives: drives.map(c), hbar }).follow(c(rho), { record, drive })),
 };
 console.log(JSON.stringify(jobs.map(([name, args]) => does[name](args))));
