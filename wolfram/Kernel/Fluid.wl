@@ -51,11 +51,15 @@ member[FluidGas, "energy", {"psi", "V" -> None}, Module[{p = #, psi, n, moving, 
   rest = p["g"]/2 (n - p["density"])^2 + If[p["V"] === None, 0, fluidWave[p, p["V"]] n];
   N[moving + Total[rest, 2]] p["grid"]["dA"]] &]
 
-member[FluidGas, "spectra", {"psi", "inside" -> None}, Module[{p = #, g = #grid, psi, size, parts, flow, press, dense, along, k = #waves, k2 = #k2, dk, rings, ring, dx, dy, add, kin},
-  psi = fluidWave[p, p["psi"]]; size = Abs[psi];
+(* sqrt(n) v and the slope of sqrt(n), each along x and y, and the squeezing. *)
+fluidParts[p_] := Module[{psi = fluidWave[p, p["psi"]], size, parts},
+  size = Abs[psi];
   parts = (Conjugate[psi] #/(size + 1 - Sign[size])) & /@ along2[p, spectrumOf[psi]];     (* 0 where psi is *)
-  flow = spectrumOf[Im[#]] & /@ parts; press = spectrumOf[Re[#]] & /@ parts;
-  dense = spectrumOf[(size^2 - p["density"]) If[p["inside"] === None, 1, fluidWave[p, p["inside"]]]];
+  {Im[parts], Re[parts], (size^2 - p["density"]) If[p["inside"] === None, 1, fluidWave[p, p["inside"]]]}]
+
+member[FluidGas, "spectra", {"psi", "inside" -> None}, Module[{p = #, g = #grid, flow, press, dense, along, k = #waves, k2 = #k2, dk, rings, ring, dx, dy, add, kin},
+  {flow, press, dense} = fluidParts[p];
+  flow = spectrumOf /@ flow; press = spectrumOf /@ press; dense = spectrumOf[dense];
   along = abs2[k[[1]] flow[[1]] + k[[2]] flow[[2]]]/(k2 + 1 - Sign[k2]);
   {dx, dy} = N[2 Pi/g[#]["length"]] & /@ {"gx", "gy"}; dk = Max[dx, dy];
   rings = Floor[Min[g["nx"] dx, g["ny"] dy]/(2 dk) + 10.^-9];
@@ -64,6 +68,23 @@ member[FluidGas, "spectra", {"psi", "inside" -> None}, Module[{p = #, g = #grid,
   kin = N[p["hbar"]^2/(2 p["m"])];
   <|"k" -> dk Range[0, rings], "vortical" -> add[Total[abs2[flow]] - along, kin], "sound" -> add[along, kin], "pressure" -> add[Total[abs2[press]], kin],
     "squeezed" -> add[abs2[dense], N[p["g"]/2]]|>] &]
+
+(* The same parts at any k, for fields that have nothing beyond the grid. The integral over the directions of k is done by hand, which leaves the correlations of the fields weighed by
+   Bessel functions of the distance (Bradley, Kumar, Pal and Yu, PRA 106, 043322). *)
+member[FluidGas, "spectra_at", {"psi", "k", "inside" -> None}, Module[{p = #, g = #grid, ks = Flatten[{#k}], nx, ny, flow, press, dense, wide, pairs, x, y, r, twice, whole, turned, steep, squeezed, sum, kin},
+  If[Not[VectorQ[ks, TrueQ[0 < # < Infinity] &]], refuse["spectra_at needs wavenumbers above 0, got ", p["k"]]];
+  {nx, ny} = g["shape"]; {flow, press, dense} = fluidParts[p];
+  wide[f_] := spectrumOf[PadRight[f, 2 {nx, ny}, 0.]];                                     (* on twice as many points each way no field meets its own images *)
+  flow = wide /@ flow; press = wide /@ press; dense = wide[dense];
+  twice = Outer[Times, ReplacePart[ConstantArray[2., nx], 1 -> 1.], ReplacePart[ConstantArray[2., ny], 1 -> 1.]]/2;
+  pairs[waves_, way_ : 1] := With[{c = softened[waves][[All, ;; ny]]}, twice (c[[;; nx]] + way c[[Prepend[Range[2 nx, nx + 2, -1], 1]]])];
+  {x, y} = mesh[N[g["dx"]] Range[0, nx - 1], N[g["dy"]] Range[0, ny - 1]]; r = Sqrt[x^2 + y^2];
+  whole = pairs[Total[abs2[flow]]]; steep = pairs[Total[abs2[press]]]; squeezed = pairs[abs2[dense]];
+  turned = ((x^2 - y^2) pairs[abs2[flow[[1]]] - abs2[flow[[2]]]] + 2 x y pairs[2 Re[Conjugate[flow[[1]]] flow[[2]]], -1])/(r^2 + 1 - Sign[r]);
+  sum[n_, c_] := (# N[g["dA"]]^2/(2 Pi) Total[BesselJ[n, # r] c, 2]) & /@ N[ks];
+  kin = N[p["hbar"]^2/(2 p["m"])];
+  <|"k" -> ks, "vortical" -> kin (sum[0, whole] + sum[2, turned])/2, "sound" -> kin (sum[0, whole] - sum[2, turned])/2, "pressure" -> kin sum[0, steep],
+    "squeezed" -> N[p["g"]/2] sum[0, squeezed]|>] &]
 
 (* Of each square of four points its corners, once around, with the grid closed on itself. *)
 corners[f_] := {f, RotateLeft[f, {1, 0}], RotateLeft[f, {1, 1}], RotateLeft[f, {0, 1}]}

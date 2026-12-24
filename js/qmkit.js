@@ -4932,6 +4932,25 @@ function latticePhase(xs, ys, wide) {
 const middleOf = (g) => g.x[0] + g.length / 2;
 
 /** `density` is the usual one, n₀, and the push of the atoms on each other is g|ψ|². */
+/** J₀ and J₂, by their series, and by Hankel's from where that loses digits: good to about 1e-11. */
+function besselEven(n, z) {
+  if (z < 14) {
+    let term = n === 0 ? 1 : (z * z) / 8;
+    let sum = term;
+    for (let j = 1; j < 48 && Math.abs(term) > 1e-18; j++) sum += term *= -(z * z) / (4 * j * (j + n));
+    return sum;
+  }
+  let [p, q, term] = [1, 0, 1];
+  for (let j = 1; j < 26 && Math.abs(term) > 1e-18; j++) {
+    term *= (4 * n * n - (2 * j - 1) ** 2) / (8 * j * z);
+    const part = (j >> 1) & 1 ? -term : term;
+    if (j & 1) q += part;
+    else p += part;
+  }
+  const at = z - (n * PI) / 2 - PI / 4;
+  return Math.sqrt(2 / (PI * z)) * (p * Math.cos(at) - q * Math.sin(at));
+}
+
 class Gas {
   constructor({ grid, g = 1, density = 1, m = 1, hbar = 1 }) {
     if (!(grid instanceof Grid2D)) throw new RangeError("fluid needs a Grid2D");
@@ -4986,25 +5005,9 @@ class Gas {
    * the slopes of √n, and of the squeezing, where `inside` weighs the places.
    */
   spectra(psi, { inside = null } = {}) {
-    const f = this.#psi(psi);
-    if (inside) this.#field("inside", inside);
+    const [flow, press, dense] = this.#parts(psi, inside);
     const { _waves: w, grid: { gx, gy, nx, ny, size, dA } } = this;
     const { kx, ky, k2, other } = w;
-    const waves = w.forward({ re: f.re.slice(), im: f.im.slice() });
-    const [u, v] = [w.slope(waves, w.sx), w.slope(waves, w.sy)];
-    // ψ*∇ψ/|ψ|: its real part is ∇√n and its imaginary part √n·v. Two real fields to each transform.
-    const [flow, press, dense] = [w.room(), w.room(), w.room()];
-    for (let q = 0; q < size; q++) {
-      const [a, b] = [f.re[q], f.im[q]];
-      const far = Math.hypot(a, b);
-      const r = far > 0 ? 1 / far : 0;
-      flow.re[q] = (a * u.im[q] - b * u.re[q]) * r;
-      flow.im[q] = (a * v.im[q] - b * v.re[q]) * r;
-      press.re[q] = (a * u.re[q] + b * u.im[q]) * r;
-      press.im[q] = (a * v.re[q] + b * v.im[q]) * r;
-      dense.re[q] = (a * a + b * b - this.density) * (inside ? inside[q] : 1);
-      dense.im[q] = 0;
-    }
     for (const it of [flow, press, dense]) w.forward(it);
     const dk = Math.max(gx.dk, gy.dk);
     const rings = Math.floor(Math.min(nx * gx.dk, ny * gy.dk) / (2 * dk) + 1e-9);
@@ -5021,8 +5024,97 @@ class Gas {
       pressure[ring] += kin * (press.re[q] ** 2 + press.im[q] ** 2); // over a ring the two fields part by themselves
       squeezed[ring] += push * (dense.re[q] ** 2 + dense.im[q] ** 2);
     }
-    w.done(waves, u, v, flow, press, dense);
+    w.done(flow, press, dense);
     return { k: Float64Array.from({ length: rings + 1 }, (_, i) => i * dk), vortical, sound, pressure, squeezed };
+  }
+  /** √n·v, ∇√n and the squeezing. Two real fields to each. */
+  #parts(psi, inside) {
+    const f = this.#psi(psi);
+    if (inside) this.#field("inside", inside);
+    const { _waves: w, grid: { size } } = this;
+    const waves = w.forward({ re: f.re.slice(), im: f.im.slice() });
+    const [u, v] = [w.slope(waves, w.sx), w.slope(waves, w.sy)];
+    // ψ*∇ψ/|ψ|: its real part is ∇√n and its imaginary part √n·v.
+    const [flow, press, dense] = [w.room(), w.room(), w.room()];
+    for (let q = 0; q < size; q++) {
+      const [a, b] = [f.re[q], f.im[q]];
+      const far = Math.hypot(a, b);
+      const r = far > 0 ? 1 / far : 0;
+      flow.re[q] = (a * u.im[q] - b * u.re[q]) * r;
+      flow.im[q] = (a * v.im[q] - b * v.re[q]) * r;
+      press.re[q] = (a * u.re[q] + b * u.im[q]) * r;
+      press.im[q] = (a * v.re[q] + b * v.im[q]) * r;
+      dense.re[q] = (a * a + b * b - this.density) * (inside ? inside[q] : 1);
+      dense.im[q] = 0;
+    }
+    w.done(waves, u, v);
+    return [flow, press, dense];
+  }
+  /**
+   * The same parts at any wavenumbers `k`, for fields that have nothing beyond the grid: smooth curves, with no sorting into rings. The integral over the directions of k
+   * is done by hand, which leaves the correlations of the fields weighed by Bessel functions of the distance (Bradley, Kumar, Pal and Yu, PRA 106, 043322).
+   */
+  spectraAt(psi, k, { inside = null } = {}) {
+    const list = Float64Array.from(typeof k === "number" ? [k] : k);
+    if (!list.every((v) => v > 0 && v < Infinity)) throw new RangeError(`spectraAt needs wavenumbers above 0, got ${list}`);
+    const parts = this.#parts(psi, inside);
+    const { grid: { gx, gy, nx, ny, dx, dy, dA, size } } = this;
+    // On twice as many points each way no field meets its own images.
+    const [mx, my] = [2 * nx, 2 * ny];
+    const w = new Sheet({ gx: { n: mx, dk: gx.dk / 2 }, gy: { n: my, dk: gy.dk / 2 }, nx: mx, ny: my, size: 4 * size });
+    const [flow, press, dense] = parts.map(({ re, im }) => {
+      const f = { re: new Float64Array(4 * size), im: new Float64Array(4 * size) };
+      for (let i = 0; i < nx; i++) for (const name of ["re", "im"]) f[name].set((name === "re" ? re : im).subarray(i * ny, (i + 1) * ny), i * my);
+      return w.forward(f);
+    });
+    this._waves.done(...parts);
+    // Of two real fields in one, f = x + iy, with f' for the wave that runs the other way: |x|² + |y|² = (|f|² + |f'|²)/2 and |x|² − |y|² + 2i·Re(x*y) = f·f'.
+    const [even, turning] = [w.room(), w.room()];
+    const steep = w.room();
+    const both = (f, q, o) => (f.re[q] ** 2 + f.im[q] ** 2 + f.re[o] ** 2 + f.im[o] ** 2) / 2;
+    for (let q = 0; q < w.size; q++) {
+      const o = w.other[q];
+      even.re[q] = both(flow, q, o);
+      even.im[q] = both(press, q, o);
+      turning.re[q] = flow.re[q] * flow.re[o] - flow.im[q] * flow.im[o];
+      turning.im[q] = flow.re[q] * flow.im[o] + flow.im[q] * flow.re[o];
+      steep.re[q] = both(dense, q, o);
+      steep.im[q] = 0;
+    }
+    for (const f of [even, turning, steep]) w.inverse(f);
+    // What all pairs of points i and j steps apart add up to, forwards and backwards.
+    const sums = Array.from({ length: 5 }, () => new Float64Array(size));
+    for (let i = 0, q = 0; i < nx; i++) {
+      for (let j = 0; j < ny; j++, q++) {
+        const [here, there] = [i * my + j, (i ? mx - i : 0) * my + j];
+        const twice = ((i ? 2 : 1) * (j ? 2 : 1)) / 2;
+        const [x, y] = [i * dx, j * dy];
+        const r2 = x * x + y * y;
+        sums[0][q] = Math.sqrt(r2);
+        sums[1][q] = twice * (even.re[here] + even.re[there]);
+        sums[2][q] = r2 ? (twice * ((x * x - y * y) * (turning.re[here] + turning.re[there]) + 2 * x * y * (turning.im[here] - turning.im[there]))) / r2 : 0;
+        sums[3][q] = twice * (even.im[here] + even.im[there]);
+        sums[4][q] = twice * (steep.re[here] + steep.re[there]);
+      }
+    }
+    const [r, whole, turned, slopes, squeezes] = sums;
+    const out = Object.fromEntries(["vortical", "sound", "pressure", "squeezed"].map((name) => [name, new Float64Array(list.length)]));
+    const [kin, push] = [this.hbar ** 2 / (2 * this.m), this.g / 2].map((v) => (v * dA * dA) / (2 * PI));
+    list.forEach((k, at) => {
+      let [a, b, c, d] = [0, 0, 0, 0];
+      for (let q = 0; q < size; q++) {
+        const [j0, j2] = [besselEven(0, k * r[q]), besselEven(2, k * r[q])];
+        a += j0 * whole[q];
+        b += j2 * turned[q];
+        c += j0 * slopes[q];
+        d += j0 * squeezes[q];
+      }
+      out.vortical[at] = (kin * k * (a + b)) / 2;
+      out.sound[at] = (kin * k * (a - b)) / 2;
+      out.pressure[at] = kin * k * c;
+      out.squeezed[at] = push * k * d;
+    });
+    return { k: list, ...out };
   }
   /** The places that the phase runs around once, `[{ x, y, sign }]`, in the squares of four points whose corners all have `inside` above 0. */
   vortices(psi, { inside = null } = {}) {

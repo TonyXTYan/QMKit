@@ -1,7 +1,7 @@
 "A flat quantum fluid: its energies by scale, its vortices, the flow of energy between scales, and a loop that acts on its sound."
 module Fluid
 
-import ..QMKit: QMKit, Grid2D, Model, both, energy, fastest_fading, fits, flux, floats, frequency, imprint, invalid, look, settle, spectra, vortices, wavenumbers, @nonnegative, @positive
+import ..QMKit: QMKit, Grid2D, Model, both, energy, fastest_fading, fits, flux, floats, frequency, imprint, invalid, look, settle, spectra, spectra_at, vortices, wavenumbers, @nonnegative, @positive
 import ..QMKit: bisect
 import AbstractFFTs: fft, ifft
 
@@ -62,7 +62,7 @@ Base.show(io::IO, gas::Gas) = print(io, "gas(g = ", gas.g, ", density = ", gas.d
     gas(grid; g = 1, density = 1, m = 1, hbar = 1)
 
 A flat quantum fluid whose usual density is `density`, with the push `g|ψ|²` of its atoms on each other. It has `mu`, `healing`, `speed` (of sound) and
-`longest_step`, the longest step in time that leaves the fluid at rest in peace. What it does: `qm.frequency`, `qm.fastest_fading`, `qm.energy`, `qm.spectra`, `qm.vortices`,
+`longest_step`, the longest step in time that leaves the fluid at rest in peace. What it does: `qm.frequency`, `qm.fastest_fading`, `qm.energy`, `qm.spectra`, `qm.spectra_at`, `qm.vortices`,
 `qm.flux`, `qm.imprint`, `qm.settle` and `qm.Fluid.loop`.
 """
 function gas(grid::Grid2D; g = 1, density = 1, m = 1, hbar = 1)
@@ -116,12 +116,8 @@ The energy by scale, in rings of wavenumbers `k`, so that the sum of a part time
 divergence, `sound`, of that without curl, `pressure`, of the slopes of `√n`, and `squeezed`, of the squeezing, where `inside` weighs the places.
 """
 function spectra(f::Gas, psi; inside = nothing)
-    psi, g = wave(f, psi), f.grid
-    isnothing(inside) || fits(g, inside)
-    size = abs.(psi)
-    s = map(d -> ifelse.(size .> 0, conj.(psi) .* d ./ max.(size, floatmin(f.mu)), zero(eltype(psi))), slopes(f, fft(psi)))
-    flow, press = map(d -> fft(imag.(d)), s), map(d -> fft(real.(d)), s)
-    dense = fft((size .^ 2 .- f.density) .* (isnothing(inside) ? 1 : inside))
+    g = f.grid
+    flow, press, (dense,) = map(part -> map(fft, part), parts(f, psi, inside))
     along = abs2.(f.k[1] .* flow[1] .+ f.k[2] .* flow[2]) ./ ifelse.(f.k2 .> 0, f.k2, one(f.mu))
     dx, dy = 2 * oftype(f.mu, π) / g.gx.length, 2 * oftype(f.mu, π) / g.gy.length
     dk = max(dx, dy)
@@ -133,10 +129,72 @@ function spectra(f::Gas, psi; inside = nothing)
         for q in eachindex(ring)
             ring[q] <= rings && (out[ring[q]+1] += part[q])
         end
-        return out .* (weight * g.dA / length(psi) / dk)
+        return out .* (weight * g.dA / length(ring) / dk)
     end
     return (k = collect(0:rings) .* dk, vortical = add(abs2.(flow[1]) .+ abs2.(flow[2]) .- along, kin), sound = add(along, kin),
             pressure = add(abs2.(press[1]) .+ abs2.(press[2]), kin), squeezed = add(abs2.(dense), push))
+end
+
+"`√n·v` and `∇√n`, each along `x` and `y`, and the squeezing."
+function parts(f::Gas, psi, inside)
+    psi = wave(f, psi)
+    isnothing(inside) || fits(f.grid, inside)
+    size = abs.(psi)
+    s = map(d -> ifelse.(size .> 0, conj.(psi) .* d ./ max.(size, floatmin(f.mu)), zero(eltype(psi))), slopes(f, fft(psi)))
+    return map(d -> imag.(d), s), map(d -> real.(d), s), ((size .^ 2 .- f.density) .* (isnothing(inside) ? 1 : inside),)
+end
+
+"`J₀` or `J₂`, by its series, and by Hankel's from where that loses digits: good to about 1e-11."
+function bessel_even(n, z)
+    if z < 14
+        term = total = n == 0 ? one(z) : z^2 / 8
+        for j in 1:47
+            term *= -z^2 / (4j * (j + n))
+            total += term
+        end
+        return total
+    end
+    p, q, term = one(z), zero(z), one(z)
+    for j in 1:25
+        term *= (4n^2 - (2j - 1)^2) / (8j * z)
+        part = isodd(j ÷ 2) ? -term : term
+        isodd(j) ? (q += part) : (p += part)
+    end
+    at = z - n * oftype(z, π) / 2 - oftype(z, π) / 4
+    return sqrt(2 / (π * z)) * (p * cos(at) - q * sin(at))
+end
+
+"""
+    spectra_at(gas, psi, k; inside = nothing)
+
+The parts of [`spectra`](@ref QMKit.spectra) at any wavenumbers `k`, a number or a list, for fields that have nothing beyond the grid: smooth curves, with no sorting into rings. The integral over the
+directions of `k` is done by hand, which leaves the correlations of the fields weighed by Bessel functions of the distance (Bradley, Kumar, Pal and Yu, PRA 106, 043322).
+"""
+function spectra_at(f::Gas, psi, k; inside = nothing)
+    k = oftype.(f.mu, k isa Number ? [k] : collect(k))
+    all(v -> 0 < v < Inf, k) || invalid("spectra_at needs wavenumbers above 0, got $k")
+    g = f.grid
+    # On twice as many points each way no field meets its own images.
+    function pad(part)
+        all = zeros(eltype(part), 2 * g.nx, 2 * g.ny)
+        all[1:g.nx, 1:g.ny] = part
+        return fft(all)
+    end
+    (ux, uy), (px, py), (dense,) = map(part -> map(pad, part), parts(f, psi, inside))
+    # What all pairs of points i and j steps apart add up to, forwards and backwards.
+    function pairs(waves, way = 1)
+        c = real.(ifft(waves))
+        return [(i > 0 ? 2 : 1) * (j > 0 ? 2 : 1) * (c[i+1, j+1] + way * c[mod(-i, 2 * g.nx)+1, j+1]) / 2 for i in 0:g.nx-1, j in 0:g.ny-1]
+    end
+    x, y = (0:g.nx-1) .* g.dx, transpose((0:g.ny-1) .* g.dy)
+    r = hypot.(x, y)
+    whole = pairs(abs2.(ux) .+ abs2.(uy))
+    turned = ((x .^ 2 .- y .^ 2) .* pairs(abs2.(ux) .- abs2.(uy)) .+ 2 .* x .* y .* pairs(2 .* real.(conj.(ux) .* uy), -1)) ./ ifelse.(r .> 0, r .^ 2, one(f.mu))
+    steep, squeezes = pairs(abs2.(px) .+ abs2.(py)), pairs(abs2.(dense))
+    kin, push = f.hbar^2 / (2 * f.m), f.g / 2
+    sums(n, c) = [q * g.dA^2 / (2 * oftype(f.mu, π)) * sum(bessel_even(n, q * r[at]) * c[at] for at in eachindex(r)) for q in k]
+    a, b = sums(0, whole), sums(2, turned)
+    return (k = k, vortical = kin .* (a .+ b) ./ 2, sound = kin .* (a .- b) ./ 2, pressure = kin .* sums(0, steep), squeezed = push .* sums(0, squeezes))
 end
 
 "The places that the phase runs around once, `[(x, y, sign), …]`, in the squares of four points whose corners all have `inside` above 0."

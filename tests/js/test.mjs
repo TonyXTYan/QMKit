@@ -113,6 +113,7 @@ function ofFluid(qm, name, p) {
   const psi = p.psi && flatten(p.psi);
   const [V, loop, inside] = [p.V, p.loop, p.inside].map((f) => f?.flat() ?? null);
   const place = (f) => ({ re: f.re[at], im: f.im[at] });
+  if (head === "spectra_at") return gas.spectraAt(psi, p.k, { inside })[more][0];
   if (head === "spectra") return gas.spectra(psi, { inside })[more][p.ring];
   if (head === "flux") return gas.flux(psi, [p.scale], { V, loop })[more][0];
   if (head === "vortices") return more === "count" ? gas.vortices(psi).length : gas.vortices(psi)[at][more];
@@ -1546,6 +1547,11 @@ for (const name of wanted) {
     const parts = free.spectra(field);
     const sum = ["vortical", "sound", "pressure", "squeezed"].reduce((s, part) => s + parts[part].reduce((t, v) => t + v, 0), 0) * parts.k[1];
     assert.ok(close(sum, free.energy(field), 1e-7), `${sum} against ${free.energy(field)}`);
+    // A hill in the phase makes a flow without vortices, whose spectrum is known.
+    const s = 1.6;
+    const hill = Float64Array.from({ length: h.size }, (_, q) => 0.3 * Math.exp(-(h.gx.x[Math.floor(q / 64)] ** 2 + h.gy.x[q % 64] ** 2) / (2 * s * s)));
+    const at = free.spectraAt({ re: hill.map((v) => Math.sqrt(1.2) * Math.cos(v)), im: hill.map((v) => Math.sqrt(1.2) * Math.sin(v)) }, [0.1, 1, 1.7]);
+    at.k.forEach((k, i) => assert.ok(close(at.sound[i], ((1.2 * 1.1 ** 2) / 0.8) * Math.PI * s ** 4 * 0.09 * k ** 3 * Math.exp(-((k * s) ** 2)), 1e-6) && Math.abs(at.vortical[i]) < 1e-7));
     const [U, W, dt] = [wave(1, 1, 0.2), wave(2, 1, 0.1), 0.004];
     const budget = free.flux(field, [0.4, 0.9], { V: U, loop: W });
     const held = [-dt, dt].map((step) => free.flux(qm.evolve2d.splitStep({ grid: h, V: U.map((v, q) => v + W[q]), dt: step, m: 0.8, hbar: 1.1, g: 0.9 }).step(field), [0.4, 0.9]).held);
@@ -1556,7 +1562,7 @@ for (const name of wanted) {
     const one = new Float64Array(h.size).fill(1);
     for (const bad of [
       () => qm.fluid.gas({ grid: h, g: 0 }), () => qm.fluid.gas({ grid: qm.Grid2D.periodic({ n: [12, 16], length: 8 }) }), () => qm.fluid.gas({ grid: {} }), () => qm.fluid.box({ grid: h, side: 0, height: 1 }),
-      () => qm.fluid.flat({ a: 1, omega: 0 }), () => free.energy(one.slice(1)), () => free.energy(one, { V: one.slice(1) }), () => free.spectra(one, { inside: [1] }), () => free.vortices(one, { inside: [1] }), () => free.flux(one, [0]),
+      () => qm.fluid.flat({ a: 1, omega: 0 }), () => free.energy(one.slice(1)), () => free.energy(one, { V: one.slice(1) }), () => free.spectra(one, { inside: [1] }), () => free.spectraAt(one, 0), () => free.spectraAt(one, [1, NaN]), () => free.vortices(one, { inside: [1] }), () => free.flux(one, [0]),
       () => free.loop({ rate: 1, time: 0 }), () => free.loop({ rate: NaN, time: 1 }), () => free.loop({ rate: 1, time: 1, delay: 0.5 }), () => free.loop({ rate: 1, time: 1 }).look([1]), () => free.settle(one, { V: one, time: 0 }),
       () => free.imprint(one, { vortices: [{ x: 9, y: 0, sign: 1 }], side: 12 }), () => free.imprint(one, { vortices: [{ x: 0, y: 0, sign: 3 }], side: 12 }), () => free.fastestFading(1, 0),
       () => qm.evolve2d.splitStep({ grid: h, V: one, dt: 0.1, g: Infinity }), () => open.potential([1]),
@@ -1841,7 +1847,7 @@ if (loaded["qmkit.js"] && loaded.wasm) {
       const looks = noise.map((d) => watch.look(d));
       return {
         psi: s.step(psi, 20), next: s.potential(W).step(psi, 3), put: gas.imprint(psi, { vortices: [{ x: 1, y: -2, sign: -1 }, { x: -2, y: 0.5, sign: 1 }], side: 8 }), rest: gas.settle(psi, { V, time: 2 }),
-        lists: [...Object.values(gas.spectra(psi, { inside: mask })), ...Object.values(gas.flux(psi, [0.5, 2, 5], { V, loop: W })), ...looks, gas.vortices(psi).flatMap((v) => [v.x, v.y, v.sign]), [gas.energy(psi, { V })],
+        lists: [...Object.values(gas.spectra(psi, { inside: mask })), ...Object.values(gas.spectraAt(psi, [0.7, 3.1], { inside: mask })), ...Object.values(gas.flux(psi, [0.5, 2, 5], { V, loop: W })), ...looks, gas.vortices(psi).flatMap((v) => [v.x, v.y, v.sign]), [gas.energy(psi, { V })],
           gas.frequency([0, 1, 5]), gas.fastestFading([0, 1, 5], 0.2), Object.values(qm.fluid.flat({ a: 0.1, omega: 2 }))],
       };
     });

@@ -1765,6 +1765,11 @@ class FluidGas:
         v = self._ask(7, self._field(inside), self._psi(psi)).reshape(5, -1)
         return dict(zip(("k", "vortical", "sound", "pressure", "squeezed"), v))
 
+    def spectra_at(self, psi, k, inside=None):
+        k = np.atleast_1d(np.asarray(k, dtype=float))
+        v = self._ask(13, len(k), k, self._field(inside), self._psi(psi)).reshape(5, -1)
+        return dict(zip(("k", "vortical", "sound", "pressure", "squeezed"), v))
+
     def vortices(self, psi, inside=None):
         v = self._ask(8, self._field(inside), self._psi(psi)).reshape(-1, 3)
         return [{"x": x, "y": y, "sign": int(sign)} for x, y, sign in v.tolist()]

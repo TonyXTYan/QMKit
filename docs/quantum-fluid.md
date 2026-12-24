@@ -149,7 +149,7 @@ correlation C(x) = ∫ u(R)·u(R + x) d²R of a field with itself,
 
 ε(k) = (k/4π) ∫ J₀(kr) C(x) d²x.
 
-The parts of a flow along and across k come from the correlations of its components in the same way, since the mean of k̂ₐk̂_b e^{ik·x} over all directions is ½δₐ_b J₀(kr) − (x̂ₐx̂_b − ½δₐ_b) J₂(kr). They are those of a flow in open space, where `spectra()` counts the images of the box too.
+The parts of a flow along and across k come from the correlations of its components in the same way, since the mean of k̂ₐk̂_b e^{ik·x} over all directions is ½δₐ_b J₀(kr) − (x̂ₐx̂_b − ½δₐ_b) J₂(kr). They are those of a flow in open space, where `spectra()` counts the images of the box too. The library has the same in every language, [as `spectra_at`](#in-every-language).
 
 ```js
 import { Directions } from "./js/fluid.js";
@@ -335,6 +335,7 @@ sum(parts["sound"]) * parts["k"][1]                                       # 0.06
 sum(free["sound"]) * free["k"][1]                                         # 0.171  without the loop
 sum(parts["vortical"]) * parts["k"][1]                                    # 13.96
 sum(free["vortical"]) * free["k"][1]                                      # 13.86
+fluid.spectra_at(psi, [0.1, 0.5], inside)["vortical"]                     # [5.710, 10.216]  at any k, with no rings
 fluid.flux(psi, [0.2], walls, answer)["held"][0]                          # 2.330
 ```
 
@@ -363,6 +364,7 @@ all(parts.sound) * parts.k[1];                                            // 0.0
 all(free.sound) * free.k[1];                                              // 0.171  without the loop
 all(parts.vortical) * parts.k[1];                                         // 13.96
 all(free.vortical) * free.k[1];                                           // 13.86
+fluid.spectraAt(psi, [0.1, 0.5], { inside }).vortical;                    // [5.710, 10.216]  at any k, with no rings
 fluid.flux(psi, [0.2], { V: walls, loop: answer }).held[0];               // 2.330
 ```
 
@@ -394,6 +396,7 @@ sum(parts.sound) * parts.k[2]                                             # 0.06
 sum(free.sound) * free.k[2]                                               # 0.171  without the loop
 sum(parts.vortical) * parts.k[2]                                          # 13.96
 sum(free.vortical) * free.k[2]                                            # 13.86
+qm.spectra_at(fluid, psi, [0.1, 0.5]; inside).vortical                    # [5.710, 10.216]  at any k, with no rings
 qm.flux(fluid, psi, [0.2]; V = walls, loop = answer).held[1]              # 2.330
 ```
 
@@ -417,6 +420,7 @@ Total[parts["sound"]] parts["k"][[2]]                                     (* 0.0
 Total[free["sound"]] free["k"][[2]]                                       (* 0.171  without the loop *)
 Total[parts["vortical"]] parts["k"][[2]]                                  (* 13.96 *)
 Total[free["vortical"]] free["k"][[2]]                                    (* 13.86 *)
+fluid["spectra_at", psi, {0.1, 0.5}, inside]["vortical"]                  (* {5.710, 10.216}  at any k, with no rings *)
 fluid["flux", psi, {0.2}, walls, answer]["held"][[1]]                     (* 2.330 *)
 ```
 
@@ -442,13 +446,15 @@ fn main() -> qmkit_core::Result<()> {
         stepper.set_potential(&v.iter().zip(&answer).map(|(v, a)| v + a).collect::<Vec<_>>())?;
     }
     let parts = gas.spectra(&psi, Some(&inside))?;
+    let any = gas.spectra_at(&psi, &[0.1, 0.5], Some(&inside))?; // at any k, with no rings
+    assert_eq!(any.vortical.len(), 2);
     assert_eq!(gas.vortices(&psi, Some(&inside))?.len(), 2);
     assert_eq!(format!("{:.4}", parts.sound.iter().sum::<f64>() * parts.k[1]), "0.0696");
     Ok(())
 }
 ```
 
-What stays with the demo is the loop with a camera, the warm cloud, the beams that move, the scales of rubidium as the demo shows them, and the picture. In a page the steps and the loop can go on the graphics card, with ψ staying there until it is asked for
+What stays with the demo is the loop with a camera, the warm cloud, the spectra with the phase in them, the beams that move, the scales of rubidium as the demo shows them, and the picture. In a page the steps and the loop can go on the graphics card, with ψ staying there until it is asked for
 ([API](../spec/api.md#on-the-gpu-jsqmkit-webgpujs)):
 
 ```js
