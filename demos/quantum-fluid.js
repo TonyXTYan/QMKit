@@ -131,7 +131,7 @@ export default define({
     "Drag through the fluid to push a beam of light through it yourself. Slowly, it lets the beam pass without a trace. Faster than about half the speed of sound, vortices come off behind it, always in pairs that turn opposite ways.",
   ],
   tell: (frame, params) => {
-    const { energies, plus, minus, alike, changes, unit, side, flows, deep, density } = frame;
+    const { energies, plus, minus, alike, changes, unit, flows, deep } = frame;
     const n = plus + minus;
     const best = flows.reduce((a, b) => (b.up > a.up ? b : a));
     return {
@@ -143,11 +143,9 @@ export default define({
         ["Flow of vortices", cold(energies.vortical)],
         ["Flow of sound", cold(energies.sound)],
         ["Like neighbours", n > 1 ? `${Math.round(100 * alike)}%` : "–"],
-        ["Handed up", best.up > 0.002 ? `${best.up.toFixed(2)} nK/s at ${micro((2 * PI * unit.length) / best.K)}` : "none"],
-        ["Loop's potential", deep ? `${(100 * deep).toFixed(deep < 0.1 ? 1 : 0)}% of μ` : "off"],
-        ["Speed of sound c", `${unit.speed.toFixed(1)} mm/s`],
-        ["Box", `${Math.round(side)} ξ of ${unit.length.toFixed(2)} µm`],
-        ["Atoms", `${density.toFixed(0)}/µm²`],
+        ["Handed up", best.up > 0.002 ? `${best.up.toFixed(2)} nK/s, ${micro((2 * PI * unit.length) / best.K)}` : "none"],
+        ["Potential", deep ? `${(100 * deep).toFixed(deep < 0.1 ? 1 : 0)}% of μ` : "off"],
+        ["Sound runs at", `${unit.speed.toFixed(1)} mm/s`],
       ],
     };
   },

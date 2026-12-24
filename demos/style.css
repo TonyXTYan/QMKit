@@ -115,6 +115,8 @@ button[aria-pressed="true"], .qmkit-buttons button[aria-pressed="true"], .qmkit-
 .group .choice legend, .group .slide { font-size: 14px; }
 .group .slide input[type="range"] { height: 24px; }
 .group small { font-size: 13px; }
+.group .pick { display: grid; gap: 4px; font-size: 14px; color: var(--soft); }
+.group .pick[hidden] { display: none; }
 select { width: 100%; min-height: 38px; padding: 0 10px; font: inherit; font-size: 15px; color: var(--ink); background: var(--well); border: 1px solid var(--edge); border-radius: var(--corner); }
 .desk .stay { min-height: 34px; font-size: 14px; }
 .desk .numbers { border-top: 1px solid var(--line); padding-top: 8px; }

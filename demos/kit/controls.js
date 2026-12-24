@@ -21,6 +21,8 @@ function box(parent, p) {
   if (p.unit) make("span", "", wrap, p.unit);
   return field;
 }
+/** From how many letters on the words of a choice are a list that opens, and no row of buttons, in a panel that has little room. */
+const LONG = 45;
 let forms = 0;
 /**
  * A form with a control for each setting. It follows the settings when something else changes them. The advanced ones are left out, or
@@ -60,6 +62,22 @@ export function controls(view, parent, { advanced = false } = {}) {
         set.hidden = gone();
         const now = chosen(view.params[name]);
         for (const [input, value] of inputs) input.checked = now.includes(value);
+      };
+    }
+    if (p.kind === "choice" && pages && p.options.length > 3 && p.options.reduce((n, [, text]) => n + text.length, 0) > LONG) {
+      const row = make("label", "field pick", place);
+      const words = make("span", "", row);
+      const pick = make("select", "", row);
+      pick.dataset.param = name;
+      p.options.forEach(([, text], i) => (make("option", "", pick, text).value = String(i)));
+      note(row);
+      pick.addEventListener("change", () => change({ [name]: p.options[pick.value][0] }));
+      return () => {
+        put(words, label());
+        pick.disabled = off();
+        row.hidden = gone();
+        const now = String(p.options.findIndex(([value]) => value === view.params[name]));
+        if (pick.value !== now) pick.value = now;
       };
     }
     if (p.kind === "choice") {

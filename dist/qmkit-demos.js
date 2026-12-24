@@ -28796,8 +28796,8 @@ function spectrum(c, state, { at: rect, names, full, some }) {
     c.fillText(words, Math.min((a[0] + b[0]) / 2 + 5, x + w - c.measureText(words).width - 4), Math.max((a[1] + b[1]) / 2 - 3, y + 11));
   };
   if (full && shown.includes("vortical") && side > 90) {
-    guide(0.09, 0.32, -5 / 3, "k^(−5/3)");
-    guide(0.6, 1.7, -3, "k⁻³");
+    guide(0.09, 0.32, -5 / 3, "slope −5/3");
+    guide(0.6, 1.7, -3, "slope −3");
   }
   const colours = { vortical: theme.apart[0], sound: theme.apart[1], pressure: theme.apart[2], kinetic: theme.ink };
   const all = curves(params);
@@ -29012,7 +29012,7 @@ const it_ = define({
     "Drag through the fluid to push a beam of light through it yourself. Slowly, it lets the beam pass without a trace. Faster than about half the speed of sound, vortices come off behind it, always in pairs that turn opposite ways.",
   ],
   tell: (frame, params) => {
-    const { energies, plus, minus, alike, changes, unit, side, flows, deep, density } = frame;
+    const { energies, plus, minus, alike, changes, unit, flows, deep } = frame;
     const n = plus + minus;
     const best = flows.reduce((a, b) => (b.up > a.up ? b : a));
     return {
@@ -29024,11 +29024,9 @@ const it_ = define({
         ["Flow of vortices", cold(energies.vortical)],
         ["Flow of sound", cold(energies.sound)],
         ["Like neighbours", n > 1 ? `${Math.round(100 * alike)}%` : "–"],
-        ["Handed up", best.up > 0.002 ? `${best.up.toFixed(2)} nK/s at ${micro((2 * PI * unit.length) / best.K)}` : "none"],
-        ["Loop's potential", deep ? `${(100 * deep).toFixed(deep < 0.1 ? 1 : 0)}% of μ` : "off"],
-        ["Speed of sound c", `${unit.speed.toFixed(1)} mm/s`],
-        ["Box", `${Math.round(side)} ξ of ${unit.length.toFixed(2)} µm`],
-        ["Atoms", `${density.toFixed(0)}/µm²`],
+        ["Handed up", best.up > 0.002 ? `${best.up.toFixed(2)} nK/s, ${micro((2 * PI * unit.length) / best.K)}` : "none"],
+        ["Potential", deep ? `${(100 * deep).toFixed(deep < 0.1 ? 1 : 0)}% of μ` : "off"],
+        ["Sound runs at", `${unit.speed.toFixed(1)} mm/s`],
       ],
     };
   },
@@ -35768,6 +35766,8 @@ function box(parent, p) {
   if (p.unit) make("span", "", wrap, p.unit);
   return field;
 }
+/** From how many letters on the words of a choice are a list that opens, and no row of buttons, in a panel that has little room. */
+const LONG = 45;
 let forms = 0;
 /**
  * A form with a control for each setting. It follows the settings when something else changes them. The advanced ones are left out, or
@@ -35807,6 +35807,22 @@ function controls(view, parent, { advanced = false } = {}) {
         set.hidden = gone();
         const now = chosen(view.params[name]);
         for (const [input, value] of inputs) input.checked = now.includes(value);
+      };
+    }
+    if (p.kind === "choice" && pages && p.options.length > 3 && p.options.reduce((n, [, text]) => n + text.length, 0) > LONG) {
+      const row = make("label", "field pick", place);
+      const words = make("span", "", row);
+      const pick = make("select", "", row);
+      pick.dataset.param = name;
+      p.options.forEach(([, text], i) => (make("option", "", pick, text).value = String(i)));
+      note(row);
+      pick.addEventListener("change", () => change({ [name]: p.options[pick.value][0] }));
+      return () => {
+        put(words, label());
+        pick.disabled = off();
+        row.hidden = gone();
+        const now = String(p.options.findIndex(([value]) => value === view.params[name]));
+        if (pick.value !== now) pick.value = now;
       };
     }
     if (p.kind === "choice") {
