@@ -268,6 +268,10 @@ test("cleaning up: the sound goes and the vortices stay", () => {
   const alone = new Run(demo, { ...demo.presets["Left alone"], ...small }, { seed: 4 });
   alone.advance(25);
   assert.ok(alone.readings.sound > 8 * after.sound);
+  // What is left is in waves shorter than the loop acts on, so one that acts on shorter waves leaves less.
+  const finer = new Run(demo, { ...demo.presets["Clean up the sound"], ...small, wait: 1, finest: 1.5 }, { seed: 4 });
+  finer.advance(25);
+  assert.ok(finer.readings.sound < 0.7 * after.sound && finer.readings.vortices >= before.vortices - 2, `${finer.readings.sound} and ${after.sound}`);
 });
 test("groups of one sign hand energy up to larger scales", () => {
   for (const seed of [1, 2]) {

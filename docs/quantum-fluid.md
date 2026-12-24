@@ -99,7 +99,17 @@ The four add up to the rate of change, which the tests check to 2%. This is the 
 
 ## What came of it
 
-**Sound can be cleaned out.** With 48 vortices and sound in a box of 74 µm, the loop takes the energy in the flow of sound from 0.2 nK an atom to 0.003 in 20 ms. All 48 vortices are still there, with 97% of their energy.
+**Sound can be cleaned out.** With 48 vortices and sound in a box of 74 µm, the flow of sound starts with 0.19 nK an atom, soon shares that
+with the squeezing of the gas, and stays near 0.095 nK as long as nothing acts on it. How much the loop leaves depends on the shortest wave that it acts on (means over 2 ms, three seeds):
+
+| Sound, nK an atom | no loop | waves longer than 2.8 µm, as the demo starts | waves longer than 1.5 µm |
+|---|---|---|---|
+| 20 ms after the loop starts | 0.094 to 0.097 | 0.011 to 0.013 | 0.004 |
+| 46 ms after | 0.093 to 0.096 | 0.008 to 0.009 | 0.002 |
+
+So the loop of the opening settings takes out about 88% in 20 ms and 91% in the end. What it leaves is nearly all shorter than 2.8 µm: 86% of it after 20 ms and 97% after 46 ms. At the start only 2% of the
+sound was that short, but long sound turns into short as time goes on: without a loop half of it has after 20 ms. All 48 vortices are still there in every one of these runs, with 97 to 98% of their energy, and it is about
+as much without a loop.
 
 **Vortices in groups of one sign hand energy up.** In a box of 74 µm with a chessboard of 6 × 6 groups, `up` reaches 1 to 2 nK a second for each atom at 20 to 50 µm after some 50 ms, while the energy of all vortices together only falls. Neighbouring groups merge.
 

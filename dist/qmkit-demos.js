@@ -27754,7 +27754,7 @@ function story({ energies, plus, minus, alike, changes, late, flows, waits }, { 
   if (loop === "warm") return "A warm cloud rubs on everything. The sound fades, and the vortices are pulled together too, so more of them vanish.";
   if (loop === "camera") return "The loop sees only noisy, blurred pictures. It calms the long waves, but the camera's own light keeps shaking the atoms, and waves shorter than it can see stay or grow.";
   if (energies.sound > 0.12 * energies.vortical) return `The loop pushes against every ripple longer than ${micro(finest)} as it comes by. The ripples fade, and the vortices hardly notice.`;
-  return alike < 0.35 ? "The sound is gone, and what is left is vortices. Most have paired up with one that turns the other way." : "The sound is gone, and what is left is vortices, carried around by each other's flow.";
+  return alike < 0.35 ? `The sound longer than ${micro(finest)} is gone, and what is left is mostly vortices. Most have paired up with one that turns the other way.` : `The sound longer than ${micro(finest)} is gone, and what is left is mostly vortices, carried around by each other's flow.`;
 }
 
 // --- the picture ----------------------------------------------------------------------------------------------------------------------------
