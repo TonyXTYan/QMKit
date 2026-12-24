@@ -57,6 +57,7 @@ ${fonts()}
  *  grid, and `guide` the one to the page that has every demo's settings, where the site has it. */
 export const page = (demo, home = "../", guide = "") => `${head({ title: `${demo.title} · QMKit demos`, description: lineOf(demo), up: "../" })}<body data-demo="${demo.name}">
 
+<a class="skip" href="#demo">Skip to the demo</a>
 <div class="head">
 <nav class="tabs" aria-label="Demos">
 <a class="all" href="${home}">All demos</a>
@@ -65,7 +66,7 @@ ${ordered.map((d) => `<a href="../${d.name}/"${d === demo ? ' aria-current="page
 ${button}
 </div>
 
-<main>
+<main id="demo" tabindex="-1">
 <section class="demo"></section>
 ${failed(demo.title)}
 ${guide ? `<p class="use"><a href="${guide}#${demo.name}">Put this demo in your own page or slides</a></p>\n` : ""}${demo.notes.length ? `<section class="notes">

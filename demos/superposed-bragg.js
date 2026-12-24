@@ -539,7 +539,7 @@ const long = { exact: true, log: true };
 export default define({
   name: "superposed-bragg",
   title: "Superposed Bragg pulses",
-  tab: "Two Bragg pulses in one",
+  tab: "Superposed Bragg pulses",
   kind: "utilities",
   line: "Address two velocities with one pulse of light, and give each its own phase.",
   thumb: { from: 0, to: (_, end) => end, params: { separation: 21, modulation: 0.25 }, hold: 1.2, width: 520 },
@@ -656,7 +656,7 @@ export default define({
     };
   },
   notes: [
-    ["The model", "One atom in one dimension, with every momentum state that could matter. The light is Ω(t)·[s·e^{−i(ω_m t + φ₀ + φ_m)} + (1 − s)·e^{−i(−ω_m t + φ₀ − φ_m)}]: two lattices that move apart, where s is A's share. The equations are integrated through the pulse for every velocity. Nothing assumes that the resonances are separate, so what each does to the other is in the result."],
+    ["The model", "One atom in one dimension, with every momentum state that could matter. The light is Ω(t)·[s·exp(−i(ω_m t + φ₀ + φ_m)) + (1 − s)·exp(−i(−ω_m t + φ₀ − φ_m))]: two lattices that move apart, where s is A's share. The equations are integrated through the pulse for every velocity. Nothing assumes that the resonances are separate, so what each does to the other is in the result."],
     ["Conventions", "Ω is the two-photon Rabi frequency Ω₁Ω₂/2Δ. As in both papers its peak is that of the whole pulse, so each of two equal resonances gets half, and a mirror needs an area ∫Ω dt of 2π. A is at ω₀ + ω_m, on the side the atoms are kicked to, with the phase φ₀ + φ_m of a lattice cos(2kz − ωt − φ). Velocities are along the lattice, from the one that ω₀ alone would address. Phases count from the middle of the pulse. The peak of a reburp is 6.24 times the Ω_M of its formula."],
     ["The phase given", "Half of the phase between the two ways across, up and down. It does not depend on where the phases of free flight are counted from. A pulse whose light reads the same backwards gives every velocity the same phase; a cosine with φ_m = 0 does, and with another φ_m only when the resonances are far enough apart."],
     ["Bell fringes", "For a pair in |p, p′⟩ + |q, q′⟩ the correlation is E = −V cos(φ_A + φ_B). This is the V that would be left if all else were perfect: each pair is followed through this pulse as the beam splitter, one atom in A and the other as far on the opposite side in B, and averaged over the velocities counted. V is half of the swing of E as φ₀ goes round. Losses to other pairs, the mirror pulse and the paths of the atoms come on top."],

@@ -1296,7 +1296,8 @@ function groundOfMany({ V, grid, g, m = 1, hbar = 1 }) {
     for (let i = 0; i < n; i++) if (W[i] === 0 && (W[lowest] !== 0 || Math.abs(i - Math.floor(n / 2)) < Math.abs(lowest - Math.floor(n / 2)))) lowest = i;
     psi = psi.map((v, i) => {
       const far = Math.abs(grid.x[i] - grid.x[lowest]);
-      return v / Math.cosh(Math.min((-g / (4 * unitCost)) * Math.min(far, length - far), 300));
+      const near = Math.min(far, length - far);
+      return ((1 - near / (4 * length)) * v) / Math.cosh(Math.min((-g / (4 * unitCost)) * near, 300)); // the first factor breaks a tie also where g is tiny
     });
   }
   psi = unit(psi.map(Math.abs));
@@ -10900,7 +10901,7 @@ const it_ = define({
     window: range("Length of the steady drive, and of the chart", [1, 20, 0.5], BLOCH.window, { advanced: true, text: (v) => `${v.toFixed(1)} µs`, off: (p) => p.mode === "ramsey" }),
     shots: range("Measurements for each dot", [10, 2000, 10], BLOCH.shots, { advanced: true, whole: true, log: true, text: count, off: (p) => p.mode !== "ramsey", note: "Four times as many halve the scatter of the dots." }),
   },
-  clock: { unit: "µs", step: 0.1, pace: () => 0.45 },
+  clock: { unit: "µs", step: 0.1, most: 200, pace: () => 0.45 },
   still: (p) => (byHand(p) ? 0 : 0.6 * sequence(p.mode, p).total),
   simulate: (params, more) => new BlochRun(params, more),
   readings: ({ v, p1, time }) => ({ x: v[0], y: v[1], z: v[2], p1, time }),
@@ -13821,7 +13822,7 @@ const it_ = define({
     };
   },
   notes: [
-    ["The model", "A harmonic oscillator under the Lindblad equation dρ/dt = −iω[a†a, ρ] + Σ (LρL† − ½{L†L, ρ}). One-body loss has L = √κ₁ a, as light leaks from a cavity at zero temperature, and the energy lost in a turn T is 1 − e^{−κ₁T}. Warm surroundings with n̄ quanta in such a mode have √(κ₁(n̄+1)) a and √(κ₁n̄) a†. Two-body and three-body loss have √κ₂ a² and √κ₃ a³, as when atoms of one trapped mode meet and leave together. Phase diffusion has √γ a†a, so ρₘₙ falls as e^{−γ(m−n)²t/2}. Rates are for these operators, so check the factor before comparing them with a rate defined by atoms lost."],
+    ["The model", "A harmonic oscillator under the Lindblad equation dρ/dt = −iω[a†a, ρ] + Σ (LρL† − ½{L†L, ρ}). One-body loss has L = √κ₁ a, as light leaks from a cavity at zero temperature, and the energy lost in a turn T is 1 − exp(−κ₁T). Warm surroundings with n̄ quanta in such a mode have √(κ₁(n̄+1)) a and √(κ₁n̄) a†. Two-body and three-body loss have √κ₂ a² and √κ₃ a³, as when atoms of one trapped mode meet and leave together. Phase diffusion has √γ a†a, so ρₘₙ falls as e^{−γ(m−n)²t/2}. Rates are for these operators, so check the factor before comparing them with a rate defined by atoms lost."],
     ["What sets them apart", "One-body loss tells the surroundings the parity, one quantum at a time, and so it is what kills a cat. Two-body loss keeps the parity, and coherent states ±α are the same to it, so a cat shrinks but stays a superposition of an even and an odd part. Three-body loss keeps the number modulo 3. Phase diffusion keeps every chance of a number, and turns any state into rings."],
     ["How it is worked out", "The cat with one-body loss is a closed form. The rest is solved in up to 96 number states. Each of these disturbances keeps the diagonals of ρ apart, so each diagonal is a small problem of its own, solved for any time at once and not in steps. Not here: kicks to position or momentum alone, a squeezed bath, and drives that hold a cat alive."],
     ["The picture", "Height is πħW. W is a real number, so its phase is 0 where it is positive and π where it is negative, and it takes those two colours. At the very middle it is the parity."],
@@ -15473,7 +15474,7 @@ const it_ = define({
     ["What a density matrix must be", "Its chances add up to 1, and none of its eigenvalues is negative, since these are chances too: of the states listed under the matrix. The dashed ring in a cell is √(ρₘₘρₙₙ), the longest that arrow could be with these two bars."],
     ["When the rest gives way", "You get the density matrix nearest to the one you took hold of, by the sum of the squares of all changes, among those with your entry in that place. It is found by Dykstra's method of projections. This is a rule for playing, not something that a laboratory does. A bar is different: it is changed as a filter would do it, which lets one state through more easily than the others."],
     ["When the rest stays put", "The disc is exact. With R the matrix of the other states and b their entries with m and n, ρₘₙ lies within √(sₘsₙ) of bₘR⁻¹bₙ†, where sₘ = ρₘₘ − bₘR⁻¹bₘ†, which is a Schur complement. For a pure state s is 0."],
-    ["Time", "Different energies turn each arrow at the difference of the two. Phases get lost at the rate γ: for one particle every arrow shrinks as e^{−γt}, and for two qubits as e^{−γt} for each qubit that differs between its two states, so the corner of a Bell pair goes twice as fast. Energy leaks from each state to the next one down, or from each qubit by itself. All of it is the Lindblad equation."],
+    ["Time", "Different energies turn each arrow at the difference of the two. Phases get lost at the rate γ: for one particle every arrow shrinks as exp(−γt), and for two qubits as exp(−γt) for each qubit that differs between its two states, so the corner of a Bell pair goes twice as fast. Energy leaks from each state to the next one down, or from each qubit by itself. All of it is the Lindblad equation."],
     ["One qubit alone", "What there is to know about one of two qubits: the entries of the whole in which the other one is the same on both sides, added up. Point at an entry of a small matrix to see which two make it. Entanglement is the concurrence, which works for mixtures too."],
   ],
 });
@@ -16596,7 +16597,7 @@ const it_ = define({
     ["Two states, one pitch", "A box that looks the same turned or flipped often has pairs of states with one energy. Any one state is a pure tone, so by ear they are the same. To tell them apart, the second of a pair sounds here as a triangle wave, and a third as a square one. That is a label and not physics."],
     ["The pitch wheel", `Hold the right arrow key and the box is squeezed one way, by up to ${round(100 * (1 - exp(-WHEEL.most)))}%, and with the left one it is stretched. A shorter way to go is a higher energy, so all levels move, and those that move most along that way move most. Pairs come apart, and close to one another they beat. The states follow the box as if it moved slowly. Their energies come from a mixture of the ${LEVELS + 12} lowest, and are within about 2% of a fresh solution.`],
     ["A drum, but not its pitch", "An ideal drum skin of the same shape has exactly these patterns, since both solve one equation. Their numbers differ: a quantum energy goes with the square of the wavenumber, and a drum's pitch with the wavenumber itself. So a level four times as high in energy is two octaves up here, and one octave up on the drum. Pick the drum under What you hear to compare."],
-    ["The light it gives off", "An electron that falls from a level to the lowest one can give off light, whose frequency is the difference in energy over Planck's constant. For a box this size that is far infrared. Pick it under What you hear, and it is brought down by some thirty octaves, all levels alike, so that the intervals stay true. With hills or dips in the box there is no drum to compare, so its notes go with the energy too."],
+    ["The light it gives off", "An electron that falls from a level to the lowest one can give off light, whose frequency is the difference in energy over Planck's constant. For a box this size that is infrared. Pick it under What you hear, and it is brought down by some thirty octaves, all levels alike, so that the intervals stay true. With hills or dips in the box there is no drum to compare, so its notes go with the energy too."],
     ["Colour and lines", "Colour is the phase of the wave, brightness its size, dimmed while a spot is much brighter than a state. A single state only turns through the colours, all at once, and faster the higher its energy: nothing about where the particle is changes. Along the dashed lines the wave is zero, and its two sides are half a turn apart."],
     ["Two boxes that sound the same", "Twin A and Twin B have different shapes and the same energies, level by level. They answered a famous question, whether one can hear the shape of a drum: no. What you can hear is the area and the length of the walls, as the dashed curve in the chart shows. C. Gordon, D. Webb and S. Wolpert, Bull. Am. Math. Soc. 27, 134 (1992). The grid gives the two the same ladder to about 0.2%."],
     ["Real boxes like this", "Fences of single atoms on a metal surface hold electrons in just this way, and a microscope can see the rings inside. So do quantum dots, whose colour is set by their size. Real walls are not infinitely high, so real levels lie a little lower than these."],
@@ -17254,7 +17255,33 @@ const hand={
   },
   up(p,{keep},view){if(!keep.draft)return false;keep.draft=null;view.hold(false);return true;},
   cancel(p,{keep},view){keep.draft=null;view.hold(false);return true;},
-  key(key,state,view){if(key==="ArrowLeft"||key==="ArrowRight"){view.step(key==="ArrowLeft"?-1:1);return true;}return false;},
+  // Without a pointer: 1 and 2 bring a brush to one of the planes, the arrows move it, the space bar puts it down and lifts it again,
+  // and Escape takes it away. The arrows are for the time while there is none.
+  key(key,state,view){
+    const {keep}=state, brush=keep.brush;
+    if(key==="1"||key==="2"){
+      const plane=key==="1"?"position":"momentum";
+      if(brush?.plane!==plane){keep.brush={plane,at:[0,0],down:false};view.hold(false);}
+      return true;
+    }
+    if(!brush){
+      if(key!=="ArrowLeft"&&key!=="ArrowRight")return false;
+      view.step(key==="ArrowLeft"?-1:1);return true;
+    }
+    const b=layout(state).find(v=>v.plane===brush.plane);
+    if(key==="Escape"){keep.brush=null;view.hold(false);return true;}
+    if(key===" "||key==="Enter"){
+      brush.down=!brush.down;view.hold(brush.down);
+      if(brush.down){view.act("mark");paint(view,state,b,brush.at,brush.at);}
+      return true;
+    }
+    const way={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,1],ArrowDown:[0,-1]}[key];
+    if(!way)return false;
+    const {half}=bounds(state.frame,brush.plane,state.params), to=brush.at.map((v,i)=>box(v+way[i]*half/20,-half,half));
+    if(brush.down)paint(view,state,b,brush.at,to);
+    brush.at=to;return true;
+  },
+  lift(key,{keep},view){if(key!==null||!keep.brush)return false;keep.brush=null;view.hold(false);return true;}, // the picture is no longer in focus
 };
 const reads=(v)=>v>=100?v.toFixed(0):v.toPrecision(3); // and never 1.26e+3
 function renderPlane(c,b,wave,state){
@@ -17291,6 +17318,12 @@ function renderPlane(c,b,wave,state){
 function draw(c,state){
   const {frame,theme}=state,waves={position:frame.initial,momentum:frame.phi,detector:frame.drawn};
   for(const b of layout(state))renderPlane(c,b,waves[b.plane],state);
+  if(!state.still&&state.keep.brush){
+    const {plane,at,down}=state.keep.brush, b=layout(state).find(v=>v.plane===plane), {half}=bounds(frame,plane,state.params);
+    const [x,y]=[b.x+b.s*(1+at[0]/half)/2,b.y+b.s*(1-at[1]/half)/2];
+    c.beginPath();c.arc(x,y,max(4,b.s*state.params.brush/2),0,2*PI);
+    c.strokeStyle=theme.strong;c.lineWidth=down?3:1.5;c.stroke();
+  }
   if(!state.still){
     const r=timeBar(state), x=r.left+(r.right-r.left)*frame.t/frame.end;
     polyline(c,[[r.left,r.y],[r.right,r.y]],theme.line,3);
@@ -17329,8 +17362,8 @@ const it_ = define({
   simulate:p=>new FlightRun(p),
   readings:f=>({time:f.t,norm:f.norm,farFieldMatch:f.score,edgeMass:f.edge,highFrequencyMass:f.high}),
   buttons:[{label:"Reload preset",act:"reload",play:false},{label:"Undo brush",act:"undo",off:f=>!f.undo,play:false}],
-  pictures:{stage:canvas(draw,{hand,label:"Three quantum probability maps. Draw with a finger or pointer in the first two panels; the third shows actual free flight."})},
-  words:["Paint amplitude or phase on the preparation or momentum plane. Press play, or drag the live time ruler. The middle plane doesn't change during free motion; the detector spreads until it resembles that plane.",STORY],
+  pictures:{stage:canvas(draw,{hand,label:"Three quantum probability maps. Draw with a finger or pointer in the first two panels; the third shows actual free flight. With keys: 1 or 2 brings a brush to a panel, arrows move it, the space bar puts it down or lifts it, and Escape takes it away."})},
+  words:["Paint amplitude or phase on the preparation or momentum plane, with a pointer or with the keys 1 and 2, the arrows and the space bar. Press play, or drag the live time ruler. The middle plane doesn't change during free motion; the detector spreads until it resembles that plane.",STORY],
   tell:f=>({
     figure:[f.score===null?"Near field":percent(f.score),f.score===null?"flight still on the fixed grid":"far-field density agreement"],
     story:f.score===null?"Near field: the wave still carries its initial position structure.": "The detector expands with time. Its physical position divided by flight time approaches the initial momentum (m = ħ = 1).",
@@ -20503,7 +20536,7 @@ const it_ = define({
     ["What is computed", "The Schrödinger equation of one atom in one dimension. A pulse is a matrix between momentum states, integrated through its Gaussian envelope for each velocity in the cloud, with every order of diffraction kept that could matter. So pulses that are too long for the cloud, or short enough to leak, do what they would. Between pulses each state only turns its phase. The fringe is what is left after the cloud's velocities are averaged over."],
     ["The numbers", "Metastable helium-4 and first-order Bragg pulses from two beams at 1083 nm that cross at 90°. One kick is 2ħk, or 130 mm/s, so clouds that differ by one move 130 µm apart in a millisecond. The strength of each pulse is set for an atom at rest in its lattice: a mirror for as many atoms as possible, a beam splitter for half."],
     ["The picture", "It falls with the cloud, and rises with half of the first kick. Colour is the phase of the wave's envelope and brightness follows its size. The cloud starts as small as its spread of velocities allows. A real one is larger, which would blur the picture and leave the fringe as it is, because the outputs are told apart by momentum. Fringes between clouds that cross are 0.8 µm apart or less and are not drawn."],
-    ["Gravity", "The beams' frequencies follow the fall, as in a gravimeter, so every pulse stays on resonance. The phase given is what falling along the lattice would add if they did not: k_eff g T² for one loop. The fringe scan leaves it out, because a phase that is the same for every atom only shifts the fringe."],
+    ["Gravity", "The beams' frequencies follow the fall, as in a gravimeter, so every pulse stays on resonance. The phase given is what falling along the lattice would add if they did not: k g T² for one loop, where ħk is the momentum that a pulse hands over. The fringe scan leaves it out, because a phase that is the same for every atom only shifts the fringe."],
     ["Pairs", "The two atoms leave one place with opposite momenta, in both ways at once, and each has a velocity spread of its own. They are helium-4 both, and the same pulses act on both. The last pulse's phase is turned for one of them only. The picture shows that atom, given that the other came out going up. S is worked out from all four correlations of a CHSH test, with two phases a quarter turn apart for each atom, at the best of them. An atom that ends up in neither main output counts as 0, so no pair is left out and the bound of 2 holds as it is. That is for detectors that miss nothing. In a lab, pairs are lost, and either the lost ones are counted or fair sampling has to be assumed."],
     ["What is left out", "Interactions between atoms, uneven light, noise of the laser apart from what the advanced settings give the last pulse, and losses of any kind. Pulses stay three durations apart, so that they hardly overlap. Real loops do worse than these."],
   ],
@@ -21225,8 +21258,9 @@ class QubitsFading {
     const rates = (this.rates = { phase: on("dephase"), relax: on("relax"), warmth: on("warmth"), turns: on("shake") });
     this.start = pure(startOf(params));
     this.decay = new Decay(n + 1, qubitJumps(n, rates));
-    // The two places of a cat, to ask how much of the superposition of just those two is left.
+    // The two places of a cat, to ask how much of the superposition of just those two remains.
     this.ends = state !== "cat" ? null : axis === "poles" ? [spinState.dicke(n, 0), spinState.dicke(n, n)] : [0, Math.PI].map((phi) => spinState.coherent(n, Math.PI / 2, phi));
+    this.whole = this.ends && between(this.start, ...this.ends); // 0 for one qubit that points both ways along x: that is the state 0
     this.along = qm.spin.rotation({ j: n / 2, angle: Math.PI / 2 }); // its columns are the results along x
     const both = rates.relax * (1 + 2 * rates.warmth);
     this.times = n > 1 ? null : { t1: 1 / (both + rates.turns), t2: 1 / (rates.phase / 2 + both / 2 + rates.turns) };
@@ -21248,7 +21282,7 @@ class QubitsFading {
     const map = mapFor(n).wigner(rho);
     return {
       n, turn, map, purity: purity(rho), arrow: arrowOf(rho, turn), chances: this.#along(rho, turn), times: this.times,
-      coherence: this.ends && 2 * element(rho, ...this.ends), lowest: Math.min(0, ...map), below: (n + 1) * meanOver(map, (v) => Math.max(-v, 0)),
+      coherence: this.whole > 1e-9 ? Math.max(between(rho, ...this.ends) / this.whole, 0) : null, lowest: Math.min(0, ...map), below: (n + 1) * meanOver(map, (v) => Math.max(-v, 0)),
     };
   }
   /** The chance to find k qubits in the state 1 when each is measured along x: 0 is then the one that points along +x. */
@@ -21265,19 +21299,22 @@ class QubitsFading {
     });
   }
 }
-/** |⟨a|ρ|b⟩| for amplitudes a and b. */
-function element({ n, re, im }, a, b) {
-  let [x, y] = [0, 0];
+/**
+ * The real part of ⟨a|ρ|b⟩ for amplitudes a and b, without the diagonal of ρ. That holds how likely each number of ones is, and no superposition of them,
+ * but the two places of a cat across the equator overlap in it: with it, two qubits that are simply 00 would still count for a half.
+ */
+function between({ n, re, im }, a, b) {
+  let x = 0;
   for (let i = 0; i < n; i++) {
     let [u, v] = [0, 0];
     for (let j = 0; j < n; j++) {
+      if (i === j) continue;
       u += re[i * n + j] * b.re[j] - im[i * n + j] * b.im[j];
       v += re[i * n + j] * b.im[j] + im[i * n + j] * b.re[j];
     }
     x += a.re[i] * u + a.im[i] * v;
-    y += a.re[i] * v - a.im[i] * u;
   }
-  return Math.hypot(x, y);
+  return x;
 }
 /** ⟨J⟩/j: which way the qubits point on average, 1 long if they all point the same way for certain. */
 function arrowOf({ n: size, re, im }, turn = 0) {
@@ -21363,7 +21400,7 @@ const it_ = define({
     const half = decay !== "phase" || !own || params.axis !== "poles" ? null : dephase > 0 ? (2 * Math.LN2) / (n * n * dephase) : Infinity;
     return {
       story: `${STATES[params.state](params)} ${FADES[decay](params)}`,
-      figure: own ? [percent(coherence), "of the superposition left"] : [percent(pureness), "pure, as Tr ρ²"],
+      figure: own ? [percent(coherence), "of the superposition remaining"] : [percent(pureness), "pure, as Tr ρ²"],
       key: `How many qubits would be found ${n === 1 ? "in 1, none or one," : `in 1, from 0 to ${n},`} if each were measured along x. 0 is then the state that points along +x.`,
       rows: [
         ["Relaxation time, T₁", times && turns(times.t1)],
@@ -21377,9 +21414,10 @@ const it_ = define({
     };
   },
   notes: [
-    ["The model", "Qubits with H = −ħωJ_z, so that the state 0, at the top, is the ground state, and the Lindblad equation dρ/dt = iω[J_z, ρ] + Σ (LρL† − ½{L†L, ρ}). A turn is one period of ω. Dephasing has L = √γ J_z, so ρ between kets with k and k′ ones falls as e^{−γ(k−k′)²t/2}. Relaxation takes 1 to 0 with √(Γ(n̄+1)) J₊, and warm surroundings add √(Γn̄) J₋. Depolarising has √Γᵣ times each of J_x, J_y and J_z, and makes the part of W with angular momentum l fall as e^{−l(l+1)Γᵣt/2}."],
+    ["The model", "Qubits with H = −ħωJ_z, so that the state 0, at the top, is the ground state, and the Lindblad equation dρ/dt = iω[J_z, ρ] + Σ (LρL† − ½{L†L, ρ}). A turn is one period of ω. Dephasing has L = √γ J_z, so ρ between kets with k and k′ ones falls as exp(−γ(k−k′)²t/2). Relaxation takes 1 to 0 with √(Γ(n̄+1)) J₊, and warm surroundings add √(Γn̄) J₋. Depolarising has √Γᵣ times each of J_x, J_y and J_z, and makes the part of W with angular momentum l fall as e^{−l(l+1)Γᵣt/2}."],
     ["One qubit", "Then these are the usual times: 1/T₁ = Γ(2n̄+1) + Γᵣ and 1/T₂ = γ/2 + Γ(2n̄+1)/2 + Γᵣ, so T₂ is at most 2T₁. For one qubit the average arrow is its Bloch vector."],
     ["Many qubits", "They all feel the same disturbance, as atoms in one trap feel one noisy magnetic field, and so they stay one spin n/2, which is what one ball can show. A cat from pole to pole then loses its stripes n² times as fast as one qubit loses its phase. If each qubit had noise of its own it would be n times, but the state would leave this one spin, so that is not here."],
+    ["The superposition remaining", "How large the coherence between the cat's two places is, ⟨a|ρ|b⟩, against the start. The diagonal of ρ is left out, because it only says how likely each number of ones is. So it begins at 100% and goes to 0 when the qubits all end in 0, or when nothing but those chances is left."],
     ["The ball", "The Wigner function of a spin, as Stratonovich and Agarwal defined it, scaled so that its mean over the ball is 1/(n+1). One hue is above zero and the opposite one below. The white arrow is the average direction."],
     ["How it is worked out", "Each of these disturbances keeps the diagonals of ρ apart, so each is a small problem of its own, solved for any time at once and not in steps, as in the cat state demo."],
   ],
@@ -21478,6 +21516,14 @@ function revival({ light, photons, phase, detuning }) {
   if (!BRIGHT.includes(light) || photons < 3) return null;
   const whole = Math.PI * Math.sqrt(4 * (photons + 1) + detuning * detuning);
   return light === "cat" && phase !== 90 ? whole / 2 : whole; // only every other number is there
+}
+/**
+ * Whether so many photons are gone by the revival that next to nothing is left of it. Each that goes changes the rate of the swings at a
+ * moment that nobody knows, so what comes back is e^{−(n̄κ + γ/2)T} of what a closed box would give.
+ */
+function drowned(params) {
+  const { photons, leak = 0, decay = 0 } = params;
+  return revival(params) * (photons * leak + decay / 2) > 1.5;
 }
 
 /** How far out the light's map can reach, in x₀, once the atom has added its quantum. */
@@ -21666,15 +21712,16 @@ const LIGHTS = {
     if (photons === 0) return dark(params);
     if (photons < 3) return "Weak laser light holds only a few numbers of photons at once, and their swings, each at a rate of its own, never settle into a pattern.";
     if (along(params)) return "Laser light turns an atom about one axis, and this atom starts along it. So it hardly swings, although it is halfway between its two states, and the light goes round slowly in one piece.";
-    return `Laser light holds many numbers of photons at once, and each swings the atom at a rate of its own. The swings get out of step and die, and since photons come in whole numbers they fall back into step later.${detuning === 0
+    return `Laser light holds many numbers of photons at once, and each swings the atom at a rate of its own. The swings get out of step and die${drowned(params) ? ". In a closed box they would fall back into step later, but here too many photons are lost before that"
+      : ", and since photons come in whole numbers they fall back into step later"}.${detuning === 0 && !drowned(params)
       ? " Meanwhile the light parts into two that go round opposite ways. Half way to the revival the atom is nearly on its own again, and the light is in two places at once." : ""}`;
   },
   thermal: ({ warmth, atom }) => (warmth === 0 ? dark({ atom }) : "Light from something warm has a wide spread of numbers of photons, with none at all the likeliest. The swings are uneven almost at once and never find their step again. Such light has no phase, so it only moves an excited atom up and down the axis of the ball."),
   squeezed: ({ squeeze, atom }) => (squeeze === 0 ? dark({ atom }) : "Squeezed vacuum only holds even numbers of photons. The more it is squeezed, the wider they are spread and the more uneven the swings, which never quite repeat."),
   bright: (params) => (params.photons === 0 ? LIGHTS.squeezed(params) : "Laser light with a quieter strength and a noisier phase. A little squeezing narrows the spread of photon numbers, so the swings last longer. A lot of it gives the spread a long tail with bumps in it."),
-  cat: ({ phase, photons, detuning, atom }) => (photons === 0 ? LIGHTS.fock({ quanta: phase === 180 ? 1 : 0, atom })
+  cat: ({ phase, photons, detuning, atom, leak, decay }) => (photons === 0 ? LIGHTS.fock({ quanta: phase === 180 ? 1 : 0, atom })
     : phase === 90 ? "This cat state has the same photon numbers as laser light, one by one. So an atom that starts excited, or at rest, swings the same in both, however different their maps are."
-      : `Two coherent states at once, whose photon numbers are all ${phase === 0 ? "even" : "odd"}.${revival({ light: "cat", phase, photons, detuning }) ? " The numbers lie two apart, so the swings are back in step after half the time that laser light needs." : ""}`),
+      : `Two coherent states at once, whose photon numbers are all ${phase === 0 ? "even" : "odd"}.${revival({ light: "cat", phase, photons, detuning }) && !drowned({ light: "cat", phase, photons, detuning, leak, decay }) ? " The numbers lie two apart, so the swings are back in step after half the time that laser light needs." : ""}`),
 };
 /** Whether the atom starts along the axis that the light turns it about. */
 const along = ({ light, atom, turn, detuning, photons }) => light === "coherent" && photons >= 3 && atom === "both" && turn % 180 === 0 && detuning === 0;
@@ -21809,7 +21856,7 @@ function draw(c, state) {
   if (Math.hypot(...frame.arrow) > 0.01) globe.arrow(c, theme, frame.arrow, { tip: small ? 6 : 9 });
 
   plane(c, frame, { at: light, radius, theme, keep: (keep.light ??= {}), letters });
-  curve(c, frame, { strip, theme });
+  curve(c, frame, { strip, theme, shows: frame.back && !drowned(params) });
 }
 
 /** The light's map in a circle, which holds all of the state. */
@@ -21849,7 +21896,7 @@ function plane(c, { map, grid }, { at: [x, y], radius, theme, keep, letters }) {
 }
 
 /** The chance that the atom is excited: the whole way with nothing lost, and this run up to now. */
-function curve(c, { curve: whole, past, t, end, back, excited }, { strip: { x0, x1, y0, y1 }, theme }) {
+function curve(c, { curve: whole, past, t, end, back, excited }, { strip: { x0, x1, y0, y1 }, theme, shows }) {
   const at = (s) => x0 + (s / end) * (x1 - x0);
   const up = (p) => y1 - p * (y1 - y0);
   for (const p of [0, 1]) polyline(c, [[x0, up(p)], [x1, up(p)]], theme.line, 1);
@@ -21870,7 +21917,7 @@ function curve(c, { curve: whole, past, t, end, back, excited }, { strip: { x0, 
   const name = "chance that the atom is excited";
   c.fillText(name, x0, y0 - 6);
   c.textAlign = "center";
-  for (const s of back ? [back, 2 * back] : []) {
+  for (const s of shows ? [back, 2 * back] : []) {
     if (s > end) continue;
     polyline(c, [[at(s), y0], [at(s), y1]], theme.veil(0.35), 1, [3, 4]);
     if (at(s) - 24 > x0 + c.measureText(name).width + 8) c.fillText("revival", at(s), y0 - 6);
@@ -21896,7 +21943,7 @@ function chart(c, { frame: { numbers, first }, theme, w, h }) {
   }
   polyline(c, [[0, h - 1], [w, h - 1]], theme.rule, 1);
 }
-return { default: it_, lightOf, revival, AtomAndLight };
+return { default: it_, lightOf, revival, drowned, AtomAndLight };
 })();
 
 // demos/noughts-rules.js
@@ -23277,7 +23324,7 @@ const it_ = define({
     "Guess the number": { ask: "you", light: "even", period: 2, shift: 0, leak: 0 },
     "Take one from lamp light": { ask: "you", light: "lamp", warm: 3, leak: 0 },
   },
-  clock: { unit: "beats", rest: null, step: 1, pace: () => PACE },
+  clock: { unit: "beats", rest: null, step: 1, most: 300, pace: () => PACE },
   still: 24,
   simulate: (params, { random }) => new LightBox(params, { random }),
   again: { label: "New box" },
@@ -24189,7 +24236,7 @@ const { css, phaseColour } = m_demos_kit_colour_js;
 const { SANS, disc, pixels, polyline } = m_demos_kit_draw_js;
 const { canvas } = m_demos_kit_pictures_js;
 const { BOHR, POINTS, REACH, RULES, pictures, roomOf, size, step } = m_demos_atoms_js;
-const { ELEMENTS, IONISATION, LETTERS, SHELLS, irregular } = m_demos_elements_js;
+const { ELEMENTS, IONISATION, LETTERS, LISTED, SHELLS, irregular } = m_demos_elements_js;
 const { light } = m_demos_spectra_js;
 
 const { PI, abs, ceil, floor, log10, max, min, sin, sqrt } = Math;
@@ -24298,7 +24345,7 @@ class Periodic {
     // Without repulsion the levels of a shell can fill in any order, so there it is the player's.
     const after = rule === "alone" ? { ...before, [to]: (before[to] ?? 0) + 1 } : RULES[rule].config(z + 1);
     const from = Object.keys(before).find((k) => before[k] > (after[k] ?? 0)) ?? null;
-    const lost = what === "fell" ? energy - next.levels.find((it) => it.key === to).energy : 0;
+    const lost = what === "fell" ? given(rule, z + 1, energy, next.levels.find((it) => it.key === to).energy) : 0;
     Object.assign(this, { started: true, since: 0 });
     this.last = this.newest = { what, tried, key: to, from, before, at, lost };
     this.z++;
@@ -24956,6 +25003,14 @@ function flight(c, L, all, state) {
 
 // --- the light ------------------------------------------------------------------------------------------------------------------------------
 const NM = 1239.842; // electronvolts times nanometres
+/**
+ * The light, in eV, of a fall in atom `z` from the energy `from` to the level at `to`. The sums hold the next electron too tightly, helium's by
+ * half, so of a real atom they give the share of the way down, and the whole way is the measured energy that takes the electron off again.
+ */
+function given(rule, z, from, to) {
+  const whole = rule === "real" && z <= LISTED ? IONISATION[z - 1] : -to;
+  return (1 - from / to) * whole;
+}
 const HUES = [[1.65, "infrared"], [2, "red"], [2.1, "orange"], [2.18, "yellow"], [2.5, "green"], [2.75, "blue"], [3.26, "violet"], [124, "ultraviolet"], [Infinity, "X-rays"]];
 /** What light of this energy, in eV, is called. */
 const lightName = (energy) => HUES.find(([to]) => energy < to)[1];
@@ -25221,13 +25276,13 @@ const it_ = define({
     ["How the levels are worked out", "For each new element, the electrons that are already there are worked out together with the field that they make, and the picture shows how tightly that field would hold one more. Exchange is taken as in an even gas of electrons. No number is fitted, and relativity is left out. The lowest level with room is then the right one for 109 of the 118 elements. It is wrong for Mn, Tc, La, Gd, Ra, Ac, Th, Cm and Lr."],
     ["What is measured", "Which levels the atoms really fill is taken from the list of ground states of the National Institute of Standards and Technology (doi:10.18434/T42P4C), and the table always goes by that. Where the sums say otherwise, the game lets you go by either. A dot marks the 20 elements that do not follow the regular order, such as chromium and copper, where a 4s electron moves over to 3d. For the heaviest atoms the list rests on calculation, and it ends at hassium. The ten elements after that are given the regular order here."],
     ["What the picture shows", "Heights are energies, on a scale that is squeezed more and more towards the bottom. Without repulsion they are divided by Z². The two round pictures have the same scale, which is squeezed too: twice as far from the middle is four times the distance, and the edge is at 4.8 Å. On the left is the whole atom, and on the right the shape of the newest electron, with one colour for each sign of its wave. A level takes spins that point up first, one for each shape. Real atoms do that too (Hund's rule), but the sums here cannot tell."],
-    ["What light it gives off", "An electron let go between two levels is in neither of them. It has the energy of that height, but no state to stay in, so it ends in the lowest one with room, and what is left over leaves as light. The number beside the flash is that energy, by the sums here. The wave is brighter, reaches further and has its crests closer together the larger the energy is, though not to scale: real light of 2 eV is 620 nm from crest to crest, thousands of times the width of an atom. It is coloured where the eye would see it, from 1.65 to 3.26 eV. A real atom often gets there in several steps, with a photon for each. Here they are drawn as one."],
+    ["What light it gives off", "An electron let go between two levels is in neither of them. It has the energy of that height, but no state to stay in, so it ends in the lowest one with room, and what is left over leaves as light. The number beside the flash is that energy. The sums here hold an electron too tightly, so they only say how much of the way down it falls. The whole way, from outside, is the measured energy that pulls it off again. So helium's fall from 2p to 1s gives 21.6 eV, and 21.2 eV is measured. After hassium nothing is measured, and the sums stand alone. The wave is brighter, reaches further and has its crests closer together the larger the energy is, though not to scale: real light of 2 eV is 620 nm from crest to crest, thousands of times the width of an atom. It is coloured where the eye would see it, from 1.65 to 3.26 eV. A real atom often gets there in several steps, with a photon for each. Here they are drawn as one."],
     ["The record", "Outlines in the table show the elements that have been reached before, and the record is the furthest. There is one for each kind of electron, with the clock and without. On this site your browser remembers them. They are not sent anywhere."],
     ["If electrons could share a state", "Then every electron would drop to 1s, as helium-4 atoms can all drop to the lowest state of a trap. There would be no rows and no columns, and no chemistry like ours. Heavier atoms would even be smaller: watch the atom shrink. The room that matter takes up is owed to the exclusion principle."],
     ["Where things go in the table", "This is the long form, which has the f block in its place. Lutetium stands under yttrium, as some tables have it, because it is the 1st of its row's d block by count. By the same count helium would stand over beryllium. It is put at the other end, with the elements whose row is full."],
   ],
 });
-return { default: it_, TIME, BLOCKS, place, closes, Periodic, depth, energyAt, lay, shelves, under, aim, written, lineAt, lightName, strength, message };
+return { default: it_, TIME, BLOCKS, place, closes, Periodic, depth, energyAt, lay, shelves, under, aim, written, lineAt, given, lightName, strength, message };
 })();
 
 // demos/reference-frames.js
@@ -25902,7 +25957,7 @@ const it_ = define({
     extra: range("Qubits in the register, against the usual number", [-4, 1, 1], 0, { advanced: true, whole: true, text: (v) => (v ? `${Math.abs(v)} ${v < 0 ? "fewer" : "more"}` : "as usual"), note: "Fewer qubits make broader peaks, and more readings that give no period." }),
   },
   presets: { "Sharpest peaks": { modulus: 15, base: 7 }, "A base that never works": { modulus: 21, base: 4 }, "The largest": { modulus: 91, base: 2 } },
-  clock: { unit: "runs", step: 1, pace: () => PACE },
+  clock: { unit: "runs", step: 1, most: 100, pace: () => PACE },
   still: 1.98,
   simulate: (p, more) => new Runs(p, more),
   readings: ({ modulus, base, period, reading, read, factors, tried, hits }) => ({ modulus, base, period, reading, read, factors, tried, hits }),
@@ -28385,7 +28440,7 @@ const long = { exact: true, log: true };
 const it_ = define({
   name: "superposed-bragg",
   title: "Superposed Bragg pulses",
-  tab: "Two Bragg pulses in one",
+  tab: "Superposed Bragg pulses",
   kind: "utilities",
   line: "Address two velocities with one pulse of light, and give each its own phase.",
   thumb: { from: 0, to: (_, end) => end, params: { separation: 21, modulation: 0.25 }, hold: 1.2, width: 520 },
@@ -28502,7 +28557,7 @@ const it_ = define({
     };
   },
   notes: [
-    ["The model", "One atom in one dimension, with every momentum state that could matter. The light is Ω(t)·[s·e^{−i(ω_m t + φ₀ + φ_m)} + (1 − s)·e^{−i(−ω_m t + φ₀ − φ_m)}]: two lattices that move apart, where s is A's share. The equations are integrated through the pulse for every velocity. Nothing assumes that the resonances are separate, so what each does to the other is in the result."],
+    ["The model", "One atom in one dimension, with every momentum state that could matter. The light is Ω(t)·[s·exp(−i(ω_m t + φ₀ + φ_m)) + (1 − s)·exp(−i(−ω_m t + φ₀ − φ_m))]: two lattices that move apart, where s is A's share. The equations are integrated through the pulse for every velocity. Nothing assumes that the resonances are separate, so what each does to the other is in the result."],
     ["Conventions", "Ω is the two-photon Rabi frequency Ω₁Ω₂/2Δ. As in both papers its peak is that of the whole pulse, so each of two equal resonances gets half, and a mirror needs an area ∫Ω dt of 2π. A is at ω₀ + ω_m, on the side the atoms are kicked to, with the phase φ₀ + φ_m of a lattice cos(2kz − ωt − φ). Velocities are along the lattice, from the one that ω₀ alone would address. Phases count from the middle of the pulse. The peak of a reburp is 6.24 times the Ω_M of its formula."],
     ["The phase given", "Half of the phase between the two ways across, up and down. It does not depend on where the phases of free flight are counted from. A pulse whose light reads the same backwards gives every velocity the same phase; a cosine with φ_m = 0 does, and with another φ_m only when the resonances are far enough apart."],
     ["Bell fringes", "For a pair in |p, p′⟩ + |q, q′⟩ the correlation is E = −V cos(φ_A + φ_B). This is the V that would be left if all else were perfect: each pair is followed through this pulse as the beam splitter, one atom in A and the other as far on the opposite side in B, and averaged over the velocities counted. V is half of the swing of E as φ₀ goes round. Losses to other pairs, the mirror pulse and the paths of the atoms come on top."],
@@ -29519,7 +29574,7 @@ const it_ = define({
     "Short memory": { kind: "decay", looks: 3, width: 20, detuning: 0 },
     "Speed it up": { kind: "decay", looks: 6, width: 1, detuning: 6 },
   },
-  clock: { unit: "rounds", step: 1, pace: () => 0.28 },
+  clock: { unit: "rounds", step: 1, most: 100, pace: () => 0.28 },
   still: 0.8,
   print: 1,
   simulate: (p, { random }) => new Watched(p, { random }),
@@ -29718,8 +29773,6 @@ const m_demos_kit_backends_js = (() => {
 const js = m_js_qmkit_js;
 const { bytes, rust, webgpu } = m_demos_kit_where_js;
 
-/** The backends by their names in a demo's settings. */
-const BACKENDS = { js: "JavaScript", rust: "Rust", webgpu: "Graphics card" };
 /** Graphics cards that are not there: the work is done by the processor. */
 const SOFT = /swiftshader|llvmpipe|softpipe|basic render|software/i;
 
@@ -29800,7 +29853,7 @@ const provide = (id, open) => {
   openers[id] = open;
   opened.delete(id);
 };
-return { BACKENDS, SOFT, rustFrom, JS, backend, provide };
+return { SOFT, rustFrom, JS, backend, provide };
 })();
 
 // demos/kit/run.js
@@ -30236,13 +30289,34 @@ const m_demos_kit_line_js = (() => {
 const { engine } = m_demos_kit_run_js;
 const { worker } = m_demos_kit_thread_js;
 
+const LONG = 40; // milliseconds in one go after which the page gets a turn
+/** Answers at once. An answer can bring the next message, as on the way to a far time, and those are taken in turn and not one inside the other. */
+function atOnce(give) {
+  let [next, busy] = [null, false];
+  const go = () => {
+    busy = true;
+    const from = performance.now();
+    try {
+      while (next) {
+        if (performance.now() - from > LONG) return void setTimeout(go);
+        const message = next;
+        next = null;
+        give(message);
+      }
+    } finally {
+      busy = false;
+    }
+  };
+  return (message) => {
+    next = message;
+    if (!busy) go();
+  };
+}
 /** The run at the other end: in a worker for a demo that says it is heavy, where workers can be had, and otherwise right here. */
 function connect(demo, receive, allowed) {
   const here = engine(() => demo, receive);
-  const post = (message) => here(message);
-  post.close = here.close;
-  if (!demo.heavy) return post;
   let closed = false;
+  if (!demo.heavy) return Object.assign(atOnce((message) => closed || here(message)), { close: () => (closed = true, here.close()) });
   const later = Object.assign((message) => setTimeout(() => closed || here(message)), { close: () => (closed = true, here.close()) });
   const thread = allowed && worker(demo);
   if (!thread) return later;
@@ -30846,6 +30920,7 @@ class Shown {
     this.turns = Boolean(this.table && !this.drawn.flat);
     this.notice = make("p", "qmkit-notice", this.box);
     this.notice.hidden = true;
+    this.#dress(); // so that a light picture is not black until its first frame
     if (this.drawn.flat) {
       this.canvas.setAttribute("aria-label", picture.flatLabel ?? picture.label);
       if (notices && picture.flatNotice) this.#say(picture.flatNotice);
@@ -30855,6 +30930,20 @@ class Shown {
   #say(text) {
     this.notice.textContent = text;
     this.notice.hidden = false;
+  }
+  /** A word that the first frame takes a while, unless something else is being said. */
+  wait() {
+    if (!this.notice.hidden) return;
+    this.#say("Working it out…");
+    this.waits = true;
+  }
+  #dress() {
+    const { theme } = this.view;
+    this.box.style.setProperty("--qmkit-ink", theme.ink);
+    this.box.style.setProperty("--qmkit-paper", theme.paper);
+    this.box.style.color = theme.ink;
+    this.box.style.background = theme.paper;
+    this.notice.style.color = theme.soft;
   }
   #hands() {
     const { canvas, picture, view } = this;
@@ -30987,6 +31076,7 @@ class Shown {
     const { w, h } = this.#points();
     if (!w || !h) return; // nothing to see yet, so it stays due
     this.dirty = false;
+    if (this.waits) this.waits = !(this.notice.hidden = true);
     const state = { ...view.shown, w, h, theme: view.theme, keep: this.keep, still: false, hands: this.hands, room: this.room, head: this.head, ratio: canvas.width / w };
     if (table) {
       state.home = picture.home(w / h, state);
@@ -30998,11 +31088,7 @@ class Shown {
     if (size !== this.#size) {
       this.#size = size;
       this.box.style.setProperty("--qmkit-size", size.split(" ")[0]);
-      this.box.style.setProperty("--qmkit-ink", view.theme.ink);
-      this.box.style.setProperty("--qmkit-paper", view.theme.paper);
-      this.box.style.color = view.theme.ink;
-      this.box.style.background = view.theme.paper;
-      this.notice.style.color = view.theme.soft;
+      this.#dress();
     }
     // Words in the picture keep clear of a notice, which lies along the top.
     const under = this.notice.hidden || !pins.length ? 0 : this.notice.offsetTop + this.notice.offsetHeight;
@@ -31052,6 +31138,7 @@ function mount(element, demo, options = {}) {
 }
 
 const NOTES = 24; // that start in one frame at most
+const SOON = 400; // milliseconds that a first frame may take before a word says that it is on its way
 const HINT = 8; // seconds that the words about sound stay, unless a press comes first
 /** Some of a list, evenly picked, if it is longer than `most`. */
 const thin = (list, most) => (list.length <= most ? list : Array.from({ length: most }, (_, i) => list[Math.floor(((i + 0.5) * list.length) / most)]));
@@ -31127,6 +31214,10 @@ class View {
     this.#due.open = { name: demo.name, params: this.params, seed, fixed: seed !== null };
     this.#ask();
     this.#watch(watch);
+    if (!this.shown && look.notices !== false) {
+      const late = setTimeout(() => this.shown || this.main.wait(), SOON);
+      this.#gone.signal.addEventListener("abort", () => clearTimeout(late));
+    }
   }
 
   // --- what a page does with it ---------------------------------------------------------------------------------------------
@@ -31313,7 +31404,7 @@ class View {
   }
   /** What shows now as a PNG picture of any size in pixels, in a Blob: see `picture` in film.js. */
   async picture(options) {
-    if (!this.shown) await this.settled(); // a slow demo has its first picture a moment after it is mounted
+    if (!this.shown) await this.#begun(); // a slow demo has its first picture a moment after it is mounted
     const now = [this.demo, this.shown, this.#looks(options)];
     return (await film()).picture(...now);
   }
@@ -31322,7 +31413,7 @@ class View {
    * the settings and the seed, so none is dropped, and nothing leaves the page. What shows here waits meanwhile.
    */
   async film(options) {
-    if (!this.shown) await this.settled(); // the first answer says which sample this is
+    if (!this.shown) await this.#begun(); // the first answer says which sample this is
     const { playing } = this;
     this.pause();
     const stop = new AbortController(); // for whoever asked, and for the end of this view
@@ -31342,6 +31433,10 @@ class View {
   async record(options) {
     return (await film()).recording(this, { ...options, gone: this.#gone.signal });
   }
+  async #begun() {
+    await this.settled();
+    if (!this.shown) throw new Error(`demo ${this.demo.name}: the view was destroyed before it had a picture`);
+  }
   get #pictured() {
     return Object.keys(this.demo.pictures).find((name) => this.demo.pictures[name] === this.main.picture);
   }
@@ -31358,8 +31453,9 @@ class View {
     this.#heard.get(type).add(f);
     return () => this.#heard.get(type).delete(f);
   }
-  /** A promise kept once everything asked for so far has been worked out and drawn. */
+  /** A promise kept once everything asked for so far has been worked out and drawn, or the view has been destroyed. */
   settled() {
+    if (this.gone) return Promise.resolve();
     return new Promise((done) => {
       this.#waiting.push(done);
       this.#rested();
@@ -31415,6 +31511,7 @@ class View {
           this.#sought = goal;
         }
       } else if (this.#owed > 0) {
+        this.#rested(); // all that was asked for is there, and what comes now is only time that goes by
         message.advance = this.#owed;
         this.#owed = 0;
       } else return this.#rested();

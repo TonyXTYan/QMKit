@@ -73,6 +73,8 @@ test("every demo's page runs its own demo and no other, with its title, notes an
     assert.deepEqual(section(demo.name).querySelectorAll("h1").map((e) => e.textContent), [demo.title]);
     assert.equal(all().filter((e) => e.tag === "h1").length, 1);
     assert.equal(document.querySelectorAll(".columns h3").length, demo.notes.length);
+    const skip = document.querySelector(".skip");
+    assert.ok($(skip.attributes.href.slice(1)).querySelectorAll(".demo").length === 1 && skip === document.querySelectorAll("a")[0], "the first key press can pass the links to the other demos");
     const links = document.querySelectorAll(".tabs a");
     assert.deepEqual(links.map((e) => e.attributes.href), ["../", ...NAMES.map((name) => `../${name}/`)]);
     assert.deepEqual(links.filter((e) => e.attributes["aria-current"]).map((e) => e.attributes.href), [`../${demo.name}/`]);
@@ -632,6 +634,12 @@ test("tools/build_site.sh writes every file that the pages and scripts need", { 
     // The licence goes with the site, and whole with each script that is made to be copied by itself.
     const licence = readFileSync(join(root, "LICENSE"), "utf8");
     assert.equal(readFileSync(join(site, "demo/LICENSE"), "utf8"), licence);
+    // What is compiled into the WebAssembly has notices of its own, one for every crate that the lock file has for it.
+    const crates = [...readFileSync(join(root, "rust/Cargo.lock"), "utf8").matchAll(/name = "(.*?)"\nversion = ".*?"\nsource/g)].map((m) => m[1]).filter((name) => name !== "autocfg"); // which only helps to build
+    for (const folder of ["demo", "xr/demo"]) {
+      const theirs = readFileSync(join(site, folder, "THIRD-PARTY.txt"), "utf8");
+      assert.ok(crates.length > 5 && crates.every((name) => theirs.includes(name)), `${crates}`);
+    }
     // The two Python packages are built from folders of their own, and take the copy they find there.
     for (const folder of ["python", "rust/qmkit-py"]) assert.equal(readFileSync(join(root, folder, "LICENSE"), "utf8"), licence, folder);
     const notice = licence.trimEnd().split("\n").map((line) => `// ${line}`.trimEnd()).join("\n");

@@ -418,7 +418,7 @@ export default define({
     "Guess the number": { ask: "you", light: "even", period: 2, shift: 0, leak: 0 },
     "Take one from lamp light": { ask: "you", light: "lamp", warm: 3, leak: 0 },
   },
-  clock: { unit: "beats", rest: null, step: 1, pace: () => PACE },
+  clock: { unit: "beats", rest: null, step: 1, most: 300, pace: () => PACE },
   still: 24,
   simulate: (params, { random }) => new LightBox(params, { random }),
   again: { label: "New box" },

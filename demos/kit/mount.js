@@ -57,6 +57,7 @@ class Shown {
     this.turns = Boolean(this.table && !this.drawn.flat);
     this.notice = make("p", "qmkit-notice", this.box);
     this.notice.hidden = true;
+    this.#dress(); // so that a light picture is not black until its first frame
     if (this.drawn.flat) {
       this.canvas.setAttribute("aria-label", picture.flatLabel ?? picture.label);
       if (notices && picture.flatNotice) this.#say(picture.flatNotice);
@@ -66,6 +67,20 @@ class Shown {
   #say(text) {
     this.notice.textContent = text;
     this.notice.hidden = false;
+  }
+  /** A word that the first frame takes a while, unless something else is being said. */
+  wait() {
+    if (!this.notice.hidden) return;
+    this.#say("Working it out…");
+    this.waits = true;
+  }
+  #dress() {
+    const { theme } = this.view;
+    this.box.style.setProperty("--qmkit-ink", theme.ink);
+    this.box.style.setProperty("--qmkit-paper", theme.paper);
+    this.box.style.color = theme.ink;
+    this.box.style.background = theme.paper;
+    this.notice.style.color = theme.soft;
   }
   #hands() {
     const { canvas, picture, view } = this;
@@ -198,6 +213,7 @@ class Shown {
     const { w, h } = this.#points();
     if (!w || !h) return; // nothing to see yet, so it stays due
     this.dirty = false;
+    if (this.waits) this.waits = !(this.notice.hidden = true);
     const state = { ...view.shown, w, h, theme: view.theme, keep: this.keep, still: false, hands: this.hands, room: this.room, head: this.head, ratio: canvas.width / w };
     if (table) {
       state.home = picture.home(w / h, state);
@@ -209,11 +225,7 @@ class Shown {
     if (size !== this.#size) {
       this.#size = size;
       this.box.style.setProperty("--qmkit-size", size.split(" ")[0]);
-      this.box.style.setProperty("--qmkit-ink", view.theme.ink);
-      this.box.style.setProperty("--qmkit-paper", view.theme.paper);
-      this.box.style.color = view.theme.ink;
-      this.box.style.background = view.theme.paper;
-      this.notice.style.color = view.theme.soft;
+      this.#dress();
     }
     // Words in the picture keep clear of a notice, which lies along the top.
     const under = this.notice.hidden || !pins.length ? 0 : this.notice.offsetTop + this.notice.offsetHeight;
@@ -263,6 +275,7 @@ export function mount(element, demo, options = {}) {
 }
 
 const NOTES = 24; // that start in one frame at most
+const SOON = 400; // milliseconds that a first frame may take before a word says that it is on its way
 const HINT = 8; // seconds that the words about sound stay, unless a press comes first
 /** Some of a list, evenly picked, if it is longer than `most`. */
 const thin = (list, most) => (list.length <= most ? list : Array.from({ length: most }, (_, i) => list[Math.floor(((i + 0.5) * list.length) / most)]));
@@ -338,6 +351,10 @@ export class View {
     this.#due.open = { name: demo.name, params: this.params, seed, fixed: seed !== null };
     this.#ask();
     this.#watch(watch);
+    if (!this.shown && look.notices !== false) {
+      const late = setTimeout(() => this.shown || this.main.wait(), SOON);
+      this.#gone.signal.addEventListener("abort", () => clearTimeout(late));
+    }
   }
 
   // --- what a page does with it ---------------------------------------------------------------------------------------------
@@ -524,7 +541,7 @@ export class View {
   }
   /** What shows now as a PNG picture of any size in pixels, in a Blob: see `picture` in film.js. */
   async picture(options) {
-    if (!this.shown) await this.settled(); // a slow demo has its first picture a moment after it is mounted
+    if (!this.shown) await this.#begun(); // a slow demo has its first picture a moment after it is mounted
     const now = [this.demo, this.shown, this.#looks(options)];
     return (await film()).picture(...now);
   }
@@ -533,7 +550,7 @@ export class View {
    * the settings and the seed, so none is dropped, and nothing leaves the page. What shows here waits meanwhile.
    */
   async film(options) {
-    if (!this.shown) await this.settled(); // the first answer says which sample this is
+    if (!this.shown) await this.#begun(); // the first answer says which sample this is
     const { playing } = this;
     this.pause();
     const stop = new AbortController(); // for whoever asked, and for the end of this view
@@ -553,6 +570,10 @@ export class View {
   async record(options) {
     return (await film()).recording(this, { ...options, gone: this.#gone.signal });
   }
+  async #begun() {
+    await this.settled();
+    if (!this.shown) throw new Error(`demo ${this.demo.name}: the view was destroyed before it had a picture`);
+  }
   get #pictured() {
     return Object.keys(this.demo.pictures).find((name) => this.demo.pictures[name] === this.main.picture);
   }
@@ -569,8 +590,9 @@ export class View {
     this.#heard.get(type).add(f);
     return () => this.#heard.get(type).delete(f);
   }
-  /** A promise kept once everything asked for so far has been worked out and drawn. */
+  /** A promise kept once everything asked for so far has been worked out and drawn, or the view has been destroyed. */
   settled() {
+    if (this.gone) return Promise.resolve();
     return new Promise((done) => {
       this.#waiting.push(done);
       this.#rested();
@@ -626,6 +648,7 @@ export class View {
           this.#sought = goal;
         }
       } else if (this.#owed > 0) {
+        this.#rested(); // all that was asked for is there, and what comes now is only time that goes by
         message.advance = this.#owed;
         this.#owed = 0;
       } else return this.#rested();

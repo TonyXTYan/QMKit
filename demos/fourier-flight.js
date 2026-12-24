@@ -169,7 +169,33 @@ const hand={
   },
   up(p,{keep},view){if(!keep.draft)return false;keep.draft=null;view.hold(false);return true;},
   cancel(p,{keep},view){keep.draft=null;view.hold(false);return true;},
-  key(key,state,view){if(key==="ArrowLeft"||key==="ArrowRight"){view.step(key==="ArrowLeft"?-1:1);return true;}return false;},
+  // Without a pointer: 1 and 2 bring a brush to one of the planes, the arrows move it, the space bar puts it down and lifts it again,
+  // and Escape takes it away. The arrows are for the time while there is none.
+  key(key,state,view){
+    const {keep}=state, brush=keep.brush;
+    if(key==="1"||key==="2"){
+      const plane=key==="1"?"position":"momentum";
+      if(brush?.plane!==plane){keep.brush={plane,at:[0,0],down:false};view.hold(false);}
+      return true;
+    }
+    if(!brush){
+      if(key!=="ArrowLeft"&&key!=="ArrowRight")return false;
+      view.step(key==="ArrowLeft"?-1:1);return true;
+    }
+    const b=layout(state).find(v=>v.plane===brush.plane);
+    if(key==="Escape"){keep.brush=null;view.hold(false);return true;}
+    if(key===" "||key==="Enter"){
+      brush.down=!brush.down;view.hold(brush.down);
+      if(brush.down){view.act("mark");paint(view,state,b,brush.at,brush.at);}
+      return true;
+    }
+    const way={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,1],ArrowDown:[0,-1]}[key];
+    if(!way)return false;
+    const {half}=bounds(state.frame,brush.plane,state.params), to=brush.at.map((v,i)=>box(v+way[i]*half/20,-half,half));
+    if(brush.down)paint(view,state,b,brush.at,to);
+    brush.at=to;return true;
+  },
+  lift(key,{keep},view){if(key!==null||!keep.brush)return false;keep.brush=null;view.hold(false);return true;}, // the picture is no longer in focus
 };
 const reads=(v)=>v>=100?v.toFixed(0):v.toPrecision(3); // and never 1.26e+3
 function renderPlane(c,b,wave,state){
@@ -206,6 +232,12 @@ function renderPlane(c,b,wave,state){
 function draw(c,state){
   const {frame,theme}=state,waves={position:frame.initial,momentum:frame.phi,detector:frame.drawn};
   for(const b of layout(state))renderPlane(c,b,waves[b.plane],state);
+  if(!state.still&&state.keep.brush){
+    const {plane,at,down}=state.keep.brush, b=layout(state).find(v=>v.plane===plane), {half}=bounds(frame,plane,state.params);
+    const [x,y]=[b.x+b.s*(1+at[0]/half)/2,b.y+b.s*(1-at[1]/half)/2];
+    c.beginPath();c.arc(x,y,max(4,b.s*state.params.brush/2),0,2*PI);
+    c.strokeStyle=theme.strong;c.lineWidth=down?3:1.5;c.stroke();
+  }
   if(!state.still){
     const r=timeBar(state), x=r.left+(r.right-r.left)*frame.t/frame.end;
     polyline(c,[[r.left,r.y],[r.right,r.y]],theme.line,3);
@@ -244,8 +276,8 @@ export default define({
   simulate:p=>new FlightRun(p),
   readings:f=>({time:f.t,norm:f.norm,farFieldMatch:f.score,edgeMass:f.edge,highFrequencyMass:f.high}),
   buttons:[{label:"Reload preset",act:"reload",play:false},{label:"Undo brush",act:"undo",off:f=>!f.undo,play:false}],
-  pictures:{stage:canvas(draw,{hand,label:"Three quantum probability maps. Draw with a finger or pointer in the first two panels; the third shows actual free flight."})},
-  words:["Paint amplitude or phase on the preparation or momentum plane. Press play, or drag the live time ruler. The middle plane doesn't change during free motion; the detector spreads until it resembles that plane.",STORY],
+  pictures:{stage:canvas(draw,{hand,label:"Three quantum probability maps. Draw with a finger or pointer in the first two panels; the third shows actual free flight. With keys: 1 or 2 brings a brush to a panel, arrows move it, the space bar puts it down or lifts it, and Escape takes it away."})},
+  words:["Paint amplitude or phase on the preparation or momentum plane, with a pointer or with the keys 1 and 2, the arrows and the space bar. Press play, or drag the live time ruler. The middle plane doesn't change during free motion; the detector spreads until it resembles that plane.",STORY],
   tell:f=>({
     figure:[f.score===null?"Near field":percent(f.score),f.score===null?"flight still on the fixed grid":"far-field density agreement"],
     story:f.score===null?"Near field: the wave still carries its initial position structure.": "The detector expands with time. Its physical position divided by flight time approaches the initial momentum (m = ħ = 1).",

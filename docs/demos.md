@@ -51,7 +51,7 @@ const view = mount(element, "tunnelling", { params: { height: 8 }, theme: "light
 |---|---|
 | `set(params, { time })` | change settings, and where to stand |
 | `play()`, `pause()`, `step(n)`, `reset({ seed })` | with a `seed`, that sample from now on; `null` goes back to another each time |
-| `seek(t)` | go to a time; its promise is kept once that is on the screen |
+| `seek(t)` | go to a time; its promise is kept once that is on the screen, or once the view has been destroyed |
 | `probe(t)` | stay at a time: whatever is set from now on, the picture goes on showing that time. See below |
 | `params`, `t`, `end`, `playing`, `speed`, `readings`, `caption` | what it is doing; `readings` are numbers by name |
 | `seed`, `took`, `worked` | what this run started from; the milliseconds its last frame took; whether something was done to it by hand |

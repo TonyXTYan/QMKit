@@ -119,7 +119,7 @@ export default define({
     extra: range("Qubits in the register, against the usual number", [-4, 1, 1], 0, { advanced: true, whole: true, text: (v) => (v ? `${Math.abs(v)} ${v < 0 ? "fewer" : "more"}` : "as usual"), note: "Fewer qubits make broader peaks, and more readings that give no period." }),
   },
   presets: { "Sharpest peaks": { modulus: 15, base: 7 }, "A base that never works": { modulus: 21, base: 4 }, "The largest": { modulus: 91, base: 2 } },
-  clock: { unit: "runs", step: 1, pace: () => PACE },
+  clock: { unit: "runs", step: 1, most: 100, pace: () => PACE },
   still: 1.98,
   simulate: (p, more) => new Runs(p, more),
   readings: ({ modulus, base, period, reading, read, factors, tried, hits }) => ({ modulus, base, period, reading, read, factors, tried, hits }),

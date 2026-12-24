@@ -149,7 +149,8 @@ tests on a software graphics card. It leaves out the Wolfram paclet's own tests,
 The code, tests, tools, text and thumbnails are under the MIT licence ([`LICENSE`](LICENSE)). Nothing from elsewhere is copied in but one
 photograph in the public domain, of Erwin Schrödinger, which `demos/fourier-portrait.js` holds in a small form
 ([its source](docs/fourier-flight.md#portrait-preset)). What a
-build fetches has its own licence: `rustfft` and PyO3 (MIT or Apache-2.0) for the Rust track, NumPy (BSD) for Python, and
+build fetches has its own licence: `rustfft` with the small crates it needs and PyO3 (MIT or Apache-2.0) for the Rust track,
+whose notices [`rust/THIRD-PARTY.txt`](rust/THIRD-PARTY.txt) has and the site carries beside its WebAssembly, NumPy (BSD) for Python, and
 for Julia the packages `FFTW.jl`, `AbstractFFTs.jl` and `SpecialFunctions.jl` (MIT), of which the first brings the FFTW library (GPL).
 
 ## Credits

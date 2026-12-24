@@ -204,8 +204,8 @@ define[Solve1DCondensate, {"V", "grid", "g", Splice[masses]},
     psi = Quiet[LinearSolve[H + smallest IdentityMatrix[n], ConstantArray[1., n]], LinearSolve::luc];
     If[g < 0, (* drawn together at one place, or an even spread would never break up *)
       middle = First[MinimalBy[Flatten[Position[W, _?(# == 0 &)]], Abs[# - 1 - Quotient[n, 2]] &]];
-      far = Abs[grid["x"] - grid["x"][[middle]]];
-      psi = psi/Cosh[Clip[-g/(4 unitCost) MapThread[Min, {far, grid["length"] - far}], {0, 300}]]];
+      far = Abs[grid["x"] - grid["x"][[middle]]]; far = MapThread[Min, {far, grid["length"] - far}];
+      psi = (1 - far/(4 grid["length"])) psi/Cosh[Clip[-g/(4 unitCost) far, {0, 300}]]]; (* the first factor breaks a tie also where g is tiny *)
     psi = unit[Abs[psi]];
     While[True,
       h = H . psi; rho = psi^2; a = inner[psi, h]; q0 = inner[rho, rho]; mu = a + g q0;

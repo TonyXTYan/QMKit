@@ -8,7 +8,7 @@ import { css, phaseColour } from "./kit/colour.js";
 import { SANS, disc, pixels, polyline } from "./kit/draw.js";
 import { canvas } from "./kit/pictures.js";
 import { BOHR, POINTS, REACH, RULES, pictures, roomOf, size, step } from "./atoms.js";
-import { ELEMENTS, IONISATION, LETTERS, SHELLS, irregular } from "./elements.js";
+import { ELEMENTS, IONISATION, LETTERS, LISTED, SHELLS, irregular } from "./elements.js";
 import { light } from "./spectra.js";
 
 const { PI, abs, ceil, floor, log10, max, min, sin, sqrt } = Math;
@@ -117,7 +117,7 @@ export class Periodic {
     // Without repulsion the levels of a shell can fill in any order, so there it is the player's.
     const after = rule === "alone" ? { ...before, [to]: (before[to] ?? 0) + 1 } : RULES[rule].config(z + 1);
     const from = Object.keys(before).find((k) => before[k] > (after[k] ?? 0)) ?? null;
-    const lost = what === "fell" ? energy - next.levels.find((it) => it.key === to).energy : 0;
+    const lost = what === "fell" ? given(rule, z + 1, energy, next.levels.find((it) => it.key === to).energy) : 0;
     Object.assign(this, { started: true, since: 0 });
     this.last = this.newest = { what, tried, key: to, from, before, at, lost };
     this.z++;
@@ -775,6 +775,14 @@ function flight(c, L, all, state) {
 
 // --- the light ------------------------------------------------------------------------------------------------------------------------------
 const NM = 1239.842; // electronvolts times nanometres
+/**
+ * The light, in eV, of a fall in atom `z` from the energy `from` to the level at `to`. The sums hold the next electron too tightly, helium's by
+ * half, so of a real atom they give the share of the way down, and the whole way is the measured energy that takes the electron off again.
+ */
+export function given(rule, z, from, to) {
+  const whole = rule === "real" && z <= LISTED ? IONISATION[z - 1] : -to;
+  return (1 - from / to) * whole;
+}
 const HUES = [[1.65, "infrared"], [2, "red"], [2.1, "orange"], [2.18, "yellow"], [2.5, "green"], [2.75, "blue"], [3.26, "violet"], [124, "ultraviolet"], [Infinity, "X-rays"]];
 /** What light of this energy, in eV, is called. */
 export const lightName = (energy) => HUES.find(([to]) => energy < to)[1];
@@ -1040,7 +1048,7 @@ export default define({
     ["How the levels are worked out", "For each new element, the electrons that are already there are worked out together with the field that they make, and the picture shows how tightly that field would hold one more. Exchange is taken as in an even gas of electrons. No number is fitted, and relativity is left out. The lowest level with room is then the right one for 109 of the 118 elements. It is wrong for Mn, Tc, La, Gd, Ra, Ac, Th, Cm and Lr."],
     ["What is measured", "Which levels the atoms really fill is taken from the list of ground states of the National Institute of Standards and Technology (doi:10.18434/T42P4C), and the table always goes by that. Where the sums say otherwise, the game lets you go by either. A dot marks the 20 elements that do not follow the regular order, such as chromium and copper, where a 4s electron moves over to 3d. For the heaviest atoms the list rests on calculation, and it ends at hassium. The ten elements after that are given the regular order here."],
     ["What the picture shows", "Heights are energies, on a scale that is squeezed more and more towards the bottom. Without repulsion they are divided by Z². The two round pictures have the same scale, which is squeezed too: twice as far from the middle is four times the distance, and the edge is at 4.8 Å. On the left is the whole atom, and on the right the shape of the newest electron, with one colour for each sign of its wave. A level takes spins that point up first, one for each shape. Real atoms do that too (Hund's rule), but the sums here cannot tell."],
-    ["What light it gives off", "An electron let go between two levels is in neither of them. It has the energy of that height, but no state to stay in, so it ends in the lowest one with room, and what is left over leaves as light. The number beside the flash is that energy, by the sums here. The wave is brighter, reaches further and has its crests closer together the larger the energy is, though not to scale: real light of 2 eV is 620 nm from crest to crest, thousands of times the width of an atom. It is coloured where the eye would see it, from 1.65 to 3.26 eV. A real atom often gets there in several steps, with a photon for each. Here they are drawn as one."],
+    ["What light it gives off", "An electron let go between two levels is in neither of them. It has the energy of that height, but no state to stay in, so it ends in the lowest one with room, and what is left over leaves as light. The number beside the flash is that energy. The sums here hold an electron too tightly, so they only say how much of the way down it falls. The whole way, from outside, is the measured energy that pulls it off again. So helium's fall from 2p to 1s gives 21.6 eV, and 21.2 eV is measured. After hassium nothing is measured, and the sums stand alone. The wave is brighter, reaches further and has its crests closer together the larger the energy is, though not to scale: real light of 2 eV is 620 nm from crest to crest, thousands of times the width of an atom. It is coloured where the eye would see it, from 1.65 to 3.26 eV. A real atom often gets there in several steps, with a photon for each. Here they are drawn as one."],
     ["The record", "Outlines in the table show the elements that have been reached before, and the record is the furthest. There is one for each kind of electron, with the clock and without. On this site your browser remembers them. They are not sent anywhere."],
     ["If electrons could share a state", "Then every electron would drop to 1s, as helium-4 atoms can all drop to the lowest state of a trap. There would be no rows and no columns, and no chemistry like ours. Heavier atoms would even be smaller: watch the atom shrink. The room that matter takes up is owed to the exclusion principle."],
     ["Where things go in the table", "This is the long form, which has the f block in its place. Lutetium stands under yttrium, as some tables have it, because it is the 1st of its row's d block by count. By the same count helium would stand over beryllium. It is put at the other end, with the elements whose row is full."],
