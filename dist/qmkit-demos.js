@@ -30328,7 +30328,8 @@ function levels({ wall, reach, area }, count) {
     last = now;
     if (k > 4 * sqrt((4 * PI * count) / area) + 4) throw new Error("the box has too few states: its wall must be wrong");
   }
-  return out.sort((a, b) => a.k - b.k).slice(0, count);
+  // Twins, as a circle has, share a k but for rounding, and go by class.
+  return out.sort((a, b) => (abs(a.k - b.k) > 1e-7 ? a.k - b.k : CLASSES.indexOf(a.of) - CLASSES.indexOf(b.of))).slice(0, count);
 }
 
 /** A state at the places `x` by `y`, as rows along y. */
@@ -30795,7 +30796,7 @@ function story(frame, params) {
     if (shape === "circle") return "The packet spreads out here too, but its turning about the middle never changes. It goes on running through the middle, and more of it comes back to where it began than in the stadium.";
     return orbit === "vertical"
       ? "The packet goes up and down between the straight walls. It spreads, but only slowly does it leave this family of paths, so now and then a good part of it is back where it began."
-      : `The packet sets out along ${path} with a ball of the same speed. At first they go together. Then each bounce off a cap spreads the wave, and before the ball is round twice the wave is all over the stadium. Little of it is ever back at the start at once.`;
+      : `The packet sets out along ${path} with a ball of the same speed. At first they go together. Then each bounce off a cap spreads the wave, and before the ball is round once the wave is all over the stadium. Little of it is ever back at the start at once.`;
   }
   const lies = `${percent(frame.share)} of level ${level} lies within ${TUBE} nm of ${path}, a strip with ${percent(frame.covers)} of the room`;
   if (shape === "circle") return `${lies}. Whatever gathers here is no scar. A state of the circle has a definite turning, and those that turn little keep to the middle.`;
@@ -30838,7 +30839,7 @@ const it_ = define({
   },
   clock: { unit: "fs", step: 1, most: 4, pace: ({ mode }) => (mode === "packet" ? 10 : 2.5), end: 280, rest: 2 },
   still: 3,
-  heavy: true, // the 500 states of a box take about a second, in a worker
+  heavy: true, // the 500 states of a box take a second or two, in a worker
   simulate: (params) => new Scars(params),
   readings: ({ k, energy, share, covers, gathered, usual, best, back, caught, mean }) => ({ k, energy, share, covers, gathered, usual, best, back, caught, mean }),
   presets: {
@@ -30898,12 +30899,12 @@ const it_ = define({
     };
   },
   notes: [
-    ["What is computed", `The lowest ${STATES} states of one electron between hard walls, each as a sum of plane waves of its own wavelength. Only the wall has to be got right then, and the scaling method of Eduardo Vergini and Marcos Saraceno finds the sums that vanish there, a dozen or so states at a time, for levels far above what a grid could reach here. A packet is a sum of these states, each with its phase turning at its own energy, so any time can be shown at once and nothing leaks out.`],
+    ["What is computed", `The lowest ${STATES} states of one electron between hard walls, each as a sum of plane waves of its own wavelength. Only the wall has to be got right then, and the scaling method of Eduardo Vergini and Marcos Saraceno finds the sums that vanish there, a few states at a time, for levels far above what a grid could reach here. A packet is a sum of these states, each with its phase turning at its own energy, so any time can be shown at once and nothing leaks out.`],
     ["How a scar is measured", `The share of a state that lies within ${TUBE} nm of the path, over the share of the box which that strip covers. An even spread gives 1. The words above call a level a scar if it is among the top twentieth from level ${FROM} on. That line is ours: scarring comes in all strengths. Even in the strongest here more than half of the state is somewhere else.`],
     ["Where scars fall", "A wave that comes back along a path in step with itself can build up there. Half way round the bow-tie it is in the middle again, and goes the mirror image of the way it set out. A state is its own mirror image or the opposite, so the wave must be too. The walls and the caps also shift it on its way: each bounce turns it over, and each focus after a cap sets it back by a quarter of a wave. All that together says that a scar on the bow-tie has a whole number of waves round the path, odd for states that are even left to right, and even for odd ones. For the path across it is a whole number and a half. Of either symmetry they come at regular steps in wavenumber, 0.40 /nm for the bow-tie, which is 31.2 nm round. In step is not enough by itself: most levels near a mark have no scar."],
     ["Bouncing balls", "Between the straight walls a ball can go up and down wherever it starts, and one a hair off drifts away slowly instead of fast. States that gather there are strong and plain to see, but they belong to a whole family of paths, none of them unstable. They are not scars."],
     ["The blurred picture", `A state is a standing wave, so it is all peaks and gaps, half a wavelength apart. Blurring its density over ${BLUR} of a wavelength takes those out and leaves where the state is. Nothing else is done to it. Hide the dashed path to judge for yourself.`],
-    ["The circle", "A circle has the same round wall and no chaos: the turning of a ball about the middle never changes. A state then has a definite turning too, and one with little of it stays near the middle and along every diameter. So its dots reach higher than the stadium's, for a plain reason."],
+    ["The circle", "A circle has the same round wall and no chaos: the turning of a ball about the middle never changes. A state then has a definite turning too, and one with little of it stays near the middle and along every diameter. So its chart has high dots too, for a plain reason."],
     ["Size and time", "The box is 12 nm long, about the size of a quantum dot, and the clock counts femtoseconds. Real walls are not infinitely high, so real levels lie a little lower. The ball has the speed that goes with the wavelength, ħk/m."],
     ["Where to read more", "E. J. Heller, Physical Review Letters 53, 1515 (1984), for scars. E. Vergini and M. Saraceno, Physical Review E 52, 2204 (1995), for the method. Leonid Bunimovich proved in the 1970s that the stadium is chaotic."],
   ],

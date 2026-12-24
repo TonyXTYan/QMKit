@@ -141,7 +141,8 @@ export function levels({ wall, reach, area }, count) {
     last = now;
     if (k > 4 * sqrt((4 * PI * count) / area) + 4) throw new Error("the box has too few states: its wall must be wrong");
   }
-  return out.sort((a, b) => a.k - b.k).slice(0, count);
+  // Twins, as a circle has, share a k but for rounding, and go by class.
+  return out.sort((a, b) => (abs(a.k - b.k) > 1e-7 ? a.k - b.k : CLASSES.indexOf(a.of) - CLASSES.indexOf(b.of))).slice(0, count);
 }
 
 /** A state at the places `x` by `y`, as rows along y. */
