@@ -14,8 +14,9 @@ import { demos } from "../../demos/all.js";
 import { $, parse } from "./page.mjs";
 import { backends } from "../../demos/gpu/backends.js";
 import { compare, exact, fluidBox, play, slits, timeGrid, timeKernel } from "../../demos/gpu/bench.js";
+import { fromAddress, fromFile, named, toAddress, toFile, usual } from "../../demos/gpu/choice.js";
 import { apart, kernels } from "../../demos/gpu/kernels.js";
-import { begin, ms, small, sumUp } from "../../demos/gpu/page.js";
+import { begin, ms, small, spread, sumUp } from "../../demos/gpu/page.js";
 
 let gpu = null;
 try {
@@ -61,7 +62,7 @@ async function checked(options) {
   assert.doesNotMatch(words("sizes") + words("others") + words("demos") + words("errors"), /not (timed|run) yet|could not run|NaN|undefined/);
   $("device").value = "my tablet";
   $("device").fire("input");
-  assert.match(said("text"), /^QMKit benchmark, \d{4}-\d\d-\d\d, my tablet\na test\nprocessor threads: 4 \| /);
+  assert.match(said("text"), /^QMKit benchmark, \d{4}-\d\d-\d\d, my tablet\na test\nprocessor threads: 4 \| .*\nasked for: /);
   assert.doesNotMatch(said("text"), /NaN|undefined/);
   $("copy").click();
   await new Promise((r) => setTimeout(r, 0));
@@ -77,10 +78,10 @@ test("numbers read as people write them", () => {
 
 test("the summary names the fastest of each kind", () => {
   const list = [["js", "CPU"], ["kept", "CPU"], ["simd", "CPU"], ["webgl", "GPU"], ["webgpu", "GPU"]].map(([id, on]) => ({ id, name: id, on }));
-  const played = new Map([["js", 4], ["kept", 3], ["simd", 2], ["webgl", 8]].map(([id, picture]) => [`${id} slit`, { picture }]).concat([["webgpu slit", { failed: "could not run" }]]));
+  const played = new Map([["js", 4], ["kept", 3], ["simd", 2], ["webgl", 8]].map(([id, ms]) => [`${id} slit`, { picture: [ms] }]).concat([["webgpu slit", { failed: "could not run" }]]));
   assert.deepEqual(sumUp(list, played), { now: 4, CPU: { name: "simd", times: 2, picture: 2 }, GPU: { name: "webgl", times: 0.5, picture: 8 } });
   assert.equal(sumUp(list, new Map()), null);
-  assert.deepEqual(sumUp(list, new Map([["js slit", { picture: 4 }]])), { now: 4, CPU: null, GPU: null });
+  assert.deepEqual(sumUp(list, new Map([["js slit", { picture: [4] }]])), { now: 4, CPU: null, GPU: null });
 });
 
 for (const [what, given] of [["no WebGPU", null], ["WebGPU and no graphics card", { requestAdapter: async () => null }], ["WebGPU that fails", { requestAdapter: async () => { throw new Error("out of order"); } }]]) {
@@ -129,13 +130,14 @@ test("every backend that is here ends with JavaScript's wave", { skip: built || 
       const c = compare(demo, right, got);
       const [wave, rest] = b.digits === "double" ? [1e-7, 1e-10] : [2e-5, 4e-5];
       assert.ok(c.wave < wave && c.clicks < rest && Math.abs(c.kept) < (b.digits === "double" ? 1e-7 : 1e-5), `${b.name}: ${JSON.stringify(c)}`);
-      assert.ok(got.picture > 0);
+      assert.ok(got.picture.length > 0 && got.picture.every((ms) => ms > 0));
     }
   }
   for (const b of list.filter((v) => !v.why)) {
     assert.ok((await exact(b)) < (b.digits === "double" ? 1e-7 : 1e-5), b.name);
     const t = await timeGrid(b, 32, { go: 2 });
-    assert.ok(t.step > 0 && t.picture > 0 && (b.on === "GPU" ? t.onCard > 0 : t.onCard === null), b.name);
+    const fine = (goes) => goes.length === 3 && goes.every((ms) => ms > 0);
+    assert.ok(fine(t.step) && fine(t.picture) && (b.on === "GPU" ? fine(t.onCard) : t.onCard === null), b.name);
   }
   device?.destroy(); // or it keeps Node alive
 });
@@ -150,7 +152,7 @@ test("the other demos' calculations come out the same in Rust", { skip: built ? 
     assert.ok(apart(a, a) === 0);
   }
   const [js, other] = await timeKernel(kernels[1], [qm, { Grid: null }], { go: 2 });
-  assert.ok(js.ms > 0 && js.off === 0 && /^could not run/.test(other.failed));
+  assert.ok(js.goes.every((ms) => ms > 0) && js.off === 0 && /^could not run/.test(other.failed));
   assert.equal(apart(2, 1), 0.5);
 });
 
@@ -180,4 +182,98 @@ test("the whole page, with all there is", { skip: built || gpu ? false : "there 
     assert.doesNotMatch(words("sizes"), /drawn on the card/);
   }
   device?.destroy();
+});
+
+test("an address and a choice are the same thing", () => {
+  assert.deepEqual(fromAddress(""), usual());
+  assert.equal(toAddress(usual()), "");
+  for (const address of ["?backends=js,webgpu&sizes=256,2048&steps=4", "?demos=none&others=no", "?sizes=none&care=careful", "?demos=fluid"]) assert.equal(toAddress(fromAddress(address)), address);
+  assert.deepEqual(fromAddress("?backends=webgpu").backends, ["js", "webgpu"], "the reference is always there");
+  assert.deepEqual(fromAddress("?backends=x&demos=&sizes=7,1e9&steps=0&care=toString&others=1"), usual(), "nonsense is as usual");
+  assert.equal(fromAddress("?steps=2.5").steps, 2);
+});
+
+test("a run goes into a file and comes back", () => {
+  const list = [{ id: "js", name: "JavaScript", on: "CPU", digits: "double" }, { id: "webgpu", name: "WebGPU", on: "GPU", digits: "single" }];
+  const made = toFile({ times: { js: { [named.step(128)]: [3, 1, 2] } }, list, choice: usual(), machine: { cpu: "a card" }, device: "my tablet", date: new Date("2026-12-25T12:00:00Z") });
+  assert.deepEqual(made.tracks.map((t) => t.track), ["js"]);
+  const { from, of } = fromFile(JSON.stringify(made));
+  assert.equal(from, "my tablet, 2026-12-25, a card");
+  assert.equal(of("js", "step n=128"), 2);
+  assert.equal(of("webgpu", "step n=128"), undefined);
+  for (const [text, why] of [["{", /not a JSON file/], ["[]", /not a run/], ["null", /not a run/], ['{"schema":2,"tracks":[]}', /not a run/], ['{"schema":3,"tracks":[{"track":"js"}]}', /without times/],
+    ['{"schema":3,"tracks":[{"track":"js","rows":[{"case":"a","samples_ms":[["1"]]}]}]}', /not numbers/], ['{"schema":3,"tracks":[{"track":"js","rows":[{"case":"a","samples_ms":[]}]}]}', /not numbers/]]) assert.throws(() => fromFile(text), why);
+});
+
+test("the spread shows where there is one", () => {
+  assert.deepEqual([[1], [1, 1.02, 0.99], [1, 1.5, 1], [35, 1, 1, 1, 1, 1, 1, 1]].map(spread), ["", "", " ± 25%", ""]);
+});
+
+/** Opens the page with JavaScript alone. */
+const opened = async (search, more = {}) => {
+  parse(html.replace(/<style>[\s\S]*?<\/style>/, ""));
+  Object.defineProperty(globalThis, "navigator", { value: { userAgent: "a test", hardwareConcurrency: 4, clipboard: { writeText: async (text) => (opened.copied = text) } }, configurable: true });
+  await begin({ gpu: null, canvas: null, files: none, search, go: 2, short: { steps: 6 }, ...more });
+};
+const until = async (done) => { while (!done()) await new Promise((r) => setTimeout(r, 5)); };
+const tick = (id, on) => {
+  $(id).checked = on;
+  $(id).fire("change");
+};
+
+test("only what was chosen runs, and the link says it", async () => {
+  await opened("?demos=ab&sizes=64&others=no&steps=3&care=quick");
+  assert.deepEqual(["of-demos", "of-sizes", "of-others"].map((id) => $(id).hidden), [false, false, true]);
+  assert.ok($("quick").checked && !$("usual").checked && $("each").value === "3" && $("backends-js").disabled);
+  tick("backends-webgl", false);
+  $("link").click();
+  await until(() => said("linked"));
+  assert.match(opened.copied, /\?backends=js,wasm,kept,simd,webgpu&demos=ab&sizes=64&others=no&steps=3&care=quick$/);
+  assert.doesNotMatch(words("demos"), /WebGL/);
+  $("go").click();
+  assert.equal($("choose").disabled, true);
+  await until(() => !$("go").disabled);
+  assert.match(said("text"), /a picture in a demo, 256 x 256, 3 step\(s\) and the wave back in the page: Aharonov–Bohm\njs: \S+\n/);
+  assert.match(said("text"), /\nms at 64 x 64/);
+  assert.doesNotMatch(said("text"), /128 x 128|other demos|Double slit|NaN|undefined/);
+  assert.match(said("what"), /the Aharonov–Bohm demo in JavaScript/);
+  assert.match(words("errors"), /left out/);
+  for (const id of ["demos-ab", "sizes-64"]) tick(id, false);
+  assert.equal($("go").disabled, true, "nothing to run");
+  $("each").value = "900";
+  $("each").fire("change");
+  assert.equal($("each").value, "50");
+});
+
+test("it stops when it is told to, and keeps what it has", async () => {
+  await opened("?demos=slit&sizes=64,128,256&others=no", { go: 30 });
+  $("go").click();
+  await until(() => /64 × 64/.test(said("go")));
+  assert.equal($("stop").hidden, false);
+  $("stop").click();
+  await until(() => !$("go").disabled);
+  assert.equal($("stop").hidden, true);
+  assert.match(said("text"), /stopped before the end/);
+  assert.match(words("sizes"), /not timed yet/);
+  assert.match(said("now"), /ms$/);
+});
+
+test("a saved run stands beside this one", async () => {
+  await opened("?demos=none&sizes=64&others=no");
+  const read = async (text) => {
+    $("load").files = [{ text: async () => text }];
+    $("load").fire("change");
+    const before = said("beside");
+    await until(() => said("beside") !== before);
+  };
+  const row = { case: named.picture(64, 2), samples_ms: [[0.5, 0.5, 0.5]] };
+  await read(JSON.stringify({ schema: 3, date: "2026-12-01T00:00:00Z", machine: { cpu: "a card" }, tracks: [{ track: "js", rows: [row] }] }));
+  assert.equal(said("beside"), "The thin bars are from 2026-12-01, a card.");
+  assert.match(words("sizes"), /0\.50 ms/);
+  $("go").click();
+  await until(() => !$("go").disabled);
+  assert.match(words("sizes"), /0\.50 ms, now × [\d.]+/);
+  await read("no");
+  assert.match(said("beside"), /^Not read: this is not a JSON file/);
+  assert.ok($("alone").hidden && !/0\.50 ms, now/.test(words("sizes")));
 });
