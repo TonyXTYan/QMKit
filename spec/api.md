@@ -237,8 +237,13 @@ On a periodic grid of at least 4 points:
   five-point stencil. Returns `{energies, states}`; each state is a real array on the grid, $`\sum\psi^2\,dA = 1`$, with the sign that `solve1d.eigen` gives it,
   its values taken in the order of the JavaScript array.
 * `region`, if given, is a real array on the grid that says where the walls are: the particle is where it is positive. Between a point inside and a
-  neighbour outside it counts as linear, which puts the wall at the share $`\theta = \texttt{region\_in}/(\texttt{region\_in} - \texttt{region\_out})`$ of the step, and the link to the
-  wall weighs $\hbar^2/(2m\cdot dx^2)\cdot1/\theta$. That keeps the matrix symmetric and the energies second order in `dx`. $\theta$ counts as $10^{-4}$ at least. The distance to
+  neighbour outside it counts as linear, which puts the wall at the share
+
+  ```math
+  \theta = \frac{\texttt{region\_in}}{\texttt{region\_in} - \texttt{region\_out}}
+  ```
+
+  of the step, and the link to the wall weighs $\hbar^2/(2m\cdot dx^2)\cdot1/\theta$. That keeps the matrix symmetric and the energies second order in `dx`. $\theta$ counts as $10^{-4}$ at least. The distance to
   the wall, negative outside, is the natural choice; only its values next to the wall matter.
 * The first point along each axis, where the periodic grid closes on itself, is always a wall. So without a `region` the box is the whole grid,
   `length` wide.
@@ -252,7 +257,12 @@ On a periodic grid of at least 4 points:
   potential) on a periodic grid. `step(psi, steps=1)` returns the evolved state (JavaScript: a new `{re, im}`).
   `mask`, if given, is a real array multiplied in after every step, for absorbing edges.
 * With `g` the potential is $V + g|\psi|^2$, with $\psi$ as it is at the start of each half step (Gross–Pitaevskii). $\psi$ is not normalised first.
-* `evolve1d.coupled(grid, V, dt, g=0, m=1, hbar=1, mask=None)`: the same for one wave on each of a few levels, $`i\hbar\,\partial\psi_a/\partial t = -\frac{\hbar^2}{2m}\psi_a'' + \sum_b V_{ab}\psi_b + g\big(\sum_b|\psi_b|^2\big)\psi_a`$.
+* `evolve1d.coupled(grid, V, dt, g=0, m=1, hbar=1, mask=None)`: the same for one wave on each of a few levels,
+
+  ```math
+  i\hbar\,\frac{\partial\psi_a}{\partial t} = -\frac{\hbar^2}{2m}\psi_a'' + \sum_b V_{ab}\psi_b + g\Big(\sum_b|\psi_b|^2\Big)\psi_a.
+  ```
+
   `V` is a list of rows, and each entry is a number or one value per grid point; the matrix must be Hermitian at every point. Its half step is one exponential at each point.
   `step(psi, steps=1)` takes and gives one wave per level: an array of shape `(levels, n)` in Python, and a list of waves in JavaScript, Julia and the Wolfram Language.
 * `evolve1d.absorbing_mask(grid, width)`: 1 in the interior and $\cos(\pi s/2)^{1/8}$ across a layer of `width` at each
@@ -269,7 +279,11 @@ On a periodic grid of at least 4 points:
   Hamiltonian is $(p - A)^2/2m + V$. The two components of the kinetic energy no longer commute, so each step is
   $V/2,\ x/2,\ y,\ x/2,\ V/2$. Along one axis `A` is a pure gauge, so each of those factors is exact, and the step is unitary
   and gauge covariant. The phase between neighbouring points is the fourth-order rule
-  $`\int A\,dx \approx dx\,\big(13(A_j + A_{j+1}) - A_{j-1} - A_{j+2}\big)/24`$.
+
+  ```math
+  \int A\,dx \approx \frac{dx}{24}\,\big(13(A_j + A_{j+1}) - A_{j-1} - A_{j+2}\big).
+  ```
+
 * `evolve2d.flux_tube(grid, flux, radius, center=0, hbar=1)`: such a pair for a straight tube of uniform field through
   `center`, in the symmetric gauge: $|A| = \hbar\cdot\texttt{flux}/r$ outside `radius` and $\hbar\cdot\texttt{flux}\cdot r/\texttt{radius}^2$ inside, running
   anticlockwise. `flux` is in units of $h/q$. Outside the tube the field is zero and $A = \hbar\cdot\texttt{flux}\cdot\nabla\theta$, so a wave packet
@@ -683,7 +697,13 @@ is that of a lattice $\cos(2kz - \texttt{rate}\cdot t - \texttt{phase})$. Two wi
 | `transfer(offset=0)` | the share in `+order` at the end; an array of offsets gives an array |
 | `trace(times, offset=0)` | `orders`, and `rows`: every state's share at each of the times, which must not go back |
 
-The states reach 4 pairs past $p = \sqrt{\texttt{rabi}\cdot\sum|\texttt{share}| + \texttt{order}^2} + \max(|\texttt{offset}|, |\texttt{rate}|/4)$, with the largest `|rate|`: tones can hand an atom on
+The states reach 4 pairs past
+
+```math
+p = \sqrt{\texttt{rabi}\cdot\sum|\texttt{share}| + \texttt{order}^2} + \max(|\texttt{offset}|, |\texttt{rate}|/4),
+```
+
+with the largest `|rate|`: tones can hand an atom on
 from one to the next. Between free phases, which are exact, the light acts at six points of every step, a
 splitting of fourth order (Blanes and Moan, *Journal of Computational and Applied Mathematics* 142, 313, 2002). Steps are no longer than `step`, nor than
 $\min(40\cdot\texttt{step}, 8)/(\texttt{rabi}\cdot\sum|\texttt{share}|)$, $\min(40\cdot\texttt{step}, 4)$ over the largest gap in energy between neighbours that matter, $4(p + 1)$,
@@ -771,7 +791,13 @@ $\gamma$ has $`\sqrt\gamma\,\cdot`$ `fock.lower(2)`. Light that leaks out at the
 a click comes when the chance that there was none has fallen to the number, and the jump is the first whose share, added to those before it, passes the number.
 The same numbers give the same run in every implementation. A click at exactly one of the times is in that state.
 
-A monitor follows $`d\rho = \mathcal L\rho\,dt + \sum \sqrt{\eta_j}\, \big(L_j\rho + \rho L_j^\dagger - \langle L_j + L_j^\dagger\rangle\rho\big)\, dW_j`$, where $\mathcal L\rho$ is the right side of the equation above, and its record is $r_j = \sqrt{\eta_j}\langle L_j + L_j^\dagger\rangle + dW_j/dt$, the mean of
+A monitor follows
+
+```math
+d\rho = \mathcal L\rho\,dt + \sum \sqrt{\eta_j}\, \big(L_j\rho + \rho L_j^\dagger - \langle L_j + L_j^\dagger\rangle\rho\big)\, dW_j,
+```
+
+where $\mathcal L\rho$ is the right side of the equation above, and its record is $r_j = \sqrt{\eta_j}\langle L_j + L_j^\dagger\rangle + dW_j/dt$, the mean of
 each step. `efficiency`, from 0 to 1, is one number for all jumps or one for each. The record of a jump with 0 is 0.
 `drives` are Hermitian matrices $F_k$. A step has $H + \sum u_k F_k$ in place of `H`, with the `drive` `u`, which is all 0 if left out.
 
@@ -863,7 +889,12 @@ goes around the steps: walls, vortices to start with, what the energy is made of
 
 * `fluid.flat(a, omega, m=1, hbar=1)`: what a trap with the angular frequency `omega` makes of atoms with the scattering length `a`: $\texttt{thickness} = \sqrt{\hbar/m\omega}$, $\texttt{strength} = \sqrt{8\pi}\cdot a/\texttt{thickness}$ and
   $g = \texttt{strength}\cdot\hbar^2/m$.
-* `fluid.box(grid, side, height, edge=1)`: walls $\texttt{height}\cdot\big(1 + \tanh((\max(|x|, |y|) - \texttt{side}/2)/\texttt{edge})\big)/2$ around the middle of the grid.
+* `fluid.box(grid, side, height, edge=1)`: walls around the middle of the grid,
+
+  ```math
+  \frac{\texttt{height}}{2}\left(1 + \tanh\frac{\max(|x|, |y|) - \texttt{side}/2}{\texttt{edge}}\right).
+  ```
+
 * `fluid.likeness(vortices)`: the share of vortices whose nearest neighbour turns the same way, and ½ for fewer than two.
 * `fluid.gas(grid, g=1, density=1, m=1, hbar=1)`: a fluid with $|\psi|^2 = \texttt{density}$ where nothing is in the way, on a `Grid2D` with a power of two from 4 of points along each axis.
   All sums over waves take the grid as closed on itself, and the wave that is its own opposite has no slope.

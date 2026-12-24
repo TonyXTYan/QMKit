@@ -27,15 +27,15 @@ outside the limits or coarser than usual.
 ## Physics
 
 One band, filled and without interactions, on a lattice with two sites to a cell. $\hbar = J = a = 1$, with $J$ the mean hop and $a$ the length of a cell.
-For each momentum $k$ and each phase $\theta$ of the drive the Hamiltonian is $H(k, \theta) = \vec d\cdot\vec\sigma$, with
+For each momentum $k$ and each phase $\theta$ of the drive the Hamiltonian is $H(k, \theta) = \mathbf d\cdot\boldsymbol\sigma$, with
 
 - $v = J + \delta\cos\theta$, $w = J - \delta\cos\theta$
-- $\vec d = (v + w\cos k,\ w\sin k,\ \Delta\sin\theta + b)$
+- $\mathbf d = (v + w\cos k,\ w\sin k,\ \Delta\sin\theta + b)$
 - $\theta = \pm2\pi t/T$, forward or in reverse.
 
-Every $k$ starts in the lower state, and an even sum over $k$ stands for the filled band. The Bloch vector of each obeys $`d\vec s/dt = 2\,\vec d\times\vec s`$ and is
-turned by $`2|\vec d|\,dt`$ about $\vec d$ at the middle of each step. The number carried is $`Q = \int dt\,\langle\vec s\cdot\partial H/\partial k\rangle_k`$, whose integrand is taken at the
-middle of the step. What is in the upper band is $\langle(1 + \vec s\cdot\vec d/|\vec d|)/2\rangle_k$, which does not depend on how much has been carried. The smallest
+Every $k$ starts in the lower state, and an even sum over $k$ stands for the filled band. The Bloch vector of each obeys $`d\mathbf s/dt = 2\,\mathbf d\times\mathbf s`$ and is
+turned by $`2|\mathbf d|\,dt`$ about $\mathbf d$ at the middle of each step. The number carried is $`Q = \int dt\,\langle\mathbf s\cdot\partial H/\partial k\rangle_k`$, whose integrand is taken at the
+middle of the step. What is in the upper band is $\langle(1 + \mathbf s\cdot\mathbf d/|\mathbf d|)/2\rangle_k$, which does not depend on how much has been carried. The smallest
 gap comes from $k = \pi$ and the least over $\sin\theta$ from $-1$ to $1$.
 
 The band index is the sum of the phases that the lower state gathers round each small square of a grid over $k$ and $\theta$. With the signs used

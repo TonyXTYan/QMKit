@@ -71,7 +71,9 @@ const plain = (html) => html.replace(/<annotation[\s\S]*?<\/annotation>|<[^>]*>/
 /** The name GitHub gives a heading, so that a link with # works there and here. */
 export const anchor = (text) => text.toLowerCase().replace(/[^\p{L}\p{N}\s_-]/gu, "").trim().replace(/\s/g, "-");
 
-const maths = (tex, display) => temml.renderToString(tex, { displayMode: display, throwOnError: true, strict: true });
+/** A sign that is a whole raised or lowered part, such as a dagger, stands without the space it would have between two terms. */
+const maths = (tex, display) => temml.renderToString(tex, { displayMode: display, throwOnError: true, strict: true })
+  .replace(/<mo(?![^>]*lspace)([^>]*>[^<]*<\/mo><\/m(?:sub|sup|subsup)>)/g, '<mo lspace="0em" rspace="0em"$1');
 const INLINE = /^\$(?! )(?:`([^`\n]+)`|((?:\\.|[^$\\\n`])+?))(?<! )\$(?!\d)/;
 /** What GitHub would show wrongly of the LaTeX in a page's source, in words, one for each place. All of this was seen there:
  *  - its Markdown goes over $…$ and $$…$$ first. It takes the backslash from \, \{ \_ and their like and one from \\, so x\,dx comes out as x,dx, and
