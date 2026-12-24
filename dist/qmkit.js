@@ -1296,7 +1296,8 @@ function groundOfMany({ V, grid, g, m = 1, hbar = 1 }) {
     for (let i = 0; i < n; i++) if (W[i] === 0 && (W[lowest] !== 0 || Math.abs(i - Math.floor(n / 2)) < Math.abs(lowest - Math.floor(n / 2)))) lowest = i;
     psi = psi.map((v, i) => {
       const far = Math.abs(grid.x[i] - grid.x[lowest]);
-      return v / Math.cosh(Math.min((-g / (4 * unitCost)) * Math.min(far, length - far), 300));
+      const near = Math.min(far, length - far);
+      return ((1 - near / (4 * length)) * v) / Math.cosh(Math.min((-g / (4 * unitCost)) * near, 300)); // the first factor breaks a tie also where g is tiny
     });
   }
   psi = unit(psi.map(Math.abs));

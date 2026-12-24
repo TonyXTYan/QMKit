@@ -31,7 +31,8 @@ const placeOf = ({ transform: { position: p } }) => [p.x, p.y, p.z];
 export class Room {
   /** Throws where there is no WebGL 2 that can work out a cloud. `still` leaves the frame loop off, for a film or a test that draws by itself. */
   constructor(canvas, scene, { still = false } = {}) {
-    Object.assign(this, { canvas, scene, still, playing: !still, speed: 1, sharp: null }); // `sharp` keeps the clouds of a page at one share of its pixels
+    const calm = globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches; // then it stands still until Play is pressed
+    Object.assign(this, { canvas, scene, still, playing: !still && !calm, speed: 1, sharp: null }); // `sharp` keeps the clouds of a page at one share of its pixels
     const gl = (this.gl = canvas.getContext("webgl2", { alpha: false, antialias: true, xrCompatible: true, powerPreference: "high-performance" }));
     if (!gl || !able(gl)) throw new Error("These clouds need WebGL 2 with half-float pictures, which this browser does not offer.");
     this.hands = new Hands(() => this.#grips());

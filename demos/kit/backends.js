@@ -6,8 +6,6 @@ import { gpuDevice } from "../../js/qmkit-webgpu.js";
 import { load } from "../../rust/qmkit-wasm/js/qmkit_wasm.js";
 import { bytes } from "./where.js";
 
-/** The backends by their names in a demo's settings. */
-export const BACKENDS = { js: "JavaScript", rust: "Rust", webgpu: "Graphics card" };
 /** Graphics cards that are not there: the work is done by the processor. */
 export const SOFT = /swiftshader|llvmpipe|softpipe|basic render|software/i;
 

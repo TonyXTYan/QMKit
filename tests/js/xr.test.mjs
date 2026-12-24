@@ -465,6 +465,20 @@ test("a visit: the scene stands before the viewer and stays there, answers to pi
   assert.equal(room.session, null);
   assert.ok(room.visit.rate > 85);
 });
+test("for someone who asked for less motion a scene stands still until Play is pressed", async () => {
+  const before = globalThis.matchMedia;
+  globalThis.matchMedia = (query) => ({ matches: query.includes("reduced-motion: reduce") });
+  try {
+    const { room } = await visit(scenes[0]);
+    assert.equal(room.playing, false);
+    const play = room.buttons().find((b) => b.label === "Play");
+    play.act();
+    assert.equal(room.playing, true);
+  } finally {
+    globalThis.matchMedia = before;
+  }
+  assert.equal((await visit(scenes[0])).room.playing, true);
+});
 test("a headset that cannot say where the floor is still works", async () => {
   const { room, world, run } = await visit(scenes[0], { floor: false });
   await room.enter();

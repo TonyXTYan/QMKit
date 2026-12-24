@@ -258,7 +258,9 @@ VerificationTest[Module[{g = GridPeriodic[128, 20], v, c, still},
     v = g["x"]^2/2; c = Solve1DCondensate[v, g, 10];
     still = Evolve1DSplitStep[g, v, 0.002, "g" -> 10]["step", c["psi"], 200];
     {near[{c["mu"], c["energy"]}, {3.10724309, 1.94712722}, 2 10^-8], near[2 c["kinetic"] - 2 c["potential"] + c["interaction"], 0, 10^-9], near[Abs[still], c["psi"], 10^-6],
-     near[Solve1DCondensate[0 v, g, -4]["mu"], -2, 10^-6]}], {True, True, True, True}, TestID -> "a condensate in a trap, and one that holds itself together"]
+     near[Solve1DCondensate[0 v, g, -4]["mu"], -2, 10^-6],
+     (* two deep wells far apart: with ever so little attraction the atoms are all in one *)
+     With[{near1 = GridPeriodic[128, 16]}, Abs[2 Total[Solve1DCondensate[(near1["x"]^2 - 9)^2/2., near1, -1.*^-5]["psi"]^2 UnitStep[near1["x"] - 10^-9]] near1["dx"] - 1] > 0.998]}], {True, True, True, True, True}, TestID -> "a condensate in a trap, and one that holds itself together"]
 VerificationTest[Module[{g = GridPeriodic[64, 16], wave, free, turned, two, h = {{2/5, 3/10 - I/5}, {3/10 + I/5, -1/10}}},
     wave = PacketsFreeGaussian[1., -1., 1.2]["psi", g["x"]];
     free = Evolve1DSplitStep[g, ConstantArray[0, 64], 0.02]["step", wave, 40]; turned = MatrixEvolve[N[h], {1, 0}, 0.8];

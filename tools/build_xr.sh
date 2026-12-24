@@ -14,7 +14,7 @@ for f in "$root"/demos/*.js "$root"/demos/kit/*.js "$root"/demos/style.css; do
   case "$f" in index.js|bundle.js|texcast.js|main.js|page.js|embed.js) continue ;; esac # for other pages than these
   sed 's#"\.\./js/#"./#; s#"\.\./\.\./js/#"../#; s#"\.\./\.\./rust/qmkit-wasm/js/#"../#' "$root/demos/$f" > "$out/demo/$f"
 done
-cp "$root"/js/*.js "$root/rust/qmkit-wasm/js/qmkit_wasm.js" "$out/demo/"
+cp "$root"/js/*.js "$root/rust/qmkit-wasm/js/qmkit_wasm.js" "$root/LICENSE" "$root/rust/THIRD-PARTY.txt" "$out/demo/"
 cp "$root/xr/style.css" "$out/style.css"
 for f in "$root"/xr/thumbs/*.{mp4,webp}; do
   if [[ -e "$f" ]]; then cp "$f" "$out/thumbs/"; fi

@@ -306,9 +306,9 @@ pub fn condensate(v: &[f64], grid: &Grid, g: f64, m: f64, hbar: f64) -> Result<C
             .unwrap_or(n / 2);
         for (p, x) in psi.iter_mut().zip(&grid.x) {
             let far = (x - grid.x[lowest]).abs();
-            *p /= (-g / (4.0 * unit_cost) * far.min(length - far))
-                .min(300.0)
-                .cosh();
+            let near = far.min(length - far);
+            // The first factor breaks a tie also where g is tiny.
+            *p *= (1.0 - near / (4.0 * length)) / (-g / (4.0 * unit_cost) * near).min(300.0).cosh();
         }
     }
     psi = unit(&psi.iter().map(|x| x.abs()).collect::<Vec<_>>());

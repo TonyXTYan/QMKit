@@ -37,7 +37,7 @@ export const kernels = [
     },
   },
   {
-    id: "pulse", name: "A Bragg pulse at 24 velocities", demos: "Bragg pulses, Two Bragg pulses in one, Close the interferometer",
+    id: "pulse", name: "A Bragg pulse at 24 velocities", demos: "Bragg pulses, Superposed Bragg pulses, Close the interferometer",
     open(qm) {
       const pulse = qm.bragg.pulse({ order: 1, rabi: 0.993, width: 2.51, shape: "gaussian", step: 0.258 });
       return () => line(24, (i) => pulse.transfer(0.05 * (i - 12)));

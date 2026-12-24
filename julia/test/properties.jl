@@ -692,6 +692,9 @@ end
         @test abs(2c.kinetic - 2c.potential + c.interaction) < 1e-9 * c.energy
         @test near(abs.(qm.step(qm.Evolve1D.split_step(g, V, 0.002; g = strength), c.psi, 500)), abs.(c.psi), 2e-6)
     end
+    near = qm.PeriodicGrid(n = 128, length = 16) # two deep wells far apart: with ever so little attraction the atoms are all in one
+    right = sum(abs2, qm.Solve1D.condensate((near.x .^ 2 .- 9) .^ 2 ./ 2, near, -1e-5).psi[near.x .> 0]) * near.dx
+    @test max(right, 1 - right) > 0.999
     @test abs(qm.Solve1D.condensate(zero(V), g, -4; m = 0.7, hbar = 1.3).mu + 0.7 * 16 / 8 / 1.3^2) < 1e-6 && qm.Solve1D.condensate(zero(V), g, 3).mu ≈ 1 / 8
     line = qm.PeriodicGrid(n = 512, length = 60)
     kept = qm.step(qm.Evolve1D.split_step(line, zeros(512), 0.002; g = -2), cis.(line.x) ./ cosh.(line.x .+ 5) / sqrt(2), 2000)

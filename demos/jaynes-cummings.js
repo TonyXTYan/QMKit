@@ -66,6 +66,14 @@ export function revival({ light, photons, phase, detuning }) {
   const whole = Math.PI * Math.sqrt(4 * (photons + 1) + detuning * detuning);
   return light === "cat" && phase !== 90 ? whole / 2 : whole; // only every other number is there
 }
+/**
+ * Whether so many photons are gone by the revival that next to nothing is left of it. Each that goes changes the rate of the swings at a
+ * moment that nobody knows, so what comes back is e^{−(n̄κ + γ/2)T} of what a closed box would give.
+ */
+export function drowned(params) {
+  const { photons, leak = 0, decay = 0 } = params;
+  return revival(params) * (photons * leak + decay / 2) > 1.5;
+}
 
 /** How far out the light's map can reach, in x₀, once the atom has added its quantum. */
 function reachOf({ light, quanta, photons, warmth, squeeze }) {
@@ -253,15 +261,16 @@ const LIGHTS = {
     if (photons === 0) return dark(params);
     if (photons < 3) return "Weak laser light holds only a few numbers of photons at once, and their swings, each at a rate of its own, never settle into a pattern.";
     if (along(params)) return "Laser light turns an atom about one axis, and this atom starts along it. So it hardly swings, although it is halfway between its two states, and the light goes round slowly in one piece.";
-    return `Laser light holds many numbers of photons at once, and each swings the atom at a rate of its own. The swings get out of step and die, and since photons come in whole numbers they fall back into step later.${detuning === 0
+    return `Laser light holds many numbers of photons at once, and each swings the atom at a rate of its own. The swings get out of step and die${drowned(params) ? ". In a closed box they would fall back into step later, but here too many photons are lost before that"
+      : ", and since photons come in whole numbers they fall back into step later"}.${detuning === 0 && !drowned(params)
       ? " Meanwhile the light parts into two that go round opposite ways. Half way to the revival the atom is nearly on its own again, and the light is in two places at once." : ""}`;
   },
   thermal: ({ warmth, atom }) => (warmth === 0 ? dark({ atom }) : "Light from something warm has a wide spread of numbers of photons, with none at all the likeliest. The swings are uneven almost at once and never find their step again. Such light has no phase, so it only moves an excited atom up and down the axis of the ball."),
   squeezed: ({ squeeze, atom }) => (squeeze === 0 ? dark({ atom }) : "Squeezed vacuum only holds even numbers of photons. The more it is squeezed, the wider they are spread and the more uneven the swings, which never quite repeat."),
   bright: (params) => (params.photons === 0 ? LIGHTS.squeezed(params) : "Laser light with a quieter strength and a noisier phase. A little squeezing narrows the spread of photon numbers, so the swings last longer. A lot of it gives the spread a long tail with bumps in it."),
-  cat: ({ phase, photons, detuning, atom }) => (photons === 0 ? LIGHTS.fock({ quanta: phase === 180 ? 1 : 0, atom })
+  cat: ({ phase, photons, detuning, atom, leak, decay }) => (photons === 0 ? LIGHTS.fock({ quanta: phase === 180 ? 1 : 0, atom })
     : phase === 90 ? "This cat state has the same photon numbers as laser light, one by one. So an atom that starts excited, or at rest, swings the same in both, however different their maps are."
-      : `Two coherent states at once, whose photon numbers are all ${phase === 0 ? "even" : "odd"}.${revival({ light: "cat", phase, photons, detuning }) ? " The numbers lie two apart, so the swings are back in step after half the time that laser light needs." : ""}`),
+      : `Two coherent states at once, whose photon numbers are all ${phase === 0 ? "even" : "odd"}.${revival({ light: "cat", phase, photons, detuning }) && !drowned({ light: "cat", phase, photons, detuning, leak, decay }) ? " The numbers lie two apart, so the swings are back in step after half the time that laser light needs." : ""}`),
 };
 /** Whether the atom starts along the axis that the light turns it about. */
 const along = ({ light, atom, turn, detuning, photons }) => light === "coherent" && photons >= 3 && atom === "both" && turn % 180 === 0 && detuning === 0;
@@ -396,7 +405,7 @@ function draw(c, state) {
   if (Math.hypot(...frame.arrow) > 0.01) globe.arrow(c, theme, frame.arrow, { tip: small ? 6 : 9 });
 
   plane(c, frame, { at: light, radius, theme, keep: (keep.light ??= {}), letters });
-  curve(c, frame, { strip, theme });
+  curve(c, frame, { strip, theme, shows: frame.back && !drowned(params) });
 }
 
 /** The light's map in a circle, which holds all of the state. */
@@ -436,7 +445,7 @@ function plane(c, { map, grid }, { at: [x, y], radius, theme, keep, letters }) {
 }
 
 /** The chance that the atom is excited: the whole way with nothing lost, and this run up to now. */
-function curve(c, { curve: whole, past, t, end, back, excited }, { strip: { x0, x1, y0, y1 }, theme }) {
+function curve(c, { curve: whole, past, t, end, back, excited }, { strip: { x0, x1, y0, y1 }, theme, shows }) {
   const at = (s) => x0 + (s / end) * (x1 - x0);
   const up = (p) => y1 - p * (y1 - y0);
   for (const p of [0, 1]) polyline(c, [[x0, up(p)], [x1, up(p)]], theme.line, 1);
@@ -457,7 +466,7 @@ function curve(c, { curve: whole, past, t, end, back, excited }, { strip: { x0, 
   const name = "chance that the atom is excited";
   c.fillText(name, x0, y0 - 6);
   c.textAlign = "center";
-  for (const s of back ? [back, 2 * back] : []) {
+  for (const s of shows ? [back, 2 * back] : []) {
     if (s > end) continue;
     polyline(c, [[at(s), y0], [at(s), y1]], theme.veil(0.35), 1, [3, 4]);
     if (at(s) - 24 > x0 + c.measureText(name).width + 8) c.fillText("revival", at(s), y0 - 6);
