@@ -183,7 +183,7 @@ V_x = \sqrt{\frac{2C}{4\eta k\,m}},
 V_p = m\,V_x\,(m\omega^2 + 4\eta k\,C)
 $$
 
-They multiply out to $V_xV_p - C^2 = \hbar^2K/4\eta k$, so the purity is $\sqrt{\eta k/K}$. All the light and no other heating make the state pure, whatever it was. These are `variances` and `purity`.
+They multiply out to $V_xV_p - C^2 = \hbar^2K/4\eta k$, so the purity is $\sqrt{\eta k/K}$. All the light and no other heating make the state pure, whatever it was. These are `variances` and `purity`. Whatever was wrong at the start fades from the variances at the rate $4\eta k\,V_x$ in the end, and from the means at half of it.
 
 **An exact step.** Over a step of any length, the place, the momentum and the area $\int x\,dt$ under the path are Gaussian together, with the force and the kicks in them, and sines and cosines say how. The record is the area divided by $dt$, with noise of variance $1/4\eta k\,dt$. Conditioning a Gaussian on one of its numbers is exact too, and that is the step of `stepper`. So $dt$ limits only how often the force changes. Differences such as $a - \sin a$ are summed as a series where $a = \omega\,dt$ is small, or the kicks would lose their digits.
 
@@ -390,10 +390,10 @@ FeedbackOscillator[1/10, 3/5, 1/10]["purity"]               (* Sqrt[3/10] *)
 | `stepper` | 48 reference values from matrix exponentials for the area and the kicks together, at $dt = 0.01$ and $1.5$ |
 | The two against each other | run by run, as above |
 | A steered run in the long run | `energy`, over many turns |
+| The filter's equations, every closed form and the integrals in `stepper` | the master equation, by [SymPy](../tests/symbolic/feedback.py), with the Python code itself run on symbols. The order of a step of `monitor` [as well](../tests/symbolic/monitor.py) |
+| Where the filter settles, the floor, the best force, and that a step always leaves a state | [proofs in Lean](proofs.md#watching-and-steering) |
 
 All five languages have to give the same reference values. [Accuracy and tests](accuracy.md) says how to run it all.
-
-<!-- A row for the symbolic derivation and one for the proofs in Lean belong in the table above, once they exist. -->
 
 ## What is not in it
 
