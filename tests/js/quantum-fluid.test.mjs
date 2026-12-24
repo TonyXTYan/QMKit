@@ -1,0 +1,327 @@
+// js/fluid.js and the demo of it: against an independent calculation (tests/reference/fluid.py), against what is known of sound and vortices, and
+// whether what the demo says is what it does.
+//
+//     node tests/js/quantum-fluid.test.mjs
+
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { CORE, Fluid, likeness, rubidium } from "../../js/fluid.js";
+import { find } from "../../demos/all.js";
+import { defaults, settle } from "../../demos/kit/define.js";
+import { Run, randomFrom } from "../../demos/kit/run.js";
+import { Stirred, gridFor, startOf } from "../../demos/quantum-fluid.js";
+
+const near = (a, b, tolerance, words = "") => assert.ok(Math.abs(a - b) <= tolerance, `${words} got ${a}, wanted ${b} ± ${tolerance}`);
+const share = (a, b, tolerance, words = "") => near(a / b, 1, tolerance, `${words} ${a} against ${b}:`);
+const sum = (a) => a.reduce((s, v) => s + v, 0);
+const mean = (a) => sum(a) / a.length;
+
+// --- against NumPy ----------------------------------------------------------------------------------------------------------------------
+const D = (2 * Math.PI) / 32;
+const over = (g, f) => {
+  const { x } = g.grid;
+  return Float64Array.from({ length: g.n * g.n }, (_, q) => f(x[Math.floor(q / g.n)], x[q % g.n]));
+};
+const { cos, sin } = Math;
+/** The uneven wave that tests/reference/fluid.py starts from, on 64 × 64 points half a healing length apart. */
+function uneven() {
+  const g = new Fluid({ n: 64, dx: 0.5, dt: 0.05 });
+  g.psi.re.set(over(g, (x, y) => 0.55 + 0.4 * cos(D * x) * cos(2 * D * y) + 0.3 * sin(D * y + 0.4)));
+  g.psi.im.set(over(g, (x, y) => 0.5 * sin(2 * D * x + 0.3) + 0.35 * cos(D * (x + y))));
+  g.block(over(g, (x, y) => 0.8 * cos(D * x + 0.2) * sin(D * y)));
+  return g;
+}
+const REFERENCE = {
+  after: [[0.1619313718046546, 0.6075964137401683], [0.8097221885760252, -0.22372299102648646], [-0.5478863631647343, 0.2238285080547895]],
+  warm: [[0.1630390280113803, 0.6111845893901333], [0.7872107525669353, -0.18190912639029286], [-0.5660643046746722, 0.26335814824531445]],
+  spectra: {
+    sound: [42.910554046545386, 79.4572188908755, 2.1341576419665373, 0.26845731003651724],
+    vortical: [1.7932575607589514, 8.912656604329307, 0.8249140228908884, 0.14949399056942886],
+    pressure: [4.7110730184838445, 7.041413168780933, 1.233748467897874, 0.5563033782134328],
+  },
+  flux: {
+    0.3: { held: 1.8388054292104434, up: 0.000704554947564405, pressure: 0.017944366693743663, beams: -0.2485179518931176, loop: -0.09593928212669392 },
+    0.6: { held: 5.844005256126457, up: 0.013191901494928625, pressure: -0.12177684814033096, beams: -0.46797420314186555, loop: -0.3680297018064229 },
+  },
+};
+test("the steps, the spectra and the budget are those of an independent calculation", () => {
+  for (const [name, gamma] of [["after", 0], ["warm", 0.05]]) {
+    const g = uneven();
+    // Two half steps in a row are one whole one, but not quite where a warm cloud changes the density meanwhile.
+    if (gamma) g.warm(gamma);
+    for (let i = 0; i < 40; i += gamma ? 1 : 8) g.run(gamma ? 1 : 8);
+    [[3, 7], [30, 41], [63, 0]].forEach(([i, j], m) => {
+      near(g.psi.re[64 * i + j], REFERENCE[name][m][0], 1e-9, name);
+      near(g.psi.im[64 * i + j], REFERENCE[name][m][1], 1e-9, name);
+    });
+    if (gamma) continue;
+    const s = g.spectra();
+    for (const [part, values] of Object.entries(REFERENCE.spectra)) [1, 2, 5, 9].forEach((ring, m) => share(s[part][ring], values[m], 1e-8, part));
+  }
+  const g = uneven();
+  g.control.set(over(g, (x, y) => 0.2 * sin(2 * D * x) * cos(D * y - 0.5)));
+  for (let q = 0; q < g.V.length; q++) g.V[q] += g.control[q];
+  // The reference takes the stresses from their formula and this from how the wave changes, on a grid half as fine: they meet as far as that resolves.
+  g.flux([0.3, 0.6]).forEach(({ K, ...it }) => {
+    for (const [name, v] of Object.entries(it)) near(v, REFERENCE.flux[K][name], 2e-5 * REFERENCE.flux[K].held, `${name} at ${K}`);
+  });
+});
+
+// --- against what is known ----------------------------------------------------------------------------------------------------------------
+/** A fluid without walls, with a ripple of one wave number along x: `at(g)` reads how high it is now. */
+function rippling(m, high = 0.002) {
+  const g = new Fluid({ n: 64, dx: 1, dt: 0.1 });
+  const k = m * g.grid.dk;
+  const along = over(g, (x) => cos(k * x));
+  g.psi.re.set(along.map((v) => Math.sqrt(1 + high * v)));
+  return { g, k, at: () => (2 * along.reduce((s, v, q) => s + v * (g.psi.re[q] ** 2 + g.psi.im[q] ** 2), 0)) / along.length / high };
+}
+const frequency = (k) => Math.sqrt(k * k * (1 + (k * k) / 4)); // Bogoliubov's
+test("sound swings at Bogoliubov's frequency", () => {
+  for (const m of [2, 6, 14]) {
+    const { g, k, at } = rippling(m);
+    for (let i = 0; i < 60; i++) {
+      g.run(3);
+      near(at(), cos(frequency(k) * g.t), 0.03, `k = ${k} at ${g.t}:`);
+    }
+  }
+});
+test("the loop makes sound fade at the rate that was asked for, and grow where the rate is below zero", () => {
+  for (const [m, rate] of [[3, 0.05], [3, -0.03], [7, 0.1]]) {
+    const { g, k, at } = rippling(m, 0.0005);
+    g.cool({ rate: () => rate, every: 1 });
+    const w = Math.sqrt(frequency(k) ** 2 - rate ** 2);
+    g.run(1);
+    for (let i = 0; i < 40; i++) {
+      g.run(5);
+      near(at(), Math.exp(-rate * g.t) * (cos(w * g.t) + (rate / w) * sin(w * g.t)), 0.03 * Math.max(Math.exp(-rate * g.t), 1), `k = ${k} at ${g.t}:`);
+    }
+  }
+});
+test("a loop that answers a half turn late feeds the sound that it was to cool", () => {
+  const { g, k } = rippling(8);
+  const energy = () => sum(g.spectra().sound) + sum(g.spectra().squeezed);
+  const before = energy();
+  g.cool({ rate: () => 0.03, every: 2, delay: Math.round(Math.PI / frequency(k) / 0.2) });
+  g.run(400);
+  assert.ok(energy() > 2 * before, `${energy()} from ${before}`);
+});
+test("energy and atoms stay, and the loop's work is the energy that goes", () => {
+  const g = new Fluid({ n: 128, box: 108 });
+  g.imprint([{ x: -20, y: 5, sign: 1 }, { x: 10, y: -20, sign: -1 }, { x: 25, y: 25, sign: 1 }]);
+  g.shake({ strong: 0.3, k: 0.25, random: randomFrom(1) });
+  const [e, n] = [g.energy(), g.atoms()];
+  g.run(800);
+  near(g.energy(), e, 0.02);
+  share(g.atoms(), n, 1e-10);
+  g.cool({ rate: (k) => 0.05 * Math.exp(-((k / 0.75) ** 6)) });
+  g.run(400);
+  const gone = g.energy() - e;
+  assert.ok(gone < -20);
+  share(g.work, gone, 0.04);
+});
+test("vortices are found where they were put, with their signs, and flow along the walls and never through them", () => {
+  const g = new Fluid({ n: 128, box: 108 });
+  const put = [{ x: -30, y: 12, sign: 1 }, { x: 4, y: 40, sign: 1 }, { x: 22, y: -33, sign: -1 }, { x: -41, y: -40, sign: 1 }];
+  g.imprint(put);
+  const found = g.vortices();
+  assert.equal(found.length, 4);
+  for (const v of put) assert.ok(found.some((w) => w.sign === v.sign && Math.hypot(w.x - v.x, w.y - v.y) < 0.8), JSON.stringify(found));
+  near(likeness(found), 0.75, 0.26);
+  // Two points in from the wall, the current across it against the one along it.
+  const { n, psi: { re, im } } = g;
+  const [i, from] = [10 + 3, 10];
+  let [across, along] = [0, 0];
+  for (let j = from + 8; j < n - from - 8; j++) {
+    const q = i * n + j;
+    const j_ = (s) => (re[q] * (im[q + s] - im[q - s]) - im[q] * (re[q + s] - re[q - s])) / 2;
+    across += j_(n) ** 2;
+    along += j_(1) ** 2;
+  }
+  assert.ok(across < 0.05 * along, `${across} against ${along}`);
+});
+test("a pair of vortices runs at 1/d, and its energy at large k is that of two cores", () => {
+  const g = new Fluid({ n: 128, box: 108 });
+  g.imprint([{ x: 0, y: -8, sign: 1 }, { x: 0, y: 8, sign: -1 }]);
+  g.run(80);
+  const place = () => mean(g.vortices().map((v) => v.x));
+  const from = place();
+  g.run(800);
+  // Slower than 1/d by what the mirror images in the walls above and below do, which come in rows two boxes apart.
+  const row = (d) => (Math.PI / 216) / Math.tan((Math.PI * d) / 216);
+  share(Math.abs(place() - from) / 200, row(16) - row(92), 0.04);
+  // One core by itself: ε = πkG², with G the integral of J₁(kr) under the root of the density. The two do not interfere where kd is large, on average.
+  const bessel = (z) => {
+    let s = 0;
+    for (let i = 0; i < 400; i++) s += cos(((i + 0.5) / 400) * Math.PI - z * sin(((i + 0.5) / 400) * Math.PI));
+    return s / 400;
+  };
+  const core = (k) => {
+    let G = 1 / k;
+    for (let r = 0.02; r < 40; r += 0.04) G -= (1 - r / Math.sqrt(r * r + CORE)) * bessel(k * r) * 0.04;
+    return Math.PI * k * G * G;
+  };
+  const s = g.spectra();
+  const band = [...s.k.keys()].filter((i) => s.k[i] > 0.8 && s.k[i] < 1.7);
+  share(sum(band.map((i) => s.vortical[i])), 2 * sum(band.map((i) => core(s.k[i]))), 0.12);
+  // The tail of cores falls as k^−3.
+  near(Math.log(core(4) / core(8)) / Math.log(0.5), -3, 0.25);
+});
+test("for the same fading of sound the loop pulls a pair together far more slowly than a warm cloud", () => {
+  const closing = (act) => {
+    const g = new Fluid({ n: 128, box: 108 });
+    g.imprint([{ x: 0, y: -7, sign: 1 }, { x: 0, y: 7, sign: -1 }]);
+    g.run(40);
+    const wide = () => Math.abs(g.vortices()[0].y - g.vortices()[1].y);
+    const before = wide();
+    act(g);
+    g.run(800);
+    return before - wide();
+  };
+  const [loop, warm] = [closing((g) => g.cool({ rate: () => 0.05 })), closing((g) => g.warm(0.05))];
+  assert.ok(loop > 0.1 && loop < 1.5 && warm > 3.5 * loop, `${loop} and ${warm}`);
+});
+test("what feeds the large scales adds up to how fast they gain", () => {
+  const g = new Fluid({ n: 128, box: 108, dt: 0.1 });
+  g.imprint(startOf({ start: "groups", vortices: 32, groups: 2 }, randomFrom(2)).map((v) => ({ ...v, x: 108 * v.x, y: 108 * v.y })));
+  g.shake({ strong: 0.2, k: 0.25, random: randomFrom(1) });
+  g.cool({ rate: (k) => 0.05 * Math.exp(-((k / 0.75) ** 6)) });
+  g.run(100);
+  const scales = [0.06, 0.12, 0.25, 0.5];
+  const start = g.flux(scales);
+  let last = start;
+  const given = scales.map(() => 0);
+  for (let i = 0; i < 40; i++) {
+    g.run(1);
+    const now = g.flux(scales);
+    const rate = (it) => it.up + it.pressure + it.beams + it.loop;
+    now.forEach((it, j) => (given[j] += 0.05 * (rate(it) + rate(last[j]))));
+    last = now;
+  }
+  last.forEach((it, j) => near(it.held - start[j].held, given[j], 0.02 * Math.abs(given[j]) + 1e-3 * 4, `K = ${it.K}`));
+});
+test("with a camera, waves end up as warm as the noise, the light and the filter make them", () => {
+  // Every wave by itself is an oscillator that is kicked, watched and steered, for which the answer is known.
+  const [light, efficiency, blur, atoms, rate] = [0.001, 0.5, 1.5, 128, 0.04]; // many atoms and little light, so that they stay cold enough for waves not to meet
+  const g = new Fluid({ n: 64, dx: 1, dt: 0.25 });
+  g.cool({ rate: () => rate, every: 2, camera: { light, efficiency, blur, atoms }, random: randomFrom(3) });
+  g.run(1500);
+  const { grid } = g;
+  const seen = new Map();
+  const z = grid.room();
+  for (let i = 0; i < 700; i++) {
+    g.run(12);
+    for (let q = 0; q < grid.size; q++) [z.re[q], z.im[q]] = [g.psi.re[q] ** 2 + g.psi.im[q] ** 2, 0];
+    grid.forward(z);
+    for (let q = 0; q < grid.size; q++) if (grid.ring[q] > 1 && grid.ring[q] < 6) seen.set(q, (seen.get(q) ?? 0) + (z.re[q] ** 2 + z.im[q] ** 2) / grid.size / 700);
+  }
+  const wanted = (k) => {
+    const w2 = frequency(k) ** 2;
+    const soft = Math.exp(-(k * k * blur * blur) / 2);
+    const [kicks, noise] = [light * k ** 4 * soft ** 2, 1 / (4 * efficiency * light * atoms ** 2 * soft ** 2)];
+    const b = Math.sqrt(w2 * w2 + kicks / noise) - w2;
+    const a = Math.sqrt(2 * b);
+    // The true place and speed x and p, and the filter's y and v: ẋ = p, ṗ = −ω²x − 2Γv + kicks, ẏ = v + a(x − y + noise), v̇ = −ω²y − 2Γv + b(x − y + noise).
+    const A = [[0, 1, 0, 0], [-w2, 0, 0, -2 * rate], [a, 0, -a, 1], [b, 0, -w2 - b, -2 * rate]];
+    const Q = [[0, 0, 0, 0], [0, kicks, 0, 0], [0, 0, a * a * noise, a * b * noise], [0, 0, a * b * noise, b * b * noise]];
+    let S = A.map(() => [0, 0, 0, 0]);
+    for (let i = 0; i < 40000; i++) S = S.map((row, m) => row.map((v, n) => v + 0.02 * (Q[m][n] + sum(A[m].map((c, l) => c * S[l][n] + A[n][l] * S[m][l])))));
+    return S[0][0];
+  };
+  const rings = [2, 3, 4, 5].map((r) => [...seen].filter(([q]) => grid.ring[q] === r));
+  for (const ring of rings) share(mean(ring.map(([, v]) => v)), mean(ring.map(([q]) => wanted(Math.sqrt(grid.k2[q])))), 0.3, "warmth");
+});
+test("rubidium at 60 atoms to a square micrometre has the healing length and the speed of sound of the formulas", () => {
+  const it = rubidium({ density: 60, squeeze: 4 });
+  near(it.push, 0.156, 0.001);
+  near(it.length, 1 / Math.sqrt(it.push * 60), 1e-12);
+  near(it.speed, 2.24, 0.01);
+  near(it.time, it.length / it.speed, 1e-12); // µm over mm/s is ms
+  near(it.energy, it.flat * 4, 1e-9);
+  share(it.atoms, 60 * it.length ** 2, 1e-12);
+});
+test("a grid that cannot hold the fluid, and a step that would blow up, are refused", () => {
+  assert.throws(() => new Fluid({ n: 100 }), RangeError);
+  assert.throws(() => new Fluid({ n: 64, box: 80 }), RangeError);
+  assert.throws(() => new Fluid({ n: 64, dt: 0.4 }), RangeError);
+});
+
+// --- the demo ---------------------------------------------------------------------------------------------------------------------------
+const demo = find("quantum-fluid");
+const settings = (more = {}) => settle(demo, more, defaults(demo));
+const small = { box: 38, vortices: 14 }; // half the side, for speed
+test("cleaning up: the sound goes and the vortices stay", () => {
+  const run = new Run(demo, { ...demo.presets["Clean up the sound"], ...small, wait: 1 }, { seed: 4 });
+  run.advance(1);
+  const before = run.readings;
+  run.advance(24);
+  const after = run.readings;
+  assert.ok(after.sound < before.sound / 15, `${before.sound} to ${after.sound}`);
+  assert.ok(after.vortices >= before.vortices - 2 && after.vortical > 0.85 * before.vortical, `${before.vortices} to ${after.vortices}`);
+  const alone = new Run(demo, { ...demo.presets["Left alone"], ...small }, { seed: 4 });
+  alone.advance(25);
+  assert.ok(alone.readings.sound > 8 * after.sound);
+});
+test("groups of one sign hand energy up to larger scales", () => {
+  for (const seed of [1, 2]) {
+    const g = new Stirred(settings({ ...demo.presets["Small whirls make large ones"], box: 38, vortices: 48, groups: 4 }), { random: randomFrom(seed) });
+    const low = (s) => sum([...s.vortical].filter((_, i) => i > 0 && s.k[i] < 0.055));
+    g.advance(20);
+    const from = g.fluid.spectra();
+    const up = [];
+    for (let i = 0; i < 28; i++) {
+      g.advance(1.25);
+      up.push(g.fluid.flux([g.scales[2]])[0].up * (g.kelvin / g.unit.time) * 1000);
+    }
+    const to = g.fluid.spectra();
+    assert.ok(mean(up) > 0.4, `${mean(up)} nK a second`);
+    assert.ok(low(to) > 1.25 * low(from), `${low(from)} to ${low(to)}`);
+    assert.ok(sum([...to.vortical]) < sum([...from.vortical]), "and yet all of it together only falls");
+  }
+});
+test("beams make vortices above a critical speed only, and a hand can hold one", () => {
+  const made = (speed) => {
+    const run = new Run(demo, { start: "calm", shake: 0, loop: "all", wait: 0, stir: "spoon", box: 45, speed }, { seed: 1 });
+    run.advance(18);
+    return run.readings.made;
+  };
+  assert.equal(made(0.15), 0);
+  assert.ok(made(0.8) > 3);
+  const run = new Run(demo, { start: "calm", shake: 0, box: 38 }, { seed: 1 });
+  run.act("hold", [-0.3, 0]);
+  run.advance(1.5);
+  assert.equal(run.frame.beams.length, 1);
+  run.act("hold", [0.3, 0]);
+  run.advance(1);
+  const { x } = run.frame.beams[0];
+  assert.ok(x > -0.3 && x < 0.3, `on its way at ${x}`);
+  run.act("hold", null);
+  run.advance(2);
+  assert.equal(run.frame.beams.length, 0);
+});
+test("the loop and the beams change in their stride, the box and the start begin anew, and a seed gives the same run however it is cut", () => {
+  const run = new Run(demo, small, { seed: 5 });
+  run.advance(2);
+  for (const more of [{ rate: 300 }, { loop: "camera" }, { loop: "warm" }, { stir: "comb" }, { barrier: "wall" }, { feed: 100 }]) assert.equal(run.set(more), "kept", JSON.stringify(more));
+  run.advance(1);
+  assert.equal(run.set({ show: "density" }), "look");
+  assert.equal(run.set({ start: "groups" }), "fresh");
+  const [a, b] = [1, 23].map((cuts) => {
+    const it = new Run(demo, { ...small, loop: "camera", stir: "paddles" }, { seed: 5 });
+    for (let i = 0; i < cuts; i++) it.advance(4.6 / cuts);
+    return it.readings;
+  });
+  assert.deepEqual(a, b);
+});
+test("starts are even between the signs, apart from each other and in the box, and the grid is fine enough for every box", () => {
+  for (const start of ["random", "groups"]) {
+    const list = startOf({ start, vortices: 48, groups: 4 }, randomFrom(7));
+    assert.equal(list.length, 48);
+    assert.equal(sum(list.map((v) => v.sign)), 0);
+    assert.ok(list.every((v) => Math.max(Math.abs(v.x), Math.abs(v.y)) < 0.48));
+  }
+  for (let side = 36; side <= 540; side += 9) {
+    const { n, dx, dt } = gridFor(side);
+    assert.ok(dx <= 1.13 && dx > 0.45 && dt <= (dx * dx) / Math.PI && side / dx <= n - 18, `${side}: ${n}, ${dx}`);
+  }
+});

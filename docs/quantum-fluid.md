@@ -1,0 +1,144 @@
+# A quantum fluid under control
+
+[A quantum fluid under control](https://tonyxtyan.github.io/QMKit/demo/quantum-fluid/) is a demo, and `js/fluid.js` the module under it: a flat box
+of rubidium that can be stirred with beams of light, cooled or fed at length scales of your choice by a loop that watches its density, and taken apart
+into vortices and sound while it runs. This page says how each part works, how it was tested, and what came of it.
+
+```js
+import { Fluid, rubidium } from "./js/fluid.js";
+const gas = new Fluid({ n: 128, box: 108 });                     // 128 × 128 points, a box 108 healing lengths wide
+gas.imprint([{ x: 0, y: -8, sign: 1 }, { x: 0, y: 8, sign: -1 }]); // two vortices that turn opposite ways
+gas.cool({ rate: (k) => (k < 0.75 ? 0.05 : 0) });                // sound longer than 2π/0.75 fades as e^(−0.05 t)
+gas.run(400);                                                    // 400 steps of 0.25
+gas.vortices().length;                                           // 2
+rubidium({ density: 60, squeeze: 4 }).length;                    // 0.327, the healing length in µm
+```
+
+## The fluid
+
+Atoms that are squeezed flat move in a plane, and at low temperature all of them share one wave, which follows the Gross–Pitaevskii equation
+
+iħ ∂ψ/∂t = (−ħ²∇²/2m + V + g|ψ|²) ψ, g = g̃ħ²/m, g̃ = √(8π)·a/ℓ,
+
+with the scattering length `a` and the thickness ℓ = √(ħ/mω) of the squeeze. The module counts in the fluid's own units: lengths in healing lengths ξ = 1/√(g̃n₀), times in ξ/c,
+energies in μ = gn₀, and |ψ|² = 1 where nothing is in the way. Then only the size of the box in ξ is left. `rubidium` gives the units:
+
+| Rubidium-87, squeezed by 4 kHz | 10 atoms/µm² | 60 atoms/µm² | 100 atoms/µm² |
+|---|---|---|---|
+| healing length ξ | 0.80 µm | 0.33 µm | 0.25 µm |
+| speed of sound c | 0.91 mm/s | 2.24 mm/s | 2.89 mm/s |
+| ξ/c | 0.88 ms | 0.15 ms | 0.09 ms |
+| a box of 74 µm | 92 ξ | 227 ξ | 292 ξ |
+
+Turbulence needs room between the box and ξ, so the demo starts at 60 atoms/µm². The model is one classical field. It has no atoms outside the condensate and no
+correlations between atoms.
+
+A step is a Strang splitting, as in [`evolve2d`](evolution.md), with the push of the atoms and everything that changes in time added to the potential. With points one
+ξ apart a vortex keeps its speed to within what the tests can tell, and the energy drifts by less than a part in a million over 400 steps. A step may be at most
+dx²/π long. Beyond that the splitting feeds its own errors.
+
+## The loop
+
+Let the loop make a potential V. The energy E of the fluid, without V, changes at the rate
+
+dE/dt = −∫ V ∂n/∂t d²r.
+
+So a potential that follows the change of the density, wave by wave, V_k = γ_k ∂n_k/∂t, takes out γ_k|∂n_k/∂t|² from each. For small waves the density obeys
+∂²n_k/∂t² = −ω_k² n_k − (n₀k²/m)V_k, an oscillator with friction, and its amplitude fades as e^(−Γt) with Γ = n₀k²γ_k/2m. In the fluid's units
+
+V_k = (2Γ(k)/k²) ∂n_k/∂t.
+
+`cool({ rate })` takes Γ as a function of k. Where it is above zero the loop is a sink, and where it is below zero it feeds, up to the depth `most` that its potential may have.
+That a potential in proportion to a velocity must cool is an old idea: Haine, Ferris, Close and Hope, *Physical Review A* 69, 013605 (2004), use it for a condensate as a whole.
+
+**What it does to vortices.** A potential acts on the density, and the flow around a vortex does not change the density. What does is the core, a small hole that moves along.
+How much closer a pair of vortices d apart comes while sound fades by a factor of e, as a share of d, by the tests' program:
+
+| | d = 12 ξ | 16 ξ | 24 ξ |
+|---|---|---|---|
+| the loop, at every k | 0.9% | 0.4% | 0.1% |
+| the loop, below k = 0.75/ξ | 0.4% | 0.2% | 0.06% |
+| a warm cloud | 5.4% | 2.7% | 1.1% |
+
+The warm cloud is the damped equation (i − γ)ħ ∂ψ/∂t = (H − μ)ψ with the γ that damps long waves as fast. So the loop is a sink for sound and leaves vortices nearly alone, and the more so
+the farther apart they are. It is also the reason why it cannot be a sink for the flow of vortices at large scales.
+
+**Delay.** The answer to a wave has to come within a quarter of its period. With a delay T, waves with ω_k T > π/2 are fed. The loop here acts at once and still looks only every 0.5 ξ/c, which already sets
+an upper limit: a rate that does not go down at large k, at about 2/ξ and beyond, blows up.
+
+## A loop that has to look
+
+With `camera` the loop goes by pictures. Light of strength κ shows the density with a white noise of density 1/(4ηκ), blurred over `blur`, with η the share of the light that is caught. It must
+also turn the phase of the atoms at random, with a density κ and blurred alike, as in [Calming a condensate](https://tonyxtyan.github.io/QMKit/demo/calm-condensate/). Each atom gains κħ²/(8π·blur⁴·m) of energy in a unit of time.
+
+The loop takes every wave for an oscillator with Bogoliubov's frequency ω_k = ck√(1 + (kξ)²/4) and follows it by the steady Kalman filter for these kicks and this noise. What stays put for 40 ξ/c, such as the holes of
+vortices, is left out. The tests compare the warmth of the waves with the solution for a single oscillator that is watched and steered.
+
+At 60 atoms/µm² there are only 6 atoms to ξ². Long waves then come down to about one quantum of sound each, while waves shorter than the blur are out of reach and take up the heat of the light.
+
+## What is measured
+
+**Energies.** `spectra()` takes √n·v = Im(ψ*∇ψ)/|ψ| apart by its Fourier parts along k, which is the flow of sound, and across k, which is that of vortices, and adds up |·|²/2 in rings of k (Nore, Abid and Brachet,
+*Physical Review Letters* 78, 3896 (1997); for this geometry Bradley and Anderson, *Physical Review X* 2, 041001 (2012)). The quantum pressure |∇√n|²/2 is the third part. A vortex by itself gives πk·G(k)², which is π/k at small k and
+falls as k⁻³ inside the core. That tail is there with any vortices, so it says nothing about turbulence.
+
+**Vortices.** The phase runs once around each. `vortices()` adds up its steps around every square of four points. The demo follows them from look to look, 1 ξ/c apart.
+
+**The flow of energy between scales.** A slope of −5/3 in a spectrum does not show a cascade. `flux(list)` measures the energy that changes hands. For each K the density and the current are smoothed with e^(−k²/2K²), to n̄ and j̄, and the energy of the smooth motion is
+∫ j̄²/2n̄. It changes by four things, and `flux` gives each:
+
+| | |
+|---|---|
+| `up` | what the smaller scales hand up, through the stresses R that the smoothing hides: ∫ R'·∇(j̄/n̄), with R' the part of R without a trace. Below zero it is handed down |
+| `pressure` | the trace of R against the divergence of the smooth flow |
+| `beams` | the force of the beams and walls, smoothed, times the smooth flow |
+| `loop` | the same for the loop |
+
+The four add up to the rate of change, which the tests check to 2%. This is the usual way for classical turbulence (Eyink, *Physica D* 207, 91 (2005)). It has the advantage here that all fields are smooth, although the velocity is infinite in every core.
+
+## What came of it
+
+**Sound can be cleaned out.** With 48 vortices and sound in a box of 74 µm, the loop takes the energy in the flow of sound from 0.2 nK an atom to 0.003 in 20 ms. All 48 vortices are still there, with 97% of their energy.
+
+**Vortices in groups of one sign hand energy up.** In a box of 74 µm with a chessboard of 6 × 6 groups, `up` reaches 1 to 2 nK a second for each atom at 20 to 50 µm after some 50 ms, while the energy of all vortices together only falls. Neighbouring groups merge.
+
+**Under stirring a little energy climbs, but that is no steady inverse cascade.** Averages of three runs each, stirred by paddles about 19 µm apart that turn opposite ways at half the speed of sound, in nK a second for
+each atom, with the standard error of `up`:
+
+| 74 µm, 16 paddles, 100 to 180 ms: motion longer than | 74 µm | 53 µm | 38 µm | 27 µm | 19 µm | 14 µm |
+|---|---|---|---|---|---|---|
+| `up`, from smaller scales | 0.12 ± 0.09 | 0.34 ± 0.16 | 0.00 ± 0.19 | −0.51 ± 0.18 | −0.68 ± 0.16 | −1.36 ± 0.13 |
+| `beams` | 0.39 | 1.08 | 4.11 | 9.22 | 15.01 | 22.18 |
+| `pressure` | 0.32 | 0.70 | 1.34 | 2.31 | 3.79 | 5.71 |
+| `loop` | −0.72 | −1.87 | −4.90 | −10.05 | −16.71 | −24.77 |
+| `growth` | 0.08 | 0.22 | 0.52 | 0.97 | 1.43 | 1.80 |
+
+| 150 µm, 64 paddles, 120 to 200 ms: motion longer than | 97 µm | 63 µm | 40 µm | 26 µm | 17 µm |
+|---|---|---|---|---|---|
+| `up`, from smaller scales | 0.09 ± 0.02 | 0.48 ± 0.05 | 0.45 ± 0.06 | −0.40 ± 0.08 | −0.84 ± 0.27 |
+| `beams` | 0.23 | 0.53 | 3.07 | 9.34 | 17.05 |
+| `pressure` | 0.07 | 0.19 | 0.61 | 1.72 | 3.71 |
+| `loop` | −0.35 | −1.00 | −3.62 | −9.75 | −18.63 |
+| `growth` | 0.05 | 0.20 | 0.51 | 0.89 | 1.27 |
+
+`growth` is how fast the smooth motion gains energy.
+
+- In the wide box, motion at 40 to 63 µm is fed from below, in each of the three runs. That is two to three times the distance between the paddles. Below that distance energy goes down to the cores.
+- It is little: the beams put in some 40 nK a second at 7 µm, most of which the loop takes out again at once as sound.
+- For a steady cascade `up` would have to be the same over a wide range of scales while nothing grows. Here it is the same over less than a factor of two, and the large scales still gain slowly after 200 ms.
+- In the box of 74 µm there is hardly any room above the paddles' scale, and the runs differ.
+- The beams feed the large scales directly too, about as strongly as the smaller whirls do. Growth at large scales alone would have looked like a cascade.
+
+`tests/reference/stirring.mjs` does one of these runs. The wide box takes some minutes.
+
+## What is left out
+
+- Any other atom. `scales({ density, squeeze, m, a })` takes the mass and the scattering length of one.
+- Loss of atoms, a warm cloud that moves, and the third direction, which is safe to leave out as long as μ is well below ħω of the squeeze: 27% at the start.
+- Python, Rust, Julia and Wolfram. If the parts prove useful, this is a sensible order for the library: `g` in `evolve2d`, then the spectra and the vortices, then the loop, then the flow between scales.
+- A graphics card. JavaScript takes about 3 ms for a step on 256 × 256 points.
+
+## Tests
+
+`node tests/js/quantum-fluid.test.mjs` compares the steps, the spectra and the flow between scales with `tests/reference/fluid.py`, written apart from the module with NumPy, and the physics with what is known: the frequency of sound, its fading and growing in the
+loop, the speed of a pair of vortices between walls, the spectrum of a core, the warmth of waves under a camera, and energy, atoms and the budget between scales, which have to add up.
