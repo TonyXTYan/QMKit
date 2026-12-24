@@ -444,7 +444,7 @@ function story(frame, params) {
       : `The packet sets out along ${path} with a ball of the same speed. At first they go together. Then each bounce off a cap spreads the wave, and before the ball is round once the wave is all over the stadium. Little of it is ever back at the start at once.`;
   }
   const lies = `${percent(frame.share)} of level ${level} lies within ${TUBE} nm of ${path}, a strip with ${percent(frame.covers)} of the room`;
-  if (shape === "circle") return `${lies}. Whatever gathers here is no scar. A state of the circle has a definite turning, and those that turn little keep to the middle.`;
+  if (shape === "circle") return `${lies}. Whatever gathers here is no scar. A state of the circle has a definite amount of turning about the middle, half of it each way round, and those with little of it keep to the middle.`;
   const [high, usual] = [frame.gathered >= frame.much, frame.gathered >= frame.usual ? "not much more than usual" : "no more than usual"];
   if (never(orbit, frame.of.split(","))) return `${lies}. This state is zero all along the middle line, because its lower half is the opposite of its upper half. So it cannot have a scar across.`;
   if (level < FROM) return `${lies}. A wave this low is ${((2 * PI) / frame.k).toFixed(1)} nm long, too coarse for the eye to tell a path in it. The hunt starts at level ${FROM}.`;
@@ -471,7 +471,7 @@ export default define({
   params: {
     shape: choice("Box", [["stadium", "Stadium"], ["circle", "Circle"]], "stadium"),
     mode: choice("Show", [["eigenstate", "One state"], ["packet", "A packet let go"]], "eigenstate", { brings: (mode) => ({ view: mode === "packet" ? "wave" : "density" }) }),
-    orbit: choice("Path", [["bowtie", "Bow-tie, unstable"], ["horizontal", "Across, unstable"], ["vertical", "Up and down, one of a family"]], "bowtie"),
+    orbit: choice("Path", [["bowtie", "Bow-tie, or slanting in the circle"], ["horizontal", "Across"], ["vertical", "Up and down"]], "bowtie"),
     level: range("Level", [1, STATES, 1], STRONGEST.bowtie[0], { whole: true, off: ({ mode }) => mode !== "eigenstate", text: (v) => String(round(v)) }),
     view: choice("Picture", [["density", "How likely it is there"], ["blurred", "The same, blurred"], ["wave", "The wave, hue for phase"]], "density"),
     path: choice("The path and a ball on it", [["on", "Shown"], ["off", "Hidden"]], "on", { look: true }),
@@ -549,7 +549,7 @@ export default define({
     ["Where scars fall", "A wave that comes back along a path in step with itself can build up there. Half way round the bow-tie it is in the middle again, and goes the mirror image of the way it set out. A state is its own mirror image or the opposite, so the wave must be too. The walls and the caps also shift it on its way: each bounce turns it over, and each focus after a cap sets it back by a quarter of a wave. All that together says that a scar on the bow-tie has a whole number of waves round the path, odd for states that are even left to right, and even for odd ones. For the path across it is a whole number and a half. Of either symmetry they come at regular steps in wavenumber, 0.40 /nm for the bow-tie, which is 31.2 nm round. In step is not enough by itself: most levels near a mark have no scar."],
     ["Bouncing balls", "Between the straight walls a ball can go up and down wherever it starts, and one a hair off drifts away slowly instead of fast. States that gather there are strong and plain to see, but they belong to a whole family of paths, none of them unstable. They are not scars."],
     ["The blurred picture", `A state is a standing wave, so it is all peaks and gaps, half a wavelength apart. Blurring its density over ${BLUR} of a wavelength takes those out and leaves where the state is. Nothing else is done to it. Hide the dashed path to judge for yourself.`],
-    ["The circle", "A circle has the same round wall and no chaos: the turning of a ball about the middle never changes. A state then has a definite turning too, and one with little of it stays near the middle and along every diameter. So its chart has high dots too, for a plain reason."],
+    ["The circle", "A circle has the same round wall and no chaos: the turning of a ball about the middle never changes. A state then has a definite amount of turning too, |L|, though not a direction: the ones here are standing waves, made of equal parts that go round each way. One with little turning reaches the middle, and lies along every diameter. So its chart has high dots too, for a plain reason."],
     ["Size and time", "The box is 12 nm long, about the size of a quantum dot, and the clock counts femtoseconds. Real walls are not infinitely high, so real levels lie a little lower. The ball has the speed that goes with the wavelength, ħk/m."],
     ["Where to read more", "E. J. Heller, Physical Review Letters 53, 1515 (1984), for scars. E. Vergini and M. Saraceno, Physical Review E 52, 2204 (1995), for the method. Leonid Bunimovich proved in the 1970s that the stadium is chaotic."],
   ],
