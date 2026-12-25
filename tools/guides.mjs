@@ -56,6 +56,7 @@ const near = {
   interferometer: ["atoms/#kicked-by-a-lattice", "Kicked by a lattice"],
   noughts: ["interference/", "Interference and entanglement"],
   scars: ["states/#walls-of-any-shape", "Walls of any shape"],
+  hofstadter: ["evolution/#a-magnetic-field", "A magnetic field"],
 };
 const all = { ...own, ...near };
 export const guided = Object.keys(all);
