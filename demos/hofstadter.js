@@ -463,11 +463,12 @@ function drawButterfly(c, { frame, theme }, box) {
 function chart(c, { frame, params, theme, w, h }) {
   const [p, q] = frame.flux;
   const { levels, edge, gap } = edges(p, q, NY);
-  const at = { x: 40, y: 22, w: w - 50, h: h - 56 };
+  const low = h < 190; // beside the lab there is little height, so the names go into the title
+  const at = { x: low ? 24 : 40, y: 20, w: w - (low ? 30 : 48), h: h - (low ? 38 : 54) };
   const [xOf, yOf] = [(k) => at.x + (0.5 + k / (2 * PI)) * at.w, (E) => at.y + (0.5 - E / (2 * HIGH)) * at.h];
   c.font = `12px ${SANS}`;
   c.fillStyle = theme.soft;
-  c.fillText("A strip of the lattice, 24 rows high", at.x, 14);
+  c.fillText(low ? "A strip: energy against momentum along it" : "A strip of the lattice, 24 rows high", at.x, 13);
   if (gap) {
     for (const E of [1, -1]) {
       const chern = (frame.alpha < 0 ? -1 : 1) * E;
@@ -478,8 +479,8 @@ function chart(c, { frame, params, theme, w, h }) {
     }
   }
   axes(c, theme, [at.x, at.y, at.w, at.h], {
-    bottom: { at: xOf, ticks: [[-PI, "−π"], [0, "0"], [PI, "π"]], name: "Momentum along the strip, kₓ" },
-    left: { at: yOf, ticks: [[-4, "−4"], [-2, "−2"], [0, "0"], [2, "2"], [4, "4"]], name: "Energy / J" },
+    bottom: { at: xOf, ticks: [[-PI, "−π"], [0, "0"], [PI, "π"]], name: low ? "" : "Momentum along the strip, kₓ" },
+    left: { at: yOf, ticks: [[-4, "−4"], [-2, "−2"], [0, "0"], [2, "2"], [4, "4"]], name: low ? "" : "Energy / J" },
   });
   for (let n = 0; n < NY; n++) polyline(c, levels.map(({ kx, states }) => [xOf(kx), yOf(states[n].E)]), theme.bar, 1);
   const around = (k) => ((k + 5 * PI) % (2 * PI)) - PI;
