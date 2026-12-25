@@ -753,7 +753,7 @@ export function evaluate({ process, energy, angle, scale }) {
     });
     return {
       process, s: (e.mass + k) ** 2 - k ** 2, t: 0, u: 0, theta, sigma: analytic, dsig, numeric, analytic,
-      channels: [{ id: "s", name: "s", weight: 0.5 }, { id: "u", name: "u", weight: 0.5 }],
+      channels: [{ id: "compton-s", name: "s", weight: 0.5 }, { id: "compton-u", name: "u", weight: 0.5 }],
       curveA, curveS, steps: [
         `k = ${k.toPrecision(4)} GeV,  k′/k = ${(1 / (1 + (k / e.mass) * (1 - cos(theta)))).toPrecision(5)}`,
         `Klein–Nishina dσ/dΩ = ½ rₑ² (k′/k)² (k′/k + k/k′ − sin²θ) = ${dsig.toPrecision(5)} pb/sr`,

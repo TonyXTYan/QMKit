@@ -116,6 +116,11 @@ test("the lab is deterministic, and every view says something sound", () => {
   assert.match(z.figure[1], /pb/);
   const h = tell({ view: "processes", process: "hgg" });
   assert.match(h.figure[1], /H → γγ/);
+  const had = evaluate({ process: "hadrons", energy: 91.2, angle: 90, scale: -1 });
+  near(had.curveS[40][1], had.R, 0.15, "hadron chart is R(√s)");
+  assert.ok(had.curveS.every(([, R]) => R < 20), "R stays of order a few");
+  assert.deepEqual(checkVertex("ffW", "e").pair, ["nue", "e"]);
+  assert.deepEqual(evaluate({ process: "compton", energy: 0.01, angle: 90, scale: -1 }).channels.map((c) => c.id), ["compton-s", "compton-u"]);
   assert.ok(own.view === "particles");
   assert.ok(betaOf(100, 4) > 0);
   assert.ok(cos(0) === 1);

@@ -36074,7 +36074,7 @@ function evaluate({ process, energy, angle, scale }) {
     });
     return {
       process, s: (e.mass + k) ** 2 - k ** 2, t: 0, u: 0, theta, sigma: analytic, dsig, numeric, analytic,
-      channels: [{ id: "s", name: "s", weight: 0.5 }, { id: "u", name: "u", weight: 0.5 }],
+      channels: [{ id: "compton-s", name: "s", weight: 0.5 }, { id: "compton-u", name: "u", weight: 0.5 }],
       curveA, curveS, steps: [
         `k = ${k.toPrecision(4)} GeV,  k′/k = ${(1 / (1 + (k / e.mass) * (1 - cos(theta)))).toPrecision(5)}`,
         `Klein–Nishina dσ/dΩ = ½ rₑ² (k′/k)² (k′/k + k/k′ − sin²θ) = ${dsig.toPrecision(5)} pb/sr`,
@@ -36320,7 +36320,11 @@ function vertexDiagram(c, vertex, cx, cy, r, theme, phase, sample) {
     if (anti) leg(c, kind, x, y, cx, cy, theme, phase, true);
     else leg(c, kind, cx, cy, x, y, theme, phase, false);
     if (sample !== false) {
-      const name = lg.kind === "fermion" && sample ? (lg.anti ? `${sample}̄` : sample) : lg.label;
+      let name = lg.label;
+      if (lg.kind === "fermion" && sample) {
+        const [plain, anti] = Array.isArray(sample) ? sample : [sample, sample];
+        name = lg.anti ? `${anti}̄` : plain;
+      }
       label(c, name, cx + (r + 16) * cos(a), cy + (r + 16) * sin(a) + 4, theme, sample ? 12 : 10);
     }
   });
@@ -36360,6 +36364,24 @@ function channelDiagram(c, kind, x, y, w, h, theme, phase, names) {
     arrow(c, x0, yt, x1, yb, theme);
     arrow(c, x1, yt, x0, yb, theme, true);
     wave(c, mx, yt + 10, mx, yb - 10, theme, phase);
+  } else if (kind === "compton-s" || kind === "compton-u") {
+    arrow(c, x0, yb, mx - 22, my, theme);
+    arrow(c, mx + 22, my, x1, yb, theme);
+    polyline(c, [[mx - 22, my], [mx + 22, my]], theme.ink, 1.6);
+    if (kind === "compton-s") {
+      wave(c, x0, yt, mx - 22, my, theme, phase);
+      wave(c, mx + 22, my, x1, yt, theme, phase);
+    } else {
+      wave(c, x0, yt, mx + 22, my, theme, phase);
+      wave(c, mx - 22, my, x1, yt, theme, phase);
+    }
+    disc(c, mx - 22, my, 2.6, theme.strong);
+    disc(c, mx + 22, my, 2.6, theme.strong);
+    label(c, "e⁻", x0 - 4, yb + 12, theme, 11, "right");
+    label(c, "e⁻", x1 + 4, yb + 12, theme, 11, "left");
+    label(c, "γ", x0 - 4, yt - 4, theme, 11, "right");
+    label(c, "γ", x1 + 4, yt - 4, theme, 11, "left");
+    label(c, "e", mx, my + 14, theme, 11);
   } else if (kind === "loop") {
     wave(c, x0, my, mx - 24, my, theme, phase);
     c.beginPath();
@@ -36522,7 +36544,8 @@ function drawVertices(c, { frame, params, w, h, theme, t }) {
   });
   const v = frame.vertex;
   const x = gw + 10;
-  vertexDiagram(c, v, x + (w - gw) / 2 - 6, 78, 46, theme, phase, particleOf(params.particle)?.name);
+  const pair = frame.check.pair?.map((id) => particleOf(id)?.name);
+  vertexDiagram(c, v, x + (w - gw) / 2 - 6, 78, 46, theme, phase, pair ?? particleOf(params.particle)?.name);
   c.textAlign = "left";
   c.font = `600 14px ${SANS}`;
   c.fillStyle = theme.ink;
@@ -36531,7 +36554,7 @@ function drawVertices(c, { frame, params, w, h, theme, t }) {
   const lines = [
     v.factor,
     v.lorentz,
-    `coupling ≈ ${v.coupling({ sample: params.particle }).toPrecision(4)}`,
+    `coupling ≈ ${v.coupling({ sample: frame.check.pair?.[0] ?? params.particle }).toPrecision(4)}`,
     `Q ${fmt0(frame.check.Q)}    T₃ ${fmt0(frame.check.T3)}    B ${fmt0(frame.check.B)}    L ${fmt0(frame.check.L)}`,
     frame.check.ok ? "charges conserved" : "charge mismatch",
     `colour: ${frame.check.colour}`,
@@ -36583,7 +36606,8 @@ function chart(c, { frame, params, w, h, theme }) {
   c.fillRect(0, 0, w, h);
   const r = frame.result;
   const loop = ["vacuum", "schwinger", "hgg"].includes(params.process) && params.view === "processes";
-  const series = params.view !== "processes" ? r.curveS : loop ? r.curveA : r.curveA;
+  const hadrons = params.view === "processes" && params.process === "hadrons";
+  const series = params.view !== "processes" || hadrons ? r.curveS : r.curveA;
   if (!series?.length) {
     label(c, params.view === "processes" ? "" : "Open Processes for the live curves.", w / 2, h / 2, theme, 13);
     return;
@@ -36607,7 +36631,7 @@ function chart(c, { frame, params, w, h, theme }) {
     left: { at: Y, ticks: even(ymin, ymax), name: loop ? "integrand" : params.process === "hadrons" ? "R" : "dσ/dΩ (pb/sr)" },
   });
   polyline(c, series.filter((p) => Number.isFinite(p[1])).map(([x, y]) => [X(x), Y(y)]), theme.strong, 1.8);
-  if (params.view === "processes" && scatter(params) && r.theta != null) {
+  if (params.view === "processes" && scatter(params) && params.process !== "hadrons" && r.theta != null) {
     const th = (r.theta * 180) / PI;
     polyline(c, [[X(th), y0], [X(th), y0 + ch]], theme.soft, 1, [3, 3]);
   }
