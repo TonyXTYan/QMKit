@@ -32994,7 +32994,13 @@ function drawn(c, random) {
   const [p, q] = [normal(random), normal(random)];
   return [a * p, b * p + sqrt(max(c[5] - b * b, 0)) * q];
 }
-/** The share of a wave that is within `r` of a place (dx, dy) away from its middle. */
+/** The share of a ball's chance that is within `r` of a place: all or nothing for a beam, a part of it for a wave. */
+function share(b, x, y, r = POOL.ball) {
+  if (b.in !== undefined) return 0;
+  const [dx, dy] = [x - b.x, y - b.y];
+  return b.c ? within(b.c, dx, dy, r) : hypot(dx, dy) < r ? 1 : 0;
+}
+/** The same for a wave, and a place (dx, dy) away from its middle. */
 function within(c, dx, dy, r) {
   const a = sqrt(c[0]);
   const k = c[1] / a;
@@ -33061,7 +33067,7 @@ function classical({ balls, v, sigma, hbar, rest = resting(hbar), random = null 
     return { x: it.x + p, y: it.y + q, vx: it.vx + r, vy: it.vy + s };
   });
 }
-return { POOL, TOUCH, meets, knock, roll, spreads, later, wave, resting, Branches, fold, apart, classical };
+return { POOL, TOUCH, meets, knock, roll, spreads, later, wave, resting, Branches, fold, share, apart, classical };
 })();
 
 // demos/pool.js
@@ -33076,7 +33082,7 @@ const { lay } = m_demos_kit_field_js;
 const { canvas } = m_demos_kit_pictures_js;
 const { level } = m_demos_kit_plain_js;
 const { css, phaseColour } = m_demos_kit_colour_js;
-const { Branches, POOL, TOUCH, apart, fold, knock, later, meets, roll } = m_demos_parts_pool_js;
+const { Branches, POOL, TOUCH, apart, fold, knock, later, meets, roll, share } = m_demos_parts_pool_js;
 
 const { PI, atan2, cos, exp, floor, hypot, max, min, sin, sqrt } = Math;
 const [HX, HY] = POOL.half;
@@ -33336,9 +33342,13 @@ const MAP = { w: 240, h: 120, cell: 0.15 }; // the whole table, from cushion to 
 /** Which ball somebody means who points at a place, and its chance to be there: the likeliest, but the one of a moment ago unless another is clearly likelier. */
 function pick(list, n, [x, y], was) {
   const chance = new Float64Array(n);
+  const waves = new Map(); // a wave is spread out itself, and many branches share it
   for (const { w, balls } of list) for (let i = 0; i < n; i++) {
     const b = balls[i];
-    if (b.in === undefined && (b.x - x) ** 2 + (b.y - y) ** 2 < POOL.ball ** 2) chance[i] += w;
+    if (b.c) {
+      if (!waves.has(b)) waves.set(b, share(b, x, y));
+      chance[i] += w * waves.get(b);
+    } else if (b.in === undefined && (b.x - x) ** 2 + (b.y - y) ** 2 < POOL.ball ** 2) chance[i] += w;
   }
   let ball = chance.indexOf(max(...chance));
   if (was >= 0 && chance[was] > 0.6 * chance[ball]) ball = was;
@@ -33373,11 +33383,18 @@ function clouds(wave, on, point, was) {
   const list = wave.now();
   const { n } = wave;
   const all = list.map((it) => soon(it, wave.t, on));
-  const there = (b) => b.in === undefined && (fold(b.x + b.vx * on, HX) - point[0]) ** 2 + (fold(b.y + b.vy * on, HY) - point[1]) ** 2 < POOL.ball ** 2;
+  const near = (x, y) => (fold(x, HX) - point[0]) ** 2 + (fold(y, HY) - point[1]) ** 2 < POOL.ball ** 2;
+  const waves = new Map();
+  const there = (b) => {
+    if (b.in !== undefined) return 0;
+    if (!b.c) return near(b.x + b.vx * on, b.y + b.vy * on) ? 1 : 0;
+    if (!waves.has(b)) waves.set(b, share(later(b, on), ...point));
+    return waves.get(b);
+  };
   const asked = point && pick(list, n, point, was);
   let weight = null;
   if (asked) {
-    weight = list.map((it, m) => (there(all[m][asked.ball]) ? it.w : 0));
+    weight = list.map((it, m) => it.w * there(all[m][asked.ball]));
     asked.chance = weight.reduce((a, b) => a + b, 0);
     if (asked.chance > 0.002) weight = weight.map((w) => w / asked.chance);
     else weight = null;
@@ -33428,7 +33445,11 @@ function clouds(wave, on, point, was) {
       const a = sqrt(c[0]);
       const k = c[1] / a;
       const d = sqrt(max(c[5] - k * k, 0));
-      for (const [p, q, share] of ROUND) stamp(fold(x + a * p, HX), fold(y + k * p + d * q, HY), v * share, EDGES, u * share, PART);
+      const spots = ROUND.map(([p, q, part]) => [x + a * p, y + k * p + d * q, part]);
+      // Of the wave of the ball meant, only the part that is there.
+      const meant = u && i === asked.ball ? spots.map(([x, y, part]) => (near(x, y) ? part : 0)) : null;
+      const all = meant?.reduce((s, v) => s + v, 0) || 0;
+      spots.forEach(([x, y, part], m) => stamp(fold(x, HX), fold(y, HY), v * part, EDGES, all ? (u * meant[m]) / all : u * part, PART));
     }
     const [one, peak] = added(weight ? PART : EDGES);
     map.push(one);

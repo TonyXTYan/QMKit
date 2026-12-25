@@ -519,7 +519,13 @@ function drawn(c, random) {
   const [p, q] = [normal(random), normal(random)];
   return [a * p, b * p + sqrt(max(c[5] - b * b, 0)) * q];
 }
-/** The share of a wave that is within `r` of a place (dx, dy) away from its middle. */
+/** The share of a ball's chance that is within `r` of a place: all or nothing for a beam, a part of it for a wave. */
+export function share(b, x, y, r = POOL.ball) {
+  if (b.in !== undefined) return 0;
+  const [dx, dy] = [x - b.x, y - b.y];
+  return b.c ? within(b.c, dx, dy, r) : hypot(dx, dy) < r ? 1 : 0;
+}
+/** The same for a wave, and a place (dx, dy) away from its middle. */
 function within(c, dx, dy, r) {
   const a = sqrt(c[0]);
   const k = c[1] / a;

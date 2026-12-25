@@ -271,6 +271,22 @@ test("the cheat's odds are those of a look, for a wave and for a pocket too", ()
   assert.deepEqual([game.phase, game.balls[ball].in, game.cheats], ["done", hole, 1]);
   near(game.event.chance, wanted, 1e-12);
 });
+test("a wave can be pointed at, and cheated with, away from its middle too", () => {
+  const it = pool({ hbar: 0.1, grip: 2.5, settle: "look", cheat: "on" });
+  it.strike(1, 0);
+  it.advance(0.1);
+  const [cue] = it.wave.now()[0].balls;
+  const spot = [cue.x, cue.y + 1.3];
+  it.ask(...spot);
+  const { asked, map } = it.frame();
+  const { chance } = it.wave.choose(0, spot);
+  assert.equal(asked.ball, 0);
+  near(asked.chance, chance, 0.02);
+  const heavy = map[0].reduce(([s, y], v, q) => [s + v, y + v * ((Math.floor(q / 240) + 0.5) * 0.15 - 9)], [0, 0]);
+  assert.ok(heavy[1] / heavy[0] > cue.y + 0.4, "its cloud is then where somebody points");
+  it.cheat(...spot);
+  assert.deepEqual([it.cheats, it.real[0].x, it.real[0].y], [1, ...spot]);
+});
 test("the cheat does nothing while it is off, or where there is no chance", () => {
   const it = pool({ settle: "look" });
   it.strike(6, 0.3);
