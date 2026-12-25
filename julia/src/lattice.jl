@@ -30,8 +30,9 @@ end
 
 potential(l::Optical, x::Real) = l.depth * sin(oftype(l.d, π) * x / l.d)^2
 
-# As a share of the zone: rounding must not put −π/d at the other edge, where its plane waves are numbered one further on.
-const EDGE = 1e-9
+# As a share of the zone: rounding must not put −π/d at the other edge, where its plane waves are numbered one further on. In single precision,
+# so that it makes no Float64 of a Float32, and large enough for that.
+const EDGE = 1f-6
 
 "The wavenumber `k` brought back to `−π/d ≤ k < π/d`."
 fold(l::Optical, k) = (G = 2 * oftype(l.d, π) / l.d; k - G * floor((2k / G + 1) / 2 + EDGE))
