@@ -389,7 +389,10 @@ end
     end
     for d in (0.35, 0.7, 1.1, 1.7), cells in (2, 6, 10, 18)              # rounding must not take the lowest momentum of an even number of cells for +π/d
         edge, on = qm.Lattice.optical(; depth = 5π^2 / d^2, d), qm.PeriodicGrid(n = 32cells, length = cells * d)
-        @test qm.populations(edge, qm.packet(edge, on; sigma = d, k0 = π / d), on)[1] ≈ 1 rtol = 1e-12
+        # So wide a packet has this momentum alone, and is a state of the lattice, with the energy of the band there.
+        psi = qm.packet(edge, on; sigma = 3cells * d, k0 = π / d)
+        moved = qm.from_k(on, qm.to_k(on, psi) .* on.k .^ 2 ./ 2) .+ qm.potential.(edge, on.x) .* psi
+        @test qm.norm(on, moved .- qm.energy(edge, π / d) .* psi) < 1e-9 * edge.depth
     end
     l = qm.Lattice.optical(depth = π^2)                                # what tunnels in one swing, against Landau and Zener
     force, g = 0.3 * l.gap^2 / 4, qm.PeriodicGrid(n = 2048, length = 128)

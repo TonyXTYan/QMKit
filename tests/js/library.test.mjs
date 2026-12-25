@@ -986,8 +986,11 @@ for (const name of wanted) {
     for (const d of [0.35, 0.7, 1.1, 1.7]) {
       for (const cells of [2, 6, 10, 18]) {
         const at = qm.lattice.optical({ depth: (5 * PI * PI) / d ** 2, d }), on = qm.Grid.periodic({ n: 32 * cells, length: cells * d });
-        const [low, up] = at.populations(at.packet({ grid: on, sigma: d, k0: PI / d }), on);
-        assert.ok(close(low, 1, 1e-12) && Math.abs(up) < 1e-12, `${cells} cells of ${d}: ${low} in the lowest band`);
+        // So wide a packet has this momentum alone, and is a state of the lattice, with the energy of the band there.
+        const only = at.packet({ grid: on, sigma: 3 * cells * d, k0: PI / d }), phi = on.toK(only), V = at.potential(on.x), E = at.energy(PI / d);
+        const moved = on.fromK({ re: phi.re.map((v, i) => (v * on.k[i] ** 2) / 2), im: phi.im.map((v, i) => (v * on.k[i] ** 2) / 2) });
+        const left = on.norm({ re: moved.re.map((v, i) => v + (V[i] - E) * only.re[i]), im: moved.im.map((v, i) => v + (V[i] - E) * only.im[i]) });
+        assert.ok(left < 1e-9 * at.depth, `${cells} cells of ${d}: ${left}`);
       }
     }
     const V = l.potential(grid.x).map((v, i) => v - force * grid.x[i]);

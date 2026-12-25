@@ -1019,10 +1019,14 @@ def test_lattice_bands(qm):
 
 def test_lattice_at_the_edge_of_the_zone(qm):
     # The lowest crystal momentum of an even number of cells is −π/d. Rounding must not take it for +π/d, whose plane waves have other numbers.
+    # A packet so wide that it has this momentum alone is then a state of the lattice, with the energy of the band there.
     for d in (0.35, 0.7, 1.0, 1.1, 1.7):
         for cells in (2, 6, 8, 10, 12, 18, 20):
             l, g = qm.lattice.optical(10 * (math.pi / d) ** 2 / 2, d), qm.Grid.periodic(32 * cells, cells * d)
-            assert np.max(np.abs(l.populations(l.packet(g, 0.0, d, math.pi / d), g, 3) - [1, 0, 0])) < 1e-12, (d, cells)
+            psi = l.packet(g, 0.0, 3 * cells * d, math.pi / d)
+            moved = g.from_k(g.to_k(psi) * g.k**2 / 2) + l.potential(g.x) * psi
+            assert g.norm(moved - l.energy(math.pi / d) * psi) < 1e-9 * l.depth, (d, cells)
+            assert np.max(np.abs(l.populations(psi, g, 3) - [1, 0, 0])) < 1e-12, (d, cells)
 
 
 @pytest.mark.parametrize("push", [0.1, 0.3, 1.0])
