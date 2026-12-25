@@ -145,7 +145,15 @@ test("every representation on offer is read back as itself, and no two of a grou
 });
 
 test("a file gives the same universe back, and one without strengths gets some", () => {
-  for (const id of Object.keys(U.UNIVERSES)) assert.deepEqual(plain(U.opened(U.file(U.universe(id)))), plain(U.universe(id)), id);
+  for (const id of Object.keys(U.UNIVERSES)) {
+    const [there, back] = [U.universe(id), U.opened(U.file(U.universe(id)))];
+    assert.deepEqual(plain(back.group), plain(there.group), id);
+    assert.deepEqual(plain(U.judge(back).conditions), plain(U.judge(there).conditions), id);
+    assert.deepEqual(U.judge(back).forces.map((f) => f.b), U.judge(there).forces.map((f) => f.b), id);
+    for (const [name, v] of Object.entries(there.start.inverse)) assert.ok(Math.abs(back.start.inverse[name] / v - 1) < 1e-5, `${id} ${name}`);
+  }
+  assert.match(U.file(U.universe("ours")), /"-2\/3"/);
+  assert.match(U.file(U.universe("ours")), /98\.368\b/);
   for (const { theory: t } of REFERENCE) if (t.fermions && Object.keys(t.fermions).length + Object.keys(t.scalars ?? {}).length <= U.FIELDS) assert.ok(U.judge(U.opened(JSON.stringify(t))).forces.every((f) => f.inverse > 0));
   assert.throws(() => U.opened('{"group":{"Y":"U(1)"},"start":{"inverse":{"Y":-3}}}'), /above 0/);
 });
@@ -247,6 +255,16 @@ test("what is dragged in from the tray gets the charge of the place where it is 
   b.drag([scale.box[0] + scale.box[2] / 2, scale.box[1] + scale.box[3] / 2], [scale.box[0] + scale.box[2] / 2, scale.box[1] + scale.box[3] / 2]);
   assert.match(demo.tell(b.it.frame, b.it.params).story, /gravitons.*ψ₁ −3.*Together −3/);
 });
+test("a tap on the name of the charge turns the picture to the next one", () => {
+  const b = bench({ universe: "neutrinos" });
+  const { map: [x, y] } = layout(b.state());
+  assert.equal(b.it.frame.axis, "Y");
+  b.drag([x + 30, y + 10], [x + 30, y + 10]);
+  assert.equal(b.it.frame.axis, "X");
+  b.drag([x + 30, y + 10], [x + 30, y + 10]);
+  assert.equal(b.it.frame.axis, "Y");
+});
+
 test("keys do all that a hand does", () => {
   const b = bench({ universe: "quarks" });
   const key = (k) => hand.key(k, b.state(), b.view);

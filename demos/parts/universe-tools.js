@@ -2,7 +2,14 @@
 // and the numbers and the file for those who want them. Plain elements, in the site's own style. Only the site calls this, so it is also what keeps a universe over a reload.
 
 import { GROUPS, FORCES_MOST, FIELDS, abelianOf, choices, fate, file, forceOf, isU1, latex, simpleOf } from "./universe.js";
+import { power } from "../kit/axes.js";
 import { make, put, typing } from "../kit/controls.js";
+
+/** 10^v with one digit, as 3 × 10¹⁶. */
+const energy = (v) => {
+  const [digit, e] = (10 ** (v - Math.floor(v))).toExponential(0).split("e").map(Number);
+  return `${digit} × ${power(Math.floor(v) + e)}`;
+};
 
 const SLOT = "qmkit-universe-made";
 const capital = (text) => text[0].toUpperCase() + text.slice(1);
@@ -189,8 +196,8 @@ function numbers(parent) {
     was = key;
     table(a, ["", ...forces.map((f) => f.short), "states", "copies"], fields.map((f) => [f.id, ...forces.map((k) => (k.abelian ? f.charges[k.name].text : f.reps.find((r) => r.force === k.name)?.text ?? "1")), String(f.dim), String(f.copies)]));
     table(b, ["", "sum", "from"], conditions.map((q) => [q.label, `${q.sum}${q.ok ? "" : q.kind === "global" ? ", odd" : ", not 0"}`, q.shares.map((s) => `${s.field} ${s.text}`).join(", ") || "nothing"]));
-    table(c, ["", "b", "1/α at the start", "infinite at"], forces.map((f) => [f.short, f.b, f.inverse.toFixed(2), [f.strong, f.landau].filter((v) => v !== null && Math.abs(v) < 99).map((v) => `10^${v.toFixed(1)} GeV`).join(", ") || "never"])
-      .concat(meet.map((m) => [`${forceOf(m.one).short} = ${forceOf(m.two).short}`, "", m.inverse.toFixed(1), `equal at 10^${m.log10.toFixed(1)} GeV`])));
+    table(c, ["", "b", "1/α at the start", "infinite at"], forces.map((f) => [f.short, f.b, f.inverse.toFixed(2), [f.strong, f.landau].filter((v) => v !== null && Math.abs(v) < 99).map((v) => `${energy(v)} GeV`).join(", ") || "never"])
+      .concat(meet.map((m) => [`${forceOf(m.one).short} = ${forceOf(m.two).short}`, "", m.inverse.toFixed(1), `equal at ${energy(m.log10)} GeV`])));
   };
 }
 function table(e, head, rows) {

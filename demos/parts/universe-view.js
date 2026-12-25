@@ -58,7 +58,8 @@ function dots(c, { reps, scalar }, first, x, y, w, h, colour) {
     }
   }
 }
-const SLIM = { "|": 0.2, "′": 0.24, "(": 0.33, ")": 0.33, ".": 0.25, ",": 0.25, "/": 0.28, " ": 0.25, i: 0.28, j: 0.28, "½": 0.75, "¼": 0.75, "+": 0.68, "−": 0.68, "=": 0.68, W: 0.94, ℓ: 0.42, "\u0304": 0, ᶜ: 0.3 };
+const MACRON = "\u0304";
+const SLIM = { "|": 0.2, "′": 0.24, "(": 0.33, ")": 0.33, ".": 0.25, ",": 0.25, "/": 0.28, " ": 0.25, i: 0.28, j: 0.28, "½": 0.75, "¼": 0.75, "+": 0.68, "−": 0.68, "=": 0.68, W: 0.94, ℓ: 0.42, ᶜ: 0.3 };
 /** How wide words are. A still has no letters to measure and takes all for equally wide, which is too rough for maths, so there each has its usual width in a serif. */
 function widthOf(c, text, size) {
   if (c.measureText("iiii").width !== c.measureText("WWWW").width) return c.measureText(text).width;
@@ -74,12 +75,19 @@ function maths(c, text, x, y, size, ink) {
     c.font = `${high}px ${SERIF}`;
     if (!key) at.x = max(at.x, at.up, at.down);
     const from = key ? at[key] : at.x;
-    const body = words.trimStart(); // an SVG drops a space at the start
+    const body = words.trimStart().normalize("NFD"); // an SVG drops a space at the start
     if (ink && body) {
       c.fillStyle = ink;
-      c.fillText(body, from + widthOf(c, " ", high) * (words.length - body.length), y + { up: -0.38, down: 0.2, undefined: 0 }[key] * size);
+      const [left, base] = [from + widthOf(c, " ", high) * (words.length - body.length), y + { up: -0.38, down: 0.2, undefined: 0 }[key] * size];
+      c.fillText(body.replaceAll(MACRON, ""), left, base);
+      for (let k = body.indexOf(MACRON); k > 0; k = body.indexOf(MACRON, k + 1)) { // a bar over a letter is drawn, as few fonts put it in the right place
+        const before = body.slice(0, k).replaceAll(MACRON, "");
+        const [end, wide] = [left + widthOf(c, before, high), widthOf(c, before.at(-1), high)];
+        const up = base - (/[a-ceg-jm-su-zνψφ]/u.test(before.at(-1)) ? 0.56 : 0.8) * high;
+        polyline(c, [[end - 0.9 * wide, up], [end, up]], ink, max(1, high / 16));
+      }
     }
-    const to = from + widthOf(c, words, high);
+    const to = from + widthOf(c, words.replaceAll(MACRON, ""), high);
     if (key) at[key] = to; else at.x = at.up = at.down = to;
   }
   return max(at.x, at.up, at.down) - x;
@@ -547,7 +555,7 @@ export const hand = {
     }
     const scale = scaled(state).find((it) => inside(it.box, p));
     if (scale) tell(view, "weigh", scale.id === frame.weighed ? null : scale.id);
-    else if (frame.axis && p.x < on.map[0] + 170 && p.y > on.map[1] && p.y < on.map[1] + 24) tell(view, "axis");
+    else if (frame.axis && p.x < on.map[0] + 170 && p.y > on.map[1] && p.y < on.map[1] + 24) tell(view, "turnTo");
     else tell(view, "pick", null);
     return "loose";
   },

@@ -263,7 +263,8 @@ export function opened(text) {
   if (!(at >= 1 && at <= 1e19)) throw new RangeError("gauge: the scale of the strengths has to be between 1 and 10¹⁹ GeV");
   return { name: String(given.name ?? "").slice(0, 60), group: given.group, fermions: given.fermions ?? {}, scalars: given.scalars ?? {}, start: { at, inverse } };
 }
-export const file = (u) => JSON.stringify(u, null, 2);
+/** The universe as text, with fractions in lowest terms and strengths to six digits. */
+export const file = (u) => JSON.stringify(u, (key, v) => (typeof v === "string" && /^-?\d+\/[1-9]\d*$/u.test(v) ? String(Fraction.of(v)) : typeof v === "number" ? Number(v.toPrecision(6)) : v), 2);
 
 // --- what there is to choose from -----------------------------------------------------------------------------------------------
 /** The smallest representation of a group, as a theory has it: its number of states, or its Dynkin labels where that would fit more than one. */
