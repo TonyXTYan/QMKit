@@ -7,7 +7,9 @@ import assert from "node:assert/strict";
 import { LANDS, Board, binomial, bins, roughness, spread, walk } from "../../../demos/galton.js";
 import { run } from "../../../demos/index.js";
 import { defaults } from "../../../demos/kit/define.js";
+import { Recorder } from "../../../demos/kit/draw.js";
 import { randomFrom } from "../../../demos/kit/run.js";
+import { themeOf } from "../../../demos/kit/style.js";
 
 const near = (a, b, tolerance, words = "") => assert.ok(Math.abs(a - b) <= tolerance, `${words} got ${a}, wanted ${b} ± ${tolerance}`);
 const sum = (a) => a.reduce((s, v) => s + v, 0);
@@ -125,4 +127,19 @@ test("pegs that differ: nothing is lost, watching wipes it out, and only the sam
   }
   assert.ok(mean.true < 0.85 * mean.false, `${mean.true} against ${mean.false}`);
   near(mean.false, 2, 0.2, "with a phase of its own at every peg it spreads like an ordinary ball");
+});
+
+test("the light on the board is that of the board in play, also where only its pegs have changed", () => {
+  const { demo } = run("galton");
+  const keep = {};
+  const picture = (params, seed) => {
+    const board = new Board(params, { random: randomFrom(seed) });
+    demo.pictures.stage.still(new Recorder(320, 400), { frame: board.frame(), params, theme: themeOf("dark"), w: 320, h: 400, t: 0.5, room: 0, keep });
+    return Array.from(keep.light.re);
+  };
+  const rough = { ...own("galton"), rough: 60 };
+  const [plain, one, other, none] = [picture(own("galton"), 1), picture(rough, 1), picture(rough, 2), picture({ ...rough, along: "none" }, 2)];
+  assert.notDeepEqual(one, plain);
+  assert.notDeepEqual(other, one, "another sample");
+  assert.notDeepEqual(none, other);
 });

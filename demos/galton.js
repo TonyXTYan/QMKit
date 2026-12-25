@@ -207,7 +207,8 @@ function draw(c, state) {
   const across = min((w - 24) / (rows + 2), down * 2.4);
   const stretch = across / down;
   const key = [rows, params.watched, params.from, params.phase, stretch.toFixed(2)].join();
-  if (keep.key !== key) Object.assign(keep, { key, light: field(stages, round(stretch * 100) / 100) });
+  // Another board is another set of stages, also where only its pegs differ.
+  if (keep.key !== key || keep.stages !== stages) Object.assign(keep, { key, stages, light: field(stages, round(stretch * 100) / 100) });
   const { light: { W, H, reach, re, im, all } } = keep;
   // Each drop is a pulse that runs down the board over a faint picture of the whole way.
   const share = (t % 1) / LANDS;

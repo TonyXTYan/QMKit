@@ -58,7 +58,7 @@ export default define({
   words: ["Every pure state of a qubit is a point on this ball. State 0 is at the top, state 1 at the bottom, and equal superpositions of the two run round the middle, where the colour is the phase between them.", STORY],
   tell: ({ v, p1, time }, { mode, t1, tphi }) => ({
     story: STORIES[mode],
-    key: KEYS[mode],
+    key: fades({ t1, tphi }) ? KEYS[mode].replace("closed form", "worked out in small steps") : KEYS[mode],
     figure: [percent(p1), "chance of finding state 1"],
     rows: [
       ["Phase between the two states", flat(v) < POLE ? "none at a pole" : `${Math.round(((Math.atan2(v[1], v[0]) * 180) / Math.PI + 360) % 360)}°`],

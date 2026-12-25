@@ -194,7 +194,7 @@ export default define({
   },
   notes: [
     ["The model", "An ideal quantum computer, worked out here on an ordinary one. Grover's method (Physical Review Letters 79, 325, 1997) takes some (π/4)√N steps for one right place among N, and (π/4)√(N/M) for M of them. No quantum method can do it in far fewer."],
-    ["Between the steps", "Colour is the phase of an amplitude. In the first half of a step the phase of the right answers turns by half a turn, and in the second half so does everything that differs from the even start. Each moment on the way is a state that the machine could really be in, and the chart follows it: turning a sign changes no chance, so the curve rests in the first half and moves in the second."],
+    ["Between the steps", "Colour is the phase of an amplitude. In the first half of a step the phase of the right answers turns, and in the second half so does everything that differs from the even start, by half a turn each unless the advanced settings say otherwise. Each moment on the way is a state that the machine could really be in, and the chart follows it: turning a phase changes no chance, so the curve rests in the first half and moves in the second."],
     ["Never missing", "With half turns the arrow seldom stops exactly on the right answer. Turned less, by an angle that depends on N and M, it does after a whole number of steps, one more than Grover's at most. For one place of 16 that is 125.7° and 3 steps (Long, Physical Review A 64, 022307, 2001)."],
     ["The arrow", "All the right places together make one direction and all the wrong ones the other, so the state is an arrow in a plane. Two mirrors make a turn: each step takes the arrow round by twice the angle it started at. While a mirror is at work the arrow is seen turning about it, from the side."],
   ],
@@ -230,7 +230,7 @@ function draw(c, state) {
   const part = steps - Math.floor(steps + 1e-9);
   const say = found
     ? [`after ${found.steps.toFixed(1)} steps,`, `at a chance of ${percent(found.chance)}`]
-    : part < 1e-6 || best === 0 ? ["best to look", `after ${best}`] : part < 0.5 ? ["turning the sign", "of the right answer"] : frame.stood ? ["turning all but", "the mean"] : ["reflecting", "about the mean"];
+    : part < 1e-6 || best === 0 ? ["best to look", `after ${best}`] : part < 0.5 ? [frame.stood ? "turning the phase" : "turning the sign", "of the right answer"] : frame.stood ? ["turning all but", "the mean"] : ["reflecting", "about the mean"];
   say.forEach((line, i) => c.fillText(line, gutter, 50 + 17 * i));
 }
 

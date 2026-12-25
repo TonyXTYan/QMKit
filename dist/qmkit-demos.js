@@ -12338,7 +12338,7 @@ const it_ = define({
   words: ["Every pure state of a qubit is a point on this ball. State 0 is at the top, state 1 at the bottom, and equal superpositions of the two run round the middle, where the colour is the phase between them.", STORY],
   tell: ({ v, p1, time }, { mode, t1, tphi }) => ({
     story: STORIES[mode],
-    key: KEYS[mode],
+    key: fades({ t1, tphi }) ? KEYS[mode].replace("closed form", "worked out in small steps") : KEYS[mode],
     figure: [percent(p1), "chance of finding state 1"],
     rows: [
       ["Phase between the two states", flat(v) < POLE ? "none at a pole" : `${Math.round(((Math.atan2(v[1], v[0]) * 180) / Math.PI + 360) % 360)}°`],
@@ -20796,7 +20796,8 @@ function draw(c, state) {
   const across = min((w - 24) / (rows + 2), down * 2.4);
   const stretch = across / down;
   const key = [rows, params.watched, params.from, params.phase, stretch.toFixed(2)].join();
-  if (keep.key !== key) Object.assign(keep, { key, light: field(stages, round(stretch * 100) / 100) });
+  // Another board is another set of stages, also where only its pegs differ.
+  if (keep.key !== key || keep.stages !== stages) Object.assign(keep, { key, stages, light: field(stages, round(stretch * 100) / 100) });
   const { light: { W, H, reach, re, im, all } } = keep;
   // Each drop is a pulse that runs down the board over a faint picture of the whole way.
   const share = (t % 1) / LANDS;
@@ -21715,7 +21716,7 @@ const it_ = define({
   },
   notes: [
     ["The model", "An ideal quantum computer, worked out here on an ordinary one. Grover's method (Physical Review Letters 79, 325, 1997) takes some (π/4)√N steps for one right place among N, and (π/4)√(N/M) for M of them. No quantum method can do it in far fewer."],
-    ["Between the steps", "Colour is the phase of an amplitude. In the first half of a step the phase of the right answers turns by half a turn, and in the second half so does everything that differs from the even start. Each moment on the way is a state that the machine could really be in, and the chart follows it: turning a sign changes no chance, so the curve rests in the first half and moves in the second."],
+    ["Between the steps", "Colour is the phase of an amplitude. In the first half of a step the phase of the right answers turns, and in the second half so does everything that differs from the even start, by half a turn each unless the advanced settings say otherwise. Each moment on the way is a state that the machine could really be in, and the chart follows it: turning a phase changes no chance, so the curve rests in the first half and moves in the second."],
     ["Never missing", "With half turns the arrow seldom stops exactly on the right answer. Turned less, by an angle that depends on N and M, it does after a whole number of steps, one more than Grover's at most. For one place of 16 that is 125.7° and 3 steps (Long, Physical Review A 64, 022307, 2001)."],
     ["The arrow", "All the right places together make one direction and all the wrong ones the other, so the state is an arrow in a plane. Two mirrors make a turn: each step takes the arrow round by twice the angle it started at. While a mirror is at work the arrow is seen turning about it, from the side."],
   ],
@@ -21751,7 +21752,7 @@ function draw(c, state) {
   const part = steps - Math.floor(steps + 1e-9);
   const say = found
     ? [`after ${found.steps.toFixed(1)} steps,`, `at a chance of ${percent(found.chance)}`]
-    : part < 1e-6 || best === 0 ? ["best to look", `after ${best}`] : part < 0.5 ? ["turning the sign", "of the right answer"] : frame.stood ? ["turning all but", "the mean"] : ["reflecting", "about the mean"];
+    : part < 1e-6 || best === 0 ? ["best to look", `after ${best}`] : part < 0.5 ? [frame.stood ? "turning the phase" : "turning the sign", "of the right answer"] : frame.stood ? ["turning all but", "the mean"] : ["reflecting", "about the mean"];
   say.forEach((line, i) => c.fillText(line, gutter, 50 + 17 * i));
 }
 
@@ -36727,13 +36728,18 @@ class Watched {
     this.random = random;
     this.atoms = Math.round(params.atoms ?? ATOMS);
     this.results = {}; // looks in a round → how many atoms were followed, and how many never left
-    this.params = params;
+    this.#take(params);
     this.#round();
+  }
+  #take(params) {
+    this.params = params;
+    this.miss = (params.miss ?? 0) / 100;
+    this.stay = staying(params);
+    // The curve in the chart is for every number of looks, so looks that fail count in it also where this round has only one.
+    this.ends = shares((n) => (this.miss > 0 ? patchy(this.stay, n, this.miss).end : this.stay(1 / n) ** n));
   }
   #round() {
     const { looks, kind } = this.params;
-    this.miss = (this.params.miss ?? 0) / 100;
-    this.stay = staying(this.params);
     this.once = this.stay(1 / looks);
     this.patchy = null;
     if (this.miss > 0 && looks > 1) {
@@ -36741,7 +36747,6 @@ class Watched {
       const turned = kind === "driven" ? patchy((s) => Math.cos(Math.PI * s), looks, this.miss).end : null; // in place less elsewhere
       this.patchy = {
         expected: it.end, back: turned === null ? null : (1 + turned) / 2,
-        ends: shares((n) => patchy(this.stay, n, this.miss).end),
         mean: Array.from({ length: looks }, (_, i) => Array.from({ length: 5 }, (_, j) => [(i + j / 4) / looks, it.at(i, j / 4)])).flat(),
       };
       this.stays = Float64Array.from({ length: looks + 1 }, (_, k) => this.stay(k / looks));
@@ -36754,8 +36759,9 @@ class Watched {
   }
   /** Another number of looks starts a new round, and keeps what earlier rounds found. */
   set(params, changed) {
-    if (changed.includes("atoms") || !changed.every((k) => k === "looks" || (params.kind === "driven" && k !== "kind"))) return false;
-    this.params = params;
+    // Results of other atoms, or of a detector that misses more or less, would not be of the same experiment.
+    if (changed.includes("atoms") || changed.includes("miss") || !changed.every((k) => k === "looks" || (params.kind === "driven" && k !== "kind"))) return false;
+    this.#take(params);
     this.t = Math.ceil(this.t - 1e-9);
     this.#round();
     return true;
@@ -36813,7 +36819,7 @@ class Watched {
     });
     return {
       s: old ? 1 : Math.max(s, 0), here: Array.from(here), never: Array.from(never), marks, looks, tally, alone: stay(1), expected: this.patchy?.expected ?? this.once ** looks,
-      ends: this.patchy?.ends ?? shares((n) => stay(1 / n) ** n),
+      ends: this.ends,
       mean: this.patchy?.mean ?? null,
       free: Array.from({ length: 81 }, (_, i) => [i / 80, stay(i / 80)]),
       between: Array.from({ length: 13 }, (_, i) => stay(i / 12 / looks)),
@@ -36889,9 +36895,9 @@ const it_ = define({
                   : "These looks change next to nothing. The curve is flat only for as long as the band remembers the atom, and they come later than that. A decay that has settled into its steady rate cannot be slowed by looking."
             : "The band remembers the atom for a while, and for that long the decay has not settled into its steady rate. Looks inside that time keep sending it back to the slow start.",
       figure: [it ? percent(it.value) : "–", it ? `never left, ± ${(100 * it.error).toFixed(1)}%, from ${count(it.atoms)} atoms` : "never left, once the first round ends"],
-      key: `Share that never left, against looks in a round, from 1 to ${MOST}. Dots: rounds so far. Line: closed form.${decays(p) ? " Dashed: a decay with no memory, which no looking can change." : ""}`,
+      key: `Share that never left, against looks in a round, from 1 to ${MOST}. Dots: rounds so far. Line: ${p.miss ? "what to expect, summed over which looks fail" : "closed form"}.${decays(p) ? " Dashed: a decay with no memory, which no looking can change." : ""}`,
       rows: [
-        ["Closed form for this many looks", percent(expected)],
+        [p.miss ? "To expect for this many looks" : "Closed form for this many looks", percent(expected)],
         ["With one look, at the end", percent(alone)],
         ["In place at the last look, returns included", back === null ? null : `${it ? percent(it.back) : "–"}, expected ${percent(back)}`],
         ["Steady decay without memory", golden === null ? null : percent(golden)],

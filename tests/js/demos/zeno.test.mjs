@@ -45,6 +45,9 @@ test("another number of looks keeps what was found, and another atom does not", 
   assert.equal(run.t, 2);
   run.advance(1.2);
   assert.deepEqual(run.frame.tally.map((r) => [r.looks, r.atoms]), [[8, ATOMS], [20, ATOMS]]);
+  assert.equal(run.set({ miss: 100 }), "fresh", "a detector that misses is another experiment");
+  assert.equal(run.frame.tally.length, 0);
+  run.advance(1.2);
   assert.equal(run.set({ kind: "decay" }), "fresh");
   assert.equal(run.frame.tally.length, 0);
 });
@@ -77,4 +80,10 @@ test("looks that see nothing: the closed form is the mean over which of them wor
   }
   const blind = new Watched({ ...defaults(find("zeno")), kind: "decay", looks: 40, miss: 100 }, { random: randomFrom(1) }).frame();
   near(blind.expected, blind.alone, 1e-12);
+});
+
+test("the chart counts looks that fail for every number of looks, whichever is set", () => {
+  const ends = (looks, miss) => new Watched({ ...defaults(find("zeno")), looks, miss }).frame().ends;
+  for (const miss of [0, 40, 100]) assert.deepEqual(ends(1, miss), ends(2, miss));
+  for (const [, left] of ends(1, 100)) near(left, 0, 1e-12, "only the last look works, and finds every atom gone");
 });
