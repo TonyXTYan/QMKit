@@ -20,6 +20,7 @@ const own = {
   ghost: ["interference/#a-picture-from-light-that-missed-the-object", "A picture from light that missed the object"],
   "hong-ou-mandel": ["interference/#two-photons-one-mirror", "Two photons, one mirror"],
   "reference-frames": ["interference/#the-frame-can-be-in-two-places-too", "The frame can be in two places too"],
+  "gravity-entanglement": ["gravity-entanglement/", "Entangled by gravity"],
   grover: ["computing/#searching", "Searching"],
   shor: ["computing/#finding-a-period", "Finding a period"],
   "ion-gate": ["computing/#a-gate-between-two-ions", "A gate between two ions"],

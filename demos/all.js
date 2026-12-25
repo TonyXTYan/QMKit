@@ -19,6 +19,7 @@ import fourierFlight from "./fourier-flight.js";
 import galton from "./galton.js";
 import ghost from "./ghost.js";
 import golf from "./golf.js";
+import gravityEntanglement from "./gravity-entanglement.js";
 import grover from "./grover.js";
 import hanburyBrownTwiss from "./hanbury-brown-twiss.js";
 import hongOuMandel from "./hong-ou-mandel.js";
@@ -52,7 +53,7 @@ import { know } from "./kit/known.js";
 
 export const demos = [
   tunnelling, doubleSlit, pathIntegral, aharonovBohm, carpet, blochOscillations, cat, qubitDecoherence, hydrogen,
-  bloch, jaynesCummings, zeno, bell, eraser, ghost, hongOuMandel, referenceFrames,
+  bloch, jaynesCummings, zeno, bell, eraser, ghost, hongOuMandel, referenceFrames, gravityEntanglement,
   grover, shor, ionGate,
   hanburyBrownTwiss, condensate, calmCondensate, feedbackCooling, sternGerlach, squeezing, teleportation,
   sandbox, eigenstates, fourierFlight, bowling, golf, galton, sculptor, catchElectron, interferometer, stirapCourier, topologicalConveyor, noughts, starlight, periodic,

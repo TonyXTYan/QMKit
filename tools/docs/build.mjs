@@ -55,6 +55,7 @@ export const CONTENTS = [
   ]],
   ["Single labs", [
     ["quantum-fluid", "docs/quantum-fluid.md", "A quantum fluid"],
+    ["gravity-entanglement", "docs/gravity-entanglement.md", "Entangled by gravity"],
     ["fourier-flight", "docs/fourier-flight.md", "Fourier flight"],
     ["stirap-courier", "docs/stirap-courier.md", "Quantum Courier"],
     ["topological-conveyor", "docs/topological-conveyor.md", "Topological conveyor"],
