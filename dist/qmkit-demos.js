@@ -40121,7 +40121,6 @@ function tellLevel(f, p) {
   const reaction = state === "made" && rate && f.index !== null ? reactionOf(ins, outs) : null;
   const it = reaction?.diagrams.length > 1 ? worth(reaction, f.E) : null;
   const mine = it ? total(it.width ?? it.sigma, reaction.diagrams.map((_, i) => i === f.index)) / total(it.width ?? it.sigma) : null;
-  const earned = Object.values(f.all).reduce((s, w) => s + w.stars, 0);
   return {
     story, key,
     figure: [state === "made" ? f.read : "–", state === "made" ? `${name}${f.E ? ` at ${tuned(f.E, p)}` : ""}` : `Level ${f.level.index} of ${LEVELS.length}`],
@@ -40130,7 +40129,6 @@ function tellLevel(f, p) {
       ["Diagrams that share in it", it ? String(reaction.diagrams.length) : null],
       ["Yours by itself", mine === null ? null : percent(mine)],
       ["Your best here", f.won ? `${"★".repeat(f.won.stars)}${"☆".repeat(3 - f.won.stars)} ${f.won.name}` : null],
-      ["Stars in all", `${earned} of ${3 * LEVELS.length}`],
     ],
   };
 }
