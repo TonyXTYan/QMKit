@@ -37702,6 +37702,8 @@ const make = (tag, name, parent, text) => {
 };
 /** Sets a text only where it changed, so that a selection in it survives. */
 const put = (e, text) => e.textContent !== text && (e.textContent = text);
+/** Whether somebody is typing in a field, which then keeps what they have so far. It may have been moved to another window. */
+const typing = (field) => (field.ownerDocument ?? document).activeElement === field;
 
 const tidy = (v) => String(+v.toPrecision(5));
 /** A field for a number, with its unit after it. */
@@ -37820,7 +37822,7 @@ function controls(view, parent, { advanced = false } = {}) {
       const [min, max] = p.limits?.(view.params) ?? [p.min, p.max];
       if (scale === p && (Number(input.max) !== max || Number(input.min) !== min)) Object.assign(input, { min, max });
       if (output) output.value = p.text(v, view.params);
-      else if (document.activeElement !== field) field.value = tidy(v);
+      else if (!typing(field)) field.value = tidy(v);
       if (+input.value !== to(v)) input.value = to(v);
       input.disabled = off();
       if (field) field.disabled = off();
@@ -37917,7 +37919,7 @@ function staying(view, form) {
   const show = () => {
     const held = view.probing !== null;
     if (on.checked !== held) on.checked = held;
-    if (document.activeElement !== field) field.value = tidy(held ? now() : Number(now().toPrecision(3)));
+    if (!typing(field)) field.value = tidy(held ? now() : Number(now().toPrecision(3)));
     const short = held && now() > view.end * view.real * (1 + 1e-9);
     put(note, !held ? "" : view.progress < 1 ? `Working it out: ${Math.floor(100 * view.progress)}%`
       : short ? `With these settings the run ends at ${tidy(view.end * view.real)}, so this is its end.` : "Change any setting, and the picture still shows this moment.");
@@ -37926,7 +37928,7 @@ function staying(view, form) {
   view.on("play", show);
   return show;
 }
-return { make, put, controls };
+return { make, put, typing, controls };
 })();
 
 // demos/kit/advanced.js
@@ -37934,7 +37936,7 @@ const m_demos_kit_advanced_js = (() => {
 // The part of a panel for those who want more of a demo: the settings that it has set apart, its clock and its chances, the numbers as code
 // reads them, and its settings as text, to take elsewhere. It is made from what every demo has, so none has to do anything for it.
 
-const { controls, make, put } = m_demos_kit_controls_js;
+const { controls, make, put, typing } = m_demos_kit_controls_js;
 const { choice, usual } = m_demos_kit_define_js;
 const { DEFAULT, themes } = m_demos_kit_style_js;
 
@@ -38089,7 +38091,7 @@ function advanced(view, parent) {
       put(code, line);
       code.hidden = false;
       try {
-        await navigator.clipboard.writeText(line);
+        await (code.ownerDocument?.defaultView ?? globalThis).navigator.clipboard.writeText(line); // of the window that it is in
         put(said, "Copied.");
       } catch {
         put(said, "Copy it from here.");
@@ -38101,8 +38103,8 @@ function advanced(view, parent) {
 
     let [paces, before] = [[], null];
     return () => {
-      if (document.activeElement !== seed) seed.value = String(view.seed ?? "");
-      if (document.activeElement !== field && !wrong) field.value = all();
+      if (!typing(seed)) seed.value = String(view.seed ?? "");
+      if (!typing(field) && !wrong) field.value = all();
       for (const [name, value] of [["t", view.t], ...Object.entries(view.readings)]) {
         if (!cells.has(name)) {
           const row = make("tr", "", table);
@@ -38319,11 +38321,14 @@ const follow = (view, show) => {
 function words(view, parent, { heading = "h2" } = {}) {
   const box = make("div", "words", parent);
   make(heading, "", box, view.demo.title);
-  for (const text of view.demo.words) {
+  tell(view, box, view.demo.words);
+  return box;
+}
+function tell(view, box, all) {
+  for (const text of all) {
     const p = make("p", "", box, text === STORY ? "" : text);
     if (text === STORY) follow(view, () => put(p, view.caption));
   }
-  return box;
 }
 
 /** The result in large, a chart where there is one, the time where it can be chosen, and a list of figures. */
@@ -38401,39 +38406,36 @@ function numbers(view, parent) {
 
 /**
  * All three side by side, and under them two parts that start out closed: more to set and to read, and pictures and films to save. `heading`
- * is the element of the title, "h2" unless told otherwise, and `more: false` leaves the two out. For a demo of the shape "desk" they stand one above the
- * other, for a column beside the picture, and everything else goes in a box of its own under the two.
+ * is the element of the title, "h2" unless told otherwise, and `more: false` leaves the two out. With `column: true`, as a demo of the shape
+ * "desk" has it by itself, they stand one above the other for a column beside the picture, the settings first: the title, for a
+ * game how it is played, the settings and the figures. The words and the two parts go in a box of their own under that.
  */
-function panel(view, parent, { more = true, ...options } = {}) {
+function panel(view, parent, { more = true, column = view.demo.shape === "desk", ...options } = {}) {
   const box = make("div", "panel", parent);
-  if (view.demo.shape === "desk") return desk(view, box, parent, more, options);
+  if (column) return stacked(view, box, parent, more, options);
   words(view, box, options);
   controls(view, box);
   numbers(view, box);
-  if (more) {
-    const under = make("div", "more", box);
-    advanced(view, under);
-    saving(view, under);
-  }
+  if (more) both(view, make("div", "more", box));
   return box;
 }
+function both(view, under) {
+  advanced(view, under);
+  saving(view, under);
+}
 
-function desk(view, box, parent, more, { heading = "h2" }) {
+function stacked(view, box, parent, more, { heading = "h2" }) {
   const { demo } = view;
-  make(heading, "", box, demo.title);
+  box.className = `panel column${demo.groups ? " grouped" : ""}`;
+  make(heading, "", make("div", "title", box), demo.title);
+  const [first, ...rest] = demo.words;
+  const how = demo.kind === "games" && first !== STORY; // how it is played has to be known before anything is set
+  if (how) make("p", "how", box, first);
   controls(view, box);
   numbers(view, box);
-  const story = make("p", "story", box);
-  follow(view, () => put(story, view.caption));
   const under = make("div", "under", parent);
-  const again = make("p", "story", under); // where the column is too short for it, the style sheet shows this one
-  follow(view, () => put(again, view.caption));
-  for (const text of demo.words) if (text !== STORY) make("p", "", under, text);
-  if (more) {
-    const parts = make("div", "more", under);
-    advanced(view, parts);
-    saving(view, parts);
-  }
+  tell(view, make("div", "words", under), how ? rest : demo.words);
+  if (more) both(view, make("div", "more", under));
   return box;
 }
 return { words, numbers, panel };

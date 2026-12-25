@@ -1,7 +1,7 @@
 // The part of a panel for those who want more of a demo: the settings that it has set apart, its clock and its chances, the numbers as code
 // reads them, and its settings as text, to take elsewhere. It is made from what every demo has, so none has to do anything for it.
 
-import { controls, make, put } from "./controls.js";
+import { controls, make, put, typing } from "./controls.js";
 import { choice, usual } from "./define.js";
 import { DEFAULT, themes } from "./style.js";
 
@@ -156,7 +156,7 @@ export function advanced(view, parent) {
       put(code, line);
       code.hidden = false;
       try {
-        await navigator.clipboard.writeText(line);
+        await (code.ownerDocument?.defaultView ?? globalThis).navigator.clipboard.writeText(line); // of the window that it is in
         put(said, "Copied.");
       } catch {
         put(said, "Copy it from here.");
@@ -168,8 +168,8 @@ export function advanced(view, parent) {
 
     let [paces, before] = [[], null];
     return () => {
-      if (document.activeElement !== seed) seed.value = String(view.seed ?? "");
-      if (document.activeElement !== field && !wrong) field.value = all();
+      if (!typing(seed)) seed.value = String(view.seed ?? "");
+      if (!typing(field) && !wrong) field.value = all();
       for (const [name, value] of [["t", view.t], ...Object.entries(view.readings)]) {
         if (!cells.has(name)) {
           const row = make("tr", "", table);
