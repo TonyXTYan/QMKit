@@ -23956,12 +23956,12 @@ const it_ = define({
     const notched = p.packet === "edge" && p.lattice !== "clean";
     return {
       story,
-      figure: notched ? [percent(f.past), "of the particle is past the notch"] : [percent(f.edge), `of the particle is within ${NEAR} sites of an edge`],
+      figure: [percent(f.edge), `of the particle is within ${NEAR} sites of an edge`],
       rows: [
         ["Time", `${f.t.toFixed(1)} ħ/J`],
         ...(p.packet === "edge" ? [["Chern number of the gap", f.chern ? signed(f.chern, 0, "+") : "no wave of one gap here"], ["Speed along the edge", f.chern ? `${signed(f.speed, 2, "+")} aJ/ħ` : "—"]] : []),
         ["Mean energy", `${signed(f.energy, 2)} J`],
-        ...(notched ? [[`Within ${NEAR} sites of an edge`, percent(f.edge)]] : []),
+        ...(notched ? [[`${f.way > 0 ? "Right" : "Left"} of the notch`, percent(f.past)]] : []),
         ["Sites cut out", String(f.cut)],
       ],
     };

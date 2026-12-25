@@ -166,9 +166,9 @@ test("where no wave of one gap is made, the lab says so and lets one go that lea
     it.seek(24);
     const f = it.frame();
     if (abs(flux) < 0.04) assert.ok(f.edge < 0.5, `${flux}: ${f.edge}`);
-    const { story, figure } = lab.tell(f, settle(lab, { flux }));
+    const { story, rows } = lab.tell(f, settle(lab, { flux }));
     assert.match(story, flux === 0 ? /^Without a field/ : /needs more energies/);
-    assert.match(figure[1], /past the notch/);
+    assert.ok(rows.some(([name]) => name === `${f.way > 0 ? "Right" : "Left"} of the notch`));
   }
   assert.equal(launch(fraction(0.04)).chern, 1);
   assert.equal(launch(fraction(-0.48)).chern, -1);
