@@ -348,7 +348,7 @@ export default define({
   notes: [
     ["What is computed", "The time-dependent Schrödinger equation in two dimensions, by split-step Fourier evolution on 32,768 points, with ħ and the mass set to 1. Hills and hollows are its potential, and painting changes that at once. The edges absorb, as if the table went on for ever."],
     ["Look and Find it", "Look asks one question: is the particle in this soft spot? Yes keeps the part of the wave inside it, and no keeps the rest. Find it asks where the particle is, to within 0.6 units, and takes the answer from |ψ|². Both change the wave exactly as the rules of measurement say."],
-    ["Several throws", "A second throw does not add a second particle. It adds another way for the same particle to have been thrown, and all chances are scaled to add up to 1 again. In a lab that would take a beam splitter before the table."],
+    ["Several throws", "A second throw does not add a second particle. It adds another way for the same particle to have been thrown, and all chances are scaled to add up to 1 again. In a real laboratory that would take a beam splitter before the table."],
     ["Colour and shade", "Colour is the phase of ψ. Brightness follows |ψ|, and opens up a little as the wave thins out. Grey is the ground, lit from the upper left, on a scale that flattens the highest hills."],
   ],
 });

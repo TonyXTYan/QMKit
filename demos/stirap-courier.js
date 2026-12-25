@@ -162,7 +162,7 @@ export default define({
     };
   },
   notes: [
-    ["Real physics", "The complex state evolves under the three-level rotating-wave Hamiltonian H/ħ = [[0, P/2, 0], [P/2, Δ, S/2], [0, S/2, δ]]. P and S are real Gaussian Rabi frequencies; Δ is one-photon detuning and δ two-photon detuning. The dark state on δ=0 is proportional to S|1⟩ − P|3⟩. Stokes first carries it from origin to destination. The game integrates the full equation using fourth-order Runge–Kutta, not the adiabatic approximation. The three colours tell the states apart. They are not phases, as colours are in the other demos."],
+    ["Real physics", "The complex state evolves under the three-level rotating-wave Hamiltonian H/ħ = [[0, P/2, 0], [P/2, Δ, S/2], [0, S/2, δ]]. P and S are real Gaussian Rabi frequencies; Δ is one-photon detuning and δ two-photon detuning. The dark state on δ=0 is proportional to S|1⟩ − P|3⟩. Stokes first carries it from origin to destination. The game integrates the full equation using fourth-order Runge–Kutta, not the adiabatic approximation. The three colours tell the states apart. They are not phases, as colours are in the other labs."],
     ["Rules and limits", "Your contract succeeds only if numerical final fidelity, peak intermediate population, time and peak coupling meet its specified limits. The score is a game metric, not a measured physical observable. The relay is an internal atomic state; no spatial flight, real hardware, spontaneous decay, or photon-counting model is included. The dimensionless time τ sets the reciprocal frequency unit; translate to an experiment only with calibrated Rabi frequencies."],
   ],
 });

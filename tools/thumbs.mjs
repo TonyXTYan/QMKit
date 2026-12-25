@@ -98,7 +98,7 @@ async function record(demo) {
 
 const wanted = args.includes("--missing") ? demos.filter((d) => !existsSync(join(out, `${d.name}.mp4`))) : args.map((name) => {
   const demo = find(name);
-  if (!demo) throw new RangeError(`no demo called "${name}"`);
+  if (!demo) throw new RangeError(`no lab called "${name}"`);
   return demo;
 });
 for (const demo of wanted) await record(demo);

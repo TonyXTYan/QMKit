@@ -8,8 +8,9 @@ import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
-import { anchor, check, mdOf, MOVED, pages, read, root, tabs, trouble, write } from "../../tools/docs/build.mjs";
+import { anchor, check, mdOf, MOVED, pages, plain, read, root, tabs, trouble, write } from "../../tools/docs/build.mjs";
 import { demos } from "../../demos/all.js";
+import { guided, guideOf } from "../../tools/guides.mjs";
 import { PAGES } from "../../tools/pages.mjs";
 
 const out = mkdtempSync(join(tmpdir(), "qmkit-docs-"));
@@ -119,6 +120,18 @@ test("each demo that has a module is linked from the page that explains it", () 
   const linked = new Set([...html.values()].flatMap((text) => [...text.matchAll(/demo\/([\w-]+)\//g)].map((m) => m[1])));
   for (const name of ["path-integral", "eraser", "bell", "hong-ou-mandel", "ghost", "cat", "reference-frames", "bloch", "zeno", "bloch-oscillations",
     "hanbury-brown-twiss", "stern-gerlach", "squeezing", "condensate", "grover", "shor", "ion-gate", "teleportation", "hydrogen", "bragg", "superposed-bragg"]) assert.ok(linked.has(name), name);
+});
+
+test("every demo's page links to a heading of these pages by its words, and says that it is about the demo only where it is", () => {
+  assert.deepEqual([...guided].sort(), demos.map((d) => d.name).sort());
+  for (const name of guided) {
+    const { to, heading, near } = guideOf(name);
+    const [slug, id] = to.split("/#");
+    const page = all.find((p) => p.slug === slug.replace("/", ""));
+    assert.ok(page, to);
+    assert.equal(plain(page.headings.find((h) => (id ? h.id === id : h.depth === 1))?.html ?? ""), heading, to);
+    if (near) assert.ok(!page.body.includes(`demo/${name}/`), `${to} is about ${name}, so it is more than close`);
+  }
 });
 
 test("headings are named as GitHub names them, and a link to a missing one stops the build", () => {

@@ -213,7 +213,7 @@ function tellSum(list, played, demo, soft) {
     say("what", "Run the benchmark to see what is fastest here.");
     return;
   }
-  const title = `the ${demo[1].replace(/^[DQ]/, (c) => c.toLowerCase())} demo`;
+  const title = `the ${demo[1].replace(/^[DQ]/, (c) => c.toLowerCase())} lab`;
   const against = (x) => (Math.abs(Math.log(x)) < 0.05 ? "about as fast" : x > 1 ? `${ratio(x)} times as fast` : `takes ${ratio(1 / x)} times as long`);
   const best = (id, b, none) => say(id, b ? `${b.name}: ${ms(b.picture)}, ${against(b.times)}` : none);
   say("now-of", `A picture of ${title} in JavaScript`);
@@ -247,7 +247,7 @@ function report({ found: { list, webgpu, webgl }, ran: choice, played, timed, er
     ...here.map((b) => `${b.id} = ${b.name}, ${b.on}, ${b.digits} precision`),
     ...(demos.length ? [
       "",
-      `ms for a picture in a demo, 256 x 256, ${choice.steps} step(s) and the wave back in the page: ${demos.map(([, title]) => title).join(" | ")}`,
+      `ms for a picture in a lab, 256 x 256, ${choice.steps} step(s) and the wave back in the page: ${demos.map(([, title]) => title).join(" | ")}`,
       ...by((b) => demos.map(([id]) => played.get(`${b.id} ${id}`)?.failed ?? digits(played.get(`${b.id} ${id}`)?.picture)).join(" | ")),
     ] : []),
     ...choice.sizes.flatMap((n) => [
@@ -268,7 +268,7 @@ function report({ found: { list, webgpu, webgl }, ran: choice, played, timed, er
     ] : []),
     ...(choice.others ? [
       "",
-      "ms for the calculations of the other demos: js | wasm | how far wasm is from js",
+      "ms for the calculations of the other labs: js | wasm | how far wasm is from js",
       ...kernels.map((k) => {
         const [js, rust] = others.get(k.id) ?? [];
         return `${k.name}: ${js?.failed ?? digits(js?.goes)} | ${rust?.failed ?? digits(rust?.goes)} | ${power(rust?.off)}`;

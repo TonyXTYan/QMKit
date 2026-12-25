@@ -82,7 +82,7 @@ out = FockBeamSplitter[both, {3, 3}, Pi/4];
 Simplify[Abs[out["psi"][[{7, 5, 3}]]]^2]                    (* {1/2, 0, 1/2} *)
 ```
 
-In the [photon counting demo](https://tonyxtyan.github.io/QMKit/demo/number-states/) atoms ask light in a box how many quanta it has, until one number is left.
+In the [photon counting lab](https://tonyxtyan.github.io/QMKit/demo/number-states/) atoms ask light in a box how many quanta it has, until one number is left.
 
 `fock.modes` gives $\hat a$ for each of several modes, and `fock.fermions` the same for fermions, with the signs that make them different.
 
@@ -151,7 +151,7 @@ rho = First[LindbladEvolve[swap, {0.5 a}, start, {3}]];
 Re[DensityPartialTrace[rho, {2, 4}, 1][[2, 2]]]             (* 0.6600  the atom alone *)
 ```
 
-The [demo of the two](https://tonyxtyan.github.io/QMKit/demo/jaynes-cummings/) shows this for other light too, with a picture of the atom and one of the light.
+The [lab of the two](https://tonyxtyan.github.io/QMKit/demo/jaynes-cummings/) shows this for other light too, with a picture of the atom and one of the light.
 
 ## Atoms on a few sites
 
