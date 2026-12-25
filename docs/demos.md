@@ -265,6 +265,8 @@ them. `demos/periodic.js` is the game made of both.
 `demos/feedback-cooling.js` follows a state that is watched, as a hill by formula or as a density matrix, and `demos/calm-condensate.js` a wave on a grid with a camera and a loop beside it.
 `demos/quantum-fluid.js` has a flat condensate with vortices, whose physics is in `js/fluid.js`: [its page](quantum-fluid.md) says what that can do. It is the pattern for `groups` and `"desk"`.
 `demos/kit/axes.js` draws the axes, the ticks and the legend of a chart in a picture, and `demos/kit/maps.js` has colours for a density: grey, Lipari and Heat.
+`demos/parts/slit-paths.js` has the wave behind two soft slits and the paths that the pilot wave gives a particle in it, and `demos/interpretations.js`, made of it, is the pattern for
+several pictures of one run side by side: [its page](interpretations.md) says how each is meant.
 `demos/parts/spectra.js` has the lines of nine elements from NIST, and says which of them a star of any temperature shows and how strongly.
 `demos/starlight.js` is the game made of it.
 `demos/density-matrix.js` has what can be done to a small density matrix by hand: the room that an entry has while the others stay, the nearest

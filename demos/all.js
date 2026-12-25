@@ -24,6 +24,7 @@ import hanburyBrownTwiss from "./hanbury-brown-twiss.js";
 import hongOuMandel from "./hong-ou-mandel.js";
 import hydrogen from "./hydrogen.js";
 import interferometer from "./interferometer.js";
+import interpretations from "./interpretations.js";
 import ionGate from "./ion-gate.js";
 import jaynesCummings from "./jaynes-cummings.js";
 import noughts from "./noughts.js";
@@ -51,7 +52,7 @@ import zeno from "./zeno.js";
 import { know } from "./kit/known.js";
 
 export const demos = [
-  tunnelling, doubleSlit, pathIntegral, aharonovBohm, carpet, scars, blochOscillations, cat, qubitDecoherence, hydrogen,
+  tunnelling, doubleSlit, interpretations, pathIntegral, aharonovBohm, carpet, scars, blochOscillations, cat, qubitDecoherence, hydrogen,
   bloch, jaynesCummings, zeno, bell, eraser, ghost, hongOuMandel, referenceFrames,
   grover, shor, ionGate,
   hanburyBrownTwiss, condensate, calmCondensate, quantumFluid, feedbackCooling, sternGerlach, squeezing, teleportation,
