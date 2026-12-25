@@ -379,7 +379,7 @@ export function run(from, { at, alpha }, { mixing = {} } = {}) {
 }
 
 /**
- * Where two couplings are equal, for a run and two of its factors, as { log10, inverse }, or null if nowhere between `low` and `high`.
+ * Where two couplings are equal, for a run and two of its factors, as { log10, inverse }, or null if nowhere between `low` and `high`, or only past a pole.
  * `scales` multiplies the squares of U(1) charges, { Y: "3/5" } for hypercharge in SU(5).
  */
 export function crossing(r, one, two, { scales = {}, low = 1, high = 1e30 } = {}) {
@@ -389,7 +389,8 @@ export function crossing(r, one, two, { scales = {}, low = 1, high = 1e30 } = {}
     const [a, b] = [gap(stops[i - 1]), gap(stops[i])];
     if (a * b > 0 || a === b) continue;
     const l = stops[i - 1] + ((stops[i] - stops[i - 1]) * a) / (a - b);
-    return { log10: l, inverse: r.inverse(10 ** l)[one] * Number(F(scales[one] ?? 1)) };
+    const inverse = r.inverse(10 ** l)[one] * Number(F(scales[one] ?? 1));
+    if (inverse > 0) return { log10: l, inverse };
   }
   return null;
 }

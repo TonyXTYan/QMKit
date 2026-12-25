@@ -124,6 +124,10 @@ test("where a coupling becomes infinite", () => {
   assert.deepEqual(poles.map((p) => [p.factor, p.above]), [["colour", false], ["weak", false], ["Y", true]]);
   for (const { factor, log10 } of poles) if (log10 > -300) near(run(sm, measured).inverse(10 ** log10)[factor], 0, 1e-9);
   near(poles[2].log10, 41, 0.5);
+  // Two lines that cross below 0, where both couplings are past their poles, don't count as meeting.
+  const two = { group: { A: "U(1)", B: "U(1)" }, fermions: { a: { A: 2 }, b: { B: 1 } } };
+  assert.ok(crossing(run(two, { at: 1, alpha: { A: 0.1, B: 0.2 } }), "A", "B").inverse > 0);
+  assert.equal(crossing(run(two, { at: 1, alpha: { A: 0.5, B: 5 } }), "A", "B"), null);
   // Quantum electrodynamics with one electron, from 1/137 at its mass: ln(Λ/m) = 3π/2α.
   const qed = { group: { Q: "U(1)" }, fermions: { e: { Q: -1, mass: 1 }, ec: { Q: 1, mass: 1 } } };
   const [pole, ...none] = run(qed, { at: 1, alpha: { Q: 1 / 137.036 } }).poles;
