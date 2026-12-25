@@ -70,7 +70,7 @@ function sound(demo, run, about) {
     assert.doesNotMatch(text, WRONG, about);
   }
   for (const [k, v] of Object.entries(readings)) assert.ok(v === null || Number.isFinite(v) || Array.isArray(v), `${about}: ${k} is ${v}`);
-  for (const svg of drawn(demo, run, 96)) assert.doesNotMatch(svg.replace(/base64,[^"]*/g, ""), WRONG, `${about}: a picture`);
+  for (const svg of drawn(demo, run, 200)) assert.doesNotMatch(svg.replace(/base64,[^"]*/g, ""), WRONG, `${about}: a picture`);
 }
 
 const applies = (p, params) => !p.off?.(params) && (!p.when || p.when(params));
