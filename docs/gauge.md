@@ -32,7 +32,7 @@ It is in JavaScript only and stands beside the library: Python, Rust, Julia and 
 
 The plain object above is also the file: `JSON.stringify` it, and `theory` reads it back. [`tests/reference/gauge.json`](../tests/reference/gauge.json) has 21 of them, from SU(5) to E₆.
 
-- **`group`** gives each factor a name of your own. Simple groups are `SU(n)`, `SO(n)`, `Sp(2n)`, `G2`, `F4`, `E6`, `E7` and `E8`.
+- **`group`** gives each factor a name of your own. Simple groups are `SU(n)`, `SO(n)`, `Sp(2n)`, `G2`, `F4`, `E6`, `E7` and `E8`. All that is worked out here depends on the Lie algebra alone, so a name stands for the largest group that has it, as is usual in particle physics. `SO(10)` has the spinor 16, which strictly belongs to Spin(10), a name that works too.
 - **`fermions`** are Weyl spinors, all left-handed. A right-handed one is the antiparticle of a left-handed one: write `hand: "right"`, and the module turns it round. So `u: { colour: "3", Y: "2/3", hand: "right" }` is the `u` above.
 - **`scalars`** are complex, or `real: true` if their representation allows that.
 - **A representation** is its number of states, `"10"` or `"10bar"`, or `"adj"`, or its Dynkin labels, `[0, 1, 0, 0]`. If a number fits more than one, the module says which there are and does not guess. A factor that isn't named is a singlet, or the charge 0.
@@ -116,7 +116,7 @@ r.poles.at(-1).log10;                                        // 41.23
 
 The three forces of the Standard Model come close to each other and miss. With the partners of supersymmetry at 1000 GeV they meet near $2\cdot10^{16}$ GeV. And hypercharge would become infinite at $10^{41}$ GeV, far beyond the scale where gravity matters.
 
-- **The scale of a charge.** U(1) charges could all be twice as large with half the coupling. Inside a bigger simple group they are fixed, and `alike` finds the factor for their squares: $3/5$ for hypercharge. It gives `null` if the fermions can't be whole multiplets of such a group. That it gives a number doesn't mean that they are.
+- **The scale of a charge.** U(1) charges could all be twice as large with half the coupling. Inside a bigger simple group they are fixed, and `alike` finds the factor for their squares: $3/5$ for hypercharge. That takes a group in which each factor sits with index 1, as SU(3) and SU(2) do in SU(5). `alike` gives `null` if the fermions can't be whole multiplets of such a group. A factor may also sit in a bigger group with another index, for example as $\mathrm{diag}(U, U)$, and `null` doesn't rule that out. Nor does a number mean that there is such a group.
 - **Poles.** `poles` lists where a coupling becomes infinite. `above: false` marks a force that gets strong on the way down, as colour does. One loop gives that scale only as an order of magnitude.
 - **Two U(1)s** leak into each other, because a field with both charges joins them. `abelian` is therefore a table, and `inverse` has an entry such as `"Y,X"`. The matrix $1/\alpha$ still runs in straight lines, and they have one pole together, `"Y,X"`: where the matrix is no longer positive. That comes before either would have its own.
 
