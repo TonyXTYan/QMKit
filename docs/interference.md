@@ -460,7 +460,7 @@ A pulse passes once and does not come round again, so nor does the fringe. Here 
 V = \big( \cos^2 x + \cosh^2(2r) \sin^2 x \big)^{-1/4}
 ```
 
-At $r = 2.26$ and 20 MHz, 6% is gone after a second. When $x = \pi$ the clouds lie on each other again.
+At $r = 2.26$ and 20 MHz, 6% is gone after a second. When $x = \pi$ the clouds lie on each other again. This, the three places and the two levels above are [proved in Lean](proofs.md#one-clock-several-times), from the redshifts on.
 
 #### What it does and does not show
 

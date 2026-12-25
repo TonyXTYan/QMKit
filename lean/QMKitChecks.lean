@@ -11,3 +11,7 @@ import QMKitChecks.Fluid
 import QMKitChecks.FluidLoop
 import QMKitChecks.Camera
 import QMKitChecks.Levels
+import QMKitChecks.Collapse
+import QMKitChecks.SlitPaths
+import QMKitChecks.Gravity
+import QMKitChecks.Clock

@@ -3,6 +3,7 @@
 Each function has the name of its Lean definition. `compare.py` holds QMKit's code against them.
 """
 from fractions import Fraction as F
+from math import erf
 
 import numpy as np
 
@@ -245,6 +246,50 @@ def surrounds(d, t, energy, bound, i):
 
 
 # Monitor.lean -----------------------------------------------------------------------------------------------------------------
+
+# Collapse.lean, SlitPaths.lean, Gravity.lean and Clock.lean: the labs' own formulas
+def lossShifted(r, m, x, D):
+    """`loss_shifted` for a rate of 1: masses `m` at the places `x`, in rows, and the same body moved by `D`."""
+    far = lambda v: np.exp(-(v**2).sum(-1) / (4 * r * r))
+    s = x[:, None] - x[None]
+    return m @ (far(s) - far(s - D)) @ m
+
+
+def packets(sigma, c, y, t):
+    """`wave` and `slope` of SlitPaths.lean, at one place."""
+    s = 4 * sigma**2 + 2j * t
+    bumps = np.exp(-(y - c)**2 / s)
+    return s**-.5 * bumps.sum(), s**-.5 * (-2 * (y - c) / s * bumps).sum()
+
+
+def velocity(sigma, c, y, t):
+    psi, slope = packets(sigma, c, y, t)
+    return (slope / psi).imag
+
+
+def shareBelow(sigma, c, y):
+    """`below` at the time 0, as a share of the whole: each pair of slits gives one Gaussian."""
+    a, b = np.meshgrid(c, c)
+    w = np.exp(-(a - b)**2 / (8 * sigma**2))
+    return sum(v * (1 + erf((y - m) / (sigma * 2**.5))) / 2 for v, m in zip(w.ravel(), ((a + b) / 2).ravel())) / w.sum()
+
+
+def pair(phi, keep):
+    """The density matrix of two masses, the ways in the order 00, 01, 10, 11."""
+    u = np.exp(1j * np.asarray(phi))[:, None]
+    k = np.array([[1, keep], [keep, 1]])
+    return np.kron(k, k) / 4 * (u @ u.conj().T)
+
+
+def known(Phi, keep): return keep * abs(np.sin(Phi / 2)) - (1 - keep**2) / 2
+
+
+def rates(i): return 1.0 if i == 0 else .5 + (i * (5**.5 - 1) / 2 + .5) % 1
+def clockPart(u, theta): return 1 - u + u * np.exp(1j * theta)
+def clouds(r, x): return abs(np.cosh(r)**2 - np.exp(2j * x) * np.sinh(r)**2)**-.5                 # squeezed
+def ofThree(a, b): return .5 + abs(1 + np.exp(1j * a) + np.exp(1j * b))**2 / 18                   # three_places
+def faster(g, R, r): return g * R**2 * (1 / R - 1 / r)                                            # with fractions, as bend is a small difference
+
 
 def exponential(A):
     """e^A as a plain sum, after as many halvings as make A small."""

@@ -12,6 +12,7 @@ import json
 import os
 import subprocess
 import sys
+from fractions import Fraction
 
 import numpy as np
 
@@ -184,6 +185,50 @@ for n, kind in ((1, "flat"), (2, "flat"), (3, "flat"), (7, "flat"), (8, "flat"),
     levels.append((len(rows), V + 2 * t, t, bound))
     case(f"levels n={n} {kind}", want, lambda qm: qm.solve1d.eigen(V, qm.Grid.dirichlet(n, -a, a), m, hb, count)["energies"],
          ["levels", dict(n=n, end=a, V=V.tolist(), m=m, hbar=hb, count=count)])
+
+# --- the labs' own formulas, which only the site's JavaScript has
+nodes = lambda n: np.polynomial.legendre.leggauss(n)
+(u, wu), (c, wc), f = nodes(8), nodes(8), 2 * np.pi * np.arange(12) / 12
+u, wu = (u + 1) / 2, 3 * wu / 2 * ((u + 1) / 2)**2
+ball = np.stack([(u[:, None, None] * np.sqrt(1 - c[:, None]**2) * np.cos(f)).ravel(), (u[:, None, None] * np.sqrt(1 - c[:, None]**2) * np.sin(f)).ravel(),
+                 np.broadcast_to(u[:, None, None] * c[:, None], (8, 8, 12)).ravel()], 1)      # points and weights that stand for a solid ball of radius 1
+heavy = np.broadcast_to(wu[:, None, None] * wc[:, None] / 2 / 12, (8, 8, 12)).ravel()
+for radius in (0, .3, 1.1, 2):
+    rc, apart = rng.uniform(.5, 2), np.array([.1, .29, .31, 1.3, 4., 9.])
+    body = (np.ones(1), np.zeros((1, 3))) if radius == 0 else (heavy, ball * radius)
+    want = [M.lossShifted(1., *body, np.array([0, 0, d])) for d in apart]
+    case(f"collapse, a ball of {radius}", want, None, ["collapse", dict(apart=(apart * rc).tolist(), radius=radius * rc, rc=rc)], 1e-9)
+    case(f"collapse, close together, a ball of {radius}", [M.lossShifted(1., *body, np.array([0, 0, d])) for d in (.01, .03)], None,
+         ["collapse", dict(apart=[.01 * rc, .03 * rc], radius=radius * rc, rc=rc)], 1e-9)
+    t, wt = nodes(10)
+    want = [sum(w / 2 * M.lossShifted(1., *body, np.array([0, 0, d * (s + 1) / 2])) for s, w in zip(t, wt)) for d in apart[:5]]
+    case(f"collapse in flight, a ball of {radius}", want, None, ["collapse", dict(apart=(apart[:5] * rc).tolist(), radius=radius * rc, rc=rc, flight=True)], 1e-9)
+
+for open_ in ("both", "upper", "lower", "both"):
+    s = dict(open=open_, separation=rng.uniform(3, 9), width=rng.uniform(1, 2.4), wave=rng.uniform(.6, 1.5), distance=rng.uniform(10, 30))
+    c = np.array({"both": [-1, 1], "upper": [1], "lower": [-1]}[open_]) * s["separation"] / 2; sigma = s["width"] / 4
+    at, share = rng.uniform(-8, 8, 6), rng.uniform(.03, .97, 5); t = rng.uniform(.05, 1)
+    time = t * s["distance"] * s["wave"] / (2 * np.pi)
+    start = [c[int(v * len(c))] + rng.normal() * sigma for v in share]                           # where a particle may start
+    psi = np.array([M.packets(sigma, c, y, time)[0] for y in at])
+    psi *= (4 * sigma**2)**.5 / (2 * np.pi * sigma**2)**.25 / np.sqrt(np.exp(-(c[:, None] - c)**2 / (8 * sigma**2)).sum())
+    left = [M.shareBelow(sigma, c, y) for y in start]                                            # share_kept: the same at the slits and at the screen
+    want = np.concatenate([[M.velocity(sigma, c, y, time) for y in at], left, left, psi])
+    case(f"pilot wave, {open_}", want, None, ["slits", {"set": s, "at": at.tolist(), "t": t, "from": start}], 1e-8)
+
+for _ in range(12):
+    phi, lost = rng.uniform(-7, 7, 4), 10 ** rng.uniform(-2.5, .3); keep = np.exp(-lost)
+    Phi = phi[0] + phi[3] - phi[1] - phi[2]; much = max(0, M.known(Phi, keep))
+    case("gravity", [*M.pair(phi, keep).ravel(), much, much, float(much > 0), Phi], None, ["gravity", dict(phases=phi.tolist(), keep=keep, lost=lost)])   # turned_least, entangles_iff
+
+for n in (1, 2, 5, 40):
+    a = dict(n=n, upper=rng.uniform(0, 1), lead=rng.uniform(0, 4), squeeze=rng.uniform(.1, 2.5), x=rng.uniform(0, 7), beat=rng.uniform(0, 9), slip=rng.uniform(-2, 2),
+             apart=round(10 ** rng.uniform(-1, 1), 3))
+    each, turn, d = [M.rates(i) for i in range(n)], 2 * np.pi, Fraction(a["apart"]) * 1000
+    up = [Fraction(518295836590863) * M.faster(Fraction(9.81), Fraction(6371000), 6371000 + k * d) / 299792458**2 for k in range(3)]
+    want = [np.prod([M.clockPart(a["upper"], turn * r * a["lead"]) for r in each]), *each, M.clouds(a["squeeze"], a["x"]),
+            M.ofThree(turn * a["beat"], turn * (2 * a["beat"] + a["slip"])), float(2 * up[1] - up[2]), float(up[1])]
+    case(f"clock n={n}", want, None, ["clock", a])
 
 for name, files in scripts.items():
     out = subprocess.run(["node", os.path.join(here, "js_side.mjs"), *(os.path.join(root, f) for f in files)], input=json.dumps(jobs),

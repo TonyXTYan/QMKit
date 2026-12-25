@@ -109,4 +109,6 @@ The grey floor is no limit but a wish: that a disc of graphene 10 µm in radius 
 - For the mirror of 8 mg the formula gives $`1.64\times10^{-7}`$ s⁻¹ where its paper has $`1.66\times10^{-7}`$.
 - The cantilever's line has the dip to $`1.4\times10^{-10}`$ s⁻¹ near 140 nm, the bump beside it and the lowest point of $`1.2\times10^{-12}`$ s⁻¹ near 10 µm that its paper shows.
 
+The step from the master equation to $\Gamma(\Delta)$ is [proved in Lean](proofs.md#a-collapse), for any body.
+
 Apart from the tests, Schrödinger's equation with the noise in it was solved step by step for two packets that meet, 1,600 times each, and the average has the contrast of the formula to within the 2% that so many runs allow.
