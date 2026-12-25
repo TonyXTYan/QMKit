@@ -1,4 +1,5 @@
 import QMKitChecks.Adiabatic
+import QMKitChecks.Anomalies
 import QMKitChecks.Atoms
 import QMKitChecks.BallPairs
 import QMKitChecks.BallSpace
@@ -48,6 +49,9 @@ import QMKitChecks.GamePlay
 import QMKitChecks.GameSearch
 import QMKitChecks.GameWorth
 import QMKitChecks.Gate
+import QMKitChecks.GaugeReps
+import QMKitChecks.GaugeRunning
+import QMKitChecks.GaugeTheories
 import QMKitChecks.Ghost
 import QMKitChecks.Gravity
 import QMKitChecks.Grid

@@ -5,7 +5,7 @@ needs Lean: not the library, not the site, not `tools/check_all.sh`. Lean and Ma
 
 ## What is proved
 
-These are the main statements about the time step, the grid, the solvers, feedback, the fluid and four labs. Those about the rest of the library are in [`coverage.md`](coverage.md). Everything is about the formulas, in exact arithmetic except for the search for levels, with no `sorry` and no axioms beyond Lean's three standard ones.
+These are the main statements about the time step, the grid, the solvers, feedback, the fluid and four labs, and gauge theories. Those about the rest of the library are in [`coverage.md`](coverage.md). Everything is about the formulas, in exact arithmetic except for the search for levels, with no `sorry` and no axioms beyond Lean's three standard ones.
 
 | Statement | Lean | Used by |
 |---|---|---|
@@ -75,6 +75,10 @@ These are the main statements about the time step, the grid, the solvers, feedba
 | The squeezed ion's formula is the size of the paper's, never below $1/\sqrt{\cosh 2r}$, and whole again after half a turn and not before | `Clock.squeezed`, `Clock.squeezed_least`, `Clock.squeezed_between` | the scheme `ion` |
 | Three places: the chance as one beat for each pair, how two beats add up, and the difference between the two steps up | `Clock.three_places`, `Clock.beats`, `Clock.bend` | the scheme `three` |
 | On a square lattice in a field: the hop back is the conjugate, with no field the energies lie in $[-4, 4]$, at half a flux quantum $E^2 = 4(\cos^2 k_x + \cos^2 k_y)$ and so $\lvert E\rvert \le 2\sqrt2$, the large gap at every $p/q$ has $t = 1$, and no edge state is faster than 2 | `Hofstadter.hop_conj`, `Hofstadter.square_bound`, `Hofstadter.half_flux_char`, `Hofstadter.half_flux_bound`, `Hofstadter.main_gap`, `Hofstadter.speed_bound` | the Hofstadter lab |
+| **Which anomalies a gauge theory can have.** For any product of simple groups and U(1)s and any fermions, all triangles vanish exactly if the sums of $A$, $T q$ and $q q' q''$ over states do, and one boson with two gravitons exactly if the sums of $q$ do | `Anomalies.free_iff`, `Anomalies.gravity_iff` | `anomalies` of `js/gauge.js` |
+| $T$ and $A$ of every representation of SU(3), of two indices of SU($n$), and the parity that Witten's condition asks for | `GaugeReps.su3_square`, `GaugeReps.su3_cube`, `GaugeReps.pairs`, `GaugeReps.doublets` | `representation` |
+| Every solution of $dg/d\ln\mu = bg^3/16\pi^2$ has a straight $1/\alpha$ and ends before its pole, and several U(1)s run in a straight matrix | `GaugeRunning.straight`, `GaugeRunning.pole`, `GaugeRunning.mixed_iff` | `run` |
+| The Standard Model is free of anomalies for any number of generations, and with other hypercharges it is not | `GaugeTheories.sm_free`, `GaugeTheories.sm_only` | the tests |
 
 ## What is not
 
@@ -141,7 +145,7 @@ wide one, less than one part in ten million of the wave ends up at the spurious 
 
 ## Symbolic checks
 
-Three SymPy scripts in [`tests/symbolic/`](../tests/symbolic) run with the other tests and need neither Lean nor Wolfram.
+The SymPy scripts in [`tests/symbolic/`](../tests/symbolic) run with the other tests and need neither Lean nor Wolfram.
 
 - `feedback.py` starts from the master equation of a watched oscillator and derives every closed form of `feedback`: the filter, `variances`, `purity`, `control`
   and its price, `energy`, `floor`, their limits, and the integrals in `stepper`. It holds them against the library's own Python code, which it runs on symbols.
@@ -151,6 +155,8 @@ Three SymPy scripts in [`tests/symbolic/`](../tests/symbolic) run with the other
   energy, sound and what the loop does to it, the limits on the step and on the loop, the camera's heat, noise and gains, the budget between scales, the spectra at any wave number, a
   vortex's spectrum, other ways to damp, and a vortex between round walls.
   `fluid.wls` does most of it once more in the Wolfram Language.
+- `gauge.py` works out $T$, $A$ and $b$ for [gauge theories](../docs/gauge.md) from the states themselves, every triangle of one generation and of SU(5) from matrices, and the three numbers
+  of one loop. `gauge.wls` does it a third way.
 
 The Wolfram paclet's own tests have a few of the same formulas by another route, such as the best force from `RiccatiSolve`. They are a second opinion: nothing here rests on them.
 
