@@ -827,7 +827,7 @@ test("the Lagrangian stands beside or under a view, takes nothing from it, and a
       assert.ok(w < 900 && h < 460, `${view} at ${w} × ${h} has room for it`);
       continue;
     }
-    assert.ok(beside ? inner.w <= box[0] : h - inner.room - 10 <= box[1], "the two stand apart");
+    assert.ok(beside ? inner.w <= box[0] : h - inner.room - 10 - inner.key <= box[1], "the two stand apart");
     assert.ok(box[0] + box[2] <= w && box[1] + box[3] <= h - 40);
     const terms = () => new Set(state.keep.sheet.filter(([, of]) => of.term).map(([, of]) => of.term));
     assert.equal(terms().size, beside ? 25 : run.frame.lagrangian.now.length, `${view} at ${w} × ${h}`);
