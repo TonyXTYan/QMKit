@@ -18,13 +18,27 @@ export const slits = ({ paths, separation, width }) => {
   return at && at.map((y) => [y - width / 2, y + width / 2]);
 };
 
+/** How far a steady force F bends a path between two of its places that are a time `t` apart, a share s of the way: F/2·τ(τ − t). */
+const bow = (force, t) => (s) => (force / 2) * s * (s - 1) * t * t;
+/** A path from the source over a kink to the detector as places evenly spaced in time: straight, or bent by a force between the two. */
+const legs = (y, detector, force) => {
+  if (!force) return [0, y, detector];
+  const bent = bow(force, HALF);
+  return Array.from({ length: 17 }, (_, i) => (i <= 8 ? (y * i) / 8 + bent(i / 8) : y + ((detector - y) * (i - 8)) / 8 + bent((i - 8) / 8)));
+};
+
 /** Every path with one kink, or as many as the slits let through, added from the straight one outwards. */
 export class KinkSum {
   t = 0;
-  constructor({ paths, hbar, detector, separation, width, lines = LINES }) {
+  constructor({ paths, hbar, detector: aim, separation, width, lines = LINES, force = 0 }) {
     this.drawn = lines;
+    Object.assign(this, { aim, force });
+    // A steady force adds F·t·y to the action, and what does not depend on the kink y. That is a free particle with a detector F·t² further down,
+    // and one more angle that all arrows share.
+    const detector = aim - force * HALF ** 2;
+    const common = ((aim ** 2 - detector ** 2) / (2 * HALF) + (force * HALF * aim) / 2 - (force ** 2 * HALF ** 3) / 12) / hbar;
+    const turned = ([x, y]) => (force ? [x * Math.cos(common) - y * Math.sin(common), x * Math.sin(common) + y * Math.cos(common)] : [x, y]);
     this.k = qm.paths.kinked({ t1: HALF, t2: HALF, hbar });
-    this.detector = detector;
     this.openings = slits({ paths, separation, width });
     this.at = this.k.straight(0, detector);
     // Midpoints close enough together that neighbours never differ by more than a tenth of a turn, and that slits hold plenty.
@@ -37,14 +51,14 @@ export class KinkSum {
     const { re, im } = this.k.arrow(0, Float64Array.from(this.kinks), detector);
     const whole = this.k.whole.kernel(0, detector);
     const unit = Math.hypot(whole.re, whole.im); // everything is told against the propagator of open space
-    this.arrows = this.kinks.map((y, i) => [(re[i] * step) / unit, (im[i] * step) / unit]);
+    this.arrows = this.kinks.map((y, i) => turned([(re[i] * step) / unit, (im[i] * step) / unit]));
     const total = ranges.map(([a, b]) => this.k.opening(0, detector, a, b));
-    this.goal = [total.reduce((s, z) => s + z.re, 0) / unit, total.reduce((s, z) => s + z.im, 0) / unit];
-    this.whole = [whole.re / unit, whole.im / unit];
+    this.goal = turned([total.reduce((s, z) => s + z.re, 0) / unit, total.reduce((s, z) => s + z.im, 0) / unit]);
+    this.whole = turned([whole.re / unit, whole.im / unit]);
     // The brightness along the screen, by the closed form.
     this.pattern = this.openings && Array.from({ length: 161 }, (_, i) => {
       const b = -REACH + (i * REACH) / 80;
-      const z = this.openings.map(([y0, y1]) => this.k.opening(0, b, y0, y1));
+      const z = this.openings.map(([y0, y1]) => this.k.opening(0, b - force * HALF ** 2, y0, y1));
       return [b, (z.reduce((s, v) => s + v.re, 0) ** 2 + z.reduce((s, v) => s + v.im, 0) ** 2) / unit ** 2];
     });
     // How far the running sum is from the propagator as the kinks reach out.
@@ -70,10 +84,11 @@ export class KinkSum {
       if ((j + 1) % group === 0 || j === n - 1) chain.push([x, y]);
     });
     const skip = Math.max(1, Math.ceil(n / this.drawn));
-    const lines = order.filter((_, j) => j % skip === Math.floor(skip / 2)).map(([at, i]) => ({ points: [0, at, this.detector], arrow: this.arrows[i] }));
+    const lines = order.filter((_, j) => j % skip === Math.floor(skip / 2)).map(([at, i]) => ({ points: legs(at, this.aim, this.force), arrow: this.arrows[i] }));
     const every = Math.max(1, Math.floor(this.end / 200));
     return {
-      n, end: this.end, lines, chain, sum: this.sums[n], goal: this.goal, whole: this.whole, zone: this.k.zone, straight: [0, this.at, this.detector],
+      n, end: this.end, lines, chain, sum: this.sums[n], goal: this.goal, whole: this.whole, zone: this.k.zone, straight: legs(this.at, this.aim, this.force),
+      edges: [1, -1].map((side) => legs(this.at + side * this.k.zone, this.aim, this.force)),
       openings: this.openings, pattern: this.pattern, brightness: this.goal[0] ** 2 + this.goal[1] ** 2,
       reached: n ? Math.abs(this.kinks[n - 1] - this.at) : 0,
       trace: this.openings ? null : this.sums.filter((_, i) => i % every === 0 && i <= n).map((s, i) => [Math.abs(this.kinks[Math.max(i * every - 1, 0)] - this.at), Math.hypot(...s)]),
@@ -83,10 +98,12 @@ export class KinkSum {
 
 /** Zigzags with `kinks` free kinks, at random, their extra action spread over a few ħ. The clock counts paths. */
 export class RandomPaths {
-  constructor({ hbar, detector, kinks, spread = SPREAD, lines = LINES }, { random = Math.random } = {}) {
+  constructor({ hbar, detector, kinks, spread = SPREAD, lines = LINES, force = 0 }, { random = Math.random } = {}) {
     Object.assign(this, { hbar, detector, kinks, spread, drawn: lines, random, due: 0, n: 0, sum: [0, 0], chain: [[0, 0]], group: 1, latest: [], trace: [], mark: 1 });
     this.dt = (2 * HALF) / (kinks + 1);
     this.straight = Array.from({ length: kinks + 2 }, (_, j) => (detector * j) / (kinks + 1));
+    // Under a steady force the path of least action is a parabola, and the action of every other path exceeds it by as much as without one.
+    this.bend = this.straight.map((_, j) => bow(force, 2 * HALF)(j / (kinks + 1)));
     this.least = qm.paths.action({ x: this.straight, dt: this.dt });
     const { re, im } = qm.paths.meanArrow({ kinks, spread });
     this.expected = [re, im];
@@ -111,7 +128,7 @@ export class RandomPaths {
     const arrow = [Math.cos(turn), Math.sin(turn)];
     this.sum = [this.sum[0] + arrow[0], this.sum[1] + arrow[1]];
     this.n++;
-    this.latest = [...this.latest.slice(1 - this.drawn), { points, arrow }];
+    this.latest = [...this.latest.slice(1 - this.drawn), { points: points.map((x, j) => x + this.bend[j]), arrow }];
     if (this.n % this.group === 0) this.chain.push(this.sum);
     if (this.chain.length > POINTS) {
       this.chain = this.chain.filter((_, i) => i % 2 === 0);
@@ -123,7 +140,8 @@ export class RandomPaths {
     }
   }
   frame() {
-    const { n, sum, expected, latest, trace, straight } = this;
+    const { n, sum, expected, latest, trace } = this;
+    const straight = this.straight.map((x, j) => x + this.bend[j]);
     return { n, lines: latest, chain: [...this.chain, sum], sum, expected, trace, straight, mean: Math.hypot(...sum) / Math.max(n, 1), limit: Math.hypot(...expected) };
   }
 }
@@ -147,6 +165,7 @@ export default define({
     rate: choice("Paths each second", [[10, "10"], [200, "200"], [3000, "3,000"]], 200, { off: (p) => !wild(p) }),
     lines: range("Paths drawn as lines, at most", [10, 400, 10], LINES, { advanced: true, whole: true, note: "Every path counts in the sum, drawn or not." }),
     spread: range("Extra action of the random paths", [0.1, 3, 0.1], SPREAD, { advanced: true, off: (p) => !wild(p), text: (v) => `${v.toFixed(1)} ħ for each two kinks`, note: "The wilder the paths, the more of their arrows cancel." }),
+    force: range("Steady force", [-3, 3, 0.1], 0, { advanced: true, text: (v) => (v ? two(v) : "none"), note: "The path of least action is then a parabola, the way a ball flies, and the arrows line up round that one. Behind slits it moves the whole pattern to one side." }),
   },
   clock: { unit: "paths", step: 1, rest: 2.5, pace: (p, run) => (wild(p) ? p.rate : run.end / 7) },
   still: (p) => (wild(p) ? 600 : 1e6),
@@ -199,6 +218,7 @@ export default define({
   },
   notes: [
     ["What is added up", "Source and detector are points, 2 units of time apart, for a particle with mass 1. A path runs straight to its kink at half time and straight on. For a free particle the kinks at one moment already give the exact propagator, once all of them are counted. Here they stop 4 units out, and the sum circles the exact value ever closer, with an error that falls as one over the reach."],
+    ["A force", "A steady force F can be set among the advanced settings. For it too the kinks at one moment give the exact propagator, if each piece between them is the parabola that a particle takes there. Its size at the detector is that of a free particle: a force moves the pattern and does not blur it."],
     ["Many kinks", "Paths are drawn at random with probability falling as e to the minus extra action over ħ, and each still adds an arrow of length 1. With K kinks and the usual spread the mean arrow has length 2 to the power −K/4, so the number of paths you need doubles with every 2 kinks more."],
     ["The slits", "Motion towards the wall is taken as steady, so all paths cross it at half time. The wall stops every path that misses a slit, and nothing else about it matters. Feynman set the method out in Reviews of Modern Physics 20, 367 (1948)."],
   ],
@@ -225,9 +245,9 @@ function draw(c, { frame, params, w, h, theme, room }) {
   c.clip();
   if (!wild(params)) {
     c.fillStyle = theme.veil(0.13);
-    const [a, b] = [frame.straight[1] - frame.zone, frame.straight[1] + frame.zone];
     c.beginPath();
-    [[0, 0], [0.5, b], [1, params.detector], [0.5, a]].forEach(([s, v], i) => c[i ? "lineTo" : "moveTo"](x(s), y(v)));
+    const [up, down] = frame.edges.map((points) => points.map((v, j) => [j / (points.length - 1), v]));
+    [...up, ...down.reverse()].forEach(([s, v], i) => c[i ? "lineTo" : "moveTo"](x(s), y(v)));
     c.closePath();
     c.fill();
   }

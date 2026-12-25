@@ -47,3 +47,17 @@ test("a packet of one well breathes in place", () => {
   run.advance(0.5);
   near(spread()[1], before[1], 0.1);
 });
+
+test("atoms that push each other apart fall out of step, and a weak push changes little", () => {
+  const swing = (crowd) => {
+    const it = new Tilted({ ...defaults(find("bloch-oscillations")), crowd });
+    it.advance(2.5);
+    const far = it.frame().place;
+    const { grid, psi } = it;
+    near(grid.norm(psi), 1, 1e-4);
+    return far;
+  };
+  const [none, weak, strong] = [0, 0.02, 3].map(swing);
+  near(weak, none, 0.02 * none);
+  assert.ok(strong < 0.7 * none, `${strong} of ${none}`);
+});

@@ -16,18 +16,54 @@ export const staying = (p) => {
   return (s) => decay.survival(LASTS * s);
 };
 
+/**
+ * The same for looks that each see nothing with a chance `miss`, all but the last in a round, which never fails. After a look that failed
+ * the atom goes on along its curve. The chance g(n) that the n-th look works, and found the atom in place like all that worked before
+ * it, is a sum over which one worked last before it. `at(i, x)` is the chance to have been in place at all of them so far, a share x of
+ * the time between two looks after the i-th.
+ */
+export function patchy(chance, looks, miss) {
+  const g = [1];
+  const since = (n, f) => {
+    let sum = 0;
+    for (let j = n - 1, failed = 1; j >= 0 && failed > 0; j--, failed *= miss) sum += g[j] * failed * f(n - j);
+    return sum;
+  };
+  const after = Float64Array.from({ length: looks + 1 }, (_, k) => chance(k / looks));
+  for (let n = 1; n < looks; n++) g.push((1 - miss) * since(n, (k) => after[k]));
+  return { end: since(looks, (k) => after[k]), at: (i, x) => since(i + 1, (k) => chance((k - 1 + x) / looks)) };
+}
+
 export class Watched {
   t = 0; // in rounds
   constructor(params, { random = Math.random } = {}) {
     this.random = random;
     this.atoms = Math.round(params.atoms ?? ATOMS);
     this.results = {}; // looks in a round → how many atoms were followed, and how many never left
-    this.params = params;
+    this.#take(params);
     this.#round();
   }
+  #take(params) {
+    this.params = params;
+    this.miss = (params.miss ?? 0) / 100;
+    this.stay = staying(params);
+    // The curve in the chart is for every number of looks, so looks that fail count in it also where this round has only one.
+    this.ends = shares((n) => (this.miss > 0 ? patchy(this.stay, n, this.miss).end : this.stay(1 / n) ** n));
+  }
   #round() {
-    this.stay = staying(this.params);
-    this.once = this.stay(1 / this.params.looks);
+    const { looks, kind } = this.params;
+    this.once = this.stay(1 / looks);
+    this.patchy = null;
+    if (this.miss > 0 && looks > 1) {
+      const it = patchy(this.stay, looks, this.miss);
+      const turned = kind === "driven" ? patchy((s) => Math.cos(Math.PI * s), looks, this.miss).end : null; // in place less elsewhere
+      this.patchy = {
+        expected: it.end, back: turned === null ? null : (1 + turned) / 2,
+        mean: Array.from({ length: looks }, (_, i) => Array.from({ length: 5 }, (_, j) => [(i + j / 4) / looks, it.at(i, j / 4)])).flat(),
+      };
+      this.stays = Float64Array.from({ length: looks + 1 }, (_, k) => this.stay(k / looks));
+      this.since = new Uint8Array(this.atoms).fill(1); // how many looks ago each was last seen, the next one counted
+    }
     this.done = 0;
     this.here = new Uint8Array(this.atoms).fill(1); // found in place at the last look
     this.never = new Uint8Array(this.atoms).fill(1); // found in place at every look
@@ -35,8 +71,9 @@ export class Watched {
   }
   /** Another number of looks starts a new round, and keeps what earlier rounds found. */
   set(params, changed) {
-    if (changed.includes("atoms") || !changed.every((k) => k === "looks" || (params.kind === "driven" && k !== "kind"))) return false;
-    this.params = params;
+    // Results of other atoms, or of a detector that misses more or less, would not be of the same experiment.
+    if (changed.includes("atoms") || changed.includes("miss") || !changed.every((k) => k === "looks" || (params.kind === "driven" && k !== "kind"))) return false;
+    this.#take(params);
     this.t = Math.ceil(this.t - 1e-9);
     this.#round();
     return true;
@@ -65,12 +102,21 @@ export class Watched {
     this.done++;
     for (let i = 0; i < this.atoms; i++) {
       // A driven atom found in the other state may be driven back. A decayed one has lost its energy for good.
-      const chance = this.here[i] ? this.once : kind === "driven" ? 1 - this.once : 0;
+      let { once } = this;
+      if (this.patchy) {
+        if (this.done < looks && this.random() < this.miss) {
+          this.since[i]++;
+          continue;
+        }
+        once = this.stays[this.since[i]];
+        this.since[i] = 1;
+      }
+      const chance = this.here[i] ? once : kind === "driven" ? 1 - once : 0;
       this.here[i] = this.random() < chance ? 1 : 0;
       this.never[i] &= this.here[i];
     }
-    const mean = (a) => a.reduce((s, v) => s + v, 0) / this.atoms;
-    this.marks.push([this.done / looks, mean(this.never), mean(this.here)]);
+    const share = (a) => a.reduce((s, v) => s + v, 0) / this.atoms;
+    this.marks.push([this.done / looks, share(this.never), share(this.here)]);
   }
   frame() {
     const { params, t, stay, results } = this;
@@ -84,17 +130,22 @@ export class Watched {
       return { looks: +n, atoms, value: never / atoms, back: here / atoms, error: Math.sqrt((mean * (1 - mean)) / (atoms + 3)) };
     });
     return {
-      s: old ? 1 : Math.max(s, 0), here: Array.from(here), never: Array.from(never), marks, looks, tally, alone: stay(1), expected: this.once ** looks,
-      ends: Array.from({ length: 61 }, (_, i) => Math.round(MOST ** (i / 60))).filter((v, i, a) => v !== a[i - 1]).map((n) => [n, stay(1 / n) ** n]),
+      s: old ? 1 : Math.max(s, 0), here: Array.from(here), never: Array.from(never), marks, looks, tally, alone: stay(1), expected: this.patchy?.expected ?? this.once ** looks,
+      ends: this.ends,
+      mean: this.patchy?.mean ?? null,
       free: Array.from({ length: 81 }, (_, i) => [i / 80, stay(i / 80)]),
       between: Array.from({ length: 13 }, (_, i) => stay(i / 12 / looks)),
       golden: params.kind === "driven" ? null : Math.exp(-LASTS * qm.zeno.decay({ rate: 1, width: params.width, detuning: params.detuning }).golden),
-      back: params.kind === "driven" ? qm.zeno.population({ n: looks }) : null,
+      back: params.kind === "driven" ? this.patchy?.back ?? qm.zeno.population({ n: looks }) : null,
     };
   }
 }
 
 const decays = (p) => p.kind === "decay";
+/** What is left at the end of a round, for some numbers of looks from 1 to MOST. */
+function shares(left) {
+  return Array.from({ length: 61 }, (_, i) => Math.round(MOST ** (i / 60))).filter((v, i, a) => v !== a[i - 1]).map((n) => [n, left(n)]);
+}
 
 export default define({
   name: "zeno",
@@ -107,6 +158,9 @@ export default define({
     width: range("Width of the band it decays into", [0.2, 20, 0.2], 2, { text: (v) => `${v.toFixed(1)} Γ`, off: (p) => !decays(p) }),
     detuning: range("How far off its centre", [0, 10, 0.2], 0, { text: (v) => `${v.toFixed(1)} Γ`, off: (p) => !decays(p) }),
     atoms: choice("Atoms in each round", [100, 400, 1600, 6400].map((n) => [n, count(n)]), ATOMS, { advanced: true, whole: true, note: "Four times as many halve the scatter of each round's result." }),
+    miss: range("Looks that see nothing", [0, 100, 1], 0, {
+      advanced: true, text: (v) => `${Math.round(v)}%`, note: "A detector that sees nothing at a look leaves the atom alone, so what holds it is only the looks that work. The last look in a round always does.",
+    }),
   },
   presets: {
     "Freeze it": { kind: "driven", looks: 100 },
@@ -153,9 +207,9 @@ export default define({
                   : "These looks change next to nothing. The curve is flat only for as long as the band remembers the atom, and they come later than that. A decay that has settled into its steady rate cannot be slowed by looking."
             : "The band remembers the atom for a while, and for that long the decay has not settled into its steady rate. Looks inside that time keep sending it back to the slow start.",
       figure: [it ? percent(it.value) : "–", it ? `never left, ± ${(100 * it.error).toFixed(1)}%, from ${count(it.atoms)} atoms` : "never left, once the first round ends"],
-      key: `Share that never left, against looks in a round, from 1 to ${MOST}. Dots: rounds so far. Line: closed form.${decays(p) ? " Dashed: a decay with no memory, which no looking can change." : ""}`,
+      key: `Share that never left, against looks in a round, from 1 to ${MOST}. Dots: rounds so far. Line: ${p.miss ? "what to expect, summed over which looks fail" : "closed form"}.${decays(p) ? " Dashed: a decay with no memory, which no looking can change." : ""}`,
       rows: [
-        ["Closed form for this many looks", percent(expected)],
+        [p.miss ? "To expect for this many looks" : "Closed form for this many looks", percent(expected)],
         ["With one look, at the end", percent(alone)],
         ["In place at the last look, returns included", back === null ? null : `${it ? percent(it.back) : "–"}, expected ${percent(back)}`],
         ["Steady decay without memory", golden === null ? null : percent(golden)],
@@ -165,12 +219,12 @@ export default define({
   notes: [
     ["Driven atoms", "A steady resonant drive turns the atom over once in a round, so the chance to be in place falls as cos² of the elapsed angle. With N equal looks, it is found in place every time with probability cos²ᴺ(π/2N). Itano and others measured the populations at the end, which also count atoms that left and came back (Physical Review A 41, 2295, 1990)."],
     ["Decaying atoms", "The atom is coupled to a band with a Lorentz profile, for which the decay is known exactly. Γ is the rate for a wide band at its centre, and a round lasts 2/Γ. The width of the band is one over its memory. An atom found decayed stays so."],
-    ["What a look is", "An ideal, instant yes or no. Each answer is drawn at random with the quantum probability. Nothing disturbs the atom beyond the answer itself, and the answers need not be read by anyone. Whether looking slows a decay or speeds it up is worked out by Kofman and Kurizki, Nature 405, 546 (2000)."],
+    ["What a look is", "An ideal, instant yes or no. Each answer is drawn at random with the quantum probability. Nothing disturbs the atom beyond the answer itself, and the answers need not be read by anyone. In the advanced settings some looks can fail. The lines are then the mean over which ones do. Whether looking slows a decay or speeds it up is worked out by Kofman and Kurizki, Nature 405, 546 (2000)."],
   ],
 });
 
 function draw(c, { frame, w, h, theme, room }) {
-  const { here, never, marks, looks, s, free, between } = frame;
+  const { here, never, marks, looks, s, free, between, mean } = frame;
   const small = w < 620;
   const stacked = w < 1.2 * h;
   const gutter = small ? 14 : Math.min(48, 0.04 * w);
@@ -208,8 +262,8 @@ function draw(c, { frame, w, h, theme, room }) {
   polyline(c, free.map(([a, b]) => [x(a), y(b)]), theme.soft, 1.5, [5, 5]);
   // Looked at, it starts afresh on the same curve at every look.
   let kept = 1;
-  const steps = [];
-  for (let i = 0; i < looks; i++) {
+  const steps = mean ? mean.map(([a, b]) => [x(a), y(b)]) : [];
+  for (let i = 0; i < looks && !mean; i++) {
     between.forEach((v, j) => steps.push([x((i + j / 12) / looks), y(kept * v)]));
     kept *= between[12];
   }

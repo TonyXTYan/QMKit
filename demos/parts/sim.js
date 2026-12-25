@@ -145,6 +145,7 @@ export class Tunnelling extends Scene {
 
     // The edges of the walls along x, or a round pillar with an edge softened over about one cell.
     const edges = shape === "double" ? [0, size, size + gap, 2 * size + gap] : [0, size];
+    const level = shape === "well" ? -height : height;
     let V = new Float64Array(grid.size);
     if (height > 0 && shape === "pillar") {
       for (let i = 0; i < grid.nx; i++) {
@@ -156,7 +157,7 @@ export class Tunnelling extends Scene {
     } else if (height > 0) {
       const wall = new Float64Array(grid.nx);
       for (let e = 0; e < edges.length; e += 2) {
-        grid.gx.coverage(edges[e], edges[e + 1]).forEach((c, i) => (wall[i] += height * c));
+        grid.gx.coverage(edges[e], edges[e + 1]).forEach((c, i) => (wall[i] += level * c));
       }
       V = grid.product(wall, new Float64Array(grid.ny).fill(1));
     }
@@ -169,7 +170,7 @@ export class Tunnelling extends Scene {
     this.edges = shape === "pillar" ? [-size, size] : edges;
     this.expected = null;
     if (shape !== "pillar") {
-      const levels = edges.map((_, i) => (i % 2 === 0 ? height : 0));
+      const levels = edges.map((_, i) => (i % 2 === 0 ? level : 0));
       this.expected = averageT(px, qm.scatter.piecewise({ edges, V: [0, ...levels] }));
     }
   }
@@ -203,9 +204,9 @@ export const SLITS = {
 export class DoubleSlit extends Scene {
   /**
    * `flux`, unless null, puts a long solenoid inside the wall between the slits, in a sleeve the electron cannot enter: a flux
-   * in units of h/e, pointing up. The charge is −e, so in the units of h/q that QMKit takes it counts negative.
+   * in units of h/e, pointing up. `count` slits stand side by side when all are open, `separation` from each to the next. The charge is −e, so in the units of h/q that QMKit takes it counts negative.
    */
-  constructor({ k = 5, separation = 6, width = 1.2, open = "both", flux = null, beam = SLITS.sigma[1], grid: made = "usual", steps = 1, gpu = null } = {}) {
+  constructor({ k = 5, separation = 6, width = 1.2, open = "both", count = 2, flux = null, beam = SLITS.sigma[1], grid: made = "usual", steps = 1, gpu = null } = {}) {
     const { n, length, center, start, sigma, wall, height, screen, edge, tube } = SLITS;
     const fine = FINENESS[made];
     const dt = (SLITS.dt * steps) / fine;
@@ -213,8 +214,9 @@ export class DoubleSlit extends Scene {
     const px = qm.packets.freeGaussian({ sigma0: sigma[0], x0: start, k0: k });
     const py = qm.packets.freeGaussian({ sigma0: beam });
     const slits = [];
-    if (open !== "lower") slits.push([separation / 2 - width / 2, separation / 2 + width / 2]);
-    if (open !== "upper") slits.push([-separation / 2 - width / 2, -separation / 2 + width / 2]);
+    if (open === "both") for (let i = count - 1; i >= 0; i--) slits.push((i - (count - 1) / 2) * separation);
+    else slits.push(open === "upper" ? separation / 2 : -separation / 2);
+    slits.splice(0, slits.length, ...slits.map((y) => [y - width / 2, y + width / 2]));
     const solid = new Float64Array(grid.ny).fill(height);
     for (const [a, b] of slits) grid.gy.coverage(a, b).forEach((c, j) => (solid[j] -= height * c));
     // A thin absorbing edge on three sides; on the fourth, an absorbing layer that starts at the screen and is the detector.
@@ -459,9 +461,13 @@ export class SlitRun {
 }
 
 // --- quantum carpet -----------------------------------------------------------------------------------------------------------
-/** A packet in a box of width 1, as a sum of its energy eigenstates. `period` is the full revival time 2πħ/E₁. */
-export function carpetState({ start = "packet", x0 = 0.3, sigma = 0.05, momentum = 0, count = 100 } = {}) {
-  const well = qm.wells.infinite({ L: 1 });
+/**
+ * A packet in a box of width 1, as a sum of its energy eigenstates. `period` is the full revival time 2πħ/E₁. With `bend` the energies
+ * go as n²(1 − bend·n²) and no longer as n²: the kinetic energy of a fast particle grows less than p², as in a crystal's band.
+ */
+export function carpetState({ start = "packet", x0 = 0.3, sigma = 0.05, momentum = 0, count = 100, bend = 0 } = {}) {
+  const box = qm.wells.infinite({ L: 1 });
+  const well = bend ? { hbar: box.hbar, nMin: 1, psi: (n, x) => box.psi(n, x), energy: (n) => box.energy(n) * (1 - bend * n * n) } : box;
   const grid = qm.Grid.dirichlet({ n: 1023, xMin: 0, xMax: 1 });
   const psi = start === "flat"
     ? new Float64Array(grid.n).fill(1)
@@ -475,7 +481,7 @@ export function carpetState({ start = "packet", x0 = 0.3, sigma = 0.05, momentum
     kept += c.re ** 2 + c.im ** 2;
   }
   const state = qm.superpose({ basis: well, coeffs });
-  return { state, period: (2 * Math.PI) / well.energy(1), kept: kept / all };
+  return { state, period: (2 * Math.PI) / box.energy(1), kept: kept / all };
 }
 
 /** A carpet as something to look at: the clock counts revival periods, up to the `window` that shows. */
@@ -485,12 +491,12 @@ export class CarpetRun {
   constructor(params) {
     this.set(params, ["start"]);
   }
-  set({ start, place, width, push, window, terms }, changed) {
+  set({ start, place, width, push, window, terms, bend = 0 }, changed) {
     if (window !== this.end) {
       this.t *= window / (this.end ?? window); // the same place on the picture
       this.end = window;
     }
-    if (!this.made || changed.some((k) => k !== "window")) this.made = carpetState({ start, x0: place, sigma: width, momentum: push, count: terms });
+    if (!this.made || changed.some((k) => k !== "window")) this.made = carpetState({ start, x0: place, sigma: width, momentum: push, count: terms, bend: 1e-6 * bend });
     const { state, period } = this.made;
     this.map = carpetTexture(state, 0, window * period, CARPET.rows, CARPET.columns);
     return true;
@@ -583,7 +589,7 @@ export function atomicUnits() {
 
 /** One state of hydrogen, or two of them superposed, as the tables a picture is made from. States are [n, l, m]. */
 export class Atom {
-  constructor({ first = [2, 1, 0], second = null, share = 0.5 } = {}) {
+  constructor({ first = [2, 1, 0], second = null, share = 0.5, larmor = 0 } = {}) {
     const h = qm.hydrogen();
     const states = second ? [first, second] : [first];
     const size = second ? [Math.sqrt(1 - share), Math.sqrt(share)] : [1];
@@ -601,7 +607,7 @@ export class Atom {
     this.states = states;
     this.size = size;
     this.radius = Math.max(...states.map(([n, l]) => reach(n, l)));
-    this.energies = states.map(([n]) => h.energy(n));
+    this.energies = states.map(([n, , m]) => h.energy(n) + m * larmor); // in a magnetic field along z, which turns everything about z
     const gap = second ? Math.abs(this.energies[1] - this.energies[0]) : 0;
     this.period = gap ? (2 * Math.PI) / gap : null;
     this.turn = second ? this.energies[1] - this.energies[0] : 0;
@@ -653,6 +659,8 @@ export class Atom {
   }
 }
 
+/** The energy that a magnetic field of 1 T gives the electron's orbit for each unit of m, μ_B × 1 T, in units of the atom. */
+export const TESLA = 5.7883818060e-5 / 27.211386245988;
 /** The states a picture can be asked for, as [n, l, m]. */
 export const STATES = {
   "1s": [1, 0, 0], "2s": [2, 0, 0], "2p0": [2, 1, 0], "2p1": [2, 1, 1], "3p0": [3, 1, 0], "3d0": [3, 2, 0], "3d1": [3, 2, 1], "3d2": [3, 2, 2],
@@ -664,9 +672,9 @@ export class AtomRun {
   constructor(params) {
     this.set(params);
   }
-  set({ first, second, share }) {
+  set({ first, second, share, field = 0 }) {
     this.alone = second === "none" || second === first;
-    this.atom = new Atom({ first: STATES[first], second: this.alone ? null : STATES[second], share: share / 100 });
+    this.atom = new Atom({ first: STATES[first], second: this.alone ? null : STATES[second], share: share / 100, larmor: field * TESLA });
     return true;
   }
   seek(t) {
@@ -696,10 +704,19 @@ export class Qubit {
     this.v = qm.qubit.rotate(this.v, { omega: 2 * Math.PI * rabi, delta: 2 * Math.PI * detuning, phase, t: dt });
     this.t += dt;
   }
+  /** What it loses in a time dt to a bath that takes it to state 0 in about t1 and to random kicks that blur its phase in about tphi. */
+  fade(dt, { t1 = Infinity, tphi = Infinity }) {
+    const [down, blur] = [Math.exp(-dt / t1), Math.exp(-dt / (2 * t1) - dt / tphi)];
+    this.v = [this.v[0] * blur, this.v[1] * blur, 1 - (1 - this.v[2]) * down];
+  }
   get p1() {
     return qm.qubit.p1(this.v);
   }
 }
+/** The longest lifetimes that can be set, in µs, stand for a qubit that never fades. */
+export const LASTS = 100;
+const lives = ({ t1 = LASTS, tphi = LASTS }) => ({ t1: t1 < LASTS ? t1 : Infinity, tphi: tphi < LASTS ? tphi : Infinity });
+export const fades = (p) => Object.values(lives(p)).some(Number.isFinite);
 /** The drive through a sequence: `[length, on]` pieces. `along(t)` is the piece running at t and what is left of it. */
 export function sequence(mode, { rabi, wait, window }) {
   const quarter = 1 / (4 * rabi);
@@ -719,6 +736,31 @@ export function sequence(mode, { rabi, wait, window }) {
 }
 export const rabiCurve = ({ rabi, detuning }, t) => qm.qubit.rabi({ omega: 2 * Math.PI * rabi, delta: 2 * Math.PI * detuning, t });
 export const ramseyCurve = ({ rabi, wait }, detuning) => qm.qubit.ramsey({ omega: 2 * Math.PI * rabi, delta: 2 * Math.PI * detuning, wait });
+/**
+ * The same two for a qubit that fades, which have no short formula: turned and faded in turns, half a fade before and after, in steps so
+ * short that what is left out is below a thousandth. `rabiFading` gives [t, P₁] over the window, `ramseyFading` P₁ at the end of a run.
+ */
+function along(p, pieces, note = () => {}) {
+  const life = lives(p);
+  const qubit = new Qubit();
+  for (const [length, on] of pieces) {
+    const steps = Math.ceil(length / 0.02);
+    const dt = length / steps;
+    for (let i = 0; i < steps; i++) {
+      qubit.fade(dt / 2, life);
+      qubit.advance(dt, { rabi: on ? p.rabi : 0, detuning: p.detuning });
+      qubit.fade(dt / 2, life);
+      note(qubit);
+    }
+  }
+  return qubit.p1;
+}
+export function rabiFading(p) {
+  const out = [[0, 0]];
+  along(p, sequence("rabi", p).pieces, ({ t, p1 }) => out.push([t, p1]));
+  return out;
+}
+export const ramseyFading = (p, detuning) => along({ ...p, detuning }, sequence("ramsey", p).pieces);
 /** The share of `shots` measurements that find state 1. */
 export function measure(p, shots, random = Math.random) {
   let ones = 0;
@@ -740,13 +782,13 @@ export class BlochRun {
     this.held = null; // the phase of the drive a hand is on
     this.set(params, ["mode"]);
   }
-  set({ mode, rabi, detuning, wait, shots = BLOCH.shots, window = BLOCH.window }, changed) {
+  set({ mode, rabi, detuning, wait, shots = BLOCH.shots, window = BLOCH.window, t1, tphi }, changed) {
     const fresh = changed.includes("mode");
-    Object.assign(this, { mode, rabi, detuning, shots, window });
+    Object.assign(this, { mode, rabi, detuning, shots, window, life: fades({ t1, tphi }) ? lives({ t1, tphi }) : null });
     this.plan = mode === "hand" ? null : sequence(mode, { rabi, wait, window });
     if (mode === "ramsey") {
       if (fresh || changed.some((k) => k !== "detuning")) this.dots = [];
-      else this.#take(ramseyCurve({ rabi, wait }, detuning));
+      else this.#take(this.life ? ramseyFading({ rabi, wait, t1, tphi }, detuning) : ramseyCurve({ rabi, wait }, detuning));
     }
     if (mode !== "hand" || fresh) this.#restart();
     return true;
@@ -773,7 +815,9 @@ export class BlochRun {
     this.held = phase;
   }
   #turn(time, on, phase = 0) {
+    if (this.life) this.qubit.fade(time / 2, this.life);
     this.qubit.advance(time, { rabi: on ? this.rabi : 0, detuning: this.detuning, phase });
+    if (this.life) this.qubit.fade(time / 2, this.life);
     this.trail.push([...this.qubit.v, on]);
     this.history.push([this.qubit.t, this.qubit.p1]);
   }
@@ -812,12 +856,14 @@ export const BELL = { local: 2, quantum: 2 * Math.SQRT2, best: [0, 90, 45, 135] 
 
 /**
  * Spin pairs measured one at a time, each side choosing one of its two settings at random. Angles are a, a′, b, b′ in degrees. `wrong` is
- * the chance that a detector gives the other answer than it found, each by itself.
+ * the chance that a detector gives the other answer than it found, and `missed` the one that it sees nothing, each by itself. What the
+ * left one misses goes down as + and what the right one does as −, so that every pair counts, and none of it takes S down that need not.
  */
 export class BellRun {
-  constructor({ angles = BELL.best, visibility = 1, source = "quantum", wrong = 0 } = {}, { random = Math.random } = {}) {
+  constructor({ angles = BELL.best, visibility = 1, source = "quantum", wrong = 0, missed = 0 } = {}, { random = Math.random } = {}) {
     this.random = random;
     this.wrong = wrong;
+    this.missed = missed;
     this.due = 0;
     this.every = 1; // each pair whose number this divides is remembered in `latest`, for a picture to show it one by one
     this.latest = []; // { n, setting, outcome }, oldest first
@@ -827,8 +873,14 @@ export class BellRun {
     // Two wrong answers make a right agreement again, so of each agreement (1 − 2·wrong)² is left, just as if the pairs were that much worse.
     const kept = (1 - 2 * wrong) ** 2;
     this.expected = this.pairs.map(([p, q]) => (source === "quantum" ? qm.bell.correlation(p, q, visibility * kept) : kept * qm.bell.localCorrelation(p, q)));
+    // Each side alone is + half of the time, so a pair of which one half is missed agrees on average not at all, and one missed on both sides is always opposite.
+    this.expected = this.expected.map((E) => (1 - missed) ** 2 * E - missed ** 2);
     this.limit = qm.bell.chsh(this.expected);
-    this.chances = this.pairs.map(([p, q]) => Object.values(qm.bell.probabilities(p, q, visibility * kept)));
+    this.chances = this.pairs.map(([p, q]) => {
+      const [pp, pm, mp, mm] = Object.values(qm.bell.probabilities(p, q, visibility * kept));
+      const seen = 1 - missed;
+      return [seen * (pp + missed * mp), pm + missed * (pp + mm) + missed ** 2 * mp, seen ** 2 * mp, seen * (mm + missed * mp)];
+    });
     this.counts = this.pairs.map(() => [0, 0, 0, 0]); // ++, +−, −+, −−
     this.n = 0;
     this.history = [];
@@ -858,7 +910,7 @@ export class BellRun {
     } else {
       // Both carry one hidden direction, drawn at the source, and each side answers from it and its own setting alone.
       const way = hidden ?? 2 * Math.PI * random();
-      const [a, b] = this.pairs[setting].map((angle) => Math.cos(angle - way) > 0 !== (this.wrong > 0 && random() < this.wrong));
+      const [a, b] = this.pairs[setting].map((angle) => (Math.cos(angle - way) > 0 !== (this.wrong > 0 && random() < this.wrong)) || (this.missed > 0 && random() < this.missed));
       outcome = (a ? 0 : 2) + (b ? 1 : 0);
     }
     return { setting, outcome };
@@ -1031,9 +1083,11 @@ export const OBJECTS = {
 
 /** Pairs sent one at a time: one of each to the object and the detector behind it, the other to a camera. */
 export class GhostRun {
-  /** `source` is entangled, classical or thermal, `plane` position or momentum, and `delta` how close a pair's two places are. */
-  constructor({ source = "entangled", plane = "position", object = "F", delta = 0.12, spread = GHOST.spread, pixels = GHOST.pixels } = {}, { random = Math.random } = {}) {
+  /** `source` is entangled, classical or thermal, `plane` position or momentum, and `delta` how close a pair's two places are.
+   *  `dark` is the chance, for each pair, that the detector behind the object clicks though nothing came through. */
+  constructor({ source = "entangled", plane = "position", object = "F", delta = 0.12, spread = GHOST.spread, pixels = GHOST.pixels, dark = 0 } = {}, { random = Math.random } = {}) {
     const { reach } = GHOST;
+    this.dark = dark;
     this.random = random;
     this.pixels = pixels = Math.round(pixels);
     this.t = 0;
@@ -1055,17 +1109,20 @@ export class GhostRun {
     this.kept = new Float64Array(pixels * pixels);
     this.sent = 0;
     this.clicks = 0;
-    this.chance = this.pairs.click(plane, this.rects);
+    const through = this.pairs.click(plane, this.rects);
+    this.chance = through + (1 - through) * dark;
     // What the camera's kept photons tend to, per pair sent and pixel.
     const at = this.centres.map((v) => v / this.lens);
     const pixel = ((2 * reach) / pixels / this.lens) ** 2;
     this.expected = this.pairs.image(plane, this.rects, at, at).map((v) => v * pixel);
+    if (dark) this.pairs.beam(plane, at, at).forEach((v, i) => (this.expected[i] += dark * (v * pixel - this.expected[i])));
     // What each column would keep, per pair sent, if the clicks had nothing to do with the camera.
     const beam = this.pairs.beam(plane, at, at);
     this.byChance = at.map((_, i) => sum(beam, i * pixels, (i + 1) * pixels) * pixel * this.chance);
     // The share of kept photons whose partner had anything to do with them: the rest are there by chance.
     const share = (p) => p.weight * this.#passes(p.size);
     this.genuine = this.parts.reduce((s, p) => s + (p.cov === 0 ? 0 : share(p)), 0) / this.parts.reduce((s, p) => s + share(p), 0);
+    this.genuine *= through / this.chance;
     const real = this.parts.find((p) => p.cov !== 0);
     this.blur = real ? real.blur / Math.abs(real.slope) : null; // in the object's own scale
     this.upsideDown = Boolean(real && real.slope < 0);
@@ -1090,7 +1147,7 @@ export class GhostRun {
     const first = [size * a[0], size * a[1]];
     return {
       first, second: [slope * first[0] + blur * b[0], slope * first[1] + blur * b[1]],
-      click: this.object.some(([x0, x1, y0, y1]) => first[0] > x0 && first[0] < x1 && first[1] > y0 && first[1] < y1),
+      click: this.object.some(([x0, x1, y0, y1]) => first[0] > x0 && first[0] < x1 && first[1] > y0 && first[1] < y1) || (this.dark > 0 && random() < this.dark),
     };
   }
   /** Its clock counts pairs. */
