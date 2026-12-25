@@ -85,10 +85,11 @@ button:hover, .qmkit-buttons button:hover { border-color: var(--strong); }
 button[aria-pressed="true"], .qmkit-buttons button[aria-pressed="true"], .qmkit-buttons button.qmkit-main { background: var(--ink); color: var(--paper); border-color: var(--ink); }
 /* A demo's own page. On a wide window its picture stays at the left while the settings beside it scroll with the page. On a narrow one it stays at
    the top and they pass under it. So a setting never has to be changed out of sight of what it does. --head is the row of links, and --view
-   how much of a narrow window the picture keeps, by the kind of picture. */
-:root { --head: 49px; --view: 46svh; --side: clamp(260px, 38vw, 340px); }
-:root:has(.split > .tall), :root:has(.split > .weave), :root:has(.split > .desk) { --view: 52svh; }
-:root:has(.split > .full) { --view: 56svh; }
+   how much of a narrow window the picture keeps, by the kind of picture: more for
+   one that is worked in, or that has several parts. */
+:root { --head: 49px; --view: 50svh; --side: clamp(260px, 38vw, 340px); }
+:root:has(.split > .tall), :root:has(.split > .weave), :root:has(.split > .desk) { --view: 60svh; }
+:root:has(.split > .full) { --view: min(70svh, 100svh - var(--head) - 130px); }
 /* What the keyboard goes to comes out from under the picture. */
 @media (max-width: 999.98px) and (min-height: 540.02px) { :root:has(.split) { scroll-padding-top: calc(var(--head) + var(--view) + 12px); } }
 .split { padding-bottom: 0; }

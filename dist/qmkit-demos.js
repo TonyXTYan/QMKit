@@ -31136,6 +31136,7 @@ const nextOf = ({ orbit, level }) => ({ level: next(STRONGEST[orbit], level) });
 
 const it_ = define({
   name: "scars",
+  shape: "tall",
   title: "Quantum scars",
   tab: "Scars",
   kind: "educational",
