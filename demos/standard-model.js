@@ -19,7 +19,7 @@ import {
   AXIAL, CATCH, EVENTS, GAP, LIFE, MOMENTS, PION, RADIUS, betaAt, betaRate, caught, forms, grain, left, passed, peakOf, quarkLines, quarksOf, reach, reactor, thrown, waterLightYears,
 } from "./parts/nucleons.js";
 import { nucleons, pressNucleons } from "./parts/nucleon-view.js";
-import { gaugeText, loopsFrame, softText, tellLoops } from "./parts/loops-told.js";
+import { gaugeText, loopsFrame, magnetOn, softText, tellLoops, tellMagnet } from "./parts/loops-told.js";
 import { loopsSmall, loopsView, pressLoops } from "./parts/loops-view.js";
 import { NAMES, chain, chart, climb, draw, hand, masses, massOf, ofParticle, smooth, words } from "./parts/standard-model-view.js";
 
@@ -294,6 +294,7 @@ export class Model {
     const is = !free ? null : this.mine ? read(board, ([id, i]) => sides[`${id}:${i}`]) : { ...counts(this.boards[0]), ...FREE, complete: true, reaction: this.reaction, index: this.found.length };
     if (is) {
       is.of = is.reaction?.diagrams.length ?? 0;
+      is.magnet = this.mine && is.why === "loop" ? magnetOn(board) : null;
       delete is.reaction;
     }
     return {
@@ -645,7 +646,7 @@ const told = (it, on) => (it.width ? { value: total(it.width, on), text: (v) => 
 function tellSandbox(f, p) {
   const goal = goalOf(p.goal);
   const key = "Drag vertices from the tray. Pull a loose end to where it should go, press a line to cut it, and drag a vertex back to the tray to be rid of it. Each vertex and each line adds a factor to the equation: point at one, or press it, to see where it belongs. The small chart adds up the arrows of those you have found, for one choice of spins at 60°.";
-  if (!goal) return tellFree(f, key.split(" The small")[0]);
+  if (!goal) return tellFree(f, key.split(" The small")[0], p);
   const reaction = reactionOf(goal.ins, goal.outs);
   const n = reaction.diagrams.length;
   const on = reaction.diagrams.map((_, i) => f.found.includes(i));
@@ -687,8 +688,9 @@ const closing = (id) => ({
   pairs: "The neutrino's diagram alone gives over twice too much, and those of the photon and the Z take it back.", gluons: "Two of them would do for light. The third is there because gluons meet each other.",
   bhabha: "Forwards, the photon that passes between them wins by far.", bosons: "Leave out the Higgs and the rate rises with energy until it makes no sense. See that among the processes.", glue: "Nothing but gluons, and most of what happens when two protons meet.",
 }[id] ?? "");
-function tellFree(f, key) {
+function tellFree(f, key, p) {
   const { is } = f;
+  const magnet = is.magnet ? tellMagnet(is.magnet, p) : null;
   const outer = is.ins ? is.ins.length + is.outs.length : 0;
   const name = is.complete && is.ins.length && is.outs.length ? written(is.ins, is.outs) : null;
   const reaction = name && is.index !== null ? reactionOf(is.ins, is.outs) : null;
@@ -702,15 +704,17 @@ function tellFree(f, key) {
   else if (!is.vertices) story = "An empty board. Drag vertices up from the tray and pull their ends together.";
   else if (is.why === "pieces") story = `${is.pieces} pieces that do not hang together. Pull a loose end of one to the other.`;
   else if (is.why === "nothing") story = "Lines that point left come in, and lines that point right go out. This has only one of the two, so nothing can become of it by itself. Move a vertex to the other side.";
-  else if (is.why === "loop") story = `${is.loops === 1 ? "A loop." : `${is.loops} loops.`} What goes round can have any energy at all, and all of them count, so working it out means an integral. The lab does that for a few, under Processes.`;
+  else if (magnet) story = magnet.story;
+  else if (is.why === "loop") story = `${is.loops === 1 ? "A loop." : `${is.loops} loops.`} What goes round can have any energy at all, and all of them count, so working it out means an integral. The lab does that for the electron as a magnet, with one loop and with two, and for a few more under Processes.`;
   else if (is.why === "many") story = "So many lines on the outside are fine as a diagram, but the lab works out no number for it.";
   else if (never) story = `Every vertex is allowed, but ${name} does not happen: there is not enough mass on the left to make what is on the right.`;
   else if (is.ins.length + is.outs.length === 3 && is.ins.length === 2) story = `Allowed, but energy and momentum cannot both be kept unless the energy is just right. Such a piece is part of a larger diagram.`;
   else story = `${name}, one of ${is.of === 1 ? "one diagram" : `${is.of} diagrams`} without loops. Press the end of a loose arrow to make it another particle.`;
   return {
     story, key,
-    figure: [name ?? "–", name ? `${is.vertices} ${is.vertices === 1 ? "vertex" : "vertices"}, ${is.loops} ${is.loops === 1 ? "loop" : "loops"}` : "nothing to read yet"],
+    figure: magnet?.figure ?? [name ?? "–", name ? `${is.vertices} ${is.vertices === 1 ? "vertex" : "vertices"}, ${is.loops} ${is.loops === 1 ? "loop" : "loops"}` : "nothing to read yet"],
     rows: [
+      ...(magnet?.rows ?? []),
       ["Lines inside", is.vertices ? String(is.inner) : null], ["Lines outside", outer ? String(outer) : null],
       ["This diagram alone", it && !never ? (it.width ? `${unit(total(it.width, on), [[1, "GeV"], [1e-3, "MeV"], [1e-6, "keV"], [1e-9, "eV"]])}` : `${amount(total(it.sigma, on))} at ${energy(E)}`) : null],
       ["All of them together", it && !never && is.of > 1 ? (it.width ? unit(total(it.width), [[1, "GeV"], [1e-3, "MeV"], [1e-6, "keV"], [1e-9, "eV"]]) : `${amount(total(it.sigma))}${angles(it)}`) : null],
@@ -1009,12 +1013,12 @@ export default define({
   tell: (f, p) => ({ sandbox: tellSandbox, levels: tellLevel, processes: tellProcess, nucleons: tellNucleon, loops: tellLoops, vertices: tellVertex, particles: (_, q) => tellParticle(q) })[p.view](f, p),
   notes: [
     ["How a diagram becomes a number", `Each line that comes in or goes out brings a spinor or a polarisation, each vertex its rule, and each line inside a propagator. The lab multiplies them out as matrices for every combination of helicities, adds the diagrams, squares, and sums over angles. It finds the diagrams by itself too, by joining lines with vertices in every way there is. Masses are kept, and W and Z are in unitary gauge, where every line is a particle that exists.`],
-    ["The equation beside the diagram", "It is written as you draw. An outer line gives a spinor or a polarisation, a vertex its rule, a line inside a propagator, and matter is written against its arrow. A loose end has no factor yet, so its index stays open. Two diagrams in which two alike have changed places differ in sign, and that stands in front. A loop is an integral over its momentum: the lab writes it with its signs and with how often it counts, 1/2 for two gluons that can change places, but works out no number. This equation is of the one diagram on the board, and the rate needs the sum of all of them. Tests read these equations sign by sign, and all come to the lab's numbers to 13 digits."],
+    ["The equation beside the diagram", "It is written as you draw. An outer line gives a spinor or a polarisation, a vertex its rule, a line inside a propagator, and matter is written against its arrow. A loose end has no factor yet, so its index stays open. Two diagrams in which two alike have changed places differ in sign, and that stands in front. A loop is an integral over its momentum: the lab writes it with its signs and with how often it counts, 1/2 for two gluons that can change places, but does not work it out from there. This equation is of the one diagram on the board, and the rate needs the sum of all of them. Tests read these equations sign by sign, and all come to the lab's numbers to 13 digits."],
     ["The Lagrangian", "All 25 terms of it, once the Higgs field has settled: six say how each kind of particle travels, and nineteen what may meet what. Those that the diagram needs are bright, those that you have used before are paler. i times a term, with a wave put in for each field, is the rule of its vertex. A W, Z or F with two indices is made of slopes, as the electric and magnetic field are of A. For light and gluons the last part of the first term is a choice of gauge, and no rate depends on it. Neutrinos have no mass here, and the ghosts that gluon loops need are left out, as are terms that only count in empty space."],
     ["Why all diagrams are needed", "Light and gluons can be described in more than one way, and what happens must not depend on it. In the sandbox the lab tries that: it puts the momentum of a photon or gluon in place of its polarisation. All diagrams together then give 0. Some of them alone do not, so what they give means nothing by itself. Diagrams with W bosons hang together in the same way, and there it shows as a rate that grows without end."],
     ["What may meet what", "The tray has every vertex of the Standard Model, nineteen if one counts by kind. Lines join if they are the same particle, with the arrows of matter in line. Nothing else needs checking, because every vertex by itself keeps electric charge, colour, and the numbers of quarks and of leptons. In the sandbox quarks mix as they do in nature, so a W can turn u into d, s or b."],
     ["The levels", "A level asks for a particle, and every line that is loose in the end comes out on the right. The rate is that of the whole reaction, with all diagrams that have the same lines outside, because nature adds them all. Yours by itself is told beside it. A share of 30% of the best rate there is gives the second star, and 90% the third. The best was found by trying everything that a level allows, over its whole range of energies. Where something can go straight on, only angles with |cos θ| below 0.9 count. A decay is told as the time within which it would happen once if there were no other."],
-    ["Loops", "A diagram with a loop has a momentum in it that nothing fixes, and all its values count. Each loop makes a diagram smaller by a factor of about α/π, or α_s/π for gluons. The sandbox says when there is a loop and works out no number for it. Four processes have loops: there the lab uses the known results, and says from whom they are. The view called Loops goes further with one of them."],
+    ["Loops", "A diagram with a loop has a momentum in it that nothing fixes, and all its values count. Each loop makes a diagram smaller by a factor of about α/π, or α_s/π for gluons. The sandbox says when there is a loop. For an electron, a muon or a tau and one photon it also knows which diagram of its magnetism that is, and with one loop or two what it gives: pick Anything you like and draw one. Four processes have loops: there the lab uses the known results, and says from whom they are. The view called Loops goes further with one of them."],
     ["Two loops, one by one", "The lab has a formula for each of the seven, worked out from the rules by its own tests, for any gauge. The gauge says how light is written down: ξ = 1 is Feynman's, 0 Landau's. Mass and charge are taken as measured, and what the loops would change of them is taken off where it arises. Four of the seven are infinite by themselves, because of ever softer photons, so the photon is lent a tiny mass. Gauge and mass drop out of the sum, and only the sum was ever measured."],
     ["All the diagrams", "The lab pairs the ends of the photons in every way, leaves out what falls in two when one line is cut, and keeps each diagram once. Closed electron loops with an odd number of photons are left out, because going round the other way they cancel. That gives 1, 7, 72, 891 and 12,672, the numbers in the literature. Beyond five loops they are only counted (Cvitanović, Lautrup and Pearson, Physical Review D 18, 1939, 1978)."],
     ["Why the sum has to stop somewhere", "From n loops to one more, the number of diagrams grows by a factor of about 2n. A factor α/π for a loop cannot make up for that for ever. If all diagrams counted alike, the terms would grow again from about 214 loops on. In truth they cancel each other for the most part, so where it happens is not known. Freeman Dyson argued in 1952 that it must happen. Long before that, the sum is as good as anyone could wish."],

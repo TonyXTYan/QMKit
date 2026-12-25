@@ -7,6 +7,8 @@ import assert from "node:assert/strict";
 import { SEVEN, TWO, count, diagrams, digits, kindOfTwo, seven, spelled, turning } from "../../../demos/parts/loops.js";
 import { MOMENT } from "../../../demos/parts/rates.js";
 import { TALL, gridFor, laid, loopPlaces, packed, pressLoops, risen, sevenPlaces } from "../../../demos/parts/loops-view.js";
+import { magnetOn, tellMagnet } from "../../../demos/parts/loops-told.js";
+import { EMPTY } from "../../../demos/parts/feynman-sandbox.js";
 import { Run } from "../../../demos/kit/run.js";
 import demo from "../../../demos/standard-model.js";
 import { still } from "../../../demos/index.js";
@@ -177,4 +179,55 @@ test("every number of loops draws, at every size and in both looks", () => {
     const svg = still("standard-model", { params: { view: "loops", loops }, width, height, theme, picture });
     assert.ok(svg.length > 400 && !/NaN|undefined|Infinity/.test(svg));
   }
+});
+
+/** A diagram as a board of the sandbox, with its vertices called in another order. */
+const boardOf = ({ line, rings, to }, step = 1) => {
+  const n = to.length;
+  const id = (i) => `v${((i * step) % n) + 1}`;
+  const joins = Array.from({ length: line - 1 }, (_, i) => [[id(i), 1], [id(i + 1), 0]]);
+  rings.reduce((from, k) => {
+    for (let i = 0; i < k; i++) joins.push([[id(from + i), 1], [id(from + ((i + 1) % k)), 0]]);
+    return from + k;
+  }, line);
+  to.forEach((j, i) => j > i && joins.push([[id(j), 2], [id(i), 2]]));
+  const vertices = Array.from({ length: n }, (_, i) => ({ id: id(i), kind: "ffA", x: (i + 0.5) / n, y: 0.5 })).sort((a, b) => a.id.localeCompare(b.id));
+  return { ...EMPTY, vertices, joins };
+};
+test("the sandbox knows every diagram of the magnetism with up to four loops, however it was put together", () => {
+  for (const n of [1, 2, 3, 4]) diagrams(n).forEach((d, i) => assert.equal(magnetOn(boardOf(d, 2)).index, i, spelled(d)));
+  const all = diagrams(2).map((d) => magnetOn(boardOf(d, 3)).kind);
+  assert.deepEqual(all, diagrams(2).map(kindOfTwo));
+});
+
+test("and what is none of them: loops outside, an odd closed loop, another vertex", () => {
+  const board = (line, rings, to) => boardOf({ line, rings, to });
+  assert.equal(magnetOn(board(3, [], [1, 0, -1])).part, "outside", "a photon on the line that goes out");
+  assert.equal(magnetOn(board(1, [2], [1, 0, -1])).part, "outside", "a pair in the magnet's photon");
+  assert.equal(magnetOn(board(2, [3], [2, 3, 0, 1, -1])).part, "odd", "three photons on a closed loop");
+  const other = boardOf(diagrams(1)[0]);
+  assert.equal(magnetOn({ ...other, vertices: other.vertices.map((v, i) => (i ? v : { ...v, kind: "ffZ" })) }), null);
+  assert.equal(magnetOn({ ...other, joins: other.joins.slice(1) }), null, "in two pieces, or open");
+  const muon = magnetOn({ ...other, pins: { "v1:0": "m" } });
+  assert.equal(muon.who, "muon");
+});
+
+test("drawn by hand: the ladder gets its number, and the numbers follow the gauge", () => {
+  const run = new Run(demo, { view: "sandbox", goal: "free" });
+  [0.1, 0.3, 0.5, 0.7, 0.9].forEach((x, i) => run.act("put", "ffA", x, i % 2 ? 0.15 : 0.85, [900, 500]));
+  const { board } = run.frame;
+  const ids = board.vertices.map((v) => v.id);
+  const joined = (a, b) => run.frame.board.joins.some((j) => j.map(String).sort().join() === [a, b].map(String).sort().join());
+  for (let n = run.frame.board.joins.length; n > 0; n--) run.act("cut", 0); // whatever has joined by itself
+  for (const [a, i, b, j] of [[0, 1, 1, 0], [1, 1, 2, 0], [2, 1, 3, 0], [3, 1, 4, 0], [0, 2, 4, 2], [1, 2, 3, 2]]) {
+    run.act("join", [ids[a], i], [ids[b], j]);
+    assert.ok(joined([ids[a], i], [ids[b], j]), run.frame.note);
+  }
+  assert.equal(run.frame.is.magnet.kind, "ladder");
+  const told = demo.tell(run.frame, run.params);
+  assert.equal(told.figure[0], "0.7775");
+  assert.match(told.story, /One of the seven/);
+  assert.equal(tellMagnet(run.frame.is.magnet, { gauge: 3, soft: 1e-2 }).figure[0], "−0.1875");
+  run.act("cut", run.frame.board.joins.length - 1);
+  assert.equal(run.frame.is.magnet, null);
 });

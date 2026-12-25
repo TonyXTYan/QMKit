@@ -117,6 +117,25 @@ export function spelled({ line, rings, at, to }) {
   return text.slice(0, line).join("") + rings.map((k) => `(${text.slice(from, (from += k)).join("")})`).join("");
 }
 
+/**
+ * Which diagram of its number of loops this is, whatever its vertices are called: { n, index }, or null if it is none of them. `rings` are lists of vertices, in the way the electron
+ * goes round, `along` those on the electron line, and `mate` gives the vertex at the other end of a photon, or null for the magnet's.
+ */
+export function among({ along, rings, mate }) {
+  const magnet = (ring) => ring.findIndex((v) => mate.get(v) === null);
+  const sorted = rings.map((r) => (magnet(r) > 0 ? [...r.slice(magnet(r)), ...r.slice(0, magnet(r))] : r)).sort((a, b) => b.length - a.length || magnet(b) - magnet(a));
+  const all = [...along, ...sorted.flat()];
+  const n = (all.length - 1) / 2;
+  if (!Number.isInteger(n) || n < 1 || n > 5 || rings.some((r) => r.length % 2)) return null;
+  const place = new Map(all.map((v, i) => [v, i]));
+  const to = all.map((v) => (mate.get(v) === null ? -1 : place.get(mate.get(v))));
+  const fixed = sorted.findIndex((r) => magnet(r) === 0);
+  const same = (d, name) => d.to.every((j, i) => (to[name[i]] < 0 ? j === -1 : j === name.indexOf(to[name[i]])));
+  const names = [all.map((_, i) => i), ...(sorted.length ? namings(along.length, sorted.map((r) => r.length), fixed) : [])];
+  const index = diagrams(n).findIndex((d) => d.line === along.length && d.rings.join() === sorted.map((r) => r.length).join() && names.some((name) => same(d, name)));
+  return index < 0 ? null : { n, index };
+}
+
 // --- how many -------------------------------------------------------------------------------------------------------------------
 const FAR = 120;
 /**

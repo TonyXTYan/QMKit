@@ -195,7 +195,7 @@ The strong coupling runs with two loops from 0.118 at the mass of the $Z$. Unsta
 
 ## Loops
 
-A loop has a momentum that nothing fixes, so a diagram with one is an integral. The sandbox counts loops and works out none. Four processes have them, with known results, in `demos/parts/rates.js`, and the electron's magnetism has a view of its own.
+A loop has a momentum that nothing fixes, so a diagram with one is an integral. The sandbox counts loops and writes the integral. It has numbers for one kind: draw a diagram of the magnetism of an electron, a muon or a tau there, with nothing but photons, and it says which one it is and, with one loop or two, what it gives. Four processes have them, with known results, in `demos/parts/rates.js`, and the electron's magnetism has a view of its own.
 
 **The charge that runs.** A photon that carries $Q$ sees the charge through pairs that come and go,
 
@@ -301,7 +301,7 @@ One comparison is meant to differ. The rate of $W$ pairs lies 10 to 25% above th
 | `demos/parts/diagram-picture.js` | drawing a board or a vertex, large or as a stamp |
 | `demos/parts/collisions.js` | the ten processes |
 | `demos/parts/loops.js` | all diagrams with loops, how many there are, and what the seven of two loops give |
-| `demos/parts/loops-told.js`, `loops-view.js` | what the view of loops says, and its pictures |
+| `demos/parts/loops-told.js`, `loops-view.js` | what the view of loops says, its pictures, and which diagram a board of the sandbox is |
 | `demos/parts/nucleons.js` | protons and neutrons: which quark line runs where, and the numbers |
 | `demos/parts/nucleon-view.js` | the picture of them |
 | `demos/parts/standard-model-view.js` | the other pictures, and what a hand does |

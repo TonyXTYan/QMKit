@@ -306,7 +306,7 @@ is needed. `demos/kit/effects.js` makes the samples from sines, `mix()` there pu
 the worker. `tools/ahead.mjs` names all the scripts in the head of the page, so that they come at once. What few visits need is fetched when it is
 asked for: what makes films, and the library in Rust. So keep out of a lab's file whatever would bring another lab along. What two of them
 share goes in a file that is neither, as `demos/parts/slits.js` and `demos/parts/table.js` do. `mount("tunnelling")` from `demos/index.js`, and `dist/qmkit-demos.js`, still have every
-lab. `node tests/js/gallery.test.mjs` fails if a page grows past 280 KB of compressed scripts.
+lab. `node tests/js/gallery.test.mjs` fails if a page grows past 290 KB of compressed scripts.
 
 **The simulation** is any object with `t`, `advance(by)` and `frame()`. `frame()` returns plain data, which is all that pictures and
 `tell` ever see. It may also have

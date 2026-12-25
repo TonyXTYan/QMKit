@@ -89,7 +89,7 @@ const down = (n) => [...String(n)].map((d) => "₀₁₂₃₄₅₆₇₈₉"[d
 function told(e, long) {
   if (!e) return "";
   if (!e.done) return e.pieces.length ? long && e.parts ? "Not whole yet: what is loose has no factor, and its index stays open." : long ? "Only what comes in and goes out so far. A vertex and a line add a factor each." : "" : "";
-  if (e.loops) return `${long ? "A loop: its momentum ℓ can be anything, so all of it is added up. The lab writes this integral down but does not work it out." : "An integral over the loop. The lab does not work it out."}${e.ghosts && long ? " A loop of gluons also needs its ghosts, which are left out here." : ""}`;
+  if (e.loops) return `${long ? "A loop: its momentum ℓ can be anything, so all of it is added up. The lab writes this integral down, and has the result for a few." : "An integral over the loop. The lab has the result for a few."}${e.ghosts && long ? " A loop of gluons also needs its ghosts, which are left out here." : ""}`;
   if (e.of > 1) return long ? `This is one diagram of ${e.of}. For the rate the lab adds up all of them first, ${sum(e.of)}, and then squares.` : `One of ${e.of}. The rate is |${sum(e.of)}|².`;
   return e.of === 1 && long ? "The only diagram without loops, so the rate is |ℳ|²." : "";
 }

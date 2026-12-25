@@ -1,8 +1,9 @@
 // What the view of loops in the Standard Model lab shows at one moment, and says about it.
 
-import { SEVEN, TWO, count, diagrams, seven, turning } from "./loops.js";
+import { KINDS, SEVEN, TWO, among, count, diagrams, kindOfTwo, seven, turning } from "./loops.js";
 import { MOMENT } from "./rates.js";
-import { ALPHA } from "./standard-model.js";
+import { ALPHA, kindOf } from "./standard-model.js";
+import { solve } from "./feynman-sandbox.js";
 import { gridFor, risen, RISE } from "./loops-view.js";
 import { chosen } from "../kit/define.js";
 
@@ -77,6 +78,62 @@ export function tellLoops(f, p) {
     ],
   };
 }
+// --- in the sandbox -------------------------------------------------------------------------------------------------------------
+/**
+ * What a board has to do with the magnetism of an electron, a muon or a tau, or null: { who, loops } and
+ *   part   "outside" if a loop only sits on a line that comes in or goes out, "odd" for a closed loop with an odd number of photons
+ *   index  or else which of all diagrams with so many loops it is
+ *   kind   and with two loops, which of the seven
+ */
+export function magnetOn(board) {
+  const { vertices, joins } = board;
+  if (vertices.length < 3 || vertices.length % 2 === 0 || vertices.some((v) => v.kind !== "ffA")) return null;
+  const got = solve(board);
+  const who = got && kindOf(got[vertices[0].id][0]);
+  if (who?.kind !== "lepton" || !vertices.every((v) => kindOf(got[v.id][0]) === who)) return null;
+  const inner = new Set(vertices.map((v) => v.id));
+  const mates = new Map(joins.filter((j) => j.every(([id]) => inner.has(id))).flatMap(([a, b]) => [[a.join(), b], [b.join(), a]]));
+  const lone = [0, 1, 2].map((i) => vertices.filter((v) => !mates.has(`${v.id},${i}`)).map((v) => v.id));
+  if (lone.some((ends) => ends.length !== 1)) return null; // one that comes in, one that goes out, one photon
+  const seen = new Set();
+  const follow = (from) => {
+    const path = [];
+    for (let at = from; at && !seen.has(at); at = mates.get(`${at},1`)?.[0]) {
+      seen.add(at);
+      path.push(at);
+    }
+    return path;
+  };
+  const along = follow(lone[0][0]);
+  const rings = vertices.flatMap((v) => (seen.has(v.id) ? [] : [follow(v.id)]));
+  const it = { who: { e: "electron", m: "muon", l: "tau" }[who.id], loops: (vertices.length - 1) / 2 };
+  if (rings.some((r) => r.length % 2)) return { ...it, part: "odd" };
+  const found = among({ along, rings, mate: new Map(vertices.map((v) => [v.id, mates.get(`${v.id},2`)?.[0] ?? null])) });
+  if (!found) return { ...it, part: "outside" };
+  return { ...it, index: found.index, kind: found.n === 2 ? kindOfTwo(diagrams(2)[found.index]) : null };
+}
+const SAID = {
+  crossed: "the two photons cross", ladder: "one photon inside the other, and the magnet inside both", corner: "a photon that spans one corner of the other", self: "one photon inside the other, beside the magnet",
+  pair: "for a while the photon is a pair, matter and antimatter",
+};
+/** What the sandbox says of such a board: { story, figure, rows }. */
+export function tellMagnet(it, { gauge, soft }) {
+  const { who, loops, part, index, kind } = it;
+  const all = count(loops);
+  if (part === "odd") return { story: "This closed loop has an odd number of photons on it. The same loop run the other way round gives just the opposite, so the two take each other away and nobody counts them.", figure: ["0", "together with its mirror image"], rows: [] };
+  if (part) return { story: `The loops here do not go round the magnet, or not all of them. A part that hangs on a line outside by a single line belongs to that line: it is in the mass and the charge that are measured, or in the photon itself. So this is not one of the ${all === 1 ? "diagrams" : `${many(all)} diagrams`} of the magnetism.`, figure: null, rows: [] };
+  const name = `the ${who}'s magnetism`;
+  if (loops === 1) return { story: `One loop round the magnet: this is Schwinger's diagram of 1948, and the only one. It makes the ${who} a stronger magnet by a little over one part in a thousand.`, figure: ["α/2π", `= ${(ALPHA / (2 * PI)).toFixed(8)}, what it adds to ${name}`], rows: [] };
+  if (loops > 2) return { story: `This is number ${many(index + 1)} of the ${many(all)} diagrams with ${loops} loops for ${name}. The lab has no number for it alone, only for all of them together.`, figure: [`${many(index + 1)}`, `of ${many(all)} diagrams with ${loops} loops`], rows: who === "electron" ? [["All of them together", `${fixed(MOMENT[loops - 1][0], 3)} (α/π)${raised(loops)}`]] : [] };
+  const value = KINDS[kind].value(gauge, -Math.log(soft));
+  const twice = kind === "corner" || kind === "self";
+  return {
+    story: `One of the seven with two loops for ${name}: ${SAID[kind]}. ${kind === "pair" ? "It is the only one of them whose number is the same in every gauge." : `By itself its number depends on the gauge${twice ? " and on the tiny mass lent to the photon" : ""}.`} Only all seven together can be measured. See them side by side in the view called Loops.`,
+    figure: [fixed(value), kind === "pair" ? "times (α/π)², in every gauge" : `times (α/π)², in the gauge ξ = ${gaugeText(gauge)}`],
+    rows: [["In units of 1", power(value * (ALPHA / PI) ** 2)], ["Mass lent to the photon", twice ? softText(soft).replace("electron", who) : null], ["Its mirror image gives", twice ? "the same" : null], ["All seven together", `${fixed(TWO)} (α/π)²`]],
+  };
+}
+
 export const gaugeText = (v) => `${+v.toFixed(2)}${{ 0: ", Landau's", 1: ", Feynman's", 3: ", Yennie's" }[+v.toFixed(2)] ?? ""}`.replace("-", "−");
 export const softText = (v) => `1/${many(+(1 / v).toPrecision(2))} of the electron's`;
 
