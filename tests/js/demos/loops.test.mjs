@@ -154,7 +154,7 @@ test("the view: a press picks the number of loops, leaves one of the seven out, 
   const view = { set: (p) => asked.push(p), act: (...a) => asked.push(a) };
   const middle = ([x, y, w, h]) => ({ x: x + w / 2, y: y + h / 2 });
   const it = loopPlaces(state);
-  assert.ok(pressLoops(middle(it.tabs[4]), state, view));
+  assert.ok(demo.pictures.stage.hand.down(middle(it.tabs[4]), state, view), "a press on the picture gets there");
   assert.deepEqual(asked.pop(), { loops: 5 });
   assert.ok(pressLoops(middle(sevenPlaces(it.main)[0]), state, view));
   assert.deepEqual(asked.pop(), { diagrams: "1+2+3+4+5+6+7" });
