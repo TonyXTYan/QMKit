@@ -1,4 +1,4 @@
-"""Is every public function of the library in lean/coverage.md, and does every theorem that it names exist? Needs Python alone. compare.py runs it too."""
+"""Is every public function of the library in lean/coverage.md, and does every theorem that it and lean/standard-model.md name exist? Needs Python alone. compare.py runs it too."""
 
 import ast
 import os
@@ -56,9 +56,13 @@ def missing():
                 yield f"{t} is not in docs/proofs.md"
             elif "." in t and t.split(".", 1)[1] not in known.get(t.split(".")[0], ()):
                 yield f"{t} is not in lean/QMKitChecks"
+    with open(os.path.join(top, "lean", "standard-model.md"), encoding="utf-8") as file:
+        for name, t in re.findall(r"`([A-Z]\w+)\.([\w']+)`", file.read()):
+            if t not in known.get(name, ()):
+                yield f"{name}.{t} is not in lean/QMKitChecks"
 
 
 if __name__ == "__main__":
     wrong = list(missing())
-    print("\n".join(wrong) or "Every public function is in lean/coverage.md, and every theorem named there exists")
+    print("\n".join(wrong) or "Every public function is in lean/coverage.md, and every theorem named there and in lean/standard-model.md exists")
     sys.exit(bool(wrong))
