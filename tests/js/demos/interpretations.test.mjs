@@ -10,6 +10,8 @@ import { defaults } from "../../../demos/kit/define.js";
 import { Run, randomFrom } from "../../../demos/kit/run.js";
 import { still } from "../../../demos/kit/still.js";
 import { PASS, SCREEN, Stories, VIEWS, fired } from "../../../demos/interpretations.js";
+import { Phases, prior } from "../../../demos/parts/bets.js";
+import { branch, pile, stretch, weigh, within } from "../../../demos/parts/branches.js";
 import { SlitWave } from "../../../demos/parts/slit-paths.js";
 import * as qm from "../../../js/qmkit.js";
 
@@ -159,7 +161,17 @@ test("all four pictures have the same dots in the same places", () => {
   });
   assert.equal(seen[0].length, new Set(seen[0]).size);
   assert.ok(seen[0].length > 40);
-  for (const dots of seen) assert.deepEqual(dots, seen[0]);
+  // Many worlds alone is less tall, for what is below it, so places are compared as shares of the way from the first dot to the last.
+  const spread = (dots) => [0, 1].map((k) => {
+    const at = dots.map((d) => Number(d.split(" ")[k]));
+    const [lo, hi] = [Math.min(...at), Math.max(...at)];
+    return at.map((v) => (v - lo) / (hi - lo));
+  });
+  for (const [i, dots] of seen.entries()) {
+    if (VIEWS[i][0] !== "many-worlds") assert.deepEqual(dots, seen[0]);
+    assert.equal(dots.length, seen[0].length);
+    spread(dots).forEach((along, k) => along.forEach((v, n) => near(v, spread(seen[0])[k][n], 2e-4)));
+  }
 });
 
 test("a pass starts with one particle and later brings more, and a seed gives the same run however its time is cut up", () => {
@@ -181,11 +193,219 @@ test("Copenhagen's wave goes with the result, two others keep theirs, and QBism 
   assert.deepEqual(waves(3.65), [0, 1, 1, 0]);
 });
 
+test("all branches together: the piles by weight and by count are what a sum over every single branch gives", () => {
+  const { sums } = new Stories(settings(), { random: randomFrom(1) }).frame();
+  for (const [n, N] of [[3, 8], [4, 6], [9, 4]]) {
+    const weights = weigh(sums, n);
+    near(weights.reduce((a, b) => a + b, 0), 1, 1e-12);
+    const { bright, born, even } = branch(weights, new Int32Array(n));
+    const [byWeight, byCount] = [new Float64Array(N + 1), new Float64Array(N + 1)];
+    let all = 0;
+    // Every history of N dots, one after another, as a number with N digits in base n.
+    for (let code = 0; code < n ** N; code++) {
+      const tally = new Int32Array(n);
+      for (let i = 0, rest = code; i < N; i++, rest = Math.floor(rest / n)) tally[rest % n]++;
+      const it = branch(weights, tally);
+      assert.equal(it.dots, N);
+      byWeight[it.hits] += 10 ** it.log10;
+      byCount[it.hits] += 1 / n ** N;
+      all += 10 ** it.log10;
+    }
+    near(all, 1, 1e-9, "the weight of all branches");
+    for (const [found, p] of [[byWeight, born], [byCount, even]]) {
+      const { from, chances } = pile(N, p);
+      found.forEach((v, k) => near(chances[k - from] ?? 0, v, 1e-10, `${n} stretches, ${k} of ${N}`));
+    }
+    assert.ok(born > even && bright.some(Boolean));
+  }
+});
+
+test("branches near Born's rule get all the weight as the dots add up, and counted one each they do not", () => {
+  const { sums } = new Stories(settings(), { random: randomFrom(1) }).frame();
+  const { born, even } = branch(weigh(sums, 9), new Int32Array(9));
+  const share = (N, p) => within(pile(N, p), N, born, 0.1);
+  const grows = [10, 100, 1000, 100000].map((N) => share(N, born));
+  grows.forEach((v, i) => assert.ok(!i || v > grows[i - 1] - 1e-12));
+  assert.ok(grows[0] < 0.8 && grows[2] > 0.999);
+  assert.ok(share(1000, even) < 1e-3);
+  // The width goes as 1/√N.
+  for (const N of [100, 10000]) {
+    const { from, chances } = pile(N, born);
+    const wide = Math.sqrt(chances.reduce((s, v, i) => s + v * ((from + i) / N - born) ** 2, 0));
+    near(wide * Math.sqrt(N), Math.sqrt(born * (1 - born)), 1e-4);
+  }
+});
+
+test("another branch at a dot moves that dot in all four pictures, and the way back leads to the drawn ones", () => {
+  const n = 9;
+  const fresh = () => new Stories(settings(), { random: randomFrom(8) });
+  const [run, plain] = [fresh(), fresh()];
+  run.advance(4.95);
+  plain.advance(4.95);
+  const was = run.frame();
+  assert.equal(was.hits, 8);
+  const own = stretch(was.trail.at(-3), 12, n);
+  const to = (own + 4) % n;
+  run.turn(2, to, n);
+  const now = run.frame();
+  assert.equal(stretch(now.trail.at(-3), 12, n), to);
+  assert.equal(now.moved, 1);
+  // Only that dot is another one, on the screen, in the bars and in the tallies.
+  const differ = now.dots.reduce((s, v, i) => (v !== was.dots[i] ? [...s, i] : s), []);
+  assert.deepEqual(differ, [2 * 5]);
+  assert.equal(now.bins.reduce((a, b) => a + b, 0), 8);
+  // Its path in the pilot wave is another too, and still ends on the dot. The rest stay.
+  near(now.paths[5].at(-1)[1], now.trail.at(-3), 1e-5);
+  now.paths.forEach((path, i) => i !== 5 && assert.equal(path, was.paths[i]));
+  assert.ok(now.met === now.checked && now.checked === was.checked && now.crossed === 0);
+  // The agents have seen the dots of this branch: the same as if they had seen no others.
+  const phases = new Phases(run.wave, SCREEN.reach);
+  run.all.forEach((y) => phases.see(y));
+  phases.bets(prior({})).forEach((v, i) => near(run.phases.bets(prior({}))[i], v, 1e-12));
+  assert.notDeepEqual(now.bets.shown, was.bets.shown);
+  run.restore();
+  assert.deepEqual(run.frame(), was);
+  // What comes next does not depend on any of it.
+  run.turn(0, 1, n);
+  run.restore();
+  run.advance(2);
+  plain.advance(2);
+  assert.deepEqual(run.frame(), plain.frame());
+  // No such dot, no such branch.
+  const same = run.frame();
+  for (const [back, there] of [[99, 1], [0, -1], [0, 9]]) run.turn(back, there, n);
+  assert.deepEqual(run.frame(), same);
+});
+
+test("in many worlds alone a press on the end of a branch follows it, and so do the arrows", () => {
+  const { hand } = demo.pictures.stage;
+  const [params, acts, sets] = [settings({ show: "many-worlds" }), [], []];
+  const view = { act: (...it) => acts.push(it), set: (it) => sets.push(it) };
+  const state = { w: 1200, h: 720, room: 56, params, keep: { ends: [{ x: 900, y: 100, back: 0, to: 8 }, { x: 900, y: 140, back: 0, to: 7 }] }, frame: { newest: [0, 0.5] } };
+  const tap = (x, y) => (hand.down({ x, y }, state, view), hand.up({ x, y }, state, view));
+  tap(904, 135);
+  assert.deepEqual(acts, [["turn", 0, 7, 9]]);
+  hand.key("ArrowUp", state, view);
+  assert.deepEqual(acts[1], ["turn", 0, 5, 9]);
+  assert.equal(hand.key("a", state, view), false);
+  tap(300, 300);
+  assert.deepEqual(sets, [{ show: "all" }]);
+});
+
 test("the branches' weights add up to 1 however many are drawn", () => {
   const { sums } = new Stories(settings(), { random: randomFrom(1) }).frame();
   near(sums[0], 0, 1e-12);
   near(sums.at(-1), 1, 1e-9);
   assert.ok(sums.every((v, i) => !i || v >= sums[i - 1]));
+});
+
+test("in many worlds the bright branch ends at the height of the new dot, and the next landing splits it there", () => {
+  for (const branches of [3, 9, 25]) {
+    let before = null;
+    for (const time of [0.95, 1.95, 2.95, 3.95, 4.95]) {
+      const svg = still(demo, { params: { show: "many-worlds", branches }, seed: 4, time, width: 900, height: 500 });
+      const said = `${branches} branches, t = ${time}:`;
+      // The newest dot and the end of its branch are the two discs of this size, and the branch is the line that goes there.
+      const discs = [...svg.matchAll(/d="M([\d.]+) ([\d.]+)A3\.2 3\.2 /g)].map((m) => m.slice(1).map(Number));
+      assert.equal(discs.length, 2, said);
+      const [dot, end] = discs;
+      assert.ok(end[0] > dot[0] + 50, said);
+      near(end[1], dot[1], 0.011, said);
+      const [, from, to] = [...svg.matchAll(/d="M[\d.]+ ([\d.]+)L[\d.]+ ([\d.]+)"/g)].filter((m) => Math.abs(m[2] - end[1]) < 0.011).at(-1).map(Number);
+      near(to, end[1], 0.011, said);
+      if (before !== null && time < 3) near(from, before, 0.011, said); // later there is more than one dot in a pass
+      before = end[1];
+    }
+  }
+});
+
+test("an agent's bets follow Bayes's rule, worked out here the long way round", () => {
+  const wave = new SlitWave(settings());
+  const reach = SCREEN.reach;
+  const n = 1200;
+  const h = (2 * reach) / n;
+  const y = Float64Array.from({ length: n }, (_, i) => -reach + (i + 0.5) * h);
+  /** The chance per length on the screen when the upper slit's wave is turned by φ, from the library's packets. */
+  const turned = (angle) => {
+    const [low, high] = wave.centres.map((x0) => qm.packets.freeGaussian({ sigma0: wave.sigma, x0 }).psi(y, wave.end));
+    const [c, s] = [Math.cos(angle), Math.sin(angle)];
+    const p = y.map((_, i) => (low.re[i] + c * high.re[i] - s * high.im[i]) ** 2 + (low.im[i] + s * high.re[i] + c * high.im[i]) ** 2);
+    const all = p.reduce((a, b) => a + b, 0) * h;
+    return p.map((v) => v / all);
+  };
+  const angles = Array.from({ length: 90 }, (_, j) => (2 * Math.PI * (j + 0.3)) / 90);
+  const given = angles.map(turned);
+  const phases = new Phases(wave, reach);
+  const cells = [610, 455, 780, 602, 1010, 433, 590];
+  for (const first of [prior({}), prior({ sure: 6 }), prior({ sure: 3, phase: 1 })]) {
+    phases.clear();
+    for (let seen = 0; seen <= cells.length; seen++) {
+      const weights = angles.map((angle, j) => first(angle) * cells.slice(0, seen).reduce((p, i) => p * given[j][i], 1));
+      const sum = weights.reduce((a, b) => a + b, 0);
+      const bets = phases.chances(phases.bets(first), phases.parts(y));
+      for (const i of [3, 300, 555, 600, 700, 1111]) near(bets[i], weights.reduce((s, w, j) => s + w * given[j][i], 0) / sum, 1e-6, `after ${seen} dots`);
+      near(bets.reduce((a, b) => a + b, 0) * h, 1, 1e-4);
+      if (seen < cells.length) phases.see(y[cells[seen]]);
+    }
+  }
+});
+
+test("bets hang together: what an agent expects to bet after the next dot is what they bet now", () => {
+  const phases = new Phases(new SlitWave(settings()), SCREEN.reach);
+  const n = 600;
+  const h = (2 * SCREEN.reach) / n;
+  const places = Float64Array.from({ length: n }, (_, i) => -SCREEN.reach + (i + 0.5) * h);
+  const parts = phases.parts(places);
+  for (const first of [prior({}), prior({ sure: 6 })]) {
+    phases.clear();
+    phases.see(1.2);
+    const told = phases.told.slice();
+    const now = phases.bets(first);
+    const later = [0, 0, 0];
+    phases.chances(now, parts).forEach((p, i) => {
+      phases.told.set(told);
+      phases.see(places[i]);
+      phases.bets(first).forEach((v, k) => (later[k] += v * p * h));
+    });
+    now.forEach((v, k) => near(later[k], v, 1e-3));
+  }
+});
+
+test("two agents with different first bets come together over the same dots, near |ψ|², unless one has ruled the phase out", () => {
+  const run = new Stories(settings(), { random: randomFrom(11) });
+  const first = run.frame().bets;
+  assert.ok(first.apart > 0.2);
+  // Alice bets without fringes at first, with one top. Bob has a dark middle.
+  const tops = (bars) => bars.filter((v, i) => i && i < bars.length - 1 && v > bars[i - 1] && v >= bars[i + 1]).length;
+  assert.equal(tops(first.shown[0]), 1);
+  assert.ok(first.shown[1][24] < 0.3 * Math.max(...first.shown[1]));
+  run.advance(14);
+  const f = run.frame();
+  assert.ok(f.hits > 400 && f.bets.apart < 0.01, `${f.hits} dots, ${f.bets.apart} apart`);
+  const { bins, reach } = SCREEN;
+  const step = (2 * reach) / bins;
+  for (const bars of f.bets.shown) {
+    near(bars.reduce((a, b) => a + b, 0) * step, 1, 0.01);
+    const off = bars.reduce((s, v, i) => s + Math.abs(v * step - run.share(i * step - reach, (i + 1) * step - reach)) / 2, 0);
+    assert.ok(off < 0.05, `${off} from |ψ|²`);
+  }
+  // Someone who gives weight to phases near π only never gets there.
+  const some = new Stories(settings({ rate: "10" }), { random: randomFrom(11) });
+  some.advance(9);
+  const shut = (angle) => (Math.abs(angle - Math.PI) < 0.5 ? 1 : 0);
+  const middle = (who) => some.phases.chances(some.phases.bets(who), some.phases.parts(Float64Array.of(0)))[0];
+  assert.equal(some.phases.seen, 90);
+  assert.ok(middle(shut) < 0.2 * middle(prior({})), `${middle(shut)}, ${middle(prior({}))}`);
+  assert.ok(middle(prior({ sure: 6 })) > 0.9 * middle(prior({})));
+  // How sure Bob was can be changed on the way, as if it had been so from the start.
+  const [a, b] = [6, 2].map((sure) => new Stories(settings({ sure }), { random: randomFrom(5) }));
+  a.advance(3.8);
+  b.advance(3.8);
+  assert.notDeepEqual(a.frame().bets, b.frame().bets);
+  assert.equal(a.set({ ...settings(), sure: 2 }, ["sure"]), true);
+  assert.deepEqual(a.frame().bets, b.frame().bets);
+  // One slit has no phase to be unsure of.
+  near(new Stories(settings({ open: "upper" }), { random: randomFrom(1) }).frame().bets.apart, 0, 1e-12);
 });
 
 test("a press on a picture shows it alone, and another brings all four back", () => {
