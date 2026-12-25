@@ -25,7 +25,7 @@ jobs:
     strategy:
       fail-fast: false # one failure should not hide another
       matrix:
-        part: [library, demos, pulses, reference] # with julia below, every part of check_all.sh that needs no licence
+        part: [library, demos, settings, pulses, reference] # with julia below, every part of check_all.sh that needs no licence
     steps:
       - uses: actions/checkout@v7
         with:
