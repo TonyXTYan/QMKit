@@ -153,7 +153,7 @@ Five SymPy scripts in [`tests/symbolic/`](../tests/symbolic) run with the other 
   energy, sound and what the loop does to it, the limits on the step and on the loop, the camera's heat, noise and gains, the budget between scales, the spectra at any wave number, a
   vortex's spectrum, other ways to damp, and a vortex between round walls.
   `fluid.wls` does most of it once more in the Wolfram Language.
-- `standard-model.py` derives the rules of $W$, $Z$, photon and Higgs from the Lagrangian, and with them and traces of $\gamma$ matrices works out ten reactions of [the Standard Model lab](../docs/standard-model.md) a second time, every interference included. `standard-model.wls` derives the textbook formulas that the lab's own tests use.
+- `standard-model.py` derives the rules of $W$, $Z$, photon and Higgs from the Lagrangian, and with them and traces of $\gamma$ matrices works out ten reactions of [the Standard Model lab](../docs/standard-model.md) a second time, every interference included. `standard-model-equations.py` reads the equations and the Lagrangian that the lab writes beside a diagram, and works them out. `standard-model.wls` derives the textbook formulas that the lab's own tests use.
 
 The Wolfram paclet's own tests have a few of the same formulas by another route, such as the best force from `RiccatiSolve`. They are a second opinion: nothing here rests on them.
 
@@ -190,6 +190,7 @@ python3 tests/symbolic/monitor.py         # the step of `lindblad.monitor`; need
 python3 tests/symbolic/fluid.py           # the formulas of the quantum fluid; needs SymPy and NumPy
 python3 tests/symbolic/hofstadter.py      # the formulas of the Hofstadter lab; needs SymPy
 python3 tests/symbolic/standard-model.py  # the diagrams of the Standard Model lab; needs SymPy, NumPy and Node
+python3 tests/symbolic/standard-model-equations.py  # the equations that it writes; needs NumPy and Node
 ```
 
 `bridge/model.py` is the Lean definitions written out in NumPy by hand, and so is each `_model.py` in `bridge/parts/`, which goes with the cases beside it. If a definition changes in one, change it in the other.

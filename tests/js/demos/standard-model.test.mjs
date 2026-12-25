@@ -13,6 +13,8 @@ import { GOALS, boardFor, counts, goalOf, join, laidOut, reachOut, read, solve, 
 import { LEVELS, STARS, drawnOut, hits, levelOf, rateOf, standing, starsFor, startOf } from "../../../demos/parts/diagram-levels.js";
 import { OPAL, PROCESSES, REACTIONS, arrowsOf, byAngle, cardsOf, curves, namesOf, rate, ratio } from "../../../demos/parts/collisions.js";
 import { drawBoard, geometry, under } from "../../../demos/parts/diagram-picture.js";
+import { LAGRANGIAN, equationOf } from "../../../demos/parts/diagram-equation.js";
+import { alike } from "../../../demos/parts/equation-sheet.js";
 import { galleryPlaces, mapPlaces, sandboxPlaces, smooth } from "../../../demos/parts/standard-model-view.js";
 import * as nucleons from "../../../demos/parts/nucleons.js";
 import { nucleonPlaces } from "../../../demos/parts/nucleon-view.js";
@@ -669,4 +671,111 @@ test("the sandbox's sums are those of the core", () => {
   const r = reactionOf(goal.ins, goal.outs);
   near(total(worth(r, null).width), total(width(r, fitting(r, 0.1, running))), 1e-9);
   assert.equal(worth(reactionOf(["e"], ["m", "ve", "vm~"]), null)?.width.reduce((a, b) => a + b, 0) ?? 0, 0, "an electron does not fall apart");
+});
+
+// --- the equation beside the diagram ----------------------------------------------------------------------------------------------
+const written = (e) => e.pieces.map((p) => p.text ?? `${p.pre ?? ""}{${p.top}}{${p.low}}`).join(" ");
+const free = (kinds, joins, pins = {}) => ({ ports: [], pins, vertices: kinds.map((kind, i) => ({ id: `v${i + 1}`, kind, x: (i + 1) / (kinds.length + 1), y: 0.5 })), joins });
+
+test("the equation of a diagram, piece by piece", () => {
+  const { ins, outs } = goalOf("muons");
+  const r = reactionOf(ins, outs);
+  const light = equationOf(laidOut(r, 0));
+  assert.equal(written(light), "v̄(p₂) (i e γ^μ) u(p₁) {−i g_μν}{q²} ū(p₃) (i e γ^ν) v(p₄)");
+  assert.deepEqual([light.n, light.of, light.done, light.where.map((q) => q.text)], [1, 3, true, ["q = p₁ + p₂"]]);
+  // Every line and every vertex has its factor, and says so, in every diagram that the lab knows. Their numbers are checked in tests/symbolic/standard-model-equations.py.
+  for (const g of GOALS) {
+    const reaction = reactionOf(g.ins, g.outs);
+    reaction.diagrams.forEach((d, i) => {
+      const board = laidOut(reaction, i);
+      const e = equationOf(board);
+      const higgs = board.joins.filter(([a, b]) => [a, b].some(([id]) => board.ports.find((p) => p.id === id)?.code === "H")).length;
+      assert.equal(new Set(e.pieces.filter((p) => p.of?.vertex).map((p) => p.of.vertex)).size, board.vertices.length);
+      assert.equal(new Set(e.pieces.filter((p) => p.of && "line" in p.of).map((p) => p.of.line)).size, board.joins.length - higgs, `${g.id} ${i}`);
+      assert.equal(e.n, i + 1);
+      assert.equal(e.pieces.some((p) => p.why === "swap"), d.sign !== reaction.diagrams[0].sign);
+      assert.equal(Object.keys(e.momenta.lines).length, board.joins.length);
+    });
+  }
+});
+test("an equation grows with the drawing, and what is loose has no factor", () => {
+  const start = boardFor(goalOf("muons"));
+  const none = equationOf(start);
+  assert.ok(!none.done && none.pieces.length === 4 && none.pieces.every((p) => p.wait));
+  const one = reachOut({ ...start, vertices: [{ id: "v1", kind: "ffZ", x: 0.3, y: 0.5 }] }, "v1", [600, 300]).board;
+  const e = equationOf(one);
+  assert.equal(written({ pieces: e.pieces.filter((p) => !p.wait) }), "v̄(p₂) (−i (g/cos θ) γ^μ (−½ P_L + sin²θ)) u(p₁)");
+  assert.equal(e.pieces.filter((p) => p.wait).length, 2);
+  assert.ok(!e.done && e.open === 1);
+  const lone = equationOf({ ...boardFor(goalOf("glue")), vertices: [{ id: "v1", kind: "ffA", x: 0.5, y: 0.5 }] });
+  assert.equal(lone.pieces.filter((p) => p.text === "…").length, 2, "both ends of a line of matter are open");
+});
+test("loops: integrals, signs, and lines that can change places", () => {
+  const of = (board, left = ["v1"]) => equationOf(board, ([id]) => (left.includes(id) ? "in" : "out"));
+  const twice = [[["v1", 0], ["v2", 0]], [["v1", 1], ["v2", 1]]];
+  const share = (e) => +(e.pieces.find((p) => p.why === "same")?.low ?? 1);
+  assert.equal(share(of(free(["ggg", "ggg"], twice))), 2);
+  assert.ok(of(free(["ggg", "ggg"], twice)).ghosts);
+  assert.equal(share(of(free(["HHH", "HHH"], twice))), 2);
+  assert.equal(share(of(free(["ZZH", "ZZH"], twice))), 2);
+  assert.equal(share(of(free(["WWH", "WWH"], [[["v1", 0], ["v2", 1]], [["v1", 1], ["v2", 0]]]))), 1);
+  assert.equal(share(of(free(["HHHH", "HHHH"], [0, 1, 2].map((i) => [["v1", i], ["v2", i]])))), 6);
+  assert.equal(share(of(free(["ZZHH", "ZZHH"], [0, 1, 2].map((i) => [["v1", i], ["v2", i]])))), 2);
+  const pair = of(free(["ffA", "ffA"], [[["v1", 0], ["v2", 1]], [["v1", 1], ["v2", 0]]]));
+  assert.equal(share(pair), 1);
+  assert.match(written(pair), /^∫\{d⁴ℓ\}\{\(2π\)⁴\} \(−1\) Tr \[ \(i e γ\^μ\) .* \] /u);
+  assert.deepEqual([pair.loops, pair.closed, pair.where.map((q) => q.text)], [1, 1, ["q = ℓ − p₁"]]);
+  assert.equal(written(of(free(["ggg", "ggg"], twice))).match(/f\^/gu).length, 2);
+});
+test("the Lagrangian grows as terms are used, and has 25", () => {
+  assert.equal(LAGRANGIAN.length, 25);
+  assert.equal(new Set(LAGRANGIAN.map((t) => t.id)).size, 25);
+  const model = demo.simulate({ ...new Run(demo, { view: "sandbox", goal: "muons" }).params });
+  assert.deepEqual(model.frame().used.terms, [], "what the lab shows by itself is not yours");
+  model.put("ffA", 0.3, 0.5, [600, 300]);
+  assert.deepEqual([...model.frame().used.terms].sort(), ["A", "f", "ffA"]);
+  model.clear();
+  model.put("ffZ", 0.3, 0.5, [600, 300]);
+  assert.deepEqual([...model.frame().used.terms].sort(), ["A", "Z", "f", "ffA", "ffZ"]);
+  assert.deepEqual(model.frame().used.matter, ["e", "m"]);
+});
+test("the sheet stands beside the board or under it, and pointing at a piece finds its line", () => {
+  const params = { ...new Run(demo, { view: "sandbox", goal: "pairs" }).params };
+  for (const [w, h] of [[1300, 760], [1000, 640], [760, 560], [390, 470], [340, 420]]) {
+    const model = demo.simulate(params);
+    model.seek(0.1);
+    model.take();
+    const board = laidOut(reactionOf(["e", "e~"], ["W-", "W+"]), 1);
+    model.board = board;
+    model.move(board.vertices[0].id, board.vertices[0].x, board.vertices[0].y, [600, 300]);
+    const state = { frame: model.frame(), params, t: 0.2, w, h, theme: themes.light, keep: {}, hands: true, still: false, head: 0, room: 0, ratio: 1 };
+    const it = sandboxPlaces(state);
+    assert.ok(it.paper[0] >= 0 && it.paper[0] + it.paper[2] <= w && it.paper[1] + it.paper[3] <= it.tray[1] && it.board[2] > 0.5 * min(w, 700) && it.board[3] > 80, `${w} × ${h}: ${it.board}`);
+    demo.pictures.stage.draw?.(new Recorder("t"), state);
+    demo.pictures.stage.still(new Recorder("t"), state);
+    const { sheet } = state.keep;
+    for (const [[x, y, wide, high]] of sheet) assert.ok(x >= it.paper[0] - 1 && x + wide <= it.paper[0] + it.paper[2] + 1 && y >= it.paper[1] - 1 && y + high <= it.paper[1] + it.paper[3] + 1, `${w} × ${h}`);
+    assert.equal(new Set(sheet.filter(([, of]) => of.vertex).map(([, of]) => of.vertex)).size, 2, `${w} × ${h}: all of the equation is there`);
+    const { hand } = demo.pictures.stage;
+    const [box, of] = sheet.find(([, q]) => q.vertex === board.vertices.find((v) => v.kind === "WWZ").id);
+    const p = { x: box[0] + box[2] / 2, y: box[1] + box[3] / 2 };
+    assert.ok(hand.over(p, state) && !hand.over(p, state));
+    assert.deepEqual(state.keep.over, of);
+    const geo = geometry(state.frame.board, it.field);
+    assert.deepEqual([...alike(of, geo).terms], ["WWZ"]);
+    assert.ok(hand.down(p, state, { act: assert.fail, set: assert.fail }));
+    assert.deepEqual(state.keep.pick, of);
+    // and the other way round
+    const [x, y] = geo.lines.find((l) => !l.outer).way.at(0.5);
+    hand.over({ x, y }, state);
+    assert.equal(state.keep.over.line, geo.lines.find((l) => !l.outer).n);
+    assert.ok(hand.leave(null, state) && !state.keep.over);
+    if (it.beside) assert.equal(new Set(sheet.filter(([, q]) => q.term).map(([, q]) => q.term)).size, 25, `${w} × ${h}`);
+    else {
+      const page = sheet.find(([, q]) => q.page === "lagrangian")[0];
+      hand.down({ x: page[0] + 5, y: page[1] + 5 }, state, { act: assert.fail, set: assert.fail });
+      demo.pictures.stage.still(new Recorder("t"), state);
+      assert.equal(new Set(state.keep.sheet.filter(([, q]) => q.term).map(([, q]) => q.term)).size, 25, `${w} × ${h}, open`);
+    }
+  }
 });

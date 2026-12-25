@@ -13,6 +13,7 @@ import {
   OPAL, PROCESSES, REACTIONS, SHARES, arrowsOf, byAngle, cardsOf, chargeCurve, curves, goalArrows, lightArrows, lightCurve, momentGaps, moment, namesIn, namesOf, rate, ratio, ratioCurves, shareCurves, shifts, titleOf,
 } from "./parts/collisions.js";
 import { LEVELS, STARS, aim, dock, drawnOut, levelOf, rateOf, shareOf, standing, starsFor, startOf } from "./parts/diagram-levels.js";
+import { termsOf } from "./parts/diagram-equation.js";
 import { drawKey, geometry, sidesOf } from "./parts/diagram-picture.js";
 import {
   AXIAL, CATCH, EVENTS, GAP, LIFE, MOMENTS, PION, RADIUS, betaAt, betaRate, caught, forms, grain, left, passed, peakOf, quarkLines, quarksOf, reach, reactor, thrown, waterLightYears,
@@ -90,6 +91,7 @@ const lasts = (board) => board.vertices.length * PER.come + PER.stay;
 export class Model {
   t = 0;
   won = {}; // the best of each level: { stars, share, name, E }
+  used = { terms: [], matter: [] }; // of the Lagrangian, in all that was put together in the sandbox
   constructor(params) {
     this.params = params;
     this.#open();
@@ -138,6 +140,10 @@ export class Model {
     this.past.push(this.board);
     Object.assign(this, { board, note });
     if (this.level) this.#weigh();
+    else {
+      const now = termsOf(board);
+      this.used = Object.fromEntries(Object.entries(this.used).map(([k, had]) => [k, [...new Set([...had, ...now[k]])]]));
+    }
     if (!this.goal) return;
     const is = read(board);
     if (!is.complete) return;
@@ -282,6 +288,7 @@ export class Model {
       delete is.reaction;
     }
     return {
+      equation: this.params.equation === "on", used: this.used,
       board, sides, is, title: free ? "" : written(this.goal.ins, this.goal.outs), slots: free ? 0 : this.boards.length, stamps: free ? [] : this.boards, found: free ? [] : shown?.found ?? this.found, given: this.given, done: free ? null : shown?.done ?? this.done,
       arrows: free ? null : goalArrows(this.goal), names: free ? null : namesIn(this.reaction),
       mine: this.mine, note: this.mine ? this.note : "", fly: this.fly, showing: Boolean(this.script), back: this.past.length > 0,
@@ -626,7 +633,7 @@ const told = (it, on) => (it.width ? { value: total(it.width, on), text: (v) => 
 
 function tellSandbox(f, p) {
   const goal = goalOf(p.goal);
-  const key = "Drag vertices from the tray. Pull a loose end to where it should go, press a line to cut it, and drag a vertex back to the tray to be rid of it. The small chart adds up the arrows of those you have found, for one choice of spins at 60°.";
+  const key = "Drag vertices from the tray. Pull a loose end to where it should go, press a line to cut it, and drag a vertex back to the tray to be rid of it. Each vertex and each line adds a factor to the equation: point at one, or press it, to see where it belongs. The small chart adds up the arrows of those you have found, for one choice of spins at 60°.";
   if (!goal) return tellFree(f, key.split(" The small")[0]);
   const reaction = reactionOf(goal.ins, goal.outs);
   const n = reaction.diagrams.length;
@@ -908,6 +915,7 @@ export default define({
   params: {
     view: choice("View", [["sandbox", "Sandbox"], ["levels", "Levels"], ["processes", "Processes"], ["nucleons", "Protons"], ["vertices", "Vertices"], ["particles", "Particles"]], "sandbox"),
     goal: choice("Find all diagrams of", [...GOALS.map((g) => [g.id, written(g.ins, g.outs)]), ["free", "Anything you like"]], "muons", { when: (p) => p.view === "sandbox" }),
+    equation: choice("Equation and Lagrangian", [["on", "Show"], ["off", "Hide"]], "on", { look: true, when: (p) => p.view === "sandbox" }),
     level: choice("Level", LEVELS.map((l, i) => [l.id, `${i + 1}. ${l.name}`]), LEVELS[0].id, { when: (p) => p.view === "levels", brings: (id) => ({ tune: levelOf(id).start ?? 40 }) }),
     tune: range("Energy of the two together", [0.001, 3000, 0.00001], LEVELS[0].start, {
       log: true, exact: true, unit: "GeV", text: tuned, when: (p) => p.view === "levels" && levelOf(p.level).span !== null, limits: ({ level }) => levelOf(level).span ?? [20, 300],
@@ -968,7 +976,7 @@ export default define({
   },
   pictures: {
     stage: canvas((c, state) => (state.params.view === "nucleons" ? nucleons : draw)(c, { ...state, plot: (c, box, theme) => (state.params.view === "nucleons" ? nucleonChart : plot)(c, box, theme, state.frame, state.params) }), {
-      label: "Feynman diagrams. In the sandbox, vertices from a tray are dragged onto a board, where their lines join to a diagram, and the diagrams found stand in a row at the top. Other views show the diagrams of a process beside the arrows they add and a chart of the rate against energy, protons and neutrons as three quark lines, all vertices of the Standard Model, and its seventeen particles.",
+      label: "Feynman diagrams. In the sandbox, vertices from a tray are dragged onto a board, where their lines join to a diagram, and the diagrams found stand in a row at the top. Beside it stand the equation of the diagram and the Lagrangian, with the terms that it needs lit up. Other views show the diagrams of a process beside the arrows they add and a chart of the rate against energy, protons and neutrons as three quark lines, all vertices of the Standard Model, and its seventeen particles.",
       hand: { ...hand, down: (p, state, view) => (state.params.view === "nucleons" ? pressNucleons : hand.down)(p, state, view) },
     }),
     chart: canvas(second, { label: "In the sandbox, what each kind of line stands for, and then the arrows of the diagrams found so far, end to end. For a process, the rate against the angle at which a particle leaves. For the vertices, what each kind of line stands for, and for the particles all masses on one axis." }),
@@ -982,6 +990,8 @@ export default define({
   tell: (f, p) => ({ sandbox: tellSandbox, levels: tellLevel, processes: tellProcess, nucleons: tellNucleon, vertices: tellVertex, particles: (_, q) => tellParticle(q) })[p.view](f, p),
   notes: [
     ["How a diagram becomes a number", `Each line that comes in or goes out brings a spinor or a polarisation, each vertex its rule, and each line inside a propagator. The lab multiplies them out as matrices for every combination of helicities, adds the diagrams, squares, and sums over angles. It finds the diagrams by itself too, by joining lines with vertices in every way there is. Masses are kept, and W and Z are in unitary gauge, where every line is a particle that exists.`],
+    ["The equation beside the diagram", "It is written as you draw. An outer line gives a spinor or a polarisation, a vertex its rule, a line inside a propagator, and matter is written against its arrow. A loose end has no factor yet, so its index stays open. Two diagrams in which two alike have changed places differ in sign, and that stands in front. A loop is an integral over its momentum: the lab writes it with its signs and with how often it counts, 1/2 for two gluons that can change places, but works out no number. This equation is of the one diagram on the board, and the rate needs the sum of all of them. Tests read these equations sign by sign, and all come to the lab's numbers to 13 digits."],
+    ["The Lagrangian", "All 25 terms of it, once the Higgs field has settled: six say how each kind of particle travels, and nineteen what may meet what. Those that the diagram needs are bright, those that you have used before are paler. i times a term, with a wave put in for each field, is the rule of its vertex. W⁺_μν is ∂_μW⁺_ν − ∂_νW⁺_μ, and likewise for the others. For light and gluons the part (∂A)² is a choice of gauge that no rate depends on. Neutrinos have no mass here, and the ghosts that gluon loops need are left out, as are terms that only count in empty space."],
     ["Why all diagrams are needed", "Light and gluons can be described in more than one way, and what happens must not depend on it. In the sandbox the lab tries that: it puts the momentum of a photon or gluon in place of its polarisation. All diagrams together then give 0. Some of them alone do not, so what they give means nothing by itself. Diagrams with W bosons hang together in the same way, and there it shows as a rate that grows without end."],
     ["What may meet what", "The tray has every vertex of the Standard Model, nineteen if one counts by kind. Lines join if they are the same particle, with the arrows of matter in line. Nothing else needs checking, because every vertex by itself keeps electric charge, colour, and the numbers of quarks and of leptons. In the sandbox quarks mix as they do in nature, so a W can turn u into d, s or b."],
     ["The levels", "A level asks for a particle, and every line that is loose in the end comes out on the right. The rate is that of the whole reaction, with all diagrams that have the same lines outside, because nature adds them all. Yours by itself is told beside it. A share of 30% of the best rate there is gives the second star, and 90% the third. The best was found by trying everything that a level allows, over its whole range of energies. Where something can go straight on, only angles with |cos θ| below 0.9 count. A decay is told as the time within which it would happen once if there were no other."],
