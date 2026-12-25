@@ -83,6 +83,8 @@ N\,dt^3\left(\frac{\lVert[A,[A,B]]\rVert}{24} + \frac{\lVert[B,[A,B]]\rVert}{12}
 - **A vector potential, an absorbing edge:** in a vector potential $B$ is split once more, into $x$ and $y$, and the two errors add up (`evolve2d_error_field`). A mask that multiplies by $e^{-\gamma dt}$ in every step is the potential $-i\hbar\gamma$, with the same bound (`masked_error`).
 - **The Schrödinger equation itself:** a grid keeps $n$ waves $e^{ikx}$, and their kinetic energy is exact (`grid_kinetic`). What it adds to the error of `evolve1d` comes from the waves that it does not keep (`evolve1d_continuum`), and for a smooth $\psi$ that falls faster than any power of $dx$. The wave lives on a ring there, as it does on the grid.
 
+What a grid adds up is exact too, where one expects an approximation: `integrate` is the integral for all waves that turn less than $n$ times over a periodic grid, and `overlap` and `norm` are for all that the grid keeps (`integrate_exact`, `overlap_exact` in [`Sums.lean`](../lean/QMKitChecks/Sums.lean)).
+
 ## A driven two-level atom
 
 For [`qubit`](atoms.md#a-driven-two-level-atom). The [Hamiltonian](https://github.com/TonyXTYan/physlib_QuantumMechanics/blob/6a29ac25dfa680854c4dbc8edb0c095527011028/PhyslibQuantumMechanics/Dynamics/BraggPulse.lean#L68) is the same, signs and phase included, for a drive that stays constant.
@@ -108,7 +110,7 @@ With momenta in $\hbar k$, rates in $\omega_r$ and $|q| < \tfrac43$, the bound i
 \frac{\Omega}{8 - 6|q|}\left(1 + \frac t4\sqrt{3\Omega^2 + 16q^2}\right)
 ```
 
-The theorems assume a lattice at rest with a constant depth, and atoms that do not meet. They are about every solution of the equations, and that there is one is not proved. `bragg.pulse` also takes other shapes, higher orders and several tones, and always keeps the other states. None of that has a theorem. The lattice there is $\cos(Kx + \varphi)$, so $\varphi$ is minus the phase of a tone here.
+The theorems assume a lattice at rest with a constant depth, and atoms that do not meet. They are about every solution of the equations, and that there is one is not proved. `bragg.pulse` also takes other shapes, higher orders and several tones, and always keeps the other states. For all of these its steps are unitary to $10^{-16}$, meet the conditions of the fourth order, and are exact without light (`carry_error`, `fourth_order`, `no_light` in [`Bragg.lean`](../lean/QMKitChecks/Bragg.lean)). How far a step is from the Schrödinger equation has no number there. The lattice there is $\cos(Kx + \varphi)$, so $\varphi$ is minus the phase of a tone here.
 
 ## Bell's inequality
 
@@ -120,7 +122,7 @@ For [`bell`](interference.md#correlations-no-list-can-hold), and for [the test w
 
 The proof for atoms assumes one pair at a time and ideal pulses on resonance.
 
-`bell.local_correlation` is the mean over an arrow that points anywhere and that each pair carries (`local_eq` in [`Records.lean`](../lean/QMKitChecks/Records.lean)), so no four settings take it past 2 (`local_chsh`).
+`bell.correlation` follows from the singlet itself (`singlet_correlation` in [`Plain.lean`](../lean/QMKitChecks/Plain.lean)), and no four settings take it past $2\sqrt2$ times the visibility (`chsh_most`). `bell.local_correlation` is the mean over an arrow that points anywhere and that each pair carries (`local_eq` in [`Records.lean`](../lean/QMKitChecks/Records.lean)), so no four settings take it past 2 (`local_chsh`).
 
 ## A record of the path
 
@@ -128,7 +130,7 @@ For [`eraser`](interference.md#a-record-of-the-path).
 
 - **Why the fringes go:** the cross term carries the overlap of the two records ([`prob_with_records`](https://github.com/TonyXTYan/physlib_QuantumMechanics/blob/6a29ac25dfa680854c4dbc8edb0c095527011028/PhyslibQuantumMechanics/States/SpinHalf.lean#L357), with $\theta = \pi/2$ and $\varphi = 0$).
 - **Each half:** $P_\pm$ is the chance to find a spin one half up or down along the axis $(\theta, \varphi)$ ([`prob_up_eq_cross_term`](https://github.com/TonyXTYan/physlib_QuantumMechanics/blob/6a29ac25dfa680854c4dbc8edb0c095527011028/PhyslibQuantumMechanics/States/SpinHalf.lean#L218)), if its two amplitudes are $\psi_A(x)/\sqrt2$ and $\psi_B(x)/\sqrt2$, which are equally large at each $x$.
-- **From the slits:** `joint` follows from the waves of the two slits, as Fourier transforms (`slit_wave`, `joint_eq` in [`Records.lean`](../lean/QMKitChecks/Records.lean)), and $V^2 + D^2 \le 1$ (`budget`).
+- **From the slits:** `joint` follows from the waves of the two slits, as Fourier transforms (`slit_wave`, `joint_eq` in [`Records.lean`](../lean/QMKitChecks/Records.lean)), they add up to 1 over the screen (`total_adds` in [`Zener.lean`](../lean/QMKitChecks/Zener.lean)), and $V^2 + D^2 \le 1$ (`budget`).
 - **Both halves:** they add up to $P(x)$ whatever the axis is ([`prob_up_add_down`](https://github.com/TonyXTYan/physlib_QuantumMechanics/blob/6a29ac25dfa680854c4dbc8edb0c095527011028/PhyslibQuantumMechanics/States/SpinHalf.lean#L213)).
 
 ## Shor's algorithm
@@ -182,7 +184,7 @@ For `zeno` in the [API](../spec/api.md#zeno).
 ## Phase space, lattices and clouds
 
 - **Wigner's function:** the values of `wigner` add up to $|\psi|^2$ over the momenta, exactly, on the grid (`wigner_density` in [`PhaseSpace.lean`](../lean/QMKitChecks/PhaseSpace.lean)). The closed form of `cat` solves the master equation with loss (`cat_damps`), and its Wigner function, mean and purity are those of that state (`cat_wigner`, `purity_eq`).
-- **Bands of a lattice:** the matrix of `lattice` is the Schrödinger equation on the plane waves that it keeps (`on_waves` in [`Lattice.lean`](../lean/QMKitChecks/Lattice.lean)). Leaving out the others costs the lowest band less than $10^{-18}$ recoil energies at a depth of ten (`cut_off` in [`LatticeBands.lean`](../lean/QMKitChecks/LatticeBands.lean)). `velocity` is the slope of the band (`band_velocity`).
+- **Bands of a lattice:** the matrix of `lattice` is the Schrödinger equation on the plane waves that it keeps (`on_waves` in [`Lattice.lean`](../lean/QMKitChecks/Lattice.lean)). Leaving out the others costs the lowest band less than $10^{-18}$ recoil energies at a depth of ten (`cut_off` in [`LatticeBands.lean`](../lean/QMKitChecks/LatticeBands.lean)). `velocity` is the slope of the band (`band_velocity`). `zener` is Landau and Zener's formula with the right gap and pace, and the Schrödinger equation gives its exponent for a weak coupling (`zener_eq`, `weak_coupling` in [`Zener.lean`](../lean/QMKitChecks/Zener.lean)). The formula for any coupling is not proved.
 - **A condensate in a trap:** `polylog` is right to $2\cdot10^{-15}$ (`li_two_near`, `li_three_near` in [`Polylog.lean`](../lean/QMKitChecks/Polylog.lean)). Each equation that `condensate` solves by halving has one root (`fraction_root`, `fugacity_root` in [`Trap.lean`](../lean/QMKitChecks/Trap.lean)), and its pictures add up to the atoms (`core_adds`, `thermal_adds`).
 - **Ghost images:** `joint`, `beam`, `click` and `image` belong to one distribution, and entangled pairs have the least product of widths that there is (`beam_marginal`, `image_eq`, `entangled_pure` in [`Ghost.lean`](../lean/QMKitChecks/Ghost.lean)).
 
@@ -200,6 +202,8 @@ For [`lindblad.monitor`](small-systems.md#watched-all-the-time) and [`feedback`]
 
 - **A step gives a state:** whatever the record says and however long the step is, a density matrix comes out positive and with a trace that is not 0 (`step_state`). Where nothing is missed a pure state stays pure (`step_pure`).
 - **The mean of a step:** if nobody reads the record, the states of a step, each with the chance of its record, add up to what the master equation gives, to within a constant times $dt^3$, and the chances to 1, to the same order (`mean_step`, `mean_step_error`, `chances_whole` in [`MeanStep.lean`](../lean/QMKitChecks/MeanStep.lean)). That is for one jump that is watched, and with the chances that the step itself gives. The code draws its records from a normal law close to them.
+- **Without a watcher:** `evolve` gives $e^{tℒ}\rho$ to about $10^{-12}$ for each part of the way and each entry of the matrix, that is a density matrix again, and an error once made does not grow (`exp_state`, `never_apart`, `flowCode_error` in [`Master.lean`](../lean/QMKitChecks/Master.lean)). `steady` converges to a state that stands still (`steady_found` in [`Steady.lean`](../lean/QMKitChecks/Steady.lean)), and `count` is how many there are (`count_steady` in [`SteadyCount.lean`](../lean/QMKitChecks/SteadyCount.lean)).
+- **Runs with clicks:** the mean over all runs of `trajectory` is the master equation (`runs_mean` in [`Runs.lean`](../lean/QMKitChecks/Runs.lean)).
 - **The filter settles:** at `variances`, from every start (`settles`), and nowhere else (`settled_unique`).
 - **The force:** the loop is stable (`loop_stable`), no force at all gets below `floor` (`floor_le`), and none does better than `control` at its price (`control_is_best`).
 - **An exact step:** the closed forms in `stepper` are the integrals they stand for (`push_eq`, `stir_eq`), and no step leaves a state that uncertainty forbids (`after_physical`).
@@ -215,6 +219,13 @@ For [the lab](hofstadter.md). These proofs are in the repository, in [`Hofstadte
 - **Half a quantum in each square:** the determinant for a cell of two rows gives $E^2 = 4(\cos^2 k_x + \cos^2 k_y)$ (`half_flux_char`), so $|E| \le 2\sqrt2$ (`half_flux_bound`).
 - **The number of the large gap:** at $p/q$ in lowest terms with $q > 2$, $p = qs + pt$ with $|t| < q/2$ has only $t = 1$ (`main_gap`). That this $t$ is the Chern number is taken from Thouless and others.
 - **The speed of an edge state:** it is at most 2 (`speed_bound`).
+
+## Levels that change, chains and errors
+
+- **A power series that knows when to stop:** `levels`, `hubbard`, `spin`, `lindblad` and `bragg` add up an exponential and stop when two terms are small. What is left out is then below the last term times a known factor, for any matrix (`left_out` in [`Series.lean`](../lean/QMKitChecks/Series.lean)).
+- **Levels in time:** every step of `levels.evolve` is unitary. For a short step it is off by the seventh power of its length, and the rougher one beside it by the fifth (`go_unitary`, `fine_order`, `rough_order` in [`Magnus.lean`](../lean/QMKitChecks/Magnus.lean) and [`MagnusError.lean`](../lean/QMKitChecks/MagnusError.lean)). `follow` never loses a level or gives one twice (`rearranged` in [`Lines.lean`](../lean/QMKitChecks/Lines.lean)).
+- **Atoms on a chain:** `hubbard.chain` lists every way to put the atoms on the sites once, its matrix is the Hamiltonian, and for $J > 0$ that has one ground state (`occupations_once`, `act_is`, `one_ground` in [`Chain.lean`](../lean/QMKitChecks/Chain.lean)). The search for it ends there, and says at every turn how far off it can be (`ground_found`, `stop_rule` in [`Lanczos.lean`](../lean/QMKitChecks/Lanczos.lean)).
+- **Errors:** `uncertainty.propagate` is exact for straight lines, and its five points are for every polynomial up to the ninth power (`propagate_linear`, `five_exact` in [`Errors.lean`](../lean/QMKitChecks/Errors.lean)).
 
 ## A quantum fluid
 
@@ -239,7 +250,7 @@ For [the fluid](quantum-fluid.md) that is stirred and cooled. These proofs are i
 - **Where the wave comes from:** for a small wave the Gross–Pitaevskii equation gives $\ddot n = -\omega^2 n - k^2 V$ with Bogoliubov's $\omega$ (`sound` in [`SmallWaves.lean`](../lean/QMKitChecks/SmallWaves.lean)), and a step of the code turns it as `ripple` says (`ripple_is_step`).
 - **The spectra:** what the rings hold and what they miss is known exactly (`rings_miss` in [`Rings.lean`](../lean/QMKitChecks/Rings.lean)), and the vortices of a grid that closes on itself add up to 0 (`turns_cancel`).
 
-The camera's blur is not in it, nor how long a wave stays small. The budget between large and small scales, the spectra at any wave number, the heat of the camera's light and the spectrum of a vortex are [derived with SymPy](../tests/symbolic/fluid.py), not proved. The [Wolfram Language](../tests/symbolic/fluid.wls) finds most of these again by other routes. The proofs take it for granted that the equations have a solution, and leave out the greatest depth that the loop's potential may have. What the guide says about vortices that stay and energy that climbs comes from simulations alone.
+The camera's blur is not in it, nor how long a wave stays small. The budget between large and small scales follows from the balance of momentum (`scales_balance` in [`FluidParts.lean`](../lean/QMKitChecks/FluidParts.lean)). That balance, the spectra at any wave number, the heat of the camera's light and the spectrum of a vortex are [derived with SymPy](../tests/symbolic/fluid.py), not proved. The [Wolfram Language](../tests/symbolic/fluid.wls) finds most of these again by other routes. The proofs take it for granted that the equations have a solution, and leave out the greatest depth that the loop's potential may have. What the guide says about vortices that stay and energy that climbs comes from simulations alone.
 
 ## Energy levels on a grid
 
@@ -279,6 +290,9 @@ $`\delta\,dx`$ is how far the jump is from the middle between two points. If a p
 ```
 
 With a jump in $V$ neither of the last two applies.
+
+- **Walls of any shape:** `solve2d.eigen` finds the rooms that the walls leave, and the levels of the whole are those of the rooms (`pieces_right`, `whole_levels` in [`Shapes.lean`](../lean/QMKitChecks/Shapes.lean)). Its elimination is the inverse of the matrix (`piece_inverse`), each energy that passes its test is within about $10^{-9}$ of a level, and none is below the level of its place (`energies_of_blocks`, `blocks_never_below` in [`Lanczos.lean`](../lean/QMKitChecks/Lanczos.lean)). How far the levels of that grid are from those of the walls has no bound here.
+- **With $g|\psi|^2$:** where the search of `solve1d.condensate` stops, the Gross–Pitaevskii equation holds as nearly as its `gain` says (`residual_small` in [`Minimise.lean`](../lean/QMKitChecks/Minimise.lean)). For $g \ge 0$ a solution that is the lowest state in its own density has the least energy of all (`least_energy`). That the search always arrives is not proved.
 
 ## A pilot wave
 
@@ -328,3 +342,22 @@ For [the clock lab](interference.md#a-clock-at-two-heights), in [`Clock.lean`](.
 - **Twins:** the clock's lead follows from the proper times of both paths, and is gone when both have travelled in turn (`twin_lead`, `twin_home`).
 
 The proofs start from redshifts to first order in $1/c^2$.
+
+## The other labs
+
+What a lab works out itself, apart from the library, has its proofs too.
+
+- **Paths:** many slices of time, put together, give the exact kernel in a trap (`slices_join`, `slices_tend` in [`LabPaths.lean`](../lean/QMKitChecks/LabPaths.lean)). A steady force only moves the picture (`force_shift`).
+- **Bets and branches:** an agent's bets are predictive chances, and learning from a dot is Bayes's rule (`chances_eq`, `bayes` in [`Bets.lean`](../lean/QMKitChecks/Bets.lean)). Of all branches after $N$ dots, those whose share of bright dots is within $b$ of Born's rule $p$ hold all of the weight but $p(1 - p)/Nb^2$ (`born_rule` in [`Branches.lean`](../lean/QMKitChecks/Branches.lean)).
+- **Dots and clicks:** each outcome is drawn with its chance (`pick_chance` in [`Clicks.lean`](../lean/QMKitChecks/Clicks.lean)). A perfect pair passes 2 in the Bell test as long as each side misses less than $1 - 2/(1 + \sqrt2)$, about 17% (`missed_limit`).
+- **Atoms:** the count of zeros finds the level, and the push of the other electrons is that of shells (`level_right`, `field_right` in [`Atoms.lean`](../lean/QMKitChecks/Atoms.lean)).
+- **Boxes:** whether a place is inside, how far the wall is, and the rule by which a billiard's wall is added up (`turns_right`, `depth_reached` in [`Nucleus.lean`](../lean/QMKitChecks/Nucleus.lean), `gauss_exact` in [`Billiard.lean`](../lean/QMKitChecks/Billiard.lean)).
+- **Decay:** one small matrix for each diagonal of $\rho$ is the whole master equation (`bands_eq`, `after_eq` in [`DecayLab.lean`](../lean/QMKitChecks/DecayLab.lean)).
+- **The ladder of pulses:** three pulses give a falling atom the phase $2kgT^2$, whenever the clock starts (`fall_three` in [`Ladder.lean`](../lean/QMKitChecks/Ladder.lean)).
+- **Games:** in quantum noughts and crosses a loop is found exactly when there is one, and settles in exactly two ways (`path_iff`, `outcomes_two` in [`Game.lean`](../lean/QMKitChecks/Game.lean)). The computer plays by the worth of the game (`search_plays` in [`GameWorth.lean`](../lean/QMKitChecks/GameWorth.lean)). The pins are counted by the rules of ten pin bowling (`score_game` in [`Pins.lean`](../lean/QMKitChecks/Pins.lean)).
+- **Free flight:** one stroke is exact on the grid (`at_solves` in [`FreeFlight.lean`](../lean/QMKitChecks/FreeFlight.lean)), and the [far field](fourier-flight.md) tends to the momentum wave (`detector_limit`).
+- **The Rice–Mele pump:** a slow cycle carries one whole particle, if its loop goes round the point where the gap closes, and none if it does not (`pump_carries` in [`PumpIndex.lean`](../lean/QMKitChecks/PumpIndex.lean)).
+- **STIRAP:** the slower the transfer, the nearer it stays to the dark state, and with the Stokes pulse first it arrives (`stays_dark`, `delivery` in [`StirapRun.lean`](../lean/QMKitChecks/StirapRun.lean)).
+- **Magnets, pegs and fermions:** the shares behind a chain of magnets are those of its projectors (`chain_right` in [`SternGerlach.lean`](../lean/QMKitChecks/SternGerlach.lean)). A Galton board gives the bell curve exactly if it is watched and the first peg does not interfere (`bell_only` in [`Galton.lean`](../lean/QMKitChecks/Galton.lean)). Atoms that keep apart are drawn with the chance of their determinant (`slater` in [`Fermions.lean`](../lean/QMKitChecks/Fermions.lean)).
+
+[The list of all functions](../lean/coverage.md#the-labs) has the rest, and what is still open.

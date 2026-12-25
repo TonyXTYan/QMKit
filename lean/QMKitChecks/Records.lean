@@ -21,7 +21,7 @@ import Mathlib.Tactic.FieldSimp
 * `local_chsh` : so at any four settings `chsh` of it is 2 at most.
 * `estimate_eq` : `sigma_E` is the spread that is left for the correlation after the counts, if every chance was as good as any other before them.
 
-Not here: that `total` adds up to 1 over the screen, and that the errors of the four correlations add up as squares, which is so for any four numbers that have
+That `total` adds up to 1 over the screen is in `Zener.lean`. Not here: that the errors of the four correlations add up as squares, which is so for any four numbers that have
 nothing to do with each other.
 -/
 

@@ -15,7 +15,7 @@ Physical Review A 47, 5138 (1993)).
 * `twisted_moments`, `twist_eq` : the moments of the twisted state for every `n` from 2 on and every angle, and from them `twist`: `mean`, `least` in its
   three ways, `most` and `tilt`.
 
-Not here: `fisher`, which takes the largest eigenvalue from LAPACK or from the script's own search, `wineland`, which is `least/mean²` in both, and rounding.
+`fisher` is in `Zener.lean`, but for the eigenvalue itself, which comes from LAPACK or from the script's own search. Not here: `wineland`, which is `least/mean²` in both, and rounding.
 -/
 import QMKitChecks.SpinTurn
 import Mathlib.Analysis.Complex.Trigonometric

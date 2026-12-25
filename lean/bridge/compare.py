@@ -18,6 +18,7 @@ from fractions import Fraction
 
 import numpy as np
 
+import coverage
 import model as M
 
 here = os.path.dirname(os.path.abspath(__file__))
@@ -441,4 +442,6 @@ print(f"Levels out of place by more than the proved bound, by a count in fractio
 print(f"Levels further from the true ones than the grid's proved bound: {outside}. The worst comes to {near:.2f} of it, and {high} are too high")
 print(f"The grid's states and Numerov's levels come to {near_wave:.2f} and {near_numerov:.2f} of what is proved, and {numerov_off} of the levels are not where the rule turns")
 print(f"Of what is proved for it, the error of the 2D loop comes to {step_off:.2f}, that of the 1D loop against the Schrödinger equation to {line_off:.2f}, and that of a watched step's mean to {mean_off:.3f}")
-sys.exit(1 if bad or skipped or outside or numerov_off or max(margin, near_wave, near_numerov, step_off, line_off, mean_off) > 1 else 0)
+unlisted = list(coverage.missing())
+print("\n".join(unlisted) or "Every public function is in lean/coverage.md, and every theorem named there exists")
+sys.exit(1 if unlisted or bad or skipped or outside or numerov_off or max(margin, near_wave, near_numerov, step_off, line_off, mean_off) > 1 else 0)

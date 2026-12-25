@@ -22,7 +22,7 @@ bosons and a minus for fermions.
   each other.
 * `blur_eq` : with `blur` it is the mean over what the detector gets wrong, along any number of axes.
 
-Not here: `hom.classical`, and `hbt.filling`.
+`hom.classical` and `hbt.filling` are in `Plain.lean`.
 -/
 
 namespace QMKitChecks.Meeting
