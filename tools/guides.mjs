@@ -17,6 +17,7 @@ const own = {
   bloch: ["atoms/#a-driven-two-level-atom", "A driven two-level atom"],
   "jaynes-cummings": ["quanta/#an-atom-in-a-cavity", "An atom in a cavity"],
   zeno: ["atoms/#watched-atoms", "Watched atoms"],
+  pool: ["quantum-pool/", "Quantum pool"],
   epr: ["epr/", "The EPR argument of 1935"],
   bell: ["interference/#correlations-no-list-can-hold", "Correlations no list can hold"],
   eraser: ["interference/#a-record-of-the-path", "A record of the path"],
@@ -43,6 +44,7 @@ const own = {
   "density-matrix": ["small-systems/#one-part-of-a-state", "One part of a state"],
   "number-states": ["quanta/#light-in-a-mode", "Light in a mode"],
   "quantum-fluid": ["quantum-fluid/", "A quantum fluid under control"],
+  "standard-model": ["standard-model/", "Standard Model Feynman diagrams"],
   "superposed-bragg": ["atoms/#kicked-by-a-lattice", "Kicked by a lattice"],
   bragg: ["atoms/#kicked-by-a-lattice", "Kicked by a lattice"],
 };

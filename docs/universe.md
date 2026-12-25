@@ -16,7 +16,7 @@ A particle is drawn as its states. The dots side by side are the states under th
 
 ### The colours
 
-"Colours" has three schemes, in the hues of the Standard Model lab, with a key under the picture. The lab starts without one. The colours are no phases.
+"Colours" has three schemes, in the hues of [the Standard Model lab](standard-model.md), with a key under the picture. The lab starts without one. The colours are no phases.
 
 | Scheme | What has a colour |
 |---|---|

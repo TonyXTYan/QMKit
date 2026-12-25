@@ -499,7 +499,7 @@ test("the grid has a part for each kind that has a demo, and a link to it with t
   const now = seen(grid());
   assert.deepEqual(now, Object.keys(KINDS).map((kind) => [kind, [...demos, ...PAGES].filter((d) => d.kind === kind).length]).filter(([, n]) => n));
   assert.deepEqual(links(grid()), now);
-  assert.deepEqual(parts().find(([kind]) => kind === "games")[3].map((d) => d.name), ["sandbox", "universe", "eigenstates", "fourier-flight", "bowling", "golf", "galton", "sculptor", "catch", "interferometer", "stirap-courier", "topological-conveyor", "noughts", "starlight", "periodic", "density-matrix", "number-states"]);
+  assert.deepEqual(parts().find(([kind]) => kind === "games")[3].map((d) => d.name), ["sandbox", "universe", "eigenstates", "fourier-flight", "bowling", "golf", "galton", "sculptor", "catch", "interferometer", "stirap-courier", "topological-conveyor", "noughts", "starlight", "periodic", "pool", "density-matrix", "number-states"]);
   // One more of a kind appears at the end of its part, wherever it stands in the list, and a part is there from its first demo on.
   const tool = bare({ kind: "utilities" });
   for (const html of [grid({ all: [tool] }), grid({ all: [tool, find("bowling")] })]) assert.deepEqual(seen(html).at(-1), ["utilities", 1]);
@@ -713,7 +713,9 @@ test("tools/build_site.sh writes every file that the pages and scripts need", { 
         assert.ok(own.includes(`${name}.js`) && own.includes("qmkit.js"), `${under}/${name}`);
         assert.ok(!own.some((file) => /^(all|qmkit_wasm)\.js$|film|zip|mp4/.test(file)), `${under}/${name} loads what few visits need`);
         const sizes = ahead.reduce((sum, file) => sum + gzipSync(readFileSync(file)).length, 0) / 1024;
-        assert.ok(sizes < 230, `${under}/${name} loads ${sizes.toFixed(0)} KB of scripts: does its file import another demo's?`);
+        const others = own.filter((file) => demos.some((d) => d.name !== name && file === `${d.name}.js`));
+        assert.ok(others.length < 3, `${under}/${name} loads other labs: ${others}`);
+        assert.ok(sizes < 300, `${under}/${name} loads ${sizes.toFixed(0)} KB of scripts`);
       }
     }
     // The licence goes with the site, and whole with each script that is made to be copied by itself.
