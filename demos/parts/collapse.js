@@ -143,6 +143,9 @@ export const RUBIDIUM = { mass: 86.909, density: 1530, time: 0.5 };
 RUBIDIUM.apart = ((4 * PI) / 780.241e-9) * (HBAR / (RUBIDIUM.mass * U)) * 0.25;
 const RUBIDIUM_MOST = 1.27e-5 * RUBIDIUM.mass ** 2 * RUBIDIUM.time * meanShare(RUBIDIUM.apart, 0, 1e-5);
 
+/** The highest frequency in XENONnT's search, 140 keV. It fitted the spectrum of white noise from 1 keV up to there, so for noise that fades its limit holds for certain only when all
+ *  of that range is taken to be as weak as this end. A fit of the faded spectrum itself would rule out more. */
+const XRAY = 140e3 / 4.135667696e-15;
 const HEAT = { limit: 3.1e-11 / 1e-14, sound: 3000 }; // s⁻¹ m⁻², and m/s in copper
 /** How much of the noise a crystal takes up as sound waves, whose wavelength is about r_C (arXiv:1805.10100, eq. 23). */
 function heard(rc, cutoff) {
@@ -155,7 +158,7 @@ function heard(rc, cutoff) {
  * only to those with `listens`: the others work at frequencies far below any likely cutoff. Each uses the paper's own measured number with the formulas above, so they can be a little off the published curves.
  */
 export const LIMITS = [
-  { id: "xray", name: "X-rays", listens: true, source: "XENONnT, arXiv:2506.05507v2, March 2026", most: (rc, cutoff = Infinity) => (3.7e-3 * rc * rc) / left(2.4e17, cutoff) },
+  { id: "xray", name: "X-rays", listens: true, source: "XENONnT, arXiv:2506.05507v2, March 2026", most: (rc, cutoff = Infinity) => (3.7e-3 * rc * rc) / left(XRAY, cutoff) },
   { id: "space", name: "LISA Pathfinder", source: "Carlesso et al. 2018 and arXiv:2501.08971, 2025",
     most: (rc) => {
       const noise = cubeNoise(rc);
@@ -214,5 +217,5 @@ export function seen(places) {
   }
   return { contrast: min((2 * hypot(c, s)) / n, 1), error: sqrt(2 / n) };
 }
-/** About how many particles it takes to tell two contrasts apart by `sigmas` standard errors, if the fringes' place is known. */
+/** About how many particles it takes to tell the contrast that they show from one that is known, by `sigmas` standard errors, if the fringes' place is known too. */
 export const needed = (one, two, sigmas = 5) => (one === two ? Infinity : (sigmas ** 2 * (2 - min(one, two) ** 2)) / (one - two) ** 2);

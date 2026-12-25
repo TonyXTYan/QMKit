@@ -108,7 +108,7 @@ test("only X-rays reach the first proposal, and a cutoff takes them away and lea
   assert.deepEqual(ruledOut({ ...first, cutoff: 1e12 }), []);
   assert.ok(ruledOut({ rate: 1e-8, rc: 1e-7, cutoff: 1e12 }).some(({ id }) => id === "cantilever"));
   for (const { id, most } of LIMITS) {
-    near(most(1e-7, 1e20), most(1e-7), 1e-3, id);
+    near(most(1e-7, 1e22), most(1e-7), 1e-3, id); // far above all that any of them hears
     assert.ok(most(1e-7, 1e10) >= most(1e-7) * (1 - 1e-12), id);
   }
   for (const [rc, cutoff] of [[1e-8, 1e10], [1e-7, 1e10], [1e-7, 1e11], [1e-6, 1e10]]) { // Adler and Vinante's eq. 5: each wave of sound takes up the noise of its own pitch
@@ -174,6 +174,14 @@ test("every preset is on its sliders, and the two flown in 2026 are the experime
   const { quantum, collapse } = contrasts(p);
   assert.ok(quantum > 0.99);
   near(-Math.log(collapse / quantum), 0.338 * (1e-8 / limit("sodium")(1e-7)), 0.01);
+});
+test("with a cutoff the X-ray limit is never lower than any energy in the search would make it", () => {
+  const h = 6.62607015e-34 / 1.602176634e-19; // eV s
+  for (const cutoff of [1e10, 1e17, 1e18, 1e19, 1e20]) {
+    const [cut, white] = [limit("xray")(1e-7, cutoff), limit("xray")(1e-7)];
+    for (const energy of [1e3, 1e4, 5e4, 1.4e5]) assert.ok(cut >= white * (1 + (energy / h / cutoff) ** 2) * (1 - 1e-6), `${energy} eV, ${cutoff} Hz`);
+    near(cut / white, 1 + (1.4e5 / h / cutoff) ** 2, 1e-6);
+  }
 });
 test("the map moves the lines that a cutoff concerns, and no others", () => {
   const line = (run, id) => run.frame.limits.find((it) => it.id === id).line[12];

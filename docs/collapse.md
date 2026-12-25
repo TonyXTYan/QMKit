@@ -88,8 +88,10 @@ They were read on 25 December 2026. The clusters' paper gives its result for a w
 What each of them assumes:
 
 - **All of them:** the noise is coupled to mass, as here. A test of one length says little about another, and each line is only as good as the model at that $r_C$.
-- **White noise.** With a cutoff, each limit is weaker by $1 + (f/f_c)^2$ at its own frequency $f$. X-rays need the noise to reach $10^{17}$ Hz and more, while guesses for a cutoff start at about $10^{10}$ Hz. So this limit, the only one here that reaches the first
-  proposal, is also the easiest to escape. It is taken at 1 keV, the lowest energy in that search. For heat the lab uses eq. 23 of [Carlesso, Ferialdi and Bassi 2018](https://arxiv.org/abs/1805.10100), with sound at 3 km/s.
+- **White noise.** With a cutoff $f_c$, the noise is weaker by $1 + (f/f_c)^2$ at a frequency $f$. X-rays need the noise to reach $10^{17}$ Hz and more, while guesses for a cutoff start at about $10^{10}$ Hz. So this limit, the only one here that reaches the first
+  proposal, is also the easiest to escape. The search was fitted to white noise from 1 to 140 keV, and a cutoff in
+  between changes the shape of the spectrum and not only its size, so the published number can't simply be scaled. The lab takes the whole range to be as faint as at 140 keV. The true signal is stronger than that at every energy below, so what is ruled out here is
+  ruled out, and a fit to the faded spectrum would rule out more. For cutoffs between about $10^{17}$ and $10^{20}$ Hz the line is therefore an upper bound on the limit. For heat the lab uses eq. 23 of [Carlesso, Ferialdi and Bassi 2018](https://arxiv.org/abs/1805.10100), with sound at 3 km/s.
 - **No dissipation.** If the noise has a temperature of its own, bodies stop heating once they reach it. That weakens the limits from heat and from pushes, and hardly those from fringes ([Toroš and others 2017](https://arxiv.org/abs/1601.03672)).
 - **LISA Pathfinder** counts all the noise it saw as collapse, so its limit is on the safe side. LIGO's, worked out the same way from its first runs, is weaker over the whole of this map, and so are those of
   [a mirror of 8 mg](https://arxiv.org/abs/2611.37853) and the pendulums it is compared with, although they listen at other frequencies.

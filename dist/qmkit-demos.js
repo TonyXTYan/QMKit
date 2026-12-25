@@ -16795,6 +16795,9 @@ const RUBIDIUM = { mass: 86.909, density: 1530, time: 0.5 };
 RUBIDIUM.apart = ((4 * PI) / 780.241e-9) * (HBAR / (RUBIDIUM.mass * U)) * 0.25;
 const RUBIDIUM_MOST = 1.27e-5 * RUBIDIUM.mass ** 2 * RUBIDIUM.time * meanShare(RUBIDIUM.apart, 0, 1e-5);
 
+/** The highest frequency in XENONnT's search, 140 keV. It fitted the spectrum of white noise from 1 keV up to there, so for noise that fades its limit holds for certain only when all
+ *  of that range is taken to be as weak as this end. A fit of the faded spectrum itself would rule out more. */
+const XRAY = 140e3 / 4.135667696e-15;
 const HEAT = { limit: 3.1e-11 / 1e-14, sound: 3000 }; // s⁻¹ m⁻², and m/s in copper
 /** How much of the noise a crystal takes up as sound waves, whose wavelength is about r_C (arXiv:1805.10100, eq. 23). */
 function heard(rc, cutoff) {
@@ -16807,7 +16810,7 @@ function heard(rc, cutoff) {
  * only to those with `listens`: the others work at frequencies far below any likely cutoff. Each uses the paper's own measured number with the formulas above, so they can be a little off the published curves.
  */
 const LIMITS = [
-  { id: "xray", name: "X-rays", listens: true, source: "XENONnT, arXiv:2506.05507v2, March 2026", most: (rc, cutoff = Infinity) => (3.7e-3 * rc * rc) / left(2.4e17, cutoff) },
+  { id: "xray", name: "X-rays", listens: true, source: "XENONnT, arXiv:2506.05507v2, March 2026", most: (rc, cutoff = Infinity) => (3.7e-3 * rc * rc) / left(XRAY, cutoff) },
   { id: "space", name: "LISA Pathfinder", source: "Carlesso et al. 2018 and arXiv:2501.08971, 2025",
     most: (rc) => {
       const noise = cubeNoise(rc);
@@ -16866,7 +16869,7 @@ function seen(places) {
   }
   return { contrast: min((2 * hypot(c, s)) / n, 1), error: sqrt(2 / n) };
 }
-/** About how many particles it takes to tell two contrasts apart by `sigmas` standard errors, if the fringes' place is known. */
+/** About how many particles it takes to tell the contrast that they show from one that is known, by `sigmas` standard errors, if the fringes' place is known too. */
 const needed = (one, two, sigmas = 5) => (one === two ? Infinity : (sigmas ** 2 * (2 - min(one, two) ** 2)) / (one - two) ** 2);
 return { U, erf, erfcx, radiusOf, share, meanShare, perRate, collisions, shaking, twist, SODIUM, RUBIDIUM, LIMITS, ruledOut, weakest, PROPOSED, landing, seen, needed };
 })();
@@ -17101,7 +17104,7 @@ const it_ = define({
       rows: [
         ["Ruled out by", f.out.length ? f.out.map(nameOf).join(", ") : "none of these"],
         ["Seen in these particles", f.n < 20 ? "too few yet" : `${percent(f.seen.collapse.contrast)} with collapse, ${percent(f.seen.quantum.contrast)} without, ± ${(100 * f.seen.collapse.error).toFixed(1)}`],
-        ["Particles to tell them apart, 5σ", apart < 1e15 ? `about ${apart < 1e6 ? count(max(Number(apart.toPrecision(2)), 10)) : sci(apart)}` : "out of reach"],
+        ["Particles to notice the loss, 5σ", apart < 1e15 ? `about ${apart < 1e6 ? count(max(Number(apart.toPrecision(2)), 10)) : sci(apart)}` : "out of reach"],
         ["Smallest λ this flight would notice", `${sci(f.notices)} a second`],
         ["The loss grows with the mass as", `m${steep > 1.995 ? "²" : `^${steep.toFixed(2)}`}`],
         ["About as heavy as", like(p.mass)],
@@ -17115,7 +17118,7 @@ const it_ = define({
     ["Mass and size", "While the ball is smaller than r_C, all its nucleons are localised together and the loss grows as m². Once it is larger, only about as many act together as fit within r_C, so for paths far apart the loss grows as m. For paths closer than the ball is wide, only the shells that the two places do not share count, and it grows more slowly still."],
     ["Collapse or ordinary decoherence?", "Gas, heat radiation and vibration kill fringes too, on both screens. An experiment tells them apart by changing them: less gas, a colder particle, another charge or another flight time. What they cause changes with them and can be measured and taken off. A collapse would be left over, the same in every vacuum, growing as the square of the mass and no longer with the distance once that is past r_C. Here gas is included, nitrogen at room temperature that hits the ball's cross-section, after Romero-Isart (Physical Review A 84, 052121). Single atoms are hit more often than that. Heat radiation and vibration are left out."],
     ["What each line rules out", "Most are at 95% confidence. LISA Pathfinder's put all the noise that it measured down to collapse, and those from heat and rubidium are what their authors allow at most. Fringes test the collapse itself: 7,000-atom sodium clusters (Nature 649, 866, 2026) and rubidium atoms 3 mm apart (arXiv:2605.26860, a preprint). The others look for its side effect, a random push on everything: LISA Pathfinder's cubes in free fall (New Journal of Physics 20, 083022, and arXiv:2501.08971 for their rotation), a layered weight on a cold cantilever (Physical Review Letters 125, 100404), a cloud of atoms at 50 pK (Physica A 462, 764), metals near absolute zero that do not warm up (Physical Review A 97, 052119), and X-rays that pushed charges would give off (XENONnT, arXiv:2506.05507). Read on 25 December 2026. LIGO's and other pendulums' limits lie above LISA Pathfinder's all over this map."],
-    ["White or not", "The plain model has noise of every frequency alike. A noise with a cause would fade somewhere, and guesses for where start at about 10¹⁰ Hz. X-rays listen near 10¹⁸ Hz, so any such cutoff takes that limit away, and it is the only one that reaches the first proposal. The metals listen at the pitch of sound waves as long as r_C. The mechanical ones listen below 4 kHz and the cold atoms at about 1 Hz, so they stay. The noise is taken to fade as 1/(1 + f²/f_c²). The published treatment of molecules in a beam holds for cutoffs well over 10¹³ Hz."],
+    ["White or not", "The plain model has noise of every frequency alike. A noise with a cause would fade somewhere, and guesses for where start at about 10¹⁰ Hz. The search for X-rays listens from 2·10¹⁷ to 3·10¹⁹ Hz, so any such cutoff takes that limit away, and it is the only one that reaches the first proposal. For a cutoff up there its line is drawn on the safe side, as if all of that range were as faint as its upper end. A search for the faded spectrum itself would rule out more. The metals listen at the pitch of sound waves as long as r_C. The mechanical ones listen below 4 kHz and the cold atoms at about 1 Hz, so they stay. The noise is taken to fade as 1/(1 + f²/f_c²). The published treatment of molecules in a beam holds for cutoffs well over 10¹³ Hz."],
     ["What else could change them", "A noise field with a temperature of its own would also take energy away. If it is cold, that weakens the limits from heat and from pushes. Those from fringes change only if it is far colder than the 1 K that is usually proposed. That variant is not drawn."],
     ["Two proposals", "The dot is the first proposal, λ = 10⁻¹⁶ a second at r_C = 100 nm, from Ghirardi, Rimini and Weber (1986). The bars are Adler's (2007), 10⁻⁸ at 100 nm and 10⁻⁶ at 1 µm, each good to a hundred times either way: strong enough for a photograph's silver grains to collapse as they form."],
     ["The grey floor", "Under it the theory would miss its purpose: a disc of graphene 10 µm in radius, just large enough to see, could be in two places 10 µm apart for longer than the 10 ms an eye takes. That criterion is from Toroš, Gasbarri and Bassi (Physics Letters A 381, 3921). Another one moves the floor by some powers of ten, so it is not a limit like the others."],
