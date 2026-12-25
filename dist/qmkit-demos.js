@@ -6246,11 +6246,16 @@ const DEFAULT = "dark";
  *   mid     the lesser of two bars     trough  what a bar fills           cover   how well a button on a picture hides it, from 0 to 1
  *   grain   single dots by the thousand        plate, opening             a sheet with holes, lit from behind
  *   apart   three hues for a picture that has to tell three things apart and says that they are no phases
+ *   matter, carriers   three hues and four more, for a picture that needs seven, those of one group further apart than the two groups are
+ *   steps   three steps of one hue, for how much there is of something, the most of it furthest from the paper
  */
 const usual = (light, { paper, ink, soft, bar, rule, line, well }) => ({
   text: ink, panel: well, code: line, mid: bar, trough: line, cover: light ? 0.7 : 0.55,
   grain: light ? rule : ink, plate: light ? soft : line, opening: light ? paper : soft,
   apart: light ? ["#166b9b", "#ae531b", "#187943"] : ["#67c5ed", "#ed9c65", "#71d9a1"],
+  matter: light ? ["#1d3c92", "#9c0c00", "#008576"] : ["#0696e3", "#d57809", "#2bd1b5"],
+  carriers: light ? ["#976b00", "#c04b79", "#7765c8", "#2c530e"] : ["#d0c415", "#e84f9a", "#c29bfe", "#499f25"],
+  steps: light ? ["#3a7fd6", "#1a50ac", "#0a2a80"] : ["#2b6fd0", "#5ba3f6", "#a4dcff"],
 });
 /** Linear light of what a 3D picture has besides its wave, and how strong colours, shadows and brightness are on its paper. */
 const depth = (light) => (light
@@ -39159,6 +39164,105 @@ function needed({ view, loops, event, vertex, particle }, frame, names) {
 return { termsOn, termsWith, needed };
 })();
 
+// demos/parts/diagram-colours.js
+const m_demos_parts_diagram_colours_js = (() => {
+// The colour schemes of the Standard Model lab: what a line, a vertex and a term are coloured by. The colours themselves are in kit/style.js. They are no phases: only the arrows
+// that add up have a colour that means one, whichever scheme is on.
+
+const { SANS, polyline } = m_demos_kit_draw_js;
+const { kindOf, vertexOf } = m_demos_parts_standard_model_js;
+
+const { abs, round } = Math;
+/** The settings, each with its words. */
+const SCHEMES = [["plain", "None"], ["particles", "By particle"], ["forces", "By force"], ["charge", "By electric charge"], ["generation", "By generation"]];
+
+const MATTER = ["quark", "lepton", "neutrino"];
+const CARRIERS = ["photon", "gluon", "W", "higgs"];
+const carrier = (kind) => CARRIERS.indexOf(kind === "Z" ? "W" : kind);
+/** Which force acts at a vertex, as a place in CARRIERS. A Higgs line makes it the Higgs', and W, photon and Z together the weak one's. */
+function forceAt(id) {
+  const { legs } = vertexOf(id);
+  if (legs.includes("H")) return 3;
+  if (legs.includes("g")) return 1;
+  return legs.includes("A") && !legs.includes("Z") ? 0 : 2;
+}
+const GENERATION = { e: 0, ve: 0, u: 0, d: 0, m: 1, vm: 1, c: 1, s: 1, l: 2, vt: 2, t: 2, b: 2 };
+const third = (v) => round(3 * abs(v)); // 0 to 3
+
+/** For each scheme the colour of a line and of a vertex, or null where the scheme says nothing about it, and the key. */
+const made = {
+  particles: ({ matter, carriers }) => ({
+    line: (code) => {
+      const { kind } = kindOf(code);
+      return matter[MATTER.indexOf(kind)] ?? carriers[carrier(kind)] ?? null;
+    },
+    vertex: () => null,
+    key: [[matter[0], "quarks"], [matter[1], "charged leptons"], [matter[2], "neutrinos"], [carriers[0], "photon"], [carriers[1], "gluon"], [carriers[2], "W and Z"], [carriers[3], "Higgs"]],
+  }),
+  forces: ({ carriers }) => ({
+    line: (code) => carriers[carrier(kindOf(code).kind)] ?? null,
+    vertex: (id) => carriers[forceAt(id)],
+    key: [[carriers[0], "electromagnetic"], [carriers[1], "strong"], [carriers[2], "weak"], [carriers[3], "Higgs"]],
+  }),
+  charge: ({ steps, bar }) => ({
+    line: (code) => [bar, ...steps][third(kindOf(code).Q)],
+    vertex: () => null,
+    key: [[bar, "no charge"], [steps[0], "⅓"], [steps[1], "⅔"], [steps[2], "1 (an electron's)"]],
+  }),
+  generation: ({ matter }) => ({
+    line: (code) => matter[GENERATION[kindOf(code).id]] ?? null,
+    vertex: () => null,
+    key: [[matter[0], "first generation"], [matter[1], "second"], [matter[2], "third"]],
+  }),
+};
+const known = new WeakMap();
+/** A style with the colours of a scheme in it, as `hue`. The pictures take a `theme` as before, and those that know of `hue` use it. */
+function tinted(theme, scheme) {
+  if (!made[scheme]) return theme;
+  if (!known.has(theme)) known.set(theme, {});
+  return (known.get(theme)[scheme] ??= Object.freeze({ ...theme, hue: made[scheme](theme) }));
+}
+const full = (theme, colour) => theme.hue && (colour === theme.ink || colour === theme.strong);
+/** The colour of a line that would be drawn in `colour`. What is drawn faint, because it does not count, stays as it is. */
+const lineIn = (theme, colour, code) => (code && full(theme, colour) ? theme.hue.line(code) ?? colour : colour);
+/** The same for a line that can be any of several: a colour only if all of them have the same one. */
+const lineOf = (theme, colour, codes) => {
+  const [first, ...others] = new Set(codes.map((code) => lineIn(theme, colour, code)));
+  return others.length ? colour : first;
+};
+const vertexIn = (theme, colour, id) => (id && full(theme, colour) ? theme.hue.vertex(id) ?? colour : colour);
+/** The colour of a term of the Lagrangian: a free field has that of its line, and what meets that of its vertex. */
+const termIn = (theme, colour, id) => (/^[AgWZH]$/.test(id) ? lineIn(theme, colour, id === "W" ? "W+" : id) : id === "f" ? colour : vertexIn(theme, colour, id));
+
+// --- the key --------------------------------------------------------------------------------------------------------------------
+const ROW = 17;
+/** The key in rows no wider than `wide`: [[colour, words, x, row], …]. The words are taken as wide as they can get, so that a still and a page agree. */
+function rowsOf({ hue }, wide) {
+  let [x, row] = [0, 0];
+  return hue.key.map(([colour, name]) => {
+    const w = 38 + 6.3 * name.length;
+    if (x && x + w > wide) [x, row] = [0, row + 1];
+    x += w;
+    return [colour, name, x - w, row];
+  });
+}
+/** How much height the key takes under a picture. */
+const keyHigh = (scheme, w) => (KEYS[scheme] ? ROW * (rowsOf({ hue: { key: KEYS[scheme] } }, w - 16).at(-1)[3] + 1) + 6 : 0);
+const none = { matter: [], carriers: [], steps: [] };
+const KEYS = Object.fromEntries(Object.entries(made).map(([name, make]) => [name, make(none).key]));
+function drawHues(c, [x, y, w], theme) {
+  c.font = `11.5px ${SANS}`;
+  c.textAlign = "left";
+  for (const [colour, name, at, row] of rowsOf(theme, w - 16)) {
+    const mid = y + ROW * (row + 0.5);
+    polyline(c, [[x + 8 + at, mid], [x + 24 + at, mid]], colour, 3);
+    c.fillStyle = theme.soft;
+    c.fillText(name, x + 30 + at, mid + 4);
+  }
+}
+return { SCHEMES, tinted, lineIn, lineOf, vertexIn, termIn, keyHigh, drawHues };
+})();
+
 // demos/parts/diagram-picture.js
 const m_demos_parts_diagram_picture_js = (() => {
 // How a board of feynman-sandbox.js looks: where its lines run, what is under a finger, and the drawing itself, large with loose ends or as small as a stamp.
@@ -39166,6 +39270,7 @@ const m_demos_parts_diagram_picture_js = (() => {
 const { SANS, SERIF, disc, polyline } = m_demos_kit_draw_js;
 const { anti, kindOf, nameOf, vertexOf } = m_demos_parts_standard_model_js;
 const { portAt, solve } = m_demos_parts_feynman_sandbox_js;
+const { lineIn, lineOf, vertexIn } = m_demos_parts_diagram_colours_js;
 
 const { PI, abs, atan2, cos, hypot, max, min, round, sin } = Math;
 const TURN = 2 * PI;
@@ -39425,7 +39530,7 @@ const isPlain = (code) => !code.endsWith("~");
 
 /**
  * Draws a board. `colour` is that of its lines, `phase` runs the waves on. `loose: false` leaves out loose ends and `names: false` all names. The last `offered` joins are
- * drawn as not made yet. `sides` says of the loose lines of a board without ports which come in.
+ * drawn as not made yet. `sides` says of the loose lines of a board without ports which come in. A theme from `tinted` colours what is drawn in `ink` or `strong`; names stay as they are.
  */
 function drawBoard(c, geo, theme, { colour = theme.ink, phase = 0, names = true, loose = true, offered = 0, inner = true, sides = null } = {}) {
   const { size } = geo;
@@ -39433,7 +39538,7 @@ function drawBoard(c, geo, theme, { colour = theme.ink, phase = 0, names = true,
   for (const l of geo.lines) {
     const kind = kindOf(l.code).kind;
     // An arrow runs from a to b if what enters b is matter.
-    strand(c, kind, l.way, l.n >= first ? theme.soft : colour, { size, phase: phase, back: !isPlain(l.code), width: l.n >= first ? 1.3 : 1.7 });
+    strand(c, kind, l.way, l.n >= first ? theme.soft : lineIn(theme, colour, l.code), { size, phase: phase, back: !isPlain(l.code), width: l.n >= first ? 1.3 : 1.7 });
     if (names && inner && !l.outer) {
       const [x, y, tx, ty] = l.way.at(0.5);
       const off = (kind === "gluon" ? 19 : 16) * max(size, 0.72);
@@ -39446,7 +39551,7 @@ function drawBoard(c, geo, theme, { colour = theme.ink, phase = 0, names = true,
     for (const e of geo.ends) {
       const kind = e.code ? kindOf(e.code).kind : e.leg === "in" || e.leg === "out" ? "any" : e.leg === "W" ? "W" : kindOf(e.leg).kind;
       const into = e.port ? isPlain(e.code) : !(e.leg === "in" || (e.code && isPlain(e.code) && e.leg !== "out"));
-      strand(c, kind, Object.assign(course(e.from, e.tip), { straight: true }), e.port ? colour : theme.soft, { size, phase, back: !into });
+      strand(c, kind, Object.assign(course(e.from, e.tip), { straight: true }), e.port ? lineIn(theme, colour, e.code) : theme.soft, { size, phase, back: !into });
       disc(c, ...e.tip, 4.5 * size, theme.paper, theme.soft, 1.5);
     }
   }
@@ -39464,34 +39569,34 @@ function drawBoard(c, geo, theme, { colour = theme.ink, phase = 0, names = true,
       }
     }
   }
-  for (const v of geo.board.vertices) disc(c, ...geo.at[v.id], (size < 0.8 ? 2.4 : 4.5), colour);
+  for (const v of geo.board.vertices) disc(c, ...geo.at[v.id], (size < 0.8 ? 2.4 : 4.5), vertexIn(theme, colour, v.kind));
 }
 
 /** What each kind of line stands for, in a box w wide and h high. */
 function drawKey(c, w, h, theme) {
-  const rows = [["quark", "matter, with its arrow"], ["photon", "photon"], ["W", "W and Z"], ["gluon", "gluon"], ["higgs", "Higgs"]];
+  const rows = [["quark", "matter, with its arrow", "u", "d", "e", "ve"], ["photon", "photon", "A"], ["W", "W and Z", "W+", "Z"], ["gluon", "gluon", "g"], ["higgs", "Higgs", "H"]];
   c.font = `12px ${SANS}`;
   c.textAlign = "left";
-  rows.forEach(([kind, name], i) => {
+  rows.forEach(([kind, name, ...codes], i) => {
     const y = ((i + 0.6) * h) / rows.length;
-    strand(c, kind, Object.assign(course([12, y], [72, y]), { straight: true }), theme.ink, { size: 0.9 });
+    strand(c, kind, Object.assign(course([12, y], [72, y]), { straight: true }), lineOf(theme, theme.ink, codes), { size: 0.9 });
     c.fillStyle = theme.soft;
     c.fillText(name, 86, y + 4);
   });
 }
-/** A vertex by itself, with its lines all round and, if `line` is given, their particles. */
-function drawVertex(c, id, [x, y], long, theme, { line = null, size = 1, colour = theme.ink, phase = 0 } = {}) {
+/** A vertex by itself, with its lines all round and, if `line` is given, their particles. `codes` are those particles where there is no room to name them. */
+function drawVertex(c, id, [x, y], long, theme, { line = null, codes: given = line, size = 1, colour = theme.ink, phase = 0 } = {}) {
   const { legs, lines } = vertexOf(id);
   const n = legs.length;
-  const codes = line ?? lines[0];
+  const codes = given ?? lines[0];
   legs.forEach((leg, i) => {
     const a = n === 4 ? [-0.75, 0.75, -0.25, 0.25][i] * PI : leg === "in" ? -0.75 * PI : leg === "out" ? 0.75 * PI : legs[0] === "in" || i === 2 ? 0 : [-0.72, 0.72][i] * PI;
     const tip = [x + long * cos(a), y + long * sin(a)];
     const kind = kindOf(codes[i]).kind;
-    strand(c, kind, Object.assign(course(tip, [x, y]), { straight: true }), colour, { size, phase, back: leg === "out" });
+    strand(c, kind, Object.assign(course(tip, [x, y]), { straight: true }), lineOf(theme, colour, (given ? [given] : lines).map((l) => l[i])), { size, phase, back: leg === "out" });
     if (line) lettered(c, letters(leg === "out" ? anti(codes[i]) : codes[i]), x + (long + 14) * cos(a), y + (long + 14) * sin(a), { size: 17, colour });
   });
-  disc(c, x, y, size < 0.8 ? 2.2 : 4.5, colour);
+  disc(c, x, y, size < 0.8 ? 2.2 : 4.5, vertexIn(theme, colour, id));
 }
 
 /** Which loose lines of a free board come in: those that point left. */
@@ -39508,6 +39613,7 @@ const { SANS, polyline } = m_demos_kit_draw_js;
 const { LAGRANGIAN, equationOf, freeOf } = m_demos_parts_diagram_equation_js;
 const { nameOf } = m_demos_parts_standard_model_js;
 const { formula } = m_demos_parts_diagram_picture_js;
+const { lineIn, termIn, vertexIn } = m_demos_parts_diagram_colours_js;
 
 const { max, min } = Math;
 const same = (a, b) => a === b || JSON.stringify(a) === JSON.stringify(b);
@@ -39619,8 +39725,14 @@ function text(c, s, x, y, wide, colour, { size = 12, most = 9, quiet = false } =
   return min(rows.length, most) * 1.35 * size;
 }
 
-/** What writes rows of formulas and headings, and notes in `places` where each piece stands. */
-function pen(c, theme, lit, places) {
+/** What writes rows of formulas and headings, and notes in `places` where each piece stands. `geo` is a board as drawn, from which each piece has its colour if the theme is `tinted`. */
+function pen(c, theme, lit, places, geo = null) {
+  const hued = (of, colour) => {
+    if (!theme.hue || !of) return colour;
+    if (of.term) return termIn(theme, colour, of.term);
+    if (of.vertex) return vertexIn(theme, colour, geo?.board.vertices.find((v) => v.id === of.vertex)?.kind);
+    return lineIn(theme, colour, of.end ? geo?.ends.find((e) => same(e.end, of.end))?.code ?? geo?.lines.find((l) => same(l.a, of.end) || same(l.b, of.end))?.code : geo?.lines[of.line]?.code);
+  };
   const put = ({ rows, size }, left, top, colourOf, floor) => {
     let at = top;
     for (const row of rows) {
@@ -39631,7 +39743,7 @@ function pen(c, theme, lit, places) {
           c.fillStyle = theme.veil(0.16);
           c.fillRect(...box);
         }
-        write(c, it, left + dx, at + row.high / 2, wide, size, isLit(it.of, lit) ? theme.strong : colourOf(it));
+        write(c, it, left + dx, at + row.high / 2, wide, size, hued(it.of, isLit(it.of, lit) ? theme.strong : colourOf(it)));
         if (it.of) places.push([box, it.of]);
       }
       at += row.high;
@@ -39656,11 +39768,11 @@ const allTerms = (matter) => [{ text: "ℒ =", of: null }, ...LAGRANGIAN.map(({ 
 
 /**
  * Draws the sheet into `box`. `lit` is from `alike`, `terms` and `matter` what has been used so far, `now` the terms on the board at this moment, and `page` which of the two a
- * strip shows. Returns the places that can be pressed: [[box, of], …], where `of` is a piece, a term, or { page }.
+ * strip shows. `geo` is the board as drawn. Returns the places that can be pressed: [[box, of], …], where `of` is a piece, a term, or { page }.
  */
-function drawSheet(c, [x, y, w, h], theme, { equation: e, lit, terms, matter, now, beside, page = "equation" }) {
+function drawSheet(c, [x, y, w, h], theme, { equation: e, lit, terms, matter, now, beside, page = "equation", geo = null }) {
   const places = [];
-  const { put, head } = pen(c, theme, lit, places);
+  const { put, head } = pen(c, theme, lit, places, geo);
   const [left, wide] = [x + 12, w - 24];
   const have = new Set([...terms, ...now]);
   const items = allTerms(matter);
@@ -39751,6 +39863,7 @@ const { drawBoard, drawVertex, formula, geometry, lettered, letters, runners, si
 const { termsOf } = m_demos_parts_diagram_equation_js;
 const { termsOn, termsWith } = m_demos_parts_lagrangian_js;
 const { alike, drawSheet, equationFor, sheetPlace } = m_demos_parts_equation_sheet_js;
+const { drawHues, keyHigh, lineIn, tinted } = m_demos_parts_diagram_colours_js;
 
 const { PI, abs, ceil, floor, hypot, log10, max, min } = Math;
 const clamp = (v) => min(max(v, 0), 1);
@@ -39782,8 +39895,16 @@ function lines(c, text, x, y, wide, colour, { size = 12, most = 9, lead = 1.4 } 
   if (row) put();
   return y + n * size * lead;
 }
-/** The part of the stage that no button covers. */
-const room = ({ w, h, head = 0, room: low = 0 }) => [0, (head || 0) + 10, w, h - (head || 0) - (low || 0) - 20];
+/** The part of the stage that no button covers, and that the key of the colours leaves. `key` is how high that is, where it is not as wide as the picture. */
+const room = ({ w, h, head = 0, room: low = 0, params, key = keyHigh(params?.colours, w) }) => [0, (head || 0) + 10, w, h - (head || 0) - (low || 0) - 20 - key];
+/** What all pictures on the stage have in common: the colours that are picked, with their key at the bottom. */
+const coloured = (picture) => (c, state) => {
+  const theme = tinted(state.theme, state.params.colours);
+  picture(c, { ...state, theme });
+  if (!theme.hue) return;
+  const [x, y, w, h] = room(state);
+  drawHues(c, [x, y + h + 6, w], theme);
+};
 
 // --- the sandbox ----------------------------------------------------------------------------------------------------------------
 /** Where things stand in the sandbox: the diagrams found along the top, the board, and the tray of vertices along the bottom. */
@@ -39895,7 +40016,7 @@ function sandbox(c, state) {
     c.lineWidth = 1;
     c.strokeRect(...box);
     const now = termsOf(board);
-    keep.sheet = drawSheet(c, box, theme, { equation, lit, terms: frame.used.terms, matter: [...new Set([...now.matter, ...frame.used.matter])], now: now.terms, beside: it.beside, page: whole ? "lagrangian" : "equation" });
+    keep.sheet = drawSheet(c, box, theme, { equation, lit, terms: frame.used.terms, matter: [...new Set([...now.matter, ...frame.used.matter])], now: now.terms, beside: it.beside, page: whole ? "lagrangian" : "equation", geo });
     keep.covered = whole;
   } else Object.assign(keep, { sheet: null, covered: false });
   // The tray
@@ -39914,7 +40035,7 @@ function sandbox(c, state) {
 }
 /** On the board: the momentum of each line, as the equation names it, and what is lit. */
 function labels(c, geo, equation, lit, theme, { phase, quiet }) {
-  for (const l of geo.lines) if (lit.lines.has(l.n)) strand(c, kindOf(l.code).kind, l.way, theme.strong, { phase, back: l.code.endsWith("~"), width: 4 });
+  for (const l of geo.lines) if (lit.lines.has(l.n)) strand(c, kindOf(l.code).kind, l.way, lineIn(theme, theme.strong, l.code), { phase, back: l.code.endsWith("~"), width: 4 });
   for (const v of lit.vertices) disc(c, ...geo.at[v], 11, null, theme.strong, 2);
   if (!equation || quiet) return;
   const name = (s, [x, y, tx, ty], off, on) => {
@@ -40344,6 +40465,11 @@ function particles(c, state) {
     c.strokeStyle = on || hasTerm(state, () => termsWith(id)) ? theme.strong : lit ? theme.soft : theme.line;
     c.lineWidth = on ? 2 : 1;
     c.strokeRect(x, y, w, h);
+    const hue = theme.hue?.line(id === "W" ? "W+" : id);
+    if (hue) {
+      c.fillStyle = hue;
+      c.fillRect(x + 1, y + 1, w - 2, h > 40 ? 4 : 3);
+    }
     const colour = lit ? theme.ink : theme.bar;
     const big = min(30, 0.42 * h);
     lettered(c, p.spin === 1 / 2 && p.kind === "lepton" ? p.name : letters(id === "W" ? "W" : id), x + w / 2, y + h / 2 - (h > 52 ? 8 : 2), { size: big, colour: on ? theme.strong : colour });
@@ -40367,7 +40493,7 @@ function particles(c, state) {
     c.strokeStyle = theme.line;
     c.lineWidth = 1;
     c.strokeRect(a, b, wd, hi);
-    drawVertex(c, id, [a + wd / 2, b + hi / 2], min(0.27 * wd, 0.3 * hi), theme, { line: hi > 54 && wd > 100 ? line : null, size: 0.6 });
+    drawVertex(c, id, [a + wd / 2, b + hi / 2], min(0.27 * wd, 0.3 * hi), theme, { line: hi > 54 && wd > 100 ? line : null, codes: line, size: 0.6 });
   }
 }
 const NAMES = {
@@ -40392,7 +40518,7 @@ function masses(c, { params, w, h, theme }) {
     last[row] = at;
     const on = p.id === params.particle;
     const y = base - 9 - 15 * row;
-    polyline(c, [[at, base], [at, y + 7]], on ? theme.strong : theme.line, 1);
+    polyline(c, [[at, base], [at, y + 7]], theme.hue ? lineIn(theme, theme.ink, p.id === "W" ? "W+" : p.id) : on ? theme.strong : theme.line, theme.hue ? 2 : 1);
     lettered(c, p.kind === "lepton" ? p.name : letters(p.id === "W" ? "W" : p.id), at, y, { size: on ? 16 : 13, colour: on ? theme.strong : theme.soft });
   }
 }
@@ -40561,7 +40687,7 @@ const hand = {
     return true;
   },
 };
-return { inside, words, room, sandboxPlaces, beamPlaces, mapPlaces, climb, processPlaces, chain, smooth, chart, galleryPlaces, tablePlaces, meets, massOf, ofParticle, stampPlaces, NAMES, masses, draw, pointed, hand };
+return { inside, words, room, coloured, sandboxPlaces, beamPlaces, mapPlaces, climb, processPlaces, chain, smooth, chart, galleryPlaces, tablePlaces, meets, massOf, ofParticle, stampPlaces, NAMES, masses, draw, pointed, hand };
 })();
 
 // demos/parts/lagrangian-view.js
@@ -40571,6 +40697,7 @@ const m_demos_parts_lagrangian_view_js = (() => {
 
 const { FERMIONS, VERTICES, kindOf, vertexOf } = m_demos_parts_standard_model_js;
 const { alike, drawTerms } = m_demos_parts_equation_sheet_js;
+const { keyHigh } = m_demos_parts_diagram_colours_js;
 const { inside, room } = m_demos_parts_standard_model_view_js;
 
 const { max, min } = Math;
@@ -40579,13 +40706,14 @@ const { max, min } = Math;
 function besides(state) {
   const [x, y, w, h] = room(state);
   if (!state.frame.lagrangian) return { inner: state, box: null };
+  const key = keyHigh(state.params.colours, w); // under both
   if (w >= 900 && h >= 330) {
     const wide = min(max(0.31 * w, 300), 460);
-    return { inner: { ...state, w: state.w - wide }, box: [x + w - wide + 2, y, wide - 10, h], beside: true };
+    return { inner: { ...state, key, w: state.w - wide }, box: [x + w - wide + 2, y, wide - 10, h], beside: true };
   }
   const high = min(max(0.15 * h, 44), 96);
   if (h - high - 6 < 300) return { inner: state, box: null };
-  return { inner: { ...state, room: (state.room || 0) + high + 6 }, box: [x + 8, y + h - high, w - 16, high], beside: false };
+  return { inner: { ...state, key, room: (state.room || 0) + high + 6 }, box: [x + 8, y + h - high, w - 16, high], beside: false };
 }
 const isOpen = (state) => state.keep.open === state.params.view;
 
@@ -40808,6 +40936,7 @@ const m_demos_parts_nucleon_view_js = (() => {
 const { disc, polyline } = m_demos_kit_draw_js;
 const { kindOf } = m_demos_parts_standard_model_js;
 const { along, lettered, letters, runners, strand } = m_demos_parts_diagram_picture_js;
+const { lineIn, vertexIn } = m_demos_parts_diagram_colours_js;
 const { EVENTS, quarkLines } = m_demos_parts_nucleons_js;
 const { inside, room, words } = m_demos_parts_standard_model_view_js;
 
@@ -40838,14 +40967,14 @@ function lines(c, it, [x, y, w, h], theme, { names = true, phase = 0, front = nu
   const at = ([a, b]) => [x + side + a * (w - 2 * side), y + b * h];
   const size = names ? 1 : 0.5;
   // Gluons hold the quarks together all the time. They stand behind everything else.
-  if (names) for (const [a, from, to] of it.holds) strand(c, "gluon", along([at([a, from]), at([a, to])]), theme.rule, { size: 0.62, width: 1.4 });
+  if (names) for (const [a, from, to] of it.holds) strand(c, "gluon", along([at([a, from]), at([a, to])]), theme.hue ? lineIn(theme, theme.ink, "g") : theme.rule, { size: 0.62, width: 1.4 });
   const ways = [];
   for (const { code, path, ends, name } of it.lines) {
     const points = path.map(at);
     const way = along(points);
     const kind = kindOf(code).kind;
     way.arrowAt = path.length > 2 ? 0.16 : path[0][0] === 0 && path[1][0] === 1 ? 0.5 : 0.55;
-    strand(c, kind, way, colour, { size, phase, back: code.endsWith("~"), width: 1.8 });
+    strand(c, kind, way, lineIn(theme, colour, code), { size, phase, back: code.endsWith("~"), width: 1.8 });
     ways.push(way);
     if (!names) continue;
     const [p, q] = [points[0], points.at(-1)];
@@ -40856,7 +40985,7 @@ function lines(c, it, [x, y, w, h], theme, { names = true, phase = 0, front = nu
       lettered(c, name, mx + (ty * ty > 0.7 ? 20 : 15), my + (ty * ty > 0.7 ? 0 : 15), { size: 16, colour });
     }
   }
-  for (const spot of it.spots) disc(c, ...at(spot), names ? 4.5 : 2.3, colour);
+  for (const spot of it.spots) disc(c, ...at(spot), names ? 4.5 : 2.3, vertexIn(theme, colour, it.lines.some((l) => l.code === "A") ? "ffA" : "ffW"));
   if (!names) return;
   for (const [id, end, from, to] of it.groups) {
     const s = end ? 1 : -1;
@@ -40921,6 +41050,7 @@ const m_demos_parts_loops_view_js = (() => {
 const { polyline } = m_demos_kit_draw_js;
 const { SEVEN, count, diagrams, digits, seven, turning } = m_demos_parts_loops_js;
 const { MOMENT } = m_demos_parts_rates_js;
+const { lineIn, vertexIn } = m_demos_parts_diagram_colours_js;
 const { along, runners, strand } = m_demos_parts_diagram_picture_js;
 const { chain, chart, inside, room, words } = m_demos_parts_standard_model_view_js;
 
@@ -41015,21 +41145,29 @@ function settled({ line, rings, at, to }) {
   }
   return { photons, rings: round, spots, at };
 }
-/** Many small ones at once, as thin lines. `box(i)` says where the i-th goes: [x, y, width]. */
-function sketch(c, list, from, till, box, colour, width) {
+/** Many small ones at once, as thin lines. `box(i)` says where the i-th goes: [x, y, width], and `colours` those of electrons and of photons. */
+function sketch(c, list, from, till, box, colours, width) {
+  const [electrons, light] = colours;
+  if (electrons !== light) { // one after the other
+    for (const only of [0, 1]) strokes(c, list, from, till, box, colours[only], width, [only === 0, only === 1]);
+  } else strokes(c, list, from, till, box, light, width, [true, true]);
+}
+function strokes(c, list, from, till, box, colour, width, [electrons, light]) {
   c.beginPath();
   for (let i = from; i < till; i++) {
     const { photons, rings } = laid(list[i]);
     const [x, y, w] = box(i);
     const X = (v) => x + v * w;
     const Y = (v) => y + (TALL - v) * w;
-    c.moveTo(X(LEFT), Y(LINE));
-    c.lineTo(X(RIGHT), Y(LINE));
-    for (const { path: [p, q, r] } of photons) {
+    if (electrons) {
+      c.moveTo(X(LEFT), Y(LINE));
+      c.lineTo(X(RIGHT), Y(LINE));
+    }
+    if (light) for (const { path: [p, q, r] } of photons) {
       c.moveTo(X(p[0]), Y(p[1]));
       c.quadraticCurveTo(X(q[0]), Y(q[1]), X(r[0]), Y(r[1]));
     }
-    for (const [a, b, R] of rings) {
+    if (electrons) for (const [a, b, R] of rings) {
       c.moveTo(X(a + R), Y(b));
       c.arc(X(a), Y(b), R * w, 0, 2 * PI);
     }
@@ -41048,10 +41186,11 @@ function large(c, diagram, [x, y, w, h], theme, { colour = theme.ink, phase = 0,
   const size = min(max(long / 420, 0.42), 1);
   const width = 0.9 + 0.9 * size;
   const ways = [];
+  const [matter, light, vertex] = [lineIn(theme, colour, "e"), lineIn(theme, colour, "A"), vertexIn(theme, colour, "ffA")];
   const electron = along([at([LEFT, LINE]), at([RIGHT, LINE])]);
   const n = diagram.line + 1;
   electron.arrowAt = (floor(n / 2) + 0.5) / n; // between two vertices
-  strand(c, "lepton", electron, colour, { size, width });
+  strand(c, "lepton", electron, matter, { size, width });
   ways.push(electron);
   for (const { path: [p, q, r] } of it.photons) {
     const points = Array.from({ length: 33 }, (_, i) => {
@@ -41059,14 +41198,14 @@ function large(c, diagram, [x, y, w, h], theme, { colour = theme.ink, phase = 0,
       return at([0, 1].map((k) => (1 - u) ** 2 * p[k] + 2 * u * (1 - u) * q[k] + u * u * r[k]));
     });
     const way = along(points);
-    strand(c, "photon", way, colour, { size: 0.8 * size, width, phase });
+    strand(c, "photon", way, light, { size: 0.8 * size, width, phase });
     ways.push(way);
   }
   for (const [a, b, R, angles] of it.rings) {
     const [cx, cy] = at([a, b]);
     c.beginPath();
     c.arc(cx, cy, R * long, 0, 2 * PI);
-    c.strokeStyle = colour;
+    c.strokeStyle = matter;
     c.lineWidth = width;
     c.stroke();
     if (long < 90) continue;
@@ -41078,10 +41217,10 @@ function large(c, diagram, [x, y, w, h], theme, { colour = theme.ink, phase = 0,
     c.moveTo(px + s * tx, py + s * ty);
     c.lineTo(px - s * tx - 0.8 * s * ty, py - s * ty + 0.8 * s * tx);
     c.lineTo(px - s * tx + 0.8 * s * ty, py - s * ty - 0.8 * s * tx);
-    c.fillStyle = colour;
+    c.fillStyle = matter;
     c.fill();
   }
-  c.fillStyle = colour;
+  c.fillStyle = vertex;
   for (const spot of it.spots) {
     c.beginPath();
     c.arc(...at(spot), 1 + 1.9 * size, 0, 2 * PI);
@@ -41155,7 +41294,7 @@ function wallOf([x, y, w, h], n) {
 }
 
 function wall(c, state, box) {
-  const { frame, theme, keep, still, ratio = 1 } = state;
+  const { frame, params, theme, keep, still, ratio = 1 } = state;
   const list = diagrams(frame.loops);
   const it = wallOf(box, frame.grid);
   const pad = it.each > 40 ? 0.05 * it.each : 0.02 * it.each;
@@ -41168,15 +41307,21 @@ function wall(c, state, box) {
     if (it.each > 90) for (let i = from; i < till; i++) large(to, list[i], [spot(i)[0], spot(i)[1], spot(i)[2], spot(i)[2] * TALL], theme);
     else {
       // The first have only the one electron line, the rest closed loops as well
-      sketch(to, list, from, min(till, frame.open), spot, theme.ink, width);
-      sketch(to, list, max(from, frame.open), till, spot, theme.soft, width);
+      const colours = [lineIn(theme, theme.ink, "e"), lineIn(theme, theme.ink, "A")];
+      sketch(to, list, from, min(till, frame.open), spot, colours, width);
+      if (theme.hue) {
+        to.save();
+        to.globalAlpha = 0.6;
+      }
+      sketch(to, list, max(from, frame.open), till, spot, theme.hue ? colours : [theme.soft, theme.soft], width);
+      if (theme.hue) to.restore();
     }
   };
   // Many thousands take a moment, so what stands is kept as a picture, and only new ones are added.
   const paper = !still && globalThis.document && frame.up > 200;
   if (!paper) paint(c, 0, frame.up);
   else {
-    const name = [frame.loops, frame.grid, ...box.map((v) => v.toFixed(1)), theme.ink, ratio].join();
+    const name = [frame.loops, frame.grid, ...box.map((v) => v.toFixed(1)), theme.ink, params.colours, ratio].join();
     if (keep.wall?.name !== name || keep.wall.up > frame.up) {
       const canvas = keep.wall?.canvas ?? document.createElement("canvas");
       canvas.width = ceil(box[2] * ratio);
@@ -41491,12 +41636,13 @@ const { LEVELS, STARS, aim, dock, drawnOut, levelOf, rateOf, shareOf, standing, 
 const { termsOf } = m_demos_parts_diagram_equation_js;
 const { needed } = m_demos_parts_lagrangian_js;
 const { termsHand, withTerms } = m_demos_parts_lagrangian_view_js;
+const { SCHEMES, tinted } = m_demos_parts_diagram_colours_js;
 const { drawKey, geometry, sidesOf } = m_demos_parts_diagram_picture_js;
 const { AXIAL, CATCH, EVENTS, GAP, LIFE, MOMENTS, PION, RADIUS, betaAt, betaRate, caught, forms, grain, left, passed, peakOf, quarkLines, quarksOf, reach, reactor, thrown, waterLightYears } = m_demos_parts_nucleons_js;
 const { nucleons, pressNucleons } = m_demos_parts_nucleon_view_js;
 const { gaugeText, loopsFrame, magnetOn, softText, tellLoops, tellMagnet } = m_demos_parts_loops_told_js;
 const { loopsSmall, loopsView, pressLoops } = m_demos_parts_loops_view_js;
-const { NAMES, chain, chart, climb, draw, hand, pointed, masses, massOf, ofParticle, smooth, words } = m_demos_parts_standard_model_view_js;
+const { NAMES, chain, chart, climb, coloured, draw, hand, pointed, masses, massOf, ofParticle, smooth, words } = m_demos_parts_standard_model_view_js;
 
 const { PI, abs, hypot, max, min } = Math;
 const HBAR = 6.582119569e-25; // GeV s
@@ -42049,7 +42195,8 @@ function shareChart(c, box, theme, x, on) {
 }
 
 /** The smaller picture under the large one. */
-function second(c, { frame, params, w, h, theme }) {
+function second(c, { frame, params, w, h, theme: plain }) {
+  const theme = tinted(plain, params.colours);
   if (params.view === "levels") return climb(c, { frame, params, w, h, theme, level: levelOf(params.level), text: (v) => rateIn(levelOf(params.level), v) });
   if (params.view === "loops") return loopsSmall(c, { frame, params, w, h, theme });
   if (params.view === "nucleons") return nucleonSmall(c, { frame, params, w, h, theme });
@@ -42404,7 +42551,8 @@ const it_ = define({
   params: {
     view: choice("View", [["sandbox", "Sandbox"], ["levels", "Levels"], ["processes", "Processes"], ["loops", "Loops"], ["nucleons", "Protons"], ["vertices", "Vertices"], ["particles", "Particles"]], "sandbox", { brings: (id) => (id === "loops" ? { loops: 2 } : {}) }),
     goal: choice("Find all diagrams of", [...GOALS.map((g) => [g.id, written(g.ins, g.outs)]), ["free", "Anything you like"]], "muons", { when: (p) => p.view === "sandbox" }),
-    equation: choice("Equation and Lagrangian", [["on", "Show"], ["off", "Hide"]], "on", { look: true }),
+    equation: choice("Equation and Lagrangian", [["on", "Show"], ["off", "Hide"]], "on", { look: true, advanced: true, note: "In the sandbox and the levels both, in the other views the Lagrangian alone. Without them the picture has all the room." }),
+    colours: choice("Colours", SCHEMES, "plain", { look: true }),
     level: choice("Level", LEVELS.map((l, i) => [l.id, `${i + 1}. ${l.name}`]), LEVELS[0].id, { when: (p) => p.view === "levels", brings: (id) => ({ tune: levelOf(id).start ?? 40 }) }),
     tune: range("Energy of the two together", [0.001, 3000, 0.00001], LEVELS[0].start, {
       log: true, exact: true, unit: "GeV", text: tuned, when: (p) => p.view === "levels" && levelOf(p.level).span !== null, limits: ({ level }) => levelOf(level).span ?? [20, 300],
@@ -42471,12 +42619,12 @@ const it_ = define({
     return { found: f.found.length, diagrams: f.slots || f.is.of, loops: f.is?.loops ?? 0, vertices: f.board.vertices.length };
   },
   pictures: {
-    stage: canvas((c, state) => {
+    stage: canvas(coloured((c, state) => {
       const { view } = state.params;
       const whole = { ...state, plot: (c, box, theme) => (view === "nucleons" ? nucleonChart : plot)(c, box, theme, state.frame, state.params) };
       if (DRAWN.includes(view)) draw(c, whole);
       else withTerms(c, whole, { nucleons, loops: loopsView }[view] ?? draw);
-    }, {
+    }), {
       label: "Feynman diagrams. In the sandbox, vertices from a tray are dragged onto a board, where their lines join to a diagram, and the diagrams found stand in a row at the top. Beside it stand the equation of the diagram and the Lagrangian, with the terms that it needs lit up, and in the other views the Lagrangian with the terms that count there. Other views show the diagrams of a process beside the arrows they add and a chart of the rate against energy, all diagrams of the electron's magnetism with one to five loops, protons and neutrons as three quark lines, all vertices of the Standard Model, and its seventeen particles.",
       hand: { ...hand, down: (p, state, view) => (DRAWN.includes(state.params.view) ? hand : beside).down(p, state, view), over: (p, state) => (DRAWN.includes(state.params.view) ? hand : beside).over(p, state) },
     }),
@@ -42493,6 +42641,7 @@ const it_ = define({
     ["How a diagram becomes a number", `Each line that comes in or goes out brings a spinor or a polarisation, each vertex its rule, and each line inside a propagator. The lab multiplies them out as matrices for every combination of helicities, adds the diagrams, squares, and sums over angles. It finds the diagrams by itself too, by joining lines with vertices in every way there is. Masses are kept, and W and Z are in unitary gauge, where every line is a particle that exists.`],
     ["The equation beside the diagram", "It is written as you draw. An outer line gives a spinor or a polarisation, a vertex its rule, a line inside a propagator, and matter is written against its arrow. A loose end has no factor yet, so its index stays open. Two diagrams in which two alike have changed places differ in sign, and that stands in front. A loop is an integral over its momentum: the lab writes it with its signs and with how often it counts, 1/2 for two gluons that can change places, but does not work it out from there. This equation is of the one diagram on the board, and the rate needs the sum of all of them. Tests read these equations sign by sign, and all come to the lab's numbers to 13 digits."],
     ["The Lagrangian", "All 25 terms of it, once the Higgs field has settled: six say how each kind of particle travels, and nineteen what may meet what. Those that the diagram needs are bright, those that you have used before are paler. It stands in every view: point at a term to see what has it, and press one to see its vertex. All 12,672 diagrams with five loops come from three of the terms. i times a term, with a wave put in for each field, is the rule of its vertex. A W, Z or F with two indices is made of slopes, as the electric and magnetic field are of A. For light and gluons the last part of the first term is a choice of gauge, and no rate depends on it. Neutrinos have no mass here, and the ghosts that gluon loops need are left out, as are terms that only count in empty space."],
+    ["The colours", "Lines, vertices and what belongs to them in the equation and the Lagrangian can have a colour: one for each kind of particle, for the force that acts, for the size of the electric charge, or for the generation. The key is at the bottom of the picture. Where a scheme says nothing about something, it stays as it was, like matter by force, or a vertex by particle. At a vertex with a Higgs line the Higgs counts as what acts, and W, photon and Z together count as the weak force. These colours are no phases. Only the arrows that add up have a colour that means one, with every scheme."],
     ["Why all diagrams are needed", "Light and gluons can be described in more than one way, and what happens must not depend on it. In the sandbox the lab tries that: it puts the momentum of a photon or gluon in place of its polarisation. All diagrams together then give 0. Some of them alone do not, so what they give means nothing by itself. Diagrams with W bosons hang together in the same way, and there it shows as a rate that grows without end."],
     ["What may meet what", "The tray has every vertex of the Standard Model, nineteen if one counts by kind. Lines join if they are the same particle, with the arrows of matter in line. Nothing else needs checking, because every vertex by itself keeps electric charge, colour, and the numbers of quarks and of leptons. In the sandbox quarks mix as they do in nature, so a W can turn u into d, s or b."],
     ["The levels", "A level asks for a particle, and every line that is loose in the end comes out on the right. The rate is that of the whole reaction, with all diagrams that have the same lines outside, because nature adds them all. Yours by itself is told beside it. A share of 30% of the best rate there is gives the second star, and 90% the third. The best was found by trying everything that a level allows, over its whole range of energies. Where something can go straight on, only angles with |cos θ| below 0.9 count. A decay is told as the time within which it would happen once if there were no other."],

@@ -3,6 +3,7 @@
 import { polyline } from "../kit/draw.js";
 import { SEVEN, count, diagrams, digits, seven, turning } from "./loops.js";
 import { MOMENT } from "./rates.js";
+import { lineIn, vertexIn } from "./diagram-colours.js";
 import { along, runners, strand } from "./diagram-picture.js";
 import { chain, chart, inside, room, words } from "./standard-model-view.js";
 
@@ -97,21 +98,29 @@ function settled({ line, rings, at, to }) {
   }
   return { photons, rings: round, spots, at };
 }
-/** Many small ones at once, as thin lines. `box(i)` says where the i-th goes: [x, y, width]. */
-function sketch(c, list, from, till, box, colour, width) {
+/** Many small ones at once, as thin lines. `box(i)` says where the i-th goes: [x, y, width], and `colours` those of electrons and of photons. */
+function sketch(c, list, from, till, box, colours, width) {
+  const [electrons, light] = colours;
+  if (electrons !== light) { // one after the other
+    for (const only of [0, 1]) strokes(c, list, from, till, box, colours[only], width, [only === 0, only === 1]);
+  } else strokes(c, list, from, till, box, light, width, [true, true]);
+}
+function strokes(c, list, from, till, box, colour, width, [electrons, light]) {
   c.beginPath();
   for (let i = from; i < till; i++) {
     const { photons, rings } = laid(list[i]);
     const [x, y, w] = box(i);
     const X = (v) => x + v * w;
     const Y = (v) => y + (TALL - v) * w;
-    c.moveTo(X(LEFT), Y(LINE));
-    c.lineTo(X(RIGHT), Y(LINE));
-    for (const { path: [p, q, r] } of photons) {
+    if (electrons) {
+      c.moveTo(X(LEFT), Y(LINE));
+      c.lineTo(X(RIGHT), Y(LINE));
+    }
+    if (light) for (const { path: [p, q, r] } of photons) {
       c.moveTo(X(p[0]), Y(p[1]));
       c.quadraticCurveTo(X(q[0]), Y(q[1]), X(r[0]), Y(r[1]));
     }
-    for (const [a, b, R] of rings) {
+    if (electrons) for (const [a, b, R] of rings) {
       c.moveTo(X(a + R), Y(b));
       c.arc(X(a), Y(b), R * w, 0, 2 * PI);
     }
@@ -130,10 +139,11 @@ export function large(c, diagram, [x, y, w, h], theme, { colour = theme.ink, pha
   const size = min(max(long / 420, 0.42), 1);
   const width = 0.9 + 0.9 * size;
   const ways = [];
+  const [matter, light, vertex] = [lineIn(theme, colour, "e"), lineIn(theme, colour, "A"), vertexIn(theme, colour, "ffA")];
   const electron = along([at([LEFT, LINE]), at([RIGHT, LINE])]);
   const n = diagram.line + 1;
   electron.arrowAt = (floor(n / 2) + 0.5) / n; // between two vertices
-  strand(c, "lepton", electron, colour, { size, width });
+  strand(c, "lepton", electron, matter, { size, width });
   ways.push(electron);
   for (const { path: [p, q, r] } of it.photons) {
     const points = Array.from({ length: 33 }, (_, i) => {
@@ -141,14 +151,14 @@ export function large(c, diagram, [x, y, w, h], theme, { colour = theme.ink, pha
       return at([0, 1].map((k) => (1 - u) ** 2 * p[k] + 2 * u * (1 - u) * q[k] + u * u * r[k]));
     });
     const way = along(points);
-    strand(c, "photon", way, colour, { size: 0.8 * size, width, phase });
+    strand(c, "photon", way, light, { size: 0.8 * size, width, phase });
     ways.push(way);
   }
   for (const [a, b, R, angles] of it.rings) {
     const [cx, cy] = at([a, b]);
     c.beginPath();
     c.arc(cx, cy, R * long, 0, 2 * PI);
-    c.strokeStyle = colour;
+    c.strokeStyle = matter;
     c.lineWidth = width;
     c.stroke();
     if (long < 90) continue;
@@ -160,10 +170,10 @@ export function large(c, diagram, [x, y, w, h], theme, { colour = theme.ink, pha
     c.moveTo(px + s * tx, py + s * ty);
     c.lineTo(px - s * tx - 0.8 * s * ty, py - s * ty + 0.8 * s * tx);
     c.lineTo(px - s * tx + 0.8 * s * ty, py - s * ty - 0.8 * s * tx);
-    c.fillStyle = colour;
+    c.fillStyle = matter;
     c.fill();
   }
-  c.fillStyle = colour;
+  c.fillStyle = vertex;
   for (const spot of it.spots) {
     c.beginPath();
     c.arc(...at(spot), 1 + 1.9 * size, 0, 2 * PI);
@@ -237,7 +247,7 @@ function wallOf([x, y, w, h], n) {
 }
 
 function wall(c, state, box) {
-  const { frame, theme, keep, still, ratio = 1 } = state;
+  const { frame, params, theme, keep, still, ratio = 1 } = state;
   const list = diagrams(frame.loops);
   const it = wallOf(box, frame.grid);
   const pad = it.each > 40 ? 0.05 * it.each : 0.02 * it.each;
@@ -250,15 +260,21 @@ function wall(c, state, box) {
     if (it.each > 90) for (let i = from; i < till; i++) large(to, list[i], [spot(i)[0], spot(i)[1], spot(i)[2], spot(i)[2] * TALL], theme);
     else {
       // The first have only the one electron line, the rest closed loops as well
-      sketch(to, list, from, min(till, frame.open), spot, theme.ink, width);
-      sketch(to, list, max(from, frame.open), till, spot, theme.soft, width);
+      const colours = [lineIn(theme, theme.ink, "e"), lineIn(theme, theme.ink, "A")];
+      sketch(to, list, from, min(till, frame.open), spot, colours, width);
+      if (theme.hue) {
+        to.save();
+        to.globalAlpha = 0.6;
+      }
+      sketch(to, list, max(from, frame.open), till, spot, theme.hue ? colours : [theme.soft, theme.soft], width);
+      if (theme.hue) to.restore();
     }
   };
   // Many thousands take a moment, so what stands is kept as a picture, and only new ones are added.
   const paper = !still && globalThis.document && frame.up > 200;
   if (!paper) paint(c, 0, frame.up);
   else {
-    const name = [frame.loops, frame.grid, ...box.map((v) => v.toFixed(1)), theme.ink, ratio].join();
+    const name = [frame.loops, frame.grid, ...box.map((v) => v.toFixed(1)), theme.ink, params.colours, ratio].join();
     if (keep.wall?.name !== name || keep.wall.up > frame.up) {
       const canvas = keep.wall?.canvas ?? document.createElement("canvas");
       canvas.width = ceil(box[2] * ratio);

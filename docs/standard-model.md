@@ -20,6 +20,20 @@ Time runs from left to right. A line is matter if it has an arrow, a photon if i
 In the sandbox, pull a loose end to where it should go, press a line to cut it, and drag a vertex back to the tray to be rid of it. Two ends join if they are the same particle and its arrow runs on through both. If they do not, the lab says why. As diagrams are found,
 the small chart adds their arrows end to end, and the table says what those found so far would give by themselves.
 
+### The colours
+
+"Colours" has four schemes, for all views. Lines, vertices, and what belongs to them in the equation and the Lagrangian get the same one, and the key stands under the picture.
+
+| Scheme | What has a colour |
+|---|---|
+| By particle | quarks, charged leptons, neutrinos, photon, gluon, W and Z, Higgs |
+| By force | the photon, gluon, W and Z, and Higgs, and each vertex by the force that acts there |
+| By electric charge | every line, darker or lighter with the size of its charge: 0, ⅓, ⅔ or 1 |
+| By generation | matter of the first, second and third generation |
+
+Where a scheme says nothing about something, it stays as it was. A vertex with a Higgs line counts as the Higgs', and one of W, photon and Z together as weak. The colours are no phases: only the arrows that add up have a hue that means one. The lab starts without a scheme.
+Colours that can stand next to each other in a picture were picked to differ for people who see red and green alike too, those of particles and carriers less than those within each group, and there the shape of the line tells them apart.
+
 ### The equation and the Lagrangian
 
 Beside the board, or under it on a phone, stands what the diagram says as an equation. It is written while you draw, also for a vertex that is still in your hand. For the photon's part in $`e^+e^- \to \mu^+\mu^-`$ it is
@@ -37,7 +51,7 @@ iℳ_1 = \bar v(p_2)\,(ie\gamma^\mu)\,u(p_1)\;\frac{-ig_{\mu\nu}}{q^2}\;\bar u(p
 - **Loops** are written as integrals over $`\ell`$, with $-1$ for each closed line of matter and $1/S$ if inner lines can change places in $S$ ways. No number is worked out for them. A loop of gluons also needs ghosts, which the lab leaves out.
 - **One diagram is not the rate.** The equation is of the one on the board. The lab adds all diagrams of the reaction and then squares.
 
-The Lagrangian has 25 terms once the Higgs field has settled at $v$. Those that the diagram needs are bright, and those that you have used before stay lit more faintly. The levels have the equation and the Lagrangian too, and every other view has the Lagrangian beside it or, on a phone, under it: a process lights the terms of the diagrams that count, a particle all that it has a part in, and the 12,672 diagrams with five loops need three terms. Point at a term to see what has it, and press one to see its vertex. Six say how each kind of particle travels:
+The Lagrangian has 25 terms once the Higgs field has settled at $v$. Those that the diagram needs are bright, and those that you have used before stay lit more faintly. The levels have the equation and the Lagrangian too, and every other view has the Lagrangian beside it or, on a phone, under it: a process lights the terms of the diagrams that count, a particle all that it has a part in, and the 12,672 diagrams with five loops need three terms. Point at a term to see what has it, and press one to see its vertex. "Equation and Lagrangian" under Advanced hides them. Six say how each kind of particle travels:
 
 ```math
 \begin{aligned}
@@ -300,6 +314,7 @@ One comparison is meant to differ. The rate of $W$ pairs lies 10 to 25% above th
 | `demos/parts/diagram-equation.js` | the equation of a board, piece by piece, and the Lagrangian |
 | `demos/parts/lagrangian.js`, `lagrangian-view.js` | which of its terms the views without a board need, and where it stands there |
 | `demos/parts/equation-sheet.js` | the sheet that shows them |
+| `demos/parts/diagram-colours.js` | the colour schemes, and their key |
 | `demos/parts/diagram-picture.js` | drawing a board or a vertex, large or as a stamp |
 | `demos/parts/collisions.js` | the ten processes |
 | `demos/parts/loops.js` | all diagrams with loops, how many there are, and what the seven of two loops give |

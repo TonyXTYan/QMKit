@@ -10,6 +10,7 @@ import { drawBoard, drawVertex, formula, geometry, lettered, letters, runners, s
 import { termsOf } from "./diagram-equation.js";
 import { termsOn, termsWith } from "./lagrangian.js";
 import { alike, drawSheet, equationFor, sheetPlace } from "./equation-sheet.js";
+import { drawHues, keyHigh, lineIn, tinted } from "./diagram-colours.js";
 
 const { PI, abs, ceil, floor, hypot, log10, max, min } = Math;
 const clamp = (v) => min(max(v, 0), 1);
@@ -41,8 +42,16 @@ function lines(c, text, x, y, wide, colour, { size = 12, most = 9, lead = 1.4 } 
   if (row) put();
   return y + n * size * lead;
 }
-/** The part of the stage that no button covers. */
-export const room = ({ w, h, head = 0, room: low = 0 }) => [0, (head || 0) + 10, w, h - (head || 0) - (low || 0) - 20];
+/** The part of the stage that no button covers, and that the key of the colours leaves. `key` is how high that is, where it is not as wide as the picture. */
+export const room = ({ w, h, head = 0, room: low = 0, params, key = keyHigh(params?.colours, w) }) => [0, (head || 0) + 10, w, h - (head || 0) - (low || 0) - 20 - key];
+/** What all pictures on the stage have in common: the colours that are picked, with their key at the bottom. */
+export const coloured = (picture) => (c, state) => {
+  const theme = tinted(state.theme, state.params.colours);
+  picture(c, { ...state, theme });
+  if (!theme.hue) return;
+  const [x, y, w, h] = room(state);
+  drawHues(c, [x, y + h + 6, w], theme);
+};
 
 // --- the sandbox ----------------------------------------------------------------------------------------------------------------
 /** Where things stand in the sandbox: the diagrams found along the top, the board, and the tray of vertices along the bottom. */
@@ -154,7 +163,7 @@ function sandbox(c, state) {
     c.lineWidth = 1;
     c.strokeRect(...box);
     const now = termsOf(board);
-    keep.sheet = drawSheet(c, box, theme, { equation, lit, terms: frame.used.terms, matter: [...new Set([...now.matter, ...frame.used.matter])], now: now.terms, beside: it.beside, page: whole ? "lagrangian" : "equation" });
+    keep.sheet = drawSheet(c, box, theme, { equation, lit, terms: frame.used.terms, matter: [...new Set([...now.matter, ...frame.used.matter])], now: now.terms, beside: it.beside, page: whole ? "lagrangian" : "equation", geo });
     keep.covered = whole;
   } else Object.assign(keep, { sheet: null, covered: false });
   // The tray
@@ -173,7 +182,7 @@ function sandbox(c, state) {
 }
 /** On the board: the momentum of each line, as the equation names it, and what is lit. */
 function labels(c, geo, equation, lit, theme, { phase, quiet }) {
-  for (const l of geo.lines) if (lit.lines.has(l.n)) strand(c, kindOf(l.code).kind, l.way, theme.strong, { phase, back: l.code.endsWith("~"), width: 4 });
+  for (const l of geo.lines) if (lit.lines.has(l.n)) strand(c, kindOf(l.code).kind, l.way, lineIn(theme, theme.strong, l.code), { phase, back: l.code.endsWith("~"), width: 4 });
   for (const v of lit.vertices) disc(c, ...geo.at[v], 11, null, theme.strong, 2);
   if (!equation || quiet) return;
   const name = (s, [x, y, tx, ty], off, on) => {
@@ -603,6 +612,11 @@ function particles(c, state) {
     c.strokeStyle = on || hasTerm(state, () => termsWith(id)) ? theme.strong : lit ? theme.soft : theme.line;
     c.lineWidth = on ? 2 : 1;
     c.strokeRect(x, y, w, h);
+    const hue = theme.hue?.line(id === "W" ? "W+" : id);
+    if (hue) {
+      c.fillStyle = hue;
+      c.fillRect(x + 1, y + 1, w - 2, h > 40 ? 4 : 3);
+    }
     const colour = lit ? theme.ink : theme.bar;
     const big = min(30, 0.42 * h);
     lettered(c, p.spin === 1 / 2 && p.kind === "lepton" ? p.name : letters(id === "W" ? "W" : id), x + w / 2, y + h / 2 - (h > 52 ? 8 : 2), { size: big, colour: on ? theme.strong : colour });
@@ -626,7 +640,7 @@ function particles(c, state) {
     c.strokeStyle = theme.line;
     c.lineWidth = 1;
     c.strokeRect(a, b, wd, hi);
-    drawVertex(c, id, [a + wd / 2, b + hi / 2], min(0.27 * wd, 0.3 * hi), theme, { line: hi > 54 && wd > 100 ? line : null, size: 0.6 });
+    drawVertex(c, id, [a + wd / 2, b + hi / 2], min(0.27 * wd, 0.3 * hi), theme, { line: hi > 54 && wd > 100 ? line : null, codes: line, size: 0.6 });
   }
 }
 export const NAMES = {
@@ -651,7 +665,7 @@ export function masses(c, { params, w, h, theme }) {
     last[row] = at;
     const on = p.id === params.particle;
     const y = base - 9 - 15 * row;
-    polyline(c, [[at, base], [at, y + 7]], on ? theme.strong : theme.line, 1);
+    polyline(c, [[at, base], [at, y + 7]], theme.hue ? lineIn(theme, theme.ink, p.id === "W" ? "W+" : p.id) : on ? theme.strong : theme.line, theme.hue ? 2 : 1);
     lettered(c, p.kind === "lepton" ? p.name : letters(p.id === "W" ? "W" : p.id), at, y, { size: on ? 16 : 13, colour: on ? theme.strong : theme.soft });
   }
 }

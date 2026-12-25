@@ -17,7 +17,8 @@ import { LAGRANGIAN, equationOf } from "../../../demos/parts/diagram-equation.js
 import { alike } from "../../../demos/parts/equation-sheet.js";
 import { needed, termsWith } from "../../../demos/parts/lagrangian.js";
 import { besides } from "../../../demos/parts/lagrangian-view.js";
-import { NAMES, galleryPlaces, mapPlaces, processPlaces, sandboxPlaces, smooth, tablePlaces } from "../../../demos/parts/standard-model-view.js";
+import { SCHEMES, keyHigh, lineIn, termIn, tinted, vertexIn } from "../../../demos/parts/diagram-colours.js";
+import { NAMES, galleryPlaces, mapPlaces, processPlaces, room, sandboxPlaces, smooth, tablePlaces } from "../../../demos/parts/standard-model-view.js";
 import * as nucleons from "../../../demos/parts/nucleons.js";
 import { nucleonPlaces } from "../../../demos/parts/nucleon-view.js";
 import { Recorder, themes } from "../../../demos/kit/draw.js";
@@ -817,7 +818,7 @@ test("the Lagrangian stands beside or under a view, takes nothing from it, and a
   const { hand, still: paint } = demo.pictures.stage;
   const middle = ([x, y, w, h]) => ({ x: x + w / 2, y: y + h / 2 });
   for (const view of ["processes", "loops", "nucleons", "vertices", "particles"]) for (const [w, h] of [[1300, 760], [1000, 560], [700, 640], [390, 560], [390, 420], [560, 250]]) {
-    const run = new Run(demo, { view }, { seed: 1 });
+    const run = new Run(demo, { view, colours: w === 1000 || h === 560 ? "particles" : "plain" }, { seed: 1 });
     const state = { w, h, head: 40, room: 40, t: 0.2, theme: themes.light, still: true, ratio: 1, frame: run.frame, params: run.params, keep: {} };
     const { inner, box, beside } = besides(state);
     paint(new Recorder("t"), state);
@@ -884,5 +885,60 @@ test("a level has the equation and the Lagrangian too, and they are whole once t
   for (const [w, h] of [[390, 560], [390, 470], [700, 420]]) {
     const it = sandboxPlaces({ ...state(), w, h });
     assert.ok(it.board[3] > 100 && it.paper[1] + it.paper[3] <= it.tray[1], `${w} × ${h}: ${it.board}`);
+  }
+});
+
+// --- the colours -----------------------------------------------------------------------------------------------------------------
+test("each scheme colours a line, a vertex and a term by the same thing", () => {
+  const { matter, carriers, steps, bar, ink, soft, strong } = themes.dark;
+  assert.equal(tinted(themes.dark, "plain"), themes.dark);
+  const of = (scheme) => {
+    const it = tinted(themes.dark, scheme);
+    assert.equal(tinted(themes.dark, scheme), it, "made once");
+    assert.deepEqual([lineIn(it, soft, "u"), vertexIn(it, soft, "ffg"), termIn(it, soft, "g")], [soft, soft, soft], "what does not count stays faint");
+    return (codes) => codes.split(" ").map((code) => lineIn(it, ink, code));
+  };
+  assert.deepEqual(of("particles")("u b~ e l~ ve vt~ A g W- Z H"), [matter[0], matter[0], matter[1], matter[1], matter[2], matter[2], carriers[0], carriers[1], carriers[2], carriers[2], carriers[3]]);
+  assert.deepEqual(of("forces")("u e ve A g W+ Z H"), [ink, ink, ink, ...[0, 1, 2, 2, 3].map((i) => carriers[i])]);
+  assert.deepEqual(of("charge")("ve A g Z H d s~ u t~ e W-"), [...Array(5).fill(bar), steps[0], steps[0], steps[1], steps[1], steps[2], steps[2]]);
+  assert.deepEqual(of("generation")("u d e ve c s m vm t b l vt W+"), [...Array(4).fill(matter[0]), ...Array(4).fill(matter[1]), ...Array(4).fill(matter[2]), ink]);
+  // Which force acts at each vertex: as the couplings in its rule say
+  const forces = tinted(themes.dark, "forces");
+  for (const { id, sector } of VERTICES) {
+    const force = { qed: 0, qcd: 1, weak: 2, higgs: 3 }[sector] ?? (["WWA", "WWAA"].includes(id) ? 0 : 2);
+    assert.equal(vertexIn(forces, strong, id), carriers[force], id);
+    assert.equal(termIn(forces, strong, id), carriers[force], id);
+  }
+  assert.deepEqual(["A", "g", "W", "Z", "H", "f"].map((id) => termIn(forces, ink, id)), [...[0, 1, 2, 2, 3].map((i) => carriers[i]), ink]);
+});
+test("a scheme shows in every view and both styles with its key, and leaves room for all that was there", () => {
+  const board = laidOut(reactionOf(["e", "e~"], ["W-", "W+"]), 1);
+  for (const [scheme] of SCHEMES) for (const theme of Object.values(themes)) for (const view of ["sandbox", "levels", "processes", "loops", "nucleons", "vertices", "particles"]) for (const [w, h] of [[1100, 640], [360, 460], [480, 270]]) {
+    const params = { ...new Run(demo, { view, colours: scheme, ...(view === "sandbox" ? { goal: "pairs" } : {}) }).params };
+    const model = demo.simulate(params);
+    model.seek(0.1);
+    if (view === "sandbox") {
+      model.take();
+      model.board = board;
+      model.move(board.vertices[0].id, board.vertices[0].x, board.vertices[0].y, [600, 300]);
+    }
+    const state = { frame: model.frame(), params, t: 0.2, w, h, theme, keep: {}, hands: true, still: false, head: 0, room: 0, ratio: 1 };
+    const c = new Recorder("t");
+    demo.pictures.stage.still(c, state);
+    const svg = c.svg(w, h, { title: "t", paper: theme.paper });
+    const what = `${scheme}, ${theme.name}, ${view}, ${w} × ${h}`;
+    const here = [...theme.matter, ...theme.carriers, ...theme.steps].filter((hue) => svg.includes(hue));
+    if (scheme === "plain") {
+      assert.deepEqual(here, [], what);
+      continue;
+    }
+    const { key } = tinted(theme, scheme).hue;
+    for (const [hue, name] of key) assert.ok(svg.includes(hue) && svg.includes(`>${name}<`), `${what}: ${name}`);
+    assert.ok(key.some(([hue]) => svg.split(hue).length > 2), `${what}: only the key has a colour`);
+    assert.equal(here.length, key.filter(([hue]) => hue !== theme.bar).length, `${what}: colours of another scheme`);
+    const [, y, , high] = room(state);
+    assert.ok(high > 0.8 * h - 20 && y + high + keyHigh(scheme, w) <= h, what);
+    if (view !== "sandbox" || !state.keep.sheet) continue;
+    assert.equal(new Set(state.keep.sheet.filter(([, of]) => of.vertex).map(([, of]) => of.vertex)).size, 2, `${what}: all of the equation is there`);
   }
 });
