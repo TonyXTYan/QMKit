@@ -45,8 +45,8 @@ def cases(case, rng, qmkit, modules, wave, split):
             P = M.best(w, t, 1.0, (known * t) ** 2, P)
         case("best gains", M.gains(1.0, P), None, ["gains", dict(w=w, t=t, known=known)], 1e-9)
 
-    for depth_, cells, n, d in ((3.0, 4, 64, 1.0), (25.0, 5, 81, rng.uniform(.5, 2)), (90.0, 6, 128, 0.7)):                           # Lattice.lean, LatticeBands.lean
-        # With an even number of cells rounding can fold −π/d to the other edge, and the waves are then one off; not for these two d.
+    for depth_, cells, n, d in ((3.0, 4, 64, 1.0), (25.0, 5, 81, rng.uniform(.5, 2)), (90.0, 7, 128, 0.7)):                           # Lattice.lean, LatticeBands.lean
+        # With an even number of cells rounding can put −π/d at the other edge, one wave off. It does not for 4 cells of the length 1.
         m, hb, force = rng.uniform(.5, 2), rng.uniform(.5, 2), -rng.uniform(.1, 2)
         G, c_ = 2 * np.pi / d, hb**2 / (2 * m)
         depth = depth_ * c_ * (G / 2) ** 2
