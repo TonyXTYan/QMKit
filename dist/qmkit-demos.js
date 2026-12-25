@@ -20122,6 +20122,1220 @@ function best(c, { frame: { curve, settles, best: at }, params, theme, w, h }) {
 return { default: it_, STEPS, watched, settled, RANGE, bestStrength, momentsOf, Watching };
 })();
 
+// demos/parts/wall-view.js
+const m_demos_parts_wall_view_js = (() => {
+// The pictures of demos/field-tunnelling.js: the diagrams in a row, their amplitudes as arrows, the wave at the wall, and for one loop the wall as the loop sees it.
+
+const { axes, even, legend, round, upTo } = m_demos_kit_axes_js;
+const { css, phaseColour } = m_demos_kit_colour_js;
+const { SANS, disc, polyline, signed } = m_demos_kit_draw_js;
+
+const { PI, abs, atan2, ceil, cos, floor, hypot, log10, max, min, sin } = Math;
+
+const say = (c, text, x, y, style, { size = 13, align = "left", weight = "" } = {}) => {
+  c.font = `${weight} ${size}px ${SANS}`.trim();
+  c.textAlign = align;
+  c.fillStyle = style;
+  c.fillText(text, x, y);
+};
+const within = (c, [x, y, w, h], draw) => {
+  c.save();
+  c.beginPath();
+  c.rect(x, y, w, h);
+  c.clip();
+  draw();
+  c.restore();
+};
+/** "0.62", "13" or "2 × 10⁶". */
+const UP = ["⁰", "¹", "²", "³", "⁴", "⁵", "⁶", "⁷", "⁸", "⁹"];
+function short(v) {
+  if (!(v > 0)) return "0";
+  if (v >= 0.0995 && v < 9.95) return v.toFixed(2);
+  if (v >= 9.95 && v < 9999.5) return String(Math.round(v));
+  const e = floor(log10(v) + 1e-9);
+  if (e < 0 && e > -4) return v.toFixed(1 - e);
+  return `${(v / 10 ** e).toFixed(0)} × 10${e < 0 ? "⁻" : ""}${[...String(abs(e))].map((d) => UP[d]).join("")}`;
+}
+const change = (v) => `${signed(100 * v, abs(v) < 0.0995 ? 2 : 1, "+")}%`;
+
+/** Where things are: the row of diagrams on top, and two more pictures under it, side by side or one above the other. */
+function layoutOf({ w, h, room = 0, head = 0 }) {
+  const top = head + 6;
+  const low = h - room - 6;
+  const small = w < 620;
+  const row = low - top < 230 ? 0 : small ? 74 : min(104, 0.2 * (low - top));
+  const from = top + row + (row ? 10 : 0);
+  const free = low - from;
+  const pad = small ? 10 : 18;
+  if (w > 1.25 * free) {
+    const left = min(free, 0.52 * w - pad);
+    return { small, row: [pad, top, w - 2 * pad, row], first: [pad, from, left, free], second: [pad + left + 24, from, w - 2 * pad - left - 24, free] };
+  }
+  const upper = 0.58 * free;
+  return { small, row: [pad, top, w - 2 * pad, row], first: [pad, from, w - 2 * pad, upper], second: [pad, from + upper + 8, w - 2 * pad, free - upper - 8] };
+}
+
+// --- diagrams -------------------------------------------------------------------------------------------------------------------------------
+/** The wall's part in a diagram: a circle with a cross, on a dashed line that ends at the particle's. */
+function meeting(c, x, base, r, up, ink, soft) {
+  polyline(c, [[x, base], [x, base - up + r]], soft, 1.3, [3, 3]);
+  disc(c, x, base - up, r, null, ink, 1.3);
+  const d = r * 0.7;
+  polyline(c, [[x - d, base - up - d], [x + d, base - up + d]], ink, 1.2);
+  polyline(c, [[x - d, base - up + d], [x + d, base - up - d]], ink, 1.2);
+  disc(c, x, base, 2.4, ink);
+}
+/** One diagram with n meetings, in a box. */
+function diagram(c, theme, n, [x, y, w, h], on) {
+  const ink = on ? theme.strong : theme.soft;
+  const base = y + h * 0.8;
+  polyline(c, [[x, base], [x + w, base]], ink, on ? 2 : 1.4);
+  const r = 5;
+  const room = floor(w / 14);
+  const at = n <= room ? Array.from({ length: n }, (_, k) => x + (w * (k + 0.5)) / n) : [9, 24, w - 24, w - 9].map((v) => x + v); // too many for the line: the first and the last two
+  for (const u of at) meeting(c, u, base, r, h * 0.52, ink, on ? theme.ink : theme.rule);
+  if (n > room) say(c, `… ${n} …`, x + w / 2, base - h * 0.3, ink, { size: 12, align: "center" });
+}
+/** The sum so far: as many diagrams as there is room for, the newest one bright, each with the size of what it adds. */
+function rowOf(c, theme, [x, y, w, h], frame) {
+  if (h < 40) return;
+  const { n, terms } = frame;
+  const sign = 22;
+  const cell = w < 600 ? 74 : 104;
+  const many = max(2, floor((w + sign - 30) / (cell + sign)));
+  const first = max(0, min(n - many + 1, terms.length - many)); // the newest stands at the right once the row is full
+  const wide = (w - 26 - (many - 1) * sign) / many;
+  for (let i = 0; i < many; i++) {
+    const k = first + i;
+    if (k >= terms.length) break;
+    const at = x + i * (wide + sign);
+    c.globalAlpha = k > n ? 0.25 : 1;
+    diagram(c, theme, k, [at, y, wide, h - 20], k === n);
+    say(c, k > n ? "" : short(hypot(...terms[k])), at + wide / 2, y + h - 4, k === n ? theme.strong : theme.soft, { size: 12, align: "center" });
+    c.globalAlpha = 1;
+    say(c, i < many - 1 ? "+" : "+ …", at + wide + 6, y + (h - 20) * 0.8 + 5, theme.soft, { size: 15 });
+  }
+}
+
+// --- arrows ---------------------------------------------------------------------------------------------------------------------------------
+function arrow(c, [x0, y0], [x1, y1], colour, width = 2.4) {
+  const long = hypot(x1 - x0, y1 - y0);
+  if (long < 0.7) return;
+  const turn = atan2(y1 - y0, x1 - x0);
+  const tip = min(9, 0.45 * long);
+  const [cx, cy] = [x1 - tip * 0.8 * cos(turn), y1 - tip * 0.8 * sin(turn)];
+  polyline(c, [[x0, y0], [cx, cy]], colour, width);
+  c.beginPath();
+  c.moveTo(x1, y1);
+  for (const side of [-1, 1]) c.lineTo(x1 - tip * cos(turn + side * 0.42), y1 - tip * sin(turn + side * 0.42));
+  c.closePath();
+  c.fillStyle = colour;
+  c.fill();
+}
+/** What the picture has to show after n arrows: a middle and half a side. */
+function framing(frame, n) {
+  const list = [[0, 0], [1, 0], frame.exact.T, ...frame.sums.slice(0, n + 1)];
+  const [xs, ys] = [list.map((v) => v[0]), list.map((v) => v[1])];
+  const [a, b, d, e] = [min(...xs), max(...xs), min(...ys), max(...ys)];
+  return [(a + b) / 2, (d + e) / 2, max(b - a, e - d, 0.8) * 0.62];
+}
+function plane(c, theme, [x, above, w, tall], state) {
+  const { frame, params } = state;
+  const { n, share, terms, sums, exact, guess } = frame;
+  const [y, h] = [above + 38, tall - 38];
+  const side = min(w, h);
+  if (side < 60) return;
+  const [a, b] = [framing(frame, n), framing(frame, min(n + 1, terms.length - 1))];
+  const s = share * share * (3 - 2 * share);
+  const mid = params.zoom === "still" ? [0.45, -0.25, 1.15] : [a[0] + (b[0] - a[0]) * s, a[1] + (b[1] - a[1]) * s, a[2] * (b[2] / a[2]) ** s];
+  const k = side / 2 / mid[2];
+  const at = ([u, v]) => [x + w / 2 + (u - mid[0]) * k, y + h / 2 - (v - mid[1]) * k];
+  within(c, [x, y, w, h], () => {
+    const [o, one] = [at([0, 0]), at([1, 0])];
+    polyline(c, [[x, o[1]], [x + w, o[1]]], theme.line, 1);
+    polyline(c, [[o[0], y], [o[0], y + h]], theme.line, 1);
+    c.beginPath();
+    c.arc(...o, k, 0, 2 * PI);
+    c.strokeStyle = theme.rule;
+    c.lineWidth = 1;
+    c.setLineDash([2, 4]);
+    c.stroke();
+    c.setLineDash([]);
+    if (k > 26) {
+      say(c, "0", o[0] - 6, o[1] + 15, theme.soft, { size: 12, align: "right" });
+      say(c, "1", one[0] + 6, one[1] + 15, theme.soft, { size: 12 });
+    }
+    const far = 4 * mid[2] * k; // longer lines than this only cost time
+    for (let j = 0; j <= min(n + 1, terms.length - 1); j++) {
+      const grown = j <= n ? 1 : s;
+      if (!grown) break;
+      const from = j ? sums[j - 1] : [0, 0];
+      const to = [from[0] + terms[j][0] * grown, from[1] + terms[j][1] * grown];
+      if (hypot(...terms[j]) * k > 40 * far) break;
+      const colour = css(phaseColour(...terms[j]).map((v) => v * (theme.light ? 0.8 : 1)));
+      arrow(c, at(from), at(to), colour, j >= n ? 3 : 2.2);
+    }
+    const goal = at(exact.T);
+    disc(c, ...goal, 8, null, theme.strong, 2);
+    if (guess && n >= 2) disc(c, ...at(guess), 4, theme.strong, theme.paper, 1);
+  });
+  say(c, w < 330 ? "One arrow for each diagram" : "Amplitude to get through: one arrow for each diagram", x, above + 12, theme.soft, { size: 12 });
+  disc(c, x + 7, above + 25, 5.5, null, theme.strong, 1.8);
+  say(c, "all of them", x + 18, above + 29, theme.ink, { size: 12 });
+  disc(c, x + 101, above + 25, 3.5, n >= 2 ? theme.strong : theme.rule);
+  say(c, n >= 2 ? `continued from these ${n + 1}` : "continued: takes 3 of them", x + 110, above + 29, n >= 2 ? theme.ink : theme.rule, { size: 12 });
+}
+
+// --- the wave at the wall -------------------------------------------------------------------------------------------------------------------
+function waves(c, theme, [x, y, w, h], { frame, params }) {
+  if (h < 80 || w < 120) return;
+  const { profile: { z, now, all, ends, shape }, n } = frame;
+  const at = [x + 26, y + 38, w - 34, h - 38 - 32];
+  const half = z.at(-1);
+  const high = max(ceil(2.3 * max(...all)) / 2, 1);
+  const lost = min(...now) > high; // the plain sum has run away
+  const [X, Y] = [(v) => at[0] + ((v + half) / (2 * half)) * at[2], (v) => at[1] + at[3] * (1 - v / high)];
+  c.fillStyle = theme.line;
+  if (shape) {
+    c.beginPath();
+    c.moveTo(X(shape[0][0]), Y(0));
+    for (const [u, v] of shape) c.lineTo(X(u), Y(0) - v * at[3] * 0.92);
+    c.lineTo(X(shape.at(-1)[0]), Y(0));
+    c.closePath();
+    c.fill();
+  } else for (const u of new Set(ends)) c.fillRect(X(u) - 1.5, at[1], 3, at[3]);
+  say(c, params.spin === "half" && shape ? "Density of the wave" : "Size of the wave, |φ|²", x, y + 12, theme.soft, { size: 12 });
+  c.font = `12px ${SANS}`;
+  legend(c, theme, [[n ? `up to ${n} meeting${n > 1 ? "s" : ""}` : "no meeting", theme.strong, 2.2], ["all of them", theme.bar, 1.6, [5, 4]]], [x, y + 29, w]);
+  axes(c, theme, at, { bottom: { at: X, ticks: even(-half, half, w < 300 ? 3 : 5), name: h > 150 ? "Place, in ħ/mc" : "" }, left: { at: Y, ticks: even(0, high, h < 180 ? 2 : 4), name: "" } });
+  if (lost) say(c, "the plain sum is far above this", at[0] + at[2] - 8, at[1] + 18, theme.soft, { size: 12, align: "right" });
+  within(c, at, () => {
+    const limit = 6 * high;
+    polyline(c, z.map((u, i) => [X(u), Y(min(now[i], limit))]), theme.strong, 2.2);
+    polyline(c, z.map((u, i) => [X(u), Y(all[i])]), theme.bar, 1.6, [5, 4]);
+  });
+}
+
+// --- one loop -------------------------------------------------------------------------------------------------------------------------------
+const WORDS = { wall: "round the wall", lines: "φ's own cloud", cloud: "the wall's cloud" };
+/** φ as a double line, the wall met any number of times, and where the loop is. */
+function loopDiagram(c, theme, kind, [x, y, w, h], colour) {
+  const base = y + h * 0.74;
+  const [a, b] = [x + w * 0.26, x + w * 0.74];
+  const mid = (a + b) / 2;
+  const arc = (r) => {
+    c.beginPath();
+    c.ellipse(mid, base, (b - a) / 2, r, 0, PI, 2 * PI);
+    c.strokeStyle = colour ?? theme.ink;
+    c.lineWidth = 2;
+    c.stroke();
+  };
+  for (const d of [-1.7, 1.7]) polyline(c, [[x, base + d], [x + w, base + d]], theme.ink, 1.3);
+  if (kind === "none") meeting(c, mid, base, 5, h * 0.42, theme.ink, theme.soft);
+  if (kind === "wall") {
+    arc(h * 0.62);
+    meeting(c, mid, base, 5, h * 0.36, theme.ink, theme.soft);
+  }
+  if (kind === "lines") {
+    arc(h * 0.4);
+    for (const u of [0.1, 0.9]) meeting(c, x + w * u, base, 4.5, h * 0.4, theme.ink, theme.soft);
+  }
+  if (kind === "cloud") {
+    const r = h * 0.17;
+    const hub = base - h * 0.44;
+    polyline(c, [[mid, base], [mid, hub + r]], colour, 2);
+    for (const d of [-1.5, 1.5]) disc(c, mid, hub, r + d, null, theme.ink, 1.2);
+    polyline(c, [[mid + r, hub], [mid + r + w * 0.12, hub]], theme.soft, 1.3, [3, 3]);
+    disc(c, mid + r + w * 0.12 + 5, hub, 5, null, theme.ink, 1.3);
+    const [u, d] = [mid + r + w * 0.12 + 5, 3.5];
+    polyline(c, [[u - d, hub - d], [u + d, hub + d]], theme.ink, 1.2);
+    polyline(c, [[u - d, hub + d], [u + d, hub - d]], theme.ink, 1.2);
+  }
+}
+const hueOf = (theme, name) => ({ wall: theme.apart[0], stronger: theme.apart[0], spread: theme.apart[0], lines: theme.apart[1], cloud: theme.apart[2] })[name];
+const shown = (which) => ["wall", "lines", "cloud"].slice(0, { wall: 1, lines: 2, all: 3 }[which]);
+
+function loopRow(c, theme, [x, y, w, h], which) {
+  if (h < 40) return;
+  const list = ["none", ...shown(which)];
+  const wide = min((w - 24 * (list.length - 1)) / list.length, 190);
+  const from = x + (w - list.length * wide - 24 * (list.length - 1)) / 2;
+  list.forEach((kind, i) => {
+    const at = from + i * (wide + 24);
+    loopDiagram(c, theme, kind, [at, y, wide, h - 18], hueOf(theme, kind));
+    say(c, kind === "none" ? (wide > 120 ? "every meeting with the wall" : "every meeting") : (wide > 100 ? WORDS[kind] : WORDS[kind].replace("the wall's", "wall's")), at + wide / 2, y + h - 3, hueOf(theme, kind) ?? theme.soft, { size: 12, align: "center" });
+    if (i) say(c, "+", at - 12, y + (h - 18) * 0.74 + 5, theme.soft, { size: 16, align: "center" });
+  });
+}
+/** The wall as the loops see it: they push where the wall itself is not. */
+function spreadOut(c, theme, [x, y, w, h], { frame }) {
+  if (h < 90 || w < 120) return;
+  const { halo: { z, now, all }, a, M } = frame.loop;
+  const at = [x + 40, y + 24, w - 48, h - 24 - 34];
+  const half = z.at(-1);
+  const high = round(max(...all) * 1.02) || 1;
+  const [X, Y] = [(v) => at[0] + ((v + half) / (2 * half)) * at[2], (v) => at[1] + at[3] * (1 - v / high)];
+  say(c, w < 330 ? "Where the loops push" : "Where the loops round the wall push on a long wave", x, y + 12, theme.soft, { size: 12 });
+  const curve = (list) => [...z.map((u, i) => [X(-u), Y(list[i])]).reverse(), ...z.map((u, i) => [X(u), Y(list[i])])];
+  within(c, at, () => {
+    const line = curve(now);
+    c.globalAlpha = 0.3;
+    c.fillStyle = theme.apart[0];
+    c.beginPath();
+    c.moveTo(line[0][0], Y(0));
+    for (const p of line) c.lineTo(...p);
+    c.lineTo(line.at(-1)[0], Y(0));
+    c.closePath();
+    c.fill();
+    c.globalAlpha = 1;
+    polyline(c, curve(all), theme.bar, 1.2, [4, 4]);
+    polyline(c, line, theme.apart[0], 2.4);
+    c.fillStyle = theme.strong;
+    for (const u of new Set([-a, a])) c.fillRect(X(u) - 1.5, at[1], 3, at[3]);
+  });
+  axes(c, theme, at, { bottom: { at: X, ticks: even(-half, half, w < 300 ? 3 : 5), name: "Place, in ħ/mc" }, left: { at: Y, ticks: upTo(high), name: w < 300 ? "" : "Push, in m²c²/ħ²" } });
+  const reach = 1 / (1 + M);
+  if (at[3] > 90 && X(a + reach) + 80 < at[0] + at[2]) {
+    const mark = at[1] + 16;
+    polyline(c, [[X(a), mark], [X(a + reach), mark]], theme.ink, 1.4);
+    say(c, "ħ/(m + M)c", X(a + reach) + 6, mark + 4, theme.ink, { size: 12 });
+  }
+}
+/** What each loop does to the chance to get through, as bars, and all of them against the momentum. */
+function effects(c, theme, [x, y, w, h], { frame, params }) {
+  if (h < 90 || w < 150) return;
+  const { parts, curve, top } = frame.loop;
+  const list = [["wall", "Loops round the wall", parts.wall], ["stronger", "  as if it were stronger", parts.stronger], ["spread", "  as it is spread out", parts.spread]];
+  if (params.loops !== "wall") list.push(["lines", "φ's own cloud", parts.lines]);
+  if (params.loops === "all") list.push(["cloud", "The wall's cloud", parts.cloud]);
+  if (list.length > 3) list.push(["all", "In all", parts.all]);
+  const line = 19;
+  say(c, "Change of the chance to get through", x, y + 12, theme.soft, { size: 12 });
+  const names = min(170, 0.5 * w);
+  const most = max(...list.map(([, , v]) => abs(v)), 1e-9);
+  const zero = x + names + 0.5 * (w - names);
+  const reach = 0.5 * (w - names) - 56;
+  list.forEach(([key, words, v], i) => {
+    const base = y + 33 + i * line;
+    const minor = words.startsWith(" ");
+    say(c, words.trim(), x + (minor ? 14 : 0), base, minor ? theme.soft : theme.ink, { size: 12, weight: key === "all" ? "600" : "" });
+    c.globalAlpha = minor ? 0.5 : 1;
+    c.fillStyle = hueOf(theme, key) ?? theme.strong;
+    const long = (v / most) * max(reach, 8);
+    c.fillRect(min(zero, zero + long), base - 9, max(abs(long), 1), 10);
+    c.globalAlpha = 1;
+    say(c, change(v), zero + (v < 0 ? long - 5 : long + 5), base, minor ? theme.soft : theme.ink, { size: 12, align: v < 0 ? "right" : "left" });
+  });
+  polyline(c, [[zero, y + 20], [zero, y + 27 + (list.length - 1) * line + 11]], theme.rule, 1);
+  const from = y + 33 + list.length * line + 12;
+  const at = [x + 46, from + 4, w - 54, y + h - from - 38];
+  if (at[3] < 46) return;
+  const all = curve.flatMap((it) => [it.stronger, it.all]);
+  const [low, high] = [min(0, ...all), max(0, ...all)];
+  const step = round((high - low) / 4);
+  const [d, u] = [floor(low / step + 1e-9) * step, ceil(high / step - 1e-9) * step];
+  const [X, Y] = [(p) => at[0] + (p / top) * at[2], (v) => at[1] + (at[3] * (u - v)) / (u - d)];
+  const ticks = Array.from({ length: Math.round((u - d) / step) + 1 }, (_, i) => d + i * step).map((v) => [v, `${signed(100 * v, 100 * step < 0.95 ? 1 : 0, "+")}%`]);
+  c.font = `12px ${SANS}`;
+  axes(c, theme, at, { bottom: { at: X, ticks: even(0, top, 5), name: w < 260 ? "p / mc" : "Momentum, in mc" }, left: { at: Y, ticks, name: "" } });
+  within(c, at, () => {
+    polyline(c, [[at[0], Y(0)], [at[0] + at[2], Y(0)]], theme.rule, 1);
+    polyline(c, curve.map((it) => [X(it.p), Y(it.stronger)]), theme.apart[0], 1.4, [4, 4]);
+    polyline(c, curve.map((it) => [X(it.p), Y(it.all)]), theme.strong, 2.2);
+    polyline(c, [[X(frame.p), at[1]], [X(frame.p), at[1] + at[3]]], theme.rule, 1, [2, 3]);
+  });
+  disc(c, X(frame.p), Y(parts.stronger + parts.rest), 4.5, theme.strong, theme.paper, 1.5);
+}
+
+function draw(c, state) {
+  const { theme, params, frame } = state;
+  const at = layoutOf(state);
+  if (frame.loop) {
+    loopRow(c, theme, at.row, params.loops);
+    spreadOut(c, theme, at.first, state);
+    effects(c, theme, at.second, state);
+    return;
+  }
+  rowOf(c, theme, at.row, frame);
+  plane(c, theme, at.first, state);
+  waves(c, theme, at.second, state);
+}
+
+/** The chance to get through against the momentum: exact, up to n diagrams, and where the series fails. With loops: without and with them. */
+function chart(c, { frame, theme, w, h }) {
+  const { map: { p: ps, exact, series, grows, fails, climb }, n, loop } = frame;
+  const top = loop ? loop.top : frame.map.top;
+  const low = h < 190;
+  const at = [low ? 26 : 40, 20, w - (low ? 34 : 50), h - (low ? 38 : 54)];
+  const [X, Y] = [(p) => at[0] + (p / top) * at[2], (v) => at[1] + at[3] * (1 - v / 1.12)];
+  say(c, low ? "|T|² against momentum, in mc" : "Chance to get through, |T|²", at[0], 13, theme.soft, { size: 12 });
+  if (!loop && fails > 0) {
+    c.fillStyle = theme.line;
+    c.globalAlpha = 0.6;
+    for (let i = 0, from = null; i <= ps.length; i++) { // two walls can leave islands inside where it does not fail
+      const on = grows[i] > 1;
+      const between = i === 0 ? 0 : i === ps.length ? top : ps[i - 1] + ((ps[i] - ps[i - 1]) * (1 - grows[i - 1])) / (grows[i] - grows[i - 1] || 1);
+      if (on && from === null) from = between;
+      if (!on && from !== null) {
+        c.fillRect(X(from), at[1], X(between) - X(from), at[3]);
+        from = null;
+      }
+    }
+    c.globalAlpha = 1;
+    if (X(fails) - X(0) > 96) say(c, "the series fails", X(0) + 7, at[1] + 15, theme.ink, { size: 12 });
+  }
+  c.font = `12px ${SANS}`;
+  axes(c, theme, at, { bottom: { at: X, ticks: even(0, top, 5), name: low ? "" : "Momentum, in mc" }, left: { at: Y, ticks: [[0, "0"], [0.5, "0.5"], [1, "1"]], name: "" } });
+  within(c, at, () => {
+    if (!loop && climb && climb < top) polyline(c, [[X(climb), at[1]], [X(climb), at[1] + at[3]]], theme.rule, 1, [5, 4]);
+    if (loop) {
+      polyline(c, loop.curve.map((it) => [X(it.p), Y(it.bare)]), theme.bar, 1.6, [5, 4]);
+      polyline(c, loop.curve.map((it) => [X(it.p), Y(it.T2)]), theme.strong, 2.2);
+    } else {
+      polyline(c, ps.map((p, i) => [X(p), Y(min(series[n][i], 9))]), theme.bar, 1.6);
+      polyline(c, ps.map((p, i) => [X(p), Y(exact[i])]), theme.strong, 2.2);
+    }
+    disc(c, X(frame.p), Y(loop ? loop.T2 : frame.T2), 4.5, theme.strong, theme.paper, 1.5);
+  });
+}
+return { short, change, layoutOf, arrow, draw, chart };
+})();
+
+// demos/parts/wall-loop.js
+const m_demos_parts_wall_loop_js = (() => {
+// One loop for a particle φ that meets one or two thin walls, to first order in µ². φ can give off a second kind of particle Φ, of mass M, and take it back: the coupling
+// is −(µ/2)Φφ², and Φ does not feel the wall. Units: ħ = c = 1 and φ's mass is 1. docs/field-tunnelling.md derives all of this.
+//
+// The diagrams are those of Zielinski, Simenel and McGlynn, Eur. Phys. J. C 84, 967 (2024), whose equation (22) is `spread` + `stronger` here. That paper has no numbers to
+// compare with. These are QMKit's own, and parked: docs/field-tunnelling.md says what we don't understand.
+//
+// Waves that are alike on both sides of the middle, and those that are opposite, go their own ways, so a loop can only turn the phase of each: by −⟨K⟩/2p, where K is the
+// loop between two waves that the wall has already bent. K is real below E = 1 + M, where no Φ can get away, and so all of this keeps |T|² + |R|² = 1.
+
+const { PI, abs, atan2, cos, exp, hypot, max, sin, sqrt } = Math;
+
+// --- complex numbers, as [re, im] ---------------------------------------------------------------------------------------------------------
+const add = (a, b) => [a[0] + b[0], a[1] + b[1]];
+const sub = (a, b) => [a[0] - b[0], a[1] - b[1]];
+const mul = (a, b) => [a[0] * b[0] - a[1] * b[1], a[0] * b[1] + a[1] * b[0]];
+const by = (a, k) => [a[0] * k, a[1] * k];
+const over = (a, b) => {
+  const s = b[0] * b[0] + b[1] * b[1];
+  return [(a[0] * b[0] + a[1] * b[1]) / s, (a[1] * b[0] - a[0] * b[1]) / s];
+};
+const inv = (b) => over([1, 0], b);
+const cexp = (a) => {
+  const e = exp(a[0]);
+  return [e * cos(a[1]), e * sin(a[1])];
+};
+/** The root with a positive real part. */
+const root = ([x, y]) => {
+  const r = hypot(x, y);
+  const u = sqrt(max((r + x) / 2, 0));
+  const v = sqrt(max((r - x) / 2, 0));
+  return [u, y < 0 ? -v : v];
+};
+/** ∫₀ᵃ e^{sy + shift} dy. */
+const stretch = (s, a, shift = [0, 0]) => {
+  if (hypot(...s) * a < 1e-5) return mul(cexp(shift), [a + (s[0] * a * a) / 2, (s[1] * a * a) / 2]);
+  return over(sub(cexp(add(by(s, a), shift)), cexp(shift)), s);
+};
+
+/** Points and weights of Gauss and Legendre on 0 … 1. */
+function gauss(n) {
+  const out = [];
+  for (let i = 0; i < n; i++) {
+    let x = cos((PI * (i + 0.75)) / (n + 0.5));
+    let slope = 1;
+    for (let k = 0; k < 60; k++) {
+      let [a, b] = [1, x];
+      for (let j = 2; j <= n; j++) [a, b] = [b, ((2 * j - 1) * x * b - (j - 1) * a) / j];
+      slope = (n * (x * b - a)) / (x * x - 1);
+      const dx = b / slope;
+      x -= dx;
+      if (abs(dx) < 1e-15) break;
+    }
+    out.push([(1 - x) / 2, 1 / ((1 - x * x) * slope * slope)]);
+  }
+  return out;
+}
+const SHELLS = gauss(24); // of the loop's momentum, from none to any. With 16 of these the forms are good to 5 digits or more, and mostly to 9
+const FEW = gauss(16);
+const TURNS = gauss(8); // of its direction
+const LONG = gauss(48);
+const FAR = 1.5;
+/** A share of the way, 0 … 1, as a momentum from 0 to infinity. */
+const momentumAt = (x) => (FAR * x) / max(1 - x, 1e-12);
+/** Where the shells stand, as shares of the way. */
+const steps = SHELLS.map(([x]) => x).sort((x, y) => x - y);
+const outward = (list, scale = FAR) => list.map(([x, w]) => [(scale * x) / (1 - x), (w * scale) / (1 - x) ** 2]);
+
+/** The largest momentum at which φ has too little energy to let a Φ go for good. */
+const threshold = (M) => sqrt((1 + M) ** 2 - 1);
+
+// --- integrals over two places --------------------------------------------------------------------------------------------------------------
+// A wave on z > 0 is a sum of pieces { out, c, k, shift }: c e^{−kx + shift}, at x = z − a beyond the wall (`out`) or at x = a − z between the walls.
+/** ∬ h(z) h'(z') [e^{−α|z−z'|} + sign·e^{−α(z+z')}] over z, z' > 0. */
+function pair(h, g, alpha, sign, a) {
+  let sum = [0, 0];
+  const back = cexp(by(alpha, -2 * a));
+  for (const p of h) {
+    for (const q of g) {
+      let v;
+      if (p.out && q.out) {
+        const [u, w] = [inv(add(p.k, alpha)), inv(add(q.k, alpha))];
+        v = add(over(add(u, w), add(p.k, q.k)), by(mul(mul(u, w), back), sign));
+        v = mul(v, cexp(add(p.shift, q.shift)));
+      } else if (p.out !== q.out) {
+        const [o, i] = p.out ? [p, q] : [q, p];
+        const near = stretch([-i.k[0] - alpha[0], -i.k[1] - alpha[1]], a, i.shift);
+        const far = stretch(sub(alpha, i.k), a, add(i.shift, by(alpha, -2 * a)));
+        v = mul(over(add(near, by(far, sign)), add(o.k, alpha)), cexp(o.shift));
+      } else {
+        const both = add(p.shift, q.shift);
+        const same = stretch(by(add(p.k, q.k), -1), a, both);
+        const left = stretch(by(add(p.k, alpha), -1), a, both);
+        const right = stretch(sub(alpha, p.k), a, sub(both, by(add(q.k, alpha), a)));
+        v = add(over(sub(same, left), sub(alpha, q.k)), over(sub(same, right), add(q.k, alpha)));
+        const half = by(alpha, -a);
+        v = add(v, by(mul(stretch(sub(alpha, p.k), a, add(p.shift, half)), stretch(sub(alpha, q.k), a, add(q.shift, half))), sign));
+      }
+      sum = add(sum, mul(mul(p.c, q.c), v));
+    }
+  }
+  return sum;
+}
+/** cos(pz) and sin(pz) beyond the wall, and whichever fits between the walls, as pieces e^{∓ipx}. */
+function plain(p, a, odd) {
+  const [c, s] = [cos(p * a), sin(p * a)];
+  const cosine = (out) => [[[c / 2, s / 2], [0, out ? -p : p]], [[c / 2, -s / 2], [0, out ? p : -p]]]; // e^{±ip(a ± x)} / 2
+  const sine = (out) => cosine(out).map(([[x, y], k], i) => [i ? [-y, x] : [y, -x], k]); // over ±i
+  const make = (list, out) => list.map(([v, k]) => ({ out, c: v, k, shift: [0, 0] }));
+  const far = [make(cosine(true), true), make(sine(true), true)];
+  return a > 0 ? [...far, make((odd ? sine : cosine)(false), false)] : far;
+}
+/** A wave times e^{−β|z−a|} + s e^{−β(z+a)}. */
+const damp = (list, beta, s, a) => list.flatMap(({ out, c, k }) => {
+  const once = by(beta, -2 * a);
+  return out
+    ? [{ out, c, k: add(k, beta), shift: [0, 0] }, { out, c: by(c, s), k: add(k, beta), shift: once }]
+    : [{ out, c, k: add(k, beta), shift: [0, 0] }, { out, c: by(c, s), k: sub(k, beta), shift: once }];
+});
+/** How strongly one wall of two answers a wave of φ that decays with β, the walls' own echoes counted: for waves that are alike at both (s = 1) or opposite (s = −1). */
+const answer = (g, beta, s, a) => inv(add([1 / g, 0], over(add([1, 0], by(cexp(by(beta, -2 * a)), s)), by(beta, 2))));
+
+// --- the loops ----------------------------------------------------------------------------------------------------------------------------
+const FORMS = [[0, 0], [1, 1], [0, 1], [2, 2], [0, 2], [1, 2]]; // of which two waves each number in a form is
+/** What multiplies each number of a form, for a wave whose parts are cos, sin beyond the wall and one part between: v·Q·v. */
+const weigh = (v) => FORMS.map(([i, j]) => (v[i] ?? 0) * (v[j] ?? 0) * (i === j ? 1 : 2));
+
+/**
+ * The loops round the wall: φ gives off a Φ, meets the wall at least once, and takes it back. As forms, for waves that are alike on both sides and for opposite ones, one
+ * for each shell of the loop's momentum if `each` is set, and otherwise summed. `split` is φ's share of the energy, on which nothing depends.
+ */
+function round({ p, g, a, M, split = 1 / (1 + M), each = false, shells = SHELLS, turns = TURNS }) {
+  const E = hypot(1, p);
+  const out = [];
+  for (const [K, dK] of outward(shells)) {
+    const shell = [new Float64Array(6), new Float64Array(6)];
+    for (const [x, w] of turns) {
+      const [cs, sn] = [cos((PI / 2) * x), sin((PI / 2) * x)];
+      const omega = K * cs; // the rest of K lies along the wall
+      const beta = root([1 + K * K - (split * E) ** 2, -2 * split * E * omega]);
+      const alpha = root([M * M + K * K - ((1 - split) * E) ** 2, 2 * (1 - split) * E * omega]);
+      const weight = (2 * dK * w * (PI / 2) * K * K * sn) / (2 * PI) ** 2; // twice, for both signs of ω
+      const deep = mul(by(mul(beta, beta), 4), by(alpha, 2));
+      for (const s of a > 0 ? [1, -1] : [1]) {
+        const lead = by(over(answer(g, beta, s, a), deep), weight); // ½ of the sum over the two walls, and 2 for z < 0
+        for (const odd of [0, 1]) {
+          const waves = plain(p, a, odd).map((it) => damp(it, beta, s, a));
+          FORMS.forEach(([i, j], n) => {
+            if (waves[i] && waves[j]) shell[odd][n] += mul(lead, pair(waves[i], waves[j], alpha, odd ? -s : s, a))[0];
+          });
+        }
+      }
+    }
+    out.push(shell);
+  }
+  return each ? out : [0, 1].map((odd) => FORMS.map((_, n) => out.reduce((sum, shell) => sum + shell[odd][n], 0)));
+}
+
+/** How much stronger the wall looks to a slow, long wave because of a loop round it, as a share for each µ²: the vertex on the mass shell with no momentum passed on. */
+const stronger = (M) => LONG.reduce((sum, [x, w]) => sum + (w * x) / (x * x + (1 - x) * M * M), 0) / (16 * PI * PI);
+
+/** φ's own cloud on the way from one meeting with the wall to the next, a distance d further on, where it is not a free particle. Mass and size as measured far away. */
+function lines(p, M, d = 0) {
+  const E2 = 1 + p * p;
+  const [low, high] = [(1 + M) ** 2, (1 - M) ** 2];
+  let sum = 0;
+  for (const [x, w] of LONG) { // over the mass² s of a φ and a Φ together, s = low + u²
+    const u = (2 * x) / (1 - x);
+    const s = low + u * u;
+    const k = sqrt(s - E2);
+    const pairs = (u * sqrt(s - high)) / s / (16 * PI * PI);
+    sum += (w * (2 / (1 - x) ** 2) * 2 * u * pairs * exp(-k * d)) / ((s - 1) ** 2 * 2 * k);
+  }
+  return -sum;
+}
+
+/** The wall's own cloud of Φ: the wall changes how many φ come and go beside it, and that gives rise to Φ. A form as in `round`, for u² with Φ of mass M. */
+function cloud({ p, g, a, M }) {
+  const forms = [0, 1].map(() => new Float64Array(6));
+  const real = (v) => [v, 0];
+  for (const odd of [0, 1]) {
+    const waves = plain(p, a, odd);
+    const squares = FORMS.map(([i, j]) => (waves[i] && waves[j] ? waves[i].flatMap((x) => waves[j].filter((y) => y.out === x.out).map((y) => ({
+      out: x.out, c: mul(x.c, y.c), k: add(x.k, y.k), shift: [0, 0],
+    }))) : []));
+    for (const [K, dK] of outward(LONG)) {
+      const beta = sqrt(1 + K * K);
+      const weight = (dK * K * K) / (2 * PI * PI);
+      const once = real(-2 * beta * a);
+      const twice = real(-4 * beta * a);
+      const none = [0, 0];
+      let source = [];
+      for (const s of a > 0 ? [1, -1] : [1]) {
+        const lead = -answer(g, real(beta), s, a)[0] / 2 / (4 * beta * beta);
+        source = source.concat(
+          [{ out: true, c: real(lead), k: real(2 * beta), shift: none }, { out: true, c: real(2 * s * lead), k: real(2 * beta), shift: once }, { out: true, c: real(lead), k: real(2 * beta), shift: twice }],
+          a > 0 ? [{ out: false, c: real(lead), k: real(2 * beta), shift: none }, { out: false, c: real(2 * s * lead), k: none, shift: once }, { out: false, c: real(lead), k: real(-2 * beta), shift: twice }] : [],
+        );
+      }
+      const wall = g / (4 * beta ** 3); // put back at the wall, so that a weak wall carries no charge of Φ as a whole
+      squares.forEach((list, n) => {
+        if (!list.length) return;
+        let v = pair(list, source, real(M), 1, a)[0];
+        // The source at the wall itself: all of it at z = a, and for one wall both halves meet there.
+        for (const it of list) {
+          const here = it.out ? add(inv(add(it.k, real(M))), by(inv(add(it.k, real(M))), exp(-2 * M * a))) : add(stretch(sub(real(-M), it.k), a), stretch(sub(real(M), it.k), a, real(-2 * M * a)));
+          v += wall * mul(it.c, here)[0];
+        }
+        forms[odd][n] += (-0.5 / (2 * M)) * 2 * weight * v;
+      });
+    }
+  }
+  return forms;
+}
+
+// --- put together ---------------------------------------------------------------------------------------------------------------------------
+/** The two waves that the wall leaves, each with its phase and its size between the walls. g is the strength of each of the walls at ±a; one wall is two at a = 0. */
+function phases(p, g, a) {
+  return [0, 1].map((odd) => {
+    if (a === 0 && odd) return { delta: 0, v: [0, 1, 0], at: 0 };
+    const [u, slope] = odd ? [sin(p * a), p * cos(p * a)] : [cos(p * a), -p * sin(p * a)];
+    const next = (slope + g * u) / p; // the slope beyond the wall over p; at a = 0 half of the wall is on this side
+    const size = hypot(u, next);
+    // Beyond it is cos(pz + δ), or sin(pz + δ).
+    const turn = odd ? atan2(u, next) : atan2(-next, u);
+    const delta = turn - p * a;
+    return { delta, v: odd ? [sin(delta), cos(delta), 1 / size] : [cos(delta), -sin(delta), 1 / size], at: u / size };
+  });
+}
+const amplitudes = ([even, odd]) => {
+  const [x, y] = [[cos(2 * even), sin(2 * even)], [cos(2 * odd), sin(2 * odd)]];
+  return { T: [(x[0] + y[0]) / 2, (x[1] + y[1]) / 2], R: [(x[0] - y[0]) / 2, (x[1] - y[1]) / 2] };
+};
+const sum = (q, form) => q.reduce((s, v, i) => s + v * form[i], 0);
+
+/** The forms at one momentum, or a stand-in for them between a few momenta. `which` says which loops there are: "wall", "lines" or "all". */
+function forms(setting, which = "wall") {
+  return { round: round(setting), cloud: which === "all" ? cloud(setting) : null };
+}
+/** How much each loop turns the two phases, for each µ²: `[even, odd]` for the wall that only looks stronger, for the wall spread out, for φ's own cloud and the wall's. */
+function turns({ p, g, a, M }, { round: q, cloud: c }, which = "wall") {
+  const waves = phases(p, g, a);
+  const more = stronger(M);
+  return Object.fromEntries(Object.entries({
+    stronger: ({ at }) => 2 * g * at * at * more,
+    spread: ({ v, at }, odd) => sum(weigh(v), q[odd]) - 2 * g * at * at * more,
+    lines: ({ at }, odd) => (which === "wall" ? 0 : g * g * at * at * 2 * (a > 0 ? lines(p, M) + (odd ? -1 : 1) * lines(p, M, 2 * a) : 2 * lines(p, M))),
+    cloud: ({ v }, odd) => (c ? sum(weigh(v), c[odd]) : 0),
+  }).map(([name, f]) => [name, waves.map((it, odd) => -f(it, odd) / (2 * p))]));
+}
+
+/** Forms at any momentum up to `top`, from those at a few: they are smooth, and only the waves have sharp resonances. The further apart the walls, the faster they
+ * turn, and the more it takes. */
+function table({ g, a, M, top, low = 0.02 }, which = "wall", n = 10 + Math.ceil(1.4 * a * top) + (which === "all" && M < 0.6 ? 5 : 0)) {
+  const at = Array.from({ length: n }, (_, i) => cos((PI * (i + 0.5)) / n));
+  // sin(pz) goes with p for a slow particle, and that is taken out first, so that the numbers stay good down to where it hardly moves
+  const sines = FORMS.map(([i, j]) => [i, j].filter((k) => k === 1).length);
+  const known = at.map((x) => {
+    const p = low + ((top - low) * (x + 1)) / 2;
+    const { round: q, cloud: c } = forms({ p, g, a, M, shells: FEW }, which);
+    const even = (list) => list && list.map((form) => Array.from(form, (v, k) => v / p ** sines[k]));
+    return { round: even(q), cloud: even(c) };
+  });
+  const base = at.map((_, i) => (i % 2 ? -1 : 1) * sin((PI * (i + 0.5)) / n));
+  return (p) => {
+    const x = (2 * (p - low)) / (top - low) - 1;
+    const w = at.map((v, i) => base[i] / (abs(x - v) < 1e-13 ? 1e-13 : x - v));
+    const all = w.reduce((s, v) => s + v, 0);
+    const mix = (pick) => (pick(known[0]) ? [0, 1].map((odd) => FORMS.map((_, k) => (known.reduce((s, it, i) => s + w[i] * pick(it)[odd][k], 0) / all) * p ** sines[k])) : null);
+    return { round: mix((it) => it.round), cloud: mix((it) => it.cloud) };
+  };
+}
+
+/**
+ * How hard the loops round the wall push at each place, for a wave much longer than the cloud, for each shell of the loop's momentum: ∫K(z, z')dz' at each z > 0 of the list.
+ * For the picture.
+ */
+function halo({ p, g, a, M, split = 1 / (1 + M) }, places, shells = SHELLS, directions = TURNS) {
+  const E = hypot(1, p);
+  return outward(shells).map(([K, dK]) => {
+    const out = new Float64Array(places.length);
+    for (const [x, w] of directions) {
+      const [cs, sn] = [cos((PI / 2) * x), sin((PI / 2) * x)];
+      const beta = root([1 + K * K - (split * E) ** 2, -2 * split * E * K * cs]);
+      const alpha = root([M * M + K * K - ((1 - split) * E) ** 2, 2 * (1 - split) * E * K * cs]);
+      const lead = by(over(answer(g, beta, 1, a), mul(by(mul(beta, beta), 4), by(alpha, 2))), (2 * dK * w * (PI / 2) * K * K * sn) / (2 * PI) ** 2 / 2);
+      const f = (z) => add(cexp(by(beta, -abs(z - a))), cexp(by(beta, -(z + a))));
+      const [plus, minus] = [add(beta, alpha), sub(alpha, beta)];
+      places.forEach((z, i) => {
+        // ∫ over all z' of e^{−α|z−z'|} f(z'): a source of decay β at each wall, seen through a decay α, is 2(α e^{−β r} − β e^{−α r}) / (α² − β²) at a distance r.
+        const seen = (r) => {
+          const d = mul(plus, minus);
+          if (hypot(...d) < 1e-6 * hypot(...alpha) ** 2) return mul(over(add([1, 0], by(alpha, r)), alpha), cexp(by(alpha, -r)));
+          return by(over(sub(mul(alpha, cexp(by(beta, -r))), mul(beta, cexp(by(alpha, -r)))), d), 2);
+        };
+        out[i] += mul(lead, mul(f(z), add(seen(abs(z - a)), seen(z + a))))[0];
+      });
+    }
+    return out;
+  });
+}
+return { gauss, momentumAt, steps, threshold, round, stronger, lines, cloud, phases, amplitudes, forms, turns, table, halo };
+})();
+
+// demos/parts/wall-sums.js
+const m_demos_parts_wall_sums_js = (() => {
+// A particle meets a wall that stands still, and its wave is added up diagram by diagram: n meetings with the wall, for n = 0, 1, 2 … Lengths are in units of
+// ħ/mc, momenta in mc, energies in mc². docs/field-tunnelling.md derives this. After Zielinski, Simenel and McGlynn (2024) for spin 0, and Fleming and Simenel (2026)
+// for spin ½.
+//
+// The wave is a(z) e^{ipz} + b(z) e^{−ipz}, with a = 1 far to the left and b = 0 far to the right. A wall is a list of thin slices, slice j at z_j with the strength g_j.
+// One more meeting turns (a, b) into
+//     Δa(z) = −(i/p) Σ_{z_j < z} g_j [A a_j + B e^{−2ipz_j} b_j],     Δb(z) = −(i/p) Σ_{z_j > z} g_j [B e^{2ipz_j} a_j + A b_j],
+// where a slice counts by half at its own place. For spin 0 the wall adds U to m², g = U dz and A = B = 1/2. For spin 1/2 it adds V to the energy, g = V dz, A = E, B = m.
+
+const { cos, exp, hypot, max, min, sin, sqrt } = Math;
+
+const NEAT = 2 * sqrt(Math.log(2)); // a Gaussian is as wide as its width at half its height
+/** The slices of a wall. `strength` is for thin walls, the integral of U; `height` is how far the top lies above a particle at rest, in energy. */
+function slices({ wall, spin = "zero", strength, height, width, gap }, cells = 240) {
+  if (wall === "thin") return { z: [0], g: [strength], ends: [0, 0] };
+  if (wall === "two") return { z: [-gap / 2, gap / 2], g: [strength / 2, strength / 2], ends: [-gap / 2, gap / 2] };
+  const top = topOf({ spin, height });
+  const reach = wall === "block" ? width / 2 : 2 * width; // where a Gaussian is 10^−5 of its height
+  const dz = (2 * reach) / cells;
+  const z = Array.from({ length: cells }, (_, i) => -reach + (i + 0.5) * dz);
+  return { z, g: z.map((x) => top * dz * (wall === "block" ? 1 : exp(-(((NEAT * x) / width) ** 2)))), ends: [-reach, reach] };
+}
+/** The height of a wall as the equation has it: added to m² for spin 0, and to the energy for spin ½. Either way a particle needs the energy m + height to pass over it. */
+const topOf = ({ spin, height }) => (spin === "half" ? height : (1 + height) ** 2 - 1);
+/** The momentum above which a classical particle passes over the wall. */
+const over = (height) => sqrt((1 + height) ** 2 - 1);
+
+const kind = (spin, p) => (spin === "half" ? [hypot(1, p), 1] : [0.5, 0.5]);
+
+/**
+ * The amplitudes that every number of meetings adds, up to `most`: `T` and `R`, each a list of [re, im], and what the wave is after n meetings at every slice, `a` and `b`,
+ * if `waves` is set. T[0] = 1 is the particle that met nothing.
+ */
+function series({ z, g }, p, { spin = "zero", most = 24, waves = false } = {}) {
+  const [A, B] = kind(spin, p);
+  const n = z.length;
+  const c = z.map((x) => cos(2 * p * x));
+  const s = z.map((x) => sin(2 * p * x));
+  const [T, R] = [[[1, 0]], [[0, 0]]];
+  let [ar, ai, br, bi] = [new Float64Array(n).fill(1), new Float64Array(n), new Float64Array(n), new Float64Array(n)];
+  const all = waves ? { a: [[ar.slice(), ai.slice()]], b: [[br.slice(), bi.slice()]] } : {};
+  const [fr, fi, hr, hi] = Array.from({ length: 4 }, () => new Float64Array(n));
+  for (let k = 1; k <= most; k++) {
+    for (let j = 0; j < n; j++) { // −(i/p) g (…)
+      const w = g[j] / p;
+      const ur = A * ar[j] + B * (c[j] * br[j] + s[j] * bi[j]);
+      const ui = A * ai[j] + B * (c[j] * bi[j] - s[j] * br[j]);
+      const vr = B * (c[j] * ar[j] - s[j] * ai[j]) + A * br[j];
+      const vi = B * (c[j] * ai[j] + s[j] * ar[j]) + A * bi[j];
+      [fr[j], fi[j], hr[j], hi[j]] = [w * ui, -w * ur, w * vi, -w * vr];
+    }
+    [ar, ai, br, bi] = Array.from({ length: 4 }, () => new Float64Array(n));
+    let [x, y] = [0, 0];
+    for (let j = 0; j < n; j++) {
+      [ar[j], ai[j]] = [x + fr[j] / 2, y + fi[j] / 2];
+      x += fr[j];
+      y += fi[j];
+    }
+    T.push([x, y]);
+    [x, y] = [0, 0];
+    for (let j = n - 1; j >= 0; j--) {
+      [br[j], bi[j]] = [x + hr[j] / 2, y + hi[j] / 2];
+      x += hr[j];
+      y += hi[j];
+    }
+    R.push([x, y]);
+    if (waves) {
+      const add = (list, re, im) => list.push([re.map((v, j) => v + list[k - 1][0][j]), im.map((v, j) => v + list[k - 1][1][j])]);
+      add(all.a, ar, ai);
+      add(all.b, br, bi);
+    }
+  }
+  return { T, R, ...all };
+}
+
+/** All diagrams at once: the wave that solves the equation the series was made from, whether or not the series converges. `T`, `R`, and `a`, `b` at every slice. */
+function exact({ z, g }, p, { spin = "zero", waves = false } = {}) {
+  const [A, B] = kind(spin, p);
+  let [ar, ai, br, bi] = [1, 0, 0, 0]; // to the right of the wall, and so far with T = 1
+  const n = z.length;
+  const [a, b] = [0, 0].map(() => [new Float64Array(n), new Float64Array(n)]);
+  for (let j = n - 1; j >= 0; j--) {
+    // (1 + cA) a' + cBē b' = (1 − cA) a − cBē b and −cBe a' + (1 − cA) b' = cBe a + (1 + cA) b, with c = −ig/2p and e = e^{2ipz}. The determinant is 1 − c²(A² − B²).
+    const h = -g[j] / (2 * p);
+    const [cs, sn] = [cos(2 * p * z[j]), sin(2 * p * z[j])];
+    const d = 1 + h * h * (A * A - B * B);
+    const u = [ar + h * A * ai + h * B * (cs * bi - sn * br), ai - h * A * ar - h * B * (cs * br + sn * bi)];
+    const v = [br - h * A * bi - h * B * (cs * ai + sn * ar), bi + h * A * br + h * B * (cs * ar - sn * ai)];
+    // the inverse of [[1 + ihA, ihBē], [−ihBe, 1 − ihA]] is [[1 − ihA, −ihBē], [ihBe, 1 + ihA]] / d
+    const x = [u[0] + h * A * u[1] + h * B * (cs * v[1] - sn * v[0]), u[1] - h * A * u[0] - h * B * (cs * v[0] + sn * v[1])].map((q) => q / d);
+    const y = [v[0] - h * A * v[1] - h * B * (cs * u[1] + sn * u[0]), v[1] + h * A * v[0] + h * B * (cs * u[0] - sn * u[1])].map((q) => q / d);
+    if (waves) [a[0][j], a[1][j], b[0][j], b[1][j]] = [(ar + x[0]) / 2, (ai + x[1]) / 2, (br + y[0]) / 2, (bi + y[1]) / 2];
+    [ar, ai, br, bi] = [...x, ...y];
+  }
+  const size = ar * ar + ai * ai;
+  const T = [ar / size, -ai / size];
+  const by = ([re, im]) => {
+    for (let j = 0; j < re.length; j++) [re[j], im[j]] = [re[j] * T[0] - im[j] * T[1], re[j] * T[1] + im[j] * T[0]];
+    return [re, im];
+  };
+  return { T, R: [br * T[0] - bi * T[1], br * T[1] + bi * T[0]], ...(waves ? { a: by(a), b: by(b) } : {}) };
+}
+
+/** How much each further meeting multiplies the wave by, in the long run: the series converges if this is below 1. */
+function growth({ z, g }, p, { spin = "zero", rounds = 60 } = {}) {
+  if (z.length === 1) return (g[0] * (kind(spin, p)[0] + kind(spin, p)[1])) / (2 * p);
+  if (z.length === 2 && spin === "zero") { // two geometric series, one for waves that are alike at both walls and one for those that are opposite
+    const d = p * (z[1] - z[0]);
+    return (g[0] / (2 * p)) * max(hypot(1 + cos(d), sin(d)), hypot(1 - cos(d), sin(d)));
+  }
+  const [A, B] = kind(spin, p);
+  const n = z.length;
+  const [c, s] = [z.map((x) => cos(2 * p * x)), z.map((x) => sin(2 * p * x))];
+  let [ar, ai, br, bi] = [new Float64Array(n).fill(1), new Float64Array(n), new Float64Array(n), new Float64Array(n)];
+  const [fr, fi, hr, hi] = Array.from({ length: 4 }, () => new Float64Array(n));
+  let log = 0;
+  const from = rounds >> 1;
+  for (let k = 0; k < rounds; k++) {
+    let size = 0;
+    for (let j = 0; j < n; j++) {
+      const w = g[j] / p;
+      const ur = A * ar[j] + B * (c[j] * br[j] + s[j] * bi[j]);
+      const ui = A * ai[j] + B * (c[j] * bi[j] - s[j] * br[j]);
+      const vr = B * (c[j] * ar[j] - s[j] * ai[j]) + A * br[j];
+      const vi = B * (c[j] * ai[j] + s[j] * ar[j]) + A * bi[j];
+      fr[j] = w * ui;
+      fi[j] = -w * ur;
+      hr[j] = w * vi;
+      hi[j] = -w * vr;
+      size += fr[j] ** 2 + fi[j] ** 2 + hr[j] ** 2 + hi[j] ** 2;
+    }
+    size = sqrt(size) || 1e-300;
+    if (k > from) log += Math.log(size);
+    let [x, y] = [0, 0];
+    for (let j = 0; j < n; j++) {
+      ar[j] = (x + fr[j] / 2) / size;
+      ai[j] = (y + fi[j] / 2) / size;
+      x += fr[j];
+      y += fi[j];
+    }
+    [x, y] = [0, 0];
+    for (let j = n - 1; j >= 0; j--) {
+      br[j] = (x + hr[j] / 2) / size;
+      bi[j] = (y + hi[j] / 2) / size;
+      x += hr[j];
+      y += hi[j];
+    }
+  }
+  return exp(log / (rounds - 1 - from));
+}
+
+/** The largest momentum at which the series still fails, or 0. */
+function edge(params, { from = 0.02, to = 12 } = {}) {
+  const wall = slices(params, 120);
+  const fails = (p) => growth(wall, p, { spin: params.spin, rounds: 200 }) > 1;
+  let [lo, hi] = [from, to];
+  const steps = 60;
+  for (let i = steps; i >= 0; i--) {
+    const p = from * (to / from) ** (i / steps);
+    if (fails(p)) {
+      lo = p;
+      break;
+    }
+    hi = p;
+    if (i === 0) return 0;
+  }
+  for (let i = 0; i < 24; i++) {
+    const mid = (lo + hi) / 2;
+    if (fails(mid)) lo = mid;
+    else hi = mid;
+  }
+  return (lo + hi) / 2;
+}
+
+/**
+ * What the first terms already say about the whole, whether or not their sum converges: Wynn's epsilon algorithm, which is a Padé approximant in the wall's strength. For a
+ * geometric series, a thin wall, it is exact from the third partial sum on.
+ */
+function continued(sums) {
+  if (sums.length < 3) return null;
+  let [last, now] = [sums.map(() => [0, 0]).concat([[0, 0]]), sums.map((v) => [...v])];
+  let best = null;
+  for (let column = 1; now.length > 1; column++) {
+    const next = [];
+    for (let i = 0; i + 1 < now.length; i++) {
+      const [x, y] = [now[i + 1][0] - now[i][0], now[i + 1][1] - now[i][1]];
+      const size = x * x + y * y;
+      if (!(size > 1e-26 * (1e-12 + now[i][0] ** 2 + now[i][1] ** 2))) return column % 2 ? now[i + 1] : best ?? sums.at(-1); // nothing left to improve
+      next.push([last[i + 1][0] + x / size, last[i + 1][1] - y / size]);
+    }
+    [last, now] = [now, next];
+    if (column % 2 === 0) best = now.at(-1);
+  }
+  return best;
+}
+
+/** The partial sums of a list of terms. */
+function sums(terms) {
+  let [x, y] = [0, 0];
+  return terms.map(([re, im]) => [x += re, y += im]);
+}
+const size2 = ([x, y]) => x * x + y * y;
+
+/** The density of a wave (a, b) at z: |a e^{ipz} + b e^{−ipz}|² for spin 0, and ψ†ψ for spin ½, which is 1 for the arriving wave. */
+function density([ar, ai], [br, bi], p, z, spin) {
+  const mix = spin === "half" ? 1 / hypot(1, p) : 1;
+  const [c, s] = [cos(2 * p * z), sin(2 * p * z)];
+  return ar * ar + ai * ai + br * br + bi * bi + 2 * mix * ((ar * br + ai * bi) * c - (ai * br - ar * bi) * s);
+}
+/** a and b at any place, from their values at the slices: outside the wall they stay as they are at its edge. */
+function reader({ z }) {
+  const n = z.length;
+  const step = n > 2 ? z[1] - z[0] : 0;
+  return ([ar, ai], [br, bi], T, R) => (x) => {
+    if (x <= (step ? z[0] - step / 2 : z[0])) return [[1, 0], R];
+    if (x >= (step ? z[n - 1] + step / 2 : z[n - 1])) return [T, [0, 0]];
+    if (step) {
+      const at = min(max((x - z[0]) / step, 0), n - 1);
+      const [i, f] = [min(Math.floor(at), n - 2), at - min(Math.floor(at), n - 2)];
+      const mix = (v) => v[i] * (1 - f) + v[i + 1] * f;
+      return [[mix(ar), mix(ai)], [mix(br), mix(bi)]];
+    }
+    return [[2 * ar[0] - 1, 2 * ai[0]], [2 * br[1], 2 * bi[1]]]; // between two thin walls: a slice's own value is halfway between its two sides
+  };
+}
+return { slices, topOf, over, series, exact, growth, edge, continued, sums, size2, density, reader };
+})();
+
+// demos/field-tunnelling.js
+const m_demos_field_tunnelling_js = (() => {
+// PARKED: we don't understand this lab yet, and it is not merged into main until we do. docs/field-tunnelling.md lists what is open.
+//
+// Tunnelling as quantum field theory has it: a particle meets the wall any number of times, each number is a Feynman diagram, and the diagrams add up to the wave that
+// tunnels. Then one loop: the particle gives off a second particle and takes it back. The physics is in demos/parts/wall-sums.js and demos/parts/wall-loop.js.
+
+const { STORY, choice, define, range } = m_demos_kit_define_js;
+const { percent } = m_demos_kit_draw_js;
+const { canvas } = m_demos_kit_pictures_js;
+const { change, chart, draw, short } = m_demos_parts_wall_view_js;
+const { amplitudes, forms, halo, momentumAt, phases, steps, table, threshold, turns } = m_demos_parts_wall_loop_js;
+const { continued, density, exact, growth, over, reader, series, size2, slices, sums } = m_demos_parts_wall_sums_js;
+
+const { PI, abs, floor, hypot, max, min } = Math;
+const MOST = 24; // meetings in a run
+const AXIS = 96; // momenta along the chart
+const THIN = new Set(["thin", "two"]);
+
+/** Remembers the last few answers, for what takes longer than a frame. */
+const kept = (work, most = 6) => {
+  const known = new Map();
+  return (...given) => {
+    const key = JSON.stringify(given);
+    if (!known.has(key)) {
+      if (known.size >= most) known.delete(known.keys().next().value);
+      known.set(key, work(...given));
+    }
+    return known.get(key);
+  };
+};
+/** What the settings come to: which wall there is, and a spin and a momentum that go with it. */
+function meant(p) {
+  const loop = p.show === "loop";
+  const wall = loop ? p.walls : p.wall;
+  return {
+    loop, wall, spin: THIN.has(wall) ? "zero" : p.spin, p: loop ? min(p.p, 0.97 * threshold(p.other)) : p.p,
+    strength: p.strength, height: p.height, width: p.width, gap: p.gap,
+  };
+}
+const endOf = (wall) => 2.5 * max(1, wall / 3); // of the chart, in mc
+
+/** The chance to get through against the momentum: exact, and for each number of diagrams. */
+const against = kept((it) => {
+  const wall = slices(it, 80);
+  const top = THIN.has(it.wall) ? endOf(it.strength) : max(2.5, 1.3 * over(it.height));
+  const p = Array.from({ length: AXIS }, (_, i) => (top * (i + 0.5)) / AXIS);
+  const all = p.map((q) => sums(series(wall, q, { spin: it.spin, most: MOST }).T).map(size2));
+  const grows = p.map((q) => growth(wall, q, { spin: it.spin }));
+  const last = grows.findLastIndex((g) => g > 1);
+  const fails = last < 0 ? 0 : last === AXIS - 1 ? top : p[last] + ((p[last + 1] - p[last]) * (grows[last] - 1)) / (grows[last] - grows[last + 1]);
+  return {
+    p, top, grows, fails, exact: p.map((q) => size2(exact(wall, q, { spin: it.spin }).T)), series: Array.from({ length: MOST + 1 }, (_, n) => all.map((s) => s[n])),
+    climb: THIN.has(it.wall) ? null : over(it.height),
+  };
+});
+
+const known = kept((setting, which) => table({ ...setting, top: 0.97 * threshold(setting.M) }, which));
+
+/** What the loops change at one momentum: each as a share of the chance to get through, to first order in µ², and the chance with all of them. */
+function corrected({ p, g, a, M, mu }, form, which) {
+  const each = turns({ p, g, a, M }, form, which);
+  const bare = phases(p, g, a).map(({ delta }) => delta);
+  const { T } = amplitudes(bare);
+  const [even, odd] = bare;
+  // T = (e^{2iδ₁} + e^{2iδ₂})/2, so a turn of the phases by x and y changes |T|² by 2 Re(T̄ i(x e^{2iδ₁} + y e^{2iδ₂})), which is sin(2δ₁ − 2δ₂)(y − x).
+  const share = ([x, y]) => (mu * mu * Math.sin(2 * (even - odd)) * (y - x)) / size2(T);
+  const parts = Object.fromEntries(Object.entries(each).map(([name, v]) => [name, share(v)]));
+  parts.wall = parts.stronger + parts.spread;
+  parts.rest = parts.spread + parts.lines + parts.cloud;
+  parts.all = parts.stronger + parts.rest;
+  const turned = bare.map((d, i) => d + mu * mu * Object.values(each).reduce((s, v) => s + v[i], 0));
+  const next = amplitudes(turned);
+  return { parts, T: next.T, R: next.R, T2: size2(next.T), bare: size2(T) };
+}
+
+/** A sum of diagrams with n meetings, or the loops with momenta up to a limit. */
+class Meetings {
+  t = 0;
+  end = MOST;
+  constructor(params) {
+    this.set(params);
+  }
+  set(params) {
+    this.params = params;
+    const it = (this.it = meant(params));
+    const { p, spin } = it;
+    const wall = slices(it);
+    this.wall = wall;
+    const made = series(wall, p, { spin, most: MOST, waves: true });
+    this.terms = made.T;
+    this.sums = sums(made.T);
+    this.back = sums(made.R);
+    this.made = made;
+    this.exact = exact(wall, p, { spin, waves: true });
+    this.grows = growth(wall, p, { spin, rounds: 200 });
+    this.guesses = this.sums.map((_, n) => (n < 2 ? null : continued(this.sums.slice(0, n + 1))));
+    const asks = THIN.has(it.wall)
+      ? { wall: it.wall, spin, strength: it.strength, gap: it.wall === "two" ? it.gap : 0 }
+      : { wall: it.wall, spin, height: it.height, width: it.width };
+    this.map = against(asks);
+    // The wave, a few of its lengths to each side of the wall
+    const half = min(max(wall.ends[1] + (1.5 * PI) / p, 3), 16);
+    const n = 240;
+    this.z = Array.from({ length: n + 1 }, (_, i) => half * ((2 * i) / n - 1));
+    this.read = reader(wall);
+    this.all = this.#wave(this.exact.a, this.exact.b, this.exact.T, this.exact.R);
+    const highest = max(...wall.g);
+    this.shape = THIN.has(it.wall) ? null
+      : it.wall === "block" ? [[wall.ends[0], 1], [wall.ends[1], 1]].map(([z, v]) => [z, (v * it.height) / 2])
+        : wall.z.map((z, i) => [z, ((wall.g[i] / highest) * it.height) / 2]);
+    this.loop = it.loop ? this.#loops() : null;
+  }
+  #wave(a, b, T, R) {
+    const at = this.read(a, b, T, R);
+    const { p, spin } = this.it;
+    return this.z.map((z) => {
+      const [u, v] = at(z);
+      return density(u, v, p, z, spin);
+    });
+  }
+  #loops() {
+    const { it, params } = this;
+    const setting = { g: it.strength / 2, a: it.wall === "two" ? it.gap / 2 : 0, M: params.other };
+    const mu = params.coupling;
+    const which = params.loops;
+    const here = corrected({ ...setting, p: it.p, mu }, forms({ ...setting, p: it.p }, which), which);
+    const form = known(setting, which);
+    const top = 0.97 * threshold(setting.M);
+    const curve = Array.from({ length: 140 }, (_, i) => 0.02 + ((top - 0.02) * i) / 139).map((p) => {
+      const { parts, T2, bare } = corrected({ ...setting, p, mu }, form(p), which);
+      return { p, T2, bare, stronger: parts.stronger, all: parts.all };
+    });
+    const far = setting.a + 2.6 / (1 + setting.M);
+    const z = Array.from({ length: 90 }, (_, i) => (far * (i + 0.5)) / 90);
+    const shells = halo({ ...setting, p: it.p }, z).map((v) => v.map((x) => mu * mu * x)).reverse(); // from slow to fast
+    if (shells.length !== steps.length) throw new Error("a shell for each step");
+    const pushes = [new Float64Array(z.length)];
+    for (const shell of shells) pushes.push(pushes.at(-1).map((v, i) => v + shell[i]));
+    return { ...here, ...setting, mu, curve, z, pushes, top };
+  }
+  seek(t) {
+    this.t = min(max(t, 0), this.end);
+  }
+  advance(by) {
+    this.seek(this.t + by);
+  }
+  frame() {
+    const { t, it, made, sums: S, back } = this;
+    const n = min(floor(t + 1e-9), MOST);
+    const share = n === MOST ? 0 : t - n;
+    const now = this.#wave(made.a[n], made.b[n], S[n], back[n]);
+    const frame = {
+      t, n, share, p: it.p, terms: this.terms, sums: S, exact: { T: this.exact.T, R: this.exact.R }, T2: size2(this.exact.T), sum: S[n], guess: this.guesses[n], grows: this.grows,
+      map: this.map, profile: { z: this.z, now, all: this.all, ends: this.wall.ends, shape: this.shape }, loop: null,
+    };
+    if (this.loop) {
+      const { pushes, z, ...rest } = this.loop;
+      const x = t / MOST; // how far out the loop's momentum has got
+      const upto = steps.filter((s) => s <= x).length;
+      const [low, high] = [upto ? steps[upto - 1] : 0, steps[upto] ?? 1];
+      const part = min(max((x - low) / (high - low), 0), 1);
+      frame.loop = { ...rest, limit: x >= 1 ? Infinity : momentumAt(x), halo: { z, all: pushes.at(-1), now: pushes[upto].map((v, i) => v + ((pushes[upto + 1] ?? pushes[upto])[i] - v) * part) } };
+    }
+    return frame;
+  }
+}
+
+const START = { show: "sum", wall: "thin", spin: "zero", p: 1, strength: 1.6, height: 1, width: 1, gap: 3, walls: "thin", coupling: 3, other: 1, loops: "wall" };
+const thinNow = (p) => THIN.has(p.show === "loop" ? p.walls : p.wall);
+const twoNow = (p) => (p.show === "loop" ? p.walls : p.wall) === "two";
+const summing = (p) => p.show === "sum";
+const looping = (p) => p.show === "loop";
+const reach = (f) => (f.loop.limit === Infinity ? "any" : `${short(f.loop.limit)} mc`);
+
+const it_ = define({
+  name: "field-tunnelling",
+  title: "Tunnelling, diagram by diagram",
+  tab: "Tunnelling by diagrams",
+  line: "Feynman diagrams add up to a particle that tunnels, even where their sum fails.",
+  shape: "tall",
+  heavy: true, // two walls far apart with a loop take most of a second
+  modes: "show",
+  backends: ["js"], // its sums are not the library's
+  thumb: { from: 0, to: MOST, seconds: 8, width: 640 },
+  params: {
+    show: choice("Picture", [["sum", "Diagram by diagram"], ["loop", "One loop"]], START.show),
+    wall: choice("Wall", [["thin", "Thin"], ["two", "Two thin"], ["block", "Block"], ["bump", "Smooth"]], START.wall, { when: summing }),
+    walls: choice("Walls", [["thin", "One thin"], ["two", "Two thin"]], START.walls, { when: looping }),
+    spin: choice("Particle", [["zero", "Spin 0"], ["half", "Spin ½"]], START.spin, { when: (p) => summing(p) && !thinNow(p) }),
+    p: range("Momentum", [0.05, 4, 0.01], START.p, { text: (v) => `${v.toFixed(2)} mc`, limits: (p) => [0.05, p.show === "loop" ? min(4, floor(97 * threshold(p.other)) / 100) : 4] }),
+    strength: range((p) => (twoNow(p) ? "Strength of both walls" : "Strength of the wall"), [0.1, 12, 0.1], START.strength, { when: thinNow, text: (v) => `${v.toFixed(1)} mc/ħ` }),
+    gap: range("Gap between them", [0.2, 8, 0.1], START.gap, { when: twoNow, text: (v) => `${v.toFixed(1)} ħ/mc` }),
+    height: range("Height of the wall", [0.05, 1.9, 0.05], START.height, { when: (p) => !thinNow(p), text: (v) => `${v.toFixed(2)} mc²` }),
+    width: range("Width of the wall", [0.2, 3, 0.1], START.width, { when: (p) => !thinNow(p), text: (v) => `${v.toFixed(1)} ħ/mc` }),
+    coupling: range("Coupling µ to the second particle", [0, 4, 0.1], START.coupling, { when: looping, text: (v) => `${v.toFixed(1)} mc/ħ` }),
+    other: range("Mass of the second particle", [0.2, 3, 0.1], START.other, { when: looping, text: (v) => `${v.toFixed(1)} m` }),
+    loops: choice("Loops", [["wall", "Round the wall"], ["lines", "And φ's own cloud"], ["all", "And the wall's cloud"]], START.loops, {
+      when: looping, advanced: true, note: "The first kind is the one in the paper's formula. The second acts between two meetings with the wall. The third depends on how much Φ the wall carries by itself, taken here as none for a weak wall.",
+    }),
+    zoom: choice("The arrows' picture", [["follow", "Fits the arrows"], ["still", "Stays the same size"]], "follow", { when: summing, look: true, advanced: true, note: "Where the series fails the arrows soon leave a picture that stays." }),
+  },
+  presets: {
+    "It adds up": { ...START },
+    "The sum fails": { ...START, p: 0.6 },
+    "Two walls, on resonance": { ...START, wall: "two", strength: 4, gap: 3, p: 0.82 },
+    "Through a block": { ...START, wall: "block", p: 0.9 },
+    "With spin ½": { ...START, wall: "block", spin: "half", p: 1.3 },
+    "One loop": { ...START, show: "loop", strength: 3, p: 0.5 },
+    "A loop on a resonance": { ...START, show: "loop", walls: "two", strength: 6, gap: 3, p: 0.84, loops: "lines" },
+  },
+  clock: { unit: "meetings", end: MOST, rest: 2.5, step: 1, pace: (p) => (p.show === "loop" ? 6 : 1.5) },
+  still: 7,
+  scrub: { label: "So far", step: 0.05, text: (t, p) => (p.show === "loop" ? (t >= MOST ? "all momenta in the loop" : `momenta up to ${short(momentumAt(t / MOST))} mc`) : `${floor(t + 1e-9)} meeting${floor(t + 1e-9) === 1 ? "" : "s"}`) },
+  simulate: (p) => new Meetings(p),
+  readings: (f) => ({
+    through: f.T2, amplitude: f.exact.T, sum: f.sum, continued: f.guess, growth: f.grows, fails: f.map.fails,
+    ...(f.loop ? { withLoops: f.loop.T2, change: f.loop.parts.all, stronger: f.loop.parts.stronger, spread: f.loop.parts.spread, lines: f.loop.parts.lines, cloud: f.loop.parts.cloud } : {}),
+  }),
+  pictures: {
+    stage: canvas(draw, {
+      label: "On top the Feynman diagrams so far, with none, one, two and more meetings with the wall. Under them their amplitudes as arrows laid head to tail, with a ring where all of them together lead, and the size of the wave on both sides of the wall. For one loop: the diagrams with a loop, where the loops push on the particle, and how they change its chance to get through.",
+    }),
+    chart: canvas(chart, { label: "The chance to get through against the momentum: all diagrams together, and as many as there are so far. It is shaded where the series fails." }),
+  },
+  words: [
+    "Parked: we don't understand this lab yet, so it stays out of QMKit until we do. Take nothing here as a result, least of all the loop.",
+    STORY,
+    "In quantum field theory a particle that crosses a wall can meet it once, twice, or any number of times on the way. Each number is one diagram, with an amplitude, and the amplitudes add up. Here they are arrows, laid head to tail, and their colour is their phase.",
+    "The papers behind this lab are from the Australian National University: Zielinski, Simenel and McGlynn (2024) for spin 0, and Fleming and Simenel (2026) for spin ½. The numbers for the loop are our own, and nobody outside has checked them.",
+  ],
+  tell: (f, p) => {
+    if (f.loop) {
+      const { parts, a, M, mu, T2, bare } = f.loop;
+      const story = mu === 0 ? "With no coupling there is no loop. Turn it up."
+        : a > 0 && abs(parts.all) > 0.12 ? "Two walls hold the particle between them for a while when its wave fits. The loops shift the momentum at which it fits a little, and near the resonance a little shift makes a large difference."
+          : p.loops === "all" ? "The wall changes the empty space beside it, and so it wears a cloud of the second particle. This changes the chance to get through most, but it also depends on how much of that particle the wall carries by itself. Here that is none for a weak wall."
+            : p.loops === "lines" ? "φ has a cloud of its own. Between two meetings with the wall it is not a free particle, so this cloud counts too, and in our sums it works against the spreading of the wall. We don't understand yet why it is so large."
+              : "φ gives off a second particle, meets the wall, and takes it back. So it can feel the wall before it gets there. The loops make the wall look stronger, and spread it over about the size of the cloud.";
+      return {
+        story,
+        figure: [percent(T2), `gets through, ${percent(bare)} without loops`],
+        bar: { value: T2, mark: bare },
+        rows: [
+          ["Loops with momenta up to", reach(f)],
+          ["The loops change it by", change(parts.all)],
+          ["As a stronger wall would", change(parts.stronger)],
+          ["Because it is spread out", change(parts.spread)],
+          ...(p.loops !== "wall" ? [["φ's own cloud", change(parts.lines)]] : []),
+          ...(p.loops === "all" ? [["The wall's cloud", change(parts.cloud)]] : []),
+          ["Size of the cloud", `${(1 / (1 + M)).toFixed(2)} ħ/mc`],
+          ["µ² / 16π²", ((mu * mu) / (16 * PI * PI)).toFixed(3)],
+        ],
+      };
+    }
+    const thin = THIN.has(p.wall);
+    const fails = f.grows > 1;
+    const under = !thin && f.p < over(p.height);
+    const story = f.n === 0 ? "The first diagram is a particle that never meets the wall. By itself it always gets through."
+      : fails
+        ? `${p.wall === "thin" ? "" : "In the long run "}${p.wall === "thin" ? "Each" : "each"} diagram is ${short(f.grows)} times as large as the one before, so the arrows run away and the sum never settles. But they turn round a point, and that point is the right answer. ${p.wall === "thin" ? "Three diagrams are enough to find it." : "A handful of diagrams is enough to find it."}`
+        : p.wall === "thin" ? "Each arrow is turned by a quarter and is shorter than the last. The spiral closes in on the exact answer. Slow the particle down and it will stop doing that."
+          : p.wall === "two" ? "Now a particle can also run back and forth between the walls. The arrows turn as the way between them gets longer, and when they line up, nearly everything gets through."
+            : under ? "The particle has too little energy to pass over this wall. Still the diagrams add up, and to the wave that tunnels."
+              : "The particle has enough energy to pass over the wall. The diagrams add up to that, and to the part of the wave that turns back.";
+    const off = f.guess ? hypot(f.guess[0] - f.exact.T[0], f.guess[1] - f.exact.T[1]) : null;
+    return {
+      story,
+      figure: [percent(f.T2), "gets through, all diagrams together"],
+      bar: { value: f.T2, mark: size2(f.sum) <= 1 ? size2(f.sum) : null },
+      rows: [
+        [`Plain sum up to ${f.n}`, percentOver(size2(f.sum))],
+        [`Continued from ${f.n}`, f.guess ? percentOver(size2(f.guess)) : "takes 2 or more"],
+        ["It is off by", off === null ? "—" : off < 1e-9 ? "nothing to 9 digits" : short(off)],
+        ["Each against the last", `${short(f.grows)} times`],
+        ["The series fails", f.map.fails > 0 ? `below ${f.map.fails.toFixed(2)} mc` : "nowhere here"],
+        ...(thin ? [] : [["Over the wall from", `${over(p.height).toFixed(2)} mc`]]),
+      ],
+    };
+  },
+  notes: [
+    ["Units", "Momenta are in mc, lengths in ħ/mc, the particle's reduced Compton length, and energies in mc². For an electron ħ/mc is 0.39 picometres and mc² is 511 keV, so slow particles at soft walls, as in a tunnelling microscope, sit far down at the left end of the chart."],
+    ["What a meeting is", "The wall stands still and is not a quantum field. It adds U(z) to the particle's mass squared for spin 0, and V(z) to its energy for spin ½. The diagram with n meetings has n crosses and n − 1 lines between them, and all momenta on those lines are summed over. For a thin wall of strength λ each meeting multiplies the amplitude by −iλ/2p, so the arrows are a geometric series and add up to 1/(1 + iλ/2p). This is the result of Zielinski, Simenel and McGlynn, arXiv:2405.11779 (Eur. Phys. J. C, 2024), and so is the one for two walls."],
+    ["Where the series fails", "For a thin wall that is where λ is over 2p. For the others the lab finds it from how much the wave grows from one meeting to the next. The spin-½ block of height mc² and width ħ/mc fails below 1.118 mc, as Fleming and Simenel found, although a particle passes over it only from 1.73 mc on. In between it tunnels and the series still adds up."],
+    ["The point it turns round", "Where the series fails, its sum has no value, but the function that it came from still has one: 1/(1 + x) is a number at x = 2 although 1 − 2 + 4 − 8 … is not. The dot, “continued from these”, is that function found from the diagrams so far alone, by Wynn's epsilon algorithm. For a geometric series it is exact once there are three terms."],
+    ["Spin 0 and spin ½", "For spin 0 a wall that adds to the mass squared gives exactly Schrödinger's result at the same momentum, with U = 2mV/ħ². So this first part is not new physics but another way to the same place. With spin ½ and an electric wall it is Dirac's result. A thin wall is left out for spin ½, because its answer depends on how it was made thin. The height stops below 2mc², where a wall starts to make pairs and one particle is no longer enough."],
+    ["The loop", "φ, the particle, couples to a second one, Φ, by −(µ/2)Φφ². Φ does not feel the wall. This is the model of the same authors' second paper, Eur. Phys. J. C 84, 967 (2024), arXiv:2406.18086, whose equation (22) has the loops round the wall. The paper has no numbers to compare with. Those here are our own, to first order in µ², for one and two thin walls."],
+    ["A stronger wall and a wider one", "A loop round the wall does two things. A slow, long wave only notices that the wall is stronger, and nobody could tell that from a wall that was stronger to begin with. A faster one also notices that the wall is spread over about ħ/(m + M)c. The lab shows the two apart."],
+    ["φ's own cloud", "A loop on φ's own line does nothing to a free particle. Between two meetings with the wall φ is not free, and in our sums such loops undo most of what the spreading does for a strong wall. We don't understand this yet. You can add them under Advanced, and also the cloud of Φ that the wall itself wears."],
+    ["Checks", "The sums against the closed forms in the papers, for thin walls and for blocks, |T|² + |R|² = 1 for each of them, and the 1.118 above. The loops round the wall in three ways: these formulas, the textbook triangle diagram for a weak wall, and a lattice on which nothing is known in advance. They agree to 3 or 4 digits with the lattice and to 6 with the triangle, and the loops keep |T|² + |R|² = 1. No one outside has checked them."],
+    ["Where it stops", "Diagrams with two loops are left out, so the loop is only good while its change is small. Above p² = (m + M)² − m² the wall can knock a Φ loose for good, and the slider stops just short of that. A coupling Φφ² has no lowest energy in the end, which does not show at one loop."],
+  ],
+});
+/** A share that can be above 1, where a sum has gone wrong. */
+function percentOver(v) {
+  return v < 9.95 ? `${(100 * v).toFixed(1)}%` : `${short(v)}, where 1 is all`;
+}
+return { default: it_, MOST, meant, corrected, Meetings };
+})();
+
 // js/free-flight.js
 const m_js_free_flight_js = (() => {
 // Free flight of a wave in two dimensions in one stroke, and the far field that shows its momentum. In JavaScript only: it stands beside
@@ -40403,6 +41617,7 @@ const densityMatrix = m_demos_density_matrix_js.default;
 const eigenstates = m_demos_eigenstates_js.default;
 const eraser = m_demos_eraser_js.default;
 const feedbackCooling = m_demos_feedback_cooling_js.default;
+const fieldTunnelling = m_demos_field_tunnelling_js.default;
 const fourierFlight = m_demos_fourier_flight_js.default;
 const galton = m_demos_galton_js.default;
 const ghost = m_demos_ghost_js.default;
@@ -40442,7 +41657,7 @@ const zeno = m_demos_zeno_js.default;
 const { know } = m_demos_kit_known_js;
 
 const demos = [
-  tunnelling, doubleSlit, interpretations, pathIntegral, aharonovBohm, hofstadter, carpet, blochOscillations, cat, qubitDecoherence, collapse, hydrogen,
+  tunnelling, fieldTunnelling, doubleSlit, interpretations, pathIntegral, aharonovBohm, hofstadter, carpet, blochOscillations, cat, qubitDecoherence, collapse, hydrogen,
   bloch, jaynesCummings, zeno, bell, eraser, ghost, hongOuMandel, referenceFrames, gravityEntanglement,
   grover, shor, ionGate,
   hanburyBrownTwiss, condensate, calmCondensate, feedbackCooling, sternGerlach, squeezing, teleportation,

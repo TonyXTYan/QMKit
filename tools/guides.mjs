@@ -4,6 +4,7 @@
 /** Labs whose physics that part explains. */
 const own = {
   tunnelling: ["start/#the-same-barrier-met-by-a-wave-packet", "The same barrier, met by a wave packet"],
+  "field-tunnelling": ["field-tunnelling/", "Tunnelling, diagram by diagram"],
   "double-slit": ["evolution/#two-dimensions", "Two dimensions"],
   interpretations: ["interpretations/", "Four stories of one double slit"],
   "path-integral": ["interference/#every-path-adds-an-arrow", "Every path adds an arrow"],

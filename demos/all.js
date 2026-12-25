@@ -16,6 +16,7 @@ import densityMatrix from "./density-matrix.js";
 import eigenstates from "./eigenstates.js";
 import eraser from "./eraser.js";
 import feedbackCooling from "./feedback-cooling.js";
+import fieldTunnelling from "./field-tunnelling.js";
 import fourierFlight from "./fourier-flight.js";
 import galton from "./galton.js";
 import ghost from "./ghost.js";
@@ -55,7 +56,7 @@ import zeno from "./zeno.js";
 import { know } from "./kit/known.js";
 
 export const demos = [
-  tunnelling, doubleSlit, interpretations, pathIntegral, aharonovBohm, hofstadter, carpet, blochOscillations, cat, qubitDecoherence, collapse, hydrogen,
+  tunnelling, fieldTunnelling, doubleSlit, interpretations, pathIntegral, aharonovBohm, hofstadter, carpet, blochOscillations, cat, qubitDecoherence, collapse, hydrogen,
   bloch, jaynesCummings, zeno, bell, eraser, ghost, hongOuMandel, referenceFrames, gravityEntanglement,
   grover, shor, ionGate,
   hanburyBrownTwiss, condensate, calmCondensate, feedbackCooling, sternGerlach, squeezing, teleportation,
