@@ -69,6 +69,9 @@ A metal plate between the masses can block the force ([van de Kamp and others](h
 
 **Where it could work**, the second picture, asks both questions for every mass and distance: is $\gamma$ below half the rate of $\Phi$, and does the Casimir force add less than a tenth?
 
+Its dotted lines are the lossless time, $`\pi/|\dot\Phi|`$ by gravity alone, after which the pair would be fully entangled if nothing were lost. The words at the point count the loss: they give the largest $C$ that the pair
+reaches on the way to $|\Phi| = \pi$, and when. With loss it is always less than 1 and comes sooner.
+
 ## If gravity is classical
 
 | Gravity | What it does | Entanglement |

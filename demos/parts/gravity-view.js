@@ -375,7 +375,7 @@ function where(c, theme, box, p, keep, still) {
       }
     },
   });
-  // How long gravity takes to entangle them fully: Φ grows as the mass squared, so each line is known in closed form.
+  // The lossless time, in which gravity alone would entangle them fully: Φ grows as the mass squared, so each line is known in closed form.
   c.save();
   c.beginPath();
   c.rect(x, y, w, h);
