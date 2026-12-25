@@ -118,13 +118,20 @@ function settleOne(demo, name, given) {
 
 export const defaults = (demo) => Object.fromEntries(Object.entries(demo.params).map(([k, p]) => [k, p.value]));
 
-/** `given` with today's names: `demo.former` has the names that settings no longer go by, which links elsewhere still use, and what each comes to now. */
+/**
+ * `given` with today's names: `demo.former` has the names that settings no longer go by, which links elsewhere still use, and what each comes to now: a
+ * function for a number, or for a choice a table by its values. A value that was never one stays, to be refused like any wrong name.
+ */
 export function renamed(demo, given, from = {}) {
   const { former = {} } = demo;
   const old = Object.keys(given).filter((name) => Object.hasOwn(former, name) && given[name] !== undefined);
   if (!old.length) return given;
   const rest = Object.fromEntries(Object.entries(given).filter(([name]) => !old.includes(name)));
-  return Object.assign({}, ...old.map((name) => former[name](Number(given[name]), { ...defaults(demo), ...from, ...rest })), rest);
+  return Object.assign({}, ...old.map((name) => {
+    const now = former[name];
+    if (typeof now === "function") return now(Number(given[name]), { ...defaults(demo), ...from, ...rest });
+    return Object.hasOwn(now, given[name]) ? now[given[name]] : { [name]: given[name] };
+  }), rest);
 }
 
 /** `given` on top of `from`: names checked, text turned into numbers, and numbers kept in range. */
