@@ -49,12 +49,13 @@ export function sandboxPlaces(state) {
   const [x, y, w, h] = room(state);
   const { slots, parts, level } = state.frame;
   const small = h < 280; // on a slide
+  const tight = Boolean(state.frame.equation) && !small && h < 440 && w < 820; // a small phone, where the equation needs a part of the height too
   const kinds = parts ?? VERTICES.map((v) => v.id);
   const across = min(kinds.length, small ? 19 : w >= 430 ? 10 : 7);
   const rows = ceil(kinds.length / across);
-  const cell = [min((w - 16) / across, 110), small ? 24 : min(w >= 830 ? 58 : 48, max(34, (0.34 * h) / rows))];
+  const cell = [min((w - 16) / across, 110), small ? 24 : tight ? 36 : min(w >= 830 ? 58 : 48, max(34, (0.34 * h) / rows))];
   const tray = [x + (w - across * cell[0]) / 2, y + h - rows * cell[1], across * cell[0], rows * cell[1]];
-  const shelf = (slots || level) && !small ? min(64, 0.17 * h) : 0;
+  const shelf = (slots || level) && !small ? min(tight ? 36 : 64, 0.17 * h) : 0;
   const wide = slots ? min((w - 16) / slots, 1.55 * shelf + 8) : 0;
   const board = [x + 8, y + (shelf ? shelf + 8 : 0), w - 16, h - (shelf ? shelf + 8 : 0) - tray[3] - (small ? 6 : 14)];
   // The equation stands beside the board, or in a strip under it, over the whole of it while the Lagrangian is open there.
@@ -100,7 +101,7 @@ function sandbox(c, state) {
   c.strokeStyle = theme.line;
   c.lineWidth = 1;
   c.strokeRect(bx, by, bw, bh);
-  if (frame.state !== "made") words(c, "time →", bx + bw / 2, by + bh - 7, theme.rule, { size: 11, align: "center" });
+  if (frame.state !== "made" && bh > 150) words(c, "time →", bx + bw / 2, by + bh - 7, theme.rule, { size: 11, align: "center" });
   const hold = hands ? keep.hold : null;
   let board = frame.shown ?? frame.board;
   let offered = 0;
@@ -113,7 +114,7 @@ function sandbox(c, state) {
   const equation = it.paper ? equationFor(board, hold?.offer ? sidesOf(geo) : frame.sides ?? (board.ports.length ? null : sidesOf(geo))) : null;
   const lit = alike(it.paper && !hold ? keep.over ?? keep.pick : null, geo);
   drawBoard(c, geo, theme, { phase, offered, sides: hold?.offer ? sidesOf(geo) : frame.sides, colour: glow > 0.5 ? theme.strong : theme.ink });
-  if (it.paper) labels(c, geo, equation, lit, theme, { phase, quiet: bw < 300 });
+  if (it.paper) labels(c, geo, equation, lit, theme, { phase, quiet: bw < 300 || bh < 100 });
   // Once a diagram is whole, what goes in runs through it, and again after a rest.
   if ((frame.state === "made" || frame.done || frame.is?.complete) && !hold && !still) runners(c, geo.lines.map((l) => l.way), bx + bw * (((t - (frame.done?.at ?? 0)) % 3.2) / 1.6), theme);
   if (glow) for (const v of board.vertices) disc(c, ...geo.at[v.id], 4.5 + 9 * glow, null, theme.veil(0.8 * (1 - glow) + 0.15), 2);
