@@ -343,7 +343,7 @@ function curve(c, theme, box, f, p) {
 }
 
 // --- where it could work --------------------------------------------------------------------------------------------------------------------
-const WHY = { gas: "The gas is faster", casimir: "The Casimir force is too strong", touch: "They would touch", null: "Gravity could show here" };
+const WHY = { gas: "The loss is faster", casimir: "The Casimir force is too strong", touch: "They would touch", null: "Gravity could show here" };
 function where(c, theme, box, p, keep, still) {
   const [x, y, w, h] = box;
   if (min(w, h) < LEAST) return;

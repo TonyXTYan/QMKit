@@ -12,6 +12,7 @@ const own = {
   "bloch-oscillations": ["atoms/#a-particle-in-a-lattice", "A particle in a lattice"],
   cat: ["interference/#a-state-in-two-places-and-how-it-fades", "A state in two places, and how it fades"],
   "qubit-decoherence": ["small-systems/#loss", "Loss"],
+  collapse: ["collapse/", "Quantum mechanics or collapse"],
   hydrogen: ["states/#hydrogen", "Hydrogen"],
   bloch: ["atoms/#a-driven-two-level-atom", "A driven two-level atom"],
   "jaynes-cummings": ["quanta/#an-atom-in-a-cavity", "An atom in a cavity"],

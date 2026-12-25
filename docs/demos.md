@@ -264,6 +264,8 @@ chords whose parts change, once a press has allowed it: `demos/eigenstates.js` s
 last pulse, and its picture in space and time. `demos/interferometer.js` is the puzzle made of it.
 `demos/parts/atoms.js` works out the levels and clouds of whole atoms, one electron after the other, and `demos/parts/elements.js` has what is measured of
 them. `demos/periodic.js` is the game made of both.
+`demos/parts/collapse.js` has how fast a ball in two places loses its fringes to a collapse or to gas, and what experiments leave of the collapse: [its page](collapse.md) derives both. `demos/collapse.js` is
+made of it, and is also the pattern for dots that keep their luck, so that they move when a setting does.
 `demos/feedback-cooling.js` follows a state that is watched, as a hill by formula or as a density matrix, and `demos/calm-condensate.js` a wave on a grid with a camera and a loop beside it.
 `demos/quantum-fluid.js` has a flat condensate with vortices, whose physics is in `js/fluid.js`: [its page](quantum-fluid.md) says what that can do. It is the pattern for `groups` and `"desk"`.
 `demos/parts/gravity.js` has two masses that pull at each other while each is in two places, and what gas and the Casimir force do to them: [its page](gravity-entanglement.md) derives it.

@@ -12,7 +12,12 @@ export const make = (tag, name, parent, text) => {
 /** Sets a text only where it changed, so that a selection in it survives. */
 export const put = (e, text) => e.textContent !== text && (e.textContent = text);
 
-const tidy = (v) => String(+v.toPrecision(5));
+/** A number as a field shows it. A long one goes by powers of ten, 1e8 for 100000000, or its box would cut it off. */
+const tidy = (v) => {
+  const kept = +v.toPrecision(5);
+  const [plain, short] = [String(kept), kept.toExponential().replace("e+", "e")];
+  return plain.length > 7 && short.length < plain.length ? short : plain;
+};
 /** A field for a number, with its unit after it. */
 function box(parent, p) {
   const wrap = make("span", "exact", parent);
