@@ -38711,7 +38711,8 @@ const unit = (v, list) => {
   return `${three(v / size)} ${name}`;
 };
 /** Picobarns, GeV and seconds as people read them. */
-const amount = (pb) => (pb ? unit(pb, [[1e12, "barn"], [1e9, "mb"], [1e6, "µb"], [1e3, "nb"], [1, "pb"], [1e-3, "fb"], [1e-6, "ab"], [1e-9, "zb"]]) : "0");
+const amount = (pb) => (abs(pb) >= 1e-9 ? unit(pb, [[1e12, "barn"], [1e9, "mb"], [1e6, "µb"], [1e3, "nb"], [1, "pb"], [1e-3, "fb"], [1e-6, "ab"], [1e-9, "zb"]]) : pb ? "less than 10⁻⁹ pb" : "0");
+const capital = (words) => (/^[a-z]{2}/.test(words) ? words[0].toUpperCase() + words.slice(1) : words);
 const energy = (E) => unit(E, [[1e3, "TeV"], [1, "GeV"], [1e-3, "MeV"], [1e-6, "keV"]]);
 const lasting = (s) => (s < 1e-15 ? `${(s * 1e25).toPrecision(2)} × 10⁻²⁵ s` : unit(s, [[1, "s"], [1e-3, "ms"], [1e-6, "µs"], [1e-9, "ns"], [1e-12, "ps"], [1e-15, "fs"]]));
 const percent = (v) => (v === 0 ? "nothing" : v < 1e-4 ? "less than 0.01%" : v < 0.1 ? `${(100 * v).toPrecision(2)}%` : v < 10 ? `${Math.round(100 * v)}%` : `${three(v)} times as much`);
@@ -39074,7 +39075,7 @@ const FOUND = {
 };
 const article = (code, start = false) => {
   const word = code.startsWith("W") ? "a W" : { A: "a photon", Z: "a Z", g: "a gluon", H: "a Higgs" }[code] ?? `${/^[aeiou]/.test(NAMES[kindOf(code).id]) ? "an" : "a"} ${NAMES[kindOf(code).id]}`;
-  return start ? word[0].toUpperCase() + word.slice(1) : word;
+  return start ? `A${word.slice(1)}` : word;
 };
 const angles = (it) => (it.cut < 1 ? `, for |cos θ| below ${it.cut}` : "");
 const told = (it, on) => (it.width ? { value: total(it.width, on), text: (v) => (v ? `lasts ${lasting(HBAR / v)}` : "never happens") } : { value: total(it.sigma, on), text: amount });
@@ -39189,7 +39190,7 @@ function tellProcess(f, p) {
       story: none ? "With no diagram left, nothing happens." : every ? STORIES[id](f, p) : id === "bosons" && !on[0] && on.slice(1).every(Boolean) ? `Without the Higgs the rate goes on rising with energy. Somewhere above 1,000 GeV it would mean chances above 100%. So a world with W and Z needs a Higgs, or something else that does its work.` : `Without ${missing(f)} the rate would be ${f.part > 1.5 ? `${three(f.part)} times what it is` : f.part > 1.005 ? `${percent(f.part - 1)} higher` : f.part > 0.995 ? "the same to within half a percent" : `only ${percent(f.part)} of what it is`}. The other diagrams do not know that one is missing, but nature adds them all before it takes the square.`,
       figure: [amount(f.value), `${id === "compton" ? `for light of ${energy(f.x * 1e-3)}` : `at ${energy(f.x)}`}${cut}`],
       key: `${press} The arrows are for ${f.told}, at ${Math.round(p.angle)}°. Colour is their direction. The small chart has the rate against that angle.`,
-      rows: [...big.slice(0, 4).map(([name, v]) => [`${name[0].toUpperCase()}${name.slice(1)} alone`, amount(v)]), ["All together", every ? null : amount(f.whole)]],
+      rows: [...big.slice(0, 4).map(([name, v]) => [`${capital(name)} alone`, amount(v)]), ["All together", every ? null : amount(f.whole)]],
     };
   }
   const story = STORIES[id](f, p);
@@ -39203,7 +39204,7 @@ function tellProcess(f, p) {
     const share = (v) => `${(100 * v).toPrecision(2)}%`;
     return {
       story, figure: [f.value.toFixed(2), `1/α at ${energy(f.x)}`], key: `${press} The ring is the value at the mass of the Z that experiments use. What quarks add is taken from measurements, because at low energy they are hadrons.`,
-      rows: f.parts.map((v, i) => [`${f.names[i][0].toUpperCase()}${f.names[i].slice(1)} add`, share(v)]),
+      rows: f.parts.map((v, i) => [`${capital(f.names[i])} add`, share(v)]),
     };
   }
   if (id === "moment") {
@@ -39231,7 +39232,7 @@ function tellVertex(f, p) {
   const it = strengthOf(v.id, f.line, strengths("weak"));
   const mass = ["WWH", "ZZH", "HHH"].includes(v.id);
   return {
-    story: `${v.words}${takes ? "" : ` ${asked.name[0].toUpperCase()}${asked.name.slice(1)} is none of those${asked.kind === "neutrino" ? `, having no ${v.id === "ffA" ? "electric charge" : v.id === "ffg" ? "colour" : "mass"}` : ", having no colour"}, so the picture shows another.`}`,
+    story: `${v.words}${takes ? "" : ` ${capital(asked.name)} is none of those${asked.kind === "neutrino" ? `, having no ${v.id === "ffA" ? "electric charge" : v.id === "ffg" ? "colour" : "mass"}` : ", having no colour"}, so the picture shows another.`}`,
     figure: [mass ? `${three(it)} GeV` : it < 1e-3 ? `${(it * 1e6).toPrecision(2)} × 10⁻⁶` : three(it), "how strong it is"],
     key: "Press a vertex. An arrow that leaves counts as its antiparticle coming in, so everything in a column has to add up to 0.",
     rows: [["Can be made of", matter ? `${v.lines.length} choices of matter` : null]],

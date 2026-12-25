@@ -389,6 +389,7 @@ test("every setting of every view draws and tells something sound", () => {
     const words = [said.story, said.key, ...said.figure, ...said.rows.flat().filter((s) => s !== null && s !== undefined)].join(" · ");
     assert.doesNotMatch(words, /NaN|undefined|Infinity|null|\[object/, JSON.stringify(more));
     assert.doesNotMatch(words, /—/);
+    assert.doesNotMatch(words, /\de-\d|Γ alone/, "powers of ten are written out, and a photon stays a small letter");
     for (const picture of ["stage", "chart"]) {
       const svg = still(demo, { params: more, picture, time: 4, width: picture === "stage" ? 700 : 300, height: picture === "stage" ? 480 : 130 });
       assert.doesNotMatch(svg.replace(/base64,[^"]*/g, ""), /NaN|undefined|Infinity|null/, JSON.stringify(more));
