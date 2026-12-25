@@ -42,13 +42,18 @@ function lines(c, text, x, y, wide, colour, { size = 12, most = 9, lead = 1.4 } 
   if (row) put();
   return y + n * size * lead;
 }
+/** How much height the key of the colours takes. Where that would leave too little for the picture, there is none. */
+export const keyOf = ({ w, h, head, room: low, params }) => {
+  const high = keyHigh(params?.colours, w);
+  return h - (head || 0) - (low || 0) - 20 - high < 160 ? 0 : high;
+};
 /** The part of the stage that no button covers, and that the key of the colours leaves. `key` is how high that is, where it is not as wide as the picture. */
-export const room = ({ w, h, head = 0, room: low = 0, params, key = keyHigh(params?.colours, w) }) => [0, (head || 0) + 10, w, h - (head || 0) - (low || 0) - 20 - key];
+export const room = ({ w, h, head = 0, room: low = 0, params, key = keyOf({ w, h, head, room: low, params }) }) => [0, (head || 0) + 10, w, h - (head || 0) - (low || 0) - 20 - key];
 /** What all pictures on the stage have in common: the colours that are picked, with their key at the bottom. */
 export const coloured = (picture) => (c, state) => {
   const theme = tinted(state.theme, state.params.colours);
   picture(c, { ...state, theme });
-  if (!theme.hue) return;
+  if (!theme.hue || !keyOf(state)) return;
   const [x, y, w, h] = room(state);
   drawHues(c, [x, y + h + 6, w], theme);
 };

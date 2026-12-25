@@ -3,8 +3,7 @@
 
 import { FERMIONS, VERTICES, kindOf, vertexOf } from "./standard-model.js";
 import { alike, drawTerms } from "./equation-sheet.js";
-import { keyHigh } from "./diagram-colours.js";
-import { inside, room } from "./standard-model-view.js";
+import { inside, keyOf, room } from "./standard-model-view.js";
 
 const { max, min } = Math;
 
@@ -12,7 +11,7 @@ const { max, min } = Math;
 export function besides(state) {
   const [x, y, w, h] = room(state);
   if (!state.frame.lagrangian) return { inner: state, box: null };
-  const key = keyHigh(state.params.colours, w); // under both
+  const key = keyOf(state); // under both
   if (w >= 900 && h >= 330) {
     const wide = min(max(0.31 * w, 300), 460);
     return { inner: { ...state, key, w: state.w - wide }, box: [x + w - wide + 2, y, wide - 10, h], beside: true };

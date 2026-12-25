@@ -942,3 +942,18 @@ test("a scheme shows in every view and both styles with its key, and leaves room
     assert.equal(new Set(state.keep.sheet.filter(([, of]) => of.vertex).map(([, of]) => of.vertex)).size, 2, `${what}: all of the equation is there`);
   }
 });
+test("on a very small picture the key gives way, and as much is drawn as without colours", () => {
+  const { stage } = demo.pictures;
+  for (const view of ["sandbox", "levels", "processes", "loops", "nucleons", "vertices", "particles"]) for (const [w, h, head] of [[320, 120, 0], [240, 120, 0], [320, 160, 0], [320, 200, 0], [390, 300, 40]]) {
+    const drawn = SCHEMES.map(([colours]) => {
+      const run = new Run(demo, { view, colours }, { seed: 1 });
+      const c = new Recorder("t");
+      const state = { w, h, head, room: 50, t: 0.2, theme: themes.dark, still: true, ratio: 1, frame: run.frame, params: run.params, keep: {} };
+      stage.still(c, state);
+      const [, , , high] = room(state);
+      assert.ok(high >= min(160, h - head - 70), `${view}, ${colours}, ${w} × ${h}: ${high}`);
+      return (c.svg(w, h, { title: "t", paper: themes.dark.paper }).match(/<path/g) ?? []).length;
+    });
+    for (const n of drawn) assert.ok(n >= drawn[0], `${view} at ${w} × ${h}: ${drawn}`);
+  }
+});

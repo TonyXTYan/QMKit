@@ -39895,13 +39895,18 @@ function lines(c, text, x, y, wide, colour, { size = 12, most = 9, lead = 1.4 } 
   if (row) put();
   return y + n * size * lead;
 }
+/** How much height the key of the colours takes. Where that would leave too little for the picture, there is none. */
+const keyOf = ({ w, h, head, room: low, params }) => {
+  const high = keyHigh(params?.colours, w);
+  return h - (head || 0) - (low || 0) - 20 - high < 160 ? 0 : high;
+};
 /** The part of the stage that no button covers, and that the key of the colours leaves. `key` is how high that is, where it is not as wide as the picture. */
-const room = ({ w, h, head = 0, room: low = 0, params, key = keyHigh(params?.colours, w) }) => [0, (head || 0) + 10, w, h - (head || 0) - (low || 0) - 20 - key];
+const room = ({ w, h, head = 0, room: low = 0, params, key = keyOf({ w, h, head, room: low, params }) }) => [0, (head || 0) + 10, w, h - (head || 0) - (low || 0) - 20 - key];
 /** What all pictures on the stage have in common: the colours that are picked, with their key at the bottom. */
 const coloured = (picture) => (c, state) => {
   const theme = tinted(state.theme, state.params.colours);
   picture(c, { ...state, theme });
-  if (!theme.hue) return;
+  if (!theme.hue || !keyOf(state)) return;
   const [x, y, w, h] = room(state);
   drawHues(c, [x, y + h + 6, w], theme);
 };
@@ -40687,7 +40692,7 @@ const hand = {
     return true;
   },
 };
-return { inside, words, room, coloured, sandboxPlaces, beamPlaces, mapPlaces, climb, processPlaces, chain, smooth, chart, galleryPlaces, tablePlaces, meets, massOf, ofParticle, stampPlaces, NAMES, masses, draw, pointed, hand };
+return { inside, words, keyOf, room, coloured, sandboxPlaces, beamPlaces, mapPlaces, climb, processPlaces, chain, smooth, chart, galleryPlaces, tablePlaces, meets, massOf, ofParticle, stampPlaces, NAMES, masses, draw, pointed, hand };
 })();
 
 // demos/parts/lagrangian-view.js
@@ -40697,8 +40702,7 @@ const m_demos_parts_lagrangian_view_js = (() => {
 
 const { FERMIONS, VERTICES, kindOf, vertexOf } = m_demos_parts_standard_model_js;
 const { alike, drawTerms } = m_demos_parts_equation_sheet_js;
-const { keyHigh } = m_demos_parts_diagram_colours_js;
-const { inside, room } = m_demos_parts_standard_model_view_js;
+const { inside, keyOf, room } = m_demos_parts_standard_model_view_js;
 
 const { max, min } = Math;
 
@@ -40706,7 +40710,7 @@ const { max, min } = Math;
 function besides(state) {
   const [x, y, w, h] = room(state);
   if (!state.frame.lagrangian) return { inner: state, box: null };
-  const key = keyHigh(state.params.colours, w); // under both
+  const key = keyOf(state); // under both
   if (w >= 900 && h >= 330) {
     const wide = min(max(0.31 * w, 300), 460);
     return { inner: { ...state, key, w: state.w - wide }, box: [x + w - wide + 2, y, wide - 10, h], beside: true };
