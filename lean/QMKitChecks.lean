@@ -134,6 +134,7 @@ import QMKitChecks.Tones
 import QMKitChecks.Transfer
 import QMKitChecks.Trap
 import QMKitChecks.Turned
+import QMKitChecks.TwoLoops
 import QMKitChecks.WatchedDecay
 import QMKitChecks.Watching
 import QMKitChecks.Witness

@@ -153,7 +153,11 @@ export const digits = (n) => {
   return v;
 };
 /** From how many loops on there are so many more diagrams with each that a factor α/π for one more loop no longer makes up for it. */
-export const turning = (alpha) => max(1, Math.round((PI / alpha - TEND) / 2));
+export const turning = (alpha) => {
+  const each = PI / alpha;
+  for (let n = 1; n < FAR; n++) if (COUNTS[n + 1] / COUNTS[n] >= each) return n;
+  return Math.ceil((each - TEND) / 2) - 1;
+};
 
 // --- the seven with two loops ---------------------------------------------------------------------------------------------------
 /** The kinds among them, with what each gives: in the gauge ξ (1 is Feynman's, 0 Landau's) and with a mass lent to the photon, L = ln(m/λ), once charge and mass are the measured ones. */

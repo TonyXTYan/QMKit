@@ -10,6 +10,7 @@ This page has the rules with their signs, how the numbers come about, what they 
 | Sandbox | drag vertices from the tray onto the board. Lines that fit join by themselves. Find all diagrams of one of twelve reactions, or draw anything |
 | Levels | ten things to make, from two muons to a pair of Higgs bosons, with up to three stars each |
 | Processes | ten things that diagrams explain, from muon pairs at the top of the $Z$ to the decays of the Higgs. Press a diagram to leave it out |
+| Loops | the electron's magnetism from one loop to five: the seven diagrams with two loops and what each gives, then all 72, 891 and 12,672 with more |
 | Protons | protons and neutrons as three quark lines: a neutron falls apart, a proton catches an antineutrino, an electron looks inside, and two of them hold on to each other |
 | Vertices | all nineteen, with their rules, the terms of the Lagrangian behind them, and what their lines carry |
 | Particles | all seventeen, with their masses and the vertices they have |
@@ -144,7 +145,7 @@ The strong coupling runs with two loops from 0.118 at the mass of the $Z$. Unsta
 
 ## Loops
 
-A loop has a momentum that nothing fixes, so a diagram with one is an integral. The sandbox counts loops and works out none. Four processes have them, with known results, in `demos/parts/rates.js`.
+A loop has a momentum that nothing fixes, so a diagram with one is an integral. The sandbox counts loops and works out none. Four processes have them, with known results, in `demos/parts/rates.js`, and the electron's magnetism has a view of its own.
 
 **The charge that runs.** A photon that carries $Q$ sees the charge through pairs that come and go,
 
@@ -156,6 +157,53 @@ for each lepton. At low energy quarks are hadrons, and no diagram gives their pa
 
 **The electron as a magnet.** $a = (g-2)/2$ is a series in $`\alpha/\pi`$ that starts with Schwinger's $`\frac12`$. The lab has five terms, for $1, 7, 72, 891$ and $`12{,}672`$ diagrams. For the fifth it uses 5.891, from [Volkov](https://arxiv.org/abs/2404.00649). An older value,
 6.737, was [corrected](https://arxiv.org/abs/2412.06473) to agree with it.
+
+### Two loops
+
+The view called Loops takes the magnetism further. With two loops there are seven diagrams. With $`\eta = 1 - \xi`$ for the gauge ($`\xi = 1`$ is Feynman's, $`0`$ Landau's) and $`L = \ln(m/\lambda)`$ for a small mass $`\lambda`$ that is lent to the photon, they give, in units of $`(\alpha/\pi)^2`$,
+
+| Diagram | How many | What it gives | At $`\xi = 1`$ |
+|---|---|---|---|
+| crossed | 1 | $`\frac{6 + 13\pi^2 - 30\pi^2\ln 2 + 45\zeta(3)}{36} - \eta\frac{12 + \pi^2}{36} - \frac{\eta^2}{16}`$ | $`-0.467645`$ |
+| ladder | 1 | $`\frac{33 + 8\pi^2}{144} + \eta\frac{12 + \pi^2}{36} + \frac{\eta^2}{16}`$ | $`0.777478`$ |
+| corner | 2 | $`\frac{-201 + 4\pi^2 + 24\pi^2\ln 2 - 36\zeta(3)}{144} - \eta\frac{21 - 2\pi^2}{144} + \frac{(3 - \xi)L}{4}`$ | $`-0.282010 + L/2`$ |
+| on the line | 2 | $`\frac{33 - 4\pi^2}{144} + \eta\frac{21 - 2\pi^2}{144} - \frac{(3 - \xi)L}{4}`$ | $`-0.044989 - L/2`$ |
+| with a pair | 1 | $`\frac{119}{36} - \frac{\pi^2}{3}`$ | $`0.015687`$ |
+
+and together
+
+```math
+\frac{197}{144} + \frac{\pi^2}{12} + \frac34\zeta(3) - \frac{\pi^2}{2}\ln 2 = -0.328479,
+```
+
+the number that Petermann and Sommerfield found in 1957. $`\xi`$ and $L$ have gone. That is the point of the view: what one diagram gives depends on how light is written down, and on how the infinities of its loops are taken off, so by itself it means nothing. Only the sum can be measured.
+
+Three choices are behind the single numbers. The photon's propagator is $`-\left(g_{\mu\nu} - \eta\,k_\mu k_\nu/(k^2 - \lambda^2)\right)/(k^2 - \lambda^2)`$. The mass is the measured one. Each part inside that changes an electron's charge has that change at rest taken off where it occurs, one for every vertex and one for every line inside. What vanishes with $`\lambda`$ is left out.
+In the gauge $`\xi = 3`$ of Fried and Yennie $L$ drops out of every diagram.
+
+```js
+import { TWO, count, diagrams, seven } from "./demos/parts/loops.js";
+
+seven(1, 0.01)[1];                             // 0.777478  the ladder, in Feynman's gauge
+seven(3, 0.01).reduce((a, b) => a + b);        // -0.328479  all seven, in any gauge
+diagrams(3).length;                            // 72
+diagrams(5).filter((d) => !d.rings.length).length;   // 6354  along a single electron line
+count(10);                                     // 34845294582
+```
+
+### How the diagrams multiply
+
+`diagrams(n)` finds all diagrams with $n$ loops: it pairs the photon ends along the electron line and on closed electron loops in every way, drops what falls in two when one line is cut, and keeps one of those that differ only in the names of their vertices. Closed loops with an odd number of photons are left out,
+since the same loop run the other way takes away what they give. That leaves $1, 7, 72, 891$ and $`12{,}672`$ for one to five loops, and the lab draws every one of them.
+
+How many there are with more follows without drawing. In a world without space or time every diagram counts 1, and the sum over all is an integral over one number $A$ ([Cvitanović, Lautrup and Pearson](https://doi.org/10.1103/PhysRevD.18.1939)). With the mean over a normal distribution of $A$,
+
+```math
+S = \frac{\langle(1 - xA^2)^{-3/2}\rangle}{\langle(1 - xA^2)^{-1/2}\rangle}, \qquad D = \frac{\langle A^2(1 - xA^2)^{-1/2}\rangle}{\langle(1 - xA^2)^{-1/2}\rangle}, \qquad \Gamma = \frac{\langle A^2(1 - xA^2)^{-3/2}\rangle}{\langle(1 - xA^2)^{-1/2}\rangle\,S^2D},
+```
+
+and the number wanted stands before $`x^n`$ in $`\Gamma`$. Each further loop brings about $2n$ times as many. A loop also makes a diagram smaller by $`\alpha/\pi \approx 1/430`$, so if every diagram counted alike the terms would start to grow at about 214 loops. In truth the diagrams cancel each other to a large part, and nobody knows where the terms turn.
+Dyson argued in 1952 that they must: a sum that settled down would also settle down for a world in which like charges attract, and there empty space would fall apart into pairs. The slider for $`1/\alpha`$ shows it with the five terms that are known. At $`\alpha \approx 1`$ they stop shrinking.
 
 **The Higgs into light.** The $W$ goes round the loop with $`A_1 = -8.3`$ and the top with $`N_cQ_t^2A_{1/2} = +1.8`$, so they pull against each other. The rate is 9.3 keV.
 
@@ -172,7 +220,9 @@ None of these share code with the lab.
   [LHC Higgs working group](https://arxiv.org/abs/1610.07922) to 4% of each.
 - **Protons and neutrons.** The neutron's life is 877 s, measured 878.4. The area for an antineutrino agrees with the [Strumia and Vissani](https://arxiv.org/abs/astro-ph/0302055) formula to 1% from 2 to 8 MeV. Without structure Rosenbluth's formula goes over into Mott's and Dirac's.
 - **A second derivation.** [`standard-model.py`](../tests/symbolic/standard-model.py) gets the rules of $W$, $Z$, photon and Higgs from the Lagrangian with SymPy, and sums ten reactions over helicities with traces instead of spinors. Every interference between two diagrams comes out the same as in the lab, sign and all, to 14 digits. [`standard-model.wls`](../tests/symbolic/standard-model.wls) derives the textbook formulas in the Wolfram Language.
-- **Proofs** that vertices and diagrams keep what they must, and of three formulas of the code, are [in Lean](proofs.md#the-standard-model-lab).
+- **The seven with two loops** are derived in [`two-loops.py`](../tests/symbolic/two-loops.py) from the rules above: traces in $D$ dimensions, integration by parts down to three integrals, and counterterms. It finds the sum to 9 digits in five gauges and with four masses for the photon. The ladder, the crossed one and the pair agree with Volkov's numerical values ([table 2](https://arxiv.org/abs/1507.06435)). He takes the infinities off the other four in another way, and their sum agrees.
+- **The numbers of diagrams** are counted in three ways: by finding all, by the formula with exact fractions, and against the literature up to ten loops.
+- **Proofs** that vertices and diagrams keep what they must, that the gauge drops out of the seven, and of three formulas of the code, are [in Lean](proofs.md#the-standard-model-lab).
 
 One comparison is meant to differ. The rate of $W$ pairs lies 10 to 25% above the points of [OPAL](https://arxiv.org/abs/0708.1311), because the electrons lose light before they meet and the lab leaves that out.
 
@@ -182,6 +232,7 @@ One comparison is meant to differ. The rate of $W$ pairs lies 10 to 25% above th
 - Light sent out by the beams is left out. At the top of the $Z$ it takes away about a quarter.
 - Quarks and gluons come out as if they were free. The peaks of $`\psi`$ and $`\Upsilon`$ are not in $R$.
 - Three quark lines are a drawing. What holds them together is not worked out, and the numbers for it are measured ones. The dipole is good to some percent, up to a few GeV.
+- The seven formulas of two loops leave out what vanishes with the mass lent to the photon. No single diagram with three loops or more gets a number, only all together.
 - Neutrinos have no mass, so they do not mix. The phase in the mixing of quarks is there, but matter and antimatter differ by it only where a loop takes part, or two ways with different quarks end in the same place.
 - The board takes any diagram, but the lab works out rates only for two in and two out, and for decays into two or three.
 
@@ -196,6 +247,8 @@ One comparison is meant to differ. The rate of $W$ pairs lies 10 to 25% above th
 | `demos/parts/feynman-sandbox.js` | the board: what joins, which particle each line is, which diagram it makes |
 | `demos/parts/diagram-picture.js` | drawing a board or a vertex, large or as a stamp |
 | `demos/parts/collisions.js` | the ten processes |
+| `demos/parts/loops.js` | all diagrams with loops, how many there are, and what the seven of two loops give |
+| `demos/parts/loops-told.js`, `loops-view.js` | what the view of loops says, and its pictures |
 | `demos/parts/nucleons.js` | protons and neutrons: which quark line runs where, and the numbers |
 | `demos/parts/nucleon-view.js` | the picture of them |
 | `demos/parts/standard-model-view.js` | the other pictures, and what a hand does |

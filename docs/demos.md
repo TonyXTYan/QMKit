@@ -278,7 +278,7 @@ several pictures of one run side by side: [its page](interpretations.md) says ho
 `demos/parts/harper.js` has the bands, the gaps and the edge states of a square lattice in a magnetic field, and `demos/hofstadter.js`, made of it, a wave on such a lattice with sites that a hand cuts out: [its page](hofstadter.md) derives both.
 `demos/parts/path-sums.js` adds up the paths of a particle in four ways, with their arrows or, in imaginary time, their weights: `demos/path-integral.js` shows them.
 `demos/parts/feynman.js` finds all tree diagrams of a reaction in the Standard Model and works out what each gives, and `demos/parts/diagram-picture.js` draws them: [their page](standard-model.md) has the rules. `demos/standard-model.js`, made of both, is
-the pattern for building something by hand on a board, with every step to take back.
+the pattern for building something by hand on a board, with every step to take back. `demos/parts/loops.js` finds and counts all diagrams of the electron's magnetism with a number of loops.
 `demos/parts/spectra.js` has the lines of nine elements from NIST, and says which of them a star of any temperature shows and how strongly.
 `demos/starlight.js` is the game made of it.
 `demos/density-matrix.js` has what can be done to a small density matrix by hand: the room that an entry has while the others stay, the nearest

@@ -51,6 +51,19 @@ function settled({ line, rings, at, to }) {
     const R = k > 2 ? 0.075 : 0.05;
     return [mid[r], LINE + max(high(...ends[r]), R + 0.08), R];
   });
+  // Two that would lie on each other make room.
+  for (let round = 0; round < 12; round++) {
+    at2.forEach((p, r) => at2.slice(0, r).forEach((q) => {
+      const d = hypot(p[0] - q[0], p[1] - q[1]);
+      const lack = p[2] + q[2] + 0.04 - d;
+      if (lack <= 0) return;
+      const [a, b] = d > 1e-6 ? [(p[0] - q[0]) / d, (p[1] - q[1]) / d] : [1, 0];
+      p[0] += (a * lack) / 2;
+      q[0] -= (a * lack) / 2;
+      p[1] = min(p[1] + (b * lack) / 2, TALL - p[2] - 0.03);
+      q[1] = min(q[1] - (b * lack) / 2, TALL - q[2] - 0.03);
+    }));
+  }
   const spots = Array.from({ length: line }, (_, i) => [X(i), LINE]);
   const round = rings.map((k, r) => {
     const [x, y, R] = at2[r];

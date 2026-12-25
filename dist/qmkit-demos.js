@@ -39399,6 +39399,682 @@ function pressNucleons(p, state, view) {
 return { nucleonPlaces, nucleons, pressNucleons };
 })();
 
+// demos/parts/loops.js
+const m_demos_parts_loops_js = (() => {
+// The electron's magnetism, a = (g − 2)/2, loop by loop: all diagrams with a given number of loops, how many there are, and what each of the seven with two loops gives.
+// Nothing here draws. Terms are in units of (α/π)ⁿ for n loops.
+//
+// A diagram is an electron line with vertices 0 to `line` − 1 on it, closed electron loops with the vertices that follow, `rings` of them each, and `to`, the other end of the photon at
+// each vertex. The photon of the magnet comes in at the vertex `at`, where `to` is −1.
+
+const { PI, log, log10, max, min } = Math;
+const ZETA3 = 1.2020569031595942;
+
+// --- all diagrams ---------------------------------------------------------------------------------------------------------------
+/** Ways to write `n` as a sum of even numbers, the largest first. */
+function evens(n, most = n) {
+  if (!n) return [[]];
+  const all = [];
+  for (let k = min(n, most); k >= 2; k -= 2) for (const rest of evens(n - k, k)) all.push([k, ...rest]);
+  return all;
+}
+const orders = (list) => (list.length < 2 ? [list] : list.flatMap((v, i) => orders([...list.slice(0, i), ...list.slice(i + 1)]).map((o) => [v, ...o])));
+/** Ways to name the vertices of the closed loops that change nothing: turn each round, and swap those of equal size. Not the one with the magnet's photon. */
+function namings(line, rings, fixed) {
+  const first = rings.map((_, i) => line + rings.slice(0, i).reduce((a, b) => a + b, 0));
+  const whole = line + rings.reduce((a, b) => a + b, 0);
+  const swaps = orders(rings.map((_, i) => i)).filter((o) => o.every((j, i) => rings[i] === rings[j] && (i !== fixed || j === i)));
+  const all = [];
+  for (const o of swaps) {
+    const turn = (i, name) => {
+      if (i === rings.length) return void all.push(name.slice());
+      for (let s = 0; s < (i === fixed ? 1 : rings[i]); s++) {
+        for (let k = 0; k < rings[i]; k++) name[first[i] + k] = first[o[i]] + ((k + s) % rings[i]);
+        turn(i + 1, name);
+      }
+    };
+    turn(0, Array.from({ length: whole }, (_, i) => i));
+  }
+  return all.slice(1); // the first changes no name
+}
+/** Whether a diagram stays in one piece whichever single line is cut. Otherwise it is made of smaller ones, or belongs to the electron or photon that comes in. */
+function whole(line, rings, to) {
+  const n = to.length;
+  const ends = [];
+  for (let i = 0; i + 1 < line; i++) ends.push([i, i + 1]);
+  let from = line;
+  for (const k of rings) {
+    for (let i = 0; i < k; i++) ends.push([from + i, from + ((i + 1) % k)]);
+    from += k;
+  }
+  for (let i = 0; i < n; i++) if (to[i] > i) ends.push([i, to[i]]);
+  const full = (1 << n) - 1;
+  for (let cut = 0; cut < ends.length; cut++) {
+    let seen = 1;
+    for (let before = 0; before !== seen;) {
+      before = seen;
+      for (let e = 0; e < ends.length; e++) {
+        if (e === cut) continue;
+        const both = (1 << ends[e][0]) | (1 << ends[e][1]);
+        if (seen & both) seen |= both;
+      }
+    }
+    if (seen !== full) return false;
+  }
+  return true;
+}
+const kept = new Map();
+/**
+ * All diagrams of the electron's magnetism with `n` loops, those without a closed electron loop first. Left out are those that fall in two when one line is cut, and those with an odd
+ * number of photons on a closed loop: the same loop run the other way takes away what they give (Furry's theorem). Two ways round a closed loop are two diagrams.
+ */
+function diagrams(n) {
+  if (kept.has(n)) return kept.get(n);
+  const all = [];
+  for (let line = 2 * n + 1; line >= 3; line -= 2) {
+    for (const rings of evens(2 * n + 1 - line)) {
+      const places = Array.from({ length: line }, (_, i) => [i, -1]);
+      let from = line;
+      rings.forEach((k, i) => {
+        if (rings.indexOf(k) === i) places.push([from, i]);
+        from += k;
+      });
+      for (const [at, fixed] of places) {
+        const others = rings.length ? namings(line, rings, fixed) : [];
+        const to = new Int8Array(2 * n + 1).fill(-2);
+        to[at] = -1;
+        const smallest = () => others.every((name) => {
+          for (let i = 0; i < to.length; i++) {
+            const it = to[name[i]];
+            const d = (it < 0 ? it : name.indexOf(it)) - to[i];
+            if (d) return d > 0;
+          }
+          return true;
+        });
+        const join = (i) => {
+          while (i < to.length && to[i] !== -2) i++;
+          if (i === to.length) {
+            if (whole(line, rings, to) && smallest()) all.push({ line, rings, at, to: to.slice() });
+            return;
+          }
+          for (let j = i + 1; j < to.length; j++) {
+            if (to[j] !== -2) continue;
+            [to[i], to[j]] = [j, i];
+            join(i + 1);
+            [to[i], to[j]] = [-2, -2];
+          }
+        };
+        join(0);
+      }
+    }
+  }
+  kept.set(n, all);
+  return all;
+}
+/** A diagram in letters, one for each photon in the order of the electron line, and · for the magnet's: "ab·ab". What is on closed loops follows in brackets. */
+function spelled({ line, rings, at, to }) {
+  const names = {};
+  let next = 0;
+  const text = Array.from(to, (j, i) => (i === at ? "·" : (names[i] ??= names[j] = "abcdefgh"[next++])));
+  let from = line;
+  return text.slice(0, line).join("") + rings.map((k) => `(${text.slice(from, (from += k)).join("")})`).join("");
+}
+
+// --- how many -------------------------------------------------------------------------------------------------------------------
+const FAR = 120;
+/**
+ * How many there are with 1, 2, … loops, without drawing them. In a world without space or time every diagram counts 1, and the sum over all of them is an integral over one number A
+ * (Cvitanović, Lautrup and Pearson, 1978): with ⟨·⟩ the mean over a normal A, closed loops bring 1/√(1 − xA²) and the electron line 1/(1 − xA²). What is left of ⟨A²(1 − xA²)^(−3/2)⟩
+ * after the lines outside have been taken off, S twice and D once, are the diagrams wanted here.
+ */
+const COUNTS = (() => {
+  const n = FAR + 1;
+  // The mean of A^(2k + more) (1 − xA²)^(−half/2), as a series in x
+  const mean = (half, more) => {
+    const out = [more ? 1 : 1];
+    for (let k = 1; k <= n; k++) out.push((out[k - 1] * (half / 2 + k - 1) * (2 * k - 1 + more)) / k);
+    return out;
+  };
+  const times = (a, b) => a.map((_, k) => a.slice(0, k + 1).reduce((s, v, i) => s + v * b[k - i], 0));
+  const over = (a, b) => {
+    const q = [];
+    for (let k = 0; k < a.length; k++) q.push(a[k] - q.reduce((s, v, i) => s + v * b[k - i], 0));
+    return q;
+  };
+  const none = mean(1, 0);
+  const S = over(mean(3, 0), none);
+  const D = over(mean(1, 2), none);
+  return over(over(over(mean(3, 2), none), times(S, S)), D);
+})();
+/** The number of diagrams with n loops: a whole number, exact up to 13 loops. */
+const count = (n) => Math.round(COUNTS[n]);
+const TEND = COUNTS[FAR] / COUNTS[FAR - 1] - 2 * FAR; // each further loop brings 2n + this times as many
+/** The logarithm to base 10 of that number, for any n. */
+const digits = (n) => {
+  let v = log10(COUNTS[min(n, FAR)]);
+  for (let k = FAR + 1; k <= n; k++) v += log10(2 * k + TEND);
+  return v;
+};
+/** From how many loops on there are so many more diagrams with each that a factor α/π for one more loop no longer makes up for it. */
+const turning = (alpha) => {
+  const each = PI / alpha;
+  for (let n = 1; n < FAR; n++) if (COUNTS[n + 1] / COUNTS[n] >= each) return n;
+  return Math.ceil((each - TEND) / 2) - 1;
+};
+
+// --- the seven with two loops ---------------------------------------------------------------------------------------------------
+/** The kinds among them, with what each gives: in the gauge ξ (1 is Feynman's, 0 Landau's) and with a mass lent to the photon, L = ln(m/λ), once charge and mass are the measured ones. */
+const KINDS = Object.freeze({
+  crossed: { name: "crossed", value: (xi) => (6 + 13 * PI ** 2 - 30 * PI ** 2 * log(2) + 45 * ZETA3) / 36 - ((1 - xi) * (12 + PI ** 2)) / 36 - (1 - xi) ** 2 / 16 },
+  ladder: { name: "ladder", value: (xi) => (33 + 8 * PI ** 2) / 144 + ((1 - xi) * (12 + PI ** 2)) / 36 + (1 - xi) ** 2 / 16 },
+  corner: { name: "corner", value: (xi, L) => (-201 + 4 * PI ** 2 + 24 * PI ** 2 * log(2) - 36 * ZETA3) / 144 - ((1 - xi) * (21 - 2 * PI ** 2)) / 144 + ((3 - xi) * L) / 4 },
+  self: { name: "on the line", value: (xi, L) => (33 - 4 * PI ** 2) / 144 + ((1 - xi) * (21 - 2 * PI ** 2)) / 144 - ((3 - xi) * L) / 4 },
+  pair: { name: "with a pair", value: () => 119 / 36 - PI ** 2 / 3 },
+});
+const SPELT = { "ab·ab": "crossed", "ab·ba": "ladder", "aba·b": "corner", "a·bab": "corner", "abb·a": "self", "a·bba": "self", "a·b(ab)": "pair" };
+const kindOfTwo = (diagram) => SPELT[spelled(diagram)];
+/** The seven in the order in which the lab shows them. */
+const SEVEN = Object.freeze(["ab·ab", "ab·ba", "aba·b", "a·bab", "abb·a", "a·bba", "a·b(ab)"].map((s) => ({ diagram: diagrams(2).find((d) => spelled(d) === s), kind: SPELT[s] })));
+/** What each of the seven gives, times (α/π)². */
+const seven = (xi = 1, lent = 1e-3) => SEVEN.map(({ kind }) => KINDS[kind].value(xi, -log(lent)));
+/** What they give together: Petermann's and Sommerfield's number of 1957. */
+const TWO = 197 / 144 + PI ** 2 / 12 + (3 * ZETA3) / 4 - (PI ** 2 * log(2)) / 2;
+return { diagrams, spelled, count, digits, turning, KINDS, kindOfTwo, SEVEN, seven, TWO };
+})();
+
+// demos/parts/loops-view.js
+const m_demos_parts_loops_view_js = (() => {
+// The pictures of diagrams with loops, in the Standard Model lab: one large, the seven with two loops with what each gives, or all of a kind on one wall, small.
+
+const { polyline } = m_demos_kit_draw_js;
+const { SEVEN, count, diagrams, digits, seven, turning } = m_demos_parts_loops_js;
+const { MOMENT } = m_demos_parts_rates_js;
+const { along, runners, strand } = m_demos_parts_diagram_picture_js;
+const { chain, chart, inside, room, words } = m_demos_parts_standard_model_view_js;
+
+const { PI, abs, atan2, ceil, cos, floor, hypot, max, min, sin, sqrt } = Math;
+const TALL = 0.62; // the height of a diagram that is 1 wide
+const LINE = 0.14; // how high the electron line runs in it
+const [LEFT, RIGHT] = [0.04, 0.96];
+
+/**
+ * Where a diagram's lines run, in a box 1 wide and TALL high, y upwards. The electron goes from left to right, `photons` are bent lines [from, control, to] with whether each is the magnet's,
+ * and `rings` are closed electron loops, [x, y, radius, angles of the vertices].
+ */
+function laid(diagram) {
+  if (!places.has(diagram)) places.set(diagram, settled(diagram));
+  return places.get(diagram);
+}
+const places = new WeakMap();
+function settled({ line, rings, at, to }) {
+  const X = (i) => LEFT + ((i + 1) / (line + 1)) * (RIGHT - LEFT);
+  const n = to.length;
+  const ringOf = [];
+  rings.forEach((k, r) => {
+    for (let i = 0; i < k; i++) ringOf.push(r);
+  });
+  const of = (i) => (i < line ? null : ringOf[i - line]);
+  const first = rings.map((_, r) => line + rings.slice(0, r).reduce((a, b) => a + b, 0));
+  // Each closed loop settles between what it is joined to, as high as the stretch of the electron line below it is long.
+  const mid = rings.map(() => 0.5);
+  const ends = rings.map(() => [1, 0]);
+  for (let round = 0; round < 24; round++) {
+    rings.forEach((k, r) => {
+      const xs = [];
+      for (let i = first[r]; i < first[r] + k; i++) {
+        const j = to[i];
+        if (j < 0) continue;
+        const s = of(j);
+        if (s === r) continue;
+        xs.push(s === null ? X(j) : mid[s]);
+        ends[r] = [min(ends[r][0], s === null ? X(j) : ends[s][0]), max(ends[r][1], s === null ? X(j) : ends[s][1])];
+      }
+      if (xs.length) mid[r] = xs.reduce((a, b) => a + b, 0) / xs.length;
+    });
+  }
+  const high = (from, till) => min(0.52 * abs(till - from) + 0.05, 0.43);
+  const at2 = rings.map((k, r) => {
+    const R = k > 2 ? 0.075 : 0.05;
+    return [mid[r], LINE + max(high(...ends[r]), R + 0.08), R];
+  });
+  // Two that would lie on each other make room.
+  for (let round = 0; round < 12; round++) {
+    at2.forEach((p, r) => at2.slice(0, r).forEach((q) => {
+      const d = hypot(p[0] - q[0], p[1] - q[1]);
+      const lack = p[2] + q[2] + 0.04 - d;
+      if (lack <= 0) return;
+      const [a, b] = d > 1e-6 ? [(p[0] - q[0]) / d, (p[1] - q[1]) / d] : [1, 0];
+      p[0] += (a * lack) / 2;
+      q[0] -= (a * lack) / 2;
+      p[1] = min(p[1] + (b * lack) / 2, TALL - p[2] - 0.03);
+      q[1] = min(q[1] - (b * lack) / 2, TALL - q[2] - 0.03);
+    }));
+  }
+  const spots = Array.from({ length: line }, (_, i) => [X(i), LINE]);
+  const round = rings.map((k, r) => {
+    const [x, y, R] = at2[r];
+    // Turned so that its vertices look at what they are joined to
+    let sx = 0;
+    let sy = 0;
+    for (let i = 0; i < k; i++) {
+      const j = to[first[r] + i];
+      const s = j < 0 ? null : of(j);
+      if (j >= 0 && s === r) continue;
+      const [a, b] = j < 0 ? [x, y + 1] : s === null ? [X(j), LINE + 0.4 * (y - LINE)] : at2[s];
+      const angle = atan2(b - y, a - x) + (2 * PI * i) / k;
+      sx += cos(angle);
+      sy += sin(angle);
+    }
+    const start = hypot(sx, sy) > 1e-9 ? atan2(sy, sx) : 0;
+    const angles = Array.from({ length: k }, (_, i) => start - (2 * PI * i) / k);
+    for (const a of angles) spots.push([x + R * cos(a), y + R * sin(a)]);
+    return [x, y, R, angles];
+  });
+  const photons = [];
+  for (let i = 0; i < n; i++) {
+    const [p, j] = [spots[i], to[i]];
+    if (j < 0) photons.push({ path: i < line ? [p, [p[0], LINE / 2], [p[0], 0.01]] : [p, [p[0], (p[1] + TALL) / 2], [p[0], TALL - 0.005]], magnet: true });
+    else if (j > i) {
+      const q = spots[j];
+      if (j < line) photons.push({ path: [p, [(p[0] + q[0]) / 2, LINE + 2 * high(p[0], q[0])], q] });
+      else if (i < line) photons.push({ path: [p, [p[0] + 0.12 * (q[0] - p[0]), LINE + 0.8 * (q[1] - LINE)], q] });
+      else photons.push({ path: [p, of(i) === of(j) ? [round[of(i)][0], round[of(i)][1]] : [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2 + 0.04], q] });
+    }
+  }
+  return { photons, rings: round, spots, at };
+}
+/** Many small ones at once, as thin lines. `box(i)` says where the i-th goes: [x, y, width]. */
+function sketch(c, list, from, till, box, colour, width) {
+  c.beginPath();
+  for (let i = from; i < till; i++) {
+    const { photons, rings } = laid(list[i]);
+    const [x, y, w] = box(i);
+    const X = (v) => x + v * w;
+    const Y = (v) => y + (TALL - v) * w;
+    c.moveTo(X(LEFT), Y(LINE));
+    c.lineTo(X(RIGHT), Y(LINE));
+    for (const { path: [p, q, r] } of photons) {
+      c.moveTo(X(p[0]), Y(p[1]));
+      c.quadraticCurveTo(X(q[0]), Y(q[1]), X(r[0]), Y(r[1]));
+    }
+    for (const [a, b, R] of rings) {
+      c.moveTo(X(a + R), Y(b));
+      c.arc(X(a), Y(b), R * w, 0, 2 * PI);
+    }
+  }
+  c.strokeStyle = colour;
+  c.lineWidth = width;
+  c.stroke();
+}
+/** One diagram, with waves for its photons, in the rectangle. `front` from 0 to 1 is how far what runs through it has come. */
+function large(c, diagram, [x, y, w, h], theme, { colour = theme.ink, phase = 0, front = null, names = false } = {}) {
+  const long = min(w, h / TALL);
+  const [x0, y0] = [x + (w - long) / 2, y + (h + TALL * long) / 2];
+  const at = ([a, b]) => [x0 + a * long, y0 - b * long];
+  const it = laid(diagram);
+  const size = min(max(long / 420, 0.42), 1);
+  const width = 0.9 + 0.9 * size;
+  const ways = [];
+  const electron = along([at([LEFT, LINE]), at([RIGHT, LINE])]);
+  const n = diagram.line + 1;
+  electron.arrowAt = (floor(n / 2) + 0.5) / n; // between two vertices
+  strand(c, "lepton", electron, colour, { size, width });
+  ways.push(electron);
+  for (const { path: [p, q, r] } of it.photons) {
+    const points = Array.from({ length: 33 }, (_, i) => {
+      const u = i / 32;
+      return at([0, 1].map((k) => (1 - u) ** 2 * p[k] + 2 * u * (1 - u) * q[k] + u * u * r[k]));
+    });
+    const way = along(points);
+    strand(c, "photon", way, colour, { size: 0.8 * size, width, phase });
+    ways.push(way);
+  }
+  for (const [a, b, R, angles] of it.rings) {
+    const [cx, cy] = at([a, b]);
+    c.beginPath();
+    c.arc(cx, cy, R * long, 0, 2 * PI);
+    c.strokeStyle = colour;
+    c.lineWidth = width;
+    c.stroke();
+    if (long < 90) continue;
+    const m = angles[0] - PI / angles.length; // which way round it goes, on one of its stretches
+    const [px, py] = [cx + R * long * cos(m), cy - R * long * sin(m)];
+    const [tx, ty] = [sin(m), cos(m)];
+    const s = 2.5 + 3 * size;
+    c.beginPath();
+    c.moveTo(px + s * tx, py + s * ty);
+    c.lineTo(px - s * tx - 0.8 * s * ty, py - s * ty + 0.8 * s * tx);
+    c.lineTo(px - s * tx + 0.8 * s * ty, py - s * ty - 0.8 * s * tx);
+    c.fillStyle = colour;
+    c.fill();
+  }
+  c.fillStyle = colour;
+  for (const spot of it.spots) {
+    c.beginPath();
+    c.arc(...at(spot), 1 + 1.9 * size, 0, 2 * PI);
+    c.fill();
+  }
+  if (names) {
+    const [ax, ay] = at([LEFT, LINE]);
+    words(c, "e⁻", ax - 5, ay + 5, theme.soft, { size: 14, align: "right" });
+    words(c, "e⁻", at([RIGHT, LINE])[0] + 5, ay + 5, theme.soft, { size: 14 });
+    const m = it.photons.find((p) => p.magnet).path[2];
+    const [mx, my] = at(m);
+    if (m[1] < LINE) words(c, "magnet", mx + 9, my, theme.soft, { size: 12 });
+  }
+  if (front !== null) runners(c, ways, x0 + front * long, theme);
+}
+
+// --- where things stand ---------------------------------------------------------------------------------------------------------
+/** Columns, rows and the width of a cell with which `n` cells, each `tall` times as high as wide, fill a rectangle best. */
+function packed(n, w, h, tall = TALL) {
+  let best = [1, n, 0];
+  for (let cols = 1; cols <= n; cols++) {
+    const rows = ceil(n / cols);
+    const each = min(w / cols, h / (rows * tall));
+    if (each > best[2]) best = [cols, rows, each];
+    else if (cols > 3 * best[0] + 3) break;
+  }
+  return best;
+}
+function loopPlaces(state) {
+  const [x, y, w, h] = room(state);
+  const small = h < 280; // on a slide
+  const wide = w > 1.15 * h && (w >= 560 || small);
+  const high = small ? 0 : w >= 560 ? 46 : 42;
+  const each = (w - 12) / 5;
+  const tabs = small ? [] : [0, 1, 2, 3, 4].map((i) => [x + 6 + i * each, y, each - 6, high]);
+  const top = y + high + (small ? 0 : 12);
+  const left = h - (top - y);
+  const { loops } = state.params;
+  const lens = loops > 2;
+  if (wide) {
+    const share = 0.58;
+    const side = [x + share * w + 8, top, (1 - share) * w - 16, left];
+    const part = lens ? min(0.4 * left, TALL * side[2] + 22) : 0;
+    return { tabs, main: [x + 6, top, share * w - 8, left], lens: lens ? [side[0], top, side[2], part] : null, chart: [side[0], top + part, side[2], left - part] };
+  }
+  const main = (loops === 1 ? 0.4 : loops === 2 ? 0.56 : 0.42) * left;
+  const part = lens ? 0.24 * left : 0;
+  return { tabs, main: [x + 6, top, w - 12, main], lens: lens ? [x + 6, top + main + 6, w - 12, part] : null, chart: [x + 2, top + main + part + 8, w - 6, left - main - part - 8] };
+}
+/** The seven cards, and behind them what is left of the last row, for the sum. */
+function sevenPlaces([x, y, w, h]) {
+  const best = [2, 3, 4].map((cols) => {
+    const rows = ceil(7 / cols);
+    const [a, b] = [w / cols, h / rows];
+    return { cols, a, b, fits: min(a - 14, (b - 46) / TALL) };
+  }).reduce((p, q) => (q.fits > p.fits ? q : p));
+  const { cols, a, b } = best;
+  const cells = Array.from({ length: 7 }, (_, i) => [x + (i % cols) * a + 2, y + floor(i / cols) * b + 2, a - 4, b - 4]);
+  const [p, q, , high] = cells[6];
+  return [...cells, [p + a, q, x + w - p - a - 2, high]];
+}
+/** The wall of all diagrams that have come up so far. */
+function wallOf([x, y, w, h], n) {
+  const [cols, rows, each] = packed(n, w, h);
+  return { cols, rows, each, x: x + (w - cols * each) / 2, y: y + (h - rows * each * TALL) / 2, place: (i) => [x + (w - cols * each) / 2 + (i % cols) * each, y + (h - rows * each * TALL) / 2 + floor(i / cols) * each * TALL] };
+}
+
+function wall(c, state, box) {
+  const { frame, theme, keep, still, ratio = 1 } = state;
+  const list = diagrams(frame.loops);
+  const it = wallOf(box, frame.grid);
+  const pad = it.each > 40 ? 0.05 * it.each : 0.02 * it.each;
+  const spot = (i) => {
+    const [a, b] = it.place(i);
+    return [a + pad, b + pad * TALL, it.each - 2 * pad];
+  };
+  const width = max(min(it.each / 45, 1.3), 0.35);
+  const paint = (to, from, till) => {
+    if (it.each > 90) for (let i = from; i < till; i++) large(to, list[i], [spot(i)[0], spot(i)[1], spot(i)[2], spot(i)[2] * TALL], theme);
+    else {
+      // The first have only the one electron line, the rest closed loops as well
+      sketch(to, list, from, min(till, frame.open), spot, theme.ink, width);
+      sketch(to, list, max(from, frame.open), till, spot, theme.soft, width);
+    }
+  };
+  // Many thousands take a moment, so what stands is kept as a picture, and only new ones are added.
+  const paper = !still && globalThis.document && frame.up > 200;
+  if (!paper) paint(c, 0, frame.up);
+  else {
+    const name = [frame.loops, frame.grid, ...box.map((v) => v.toFixed(1)), theme.ink, ratio].join();
+    if (keep.wall?.name !== name || keep.wall.up > frame.up) {
+      const canvas = keep.wall?.canvas ?? document.createElement("canvas");
+      canvas.width = ceil(box[2] * ratio);
+      canvas.height = ceil(box[3] * ratio);
+      keep.wall = { name, canvas, up: 0 };
+    }
+    if (keep.wall.up < frame.up) {
+      const d = keep.wall.canvas.getContext("2d");
+      d.setTransform(ratio, 0, 0, ratio, -box[0] * ratio, -box[1] * ratio);
+      paint(d, keep.wall.up, frame.up);
+      keep.wall.up = frame.up;
+    }
+    c.drawImage(keep.wall.canvas, box[0], box[1], box[2], box[3]);
+  }
+  if (frame.pick < frame.up) {
+    const [a, b] = it.place(frame.pick);
+    const [p, q] = [it.each, it.each * TALL];
+    const more = max(0, 9 - q) / 2;
+    c.strokeStyle = theme.strong;
+    c.lineWidth = 1.6;
+    c.strokeRect(a - more, b - more, p + 2 * more, q + 2 * more);
+  }
+}
+const spoken = (v) => v.toLocaleString("en-AU");
+
+function loopsView(c, state) {
+  const { frame, theme, t, still } = state;
+  const it = loopPlaces(state);
+  const phase = still ? 0.2 : 0.7 * t;
+  it.tabs.forEach((box, i) => {
+    const on = i + 1 === frame.loops;
+    c.strokeStyle = on ? theme.strong : theme.line;
+    c.lineWidth = on ? 1.8 : 1;
+    c.strokeRect(...box);
+    const mid = box[0] + box[2] / 2;
+    words(c, spoken(frame.counts[i]), mid, box[1] + 19, on ? theme.strong : theme.ink, { size: 16, bold: true, align: "center" });
+    words(c, `${i + 1} ${i ? "loops" : "loop"}`, mid, box[1] + 35, theme.soft, { size: 11.5, align: "center" });
+  });
+  const front = still ? null : (t % 4.2) / 3.4;
+  if (frame.loops === 1) large(c, diagrams(1)[0], [it.main[0] + 24, it.main[1], it.main[2] - 48, it.main[3] - 6], theme, { phase, names: true, front: front > 1 ? null : front, colour: theme.ink });
+  else if (frame.loops === 2) {
+    const most = max(...frame.each.map(abs), 0.5);
+    sevenPlaces(it.main).forEach((box, i) => {
+      const [x, y, w, h] = box;
+      if (i === 7) {
+        words(c, frame.total, x + w / 2, y + h / 2 + 4, theme.strong, { size: w > 190 ? 34 : 21, bold: true, align: "center" });
+        words(c, frame.on.every(Boolean) ? "all seven" : "those left in", x + w / 2, y + h / 2 + 24, theme.soft, { size: 12.5, align: "center" });
+        return;
+      }
+      const on = frame.on[i];
+      c.strokeStyle = on ? theme.rule : theme.line;
+      c.lineWidth = 1;
+      c.strokeRect(...box);
+      large(c, SEVEN[i].diagram, [x + 5, y + 5, w - 10, h - 46], theme, { phase, colour: on ? theme.ink : theme.rule });
+      const mid = x + w / 2;
+      words(c, frame.said[i], mid, y + h - 22, on ? theme.strong : theme.rule, { size: 14, bold: true, align: "center" });
+      // Its share as a bar to the left or right of the middle
+      const long = (min(w - 24, 220) / 2) * (frame.each[i] / most);
+      polyline(c, [[mid, y + h - 16], [mid, y + h - 6]], theme.rule, 1);
+      c.fillStyle = on ? theme.bar : theme.line;
+      c.fillRect(min(mid, mid + long), y + h - 14, abs(long), 6);
+    });
+  } else {
+    wall(c, state, it.main);
+    const [x, y, w, h] = it.lens;
+    const d = diagrams(frame.loops)[frame.pick];
+    large(c, d, [x + 4, y, w - 8, h - 22], theme, { phase });
+    words(c, `No. ${spoken(frame.pick + 1)} of ${spoken(frame.counts[frame.loops - 1])}`, x + w / 2, y + h - 5, theme.soft, { size: 12.5, align: "center" });
+  }
+  if (it.chart[3] > 90) (frame.loops === 2 ? gauges : orders)(c, it.chart, state);
+}
+
+// --- the charts -----------------------------------------------------------------------------------------------------------------
+const GAUGES = [-1, 4];
+/** What each of the seven gives in every gauge, and the sum of those left in. */
+function gauges(c, box, { frame, params, theme }) {
+  const xs = Array.from({ length: 51 }, (_, i) => GAUGES[0] + (i / 50) * (GAUGES[1] - GAUGES[0]));
+  const all = xs.map((xi) => seven(xi, params.soft));
+  const at = (i) => xs.map((xi, k) => [xi, all[k][i]]);
+  const sums = xs.map((xi, k) => [xi, all[k].reduce((s, v, i) => s + (frame.on[i] ? v : 0), 0)]);
+  const [low, high] = [-1, 1].map((sign) => sign * max(1, 1.1 * max(...sums.map(([, v]) => sign * v), ...frame.each.map((v, i) => (frame.on[i] ? sign * v : 0)))));
+  chart(c, box, theme, {
+    x: { from: GAUGES[0], to: GAUGES[1], name: "gauge ξ", ticks: [[-1, "−1"], [0, "Landau 0"], [1, "Feynman 1"], [2, "2"], [3, "Yennie 3"], [4, "4"]].filter(([v]) => box[2] > 330 || v !== 2) }, y: { from: low, to: high, name: "times (α/π)²" },
+    curves: [...SEVEN.map((_, i) => ({ points: at(i), colour: frame.on[i] ? theme.bar : theme.line, width: 1.2, name: i ? null : "each alone" })), { points: sums, colour: theme.strong, width: 2.6, name: frame.on.every(Boolean) ? "all seven" : "those left in" }],
+    mark: params.gauge, value: frame.sum,
+  });
+}
+/** The number of diagrams with each number of loops, and how much they give together. */
+function orders(c, box, { frame, params, theme }) {
+  const a = 1 / (params.strength * PI);
+  const n = Array.from({ length: 10 }, (_, i) => i + 1);
+  const terms = MOMENT.map(([v], i) => [i + 1, abs(v) * a ** (i + 1)]);
+  const many = n.map((k) => [k, count(k)]);
+  chart(c, box, theme, {
+    x: { from: 0.5, to: 10.5, name: "loops", ticks: n.map((k) => [k, String(k)]) }, y: { from: 10 ** min(floor(Math.log10(min(...terms.map(([, v]) => v)))), -3), to: 1e11, log: true, name: "" },
+    curves: [{ points: many, colour: theme.strong, width: 2, name: "diagrams" }, { points: terms, colour: theme.bar, width: 2, dash: [5, 4], name: "what they give together" }],
+    dots: [...many, ...terms], mark: frame.loops, value: count(frame.loops),
+  });
+}
+/** The small chart: how the seven add up, or how the terms would go on if every diagram counted for one (α/π)ⁿ. */
+function loopsSmall(c, { frame, params, w, h, theme }) {
+  if (frame.loops === 2) return chain(c, [6, 6, w - 12, h - 12], { arrows: frame.each.map((v) => [v, 0]), names: SEVEN.map((_, i) => `${i + 1}`), on: frame.on }, theme, { title: false });
+  const alpha = 1 / params.strength;
+  const turn = turning(alpha);
+  const to = max(12, ceil(2.1 * turn));
+  const step = max(1, floor(to / 80));
+  const points = [];
+  for (let n = 1; n <= to; n += step) points.push([n, digits(n) + n * Math.log10(alpha / PI)]);
+  const ys = points.map((p) => p[1]);
+  const [low, high] = [min(...ys), max(...ys)];
+  const X = (n) => 10 + ((n - 1) / (to - 1)) * (w - 20);
+  const Y = (v) => 10 + ((high - v) / (high - low || 1)) * (h - 48);
+  polyline(c, [[X(turn), 8], [X(turn), h - 30]], theme.soft, 1, [3, 4]);
+  polyline(c, points.map(([n, v]) => [X(n), Y(v)]), theme.strong, 2);
+  words(c, `${turn}`, X(turn), h - 18, theme.ink, { size: 11, align: turn < 0.1 * to ? "left" : "center" });
+  words(c, "size of the terms, loop after loop, if each diagram counted alike", 10, h - 4, theme.soft, { size: 10.5 });
+  return undefined;
+}
+
+/** A press picks how many loops, leaves one of the seven out, or picks a diagram on the wall. */
+function pressLoops(p, state, view) {
+  const it = loopPlaces(state);
+  const { frame } = state;
+  const tab = it.tabs.findIndex((box) => inside(p, box));
+  if (tab >= 0) {
+    view.set({ loops: tab + 1 });
+    return true;
+  }
+  if (!inside(p, it.main)) return false;
+  if (frame.loops === 2) {
+    const i = sevenPlaces(it.main).findIndex((box) => inside(p, box));
+    if (i < 0 || i > 6) return false;
+    view.set({ diagrams: frame.on.flatMap((v, k) => ((k === i ? !v : v) ? [k + 1] : [])).join("+") || "none" });
+    return true;
+  }
+  if (frame.loops === 1) return false;
+  const on = wallOf(it.main, frame.grid);
+  const [col, row] = [floor((p.x - on.x) / on.each), floor((p.y - on.y) / (on.each * TALL))];
+  const i = row * on.cols + col;
+  if (col < 0 || col >= on.cols || i < 0 || i >= frame.up) return false;
+  view.act("pick", i);
+  return true;
+}
+/** How many cells the wall is laid out for while its diagrams come up, by twos and threes, so that it zooms out in steps. */
+const gridFor = (up, all) => min(all, ceil(1.55 ** ceil(Math.log(max(up, 1)) / Math.log(1.55))));
+const RISE = (n) => 1.2 + 0.9 * n; // seconds until all are up
+const risen = (n, all, u) => (u >= RISE(n) ? all : max(1, floor(all ** min(sqrt(u / RISE(n)) * 0.5 + (0.5 * u) / RISE(n), 1))));
+return { TALL, laid, large, packed, loopPlaces, sevenPlaces, loopsView, loopsSmall, pressLoops, gridFor, RISE, risen };
+})();
+
+// demos/parts/loops-told.js
+const m_demos_parts_loops_told_js = (() => {
+// What the view of loops in the Standard Model lab shows at one moment, and says about it.
+
+const { SEVEN, TWO, count, diagrams, seven, turning } = m_demos_parts_loops_js;
+const { MOMENT } = m_demos_parts_rates_js;
+const { ALPHA } = m_demos_parts_standard_model_js;
+const { gridFor, risen, RISE } = m_demos_parts_loops_view_js;
+const { chosen } = m_demos_kit_define_js;
+
+const { PI, abs, floor, log10 } = Math;
+const COUNTS = [1, 2, 3, 4, 5].map(count);
+const fixed = (v, n = 4) => `${v < 0 ? "−" : ""}${abs(v).toFixed(n)}`;
+const many = (n) => n.toLocaleString("en-AU");
+const raised = (n) => [...String(n)].map((d) => "⁰¹²³⁴⁵⁶⁷⁸⁹"[d] ?? "⁻").join("");
+const power = (v) => {
+  if (!v) return "0";
+  const n = floor(log10(abs(v)));
+  return n > -3 && n < 3 ? `${v < 0 ? "−" : ""}${+abs(v).toPrecision(4)}` : `${fixed(v / 10 ** n, 2)} × 10${raised(n)}`;
+};
+const list = (names) => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
+
+/** `u` is how many seconds this number of loops has been on show, and `picked` a diagram that a hand has picked, or null. */
+function loopsFrame({ loops, gauge, soft, diagrams: left, strength }, u, picked) {
+  const all = COUNTS[loops - 1];
+  const up = loops > 2 ? risen(loops, all, u) : all;
+  const picks = chosen(left).map(Number);
+  const on = SEVEN.map((_, i) => picks.includes(i + 1));
+  const each = seven(gauge, soft);
+  const sum = each.reduce((s, v, i) => s + (on[i] ? v : 0), 0);
+  const wander = u > RISE(loops) ? floor((floor((u - RISE(loops)) / 2.4) * 0.6180339887 + 0.37) % 1 * all) : up - 1;
+  return {
+    loops, counts: COUNTS, up, grid: gridFor(up, all), open: loops > 2 ? diagrams(loops).findIndex((d) => d.rings.length) : 0, pick: picked === null ? wander : Math.min(picked, up - 1),
+    on, each, said: each.map((v) => fixed(v)), sum, total: fixed(sum),
+    terms: MOMENT.map(([c], i) => c / (PI * strength) ** (i + 1)),
+  };
+}
+/** Whether what is left in is the same in every gauge: crossed goes with ladder, and each corner with one on the line. */
+const free = (on) => on[0] === on[1] && on[2] + on[3] === on[4] + on[5];
+const NAMES = { crossed: "the crossed one", ladder: "the ladder", corner: "a corner", self: "one on the line", pair: "the one with a pair" };
+
+function tellLoops(f, p) {
+  const { loops, on, sum, terms } = f;
+  const usual = abs(p.strength * ALPHA - 1) < 1e-3;
+  const so = terms.slice(0, loops).reduce((a, b) => a + b, 0);
+  if (loops === 2) {
+    const every = on.every(Boolean);
+    const out = SEVEN.filter((_, i) => !on[i]).map(({ kind }) => NAMES[kind]);
+    let story;
+    if (!on.some(Boolean)) story = "With none of them left there is nothing to add.";
+    else if (!every && free(on)) story = `Without ${list(out)} the rest still gives the same in every gauge. So these hang together among themselves, but nature adds all seven.`;
+    else if (!every) story = `Without ${list(out)} the sum moves with the gauge. A number that depends on how you write light down cannot be anything that happens, so nothing was measured that way.`;
+    else if (abs(p.gauge - 3) < 0.02) story = "In this gauge soft photons do no harm, so the mass that was lent to the photon drops out of every single one. The sum is what it was.";
+    else story = "Seven diagrams. What each gives depends on how you choose to write light down, its gauge. What they give together does not. Move the gauge and watch: the grey lines swing about, and the sum stands still.";
+    const [crossed, ladder, corner, , self, , pair] = f.each;
+    return {
+      story, figure: [fixed(sum, 6), every ? "times (α/π)², in every gauge" : `times (α/π)², in the gauge ξ = ${+p.gauge.toFixed(2)}`],
+      key: "Press a diagram to leave it out, and again to put it back. The bar under each is what it gives. The small chart puts the seven end to end.",
+      rows: [["Crossed", fixed(crossed, 5)], ["Ladder", fixed(ladder, 5)], ["Corner, twice", fixed(corner, 5)], ["On the line, twice", fixed(self, 5)], ["With a pair", fixed(pair, 5)], ["The sum as known since 1957", fixed(TWO, 5)]],
+    };
+  }
+  const least = terms.reduce((b, v, i) => (abs(v) < abs(terms[b]) ? i : b), 0);
+  const all = f.counts[loops - 1];
+  const stories = [
+    "One loop: the electron sends out a photon, meets the magnet and takes the photon back. Julian Schwinger worked it out in 1948, and it comes to α/2π. It makes the electron a stronger magnet by a little over one part in a thousand.",
+    null, "72 diagrams with three loops, all of them on the wall. It took until 1996 to work every one out exactly.", "891 diagrams with four loops. Stefano Laporta spent some twenty years on them, and in 2017 had their sum to 1,100 digits.",
+    `12,672 diagrams with five loops, and every one is drawn here. Nobody has a formula for them. Computers add them up number by number, and together they shift the electron's magnetism by less than one part in ten trillion.`,
+  ];
+  let story = stories[loops - 1];
+  if (!usual && p.strength < 1.2) story = `With electricity this strong a further loop no longer makes a term smaller, ${least < 4 ? `at the latest after ${least + 1}` : "as far as anyone has counted"}. More diagrams would only make the answer worse. For quarks and gluons at low energy it is like that.`;
+  else if (!usual) story = `With 1/α = ${+p.strength.toPrecision(3)} each loop counts for ${p.strength * ALPHA < 1 ? "more" : "less"} than it does in nature. The number of diagrams stays the same.`;
+  return {
+    story, figure: loops === 1 ? [so.toFixed(8), "a, with one loop"] : [many(f.up), `diagrams with ${loops} loops`],
+    key: loops === 1 ? "Press a number at the top for more loops." : "Press the wall to look at a diagram. The pale ones, at the end, have closed electron loops as well. The large chart has the number of diagrams going up, and what they give together going down.",
+    rows: [
+      ["Along a single electron line", loops > 2 ? many(f.open) : null], ["With closed electron loops", loops > 2 ? many(all - f.open) : null],
+      ["All of them together add", power(terms[loops - 1])], ["a so far", so.toPrecision(loops > 2 ? 12 : 6)],
+      ["Diagrams with one loop more", many(count(loops + 1))], ["Each loop would count for more from about", `loop ${many(turning(1 / p.strength))}`],
+    ],
+  };
+}
+const gaugeText = (v) => `${+v.toFixed(2)}${{ 0: ", Landau's", 1: ", Feynman's", 3: ", Yennie's" }[+v.toFixed(2)] ?? ""}`.replace("-", "−");
+const softText = (v) => `1/${many(+(1 / v).toPrecision(2))} of the electron's`;
+return { loopsFrame, tellLoops, gaugeText, softText };
+})();
+
 // demos/standard-model.js
 const m_demos_standard_model_js = (() => {
 // The Standard Model as a set of parts: seventeen particles, the vertices where they meet, and what the diagrams made of those add up to. Diagrams are put together by hand in the
@@ -39417,6 +40093,8 @@ const { LEVELS, STARS, aim, dock, drawnOut, levelOf, rateOf, shareOf, standing, 
 const { drawKey, geometry, sidesOf } = m_demos_parts_diagram_picture_js;
 const { AXIAL, CATCH, EVENTS, GAP, LIFE, MOMENTS, PION, RADIUS, betaAt, betaRate, caught, forms, grain, left, passed, peakOf, quarkLines, quarksOf, reach, reactor, thrown, waterLightYears } = m_demos_parts_nucleons_js;
 const { nucleons, pressNucleons } = m_demos_parts_nucleon_view_js;
+const { gaugeText, loopsFrame, softText, tellLoops } = m_demos_parts_loops_told_js;
+const { loopsSmall, loopsView, pressLoops } = m_demos_parts_loops_view_js;
 const { NAMES, chain, chart, climb, draw, hand, masses, massOf, ofParticle, smooth, words } = m_demos_parts_standard_model_view_js;
 
 const { PI, abs, hypot, max, min } = Math;
@@ -39488,6 +40166,8 @@ const lasts = (board) => board.vertices.length * PER.come + PER.stay;
 
 class Model {
   t = 0;
+  since = 0; // when this number of loops came up, for the wall of diagrams
+  picked = null; // and the one picked there
   won = {}; // the best of each level: { stars, share, name, E }
   constructor(params) {
     this.params = params;
@@ -39508,12 +40188,14 @@ class Model {
   set(params, changed = []) {
     this.params = params;
     const { level } = this;
+    if (changed.includes("loops") || changed.includes("view")) Object.assign(this, { since: this.t, picked: null });
     if (changed.includes("goal") || changed.includes("level") || (changed.includes("view") && Boolean(level) !== (params.view === "levels"))) this.#open();
     else if (level && changed.includes("tune")) this.#weigh();
     return true;
   }
   seek(t) {
     this.t = t;
+    if (this.params.view === "loops") return;
     if (this.level) {
       if (this.script && t - this.script.at > lasts(this.script.board) + 1) Object.assign(this, { script: null, note: "That is one that does it. Now you." });
       return;
@@ -39593,6 +40275,9 @@ class Model {
     Object.assign(this, { beam: i, past: [], script: null });
     this.#turnTo(board, this.board.vertices.length && !board.vertices.length ? "These two cannot go in there, so the board is empty again." : "");
     this.past = [];
+  }
+  pick(i) {
+    this.picked = i;
   }
   recall(won) {
     this.won = { ...Object.fromEntries(Object.entries(won).filter(([id]) => LEVELS.some((l) => l.id === id))), ...this.won };
@@ -39707,6 +40392,7 @@ class Model {
     if (view === "sandbox") return this.#sandbox();
     if (view === "processes") return process(this.params);
     if (view === "nucleons") return nucleon(this.params);
+    if (view === "loops") return loopsFrame(this.params, max(this.t - this.since, 0), this.picked);
     if (view === "vertices") return { line: lineOf(vertex, matter) };
     return {};
   }
@@ -39961,6 +40647,7 @@ function shareChart(c, box, theme, x, on) {
 /** The smaller picture under the large one. */
 function second(c, { frame, params, w, h, theme }) {
   if (params.view === "levels") return climb(c, { frame, params, w, h, theme, level: levelOf(params.level), text: (v) => rateIn(levelOf(params.level), v) });
+  if (params.view === "loops") return loopsSmall(c, { frame, params, w, h, theme });
   if (params.view === "nucleons") return nucleonSmall(c, { frame, params, w, h, theme });
   if (params.view === "particles") return masses(c, { params, w, h, theme });
   if (params.view === "vertices" || (params.view === "sandbox" && !frame.found.length)) return drawKey(c, w, h, theme);
@@ -40292,6 +40979,7 @@ const ABOUT = {
 const every = "1+2+3+4+5+6+7";
 const has = (...ids) => ({ view, process: id }) => view === "processes" && ids.includes(id);
 const during = (...ids) => ({ view, event }) => view === "nucleons" && ids.includes(event);
+const twoLoops = ({ view, loops }) => view === "loops" && loops === 2;
 const slow = REACTIONS.compton.span;
 
 const it_ = define({
@@ -40305,7 +40993,7 @@ const it_ = define({
   again: { label: "Restart" },
   thumb: { from: 0, to: 13.4, seconds: 10, fade: 0.5, width: 640 },
   params: {
-    view: choice("View", [["sandbox", "Sandbox"], ["levels", "Levels"], ["processes", "Processes"], ["nucleons", "Protons"], ["vertices", "Vertices"], ["particles", "Particles"]], "sandbox"),
+    view: choice("View", [["sandbox", "Sandbox"], ["levels", "Levels"], ["processes", "Processes"], ["loops", "Loops"], ["nucleons", "Protons"], ["vertices", "Vertices"], ["particles", "Particles"]], "sandbox", { brings: (id) => (id === "loops" ? { loops: 2 } : {}) }),
     goal: choice("Find all diagrams of", [...GOALS.map((g) => [g.id, written(g.ins, g.outs)]), ["free", "Anything you like"]], "muons", { when: (p) => p.view === "sandbox" }),
     level: choice("Level", LEVELS.map((l, i) => [l.id, `${i + 1}. ${l.name}`]), LEVELS[0].id, { when: (p) => p.view === "levels", brings: (id) => ({ tune: levelOf(id).start ?? 40 }) }),
     tune: range("Energy of the two together", [0.001, 3000, 0.00001], LEVELS[0].start, {
@@ -40320,10 +41008,13 @@ const it_ = define({
     light: range("Energy of the light", [slow[0], slow[1], 0.0001], 0.5, { log: true, text: (v) => energy(v * 1e-3), when: has("compton") }),
     angle: range((p) => (p.view === "nucleons" ? "Angle at which it leaves" : "Angle that the arrows are for"), [5, 175, 1], 60, { text: (v) => `${Math.round(v)}°`, when: (p) => has(...Object.keys(REACTIONS))(p) || during("hit")(p) }),
     carries: range("Momentum that the photon carries", [0.0005, 1000, 0.0001], MZ, { log: true, text: energy, when: has("charge") }),
-    loops: range("Loops", [1, 5, 1], 1, { whole: true, when: has("moment") }),
+    loops: range("Loops", [1, 5, 1], 1, { whole: true, when: (p) => p.view === "loops" || has("moment")(p) }),
+    gauge: range("Gauge ξ, how light is written down", [-1, 4, 0.01], 1, { when: twoLoops, text: gaugeText }),
+    soft: range("Mass lent to the photon", [1e-6, 1e-2, 1e-7], 1e-2, { log: true, advanced: true, when: twoLoops, text: softText, note: "Softer and softer photons make some of the diagrams infinite, each by itself. A tiny mass for the photon stops that, and it drops out of the sum." }),
+    strength: range("How weak electricity is, 1/α", [0.5, 200, 0.001], 137.036, { log: true, exact: true, when: (p) => p.view === "loops" && p.loops !== 2, text: (v) => String(+v.toPrecision(6)) }),
     higgs: range("Mass of the Higgs", [100, 200, 0.01], MH, { exact: true, unit: "GeV", text: (v) => `${three(v)} GeV`, when: has("photons", "decays") }),
     diagrams: several("Diagrams that count", [1, 2, 3, 4, 5, 6, 7].map((n) => [String(n), String(n)]), every, {
-      advanced: true, when: has("muons", "hadrons", "bhabha", "compton", "pairs", "bosons", "charge", "photons", "decays"), note: "In the order of the cards. Pressing a card does the same.",
+      advanced: true, when: (p) => twoLoops(p) || has("muons", "hadrons", "bhabha", "compton", "pairs", "bosons", "charge", "photons", "decays")(p), note: "In the order of the cards. Pressing a card does the same.",
     }),
     event: choice("What happens", EVENTS.map((e) => [...e]), "beta", { when: (p) => p.view === "nucleons", brings: (id) => ({ angle: id === "hit" ? 90 : 60 }) }),
     gap: range("How much heavier a neutron is", [0.2, 3, 0.001], GAP, { exact: true, unit: "MeV", text: (v) => `${three(v)} MeV`, when: during("beta") }),
@@ -40342,6 +41033,8 @@ const it_ = define({
     "Three that need each other": { view: "processes", process: "pairs", energy: 500 },
     "A world without the Higgs": { view: "processes", process: "bosons", energy: 2000, diagrams: "2+3+4+5+6+7" },
     "Best checked number": { view: "processes", process: "moment", loops: 5 },
+    "Seven that add up": { view: "loops", loops: 2 },
+    "12,672 diagrams": { view: "loops", loops: 5 },
     "Only gluons": { view: "sandbox", goal: "glue" },
     "Hit the needle": { view: "levels", level: "needle" },
     "A neutron falls apart": { view: "nucleons", event: "beta" },
@@ -40352,23 +41045,25 @@ const it_ = define({
     { label: "Undo", act: "back", when: (p) => p.view === "sandbox" || p.view === "levels", off: (f) => !f.back },
     { label: "Clear", act: "clear", when: (p) => p.view === "sandbox" || p.view === "levels", off: (f) => f.mine && !f.board?.vertices.length },
     { label: "Next level", when: (p) => p.view === "levels" && p.level !== LEVELS.at(-1).id, set: ({ level }) => ({ level: LEVELS[LEVELS.findIndex((l) => l.id === level) + 1].id }) },
+    { label: "One loop more", when: (p) => p.view === "loops" && p.loops < 5, set: ({ loops }) => ({ loops: loops + 1 }) },
   ],
   clock: { unit: "seconds", step: 0.1, pace: () => 1 },
-  still: (p) => (p.view === "sandbox" ? 3.4 : 0),
+  still: (p) => (p.view === "sandbox" ? 3.4 : p.view === "loops" ? 12 : 0),
   backends: ["js"],
   simulate: (p) => new Model(p),
   readings(f, p) {
     if (p.view === "levels") return { rate: f.rate, share: f.share, stars: f.stars, total: Object.values(f.all).reduce((s, w) => s + w.stars, 0) };
     if (p.view === "processes") return { x: f.x ?? p.loops, rate: f.value ?? f.R ?? f.shares?.[0], whole: f.whole ?? f.total ?? null };
+    if (p.view === "loops") return { loops: f.loops, diagrams: f.up, sum: f.loops === 2 ? f.sum : f.terms[f.loops - 1] };
     if (p.view === "nucleons") return { value: f.life ?? f.area ?? f.rate ?? f.reach, reach: f.reach ?? null };
     if (p.view === "vertices") return { strength: strengthOf(p.vertex, f.line) };
     if (p.view === "particles") return { mass: particle(p.particle).mass, charge: particle(p.particle).Q };
     return { found: f.found.length, diagrams: f.slots || f.is.of, loops: f.is?.loops ?? 0, vertices: f.board.vertices.length };
   },
   pictures: {
-    stage: canvas((c, state) => (state.params.view === "nucleons" ? nucleons : draw)(c, { ...state, plot: (c, box, theme) => (state.params.view === "nucleons" ? nucleonChart : plot)(c, box, theme, state.frame, state.params) }), {
-      label: "Feynman diagrams. In the sandbox, vertices from a tray are dragged onto a board, where their lines join to a diagram, and the diagrams found stand in a row at the top. Other views show the diagrams of a process beside the arrows they add and a chart of the rate against energy, protons and neutrons as three quark lines, all vertices of the Standard Model, and its seventeen particles.",
-      hand: { ...hand, down: (p, state, view) => (state.params.view === "nucleons" ? pressNucleons : hand.down)(p, state, view) },
+    stage: canvas((c, state) => ({ nucleons, loops: loopsView }[state.params.view] ?? draw)(c, { ...state, plot: (c, box, theme) => (state.params.view === "nucleons" ? nucleonChart : plot)(c, box, theme, state.frame, state.params) }), {
+      label: "Feynman diagrams. In the sandbox, vertices from a tray are dragged onto a board, where their lines join to a diagram, and the diagrams found stand in a row at the top. Other views show the diagrams of a process beside the arrows they add and a chart of the rate against energy, all diagrams of the electron's magnetism with one to five loops, protons and neutrons as three quark lines, all vertices of the Standard Model, and its seventeen particles.",
+      hand: { ...hand, down: (p, state, view) => ({ nucleons: pressNucleons, loops: pressLoops }[state.params.view] ?? hand.down)(p, state, view) },
     }),
     chart: canvas(second, { label: "In the sandbox, what each kind of line stands for, and then the arrows of the diagrams found so far, end to end. For a process, the rate against the angle at which a particle leaves. For the vertices, what each kind of line stands for, and for the particles all masses on one axis." }),
   },
@@ -40378,13 +41073,16 @@ const it_ = define({
     "The lab works these numbers out from the diagrams themselves, with nothing about any reaction put in beforehand.",
   ],
   tools: keeper,
-  tell: (f, p) => ({ sandbox: tellSandbox, levels: tellLevel, processes: tellProcess, nucleons: tellNucleon, vertices: tellVertex, particles: (_, q) => tellParticle(q) })[p.view](f, p),
+  tell: (f, p) => ({ sandbox: tellSandbox, levels: tellLevel, processes: tellProcess, nucleons: tellNucleon, loops: tellLoops, vertices: tellVertex, particles: (_, q) => tellParticle(q) })[p.view](f, p),
   notes: [
     ["How a diagram becomes a number", `Each line that comes in or goes out brings a spinor or a polarisation, each vertex its rule, and each line inside a propagator. The lab multiplies them out as matrices for every combination of helicities, adds the diagrams, squares, and sums over angles. It finds the diagrams by itself too, by joining lines with vertices in every way there is. Masses are kept, and W and Z are in unitary gauge, where every line is a particle that exists.`],
     ["Why all diagrams are needed", "Light and gluons can be described in more than one way, and what happens must not depend on it. In the sandbox the lab tries that: it puts the momentum of a photon or gluon in place of its polarisation. All diagrams together then give 0. Some of them alone do not, so what they give means nothing by itself. Diagrams with W bosons hang together in the same way, and there it shows as a rate that grows without end."],
     ["What may meet what", "The tray has every vertex of the Standard Model, nineteen if one counts by kind. Lines join if they are the same particle, with the arrows of matter in line. Nothing else needs checking, because every vertex by itself keeps electric charge, colour, and the numbers of quarks and of leptons. In the sandbox quarks mix as they do in nature, so a W can turn u into d, s or b."],
     ["The levels", "A level asks for a particle, and every line that is loose in the end comes out on the right. The rate is that of the whole reaction, with all diagrams that have the same lines outside, because nature adds them all. Yours by itself is told beside it. A share of 30% of the best rate there is gives the second star, and 90% the third. The best was found by trying everything that a level allows, over its whole range of energies. Where something can go straight on, only angles with |cos θ| below 0.9 count. A decay is told as the time within which it would happen once if there were no other."],
-    ["Loops", "A diagram with a loop has a momentum in it that nothing fixes, and all its values count. Each loop makes a diagram smaller by a factor of about α/π, or α_s/π for gluons. The sandbox says when there is a loop and works out no number for it. Four processes have loops: there the lab uses the known results, and says from whom they are."],
+    ["Loops", "A diagram with a loop has a momentum in it that nothing fixes, and all its values count. Each loop makes a diagram smaller by a factor of about α/π, or α_s/π for gluons. The sandbox says when there is a loop and works out no number for it. Four processes have loops: there the lab uses the known results, and says from whom they are. The view called Loops goes further with one of them."],
+    ["Two loops, one by one", "The lab has a formula for each of the seven, worked out from the rules by its own tests, for any gauge. The gauge says how light is written down: ξ = 1 is Feynman's, 0 Landau's. Mass and charge are taken as measured, and what the loops would change of them is taken off where it arises. Four of the seven are infinite by themselves, because of ever softer photons, so the photon is lent a tiny mass. Gauge and mass drop out of the sum, and only the sum was ever measured."],
+    ["All the diagrams", "The lab pairs the ends of the photons in every way, leaves out what falls in two when one line is cut, and keeps each diagram once. Closed electron loops with an odd number of photons are left out, because going round the other way they cancel. That gives 1, 7, 72, 891 and 12,672, the numbers in the literature. Beyond five loops they are only counted (Cvitanović, Lautrup and Pearson, Physical Review D 18, 1939, 1978)."],
+    ["Why the sum has to stop somewhere", "From n loops to one more, the number of diagrams grows by a factor of about 2n. A factor α/π for a loop cannot make up for that for ever. If all diagrams counted alike, the terms would grow again from about 214 loops on. In truth they cancel each other for the most part, so where it happens is not known. Freeman Dyson argued in 1952 that it must happen. Long before that, the sum is as good as anyone could wish."],
     ["Numbers that go in", `Measured values are from the Particle Data Group, 2026: 1/α = 137.036, G_F = 1.16638 × 10⁻⁵ GeV⁻², α_s = 0.118 and the masses ${MW} GeV for W, ${MZ} for Z and ${MH} for the Higgs. Where W, Z or Higgs bosons come in or go out, all strengths follow from G_F and the masses, with sin²θ = 1 − m_W²/m_Z² = 0.223, because the diagrams cancel only if they fit exactly. For matter that meets through a photon or a Z the lab takes the measured sin²θ = 0.2315 and the charge that runs. For light on electrons it takes the charge at rest.`],
     ["Protons and neutrons", "Each is drawn as three lines, one for each of its quarks, and a bracket says that they belong together. In truth there is a crowd of gluons and of pairs that come and go between them; the few pale coils only stand for that. No diagram gives how it all holds together, so what it does to a number is measured: how much the spins count (g_A), how strong a magnet each is, and how the charge is spread. The rest is worked out from the W and the photon as everywhere in this lab."],
     ["A neutron's life", `The rate is G_F²|V_ud|²(1 + 3g_A²) times the room that electron and neutrino have, with the pull of the proton on the electron and 3.9% for light that is sent out and taken back (Czarnecki, Marciano and Sirlin, Physical Review D 100, 073008, 2019). It comes to ${Math.round(1 / betaRate())} s, against ${LIFE[0]} ± ${LIFE[1]} s as measured. Where the slider makes the neutron heavier or lighter, g_A and the rest stay as they are. The antineutrino that a proton catches has the same strengths, with the recoil to first order (Vogel and Beacom, Physical Review D 60, 053003, 1999). A reactor is taken as uranium-235 alone (Huber and Schwetz, Physical Review D 70, 053011, 2004).`],
