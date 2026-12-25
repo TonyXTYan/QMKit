@@ -1,0 +1,122 @@
+// Standard Model Feynman diagrams: quantum numbers, conservation at every vertex, and the QFT amplitudes against closed forms.
+//
+//     node tests/js/demos/standard-model.test.mjs
+
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import demo, { Model } from "../../../demos/standard-model.js";
+import {
+  ALPHA, MH, MZ, PARTICLES, SW2, VERTICES, VEV, Ahalf, AhalfFromIntegral, Aone, betaOf, checkVertex, dsigBhabha, dsigEW,
+  evaluate, gellMannNishijima, gammaHff, gammaHgg, integrate, particleOf, piHatReal, piUehling, rRatio, schwingerAe,
+  schwingerExact, sigmaEW, sigmaKleinNishina, sigmaMuMuQED, thomson,
+} from "../../../demos/parts/qft.js";
+import { defaults, settle } from "../../../demos/kit/define.js";
+import { Run } from "../../../demos/kit/run.js";
+
+const { PI, abs, cos } = Math;
+const near = (a, b, tol, words = "") => assert.ok(abs(a - b) <= tol, `${words} got ${a}, wanted ${b} ± ${tol}`);
+const own = defaults(demo);
+const tell = (more) => {
+  const params = settle(demo, more);
+  return demo.tell(new Model(params).frame(), params);
+};
+
+test("there are seventeen particles, and Gell-Mann–Nishijima holds for every fermion", () => {
+  assert.equal(PARTICLES.length, 17);
+  assert.deepEqual(PARTICLES.map((p) => p.id), ["u", "d", "e", "nue", "c", "s", "mu", "numu", "t", "b", "tau", "nutau", "gamma", "g", "W", "Z", "H"]);
+  for (const p of PARTICLES.filter((it) => ["quark", "lepton", "neutrino"].includes(it.kind))) {
+    assert.ok(gellMannNishijima(p), p.id);
+    near(p.Q, p.T3 + p.YL / 2, 1e-12, p.id);
+  }
+  near(particleOf("e").mass, 0.00051099895, 1e-14);
+  near(particleOf("W").mass, 80.3692, 1e-9);
+  near(particleOf("Z").mass, 91.1880, 1e-9);
+  near(particleOf("H").mass, 125.20, 1e-9);
+  near(particleOf("t").mass, 172.57, 1e-9);
+  near(SW2, 1 - (80.3692 / 91.1880) ** 2, 1e-12);
+  near(VEV, 246.22, 0.02);
+});
+
+test("every listed vertex conserves Q, T3, B and L", () => {
+  assert.equal(VERTICES.length, 19);
+  for (const v of VERTICES) {
+    const c = checkVertex(v.id, v.sample ?? "e");
+    assert.ok(c.ok, `${v.id}: Q=${c.Q} T3=${c.T3} B=${c.B} L=${c.L}`);
+  }
+  for (const sample of ["e", "mu", "u", "d", "nue", "t", "b"]) {
+    assert.ok(checkVertex("ffW", sample).ok, sample);
+    assert.ok(checkVertex("ffZ", sample).ok, sample);
+  }
+});
+
+test("e+e- to mu+mu- meets 4 pi alpha^2 / 3s away from the Z, and peaks on the pole", () => {
+  const s = 20 ** 2;
+  const analytic = ((4 * PI * ALPHA ** 2) / (3 * s)) * 0.3893793721e9;
+  near(sigmaMuMuQED(s, 0), analytic, 1e-6 * analytic, "massless QED");
+  near(sigmaEW(s, particleOf("mu")), analytic, 0.002 * analytic, "gamma/Z at 20 GeV is still QED");
+  const pole = sigmaEW(MZ ** 2, particleOf("mu"));
+  const side = sigmaEW(70 ** 2, particleOf("mu"));
+  assert.ok(pole > 8 * side, `Z peak ${pole} pb against ${side} pb at 70 GeV`);
+  assert.ok(pole > 1000 && pole < 3000, `pole cross section ${pole} pb`);
+  const dsig = dsigEW(s, PI / 2, particleOf("mu"));
+  const want = (ALPHA ** 2 / (4 * s)) * 0.3893793721e9;
+  near(dsig, want, 0.002 * want, "dσ/dΩ at 90°");
+  const num = 2 * PI * integrate((c) => dsigEW(s, Math.acos(c), particleOf("mu")), -1, 1, 64);
+  near(num, sigmaEW(s, particleOf("mu")), 1e-6 * num, "Gauss-Legendre phase space");
+});
+
+test("Bhabha at 90 degrees is 2.25 alpha^2 / s, and Compton meets Thomson and Klein-Nishina", () => {
+  const s = 20 ** 2;
+  const want = (2.25 * ALPHA ** 2) / s * 0.3893793721e9;
+  near(dsigBhabha(s, PI / 2), want, 1e-8 * want);
+  near(sigmaKleinNishina(1e-6), thomson(), 0.01 * thomson(), "Thomson limit");
+  near(sigmaKleinNishina(0.01), evaluate({ process: "compton", energy: 0.01, angle: 90, scale: -1 }).numeric, 0.002 * sigmaKleinNishina(0.01));
+});
+
+test("the R-ratio counts open quarks, H to bb is tree-level, H to gamma gamma is the one-loop width", () => {
+  const low = rRatio(2 ** 2, { qcd: false });
+  near(low.rQED, 3 * ((2 / 3) ** 2 + (1 / 3) ** 2 + (1 / 3) ** 2), 0.05, "u,d,s");
+  const mid = rRatio(20 ** 2, { qcd: false });
+  assert.ok(mid.open.includes("c") && mid.open.includes("b") && !mid.open.includes("t"));
+  near(gammaHff(particleOf("b").mass) * 1e3, 4.28, 0.05, "tree-level Hbb with PDG mb");
+  const g = gammaHgg();
+  near(g.width * 1e6, 9.23, 0.05, "keV");
+  near(Ahalf(1e-8)[0], 4 / 3, 1e-5);
+  near(Aone(1e-8)[0], -7, 1e-5);
+  near(AhalfFromIntegral(g.tauT), g.A_t[0], 1e-6, "Feynman parameters vs analytic A_1/2");
+  near(AhalfFromIntegral(0.05), Ahalf(0.05)[0], 1e-5);
+});
+
+test("Schwinger is alpha/2 pi, and vacuum polarisation meets the Uehling limit", () => {
+  near(schwingerAe(), schwingerExact(), 1e-12);
+  near(schwingerExact(), ALPHA / (2 * PI), 1e-15);
+  const m = particleOf("e").mass;
+  near(piHatReal(0, m), 0, 1e-14);
+  const q2 = -0.01 * m * m;
+  near(piHatReal(q2, m), piUehling(q2, m), 0.02 * abs(piUehling(q2, m)));
+  const vac = evaluate({ process: "vacuum", energy: 91.2, angle: 90, scale: -1 });
+  near(vac.numeric, vac.analytic, 1e-10);
+});
+
+test("the lab is deterministic, and every view says something sound", () => {
+  const a = new Run(demo, {}, { seed: 3 });
+  const b = new Run(demo, {}, { seed: 3 });
+  a.seek(0.4);
+  b.seek(0.1);
+  b.seek(0.4);
+  assert.deepEqual(a.readings, b.readings);
+  for (const view of ["particles", "vertices", "processes"]) {
+    const said = tell({ view, process: "mumu", energy: 91.2 });
+    for (const text of [said.story, said.key, ...said.figure, ...said.rows.flat()]) {
+      assert.equal(typeof text, "string");
+      assert.doesNotMatch(text, /NaN|undefined|Infinity/);
+    }
+  }
+  const z = tell({ view: "processes", process: "mumu", energy: MZ });
+  assert.match(z.figure[1], /pb/);
+  const h = tell({ view: "processes", process: "hgg" });
+  assert.match(h.figure[1], /H → γγ/);
+  assert.ok(own.view === "particles");
+  assert.ok(betaOf(100, 4) > 0);
+  assert.ok(cos(0) === 1);
+});
