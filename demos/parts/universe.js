@@ -37,8 +37,8 @@ const HIGGS = { H: { weak: "2", Y: "1/2" } };
 /** A generation of matter with N colours in place of three. The charges are then the only ones, up to a factor, that leave no anomaly for the same kinds of field. */
 const matter = (copies, N = 3) => ({
   q: { colour: `${N}`, weak: "2", Y: `1/${2 * N}`, copies },
-  uᶜ: { colour: `${N}bar`, Y: `${-(N + 1)}/${2 * N}`, copies },
-  dᶜ: { colour: `${N}bar`, Y: `${N - 1}/${2 * N}`, copies },
+  uᶜ: { colour: `${N}bar`, Y: String(Fraction.of(`${-(N + 1)}/${2 * N}`)), copies },
+  dᶜ: { colour: `${N}bar`, Y: String(Fraction.of(`${N - 1}/${2 * N}`)), copies },
   ℓ: { weak: "2", Y: "-1/2", copies },
   eᶜ: { Y: 1, copies },
 });
