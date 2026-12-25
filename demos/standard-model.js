@@ -581,7 +581,7 @@ export default define({
   line: "Draw Feynman diagrams by hand, and see what each one adds to the sum.",
   shape: "full",
   modes: "view",
-  thumb: { from: 0, to: 13.6, seconds: 10, width: 640 },
+  thumb: { from: 0, to: 13.4, seconds: 10, fade: 0.5, width: 640 },
   params: {
     view: choice("View", [["sandbox", "Sandbox"], ["processes", "Processes"], ["vertices", "Vertices"], ["particles", "Particles"]], "sandbox"),
     goal: choice("Find all diagrams of", [...GOALS.map((g) => [g.id, written(g.ins, g.outs)]), ["free", "Anything you like"]], "muons", { when: (p) => p.view === "sandbox" }),
