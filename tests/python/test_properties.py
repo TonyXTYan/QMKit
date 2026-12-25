@@ -108,6 +108,14 @@ def test_finite_well_that_hardly_holds(qm):
         assert w.psi(1, 0.0) == pytest.approx(math.sqrt(2 * V0), rel=4 * V0 + 1e-13)
 
 
+def test_finite_well_where_a_level_just_fits(qm):
+    # The root is then a quarter turn or more to the last digit, where a tangent may have either sign.
+    for quarters in range(1, 7):
+        for more in (0, 1e-16, 2.3e-16, 1e-15, 1e-12):
+            w = qm.wells.finite((quarters * math.pi / 2) ** 2 / 2 * (1 + more), 1.0)
+            assert all(s["kappa"] > 0 and s["E"] < 0 for s in w.bound_states()) and np.all(np.isfinite(w.psi(w.count, np.array([0.0, 0.5, 4.0]))))
+
+
 def test_finite_well_psi_normalised_and_orthogonal(qm):
     w = qm.wells.finite(20.0, 1.0)
     d = qm.Grid.dirichlet(60000, -80.0, 80.0)   # the top state is barely bound: κ ≈ 0.23
@@ -1995,6 +2003,9 @@ def test_levels_along_a_line(qm):
     # A matrix that jumps, at 0 of all places, where numbers can get as close as they like.
     jump = qm.levels.follow(lambda x: np.diag([0.0, 1.0]) if x <= 0 else np.full((2, 2), 0.5), [-1.0, 0.0, 1.0])
     assert np.max(np.abs(np.sort(jump["values"]) - [0, 1])) < 1e-12
+    # Places of any size: the last step is no reason to look less closely at the first.
+    far = qm.levels.follow(lambda x: [[x, 0.1], [0.1, -x]], [-1.0, 1.0, 1e16])
+    assert np.max(np.abs(far["values"][1] - math.hypot(1, 0.1) * np.array([-1, 1]))) < 1e-12
     # Equal at the start: what they are just after it tells them apart, and they do not jump.
     out = qm.levels.follow(lambda x: x * np.array([[0, 1, 0], [1, 0, 0], [0, 0, 0.5]]), [0.0, 0.5, 1.0])
     assert np.max(np.abs(out["values"][-1] - [-1, 0.5, 1])) < 1e-12 and np.max(np.abs(out["vectors"][-1] - out["vectors"][0])) < 1e-9

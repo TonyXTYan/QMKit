@@ -519,6 +519,10 @@ for (const name of wanted) {
     const f = qm.wells.finite({ V0: 20, a: 1 });
     assert.equal(f.count, Math.ceil((2 * f.gamma0) / Math.PI));
     for (const V0 of [1e-4, 1e-12, 1e-16, 1e-20]) assert.ok(close(qm.wells.finite({ V0, a: 1 }).boundStates()[0].E, -2 * V0 ** 2, 4 * V0 + 1e-13), `a well that hardly holds: ${V0}`);
+    for (const quarters of [1, 2, 3, 4]) {
+      const just = qm.wells.finite({ V0: ((quarters * Math.PI) / 2) ** 2 / 2 * (1 + 2.3e-16), a: 1 }); // the last level just fits
+      assert.ok(just.boundStates().every((s) => s.kappa > 0) && Number.isFinite(just.psi(just.count, 4)), `${quarters} quarter waves`);
+    }
     const dd = qm.Grid.dirichlet({ n: 60000, xMin: -80, xMax: 80 });
     for (let i = 1; i <= f.count; i++) {
       for (let j = 1; j <= f.count; j++) {
@@ -1392,6 +1396,7 @@ for (const name of wanted) {
     same(vectors[8], { re: vectors[0].re.map((v) => -v) }, 1e-12);
     const jump = levels.follow({ H: (x) => (x <= 0 ? [0, 0, 0, 1] : [0.5, 0.5, 0.5, 0.5]), values: [-1, 0, 1] }); // it jumps at 0, where numbers can get as close as they like
     for (const v of jump.values) near([...v].sort((a, b) => a - b), [0, 1], 0, 1e-12);
+    near(levels.follow({ H: (x) => [x, 0.1, 0.1, -x], values: [-1, 1, 1e16] }).values[1], [-Math.hypot(1, 0.1), Math.hypot(1, 0.1)], 1e-12); // the last step is no reason to look less closely at the first
     const S = spin.matrices(2);
     const kept = levels.follow({ H: (x) => matrix.sum([[(x * x) / 2 - 2, S.z], [0.5, S.x]]), values: Array.from({ length: 81 }, (_, i) => i / 10 - 4) });
     kept.values.forEach((v, i) => near(v, [-2, -1, 0, 1, 2].map((q) => q * Math.hypot((i / 10 - 4) ** 2 / 2 - 2, 0.5)), 0, 1e-12));

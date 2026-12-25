@@ -143,7 +143,7 @@ impl FiniteWell {
                 if kappa < l {
                     // Near the top of the well e is what is left of two numbers that nearly cancel. The slope at the wall says it to all digits.
                     kappa = match parity {
-                        Parity::Even => l * g.tan(),
+                        Parity::Even => (l * g.tan()).abs(),
                         Parity::Odd => (l / g.tan()).abs(),
                     };
                     e = -(hbar * kappa) * (hbar * kappa) / (2.0 * m);

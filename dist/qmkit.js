@@ -690,7 +690,7 @@ class FiniteWell {
       let kappa = Math.sqrt(Math.max(-2 * m * E, 0)) / hbar;
       if (kappa < l) {
         // Near the top of the well E is what is left of two numbers that nearly cancel. The slope at the wall says it to all digits.
-        kappa = parity === "even" ? l * Math.tan(g) : Math.abs(l / Math.tan(g));
+        kappa = Math.abs(parity === "even" ? l * Math.tan(g) : l / Math.tan(g));
         E = -((hbar * kappa) ** 2) / (2 * m);
       }
       return Object.freeze({ n: i + 1, parity, E, gamma: g, l, kappa });
@@ -5704,13 +5704,13 @@ const levels = Object.freeze({
     const places = Float64Array.from(values);
     if (!places.length || !places.every(Number.isFinite)) throw new RangeError("values must be a list of finite numbers");
     const at = (x) => hermitianEigen(hermitian(H(x), "H"));
-    const least = 1e-15 * places.reduce((most, x) => Math.max(most, Math.abs(x)), 0); // H may jump between two places
-    const go = (a, here, b, there, close) => {
+    const go = (a, here, b, there, close, least) => {
       const next = lineUp(here.vectors, there, close);
-      if ((next.clear >= CLEAR && keepsOrder(here.values, next.values, close)) || !(Math.abs(b - a) > least)) return next;
+      if ((next.clear >= CLEAR && keepsOrder(here.values, next.values, close)) || Math.abs(b - a) <= least) return next;
       // Two of them may have met on the way, or only come near each other: look closer.
       const middle = (a + b) / 2;
-      return go(middle, go(a, here, middle, at(middle), close), b, there, close);
+      if (!(Math.min(a, b) < middle && middle < Math.max(a, b))) return next;
+      return go(middle, go(a, here, middle, at(middle), close, least), b, there, close, least);
     };
     let here = at(places[0]);
     const close = CLOSE * widestLevel(here.values);
@@ -5721,7 +5721,9 @@ const levels = Object.freeze({
     const out = [here];
     for (let i = 1; i < places.length; i++) {
       const there = at(places[i]);
-      out.push(go(places[i - 1], out[i - 1], places[i], there, CLOSE * widestLevel(out[i - 1].values, there.values)));
+      // H may jump, so there is an end to looking closer.
+      const least = 1e-15 * Math.abs(places[i] - places[i - 1]);
+      out.push(go(places[i - 1], out[i - 1], places[i], there, CLOSE * widestLevel(out[i - 1].values, there.values), least));
     }
     return { values: out.map((v) => v.values), vectors: out.map((v) => v.vectors) };
   },

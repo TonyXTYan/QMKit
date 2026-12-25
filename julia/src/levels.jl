@@ -121,13 +121,12 @@ its place in the list, and its state its phase, from one value to the next. Two 
 function follow(H, values)
     !isempty(values) && all(isfinite, values) || invalid("values must be finite numbers, one at least")
     at(v) = eigh(H(v))
-    least = 1e-15 * maximum(abs, values)    # H may jump between two places
-    function go(a, here, b, there, close)
+    function go(a, here, b, there, close, least)
         next, sure = line_up(here, there, close)
-        (sure || !(abs(b - a) > least)) && return next
-        # Two of them may have met on the way, or only come near each other: look closer.
         middle = (a + b) / 2
-        return go(middle, go(a, here, middle, at(middle), close), b, there, close)
+        (sure || abs(b - a) <= least || !(min(a, b) < middle < max(a, b))) && return next
+        # Two of them may have met on the way, or only come near each other: look closer.
+        return go(middle, go(a, here, middle, at(middle), close, least), b, there, close, least)
     end
     places = float.(collect(values))
     here = at(places[1])
@@ -139,7 +138,7 @@ function follow(H, values)
     out = [here]
     for (a, b) in zip(places, places[2:end])
         there = at(b)
-        push!(out, go(a, out[end], b, there, CLOSE * widest(out[end].values, there.values)))
+        push!(out, go(a, out[end], b, there, CLOSE * widest(out[end].values, there.values), 1e-15 * abs(b - a)))    # H may jump, so there is an end to looking closer
     end
     return (values = [o.values for o in out], vectors = [o.vectors for o in out])
 end

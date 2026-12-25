@@ -67,21 +67,20 @@ lineUp[{was_, old_}, {now_, new_}, near_] := Module[{n = Length[now], groups, sh
 
 define[LevelsFollow, {"H", "values"},
   "the levels and states of H[v] at each of the values, where a level keeps its place in the list and its state its phase. Two of them cross only where they meet.",
-  Module[{at, go, least, places, here, out},
+  Module[{at, go, places, here, out},
     at[v_] := spectrum[matrixAt[#H, v]];
     If[Not[VectorQ[#values, NumericQ]] || #values === {}, refuse["values must be a list of numbers, one at least"]];
     places = N[#values];
-    least = 10.^-15 Max[Abs[places]]; (* H may jump between two places *)
-    go[a_, from_, b_, there_, near_] := Module[{next, sure, middle = (a + b)/2},
+    go[a_, from_, b_, there_, near_, least_] := Module[{next, sure, middle = (a + b)/2},
       {next, sure} = lineUp[from, there, near];
-      If[sure || Not[Abs[b - a] > least], next,
+      If[sure || Abs[b - a] <= least || Not[Min[a, b] < middle < Max[a, b]], next,
         (* Two of them may have met on the way, or only come near each other: look closer. *)
-        go[middle, go[a, from, middle, at[middle], near], b, there, near]]];
+        go[middle, go[a, from, middle, at[middle], near, least], b, there, near, least]]];
     here = at[First[places]];
     (* Equal at the start: what they are just after tells them apart. *)
     If[Length[places] > 1 && Min[Append[Differences[here[[1]]], Infinity]] <= closeBy Max[Abs[here[[1]]]],
       here = First[lineUp[at[places[[1]] + 10.^-4 (places[[2]] - places[[1]])], here, closeBy Max[Abs[here[[1]]]]]]];
     out = {here};
     Do[With[{there = at[places[[k]]]},
-      AppendTo[out, go[places[[k - 1]], Last[out], places[[k]], there, closeBy Max[Abs[Last[out][[1]]], Abs[there[[1]]]]]]], {k, 2, Length[places]}];
+      AppendTo[out, go[places[[k - 1]], Last[out], places[[k]], there, closeBy Max[Abs[Last[out][[1]]], Abs[there[[1]]]], 10.^-15 Abs[places[[k]] - places[[k - 1]]]]]] (* H may jump, so there is an end to looking closer *), {k, 2, Length[places]}];
     <|"values" -> out[[All, 1]], "vectors" -> Transpose /@ out[[All, 2]]|>] &]

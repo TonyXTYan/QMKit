@@ -82,6 +82,10 @@ end
     for V0 in (1e-4, 1e-12, 1e-16, 1e-20)                                # wells that hardly hold
         @test qm.energy(qm.Wells.finite(; V0, a = 1), 1) ≈ -2V0^2 rtol = 4V0 + 1e-13
     end
+    for quarters in 1:6, more in (0, 2.3e-16, 1e-15)                      # the last level just fits
+        f = qm.Wells.finite(V0 = (quarters * π / 2)^2 / 2 * (1 + more), a = 1)
+        @test all(s -> s.kappa > 0, qm.bound_states(f)) && isfinite(qm.psi(f, f.count, 4))
+    end
     f = qm.Wells.finite(V0 = 20, a = 1)
     d = qm.DirichletGrid(n = 60000, x_min = -80, x_max = 80)
     states = [qm.psi.(f, n, d.x) for n in 1:f.count]
@@ -803,6 +807,7 @@ end
     end
     jump = qm.Levels.follow(x -> x <= 0 ? [0 0; 0 1] : [0.5 0.5; 0.5 0.5], [-1, 0, 1]).values    # it jumps at 0, where numbers can get as close as they like
     @test all(v -> near(sort(v), [0, 1], 1e-12), jump)
+    @test near(qm.Levels.follow(x -> [x 0.1; 0.1 -x], [-1, 1, 1e16]).values[2], [-hypot(1, 0.1), hypot(1, 0.1)], 1e-12)
     turn = qm.Levels.follow(a -> [cos(a) sin(a); sin(a) -cos(a)], range(0, 2π, length = 9)).vectors
     @test near(turn[9], -turn[1], 1e-12)
     S = qm.Spin.matrices(2)

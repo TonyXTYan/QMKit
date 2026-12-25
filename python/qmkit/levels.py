@@ -129,15 +129,13 @@ def follow(H, values):
     def at(x):
         return np.linalg.eigh(hermitian(H(x), "H"))
 
-    least = 1e-15 * np.abs(places).max()           # H may jump between two places
-
-    def go(a, here, b, there, close):
+    def go(a, here, b, there, close, least):
         w, u, clear = _line_up(here[1], *there, close)
-        if clear >= CLEAR and _keeps_order(here[0], w, close) or not abs(b - a) > least:
+        middle = (a + b) / 2
+        if clear >= CLEAR and _keeps_order(here[0], w, close) or abs(b - a) <= least or not min(a, b) < middle < max(a, b):
             return w, u
         # Two of them may have met on the way, or only come near each other: look closer.
-        middle = (a + b) / 2
-        return go(middle, go(a, here, middle, at(middle), close), b, there, close)
+        return go(middle, go(a, here, middle, at(middle), close, least), b, there, close, least)
 
     w, u = at(places[0])
     u = _fix_phase(u)
@@ -147,5 +145,6 @@ def follow(H, values):
     out = [(w, u)]
     for a, b in zip(places[:-1], places[1:]):
         there = at(b)
-        out.append(go(a, out[-1], b, there, CLOSE * max(np.abs(out[-1][0]).max(), np.abs(there[0]).max())))
+        # H may jump, so there is an end to looking closer.
+        out.append(go(a, out[-1], b, there, CLOSE * max(np.abs(out[-1][0]).max(), np.abs(there[0]).max()), 1e-15 * abs(b - a)))
     return {"values": np.array([w for w, _ in out]), "vectors": np.array([u for _, u in out])}

@@ -91,7 +91,7 @@ class FiniteWell:
             kappa = math.sqrt(max(-2 * self.m * E, 0.0)) / self.hbar
             if kappa < l:
                 # Near the top of the well E is what is left of two numbers that nearly cancel. The slope at the wall says it to all digits.
-                kappa = l * math.tan(g) if parity == "even" else abs(l / math.tan(g))
+                kappa = abs(l * math.tan(g)) if parity == "even" else abs(l / math.tan(g))
                 E = -(self.hbar * kappa) ** 2 / (2 * self.m)
             states.append({"n": n, "parity": parity, "E": E, "gamma": g, "l": l, "kappa": kappa})
         return states

@@ -1249,11 +1249,11 @@ export function load(bytes) {
         const n = next.values.length;
         return { sure: v[0] === 1, values: v.slice(1, n + 1), vectors: halves(v.slice(n + 1)) };
       };
-      const go = (a, here, b, there, close) => {
+      const go = (a, here, b, there, close, least) => {
         const next = lineUp(here, there, close);
         const middle = (a + b) / 2;
-        if (next.sure || !(Math.min(a, b) < middle && middle < Math.max(a, b))) return next;
-        return go(middle, go(a, here, middle, at(middle), close), b, there, close);
+        if (next.sure || Math.abs(b - a) <= least || !(Math.min(a, b) < middle && middle < Math.max(a, b))) return next;
+        return go(middle, go(a, here, middle, at(middle), close, least), b, there, close, least);
       };
       let here = at(places[0]);
       const [close, equal] = near(here, here);
@@ -1261,7 +1261,7 @@ export function load(bytes) {
       const out = [here];
       for (let i = 1; i < places.length; i++) {
         const there = at(places[i]);
-        out.push(go(places[i - 1], out[i - 1], places[i], there, near(out[i - 1], there)[0]));
+        out.push(go(places[i - 1], out[i - 1], places[i], there, near(out[i - 1], there)[0], 1e-15 * Math.abs(places[i] - places[i - 1]))); // H may jump, so there is an end to looking closer
       }
       return { values: out.map((v) => v.values), vectors: out.map((v) => v.vectors) };
     },
