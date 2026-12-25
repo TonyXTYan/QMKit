@@ -37,6 +37,7 @@ const own = {
   "fourier-flight": ["fourier-flight/", "Fourier flight: a playable time-of-flight instrument"],
   "stirap-courier": ["stirap-courier/", "Quantum Courier: a game of STIRAP"],
   "topological-conveyor": ["topological-conveyor/", "Topological conveyor: a game of Thouless pumping"],
+  hofstadter: ["hofstadter/", "Hofstadter butterfly"],
   "density-matrix": ["small-systems/#one-part-of-a-state", "One part of a state"],
   "number-states": ["quanta/#light-in-a-mode", "Light in a mode"],
   "quantum-fluid": ["quantum-fluid/", "A quantum fluid under control"],
@@ -56,7 +57,6 @@ const near = {
   interferometer: ["atoms/#kicked-by-a-lattice", "Kicked by a lattice"],
   noughts: ["interference/", "Interference and entanglement"],
   scars: ["states/#walls-of-any-shape", "Walls of any shape"],
-  hofstadter: ["evolution/#a-magnetic-field", "A magnetic field"],
 };
 const all = { ...own, ...near };
 export const guided = Object.keys(all);

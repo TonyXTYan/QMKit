@@ -2,7 +2,7 @@
 
 Many of the formulas QMKit computes are theorems in two other libraries, checked by [Lean](https://lean-lang.org): [physlib_QuantumMechanics](https://github.com/TonyXTYan/physlib_QuantumMechanics) and [physlib_QuantumOptics](https://github.com/TonyXTYan/physlib_QuantumOptics). This page links each formula to its theorem, and says where the theorem uses other letters or assumes more than QMKit does.
 
-A proof covers the formula, in exact arithmetic and under its own assumptions. It does not cover QMKit's code or rounding: that the code gives the formula's numbers is [tested](accuracy.md). What is proved about QMKit's own algorithms, the time step, the grid, the fast transforms, the filter, the watched step, the search for energy levels and how far the grid moves them, and four of the labs, is in [`lean/`](../lean/README.md).
+A proof covers the formula, in exact arithmetic and under its own assumptions. It does not cover QMKit's code or rounding: that the code gives the formula's numbers is [tested](accuracy.md). What is proved about QMKit's own algorithms, the time step, the grid, the fast transforms, the filter, the watched step, the search for energy levels and how far the grid moves them, four of the labs, and the Hofstadter lab, is in [`lean/`](../lean/README.md).
 
 The links lead to one fixed version of each library, the one these pages were compared with. Lean accepts every proof in it without `sorry` and without axioms beyond its three standard ones.
 
@@ -153,7 +153,20 @@ For [`lindblad.monitor`](small-systems.md#watched-all-the-time) and [`feedback`]
 
 They start from the equations for the means and the variances. That those follow from the master equation is [derived with SymPy](../tests/symbolic/feedback.py), not proved, and so is [the order of a step](../tests/symbolic/monitor.py).
 
+## Hofstadter butterfly
+
+For [the Hofstadter lab](hofstadter.md). These proofs are in the repository, in [`Hofstadter.lean`](../lean/QMKitChecks/Hofstadter.lean). $J$ and the lattice spacing are 1.
+
+- **The hop:** the hop back is the conjugate of the hop there (`hop_conj`), so the two-site hop is Hermitian. Reversing the flux conjugates it (`flux_reversal`).
+- **No field:** the square-lattice energy lies in $[-4, 4]$ (`square_bound`).
+- **Half flux:** $E^2 = 4(\cos^2 k_x + \cos^2 k_y)$ (`half_flux_sq`), so $|E| \le 2\sqrt{2}$ (`half_flux_bound`).
+- **Gap labels:** the first gap has $t = 1$ at flux $1/4$ (`gap_quarter`) and $t = -2$ at flux $2/5$ (`gap_two_fifths`).
+- **The edge speed:** the slope of the ribbon on-site energy is at most 2 (`hellmann_bound`).
+
+The same identities are [derived with SymPy](../tests/symbolic/hofstadter.py).
+
 ## A quantum fluid
+
 
 For [the fluid](quantum-fluid.md) that is stirred and cooled. These proofs are in the repository too, in [`Fluid.lean`](../lean/QMKitChecks/Fluid.lean), [`FluidLoop.lean`](../lean/QMKitChecks/FluidLoop.lean) and [`Camera.lean`](../lean/QMKitChecks/Camera.lean). $\hbar$, $m$ and $gn_0$ are 1 here, as in the guide.
 

@@ -23438,8 +23438,12 @@ function applyH(reIn, imIn, reOut, imOut, mask, alpha, scale = 1) {
   }
 }
 
+/** How many ribbon eigensystems have been solved since the page, or the test, started. */
+let ribbonSolves = 0;
+
 /** Ribbon H(kx) of a strip open in y: on-site −2 cos(kx − 2π α y), hop −1 between rows. */
 function ribbonStates(alpha, kx) {
+  ribbonSolves++;
   const M = new Float64Array(NY * NY);
   for (let y = 0; y < NY; y++) {
     M[y * NY + y] = -2 * cos(kx - 2 * PI * alpha * y);
@@ -24146,7 +24150,7 @@ const it_ = define({
     ["Where to read more", "D. R. Hofstadter, Physical Review B 14, 2239 (1976), for the butterfly. D. J. Thouless, M. Kohmoto, M. P. Nightingale and M. den Nijs, Physical Review Letters 49, 405 (1982), for the Chern number of a gap. Y. Hatsugai, Physical Review Letters 71, 3697 (1993), for the edge states that fill it."],
   ],
 });
-return { default: it_, NX, NY, N_SITES, DT, E_MAX, CHEB_ORDER, besselJ, jacobiSym, eigSym, harperEigenvalues, bandEdges, butterfly, spectrumAt, buildMask, applyH, ribbonStates, gapChern, rationalFlux, snappedFlux, topEdgeMode, lowestGap, ribbonVelocity, edgeLaunch, initWavepacket, norm2, meanEnergy, centre, observables, currents, chebyshevStep, Hofstadter, fluxWords };
+return { default: it_, NX, NY, N_SITES, DT, E_MAX, CHEB_ORDER, besselJ, jacobiSym, eigSym, harperEigenvalues, bandEdges, butterfly, spectrumAt, buildMask, applyH, ribbonSolves, ribbonStates, gapChern, rationalFlux, snappedFlux, topEdgeMode, lowestGap, ribbonVelocity, edgeLaunch, initWavepacket, norm2, meanEnergy, centre, observables, currents, chebyshevStep, Hofstadter, fluxWords };
 })();
 
 // demos/hong-ou-mandel.js

@@ -61,6 +61,7 @@ export const CONTENTS = [
     ["fourier-flight", "docs/fourier-flight.md", "Fourier flight"],
     ["stirap-courier", "docs/stirap-courier.md", "Quantum Courier"],
     ["topological-conveyor", "docs/topological-conveyor.md", "Topological conveyor"],
+    ["hofstadter", "docs/hofstadter.md", "Hofstadter butterfly"],
   ]],
   ["Reference", [
     ["api", "spec/api.md", "API"],

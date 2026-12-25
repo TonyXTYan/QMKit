@@ -1,6 +1,6 @@
 # Proofs about QMKit's algorithms
 
-Lean 4 proofs of what the time stepper, the momentum grid, the path-integral lab, the filter and force of `feedback`, the step of `lindblad.monitor`, the quantum fluid of `fluid` and `js/fluid.js`, the search for the levels of `solve1d.eigen` and how far the grid moves them, and the four labs on interpretations, collapse, gravity and clocks claim. Nothing else in QMKit
+Lean 4 proofs of what the time stepper, the momentum grid, the path-integral lab, the filter and force of `feedback`, the step of `lindblad.monitor`, the quantum fluid of `fluid` and `js/fluid.js`, the search for the levels of `solve1d.eigen` and how far the grid moves them, the four labs on interpretations, collapse, gravity and clocks, and the Hofstadter lab claim. Nothing else in QMKit
 needs Lean: not the library, not the site, not `tools/check_all.sh`. Lean and Mathlib are v4.36.0.
 
 ## What is proved
@@ -72,6 +72,7 @@ Everything is about the formulas, in exact arithmetic except for the search for 
 | A clock of two levels in two places: its contrast, when it is first gone, and that with uneven levels it never is | `Clock.part_sq`, `Clock.half_part`, `Clock.not_before`, `Clock.part_ge` | the clock lab |
 | With many parts at the lab's rates the fringe never comes back whole | `Clock.overlap_whole`, `Clock.rates_irrational`, `Clock.never_whole` | `overlap`, `rates` |
 | The squeezed ion's formula is the size of the paper's, never below $1/\sqrt{\cosh 2r}$, and whole again after half a turn and not before | `Clock.squeezed`, `Clock.squeezed_least`, `Clock.squeezed_between` | the scheme `ion` |
+| The Hofstadter hop back is the conjugate, reversing the flux conjugates it, the square lattice lies in $[-4, 4]$, half flux has $E^2 = 4(\cos^2 k_x + \cos^2 k_y)$ and $|E| \le 2\sqrt{2}$, and the first gap has $t = 1$ at $1/4$ and $t = -2$ at $2/5$ | `Hofstadter.hop_conj`, `Hofstadter.flux_reversal`, `Hofstadter.square_bound`, `Hofstadter.half_flux_sq`, `Hofstadter.half_flux_bound`, `Hofstadter.gap_quarter`, `Hofstadter.gap_two_fifths` | the Hofstadter lab |
 | Three places: the chance as one beat for each pair, how two beats add up, and the difference between the two steps up | `Clock.three_places`, `Clock.beats`, `Clock.bend` | the scheme `three` |
 
 ## What is not
@@ -194,6 +195,7 @@ python3 lean/bridge/leading_term.py       # the error's first term is -[A,[A,B]]
 python3 tests/symbolic/feedback.py        # the formulas of `feedback`, from the master equation; needs SymPy
 python3 tests/symbolic/monitor.py         # the step of `lindblad.monitor`; needs SymPy and NumPy
 python3 tests/symbolic/fluid.py           # the formulas of the quantum fluid; needs SymPy and NumPy
+python3 tests/symbolic/hofstadter.py      # the formulas of the Hofstadter lab; needs SymPy
 ```
 
 `bridge/model.py` is the Lean definitions written out in NumPy by hand. If a definition changes in one, change it in the other.

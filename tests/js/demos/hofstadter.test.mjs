@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import hofstadter, {
   CHEB_ORDER, DT, E_MAX, Hofstadter, N_SITES, NX, NY, applyH, bandEdges, besselJ, buildMask, butterfly, centre,
   chebyshevStep, edgeLaunch, gapChern, harperEigenvalues, initWavepacket, lowestGap, meanEnergy, norm2, observables,
-  ribbonStates, ribbonVelocity, spectrumAt, topEdgeMode,
+  ribbonSolves, ribbonStates, ribbonVelocity, snappedFlux, spectrumAt, topEdgeMode,
 } from "../../../demos/hofstadter.js";
 import { defaults, settle } from "../../../demos/kit/define.js";
 import { Run } from "../../../demos/kit/run.js";
@@ -229,10 +229,17 @@ test("a slider value beside 1/3 is worked as 1/3, and a cached frame stays quick
   near(exact.frame().energy, rounded.frame().energy, 1e-12);
   const weak = hofstadter.tell(run({ flux: 0.02, lattice: "clean" }).frame(), settle(hofstadter, { flux: 0.02, lattice: "clean" }));
   assert.doesNotMatch(weak.story, /With no flux/);
+  assert.equal(snappedFlux(0.33), 1 / 3);
+  assert.equal(snappedFlux(0.17), 1 / 6);
   const live = run({ flux: 0.25 });
   live.frame();
+  const solved = ribbonSolves;
   const t0 = performance.now();
-  for (let i = 0; i < 20; i++) live.frame();
+  for (let i = 0; i < 20; i++) {
+    live.advance(0.15);
+    live.frame();
+  }
   const each = (performance.now() - t0) / 20;
-  assert.ok(each < 20, `a cached frame took ${each.toFixed(1)} ms`);
+  assert.equal(ribbonSolves, solved, "a steady frame solved a ribbon again");
+  assert.ok(each < 10, `a cached frame took ${each.toFixed(1)} ms`);
 });

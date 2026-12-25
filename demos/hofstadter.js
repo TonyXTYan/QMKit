@@ -317,8 +317,12 @@ export function applyH(reIn, imIn, reOut, imOut, mask, alpha, scale = 1) {
   }
 }
 
+/** How many ribbon eigensystems have been solved since the page, or the test, started. */
+export let ribbonSolves = 0;
+
 /** Ribbon H(kx) of a strip open in y: on-site −2 cos(kx − 2π α y), hop −1 between rows. */
 export function ribbonStates(alpha, kx) {
+  ribbonSolves++;
   const M = new Float64Array(NY * NY);
   for (let y = 0; y < NY; y++) {
     M[y * NY + y] = -2 * cos(kx - 2 * PI * alpha * y);
