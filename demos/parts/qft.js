@@ -563,14 +563,13 @@ export function dsigBhabha(s, theta) {
   const e = particleOf("e");
   const Gs = ewG(s, e, s, true);
   const Gt = ewG(s, e, t, false);
-  const amp = (gs, gt, a, b) => C.scale(C.sub(C.scale(gs, a), C.scale(gt, b)), 2);
-  const ALL = amp(Gs.Gll, Gt.Gll, u / s, s / t);
-  const ARR = amp(Gs.Grr, Gt.Grr, u / s, s / t);
-  const ALR = amp(Gs.Glr, Gt.Glr, t / s, u / t);
-  const ARL = amp(Gs.Grl, Gt.Grl, t / s, u / t);
-  const avg = (C.abs2(ALL) + C.abs2(ARR) + C.abs2(ALR) + C.abs2(ARL)) / 4;
+  // Like chiralities share the same final state, so s and t interfere. Unlike chiralities do not.
+  const like = (gs, gt) => C.abs2(C.add(C.scale(gs, 1 / s), C.scale(gt, 1 / t)));
+  const unlike = (gs, gt) => (t * t * C.abs2(gs)) / (s * s) + (s * s * C.abs2(gt)) / (t * t);
+  const bracket = u * u * (like(Gs.Gll, Gt.Gll) + like(Gs.Grr, Gt.Grr))
+    + unlike(Gs.Glr, Gt.Glr) + unlike(Gs.Grl, Gt.Grl);
   const e4 = (4 * PI * ALPHA) ** 2;
-  return (e4 * avg) / (64 * PI * PI * s) * TO_PB;
+  return (e4 * bracket) / (64 * PI * PI * s) * TO_PB;
 }
 
 export function sigmaBhabha(s, cut = 0.05) {
@@ -612,6 +611,12 @@ export function alphaS(mu, nf = 5) {
   return ALPHA_S_MZ / (1 + (ALPHA_S_MZ * b0) / (2 * PI) * log(mu / MZ));
 }
 
+/** Massive threshold factor used by both the photon baseline and the γ/Z quark sum. */
+export function thresholdOf(s, m) {
+  const b = betaOf(s, m);
+  return b ? b * (3 - b * b) / 2 : 0;
+}
+
 export function rRatio(s, { qcd = true, ew = true } = {}) {
   const sq = sqrt(s);
   let photon = 0;
@@ -620,9 +625,9 @@ export function rRatio(s, { qcd = true, ew = true } = {}) {
   for (const id of ["u", "d", "s", "c", "b", "t"]) {
     const p = particleOf(id);
     if (sq > 2 * p.mass) {
-      const b = betaOf(s, p.mass);
-      photon += 3 * p.Q * p.Q * b * (3 - b * b) / 2;
-      had += sigmaEW(s, p, 3);
+      const rise = thresholdOf(s, p.mass);
+      photon += 3 * p.Q * p.Q * rise;
+      had += sigmaEW(s, p, 3) * rise;
       open.push(id);
     }
   }
@@ -853,15 +858,22 @@ export function evaluate({ process, energy, angle, scale }) {
   if (process === "hadrons") {
     const s = energy * energy;
     const { R, rQED, rPhoton, open, alphaS: as } = rRatio(s);
+    const corr = 1 + as / PI;
     const sigma = R * sigmaEW(s, mu, 1);
-    const dsig = R * dsigEW(s, theta, mu, 1);
+    const dsig = corr * open.reduce((sum, id) => {
+      const q = particleOf(id);
+      return sum + dsigEW(s, theta, q, 3) * thresholdOf(s, q.mass);
+    }, 0);
     const curveS = Array.from({ length: 90 }, (_, i) => {
       const Ecm = 1 + (i / 89) * 199;
       return [Ecm, rRatio(Ecm * Ecm).R];
     });
     const curveA = Array.from({ length: 81 }, (_, i) => {
       const a = (PI * i) / 80;
-      return [(180 * a) / PI, R * dsigEW(s, a, mu, 1)];
+      return [(180 * a) / PI, corr * open.reduce((sum, id) => {
+        const q = particleOf(id);
+        return sum + dsigEW(s, a, q, 3) * thresholdOf(s, q.mass);
+      }, 0)];
     });
     return {
       process, s, t: 0, u: 0, theta, sigma, dsig, numeric: sigma, analytic: 20.8,
@@ -873,7 +885,7 @@ export function evaluate({ process, energy, angle, scale }) {
       curveA, curveS, steps: [
         `Open quarks: ${open.join(", ") || "none"}`,
         `Photon-only R = ${rPhoton.toPrecision(4)}, including 1 + α_s/π`,
-        `γ/Z: R = Σ σ(e⁺e⁻ → q q̄) / σ(e⁺e⁻ → μ⁺μ⁻) = ${R.toPrecision(4)}`,
+        `γ/Z: R = Σ σ(e⁺e⁻ → q q̄) / σ(e⁺e⁻ → μ⁺μ⁻) = ${R.toPrecision(4)}. Each quark turns on with β(3−β²)/2.`,
         `σ_had = ${sigma.toPrecision(4)} pb. Resonances below 3 GeV are left out.`,
       ],
     };

@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import demo, { Model } from "../../../demos/standard-model.js";
 import {
   ALPHA, MH, MZ, PARTICLES, SW2, VERTICES, VEV, Ahalf, AhalfFromIntegral, Aone, betaOf, checkVertex, dsigBhabha, dsigEW,
-  dsigBhabhaQED, dsigMuMuQED, evaluate, gellMannNishijima, gammaHff, gammaHgg, integrate, particleOf, piHatReal, piUehling, rRatio, schwingerAe, chargeSum, MB_MH,
+  dsigBhabhaQED, dsigMuMuQED, evaluate, ewG, gellMannNishijima, gammaHff, gammaHgg, integrate, mandelstam, particleOf, piHatReal, piUehling, rRatio, schwingerAe, chargeSum, MB_MH, thresholdOf, TO_PB,
   schwingerExact, sigmaEW, sigmaKleinNishina, sigmaMuMuQED, thomson,
 } from "../../../demos/parts/qft.js";
 import { channelOf, compatible, dropOn, inspect, legsOf, loopsOf, magnet, preset, reject, simple } from "../../../demos/parts/feynman-sandbox.js";
@@ -72,6 +72,18 @@ test("Bhabha at 90 degrees is 2.25 alpha^2 / s, and Compton meets Thomson and Kl
   near(dsigBhabhaQED(s, PI / 2), want, 1e-8 * want);
   near(dsigBhabha(s, PI / 2), want, 0.03 * want, "Bhabha at 20 GeV is still close to QED");
   assert.ok(dsigBhabha(91.2 ** 2, PI / 2) > 100, "Bhabha at 90° on the Z pole includes Z exchange");
+  const sFar = 150 ** 2;
+  const theta = (150 * PI) / 180;
+  const { t, u } = mandelstam(sFar, theta);
+  const Gs = ewG(sFar, particleOf("e"), sFar, true);
+  const Gt = ewG(sFar, particleOf("e"), t, false);
+  const abs2 = (z) => z[0] ** 2 + z[1] ** 2;
+  const like = (a, b) => abs2([a[0] / sFar + b[0] / t, a[1] / sFar + b[1] / t]);
+  const unlike = (a, b) => (t * t * abs2(a)) / sFar ** 2 + (sFar * sFar * abs2(b)) / t ** 2;
+  const bracket = u * u * (like(Gs.Gll, Gt.Gll) + like(Gs.Grr, Gt.Grr)) + unlike(Gs.Glr, Gt.Glr) + unlike(Gs.Grl, Gt.Grl);
+  const wantEW = ((4 * PI * ALPHA) ** 2 * bracket) / (64 * PI * PI * sFar) * TO_PB;
+  near(dsigBhabha(sFar, theta), wantEW, 1e-9 * wantEW, "γ/Z Bhabha helicity contraction at 150 GeV and 150°");
+  near(dsigBhabha(sFar, theta), 0.35255, 0.0001, "independent value from the helicity sum");
   near(sigmaKleinNishina(1e-6), thomson(), 0.01 * thomson(), "Thomson limit");
   near(sigmaKleinNishina(0.01), evaluate({ process: "compton", energy: 0.01, angle: 90, scale: -1 }).numeric, 0.002 * sigmaKleinNishina(0.01));
 });
@@ -83,6 +95,9 @@ test("the R-ratio counts open quarks, H to bb is tree-level, H to gamma gamma is
   assert.ok(mid.open.includes("c") && mid.open.includes("b") && !mid.open.includes("t"));
   near(gammaHff(MB_MH, { qcd: 1.24 }) * 1e3, 2.4, 0.15, "Hbb with m_b(m_H) and the QCD factor");
   near(rRatio(91.2 ** 2).R, 20.8, 0.02 * 20.8, "R on the Z pole");
+  const below = rRatio((2 * particleOf("c").mass - 1e-4) ** 2).R;
+  const above = rRatio((2 * particleOf("c").mass + 1e-4) ** 2).R;
+  near(above, below, 0.02, "charm turns on continuously");
   const g = gammaHgg();
   near(g.width * 1e6, 9.23, 0.05, "keV");
   near(Ahalf(1e-8)[0], 4 / 3, 1e-5);
@@ -130,8 +145,18 @@ test("the lab is deterministic, and every view says something sound", () => {
   near(pole.sigma, pole.numeric, 1e-6 * pole.sigma, "total matches the phase-space integral");
   assert.ok(pole.channels.every((c) => c.note && !("weight" in c)));
   const hadrons = evaluate({ process: "hadrons", energy: 20, angle: 90, scale: -1 });
-  const integrated = 2 * PI * integrate((c) => hadrons.R * dsigEW(400, Math.acos(c), particleOf("mu")), -1, 1, 32);
-  near(integrated, hadrons.sigma, 0.02 * hadrons.sigma, "hadron total and differential use the same γ/Z model");
+  const poleHad = evaluate({ process: "hadrons", energy: 91.2, angle: 150, scale: -1 });
+  const corr = 1 + poleHad.alphaS / PI;
+  const quarkSum = poleHad.open.reduce((sum, id) => {
+    const q = particleOf(id);
+    return sum + dsigEW(91.2 ** 2, (150 * PI) / 180, q, 3) * thresholdOf(91.2 ** 2, q.mass);
+  }, 0) * corr;
+  near(poleHad.dsig, quarkSum, 1e-9 * quarkSum, "hadron dσ/dΩ is the sum of the open quark channels");
+  const integrated = 2 * PI * integrate((c) => {
+    const th = Math.acos(c);
+    return poleHad.open.reduce((sum, id) => sum + dsigEW(91.2 ** 2, th, particleOf(id), 3), 0) * corr;
+  }, -1, 1, 32);
+  near(integrated, poleHad.sigma, 0.02 * poleHad.sigma, "hadron total matches the quark angular sum");
   const wrong = chargeSum([{ Q: -1, B: 0, L: 1 }, { Q: -1, B: 0, L: 1 }, { Q: 0, B: 0, L: 0 }]);
   assert.ok(Math.abs(wrong.Q) > 0.5, "two electrons and a photon do not conserve charge");
   assert.equal(checkVertex("HHH").T3, null);
