@@ -19453,6 +19453,518 @@ const it_ = define({
 return { default: it_, BOXES, height, Box, voices, hertz, pitch, places, rungs };
 })();
 
+// demos/parts/epr.js
+const m_demos_parts_epr_js = (() => {
+// The pairs of the argument of Einstein, Podolsky and Rosen, with position and momentum: how sharply a reading on particle I tells of particle II,
+// and a run of pairs. docs/epr.md derives it. ħ is 1, and lengths are in any unit, so momenta are in ħ over that unit.
+
+const { qm } = m_demos_kit_qm_js;
+
+/** Δx·Δp of one particle is never below this for any wave function: ħ/2. */
+const LEAST = 0.5;
+/** For pairs that are not entangled: how far their common place is spread. */
+const SPREAD = 2;
+/** What happens to the pair n, from n to n + 1 on the clock: when I is measured, and when II is. */
+const PASS = { first: 0.4, second: 0.74 };
+/** The momentum's part of a pair is the position's with other numbers, so both go by the same names. */
+const BOTH = ["x", "p"];
+const other = (of) => (of === "x" ? "p" : "x");
+
+/**
+ * What the readings on a pair tell, for x and p each: `size`, the spread of one particle's; `slope`, what II's should be for each unit of what I's was found
+ * to be; `left`, how far II's then still strays from that. `true` are the same without the detectors' error, and in it `known` is how wide II itself is
+ * after a reading on I that has its error: what is not measured has none. `product` is Δx·Δp of the two predictions.
+ * `dx` is the spread of x₂ − x₁ − x₀, `dp` that of p₁ + p₂, and `error` that of each reading.
+ */
+function pair({ source = "entangled", dx, dp, error = 0 }) {
+  const made = source === "entangled" ? qm.ghost.entangled({ delta: dx, spread: 1 / (2 * dp) }) : qm.ghost.classical({ delta: dx, spread: SPREAD });
+  const out = {};
+  BOTH.forEach((of, i) => {
+    const [{ var: v, cov }] = made.parts(["position", "momentum"][i]);
+    const read = v + error * error;
+    out[of] = {
+      size: Math.sqrt(read), slope: cov / read, left: Math.sqrt(read - (cov * cov) / read),
+      true: { size: Math.sqrt(v), slope: cov / v, left: Math.sqrt(v - (cov * cov) / v), known: Math.sqrt(v - (cov * cov) / read) },
+    };
+  });
+  return { ...out, error, product: out.x.left * out.p.left, apart: made.product };
+}
+
+/** Two independent numbers from the bell curve of width 1, from two that are even between 0 and 1. */
+const normals = (random) => {
+  const r = Math.sqrt(-2 * Math.log(1 - random()));
+  const a = 2 * Math.PI * random();
+  return [r * Math.cos(a), r * Math.sin(a)];
+};
+
+const KEPT = 300; // pairs of each kind that a chart shows
+
+/**
+ * Pairs, one after the other. Of each, I is measured first and II later, and the question put to either is settled only then. The results are drawn as quantum
+ * mechanics has them. Because the Wigner function of these pairs is nowhere negative, they are also what one gets if every pair sets out with x and p for both
+ * and a detector only reads them: `values` are such numbers, and `results` are read off them, so both stories have the same results.
+ */
+class Pairs {
+  t = 0;
+  constructor(params, { random = Math.random } = {}) {
+    this.random = random;
+    this.state = pair(params);
+    this.error = params.error ?? 0;
+    this.ask(params);
+    this.tally = { x: { n: 0, sum: 0 }, p: { n: 0, sum: 0 } }; // of the pairs whose II was asked the same: how far off the predictions were, squared
+    this.crossed = 0; // pairs whose II was asked the other thing
+    this.recent = { x: [], p: [] };
+    this.done = null;
+    this.#next(0);
+  }
+  /** What will be measured from now on. A pair in flight is asked by the setting that stands when it gets there. */
+  ask({ measure, check, every = 1 }) {
+    Object.assign(this, { measure, check, every });
+  }
+  #next(n) {
+    // As many random numbers for each pair, whatever is measured, so that a change of mind leaves the later pairs as they are.
+    const { random, state, error } = this;
+    const [[a, b], [c, d], [e, f]] = [normals(random), normals(random), normals(random)];
+    const values = {};
+    [["x", a, b], ["p", c, d]].forEach(([of, u, v]) => {
+      const { size, slope, left } = state[of].true;
+      values[of] = [size * u, slope * size * u + left * v];
+    });
+    this.now = { n, values, off: [error * e, error * f], coin: random() < 0.5 ? "x" : "p", first: null, second: null };
+  }
+  #measure() {
+    const { now, state } = this;
+    if (!now.first) {
+      const of = this.measure === "chance" ? now.coin : this.measure;
+      const value = now.values[of][0] + now.off[0];
+      now.first = { of, value, told: state[of].slope * value };
+      return;
+    }
+    const of = this.check === "other" ? other(now.first.of) : now.first.of;
+    const value = now.values[of][1] + now.off[1];
+    now.second = { of, value };
+    if (of === now.first.of) {
+      const { tally: { [of]: tally }, recent: { [of]: recent } } = this;
+      tally.n++;
+      tally.sum += (value - now.first.told) ** 2;
+      recent.push([now.first.value, value]);
+      if (recent.length > KEPT) recent.shift();
+    } else this.crossed++;
+    if (now.n % this.every === 0) this.done = now;
+  }
+  /** Its clock counts pairs. */
+  advance(by) {
+    this.t += by;
+    for (;;) {
+      const { now } = this;
+      const next = now.n + (now.second ? 1 : now.first ? PASS.second : PASS.first);
+      if (next > this.t + 1e-9) return;
+      if (now.second) this.#next(now.n + 1);
+      else this.#measure();
+    }
+  }
+  frame() {
+    const { t, now, done, every, tally, crossed, recent, state } = this;
+    // With many pairs a second, one that is over stands for a while.
+    const shown = every > 1 && done ? done : now;
+    const found = Object.fromEntries(BOTH.map((of) => [of, { n: tally[of].n, left: tally[of].n ? Math.sqrt(tally[of].sum / tally[of].n) : null }]));
+    const product = tally.x.n && tally.p.n ? found.x.left * found.p.left : null;
+    return {
+      t, going: shown === now ? Math.min(Math.max(t - now.n, 0), 1) : 1, standing: shown !== now, state, found, crossed, counted: tally.x.n + tally.p.n + crossed,
+      product, sigma: product && product * Math.sqrt(1 / (2 * tally.x.n) + 1 / (2 * tally.p.n)),
+      pair: { ...shown }, recent: { x: recent.x.slice(), p: recent.p.slice() },
+    };
+  }
+}
+return { LEAST, PASS, BOTH, pair, Pairs };
+})();
+
+// demos/epr.js
+const m_demos_epr_js = (() => {
+// The argument of Einstein, Podolsky and Rosen as they wrote it in 1935, with position and momentum and not with spins: one pair at a time, in the phase space
+// of the particle that nobody has touched. Colour is the phase of its wave function, and there is one only once the other particle has been measured.
+
+const { even, axes } = m_demos_kit_axes_js;
+const { css, phaseColour } = m_demos_kit_colour_js;
+const { STORY, choice, define, range } = m_demos_kit_define_js;
+const { SANS, count, disc, glow, pixels, polyline, signed } = m_demos_kit_draw_js;
+const { canvas } = m_demos_kit_pictures_js;
+const { BOTH, LEAST, PASS, Pairs } = m_demos_parts_epr_js;
+
+const SEEN = 2; // pairs shown each second at most; of more, one stands for a while
+const SOFTLY = 0.06; // of a pair's time, in which II's picture goes over to what is known
+
+const quantum = (p) => p.carry === "state";
+const same = (p) => p.check === "same";
+const entangled = (p) => p.source === "entangled";
+const paced = (p) => ({ ...p, every: Math.max(1, Math.ceil(p.rate / SEEN)) });
+/** II's own quantities, its place counted from where the pair's distance x₀ puts it. */
+const named = (of) => (of === "x" ? "x₂ − x₀" : "p₂");
+const width = (v) => v.toFixed(v < 0.0995 ? 3 : 2);
+const spread = (label, more) => range(label, [0.15, 1, 0.05], 0.25, { text: (v) => v.toFixed(2), ...more });
+
+const ARGUMENT = {
+  same: "Once the two have parted, ask particle I for its position or for its momentum. Either answer tells what the same question would find on particle II, which nobody has touched. So II must have had both all along, said Einstein, Podolsky and Rosen, and a wave function, which cannot say both, leaves something out.",
+  other: "One number for II is worked out from I, and the other is measured on II itself. Together they are sharper than any wave function allows. Yet they do not say what comes next: after its momentum has been measured, nothing holds II any more to the place that I told of.",
+  values: "Here each pair sets out with a position and a momentum for both particles, and a detector only reads them. The white dot is what II carries, and the question put to I does not move it. All results come out as before. This is a theory of the kind that the authors believed in, and for positions and momenta of these pairs it works.",
+  classical: "These two start close together, but are not entangled. Position still tells of position. Momentum tells nothing, and with that the argument is gone: the two predictions together are no sharper than one wave function can be.",
+};
+
+const it_ = define({
+  name: "epr",
+  title: "The EPR argument",
+  line: "Learn where a particle is, or how fast it goes, from another one far away.",
+  thumb: { from: 300, to: 304, seconds: 10, width: 520, params: { rate: 0.4 } },
+  shape: "full",
+  params: {
+    measure: choice("Measure on particle I", [["x", "Position"], ["p", "Momentum"], ["chance", "Either"]], "chance"),
+    check: choice("Then measure on particle II", [["same", "The same"], ["other", "The other one"]], "same"),
+    carry: choice("What particle II carries", [["state", "A quantum state"], ["values", "Both values from the start"]], "state", { look: true }),
+    rate: choice("Pairs each second", [[0.3, "One at a time"], [20, "20"], [1000, "1,000"]], 0.3),
+    source: choice("The pairs are", [["entangled", "Entangled"], ["classical", "Only close together"]], "entangled"),
+    dx: spread("Spread of the distance, x₂ − x₁"),
+    dp: spread("Spread of the total momentum, p₁ + p₂", { when: entangled }),
+    error: range("Error of each reading", [0, 1, 0.05], 0, { advanced: true, text: (v) => v.toFixed(2), note: "The standard error of every detector, in the units of the picture, for position and momentum alike. The square counts the errors on both sides. The cloud, which is II before it is measured, only has that of the reading on I. With the spreads at 0.25, the two predictions together stop beating a wave function at an error of about 0.5." }),
+  },
+  presets: {
+    "Nearly the paper's own state": { source: "entangled", dx: 0.15, dp: 0.15 },
+    "Hardly entangled": { source: "entangled", dx: 0.8, dp: 0.8 },
+  },
+  modes: "measure",
+  clock: { unit: "pairs", step: 0.1, pace: (p) => p.rate },
+  still: 300.62,
+  simulate: (p, more) => {
+    const run = new Pairs(paced(p), more);
+    run.set = (now, changed) => {
+      if (!changed.every((k) => ["measure", "check", "rate"].includes(k))) return false;
+      run.ask(paced(now));
+      return true;
+    };
+    return run;
+  },
+  readings: ({ counted, found, product, sigma, state }) => ({ pairs: counted, x: found.x.left, p: found.p.left, product, sigma, expected: state.product }),
+  pictures: {
+    stage: canvas(draw, {
+      label: "A source sends particle I to the left, where its position or its momentum is measured, and particle II to the right. Both are grey clouds until I is measured, and then II is a wave: a spike, or a long ripple. Below, position and momentum of particle II: a wide cloud that shrinks to an upright sliver when the position of I is read, and to a flat one when its momentum is. Beside it, how sharp each prediction is, against the curve below which no wave function can be.",
+    }),
+    chart: canvas(chart, { label: "Two pictures of the results, a dot for each pair: the position of II against that of I, along a rising line, and the momentum of II against that of I, along a falling line" }),
+  },
+  words: [
+    STORY,
+    "The curve on the other picture is the uncertainty relation. Any one wave function for II lies on it or above. What a position on I tells, and what a momentum on I tells, are each on or above it too. The two together lie far below.",
+  ],
+  tell: ({ found, product, sigma, state, counted }, p) => ({
+    story: !entangled(p) ? ARGUMENT.classical : !same(p) ? ARGUMENT.other : quantum(p) ? ARGUMENT.same : ARGUMENT.values,
+    figure: product && Math.min(found.x.n, found.p.n) > 4
+      ? [product.toFixed(3), `± ${sigma.toFixed(3)}, both predictions' errors multiplied. A wave function needs at least 0.5`]
+      : ["–", "both predictions' errors multiplied, once there are enough pairs. A wave function needs at least 0.5"],
+    key: "Dots: the last pairs that were asked the same on both sides. Lines: what a reading on I tells of II.",
+    rows: [
+      ["Pairs", count(counted)],
+      ...BOTH.map((of) => [
+        of === "x" ? "Position of II, off by" : "Momentum of II, off by",
+        `${found[of].left === null ? "–" : width(found[of].left)}, expected ${width(state[of].left)}`,
+      ]),
+      ["Product to expect", state.product.toFixed(3)],
+    ],
+  }),
+  notes: [
+    ["The argument, step by step", "First, what is real: if a quantity can be predicted with certainty without disturbing the system in any way, something real corresponds to it. Second, the pairs: from the position of I follows that of II, and from the momentum of I that of II. Third, the two no longer interact, so nothing done to I can change II. Hence both the position and the momentum of II are real. No wave function gives both, so the description by wave functions is not complete. That is all of it. The paper has no spins and no inequality."],
+    ["Their objection to themselves", "You can never have both predictions for one pair, because I is measured only once. The authors saw that. If only what is measured counted as real, they answered, then what is real about II would depend on what somebody does to I, far away. “No reasonable definition of reality could be expected to permit this.”"],
+    ["What Bohr answered", "In the same year, under the same title: nothing pushes particle II, but the choice made at I decides which predictions about II can be made at all, and so what can be said of it. The words “without in any way disturbing” are not clear, he wrote, and so the conclusion does not follow."],
+    ["What Bell added", "Values from the start give all the results here, because the Wigner function of these pairs is nowhere negative and can be read as odds for such values. So this lab cannot decide between the two stories. Other measurements can. With spins, as in the lab “Bell test”, no values from the start give the quantum results, and experiments side with quantum mechanics."],
+    ["What is not as in the paper", "The paper's pairs have exactly x₂ − x₁ = x₀ and p₁ + p₂ = 0. That state cannot be normalised, so here both have a small spread and predictions are nearly certain, not quite. The test with a product of errors is not in the paper either: Margaret Reid gave it in 1989, for laboratories."],
+    ["The waves at the top", "Before a measurement neither particle has a wave function of its own, only the pair has. So each is a grey cloud with some of the waves in it that the pair is a sum of, and each wave has a partner of the same length in the other cloud. Measuring I projects the pair on what was found, and leaves II with a wave function: a spike if it was a position, and if it was a momentum a long ripple, the shorter the larger the momentum. Colour is its phase. With “Both values from the start” the two are dots, since there each is somewhere."],
+    ["The numbers", "ħ is 1. Results are drawn from the quantum probabilities, and particle II is where the two are when they are measured, with x₀ taken off. The grey cloud is the Wigner function of II, given what is known. The thin lines are two standard errors to each side of what a reading on I tells. The small circle in the corner has the size of the smallest cloud that a wave function can make."],
+  ],
+});
+
+/** Where the flight goes, and the two squares: [x, y, side]. Side by side, or on a phone one above the other if that leaves them more room. */
+function place(w, h, { head, room }) {
+  const small = w < 620;
+  const gutter = small ? 14 : Math.min(40, 0.035 * w);
+  const top = head ? head + (small ? 2 : 6) : 8;
+  const flight = Math.min(68, Math.max(40, h * (small ? 0.09 : 0.12)));
+  const from = top + flight + 30;
+  const space = h - from - 36 - Math.max(room, 4);
+  const axis = 38;
+  const rows = 62; // between two that stand one above the other
+  const gap = axis + (small ? 14 : 34);
+  const side = Math.min(space, (w - 2 * gutter - axis - gap) / 2);
+  if (small && (space - rows) * 0.46 > side) {
+    const wide = w - 2 * gutter - axis;
+    const two = Math.min((space - rows) * 0.46, wide);
+    const one = Math.min(space - rows - two, wide);
+    return { small, gutter, beam: top + flight / 2, flight, state: [(w - one + axis - 10) / 2, from, one], plane: [(w - two + axis - 10) / 2, from + one + rows, two] };
+  }
+  const left = (w - 2 * side - gap + axis - 6) / 2;
+  const y = from + (space - side) / 2;
+  return { small, gutter, beam: top + flight / 2, flight, state: [left, y, side], plane: [left + side + gap, y, side] };
+}
+
+function draw(c, state) {
+  const { frame, params, theme, w, h } = state;
+  const at = place(w, h, { head: state.head ?? 0, room: state.room ?? 0 });
+  fly(c, state, at);
+  phaseSpace(c, state, at);
+  plane(c, frame, params, theme, at);
+}
+
+/** The source, the two particles and what was read of them. */
+function fly(c, state, { gutter, beam: y, flight, small }) {
+  const { frame, params, theme, w } = state;
+  const { going, standing, pair: { first, second } } = frame;
+  const box = small ? 30 : 36;
+  const [left, right] = [gutter + box, w - gutter - box];
+  const source = left + ((right - left) * PASS.first) / (PASS.first + PASS.second); // I has less far to go, so it is measured first
+  const size = { tall: flight / 2 - 3, wide: Math.min(76, 0.17 * (right - left)) };
+  polyline(c, [[left, y], [right, y]], theme.line, 1);
+  glow(c, source, y, 18, theme);
+  c.save();
+  c.beginPath();
+  c.rect(left, y - flight / 2 - 2, right - left, flight + 4);
+  c.clip();
+  [["I", left, PASS.first, first], ["II", right, PASS.second, second]].forEach(([name, end, when, read], i) => {
+    const s = standing ? 0.55 : Math.min(going / when, 1);
+    if (s === 1 || (standing && !i)) return;
+    const x = source + (end - source) * s;
+    if (quantum(params)) return i && first ? wave(c, frame, theme, x, y, size) : cloud(c, frame, params, theme, x, y, size, Math.min(s * 8, 1));
+    disc(c, x, y, 5, theme.strong);
+    c.textAlign = "center";
+    c.fillStyle = theme.ink;
+    c.fillText(name, x, y - 11);
+  });
+  c.restore();
+  [["I", gutter, first], ["II", right, second]].forEach(([name, x, read], i) => {
+    c.fillStyle = read ? theme.strong : theme.well;
+    c.fillRect(x, y - box / 2, box, box);
+    c.strokeStyle = read ? theme.strong : theme.rule;
+    c.lineWidth = 1.5;
+    c.strokeRect(x, y - box / 2, box, box);
+    c.textAlign = "center";
+    c.font = `600 ${small ? 14 : 16}px ${SANS}`;
+    c.fillStyle = read ? theme.paper : theme.soft;
+    c.fillText(read ? read.of : "?", x + box / 2, y + 5);
+    c.font = `13px ${SANS}`;
+    c.textAlign = i ? "right" : "left";
+    c.fillStyle = read ? theme.ink : theme.soft;
+    c.fillText(read ? `${i ? named(read.of) : `${read.of}₁`} = ${signed(read.value, 2)}` : `Particle ${name}`, i ? x + box : x, y + box / 2 + 15);
+  });
+  c.textAlign = "left";
+}
+
+const FINE = 1.25; // points between two places of a wave on its way
+/** Calls `f(place on the picture, place in the lab's units)` along a stretch of the way, far enough for a cloud to fade out. */
+const along = (frame, at, wide, f) => {
+  const reach = 2.7 * frame.state.x.true.size;
+  for (let d = -1.35 * wide; d <= 1.35 * wide; d += FINE) f(at + d, (d / wide) * reach);
+};
+/** A grey hill to both sides of the way, `high(x)` tall. */
+function hump(c, frame, at, y, wide, high, style) {
+  const [above, below] = [[], []];
+  along(frame, at, wide, (px, x) => {
+    above.push([px, y - high(x)]);
+    below.unshift([px, y + high(x)]);
+  });
+  c.beginPath();
+  [...above, ...below].forEach(([px, py], i) => c[i ? "lineTo" : "moveTo"](px, py));
+  c.closePath();
+  c.fillStyle = style;
+  c.fill();
+}
+/**
+ * A particle that has no wave function of its own yet: where it may be, and in it a few of the waves that the pair is a sum of, each of them with its partner in
+ * the other particle's cloud, of the same length and going the other way.
+ */
+function cloud(c, frame, params, theme, at, y, { tall, wide }, alpha) {
+  const { x: { true: { size } }, p: { true: { size: rate } } } = frame.state;
+  const hill = (x) => Math.exp(-((x / size) ** 2) / 4);
+  hump(c, frame, at, y, wide, (x) => tall * hill(x), theme.veil(0.13 * alpha));
+  if (!entangled(params)) return;
+  for (const p of [0.35, 0.8, 1.4]) {
+    const line = [];
+    along(frame, at, wide, (px, x) => line.push([px, y - 0.85 * tall * hill(x) * Math.cos(p * rate * x)]));
+    polyline(c, line, theme.veil(0.4 * alpha), 1);
+  }
+}
+/**
+ * II once I has been measured. The grey hill is where it may be, and the wave in it is ρ(x, x̄), II's density matrix out from its middle: the wave function
+ * itself if II has one, and shorter than the hill as far as it has none, such as after a reading with an error.
+ */
+function wave(c, frame, theme, at, y, { tall, wide }) {
+  const { x: [middle, spread], p: [turn, blur] } = known(frame);
+  const settled = Math.min((frame.going - PASS.first) / SOFTLY, 1);
+  const pure = LEAST / (spread * blur);
+  const strength = settled * Math.min(Math.max((pure - 0.1) / 0.5, 0), 1);
+  hump(c, frame, at, y, wide, (x) => tall * Math.exp(-(((x - middle) / spread) ** 2) / 4), theme.veil(0.13));
+  along(frame, at, wide, (px, x) => {
+    const u = x - middle;
+    const high = strength * tall * Math.exp(-((u / spread) ** 2) / 8 - ((u * blur) ** 2) / 2);
+    const [re, im] = [Math.cos(turn * u), Math.sin(turn * u)];
+    if (high * Math.abs(re) < 0.2) return;
+    c.fillStyle = css(phaseColour(re, im), theme.light ? 0.8 : 1);
+    c.fillRect(px - FINE / 2, re > 0 ? y - high * re : y, FINE + 0.6, high * Math.abs(re)); // a little over the next, so that no seam shows
+  });
+}
+
+/** What is known of II at this moment: the middle and the spread of its cloud, for x and p. */
+function known({ going, state, pair: { first } }) {
+  const wide = { x: [0, state.x.true.size], p: [0, state.p.true.size] };
+  if (!first) return wide;
+  const { of, told } = first;
+  const s = Math.min((going - PASS.first) / SOFTLY, 1);
+  const ease = s * s * (3 - 2 * s);
+  return { ...wide, [of]: [told * ease, wide[of][1] + (state[of].true.known - wide[of][1]) * ease] };
+}
+
+function phaseSpace(c, { frame, params, theme, keep, w }, { state: [x0, y0, side], small }) {
+  const { state, pair: { first, second, values, off } } = frame;
+  const carried = !quantum(params);
+  const reach = Math.max(2.4, 2.7 * Math.max(state.x.size, state.p.size));
+  const px = (v) => x0 + ((v + reach) / (2 * reach)) * side;
+  const py = (v) => y0 + ((reach - v) / (2 * reach)) * side;
+  const cloud = known(frame);
+  const fine = 128;
+  const shade = (of) => Float64Array.from({ length: fine }, (_, i) => Math.exp(-(((((2 * i + 1) / fine - 1) * reach - cloud[of][0]) / cloud[of][1]) ** 2) / 2));
+  pixels(c, {
+    width: fine, height: fine, at: [x0, y0, side, side], keep: (keep.cloud ??= {}),
+    fill: (out) => {
+      const [along, across] = [shade("x"), shade("p")];
+      const top = carried ? 0.4 : 0.7;
+      for (let j = 0, q = 0; j < fine; j++) {
+        for (let i = 0; i < fine; i++, q += 4) {
+          const s = top * along[i] * across[fine - 1 - j];
+          for (let k = 0; k < 3; k++) out[q + k] = Math.round(theme.tone(k, s));
+          out[q + 3] = 255;
+        }
+      }
+    },
+  });
+  const ticks = even(-reach, reach, side < 200 ? 4 : 6);
+  axes(c, theme, [x0, y0, side, side], { bottom: { at: px, ticks, name: "position of II, x₂ − x₀" }, left: { at: py, ticks, name: "momentum of II, p₂" } });
+
+  c.save();
+  c.beginPath();
+  c.rect(x0, y0, side, side);
+  c.clip();
+  // From where to where II will be found, two standard errors to each side.
+  const band = (of, middle, left, dash) => [-2, 2].forEach((k) => {
+    const v = middle + k * left;
+    polyline(c, of === "x" ? [[px(v), y0], [px(v), y0 + side]] : [[x0, py(v)], [x0 + side, py(v)]], theme.soft, 1, dash);
+  });
+  if (first) band(first.of, first.told, state[first.of].left, []);
+  if (carried && first) {
+    // With values of its own, what the other question would have told is as settled, though nobody asked.
+    const of = first.of === "x" ? "p" : "x";
+    band(of, state[of].slope * (values[of][0] + off[0]), state[of].left, [3, 5]);
+  }
+  if (second) {
+    const line = second.of === "x" ? [[px(second.value), y0], [px(second.value), y0 + side]] : [[x0, py(second.value)], [x0 + side, py(second.value)]];
+    polyline(c, line, theme.strong, 2);
+  }
+  // The least that a wave function fills, for its size: Δx·Δp = 1/2, drawn at one standard deviation.
+  const r = (Math.sqrt(LEAST) / (2 * reach)) * side;
+  c.beginPath();
+  c.arc(x0 + side - r - 8, y0 + side - r - 8, r, 0, 2 * Math.PI);
+  c.strokeStyle = theme.soft;
+  c.lineWidth = 1;
+  c.stroke();
+  c.restore();
+  if (carried) disc(c, px(values.x[1]), py(values.p[1]), 5, theme.strong, theme.paper, 2);
+
+  c.fillStyle = theme.ink;
+  c.textAlign = "left";
+  const told = first && `${named(first.of)} will be ${signed(first.told, 2)} ± ${width(state[first.of].left)}`;
+  c.fillText(!first ? "Particle II, before I is measured" : second && second.of !== first.of ? `From I: ${first.of}₂. On II: ${second.of}₂` : small || side < 300 ? told : `Known without touching II: ${told}`, x0, y0 - 9);
+}
+
+/** Δx against Δp for what can be known of II, with the curve that no wave function can go below. */
+function plane(c, { state, found, pair: { first }, product, sigma }, params, theme, { plane: [x0, y0, side] }) {
+  const reach = 1.22 * Math.max(state.x.size, state.p.size); // with room for errors
+  const px = (v) => x0 + (Math.min(v, reach) / reach) * side;
+  const py = (v) => y0 + side - (Math.min(v, reach) / reach) * side;
+  const curve = Array.from({ length: 81 }, (_, i) => {
+    const v = (LEAST / reach) * ((reach * reach) / LEAST) ** (i / 80);
+    return [px(v), py(LEAST / v)];
+  });
+  c.beginPath();
+  c.moveTo(x0, y0 + side);
+  c.lineTo(x0, y0);
+  for (const [x, y] of curve) c.lineTo(x, y);
+  c.lineTo(x0 + side, y0 + side);
+  c.closePath();
+  c.fillStyle = theme.veil(0.1);
+  c.fill();
+  polyline(c, curve, theme.ink, 1.5);
+  const ticks = even(0, reach, side < 200 ? 3 : 5);
+  axes(c, theme, [x0, y0, side, side], { bottom: { at: px, ticks, name: "Δx of II" }, left: { at: py, ticks, name: "Δp of II" } });
+
+  const [{ true: x }, { true: p }] = [state.x, state.p];
+  const corner = [px(x.known), py(p.known)];
+  const after = { x: [px(x.known), py(p.size)], p: [px(x.size), py(p.known)] };
+  const before = [px(x.size), py(p.size)];
+  polyline(c, [after.x, corner, after.p], theme.rule, 1, [3, 4]);
+  const mark = ([x, y], words, on, [dx, dy], align = "left") => {
+    disc(c, x, y, on ? 6 : 4, on ? theme.strong : theme.paper, on ? theme.strong : theme.soft, 1.5);
+    c.textAlign = align;
+    c.fillStyle = on ? theme.ink : theme.soft;
+    c.fillText(words, x + dx, y + dy);
+  };
+  const short = side < 260;
+  const idle = p.known > 0.95 * p.size && x.known < 0.8 * x.size; // the momentum of I tells nothing, so two of the marks are one, and the other two as well
+  const crowded = !idle && before[0] - corner[0] < 0.4 * side; // four marks in one place
+  const few = crowded || side < 200; // then only what is known now has its name
+  const names = idle ? ["", short ? "" : "x₁ known", "p₁ known, or nothing"]
+    : ["I not measured", ...(short ? ["x₁ known", "p₁ known"] : ["position of I known", "momentum of I known"])].map((it, i) => (few && i !== (first ? BOTH.indexOf(first.of) + 1 : 0) ? "" : it));
+  const edge = x0 + side - 6;
+  if (!idle) mark(before, names[0], !first, crowded ? [edge - before[0], -14] : [-9, -9], "right");
+  mark(after.x, names[1], first?.of === "x", crowded ? [edge - after.x[0], -14] : [10, 18], crowded ? "right" : "left");
+  mark(after.p, names[2], first?.of === "p" || (idle && !first), [edge - after.p[0], idle ? 22 : crowded ? 22 : short ? -14 : -26], "right");
+  // The two predictions together, as they turned out.
+  const seen = product ? [px(found.x.left), py(found.p.left)] : [px(state.x.left), py(state.p.left)];
+  if (product) {
+    const [ex, ep] = BOTH.map((of) => found[of].left / Math.sqrt(2 * found[of].n));
+    polyline(c, [[px(Math.max(found.x.left - ex, 0)), seen[1]], [px(found.x.left + ex), seen[1]]], theme.strong, 2);
+    polyline(c, [[seen[0], py(Math.max(found.p.left - ep, 0))], [seen[0], py(found.p.left + ep)]], theme.strong, 2);
+  }
+  c.strokeStyle = theme.strong;
+  c.lineWidth = 2;
+  c.strokeRect(seen[0] - 5, seen[1] - 5, 10, 10);
+  c.fillStyle = theme.ink;
+  c.textAlign = "left";
+  c.textAlign = crowded ? "right" : "left";
+  c.fillText(short ? "both" : "both predictions", seen[0] + (crowded ? -11 : 11), seen[1] - 7);
+  c.textAlign = "left";
+  const head = ["How sharp can II be? Shaded: too sharp for any wave function", "Shaded: too sharp for any wave function", "Shaded: no wave function", "How sharp is II?"];
+  c.fillText(head.find((it) => c.measureText(it).width < side + 6) ?? head.at(-1), x0, y0 - 9);
+}
+
+function chart(c, { frame: { recent, state }, theme, w, h }) {
+  const gap = 34;
+  const side = Math.min((w - gap - 34) / 2, h - 32);
+  BOTH.forEach((of, i) => {
+    const x0 = (w - 2 * side - gap + 24) / 2 + i * (side + gap);
+    const y0 = 4;
+    const reach = 3 * state[of].size;
+    const at = (v) => ((v + reach) / (2 * reach)) * side;
+    axes(c, theme, [x0, y0, side, side], {
+      bottom: { at: (v) => x0 + at(v), ticks: even(-reach, reach, 3), name: `${of}₁` },
+      left: { at: (v) => y0 + side - at(v), ticks: [], name: of === "x" ? "x₂ − x₀" : "p₂" },
+    });
+    c.save();
+    c.beginPath();
+    c.rect(x0, y0, side, side);
+    c.clip();
+    const { slope } = state[of];
+    polyline(c, [[x0, y0 + side - at(-reach * slope)], [x0 + side, y0 + side - at(reach * slope)]], theme.soft, 1);
+    c.fillStyle = theme.grain;
+    for (const [a, b] of recent[of]) c.fillRect(x0 + at(a) - 1, y0 + side - at(b) - 1, 2, 2);
+    c.restore();
+  });
+}
+return { default: it_ };
+})();
+
 // demos/eraser.js
 const m_demos_eraser_js = (() => {
 // A quantum eraser, one simulated pair at a time: every signal photon on the screen, and below it the same dots sorted by what
@@ -40793,7 +41305,8 @@ function opened(text) {
   if (!(at >= 1 && at <= 1e19)) throw new RangeError("gauge: the scale of the strengths has to be between 1 and 10¹⁹ GeV");
   return { name: String(given.name ?? "").slice(0, 60), group: given.group, fermions: given.fermions ?? {}, scalars: given.scalars ?? {}, start: { at, inverse } };
 }
-const file = (u) => JSON.stringify(u, null, 2);
+/** The universe as text, with fractions in lowest terms and strengths to six digits. */
+const file = (u) => JSON.stringify(u, (key, v) => (typeof v === "string" && /^-?\d+\/[1-9]\d*$/u.test(v) ? String(Fraction.of(v)) : typeof v === "number" ? Number(v.toPrecision(6)) : v), 2);
 
 // --- what there is to choose from -----------------------------------------------------------------------------------------------
 /** The smallest representation of a group, as a theory has it: its number of states, or its Dynkin labels where that would fit more than one. */
@@ -41124,7 +41637,8 @@ function dots(c, { reps, scalar }, first, x, y, w, h, colour) {
     }
   }
 }
-const SLIM = { "|": 0.2, "′": 0.24, "(": 0.33, ")": 0.33, ".": 0.25, ",": 0.25, "/": 0.28, " ": 0.25, i: 0.28, j: 0.28, "½": 0.75, "¼": 0.75, "+": 0.68, "−": 0.68, "=": 0.68, W: 0.94, ℓ: 0.42, "\u0304": 0, ᶜ: 0.3 };
+const MACRON = "\u0304";
+const SLIM = { "|": 0.2, "′": 0.24, "(": 0.33, ")": 0.33, ".": 0.25, ",": 0.25, "/": 0.28, " ": 0.25, i: 0.28, j: 0.28, "½": 0.75, "¼": 0.75, "+": 0.68, "−": 0.68, "=": 0.68, W: 0.94, ℓ: 0.42, ᶜ: 0.3 };
 /** How wide words are. A still has no letters to measure and takes all for equally wide, which is too rough for maths, so there each has its usual width in a serif. */
 function widthOf(c, text, size) {
   if (c.measureText("iiii").width !== c.measureText("WWWW").width) return c.measureText(text).width;
@@ -41140,12 +41654,19 @@ function maths(c, text, x, y, size, ink) {
     c.font = `${high}px ${SERIF}`;
     if (!key) at.x = max(at.x, at.up, at.down);
     const from = key ? at[key] : at.x;
-    const body = words.trimStart(); // an SVG drops a space at the start
+    const body = words.trimStart().normalize("NFD"); // an SVG drops a space at the start
     if (ink && body) {
       c.fillStyle = ink;
-      c.fillText(body, from + widthOf(c, " ", high) * (words.length - body.length), y + { up: -0.38, down: 0.2, undefined: 0 }[key] * size);
+      const [left, base] = [from + widthOf(c, " ", high) * (words.length - body.length), y + { up: -0.38, down: 0.2, undefined: 0 }[key] * size];
+      c.fillText(body.replaceAll(MACRON, ""), left, base);
+      for (let k = body.indexOf(MACRON); k > 0; k = body.indexOf(MACRON, k + 1)) { // a bar over a letter is drawn, as few fonts put it in the right place
+        const before = body.slice(0, k).replaceAll(MACRON, "");
+        const [end, wide] = [left + widthOf(c, before, high), widthOf(c, before.at(-1), high)];
+        const up = base - (/[a-ceg-jm-su-zνψφ]/u.test(before.at(-1)) ? 0.56 : 0.8) * high;
+        polyline(c, [[end - 0.9 * wide, up], [end, up]], ink, max(1, high / 16));
+      }
     }
-    const to = from + widthOf(c, words, high);
+    const to = from + widthOf(c, words.replaceAll(MACRON, ""), high);
     if (key) at[key] = to; else at.x = at.up = at.down = to;
   }
   return max(at.x, at.up, at.down) - x;
@@ -41613,7 +42134,7 @@ const hand = {
     }
     const scale = scaled(state).find((it) => inside(it.box, p));
     if (scale) tell(view, "weigh", scale.id === frame.weighed ? null : scale.id);
-    else if (frame.axis && p.x < on.map[0] + 170 && p.y > on.map[1] && p.y < on.map[1] + 24) tell(view, "axis");
+    else if (frame.axis && p.x < on.map[0] + 170 && p.y > on.map[1] && p.y < on.map[1] + 24) tell(view, "turnTo");
     else tell(view, "pick", null);
     return "loose";
   },
@@ -41958,7 +42479,14 @@ const m_demos_parts_universe_tools_js = (() => {
 // and the numbers and the file for those who want them. Plain elements, in the site's own style. Only the site calls this, so it is also what keeps a universe over a reload.
 
 const { GROUPS, FORCES_MOST, FIELDS, abelianOf, choices, fate, file, forceOf, isU1, latex, simpleOf } = m_demos_parts_universe_js;
+const { power } = m_demos_kit_axes_js;
 const { make, put, typing } = m_demos_kit_controls_js;
+
+/** 10^v with one digit, as 3 × 10¹⁶. */
+const energy = (v) => {
+  const [digit, e] = (10 ** (v - Math.floor(v))).toExponential(0).split("e").map(Number);
+  return `${digit} × ${power(Math.floor(v) + e)}`;
+};
 
 const SLOT = "qmkit-universe-made";
 const capital = (text) => text[0].toUpperCase() + text.slice(1);
@@ -42145,8 +42673,8 @@ function numbers(parent) {
     was = key;
     table(a, ["", ...forces.map((f) => f.short), "states", "copies"], fields.map((f) => [f.id, ...forces.map((k) => (k.abelian ? f.charges[k.name].text : f.reps.find((r) => r.force === k.name)?.text ?? "1")), String(f.dim), String(f.copies)]));
     table(b, ["", "sum", "from"], conditions.map((q) => [q.label, `${q.sum}${q.ok ? "" : q.kind === "global" ? ", odd" : ", not 0"}`, q.shares.map((s) => `${s.field} ${s.text}`).join(", ") || "nothing"]));
-    table(c, ["", "b", "1/α at the start", "infinite at"], forces.map((f) => [f.short, f.b, f.inverse.toFixed(2), [f.strong, f.landau].filter((v) => v !== null && Math.abs(v) < 99).map((v) => `10^${v.toFixed(1)} GeV`).join(", ") || "never"])
-      .concat(meet.map((m) => [`${forceOf(m.one).short} = ${forceOf(m.two).short}`, "", m.inverse.toFixed(1), `equal at 10^${m.log10.toFixed(1)} GeV`])));
+    table(c, ["", "b", "1/α at the start", "infinite at"], forces.map((f) => [f.short, f.b, f.inverse.toFixed(2), [f.strong, f.landau].filter((v) => v !== null && Math.abs(v) < 99).map((v) => `${energy(v)} GeV`).join(", ") || "never"])
+      .concat(meet.map((m) => [`${forceOf(m.one).short} = ${forceOf(m.two).short}`, "", m.inverse.toFixed(1), `equal at ${energy(m.log10)} GeV`])));
   };
 }
 function table(e, head, rows) {
@@ -42934,6 +43462,7 @@ const collapse = m_demos_collapse_js.default;
 const condensate = m_demos_condensate_js.default;
 const densityMatrix = m_demos_density_matrix_js.default;
 const eigenstates = m_demos_eigenstates_js.default;
+const epr = m_demos_epr_js.default;
 const eraser = m_demos_eraser_js.default;
 const feedbackCooling = m_demos_feedback_cooling_js.default;
 const fourierFlight = m_demos_fourier_flight_js.default;
@@ -42977,7 +43506,7 @@ const { know } = m_demos_kit_known_js;
 
 const demos = [
   tunnelling, doubleSlit, interpretations, pathIntegral, aharonovBohm, hofstadter, carpet, blochOscillations, cat, qubitDecoherence, collapse, hydrogen,
-  bloch, jaynesCummings, zeno, bell, eraser, ghost, hongOuMandel, referenceFrames, gravityEntanglement,
+  bloch, jaynesCummings, zeno, epr, bell, eraser, ghost, hongOuMandel, referenceFrames, gravityEntanglement,
   grover, shor, ionGate,
   hanburyBrownTwiss, condensate, calmCondensate, feedbackCooling, sternGerlach, squeezing, teleportation,
   sandbox, universe, eigenstates, fourierFlight, bowling, golf, galton, sculptor, catchElectron, interferometer, stirapCourier, topologicalConveyor, noughts, starlight, periodic,

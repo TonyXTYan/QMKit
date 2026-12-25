@@ -60,6 +60,7 @@ step "2D steps on the GPU";             node tests/js/webgpu.test.mjs   # on a G
 step "Formulas proved in lean/";        QMKIT_STRICT=1 "$venv/bin/python" lean/bridge/compare.py
 step "Feedback, derived with SymPy";    "$venv/bin/python" tests/symbolic/monitor.py; "$venv/bin/python" tests/symbolic/feedback.py
 step "Quantum fluid, derived with SymPy"; "$venv/bin/python" tests/symbolic/fluid.py
+step "The EPR argument, derived with SymPy"; "$venv/bin/python" tests/symbolic/epr.py
 step "Hofstadter butterfly, derived with SymPy"; "$venv/bin/python" tests/symbolic/hofstadter.py
 step "Gauge theories";                  node tests/js/gauge.test.mjs; "$venv/bin/python" tests/symbolic/gauge.py
 step "Benchmark: all tracks agree";     "$venv/bin/python" tools/bench.py run --tracks "python,js,wasm,rust,rust-python${WEBGPU_MODULE:+,webgpu}" --rounds 1 --repeats 1 --warmups 0 --min-ms 0

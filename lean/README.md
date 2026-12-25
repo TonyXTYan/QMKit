@@ -5,7 +5,7 @@ needs Lean: not the library, not the site, not `tools/check_all.sh`. Lean and Ma
 
 ## What is proved
 
-These are the main statements about the time step, the grid, the solvers, feedback, the fluid and four labs, and gauge theories. Those about the rest of the library are in [`coverage.md`](coverage.md). Everything is about the formulas, in exact arithmetic except for the search for levels, with no `sorry` and no axioms beyond Lean's three standard ones.
+These are the main statements about the time step, the grid, the solvers, feedback, the fluid and four labs, and gauge theories. Those about the rest of the library are in [`coverage.md`](coverage.md), and those about Feynman diagrams, from the symmetries up to the rates, in [`standard-model.md`](standard-model.md). Everything is about the formulas, in exact arithmetic except for the search for levels, with no `sorry` and no axioms beyond Lean's three standard ones.
 
 | Statement | Lean | Used by |
 |---|---|---|
