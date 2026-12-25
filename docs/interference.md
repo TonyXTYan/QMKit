@@ -364,3 +364,106 @@ FramesPurity[seen]                                (* 0.354 *)
 ```
 
 A purity of 1/2 would be two sharp places. It is lower because A is a little blurred in each of them, and hands that blur to all it sees. Superposition and entanglement depend on who looks. The distances, and their probabilities, do not.
+
+### A clock at two heights
+
+[the same lab, with `part=clock`](https://tonyxtyan.github.io/QMKit/embed/reference-frames/?part=clock)
+
+The page works out six published schemes, picked with `scheme`. This first one, `held`, has the idea in its plainest form.
+
+A clock is a frame for time, and it can be in two places as well. Gravity makes a clock that is higher by $\Delta h$ run faster by the share $g \Delta h / c^2$. So one that is held for a time $T$ at two heights at once gets entangled with its own height:
+
+```math
+\frac{1}{\sqrt 2} \Big( |\text{low}\rangle |\tau\rangle + e^{i \varphi} |\text{high}\rangle |\tau + \Delta\tau\rangle \Big),
+\qquad \Delta\tau = \frac{g \Delta h}{c^2} T
+```
+
+When the two paths are joined, the contrast of the fringe is how much the two clocks still look alike, $V = |\langle \tau | \tau + \Delta\tau \rangle|$. For two levels at a frequency $f$, half in each, that is
+
+```math
+V = |\cos(\pi f \Delta\tau)|
+```
+
+It is gone once the hands point opposite ways, and back once they meet again. The best possible look at the clock could tell its heights apart by $D = \sqrt{1 - V^2}$. This is the proposal of [Zych, Costa, Pikovski and Brukner (2011)](https://arxiv.org/abs/1105.4531). The moves up and down are taken to be alike on both paths, and to cancel.
+
+Two phases are easily mixed up here:
+
+- **The whole atom's phase**, $m g \Delta h T / \hbar$, moves the fringe. For strontium at 10 m it turns 21 billion times a second. A potential in flat space, with one time for all, gives the same phase, so by itself it is no sign of slowed time.
+- **The clock's lead**, $f \Delta\tau$, is 0.47 of a turn in that second, and it takes the contrast. In other words, a level that is higher by $E$ is heavier by $E/c^2$, so its phase runs a little faster. Each level keeps a whole fringe, and the two slide out of step.
+
+What ticks sets how high and how long it has to be. The first fading needs $`\Delta h \, T = c^2 / 2 g f`$:
+
+| Clock | $f$ | First gone at |
+|---|---|---|
+| Strontium, ¹S₀ to ³P₀ | 429 THz | 10.7 m × s |
+| Helium, 2³S₁ to 2¹S₀ | 193 THz | 23.8 m × s, but the upper level lives for 20 ms |
+| Thorium-229, its nucleus | 2020 THz | 2.27 m × s |
+| Caesium, its microwave line | 9.19 GHz | 498,000 m × s |
+
+Atoms have been in two places [54 cm apart for about a second](https://www.doi.org/10.1038/NATURE16155), and [for 70 s](https://arxiv.org/abs/2210.07289) at a far smaller distance. The fading itself has so far been [imitated with magnetic fields](https://arxiv.org/abs/1505.05765) in place of gravity.
+
+**Fading for good.** With many parts, each at a rate of its own, $V$ is a product with one factor for each part. It falls like a bell curve, and in practice never comes back. [Pikovski, Zych, Costa and Brukner (2015)](https://arxiv.org/abs/1311.1095) work that out for the heat in a whole object. Whether it explains why large things look classical has been disputed. [Bonder, Okon and Sudarsky](https://arxiv.org/abs/1507.05320) object that a laboratory falling with the object has no gravity to blame. [The authors' answer](https://arxiv.org/abs/1508.03296) is that a laboratory that is held up, like one in a rocket, does see the time differ. On the page the parts' rates are spread evenly between a half and one and a half times the clock's, and all start half in each level.
+
+**The picture.** Space is upwards and time to the right. The back is painted with the phase that a clock at rest there would show, and the pink lines join equal readings. They fan out, because higher clocks tick faster. The clock's own paths run through that in the same colours, with a dial for each at the present moment. Real hands turn some 10¹⁴ times a second, so far fewer turns are drawn. How far one hand is ahead is to scale, and where that is too little to see, the picture says how many times larger it is drawn.
+
+#### Falling, and started on the way
+
+`scheme=falling`, after [Roura (2020)](https://arxiv.org/abs/1810.06744). In a uniform field, the arms of an atom interferometer whose atoms fall freely [gain no lead](https://arxiv.org/abs/1905.09102), however high one is above the other. What the clock gains, the lasers that join the arms take back. Roura's way out is to start the clock in flight, with a flash that comes at the same laboratory time $t_i$ on both arms, a distance $\Delta z$ apart. What is left goes by the time from the start to the top of the flight:
+
+```math
+\Delta\tau = \frac{g \Delta z}{c^2} (t_\text{top} - t_i)
+```
+
+This moves the fringes of the two levels apart by $2 \pi f \Delta\tau$. For strontium at 1 cm that is 3 mrad for each second, so it is a small shift between two fringes, not a fading. Two runs with different starts give the redshift. "Seen from the clock" is the falling frame. There is no gravity there, both arms are at rest, and the flash comes at a tilt, since the laboratory is moving. The tilt is the same $\Delta\tau$.
+
+#### One twin travels
+
+`scheme=twin`, after [Loriani and others (2019)](https://arxiv.org/abs/1905.09102). This needs no height. One arm stays, the other is kicked away and back twice, at a speed $v = \hbar k / m$. Moving clocks run slow, so with legs of a time $T$ the traveller falls behind by
+
+```math
+\Delta\tau = 4 T \, \frac{v^2}{2 c^2} = 2 \Big( \frac{\hbar k}{m c} \Big)^2 T
+```
+
+With strontium, 1200 steps of two photons and $T = 325$ ms, nearly all of the contrast goes. With 580 steps and 350 ms, a tenth does. If both arms travel in turn, as in the usual interferometer with three pulses, they come home with the same age, and nothing fades (`route=both`).
+
+#### One clock in three places
+
+`scheme=three`, after [Covey, Pikovski and Borregaard (2025)](https://arxiv.org/abs/2502.12954). One ytterbium clock is shared by three stations, one above the other, in the state $(|100\rangle + |010\rangle + |001\rangle)/\sqrt 3$. Joined again, one of three answers has the chance
+
+```math
+P = \frac{2}{3} + \frac{1}{9} \big( \cos \theta_{12} + \cos \theta_{23} + \cos \theta_{13} \big)
+```
+
+where each pair of places gives a beat. Steps of 1 km give 57 Hz for neighbours. If gravity were the same all the way up, the lower pair and the upper pair would beat alike. It gets weaker with height, by the bend of spacetime, so the two slip apart at
+
+```math
+\Delta f = f \, \frac{2 G M}{c^2} \, \frac{d^2}{r (r + d) (r + 2 d)} \approx 0.018 \text{ Hz}
+```
+
+and the sum of the two swells and fades as $`|\cos(\pi \Delta f \, t)|`$. Here `contrast` is that. This is the one scheme of the six where a push of a rocket would not do the same.
+
+#### A photon in two fibres
+
+`scheme=photon`, after [Zych, Costa, Pikovski, Ralph and Brukner (2012)](https://arxiv.org/abs/1206.0965). A photon has no hand, but when it arrives tells the time. In two fibres of length $l$, one $h$ above the other, the upper half comes out earlier by $\Delta\tau = g h l / c^3$, for light at the speed it has in empty space. For a pulse of width $t_\perp$,
+
+```math
+V = \exp\big( -(\Delta\tau / t_\perp)^2 \big)
+```
+
+A pulse passes once and does not come round again, so nor does the fringe. Here $\sqrt{1 - V^2}$ is for the best possible measurement of the pulse. The moment of arrival alone tells less: at $\Delta\tau = t_\perp$ it is 0.84, against 0.93. The sizes are far off: with 1 km between the fibres, a pulse of 5 fs needs some 14,000 km of each.
+
+#### One squeezed ion
+
+`scheme=ion`, after [Sorci, Foo, Leibfried, Sanner and Pikovski (2026)](https://arxiv.org/abs/2509.09573). One aluminium ion sits in one trap, with no second path and no height. But a squeezed state has many speeds at once, and so many rates of time. Its upper level is heavier by $E / c^2$, so in phase space the cloud that belongs to it turns a little slower. After a time $t$ the two clouds are at an angle $`x = (E / m c^2) \, \omega t / 2`$, and for a squeezing $r$ their overlap is
+
+```math
+V = \big( \cos^2 x + \cosh^2(2r) \sin^2 x \big)^{-1/4}
+```
+
+At $r = 2.26$ and 20 MHz, 6% is gone after a second. When $x = \pi$ the clouds lie on each other again.
+
+#### What it does and does not show
+
+**Is it quantum gravity?** No. The field is a fixed, weak one from general relativity, and only the clock is quantum. In most of the schemes a uniform push does the same, and two of them need no gravity. A fringe that fades this way would show that one clock can live through two amounts of time at once. Whether gravity itself can be in two states at once is another question.
+
+**The clock as the frame.** By its own account the clock shows one time, and it is the laboratory that is at two heights with a clock that shows two times. "Seen from" on the page swaps the two accounts, to first order in $g \Delta h / c^2$ and for an ideal clock. That is a relabelling, like the jump above. The fringe is what the laboratory measures, so it is the same in both. [Castro-Ruiz, Giacomini, Belenchia and Brukner (2020)](https://arxiv.org/abs/1908.10165) work out such changes of frame for clocks that also pull on one another, which this does not do.

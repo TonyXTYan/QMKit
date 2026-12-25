@@ -1,10 +1,13 @@
 // Two particles and a laboratory, described from the lab, then from one particle, then from the other. The state is only relabelled.
+// Its other part is a clock that lives through two amounts of time at once: parts/clock-schemes.js and parts/clock-picture.js.
 
 import { qm } from "./kit/qm.js";
 import { css, phaseColour } from "./kit/colour.js";
 import { STORY, choice, define, range } from "./kit/define.js";
 import { SANS, count, disc, pixels, polyline } from "./kit/draw.js";
 import { canvas } from "./kit/pictures.js";
+import { chart as fringe, draw as drawClock } from "./parts/clock-picture.js";
+import { CLOCKS, ClockRun, readings as readClock, tell as tellClock } from "./parts/clock-schemes.js";
 
 const GRID = { n: 160, length: 20 }; // of the state itself, on which every number is worked out
 const VIEW = 6; // half the width of the pictures
@@ -102,6 +105,10 @@ export class Frames {
 
 const WHO = ["the lab", "A", "B"];
 const AXES = [["A", "B"], ["B", "lab"], ["lab", "A"]];
+const jump = (p) => p.part !== "clock";
+const clock = (p) => p.part === "clock";
+const is = (...schemes) => (p) => clock(p) && schemes.includes(p.scheme);
+const jumped = ({ at, terms, distance }) => ({ frame: at, schmidtLab: terms[0], schmidtA: terms[1], schmidtB: terms[2], distanceLab: distance[0].mean, distanceA: distance[1].mean });
 const metres = (v) => v.toFixed(2).replace("-", "−");
 
 export default define({
@@ -110,26 +117,47 @@ export default define({
   line: "Seen from a particle in two places, the laboratory is what is in two places.",
   thumb: { from: 0, to: 3, seconds: 8, fade: 0, width: 520 },
   params: {
-    state: choice("The state, as the lab puts it", [["split", "A in two places"], ["together", "A and B two places, together"], ["both", "Each in two places"]], "split"),
-    separation: range("Between the two places", [1, 4, 0.1], 3, { text: (v) => v.toFixed(1) }),
-    phase: range("Phase between them", [0, 360, 5], 120, { text: (v) => `${Math.round(v)}°` }),
-    sharp: range("Spread of A round each place", [0.12, 0.5, 0.01], 0.13, { text: (v) => v.toFixed(2) }),
-    wide: range("Spread of B round each place", [0.12, 0.5, 0.01], 0.3, { text: (v) => v.toFixed(2) }),
-    samples: range("Measurements of the distance, by each", [100, 100000, 100], SAMPLES, { advanced: true, whole: true, log: true, text: count }),
+    part: choice("What to look at", [["jump", "Whose place is zero"], ["clock", "One clock, two times"]], "jump"),
+    state: choice("The state, as the lab puts it", [["split", "A in two places"], ["together", "A and B two places, together"], ["both", "Each in two places"]], "split", { when: jump }),
+    separation: range("Between the two places", [1, 4, 0.1], 3, { when: jump, text: (v) => v.toFixed(1) }),
+    phase: range("Phase between them", [0, 360, 5], 120, { when: jump, text: (v) => `${Math.round(v)}°` }),
+    sharp: range("Spread of A round each place", [0.12, 0.5, 0.01], 0.13, { when: jump, text: (v) => v.toFixed(2) }),
+    wide: range("Spread of B round each place", [0.12, 0.5, 0.01], 0.3, { when: jump, text: (v) => v.toFixed(2) }),
+    samples: range("Measurements of the distance, by each", [100, 100000, 100], SAMPLES, { when: jump, advanced: true, whole: true, log: true, text: count }),
+    scheme: choice("How", [["held", "Held at two heights"], ["falling", "Falling"], ["twin", "Twins"], ["three", "In three places"], ["photon", "A photon"], ["ion", "A squeezed ion"]], "held", { when: clock }),
+    seen: choice("Seen from", [["lab", "The lab"], ["clock", "The clock"]], "lab", { when: is("held", "falling"), look: true }),
+    tick: choice("What ticks", Object.entries(CLOCKS).map(([id, { name }]) => [id, name]), "strontium", { when: is("held", "falling") }),
+    height: range("From one height to the other", [0.1, 100, 0.1], 10, { when: is("held"), log: true, exact: true, unit: "m", text: (v) => `${+v.toPrecision(3)} m` }),
+    clocks: range("Ticking parts in it", [1, 1000, 1], 1, { when: is("held"), whole: true, log: true, text: count }),
+    start: range("The clock is started after", [0, 2, 0.01], 0.4, { when: is("falling"), text: (v) => `${v.toFixed(2)} s` }),
+    gap: range("From one path to the other", [0.01, 1, 0.01], 0.1, { when: is("falling"), log: true, text: (v) => (v < 0.995 ? `${Math.round(100 * v)} cm` : "1 m") }),
+    route: choice("Who travels", [["one", "One twin"], ["both", "Both, in turn"]], "one", { when: is("twin") }),
+    kick: range("Kick, in steps of two photons", [10, 3000, 10], 1200, { when: is("twin"), log: true, whole: true, text: count }),
+    leg: range("Time out, and the same back", [0.05, 1, 0.005], 0.325, { when: is("twin"), text: (v) => `${Math.round(1000 * v)} ms` }),
+    apart: range("From each place to the next", [0.1, 10, 0.1], 1, { when: is("three"), log: true, text: (v) => `${+v.toPrecision(2)} km` }),
+    fibre: range("Length of each fibre", [1000, 40000, 100], 20000, { when: is("photon"), log: true, text: (v) => `${count(Math.round(v))} km` }),
+    rise: range("One fibre above the other", [10, 10000, 10], 1000, { when: is("photon"), log: true, text: (v) => `${count(Math.round(v))} m` }),
+    pulse: range("Width of the pulse", [2, 20, 0.5], 5, { when: is("photon"), text: (v) => `${+v.toFixed(1)} fs` }),
+    squeeze: range("Squeezing", [0, 3, 0.02], 2.26, { when: is("ion"), text: (v) => v.toFixed(2) }),
+    trap: range("The trap turns it", [1, 50, 1], 20, { when: is("ion"), text: (v) => `${Math.round(v)} million times a second` }),
+    upper: range("Share in the upper level", [0, 100, 1], 50, { when: is("held"), advanced: true, text: (v) => `${Math.round(v)}%`, note: "Half in each level is a hand that is as sharp as two levels allow. All in one level is no clock at all." }),
+    gravity: range("Gravity", [0, 25, 0.01], 9.81, { when: is("held"), advanced: true, exact: true, unit: "m/s²", text: (v) => `${v.toFixed(2)} m/s²`, note: "9.81 on Earth, 1.62 on the Moon. A rocket that pushes this hard does the same." }),
   },
-  clock: { unit: "jumps", end: 3, rest: 0, pace: () => 0.3 },
+  clock: { unit: "jumps or seconds", end: 3, rest: 0, pace: (p, run) => (clock(p) ? run.end / 16 : 0.3) },
   still: 1.2,
-  scrub: { label: "Jump: lab, A, B, lab", step: 0.01, text: (t) => `${WHO[Math.round(eased(t)) % 3]}'s view` },
-  simulate: (p, { random }) => new Frames(p, { random }),
-  readings: ({ at, terms, distance }) => ({ frame: at, schmidtLab: terms[0], schmidtA: terms[1], schmidtB: terms[2], distanceLab: distance[0].mean, distanceA: distance[1].mean }),
+  scrub: { label: "How far along", step: 0.001, text: (t, p) => (clock(p) ? `after ${t < 1 ? `${Math.round(1000 * t)} ms` : `${+t.toPrecision(3)} s`}` : `${WHO[Math.round(eased(t)) % 3]}'s view`) },
+  simulate: (p, { random }) => (clock(p) ? new ClockRun(p) : new Frames(p, { random })),
+  readings: (frame) => (frame.part === "clock" ? readClock(frame) : jumped(frame)),
 
   pictures: {
-    stage: canvas(draw, { label: "On the left the joint wavefunction of the two bodies being described. On the right the same three bodies on a line, seen from the lab, from A and from B." }),
-    chart: canvas(chart, { label: "Distance from A to B, measured in the lab and measured by A" }),
+    stage: canvas((c, state) => (state.frame.part === "clock" ? drawClock : draw)(c, state), { label: "On the left the joint wavefunction of the two bodies being described. On the right the same three bodies on a line, seen from the lab, from A and from B. Or one clock on two paths through space and time, painted in the colours of its phase, with the fringe that comes out and how strong that is over time." }),
+    chart: canvas((c, state) => (state.frame.part === "clock" ? fringe : chart)(c, state), { label: "Distance from A to B, measured in the lab and measured by A. Or the fringe that the one clock on two paths gives" }),
   },
 
-  words: [STORY, "Only distances between bodies mean anything here, so A may call itself the origin just as well as the lab may. If A is in two places for the lab, then the lab is in two places for A."],
-  tell: ({ at, resting, terms, distance, s }, p) => {
+  words: [STORY, "Only distances between bodies mean anything here, so A may call itself the origin just as well as the lab may. If A is in two places for the lab, then the lab is in two places for A.", "A clock is a frame for time. One clock on two paths at once can live through two amounts of time, because gravity slows the lower one, or speed the faster one. Six published ways of doing that are here, each with its numbers."],
+  tell: (frame, p) => {
+    if (frame.part === "clock") return tellClock(frame, p);
+    const { terms, distance, s } = frame;
     const { samples } = p;
     const near = Math.round(s) % 3;
     const k = terms[near];
@@ -163,8 +191,14 @@ export default define({
   },
   notes: [
     ["The jump", "From the lab to A, the state ψ(x_A, x_B) becomes ψ(−q_lab, q_B − q_lab), where q is a position as A gives it. This is the transformation of Giacomini, Castro-Ruiz and Brukner, Nature Communications 10, 494 (2019), and it keeps every probability. Three jumps lead back to the start. The slide in between is only there for the eye to follow."],
-    ["What it assumes", "Only distances matter, along one line and at one moment. Each body can carry a frame without taking up space, and only position is handed over: no velocity, no turning, no clocks. The lab is treated as a quantum body like the others."],
+    ["What the jump assumes", "Only distances matter, along one line and at one moment. Each body can carry a frame without taking up space, and only position is handed over: no velocity, no turning, no clocks. The lab is treated as a quantum body like the others."],
     ["Entangled terms", "This is one over the purity of either body, which counts the products needed to write the state. Entanglement is a statement about a split into two parts, and the lab splits the world into A and B, while A splits it into B and the lab. A frame that is itself a little spread out passes its spread on to all it sees, so the counts are not whole numbers."],
+    ["One clock, two times", "A clock that is higher by Δh runs faster by the share g Δh/c², about 10⁻¹⁵ for ten metres. If one clock lives through two amounts of time at once, its hand shows two readings, and that tells its paths apart. So the fringe fades, by |cos(π × lead in turns)| for a clock of two levels. The six schemes are published ones, by Zych and others (2011 and 2012), Roura (2020), Loriani and others (2019), Covey, Pikovski and Borregaard (2025) and Sorci and others (2026). The guide has their formulas, and the settings start near their numbers."],
+    ["How it is painted", "Upwards is place, and time runs to the right. The colours in the back are what clocks at rest there would show, and each pink line joins equal readings. Real hands turn some 10¹⁴ times a second, so far fewer turns are drawn, but how far one hand is ahead is to scale unless the picture says how much larger it is drawn. With three places, the turns that go evenly with height are left out, so that only the bend shows. For the ion, the fast turning that both clouds share is left out."],
+    ["Is this quantum gravity?", "No, though it comes close. Gravity here is a fixed, weak field from general relativity, and only the clock is quantum. A lab in a rocket that pushes as hard would find the same, except with three places, where the weakening of gravity with height counts. The twins and the ion need no gravity at all. What such a fringe would show is that one clock can live through two amounts of time at once. Whether gravity itself can be in two states at once is a further question."],
+    ["Two phases, one fringe", "The whole atom's phase turns some 10¹⁰ times faster than the hand's lead, because it goes by all of the atom's mass. That only moves the fringe, and a potential without any slowing of time would do the same. The fading comes from the small difference in mass between the two levels, E/c². Each level by itself keeps a whole fringe, and the two slide out of step."],
+    ["The clock as a frame", "In the jump, A calls its own place zero. A clock can do the same with time: by its own account it shows one time, and the lab's clock shows two. As with the jump, that is another description of the same state. The fringe is something the lab measures, so it has to be the same in both. The picture goes by the readings of an ideal clock, and does not work out the state of a whole lab."],
+    ["Has anyone done it?", "Not with gravity itself. In 2015 Margalit and others imitated the fading on an atom chip, with magnetic fields in place of gravity (Science 349, 1205). Atoms have been in two places 54 cm apart for about a second, and strontium held at two heights needs height times time to reach 10.7 m × s. The photon would need far more fibre than light gets through today. The ion needs only one trap, and strong squeezing."],
   ],
 });
 
