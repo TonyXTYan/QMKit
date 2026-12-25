@@ -19,6 +19,9 @@ const STYLE = `
 :where(.qmkit-buttons) { position: absolute; left: 12px; right: 12px; bottom: 12px; display: flex; flex-wrap: wrap; gap: 8px; pointer-events: none; }
 :where(.qmkit-buttons button) { pointer-events: auto; min-height: 44px; padding: 0 16px; font: 15px ${PLAIN}; color: inherit; background: none; border: 1px solid currentcolor; border-radius: 6px; cursor: pointer; }
 :where(.qmkit-buttons.qmkit-tools) { top: 12px; bottom: auto; }
+:where(.qmkit-buttons.qmkit-line) { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+:where(.qmkit-line button) { flex: none; white-space: nowrap; }
+@media (max-width: 560px) { :where(.qmkit-buttons.qmkit-line) { gap: 3px; } :where(.qmkit-line button) { flex: 1 0 auto; padding: 0 3px; font-size: 13px; } }
 :where(.qmkit-buttons button[aria-pressed="true"], .qmkit-buttons button.qmkit-main) { color: var(--qmkit-paper); background: var(--qmkit-ink); }
 :where(.qmkit-buttons button:disabled) { opacity: 0.4; cursor: default; }
 :where(.qmkit-buttons button.qmkit-hold) { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
@@ -777,7 +780,8 @@ export class View {
 /** The buttons a demo has, on its picture. */
 function buttons(view, box, signal, heard) {
   const { demo } = view;
-  const row = make("div", "qmkit-buttons", box);
+  const line = view.demo.compact ? " qmkit-line" : ""; // always one row, which scrolls sideways if it has to
+  const row = make("div", `qmkit-buttons${line}`, box);
   const add = (text, press, parent = row) => {
     const b = make("button", "", parent, text);
     b.type = "button";
@@ -787,7 +791,7 @@ function buttons(view, box, signal, heard) {
   let top = null;
   const bar = () => {
     if (!top) {
-      top = make("div", "qmkit-buttons qmkit-tools", box);
+      top = make("div", `qmkit-buttons qmkit-tools${line}`, box);
       top.setAttribute("role", "group");
       top.setAttribute("aria-label", demo.params[demo.modes].label);
     }

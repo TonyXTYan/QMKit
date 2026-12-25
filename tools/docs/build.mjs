@@ -59,11 +59,13 @@ export const CONTENTS = [
     ["interpretations", "docs/interpretations.md", "Four stories of one slit"],
     ["collapse", "docs/collapse.md", "Quantum or collapse"],
     ["epr", "docs/epr.md", "The EPR argument of 1935"],
+    ["quantum-pool", "docs/quantum-pool.md", "Quantum pool"],
     ["gravity-entanglement", "docs/gravity-entanglement.md", "Entangled by gravity"],
     ["fourier-flight", "docs/fourier-flight.md", "Fourier flight"],
     ["stirap-courier", "docs/stirap-courier.md", "Quantum Courier"],
     ["topological-conveyor", "docs/topological-conveyor.md", "Topological conveyor"],
     ["hofstadter", "docs/hofstadter.md", "Hofstadter butterfly"],
+    ["standard-model", "docs/standard-model.md", "Standard Model diagrams"],
   ]],
   ["Reference", [
     ["api", "spec/api.md", "API"],
