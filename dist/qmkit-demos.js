@@ -24297,7 +24297,7 @@ function layout({ w, h, room, params }) {
   const gap = [columns === 2 ? Math.min(44, Math.max(14, 0.045 * w)) : 0, stacked ? 8 : 16];
   // Many worlds alone has room below for all branches together.
   const alone = shown.length === 1 && shown[0][0] === "many-worlds" && bottom - head > 250;
-  const below = alone ? Math.min(Math.max(0.4 * (bottom - head), 120), 260) : 0;
+  const below = alone ? Math.min(Math.max(0.4 * (bottom - head), Math.min(w <= 700 ? 176 : 130, 0.55 * (bottom - head))), 260) : 0;
   const [wide, tall] = [(w - 2 * gutter - gap[0] * (columns - 1)) / columns, (bottom - head - below - gap[1] * (rows - 1)) / rows];
   return {
     gutter, head, below: alone && [gutter, bottom - below + 16, w - 2 * gutter, below - 16],
