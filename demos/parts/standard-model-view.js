@@ -1,0 +1,551 @@
+// The four pictures of the Standard Model lab, and what a hand can do on them. What they show is worked out in demos/standard-model.js.
+
+import { css, phaseColour } from "../kit/colour.js";
+import { axes, decades, even, legend, power, ratios } from "../kit/axes.js";
+import { SANS, disc, polyline } from "../kit/draw.js";
+import { FERMIONS, PARTICLES, SECTORS, VERTICES, charges, kindOf, vertexOf } from "./standard-model.js";
+import { moved, reachOut } from "./feynman-sandbox.js";
+import { drawBoard, drawVertex, formula, geometry, lettered, letters, sidesOf, under } from "./diagram-picture.js";
+
+const { PI, abs, ceil, floor, hypot, log10, max, min } = Math;
+const clamp = (v) => min(max(v, 0), 1);
+const ease = (v) => clamp(v) ** 2 * (3 - 2 * clamp(v));
+const inside = (p, [x, y, w, h]) => p.x >= x && p.x <= x + w && p.y >= y && p.y <= y + h;
+const words = (c, text, x, y, colour, { size = 12, align = "left", bold = false } = {}) => {
+  c.font = `${bold ? "600 " : ""}${size}px ${SANS}`;
+  c.fillStyle = colour;
+  c.textAlign = align;
+  c.fillText(text, x, y);
+  c.textAlign = "left";
+};
+/** Words on several lines, no wider than `wide`. Returns where the next line would be. */
+function lines(c, text, x, y, wide, colour, { size = 12, most = 9, lead = 1.4 } = {}) {
+  c.font = `${size}px ${SANS}`;
+  let row = "";
+  let n = 0;
+  const put = () => {
+    if (n < most) words(c, row, x, y + n * size * lead, colour, { size });
+    n++;
+  };
+  for (const word of text.split(" ")) {
+    const next = row ? `${row} ${word}` : word;
+    if (row && c.measureText(next).width > wide) {
+      put();
+      row = word;
+    } else row = next;
+  }
+  if (row) put();
+  return y + n * size * lead;
+}
+/** The part of the stage that no button covers. */
+const room = ({ w, h, head = 0, room: low = 0 }) => [0, (head || 0) + 6, w, h - (head || 0) - (low || 0) - 12];
+
+// --- the sandbox ----------------------------------------------------------------------------------------------------------------
+/** Where things stand in the sandbox: the diagrams found along the top, the board, and the tray of vertices along the bottom. */
+export function sandboxPlaces(state) {
+  const [x, y, w, h] = room(state);
+  const { slots } = state.frame;
+  const small = h < 280; // on a slide
+  const across = small || w >= 830 ? 19 : w >= 430 ? 10 : 7;
+  const rows = ceil(VERTICES.length / across);
+  const cell = [(w - 16) / across, small ? 24 : min(48, max(34, (0.34 * h) / rows))];
+  const tray = [x + 8, y + h - rows * cell[1], w - 16, rows * cell[1]];
+  const shelf = slots && !small ? min(64, 0.17 * h) : 0;
+  const wide = slots ? min((w - 16) / slots, 1.55 * shelf + 8) : 0;
+  const board = [x + 8, y + (shelf ? shelf + 8 : 0), w - 16, h - (shelf ? shelf + 8 : 0) - tray[3] - (small ? 6 : 14)];
+  return { across, rows, cell, tray, shelf: [x + (w - slots * wide) / 2, y, slots * wide, shelf], wide, board };
+}
+const inner = ([x, y, w, h]) => [x, y + 10, w, h - 20];
+const cellAt = (p, { tray, cell, across }) => {
+  if (!inside(p, tray)) return null;
+  const i = floor((p.y - tray[1]) / cell[1]) * across + min(floor((p.x - tray[0]) / cell[0]), across - 1);
+  return VERTICES[i]?.id ?? null;
+};
+/** A point of the picture as a place on the board. */
+const placeOn = (p, [x, y, w, h]) => ({ x: clamp((p.x - x - 34) / (w - 68)), y: clamp((p.y - y) / h) });
+
+function sandbox(c, state) {
+  const { frame, theme, t, keep, hands, still } = state;
+  const it = sandboxPlaces(state);
+  const phase = still ? 0.2 : t * 0.7;
+  // The diagrams of this reaction, found or still to find
+  for (let i = 0; i < frame.slots && it.shelf[3]; i++) {
+    const [x, y, , h] = it.shelf;
+    const box = [x + i * it.wide + 3, y, it.wide - 6, h];
+    const has = frame.found.includes(i) || frame.given.includes(i);
+    const fresh = frame.done?.index === i;
+    c.strokeStyle = fresh ? theme.strong : has ? theme.rule : theme.line;
+    c.lineWidth = fresh ? 1.8 : 1;
+    c.strokeRect(...box);
+    if (has) drawBoard(c, geometry(frame.stamps[i], [box[0] + 2, box[1] + 3, box[2] - 4, box[3] - 6], { size: 0.5, named: false }), theme, { names: false, colour: frame.found.includes(i) ? theme.ink : theme.rule });
+    else words(c, "?", box[0] + box[2] / 2, box[1] + box[3] / 2 + 6, theme.rule, { size: 16, align: "center" });
+  }
+  // The board
+  const [bx, by, bw, bh] = it.board;
+  c.strokeStyle = theme.line;
+  c.lineWidth = 1;
+  c.strokeRect(bx, by, bw, bh);
+  words(c, "time →", bx + bw / 2, by + bh - 7, theme.rule, { size: 11, align: "center" });
+  const hold = hands ? keep.hold : null;
+  let board = frame.board;
+  let offered = 0;
+  if (hold?.offer) {
+    board = hold.offer.board;
+    offered = hold.offer.joined;
+  }
+  const geo = geometry(board, inner(it.board));
+  const glow = frame.done ? ease(min((t - frame.done.at) / 0.25, 1)) : 0;
+  drawBoard(c, geo, theme, { phase, offered, sides: hold?.offer ? sidesOf(geo) : frame.sides, colour: glow > 0.5 ? theme.strong : theme.ink });
+  if (glow) for (const v of board.vertices) disc(c, ...geo.at[v.id], 4.5 + 9 * glow, null, theme.veil(0.8 * (1 - glow) + 0.15), 2);
+  if (hold?.end) {
+    const from = geo.ends.find((e) => e.end.join() === hold.end.join());
+    if (from) polyline(c, [from.tip, [hold.x, hold.y]], theme.strong, 1.5, [4, 4]);
+    disc(c, hold.x, hold.y, 6, null, theme.strong, 1.5);
+  }
+  if (!board.vertices.length && !hold) {
+    const [mx, my] = [bx + bw / 2, by + bh / 2];
+    words(c, frame.slots ? "Drag a vertex up here, to where the lines should meet" : "Drag vertices up here and join their ends", mx, my, theme.soft, { size: 14, align: "center" });
+  }
+  if (frame.note && !frame.done) {
+    c.fillStyle = theme.sheer(0.75);
+    lines(c, frame.note, bx + 12, by + 18, bw - 24, theme.strong, { size: 13, most: 3 });
+  }
+  if (frame.fly && !still) { // a vertex that goes back to where it came from
+    const u = ease((t - frame.fly.at) / 0.4);
+    const cell = trayCell(frame.fly.kind, it);
+    if (u < 1) drawVertex(c, frame.fly.kind, [bx + 34 + frame.fly.x * (bw - 68) + u * (cell[0] + it.cell[0] / 2 - bx - 34 - frame.fly.x * (bw - 68)), by + frame.fly.y * bh + u * (cell[1] + it.cell[1] / 2 - by - frame.fly.y * bh)], 34 - 16 * u, theme, { size: 0.8, colour: theme.soft });
+  }
+  // The tray
+  VERTICES.forEach((v) => {
+    const [x, y] = trayCell(v.id, it);
+    const on = hold?.kind === v.id;
+    c.strokeStyle = on ? theme.strong : theme.line;
+    c.lineWidth = 1;
+    c.strokeRect(x + 1.5, y + 1.5, it.cell[0] - 3, it.cell[1] - 3);
+    const long = min(0.34 * it.cell[0], 0.36 * it.cell[1] - 1);
+    const high = it.cell[1] > 40;
+    drawVertex(c, v.id, [x + it.cell[0] / 2, y + it.cell[1] / 2 - (high ? 5 : 0)], high ? long * 0.92 : long, theme, { size: 0.42, colour: on ? theme.strong : theme.ink });
+    if (high) words(c, v.name, x + it.cell[0] / 2, y + it.cell[1] - 6, theme.soft, { size: 9.5, align: "center" });
+  });
+}
+const trayCell = (id, { tray, cell, across }) => {
+  const i = VERTICES.findIndex((v) => v.id === id);
+  return [tray[0] + (i % across) * cell[0], tray[1] + floor(i / across) * cell[1]];
+};
+
+// --- the processes --------------------------------------------------------------------------------------------------------------
+export function processPlaces(state) {
+  const [x, y, w, h] = room(state);
+  const n = state.frame.cards.length;
+  const wide = w > 1.15 * h && (w >= 560 || h < 300);
+  const arrows = state.frame.arrows && h >= 300 ? 1 : 0;
+  if (wide) {
+    const left = min(0.46 * w, 520);
+    const cols = n <= 2 ? n : n <= 4 ? 2 : 3;
+    const rows = ceil(n / cols);
+    const top = arrows ? 0.6 * h : h;
+    const cell = [(left - 8) / cols, min((top - 18) / rows, 0.72 * ((left - 8) / cols))];
+    return { cards: [x + 8, y + 18], cols, cell, arrows: [x + 8, y + 18 + rows * cell[1] + 26, left - 12, h - rows * cell[1] - 48], chart: [x + left + 14, y, w - left - 24, h], wide };
+  }
+  const cols = n <= 3 ? n : n === 4 ? 4 : ceil(n / 2);
+  const rows = ceil(n / cols);
+  const cell = [(w - 16) / cols, min(0.7 * ((w - 16) / cols), (0.34 * h) / rows)];
+  const under = y + 16 + rows * cell[1];
+  const low = arrows ? 0.27 * h : 0;
+  return { cards: [x + 8, y + 16], cols, cell, arrows: [x + 8, under + 22, w - 16, low - 22], chart: [x + 4, under + low + 4, w - 12, y + h - under - low - 4], wide };
+}
+const cardAt = (i, { cards, cols, cell }) => [cards[0] + (i % cols) * cell[0], cards[1] + floor(i / cols) * cell[1], cell[0] - 6, cell[1] - 6];
+const tint = ([re, im], theme) => css(phaseColour(re, im), theme.light ? 0.62 : 1);
+
+function processes(c, state) {
+  const { frame, theme, t, still } = state;
+  const it = processPlaces(state);
+  const phase = still ? 0.2 : t * 0.7;
+  words(c, frame.heading, it.cards[0], it.cards[1] - 6, theme.soft);
+  frame.cards.forEach((board, i) => {
+    const box = cardAt(i, it);
+    const on = frame.on[i];
+    c.strokeStyle = on ? theme.rule : theme.line;
+    c.lineWidth = 1;
+    c.strokeRect(...box);
+    const size = clamp(min(box[2] / 210, box[3] / 130)) * 0.4 + 0.42;
+    const label = frame.captions?.[i];
+    const geo = place(board, [box[0] + 3, box[1] + 5, box[2] - 6, box[3] - 10 - (label ? 13 : 0)], size);
+    drawBoard(c, geo, theme, { phase, colour: on ? theme.ink : theme.line, loose: false, names: box[2] > 92, inner: !board.quiet });
+    if (label && box[3] > 46) words(c, label, box[0] + box[2] / 2, box[1] + box[3] - 6, on ? theme.soft : theme.rule, { size: 11, align: "center" });
+  });
+  if (frame.arrows && it.arrows[3] > 40) chain(c, it.arrows, frame, theme);
+  state.plot(c, it.chart, theme);
+}
+/** A board with places of its own for its outer lines, or in the usual way. */
+function place(board, box, size) {
+  if (!board.places) return geometry(board, box, { size, named: box[2] > 84 });
+  const vertices = [...board.vertices];
+  return geometry({ ...board, vertices }, box, { size, named: true, places: board.places });
+}
+
+/** The arrows of all diagrams, end to end, and their sum. */
+export function chain(c, [x, y, w, h], { arrows, on, names }, theme, { title = true, empty = "No diagram is left." } = {}) {
+  if (title) words(c, "Their arrows, end to end", x, y - 8, theme.soft);
+  const pts = [[0, 0]];
+  arrows.forEach(([re, im], i) => on[i] && pts.push([pts.at(-1)[0] + re, pts.at(-1)[1] + im]));
+  const every = arrows.reduce((s, [re, im]) => s + hypot(re, im), 0);
+  if (pts.length < 2 || !every) return words(c, empty, x + w / 2, y + h / 2, theme.soft, { align: "center" });
+  const [xs, ys] = [pts.map((p) => p[0]), pts.map((p) => p[1])];
+  const [x0, x1, y0, y1] = [min(...xs), max(...xs), min(...ys), max(...ys)];
+  // Arrows along one line would cover each other, so each stands a little below the last.
+  const flat = y1 - y0 < 0.12 * (x1 - x0);
+  const n = pts.length - 1;
+  const shown = arrows.map((a, i) => [a, i]).filter(([, i]) => on[i]);
+  const step = flat ? min((h - 26) / (n + 1), 26) : 0;
+  const side = flat ? 14 + 6.4 * max(...shown.map(([, i]) => names[i].length), 3) : 30; // for the names
+  const scale = min((w - side - 8) / max(x1 - x0, 1e-300), flat ? Infinity : (h - 24) / max(y1 - y0, 1e-300));
+  const at = ([a, b], k) => [x + (w - side) / 2 + (a - (x0 + x1) / 2) * scale, y + h / 2 - (b - (y0 + y1) / 2) * scale + (flat ? (k - (n - 1) / 2 - 0.5) * step : 0)];
+  shown.forEach(([a, i], k) => {
+    const [p, q] = [at(pts[k], k), at(pts[k + 1], k)];
+    const long = hypot(q[0] - p[0], q[1] - p[1]);
+    if (flat && k) polyline(c, [at(pts[k], k - 1), p], theme.line, 1);
+    if (long > 1.5) arrow(c, p, q, tint(a, theme), 2.5);
+    if (long > 16 || flat) words(c, names[i], flat ? max(p[0], q[0]) + 7 : (p[0] + q[0]) / 2 + 6, flat ? p[1] + 4 : (p[1] + q[1]) / 2 - 7, long < 1.5 ? theme.rule : theme.soft, { size: 11 });
+  });
+  const [p, q] = [at([0, 0], n), at(pts.at(-1), n)];
+  if (flat) polyline(c, [at(pts.at(-1), n - 1), q], theme.line, 1);
+  if (hypot(q[0] - p[0], q[1] - p[1]) > 1.5) arrow(c, p, q, theme.strong, 3.2);
+  else disc(c, ...p, 2.5, theme.strong);
+  if (flat) words(c, "sum", max(p[0], q[0]) + 7, p[1] + 4, theme.ink, { size: 11 });
+}
+function arrow(c, [x0, y0], [x1, y1], colour, wide) {
+  const l = hypot(x1 - x0, y1 - y0);
+  const [ux, uy] = [(x1 - x0) / l, (y1 - y0) / l];
+  const head = min(11, 0.6 * l);
+  polyline(c, [[x0, y0], [x1 - 0.8 * head * ux, y1 - 0.8 * head * uy]], colour, wide);
+  c.beginPath();
+  c.moveTo(x1, y1);
+  c.lineTo(x1 - head * ux - 0.45 * head * uy, y1 - head * uy + 0.45 * head * ux);
+  c.lineTo(x1 - head * ux + 0.45 * head * uy, y1 - head * uy - 0.45 * head * ux);
+  c.closePath();
+  c.fillStyle = colour;
+  c.fill();
+}
+
+/** More points between those of a curve, so that it bends smoothly on logarithmic axes: a cubic through them that never overshoots. */
+export function smooth(points, more = 5) {
+  const p = points.filter(([, y]) => y > 0).map(([x, y]) => [log10(x), log10(y)]);
+  const n = p.length;
+  if (n < 3) return points;
+  const slope = p.slice(1).map((q, i) => (q[1] - p[i][1]) / (q[0] - p[i][0]));
+  const m = p.map((_, i) => {
+    if (i === 0 || i === n - 1) return slope[min(i, n - 2)];
+    const [a, b] = [slope[i - 1], slope[i]];
+    if (a * b <= 0) return 0;
+    const [h, k] = [p[i][0] - p[i - 1][0], p[i + 1][0] - p[i][0]];
+    return (3 * (h + k)) / ((2 * k + h) / a + (k + 2 * h) / b);
+  });
+  return [...slope.flatMap((_, i) => Array.from({ length: more }, (__, j) => {
+    const u = j / more;
+    const h = p[i + 1][0] - p[i][0];
+    const y = (1 + 2 * u) * (1 - u) ** 2 * p[i][1] + u * (1 - u) ** 2 * h * m[i] + u * u * (3 - 2 * u) * p[i + 1][1] + u * u * (u - 1) * h * m[i + 1];
+    return [10 ** (p[i][0] + u * h), 10 ** y];
+  })), points.filter(([, y]) => y > 0).at(-1)];
+}
+/**
+ * A chart in a rectangle. `x` and `y` are { from, to, name, log }, `curves` a list of { points, colour, width, dash, name }, `dots` of [x, y, error], and `mark` an x that a line
+ * is drawn at, with `value` a dot on it. `names` are put over or under curves, near an x called `end`.
+ */
+export function chart(c, [x, y, w, h], theme, { x: across, y: up, curves, dots = [], mark = null, value = null, names = null }) {
+  c.font = `11px ${SANS}`;
+  const box = [x + 50, y + 22, w - 62, h - 60];
+  const scale = ({ from, to, log }, a, long) => (log ? (v) => a + ((log10(max(v, 1e-300)) - log10(from)) / (log10(to) - log10(from))) * long : (v) => a + ((v - from) / (to - from)) * long);
+  const X = scale(across, box[0], box[2]);
+  const Y = scale(up, box[1] + box[3], -box[3]);
+  const ticks = (a, long) => {
+    if (a.ticks) return a.ticks;
+    if (!a.log) return even(a.from, a.to, long > 250 ? 5 : 3);
+    const n = log10(a.to / a.from);
+    if (n < 2.4 && a.from >= 0.01) return ratios(a.from, a.to).filter(([v]) => n < 1.6 || /^[15]/.test(v.toExponential()));
+    const [p, q] = [ceil(log10(a.from) - 1e-9), floor(log10(a.to) + 1e-9)];
+    const every = ceil((q - p + 1) / (long > 250 ? 7 : 5));
+    return decades(p, q).filter((_, i) => i % every === 0).map(([v]) => [v, abs(log10(v)) < 3.5 && a.plain ? String(+v.toPrecision(2)) : power(Math.round(log10(v)))]);
+  };
+  axes(c, theme, box, { bottom: { at: X, ticks: ticks(across, box[2]), name: across.name }, left: { at: Y, ticks: ticks(up, box[3]), name: up.name } });
+  c.save();
+  c.beginPath();
+  c.rect(...box);
+  c.clip();
+  if (mark !== null) polyline(c, [[X(mark), box[1]], [X(mark), box[1] + box[3]]], theme.soft, 1, [3, 4]);
+  for (const { points, colour, width = 2, dash = [] } of curves) {
+    const p = points.filter(([, v]) => Number.isFinite(v) && (!up.log || v > 0));
+    if (p.length > 1) polyline(c, p.map(([a, b]) => [X(a), min(max(Y(b), box[1] - 50), box[1] + box[3] + 50)]), colour, width, dash);
+  }
+  for (const [a, b, e] of dots) {
+    if (e) polyline(c, [[X(a), Y(b + e)], [X(a), Y(max(b - e, up.log ? up.from : -Infinity))]], theme.ink, 1.2);
+    disc(c, X(a), Y(b), 2.8, theme.paper, theme.ink, 1.4);
+  }
+  if (value !== null && mark !== null && (!up.log || value > 0)) disc(c, X(mark), Y(value), 4.5, theme.strong);
+  c.restore();
+  for (const { points, end, up: high, colour, name } of names ?? []) {
+    const [a, b] = points.reduce((p, q) => (abs(q[0] - end) < abs(p[0] - end) ? q : p));
+    words(c, name, X(a), Y(b) + (high ? -7 : 15), colour, { size: 11, align: "center" });
+  }
+  const named = curves.filter((k) => k.name);
+  c.font = `11px ${SANS}`;
+  if (named.length) legend(c, theme, named.map((k) => [k.name, k.colour, k.width ?? 2, k.dash ?? []]), [box[0], y + 13, box[2] + 10]);
+  return { X, Y, box };
+}
+
+// --- the vertices ---------------------------------------------------------------------------------------------------------------
+export function galleryPlaces(state) {
+  const [x, y, w, h] = room(state);
+  if (h < 300) return { cells: [], wide: false, sheet: [x + 8, y, w - 16, h] }; // no room for more than the one that is picked
+  const wide = w > 1.15 * h && w >= 560;
+  const rows = Object.keys(SECTORS).map((s) => VERTICES.filter((v) => v.sector === s));
+  const grid = wide ? [x + 8, y, 0.5 * w - 8, h] : [x + 8, y, w - 16, 0.5 * h];
+  const cell = [grid[2] / 7, (grid[3] - 5 * 15) / 5];
+  const cells = rows.flatMap((list, r) => list.map((v, i) => [v.id, [grid[0] + i * cell[0], grid[1] + r * (cell[1] + 15) + 14, cell[0] - 4, cell[1] - 2]]));
+  return { grid, cell, cells, wide, sheet: wide ? [x + 0.53 * w, y, 0.47 * w - 10, h] : [x + 8, y + 0.52 * h, w - 16, 0.48 * h] };
+}
+function vertices(c, state) {
+  const { frame, params, theme, t, still } = state;
+  const it = galleryPlaces(state);
+  const phase = still ? 0.2 : t * 0.7;
+  if (it.grid) Object.values(SECTORS).forEach((name, r) => words(c, name, it.grid[0], it.grid[1] + r * (it.cell[1] + 15) + 10, theme.soft, { size: 11 }));
+  for (const [id, [x, y, w, h]] of it.cells) {
+    const on = id === params.vertex;
+    c.strokeStyle = on ? theme.strong : theme.line;
+    c.lineWidth = on ? 1.6 : 1;
+    c.strokeRect(x, y, w, h);
+    drawVertex(c, id, [x + w / 2, y + h / 2], min(0.36 * w, 0.38 * h), theme, { size: 0.42 + 0.2 * clamp((h - 40) / 40), colour: on ? theme.strong : theme.ink });
+  }
+  // The one that is picked, with what its lines carry
+  const [x, y, w, h] = it.sheet;
+  const { line } = frame;
+  const v = vertexOf(params.vertex);
+  const beside = !it.wide;
+  const said = [["Rule", v.rule], ["In the Lagrangian", v.term]];
+  const rowsHigh = (line.length + 2) * 18;
+  const below = said.length * (beside ? 21 : 44) + 6;
+  const picture = beside ? [x, y, 0.42 * w, h - below] : [x, y, w, max(h - rowsHigh - below - 14, 90)];
+  drawVertex(c, v.id, [picture[0] + picture[2] / 2, picture[1] + picture[3] / 2], min(0.32 * picture[2], 0.36 * picture[3], 110), theme, { line, phase, size: beside ? 0.8 : 1 });
+  const from = beside ? [x + 0.46 * w, y + 14, 0.54 * w] : [x + 0.04 * w, y + picture[3] + 6, 0.92 * w];
+  said.forEach(([name, text], i) => {
+    const down = y + h - below + (beside ? 21 * i + 16 : 44 * i + 16);
+    words(c, name, beside ? x : from[0] + 0.04 * from[2], down, theme.soft, { size: 11 });
+    if (beside) formula(c, text, x + 100, down, { size: 14, colour: theme.strong, align: "left", most: w - 104 });
+    else formula(c, text, from[0] + 0.04 * from[2], down + 22, { size: 17, colour: theme.strong, align: "left", most: 0.94 * from[2] });
+  });
+  const cols = ["enters", "charge", "B", "L", "colour"];
+  const at = (i) => from[0] + (i ? 0.28 + 0.16 * i : 0.04) * from[2];
+  cols.forEach((name, i) => words(c, name, at(i), from[1] + 4, theme.soft, { size: 11, align: i ? "center" : "left" }));
+  const third = (q) => (abs(q) < 1e-9 ? "0" : `${q > 0 ? "+" : "−"}${abs(abs(q) - 1) < 1e-9 ? "1" : `${Math.round(3 * abs(q))}/3`}`);
+  const tone = { 1: "–", 3: "colour", "-3": "anti", 8: "both" };
+  line.forEach((code, r) => {
+    const q = charges(code);
+    const high = from[1] + 24 + 18 * r;
+    lettered(c, letters(code), at(0) + 4, high - 4, { size: 15, colour: theme.ink, align: "left" });
+    [third(q.Q), third(q.B), third(q.L), tone[q.colour]].forEach((s, i) => words(c, s, at(i + 1), high, theme.ink, { size: 12, align: "center" }));
+  });
+  const end = from[1] + 24 + 18 * line.length;
+  polyline(c, [[from[0], end - 12], [from[0] + from[2], end - 12]], theme.rule, 1);
+  ["together", ...["Q", "B", "L"].map((k) => third(line.reduce((s, code) => s + charges(code)[k], 0))), "none"].forEach((s, i) => words(c, s, at(i), end + 3, theme.strong, { size: 12, align: i ? "center" : "left" }));
+}
+
+// --- the particles --------------------------------------------------------------------------------------------------------------
+const GRID = [["u", "c", "t", "g"], ["d", "s", "b", "A"], ["ve", "vm", "vt", "Z"], ["e", "m", "l", "W"]];
+export function tablePlaces(state) {
+  const [x, y, w, h] = room(state);
+  const small = h < 300;
+  const wide = w > 1.15 * h && (w >= 560 || small);
+  const box = wide ? [x + 8, y + 16, 0.56 * w - 8, h - 20] : [x + 8, y + 16, w - 16, 0.56 * h - 16];
+  const cell = [box[2] / 5, box[3] / 4];
+  const cells = GRID.flatMap((row, r) => row.map((id, i) => [id, [box[0] + i * cell[0], box[1] + r * cell[1], cell[0] - 5, cell[1] - 5]]));
+  cells.push(["H", [box[0] + 4 * cell[0], box[1] + 1.5 * cell[1], cell[0] - 5, cell[1] - 5]]);
+  return { cells, cell, box, wide, small, sheet: wide ? [x + 0.59 * w, y, 0.41 * w - 10, h] : [x + 8, y + 0.58 * h, w - 16, 0.42 * h] };
+}
+export const meets = (id) => new Set(VERTICES.filter((v) => v.legs.length === 3).flatMap((v) => v.lines).filter((l) => l.some((code) => kindOf(code).id === id)).flatMap((l) => {
+  const rest = l.map((code) => kindOf(code).id);
+  rest.splice(rest.indexOf(id), 1);
+  return rest;
+}));
+export const massOf = (m) => (m === 0 ? "none" : m < 1e-3 ? `${(1e6 * m).toPrecision(3)} keV` : m < 1 ? `${+(1e3 * m).toPrecision(3)} MeV` : `${+m.toPrecision(4)} GeV`);
+/** The vertices with three lines that a particle has, each with it in one of its places. */
+export const ofParticle = (id) => VERTICES.filter((v) => v.legs.length === 3).flatMap((v) => {
+  const line = v.lines.find((l) => l.some((code) => kindOf(code).id === id));
+  return line ? [[v.id, line]] : [];
+});
+export function stampPlaces(state) {
+  const { sheet: [x, y, w, h], wide, small } = tablePlaces(state);
+  if (small) return [];
+  const list = ofParticle(state.params.particle);
+  const top = wide ? y + 152 : y + 8;
+  const [left, across] = wide ? [x, w] : [x + 0.44 * w, 0.56 * w];
+  const cols = min(3, list.length);
+  const rows = ceil(list.length / 3);
+  const cell = [across / 3, min((y + h - top) / rows, 96)];
+  return list.map(([id, line], i) => [id, line, [left + (i % 3) * cell[0] + ((3 - cols) * cell[0]) / 2, top + floor(i / 3) * cell[1], cell[0] - 5, cell[1] - 5]]);
+}
+function particles(c, state) {
+  const { params, theme } = state;
+  const it = tablePlaces(state);
+  const near = meets(params.particle);
+  ["first", "second", "third", "forces"].forEach((s, i) => words(c, s, it.box[0] + (i + 0.5) * it.cell[0] - 2, it.box[1] - 6, theme.soft, { size: 11, align: "center" }));
+  for (const [id, [x, y, w, h]] of it.cells) {
+    const p = kindOf(id);
+    const on = id === params.particle;
+    const lit = on || near.has(id);
+    if (on) {
+      c.fillStyle = theme.well;
+      c.fillRect(x, y, w, h);
+    }
+    c.strokeStyle = on ? theme.strong : lit ? theme.soft : theme.line;
+    c.lineWidth = on ? 2 : 1;
+    c.strokeRect(x, y, w, h);
+    const colour = lit ? theme.ink : theme.rule;
+    const big = min(30, 0.42 * h);
+    lettered(c, p.spin === 1 / 2 && p.kind === "lepton" ? p.name : letters(id === "W" ? "W" : id), x + w / 2, y + h / 2 - (h > 52 ? 8 : 2), { size: big, colour: on ? theme.strong : colour });
+    if (h > 52) words(c, massOf(p.mass), x + w / 2, y + h - 9, lit ? theme.soft : theme.rule, { size: min(11, 0.135 * w), align: "center" });
+  }
+  // The one that is picked
+  const p = kindOf(params.particle);
+  const [x, y, w] = it.sheet;
+  const rows = [["Charge", p.id === "W" ? "+1 or −1" : p.Q ? `${p.Q > 0 ? "+" : "−"}${abs(p.Q) === 1 ? "1" : `${Math.round(3 * abs(p.Q))}/3`}` : "0"], ["Mass", massOf(p.mass)], ["Spin", p.spin === 1 / 2 ? "½" : String(p.spin)], ["Colours", p.colours === 1 ? "none" : String(p.colours)]];
+  if (p.spin === 1 / 2) rows.push([it.small || !it.wide ? "T₃" : "Weak charge T₃", `${p.T3 > 0 ? "+½" : "−½"}${it.wide ? ", left hand only" : ""}`]);
+  else if (p.id === "H") rows.push(["Meets itself", "yes"]);
+  else rows.push(["Meets itself", p.id === "g" ? "yes" : p.id === "W" ? "yes" : "no"]);
+  lettered(c, p.kind === "lepton" ? p.name : letters(p.id === "W" ? "W" : p.id), x + 14, y + 22, { size: 30, colour: theme.strong });
+  words(c, NAMES[p.id], x + 40, y + 26, theme.ink, { size: 14 });
+  rows.forEach(([k, s], i) => {
+    words(c, k, x, y + 56 + 18 * i, theme.soft);
+    words(c, s, x + (it.wide && !it.small ? 104 : 74), y + 56 + 18 * i, theme.ink);
+  });
+  if (it.wide && !it.small) words(c, "Its vertices with three lines", x, y + 146, theme.soft, { size: 11 });
+  for (const [id, line, [a, b, wd, hi]] of stampPlaces(state)) {
+    c.strokeStyle = theme.line;
+    c.lineWidth = 1;
+    c.strokeRect(a, b, wd, hi);
+    drawVertex(c, id, [a + wd / 2, b + hi / 2], min(0.27 * wd, 0.3 * hi), theme, { line: hi > 54 && wd > 100 ? line : null, size: 0.6 });
+  }
+}
+export const NAMES = {
+  u: "up quark", d: "down quark", c: "charm quark", s: "strange quark", t: "top quark", b: "bottom quark", e: "electron", m: "muon", l: "tau", ve: "electron neutrino", vm: "muon neutrino", vt: "tau neutrino",
+  g: "gluon", A: "photon", Z: "Z boson", W: "W boson", H: "Higgs boson",
+};
+/** All masses on one axis, in the panel. */
+export function masses(c, { params, w, h, theme }) {
+  const list = PARTICLES.filter((p) => p.mass);
+  const X = (m) => 14 + ((log10(m) + 3.6) / 6.1) * (w - 28);
+  const base = h - 20;
+  polyline(c, [[8, base], [w - 8, base]], theme.rule, 1);
+  for (const [v, s] of [[1e-3, "1 MeV"], [1, "1 GeV"], [100, "100"]]) {
+    polyline(c, [[X(v), base], [X(v), base + 4]], theme.rule, 1);
+    words(c, s, X(v), h - 5, theme.soft, { size: 10, align: "center" });
+  }
+  const last = [];
+  for (const p of [...list].sort((a, b) => a.mass - b.mass)) {
+    const at = X(p.mass);
+    let row = 0;
+    while (last[row] > at - 15) row++;
+    last[row] = at;
+    const on = p.id === params.particle;
+    const y = base - 9 - 15 * row;
+    polyline(c, [[at, base], [at, y + 7]], on ? theme.strong : theme.line, 1);
+    lettered(c, p.kind === "lepton" ? p.name : letters(p.id === "W" ? "W" : p.id), at, y, { size: on ? 16 : 13, colour: on ? theme.strong : theme.soft });
+  }
+}
+
+// --- all of them ----------------------------------------------------------------------------------------------------------------
+/** The large picture. `state.plot(c, box, theme)` draws the chart of the second view. */
+export function draw(c, state) {
+  ({ sandbox, processes, vertices, particles })[state.params.view](c, state);
+}
+
+const press = {
+  sandbox(p, state, view) {
+    const it = sandboxPlaces(state);
+    if (!state.frame.mine) view.act("take");
+    const kind = cellAt(p, it);
+    if (kind) {
+      state.keep.hold = { kind, x: p.x, y: p.y };
+      return true;
+    }
+    if (!inside(p, it.board)) return false;
+    if (state.frame.done) view.act("next");
+    if (!state.frame.mine) return true;
+    const what = under(geometry(state.frame.board, inner(it.board)), p.x, p.y, p.touch ? 26 : 16);
+    if (!what) return p.touch ? "loose" : false;
+    state.keep.hold = { ...what, x: p.x, y: p.y, x0: p.x, y0: p.y };
+    return true;
+  },
+  processes(p, state, view) {
+    const it = processPlaces(state);
+    const i = state.frame.cards.findIndex((_, k) => inside(p, cardAt(k, it)));
+    if (i < 0 || !state.frame.switches) return false;
+    if (state.params.process === "moment") view.set({ loops: i + 1 });
+    else {
+      const on = state.frame.on.map((v, k) => (k === i ? !v : v));
+      view.set({ diagrams: [1, 2, 3, 4, 5, 6, 7].filter((n) => n > on.length || on[n - 1]).join("+") || "none" });
+    }
+    return true;
+  },
+  vertices(p, state, view) {
+    const hit = galleryPlaces(state).cells.find(([, box]) => inside(p, box));
+    if (hit) view.set({ vertex: hit[0] });
+    return Boolean(hit);
+  },
+  particles(p, state, view) {
+    const cell = tablePlaces(state).cells.find(([, box]) => inside(p, box));
+    if (cell) view.set({ particle: cell[0] });
+    const stamp = !cell && stampPlaces(state).find(([, , box]) => inside(p, box));
+    if (stamp) view.set({ view: "vertices", vertex: stamp[0], ...(FERMIONS.includes(state.params.particle) ? { matter: state.params.particle } : {}) });
+    return Boolean(cell || stamp);
+  },
+};
+export const hand = {
+  scroll: "free",
+  cursor: "pointer",
+  down: (p, state, view) => press[state.params.view](p, state, view),
+  move(p, state) {
+    const { hold } = state.keep;
+    if (!hold) return false;
+    Object.assign(hold, { x: p.x, y: p.y, went: hold.went || hypot(p.x - (hold.x0 ?? p.x), p.y - (hold.y0 ?? p.y)) > 5 || Boolean(hold.kind) });
+    const it = sandboxPlaces(state);
+    const size = [it.board[2] - 68, it.board[3] - 20];
+    const { board } = state.frame;
+    const spot = placeOn(p, inner(it.board));
+    hold.offer = null;
+    if (hold.kind && inside(p, it.board)) hold.offer = reachOut({ ...board, vertices: [...board.vertices, { id: "new", kind: hold.kind, ...spot }] }, "new", size);
+    else if (hold.vertex && hold.went) hold.offer = { board: moved(board, hold.vertex, spot.x, spot.y), joined: 0 };
+    return true;
+  },
+  up(p, state, view) {
+    const { hold } = state.keep;
+    state.keep.hold = null;
+    if (!hold) return false;
+    const it = sandboxPlaces(state);
+    const size = [it.board[2] - 68, it.board[3] - 20];
+    const spot = placeOn(p, inner(it.board));
+    const home = inside(p, it.board);
+    if (hold.kind) {
+      if (home) view.act("put", hold.kind, spot.x, spot.y, size);
+    } else if (hold.vertex) {
+      if (!hold.went) return true;
+      view.act(...(home ? ["move", hold.vertex, spot.x, spot.y, size] : ["remove", hold.vertex]));
+    } else if (hold.end) {
+      if (!hold.went) view.act("turn", hold.end);
+      else {
+        const geo = geometry(state.frame.board, inner(it.board));
+        const others = { ...geo, ends: geo.ends.filter((e) => e.end.join() !== hold.end.join()), board: { ...geo.board, vertices: geo.board.vertices.filter((v) => v.id !== hold.end[0]) }, lines: [] };
+        const what = under(others, p.x, p.y, p.touch ? 34 : 24);
+        if (what) view.act("join", hold.end, what.end ?? what.vertex);
+      }
+    } else if (hold.line !== undefined && !hold.went) view.act("cut", hold.line);
+    return true;
+  },
+  cancel(p, state) {
+    state.keep.hold = null;
+  },
+  key(name, state, view) {
+    if (state.params.view !== "sandbox" || (name !== "Backspace" && name !== "Delete")) return false;
+    view.act("back");
+    return true;
+  },
+};

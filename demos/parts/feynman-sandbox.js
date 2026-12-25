@@ -1,360 +1,325 @@
-// A sandbox of Standard Model vertices: which legs may join, what a diagram is made of, and how s-channel and t-channel follow from where the vertices stand.
-// Time runs to the right. A fermion leg carries the direction of fermion flow: "in" enters the vertex, "out" leaves it.
+// A board on which Feynman diagrams are put together by hand: vertices with loose ends, what may join what and why not, and which diagram it is in the end. Nothing here draws.
+//
+// A board is plain data:
+//   ports     the outer lines that are given, [{ id: "p0", code, out }]: in from the left, out to the right. None if everything is free
+//   vertices  [{ id, kind, x, y }], each a vertex of standard-model.js. x and y go from 0 to 1, time to the right
+//   joins     [[end, end], …], where an end is [vertex id, number of its line], or [port id, 0]
+//   pins      { "v1:0": "m" }: a line that is to be this particle, where the vertex leaves a choice
 
-export const SNAP = 32;
-export const LEG = 22;
-export const JOIN = 52;
+import { FERMIONS, anti, charges, kindOf, nameOf, vertexOf } from "./standard-model.js";
+import { reactionOf } from "./feynman.js";
 
-const FERMION = {
-  ffg: [
-    { id: "in", kind: "fermion", flow: "in", field: "f", charge: "Q" },
-    { id: "out", kind: "fermion", flow: "out", field: "f", charge: "Q" },
-    { id: "boson", kind: "photon", field: "gamma" },
-  ],
-  qqg: [
-    { id: "in", kind: "fermion", flow: "in", field: "q", charge: "Q", colour: true },
-    { id: "out", kind: "fermion", flow: "out", field: "q", charge: "Q", colour: true },
-    { id: "boson", kind: "gluon", field: "g" },
-  ],
-  ffW: [
-    { id: "in", kind: "fermion", flow: "in", field: "f", charge: "weak" },
-    { id: "out", kind: "fermion", flow: "out", field: "fprime", charge: "weak" },
-    { id: "boson", kind: "W", field: "W" },
-  ],
-  ffZ: [
-    { id: "in", kind: "fermion", flow: "in", field: "f", charge: "Z" },
-    { id: "out", kind: "fermion", flow: "out", field: "f", charge: "Z" },
-    { id: "boson", kind: "Z", field: "Z" },
-  ],
-  ffH: [
-    { id: "in", kind: "fermion", flow: "in", field: "f", charge: "mass" },
-    { id: "out", kind: "fermion", flow: "out", field: "f", charge: "mass" },
-    { id: "boson", kind: "higgs", field: "H" },
-  ],
-};
+const key = ([id, i]) => `${id}:${i}`;
+export const EMPTY = Object.freeze({ ports: [], vertices: [], joins: [], pins: {} });
 
-const OPEN = {
-  in: Math.PI,
-  out: 0,
-  boson: -Math.PI / 2,
-  wp: Math.PI,
-  wm: 0,
-  h: -Math.PI / 2,
-  z1: Math.PI,
-  z2: 0,
-};
+/** The reactions to find all diagrams of, from easy to hard: a name for settings and links, what goes in, what comes out, and the energy that its number is told at, GeV. */
+export const GOALS = Object.freeze([
+  ["top", ["t"], ["b", "W+"]], ["muon", ["m"], ["vm", "e", "ve~"]], ["muons", ["e", "e~"], ["m", "m~"], 91.1879], ["compton", ["e", "A"], ["e", "A"], 0.001],
+  ["photons", ["e", "e~"], ["A", "A"], 10], ["neutrino", ["ve", "e"], ["ve", "e"], 1], ["higgs", ["e", "e~"], ["Z", "H"], 250], ["pairs", ["e", "e~"], ["W-", "W+"], 200],
+  ["gluons", ["u", "u~"], ["g", "g"], 500], ["bhabha", ["e", "e~"], ["e", "e~"], 91.1879], ["bosons", ["W+", "W-"], ["Z", "Z"], 1000], ["glue", ["g", "g"], ["g", "g"], 500],
+].map(([id, ins, outs, E = null]) => Object.freeze({ id, ins, outs, E })));
+export const goalOf = (id) => GOALS.find((g) => g.id === id) ?? null;
+/** An empty board with the outer lines of a goal. */
+export const boardFor = (goal) => ({
+  ...EMPTY, ports: goal ? [...goal.ins.map((code, i) => ({ id: `p${i}`, code, out: false })), ...goal.outs.map((code, i) => ({ id: `p${goal.ins.length + i}`, code, out: true }))] : [],
+});
 
-export const TRAY = [
-  { id: "ffg", name: "f f̄ γ", legs: FERMION.ffg, coupling: "e", factor: "−i e Q γ^μ", Q: 0, T3: 0, B: 0, L: 0, colour: "singlet" },
-  { id: "qqg", name: "q q̄ g", legs: FERMION.qqg, coupling: "gs", factor: "+i g_s γ^μ T^a", Q: 0, T3: 0, B: 0, L: 0, colour: "octet" },
-  { id: "ggg", name: "g g g", legs: [0, 1, 2].map((i) => ({ id: `g${i}`, kind: "gluon", field: "g" })), coupling: "gs", factor: "g_s f^{abc}", Q: 0, T3: 0, B: 0, L: 0, colour: "singlet" },
-  { id: "ffW", name: "f f̄′ W", legs: FERMION.ffW, coupling: "g", factor: "−i (g/√2) γ^μ P_L", Q: 0, T3: 0, B: 0, L: 0, colour: "singlet" },
-  { id: "ffZ", name: "f f̄ Z", legs: FERMION.ffZ, coupling: "g", factor: "−i (g/c_W) γ^μ (g_V − g_A γ⁵)", Q: 0, T3: 0, B: 0, L: 0, colour: "singlet" },
-  { id: "ffH", name: "f f̄ H", legs: FERMION.ffH, coupling: "y", factor: "−i m_f / v", Q: 0, T3: null, B: 0, L: 0, colour: "singlet" },
-  { id: "WWH", name: "W W H", legs: [{ id: "wp", kind: "W", field: "W", charge: 1 }, { id: "wm", kind: "W", field: "W", charge: -1 }, { id: "h", kind: "higgs", field: "H" }], coupling: "g", factor: "2 i m_W² / v", Q: 0, T3: null, B: 0, L: 0, colour: "singlet" },
-  { id: "ZZH", name: "Z Z H", legs: [{ id: "z1", kind: "Z", field: "Z" }, { id: "z2", kind: "Z", field: "Z" }, { id: "h", kind: "higgs", field: "H" }], coupling: "v", factor: "2 i m_Z² / v", Q: 0, T3: null, B: 0, L: 0, colour: "singlet" },
-  { id: "HHH", name: "H H H", legs: [0, 1, 2].map((i) => ({ id: `h${i}`, kind: "higgs", field: "H" })), coupling: "lam", factor: "−3 i m_H² / v", Q: 0, T3: null, B: 0, L: 0, colour: "singlet" },
-];
-
-export const trayOf = (id) => TRAY.find((v) => v.id === id);
-
-const usedKey = (vertex, leg) => `${vertex}:${leg}`;
-
-function partnerOf(diagram, vertex, leg) {
-  const link = diagram.links.find((l) => (l.a === vertex && l.aleg === leg) || (l.b === vertex && l.bleg === leg));
-  if (!link) return null;
-  const other = link.a === vertex && link.aleg === leg ? { id: link.b, leg: link.bleg } : { id: link.a, leg: link.aleg };
-  return diagram.placed.find((v) => v.id === other.id) ?? null;
-}
-
-function defaultAng(leg, i, n) {
-  if (OPEN[leg.id] != null) return OPEN[leg.id];
-  return Math.PI + (2 * Math.PI * i) / n;
-}
-
-const SAMPLE = { ffg: "e", qqg: "u", ffW: "e", ffZ: "e", ffH: "b" };
-
-/** Particle on a fermion leg. An f line may be a quark; an f′ line from e is the neutrino. */
-export function particleOn(vertex, leg) {
-  const sample = vertex?.sample ?? SAMPLE[vertex?.kind] ?? "e";
-  if (vertex?.kind === "ffW") return leg?.flow === "in" || leg?.id === "in" ? sample : (sample === "e" ? "nue" : sample === "u" ? "d" : "e");
-  if (vertex?.kind === "qqg") return sample === "e" ? "u" : sample;
-  return sample;
-}
-
-function chargeOf(id) {
-  if (id === "e" || id === "mu" || id === "tau" || id === "d" || id === "s" || id === "b") return -1;
-  if (id === "u" || id === "c" || id === "t") return 2 / 3;
-  if (id === "nue" || id === "numu" || id === "nutau") return 0;
-  return 0;
-}
-
-/** Why two open legs cannot join, or null if they can. */
-export function reject(a, b, left, right) {
-  if (!a || !b) return "Nothing to join.";
-  if (a.kind === "fermion" || b.kind === "fermion") {
-    if (a.kind !== "fermion" || b.kind !== "fermion") return "A fermion line joins two fermion legs, not a boson.";
-    if (a.flow === b.flow) return "Fermion arrows must run one way through the join.";
-    if ((a.colour && b.lepton) || (b.colour && a.lepton)) return "A lepton has no colour charge, so it cannot join a quark line.";
-    const pa = particleOn(left, a);
-    const pb = particleOn(right, b);
-    if (pa && pb && pa !== pb && a.field !== "fprime" && b.field !== "fprime" && left?.kind !== "ffW" && right?.kind !== "ffW") {
-      // A generic f line may carry either particle; a named mismatch is refused.
-      if (left?.sample && right?.sample && left.sample !== right.sample) return "Those fermion lines are different fields.";
-    }
-    if ((left?.kind === "ffg" || right?.kind === "ffg") && (chargeOf(pa) === 0 || chargeOf(pb) === 0) && (left?.kind === "ffW" || right?.kind === "ffW")) {
-      return "The neutrino has Q = 0, so it does not radiate a photon.";
-    }
-    return null;
+// --- which particle each line is ------------------------------------------------------------------------------------------------
+/** All ways to fill the lines of a kind of vertex, the most familiar first, with those of its own that are alike in every order. */
+const ORDER = ["e", "u", "ve", "d", "m", "vm", "s", "c", "b", "t", "l", "vt"];
+const ways = new Map();
+function waysOf(kind) {
+  if (!ways.has(kind)) {
+    const rank = (line) => Math.max(...line.filter((c) => kindOf(c).spin === 1 / 2).map((c) => ORDER.indexOf(kindOf(c).id)), 0);
+    ways.set(kind, [...vertexOf(kind).lines].sort((a, b) => rank(a) - rank(b)));
   }
-  if (a.kind === "W" && b.kind === "W" && a.charge != null && b.charge != null && a.charge === b.charge) {
-    return "A W joins W⁺ to W⁻, not two W bosons of the same charge.";
-  }
-  if (a.field !== b.field) {
-    if (a.kind === "photon" && b.kind === "gluon") return "A photon does not join a gluon.";
-    if (a.kind === "gluon" && b.kind !== "gluon") return "A gluon joins only another gluon.";
-    return `A ${a.kind} propagator joins two ${a.kind} legs, not a ${b.kind}.`;
-  }
-  if (a.kind === "photon") {
-    const host = left?.kind === "ffg" ? left : right?.kind === "ffg" ? right : null;
-    if (host && chargeOf(particleOn(host, { id: "in", flow: "in" })) === 0) return "The neutrino has Q = 0, so it does not radiate a photon.";
-  }
-  return null;
+  return ways.get(kind);
 }
-
-export function compatible(a, b, left, right) {
-  return reject(a, b, left, right) == null;
-}
-
-/** Open and joined legs of a placed vertex, with canvas positions. Joined legs point at the partner. */
-export function legsOf(vertex, diagram = { placed: [vertex], links: [] }) {
-  const spec = trayOf(vertex.kind);
-  const n = spec.legs.length;
-  const joined = spec.legs.map((leg) => {
-    const other = partnerOf(diagram, vertex.id, leg.id);
-    return other ? Math.atan2(other.y - vertex.y, other.x - vertex.x) : null;
+/**
+ * The particle on every line of a board, as what enters each vertex: { "v1": ["e", "e~", "A"], … }. Null if no choice fits all joins. A line that is not settled by what it
+ * is joined to gets its pin, or else the most familiar particle that fits.
+ */
+export function solve(board) {
+  const mates = new Map();
+  for (const [a, b] of board.joins) mates.set(key(a), b).set(key(b), a);
+  const port = Object.fromEntries(board.ports.map((p) => [p.id, p.out ? p.code : anti(p.code)])); // as if the port were a vertex that the line enters
+  const got = {};
+  const fits = (v, line) => line.every((code, i) => {
+    const pin = board.pins[`${v.id}:${i}`];
+    if (pin && pin !== code) return false;
+    const mate = mates.get(`${v.id}:${i}`);
+    if (!mate) return true;
+    const [id, j] = mate;
+    if (id in port) return anti(port[id]) === code;
+    if (id === v.id) return anti(line[j]) === code;
+    return !got[id] || anti(got[id][j]) === code;
   });
-  return spec.legs.map((leg, i) => {
-    let ang = joined[i] ?? vertex.aim?.[leg.id] ?? defaultAng(leg, i, n);
-    if (joined[i] == null) {
-      for (const taken of joined) {
-        if (taken == null) continue;
-        let d = ang - taken;
-        while (d > Math.PI) d -= 2 * Math.PI;
-        while (d < -Math.PI) d += 2 * Math.PI;
-        if (Math.abs(d) < (25 * Math.PI) / 180) ang = taken + (d >= 0 ? 1 : -1) * (55 * Math.PI) / 180;
+  // Those next to a port or to one that is done come first, so that a wrong choice shows at once.
+  const left = [...board.vertices];
+  const order = [];
+  const settled = new Set(Object.keys(port));
+  while (left.length) {
+    const near = left.findIndex((v) => vertexOf(v.kind).legs.some((_, i) => settled.has(mates.get(`${v.id}:${i}`)?.[0]) || board.pins[`${v.id}:${i}`]));
+    const [v] = left.splice(Math.max(near, 0), 1);
+    settled.add(v.id);
+    order.push(v);
+  }
+  const next = (n) => {
+    if (n === order.length) return true;
+    const v = order[n];
+    for (const line of waysOf(v.kind)) {
+      if (!fits(v, line)) continue;
+      got[v.id] = line;
+      if (next(n + 1)) return true;
+      delete got[v.id];
+    }
+    return false;
+  };
+  return next(0) ? got : null;
+}
+/** Every end that nothing is joined to, ports first: [id, i]. */
+export function loose(board) {
+  const used = new Set(board.joins.flat().map(key));
+  return [...board.ports.map((p) => [p.id, 0]), ...board.vertices.flatMap((v) => vertexOf(v.kind).legs.map((_, i) => [v.id, i]))].filter((e) => !used.has(key(e)));
+}
+
+// --- joining --------------------------------------------------------------------------------------------------------------------
+const legOf = (board, [id, i]) => {
+  const p = board.ports.find((it) => it.id === id);
+  return p ? { code: p.out ? p.code : anti(p.code), port: p } : { leg: vertexOf(board.vertices.find((v) => v.id === id).kind).legs[i] };
+};
+const LINE = { A: "a photon", Z: "a Z", g: "a gluon", H: "a Higgs", W: "a W", "W+": "a W", "W-": "a W" };
+/** What an end is, in a word or two. */
+const called = ({ code, leg }) => LINE[code ?? leg] ?? (code ? nameOf(kindOf(code).id) : "a fermion");
+const isFermion = ({ code, leg }) => (code ? kindOf(code).spin === 1 / 2 : leg === "in" || leg === "out");
+/** Which way a fermion's arrow runs at an end, seen from its own vertex. */
+const enters = ({ code, leg }) => (code ? !code.endsWith("~") : leg === "in");
+
+/** The board with two ends joined, or { why } in a sentence a visitor can use. */
+export function join(board, a, b) {
+  const [A, B] = [legOf(board, a), legOf(board, b)];
+  if (A.port && B.port) return { why: "These two would pass each other by. Put a vertex between them." };
+  if (a[0] === b[0]) return { why: "A line does not go back to where it came from. Such a loop only shifts masses, and this board leaves it out." };
+  const next = { ...board, joins: [...board.joins, [a, b]] };
+  if (solve(next)) return { board: next };
+  const loosePins = { ...next, pins: {} };
+  if (Object.keys(board.pins).length && solve(loosePins)) return { board: loosePins };
+  return { why: reason(board, a, b, A, B) };
+}
+function reason(board, a, b, A, B) {
+  if (isFermion(A) !== isFermion(B)) return `A line is one particle from end to end. It cannot start as ${called(A)} and end as ${called(B)}.`;
+  if (!isFermion(A)) return `A line is one particle from end to end. It cannot start as ${called(A)} and end as ${called(B)}.`;
+  if (enters(A) === enters(B)) return "The arrows would run against each other. A fermion's arrow goes on in one direction, through every vertex.";
+  // Two fermion ends that fit in kind: then the vertex does not take what comes along the line.
+  const got = solve(board);
+  const at = (end, it) => it.code ?? got?.[end[0]]?.[end[1]];
+  for (const [x, X, y] of [[a, A, b], [b, B, a]]) {
+    const v = board.vertices.find((it) => it.id === y[0]);
+    if (!v) continue;
+    const comes = kindOf(X.code ?? at(x, X) ?? "e");
+    const name = nameOf(comes.id);
+    if (v.kind === "ffA" && comes.Q === 0) return `${name} has no electric charge, so a photon does not meet it.`;
+    if (v.kind === "ffg" && comes.colours === 1) return `${name} has no colour, so a gluon does not meet it.`;
+    if (v.kind === "ffH" && comes.mass === 0) return `${name} has no mass here, so the Higgs does not meet it.`;
+  }
+  const [p, q] = [at(a, A), at(b, B)];
+  if (p && q && kindOf(p).id !== kindOf(q).id) return `That line would be ${nameOf(kindOf(p).id)} at one end and ${nameOf(kindOf(q).id)} at the other. Only a W changes one into another.`;
+  return "No choice of particles makes every vertex on this line one that exists.";
+}
+
+const far = (a, b, size) => Math.hypot((a.x - b.x) * size[0], (a.y - b.y) * size[1]);
+/** Where a port stands: its lines come in at x = 0 and leave at x = 1. */
+export function portAt(board, id) {
+  const p = board.ports.find((it) => it.id === id);
+  const mine = board.ports.filter((it) => it.out === p.out);
+  const i = mine.indexOf(p);
+  const y = mine.length === 1 ? 0.5 : mine.length === 2 ? [0.2, 0.8][i] : 0.12 + (0.76 * i) / (mine.length - 1);
+  return { x: p.out ? 1 : 0, y };
+}
+const placeOf = (board, id) => board.vertices.find((v) => v.id === id) ?? portAt(board, id);
+
+/** Whether what hangs together with a vertex has no loose end left while others still wait. */
+function shutOff(board, id) {
+  const open = loose(board);
+  if (!open.length) return false;
+  const seen = new Set([id]);
+  for (let grew = true; grew;) {
+    grew = false;
+    for (const [a, b] of board.joins) {
+      if (seen.has(a[0]) === seen.has(b[0])) continue;
+      seen.add(a[0]).add(b[0]);
+      grew = true;
+    }
+  }
+  return !open.some(([x]) => seen.has(x));
+}
+/**
+ * What a vertex joins by itself where it stands: as many loose ends within reach as fit, and of those the nearest. It never shuts itself off from outer lines that still
+ * wait. If nothing fits, `why` says what is wrong with the nearest end. `size` is that of the board in points.
+ */
+export function reachOut(board, id, size, reach = 0.62) {
+  const me = board.vertices.find((v) => v.id === id);
+  const kind = vertexOf(me.kind).legs;
+  const ends = loose(board).filter(([other]) => other !== id)
+    .map((end) => ({ end, d: far(placeOf(board, end[0]), me, size) }))
+    .filter(({ d }) => d < reach * size[0])
+    .sort((p, q) => p.d - q.d).slice(0, 8);
+  let best = { board, n: 0, d: 0 };
+  const go = (now, k, n, d) => {
+    if ((n > best.n || (n === best.n && n && d < best.d)) && !shutOff(now, id)) best = { board: now, n, d };
+    if (k === ends.length || n + (ends.length - k) < best.n) return;
+    const { end, d: more } = ends[k];
+    const mine = loose(now).filter(([x]) => x === id);
+    const tried = new Set();
+    // No second line between the same two by itself: that is a loop, and somebody has to want it.
+    if (!now.joins.some((j) => j.some(([x]) => x === id) && j.some(([x]) => x === end[0]))) {
+      for (const leg of mine) {
+        if (tried.has(kind[leg[1]])) continue;
+        tried.add(kind[leg[1]]);
+        const out = join(now, end, leg);
+        if (out.board) go(out.board, k + 1, n + 1, d + more);
       }
     }
-    return { ...leg, vertex: vertex.id, x: vertex.x + LEG * Math.cos(ang), y: vertex.y + LEG * Math.sin(ang), ang };
-  });
-}
-
-export function openLegs(diagram) {
-  const used = new Set(diagram.links.flatMap((l) => [usedKey(l.a, l.aleg), usedKey(l.b, l.bleg)]));
-  return diagram.placed.flatMap((v) => legsOf(v, diagram).filter((leg) => !used.has(usedKey(v.id, leg.id))).map((leg) => ({ ...leg, host: v })));
-}
-
-/** Nearest open leg within reach of a point, other than those of the vertex being dragged. */
-export function nearestLeg(diagram, x, y, skip, reach = SNAP) {
-  let best = null;
-  let far = reach;
-  for (const leg of openLegs(diagram)) {
-    if (leg.vertex === skip) continue;
-    const d = Math.hypot(leg.x - x, leg.y - y);
-    if (d < far) {
-      far = d;
-      best = leg;
-    }
+    go(now, k + 1, n, d);
+  };
+  go(board, 0, 0, 0);
+  let why = null;
+  if (!best.n && ends.length && ends[0].d < 0.25 * size[0]) {
+    const all = loose(board).filter(([x]) => x === id).map((leg) => join(board, ends[0].end, leg));
+    if (!all.some((o) => o.board)) why = (all.find((o) => /arrow/.test(o.why) === false && /start as/.test(o.why) === false) ?? all[0])?.why ?? null;
   }
-  return best;
+  return { board: best.board, joined: best.n, why };
 }
 
-function withVertex(diagram, vertex) {
-  const placed = diagram.placed.some((v) => v.id === vertex.id)
-    ? diagram.placed.map((v) => (v.id === vertex.id ? vertex : v))
-    : [...diagram.placed, vertex];
-  return { placed, links: diagram.links };
-}
-
-function joinsOf(diagram, vertex) {
-  const trial = { ...vertex };
-  const live = withVertex(diagram, trial);
-  const legs = openLegs(live).filter((leg) => leg.vertex === vertex.id);
-  let best = null;
-  let bad = null;
-  for (const leg of legs) {
-    for (const other of openLegs(live)) {
-      if (other.vertex === vertex.id) continue;
-      const d = Math.min(Math.hypot(leg.x - other.x, leg.y - other.y), Math.hypot(trial.x - other.x, trial.y - other.y) - LEG);
-      if (d >= SNAP) continue;
-      const why = reject(leg, other, trayOf(vertex.kind), trayOf(other.host.kind));
-      if (!why && (!best || d < best.d)) best = { leg, other, d };
-      if (why && (!bad || d < bad.d)) bad = { why, d, other };
-    }
+export const without = (board, id) => ({
+  ...board, vertices: board.vertices.filter((v) => v.id !== id), joins: board.joins.filter((j) => !j.some(([x]) => x === id)),
+  pins: Object.fromEntries(Object.entries(board.pins).filter(([k]) => !k.startsWith(`${id}:`))),
+});
+export const cut = (board, n) => ({ ...board, joins: board.joins.filter((_, i) => i !== n) });
+export const moved = (board, id, x, y) => ({ ...board, vertices: board.vertices.map((v) => (v.id === id ? { ...v, x, y } : v)) });
+/** The next particle that a loose line of a free board could be. */
+export function turn(board, end) {
+  const now = solve(board)?.[end[0]]?.[end[1]];
+  const { leg } = legOf(board, end);
+  if (!now || (leg !== "in" && leg !== "out")) return board;
+  const names = ORDER.filter((f) => FERMIONS.includes(f));
+  const s = now.endsWith("~") ? "~" : "";
+  const from = names.indexOf(kindOf(now).id);
+  for (let k = 1; k <= names.length; k++) {
+    const code = names[(from + k) % names.length] + s;
+    const rest = Object.fromEntries(Object.entries(board.pins).filter(([id]) => id !== key(end)));
+    for (const pins of [{ ...rest, [key(end)]: code }, { [key(end)]: code }]) if (code !== now && solve({ ...board, pins })) return { ...board, pins };
   }
-  return { best, bad };
+  return board;
 }
 
-const endsOf = (links) => links.flatMap((l) => [usedKey(l.a, l.aleg), usedKey(l.b, l.bleg)]);
-
-/** True when every vertex leg is used at most once. */
-export function simple(diagram) {
-  const ends = endsOf(diagram.links);
-  return ends.length === new Set(ends).size;
-}
-
-/** Where the dragged vertex sits if it snaps to `join`. */
-export function seat(vertex, join) {
-  const host = join.other.host;
-  const dx = vertex.x - host.x;
-  const dy = vertex.y - host.y;
-  const L = Math.hypot(dx, dy) || 1;
-  return { ...vertex, x: host.x + (JOIN * dx) / L, y: host.y + (JOIN * dy) / L };
-}
-
-export function channelOf(placed, links) {
-  if (placed.length !== 2 || links.length !== 1) return placed.length > 2 ? "loop or tree" : "open";
-  const dx = Math.abs(placed[0].x - placed[1].x);
-  const dy = Math.abs(placed[0].y - placed[1].y);
-  return dx >= dy ? "s" : "t";
-}
-
-export function loopsOf(diagram) {
-  const V = diagram.placed.length;
-  const I = diagram.links.length;
-  if (!V) return 0;
-  const parent = Object.fromEntries(diagram.placed.map((v) => [v.id, v.id]));
+// --- what it is in the end ------------------------------------------------------------------------------------------------------
+/** The pieces that hang together, as sets of vertex ids, and the loops: lines − vertices + pieces. */
+export function counts(board) {
+  const parent = Object.fromEntries(board.vertices.map((v) => [v.id, v.id]));
   const find = (id) => (parent[id] === id ? id : (parent[id] = find(parent[id])));
-  for (const link of diagram.links) {
-    if (parent[link.a] == null || parent[link.b] == null) continue;
-    parent[find(link.a)] = find(link.b);
+  const inner = board.joins.filter(([a, b]) => a[0] in parent && b[0] in parent);
+  for (const [a, b] of inner) parent[find(a[0])] = find(b[0]);
+  const pieces = new Set(board.vertices.map((v) => find(v.id))).size;
+  return { vertices: board.vertices.length, inner: inner.length, pieces, loops: inner.length - board.vertices.length + pieces };
+}
+/**
+ * The reaction that a board shows and which of its diagrams this is: { ins, outs, reaction, index, complete, why }. On a free board the loose lines that point left come in
+ * and the others go out; `side(end)` says which. `index` is null for a loop.
+ */
+export function read(board, side = () => "out") {
+  const got = solve(board);
+  const n = counts(board);
+  const open = loose(board);
+  const none = { reaction: null, index: null, complete: false, ...n };
+  if (!got || !board.vertices.length) return none;
+  if (n.pieces > 1) return { ...none, why: "pieces" };
+  let outer;
+  if (board.ports.length) {
+    if (open.length) return none;
+    outer = board.ports.map((p) => ({ code: p.code, out: p.out, end: board.joins.flatMap(([a, b]) => (a[0] === p.id ? [b] : b[0] === p.id ? [a] : []))[0] }));
+  } else {
+    outer = open.map((end) => {
+      const out = side(end) === "out";
+      const code = got[end[0]][end[1]];
+      return { code: out ? anti(code) : code, out, end };
+    });
+    outer = [...outer.filter((o) => !o.out), ...outer.filter((o) => o.out)];
   }
-  const C = new Set(diagram.placed.map((v) => find(v.id))).size;
-  return Math.max(0, I - V + C);
+  const [ins, outs] = [false, true].map((side) => outer.filter((o) => o.out === side).map((o) => o.code));
+  const it = { ...none, complete: true, ins, outs };
+  if (!ins.length || !outs.length) return { ...it, why: "nothing" };
+  if (n.loops) return { ...it, why: "loop" };
+  if (ins.length > 2 || ins.length + outs.length > 5) return { ...it, why: "many" };
+  const text = textOf(board, got, outer);
+  const reaction = reactionOf(ins, outs);
+  const index = reaction.diagrams.findIndex((d) => d.text === text);
+  return { ...it, reaction, index: index < 0 ? null : index };
+}
+/** A tree written out from its last outer line, in the way of Node.text in feynman.js. */
+function textOf(board, got, outer) {
+  const mate = new Map();
+  for (const [a, b] of board.joins) mate.set(key(a), b).set(key(b), a);
+  const number = new Map(outer.map((o, i) => [key(o.end), i]));
+  const from = ([id, i]) => { // all that is behind a vertex, seen from its line i
+    const line = got[id];
+    const parts = line.map((_, j) => j).filter((j) => j !== i).map((j) => {
+      const k = `${id}:${j}`;
+      return number.has(k) ? String(number.get(k)) : from(mate.get(k));
+    });
+    return `${anti(line[i])}(${parts.sort().join(",")})`;
+  };
+  return from(outer.at(-1).end);
 }
 
-const POW = { 1: "", 2: "²", 3: "³", 4: "⁴" };
-const NAME = { e: "e", gs: "g_s", g: "g", y: "y", v: "v", lam: "λ" };
-
-function orderOf(placed) {
-  if (!placed.length) return "none";
-  const n = {};
-  for (const v of placed) n[trayOf(v.kind).coupling] = (n[trayOf(v.kind).coupling] ?? 0) + 1;
-  return Object.entries(n).map(([k, c]) => `${NAME[k] ?? k}${POW[c] ?? `^${c}`}`).join(" ");
-}
-
-function propagatorOf(kind) {
-  if (kind === "fermion") return "i(p̸ + m)/(p² − m²)";
-  if (kind === "higgs") return "i/(p² − m_H²)";
-  if (kind === "gluon") return "−i δ^{ab} g_μν / p²";
-  if (kind === "W") return "−i g_μν / (p² − m_W²)";
-  if (kind === "Z") return "−i g_μν / (p² − m_Z²)";
-  return "−i g_μν / p²";
-}
-
-export function inspect(diagram) {
-  const open = openLegs(diagram);
-  const incoming = open.filter((leg) => Math.cos(leg.ang) < -0.2);
-  const outgoing = open.filter((leg) => Math.cos(leg.ang) > 0.2);
-  const unassigned = open.filter((leg) => Math.abs(Math.cos(leg.ang)) <= 0.2);
-  const loops = loopsOf(diagram);
-  const layout = loops > 0 ? "loop" : channelOf(diagram.placed, diagram.links);
-  const channel = layout === "s" || layout === "t" ? `schematic ${layout}` : layout;
-  const checks = diagram.placed.map((v) => {
-    const spec = trayOf(v.kind);
-    let Q = 0;
-    for (const leg of spec.legs) {
-      if (leg.kind === "fermion") {
-        const q = chargeOf(particleOn(v, leg));
-        Q += leg.flow === "in" ? q : -q;
-      } else if (leg.kind === "W") Q += leg.charge ?? 0;
+// --- a diagram laid out ---------------------------------------------------------------------------------------------------------
+/** A board that shows one of the diagrams that feynman.js found, with its vertices in order from left to right. */
+export function laidOut(reaction, index) {
+  const { ins, outs, diagrams } = reaction;
+  const { terms: [root], channel } = diagrams[index];
+  const ports = boardFor({ ins, outs }).ports;
+  const vertices = [];
+  const joins = [];
+  const last = ins.length + outs.length - 1;
+  const add = (node) => { // returns the end by which it leaves
+    const id = `v${vertices.length + 1}`;
+    vertices.push({ id, kind: node.vertex });
+    const codes = [...node.parts.map((p) => p.code), anti(node.code)];
+    const line = vertexOf(node.vertex).lines.find((l) => [...l].sort().join() === [...codes].sort().join());
+    const free = line.map((code, i) => [code, i]);
+    const take = (code) => free.splice(free.findIndex(([c]) => c === code), 1)[0][1];
+    for (const part of node.parts) {
+      const mine = [id, take(part.code)];
+      joins.push([part.vertex ? add(part) : [`p${Math.log2(part.set)}`, 0], mine]);
     }
-    return { vertex: spec.name, Q, T3: spec.T3, B: 0, L: 0, colour: spec.colour, ok: Math.abs(Q) < 1e-9 };
-  });
-  const factors = diagram.placed.map((v) => trayOf(v.kind).factor);
-  const props = diagram.links.map((l) => propagatorOf(l.kind));
-  const amplitude = diagram.placed.length
-    ? `ℳ ∼ ${[...factors, ...props].join(" · ")}`
-    : "empty";
-  return {
-    vertices: diagram.placed.length,
-    internal: diagram.links.length,
-    loops,
-    channel,
-    incoming: incoming.map((l) => l.kind),
-    outgoing: outgoing.map((l) => l.kind),
-    unassigned: unassigned.map((l) => l.kind),
-    external: open.map((l) => l.kind),
-    layout,
-    order: orderOf(diagram.placed),
-    amplitude,
-    checks,
-    conserved: checks.every((c) => c.ok),
-    colour: diagram.placed.some((v) => trayOf(v.kind).colour === "octet")
-      ? "octet at each QCD vertex, singlet overall if the colours close"
-      : "singlet",
+    return [id, take(anti(node.code))];
   };
-}
-
-export function preset(name) {
-  if (name === "mumu") {
-    return {
-      placed: [
-        { id: "v1", kind: "ffg", x: 150, y: 168, aim: { in: Math.PI + 0.7, out: Math.PI - 0.7 } },
-        { id: "v2", kind: "ffg", x: 250, y: 168, aim: { in: -0.7, out: 0.7 } },
-      ],
-      links: [{ a: "v1", aleg: "boson", b: "v2", bleg: "boson", kind: "photon" }],
-    };
+  joins.push([add(root), [`p${last}`, 0]]);
+  const board = { ports, vertices, joins, pins: {} };
+  const at = (id) => vertices.find((v) => v.id === id);
+  const near = (id) => joins.filter((j) => j.some(([x]) => x === id)).map((j) => j.find(([x]) => x !== id)[0]);
+  if (vertices.length === 1) Object.assign(vertices[0], { x: ins.length === 1 ? 0.45 : 0.5, y: 0.5 });
+  else if (vertices.length === 2 && channel !== "decay") {
+    const first = vertices.find((v) => near(v.id).includes("p0"));
+    const other = vertices.find((v) => v !== first);
+    if (channel === "s") Object.assign(first, { x: 0.3, y: 0.5 }), Object.assign(other, { x: 0.7, y: 0.5 });
+    else Object.assign(first, { x: channel === "t" ? 0.5 : 0.4, y: 0.24 }), Object.assign(other, { x: channel === "t" ? 0.5 : 0.4, y: 0.76 });
+  } else {
+    // Each in the middle of its neighbours, with what comes in pulling twice as hard.
+    for (const v of vertices) Object.assign(v, { x: 0.5, y: 0.5 });
+    for (let k = 0; k < 200; k++) {
+      for (const v of vertices) {
+        let [x, y, w] = [0, 0, 0];
+        for (const id of near(v.id)) {
+          const p = at(id) ?? portAt(board, id);
+          const pull = !at(id) && p.x === 0 ? 2 : 1;
+          [x, y, w] = [x + pull * p.x, y + pull * p.y, w + pull];
+        }
+        Object.assign(v, { x: x / w, y: y / w });
+      }
+    }
   }
-  if (name === "compton") {
-    return {
-      placed: [
-        { id: "v1", kind: "ffg", x: 140, y: 168 },
-        { id: "v2", kind: "ffg", x: 250, y: 168 },
-      ],
-      links: [{ a: "v1", aleg: "out", b: "v2", bleg: "in", kind: "fermion" }],
-    };
-  }
-  if (name === "hzz") {
-    return {
-      placed: [{ id: "v1", kind: "ZZH", x: 200, y: 168, aim: { h: Math.PI, z1: -0.6, z2: 0.6 } }],
-      links: [],
-    };
-  }
-  return { placed: [], links: [] };
+  return board;
 }
-
-export function without(diagram, id) {
-  return {
-    placed: diagram.placed.filter((v) => v.id !== id),
-    links: diagram.links.filter((l) => l.a !== id && l.b !== id),
-  };
-}
-
-export function moveVertex(diagram, id, x, y) {
-  return { ...diagram, placed: diagram.placed.map((v) => (v.id === id ? { ...v, x, y } : v)) };
-}
-
-/** Magnetic target while dragging: the nearest compatible join, if any. */
-export function magnet(diagram, vertex) {
-  const { best, bad } = joinsOf(diagram, vertex);
-  if (best) return { ok: true, join: best, seat: seat(vertex, best) };
-  if (bad) return { ok: false, why: bad.why, join: bad };
-  return null;
-}
-
-/** Try to join the dragged vertex to a nearby leg. Returns the updated diagram, or a bounce and the reason. */
-export function dropOn(diagram, vertex, x, y) {
-  const trial = { ...vertex, x, y };
-  const live = withVertex(diagram, trial);
-  const { best, bad } = joinsOf(diagram, trial);
-  if (!best && !bad) return { diagram: live, placed: true, vertex: trial };
-  if (!best) return { diagram, bounce: true, why: bad.why, vertex: trial };
-  const seated = seat(trial, best);
-  const link = { a: vertex.id, aleg: best.leg.id, b: best.other.vertex, bleg: best.other.id, kind: best.leg.kind === "fermion" ? "fermion" : best.leg.kind };
-  const next = withVertex(diagram, seated);
-  const links = [...next.links, link];
-  const out = { placed: next.placed, links };
-  if (!simple(out)) return { diagram: live, placed: true, vertex: trial };
-  return { diagram: out, snapped: true, vertex: seated };
-}
+/** What a vertex's lines carry, added up, for showing: the sums are all 0. */
+export const sums = (line) => line.map((code) => ({ code, ...charges(code) }));
