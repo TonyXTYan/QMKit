@@ -77,16 +77,17 @@ theorem region_real {q : ℂ} (hq : conj (q ^ 2) = q ^ 2) (d : ℝ) (i j : Fin 2
 theorem region_solves (q : ℂ) (ψ ψ' : ℂ) (u : ℝ) :
     HasDerivAt (fun u : ℝ => (region q u *ᵥ ![ψ, ψ']) 0) ((region q u *ᵥ ![ψ, ψ']) 1) u ∧
       HasDerivAt (fun u : ℝ => (region q u *ᵥ ![ψ, ψ']) 1) (-q ^ 2 * (region q u *ᵥ ![ψ, ψ']) 0) u ∧ region q 0 = 1 := by
-  have du : HasDerivAt (fun u : ℝ => q * (u : ℂ)) q u := by simpa using (ofRealCLM.hasDerivAt (x := u)).const_mul q
+  have d1 : HasDerivAt (fun u : ℝ => (u : ℂ)) 1 u := by have := (hasDerivAt_id' u).ofReal_comp; rwa [ofReal_one] at this
+  have du : HasDerivAt (fun u : ℝ => q * (u : ℂ)) q u := by have := d1.const_mul q; rwa [mul_one] at this
   have dc : HasDerivAt (fun u : ℝ => cos (q * u)) (-q * q * sincD q u) u := by
-    refine ((hasDerivAt_cos (q * u)).comp u du).congr_deriv ?_
+    refine (HasDerivAt.comp (h := fun u : ℝ => q * (u : ℂ)) (h₂ := Complex.cos) u (hasDerivAt_cos _) du).congr_deriv ?_
     rw [← sincD_mul]; ring
   have ds : HasDerivAt (fun u : ℝ => sincD q u) (cos (q * u)) u := by
     by_cases h : q = 0
     · simp only [sincD, h, ite_true, zero_mul, cos_zero]
-      simpa using ofRealCLM.hasDerivAt (x := u)
+      exact d1
     · simp only [sincD, h, ite_false]
-      refine (((hasDerivAt_sin (q * u)).comp u du).div_const q).congr_deriv ?_
+      refine ((HasDerivAt.comp (h := fun u : ℝ => q * (u : ℂ)) (h₂ := Complex.sin) u (hasDerivAt_sin _) du).div_const q).congr_deriv ?_
       field_simp
   have e0 : ∀ u : ℝ, (region q u *ᵥ ![ψ, ψ']) 0 = cos (q * u) * ψ + sincD q u * ψ' := fun u => by simp [region, mulVec, dotProduct, Fin.sum_univ_two]
   have e1 : ∀ u : ℝ, (region q u *ᵥ ![ψ, ψ']) 1 = -q * q * sincD q u * ψ + cos (q * u) * ψ' := fun u => by simp [region, mulVec, dotProduct, Fin.sum_univ_two]
@@ -143,10 +144,10 @@ theorem matching (hM : M.det = 1) (h : den M k kout ≠ 0) :
   fin_cases i
   · simp only [mulVec, dotProduct, Fin.sum_univ_two, Fin.zero_eta, cons_val_zero, cons_val_one, Fin.isValue]
     rw [refl, trans]; field_simp; rw [num, den]
-    linear_combination 2 * I * k * hM + (2 * M 0 1 * k * kout * M 0 0) * hI - 0
+    linear_combination 2 * I * k * hM + (2 * M 0 1 * k * kout * M 0 0) * hI
   · simp only [mulVec, dotProduct, Fin.sum_univ_two, Fin.mk_one, cons_val_zero, cons_val_one, Fin.isValue]
     rw [refl, trans]; field_simp; rw [num, den]
-    linear_combination 2 * I * k * (I * kout) * hM
+    linear_combination 2 * I * k * (I * kout) * hM + 2 * M 1 0 * M 0 1 * kout * k * hI
 
 /-- No other `r` and `t` do that. -/
 theorem matching_unique (hM : M.det = 1) (h : den M k kout ≠ 0) {r t : ℂ} (hrt : M *ᵥ ![1 + r, I * k * (1 - r)] = ![t, I * kout * t]) :
@@ -157,7 +158,7 @@ theorem matching_unique (hM : M.det = 1) (h : den M k kout ≠ 0) {r t : ℂ} (h
   rw [det_fin_two] at hM
   have hr : r = refl M k kout := by
     rw [refl, eq_div_iff h, num, den]
-    linear_combination I * kout * h0 - h1 + (0 : ℂ) * I_mul_I
+    linear_combination I * kout * h0 - h1 + (r - 1) * kout * k * M 0 1 * I_mul_I
   refine ⟨hr, ?_⟩
   have := congrFun (matching (kout := kout) (k := k) (M := M) (by rw [det_fin_two]; exact hM) h) 0
   simp only [mulVec, dotProduct, Fin.sum_univ_two, cons_val_zero, cons_val_one, Fin.isValue] at this
