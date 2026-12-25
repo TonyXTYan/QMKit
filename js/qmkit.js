@@ -1103,10 +1103,9 @@ function sturmCount(d, t, lam) {
   return count;
 }
 
-/** Solve a tridiagonal system with partial pivoting (LAPACK dgtsv); zero pivots become tiny. */
-function solveTridiagonal(dl, d, du, b) {
+/** Solve a tridiagonal system with partial pivoting (LAPACK dgtsv); zero pivots become tiny, which is to be large enough for b / tiny to be squared. */
+function solveTridiagonal(dl, d, du, b, tiny) {
   const n = d.length;
-  const tiny = 1e-300;
   for (let i = 0; i < n - 1; i++) {
     if (Math.abs(d[i]) >= Math.abs(dl[i])) {
       if (d[i] === 0) d[i] = tiny;
@@ -1158,6 +1157,7 @@ function lowest(d, t, count, step = 1) {
   }
   const energies = new Float64Array(count);
   const states = [];
+  const round = Math.max(Number.EPSILON * (hi0 - lo0), 1e-300);
   for (let i = 0; i < count; i++) {
     // The (i+1)-th eigenvalue: the smallest lam with more than i eigenvalues below it.
     let lo = i > 0 ? energies[i - 1] : lo0;
@@ -1170,13 +1170,20 @@ function lowest(d, t, count, step = 1) {
     }
     const lam = 0.5 * (lo + hi);
     energies[i] = lam;
-    // Inverse iteration from a fixed, non-symmetric start vector.
-    let v = Float64Array.from({ length: n }, (_, j) => 1 + 0.5 * Math.sin(1.7 * j + 0.3));
+    // Inverse iteration from a fixed, non-symmetric start vector. Levels can be as close as rounding, in two wells with a high wall between
+    // them for one, and then it leads to any mixture of their states. So each has a start of its own and is kept apart from those just below.
+    const v = Float64Array.from({ length: n }, (_, j) => 1 + 0.5 * Math.sin(1.7 * j + 0.3 + i));
+    const near = states.filter((_, k) => lam - energies[k] < 1e-3 * (hi0 - lo0));
     for (let it = 0; it < 3; it++) {
       const dl = new Float64Array(n - 1).fill(-t);
       const du = new Float64Array(n - 1).fill(-t);
       const dd = Float64Array.from(d, (x) => x - lam);
-      solveTridiagonal(dl, dd, du, v);
+      solveTridiagonal(dl, dd, du, v, round);
+      for (const u of near) {
+        let along = 0;
+        for (let j = 0; j < n; j++) along += u[j] * v[j] * step;
+        for (let j = 0; j < n; j++) v[j] -= along * u[j];
+      }
       let s = 0;
       for (const x of v) s += x * x;
       const inv = 1 / Math.sqrt(s * step);

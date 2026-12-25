@@ -39,14 +39,14 @@ fn sturm_count(d: &[f64], t: f64, lam: f64) -> usize {
     count
 }
 
-/// Solve a tridiagonal system with partial pivoting (LAPACK dgtsv); zero pivots become tiny.
-fn solve_tridiagonal(dl: &mut [f64], d: &mut [f64], du: &mut [f64], b: &mut [f64]) {
+/// Solve a tridiagonal system with partial pivoting (LAPACK dgtsv); zero pivots become tiny, which is to be large enough for b / tiny to be squared.
+fn solve_tridiagonal(dl: &mut [f64], d: &mut [f64], du: &mut [f64], b: &mut [f64], tiny: f64) {
     let n = d.len();
     if n > 1 {
         for i in 0..n - 1 {
             if d[i].abs() >= dl[i].abs() {
                 if d[i] == 0.0 {
-                    d[i] = TINY;
+                    d[i] = tiny;
                 }
                 let fact = dl[i] / d[i];
                 d[i + 1] -= fact * du[i];
@@ -69,7 +69,7 @@ fn solve_tridiagonal(dl: &mut [f64], d: &mut [f64], du: &mut [f64], b: &mut [f64
         }
     }
     if d[n - 1] == 0.0 {
-        d[n - 1] = TINY;
+        d[n - 1] = tiny;
     }
     b[n - 1] /= d[n - 1];
     if n > 1 {
@@ -101,7 +101,8 @@ pub(crate) fn lowest(d: &[f64], t: f64, count: usize, step: f64) -> Eigen {
     let lo0 = d.iter().fold(f64::INFINITY, |a, x| a.min(x - 2.0 * t));
     let hi0 = d.iter().fold(f64::NEG_INFINITY, |a, x| a.max(x + 2.0 * t));
     let mut energies: Vec<f64> = Vec::with_capacity(count);
-    let mut states = Vec::with_capacity(count);
+    let mut states: Vec<Vec<f64>> = Vec::with_capacity(count);
+    let round = (f64::EPSILON * (hi0 - lo0)).max(TINY);
     for i in 0..count {
         // The (i+1)-th eigenvalue: the smallest lam with more than i eigenvalues below it.
         let mut lo = if i > 0 { energies[i - 1] } else { lo0 };
@@ -119,15 +120,23 @@ pub(crate) fn lowest(d: &[f64], t: f64, count: usize, step: f64) -> Eigen {
         }
         let lam = 0.5 * (lo + hi);
         energies.push(lam);
-        // Inverse iteration from a fixed, non-symmetric start vector.
+        // Inverse iteration from a fixed, non-symmetric start vector. Levels can be as close as rounding, in two wells with a high wall between
+        // them for one, and then it leads to any mixture of their states. So each has a start of its own and is kept apart from those just below.
         let mut vec: Vec<f64> = (0..n)
-            .map(|j| 1.0 + 0.5 * (1.7 * j as f64 + 0.3).sin())
+            .map(|j| 1.0 + 0.5 * (1.7 * j as f64 + 0.3 + i as f64).sin())
             .collect();
+        let near = (0..i)
+            .find(|&k| lam - energies[k] < 1e-3 * (hi0 - lo0))
+            .unwrap_or(i);
         for _ in 0..3 {
             let mut dl = vec![-t; n.saturating_sub(1)];
             let mut du = vec![-t; n.saturating_sub(1)];
             let mut dd: Vec<f64> = d.iter().map(|x| x - lam).collect();
-            solve_tridiagonal(&mut dl, &mut dd, &mut du, &mut vec);
+            solve_tridiagonal(&mut dl, &mut dd, &mut du, &mut vec, round);
+            for u in &states[near..] {
+                let along: f64 = u.iter().zip(&vec).map(|(a, b)| a * b * step).sum();
+                vec.iter_mut().zip(u).for_each(|(x, a)| *x -= along * a);
+            }
             let s: f64 = vec.iter().map(|x| x * x).sum();
             let inv = 1.0 / (s * step).sqrt();
             vec.iter_mut().for_each(|x| *x *= inv);

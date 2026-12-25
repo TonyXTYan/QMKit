@@ -174,6 +174,17 @@ for _ in range(6):
     known = 10 ** rng.uniform(-2, 3)                                                             # from faint light to light far stronger than the wave
     case("fluid camera", M.steadyGains(w, t, known), None, ["gains", dict(w=w, t=t, known=known)])
 
+levels = []
+for n, kind in ((1, "flat"), (2, "flat"), (3, "flat"), (7, "flat"), (8, "flat"), (24, "wells"), (40, "wells"), (24, "noise"), (40, "noise"), (32, "far")):
+    a, m, hb = ((n + 1) / 2, 1.0, 1.0) if kind == "flat" else (rng.uniform(2, 6), rng.uniform(.5, 2), rng.uniform(.5, 2))    # flat ones meet pivots of 0
+    x = qmkit.Grid.dirichlet(n, -a, a); count = min(n, 6)
+    V = {"flat": np.zeros(n), "wells": np.where(abs(x.x) < a / 4, 1e4, 0.0), "noise": rng.normal(size=n) * 20, "far": rng.normal(size=n) - 1e6}[kind]
+    t = hb * hb / (2 * m * x.dx * x.dx)
+    want, bound = M.lowest(V + 2 * t, t, count)
+    levels.append((len(rows), V + 2 * t, t, bound))
+    case(f"levels n={n} {kind}", want, lambda qm: qm.solve1d.eigen(V, qm.Grid.dirichlet(n, -a, a), m, hb, count)["energies"],
+         ["levels", dict(n=n, end=a, V=V.tolist(), m=m, hbar=hb, count=count)])
+
 for name, files in scripts.items():
     out = subprocess.run(["node", os.path.join(here, "js_side.mjs"), *(os.path.join(root, f) for f in files)], input=json.dumps(jobs),
                          capture_output=True, text=True)
@@ -194,6 +205,12 @@ for label, want, got, tol in rows:
         if not error < (tol or 1e-11):
             bad += 1
             print("DIFFERS", name, label, error)
+skipped = 0
+for at, d, t, bound in levels:                                                                   # lowest_rounded, for the tracks that count and halve
+    for name, values in rows[at][2].items():
+        if name != "Python":                                                                     # that one asks LAPACK
+            skipped += sum(not M.surrounds(d, t, E.real, b, i) for i, (E, b) in enumerate(zip(values, bound, strict=True)))
 print(f"{len(rows)} cases, {bad} differences. Largest relative error: " + ", ".join(f"{k} {v:.1e}" for k, v in worst.items()))
 print(f"Largest cut-off error of the path integral, as a share of the proved bound: {margin:.2f}")
-sys.exit(1 if bad or margin > 1 else 0)
+print(f"Levels out of place by more than the proved bound, by a count in fractions: {skipped}")
+sys.exit(1 if bad or margin > 1 or skipped else 0)
