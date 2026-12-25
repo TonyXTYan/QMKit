@@ -155,7 +155,8 @@ theorem scaleOf_deriv {c a : ℝ} (hc : 0 < c) (ha : 0 < a) : HasDerivAt (scaleO
   have hca : 0 < c * a := mul_pos hc ha
   have h1 : HasDerivAt (fun x : ℝ => c * x) c a := by simpa using (hasDerivAt_id a).const_mul c
   have h2 : HasDerivAt (fun x : ℝ => 1 + c * x) c a := by simpa using h1.const_add 1
-  have h3 := (h1.div h2 (by positivity)).log (by positivity)
+  have hq : HasDerivAt (fun x : ℝ => c * x / (1 + c * x)) ((c * (1 + c * a) - c * a * c) / (1 + c * a) ^ 2) a := h1.div h2 (by positivity)
+  have h3 : HasDerivAt (fun x : ℝ => Real.log (c * x / (1 + c * x))) ((c * (1 + c * a) - c * a * c) / (1 + c * a) ^ 2 / (c * a / (1 + c * a))) a := hq.log (by positivity)
   have h4 : HasDerivAt (fun x : ℝ => 1 / x) (-1 / a ^ 2) a := by simpa [neg_div] using hasDerivAt_inv ha.ne'
   refine (h4.add (h3.const_mul c)).congr_deriv ?_
   field_simp
