@@ -23645,8 +23645,9 @@ class Hofstadter {
 function layout({ w, h, room = 0, head = 0 }) {
   const [top, free] = [head ? head + 4 : 4, h - (head ? head + 4 : 4) - (room ? room + 4 : 4)];
   if (w > 1.15 * free) {
-    const left = min(0.56 * w, ((free - TITLE) * NX) / NY + 16);
-    return { lattice: [8, top, left - 16, free], fly: [left, top, w - left - 8, free] };
+    const left = min(0.6 * w, ((free - TITLE) * NX) / NY + 16);
+    const tall = ((left - 16) * NY) / NX + TITLE;
+    return { lattice: [8, top + (free - tall) / 2, left - 16, tall], fly: [left, top, w - left - 8, free] };
   }
   const upper = min(0.56 * free, ((w - 16) * NY) / NX + TITLE);
   return { lattice: [8, top, w - 16, upper], fly: [8, top + upper + 4, w - 16, free - upper - 4] };
@@ -23901,6 +23902,7 @@ const it_ = define({
   line: "In a gap of the butterfly a wave runs along the edge, one way only.",
   thumb: { from: 0, to: 24, seconds: 6, width: 520 },
   still: 12,
+  shape: "tall", // two pictures, one above the other on a phone
   backends: ["js"], // none of its work is the library's
   params: {
     flux: range("Flux through a square", [-0.5, 0.5, 0.01], 0.25, { text: fluxWords }),
