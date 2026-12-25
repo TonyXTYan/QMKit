@@ -61,7 +61,7 @@ with $`\delta_i = 0.0247`$ and the recoil to first order ([Vogel and Beacom](htt
 import { betaRate, caught, reach, thrown } from "./demos/parts/nucleons.js";
 
 1 / betaRate();                       // 877  s, how long a neutron lasts
-1 / betaRate(1.0);                    // 5410  s, if it were heavier than a proton by 1 MeV only
+1 / betaRate(1.0);                    // 5409  s, if it were heavier than a proton by 1 MeV only
 caught(4);                            // 6.73e-43  cm², for 4 MeV
 thrown(0.55, Math.PI / 2, "p");       // 1.3e-8  barn, at 550 MeV and 90°
 reach(139.57);                        // 1.41  fm
