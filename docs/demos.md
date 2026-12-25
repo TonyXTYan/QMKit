@@ -319,7 +319,8 @@ demo. `node tests/js/gallery.test.mjs` fails if a page grows past 230 KB of comp
 - `c` may be the SVG recorder in `kit/draw.js`, which has the usual calls. For a picture made of pixels, use `pixels()` there.
 - Nothing at the top of a file may touch the page, because the file is also loaded in Node and in a worker.
 
-`node tests/js/kit.test.mjs` checks these for every demo in `demos/all.js`. `node tools/bundle.mjs` writes `dist/` again, and
+`node tests/js/kit.test.mjs` checks these for every demo in `demos/all.js`. `node tests/js/sliders.test.mjs <name>` moves every control to both of
+its ends, and fails if a number is lost on the way or if a setting changes nothing that can be seen. `node tools/bundle.mjs` writes `dist/` again, and
 `tools/check_all.sh` fails if that was forgotten.
 
 ## The look

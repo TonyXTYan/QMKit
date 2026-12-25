@@ -5,7 +5,7 @@
 import { rubidium } from "../js/fluid.js";
 import { ANY, Stirred, densityFor } from "./parts/fluid-run.js";
 import { chart, draw, hand } from "./parts/fluid-view.js";
-import { STORY, choice, define, range, several } from "./kit/define.js";
+import { STORY, choice, chosen, define, range, several } from "./kit/define.js";
 import { count } from "./kit/draw.js";
 import { canvas } from "./kit/pictures.js";
 
@@ -88,7 +88,7 @@ export default define({
     large: choice("Large picture", [["fluid", "Fluid"], ["waves", "Fluid in k-space"], ["push", "Loop's potential"], ["pushk", "Potential in k-space"]], "fluid", { group: "view" }),
     views: several("Also show", [["push", "Loop's potential"], ["pushk", "Potential in k-space"], ["waves", "Fluid in k-space"], ["flux", "Energy between scales"]], "none", { group: "view" }),
     show: choice("Colour the fluid by", [["phase", "Phase and density"], ["density", "Density alone"], ["bare", "No marks"]], "phase", { group: "view", look: true }),
-    colours: choice("Colours of a density", [["grey", "Grey"], ["lipari", "Lipari"], ["heat", "Heat"]], "lipari", { group: "view", look: true }),
+    colours: choice("Colours of a density", [["grey", "Grey"], ["lipari", "Lipari"], ["heat", "Heat"]], "lipari", { group: "view", look: true, when: ({ show, large, views }) => show === "density" || [large, ...chosen(views)].some((it) => it === "waves" || it === "pushk") }),
     curves: several("Energy of", [["vortical", "Vortices (incompressible)"], ["sound", "Sound (compressible)"], ["pressure", "Quantum pressure"], ["squeezed", "Squeezing"], ["kinetic", "All kinetic"]], "vortical+sound+pressure", {
       group: "view", look: true, note: "A press on a name above a chart does the same. Squeezing has no spectrum here, and all kinetic only one with the phase.",
     }),

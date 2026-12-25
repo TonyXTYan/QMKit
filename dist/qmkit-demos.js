@@ -12654,7 +12654,7 @@ class Table {
     this.empty();
     const { nx, ny, dx, dy } = this.grid;
     const [a, b] = [Math.ceil(edge / dx), Math.ceil(edge / dy)];
-    this.crop = { i0: a, i1: nx - a + 1, j0: b, j1: ny - b + 1 }; // what is not in the strip
+    this.crop = { i0: a, i1: Math.min(nx - a + 1, nx), j0: b, j1: Math.min(ny - b + 1, ny) }; // what is not in the strip
   }
   /** The part of the table that shows, from the first cell's point to the last one's. */
   get extent() {
@@ -30009,7 +30009,7 @@ const m_demos_quantum_fluid_js = (() => {
 const { rubidium } = m_js_fluid_js;
 const { ANY, Stirred, densityFor } = m_demos_parts_fluid_run_js;
 const { chart, draw, hand } = m_demos_parts_fluid_view_js;
-const { STORY, choice, define, range, several } = m_demos_kit_define_js;
+const { STORY, choice, chosen, define, range, several } = m_demos_kit_define_js;
 const { count } = m_demos_kit_draw_js;
 const { canvas } = m_demos_kit_pictures_js;
 
@@ -30092,7 +30092,7 @@ const it_ = define({
     large: choice("Large picture", [["fluid", "Fluid"], ["waves", "Fluid in k-space"], ["push", "Loop's potential"], ["pushk", "Potential in k-space"]], "fluid", { group: "view" }),
     views: several("Also show", [["push", "Loop's potential"], ["pushk", "Potential in k-space"], ["waves", "Fluid in k-space"], ["flux", "Energy between scales"]], "none", { group: "view" }),
     show: choice("Colour the fluid by", [["phase", "Phase and density"], ["density", "Density alone"], ["bare", "No marks"]], "phase", { group: "view", look: true }),
-    colours: choice("Colours of a density", [["grey", "Grey"], ["lipari", "Lipari"], ["heat", "Heat"]], "lipari", { group: "view", look: true }),
+    colours: choice("Colours of a density", [["grey", "Grey"], ["lipari", "Lipari"], ["heat", "Heat"]], "lipari", { group: "view", look: true, when: ({ show, large, views }) => show === "density" || [large, ...chosen(views)].some((it) => it === "waves" || it === "pushk") }),
     curves: several("Energy of", [["vortical", "Vortices (incompressible)"], ["sound", "Sound (compressible)"], ["pressure", "Quantum pressure"], ["squeezed", "Squeezing"], ["kinetic", "All kinetic"]], "vortical+sound+pressure", {
       group: "view", look: true, note: "A press on a name above a chart does the same. Squeezing has no spectrum here, and all kinetic only one with the phase.",
     }),

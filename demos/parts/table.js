@@ -30,7 +30,7 @@ export class Table {
     this.empty();
     const { nx, ny, dx, dy } = this.grid;
     const [a, b] = [Math.ceil(edge / dx), Math.ceil(edge / dy)];
-    this.crop = { i0: a, i1: nx - a + 1, j0: b, j1: ny - b + 1 }; // what is not in the strip
+    this.crop = { i0: a, i1: Math.min(nx - a + 1, nx), j0: b, j1: Math.min(ny - b + 1, ny) }; // what is not in the strip
   }
   /** The part of the table that shows, from the first cell's point to the last one's. */
   get extent() {
