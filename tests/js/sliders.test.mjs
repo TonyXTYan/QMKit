@@ -186,7 +186,7 @@ for (const demo of all) {
           }
           assert.deepEqual(chosen(view.params[name]), value === "none" ? [] : [value], about);
         } else if (inputs[0].type === "range") {
-          inputs[0].value = String(p.log ? (value === p.min ? 0 : 1000) : value);
+          inputs[0].value = String(p.log ? (value === ends(p, view.params)[0] ? 0 : 1000) : value);
           inputs[0].fire("input");
         } else if (inputs[0].tag === "select") {
           inputs[0].value = String(p.options.findIndex(([v]) => v === value));

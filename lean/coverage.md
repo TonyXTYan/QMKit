@@ -1,11 +1,29 @@
 # What is proved about each function
 
-One section for each module of the library that is done. `Fock.counts` is the theorem `counts` in [`QMKitChecks/Fock.lean`](QMKitChecks/Fock.lean), and what a theorem says
+One section for each module of the library, then the code that only JavaScript has, then the labs. `Fock.counts` is the theorem `counts` in [`QMKitChecks/Fock.lean`](QMKitChecks/Fock.lean), and what a theorem says
 exactly stands above it there. *Physlib* means a theorem of the two physics libraries that [`docs/proofs.md`](../docs/proofs.md) links to. Everything is in exact arithmetic, but for the search for levels.
 
-A row says what a mistake in the code would run into. **Open** under a table is what has no proof, and why. [`bridge/compare.py`](bridge/compare.py) holds the code against the definitions that the theorems are about.
+A row says what a mistake in the code would run into. **Open** under a table is what has no proof, and why. [`bridge/compare.py`](bridge/compare.py) holds the code against the definitions that the theorems are about, and checks that every
+public function of the library is on this page and that every theorem named here exists.
 
-Not listed yet: `bell`, `bragg`, `density`, `eraser`, `evolve2d`, `fluid`, `grid`, `grid2d`, `hbt`, `hom`, `hubbard`, `lattice`, `levels`, `lindblad`, `matrix`, `paths`, `qubit`, `solve1d`, `solve2d`, `spin`, `uncertainty`, and the code of the labs. What [the README](README.md#what-is-proved) says about them is proved.
+## bell
+
+| Function | What is proved | Theorem |
+|---|---|---|
+| `probabilities`, `correlation` | they follow from the singlet itself, mixed with white noise until `visibility` is left | `Plain.singlet_chance`, `Plain.singlet_correlation` |
+| `local_correlation` | it is the mean over a hidden arrow, each side telling the half that it lies in | `Records.local_eq` |
+| `chsh` | 2 at most for that model, $2\sqrt2$ times the visibility at most for the singlet, and that much is reached | `Records.local_chsh`, `Plain.chsh_most`, `Plain.chsh_reached` |
+| `estimate` | `sigma_E` is the spread that is left for $E$ after the counts, if all chances were alike before | `Records.estimate_eq` |
+
+## bragg
+
+| Function | What is proved | Theorem |
+|---|---|---|
+| `Pulse.drive`, `Pulse.envelope` | the tones and the shapes, and their areas | `Bragg.tones_eq`, `Bragg.two_tones`, `Bragg.rise_le`, `Bragg.areas` |
+| `Pulse.amplitudes`, `Pulse.transfer`, `Pulse.trace` | every step is unitary to $10^{-16}$, meets the conditions of the fourth order, and is exact without light or without energies | `Bragg.carry_error`, `Bragg.fourth_order`, `Bragg.light_exact`, `Bragg.no_light`, `Bragg.no_turning`, `Bragg.step_length` |
+| `effective_rabi`, `two_level` | the products and the sine that they stand for. For order 1 and a square pulse *physlib* bounds what leaving out the other states costs | `Bragg.effectiveRabi_eq`, `Bragg.detuning`, `Bragg.twoLevel_share` |
+
+**Open:** a number for the error of a step where light and energies both act, and what cutting the ladder costs. Counting hops gives a bound larger than 1 for the pulses in use.
 
 ## cavity
 
@@ -34,6 +52,22 @@ Not listed yet: `bell`, `bragg`, `density`, `eraser`, `evolve2d`, `fluid`, `grid
 | `Fourier.from_core`, `Fourier.to_core`, `fourier` | they undo each other and keep the weight | `Edges.fourier_core`, `Edges.fourier_back`, `Edges.fourier_weight` |
 | `InfiniteWell.k`, `InfiniteWell.mean_x`, `InfiniteWell.sigma_x`, `InfiniteWell.sigma_p`, `InfiniteWell.x_matrix`, `FiniteWell` | the signs of a centred well. The rest is `wells` with the letters changed | `Edges.centred_sign` |
 
+## density
+
+| Function | What is proved | Theorem |
+|---|---|---|
+| `reduce`, `partial_trace`, `pure` | the two agree, count every state of the whole once, keep the trace, and make a state of a state | `Density.covers`, `Density.reduce_eq`, `Density.trace_kept`, `Density.stays_state` |
+| `expect` | it is $`\mathrm{Tr}\,\rho A`$, and real where it should be | `Plain.expect_trace`, `Plain.expect_pure`, `Plain.expect_real` |
+| `purity`, `entropy` | between $1/n$ and 1, and between 0 and $\log n$ | `Density.purity_ge`, `Density.purity_le`, `Density.entropy_nonneg`, `Density.entropy_le` |
+| `concurrence` | its square is twice what the purity of either part lacks | `Density.concurrence_eq` |
+
+## eraser
+
+| Function | What is proved | Theorem |
+|---|---|---|
+| `Slits.total`, `Slits.joint` | they are the squares of the Fourier transform of the slits, with the partner's answer, and add up to 1 over the screen | `Records.slit_wave`, `Records.joint_eq`, `Records.joint_sum`, `Zener.total_adds`, `Zener.joint_adds` |
+| `visibility`, `distinguishability` | $V^2 + D^2 \le 1$, and the partner's answer names the slit with the chance $(1 + D)/2$ | `Records.budget`, `Records.names_slit` |
+
 ## evolve1d
 
 | Function | What is proved | Theorem |
@@ -46,6 +80,15 @@ Not listed yet: `bell`, `bragg`, `density`, `eraser`, `evolve2d`, `fluid`, `grid
 
 **Open:** the error of a step with `g`, whose equation is not linear, and with a mask that is exactly 0.
 
+## evolve2d
+
+| Function | What is proved | Theorem |
+|---|---|---|
+| `split_step`, `SplitStep.step`, `SplitStep.potential` | the merged loop is the plain one, it keeps the norm, can be undone, and has a bound, with a vector potential and a mask too | `SplitStep.merged_eq`, `SplitStep.merged_gauge`, `SplitStep.kinetic2D_keeps`, `SplitStep.kineticA_keeps`, `StepBounds.evolve2d_error`, `StepBounds.evolve2d_error_field` |
+| `step` with `absorbed` | what is left and what was taken add up | `SplitStep.books_close`, `SplitStep.absorbed_density` |
+| `flux_tube` | a uniform field inside, none outside, and the right phase once around | `Edges.tube_field`, `Edges.tube_round` |
+| `absorbing_mask` | the product of the two masks, and in range | `Sums.mask_two` |
+
 ## feedback
 
 | Function | What is proved | Theorem |
@@ -55,6 +98,22 @@ Not listed yet: `bell`, `bragg`, `density`, `eraser`, `evolve2d`, `fluid`, `grid
 | `Oscillator.control`, `Control.force` | the loop is stable, rests in one state, and costs least at its price | `Feedback.loop_stable`, `Feedback.wander_rests`, `Feedback.wander_unique`, `Feedback.control_is_best` |
 
 **Open:** that the equations for the means and variances follow from the master equation. That needs Itô's calculus, which Mathlib does not have. SymPy derives them.
+
+## fluid
+
+| Function | What is proved | Theorem |
+|---|---|---|
+| `flat`, `box` | $g$ from the lowest state of the squeezing trap, and the height of the walls | `FluidParts.flat_strength`, `FluidParts.box_eq`, `FluidParts.scales_mu`, `FluidParts.scales_units` |
+| `Gas.frequency` | Bogoliubov's $\omega$, from the Gross–Pitaevskii equation for small waves | `SmallWaves.sound`, `SmallWaves.frequency_units`, `SmallWaves.step_slope` |
+| `Gas.fastest_fading`, `Gas.loop`, `Loop.look` | the loop never heats if it answers at once, fades sound as asked, and the limit when it looks now and then | `FluidLoop.loop_cools`, `FluidLoop.fades`, `FluidLoop.look_limit`, `FluidLoop.switch_cools` |
+| `Gas.energy` | the equation keeps it | `FluidParts.energy_kept` |
+| `Gas.spectra`, `Gas.spectra_at` | what the rings hold and what they miss, exactly, and the sums for $J_0$ and $J_2$ below 14 | `Rings.rings_miss`, `Rings.along_le`, `Rings.directions`, `Rings.bessel_tail` |
+| `Gas.vortices` | whole turns only, which add up to 0 over the grid | `Rings.turns_whole`, `Rings.turns_cancel`, `Rings.plane_zero` |
+| `Gas.flux` | what is held at a wave number changes by its four terms and by flow from place to place only | `FluidParts.scales_balance` |
+| `Gas.imprint`, `Gas.settle` | no flow goes through three of the walls. The steps of `settle` are short enough | `FluidParts.mirror_left`, `FluidParts.mirror_right`, `FluidParts.mirror_below`, `FluidParts.settle_steps`, `FluidParts.settle_toward` |
+| `likeness` | a half on average for signs drawn by lot | `FluidParts.likeness_mean` |
+
+**Open:** how long a solution stays near a small wave of the linear equation, Hankel's expansion from 14 on, the wall on the far side in `imprint`, and that each step of `settle` lowers the energy.
 
 ## fock
 
@@ -87,6 +146,23 @@ Not listed yet: `bell`, `bragg`, `density`, `eraser`, `evolve2d`, `fluid`, `grid
 | `Source.click`, `Source.image` | the integrals over the rectangles of the object | `Ghost.click_eq`, `Ghost.image_eq` |
 | `entangled`, `classical`, `thermal` | the product of the two widths in each case, the least that there is for entangled pairs, and the bunching of thermal light | `Ghost.entangled_product`, `Ghost.classical_product`, `Ghost.thermal_product`, `Ghost.entangled_pure`, `Ghost.thermal_bunched` |
 
+## grid
+
+| Function | What is proved | Theorem |
+|---|---|---|
+| `Grid.periodic`, `Grid.dirichlet`, `Grid.to_k`, `Grid.from_k` | the axes, the order of the bins, that one undoes the other, and that the weight is kept | `Grid.toK_eq`, `Grid.fromK_toK`, `Grid.toK_parseval`, `Grid.srcJS_eq_src`, `Grid.freq_mem` |
+| `Grid.coverage` | exact for constants and straight lines, and to $`0.0321\,dx^3`$ for $x^2$, wherever the edges fall, two points or more from the ends | `Edges.cover_exact`, `Edges.cover_square`, `Edges.cover_inside` |
+| `Grid.integrate` | exact for all waves that turn less than $n$ times, and the trapezoid rule between walls | `Sums.integrate_exact`, `Sums.trapezoid` |
+| `Grid.norm`, `Grid.normalize`, `Grid.overlap` | exact for all waves that the grid keeps | `Sums.norm_exact`, `Sums.overlap_exact`, `Sums.normalize_norm`, `Sums.overlap_le` |
+| `Grid.moments`, `Grid.moments_k` | the mean and the spread, and that the mean in $k$ is that of $`-i\,\partial/\partial x`$ | `Sums.spread_eq`, `Sums.mean_between`, `Sums.norm_both`, `Sums.mean_momentum` |
+
+## grid2d
+
+| Function | What is proved | Theorem |
+|---|---|---|
+| `pair`, `Grid2D.periodic`, `Grid2D.product` | a product has the product of the norms | `Sums.product_whole` |
+| `Grid2D.integrate`, `Grid2D.norm`, `Grid2D.normalize`, `Grid2D.overlap`, `Grid2D.marginals`, `Grid2D.moments` | two dimensions are one after the other, and both marginals hold the whole | `Sums.integrate_two`, `Sums.norm_two`, `Sums.mean_two` |
+
 ## grover
 
 | Function | What is proved | Theorem |
@@ -94,6 +170,31 @@ Not listed yet: `bell`, `bragg`, `density`, `eraser`, `evolve2d`, `fluid`, `grid
 | `Search.amplitudes`, `Search.success` | the two numbers are what $k$ steps make of a state with one amplitude for each place | `Search.run_eq`, `Search.amplitudes_eq`, `Search.success_eq` |
 | `Search` (`best`) | no whole number of steps comes nearer to the first top | `Search.best_nearest`, `Search.best_success` |
 | `Search.classical` | the share of all ways to open so many places | `Search.classical_eq` |
+
+## hbt
+
+| Function | What is proved | Theorem |
+|---|---|---|
+| `g2`, `length` | how often two atoms from a Gaussian source are found that far apart, blur included | `Meeting.pairs_eq`, `Meeting.blur_eq` |
+| `filling` | the most that any state holds | `Plain.filling_top` |
+
+## hom
+
+| Function | What is proved | Theorem |
+|---|---|---|
+| `probabilities`, `visibility` | from the wave of two particles of one kind, bosons and fermions, at any mirror. With finitely many states *physlib* has it too | `Meeting.coincidence_eq`, `Meeting.probabilities_sum`, `Meeting.mixture`, `Meeting.visibility_eq` |
+| `overlap` | the overlap of two Gaussian packets, and its mean over a jitter where the purity is below 1 | `Meeting.overlap_pure`, `Meeting.overlap_jitter`, `Meeting.purity_reached` |
+| `classical` | two light pulses, with every phase between them equally likely | `Plain.classical_eq` |
+
+## hubbard
+
+| Function | What is proved | Theorem |
+|---|---|---|
+| `chain`, `Chain.numbers`, `Chain.variance` | every way to put the atoms is there once, in order, and hops go to the right places | `Chain.occupations_once`, `Chain.occupations_order`, `Chain.hop_is`, `Chain.numbers_sum`, `Chain.variance_eq` |
+| `Chain.ground` | the matrix is the Hamiltonian. For $J > 0$ it has one ground state, of one sign, and the search ends in it. Its stop rule says how far off it is | `Chain.act_is`, `Chain.one_ground`, `Chain.even_start`, `Lanczos.basis_normal`, `Lanczos.stop_rule`, `Lanczos.ground_found` |
+| `Chain.evolve` | $e^{-iHT/\hbar}\psi$ to about $N\sqrt n\cdot10^{-16}$, in $N$ parts on $n$ states | `SeriesUse.chain_error` |
+| `Chain.coherence`, `Chain.momentum` | what is asked of a density matrix and of a density | `Chain.coherence_is`, `Chain.coherence_positive`, `Chain.momentum_nonneg`, `Chain.momentum_sum` |
+| `lobe` | where the insulator of mean-field theory ends | `Chain.lobe_second_order`, `Chain.lobe_inside`, `Chain.lobe_outside` |
 
 ## hydrogen
 
@@ -116,12 +217,61 @@ Not listed yet: `bell`, `bragg`, `density`, `eraser`, `evolve2d`, `fluid`, `grid
 
 **Open:** that heating blurs by the integral which `blur` takes.
 
+## lattice
+
+| Function | What is proved | Theorem |
+|---|---|---|
+| `Optical.potential`, `Optical.energy` | the matrix is the Schrödinger equation on the kept waves, the bands repeat, and 12 waves each way leave the lowest band right to $10^{-18}$ recoil energies at ten of depth | `Lattice.on_waves`, `Lattice.energy_periodic`, `Lattice.energy_even`, `Lattice.more_waves_le`, `LatticeBands.cut_off` |
+| `Optical.velocity`, `Optical.bloch_period`, `Optical.swing` | the slope of the band, and the way back and forth that follows from it | `LatticeBands.band_velocity`, `LatticeBands.bloch_period_eq`, `LatticeBands.swings` |
+| `Optical.packet`, `Optical.populations` | no momentum is counted twice, and all bands together have what lies on the kept waves | `LatticeBands.cells_once`, `LatticeBands.shares_add`, `LatticeBands.packet_in_band` |
+| `Optical.zener` | it is Landau and Zener's formula for the right gap and pace, and the Schrödinger equation gives its exponent for a weak coupling | `Zener.two_waves`, `Zener.lines_part`, `Zener.zener_eq`, `Zener.weak_coupling` |
+
+**Not so in the code yet:** with an even number of cells, rounding can put the lowest momentum $-\pi/d$ of `packet` and `populations` at the other edge of the zone, one wave off. The theorems, in exact arithmetic, say what should come out.
+
+**Open:** Landau and Zener's formula for any coupling. It needs functions of the parabolic cylinder, which Mathlib does not have.
+
+## levels
+
+| Function | What is proved | Theorem |
+|---|---|---|
+| `evolve` | every step is unitary, exact for an $H$ that stands still, and off by the seventh power of its length. The rougher step beside it is off by the fifth, which is what sets the length | `Magnus.go_unitary`, `Magnus.exponent_still`, `Magnus.gauss`, `Magnus.step_order`, `MagnusError.fine_order`, `MagnusError.rough_order`, `Series.turnLevels_error` |
+| `follow` | the lines are a rearrangement of the levels, with orthonormal states | `Lines.rearranged`, `Lines.made_orthonormal`, `Lines.clear_enough` |
+
+**Open:** a number for the error of a whole run, and that `follow` finds every crossing.
+
+## lindblad
+
+| Function | What is proved | Theorem |
+|---|---|---|
+| `evolve`, `stepper`, `Stepper.step` | $e^{tℒ}\rho$ to a given share, which is a state again, and errors never grow | `Master.exp_state`, `Master.never_apart`, `Master.flowCode_error` |
+| `steady` | the turns converge to a state that stands still, and `count` is how many there are | `Steady.fixed_iff`, `Steady.iterate_rate`, `Steady.steady_found`, `SteadyCount.count_steady` |
+| `trajectory` | the halving finds the click, and the mean over all runs is the master equation | `Runs.click_found`, `Runs.which_share`, `Runs.runs_mean` |
+| `monitor`, `Monitor.step`, `Monitor.follow` | a state stays a state whatever the record says, and the mean of a step is the master equation's to $dt^3$ | `Monitor.step_state`, `Monitor.step_pure`, `MeanStep.mean_step_error` |
+
+**Open:** the error of a single run of `monitor`.
+
+## matrix
+
+| Function | What is proved | Theorem |
+|---|---|---|
+| `eigh` | what it does to the phase of a state. The levels come from LAPACK | `Frames.fixed_eq`, `Frames.fixed_same` |
+| `evolve` | $e^{-iHt/\hbar}$, and it keeps the norm | `Frames.evolve_eq`, `Frames.evolve_keeps` |
+| `kron` | the first system is where `density` looks for it | `Plain.kron_vector`, `Plain.kron_first`, `Plain.kron_second` |
+
 ## packets
 
 | Function | What is proved | Theorem |
 |---|---|---|
 | `free_gaussian`, `FreeGaussian.psi` | it solves the free equation: *physlib* | [`packet_solves`](../docs/proofs.md#the-free-packet) |
 | `FreeGaussian.phi`, `FreeGaussian.density`, `FreeGaussian.sigma`, `FreeGaussian.mean_x` | the transform at every time and for every start, and the Gaussian that the density is | `Closed.packet_transform`, `Closed.packet_density` |
+
+## paths
+
+| Function | What is proved | Theorem |
+|---|---|---|
+| `action`, `Kinked.action`, `Free.action`, `Free.kernel`, `Kinked.straight` | the action along a kinked path, and that all kinks together give the propagator | `PathTail.fresnel`, `LabPaths.one_slice` |
+| `Kinked.arrow`, `Kinked.opening` | what kinks further out than $R$ add | `PathTail.kinks_error` |
+| `mean_arrow` | the mean arrow of paths that wander at random | `LabPaths.mean_arrow` |
 
 ## phase_space
 
@@ -130,6 +280,14 @@ Not listed yet: `bell`, `bragg`, `density`, `eraser`, `evolve2d`, `fluid`, `grid
 | `wigner` | the sum is real, and adds up to $\lvert\psi\rvert^2$ over the momenta, exactly | `PhaseSpace.row_real`, `PhaseSpace.wigner_density`, `PhaseSpace.wigner_norm` |
 | `cat`, `Cat.amplitude`, `Cat.coherence` | the closed form solves the master equation with loss | `PhaseSpace.cat_damps` |
 | `Cat.wigner`, `Cat.density`, `Cat.mean_n`, `Cat.purity` | they are the Wigner function, density, mean and purity of that state | `PhaseSpace.cat_wigner`, `PhaseSpace.cat_density`, `PhaseSpace.mean_n_eq`, `PhaseSpace.purity_eq` |
+
+## qubit
+
+| Function | What is proved | Theorem |
+|---|---|---|
+| `bloch`, `p1` | the arrow says all about the state | `Plain.bloch_state`, `Plain.p1_bloch` |
+| `rotate`, `rabi` | what the Schrödinger equation does to the arrow, signs and halves included | `Plain.drive_solves`, `Plain.bloch_turns`, `Plain.rabi_eq` |
+| `ramsey` | a pulse, a free turn and a pulse | `Frames.ramsey_eq` |
 
 ## scatter
 
@@ -150,6 +308,41 @@ Not listed yet: `bell`, `bragg`, `density`, `eraser`, `evolve2d`, `fluid`, `grid
 
 **Open:** `chance` is a count over all readings, with no closed form to hold it against. Tests count again by brute force.
 
+## solve1d
+
+| Function | What is proved | Theorem |
+|---|---|---|
+| `eigen` | how far every level is from the true one, jumps in $V$ included, which level is which, and how good the states are | `GridError.grid_error`, `GridJump.grid_error_jumps`, `Sturm.exists_state`, `GridState.grid_state` |
+| `eigen` in JavaScript and Rust | no level is left out, with rounding | `Levels.lowest_rounded`, `Levels.sturmCount_between`, `GridState.inverse_iteration` |
+| `shoot` | its zeros are the levels of a matrix, and within $dx^4$ of the true ones | `Numerov.mismatch_zero`, `Numerov.numerov_near`, `Numerov.numerov_ge` |
+| `condensate` | the way that is taken goes down, a small `gain` means that the equation nearly holds, and for $g \ge 0$ a solution that is lowest in its own density has the least energy of all | `Minimise.goes_down`, `Minimise.step_lowers`, `Minimise.residual_small`, `Minimise.equation_holds`, `Minimise.mu_right`, `Minimise.least_energy` |
+| `Ring` in JavaScript, which `condensate` uses | it solves its equation, and `ok` is true exactly where the matrix is positive | `Elimination.ring_solves`, `Elimination.ok_iff` |
+
+**Open:** that the search of `condensate` always arrives. Where the slope is 0 more than once on a circle the halving may end at a later zero. In 488 000 random circles that happened 802 times, and the energy never rose.
+
+## solve2d
+
+| Function | What is proved | Theorem |
+|---|---|---|
+| `eigen`, the walls | the connected pieces are found, and the levels of the whole are those of the pieces | `Shapes.pieces_right`, `Shapes.whole_levels`, `Shapes.piece_state`, `Shapes.share_between`, `Shapes.entry_symmetric` |
+| `eigen`, the solver | the elimination is the inverse, by rows and, in JavaScript, by single places | `Shapes.pivot_positive`, `Shapes.piece_inverse`, `Elimination.factorise_solves`, `Elimination.box_solved` |
+| `eigen`, the search | each energy that meets the stop rule is within about $10^{-9}$ of a level, and none is below the one of its place | `Lanczos.stop_rule_blocks`, `Lanczos.energies_of_blocks`, `Lanczos.blocks_never_below` |
+
+**Open:** how far the levels of the five-point grid are from those of the region, and a value that settles early on a higher level than its place says.
+
+## spin
+
+| Function | What is proved | Theorem |
+|---|---|---|
+| `matrices` | the commutators, and $J^2 = j(j+1)$ | `SpinTurn.x_y`, `SpinTurn.y_z`, `SpinTurn.z_x`, `SpinTurn.whole_spin`, `SpinTurn.hermitian` |
+| `rotation`, `grow` | $e^{-i\theta J_y}$ for every spin and angle | `SpinTurn.rotation_eq`, `SpinTurn.turn_add`, `SpinTurn.turn_orthogonal`, `SpinTurn.more_up`, `SpinTurn.more_down` |
+| `kernel` | the difference equation up to the last place, orthonormal multipoles, and a sum of 1 | `SpinKernel.solves`, `SpinKernel.orthonormal`, `SpinKernel.kernel_sum`, `SpinKernel.kernel_husimi` |
+| `twisted`, `twist` | norm 1, and the closed forms for its mean and spread | `SpinTwist.twisted_norm`, `SpinTwist.twisted_moments`, `SpinTwist.twist_eq` |
+| `moments`, `squeezing` | the means and covariances of the matrices, and the least and the most over all directions across the arrow. `fisher` is the best of all directions | `SpinTwist.moments_eq`, `SpinTwist.squeezing_eq`, `Zener.fisher_most`, `Zener.fisher_reached` |
+| `evolve` | $e^{-iHt}\psi$ to $2\cdot10^{-12}$ | `SeriesUse.act_eq`, `SeriesUse.spinEvolve_error` |
+
+**Open:** that the lists of `kernel` are the diagonals of the spherical tensors, by name.
+
 ## superpose
 
 | Function | What is proved | Theorem |
@@ -164,6 +357,16 @@ Not listed yet: `bell`, `bragg`, `density`, `eraser`, `evolve2d`, `fluid`, `grid
 |---|---|---|
 | `arrows`, `fix` | worked out on three qubits, noise in the pair included. Without the answer nothing arrives | `Teleport.protocol`, `Teleport.fix_turns`, `Teleport.fixed`, `Teleport.nothing_early` |
 | `fidelity` | how well a pure state arrives | `Teleport.fidelity_eq` |
+
+## uncertainty
+
+| Function | What is proved | Theorem |
+|---|---|---|
+| `covariance` | it gives a matrix that errors can have | `Errors.covariance_possible`, `Errors.never_refused`, `Errors.accepted_near` |
+| `propagate` | $`J\,\mathrm{cov}\,J^T`$ for straight lines, five points exact up to the ninth power, and `sigma_error` bounds what is left out for polynomials of the kinds named there | `Errors.propagate_linear`, `Errors.five_exact`, `Errors.slope_exact`, `Errors.stray_exact`, `Errors.derivative_near`, `Errors.quadratic_exact` |
+| `propagate` by samples | normal numbers with the right covariance | `Errors.normals_law`, `Errors.root_exact`, `Errors.samples_spread` |
+
+**Open:** the mean and spread of finitely many samples, which are random themselves.
 
 ## units
 
@@ -191,3 +394,72 @@ The recurrences of `wells`, `hydrogen` and `fock` move the size of their numbers
 | `driven`, `population` | the chance over all looks, and at the last one. Both go to 1 | `Watching.driven_eq`, `Watching.population_eq`, `Watching.driven_ge`, `Watching.driven_mono`, `Watching.driven_to_one` |
 | `Decay.amplitude`, `Decay.survival` | the only solution for a band with a Lorentz curve, and Fermi's rule in the limit | `Decay.amplitude_moves`, `Decay.amplitude_unique`, `Decay.band_shape`, `Decay.golden_limit`, `Decay.zeno_time_eq` |
 | `Decay.watched`, `Decay.watched_rate` | the chance over all looks, with logarithms that keep their digits | `WatchedDecay.watched_eq`, `WatchedDecay.watched_rate_eq`, `WatchedDecay.log_survival_eq` |
+
+## Only in JavaScript
+
+| Function | What is proved | Theorem |
+|---|---|---|
+| `fft` and the transforms in 2D | radix 2, the order of the bits, and Bluestein's for all other lengths are the sum that they stand for | `Fft.radix2_eq`, `Fft.fourDown_eq`, `Fft.fourUp_eq`, `Fft.bluestein_eq` |
+| [`js/fluid.js`](../js/fluid.js): the step, `longestStep` | it keeps the atoms, and the fluid at rest stays calm up to that step and not beyond | `Fluid.fluidStep_keeps`, `Fluid.calm_on_grid`, `Fluid.ripple_boils`, `SmallWaves.ripple_is_step` |
+| `fastestFading`, `steadyGains`, the filter | the limit on the loop, and that no filter of its kind has less wrong in the long run | `FluidLoop.look_limit`, `Camera.steadyGains_rest`, `Camera.camera_loop`, `BestGains.best_le`, `BestGains.gains_settle`, `BestGains.steady_least` |
+| `Waves`, `bessel`, `Directions` | two real fields in one transform come apart as they should, the sums below 14, and how distances are shared out | `Rings.two_in_one`, `Rings.one_for_two`, `Rings.bessel_tail`, `FluidParts.shares_exact`, `FluidParts.around_all` |
+| `rubidium`, `scales`, `likeness` | the units belong together | `FluidParts.scales_mu`, `FluidParts.scales_units`, `FluidParts.likeness_mean` |
+| [`js/free-flight.js`](../js/free-flight.js) | `at` is an exact solution on the grid, and `detector` the propagator of open space for the sampled source. Late enough it shows the momentum | `FreeFlight.at_solves`, `FreeFlight.at_norm`, `FreeFlight.detector_fresnel`, `FreeFlight.detector_density`, `FreeFlight.detector_limit` |
+| [`js/rice-mele.js`](../js/rice-mele.js): each step | the exact motion for an $H$ that stands still, off by the square of the step in all, and the current is what crosses the edge of a cell | `RiceMele.rotate_moves`, `RiceMele.flow_current`, `PumpSteps.spin_step`, `PumpSteps.charge_step` |
+| the same: `minimumGap`, `idealIndex`, `berryIndex` | the least gap, which is 0 exactly for $\lvert b\rvert = \Delta$, and the whole number that a slow cycle carries | `RiceMele.gap_least`, `RiceMele.gap_closes`, `PumpWinding.whole_cycle`, `PumpIndex.pump_carries`, `PumpMesh.mesh_whole` |
+| [`js/stirap.js`](../js/stirap.js) | the dark state, the method of Runge and Kutta to the fourth order, books that close, and a slow transfer that stays dark and arrives | `Stirap.dark_only`, `Stirap.drive_eq`, `StirapRun.evolve_error`, `StirapRun.books_close`, `StirapRun.stays_dark`, `StirapRun.delivery` |
+
+**Open:** the blur of the camera, `trust` and `memory`, with which `cool` may leave the best gains. For the pump and for STIRAP the theorems say that slow enough is good enough, without a number for how slow, and that `berryIndex` is a whole number, not that it is the right one for a given mesh.
+
+## The labs
+
+What the files in [`demos/parts/`](../demos/parts) and the pages in [`demos/`](../demos) work out themselves. Drawing is left out, and so are tables of data: `elements.js`, the lines and strengths in `spectra.js` and `helium.js`, and the limits that experiments set in `collapse.js`.
+
+| File | What is proved | Theorem |
+|---|---|---|
+| `sim.js`: tunnelling | how short its step has to be | `SplitStep.no_step_resonance` |
+| `sim.js`: the solenoid | the phase of the packet, and the moved fringes | `Fades.turn_polar`, `Fades.turn_round`, `Fades.fringe_phase`, `Fades.moved_rows` |
+| `sim.js`: carpet, cat, qubit | revivals and mirror images, when half is gone, the motion with $T_1$ and $T_2$, and the pulses of a sequence | `Fades.returned_whole`, `Fades.mirrored`, `Fades.half_interference`, `Fades.fade_solves`, `Fades.along_steady`, `Fades.ramsey_curve` |
+| `sim.js`: runs that draw dots, pairs and clicks | every outcome comes with its chance, and what faulty detectors do to a Bell test | `Clicks.pick_chance`, `Clicks.lands_eq`, `Clicks.heard_eq`, `Clicks.local_below_two`, `Clicks.missed_limit`, `Clicks.contrast_true`, `Normal.pair_normal` |
+| `path-sums.js` | slices of time put together give the exact kernel, a force only moves the picture, and the zigzags are drawn with the right width | `LabPaths.slices_join`, `LabPaths.slices_tend`, `LabPaths.force_shift`, `LabPaths.walk_action`, `LabPaths.walk_spread` |
+| `slits.js`, `slit-paths.js` | the wave behind the slits, one path from each start, and that it ends where the tables of chance say | `SlitPaths.wave_moves`, `SlitPaths.share_kept`, `SlitExist.path_exists`, `SlitExist.path_unique`, `SlitExist.end_of_path`, `SlitExist.two_never_dark` |
+| `bets.js` | the bets are predictive chances, and learning is Bayes's rule | `Bets.chances_eq`, `Bets.chances_whole`, `Bets.bayes`, `Bets.told_eq` |
+| `branches.js` | the weight of all branches with as many bright dots, and what tends to Born's rule and what does not | `Branches.histories`, `Branches.pile_left`, `Branches.born_rule`, `Branches.count_elsewhere` |
+| `collapse.js` | the loss of any body and of a solid ball, and its averages over directions and a flight | `Collapse.loss_shifted`, `BallPairs.loss_body`, `BallPairs.loss_ball`, `BallPairs.mean_apart`, `Collapse.directions`, `CollapseSums.erf_sum` |
+| `gravity.js` | `known` is the pair's concurrence, above 0 exactly where it is entangled. The Bell test, the witness, and the best moment | `Gravity.turned_least`, `Gravity.entangled`, `Concurrence.conc_reached`, `Concurrence.not_entangled`, `BellTest.bell_bound`, `BellTest.bell_reached`, `Witness.witness_known`, `Witness.witness_mixture`, `BestMoment.most_top` |
+| `clock-schemes.js` | the six schemes: a clock in two places, three places, a late pulse, one that falls, two that travel, and the clouds of a squeezed ion | `Clock.part_sq`, `Clock.three_places`, `Clock.never_whole`, `ClockSchemes.late_pulse`, `ClockSchemes.falling_total`, `ClockSchemes.twin_home`, `Clouds.clouds_overlap`, `Clouds.slower` |
+| `standard-model.js`, `feynman-sandbox.js` | every vertex keeps charge, quarks and leptons, so every diagram does, and the equation of `strong` | `StandardModel.vertices_balance`, `StandardModel.diagram_balance`, `StandardModel.running_solves`, `StandardModel.running_one` |
+| `feynman.js` | the momenta, and what some of the diagrams give without the others | `StandardModel.momentum_energy`, `StandardModel.subset_sum` |
+| `decay.js` | the matrix for each diagonal is the master equation, for loss, warmth, blur and any number of qubits | `DecayLab.bands_eq`, `DecayLab.after_eq`, `DecayLab.after_state`, `DecayLab.quanta_rate`, `DecayLab.qubit_jumps` |
+| `ladder.js` | a pulse in every frame, the picture of the cloud, the phase of falling, and what is left of the other atom of a pair | `Ladder.hit_frame`, `Ladder.mix_exact`, `Ladder.fringe_right`, `Ladder.look_right`, `Ladder.fall_three`, `Ladder.halves_right`, `Ladder.partner_right` |
+| `atoms.js` | the equation on the grid, how zeros find the level, the push of the other electrons, and exchange | `Atoms.radial`, `Atoms.nodes_grow`, `Atoms.level_right`, `Atoms.wave_steps`, `Atoms.field_right`, `Atoms.exchange_rate`, `Atoms.settled_near` |
+| `shapes.js` | inside or outside, the distance to the wall, and the levels of a box that is pulled long | `Nucleus.turns_right`, `Nucleus.depth_far`, `Nucleus.depth_reached`, `Nucleus.squeeze_right`, `Nucleus.cleared`, `Nucleus.turned_near` |
+| `billiard.js` | the rule of Gauss, and the waves and rates from which the levels come | `Billiard.gauss_exact`, `Billiard.wave_solves`, `Billiard.grows_right`, `Billiard.off_right`, `Billiard.windows_cover` |
+| `phase-space.js` | the states, the picture on the sphere, and its averages | `LabWaves.coherent_is`, `LabWaves.squeezed_whole`, `LabWaves.spin_points`, `LabWaves.picture_is`, `LabWaves.rule_exact` |
+| `noughts-rules.js` | a loop is found exactly when there is one, it settles in exactly two ways, and the search plays by the worth of the game | `Game.path_iff`, `Game.outcomes_two`, `Game.never_two`, `GamePlay.own_values`, `GamePlay.points_same`, `GameSearch.search_answers`, `GameWorth.search_plays` |
+| `pins.js`, `table.js` | the score by the rules, the walls, and a look that moves no chance about | `Pins.score_game`, `Pins.knock_energy`, `TableLab.segment_least`, `TableLab.look_mean`, `TableLab.find_chance`, `TableLab.weigh_whole` |
+| `fluid-run.js`, `spectra.js`, `helium.js` | a grid and a step for which the fluid stays calm, colours that a screen can show, and the lattice of two beams | `FluidParts.lab_calm`, `FluidParts.density_for`, `LabWaves.light_shows`, `BestMoment.lattice_right`, `BestMoment.spins_right` |
+| `stern-gerlach.js`, `zeno.js` | every chain of magnets by its projectors, and a detector that misses by all its patterns | `SternGerlach.chain_right`, `SternGerlach.fly_right`, `Patchy.patchy_eq` |
+| `galton.js` | the walk of a wave down the pegs, and when it is the bell curve | `Galton.pure_chances`, `Galton.watched_bins`, `Galton.bell_only` |
+| `number-states.js` | what an answer teaches on average, and what leaks | `Photons.after_mean`, `Photons.worth_right`, `Photons.leaked_right`, `Photons.taken_mean` |
+| `hanbury-brown-twiss.js`, `hong-ou-mandel.js` | fermions are drawn with the chance of their determinant, and two other lines of light | `Fermions.slater`, `HomLines.square_right`, `HomLines.decay_right` |
+| `squeezing.js`, `grover.js` | reading a spin little by little, and a search that never misses | `Readings.results_right`, `Readings.record_right`, `Readings.read_right`, `Turned.success_right`, `Turned.never_misses` |
+| `bragg.js`, `superposed-bragg.js` | half a cloud is enough, and the fringes of a pair at two resonances | `Mirrored.half_right`, `Mirrored.phase_moves`, `Tones.fringes_right`, `Tones.imprint_right` |
+| `calm-condensate.js`, `feedback-cooling.js` | the breathing, the kick of the light, and what a picture tells | `Calming.breath_right`, `Calming.kick_right`, `Calming.reading_right`, `Hills.moments_right`, `Hills.hill_whole` |
+| `jaynes-cummings.js`, `qubit-decoherence.js` | the pair at any time, revivals, $T_1$ and $T_2$ | `Swings.turn_moves`, `Swings.revival_near`, `Hills.qubit_times` |
+| `density-matrix.js` | where one entry may go, and the nearest density matrix | `Pulling.room_right`, `Pulling.pulled_right`, `Pulling.unread_right` |
+| the searches of several pages | they close in on the one place that there is | `Hunts.closing_in`, `Hunts.golden`, `Hunts.halved`, `Hunts.place_found` |
+| `reference-frames.js`, `teleportation.js`, `scars.js`, `interferometer.js` and others | short sums, one theorem each | `Pages.carry_adds`, `Pages.arrives_right`, `Pages.nearest_right`, `Pages.averaged_right`, `Pages.chsh_fringe` |
+| `stirap-courier.js`, `topological-conveyor.js` | the scores, and that going back gives what a straight run gives | `Contracts.courier_won`, `Contracts.conveyor_range`, `Contracts.never_depends` |
+
+The other pages draw, and call what is above.
+
+**Open,** beyond what the files say themselves:
+
+- `averageT` of the tunnelling lab, a sum over 1200 wave numbers. Behind two thick walls far apart it can miss a narrow resonance.
+- The steps of the pilot wave's integrator and of a fading pulse. Both are tested against finer steps.
+- That iterations arrive, where only their end is proved: the atoms' fields, Newton's steps to the zeros of a Legendre polynomial, and Jacobi's sweeps.
+- That pulling at a density matrix comes to rest. The lab stops after 600 rounds, and close to an entry of one half it can still be 0.02 from the nearest matrix.
+- The amplitudes of the Standard Model lab: spinors, polarisations, colours and the integrals over angles. Traces, textbook formulas and symmetry check them instead.
+- Weyl's law for the number of levels, Rellich's formula for a norm on the wall, and how nearly the scaling of a billiard's states holds.
+- The contour by which `decay.js` works out an exponential, the opening book of noughts and crosses, and the search's own quick ways to settle a loop. Tests hold them against another route.

@@ -331,10 +331,10 @@ function shareChart(c, box, theme, x, on) {
 /** The smaller picture under the large one. */
 function second(c, { frame, params, w, h, theme }) {
   if (params.view === "particles") return masses(c, { params, w, h, theme });
-  if (params.view === "vertices" || (params.view === "sandbox" && !frame.slots)) return drawKey(c, w, h, theme);
+  if (params.view === "vertices" || (params.view === "sandbox" && !frame.found.length)) return drawKey(c, w, h, theme);
   if (params.view === "sandbox") {
     const on = frame.stamps.map((_, i) => frame.found.includes(i));
-    return chain(c, [6, 6, w - 12, h - 12], { arrows: frame.arrows, names: frame.names, on }, theme, { title: false, empty: "Each diagram that you find adds an arrow here." });
+    return chain(c, [6, 6, w - 12, h - 12], { arrows: frame.arrows, names: frame.names, on }, theme, { title: false });
   }
   if (!REACTIONS[params.process]) return undefined;
   const { x, on } = frame;
@@ -631,7 +631,7 @@ export default define({
       label: "Feynman diagrams. In the sandbox, vertices from a tray are dragged onto a board, where their lines join to a diagram, and the diagrams found stand in a row at the top. Other views show the diagrams of a process beside the arrows they add and a chart of the rate against energy, all vertices of the Standard Model, and its seventeen particles.",
       hand,
     }),
-    chart: canvas(second, { label: "In the sandbox, the arrows of the diagrams found so far, end to end. For a process, the rate against the angle at which a particle leaves. For the vertices, what each kind of line stands for, and for the particles all masses on one axis." }),
+    chart: canvas(second, { label: "In the sandbox, what each kind of line stands for, and then the arrows of the diagrams found so far, end to end. For a process, the rate against the angle at which a particle leaves. For the vertices, what each kind of line stands for, and for the particles all masses on one axis." }),
   },
   words: [
     STORY,
@@ -649,7 +649,7 @@ export default define({
     ["W pairs and the measurement", "The points are those of OPAL, one of the four experiments at LEP (European Physical Journal C 52, 767, 2007). The lab's curve is above them by 10 to 25%, more so near the start. That is mostly light sent out by the electrons before they meet, which takes away energy, and at the very start the W's short life, which lets a pair be made slightly early. Calculations with both agree with the points."],
     ["W bosons into Z", "The bosons here swing along their flight. Such a W or Z is what became of a part of the Higgs field, so their scattering asks what gives them mass. The diagram with four lines and those with a W grow as the fourth power of the energy, and cancel. What is left grows as the square, and the Higgs cancels it. Lee, Quigg and Thacker showed in 1977 that without a Higgs below about 1,000 GeV the theory would break down."],
     ["The charge that runs", "Loops of electrons, muons and taus are worked out at one loop. What quarks add is taken from measured rates of e⁻e⁺ into hadrons (Burkhardt and Pietrzyk, Physical Review D 84, 037502, 2011), each stretch of energy put at one place, which is good to some 5% of it at 1 GeV and better above. The curve is for a photon that is passed across, whose momentum squared is negative. At the mass of the Z the sum is 1/α = 128.96."],
-    ["The electron as a magnet", "a is by how much the electron's magnetism exceeds what Dirac's equation says. The numbers for each loop are those of Schwinger, Petermann and Sommerfield, Laporta and Remiddi, Laporta, and Kinoshita, Aoyama and others. The fifth is still argued about by some 10%, which would move the last point a little. The measurement is by Fan and others (Physical Review Letters 130, 071801, 2023). The value of α used here leans partly on that same measurement. Measured with rubidium and with caesium atoms instead, which disagree slightly with each other, α gives agreement to about one part in a billion."],
+    ["The electron as a magnet", "a is by how much the electron's magnetism exceeds what Dirac's equation says. The numbers for each loop are those of Schwinger, Petermann and Sommerfield, Laporta and Remiddi, and Laporta. The fifth is Volkov's of 2024: an older value was 14% too large, and its authors have since corrected it. The measurement is by Fan and others (Physical Review Letters 130, 071801, 2023). The value of α used here leans partly on that same measurement. Measured with rubidium and with caesium atoms instead, which disagree slightly with each other, α gives agreement to about one part in a billion."],
     ["Hadrons", "R is worked out with massless quarks, each from the energy where the lightest hadrons with it can be made, and with what gluons add up to third order in α_s. Real data have towers of narrow peaks just below each step, at the ψ and the Υ, which this leaves out."],
     ["What a Higgs becomes", "Rates to matter use quark masses that run up to the Higgs' mass, with the strong force to third order. Those to W and Z let both be off their mass. Gluons and light come by way of loops. All shares agree with the tables of the LHC Higgs working group to 3% of their value. Z with a photon, 0.15%, and muons, 0.02%, are left out. Points are measured shares."],
     ["Where it stops being right", "Every number in the sandbox is of the lowest order, so it is off by some percent, and for gluons by half or more. Light sent out by the beams is left out, which at the top of the Z takes away about a quarter. Quarks and gluons come out as if they were free, but a detector sees sprays of hadrons. Neutrinos have no mass here. The one phase in the mixing of quarks, which tells matter from antimatter, is left out."],

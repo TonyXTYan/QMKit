@@ -78,7 +78,17 @@ function build(ins, outs) {
   }
   const diagrams = [...found.values()].map((d) => ({ ...d, sign: sign(d.terms[0], outer), ...shape(d.terms[0], ins.length, last) }));
   diagrams.sort((a, b) => ORDER.indexOf(a.channel) - ORDER.indexOf(b.channel) || rank(a) - rank(b));
-  return { ins, outs, outer, diagrams, ...(outer.some((c) => kindOf(c).colours > 1) ? colourTable(outer, diagrams) : { colours: null, pick: null }) };
+  let colour = outer.some((c) => kindOf(c).colours > 1) ? null : { colours: null, pick: null };
+  const table = () => (colour ??= colourTable(outer, diagrams)); // only once a number is asked for, because five gluons have 32,768 choices of colour
+  return {
+    ins, outs, outer, diagrams,
+    get colours() {
+      return table().colours;
+    },
+    get pick() {
+      return table().pick;
+    },
+  };
 }
 const product = (lists) => lists.reduce((all, list) => all.flatMap((a) => list.map((b) => [...a, b])), [[]]);
 const ORDER = ["s", "t", "u", "contact", "decay", "tree"];

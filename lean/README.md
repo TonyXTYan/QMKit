@@ -74,7 +74,8 @@ These are the main statements about the time step, the grid, the solvers, feedba
 | With many parts at the lab's rates the fringe never comes back whole | `Clock.overlap_whole`, `Clock.rates_irrational`, `Clock.never_whole` | `overlap`, `rates` |
 | The squeezed ion's formula is the size of the paper's, never below $1/\sqrt{\cosh 2r}$, and whole again after half a turn and not before | `Clock.squeezed`, `Clock.squeezed_least`, `Clock.squeezed_between` | the scheme `ion` |
 | Three places: the chance as one beat for each pair, how two beats add up, and the difference between the two steps up | `Clock.three_places`, `Clock.beats`, `Clock.bend` | the scheme `three` |
-| Gell-Mann–Nishijima, charge cancellation at the listed vertices, `s + t + u = 4m²`, `L = I − V + C`, and the algebraic limits of QED, Bhabha, Thomson, Schwinger and Uehling | `StandardModel.gellMann_nishijima`, `qed_vertex`, `mandelstam_sum`, `tree_loops`, `qed_total`, `bhabha_ninety`, `schwinger_ae` | the Standard Model lab |
+| At every filling of the Standard Model's vertices charge, quarks and leptons are kept, and so they are over the outer lines of any diagram, loops or not | `StandardModel.vertices_balance`, `StandardModel.diagram_balance` | the Standard Model lab |
+| The equation for the strong coupling is its running with two loops, and has one solution | `StandardModel.running_solves`, `StandardModel.running_one` | the same |
 
 ## What is not
 
@@ -127,6 +128,13 @@ In the four labs on interpretations, collapse, gravity and clocks, no mistake. T
 [`docs/states.md`](../docs/states.md#any-potential) said that the energies on a grid are too low. On a fine grid they are. On one of a few points they can be too high as well: the fourth level of the oscillator between
 walls at $\pm6$ comes out at 3.60 with 9 points, not 3.50. The guide now says so.
 
+In `lattice`, a real one. With an even number of cells, rounding can put the crystal momentum $-\pi/d$ at the other edge of the zone, where the same state has its plane waves one place further on. `packet` and `populations` then look for them in the wrong place: in 12.8% of random settings with up to 38 cells the shares of the bands come out wrong, for that one momentum.
+In the tunnelling lab, `averageT` adds up 1200 wave numbers. Behind two thick walls far apart a resonance can be narrower than the distance between them: at the energy 9, two walls of 16, 1 thick and 5 apart, with a packet of the spread 1, it gives 0.0076 where 0.0026 is right. In 45 of 889 random settings with two walls it was off by more than 0.0005.
+
+Smaller ones: `delta_energy` of `superpose` is not the spread for coefficients that are left without their norm, `wells.finite` divides by 0 for a well of the depth $10^{-16}$, and `levels.follow` in Python ends in a recursion error where $H$ jumps right at the time 0.
+
+The Galton lab says that a board that is watched at every row gives the bell curve. With the ball coming in from both sides and a phase between them its first peg still interferes, and the curve is another one (`Galton.first_peg`).
+
 In the other algorithms, no mistake. One note: the comment on `TUNNEL` in `demos/parts/sim.js` sets the limit on $dt$ from $k_x$
 alone. That is right for a straight wall, which does not touch $k_y$. A pillar couples both, and `no_step_resonance` then asks
 for $dt$ below 0.01357, just under the 0.014 in use. Running the lab's own code at 0.014, with the default pillar and with a high
@@ -144,13 +152,14 @@ Four SymPy scripts in [`tests/symbolic/`](../tests/symbolic) run with the other 
   energy, sound and what the loop does to it, the limits on the step and on the loop, the camera's heat, noise and gains, the budget between scales, the spectra at any wave number, a
   vortex's spectrum, other ways to damp, and a vortex between round walls.
   `fluid.wls` does most of it once more in the Wolfram Language.
-- `standard-model.py` derives the closed forms of [the Standard Model lab](../docs/standard-model.md): charges, Mandelstam's sum, QED and Bhabha, the Thomson limit, Schwinger, Uehling and the Higgs triangle, then holds the lab's numbers against them. `standard-model.wls` does the same in the Wolfram Language.
+- `standard-model.py` derives the rules of $W$, $Z$, photon and Higgs from the Lagrangian, and with them and traces of $\gamma$ matrices works out ten reactions of [the Standard Model lab](../docs/standard-model.md) a second time, every interference included. `standard-model.wls` derives the textbook formulas that the lab's own tests use.
 
 The Wolfram paclet's own tests have a few of the same formulas by another route, such as the best force from `RiccatiSolve`. They are a second opinion: nothing here rests on them.
 
 ## Coverage
 
-[`coverage.md`](coverage.md) lists the functions of the library with what is proved about each, where, and what is open.
+[`coverage.md`](coverage.md) lists every public function of the library, what only JavaScript has, and what the labs work out themselves, with what is proved about each, where, and what is open. `bridge/coverage.py` holds the list against the code and the proofs.
+It fails for a public function without a row there. A row may say that nothing is proved yet.
 
 [`physlib_QuantumMechanics`](https://github.com/TonyXTYan/physlib_QuantumMechanics) and
 [`physlib_QuantumOptics`](https://github.com/TonyXTYan/physlib_QuantumOptics) prove many of the closed forms, among them the wells, barriers, Rabi
@@ -173,11 +182,12 @@ Without Lean, from the top of the repository:
 
 ```sh
 python3 lean/bridge/compare.py            # the code against the formulas; needs NumPy and Node
+python3 lean/bridge/coverage.py           # is every function in coverage.md, and every theorem there in Lean?
 python3 lean/bridge/leading_term.py       # the error's first term is -[A,[A,B]]/24 - [B,[A,B]]/12; needs SymPy
 python3 tests/symbolic/feedback.py        # the formulas of `feedback`, from the master equation; needs SymPy
 python3 tests/symbolic/monitor.py         # the step of `lindblad.monitor`; needs SymPy and NumPy
 python3 tests/symbolic/fluid.py           # the formulas of the quantum fluid; needs SymPy and NumPy
-python3 tests/symbolic/standard-model.py  # the formulas of the Standard Model lab; needs SymPy and Node
+python3 tests/symbolic/standard-model.py  # the diagrams of the Standard Model lab; needs SymPy, NumPy and Node
 ```
 
 `bridge/model.py` is the Lean definitions written out in NumPy by hand, and so is each `_model.py` in `bridge/parts/`, which goes with the cases beside it. If a definition changes in one, change it in the other.

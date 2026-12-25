@@ -11,7 +11,7 @@ const { PI, abs, asin, atan, log, max, sqrt } = Math;
 export function loop(q2, m) {
   if (!q2) return 0;
   const z = (4 * m * m) / q2;
-  if (abs(z) > 400) return (-ALPHA * q2) / (15 * PI * m * m); // the first term of the series, where the rest loses its digits
+  if (abs(z) > 400) return ((-ALPHA * q2) / (15 * PI * m * m)) * (1 + (3 * q2) / (28 * m * m)); // the start of its series, where the rest loses its digits
   if (z > 1) {
     const r = sqrt(z - 1);
     return (ALPHA / (3 * PI)) * (-5 / 3 - z + (2 + z) * r * atan(1 / r));
@@ -44,11 +44,12 @@ export const running = (q2) => alphaAt(sqrt(abs(q2))) / ALPHA;
 // --- the electron's magnetic moment ---------------------------------------------------------------------------------------------
 /**
  * a = (g − 2)/2 in powers of α/π, one more loop each time, and how many diagrams each stands for. The first is Schwinger's ½. The second and third are known as formulas,
- * the fourth to over a thousand digits, and the fifth is a sum of 12,672 integrals done by computer.
+ * the fourth to over a thousand digits, and the fifth, done by computer, is Volkov's of 2024 (arXiv:2404.00649).
+ * The older 6.737 was found to be off, and its authors corrected it a few months later (arXiv:2412.06473).
  */
-export const MOMENT = [[0.5, 1], [-0.328478965579, 7], [1.181241456587, 72], [-1.912245764926, 891], [6.737, 12672]];
-/** Heavier loops, hadrons and the weak force. */
-export const REST = 4.4e-12;
+export const MOMENT = [[0.5, 1], [-0.328478965579, 7], [1.181241456587, 72], [-1.912245764926, 891], [5.891, 12672]];
+/** Loops of muons and taus, 2.75 × 10⁻¹², of hadrons, 1.69, and the weak force, 0.03. */
+export const REST = 4.47e-12;
 /** Measured in a Penning trap (Fan and others, Phys. Rev. Lett. 130, 071801, 2023), and its error. */
 export const MEASURED = [0.00115965218059, 1.3e-13];
 export const moment = (loops) => MOMENT.slice(0, loops).reduce((s, [c], i) => s + c * (ALPHA / PI) ** (i + 1), 0) + (loops >= 4 ? REST : 0);

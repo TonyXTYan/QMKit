@@ -35508,7 +35508,7 @@ const m_demos_parts_feynman_js = (() => {
 
 const { PB, VERTICES, anti, kindOf, mixing, strengths, strong } = m_demos_parts_standard_model_js;
 
-const { PI, abs, acos, cos, max, sin, sqrt } = Math;
+const { PI, abs, acos, cos, max, min, sin, sqrt } = Math;
 
 // --- which diagrams there are ---------------------------------------------------------------------------------------------------
 /** For lines that meet, by name: what can leave, as what enters the next vertex. A meeting of four gluons counts three times, once for each way of pairing their colours. */
@@ -35580,7 +35580,17 @@ function build(ins, outs) {
   }
   const diagrams = [...found.values()].map((d) => ({ ...d, sign: sign(d.terms[0], outer), ...shape(d.terms[0], ins.length, last) }));
   diagrams.sort((a, b) => ORDER.indexOf(a.channel) - ORDER.indexOf(b.channel) || rank(a) - rank(b));
-  return { ins, outs, outer, diagrams, colours: outer.some((c) => kindOf(c).colours > 1) ? colourTable(outer, diagrams) : null };
+  let colour = outer.some((c) => kindOf(c).colours > 1) ? null : { colours: null, pick: null };
+  const table = () => (colour ??= colourTable(outer, diagrams)); // only once a number is asked for, because five gluons have 32,768 choices of colour
+  return {
+    ins, outs, outer, diagrams,
+    get colours() {
+      return table().colours;
+    },
+    get pick() {
+      return table().pick;
+    },
+  };
 }
 const product = (lists) => lists.reduce((all, list) => all.flatMap((a) => list.map((b) => [...a, b])), [[]]);
 const ORDER = ["s", "t", "u", "contact", "decay", "tree"];
@@ -35696,7 +35706,10 @@ function colourOf(node, given, memo) {
   memo.set(node, out);
   return out;
 }
-/** Σ over all colours of c_i c_j* for each two terms, the average over those that come in not taken yet. */
+/**
+ * `colours` is Σ over all colours of c_i c_j* for each two terms, the average over those that come in not taken yet. `pick` has the c_i themselves, as re, im pairs, for one
+ * choice of colours that as many terms as possible take part in.
+ */
 function colourTable(outer, diagrams) {
   const terms = diagrams.flatMap((d) => d.terms);
   const n = terms.length;
@@ -35706,6 +35719,7 @@ function colourTable(outer, diagrams) {
     v[2 * k] = 1;
     return v;
   }));
+  let [pick, best] = [null, -1];
   for (const given of product(unit)) {
     const memo = new Map();
     const end = given.at(-1);
@@ -35715,12 +35729,14 @@ function colourTable(outer, diagrams) {
       for (let i = 0; i < v.length; i += 2) if (end[i]) [re, im] = [v[i], v[i + 1]];
       return [re, im];
     });
+    const size = c.reduce((sum, [re, im]) => sum + min(Math.hypot(re, im), 0.25), 0);
+    if (size > best + 1e-9) [pick, best] = [c, size];
     for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
       table[2 * (i * n + j)] += c[i][0] * c[j][0] + c[i][1] * c[j][1];
       table[2 * (i * n + j) + 1] += c[i][1] * c[j][0] - c[i][0] * c[j][1];
     }
   }
-  return table;
+  return { colours: table, pick };
 }
 
 // --- waves of the outer lines ---------------------------------------------------------------------------------------------------
@@ -36066,6 +36082,31 @@ function squared(reaction, momenta, k, options) {
   for (let i = 0; i < out.length; i++) out[i] /= share;
   return out;
 }
+/**
+ * One complex number for each diagram, as [re, im], for one choice of helicities and, where there are colours, of those too. They are turned together so that the first that
+ * is not 0 points along +x: only the angles between them mean anything. Without `spins` it is the choice that brings most diagrams to bear.
+ */
+function arrows(reaction, momenta, k, spins = null) {
+  const { diagrams, pick } = reaction;
+  const { terms } = amplitudes(reaction, momenta, k, spins ? { only: spins.map((h) => [h]) } : {});
+  const owner = diagrams.flatMap((d, i) => d.terms.map(() => i));
+  const lists = terms.map((t) => {
+    const list = diagrams.map(() => [0, 0]);
+    owner.forEach((d, j) => {
+      const [a, b] = [t[2 * j], t[2 * j + 1]];
+      const [c, e] = pick?.[j] ?? [1, 0];
+      list[d] = [list[d][0] + a * c - b * e, list[d][1] + a * e + b * c];
+    });
+    return list;
+  });
+  const long = (v) => Math.hypot(v[0], v[1]);
+  const most = max(...lists.flat().map(long)) || 1;
+  const worth = (list) => list.reduce((sum, v) => sum + min(long(v) / most, 0.3), 0);
+  const list = lists.reduce((a, b) => (worth(b) > worth(a) + 1e-9 ? b : a));
+  const [a, b] = list.find((v) => long(v) > 1e-12 * max(...list.map(long))) ?? [1, 0];
+  const l = long([a, b]);
+  return list.map(([re, im]) => [(re * a + im * b) / l, (im * a - re * b) / l]);
+}
 /** The sum of a table over the diagrams that are `on`, or over all. */
 function total(table, on = null) {
   const n = sqrt(table.length);
@@ -36223,7 +36264,7 @@ function fitting(reaction, E, run = null) {
   const k = strengths(light ? "slow" : matter && !inner.includes("W") ? "pole" : "weak", max(E, 1));
   return { ...k, gs: sqrt(4 * PI * strong(max(E, 1))), run: k.scheme === "pole" ? run : null, widths: !kinds.some((x) => ["W", "Z"].includes(x)) };
 }
-return { vertexFor, reactionOf, helicities, amplitudes, squared, total, momentum, collide, threshold, angular, gauss, integral, peaked, CUT, crossSection, width, fitting };
+return { vertexFor, reactionOf, helicities, amplitudes, squared, arrows, total, momentum, collide, threshold, angular, gauss, integral, peaked, CUT, crossSection, width, fitting };
 })();
 
 // demos/parts/rates.js
@@ -36241,7 +36282,7 @@ const { PI, abs, asin, atan, log, max, sqrt } = Math;
 function loop(q2, m) {
   if (!q2) return 0;
   const z = (4 * m * m) / q2;
-  if (abs(z) > 400) return (-ALPHA * q2) / (15 * PI * m * m); // the first term of the series, where the rest loses its digits
+  if (abs(z) > 400) return ((-ALPHA * q2) / (15 * PI * m * m)) * (1 + (3 * q2) / (28 * m * m)); // the start of its series, where the rest loses its digits
   if (z > 1) {
     const r = sqrt(z - 1);
     return (ALPHA / (3 * PI)) * (-5 / 3 - z + (2 + z) * r * atan(1 / r));
@@ -36274,11 +36315,12 @@ const running = (q2) => alphaAt(sqrt(abs(q2))) / ALPHA;
 // --- the electron's magnetic moment ---------------------------------------------------------------------------------------------
 /**
  * a = (g − 2)/2 in powers of α/π, one more loop each time, and how many diagrams each stands for. The first is Schwinger's ½. The second and third are known as formulas,
- * the fourth to over a thousand digits, and the fifth is a sum of 12,672 integrals done by computer.
+ * the fourth to over a thousand digits, and the fifth, done by computer, is Volkov's of 2024 (arXiv:2404.00649).
+ * The older 6.737 was found to be off, and its authors corrected it a few months later (arXiv:2412.06473).
  */
-const MOMENT = [[0.5, 1], [-0.328478965579, 7], [1.181241456587, 72], [-1.912245764926, 891], [6.737, 12672]];
-/** Heavier loops, hadrons and the weak force. */
-const REST = 4.4e-12;
+const MOMENT = [[0.5, 1], [-0.328478965579, 7], [1.181241456587, 72], [-1.912245764926, 891], [5.891, 12672]];
+/** Loops of muons and taus, 2.75 × 10⁻¹², of hadrons, 1.69, and the weak force, 0.03. */
+const REST = 4.47e-12;
 /** Measured in a Penning trap (Fan and others, Phys. Rev. Lett. 130, 071801, 2023), and its error. */
 const MEASURED = [0.00115965218059, 1.3e-13];
 const moment = (loops) => MOMENT.slice(0, loops).reduce((s, [c], i) => s + c * (ALPHA / PI) ** (i + 1), 0) + (loops >= 4 ? REST : 0);
@@ -36371,14 +36413,14 @@ function one(tau) {
 }
 const LOOPS = [["W", "W"], ["t", "t"], ["b", "b"], ["l", "τ"]];
 /** The arrows of H → γγ, one for each thing that can go round. */
-const arrows = (M = MH) => LOOPS.map(([id]) => {
+const lightLoops = (M = MH) => LOOPS.map(([id]) => {
   if (id === "W") return one((M / (2 * MW)) ** 2);
   const f = particle(id);
   const m = id === "b" ? 4.8 : f.mass; // in a loop a b counts with the mass it has when on its own
   return half((M / (2 * m)) ** 2).map((v) => v * f.colours * f.Q * f.Q);
 });
 function toPhotons(M = MH, on = null) {
-  const [re, im] = arrows(M).reduce((s, a, i) => (!on || on[i] ? [s[0] + a[0], s[1] + a[1]] : s), [0, 0]);
+  const [re, im] = lightLoops(M).reduce((s, a, i) => (!on || on[i] ? [s[0] + a[0], s[1] + a[1]] : s), [0, 0]);
   return ((GF * ALPHA ** 2 * M ** 3) / (128 * Math.SQRT2 * PI ** 3)) * (re * re + im * im);
 }
 function toGluons(M = MH) {
@@ -36395,7 +36437,7 @@ function decays(M = MH) {
   const parts = DECAYS.map(([, , f]) => f(M));
   return { parts, sum: parts.reduce((s, v) => max(0, v) + s, 0) };
 }
-return { loop, hadronic, RUNNERS, shifts, alphaAt, running, MOMENT, REST, MEASURED, moment, pairs, hadrons, runs, toFermions, toBosons, half, one, LOOPS, arrows, toPhotons, toGluons, DECAYS, decays };
+return { loop, hadronic, RUNNERS, shifts, alphaAt, running, MOMENT, REST, MEASURED, moment, pairs, hadrons, runs, toFermions, toBosons, half, one, LOOPS, lightLoops, toPhotons, toGluons, DECAYS, decays };
 })();
 
 // demos/parts/feynman-sandbox.js
@@ -36734,11 +36776,11 @@ const m_demos_parts_collisions_js = (() => {
 // what was measured. The amplitudes come from feynman.js and the loops from rates.js.
 
 const { MW, MZ, kindOf, particle, reaction: written } = m_demos_parts_standard_model_js;
-const { CUT, amplitudes, angular, collide, crossSection, fitting, momentum, peaked, reactionOf } = m_demos_parts_feynman_js;
-const { DECAYS, LOOPS, MEASURED, MOMENT, RUNNERS, alphaAt, arrows, decays, hadrons, moment, pairs, running, shifts, toPhotons } = m_demos_parts_rates_js;
+const { CUT, angular, arrows, collide, crossSection, fitting, momentum, peaked, reactionOf } = m_demos_parts_feynman_js;
+const { DECAYS, LOOPS, MEASURED, MOMENT, RUNNERS, alphaAt, decays, hadrons, lightLoops, moment, pairs, running, shifts, toPhotons } = m_demos_parts_rates_js;
 const { EMPTY, laidOut } = m_demos_parts_feynman_sandbox_js;
 
-const { PI, acos, cos, hypot, max, min, sqrt } = Math;
+const { PI, acos, cos, max, min, sqrt } = Math;
 const ME = particle("e").mass;
 
 /** W pairs from e⁻e⁺ as OPAL measured them, √s in GeV, σ and its error in pb (Eur. Phys. J. C 52, 767, 2007, table 9). */
@@ -36841,10 +36883,18 @@ function namesOf(id) {
   if (id === "decays") return DECAYS.map(([, name]) => name);
   if (id === "hadrons") return ["γ", "Z"];
   const { ins, outs } = REACTIONS[id];
-  const { diagrams } = reactionOf(ins, outs);
+  return id === "compton" ? ["absorbed first", "sent out first"] : namesIn(reactionOf(ins, outs), id !== "pairs");
+}
+/** The arrows of a goal of the sandbox, at 60° and for the spins and colours that bring most of its diagrams to bear. */
+const goalArrows = (goal) => once(`arrows ${goal.id}`, () => {
+  const r = reactionOf(goal.ins, goal.outs);
+  return goal.E ? arrows(r, collide(r, goal.E, PI / 3), fitting(r, goal.E, running)) : [[1, 0]];
+});
+/** What tells the diagrams of a reaction apart: the line inside, and with `more` also the way it goes where there are several. */
+function namesIn({ diagrams }, more = true) {
   const several = new Set(diagrams.map((d) => d.channel)).size > 1;
-  const name = (d) => (d.channel === "contact" ? "contact" : `${kindOf(d.carrier).name}${several && ["t", "u"].includes(d.channel) && id !== "pairs" ? ` (${d.channel})` : ""}`);
-  return id === "compton" ? ["absorbed first", "sent out first"] : diagrams.map(name);
+  const name = (d) => (d.channel === "contact" ? "contact" : !d.carrier ? "the only one" : `${kindOf(d.carrier).name}${several && ["t", "u"].includes(d.channel) && more ? ` (${d.channel})` : ""}`);
+  return diagrams.map(name);
 }
 const titleOf = (id) => (REACTIONS[id] ? written(REACTIONS[id].ins, REACTIONS[id].outs) : { hadrons: "e⁻ e⁺ → hadrons", charge: "1/α", moment: "a = (g − 2)/2", photons: "H → γ γ", decays: "H → …" }[id]);
 
@@ -36871,11 +36921,7 @@ function arrowsOf(id, x, theta) {
   const r = reactionOf(ins, outs);
   const E = energyOf(id, x);
   const angle = id === "compton" ? toMiddle(x, theta) : theta;
-  const { terms: [t] } = amplitudes(r, collide(r, E, angle), fitting(r, E, running), { only: spins.map((h) => [h]) });
-  const list = r.diagrams.map((_, i) => [t[2 * i], t[2 * i + 1]]);
-  const [a, b] = list.find(([re, im]) => hypot(re, im) > 1e-12 * max(...list.map((v) => hypot(...v)))) ?? [1, 0];
-  const l = hypot(a, b);
-  return list.map(([re, im]) => [(re * a + im * b) / l, (im * a - re * b) / l]);
+  return arrows(r, collide(r, E, angle), fitting(r, E, running), spins);
 }
 /** dσ/dΩ against the angle in degrees, with the diagrams that are on and with all. For Compton in the electron's rest frame. */
 function byAngle(id, x, on, n = 60) {
@@ -36911,19 +36957,19 @@ const ratioCurves = () => once("ratio", () => {
 const chargeCurve = (on) => steps(0.0005, 1000, 90).map((Q) => [Q, 1 / alphaAt(Q, on)]);
 const momentGaps = () => MOMENT.map((_, i) => [i + 1, Math.abs(moment(i + 1) - MEASURED[0])]);
 const lightCurve = (on) => steps(60, 600, 110, [2 * MW - 0.5, 2 * MW, 2 * MW + 0.5, 345, 345.2, 345.4]).map((M) => [M, toPhotons(M, on)]);
-const lightArrows = (M) => arrows(M).map(([re, im]) => [-re, -im]);
+const lightArrows = (M) => lightLoops(M).map(([re, im]) => [-re, -im]);
 const shareCurves = () => once("shares", () => {
   const list = Array.from({ length: 61 }, (_, i) => 100 + 1.7 * i).map((M) => [M, decays(M)]);
   return DECAYS.map((_, i) => list.map(([M, { parts, sum }]) => [M, parts[i] / sum]));
 });
-return { moment, shifts, OPAL, SHARES, REACTIONS, middle, PROCESSES, cardsOf, namesOf, titleOf, rate, curves, toMiddle, arrowsOf, byAngle, ratio, ratioCurves, chargeCurve, momentGaps, lightCurve, lightArrows, shareCurves };
+return { moment, shifts, OPAL, SHARES, REACTIONS, middle, PROCESSES, cardsOf, namesOf, goalArrows, namesIn, titleOf, rate, curves, toMiddle, arrowsOf, byAngle, ratio, ratioCurves, chargeCurve, momentGaps, lightCurve, lightArrows, shareCurves };
 })();
 
 // demos/parts/diagram-picture.js
 const m_demos_parts_diagram_picture_js = (() => {
 // How a board of feynman-sandbox.js looks: where its lines run, what is under a finger, and the drawing itself, large with loose ends or as small as a stamp.
 
-const { SERIF, disc, polyline } = m_demos_kit_draw_js;
+const { SANS, SERIF, disc, polyline } = m_demos_kit_draw_js;
 const { anti, kindOf, nameOf, vertexOf } = m_demos_parts_standard_model_js;
 const { portAt, solve } = m_demos_parts_feynman_sandbox_js;
 
@@ -36947,8 +36993,6 @@ function course([x0, y0], [x1, y1], bend = 0) {
   return { at, long };
 }
 const shapes = { quark: "arrow", lepton: "arrow", neutrino: "arrow", photon: "wave", Z: "zigzag", W: "zigzag", gluon: "coil", higgs: "dash", any: "arrow" };
-/** What each kind of line looks like, for a key. */
-const KEY = "Arrows are matter, waves are photons, zigzags W and Z, coils gluons and dashes the Higgs.";
 
 /** One line: `kind` of particle, its course, how large everything is (1 on the board), and how far the waves on it have run, in turns. */
 function strand(c, kind, way, colour, { size = 1, width = 1.7, phase = 0, back = false } = {}) {
@@ -37189,6 +37233,18 @@ function drawBoard(c, geo, theme, { colour = theme.ink, phase = 0, names = true,
   for (const v of geo.board.vertices) disc(c, ...geo.at[v.id], (size < 0.8 ? 2.4 : 4.5), colour);
 }
 
+/** What each kind of line stands for, in a box w wide and h high. */
+function drawKey(c, w, h, theme) {
+  const rows = [["quark", "matter, with its arrow"], ["photon", "photon"], ["W", "W and Z"], ["gluon", "gluon"], ["higgs", "Higgs"]];
+  c.font = `12px ${SANS}`;
+  c.textAlign = "left";
+  rows.forEach(([kind, name], i) => {
+    const y = ((i + 0.6) * h) / rows.length;
+    strand(c, kind, Object.assign(course([12, y], [72, y]), { straight: true }), theme.ink, { size: 0.9 });
+    c.fillStyle = theme.soft;
+    c.fillText(name, 86, y + 4);
+  });
+}
 /** A vertex by itself, with its lines all round and, if `line` is given, their particles. */
 function drawVertex(c, id, [x, y], long, theme, { line = null, size = 1, colour = theme.ink, phase = 0 } = {}) {
   const { legs, lines } = vertexOf(id);
@@ -37206,7 +37262,7 @@ function drawVertex(c, id, [x, y], long, theme, { line = null, size = 1, colour 
 
 /** Which loose lines of a free board come in: those that point left. */
 const sidesOf = (geo) => Object.fromEntries(geo.ends.filter((e) => !e.port).map((e) => [e.end.join(":"), e.left ? "in" : "out"]));
-return { lettered, KEY, geometry, under, formula, letters, drawBoard, drawVertex, sidesOf };
+return { lettered, geometry, under, formula, letters, drawBoard, drawKey, drawVertex, sidesOf };
 })();
 
 // demos/parts/standard-model-view.js
@@ -37398,12 +37454,12 @@ function place(board, box, size) {
 }
 
 /** The arrows of all diagrams, end to end, and their sum. */
-function chain(c, [x, y, w, h], { arrows, on, names }, theme) {
-  words(c, "Their arrows, end to end", x, y - 8, theme.soft);
+function chain(c, [x, y, w, h], { arrows, on, names }, theme, { title = true, empty = "No diagram is left." } = {}) {
+  if (title) words(c, "Their arrows, end to end", x, y - 8, theme.soft);
   const pts = [[0, 0]];
   arrows.forEach(([re, im], i) => on[i] && pts.push([pts.at(-1)[0] + re, pts.at(-1)[1] + im]));
   const every = arrows.reduce((s, [re, im]) => s + hypot(re, im), 0);
-  if (pts.length < 2 || !every) return words(c, "No diagram is left.", x + w / 2, y + h / 2, theme.soft, { align: "center" });
+  if (pts.length < 2 || !every) return words(c, empty, x + w / 2, y + h / 2, theme.soft, { align: "center" });
   const [xs, ys] = [pts.map((p) => p[0]), pts.map((p) => p[1])];
   const [x0, x1, y0, y1] = [min(...xs), max(...xs), min(...ys), max(...ys)];
   // Arrows along one line would cover each other, so each stands a little below the last.
@@ -37411,8 +37467,9 @@ function chain(c, [x, y, w, h], { arrows, on, names }, theme) {
   const n = pts.length - 1;
   const shown = arrows.map((a, i) => [a, i]).filter(([, i]) => on[i]);
   const step = flat ? min((h - 26) / (n + 1), 26) : 0;
-  const scale = min((w - 60) / max(x1 - x0, 1e-300), flat ? Infinity : (h - 24) / max(y1 - y0, 1e-300));
-  const at = ([a, b], k) => [x + w / 2 + (a - (x0 + x1) / 2) * scale, y + h / 2 - (b - (y0 + y1) / 2) * scale + (flat ? (k - (n - 1) / 2 - 0.5) * step : 0)];
+  const side = flat ? 14 + 6.4 * max(...shown.map(([, i]) => names[i].length), 3) : 30; // for the names
+  const scale = min((w - side - 8) / max(x1 - x0, 1e-300), flat ? Infinity : (h - 24) / max(y1 - y0, 1e-300));
+  const at = ([a, b], k) => [x + (w - side) / 2 + (a - (x0 + x1) / 2) * scale, y + h / 2 - (b - (y0 + y1) / 2) * scale + (flat ? (k - (n - 1) / 2 - 0.5) * step : 0)];
   shown.forEach(([a, i], k) => {
     const [p, q] = [at(pts[k], k), at(pts[k + 1], k)];
     const long = hypot(q[0] - p[0], q[1] - p[1]);
@@ -37761,7 +37818,7 @@ const hand = {
     return true;
   },
 };
-return { sandboxPlaces, processPlaces, smooth, chart, galleryPlaces, tablePlaces, meets, massOf, ofParticle, stampPlaces, NAMES, masses, draw, hand };
+return { sandboxPlaces, processPlaces, chain, smooth, chart, galleryPlaces, tablePlaces, meets, massOf, ofParticle, stampPlaces, NAMES, masses, draw, hand };
 })();
 
 // demos/standard-model.js
@@ -37777,9 +37834,9 @@ const { FERMIONS, MH, MW, MZ, PARTICLES, VERTICES, VEV, kindOf, nameOf, particle
 const { CUT, crossSection, fitting, peaked, reactionOf, squared, collide, threshold, total, width } = m_demos_parts_feynman_js;
 const { DECAYS, MEASURED, MOMENT, alphaAt, running } = m_demos_parts_rates_js;
 const { GOALS, boardFor, counts, cut, goalOf, join, laidOut, moved, reachOut, read, solve, turn, without } = m_demos_parts_feynman_sandbox_js;
-const { OPAL, PROCESSES, REACTIONS, SHARES, arrowsOf, byAngle, cardsOf, chargeCurve, curves, lightArrows, lightCurve, momentGaps, moment, namesOf, rate, ratio, ratioCurves, shareCurves, shifts, titleOf } = m_demos_parts_collisions_js;
-const { geometry, sidesOf } = m_demos_parts_diagram_picture_js;
-const { NAMES, chart, draw, hand, masses, massOf, ofParticle, smooth } = m_demos_parts_standard_model_view_js;
+const { OPAL, PROCESSES, REACTIONS, SHARES, arrowsOf, byAngle, cardsOf, chargeCurve, curves, goalArrows, lightArrows, lightCurve, momentGaps, moment, namesIn, namesOf, rate, ratio, ratioCurves, shareCurves, shifts, titleOf } = m_demos_parts_collisions_js;
+const { drawKey, geometry, sidesOf } = m_demos_parts_diagram_picture_js;
+const { NAMES, chain, chart, draw, hand, masses, massOf, ofParticle, smooth } = m_demos_parts_standard_model_view_js;
 
 const { PI, abs, hypot, max, min } = Math;
 const HBAR = 6.582119569e-25; // GeV s
@@ -37966,6 +38023,7 @@ class Model {
     }
     return {
       board, sides, is, slots: free ? 0 : this.boards.length, stamps: free ? [] : this.boards, found: free ? [] : shown?.found ?? this.found, given: this.given, done: free ? null : shown?.done ?? this.done,
+      arrows: free ? null : goalArrows(this.goal), names: free ? null : namesIn(this.reaction),
       mine: this.mine, note: this.mine ? this.note : "", fly: this.fly, showing: Boolean(this.script), back: this.past.length > 0,
     };
   }
@@ -38096,7 +38154,12 @@ function shareChart(c, box, theme, x, on) {
 /** The smaller picture under the large one. */
 function second(c, { frame, params, w, h, theme }) {
   if (params.view === "particles") return masses(c, { params, w, h, theme });
-  if (params.view !== "processes" || !REACTIONS[params.process]) return undefined;
+  if (params.view === "vertices" || (params.view === "sandbox" && !frame.found.length)) return drawKey(c, w, h, theme);
+  if (params.view === "sandbox") {
+    const on = frame.stamps.map((_, i) => frame.found.includes(i));
+    return chain(c, [6, 6, w - 12, h - 12], { arrows: frame.arrows, names: frame.names, on }, theme, { title: false });
+  }
+  if (!REACTIONS[params.process]) return undefined;
   const { x, on } = frame;
   const { now, whole } = byAngle(params.process, x, on);
   const every = on.every(Boolean);
@@ -38153,8 +38216,8 @@ const told = (it, on) => (it.width ? { value: total(it.width, on), text: (v) => 
 
 function tellSandbox(f, p) {
   const goal = goalOf(p.goal);
-  const key = "Drag vertices from the tray. Pull a loose end to where it should go, press a line to cut it, and drag a vertex back to the tray to be rid of it.";
-  if (!goal) return tellFree(f, key);
+  const key = "Drag vertices from the tray. Pull a loose end to where it should go, press a line to cut it, and drag a vertex back to the tray to be rid of it. The small chart adds up the arrows of those you have found, for one choice of spins at 60°.";
+  if (!goal) return tellFree(f, key.split(" The small")[0]);
   const reaction = reactionOf(goal.ins, goal.outs);
   const n = reaction.diagrams.length;
   const on = reaction.diagrams.map((_, i) => f.found.includes(i));
@@ -38376,7 +38439,7 @@ const it_ = define({
     { label: "Undo", act: "back", when: (p) => p.view === "sandbox", off: (f) => !f.back },
     { label: "Clear", act: "clear", when: (p) => p.view === "sandbox", off: (f) => f.mine && !f.board?.vertices.length },
   ],
-  clock: { unit: "seconds", step: 0.1, pace: () => 1, hold: false },
+  clock: { unit: "seconds", step: 0.1, pace: () => 1 },
   still: (p) => (p.view === "sandbox" ? 3.4 : 0),
   backends: ["js"],
   simulate: (p) => new Model(p),
@@ -38391,7 +38454,7 @@ const it_ = define({
       label: "Feynman diagrams. In the sandbox, vertices from a tray are dragged onto a board, where their lines join to a diagram, and the diagrams found stand in a row at the top. Other views show the diagrams of a process beside the arrows they add and a chart of the rate against energy, all vertices of the Standard Model, and its seventeen particles.",
       hand,
     }),
-    chart: canvas(second, { label: "The rate against the angle at which a particle leaves, or the masses of all particles on one axis" }),
+    chart: canvas(second, { label: "In the sandbox, what each kind of line stands for, and then the arrows of the diagrams found so far, end to end. For a process, the rate against the angle at which a particle leaves. For the vertices, what each kind of line stands for, and for the particles all masses on one axis." }),
   },
   words: [
     STORY,
@@ -38409,7 +38472,7 @@ const it_ = define({
     ["W pairs and the measurement", "The points are those of OPAL, one of the four experiments at LEP (European Physical Journal C 52, 767, 2007). The lab's curve is above them by 10 to 25%, more so near the start. That is mostly light sent out by the electrons before they meet, which takes away energy, and at the very start the W's short life, which lets a pair be made slightly early. Calculations with both agree with the points."],
     ["W bosons into Z", "The bosons here swing along their flight. Such a W or Z is what became of a part of the Higgs field, so their scattering asks what gives them mass. The diagram with four lines and those with a W grow as the fourth power of the energy, and cancel. What is left grows as the square, and the Higgs cancels it. Lee, Quigg and Thacker showed in 1977 that without a Higgs below about 1,000 GeV the theory would break down."],
     ["The charge that runs", "Loops of electrons, muons and taus are worked out at one loop. What quarks add is taken from measured rates of e⁻e⁺ into hadrons (Burkhardt and Pietrzyk, Physical Review D 84, 037502, 2011), each stretch of energy put at one place, which is good to some 5% of it at 1 GeV and better above. The curve is for a photon that is passed across, whose momentum squared is negative. At the mass of the Z the sum is 1/α = 128.96."],
-    ["The electron as a magnet", "a is by how much the electron's magnetism exceeds what Dirac's equation says. The numbers for each loop are those of Schwinger, Petermann and Sommerfield, Laporta and Remiddi, Laporta, and Kinoshita, Aoyama and others. The fifth is still argued about by some 10%, which would move the last point a little. The measurement is by Fan and others (Physical Review Letters 130, 071801, 2023). The value of α used here leans partly on that same measurement. Measured with rubidium and with caesium atoms instead, which disagree slightly with each other, α gives agreement to about one part in a billion."],
+    ["The electron as a magnet", "a is by how much the electron's magnetism exceeds what Dirac's equation says. The numbers for each loop are those of Schwinger, Petermann and Sommerfield, Laporta and Remiddi, and Laporta. The fifth is Volkov's of 2024: an older value was 14% too large, and its authors have since corrected it. The measurement is by Fan and others (Physical Review Letters 130, 071801, 2023). The value of α used here leans partly on that same measurement. Measured with rubidium and with caesium atoms instead, which disagree slightly with each other, α gives agreement to about one part in a billion."],
     ["Hadrons", "R is worked out with massless quarks, each from the energy where the lightest hadrons with it can be made, and with what gluons add up to third order in α_s. Real data have towers of narrow peaks just below each step, at the ψ and the Υ, which this leaves out."],
     ["What a Higgs becomes", "Rates to matter use quark masses that run up to the Higgs' mass, with the strong force to third order. Those to W and Z let both be off their mass. Gluons and light come by way of loops. All shares agree with the tables of the LHC Higgs working group to 3% of their value. Z with a photon, 0.15%, and muons, 0.02%, are left out. Points are measured shares."],
     ["Where it stops being right", "Every number in the sandbox is of the lowest order, so it is off by some percent, and for gluons by half or more. Light sent out by the beams is left out, which at the top of the Z takes away about a quarter. Quarks and gluons come out as if they were free, but a detector sees sprays of hadrons. Neutrinos have no mass here. The one phase in the mixing of quarks, which tells matter from antimatter, is left out."],

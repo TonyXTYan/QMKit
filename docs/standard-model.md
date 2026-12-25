@@ -1,49 +1,146 @@
 # Standard Model Feynman diagrams
 
-[Standard Model Feynman diagrams](https://tonyxtyan.github.io/QMKit/demo/standard-model/) is a lab of the seventeen particles, the listed interaction vertices, a handful of tree-level and one-loop amplitudes, and a sandbox in which those vertices can be joined. This page says what is computed, what is assumed, and where the model stops.
+[Standard Model Feynman diagrams](https://tonyxtyan.github.io/QMKit/demo/standard-model/) has every particle and every vertex of the Standard Model, and a board to put diagrams together on. Each diagram stands for a complex number, and the lab works it out from the diagram itself.
+This page has the rules with their signs, how the numbers come about, what they were checked against, and where they stop being right.
 
-```js
-import { evaluate, checkVertex, sigmaMuMuQED } from "./demos/parts/qft.js";
-evaluate({ process: "mumu", energy: 91.2, angle: 90, scale: -1 }).sigma; // about 1980 pb on the Z pole, beams' photons left out
-checkVertex("ffg", "e").ok;                                              // true
-sigmaMuMuQED(1000);                                                      // QED, massive muons
-```
+## In the lab
 
-## The lab
-
-`demos/standard-model.js` has the settings and the words, `demos/parts/qft.js` the particles and amplitudes, and `demos/parts/feynman-sandbox.js` the sandbox. Four views share one canvas.
-
-| | |
+| View | What it shows |
 |---|---|
-| Particles | the seventeen fields, their PDG 2024 masses, and the Lagrangian sector that is lit |
-| Vertices | nineteen three- and four-point couplings, with the conservation checks that apply |
-| Processes | $`e^+e^- \to \mu^+\mu^-`$, Bhabha with $`\gamma`$ and $`Z`$, Compton, the $`\gamma/Z`$ $R$-ratio, $`H \to \gamma\gamma`$, $`H \to b\bar b`$, vacuum polarisation and Schwinger's $`a_e`$ |
-| Sandbox | drag a vertex onto spacetime, snap a free matching leg, and read the diagram |
+| Sandbox | drag vertices from the tray onto the board. Lines that fit join by themselves. Find all diagrams of one of twelve reactions, or draw anything |
+| Processes | ten things that diagrams explain, from muon pairs at the top of the $Z$ to the decays of the Higgs. Press a diagram to leave it out |
+| Vertices | all nineteen, with their rules, the terms of the Lagrangian behind them, and what their lines carry |
+| Particles | all seventeen, with their masses and the vertices they have |
 
-Time runs to the right. A fermion arrow follows fermion flow. Each leg joins at most one propagator. Loops are counted by $`L = I - V + C`$, with $`C`$ the number of connected pieces. An $s$-like or $t$-like label is a drawing schematic: a Mandelstam channel needs assigned external momenta.
+Time runs from left to right. A line is matter if it has an arrow, a photon if it is a wave, a $W$ or $Z$ if it is a zigzag, a gluon if it is a coil, and a Higgs if it is dashed.
 
-The physical Higgs card shows $`T_3 = -1/2`$ and $`Y = 1`$ as quantum numbers of the unbroken doublet, not as conserved charges of the broken vacuum. Higgs vertices report that $`T_3`$ is not used.
+In the sandbox, pull a loose end to where it should go, press a line to cut it, and drag a vertex back to the tray to be rid of it. Two ends join if they are the same particle and its arrow runs on through both. If they do not, the lab says why. As diagrams are found,
+the small chart adds their arrows end to end, and the table says what those found so far would give by themselves.
 
-## Charges and channels
+## What a vertex keeps
 
-For a left-handed field, $`Q = T_3 + Y/2`$. The listed vertices cancel $`Q`$, $`B`$ and $`L`$. For equal-mass two-to-two scattering in the centre of mass, $`s + t + u = 4m^2`$.
+A line is named by the particle that runs along it into the vertex, and an electron that leaves counts as a positron that enters. Then electric charge, the number of quarks, the number of leptons and colour all add up to nothing at every vertex. The lab's list has 74 ways to fill the
+nineteen vertices, and all of them do.
 
-These identities are [proved in Lean](proofs.md#the-standard-model-lab) in [`StandardModel.lean`](../lean/QMKitChecks/StandardModel.lean): Gell-Mann–Nishijima for $`u`$, $`d`$, $`e`$ and $`\nu`$; cancellation at the QED, charged-current and neutral-current vertices; Mandelstam's sum; and the loop count of a tree and of one loop.
+So the sandbox has nothing else to check. Whatever is put together from these vertices keeps the same things from end to end, with loops or without. Both statements are [proved in Lean](proofs.md#the-standard-model-lab).
 
-## Amplitudes
+## The rules
 
-Away from the $`Z`$, massless QED gives
+The lab uses the rules of Peskin and Schroeder with one change of sign: the electron's charge is $-e$ with $e > 0$. The metric is $(+,-,-,-)$ and all momenta run into the vertex. With $`D_\mu = \partial_\mu + ieQA_\mu + \dots`$ for the electroweak part and $`D_\mu = \partial_\mu - ig_sT^aG^a_\mu`$ for gluons,
+
+| Vertex | Rule |
+|---|---|
+| matter and photon | $`-ieQ\gamma^\mu`$ |
+| matter and $Z$ | $`-\frac{ig}{\cos\theta}\gamma^\mu(T_3P_L - Q\sin^2\theta)`$ |
+| matter and $W$ | $`-\frac{ig}{\sqrt2}V\gamma^\mu P_L`$ |
+| quark and gluon | $`+ig_s\gamma^\mu T^a`$ |
+| matter and Higgs | $-im/v$ |
+| $`W^+W^-\gamma`$, $`W^+W^-Z`$ | $`+ie\,\Gamma`$, $`+ig\cos\theta\,\Gamma`$ |
+| three gluons | $`g_sf^{abc}\,\Gamma`$ |
+
+with the lines in that order in
 
 ```math
-\frac{d\sigma}{d\Omega} = \frac{\alpha^2}{4s}(1 + \cos^2\theta), \qquad \sigma = \frac{4\pi\alpha^2}{3s}.
+\Gamma^{\mu\nu\rho} = g^{\mu\nu}(p_1 - p_2)^\rho + g^{\nu\rho}(p_2 - p_3)^\mu + g^{\rho\mu}(p_3 - p_1)^\nu.
 ```
 
-Bhabha scattering at $`90^\circ`$ is $`\frac94 \alpha^2/s`$ in QED; on the $`Z`$ pole the same angle includes $`Z`$ exchange. The quark–gluon vertex is $`+i g_s \gamma^\mu T^a`$, matching $`D_\mu = \partial_\mu - i g_s T\cdot G`$. The $`Z`$ coupling uses $`\sqrt2 G_F m_Z^2`$ and $`\sin^2\theta_\mathrm{eff} = 0.2315`$. Klein–Nishina tends to Thomson's $`\frac{8\pi}{3} r_e^2`$ as the photon energy goes to 0. Schwinger's leftover integral is $`(\alpha/\pi)\int_0^1 x\,dx = \alpha/(2\pi)`$. The leading Uehling term is $`-(\alpha/15\pi)\,q^2/m^2`$. The Higgs fermion triangle tends to $`A_{1/2}(0) = 4/3`$.
+The lab shows the rules of the other twelve. Lines inside have the propagators of unitary gauge, so each of them is a particle that exists:
 
-[SymPy](../tests/symbolic/standard-model.py) derives these closed forms from the angular integrals and Feynman-parameter moments, then holds the lab's numbers against them. The [Wolfram Language](../tests/symbolic/standard-model.wls) finds the same identities a second time. Lean proves the algebraic steps that turn those integrals into the quoted limits.
+```math
+\frac{i(\gamma\cdot p + m)}{p^2 - m^2}, \qquad \frac{-i}{q^2 - m^2}\left(g_{\mu\nu} - \frac{q_\mu q_\nu}{m^2}\right), \qquad \frac{-ig_{\mu\nu}}{q^2}, \qquad \frac{i}{q^2 - m_H^2}.
+```
 
-On the $`Z`$ pole the lab gives about 1980 pb for $`e^+e^- \to \mu^+\mu^-`$ and $`R \approx 20.8`$. Photons radiated by the beams are left out. $`\Gamma(H \to b\bar b)`$ uses $`m_b(m_H) = 2.8`$ GeV. These numbers are checked in `tests/js/demos/standard-model.test.mjs`.
+A relative sign is easy to get wrong here, and a wrong one shows: with $`-ie\,\Gamma`$ for $`W^+W^-\gamma`$ the rate of $`e^+e^- \to W^+W^-`$ grows without end, and light's own symmetry fails.
+
+## From a diagram to a rate
+
+`demos/parts/feynman.js` does this for any reaction with up to four lines outside, and for decays into three.
+
+1. **All diagrams.** It joins the outer lines two and three at a time, in every way that a vertex allows, until one line is left. This gives each tree diagram once: 3 for $`e^+e^- \to \mu^+\mu^-`$, 6 for $`e^+e^- \to e^+e^-`$, 4 for two gluons into two.
+2. **One number each.** Spinors and polarisation vectors for each choice of helicities go through the rules and propagators as matrices. Masses are kept. Swapping two fermions changes the sign.
+3. **Colours.** The matrices $`T^a`$ and the numbers $`f^{abc}`$ are written out and summed over all colours.
+4. **The sum, squared.** For diagrams $i$ and $j$ the lab keeps $`\sum ℳ_iℳ_j^*`$ over helicities and colours. Leaving a diagram out leaves out a row and a column. What is left adds up to $`|\sumℳ_i|^2`$ over those that stay.
+5. **Angles.** The integral goes in steps that get finer towards the angle where a line inside is nearly real.
+
+The arrows in the lab are $`ℳ_i`$ for one choice of helicities, turned together so that the first points to the right.
+
+```js
+import { crossSection, fitting, reactionOf, total } from "./demos/parts/feynman.js";
+import { running } from "./demos/parts/rates.js";
+
+const muons = reactionOf(["e", "e~"], ["m", "m~"]);
+muons.diagrams.length;                                                   // 3  photon, Z and Higgs
+total(crossSection(muons, 91.1879, fitting(muons, 91.1879, running)));   // 1983  pb, at the top of the Z
+const pairs = reactionOf(["e", "e~"], ["W-", "W+"]);
+total(crossSection(pairs, 500, fitting(pairs, 500)));                    // 7.18  pb with all four
+total(crossSection(pairs, 500, fitting(pairs, 500)), [false, false, false, true]);   // 133  pb with the neutrino's alone
+```
+
+A name with `~` is an antiparticle. `m` is the muon, `l` the tau, `ve`, `vm` and `vt` the neutrinos, `A` the photon.
+
+## Which numbers go in
+
+Measured values are those of the Particle Data Group, 2026. Three numbers set all electroweak couplings, and which three is a choice. `fitting` makes it:
+
+| For | From | Why |
+|---|---|---|
+| reactions with $W$, $Z$ or Higgs outside | $`G_F`$, $`m_W`$, $`m_Z`$, with $`\sin^2\theta = 1 - m_W^2/m_Z^2 = 0.223`$ | the diagrams cancel only if the couplings fit each other exactly |
+| matter that meets through a photon or $Z$ | $`G_F`$, $`m_Z`$, the measured $`\sin^2\theta = 0.2315`$, and $`\alpha`$ at the energy | this takes in the largest loops, so the $Z$ comes out as measured |
+| light on electrons | $`\alpha`$ at rest | it is what soft light sees |
+
+The strong coupling runs with two loops from 0.118 at the mass of the $Z$. Unstable particles inside have their measured widths.
+
+## Loops
+
+A loop has a momentum that nothing fixes, so a diagram with one is an integral. The sandbox counts loops and works out none. Four processes have them, with known results, in `demos/parts/rates.js`.
+
+**The charge that runs.** A photon that carries $Q$ sees the charge through pairs that come and go,
+
+```math
+\alpha(Q) = \frac{\alpha}{1 - \Delta\alpha(Q)}, \qquad \Delta\alpha_f = \frac{2\alpha}{\pi}\int_0^1 x(1-x)\ln\left(1 + x(1-x)\frac{Q^2}{m_f^2}\right)dx
+```
+
+for each lepton. At low energy quarks are hadrons, and no diagram gives their part. It is taken from measured rates of $`e^+e^-`$ into hadrons ([Burkhardt and Pietrzyk](https://arxiv.org/abs/1106.2991)).
+
+**The electron as a magnet.** $a = (g-2)/2$ is a series in $`\alpha/\pi`$ that starts with Schwinger's $`\frac12`$. The lab has five terms, for $1, 7, 72, 891$ and $`12{,}672`$ diagrams. For the fifth it uses 5.891, from [Volkov](https://arxiv.org/abs/2404.00649). An older value,
+6.737, was [corrected](https://arxiv.org/abs/2412.06473) to agree with it.
+
+**The Higgs into light.** The $W$ goes round the loop with $`A_1 = -8.3`$ and the top with $`N_cQ_t^2A_{1/2} = +1.8`$, so they pull against each other. The rate is 9.3 keV.
+
+**The Higgs into gluons** goes by the top and the bottom, with the strong force to third order.
+
+## How it was checked
+
+None of these share code with the lab.
+
+- **Textbook formulas**, with every sum over helicities and colours done: Bhabha, Møller, muon pairs, $`e^+e^- \to \gamma\gamma`$, and $`q\bar q \to gg`$, $`gg \to q\bar q`$, $`qg \to qg`$, $`qq' \to qq'`$ and $`gg \to gg`$ agree to between 6 and 9 digits. Compton scattering is Klein and Nishina's formula from 1 keV to 60 MeV.
+- **Symmetry.** With a photon's or gluon's momentum in place of its polarisation, the sum of all diagrams must be 0. It is, to $`10^{-12}`$ of the largest, in nine reactions with $W$ bosons, quarks and gluons. Without one of the diagrams it is not.
+- **High energy.** For $`W^+W^- \to ZZ`$ with bosons that swing along their flight, one diagram grows as $`E^4`$. Without the Higgs, what is left tends to $`s/v^2`$. With it, it tends to how the parts of the Higgs field scatter that $W$ and $Z$ have taken up, to 0.2%.
+- **Measurements.** The muon lasts 2.19 µs, measured 2.197. A $Z$ goes into $`e^+e^-`$ at 83.4 MeV, measured 84.0. At the top of the $Z$ there are 20.75 hadronic events for each pair of muons, measured 20.77. $`1/\alpha`$ at the $Z$ is 128.96. The Higgs' shares are those of the
+  [LHC Higgs working group](https://arxiv.org/abs/1610.07922) to 4% of each.
+- **A second derivation.** [`standard-model.py`](../tests/symbolic/standard-model.py) gets the rules of $W$, $Z$, photon and Higgs from the Lagrangian with SymPy, and sums ten reactions over helicities with traces instead of spinors. Every interference between two diagrams comes out the same as in the lab, sign and all, to 14 digits. [`standard-model.wls`](../tests/symbolic/standard-model.wls) derives the textbook formulas in the Wolfram Language.
+- **Proofs** that vertices and diagrams keep what they must, and of three formulas of the code, are [in Lean](proofs.md#the-standard-model-lab).
+
+One comparison is meant to differ. The rate of $W$ pairs lies 10 to 25% above the points of [OPAL](https://arxiv.org/abs/0708.1311), because the electrons lose light before they meet and the lab leaves that out.
 
 ## Where it stops
 
-Tree-level amplitudes, plus one-loop QED vacuum polarisation, the Schwinger vertex, and the leading $`H \to \gamma\gamma`$ loops. No hadronisation, neutrino masses, or photons radiated by the beams. The sandbox checks listed couplings and fermion flow; it does not evaluate the assembled amplitude as a number.
+- Tree diagrams are the lowest order. They are off by some percent, and those with gluons by half or more.
+- Light sent out by the beams is left out. At the top of the $Z$ it takes away about a quarter.
+- Quarks and gluons come out as if they were free. The peaks of $`\psi`$ and $`\Upsilon`$ are not in $R$.
+- Neutrinos have no mass, and the one phase in the mixing of quarks is left out, so matter and antimatter behave alike.
+- The board takes any diagram, but the lab works out rates only for two in and two out, and for decays into two or three.
+
+## The code
+
+| File | What it has |
+|---|---|
+| `demos/parts/standard-model.js` | particles, vertices, couplings, and $`\alpha_s`$ |
+| `demos/parts/feynman.js` | all tree diagrams of a reaction, their amplitudes, cross sections and widths |
+| `demos/parts/rates.js` | loops, $R$, and the decays of the Higgs |
+| `demos/parts/feynman-sandbox.js` | the board: what joins, which particle each line is, which diagram it makes |
+| `demos/parts/diagram-picture.js` | drawing a board or a vertex, large or as a stamp |
+| `demos/parts/collisions.js` | the ten processes |
+| `demos/parts/standard-model-view.js` | the four pictures, and what a hand does |
+
+The first five need nothing from the lab, so another page can use them to work out or draw diagrams of its own.

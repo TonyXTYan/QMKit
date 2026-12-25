@@ -275,6 +275,8 @@ made of it, and is also the pattern for dots that keep their luck, so that they 
 `demos/parts/slit-paths.js` has the wave behind two soft slits and the paths that the pilot wave gives a particle in it, `demos/parts/bets.js` has agents who learn the phase between the slits from the dots, `demos/parts/branches.js` has the weights of the branches of many worlds, and `demos/interpretations.js`, made of the three, is the pattern for
 several pictures of one run side by side: [its page](interpretations.md) says how each is meant.
 `demos/parts/path-sums.js` adds up the paths of a particle in four ways, with their arrows or, in imaginary time, their weights: `demos/path-integral.js` shows them.
+`demos/parts/feynman.js` finds all tree diagrams of a reaction in the Standard Model and works out what each gives, and `demos/parts/diagram-picture.js` draws them: [their page](standard-model.md) has the rules. `demos/standard-model.js`, made of both, is
+the pattern for building something by hand on a board, with every step to take back.
 `demos/parts/spectra.js` has the lines of nine elements from NIST, and says which of them a star of any temperature shows and how strongly.
 `demos/starlight.js` is the game made of it.
 `demos/density-matrix.js` has what can be done to a small density matrix by hand: the room that an entry has while the others stay, the nearest

@@ -119,7 +119,7 @@ export const goalArrows = (goal) => once(`arrows ${goal.id}`, () => {
 /** What tells the diagrams of a reaction apart: the line inside, and with `more` also the way it goes where there are several. */
 export function namesIn({ diagrams }, more = true) {
   const several = new Set(diagrams.map((d) => d.channel)).size > 1;
-  const name = (d) => (d.channel === "contact" ? "contact" : `${kindOf(d.carrier).name}${several && ["t", "u"].includes(d.channel) && more ? ` (${d.channel})` : ""}`);
+  const name = (d) => (d.channel === "contact" ? "contact" : !d.carrier ? "the only one" : `${kindOf(d.carrier).name}${several && ["t", "u"].includes(d.channel) && more ? ` (${d.channel})` : ""}`);
   return diagrams.map(name);
 }
 export const titleOf = (id) => (REACTIONS[id] ? written(REACTIONS[id].ins, REACTIONS[id].outs) : { hadrons: "e⁻ e⁺ → hadrons", charge: "1/α", moment: "a = (g − 2)/2", photons: "H → γ γ", decays: "H → …" }[id]);
