@@ -77,6 +77,7 @@ export function hadrons(E, which) {
   const a = strong(E) / PI;
   const more = 1 + a + 1.409 * a * a - 12.8 * a ** 3;
   const muons = pairs(E, "m", which);
+  if (!(muons > 0)) return { open, more, parts: open.map(() => 0), R: null, muons: 0 };
   const parts = open.map((id) => (more * pairs(E, id, which)) / muons);
   return { open, more, parts, R: parts.reduce((s, v) => s + v, 0), muons };
 }

@@ -175,7 +175,10 @@ export function byAngle(id, x, on, n = 60) {
 
 // --- what has loops or hadrons --------------------------------------------------------------------------------------------------
 const both = (on) => ({ photon: on[0], Z: on[1] });
-export const ratio = (E, on) => ({ ...hadrons(E, both(on)), total: hadrons(E, both(on)).R * pairs(E, "m", both(on)) });
+export const ratio = (E, on) => {
+  const it = hadrons(E, both(on));
+  return { ...it, total: it.R == null ? 0 : it.R * it.muons };
+};
 export const ratioCurves = () => once("ratio", () => {
   const xs = steps(2, 400, 90, [...POLE, 3.729, 3.731, 10.559, 10.561, 345.1, 345.3]);
   return [[true, true], [true, false], [false, true]].map((on) => xs.map((E) => [E, hadrons(E, both(on)).R]));

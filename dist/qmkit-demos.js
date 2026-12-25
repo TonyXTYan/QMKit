@@ -36239,8 +36239,14 @@ const nameOf = (code) => PLAIN[code] ?? (code.endsWith("~") ? kindOf(code).name.
 const reaction = (ins, outs) => `${ins.map(nameOf).join(" ")} → ${outs.map(nameOf).join(" ")}`;
 
 // --- how quarks mix -------------------------------------------------------------------------------------------------------------
-/** Sizes of the CKM matrix. Its one phase, which tells matter from antimatter, is left out. */
-const CKM = Object.freeze({ ud: 0.97435, us: 0.22501, ub: 0.003732, cd: 0.22487, cs: 0.97349, cb: 0.04183, td: 0.00858, ts: 0.04111, tb: 0.999118 });
+/** Real CKM matrix with the measured angles and no CP phase. Two entries are negative, so the rows stay orthogonal. */
+const CKM_S12 = 0.22501, CKM_S23 = 0.04183, CKM_S13 = 0.003732;
+const CKM_C12 = Math.sqrt(1 - CKM_S12 ** 2), CKM_C23 = Math.sqrt(1 - CKM_S23 ** 2), CKM_C13 = Math.sqrt(1 - CKM_S13 ** 2);
+const CKM = Object.freeze({
+  ud: CKM_C12 * CKM_C13, us: CKM_S12 * CKM_C13, ub: CKM_S13,
+  cd: -CKM_S12 * CKM_C23 - CKM_C12 * CKM_S23 * CKM_S13, cs: CKM_C12 * CKM_C23 - CKM_S12 * CKM_S23 * CKM_S13, cb: CKM_S23 * CKM_C13,
+  td: CKM_S12 * CKM_S23 - CKM_C12 * CKM_C23 * CKM_S13, ts: -CKM_C12 * CKM_S23 - CKM_S12 * CKM_C23 * CKM_S13, tb: CKM_C23 * CKM_C13,
+});
 const mixing = (up, down) => (kindOf(up).kind === "quark" ? CKM[`${up}${down}`] : 1);
 
 // --- the vertices ---------------------------------------------------------------------------------------------------------------
@@ -37213,6 +37219,7 @@ function hadrons(E, which) {
   const a = strong(E) / PI;
   const more = 1 + a + 1.409 * a * a - 12.8 * a ** 3;
   const muons = pairs(E, "m", which);
+  if (!(muons > 0)) return { open, more, parts: open.map(() => 0), R: null, muons: 0 };
   const parts = open.map((id) => (more * pairs(E, id, which)) / muons);
   return { open, more, parts, R: parts.reduce((s, v) => s + v, 0), muons };
 }
@@ -37409,6 +37416,8 @@ function join(board, a, b) {
   const [A, B] = [legOf(board, a), legOf(board, b)];
   if (A.port && B.port) return { why: "These two would pass each other by. Put a vertex between them." };
   if (a[0] === b[0]) return { why: "A line does not go back to where it came from. Such a loop only shifts masses, and this board leaves it out." };
+  const taken = (end) => board.joins.some(([x, y]) => (x[0] === end[0] && x[1] === end[1]) || (y[0] === end[0] && y[1] === end[1]));
+  if (taken(a) || taken(b)) return { why: "That end is already joined. A line has only two ends." };
   const next = { ...board, joins: [...board.joins, [a, b]] };
   if (solve(next)) return { board: next };
   const loosePins = { ...next, pins: {} };
@@ -37814,7 +37823,10 @@ function byAngle(id, x, on, n = 60) {
 
 // --- what has loops or hadrons --------------------------------------------------------------------------------------------------
 const both = (on) => ({ photon: on[0], Z: on[1] });
-const ratio = (E, on) => ({ ...hadrons(E, both(on)), total: hadrons(E, both(on)).R * pairs(E, "m", both(on)) });
+const ratio = (E, on) => {
+  const it = hadrons(E, both(on));
+  return { ...it, total: it.R == null ? 0 : it.R * it.muons };
+};
 const ratioCurves = () => once("ratio", () => {
   const xs = steps(2, 400, 90, [...POLE, 3.729, 3.731, 10.559, 10.561, 345.1, 345.3]);
   return [[true, true], [true, false], [false, true]].map((on) => xs.map((E) => [E, hadrons(E, both(on)).R]));
@@ -38975,7 +38987,7 @@ function ratioChart(c, box, theme, x, on, { R }) {
   const now = on[0] && on[1] ? both : on[0] ? light : on[1] ? z : [];
   chart(c, box, theme, {
     x: { from: 2, to: 400, log: true, plain: true, name: "energy √s (GeV)" }, y: { from: 0, to: 24, name: "R, hadrons for each pair of muons" },
-    curves: [{ points: light, colour: theme.bar, width: 1.2, name: "photon alone" }, { points: now, colour: theme.strong, width: 2.4, name: on.every(Boolean) ? "photon and Z" : null }], mark: x, value: R,
+    curves: [{ points: light, colour: theme.bar, width: 1.2, name: "photon alone" }, { points: now, colour: theme.strong, width: 2.4, name: on.every(Boolean) ? "photon and Z" : null }], mark: x, value: R ?? 0,
   });
 }
 function chargeChart(c, box, theme, x, on) {
@@ -39195,6 +39207,14 @@ function tellProcess(f, p) {
   }
   const story = STORIES[id](f, p);
   if (id === "hadrons") {
+    if (f.R == null) {
+      return {
+        story: "With both the photon and the Z left out, there are no muon pairs to divide by, so R is not defined.",
+        figure: ["none", "R needs a muon pair in the denominator"],
+        key: "Turn the photon or the Z back on to count hadrons against muon pairs.",
+        rows: [["Quarks that take part", f.open.join(", ")], ["All hadrons", amount(0)], ["Muon pairs", amount(0)]],
+      };
+    }
     return {
       story, figure: [three(f.R), `R at ${energy(f.x)}`], key: `${press} Steps are where a new kind of quark can first make a hadron. The sharp peaks that hadrons have there are left out.`,
       rows: [["Quarks that take part", f.open.join(", ")], ["The strong force adds", percent(f.more - 1)], ["All hadrons", amount(f.total)], ["Muon pairs", amount(f.muons)]],
