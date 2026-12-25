@@ -102,8 +102,8 @@ theorem b_minus_l (n : ℚ) :
     total (matter n (1 / 3) (-1 / 3) (-1 / 3) (-1) 1) (fun f => f.q * (f.d₃ * f.d₂)) = -n ∧ total (matter n (1 / 3) (-1 / 3) (-1 / 3) (-1) 1) (fun f => f.q * f.q * f.q * (f.d₃ * f.d₂)) = -n ∧
       Free (⟨n, 1, 1, 0, 0, 0, 1⟩ :: matter n (1 / 3) (-1 / 3) (-1 / 3) (-1) 1) := by
   refine ⟨?_, ?_, ?_⟩
-  · simp [total, matter]; ring
-  · simp [total, matter]; ring
-  · constructor <;> simp [total, matter] <;> ring
+  · simp only [total, matter, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil]; ring
+  · simp only [total, matter, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil]; ring
+  · constructor <;> simp only [total, matter, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil] <;> ring
 
 end QMKitChecks.GaugeTheories

@@ -3,7 +3,6 @@
 -/
 import QMKitChecks.Anomalies
 import Mathlib.Algebra.BigOperators.Intervals
-import Mathlib.Data.Real.Basic
 import Mathlib.Tactic.IntervalCases
 import Mathlib.Tactic.NormNum
 
@@ -40,34 +39,40 @@ variable {K : Type*} [Field K] [CharZero K] {n : Type} [Fintype n] [DecidableEq 
 /-- Swaps two indices. -/
 def swap (n : Type) (K : Type*) [Field K] [DecidableEq n] : Matrix (n × n) (n × n) K := fun a b => if a = b.swap then 1 else 0
 
+omit [CharZero K] in
 theorem swap_mul (M : Matrix (n × n) (n × n) K) (a b : n × n) : (swap n K * M) a b = M a.swap b := by
   rw [Matrix.mul_apply, Finset.sum_eq_single a.swap]
   · simp [swap]
   · intro c _ hc
-    rw [swap, if_neg, zero_mul]
+    rw [swap, ite_eq_right, zero_mul]
     rintro rfl; exact hc (Prod.swap_swap c).symm
   · intro h; exact absurd (Finset.mem_univ _) h
 
+omit [CharZero K] in
 theorem mul_swap (M : Matrix (n × n) (n × n) K) (a b : n × n) : (M * swap n K) a b = M a b.swap := by
   rw [Matrix.mul_apply, Finset.sum_eq_single b.swap]
   · simp [swap]
   · intro c _ hc
-    rw [swap, if_neg hc, mul_zero]
+    rw [swap, ite_eq_right hc, mul_zero]
   · intro h; exact absurd (Finset.mem_univ _) h
 
+omit [CharZero K] in
 theorem swap_swap : swap n K * swap n K = 1 := by
   ext a b
   rw [swap_mul]
   simp [swap, Matrix.one_apply, Prod.swap_inj]
 
+omit [CharZero K] in
 /-- `tr (S (A ⊗ B)) = tr AB`. -/
 theorem trace_swap (A B : Matrix n n K) : trace (swap n K * A ⊗ₖ B) = trace (A * B) := by
-  simp only [trace, diag_apply, swap_mul, kronecker_apply, Prod.fst_swap, Prod.snd_swap, Fintype.sum_prod_type, Matrix.mul_apply]
-  rw [Finset.sum_comm]
+  simp only [trace, diag_apply, swap_mul]
+  simp only [Fintype.sum_prod_type, Matrix.mul_apply]
+  exact Finset.sum_comm
 
 /-- A generator on two indices. -/
 def two (X : Matrix n n K) : Matrix (n × n) (n × n) K := X ⊗ₖ 1 + 1 ⊗ₖ X
 
+omit [CharZero K] in
 theorem swap_two (X : Matrix n n K) : swap n K * two X = two X * swap n K := by
   ext a b
   rw [swap_mul, mul_swap]
@@ -76,14 +81,17 @@ theorem swap_two (X : Matrix n n K) : swap n K * two X = two X * swap n K := by
   simp only [two, Prod.swap_prod_mk, Matrix.add_apply, kronecker_apply]
   ring
 
+omit [CharZero K] in
 theorem trace_swap_sq (X : Matrix n n K) : trace (swap n K * (two X * two X)) = 4 * trace (X * X) := by
   simp only [two, add_mul, mul_add, ← mul_kronecker_mul, trace_add, trace_swap, mul_one, one_mul]
   ring
 
+omit [CharZero K] in
 theorem trace_swap_cube (X : Matrix n n K) : trace (swap n K * (two X * two X * two X)) = 8 * trace (X * X * X) := by
   simp only [two, add_mul, mul_add, ← mul_kronecker_mul, trace_add, trace_swap, mul_one, one_mul, ← mul_assoc]
   ring
 
+omit [CharZero K] in
 /-- The part of a representation that a projector `P = E C`, `C E = 1`, cuts out, if the generator respects it: its square and cube are those of the whole, seen by `P`. -/
 theorem cut {m N : Type} [Fintype m] [DecidableEq m] [Fintype N] [DecidableEq N] (M P : Matrix N N K) (E : Matrix N m K) (C : Matrix m N K) (hP : E * C = P) (hC : C * E = 1) (comm : P * M = M * P) :
     trace (C * M * E * (C * M * E)) = trace (P * (M * M)) ∧ trace (C * M * E * (C * M * E) * (C * M * E)) = trace (P * (M * M * M)) := by
@@ -109,13 +117,9 @@ theorem pairs {m : Type} [Fintype m] [DecidableEq m] (σ : K) (X : Matrix n n K)
     trace (C * two X * E * (C * two X * E)) = (Fintype.card n + 2 * σ) / 2 * (2 * trace (X * X)) ∧
       trace (C * two X * E * (C * two X * E) * (C * two X * E)) = (Fintype.card n + 4 * σ) * trace (X * X * X) := by
   have sq : trace (two X * two X) = 2 * Fintype.card n * trace (X * X) := by
-    have := Act.sq_both (K := K) ⟨n, X⟩ ⟨n, X⟩
-    simp only [Act.square, Act.both, Act.line, Act.dim, h] at this
-    rw [two, this]; ring
+    rw [two, kron_square, h]; ring
   have cu : trace (two X * two X * two X) = 2 * Fintype.card n * trace (X * X * X) := by
-    have := Act.cube_both (K := K) ⟨n, X⟩ ⟨n, X⟩
-    simp only [Act.cube, Act.square, Act.both, Act.line, Act.dim, h] at this
-    rw [two, this]; ring
+    rw [two, kron_cube, h]; ring
   have comm : (1 / 2 : K) • (1 + σ • swap n K) * two X = two X * ((1 / 2 : K) • (1 + σ • swap n K)) := by
     rw [smul_mul_assoc, mul_smul_comm, add_mul, mul_add, smul_mul_assoc, mul_smul_comm, swap_two, one_mul, mul_one]
   obtain ⟨a, b⟩ := cut (two X) _ E C hP hC comm
@@ -135,7 +139,7 @@ theorem adjoint {K : Type*} [Field K] [CharZero K] (N : Act K) (h : N.line = 0) 
 /-! ## SU(2) -/
 
 /-- The `m` states of a spin have `2J_z = m − 1, m − 3, …, 1 − m`, and those of a doublet, with `T = 1/2`, have ±1. So `T` is a quarter of the sum of squares. -/
-theorem doublet_index (m : ℕ) : ∑ k ∈ Finset.range m, ((m : ℚ) - 1 - 2 * k) ^ 2 = m * (m ^ 2 - 1) / 12 * 4 := by
+theorem doublet_index (m : ℕ) : ∑ k ∈ Finset.range m, ((m : ℚ) - 1 - 2 * k) ^ 2 = (m : ℚ) * ((m : ℚ) ^ 2 - 1) / 12 * 4 := by
   have go (M : ℕ) (a : ℚ) : ∑ k ∈ Finset.range M, (a - 2 * k) ^ 2 = M * a ^ 2 - 2 * a * (M * (M - 1)) + 2 * (M * (M - 1) * (2 * M - 1)) / 3 := by
     induction M with
     | zero => simp
@@ -143,7 +147,7 @@ theorem doublet_index (m : ℕ) : ∑ k ∈ Finset.range m, ((m : ℚ) - 1 - 2 *
   rw [go]; ring
 
 /-- **Witten's condition.** `2T = m(m² − 1)/6` is a whole number, and odd exactly if `m` leaves 2 when it is divided by 4. -/
-theorem doublets (m : ℕ) : ∃ N : ℤ, (N : ℚ) = 2 * (m * (m ^ 2 - 1) / 12) ∧ (N % 2 = 1 ↔ m % 4 = 2) := by
+theorem doublets (m : ℕ) : ∃ N : ℤ, (N : ℚ) = 2 * ((m : ℚ) * ((m : ℚ) ^ 2 - 1) / 12) ∧ (N % 2 = 1 ↔ m % 4 = 2) := by
   obtain ⟨k, r, hr, rfl⟩ : ∃ k r, r < 4 ∧ m = 4 * k + r := ⟨m / 4, m % 4, Nat.mod_lt _ (by norm_num), (Nat.div_add_mod m 4).symm⟩
   have six (k : ℤ) : ∃ u : ℤ, k * (k - 1) * (k + 1) = 6 * u := by
     obtain ⟨u, hu⟩ : (6 : ℤ) ∣ k * (k - 1) * (k + 1) := by
@@ -170,59 +174,71 @@ variable {K : Type*} [Field K] [CharZero K]
 /-- Three times the hypercharge of a multiplet of isospin `(i + j)/2` in the representation with `q − p = d`. -/
 private def high (d : K) (i j : ℕ) : K := (2 * d + 3 * i - 3 * j) / 2
 
-private theorem sum_states (q : ℕ) (d : K) (I : ℕ) : ∑ i ∈ Finset.range I, ∑ j ∈ Finset.range (q + 1), ((i : K) + j + 1) =
+private theorem sum_states (q : ℕ) (I : ℕ) : ∑ i ∈ Finset.range I, ∑ j ∈ Finset.range (q + 1), ((i : K) + j + 1) =
     I*(q + 1)*(I + q + 1)/2 := by
   have inner (i J : ℕ) : ∑ j ∈ Finset.range J, ((i : K) + j + 1) =
       J*(J + 2*i + 1)/2 := by
-    refine Finset.sum_range_induction _ (fun J : ℕ => _) (by simp) J fun J _ => ?_
-    simp only [high]; push_cast; ring
-  refine Finset.sum_range_induction _ (fun I : ℕ => _) (by simp) I fun I _ => ?_
-  rw [inner]; push_cast; ring
+    induction J with
+    | zero => simp
+    | succ J ih => rw [Finset.sum_range_succ, ih]; push_cast; ring
+  induction I with
+  | zero => simp
+  | succ I ih => rw [Finset.sum_range_succ, ih, inner]; push_cast; ring
 
 private theorem sum_hyper (q : ℕ) (d : K) (I : ℕ) : ∑ i ∈ Finset.range I, ∑ j ∈ Finset.range (q + 1), ((i : K) + j + 1) * high d i j =
     -I*(q + 1)*(I + q + 1)*(-I - d + q + 1)/2 := by
   have inner (i J : ℕ) : ∑ j ∈ Finset.range J, ((i : K) + j + 1) * high d i j =
       J*(-J^2 + J*d + 2*d*i + d + 3*i^2 + 3*i + 1)/2 := by
-    refine Finset.sum_range_induction _ (fun J : ℕ => _) (by simp) J fun J _ => ?_
-    simp only [high]; push_cast; ring
-  refine Finset.sum_range_induction _ (fun I : ℕ => _) (by simp) I fun I _ => ?_
-  rw [inner]; push_cast; ring
+    induction J with
+    | zero => simp
+    | succ J ih => rw [Finset.sum_range_succ, ih]; simp only [high]; push_cast; ring
+  induction I with
+  | zero => simp
+  | succ I ih => rw [Finset.sum_range_succ, ih, inner]; push_cast; ring
 
 private theorem sum_hyper2 (q : ℕ) (d : K) (I : ℕ) : ∑ i ∈ Finset.range I, ∑ j ∈ Finset.range (q + 1), ((i : K) + j + 1) * high d i j ^ 2 =
     I*(q + 1)*(I + q + 1)*(9*I^2 + 16*I*d - 15*I*q - 15*I + 8*d^2 - 16*d*q - 16*d + 9*q^2 + 18*q + 6)/16 := by
   have inner (i J : ℕ) : ∑ j ∈ Finset.range J, ((i : K) + j + 1) * high d i j ^ 2 =
       J*(J*(J*(9*J/16 - d - 3*i/4 - 3/8) + d^2/2 + i*(-9*i/8 - 9/8) - 9/16) + d*(d/2 + 1) + i*(d*(d + 3) + i*(3*d + 9*i/4 + 27/8) + 15/8) + 3/8) := by
-    refine Finset.sum_range_induction _ (fun J : ℕ => _) (by simp) J fun J _ => ?_
-    simp only [high]; push_cast; ring
-  refine Finset.sum_range_induction _ (fun I : ℕ => _) (by simp) I fun I _ => ?_
-  rw [inner]; push_cast; ring
+    induction J with
+    | zero => simp
+    | succ J ih => rw [Finset.sum_range_succ, ih]; simp only [high]; push_cast; ring
+  induction I with
+  | zero => simp
+  | succ I ih => rw [Finset.sum_range_succ, ih, inner]; push_cast; ring
 
-private theorem sum_iso2 (q : ℕ) (d : K) (I : ℕ) : ∑ i ∈ Finset.range I, ∑ j ∈ Finset.range (q + 1), ((i : K) + j) * (i + j + 1) * (i + j + 2) / 12 =
+private theorem sum_iso2 (q : ℕ) (I : ℕ) : ∑ i ∈ Finset.range I, ∑ j ∈ Finset.range (q + 1), ((i : K) + j) * (i + j + 1) * (i + j + 2) / 12 =
     I*(q + 1)*(I + q + 1)*(I^2 + I*q + I + q^2 + 2*q - 2)/48 := by
   have inner (i J : ℕ) : ∑ j ∈ Finset.range J, ((i : K) + j) * (i + j + 1) * (i + j + 2) / 12 =
       J*(J + 2*i + 1)*(J^2 + 2*J*i + J + 2*i^2 + 2*i - 2)/48 := by
-    refine Finset.sum_range_induction _ (fun J : ℕ => _) (by simp) J fun J _ => ?_
-    simp only [high]; push_cast; ring
-  refine Finset.sum_range_induction _ (fun I : ℕ => _) (by simp) I fun I _ => ?_
-  rw [inner]; push_cast; ring
+    induction J with
+    | zero => simp
+    | succ J ih => rw [Finset.sum_range_succ, ih]; push_cast; ring
+  induction I with
+  | zero => simp
+  | succ I ih => rw [Finset.sum_range_succ, ih, inner]; push_cast; ring
 
 private theorem sum_hyper3 (q : ℕ) (d : K) (I : ℕ) : ∑ i ∈ Finset.range I, ∑ j ∈ Finset.range (q + 1), ((i : K) + j + 1) * high d i j ^ 3 =
     -I*(q + 1)*(I + q + 1)*(-108*I^3 - 270*I^2*d + 243*I^2*q + 243*I^2 - 240*I*d^2 + 450*I*d*q + 450*I*d - 243*I*q^2 - 486*I*q - 153*I - 80*d^3 + 240*d^2*q + 240*d^2 - 270*d*q^2 - 540*d*q - 180*d + 108*q^3 + 324*q^2 + 234*q + 18)/160 := by
   have inner (i J : ℕ) : ∑ j ∈ Finset.range J, ((i : K) + j + 1) * high d i j ^ 3 =
       J*(J*(J*(J*(-27*J/40 + 27*d/16 + 27*i/16 + 27/32) - 9*d*i/4 + d*(-3*d/2 - 9/8) + 9/16) + d*(d^2/2 - 27/16) + i*(-27*d/8 + i*(-27*d/8 - 27*i/8 - 81/16) - 27/8) - 27/32) + d*(d*(d/2 + 3/2) + 9/8) + i*(d*(d*(d + 9/2) + 45/8) + i*(d*(9*d/2 + 81/8) + i*(27*d/4 + 27*i/8 + 27/4) + 81/16) + 27/16) + 9/80) := by
-    refine Finset.sum_range_induction _ (fun J : ℕ => _) (by simp) J fun J _ => ?_
-    simp only [high]; push_cast; ring
-  refine Finset.sum_range_induction _ (fun I : ℕ => _) (by simp) I fun I _ => ?_
-  rw [inner]; push_cast; ring
+    induction J with
+    | zero => simp
+    | succ J ih => rw [Finset.sum_range_succ, ih]; simp only [high]; push_cast; ring
+  induction I with
+  | zero => simp
+  | succ I ih => rw [Finset.sum_range_succ, ih, inner]; push_cast; ring
 
 private theorem sum_cross (q : ℕ) (d : K) (I : ℕ) : ∑ i ∈ Finset.range I, ∑ j ∈ Finset.range (q + 1), high d i j * (((i : K) + j) * (i + j + 1) * (i + j + 2) / 12) =
     -I*(q + 1)*(I + q + 1)*(-12*I^3 - 10*I^2*d - 3*I^2*q - 3*I^2 - 10*I*d*q - 10*I*d + 3*I*q^2 + 6*I*q + 33*I - 10*d*q^2 - 20*d*q + 20*d + 12*q^3 + 36*q^2 + 6*q - 18)/480 := by
   have inner (i J : ℕ) : ∑ j ∈ Finset.range J, high d i j * (((i : K) + j) * (i + j + 1) * (i + j + 2) / 12) =
       J*(J*(J*(J*(-J/40 + d/48 - i/16 - 1/32) + d*i/12 + d/24 + 1/16) - d/48 + i*(d/8 + i*(d/8 + i/8 + 3/16) + 1/8) + 1/32) - d/24 + i*(-d/24 + i*(d/8 + i*(d/12 + i/8 + 1/4) + 1/16) - 1/16) - 3/80) := by
-    refine Finset.sum_range_induction _ (fun J : ℕ => _) (by simp) J fun J _ => ?_
-    simp only [high]; push_cast; ring
-  refine Finset.sum_range_induction _ (fun I : ℕ => _) (by simp) I fun I _ => ?_
-  rw [inner]; push_cast; ring
+    induction J with
+    | zero => simp
+    | succ J ih => rw [Finset.sum_range_succ, ih]; simp only [high]; push_cast; ring
+  induction I with
+  | zero => simp
+  | succ I ih => rw [Finset.sum_range_succ, ih, inner]; push_cast; ring
 
 /-- The states of the representation `(p, q)` are Gelfand and Tsetlin's patterns: rows `p + q ≥ q ≥ 0`, then `q + i` and `q − j`, then `q − j + k` between those. The indices 1, 2 and 3 come
 `q − j + k`, `q + i − k` and `p − i + j` times, and this is what a generator with the entries `x`, `y` and `−x − y` gives. -/
@@ -263,7 +279,7 @@ def dim3 (p q : ℕ) : K := (p + 1) * (q + 1) * (p + q + 2) / 2
 theorem su3_states (p q : ℕ) : states p q (fun _ _ _ => (1 : K)) = dim3 p q := by
   have : states p q (fun _ _ _ => (1 : K)) = ∑ i ∈ Finset.range (p + 1), ∑ j ∈ Finset.range (q + 1), ((i : K) + j + 1) :=
     Finset.sum_congr rfl fun i _ => Finset.sum_congr rfl fun j _ => by rw [(over_k (0 : K) 0 (i + j)).1]; push_cast; ring
-  rw [this, sum_states q (0 : K), dim3]; push_cast; ring
+  rw [this, sum_states, dim3]; push_cast; ring
 
 /-- No generator has a trace. -/
 theorem su3_line (p q : ℕ) (x y : K) : states p q (fun i j k => weight p q i j k x y) = 0 := by
@@ -286,14 +302,14 @@ theorem su3_square (p q : ℕ) (x y : K) :
     have := (over_k (high ((q : K) - p) i j * (x + y)) (x - y) (i + j)).2.2.1
     push_cast at this
     simp only [weight_eq, this]; ring
-  rw [this, sum_hyper2, sum_iso2 q (0 : K), dim3]; push_cast; ring
+  rw [this, sum_hyper2, sum_iso2, dim3]; push_cast; ring
 
 /-- What `cubes` in the code gives for SU(3): the sum of `(l − mean)³` over the rows `p + q + 2`, `q + 1` and 0. -/
 def cubes (p q : K) : K := (p + q + 2 - (p + 2 * q + 3) / 3) ^ 3 + (q + 1 - (p + 2 * q + 3) / 3) ^ 3 + (0 - (p + 2 * q + 3) / 3) ^ 3
 
 /-- **The cubic index**: `A = dim · cubes(p, q)/(3 cubes(1, 0))`, as in the code. That is `dim (p − q)(2p + q + 3)(p + 2q + 3)/60`. -/
 theorem su3_cube (p q : ℕ) (x y : K) :
-    states p q (fun i j k => weight p q i j k x y ^ 3) = dim3 p q * cubes p q / (3 * cubes (1 : K) 0) * (x ^ 3 + y ^ 3 + (-x - y) ^ 3) := by
+    states p q (fun i j k => weight p q i j k x y ^ 3) = dim3 p q * cubes (p : K) q / (3 * cubes (1 : K) 0) * (x ^ 3 + y ^ 3 + (-x - y) ^ 3) := by
   have : states p q (fun i j k => weight p q i j k x y ^ 3) =
       (∑ i ∈ Finset.range (p + 1), ∑ j ∈ Finset.range (q + 1), ((i : K) + j + 1) * high ((q : K) - p) i j ^ 3) * (x + y) ^ 3 +
         (∑ i ∈ Finset.range (p + 1), ∑ j ∈ Finset.range (q + 1), high ((q : K) - p) i j * (((i : K) + j) * (i + j + 1) * (i + j + 2) / 12)) * (3 * (x + y) * (x - y) ^ 2) := by
@@ -326,12 +342,14 @@ theorem spinor_square (a b c d e : K) : sixteen (· ^ 2) a b c d e = 2 * (2 * (a
 theorem spinor_cube (a b c d e : K) : sixteen (· ^ 3) a b c d e = 0 := by
   simp [sixteen]; ring
 
+omit [CharZero K] in
 /-- The 27 of E₆ under SU(3)³ is (3, 3̄, 1) + (1, 3, 3̄) + (3̄, 1, 3). It has no cube. -/
 theorem e6_cube (A B C : Act K) (a : A.line = 0) (b : B.line = 0) (c : C.line = 0) (hA : A.dim = 3) (hB : B.dim = 3) (hC : C.dim = 3) :
     (A.both B.conj).cube + (B.both C.conj).cube + (C.both A.conj).cube = 0 := by
   simp only [Act.cube_both, Act.conj_cube, Act.conj_square, Act.conj_line, a, b, c, hA, show A.conj.dim = 3 from hA, hB, show B.conj.dim = 3 from hB, hC, show C.conj.dim = 3 from hC]
   ring
 
+omit [CharZero K] in
 /-- And each SU(3) in it finds six triplets or antitriplets, so `T = 3`. -/
 theorem e6_square (A B C : Act K) (a : A.line = 0) (b : B.line = 0) (c : C.line = 0) (hA : A.dim = 3) (hB : B.dim = 3) (hC : C.dim = 3) :
     (A.both B.conj).square + (B.both C.conj).square + (C.both A.conj).square = 3 * (2 * A.square) + 3 * (2 * B.square) + 3 * (2 * C.square) := by

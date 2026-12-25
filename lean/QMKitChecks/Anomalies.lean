@@ -7,6 +7,7 @@ import Mathlib.LinearAlgebra.Matrix.Kronecker
 import Mathlib.LinearAlgebra.Matrix.Trace
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.LinearCombination
+import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Ring
 
 /-!
@@ -31,6 +32,37 @@ open Matrix
 open scoped Kronecker
 
 variable {K : Type*} [Field K]
+
+section products
+
+variable {m n : Type*} [Fintype m] [Fintype n] [DecidableEq m] [DecidableEq n] (X : Matrix m m K) (Y : Matrix n n K)
+
+theorem kron_line : trace (X ⊗ₖ (1 : Matrix n n K) + (1 : Matrix m m K) ⊗ₖ Y) = trace X * Fintype.card n + Fintype.card m * trace Y := by
+  simp only [trace_add, trace_kronecker, trace_one]
+
+theorem kron_square : trace ((X ⊗ₖ (1 : Matrix n n K) + (1 : Matrix m m K) ⊗ₖ Y) * (X ⊗ₖ 1 + 1 ⊗ₖ Y)) =
+    trace (X * X) * Fintype.card n + 2 * (trace X * trace Y) + Fintype.card m * trace (Y * Y) := by
+  simp only [add_mul, mul_add, ← mul_kronecker_mul, trace_add, trace_kronecker, trace_one, mul_one, one_mul]
+  ring
+
+theorem kron_cube : trace ((X ⊗ₖ (1 : Matrix n n K) + (1 : Matrix m m K) ⊗ₖ Y) * (X ⊗ₖ 1 + 1 ⊗ₖ Y) * (X ⊗ₖ 1 + 1 ⊗ₖ Y)) =
+    trace (X * X * X) * Fintype.card n + 3 * (trace (X * X) * trace Y) + 3 * (trace X * trace (Y * Y)) + Fintype.card m * trace (Y * Y * Y) := by
+  simp only [add_mul, mul_add, ← mul_kronecker_mul, trace_add, trace_kronecker, trace_one, mul_one, one_mul]
+  ring
+
+omit [DecidableEq m] [DecidableEq n] in
+theorem blocks_cube : trace (fromBlocks X 0 0 Y * fromBlocks X 0 0 Y * fromBlocks X 0 0 Y) = trace (X * X * X) + trace (Y * Y * Y) := by
+  simp [fromBlocks_multiply, trace, Fintype.sum_sum_type]
+
+omit [DecidableEq m] in
+theorem neg_square : trace (-Xᵀ * -Xᵀ) = trace (X * X) := by
+  rw [neg_mul_neg, ← transpose_mul, trace_transpose]
+
+omit [DecidableEq m] in
+theorem neg_cube : trace (-Xᵀ * -Xᵀ * -Xᵀ) = -trace (X * X * X) := by
+  rw [neg_mul_neg, ← transpose_mul, mul_neg, ← transpose_mul, trace_neg, trace_transpose, Matrix.mul_assoc]
+
+end products
 
 /-- What one generator does to a finite set of states. -/
 structure Act (K : Type*) where
@@ -71,39 +103,35 @@ def field (q : K) : List (Act K) → Act K
   | [] => charge q
   | A :: l => both A (field q l)
 
-theorem dim_both (A B : Act K) : (both A B).dim = A.dim * B.dim := by
-  simp [dim, both, Fintype.card_prod]
+theorem dim_both (A B : Act K) : (both A B).dim = A.dim * B.dim :=
+  (congrArg _ (Fintype.card_prod A.ι B.ι)).trans (Nat.cast_mul _ _)
 
-private theorem trace_one' (A : Act K) : trace (1 : Matrix A.ι A.ι K) = A.dim := by simp [dim]
+theorem tr_both (A B : Act K) : (both A B).line = A.line * B.dim + A.dim * B.line := kron_line A.X B.X
 
-theorem tr_both (A B : Act K) : (both A B).line = A.line * B.dim + A.dim * B.line := by
-  simp only [line, both, trace_add, trace_kronecker, trace_one']
-
-theorem sq_both (A B : Act K) : (both A B).square = A.square * B.dim + 2 * (A.line * B.line) + A.dim * B.square := by
-  simp only [square, line, both, add_mul, mul_add, ← mul_kronecker_mul, trace_add, trace_kronecker, trace_one', mul_one, one_mul]
-  ring
+theorem sq_both (A B : Act K) : (both A B).square = A.square * B.dim + 2 * (A.line * B.line) + A.dim * B.square := kron_square A.X B.X
 
 theorem cube_both (A B : Act K) :
-    (both A B).cube = A.cube * B.dim + 3 * (A.square * B.line) + 3 * (A.line * B.square) + A.dim * B.cube := by
-  simp only [cube, square, line, both, add_mul, mul_add, ← mul_kronecker_mul, trace_add, trace_kronecker, trace_one', mul_one, one_mul]
-  ring
+    (both A B).cube = A.cube * B.dim + 3 * (A.square * B.line) + 3 * (A.line * B.square) + A.dim * B.cube := kron_cube A.X B.X
 
-@[simp] theorem dim_charge (q : K) : (charge q).dim = 1 := by simp [dim, charge]
-@[simp] theorem line_charge (q : K) : (charge q).line = q := by simp [line, charge, trace]
-@[simp] theorem square_charge (q : K) : (charge q).square = q ^ 2 := by simp [square, charge, trace, Matrix.mul_apply]; ring
-@[simp] theorem cube_charge (q : K) : (charge q).cube = q ^ 3 := by simp [cube, charge, trace, Matrix.mul_apply]; ring
+@[simp] theorem dim_charge (q : K) : (charge q).dim = 1 := Nat.cast_one
+@[simp] theorem line_charge (q : K) : (charge q).line = q := by
+  change ∑ _i : Unit, q = q
+  simp
+@[simp] theorem square_charge (q : K) : (charge q).square = q ^ 2 := by
+  change ∑ _i : Unit, ∑ _j : Unit, q * q = q ^ 2
+  simp [sq]
+@[simp] theorem cube_charge (q : K) : (charge q).cube = q ^ 3 := by
+  change ∑ _i : Unit, ∑ _j : Unit, (∑ _k : Unit, q * q) * q = q ^ 3
+  simp [pow_succ]
 
-theorem cube_beside (A B : Act K) : (beside A B).cube = A.cube + B.cube := by
-  simp [cube, beside, fromBlocks_multiply, trace_fromBlocks]
+theorem cube_beside (A B : Act K) : (beside A B).cube = A.cube + B.cube := blocks_cube A.X B.X
 
-theorem conj_line (A : Act K) : (conj A).line = -A.line := by simp [line, conj]
+theorem conj_line (A : Act K) : (conj A).line = -A.line := (trace_neg _).trans (congrArg _ (trace_transpose _))
 
-theorem conj_square (A : Act K) : (conj A).square = A.square := by
-  simp [square, conj, ← transpose_mul]
+theorem conj_square (A : Act K) : (conj A).square = A.square := neg_square A.X
 
 /-- The conjugate has the opposite cube. -/
-theorem conj_cube (A : Act K) : (conj A).cube = -A.cube := by
-  simp only [cube, conj, neg_mul, mul_neg, neg_neg, trace_neg, ← transpose_mul, trace_transpose, mul_assoc]
+theorem conj_cube (A : Act K) : (conj A).cube = -A.cube := neg_cube A.X
 
 /-- Fermions that come with their conjugates, such as those whose left- and right-handed parts have the same charges, bring no anomaly. -/
 theorem beside_conj (A : Act K) : (beside A (conj A)).cube = 0 := by rw [cube_beside, conj_cube, add_neg_cancel]
@@ -111,10 +139,9 @@ theorem beside_conj (A : Act K) : (beside A (conj A)).cube = 0 := by rw [cube_be
 /-- A representation that a change of basis turns into its conjugate has no cube: `real` and `pseudoreal` ones, so all of SU(2), SO(2n + 1), SO(4n), Sp(2n), G₂, F₄, E₇ and E₈, and every adjoint. -/
 theorem real_cube [CharZero K] (A : Act K) (S T : Matrix A.ι A.ι K) (h : T * S = 1) (same : S * A.X * T = -A.Xᵀ) : A.cube = 0 := by
   have e : (conj A).cube = A.cube := by
-    have : (conj A).cube = trace (S * (A.X * (T * S) * A.X * (T * S) * A.X) * T) := by
-      simp only [cube, conj, ← same, mul_assoc]
-    rw [this, h, trace_mul_cycle, h]
-    simp [cube]
+    change trace (-A.Xᵀ * -A.Xᵀ * -A.Xᵀ) = trace (A.X * A.X * A.X)
+    rw [← same, show S * A.X * T * (S * A.X * T) * (S * A.X * T) = S * (A.X * (T * S) * A.X * (T * S) * A.X * T) by simp only [Matrix.mul_assoc], h, trace_mul_comm]
+    simp only [Matrix.mul_assoc, h, Matrix.mul_one]
   have := conj_cube A
   rw [e] at this
   have two : (2 : K) * A.cube = 0 := by linear_combination this
@@ -197,7 +224,7 @@ end triangles
 section conditions
 
 variable [CharZero K] {F S U : Type*} [Fintype F] [Fintype S] [Fintype U] [DecidableEq S] [DecidableEq U]
-  {G : S → Type*} [∀ i, AddCommGroup (G i)] [∀ i, Module K (G i)]
+  {G : S → Type*} [∀ i, Zero (G i)]
 
 /-- A cubic form in any number of variables is 0 everywhere only if every coefficient is. -/
 theorem cubic_form (t : U → U → U → K) (s1 : ∀ a b c, t a b c = t b a c) (s2 : ∀ a b c, t a b c = t a c b)
@@ -238,17 +265,13 @@ theorem conditions_iff (n D : F → K) (d A T : F → S → K) (q : F → U → 
         ∑ i, (∑ f, n f * (A f i * (D f / d f i))) * c i (x i) + ∑ i, ∑ a, (∑ f, n f * (T f i * q f a * (D f / d f i))) * (3 * y a * κ i (x i)) +
           ∑ a, ∑ b, ∑ e, (∑ f, n f * (q f a * q f b * q f e * D f)) * (y a * y b * y e) := by
     have one : ∑ i, (∑ f, n f * (A f i * (D f / d f i))) * c i (x i) = ∑ f, ∑ i, n f * (A f i * (D f / d f i)) * c i (x i) := by
-      rw [Finset.sum_comm]; exact Finset.sum_congr rfl fun i _ => Finset.sum_mul _ _ _
+      simp only [Finset.sum_mul]; exact Finset.sum_comm
     have two : ∑ i, ∑ a, (∑ f, n f * (T f i * q f a * (D f / d f i))) * (3 * y a * κ i (x i)) = ∑ f, ∑ i, ∑ a, n f * (T f i * q f a * (D f / d f i)) * (3 * y a * κ i (x i)) := by
-      rw [Finset.sum_comm]
-      refine Finset.sum_congr rfl fun i _ => ?_
-      rw [Finset.sum_comm]; exact Finset.sum_congr rfl fun a _ => Finset.sum_mul _ _ _
+      simp only [Finset.sum_mul]
+      rw [Finset.sum_congr rfl fun i _ => Finset.sum_comm]; exact Finset.sum_comm
     have three : ∑ a, ∑ b, ∑ e, (∑ f, n f * (q f a * q f b * q f e * D f)) * (y a * y b * y e) = ∑ f, ∑ a, ∑ b, ∑ e, n f * (q f a * q f b * q f e * D f) * (y a * y b * y e) := by
-      rw [Finset.sum_comm]
-      refine Finset.sum_congr rfl fun a _ => ?_
-      rw [Finset.sum_comm]
-      refine Finset.sum_congr rfl fun b _ => ?_
-      rw [Finset.sum_comm]; exact Finset.sum_congr rfl fun e _ => Finset.sum_mul _ _ _
+      simp only [Finset.sum_mul]
+      rw [Finset.sum_congr rfl fun a _ => (Finset.sum_congr rfl fun b _ => Finset.sum_comm).trans Finset.sum_comm]; exact Finset.sum_comm
     rw [one, two, three, ← Finset.sum_add_distrib, ← Finset.sum_add_distrib]
     refine Finset.sum_congr rfl fun f _ => ?_
     have h1 : ∑ i, n f * (A f i * (D f / d f i)) * c i (x i) = n f * D f * ∑ i, A f i * c i (x i) / d f i := by
@@ -282,15 +305,16 @@ theorem conditions_iff (n D : F → K) (d A T : F → S → K) (q : F → U → 
       Finset.sum_eq_single i (fun j _ hj => by simp [Pi.single_eq_of_ne hj, κ0]) (fun hi => absurd (Finset.mem_univ i) hi), Pi.single_eq_same,
       Finset.sum_eq_single a (fun b _ hb => by simp [Pi.single_eq_of_ne hb]) (fun hi => absurd (Finset.mem_univ a) hi), Pi.single_eq_same] at this
     simp only [last, zero_mul, Finset.sum_const_zero, add_zero, zero_add, mul_one] at this
-    exact (mul_eq_zero.1 this).resolve_right (mul_ne_zero three_ne_zero hx)
+    exact (mul_eq_zero.1 this).resolve_right (mul_ne_zero (by norm_num) hx)
   · rintro ⟨h1, h2, h3⟩ x y
     simp only [h2, h3, zero_mul, Finset.sum_const_zero, add_zero]
     refine Finset.sum_eq_zero fun i _ => ?_
     by_cases hc : ∃ x, c i x ≠ 0
     · rw [h1 i hc, zero_mul]
-    · push_neg at hc
+    · push Not at hc
       rw [hc, mul_zero]
 
+omit [CharZero K] in
 /-- The same for `tr X`, which has to vanish where gravity is: only the U(1)s count, and each on its own. -/
 theorem gravity_iff (n D : F → K) (q : F → U → K) : (∀ y : U → K, ∑ f, n f * (D f * ∑ a, q f a * y a) = 0) ↔ ∀ a, ∑ f, n f * (q f a * D f) = 0 := by
   have expand (y : U → K) : ∑ f, n f * (D f * ∑ a, q f a * y a) = ∑ a, (∑ f, n f * (q f a * D f)) * y a := by

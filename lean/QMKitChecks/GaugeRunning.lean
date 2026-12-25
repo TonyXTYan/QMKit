@@ -45,11 +45,11 @@ private theorem sinh_rest : (fun x : ℝ => sinh x - (x + x ^ 3 / 6)) =o[𝓝 0]
   simp [Finset.sum_range_succ, Nat.factorial]; ring
 
 private theorem exp_rest (h : ℝ) : (fun x : ℝ => exp (2 * h * x) - (1 + 2 * h * x + 2 * h ^ 2 * x ^ 2)) =o[𝓝 0] fun x => x ^ 2 := by
-  have a := (Real.exp_sub_sum_range_succ_isLittleO_pow 2).comp_tendsto (k := fun x : ℝ => 2 * h * x) (l' := 𝓝 0) (by simpa using (continuous_const.mul continuous_id : Continuous fun x : ℝ => 2 * h * x).tendsto 0)
+  have a := (Real.exp_sub_sum_range_succ_isLittleO_pow 2).comp_tendsto (k := fun x : ℝ => 2 * h * x) (l' := 𝓝 0) (by simpa using (tendsto_id (α := ℝ) (x := 𝓝 0)).const_mul (2 * h))
   have b : (fun x : ℝ => exp (2 * h * x) - ∑ i ∈ Finset.range 3, (2 * h * x) ^ i / (i.factorial : ℝ)) =o[𝓝 0] fun x : ℝ => x ^ 2 := by
     refine a.trans_isBigO ?_
     refine IsBigO.of_bound ((2 * h) ^ 2) (Eventually.of_forall fun x => ?_)
-    simp [mul_pow, abs_mul]
+    simp [mul_pow]
   refine b.congr_left fun x => ?_
   simp [Finset.sum_range_succ, Nat.factorial]; ring
 
@@ -99,14 +99,14 @@ theorem straight {b a c : ℝ} {g : ℝ → ℝ} (ne : ∀ l ∈ Set.Icc a c, g 
     push_cast
     ring
   have := constant_of_has_deriv_right_zero (fun l hl => (d l hl).continuousAt.continuousWithinAt) (fun l hl => (d l ⟨hl.1, hl.2.le⟩).hasDerivWithinAt) l hl
-  simp only at this
   linear_combination this
 
 /-- There is a solution as long as its `1/g²` is above 0. -/
 theorem solves {b g0 l : ℝ} (h : 0 < 1 / g0 ^ 2 - b / (8 * π ^ 2) * l) :
     HasDerivAt (fun l => (√(1 / g0 ^ 2 - b / (8 * π ^ 2) * l))⁻¹) (b * (√(1 / g0 ^ 2 - b / (8 * π ^ 2) * l))⁻¹ ^ 3 / (16 * π ^ 2)) l := by
   have inner : HasDerivAt (fun l => 1 / g0 ^ 2 - b / (8 * π ^ 2) * l) (-(b / (8 * π ^ 2))) l := by
-    simpa using ((hasDerivAt_id l).const_mul (b / (8 * π ^ 2))).const_sub (1 / g0 ^ 2)
+    have := ((hasDerivAt_id l).const_mul (b / (8 * π ^ 2))).const_sub (1 / g0 ^ 2)
+    rwa [mul_one] at this
   have k := (inner.sqrt h.ne').inv (Real.sqrt_ne_zero'.2 h)
   refine k.congr_deriv ?_
   have hs := Real.sqrt_ne_zero'.2 h
