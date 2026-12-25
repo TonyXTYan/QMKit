@@ -9,6 +9,7 @@ import { MOMENT } from "../../../demos/parts/rates.js";
 import { TALL, gridFor, laid, loopPlaces, packed, pressLoops, risen, sevenPlaces } from "../../../demos/parts/loops-view.js";
 import { magnetOn, tellMagnet } from "../../../demos/parts/loops-told.js";
 import { EMPTY } from "../../../demos/parts/feynman-sandbox.js";
+import { Recorder, themes } from "../../../demos/kit/draw.js";
 import { Run } from "../../../demos/kit/run.js";
 import demo from "../../../demos/standard-model.js";
 import { still } from "../../../demos/index.js";
@@ -179,6 +180,29 @@ test("every number of loops draws, at every size and in both looks", () => {
     const svg = still("standard-model", { params: { view: "loops", loops }, width, height, theme, picture });
     assert.ok(svg.length > 400 && !/NaN|undefined|Infinity/.test(svg));
   }
+});
+
+/** As strict as a real canvas, which takes no radius below nothing and no number that is none. */
+class Strict extends Recorder {
+  ellipse(...given) {
+    assert.ok(given[2] >= 0 && given[3] >= 0 && given.slice(0, 7).every(Number.isFinite), `a circle of ${given.slice(0, 4)}`);
+    super.ellipse(...given);
+  }
+}
+test("a very small view, with room kept for its buttons, asks a canvas for nothing that it cannot draw", () => {
+  const { stage } = demo.pictures;
+  for (const loops of [1, 2, 3, 4, 5]) {
+    const run = new Run(demo, { view: "loops", loops });
+    for (let i = 0; i < 40; i++) run.step(0.1);
+    for (const [w, h] of [[320, 120], [240, 120], [120, 120], [600, 120], [320, 160], [320, 200], [320, 279], [200, 290], [390, 300]]) for (const [head, buttons] of [[0, 50], [40, 50], [0, 0]]) {
+      const c = new Strict("t");
+      stage.still(c, { ...run, frame: run.frame, params: run.params, t: 1, w, h, theme: themes.dark, keep: {}, still: true, room: buttons, head, ratio: 1 });
+    }
+  }
+  const cells = sevenPlaces(loopPlaces({ w: 320, h: 120, head: 0, room: 50, params: { loops: 2 } }).main);
+  for (const [, , w, h] of cells) assert.ok(w > 10 && h > 10);
+  const svg = still("standard-model", { params: { view: "loops", loops: 2 }, width: 320, height: 120 });
+  assert.ok(svg.includes("−0.3285"), "the sum still stands there");
 });
 
 /** A diagram as a board of the sandbox, with its vertices called in another order. */

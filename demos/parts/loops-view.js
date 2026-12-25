@@ -123,6 +123,7 @@ function sketch(c, list, from, till, box, colour, width) {
 /** One diagram, with waves for its photons, in the rectangle. `front` from 0 to 1 is how far what runs through it has come. */
 export function large(c, diagram, [x, y, w, h], theme, { colour = theme.ink, phase = 0, front = null, names = false } = {}) {
   const long = min(w, h / TALL);
+  if (!(long > 6)) return; // no room for it: a canvas takes no circle with a radius below nothing
   const [x0, y0] = [x + (w - long) / 2, y + (h + TALL * long) / 2];
   const at = ([a, b]) => [x0 + a * long, y0 - b * long];
   const it = laid(diagram);
@@ -212,13 +213,18 @@ export function loopPlaces(state) {
   const part = lens ? 0.24 * left : 0;
   return { tabs, main: [x + 6, top, w - 12, main], lens: lens ? [x + 6, top + main + 6, w - 12, part] : null, chart: [x + 2, top + main + part + 8, w - 6, left - main - part - 8] };
 }
+/** What a card has under its diagram: the number and its bar. A card too low for a diagram above them has the diagram alone. */
+const UNDER = 46;
+const bare = (h) => (h + 4 - UNDER) / TALL <= 24;
 /** The seven cards, and behind them what is left of the last row, for the sum. */
 export function sevenPlaces([x, y, w, h]) {
-  const best = [2, 3, 4].map((cols) => {
+  const fitting = (under, ways) => ways.map((cols) => {
     const rows = ceil(7 / cols);
     const [a, b] = [w / cols, h / rows];
-    return { cols, a, b, fits: min(a - 14, (b - 46) / TALL) };
+    return { cols, a, b, fits: min(a - 14, (b - under) / TALL) };
   }).reduce((p, q) => (q.fits > p.fits ? q : p));
+  const said = fitting(UNDER, [2, 3, 4]);
+  const best = said.fits > 24 ? said : fitting(10, [2, 3, 4, 8]);
   const { cols, a, b } = best;
   const cells = Array.from({ length: 7 }, (_, i) => [x + (i % cols) * a + 2, y + floor(i / cols) * b + 2, a - 4, b - 4]);
   const [p, q, , high] = cells[6];
@@ -298,17 +304,20 @@ export function loopsView(c, state) {
     sevenPlaces(it.main).forEach((box, i) => {
       const [x, y, w, h] = box;
       if (i === 7) {
-        words(c, frame.total, x + w / 2, y + h / 2 + 4, theme.strong, { size: w > 190 ? 34 : 21, bold: true, align: "center" });
-        words(c, frame.on.every(Boolean) ? "all seven" : "those left in", x + w / 2, y + h / 2 + 24, theme.soft, { size: 12.5, align: "center" });
+        const tight = bare(h);
+        words(c, frame.total, x + w / 2, y + h / 2 + (tight ? 5 : 4), theme.strong, { size: min(tight ? 14 : w > 190 ? 34 : 21, w / 4.2), bold: true, align: "center" });
+        if (!tight) words(c, frame.on.every(Boolean) ? "all seven" : "those left in", x + w / 2, y + h / 2 + 24, theme.soft, { size: min(12.5, w / 5), align: "center" });
         return;
       }
       const on = frame.on[i];
       c.strokeStyle = on ? theme.rule : theme.line;
       c.lineWidth = 1;
       c.strokeRect(...box);
-      large(c, SEVEN[i].diagram, [x + 5, y + 5, w - 10, h - 46], theme, { phase, colour: on ? theme.ink : theme.rule });
+      const tight = bare(h);
+      large(c, SEVEN[i].diagram, tight ? [x + 3, y + 3, w - 6, h - 6] : [x + 5, y + 5, w - 10, h - UNDER], theme, { phase, colour: on ? theme.ink : theme.rule });
+      if (tight) return;
       const mid = x + w / 2;
-      words(c, frame.said[i], mid, y + h - 22, on ? theme.strong : theme.rule, { size: 14, bold: true, align: "center" });
+      words(c, frame.said[i], mid, y + h - 22, on ? theme.strong : theme.rule, { size: min(14, w / 4.2), bold: true, align: "center" });
       // Its share as a bar to the left or right of the middle
       const long = (min(w - 24, 220) / 2) * (frame.each[i] / most);
       polyline(c, [[mid, y + h - 16], [mid, y + h - 6]], theme.rule, 1);
