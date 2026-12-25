@@ -228,7 +228,7 @@ const measured = (c, word, size) => (c.measureText("i").width === c.measureText(
  * `most`. Returns its width. `quiet` only measures.
  */
 export function formula(c, text, x, y, { size = 16, colour, align = "center", most = Infinity, quiet = false } = {}) {
-  const parts = text.match(/[_^][\p{L}\d]+|cos|sin|Tr|with|h\.c\.|\p{L}\u0304?|\s+|[^\p{L}\s_^]+/gu);
+  const parts = text.match(/[_^][\p{L}\d′]+|cos|sin|Tr|with|h\.c\.|\p{L}\u0304?|\s+|[^\p{L}\s_^]+/gu);
   const set = (s, draw) => {
     let at = align === "center" ? x - draw / 2 : x;
     let last = [0, 0, ""]; // where an upper or a lower index began and ended, so that the other can stand over it

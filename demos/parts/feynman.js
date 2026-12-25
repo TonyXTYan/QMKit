@@ -568,7 +568,8 @@ export function amplitudes(reaction, momenta, k, { pure = -1, only = null } = {}
 
 /**
  * The parts of |ℳ|², summed over helicities and colours that go out and averaged over those that come in: a square table whose entry i, j is what diagrams i and j make
- * together. The sum of the whole table is |ℳ|², and that of some rows and the same columns what those diagrams alone would give.
+ * together. The sum of the whole table is |ℳ|², and that of some rows and the same columns what those diagrams alone would give. `only` picks helicities for some of the outer
+ * lines, as in `amplitudes`: the average is then over those of them that come in.
  */
 export function squared(reaction, momenta, k, options) {
   const { ins, diagrams, colours } = reaction;
@@ -584,7 +585,7 @@ export function squared(reaction, momenta, k, options) {
     }
   }
   // Neutrinos come with one helicity, so there is nothing to average over.
-  const share = ins.reduce((s, code, i) => s * (options?.only?.[i] ? 1 : helicities(code).length) * kindOf(code).colours, 1);
+  const share = ins.reduce((s, code, i) => s * max(helicities(code).filter((h) => options?.only?.[i]?.includes(h) ?? true).length, 1) * kindOf(code).colours, 1);
   for (let i = 0; i < out.length; i++) out[i] /= share;
   return out;
 }
@@ -724,6 +725,29 @@ export function crossSection(reaction, E, k, { cut = 1, points = 16, ...options 
   return same > 1 ? out.map((v) => v / same) : out;
 }
 
+/**
+ * Whether a decay into three sends out light or a gluon. The softer that is, the more often it happens, without end, and only together with loops, or with a least energy that a
+ * detector sees, is there a number. The lab has neither, so such a decay has no `width`.
+ */
+export const endless = ({ ins, outs }) => ins.length === 1 && outs.length > 2 && outs.some((c) => c === "A" || c === "g");
+/** Of three that come out, the two that a line inside can really turn into, and that line: { order, inner }, or the order as it is. */
+function real(reaction, M) {
+  const [, ...m] = masses(reaction);
+  let best = { order: [0, 1, 2], inner: null };
+  const walk = (node) => {
+    if (!node.vertex) return;
+    const outside = node.set & 1 ? ~(node.set >> 1) & 7 : node.set >> 1; // bit 0 is the one that falls apart, and the last never stands in a set
+    const pair = [0, 1, 2].filter((i) => outside & (1 << i));
+    const inner = kindOf(node.code);
+    if (pair.length === 2 && inner.width) {
+      const [third] = [0, 1, 2].filter((i) => !pair.includes(i));
+      if (inner.mass > m[pair[0]] + m[pair[1]] && inner.mass < M - m[third] && !(best.inner?.mass >= inner.mass)) best = { order: [...pair, third], inner };
+    }
+    node.parts.forEach(walk);
+  };
+  reaction.diagrams.forEach((d) => d.terms.forEach(walk));
+  return best;
+}
 /** The rate of a decay in GeV, as a table over the diagrams: into two, or into three. */
 export function width(reaction, k, { points = 16, ...options } = {}) {
   const [M, ...m] = masses(reaction);
@@ -735,22 +759,32 @@ export function width(reaction, k, { points = 16, ...options } = {}) {
     const out = squared(reaction, [[M, 0, 0, 0], [Math.hypot(p, m[0]), 0, 0, p], [Math.hypot(p, m[1]), 0, 0, -p]], k, options);
     return out.map((v) => (v * p) / (8 * PI * M * M * same));
   }
-  // Three: over the Dalitz plot, the squared masses of the pairs 1 2 and 2 3. Without a preferred spin nothing else matters.
+  // Three: over the Dalitz plot, the squared mass s of a pair and the angle in it. Without a preferred spin nothing else matters. If a line inside can be real, its pair is taken,
+  // with steps that are even in arctan((s − m²)/mΓ).
   const out = new Float64Array(n * n);
   if (M <= m[0] + m[1] + m[2]) return out;
+  if (endless(reaction)) throw new RangeError(`${reaction.ins} into ${reaction.outs.join(" ")}: how often it happens has no bound, the softer the light the more. Ask \`endless\` first`);
   const { x, w } = gauss(points);
-  const [low, high] = [(m[0] + m[1]) ** 2, (M - m[2]) ** 2];
+  const { order, inner } = real(reaction, M);
+  const [a, b, d] = order.map((i) => m[i]);
+  const place = [0, 1, 2].map((i) => order.indexOf(i));
+  const [low, high] = [(a + b) ** 2, (M - d) ** 2];
+  const [mid, thin] = inner ? [inner.mass ** 2, inner.mass * inner.width] : [0, 0];
+  const [from, to] = inner ? [low, high].map((s) => Math.atan((s - mid) / thin)) : [low, high];
   for (let i = 0; i < points; i++) {
-    const s12 = (low + high) / 2 + ((high - low) / 2) * x[i];
+    const u = (from + to) / 2 + ((to - from) / 2) * x[i];
+    const s12 = inner ? mid + thin * Math.tan(u) : u;
+    const step = (((to - from) / 2) * w[i]) * (inner ? ((s12 - mid) ** 2 + thin ** 2) / thin : 1);
     const r = sqrt(s12);
-    const [q, p3] = [momentum(r, m[0], m[1]), momentum(M, r, m[2])];
+    const [q, p3] = [momentum(r, a, b), momentum(M, r, d)];
     const boost = [Math.hypot(p3, r) / r, p3 / r]; // the pair moves along +z, the third along −z
     for (let j = 0; j < points; j++) {
       const [c, s] = [x[j], sqrt(1 - x[j] ** 2)];
       const move = (E, z, t) => [boost[0] * E + boost[1] * z, t, 0, boost[0] * z + boost[1] * E];
-      const part = squared(reaction, [[M, 0, 0, 0], move(Math.hypot(q, m[0]), q * c, q * s), move(Math.hypot(q, m[1]), -q * c, -q * s), [Math.hypot(p3, m[2]), 0, 0, -p3]], k, options);
+      const three = [move(Math.hypot(q, a), q * c, q * s), move(Math.hypot(q, b), -q * c, -q * s), [Math.hypot(p3, d), 0, 0, -p3]];
+      const part = squared(reaction, [[M, 0, 0, 0], ...place.map((i) => three[i])], k, options);
       // dΓ = |ℳ|² q p₃ /(8 (2π)³ M² ) d√s₁₂ d cos θ, which is the usual formula in s₁₂ and s₂₃
-      const weight = (((high - low) / 2) * w[i] * w[j] * q * p3) / (2 * r * 8 * (2 * PI) ** 3 * M * M * same) ;
+      const weight = (step * w[j] * q * p3) / (2 * r * 8 * (2 * PI) ** 3 * M * M * same);
       for (let l = 0; l < out.length; l++) out[l] += weight * part[l];
     }
   }

@@ -6,7 +6,7 @@ import { STORY, choice, chosen, define, range, several } from "./kit/define.js";
 import { signed } from "./kit/draw.js";
 import { canvas } from "./kit/pictures.js";
 import { FERMIONS, MH, MW, MZ, PARTICLES, VERTICES, VEV, kindOf, nameOf, particle, reaction as written, strengthOf, strengths, vertexOf } from "./parts/standard-model.js";
-import { CUT, crossSection, fitting, peaked, reactionOf, squared, collide, threshold, total, width } from "./parts/feynman.js";
+import { CUT, crossSection, endless, fitting, peaked, reactionOf, squared, collide, threshold, total, width } from "./parts/feynman.js";
 import { DECAYS, MEASURED, MOMENT, alphaAt, running } from "./parts/rates.js";
 import { GOALS, boardFor, counts, cut, goalOf, join, laidOut, moved, reachOut, read, solve, turn, without } from "./parts/feynman-sandbox.js";
 import {
@@ -51,7 +51,7 @@ export function worth(reaction, E) {
     const { ins, outs } = reaction;
     const k = fitting(reaction, E ?? kindOf(ins[0]).mass, running);
     const at = threshold(reaction);
-    if (ins.length === 1) numbers.set(name, outs.length > 3 || kindOf(ins[0]).mass <= at && at !== kindOf(ins[0]).mass ? null : { width: width(reaction, k) });
+    if (ins.length === 1) numbers.set(name, outs.length > 3 || (at === kindOf(ins[0]).mass && endless(reaction)) ? null : { width: width(reaction, k) }); // all 0 if it is too light
     else if (outs.length !== 2 || E <= at) numbers.set(name, null);
     else {
       const cut = peaked(reaction, E) ? CUT : 1;
@@ -707,6 +707,7 @@ function tellFree(f, key, p) {
   else if (magnet) story = magnet.story;
   else if (is.why === "loop") story = `${is.loops === 1 ? "A loop." : `${is.loops} loops.`} What goes round can have any energy at all, and all of them count, so working it out means an integral. The lab does that for the electron as a magnet, with one loop and with two, and for a few more under Processes.`;
   else if (is.why === "many") story = "So many lines on the outside are fine as a diagram, but the lab works out no number for it.";
+  else if (reaction && !it && endless(is)) story = `${name}, one of ${is.of} diagrams without loops. The softer the ${is.outs.includes("A") ? "light" : "gluon"} that goes out, the more often this happens, without end. Only loops put a bound to it, or a least energy that a detector can see, so the lab gives no rate.`;
   else if (never) story = `Every vertex is allowed, but ${name} does not happen: there is not enough mass on the left to make what is on the right.`;
   else if (is.ins.length + is.outs.length === 3 && is.ins.length === 2) story = `Allowed, but energy and momentum cannot both be kept unless the energy is just right. Such a piece is part of a larger diagram.`;
   else story = `${name}, one of ${is.of === 1 ? "one diagram" : `${is.of} diagrams`} without loops. Press the end of a loose arrow to make it another particle.`;
@@ -736,6 +737,7 @@ function tellLevel(f, p) {
   else if (state === "loop") story = "Right at every vertex, but with a loop. Such a diagram is a small correction to simpler ones, so do without.";
   else if (state === "one") story = `So far only ${article(outs[0])}. ${ins.length === 2 ? "Energy and momentum cannot both be kept by one thing alone, so it has to become something else at once." : "It has to go on."}`;
   else if (state === "many") story = "This makes more than the lab can count here. Try it with fewer vertices.";
+  else if (state === "soft") story = `${name} is right at every vertex, but it sends out ${outs.includes("A") ? "light" : "a gluon"}. The softer that is, the more often it happens, and only loops put a bound to it. Do without.`;
   else if (state === "other") story = `${name} is right at every vertex, but there ${level.twice ? "are not two Higgs bosons" : `is no ${target}`} in it.${outs.some((c) => kindOf(c).spin === 1 / 2) && FERMIONS.includes(level.make) ? " Press the end of a line to make it another particle." : ""}`;
   else if (!rate) story = level.span && f.E ? `Drawn right, but there is not enough energy. What comes out weighs ${energy(outs.reduce((s, c) => s + kindOf(c).mass, 0))} together.` : `Drawn right, but it does not happen: what comes out weighs more than what was there.`;
   else if (stars === 3) story = level.won;
@@ -1038,7 +1040,7 @@ export default define({
     ["Two of them hold on", "Yukawa's thought of 1935: what is passed across lives on borrowed energy mc², and gets no further than about ħ/mc. The pull then falls as exp(−r/λ) on top of what light would do, and only that factor is drawn. The pion is the lightest thing that can cross, so it reaches furthest. The part of the pull that holds most of a nucleus together is shorter, and takes two pions or heavier things."],
     ["What was checked", "The amplitudes were held against the formulas in textbooks for muon pairs, Compton scattering, Bhabha scattering, a quark pair into two gluons and gluons on gluons, and agree to many digits. The Z peak is 1,983 pb, as its measured widths say. The muon lasts 2.19 µs, measured 2.197. A Z falls apart into e⁻e⁺ at a rate of 83.4 MeV, measured 84.0. With all diagrams, W pairs fall with energy, and photon or gluon by gluon the symmetry holds to 15 digits."],
     ["W pairs and the measurement", "The points are those of OPAL, one of the four experiments at LEP (European Physical Journal C 52, 767, 2007). The lab's curve is above them by 10 to 25%, more so near the start. That is mostly light sent out by the electrons before they meet, which takes away energy, and at the very start the W's short life, which lets a pair be made slightly early. Calculations with both agree with the points."],
-    ["W bosons into Z", "The bosons here swing along their flight. Such a W or Z is what became of a part of the Higgs field, so their scattering asks what gives them mass. The diagram with four lines and those with a W grow as the fourth power of the energy, and cancel. What is left grows as the square, and the Higgs cancels it. Lee, Quigg and Thacker showed in 1977 that without a Higgs below about 1,000 GeV the theory would break down."],
+    ["W bosons into Z", "The bosons here swing along their flight. Such a W or Z is what became of a part of the Higgs field, so their scattering asks what gives them mass. The small chart has one Z in every direction, so each event is in it twice, once for each Z, while the rate counts it once. The diagram with four lines and those with a W grow as the fourth power of the energy, and cancel. What is left grows as the square, and the Higgs cancels it. Lee, Quigg and Thacker showed in 1977 that without a Higgs below about 1,000 GeV the theory would break down."],
     ["The charge that runs", "Loops of electrons, muons and taus are worked out at one loop. What quarks add is taken from measured rates of e⁻e⁺ into hadrons (Burkhardt and Pietrzyk, Physical Review D 84, 037502, 2011), each stretch of energy put at one place, which is good to some 5% of it at 1 GeV and better above. The curve is for a photon that is passed across, whose momentum squared is negative. At the mass of the Z the sum is 1/α = 128.96."],
     ["The electron as a magnet", "a is by how much the electron's magnetism exceeds what Dirac's equation says. The numbers for each loop are those of Schwinger, Petermann and Sommerfield, Laporta and Remiddi, and Laporta. The fifth is Volkov's of 2024: an older value was 14% too large, and its authors have since corrected it. The measurement is by Fan and others (Physical Review Letters 130, 071801, 2023). The value of α used here leans partly on that same measurement. Measured with rubidium and with caesium atoms instead, which disagree slightly with each other, α gives agreement to about one part in a billion."],
     ["Hadrons", "R is worked out with massless quarks, each from the energy where the lightest hadrons with it can be made, and with what gluons add up to third order in α_s. Real data have towers of narrow peaks just below each step, at the ψ and the Υ, which this leaves out."],

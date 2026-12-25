@@ -220,13 +220,18 @@ export function equationOf(board, side = () => "out") {
   const lineAt = new Map(inner.flatMap((l) => [[key(l.from), l], [key(l.to), l]]));
   const done = is.complete && n.pieces === 1 && is.why !== "nothing";
   // An index for each end of a line of spin 1, a colour for each gluon
-  const names = [[...INDICES], [...COLOURS]];
+  const used = [0, 0];
+  const next = (which) => { // the letters in turn, and then again with a stroke, and with two
+    const list = [INDICES, COLOURS][which];
+    const i = used[which]++;
+    return list[i % list.length] + "′".repeat(Math.floor(i / list.length));
+  };
   const [index, colour] = [new Map(), new Map()];
-  const indexAt = (end) => index.get(key(end)) ?? (index.set(key(end), names[0].shift() ?? "ω"), index.get(key(end)));
+  const indexAt = (end) => index.get(key(end)) ?? (index.set(key(end), next(0)), index.get(key(end)));
   const colourAt = (end) => {
     const l = lineAt.get(key(end));
     const name = l ? key(l.from) : key(end);
-    return colour.get(name) ?? (colour.set(name, names[1].shift() ?? "z"), colour.get(name));
+    return colour.get(name) ?? (colour.set(name, next(1)), colour.get(name));
   };
   const enters = (end) => { // the momentum that enters by this line
     const o = at.get(key(end));
@@ -253,7 +258,7 @@ export function equationOf(board, side = () => "out") {
       const x = all.map((e, i) => (isVector(line[i]) ? indexAt(e) : ""));
       const a = all.filter((_, i) => line[i] === "g").map(colourAt);
       const three = ["WWA", "WWZ", "ggg"].includes(kind[id]);
-      bosonRule(kind[id], x, three ? all.map(enters).join(", ") : "", a, kind[id] === "gggg" ? names[1].shift() ?? "z" : "").forEach((text) => put(text, { vertex: id }));
+      bosonRule(kind[id], x, three ? all.map(enters).join(", ") : "", a, kind[id] === "gggg" ? next(1) : "").forEach((text) => put(text, { vertex: id }));
     }
     const ends = mine.flatMap((v) => got[v].map((code, i) => [code, [v, i]])).filter(([code]) => !isMatter(code));
     for (const [code, end] of ends) {
