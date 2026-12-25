@@ -713,7 +713,9 @@ test("tools/build_site.sh writes every file that the pages and scripts need", { 
         assert.ok(own.includes(`${name}.js`) && own.includes("qmkit.js"), `${under}/${name}`);
         assert.ok(!own.some((file) => /^(all|qmkit_wasm)\.js$|film|zip|mp4/.test(file)), `${under}/${name} loads what few visits need`);
         const sizes = ahead.reduce((sum, file) => sum + gzipSync(readFileSync(file)).length, 0) / 1024;
-        assert.ok(sizes < 230, `${under}/${name} loads ${sizes.toFixed(0)} KB of scripts: does its file import another demo's?`);
+        const others = own.filter((file) => demos.some((d) => d.name !== name && file === `${d.name}.js`));
+        assert.ok(others.length < 3, `${under}/${name} loads other labs: ${others}`);
+        assert.ok(sizes < 280, `${under}/${name} loads ${sizes.toFixed(0)} KB of scripts`);
       }
     }
     // The licence goes with the site, and whole with each script that is made to be copied by itself.

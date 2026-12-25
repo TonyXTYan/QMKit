@@ -343,6 +343,18 @@ For [the clock lab](interference.md#a-clock-at-two-heights), in [`Clock.lean`](.
 
 The proofs start from redshifts to first order in $1/c^2$.
 
+## The Standard Model lab
+
+For [the Feynman diagrams](standard-model.md#what-a-vertex-keeps), in [`StandardModel.lean`](../lean/QMKitChecks/StandardModel.lean).
+
+- **Vertices:** at each of the 74 fillings of the lab's nineteen vertices, electric charge, quark number and the lepton number of each generation add up to 0 (`vertices_balance`). Only the mixing of quarks crosses from one generation to another.
+- **Diagrams:** what every vertex keeps, every diagram keeps from end to end, however its vertices hang together and with any number of loops (`diagram_balance`). The joins are a pairing of ends, each end used once. Colour tensors are not part of this proof.
+- **Some of the diagrams:** the entries of the lab's table that belong to a choice of diagrams add up to $`|\sumℳ_i|^2`$ over that choice (`subset_sum`).
+- **Two particles about their middle:** with the momentum that the lab gives them, their energies add up to $E$ (`momentum_energy`).
+- **The strong coupling:** the equation that the lab solves by Newton's method is the running with two loops (`running_solves`), and it has one solution at each scale (`running_one`).
+
+The amplitudes themselves are checked by [other means](standard-model.md#how-it-was-checked).
+
 ## The other labs
 
 What a lab works out itself, apart from the library, has its proofs too.

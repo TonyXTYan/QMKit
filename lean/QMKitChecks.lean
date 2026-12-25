@@ -138,6 +138,7 @@ import QMKitChecks.Spinors
 import QMKitChecks.SplitStep
 import QMKitChecks.StandardFields
 import QMKitChecks.StandardLagrangian
+import QMKitChecks.StandardModel
 import QMKitChecks.StandardRules
 import QMKitChecks.StandardTheory
 import QMKitChecks.StandardTravel

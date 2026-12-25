@@ -43,6 +43,7 @@ const own = {
   "density-matrix": ["small-systems/#one-part-of-a-state", "One part of a state"],
   "number-states": ["quanta/#light-in-a-mode", "Light in a mode"],
   "quantum-fluid": ["quantum-fluid/", "A quantum fluid under control"],
+  "standard-model": ["standard-model/", "Standard Model Feynman diagrams"],
   "superposed-bragg": ["atoms/#kicked-by-a-lattice", "Kicked by a lattice"],
   bragg: ["atoms/#kicked-by-a-lattice", "Kicked by a lattice"],
 };

@@ -41,6 +41,7 @@ import qubitDecoherence from "./qubit-decoherence.js";
 import referenceFrames from "./reference-frames.js";
 import sandbox from "./sandbox.js";
 import scars from "./scars.js";
+import standardModel from "./standard-model.js";
 import sculptor from "./sculptor.js";
 import shor from "./shor.js";
 import aharonovBohm from "./aharonov-bohm.js";
@@ -63,7 +64,7 @@ export const demos = [
   hanburyBrownTwiss, condensate, calmCondensate, feedbackCooling, sternGerlach, squeezing, teleportation,
   sandbox, eigenstates, fourierFlight, bowling, golf, galton, sculptor, catchElectron, interferometer, stirapCourier, topologicalConveyor, noughts, starlight, periodic, pool,
   densityMatrix, numberStates,
-  quantumFluid, scars,
+  quantumFluid, scars, standardModel,
   bragg, superposedBragg,
 ];
 demos.forEach(know);
