@@ -16,6 +16,7 @@ A detector that nobody reads must leave the master equation, `ρ(t) = e^{t𝓛}�
 * `mean_step_error` : which is `e^{dt𝓛}` to within `dt³ e^{dt(‖D‖ + ‖½𝓑²‖)} (‖[D,[D,½𝓑²]]‖/24 + ‖[½𝓑²,[D,½𝓑²]]‖/12)`.
 * `mean_step` : the same said with chances. A record `y` comes with the chance that the step itself gives it, which is the trace of what it makes of the state times
   the normal law of `w = y dt`, and the state after it is `step`.
+* `chances_whole` : these chances add up to 1, but for an error of the same order `dt³`.
 
 This is for one jump that is watched, whatever share of it is seen, beside any number that are not. The code draws its record from a normal law whose mean and spread
 agree with those chances up to a power of `dt`. How much that adds is found in `tests/symbolic/monitor.py`, and not bounded here.
@@ -259,6 +260,47 @@ theorem mean_step_error (h0 : ∀ u ∈ rest, u.seen = 0) (K₀ : 𝔸) (hdt : 0
   refine ((Strang.strang D B dt - exp (dt • (D + B))).le_opNorm ρ).trans ?_
   exact mul_le_mul_of_nonneg_right h (norm_nonneg ρ)
 
+omit [StarRing 𝔸] [StarModule ℂ 𝔸] [Nontrivial 𝔸] in
+/-- What the master equation leaves alone, such as the trace, stays as it is at any time. -/
+lemma kept_exp {T : 𝔸 →L[ℂ] ℂ} {𝓛 : Super 𝔸} (hT : ∀ σ, T (𝓛 σ) = 0) (t : ℝ) (ρ : 𝔸) : T (exp (t • 𝓛) ρ) = T ρ := by
+  let _ : NormedAlgebra ℚ (Super 𝔸) := NormedAlgebra.restrictScalars ℚ ℝ _
+  let S : Super 𝔸 →L[ℂ] ℂ := T.comp (ContinuousLinearMap.apply ℂ 𝔸 ρ)
+  have h1 : ∀ s : ℝ, HasDerivAt (fun s : ℝ => S (exp (s • 𝓛))) 0 s := fun s => by
+    have h2 := (S.restrictScalars ℝ).hasFDerivAt.comp_hasDerivAt s (hasDerivAt_exp_smul_const' 𝓛 s)
+    have h3 : (S.restrictScalars ℝ) (𝓛 * exp (s • 𝓛)) = 0 := hT _
+    rw [h3] at h2
+    exact h2
+  have h4 := is_const_of_deriv_eq_zero (fun s => (h1 s).differentiableAt) (fun s => (h1 s).deriv) t 0
+  have h5 : S (exp ((0 : ℝ) • 𝓛)) = T ρ := by
+    have h6 : (0 : ℝ) • 𝓛 = 0 := by ext1 σ; exact zero_smul ℝ (𝓛 σ)
+    rw [h6, exp_zero]; rfl
+  exact h4.trans h5
+
+/-- And the mean of a step changes it by no more than its error. -/
+lemma kept_mean (h0 : ∀ u ∈ rest, u.seen = 0) (K₀ : 𝔸) (hdt : 0 < dt) (ρ : 𝔸) {T : 𝔸 →L[ℂ] ℂ} (hT : ∀ σ, T (lindblad K₀ (rest ++ [l]) σ) = 0)
+    {z : ℂ} (hz : T ρ = z) :
+    let D := flow (gen K₀ (rest ++ [l])) ((rest ++ [l]).map Look.missed)
+    let B := (1 / 2 : ℝ) • (flow l.K [] * flow l.K [])
+    ‖(∫ w, gauss dt w • T (raw K₀ (told rest l dt w) dt ρ)) - z‖ ≤ ‖T‖ * (Real.exp (dt * (‖D‖ + ‖B‖))
+      * (dt ^ 3 * (‖D * (D * B - B * D) - (D * B - B * D) * D‖ / 24 + ‖B * (D * B - B * D) - (D * B - B * D) * B‖ / 12)) * ‖ρ‖) ∧
+      Integrable fun w => gauss dt w • T (raw K₀ (told rest l dt w) dt ρ) := by
+  intro D B
+  let H := exp ((dt / 2) • flow (gen K₀ (rest ++ [l])) ((rest ++ [l]).map Look.missed))
+  let R : Super 𝔸 →L[ℂ] 𝔸 := H.comp (ContinuousLinearMap.apply ℂ 𝔸 (H ρ))
+  have hi : Integrable fun w => gauss dt w • raw K₀ (told rest l dt w) dt ρ := by
+    refine (R.integrable_comp (gauss_exp_integrable hdt (flow l.K []))).congr (Eventually.of_forall fun w => ?_)
+    have : R (gauss dt w • exp (w • flow l.K [])) = gauss dt w • R (exp (w • flow l.K [])) := (R.restrictScalars ℝ).map_smul (gauss dt w) _
+    simp only [this]
+    rw [raw_told h0 K₀ hdt.ne' w ρ]; rfl
+  have e : ∀ w, gauss dt w • T (raw K₀ (told rest l dt w) dt ρ) = T (gauss dt w • raw K₀ (told rest l dt w) dt ρ) := fun w =>
+    ((T.restrictScalars ℝ).map_smul (gauss dt w) _).symm
+  simp only [e]
+  refine ⟨?_, T.integrable_comp hi⟩
+  rw [T.integral_comp_comm hi]
+  rw [← hz, ← kept_exp hT dt ρ]
+  rw [← map_sub]
+  exact (T.le_opNorm _).trans (mul_le_mul_of_nonneg_left (mean_step_error h0 K₀ hdt ρ) (norm_nonneg _))
+
 end Flow
 
 section Matrices
@@ -276,7 +318,8 @@ local instance : CompleteSpace (Matrix n n ℂ) := FiniteDimensional.completeSpa
 noncomputable def chance (K₀ : Matrix n n ℂ) (rest : List (Look (Matrix n n ℂ))) (l : Look (Matrix n n ℂ)) (dt : ℝ) (ρ : Matrix n n ℂ) (w : ℝ) : ℝ :=
   gauss dt w * (raw K₀ (told rest l dt w) dt ρ).trace.re
 
-/-- **Every state with the chance of its record**: added up, they are the mean of `mean_step_error`, so the master equation to within `dt³`. -/
+/-- **Every state with the chance of its record**: added up, they are the mean of `mean_step_error`, so the master equation to within `dt³`. The chances
+themselves add up to 1 to the same order only (`chances_whole`). -/
 theorem mean_step (K₀ : Matrix n n ℂ) (rest : List (Look (Matrix n n ℂ))) (l : Look (Matrix n n ℂ)) {dt : ℝ} (hdt : 0 < dt) {ρ : Matrix n n ℂ} (h : ρ.PosSemidef) (h0 : ρ ≠ 0) :
     (∀ w, 0 < chance K₀ rest l dt ρ w) ∧
       ∫ w, chance K₀ rest l dt ρ w • step K₀ (told rest l dt w) dt ρ = ∫ w, gauss dt w • raw K₀ (told rest l dt w) dt ρ := by
@@ -286,6 +329,61 @@ theorem mean_step (K₀ : Matrix n n ℂ) (rest : List (Look (Matrix n n ℂ))) 
     Complex.ext (by simp) (by simpa using (Complex.pos_iff.mp (ht w)).2)
   simp only [chance, step]
   rw [mul_smul, ← Complex.coe_smul (raw K₀ (told rest l dt w) dt ρ).trace.re, e, smul_smul, mul_inv_cancel₀ (ht w).ne', one_smul]
+
+omit [Nonempty n] in
+/-- The trace of a matrix is `n` times its size at most. -/
+lemma total_le (ρ : Matrix n n ℂ) : ‖ρ.trace‖ ≤ Fintype.card n * ‖ρ‖ := by
+  have h : ∀ i, ‖ρ i i‖ ≤ ‖ρ‖ := fun i => by
+    rw [Matrix.linfty_opNorm_def]
+    have h1 : ‖ρ i i‖₊ ≤ ∑ j, ‖ρ i j‖₊ := Finset.single_le_sum (f := fun j => ‖ρ i j‖₊) (fun _ _ => zero_le) (Finset.mem_univ i)
+    exact_mod_cast h1.trans (Finset.le_sup (f := fun i => ∑ j, ‖ρ i j‖₊) (Finset.mem_univ i))
+  refine (norm_sum_le _ _).trans ((Finset.sum_le_sum fun i _ => h i).trans_eq ?_)
+  rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
+
+omit [Nonempty n] in
+/-- The master equation leaves the trace alone, `K₀ = -iH/ħ`. -/
+lemma total_lindblad {K₀ : Matrix n n ℂ} (hK : star K₀ = -K₀) (looks : List (Look (Matrix n n ℂ))) (ρ : Matrix n n ℂ) : (lindblad K₀ looks ρ).trace = 0 := by
+  rw [lindblad, flow_apply]
+  have h1 : ∀ looks : List (Look (Matrix n n ℂ)), let S := (looks.map fun l => -(1 / 2 : ℂ) • (star l.L * l.L)).sum
+      (S * ρ + ρ * star S + ((looks.map Look.L).map fun L => L * ρ * star L).sum).trace = 0 := by
+    intro looks
+    induction looks with
+    | nil => simp
+    | cons l looks ih =>
+      simp only [List.map_cons, List.sum_cons, star_add, add_mul, mul_add, Matrix.trace_add] at ih ⊢
+      have e1 : (-(1 / 2 : ℂ) • (star l.L * l.L) * ρ).trace = -(1 / 2 : ℂ) * (l.L * ρ * star l.L).trace := by
+        rw [smul_mul_assoc, Matrix.trace_smul, smul_eq_mul, mul_assoc, Matrix.trace_mul_comm]
+      have e2 : (ρ * star (-(1 / 2 : ℂ) • (star l.L * l.L))).trace = -(1 / 2 : ℂ) * (l.L * ρ * star l.L).trace := by
+        rw [star_smul, star_mul, star_star, mul_smul_comm, Matrix.trace_smul, smul_eq_mul, ← mul_assoc, Matrix.trace_mul_comm, ← mul_assoc]
+        congr 1; simp
+      rw [e1, e2]; linear_combination ih
+  have h2 := h1 looks
+  simp only at h2
+  rw [star_add, hK, add_mul, mul_add, neg_eq_neg_one_mul K₀] at *
+  simp only [Matrix.trace_add] at h2 ⊢
+  have e3 : (ρ * (-1 * K₀)).trace = -(K₀ * ρ).trace := by rw [neg_one_mul, mul_neg, Matrix.trace_neg, Matrix.trace_mul_comm]
+  rw [e3]; linear_combination h2
+
+/-- The trace, as a map that is linear and continuous. -/
+noncomputable def total : Matrix n n ℂ →L[ℂ] ℂ := LinearMap.mkContinuous (Matrix.traceLinearMap n ℂ ℂ) (Fintype.card n) total_le
+
+/-- **The chances add up to 1**, but for `n` times the bound of `mean_step_error`: so the sum in `mean_step` is a mean to the same order in `dt`. They would do so
+exactly if a step kept the trace, and the code brings that to 1 in every step. -/
+theorem chances_whole {K₀ : Matrix n n ℂ} (hK : star K₀ = -K₀) {rest : List (Look (Matrix n n ℂ))} (l : Look (Matrix n n ℂ)) (hr : ∀ u ∈ rest, u.seen = 0)
+    {dt : ℝ} (hdt : 0 < dt) {ρ : Matrix n n ℂ} (h1 : ρ.trace = 1) :
+    let D := flow (gen K₀ (rest ++ [l])) ((rest ++ [l]).map Look.missed)
+    let B := (1 / 2 : ℝ) • (flow l.K [] * flow l.K [])
+    |(∫ w, chance K₀ rest l dt ρ w) - 1| ≤ Fintype.card n * (Real.exp (dt * (‖D‖ + ‖B‖))
+      * (dt ^ 3 * (‖D * (D * B - B * D) - (D * B - B * D) * D‖ / 24 + ‖B * (D * B - B * D) - (D * B - B * D) * B‖ / 12)) * ‖ρ‖) := by
+  intro D B
+  obtain ⟨h2, h3⟩ := kept_mean hr K₀ hdt ρ (l := l) (T := total) (total_lindblad hK _) (z := 1) h1
+  have h4 : ∫ w, chance K₀ rest l dt ρ w = (∫ w, gauss dt w • total (raw K₀ (told rest l dt w) dt ρ)).re := by
+    have := Complex.reCLM.integral_comp_comm h3
+    simp only [Complex.reCLM_apply] at this
+    refine Eq.trans (integral_congr_ae (Eventually.of_forall fun w => ?_)) this
+    simp only [Complex.smul_re, smul_eq_mul]; rfl
+  rw [h4]
+  exact (Complex.abs_re_le_norm ((∫ w, gauss dt w • total (raw K₀ (told rest l dt w) dt ρ)) - 1)).trans (h2.trans (mul_le_mul_of_nonneg_right (LinearMap.mkContinuous_norm_le _ (Nat.cast_nonneg _) _) (by positivity)))
 
 end Matrices
 

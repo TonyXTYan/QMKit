@@ -335,11 +335,11 @@ for n, dt in ((2, .1), (2, .03), (3, .05)):                                     
     most = np.exp(dt * (most_of(whole - half) + most_of(half))) * dt**3 * M.size(whole - half, half, most_of) * M.norm(rho)
     true = (M.exponential(dt * whole) @ rho.ravel()).reshape(n, n)
     for qm in modules.values():
-        step, mean = qm.lindblad.monitor(H, [other, L], dt, [0, eta], [], hb), 0
+        step, mean, whole_of_them = qm.lindblad.monitor(H, [other, L], dt, [0, eta], [], hb), 0, 0
         for w, p in zip(at * dt**.5, weight / np.sqrt(2 * np.pi)):
             chance = p * np.trace(M.raw(H, [(other, 0, 0), (L, eta, w / dt)], dt, hb, rho)).real
-            mean = mean + chance * np.asarray(step.follow(rho, [0, w / dt]))
-        mean_off = max(mean_off, M.norm(mean - true) / most)
+            mean, whole_of_them = mean + chance * np.asarray(step.follow(rho, [0, w / dt])), whole_of_them + chance
+        mean_off = max(mean_off, M.norm(mean - true) / most, abs(whole_of_them - 1) / (n * most))           # and chances_whole
 
 # --- the labs' own formulas, which only the site's JavaScript has
 nodes = lambda n: np.polynomial.legendre.leggauss(n)
