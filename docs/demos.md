@@ -68,7 +68,8 @@ const view = mount(element, "tunnelling", { params: { height: 8 }, theme: "light
 
 `panel(view, element)` adds the words, controls and figures the site shows, as plain elements with class names, and under them two parts
 that start out closed: "Advanced", and "Save a picture or a film". `{ heading: "h1" }` after them makes the title the page's own, and
-`{ more: false }` leaves the two out. `words`, `controls`, `numbers`, `advanced` and `saving` each make one of these alone.
+`{ more: false }` leaves the two out. With `{ column: true }` the title and the controls come first, one under the other, and the words
+after them, for a narrow place beside the picture: that is how the site has it. `words`, `controls`, `numbers`, `advanced` and `saving` each make one of these alone.
 
 ## Advanced settings
 
@@ -232,9 +233,9 @@ found without a line anywhere else, and a second file of its own, if it needs on
 | `words`, `notes` | paragraphs, `STORY` among them for `tell().story`; and `[title, text]` pairs |
 | `presets`, `buttons`, `again` | `{ words: settings }`; `[{ label, act }]` or `[{ label, hold, release }]`; what "Start again" says and does. A button may also `set` (settings => settings), `play`, be `main`, and be `off` or shown only `when` |
 | `modes` | the name of a choice that says what a press on the picture does. It becomes a row of buttons along the top |
-| `scrub`, `bare`, `shape`, `heavy` | a slider for the time, whose value reads as `text(t, params)`; no buttons on the picture; a stage that is `"tall"`, `"full"` for the whole window, or `"desk"` for one with all its settings beside it, so that nothing has to be scrolled to on a wide screen; run it in a worker |
+| `scrub`, `bare`, `shape`, `heavy` | a slider for the time, whose value reads as `text(t, params)`; no buttons on the picture; a stage that is `"tall"`, `"full"` for one that takes as much of a phone as it can, or `"desk"` for one with several pictures and its settings in `groups`. On the site they differ only in how much of a narrow screen the picture keeps while the settings scroll under it; run it in a worker |
 | `sound` | what is heard, and what it stands for: see below |
-| `tools(view, element)` | for a lab that is worked in: puts controls of its own, which settings and buttons cannot be, into an element between its picture and the panel. Only the site calls it, so this is also the place for what a browser should remember: `demos/periodic.js` keeps its records there |
+| `tools(view, element)` | for a lab that is worked in: puts controls of its own, which settings and buttons cannot be, into an element under its settings. Only the site calls it, so this is also the place for what a browser should remember: `demos/periodic.js` keeps its records there |
 
 A picture is `canvas(draw, more)` for 2D, `surface(scene, more)` for a landscape or `cloud(scene, slice, more)` for a fog, from
 `kit/pictures.js`. `more` can have `label` (for screen readers), `home(aspect)` (where a 3D one is seen from), `spin` (radians a
@@ -326,7 +327,8 @@ lab. `node tests/js/gallery.test.mjs` fails if a page grows past 230 KB of compr
 - `c` may be the SVG recorder in `kit/draw.js`, which has the usual calls. For a picture made of pixels, use `pixels()` there.
 - Nothing at the top of a file may touch the page, because the file is also loaded in Node and in a worker.
 
-`node tests/js/kit.test.mjs` checks these for every lab in `demos/all.js`. `node tools/bundle.mjs` writes `dist/` again, and
+`node tests/js/kit.test.mjs` checks these for every lab in `demos/all.js`. `node tests/js/sliders.test.mjs <name>` moves every control to both of
+its ends, and fails if a number is lost on the way or if a setting changes nothing that can be seen. `node tools/bundle.mjs` writes `dist/` again, and
 `tools/check_all.sh` fails if that was forgotten.
 
 ## The look
