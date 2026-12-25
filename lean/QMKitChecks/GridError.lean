@@ -120,9 +120,9 @@ lemma sum_steps (Y : ℕ → ℝ) (h0 : Y 0 = 0) (m : ℕ) : ∑ j ∈ Finset.ra
 noncomputable def grid (V : ℝ → ℝ) (c h : ℝ) (n : ℕ) : Matrix (Fin n) (Fin n) ℝ :=
   chain (fun i => V ((i + 1 : ℕ) * h) + 2 * (c / h ^ 2)) (fun _ => -(c / h ^ 2)) n
 
-lemma grid_symm (V : ℝ → ℝ) (c h : ℝ) (n : ℕ) : (grid V c h n).IsHermitian := chain_symm _ _ n
+lemma grid_symm (V : ℝ → ℝ) (c h : ℝ) (n : ℕ) : (grid U c h n).IsHermitian := chain_symm _ _ n
 
-lemma grid_form (V : ℝ → ℝ) (c h : ℝ) {n : ℕ} (x : Fin n → ℝ) : x ⬝ᵥ grid V c h n *ᵥ x
+lemma grid_form (V : ℝ → ℝ) (c h : ℝ) {n : ℕ} (x : Fin n → ℝ) : x ⬝ᵥ grid U c h n *ᵥ x
     = c / h ^ 2 * ∑ j ∈ Finset.range (n + 1), (wall x (j + 1) - wall x j) ^ 2
       + ∑ j ∈ Finset.range n, V ((j + 1 : ℕ) * h) * wall x (j + 1) ^ 2 := by
   rw [grid, dot_chain, sum_steps _ rfl, wall_end, mul_add, Finset.mul_sum, zero_pow two_ne_zero, mul_zero, add_zero, ← Finset.sum_add_distrib]
@@ -186,6 +186,21 @@ lemma cell_le (j : ℕ) : (j : ℝ) * h ≤ (j + 1 : ℕ) * h := by push_cast; n
 lemma cell_sub {N j : ℕ} (hj : j < N) : Icc ((j : ℝ) * h) ((j + 1 : ℕ) * h) ⊆ Icc 0 (N * h) := by
   have : ((j + 1 : ℕ) : ℝ) ≤ N := by exact_mod_cast hj
   exact Icc_subset_Icc (by positivity) (by gcongr)
+
+lemma point_mem {j N : ℕ} (hj : j ≤ N) : (j : ℝ) * h ∈ Icc 0 (N * h) := by
+  have : (j : ℝ) ≤ N := by exact_mod_cast hj
+  exact ⟨by positivity, by gcongr⟩
+
+/-- Every place between the walls is in some cell. -/
+lemma in_some_cell {n : ℕ} {u : ℝ} (hu : u ∈ Icc 0 ((n + 1 : ℕ) * h)) : ∃ j < n + 1, u ∈ Icc ((j : ℝ) * h) ((j + 1 : ℕ) * h) := by
+  have h1 : 0 ≤ u / h := div_nonneg hu.1 hh.le
+  have h2 : u / h ≤ (n + 1 : ℕ) := by rw [div_le_iff₀ hh]; exact hu.2
+  rcases h2.eq_or_lt with h3 | h3
+  · rw [div_eq_iff hh.ne'] at h3
+    exact ⟨n, by omega, by rw [h3]; exact ⟨cell_le hh n, le_rfl⟩⟩
+  · refine ⟨⌊u / h⌋₊, (Nat.floor_lt h1).mpr h3, ?_, ?_⟩
+    · rw [← le_div_iff₀ hh]; exact Nat.floor_le h1
+    · rw [← div_le_iff₀ hh]; push_cast; exact (Nat.lt_floor_add_one _).le
 
 lemma find_cell {N : ℕ} {u : ℝ} (hu : u ∈ Ico 0 (N * h)) : ∃ j < N, u ∈ Ico ((j : ℝ) * h) ((j + 1 : ℕ) * h) := by
   have h0 : 0 ≤ u / h := div_nonneg hu.1 hh.le
@@ -264,7 +279,7 @@ lemma hat_mean {N j : ℕ} (hj : j + 1 < N) : ∫ u in 0..(N * h), u * hat h (j 
   push_cast; field_simp; ring
 
 /-- Only the values beside the walls count, if `y` is 0 at the walls. -/
-lemma integral_joined {f : ℝ → ℝ} {n : ℕ} (hf : ContinuousOn f (Icc 0 ((n + 1 : ℕ) * h))) {y : ℕ → ℝ} (h0 : y 0 = 0) (h1 : y (n + 1) = 0) :
+lemma integral_joined {f : ℝ → ℝ} {n : ℕ} (hf : IntervalIntegrable f volume 0 ((n + 1 : ℕ) * h)) {y : ℕ → ℝ} (h0 : y 0 = 0) (h1 : y (n + 1) = 0) :
     ∫ u in 0..((n + 1 : ℕ) * h), f u * joined h (n + 1) y u
       = ∑ j ∈ Finset.range n, y (j + 1) * ∫ u in 0..((n + 1 : ℕ) * h), f u * hat h (j + 1) u := by
   have h2 : ∀ u, f u * joined h (n + 1) y u = ∑ j ∈ Finset.range n, y (j + 1) * (f u * hat h (j + 1) u) := by
@@ -275,7 +290,7 @@ lemma integral_joined {f : ℝ → ℝ} {n : ℕ} (hf : ContinuousOn f (Icc 0 ((
   rw [intervalIntegral.integral_finsetSum]
   · exact Finset.sum_congr rfl fun j _ => intervalIntegral.integral_const_mul _ _
   · intro j _
-    exact ((hf.fun_mul (hat_cont h (j + 1)).continuousOn).intervalIntegrable_of_Icc (by positivity)).const_mul _
+    exact (hf.mul_continuousOn (hat_cont h (j + 1)).continuousOn).const_mul _
 
 /-! ### A potential that is not too hollow -/
 
@@ -328,7 +343,7 @@ lemma hat_potential {V : ℝ → ℝ} {M : ℝ} {N j : ℕ} (hV : ContinuousOn V
 /-- The straight line between two points of `V` is at most `M h² / 8` above it. -/
 lemma chord_potential {V : ℝ → ℝ} {M : ℝ} (hM0 : 0 ≤ M) {N j : ℕ} (hM : ConcaveOn ℝ (Icc 0 (N * h)) fun u => V u - M / 2 * u ^ 2)
     (hj : j < N) {u : ℝ} (hu : u ∈ Icc (j * h) ((j + 1 : ℕ) * h)) :
-    V (j * h) * (j + 1 - u / h) + V ((j + 1 : ℕ) * h) * (u / h - j) ≤ V u + M * h ^ 2 / 8 := by
+    V (j * h) * (j + 1 - u / h) + V ((j + 1 : ℕ) * h) * (u / h - j) ≤ V u + b := by
   obtain ⟨h1, h2⟩ := in_cell hh hu
   have := hM.2 (cell_sub hh hj ⟨le_rfl, cell_le hh j⟩) (cell_sub hh hj ⟨cell_le hh j, le_rfl⟩)
     (sub_nonneg.mpr h2) (sub_nonneg.mpr h1) (by ring)
@@ -642,7 +657,7 @@ theorem mean_norm (hφ : Wave ((n + 1 : ℕ) * h) φ g) : (∫ u in 0..((n + 1 :
   rw [Finset.sum_sub_distrib, Finset.sum_sub_distrib, ← Finset.mul_sum, ← Finset.mul_sum,
     integral_cells fun j hj => ((hφ.cont.fun_pow 2).intervalIntegrable_of_Icc hL).mono_set (hus j hj),
     integral_cells fun j hj => hφ.sq.mono_set (hus j hj),
-    integral_cells fun j hj => (c1.intervalIntegrable_of_Icc hL).mono_set (hus j hj), integral_joined hh hφ.cont y0 y1] at this
+    integral_cells fun j hj => (c1.intervalIntegrable_of_Icc hL).mono_set (hus j hj), integral_joined hh (hφ.cont.intervalIntegrable_of_Icc hL) y0 y1] at this
   have h2 : ∑ j ∈ Finset.range (n + 1), h * (y j ^ 2 + y (j + 1) ^ 2) / 2 = h * ∑ j ∈ Finset.range n, y (j + 1) ^ 2 := by
     simp only [mul_add, add_div, Finset.sum_add_distrib]
     rw [Finset.sum_range_succ', Finset.sum_range_succ _ n, y0, y1, Finset.mul_sum, zero_pow two_ne_zero, mul_zero, zero_div, add_zero,
@@ -662,63 +677,66 @@ theorem mean_norm (hφ : Wave ((n + 1 : ℕ) * h) φ g) : (∫ u in 0..((n + 1 :
   have := mul_nonneg hh.le h4
   nlinarith
 
-/-- The averages see at most the potential of the wave, and `M h² / 8`. -/
-theorem mean_potential (hφ : Wave ((n + 1 : ℕ) * h) φ g) {V : ℝ → ℝ} {M : ℝ} (hM0 : 0 ≤ M) (hV0 : ∀ u ∈ Icc 0 ((n + 1 : ℕ) * h), 0 ≤ V u)
-    (hV : ContinuousOn V (Icc 0 ((n + 1 : ℕ) * h))) (hM : ConcaveOn ℝ (Icc 0 ((n + 1 : ℕ) * h)) fun u => V u - M / 2 * u ^ 2) :
-    h * ∑ j ∈ Finset.range n, V ((j + 1 : ℕ) * h) * mean h n φ (j + 1) ^ 2
-      ≤ (∫ u in 0..((n + 1 : ℕ) * h), V u * φ u ^ 2) + M * h ^ 2 / 8 * ∫ u in 0..((n + 1 : ℕ) * h), φ u ^ 2 := by
+/-- The averages see at most the values of the potential at the points of the grid, joined by straight lines. -/
+theorem mean_potential (hφ : Wave ((n + 1 : ℕ) * h) φ g) {U : ℕ → ℝ} (hU : ∀ j ≤ n + 1, 0 ≤ U j) :
+    h * ∑ j ∈ Finset.range n, U (j + 1) * mean h n φ (j + 1) ^ 2 ≤ ∫ u in 0..((n + 1 : ℕ) * h), φ u ^ 2 * joined h (n + 1) U u := by
   have hL : (0 : ℝ) ≤ (n + 1 : ℕ) * h := by positivity
-  have hmem : ∀ j ≤ n + 1, ((j : ℕ) : ℝ) * h ∈ Icc 0 ((n + 1 : ℕ) * h) := fun j hj => by
-    have : (j : ℝ) ≤ (n + 1 : ℕ) := by exact_mod_cast hj
-    exact ⟨by positivity, by gcongr⟩
-  let y : ℕ → ℝ := fun j => if j = 0 ∨ n < j then 0 else V (j * h)
+  let y : ℕ → ℝ := fun j => if j = 0 ∨ n < j then 0 else U j
   have y0 : y 0 = 0 := by simp [y]
   have y1 : y (n + 1) = 0 := by simp [y]
-  have hy : ∀ j ≤ n + 1, y j ≤ V (j * h) := fun j hj => by
+  have hy : ∀ j ≤ n + 1, y j ≤ U j := fun j hj => by
     simp only [y]; split_ifs
-    · exact hV0 _ (hmem j hj)
+    · exact hU _ hj
     · exact le_rfl
-  have h1 : ∀ j ∈ Finset.range n, h * (V ((j + 1 : ℕ) * h) * mean h n φ (j + 1) ^ 2)
-      ≤ y (j + 1) * ∫ u in 0..((n + 1 : ℕ) * h), φ u ^ 2 * hat h (j + 1) u := by
+  have h1 : ∀ j ∈ Finset.range n, h * (U (j + 1) * mean h n φ (j + 1) ^ 2) ≤ y (j + 1) * ∫ u in 0..((n + 1 : ℕ) * h), φ u ^ 2 * hat h (j + 1) u := by
     intro j hj
     rw [Finset.mem_range] at hj
-    have hyj : y (j + 1) = V ((j + 1 : ℕ) * h) := by simp only [y]; rw [ite_eq_right (by omega)]
+    have hyj : y (j + 1) = U (j + 1) := by simp only [y]; rw [ite_eq_right (by omega)]
     have c := cauchy hL (w := hat h (j + 1)) (g := φ) (fun _ _ => hat_nonneg _ _ _) hh (hat_mass hh (by omega)) ((hat_cont _ _).intervalIntegrable _ _)
       ((hφ.cont.fun_mul (hat_cont _ _).continuousOn).intervalIntegrable_of_Icc hL)
       (((hφ.cont.fun_pow 2).fun_mul (hat_cont _ _).continuousOn).intervalIntegrable_of_Icc hL)
     rw [hyj, mean, ite_eq_right (by omega)]
-    have h2 : h * (V ((j + 1 : ℕ) * h) * ((∫ u in 0..((n + 1 : ℕ) * h), φ u * hat h (j + 1) u) / h) ^ 2)
-        = V ((j + 1 : ℕ) * h) * ((∫ u in 0..((n + 1 : ℕ) * h), φ u * hat h (j + 1) u) ^ 2 / h) := by field_simp
+    have h2 : h * (U (j + 1) * ((∫ u in 0..((n + 1 : ℕ) * h), φ u * hat h (j + 1) u) / h) ^ 2)
+        = U (j + 1) * ((∫ u in 0..((n + 1 : ℕ) * h), φ u * hat h (j + 1) u) ^ 2 / h) := by field_simp
     rw [h2]
-    refine mul_le_mul_of_nonneg_left ?_ (hV0 _ (hmem _ (by omega)))
+    refine mul_le_mul_of_nonneg_left ?_ (hU _ (by omega))
     rw [div_le_iff₀ hh]; linarith
   rw [Finset.mul_sum]
   refine (Finset.sum_le_sum h1).trans ?_
-  rw [← integral_joined hh (hφ.cont.fun_pow 2) y0 y1, ← intervalIntegral.integral_const_mul, ← intervalIntegral.integral_add
-    ((hV.fun_mul (hφ.cont.fun_pow 2)).intervalIntegrable_of_Icc hL) (((hφ.cont.fun_pow 2).intervalIntegrable_of_Icc hL).const_mul _)]
-  refine intervalIntegral.integral_mono_on hL (((hφ.cont.fun_pow 2).fun_mul (joined_cont _ _ _).continuousOn).intervalIntegrable_of_Icc hL)
-    (((hV.fun_mul (hφ.cont.fun_pow 2)).intervalIntegrable_of_Icc hL).add (((hφ.cont.fun_pow 2).intervalIntegrable_of_Icc hL).const_mul _)) fun u hu => ?_
-  have h3 : joined h (n + 1) y u ≤ V u + M * h ^ 2 / 8 := by
-    obtain ⟨j, hj, huj⟩ : ∃ j < n + 1, u ∈ Icc ((j : ℝ) * h) ((j + 1 : ℕ) * h) := by
-      rcases hu.2.eq_or_lt with h4 | h4
-      · exact ⟨n, by omega, by rw [h4]; exact ⟨cell_le hh n, le_rfl⟩⟩
-      · obtain ⟨j, hj, h5⟩ := find_cell hh (N := n + 1) ⟨hu.1, h4⟩
-        exact ⟨j, hj, h5.1, h5.2.le⟩
-    obtain ⟨h5, h6⟩ := in_cell hh huj
-    refine le_trans ?_ (chord_potential hh hM0 hM hj huj)
-    rw [joined_cell hh hj y huj]
-    exact add_le_add (mul_le_mul_of_nonneg_right (hy j (by omega)) (by linarith)) (mul_le_mul_of_nonneg_right (hy (j + 1) (by omega)) (by linarith))
-  have := mul_le_mul_of_nonneg_left h3 (sq_nonneg (φ u))
-  linarith
+  rw [← integral_joined hh ((hφ.cont.fun_pow 2).intervalIntegrable_of_Icc hL) y0 y1]
+  exact intervalIntegral.integral_mono_on hL (((hφ.cont.fun_pow 2).fun_mul (joined_cont _ _ _).continuousOn).intervalIntegrable_of_Icc hL)
+    (((hφ.cont.fun_pow 2).fun_mul (joined_cont _ _ _).continuousOn).intervalIntegrable_of_Icc hL) fun u _ =>
+      mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun j hj => mul_le_mul_of_nonneg_right (hy j (by have := Finset.mem_range.mp hj; omega)) (hat_nonneg _ _ _)) (sq_nonneg _)
+
+/-- Joined by straight lines, the values of `V` are nowhere more than `M h² / 8` above it. -/
+lemma joined_le {V : ℝ → ℝ} {M : ℝ} (hM0 : 0 ≤ M) (hM : ConcaveOn ℝ (Icc 0 ((n + 1 : ℕ) * h)) fun u => V u - M / 2 * u ^ 2) {u : ℝ}
+    (hu : u ∈ Icc 0 ((n + 1 : ℕ) * h)) : joined h (n + 1) (fun j => V (j * h)) u ≤ V u + b := by
+  obtain ⟨j, hj, huj⟩ := in_some_cell hh hu
+  rw [joined_cell hh hj _ huj]
+  exact chord_potential hh hM0 hM hj huj
 
 end up
 
 /-! ### The true states -/
 
-/-- `ψ` solves `-c ψ'' + V ψ = E ψ` between two walls, where it is 0. `c` is `ħ² / 2m`, and `ψ'` is the slope. -/
+/-- What is asked of a potential here: it is bounded and has an integral. It may jump. -/
+structure Mild (L : ℝ) (V : ℝ → ℝ) : Prop where
+  int : IntervalIntegrable V volume 0 L
+  bound : ∃ B, ∀ u ∈ Icc 0 L, |V u| ≤ B
+
+lemma Mild.of_cont {L : ℝ} (hL : 0 ≤ L) {V : ℝ → ℝ} (hV : ContinuousOn V (Icc 0 L)) : Mild L V :=
+  ⟨hV.intervalIntegrable_of_Icc hL, isCompact_Icc.exists_bound_of_continuousOn hV⟩
+
+/-- Times a wave it still has an integral. -/
+lemma Mild.mul {L : ℝ} (hL : 0 ≤ L) {V : ℝ → ℝ} (hV : Mild L V) {f : ℝ → ℝ} (hf : ContinuousOn f (Icc 0 L)) :
+    IntervalIntegrable (fun u => V u * f u) volume 0 L := hV.int.mul_continuousOn (by rwa [uIcc_of_le hL])
+
+/-- `ψ` solves `-c ψ'' + V ψ = E ψ` between two walls, where it is 0. `c` is `ħ² / 2m`, and `ψ'` is the slope. It is continuous, and
+where `V` jumps `ψ''` is taken to the right of the jump. -/
 structure Standing (L c : ℝ) (V : ℝ → ℝ) (E : ℝ) (ψ ψ' : ℝ → ℝ) : Prop where
   slope : ∀ u ∈ Icc 0 L, HasDerivWithinAt ψ (ψ' u) (Icc 0 L) u
-  curve : ∀ u ∈ Icc 0 L, HasDerivWithinAt ψ' ((V u - E) / c * ψ u) (Icc 0 L) u
+  cont' : ContinuousOn ψ' (Icc 0 L)
+  curve : ∀ u ∈ Ico 0 L, HasDerivWithinAt ψ' ((V u - E) / c * ψ u) (Ioi u) u
   left : ψ 0 = 0
   right : ψ L = 0
 
@@ -795,18 +813,20 @@ lemma exists_zeros (hL : 0 < L) (h0 : ψ 0 = 0) (h1 : ψ L = 0) (s : Finset ℝ)
     omega
 
 lemma Standing.cont (hψ : Standing L c V E ψ ψ') : ContinuousOn ψ (Icc 0 L) := fun u hu => (hψ.slope u hu).continuousWithinAt
-lemma Standing.cont' (hψ : Standing L c V E ψ ψ') : ContinuousOn ψ' (Icc 0 L) := fun u hu => (hψ.curve u hu).continuousWithinAt
 
 /-- A state that is 0 with its slope anywhere is 0 everywhere. -/
-lemma Standing.unique (hψ : Standing L c V E ψ ψ') (hV : ContinuousOn V (Icc 0 L)) {p : ℝ} (hp : p ∈ Icc 0 L) (h0 : ψ p = 0) (h1 : ψ' p = 0) :
+lemma Standing.unique (hψ : Standing L c V E ψ ψ') (hV : Mild L V) {p : ℝ} (hp : p ∈ Icc 0 L) (h0 : ψ p = 0) (h1 : ψ' p = 0) :
     ∀ u ∈ Icc 0 L, ψ u = 0 := by
-  obtain ⟨B, hB⟩ := isCompact_Icc.exists_bound_of_continuousOn (f := fun u => (V u - E) / c) ((hV.sub continuousOn_const).div_const c)
+  obtain ⟨B₀, hB₀⟩ := hV.bound
+  set B := (B₀ + |E|) / |c| with hBdef
+  have hB : ∀ u ∈ Icc 0 L, |(V u - E) / c| ≤ B := fun u hu => by
+    rw [abs_div]
+    exact div_le_div_of_nonneg_right ((abs_sub _ _).trans (by linarith [hB₀ u hu])) (abs_nonneg _)
   let e : ℝ → ℝ := fun u => ψ u ^ 2 + ψ' u ^ 2
   have ce : ContinuousOn e (Icc 0 L) := (hψ.cont.fun_pow 2).add (hψ.cont'.fun_pow 2)
-  have de : ∀ u ∈ Ioo 0 L, HasDerivAt e (2 * (1 + (V u - E) / c) * (ψ u * ψ' u)) u := fun u hu => by
-    have hn := Icc_mem_nhds hu.1 hu.2
-    have h1 := ((hψ.slope u (Ioo_subset_Icc_self hu)).hasDerivAt hn).pow 2
-    have h2 := ((hψ.curve u (Ioo_subset_Icc_self hu)).hasDerivAt hn).pow 2
+  have de : ∀ u ∈ Ioo 0 L, HasDerivWithinAt e (2 * (1 + (V u - E) / c) * (ψ u * ψ' u)) (Ioi u) u := fun u hu => by
+    have h1 := (((hψ.slope u (Ioo_subset_Icc_self hu)).hasDerivAt (Icc_mem_nhds hu.1 hu.2)).hasDerivWithinAt (s := Ioi u)).pow 2
+    have h2 := (hψ.curve u ⟨hu.1.le, hu.2⟩).pow 2
     exact (h1.add h2).congr_deriv (by push_cast; ring)
   have small : ∀ u ∈ Ioo 0 L, |2 * (1 + (V u - E) / c) * (ψ u * ψ' u)| ≤ (1 + B) * e u := fun u hu => by
     have h2 : |1 + (V u - E) / c| ≤ 1 + B := (abs_add_le _ _).trans (by rw [abs_one]; gcongr; exact hB u (Ioo_subset_Icc_self hu))
@@ -815,23 +835,23 @@ lemma Standing.unique (hψ : Standing L c V E ψ ψ') (hV : ContinuousOn V (Icc 
     rw [abs_mul, abs_mul, abs_two]
     calc 2 * |1 + (V u - E) / c| * |ψ u * ψ' u| = |1 + (V u - E) / c| * (2 * |ψ u * ψ' u|) := by ring
       _ ≤ (1 + B) * e u := mul_le_mul h2 h3 (by positivity) ((abs_nonneg _).trans h2)
-  have grow : ∀ s : ℝ, ∀ u ∈ Ioo 0 L, HasDerivAt (fun u => e u * Real.exp (s * u))
-      ((2 * (1 + (V u - E) / c) * (ψ u * ψ' u) + s * e u) * Real.exp (s * u)) u := fun s u hu => by
+  have grow : ∀ s : ℝ, ∀ u ∈ Ioo 0 L, HasDerivWithinAt (fun u => e u * Real.exp (s * u))
+      ((2 * (1 + (V u - E) / c) * (ψ u * ψ' u) + s * e u) * Real.exp (s * u)) (Ioi u) u := fun s u hu => by
     have h2 : HasDerivAt (fun u : ℝ => Real.exp (s * u)) (Real.exp (s * u) * (s * 1)) u := ((hasDerivAt_id u).const_mul s).exp
-    exact ((de u hu).mul h2).congr_deriv (by ring)
+    exact ((de u hu).mul h2.hasDerivWithinAt).congr_deriv (by ring)
   have cg : ∀ s : ℝ, ContinuousOn (fun u => e u * Real.exp (s * u)) (Icc 0 L) := fun s => ce.mul (by fun_prop)
-  have up : MonotoneOn (fun u => e u * Real.exp ((1 + B) * u)) (Icc 0 L) :=
-    monotoneOn_of_deriv_nonneg (convex_Icc 0 L) (cg _) (fun u hu => by rw [interior_Icc] at hu; exact (grow _ u hu).differentiableAt.differentiableWithinAt)
-      fun u hu => by
-        rw [interior_Icc] at hu
-        rw [(grow _ u hu).deriv]
-        exact mul_nonneg (by linarith [(abs_le.mp (small u hu)).1]) (Real.exp_pos _).le
-  have down : AntitoneOn (fun u => e u * Real.exp (-(1 + B) * u)) (Icc 0 L) :=
-    antitoneOn_of_deriv_nonpos (convex_Icc 0 L) (cg _) (fun u hu => by rw [interior_Icc] at hu; exact (grow _ u hu).differentiableAt.differentiableWithinAt)
-      fun u hu => by
-        rw [interior_Icc] at hu
-        rw [(grow _ u hu).deriv]
-        exact mul_nonpos_of_nonpos_of_nonneg (by linarith [(abs_le.mp (small u hu)).2]) (Real.exp_pos _).le
+  have up : MonotoneOn (fun u => e u * Real.exp ((1 + B) * u)) (Icc 0 L) := fun x hx y hy hxy => by
+    have := intervalIntegral.integral_le_sub_of_hasDeriv_right_of_le hxy ((cg (1 + B)).mono (Icc_subset_Icc hx.1 hy.2)) (φ := fun _ => 0)
+      (fun u hu => grow _ u ⟨hx.1.trans_lt hu.1, hu.2.trans_le hy.2⟩) (by simp) fun u hu =>
+        mul_nonneg (by linarith [(abs_le.mp (small u ⟨hx.1.trans_lt hu.1, hu.2.trans_le hy.2⟩)).1]) (Real.exp_pos _).le
+    rw [intervalIntegral.integral_zero] at this
+    exact sub_nonneg.mp this
+  have down : AntitoneOn (fun u => e u * Real.exp (-(1 + B) * u)) (Icc 0 L) := fun x hx y hy hxy => by
+    have := intervalIntegral.sub_le_integral_of_hasDeriv_right_of_le hxy ((cg (-(1 + B))).mono (Icc_subset_Icc hx.1 hy.2)) (φ := fun _ => 0)
+      (fun u hu => grow _ u ⟨hx.1.trans_lt hu.1, hu.2.trans_le hy.2⟩) (by simp) fun u hu =>
+        mul_nonpos_of_nonpos_of_nonneg (by linarith [(abs_le.mp (small u ⟨hx.1.trans_lt hu.1, hu.2.trans_le hy.2⟩)).2]) (Real.exp_pos _).le
+    rw [intervalIntegral.integral_zero] at this
+    exact sub_nonpos.mp this
   have ep : e p = 0 := by simp [e, h0, h1]
   intro u hu
   have h2 : e u ≤ 0 := by
@@ -878,7 +898,7 @@ lemma touch {p q x C : ℝ} {φ : ℝ → ℝ} (hx : x ∈ Icc p q) (hd : HasDer
     simpa [ContinuousWithinAt] using this
 
 /-- **Jacobi's identity.** Between two neighbouring zeros of a state, no wave that is 0 at both has less energy. -/
-lemma jacobi (hψ : Standing L c V E ψ ψ') (hV : ContinuousOn V (Icc 0 L)) {p q : ℝ} (hp : 0 ≤ p) (hpq : p < q)
+lemma jacobi (hψ : Standing L c V E ψ ψ') (hV : Mild L V) {p q : ℝ} (hp : 0 ≤ p) (hpq : p < q)
     (hq : q ≤ L) (zp : ψ p = 0) (zq : ψ q = 0) (ne : ∀ u ∈ Ioo p q, ψ u ≠ 0) {φ g : ℝ → ℝ} {C : ℝ} (hc : ContinuousOn φ (Icc p q))
     (hs : ∀ u ∈ Ioo p q, HasDerivWithinAt φ (g u) (Ioi u) u) (lip : ∀ u v, |φ u - φ v| ≤ C * |u - v|)
     (φp : φ p = 0) (φq : φ q = 0) (i2 : IntervalIntegrable (fun u => g u ^ 2) volume p q) :
@@ -896,8 +916,10 @@ lemma jacobi (hψ : Standing L c V E ψ ψ') (hV : ContinuousOn V (Icc 0 L)) {p 
     rcases hu.2.eq_or_lt with rfl | h2
     · exact touch hu (dψ _ hu) cψ' zq (simple _ hu zq) fun v _ => by simpa [φq] using lip v u
     exact (((hc u hu).pow 2).mul (cψ' u hu)).div (cψ u hu) (ne u ⟨h1, h2⟩)
-  have cw : ContinuousOn (fun u => (V u - E) / c * φ u ^ 2) (Icc p q) := (((hV.mono hsub).sub continuousOn_const).div_const c).fun_mul (hc.fun_pow 2)
-  have hi : IntervalIntegrable (fun u => g u ^ 2 + (V u - E) / c * φ u ^ 2) volume p q := i2.add (cw.intervalIntegrable_of_Icc hpq.le)
+  have hus : uIcc p q ⊆ uIcc 0 L := by rw [uIcc_of_le hpq.le, uIcc_of_le (hp.trans (hpq.le.trans hq))]; exact hsub
+  have cw : IntervalIntegrable (fun u => (V u - E) / c * φ u ^ 2) volume p q :=
+    (((hV.int.mono_set hus).sub intervalIntegrable_const).div_const c).mul_continuousOn (by rw [uIcc_of_le hpq.le]; exact hc.fun_pow 2)
+  have hi : IntervalIntegrable (fun u => g u ^ 2 + (V u - E) / c * φ u ^ 2) volume p q := i2.add cw
   have := intervalIntegral.sub_le_integral_of_hasDeriv_right_of_le hpq.le cF
     (g' := fun u => ((2 * φ u * g u) * ψ' u + φ u ^ 2 * ((V u - E) / c * ψ u)) / ψ u - φ u ^ 2 * ψ' u ^ 2 / ψ u ^ 2)
     (φ := fun u => g u ^ 2 + (V u - E) / c * φ u ^ 2) (fun u hu => ?_)
@@ -905,9 +927,9 @@ lemma jacobi (hψ : Standing L c V E ψ ψ') (hV : ContinuousOn V (Icc 0 L)) {p 
   · simpa [zp, zq] using this
   · have hn : Icc 0 L ∈ nhds u := Icc_mem_nhds (hp.trans_lt hu.1) (hu.2.trans_le hq)
     have h1 := (hψ.slope u (hsub (Ioo_subset_Icc_self hu))).hasDerivAt hn
-    have h2 := (hψ.curve u (hsub (Ioo_subset_Icc_self hu))).hasDerivAt hn
+    have h2 := hψ.curve u ⟨hp.trans hu.1.le, hu.2.trans_le hq⟩
     have h0 := ne u hu
-    exact ((((hs u hu).pow 2).mul h2.hasDerivWithinAt).div h1.hasDerivWithinAt h0).congr_deriv (by
+    exact ((((hs u hu).pow 2).mul h2).div h1.hasDerivWithinAt h0).congr_deriv (by
       simp only [Pi.mul_apply, Pi.pow_apply]; push_cast; field_simp)
   · have h0 := ne u hu
     have h1 := sq_nonneg (g u - φ u * ψ' u / ψ u)
@@ -915,6 +937,26 @@ lemma jacobi (hψ : Standing L c V E ψ ψ') (hV : ContinuousOn V (Icc 0 L)) {p 
     have h3 : ((2 * φ u * g u) * ψ' u + φ u ^ 2 * ((V u - E) / c * ψ u)) / ψ u = 2 * φ u * g u * ψ' u / ψ u + (V u - E) / c * φ u ^ 2 := by
       field_simp
     rw [h3]; linarith
+
+/-- The same between the walls, for a wave that is 0 wherever the state is. -/
+lemma jacobi_all (hψ : Standing L c V E ψ ψ') (hz : Zeros L ψ m z) (hV : Mild L V) {φ g : ℝ → ℝ} {C : ℝ} (hc : ContinuousOn φ (Icc 0 L))
+    (hs : ∀ u ∈ Ico 0 L, HasDerivWithinAt φ (g u) (Ioi u) u) (lip : ∀ u v, |φ u - φ v| ≤ C * |u - v|) (at0 : ∀ k ≤ m + 1, φ (z k) = 0)
+    (i2 : IntervalIntegrable (fun u => g u ^ 2) volume 0 L) : 0 ≤ ∫ u in 0..L, (g u ^ 2 + (V u - E) / c * φ u ^ 2) := by
+  have hL := hz.pos.le
+  have iJ : IntervalIntegrable (fun u => g u ^ 2 + (V u - E) / c * φ u ^ 2) volume 0 L :=
+    i2.add (((hV.int.sub intervalIntegrable_const).div_const c).mul_continuousOn (by rw [uIcc_of_le hL]; exact hc.fun_pow 2))
+  have hsub : ∀ k ≤ m, Icc (z k) (z (k + 1)) ⊆ Icc 0 L := fun k hk => Icc_subset_Icc (hz.mem (by omega)).1 (hz.mem (by omega)).2
+  have hus : ∀ k ≤ m, uIcc (z k) (z (k + 1)) ⊆ uIcc 0 L := fun k hk => by rw [uIcc_of_le (hz.lt k hk).le, uIcc_of_le hL]; exact hsub k hk
+  have h2 := intervalIntegral.sum_integral_adjacent_intervals (a := z) (n := m + 1) (μ := volume)
+    (f := fun u => g u ^ 2 + (V u - E) / c * φ u ^ 2) fun k hk => iJ.mono_set (hus k (by omega))
+  rw [hz.first, hz.last] at h2
+  rw [← h2]
+  refine Finset.sum_nonneg fun k hk => ?_
+  rw [Finset.mem_range] at hk
+  have hk1 : k ≤ m := by omega
+  exact jacobi hψ hV (hz.mem (by omega)).1 (hz.lt k hk1) (hz.mem (by omega)).2 (hz.zero k (by omega)) (hz.zero (k + 1) (by omega)) (hz.ne k hk1)
+    (hc.mono (hsub k hk1)) (fun u hu => hs u ⟨(hz.mem (by omega)).1.trans hu.1.le, hu.2.trans_le (hz.mem (show k + 1 ≤ m + 1 by omega)).2⟩)
+    lip (at0 k (by omega)) (at0 (k + 1) (by omega)) (i2.mono_set (hus k hk1))
 
 end true
 
@@ -974,19 +1016,21 @@ lemma joined_lip (N : ℕ) (y : ℕ → ℝ) (u v : ℝ) : |joined h N y u - joi
   exact (mul_le_mul_of_nonneg_left (hat_lip hh k u v) (abs_nonneg _)).trans_eq (by ring)
 
 /-- The energy of the straight lines, against the sums over the grid. -/
-lemma line_energy {V : ℝ → ℝ} {v E M : ℝ} (hV : ContinuousOn V (Icc 0 ((n + 1 : ℕ) * h))) (hv : ∀ u ∈ Icc 0 ((n + 1 : ℕ) * h), v ≤ V u)
-    (hM : ConcaveOn ℝ (Icc 0 ((n + 1 : ℕ) * h)) fun u => V u - M / 2 * u ^ 2) {y : ℕ → ℝ} (y0 : y 0 = 0) (y1 : y (n + 1) = 0) :
+lemma line_energy {V : ℝ → ℝ} {v E : ℝ} (hV : Mild ((n + 1 : ℕ) * h) V) (hv : ∀ u ∈ Icc 0 ((n + 1 : ℕ) * h), v ≤ V u)
+    {y : ℕ → ℝ} (y0 : y 0 = 0) (y1 : y (n + 1) = 0) :
     ∫ u in 0..((n + 1 : ℕ) * h), (V u - E) * joined h (n + 1) y u ^ 2
-      ≤ h * (∑ j ∈ Finset.range n, (V ((j + 1 : ℕ) * h) + M * h ^ 2 / 12 - E) * y (j + 1) ^ 2)
+      ≤ (∑ j ∈ Finset.range n, y (j + 1) ^ 2 * ((∫ u in 0..((n + 1 : ℕ) * h), V u * hat h (j + 1) u) - h * E))
         + (E - v) * h / 6 * ∑ j ∈ Finset.range (n + 1), (y (j + 1) - y j) ^ 2 := by
   have hL : (0 : ℝ) ≤ (n + 1 : ℕ) * h := by positivity
-  have cW : ContinuousOn (fun u => V u - E) (Icc 0 ((n + 1 : ℕ) * h)) := hV.sub continuousOn_const
-  have c1 : ContinuousOn (fun u => (V u - E) * joined h (n + 1) y u ^ 2) (Icc 0 ((n + 1 : ℕ) * h)) := cW.fun_mul ((joined_cont _ _ _).fun_pow 2).continuousOn
-  have c2 : ContinuousOn (fun u => (V u - E) * joined h (n + 1) (fun j => y j ^ 2) u) (Icc 0 ((n + 1 : ℕ) * h)) := cW.fun_mul (joined_cont _ _ _).continuousOn
-  have i1 : ∀ j < n + 1, IntervalIntegrable (fun u => (V u - E) * joined h (n + 1) y u ^ 2) volume (j * h) ((j + 1 : ℕ) * h) := fun j hj =>
-    (sub_int hh c1 hj).intervalIntegrable_of_Icc (cell_le hh j)
-  have i2 : ∀ j < n + 1, IntervalIntegrable (fun u => (V u - E) * joined h (n + 1) (fun j => y j ^ 2) u) volume (j * h) ((j + 1 : ℕ) * h) := fun j hj =>
-    (sub_int hh c2 hj).intervalIntegrable_of_Icc (cell_le hh j)
+  have hus : ∀ j < n + 1, uIcc ((j : ℝ) * h) ((j + 1 : ℕ) * h) ⊆ uIcc 0 ((n + 1 : ℕ) * h) := fun j hj => by
+    rw [uIcc_of_le (cell_le hh j), uIcc_of_le hL]; exact cell_sub hh hj
+  have cW : IntervalIntegrable (fun u => V u - E) volume 0 ((n + 1 : ℕ) * h) := hV.int.sub intervalIntegrable_const
+  have c1 : IntervalIntegrable (fun u => (V u - E) * joined h (n + 1) y u ^ 2) volume 0 ((n + 1 : ℕ) * h) :=
+    cW.mul_continuousOn ((joined_cont _ _ _).fun_pow 2).continuousOn
+  have c2 : IntervalIntegrable (fun u => (V u - E) * joined h (n + 1) (fun j => y j ^ 2) u) volume 0 ((n + 1 : ℕ) * h) :=
+    cW.mul_continuousOn (joined_cont _ _ _).continuousOn
+  have i1 := fun j (hj : j < n + 1) => c1.mono_set (hus j hj)
+  have i2 := fun j (hj : j < n + 1) => c2.mono_set (hus j hj)
   have cell : ∀ j ∈ Finset.range (n + 1), ∫ u in (j * h)..((j + 1 : ℕ) * h), (V u - E) * joined h (n + 1) y u ^ 2
       ≤ (∫ u in (j * h)..((j + 1 : ℕ) * h), (V u - E) * joined h (n + 1) (fun j => y j ^ 2) u) + (E - v) * h / 6 * (y (j + 1) - y j) ^ 2 := by
     intro j hj
@@ -1010,25 +1054,29 @@ lemma line_energy {V : ℝ → ℝ} {v E M : ℝ} (hV : ContinuousOn V (Icc 0 ((
   have h1 := Finset.sum_le_sum cell
   rw [Finset.sum_add_distrib, ← Finset.mul_sum, integral_cells i1, integral_cells i2,
     integral_joined hh cW (y := fun j => y j ^ 2) (by simp [y0]) (by simp [y1])] at h1
-  refine h1.trans (add_le_add_left ?_ _ |>.trans_eq' rfl)
-  rw [Finset.mul_sum]
-  refine Finset.sum_le_sum fun j hj => ?_
+  refine h1.trans_eq ?_
+  congr 1
+  refine Finset.sum_congr rfl fun j hj => ?_
   rw [Finset.mem_range] at hj
-  have h2 := hat_potential hh hV hM (show j + 1 < n + 1 by omega)
-  have h3 : ∫ u in 0..((n + 1 : ℕ) * h), (V u - E) * hat h (j + 1) u ≤ h * (V ((j + 1 : ℕ) * h) + M * h ^ 2 / 12 - E) := by
-    simp only [sub_mul]
-    rw [intervalIntegral.integral_sub ((hV.fun_mul (hat_cont _ _).continuousOn).intervalIntegrable_of_Icc hL) (((hat_cont _ _).intervalIntegrable _ _).const_mul _),
-      intervalIntegral.integral_const_mul, hat_mass hh (by omega)]
-    linarith
-  exact (mul_le_mul_of_nonneg_left h3 (sq_nonneg _)).trans_eq (by ring)
+  congr 1
+  simp only [sub_mul]
+  rw [intervalIntegral.integral_sub (hV.int.mul_continuousOn (hat_cont _ _).continuousOn) (((hat_cont _ _).intervalIntegrable _ _).const_mul _),
+    intervalIntegral.integral_const_mul, hat_mass hh (by omega)]
+  ring
 
 end lower
 
-/-- A grid level is a true one or above it, but for the grid: with `K = E - v` it is at least `v + (K - M h² / 12) / (1 + K h² / 6c)`. -/
-theorem level_ge {h c E v M : ℝ} (hh : 0 < h) (hc : 0 < c) {n : ℕ} {V ψ ψ' : ℝ → ℝ} {m : ℕ} {z : ℕ → ℝ} (hψ : Standing ((n + 1 : ℕ) * h) c V E ψ ψ')
-    (hz : Zeros ((n + 1 : ℕ) * h) ψ m z) (hE : v ≤ E) (hV : ContinuousOn V (Icc 0 ((n + 1 : ℕ) * h))) (hv : ∀ u ∈ Icc 0 ((n + 1 : ℕ) * h), v ≤ V u)
-    (hM : ConcaveOn ℝ (Icc 0 ((n + 1 : ℕ) * h)) fun u => V u - M / 2 * u ^ 2) (hm : m < n) :
-    v + (E - v - M * h ^ 2 / 12) / (1 + (E - v) * h ^ 2 / (6 * c)) ≤ level (grid_symm V c h n) ⟨m, hm⟩ := by
+/-- A grid level is a true one or above it, but for the grid: with `K = E - v` it is at least `v + (K - a) / (1 + K h² / 6c)`. `U` is what the
+grid is given for `V` at its points, and `a` is by how much `V`, averaged under the hats, can be above that. This has to hold for grid vectors
+of an energy up to `E` only, if `a ≥ 0`. -/
+theorem level_ge_of {h c E v a : ℝ} (hh : 0 < h) (hc : 0 < c) {n : ℕ} {V U ψ ψ' : ℝ → ℝ} {m : ℕ} {z : ℕ → ℝ} (hψ : Standing ((n + 1 : ℕ) * h) c V E ψ ψ')
+    (hz : Zeros ((n + 1 : ℕ) * h) ψ m z) (hE : v ≤ E) (hV : Mild ((n + 1 : ℕ) * h) V) (hv : ∀ u ∈ Icc 0 ((n + 1 : ℕ) * h), v ≤ V u)
+    (hU : ∀ j < n, v ≤ U ((j + 1 : ℕ) * h))
+    (ha : ∀ y : ℕ → ℝ, y 0 = 0 → y (n + 1) = 0 →
+      (0 ≤ a → c / h ^ 2 * ∑ j ∈ Finset.range (n + 1), (y (j + 1) - y j) ^ 2 ≤ (E - v) * ∑ j ∈ Finset.range n, y (j + 1) ^ 2) →
+      ∑ j ∈ Finset.range n, y (j + 1) ^ 2 * ∫ u in 0..((n + 1 : ℕ) * h), V u * hat h (j + 1) u
+        ≤ h * (∑ j ∈ Finset.range n, U ((j + 1 : ℕ) * h) * y (j + 1) ^ 2 + a * ∑ j ∈ Finset.range n, y (j + 1) ^ 2)) (hm : m < n) :
+    v + (E - v - a) / (1 + (E - v) * h ^ 2 / (6 * c)) ≤ level (grid_symm U c h n) ⟨m, hm⟩ := by
   set N := (n + 1 : ℕ) with hN
   have hL : (0 : ℝ) ≤ (N : ℝ) * h := by positivity
   set κ := (E - v) * h ^ 2 / (6 * c) with hκ
@@ -1072,61 +1120,64 @@ theorem level_ge {h c E v M : ℝ} (hh : 0 < h) (hc : 0 < c) {n : ℕ} {V ψ ψ'
     · obtain ⟨k, rfl⟩ : ∃ k', k = k' + 1 := ⟨k - 1, by omega⟩
       exact congrFun hx ⟨k, by omega⟩
   obtain ⟨iq, eq⟩ := steep_sq hh N y
-  have cJ : ContinuousOn (fun u => (V u - E) / c * joined h N y u ^ 2) (Icc 0 (N * h)) :=
-    ((hV.sub continuousOn_const).div_const c).fun_mul ((joined_cont _ _ _).fun_pow 2).continuousOn
-  have iJ := iq.add (cJ.intervalIntegrable_of_Icc hL)
-  have hus : ∀ k ≤ m, uIcc (z k) (z (k + 1)) ⊆ uIcc 0 (N * h) := fun k hk => by
-    rw [uIcc_of_le (hz.lt k hk).le, uIcc_of_le hL]
-    exact Icc_subset_Icc (hz.mem (by omega)).1 (hz.mem (by omega)).2
-  have h1 : 0 ≤ ∫ u in 0..(N * h), (steep h y u ^ 2 + (V u - E) / c * joined h N y u ^ 2) := by
-    have h2 := intervalIntegral.sum_integral_adjacent_intervals (a := z) (n := m + 1) (μ := volume)
-      (f := fun u => steep h y u ^ 2 + (V u - E) / c * joined h N y u ^ 2) fun k hk => iJ.mono_set (hus k (by omega))
-    rw [hz.first, hz.last] at h2
-    rw [← h2]
-    refine Finset.sum_nonneg fun k hk => ?_
-    rw [Finset.mem_range] at hk
-    have hk1 : k ≤ m := by omega
-    exact jacobi hψ hV (hz.mem (by omega)).1 (hz.lt k hk1) (hz.mem (by omega)).2 (hz.zero k (by omega)) (hz.zero (k + 1) (by omega)) (hz.ne k hk1)
-      (joined_cont _ _ _).continuousOn
-      (fun u hu => steep_slope hh y ⟨(hz.mem (by omega)).1.trans hu.1.le, hu.2.trans_le (hz.mem (show k + 1 ≤ m + 1 by omega)).2⟩)
-      (joined_lip hh N y) (at0 k (by omega)) (at0 (k + 1) (by omega)) (iq.mono_set (hus k hk1))
-  rw [intervalIntegral.integral_add iq (cJ.intervalIntegrable_of_Icc hL), eq] at h1
+  have cJ : IntervalIntegrable (fun u => (V u - E) / c * joined h N y u ^ 2) volume 0 (N * h) :=
+    ((hV.int.sub intervalIntegrable_const).div_const c).mul_continuousOn ((joined_cont _ _ _).fun_pow 2).continuousOn
+  have h1 : 0 ≤ ∫ u in 0..(N * h), (steep h y u ^ 2 + (V u - E) / c * joined h N y u ^ 2) :=
+    jacobi_all hψ hz hV (joined_cont _ _ _).continuousOn (fun u hu => steep_slope hh y hu) (joined_lip hh N y) at0 iq
+  rw [intervalIntegral.integral_add iq cJ, eq] at h1
   have h2 : ∫ u in 0..(N * h), (V u - E) / c * joined h N y u ^ 2 = (∫ u in 0..(N * h), (V u - E) * joined h N y u ^ 2) / c := by
     rw [← intervalIntegral.integral_div]
     exact intervalIntegral.integral_congr fun u _ => by ring
-  have h3 := line_energy (E := E) hh hV hv hM y0 y1
+  have h3 := line_energy (E := E) hh hV hv y0 y1
   rw [h2] at h1
   rw [grid_form, dot_wall]
+  have h5 : v * ∑ j ∈ Finset.range n, y (j + 1) ^ 2 ≤ ∑ j ∈ Finset.range n, U ((j + 1 : ℕ) * h) * y (j + 1) ^ 2 := by
+    rw [Finset.mul_sum]
+    exact Finset.sum_le_sum fun j hj => mul_le_mul_of_nonneg_right (hU j (Finset.mem_range.mp hj)) (sq_nonneg _)
+  have h4 := ha y y0 y1
+  have h40 : ∑ j ∈ Finset.range n, y (j + 1) ^ 2 * ((∫ u in 0..(N * h), V u * hat h (j + 1) u) - h * E)
+      = (∑ j ∈ Finset.range n, y (j + 1) ^ 2 * ∫ u in 0..(N * h), V u * hat h (j + 1) u) - h * E * ∑ j ∈ Finset.range n, y (j + 1) ^ 2 := by
+    rw [Finset.mul_sum, ← Finset.sum_sub_distrib]; exact Finset.sum_congr rfl fun j _ => by ring
+  rw [h40] at h3
   set S := ∑ j ∈ Finset.range (n + 1), (y (j + 1) - y j) ^ 2 with hS
   have hS0 : 0 ≤ S := Finset.sum_nonneg fun _ _ => sq_nonneg _
-  have h4 : ∑ j ∈ Finset.range n, (V ((j + 1 : ℕ) * h) + M * h ^ 2 / 12 - E) * y (j + 1) ^ 2
-      = (∑ j ∈ Finset.range n, V ((j + 1 : ℕ) * h) * y (j + 1) ^ 2) + (M * h ^ 2 / 12 - E) * ∑ j ∈ Finset.range n, y (j + 1) ^ 2 := by
-    rw [Finset.mul_sum, ← Finset.sum_add_distrib]; exact Finset.sum_congr rfl fun j _ => by ring
-  have h5 : v * ∑ j ∈ Finset.range n, y (j + 1) ^ 2 ≤ ∑ j ∈ Finset.range n, V ((j + 1 : ℕ) * h) * y (j + 1) ^ 2 := by
-    rw [Finset.mul_sum]
-    refine Finset.sum_le_sum fun j hj => mul_le_mul_of_nonneg_right (hv _ ?_) (sq_nonneg _)
-    rw [Finset.mem_range] at hj
-    have : ((j + 1 : ℕ) : ℝ) ≤ N := by exact_mod_cast (show j + 1 ≤ N by omega)
-    exact ⟨by positivity, by gcongr⟩
-  rw [h4] at h3
-  set P := ∑ j ∈ Finset.range n, V ((j + 1 : ℕ) * h) * y (j + 1) ^ 2
-  set Q := ∑ j ∈ Finset.range n, y (j + 1) ^ 2
-  -- all of it once more, for one point
-  have h6 : 0 ≤ c / h ^ 2 * S + P + (M * h ^ 2 / 12 - E) * Q + κ * (c / h ^ 2 * S) := by
-    have h7 : 0 ≤ c * S / h + (h * (P + (M * h ^ 2 / 12 - E) * Q) + (E - v) * h / 6 * S) := by
-      have h8 := mul_nonneg hc.le h1
-      have h9 : c * (S / h + (∫ u in 0..(N * h), (V u - E) * joined h N y u ^ 2) / c) = c * S / h + ∫ u in 0..(N * h), (V u - E) * joined h N y u ^ 2 := by
-        field_simp
-      rw [h9] at h8; linarith
-    have h10 : c / h ^ 2 * S + P + (M * h ^ 2 / 12 - E) * Q + κ * (c / h ^ 2 * S)
-        = (c * S / h + (h * (P + (M * h ^ 2 / 12 - E) * Q) + (E - v) * h / 6 * S)) / h := by rw [hκ]; field_simp; ring
-    rw [h10]; exact div_nonneg h7 hh.le
-  have h7 : κ * (c / h ^ 2 * S) ≤ κ * (c / h ^ 2 * S + P - v * Q) := mul_le_mul_of_nonneg_left (by linarith) hκ0
+  set P := ∑ j ∈ Finset.range n, U ((j + 1 : ℕ) * h) * y (j + 1) ^ 2
+  set Q := ∑ j ∈ Finset.range n, y (j + 1) ^ 2 with hQ
+  have hQ0 : 0 ≤ Q := Finset.sum_nonneg fun _ _ => sq_nonneg _
   have h8 : 0 < 1 + κ := by linarith
-  have h9 : (E - v - M * h ^ 2 / 12) * Q ≤ (1 + κ) * (c / h ^ 2 * S + P - v * Q) := by nlinarith
-  have h10 : (E - v - M * h ^ 2 / 12) / (1 + κ) * Q ≤ c / h ^ 2 * S + P - v * Q := by
-    rw [div_mul_eq_mul_div, div_le_iff₀ h8]; linarith
-  linarith
+  suffices h9 : (E - v - a) * Q ≤ (1 + κ) * (c / h ^ 2 * S + P - v * Q) by
+    have h10 : (E - v - a) / (1 + κ) * Q ≤ c / h ^ 2 * S + P - v * Q := by
+      rw [div_mul_eq_mul_div, div_le_iff₀ h8]; linarith
+    linarith
+  by_cases hcase : 0 ≤ a → c / h ^ 2 * S ≤ (E - v) * Q
+  · replace h4 := h4 hcase
+    -- all of it once more, for one point
+    have h6 : 0 ≤ c / h ^ 2 * S + P + (a - E) * Q + κ * (c / h ^ 2 * S) := by
+      have h7 : 0 ≤ c * S / h + (h * (P + (a - E) * Q) + (E - v) * h / 6 * S) := by
+        have h8 := mul_nonneg hc.le h1
+        have h9 : c * (S / h + (∫ u in 0..(N * h), (V u - E) * joined h N y u ^ 2) / c) = c * S / h + ∫ u in 0..(N * h), (V u - E) * joined h N y u ^ 2 := by
+          field_simp
+        rw [h9] at h8; linarith
+      have h10 : c / h ^ 2 * S + P + (a - E) * Q + κ * (c / h ^ 2 * S)
+          = (c * S / h + (h * (P + (a - E) * Q) + (E - v) * h / 6 * S)) / h := by rw [hκ]; field_simp; ring
+      rw [h10]; exact div_nonneg h7 hh.le
+    have h7 : κ * (c / h ^ 2 * S) ≤ κ * (c / h ^ 2 * S + P - v * Q) := mul_le_mul_of_nonneg_left (by linarith) hκ0
+    nlinarith
+  · push Not at hcase
+    have h6 : 0 ≤ κ * (c / h ^ 2 * S + P - v * Q) := mul_nonneg hκ0 (by have : 0 ≤ c / h ^ 2 * S := by positivity
+                                                                        linarith)
+    nlinarith [mul_nonneg hcase.1 hQ0]
+
+/-- The same for a `V` that is given to the grid as it is, and whose `V''` is nowhere above `M`. -/
+theorem level_ge {h c E v M : ℝ} (hh : 0 < h) (hc : 0 < c) {n : ℕ} {V ψ ψ' : ℝ → ℝ} {m : ℕ} {z : ℕ → ℝ} (hψ : Standing ((n + 1 : ℕ) * h) c V E ψ ψ')
+    (hz : Zeros ((n + 1 : ℕ) * h) ψ m z) (hE : v ≤ E) (hV : ContinuousOn V (Icc 0 ((n + 1 : ℕ) * h))) (hv : ∀ u ∈ Icc 0 ((n + 1 : ℕ) * h), v ≤ V u)
+    (hM : ConcaveOn ℝ (Icc 0 ((n + 1 : ℕ) * h)) fun u => V u - M / 2 * u ^ 2) (hm : m < n) :
+    v + (E - v - M * h ^ 2 / 12) / (1 + (E - v) * h ^ 2 / (6 * c)) ≤ level (grid_symm V c h n) ⟨m, hm⟩ := by
+  refine level_ge_of hh hc hψ hz hE (.of_cont (by positivity) hV) hv (fun j hj => hv _ (point_mem hh (by omega))) (fun y _ _ _ => ?_) hm
+  rw [Finset.mul_sum, ← Finset.sum_add_distrib, Finset.mul_sum]
+  refine Finset.sum_le_sum fun j hj => ?_
+  rw [Finset.mem_range] at hj
+  exact (mul_le_mul_of_nonneg_left (hat_potential hh hV hM (show j + 1 < n + 1 by omega)) (sq_nonneg _)).trans_eq (by ring)
 
 /-! ### The grid's levels are not too high -/
 
@@ -1210,7 +1261,7 @@ lemma piece_wave {k : ℕ} (hk : k ≤ m) : Wave L (piece ψ z k) (pieceSlope ψ
     rw [this]; exact hint _ (hψ.cont'.fun_pow 2)
 
 /-- Every piece has the energy of the state. -/
-lemma piece_energy (hc : c ≠ 0) (hV : ContinuousOn V (Icc 0 L)) {k : ℕ} (hk : k ≤ m) :
+lemma piece_energy (hc : c ≠ 0) (hV : Mild L V) {k : ℕ} (hk : k ≤ m) :
     c * (∫ u in 0..L, pieceSlope ψ' z k u ^ 2) + ∫ u in 0..L, V u * piece ψ z k u ^ 2 = E * ∫ u in 0..L, piece ψ z k u ^ 2 := by
   have hw := piece_wave hz hψ hk
   have hL := hz.pos.le
@@ -1219,7 +1270,7 @@ lemma piece_energy (hc : c ≠ 0) (hV : ContinuousOn V (Icc 0 L)) {k : ℕ} (hk 
   have hlt := hz.lt k hk
   have hsub : Icc (z k) (z (k + 1)) ⊆ Icc 0 L := Icc_subset_Icc a.1 b.2
   have j1 : IntervalIntegrable (fun u => c * pieceSlope ψ' z k u ^ 2) volume 0 L := hw.sq.const_mul c
-  have j2 : IntervalIntegrable (fun u => V u * piece ψ z k u ^ 2) volume 0 L := (hV.fun_mul (hw.cont.fun_pow 2)).intervalIntegrable_of_Icc hL
+  have j2 : IntervalIntegrable (fun u => V u * piece ψ z k u ^ 2) volume 0 L := hV.mul hL (hw.cont.fun_pow 2)
   have j3 : IntervalIntegrable (fun u => E * piece ψ z k u ^ 2) volume 0 L := ((hw.cont.fun_pow 2).intervalIntegrable_of_Icc hL).const_mul E
   have j := (j1.add j2).sub j3
   have hus : ∀ {p q}, p ≤ q → 0 ≤ p → q ≤ L → uIcc p q ⊆ uIcc 0 L := fun hpq hp hq => by
@@ -1236,16 +1287,19 @@ lemma piece_energy (hc : c ≠ 0) (hV : ContinuousOn V (Icc 0 L)) {k : ℕ} (hk 
       simp only [piece_after hz hk hu.1.le, pieceSlope, indicator_of_notMem fun h : u ∈ Ico (z k) (z (k + 1)) => absurd h.2 (not_lt.mpr hu.1.le)]
       ring
     have h3 : ∫ u in z k..z (k + 1), (c * pieceSlope ψ' z k u ^ 2 + V u * piece ψ z k u ^ 2 - E * piece ψ z k u ^ 2) = 0 := by
-      have cd : ContinuousOn (fun u => c * (ψ' u * ψ' u + ψ u * ((V u - E) / c * ψ u))) (Icc (z k) (z (k + 1))) :=
-        (continuousOn_const.fun_mul ((hψ.cont'.mul hψ.cont').add (hψ.cont.fun_mul (((hV.sub continuousOn_const).div_const c).mul hψ.cont)))).mono hsub
+      have cd : IntervalIntegrable (fun u => c * (ψ' u * ψ' u + ψ u * ((V u - E) / c * ψ u))) volume 0 L := by
+        have a1 : IntervalIntegrable (fun u => ψ' u * ψ' u) volume 0 L := (hψ.cont'.mul hψ.cont').intervalIntegrable_of_Icc hL
+        have a2 := ((hV.int.sub (intervalIntegrable_const (c := E))).div_const c).mul_continuousOn (g := fun u => ψ u * ψ u)
+          (by rw [uIcc_of_le hL]; exact hψ.cont.mul hψ.cont)
+        exact ((a1.add a2).const_mul c).congr fun u _ => by simp only [Pi.sub_apply]; ring
       rw [intervalIntegral.integral_congr_Ioo_of_le (g := fun u => c * (ψ' u * ψ' u + ψ u * ((V u - E) / c * ψ u))) hlt.le fun u hu => ?_]
-      · rw [intervalIntegral.integral_eq_sub_of_hasDerivAt_of_le (f := fun u => c * (ψ u * ψ' u)) hlt.le
-          ((continuousOn_const.fun_mul (hψ.cont.mul hψ.cont')).mono hsub) (fun u hu => ?_) (cd.intervalIntegrable_of_Icc hlt.le),
+      · rw [intervalIntegral.integral_eq_sub_of_hasDeriv_right_of_le (f := fun u => c * (ψ u * ψ' u)) hlt.le
+          ((continuousOn_const.fun_mul (hψ.cont.mul hψ.cont')).mono hsub) (fun u hu => ?_) (cd.mono_set (hus hlt.le a.1 b.2)),
           hz.zero k (by omega), hz.zero (k + 1) (by omega)]
         · ring
         · have hn : Icc 0 L ∈ nhds u := Icc_mem_nhds (a.1.trans_lt hu.1) (hu.2.trans_le b.2)
           have hu' := hsub (Ioo_subset_Icc_self hu)
-          exact (((hψ.slope u hu').hasDerivAt hn).mul ((hψ.curve u hu').hasDerivAt hn)).const_mul c
+          exact ((((hψ.slope u hu').hasDerivAt hn).hasDerivWithinAt).mul (hψ.curve u ⟨hu'.1, hu.2.trans_le b.2⟩)).const_mul c
       · simp only [piece_in ⟨hu.1.le, hu.2.le⟩, pieceSlope, indicator_of_mem (show u ∈ Ico (z k) (z (k + 1)) from ⟨hu.1.le, hu.2⟩)]
         field_simp; ring
     rw [h1, h2, h3]; ring
@@ -1279,14 +1333,71 @@ lemma pieces_wave (a : Fin (m + 1) → ℝ) :
     rw [h1]
     exact IntervalIntegrable.sum Finset.univ fun k _ => (hw k).sq.const_mul _
 
+omit hψ in
+lemma pieces_norm' (f : Fin (m + 1) → ℝ → ℝ) (a : Fin (m + 1) → ℝ) (hf : ∀ j k, j ≠ k → ∀ u, f j u * f k u = 0)
+    (hi : ∀ k, IntervalIntegrable (fun u => f k u ^ 2) volume 0 L) : ∫ u in 0..L, (∑ k, a k * f k u) ^ 2 = ∑ k, a k ^ 2 * ∫ u in 0..L, f k u ^ 2 := by
+  rw [intervalIntegral.integral_congr fun u _ => sq_sum a (fun k => f k u) fun j k hjk => hf j k hjk u,
+    intervalIntegral.integral_finsetSum fun k _ => (hi k).const_mul _]
+  exact Finset.sum_congr rfl fun k _ => intervalIntegral.integral_const_mul _ _
+
+lemma pieces_norm (a : Fin (m + 1) → ℝ) : ∫ u in 0..L, (∑ k, a k * piece ψ z k u) ^ 2 = ∑ k, a k ^ 2 * ∫ u in 0..L, piece ψ z k u ^ 2 :=
+  pieces_norm' (fun k : Fin (m + 1) => piece ψ z k) a
+    (fun j k hjk u => (pieces_apart (ψ' := ψ') hz (show (j : ℕ) ≤ m by omega) (show (k : ℕ) ≤ m by omega) (fun h => hjk (Fin.ext h)) u).1)
+    fun k => ((piece_cont hz hψ (show (k : ℕ) ≤ m by omega)).fun_pow 2).intervalIntegrable _ _
+
+lemma pieces_pos {a : Fin (m + 1) → ℝ} (ha : a ≠ 0) : 0 < ∫ u in 0..L, (∑ k, a k * piece ψ z k u) ^ 2 := by
+  obtain ⟨k, hak⟩ := Function.ne_iff.mp ha
+  rw [pieces_norm hz hψ]
+  exact Finset.sum_pos' (fun k _ => mul_nonneg (sq_nonneg _) (piece_pos hz hψ (show (k : ℕ) ≤ m by omega)).le)
+    ⟨k, Finset.mem_univ k, mul_pos (pow_two_pos_of_ne_zero hak) (piece_pos hz hψ (show (k : ℕ) ≤ m by omega))⟩
+
+/-- Together they have the energy of the state too, whatever the factors. -/
+lemma pieces_energy (hc : c ≠ 0) (hV : Mild L V) (a : Fin (m + 1) → ℝ) :
+    c * (∫ u in 0..L, (∑ k, a k * pieceSlope ψ' z k u) ^ 2) + ∫ u in 0..L, V u * (∑ k, a k * piece ψ z k u) ^ 2
+      = E * ∫ u in 0..L, (∑ k, a k * piece ψ z k u) ^ 2 := by
+  have hk : ∀ k : Fin (m + 1), (k : ℕ) ≤ m := fun k => by omega
+  have eV : ∫ u in 0..L, V u * (∑ k, a k * piece ψ z k u) ^ 2 = ∑ k, a k ^ 2 * ∫ u in 0..L, V u * piece ψ z k u ^ 2 := by
+    have h1 : ∀ u, V u * (∑ k, a k * piece ψ z k u) ^ 2 = ∑ k : Fin (m + 1), a k ^ 2 * (V u * piece ψ z k u ^ 2) := fun u => by
+      rw [sq_sum a (fun k : Fin (m + 1) => piece ψ z k u) fun j k hjk => (pieces_apart (ψ' := ψ') hz (hk j) (hk k) (fun h => hjk (Fin.ext h)) u).1,
+        Finset.mul_sum]
+      exact Finset.sum_congr rfl fun k _ => by ring
+    simp only [h1]
+    rw [intervalIntegral.integral_finsetSum fun k _ => (hV.mul hz.pos.le ((piece_cont hz hψ (hk k)).fun_pow 2).continuousOn).const_mul _]
+    exact Finset.sum_congr rfl fun k _ => intervalIntegral.integral_const_mul _ _
+  rw [pieces_norm hz hψ, eV, pieces_norm' hz (fun k : Fin (m + 1) => pieceSlope ψ' z k) a
+    (fun j k hjk u => (pieces_apart (ψ := ψ) hz (hk j) (hk k) (fun h => hjk (Fin.ext h)) u).2) (fun k => (piece_wave hz hψ (hk k)).sq),
+    Finset.mul_sum, Finset.mul_sum, ← Finset.sum_add_distrib]
+  refine Finset.sum_congr rfl fun k _ => ?_
+  linear_combination a k ^ 2 * piece_energy hz hψ hc hV (hk k)
+
+/-- A piece is no steeper than the state. -/
+lemma piece_lip : ∃ C, 0 ≤ C ∧ ∀ k ≤ m, ∀ u w, |piece ψ z k u - piece ψ z k w| ≤ C * |u - w| := by
+  obtain ⟨C, hC⟩ := isCompact_Icc.exists_bound_of_continuousOn hψ.cont'
+  have hC0 : 0 ≤ C := (norm_nonneg _).trans (hC 0 ⟨le_rfl, hz.pos.le⟩)
+  refine ⟨C, hC0, fun k hk u w => ?_⟩
+  have h : ∀ u, max (z k) (min u (z (k + 1))) ∈ Icc 0 L := fun u =>
+    ⟨(hz.mem (by omega)).1.trans (le_max_left _ _), max_le (hz.mem (by omega)).2 ((min_le_right _ _).trans (hz.mem (show k + 1 ≤ m + 1 by omega)).2)⟩
+  have h1 := (convex_Icc 0 L).norm_image_sub_le_of_norm_hasDerivWithin_le hψ.slope hC (h w) (h u)
+  rw [Real.norm_eq_abs, Real.norm_eq_abs] at h1
+  refine h1.trans (mul_le_mul_of_nonneg_left ?_ hC0)
+  have h2 := abs_max_sub_max_le_abs (min u (z (k + 1))) (min w (z (k + 1))) (z k)
+  rw [max_comm (z k), max_comm (z k)]
+  refine h2.trans ?_
+  have h3 := abs_min_sub_min_le_max u (z (k + 1)) w (z (k + 1))
+  simpa using h3
+
 end upper
 
-/-- A grid level is a true one or below it, but for the grid: with `K = E - v` it is at most `v + (K + M h² / 8) / (1 - K h² / 6c)`,
-on any grid so fine that `K h² < 6c`. -/
-theorem level_le {h c E v M : ℝ} (hh : 0 < h) (hc : 0 < c) {n : ℕ} {V ψ ψ' : ℝ → ℝ} {m : ℕ} {z : ℕ → ℝ} (hψ : Standing ((n + 1 : ℕ) * h) c V E ψ ψ')
-    (hz : Zeros ((n + 1 : ℕ) * h) ψ m z) (hE : v ≤ E) (hV : ContinuousOn V (Icc 0 ((n + 1 : ℕ) * h))) (hv : ∀ u ∈ Icc 0 ((n + 1 : ℕ) * h), v ≤ V u)
-    (hM0 : 0 ≤ M) (hM : ConcaveOn ℝ (Icc 0 ((n + 1 : ℕ) * h)) fun u => V u - M / 2 * u ^ 2) (hm : m < n) (hfine : (E - v) * h ^ 2 / (6 * c) < 1) :
-    level (grid_symm V c h n) ⟨m, hm⟩ ≤ v + (E - v + M * h ^ 2 / 8) / (1 - (E - v) * h ^ 2 / (6 * c)) := by
+/-- A grid level is a true one or below it, but for the grid: with `K = E - v` it is at most `v + (K + b) / (1 - K h² / 6c)`,
+on any grid so fine that `K h² < 6c`. `U` is what the grid is given for `V`, and `b` is by how much the waves of an energy up to `E` can see its
+values, joined by straight lines, above `V`. -/
+theorem level_le_of {h c E v b : ℝ} (hh : 0 < h) (hc : 0 < c) {n : ℕ} {V U ψ ψ' : ℝ → ℝ} {m : ℕ} {z : ℕ → ℝ} (hψ : Standing ((n + 1 : ℕ) * h) c V E ψ ψ')
+    (hz : Zeros ((n + 1 : ℕ) * h) ψ m z) (hE : v ≤ E) (hV : Mild ((n + 1 : ℕ) * h) V) (hv : ∀ u ∈ Icc 0 ((n + 1 : ℕ) * h), v ≤ V u)
+    (hU : ∀ j ≤ n + 1, v ≤ U ((j : ℕ) * h)) (hb0 : 0 ≤ b)
+    (hb : ∀ φ g : ℝ → ℝ, Wave ((n + 1 : ℕ) * h) φ g → c * (∫ u in 0..((n + 1 : ℕ) * h), g u ^ 2) ≤ (E - v) * ∫ u in 0..((n + 1 : ℕ) * h), φ u ^ 2 →
+      ∫ u in 0..((n + 1 : ℕ) * h), φ u ^ 2 * joined h (n + 1) (fun j => U (j * h)) u
+        ≤ (∫ u in 0..((n + 1 : ℕ) * h), V u * φ u ^ 2) + b * ∫ u in 0..((n + 1 : ℕ) * h), φ u ^ 2) (hm : m < n) (hfine : (E - v) * h ^ 2 / (6 * c) < 1) :
+    level (grid_symm U c h n) ⟨m, hm⟩ ≤ v + (E - v + b) / (1 - (E - v) * h ^ 2 / (6 * c)) := by
   have hL : (0 : ℝ) ≤ (n + 1 : ℕ) * h := by positivity
   set κ := (E - v) * h ^ 2 / (6 * c) with hκ
   have h1κ : 0 < 1 - κ := by linarith
@@ -1321,47 +1432,18 @@ theorem level_le {h c E v M : ℝ} (hh : 0 < h) (hc : 0 < c) {n : ℕ} {V ψ ψ'
         subst this
         rw [wall_end]; simp [mean]
   -- the energy of the pieces together
-  have eF : ∀ a, ∫ u in 0..((n + 1 : ℕ) * h), φ a u ^ 2 = ∑ k, a k ^ 2 * ∫ u in 0..((n + 1 : ℕ) * h), piece ψ z k u ^ 2 := by
-    intro a
-    simp only [φ]
-    rw [intervalIntegral.integral_congr fun u _ => sq_sum a (fun k : Fin (m + 1) => piece ψ z k u) fun j k hjk =>
-      (pieces_apart (ψ' := ψ') hz (hk j) (hk k) (fun h => hjk (Fin.ext h)) u).1,
-      intervalIntegral.integral_finsetSum fun (k : Fin (m + 1)) _ => (((piece_cont hz hψ (hk k)).fun_pow 2).intervalIntegrable _ _).const_mul _]
-    exact Finset.sum_congr rfl fun k _ => intervalIntegral.integral_const_mul _ _
-  have eG : ∀ a, ∫ u in 0..((n + 1 : ℕ) * h), g a u ^ 2 = ∑ k, a k ^ 2 * ∫ u in 0..((n + 1 : ℕ) * h), pieceSlope ψ' z k u ^ 2 := by
-    intro a
-    simp only [g]
-    rw [intervalIntegral.integral_congr fun u _ => sq_sum a (fun k : Fin (m + 1) => pieceSlope ψ' z k u) fun j k hjk =>
-      (pieces_apart (ψ' := ψ') hz (hk j) (hk k) (fun h => hjk (Fin.ext h)) u).2,
-      intervalIntegral.integral_finsetSum fun k _ => (piece_wave hz hψ (hk k)).sq.const_mul _]
-    exact Finset.sum_congr rfl fun k _ => intervalIntegral.integral_const_mul _ _
-  have eV : ∀ a, ∫ u in 0..((n + 1 : ℕ) * h), V u * φ a u ^ 2 = ∑ k, a k ^ 2 * ∫ u in 0..((n + 1 : ℕ) * h), V u * piece ψ z k u ^ 2 := by
-    intro a
-    simp only [φ]
-    have h1 : ∀ u, V u * (∑ k, a k * piece ψ z k u) ^ 2 = ∑ k : Fin (m + 1), a k ^ 2 * (V u * piece ψ z k u ^ 2) := fun u => by
-      rw [sq_sum a (fun k : Fin (m + 1) => piece ψ z k u) fun j k hjk => (pieces_apart (ψ' := ψ') hz (hk j) (hk k) (fun h => hjk (Fin.ext h)) u).1,
-        Finset.mul_sum]
-      exact Finset.sum_congr rfl fun k _ => by ring
-    simp only [h1]
-    rw [intervalIntegral.integral_finsetSum fun k _ => ((hV.fun_mul ((piece_cont hz hψ (hk k)).fun_pow 2).continuousOn).intervalIntegrable_of_Icc hL).const_mul _]
-    exact Finset.sum_congr rfl fun k _ => intervalIntegral.integral_const_mul _ _
   have energy : ∀ a, c * (∫ u in 0..((n + 1 : ℕ) * h), g a u ^ 2) + ∫ u in 0..((n + 1 : ℕ) * h), V u * φ a u ^ 2
-      = E * ∫ u in 0..((n + 1 : ℕ) * h), φ a u ^ 2 := by
-    intro a
-    rw [eF, eG, eV, Finset.mul_sum, Finset.mul_sum, ← Finset.sum_add_distrib]
-    refine Finset.sum_congr rfl fun k _ => ?_
-    linear_combination a k ^ 2 * piece_energy hz hψ hc.ne' hV (hk k)
-  have main : ∀ a, h * (vec a ⬝ᵥ grid V c h n *ᵥ vec a - v * (vec a ⬝ᵥ vec a))
-        ≤ (E - v + M * h ^ 2 / 8) * ∫ u in 0..((n + 1 : ℕ) * h), φ a u ^ 2 ∧
+      = E * ∫ u in 0..((n + 1 : ℕ) * h), φ a u ^ 2 := pieces_energy hz hψ hc.ne' hV
+  have main : ∀ a, h * (vec a ⬝ᵥ grid U c h n *ᵥ vec a - v * (vec a ⬝ᵥ vec a))
+        ≤ (E - v + b) * ∫ u in 0..((n + 1 : ℕ) * h), φ a u ^ 2 ∧
       (1 - κ) * (∫ u in 0..((n + 1 : ℕ) * h), φ a u ^ 2) ≤ h * (vec a ⬝ᵥ vec a) := by
     intro a
     have cφ := (hw a).cont
-    have i1 : IntervalIntegrable (fun u => V u * φ a u ^ 2) volume 0 ((n + 1 : ℕ) * h) := (hV.fun_mul (cφ.fun_pow 2)).intervalIntegrable_of_Icc hL
+    have i1 := hV.mul hL (cφ.fun_pow 2)
     have i2 : IntervalIntegrable (fun u => φ a u ^ 2) volume 0 ((n + 1 : ℕ) * h) := (cφ.fun_pow 2).intervalIntegrable_of_Icc hL
     have h1 := mean_steps hh (hw a)
     have h2 := mean_norm hh (hw a)
-    have h3 := mean_potential hh (hw a) (V := fun u => V u - v) hM0 (fun u hu => sub_nonneg.mpr (hv u hu)) (hV.sub continuousOn_const)
-      ((hM.add (concaveOn_const (-v) (convex_Icc _ _))).congr fun u _ => by simp only [Pi.add_apply]; ring)
+    have h3 := mean_potential hh (hw a) (U := fun j => U ((j : ℕ) * h) - v) fun j hj => sub_nonneg.mpr (hU j hj)
     have h4 : 0 ≤ ∫ u in 0..((n + 1 : ℕ) * h), (V u - v) * φ a u ^ 2 :=
       intervalIntegral.integral_nonneg hL fun u hu => mul_nonneg (sub_nonneg.mpr (hv u hu)) (sq_nonneg _)
     have h5 := energy a
@@ -1374,11 +1456,20 @@ theorem level_le {h c E v M : ℝ} (hh : 0 < h) (hc : 0 < c) {n : ℕ} {V ψ ψ'
     simp only [one_mul] at s3
     rw [grid_form, dot_wall, s1, s2, s3]
     simp only [sub_mul] at h3 h4
-    rw [intervalIntegral.integral_sub i1 (i2.const_mul v), intervalIntegral.integral_const_mul] at h3 h4
-    rw [Finset.sum_sub_distrib, ← Finset.mul_sum] at h3
+    rw [intervalIntegral.integral_sub i1 (i2.const_mul v), intervalIntegral.integral_const_mul] at h4
+    have h30 : ∫ u in 0..((n + 1 : ℕ) * h), φ a u ^ 2 * joined h (n + 1) (fun j => U ((j : ℕ) * h) - v) u
+        = (∫ u in 0..((n + 1 : ℕ) * h), φ a u ^ 2 * joined h (n + 1) (fun j => U ((j : ℕ) * h)) u) - v * ∫ u in 0..((n + 1 : ℕ) * h), φ a u ^ 2 := by
+      rw [← intervalIntegral.integral_const_mul, ← intervalIntegral.integral_sub
+        (((cφ.fun_pow 2).fun_mul (joined_cont _ _ _).continuousOn).intervalIntegrable_of_Icc hL) (i2.const_mul v)]
+      refine intervalIntegral.integral_congr fun u hu => ?_
+      rw [uIcc_of_le hL] at hu
+      obtain ⟨j, hj, huj⟩ := in_some_cell hh hu
+      simp only [joined_cell hh hj _ huj]; ring
+    rw [Finset.sum_sub_distrib, ← Finset.mul_sum, h30] at h3
+    have h31 := hb _ _ (hw a) (by linarith [energy a])
     set S := ∑ j ∈ Finset.range (n + 1), (mean h n (φ a) (j + 1) - mean h n (φ a) j) ^ 2
     set Q := ∑ j ∈ Finset.range n, mean h n (φ a) (j + 1) ^ 2
-    set P := ∑ j ∈ Finset.range n, V ((j + 1 : ℕ) * h) * mean h n (φ a) (j + 1) ^ 2
+    set P := ∑ j ∈ Finset.range n, U ((j + 1 : ℕ) * h) * mean h n (φ a) (j + 1) ^ 2
     set G := ∫ u in 0..((n + 1 : ℕ) * h), g a u ^ 2
     set F := ∫ u in 0..((n + 1 : ℕ) * h), φ a u ^ 2
     constructor
@@ -1393,32 +1484,42 @@ theorem level_le {h c E v M : ℝ} (hh : 0 < h) (hc : 0 < c) {n : ℕ} {V ψ ψ'
         exact mul_le_mul_of_nonneg_left h7 (by positivity)
       linarith
   have hF0 : ∀ a, 0 ≤ ∫ u in 0..((n + 1 : ℕ) * h), φ a u ^ 2 := fun a => intervalIntegral.integral_nonneg hL fun _ _ => sq_nonneg _
-  have hR : 0 ≤ (E - v + M * h ^ 2 / 8) / (1 - κ) := div_nonneg (by have := sub_nonneg.mpr hE; positivity) h1κ.le
+  have hR : 0 ≤ (E - v + b) / (1 - κ) := div_nonneg (by have := sub_nonneg.mpr hE; positivity) h1κ.le
   refine level_le_of_space _ hm vec (fun a ha h0 => ?_) fun a => ?_
-  · obtain ⟨k, hak⟩ := Function.ne_iff.mp ha
-    have h1 : 0 < ∫ u in 0..((n + 1 : ℕ) * h), φ a u ^ 2 := by
-      rw [eF]
-      exact Finset.sum_pos' (fun k _ => mul_nonneg (sq_nonneg _) (piece_pos hz hψ (hk k)).le)
-        ⟨k, Finset.mem_univ k, mul_pos (pow_two_pos_of_ne_zero hak) (piece_pos hz hψ (hk k))⟩
+  · have h1 : 0 < ∫ u in 0..((n + 1 : ℕ) * h), φ a u ^ 2 := pieces_pos hz hψ ha
     have h2 := (main a).2
     rw [h0] at h2
     simp only [dotProduct_zero, mul_zero] at h2
     exact absurd h2 (not_le.mpr (mul_pos h1κ h1))
   · obtain ⟨h1, h2⟩ := main a
-    have h3 : (E - v + M * h ^ 2 / 8) * (∫ u in 0..((n + 1 : ℕ) * h), φ a u ^ 2) ≤ (E - v + M * h ^ 2 / 8) / (1 - κ) * (h * (vec a ⬝ᵥ vec a)) := by
-      rw [show (E - v + M * h ^ 2 / 8) * (∫ u in 0..((n + 1 : ℕ) * h), φ a u ^ 2)
-        = (E - v + M * h ^ 2 / 8) / (1 - κ) * ((1 - κ) * ∫ u in 0..((n + 1 : ℕ) * h), φ a u ^ 2) by field_simp]
+    have h3 : (E - v + b) * (∫ u in 0..((n + 1 : ℕ) * h), φ a u ^ 2) ≤ (E - v + b) / (1 - κ) * (h * (vec a ⬝ᵥ vec a)) := by
+      rw [show (E - v + b) * (∫ u in 0..((n + 1 : ℕ) * h), φ a u ^ 2)
+        = (E - v + b) / (1 - κ) * ((1 - κ) * ∫ u in 0..((n + 1 : ℕ) * h), φ a u ^ 2) by field_simp]
       exact mul_le_mul_of_nonneg_left h2 hR
     have h4 := h1.trans h3
-    have h5 : h * (vec a ⬝ᵥ grid V c h n *ᵥ vec a - v * (vec a ⬝ᵥ vec a)) ≤ h * ((E - v + M * h ^ 2 / 8) / (1 - κ) * (vec a ⬝ᵥ vec a)) := by linarith
+    have h5 : h * (vec a ⬝ᵥ grid U c h n *ᵥ vec a - v * (vec a ⬝ᵥ vec a)) ≤ h * ((E - v + b) / (1 - κ) * (vec a ⬝ᵥ vec a)) := by linarith
     have := le_of_mul_le_mul_left h5 hh
     linarith
+
+/-- The same for a `V` that is given to the grid as it is, and whose `V''` is nowhere above `M`. -/
+theorem level_le {h c E v M : ℝ} (hh : 0 < h) (hc : 0 < c) {n : ℕ} {V ψ ψ' : ℝ → ℝ} {m : ℕ} {z : ℕ → ℝ} (hψ : Standing ((n + 1 : ℕ) * h) c V E ψ ψ')
+    (hz : Zeros ((n + 1 : ℕ) * h) ψ m z) (hE : v ≤ E) (hV : ContinuousOn V (Icc 0 ((n + 1 : ℕ) * h))) (hv : ∀ u ∈ Icc 0 ((n + 1 : ℕ) * h), v ≤ V u)
+    (hM0 : 0 ≤ M) (hM : ConcaveOn ℝ (Icc 0 ((n + 1 : ℕ) * h)) fun u => V u - M / 2 * u ^ 2) (hm : m < n) (hfine : (E - v) * h ^ 2 / (6 * c) < 1) :
+    level (grid_symm V c h n) ⟨m, hm⟩ ≤ v + (E - v + M * h ^ 2 / 8) / (1 - (E - v) * h ^ 2 / (6 * c)) := by
+  have hL : (0 : ℝ) ≤ (n + 1 : ℕ) * h := by positivity
+  refine level_le_of hh hc hψ hz hE (.of_cont hL hV) hv (fun j hj => hv _ (point_mem hh hj)) (by positivity) (fun φ g hφ _ => ?_) hm hfine
+  have c2 := hφ.cont.fun_pow 2
+  rw [← intervalIntegral.integral_const_mul, ← intervalIntegral.integral_add ((hV.fun_mul c2).intervalIntegrable_of_Icc hL) ((c2.intervalIntegrable_of_Icc hL).const_mul _)]
+  refine intervalIntegral.integral_mono_on hL ((c2.fun_mul (joined_cont _ _ _).continuousOn).intervalIntegrable_of_Icc hL)
+    (((hV.fun_mul c2).intervalIntegrable_of_Icc hL).add ((c2.intervalIntegrable_of_Icc hL).const_mul _)) fun u hu => ?_
+  have := mul_le_mul_of_nonneg_left (joined_le hh hM0 hM hu) (sq_nonneg (φ u))
+  linarith
 
 /-! ### Both together -/
 
 /-- No state lies below the potential's lowest value. -/
 lemma floor_le {L c E v : ℝ} (hc : 0 < c) {V ψ ψ' : ℝ → ℝ} {m : ℕ} {z : ℕ → ℝ} (hψ : Standing L c V E ψ ψ') (hz : Zeros L ψ m z)
-    (hV : ContinuousOn V (Icc 0 L)) (hv : ∀ u ∈ Icc 0 L, v ≤ V u) : v ≤ E := by
+    (hV : Mild L V) (hv : ∀ u ∈ Icc 0 L, v ≤ V u) : v ≤ E := by
   have h1 := piece_energy hz hψ hc.ne' hV (Nat.zero_le m)
   have h2 := piece_pos hz hψ (Nat.zero_le m)
   have hw := piece_wave hz hψ (Nat.zero_le m)
@@ -1426,7 +1527,7 @@ lemma floor_le {L c E v : ℝ} (hc : 0 < c) {V ψ ψ' : ℝ → ℝ} {m : ℕ} {
   have h4 : v * (∫ u in 0..L, piece ψ z 0 u ^ 2) ≤ ∫ u in 0..L, V u * piece ψ z 0 u ^ 2 := by
     rw [← intervalIntegral.integral_const_mul]
     exact intervalIntegral.integral_mono_on hz.pos.le (((hw.cont.pow 2).intervalIntegrable_of_Icc hz.pos.le).const_mul v)
-      ((hV.mul (hw.cont.pow 2)).intervalIntegrable_of_Icc hz.pos.le) fun u hu => mul_le_mul_of_nonneg_right (hv u hu) (sq_nonneg _)
+      (hV.mul hz.pos.le (hw.cont.fun_pow 2)) fun u hu => mul_le_mul_of_nonneg_right (hv u hu) (sq_nonneg _)
   have h5 : v * (∫ u in 0..L, piece ψ z 0 u ^ 2) ≤ E * ∫ u in 0..L, piece ψ z 0 u ^ 2 := by nlinarith
   exact le_of_mul_le_mul_right h5 h2
 
@@ -1440,7 +1541,7 @@ theorem grid_error {h c E v M : ℝ} (hh : 0 < h) (hc : 0 < c) {n : ℕ} {V ψ �
       ((E - v) * h ^ 2 / (6 * c) < 1 →
         level (grid_symm V c h n) ⟨s.card, hn⟩ ≤ E + h ^ 2 * ((E - v) ^ 2 / (6 * c) + M / 8) / (1 - (E - v) * h ^ 2 / (6 * c))) := by
   obtain ⟨z, hz⟩ := exists_zeros (by positivity) hψ.left hψ.right s hs
-  have hE := floor_le hc hψ hz hV hv
+  have hE := floor_le hc hψ hz (.of_cont (by positivity) hV) hv
   constructor
   · refine le_trans ?_ (level_ge hh hc hψ hz hE hV hv hM hn)
     set κ := (E - v) * h ^ 2 / (6 * c) with hκ
@@ -1471,30 +1572,53 @@ lemma concave_of_bounded {L M : ℝ} {V V' V'' : ℝ → ℝ} (h1 : ∀ u, HasDe
   have := hM u (interior_subset hu)
   linarith
 
-/-- **More zeros, more energy.** So states with equally many zeros have one energy, and the `i`-th level is that of the states with `i` zeros. -/
-theorem more_zeros {L c v M E E' : ℝ} (hL : 0 < L) (hc : 0 < c) {V ψ ψ' χ χ' : ℝ → ℝ} (hψ : Standing L c V E ψ ψ') (hχ : Standing L c V E' χ χ')
-    (s r : Finset ℝ) (hs : ∀ u, u ∈ s ↔ u ∈ Ioo 0 L ∧ ψ u = 0) (hr : ∀ u, u ∈ r ↔ u ∈ Ioo 0 L ∧ χ u = 0) (hV : ContinuousOn V (Icc 0 L))
-    (hv : ∀ u ∈ Icc 0 L, v ≤ V u) (hM0 : 0 ≤ M) (hM : ConcaveOn ℝ (Icc 0 L) fun u => V u - M / 2 * u ^ 2) (hsr : s.card ≤ r.card) : E ≤ E' := by
-  let h : ℕ → ℝ := fun n => L / (n + 1 : ℕ)
-  have h0 : Filter.Tendsto h Filter.atTop (nhds 0) := by
-    have := tendsto_one_div_add_atTop_nhds_zero_nat (𝕜 := ℝ) |>.const_mul L
-    simpa [h, div_eq_mul_inv] using this
-  have hn : ∀ n : ℕ, ((n + 1 : ℕ) : ℝ) * h n = L := fun n => by simp only [h]; field_simp
-  have t1 : Filter.Tendsto (fun n => E - h n ^ 2 * ((E - v) ^ 2 / (6 * c) + M / 12)) Filter.atTop (nhds E) := by
-    have := ((h0.pow 2).mul_const ((E - v) ^ 2 / (6 * c) + M / 12)).const_sub E
-    simpa using this
-  have t2 : Filter.Tendsto (fun n => (E' - v) * h n ^ 2 / (6 * c)) Filter.atTop (nhds 0) := by
-    have := ((h0.pow 2).const_mul (E' - v)).div_const (6 * c)
-    simpa using this
-  have t3 : Filter.Tendsto (fun n => E' + h n ^ 2 * ((E' - v) ^ 2 / (6 * c) + M / 8) / (1 - (E' - v) * h n ^ 2 / (6 * c))) Filter.atTop (nhds E') := by
-    have := (((h0.pow 2).mul_const ((E' - v) ^ 2 / (6 * c) + M / 8)).div (t2.const_sub 1) (by simp)).const_add E'
-    simpa using this
-  refine le_of_tendsto_of_tendsto t1 t3 ?_
-  filter_upwards [Filter.eventually_gt_atTop r.card, t2.eventually_lt_const one_pos] with n hr' hfine
-  have hpos : 0 < h n := by positivity
-  have a := (grid_error (n := n) (ψ := ψ) (ψ' := ψ') (E := E) hpos hc (by rwa [hn]) s (by rwa [hn]) (by rwa [hn]) (by rwa [hn]) hM0 (by rwa [hn]) (hsr.trans_lt hr')).1
-  have b := (grid_error (n := n) (ψ := χ) (ψ' := χ') (E := E') hpos hc (by rwa [hn]) r (by rwa [hn]) (by rwa [hn]) (by rwa [hn]) hM0 (by rwa [hn]) hr').2 hfine
-  exact a.trans ((level_mono _ (Fin.mk_le_mk.mpr hsr)).trans b)
+/-- **More zeros, no less energy.** So states with equally many zeros have one energy, and the `i`-th level is that of the states with `i` zeros.
+The potential may jump. -/
+theorem more_zeros {L c E E' : ℝ} (hL : 0 < L) (hc : 0 < c) {V ψ ψ' χ χ' : ℝ → ℝ} (hψ : Standing L c V E ψ ψ') (hχ : Standing L c V E' χ χ')
+    (s r : Finset ℝ) (hs : ∀ u, u ∈ s ↔ u ∈ Ioo 0 L ∧ ψ u = 0) (hr : ∀ u, u ∈ r ↔ u ∈ Ioo 0 L ∧ χ u = 0) (hV : Mild L V)
+    (hsr : s.card ≤ r.card) : E ≤ E' := by
+  obtain ⟨z, hz⟩ := exists_zeros hL hψ.left hψ.right s hs
+  obtain ⟨w, hw⟩ := exists_zeros hL hχ.left hχ.right r hr
+  -- cut `χ` at its zeros; some mixture of the pieces is 0 wherever `ψ` is
+  let at' : (Fin (r.card + 1) → ℝ) →ₗ[ℝ] Fin s.card → ℝ :=
+    { toFun := fun a j => ∑ k, a k * piece χ w k (z (j + 1))
+      map_add' := fun a b => by ext j; simp [add_mul, Finset.sum_add_distrib]
+      map_smul' := fun q a => by ext j; simp [Finset.mul_sum, mul_assoc] }
+  obtain ⟨a, ha, ha0⟩ := (Submodule.ne_bot_iff _).mp (LinearMap.ker_ne_bot_of_finrank_lt (f := at')
+    (by rw [Module.finrank_fintype_fun_eq_card, Module.finrank_fintype_fun_eq_card, Fintype.card_fin, Fintype.card_fin]; omega))
+  rw [LinearMap.mem_ker] at ha
+  have hφ := pieces_wave hw hχ a
+  obtain ⟨C, hC0, hC⟩ := piece_lip hw hχ
+  have lip : ∀ u v, |(∑ k, a k * piece χ w k u) - ∑ k, a k * piece χ w k v| ≤ (∑ k, |a k| * C) * |u - v| := fun u v => by
+    rw [← Finset.sum_sub_distrib, Finset.sum_mul]
+    refine (Finset.abs_sum_le_sum_abs _ _).trans (Finset.sum_le_sum fun k _ => ?_)
+    rw [← mul_sub, abs_mul, mul_assoc]
+    exact mul_le_mul_of_nonneg_left (hC k (by omega) u v) (abs_nonneg _)
+  have at0 : ∀ k ≤ s.card + 1, (∑ j, a j * piece χ w j (z k)) = 0 := fun k hk => by
+    rcases Nat.eq_zero_or_pos k with rfl | hk0
+    · rw [hz.first]; exact hφ.left
+    rcases hk.eq_or_lt with rfl | hk1
+    · rw [hz.last]; exact hφ.right
+    · obtain ⟨k, rfl⟩ : ∃ k', k = k' + 1 := ⟨k - 1, by omega⟩
+      exact congrFun ha ⟨k, by omega⟩
+  have h1 := jacobi_all hψ hz hV hφ.cont hφ.slope lip at0 hφ.sq
+  have h2 := pieces_energy hw hχ hc.ne' hV a
+  have h3 := pieces_pos hw hχ ha0
+  have i1 := hV.mul hL.le (hφ.cont.fun_pow 2)
+  have i2 := (hφ.cont.fun_pow 2).intervalIntegrable_of_Icc (μ := volume) hL.le
+  have h4 : ∫ u in 0..L, ((∑ k, a k * pieceSlope χ' w k u) ^ 2 + (V u - E) / c * (∑ k, a k * piece χ w k u) ^ 2)
+      = (E' - E) / c * ∫ u in 0..L, (∑ k, a k * piece χ w k u) ^ 2 := by
+    have h5 : ∀ u, (∑ k, a k * pieceSlope χ' w k u) ^ 2 + (V u - E) / c * (∑ k, a k * piece χ w k u) ^ 2
+        = (∑ k, a k * pieceSlope χ' w k u) ^ 2 + (1 / c * (V u * (∑ k, a k * piece χ w k u) ^ 2) - E / c * (∑ k, a k * piece χ w k u) ^ 2) := fun u => by ring
+    simp only [h5]
+    rw [intervalIntegral.integral_add hφ.sq ((i1.const_mul _).sub (i2.const_mul _)), intervalIntegral.integral_sub (i1.const_mul _) (i2.const_mul _),
+      intervalIntegral.integral_const_mul, intervalIntegral.integral_const_mul]
+    field_simp
+    linarith
+  rw [h4] at h1
+  have h5 := (mul_nonneg_iff_of_pos_right h3).mp h1
+  have := (div_nonneg_iff_of_pos_right hc).mp h5
+  linarith
 
 /-! ### The empty box, exactly -/
 
@@ -1645,7 +1769,8 @@ theorem box_state {L c : ℝ} (hL : 0 < L) (hc : 0 < c) (i : ℕ) :
   constructor
   · set k := ((i : ℝ) + 1) * Real.pi / L with hk
     have d : ∀ u : ℝ, HasDerivAt (fun u => k * u) k u := fun u => ((hasDerivAt_id u).const_mul k).congr_deriv (mul_one k)
-    refine ⟨fun u _ => (((d u).sin).congr_deriv (by ring)).hasDerivWithinAt, fun u _ => ((((d u).cos).const_mul k).congr_deriv ?_).hasDerivWithinAt, by simp, ?_⟩
+    refine ⟨fun u _ => (((d u).sin).congr_deriv (by ring)).hasDerivWithinAt, by fun_prop, fun u _ => ((((d u).cos).const_mul k).congr_deriv ?_).hasDerivWithinAt,
+      by simp, ?_⟩
     · field_simp; ring
     · rw [hk, show ((i : ℝ) + 1) * Real.pi / L * L = (i + 1 : ℕ) * Real.pi by push_cast; field_simp]
       exact Real.sin_nat_mul_pi _
