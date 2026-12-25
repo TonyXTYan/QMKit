@@ -933,17 +933,16 @@ theorem hands_fits (s : Species) (i : Fin 3) (p q a : Vec) (χ ψ : Dirac) :
   · rw [← smul_add, ← one, Matrix.mul_smul, Matrix.mul_one, cur_smul]; ring
   · simp only [Matrix.mul_add, Matrix.mul_sub, Matrix.mul_smul, cur_add, cur_sub, cur_smul]; push_cast; ring
 
-/-- For the W, `left = −(g/√2) V_ij` and `right = 0`, both ways, with the lab's real table; for leptons with 1. -/
+/-- For the W, `left = −g/√2` and `right = 0`, and the wave times `V_ij` where the up-type quark leaves and `V*_ij` where it enters, for any mixing matrix; for leptons with 1. -/
 theorem handsW_fits (i j : Fin 3) (p q a : Vec) (χ ψ : Dirac) :
-    let V := codeCkm.map Complex.ofReal
     let left (mix : ℂ) : ℂ := -(code k).g / r2 * mix
-    Complex.I * cur (slash a * (left (codeCkm i j) • PL + (0 : ℂ) • PR)) χ ψ = Complex.I * three (term k V m .ffW) (enter .dn j p ψ) (leave .up i χ) (inP q a)
-    ∧ Complex.I * cur (slash a * (left (codeCkm i j) • PL + (0 : ℂ) • PR)) χ ψ = Complex.I * three (term k V m .ffW) (enter .up i p ψ) (leave .dn j χ) (inM q a)
+    Complex.I * cur (slash a * (left (V i j) • PL + (0 : ℂ) • PR)) χ ψ = Complex.I * three (term k V m .ffW) (enter .dn j p ψ) (leave .up i χ) (inP q a)
+    ∧ Complex.I * cur (slash a * (left (starRingEnd ℂ (V i j)) • PL + (0 : ℂ) • PR)) χ ψ = Complex.I * three (term k V m .ffW) (enter .up i p ψ) (leave .dn j χ) (inM q a)
     ∧ Complex.I * cur (slash a * (left 1 • PL + (0 : ℂ) • PR)) χ ψ = Complex.I * three (term k V m .ffW) (enter .el i p ψ) (leave .nu i χ) (inP q a)
     ∧ Complex.I * cur (slash a * (left 1 • PL + (0 : ℂ) • PR)) χ ψ = Complex.I * three (term k V m .ffW) (enter .nu i p ψ) (leave .el i χ) (inM q a) := by
-  intro V left
+  intro left
   rw [rule_ffW, rule_ffW', rule_lnW, rule_lnW']
-  simp only [left, V, code, strengths_fit, zero_smul, add_zero, Matrix.mul_smul, cur_smul, Matrix.map_apply, Complex.conj_ofReal, ite_true]
+  simp only [left, code, strengths_fit, zero_smul, add_zero, Matrix.mul_smul, cur_smul, ite_true]
   refine ⟨?_, ?_, ?_, ?_⟩ <;> ring
 
 /-- The branches for matter and Higgs, with `left = −m/v`: a scalar from a row and a column, or the line itself times `i left b`. -/

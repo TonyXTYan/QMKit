@@ -230,6 +230,7 @@ One comparison is meant to differ. The rate of $W$ pairs lies 10 to 25% above th
 ## Where it stops
 
 - Tree diagrams are the lowest order. They are off by some percent, and those with gluons by half or more.
+- An unstable particle inside a diagram has its whole measured width as soon as $q^2 > 0$. It should fade far below the mass, as there is less to fall apart into. For the muon's decay by way of a $W$ this makes the rate too small by $`(\Gamma_W/m_W)^2`$, 0.07%. At the peaks it changes nothing.
 - Light sent out by the beams is left out. At the top of the $Z$ it takes away about a quarter.
 - Quarks and gluons come out as if they were free. The peaks of $`\psi`$ and $`\Upsilon`$ are not in $R$.
 - Three quark lines are a drawing. What holds them together is not worked out, and the numbers for it are measured ones. The dipole is good to some percent, up to a few GeV.
