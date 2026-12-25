@@ -101,6 +101,17 @@ test("masses: only what the symmetry allows, and a field counts above its mass",
   for (const k of ["colour", "weak", "Y"]) near(back.inverse(91.1876)[k], r.inverse(91.1876)[k], 1e-10, "and back down");
 });
 
+test("SO(n) stands for Spin(n), and one bigger group is looked for with index 1 alone", () => {
+  for (const [a, b, spinor] of [["SO(10)", "Spin(10)", "16"], ["SO(3)", "SU(2)", "2"], ["SO(7)", "Spin(7)", "8"]]) {
+    assert.equal(group(a), group(b));
+    assert.equal(representation(a, spinor).dim, Number(spinor));
+  }
+  // 6 and 6bar of SU(6) under diag(U, U, V): the first SU(2) sits there with index 2, so that its Σ T is twice as large.
+  const twice = { group: { A: "SU(2)", B: "SU(2)" }, fermions: { a: { A: "2", copies: 4 }, b: { B: "2", copies: 2 } } };
+  assert.equal(alike(twice), null);
+  assert.equal(`${alike({ ...twice, fermions: { a: { A: "2", copies: 2 }, b: { B: "2", copies: 2 } } }).index}`, "1");
+});
+
 test("the Standard Model's couplings almost meet, those with supersymmetry do", () => {
   const scales = alike(sm).scales;
   const r = run(sm, measured);
