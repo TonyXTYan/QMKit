@@ -29,7 +29,7 @@ z = Array[w, 5];
 sixteen = (# . z/2) & /@ Select[Tuples[{1, -1}, 5], Times @@ # == 1 &];
 check["Spin(10): the 16 has no cube at all, and T = 2 where the 10 has 1", Expand[Total[sixteen^3]] === 0 && Expand[Total[sixteen^2] - 2 Total[Join[z, -z]^2]] === 0];
 (* colour on the first three, weak on the last two, and Y = T3R + (B - L)/2 *)
-hyper = sixteen /. Thread[z -> {-1/3, -1/3, -1/3, 1/2, 1/2}];
+hyper = sixteen /. Thread[z -> {1/3, 1/3, 1/3, -1/2, -1/2}];
 check["its hypercharges are those of one generation and a neutrino that feels nothing",
   Sort[hyper] === Sort[Join[Table[1/6, 6], Table[-2/3, 3], Table[1/3, 3], Table[-1/2, 2], {1, 0}]]];
 
