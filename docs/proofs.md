@@ -92,7 +92,7 @@ For [`qubit`](atoms.md#a-driven-two-level-atom). The [Hamiltonian](https://githu
 - **The arrow:** it turns about $(\Omega\cos\varphi, \Omega\sin\varphi, \Delta)$ at the rate $W$ ([`hasDerivAt_arrow`](https://github.com/TonyXTYan/physlib_QuantumMechanics/blob/6a29ac25dfa680854c4dbc8edb0c095527011028/PhyslibQuantumMechanics/Dynamics/SpinPrecession.lean#L191)).
 - **The frame:** a field that turns gives this Hamiltonian exactly ([`rotating_frame`](https://github.com/TonyXTYan/physlib_QuantumMechanics/blob/6a29ac25dfa680854c4dbc8edb0c095527011028/PhyslibQuantumMechanics/Dynamics/SpinPrecession.lean#L370)). For one that swings along a line it is an approximation, which is not covered.
 
-`ramsey` has no theorem of its own.
+`ramsey` is what `rotate` gives for a pulse, a free turn and a pulse (`ramsey_eq` in [`Frames.lean`](../lean/QMKitChecks/Frames.lean)).
 
 ## Bragg pulses
 
@@ -120,12 +120,15 @@ For [`bell`](interference.md#correlations-no-list-can-hold), and for [the test w
 
 The proof for atoms assumes one pair at a time and ideal pulses on resonance.
 
+`bell.local_correlation` is the mean over an arrow that points anywhere and that each pair carries (`local_eq` in [`Records.lean`](../lean/QMKitChecks/Records.lean)), so no four settings take it past 2 (`local_chsh`).
+
 ## A record of the path
 
 For [`eraser`](interference.md#a-record-of-the-path).
 
 - **Why the fringes go:** the cross term carries the overlap of the two records ([`prob_with_records`](https://github.com/TonyXTYan/physlib_QuantumMechanics/blob/6a29ac25dfa680854c4dbc8edb0c095527011028/PhyslibQuantumMechanics/States/SpinHalf.lean#L357), with $\theta = \pi/2$ and $\varphi = 0$).
 - **Each half:** $P_\pm$ is the chance to find a spin one half up or down along the axis $(\theta, \varphi)$ ([`prob_up_eq_cross_term`](https://github.com/TonyXTYan/physlib_QuantumMechanics/blob/6a29ac25dfa680854c4dbc8edb0c095527011028/PhyslibQuantumMechanics/States/SpinHalf.lean#L218)), if its two amplitudes are $\psi_A(x)/\sqrt2$ and $\psi_B(x)/\sqrt2$, which are equally large at each $x$.
+- **From the slits:** `joint` follows from the waves of the two slits, as Fourier transforms (`slit_wave`, `joint_eq` in [`Records.lean`](../lean/QMKitChecks/Records.lean)), and $V^2 + D^2 \le 1$ (`budget`).
 - **Both halves:** they add up to $P(x)$ whatever the axis is ([`prob_up_add_down`](https://github.com/TonyXTYan/physlib_QuantumMechanics/blob/6a29ac25dfa680854c4dbc8edb0c095527011028/PhyslibQuantumMechanics/States/SpinHalf.lean#L213)).
 
 ## Shor's algorithm
@@ -144,7 +147,7 @@ For [`hom`](interference.md#two-photons-one-mirror).
 
 - **Coincidences:** $`R^2 + T^2 - 2RT\,𝒪`$, with $𝒪 = |\langle\phi_1|\phi_2\rangle|^2$ for pure photons ([`coincProb_product`](https://github.com/TonyXTYan/physlib_QuantumOptics/blob/6ef50b42aed5826a087e0f3103d61974ba6e6799/PhyslibQuantumOptics/LinearOptics/HongOuMandel.lean#L182)) and $\operatorname{Tr}\rho_1\rho_2$ for mixed ones ([`mixedCoincProb_product`](https://github.com/TonyXTYan/physlib_QuantumOptics/blob/6ef50b42aed5826a087e0f3103d61974ba6e6799/PhyslibQuantumOptics/LinearOptics/MixedInputs.lean#L116)).
 
-The theorems are about bosons, whose colour, time and polarisation take finitely many values. The plus sign of fermions and the overlap of Gaussian packets are not covered.
+These theorems are about bosons, whose colour, time and polarisation take finitely many values. In [`Meeting.lean`](../lean/QMKitChecks/Meeting.lean) the same is proved for bosons and fermions in any two states (`coincidence_eq`), with the overlap of two Gaussian packets (`overlap_pure`), and as a mean over jitter where the purity is below 1 (`overlap_jitter`). So is [how often two atoms are found close together](interference.md), blur included (`pairs_eq`, `blur_eq`).
 
 ## A spin one half
 
@@ -158,6 +161,38 @@ For [`spin`](atoms.md#a-big-spin) and `fock` in the [API](../spec/api.md#fock). 
 - **Squeezing:** the closed forms of `spin.twist` for the mean, the least and the most spread, for any number of spins and any angle (`twist_eq` in [`SpinTwist.lean`](../lean/QMKitChecks/SpinTwist.lean)), and `spin.squeezing` for any state (`squeezing_eq`).
 - **The picture on the sphere:** the multipoles of `spin.kernel` solve their difference equation up to the last place and are orthonormal, and the kernel adds up to 1 (`solves`, `orthonormal`, `kernel_sum` in [`SpinKernel.lean`](../lean/QMKitChecks/SpinKernel.lean)).
 - **Number states:** the matrices of `fock` commute or anticommute as they must, for any number of modes. The loops for coherent states give the closed forms, and `lost` is the weight that was cut off. The beam splitter is exact for as many quanta as fit (`modes_commute`, `anticommute`, `coherent_eq`, `lost_tail`, `split_exact` in [`Fock.lean`](../lean/QMKitChecks/Fock.lean)).
+
+## Searching, teleporting, and two ions
+
+For [Grover's search](computing.md), [teleportation](computing.md) and [the gate for two ions](atoms.md), all in the repository.
+
+- **The search:** the code follows two numbers. They are what each step makes of a state with one amplitude for each place (`run_eq`, `amplitudes_eq` in [`Search.lean`](../lean/QMKitChecks/Search.lean)), and no whole number of steps comes nearer to the first top than `best` (`best_nearest`).
+- **Teleportation:** worked out on three qubits, with noise in the shared pair. Each answer has the chance ¼, Bob's qubit has the arrow of `arrows`, and `fix` puts it right (`protocol`, `fixed` in [`Teleport.lean`](../lean/QMKitChecks/Teleport.lean)). Without the answer it tells nothing (`nothing_early`).
+- **Two ions:** each state of the spins pushes the shared motion round a loop. That solves the Schrödinger equation from any coherent state (`moves` in [`Gate.lean`](../lean/QMKitChecks/Gate.lean)), the phase is the area of the loop (`phase_area`), and the plan of `design` ends in the entangled state with certainty if nothing heats (`design_works`).
+- **An atom in a cavity:** `excited` is the chance for light with any amplitudes, and `levels` are all the energies there are (`excited_eq`, `levels_eq` in [`Cavity.lean`](../lean/QMKitChecks/Cavity.lean)).
+
+## Watching an atom, and a slow decay
+
+For `zeno` in the [API](../spec/api.md#zeno).
+
+- **Looks:** `driven` is the chance that every look finds the first state, `population` the chance at the last one. Both go to 1 as the looks get more (`driven_eq`, `population_eq`, `driven_to_one` in [`Watching.lean`](../lean/QMKitChecks/Watching.lean)).
+- **A decay:** `amplitude` is the only solution for an atom that leaks into a band with a Lorentz curve (`amplitude_unique`, `band_shape` in [`Decay.lean`](../lean/QMKitChecks/Decay.lean)). It starts as $1 - (t/t_Z)^2$ and becomes Fermi's exponential for a wide band (`zeno_time_eq`, `golden_limit`).
+- **Watched:** `watched` is the chance over all looks (`watched_eq` in [`WatchedDecay.lean`](../lean/QMKitChecks/WatchedDecay.lean)).
+
+## Phase space, lattices and clouds
+
+- **Wigner's function:** the values of `wigner` add up to $|\psi|^2$ over the momenta, exactly, on the grid (`wigner_density` in [`PhaseSpace.lean`](../lean/QMKitChecks/PhaseSpace.lean)). The closed form of `cat` solves the master equation with loss (`cat_damps`), and its Wigner function, mean and purity are those of that state (`cat_wigner`, `purity_eq`).
+- **Bands of a lattice:** the matrix of `lattice` is the Schrödinger equation on the plane waves that it keeps (`on_waves` in [`Lattice.lean`](../lean/QMKitChecks/Lattice.lean)). Leaving out the others costs the lowest band less than $10^{-18}$ recoil energies at a depth of ten (`cut_off` in [`LatticeBands.lean`](../lean/QMKitChecks/LatticeBands.lean)). `velocity` is the slope of the band (`band_velocity`).
+- **A condensate in a trap:** `polylog` is right to $2\cdot10^{-15}$ (`li_two_near`, `li_three_near` in [`Polylog.lean`](../lean/QMKitChecks/Polylog.lean)). Each equation that `condensate` solves by halving has one root (`fraction_root`, `fugacity_root` in [`Trap.lean`](../lean/QMKitChecks/Trap.lean)), and its pictures add up to the atoms (`core_adds`, `thermal_adds`).
+- **Ghost images:** `joint`, `beam`, `click` and `image` belong to one distribution, and entangled pairs have the least product of widths that there is (`beam_marginal`, `image_eq`, `entangled_pure` in [`Ghost.lean`](../lean/QMKitChecks/Ghost.lean)).
+
+## Parts, frames and units
+
+- **One part of a system:** `density.reduce` and `partial_trace` count every state of the whole once, for any number of parts, and make a state of a state (`covers`, `stays_state` in [`Density.lean`](../lean/QMKitChecks/Density.lean)). The bounds of `purity` and `entropy` hold (`purity_ge`, `entropy_le`).
+- **Seen from a particle:** three changes of [frame](interference.md) give the state back, and no distance between two of the three bodies becomes more or less likely (`change_three`, `distances_kept` in [`Frames.lean`](../lean/QMKitChecks/Frames.lean)).
+- **Walls between points:** sums with `coverage` give integrals exactly for straight lines and to $dx^3$ for $x^2$, wherever the edges fall, if they are two points or more from the ends of the grid (`cover_exact`, `cover_square` in [`Edges.lean`](../lean/QMKitChecks/Edges.lean)).
+- **Units and conventions:** there and back, and through any others, gives the same (`convert_through`, `turn_through`).
+- **Waves that are coupled:** `evolve1d.coupled` keeps the norm and has the same bound on its error as `evolve1d` (`coupled_keeps`, `coupled_error` in [`Coupled.lean`](../lean/QMKitChecks/Coupled.lean)).
 
 ## Watching and steering
 
@@ -173,7 +208,7 @@ They start from the equations for the means and the variances. That those follow
 
 ## A quantum fluid
 
-For [the fluid](quantum-fluid.md) that is stirred and cooled. These proofs are in the repository too, in [`Fluid.lean`](../lean/QMKitChecks/Fluid.lean), [`FluidLoop.lean`](../lean/QMKitChecks/FluidLoop.lean) and [`Camera.lean`](../lean/QMKitChecks/Camera.lean). $\hbar$, $m$ and $gn_0$ are 1 here, as in the guide.
+For [the fluid](quantum-fluid.md) that is stirred and cooled. These proofs are in the repository too, in [`Fluid.lean`](../lean/QMKitChecks/Fluid.lean), [`FluidLoop.lean`](../lean/QMKitChecks/FluidLoop.lean), [`Camera.lean`](../lean/QMKitChecks/Camera.lean) and the files named below. $\hbar$, $m$ and $gn_0$ are 1 here, as in the guide.
 
 - **A step:** it keeps the atoms and can be undone, whatever the beams and the loop do and however high the waves are (`fluidStep_keeps`, `fluidStep_back`).
 - **How long a step may be:** the fluid at rest stays calm as long as $\pi^2 dt/dx^2 + 2\arctan dt < \pi$ (`ripple_calm`, `calm_on_grid`). That is `longestStep`. If a wave of the grid is past the limit, every step makes it higher (`ripple_boils`).
@@ -190,7 +225,11 @@ For [the fluid](quantum-fluid.md) that is stirred and cooled. These proofs are i
 
 - **With a camera:** the gains of `steadyGains` are those at which the filter for a wave that is looked at every $\tau$ stands still, in light of any strength, as long as there is some light and some noise and $\omega\tau$ is no multiple of $\pi$ (`steadyGains_rest`). But for new noise, what the filter has wrong dies out as $\rho^j$ over $j$ looks with a $\rho < 1$: both eigenvalues of what a look does to it have the size $\rho$ (`error_shrinks`). That is so in the long run, and from one look to the next it may grow. So the loop with a camera cools a wave up to the same $\Gamma$ as one that knows the rate (`camera_loop`). For a camera that looks all the time each wave is the watched oscillator of [`feedback`](small-systems.md#steering-an-oscillator) (`camera_gains`).
 
-That no other gains do better is a known theorem about Kalman filters and is not proved here. Sound that fades, the loop that looks now and then and the camera are about the equation of a small wave, $\ddot n = -\omega^2 n - k^2 V$. That it follows from the Gross–Pitaevskii equation is [derived with SymPy](../tests/symbolic/fluid.py), not proved. So are the budget between large and small scales, the spectra at any wave number, the heat of the camera's light and the spectrum of a vortex. The [Wolfram Language](../tests/symbolic/fluid.wls) finds most of these again by other routes. The proofs take it for granted that the equations have a solution, and leave out the greatest depth that the loop's potential may have. What the guide says about vortices that stay and energy that climbs comes from simulations alone.
+- **The best gains:** with other gains, whatever they are at each look, a filter of this kind has no less wrong in the long run, in the density or in its rate (`best_le`, `steady_best` in [`BestGains.lean`](../lean/QMKitChecks/BestGains.lean)).
+- **Where the wave comes from:** for a small wave the Gross–Pitaevskii equation gives $\ddot n = -\omega^2 n - k^2 V$ with Bogoliubov's $\omega$ (`sound` in [`SmallWaves.lean`](../lean/QMKitChecks/SmallWaves.lean)), and a step of the code turns it as `ripple` says (`ripple_is_step`).
+- **The spectra:** what the rings hold and what they miss is known exactly (`rings_miss` in [`Rings.lean`](../lean/QMKitChecks/Rings.lean)), and the vortices of a grid that closes on itself add up to 0 (`turns_cancel`).
+
+The camera's blur is not in it, nor how long a wave stays small. The budget between large and small scales, the spectra at any wave number, the heat of the camera's light and the spectrum of a vortex are [derived with SymPy](../tests/symbolic/fluid.py), not proved. The [Wolfram Language](../tests/symbolic/fluid.wls) finds most of these again by other routes. The proofs take it for granted that the equations have a solution, and leave out the greatest depth that the loop's potential may have. What the guide says about vortices that stay and energy that climbs comes from simulations alone.
 
 ## Energy levels on a grid
 
