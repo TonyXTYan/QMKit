@@ -244,7 +244,8 @@ def test_eigen_gives_every_level_a_state_of_its_own(qm):
     """Two wells with a high wall between them have levels closer than rounding, and in an empty box one falls on the diagonal to the last bit."""
     grid = lambda n: qm.Grid.dirichlet(n, -5.0, 5.0)
     wells = [np.where(np.abs(grid(199).x) < 1.0, wall, 0.0) for wall in (100.0, 400.0, 1e4)]
-    for V, count in [(V, 6) for V in wells] + [(np.zeros(n), n) for n in (1, 2, 3, 4, 5, 7, 40, 41)]:
+    alone = [(np.arange(n) % 2 * wall, (n + 1) // 2) for n in (5, 9, 19) for wall in (1e8, 1e12, 1e16)]       # points shut off from each other
+    for V, count in [(V, 6) for V in wells] + alone + [(np.zeros(n), n) for n in (1, 2, 3, 4, 5, 7, 40, 41)]:
         d = grid(len(V))
         states = np.array(qm.solve1d.eigen(V, d, count=count)["states"])
         assert np.allclose(states @ states.T * d.dx, np.eye(count), rtol=0, atol=1e-12)

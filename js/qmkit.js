@@ -1179,7 +1179,7 @@ function lowest(d, t, count, step = 1) {
       const du = new Float64Array(n - 1).fill(-t);
       const dd = Float64Array.from(d, (x) => x - lam);
       solveTridiagonal(dl, dd, du, v, round);
-      for (const u of near) {
+      for (const u of [...near, ...near]) { // twice, as one pass leaves rounding, which can be most of what is left
         let along = 0;
         for (let j = 0; j < n; j++) along += u[j] * v[j] * step;
         for (let j = 0; j < n; j++) v[j] -= along * u[j];
