@@ -342,14 +342,20 @@ const UP = ["u", "c", "t", "nue", "numu", "nutau"];
 export function checkVertex(id, sample = "e") {
   const v = vertexOf(id);
   const near0 = (x) => abs(x) < 1e-12;
-  const done = (Q, T3, B, L, more = {}) => ({ Q, T3, B, L, ok: near0(Q) && near0(T3) && near0(B) && near0(L), colour: v.conserve.colour, ...more });
+  const done = (Q, T3, B, L, more = {}) => ({
+    Q, T3, B, L, ok: near0(Q) && (T3 == null || near0(T3)) && near0(B) && near0(L), colour: v.conserve.colour, ...more,
+  });
   if (id === "ffW") {
     const F = particleOf(UP.includes(sample) ? sample : (PARTNER[sample] && UP.includes(PARTNER[sample]) ? PARTNER[sample] : "nue"));
     const Fp = particleOf(PARTNER[F.id]);
     // incoming F, incoming F̄′, incoming W⁻: Q_F − Q_F′ − 1, T₃: ½ − (−½) − 1
     return done(F.Q - Fp.Q - 1, F.T3 - Fp.T3 - 1, F.B - Fp.B, F.L - Fp.L, { pair: [F.id, Fp.id] });
   }
-  if (id === "ffg" || id === "qqg" || id === "ffZ" || id === "ffH") {
+  if (["ffH", "WWH", "ZZH", "WWHH", "ZZHH", "HHH", "HHHH"].includes(id)) {
+    // After breaking, the physical Higgs is not the unbroken doublet component, so T₃ is not an additive charge here.
+    return done(0, null, 0, 0);
+  }
+  if (id === "ffg" || id === "qqg" || id === "ffZ") {
     let p = particleOf(sample) ?? particleOf("e");
     if (id === "qqg" && p.kind !== "quark") p = particleOf("u");
     if (id === "ffH" && !(p.mass > 0 && (p.kind === "quark" || p.kind === "lepton"))) p = particleOf("b");
@@ -453,6 +459,38 @@ export function dsigEW(s, theta, fermion, Nc = 1) {
   const c = cos(theta);
   const ang = (1 + c) ** 2 * (C.abs2(Gll) + C.abs2(Grr)) + (1 - c) ** 2 * (C.abs2(Glr) + C.abs2(Grl));
   return ((Nc * ALPHA * ALPHA) / (4 * s)) * (ang / 4) * TO_PB;
+}
+
+function sigmaFromG(s, G, Nc) {
+  const sum = C.abs2(G.Gll) + C.abs2(G.Grr) + C.abs2(G.Glr) + C.abs2(G.Grl);
+  return ((Nc * 4 * PI * ALPHA * ALPHA) / (3 * s)) * (sum / 4) * TO_PB;
+}
+
+function ewGPart(s, fermion, which) {
+  const G = ewG(s, fermion);
+  if (which === "photon") {
+    const q = C.of((-1) * fermion.Q);
+    return { Gll: q, Grr: q, Glr: q, Grl: q };
+  }
+  if (which === "Z") {
+    return {
+      Gll: C.sub(G.Gll, C.of((-1) * fermion.Q)),
+      Grr: C.sub(G.Grr, C.of((-1) * fermion.Q)),
+      Glr: C.sub(G.Glr, C.of((-1) * fermion.Q)),
+      Grl: C.sub(G.Grl, C.of((-1) * fermion.Q)),
+    };
+  }
+  return G;
+}
+
+export function sigmaPhoton(s, fermion, Nc = 1) {
+  if (s <= 0) return 0;
+  return sigmaFromG(s, ewGPart(s, fermion, "photon"), Nc);
+}
+
+export function sigmaZ(s, fermion, Nc = 1) {
+  if (s <= 0) return 0;
+  return sigmaFromG(s, ewGPart(s, fermion, "Z"), Nc);
 }
 
 export function sigmaEW(s, fermion, Nc = 1) {
@@ -696,17 +734,19 @@ export function evaluate({ process, energy, angle, scale }) {
     }
     const num = 2 * PI * integrate((c) => (s > 4 * mu.mass ** 2 ? dsigEW(s, acos(c), mu, 1) : 0), -1, 1, 64);
     const { s: ss, t, u } = mandelstam(s, theta, 0, mu.mass);
-    const zShare = abs(energy - MZ) < 8 ? 0.85 : 1 / (1 + ((s - MZ * MZ) / (MZ * GAMMA_Z)) ** 2);
+    const photon = s > 4 * mu.mass * mu.mass ? sigmaPhoton(s, mu) : 0;
+    const zOnly = s > 4 * mu.mass * mu.mass ? sigmaZ(s, mu) : 0;
     return {
       process, s, t, u, theta, sigma: ew, sigmaQED: qed, dsig, dsigQED: dsigQ, numeric: num,
       analytic: ew, channels: [
-        { id: "s-gamma", name: "s, γ", weight: 1 / (1 + zShare) },
-        { id: "s-Z", name: "s, Z", weight: zShare / (1 + zShare) },
+        { id: "s-gamma", name: "s, γ", note: `${photon.toPrecision(4)} pb, photon alone` },
+        { id: "s-Z", name: "s, Z", note: `${zOnly.toPrecision(4)} pb, Z alone` },
       ],
       curveA, curveS, steps: [
         `s = ${s.toFixed(3)} GeV²,  t = ${t.toFixed(3)} GeV²,  u = ${u.toFixed(3)} GeV²`,
         `QED, massive muons: σ = (4π α² / 3s) β (3 − β²)/2 = ${qed.toPrecision(5)} pb`,
         `γ/Z: σ = (4π α² / 3s) × ¼ Σ |G_ij|² = ${ew.toPrecision(5)} pb`,
+        `Photon alone ${photon.toPrecision(5)} pb, Z alone ${zOnly.toPrecision(5)} pb, interference ${(ew - photon - zOnly).toPrecision(4)} pb`,
         `Gauss–Legendre of ∫ (dσ/dΩ) dΩ = ${num.toPrecision(5)} pb`,
       ],
     };
@@ -727,8 +767,8 @@ export function evaluate({ process, energy, angle, scale }) {
     return {
       process, s, t, u, theta, sigma: numeric, dsig, numeric, analytic: numeric,
       channels: [
-        { id: "s", name: "s", weight: abs(1 / s) / (abs(1 / s) + abs(1 / t)) },
-        { id: "t", name: "t", weight: abs(1 / t) / (abs(1 / s) + abs(1 / t)) },
+        { id: "s", name: "s", note: "annihilation" },
+        { id: "t", name: "t", note: "scattering" },
       ],
       curveA, curveS, steps: [
         `s = ${s.toFixed(3)}, t = ${t.toFixed(3)}, u = ${u.toFixed(3)} GeV²`,
@@ -753,7 +793,7 @@ export function evaluate({ process, energy, angle, scale }) {
     });
     return {
       process, s: (e.mass + k) ** 2 - k ** 2, t: 0, u: 0, theta, sigma: analytic, dsig, numeric, analytic,
-      channels: [{ id: "compton-s", name: "s", weight: 0.5 }, { id: "compton-u", name: "u", weight: 0.5 }],
+      channels: [{ id: "compton-s", name: "s", note: "electron first absorbs" }, { id: "compton-u", name: "u", note: "electron first emits" }],
       curveA, curveS, steps: [
         `k = ${k.toPrecision(4)} GeV,  k′/k = ${(1 / (1 + (k / e.mass) * (1 - cos(theta)))).toPrecision(5)}`,
         `Klein–Nishina dσ/dΩ = ½ rₑ² (k′/k)² (k′/k + k/k′ − sin²θ) = ${dsig.toPrecision(5)} pb/sr`,
@@ -766,18 +806,19 @@ export function evaluate({ process, energy, angle, scale }) {
     const s = energy * energy;
     const { R, rQED, open, alphaS: as } = rRatio(s);
     const sigma = R * sigmaMuMuQED(s, mu.mass);
+    const dsig = R * dsigMuMuQED(s, theta, mu.mass);
     const curveS = Array.from({ length: 90 }, (_, i) => {
       const Ecm = 1 + (i / 89) * 199;
       return [Ecm, rRatio(Ecm * Ecm).R];
     });
     const curveA = Array.from({ length: 81 }, (_, i) => {
       const a = (PI * i) / 80;
-      return [(180 * a) / PI, dsigEW(s, a, particleOf("u"), 3)];
+      return [(180 * a) / PI, R * dsigMuMuQED(s, a, mu.mass)];
     });
     return {
-      process, s, t: 0, u: 0, theta, sigma, dsig: dsigEW(s, theta, particleOf("u"), 3), numeric: sigma, analytic: sigma,
+      process, s, t: 0, u: 0, theta, sigma, dsig, numeric: sigma, analytic: sigma,
       R, rQED, open, alphaS: as,
-      channels: [{ id: "s-gamma", name: "s, γ", weight: 0.7 }, { id: "s-Z", name: "s, Z", weight: 0.3 }],
+      channels: [{ id: "s-qq", name: "s, γ", note: "photon-only parton model" }],
       curveA, curveS, steps: [
         `Open quarks: ${open.join(", ") || "none"}`,
         `R_QED = 3 Σ Q_q² β (3−β²)/2 = ${rQED.toPrecision(5)}`,
@@ -801,7 +842,10 @@ export function evaluate({ process, energy, angle, scale }) {
     return {
       process, s: MH * MH, t: 0, u: 0, theta, sigma: g.width, dsig: 0, numeric: num, analytic: g.A_t[0],
       width: g.width, amp: g.amp, A_W: g.A_W, A_t: g.A_t,
-      channels: [{ id: "Wloop", name: "W loop", weight: 0.82 }, { id: "toploop", name: "t loop", weight: 0.18 }],
+      channels: [
+        { id: "Wloop", name: "W loop", note: `A₁ = ${g.A_W[0].toFixed(3)}` },
+        { id: "toploop", name: "t loop", note: `N_c Q² A_{1/2} = ${(4 / 3 * g.A_t[0]).toFixed(3)}` },
+      ],
       curveA, curveS, steps: [
         `τ_W = m_H² / 4 m_W² = ${g.tauW.toPrecision(5)},  A₁(τ_W) = ${g.A_W[0].toPrecision(5)}`,
         `τ_t = m_H² / 4 m_t² = ${g.tauT.toPrecision(5)},  A_{1/2}(τ_t) = ${g.A_t[0].toPrecision(5)}`,
@@ -818,7 +862,7 @@ export function evaluate({ process, energy, angle, scale }) {
     });
     return {
       process, s: MH * MH, t: 0, u: 0, theta, sigma: width, dsig: 0, numeric: width, analytic: width,
-      channels: [{ id: "tree", name: "tree", weight: 1 }],
+      channels: [{ id: "tree", name: "tree", note: "Yukawa" }],
       curveA: curveS, curveS, steps: [
         `y_b = m_b / v = ${(particleOf("b").mass / VEV).toPrecision(4)}`,
         `β = ${betaOf(MH * MH, particleOf("b").mass).toPrecision(5)}`,
@@ -842,7 +886,7 @@ export function evaluate({ process, energy, angle, scale }) {
     return {
       process, s: q2, t: 0, u: 0, theta, sigma: hat, dsig: 0, numeric, analytic: hat,
       q2, uehling: piUehling(q2, m),
-      channels: [{ id: "loop", name: "e loop", weight: 1 }],
+      channels: [{ id: "loop", name: "e loop", note: "one loop" }],
       curveA, curveS, steps: [
         `q² / mₑ² = ${scale.toPrecision(4)}`,
         `Π̂₂(q²) = −(2α/π) ∫₀¹ dx x(1−x) ln[m² / (m² − x(1−x) q²)]`,
@@ -860,7 +904,7 @@ export function evaluate({ process, energy, angle, scale }) {
   });
   return {
     process: "schwinger", s: 0, t: 0, u: 0, theta, sigma: ae, dsig: 0, numeric: ae, analytic: exact,
-      channels: [{ id: "vertex", name: "vertex", weight: 1 }],
+      channels: [{ id: "vertex", name: "one-loop vertex", note: "internal photon" }],
     curveA, curveS: curveA, steps: [
       `F₂(0) = (α/π) ∫₀¹ x dx`,
       `Gauss–Legendre aₑ = ${ae.toPrecision(8)}`,

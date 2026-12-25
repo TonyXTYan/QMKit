@@ -124,8 +124,11 @@ function vertexDiagram(c, vertex, cx, cy, r, theme, phase, sample) {
     const y = cy + r * sin(a);
     const kind = lg.kind;
     const anti = Boolean(lg.anti);
-    if (anti) leg(c, kind, x, y, cx, cy, theme, phase, true);
-    else leg(c, kind, cx, cy, x, y, theme, phase, false);
+    if (kind === "fermion") {
+      // Fermion flow: the particle arrow enters the vertex, the antiparticle arrow leaves it.
+      if (anti) arrow(c, cx, cy, x, y, theme);
+      else arrow(c, x, y, cx, cy, theme);
+    } else leg(c, kind, cx, cy, x, y, theme, phase, false);
     if (sample !== false) {
       let name = lg.label;
       if (lg.kind === "fermion" && sample) {
@@ -146,11 +149,11 @@ function channelDiagram(c, kind, x, y, w, h, theme, phase, names) {
   const gap = min(36, 0.18 * (x1 - x0));
   if (kind === "s" || kind === "s-gamma" || kind === "s-Z") {
     arrow(c, x0, yt, mx - gap, my, theme);
-    arrow(c, mx - gap, my, x0, yb, theme, true);
+    arrow(c, mx - gap, my, x0, yb, theme);
     if (kind === "s-Z") wave(c, mx - gap, my, mx + gap, my, theme, phase, 3.2, 8);
     else wave(c, mx - gap, my, mx + gap, my, theme, phase, 4.4, 8);
     arrow(c, mx + gap, my, x1, yt, theme);
-    arrow(c, x1, yb, mx + gap, my, theme, true);
+    arrow(c, x1, yb, mx + gap, my, theme);
     disc(c, mx - gap, my, 2.6, theme.strong);
     disc(c, mx + gap, my, 2.6, theme.strong);
     label(c, kind === "s-Z" ? "Z" : "γ", mx, my - 12, theme, 12);
@@ -160,16 +163,22 @@ function channelDiagram(c, kind, x, y, w, h, theme, phase, names) {
       label(c, "μ⁻", x1 + 4, yt - 6, theme, 11, "left");
       label(c, "μ⁺", x1 + 4, yb + 12, theme, 11, "left");
     }
+    if (kind === "s") {
+      label(c, "e⁻", x0 - 4, yt - 6, theme, 11, "right");
+      label(c, "e⁺", x0 - 4, yb + 12, theme, 11, "right");
+      label(c, "e⁻", x1 + 4, yt - 6, theme, 11, "left");
+      label(c, "e⁺", x1 + 4, yb + 12, theme, 11, "left");
+    }
   } else if (kind === "t") {
     arrow(c, x0, yt, x1, yt, theme);
-    arrow(c, x1, yb, x0, yb, theme, true);
+    arrow(c, x1, yb, x0, yb, theme);
     wave(c, mx, yt, mx, yb, theme, phase, 4.2, 8);
     disc(c, mx, yt, 2.6, theme.strong);
     disc(c, mx, yb, 2.6, theme.strong);
     label(c, "γ", mx + 12, my, theme, 12);
   } else if (kind === "u") {
     arrow(c, x0, yt, x1, yb, theme);
-    arrow(c, x1, yt, x0, yb, theme, true);
+    arrow(c, x1, yt, x0, yb, theme);
     wave(c, mx, yt + 10, mx, yb - 10, theme, phase);
   } else if (kind === "compton-s" || kind === "compton-u") {
     arrow(c, x0, yb, mx - 22, my, theme);
@@ -228,19 +237,45 @@ function channelDiagram(c, kind, x, y, w, h, theme, phase, names) {
   } else if (kind === "tree") {
     dash(c, x0, my, mx, my, theme);
     arrow(c, mx, my, x1, yt, theme);
-    arrow(c, x1, yb, mx, my, theme, true);
+    arrow(c, x1, yb, mx, my, theme);
     disc(c, mx, my, 2.6, theme.strong);
     label(c, "H", x0 - 2, my - 8, theme, 12, "right");
     label(c, "b", x1 + 4, yt - 2, theme, 12, "left");
     label(c, "b̄", x1 + 4, yb + 12, theme, 12, "left");
   } else if (kind === "vertex") {
-    arrow(c, x0, my, mx, my, theme);
-    arrow(c, mx, my, x1, my, theme);
-    wave(c, mx, my, mx, yt, theme, phase);
-    disc(c, mx, my, 3.2, theme.strong);
+    const a = [mx - 34, my];
+    const mid = [mx, my];
+    const b = [mx + 34, my];
+    arrow(c, x0, my, a[0], a[1], theme);
+    arrow(c, a[0], a[1], mid[0], mid[1], theme);
+    arrow(c, mid[0], mid[1], b[0], b[1], theme);
+    arrow(c, b[0], b[1], x1, my, theme);
+    const arc = [];
+    for (let i = 0; i <= 28; i++) {
+      const u = i / 28;
+      arc.push([a[0] + (b[0] - a[0]) * u, my - 28 * sin(PI * u)]);
+    }
+    polyline(c, arc, theme.ink, 1.5);
+    wave(c, mid[0], mid[1], mid[0], yt, theme, phase);
+    disc(c, a[0], a[1], 2.6, theme.strong);
+    disc(c, mid[0], mid[1], 2.6, theme.strong);
+    disc(c, b[0], b[1], 2.6, theme.strong);
     label(c, "e⁻", x0 - 4, my - 8, theme, 12, "right");
     label(c, "e⁻", x1 + 4, my - 8, theme, 12, "left");
     label(c, "γ", mx + 10, yt + 4, theme, 12, "left");
+  } else if (kind === "s-qq") {
+    arrow(c, x0, yt, mx - gap, my, theme);
+    arrow(c, mx - gap, my, x0, yb, theme);
+    wave(c, mx - gap, my, mx + gap, my, theme, phase, 4.4, 8);
+    arrow(c, mx + gap, my, x1, yt, theme);
+    arrow(c, x1, yb, mx + gap, my, theme);
+    disc(c, mx - gap, my, 2.6, theme.strong);
+    disc(c, mx + gap, my, 2.6, theme.strong);
+    label(c, "γ", mx, my - 12, theme, 12);
+    label(c, "e⁻", x0 - 4, yt - 6, theme, 11, "right");
+    label(c, "e⁺", x0 - 4, yb + 12, theme, 11, "right");
+    label(c, "q", x1 + 4, yt - 6, theme, 11, "left");
+    label(c, "q̄", x1 + 4, yb + 12, theme, 11, "left");
   }
   c.font = `11px ${SANS}`;
   c.fillStyle = theme.soft;
@@ -290,7 +325,7 @@ function drawParticles(c, { frame, params, w, h, theme }) {
     ["mass", massText(p.mass)],
     ["spin", String(p.spin)],
     ["Q", chargeText(p.Q)],
-    ["T₃ (L)", t3Text(p.T3)],
+    ["T₃ (L)", p.family === "higgs" ? "doublet −1/2" : t3Text(p.T3)],
     ["Y_L", frac(p.YL)],
     ["Y_R", frac(p.YR)],
     ["colour", p.colour],
@@ -362,8 +397,10 @@ function drawVertices(c, { frame, params, w, h, theme, t }) {
     v.factor,
     v.lorentz,
     `coupling ≈ ${v.coupling({ sample: frame.check.pair?.[0] ?? params.particle }).toPrecision(4)}`,
-    `Q ${fmt0(frame.check.Q)}    T₃ ${fmt0(frame.check.T3)}    B ${fmt0(frame.check.B)}    L ${fmt0(frame.check.L)}`,
-    frame.check.ok ? "charges conserved" : "charge mismatch",
+    frame.check.T3 == null
+      ? `Q ${fmt0(frame.check.Q)}    B ${fmt0(frame.check.B)}    L ${fmt0(frame.check.L)}    T₃ not used`
+      : `Q ${fmt0(frame.check.Q)}    T₃ ${fmt0(frame.check.T3)}    B ${fmt0(frame.check.B)}    L ${fmt0(frame.check.L)}`,
+    frame.check.ok ? (frame.check.T3 == null ? "Q, B and L conserved" : "charges conserved") : "charge mismatch",
     `colour: ${frame.check.colour}`,
   ];
   lines.forEach((s, i) => {
@@ -386,7 +423,7 @@ function drawProcesses(c, { frame, params, w, h, theme, t }) {
     c.strokeStyle = theme.line;
     c.lineWidth = 1;
     c.strokeRect(x, top, dw - 10, boxH);
-    channelDiagram(c, ch.id, x, top, dw - 10, boxH, theme, phase, [ch.name, `weight ${ch.weight.toFixed(2)}`]);
+    channelDiagram(c, ch.id, x, top, dw - 10, boxH, theme, phase, [ch.name, ch.note ?? ""]);
   });
   c.font = `12px ${SANS}`;
   c.fillStyle = theme.ink;
@@ -413,8 +450,17 @@ function chart(c, { frame, params, w, h, theme }) {
   c.fillRect(0, 0, w, h);
   const r = frame.result;
   const loop = ["vacuum", "schwinger", "hgg"].includes(params.process) && params.view === "processes";
-  const hadrons = params.view === "processes" && params.process === "hadrons";
-  const series = params.view !== "processes" || hadrons ? r.curveS : r.curveA;
+  const againstEnergy = params.view === "processes" && ["hadrons", "hbb"].includes(params.process);
+  const series = params.view !== "processes" || againstEnergy ? r.curveS : r.curveA;
+  const xName = loop ? "Feynman parameter x"
+    : params.process === "hadrons" ? "√s (GeV)"
+      : params.process === "hbb" ? "m_H (GeV)"
+        : params.view === "processes" && (scatter(params) || params.process === "compton") ? "θ (degrees)"
+          : "x";
+  const yName = loop ? "integrand"
+    : params.process === "hadrons" ? "R"
+      : params.process === "hbb" ? "Γ (MeV)"
+        : "dσ/dΩ (pb/sr)";
   if (!series?.length) {
     label(c, params.view === "processes" ? "" : "Open Processes for the live curves.", w / 2, h / 2, theme, 13);
     return;
@@ -434,8 +480,8 @@ function chart(c, { frame, params, w, h, theme }) {
   const X = (v) => x0 + ((v - xmin) / (xmax - xmin || 1)) * cw;
   const Y = (v) => y0 + ch - ((v - ymin) / (ymax - ymin)) * ch;
   axes(c, theme, [x0, y0, cw, ch], {
-    bottom: { at: X, ticks: even(xmin, xmax), name: loop ? "Feynman parameter x" : params.process === "hadrons" ? "√s (GeV)" : scatter(params) && params.process !== "compton" ? "θ (degrees)" : "x" },
-    left: { at: Y, ticks: even(ymin, ymax), name: loop ? "integrand" : params.process === "hadrons" ? "R" : "dσ/dΩ (pb/sr)" },
+    bottom: { at: X, ticks: even(xmin, xmax), name: xName },
+    left: { at: Y, ticks: even(ymin, ymax), name: yName },
   });
   polyline(c, series.filter((p) => Number.isFinite(p[1])).map(([x, y]) => [X(x), Y(y)]), theme.strong, 1.8);
   if (params.view === "processes" && scatter(params) && params.process !== "hadrons" && r.theta != null) {
@@ -557,7 +603,10 @@ export default define({
     return {
       story: result.steps?.[0] ?? "",
       figure: fig,
-      key: ["vacuum", "schwinger", "hgg"].includes(params.process) ? "The chart is the live Feynman-parameter integrand." : "The chart is dσ/dΩ(θ), or R(√s) for hadrons. The dashed line is the chosen angle.",
+      key: ["vacuum", "schwinger", "hgg"].includes(params.process) ? "The chart is the live Feynman-parameter integrand."
+        : params.process === "hadrons" ? "The chart is the photon-only R-ratio against √s."
+          : params.process === "hbb" ? "The chart is Γ(H → b b̄) against the Higgs mass."
+            : "The chart is dσ/dΩ(θ). The dashed line is the chosen angle.",
       rows: (result.steps ?? []).slice(1).map((s, i) => [`Step ${i + 2}`, s]),
     };
   },
@@ -565,8 +614,8 @@ export default define({
     ["What is computed", "The seventeen particles of the Standard Model with PDG 2024 central masses; the interaction vertices of QED, QCD, the electroweak charged and neutral currents, gauge self-couplings, Yukawa couplings and the Higgs potential; and, for a handful of flagship processes, the tree-level or one-loop amplitude, the spin-averaged |M|² in Mandelstam variables, a Gauss–Legendre phase-space integral, and the leftover Feynman-parameter integrals of the one-loop diagrams."],
     ["Units and couplings", `ħ = c = 1 and energies are in GeV. α = 1/137.035999177, α_s(m_Z) = 0.1180, G_F = 1.1663788×10⁻⁵ GeV⁻². The weak angle is the on-shell one, sin²θ_W = 1 − m_W²/m_Z² = ${SW2.toFixed(5)}, with m_W = ${MW} GeV and m_Z = ${MZ} GeV. Cross sections are in picobarn, using (ħc)² = 0.3893793721 GeV² mb.`],
     ["Feynman rules", "A fermion of charge Q has vertex −i e Q γ^μ. The charged current is left-handed, with CKM mixing for quarks. The Z coupling is −i (g/cos θ_W) γ^μ (g_V − g_A γ⁵) with g_V = T₃/2 − Q sin²θ_W and g_A = T₃/2. Gluon vertices carry T^a or f^{abc}. Higgs couplings are m_f/v, 2 m_W²/v and 2 m_Z²/v."],
-    ["Processes", "e⁺e⁻ → μ⁺μ⁻ includes γ/Z interference and the Z width. Bhabha scattering is s- plus t-channel QED, with the forward peak cut at |cos θ| < 0.95 for the integral. Compton scattering is the Klein–Nishina formula in the electron rest frame. The R-ratio counts open quarks with a velocity factor and a 1 + α_s/π correction. H → γγ is the one-loop W and fermion amplitude of Djouadi; H → b b̄ is tree-level. Vacuum polarisation is Peskin’s on-shell Π̂₂(q²). Schwinger’s aₑ is the leftover integral (α/π) ∫ x dx."],
-    ["Checks", "Away from the Z, σ(e⁺e⁻ → μ⁺μ⁻) meets 4π α² / 3s. The Z-pole cross section is of order 2 nb. Bhabha at 90° is 2.25 α²/s. Klein–Nishina meets Thomson as k → 0. The H → γγ width is 9.23 keV with W, t and b loops, and the Feynman-parameter form of A_{1/2} matches the analytic loop function. Schwinger’s integral returns α/(2π). Vacuum polarisation meets the Uehling limit −(α/15π) q²/m². Every listed vertex conserves Q, T₃, B and L with the assignment of legs used here."],
+    ["Processes", "e⁺e⁻ → μ⁺μ⁻ includes γ/Z interference and the Z width. The cards show the photon-only cross section, the Z-only cross section, and the coherent total, not positive channel probabilities. Bhabha scattering is s- plus t-channel QED, with the forward peak cut at |cos θ| < 0.95 for the integral. Compton scattering is the Klein–Nishina formula in the electron rest frame. The R-ratio is the photon-only parton model: open quarks with a velocity factor and a 1 + α_s/π correction, not the Z-pole hadronic rate. H → γγ is the one-loop W and fermion amplitude of Djouadi, with the interfering amplitudes shown; H → b b̄ is tree-level. Vacuum polarisation is Peskin’s on-shell Π̂₂(q²). Schwinger’s aₑ is the one-loop vertex, drawn as that loop, whose leftover integral is (α/π) ∫ x dx."],
+    ["Checks", "Away from the Z, σ(e⁺e⁻ → μ⁺μ⁻) meets 4π α² / 3s. The Z-pole cross section is of order 2 nb. Bhabha at 90° is 2.25 α²/s. Klein–Nishina meets Thomson as k → 0. The H → γγ width is 9.23 keV with W, t and b loops, and the Feynman-parameter form of A_{1/2} matches the analytic loop function. Schwinger’s integral returns α/(2π). Vacuum polarisation meets the Uehling limit −(α/15π) q²/m². Gauge and Yukawa vertices conserve Q, B and L. T₃ is checked only where it is still a charge of the unbroken theory: the physical Higgs is not assigned a conserved T₃."],
     ["Where it stops being right", "Tree-level amplitudes, plus one-loop QED vacuum polarisation, the Schwinger vertex, and the leading H → γγ loops. No parton showers, no hadronisation, no neutrino masses, no CKM in the plotted rates except as a vertex factor, no two-loop running of α, and no electroweak radiative corrections beyond the Z width in the propagator. Quark masses are PDG values and are not run to the Higgs scale, so Γ(H → b b̄) is larger than the Standard Model width that uses m_b(m_H). The R-ratio is not a substitute for a hadronic cross-section measurement near resonances."],
     ["Where to read more", "Particle Data Group, Review of Particle Physics (2024). M. E. Peskin and D. V. Schroeder, An Introduction to Quantum Field Theory. A. Djouadi, Physics Reports 457, 1 (2008), for H → γγ."],
   ],

@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import demo, { Model } from "../../../demos/standard-model.js";
 import {
   ALPHA, MH, MZ, PARTICLES, SW2, VERTICES, VEV, Ahalf, AhalfFromIntegral, Aone, betaOf, checkVertex, dsigBhabha, dsigEW,
-  evaluate, gellMannNishijima, gammaHff, gammaHgg, integrate, particleOf, piHatReal, piUehling, rRatio, schwingerAe,
+  dsigMuMuQED, evaluate, gellMannNishijima, gammaHff, gammaHgg, integrate, particleOf, piHatReal, piUehling, rRatio, schwingerAe,
   schwingerExact, sigmaEW, sigmaKleinNishina, sigmaMuMuQED, thomson,
 } from "../../../demos/parts/qft.js";
 import { defaults, settle } from "../../../demos/kit/define.js";
@@ -121,6 +121,14 @@ test("the lab is deterministic, and every view says something sound", () => {
   assert.ok(had.curveS.every(([, R]) => R < 20), "R stays of order a few");
   assert.deepEqual(checkVertex("ffW", "e").pair, ["nue", "e"]);
   assert.deepEqual(evaluate({ process: "compton", energy: 0.01, angle: 90, scale: -1 }).channels.map((c) => c.id), ["compton-s", "compton-u"]);
+  const pole = evaluate({ process: "mumu", energy: MZ, angle: 90, scale: -1 });
+  near(pole.sigma, pole.numeric, 1e-6 * pole.sigma, "total matches the phase-space integral");
+  assert.ok(pole.channels.every((c) => c.note && !("weight" in c)));
+  const hadrons = evaluate({ process: "hadrons", energy: 20, angle: 90, scale: -1 });
+  const integrated = 2 * PI * integrate((c) => hadrons.R * dsigMuMuQED(400, Math.acos(c)), -1, 1, 32);
+  near(integrated, hadrons.sigma, 0.02 * hadrons.sigma, "hadron total and differential use the same photon-only model");
+  assert.equal(checkVertex("HHH").T3, null);
+  assert.equal(evaluate({ process: "hbb", energy: 125, angle: 90, scale: -1 }).curveS[0][0], 20);
   assert.ok(own.view === "particles");
   assert.ok(betaOf(100, 4) > 0);
   assert.ok(cos(0) === 1);
