@@ -31,9 +31,12 @@ function limitsAt(cutoff) {
 let floor = null;
 const floorLine = () => (floor ??= ALONG.map((x) => log10(weakest(10 ** x))));
 
+/** The settings with both lengths in metres. On their sliders they are in µm and nm. */
+const inMetres = (p) => ({ ...p, apart: p.apart / 1e6, rc: p.rc / 1e9 });
 const lossOf = (p) => perRate({ ...p, time: p.flight });
 /** What is left of the fringes, by the gas alone and with the collapse as well. */
-export function contrasts(p) {
+export const contrasts = (settings) => left(inMetres(settings));
+function left(p) {
   const gas = exp(-collisions(radiusOf(p.mass, p.density), p.gas) * p.flight);
   return { quantum: gas, collapse: gas * exp(-p.rate * lossOf(p)) };
 }
@@ -47,9 +50,10 @@ export class Flights {
     this.set(p);
   }
   /** The particles that have landed keep their luck, so a change of settings moves each dot to where the same luck would have put it. */
-  set(p) {
-    this.p = p;
-    this.now = contrasts(p);
+  set(settings) {
+    const p = inMetres(settings);
+    this.p = settings;
+    this.now = left(p);
     this.places = { quantum: [], collapse: [] };
     this.dots = { quantum: [], collapse: [] };
     this.#land();
@@ -151,7 +155,7 @@ function story(f, p) {
 }
 
 // --- the lab ------------------------------------------------------------------------------------------------------------------------------
-const flown = (it) => ({ mass: +it.mass.toPrecision(3), density: it.density, flight: +it.time.toPrecision(3), apart: +it.apart.toPrecision(3), gas: 1e-10 });
+const flown = (it) => ({ mass: +it.mass.toPrecision(3), density: it.density, flight: +it.time.toPrecision(3), apart: +(it.apart * 1e6).toPrecision(3), gas: 1e-10 });
 const typed = { exact: true, log: true };
 
 export default define({
@@ -163,20 +167,20 @@ export default define({
   params: {
     mass: range("Mass of each particle", [1, 1e12, 1], 1e8, { ...typed, text: heavy, unit: "u" }),
     flight: range("Time in flight", [1e-3, 1000, 1e-3], 1, { ...typed, text: lasts, unit: "s" }),
-    apart: range("The two paths, apart by up to", [1e-9, 1e-2, 1e-9], 1e-6, { ...typed, text: long, unit: "m" }),
+    apart: range("The two paths, apart by up to", [1e-3, 1e4, 1e-3], 1, { ...typed, text: (v) => long(v / 1e6), unit: "µm" }),
     rate: range("Rate of the collapse, λ", [1e-20, 1e-4, 1e-20], 1e-16, { ...typed, text: (v) => `${sci(v)} a second`, unit: "s⁻¹" }),
-    rc: range("Length of the collapse, r_C", [1e-8, 1e-2, 1e-8], 1e-7, { ...typed, text: long, unit: "m" }),
+    rc: range("Length of the collapse, r_C", [10, 1e7, 1], 100, { ...typed, text: (v) => long(v / 1e9), unit: "nm" }),
     noise: choice("The noise behind it", [["white", "White: every frequency alike"], ["cut", "Fades above a cutoff"]], "white"),
     cutoff: range("Cutoff of the noise", [1e10, 1e20, 1e10], 1e12, { log: true, text: often, when: (p) => p.noise === "cut" }),
     gas: range("Gas left in the chamber", [1e-17, 1e-6, 1e-17], 1e-15, { log: true, text: (v) => `${sci(v)} mbar` }),
     density: range("Density of the particles", [500, 20000, 1], 2200, { advanced: true, ...typed, text: (v) => `${count(round(v))} kg/m³`, unit: "kg/m³", note: "Silica glass has 2,200. For a given mass it sets the size, which matters once a particle is larger than r_C." }),
   },
   presets: {
-    "The collapse as first proposed": { rate: 1e-16, rc: 1e-7 },
-    "The stronger one, after Adler": { rate: 1e-8, rc: 1e-7 },
+    "The collapse as first proposed": { rate: 1e-16, rc: 100 },
+    "The stronger one, after Adler": { rate: 1e-8, rc: 100 },
     "Rubidium atoms, flown in 2026": flown(RUBIDIUM),
     "Sodium clusters, the record of 2026": flown(SODIUM),
-    "A glass bead, flown by nobody yet": { mass: 1e9, density: 2200, flight: 100, apart: 1e-7, gas: 1e-17 },
+    "A glass bead, flown by nobody yet": { mass: 1e9, density: 2200, flight: 100, apart: 0.1, gas: 1e-17 },
   },
   clock: { unit: "particles", step: 100, pace: (_, run) => 80 + 0.12 * run.t, rest: null },
   still: 1500,
@@ -270,7 +274,7 @@ function pick({ x, y }, { w, h, room }, view, held = false) {
   const [u, v] = [(x - m.x) / m.w, (m.y + m.h - y) / m.h];
   if (!held && !(u >= 0 && u <= 1 && v >= 0 && v <= 1)) return false;
   const inside = (s) => min(max(s, 0), 1);
-  view.set({ rc: near(10 ** (MAP.x[0] + inside(u) * (MAP.x[1] - MAP.x[0]))), rate: near(10 ** (MAP.y[0] + inside(v) * (MAP.y[1] - MAP.y[0]))) });
+  view.set({ rc: near(10 ** (9 + MAP.x[0] + inside(u) * (MAP.x[1] - MAP.x[0]))), rate: near(10 ** (MAP.y[0] + inside(v) * (MAP.y[1] - MAP.y[0]))) });
 }
 
 function draw(c, state) {
@@ -388,7 +392,7 @@ function drawMap(c, m, { frame: f, params: p, theme, w: all }, tint) {
   if (level > 0) {
     c.textAlign = "center";
     c.fillStyle = theme.soft;
-    c.fillText("too weak to matter", X(-5), Y(-19.75) - 2);
+    c.fillText("too weak to matter", max(X(-7.1), left + 6 + c.measureText("too weak to matter").width / 2), Y(-19.4));
     c.fillText("not ruled out", X(-4.9), Y(-17.6));
   }
 
@@ -396,9 +400,11 @@ function drawMap(c, m, { frame: f, params: p, theme, w: all }, tint) {
   const [rate, rc] = PROPOSED.grw;
   disc(c, X(log10(rc)), Y(log10(rate)), 3.5, theme.strong);
   if (level > 0) {
+    const words = "first proposal";
+    const [x, y] = [X(log10(rc)) - 14 - c.measureText(words).width, Y(log10(rate))];
     c.textAlign = "left";
     c.fillStyle = theme.ink;
-    c.fillText("first proposal", X(log10(rc)) + 14, Y(log10(rate)) + 14);
+    c.fillText(words, max(x, left + 5), x < left + 5 ? y - 15 : y + 4);
   }
   for (const [value, length, either] of PROPOSED.adler) {
     const [x, y] = [X(log10(length)), log10(value)];
@@ -406,7 +412,7 @@ function drawMap(c, m, { frame: f, params: p, theme, w: all }, tint) {
     disc(c, x, Y(y), 3, theme.strong);
   }
   if (level > 1) c.fillText("Adler", X(-6) + 7, Y(-5.4));
-  const [px, py] = [X(log10(p.rc)), Y(log10(p.rate))];
+  const [px, py] = [X(log10(p.rc) - 9), Y(log10(p.rate))];
   for (const [style, width] of [[theme.paper, 6], [tint, 2.5]]) {
     polyline(c, [[max(px - 11, left), py], [min(px + 11, right), py]], style, width);
     polyline(c, [[px, max(py - 11, top)], [px, min(py + 11, bottom)]], style, width);

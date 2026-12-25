@@ -191,7 +191,7 @@ test("a press on the map picks what is there", () => {
   assert.equal(hand.down({ x: 20, y: 20 }, state, view), false);
   assert.equal(got, null);
   hand.down({ x: 980, y: 20 }, state, view);
-  assert.ok(got.rc > 10 ** (MAP.x[1] - 0.2) && got.rate > 10 ** (MAP.y[1] - 0.4), JSON.stringify(got));
+  assert.ok(got.rc > 10 ** (9 + MAP.x[1] - 0.2) && got.rate > 10 ** (MAP.y[1] - 0.4), JSON.stringify(got));
   hand.key("ArrowUp", state, view);
   near(got.rate, 1.6e-16, 0.01);
   assert.equal(hand.key("a", state, view), false);
