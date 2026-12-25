@@ -338,6 +338,15 @@ test("nothing lies on top of anything else in any preset, on a laptop and on a p
   }
 });
 
+test("the words say what larger kinds of matter count, as the numbers do", () => {
+  const j = U.judge(U.opened(JSON.stringify({ group: { weak: "SU(2)", Y: "U(1)" }, fermions: { p: { weak: "6" }, t: { weak: "3", Y: 1 } } })));
+  const of = (kind) => j.conditions.find((c) => c.kind === kind);
+  assert.deepEqual(of("global").shares.map((s) => s.value), [35, 4], "twice the index");
+  assert.deepEqual(of("mixed").shares.map((s) => s.value), [2], "the charge times the index");
+  assert.match(U.verdict(j).why, /^The weak force counts 39, with its smallest kind of matter as 1/);
+  assert.match(U.WEIGHS.global(["weak"]), /a larger one twice its index T/);
+  assert.match(U.WEIGHS.mixed(["weak", "Y"]), /its charge Y times its index T/);
+});
 test("a group is the same by each of its names in a file", () => {
   const other = { "SO(10)": ["Spin(10)", "so( 10 )", "SO10"], "SU(5)": ["su 5"], "SU(4)": ["SO(6)", "Spin(6)"], "SU(3)": ["SU3"], "SU(2)": ["Sp(2)", "SO(3)", "Spin(3)"], "U(1)": ["u1", "U (1)"] };
   for (const id of ["ours", "mirror", "patisalam", "georgi", "ten"]) {

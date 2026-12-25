@@ -377,11 +377,11 @@ const LABEL = {
 };
 /** What each kind of scale weighs, in a sentence. */
 export const WEIGHS = {
-  cubic: ([a]) => `Three bosons of the ${forceOf(a).words} at the corners of a triangle of matter. Each field weighs its A, 1 for the smallest kind and −1 for its mirror image.`,
-  mixed: ([a, b]) => `Two bosons of the ${forceOf(a).words} and one of ${b === "Y" ? "hypercharge" : forceOf(b).short}. Each field that feels the ${forceOf(a).words} weighs its charge ${forceOf(b).short}.`,
+  cubic: ([a]) => `Three bosons of the ${forceOf(a).words} at the corners of a triangle of matter. Each field weighs its A: 1 for the smallest kind, −1 for its mirror image, and another number for each larger kind.`,
+  mixed: ([a, b]) => `Two bosons of the ${forceOf(a).words} and one of ${b === "Y" ? "hypercharge" : forceOf(b).short}. Each field weighs its charge ${forceOf(b).short} times its index T for the ${forceOf(a).words}: ½ for a doublet or a triplet, and more for larger kinds.`,
   charges: (all) => `Three bosons that feel charges. Each state weighs ${all.map((f) => forceOf(f).short).join(" × ")}.`,
   gravity: ([a]) => `One boson and two gravitons. Each state weighs its charge ${forceOf(a).short}.`,
-  global: ([a]) => `Each doublet of the ${forceOf(a).words} counts once, and the number has to be even. No triangle shows this one: Witten found it in 1982.`,
+  global: ([a]) => `Each field of the smallest kind that feels the ${forceOf(a).words} counts 1, for SU(2) a doublet, and a larger one twice its index T. The number has to be even. No triangle shows this one: Witten found it in 1982.`,
 };
 
 /** Everything that the pictures and the panel say about a universe, as plain data. */
@@ -453,9 +453,10 @@ function paired({ fermions }) {
 const NUMBERS = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"];
 export const number = (n) => NUMBERS[n] ?? String(n);
 /** Why one scale tips. */
-function because({ kind, factors: [a, b], sum }) {
+function because({ kind, factors: [a, b], sum, shares }, { fields }) {
   const f = forceOf(a).words;
-  if (kind === "global") return `the ${f} counts ${sum} doublets, and it can only have an even number`;
+  const doublets = () => shares.every((s) => fields.find((it) => it.id === s.field).reps.some((r) => r.force === a && r.dim === 2));
+  if (kind === "global") return `the ${f} counts ${sum}${doublets() ? " doublets" : ", with its smallest kind of matter as 1"}, and it can only have an even number`;
   if (kind === "cubic") return `for the ${f} matter and its mirror image don't balance: ${sum} is left over`;
   if (kind === "gravity") return `the charges ${forceOf(a).short} of all states add up to ${sum}, and gravity needs 0`;
   if (kind === "mixed") return `the charges ${forceOf(b).short} of all that feels the ${f} leave ${sum}, and need 0`;
@@ -472,7 +473,7 @@ export function verdict(j) {
   }
   const first = tipped.find((c) => c.kind !== "charges") ?? tipped[0];
   const more = tipped.length - 1;
-  return { short: "This universe can't exist", why: `${capital(because(first))}.${more ? ` ${capital(number(more))} more ${more === 1 ? "scale tips" : "scales tip"} too.` : ""}` };
+  return { short: "This universe can't exist", why: `${capital(because(first, j))}.${more ? ` ${capital(number(more))} more ${more === 1 ? "scale tips" : "scales tip"} too.` : ""}` };
 }
 const power = (l) => `10${[...String(Math.round(l))].map((d) => ({ "-": "⁻", 0: "⁰", 1: "¹", 2: "²", 3: "³", 4: "⁴", 5: "⁵", 6: "⁶", 7: "⁷", 8: "⁸", 9: "⁹" })[d]).join("")}`;
 export const scaleOf = (l) => (l > -3.5 && l < 3.5 ? `${Number((10 ** l).toPrecision(1))} GeV` : `${power(l)} GeV`);
