@@ -79,6 +79,13 @@ end
             @test -V0 < s.E < 0 && abs(miss) < 1e-9 * (l + kappa + 1)
         end
     end
+    for V0 in (1e-4, 1e-12, 1e-16, 1e-20)                                # wells that hardly hold
+        @test qm.energy(qm.Wells.finite(; V0, a = 1), 1) ≈ -2V0^2 rtol = 4V0 + 1e-13
+    end
+    for quarters in 1:6, more in (0, 2.3e-16, 1e-15)                      # the last level just fits
+        f = qm.Wells.finite(V0 = (quarters * π / 2)^2 / 2 * (1 + more), a = 1)
+        @test all(s -> s.kappa > 0, qm.bound_states(f)) && isfinite(qm.psi(f, f.count, 4))
+    end
     f = qm.Wells.finite(V0 = 20, a = 1)
     d = qm.DirichletGrid(n = 60000, x_min = -80, x_max = 80)
     states = [qm.psi.(f, n, d.x) for n in 1:f.count]
@@ -383,6 +390,13 @@ end
         @test qm.velocity(l, 0.9, band) ≈ slope / 1.1 rtol = 1e-7
         psi = qm.packet(l, g; x0 = 5.2, sigma = 3, k0 = 0.2, band)
         @test qm.norm(g, psi) ≈ 1 && qm.populations(l, psi, g)[band+1] ≈ 1
+    end
+    for d in (0.35, 0.7, 1.1, 1.7), cells in (2, 6, 10, 18)              # rounding must not take the lowest momentum of an even number of cells for +π/d
+        edge, on = qm.Lattice.optical(; depth = 5π^2 / d^2, d), qm.PeriodicGrid(n = 32cells, length = cells * d)
+        # So wide a packet has this momentum alone, and is a state of the lattice, with the energy of the band there.
+        psi = qm.packet(edge, on; sigma = 3cells * d, k0 = π / d)
+        moved = qm.from_k(on, qm.to_k(on, psi) .* on.k .^ 2 ./ 2) .+ qm.potential.(edge, on.x) .* psi
+        @test qm.norm(on, moved .- qm.energy(edge, π / d) .* psi) < 1e-9 * edge.depth
     end
     l = qm.Lattice.optical(depth = π^2)                                # what tunnels in one swing, against Landau and Zener
     force, g = 0.3 * l.gap^2 / 4, qm.PeriodicGrid(n = 2048, length = 128)
@@ -790,6 +804,12 @@ end
 
     for (off, now) in ((0, [1, -1]), (1e-6, [-1, 1]))
         @test near(qm.Levels.follow(x -> [x off; off -x], [-1, -0.3, 0.4, 1]).values[4], now, 1e-9)
+    end
+    jump = qm.Levels.follow(x -> x <= 0 ? [0 0; 0 1] : [0.5 0.5; 0.5 0.5], [-1, 0, 1]).values    # it jumps at 0, where numbers can get as close as they like
+    @test all(v -> near(sort(v), [0, 1], 1e-12), jump)
+    @test near(qm.Levels.follow(x -> [x 0.1; 0.1 -x], [-1, 1, 1e16]).values[2], [-hypot(1, 0.1), hypot(1, 0.1)], 1e-12)
+    for far in (1e14, 1e16, 1e300)                                       # nor is a wide step a reason to look less closely
+        @test near(qm.Levels.follow(x -> [tanh(x) 0.1; 0.1 -tanh(x)], [-1, far]).values[2], [-hypot(1, 0.1), hypot(1, 0.1)], 1e-12)
     end
     turn = qm.Levels.follow(a -> [cos(a) sin(a); sin(a) -cos(a)], range(0, 2π, length = 9)).vectors
     @test near(turn[9], -turn[1], 1e-12)

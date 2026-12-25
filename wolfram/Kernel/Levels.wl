@@ -71,11 +71,16 @@ define[LevelsFollow, {"H", "values"},
     at[v_] := spectrum[matrixAt[#H, v]];
     If[Not[VectorQ[#values, NumericQ]] || #values === {}, refuse["values must be a list of numbers, one at least"]];
     places = N[#values];
-    go[a_, from_, b_, there_, near_] := Module[{next, sure, middle = (a + b)/2},
-      {next, sure} = lineUp[from, there, near];
-      If[sure || Not[Min[a, b] < middle < Max[a, b]], next,
-        (* Two of them may have met on the way, or only come near each other: look closer. *)
-        go[middle, go[a, from, middle, at[middle], near], b, there, near]]];
+    (* The places still ahead, the nearest first. H may jump, and only numbers with none between them end the search then. *)
+    go[start_, first_, b_, there_, near_] := Module[{a = start, from = first, ahead = {{b, there}}, next, sure, middle},
+      While[ahead =!= {},
+        {next, sure} = lineUp[from, ahead[[1, 2]], near];
+        middle = Quiet[(a + ahead[[1, 1]])/2, General::munfl];
+        If[sure || Not[Min[a, ahead[[1, 1]]] < middle < Max[a, ahead[[1, 1]]]],
+          {a, from} = {ahead[[1, 1]], next}; ahead = Rest[ahead],
+          (* Two of them may have met on the way, or only come near each other: look closer. *)
+          PrependTo[ahead, {middle, at[middle]}]]];
+      from];
     here = at[First[places]];
     (* Equal at the start: what they are just after tells them apart. *)
     If[Length[places] > 1 && Min[Append[Differences[here[[1]]], Infinity]] <= closeBy Max[Abs[here[[1]]]],

@@ -336,7 +336,8 @@ export default define({
           : `Nobody watches, so the ways to each bin add up like waves. ${odds.every((v, k) => Math.abs(v - bell[k]) < 1e-9) ? "But on so short a board no two of them meet with different phases, and the balls land as on an ordinary one. Add a row."
             : `In some bins they cancel, and ${own > 1.25 * plain && straight === 50 ? "most balls end up far out" : `the balls end up ${own > plain ? "further out" : "closer together"} than on an ordinary board with pegs like these`}.`}`
         : watched >= 100
-          ? "At every row something notes which way the ball went. The ways to a bin can no longer cancel, their chances just add up, and out comes the bell curve."
+          ? `At every row something notes which way the ball went. ${odds.every((v, k) => Math.abs(v - bell[k]) < 1e-9) ? "The ways to a bin can no longer cancel, their chances just add up, and out comes the bell curve."
+            : "Below the first peg the ways to a bin can no longer cancel. But at that peg the two sides meet before anything is noted, and send more balls to one side. So the curve is not quite the bell."}`
           : "Now and then something notes which way the ball went. What was noted loses its phase, shown here as its colour, and the two peaks sink towards the bell curve.",
       figure: [own.toFixed(2), "bins: the spread of the balls"],
       rows: [

@@ -107,7 +107,7 @@ export function score(balls) {
     ball: over ? 0 : open ? open.balls.length + 1 : 1,
   };
 }
-/** Whether all ten pins stand again before the next ball, given those thrown so far. */
+/** Whether all ten pins are set up anew before the next ball, given those thrown so far. */
 export function freshRack(balls) {
   const { frames, over } = score(balls);
   const last = frames.at(-1);

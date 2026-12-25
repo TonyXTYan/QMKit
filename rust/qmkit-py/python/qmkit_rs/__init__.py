@@ -1926,11 +1926,17 @@ class _Levels:
             return v[0] == 1, (v[1:n + 1], _rows(v[n + 1:]))
 
         def go(a, here, b, there, close):
-            sure, after = line_up(here, there, close)
-            middle = (a + b) / 2
-            if sure or not min(a, b) < middle < max(a, b):
-                return after
-            return go(middle, go(a, here, middle, at(middle), close), b, there, close)
+            ahead = [(b, there)]
+            while ahead:
+                b, there = ahead[-1]
+                sure, after = line_up(here, there, close)
+                middle = (a + b) / 2
+                if sure or not min(a, b) < middle < max(a, b):
+                    a, here = b, after
+                    ahead.pop()
+                else:
+                    ahead.append((middle, at(middle)))
+            return here
 
         here = at(places[0])
         close, equal = near(here, here)

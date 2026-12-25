@@ -686,8 +686,13 @@ class FiniteWell {
     gammas.sort((p, q) => p[0] - q[0]);
     this._states = gammas.map(([g, parity], i) => {
       const l = g / a;
-      const E = (hbar * l) ** 2 / (2 * m) - V0;
-      const kappa = Math.sqrt(Math.max(-2 * m * E, 0)) / hbar;
+      let E = (hbar * l) ** 2 / (2 * m) - V0;
+      let kappa = Math.sqrt(Math.max(-2 * m * E, 0)) / hbar;
+      if (kappa < l) {
+        // Near the top of the well E is what is left of two numbers that nearly cancel. The slope at the wall says it to all digits.
+        kappa = Math.abs(parity === "even" ? l * Math.tan(g) : l / Math.tan(g));
+        E = -((hbar * kappa) ** 2) / (2 * m);
+      }
       return Object.freeze({ n: i + 1, parity, E, gamma: g, l, kappa });
     });
     this.count = this._states.length;
@@ -2826,6 +2831,7 @@ const frames = Object.freeze({
 
 // --- a lattice, and a force along it ------------------------------------------------------------------------------------------------
 const WAVES = 12; // plane waves k + 2πj/d with |j| up to this
+const ZONE_EDGE = 1e-9; // as a share of the zone: rounding must not put −π/d at the other edge, where its plane waves are numbered one further on
 
 class Optical {
   constructor({ depth, d = 1, m = 1, hbar = 1 }) {
@@ -2843,7 +2849,7 @@ class Optical {
   /** The lowest `count` energies and plane-wave amplitudes at one crystal momentum. */
   _solve(k, count) {
     const G = (2 * PI) / this.d;
-    const reduced = k - G * Math.floor(k / G + 0.5); // into −π/d ≤ k < π/d
+    const reduced = k - G * Math.floor(k / G + 0.5 + ZONE_EDGE); // into −π/d ≤ k < π/d
     let it = this._solved.get(reduced);
     if (!it || it.energies.length < count) {
       const q = Float64Array.from({ length: 2 * WAVES + 1 }, (_, j) => reduced + G * (j - WAVES));
@@ -5699,12 +5705,17 @@ const levels = Object.freeze({
     if (!places.length || !places.every(Number.isFinite)) throw new RangeError("values must be a list of finite numbers");
     const at = (x) => hermitianEigen(hermitian(H(x), "H"));
     const go = (a, here, b, there, close) => {
-      const next = lineUp(here.vectors, there, close);
-      const middle = (a + b) / 2;
-      const apart = Math.min(a, b) < middle && middle < Math.max(a, b);
-      if ((next.clear >= CLEAR && keepsOrder(here.values, next.values, close)) || !apart) return next;
-      // Two of them may have met on the way, or only come near each other: look closer.
-      return go(middle, go(a, here, middle, at(middle), close), b, there, close);
+      // The places still ahead, the nearest last. H may jump, and only numbers with none between them end the search then: a thousand halvings.
+      for (const ahead = [[b, there]]; ahead.length; ) {
+        const [to, then] = ahead[ahead.length - 1];
+        const next = lineUp(here.vectors, then, close);
+        const middle = (a + to) / 2;
+        if ((next.clear >= CLEAR && keepsOrder(here.values, next.values, close)) || !(Math.min(a, to) < middle && middle < Math.max(a, to))) {
+          [a, here] = [to, next];
+          ahead.pop();
+        } else ahead.push([middle, at(middle)]); // Two of them may have met on the way, or only come near each other: look closer.
+      }
+      return here;
     };
     let here = at(places[0]);
     const close = CLOSE * widestLevel(here.values);

@@ -226,8 +226,6 @@ public function of the library is on this page and that every theorem named here
 | `Optical.packet`, `Optical.populations` | no momentum is counted twice, and all bands together have what lies on the kept waves | `LatticeBands.cells_once`, `LatticeBands.shares_add`, `LatticeBands.packet_in_band` |
 | `Optical.zener` | it is Landau and Zener's formula for the right gap and pace, and the Schrödinger equation gives its exponent for a weak coupling | `Zener.two_waves`, `Zener.lines_part`, `Zener.zener_eq`, `Zener.weak_coupling` |
 
-**Not so in the code yet:** with an even number of cells, rounding can put the lowest momentum $-\pi/d$ of `packet` and `populations` at the other edge of the zone, one wave off. The theorems, in exact arithmetic, say what should come out.
-
 **Open:** Landau and Zener's formula for any coupling. It needs functions of the parabolic cylinder, which Mathlib does not have.
 
 ## levels
@@ -455,7 +453,7 @@ The other pages draw, and call what is above.
 
 **Open,** beyond what the files say themselves:
 
-- `averageT` of the tunnelling lab, a sum over 1200 wave numbers. Behind two thick walls far apart it can miss a narrow resonance.
+- `averageT` of the tunnelling lab, a sum over wave numbers that looks closer where the phase of $t$ turns, as it does across a resonance. A test holds it against a million of them.
 - The steps of the pilot wave's integrator and of a fading pulse. Both are tested against finer steps.
 - That iterations arrive, where only their end is proved: the atoms' fields, Newton's steps to the zeros of a Legendre polynomial, and Jacobi's sweeps.
 - That pulling at a density matrix comes to rest. The lab stops after 600 rounds, and close to an entry of one half it can still be 0.02 from the nearest matrix.
