@@ -208,15 +208,13 @@ They start from the equations for the means and the variances. That those follow
 
 ## Hofstadter butterfly
 
-For [the Hofstadter lab](hofstadter.md). These proofs are in the repository, in [`Hofstadter.lean`](../lean/QMKitChecks/Hofstadter.lean). $J$ and the lattice spacing are 1.
+For [the lab](hofstadter.md). These proofs are in the repository, in [`Hofstadter.lean`](../lean/QMKitChecks/Hofstadter.lean). $J$ and the distance between sites are 1.
 
-- **The hop:** the hop back is the conjugate of the hop there (`hop_conj`), so the two-site hop is Hermitian. Reversing the flux conjugates it (`flux_reversal`).
-- **No field:** the square-lattice energy lies in $[-4, 4]$ (`square_bound`).
-- **Half flux:** $E^2 = 4(\cos^2 k_x + \cos^2 k_y)$ (`half_flux_sq`), so $|E| \le 2\sqrt{2}$ (`half_flux_bound`).
-- **Gap labels:** with $|t| \le q/2$, the gap above band $1$ at flux $1/4$ has $t = 1$ (`gap_quarter`), and the gap above band $2$ at flux $2/5$ has $t = 1$ (`gap_two_fifths`). The half-flux theorem is the cosine identity; the matrix is diagonalised with SymPy.
-- **The edge speed:** the slope of the ribbon on-site energy is at most 2 (`hellmann_bound`).
-
-The same identities are [derived with SymPy](../tests/symbolic/hofstadter.py).
+- **The hop:** the hop back has the conjugate phase, and so has a hop in the opposite field (`hop_conj`).
+- **No field:** the energies lie in $[-4, 4]$ (`square_bound`).
+- **Half a quantum in each square:** the determinant for a cell of two rows gives $E^2 = 4(\cos^2 k_x + \cos^2 k_y)$ (`half_flux_char`), so $|E| \le 2\sqrt2$ (`half_flux_bound`).
+- **The number of the large gap:** at $p/q$ in lowest terms with $q > 2$, $p = qs + pt$ with $|t| < q/2$ has only $t = 1$ (`main_gap`). That this $t$ is the Chern number is taken from Thouless and others.
+- **The speed of an edge state:** it is at most 2 (`speed_bound`).
 
 ## A quantum fluid
 

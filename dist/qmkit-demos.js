@@ -23117,161 +23117,40 @@ const encode = (v) => 255 * (v <= 0.0031308 ? 12.92 * Math.max(v, 0) : 1.055 * M
 return { default: it_, REACH, BINS, lengthOf, modes, fermions, bosons, pairs, Shots, inBin };
 })();
 
-// demos/hofstadter.js
-const m_demos_hofstadter_js = (() => {
-// Hofstadter butterfly and chiral edge states: a Harper–Hofstadter lattice in a uniform flux, with a packet that can be launched on an edge
-// or in the bulk, and sites that a hand can cut out. ħ = J = a = 1. Landau gauge A = (+B y, 0, 0), so a hop to the right at height y carries
-// the Peierls phase exp(+i 2π α y). A positive α is a field into the page for a positive charge. The gap with Chern number sign(α), counted
-// as ∂n/∂α, stays open for 0 < |α| < 1/2. Outside 0.08 to 0.45 the lattice is too small to show that edge state, and the launch is a plain
-// boundary packet.
+// demos/parts/harper.js
+const m_demos_parts_harper_js = (() => {
+// A particle that hops on a square lattice in a magnetic field: its bands at each flux, the gaps between them with their Chern numbers, and the
+// states of a strip with two edges. Harper's equation, with J = a = ħ = 1 and α the flux through one square, in flux quanta.
+//
+// The gauge is A = (+By, 0, 0): a hop to the right at height y carries exp(+2πi α y), and a hop up carries nothing. docs/hofstadter.md derives what is used here.
 
-const { css, phaseColour } = m_demos_kit_colour_js;
-const { STORY, choice, define, range } = m_demos_kit_define_js;
-const { SANS, disc, percent, pixels, polyline, signed } = m_demos_kit_draw_js;
-const { axes } = m_demos_kit_axes_js;
-const { canvas } = m_demos_kit_pictures_js;
+const { PI, abs, cos, hypot, max, min, round, sin, sqrt } = Math;
 
-const { PI, abs, atan2, cos, exp, floor, hypot, max, min, round, sin, sqrt } = Math;
+const gcd = (a, b) => (b ? gcd(b, a % b) : abs(a));
 
-const NX = 32;
-const NY = 24;
-const N_SITES = NX * NY;
-const DT = 0.15; // ħ/J, one Chebyshev step
-const E_MAX = 4.05; // above ||H|| ≤ 4J, so the scaled Hamiltonian stays inside [−1, 1]
-const CHEB_ORDER = 12;
-const SIGMA_X = 2.5;
-const BULK = { x: 12, y: 11, kx: 2.4, ky: 1.8 };
-const FLUX_MARKS = [
-  [0, "0"], [0.25, "+1/4"], [-0.25, "−1/4"], [1 / 3, "+1/3"], [-1 / 3, "−1/3"],
-  [1 / 6, "+1/6"], [-1 / 6, "−1/6"], [0.5, "+1/2"], [-0.5, "−1/2"],
-];
-
-const gcd = (a, b) => {
-  let x = abs(a);
-  let y = abs(b);
-  while (y) [x, y] = [y, x % y];
-  return x;
-};
-
-/** Bessel J_0(x) … J_max(x) by Miller's downward recurrence, normalised by J_0 + 2 J_2 + 2 J_4 + …. */
-function besselJ(maxK, x) {
-  if (!(x > 0)) {
-    const out = new Float64Array(maxK + 1);
-    out[0] = 1;
-    return out;
-  }
-  const M = maxK + 24;
-  const v = new Float64Array(M + 2);
-  v[M] = 1e-30;
-  for (let k = M; k >= 1; k--) v[k - 1] = ((2 * k) / x) * v[k] - v[k + 1];
-  let sum = v[0];
-  for (let k = 2; k <= M; k += 2) sum += 2 * v[k];
-  return Float64Array.from({ length: maxK + 1 }, (_, k) => v[k] / sum);
-}
-const BESSEL = besselJ(CHEB_ORDER, E_MAX * DT);
-
-/** Eigenvalues, and eigenvectors if asked, of a real symmetric n × n matrix in row-major order. Jacobi rotations. */
-function jacobiSym(A, n, needVecs = false) {
-  const a = Float64Array.from(A);
-  const v = new Float64Array(needVecs ? n * n : 0);
-  if (needVecs) for (let i = 0; i < n; i++) v[i * n + i] = 1;
-  for (let iter = 0; iter < 60 * n * n; iter++) {
-    let p = 0;
-    let q = 1;
-    let maxOff = 0;
-    for (let i = 0; i < n; i++) {
-      for (let j = i + 1; j < n; j++) {
-        const off = abs(a[i * n + j]);
-        if (off > maxOff) [maxOff, p, q] = [off, i, j];
-      }
-    }
-    if (maxOff < 1e-12) break;
-    const [app, aqq, apq] = [a[p * n + p], a[q * n + q], a[p * n + q]];
-    const tau = (aqq - app) / (2 * apq);
-    const t = tau >= 0 ? 1 / (tau + hypot(1, tau)) : -1 / (-tau + hypot(1, tau));
-    const c = 1 / hypot(1, t);
-    const s = t * c;
-    a[p * n + p] = app - t * apq;
-    a[q * n + q] = aqq + t * apq;
-    a[p * n + q] = a[q * n + p] = 0;
-    for (let k = 0; k < n; k++) {
-      if (k === p || k === q) continue;
-      const [akp, akq] = [a[k * n + p], a[k * n + q]];
-      a[k * n + p] = a[p * n + k] = c * akp - s * akq;
-      a[k * n + q] = a[q * n + k] = s * akp + c * akq;
-    }
-    if (needVecs) {
-      for (let k = 0; k < n; k++) {
-        const [vkp, vkq] = [v[k * n + p], v[k * n + q]];
-        v[k * n + p] = c * vkp - s * vkq;
-        v[k * n + q] = s * vkp + c * vkq;
-      }
-    }
-  }
-  return { vals: Float64Array.from({ length: n }, (_, i) => a[i * n + i]), vecs: v };
-}
-
-/** Eigenvalues of a real symmetric matrix: Householder tridiagonal form, then implicit QL. */
-function eigSym(A, n) {
-  const a = Float64Array.from(A);
-  const d = new Float64Array(n);
-  const e = new Float64Array(n);
-  for (let i = 0; i < n - 1; i++) {
-    let scale = 0;
-    for (let k = i + 1; k < n; k++) scale += abs(a[k * n + i]);
-    if (scale === 0) {
-      e[i] = a[(i + 1) * n + i];
-      continue;
-    }
-    let h = 0;
-    for (let k = i + 1; k < n; k++) {
-      a[k * n + i] /= scale;
-      h += a[k * n + i] * a[k * n + i];
-    }
-    let f = a[(i + 1) * n + i];
-    let g = f > 0 ? -sqrt(h) : sqrt(h);
-    e[i] = scale * g;
-    h -= f * g;
-    a[(i + 1) * n + i] = f - g;
-    f = 0;
-    for (let j = i + 1; j < n; j++) {
-      a[i * n + j] = a[j * n + i] / h;
-      g = 0;
-      for (let k = i + 1; k <= j; k++) g += a[j * n + k] * a[k * n + i];
-      for (let k = j + 1; k < n; k++) g += a[k * n + j] * a[k * n + i];
-      e[j] = g / h;
-      f += e[j] * a[j * n + i];
-    }
-    const hh = f / (h + h);
-    for (let j = i + 1; j < n; j++) {
-      f = a[j * n + i];
-      e[j] = g = e[j] - hh * f;
-      for (let k = i + 1; k <= j; k++) a[j * n + k] -= f * e[k] + g * a[k * n + i];
-    }
-  }
-  d[n - 1] = a[(n - 1) * n + n - 1];
+/**
+ * Eigenvalues, ascending, of a symmetric matrix with `d` on its diagonal and `e` beside it (`e[n - 1]` is not looked at). Implicit QL. With `vectors`, also
+ * the eigenvectors, one after the other in `z`: component i of number k is z[k n + i].
+ */
+function tridiagonal(d, e, vectors = false) {
+  const n = d.length;
+  [d, e] = [Float64Array.from(d), Float64Array.from(e)];
   e[n - 1] = 0;
-  for (let i = 0; i < n - 1; i++) d[i] = a[i * n + i];
+  const z = new Float64Array(vectors ? n * n : 0);
+  if (vectors) for (let i = 0; i < n; i++) z[i * n + i] = 1;
   for (let l = 0; l < n; l++) {
-    for (let iter = 0; iter < 40; iter++) {
+    for (;;) {
       let m = l;
-      while (m < n - 1) {
-        if (abs(e[m]) <= 1e-14 * (abs(d[m]) + abs(d[m + 1]))) break;
-        m++;
-      }
+      while (m < n - 1 && abs(d[m]) + abs(d[m + 1]) + abs(e[m]) !== abs(d[m]) + abs(d[m + 1])) m++;
       if (m === l) break;
       let g = (d[l + 1] - d[l]) / (2 * e[l]);
       let r = hypot(g, 1);
       g = d[m] - d[l] + e[l] / (g + (g >= 0 ? r : -r));
-      let s = 1;
-      let c = 1;
-      let p = 0;
+      let [s, c, p] = [1, 1, 0];
       let i = m - 1;
       for (; i >= l; i--) {
-        const f = s * e[i];
-        const b = c * e[i];
-        r = hypot(f, g);
-        e[i + 1] = r;
+        const [f, b] = [s * e[i], c * e[i]];
+        e[i + 1] = r = hypot(f, g);
         if (r === 0) {
           d[i + 1] -= p;
           e[m] = 0;
@@ -23284,6 +23163,13 @@ function eigSym(A, n) {
         p = s * r;
         d[i + 1] = g + p;
         g = c * r - b;
+        if (vectors) {
+          for (let k = i * n, end = k + n; k < end; k++) {
+            const up = z[k + n];
+            z[k + n] = s * z[k] + c * up;
+            z[k] = c * z[k] - s * up;
+          }
+        }
       }
       if (r === 0 && i >= l) continue;
       d[l] -= p;
@@ -23291,885 +23177,806 @@ function eigSym(A, n) {
       e[m] = 0;
     }
   }
-  return d;
+  const order = Array.from(d.keys()).sort((i, j) => d[i] - d[j]);
+  const values = Float64Array.from(order, (i) => d[i]);
+  if (!vectors) return { values };
+  const sorted = new Float64Array(n * n);
+  order.forEach((from, to) => sorted.set(z.subarray(from * n, from * n + n), to * n));
+  return { values, z: sorted };
 }
 
-/** Harper matrix of flux p/q at momenta (kx, ky) of the magnetic Brillouin zone. Real embedding of the Hermitian q × q problem. */
-function harperEigenvalues(p, q, kx, ky) {
-  const alpha = p / q;
-  const n = 2 * q;
-  const A = new Float64Array(n * n);
-  const add = (i, j, re, im) => {
-    A[i * n + j] += re;
-    A[(i + q) * n + (j + q)] += re;
-    A[i * n + (j + q)] -= im;
-    A[(i + q) * n + j] += im;
-  };
+/** The same matrix as `a`, by rows, but turned until only its diagonal and the entries beside it are left. Householder's reflections. */
+function reduce(a, n) {
+  const d = new Float64Array(n);
+  const e = new Float64Array(n);
+  const [v, p] = [new Float64Array(n), new Float64Array(n)];
+  for (let k = 0; k < n - 1; k++) {
+    d[k] = a[k * n + k];
+    let rest = 0;
+    for (let i = k + 2; i < n; i++) rest += a[i * n + k] ** 2;
+    const lead = a[(k + 1) * n + k];
+    e[k] = lead;
+    if (rest === 0) continue;
+    const length = lead > 0 ? -sqrt(lead * lead + rest) : sqrt(lead * lead + rest);
+    e[k] = length;
+    for (let i = k + 1; i < n; i++) v[i] = a[i * n + k];
+    v[k + 1] -= length;
+    const beta = 1 / (length * (length - lead)); // 2 / |v|²
+    let along = 0;
+    for (let i = k + 1; i < n; i++) {
+      let s = 0;
+      for (let j = k + 1; j < n; j++) s += a[i * n + j] * v[j];
+      p[i] = beta * s;
+      along += p[i] * v[i];
+    }
+    for (let i = k + 1; i < n; i++) p[i] -= 0.5 * beta * along * v[i];
+    for (let i = k + 1; i < n; i++) for (let j = k + 1; j < n; j++) a[i * n + j] -= v[i] * p[j] + p[i] * v[j];
+  }
+  d[n - 1] = a[n * n - 1];
+  return [d, e];
+}
+
+/**
+ * The q bands at flux p/q, from the lowest up, as [lowest, highest]. They need no search through the zone: the momenta enter the characteristic polynomial only as
+ * −2 cos(q kx) − 2 cos(q ky), a constant (Chambers, 1965), so each band runs between its energies at the two momenta where that is −4 and +4.
+ */
+function bands(p, q) {
+  const [a, b] = [[0, 0], [PI / q, PI / q]].map(([kx, ky]) => levels(p, q, kx, ky));
+  return Array.from(a, (v, i) => [min(v, b[i]), max(v, b[i])]);
+}
+/** The q energies at flux p/q, where q ky is 0 or π, so that the matrix is real. */
+function levels(p, q, kx, ky) {
+  const a = new Float64Array(q * q);
   for (let m = 0; m < q; m++) {
-    add(m, m, -2 * cos(kx - 2 * PI * alpha * m), 0);
     const next = (m + 1) % q;
-    const phase = m === q - 1 ? q * ky : 0;
-    add(m, next, -cos(phase), -sin(phase));
-    add(next, m, -cos(phase), sin(phase));
+    a[m * q + m] -= 2 * cos(kx - (2 * PI * ((m * p) % q)) / q);
+    const hop = next ? 1 : cos(q * ky);
+    a[m * q + next] -= hop;
+    a[next * q + m] -= hop;
   }
-  const sorted = [...eigSym(A, n)].sort((a, b) => a - b);
-  return Float64Array.from({ length: q }, (_, i) => 0.5 * (sorted[2 * i] + sorted[2 * i + 1]));
+  return q === 1 ? a : tridiagonal(...reduce(a, q)).values;
 }
 
-/** Band edges of the infinite lattice at a rational flux, from a sample of the magnetic Brillouin zone. */
-function bandEdges(p, q, samples = 10) {
-  const bands = Array.from({ length: q }, () => [Infinity, -Infinity]);
-  for (let ix = 0; ix < samples; ix++) {
-    const kx = (2 * PI * ix) / (q * samples);
-    for (let iy = 0; iy < samples; iy++) {
-      const e = harperEigenvalues(p, q, kx, (2 * PI * iy) / (q * samples));
-      e.forEach((v, i) => {
-        bands[i][0] = min(bands[i][0], v);
-        bands[i][1] = max(bands[i][1], v);
-      });
-    }
-  }
-  return bands.sort((a, b) => a[0] - b[0]);
+/** The flux p/q that the lab takes for a number: hundredths, but for those beside 1/3 and 1/6, which are meant as such. */
+function fraction(alpha) {
+  const size = abs(alpha);
+  const way = alpha < 0 ? -1 : 1;
+  for (const q of [3, 6]) if (abs(size - 1 / q) < 0.004) return [way, q];
+  const p = round(100 * size);
+  const g = gcd(p, 100);
+  return [(way * p) / g, 100 / g];
 }
 
-const BUTTERFLY = { cols: 241, rows: 161, e0: -4.2, e1: 4.2 };
-let butterflyCache = null;
-/** Histogram of the Hofstadter spectrum on α ∈ [−1/2, 1/2], denser than a handful of momenta. */
+/**
+ * The lower of the two large gaps, as [lowest, highest], for 0 < |α| < 1/2. The states below it number |α| to a site, so at p/q it lies above band |p|. Its Chern number, the
+ * change of that number with α, is the sign of α. The upper gap is its mirror image in E = 0, with the other sign.
+ */
+function mainGap(p, q) {
+  const all = bands(abs(p), q);
+  return [all[abs(p) - 1][1], all[abs(p)][0]];
+}
+
+/**
+ * The states of a strip, open in y with `rows` rows and endless in x, at the momentum kx: real vectors with −2 cos(kx − 2π α y) on the diagonal and −1 beside it.
+ */
+function strip(alpha, kx, rows) {
+  const d = Float64Array.from({ length: rows }, (_, y) => -2 * cos(kx - 2 * PI * alpha * y));
+  const { values, z } = tridiagonal(d, new Float64Array(rows).fill(-1), true);
+  return Array.from(values, (E, k) => {
+    const wave = z.subarray(k * rows, (k + 1) * rows);
+    let height = 0; // where between the two edges it sits, from 0 at the bottom to 1 at the top
+    for (let y = 0; y < rows; y++) height += (wave[y] ** 2 * y) / (rows - 1);
+    return { E, wave, height };
+  });
+}
+
+/**
+ * The strip at `momenta` values of kx, with its lower large gap: `levels`, a list of { kx, states }, and `edge`, what runs along the top edge in that gap, one state for each kx
+ * at which there is one, with its `speed` ∂E/∂kx, which is the mean of 2 sin(kx − 2π α y). Kept for the last fluxes asked for.
+ */
+function edges(p, q, rows, momenta = 128) {
+  const key = `${p}/${q}`;
+  if (edges.kept.has(key)) return edges.kept.get(key);
+  const alpha = p / q;
+  const gap = 0 < abs(alpha) && abs(alpha) < 0.5 ? mainGap(p, q) : null;
+  const levels = Array.from({ length: momenta }, (_, j) => {
+    const kx = -PI + (2 * PI * (j + 0.5)) / momenta;
+    return { kx, states: strip(alpha, kx, rows) };
+  });
+  const edge = [];
+  for (const { kx, states } of gap ? levels : []) {
+    let best = null;
+    for (const it of states) if (it.E > gap[0] && it.E < gap[1] && it.height > 0.5 && it.height > (best?.height ?? 0)) best = it;
+    if (!best) continue;
+    const way = best.wave[rows - 1] < 0 ? -1 : 1; // an eigenvector has no sign of its own, and neighbours in kx have to agree
+    const wave = best.wave.map((v) => way * v);
+    edge.push({ kx, E: best.E, wave, speed: wave.reduce((s, v, y) => s + 2 * sin(kx - 2 * PI * alpha * y) * v * v, 0) });
+  }
+  if (edges.kept.size > 7) edges.kept.delete(edges.kept.keys().next().value);
+  edges.kept.set(key, { gap, levels, edge });
+  return edges.kept.get(key);
+}
+edges.kept = new Map();
+
+const DENSEST = 40; // the largest denominator of the picture
+const KINDS = 16; // and its largest Chern number
+/**
+ * The butterfly for 0 ≤ α ≤ 1/2, ready to draw: `outline`, [α, lowest, highest energy], and `gaps`, those with a positive Chern number `chern`, each a list of
+ * [α, lowest, highest] that starts and ends where it is closed. The rest follows from E → −E and α → −α, which both turn the sign of the Chern number.
+ *
+ * With n states to a site below it, a gap keeps the whole numbers s and t of n = s + tα for as long as it is open, and t is its Chern number. At p/q that is the gap above band
+ * q·n, and it is open there if |t| < q/2. So a gap ends at each fraction with q ≤ 2|t|, on the edge of whatever band is there.
+ */
 function butterfly() {
-  if (butterflyCache) return butterflyCache;
-  const { cols, rows, e0, e1 } = BUTTERFLY;
-  const hist = new Float32Array(cols * rows);
-  const add = (alpha, energy) => {
-    const i = round(((alpha + 0.5) / 1) * (cols - 1));
-    const j = round(((e1 - energy) / (e1 - e0)) * (rows - 1));
-    if (i >= 0 && i < cols && j >= 0 && j < rows) hist[j * cols + i] += 1;
-  };
-  for (let ix = 0; ix < 36; ix++) {
-    for (let iy = 0; iy < 36; iy++) {
-      const e = -2 * cos((2 * PI * ix) / 36) - 2 * cos((2 * PI * iy) / 36);
-      add(0, e);
-    }
-  }
-  for (let q = 2; q <= 22; q++) {
-    const samples = q <= 8 ? 8 : 6;
-    for (let p = 1; p <= q; p++) {
-      if (gcd(p, q) !== 1) continue;
-      for (const sign of p === q ? [1] : [1, -1]) {
-        const alpha = (sign * p) / q;
-        if (abs(alpha) > 0.5 + 1e-12) continue;
-        for (let ix = 0; ix < samples; ix++) {
-          const kx = (2 * PI * ix) / (q * samples);
-          for (let iy = 0; iy < samples; iy++) {
-            for (const e of harperEigenvalues(sign * p, q, kx, (2 * PI * iy) / (q * samples))) add(alpha, e);
-          }
-        }
+  if (butterfly.made) return butterfly.made;
+  const all = [[0, 1, [[-4, 4]]]];
+  for (let q = 2; q <= DENSEST; q++) for (let p = 1; 2 * p <= q; p++) if (gcd(p, q) === 1) all.push([p, q, bands(p, q)]);
+  all.sort((a, b) => a[0] / a[1] - b[0] / b[1]);
+  const outline = all.map(([p, q, b]) => [p / q, b[0][0], b[q - 1][1]]);
+  const gaps = [];
+  for (let t = 1; t <= KINDS; t++) {
+    let now = null;
+    for (const [p, q, b] of all) {
+      const n = (p * t) % q;
+      const at = p / q;
+      if (q > 2 * t) now.push([at, b[n - 1][1], b[n][0]]);
+      else {
+        const top = b[(n || q) - 1][1]; // from the left it closes on the band below it, from the right on the one above
+        if (now?.push([at, top, top]) > 2) gaps.push({ chern: t, edge: now });
+        now = [[at, b[n][0], b[n][0]]];
       }
     }
   }
-  let peak = 1;
-  for (const v of hist) peak = max(peak, v);
-  return (butterflyCache = { ...BUTTERFLY, hist, peak });
+  return (butterfly.made = { outline, gaps });
 }
+butterfly.made = null;
+return { gcd, tridiagonal, bands, levels, fraction, mainGap, strip, edges, butterfly };
+})();
 
-/** Spectrum at one flux, for tests: every energy that the histogram counted near that α. */
-function spectrumAt(alpha, width = 0.012) {
-  const { cols, rows, e0, e1, hist } = butterfly();
-  const out = [];
-  const i0 = max(0, floor(((alpha - width + 0.5) / 1) * (cols - 1)));
-  const i1 = min(cols - 1, Math.ceil(((alpha + width + 0.5) / 1) * (cols - 1)));
-  for (let j = 0; j < rows; j++) {
-    let hit = 0;
-    for (let i = i0; i <= i1; i++) hit += hist[j * cols + i];
-    if (hit) out.push(e1 - ((e1 - e0) * j) / (rows - 1));
-  }
-  return out;
-}
+// demos/hofstadter.js
+const m_demos_hofstadter_js = (() => {
+// The Hofstadter butterfly, and what its gaps mean: a particle on a square lattice in a magnetic field, whose edge carries a wave one way only. Sites can be cut out by
+// hand while it runs. J = a = ħ = 1. The gauge is A = (+By, 0, 0), so a hop to the right at height y carries exp(+2πi α y): the bands, the gaps and the strip are in
+// parts/harper.js, in the same gauge, and docs/hofstadter.md derives them.
 
-function buildMask(preset) {
-  const mask = new Uint8Array(N_SITES).fill(1);
-  if (preset === "notch") {
-    for (let y = NY - 4; y < NY; y++) for (let x = 14; x < 18; x++) mask[y * NX + x] = 0;
-  } else if (preset === "corner") {
-    for (let y = NY - 6; y < NY; y++) for (let x = NX - 6; x < NX; x++) mask[y * NX + x] = 0;
-    for (let y = NY - 3; y < NY; y++) for (let x = 15; x < 18; x++) mask[y * NX + x] = 0;
+const { css, phaseColour } = m_demos_kit_colour_js;
+const { STORY, choice, define, range } = m_demos_kit_define_js;
+const { SANS, disc, percent, polyline, signed } = m_demos_kit_draw_js;
+const { axes } = m_demos_kit_axes_js;
+const { canvas } = m_demos_kit_pictures_js;
+const { butterfly, edges, fraction } = m_demos_parts_harper_js;
+
+const { PI, abs, atan2, cos, exp, floor, hypot, max, min, round, sin, sqrt } = Math;
+
+const NX = 32;
+const NY = 24;
+const SITES = NX * NY;
+const NEAR = 3; // sites from an edge that still count as on it
+
+// --- the wave ---------------------------------------------------------------------------------------------------------------------------
+/** Which sites there are, 1 or 0, from the bottom row up. */
+function latticeOf(preset) {
+  const mask = new Uint8Array(SITES).fill(1);
+  const cut = (x0, x1, y0) => {
+    for (let y = y0; y < NY; y++) for (let x = x0; x < x1; x++) mask[y * NX + x] = 0;
+  };
+  if (preset === "notch") cut(14, 18, NY - 4);
+  if (preset === "corner") {
+    cut(15, 18, NY - 3);
+    cut(NX - 6, NX, NY - 6);
   }
   return mask;
 }
 
-/**
- * Harper–Hofstadter Hamiltonian on the occupied sites. Hopping to the right at height y is −J exp(+i 2π α y), and hopping up is −J.
- * `scale` multiplies the result, so the same loop serves H and H / E_max.
- */
-function applyH(reIn, imIn, reOut, imOut, mask, alpha, scale = 1) {
-  reOut.fill(0);
-  imOut.fill(0);
-  for (let y = 0; y < NY; y++) {
-    const th = 2 * PI * alpha * y;
-    const cy = cos(th);
-    const sy = sin(th);
-    const row = y * NX;
-    for (let x = 0; x < NX; x++) {
-      const idx = row + x;
-      if (!mask[idx]) continue;
-      let sr = 0;
-      let si = 0;
-      if (x + 1 < NX && mask[idx + 1]) {
-        const rr = reIn[idx + 1];
-        const ii = imIn[idx + 1];
-        sr -= cy * rr + sy * ii;
-        si -= cy * ii - sy * rr;
-      }
-      if (x - 1 >= 0 && mask[idx - 1]) {
-        const rr = reIn[idx - 1];
-        const ii = imIn[idx - 1];
-        sr -= cy * rr - sy * ii;
-        si -= cy * ii + sy * rr;
-      }
-      if (y + 1 < NY && mask[idx + NX]) {
-        sr -= reIn[idx + NX];
-        si -= imIn[idx + NX];
-      }
-      if (y - 1 >= 0 && mask[idx - NX]) {
-        sr -= reIn[idx - NX];
-        si -= imIn[idx - NX];
-      }
-      reOut[idx] = sr * scale;
-      imOut[idx] = si * scale;
-    }
-  }
-}
-
-/** How many ribbon eigensystems have been solved since the page, or the test, started. */
-let ribbonSolves = 0;
-
-/** Ribbon H(kx) of a strip open in y: on-site −2 cos(kx − 2π α y), hop −1 between rows. */
-function ribbonStates(alpha, kx) {
-  ribbonSolves++;
-  const M = new Float64Array(NY * NY);
-  for (let y = 0; y < NY; y++) {
-    M[y * NY + y] = -2 * cos(kx - 2 * PI * alpha * y);
-    if (y + 1 < NY) M[y * NY + y + 1] = M[(y + 1) * NY + y] = -1;
-  }
-  const { vals, vecs } = jacobiSym(M, NY, true);
-  return [...vals.keys()].map((i) => {
-    let top = 0;
-    let bot = 0;
-    const vec = new Float64Array(NY);
-    for (let y = 0; y < NY; y++) {
-      vec[y] = vecs[y * NY + i];
-      if (y >= NY - 4) top += vec[y] * vec[y];
-      if (y < 4) bot += vec[y] * vec[y];
-    }
-    if (vec[NY - 1] < 0) for (let y = 0; y < NY; y++) vec[y] = -vec[y];
-    return { E: vals[i], vec, top, bot };
-  }).sort((a, b) => a.E - b.E);
-}
-
-/** Chern number of the gap above the lowest `r` bands at flux p/q, from the Diophantine equation r = q s + p t. */
-function gapChern(p, q, r = 1) {
-  const sign = p < 0 ? -1 : 1;
-  p = abs(p);
-  for (let t = -Math.floor(q / 2); t <= Math.floor(q / 2); t++) {
-    if ((r - p * t) % q === 0) return sign * t;
-  }
-  return null;
-}
-
-/** Exact small-denominator flux, or null. The slider step is 0.01, so a hit is closer than half a step. */
-function rationalFlux(alpha) {
-  const marks = [[1, 6], [1, 5], [1, 4], [1, 3], [2, 5], [1, 2]];
-  for (const [p, q] of marks) {
-    if (abs(abs(alpha) - p / q) < 0.005) return [alpha < 0 ? -p : p, q];
-  }
-  return null;
-}
-
-/** The flux the Hamiltonian uses: a slider value beside 1/6 or 1/3 is taken as that exact fraction. */
-function snappedFlux(alpha) {
-  const rat = rationalFlux(alpha);
-  return rat ? rat[0] / rat[1] : alpha;
-}
-
-const gapCache = new Map();
-const launchCache = new Map();
-
-/** Top-edge state in the gap with Chern number ±1, or null if none is well localised there. */
-function topEdgeMode(alpha, kx, gap = lowestGap(alpha)) {
-  let best = null;
-  for (const state of ribbonStates(alpha, kx)) {
-    if (state.top < 0.45) continue;
-    if (gap && (state.E < gap[0] - 0.08 || state.E > gap[1] + 0.08)) continue;
-    if (!best || state.top > best.top) best = state;
-  }
-  return best;
-}
-
-/**
- * The gap with Chern number sign(α), from n = s + t α with s = 0 and t = 1.
- * At flux p/q that is the gap above band p. It stays open for every flux between 0 and 1/2.
- * Outside 0.08 to 0.45 the edge state is wider than the 24 rows, so the gap is not used.
- */
-function lowestGap(alpha) {
-  alpha = snappedFlux(alpha);
-  if (gapCache.has(alpha)) return gapCache.get(alpha);
-  let [p, q] = rationalFlux(alpha) ?? [round(alpha * 100), 100];
-  p = abs(p);
-  const g = gcd(p, q);
-  [p, q] = [p / g, q / g];
-  let gap = null;
-  if (q > 0 && p / q > 0.075 && p / q < 0.455) {
-    let below = -Infinity;
-    let above = Infinity;
-    for (const kx of [0, PI / q]) for (const ky of [0, PI / q]) {
-      const e = harperEigenvalues(p, q, kx, ky);
-      below = max(below, e[p - 1]);
-      above = min(above, e[p]);
-    }
-    if (above - below > 0.15) gap = [below, above, Math.sign(alpha)];
-  }
-  gapCache.set(alpha, gap);
-  return gap;
-}
-
-/** Hellmann–Feynman velocity of a ribbon state: ⟨∂H/∂kx⟩, which cannot exceed 2. */
-function ribbonVelocity(alpha, kx, vec) {
-  let v = 0;
-  for (let y = 0; y < NY; y++) v += 2 * sin(kx - 2 * PI * alpha * y) * vec[y] * vec[y];
-  return v;
-}
-
-const boundaryProfile = () => Float64Array.from({ length: NY }, (_, y) => exp(-0.5 * ((NY - 1 - y) / 1.15) ** 2));
-
-/** A certified chiral edge packet, or a plain boundary packet when this flux has no validated gap state. */
-function edgeLaunch(alpha) {
-  alpha = snappedFlux(alpha);
-  if (launchCache.has(alpha)) return launchCache.get(alpha);
-  const gap = lowestGap(alpha);
-  let launch;
-  if (!gap) {
-    launch = { kx: alpha < 0 ? -1.18 : 1.18, profile: boundaryProfile(), E: 0, top: 1, vg: 0, chiral: false, chern: null };
-  } else {
-    const want = Math.sign(gap[2]) || (alpha > 0 ? 1 : -1);
-    let best = null;
-    for (let j = 0; j < 64; j++) {
-      const kx = -PI + (2 * PI * (j + 0.5)) / 64;
-      const mode = topEdgeMode(alpha, kx, gap);
-      if (!mode || mode.top < 0.7) continue;
-      if (mode.E < gap[0] - 0.05 || mode.E > gap[1] + 0.05) continue;
-      const vg = ribbonVelocity(alpha, kx, mode.vec);
-      if (abs(vg) > 2 + 1e-9) continue;
-      if (vg * want <= 0.08) continue;
-      const centre = 0.5 * (gap[0] + gap[1]);
-      const score = mode.top - 0.15 * abs(mode.E - centre) + 0.05 * abs(vg);
-      if (!best || score > best.score) best = { kx, profile: mode.vec, E: mode.E, top: mode.top, vg, score, chiral: true, chern: gap[2] };
-    }
-    launch = best ?? { kx: alpha < 0 ? -1.18 : 1.18, profile: boundaryProfile(), E: 0, top: 1, vg: 0, chiral: false, chern: gap[2] };
-  }
-  launchCache.set(alpha, launch);
-  return launch;
-}
-
-function initWavepacket(re, im, mask, alpha, packet, width = SIGMA_X) {
-  alpha = snappedFlux(alpha);
-  re.fill(0);
-  im.fill(0);
-  let n2 = 0;
-  if (packet === "edge") {
-    const { kx, profile, vg } = edgeLaunch(alpha);
-    const x0 = vg < 0 || (vg === 0 && alpha < -0.02) ? 23 : 8;
-    for (let y = 0; y < NY; y++) {
-      for (let x = 0; x < NX; x++) {
-        const idx = y * NX + x;
-        if (!mask[idx]) continue;
-        const dx = x - x0;
-        const env = exp(-0.5 * (dx / width) ** 2) * profile[y];
-        re[idx] = env * cos(kx * dx);
-        im[idx] = env * sin(kx * dx);
-        n2 += re[idx] * re[idx] + im[idx] * im[idx];
-      }
-    }
-  } else {
-    const { x: x0, y: y0, kx, ky } = BULK;
-    const sigma = width;
-    for (let y = 0; y < NY; y++) {
-      for (let x = 0; x < NX; x++) {
-        const idx = y * NX + x;
-        if (!mask[idx]) continue;
-        const env = exp(-0.5 * ((x - x0) ** 2 + (y - y0) ** 2) / (sigma * sigma));
-        const ph = kx * (x - x0) + ky * (y - y0);
-        re[idx] = env * cos(ph);
-        im[idx] = env * sin(ph);
-        n2 += re[idx] * re[idx] + im[idx] * im[idx];
-      }
-    }
-  }
-  if (n2 > 0) {
-    const inv = 1 / sqrt(n2);
-    for (let i = 0; i < N_SITES; i++) {
-      re[i] *= inv;
-      im[i] *= inv;
-    }
-  }
-}
-
-function norm2(re, im, mask) {
-  let s = 0;
-  for (let i = 0; i < N_SITES; i++) if (mask[i]) s += re[i] * re[i] + im[i] * im[i];
-  return s;
-}
-
-function meanEnergy(re, im, mask, alpha) {
-  const hr = new Float64Array(N_SITES);
-  const hi = new Float64Array(N_SITES);
-  applyH(re, im, hr, hi, mask, alpha, 1);
-  let e = 0;
-  let n = 0;
-  for (let i = 0; i < N_SITES; i++) {
-    if (!mask[i]) continue;
-    e += re[i] * hr[i] + im[i] * hi[i];
-    n += re[i] * re[i] + im[i] * im[i];
-  }
-  return n > 0 ? e / n : 0;
-}
-
-function centre(re, im, mask) {
-  let n = 0;
-  let x = 0;
-  let y = 0;
-  for (let j = 0; j < NY; j++) {
-    for (let i = 0; i < NX; i++) {
-      const k = j * NX + i;
-      if (!mask[k]) continue;
-      const p = re[k] * re[k] + im[k] * im[k];
-      n += p;
-      x += i * p;
-      y += j * p;
-    }
-  }
-  return n > 0 ? { x: x / n, y: y / n, n } : { x: 0, y: 0, n: 0 };
-}
-
-function nearBoundary(mask, x, y) {
-  const idx = y * NX + x;
-  if (x <= 1 || x >= NX - 2 || y <= 1 || y >= NY - 2) return true;
-  for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [2, 0], [-2, 0], [0, 2], [0, -2]]) {
-    const u = x + dx;
-    const v = y + dy;
-    if (u >= 0 && u < NX && v >= 0 && v < NY && !mask[v * NX + u]) return true;
-  }
-  return false;
-}
-
-function observables(re, im, mask, alpha, launch = edgeLaunch(alpha)) {
-  alpha = snappedFlux(alpha);
-  let n = 0;
-  let edge = 0;
-  let past = 0;
-  let back = 0;
-  let top = 0;
-  const goLeft = launch.vg < 0 || (launch.vg === 0 && alpha < -0.02);
+/** 1 for each site that has a missing one, or the end of the lattice, at most `NEAR` sites away, also diagonally. */
+function edgeOf(mask) {
+  const out = new Uint8Array(SITES);
   for (let y = 0; y < NY; y++) {
     for (let x = 0; x < NX; x++) {
-      const idx = y * NX + x;
-      if (!mask[idx]) continue;
-      const p = re[idx] * re[idx] + im[idx] * im[idx];
-      n += p;
-      if (nearBoundary(mask, x, y)) edge += p;
-      if (goLeft ? x <= 13 : x >= 18) past += p;
-      if (goLeft ? x >= 20 : x <= 10) back += p;
-      if (y >= NY - 3) top += p;
+      if (!mask[y * NX + x]) continue;
+      search: for (let v = y - NEAR; v <= y + NEAR; v++) {
+        for (let u = x - NEAR; u <= x + NEAR; u++) {
+          if (u >= 0 && u < NX && v >= 0 && v < NY && mask[v * NX + u]) continue;
+          out[y * NX + x] = 1;
+          break search;
+        }
+      }
     }
   }
-  const energy = meanEnergy(re, im, mask, alpha);
-  return {
-    norm: n,
-    energy,
-    edge: n > 0 ? edge / n : 0,
-    past: n > 0 ? past / n : 0,
-    back: n > 0 ? back / n : 0,
-    top: n > 0 ? top / n : 0,
+  return out;
+}
+
+/** Hψ times `scale`, into `out`: hops of strength −1 between neighbours that are both there. Waves are { re, im }. */
+function hop({ re, im }, out, mask, alpha, scale = 1) {
+  for (let y = 0; y < NY; y++) {
+    const [c, s] = [cos(2 * PI * alpha * y), sin(2 * PI * alpha * y)];
+    for (let x = 0; x < NX; x++) {
+      const i = y * NX + x;
+      let [a, b] = [0, 0];
+      if (mask[i]) {
+        if (x + 1 < NX && mask[i + 1]) { // from the right, so against the phase
+          a += c * re[i + 1] + s * im[i + 1];
+          b += c * im[i + 1] - s * re[i + 1];
+        }
+        if (x > 0 && mask[i - 1]) {
+          a += c * re[i - 1] - s * im[i - 1];
+          b += c * im[i - 1] + s * re[i - 1];
+        }
+        if (y + 1 < NY && mask[i + NX]) {
+          a += re[i + NX];
+          b += im[i + NX];
+        }
+        if (y > 0 && mask[i - NX]) {
+          a += re[i - NX];
+          b += im[i - NX];
+        }
+      }
+      out.re[i] = -scale * a;
+      out.im[i] = -scale * b;
+    }
+  }
+}
+
+const wave = () => ({ re: new Float64Array(SITES), im: new Float64Array(SITES) });
+const DT = 0.15; // ħ/J, a step in time
+const REACH = 4.05; // no energy lies outside ±4
+const ORDER = 12;
+/** J_k(REACH·DT) for k = 0 … ORDER, by their power series. The next one is 10⁻¹⁷. */
+const BESSEL = Array.from({ length: ORDER + 1 }, (_, k) => {
+  const half = (REACH * DT) / 2;
+  let term = 1;
+  for (let j = 1; j <= k; j++) term *= half / j;
+  let sum = 0;
+  for (let m = 0; m < 20; m++, term *= -(half * half) / (m * (m + k))) sum += term;
+  return sum;
+});
+/** ψ after a step of DT, or before one with `way` −1: e^{−iHt} as a sum of Chebyshev polynomials of H/REACH, Σ (2 − δ_k0) (−i)^k J_k T_k. */
+function step(psi, mask, alpha, way = 1) {
+  let [last, now, next] = [{ re: psi.re.slice(), im: psi.im.slice() }, wave(), wave()];
+  hop(last, now, mask, alpha, 1 / REACH);
+  for (let i = 0; i < SITES; i++) {
+    psi.re[i] = BESSEL[0] * last.re[i];
+    psi.im[i] = BESSEL[0] * last.im[i];
+  }
+  for (let k = 1; k <= ORDER; k++) {
+    const [a, b] = [[1, 0], [0, -way], [-1, 0], [0, way]][k % 4].map((v) => 2 * BESSEL[k] * v); // (−i)^k
+    for (let i = 0; i < SITES; i++) {
+      psi.re[i] += a * now.re[i] - b * now.im[i];
+      psi.im[i] += a * now.im[i] + b * now.re[i];
+    }
+    hop(now, next, mask, alpha, 2 / REACH);
+    for (let i = 0; i < SITES; i++) {
+      next.re[i] -= last.re[i];
+      next.im[i] -= last.im[i];
+    }
+    [last, now, next] = [now, next, last];
+  }
+}
+
+/** The probability that crosses each site to the right and up in one ħ/J: the mean of the bond before it and the bond behind it. */
+function currents({ re, im }, mask, alpha) {
+  const [jx, jy] = [new Float64Array(SITES), new Float64Array(SITES)];
+  const bond = (i, j, c, s, out) => { // from i to j, whose hop carries c + i s: 2 Im(ψ_j* (c + i s) ψ_i) times −1 for the sign of the hop
+    const flow = 2 * (re[i] * (c * im[j] - s * re[j]) - im[i] * (c * re[j] + s * im[j]));
+    out[i] += flow / 2;
+    out[j] += flow / 2;
   };
-}
-
-/** Gauge-invariant bond currents, added onto each site from the bonds that meet there. Positive x is to the right. */
-function currents(re, im, mask, alpha) {
-  const jx = new Float64Array(N_SITES);
-  const jy = new Float64Array(N_SITES);
   for (let y = 0; y < NY; y++) {
-    const th = 2 * PI * alpha * y;
-    const cy = cos(th);
-    const sy = sin(th);
+    const [c, s] = [cos(2 * PI * alpha * y), sin(2 * PI * alpha * y)];
     for (let x = 0; x < NX; x++) {
-      const idx = y * NX + x;
-      if (!mask[idx]) continue;
-      const r0 = re[idx];
-      const i0 = im[idx];
-      if (x + 1 < NX && mask[idx + 1]) {
-        const rr = re[idx + 1];
-        const ii = im[idx + 1];
-        const tr = cy * rr + sy * ii;
-        const ti = cy * ii - sy * rr;
-        const j = 2 * (r0 * ti - i0 * tr);
-        jx[idx] += j;
-        jx[idx + 1] += j;
-      }
-      if (y + 1 < NY && mask[idx + NX]) {
-        const j = 2 * (r0 * im[idx + NX] - i0 * re[idx + NX]);
-        jy[idx] += j;
-        jy[idx + NX] += j;
-      }
+      const i = y * NX + x;
+      if (!mask[i]) continue;
+      if (x + 1 < NX && mask[i + 1]) bond(i, i + 1, c, s, jx);
+      if (y + 1 < NY && mask[i + NX]) bond(i, i + NX, 1, 0, jy);
     }
   }
   return { jx, jy };
 }
 
-/** One step ψ ← exp(−i H Δt) ψ by a Chebyshev expansion of order 12. */
-function chebyshevStep(re, im, mask, alpha, work, dir = 1) {
-  const { t0Re, t0Im, t1Re, t1Im, t2Re, t2Im, outRe, outIm } = work;
-  t0Re.set(re);
-  t0Im.set(im);
-  for (let i = 0; i < N_SITES; i++) {
-    outRe[i] = BESSEL[0] * t0Re[i];
-    outIm[i] = BESSEL[0] * t0Im[i];
-  }
-  applyH(t0Re, t0Im, t1Re, t1Im, mask, alpha, 1 / E_MAX);
-  const c1 = 2 * BESSEL[1] * dir;
-  for (let i = 0; i < N_SITES; i++) {
-    outRe[i] += c1 * t1Im[i];
-    outIm[i] -= c1 * t1Re[i];
-  }
-  let [aRe, aIm, bRe, bIm, cRe, cIm] = [t0Re, t0Im, t1Re, t1Im, t2Re, t2Im];
-  for (let k = 2; k <= CHEB_ORDER; k++) {
-    applyH(bRe, bIm, cRe, cIm, mask, alpha, 2 / E_MAX);
-    for (let i = 0; i < N_SITES; i++) {
-      cRe[i] -= aRe[i];
-      cIm[i] -= aIm[i];
-    }
-    const ck = 2 * BESSEL[k];
-    const mod = k & 3;
-    if (mod === 0) for (let i = 0; i < N_SITES; i++) { outRe[i] += ck * cRe[i]; outIm[i] += ck * cIm[i]; }
-    else if (mod === 1) for (let i = 0; i < N_SITES; i++) { outRe[i] += dir * ck * cIm[i]; outIm[i] -= dir * ck * cRe[i]; }
-    else if (mod === 2) for (let i = 0; i < N_SITES; i++) { outRe[i] -= ck * cRe[i]; outIm[i] -= ck * cIm[i]; }
-    else for (let i = 0; i < N_SITES; i++) { outRe[i] -= dir * ck * cIm[i]; outIm[i] += dir * ck * cRe[i]; }
-    [aRe, bRe, cRe] = [bRe, cRe, aRe];
-    [aIm, bIm, cIm] = [bIm, cIm, aIm];
-  }
-  re.set(outRe);
-  im.set(outIm);
+// --- how it starts ----------------------------------------------------------------------------------------------------------------------
+/** From where to where a wave of a few sites can be made of states in the large gap that keep to one edge of 24 rows. */
+const SHOWN = [0.04, 0.48];
+/** How a wave starts at a flux p/q in one of the two large gaps: `chern`, its Chern number, or 0 where no wave of one gap is made, and which `way` it goes along the top. */
+function launch([p, q], gap = "lower") {
+  const alpha = p / q;
+  const upper = gap === "upper";
+  if (abs(alpha) < SHOWN[0] - 1e-9 || abs(alpha) > SHOWN[1] + 1e-9) return { chern: 0, way: alpha < 0 ? -1 : 1, kx: 0, E: null, speed: 0, states: [] };
+  const { gap: [low, high], edge } = edges(p, q, NY);
+  const middle = edge.reduce((a, b) => (abs(b.E - (low + high) / 2) < abs(a.E - (low + high) / 2) ? b : a));
+  const turn = upper ? -1 : 1;
+  const chern = turn * (alpha < 0 ? -1 : 1);
+  return { chern, way: chern, kx: middle.kx, E: turn * middle.E, speed: turn * middle.speed, states: edge, upper };
 }
 
-const buffers = () => ({
-  t0Re: new Float64Array(N_SITES), t0Im: new Float64Array(N_SITES),
-  t1Re: new Float64Array(N_SITES), t1Im: new Float64Array(N_SITES),
-  t2Re: new Float64Array(N_SITES), t2Im: new Float64Array(N_SITES),
-  outRe: new Float64Array(N_SITES), outIm: new Float64Array(N_SITES),
-});
-
-class Hofstadter {
-  t = 0;
-  constructor(params) {
-    this.work = buffers();
-    this.re = new Float64Array(N_SITES);
-    this.im = new Float64Array(N_SITES);
-    this.set(params);
-  }
-  set(params, changed = []) {
-    this.params = params;
-    if (changed.length && changed.every((k) => k === "view")) return true;
-    if (!this.mask || !changed.length || changed.includes("lattice")) this.mask = buildMask(params.lattice);
-    this.alpha = snappedFlux(params.flux);
-    this.launch = edgeLaunch(this.alpha);
-    this.restart();
-    return true;
-  }
-  restart() {
-    this.t = 0;
-    this.steps = 0;
-    initWavepacket(this.re, this.im, this.mask, this.alpha, this.params.packet, this.params.width);
-  }
-  #to(t) {
-    const goal = max(0, t);
-    if (goal + 1e-12 < this.steps * DT) this.restart();
-    while ((this.steps + 1) * DT <= goal + 1e-12) {
-      chebyshevStep(this.re, this.im, this.mask, this.alpha, this.work);
-      this.steps++;
+/**
+ * The wave at the start, `width` sites wide along x. On the edge it is a sum of the strip's edge states whose energies lie in the gap, and nothing else. In the upper gap every
+ * other site has the opposite sign, which turns E into −E and the way it goes. In the bulk it is a round Gaussian that moves to the right with momentum 1 whatever the
+ * gauge, so that the field turns it round a circle of radius 1/(2π|α|), put in the middle of the lattice.
+ */
+function start({ packet, lattice, width }, [p, q], from) {
+  const alpha = p / q;
+  const psi = wave();
+  if (packet === "bulk") {
+    const x0 = alpha ? (NX - 1) / 2 : 8;
+    const y0 = (NY - 1) / 2 - (alpha ? (alpha < 0 ? -1 : 1) * min(6, 1 / (2 * PI * abs(alpha))) : 0);
+    for (let y = 0, i = 0; y < NY; y++) {
+      for (let x = 0; x < NX; x++, i++) {
+        const [u, v] = [x - x0, y - y0];
+        const size = exp(-(u * u + v * v) / (2 * width * width));
+        const phase = u + 2 * PI * alpha * (y0 * u + (u * v) / 2);
+        psi.re[i] = size * cos(phase);
+        psi.im[i] = size * sin(phase);
+      }
     }
-    this.t = goal;
+    return psi;
   }
-  advance(by) {
-    this.#to(this.t + by);
-  }
-  seek(t) {
-    this.#to(t);
-  }
-  /** Cut a site out, or put it back. Cutting projects the wave and restores the norm. */
-  carve(x, y, occupy = null) {
-    const i = Math.round(x);
-    const j = Math.round(y);
-    if (i < 0 || i >= NX || j < 0 || j >= NY) return;
-    const idx = j * NX + i;
-    const next = occupy === null ? (this.mask[idx] ? 0 : 1) : occupy ? 1 : 0;
-    if (this.mask[idx] === next) return;
-    if (!next) {
-      let live = 0;
-      for (const v of this.mask) live += v;
-      if (live <= 1) return;
+  const x0 = from.way > 0 ? 8 : lattice === "corner" ? 21.5 : 23;
+  if (!from.chern) { // a wave along the top row, as fast as it can be: its momentum there is a quarter of a turn from site to site
+    for (let y = 0, i = 0; y < NY; y++) {
+      for (let x = 0; x < NX; x++, i++) {
+        const size = exp(-(((x - x0) / width) ** 2) / 2 - (((NY - 1 - y) / 1.2) ** 2) / 2);
+        const phase = ((from.way * PI) / 2 + 2 * PI * alpha * (NY - 1)) * (x - x0);
+        psi.re[i] = size * cos(phase);
+        psi.im[i] = size * sin(phase);
+      }
     }
-    if (!next) {
-      const held = this.re[idx] * this.re[idx] + this.im[idx] * this.im[idx];
-      const left = norm2(this.re, this.im, this.mask) - held;
-      if (left < 1e-6) return; // a cut that would leave almost no particle is refused
-    }
-    this.mask[idx] = next;
-    if (!next) {
-      this.re[idx] = 0;
-      this.im[idx] = 0;
-      const n = norm2(this.re, this.im, this.mask);
-      const inv = 1 / sqrt(n);
-      for (let k = 0; k < N_SITES; k++) {
-        this.re[k] *= inv;
-        this.im[k] *= inv;
+    return psi;
+  }
+  for (const { kx, wave: across } of from.states) {
+    const off = ((kx - from.kx + 3 * PI) % (2 * PI)) - PI;
+    const size = exp(-((off * width) ** 2) / 2);
+    if (size < 1e-9) continue;
+    for (let x = 0; x < NX; x++) {
+      const phase = off * (x - x0) + from.kx * (x - x0);
+      const [a, b] = [size * cos(phase), size * sin(phase)];
+      for (let y = 0; y < NY; y++) {
+        const other = from.upper && (x + y) % 2 ? -1 : 1;
+        psi.re[y * NX + x] += other * a * across[y];
+        psi.im[y * NX + x] += other * b * across[y];
       }
     }
   }
-  paint(occupy, x0, y0, x1, y1) {
-    const n = max(1, round(hypot(x1 - x0, y1 - y0) * 2));
-    for (let s = 0; s <= n; s++) this.carve(x0 + ((x1 - x0) * s) / n, y0 + ((y1 - y0) * s) / n, occupy);
+  return psi;
+}
+
+const TRAIL = 200; // steps that the path of the middle is remembered for
+class Hofstadter {
+  t = 0;
+  #edge = null;
+  constructor(params) {
+    this.set(params);
+  }
+  set(params, changed = null) {
+    this.params = params;
+    if (!changed || changed.includes("lattice")) this.mend(false);
+    this.flux = fraction(params.flux);
+    this.alpha = this.flux[0] / this.flux[1];
+    this.from = launch(this.flux, params.gap);
+    this.restart();
+    return true;
+  }
+  /** Back to the start. What was cut out by hand stays cut out. */
+  restart() {
+    this.t = this.steps = 0;
+    this.psi = start(this.params, this.flux, this.from);
+    this.#project();
+    this.trail = [];
+    this.#note();
+  }
+  /** Takes the wave off the sites that are gone, and makes what is left 1 again. */
+  #project() {
+    const { psi: { re, im }, mask } = this;
+    const all = re.reduce((s, v, i) => s + (mask[i] ? v * v + im[i] ** 2 : 0), 0);
+    const by = all > 0 ? 1 / sqrt(all) : 0;
+    for (let i = 0; i < SITES; i++) {
+      re[i] *= mask[i] * by;
+      im[i] *= mask[i] * by;
+    }
+  }
+  #note() {
+    const { re, im } = this.psi;
+    let [x, y] = [0, 0];
+    for (let i = 0; i < SITES; i++) {
+      const w = re[i] ** 2 + im[i] ** 2;
+      x += w * (i % NX);
+      y += w * floor(i / NX);
+    }
+    this.trail.push([x, y]);
+    if (this.trail.length > TRAIL) this.trail.shift();
+  }
+  advance(by) {
+    this.seek(this.t + by);
+  }
+  seek(t) {
+    if (t < this.steps * DT - 1e-9) this.restart();
+    while ((this.steps + 1) * DT <= t + 1e-9) {
+      step(this.psi, this.mask, this.alpha);
+      this.steps++;
+      this.#note();
+    }
+    this.t = t;
+  }
+  /** Cuts out the sites on the line from one to another, or puts them back. A cut that would leave less than a thousandth of the wave is not made. */
+  carve(there, x0, y0, x1 = x0, y1 = y0) {
+    const { mask, psi: { re, im } } = this;
+    const n = max(1, round(2 * hypot(x1 - x0, y1 - y0)));
+    for (let k = 0; k <= n; k++) {
+      const [x, y] = [round(x0 + ((x1 - x0) * k) / n), round(y0 + ((y1 - y0) * k) / n)];
+      const i = y * NX + x;
+      if (x < 0 || x >= NX || y < 0 || y >= NY || mask[i] === (there ? 1 : 0)) continue;
+      if (!there && re[i] ** 2 + im[i] ** 2 > 0.999) continue;
+      mask[i] = there ? 1 : 0;
+      this.byHand = true;
+      this.#edge = null;
+      if (!there) this.#project();
+    }
+  }
+  /** The lattice as it was picked, without what was cut out by hand. */
+  mend(anew = true) {
+    this.mask = latticeOf(this.params.lattice);
+    this.byHand = false;
+    this.#edge = null;
+    if (anew) this.restart();
   }
   frame() {
-    const { re, im, mask, params, t, alpha, launch } = this;
-    const obs = observables(re, im, mask, alpha, launch);
-    const flow = currents(re, im, mask, alpha);
-    let peak = 1e-8;
-    for (let i = 0; i < N_SITES; i++) if (mask[i]) peak = max(peak, re[i] * re[i] + im[i] * im[i]);
+    const { psi, mask, alpha, from, t, trail, byHand } = this;
+    const near = (this.#edge ??= edgeOf(mask));
+    let [norm, edge, past, there] = [0, 0, 0, 0];
+    for (let i = 0; i < SITES; i++) {
+      const w = psi.re[i] ** 2 + psi.im[i] ** 2;
+      norm += w;
+      if (near[i]) edge += w;
+      if (from.way > 0 ? i % NX > 17 : i % NX < 14) past += w;
+      there += mask[i];
+    }
+    const moved = wave();
+    hop(psi, moved, mask, alpha);
+    const energy = psi.re.reduce((s, v, i) => s + v * moved.re[i] + psi.im[i] * moved.im[i], 0);
+    const { chern, way, kx, E, speed } = from;
     return {
-      t, re: re.slice(), im: im.slice(), mask: mask.slice(), peak, ...obs, jx: flow?.jx, jy: flow?.jy,
-      carved: mask.reduce((s, v) => s + (v ? 0 : 1), 0),
-      launch, alpha,
+      t, alpha, flux: this.flux, re: psi.re.slice(), im: psi.im.slice(), mask: mask.slice(), ...currents(psi, mask, alpha), trail: trail.slice(),
+      norm, energy, edge, past, chern, way, kx, E, speed, cut: SITES - there, byHand,
     };
   }
 }
 
-const fluxWords = (alpha) => {
-  for (const [value, words] of FLUX_MARKS) if (abs(alpha - value) < 0.005) return words;
-  return signed(alpha, 2, "+");
-};
-
-// --- pictures -----------------------------------------------------------------------------------------------------------------------
+// --- pictures ---------------------------------------------------------------------------------------------------------------------------
+/** The lattice and the butterfly side by side, or one above the other: [x, y, w, h] of each. */
 function layout({ w, h, room = 0, head = 0 }) {
-  const pad = 8;
-  const top = (head ? head + 6 : 6);
-  const bot = room ? room + 6 : 6;
-  const innerW = w - 2 * pad;
-  const innerH = max(40, h - top - bot);
-  if (w >= 1.25 * h && w >= 420) {
-    const left = innerW * 0.56;
-    return { lattice: [pad, top, left - 6, innerH], butter: [pad + left, top, innerW - left, innerH] };
+  const [top, free] = [head ? head + 4 : 4, h - (head ? head + 4 : 4) - (room ? room + 4 : 4)];
+  if (w > 1.15 * free) {
+    const left = min(0.56 * w, ((free - TITLE) * NX) / NY + 16);
+    return { lattice: [8, top, left - 16, free], fly: [left, top, w - left - 8, free] };
   }
-  const upper = innerH * 0.54;
-  return { lattice: [pad, top, innerW, upper - 4], butter: [pad, top + upper, innerW, innerH - upper] };
+  const upper = min(0.56 * free, ((w - 16) * NY) / NX + TITLE);
+  return { lattice: [8, top, w - 16, upper], fly: [8, top + upper + 4, w - 16, free - upper - 4] };
+}
+const TITLE = 18;
+/** Where the sites are in the lattice's part: the side of one, and the box they fill. */
+function sites([x, y, w, h]) {
+  const side = min(w / NX, (h - TITLE) / NY);
+  return { side, x: x + (w - side * NX) / 2, y: y + TITLE, w: side * NX, h: side * NY };
+}
+function siteAt(box, { x, y }) {
+  const at = sites(box);
+  const [i, j] = [floor((x - at.x) / at.side), NY - 1 - floor((y - at.y) / at.side)];
+  return i >= 0 && i < NX && j >= 0 && j < NY ? [i, j] : null;
+}
+const HIGH = 4.2;
+/** Where the butterfly is in its part: inside the axes. */
+function wings([x, y, w, h]) {
+  const [left, below] = [w < 230 ? 26 : 38, h < 170 ? 18 : 32];
+  return { x: x + left, y: y + TITLE, w: max(20, w - left - 6), h: max(20, h - TITLE - below) };
 }
 
-function latticeBox(box) {
-  const [x, y, w, h] = box;
-  const title = 16;
-  const cell = min((w - 4) / NX, (h - title - 4) / NY);
-  const wide = cell * NX;
-  const tall = cell * NY;
-  return { cell, at: [x + (w - wide) / 2, y + title + (h - title - tall) / 2, wide, tall] };
-}
-
-function siteAt(box, px, py) {
-  const { cell, at: [x, y, wide, tall] } = latticeBox(box);
-  const i = floor((px - x) / cell);
-  const j = NY - 1 - floor((py - y) / cell);
-  if (i < 0 || i >= NX || j < 0 || j >= NY || px < x || py < y || px > x + wide || py > y + tall) return null;
-  return [i, j];
-}
-
-function fluxAt(box, px) {
-  const plot = butterflyPlot(box);
-  return min(0.5, max(-0.5, round(100 * (-0.5 + (px - plot.x) / plot.w)) / 100));
-}
-
-function butterflyPlot(box) {
-  const [x, y, w, h] = box;
-  const left = w < 220 ? 28 : 36;
-  const bottom = h < 160 ? 22 : 30;
-  return { x: x + left, y: y + 16, w: max(20, w - left - 8), h: max(20, h - 16 - bottom) };
-}
-
-function siteColour(theme, re, im, glow, phase) {
-  const g = min(1, glow * (theme.light ? 1.45 : 1));
-  if (!phase) return `rgb(${theme.tone(0, g)} ${theme.tone(1, g)} ${theme.tone(2, g)})`;
-  const tone = phaseColour(re, im);
-  return css(tone.map((v, k) => theme.ground[k] * (1 - g) + v * theme.look.strength * g));
-}
-
-function drawLattice(c, state, box) {
-  const { frame, params, theme } = state;
-  const { cell, at } = latticeBox(box);
-  const [x, y, wide, tall] = at;
-  c.font = `12px ${SANS}`;
-  c.fillStyle = theme.soft;
-  c.textAlign = "left";
-  const title = params.view === "phase" ? "Lattice, hue for phase" : params.view === "current" ? "Lattice, density and current" : "Lattice, density";
-  c.fillText(box[2] < 280 ? "Lattice" : title, box[0], box[1] + 12);
+const BRIGHT = 24; // 1 − e^−BRIGHT·|ψ|²: a wave of 12 sites or so is bright, and a hundredth of it spread over the lattice is not
+function drawLattice(c, { frame, params, theme }, box) {
+  const at = sites(box);
+  const { side } = at;
+  const { re, im, mask, jx, jy, trail } = frame;
   const phase = params.view === "phase";
-  const gain = (theme.light ? 9.5 : 4.4) * min(max(0.12 / sqrt(frame.peak), 0.7), 2.4);
-  const gap = cell > 5 ? 0.6 : 0;
-  for (let j = 0; j < NY; j++) {
-    for (let i = 0; i < NX; i++) {
-      const src = (NY - 1 - j) * NX + i;
-      const px = x + i * cell;
-      const py = y + j * cell;
-      if (!frame.mask[src]) {
-        c.fillStyle = theme.well;
-        c.fillRect(px, py, cell, cell);
-        if (cell > 6) polyline(c, [[px + 1.5, py + 1.5], [px + cell - 1.5, py + cell - 1.5]], theme.rule, 1);
-        continue;
-      }
-      const re = frame.re[src];
-      const im = frame.im[src];
-      const glow = 1 - exp(-gain * (re * re + im * im));
-      c.fillStyle = siteColour(theme, re, im, glow, phase);
-      c.fillRect(px + gap / 2, py + gap / 2, cell - gap, cell - gap);
-    }
-  }
-  c.strokeStyle = theme.rule;
-  c.lineWidth = 1;
-  c.strokeRect(x, y, wide, tall);
-  if (params.view === "current" && frame.jx) {
-    c.strokeStyle = theme.strong;
-    c.fillStyle = theme.strong;
-    const scale = cell * 0.55 / max(frame.peak, 1e-4);
-    for (let j = 0; j < NY; j++) {
-      for (let i = 0; i < NX; i++) {
-        const src = j * NX + i;
-        if (!frame.mask[src]) continue;
-        const p = frame.re[src] ** 2 + frame.im[src] ** 2;
-        if (p < 0.04 * frame.peak) continue;
-        const jx = frame.jx[src];
-        const jy = frame.jy[src];
-        const mag = hypot(jx, jy);
-        if (mag < 0.02 * frame.peak) continue;
-        const len = min(cell * 0.85, mag * scale);
-        const ux = (jx / mag) * len;
-        const uy = -(jy / mag) * len;
-        const cx = x + (i + 0.5) * cell;
-        const cy = y + (NY - 1 - j + 0.5) * cell;
-        polyline(c, [[cx - 0.3 * ux, cy - 0.3 * uy], [cx + ux, cy + uy]], theme.strong, 1.2);
-        const ang = atan2(uy, ux);
-        polyline(c, [
-          [cx + ux - 3.1 * cos(ang - 0.45), cy + uy - 3.1 * sin(ang - 0.45)],
-          [cx + ux, cy + uy],
-          [cx + ux - 3.1 * cos(ang + 0.45), cy + uy - 3.1 * sin(ang + 0.45)],
-        ], theme.strong, 1.2);
-      }
-    }
-  }
-}
-
-function drawButterfly(c, state, box) {
-  const { frame, params, theme, keep } = state;
-  const plot = butterflyPlot(box);
-  const map = butterfly();
   c.font = `12px ${SANS}`;
   c.fillStyle = theme.soft;
   c.textAlign = "left";
-  c.fillText(box[2] < 220 ? "Butterfly" : "Hofstadter butterfly", box[0], box[1] + 12);
-  pixels(c, {
-    width: map.cols, height: map.rows, at: [plot.x, plot.y, plot.w, plot.h], smooth: false, keep: (keep.fly ??= {}),
-    key: theme.name,
-    fill: (out) => {
-      for (let i = 0; i < map.hist.length; i++) {
-        const glow = 1 - exp(-2.4 * map.hist[i] / map.peak);
-        for (let k = 0; k < 3; k++) out[4 * i + k] = round(theme.tone(k, glow));
-        out[4 * i + 3] = 255;
-      }
-    },
-  });
-  const xOf = (a) => plot.x + ((a + 0.5) / 1) * plot.w;
-  const yOf = (e) => plot.y + ((map.e1 - e) / (map.e1 - map.e0)) * plot.h;
-  axes(c, theme, [plot.x, plot.y, plot.w, plot.h], {
-    bottom: { at: xOf, ticks: [[-0.5, "−1/2"], [-0.25, "−1/4"], [0, "0"], [0.25, "+1/4"], [0.5, "+1/2"]], name: box[3] > 150 ? "Flux α = Φ/Φ₀" : "" },
-    left: { at: yOf, ticks: [[-4, "−4"], [-2, "−2"], [0, "0"], [2, "2"], [4, "4"]], name: box[2] > 180 ? "E / J" : "" },
-  });
-  const gap = lowestGap(frame.alpha ?? params.flux);
-  if (gap) {
-    c.fillStyle = theme.veil(0.12);
-    const y1 = yOf(gap[1]);
-    const y0 = yOf(gap[0]);
-    c.fillRect(xOf(frame.alpha ?? params.flux) - 5, y1, 10, y0 - y1);
+  c.fillText({ phase: "The wave: hue is its phase", current: "The wave, and which way it flows", density: "The wave: its density" }[params.view], at.x, box[1] + 12);
+  const seam = side > 6 ? 0.5 : 0;
+  for (let i = 0; i < SITES; i++) {
+    const [x, y] = [at.x + (i % NX) * side, at.y + (NY - 1 - floor(i / NX)) * side];
+    if (!mask[i]) continue;
+    const glow = 1 - exp(-BRIGHT * (theme.light ? 1.6 : 1) * (re[i] ** 2 + im[i] ** 2));
+    if (glow > 0.004) {
+      const tone = phase ? phaseColour(re[i], im[i]) : null;
+      c.fillStyle = phase ? css(tone.map((v, k) => theme.ground[k] * (1 - glow) + v * theme.look.strength * glow)) : theme.veil(glow);
+      c.fillRect(x + seam, y + seam, side - 2 * seam, side - 2 * seam);
+    }
+    if (glow < 0.25) {
+      c.fillStyle = theme.line;
+      const dot = max(1, side * 0.13);
+      c.fillRect(x + (side - dot) / 2, y + (side - dot) / 2, dot, dot);
+    }
   }
-  const flux = frame.alpha ?? params.flux;
-  polyline(c, [[xOf(flux), plot.y], [xOf(flux), plot.y + plot.h]], theme.soft, 1.2, [4, 4]);
-  disc(c, xOf(flux), yOf(min(map.e1, max(map.e0, frame.energy))), 4.5, theme.strong, theme.paper, 1.4);
+  outline(c, at, mask, theme.bar);
+  if (params.view === "current") {
+    for (let i = 0; i < SITES; i++) {
+      const flow = hypot(jx[i], jy[i]);
+      if (flow < 0.004) continue;
+      const long = side * min(0.95, 0.35 + 9 * flow);
+      const [u, v] = [(jx[i] / flow) * long, (-jy[i] / flow) * long];
+      const [x, y] = [at.x + (i % NX + 0.5) * side, at.y + (NY - 0.5 - floor(i / NX)) * side];
+      const turn = atan2(v, u);
+      const [tip, barb] = [[x + u / 2, y + v / 2], 0.38 * long];
+      const colour = 1 - exp(-BRIGHT * (re[i] ** 2 + im[i] ** 2)) > 0.45 ? theme.paper : theme.strong;
+      polyline(c, [[x - u / 2, y - v / 2], tip], colour, 1.2);
+      polyline(c, [-1, 0, 1].map((k) => (k ? [tip[0] - barb * cos(turn + 0.55 * k), tip[1] - barb * sin(turn + 0.55 * k)] : tip)), colour, 1.2);
+    }
+  }
+  if (params.packet === "bulk") {
+    const put = ([x, y]) => [at.x + (x + 0.5) * side, at.y + (NY - 0.5 - y) * side];
+    if (trail.length > 1) polyline(c, trail.map(put), theme.strong, 1.4);
+    disc(c, ...put(trail.at(-1)), 3.2, theme.strong, theme.paper, 1.2);
+  }
+}
+/** A line round the lattice and round whatever is cut out of it. */
+function outline(c, at, mask, colour) {
+  const is = (x, y) => (x >= 0 && x < NX && y >= 0 && y < NY ? mask[y * NX + x] : 0);
+  c.beginPath();
+  const stroke = (across, k, from, to) => { // along x at height k, or along y at place k
+    const p = (u) => (across ? [at.x + u * at.side, at.y + (NY - k) * at.side] : [at.x + k * at.side, at.y + (NY - u) * at.side]);
+    c.moveTo(...p(from));
+    c.lineTo(...p(to));
+  };
+  for (const across of [true, false]) {
+    const [lines, long] = across ? [NY, NX] : [NX, NY];
+    for (let k = 0; k <= lines; k++) {
+      let from = -1;
+      for (let u = 0; u <= long; u++) {
+        const wall = u < long && (across ? is(u, k) !== is(u, k - 1) : is(k, u) !== is(k - 1, u));
+        if (wall && from < 0) from = u;
+        if (!wall && from >= 0) {
+          stroke(across, k, from, u);
+          from = -1;
+        }
+      }
+    }
+  }
+  c.setLineDash([]);
+  c.strokeStyle = colour;
+  c.lineWidth = 1.2;
+  c.lineCap = "square";
+  c.stroke();
+  c.lineCap = "butt";
+}
+
+/** The colour of a gap: one hue for each sign of its Chern number, stronger for a small one. No phases: the picture and the notes say so. */
+const hueOf = (theme, chern) => theme.apart[chern > 0 ? 0 : 1];
+const PLACED = [[1, 0.345, -1.14], [2, 0.154, -1.13], [2, 0.282, 0.38]]; // Chern numbers written into the wings: at which flux and energy there is most room
+function drawButterfly(c, { frame, theme }, box) {
+  const at = wings(box);
+  const { outline: rim, gaps } = butterfly();
+  const [xOf, yOf] = [(a) => at.x + (a + 0.5) * at.w, (E) => at.y + (0.5 - E / (2 * HIGH)) * at.h];
+  c.font = `12px ${SANS}`;
+  c.textAlign = "left";
+  c.fillStyle = theme.soft;
+  c.fillText(box[2] < 250 ? "Energies at each flux" : "Allowed energies at each flux, gaps in colour", at.x, box[1] + 12);
+  const area = (list, a, E) => {
+    c.beginPath();
+    list.forEach(([f, , high], i) => c[i ? "lineTo" : "moveTo"](xOf(a * f), yOf(E * high)));
+    for (let i = list.length - 1; i >= 0; i--) c.lineTo(xOf(a * list[i][0]), yOf(E * list[i][1]));
+    c.closePath();
+    c.fill();
+  };
+  c.fillStyle = theme.ink;
+  for (const a of [-1, 1]) area(rim, a, 1);
+  for (const { chern, edge } of gaps) {
+    for (const [a, E] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) {
+      c.fillStyle = theme.paper;
+      area(edge, a, E);
+      c.fillStyle = hueOf(theme, a * E);
+      c.globalAlpha = 0.9 / (1 + 0.42 * (chern - 1));
+      area(edge, a, E);
+      c.globalAlpha = 1;
+    }
+  }
+  axes(c, theme, [at.x, at.y, at.w, at.h], {
+    bottom: { at: xOf, ticks: [[-0.5, "−1/2"], [-0.25, "−1/4"], [0, "0"], [0.25, "1/4"], [0.5, "1/2"]], name: box[3] < 170 ? "" : at.w < 240 ? "Flux, in quanta" : "Flux through a square, in flux quanta" },
+    left: { at: yOf, ticks: [[-4, "−4"], [-2, "−2"], [0, "0"], [2, "2"], [4, "4"]], name: box[2] < 230 ? "" : "Energy / J" },
+  });
+  c.textAlign = "center";
+  for (const [chern, f, e] of PLACED) {
+    if (chern > 1 && min(at.w, at.h) < 280) continue;
+    c.font = `600 12px ${SANS}`;
+    c.fillStyle = chern === 1 ? theme.paper : theme.strong;
+    for (const [a, E] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) c.fillText(signed(a * E * chern, 0, "+"), xOf(a * f), yOf(E * e) + 4);
+  }
+  c.font = `12px ${SANS}`;
+  c.textAlign = "left";
+  const x = xOf(frame.alpha);
+  polyline(c, [[x, at.y], [x, at.y + at.h]], theme.paper, 3.4);
+  polyline(c, [[x, at.y], [x, at.y + at.h]], theme.strong, 1.2);
+  disc(c, x, yOf(frame.energy), 5, theme.strong, theme.paper, 2);
+}
+
+/** The energies of a strip as wide as the lattice against kx, with what runs along its top edge in the two large gaps. */
+function chart(c, { frame, params, theme, w, h }) {
+  const [p, q] = frame.flux;
+  const { levels, edge, gap } = edges(p, q, NY);
+  const at = { x: 40, y: 22, w: w - 50, h: h - 56 };
+  const [xOf, yOf] = [(k) => at.x + (0.5 + k / (2 * PI)) * at.w, (E) => at.y + (0.5 - E / (2 * HIGH)) * at.h];
+  c.font = `12px ${SANS}`;
+  c.fillStyle = theme.soft;
+  c.fillText("A strip of the lattice, 24 rows high", at.x, 14);
+  if (gap) {
+    for (const E of [1, -1]) {
+      const chern = (frame.alpha < 0 ? -1 : 1) * E;
+      c.globalAlpha = 0.28;
+      c.fillStyle = hueOf(theme, chern);
+      c.fillRect(at.x, min(yOf(E * gap[0]), yOf(E * gap[1])), at.w, abs(yOf(gap[0]) - yOf(gap[1])));
+      c.globalAlpha = 1;
+    }
+  }
+  axes(c, theme, [at.x, at.y, at.w, at.h], {
+    bottom: { at: xOf, ticks: [[-PI, "−π"], [0, "0"], [PI, "π"]], name: "Momentum along the strip, kₓ" },
+    left: { at: yOf, ticks: [[-4, "−4"], [-2, "−2"], [0, "0"], [2, "2"], [4, "4"]], name: "Energy / J" },
+  });
+  for (let n = 0; n < NY; n++) polyline(c, levels.map(({ kx, states }) => [xOf(kx), yOf(states[n].E)]), theme.bar, 1);
+  const around = (k) => ((k + 5 * PI) % (2 * PI)) - PI;
+  const held = edge.filter(({ wave: across }) => across.slice(-6).reduce((s, v) => s + v * v, 0) > 0.6); // the rest are about to join a band
+  for (const E of [1, -1]) {
+    const line = held.map((it) => [around(it.kx + (E < 0 ? PI : 0)), E * it.E]).sort((a, b) => a[0] - b[0]);
+    const pieces = [];
+    for (const [k, v] of line) {
+      const last = pieces.at(-1);
+      if (last && k - last.at(-1)[0] < 0.1) last.push([k, v]);
+      else pieces.push([[k, v]]);
+    }
+    for (const piece of pieces) polyline(c, piece.map(([k, v]) => [xOf(k), yOf(v)]), theme.strong, 2.6);
+  }
+  if (params.packet === "edge" && frame.chern) disc(c, xOf(around(frame.kx + (params.gap === "upper" ? PI : 0))), yOf(frame.E), 5, theme.strong, theme.paper, 2);
 }
 
 function draw(c, state) {
-  const lay = layout(state);
-  drawLattice(c, state, lay.lattice);
-  drawButterfly(c, state, lay.butter);
+  const { lattice, fly } = layout(state);
+  drawLattice(c, state, lattice);
+  drawButterfly(c, state, fly);
 }
 
-function drawChart(c, state) {
-  drawButterfly(c, state, [8, 8, state.w - 16, state.h - 16 - (state.room || 0)]);
+/** The settings that a press on the butterfly picks: the flux, in the slider's steps, and the gap on that side of E = 0. */
+function pickAt(box, { x, y }) {
+  const at = wings(box);
+  const flux = min(0.5, max(-0.5, round(100 * ((x - at.x) / at.w - 0.5)) / 100));
+  return { flux: flux || 0, gap: y < at.y + at.h / 2 ? "upper" : "lower" };
 }
-
+const inside = ({ x, y, w, h }, p) => p.x >= x - 4 && p.x <= x + w + 4 && p.y >= y && p.y <= y + h;
+const done = (_, { keep }) => {
+  const had = Boolean(keep.cutting || keep.sweeping);
+  keep.cutting = null;
+  keep.sweeping = false;
+  return had;
+};
 const hand = {
   down(p, state, view) {
-    const lay = layout(state);
-    const site = siteAt(lay.lattice, p.x, p.y);
+    const { lattice, fly } = layout(state);
+    const site = siteAt(lattice, p);
     if (site) {
-      const occupy = state.frame.mask[site[1] * NX + site[0]] ? 0 : 1;
-      state.keep.draft = { occupy, last: site };
-      view.act("carve", site[0], site[1], occupy);
+      const there = !state.frame.mask[site[1] * NX + site[0]];
+      state.keep.cutting = { there, last: site };
+      view.act("carve", there, ...site);
       return true;
     }
-    const plot = butterflyPlot(lay.butter);
-    if (p.x >= plot.x && p.x <= plot.x + plot.w && p.y >= plot.y && p.y <= plot.y + plot.h) {
-      state.keep.sweep = true;
-      view.set({ flux: fluxAt(lay.butter, p.x) });
-      return true;
-    }
-    return false;
-  },
-  move(p, state, view) {
-    const lay = layout(state);
-    if (state.keep.draft) {
-      const site = siteAt(lay.lattice, p.x, p.y);
-      if (site) {
-        view.act("paint", state.keep.draft.occupy, ...state.keep.draft.last, ...site);
-        state.keep.draft.last = site;
-      }
-      return true;
-    }
-    if (state.keep.sweep) {
-      view.set({ flux: fluxAt(lay.butter, p.x) });
-      return true;
-    }
-    return false;
-  },
-  up(_, { keep }) {
-    keep.draft = null;
-    keep.sweep = false;
-    return true;
-  },
-  cancel(_, { keep }) {
-    keep.draft = null;
-    keep.sweep = false;
-    return true;
-  },
-};
-
-const chartHand = {
-  down(p, state, view) {
-    const box = [8, 8, state.w - 16, state.h - 16 - (state.room || 0)];
-    const plot = butterflyPlot(box);
-    if (p.x < plot.x || p.x > plot.x + plot.w) return false;
-    state.keep.sweep = true;
-    view.set({ flux: fluxAt(box, p.x) });
+    if (!inside(wings(fly), p)) return false;
+    state.keep.sweeping = true;
+    view.set(pickAt(fly, p));
     return true;
   },
   move(p, state, view) {
-    if (!state.keep.sweep) return false;
-    view.set({ flux: fluxAt([8, 8, state.w - 16, state.h - 16 - (state.room || 0)], p.x) });
-    return true;
+    const { lattice, fly } = layout(state);
+    const { cutting, sweeping } = state.keep;
+    if (sweeping) {
+      view.set({ flux: pickAt(fly, p).flux });
+      return true;
+    }
+    const site = cutting && siteAt(lattice, p);
+    if (site && (site[0] !== cutting.last[0] || site[1] !== cutting.last[1])) {
+      view.act("carve", cutting.there, ...cutting.last, ...site);
+      cutting.last = site;
+    }
+    return Boolean(cutting);
   },
-  up(_, { keep }) {
-    keep.sweep = false;
-    return true;
-  },
+  up: done,
+  cancel: done,
 };
 
-const fluxText = (v) => fluxWords(v);
+const fluxWords = (v) => {
+  const [p, q] = fraction(v);
+  const sign = p < 0 ? "−" : p > 0 ? "+" : "";
+  return p === 0 ? "0" : q <= 6 ? `${sign}${abs(p)}/${q}` : signed(p / q, 2, "+");
+};
+const sideways = (way) => (way > 0 ? "to the right" : "to the left");
 
 const it_ = define({
   name: "hofstadter",
   title: "Hofstadter butterfly",
   tab: "Hofstadter",
-  line: "Flux opens gaps in the Hofstadter butterfly, and an edge packet goes round a defect.",
+  line: "In a gap of the butterfly a wave runs along the edge, one way only.",
   thumb: { from: 0, to: 24, seconds: 6, width: 520 },
   still: 12,
-  backends: ["js"],
+  backends: ["js"], // none of its work is the library's
   params: {
-    flux: range("Flux α = Φ/Φ₀", [-0.5, 0.5, 0.01], 0.25, { text: fluxText }),
-    packet: choice("Packet", [["edge", "Chiral edge"], ["bulk", "Bulk"]], "edge"),
-    lattice: choice("Lattice", [["notch", "Boundary notch"], ["corner", "Corner step"], ["clean", "Clean lattice"]], "notch"),
-    view: choice("Picture", [["phase", "Phase and density"], ["current", "Density and current"], ["density", "Density"]], "phase", { look: true }),
-    width: range("Packet width", [2, 4, 0.1], SIGMA_X, {
-      advanced: true, text: (v) => v.toFixed(1), note: "How wide the packet is along the lattice when it is launched. Below 2 a larger share of it lies in the bulk bands.",
+    flux: range("Flux through a square", [-0.5, 0.5, 0.01], 0.25, { text: fluxWords }),
+    packet: choice("The wave starts", [["edge", "On the edge"], ["bulk", "In the bulk"]], "edge"),
+    gap: choice("With energies in", [["lower", "The lower large gap"], ["upper", "The upper one"]], "lower", {
+      off: ({ packet, flux }) => packet === "bulk" || abs(flux) < SHOWN[0] || abs(flux) > SHOWN[1],
+    }),
+    lattice: choice("Lattice", [["notch", "With a notch"], ["corner", "Notch and corner cut"], ["clean", "Whole"]], "notch"),
+    view: choice("Picture", [["phase", "Phase"], ["current", "Current"], ["density", "Density"]], "phase", { look: true }),
+    width: range("Width of the wave", [1.5, 4, 0.1], 2.5, {
+      advanced: true, text: (v) => `${v.toFixed(1)} sites`, note: "How wide it is at the start. A narrow wave needs a wider range of momenta. On the edge only those are used whose energies lie in the gap.",
     }),
   },
   presets: {
-    "Flux +1/4": { flux: 0.25, packet: "edge", lattice: "notch" },
-    "Flux −1/4": { flux: -0.25, packet: "edge", lattice: "notch" },
-    "Flux +1/3": { flux: 1 / 3, packet: "edge", lattice: "notch" },
-    "Flux +1/6": { flux: 1 / 6, packet: "edge", lattice: "notch" },
-    "No field": { flux: 0, packet: "edge", lattice: "notch" },
-    "Clean lattice": { lattice: "clean" },
-    "Bulk packet": { packet: "bulk", lattice: "clean" },
+    "Round the notch": { flux: 0.25, packet: "edge", gap: "lower", lattice: "notch", width: 2.5 },
+    "Field turned over": { flux: -0.25, packet: "edge", gap: "lower", lattice: "notch", width: 2.5 },
+    "The other gap": { flux: 0.25, packet: "edge", gap: "upper", lattice: "notch", width: 2.5 },
+    "No field": { flux: 0, packet: "edge", lattice: "notch", width: 2.5 },
+    "Circles in the bulk": { flux: 0.04, packet: "bulk", lattice: "clean", width: 2.5 },
+    "Strong field in the bulk": { flux: 0.25, packet: "bulk", lattice: "clean", width: 2.5 },
   },
-  clock: { unit: "ħ/J", step: DT, most: 1.2, pace: () => 4.5 },
+  clock: { unit: "ħ/J", step: 0.6, most: 1.2, pace: () => 4 },
   simulate: (params) => new Hofstadter(params),
-  readings: ({ t, norm, energy, edge, past, back, top, carved }) => ({ t, norm, energy, edge, past, back, top, carved }),
+  readings: ({ norm, energy, edge, past, chern, speed, cut }) => ({ norm, energy, edge, past, chern, speed, cut }),
+  again: { act: "restart", play: true },
+  buttons: [{ label: "Mend the lattice", act: "mend", off: ({ byHand }) => !byHand }],
   pictures: {
     stage: canvas(draw, {
       hand,
-      label: "A square lattice with a wave on it, hue for phase, beside the Hofstadter butterfly of energy against flux. A press on the lattice cuts a site out or puts it back. A press on the butterfly sets the flux.",
+      label: "A square lattice with a wave on it, coloured by phase, beside the Hofstadter butterfly: the allowed energies against the flux, with each gap in one of two colours for the sign of its Chern number. A press on the lattice cuts a site out or puts it back. A press on the butterfly picks the flux and the gap.",
     }),
-    chart: canvas(drawChart, {
-      hand: chartHand,
-      label: "The Hofstadter butterfly: allowed energies against the flux through one plaquette. A dashed line is the flux now, and a dot is the mean energy of the packet.",
-    }),
+    chart: canvas(chart, { label: "The energies of a strip of the lattice against the momentum along it. A thick line crosses each large gap: the states on the top edge. A dot shows where the wave is." }),
   },
   words: [
-    "A charged particle hopping on a square lattice in a magnetic field has a spectrum that breaks into bands and gaps as the flux through each plaquette is changed. Plotted against that flux, the allowed energies make the Hofstadter butterfly.",
     STORY,
-    "Press a site to cut it out of the lattice, or to put it back. Press the butterfly to choose the flux. The packet starts again whenever the flux, the packet, the width or the lattice preset changes. A cut made by hand stays when the flux changes, and the lattice preset replaces it.",
+    "The butterfly shows which energies a particle on the lattice can have at each flux. What is coloured is a gap: no state in the bulk has such an energy. The number in a gap is its Chern number. Its size says how many kinds of wave an edge can carry at such an energy, and its sign, shown by the colour, says which way they run.",
+    "Press the butterfly to pick a flux and a gap. Press or drag on the lattice to cut sites out, or to put them back.",
   ],
-  tell: (frame, params) => {
-    const launch = frame.launch ?? edgeLaunch(params.flux);
-    const way = launch.vg < 0 ? "to the left along the top" : "to the right along the top";
-    const story = params.packet === "bulk"
-      ? "A packet in the bulk feels the magnetic field as cyclotron motion. It is a Gaussian in the interior, not a state of one magnetic band, and its mean energy can lie in a gap even while the weight is spread over several bands."
-      : !launch.chiral
-        ? abs(frame.alpha ?? params.flux) < 1e-12
-          ? "With no flux there is no gap and no chiral edge. The packet leaves the boundary, spreads into the lattice, and scatters from whatever stands in its way."
-          : abs(frame.alpha ?? params.flux) < 0.08 || abs(frame.alpha ?? params.flux) > 0.45
-          ? "On this lattice the edge state of the gap with Chern number ±1 is too wide to show at this flux. The packet starts on the boundary, and it may leave that boundary or reverse."
-          : "This flux has no edge state localised enough to launch. The packet starts on the boundary, and it may leave that boundary or reverse."
-        : params.lattice === "clean"
-          ? `The packet stays on the edge and runs ${way}. Watch it turn the corners: that is the chiral current of a gap whose Chern number is ${signed(launch.chern, 0, "+")}.`
-          : `The packet stays on the edge, runs ${way}, and follows the walls of the cut. A gap with a Chern number has no channel that would carry it the other way along the same edge.`;
+  tell: (f, p) => {
+    const size = abs(f.alpha);
+    let story;
+    if (p.packet === "bulk") {
+      story = !size ? "Without a field the wave goes straight on, spreads, and comes back from the far end."
+        : size < 0.1 ? "Away from the edge a magnetic field bends the path into a circle, as it does for a free particle. The weaker the field, the wider the circle. The line is the path of the middle of the wave."
+          : "In a strong field the circles are smaller than a square. The middle of the wave stays where it is, and the wave spreads to all sides alike. Only on an edge does it go one way.";
+    } else if (f.chern) {
+      story = `The energies of this wave lie in a gap, so it cannot enter the bulk. The only states there are on the edge, and at the top they all run ${sideways(f.way)}. ${f.cut ? "None runs back, so it has to go round whatever is cut out." : "None runs back, so it has to go round the corner."}`;
+    } else if (!size) story = "Without a field there is no gap and nothing holds the wave at the edge. It spreads into the lattice and bounces off what it meets.";
+    else {
+      story = size > 0.4 ? "Near a flux of 1/2 the two large gaps close. A wave this short needs more energies than are left in one, so much of it leaves the edge."
+        : "In a weak field the gap is narrow. A wave this short needs more energies than fit in it, so much of it leaves the edge.";
+    }
+    const notched = p.packet === "edge" && p.lattice !== "clean";
     return {
       story,
-      figure: params.lattice === "clean" || params.packet === "bulk"
-        ? [percent(frame.edge), "of the particle on the edge"]
-        : [percent(frame.past), launch.vg < 0 || (launch.vg === 0 && params.flux < -0.02) ? "of the particle to the left of the cut" : "of the particle to the right of the cut"],
+      figure: notched ? [percent(f.past), "of the particle is past the notch"] : [percent(f.edge), `of the particle is within ${NEAR} sites of an edge`],
       rows: [
-        ["Time", `${frame.t.toFixed(1)} ħ/J`],
-        ["Flux α", fluxWords(params.flux)],
-        ["Norm ‖ψ‖²", frame.norm.toFixed(8)],
-        ["Mean energy ⟨E⟩ / J", signed(frame.energy, 3)],
-        ["On the edge, within two sites", percent(frame.edge)],
-        [launch.vg < 0 || (launch.vg === 0 && params.flux < -0.02) ? "To the right of the start" : "To the left of the start", percent(frame.back)],
-        ["Sites cut out", String(frame.carved)],
+        ["Time", `${f.t.toFixed(1)} ħ/J`],
+        ...(p.packet === "edge" ? [["Chern number of the gap", f.chern ? signed(f.chern, 0, "+") : "no wave of one gap here"], ["Speed along the edge", f.chern ? `${signed(f.speed, 2, "+")} aJ/ħ` : "—"]] : []),
+        ["Mean energy", `${signed(f.energy, 2)} J`],
+        ...(notched ? [[`Within ${NEAR} sites of an edge`, percent(f.edge)]] : []),
+        ["Sites cut out", String(f.cut)],
       ],
     };
   },
   notes: [
-    ["What is computed", "The Harper–Hofstadter model on a 32 × 24 square lattice with hard walls. Landau gauge A = (+B y, 0, 0): each hop to the right at height y carries the Peierls phase exp(+i 2π α y), with α = Φ/Φ₀ the flux through one plaquette. A positive α is a field into the page for a positive charge. The wave is stepped by a Chebyshev expansion of exp(−i H Δt) of order 12, with Δt = 0.15 ħ/J. For 0.08 ≤ |α| ≤ 0.45 an edge packet is built from a localised top-edge eigenstate of a strip, in the gap with Chern number sign(α), with Hellmann–Feynman velocity ⟨∂H/∂kx⟩. Outside that range the lattice is too small to show the edge state, and the launch is a plain boundary packet. The butterfly is the spectrum of the infinite lattice at every reduced fraction with denominator up to 22, sampled across the magnetic Brillouin zone."],
-    ["Chirality", "The Chern number of a gap is fixed by the Diophantine equation of Thouless, Kohmoto, Nightingale and den Nijs, and counted as ∂n/∂α. The gap with Chern number +1 at positive flux, and −1 at negative flux, stays open for every flux between 0 and 1/2. At α = p/q it is the gap above band p. At α = +1/4 that is the gap above the lowest band, and the top-edge current runs to the right. Changing the sign of α leaves the butterfly as it was, because the spectrum is even in the flux, and reverses the current. The two readouts of place — how much of the particle is past the cut, and how much is still on the starting side — are populations on the lattice, not scattering probabilities."],
-    ["Cutting a site", "A site that is cut out is gone from the Hamiltonian. If the wave was there, that amplitude is dropped and the rest is scaled back to norm 1, which is a projection, not a unitary step. A cut that would leave less than a millionth of the particle is refused."],
-    ["What is assumed", "One spinless particle, nearest-neighbour hops of strength J, a uniform flux, and open boundaries. ħ = J = a = 1."],
-    ["Checks", "The Hamiltonian is Hermitian, and the Chebyshev step keeps the norm to a few parts in 10¹⁴. A step forward and a step back return the wave. At α = 1/4 the infinite-lattice bands reach ±2√2 and touch at E = 0. At half flux the spectrum stays inside ±2√2. The butterfly is even in α. An edge packet at α = +1/4 runs to the right along the top and stays on the boundary when it meets a notch; the same launch at α = 0 leaves the edge and spreads. Reversing the flux reverses the motion. Every launched edge velocity stays within 2."],
-    ["Where it stops being right", "Interactions, disorder, next-nearest hops and a lattice small enough that opposite edges hybridise are left out. On 32 × 24 the edge state of the gap with Chern number ±1 is shown for flux from 0.08 to 0.45. Outside that the gap may still be open, but the edge state is wider than the lattice. At α = 1/2 the gap is closed. A bulk Gaussian is not projected onto one magnetic band."],
-    ["Where to read more", "D. R. Hofstadter, Physical Review B 14, 2239 (1976), for the butterfly. D. J. Thouless, M. Kohmoto, M. P. Nightingale and M. den Nijs, Physical Review Letters 49, 405 (1982), for the Chern number of a gap. Y. Hatsugai, Physical Review Letters 71, 3697 (1993), for the edge states that fill it."],
+    ["What is computed", "One particle on 32 × 24 sites with hard edges, which hops to its four neighbours: the model of Harper and Hofstadter. The field gives each hop to the right at height y the phase 2παy, so that a way round one square gathers 2πα, where α is the flux through it in units of h/e. The Schrödinger equation is solved for the whole lattice in steps of 0.15 ħ/J, and nothing about edges is put in after the start. The slider goes in hundredths, but 0.33 and 0.17 count as 1/3 and 1/6."],
+    ["The butterfly", `Its energies are those of a lattice without edges, at every fraction with a denominator of up to 40. At a flux of p/q there are q bands. Between neighbouring fractions the edges of the gaps are joined by straight lines, and gaps with Chern numbers above 16 are left out, so the finest parts of the wings look fuller than they are. The colours are no phases: they tell the two signs of the Chern number apart.`],
+    ["The Chern number", "Fill all states below a gap, and count them for each site. As the flux changes, that number changes in proportion for as long as the gap stays open, and the slope is a whole number: the gap's Chern number. The lower large gap has α states to a site below it, so its number is +1 for a positive flux. It is open for every flux between 0 and 1/2. The upper one is its mirror image and has −1. Turn the field over, and both change sign."],
+    ["The start", "On the edge, the wave is put together from the states of an endless strip that run along its top edge, and only from those with energies in the gap. That works for fluxes from 0.04 to 0.48. Outside that the gap is narrower than the energies such a short wave needs, and it starts as a plain wave along the top row. In the bulk it is a round Gaussian that starts to the right with a momentum of 1 ħ/a, and in a weak field it goes round once in about ħ/(2αJ)."],
+    ["Cutting sites out", "A site that is cut out is gone, with the part of the wave that was on it, and what is left is scaled back to 1. Cuts stay when the flux changes or the wave starts again, until you mend the lattice or pick another."],
+    ["Checks", "The bands and the Chern numbers agree with a separate calculation, which integrates the Berry curvature over the Brillouin zone. At small flux the lowest energies are Landau levels. The wave agrees to 14 digits with one worked out from all 768 states of the lattice, and the current adds up to how fast its middle moves. With the notch, and for fluxes from 0.06 to 0.47 either way, at least 91% of the wave is within three sites of the edge after 24 ħ/J, and at least 81% past the notch."],
+    ["Where it stops", "There is one particle with no spin, no disorder, no hops beyond the nearest neighbour and no other particle to push. In an ordinary crystal a flux of 1/4 through one cell would take a field of ten thousand tesla or more. It has been reached with larger cells, in graphene on boron nitride, and with cold atoms in lattices of light."],
+    ["Where to read more", "P. G. Harper, Proceedings of the Physical Society A 68, 874 (1955). D. R. Hofstadter, Physical Review B 14, 2239 (1976), has the butterfly. D. J. Thouless, M. Kohmoto, M. P. Nightingale and M. den Nijs, Physical Review Letters 49, 405 (1982), have its whole numbers, and P. Středa, Journal of Physics C 15, L717 (1982), the slope. Y. Hatsugai, Physical Review Letters 71, 3697 (1993), ties them to the edge. The butterfly in colour is after D. Osadchy and J. E. Avron, Journal of Mathematical Physics 42, 5665 (2001)."],
   ],
 });
-return { default: it_, NX, NY, N_SITES, DT, E_MAX, CHEB_ORDER, besselJ, jacobiSym, eigSym, harperEigenvalues, bandEdges, butterfly, spectrumAt, buildMask, applyH, ribbonSolves, ribbonStates, gapChern, rationalFlux, snappedFlux, topEdgeMode, lowestGap, ribbonVelocity, edgeLaunch, initWavepacket, norm2, meanEnergy, centre, observables, currents, chebyshevStep, Hofstadter, fluxWords };
+return { default: it_, NX, NY, SITES, latticeOf, edgeOf, hop, DT, BESSEL, step, currents, SHOWN, launch, start, Hofstadter };
 })();
 
 // demos/hong-ou-mandel.js

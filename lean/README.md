@@ -74,7 +74,7 @@ These are the main statements about the time step, the grid, the solvers, feedba
 | With many parts at the lab's rates the fringe never comes back whole | `Clock.overlap_whole`, `Clock.rates_irrational`, `Clock.never_whole` | `overlap`, `rates` |
 | The squeezed ion's formula is the size of the paper's, never below $1/\sqrt{\cosh 2r}$, and whole again after half a turn and not before | `Clock.squeezed`, `Clock.squeezed_least`, `Clock.squeezed_between` | the scheme `ion` |
 | Three places: the chance as one beat for each pair, how two beats add up, and the difference between the two steps up | `Clock.three_places`, `Clock.beats`, `Clock.bend` | the scheme `three` |
-| The Hofstadter hop back is the conjugate, reversing the flux conjugates it, the square lattice lies in $[-4, 4]$, half flux has $E^2 = 4(\cos^2 k_x + \cos^2 k_y)$ and $\lvert E\rvert \le 2\sqrt{2}$, and with $\lvert t\rvert \le q/2$ the gap above band $p$ has $t = 1$ at $1/4$ and at $2/5$ | `Hofstadter.hop_conj`, `Hofstadter.flux_reversal`, `Hofstadter.square_bound`, `Hofstadter.half_flux_sq`, `Hofstadter.half_flux_bound`, `Hofstadter.gap_quarter`, `Hofstadter.gap_two_fifths` | the Hofstadter lab |
+| On a square lattice in a field: the hop back is the conjugate, with no field the energies lie in $[-4, 4]$, at half a flux quantum $E^2 = 4(\cos^2 k_x + \cos^2 k_y)$ and so $\lvert E\rvert \le 2\sqrt2$, the large gap at every $p/q$ has $t = 1$, and no edge state is faster than 2 | `Hofstadter.hop_conj`, `Hofstadter.square_bound`, `Hofstadter.half_flux_char`, `Hofstadter.half_flux_bound`, `Hofstadter.main_gap`, `Hofstadter.speed_bound` | the Hofstadter lab |
 
 ## What is not
 
