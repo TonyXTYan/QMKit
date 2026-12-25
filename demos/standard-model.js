@@ -18,6 +18,8 @@ import {
   AXIAL, CATCH, EVENTS, GAP, LIFE, MOMENTS, PION, RADIUS, betaAt, betaRate, caught, forms, grain, left, passed, peakOf, quarkLines, quarksOf, reach, reactor, thrown, waterLightYears,
 } from "./parts/nucleons.js";
 import { nucleons, pressNucleons } from "./parts/nucleon-view.js";
+import { gaugeText, loopsFrame, softText, tellLoops } from "./parts/loops-told.js";
+import { loopsSmall, loopsView, pressLoops } from "./parts/loops-view.js";
 import { NAMES, chain, chart, climb, draw, hand, masses, massOf, ofParticle, smooth, words } from "./parts/standard-model-view.js";
 
 const { PI, abs, hypot, max, min } = Math;
@@ -89,6 +91,8 @@ const lasts = (board) => board.vertices.length * PER.come + PER.stay;
 
 export class Model {
   t = 0;
+  since = 0; // when this number of loops came up, for the wall of diagrams
+  picked = null; // and the one picked there
   won = {}; // the best of each level: { stars, share, name, E }
   constructor(params) {
     this.params = params;
@@ -109,12 +113,14 @@ export class Model {
   set(params, changed = []) {
     this.params = params;
     const { level } = this;
+    if (changed.includes("loops") || changed.includes("view")) Object.assign(this, { since: this.t, picked: null });
     if (changed.includes("goal") || changed.includes("level") || (changed.includes("view") && Boolean(level) !== (params.view === "levels"))) this.#open();
     else if (level && changed.includes("tune")) this.#weigh();
     return true;
   }
   seek(t) {
     this.t = t;
+    if (this.params.view === "loops") return;
     if (this.level) {
       if (this.script && t - this.script.at > lasts(this.script.board) + 1) Object.assign(this, { script: null, note: "That is one that does it. Now you." });
       return;
@@ -194,6 +200,9 @@ export class Model {
     Object.assign(this, { beam: i, past: [], script: null });
     this.#turnTo(board, this.board.vertices.length && !board.vertices.length ? "These two cannot go in there, so the board is empty again." : "");
     this.past = [];
+  }
+  pick(i) {
+    this.picked = i;
   }
   recall(won) {
     this.won = { ...Object.fromEntries(Object.entries(won).filter(([id]) => LEVELS.some((l) => l.id === id))), ...this.won };
@@ -308,6 +317,7 @@ export class Model {
     if (view === "sandbox") return this.#sandbox();
     if (view === "processes") return process(this.params);
     if (view === "nucleons") return nucleon(this.params);
+    if (view === "loops") return loopsFrame(this.params, max(this.t - this.since, 0), this.picked);
     if (view === "vertices") return { line: lineOf(vertex, matter) };
     return {};
   }
@@ -562,6 +572,7 @@ function shareChart(c, box, theme, x, on) {
 /** The smaller picture under the large one. */
 function second(c, { frame, params, w, h, theme }) {
   if (params.view === "levels") return climb(c, { frame, params, w, h, theme, level: levelOf(params.level), text: (v) => rateIn(levelOf(params.level), v) });
+  if (params.view === "loops") return loopsSmall(c, { frame, params, w, h, theme });
   if (params.view === "nucleons") return nucleonSmall(c, { frame, params, w, h, theme });
   if (params.view === "particles") return masses(c, { params, w, h, theme });
   if (params.view === "vertices" || (params.view === "sandbox" && !frame.found.length)) return drawKey(c, w, h, theme);
@@ -893,6 +904,7 @@ const ABOUT = {
 const every = "1+2+3+4+5+6+7";
 const has = (...ids) => ({ view, process: id }) => view === "processes" && ids.includes(id);
 const during = (...ids) => ({ view, event }) => view === "nucleons" && ids.includes(event);
+const twoLoops = ({ view, loops }) => view === "loops" && loops === 2;
 const slow = REACTIONS.compton.span;
 
 export default define({
@@ -906,7 +918,7 @@ export default define({
   again: { label: "Restart" },
   thumb: { from: 0, to: 13.4, seconds: 10, fade: 0.5, width: 640 },
   params: {
-    view: choice("View", [["sandbox", "Sandbox"], ["levels", "Levels"], ["processes", "Processes"], ["nucleons", "Protons"], ["vertices", "Vertices"], ["particles", "Particles"]], "sandbox"),
+    view: choice("View", [["sandbox", "Sandbox"], ["levels", "Levels"], ["processes", "Processes"], ["loops", "Loops"], ["nucleons", "Protons"], ["vertices", "Vertices"], ["particles", "Particles"]], "sandbox", { brings: (id) => (id === "loops" ? { loops: 2 } : {}) }),
     goal: choice("Find all diagrams of", [...GOALS.map((g) => [g.id, written(g.ins, g.outs)]), ["free", "Anything you like"]], "muons", { when: (p) => p.view === "sandbox" }),
     level: choice("Level", LEVELS.map((l, i) => [l.id, `${i + 1}. ${l.name}`]), LEVELS[0].id, { when: (p) => p.view === "levels", brings: (id) => ({ tune: levelOf(id).start ?? 40 }) }),
     tune: range("Energy of the two together", [0.001, 3000, 0.00001], LEVELS[0].start, {
@@ -921,10 +933,13 @@ export default define({
     light: range("Energy of the light", [slow[0], slow[1], 0.0001], 0.5, { log: true, text: (v) => energy(v * 1e-3), when: has("compton") }),
     angle: range((p) => (p.view === "nucleons" ? "Angle at which it leaves" : "Angle that the arrows are for"), [5, 175, 1], 60, { text: (v) => `${Math.round(v)}°`, when: (p) => has(...Object.keys(REACTIONS))(p) || during("hit")(p) }),
     carries: range("Momentum that the photon carries", [0.0005, 1000, 0.0001], MZ, { log: true, text: energy, when: has("charge") }),
-    loops: range("Loops", [1, 5, 1], 1, { whole: true, when: has("moment") }),
+    loops: range("Loops", [1, 5, 1], 1, { whole: true, when: (p) => p.view === "loops" || has("moment")(p) }),
+    gauge: range("Gauge ξ, how light is written down", [-1, 4, 0.01], 1, { when: twoLoops, text: gaugeText }),
+    soft: range("Mass lent to the photon", [1e-6, 1e-2, 1e-7], 1e-2, { log: true, advanced: true, when: twoLoops, text: softText, note: "Softer and softer photons make some of the diagrams infinite, each by itself. A tiny mass for the photon stops that, and it drops out of the sum." }),
+    strength: range("How weak electricity is, 1/α", [0.5, 200, 0.001], 137.036, { log: true, exact: true, when: (p) => p.view === "loops" && p.loops !== 2, text: (v) => String(+v.toPrecision(6)) }),
     higgs: range("Mass of the Higgs", [100, 200, 0.01], MH, { exact: true, unit: "GeV", text: (v) => `${three(v)} GeV`, when: has("photons", "decays") }),
     diagrams: several("Diagrams that count", [1, 2, 3, 4, 5, 6, 7].map((n) => [String(n), String(n)]), every, {
-      advanced: true, when: has("muons", "hadrons", "bhabha", "compton", "pairs", "bosons", "charge", "photons", "decays"), note: "In the order of the cards. Pressing a card does the same.",
+      advanced: true, when: (p) => twoLoops(p) || has("muons", "hadrons", "bhabha", "compton", "pairs", "bosons", "charge", "photons", "decays")(p), note: "In the order of the cards. Pressing a card does the same.",
     }),
     event: choice("What happens", EVENTS.map((e) => [...e]), "beta", { when: (p) => p.view === "nucleons", brings: (id) => ({ angle: id === "hit" ? 90 : 60 }) }),
     gap: range("How much heavier a neutron is", [0.2, 3, 0.001], GAP, { exact: true, unit: "MeV", text: (v) => `${three(v)} MeV`, when: during("beta") }),
@@ -943,6 +958,8 @@ export default define({
     "Three that need each other": { view: "processes", process: "pairs", energy: 500 },
     "A world without the Higgs": { view: "processes", process: "bosons", energy: 2000, diagrams: "2+3+4+5+6+7" },
     "Best checked number": { view: "processes", process: "moment", loops: 5 },
+    "Seven that add up": { view: "loops", loops: 2 },
+    "12,672 diagrams": { view: "loops", loops: 5 },
     "Only gluons": { view: "sandbox", goal: "glue" },
     "Hit the needle": { view: "levels", level: "needle" },
     "A neutron falls apart": { view: "nucleons", event: "beta" },
@@ -953,23 +970,25 @@ export default define({
     { label: "Undo", act: "back", when: (p) => p.view === "sandbox" || p.view === "levels", off: (f) => !f.back },
     { label: "Clear", act: "clear", when: (p) => p.view === "sandbox" || p.view === "levels", off: (f) => f.mine && !f.board?.vertices.length },
     { label: "Next level", when: (p) => p.view === "levels" && p.level !== LEVELS.at(-1).id, set: ({ level }) => ({ level: LEVELS[LEVELS.findIndex((l) => l.id === level) + 1].id }) },
+    { label: "One loop more", when: (p) => p.view === "loops" && p.loops < 5, set: ({ loops }) => ({ loops: loops + 1 }) },
   ],
   clock: { unit: "seconds", step: 0.1, pace: () => 1 },
-  still: (p) => (p.view === "sandbox" ? 3.4 : 0),
+  still: (p) => (p.view === "sandbox" ? 3.4 : p.view === "loops" ? 12 : 0),
   backends: ["js"],
   simulate: (p) => new Model(p),
   readings(f, p) {
     if (p.view === "levels") return { rate: f.rate, share: f.share, stars: f.stars, total: Object.values(f.all).reduce((s, w) => s + w.stars, 0) };
     if (p.view === "processes") return { x: f.x ?? p.loops, rate: f.value ?? f.R ?? f.shares?.[0], whole: f.whole ?? f.total ?? null };
+    if (p.view === "loops") return { loops: f.loops, diagrams: f.up, sum: f.loops === 2 ? f.sum : f.terms[f.loops - 1] };
     if (p.view === "nucleons") return { value: f.life ?? f.area ?? f.rate ?? f.reach, reach: f.reach ?? null };
     if (p.view === "vertices") return { strength: strengthOf(p.vertex, f.line) };
     if (p.view === "particles") return { mass: particle(p.particle).mass, charge: particle(p.particle).Q };
     return { found: f.found.length, diagrams: f.slots || f.is.of, loops: f.is?.loops ?? 0, vertices: f.board.vertices.length };
   },
   pictures: {
-    stage: canvas((c, state) => (state.params.view === "nucleons" ? nucleons : draw)(c, { ...state, plot: (c, box, theme) => (state.params.view === "nucleons" ? nucleonChart : plot)(c, box, theme, state.frame, state.params) }), {
+    stage: canvas((c, state) => ({ nucleons, loops: loopsView }[state.params.view] ?? draw)(c, { ...state, plot: (c, box, theme) => (state.params.view === "nucleons" ? nucleonChart : plot)(c, box, theme, state.frame, state.params) }), {
       label: "Feynman diagrams. In the sandbox, vertices from a tray are dragged onto a board, where their lines join to a diagram, and the diagrams found stand in a row at the top. Other views show the diagrams of a process beside the arrows they add and a chart of the rate against energy, protons and neutrons as three quark lines, all vertices of the Standard Model, and its seventeen particles.",
-      hand: { ...hand, down: (p, state, view) => (state.params.view === "nucleons" ? pressNucleons : hand.down)(p, state, view) },
+      hand: { ...hand, down: (p, state, view) => ({ nucleons: pressNucleons, loops: pressLoops }[state.params.view] ?? hand.down)(p, state, view) },
     }),
     chart: canvas(second, { label: "In the sandbox, what each kind of line stands for, and then the arrows of the diagrams found so far, end to end. For a process, the rate against the angle at which a particle leaves. For the vertices, what each kind of line stands for, and for the particles all masses on one axis." }),
   },
@@ -979,7 +998,7 @@ export default define({
     "The lab works these numbers out from the diagrams themselves, with nothing about any reaction put in beforehand.",
   ],
   tools: keeper,
-  tell: (f, p) => ({ sandbox: tellSandbox, levels: tellLevel, processes: tellProcess, nucleons: tellNucleon, vertices: tellVertex, particles: (_, q) => tellParticle(q) })[p.view](f, p),
+  tell: (f, p) => ({ sandbox: tellSandbox, levels: tellLevel, processes: tellProcess, nucleons: tellNucleon, loops: tellLoops, vertices: tellVertex, particles: (_, q) => tellParticle(q) })[p.view](f, p),
   notes: [
     ["How a diagram becomes a number", `Each line that comes in or goes out brings a spinor or a polarisation, each vertex its rule, and each line inside a propagator. The lab multiplies them out as matrices for every combination of helicities, adds the diagrams, squares, and sums over angles. It finds the diagrams by itself too, by joining lines with vertices in every way there is. Masses are kept, and W and Z are in unitary gauge, where every line is a particle that exists.`],
     ["Why all diagrams are needed", "Light and gluons can be described in more than one way, and what happens must not depend on it. In the sandbox the lab tries that: it puts the momentum of a photon or gluon in place of its polarisation. All diagrams together then give 0. Some of them alone do not, so what they give means nothing by itself. Diagrams with W bosons hang together in the same way, and there it shows as a rate that grows without end."],
