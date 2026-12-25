@@ -52,7 +52,8 @@ const workers = (names) => choice("Worked out by", [["auto", "Automatic"], ...na
 export const KINDS = {
   educational: ["Educational", "Watch an effect happen, change what causes it, and read how it is worked out."],
   games: ["Games and sandboxes", "Throw, trap, sculpt and catch a wavefunction."],
-  utilities: ["Utilities", "Calculators for the lab, and a check of your graphics card."],
+  research: ["Research", "Questions from the research literature that have no ready formula, worked out in real units. Each says which model it solves, what it was checked against and where it stops."],
+  utilities: ["Utilities", "Calculators for an experiment, and a check of your graphics card."],
 };
 
 /** Whether a time means the same from one setting to the next, so that a run can stay at it. A game's does not, where a hand decides what happens. */
@@ -65,23 +66,24 @@ export const STORY = Symbol("story");
 export function define(demo) {
   const { backends = ["js", "rust"] } = demo;
   for (const need of ["name", "title", "params", "clock", "simulate", "pictures"]) {
-    if (!demo[need]) throw new TypeError(`demo ${demo.name ?? "with no name"}: it needs ${need}`);
+    if (!demo[need]) throw new TypeError(`lab ${demo.name ?? "with no name"}: it needs ${need}`);
   }
   if (demo.kind !== undefined && !Object.hasOwn(KINDS, demo.kind)) {
-    throw new TypeError(`demo ${demo.name}: its kind can be ${Object.keys(KINDS).join(", ")}, not "${demo.kind}"`);
+    throw new TypeError(`lab ${demo.name}: its kind can be ${Object.keys(KINDS).join(", ")}, not "${demo.kind}"`);
   }
-  if (!demo.pictures.stage) throw new TypeError(`demo ${demo.name}: one of its pictures must be called stage`);
+  if ((demo.kind === "research") !== Boolean(demo.model)) throw new TypeError(`lab ${demo.name}: \`model\`, what it solves and what that leaves out, is for the kind "research", which needs it`);
+  if (!demo.pictures.stage) throw new TypeError(`lab ${demo.name}: one of its pictures must be called stage`);
   for (const [name, p] of Object.entries(demo.params)) {
-    if (settleOne(demo, name, p.value) !== p.value) throw new TypeError(`demo ${demo.name}: ${name} cannot start at ${p.value}`);
+    if (settleOne(demo, name, p.value) !== p.value) throw new TypeError(`lab ${demo.name}: ${name} cannot start at ${p.value}`);
   }
   for (const [name, { group }] of Object.entries(demo.params)) {
-    if (group && !demo.groups?.some(([id]) => id === group)) throw new TypeError(`demo ${demo.name}: ${name} is in a group called ${group}, which is not one of its groups`);
+    if (group && !demo.groups?.some(([id]) => id === group)) throw new TypeError(`lab ${demo.name}: ${name} is in a group called ${group}, which is not one of its groups`);
   }
   const { sound, notes = [] } = demo;
   if (sound?.hear && (!sound.says || demo.params.sound)) {
-    throw new TypeError(`demo ${demo.name}: ${sound.says ? "its sound is switched by a button, so no setting can be called sound" : "its sound needs `says`, what it stands for"}`);
+    throw new TypeError(`lab ${demo.name}: ${sound.says ? "its sound is switched by a button, so no setting can be called sound" : "its sound needs `says`, what it stands for"}`);
   }
-  if (demo.params.backend) throw new TypeError(`demo ${demo.name}: what works it out is a setting that every demo has, so none of its own can be called backend`);
+  if (demo.params.backend) throw new TypeError(`lab ${demo.name}: what works it out is a setting that every lab has, so none of its own can be called backend`);
   return Object.freeze({
     kind: "educational", line: "", thumb: {}, still: 0, readings: () => ({}), tell: () => ({}), presets: {}, buttons: [], words: [STORY], ...demo, backends,
     params: backends.length > 1 ? { ...demo.params, backend: workers(Object.keys(WORKERS).filter((id) => backends.includes(id))) } : demo.params,
@@ -91,7 +93,7 @@ export function define(demo) {
 
 function settleOne(demo, name, given) {
   const p = demo.params[name];
-  const wrong = (why) => new RangeError(`demo ${demo.name}: ${name} ${why}`);
+  const wrong = (why) => new RangeError(`lab ${demo.name}: ${name} ${why}`);
   if (!p) throw wrong(`is not one of its settings, which are ${Object.keys(demo.params).join(", ")}`);
   if (p.kind === "range") {
     const v = Number(given);

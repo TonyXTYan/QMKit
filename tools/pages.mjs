@@ -17,6 +17,7 @@ import { DEFAULT } from "../demos/kit/style.js";
 import { scenes } from "../xr/all.js";
 import { ahead } from "./ahead.mjs";
 import { fresh } from "./fresh.mjs";
+import { guideOf } from "./guides.mjs";
 import { asked, button, dressed, fonts, sheet } from "./look.mjs";
 
 /** Other pages of the site that the front page links to: `[address from there, words]`. tests/js/gallery.test.mjs fails if one is missing. */
@@ -53,14 +54,19 @@ ${fonts()}
 </head>
 `;
 
+/** The way from a demo's page to the part of the documentation about it, or to the closest one. */
+const read = (demo, docs) => {
+  const { to, heading, near } = guideOf(demo.name);
+  return `${near ? "Closest to this in the documentation" : "Read how it works in the documentation"}: <a href="${docs}${to}">${safe(heading)}</a>`;
+};
 /** The page of one demo. Everything but its picture and panel is here already, so main.js only has to start it. `home` is the way to the
- *  grid, and `guide` the one to the page that has every demo's settings, where the site has it. */
-export const page = (demo, home = "../", guide = "") => `${head({ title: `${demo.title} · QMKit demos`, description: lineOf(demo), up: "../" })}<body data-demo="${demo.name}">
+ *  grid, and `docs` the one to the documentation, where the site has it: to the part about this demo, and to its settings. */
+export const page = (demo, home = "../", docs = "") => `${head({ title: `${demo.title} · QMKit labs`, description: lineOf(demo), up: "../" })}<body data-demo="${demo.name}">
 
-<a class="skip" href="#demo">Skip to the demo</a>
+<a class="skip" href="#demo">Skip to the lab</a>
 <div class="head">
-<nav class="tabs" aria-label="Demos">
-<a class="all" href="${home}">All demos</a>
+<nav class="tabs" aria-label="Labs">
+<a class="all" href="${home}">All labs</a>
 ${ordered.map((d) => `<a href="../${d.name}/"${d === demo ? ' aria-current="page"' : ""}>${safe(d.tab ?? d.title)}</a>`).join("\n")}
 </nav>
 ${button}
@@ -69,9 +75,9 @@ ${button}
 <main id="demo" tabindex="-1">
 <section class="demo"></section>
 ${failed(demo.title)}
-${guide ? `<p class="use"><a href="${guide}#${demo.name}">Put this demo in your own page or slides</a></p>\n` : ""}${demo.notes.length ? `<section class="notes">
+${docs ? `<p class="use">${read(demo, docs)}<br>\n<a href="${docs}settings/#${demo.name}">Put this lab in your own page or slides</a></p>\n` : ""}${demo.notes.length ? `<section class="notes">
 <h2>What is computed, and what is drawn</h2>
-<div class="columns">
+${demo.model ? `<p>One of the <a href="${home}#${demo.kind}">research labs</a>. ${safe(demo.model)}</p>\n` : ""}<div class="columns">
 ${demo.notes.map(([title, text]) => `<div><h3>${safe(title)}</h3><p>${safe(text)}</p></div>`).join("\n")}
 </div>
 </section>
@@ -127,15 +133,15 @@ const card = (d, at) => {
   const still = (end) => `<img src="${at}thumbs/${d.name}.${end}" width="1024" height="640" alt="" loading="lazy" decoding="async">`;
   const picture = scenes.includes(d) || recorded(d) ? `${still("webp")}<video src="${at}thumbs/${d.name}.mp4" width="1024" height="640" muted loop playsinline preload="none" tabindex="-1" aria-hidden="true"></video>` : still("svg");
   return `<li><a class="card" href="${at}${d.name}/"><span class="picture">${picture}</span>
-<h3>${safe(d.title)}</h3><p>${safe(lineOf(d))}</p></a></li>`;
+<h3>${safe(d.title)}</h3><p>${safe(lineOf(d))}</p>${d.model ? `<p class="model"><b>Model:</b> ${safe(d.model)}</p>` : ""}</a></li>`;
 };
 
 /** The grid, in parts by kind, with links to the parts. A kind without a demo is left out. It runs no demo:
  *  its pictures are recordings from tools/thumbs.mjs, or a still where there is none yet. `at` is the way to the demos, `links` are LINKS, and `xr` is XR. */
 export const grid = ({ at = "", links = [], all = [...demos, ...PAGES], xr = null } = {}) => `${head({
-  title: "QMKit: quantum mechanics, live in your browser",
+  title: "QMKit: quantum mechanics labs, live in your browser",
   up: at,
-  description: `Quantum mechanics solved live in the browser with QMKit, in ${demos.length} demos: ${demos.map((d) => d.title).join(", ")}.`,
+  description: `Quantum mechanics solved live in the browser with QMKit, in ${demos.length} labs: ${demos.map((d) => d.title).join(", ")}.`,
   more: `${links.length ? '<link rel="alternate" type="text/markdown" href="llms.txt" title="The documentation as Markdown, for programs">\n' : ""}<script>
 // Demos used to be tabs of one page, with addresses such as #hydrogen.
 {
@@ -147,7 +153,7 @@ export const grid = ({ at = "", links = [], all = [...demos, ...PAGES], xr = nul
 
 <header class="top">
 <h1>QMKit</h1>
-<p>Quantum mechanics, solved in your browser while you watch. ${wheel()} Colour is the phase of ψ, and brightness is its size.</p>
+<p>Quantum mechanics in ${demos.length} labs, solved in your browser while you watch. ${wheel()} Colour is the phase of ψ, and brightness is its size.</p>
 <button class="motion" type="button" hidden>Pause the pictures</button>
 </header>
 
@@ -216,14 +222,14 @@ export const forward = (to, at = to) => `<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>QMKit demos have moved</title>
+<title>QMKit labs have moved</title>
 <link rel="canonical" href="${to}">
 <script>
 ${follow(`\nlocation.replace(names.includes(name) ? \`${at}\${name}/\` : "${to}" + location.hash);`)}
 </script>
 <noscript><meta http-equiv="refresh" content="0;url=${to}"></noscript>
 </head>
-<body><p>The demos are now <a href="${to}">in a grid</a>, each on its own page.</p></body>
+<body><p>The labs are now <a href="${to}">in a grid</a>, each on its own page.</p></body>
 </html>
 `;
 
@@ -251,7 +257,7 @@ export function write(out, old, front) {
     // What a page asks for once it runs: its demo, and where a graphics card may do the work, what drives that.
     const own = (at) => [`${demo.name}.js`, ...(demo.backends.includes("webgpu") ? ["qmkit-webgpu.js"] : [])].map((file) => at + file);
     const file = `${demo.name}/index.html`;
-    put(file, ahead(page(demo, `../${way(out, home)}`, front && `../${way(out, front)}docs/settings/`), join(out, demo.name), own("../")));
+    put(file, ahead(page(demo, `../${way(out, home)}`, front && `../${way(out, front)}docs/`), join(out, demo.name), own("../")));
     if (embeds) {
       const at = `../${way(embeds, out)}`;
       put(file, ahead(embed(demo, at), join(embeds, demo.name), own(at)), embeds);

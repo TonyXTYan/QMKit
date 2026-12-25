@@ -213,7 +213,7 @@ N[DensityEntropy[half]]                                     (* 0.4690 *)
 DensityConcurrence[psi]                                     (* 3/5 *)
 ```
 
-`partial_trace` does the same for a system that is itself described by a matrix. In the [density matrix demo](https://tonyxtyan.github.io/QMKit/demo/density-matrix/) you can pull at the entries of one and watch the two parts.
+`partial_trace` does the same for a system that is itself described by a matrix. In the [density matrix lab](https://tonyxtyan.github.io/QMKit/demo/density-matrix/) you can pull at the entries of one and watch the two parts.
 
 ## Loss
 

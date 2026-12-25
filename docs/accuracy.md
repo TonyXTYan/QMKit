@@ -35,7 +35,7 @@ How each result is checked, how close it comes, and what limits it. You can run 
 | `condensate` | the model: many atoms, Thomas–Fermi shape, interactions to first order |
 | `shor` | memory and patience: moduli up to 8192 and registers up to 26 qubits |
 
-An agreement with a closed form says that the equation was solved well. Many of the closed forms are also [proved in Lean](proofs.md), which says that the formula is right and not that the code is. Those of `feedback` are derived from the master equation with [SymPy](../tests/symbolic/feedback.py) as well, and there the code itself runs on symbols. Those of the [quantum fluid](quantum-fluid.md) are derived from the Gross–Pitaevskii equation [in the same way](../tests/symbolic/fluid.py), and the code is compared with them in numbers. Whether the equation describes your experiment is another question. Each demo's page says what its model leaves out, and so does the [API](../spec/api.md) for each function.
+An agreement with a closed form says that the equation was solved well. Many of the closed forms are also [proved in Lean](proofs.md), which says that the formula is right and not that the code is. Those of `feedback` are derived from the master equation with [SymPy](../tests/symbolic/feedback.py) as well, and there the code itself runs on symbols. Those of the [quantum fluid](quantum-fluid.md) are derived from the Gross–Pitaevskii equation [in the same way](../tests/symbolic/fluid.py), and the code is compared with them in numbers. Whether the equation describes your experiment is another question. Each lab's page says what its model leaves out, and so does the [API](../spec/api.md) for each function.
 
 ## How long it takes
 
@@ -43,7 +43,7 @@ An agreement with a closed form says that the equation was solved well. Many of 
 
 [`tools/bench.py`](../benchmarks/cross/README.md) times one list of cases in every implementation that your machine has, Julia, Wolfram and Rust by itself among them, and tells what became slower from one run to the next.
 
-The browser has a page of its own. The [CPU and GPU benchmark](https://tonyxtyan.github.io/QMKit/demo/gpu/) times JavaScript, WebAssembly, WebGL 2 and WebGPU on your own device, both in a long run and picture by picture as a demo does. The order can differ between the two, because in a demo handing the wave over can cost more than the steps.
+The browser has a page of its own. The [CPU and GPU benchmark](https://tonyxtyan.github.io/QMKit/demo/gpu/) times JavaScript, WebAssembly, WebGL 2 and WebGPU on your own device, both in a long run and picture by picture as a lab does. The order can differ between the two, because there handing the wave over can cost more than the steps.
 
 ## Errors
 

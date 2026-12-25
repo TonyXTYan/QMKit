@@ -228,7 +228,7 @@ grid["integrate", beyond]                               (* 0.205  got through *)
 
 ![Clicks along the screen behind the double slit: a central peak at y = 0, peaks at about -5 and 5 with two thirds of its height, and smaller ones further out.](figures/fringes.svg)
 
-The fringes stand where they should. Two slits a distance $s = 4$ apart are in step where $s\sin\theta = \lambda = 2\pi/5$, so $\sin\theta = 0.31$, and some 16 units behind the wall, where most of the wave is absorbed, that is 5 units off the axis. The [double slit demo](https://tonyxtyan.github.io/QMKit/demo/double-slit/) runs the same calculation.
+The fringes stand where they should. Two slits a distance $s = 4$ apart are in step where $s\sin\theta = \lambda = 2\pi/5$, so $\sin\theta = 0.31$, and some 16 units behind the wall, where most of the wave is absorbed, that is 5 units off the axis. The [double slit lab](https://tonyxtyan.github.io/QMKit/demo/double-slit/) runs the same calculation.
 
 ## A magnetic field
 
@@ -285,7 +285,7 @@ Max[Abs[Abs[withCoil]^2 - Abs[without]^2]] < 10^-6               (* True  a wave
 grid["norm", withCoil - without turn] < 10^-4                    (* True  but it has the phase *)
 ```
 
-Let a wave pass on both sides, and the phase becomes a shift of the fringes. The [Aharonov–Bohm demo](https://tonyxtyan.github.io/QMKit/demo/aharonov-bohm/) does that.
+Let a wave pass on both sides, and the phase becomes a shift of the fringes. The [Aharonov–Bohm lab](https://tonyxtyan.github.io/QMKit/demo/aharonov-bohm/) does that.
 
 ## A potential that changes in time
 
@@ -491,7 +491,7 @@ Everything is as with `evolve2d`, mask and vector potential included, except tha
 
 On one Mac a step was 100 times as fast as JavaScript in Chrome at $256 \times 256$, and 260 times at $2048 \times 2048$. In Safari it was 63 and 200 times. Much of that is lost if you copy the wave back for every picture: in Chrome it is then 9 and 68 times. To keep it, let the steps run on with `load` and `run`, and draw from the buffer they leave the wave in, `stepper.wave`. The [CPU and GPU benchmark](https://tonyxtyan.github.io/QMKit/demo/gpu/) times all this on your own device, with WebAssembly and WebGL 2 beside it.
 
-What it costs is precision. Shaders have 32-bit floats only. That is not where the error is: over the whole double slit demo the wave ends within $10^{-5}$ of its peak of the one in double precision, while halving the time step moves it by $5 \times 10^{-3}$. But where you need the norm to ten digits, or to run a wave back to its start, stay with `evolve2d`.
+What it costs is precision. Shaders have 32-bit floats only. That is not where the error is: over a whole run of the double slit lab the wave ends within $10^{-5}$ of its peak of the one in double precision, while halving the time step moves it by $5 \times 10^{-3}$. But where you need the norm to ten digits, or to run a wave back to its start, stay with `evolve2d`.
 
 In Julia the stepper works on whatever kind of array the potential is, so an array on the card should evolve there, in double precision too. [Its page](../julia/README.md#what-julia-adds) says how far that has been tried.
 

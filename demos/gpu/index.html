@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>CPU and GPU benchmark · QMKit demos</title>
+<title>CPU and GPU benchmark · QMKit labs</title>
 <meta name="description" content="Times QMKit's steps of a 2D wave in your browser, on the processor and the graphics card, and says how far each is from the right answer.">
 <!-- the look -->
 <link rel="stylesheet" href="../style.css">
@@ -57,7 +57,7 @@ pre { overflow-x: auto; font-size: 13px; line-height: 1.6; padding: 14px; border
 
 <div class="head">
 <nav class="tabs" aria-label="QMKit">
-<a class="all" href="../">All demos</a>
+<a class="all" href="../">All labs</a>
 <a href="./" aria-current="page">CPU and GPU benchmark</a>
 </nav>
 <!-- its button -->
@@ -67,7 +67,7 @@ pre { overflow-x: auto; font-size: 13px; line-height: 1.6; padding: 14px; border
 <section class="check">
 <div>
 <h1>CPU and GPU benchmark</h1>
-<p>The demos start in JavaScript, on the processor, and go over to another way where that is faster. This page times five other ways beside it on your own device, and says how far each is from the right answer.</p>
+<p>The labs start in JavaScript, on the processor, and go over to another way where that is faster. This page times five other ways beside it on your own device, and says how far each is from the right answer.</p>
 <div class="do">
 <button id="go" type="button" disabled>Run the benchmark</button>
 <button id="stop" type="button" hidden>Stop</button>
@@ -97,8 +97,8 @@ pre { overflow-x: auto; font-size: 13px; line-height: 1.6; padding: 14px; border
 <fieldset id="choose">
 <div class="inside">
 <div class="set"><h3>Ways</h3><div id="pick-backends"></div></div>
-<div class="set"><h3>Demos</h3><div id="pick-demos"></div>
-<label for="others-too"><input id="others-too" type="checkbox"> The calculations of the other demos</label>
+<div class="set"><h3>Labs</h3><div id="pick-demos"></div>
+<label for="others-too"><input id="others-too" type="checkbox"> The calculations of the other labs</label>
 </div>
 <div class="set"><h3>Sizes of the grid</h3><div id="pick-sizes"></div></div>
 <div class="set"><h3>How</h3>
@@ -119,14 +119,14 @@ pre { overflow-x: auto; font-size: 13px; line-height: 1.6; padding: 14px; border
 </section>
 
 <section class="part" id="of-demos">
-<h2>As a demo uses it</h2>
-<p>Demos on 256 × 256 points, played from start to end. A picture takes two steps unless you chose otherwise, and in the quantum fluid also a look of the loop that calms it, which is as much work as another step or so. Then the wave has to be back in the page, which is where the demos draw from. Shorter is faster, and at 60 pictures a second there are 16.7 ms for each. Where the goes of one time lie more than 5% apart, ± says how far. <span class="key"></span> processor, <span class="key gpu"></span> graphics card.</p>
+<h2>As a lab uses it</h2>
+<p>Labs on 256 × 256 points, played from start to end. A picture takes two steps unless you chose otherwise, and in the quantum fluid also a look of the loop that calms it, which is as much work as another step or so. Then the wave has to be back in the page, which is where the labs draw from. Shorter is faster, and at 60 pictures a second there are 16.7 ms for each. Where the goes of one time lie more than 5% apart, ± says how far. <span class="key"></span> processor, <span class="key gpu"></span> graphics card.</p>
 <div class="sizes" id="demos"></div>
 </section>
 
 <section class="part" id="of-sizes">
 <h2>By the size of the grid</h2>
-<p>A long run shows what a step costs by itself. A picture adds what it costs to hand the wave over, which decides how well a way suits a demo.</p>
+<p>A long run shows what a step costs by itself. A picture adds what it costs to hand the wave over, which decides how well a way suits a lab.</p>
 <fieldset class="pick" aria-label="What to show">
 <label for="pictures"><input id="pictures" name="kind" type="radio" checked> A picture: its steps and the wave</label>
 <label for="steps"><input id="steps" name="kind" type="radio"> A step of a long run</label>
@@ -135,14 +135,14 @@ pre { overflow-x: auto; font-size: 13px; line-height: 1.6; padding: 14px; border
 </section>
 
 <section class="part" id="of-others">
-<h2>The other demos</h2>
-<p>Most of the other demos do something else than carry a 2D wave: many short transforms, a differential equation, a matrix. These calculations take most of their time, at the size they have there. Rust hands its numbers over at every call here too, but where one call does a lot of work that hardly counts. None of them has a version for the graphics card.</p>
+<h2>The other labs</h2>
+<p>Most of the other labs do something else than carry a 2D wave: many short transforms, a differential equation, a matrix. These calculations take most of their time, at the size they have there. Rust hands its numbers over at every call here too, but where one call does a lot of work that hardly counts. None of them has a version for the graphics card.</p>
 <div class="sizes" id="others"></div>
 </section>
 
 <section class="part" id="of-errors">
 <h2>Is it the same wave?</h2>
-<p>The first check is against a formula: a free packet after 200 steps, off by this share of its peak. The wave is read back as 32-bit floats, so 6 × 10⁻⁸ is as near as any can come. The demos have no formula and are held against JavaScript, in double precision. For scale: halving the time step of the double slit moves its wave by 5 × 10⁻³ of its peak.</p>
+<p>The first check is against a formula: a free packet after 200 steps, off by this share of its peak. The wave is read back as 32-bit floats, so 6 × 10⁻⁸ is as near as any can come. The labs have no formula and are held against JavaScript, in double precision. For scale: halving the time step of the double slit moves its wave by 5 × 10⁻³ of its peak.</p>
 <div class="scroll">
 <table>
 <thead><tr><th></th><th>Precision</th><th>Free packet, from its formula</th><th>Double slit, from JavaScript</th><th>Aharonov–Bohm, from JavaScript</th><th>Quantum fluid, from JavaScript</th><th>Share of the atoms gained or lost</th></tr></thead>
@@ -154,10 +154,10 @@ pre { overflow-x: auto; font-size: 13px; line-height: 1.6; padding: 14px; border
 <section class="part">
 <h2>What is timed</h2>
 <dl class="what">
-<div><dt>JavaScript</dt><dd><code>js/qmkit.js</code>, one thread. The demos start with it.</dd></div>
+<div><dt>JavaScript</dt><dd><code>js/qmkit.js</code>, one thread. The labs start with it.</dd></div>
 <div><dt>Rust, library</dt><dd>The Rust version of QMKit, which runs in a page as WebAssembly. Every call hands over the whole wave and plans its transforms again.</dd></div>
 <div><dt>Rust, kept</dt><dd>The same Rust code, set up once and holding its wave between calls. With SIMD its transforms also work on two numbers at a time.</dd></div>
-<div><dt>WebGL 2</dt><dd>Fragment shaders. Older browsers have it, and the demos draw with it. It was not written for the quantum fluid.</dd></div>
+<div><dt>WebGL 2</dt><dd>Fragment shaders. Older browsers have it, and the labs draw with it. It was not written for the quantum fluid.</dd></div>
 <div><dt>WebGPU</dt><dd><code>js/qmkit-webgpu.js</code>, compute shaders.</dd></div>
 <div><dt>Left out</dt><dd>Several threads at once, because the memory they share needs a setting that this site's host does not offer. Python, and Rust outside a page: <a href="https://github.com/TonyXTYan/QMKit/blob/main/benchmarks/solver/RESULTS.md">the solver benchmark</a> has them.</dd></div>
 </dl>

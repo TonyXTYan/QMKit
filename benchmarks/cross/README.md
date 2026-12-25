@@ -25,7 +25,7 @@ tools/bench.py compare before.json after.json             # what became slower o
 | `bragg` | one square Bragg pulse |
 | `fluid` | Gross–Pitaevskii steps of a fluid with 48 vortices |
 | `spectra` | the energy spectra of that fluid after its steps |
-| `scars` | the states of a billiard, which only the demo in JavaScript has |
+| `scars` | the states of a billiard, which only the lab in JavaScript has |
 
 A call is one of the public API, with the stepper or solver that it needs made inside. WebGPU is the exception: its stepper is made once, before the clock starts, and each call hands a wave over and gets it back. It has `free2d` and `fluid` only.
 

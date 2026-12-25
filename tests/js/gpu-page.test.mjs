@@ -234,10 +234,10 @@ test("only what was chosen runs, and the link says it", async () => {
   $("go").click();
   assert.equal($("choose").disabled, true);
   await until(() => !$("go").disabled);
-  assert.match(said("text"), /a picture in a demo, 256 x 256, 3 step\(s\) and the wave back in the page: Aharonov–Bohm\njs: \S+\n/);
+  assert.match(said("text"), /a picture in a lab, 256 x 256, 3 step\(s\) and the wave back in the page: Aharonov–Bohm\njs: \S+\n/);
   assert.match(said("text"), /\nms at 64 x 64/);
-  assert.doesNotMatch(said("text"), /128 x 128|other demos|Double slit|NaN|undefined/);
-  assert.match(said("what"), /the Aharonov–Bohm demo in JavaScript/);
+  assert.doesNotMatch(said("text"), /128 x 128|other labs|Double slit|NaN|undefined/);
+  assert.match(said("what"), /the Aharonov–Bohm lab in JavaScript/);
   assert.match(words("errors"), /left out/);
   for (const id of ["demos-ab", "sizes-64"]) tick(id, false);
   assert.equal($("go").disabled, true, "nothing to run");

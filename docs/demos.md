@@ -1,8 +1,9 @@
-# Using and writing demos
+# Using and writing labs
 
-This page is for those who write code with the demos, or new ones. To put one in a page or on a slide, start with [In your own page or slides](embed.md).
+This page is for those who write code with the labs, or new ones. To put one in a page or on a slide, start with [In your own page or slides](embed.md).
+In code, file names and addresses a lab is called a `demo`, its first name, because other pages and slides use those.
 
-A demo is one file in `demos/`. It holds three things that can be used apart:
+A lab is one file in `demos/`. It holds three things that can be used apart:
 
 | Layer | What it is | Needs |
 |---|---|---|
@@ -27,22 +28,22 @@ Load whichever fits. Neither needs a build step.
 const view = mount(element, "tunnelling", { params: { height: 8 }, theme: "light", caption: true });
 ```
 
-`element` needs a size. Everything else is optional. Any number of demos can share a page.
+`element` needs a size. Everything else is optional. Any number of labs can share a page.
 
 | Option | |
 |---|---|
 | `params` | settings by name; a wrong name or value is refused with a list of what there is |
-| `time` | stand at this time. Without it the demo plays |
+| `time` | stand at this time. Without it the lab plays |
 | `play` | whether it plays; `false` by itself where the reader has asked for less motion |
 | `speed` | how fast it plays, against its usual pace |
 | `seed` | a whole number. The same settings, seed and time give the same picture every time |
 | `theme` | `"dark"` or `"light"`, or [a style of your own](#the-look) |
-| `picture` | `"stage"`, or another that the demo has, such as `"chart"` |
+| `picture` | `"stage"`, or another that the lab has, such as `"chart"` |
 | `units` | lay the picture out this many points wide, so that its words scale with it. Otherwise they keep their size |
 | `yaw`, `pitch`, `above` | where a 3D picture is seen from: radians, and 0 to 1 towards straight above |
-| `buttons`, `caption` | `true` for the demo's buttons on the picture, and for a sentence under it |
-| `sound` | `true` starts with the sound on, for a demo that has any. Browsers let nothing sound before a press, so it is heard from the reader's first one. Without it a demo is silent until its loudspeaker button is pressed, and `false` leaves that button out |
-| `hint` | `true` for a few words, soon gone, that a demo which needs its sound is best with the sound on |
+| `buttons`, `caption` | `true` for the lab's buttons on the picture, and for a sentence under it |
+| `sound` | `true` starts with the sound on, for a lab that has any. Browsers let nothing sound before a press, so it is heard from the reader's first one. Without it a lab is silent until its loudspeaker button is pressed, and `false` leaves that button out |
+| `hint` | `true` for a few words, soon gone, that a lab which needs its sound is best with the sound on |
 | `hands` | `false` leaves pointers and keys alone |
 | `watch` | the element whose being on screen keeps it running |
 | `worker` | `false` keeps heavy work on the page's thread |
@@ -71,30 +72,30 @@ that start out closed: "Advanced", and "Save a picture or a film". `{ heading: "
 
 ## Advanced settings
 
-Every demo has a setting or more for whoever wants to go further: how fine the grid is, how wide the packet, how many answers a detector
+Every lab has a setting or more for whoever wants to go further: how fine the grid is, how wide the packet, how many answers a detector
 gets wrong, what a slip costs. In `demo.params` these
 carry `advanced: true`, and that is all that sets them apart. `mount`, `run`, `still`, `film` and a slide take them by name like any other,
-and only a panel keeps them in a part of their own. That part also has, for every demo, the seed, the speed, single steps, the readings by
+and only a panel keeps them in a part of their own. That part also has, for every lab, the seed, the speed, single steps, the readings by
 the names that code uses, and all settings as text, which can be copied as a call of `mount()` or as a line for a TeXCast slide.
 
 The WebXR scenes are pages of their own and not made by `mount`, so they bring such a part themselves. A scene lists
 its own under `settings`, holds their values in `given` and takes others through `tune(values)`; `xr/page.js` does the rest.
 
-## What works a demo out
+## What works a lab out
 
-A demo's physics can be done by QMKit in JavaScript, by QMKit in Rust as WebAssembly, and for some by the graphics card through WebGPU. The
-setting `backend` picks one, and nearly every demo that uses the library has it, among the advanced ones:
+A lab's physics can be done by QMKit in JavaScript, by QMKit in Rust as WebAssembly, and for some by the graphics card through WebGPU. The
+setting `backend` picks one, and nearly every lab that uses the library has it, among the advanced ones:
 
 | `backend` | |
 |---|---|
 | `js` | `js/qmkit.js`. Always there |
 | `rust` | the library in Rust. The same numbers, to 9 digits or more. Its files are about 0.5 MB compressed, fetched when first needed. They are part of the site, and not of `dist/qmkit-demos.js` |
 | `webgpu` | the wave stays on the graphics card: the double slit, Aharonov–Bohm, tunnelling and the quantum fluid. The card counts in single precision, so the wave is off by about $10^{-5}$ of its peak |
-| `auto` | what turns out best on the device, and where each demo starts |
+| `auto` | what turns out best on the device, and where each lab starts |
 
 `auto` decides by timing, not by the name of the device:
 
-- Where there is a graphics card that the demo can use, the card does it. With `grid: "auto"` the grid then gets finer, up to four times as many
+- Where there is a graphics card that the lab can use, the card does it. With `grid: "auto"` the grid then gets finer, up to four times as many
   points each way, as long as a frame takes less than 8 ms and a new start less than 350.
 - The eigenstate sandbox starts in Rust, which finds the states of a drawn shape in half the time or less.
 - Otherwise JavaScript starts. If its start takes more than 25 ms or a frame more than 4, both do the same start and the same few frames once,
@@ -133,7 +134,7 @@ const { blob: taken } = await tape.stop();
 ```
 
 All of it is made in the page, and nothing is sent anywhere. `view.film()` works the run out again from its settings and its seed, frame by
-frame, so none is dropped however slow the demo or large the picture. `film("bell", { … })` does the same with no view on the page.
+frame, so none is dropped however slow the lab or large the picture. `film("bell", { … })` does the same with no view on the page.
 
 | Option | |
 |---|---|
@@ -173,7 +174,7 @@ A still is drawn by the same code as the live picture. The 3D ones are worked ou
 
 [In your own page or slides](embed.md#on-a-texcast-slide) starts from nothing, with a whole deck. This is the list.
 
-Copy or point to `dist/qmkit-demos.js`. Each demo is a component called `qmkit-<name>`:
+Copy or point to `dist/qmkit-demos.js`. Each lab is a component called `qmkit-<name>`:
 
 ```latex
 \Component[in=figure,align=center,script=qmkit-demos.js,width=88,height=56,
@@ -182,16 +183,16 @@ Copy or point to `dist/qmkit-demos.js`. Each demo is a component called `qmkit-<
   at={3}{time=0.8,duration=5}]{qmkit-tunnelling}
 ```
 
-`params` takes the demo's settings and, for every demo:
+`params` takes the lab's settings and, for every lab:
 
 | | |
 |---|---|
-| `time` | stand at this time, and move with the steps. Left out, the demo plays by itself, and the PDF shows a typical moment |
+| `time` | stand at this time, and move with the steps. Left out, the lab plays by itself, and the PDF shows a typical moment |
 | `play=off` | hold still without a `time` |
 | `theme` | `light` (default), which TeXCast's dark mode turns over with the slide, or `dark` |
 | `yaw`, `pitch`, `above` | in degrees, and 0 to 1. They move between steps too |
 | `picture`, `seed` | as above |
-| `sound` | `on` for a demo with sound. Slides are silent without it |
+| `sound` | `on` for a lab with sound. Slides are silent without it |
 | `points` | points to the millimetre, 4.4 by default. Fewer makes the words larger |
 
 A setting that starts the simulation again is better switched than moved: `types={height=switch}`. The PDF needs no Chrome.
@@ -202,12 +203,12 @@ and has a slider. TeXCast's own tool builds it, as a PDF and as a page:
 path/to/texcast/tools/texcast -m slides -H examples/texcast/qmkit-slides.tex
 ```
 
-## Writing a demo
+## Writing a lab
 
-A file in `demos/`, called by the demo's name, that ends in `export default define({ … })`, and a line for it in each list in `demos/all.js`. Its card in the grid and its
+A file in `demos/`, called by the lab's name, that ends in `export default define({ … })`, and a line for it in each list in `demos/all.js`. Its card in the grid and its
 page, with its picture, controls, figures and notes, are made from that: no page is edited by hand. Then record its thumbnail with
 `node tools/thumbs.mjs --with /tmp/thumbs <name>` (the top of that file says what it needs) and commit the two files it writes. Until
-then the grid shows a still, and `tools/check_all.sh` fails. The checks of its physics go in `tests/js/demos/<name>.test.mjs`, where they are
+then the grid shows a still, and `tools/check_all.sh` fails. A line in `tools/guides.mjs` says which part of this documentation its page links to. The checks of its physics go in `tests/js/demos/<name>.test.mjs`, where they are
 found without a line anywhere else, and a second file of its own, if it needs one, in `demos/parts/`. `demos/bell.js` is the pattern for a picture drawn in 2D, and
 `demos/tunnelling.js` for a surface in 3D.
 
@@ -215,12 +216,13 @@ found without a line anywhere else, and a second file of its own, if it needs on
 |---|---|
 | `name`, `title` | `name` is its address, `demo/<name>/`, and its TeXCast component, so it stays once it is public. `tab` is a shorter title for the row of links |
 | `line` | what it shows, in one sentence of at most 90 letters, for its card |
-| `kind` | the part of the grid that it goes in: `"educational"`, which it is by itself, `"games"` or `"utilities"`. A part shows once it has a demo. `KINDS` in `kit/define.js` has their headings |
+| `kind` | the part of the grid that it goes in: `"educational"`, which it is by itself, `"games"`, `"research"` or `"utilities"`. A part shows once it has a lab. `KINDS` in `kit/define.js` has their headings |
+| `model` | for a lab of the kind `"research"`: which model it solves and what that leaves out, in a sentence or two, for its card and its page. Such a lab is on a question from the research literature that has no ready formula, in real units, and among its `notes` are "Checks" and "Where it stops being right" |
 | `thumb` | what its thumbnail shows, if not the first stretch of the clock: `from`, `to`, `log`, `params`, `seconds`, `hold`, `fade`, `width`, as `tools/thumbs.mjs` has them |
 | `params` | `range(label, [min, max, step], value, more)` and `choice(label, [[value, words], …], value, more)`. For a tool, `more` can have `exact: true` for a value that can be typed, with its `unit`; `log: true` for a slider that goes by ratios; `whole: true` for a count, which is rounded, or for a choice of numbers with nothing between them; and `when(params)`, false while a setting does not apply and has no control. `demos/bragg.js` is the pattern. Where one setting narrows another, `limits(params)` gives the least and most it can be now, and a choice can have `brings(value)`, other settings that start anew with each pick: `demos/topological-conveyor.js` has both, for its assignments. `several(label, [[value, words], …], "a+b", more)` is for any number out of a few, as boxes to tick: its value is their names with `+` between them, or `none`, and `chosen(value)` gives the list. `advanced: true` moves a setting to the advanced part, where `note` can say in a sentence what it does; `onGrid(work)` gives the two that a wave on a grid has, how fine it is and how long its steps are. A setting's name, and the values of a choice, stay once they are public, because frames and slides elsewhere use them: `node tests/docs/embed.test.mjs --write` notes new ones, and the test fails if one goes. The names in the table above are taken |
-| `groups` | `[[name, words], …]` for a demo with many settings. Each setting names its `group`, and the panel shows one group at a time, behind tabs |
+| `groups` | `[[name, words], …]` for a lab with many settings. Each setting names its `group`, and the panel shows one group at a time, behind tabs |
 | `former` | names that settings no longer go by, for the links that still use them: `{ old: (value, params) => ({ name: value now }) }` |
-| `clock` | `unit`; `pace(params, run)`, units a second; `step`, for one press of a step key; if it ends, `end` and the `rest` in seconds before it starts over; and for slow ones, `most`, the longest stretch to work out between two frames (with `whole`, whole units go at once and `most` is for the rest). `real: { unit, per(params, run) }` says how much time one unit is where the settings change that, `quick` has the settings for a first look while a slider moves, such as a coarse grid, and `hold: false` keeps a demo from offering to stay at a time |
+| `clock` | `unit`; `pace(params, run)`, units a second; `step`, for one press of a step key; if it ends, `end` and the `rest` in seconds before it starts over; and for slow ones, `most`, the longest stretch to work out between two frames (with `whole`, whole units go at once and `most` is for the rest). `real: { unit, per(params, run) }` says how much time one unit is where the settings change that, `quick` has the settings for a first look while a slider moves, such as a coarse grid, and `hold: false` keeps a lab from offering to stay at a time |
 | `simulate(params, { random, gpu, rows, by })` | returns the simulation. `gpu` is a GPUDevice when the graphics card is to do it, and `ready` in the simulation then a promise of what has been asked for. `by` is the backend's name, and `rows` the passes of `js/fluid.js` in Rust, where they can be had. Settings that the card is no good for are told by `instead`, `{ backend, why }` |
 | `backends` | what can work it out: `["js", "rust"]`, if left out. `auto` starts with the first. `["js"]` for one that does without the library, and `"webgpu"` besides for one whose simulation takes `gpu` |
 | `pictures` | `stage`, and `chart` if there is one |
@@ -232,7 +234,7 @@ found without a line anywhere else, and a second file of its own, if it needs on
 | `modes` | the name of a choice that says what a press on the picture does. It becomes a row of buttons along the top |
 | `scrub`, `bare`, `shape`, `heavy` | a slider for the time, whose value reads as `text(t, params)`; no buttons on the picture; a stage that is `"tall"`, `"full"` for the whole window, or `"desk"` for one with all its settings beside it, so that nothing has to be scrolled to on a wide screen; run it in a worker |
 | `sound` | what is heard, and what it stands for: see below |
-| `tools(view, element)` | for a demo that is worked in: puts controls of its own, which settings and buttons cannot be, into an element between its picture and the panel. Only the site calls it, so this is also the place for what a browser should remember: `demos/periodic.js` keeps its records there |
+| `tools(view, element)` | for a lab that is worked in: puts controls of its own, which settings and buttons cannot be, into an element between its picture and the panel. Only the site calls it, so this is also the place for what a browser should remember: `demos/periodic.js` keeps its records there |
 
 A picture is `canvas(draw, more)` for 2D, `surface(scene, more)` for a landscape or `cloud(scene, slice, more)` for a fog, from
 `kit/pictures.js`. `more` can have `label` (for screen readers), `home(aspect)` (where a 3D one is seen from), `spin` (radians a
@@ -252,7 +254,7 @@ drawing finds it. `demos/sandbox.js` is the pattern on a canvas, and `demos/bowl
 the floor under the pointer. In a picture that is also turned by hand, `down` returns false where there is nothing to take hold of, and the drag
 turns the view: `demos/stern-gerlach.js` is the pattern, whose magnets turn. It draws what can be held only if `state.hands` is true, so a slide
 and a still show none of it, and its `scroll: "free"` lets a finger scroll the page except from a magnet. Where `down` returns `"loose"`, a press counts, but
-the finger may still go on to scroll, as before a game of `demos/periodic.js`. Leave room for the buttons: `state.head` at the top and `state.room` at the bottom. A demo that waits
+the finger may still go on to scroll, as before a game of `demos/periodic.js`. Leave room for the buttons: `state.head` at the top and `state.room` at the bottom. A lab that waits
 for a hand should do something by itself until there is one, for its thumbnail, a slide and a still.
 `demos/parts/table.js` is the 2D table they run on: changing ground, waves thrown in, and measurements. `demos/kit/field.js` draws it.
 `demos/parts/shapes.js` turns outlines drawn by hand into boxes, with their states, walls and nodes. `demos/parts/billiard.js` finds the states of a box with two mirror lines far higher up, 500 of
@@ -273,27 +275,27 @@ several pictures of one run side by side: [its page](interpretations.md) says ho
 matrix with an entry of one's own, and the entanglement of a mixture. `demos/number-states.js` has the chances of each number of photons, and
 what an atom's answer, a photon more or fewer, and a leak make of them.
 
-**Sound** has to tell something: a counter's tick for each pair, or a pitch for a place. A demo in which nothing happens at any one moment is
+**Sound** has to tell something: a counter's tick for each pair, or a pitch for a place. A lab in which nothing happens at any one moment is
 better silent. `sound` holds
 
-- `says`: what the notes stand for, for people. It goes among the demo's `notes` as "What you hear"
+- `says`: what the notes stand for, for people. It goes among the lab's `notes` as "What you hear"
 - `hear(now, was)`: the notes for what has happened between two frames, each given as `{ frame, params, t }`. It looks at nothing else, so a
   seed gives the same notes every time. It is not called for a time that was gone to, nor after a new start
-- `needed: true` if the demo is poor without it. On the site such a demo starts with its sound on, and a few words say so. All others start
-  silent. In other people's pages and on slides every demo is silent until it is asked
-- `setting`: for a demo that sees to its sound itself, as `demos/eigenstates.js` does, the name of its choice between `"on"` and `"off"`.
+- `needed: true` if the lab is poor without it. On the site such a lab starts with its sound on, and a few words say so. All others start
+  silent. In other people's pages and on slides every lab is silent until it is asked
+- `setting`: for a lab that sees to its sound itself, as `demos/eigenstates.js` does, the name of its choice between `"on"` and `"off"`.
   It then has no `hear`, and no loudspeaker but its own
 
 A note is `{ body, pitch, to, seconds, loud, side, t, after }`: `"tone"`, `"tick"` or `"knock"`; hertz, and `to` if it glides; how long it takes to
-die away; 0.2 for an ordinary loudness; −1 for left to 1 for right; when it came, on the demo's clock; and seconds to wait after that. Only `pitch`
+die away; 0.2 for an ordinary loudness; −1 for left to 1 for right; when it came, on the lab's clock; and seconds to wait after that. Only `pitch`
 is needed. `demos/kit/effects.js` makes the samples from sines, `mix()` there puts notes together without a page, and
-`demos/bell.js` is the pattern. `tests/js/sound.test.mjs` checks every demo's notes.
+`demos/bell.js` is the pattern. `tests/js/sound.test.mjs` checks every lab's notes.
 
-**What a page loads.** On the site a page loads its own demo and no other: `demos/open.js` finds the file by the demo's name, and so does
+**What a page loads.** On the site a page loads its own lab and no other: `demos/open.js` finds the file by the lab's name, and so does
 the worker. `tools/ahead.mjs` names all the scripts in the head of the page, so that they come at once. What few visits need is fetched when it is
-asked for: what makes films, and the library in Rust. So keep out of a demo's file whatever would bring another demo along. What two of them
+asked for: what makes films, and the library in Rust. So keep out of a lab's file whatever would bring another lab along. What two of them
 share goes in a file that is neither, as `demos/parts/slits.js` and `demos/parts/table.js` do. `mount("tunnelling")` from `demos/index.js`, and `dist/qmkit-demos.js`, still have every
-demo. `node tests/js/gallery.test.mjs` fails if a page grows past 230 KB of compressed scripts.
+lab. `node tests/js/gallery.test.mjs` fails if a page grows past 230 KB of compressed scripts.
 
 **The simulation** is any object with `t`, `advance(by)` and `frame()`. `frame()` returns plain data, which is all that pictures and
 `tell` ever see. It may also have
@@ -304,7 +306,7 @@ demo. `node tests/js/gallery.test.mjs` fails if a page grows past 230 KB of comp
 - methods of its own, for `act`
 - `ready`, a promise of its start, and an `advance` that returns a promise, if the graphics card does the work. `destroy()` then frees it
 
-**Rules that keep a demo usable elsewhere**
+**Rules that keep a lab usable elsewhere**
 
 - The library comes from `kit/qm.js`, `import { qm } from "./kit/qm.js"`, and never straight from `js/qmkit.js`, because what stands behind it
   changes with the backend. Call it from the simulation, and not at the top of the file.
@@ -313,25 +315,25 @@ demo. `node tests/js/gallery.test.mjs` fails if a page grows past 230 KB of comp
 - A picture is a function of its state: `draw(c, { frame, params, t, w, h, theme, keep, still })`. No clocks, no elements, no globals.
   What moves by itself is worked out from `t`. `keep` is an empty object of the picture's own, for what is costly to make twice.
   `room` is the height that buttons take at the bottom, and `ratio` how many pixels a point has.
-- A heavy demo's `frame()` may list arrays it made for that frame alone as `spare`. They are then handed over, not copied.
+- A heavy lab's `frame()` may list arrays it made for that frame alone as `spare`. They are then handed over, not copied.
 - Colours come from `theme` (`ink`, `soft`, `strong`, `rule`, …) or, for a phase, `phaseColour`. Never `#fff`. Pixels start from
   `theme.ground`, the paper in linear light. Ask for `theme.light` and never for a style by its name. See [The look](#the-look).
 - Lay out in `w` and `h`, which are points. On a slide they are often around 440 by 260.
 - `c` may be the SVG recorder in `kit/draw.js`, which has the usual calls. For a picture made of pixels, use `pixels()` there.
 - Nothing at the top of a file may touch the page, because the file is also loaded in Node and in a worker.
 
-`node tests/js/kit.test.mjs` checks these for every demo in `demos/all.js`. `node tools/bundle.mjs` writes `dist/` again, and
+`node tests/js/kit.test.mjs` checks these for every lab in `demos/all.js`. `node tools/bundle.mjs` writes `dist/` again, and
 `tools/check_all.sh` fails if that was forgotten.
 
 ## The look
 
-`demos/kit/style.js` is the one place for the colours and fonts of the demos, their pages, this documentation and the boards in a
+`demos/kit/style.js` is the one place for the colours and fonts of the labs, their pages, this documentation and the boards in a
 headset. Each style is one entry there, and `dark` and `light` are the two so far. To add one:
 
 1. Copy the nearer of the two entries, give it a name of its own, and change its colours, each written as `#rrggbb`. The paper can have
    any colour. Whether a style counts as light follows from that, and with it how strongly phases show. The comments say what each colour
    is for, and which can be left out.
-2. Run `node tools/bundle.mjs`, then `node tests/js/style.test.mjs`. It draws every demo in black, white and two other papers, and fails if a
+2. Run `node tools/bundle.mjs`, then `node tests/js/style.test.mjs`. It draws every lab in black, white and two other papers, and fails if a
    file elsewhere has a colour of its own.
 3. Build the site and look. The button in the row at the top of every page goes on to the new style by itself, `mount()` and
    `?theme=` take its name, and saved pictures and films offer it as a background.
@@ -359,7 +361,7 @@ front of the pages' style sheets.
 
 ## In a headset
 
-The scenes under "WebXR Experience" are apart from the demos, in `xr/`, because a room to stand in needs other pictures than a page does.
+The scenes under "WebXR Experience" are apart from the labs, in `xr/`, because a room to stand in needs other pictures than a page does.
 They share the physics. A scene opens in any headset whose browser has WebXR, such as Safari on Apple Vision Pro, and without one it is an
 ordinary 3D view.
 
@@ -371,7 +373,7 @@ ordinary 3D view.
 | `xr/gas.js` | its gas: the Gross–Pitaevskii equation on the graphics card, and the same sums in JavaScript to test them by |
 | `xr/threads.js` | finds the vortices in a block of $\psi$ |
 | `xr/settings.js` | what the advanced part of a scene's page changes in the scene |
-| `xr/bell.js` | a scene without clouds, whose pairs come from `BellRun` in `demos/parts/sim.js` like those of the demo |
+| `xr/bell.js` | a scene without clouds, whose pairs come from `BellRun` in `demos/parts/sim.js` like those of the lab |
 | `xr/kit/room.js` | the canvas, the headset, eyes, hands and a mouse. The top of the file lists what a scene has to have |
 | `xr/kit/fog.js` | works a wavefunction out into a block of values on the graphics card, once for both eyes, and looks through it |
 | `xr/kit/pace.js` | draws the clouds with fewer pixels when a frame is late |
