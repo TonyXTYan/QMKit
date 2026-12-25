@@ -518,7 +518,7 @@ test("a film is worked out frame by frame from the settings and the seed", async
 test("a film ends with its run, plays at the pace of the page, and its numbers are those of the run", async () => {
   const whole = await film("reference-frames", { as: "numbers", fps: 10 });
   const rows = (await whole.blob.text()).trim().split("\n").map((l) => l.split(","));
-  assert.deepEqual(rows[0].slice(0, 3), ["seconds", "t (jumps)", "frame"]);
+  assert.deepEqual(rows[0].slice(0, 3), ["seconds", "t (jumps or seconds)", "frame"]);
   assert.equal(Number(rows.at(-1)[1]), 3);
   assert.equal(rows.length - 1, 101); // three jumps at 0.3 a second, ten times a second, and the end
   const twice = await film("bell", { as: "numbers", seconds: 2, fps: 10, speed: 3, seed: 5, from: 100 });
