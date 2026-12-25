@@ -21,7 +21,7 @@ The true levels are taken here as what the levels of the matrix come down to wit
 not proved.
 The arithmetic is exact here. In floating point `_solve` can fold the lowest crystal momentum of an even number of cells, `−π/d`, to `+π/d`, one wave off from where
 `place` has it.
-`swings` is about the centre of a packet that keeps to its band, by the velocity of the band. `zener` is an approximation and has no proof.
+`swings` is about the centre of a packet that keeps to its band, by the velocity of the band. `zener` is in `Zener.lean`.
 -/
 
 namespace QMKitChecks.Lattice

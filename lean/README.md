@@ -126,6 +126,11 @@ In the four labs on interpretations, collapse, gravity and clocks, no mistake. T
 [`docs/states.md`](../docs/states.md#any-potential) said that the energies on a grid are too low. On a fine grid they are. On one of a few points they can be too high as well: the fourth level of the oscillator between
 walls at $\pm6$ comes out at 3.60 with 9 points, not 3.50. The guide now says so.
 
+In `lattice`, a real one. With an even number of cells, rounding can put the crystal momentum $-\pi/d$ at the other edge of the zone, where the same state has its plane waves one place further on. `packet` and `populations` then look for them in the wrong place: in 12.8% of random settings with up to 38 cells the shares of the bands come out wrong, for that one momentum.
+In the tunnelling lab, `averageT` adds up 1200 wave numbers. Behind two thick walls far apart a resonance can be narrower than the distance between them: at the energy 9, two walls of 16, 1 thick and 5 apart, with a packet of the spread 1, it gives 0.0076 where 0.0026 is right. In 45 of 889 random settings with two walls it was off by more than 0.0005.
+
+Smaller ones: `delta_energy` of `superpose` is not the spread for coefficients that are left without their norm, `wells.finite` divides by 0 for a well of the depth $10^{-16}$, and `levels.follow` in Python ends in a recursion error where $H$ jumps right at the time 0.
+
 In the other algorithms, no mistake. One note: the comment on `TUNNEL` in `demos/parts/sim.js` sets the limit on $dt$ from $k_x$
 alone. That is right for a straight wall, which does not touch $k_y$. A pillar couples both, and `no_step_resonance` then asks
 for $dt$ below 0.01357, just under the 0.014 in use. Running the lab's own code at 0.014, with the default pillar and with a high
@@ -148,7 +153,8 @@ The Wolfram paclet's own tests have a few of the same formulas by another route,
 
 ## Coverage
 
-[`coverage.md`](coverage.md) lists the functions of the library with what is proved about each, where, and what is open.
+[`coverage.md`](coverage.md) lists every public function of the library, what only JavaScript has, and what the labs work out themselves, with what is proved about each, where, and what is open. `bridge/coverage.py` holds the list against the code and the proofs.
+It fails for a public function without a row there. A row may say that nothing is proved yet.
 
 [`physlib_QuantumMechanics`](https://github.com/TonyXTYan/physlib_QuantumMechanics) and
 [`physlib_QuantumOptics`](https://github.com/TonyXTYan/physlib_QuantumOptics) prove many of the closed forms, among them the wells, barriers, Rabi
@@ -171,6 +177,7 @@ Without Lean, from the top of the repository:
 
 ```sh
 python3 lean/bridge/compare.py            # the code against the formulas; needs NumPy and Node
+python3 lean/bridge/coverage.py           # is every function in coverage.md, and every theorem there in Lean?
 python3 lean/bridge/leading_term.py       # the error's first term is -[A,[A,B]]/24 - [B,[A,B]]/12; needs SymPy
 python3 tests/symbolic/feedback.py        # the formulas of `feedback`, from the master equation; needs SymPy
 python3 tests/symbolic/monitor.py         # the step of `lindblad.monitor`; needs SymPy and NumPy
