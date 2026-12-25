@@ -1,4 +1,5 @@
 import QMKitChecks.Dft
+import QMKitChecks.Fft
 import QMKitChecks.Grid
 import QMKitChecks.SplitStep
 import QMKitChecks.Strang
@@ -16,6 +17,9 @@ import QMKitChecks.Sturm
 import QMKitChecks.GridJump
 import QMKitChecks.GridState
 import QMKitChecks.Numerov
+import QMKitChecks.Transfer
+import QMKitChecks.Shor
+import QMKitChecks.ShorRegister
 import QMKitChecks.Collapse
 import QMKitChecks.SlitPaths
 import QMKitChecks.Gravity

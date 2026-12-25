@@ -2,7 +2,7 @@
 
 Many of the formulas QMKit computes are theorems in two other libraries, checked by [Lean](https://lean-lang.org): [physlib_QuantumMechanics](https://github.com/TonyXTYan/physlib_QuantumMechanics) and [physlib_QuantumOptics](https://github.com/TonyXTYan/physlib_QuantumOptics). This page links each formula to its theorem, and says where the theorem uses other letters or assumes more than QMKit does.
 
-A proof covers the formula, in exact arithmetic and under its own assumptions. It does not cover QMKit's code or rounding: that the code gives the formula's numbers is [tested](accuracy.md). What is proved about QMKit's own algorithms, the time step, the grid, the filter, the watched step, the search for energy levels and how far the grid moves them, and four of the labs, is in [`lean/`](../lean/README.md).
+A proof covers the formula, in exact arithmetic and under its own assumptions. It does not cover QMKit's code or rounding: that the code gives the formula's numbers is [tested](accuracy.md). What is proved about QMKit's own algorithms, the time step, the grid, the fast transforms, the filter, the watched step, the search for energy levels and how far the grid moves them, and four of the labs, is in [`lean/`](../lean/README.md).
 
 The links lead to one fixed version of each library, the one these pages were compared with. Lean accepts every proof in it without `sorry` and without axioms beyond its three standard ones.
 
@@ -31,7 +31,7 @@ For [the barrier](start.md#a-barrier-in-closed-form), [scattering](states.md#sca
 - **Well:** $T$ from [`slab_transmission`](https://github.com/TonyXTYan/physlib_QuantumMechanics/blob/6a29ac25dfa680854c4dbc8edb0c095527011028/PhyslibQuantumMechanics/OneDimension/Scattering.lean#L188), with $q^2 = (E + V_0)/E$ and $\theta$ the phase across the whole width $2a$.
 - **Step:** $r$ and $t$ ([`step_iff`](https://github.com/TonyXTYan/physlib_QuantumMechanics/blob/6a29ac25dfa680854c4dbc8edb0c095527011028/PhyslibQuantumMechanics/OneDimension/Scattering.lean#L80)), and $R + T = 1$ with the factor $k_\text{out}/k_\text{in}$ in $T$ ([`step_flux`](https://github.com/TonyXTYan/physlib_QuantumMechanics/blob/6a29ac25dfa680854c4dbc8edb0c095527011028/PhyslibQuantumMechanics/OneDimension/Scattering.lean#L93)).
 
-The matrices of `scatter.piecewise`, and so the resonances between two barriers, have no theorem yet.
+- **Several in a row:** for `scatter.piecewise` the proofs are in the repository, in [`Transfer.lean`](../lean/QMKitChecks/Transfer.lean). For any number of regions, `r` and `t` are the only amplitudes with which neither the wave nor its slope jumps at any edge (`matching`, `matching_unique`), $R + T = 1$ (`flux`), and all comes back if the last region is too high (`all_back`).
 
 ## The oscillator
 
@@ -109,6 +109,16 @@ For [`eraser`](interference.md#a-record-of-the-path).
 - **Why the fringes go:** the cross term carries the overlap of the two records ([`prob_with_records`](https://github.com/TonyXTYan/physlib_QuantumMechanics/blob/6a29ac25dfa680854c4dbc8edb0c095527011028/PhyslibQuantumMechanics/States/SpinHalf.lean#L357), with $\theta = \pi/2$ and $\varphi = 0$).
 - **Each half:** $P_\pm$ is the chance to find a spin one half up or down along the axis $(\theta, \varphi)$ ([`prob_up_eq_cross_term`](https://github.com/TonyXTYan/physlib_QuantumMechanics/blob/6a29ac25dfa680854c4dbc8edb0c095527011028/PhyslibQuantumMechanics/States/SpinHalf.lean#L218)), if its two amplitudes are $\psi_A(x)/\sqrt2$ and $\psi_B(x)/\sqrt2$, which are equally large at each $x$.
 - **Both halves:** they add up to $P(x)$ whatever the axis is ([`prob_up_add_down`](https://github.com/TonyXTYan/physlib_QuantumMechanics/blob/6a29ac25dfa680854c4dbc8edb0c095527011028/PhyslibQuantumMechanics/States/SpinHalf.lean#L213)).
+
+## Shor's algorithm
+
+For [finding a period](computing.md#finding-a-period) and [`shor`](../spec/api.md#shor), in [`Shor.lean`](../lean/QMKitChecks/Shor.lean) and [`ShorRegister.lean`](../lean/QMKitChecks/ShorRegister.lean). $Q$ is the size of the register, $r$ the period.
+
+- **The register:** `amplitude` is the Fourier transform of the comb $s, s + r, s + 2r, \dots$ (`amplitude_eq`), and `probability` its square, averaged over $s$ with the chance that each $s$ has (`probability_eq`).
+- **From a reading to the period:** if the reading is the whole number next to $kQ/r$ and $k$ has no factor in common with $r$, `period` gives $r$ (`period_found`). `qubits` makes $Q \ge N^2$ for that. From any other reading comes 0 or a multiple of $r$ (`period_multiple`).
+- **From the period to a factor:** if $r$ is even and $a^{r/2} + 1$ is no multiple of $N$, $a^{r/2} - 1$ and $N$ have a common factor between 1 and $N$ (`factor_found`).
+
+How often a run succeeds is what `chance` adds up, and has no theorem.
 
 ## Two photons at a mirror
 

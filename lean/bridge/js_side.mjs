@@ -31,6 +31,17 @@ const does = {
     const { psi, mismatch } = qm.solve1d.shoot({ V: Float64Array.from(V), grid: qm.Grid.dirichlet({ n, xMin: -end, xMax: end }), E, m, hbar });
     return [[...psi, mismatch], [...psi, 0].map(() => 0)];
   },
+  scatter: ({ edges, V, m, hbar, E, x }) => {
+    const { r, t, T, R, psi } = qm.scatter.piecewise({ edges, V, m, hbar }).solve(E), wave = psi(Float64Array.from(x));
+    return [[r.re, t.re, T, R, ...wave.re], [r.im, t.im, 0, 0, ...wave.im]];
+  },
+  shor: ({ N, a, r, qubits, exponent, readings, offsets }) => {
+    const { shor } = qm, register = shor.register({ period: r, qubits });
+    const combs = readings.flatMap((c) => offsets.map((offset) => register.amplitude(c, { offset }))), chances = offsets.length ? readings.map((c) => register.probability(c)) : [];
+    const whole = [shor.qubits({ modulus: N }), shor.order({ base: a, modulus: N }), shor.power({ base: a, exponent, modulus: N }),
+      ...readings.flatMap((reading) => shor.convergents({ reading, qubits, modulus: N })).flat(), ...readings.map((reading) => shor.period({ reading, qubits, base: a, modulus: N }))];
+    return [[...whole, ...combs.map((z) => z.re), ...chances], [...whole.map(() => 0), ...combs.map((z) => z.im), ...chances.map(() => 0)]];
+  },
   opening: ({ t1, t2, m, hbar, a, b, y0, y1 }) => { const z = qm.paths.kinked({ t1, t2, m, hbar }).opening(a, b, y0, y1); return [z.re, z.im]; },
   feedback: ({ setting, gain, stiffness, dt, start, record, force }) => {
     const atom = qm.feedback.oscillator(setting), usual = atom.control({ gain }), other = atom.control({ gain, stiffness });
