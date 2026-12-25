@@ -8,7 +8,7 @@ import { readFileSync } from "node:fs";
 import { $, parse, run as pass, settle } from "../page.mjs";
 import * as U from "../../../demos/parts/universe.js";
 import { anomalies, beta, run as flow, theory } from "../../../js/gauge.js";
-import { hand, layout, places, scaled } from "../../../demos/parts/universe-view.js";
+import { draw, hand, layout, places, scaled } from "../../../demos/parts/universe-view.js";
 import demo from "../../../demos/universe.js";
 import { mount, run } from "../../../demos/index.js";
 
@@ -159,6 +159,31 @@ test("a file gives the same universe back, and one without strengths gets some",
 });
 
 // --- the words and the pictures ----------------------------------------------------------------------------------------------------------
+test("a right-handed field of a file is shown and pulled as its left-handed antiparticle", () => {
+  const right = '{"group":{"c":"SU(3)","Y":"U(1)"},"fermions":{"e":{"Y":1,"hand":"right"},"u":{"c":"3","Y":"2/3","hand":"right","copies":2},"s":{"c":[1,1],"hand":"right"}}}';
+  const u = U.opened(right);
+  assert.deepEqual(plain(u.fermions), { e: { Y: "-1" }, u: { c: "3bar", Y: "-2/3", copies: 2 }, s: { c: plain(u.fermions.s.c) } });
+  const as = (t) => plain(U.judge({ start: u.start, ...t }).conditions);
+  assert.deepEqual(as(u), as({ scalars: {}, ...JSON.parse(right) }));
+  const it = make();
+  it.act("load", right);
+  it.act("pick", "e");
+  it.act("nudge", "e", "Y", 1);
+  assert.equal(it.frame.fields.find((f) => f.id === "e").charges.Y.text, "−5/6");
+});
+
+test("with the charges as written, no meeting with a U(1) is marked", () => {
+  const words = (params) => {
+    const said = [];
+    const b = bench({ show: "forces", ...params });
+    const c = new Proxy({ measureText: (t) => ({ width: 6 * t.length }) }, { get: (o, k) => o[k] ?? (k === "fillText" ? (t) => said.push(t) : () => {}), set: (o, k, v) => ((o[k] = v), true) });
+    draw(c, { ...b.state(), theme: {}, params: b.it.params });
+    return said.find((t) => /^Equal|^They/.test(t));
+  };
+  assert.match(words({}), /strong and weak .*strong and Y .*weak and Y/);
+  assert.match(words({ charges: "written" }), /^Equal: strong and weak at \S+ GeV$/);
+});
+
 test("the scales show the sums: level where one is 0, tipped to the heavier side, and what lies on them adds up", () => {
   for (const id of Object.keys(U.UNIVERSES)) {
     const it = make({ universe: id });

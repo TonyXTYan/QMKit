@@ -65,7 +65,7 @@ and $b$ follows from the particles that you chose. Pull at a point to change whe
 
 - **Falling to 0 on the left:** the force gets strong at low energies, as ours does that holds the proton together. The lab gives the scale, but only as an order of magnitude, and it counts all particles as light. For our universe that makes some 0.05 GeV of what is in fact a few tenths of a GeV.
 - **Falling to 0 on the right:** the coupling becomes infinite at high energies, and the theory needs something new before that.
-- **Where they meet:** the size of a U(1) charge is a matter of taste until something fixes it. If the matter could be part of one bigger force, that fixes it, and the lab uses that size: $\tfrac35$ of $1/\alpha_Y$ for ours. "Strength of a U(1)" under Advanced goes back to the charges as written.
+- **Where they meet:** the size of a U(1) charge is a matter of taste until something fixes it. If the matter could be part of one bigger force, that fixes it, and the lab uses that size: $\tfrac35$ of $1/\alpha_Y$ for ours. "Strength of a U(1)" under Advanced goes back to the charges as written, and then no meeting with a U(1) is marked.
 
 **Where the numbers come from.** For our three forces they are measured, at the mass of the Z boson, 91.1879 GeV: $\alpha_s = 0.118$, $\sin^2\theta = 0.2312$ and $1/\alpha = 127.95$ in the MS-bar scheme ([Particle Data Group, 2026](https://pdg.lbl.gov/2026/reviews/rpp2026-rev-standard-model.pdf); the last is $1/\alpha(0) = 137.036$ less the running given there). The other universes start as follows.
 
@@ -117,7 +117,7 @@ The third picture writes the theory down as physicists do, with a line for each 
 }
 ```
 
-A file can hold what the controls don't offer: any representation by its Dynkin labels, a `mass` above which a particle counts, and right-handed fields written as such. There is room for 6 forces and 30 fields. Nothing is sent anywhere. For more than that, use the module itself in Node.
+A file can hold what the controls don't offer: any representation by its Dynkin labels, a `mass` above which a particle counts, and right-handed fields, written as such and shown as their left-handed antiparticles. There is room for 6 forces and 30 fields. Nothing is sent anywhere. For more than that, use the module itself in Node.
 
 ## Where it stops being right
 

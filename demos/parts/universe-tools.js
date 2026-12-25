@@ -190,14 +190,15 @@ function numbers(parent) {
     return make("table", "readings", make("div", "sideways", e));
   });
   let was = "";
-  return ({ fields, conditions, forces, meet }) => {
+  return ({ fields, conditions, forces, meet, scales }) => {
+    const sized = (name) => `${forceOf(name).short}${(scales?.[name]?.text ?? "1") === "1" ? "" : ` × ${scales[name].text}`}`;
     const key = JSON.stringify([fields.map((f) => [f.id, f.copies, f.reps, f.charges]), forces]);
     if (key === was) return;
     was = key;
     table(a, ["", ...forces.map((f) => f.short), "states", "copies"], fields.map((f) => [f.id, ...forces.map((k) => (k.abelian ? f.charges[k.name].text : f.reps.find((r) => r.force === k.name)?.text ?? "1")), String(f.dim), String(f.copies)]));
     table(b, ["", "sum", "from"], conditions.map((q) => [q.label, `${q.sum}${q.ok ? "" : q.kind === "global" ? ", odd" : ", not 0"}`, q.shares.map((s) => `${s.field} ${s.text}`).join(", ") || "nothing"]));
     table(c, ["", "b", "1/α at the start", "infinite at"], forces.map((f) => [f.short, f.b, f.inverse.toFixed(2), [f.strong, f.landau].filter((v) => v !== null && Math.abs(v) < 99).map((v) => `${energy(v)} GeV`).join(", ") || "never"])
-      .concat(meet.map((m) => [`${forceOf(m.one).short} = ${forceOf(m.two).short}`, "", m.inverse.toFixed(1), `equal at ${energy(m.log10)} GeV`])));
+      .concat(meet.map((m) => [`${sized(m.one)} = ${sized(m.two)}`, "", m.inverse.toFixed(1), `equal at ${energy(m.log10)} GeV`])));
   };
 }
 function table(e, head, rows) {

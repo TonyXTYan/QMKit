@@ -424,13 +424,14 @@ function strengths(c, state, mini = false) {
     c.fillText(fitted(c, frame.forces.find((f) => f.name === e.name).short, small ? 42 : 86), e.px, e.py + 4);
   }
   if (small) return;
-  for (const { log10, inverse } of frame.meet) if (inverse > 0 && inverse < high) disc(c, on.x(log10), on.y(inverse), 5, null, theme.strong, 1.5);
-  if (frame.meet.length) {
+  const meet = state.params.charges === "written" ? frame.meet.filter((m) => ![m.one, m.two].some((n) => frame.forces.find((f) => f.name === n).abelian)) : frame.meet; // with no size for a charge, where its line crosses another means nothing
+  for (const { log10, inverse } of meet) if (inverse > 0 && inverse < high) disc(c, on.x(log10), on.y(inverse), 5, null, theme.strong, 1.5);
+  if (meet.length) {
     c.textAlign = "left";
     c.font = `12px ${SANS}`;
     c.fillStyle = theme.soft;
-    const three = frame.meet.map((m) => `${pairOf(frame, m)} at ${power(round(m.log10))} GeV`);
-    const one = frame.forces.length > 2 && frame.meet.length > 2 && max(...frame.meet.map((m) => m.log10)) - min(...frame.meet.map((m) => m.log10)) < 0.25;
+    const three = meet.map((m) => `${pairOf(frame, m)} at ${power(round(m.log10))} GeV`);
+    const one = frame.forces.length > 2 && meet.length > 2 && max(...meet.map((m) => m.log10)) - min(...meet.map((m) => m.log10)) < 0.25;
     c.fillText(fitted(c, one ? "They meet in one point" : `Equal: ${three.slice(0, 3).join(", ")}`, a), x, y - 9);
   }
   if (hands) {

@@ -41296,6 +41296,9 @@ function opened(text) {
   const t = theory(given);
   if (t.fermions.length + t.scalars.length > FIELDS || Object.keys(given.group).length > FORCES_MOST) throw new RangeError(`gauge: there is room for ${FORCES_MOST} forces and ${FIELDS} fields`);
   for (const name of Object.keys(given.group)) if (isU1(given.group[name].replace(/\s/gu, "").replace(/^U1$/iu, "U(1)"))) given.group[name] = "U(1)";
+  // The lab has left-handed matter only, so a right-handed field comes in as its antiparticle, and a hand can pull it as any other.
+  const fermions = Object.fromEntries(Object.entries(given.fermions ?? {}).map(([id, { hand = "left", ...spec }]) => [id, hand === "left" ? spec
+    : Object.fromEntries(Object.entries(spec).map(([key, v]) => [key, !(key in given.group) ? v : isU1(given.group[key]) ? String(Fraction.of(v).times(-1)) : conjugateOf(given.group[key], v)]))]));
   const inverse = Object.fromEntries(Object.keys(given.group).map((name) => {
     const v = Number(given.start?.inverse?.[name] ?? 40);
     if (!(v > 0 && Number.isFinite(v))) throw new RangeError(`gauge: the strength of ${name} has to be a number above 0`);
@@ -41303,7 +41306,7 @@ function opened(text) {
   }));
   const at = Number(given.start?.at ?? TODAY.at);
   if (!(at >= 1 && at <= 1e19)) throw new RangeError("gauge: the scale of the strengths has to be between 1 and 10¹⁹ GeV");
-  return { name: String(given.name ?? "").slice(0, 60), group: given.group, fermions: given.fermions ?? {}, scalars: given.scalars ?? {}, start: { at, inverse } };
+  return { name: String(given.name ?? "").slice(0, 60), group: given.group, fermions, scalars: given.scalars ?? {}, start: { at, inverse } };
 }
 /** The universe as text, with fractions in lowest terms and strengths to six digits. */
 const file = (u) => JSON.stringify(u, (key, v) => (typeof v === "string" && /^-?\d+\/[1-9]\d*$/u.test(v) ? String(Fraction.of(v)) : typeof v === "number" ? Number(v.toPrecision(6)) : v), 2);
@@ -42003,13 +42006,14 @@ function strengths(c, state, mini = false) {
     c.fillText(fitted(c, frame.forces.find((f) => f.name === e.name).short, small ? 42 : 86), e.px, e.py + 4);
   }
   if (small) return;
-  for (const { log10, inverse } of frame.meet) if (inverse > 0 && inverse < high) disc(c, on.x(log10), on.y(inverse), 5, null, theme.strong, 1.5);
-  if (frame.meet.length) {
+  const meet = state.params.charges === "written" ? frame.meet.filter((m) => ![m.one, m.two].some((n) => frame.forces.find((f) => f.name === n).abelian)) : frame.meet; // with no size for a charge, where its line crosses another means nothing
+  for (const { log10, inverse } of meet) if (inverse > 0 && inverse < high) disc(c, on.x(log10), on.y(inverse), 5, null, theme.strong, 1.5);
+  if (meet.length) {
     c.textAlign = "left";
     c.font = `12px ${SANS}`;
     c.fillStyle = theme.soft;
-    const three = frame.meet.map((m) => `${pairOf(frame, m)} at ${power(round(m.log10))} GeV`);
-    const one = frame.forces.length > 2 && frame.meet.length > 2 && max(...frame.meet.map((m) => m.log10)) - min(...frame.meet.map((m) => m.log10)) < 0.25;
+    const three = meet.map((m) => `${pairOf(frame, m)} at ${power(round(m.log10))} GeV`);
+    const one = frame.forces.length > 2 && meet.length > 2 && max(...meet.map((m) => m.log10)) - min(...meet.map((m) => m.log10)) < 0.25;
     c.fillText(fitted(c, one ? "They meet in one point" : `Equal: ${three.slice(0, 3).join(", ")}`, a), x, y - 9);
   }
   if (hands) {
@@ -42668,14 +42672,15 @@ function numbers(parent) {
     return make("table", "readings", make("div", "sideways", e));
   });
   let was = "";
-  return ({ fields, conditions, forces, meet }) => {
+  return ({ fields, conditions, forces, meet, scales }) => {
+    const sized = (name) => `${forceOf(name).short}${(scales?.[name]?.text ?? "1") === "1" ? "" : ` × ${scales[name].text}`}`;
     const key = JSON.stringify([fields.map((f) => [f.id, f.copies, f.reps, f.charges]), forces]);
     if (key === was) return;
     was = key;
     table(a, ["", ...forces.map((f) => f.short), "states", "copies"], fields.map((f) => [f.id, ...forces.map((k) => (k.abelian ? f.charges[k.name].text : f.reps.find((r) => r.force === k.name)?.text ?? "1")), String(f.dim), String(f.copies)]));
     table(b, ["", "sum", "from"], conditions.map((q) => [q.label, `${q.sum}${q.ok ? "" : q.kind === "global" ? ", odd" : ", not 0"}`, q.shares.map((s) => `${s.field} ${s.text}`).join(", ") || "nothing"]));
     table(c, ["", "b", "1/α at the start", "infinite at"], forces.map((f) => [f.short, f.b, f.inverse.toFixed(2), [f.strong, f.landau].filter((v) => v !== null && Math.abs(v) < 99).map((v) => `${energy(v)} GeV`).join(", ") || "never"])
-      .concat(meet.map((m) => [`${forceOf(m.one).short} = ${forceOf(m.two).short}`, "", m.inverse.toFixed(1), `equal at ${energy(m.log10)} GeV`])));
+      .concat(meet.map((m) => [`${sized(m.one)} = ${sized(m.two)}`, "", m.inverse.toFixed(1), `equal at ${energy(m.log10)} GeV`])));
   };
 }
 function table(e, head, rows) {

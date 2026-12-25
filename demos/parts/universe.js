@@ -254,6 +254,9 @@ export function opened(text) {
   const t = theory(given);
   if (t.fermions.length + t.scalars.length > FIELDS || Object.keys(given.group).length > FORCES_MOST) throw new RangeError(`gauge: there is room for ${FORCES_MOST} forces and ${FIELDS} fields`);
   for (const name of Object.keys(given.group)) if (isU1(given.group[name].replace(/\s/gu, "").replace(/^U1$/iu, "U(1)"))) given.group[name] = "U(1)";
+  // The lab has left-handed matter only, so a right-handed field comes in as its antiparticle, and a hand can pull it as any other.
+  const fermions = Object.fromEntries(Object.entries(given.fermions ?? {}).map(([id, { hand = "left", ...spec }]) => [id, hand === "left" ? spec
+    : Object.fromEntries(Object.entries(spec).map(([key, v]) => [key, !(key in given.group) ? v : isU1(given.group[key]) ? String(Fraction.of(v).times(-1)) : conjugateOf(given.group[key], v)]))]));
   const inverse = Object.fromEntries(Object.keys(given.group).map((name) => {
     const v = Number(given.start?.inverse?.[name] ?? 40);
     if (!(v > 0 && Number.isFinite(v))) throw new RangeError(`gauge: the strength of ${name} has to be a number above 0`);
@@ -261,7 +264,7 @@ export function opened(text) {
   }));
   const at = Number(given.start?.at ?? TODAY.at);
   if (!(at >= 1 && at <= 1e19)) throw new RangeError("gauge: the scale of the strengths has to be between 1 and 10¹⁹ GeV");
-  return { name: String(given.name ?? "").slice(0, 60), group: given.group, fermions: given.fermions ?? {}, scalars: given.scalars ?? {}, start: { at, inverse } };
+  return { name: String(given.name ?? "").slice(0, 60), group: given.group, fermions, scalars: given.scalars ?? {}, start: { at, inverse } };
 }
 /** The universe as text, with fractions in lowest terms and strengths to six digits. */
 export const file = (u) => JSON.stringify(u, (key, v) => (typeof v === "string" && /^-?\d+\/[1-9]\d*$/u.test(v) ? String(Fraction.of(v)) : typeof v === "number" ? Number(v.toPrecision(6)) : v), 2);
