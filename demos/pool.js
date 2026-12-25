@@ -676,7 +676,7 @@ const beat = ({ chance, ball, hole }) => {
   const odds = chance > 0.95 ? "almost sure anyway" : `a ${(100 * chance).toFixed(chance < 0.095 ? 1 : 0)}% chance, 1 in ${(1 / chance).toFixed(chance > 0.1 ? 1 : 0)}`;
   return `Post-selected: ${who.toLowerCase()} ${hole >= 0 ? "in that pocket" : "there"} was ${odds}`;
 };
-/** One line at the lower cushion: what the table waits for. */
+/** One line on the table, mostly at the lower cushion: what it waits for. */
 function status(c, on, theme, frame) {
   const { show, replay, phase, map, asked, alone, rate, left, event, refused, cheat } = frame;
   let words = "";
@@ -690,11 +690,19 @@ function status(c, on, theme, frame) {
   if (!words) return;
   const [a, top, wide, tall] = on.at;
   const long = c.measureText(words).width + 16;
+  // Not over a ball that lies still.
+  const r = POOL.ball * on.k;
+  const free = (share) => !frame.balls.some((b) => {
+    if (!b || b.p !== undefined || phase === "run") return false;
+    const [u, v] = on.put(b.x, b.y);
+    return Math.abs(v - top - share * tall) < r + 12 && Math.abs(u - a - wide / 2) < r + long / 2;
+  });
+  const y = top + ([0.82, 0.18, 0.66, 0.34].find(free) ?? 0.82) * tall;
   c.fillStyle = theme.sheer(0.7);
-  c.fillRect(a + wide / 2 - long / 2, top + 0.82 * tall - 14, long, 21);
+  c.fillRect(a + wide / 2 - long / 2, y - 14, long, 21);
   c.fillStyle = theme.ink;
   c.textAlign = "center";
-  c.fillText(words, a + wide / 2, top + 0.82 * tall + 1);
+  c.fillText(words, a + wide / 2, y + 1);
 }
 /** At each pocket the balls that may be in it, the likeliest first, each with its chance. */
 function tags(c, on, theme, potted) {
