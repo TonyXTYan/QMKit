@@ -384,7 +384,7 @@ When the two paths are joined, the contrast of the fringe is how much the two cl
 V = |\cos(\pi f \Delta\tau)|
 ```
 
-It is gone once the hands point opposite ways, and back once they meet again. What a look at the clock could tell about its height is $D = \sqrt{1 - V^2}$. This is the proposal of [Zych, Costa, Pikovski and Brukner (2011)](https://arxiv.org/abs/1105.4531). The moves up and down are taken to be alike on both paths, and to cancel.
+It is gone once the hands point opposite ways, and back once they meet again. The best possible look at the clock could tell its heights apart by $D = \sqrt{1 - V^2}$. This is the proposal of [Zych, Costa, Pikovski and Brukner (2011)](https://arxiv.org/abs/1105.4531). The moves up and down are taken to be alike on both paths, and to cancel.
 
 Two phases are easily mixed up here:
 
@@ -450,7 +450,7 @@ and the sum of the two swells and fades as $`|\cos(\pi \Delta f \, t)|`$. Here `
 V = \exp\big( -(\Delta\tau / t_\perp)^2 \big)
 ```
 
-A pulse passes once and does not come round again, so nor does the fringe. The sizes are far off: with 1 km between the fibres, a pulse of 5 fs needs some 14,000 km of each.
+A pulse passes once and does not come round again, so nor does the fringe. Here $\sqrt{1 - V^2}$ is for the best possible measurement of the pulse. The moment of arrival alone tells less: at $\Delta\tau = t_\perp$ it is 0.84, against 0.93. The sizes are far off: with 1 km between the fibres, a pulse of 5 fs needs some 14,000 km of each.
 
 #### One squeezed ion
 

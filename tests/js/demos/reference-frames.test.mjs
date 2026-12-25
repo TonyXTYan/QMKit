@@ -154,6 +154,17 @@ test("the words claim a lost fringe only where it is lost", () => {
     assert.equal(/to be gone/.test(story), it.readings.contrast < 0.01, `${upper}%: ${story}`);
     assert.equal(/some of the fringe stays/.test(story), upper !== 50);
   }
+  // Away from the exact half turn a balanced clock keeps some too, and a photon fades little by little.
+  const { turns } = clock().frame;
+  for (const [more, times] of [[{}, [0.4, 0.45, 0.49, 0.5, 0.55, 0.6, 1.5].map((lead) => lead / turns)], [{ scheme: "photon", fibre: 40000 }, [0.02, 0.05, 0.07, 0.1, 0.13]]]) {
+    const seen = times.map((t) => {
+      const it = clock(more, t);
+      const gone = /(to be|fringe is) gone/.test(demo.tell(it.frame, it.params).story);
+      assert.equal(gone, it.readings.contrast < 0.03, `${JSON.stringify(more)} at ${t}: ${it.readings.contrast}`);
+      return gone;
+    });
+    assert.ok(seen.includes(true) && seen.includes(false));
+  }
 });
 test("many parts at rates of their own fade like a bell curve and stay faded, and one comes back", () => {
   const each = rates(200);

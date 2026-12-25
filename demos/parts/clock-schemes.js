@@ -204,6 +204,7 @@ const PAPERS = {
   held: "Zych and others, 2011", falling: "Roura, 2020", twin: "Loriani and others, 2019", three: "Covey, Pikovski and Borregaard, 2025", photon: "Zych and others, 2012", ion: "Sorci and others, 2026",
 };
 
+const GONE = 0.03; // a contrast that the words may call none
 const STORIES = {
   held({ lead, turns, each, upper, contrast }, { seen }) {
     const mine = seen === "clock";
@@ -217,7 +218,8 @@ const STORIES = {
     return `${where} ${lead < 0.02 ? "So far the two hands agree, and the fringe is whole."
       : lead < 0.4 ? "The hands drift apart, and the fringe fades."
       : turn >= 0.4 && turn <= 0.6 && Math.abs(upper - 0.5) > 0.005 ? "The hands point opposite ways, and the fringe is about as weak as it gets. But with more of it in one level than in the other, a look at the clock would tell the two places apart only in part, so some of the fringe stays."
-      : turn >= 0.4 && turn <= 0.6 ? `The hands point opposite ways. A look at the ${mine ? "lab's " : ""}clock would tell the two places apart, and that is enough for the fringe to be gone, though nobody looked.`
+      : contrast < GONE ? `The hands point opposite ways. A look at the ${mine ? "lab's " : ""}clock would tell the two places apart, and that is enough for the fringe to be gone, though nobody looked.`
+      : turn >= 0.4 && turn <= 0.6 ? "The hands point nearly opposite ways, and little of the fringe is left."
       : turn > 0.6 ? "With only two levels the hand goes round and meets the other again, and the fringe comes back."
       : "The hands part once more."}`;
   },
@@ -236,7 +238,9 @@ const STORIES = {
     const slip = turns * t;
     return `Three places, evenly spaced, share one clock between them, and nobody knows which has it. Seen by a flash once in each beat of the lower two, the middle clock stands still against the lowest. The top one ${slip < 0.03 ? "will not" : "slips"}, because gravity gets weaker with height: this is the bend of spacetime, not only its slope.`;
   },
-  photon: ({ contrast }) => `A photon has no hand, but when it arrives tells the time. In the upper fibre time runs faster, so that half of it gets ahead. ${contrast > 0.5 ? "While the two still overlap, they make a fringe." : "Once the two hardly overlap, the moment of arrival tells which fibre it was, and the fringe is gone. It will not come back, since a pulse never comes round again."}`,
+  photon: ({ contrast }) => `A photon has no hand, but when it arrives tells the time. In the upper fibre time runs faster, so that half of it gets ahead. ${contrast > 0.9 ? "While the two halves overlap, they make a fringe."
+    : contrast > GONE ? "The less the two halves overlap, the more the moment of arrival tells about the fibre, and the fringe fades."
+    : "The two halves no longer overlap, so the moment of arrival tells which fibre it was, and the fringe is gone. It will not come back, since a pulse never comes round again."}`,
   ion: ({ contrast }) => `One ion sits in one trap, with no second path and no height. But squeezed as it is, it has many speeds at once, and so many rates of time. Its two levels differ a little in mass, so their clouds turn in the trap at slightly different speeds. ${contrast > 0.9 ? "While they lie on each other, the clock keeps its fringe." : "Where they no longer lie on each other, its motion knows about its clock, and the fringe fades."}`,
 };
 
@@ -250,7 +254,7 @@ export function tell(frame, p) {
       ["The upper clock is ahead by", seconds(ahead)],
       ["Which its hand shows as", still ? null : turned(lead)],
       ["The phase of the whole atom", many ? null : `${figures(frame.whole * frame.t)} turns`],
-      ["How well the clock tells its places apart", known],
+      ["How well it could tell its places apart, at best", known],
       [Math.abs(upper - 0.5) < 0.005 ? "The fringe is first gone after" : "The fringe is first weakest after", !gone || many || still ? null : `${long(gone)} at ${figures(p.height)} m`],
       [`For ${CLOCKS[p.tick].name.toLowerCase()} that takes`, !gone || many || still ? null : `${figures(gone * p.height)} m × s`],
     ],
@@ -275,13 +279,13 @@ export function tell(frame, p) {
     photon: () => [
       ["The upper half is ahead by", seconds(ahead)],
       ["In widths of the pulse", figures(+(ahead / frame.width).toFixed(3))],
-      ["How well its arrival tells the fibres apart", known],
+      ["How well it could tell the fibres apart, at best", known],
       ["Time in the fibre", `${figures(frame.flight * 1000)} ms`],
     ],
     ion: () => [
       ["The two clouds have turned apart by", `${figures(+(360 * lead).toFixed(3))}°`],
       ["Each cloud is longer than it is wide by", `${figures(Math.exp(2 * frame.squeeze))} times`],
-      ["How well its motion tells its levels apart", known],
+      ["How well its motion could tell its levels apart, at best", known],
       ["They first lie on each other again after", long(0.5 / turns)],
     ],
   }[scheme]();
