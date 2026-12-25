@@ -185,7 +185,7 @@ $`\delta\,dx`$ is how far the jump is from the middle between two points. If a p
 \sqrt{\sum_j\,\big|\psi(x_j) - a\,\varphi_j\big|^2\,dx}\ \le\ \sqrt L\,\frac{\hbar^2 D\,dx^2}{24\,m\,g}
 ```
 
-- **Shooting:** the energies at which `mismatch` is 0 are the levels of a symmetric matrix too (`mismatch_zero` in [`Numerov.lean`](../lean/QMKitChecks/Numerov.lean)). If the sixth derivative of $\psi$ is nowhere larger than $K$, one of them is this close to $E$ (`numerov_near`), for a $\psi$ whose squares add up to $1/dx$ on the grid:
+- **Shooting:** the energies at which `mismatch` is 0 are the levels of a symmetric matrix too (`mismatch_zero` in [`Numerov.lean`](../lean/QMKitChecks/Numerov.lean)). That leaves out an $E$ that is exactly $`6\hbar^2/m\,dx^2`$ below $V$ at some point, where the rule divides by 0. No level is that low on a grid with $`m\,dx^2(V_\text{max} - V_\text{min}) < 6\hbar^2`$. If the sixth derivative of $\psi$ is nowhere larger than $K$, one of them is this close to $E$ (`numerov_near`), for a $\psi$ whose squares add up to $1/dx$ on the grid:
 
 ```math
 |E_\text{shoot} - E| \le \frac{7\,\hbar^2 K \sqrt L}{960\,m}\,dx^4
