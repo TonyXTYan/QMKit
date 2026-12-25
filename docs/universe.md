@@ -133,7 +133,7 @@ The third picture writes the theory down as physicists do, with a line for each 
 }
 ```
 
-A file can hold what the controls don't offer: any representation by its Dynkin labels, a `mass` above which a particle counts, and right-handed fields, written as such and shown as their left-handed antiparticles. There is room for 6 forces and 30 fields. Nothing is sent anywhere. For more than that, use the module itself in Node.
+A group can go by any of its names in a file: Spin(10) is read as SO(10), and SO(6) as SU(4). A file can hold what the controls don't offer: any representation by its Dynkin labels, a `mass` above which a particle counts, and right-handed fields, written as such and shown as their left-handed antiparticles. There is room for 6 forces and 30 fields. Nothing is sent anywhere. For more than that, use the module itself in Node.
 
 ## Where it stops being right
 

@@ -338,6 +338,15 @@ test("nothing lies on top of anything else in any preset, on a laptop and on a p
   }
 });
 
+test("a group is the same by each of its names in a file", () => {
+  const other = { "SO(10)": ["Spin(10)", "so( 10 )", "SO10"], "SU(5)": ["su 5"], "SU(4)": ["SO(6)", "Spin(6)"], "SU(3)": ["SU3"], "SU(2)": ["Sp(2)", "SO(3)", "Spin(3)"], "U(1)": ["u1", "U (1)"] };
+  for (const id of ["ours", "mirror", "patisalam", "georgi", "ten"]) {
+    const u = U.opened(U.file(U.universe(id)));
+    const same = (v) => { const j = U.judge(v); return plain({ j, inside: j.fields.map((f) => statesOf(f, j.forces)), text: U.lagrangian(j) }); };
+    for (const [name, kind] of Object.entries(u.group)) for (const spelt of other[kind]) assert.deepEqual(same(U.opened(JSON.stringify({ ...u, group: { ...u.group, [name]: spelt } }))), same(u), `${id}: ${spelt}`);
+  }
+});
+
 // --- the colours ---------------------------------------------------------------------------------------------------------------------------
 const inside = (id, field, change = (u) => u) => { const j = U.judge(change(U.universe(id))); return statesOf(j.fields.find((f) => f.id === field), j.forces).map(({ colour, Q }) => `${colour ? "q" : "l"} ${Math.round(6 * Q)}`); };
 test("a family is the same matter in every universe that has it: quarks and leptons with their electric charges", () => {

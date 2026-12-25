@@ -253,7 +253,8 @@ export function opened(text) {
   }
   const t = theory(given);
   if (t.fermions.length + t.scalars.length > FIELDS || Object.keys(given.group).length > FORCES_MOST) throw new RangeError(`gauge: there is room for ${FORCES_MOST} forces and ${FIELDS} fields`);
-  for (const name of Object.keys(given.group)) if (isU1(given.group[name].replace(/\s/gu, "").replace(/^U1$/iu, "U(1)"))) given.group[name] = "U(1)";
+  // One name for each group from here on, as Spin(10) and SO(10), or SO(6) and SU(4), are the same to this lab.
+  for (const [name, kind] of Object.entries(given.group)) given.group[name] = isU1(kind.replace(/\s/gu, "").replace(/^U1$/iu, "U(1)")) ? "U(1)" : group(kind).name;
   // The lab has left-handed matter only, so a right-handed field comes in as its antiparticle, and a hand can pull it as any other.
   const fermions = Object.fromEntries(Object.entries(given.fermions ?? {}).map(([id, { hand = "left", ...spec }]) => [id, hand === "left" ? spec
     : Object.fromEntries(Object.entries(spec).map(([key, v]) => [key, !(key in given.group) ? v : isU1(given.group[key]) ? String(Fraction.of(v).times(-1)) : conjugateOf(given.group[key], v)]))]));
