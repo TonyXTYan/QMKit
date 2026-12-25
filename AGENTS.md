@@ -47,3 +47,17 @@ tools/build_site.sh /tmp/site && python3 -m http.server -d /tmp/site
 ```
 
 The top of `tools/check_all.sh` says what each part needs. On GitHub every pull request runs all of them but `wolfram`.
+
+## Records
+
+`.ai/` holds the agents' records. What users or contributors need goes in `docs/`, and the design and its reasons stay in [`docs/notes/design.md`](docs/notes/design.md).
+
+- **Start** with [`.ai/memory/MEMORY.md`](.ai/memory/MEMORY.md), the index, and open only the files that the task needs.
+- **Settled decisions** go in `.ai/memory/results/<yyyy-mm-dd>-<topic>.md`: front matter with `date` and `status: settled`, a one-line summary, then the decision and its reason. Record one only when
+  Tony asks for it or accepts it, and add its line to the index.
+- **Open ones**, built or not, go in `.ai/memory/project_<topic>.md` until he decides.
+- **Superseded ones** move to `.ai/memory/deprecated/`, with `> DEPRECATED <yyyy-mm-dd>: superseded by results/<new-file>.md — <reason>` at the top. Never delete them.
+- **Session notes** worth keeping go in `.ai/sessions/<yyyy-mm-dd>-<tool>-<topic>/`.
+- **All of it is public.** Name no private repository or project, no path on anyone's computer and no unpublished data, in notes and in commit messages.
+
+Write all text, comments and records in British English.
