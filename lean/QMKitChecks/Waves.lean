@@ -16,7 +16,8 @@ A propagator `D p` is what takes a push back to a wave.
 * `total_single` : all diagrams with the outer lines `S` give one wave, with the sum of their momenta.
 * `undoes` : the recipe solves the field equations wherever the propagator undoes the free part, so for every line inside that is not itself a free particle.
 * `lab_amplitude` : the sum of all tree diagrams is the action at the solution of the field equations, for every reaction in which no line inside is a free particle.
-* `matter` : bosons with any vertices among themselves, and fermions that meet them as `ψ̄ M(boson) ψ`, are such a theory. All nineteen vertices of the lab have one of these forms.
+
+`Matter.lean` puts bosons and fermions in.
 -/
 
 namespace QMKitChecks.Waves
@@ -308,6 +309,13 @@ def meeting : Meeting (Sum W) Kind Kind where
         simpa [add_right_comm p r q] using T.quartic_swap'' m n (-(p + q + r)) p q r χ a b c hb hc) y z hy hz
     simpa [LinearMap.sum_apply] using h
 
+theorem meeting_two (k : Kind) (p q : Vec) (a b : W) : (meeting L).two k (Finsupp.single p a) (Finsupp.single q b) = Finsupp.single (p + q) (leave₂ L k p q a b) :=
+  two'_single L k p q a b
+
+theorem meeting_three (k : Kind) (p q r : Vec) (a b c : W) :
+    (meeting L).three k (Finsupp.single p a) (Finsupp.single q b) (Finsupp.single r c) = Finsupp.single (p + q + r) (leave₃ L k p q r a b c) :=
+  three'_single L k p q r a b c
+
 variable {ι : Type*} [LinearOrder ι] (odd : Finset ι) (p : ι → Vec) (w : ι → W)
 
 /-- The momentum that a diagram carries: at every vertex what leaves is the sum of what came in. -/
@@ -409,22 +417,6 @@ theorem lab_amplitude {N : Finset ι} (hw : ∀ i, T.flip (w i) = (-1 : ℂ) ^ c
   · refine sum_congr rfl fun B hB => sum_congr rfl fun C hC => ?_
     rw [total_single, total_single, total_single, outer, show (action T).quartic = Waves.four T from rfl, four_single, ite_eq_left]
     rw [add_assoc, add_assoc, add_comm (∑ i ∈ C, p i), sum_sdiff (firsts_sub hC), add_comm (∑ i ∈ B, p i), sum_sdiff (firsts_sub hB), rest]
-
-/-! ### Matter and what it meets -/
-
-/-- What goes into a Lagrangian with bosons `b` and fermions `ψ`, `ψ̄`: a free part for each, any vertices of three and four bosons, and `ψ̄ M(b) ψ`. -/
-structure Matter (B R C : Type*) [AddCommGroup B] [Module ℂ B] [AddCommGroup R] [Module ℂ R] [AddCommGroup C] [Module ℂ C] where
-  free : Vec → B →ₗ[ℂ] B →ₗ[ℂ] ℂ
-  dirac : Vec → R →ₗ[ℂ] C →ₗ[ℂ] ℂ
-  meet : B →ₗ[ℂ] R →ₗ[ℂ] C →ₗ[ℂ] ℂ
-  cubic : Vec → Vec → Vec → B →ₗ[ℂ] B →ₗ[ℂ] B →ₗ[ℂ] ℂ
-  quartic : Vec → Vec → Vec → Vec → B →ₗ[ℂ] B →ₗ[ℂ] B →ₗ[ℂ] B →ₗ[ℂ] ℂ
-  free_swap : ∀ p x y, free (-p) y x = free p x y
-  cubic_swap : ∀ p q r x y z, cubic q p r y x z = cubic p q r x y z
-  cubic_swap' : ∀ p q r x y z, cubic p r q x z y = cubic p q r x y z
-  quartic_swap : ∀ p q r s x y z u, quartic q p r s y x z u = quartic p q r s x y z u
-  quartic_swap' : ∀ p q r s x y z u, quartic p r q s x z y u = quartic p q r s x y z u
-  quartic_swap'' : ∀ p q r s x y z u, quartic p q s r x y u z = quartic p q r s x y z u
 
 end
 
