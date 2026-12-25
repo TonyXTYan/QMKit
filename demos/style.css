@@ -85,9 +85,10 @@ button { font: inherit; font-size: 15px; color: var(--ink); background: var(--ve
 .qmkit-buttons .qmkit-sound { padding: 0; }
 .qmkit-buttons.qmkit-line { flex-wrap: nowrap; }
 @media (max-width: 560px) {
-  .qmkit-buttons.qmkit-line { gap: 4px; }
-  .qmkit-buttons.qmkit-line button { padding: 0 5px; font-size: 13px; }
+  .qmkit-buttons.qmkit-line { gap: 3px; }
+  .qmkit-buttons.qmkit-line button:not(.qmkit-sound) { padding: 0 3px; font-size: 13px; }
 }
+@media (max-width: 410px) { .qmkit-buttons.qmkit-line button { font-size: 12px; } }
 .qmkit-hint { right: var(--gutter); }
 button:disabled { opacity: 0.4; cursor: default; }
 button:hover, .qmkit-buttons button:hover { border-color: var(--strong); }

@@ -45857,7 +45857,7 @@ const STYLE = `
 :where(.qmkit-buttons.qmkit-tools) { top: 12px; bottom: auto; }
 :where(.qmkit-buttons.qmkit-line) { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
 :where(.qmkit-line button) { flex: none; white-space: nowrap; }
-@media (max-width: 560px) { :where(.qmkit-buttons.qmkit-line) { gap: 4px; } :where(.qmkit-line button) { flex: 1 0 auto; padding: 0 5px; font-size: 13px; } }
+@media (max-width: 560px) { :where(.qmkit-buttons.qmkit-line) { gap: 3px; } :where(.qmkit-line button) { flex: 1 0 auto; padding: 0 3px; font-size: 13px; } }
 :where(.qmkit-buttons button[aria-pressed="true"], .qmkit-buttons button.qmkit-main) { color: var(--qmkit-paper); background: var(--qmkit-ink); }
 :where(.qmkit-buttons button:disabled) { opacity: 0.4; cursor: default; }
 :where(.qmkit-buttons button.qmkit-hold) { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
