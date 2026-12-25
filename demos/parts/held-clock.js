@@ -110,6 +110,7 @@ export function tell({ contrast, lead, ahead, turns, whole, each, upper }, { see
     : many ? `${where} It has ${count(each.length)} parts, each with a rate of its own. Their hands fan out, and the fringe is only as strong as they still agree.${each.length > 9 && contrast < 0.1 ? " So many rates hardly ever all meet again, so it stays away." : ""}`
     : `${where} ${lead < 0.02 ? "So far the two hands agree, and the fringe is whole."
       : lead < 0.4 ? "The hands drift apart, and the fringe fades."
+      : turn >= 0.4 && turn <= 0.6 && Math.abs(upper - 0.5) > 0.005 ? "The hands point opposite ways, and the fringe is about as weak as it gets. But with more of it in one level than in the other, a look at the clock would tell the two places apart only in part, so some of the fringe stays."
       : turn >= 0.4 && turn <= 0.6 ? `The hands point opposite ways. A look at the ${mine ? "lab's " : ""}clock would tell the two places apart, and that is enough for the fringe to be gone, though nobody looked.`
       : turn > 0.6 ? "With only two levels the hand goes round and meets the other again, and the fringe comes back."
       : "The hands part once more."}`;

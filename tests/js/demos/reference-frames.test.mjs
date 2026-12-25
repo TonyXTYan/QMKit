@@ -145,6 +145,15 @@ test("each level keeps a whole fringe, and together they make the one that is sh
   assert.equal(clock({ upper: 0 }, 1.6).readings.contrast, 1);
   assert.equal(clock({ gravity: 0 }, 4).readings.contrast, 1);
 });
+test("the words claim a lost fringe only where it is lost", () => {
+  const demo = find("reference-frames");
+  for (const upper of [1, 20, 49, 50, 51, 99]) {
+    const it = clock({ upper }, 1.0672);
+    const { story } = demo.tell(it.frame, it.params);
+    assert.equal(/to be gone/.test(story), it.readings.contrast < 0.01, `${upper}%: ${story}`);
+    assert.equal(/some of the fringe stays/.test(story), upper !== 50);
+  }
+});
 test("many parts at rates of their own fade like a bell curve and stay faded, and one comes back", () => {
   const each = rates(200);
   assert.ok(each[0] === 1 && each.every((r) => r >= 0.5 && r <= 1.5) && new Set(each).size === 200);
