@@ -30,7 +30,7 @@ steps conservatively scale with duration, coupling and detuning; refine
 `steps` and compare for research. Gaussian tails are truncated at the
 finite interval, and the initial state is exactly $|1\rangle$. With `loss`, a rate
 $\Gamma$, the relay decays out of the three states: its entry in the Hamiltonian becomes
-$\Delta - i\Gamma/2$, `lost` is $\Gamma\int P_e\,dt$, and the fidelity counts what is lost
+$\Delta - i\Gamma/2$, `lost` is $`\Gamma\int P_e\,dt`$, and the fidelity counts what is lost
 as not delivered. It is 0 unless you set it. No spatial
 movement, pulse noise, or laboratory hardware is modelled.
 
