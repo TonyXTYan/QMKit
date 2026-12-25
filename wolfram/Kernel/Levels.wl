@@ -75,7 +75,7 @@ define[LevelsFollow, {"H", "values"},
     go[start_, first_, b_, there_, near_] := Module[{a = start, from = first, ahead = {{b, there}}, next, sure, middle},
       While[ahead =!= {},
         {next, sure} = lineUp[from, ahead[[1, 2]], near];
-        middle = (a + ahead[[1, 1]])/2;
+        middle = Quiet[(a + ahead[[1, 1]])/2, General::munfl];
         If[sure || Not[Min[a, ahead[[1, 1]]] < middle < Max[a, ahead[[1, 1]]]],
           {a, from} = {ahead[[1, 1]], next}; ahead = Rest[ahead],
           (* Two of them may have met on the way, or only come near each other: look closer. *)
