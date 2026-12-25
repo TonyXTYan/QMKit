@@ -1,11 +1,11 @@
 # Proofs about QMKit's algorithms
 
-Lean 4 proofs of what the time stepper, the momentum grid, the path-integral lab, the filter and force of `feedback`, the step of `lindblad.monitor` and the quantum fluid of `fluid` and `js/fluid.js` claim. Nothing else in QMKit
+Lean 4 proofs of what the time stepper, the momentum grid, the path-integral lab, the filter and force of `feedback`, the step of `lindblad.monitor`, the quantum fluid of `fluid` and `js/fluid.js`, and the search for the levels of `solve1d.eigen` claim. Nothing else in QMKit
 needs Lean: not the library, not the site, not `tools/check_all.sh`. Lean and Mathlib are v4.36.0.
 
 ## What is proved
 
-Everything is about the formulas, in exact arithmetic, with no `sorry` and no axioms beyond Lean's three standard ones.
+Everything is about the formulas, in exact arithmetic except for the levels, with no `sorry` and no axioms beyond Lean's three standard ones.
 
 | Statement | Lean | Used by |
 |---|---|---|
@@ -41,6 +41,9 @@ Everything is about the formulas, in exact arithmetic, with no `sorry` and no ax
 | A loop with a camera that looks every $\tau$: its gains are those at which the Kalman filter stands still, for light of any strength above 0, some noise, and $\omega\tau$ no multiple of $\pi$ | `Camera.steadyGains_rest` | `steadyGains` |
 | But for new noise, what that filter has wrong is multiplied at every look by a matrix whose eigenvalues both have the size $\rho < 1$. So it dies out in the long run, though it may grow from one look to the next, and filter and loop together cool a wave exactly up to the limit of a loop that knows the rate | `Camera.error_shrinks`, `Camera.error_alone`, `Camera.camera_loop` | `cool` with `camera` |
 | With a camera that looks all the time, its gains are those of the settled filter of `feedback.oscillator` | `FluidLoop.camera_gains` | the same |
+| In a tridiagonal matrix less $\lambda$, as many pivots are negative as there are levels below $\lambda$. With `tiny` for a pivot of 0 the count is still between those below $\lambda - \texttt{tiny}$ and those below $\lambda$ | `Levels.count_eq_below`, `Levels.guarded_count` | `sturmCount` |
+| **With every operation rounded**, and pivots that overflow, the count lies between the levels below $\lambda - \delta$ and those below $\lambda + \delta$. For the matrix of the code $\delta$ is about $10^{-16}$ of the range that its levels can lie in | `Levels.sturmCount_between` | the same |
+| So no level is left out: the $i$-th number of the list is within $\delta + (i + 1)w$ of the $i$-th level, $w$ the width at which the halving ends, which is the last digit | `Levels.lowest_exact`, `Levels.lowest_rounded` | `solve1d.eigen` and `lattice` in JavaScript and Rust |
 | Flow along $k$, flow across it and quantum pressure add up to the kinetic energy, where $\psi$ is not 0 and for the slopes that are put in | `Fluid.along_across`, `Fluid.flow_and_pressure` | `spectra` |
 
 ## What is not
@@ -48,7 +51,9 @@ Everything is about the formulas, in exact arithmetic, with no `sorry` and no ax
 - **The code.** The theorems are about the definitions in these files. `bridge/compare.py` holds the Python, JavaScript and Rust
   code against those definitions on random inputs, and `tools/check_all.sh` runs it. That is sampling, not proof: change a
   formula in the code and it fails, but only the Lean file says what the new formula conserves.
-- **Rounding.** Real and complex numbers here are exact.
+- **Rounding.** Real and complex numbers here are exact. The levels are the exception: there each operation may be off by a share $u$ and, where numbers underflow, by a little more, and may
+  give $\pm\infty$ beyond some size. That double precision is like that is the standard's promise, and an assumption here.
+- **The states that go with the levels.** They come from inverse iteration, which has no proof here. Tests hold them against each other. Python and Julia find levels and states with LAPACK, which these proofs do not cover.
 - **The fast transforms.** `dft` is the sum. That radix 2, radix 4 and Bluestein compute it is only tested.
 - **The continuum.** `evolve1d_error` compares with the exact evolution of the grid, not with the Schrödinger equation on a line.
 - **From the master equation to the filter.** That a watched oscillator stays Gaussian, and that its means and variances obey the equations
@@ -76,6 +81,10 @@ between looks, and in strong light those feed the filter's own errors. `steadyGa
 
 Light that only switches on and off does not heat by itself, however strong it is (`switch_cools`). It does when a filter stands between the fluid and the switch, for which `fluid.py` has an
 example, or when it holds its answer for too long.
+
+In `lowest`, which finds levels and states in JavaScript and Rust, the levels were right and two kinds of state were wrong. Where two levels differ by less than about $10^{-12}$, as in two wells with a high wall between them, both got the same
+state, or two that overlap. And where a level is on the diagonal of the matrix to the last bit, as the middle one of an empty box with 3 points, its state was not a number, because a pivot of 0 made numbers too large to square.
+Each level now starts its search from another place and is kept apart from those just below it, and that pivot is replaced by one of the size of the rounding.
 
 In the other algorithms, no mistake. One note: the comment on `TUNNEL` in `demos/parts/sim.js` sets the limit on $dt$ from $k_x$
 alone. That is right for a straight wall, which does not touch $k_y$. A pillar couples both, and `no_step_resonance` then asks
@@ -109,8 +118,8 @@ By what a proof buys: easy to get wrong, hard to see in a picture, shared by man
 | 4 | Path-integral cut-off | one lab | the error falls so slowly that it is easy to quote too small. **Done** |
 | 5 | A watched step keeps a state a state; where the filter settles; the force | `lindblad.monitor`, `feedback`, two labs | a chance slightly below 0, or a wrong factor in the noise, drowns in the noise. **Done**, but for the order of the step |
 | 6 | How long a step of the quantum fluid may be, and how hard its loop may pull | `js/fluid.js`, `fluid`, one lab | both look fine until something boils. **Done** for small waves, with a camera too |
-| 7 | Lowest states of a tridiagonal matrix: Sturm count, bisection | `solve1d`, the lattice | a skipped level looks like a correct list |
-| 8 | Finite-well brackets hold exactly one root each | `wells` | the same |
+| 7 | Lowest states of a tridiagonal matrix: Sturm count, bisection | `solve1d`, the lattice | a skipped level looks like a correct list. **Done**, with rounding |
+| 8 | Finite-well brackets hold exactly one root each | `wells` | the same. **Done** in `physlib_QuantumMechanics`: [one level on each quarter wave](../docs/proofs.md#the-finite-well), and how many there are |
 | 9 | Three-point stencil and Numerov error | `solve1d` | the error has a closed form for the infinite well |
 | 10 | Transfer matrix: $R + T = 1$, $t$ from $\det M = 1$ | the scattering curves | $R$ is computed on its own, so tests would see it |
 | 11 | Shor: the first good convergent is the order | one lab | exact integers, checked against brute force |

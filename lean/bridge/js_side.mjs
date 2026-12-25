@@ -21,6 +21,10 @@ const does = {
     return [...out(p), Array.from(absorbed)];
   },
   arrow: ({ t1, t2, m, hbar, a, y, b }) => out(qm.paths.kinked({ t1, t2, m, hbar }).arrow(a, Float64Array.from(y), b)),
+  levels: ({ n, end, V, m, hbar, count }) => {
+    const { energies } = qm.solve1d.eigen({ V: Float64Array.from(V), grid: qm.Grid.dirichlet({ n, xMin: -end, xMax: end }), m, hbar, count });
+    return [Array.from(energies), Array.from(energies, () => 0)];
+  },
   opening: ({ t1, t2, m, hbar, a, b, y0, y1 }) => { const z = qm.paths.kinked({ t1, t2, m, hbar }).opening(a, b, y0, y1); return [z.re, z.im]; },
   feedback: ({ setting, gain, stiffness, dt, start, record, force }) => {
     const atom = qm.feedback.oscillator(setting), usual = atom.control({ gain }), other = atom.control({ gain, stiffness });

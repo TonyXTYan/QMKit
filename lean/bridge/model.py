@@ -2,6 +2,8 @@
 
 Each function has the name of its Lean definition. `compare.py` holds QMKit's code against them.
 """
+from fractions import Fraction as F
+
 import numpy as np
 
 
@@ -204,6 +206,42 @@ class Fluid:
         rings = [np.array([p[ring == r].sum() * size for r in range(self.n // 2 + 1)]) for p in (parts[0], parts[1] + still, parts[2])]
         whole = [p.sum() * size * self.dk for p in (parts[0], parts[1] + still, parts[2])]     # the corners of the grid too
         return rings, whole
+
+
+# Levels.lean -----------------------------------------------------------------------------------------------------------------
+
+def sturmCount(d, t2, lam, tiny):
+    """`sturmCount` and `pivot` on doubles; `exactPivot` with its count if everything is a Fraction."""
+    q = d[0] - lam
+    count = int(q < 0)
+    for v in d[1:]:
+        r = 0 if abs(q) == np.inf else t2 / (tiny if q == 0 else q)          # Python's own division overflows to ±∞ as in the code
+        q = v - lam - r
+        count += int(q < 0)
+    return count
+
+
+def lowest(d, t, count, halvings=2000):
+    """`energies`, with `halve` and `bracket`, and the bound of `lowest_rounded` for each: slack + r + (i + 1) w."""
+    d, u, energies, w = [float(v) for v in d], 2.0**-53, [], 0.0
+    lo0, hi0 = min(v - 2 * t for v in d), max(v + 2 * t for v in d)
+    for i in range(count):
+        lo, hi = energies[-1] if i else lo0, hi0
+        for _ in range(halvings):
+            mid = 0.5 * (lo + hi)
+            if mid <= lo or hi <= mid:
+                break
+            lo, hi = (lo, mid) if sturmCount(d, t * t, mid, 1e-300) > i else (mid, hi)
+        energies.append(0.5 * (lo + hi))
+        w = max(w, hi - lo)
+    slack = u * (hi0 - lo0) + 4 * u * t                                       # what underflows, `tiny` and t²/M are far below the last digit of this
+    return energies, [slack + u * max(abs(lo0), abs(hi0)) + (i + 1) * w for i in range(count)]
+
+
+def surrounds(d, t, energy, bound, i):
+    """Whether the i-th level is within `bound` of `energy`, by `guarded_count` in fractions: no rounding, whoever found the energy."""
+    d, t2, tiny = [F(float(v)) for v in d], F(float(t)) ** 2, F(1, 10**300)
+    return sturmCount(d, t2, F(float(energy)) - F(bound), tiny) <= i < sturmCount(d, t2, F(float(energy)) + F(bound), tiny)
 
 
 # Monitor.lean -----------------------------------------------------------------------------------------------------------------

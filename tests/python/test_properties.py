@@ -240,6 +240,16 @@ def test_eigen_harmonic_oscillator(qm):
         assert np.max(np.abs(s - (-1) ** n * exact)) < 1e-3
 
 
+def test_eigen_gives_every_level_a_state_of_its_own(qm):
+    """Two wells with a high wall between them have levels closer than rounding, and in an empty box one falls on the diagonal to the last bit."""
+    grid = lambda n: qm.Grid.dirichlet(n, -5.0, 5.0)
+    wells = [np.where(np.abs(grid(199).x) < 1.0, wall, 0.0) for wall in (100.0, 400.0, 1e4)]
+    for V, count in [(V, 6) for V in wells] + [(np.zeros(n), n) for n in (1, 2, 3, 4, 5, 7, 40, 41)]:
+        d = grid(len(V))
+        states = np.array(qm.solve1d.eigen(V, d, count=count)["states"])
+        assert np.allclose(states @ states.T * d.dx, np.eye(count), rtol=0, atol=1e-12)
+
+
 def box_levels(n, length, count, m=1.0, hbar=1.0):
     """What the five-point stencil gives in a box from one end of the grid to the other: sums of two closed forms."""
     along = [hbar**2 / (m * (s / k) ** 2) * (1 - np.cos(np.pi * np.arange(1, k) / k)) for k, s in zip(n, length)]
