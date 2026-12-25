@@ -168,11 +168,9 @@ export class RandomPaths {
     if (!imaginary) this.brightness **= 2;
     if (imaginary || !this.infinite) this.screen = { re: new Float64Array(SCREEN.length), im: new Float64Array(SCREEN.length) };
   }
-  /** Where the paths are at their middle kink, counted, and as it should be: a bell curve. */
+  /** Where the paths are at half time, counted, and as it should be: a bell curve. With an even number of kinks none is there, and one is drawn between the two in the middle. */
   #middle() {
-    const [j, T] = [Math.floor((this.kinks + 1) / 2), 2 * HALF];
-    const t = this.times[j] * T;
-    this.middle = { j, mean: this.straight[j], sigma: Math.sqrt((this.hbar * t * (T - t)) / T), first: 0, second: 0, bins: new Float64Array(64) };
+    this.middle = { mean: this.detector / 2, sigma: Math.sqrt((this.hbar * HALF) / 2), first: 0, second: 0, bins: new Float64Array(64) };
   }
   get t() {
     return this.due;
@@ -213,7 +211,8 @@ export class RandomPaths {
         arrow = [Math.cos(turn), Math.sin(turn)];
       } else {
         const { middle } = this;
-        const x = points[middle.j];
+        const j = (this.kinks + 1) / 2;
+        const x = Number.isInteger(j) ? points[j] : (points[j - 0.5] + points[j + 0.5]) / 2 + Math.sqrt((hbar * this.dt) / 4) * this.#normal();
         middle.first += x;
         middle.second += (x - middle.mean) ** 2;
         const bin = Math.floor(((x + REACH) / (2 * REACH)) * middle.bins.length);

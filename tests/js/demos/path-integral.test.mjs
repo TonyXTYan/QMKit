@@ -199,12 +199,15 @@ test("imaginary time: the weights settle on the exact sum, with as few paths for
   }
   near(through / 40000, brightness, 0.008);
   assert.ok(pattern.filter(([, v], i) => v > (pattern[i - 1]?.[1] ?? Infinity) && v > (pattern[i + 1]?.[1] ?? Infinity)).length <= 2, "two hills at most");
-  const open = new RandomPaths({ ...p, wall: "none", imaginary: "yes" }, { random: randomFrom(4) });
-  open.advance(N);
-  const { middle, mean } = open.frame();
-  assert.equal(mean, 1);
-  near(middle.width, middle.sigma, (3 * middle.sigma) / Math.sqrt(2 * N));
-  near(middle.first / N, middle.mean, (3 * middle.sigma) / Math.sqrt(N));
+  for (const kinks of [1, 2, 9]) { // half time is between two kinks if their number is even
+    const open = new RandomPaths({ ...p, kinks, wall: "none", imaginary: "yes" }, { random: randomFrom(4) });
+    open.advance(N);
+    const { middle, mean } = open.frame();
+    assert.equal(mean, 1);
+    near(middle.sigma, Math.sqrt(p.hbar / 2), 1e-12);
+    near(middle.width, middle.sigma, (3 * middle.sigma) / Math.sqrt(2 * N), `${kinks} kinks: the width at half time,`);
+    near(middle.first / N, p.detector / 2, (3 * middle.sigma) / Math.sqrt(N), `${kinks} kinks: the middle at half time,`);
+  }
 });
 test("infinite kinks: the chain is a plain random walk, and the magnifier finds the same jaggedness at every depth", () => {
   for (const wall of ["none", "two"]) {

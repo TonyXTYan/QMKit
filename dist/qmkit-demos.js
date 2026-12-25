@@ -28752,11 +28752,9 @@ class RandomPaths {
     if (!imaginary) this.brightness **= 2;
     if (imaginary || !this.infinite) this.screen = { re: new Float64Array(SCREEN.length), im: new Float64Array(SCREEN.length) };
   }
-  /** Where the paths are at their middle kink, counted, and as it should be: a bell curve. */
+  /** Where the paths are at half time, counted, and as it should be: a bell curve. With an even number of kinks none is there, and one is drawn between the two in the middle. */
   #middle() {
-    const [j, T] = [Math.floor((this.kinks + 1) / 2), 2 * HALF];
-    const t = this.times[j] * T;
-    this.middle = { j, mean: this.straight[j], sigma: Math.sqrt((this.hbar * t * (T - t)) / T), first: 0, second: 0, bins: new Float64Array(64) };
+    this.middle = { mean: this.detector / 2, sigma: Math.sqrt((this.hbar * HALF) / 2), first: 0, second: 0, bins: new Float64Array(64) };
   }
   get t() {
     return this.due;
@@ -28797,7 +28795,8 @@ class RandomPaths {
         arrow = [Math.cos(turn), Math.sin(turn)];
       } else {
         const { middle } = this;
-        const x = points[middle.j];
+        const j = (this.kinks + 1) / 2;
+        const x = Number.isInteger(j) ? points[j] : (points[j - 0.5] + points[j + 0.5]) / 2 + Math.sqrt((hbar * this.dt) / 4) * this.#normal();
         middle.first += x;
         middle.second += (x - middle.mean) ** 2;
         const bin = Math.floor(((x + REACH) / (2 * REACH)) * middle.bins.length);
@@ -29219,7 +29218,7 @@ function tellWeights(f, p) {
       ? `In imaginary time a path has a weight in place of an arrow, and weights never cancel. ${jagged}${jagged ? "the" : "The"} sum of random paths settles quickly. But ${p.wall === "two" ? "without arrows there are no fringes. The two slits simply add up" : "this is how a cloud spreads through a gap by diffusion, and not a wave"}, so this is the answer to another question than in real time.`
       : `In imaginary time a path has a weight in place of an arrow. The paths are drawn as often as their weights say, so each counts the same and nothing cancels. ${jagged}${jagged ? "the" : "The"} paths are those of a particle that diffuses from the source to the detector, and their cloud settles on the exact curve. It is not the amplitude in real time.`,
     figure: f.openings ? [f.n ? percent(f.came) : "–", `of the sum without a wall, from ${count(f.n)} paths`] : [f.n > 1 ? f.middle.width.toFixed(3) : "–", `width of the cloud halfway, from ${count(f.n)} paths`],
-    key: f.openings ? "Solid: the sum along the screen, from the paths so far. Dashed: the exact one. Dot: the detector." : "Bars: where the paths are at their middle kink. Solid: the exact curve.",
+    key: f.openings ? "Solid: the sum along the screen, from the paths so far. Dashed: the exact one. Dot: the detector." : "Bars: where the paths are at half time. Solid: the exact curve.",
     rows: f.openings
       ? [["Exact", percent(f.brightness)], ["Give or take, by chance", f.n > 1 ? percent(f.give) : "–"], ["Mean weight", f.n ? f.mean.toFixed(3) : "–"]]
       : [["Exact", f.middle.sigma.toFixed(3)], ["Arrows that cancel", "none"], ["Kinks in each path", count(f.kinks)]],
