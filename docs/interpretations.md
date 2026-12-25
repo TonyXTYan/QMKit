@@ -50,7 +50,7 @@ belongs to the experiment as a whole, and that to ask which way the particle wen
 ## Many worlds
 
 **The picture.** The same wave, which never collapses. Behind the screen the world branches at every landing: a line for each stretch of the screen, as thick as its weight. The bright line is the branch
-with the dots that show. The others have dots of their own, and people who see them.
+with the dots that show: it ends at the height of the new dot, and splits there at the next landing. The others have dots of their own, and people who see them.
 
 **How to take it.** For Everett [4] all branches are equally actual. The lab cuts the screen into as many of them as you ask for, because the theory has no number of its own.
 Branches come from decoherence: the screen, the air and the light around take up a record of where the particle is, and the parts of the wave with different records stop interfering.

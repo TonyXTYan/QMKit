@@ -188,6 +188,26 @@ test("the branches' weights add up to 1 however many are drawn", () => {
   assert.ok(sums.every((v, i) => !i || v >= sums[i - 1]));
 });
 
+test("in many worlds the bright branch ends at the height of the new dot, and the next landing splits it there", () => {
+  for (const branches of [3, 9, 25]) {
+    let before = null;
+    for (const time of [0.95, 1.95, 2.95, 3.95, 4.95]) {
+      const svg = still(demo, { params: { show: "many-worlds", branches }, seed: 4, time, width: 900, height: 500 });
+      const said = `${branches} branches, t = ${time}:`;
+      // The followed dot and the end of its branch are the two discs of this size, and the branch is the line that is drawn last.
+      const discs = [...svg.matchAll(/d="M([\d.]+) ([\d.]+)A3\.2 3\.2 /g)].map((m) => m.slice(1).map(Number));
+      assert.equal(discs.length, 2, said);
+      const [dot, end] = discs;
+      assert.ok(end[0] > dot[0] + 50, said);
+      near(end[1], dot[1], 0.011, said);
+      const [, from, to] = [...svg.matchAll(/d="M[\d.]+ ([\d.]+)L[\d.]+ ([\d.]+)"/g)].at(-1).map(Number);
+      near(to, end[1], 0.011, said);
+      if (before !== null) near(from, before, 0.011, said);
+      before = end[1];
+    }
+  }
+});
+
 test("a press on a picture shows it alone, and another brings all four back", () => {
   const { hand } = demo.pictures.stage;
   const state = { w: 1200, h: 640, room: 56, params: settings(), keep: {} };

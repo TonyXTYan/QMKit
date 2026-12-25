@@ -446,7 +446,10 @@ function ends(c, { frame, theme, py }, [x, , w]) {
   hump(c, curve, theme, py, [left, (wide * most) / long], false);
 }
 
-/** Every landing splits the branch it happens in. One fan for each of the last passes, along the branch with the dots that show. */
+/**
+ * Every landing splits the branch it happens in. One fan for each of the last passes, along the branch with the dots that show. That branch ends at
+ * the height of its dot, where the next landing splits it. The others end in the middle of their stretch of the screen.
+ */
 function tree(c, { frame, params: { branches: n }, theme, py }, [x, y, w, h]) {
   const { sums, tree: past, landed, phase } = frame;
   const bands = Array.from({ length: n }, (_, i) => {
@@ -468,7 +471,7 @@ function tree(c, { frame, params: { branches: n }, theme, py }, [x, y, w, h]) {
   c.rect(x + 1, y - 2, w, h + 4);
   c.clip();
   past.forEach((v, i) => {
-    const from = [at(i) - column, i ? py(bands[mine(past[i - 1])].y) : py(0)];
+    const from = [at(i) - column, py(i ? past[i - 1] : 0)];
     const s = i === last ? grown : 1;
     const own = mine(v);
     const end = (b) => [from[0] + column * s, from[1] + (py(b.y) - from[1]) * s];
@@ -480,7 +483,7 @@ function tree(c, { frame, params: { branches: n }, theme, py }, [x, y, w, h]) {
       if (i === last) disc(c, ex, ey, colour === theme.strong ? 3.2 : 1.8, colour);
     };
     bands.forEach((b, j) => j !== own && branch(b, theme.veil(0.4), Math.max(0.35, thick(b))));
-    branch(bands[own], theme.strong, Math.max(1.4, thick(bands[own])));
+    branch({ y: v }, theme.strong, Math.max(1.4, thick(bands[own])));
   });
   c.restore();
 }
