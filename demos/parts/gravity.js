@@ -100,12 +100,27 @@ export const both = (phase, keep, a, b) => (1 + keep * cos(phase / 2) * (cos(a) 
 
 /**
  * What stands in the way for two masses that come as near as `gap`, if gravity is a quantum link: `"touch"`, `"casimir"` where that force adds more than a tenth to what gravity does,
- * `"gas"` where coherence goes faster than entanglement comes, or null. `time` is how long gravity takes to entangle them fully.
+ * `"gas"` where coherence goes faster than entanglement comes, or null. `time` is how long gravity alone would take to
+ * entangle them fully if nothing were lost, and `rate` and `lost` are what `most` needs to say how far it gets.
  */
 export function verdict({ layout, split, gap, mass, density, eps, near, pressure, temperature, loss }) {
   const size = radius(mass, density);
   const r = distances({ layout, split, gap });
   const falls = abs(joint(r.map((v) => pull(mass, v))));
-  const why = gap < 2.5 * size ? "touch" : hits({ pressure, temperature, size }) + loss >= falls / 2 ? "gas" : near && abs(joint(r.map((v) => casimir(size, eps, v)))) > falls / 10 ? "casimir" : null;
-  return { why, time: PI / falls };
+  const lost = hits({ pressure, temperature, size }) + loss;
+  const why = gap < 2.5 * size ? "touch" : lost >= falls / 2 ? "gas" : near && abs(joint(r.map((v) => casimir(size, eps, v)))) > falls / 10 ? "casimir" : null;
+  return { why, time: PI / falls, rate: falls, lost };
+}
+/** The most entanglement that a phase growing at `rate` reaches against a loss of coherence `lost`, and when: `{ value, time }`. */
+export function most(rate, lost) {
+  // The loss takes ever more, so the best comes before the phase is at π. There the curve has one top, which halving the stretch between a rise and a fall finds.
+  const slope = (t) => exp(-lost * t) * ((rate / 2) * cos((rate * t) / 2) - lost * sin((rate * t) / 2)) - lost * exp(-2 * lost * t);
+  let [low, high] = [0, PI / rate];
+  if (lost >= rate / 2) return { value: 0, time: 0 };
+  for (let i = 0; i < 60; i++) {
+    const mid = (low + high) / 2;
+    if (slope(mid) > 0) low = mid;
+    else high = mid;
+  }
+  return { value: known(rate * low, exp(-lost * low)), time: low };
 }

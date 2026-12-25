@@ -4,7 +4,7 @@
 import { axes, legend } from "../kit/axes.js";
 import { css, phaseColour } from "../kit/colour.js";
 import { NIGHT, SANS, disc, pixels, polyline } from "../kit/draw.js";
-import { WAYS, amplitude, both, radius, verdict } from "./gravity.js";
+import { WAYS, amplitude, both, most, radius, verdict } from "./gravity.js";
 
 const { PI, abs, cos, floor, hypot, log10, max, min, sin, sqrt } = Math;
 const REACH = 3 * PI; // of the phases on the map, either way from 0
@@ -399,7 +399,9 @@ function where(c, theme, box, p, keep, still) {
   // What is set now, and the words beside it.
   const now = verdict(settingsAt(p, p.mass, p.gap));
   const [mx, my] = [px(p.mass), py(p.gap)];
-  const words = now.why === null ? `fully entangled in ${now.time < 1e4 ? seconds(now.time) : `${times(now.time)} s`}` : now.why === "casimir" ? "not by gravity alone" : now.why === "gas" ? "never entangled" : "touching";
+  const top = most(now.rate, now.lost);
+  const when = top.time < 1e4 ? seconds(top.time) : `${times(top.time)} s`;
+  const words = now.why === null ? (top.value > 0.97 ? `fully entangled in ${when}` : top.value < 0.01 ? "hardly entangled" : `at most ${top.value.toFixed(2)}, after ${when}`) : now.why === "casimir" ? "not by gravity alone" : now.why === "gas" ? "never entangled" : "touching";
   c.font = `13px ${SANS}`;
   const told = c.measureText(words).width;
   const right = mx + told + 20 > x + w;

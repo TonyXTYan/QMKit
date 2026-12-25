@@ -9,7 +9,7 @@ import { defaults, settle } from "../../../demos/kit/define.js";
 import { randomFrom } from "../../../demos/kit/run.js";
 import { concurrence } from "../../../demos/density-matrix.js";
 import { Pair, layoutOf, times } from "../../../demos/gravity-entanglement.js";
-import { G, HBAR, WITNESS, amplitude, apart, bell, both, casimir, chances, distances, entanglement, entangles, hits, joint, known, mean, pairOf, pull, radius, verdict, witness } from "../../../demos/parts/gravity.js";
+import { G, HBAR, WITNESS, amplitude, apart, bell, both, casimir, chances, distances, entanglement, entangles, hits, joint, known, mean, most, pairOf, pull, radius, verdict, witness } from "../../../demos/parts/gravity.js";
 
 const demo = find("gravity-entanglement");
 const near = (a, b, tolerance, words = "") => assert.ok(Math.abs(a - b) <= tolerance, `${words} got ${a}, wanted ${b} ± ${tolerance}`);
@@ -110,6 +110,19 @@ test("the second picture says what the first one does", () => {
     else assert.ok(f.gas < Math.abs(f.pull) / 2);
     if (why === null) assert.ok(gap > 107, "gravity cannot win below 107 µm");
   }
+});
+
+test("the most entanglement that the second picture promises is what the run reaches", () => {
+  for (const more of [{}, { loss: 0.1 }, { loss: 0.3 }, { loss: 0.55, casimir: "off", pressure: -19 }]) {
+    const { curve, rate, lost, held } = frameOf(more);
+    const top = most(Math.abs(rate), lost);
+    const best = Math.max(...curve);
+    near(top.value, best, 2e-4, JSON.stringify(more));
+    near(top.time, (curve.indexOf(best) * held) / (curve.length - 1), held / 100, "when");
+  }
+  near(most(1, 0).value, 1, 1e-12);
+  near(most(1, 0).time, Math.PI, 1e-9);
+  assert.deepEqual(most(1, 0.5), { value: 0, time: 0 });
 });
 
 test("a purer vacuum, a longer way and a colder start do what they should", () => {
