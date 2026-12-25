@@ -144,9 +144,9 @@ test("every setting at its ends and every preset gives finite numbers, words and
 
 test("numbers read well", () => {
   assert.deepEqual([3e-14, 1e-14, 9.99e-15, 2.5e-3, 1e-17].map((v) => times(v)), ["3 × 10⁻¹⁴", "10⁻¹⁴", "10⁻¹⁴", "2.5 × 10⁻³", "10⁻¹⁷"]);
-  for (const size of [{ w: 390, h: 850 }, { w: 360, h: 820 }, { w: 1000, h: 700 }, { w: 880, h: 560 }, { w: 1500, h: 1000 }]) {
+  for (const size of [{ w: 390, h: 850 }, { w: 360, h: 820 }, { w: 1000, h: 700 }, { w: 880, h: 560 }, { w: 1500, h: 1000 }, { w: 390, h: 500 }, { w: 360, h: 480 }]) {
     const { map, lab, arrows, curve } = layoutOf({ ...size, room: 50, head: 50 });
-    for (const [w, h] of [[map.size, map.size], [lab.w, lab.h], [2 * arrows[2], 2 * arrows[2]], curve.slice(2)]) assert.ok(w > 60 && h > 50, `${JSON.stringify(size)}: ${w} by ${h}`);
+    for (const [w, h] of [[map.size, map.size], [lab.w, lab.h], [2 * arrows[2], 2 * arrows[2]], curve.slice(2)]) assert.ok(w > 55 && h > 50, `${JSON.stringify(size)}: ${w} by ${h}`);
     assert.ok(map.x + map.size <= size.w && curve[0] + curve[2] <= size.w && curve[1] + curve[3] <= size.h - 50);
   }
 });

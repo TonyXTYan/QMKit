@@ -20683,12 +20683,28 @@ const seconds = (v) => (v >= 0.0995 ? `${v < 9.95 ? v.toFixed(1) : Math.round(v)
 const sizeOf = (p) => radius(p.mass * PICO, 1000 * p.density);
 
 // --- where things are ---------------------------------------------------------------------------------------------------------------------
-/** The map at the left with a strip for each mass's own fringes, and beside it the masses, the arrows and the curve. On a phone all of that goes under the map. */
+/** The map at the left with a strip for each mass's own fringes, and beside it the masses, the arrows and the curve. On a phone all of that goes under the map, and where it is
+ *  short too, the arrows and the curve stay beside it. */
 function layoutOf({ w, h, room = 0, head = 0 }) {
   const small = w < 620;
   const [top, bottom] = [head + (head ? 36 : 26), h - room - 8];
-  const strip = small ? 34 : 46; // for the fringes of one mass
+  const short = small && bottom - top < 520;
+  const strip = short ? 28 : small ? 34 : 46; // for the fringes of one mass
   const lead = strip + 20;
+  if (w < 300 && short) { // a stamp: the map by itself
+    const size = max(min(w - lead - 8, bottom - top - strip - 12), 0);
+    return { small, map: { x: (w - size + strip + 12) / 2, y: top, size, strip }, lab: { x: 0, y: 0, w: 0, h: 0 }, arrows: [0, 0, 0], curve: [0, 0, 0, 0] };
+  }
+  if (short) {
+    const foot = bottom - top < 280 ? 0 : 0.33 * (bottom - top); // on a phone held sideways there is no room for the masses
+    const side = max(min(bottom - top - foot - strip - (foot ? 52 : 20), w - lead - 150), 0);
+    const map = { x: 10 + lead, y: top, size: side, strip };
+    const x = map.x + side + 54;
+    const wide = max(w - 14 - x, 0);
+    const r = min(wide / 2, 0.19 * (side + strip));
+    const under = top + 2 * r + 50;
+    return { small, map, lab: { x: 14, y: bottom - foot, w: w - 28, h: foot }, arrows: [x - 8 + wide / 2, top + r + 15, r], curve: [x, under, wide, max(top + side + strip - under, 0)] };
+  }
   if (small) {
     const side = min(w - lead - 14, 0.47 * (bottom - top));
     const map = { x: (w - side - lead) / 2 + lead, y: top, size: side, strip };
@@ -20711,7 +20727,9 @@ function layoutOf({ w, h, room = 0, head = 0 }) {
 }
 /** The second picture: masses along it and distances up it. */
 const RANGE = { mass: [0.1, 1e4], gap: [5, 1000] };
-const frameOf = ({ w, h, room = 0, head = 0 }) => [w < 620 ? 66 : 84, head + (head ? 36 : 26), w - (w < 620 ? 80 : 114), h - room - 48 - head - (head ? 36 : 26)];
+const frameOf = ({ w, h, room = 0, head = 0 }) => [w < 620 ? 66 : 84, head + (head ? 36 : 26), max(w - (w < 620 ? 80 : 114), 0), max(h - room - 48 - head - (head ? 36 : 26), 0)];
+const LEAST = 20; // Points across or up. What gets less than that in a very small picture is left out.
+const roomFor = (lab) => min(lab.w, lab.h) > 2 * LEAST;
 const scales = ([x, y, w, h]) => {
   const go = ([a, b], v) => log10(v / a) / log10(b / a);
   const back = ([a, b], s) => a * (b / a) ** min(max(s, 0), 1);
@@ -20734,7 +20752,7 @@ function places(lab, { layout, split, gap, mass }, view) {
   const size = min(max(17 * (mass / 10) ** (1 / 6), 9), 0.042 * lab.w, 28);
   const across = lab.w - 2 * size - 8;
   // In line everything is to scale along the line. Side by side both directions share one scale.
-  const scale = view ?? (line ? across / wide : min(across / wide, (lab.h - 2 * size - 40) / tall));
+  const scale = view ?? (line ? across / wide : min(across / wide, (lab.h - 2 * size - (lab.h < 150 ? 18 : 40)) / tall));
   const [cx, cy] = [lab.x + lab.w / 2, lab.y + lab.h * (line ? 0.5 : 0.48)];
   const at = line
     ? [-split - gap / 2, -gap / 2, gap / 2, gap / 2 + split].map((v) => [cx + v * scale, cy])
@@ -20745,7 +20763,9 @@ function places(lab, { layout, split, gap, mass }, view) {
 
 // --- a hand: pull a mass, and the distances follow, or pull the point on the second picture --------------------------------------------------
 const found = (p, state) => {
-  const spot = places(layoutOf(state).lab, state.params);
+  const { lab } = layoutOf(state);
+  if (!roomFor(lab)) return null;
+  const spot = places(lab, state.params);
   const reach = max(spot.size + 8, p.touch ? 24 : 0);
   const near = spot.at.map(([x, y], k) => [hypot(p.x - x, p.y - y), k]).sort((a, b) => a[0] - b[0])[0];
   return near[0] < reach ? { k: near[1], spot } : null;
@@ -20814,6 +20834,7 @@ const encode = (v) => 255 * (v <= 0.0031308 ? 12.92 * v : 1.055 * min(v, 1) ** (
 
 /** How often both masses leave by their upper exits, against the phase set at A and the one set at B. Along the edges is what each does by itself. */
 function map(c, theme, { map: { x, y, size, strip } }, f, keep, still) {
+  if (size < LEAST) return;
   const cells = still ? 200 : 120;
   const { light, ground } = theme;
   const sure = f.keep * f.keep; // what is left of the phase between the ways
@@ -20852,11 +20873,11 @@ function map(c, theme, { map: { x, y, size, strip } }, f, keep, still) {
   polyline(c, steps.map((a) => [px(a), y + size + strip - wave(a)]), theme.strong, 2);
   polyline(c, steps.map((b) => [x - 6 - wave(b), py(b)]), theme.strong, 2);
   say(c, "Both take their upper exit", x, y - 9, theme.soft);
-  say(c, "A alone, against the phase set at A", x + size / 2, y + size + strip + 15, theme.soft, { size: 12, align: "center" });
+  say(c, size < 200 ? "A alone" : "A alone, against the phase set at A", x + size / 2, y + size + strip + 15, theme.soft, { size: 12, align: "center" });
   c.save();
   c.translate(x - strip - 6, y + size / 2);
   c.rotate(-PI / 2);
-  say(c, "B alone, against the phase set at B", 0, 0, theme.soft, { size: 12, align: "center" });
+  say(c, size < 200 ? "B alone" : "B alone, against the phase set at B", 0, 0, theme.soft, { size: 12, align: "center" });
   c.restore();
 }
 
@@ -20886,13 +20907,14 @@ function arrows(c, theme, { arrows: [x, y, r], small }, f) {
 }
 
 function masses(c, theme, { lab, small }, f, p, keep) {
+  if (!roomFor(lab)) return;
   const spot = places(lab, p, keep.held?.scale);
   const { at, size, line } = spot;
   c.textBaseline = "alphabetic";
   say(c, { quantum: lab.w < 300 ? "Four ways at once" : "Four ways at once, each with a phase of its own", measured: "Four ways, watched by gravity", mean: "Each feels the other's average place", none: "Four ways, and no gravity" }[p.gravity], lab.x, lab.y - 14, theme.soft);
 
   // Each way is a line between a place of A and one of B, as strong as the pull there, with a dial that shows its phase.
-  const dial = small ? 10 : 15;
+  const dial = min(small ? 10 : 15, line ? 15 : 0.2 * hypot(at[2][0] - at[0][0], at[2][1] - at[0][1]));
   const pulled = f.apart.map((r) => min(...f.apart) / r);
   const high = lab.h / 2 - dial - 8;
   WAYS.forEach(([a, b], k) => {
@@ -20951,6 +20973,7 @@ function masses(c, theme, { lab, small }, f, p, keep) {
 
 function curve(c, theme, box, f, p) {
   const [x, y, w, h] = box;
+  if (min(w, h) < LEAST) return;
   const px = (s) => x + s * w;
   const py = (v) => y + h - v * h;
   c.font = `12px ${SANS}`;
@@ -20983,6 +21006,7 @@ function curve(c, theme, box, f, p) {
 const WHY = { gas: "The gas is faster", casimir: "The Casimir force is too strong", touch: "They would touch", null: "Gravity could show here" };
 function where(c, theme, box, p, keep, still) {
   const [x, y, w, h] = box;
+  if (min(w, h) < LEAST) return;
   const { px, py, mass, gap } = scales(box);
   const [cols, rows] = [Math.round(w / 2), Math.round(h / 2)];
   keep.where ??= {};
@@ -21032,30 +21056,35 @@ function where(c, theme, box, p, keep, still) {
     left: { at: py, ticks: [5, 10, 20, 50, 100, 200, 500, 1000].map((d) => [d, micro(d)]) },
   });
   say(c, w < 480 ? "How near they come, if gravity is quantum" : `How near they come, if gravity is quantum and each mass is split by ${micro(p.split)}`, x - 60, y - 10, theme.soft);
+  // What is set now, and the words beside it.
+  const now = verdict(settingsAt(p, p.mass, p.gap));
+  const [mx, my] = [px(p.mass), py(p.gap)];
+  const words = now.why === null ? `fully entangled in ${now.time < 1e4 ? seconds(now.time) : `${times(now.time)} s`}` : now.why === "casimir" ? "not by gravity alone" : now.why === "gas" ? "never entangled" : "touching";
+  c.font = `13px ${SANS}`;
+  const told = c.measureText(words).width;
+  const right = mx + told + 20 > x + w;
+  const left = right ? mx - 18 - told : mx + 10;
+  // What each part is called.
   for (const [why, s] of Object.entries(keep.whereSums)) {
     if (s.n < 60) continue;
     const words = WHY[why];
     c.font = `600 13px ${SANS}`;
     const wide = c.measureText(words).width;
     const cx = fit(x + (s.x / s.n) * w, x + wide / 2 + 8, x + w - wide / 2 - 8);
-    const cy = y + (s.y / s.n) * h;
+    let cy = y + (s.y / s.n) * h;
+    if (abs(cy - 3 - (my - 14)) < 21 && cx - wide / 2 - 6 < left + told + 8 && cx + wide / 2 + 6 > left) cy = my - 36; // off the words at the point
+    if (cy < y + 14) continue;
     c.fillStyle = theme.sheer(0.75);
     c.fillRect(cx - wide / 2 - 6, cy - 13, wide + 12, 19);
     say(c, words, cx, cy + 1, theme.strong, { align: "center", weight: "600" });
   }
-  // The proposal, and what is set now.
+  // The proposal has a ring of its own.
   const [ax, ay] = [px(10), py(200)];
   disc(c, ax, ay, 5, theme.paper, theme.strong, 1.75);
   say(c, "2017", ax - 9, ay + 4, theme.ink, { size: 12, align: "right" });
-  const now = verdict(settingsAt(p, p.mass, p.gap));
-  const [mx, my] = [px(p.mass), py(p.gap)];
   disc(c, mx, my, 8, theme.strong, theme.paper, 2);
-  const words = now.why === null ? `fully entangled in ${now.time < 1e4 ? seconds(now.time) : `${times(now.time)} s`}` : now.why === "casimir" ? "not by gravity alone" : now.why === "gas" ? "never entangled" : "touching";
-  c.font = `13px ${SANS}`;
-  const wide = c.measureText(words).width;
-  const right = mx + wide + 20 > x + w;
   c.fillStyle = theme.sheer(0.75);
-  c.fillRect(right ? mx - 18 - wide : mx + 10, my - 23, wide + 8, 18);
+  c.fillRect(left, my - 23, told + 8, 18);
   say(c, words, right ? mx - 14 : mx + 14, my - 9, theme.strong, { align: right ? "right" : "left" });
 }
 return { PICO, MICRO, times, micro, seconds, sizeOf, layoutOf, frameOf, settingsAt, hand, draw };
