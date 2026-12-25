@@ -16,7 +16,47 @@ const DRAWN = 1.6; // pairs drawn each second at most
 
 const degrees = (v) => (v * Math.PI) / 180;
 export const delayOf = (bin) => -REACH + (2 * REACH * bin) / (BINS - 1);
-const alike = (p) => (delay) => qm.hom.overlap(delay, { sigma: p.sigma ?? SIGMA, angle: degrees(p.angle), purity: p.purity / 100 });
+const FWHM = 2 * Math.sqrt(2 * Math.log(2)); // the full width of a Gaussian at half its height, in standard deviations
+/** How much of a pure packet is left in one that comes a time x later, x in 1/sigma, for lines of light that are equally wide at half height. */
+const LINES = {
+  square: (x) => (x ? (Math.sin((FWHM * x) / 2) / ((FWHM * x) / 2)) ** 2 : 1),
+  decay: (x) => Math.exp(-FWHM * Math.abs(x)),
+};
+/** The mean of that over a random difference in arrival with standard deviation `wide`. */
+function jittered(line, x, wide) {
+  const n = 240;
+  let [sum, all] = [0, 0];
+  for (let i = -n; i <= n; i++) {
+    const v = (6 * i) / n;
+    const w = Math.exp((-v * v) / 2);
+    sum += w * line(x + wide * v);
+    all += w;
+  }
+  return sum / all;
+}
+const JITTER = new Map(); // `line purity` → how much jitter leaves a packet with that purity
+function jitterFor(name, purity) {
+  const key = `${name} ${purity}`;
+  if (!JITTER.has(key)) {
+    let [low, high] = [0, 40];
+    for (let i = 0; i < 40; i++) {
+      const middle = (low + high) / 2;
+      if (jittered(LINES[name], 0, middle) > purity) low = middle;
+      else high = middle;
+    }
+    JITTER.set(key, high);
+  }
+  return JITTER.get(key);
+}
+const alike = (p) => {
+  const [sigma, purity] = [p.sigma ?? SIGMA, p.purity / 100];
+  const line = LINES[p.line];
+  if (!line) return (delay) => qm.hom.overlap(delay, { sigma, angle: degrees(p.angle), purity });
+  const same = Math.cos(degrees(p.angle)) ** 2;
+  if (purity >= 1) return (delay) => same * line(sigma * delay);
+  const wide = jitterFor(p.line, purity);
+  return (delay) => same * jittered(line, sigma * delay, wide);
+};
 
 /** Chances for one pair: a click on each side, both in the first output, both in the second. */
 export function chances(p, delay) {
@@ -96,6 +136,9 @@ export default define({
     purity: range("Purity of each packet", [20, 100, 1], 100, { text: (v) => `${Math.round(v)}%` }),
     reflectivity: range("Share the mirror reflects", [10, 90, 1], 50, { text: (v) => `${Math.round(v)}%` }),
     sigma: range("Spread of the packets in frequency", [0.004, 0.03, 0.001], SIGMA, { advanced: true, text: (v) => `${v.toFixed(3)} rad/fs`, note: "Packets with a wider spread are shorter, so the dip is narrower." }),
+    line: choice("Shape of their spectrum", [["gauss", "Gaussian"], ["square", "Square, from a filter"], ["decay", "Lorentzian, from atoms that decay"]], "gauss", {
+      advanced: true, note: "All three are equally wide at half their height. A filter with sharp edges gives the dip ripples, and packets that start with a jump and fade away give it a sharp point.",
+    }),
   },
   clock: { unit: "pairs", step: 1, pace: (p) => p.rate },
   still: 60000,
@@ -143,7 +186,7 @@ export default define({
     };
   },
   notes: [
-    ["The model", "Two Gaussian packets of one colour, each lasting some 100 fs, meet at a mirror without losses. The detectors are perfect and much slower than the packets, as in every experiment of this kind. Each pair's outcome is drawn from the quantum probabilities. Hong, Ou and Mandel did this in 1987 (Physical Review Letters 59, 2044)."],
+    ["The model", "Two packets of one colour, Gaussian unless the advanced settings say otherwise and each lasting some 100 fs, meet at a mirror without losses. The detectors are perfect and much slower than the packets, as in every experiment of this kind. Each pair's outcome is drawn from the quantum probabilities. Hong, Ou and Mandel did this in 1987 (Physical Review Letters 59, 2044)."],
     ["Alike", "How alike two photons are is the overlap of their states, Tr ρ₁ρ₂. It sets the depth of the dip, times 2RT/(R² + T²) for a mirror that reflects a share R and passes T. Delay, colour, polarisation and purity all count, and it does not matter whether anyone checks."],
     ["The laser pulses", "Only events with two clicks are counted, in the limit of faint pulses with equal mean energy. Far from zero delay half of them fall on opposite sides. The dashed line is half of that level."],
   ],

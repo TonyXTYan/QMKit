@@ -28,6 +28,9 @@ export default define({
     width: range("Packet width", [0.015, 0.1, 0.005], 0.025, { text: (v) => v.toFixed(3), off: flat }),
     push: range("Push", [0, 20, 1], 0, { text: (v) => `${Math.round(v)} πħ/L`, off: flat }),
     terms: range("Energy levels in the sum, at most", [1, 100, 1], 100, { advanced: true, whole: true, note: "Few levels make a coarse carpet: every thread in it is two levels beating." }),
+    bend: range("Bend of the energies away from n²", [0, 100, 0.5], 0, {
+      advanced: true, text: (v) => (v ? `${v.toFixed(1)} millionths` : "none"), note: "Energies then go as n²(1 − this × n²), as they do in a crystal, or for a particle fast enough to feel relativity. The levels fall out of step, and the packet never comes back whole at T.",
+    }),
   },
   clock: { unit: "T, the revival period", real: { unit: "T", per: () => 1 }, rest: 0, pace: (p) => p.window / 28 },
   still: (p) => p.window / 4,

@@ -21,7 +21,9 @@ export const normal = (random) => Math.sqrt(-2 * Math.log(1 - random())) * Math.
 export class Table {
   #stepper = null;
   #version = null;
-  constructor({ n, length, edge = 3.5, dt }) {
+  /** `slope` is a force along x, everywhere the same. It is no part of V, which is what somebody painted. */
+  constructor({ n, length, edge = 3.5, dt, slope = 0 }) {
+    this.slope = slope;
     this.grid = qm.Grid2D.periodic({ n, length });
     this.dt = dt;
     this.mask = edge ? qm.evolve2d.absorbingMask({ grid: this.grid, width: edge }) : null;
@@ -94,7 +96,8 @@ export class Table {
   advance(steps) {
     if (steps < 1) return;
     if (!this.waves) return;
-    this.#stepper ??= qm.evolve2d.splitStep({ grid: this.grid, V: this.V, dt: this.dt, mask: this.mask });
+    const { grid: { x, ny }, slope } = this;
+    this.#stepper ??= qm.evolve2d.splitStep({ grid: this.grid, V: slope ? this.V.map((v, q) => v - slope * x[Math.floor(q / ny)]) : this.V, dt: this.dt, mask: this.mask });
     this.psi = this.#stepper.step(this.psi, steps);
     this.lost = Math.max(1 - this.norm(), 0);
   }

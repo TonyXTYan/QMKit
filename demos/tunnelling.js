@@ -23,10 +23,10 @@ export default define({
   line: "A wave meets a wall too high to climb, and some of it gets through.",
   thumb: { from: 0.05, to: 0.95 },
   params: {
-    shape: choice("Obstacle", [["wall", "Wall"], ["double", "Two walls"], ["pillar", "Pillar"]], "wall"),
+    shape: choice("Obstacle", [["wall", "Wall"], ["double", "Two walls"], ["pillar", "Pillar"], ["well", "A dip"]], "wall"),
     energy: range("Packet energy", [1.5, 9, 0.1], 4.5, { text: (v) => v.toFixed(1) }),
-    height: range("Wall height", [0, 16, 0.25], 6, { text: (v) => v.toFixed(2) }),
-    size: range((p) => (p.shape === "pillar" ? "Pillar radius" : "Wall thickness"), [0.2, 3, 0.05], 0.5, { text: (v) => v.toFixed(2) }),
+    height: range((p) => (p.shape === "well" ? "Depth of the dip" : "Wall height"), [0, 16, 0.25], 6, { text: (v) => v.toFixed(2) }),
+    size: range((p) => ({ pillar: "Pillar radius", well: "Width of the dip" }[p.shape] ?? "Wall thickness"), [0.2, 3, 0.05], 0.5, { text: (v) => v.toFixed(2) }),
     angle: range("Angle", [0, 40, 1], 0, { text: (v) => `${Math.round(v)}°` }),
     sigma: range("Spread of the packet", [1, 3, 0.1], TUNNEL.sigma, { advanced: true, text: (v) => v.toFixed(1), note: "A narrow packet has a wide spread of energies." }),
     gap: range("Gap between the two walls", [0.5, 5, 0.1], TUNNEL.gap, { advanced: true, text: (v) => v.toFixed(1), when: (p) => p.shape === "double" }),
@@ -44,7 +44,7 @@ export default define({
   pictures: {
     stage: surface(({ frame, params }) => {
       const { edges } = frame;
-      const tall = 0.8 + 0.45 * params.height;
+      const tall = params.shape === "well" ? 0.12 : 0.8 + 0.45 * params.height; // a dip is marked on the floor
       const reach = TUNNEL.length[1] / 2;
       return {
         field: frame,
@@ -74,12 +74,14 @@ export default define({
         ? "With no wall there is nothing to tunnel through. The packet only spreads as it moves."
         : pillar
           ? "The wave splits round the pillar and the two halves interfere behind it, while rings spread out from the front."
+          : shape === "well"
+            ? "A classical particle would run through a dip and only be faster there. The wave is partly turned back at both of its edges. When the two echoes cancel, all of it gets through, as slow electrons do through a noble gas. Change the depth to find that."
           : shape === "double"
             ? "Two thin walls make a trap. At the right energy the waves inside build up, and the pair lets through more than you would expect from one wall after another."
             : forward < height
               ? "The packet has too little energy to climb the wall, so a classical particle would always bounce. Part of the wave gets through anyway."
               : "The packet has enough energy to clear the wall, so a classical particle would never bounce. Part of the wave turns back anyway.",
-      figure: [percent(shares.beyond), pillar ? "past the pillar" : shape === "double" ? "through both walls" : "through the wall"],
+      figure: [percent(shares.beyond), pillar ? "past the pillar" : shape === "double" ? "through both walls" : shape === "well" ? "across the dip" : "through the wall"],
       bar: { value: shares.beyond, mark: expected },
       rows: [
         ["Closed form for this packet", expected === null ? null : percent(expected)],

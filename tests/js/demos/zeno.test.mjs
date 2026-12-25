@@ -48,3 +48,33 @@ test("another number of looks keeps what was found, and another atom does not", 
   assert.equal(run.set({ kind: "decay" }), "fresh");
   assert.equal(run.frame.tally.length, 0);
 });
+
+test("looks that see nothing: the closed form is the mean over which of them work, and with none that works there is one look", () => {
+  for (const kind of ["driven", "decay"]) {
+    const params = { ...defaults(find("zeno")), kind, looks: 6, width: 1, detuning: 2, miss: 35, atoms: 6400 };
+    const stay = staying(params);
+    // Every way in which five looks can fail or work, and the sixth that always works.
+    let [never, back] = [0, 0];
+    for (let ways = 0; ways < 32; ways++) {
+      let [chance, left, turned, last] = [1, 1, 1, 0];
+      for (let k = 1; k <= 6; k++) {
+        const works = k === 6 || (ways >> (k - 1)) & 1;
+        if (k < 6) chance *= works ? 0.65 : 0.35;
+        if (!works) continue;
+        left *= stay((k - last) / 6);
+        turned *= Math.cos((Math.PI * (k - last)) / 6);
+        last = k;
+      }
+      never += chance * left;
+      back += (chance * (1 + turned)) / 2;
+    }
+    const it = new Watched(params, { random: randomFrom(5) });
+    near(it.frame().expected, never, 1e-12, kind);
+    if (kind === "driven") near(it.frame().back, back, 1e-12, "returns included");
+    it.advance(20.5);
+    const { value, error } = it.frame().tally.find((r) => r.looks === 6);
+    near(value, never, 5 * error, "counted");
+  }
+  const blind = new Watched({ ...defaults(find("zeno")), kind: "decay", looks: 40, miss: 100 }, { random: randomFrom(1) }).frame();
+  near(blind.expected, blind.alone, 1e-12);
+});

@@ -4,7 +4,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { LANDS, Board, binomial, bins, spread, walk } from "../../../demos/galton.js";
+import { LANDS, Board, binomial, bins, roughness, spread, walk } from "../../../demos/galton.js";
 import { run } from "../../../demos/index.js";
 import { defaults } from "../../../demos/kit/define.js";
 import { randomFrom } from "../../../demos/kit/run.js";
@@ -109,4 +109,20 @@ test("balls land at the end of each drop and follow the chances, however time is
   assert.deepEqual(a.piles, b.piles);
   assert.equal(sum(a.piles), a.n);
   a.odds.forEach((p, k) => near(a.piles[k] / a.n, p, 4.5 * Math.sqrt((p * (1 - p)) / a.n) + 1e-9, `bin ${k}`));
+});
+
+test("pegs that differ: nothing is lost, watching wipes it out, and only the same phases one above another hold the wave", () => {
+  const way = [[Math.SQRT1_2, 0], [Math.SQRT1_2, 0]];
+  const mean = { true: 0, false: 0 };
+  for (const column of [true, false]) {
+    for (let seed = 1; seed <= 30; seed++) {
+      const rough = roughness({ rows: 16, most: Math.PI, column, random: randomFrom(seed) });
+      const odds = bins(walk({ rows: 16, watched: 0, way, rough }).at(-1));
+      near(odds.reduce((s, v) => s + v), 1, 1e-12);
+      mean[column] += spread(odds) / 30;
+      if (seed === 1) bins(walk({ rows: 16, watched: 1, way, rough }).at(-1)).forEach((v, k) => near(v, binomial(16)[k], 1e-12, "watched"));
+    }
+  }
+  assert.ok(mean.true < 0.85 * mean.false, `${mean.true} against ${mean.false}`);
+  near(mean.false, 2, 0.2, "with a phase of its own at every peg it spreads like an ordinary ball");
 });

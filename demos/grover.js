@@ -11,8 +11,52 @@ const SHOWN = 2.2; // seconds that the result of a look stays up
 const whole = (v, least) => Math.max(least, Math.round(v));
 const searchOf = (p) => {
   const items = whole(p.items, 16);
-  return qm.grover.search({ items, marked: Math.min(whole(p.marked, 1), items) });
+  const search = qm.grover.search({ items, marked: Math.min(whole(p.marked, 1), items) });
+  return (p.turn ?? 180) === 180 ? search : new Turned(search, (p.turn * Math.PI) / 180);
 };
+/**
+ * Steps that turn both phases by `phi` and not by half a turn: of the right answers, and then of all that differs from the even start, the
+ * other way round. Such a step goes less far, and at the angle where a whole number of them fits exactly the search never misses.
+ */
+export class Turned {
+  constructor(search, phi) {
+    const { items, marked, angle } = search;
+    Object.assign(this, { search, phi, items, marked, angle, states: [[[Math.cos(angle), 0], [Math.sin(angle), 0]]] });
+    const each = 2 * Math.asin(Math.sin(2 * angle) * Math.sin(phi / 2)); // about how far the arrow gets in a step, or a little more
+    const hump = Math.ceil(Math.PI / Math.max(each, 1e-3)) + 1;
+    this.best = 0;
+    for (let k = 1; k <= hump; k++) if (this.success(k) > this.success(this.best) + 1e-9) this.best = k;
+  }
+  #turned([rest, marked], first, second) {
+    const spin = ([x, y], a) => [x * Math.cos(a) - y * Math.sin(a), x * Math.sin(a) + y * Math.cos(a)];
+    const [c, s] = [Math.cos(this.angle), Math.sin(this.angle)];
+    const m = spin(marked, first);
+    if (!second) return [rest, m];
+    const even = [0, 1].map((i) => c * rest[i] + s * m[i]);
+    const go = (v, on) => {
+      const off = spin([v[0] - on * even[0], v[1] - on * even[1]], -second);
+      return [on * even[0] + off[0], on * even[1] + off[1]];
+    };
+    return [go(rest, c), go(m, s)];
+  }
+  /** As the library's search gives them: the amplitude of each right place and of each wrong one, after any number of steps. */
+  amplitudes(steps) {
+    const { states, phi, items, marked: M } = this;
+    const done = Math.floor(steps);
+    const part = steps - done;
+    while (states.length <= done) states.push(this.#turned(states.at(-1), phi, phi));
+    const [rest, marked] = part > 0 ? this.#turned(states[done], phi * Math.min(2 * part, 1), phi * Math.max(2 * part - 1, 0)) : states[done];
+    const each = ([re, im], n) => (n ? { re: re / Math.sqrt(n), im: im / Math.sqrt(n) } : { re: 0, im: 0 });
+    return { marked: each(marked, M), rest: each(rest, items - M) };
+  }
+  success(steps) {
+    const { re, im } = this.amplitudes(steps).marked;
+    return this.marked * (re * re + im * im);
+  }
+  classical(looks) {
+    return this.search.classical(looks);
+  }
+}
 /**
  * What a look finds after `steps`, if each step has the chance `slip` of leaving the register in a random mixture of all its places. The
  * steps after that change nothing about such a mixture, so only the runs without a slip still turn. `best` is the whole step to look at.
@@ -77,8 +121,10 @@ export class Hunt {
     const { items, angle } = search;
     const { best } = real;
     const a = search.amplitudes(steps);
+    // Where the arrow stood after each whole step, by the sizes of its two parts: with other turns than half ones they also differ in phase.
+    const stood = search instanceof Turned ? Array.from({ length: Math.min(Math.floor(steps + 1e-9), 40) + 1 }, (_, i) => Math.asin(Math.min(Math.sqrt(search.success(Math.floor(steps + 1e-9) - i)), 1))) : null;
     return {
-      steps, items, places, angle, best, looks, hits, found: found && { ...found },
+      steps, items, places, angle, stood, best, looks, hits, found: found && { ...found },
       marked: [a.marked.re, a.marked.im], rest: [a.rest.re, a.rest.im],
       success: real.success(steps), top: real.success(best), next: real.success(best + 1),
     };
@@ -96,8 +142,11 @@ export default define({
     slip: range("Steps that go wrong", [0, 20, 0.1], 0, {
       advanced: true, exact: true, unit: "%", text: (v) => `${+v.toFixed(2)}%`, note: "Such a step leaves the register in any of its places at random. The columns and the arrow show a run without one.",
     }),
+    turn: range("Each half of a step turns a phase by", [60, 180, 0.1], 180, {
+      advanced: true, exact: true, unit: "°", text: (v) => `${+v.toFixed(1)}°`, note: "Grover's own step turns signs, which is 180°. A smaller turn goes less far in a step, so that a whole number of them can end exactly at the right answer.",
+    }),
   },
-  presets: { "One step is enough": { items: 16, marked: 4 }, "A long search": { items: 1024, marked: 1 } },
+  presets: { "One step is enough": { items: 16, marked: 4 }, "A long search": { items: 1024, marked: 1 }, "Never miss": { items: 16, marked: 1, turn: 125.7 } },
   clock: { unit: "steps", step: 1, pace: (p) => paceOf(searchOf(p)) },
   still: (p) => Math.max(1, Math.round(0.62 * searchOf(p).best)),
   simulate: (p, more) => new Hunt(p, more),
@@ -146,6 +195,7 @@ export default define({
   notes: [
     ["The model", "An ideal quantum computer, worked out here on an ordinary one. Grover's method (Physical Review Letters 79, 325, 1997) takes some (π/4)√N steps for one right place among N, and (π/4)√(N/M) for M of them. No quantum method can do it in far fewer."],
     ["Between the steps", "Colour is the phase of an amplitude. In the first half of a step the phase of the right answers turns by half a turn, and in the second half so does everything that differs from the even start. Each moment on the way is a state that the machine could really be in, and the chart follows it: turning a sign changes no chance, so the curve rests in the first half and moves in the second."],
+    ["Never missing", "With half turns the arrow seldom stops exactly on the right answer. Turned less, by an angle that depends on N and M, it does after a whole number of steps, one more than Grover's at most. For one place of 16 that is 125.7° and 3 steps (Long, Physical Review A 64, 022307, 2001)."],
     ["The arrow", "All the right places together make one direction and all the wrong ones the other, so the state is an arrow in a plane. Two mirrors make a turn: each step takes the arrow round by twice the angle it started at. While a mirror is at work the arrow is seen turning about it, from the side."],
   ],
 });
@@ -180,7 +230,7 @@ function draw(c, state) {
   const part = steps - Math.floor(steps + 1e-9);
   const say = found
     ? [`after ${found.steps.toFixed(1)} steps,`, `at a chance of ${percent(found.chance)}`]
-    : part < 1e-6 || best === 0 ? ["best to look", `after ${best}`] : part < 0.5 ? ["turning the sign", "of the right answer"] : ["reflecting", "about the mean"];
+    : part < 1e-6 || best === 0 ? ["best to look", `after ${best}`] : part < 0.5 ? ["turning the sign", "of the right answer"] : frame.stood ? ["turning all but", "the mean"] : ["reflecting", "about the mean"];
   say.forEach((line, i) => c.fillText(line, gutter, 50 + 17 * i));
 }
 
@@ -253,7 +303,7 @@ function field(c, { theme, frame }, box) {
 
 /** The arrow of the whole state, between "all wrong" across and "all right" up. */
 function turning(c, { theme, frame }, [x, y], r) {
-  const { items, places, marked, rest, found, angle, steps } = frame;
+  const { items, places, marked, rest, found, angle, steps, stood } = frame;
   const M = places.length;
   const put = (u, v) => [x + u * r, y - v * r];
   disc(c, x, y, r, null, theme.rule, 1);
@@ -276,15 +326,16 @@ function turning(c, { theme, frame }, [x, y], r) {
   const part = steps - done;
   // Where it stood after each whole step.
   for (let k = Math.max(0, done - 40); k <= done; k++) {
-    const a = (2 * k + 1) * angle;
+    const a = stood ? stood[done - k] : (2 * k + 1) * angle;
     polyline(c, [[x, y], put(Math.cos(a), Math.sin(a))], theme.veil(0.12 + 0.2 * (1 - (done - k) / 41) ** 3), 1.5);
   }
-  if (part > 1e-6) {
+  if (part > 1e-6 && !stood) {
     const mirror = part < 0.5 ? 0 : angle;
     const [u, v] = [Math.cos(mirror) * 1.08, Math.sin(mirror) * 1.08];
     polyline(c, [put(-u, -v), put(u, v)], theme.soft, 1.5, [6, 5]);
   }
-  const tip = put(rest[0] * Math.sqrt(items - M), marked[0] * Math.sqrt(M));
+  const size = (z) => (stood ? Math.hypot(...z) : z[0]);
+  const tip = put(size(rest) * Math.sqrt(items - M), size(marked) * Math.sqrt(M));
   polyline(c, [[x, y], tip], theme.strong, 3);
   disc(c, ...tip, 5, theme.strong);
 }
