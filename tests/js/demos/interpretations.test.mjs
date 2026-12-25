@@ -10,6 +10,7 @@ import { defaults } from "../../../demos/kit/define.js";
 import { Run, randomFrom } from "../../../demos/kit/run.js";
 import { still } from "../../../demos/kit/still.js";
 import { PASS, SCREEN, Stories, VIEWS, fired } from "../../../demos/interpretations.js";
+import { Phases, prior } from "../../../demos/parts/bets.js";
 import { SlitWave } from "../../../demos/parts/slit-paths.js";
 import * as qm from "../../../js/qmkit.js";
 
@@ -206,6 +207,95 @@ test("in many worlds the bright branch ends at the height of the new dot, and th
       before = end[1];
     }
   }
+});
+
+test("an agent's bets follow Bayes's rule, worked out here the long way round", () => {
+  const wave = new SlitWave(settings());
+  const reach = SCREEN.reach;
+  const n = 1200;
+  const h = (2 * reach) / n;
+  const y = Float64Array.from({ length: n }, (_, i) => -reach + (i + 0.5) * h);
+  /** The chance per length on the screen when the upper slit's wave is turned by φ, from the library's packets. */
+  const turned = (angle) => {
+    const [low, high] = wave.centres.map((x0) => qm.packets.freeGaussian({ sigma0: wave.sigma, x0 }).psi(y, wave.end));
+    const [c, s] = [Math.cos(angle), Math.sin(angle)];
+    const p = y.map((_, i) => (low.re[i] + c * high.re[i] - s * high.im[i]) ** 2 + (low.im[i] + s * high.re[i] + c * high.im[i]) ** 2);
+    const all = p.reduce((a, b) => a + b, 0) * h;
+    return p.map((v) => v / all);
+  };
+  const angles = Array.from({ length: 90 }, (_, j) => (2 * Math.PI * (j + 0.3)) / 90);
+  const given = angles.map(turned);
+  const phases = new Phases(wave, reach);
+  const cells = [610, 455, 780, 602, 1010, 433, 590];
+  for (const first of [prior({}), prior({ sure: 6 }), prior({ sure: 3, phase: 1 })]) {
+    phases.clear();
+    for (let seen = 0; seen <= cells.length; seen++) {
+      const weights = angles.map((angle, j) => first(angle) * cells.slice(0, seen).reduce((p, i) => p * given[j][i], 1));
+      const sum = weights.reduce((a, b) => a + b, 0);
+      const bets = phases.chances(phases.bets(first), phases.parts(y));
+      for (const i of [3, 300, 555, 600, 700, 1111]) near(bets[i], weights.reduce((s, w, j) => s + w * given[j][i], 0) / sum, 1e-6, `after ${seen} dots`);
+      near(bets.reduce((a, b) => a + b, 0) * h, 1, 1e-4);
+      if (seen < cells.length) phases.see(y[cells[seen]]);
+    }
+  }
+});
+
+test("bets hang together: what an agent expects to bet after the next dot is what they bet now", () => {
+  const phases = new Phases(new SlitWave(settings()), SCREEN.reach);
+  const n = 600;
+  const h = (2 * SCREEN.reach) / n;
+  const places = Float64Array.from({ length: n }, (_, i) => -SCREEN.reach + (i + 0.5) * h);
+  const parts = phases.parts(places);
+  for (const first of [prior({}), prior({ sure: 6 })]) {
+    phases.clear();
+    phases.see(1.2);
+    const told = phases.told.slice();
+    const now = phases.bets(first);
+    const later = [0, 0, 0];
+    phases.chances(now, parts).forEach((p, i) => {
+      phases.told.set(told);
+      phases.see(places[i]);
+      phases.bets(first).forEach((v, k) => (later[k] += v * p * h));
+    });
+    now.forEach((v, k) => near(later[k], v, 1e-3));
+  }
+});
+
+test("two agents with different first bets come together over the same dots, near |ψ|², unless one has ruled the phase out", () => {
+  const run = new Stories(settings(), { random: randomFrom(11) });
+  const first = run.frame().bets;
+  assert.ok(first.apart > 0.2);
+  // Alice bets without fringes at first, with one top. Bob has a dark middle.
+  const tops = (bars) => bars.filter((v, i) => i && i < bars.length - 1 && v > bars[i - 1] && v >= bars[i + 1]).length;
+  assert.equal(tops(first.shown[0]), 1);
+  assert.ok(first.shown[1][24] < 0.3 * Math.max(...first.shown[1]));
+  run.advance(14);
+  const f = run.frame();
+  assert.ok(f.hits > 400 && f.bets.apart < 0.01, `${f.hits} dots, ${f.bets.apart} apart`);
+  const { bins, reach } = SCREEN;
+  const step = (2 * reach) / bins;
+  for (const bars of f.bets.shown) {
+    near(bars.reduce((a, b) => a + b, 0) * step, 1, 0.01);
+    const off = bars.reduce((s, v, i) => s + Math.abs(v * step - run.share(i * step - reach, (i + 1) * step - reach)) / 2, 0);
+    assert.ok(off < 0.05, `${off} from |ψ|²`);
+  }
+  // Someone who gives weight to phases near π only never gets there.
+  const some = new Stories(settings({ rate: "10" }), { random: randomFrom(11) });
+  some.advance(9);
+  const shut = (angle) => (Math.abs(angle - Math.PI) < 0.5 ? 1 : 0);
+  const middle = (who) => some.phases.chances(some.phases.bets(who), some.phases.parts(Float64Array.of(0)))[0];
+  assert.equal(some.phases.seen, 90);
+  assert.ok(middle(shut) < 0.2 * middle(prior({})), `${middle(shut)}, ${middle(prior({}))}`);
+  assert.ok(middle(prior({ sure: 6 })) > 0.9 * middle(prior({})));
+  // How sure Bob was can be changed on the way, as if it had been so from the start.
+  const [a, b] = [6, 2].map((sure) => new Stories(settings({ sure }), { random: randomFrom(5) }));
+  a.advance(3.8);
+  b.advance(3.8);
+  assert.notDeepEqual(a.frame().bets, b.frame().bets);
+  assert.equal(a.set({ ...settings(), sure: 2 }, ["sure"]), true);
+  assert.deepEqual(a.frame().bets, b.frame().bets);
+  // One slit has no phase to be unsure of.
+  near(new Stories(settings({ open: "upper" }), { random: randomFrom(1) }).frame().bets.apart, 0, 1e-12);
 });
 
 test("a press on a picture shows it alone, and another brings all four back", () => {

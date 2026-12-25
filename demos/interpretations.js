@@ -5,6 +5,7 @@ import { phaseColour } from "./kit/colour.js";
 import { STORY, choice, define, range } from "./kit/define.js";
 import { SANS, SERIF, count, disc, pixels, polyline } from "./kit/draw.js";
 import { canvas } from "./kit/pictures.js";
+import { Phases, prior } from "./parts/bets.js";
 import { SlitWave } from "./parts/slit-paths.js";
 
 /** Half of the screen, how far the picture goes in front of the slits, and for how many dots there is room on it. */
@@ -15,6 +16,7 @@ export const PASS = { land: 0.6, last: 0.92 };
 const LENGTH = 1.7; // of the wave train that is drawn, as a standard deviation
 const NEAR = 1e-3; // how close to its dot a path has to end
 const TREE = 4; // landings that the tree of branches goes back
+const FINE = 4; // places in each bar of a bet
 const MAP = { columns: 230, rows: 150 }; // points of the picture of the wave
 
 export const VIEWS = [["copenhagen", "Copenhagen"], ["many-worlds", "Many worlds"], ["pilot-wave", "Pilot wave"], ["qbism", "QBism"]];
@@ -39,6 +41,10 @@ export class Stories {
     this.share = (a, b) => (lands.below(b) - lands.below(a)) / chance;
     this.starts = starts;
     this.map = picture(this.wave);
+    // Two agents in QBism, who do not know the phase between the slits. One has no idea of it, the other begins fairly sure of a dark middle.
+    this.phases = new Phases(this.wave, REACH);
+    this.agents = [prior({}), prior({ sure: params.sure })];
+    this.places = this.phases.parts(Float64Array.from({ length: BINS * FINE }, (_, i) => REACH * ((2 * i + 1) / (BINS * FINE) - 1)));
     this.clear();
   }
   /** What is known of a particle before it flies, all of it from one random number: see `draw`. */
@@ -69,12 +75,29 @@ export class Stories {
     this.paths = [];
     this.tree = []; // the followed particles of the last passes
     [this.checked, this.met, this.off, this.crossed] = [0, 0, 0, 0];
+    this.phases.clear();
     this.#begin();
+  }
+  /** The bets of both agents as bars, a chance per length for each stretch of the screen: after the dots of the last pass, going over to now. */
+  #bets(going) {
+    const { phases, agents, told, places } = this;
+    const bars = (three) => {
+      const p = phases.chances(three, places);
+      return Float64Array.from({ length: BINS }, (_, i) => p.subarray(i * FINE, (i + 1) * FINE).reduce((s, v) => s + v / FINE, 0));
+    };
+    const now = agents.map((first) => phases.bets(first));
+    const shown = agents.map((first, i) => {
+      const old = going < 1 ? phases.bets(first, told) : now[i];
+      return bars(old.map((v, n) => v + (now[i][n] - v) * going));
+    });
+    const [a, b] = now.map(bars);
+    return { shown, most: phases.most, apart: a.reduce((s, v, i) => s + (Math.abs(v - b[i]) * REACH) / BINS, 0) };
   }
   #begin() {
     this.pass++;
     this.batch = Array.from({ length: fired(this.pass, this.rate) }, () => this.#next());
     this.landed = 0;
+    this.told = this.phases.told.slice();
     this.#path(this.batch[0]);
   }
   /** When the i-th particle of a pass lands. */
@@ -87,6 +110,7 @@ export class Stories {
       this.dots.set([one.y, one.across], 2 * (this.hits % ROOM));
       this.bins[Math.min(BINS - 1, Math.floor(((one.y + REACH) / (2 * REACH)) * BINS))]++;
       if (this.paths.length < this.keep) this.paths.push(this.#path(one));
+      this.phases.see(one.y);
       if (this.landed === 0) this.tree = [...this.tree, one.y].slice(-TREE - 2);
       this.hits++;
     }
@@ -101,8 +125,9 @@ export class Stories {
     this.#land(Math.max(this.t - whole, 0) + 1e-9);
   }
   set(now, changed) {
-    if (!changed.every((k) => k === "rate")) return false;
+    if (!changed.every((k) => k === "rate" || k === "sure")) return false;
     this.rate = now.rate; // from the next pass on
+    this.agents[1] = prior({ sure: now.sure }); // as if it had been so from the start: the dots say the same
     return true;
   }
   frame() {
@@ -115,6 +140,7 @@ export class Stories {
       // The chance of each stretch of the screen, for branches as many as anyone likes: from place to place, 240 steps.
       sums: this.sums ??= Float64Array.from({ length: 241 }, (_, i) => share(-REACH, REACH * (i / 120 - 1))),
       slits: wave.slits, fringe: wave.fringe, distance: wave.distance, end: wave.end, k: wave.k,
+      bets: this.#bets(this.landed ? Math.min((phase - PASS.land) / 0.16, 1) : 1),
       checked: this.checked, met: this.met, off: this.off, crossed: this.crossed,
     };
   }
@@ -146,15 +172,16 @@ const SAYS = {
   copenhagen: ["A wave of chances is on its way.", "The chances have become one result."],
   "many-worlds": ["One wave, and nothing besides.", "Every result, each in its own branch."],
   "pilot-wave": ["The wave steers a particle.", "It lands where its start has led it."],
-  qbism: ["No wave out there, only an agent's bets.", "The agent sees the dot, and updates the bets."],
+  qbism: ["No wave out there, only what each agent bets.", "Both see the dot, and each updates their own bets."],
 };
 const STORIES = {
   all: "Each particle lands once, and its dot is in all four pictures. They differ in what was there before the dot, and in what the dot means.",
   copenhagen: "Between the slits and the screen there is a wave of chances, and asking for a path makes no sense. When the screen registers the particle there is one result, and nothing decided which. Textbooks say that the wave collapses. For Bohr it was a symbol to work out chances with, so nothing had to.",
   "many-worlds": "The wave is all there is, and it never collapses. When it meets the screen, every place where the particle could land gets a branch of its own, with its own dot and someone who sees it. These dots are those of one branch. A thicker line is a branch with more weight.",
   "pilot-wave": "The particle is always somewhere. It goes through one slit while its wave goes through both, and the wave steers it round the dark bands. Nobody can know more of the start than |ψ|² tells, so the end comes as a surprise. Starts spread as |ψ|² end up spread as |ψ|², which gives the same dots.",
-  qbism: "The wave is not in the room. It is what one agent expects to see, and Born's rule says how to keep such bets consistent. The dot is that agent's own experience, and seeing it changes the bets for this particle and nothing else in the room.",
+  qbism: "The wave is not in the room. It is in what an agent expects, so two agents can have two. The bars are their bets on the next dot. Alice began with no idea of the phase between the slits, and Bob fairly sure that the middle is dark. They see the same dots, each updates by the same rule, and the bets draw together. Neither was wrong to begin where they did.",
 };
+const ALIKE = "The wave is not in the room. It is in what an agent expects, and the bars are the bets of two of them on the next dot. With one slit open there is no phase to be unsure of, so Alice and Bob bet alike. Open both, and they differ.";
 
 export default define({
   name: "interpretations",
@@ -171,6 +198,7 @@ export default define({
     wave: range("Wavelength", [0.6, 1.6, 0.05], 1.1, { text: (v) => v.toFixed(2) }),
     paths: range("Paths kept in the pilot wave", [0, 400, 10], 120, { advanced: true, whole: true, text: String, note: "Those of the first particles since the start. Each is worked out from the wave when its particle lands." }),
     branches: range("Branches drawn in many worlds", [3, 25, 1], 9, { advanced: true, whole: true, look: true, text: String, note: "Into how many parts the picture cuts the screen. That is a choice for the eye: the theory gives every part its weight, but no number of worlds." }),
+    sure: range("How sure Bob is at first, in QBism", [0, 12, 0.5], 6, { advanced: true, text: (v) => v.toFixed(1), note: "That the middle is dark. At 0 Bob would have no more of an idea than Alice, and at 12 it takes some 40 dots until the two agree." }),
   },
   clock: { unit: "passes", step: 0.05, pace: () => 0.22 },
   still: 9.45,
@@ -211,14 +239,15 @@ export default define({
     chart: canvas(chart, { label: "The dots counted along the screen, with the chance they are drawn from as a line" }),
   },
   words: [STORY, "Nothing measured here can tell the four apart. Each has |ψ|² for the dots, and gets there by its own road."],
-  tell: ({ hits, fringe, met, crossed, checked }, { show, open }) => ({
-    story: STORIES[show],
+  tell: ({ hits, fringe, met, crossed, checked, bets }, { show, open }) => ({
+    story: show === "qbism" && open !== "both" ? ALIKE : STORIES[show],
     figure: [count(hits), `${hits === 1 ? "dot" : "dots"}, the same in all four`],
-    key: "Bars count the dots along the screen. The line is |ψ|², the chance that they are drawn from in all four.",
+    key: "Bars count the dots along the screen. The line is |ψ|², the chance that they are drawn from.",
     rows: [
       ["Fringe spacing, λL/d", open === "both" ? fringe.toFixed(1) : "one slit, no fringes"],
       ["Pilot wave: paths that end on their dot", `${count(met)} of ${count(checked)}`],
       ...(open === "both" ? [["Pilot wave: paths that cross the middle", crossed ? String(crossed) : "none"]] : []),
+      ["QBism: the two agents' bets differ by", open === "both" ? `${(100 * bets.apart).toFixed(bets.apart < 0.0995 ? 1 : 0)}%` : "nothing, with one slit"],
     ],
   }),
   notes: [
@@ -226,7 +255,8 @@ export default define({
     ["Copenhagen", "This is a family of views and not one doctrine. Bohr took the wave as a symbol, so for him there was no real wave to collapse. Heisenberg did speak of a collapse, and von Neumann wrote it down as a rule. So the wave that goes out in the picture can be read as an event or as the end of a calculation. What the views share is that the experiment as a whole gives one result, and chances are all that can be said ahead of it."],
     ["Many worlds", "After Everett. Branches come from decoherence: the screen and all around it take up a record of where the particle is, and the records no longer interfere. That happens gradually and has no sharp grain, so nobody can count the worlds. The picture cuts the screen into as many parts as you like, and only the weight of each part means something. Why weights should act as chances for whoever lives in a branch is argued over: there are derivations of Born's rule, by Deutsch and Wallace among others, and there are critics. The tree follows the first particle of each pass, along the branch that has the dots you see."],
     ["Pilot wave", "After de Broglie and Bohm. The velocity is v = (ħ/m) Im(ψ′/ψ), with the ψ of the other pictures. Paths of one particle never meet, because each place has one velocity. The two halves of this experiment mirror each other, so no path crosses the middle, and a dot in the upper half came through the upper slit. The dots match if the starts are spread as |ψ|², which the theory takes as its equilibrium. The wave is not used up. For several entangled particles the velocity of each depends at once on where the others are, so the theory is openly nonlocal, as Bell's theorem demands of any theory of its kind."],
-    ["QBism", "After Fuchs, Mermin and Schack. A quantum state belongs to the agent who uses it and holds what that agent expects from their own actions. So the curve is in the agent's head, and none is drawn between slits and screen. Born's rule is advice on how bets have to fit together. A friend who has not looked yet still has the whole curve, and neither of the two is wrong."],
+    ["QBism", "After Fuchs, Mermin and Schack. A quantum state belongs to the agent who uses it and holds what that agent expects from their own actions. So the wave is in what the agents bet, and none is drawn between slits and screen. Born's rule is advice on how bets have to fit together. A friend who has not looked yet rightly keeps the old bets, and neither of the two is wrong."],
+    ["Alice's bets and Bob's", "Both know the slits, and neither is certain of the phase φ between the waves from the two. Alice gives every phase the same weight. Bob's weights go as exp(κ cos(φ − π)), which expects a dark middle. A dot at y multiplies the weight of each phase by the chance that this phase gives to y. That is Bayes's rule, and it is the same for both. So the dots draw the bets together, because neither of the two had ruled a phase out: whoever gives a phase no weight at all never comes round to it. Someone sure of φ = 0 bets |ψ|² from the first dot on and has nothing to learn. In many worlds or with a pilot wave, all this would be ignorance of a wave that is there. For a QBist the bets are all there is to the state, and no better one stands behind them. With one slit open there is no phase to be unsure of, and both bet alike."],
     ["Can an experiment decide?", "Not this one. The four agree on every number here, as long as the starts in the pilot wave are spread as |ψ|². Average paths like these were measured with single photons in 2011 (Kocsis and others, Science 332, 1170). All four views predict that result too, so it is no evidence for one of them. Theories in which the wave really collapses, by a law of its own, are something else: they change the numbers, and experiments look for that."],
     ["What it assumes", "One particle without spin, in natural units with ħ = m = 1. It flies to the screen at a steady speed, so the distance from the slits stands for the time, and only the spread along the screen is worked out, exactly. The slits have soft edges: 95% of what one lets through is within its width. Particles that miss the screen are left out. The wave comes past as a train, so that it can be seen to move, and each distance has its brightest place equally bright. Hue is phase. How far across the screen a dot stands means nothing."],
   ],
@@ -285,9 +315,11 @@ function story(c, { frame, params, theme, keep, still }, { view, title, x, y, w,
   const named = c.measureText(title).width;
   c.font = `13px ${SANS}`;
   c.fillStyle = theme.soft;
-  const says = SAYS[view][landed ? 1 : 0];
   const apart = named * (still ? 1.2 : 1) + 12; // a still only guesses how wide words are
-  if (apart + c.measureText(says).width <= w) c.fillText(says, x + apart, y + 11);
+  const two = view === "qbism" && !landed && params.sure > 0 && slits.length === 2;
+  const says = [...(two ? ["Alice began with no idea of the phase, Bob with a dark middle."] : []), SAYS[view][landed ? 1 : 0]];
+  const fits = says.find((words) => apart + c.measureText(words).width * (still ? 1.1 : 1) <= w);
+  if (fits) c.fillText(fits, x + apart, y + 11);
 
   const front = -BEFORE - 2 * LENGTH + (phase / PASS.land) * (distance + BEFORE + 2 * LENGTH); // where the middle of the wave train is
   // In QBism there is no wave in the room. In Copenhagen it is gone with the result. In the other two it goes on.
@@ -339,15 +371,8 @@ function story(c, { frame, params, theme, keep, still }, { view, title, x, y, w,
   const side = [screen + strip, top, aside, tall];
   if (view === "many-worlds") tree(c, { frame, params, theme, py }, side);
   else if (view === "pilot-wave") ends(c, { frame, theme, py }, side);
-  else chances(c, { curve, theme, py, frame, agent: view === "qbism" }, side);
-  if (view === "qbism") {
-    c.fillStyle = theme.soft;
-    c.font = `13px ${SANS}`;
-    c.textAlign = "center";
-    const lines = field.w > 270 ? ["No wave is drawn here.", "It is among the agent's expectations."] : tall < 60 || field.w < 125 ? ["No wave", "out here."] : ["No wave here.", "It is in what the", "agent expects."];
-    lines.forEach((line, i) => c.fillText(line, (px(0) + screen) / 2, top + tall / 2 + 17 * (i - (lines.length - 1) / 2) + 4));
-    c.textAlign = "left";
-  }
+  else if (view === "qbism") agents(c, { frame, theme, py, wall: px(0) + 2 }, { left: screen, right: screen + strip, wide: aside, top, tall });
+  else chances(c, { curve, theme, py, frame }, side);
 }
 
 /** The wave between the slits and the screen, as a train on its way. It is the same picture in every panel that has it. */
@@ -379,29 +404,53 @@ function train(c, { frame, theme, keep, front }, at) {
   });
 }
 
-/** The curve of chances beside the screen. With a result it is all at one place. For an agent it is in their head. */
-function chances(c, { curve, theme, py, frame, agent }, [x, y, w, h]) {
-  const { landed, now } = frame;
-  const head = agent ? Math.min(26, 0.24 * w) : 0;
-  const [left, wide] = [x + (agent ? 8 : 4), w - head - (agent ? 20 : 10)];
-  if (agent) {
-    bubble(c, [x + 4, y + 1, w - head - 6, h - 2], theme);
-    const r = Math.min(head * 0.36, 8.5);
-    const [hx, hy] = [x + w - r * 1.5, y + h - 2.8 * r];
-    disc(c, hx - 2.1 * r, hy - 1.7 * r, r * 0.34, theme.soft);
-    disc(c, hx - 1.2 * r, hy - 1.5 * r, r * 0.22, theme.soft);
+/** The curve of chances beside the screen. With a result it is all at one place. */
+function chances(c, { curve, theme, py, frame: { landed, now } }, [x, , w]) {
+  const [left, wide] = [x + 4, w - 10];
+  if (landed) polyline(c, [[left, py(now.y)], [left + wide, py(now.y)]], theme.strong, 3);
+  else hump(c, curve, theme, py, [left, wide], true);
+}
+/** Alice and Bob on the two sides of the screen, each with their bets on the next dot in their head. */
+function agents(c, { frame: { bets, landed, phase, now }, theme, py, wall }, { left, right, wide, top, tall }) {
+  const head = Math.min(26, 0.24 * wide);
+  const r = Math.min(head * 0.36, 8.5);
+  const step = (2 * REACH) / BINS;
+  const long = wide - head - 18;
+  const fresh = landed ? Math.max(1 - (phase - PASS.land) / 0.2, 0) : 0;
+  ["Alice", "Bob"].forEach((name, i) => {
+    const way = i ? 1 : -1; // to the right of the screen, or to the left
+    const x = i ? right : left;
+    const at = (v) => x + way * v;
+    bubble(c, [Math.min(at(4), at(wide - head - 2)), top + 1, wide - head - 6, tall - 2], theme);
+    const [hx, hy] = [at(wide - 1.5 * r), top + tall - 2.8 * r];
+    disc(c, hx - way * 2.1 * r, hy - 1.7 * r, r * 0.34, theme.soft);
+    disc(c, hx - way * 1.2 * r, hy - 1.5 * r, r * 0.22, theme.soft);
     disc(c, hx, hy, r, theme.ink);
     c.beginPath();
-    c.arc(hx, y + h, 1.5 * r, Math.PI, 2 * Math.PI);
+    c.arc(hx, top + tall, 1.5 * r, Math.PI, 2 * Math.PI);
     c.closePath();
     c.fillStyle = theme.ink;
     c.fill();
-  }
-  if (landed) {
-    polyline(c, [[left, py(now.y)], [left + wide, py(now.y)]], theme.strong, 3);
-    return;
-  }
-  hump(c, curve, theme, py, [left, wide], true);
+    c.fillStyle = theme.veil(0.7);
+    bets.shown[i].forEach((p, n) => {
+      const [a, b] = [py((n + 1) * step - REACH), py(n * step - REACH)];
+      const size = (p / bets.most) * long;
+      c.fillRect(Math.min(at(8), at(8 + size)), a + 0.3, size, Math.max(b - a - 0.6, 0.6));
+    });
+    // The dot is seen by both.
+    if (fresh) polyline(c, [[at(8), py(now.y)], [at(8 + long), py(now.y)]], theme.veil(fresh), 2);
+    c.font = `600 ${wide < 90 ? 10 : 12}px ${SANS}`;
+    c.fillStyle = theme.ink;
+    c.textAlign = i ? "right" : "left";
+    c.fillText(name, at(wide - head - 10), top + (wide < 90 ? 13 : 18));
+  });
+  c.font = `13px ${SANS}`;
+  c.fillStyle = theme.soft;
+  c.textAlign = "center";
+  const free = left - wide - wall;
+  const lines = free > 270 ? ["No wave is drawn here.", "It is in what Alice and Bob expect."] : free > 125 && tall > 60 ? ["No wave here.", "It is in what", "the two expect."] : free > 64 ? ["No wave", "here."] : [];
+  lines.forEach((line, i) => c.fillText(line, wall + free / 2, top + tall / 2 + 17 * (i - (lines.length - 1) / 2) + 4));
+  c.textAlign = "left";
 }
 function hump(c, { y, p }, theme, py, [left, wide], filled) {
   const most = Math.max(...p);

@@ -87,19 +87,36 @@ some have called them surreal, because in certain experiments a detector in one 
 
 ## QBism
 
-**The picture.** Slits, a screen and a dot, but no wave. The curve is in the agent's thought. When the agent sees a dot, the curve for that particle becomes a line, and for the next particle it is back.
+**The picture.** Slits, a screen and dots, but no wave. On the two sides of the screen are the bets of two agents, Alice and Bob: a bar for each stretch of the screen, as long as the chance that they give the
+next particle to land there. They see the same dots, and each dot changes the bets of both.
 
 **How to take it.** For Fuchs, Mermin and Schack [11] a quantum state is one agent's judgement of what that agent will experience on acting on the world, and the probabilities are degrees of
 belief, which could be bets. The famous collapse is that agent's change of mind on seeing a result. Born's rule describes no mechanism. It says how an agent's bets ought to hang together [12]. A friend who has not looked yet
-rightly keeps the whole curve, and the two do not contradict each other. A QBist's dot is a dot in someone's experience, so four agents would strictly have four of them.
+rightly keeps the old bets, and the two do not contradict each other. A QBist's dot is a dot in someone's experience, so four agents would strictly have four of them.
 
-Two agents with different expectations could also draw different curves. The one in the picture knows how the slits were made and uses $|\psi|^2$ like everybody else on this page.
+So two agents may have two states for one experiment. Here both know the slits, and neither is certain of the phase $\varphi$ between the waves from the two. If the wave of the upper slit is turned by
+$\varphi$, the chance of a dot at $y$ is
+
+```math
+p(y \mid \varphi) \propto \left| \psi_1(y) + e^{i\varphi} \psi_2(y) \right|^2
+```
+
+and what an agent bets is the mean of that, with a weight for each phase. Alice begins with the same weight for all of them, and those bets have no fringes. Bob begins with weights
+$e^{\kappa \cos(\varphi - \pi)}$, which make a dark middle, and $\kappa$ says how sure Bob is of it. It is a slider under Advanced. A dot at $y$ multiplies every weight by $p(y \mid \varphi)$, which is Bayes's rule and the same for both.
+
+The bets draw together as the dots add up. With $\kappa = 6$ they first move apart, since Alice learns faster than Bob, and after some 25 dots they are hard to tell apart. That works because neither had ruled a phase out. Whoever gives a phase no
+weight at all never comes round to it, and there are cases where two agents see the same data for ever and do not agree [15]. An agent who is sure of $\varphi = 0$ bets $|\psi|^2$ from the first dot
+on and has nothing to learn.
+
+A QBist would not say that there is a true phase which the two are ignorant of. Each of them has one state, for the whole run of particles. An agent who takes the particles as alike, one as good as another, has a state that can be written as such a
+mixture, and that is the quantum de Finetti theorem [14]. The "unknown phase" is only a way to write it down. In many worlds or with a pilot wave, where there is a wave, two people could be just as unsure of it, and there it would be ignorance. The dots themselves
+the program draws with $\varphi = 0$, as in the other three pictures.
 
 **What is said against it.** It says little about what the world is like when no agent acts on it, and it is asked why physics works so well if it is about expectations. QBists answer that the rule itself, which nobody could have guessed, is the clue about the world.
 
 ## Can an experiment decide?
 
-Not this one. All four have $|\psi|^2$ for the dots.
+Not this one. All four have $|\psi|^2$ for the dots, the QBist's as the bet of an agent who has settled on the phase.
 
 In 2011 Kocsis and others [13] measured the average momentum of single photons at each place behind two slits, by weak measurements, and joined it up into lines that look like the
 paths in the lab. All four views predict that result, since it follows from the wave alone. It shows what the guiding equation's velocity is as a measurable average, and is no evidence that a single photon took such a line.
@@ -132,6 +149,26 @@ three other ways, the first of them over the whole range of the sliders:
 
 It also checks that no two paths meet, that none crosses the middle, that 8,000 dots follow $|\psi|^2$, and that the four pictures draw the same dots in the same places.
 
+## The bets
+
+`demos/parts/bets.js` has the agents. With the `wave` from above:
+
+```js
+import { Phases, prior } from "./demos/parts/bets.js";
+
+const phases = new Phases(wave, 12);  // the screen goes from −12 to 12
+const [alice, bob] = [prior({}), prior({ sure: 6, phase: Math.PI })];
+const middle = phases.parts(Float64Array.of(0));
+const bet = (who) => phases.chances(phases.bets(who), middle)[0];  // the chance per length of a dot at y = 0
+
+[bet(alice), bet(bob)];  // 0.063106, 0.005551
+for (let i = 0; i < 25; i++) phases.see(0.1);
+[bet(alice), bet(bob)];  // 0.122603, 0.119000
+```
+
+The weights are kept at 720 phases. The tests work out the same bets the long way round, from the library's packets and all the dots at once, and they agree to $10^{-6}$. They also check that the bets hang together: averaged over the next dot as an
+agent expects it, the bets after that dot are the bets of now.
+
 ## Sources
 
 1. C. Philippidis, C. Dewdney and B. J. Hiley, *Quantum interference and the quantum potential*, Il Nuovo Cimento B **52**, 15 (1979)
@@ -147,3 +184,5 @@ It also checks that no two paths meet, that none crosses the middle, that 8,000 
 11. C. A. Fuchs, N. D. Mermin and R. Schack, [*An introduction to QBism with an application to the locality of quantum mechanics*](https://arxiv.org/abs/1311.5253), American Journal of Physics **82**, 749 (2014)
 12. R. Healey, [*Quantum-Bayesian and pragmatist views of quantum theory*](https://plato.stanford.edu/entries/quantum-bayesian/), Stanford Encyclopedia of Philosophy
 13. S. Kocsis and others, [*Observing the average trajectories of single photons in a two-slit interferometer*](https://doi.org/10.1126/science.1202218), Science **332**, 1170 (2011)
+14. C. M. Caves, C. A. Fuchs and R. Schack, [*Unknown quantum states: the quantum de Finetti representation*](https://arxiv.org/abs/quant-ph/0104088), Journal of Mathematical Physics **43**, 4537 (2002)
+15. C. A. Fuchs and R. Schack, [*Priors in quantum Bayesian inference*](https://arxiv.org/abs/0906.1714) (2009)
