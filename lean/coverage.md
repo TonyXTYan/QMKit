@@ -1,6 +1,6 @@
 # What is proved about each function
 
-One section for each module of the library, then the code that only JavaScript has, then the labs. `Records.local_eq` is the theorem `local_eq` in [`QMKitChecks/Records.lean`](QMKitChecks/Records.lean), and what a theorem says
+One section for each module of the library, then the code that only JavaScript has, then the labs. `Fock.counts` is the theorem `counts` in [`QMKitChecks/Fock.lean`](QMKitChecks/Fock.lean), and what a theorem says
 exactly stands above it there. *Physlib* means a theorem of the two physics libraries that [`docs/proofs.md`](../docs/proofs.md) links to. Everything is in exact arithmetic, but for the search for levels.
 
 A row says what a mistake in the code would run into. **Open** under a table is what has no proof, and why. [`bridge/compare.py`](bridge/compare.py) holds the code against the definitions that the theorems are about, and checks that every
@@ -191,7 +191,7 @@ public function of the library is on this page and that every theorem named here
 | Function | What is proved | Theorem |
 |---|---|---|
 | `chain`, `Chain.numbers`, `Chain.variance` | every way to put the atoms is there once, in order, and hops go to the right places | `Chain.occupations_once`, `Chain.occupations_order`, `Chain.hop_is`, `Chain.numbers_sum`, `Chain.variance_eq` |
-| `Chain.ground` | the matrix is the Hamiltonian, it has one ground state, of one sign, and the search ends in it. Its stop rule says how far off it is | `Chain.act_is`, `Chain.one_ground`, `Chain.even_start`, `Lanczos.basis_normal`, `Lanczos.stop_rule`, `Lanczos.ground_found` |
+| `Chain.ground` | the matrix is the Hamiltonian. For $J > 0$ it has one ground state, of one sign, and the search ends in it. Its stop rule says how far off it is | `Chain.act_is`, `Chain.one_ground`, `Chain.even_start`, `Lanczos.basis_normal`, `Lanczos.stop_rule`, `Lanczos.ground_found` |
 | `Chain.evolve` | $e^{-iHT/\hbar}\psi$ to about $N\sqrt n\cdot10^{-16}$, in $N$ parts on $n$ states | `SeriesUse.chain_error` |
 | `Chain.coherence`, `Chain.momentum` | what is asked of a density matrix and of a density | `Chain.coherence_is`, `Chain.coherence_positive`, `Chain.momentum_nonneg`, `Chain.momentum_sum` |
 | `lobe` | where the insulator of mean-field theory ends | `Chain.lobe_second_order`, `Chain.lobe_inside`, `Chain.lobe_outside` |

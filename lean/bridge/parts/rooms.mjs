@@ -28,7 +28,7 @@ const cloudOf = (c) => ({ re: c.map((z) => Float64Array.from(z[0])), im: c.map((
 const real = (all) => [Array.from(all), Array.from(all, () => 0)];
 const complex = (all) => [all.map(([x]) => x), all.map(([, y]) => y)];
 
-export default ({ wasm }) => (wasm ? new Proxy({}, { get: () => () => null }) : {
+const calls = {
   ring: ({ d, t, b }) => { const it = new own.Ring(Float64Array.from(d), t); return real([+it.ok, ...it.pivot, ...it.solve(b)]); },
   ringBad: ({ d, t }) => real([+!new own.Ring(Float64Array.from(d), t).ok]),
   cholesky: ({ b, shift, ...piece }) => { const all = own.factorise(piece, shift)(Float64Array.from(b.flat())); return real(b[0].flatMap((_, c) => b.map((_, p) => all[4 * p + c]))); },
@@ -74,4 +74,6 @@ export default ({ wasm }) => (wasm ? new Proxy({}, { get: () => () => null }) : 
   },
   most: ({ rate, lost }) => { const it = gravity.most(rate, lost); return real([it.time, it.value]); },
   formulas: ({ gas, angle, laser }) => { const { k, recoil, rate } = helium.lattice("he4", { angle, laser }); return real([gravity.hits(gas), k, recoil, rate, ...Object.values(helium.spins).flat()]); },
-});
+};
+// The labs' own code is not in the WebAssembly build.
+export default ({ wasm }) => (wasm ? Object.fromEntries(Object.keys(calls).map((name) => [name, () => null])) : calls);
