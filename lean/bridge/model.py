@@ -245,6 +245,30 @@ def surrounds(d, t, energy, bound, i):
     return sturmCount(d, t2, F(float(energy)) - F(bound), tiny) <= i < sturmCount(d, t2, F(float(energy)) + F(bound), tiny)
 
 
+# GridError.lean --------------------------------------------------------------------------------------------------------------
+
+def gridError(E, v, M_, c, h):
+    """`level_ge` and `level_le`: the lowest and the highest that the grid can put a level whose true energy is E."""
+    share, K = (E - v) * h * h / (6 * c), E - v
+    return v + (K - M_ * h * h / 12) / (1 + share), np.where(share < 1, v + (K + M_ * h * h / 8) / np.where(share < 1, 1 - share, 1), np.inf)
+
+
+def boxLevel(c, h, n, i):
+    """`box_level`, and what `box_error` allows of the true level: the least and the most that the grid's is below it."""
+    angle = (i + 1) * np.pi / (2 * (n + 1))
+    E = c * ((i + 1) * np.pi / ((n + 1) * h)) ** 2
+    return 4 * c / h**2 * np.sin(angle) ** 2, E, E * angle**2 / 3 * (1 - 2 * angle**2 / 15), E * angle**2 / 3
+
+
+def trueLevels(waves, c, L, count, basis=120):
+    """The levels between walls at 0 and L in the potential sum A cos(p pi x / L), without a grid: every element between two sine waves is exact."""
+    k = np.arange(1, basis + 1)
+    H = np.diag(c * (k * np.pi / L) ** 2)
+    for p, A in waves:
+        H += A / 2 * ((abs(k[:, None] - k) == p).astype(float) - (k[:, None] + k == p))
+    return np.linalg.eigvalsh(H)[:count]
+
+
 # Monitor.lean -----------------------------------------------------------------------------------------------------------------
 
 # Collapse.lean, SlitPaths.lean, Gravity.lean and Clock.lean: the labs' own formulas

@@ -1,11 +1,11 @@
 # Proofs about QMKit's algorithms
 
-Lean 4 proofs of what the time stepper, the momentum grid, the path-integral lab, the filter and force of `feedback`, the step of `lindblad.monitor`, the quantum fluid of `fluid` and `js/fluid.js`, the search for the levels of `solve1d.eigen`, and the four labs on interpretations, collapse, gravity and clocks claim. Nothing else in QMKit
+Lean 4 proofs of what the time stepper, the momentum grid, the path-integral lab, the filter and force of `feedback`, the step of `lindblad.monitor`, the quantum fluid of `fluid` and `js/fluid.js`, the search for the levels of `solve1d.eigen` and how far the grid moves them, and the four labs on interpretations, collapse, gravity and clocks claim. Nothing else in QMKit
 needs Lean: not the library, not the site, not `tools/check_all.sh`. Lean and Mathlib are v4.36.0.
 
 ## What is proved
 
-Everything is about the formulas, in exact arithmetic except for the levels, with no `sorry` and no axioms beyond Lean's three standard ones.
+Everything is about the formulas, in exact arithmetic except for the search for levels, with no `sorry` and no axioms beyond Lean's three standard ones.
 
 | Statement | Lean | Used by |
 |---|---|---|
@@ -44,6 +44,9 @@ Everything is about the formulas, in exact arithmetic except for the levels, wit
 | In a tridiagonal matrix less $\lambda$, as many pivots are negative as there are levels below $\lambda$. With `tiny` for a pivot of 0 the count is still between those below $\lambda - \texttt{tiny}$ and those below $\lambda$ | `Levels.count_eq_below`, `Levels.guarded_count` | `sturmCount` |
 | **With every operation rounded**, and pivots that overflow, the count lies between the levels below $\lambda - \delta$ and those below $\lambda + \delta$. For the matrix of the code $\delta$ is about $10^{-16}$ of the range that its levels can lie in | `Levels.sturmCount_between` | the same |
 | So no level is left out: the $i$-th number of the list is within $\delta + (i + 1)w$ of the $i$-th level, $w$ the width at which the halving ends, which is the last digit | `Levels.lowest_exact`, `Levels.lowest_rounded` | `solve1d.eigen` and `lattice` in JavaScript and Rust |
+| **The levels of the grid against those of the Schrödinger equation**, for $V$ continuous, $V \ge v$ and $V'' \le M$ with $M \ge 0$. If a true state with $i$ zeros has the energy $E$, the level $i$ of the grid is nowhere below $E - dx^2\big(m(E - v)^2/3\hbar^2 + M/12\big)$. Nor is it above $E + dx^2\big(m(E - v)^2/3\hbar^2 + M/8\big)/(1 - \kappa)$, if $\kappa = m(E - v)\,dx^2/3\hbar^2$ is below 1 | `GridError.grid_error`, `GridError.level_ge`, `GridError.level_le` | `solve1d.eigen` in every language |
+| A state with more zeros never has less energy, so the number of zeros says which level is which | `GridError.more_zeros` | the same |
+| In an empty box the levels are $(2\hbar^2/m\,dx^2)\sin^2\theta$ with $\theta = (i + 1)\pi/2(n + 1)$: too low by a share between $\tfrac13\theta^2(1 - \tfrac{2}{15}\theta^2)$ and $\tfrac13\theta^2$ | `GridError.box_level`, `GridError.box_error`, `GridError.box_state` | the same |
 | Flow along $k$, flow across it and quantum pressure add up to the kinetic energy, where $\psi$ is not 0 and for the slopes that are put in | `Fluid.along_across`, `Fluid.flow_and_pressure` | `spectra` |
 | The slit lab's wave solves the free Schrödinger equation. Along each path of the pilot wave the share of $\lvert\psi\rvert^2$ below the particle stays the same, so the paths land where Born's rule puts the dots | `SlitPaths.wave_moves`, `SlitPaths.share_kept` | the interpretations lab |
 | Two paths never meet, and behind slits placed like mirror images none crosses the middle | `SlitPaths.never_meet`, `SlitPaths.middle_kept` | the same |
@@ -65,9 +68,11 @@ Everything is about the formulas, in exact arithmetic except for the levels, wit
   formula in the code and it fails, but only the Lean file says what the new formula conserves.
 - **Rounding.** Real and complex numbers here are exact. The levels are the exception: there each operation may be off by a share $u$ and, where numbers underflow, by a little more, and may
   give $\pm\infty$ beyond some size. That double precision is like that is the standard's promise, and an assumption here.
-- **The states that go with the levels.** They come from inverse iteration, which has no proof here. Tests hold them against each other. Python and Julia find levels and states with LAPACK, which these proofs do not cover.
+- **The states that go with the levels.** They come from inverse iteration, which has no proof here. Tests hold them against each other. Python and Julia find levels and states with LAPACK. The proofs about counting and rounding do not cover that. Those about the grid do, but for LAPACK's own rounding, because the matrix is the same.
 - **The fast transforms.** `dft` is the sum. That radix 2, radix 4 and Bluestein compute it is only tested.
-- **The continuum.** `evolve1d_error` compares with the exact evolution of the grid, not with the Schrödinger equation on a line.
+- **The continuum**, but for the levels. `evolve1d_error` compares with the exact evolution of the grid, not with the Schrödinger equation on a line.
+- **Levels in a potential with a jump**, such as a finite well. `grid_error` needs a largest $V''$, though not a smooth $V$: a corner that points up is fine, one that points down is not.
+  It starts from a true state and its zeros. That there is one for each number of zeros is Sturm's theorem, which is not proved here. Nor is any bound on the states of the grid, or on Numerov's rule in `shoot`.
 - **From the master equation to the filter.** That a watched oscillator stays Gaussian, and that its means and variances obey the equations
   that `Feedback.lean` starts from, needs Itô's calculus, which Mathlib does not have yet. SymPy derives it instead. "Holds a steady state" means here that the
   averages of $x^2$, $p^2$ and $xp$ of the estimates stand still, by those equations. That the filter's equation has a solution is taken for granted.
@@ -88,6 +93,8 @@ Everything is about the formulas, in exact arithmetic except for the levels, wit
 
 The error bound shows the order for certain, and is a useful number only for smooth potentials or coarse grids: it is about
 7 to 16 times the worst case on small 1D examples, and says nothing for the tunnelling lab's wall (bound 23, true error 0.002).
+That is the time step. The bound on the grid's levels is about twice the true error in an empty box, 5 times for the lowest levels of an oscillator, and 40 times for the lowest pair of the double well in
+[`docs/states.md`](../docs/states.md#any-potential), where $V''$ is largest at the walls and the wave is not.
 
 ## What turned up
 
@@ -104,6 +111,9 @@ state, or two that overlap. And where a level is on the diagonal of the matrix t
 Each level now starts its search from another place and is kept apart from those just below it, twice in each round. Once was not enough for three or more equal levels under walls of $10^{16}$. And that pivot is replaced by one of the size of the rounding.
 
 In the four labs on interpretations, collapse, gravity and clocks, no mistake. The story of the clock with many parts says that its hands hardly ever all meet again. With the lab's rates that is never.
+
+[`docs/states.md`](../docs/states.md#any-potential) said that the energies on a grid are too low. On a fine grid they are. On one of a few points they can be too high as well: the fourth level of the oscillator between
+walls at $\pm6$ comes out at 3.60 with 9 points, not 3.50. The guide now says so.
 
 In the other algorithms, no mistake. One note: the comment on `TUNNEL` in `demos/parts/sim.js` sets the limit on $dt$ from $k_x$
 alone. That is right for a straight wall, which does not touch $k_y$. A pillar couples both, and `no_step_resonance` then asks
@@ -139,7 +149,7 @@ By what a proof buys: easy to get wrong, hard to see in a picture, shared by man
 | 6 | How long a step of the quantum fluid may be, and how hard its loop may pull | `js/fluid.js`, `fluid`, one lab | both look fine until something boils. **Done** for small waves, with a camera too |
 | 7 | Lowest states of a tridiagonal matrix: Sturm count, bisection | `solve1d`, the lattice | a skipped level looks like a correct list. **Done**, with rounding |
 | 8 | Finite-well brackets hold exactly one root each | `wells` | the same. **Done** in `physlib_QuantumMechanics`: [one level on each quarter wave](../docs/proofs.md#the-finite-well), and how many there are |
-| 9 | Three-point stencil and Numerov error | `solve1d` | the error has a closed form for the infinite well |
+| 9 | Three-point stencil and Numerov error | `solve1d` | a level does not show how good it is. **Done** for the stencil's levels in potentials without jumps, open for Numerov's rule |
 | 10 | Transfer matrix: $R + T = 1$, $t$ from $\det M = 1$ | the scattering curves | $R$ is computed on its own, so tests would see it |
 | 11 | Shor: the first good convergent is the order | one lab | exact integers, checked against brute force |
 | 12 | Fast transforms | every grid | widely shared, but a mistake breaks every picture and test at once |

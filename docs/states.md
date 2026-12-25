@@ -165,7 +165,7 @@ low["energies"]                                 (* {1.9317, 1.9325, 5.4363, 5.49
 
 The levels come in pairs. A particle in one hollow is an equal mix of the two states of a pair, so it tunnels across in half a beat, $\pi\hbar/(E_2 - E_1)$. The upper pair lies higher, sees a thinner barrier and is split 76 times as far.
 
-The stencil errs by $\frac{1}{12}dx^2\psi''''$, so the energies are second order in $dx$, and too low, because a wave on a lattice has less kinetic energy than $\hbar^2k^2/2m$:
+The stencil errs by $\frac{1}{12}dx^2\psi''''$, so the energies are second order in $dx$, and too low on a fine grid, because a wave on a lattice has less kinetic energy than $\hbar^2k^2/2m$:
 
 ```python
 def ground(n):
@@ -192,6 +192,14 @@ ground[n_] := With[{g = GridDirichlet[n, -6, 6]}, First[Solve1DEigen[g["x"]^2/2,
 ground[199]                                     (* 0.49989  exact is 0.5 *)
 (0.5 - ground[199])/(0.5 - ground[399])         (* 4.00 *)
 ```
+
+In a potential without jumps, a level is [never too low by more than](proofs.md#energy-levels-on-a-grid)
+
+```math
+dx^2\left(\frac{m\,(E - V_\text{min})^2}{3\hbar^2} + \frac{V''_\text{max}}{12}\right)
+```
+
+with the lowest $V$ and the largest $V''$ between the walls, or 0 if $V''$ is negative everywhere. For `ground(199)` that is 0.0006, and the energy is 0.0001 off. In an empty box the true error comes to half the bound. For the lowest pair of the double well above it is 40 times smaller, because $V''$ is largest at the walls, where the wave hardly is. On a grid of a few points a level can also come out too high, which has a bound of the same kind.
 
 **Shooting** shows why energies are discrete. `solve1d.shoot` starts at the left wall with $\psi = 0$, integrates across at an energy of your choice, and returns by how much it misses the right wall. The miss changes sign at each level:
 

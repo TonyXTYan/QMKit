@@ -2,7 +2,7 @@
 
 Many of the formulas QMKit computes are theorems in two other libraries, checked by [Lean](https://lean-lang.org): [physlib_QuantumMechanics](https://github.com/TonyXTYan/physlib_QuantumMechanics) and [physlib_QuantumOptics](https://github.com/TonyXTYan/physlib_QuantumOptics). This page links each formula to its theorem, and says where the theorem uses other letters or assumes more than QMKit does.
 
-A proof covers the formula, in exact arithmetic and under its own assumptions. It does not cover QMKit's code or rounding: that the code gives the formula's numbers is [tested](accuracy.md). What is proved about QMKit's own algorithms, the time step, the grid, the filter, the watched step, the search for energy levels, and four of the labs, is in [`lean/`](../lean/README.md).
+A proof covers the formula, in exact arithmetic and under its own assumptions. It does not cover QMKit's code or rounding: that the code gives the formula's numbers is [tested](accuracy.md). What is proved about QMKit's own algorithms, the time step, the grid, the filter, the watched step, the search for energy levels and how far the grid moves them, and four of the labs, is in [`lean/`](../lean/README.md).
 
 The links lead to one fixed version of each library, the one these pages were compared with. Lean accepts every proof in it without `sorry` and without axioms beyond its three standard ones.
 
@@ -153,6 +153,25 @@ For [the fluid](quantum-fluid.md) that is stirred and cooled. These proofs are i
 - **With a camera:** the gains of `steadyGains` are those at which the filter for a wave that is looked at every $\tau$ stands still, in light of any strength, as long as there is some light and some noise and $\omega\tau$ is no multiple of $\pi$ (`steadyGains_rest`). But for new noise, what the filter has wrong dies out as $\rho^j$ over $j$ looks with a $\rho < 1$: both eigenvalues of what a look does to it have the size $\rho$ (`error_shrinks`). That is so in the long run, and from one look to the next it may grow. So the loop with a camera cools a wave up to the same $\Gamma$ as one that knows the rate (`camera_loop`). For a camera that looks all the time each wave is the watched oscillator of [`feedback`](small-systems.md#steering-an-oscillator) (`camera_gains`).
 
 That no other gains do better is a known theorem about Kalman filters and is not proved here. Sound that fades, the loop that looks now and then and the camera are about the equation of a small wave, $\ddot n = -\omega^2 n - k^2 V$. That it follows from the Gross–Pitaevskii equation is [derived with SymPy](../tests/symbolic/fluid.py), not proved. So are the budget between large and small scales, the spectra at any wave number, the heat of the camera's light and the spectrum of a vortex. The [Wolfram Language](../tests/symbolic/fluid.wls) finds most of these again by other routes. The proofs take it for granted that the equations have a solution, and leave out the greatest depth that the loop's potential may have. What the guide says about vortices that stay and energy that climbs comes from simulations alone.
+
+## Energy levels on a grid
+
+For [`solve1d.eigen`](states.md#any-potential), which finds the levels of a matrix, not those of the Schrödinger equation. How far apart the two can be is proved in [`GridError.lean`](../lean/QMKitChecks/GridError.lean).
+
+- **Which level is which:** a true state with $i$ zeros between the walls belongs to the level of the grid that has $i$ levels below it. States with more zeros never have less energy (`more_zeros`).
+- **How far off it is:** let $V$ be continuous, nowhere below $V_\text{min}$, and $V''$ nowhere above $`V''_\text{max} \ge 0`$ between the walls. Then (`grid_error`)
+
+```math
+-dx^2\left(\frac{m(E - V_\text{min})^2}{3\hbar^2} + \frac{V''_\text{max}}{12}\right) \le E_\text{grid} - E \le \frac{dx^2}{1 - \kappa}\left(\frac{m(E - V_\text{min})^2}{3\hbar^2} + \frac{V''_\text{max}}{8}\right)
+```
+
+with $`\kappa = m(E - V_\text{min})\,dx^2/3\hbar^2`$. The left side holds on every grid, the right side on every grid with $\kappa < 1$.
+
+- **An empty box, exactly:** with $n$ points between the walls the levels of the grid are $`(2\hbar^2/m\,dx^2)\sin^2\theta_k`$, $\theta_k = k\pi/2(n + 1)$ (`box_level`). The true ones have $\theta_k^2$ in place of $\sin^2\theta_k$. So each level is too low, by a share between $\frac13\theta_k^2(1 - \frac{2}{15}\theta_k^2)$ and $\frac13\theta_k^2$ (`box_error`).
+
+On fine grids the levels are too low, by half of what the left side allows in the empty box, a fifth of it for the lowest levels of an oscillator, and a fortieth for the lowest pair of the [double well](states.md#any-potential).
+
+A potential with a jump, such as a finite well, has no largest $V''$ and is not covered. That there is a true state for each number of zeros is Sturm's theorem, and not proved here. The states on the grid have no bound yet, nor has `solve1d.shoot`, which uses Numerov's rule.
 
 ## A pilot wave
 
