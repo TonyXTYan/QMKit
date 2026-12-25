@@ -25199,11 +25199,16 @@ const ALIKE = "The wave is not in the room. It is in what an agent expects, and 
 /** A share in words, and a number that may be far too small for a computer, from its logarithm. */
 const percent = (v) => (v >= 0.0995 ? `${Math.round(100 * v)}%` : v >= 0.001 ? `${(100 * v).toFixed(1)}%` : v > 0 ? "<0.1%" : "0%");
 const tiny = (log) => {
-  if (log > -2) return percent(10 ** log);
+  const [m, e] = small(log);
+  return e === undefined ? m : `${m} × 10${String(e).replace(/[-\d]/g, (d) => (d === "-" ? "⁻" : "⁰¹²³⁴⁵⁶⁷⁸⁹"[d]))}`;
+};
+/** The same in two parts, the number and its power of ten if it has one. */
+const small = (log) => {
+  if (log > -2) return [percent(10 ** log)];
   let e = Math.floor(log);
   let m = (10 ** (log - e)).toFixed(1);
   if (m === "10.0") [m, e] = ["1.0", e + 1];
-  return `${m} × 10${String(e).replace(/[-\d]/g, (d) => (d === "-" ? "⁻" : "⁰¹²³⁴⁵⁶⁷⁸⁹"[d]))}`;
+  return [m, e];
 };
 const weighed = ({ dots: N, log10, born, even }) => N ? [
   ["Many worlds: weight of this branch", tiny(log10)],
@@ -25608,23 +25613,32 @@ function together(c, { frame, params, theme }, [x, y, w, h]) {
   const { dots: N, hits, born, even, log10, weights } = known(frame, params);
   const side = w > 640;
   const [left, wide] = side ? [x + 0.36 * w, 0.64 * w] : [x, w];
-  const small = `13px ${SANS}`;
-  const say = (words, at, down, colour = theme.soft, font = small) => {
+  const say = (words, at, down, colour = theme.soft, font = `13px ${SANS}`) => {
     c.font = font;
     c.fillStyle = colour;
     c.fillText(words, at, down);
+  };
+  // A power of ten is drawn as a smaller number, higher up: a font may have only some of the digits for that. The two parts meet at `joint`.
+  const weight = (at, down, size) => {
+    const [m, e] = small(log10);
+    if (e === undefined) return say(m, at, down, theme.strong, `${size}px ${SERIF}`);
+    const joint = c.textAlign === "right" ? at - 0.62 * size * (0.7 + 0.5 * String(-e).length) : at + 3.4 * size;
+    c.textAlign = "right";
+    say(`${m} × 10`, joint - 1, down, theme.strong, `${size}px ${SERIF}`);
+    c.textAlign = "left";
+    say(`−${-e}`, joint, down - 0.38 * size, theme.strong, `${0.62 * size}px ${SERIF}`);
   };
   // The weight of this branch, with its last factors.
   const factors = frame.trail.slice(side ? -4 : -3).map((v) => percent(weights[stretch(v, REACH, params.branches)]));
   const product = N ? `${N > factors.length ? "… × " : ""}${factors.join(" × ")}` : "No dot yet, so there is one branch.";
   say("Weight of this branch", x, y + 11, theme.ink, `600 13px ${SANS}`);
   if (side) {
-    say(tiny(log10), x, y + 44, theme.strong, `28px ${SERIF}`);
+    weight(x, y + 44, 28);
     say(product, x, y + 68);
     if (N) say(`${count(hits)} of its ${count(N)} ${N === 1 ? "dot is" : "dots are"} in the marked stretches.`, x, y + 88);
   } else {
     c.textAlign = "right";
-    say(tiny(log10), x + w, y + 12, theme.strong, `18px ${SERIF}`);
+    weight(x + w, y + 13, 18);
     c.textAlign = "left";
     say(product, x, y + 30);
   }
