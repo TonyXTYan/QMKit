@@ -10,6 +10,7 @@ import { ALPHA, CKM, FERMIONS, GF, MH, MW, MZ, PARTICLES, PB, VERTICES, anti, ba
 import { amplitudes, angular, arrows, collide, crossSection, fitting, integral, reactionOf, squared, total, width } from "../../../demos/parts/feynman.js";
 import { DECAYS, MEASURED, MOMENT, alphaAt, decays, hadronic, hadrons, lightLoops, loop, moment, running, toFermions, toGluons, toPhotons } from "../../../demos/parts/rates.js";
 import { GOALS, boardFor, counts, goalOf, join, laidOut, reachOut, read, solve, turn } from "../../../demos/parts/feynman-sandbox.js";
+import { LEVELS, STARS, drawnOut, hits, levelOf, rateOf, standing, starsFor, startOf } from "../../../demos/parts/diagram-levels.js";
 import { OPAL, PROCESSES, REACTIONS, arrowsOf, byAngle, cardsOf, curves, namesOf, rate, ratio } from "../../../demos/parts/collisions.js";
 import { drawBoard, geometry, under } from "../../../demos/parts/diagram-picture.js";
 import { sandboxPlaces, smooth } from "../../../demos/parts/standard-model-view.js";
@@ -378,7 +379,7 @@ test("lines of a diagram that is laid out stay apart at every vertex", () => {
 
 test("every setting of every view draws and tells something sound", () => {
   const settings = [
-    ...GOALS.map((g) => ({ goal: g.id })), { goal: "free" }, ...PROCESSES.map(([id]) => ({ view: "processes", process: id })), { view: "processes", process: "bosons", diagrams: "2+3+4+5+6+7" },
+    ...GOALS.map((g) => ({ goal: g.id })), { goal: "free" }, ...LEVELS.map((l) => ({ view: "levels", level: l.id })), ...PROCESSES.map(([id]) => ({ view: "processes", process: id })), { view: "processes", process: "bosons", diagrams: "2+3+4+5+6+7" },
     { view: "processes", process: "pairs", diagrams: "none" }, { view: "processes", process: "hadrons", diagrams: "none" }, ...VERTICES.flatMap((v) => (v.legs[0] === "in" ? FERMIONS.map((f) => ({ view: "vertices", vertex: v.id, matter: f })) : [{ view: "vertices", vertex: v.id }])),
     ...PARTICLES.map((p) => ({ view: "particles", particle: p.id })), ...Object.values(demo.presets),
   ];
@@ -407,12 +408,27 @@ test("curves that are drawn finer go through their points and never past them", 
   assert.match(c.svg(300, 200, { title: "", paper: themes.dark.paper }), /<path/);
 });
 
-test("quark mixing stays unitary, and mixed W pairs cancel at high energy", () => {
-  const row = CKM.ud * CKM.cd + CKM.us * CKM.cs + CKM.ub * CKM.cb;
-  assert.ok(Math.abs(row) < 1e-12, `first two CKM rows have dot product ${row}`);
-  const r = reactionOf(["u", "c~"], ["W+", "W-"]);
-  const m2 = total(squared(r, collide(r, 5000, Math.PI / 2), fitting(r, 5000), { only: [[-1], [1], [0], [0]] }));
-  assert.ok(Math.abs(m2) < 1e-8, `mixed-flavour W pairs at 5 TeV gave |M|² = ${m2}`);
+test("quark mixing is unitary, has the measured sizes, and lets quarks that differ cancel", () => {
+  const [ups, downs] = [["u", "c", "t"], ["d", "s", "b"]];
+  const V = (u, d) => CKM[u + d];
+  const product = (pairs) => pairs.reduce(([re, im], [[a, b], [c, d]]) => [re + a * c + b * d, im + b * c - a * d], [0, 0]); // Σ x y*
+  for (const x of ups) for (const y of ups) near(hypot(...product(downs.map((d) => [V(x, d), V(y, d)]))) + 1, x === y ? 2 : 1, 1e-14, `rows ${x} ${y}`);
+  for (const x of downs) for (const y of downs) near(hypot(...product(ups.map((u) => [V(u, x), V(u, y)]))) + 1, x === y ? 2 : 1, 1e-14, `columns ${x} ${y}`);
+  // The sizes that the Particle Data Group gives for the whole fit, 2024
+  const sizes = { ud: 0.97435, us: 0.22501, ub: 0.003732, cd: 0.22487, cs: 0.97349, cb: 0.04183, td: 0.00858, ts: 0.04111, tb: 0.999118 };
+  for (const [name, size] of Object.entries(sizes)) near(hypot(...CKM[name]), size, 1e-3, name);
+  // Im(V_us V_cb V_ub* V_cs*), the size of what tells matter from antimatter
+  const times = ([a, b], [c, d]) => [a * c - b * d, a * d + b * c];
+  const conj = ([a, b]) => [a, -b];
+  near(times(times(CKM.us, CKM.cb), times(conj(CKM.ub), conj(CKM.cs)))[1], 3.12e-5, 0.01, "Jarlskog");
+  // Without a photon or a Z that could turn one quark into another, d, s and b in the middle have to cancel by themselves, or the rate grows as the fourth power of the energy
+  const one = (ins, E) => {
+    const r = reactionOf(ins, ["W+", "W-"]);
+    const table = squared(r, collide(r, E, PI / 2), fitting(r, E), { only: [[-1], [1], [0], [0]] });
+    return total(table) / table.reduce((s, _, i) => s + (i % (r.diagrams.length + 1) ? 0 : table[i]), 0);
+  };
+  assert.ok(one(["u", "c~"], 5000) < 1e-9 && one(["c", "t~"], 5000) < 1e-6);
+  assert.ok(one(["d", "s~"], 5000) < 1e-4 && one(["d", "s~"], 20000) < one(["d", "s~"], 5000) / 10, "the top is heavy, so what it leaves takes longer to go");
 });
 
 test("hadrons with both switches off, and a join that reuses an end", () => {
@@ -424,6 +440,118 @@ test("hadrons with both switches off, and a join that reuses an end", () => {
   const again = join(board, ...board.joins[0]);
   assert.equal(again.board, undefined);
   assert.match(again.why, /already joined/);
+});
+
+const CODES = PARTICLES.flatMap((p) => (p.id === "W" ? ["W+", "W-"] : p.spin === 1 / 2 ? [p.id, `${p.id}~`] : [p.id]));
+test("the best rate of every level is the best of all that it allows", () => {
+  const golden = (f, a, b) => { // the top of f near a point of a grid, in the logarithm
+    let [x, y] = [a ** 0.618 * b ** 0.382, a ** 0.382 * b ** 0.618];
+    let [p, q] = [f(x), f(y)];
+    for (let i = 0; i < 24; i++) {
+      if (p > q) [b, y, q, x] = [y, x, p, a ** 0.618 * y ** 0.382], (p = f(x));
+      else [a, x, p, y] = [x, y, q, x ** 0.382 * b ** 0.618], (q = f(y));
+    }
+    return max(p, q);
+  };
+  for (const level of LEVELS) {
+    let best = [0, ""];
+    for (const ins of level.from) {
+      const ends = CODES.flatMap((a, i) => CODES.slice(i).map((b) => [a, b]));
+      if (ins[0] === "m" && ins.length === 1) ends.push(["vm", "e", "ve~"]);
+      if (ins[0] === "l" && ins.length === 1) ends.push(["vt", "e", "ve~"]);
+      for (const outs of ends) {
+        if (!hits(level, outs)) continue;
+        if (!reactionOf(ins, outs).diagrams.some((d) => !level.parts || d.vertices.every((v) => level.parts.includes(v)))) continue;
+        const f = (E) => rateOf(ins, outs, E);
+        let top = 0;
+        if (!level.span) top = f(null);
+        else {
+          const [a, b] = level.span;
+          const xs = [...Array.from({ length: 41 }, (_, i) => a * (b / a) ** (i / 40)), MW, MZ, MH].filter((E) => E >= a && E <= b);
+          const at = xs.reduce((p, q) => (f(q) > f(p) ? q : p));
+          const step = level.id === "needle" ? (b / a) ** (1 / 400) : (b / a) ** (1 / 40);
+          top = f(at) && max(f(at), golden(f, max(a, at / step), min(b, at * step)));
+        }
+        if (top > best[0]) best = [top, `${ins} > ${outs}`];
+      }
+    }
+    const [ins, outs, E, rate] = level.best;
+    assert.equal(best[1].split(" > ")[0], String(ins), level.id);
+    assert.deepEqual(best[1].split(" > ")[1].split(",").sort(), [...outs].sort(), level.id);
+    near(best[0], rate, 1e-3, level.id);
+    near(rateOf(ins, outs, E), rate, 1e-3, `${level.id} at its best energy`);
+  }
+});
+
+test("what the levels say of physics", () => {
+  near(rateOf(["A", "A"], ["e", "e~"], 0.0014337) * 1e-12, 0.17, 0.005, "Breit and Wheeler, barn");
+  const beta = sqrt(1 - (2 * 0.51099895e-3 / 0.0014337) ** 2); // their formula, with r_e² = 0.0794 barn
+  near(rateOf(["A", "A"], ["e", "e~"], 0.0014337) * 1e-12, (PI / 2) * 0.0794079 * (1 - beta ** 2) * ((3 - beta ** 4) * log((1 + beta) / (1 - beta)) - 2 * beta * (2 - beta ** 2)), 1e-3);
+  near(HBAR / rateOf(["W-"], ["e", "ve~"]), 2.9e-24, 0.02);
+  near(rateOf(["e", "ve~"], ["m", "vm~"], MW), 5.4e4, 0.02, "Glashow's resonance: 24π B(e)B(μ)/m_W², pb");
+  near(rateOf(["e", "ve~"], ["m", "vm~"], MW), (24 * PI * PB * (rateOf(["W-"], ["e", "ve~"]) / 2.085) ** 2) / MW ** 2, 0.02);
+  const E = 80.3;
+  near(rateOf(["u", "d~"], ["c", "s~"], E) / rateOf(["u", "d~"], ["u", "s~"], E), (0.97349 / 0.22501) ** 2, 0.01, "charm against up beside a strange quark");
+  assert.ok(LEVELS.every((l) => l.ask && l.won && (!l.span || (l.start > l.span[0] && l.start < l.span[1]))));
+});
+
+test("a level: draw, choose, tune, and collect stars", () => {
+  const play = (level, more = {}) => new Run(demo, { view: "levels", level, ...more }, { seed: 1 });
+  const plain = ({ frame }) => frame.name.normalize("NFC");
+  const run = play("heavy");
+  assert.equal(run.frame.state, "empty");
+  run.act("put", "ffA", 0.3, 0.5, size);
+  assert.equal(run.frame.state, "one");
+  run.act("put", "ffA", 0.7, 0.5, size);
+  assert.deepEqual([run.frame.state, plain(run), run.frame.rate], ["made", "e⁻ e⁺ → t t̄", 0], "a top comes out by itself, but there is not enough energy");
+  assert.match(demo.tell(run.frame, run.params).story, /not enough energy/);
+  run.set({ ...run.params, tune: 420 });
+  assert.equal(run.frame.stars, 1);
+  run.act("feed", 3);
+  assert.deepEqual([plain(run), run.frame.stars], ["u ū → t t̄", 3], "the diagram stays when something else goes in");
+  run.act("feed", 0);
+  assert.equal(run.frame.stars, 1);
+  assert.equal(run.frame.won.stars, 3, "the best is kept");
+  run.act("back");
+  run.act("clear");
+  assert.equal(run.frame.state, "empty");
+  run.set({ ...run.params, level: "quick" });
+  assert.equal(run.frame.all.heavy.stars, 3);
+  for (const [i, kind, stars] of [[4, "ffW", 3], [3, "ffZ", 2], [2, "ffH", 1]]) {
+    run.act("clear");
+    run.act("feed", i);
+    run.act("put", kind, 0.5, 0.5, size);
+    assert.equal(run.frame.stars, stars, kind);
+    if (i > 2) run.act("clear");
+  }
+  // Any end can be made another particle, and then it is no longer what was asked for, or it is worth less.
+  const strange = play("strange", { tune: 80.4 });
+  strange.act("feed", 1);
+  strange.act("put", "ffW", 0.3, 0.5, size);
+  strange.act("put", "ffW", 0.7, 0.5, size);
+  assert.deepEqual([plain(strange), strange.frame.stars], ["u d̄ → u s̄", 1]);
+  const end = strange.frame.shown.joins.find((j) => j[1][0].startsWith("q") && strange.frame.shown.ports.find((p) => p.id === j[1][0]).code === "u")[0];
+  for (let i = 0; i < 6 && strange.frame.stars < 3; i++) strange.act("turn", end);
+  assert.deepEqual([plain(strange), strange.frame.stars], ["u d̄ → c s̄", 3]);
+  assert.deepEqual([0, 1e-9, STARS[0], STARS[1], 1].map(starsFor), [0, 1, 2, 3, 3]);
+});
+
+test("every level can be won with what is on its tray, and shows how", () => {
+  for (const level of LEVELS) {
+    const run = new Run(demo, { view: "levels", level: level.id, ...(level.span ? { tune: level.best[2] } : {}) }, { seed: 1 });
+    run.act("show");
+    assert.equal(run.frame.stars, 0);
+    run.seek(1.5);
+    assert.ok(run.frame.showing && run.frame.shown.vertices.length, level.id);
+    const kinds = laidOut(reactionOf(level.best[0], level.best[1]), reactionOf(level.best[0], level.best[1]).diagrams.findIndex((d) => !level.parts || d.vertices.every((v) => level.parts.includes(v)))).vertices;
+    run.seek(20);
+    assert.ok(!run.frame.showing);
+    for (const { kind, x, y } of kinds) run.act("put", kind, x, y, size);
+    if (level.id !== "strange") assert.equal(run.frame.stars, 3, `${level.id}: ${run.frame.state} ${run.frame.name}`);
+    const board = run.frame.board;
+    assert.equal(drawnOut(board).ports.length, board.ports.length + run.frame.outs.length);
+  }
+  assert.equal(standing(startOf(levelOf("peak"), 0), levelOf("peak")).state, "empty");
 });
 
 test("the sandbox's sums are those of the core", () => {

@@ -36272,15 +36272,24 @@ const nameOf = (code) => PLAIN[code] ?? (code.endsWith("~") ? kindOf(code).name.
 const reaction = (ins, outs) => `${ins.map(nameOf).join(" ")} → ${outs.map(nameOf).join(" ")}`;
 
 // --- how quarks mix -------------------------------------------------------------------------------------------------------------
-/** Real CKM matrix with the measured angles and no CP phase. Two entries are negative, so the rows stay orthogonal. */
-const CKM_S12 = 0.22501, CKM_S23 = 0.04183, CKM_S13 = 0.003732;
-const CKM_C12 = Math.sqrt(1 - CKM_S12 ** 2), CKM_C23 = Math.sqrt(1 - CKM_S23 ** 2), CKM_C13 = Math.sqrt(1 - CKM_S13 ** 2);
-const CKM = Object.freeze({
-  ud: CKM_C12 * CKM_C13, us: CKM_S12 * CKM_C13, ub: CKM_S13,
-  cd: -CKM_S12 * CKM_C23 - CKM_C12 * CKM_S23 * CKM_S13, cs: CKM_C12 * CKM_C23 - CKM_S12 * CKM_S23 * CKM_S13, cb: CKM_S23 * CKM_C13,
-  td: CKM_S12 * CKM_S23 - CKM_C12 * CKM_C23 * CKM_S13, ts: -CKM_C12 * CKM_S23 - CKM_S12 * CKM_C23 * CKM_S13, tb: CKM_C23 * CKM_C13,
-});
-const mixing = (up, down) => (kindOf(up).kind === "quark" ? CKM[`${up}${down}`] : 1);
+/**
+ * The CKM matrix as [re, im], from its three angles and its one phase in the usual form (Particle Data Group, 2026). Its rows and its columns stand at right angles to each
+ * other, and only so do diagrams with different quarks in the middle cancel where they have to.
+ */
+const SINES = [0.22501, 0.04183, 0.003732];
+const PHASE = 1.147;
+const CKM = Object.freeze((() => {
+  const [s12, s23, s13] = SINES;
+  const [c12, c23, c13] = SINES.map((v) => Math.sqrt(1 - v * v));
+  const [re, im] = [Math.cos(PHASE), Math.sin(PHASE)];
+  return {
+    ud: [c12 * c13, 0], us: [s12 * c13, 0], ub: [s13 * re, -s13 * im],
+    cd: [-s12 * c23 - c12 * s23 * s13 * re, -c12 * s23 * s13 * im], cs: [c12 * c23 - s12 * s23 * s13 * re, -s12 * s23 * s13 * im], cb: [s23 * c13, 0],
+    td: [s12 * s23 - c12 * c23 * s13 * re, -c12 * c23 * s13 * im], ts: [-c12 * s23 - s12 * c23 * s13 * re, -s12 * c23 * s13 * im], tb: [c23 * c13, 0],
+  };
+})());
+/** What a W asks for turning `down` into `up`, as [re, im]. The other way round it is the conjugate. */
+const mixing = (up, down) => (kindOf(up).kind === "quark" ? CKM[`${up}${down}`] : [1, 0]);
 
 // --- the vertices ---------------------------------------------------------------------------------------------------------------
 const pair = (list) => (boson) => list.map((f) => [f, `${f}~`, boson]);
@@ -36382,7 +36391,7 @@ function strengthOf(id, codes = vertexOf(id).lines[0], k = strengths("weak")) {
     case "ffA": return k.e * Math.abs(f.Q);
     case "ffg": case "ggg": return k.gs;
     case "ffZ": return k.gz * Math.max(Math.abs(f.T3 - f.Q * k.s2), Math.abs(f.Q * k.s2));
-    case "ffW": return (k.g / Math.SQRT2) * (f.T3 > 0 ? mixing(codes[0], anti(codes[1])) : mixing(anti(codes[1]), codes[0]));
+    case "ffW": return (k.g / Math.SQRT2) * Math.hypot(...(f.T3 > 0 ? mixing(codes[0], anti(codes[1])) : mixing(anti(codes[1]), codes[0])));
     case "ffH": return f.mass / k.v;
     case "WWA": return k.e;
     case "WWZ": return k.g * k.cos;
@@ -36767,6 +36776,15 @@ const triple = (vertex, k) => (vertex === "WWA" ? [0, k.e] : vertex === "WWZ" ? 
 
 /** What leaves a vertex, before it travels: the rule of the vertex with all but one of its lines filled in, as a wave of the line that is left. */
 function meet(vertex, lines, out, p, k, pairing) {
+  const wave = joined(vertex, lines, out, p, k, pairing);
+  if (vertex !== "ffW") return wave;
+  // Quarks mix: V where the up-type one leaves, V* where it enters.
+  const quarks = [...lines.filter((l) => isFermion(l.code)).map((l) => l.code), ...(isFermion(out) ? [anti(out)] : [])];
+  const up = quarks.find((c) => kindOf(c).T3 > 0);
+  const [re, im] = mixing(kindOf(up).id, kindOf(quarks.find((c) => c !== up)).id);
+  return re === 1 && !im ? wave : times(wave, re, up.endsWith("~") ? im : -im);
+}
+function joined(vertex, lines, out, p, k, pairing) {
   if (vertex.startsWith("ff")) {
     const col = lines.find((l) => isFermion(l.code) && !l.code.endsWith("~"));
     const row = lines.find((l) => l.code.endsWith("~"));
@@ -36776,8 +36794,7 @@ function meet(vertex, lines, out, p, k, pairing) {
     if (vertex === "ffH") {
       left = right = -kindOf((col ?? row).code).mass / k.v;
     } else if (vertex === "ffW") {
-      const [x, y] = col && row ? [col.code, anti(row.code)] : col ? [col.code, out] : [anti(out), anti(row.code)]; // enters, leaves
-      left = (-k.g / Math.SQRT2) * (kindOf(x).T3 > 0 ? mixing(x, y) : mixing(y, x));
+      left = -k.g / Math.SQRT2;
       right = 0;
     } else [left, right] = hands(vertex, kindOf((col ?? row).code), k);
     if (col && row) {
@@ -37556,10 +37573,12 @@ function turn(board, end) {
   const names = ORDER.filter((f) => FERMIONS.includes(f));
   const s = now.endsWith("~") ? "~" : "";
   const from = names.indexOf(kindOf(now).id);
-  for (let k = 1; k <= names.length; k++) {
-    const code = names[(from + k) % names.length] + s;
-    const rest = Object.fromEntries(Object.entries(board.pins).filter(([id]) => id !== key(end)));
-    for (const pins of [{ ...rest, [key(end)]: code }, { [key(end)]: code }]) if (code !== now && solve({ ...board, pins })) return { ...board, pins };
+  const rest = Object.fromEntries(Object.entries(board.pins).filter(([id]) => id !== key(end)));
+  for (const kept of [rest, {}]) { // what was settled before stays, unless nothing else is left
+    for (let k = 1; k < names.length; k++) {
+      const pins = { ...kept, [key(end)]: names[(from + k) % names.length] + s };
+      if (solve({ ...board, pins })) return { ...board, pins };
+    }
   }
   return board;
 }
@@ -37575,7 +37594,7 @@ function counts(board) {
   return { vertices: board.vertices.length, inner: inner.length, pieces, loops: inner.length - board.vertices.length + pieces };
 }
 /**
- * The reaction that a board shows and which of its diagrams this is: { ins, outs, reaction, index, complete, why }. On a free board the loose lines that point left come in
+ * The reaction that a board shows and which of its diagrams this is: { ins, outs, reaction, index, complete, why }. A board with only its left side given takes what is loose as going out. On a free board the loose lines that point left come in
  * and the others go out; `side(end)` says which. `index` is null for a loop.
  */
 function read(board, side = () => "out") {
@@ -37587,8 +37606,9 @@ function read(board, side = () => "out") {
   if (n.pieces > 1) return { ...none, why: "pieces" };
   let outer;
   if (board.ports.length) {
-    if (open.length) return none;
+    if (open.length && (board.ports.some((p) => p.out) || open.some(([id]) => board.ports.some((p) => p.id === id)))) return none;
     outer = board.ports.map((p) => ({ code: p.code, out: p.out, end: board.joins.flatMap(([a, b]) => (a[0] === p.id ? [b] : b[0] === p.id ? [a] : []))[0] }));
+    outer.push(...open.map((end) => ({ code: anti(got[end[0]][end[1]]), out: true, end }))); // with nothing given on the right, what is loose goes out
   } else {
     outer = open.map((end) => {
       const out = side(end) === "out";
@@ -37873,6 +37893,162 @@ const shareCurves = () => once("shares", () => {
   return DECAYS.map((_, i) => list.map(([M, { parts, sum }]) => [M, parts[i] / sum]));
 });
 return { moment, shifts, OPAL, SHARES, REACTIONS, middle, PROCESSES, cardsOf, namesOf, goalArrows, namesIn, titleOf, rate, curves, toMiddle, arrowsOf, byAngle, ratio, ratioCurves, chargeCurve, momentGaps, lightCurve, lightArrows, shareCurves };
+})();
+
+// demos/parts/diagram-levels.js
+const m_demos_parts_diagram_levels_js = (() => {
+// The levels of the Feynman diagram lab: a particle to make, a choice of what to collide, some vertices, and a range of energies. The better the rate, the more stars.
+// The rate is that of the whole reaction, with all diagrams that have the same lines outside, because that is the one that means something. Nothing here draws.
+
+const { FERMIONS, PARTICLES, anti, kindOf, reaction: written, vertexOf } = m_demos_parts_standard_model_js;
+const { CUT, crossSection, fitting, peaked, reactionOf, threshold, total, width } = m_demos_parts_feynman_js;
+const { running } = m_demos_parts_rates_js;
+const { boardFor, join, loose, reachOut, read, solve } = m_demos_parts_feynman_sandbox_js;
+
+/**
+ * `make` is the particle that has to come out, itself or its antiparticle, once or `twice`. `from` lists what may go in, `parts` the vertices on the tray, all if there are
+ * none. `span` is the range of energies in GeV and `start` where the slider stands at first. `best` is the best there is, as [what goes in, what comes out, energy, rate in
+ * pb or, for a decay, in GeV], which the tests find again by trying everything.
+ */
+const LEVELS = Object.freeze([
+  {
+    id: "peak", name: "Two muons", make: "m", from: [["e", "e~"]], parts: ["ffA", "ffZ", "ffH"], span: [20, 300], start: 40, best: [["e", "e~"], ["m", "m~"], 91.21, 1983.6],
+    ask: "Make muons out of an electron and a positron. Draw a way for it to happen, then move the energy to where it happens most.",
+    won: "At 91.2 GeV the two together weigh as much as a Z, and it is made for real. LEP at CERN ran at this energy for six years and saw 17 million of them.",
+  },
+  {
+    id: "quick", name: "The quickest electron", make: "e", from: [["m"], ["l"], ["H"], ["Z"], ["W-"]], parts: ["ffA", "ffZ", "ffW", "ffH"], span: null, best: [["W-"], ["e", "ve~"], null, 0.22708],
+    ask: "Something falls apart, and an electron comes out. Which of these does it soonest?",
+    won: "A W is gone within 3 × 10⁻²⁵ s, one time in nine as an electron and its antineutrino. A muon has to go by way of a W that is far too heavy for it, and so it lives long enough to go through your hand.",
+  },
+  {
+    id: "only", name: "Only a W", make: "m", from: [["u", "d~"], ["e", "ve~"]], parts: ["ffW"], span: [20, 300], start: 150, best: [["e", "ve~"], ["m", "vm~"], 80.38, 53933],
+    ask: "Make a muon with nothing but the vertex of the W.",
+    won: "This is Glashow's resonance of 1960. In 2016 an antineutrino from far outside our galaxy hit an electron in the ice of the South Pole with just the energy for it, and the IceCube detector saw what came of it.",
+  },
+  {
+    id: "strange", name: "Turning strange", make: "s", from: [["c", "d~"], ["u", "d~"]], parts: ["ffW"], span: [20, 300], start: 40, best: [["u", "d~"], ["c", "s~"], 80.38, 24252],
+    ask: "Nothing on the left is strange. Make a strange quark, again with only the W. What comes out beside it matters: press the end of a line to make it another particle.",
+    won: "A strange quark goes best with a charm quark. With an up it happens 19 times less often, because a W crosses from one generation to another only now and then.",
+  },
+  {
+    id: "matter", name: "Matter from light", make: "e", from: [["A", "A"]], parts: ["ffA"], span: [0.00105, 0.05], start: 0.02, best: [["A", "A"], ["e", "e~"], 0.0014337, 1.7006e11],
+    ask: "Two flashes of light, and nothing else. Make an electron.",
+    won: "Breit and Wheeler worked this out in 1934. The best energy is not much above what the pair weighs, 1.02 MeV, and there the two flashes seem to each other a quarter as large as an electron does to soft light.",
+  },
+  {
+    id: "heavy", name: "The heaviest", make: "t", from: [["e", "e~"], ["A", "A"], ["g", "g"], ["u", "u~"]], parts: null, span: [250, 3000], start: 300, best: [["u", "u~"], ["t", "t~"], 403, 15.079],
+    ask: "Make top quarks. One weighs almost as much as an atom of tungsten, so bring enough energy.",
+    won: "The strong force does it best. In 1995 the top was found at the Tevatron, which collided quarks with antiquarks. At the LHC it is mostly gluons, only because protons at that energy have so many of them.",
+  },
+  {
+    id: "higgs", name: "A Higgs", make: "H", from: [["u", "u~"], ["u", "d~"], ["e", "e~"]], parts: null, span: [130, 3000], start: 1000, best: [["e", "e~"], ["Z", "H"], 244.7, 0.24085],
+    ask: "Make a Higgs. It meets things the more, the heavier they are, and nothing on the left is heavy.",
+    won: "The way there is by a heavy boson that sheds a Higgs. The machines that are planned as Higgs factories, FCC-ee and CEPC, are to run at 240 GeV for this reason.",
+  },
+  {
+    id: "flash", name: "W from a flash", make: "W", from: [["u", "u~"], ["e", "e~"], ["e", "A"], ["A", "A"]], parts: null, span: [85, 3000], start: 120, best: [["A", "A"], ["W+", "W-"], 3000, 86.827],
+    ask: "Make W bosons. Most ways get worse as the energy grows. One does not.",
+    won: "Two photons make pairs of W at a rate that climbs and then stays, because the W that passes between them goes nearly straight ahead. ATLAS saw it happen at the LHC in 2020.",
+  },
+  {
+    id: "two", name: "Two at once", make: "H", twice: true, from: [["e", "e~"], ["W+", "W-"], ["Z", "Z"]], parts: null, span: [260, 3000], start: 400, best: [["Z", "Z"], ["H", "H"], 3000, 7.7026],
+    ask: "Make two Higgs bosons in one go.",
+    won: "One of these diagrams has a Higgs that meets two of its own kind. It works against the others, and from how much one could read off the shape of the field that gives everything its mass. At the LHC they are still looking for the first sure sign of such pairs.",
+  },
+  {
+    id: "needle", name: "The needle", make: "l", from: [["e", "e~"], ["m", "m~"]], parts: ["ffH"], span: [124.8, 125.4], start: 124.85, best: [["m", "m~"], ["l", "l~"], 125.13, 14.332],
+    ask: "Make taus by way of a Higgs, and hit the energy where it shows. The photon and the Z make them too, so there is always something.",
+    won: "The Higgs is only 4 MeV wide, one part in 30,000 of its mass. A muon collider that could hold its energy that well would make them one by one like this. Electrons would do 40,000 times worse, being so light.",
+  },
+].map(Object.freeze));
+const levelOf = (id) => LEVELS.find((l) => l.id === id) ?? LEVELS[0];
+
+/** What share of the best rate earns the second star and the third. The first is for making it at all. */
+const STARS = [0.3, 0.9];
+const starsFor = (share) => (share > 0 ? 1 + STARS.filter((s) => share >= s).length : 0);
+
+const known = new Map();
+/** The rate of a reaction with all its diagrams: in pb at an energy, over the angles where it has a bound, or in GeV for a decay. */
+function rateOf(ins, outs, E = null) {
+  const name = `${ins} ${outs} ${E}`;
+  if (!known.has(name)) {
+    const it = reactionOf(ins, outs);
+    let v = 0;
+    if (it.diagrams.length) {
+      if (ins.length === 1) v = total(width(it, fitting(it, kindOf(ins[0]).mass, running)));
+      else if (E > threshold(it)) v = total(crossSection(it, E, fitting(it, E, running), { cut: peaked(it, E) ? CUT : 1 }));
+    }
+    if (known.size > 20000) known.clear();
+    known.set(name, max0(v));
+  }
+  return known.get(name);
+}
+const max0 = (v) => (v > 0 ? v : 0);
+const shareOf = (level, rate) => rate / level.best[3];
+
+const isIt = (level, code) => kindOf(code).id === level.make;
+const hits = (level, outs) => outs.filter((c) => isIt(level, c)).length >= (level.twice ? 2 : 1);
+
+/** The board that a level starts with: only what goes in. */
+const startOf = (level, beam) => boardFor({ ins: level.from[beam], outs: [] });
+/** Lets a loose line be the particle that is asked for, if one can be. What a hand has settled stays. */
+function aim(board, level) {
+  const got = solve(board);
+  if (!got || !FERMIONS.includes(level.make)) return board;
+  const open = loose(board).filter(([id]) => id in got);
+  if (open.some(([id, i]) => isIt(level, got[id][i]))) return board;
+  for (const [id, i] of open) {
+    const now = got[id][i];
+    if (kindOf(now).spin !== 1 / 2 || board.pins[`${id}:${i}`]) continue;
+    const next = { ...board, pins: { ...board.pins, [`${id}:${i}`]: now.endsWith("~") ? anti(level.make) : level.make } };
+    if (solve(next)) return next;
+  }
+  return board;
+}
+/** What a new vertex takes hold of in a level: whatever is near, as in the sandbox, unless a single other line would make what is asked for. */
+function dock(board, id, size, level) {
+  const near = reachOut(board, id, size);
+  const best = { ...near, board: aim(near.board, level) };
+  if (standing(best.board, level).state === "made") return best;
+  const legs = vertexOf(board.vertices.find((v) => v.id === id).kind).legs;
+  for (const end of loose(board)) {
+    if (end[0] === id) continue;
+    for (let i = 0; i < legs.length; i++) {
+      const out = join(board, end, [id, i]).board;
+      const next = out && aim(out, level);
+      if (next && standing(next, level).state === "made") return { board: next, joined: 1, why: null };
+    }
+  }
+  return best;
+}
+const order = (code) => PARTICLES.indexOf(kindOf(code)) + (code.endsWith("~") || code === "W+" ? 100 : 0); // matter first
+/**
+ * How a board stands in a level: { state, ins, outs, reaction, name }. `state` is "empty", "open" while something on the left has nowhere to go, "pieces", "loop", "one" for
+ * two that only become one, "many", "other" if what is asked for is not there, or "made". Every loose line goes out.
+ */
+function standing(board, level) {
+  if (!board.vertices.length) return { state: "empty" };
+  const is = read(board);
+  if (is.why === "pieces") return { state: "pieces" };
+  if (!is.complete) return { state: "open" };
+  if (is.why === "loop") return { state: "loop" };
+  const { ins, outs } = is;
+  const it = { ins, outs, name: written(ins, [...outs].sort((a, b) => order(a) - order(b))) };
+  if (outs.length === 1) return { ...it, state: "one" };
+  if (outs.length > (ins.length === 1 ? 3 : 2)) return { ...it, state: "many" };
+  return { ...it, state: hits(level, outs) ? "made" : "other", index: is.index, reaction: is.reaction };
+}
+/** The board with its loose lines drawn out to the right side, in the order of `heights`: { "v1:2": y }. The lines that this adds come after the board's own. */
+function drawnOut(board, heights = {}) {
+  const got = solve(board);
+  const open = loose(board).sort((a, b) => (heights[a.join(":")] ?? 0) - (heights[b.join(":")] ?? 0));
+  return {
+    ...board, ports: [...board.ports, ...open.map(([id, i], n) => ({ id: `q${n}`, code: anti(got[id][i]), out: true }))],
+    joins: [...board.joins, ...open.map((end, n) => [end, [`q${n}`, 0]])],
+  };
+}
+return { LEVELS, levelOf, STARS, starsFor, rateOf, shareOf, hits, startOf, aim, dock, standing, drawnOut };
 })();
 
 // demos/parts/diagram-picture.js
@@ -38177,13 +38353,14 @@ return { lettered, geometry, under, formula, letters, drawBoard, drawKey, drawVe
 
 // demos/parts/standard-model-view.js
 const m_demos_parts_standard_model_view_js = (() => {
-// The four pictures of the Standard Model lab, and what a hand can do on them. What they show is worked out in demos/standard-model.js.
+// The pictures of the Standard Model lab, and what a hand can do on them. What they show is worked out in demos/standard-model.js.
 
 const { css, phaseColour } = m_demos_kit_colour_js;
 const { axes, decades, even, legend, power, ratios } = m_demos_kit_axes_js;
 const { SANS, disc, polyline } = m_demos_kit_draw_js;
 const { FERMIONS, PARTICLES, SECTORS, VERTICES, charges, kindOf, vertexOf } = m_demos_parts_standard_model_js;
 const { moved, reachOut } = m_demos_parts_feynman_sandbox_js;
+const { dock, levelOf } = m_demos_parts_diagram_levels_js;
 const { drawBoard, drawVertex, formula, geometry, lettered, letters, sidesOf, under } = m_demos_parts_diagram_picture_js;
 
 const { PI, abs, ceil, floor, hypot, log10, max, min } = Math;
@@ -38223,22 +38400,23 @@ const room = ({ w, h, head = 0, room: low = 0 }) => [0, (head || 0) + 6, w, h - 
 /** Where things stand in the sandbox: the diagrams found along the top, the board, and the tray of vertices along the bottom. */
 function sandboxPlaces(state) {
   const [x, y, w, h] = room(state);
-  const { slots } = state.frame;
+  const { slots, parts, level } = state.frame;
   const small = h < 280; // on a slide
-  const across = small || w >= 830 ? 19 : w >= 430 ? 10 : 7;
-  const rows = ceil(VERTICES.length / across);
-  const cell = [(w - 16) / across, small ? 24 : min(48, max(34, (0.34 * h) / rows))];
-  const tray = [x + 8, y + h - rows * cell[1], w - 16, rows * cell[1]];
-  const shelf = slots && !small ? min(64, 0.17 * h) : 0;
+  const kinds = parts ?? VERTICES.map((v) => v.id);
+  const across = min(kinds.length, small || w >= 830 ? 19 : w >= 430 ? 10 : 7);
+  const rows = ceil(kinds.length / across);
+  const cell = [min((w - 16) / across, 110), small ? 24 : min(48, max(34, (0.34 * h) / rows))];
+  const tray = [x + (w - across * cell[0]) / 2, y + h - rows * cell[1], across * cell[0], rows * cell[1]];
+  const shelf = (slots || level) && !small ? min(64, 0.17 * h) : 0;
   const wide = slots ? min((w - 16) / slots, 1.55 * shelf + 8) : 0;
   const board = [x + 8, y + (shelf ? shelf + 8 : 0), w - 16, h - (shelf ? shelf + 8 : 0) - tray[3] - (small ? 6 : 14)];
-  return { across, rows, cell, tray, shelf: [x + (w - slots * wide) / 2, y, slots * wide, shelf], wide, board };
+  const foot = level ? (small ? 28 : 46) : 0; // for the score of a level
+  return { kinds, across, rows, cell, tray, shelf: [x + (w - slots * wide) / 2, y, slots * wide, shelf], wide, board, field: [board[0], board[1] + 10, board[2], board[3] - 20 - foot] };
 }
-const inner = ([x, y, w, h]) => [x, y + 10, w, h - 20];
-const cellAt = (p, { tray, cell, across }) => {
+const cellAt = (p, { kinds, tray, cell, across }) => {
   if (!inside(p, tray)) return null;
   const i = floor((p.y - tray[1]) / cell[1]) * across + min(floor((p.x - tray[0]) / cell[0]), across - 1);
-  return VERTICES[i]?.id ?? null;
+  return kinds[i] ?? null;
 };
 /** A point of the picture as a place on the board. */
 const placeOn = (p, [x, y, w, h]) => ({ x: clamp((p.x - x - 34) / (w - 68)), y: clamp((p.y - y) / h) });
@@ -38247,6 +38425,7 @@ function sandbox(c, state) {
   const { frame, theme, t, keep, hands, still } = state;
   const it = sandboxPlaces(state);
   const phase = still ? 0.2 : t * 0.7;
+  if (frame.level && it.shelf[3]) heading(c, state, it);
   // The diagrams of this reaction, found or still to find
   for (let i = 0; i < frame.slots && it.shelf[3]; i++) {
     const [x, y, , h] = it.shelf;
@@ -38264,28 +38443,35 @@ function sandbox(c, state) {
   c.strokeStyle = theme.line;
   c.lineWidth = 1;
   c.strokeRect(bx, by, bw, bh);
-  words(c, "time →", bx + bw / 2, by + bh - 7, theme.rule, { size: 11, align: "center" });
+  if (frame.state !== "made") words(c, "time →", bx + bw / 2, by + bh - 7, theme.rule, { size: 11, align: "center" });
   const hold = hands ? keep.hold : null;
-  let board = frame.board;
+  let board = frame.shown ?? frame.board;
   let offered = 0;
   if (hold?.offer) {
     board = hold.offer.board;
     offered = hold.offer.joined;
   }
-  const geo = geometry(board, inner(it.board));
+  const geo = geometry(board, it.field);
   const glow = frame.done ? ease(min((t - frame.done.at) / 0.25, 1)) : 0;
   drawBoard(c, geo, theme, { phase, offered, sides: hold?.offer ? sidesOf(geo) : frame.sides, colour: glow > 0.5 ? theme.strong : theme.ink });
   if (glow) for (const v of board.vertices) disc(c, ...geo.at[v.id], 4.5 + 9 * glow, null, theme.veil(0.8 * (1 - glow) + 0.15), 2);
   if (hold?.end) {
     const from = geo.ends.find((e) => e.end.join() === hold.end.join());
-    if (from) polyline(c, [from.tip, [hold.x, hold.y]], theme.strong, 1.5, [4, 4]);
+    if (from ?? geo.at[hold.end[0]]) polyline(c, [from?.tip ?? geo.at[hold.end[0]], [hold.x, hold.y]], theme.strong, 1.5, [4, 4]);
     disc(c, hold.x, hold.y, 6, null, theme.strong, 1.5);
   }
   if (!board.vertices.length && !hold) {
-    const [mx, my] = [bx + bw / 2, by + bh / 2];
-    words(c, frame.slots ? "Drag a vertex up here, to where the lines should meet" : "Drag vertices up here and join their ends", mx, my, theme.soft, { size: 14, align: "center" });
+    const [mx, my] = [bx + bw / 2, it.field[1] + it.field[3] / 2];
+    words(c, frame.slots || frame.level ? "Drag a vertex up here, to where the lines should meet" : "Drag vertices up here and join their ends", mx, my, theme.soft, { size: 14, align: "center" });
   }
-  if (frame.note && !frame.done) {
+  if (frame.level && frame.state === "made") score(c, state, it);
+  else if (frame.level && !frame.shown) { // what is to come out, where it will
+    const [x, y] = [bx + bw - 26, it.field[1] + it.field[3] / 2];
+    words(c, "make", x, y - 16, theme.soft, { size: 11, align: "center" });
+    lettered(c, letters(frame.target), x, y + 2, { size: 19, colour: theme.soft });
+    if (frame.twice) lettered(c, letters(frame.target), x, y + 24, { size: 19, colour: theme.soft });
+  }
+  if (frame.note && !(frame.done && !frame.level)) {
     c.fillStyle = theme.sheer(0.75);
     lines(c, frame.note, bx + 12, by + 18, bw - 24, theme.strong, { size: 13, most: 3 });
   }
@@ -38295,7 +38481,7 @@ function sandbox(c, state) {
     if (u < 1) drawVertex(c, frame.fly.kind, [bx + 34 + frame.fly.x * (bw - 68) + u * (cell[0] + it.cell[0] / 2 - bx - 34 - frame.fly.x * (bw - 68)), by + frame.fly.y * bh + u * (cell[1] + it.cell[1] / 2 - by - frame.fly.y * bh)], 34 - 16 * u, theme, { size: 0.8, colour: theme.soft });
   }
   // The tray
-  VERTICES.forEach((v) => {
+  it.kinds.map(vertexOf).forEach((v) => {
     const [x, y] = trayCell(v.id, it);
     const on = hold?.kind === v.id;
     c.strokeStyle = on ? theme.strong : theme.line;
@@ -38307,8 +38493,103 @@ function sandbox(c, state) {
     if (high) words(c, v.name, x + it.cell[0] / 2, y + it.cell[1] - 6, theme.soft, { size: 9.5, align: "center" });
   });
 }
-const trayCell = (id, { tray, cell, across }) => {
-  const i = VERTICES.findIndex((v) => v.id === id);
+/** A star of five points about a middle. */
+function star(c, x, y, r, theme, on) {
+  c.beginPath();
+  for (let i = 0; i < 10; i++) {
+    const [a, l] = [(i * PI) / 5 - PI / 2, i % 2 ? 0.45 * r : r];
+    c[i ? "lineTo" : "moveTo"](x + l * Math.cos(a), y + l * Math.sin(a));
+  }
+  c.closePath();
+  if (on) {
+    c.fillStyle = theme.strong;
+    c.fill();
+  }
+  c.strokeStyle = on ? theme.strong : theme.rule;
+  c.lineWidth = 1.1;
+  c.stroke();
+}
+/** Where the choices of what to collide stand in a level. */
+function beamPlaces(state) {
+  const { shelf: [, y, , high] } = sandboxPlaces(state);
+  const { beams } = state.frame;
+  if (!high) return [];
+  const [x, , w] = room(state);
+  const each = min((w - 16) / beams.length, 104);
+  return beams.map((_, i) => [x + 8 + i * each, y + 24, each - 6, high - 24]);
+}
+/** Above the board of a level: its name, its stars, and what may go in. */
+function heading(c, state, { shelf: [, y] }) {
+  const { frame, theme, w } = state;
+  words(c, `${frame.level.index}. ${frame.level.name}`, 9, y + 12, theme.ink, { size: 14, bold: true });
+  const best = max(frame.stars, frame.won?.stars ?? 0);
+  for (let i = 0; i < 3; i++) star(c, w - 60 + i * 21, y + 8, 8, theme, i < best);
+  beamPlaces(state).forEach(([a, b, wide, high], i) => {
+    const on = i === frame.beam;
+    c.strokeStyle = on ? theme.strong : theme.line;
+    c.lineWidth = on ? 1.8 : 1;
+    c.strokeRect(a, b, wide, high);
+    const names = frame.beams[i];
+    names.forEach((code, k) => lettered(c, letters(code), a + wide / 2 + (k - (names.length - 1) / 2) * 32, b + high / 2 + 1, { size: 17, colour: on ? theme.strong : theme.soft }));
+  });
+}
+/** The small picture of a level: the rates seen so far, against the energy or, for what falls apart, one bar each. The dashed lines are where the stars are. */
+function climb(c, { frame, params, w, h, theme, level, text }) {
+  const best = level.best[3];
+  const { trace, name, state } = frame;
+  if (!level.span) {
+    const rows = trace.map(([n, seen]) => [n, seen[0][1]]).sort((a, b) => b[1] - a[1]).slice(0, 5);
+    if (!rows.length) return words(c, "What you try is kept here.", w / 2, h / 2, theme.soft, { align: "center" });
+    const each = min((h - 8) / rows.length, 30);
+    rows.forEach(([n, v], i) => {
+      const y = 4 + i * each;
+      const on = n === name && state === "made";
+      words(c, n, 10, y + 12, on ? theme.strong : theme.soft, { size: 11 });
+      words(c, text(v), w - 10, y + 12, on ? theme.strong : theme.soft, { size: 11, align: "right" });
+      c.fillStyle = on ? theme.strong : theme.bar;
+      c.fillRect(10, y + 17, max((w - 20) * (1 + log10(max(v / best, 1e-19)) / 19), 2), 4);
+    });
+    return undefined;
+  }
+  const [from, to] = level.span;
+  const low = level.id === "needle" ? 0.5 : 1e-4;
+  const X = (E) => 10 + (log10(E / from) / log10(to / from)) * (w - 20);
+  const Y = (v) => min(h - 16 - (log10(max(v / best, 1e-30) / low) / log10(1.5 / low)) * (h - 22), h - 16);
+  polyline(c, [[10, h - 16], [w - 10, h - 16]], theme.rule, 1);
+  frame.steps.forEach((s, i) => {
+    if (s < low) return;
+    polyline(c, [[10, Y(s * best)], [w - 10 - 13 * (i + 2), Y(s * best)]], theme.line, 1, [3, 4]);
+    for (let k = 0; k < i + 2; k++) star(c, w - 14 - 12 * k, Y(s * best), 4.5, theme, state === "made" && frame.stars >= i + 2);
+  });
+  for (const [n, seen] of trace) {
+    const now = n === name && state === "made";
+    const points = seen.filter(([, v]) => v / best > 0.3 * low).map(([E, v]) => [X(E), Y(v)]);
+    if (points.length > 1) polyline(c, points, now ? theme.strong : theme.bar, now ? 2 : 1.2);
+    else if (points.length) disc(c, ...points[0], 2, now ? theme.strong : theme.bar);
+  }
+  const E = min(max(params.tune, from), to);
+  polyline(c, [[X(E), 4], [X(E), h - 16]], theme.soft, 1, [2, 4]);
+  if (state === "made" && frame.rate) disc(c, X(E), Y(frame.rate), 4, theme.strong);
+  const name1 = (v) => (v < 0.1 ? `${+(1000 * v).toPrecision(3)} MeV` : `${+v.toPrecision(4)} GeV`);
+  words(c, name1(from), 10, h - 3, theme.soft, { size: 10 });
+  words(c, name1(to), w - 10, h - 3, theme.soft, { size: 10, align: "right" });
+  if (!trace.length) words(c, "The rates that you find are kept here.", w / 2, h / 2, theme.soft, { align: "center" });
+  return undefined;
+}
+/** Along the foot of a level's board: the rate, and how far that is from the best there is. */
+function score(c, state, { board: [x, y, w, h], shelf }) {
+  const { frame, theme } = state;
+  const [a, b, wide] = [x + 14, y + h - (shelf[3] ? 30 : 11), w - 28];
+  words(c, frame.read, a, b - 9, theme.strong, { size: 15, bold: true });
+  if (frame.rate) words(c, `${frame.share >= 0.995 ? "the best there is" : `${frame.share < 0.001 ? "less than 0.1" : +(100 * frame.share).toPrecision(2)}% of the best`}`, a + wide, b - 9, theme.soft, { align: "right" });
+  c.fillStyle = theme.line;
+  c.fillRect(a, b, wide, 6);
+  c.fillStyle = theme.strong;
+  c.fillRect(a, b, wide * clamp(frame.share), 6);
+  if (shelf[3]) [0, ...frame.steps].forEach((s, i) => star(c, a + max(wide * s, 6), b + 17, 5, theme, frame.stars > i));
+}
+const trayCell = (id, { kinds, tray, cell, across }) => {
+  const i = kinds.indexOf(id);
   return [tray[0] + (i % across) * cell[0], tray[1] + floor(i / across) * cell[1]];
 };
 
@@ -38634,10 +38915,16 @@ function masses(c, { params, w, h, theme }) {
 // --- all of them ----------------------------------------------------------------------------------------------------------------
 /** The large picture. `state.plot(c, box, theme)` draws the chart of the second view. */
 function draw(c, state) {
-  ({ sandbox, processes, vertices, particles })[state.params.view](c, state);
+  ({ sandbox, levels: sandbox, processes, vertices, particles })[state.params.view](c, state);
 }
 
 const press = {
+  levels(p, state, view) {
+    const beam = beamPlaces(state).findIndex((box) => inside(p, box));
+    if (beam < 0) return press.sandbox(p, state, view);
+    if (beam !== state.frame.beam) view.act("feed", beam);
+    return true;
+  },
   sandbox(p, state, view) {
     const it = sandboxPlaces(state);
     if (!state.frame.mine) view.act("take");
@@ -38647,10 +38934,15 @@ const press = {
       return true;
     }
     if (!inside(p, it.board)) return false;
-    if (state.frame.done) view.act("next");
+    if (state.frame.done && !state.frame.level) view.act("next");
     if (!state.frame.mine) return true;
-    const what = under(geometry(state.frame.board, inner(it.board)), p.x, p.y, p.touch ? 26 : 16);
+    const what = under(geometry(state.frame.shown ?? state.frame.board, it.field), p.x, p.y, p.touch ? 26 : 16);
     if (!what) return p.touch ? "loose" : false;
+    const out = what.line === undefined ? null : state.frame.shown?.joins[what.line]?.find(([id]) => id.startsWith("q"));
+    if (out) { // a line that a level drew out to the side is loose in truth
+      what.end = state.frame.shown.joins[what.line].find((e) => e !== out);
+      delete what.line;
+    }
     state.keep.hold = { ...what, x: p.x, y: p.y, x0: p.x, y0: p.y };
     return true;
   },
@@ -38687,11 +38979,14 @@ const hand = {
     if (!hold) return false;
     Object.assign(hold, { x: p.x, y: p.y, went: hold.went || hypot(p.x - (hold.x0 ?? p.x), p.y - (hold.y0 ?? p.y)) > 5 || Boolean(hold.kind) });
     const it = sandboxPlaces(state);
-    const size = [it.board[2] - 68, it.board[3] - 20];
+    const size = [it.board[2] - 68, it.field[3]];
     const { board } = state.frame;
-    const spot = placeOn(p, inner(it.board));
+    const spot = placeOn(p, it.field);
     hold.offer = null;
-    if (hold.kind && inside(p, it.board)) hold.offer = reachOut({ ...board, vertices: [...board.vertices, { id: "new", kind: hold.kind, ...spot }] }, "new", size);
+    if (hold.kind && inside(p, it.board)) {
+      const next = { ...board, vertices: [...board.vertices, { id: "new", kind: hold.kind, ...spot }] };
+      hold.offer = state.frame.level ? dock(next, "new", size, levelOf(state.frame.level.id)) : reachOut(next, "new", size);
+    }
     else if (hold.vertex && hold.went) hold.offer = { board: moved(board, hold.vertex, spot.x, spot.y), joined: 0 };
     return true;
   },
@@ -38700,8 +38995,8 @@ const hand = {
     state.keep.hold = null;
     if (!hold) return false;
     const it = sandboxPlaces(state);
-    const size = [it.board[2] - 68, it.board[3] - 20];
-    const spot = placeOn(p, inner(it.board));
+    const size = [it.board[2] - 68, it.field[3]];
+    const spot = placeOn(p, it.field);
     const home = inside(p, it.board);
     if (hold.kind) {
       if (home) view.act("put", hold.kind, spot.x, spot.y, size);
@@ -38711,7 +39006,7 @@ const hand = {
     } else if (hold.end) {
       if (!hold.went) view.act("turn", hold.end);
       else {
-        const geo = geometry(state.frame.board, inner(it.board));
+        const geo = geometry(state.frame.board, it.field);
         const others = { ...geo, ends: geo.ends.filter((e) => e.end.join() !== hold.end.join()), board: { ...geo.board, vertices: geo.board.vertices.filter((v) => v.id !== hold.end[0]) }, lines: [] };
         const what = under(others, p.x, p.y, p.touch ? 34 : 24);
         if (what) view.act("join", hold.end, what.end ?? what.vertex);
@@ -38723,12 +39018,12 @@ const hand = {
     state.keep.hold = null;
   },
   key(name, state, view) {
-    if (state.params.view !== "sandbox" || (name !== "Backspace" && name !== "Delete")) return false;
+    if (!["sandbox", "levels"].includes(state.params.view) || (name !== "Backspace" && name !== "Delete")) return false;
     view.act("back");
     return true;
   },
 };
-return { sandboxPlaces, processPlaces, chain, smooth, chart, galleryPlaces, tablePlaces, meets, massOf, ofParticle, stampPlaces, NAMES, masses, draw, hand };
+return { sandboxPlaces, beamPlaces, climb, processPlaces, chain, smooth, chart, galleryPlaces, tablePlaces, meets, massOf, ofParticle, stampPlaces, NAMES, masses, draw, hand };
 })();
 
 // demos/standard-model.js
@@ -38745,8 +39040,9 @@ const { CUT, crossSection, fitting, peaked, reactionOf, squared, collide, thresh
 const { DECAYS, MEASURED, MOMENT, alphaAt, running } = m_demos_parts_rates_js;
 const { GOALS, boardFor, counts, cut, goalOf, join, laidOut, moved, reachOut, read, solve, turn, without } = m_demos_parts_feynman_sandbox_js;
 const { OPAL, PROCESSES, REACTIONS, SHARES, arrowsOf, byAngle, cardsOf, chargeCurve, curves, goalArrows, lightArrows, lightCurve, momentGaps, moment, namesIn, namesOf, rate, ratio, ratioCurves, shareCurves, shifts, titleOf } = m_demos_parts_collisions_js;
+const { LEVELS, STARS, aim, dock, drawnOut, levelOf, rateOf, shareOf, standing, starsFor, startOf } = m_demos_parts_diagram_levels_js;
 const { drawKey, geometry, sidesOf } = m_demos_parts_diagram_picture_js;
-const { NAMES, chain, chart, draw, hand, masses, massOf, ofParticle, smooth } = m_demos_parts_standard_model_view_js;
+const { NAMES, chain, chart, climb, draw, hand, masses, massOf, ofParticle, smooth } = m_demos_parts_standard_model_view_js;
 
 const { PI, abs, hypot, max, min } = Math;
 const HBAR = 6.582119569e-25; // GeV s
@@ -38759,7 +39055,8 @@ const unit = (v, list) => {
 const amount = (pb) => (abs(pb) >= 1e-9 ? unit(pb, [[1e12, "barn"], [1e9, "mb"], [1e6, "µb"], [1e3, "nb"], [1, "pb"], [1e-3, "fb"], [1e-6, "ab"], [1e-9, "zb"]]) : pb ? "less than 10⁻⁹ pb" : "0");
 const capital = (words) => (/^[a-z]{2}/.test(words) ? words[0].toUpperCase() + words.slice(1) : words);
 const energy = (E) => unit(E, [[1e3, "TeV"], [1, "GeV"], [1e-3, "MeV"], [1e-6, "keV"]]);
-const lasting = (s) => (s < 1e-15 ? `${(s * 1e25).toPrecision(2)} × 10⁻²⁵ s` : unit(s, [[1, "s"], [1e-3, "ms"], [1e-6, "µs"], [1e-9, "ns"], [1e-12, "ps"], [1e-15, "fs"]]));
+const raised = (n) => [...String(n)].map((d) => "⁰¹²³⁴⁵⁶⁷⁸⁹"[d] ?? "⁻").join("");
+const lasting = (s) => (s < 1e-15 ? `${s.toExponential(1).split("e")[0]} × 10${raised(Math.floor(Math.log10(s)))} s` : unit(s, [[1, "s"], [1e-3, "ms"], [1e-6, "µs"], [1e-9, "ns"], [1e-12, "ps"], [1e-15, "fs"]]));
 const percent = (v) => (v === 0 ? "nothing" : v < 1e-4 ? "less than 0.01%" : v < 0.1 ? `${(100 * v).toPrecision(2)}%` : v < 10 ? `${Math.round(100 * v)}%` : `${three(v)} times as much`);
 const list = (names) => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
 
@@ -38816,11 +39113,18 @@ const lasts = (board) => board.vertices.length * PER.come + PER.stay;
 
 class Model {
   t = 0;
+  won = {}; // the best of each level: { stars, share, name, E }
   constructor(params) {
     this.params = params;
     this.#open();
   }
   #open() {
+    this.level = this.params.view === "levels" ? levelOf(this.params.level) : null;
+    if (this.level) {
+      Object.assign(this, { goal: null, mine: true, beam: 0, board: startOf(this.level, 0), trace: new Map(), found: [], given: [], past: [], note: "", fly: null, done: null, script: null, next: 1, size: NOMINAL });
+      this.#weigh();
+      return;
+    }
     this.goal = goalOf(this.params.goal);
     this.reaction = reactionOf((this.goal ?? FREE).ins, (this.goal ?? FREE).outs);
     this.boards = this.reaction.diagrams.map((_, i) => laidOut(this.reaction, i));
@@ -38828,11 +39132,17 @@ class Model {
   }
   set(params, changed = []) {
     this.params = params;
-    if (changed.includes("goal")) this.#open();
+    const { level } = this;
+    if (changed.includes("goal") || changed.includes("level") || (changed.includes("view") && Boolean(level) !== (params.view === "levels"))) this.#open();
+    else if (level && changed.includes("tune")) this.#weigh();
     return true;
   }
   seek(t) {
     this.t = t;
+    if (this.level) {
+      if (this.script && t - this.script.at > lasts(this.script.board) + 1) Object.assign(this, { script: null, note: "That is one that does it. Now you." });
+      return;
+    }
     if (this.done && t - this.done.at > 1.8) this.nextOne();
     if (this.script && t - this.script.at > lasts(this.boards[this.script.index])) {
       this.given.push(this.script.index);
@@ -38851,6 +39161,7 @@ class Model {
   #turnTo(board, note = "") {
     this.past.push(this.board);
     Object.assign(this, { board, note });
+    if (this.level) this.#weigh();
     if (!this.goal) return;
     const is = read(board);
     if (!is.complete) return;
@@ -38864,6 +39175,56 @@ class Model {
       this.done = { index: is.index, at: this.t };
     } else this.note = "You have this one already. Move its vertices about as you like: it stays the same diagram.";
   }
+  /** What the board of a level comes to: how it stands, its rate at this energy, and the stars for that. */
+  #weigh() {
+    const { level } = this;
+    const before = this.is?.state === "made" ? this.is.name : null;
+    this.is = standing(this.board, level);
+    if (this.is.state !== "made") {
+      this.done = null;
+      return;
+    }
+    const { ins, outs, name } = this.is;
+    if (name !== before) this.done = { at: this.t };
+    const E = level.span ? min(max(this.params.tune, level.span[0]), level.span[1]) : null;
+    const at = (e) => rateOf(ins, outs, e);
+    const rate = at(E);
+    const seen = this.trace.get(name) ?? new Map();
+    if (E === null) seen.set(0, rate);
+    else {
+      // What lies between the last energy and this one has been swept over, so it shows too.
+      const from = seen.size && name === before ? this.E : E;
+      const n = min(Math.ceil((60 * abs(Math.log(E / from))) / Math.log(level.span[1] / level.span[0])), 60);
+      for (let i = 0; i <= n; i++) {
+        const e = i === n ? E : from * (E / from) ** (i / n);
+        seen.set(e, at(e));
+      }
+    }
+    this.trace.set(name, seen);
+    this.E = E;
+    const share = shareOf(level, rate);
+    const stars = starsFor(share);
+    Object.assign(this.is, { rate, share, stars, E });
+    if (rate > 0 && !(share <= this.won[level.id]?.share)) this.won = { ...this.won, [level.id]: { stars, share, name, E } };
+  }
+  /** Something else comes in. The diagram stays if it can. */
+  feed(i) {
+    if (!this.level?.from[i] || i === this.beam) return;
+    const { ports } = startOf(this.level, i);
+    const kept = { ...this.board, ports };
+    const same = ports.length === this.board.ports.length;
+    const free = { ...kept, pins: {} };
+    const board = same && this.board.vertices.length && solve(kept) ? kept : same && this.board.vertices.length && solve(free) ? aim(free, this.level) : startOf(this.level, i);
+    Object.assign(this, { beam: i, past: [], script: null });
+    this.#turnTo(board, this.board.vertices.length && !board.vertices.length ? "These two cannot go in there, so the board is empty again." : "");
+    this.past = [];
+  }
+  recall(won) {
+    this.won = { ...Object.fromEntries(Object.entries(won).filter(([id]) => LEVELS.some((l) => l.id === id))), ...this.won };
+  }
+  forget() {
+    this.won = {};
+  }
   nextOne() {
     Object.assign(this, { done: null, board: boardFor(this.goal), past: [], note: "" });
   }
@@ -38871,7 +39232,8 @@ class Model {
     this.take();
     this.size = size;
     const id = `v${this.next++}`;
-    const out = reachOut({ ...this.board, vertices: [...this.board.vertices, { id, kind, x, y }] }, id, size);
+    const next = { ...this.board, vertices: [...this.board.vertices, { id, kind, x, y }] };
+    const out = this.level ? dock(next, id, size, this.level) : reachOut(next, id, size);
     if (out.why) Object.assign(this, { note: out.why, fly: { kind, x, y, at: this.t } });
     else this.#turnTo(out.board);
   }
@@ -38879,7 +39241,7 @@ class Model {
     this.size = size;
     const alone = !this.board.joins.some((j) => j.some(([other]) => other === id));
     const board = moved(this.board, id, x, y);
-    this.#turnTo(alone ? reachOut(board, id, size).board : board, this.note);
+    this.#turnTo(alone ? reachOut(board, id, size).board : board, this.level ? "" : this.note);
   }
   remove(id) {
     this.#turnTo(without(this.board, id));
@@ -38889,7 +39251,7 @@ class Model {
     const ends = typeof to === "string" ? vertexOf(this.board.vertices.find((v) => v.id === to).kind).legs.map((_, i) => [to, i]).filter((e) => !this.board.joins.some((j) => j.some((o) => o.join() === e.join()))) : [to];
     const tries = ends.map((e) => join(this.board, end, e));
     const good = tries.find((o) => o.board);
-    if (good) this.#turnTo(good.board);
+    if (good) this.#turnTo(this.level ? aim(good.board, this.level) : good.board);
     else this.note = tries[0]?.why ?? "That vertex has no line left.";
   }
   cut(n) {
@@ -38899,13 +39261,24 @@ class Model {
     if (!this.goal) this.#turnTo(turn(this.board, end));
   }
   back() {
-    if (this.past.length) Object.assign(this, { board: this.past.pop(), note: "", done: null });
+    if (!this.past.length) return;
+    Object.assign(this, { board: this.past.pop(), note: "", done: null });
+    if (this.level) this.#weigh();
   }
   clear() {
     this.take();
-    this.#turnTo(boardFor(this.goal));
+    this.#turnTo(this.level ? startOf(this.level, this.beam) : boardFor(this.goal));
   }
   show() {
+    if (this.level) {
+      const { from, best: [ins, outs], parts } = this.level;
+      const reaction = reactionOf(ins, outs);
+      const index = reaction.diagrams.findIndex((d) => !parts || d.vertices.every((v) => parts.includes(v)));
+      this.feed(from.findIndex((b) => b.join() === ins.join()));
+      this.clear();
+      Object.assign(this, { script: { board: laidOut(reaction, index), at: this.t }, note: "", past: [] });
+      return;
+    }
     this.take();
     const left = this.boards.findIndex((_, i) => !this.found.includes(i) && !this.given.includes(i));
     if (left < 0 || !this.goal) return;
@@ -38938,14 +39311,31 @@ class Model {
       mine: this.mine, note: this.mine ? this.note : "", fly: this.fly, showing: Boolean(this.script), back: this.past.length > 0,
     };
   }
+  #level() {
+    const { level, board, is, beam } = this;
+    const i = LEVELS.indexOf(level);
+    const ready = is.outs && is.state !== "one";
+    let shown = null;
+    if (this.script) shown = assembling(this.script.board, this.t - this.script.at);
+    else if (ready) shown = drawnOut(board, Object.fromEntries(geometry(board, [0, 0, this.size[0] + 68, this.size[1]]).ends.map((e) => [e.end.join(":"), e.tip[1]])));
+    const { state, rate = 0, share = 0, stars = 0, ins, outs, name = null, index = null, E = null } = is;
+    return {
+      level: { index: i + 1, id: level.id, name: level.name }, target: level.make === "W" ? "W+" : level.make, twice: Boolean(level.twice), beams: level.from, beam, parts: level.parts, steps: STARS, slots: 0, stamps: [], found: [], given: [],
+      board, shown, sides: null, state: this.script ? "shown" : state, ins, outs, name, index, E, rate, share, stars, read: rate ? rateIn(level, rate) : "Not enough energy",
+      won: this.won[level.id] ?? null, all: this.won, trace: [...this.trace].map(([n, seen]) => [n, [...seen].sort((a, b) => a[0] - b[0])]),
+      mine: true, note: this.note, fly: this.fly, done: this.done, showing: Boolean(this.script), back: this.past.length > 0,
+    };
+  }
   frame() {
     const { view, vertex, matter } = this.params;
+    if (view === "levels") return this.#level();
     if (view === "sandbox") return this.#sandbox();
     if (view === "processes") return process(this.params);
     if (view === "vertices") return { line: lineOf(vertex, matter) };
     return {};
   }
 }
+const rateIn = (level, v) => (level.span ? amount(v) : `once in ${lasting(HBAR / v)}`);
 /** The lines of a vertex, with a kind of matter in it if it takes that. */
 const lineOf = (id, matter) => vertexOf(id).lines.find((l) => l[0] === matter) ?? vertexOf(id).lines.find((l) => l.some((c) => kindOf(c).id === matter)) ?? vertexOf(id).lines.find((l) => l[0] === "e" || l[0] === "u") ?? vertexOf(id).lines[0];
 
@@ -39064,6 +39454,7 @@ function shareChart(c, box, theme, x, on) {
 
 /** The smaller picture under the large one. */
 function second(c, { frame, params, w, h, theme }) {
+  if (params.view === "levels") return climb(c, { frame, params, w, h, theme, level: levelOf(params.level), text: (v) => rateIn(levelOf(params.level), v) });
   if (params.view === "particles") return masses(c, { params, w, h, theme });
   if (params.view === "vertices" || (params.view === "sandbox" && !frame.found.length)) return drawKey(c, w, h, theme);
   if (params.view === "sandbox") {
@@ -39201,6 +39592,87 @@ function tellFree(f, key) {
   };
 }
 
+function tellLevel(f, p) {
+  const level = levelOf(p.level);
+  const { state, ins, outs, name, rate, share, stars } = f;
+  const target = nameOf(f.target);
+  const key = level.span ? "Press what should go in, above the board, and drag vertices from the tray. Whatever is loose in the end comes out on the right: press such a line to make it another particle. The energy is the slider. The small chart keeps the rates that you have seen." : "Press what should fall apart, above the board, and drag vertices from the tray. Whatever is loose in the end comes out on the right: press such a line to make it another particle. The small chart keeps the rates that you have seen.";
+  let story;
+  if (f.note) story = f.note;
+  else if (f.showing) story = "Watch where the vertices go. The stars are only for your own.";
+  else if (state === "empty") story = level.ask;
+  else if (state === "open") story = "What comes in on the left still has to meet something.";
+  else if (state === "pieces") story = "These pieces do not hang together yet. Pull a loose end of one to the other.";
+  else if (state === "loop") story = "Right at every vertex, but with a loop. Such a diagram is a small correction to simpler ones, so do without.";
+  else if (state === "one") story = `So far only ${article(outs[0])}. ${ins.length === 2 ? "Energy and momentum cannot both be kept by one thing alone, so it has to become something else at once." : "It has to go on."}`;
+  else if (state === "many") story = "This makes more than the lab can count here. Try it with fewer vertices.";
+  else if (state === "other") story = `${name} is right at every vertex, but there ${level.twice ? "are not two Higgs bosons" : `is no ${target}`} in it.${outs.some((c) => kindOf(c).spin === 1 / 2) && FERMIONS.includes(level.make) ? " Press the end of a line to make it another particle." : ""}`;
+  else if (!rate) story = level.span && f.E ? `Drawn right, but there is not enough energy. What comes out weighs ${energy(outs.reduce((s, c) => s + kindOf(c).mass, 0))} together.` : `Drawn right, but it does not happen: what comes out weighs more than what was there.`;
+  else if (stars === 3) story = level.won;
+  else if (level.span && f.E && stars < 3) story = `${name} works. ${level.from.length > 1 ? "Move the energy, and try what else could go in or come out." : "Now move the energy and look for more."}`;
+  else story = `${name} works. ${stars === 2 ? "Something else does it sooner still." : "Something else does it far sooner."}`;
+  const reaction = state === "made" && rate && f.index !== null ? reactionOf(ins, outs) : null;
+  const it = reaction?.diagrams.length > 1 ? worth(reaction, f.E) : null;
+  const mine = it ? total(it.width ?? it.sigma, reaction.diagrams.map((_, i) => i === f.index)) / total(it.width ?? it.sigma) : null;
+  const earned = Object.values(f.all).reduce((s, w) => s + w.stars, 0);
+  return {
+    story, key,
+    figure: [state === "made" ? f.read : "–", state === "made" ? `${name}${f.E ? ` at ${tuned(f.E, p)}` : ""}` : `Level ${f.level.index} of ${LEVELS.length}`],
+    rows: [
+      ["Of the best there is", state === "made" && rate ? percent(share) : null],
+      ["Diagrams that share in it", it ? String(reaction.diagrams.length) : null],
+      ["Yours by itself", mine === null ? null : percent(mine)],
+      ["Your best here", f.won ? `${"★".repeat(f.won.stars)}${"☆".repeat(3 - f.won.stars)} ${f.won.name}` : null],
+      ["Stars in all", `${earned} of ${3 * LEVELS.length}`],
+    ],
+  };
+}
+const tuned = (E, { level }) => (level === "needle" ? `${E.toFixed(3)} GeV` : energy(E));
+
+/** On the site, below the picture: keeps the stars in this browser from one visit to the next, and can clear them. */
+function keeper(view, parent) {
+  const slot = "qmkit-diagram-stars";
+  let kept = {};
+  try {
+    for (const [id, it] of Object.entries(JSON.parse(localStorage.getItem(slot)) ?? {})) if (it && it.share > 0 && typeof it.name === "string") kept[id] = { stars: starsFor(it.share), share: it.share, name: it.name, E: it.E ?? null };
+  } catch { /* nothing can be kept here, so stars last as long as the page */ }
+  const save = () => {
+    try {
+      localStorage.setItem(slot, JSON.stringify(kept));
+    } catch { /* as above */ }
+  };
+  const words = Object.assign(document.createElement("p"), { className: "key" });
+  const clear = Object.assign(document.createElement("button"), { type: "button", textContent: "Clear the stars" });
+  parent.append(words, clear);
+  let clearing = false;
+  const show = () => {
+    const playing = view.params.view === "levels";
+    const n = Object.values(kept).reduce((s, it) => s + it.stars, 0);
+    words.textContent = n ? `${n} of ${3 * LEVELS.length} stars on this device.` : "Stars are kept on this device.";
+    words.hidden = !playing;
+    clear.hidden = !playing || !n;
+  };
+  clear.addEventListener("click", async () => {
+    if (!confirm("Clear the stars on this device?")) return;
+    [kept, clearing] = [{}, true]; // frames from before still have the old ones
+    save();
+    show();
+    view.act("forget");
+    await view.settled();
+    clearing = false;
+  });
+  if (Object.keys(kept).length) view.act("recall", kept);
+  view.on("frame", () => {
+    const all = view.shown.frame.all ?? {};
+    if (!clearing && Object.entries(all).some(([id, it]) => it.share > (kept[id]?.share ?? 0))) {
+      kept = { ...kept, ...Object.fromEntries(Object.entries(all).filter(([id, it]) => it.share > (kept[id]?.share ?? 0))) };
+      save();
+    }
+    show();
+  });
+  show();
+}
+
 const missing = (f) => list(f.names.filter((_, i) => !f.on[i]));
 const STORIES = {
   muons(f) {
@@ -39325,8 +39797,12 @@ const it_ = define({
   modes: "view",
   thumb: { from: 0, to: 13.4, seconds: 10, fade: 0.5, width: 640 },
   params: {
-    view: choice("View", [["sandbox", "Sandbox"], ["processes", "Processes"], ["vertices", "Vertices"], ["particles", "Particles"]], "sandbox"),
+    view: choice("View", [["sandbox", "Sandbox"], ["levels", "Levels"], ["processes", "Processes"], ["vertices", "Vertices"], ["particles", "Particles"]], "sandbox"),
     goal: choice("Find all diagrams of", [...GOALS.map((g) => [g.id, written(g.ins, g.outs)]), ["free", "Anything you like"]], "muons", { when: (p) => p.view === "sandbox" }),
+    level: choice("Level", LEVELS.map((l, i) => [l.id, `${i + 1}. ${l.name}`]), LEVELS[0].id, { when: (p) => p.view === "levels", brings: (id) => ({ tune: levelOf(id).start ?? 40 }) }),
+    tune: range("Energy of the two together", [0.001, 3000, 0.00001], LEVELS[0].start, {
+      log: true, exact: true, unit: "GeV", text: tuned, when: (p) => p.view === "levels" && levelOf(p.level).span !== null, limits: ({ level }) => levelOf(level).span ?? [20, 300],
+    }),
     process: choice("Process", PROCESSES.map(([id, name]) => [id, name]), "muons", {
       when: (p) => p.view === "processes", brings: (id) => ({ diagrams: every, angle: 60, energy: { muons: MZ, hadrons: 30, bhabha: MZ, pairs: 200, bosons: 1000 }[id] ?? MZ, higgs: MH }),
     }),
@@ -39351,18 +39827,21 @@ const it_ = define({
     "A world without the Higgs": { view: "processes", process: "bosons", energy: 2000, diagrams: "2+3+4+5+6+7" },
     "Best checked number": { view: "processes", process: "moment", loops: 5 },
     "Only gluons": { view: "sandbox", goal: "glue" },
+    "Hit the needle": { view: "levels", level: "needle" },
     "Draw anything": { view: "sandbox", goal: "free" },
   },
   buttons: [
-    { label: "Show me one", act: "show", when: (p) => p.view === "sandbox" && p.goal !== "free", off: (f) => f.showing || (f.mine && f.found.length + f.given.length >= f.slots), play: true },
-    { label: "Undo", act: "back", when: (p) => p.view === "sandbox", off: (f) => !f.back },
-    { label: "Clear", act: "clear", when: (p) => p.view === "sandbox", off: (f) => f.mine && !f.board?.vertices.length },
+    { label: "Show me one", act: "show", when: (p) => p.view === "levels" || (p.view === "sandbox" && p.goal !== "free"), off: (f) => f.showing || (!f.level && f.mine && f.found.length + f.given.length >= f.slots), play: true },
+    { label: "Undo", act: "back", when: (p) => p.view === "sandbox" || p.view === "levels", off: (f) => !f.back },
+    { label: "Clear", act: "clear", when: (p) => p.view === "sandbox" || p.view === "levels", off: (f) => f.mine && !f.board?.vertices.length },
+    { label: "Next level", when: (p) => p.view === "levels" && p.level !== LEVELS.at(-1).id, set: ({ level }) => ({ level: LEVELS[LEVELS.findIndex((l) => l.id === level) + 1].id }) },
   ],
   clock: { unit: "seconds", step: 0.1, pace: () => 1 },
   still: (p) => (p.view === "sandbox" ? 3.4 : 0),
   backends: ["js"],
   simulate: (p) => new Model(p),
   readings(f, p) {
+    if (p.view === "levels") return { rate: f.rate, share: f.share, stars: f.stars, total: Object.values(f.all).reduce((s, w) => s + w.stars, 0) };
     if (p.view === "processes") return { x: f.x ?? p.loops, rate: f.value ?? f.R ?? f.shares?.[0], whole: f.whole ?? f.total ?? null };
     if (p.view === "vertices") return { strength: strengthOf(p.vertex, f.line) };
     if (p.view === "particles") return { mass: particle(p.particle).mass, charge: particle(p.particle).Q };
@@ -39380,11 +39859,13 @@ const it_ = define({
     "A Feynman diagram is a term of a sum. Lines are particles, and each point where they meet is a vertex, one of the few things that the Standard Model lets happen. Every diagram stands for a complex number, its amplitude, drawn here as an arrow. Nature adds the arrows of all diagrams with the same lines outside, and the square of what comes out is the rate.",
     "The lab works these numbers out from the diagrams themselves, with nothing about any reaction put in beforehand.",
   ],
-  tell: (f, p) => ({ sandbox: tellSandbox, processes: tellProcess, vertices: tellVertex, particles: (_, q) => tellParticle(q) })[p.view](f, p),
+  tools: keeper,
+  tell: (f, p) => ({ sandbox: tellSandbox, levels: tellLevel, processes: tellProcess, vertices: tellVertex, particles: (_, q) => tellParticle(q) })[p.view](f, p),
   notes: [
     ["How a diagram becomes a number", `Each line that comes in or goes out brings a spinor or a polarisation, each vertex its rule, and each line inside a propagator. The lab multiplies them out as matrices for every combination of helicities, adds the diagrams, squares, and sums over angles. It finds the diagrams by itself too, by joining lines with vertices in every way there is. Masses are kept, and W and Z are in unitary gauge, where every line is a particle that exists.`],
     ["Why all diagrams are needed", "Light and gluons can be described in more than one way, and what happens must not depend on it. In the sandbox the lab tries that: it puts the momentum of a photon or gluon in place of its polarisation. All diagrams together then give 0. Some of them alone do not, so what they give means nothing by itself. Diagrams with W bosons hang together in the same way, and there it shows as a rate that grows without end."],
     ["What may meet what", "The tray has every vertex of the Standard Model, nineteen if one counts by kind. Lines join if they are the same particle, with the arrows of matter in line. Nothing else needs checking, because every vertex by itself keeps electric charge, colour, and the numbers of quarks and of leptons. In the sandbox quarks mix as they do in nature, so a W can turn u into d, s or b."],
+    ["The levels", "A level asks for a particle, and every line that is loose in the end comes out on the right. The rate is that of the whole reaction, with all diagrams that have the same lines outside, because nature adds them all. Yours by itself is told beside it. A share of 30% of the best rate there is gives the second star, and 90% the third. The best was found by trying everything that a level allows, over its whole range of energies. Where something can go straight on, only angles with |cos θ| below 0.9 count. A decay is told as the time within which it would happen once if there were no other."],
     ["Loops", "A diagram with a loop has a momentum in it that nothing fixes, and all its values count. Each loop makes a diagram smaller by a factor of about α/π, or α_s/π for gluons. The sandbox says when there is a loop and works out no number for it. Four processes have loops: there the lab uses the known results, and says from whom they are."],
     ["Numbers that go in", `Measured values are from the Particle Data Group, 2026: 1/α = 137.036, G_F = 1.16638 × 10⁻⁵ GeV⁻², α_s = 0.118 and the masses ${MW} GeV for W, ${MZ} for Z and ${MH} for the Higgs. Where W, Z or Higgs bosons come in or go out, all strengths follow from G_F and the masses, with sin²θ = 1 − m_W²/m_Z² = 0.223, because the diagrams cancel only if they fit exactly. For matter that meets through a photon or a Z the lab takes the measured sin²θ = 0.2315 and the charge that runs. For light on electrons it takes the charge at rest.`],
     ["What was checked", "The amplitudes were held against the formulas in textbooks for muon pairs, Compton scattering, Bhabha scattering, a quark pair into two gluons and gluons on gluons, and agree to many digits. The Z peak is 1,983 pb, as its measured widths say. The muon lasts 2.19 µs, measured 2.197. A Z falls apart into e⁻e⁺ at a rate of 83.4 MeV, measured 84.0. With all diagrams, W pairs fall with energy, and photon or gluon by gluon the symmetry holds to 15 digits."],
@@ -39394,7 +39875,7 @@ const it_ = define({
     ["The electron as a magnet", "a is by how much the electron's magnetism exceeds what Dirac's equation says. The numbers for each loop are those of Schwinger, Petermann and Sommerfield, Laporta and Remiddi, and Laporta. The fifth is Volkov's of 2024: an older value was 14% too large, and its authors have since corrected it. The measurement is by Fan and others (Physical Review Letters 130, 071801, 2023). The value of α used here leans partly on that same measurement. Measured with rubidium and with caesium atoms instead, which disagree slightly with each other, α gives agreement to about one part in a billion."],
     ["Hadrons", "R is worked out with massless quarks, each from the energy where the lightest hadrons with it can be made, and with what gluons add up to third order in α_s. Real data have towers of narrow peaks just below each step, at the ψ and the Υ, which this leaves out."],
     ["What a Higgs becomes", "Rates to matter use quark masses that run up to the Higgs' mass, with the strong force to third order. Those to W and Z let both be off their mass. Gluons and light come by way of loops. All shares agree with the tables of the LHC Higgs working group to 3% of their value. Z with a photon, 0.15%, and muons, 0.02%, are left out. Points are measured shares."],
-    ["Where it stops being right", "Every number in the sandbox is of the lowest order, so it is off by some percent, and for gluons by half or more. Light sent out by the beams is left out, which at the top of the Z takes away about a quarter. Quarks and gluons come out as if they were free, but a detector sees sprays of hadrons. Neutrinos have no mass here. The one phase in the mixing of quarks, which tells matter from antimatter, is left out."],
+    ["Where it stops being right", "Every number in the sandbox is of the lowest order, so it is off by some percent, and for gluons by half or more. Light sent out by the beams is left out, which at the top of the Z takes away about a quarter. Quarks and gluons come out as if they were free, but a detector sees sprays of hadrons. Neutrinos have no mass here. The phase in the mixing of quarks is there, but at the lowest order nothing here shows how it tells matter from antimatter."],
     ["Where to read more", "Peskin and Schroeder, An Introduction to Quantum Field Theory, has all of the rules and most of the reactions. The signs here differ from theirs in one place: the electron's charge is −e with e above 0. Djouadi, Physics Reports 457, 1 (2008), has the decays of the Higgs."],
   ],
 });

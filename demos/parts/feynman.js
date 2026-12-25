@@ -361,6 +361,15 @@ const triple = (vertex, k) => (vertex === "WWA" ? [0, k.e] : vertex === "WWZ" ? 
 
 /** What leaves a vertex, before it travels: the rule of the vertex with all but one of its lines filled in, as a wave of the line that is left. */
 function meet(vertex, lines, out, p, k, pairing) {
+  const wave = joined(vertex, lines, out, p, k, pairing);
+  if (vertex !== "ffW") return wave;
+  // Quarks mix: V where the up-type one leaves, V* where it enters.
+  const quarks = [...lines.filter((l) => isFermion(l.code)).map((l) => l.code), ...(isFermion(out) ? [anti(out)] : [])];
+  const up = quarks.find((c) => kindOf(c).T3 > 0);
+  const [re, im] = mixing(kindOf(up).id, kindOf(quarks.find((c) => c !== up)).id);
+  return re === 1 && !im ? wave : times(wave, re, up.endsWith("~") ? im : -im);
+}
+function joined(vertex, lines, out, p, k, pairing) {
   if (vertex.startsWith("ff")) {
     const col = lines.find((l) => isFermion(l.code) && !l.code.endsWith("~"));
     const row = lines.find((l) => l.code.endsWith("~"));
@@ -370,8 +379,7 @@ function meet(vertex, lines, out, p, k, pairing) {
     if (vertex === "ffH") {
       left = right = -kindOf((col ?? row).code).mass / k.v;
     } else if (vertex === "ffW") {
-      const [x, y] = col && row ? [col.code, anti(row.code)] : col ? [col.code, out] : [anti(out), anti(row.code)]; // enters, leaves
-      left = (-k.g / Math.SQRT2) * (kindOf(x).T3 > 0 ? mixing(x, y) : mixing(y, x));
+      left = -k.g / Math.SQRT2;
       right = 0;
     } else [left, right] = hands(vertex, kindOf((col ?? row).code), k);
     if (col && row) {

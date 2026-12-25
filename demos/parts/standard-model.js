@@ -53,15 +53,24 @@ export const nameOf = (code) => PLAIN[code] ?? (code.endsWith("~") ? kindOf(code
 export const reaction = (ins, outs) => `${ins.map(nameOf).join(" ")} → ${outs.map(nameOf).join(" ")}`;
 
 // --- how quarks mix -------------------------------------------------------------------------------------------------------------
-/** Real CKM matrix with the measured angles and no CP phase. Two entries are negative, so the rows stay orthogonal. */
-const CKM_S12 = 0.22501, CKM_S23 = 0.04183, CKM_S13 = 0.003732;
-const CKM_C12 = Math.sqrt(1 - CKM_S12 ** 2), CKM_C23 = Math.sqrt(1 - CKM_S23 ** 2), CKM_C13 = Math.sqrt(1 - CKM_S13 ** 2);
-export const CKM = Object.freeze({
-  ud: CKM_C12 * CKM_C13, us: CKM_S12 * CKM_C13, ub: CKM_S13,
-  cd: -CKM_S12 * CKM_C23 - CKM_C12 * CKM_S23 * CKM_S13, cs: CKM_C12 * CKM_C23 - CKM_S12 * CKM_S23 * CKM_S13, cb: CKM_S23 * CKM_C13,
-  td: CKM_S12 * CKM_S23 - CKM_C12 * CKM_C23 * CKM_S13, ts: -CKM_C12 * CKM_S23 - CKM_S12 * CKM_C23 * CKM_S13, tb: CKM_C23 * CKM_C13,
-});
-export const mixing = (up, down) => (kindOf(up).kind === "quark" ? CKM[`${up}${down}`] : 1);
+/**
+ * The CKM matrix as [re, im], from its three angles and its one phase in the usual form (Particle Data Group, 2026). Its rows and its columns stand at right angles to each
+ * other, and only so do diagrams with different quarks in the middle cancel where they have to.
+ */
+const SINES = [0.22501, 0.04183, 0.003732];
+const PHASE = 1.147;
+export const CKM = Object.freeze((() => {
+  const [s12, s23, s13] = SINES;
+  const [c12, c23, c13] = SINES.map((v) => Math.sqrt(1 - v * v));
+  const [re, im] = [Math.cos(PHASE), Math.sin(PHASE)];
+  return {
+    ud: [c12 * c13, 0], us: [s12 * c13, 0], ub: [s13 * re, -s13 * im],
+    cd: [-s12 * c23 - c12 * s23 * s13 * re, -c12 * s23 * s13 * im], cs: [c12 * c23 - s12 * s23 * s13 * re, -s12 * s23 * s13 * im], cb: [s23 * c13, 0],
+    td: [s12 * s23 - c12 * c23 * s13 * re, -c12 * c23 * s13 * im], ts: [-c12 * s23 - s12 * c23 * s13 * re, -s12 * c23 * s13 * im], tb: [c23 * c13, 0],
+  };
+})());
+/** What a W asks for turning `down` into `up`, as [re, im]. The other way round it is the conjugate. */
+export const mixing = (up, down) => (kindOf(up).kind === "quark" ? CKM[`${up}${down}`] : [1, 0]);
 
 // --- the vertices ---------------------------------------------------------------------------------------------------------------
 const pair = (list) => (boson) => list.map((f) => [f, `${f}~`, boson]);
@@ -163,7 +172,7 @@ export function strengthOf(id, codes = vertexOf(id).lines[0], k = strengths("wea
     case "ffA": return k.e * Math.abs(f.Q);
     case "ffg": case "ggg": return k.gs;
     case "ffZ": return k.gz * Math.max(Math.abs(f.T3 - f.Q * k.s2), Math.abs(f.Q * k.s2));
-    case "ffW": return (k.g / Math.SQRT2) * (f.T3 > 0 ? mixing(codes[0], anti(codes[1])) : mixing(anti(codes[1]), codes[0]));
+    case "ffW": return (k.g / Math.SQRT2) * Math.hypot(...(f.T3 > 0 ? mixing(codes[0], anti(codes[1])) : mixing(anti(codes[1]), codes[0])));
     case "ffH": return f.mass / k.v;
     case "WWA": return k.e;
     case "WWZ": return k.g * k.cos;

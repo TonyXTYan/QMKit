@@ -8,6 +8,7 @@ This page has the rules with their signs, how the numbers come about, what they 
 | View | What it shows |
 |---|---|
 | Sandbox | drag vertices from the tray onto the board. Lines that fit join by themselves. Find all diagrams of one of twelve reactions, or draw anything |
+| Levels | ten things to make, from two muons to a pair of Higgs bosons, with up to three stars each |
 | Processes | ten things that diagrams explain, from muon pairs at the top of the $Z$ to the decays of the Higgs. Press a diagram to leave it out |
 | Vertices | all nineteen, with their rules, the terms of the Lagrangian behind them, and what their lines carry |
 | Particles | all seventeen, with their masses and the vertices they have |
@@ -16,6 +17,20 @@ Time runs from left to right. A line is matter if it has an arrow, a photon if i
 
 In the sandbox, pull a loose end to where it should go, press a line to cut it, and drag a vertex back to the tray to be rid of it. Two ends join if they are the same particle and its arrow runs on through both. If they do not, the lab says why. As diagrams are found,
 the small chart adds their arrows end to end, and the table says what those found so far would give by themselves.
+
+### The levels
+
+A level names a particle to make, a few things that may go in, and the vertices on the tray. Pick what goes in, draw a way for it to happen, and move the energy. Every line that is loose in the end comes out on the right, and pressing one turns it into another particle.
+
+The score is the rate of the whole reaction, with all diagrams that have the same lines outside. One diagram by itself would not do: for $W$ bosons and photons its size depends on how light is described, and nature adds them all anyway. It is measured against the best there is in that level,
+
+```math
+\text{share} = \frac{\sigma(\text{your reaction}, E)}{\max \sigma}, \qquad \sigma \propto \sum_{\text{spins}}\left|\sum_i ℳ_i\right|^2,
+```
+
+where the maximum runs over everything that can go in and come out, and over the energies of the level. Making the particle at all earns one star, 30% two, and 90% three. The tests find each maximum again by trying everything. In the second level something falls apart, and its rate $`\Gamma`$ takes the place of $`\sigma`$.
+
+The small chart keeps the rates seen so far. Stars stay in the browser from one visit to the next.
 
 ## What a vertex keeps
 
@@ -88,6 +103,8 @@ Measured values are those of the Particle Data Group, 2026. Three numbers set al
 | matter that meets through a photon or $Z$ | $`G_F`$, $`m_Z`$, the measured $`\sin^2\theta = 0.2315`$, and $`\alpha`$ at the energy | this takes in the largest loops, so the $Z$ comes out as measured |
 | light on electrons | $`\alpha`$ at rest | it is what soft light sees |
 
+Quarks mix by the matrix $V$ with its three angles and its phase, $`s_{12} = 0.22501`$, $`s_{23} = 0.04183`$, $`s_{13} = 0.003732`$ and $`\delta = 1.147`$. A vertex has $V$ where the up-type quark leaves and $`V^*`$ where it enters. The rows and columns stand at right angles to each other. Without that, $`u\bar c \to W^+W^-`$ by way of $d$, $s$ and $b$ would grow without end.
+
 The strong coupling runs with two loops from 0.118 at the mass of the $Z$. Unstable particles inside have their measured widths.
 
 ## Loops
@@ -128,7 +145,7 @@ One comparison is meant to differ. The rate of $W$ pairs lies 10 to 25% above th
 - Tree diagrams are the lowest order. They are off by some percent, and those with gluons by half or more.
 - Light sent out by the beams is left out. At the top of the $Z$ it takes away about a quarter.
 - Quarks and gluons come out as if they were free. The peaks of $`\psi`$ and $`\Upsilon`$ are not in $R$.
-- Neutrinos have no mass, and the one phase in the mixing of quarks is left out, so matter and antimatter behave alike.
+- Neutrinos have no mass, so they do not mix. The phase in the mixing of quarks is there, but matter and antimatter differ by it only where a loop takes part, or two ways with different quarks end in the same place.
 - The board takes any diagram, but the lab works out rates only for two in and two out, and for decays into two or three.
 
 ## The code
@@ -137,6 +154,7 @@ One comparison is meant to differ. The rate of $W$ pairs lies 10 to 25% above th
 |---|---|
 | `demos/parts/standard-model.js` | particles, vertices, couplings, and $`\alpha_s`$ |
 | `demos/parts/feynman.js` | all tree diagrams of a reaction, their amplitudes, cross sections and widths |
+| `demos/parts/diagram-levels.js` | the levels, their best rates, and how a board stands in one |
 | `demos/parts/rates.js` | loops, $R$, and the decays of the Higgs |
 | `demos/parts/feynman-sandbox.js` | the board: what joins, which particle each line is, which diagram it makes |
 | `demos/parts/diagram-picture.js` | drawing a board or a vertex, large or as a stamp |

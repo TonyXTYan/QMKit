@@ -1,10 +1,11 @@
-// The four pictures of the Standard Model lab, and what a hand can do on them. What they show is worked out in demos/standard-model.js.
+// The pictures of the Standard Model lab, and what a hand can do on them. What they show is worked out in demos/standard-model.js.
 
 import { css, phaseColour } from "../kit/colour.js";
 import { axes, decades, even, legend, power, ratios } from "../kit/axes.js";
 import { SANS, disc, polyline } from "../kit/draw.js";
 import { FERMIONS, PARTICLES, SECTORS, VERTICES, charges, kindOf, vertexOf } from "./standard-model.js";
 import { moved, reachOut } from "./feynman-sandbox.js";
+import { dock, levelOf } from "./diagram-levels.js";
 import { drawBoard, drawVertex, formula, geometry, lettered, letters, sidesOf, under } from "./diagram-picture.js";
 
 const { PI, abs, ceil, floor, hypot, log10, max, min } = Math;
@@ -44,22 +45,23 @@ const room = ({ w, h, head = 0, room: low = 0 }) => [0, (head || 0) + 6, w, h - 
 /** Where things stand in the sandbox: the diagrams found along the top, the board, and the tray of vertices along the bottom. */
 export function sandboxPlaces(state) {
   const [x, y, w, h] = room(state);
-  const { slots } = state.frame;
+  const { slots, parts, level } = state.frame;
   const small = h < 280; // on a slide
-  const across = small || w >= 830 ? 19 : w >= 430 ? 10 : 7;
-  const rows = ceil(VERTICES.length / across);
-  const cell = [(w - 16) / across, small ? 24 : min(48, max(34, (0.34 * h) / rows))];
-  const tray = [x + 8, y + h - rows * cell[1], w - 16, rows * cell[1]];
-  const shelf = slots && !small ? min(64, 0.17 * h) : 0;
+  const kinds = parts ?? VERTICES.map((v) => v.id);
+  const across = min(kinds.length, small || w >= 830 ? 19 : w >= 430 ? 10 : 7);
+  const rows = ceil(kinds.length / across);
+  const cell = [min((w - 16) / across, 110), small ? 24 : min(48, max(34, (0.34 * h) / rows))];
+  const tray = [x + (w - across * cell[0]) / 2, y + h - rows * cell[1], across * cell[0], rows * cell[1]];
+  const shelf = (slots || level) && !small ? min(64, 0.17 * h) : 0;
   const wide = slots ? min((w - 16) / slots, 1.55 * shelf + 8) : 0;
   const board = [x + 8, y + (shelf ? shelf + 8 : 0), w - 16, h - (shelf ? shelf + 8 : 0) - tray[3] - (small ? 6 : 14)];
-  return { across, rows, cell, tray, shelf: [x + (w - slots * wide) / 2, y, slots * wide, shelf], wide, board };
+  const foot = level ? (small ? 28 : 46) : 0; // for the score of a level
+  return { kinds, across, rows, cell, tray, shelf: [x + (w - slots * wide) / 2, y, slots * wide, shelf], wide, board, field: [board[0], board[1] + 10, board[2], board[3] - 20 - foot] };
 }
-const inner = ([x, y, w, h]) => [x, y + 10, w, h - 20];
-const cellAt = (p, { tray, cell, across }) => {
+const cellAt = (p, { kinds, tray, cell, across }) => {
   if (!inside(p, tray)) return null;
   const i = floor((p.y - tray[1]) / cell[1]) * across + min(floor((p.x - tray[0]) / cell[0]), across - 1);
-  return VERTICES[i]?.id ?? null;
+  return kinds[i] ?? null;
 };
 /** A point of the picture as a place on the board. */
 const placeOn = (p, [x, y, w, h]) => ({ x: clamp((p.x - x - 34) / (w - 68)), y: clamp((p.y - y) / h) });
@@ -68,6 +70,7 @@ function sandbox(c, state) {
   const { frame, theme, t, keep, hands, still } = state;
   const it = sandboxPlaces(state);
   const phase = still ? 0.2 : t * 0.7;
+  if (frame.level && it.shelf[3]) heading(c, state, it);
   // The diagrams of this reaction, found or still to find
   for (let i = 0; i < frame.slots && it.shelf[3]; i++) {
     const [x, y, , h] = it.shelf;
@@ -85,28 +88,35 @@ function sandbox(c, state) {
   c.strokeStyle = theme.line;
   c.lineWidth = 1;
   c.strokeRect(bx, by, bw, bh);
-  words(c, "time →", bx + bw / 2, by + bh - 7, theme.rule, { size: 11, align: "center" });
+  if (frame.state !== "made") words(c, "time →", bx + bw / 2, by + bh - 7, theme.rule, { size: 11, align: "center" });
   const hold = hands ? keep.hold : null;
-  let board = frame.board;
+  let board = frame.shown ?? frame.board;
   let offered = 0;
   if (hold?.offer) {
     board = hold.offer.board;
     offered = hold.offer.joined;
   }
-  const geo = geometry(board, inner(it.board));
+  const geo = geometry(board, it.field);
   const glow = frame.done ? ease(min((t - frame.done.at) / 0.25, 1)) : 0;
   drawBoard(c, geo, theme, { phase, offered, sides: hold?.offer ? sidesOf(geo) : frame.sides, colour: glow > 0.5 ? theme.strong : theme.ink });
   if (glow) for (const v of board.vertices) disc(c, ...geo.at[v.id], 4.5 + 9 * glow, null, theme.veil(0.8 * (1 - glow) + 0.15), 2);
   if (hold?.end) {
     const from = geo.ends.find((e) => e.end.join() === hold.end.join());
-    if (from) polyline(c, [from.tip, [hold.x, hold.y]], theme.strong, 1.5, [4, 4]);
+    if (from ?? geo.at[hold.end[0]]) polyline(c, [from?.tip ?? geo.at[hold.end[0]], [hold.x, hold.y]], theme.strong, 1.5, [4, 4]);
     disc(c, hold.x, hold.y, 6, null, theme.strong, 1.5);
   }
   if (!board.vertices.length && !hold) {
-    const [mx, my] = [bx + bw / 2, by + bh / 2];
-    words(c, frame.slots ? "Drag a vertex up here, to where the lines should meet" : "Drag vertices up here and join their ends", mx, my, theme.soft, { size: 14, align: "center" });
+    const [mx, my] = [bx + bw / 2, it.field[1] + it.field[3] / 2];
+    words(c, frame.slots || frame.level ? "Drag a vertex up here, to where the lines should meet" : "Drag vertices up here and join their ends", mx, my, theme.soft, { size: 14, align: "center" });
   }
-  if (frame.note && !frame.done) {
+  if (frame.level && frame.state === "made") score(c, state, it);
+  else if (frame.level && !frame.shown) { // what is to come out, where it will
+    const [x, y] = [bx + bw - 26, it.field[1] + it.field[3] / 2];
+    words(c, "make", x, y - 16, theme.soft, { size: 11, align: "center" });
+    lettered(c, letters(frame.target), x, y + 2, { size: 19, colour: theme.soft });
+    if (frame.twice) lettered(c, letters(frame.target), x, y + 24, { size: 19, colour: theme.soft });
+  }
+  if (frame.note && !(frame.done && !frame.level)) {
     c.fillStyle = theme.sheer(0.75);
     lines(c, frame.note, bx + 12, by + 18, bw - 24, theme.strong, { size: 13, most: 3 });
   }
@@ -116,7 +126,7 @@ function sandbox(c, state) {
     if (u < 1) drawVertex(c, frame.fly.kind, [bx + 34 + frame.fly.x * (bw - 68) + u * (cell[0] + it.cell[0] / 2 - bx - 34 - frame.fly.x * (bw - 68)), by + frame.fly.y * bh + u * (cell[1] + it.cell[1] / 2 - by - frame.fly.y * bh)], 34 - 16 * u, theme, { size: 0.8, colour: theme.soft });
   }
   // The tray
-  VERTICES.forEach((v) => {
+  it.kinds.map(vertexOf).forEach((v) => {
     const [x, y] = trayCell(v.id, it);
     const on = hold?.kind === v.id;
     c.strokeStyle = on ? theme.strong : theme.line;
@@ -128,8 +138,103 @@ function sandbox(c, state) {
     if (high) words(c, v.name, x + it.cell[0] / 2, y + it.cell[1] - 6, theme.soft, { size: 9.5, align: "center" });
   });
 }
-const trayCell = (id, { tray, cell, across }) => {
-  const i = VERTICES.findIndex((v) => v.id === id);
+/** A star of five points about a middle. */
+function star(c, x, y, r, theme, on) {
+  c.beginPath();
+  for (let i = 0; i < 10; i++) {
+    const [a, l] = [(i * PI) / 5 - PI / 2, i % 2 ? 0.45 * r : r];
+    c[i ? "lineTo" : "moveTo"](x + l * Math.cos(a), y + l * Math.sin(a));
+  }
+  c.closePath();
+  if (on) {
+    c.fillStyle = theme.strong;
+    c.fill();
+  }
+  c.strokeStyle = on ? theme.strong : theme.rule;
+  c.lineWidth = 1.1;
+  c.stroke();
+}
+/** Where the choices of what to collide stand in a level. */
+export function beamPlaces(state) {
+  const { shelf: [, y, , high] } = sandboxPlaces(state);
+  const { beams } = state.frame;
+  if (!high) return [];
+  const [x, , w] = room(state);
+  const each = min((w - 16) / beams.length, 104);
+  return beams.map((_, i) => [x + 8 + i * each, y + 24, each - 6, high - 24]);
+}
+/** Above the board of a level: its name, its stars, and what may go in. */
+function heading(c, state, { shelf: [, y] }) {
+  const { frame, theme, w } = state;
+  words(c, `${frame.level.index}. ${frame.level.name}`, 9, y + 12, theme.ink, { size: 14, bold: true });
+  const best = max(frame.stars, frame.won?.stars ?? 0);
+  for (let i = 0; i < 3; i++) star(c, w - 60 + i * 21, y + 8, 8, theme, i < best);
+  beamPlaces(state).forEach(([a, b, wide, high], i) => {
+    const on = i === frame.beam;
+    c.strokeStyle = on ? theme.strong : theme.line;
+    c.lineWidth = on ? 1.8 : 1;
+    c.strokeRect(a, b, wide, high);
+    const names = frame.beams[i];
+    names.forEach((code, k) => lettered(c, letters(code), a + wide / 2 + (k - (names.length - 1) / 2) * 32, b + high / 2 + 1, { size: 17, colour: on ? theme.strong : theme.soft }));
+  });
+}
+/** The small picture of a level: the rates seen so far, against the energy or, for what falls apart, one bar each. The dashed lines are where the stars are. */
+export function climb(c, { frame, params, w, h, theme, level, text }) {
+  const best = level.best[3];
+  const { trace, name, state } = frame;
+  if (!level.span) {
+    const rows = trace.map(([n, seen]) => [n, seen[0][1]]).sort((a, b) => b[1] - a[1]).slice(0, 5);
+    if (!rows.length) return words(c, "What you try is kept here.", w / 2, h / 2, theme.soft, { align: "center" });
+    const each = min((h - 8) / rows.length, 30);
+    rows.forEach(([n, v], i) => {
+      const y = 4 + i * each;
+      const on = n === name && state === "made";
+      words(c, n, 10, y + 12, on ? theme.strong : theme.soft, { size: 11 });
+      words(c, text(v), w - 10, y + 12, on ? theme.strong : theme.soft, { size: 11, align: "right" });
+      c.fillStyle = on ? theme.strong : theme.bar;
+      c.fillRect(10, y + 17, max((w - 20) * (1 + log10(max(v / best, 1e-19)) / 19), 2), 4);
+    });
+    return undefined;
+  }
+  const [from, to] = level.span;
+  const low = level.id === "needle" ? 0.5 : 1e-4;
+  const X = (E) => 10 + (log10(E / from) / log10(to / from)) * (w - 20);
+  const Y = (v) => min(h - 16 - (log10(max(v / best, 1e-30) / low) / log10(1.5 / low)) * (h - 22), h - 16);
+  polyline(c, [[10, h - 16], [w - 10, h - 16]], theme.rule, 1);
+  frame.steps.forEach((s, i) => {
+    if (s < low) return;
+    polyline(c, [[10, Y(s * best)], [w - 10 - 13 * (i + 2), Y(s * best)]], theme.line, 1, [3, 4]);
+    for (let k = 0; k < i + 2; k++) star(c, w - 14 - 12 * k, Y(s * best), 4.5, theme, state === "made" && frame.stars >= i + 2);
+  });
+  for (const [n, seen] of trace) {
+    const now = n === name && state === "made";
+    const points = seen.filter(([, v]) => v / best > 0.3 * low).map(([E, v]) => [X(E), Y(v)]);
+    if (points.length > 1) polyline(c, points, now ? theme.strong : theme.bar, now ? 2 : 1.2);
+    else if (points.length) disc(c, ...points[0], 2, now ? theme.strong : theme.bar);
+  }
+  const E = min(max(params.tune, from), to);
+  polyline(c, [[X(E), 4], [X(E), h - 16]], theme.soft, 1, [2, 4]);
+  if (state === "made" && frame.rate) disc(c, X(E), Y(frame.rate), 4, theme.strong);
+  const name1 = (v) => (v < 0.1 ? `${+(1000 * v).toPrecision(3)} MeV` : `${+v.toPrecision(4)} GeV`);
+  words(c, name1(from), 10, h - 3, theme.soft, { size: 10 });
+  words(c, name1(to), w - 10, h - 3, theme.soft, { size: 10, align: "right" });
+  if (!trace.length) words(c, "The rates that you find are kept here.", w / 2, h / 2, theme.soft, { align: "center" });
+  return undefined;
+}
+/** Along the foot of a level's board: the rate, and how far that is from the best there is. */
+function score(c, state, { board: [x, y, w, h], shelf }) {
+  const { frame, theme } = state;
+  const [a, b, wide] = [x + 14, y + h - (shelf[3] ? 30 : 11), w - 28];
+  words(c, frame.read, a, b - 9, theme.strong, { size: 15, bold: true });
+  if (frame.rate) words(c, `${frame.share >= 0.995 ? "the best there is" : `${frame.share < 0.001 ? "less than 0.1" : +(100 * frame.share).toPrecision(2)}% of the best`}`, a + wide, b - 9, theme.soft, { align: "right" });
+  c.fillStyle = theme.line;
+  c.fillRect(a, b, wide, 6);
+  c.fillStyle = theme.strong;
+  c.fillRect(a, b, wide * clamp(frame.share), 6);
+  if (shelf[3]) [0, ...frame.steps].forEach((s, i) => star(c, a + max(wide * s, 6), b + 17, 5, theme, frame.stars > i));
+}
+const trayCell = (id, { kinds, tray, cell, across }) => {
+  const i = kinds.indexOf(id);
   return [tray[0] + (i % across) * cell[0], tray[1] + floor(i / across) * cell[1]];
 };
 
@@ -455,10 +560,16 @@ export function masses(c, { params, w, h, theme }) {
 // --- all of them ----------------------------------------------------------------------------------------------------------------
 /** The large picture. `state.plot(c, box, theme)` draws the chart of the second view. */
 export function draw(c, state) {
-  ({ sandbox, processes, vertices, particles })[state.params.view](c, state);
+  ({ sandbox, levels: sandbox, processes, vertices, particles })[state.params.view](c, state);
 }
 
 const press = {
+  levels(p, state, view) {
+    const beam = beamPlaces(state).findIndex((box) => inside(p, box));
+    if (beam < 0) return press.sandbox(p, state, view);
+    if (beam !== state.frame.beam) view.act("feed", beam);
+    return true;
+  },
   sandbox(p, state, view) {
     const it = sandboxPlaces(state);
     if (!state.frame.mine) view.act("take");
@@ -468,10 +579,15 @@ const press = {
       return true;
     }
     if (!inside(p, it.board)) return false;
-    if (state.frame.done) view.act("next");
+    if (state.frame.done && !state.frame.level) view.act("next");
     if (!state.frame.mine) return true;
-    const what = under(geometry(state.frame.board, inner(it.board)), p.x, p.y, p.touch ? 26 : 16);
+    const what = under(geometry(state.frame.shown ?? state.frame.board, it.field), p.x, p.y, p.touch ? 26 : 16);
     if (!what) return p.touch ? "loose" : false;
+    const out = what.line === undefined ? null : state.frame.shown?.joins[what.line]?.find(([id]) => id.startsWith("q"));
+    if (out) { // a line that a level drew out to the side is loose in truth
+      what.end = state.frame.shown.joins[what.line].find((e) => e !== out);
+      delete what.line;
+    }
     state.keep.hold = { ...what, x: p.x, y: p.y, x0: p.x, y0: p.y };
     return true;
   },
@@ -508,11 +624,14 @@ export const hand = {
     if (!hold) return false;
     Object.assign(hold, { x: p.x, y: p.y, went: hold.went || hypot(p.x - (hold.x0 ?? p.x), p.y - (hold.y0 ?? p.y)) > 5 || Boolean(hold.kind) });
     const it = sandboxPlaces(state);
-    const size = [it.board[2] - 68, it.board[3] - 20];
+    const size = [it.board[2] - 68, it.field[3]];
     const { board } = state.frame;
-    const spot = placeOn(p, inner(it.board));
+    const spot = placeOn(p, it.field);
     hold.offer = null;
-    if (hold.kind && inside(p, it.board)) hold.offer = reachOut({ ...board, vertices: [...board.vertices, { id: "new", kind: hold.kind, ...spot }] }, "new", size);
+    if (hold.kind && inside(p, it.board)) {
+      const next = { ...board, vertices: [...board.vertices, { id: "new", kind: hold.kind, ...spot }] };
+      hold.offer = state.frame.level ? dock(next, "new", size, levelOf(state.frame.level.id)) : reachOut(next, "new", size);
+    }
     else if (hold.vertex && hold.went) hold.offer = { board: moved(board, hold.vertex, spot.x, spot.y), joined: 0 };
     return true;
   },
@@ -521,8 +640,8 @@ export const hand = {
     state.keep.hold = null;
     if (!hold) return false;
     const it = sandboxPlaces(state);
-    const size = [it.board[2] - 68, it.board[3] - 20];
-    const spot = placeOn(p, inner(it.board));
+    const size = [it.board[2] - 68, it.field[3]];
+    const spot = placeOn(p, it.field);
     const home = inside(p, it.board);
     if (hold.kind) {
       if (home) view.act("put", hold.kind, spot.x, spot.y, size);
@@ -532,7 +651,7 @@ export const hand = {
     } else if (hold.end) {
       if (!hold.went) view.act("turn", hold.end);
       else {
-        const geo = geometry(state.frame.board, inner(it.board));
+        const geo = geometry(state.frame.board, it.field);
         const others = { ...geo, ends: geo.ends.filter((e) => e.end.join() !== hold.end.join()), board: { ...geo.board, vertices: geo.board.vertices.filter((v) => v.id !== hold.end[0]) }, lines: [] };
         const what = under(others, p.x, p.y, p.touch ? 34 : 24);
         if (what) view.act("join", hold.end, what.end ?? what.vertex);
@@ -544,7 +663,7 @@ export const hand = {
     state.keep.hold = null;
   },
   key(name, state, view) {
-    if (state.params.view !== "sandbox" || (name !== "Backspace" && name !== "Delete")) return false;
+    if (!["sandbox", "levels"].includes(state.params.view) || (name !== "Backspace" && name !== "Delete")) return false;
     view.act("back");
     return true;
   },

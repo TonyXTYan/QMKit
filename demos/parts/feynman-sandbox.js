@@ -207,10 +207,12 @@ export function turn(board, end) {
   const names = ORDER.filter((f) => FERMIONS.includes(f));
   const s = now.endsWith("~") ? "~" : "";
   const from = names.indexOf(kindOf(now).id);
-  for (let k = 1; k <= names.length; k++) {
-    const code = names[(from + k) % names.length] + s;
-    const rest = Object.fromEntries(Object.entries(board.pins).filter(([id]) => id !== key(end)));
-    for (const pins of [{ ...rest, [key(end)]: code }, { [key(end)]: code }]) if (code !== now && solve({ ...board, pins })) return { ...board, pins };
+  const rest = Object.fromEntries(Object.entries(board.pins).filter(([id]) => id !== key(end)));
+  for (const kept of [rest, {}]) { // what was settled before stays, unless nothing else is left
+    for (let k = 1; k < names.length; k++) {
+      const pins = { ...kept, [key(end)]: names[(from + k) % names.length] + s };
+      if (solve({ ...board, pins })) return { ...board, pins };
+    }
   }
   return board;
 }
@@ -226,7 +228,7 @@ export function counts(board) {
   return { vertices: board.vertices.length, inner: inner.length, pieces, loops: inner.length - board.vertices.length + pieces };
 }
 /**
- * The reaction that a board shows and which of its diagrams this is: { ins, outs, reaction, index, complete, why }. On a free board the loose lines that point left come in
+ * The reaction that a board shows and which of its diagrams this is: { ins, outs, reaction, index, complete, why }. A board with only its left side given takes what is loose as going out. On a free board the loose lines that point left come in
  * and the others go out; `side(end)` says which. `index` is null for a loop.
  */
 export function read(board, side = () => "out") {
@@ -238,8 +240,9 @@ export function read(board, side = () => "out") {
   if (n.pieces > 1) return { ...none, why: "pieces" };
   let outer;
   if (board.ports.length) {
-    if (open.length) return none;
+    if (open.length && (board.ports.some((p) => p.out) || open.some(([id]) => board.ports.some((p) => p.id === id)))) return none;
     outer = board.ports.map((p) => ({ code: p.code, out: p.out, end: board.joins.flatMap(([a, b]) => (a[0] === p.id ? [b] : b[0] === p.id ? [a] : []))[0] }));
+    outer.push(...open.map((end) => ({ code: anti(got[end[0]][end[1]]), out: true, end }))); // with nothing given on the right, what is loose goes out
   } else {
     outer = open.map((end) => {
       const out = side(end) === "out";
