@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Everything that must pass before a change is merged. .github/workflows/tests.yml runs it on every pull request, part by part.
-#     tools/check_all.sh               library, demos, pulses, julia and wolfram, one after the other: about a quarter of an hour
+#     tools/check_all.sh               library, demos, settings, pulses, julia and wolfram, one after the other: about a quarter of an hour
 #     tools/check_all.sh demos pulses  only the parts named
 #     tools/check_all.sh reference     regenerate oracle/oracle.csv and fail if it changed: about five minutes
 #     tools/check_all.sh --oracle      the reference values, then everything else
@@ -13,7 +13,7 @@ set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 step() { printf '\n== %s\n' "$*"; }
 py="${PYTHON:-python3}"
-everything="library demos pulses julia wolfram"
+everything="library demos settings pulses julia wolfram"
 case "${1:-}" in
   "")       parts=" $everything " ;;
   --oracle) parts=" reference $everything " ;;
@@ -77,6 +77,12 @@ step "Every demo, the kit, the pages"
 node --test $(ls tests/js/demos/*.test.mjs | grep -v bragg) tests/js/{kit,choices,advanced,sound,style,gallery,xr}.test.mjs
 step "Documentation: pages and links";  site="$(mktemp -d)"; tools/build_site.sh "$site"; rm -r "$site"; node tests/docs/pages.test.mjs
 step "Documentation: what others copy"; node tests/docs/embed.test.mjs
+fi
+
+if part settings; then
+step "Every setting of every demo, at both ends"
+# Some take half a minute and most a second or two, so each demo is a process of its own, as many at a time as there are processors.
+node tests/js/sliders.test.mjs --list | xargs -P "$(getconf _NPROCESSORS_ONLN)" -I{} node tests/js/sliders.test.mjs {}
 fi
 
 if part pulses; then

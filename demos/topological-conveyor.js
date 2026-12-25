@@ -253,6 +253,7 @@ export default define({
     momenta: choice("Momenta in the band", [20, 40, 80, 160, 320].map((n) => [n, String(n)]), USUAL.momenta, { advanced: true, whole: true, note: "Fewer are quicker and less exact. A delivery counts with 80 or more." }),
     dt: choice("Time step, in ħ/J", [0.1, 0.05, 0.025, 0.0125].map((v) => [v, String(v)]), USUAL.dt, { advanced: true, whole: true, note: "A delivery counts with 0.025 or less." }),
   },
+  shape: "tall",
   clock: { unit: "ħ/J", step: 0.25, most: 5, rest: null, pace: (p, { end }) => end / (cyclesOf(p) === 1 ? 4.2 : 6.5) },
   still: (p) => 0.6 * p.duration * cyclesOf(p),
   print: (p) => p.duration * cyclesOf(p),
