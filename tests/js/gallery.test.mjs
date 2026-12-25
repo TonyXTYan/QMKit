@@ -12,7 +12,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
 import { gzipSync } from "node:zlib";
-import { $, all, clock, frames, observers, parse, run, settle } from "./page.mjs";
+import { $, all, clock, frames, heard, observers, parse, run, settle } from "./page.mjs";
 import { demos, find } from "../../demos/all.js";
 import { KINDS, choice, define } from "../../demos/kit/define.js";
 import { knows } from "../../demos/kit/known.js";
@@ -93,7 +93,7 @@ test("the page's own script starts the demo that the page names", async () => {
   views.clear();
   parse(page(find("cat")));
   await import("../../demos/main.js");
-  assert.equal(document.querySelector(".words h1").textContent, "A cat state fading");
+  assert.equal(document.querySelector(".title h1").textContent, "A cat state fading");
 });
 
 test("a demo that does not come or does not start says so on its page", async () => {
@@ -361,15 +361,76 @@ test("a figure that goes by another name for another choice takes its place in t
   }
 });
 
-test("a demo's own tools get a place between its picture and its panel, and the view to work on", () => {
+test("the settings stand beside the picture, and a demo's own tools after them, with the view to work on", () => {
   open("bell");
   let given;
   const it = { ...find("bell"), shape: "full", tools: (view, element) => (given = [view, element]) };
   parse(page(find("bell")));
   const view = place(it, document.querySelector(".demo"));
-  assert.deepEqual(document.querySelector(".demo").children.map((e) => e.className), ["stage full", "tools", "panel"]);
+  const names = (selector) => document.querySelector(selector).children.map((e) => e.className);
+  assert.deepEqual(names(".split"), ["stage full", "beside"]);
+  assert.deepEqual(names(".beside"), ["panel column", "under"]);
+  assert.deepEqual(names(".column"), ["title", "blocked", "controls", "tools", "numbers"]);
   assert.deepEqual(given, [view, document.querySelector(".tools")]);
   view.destroy();
+});
+
+/** Another window, empty as a browser opens it. */
+const another = () => {
+  const [html, head, body] = ["html", "head", "body"].map((tag) => document.createElement(tag));
+  html.append(head, body);
+  const window = { closed: false, on: {}, document: { documentElement: html, head, body, importNode: (it) => Object.assign(document.createElement(it.tag), { was: it }) } };
+  window.addEventListener = (type, f) => (window.on[type] = f);
+  window.close = () => (window.closed = true);
+  return window;
+};
+test("the settings go to a window of their own, go on working there, and come back however it ends", async (t) => {
+  t.after(() => heard.pagehide.forEach((f) => f({}))); // so that nothing goes on waiting for a window
+  const root = document.createElement("html");
+  root.dataset.theme = "light";
+  Object.defineProperty(document, "documentElement", { value: root, configurable: true });
+  let window;
+  let asked = 0;
+  globalThis.open = () => (asked++, window);
+  const ways = {
+    "its button": () => window.document.body.querySelector(".out").click(),
+    "the button on the page": () => document.querySelector(".away button").click(),
+    "its window closed": () => ((window.closed = true), window.on.pagehide()),
+    "this page left": () => heard.pagehide.forEach((f) => f({})),
+  };
+  for (const [way, end] of Object.entries(ways)) {
+    for (const name of ["bell", "quantum-fluid"]) {
+      open(name);
+      const demo = section(name);
+      const side = document.querySelector(".beside");
+      window = null;
+      document.querySelector(".out").click();
+      assert.match(document.querySelector(".blocked").textContent, /did not let a window open/);
+      assert.ok(side.within(demo) && !demo.classList.contains("apart"), "with no window everything stays");
+      window = another();
+      document.querySelector(".out").click();
+      assert.equal(document.querySelector(".beside"), null);
+      assert.ok(side.within(window.document.body) && demo.classList.contains("apart"), way);
+      assert.equal(window.document.documentElement.dataset.theme, "light");
+      assert.equal(window.document.head.children.length, document.querySelectorAll('link[rel="stylesheet"]').length, "with the page's styles");
+      const [param, value] = name === "bell" ? ["a", 40] : ["shake", 0.5];
+      const slider = side.querySelector(`[data-param="${param}"]`);
+      slider.value = String(value);
+      slider.fire("input");
+      settle([document.querySelector(".stage")]);
+      await run(2);
+      assert.equal(views.get(name).params[param], value, "a slider there moves what is here");
+      assert.match(side.querySelector(".words").textContent, /\w/);
+      end();
+      assert.ok(side.within(demo) && !demo.classList.contains("apart") && window.closed, way);
+      assert.deepEqual(demo.children.map((e) => e.className.split(" ")[0]), ["stage", "beside"]);
+      slider.value = String(name === "bell" ? 20 : 0.1);
+      slider.fire("input");
+      assert.equal(views.get(name).params[param], Number(slider.value), "and it still works here");
+    }
+  }
+  assert.equal(asked, 16);
+  delete globalThis.open;
 });
 
 test("a demo keeps its settings while you look at another", async () => {

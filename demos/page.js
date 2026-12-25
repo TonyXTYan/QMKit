@@ -1,6 +1,7 @@
-// Puts a demo on its page: its picture with its buttons, whatever it brings of its own, and the panel below. The demo itself knows
+// Puts a demo on its page: its picture with its buttons, and beside it the panel with whatever the demo brings of its own. The demo itself knows
 // nothing of this page, and this file knows nothing about any one demo. The rest of the page is there already, from tools/pages.mjs.
 
+import { movable } from "./apart.js";
 import { mount } from "./kit/mount.js";
 import { panel } from "./kit/panel.js";
 
@@ -42,7 +43,7 @@ const box = (parent, name) => {
 
 export function place(demo, section) {
   const { name } = demo;
-  if (demo.shape === "desk") section.classList.add("desk");
+  section.classList.add("split");
   const stage = box(section, ["stage", demo.shape].filter(Boolean).join(" "));
   // A demo that needs its sound starts with it and says so. All others are silent until the reader presses the loudspeaker.
   const loud = Boolean(demo.sound?.needed) && !muted.now;
@@ -57,10 +58,16 @@ export function place(demo, section) {
   }
   addEventListener("qmkit-theme", (e) => (view.theme = e.detail)); // the button in the row of demos: tools/look.mjs
   view.on("sound", () => (muted.now = !view.sound));
-  demo.tools?.(view, box(section, "tools"));
-  panel(view, section, { heading: "h1" });
+  const side = box(section, "beside");
+  const column = panel(view, side, { heading: "h1", column: true });
+  if (demo.tools) {
+    const own = box(column, "tools");
+    column.querySelector(".controls").after(own);
+    demo.tools(view, own);
+  }
+  movable(section, side, column.querySelector(".title"));
   // Whoever opened the advanced part once has it open in every demo, until they close it.
-  const more = section.querySelector("details.advanced");
+  const more = side.querySelector("details.advanced");
   if (store.read("/advanced").open) more.open = true;
   more.addEventListener("toggle", () => store.write("/advanced", { open: more.open }));
   // Whatever changed them: a control, a preset, or something of the demo's own.

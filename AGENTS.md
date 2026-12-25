@@ -40,7 +40,7 @@ and the same Markdown for programs. `docs/notes/` is for plans, and is not publi
 
 ```sh
 tools/check_all.sh                  # everything: a quarter of an hour
-tools/check_all.sh demos            # one part: library, demos, pulses, julia, wolfram or reference
+tools/check_all.sh demos            # one part: library, demos, settings, pulses, julia, wolfram or reference
 node tests/js/demos/golf.test.mjs   # one file; tests/js/demos/ has those of single demos and of demos/parts/
 node tests/js/library.test.mjs      # js/qmkit.js against the reference values
 tools/build_site.sh /tmp/site && python3 -m http.server -d /tmp/site
