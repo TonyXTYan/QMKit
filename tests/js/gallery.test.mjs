@@ -458,7 +458,7 @@ test("a kind is one of those there are, educational by itself, and never the old
 
 test("a research lab names its model, and says what checks it and where it stops, and no other lab passes for one", () => {
   const research = demos.filter((d) => d.kind === "research");
-  assert.deepEqual(research.map((d) => d.name), ["quantum-fluid", "superposed-bragg", "scars"]);
+  assert.deepEqual(research.map((d) => d.name), ["quantum-fluid", "scars"]);
   for (const demo of research) {
     for (const title of ["Checks", "Where it stops being right"]) assert.ok(demo.notes.some(([it]) => it === title), `${demo.name}: ${title}`);
     assert.ok(page(demo).includes(`<a href="../#research">research labs</a>. ${demo.model}</p>`));

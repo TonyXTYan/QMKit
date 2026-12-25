@@ -57,8 +57,8 @@ export const demos = [
   hanburyBrownTwiss, condensate, calmCondensate, feedbackCooling, sternGerlach, squeezing, teleportation,
   sandbox, eigenstates, fourierFlight, bowling, golf, galton, sculptor, catchElectron, interferometer, stirapCourier, topologicalConveyor, noughts, starlight, periodic,
   densityMatrix, numberStates,
-  quantumFluid, superposedBragg, scars,
-  bragg,
+  quantumFluid, scars,
+  bragg, superposedBragg,
 ];
 demos.forEach(know);
 export const find = (name) => demos.find((demo) => demo.name === name);

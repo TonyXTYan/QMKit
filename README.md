@@ -4,7 +4,7 @@ Quantum mechanics for teaching and simulation: grids and transforms, wavepacket 
 systems in closed form, and a gallery of labs that solve it all live in the browser.
 
 **[See the labs](https://tonyxtyan.github.io/QMKit/)**: more than forty of them, from tunnelling and the hydrogen atom to Bell tests,
-Shor's algorithm and quantum mini golf, and [three on questions from research](https://tonyxtyan.github.io/QMKit/#research).
+Shor's algorithm and quantum mini golf, and [two on questions from research](https://tonyxtyan.github.io/QMKit/#research).
 
 **[Read the documentation](https://tonyxtyan.github.io/QMKit/docs/)**: how to install and use it, how the methods work, the physics each module computes,
 and the whole API. AI agents and other programs find it as Markdown in [`llms.txt`](https://tonyxtyan.github.io/QMKit/llms.txt).
