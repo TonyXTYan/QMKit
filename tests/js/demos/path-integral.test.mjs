@@ -51,3 +51,28 @@ test("random paths tend to 2^(−K/4), and need twice as many for every two kink
     assert.ok(f.chain.length <= 702 && f.lines.length <= 90);
   }
 });
+
+test("under a steady force the arrows are those of the action along parabolas, and the pattern moves without a blur", () => {
+  const usual = defaults(find("path-integral"));
+  const F = 1.7;
+  const act = (y, b) => { // the action of the two parabolas over a kink at y, summed up in small pieces
+    let S = 0;
+    for (const [from, to] of [[0, y], [y, b]]) {
+      const n = 4000;
+      const at = (s) => from + (to - from) * s + (F / 2) * s * (s - 1);
+      for (let i = 0; i < n; i++) S += ((at((i + 1) / n) - at(i / n)) * n) ** 2 / (2 * n) + (F * (at(i / n) + at((i + 1) / n))) / (2 * n);
+    }
+    return S;
+  };
+  const it = new KinkSum({ ...usual, force: F });
+  const angle = (i) => Math.atan2(it.arrows[i][1], it.arrows[i][0]) - act(it.kinks[i], usual.detector) / usual.hbar;
+  for (const i of [30, 200, 390]) near(Math.cos(angle(i) - angle(0)), 1, 1e-5);
+  const free = new KinkSum({ ...usual, paths: "two" });
+  const pushed = new KinkSum({ ...usual, paths: "two", force: 1 });
+  free.pattern.slice(0, 141).forEach(([b, v], i) => near(pushed.pattern[i + 20][1], v, 1e-12, `moved by F·t² from ${b}`));
+  const wild = new RandomPaths({ ...usual, paths: "wild", force: F }, { random: randomFrom(2) });
+  wild.advance(1);
+  const { lines: [{ points }], straight } = wild.frame();
+  near(points.at(-1), usual.detector, 1e-12);
+  near(straight[3], usual.detector * (3 / 7) + (F / 2) * 4 * (3 / 7) * (3 / 7 - 1), 1e-12);
+});

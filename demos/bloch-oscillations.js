@@ -18,7 +18,7 @@ const BANDS = 3;
 export class Tilted {
   t = 0; // in Bloch periods
   end = PERIODS;
-  constructor({ depth, force, width, grid = "usual", steps = 1 }) {
+  constructor({ depth, force, width, grid = "usual", steps = 1, crowd = 0 }) {
     this.grid = qm.Grid.periodic({ n: N * FINENESS[grid], length: SITES });
     const recoil = Math.PI ** 2 / 2;
     this.lattice = qm.lattice.optical({ depth: depth * recoil });
@@ -35,6 +35,8 @@ export class Tilted {
     this.steps = Math.ceil((this.period * FINENESS[grid]) / (0.01 * steps) / ROWS) * ROWS; // to a period, so that every row falls on a step
     const mask = qm.evolve1d.absorbingMask({ grid: this.grid, width: EDGE });
     this.solver = qm.evolve1d.splitStep({ grid: this.grid, V, dt: this.period / this.steps, mask });
+    // Atoms in one wave that push each other apart add g|ψ|² to the potential: `crowd` is that at the peak of the start, against F·d.
+    this.turn = (crowd * this.force * this.period) / this.steps / this.peak;
     this.done = 0;
     this.map = new Uint8Array(ROWS * COLUMNS);
     this.lines = Array.from({ length: BANDS }, (_, band) => Array.from({ length: 65 }, (_, i) => this.lattice.energy(Math.PI * (i / 32 - 1), band) / recoil));
@@ -50,9 +52,21 @@ export class Tilted {
     const each = (this.steps * PERIODS) / ROWS;
     while (this.done < to) {
       const next = Math.min(to, (Math.floor(this.done / each + 1e-9) + 1) * each);
-      this.psi = this.solver.step(this.psi, Math.round(next - this.done));
+      const steps = Math.round(next - this.done);
+      if (this.turn) for (let i = 0; i < steps; i++) this.#crowded();
+      else this.psi = this.solver.step(this.psi, steps);
       this.done = Math.round(next);
       if (this.done % each === 0) this.#note();
+    }
+  }
+  /** One step in which each place also turns by the density there. */
+  #crowded() {
+    const { re, im } = (this.psi = this.solver.step(this.psi, 1));
+    for (let i = 0; i < re.length; i++) {
+      const angle = -this.turn * (re[i] * re[i] + im[i] * im[i]);
+      const [c, s, a] = [Math.cos(angle), Math.sin(angle), re[i]];
+      re[i] = a * c - im[i] * s;
+      im[i] = a * s + im[i] * c;
     }
   }
   /** Remembers this moment: a row of the map, and what is left in the lowest band. */
@@ -101,6 +115,7 @@ export default define({
     depth: range("Depth of the lattice", [1, 10, 0.25], 2.5, { text: (v) => `${v.toFixed(2)} E_R` }),
     force: range("Force along it", [0.02, 0.5, 0.01], 0.06, { text: (v) => `${v.toFixed(2)} E_R/d` }),
     width: range("Width of the packet", [0.2, 6, 0.1], 2, { text: (v) => `${v.toFixed(1)} d` }),
+    crowd: range("Atoms push each other apart", [0, 3, 0.05], 0, { advanced: true, text: (v) => (v ? `${v.toFixed(2)} Fd at the peak` : "not at all"), note: "A condensate is one wave of many atoms. Where it is denser its phase turns faster, so its parts fall out of step and the swing dies away. For a clean swing experiments switch this off." }),
     ...onGrid(4),
   },
   presets: { "Swings": { depth: 2.5, force: 0.06, width: 2 }, "Breathes in place": { depth: 2.5, force: 0.06, width: 0.2 }, "Tunnels out": { depth: 1, force: 0.2, width: 2 } },
@@ -134,7 +149,7 @@ export default define({
   }),
   notes: [
     ["Units", "Lengths are in lattice periods d and energies in recoil energies E_R = π²ħ²/2md². The Bloch period is h/Fd and depends on nothing else. For strontium-88 in a lattice of 266 nm period that hangs under gravity, Fd/h is 575 Hz."],
-    ["Method", "The one-dimensional Schrödinger equation with the lattice and the force in it, by split-step evolution on 2,048 points. No band is put in by hand. The bands in the chart, and the packet's shares in them, are worked out separately from plane waves. What runs off the ends of the grid is taken away."],
+    ["Method", "The one-dimensional Schrödinger equation with the lattice and the force in it, by split-step evolution on 2,048 points. No band is put in by hand. The bands in the chart, and the packet's shares in them, are worked out separately from plane waves. What runs off the ends of the grid is taken away. Atoms that push each other apart, if there are any, do so in the mean field: each feels the average density."],
     ["The formula", "Landau and Zener give the share that crosses as e to the power −Δ²md/4ħ²F, with Δ the gap. It takes the bands as two straight lines that would cross, which suits weak lattices best. From the second round on, the parts in different bands can meet again and interfere, so later rounds need not repeat the first."],
   ],
 });

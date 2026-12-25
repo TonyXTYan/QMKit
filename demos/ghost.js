@@ -42,11 +42,12 @@ export default define({
     delta: range("Distance between a pair's two places", [0.05, 0.5, 0.01], 0.12, { text: (v) => `${v.toFixed(2)} mm` }),
     spread: range("Width of the beam", [0.4, 2, 0.1], GHOST.spread, { advanced: true, text: (v) => `${v.toFixed(1)} mm`, note: "A narrow beam misses the ends of the object." }),
     pixels: choice("Pixels of the camera", [32, 64, 128].map((n) => [n, `${n} × ${n}`]), GHOST.pixels, { advanced: true, whole: true, note: "More pixels show more, but each needs its own photons." }),
+    dark: range("False clicks behind the object", [0, 50, 1], 0, { advanced: true, text: (v) => `${Math.round(v)}%`, note: "How often, for each pair, that detector clicks though nothing came through. Such a click keeps a photon that says nothing about the object, so the image pales. Taking away those by chance brings it back." }),
   },
   clock: { unit: "pairs", step: 1, pace: (p) => p.rate },
   still: 100000,
   simulate: (p, more) => {
-    const run = new GhostRun(p, more);
+    const run = new GhostRun({ ...p, dark: p.dark / 100 }, more);
     run.set = (now, changed) => changed.every((k) => k === "rate") && Boolean(setPace(run, now));
     return setPace(run, p);
   },

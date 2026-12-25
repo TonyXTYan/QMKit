@@ -60,7 +60,7 @@ export class SandboxRun {
   constructor(params, { random }) {
     this.random = random;
     this.params = params;
-    this.table = new Table({ ...SANDBOX, edge: params.edge ?? SANDBOX.edge });
+    this.table = new Table({ ...SANDBOX, edge: params.edge ?? SANDBOX.edge, slope: params.slope ?? 0 });
     this.steps = 0;
     this.past = [];
     const { ground, packet } = SCENES[params.scene];
@@ -71,6 +71,10 @@ export class SandboxRun {
   }
   set(params, changed) {
     this.params = params;
+    if (changed.includes("slope")) {
+      this.table.slope = params.slope;
+      this.table.changed();
+    }
     return !changed.includes("scene") && !changed.includes("edge");
   }
   advance(by) {
@@ -290,6 +294,7 @@ export default define({
     width: range("Width of a thrown wave", [0.7, 3, 0.1], 1.5, { text: one }),
     join: choice("Another throw", [["add", "Joins the wave"], ["replace", "Starts over"]], "add"),
     edge: range("Absorbing edge", [0, 8, 0.4], SANDBOX.edge, { advanced: true, text: (v) => (v ? one(v) : "none"), note: "With none, what leaves at one side comes back in at the other. A change starts the table again." }),
+    slope: range("Slope of the table", [-1, 1, 0.05], 0, { advanced: true, text: (v) => (v ? `${Math.abs(v).toFixed(2)} down to the ${v > 0 ? "right" : "left"}` : "level"), note: "A steady push along the table, as gravity gives on a tilted one. A wave thrown up the slope comes back down. It doesn't show in the picture." }),
   },
   clock: { unit: "ħ/E", step: 0.25, most: 0.12, pace: () => 2.6 },
   still: 5,
