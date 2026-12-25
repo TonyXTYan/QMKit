@@ -16,8 +16,8 @@ import Mathlib.LinearAlgebra.Matrix.PosDef
   down and up again solves the equation.
 * `solve2d_inverse`, `piece_inverse` : so `_Inverse` is exactly the inverse of the matrix of a piece less `shift`.
 
-`Lanczos.lean` goes on from there. In the code the two axes may change places first, which only names them the other way round. Not here: the elimination by single places in the JavaScript
-track, how near the levels of the grid are to those of the region, the sorting of the list, and the rounding.
+`Lanczos.lean` goes on from there. In the code the two axes may change places first, which only names them the other way round. The elimination by single places in the JavaScript track is in
+`Elimination.lean`. Not here: how near the levels of the grid are to those of the region, the sorting of the list, and the rounding.
 -/
 
 open Finset
