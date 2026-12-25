@@ -252,6 +252,20 @@ For [the fluid](quantum-fluid.md) that is stirred and cooled. These proofs are i
 
 The camera's blur is not in it, nor how long a wave stays small. The budget between large and small scales follows from the balance of momentum (`scales_balance` in [`FluidParts.lean`](../lean/QMKitChecks/FluidParts.lean)). That balance, the spectra at any wave number, the heat of the camera's light and the spectrum of a vortex are [derived with SymPy](../tests/symbolic/fluid.py), not proved. The [Wolfram Language](../tests/symbolic/fluid.wls) finds most of these again by other routes. The proofs take it for granted that the equations have a solution, and leave out the greatest depth that the loop's potential may have. What the guide says about vortices that stay and energy that climbs comes from simulations alone.
 
+## Quantum pool
+
+For [the lab](quantum-pool.md), in [`Pool.lean`](../lean/QMKitChecks/Pool.lean), [`PoolOdds.lean`](../lean/QMKitChecks/PoolOdds.lean) and [`PoolWaves.lean`](../lean/QMKitChecks/PoolWaves.lean).
+
+- **Hits:** two balls touch at the first time that `meets` gives, and never if it gives none (`meets_first`, `meets_never`). A hit keeps momentum, energy and angular momentum (`knock_keeps`), and what each ball has along the line of the middles changes hands (`knock_along`).
+- **Waves in flight:** the table of spreads goes over into $`F c F^\mathsf{T}`$ (`spreads_eq`), and the wave is $\sqrt{a^2 + (\hbar t/2a)^2}$ wide along its way (`wave_along`). Of all waves at rest, one with $\sigma^2 = \hbar T/2$ is the narrowest after $T$ (`resting_least`).
+- **Beams:** those drawn from a wave are spread as it is, and a flight takes one such spread into the next, so it does not matter when a wave is cut (`beam_law`, `flight_law`). Beams that have met nothing land where $|\psi|^2$ says (`beams_land`).
+- **Thinning:** each branch keeps its weight on average, exactly as many are kept as there is room for, and their weights add up as before (`kept_mean`, `kept_whole`).
+- **The collapse:** on average over what is read, no branch gains or loses (`weigh_mean`). What a reading does to a wave is what it does to its wave function, the kick included, and the wave stays as sharp as Heisenberg allows (`read_wave`, `read_pure`). Two places a ball apart lose their coherence at the rate $\lambda$ (`read_fades`, `read_rate`).
+- **What is left out at a cushion:** the fringe between a wave and its image. It moves no chance by more than $e^{-d^2/2\sigma^2}$, for a wave whose middle is $d$ from the cushion (`mirror_error`).
+- **What is left out between branches:** interference. For any question about one ball it moves the odds by no more than the sum of $|a_j||a_k|$ times the overlap of what all the other balls do in the branches $j$ and $k$ (`records`). For a ball whose wave is $s$ wide and whose middle lies $d$ apart in the two, that overlap is at most $e^{-d^2/8s^2}$ (`recoil`).
+
+The proof about the wave function has one axis. For two linked axes the kick is [derived with SymPy](../tests/symbolic/pool.py), and the rest is Bayes' rule (`read_bayes`, `read_square`). That balls hit as hard discs do is the lab's assumption. How far the exact waves are from it is worked out in numbers there, and most formulas once more [in the Wolfram Language](../tests/symbolic/pool.wls).
+
 ## Energy levels on a grid
 
 For [`solve1d.eigen`](states.md#any-potential), which finds the levels of a matrix, not those of the Schrödinger equation. How far apart the two can be is proved in [`GridError.lean`](../lean/QMKitChecks/GridError.lean), and in the files named below.

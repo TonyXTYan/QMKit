@@ -46,13 +46,23 @@ The table says what odds you beat: the chance that a look would have found the m
 
 | What | How large | Measured by |
 |---|---|---|
-| Waves bend round a ball | the angles agree to 94–97% for square and half-ball hits, and to 84% for grazes | the Schrödinger equation for two balls in relative motion, 256 × 256 points, $\hbar$ = 0.1 and 0.3 |
+| Waves bend round a ball | as set at first, 0.1% of the chance goes in a wrong direction for square and half-ball hits, and 1% to 5% for grazes. More at larger $\hbar$: the table below | the exact waves of two balls that hit each other |
 | The shadow behind a ball | about half of all exact scattering, within 6° of straight ahead at $ka = 60$. How much momentum a hit hands over agrees to 0.5% | the exact partial waves of a hard disc |
-| Interference between branches | none is kept | – |
-| Thinning | a pocket's chance is off by 2 points as a rule, and by 4 at worst | 30 runs against 60,000 ordinary shots |
-| Balls that lie close together | their waves would overlap, so beams that start inside another ball are moved out | part of the 4 points |
-| Cushions | each beam is reflected, with no fringes in front | – |
-| Heating by the collapse | a resting ball moves 0.12, 0.15, 0.18 and 0.24 of a ball at the rates 0.5, 1, 2 and 5 | 30 runs each |
+| Interference between branches | none is kept. For one hit it is part of the line above. For later ones it is no more than the overlap of what the other balls do in two branches, $e^{-d^2/8s^2}$ for a ball $d$ apart in them and $s$ wide | [a proof](proofs.md#quantum-pool) |
+| Beams and thinning | in one run a pocket's chance is off by 1 to 2 points as a rule, and by 6 at worst | 60 runs for each of six settings, against 60,000 ordinary shots |
+| Balls that lie close together | their waves would overlap, so beams that start inside another ball are moved out. In a rack that shifts some chances by up to 3 points in every run | the mean of the same runs |
+| Waves that stay clear | one that passes three of its spreads away from a ball or a pocket is let past whole. Less than 0.15% of it would have touched. A resting ball's own wave never drops it into a pocket either, which matters only right beside one | [a proof](proofs.md#quantum-pool) for the first |
+| Cushions | each beam is reflected, with no fringes in front. They move no chance by more than $e^{-d^2/2\sigma^2}$, with $d$ the distance of the wave's middle | [a proof](proofs.md#quantum-pool) |
+| Heating by the collapse | a resting ball moves 0.10, 0.12, 0.15 and 0.20 of a ball on average at the rates 0.5, 1, 2 and 5, with $\hbar = 0.015$ | [worked out](../tests/symbolic/pool.py), and 1,500 runs each |
+
+How much of the chance goes in a wrong direction when two balls hit each other, by steps of 30° and of 5° in the direction in which they part. "Half" and "graze" are aimed 1.2 and 2.1 beside the middle, at the speed 5, with the widths that the lab gives its waves:
+
+| $\hbar$ | square, 30° | 5° | half, 30° | 5° | graze, 30° | 5° |
+|---|---|---|---|---|---|---|
+| 0.015 | 0.1% | 0.2% | 0.1% | 0.2% | 0.8% | 5.1% |
+| 0.1 | 0.1% | 0.4% | 1.2% | 2.7% | 4.1% | 13.5% |
+
+The same number for two waves 0.4 wide at $\hbar = 0.3$ is 4% for half a ball and 15% for a graze, by 30°. The Schrödinger equation on a grid of 256 × 256 points, which the lab's tests solve, gives that too.
 
 Branches are added as chances. After a hit that is nearly right, since the other ball's recoil tells the branches apart. But it means that the odds are those of ordinary pool with an unsure strike. What is quantum is the limit on how sure the strike can be.
 
@@ -63,6 +73,12 @@ A real pool ball is about $10^{29}$ times too heavy for any of this, so $\hbar$ 
 In quantum mechanics two waves that hit each other end up entangled, since each recoils from the other. The state here is less than that: a sum of chances, $`\sum_k w_k\,\rho_k^{(1)}\otimes\rho_k^{(2)}\otimes\dots`$, with a state of its own for every ball in each branch. Such a mixture is called separable, and is not entangled.
 
 It keeps what entanglement does to the places of the balls, which is what pointing shows: if this ball is here, the others are there. Unsure ordinary balls have the same links between their places. To tell the two apart takes a second kind of measurement, as in the [Bell test](https://tonyxtyan.github.io/QMKit/demo/bell/) or in [the EPR argument](epr.md), and the phases between branches, which are not kept.
+
+## What is proved
+
+[In Lean](proofs.md#quantum-pool): the hits, the flight of a wave and its image at a cushion, that beams are spread as the wave is whenever it is cut, that thinning and the collapse leave every chance right on average, and the bounds in the table above. [SymPy](../tests/symbolic/pool.py) derives the formulas once more from the Schrödinger equation and works out the exact waves, and [the Wolfram Language](../tests/symbolic/pool.wls) finds most of them by other routes.
+
+That balls hit as hard discs do, and that friction leaves no trace in a wave, are assumptions. The friction of the film is each ball's speed divided by the time that is left, the same for all.
 
 ## Luck and skill
 
