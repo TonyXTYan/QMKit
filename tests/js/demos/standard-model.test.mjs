@@ -10,7 +10,7 @@ import {
   dsigMuMuQED, evaluate, gellMannNishijima, gammaHff, gammaHgg, integrate, particleOf, piHatReal, piUehling, rRatio, schwingerAe,
   schwingerExact, sigmaEW, sigmaKleinNishina, sigmaMuMuQED, thomson,
 } from "../../../demos/parts/qft.js";
-import { channelOf, compatible, dropOn, inspect, loopsOf, magnet, preset, reject } from "../../../demos/parts/feynman-sandbox.js";
+import { channelOf, compatible, dropOn, inspect, loopsOf, magnet, preset, reject, simple } from "../../../demos/parts/feynman-sandbox.js";
 import { defaults, settle } from "../../../demos/kit/define.js";
 import { Run } from "../../../demos/kit/run.js";
 
@@ -135,6 +135,12 @@ test("the lab is deterministic, and every view says something sound", () => {
   assert.doesNotMatch(conserved, /T₃ 0/);
   assert.deepEqual(checkVertex("ffH", "nue").pair, ["b", "b"]);
   assert.deepEqual(checkVertex("ffH", "t").pair, ["t", "t"]);
+  assert.deepEqual(checkVertex("ffg", "W").pair, ["e", "e"]);
+  assert.deepEqual(checkVertex("ffg", "H").pair, ["e", "e"]);
+  const higgsCard = tell({ view: "particles", particle: "H" });
+  assert.match(higgsCard.story, /unbroken Higgs doublet/);
+  assert.doesNotMatch(higgsCard.story, /Q = T₃ \+ Y\/2 holds for this field/);
+  assert.match(higgsCard.rows.find(([name]) => name === "Q, T₃, Y_L")[1], /unbroken doublet/);
   const yukawa = tell({ view: "vertices", vertex: "ffH", particle: "nue" });
   near(Number(yukawa.figure[0]), particleOf("b").mass / VEV, 1e-4, "ffH coupling uses the resolved b sample");
   assert.equal(evaluate({ process: "hbb", energy: 125, angle: 90, scale: -1 }).curveS[0][0], 20);
@@ -162,14 +168,33 @@ test("the lab is deterministic, and every view says something sound", () => {
   const stacked = preset("mumu");
   stacked.placed[1].x = 150;
   stacked.placed[1].y = 260;
-  assert.equal(inspect(stacked).channel, "t");
+  assert.equal(inspect(stacked).layout, "t");
+  assert.equal(inspect(stacked).channel, "schematic t");
   assert.equal(loopsOf({ placed: [{ id: "a" }, { id: "b" }, { id: "c" }], links: [{ a: "a", b: "b" }, { a: "b", b: "c" }, { a: "c", b: "a" }] }), 1);
   const mumu = inspect(preset("mumu"));
-  assert.equal(mumu.channel, "s");
+  assert.equal(mumu.channel, "schematic s");
   assert.equal(mumu.loops, 0);
   assert.equal(mumu.order, "e²");
   assert.match(mumu.amplitude, /ℳ/);
   assert.equal(mumu.conserved, true);
+  assert.equal(mumu.external.length, 4);
+  const dragged = dropOn(preset("mumu"), { id: "v2", kind: "ffg" }, 105, 120);
+  assert.equal(simple(dragged.diagram), true);
+  const photons = dragged.diagram.links.filter((l) => l.kind === "photon");
+  assert.equal(photons.length, 1);
+  assert.equal(photons[0].aleg, "boson");
+  assert.equal(photons[0].bleg, "boson");
+  const rearranged = dropOn(preset("mumu"), { id: "v2", kind: "ffg" }, 250, 220);
+  assert.equal(rearranged.diagram.links.length, 1);
+  assert.equal(simple(rearranged.diagram), true);
+  assert.equal(inspect(rearranged.diagram).loops, 0);
+  const compton = inspect(preset("compton"));
+  assert.equal(compton.external.filter((k) => k === "photon").length, 2);
+  assert.equal(compton.external.filter((k) => k === "fermion").length, 2);
+  assert.equal(compton.unassigned.filter((k) => k === "photon").length, 2);
+  const hzz = inspect(preset("hzz"));
+  assert.ok(hzz.external.includes("higgs"));
+  assert.equal(hzz.external.length, 3);
   const box = { top: 54, bottom: 420, tray: 384, left: 8, right: 632, w: 640 };
   const model = new Model(settle(demo, { view: "sandbox", start: "empty" }));
   model.down(20, 400, box);
@@ -179,9 +204,13 @@ test("the lab is deterministic, and every view says something sound", () => {
   model.move(248, 180);
   model.up(248, 180, box);
   assert.equal(model.diagram.links.length, 1);
-  assert.equal(inspect(model.diagram).channel, "s");
+  assert.equal(inspect(model.diagram).channel, "schematic s");
   model.diagram.placed[1].y = 280;
-  assert.equal(inspect(model.diagram).channel, "t");
+  assert.equal(inspect(model.diagram).channel, "schematic t");
+  const held = model.diagram.placed[1];
+  model.diagram = dropOn(model.diagram, held, held.x + 8, held.y + 40).diagram;
+  assert.equal(simple(model.diagram), true);
+  assert.equal(model.diagram.links.filter((l) => l.kind === "photon" || l.kind === "fermion").length, model.diagram.links.length);
   const bounce = new Model(settle(demo, { view: "sandbox", start: "empty" }));
   bounce.diagram = { placed: [{ id: "a", kind: "ffg", x: 200, y: 180 }], links: [] };
   bounce.down(90, 400, box);

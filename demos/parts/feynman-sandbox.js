@@ -133,13 +133,21 @@ export function nearestLeg(diagram, x, y, skip, reach = SNAP) {
   return best;
 }
 
+function withVertex(diagram, vertex) {
+  const placed = diagram.placed.some((v) => v.id === vertex.id)
+    ? diagram.placed.map((v) => (v.id === vertex.id ? vertex : v))
+    : [...diagram.placed, vertex];
+  return { placed, links: diagram.links };
+}
+
 function joinsOf(diagram, vertex) {
   const trial = { ...vertex };
-  const legs = legsOf(trial, { placed: [...diagram.placed.filter((v) => v.id !== vertex.id), trial], links: diagram.links });
+  const live = withVertex(diagram, trial);
+  const legs = openLegs(live).filter((leg) => leg.vertex === vertex.id);
   let best = null;
   let bad = null;
   for (const leg of legs) {
-    for (const other of openLegs(diagram)) {
+    for (const other of openLegs(live)) {
       if (other.vertex === vertex.id) continue;
       const d = Math.min(Math.hypot(leg.x - other.x, leg.y - other.y), Math.hypot(trial.x - other.x, trial.y - other.y) - LEG);
       if (d >= SNAP) continue;
@@ -149,6 +157,14 @@ function joinsOf(diagram, vertex) {
     }
   }
   return { best, bad };
+}
+
+const endsOf = (links) => links.flatMap((l) => [usedKey(l.a, l.aleg), usedKey(l.b, l.bleg)]);
+
+/** True when every vertex leg is used at most once. */
+export function simple(diagram) {
+  const ends = endsOf(diagram.links);
+  return ends.length === new Set(ends).size;
 }
 
 /** Where the dragged vertex sits if it snaps to `join`. */
@@ -204,8 +220,10 @@ export function inspect(diagram) {
   const open = openLegs(diagram);
   const incoming = open.filter((leg) => Math.cos(leg.ang) < -0.2);
   const outgoing = open.filter((leg) => Math.cos(leg.ang) > 0.2);
+  const unassigned = open.filter((leg) => Math.abs(Math.cos(leg.ang)) <= 0.2);
   const loops = loopsOf(diagram);
-  const channel = loops > 0 ? "loop" : channelOf(diagram.placed, diagram.links);
+  const layout = loops > 0 ? "loop" : channelOf(diagram.placed, diagram.links);
+  const channel = layout === "s" || layout === "t" ? `schematic ${layout}` : layout;
   const checks = diagram.placed.map((v) => {
     const spec = trayOf(v.kind);
     return { vertex: spec.name, Q: spec.Q, T3: spec.T3, B: spec.B, L: spec.L, colour: spec.colour, ok: spec.Q === 0 && spec.B === 0 && spec.L === 0 };
@@ -222,6 +240,9 @@ export function inspect(diagram) {
     channel,
     incoming: incoming.map((l) => l.kind),
     outgoing: outgoing.map((l) => l.kind),
+    unassigned: unassigned.map((l) => l.kind),
+    external: open.map((l) => l.kind),
+    layout,
     order: orderOf(diagram.placed),
     amplitude,
     checks,
@@ -282,20 +303,15 @@ export function magnet(diagram, vertex) {
 /** Try to join the dragged vertex to a nearby leg. Returns the updated diagram, or a bounce and the reason. */
 export function dropOn(diagram, vertex, x, y) {
   const trial = { ...vertex, x, y };
-  const others = { placed: diagram.placed.filter((v) => v.id !== vertex.id), links: diagram.links.filter((l) => l.a !== vertex.id && l.b !== vertex.id) };
-  const kept = diagram.links.filter((l) => l.a === vertex.id || l.b === vertex.id);
-  const { best, bad } = joinsOf(others, trial);
-  if (!best && !bad) {
-    const placed = diagram.placed.some((v) => v.id === vertex.id)
-      ? diagram.placed.map((v) => (v.id === vertex.id ? trial : v))
-      : [...diagram.placed, trial];
-    return { diagram: { placed, links: diagram.links }, placed: true, vertex: trial };
-  }
+  const live = withVertex(diagram, trial);
+  const { best, bad } = joinsOf(diagram, trial);
+  if (!best && !bad) return { diagram: live, placed: true, vertex: trial };
   if (!best) return { diagram, bounce: true, why: bad.why, vertex: trial };
   const seated = seat(trial, best);
-  const links = [...others.links, ...kept, { a: vertex.id, aleg: best.leg.id, b: best.other.vertex, bleg: best.other.id, kind: best.leg.kind === "fermion" ? "fermion" : best.leg.kind }];
-  const placed = diagram.placed.some((v) => v.id === vertex.id)
-    ? diagram.placed.map((v) => (v.id === vertex.id ? seated : v))
-    : [...diagram.placed, seated];
-  return { diagram: { placed, links }, snapped: true, vertex: seated };
+  const link = { a: vertex.id, aleg: best.leg.id, b: best.other.vertex, bleg: best.other.id, kind: best.leg.kind === "fermion" ? "fermion" : best.leg.kind };
+  const next = withVertex(diagram, seated);
+  const links = [...next.links, link];
+  const out = { placed: next.placed, links };
+  if (!simple(out)) return { diagram: live, placed: true, vertex: trial };
+  return { diagram: out, snapped: true, vertex: seated };
 }

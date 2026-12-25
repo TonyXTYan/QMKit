@@ -363,7 +363,7 @@ export function checkVertex(id, sample = "e") {
   if (id === "ffg" || id === "qqg" || id === "ffZ") {
     let p = particleOf(sample) ?? particleOf("e");
     if (id === "qqg" && p.kind !== "quark") p = particleOf("u");
-    if (id === "ffg" && p.Q === 0) p = particleOf("e");
+    if (id === "ffg" && !(p.Q !== 0 && (p.kind === "quark" || p.kind === "lepton"))) p = particleOf("e");
     if (id === "ffZ" && !["quark", "lepton", "neutrino"].includes(p.kind)) p = particleOf("e");
     return done(p.Q - p.Q, p.T3 - p.T3, p.B - p.B, p.L - p.L, { pair: [p.id, p.id] });
   }

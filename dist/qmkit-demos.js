@@ -35684,7 +35684,7 @@ function checkVertex(id, sample = "e") {
   if (id === "ffg" || id === "qqg" || id === "ffZ") {
     let p = particleOf(sample) ?? particleOf("e");
     if (id === "qqg" && p.kind !== "quark") p = particleOf("u");
-    if (id === "ffg" && p.Q === 0) p = particleOf("e");
+    if (id === "ffg" && !(p.Q !== 0 && (p.kind === "quark" || p.kind === "lepton"))) p = particleOf("e");
     if (id === "ffZ" && !["quark", "lepton", "neutrino"].includes(p.kind)) p = particleOf("e");
     return done(p.Q - p.Q, p.T3 - p.T3, p.B - p.B, p.L - p.L, { pair: [p.id, p.id] });
   }
@@ -36377,13 +36377,21 @@ function nearestLeg(diagram, x, y, skip, reach = SNAP) {
   return best;
 }
 
+function withVertex(diagram, vertex) {
+  const placed = diagram.placed.some((v) => v.id === vertex.id)
+    ? diagram.placed.map((v) => (v.id === vertex.id ? vertex : v))
+    : [...diagram.placed, vertex];
+  return { placed, links: diagram.links };
+}
+
 function joinsOf(diagram, vertex) {
   const trial = { ...vertex };
-  const legs = legsOf(trial, { placed: [...diagram.placed.filter((v) => v.id !== vertex.id), trial], links: diagram.links });
+  const live = withVertex(diagram, trial);
+  const legs = openLegs(live).filter((leg) => leg.vertex === vertex.id);
   let best = null;
   let bad = null;
   for (const leg of legs) {
-    for (const other of openLegs(diagram)) {
+    for (const other of openLegs(live)) {
       if (other.vertex === vertex.id) continue;
       const d = Math.min(Math.hypot(leg.x - other.x, leg.y - other.y), Math.hypot(trial.x - other.x, trial.y - other.y) - LEG);
       if (d >= SNAP) continue;
@@ -36393,6 +36401,14 @@ function joinsOf(diagram, vertex) {
     }
   }
   return { best, bad };
+}
+
+const endsOf = (links) => links.flatMap((l) => [usedKey(l.a, l.aleg), usedKey(l.b, l.bleg)]);
+
+/** True when every vertex leg is used at most once. */
+function simple(diagram) {
+  const ends = endsOf(diagram.links);
+  return ends.length === new Set(ends).size;
 }
 
 /** Where the dragged vertex sits if it snaps to `join`. */
@@ -36448,8 +36464,10 @@ function inspect(diagram) {
   const open = openLegs(diagram);
   const incoming = open.filter((leg) => Math.cos(leg.ang) < -0.2);
   const outgoing = open.filter((leg) => Math.cos(leg.ang) > 0.2);
+  const unassigned = open.filter((leg) => Math.abs(Math.cos(leg.ang)) <= 0.2);
   const loops = loopsOf(diagram);
-  const channel = loops > 0 ? "loop" : channelOf(diagram.placed, diagram.links);
+  const layout = loops > 0 ? "loop" : channelOf(diagram.placed, diagram.links);
+  const channel = layout === "s" || layout === "t" ? `schematic ${layout}` : layout;
   const checks = diagram.placed.map((v) => {
     const spec = trayOf(v.kind);
     return { vertex: spec.name, Q: spec.Q, T3: spec.T3, B: spec.B, L: spec.L, colour: spec.colour, ok: spec.Q === 0 && spec.B === 0 && spec.L === 0 };
@@ -36466,6 +36484,9 @@ function inspect(diagram) {
     channel,
     incoming: incoming.map((l) => l.kind),
     outgoing: outgoing.map((l) => l.kind),
+    unassigned: unassigned.map((l) => l.kind),
+    external: open.map((l) => l.kind),
+    layout,
     order: orderOf(diagram.placed),
     amplitude,
     checks,
@@ -36526,24 +36547,19 @@ function magnet(diagram, vertex) {
 /** Try to join the dragged vertex to a nearby leg. Returns the updated diagram, or a bounce and the reason. */
 function dropOn(diagram, vertex, x, y) {
   const trial = { ...vertex, x, y };
-  const others = { placed: diagram.placed.filter((v) => v.id !== vertex.id), links: diagram.links.filter((l) => l.a !== vertex.id && l.b !== vertex.id) };
-  const kept = diagram.links.filter((l) => l.a === vertex.id || l.b === vertex.id);
-  const { best, bad } = joinsOf(others, trial);
-  if (!best && !bad) {
-    const placed = diagram.placed.some((v) => v.id === vertex.id)
-      ? diagram.placed.map((v) => (v.id === vertex.id ? trial : v))
-      : [...diagram.placed, trial];
-    return { diagram: { placed, links: diagram.links }, placed: true, vertex: trial };
-  }
+  const live = withVertex(diagram, trial);
+  const { best, bad } = joinsOf(diagram, trial);
+  if (!best && !bad) return { diagram: live, placed: true, vertex: trial };
   if (!best) return { diagram, bounce: true, why: bad.why, vertex: trial };
   const seated = seat(trial, best);
-  const links = [...others.links, ...kept, { a: vertex.id, aleg: best.leg.id, b: best.other.vertex, bleg: best.other.id, kind: best.leg.kind === "fermion" ? "fermion" : best.leg.kind }];
-  const placed = diagram.placed.some((v) => v.id === vertex.id)
-    ? diagram.placed.map((v) => (v.id === vertex.id ? seated : v))
-    : [...diagram.placed, seated];
-  return { diagram: { placed, links }, snapped: true, vertex: seated };
+  const link = { a: vertex.id, aleg: best.leg.id, b: best.other.vertex, bleg: best.other.id, kind: best.leg.kind === "fermion" ? "fermion" : best.leg.kind };
+  const next = withVertex(diagram, seated);
+  const links = [...next.links, link];
+  const out = { placed: next.placed, links };
+  if (!simple(out)) return { diagram: live, placed: true, vertex: trial };
+  return { diagram: out, snapped: true, vertex: seated };
 }
-return { SNAP, LEG, JOIN, TRAY, trayOf, reject, compatible, legsOf, openLegs, nearestLeg, seat, channelOf, loopsOf, inspect, preset, without, moveVertex, magnet, dropOn };
+return { SNAP, LEG, JOIN, TRAY, trayOf, reject, compatible, legsOf, openLegs, nearestLeg, simple, seat, channelOf, loopsOf, inspect, preset, without, moveVertex, magnet, dropOn };
 })();
 
 // demos/standard-model.js
@@ -36652,9 +36668,8 @@ class Model {
     }
     if (drag.from === "canvas" && !drag.moved) return;
     const trial = { id: drag.id, kind: drag.kind, x, y };
-    const others = drag.from === "canvas" ? without(this.diagram, drag.id) : this.diagram;
-    const held = drag.from === "canvas" ? this.diagram : others;
-    const pull = magnet(others, trial);
+    const held = this.diagram;
+    const pull = magnet(held, trial);
     if (pull && !pull.ok) {
       this.note = pull.why;
       const back = drag.from === "canvas" ? drag.home : drag.home;
@@ -36673,7 +36688,7 @@ class Model {
     return {
       t: this.t, result: this.result, particle: this.particle, vertex: this.vertex, sector: this.sector, check: this.check,
       view: this.params.view, diagram, note: this.note, drag: this.drag, fly: this.fly, pick: this.pick,
-      readout: inspect(diagram), magnet: this.drag ? magnet(this.drag.from === "canvas" ? without(diagram, this.drag.id) : diagram, this.drag) : null,
+      readout: inspect(diagram), magnet: this.drag ? magnet(diagram, this.drag) : null,
     };
   }
 }
@@ -36981,9 +36996,9 @@ function drawParticles(c, state) {
     ["mass", massText(p.mass)],
     ["spin", String(p.spin)],
     ["Q", chargeText(p.Q)],
-    ["T₃ (L)", p.family === "higgs" ? "doublet −1/2" : t3Text(p.T3)],
-    ["Y_L", frac(p.YL)],
-    ["Y_R", frac(p.YR)],
+    ["T₃ (L)", p.family === "higgs" ? "unbroken doublet −1/2" : t3Text(p.T3)],
+    ["Y_L", p.family === "higgs" ? "unbroken doublet 1" : frac(p.YL)],
+    ["Y_R", p.family === "higgs" ? "unbroken doublet 1" : frac(p.YR)],
     ["colour", p.colour],
     ["B, L", `${frac(p.B)}, ${p.L}`],
   ];
@@ -37179,10 +37194,10 @@ function drawSandbox(c, state) {
   const lines = [
     frame.note || "Drag a vertex from the tray onto spacetime.",
     `Vertices ${r.vertices}, propagators ${r.internal}`,
-    `Loops L = I − V + 1 = ${r.loops}`,
-    `Channel ${r.channel}`,
+    `Loops L = I − V + C = ${r.loops}`,
+    `Drawing ${r.channel}`,
     `Coupling order ${r.order}`,
-    `External ${r.incoming.length} in, ${r.outgoing.length} out`,
+    `External ${r.external.length}: ${r.incoming.length} left, ${r.outgoing.length} right, ${r.unassigned.length} unassigned`,
     r.conserved ? "Q, B and L conserved at each vertex" : "A conservation check failed",
     `Colour: ${r.colour}`,
     r.amplitude,
@@ -37350,17 +37365,17 @@ const it_ = define({
   words: [
     "The Standard Model is a quantum field theory of seventeen particles. A Feynman diagram is a term in the expansion of an amplitude: lines are propagators, and every meeting of lines is a vertex from the Lagrangian.",
     STORY,
-    "Move the energy through the Z pole, open a quark threshold in the R-ratio, or watch the one-loop integrand of vacuum polarisation and of H → γγ. In Sandbox, drag vertices onto spacetime: matching legs snap, forbidden ones bounce, and the channel follows where the vertices stand.",
+    "Move the energy through the Z pole, open a quark threshold in the R-ratio, or watch the one-loop integrand of vacuum polarisation and of H → γγ. In Sandbox, drag vertices onto spacetime: matching legs snap, forbidden ones bounce, and the drawing is labelled as a schematic of s- or t-like layout.",
   ],
   tell: (frame, params) => {
     const { particle, vertex, sector, result, check } = frame;
     if (params.view === "particles") {
       return {
-        story: `${particle.name} has mass ${massText(particle.mass)}, charge ${chargeText(particle.Q)} and spin ${particle.spin}. ${gellMannNishijima(particle) || particle.family === "gauge" || particle.family === "higgs" ? "Q = T₃ + Y/2 holds for this field." : ""} The ${sector.name} sector is highlighted.`,
+        story: `${particle.name} has mass ${massText(particle.mass)}, charge ${chargeText(particle.Q)} and spin ${particle.spin}. ${particle.family === "higgs" ? "T₃ = −1/2 and Y = 1 are the quantum numbers of the unbroken Higgs doublet, not of the physical H after breaking." : gellMannNishijima(particle) || particle.family === "gauge" ? "Q = T₃ + Y/2 holds for this field." : ""} The ${sector.name} sector is highlighted.`,
         figure: [massText(particle.mass), `mass of ${particle.name}`],
         key: "Press a particle. Boxes in ink belong to the chosen Lagrangian sector.",
         rows: [
-          ["Q, T₃, Y_L", `${chargeText(particle.Q)}, ${t3Text(particle.T3)}, ${particle.YL}`],
+          ["Q, T₃, Y_L", particle.family === "higgs" ? `${chargeText(particle.Q)}, unbroken doublet ${t3Text(particle.T3)}, ${particle.YL}` : `${chargeText(particle.Q)}, ${t3Text(particle.T3)}, ${particle.YL}`],
           ["Colour, spin", `${particle.colour}, ${particle.spin}`],
           ["sin²θ_W on-shell", SW2.toFixed(5)],
           ["v", `${VEV.toFixed(2)} GeV`],
@@ -37385,13 +37400,13 @@ const it_ = define({
     if (params.view === "sandbox") {
       const r = frame.readout;
       return {
-        story: frame.note || `The diagram has ${r.vertices} vertices and ${r.loops} loops, in the ${r.channel} channel, at order ${r.order}.`,
-        figure: [String(r.loops), "loops, L = I − V + 1"],
-        key: "Drag a vertex from the tray onto spacetime. A matching leg snaps; a forbidden one bounces off. Drag a placed vertex to rearrange the channel, or back to the tray to remove it.",
+        story: frame.note || `The diagram has ${r.vertices} vertices, ${r.external.length} external legs and ${r.loops} loops, at order ${r.order}. The ${r.channel} label is a drawing schematic, not a Mandelstam assignment.`,
+        figure: [String(r.loops), "loops, L = I − V + C"],
+        key: "Drag a vertex from the tray onto spacetime. A matching free leg snaps; a forbidden one bounces off. Drag a placed vertex to rearrange the drawing, or back to the tray to remove it.",
         rows: [
-          ["Channel", r.channel],
+          ["Drawing", `${r.channel}; Mandelstam s, t or u needs assigned external momenta`],
           ["Coupling order", r.order],
-          ["External legs", `${r.incoming.length} in, ${r.outgoing.length} out`],
+          ["External legs", `${r.external.join(", ") || "none"}; left ${r.incoming.length}, right ${r.outgoing.length}, unassigned ${r.unassigned.length}`],
           ["Conservation", r.conserved ? "Q, B and L hold at each vertex" : "mismatch"],
           ["Amplitude", r.amplitude],
         ],
@@ -37419,7 +37434,7 @@ const it_ = define({
     ["Feynman rules", "A fermion of charge Q has vertex −i e Q γ^μ. The charged current is left-handed, with CKM mixing for quarks. The Z coupling is −i (g/cos θ_W) γ^μ (g_V − g_A γ⁵) with g_V = T₃/2 − Q sin²θ_W and g_A = T₃/2. Gluon vertices carry T^a or f^{abc}. Higgs couplings are m_f/v, 2 m_W²/v and 2 m_Z²/v."],
     ["Processes", "e⁺e⁻ → μ⁺μ⁻ includes γ/Z interference and the Z width. The cards show the photon-only cross section, the Z-only cross section, and the coherent total, not positive channel probabilities. Bhabha scattering is s- plus t-channel QED, with the forward peak cut at |cos θ| < 0.95 for the integral. Compton scattering is the Klein–Nishina formula in the electron rest frame. The R-ratio is the photon-only parton model: open quarks with a velocity factor and a 1 + α_s/π correction, not the Z-pole hadronic rate. H → γγ is the one-loop W and fermion amplitude of Djouadi, with the interfering amplitudes shown; H → b b̄ is tree-level. Vacuum polarisation is Peskin’s on-shell Π̂₂(q²). Schwinger’s aₑ is the one-loop vertex, drawn as that loop, whose leftover integral is (α/π) ∫ x dx."],
     ["Checks", "Away from the Z, σ(e⁺e⁻ → μ⁺μ⁻) meets 4π α² / 3s. The Z-pole cross section is of order 2 nb. Bhabha at 90° is 2.25 α²/s. Klein–Nishina meets Thomson as k → 0. The H → γγ width is 9.23 keV with W, t and b loops, and the Feynman-parameter form of A_{1/2} matches the analytic loop function. Schwinger’s integral returns α/(2π). Vacuum polarisation meets the Uehling limit −(α/15π) q²/m². Gauge and Yukawa vertices conserve Q, B and L. T₃ is checked only where it is still a charge of the unbroken theory: the physical Higgs is not assigned a conserved T₃."],
-    ["Sandbox", "Drag a listed vertex from the tray onto spacetime, with time to the right. A compatible open leg snaps and draws the propagator; an incompatible one bounces off with the reason, such as a photon beside a gluon or a quark line beside a lepton. Two QED vertices side by side are s-channel; stacked in space they are t-channel. The readout counts loops by L = I − V + 1, the coupling order, the external legs from the spacetime orientation, and the symbolic amplitude."],
+    ["Sandbox", "Drag a listed vertex from the tray onto spacetime, with time to the right. A compatible free leg snaps and draws the propagator; an incompatible one bounces off with the reason, such as a photon beside a gluon or a quark line beside a lepton. Each leg joins at most one propagator. Two QED vertices side by side or stacked are labelled as a drawing schematic of s-like or t-like layout; a Mandelstam channel needs assigned external momenta. The readout counts every open leg, loops by L = I − V + C, the coupling order, and the symbolic amplitude."],
     ["Where it stops being right", "Tree-level amplitudes, plus one-loop QED vacuum polarisation, the Schwinger vertex, and the leading H → γγ loops. No parton showers, no hadronisation, no neutrino masses, no CKM in the plotted rates except as a vertex factor, no two-loop running of α, and no electroweak radiative corrections beyond the Z width in the propagator. Quark masses are PDG values and are not run to the Higgs scale, so Γ(H → b b̄) is larger than the Standard Model width that uses m_b(m_H). The R-ratio is not a substitute for a hadronic cross-section measurement near resonances. The sandbox checks listed Standard Model couplings and fermion flow; it does not evaluate the assembled amplitude as a number."],
     ["Where to read more", "Particle Data Group, Review of Particle Physics (2024). M. E. Peskin and D. V. Schroeder, An Introduction to Quantum Field Theory. A. Djouadi, Physics Reports 457, 1 (2008), for H → γγ."],
   ],
