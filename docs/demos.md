@@ -269,6 +269,8 @@ them. `demos/periodic.js` is the game made of both.
 `demos/parts/gravity.js` has two masses that pull at each other while each is in two places, and what gas and the Casimir force do to them: [its page](gravity-entanglement.md) derives it.
 `demos/gravity-entanglement.js`, made of it, is the pattern for `modes` that change the whole picture, with a point to drag in the second.
 `demos/kit/axes.js` draws the axes, the ticks and the legend of a chart in a picture, and `demos/kit/maps.js` has colours for a density: grey, Lipari and Heat.
+`demos/parts/slit-paths.js` has the wave behind two soft slits and the paths that the pilot wave gives a particle in it, and `demos/interpretations.js`, made of it, is the pattern for
+several pictures of one run side by side: [its page](interpretations.md) says how each is meant.
 `demos/parts/spectra.js` has the lines of nine elements from NIST, and says which of them a star of any temperature shows and how strongly.
 `demos/starlight.js` is the game made of it.
 `demos/density-matrix.js` has what can be done to a small density matrix by hand: the room that an entry has while the others stay, the nearest
