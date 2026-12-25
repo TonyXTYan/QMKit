@@ -131,6 +131,8 @@ In the tunnelling lab, `averageT` adds up 1200 wave numbers. Behind two thick wa
 
 Smaller ones: `delta_energy` of `superpose` is not the spread for coefficients that are left without their norm, `wells.finite` divides by 0 for a well of the depth $10^{-16}$, and `levels.follow` in Python ends in a recursion error where $H$ jumps right at the time 0.
 
+The Galton lab says that a board that is watched at every row gives the bell curve. With the ball coming in from both sides and a phase between them its first peg still interferes, and the curve is another one (`Galton.first_peg`).
+
 In the other algorithms, no mistake. One note: the comment on `TUNNEL` in `demos/parts/sim.js` sets the limit on $dt$ from $k_x$
 alone. That is right for a straight wall, which does not touch $k_y$. A pillar couples both, and `no_step_resonance` then asks
 for $dt$ below 0.01357, just under the 0.014 in use. Running the lab's own code at 0.014, with the default pillar and with a high

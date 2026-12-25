@@ -404,12 +404,16 @@ The recurrences of `wells`, `hydrogen` and `fock` move the size of their numbers
 | `fastestFading`, `steadyGains`, the filter | the limit on the loop, and that no filter of its kind has less wrong in the long run | `FluidLoop.look_limit`, `Camera.steadyGains_rest`, `Camera.camera_loop`, `BestGains.best_le`, `BestGains.gains_settle`, `BestGains.steady_least` |
 | `Waves`, `bessel`, `Directions` | two real fields in one transform come apart as they should, the sums below 14, and how distances are shared out | `Rings.two_in_one`, `Rings.one_for_two`, `Rings.bessel_tail`, `FluidParts.shares_exact`, `FluidParts.around_all` |
 | `rubidium`, `scales`, `likeness` | the units belong together | `FluidParts.scales_mu`, `FluidParts.scales_units`, `FluidParts.likeness_mean` |
+| [`js/free-flight.js`](../js/free-flight.js) | `at` is an exact solution on the grid, and `detector` the propagator of open space for the sampled source. Late enough it shows the momentum | `FreeFlight.at_solves`, `FreeFlight.at_norm`, `FreeFlight.detector_fresnel`, `FreeFlight.detector_density`, `FreeFlight.detector_limit` |
+| [`js/rice-mele.js`](../js/rice-mele.js): each step | the exact motion for an $H$ that stands still, off by the square of the step in all, and the current is what crosses the edge of a cell | `RiceMele.rotate_moves`, `RiceMele.flow_current`, `PumpSteps.spin_step`, `PumpSteps.charge_step` |
+| the same: `minimumGap`, `idealIndex`, `berryIndex` | the least gap, which is 0 exactly for $\lvert b\rvert = \Delta$, and the whole number that a slow cycle carries | `RiceMele.gap_least`, `RiceMele.gap_closes`, `PumpWinding.whole_cycle`, `PumpIndex.pump_carries`, `PumpMesh.mesh_whole` |
+| [`js/stirap.js`](../js/stirap.js) | the dark state, the method of Runge and Kutta to the fourth order, books that close, and a slow transfer that stays dark and arrives | `Stirap.dark_only`, `Stirap.drive_eq`, `StirapRun.evolve_error`, `StirapRun.books_close`, `StirapRun.stays_dark`, `StirapRun.delivery` |
 
-**Open:** the blur of the camera, `trust` and `memory`, with which `cool` may leave the best gains.
+**Open:** the blur of the camera, `trust` and `memory`, with which `cool` may leave the best gains. For the pump and for STIRAP the theorems say that slow enough is good enough, without a number for how slow, and that `berryIndex` is a whole number, not that it is the right one for a given mesh.
 
 ## The labs
 
-What the files in [`demos/parts/`](../demos/parts) work out themselves. Drawing is left out, and so are tables of data: `elements.js`, the lines and strengths in `spectra.js` and `helium.js`, and the limits that experiments set in `collapse.js`.
+What the files in [`demos/parts/`](../demos/parts) and the pages in [`demos/`](../demos) work out themselves. Drawing is left out, and so are tables of data: `elements.js`, the lines and strengths in `spectra.js` and `helium.js`, and the limits that experiments set in `collapse.js`.
 
 | File | What is proved | Theorem |
 |---|---|---|
@@ -433,11 +437,26 @@ What the files in [`demos/parts/`](../demos/parts) work out themselves. Drawing 
 | `noughts-rules.js` | a loop is found exactly when there is one, it settles in exactly two ways, and the search plays by the worth of the game | `Game.path_iff`, `Game.outcomes_two`, `Game.never_two`, `GamePlay.own_values`, `GamePlay.points_same`, `GameSearch.search_answers`, `GameWorth.search_plays` |
 | `pins.js`, `table.js` | the score by the rules, the walls, and a look that moves no chance about | `Pins.score_game`, `Pins.knock_energy`, `TableLab.segment_least`, `TableLab.look_mean`, `TableLab.find_chance`, `TableLab.weigh_whole` |
 | `fluid-run.js`, `spectra.js`, `helium.js` | a grid and a step for which the fluid stays calm, colours that a screen can show, and the lattice of two beams | `FluidParts.lab_calm`, `FluidParts.density_for`, `LabWaves.light_shows`, `BestMoment.lattice_right`, `BestMoment.spins_right` |
+| `stern-gerlach.js`, `zeno.js` | every chain of magnets by its projectors, and a detector that misses by all its patterns | `SternGerlach.chain_right`, `SternGerlach.fly_right`, `Patchy.patchy_eq` |
+| `galton.js` | the walk of a wave down the pegs, and when it is the bell curve | `Galton.pure_chances`, `Galton.watched_bins`, `Galton.bell_only` |
+| `number-states.js` | what an answer teaches on average, and what leaks | `Photons.after_mean`, `Photons.worth_right`, `Photons.leaked_right`, `Photons.taken_mean` |
+| `hanbury-brown-twiss.js`, `hong-ou-mandel.js` | fermions are drawn with the chance of their determinant, and two other lines of light | `Fermions.slater`, `HomLines.square_right`, `HomLines.decay_right` |
+| `squeezing.js`, `grover.js` | reading a spin little by little, and a search that never misses | `Readings.results_right`, `Readings.record_right`, `Readings.read_right`, `Turned.success_right`, `Turned.never_misses` |
+| `bragg.js`, `superposed-bragg.js` | half a cloud is enough, and the fringes of a pair at two resonances | `Mirrored.half_right`, `Mirrored.phase_moves`, `Tones.fringes_right`, `Tones.imprint_right` |
+| `calm-condensate.js`, `feedback-cooling.js` | the breathing, the kick of the light, and what a picture tells | `Calming.breath_right`, `Calming.kick_right`, `Calming.reading_right`, `Hills.moments_right`, `Hills.hill_whole` |
+| `jaynes-cummings.js`, `qubit-decoherence.js` | the pair at any time, revivals, $T_1$ and $T_2$ | `Swings.turn_moves`, `Swings.revival_near`, `Hills.qubit_times` |
+| `density-matrix.js` | where one entry may go, and the nearest density matrix | `Pulling.room_right`, `Pulling.pulled_right`, `Pulling.unread_right` |
+| the searches of several pages | they close in on the one place that there is | `Hunts.closing_in`, `Hunts.golden`, `Hunts.halved`, `Hunts.place_found` |
+| `reference-frames.js`, `teleportation.js`, `scars.js`, `interferometer.js` and others | short sums, one theorem each | `Pages.carry_adds`, `Pages.arrives_right`, `Pages.nearest_right`, `Pages.averaged_right`, `Pages.chsh_fringe` |
+| `stirap-courier.js`, `topological-conveyor.js` | the scores, and that going back gives what a straight run gives | `Contracts.courier_won`, `Contracts.conveyor_range`, `Contracts.never_depends` |
+
+The other pages draw, and call what is above.
 
 **Open,** beyond what the files say themselves:
 
 - `averageT` of the tunnelling lab, a sum over 1200 wave numbers. Behind two thick walls far apart it can miss a narrow resonance.
 - The steps of the pilot wave's integrator and of a fading pulse. Both are tested against finer steps.
 - That iterations arrive, where only their end is proved: the atoms' fields, Newton's steps to the zeros of a Legendre polynomial, and Jacobi's sweeps.
+- That pulling at a density matrix comes to rest. The lab stops after 600 rounds, and close to an entry of one half it can still be 0.02 from the nearest matrix.
 - Weyl's law for the number of levels, Rellich's formula for a norm on the wall, and how nearly the scaling of a billiard's states holds.
 - The contour by which `decay.js` works out an exponential, the opening book of noughts and crosses, and the search's own quick ways to settle a loop. Tests hold them against another route.
