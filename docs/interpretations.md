@@ -115,9 +115,10 @@ ever heavier particles look for that.
 import { SlitWave } from "./demos/parts/slit-paths.js";
 
 const wave = new SlitWave({ separation: 7, width: 1.4, wave: 1.1, distance: 22 });
-const start = wave.starts.place(0.7);    // 70% of |ψ|² at the slits is below this place
-const path = wave.path(start);           // [t, y] pairs up to the screen
-path.at(-1)[1] - wave.lands.place(0.7);  // 0, to about 1e-7
+const start = wave.starts.place(0.7);  // 70% of |ψ|² at the slits is below this place
+const path = wave.path(start);         // [t, y] pairs up to the screen
+path.at(-1)[1];                        // 3.513846
+wave.lands.place(0.7);                 // 3.513846  by Born's rule, with no path
 ```
 
 The equation is solved by the rule of Dormand and Prince, which picks its own steps and shortens them where a path hurries across a dark fringe. `tests/js/demos/interpretations.test.mjs` checks the paths by
