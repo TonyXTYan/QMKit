@@ -1,11 +1,11 @@
 // Runs one JavaScript implementation, js/qmkit.js or the loader of the WebAssembly build with its .wasm file, on the inputs that
 // compare.py sends on stdin, and prints what it gives. The loader has no bare transform, so that case comes back as null there.
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 const [script, wasm] = process.argv.slice(2);
 const code = await import(pathToFileURL(script).href);
 const qm = wasm ? await code.load(readFileSync(wasm)) : code;
-const { Fluid, fastestFading, longestStep, steadyGains } = wasm ? {} : await import(new URL("fluid.js", pathToFileURL(script)).href); // only the demo has these
+const { Fluid, bessel, fastestFading, longestStep, steadyGains } = wasm ? {} : await import(new URL("fluid.js", pathToFileURL(script)).href); // only the demo has these
 const part = (name) => (wasm ? {} : import(new URL(`../demos/parts/${name}.js`, pathToFileURL(script)).href)); // the labs' own code, once
 const [collapse, slits, gravity, clock] = [await part("collapse"), await part("slit-paths"), await part("gravity"), await part("clock-schemes")];
 const jobs = JSON.parse(readFileSync(0, "utf8"));
@@ -102,4 +102,10 @@ const does = {
     return [[one.re, ...all], [one.im, ...all.map(() => 0)]];
   },
 };
-console.log(JSON.stringify(jobs.map(([name, args]) => does[name](args))));
+const parts = new URL("parts/", import.meta.url);
+for (const file of readdirSync(parts).filter((name) => name.endsWith(".mjs"))) {
+  const more = (await import(new URL(file, parts).href)).default({ qm, wasm, c, out, bessel, collapse, slits, gravity, clock });
+  for (const [name, run] of Object.entries(more)) does[`${file.slice(0, -4)}.${name}`] = run;
+}
+const find = (name) => does[name] ?? does[name.split(".")[1]]; // a group's own, or one of those above
+console.log(JSON.stringify(jobs.map(([name, args]) => find(name)(args))));
