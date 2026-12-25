@@ -59,7 +59,7 @@ function dots(c, { reps, scalar }, first, x, y, w, h, colour) {
   }
 }
 const MACRON = "\u0304";
-const SLIM = { "|": 0.2, "′": 0.24, "(": 0.33, ")": 0.33, ".": 0.25, ",": 0.25, "/": 0.28, " ": 0.25, i: 0.28, j: 0.28, "½": 0.75, "¼": 0.75, "+": 0.68, "−": 0.68, "=": 0.68, W: 0.94, ℓ: 0.42, ᶜ: 0.3 };
+const SLIM = { "|": 0.2, "′": 0.24, "(": 0.33, ")": 0.33, ".": 0.25, ",": 0.25, "/": 0.28, " ": 0.25, i: 0.28, j: 0.28, "½": 0.75, "¼": 0.75, "+": 0.68, "−": 0.68, "=": 0.68, W: 0.94, ℓ: 0.42, ℒ: 1.25, ᶜ: 0.3 };
 /** How wide words are. A still has no letters to measure and takes all for equally wide, which is too rough for maths, so there each has its usual width in a serif. */
 function widthOf(c, text, size) {
   if (c.measureText("iiii").width !== c.measureText("WWWW").width) return c.measureText(text).width;
@@ -70,12 +70,12 @@ function maths(c, text, x, y, size, ink) {
   const at = { x, up: x, down: x };
   for (const part of text.match(/[\^_](?:\{[^}]*\}|.)|[^\^_]+/gu) ?? []) {
     const key = { "^": "up", _: "down" }[part[0]];
-    const words = key ? part.slice(1).replace(/^\{|\}$/gu, "") : part;
+    const words = (key ? part.slice(1).replace(/^\{|\}$/gu, "") : part).normalize("NFD"); // a letter and its bar apart
     const high = key ? 0.68 * size : size;
     c.font = `${high}px ${SERIF}`;
     if (!key) at.x = max(at.x, at.up, at.down);
     const from = key ? at[key] : at.x;
-    const body = words.trimStart().normalize("NFD"); // an SVG drops a space at the start
+    const body = words.trimStart(); // an SVG drops a space at the start
     if (ink && body) {
       c.fillStyle = ink;
       const [left, base] = [from + widthOf(c, " ", high) * (words.length - body.length), y + { up: -0.38, down: 0.2, undefined: 0 }[key] * size];
@@ -470,10 +470,11 @@ export function written(c, state) {
   // The words stand beside the maths where there is room, and otherwise under it.
   const beside = a > 760;
   const least = beside ? 250 : 0;
-  const lead = clamp(a / 22, 24, 44);
+  const before = 0.4 + maths(c, "ℒ =", 0, 0, 100, null) / 100; // for one of the size of the letters
   const rows = lines.map((l) => (beside || !l.words ? 1.75 : 2.7));
   const total = rows.reduce((s, v) => s + v, 0);
-  const size = clamp(min((a - lead - least - (beside ? 30 : 0)) / wide, b / total), 7, beside ? 19 : 21);
+  const size = clamp(min((a - least - (beside ? 30 : 0)) / (wide + before), b / total), 7, beside ? 19 : 21);
+  const lead = before * size;
   let py = y + max(0, (b - total * size) / 2);
   return { x, lead, size, column: beside ? x + lead + wide * size + 30 : null, right: x + a, lines: lines.map((l, k) => { const box = [x, py, a, rows[k] * size]; py += rows[k] * size; return { ...l, box }; }) };
 }
@@ -492,7 +493,7 @@ function equation(c, state) {
     c.font = `${clamp(on.size * 0.74, 8, 13)}px ${SANS}`;
     c.fillStyle = theme.soft;
     if (on.column) c.fillText(fitted(c, l.words, on.right - on.column), on.column, by + 1.1 * on.size);
-    else c.fillText(fitted(c, l.words, bw - on.lead - on.size), bx + on.lead + on.size, by + 2.12 * on.size);
+    else c.fillText(fitted(c, l.words, bw - on.lead - 0.4 * on.size), bx + on.lead + 0.4 * on.size, by + 2.12 * on.size);
   }
 }
 
