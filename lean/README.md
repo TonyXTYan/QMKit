@@ -101,7 +101,7 @@ example, or when it holds its answer for too long.
 
 In `lowest`, which finds levels and states in JavaScript and Rust, the levels were right and two kinds of state were wrong. Where two levels differ by less than about $10^{-12}$, as in two wells with a high wall between them, both got the same
 state, or two that overlap. And where a level is on the diagonal of the matrix to the last bit, as the middle one of an empty box with 3 points, its state was not a number, because a pivot of 0 made numbers too large to square.
-Each level now starts its search from another place and is kept apart from those just below it, and that pivot is replaced by one of the size of the rounding.
+Each level now starts its search from another place and is kept apart from those just below it, twice in each round. Once was not enough for three or more equal levels under walls of $10^{16}$. And that pivot is replaced by one of the size of the rounding.
 
 In the four labs on interpretations, collapse, gravity and clocks, no mistake. The story of the clock with many parts says that its hands hardly ever all meet again. With the lab's rates that is never.
 

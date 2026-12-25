@@ -616,6 +616,7 @@ for (const name of wanted) {
       assert.ok(b - a >= 0 && b - a < 1e-12);
     }
     own(299, (x) => ((((x + 5) * 10) | 0) % 10 < 3 ? 1e4 : 0), 20); // and ten in a row
+    for (const wall of [1e8, 1e12, 1e16]) for (const n of [5, 9, 19]) own(n, (x) => (Math.round((x + 5) * (n + 1) / 10) % 2 ? 0 : wall), (n + 1) / 2); // points shut off from each other
     // The middle level of an empty box falls on the diagonal of the matrix to the last bit.
     for (const n of [1, 2, 3, 4, 5, 7, 40, 41]) own(n, () => 0, n);
   });

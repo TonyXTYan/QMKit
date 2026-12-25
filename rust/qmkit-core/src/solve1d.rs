@@ -133,7 +133,8 @@ pub(crate) fn lowest(d: &[f64], t: f64, count: usize, step: f64) -> Eigen {
             let mut du = vec![-t; n.saturating_sub(1)];
             let mut dd: Vec<f64> = d.iter().map(|x| x - lam).collect();
             solve_tridiagonal(&mut dl, &mut dd, &mut du, &mut vec, round);
-            for u in &states[near..] {
+            // Twice, as one pass leaves rounding, which can be most of what is left.
+            for u in states[near..].iter().chain(&states[near..]) {
                 let along: f64 = u.iter().zip(&vec).map(|(a, b)| a * b * step).sum();
                 vec.iter_mut().zip(u).for_each(|(x, a)| *x -= along * a);
             }
