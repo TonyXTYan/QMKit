@@ -27,3 +27,4 @@ import QMKitChecks.Collapse
 import QMKitChecks.SlitPaths
 import QMKitChecks.Gravity
 import QMKitChecks.Clock
+import QMKitChecks.StandardModel

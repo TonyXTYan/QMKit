@@ -252,3 +252,14 @@ For [the clock lab](interference.md#a-clock-at-two-heights), in [`Clock.lean`](.
 - **Three places:** the chance $P$ as one beat for each pair (`three_places`), the swelling $`|\cos(\pi\Delta f\,t)|`$ (`beats`), and $\Delta f$ from the potential of a round Earth (`bend`).
 
 The proofs start from redshifts to first order in $1/c^2$. The photon, the falling clock and the twins are not covered.
+
+## The Standard Model lab
+
+For [the Standard Model lab](standard-model.md), in [`StandardModel.lean`](../lean/QMKitChecks/StandardModel.lean).
+
+- **Charges:** $`Q = T_3 + Y/2`$ for $`u`$, $`d`$, $`e`$ and $`\nu`$ (`up_charge`, `down_charge`, `electron_charge`, `neutrino_charge`). A QED vertex, a charged current and a neutral current cancel (`qed_vertex`, `charged_current`, `neutral_current`).
+- **Channels:** $`s + t + u = 4m^2`$ for equal-mass two-to-two scattering (`mandelstam_sum`). A tree has $`L = I - V + C = 0`$, and one extra line on a connected diagram makes one loop (`tree_loops`, `one_loop`).
+- **Limits:** massless QED integrates to $`4\pi\alpha^2/3s`$ (`qed_total`), Bhabha at $`90^\circ`$ is $`\frac94\alpha^2/s`$ (`bhabha_ninety`), Klein–Nishina's factor tends to $`1 + \cos^2\theta`$ (`thomson_limit`), and the algebraic steps of Schwinger and Uehling give $`\alpha/(2\pi)`$ and $`\alpha/15\pi`$ (`schwinger_ae`, `uehling_coeff`).
+
+The angular integrals and Feynman-parameter moments themselves are [derived with SymPy](../tests/symbolic/standard-model.py), not proved. The [Wolfram Language](../tests/symbolic/standard-model.wls) finds the same identities again. The $`Z`$ width and the numerical Higgs loops are checked by the lab's tests alone.
+

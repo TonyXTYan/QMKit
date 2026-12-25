@@ -73,6 +73,7 @@ Everything is about the formulas, in exact arithmetic except for the search for 
 | With many parts at the lab's rates the fringe never comes back whole | `Clock.overlap_whole`, `Clock.rates_irrational`, `Clock.never_whole` | `overlap`, `rates` |
 | The squeezed ion's formula is the size of the paper's, never below $1/\sqrt{\cosh 2r}$, and whole again after half a turn and not before | `Clock.squeezed`, `Clock.squeezed_least`, `Clock.squeezed_between` | the scheme `ion` |
 | Three places: the chance as one beat for each pair, how two beats add up, and the difference between the two steps up | `Clock.three_places`, `Clock.beats`, `Clock.bend` | the scheme `three` |
+| Gell-Mann–Nishijima, charge cancellation at the listed vertices, `s + t + u = 4m²`, `L = I − V + C`, and the algebraic limits of QED, Bhabha, Thomson, Schwinger and Uehling | `StandardModel.gellMann_nishijima`, `qed_vertex`, `mandelstam_sum`, `tree_loops`, `qed_total`, `bhabha_ninety`, `schwinger_ae` | the Standard Model lab |
 
 ## What is not
 
@@ -135,7 +136,7 @@ wide one, less than one part in ten million of the wave ends up at the spurious 
 
 ## Symbolic checks
 
-Three SymPy scripts in [`tests/symbolic/`](../tests/symbolic) run with the other tests and need neither Lean nor Wolfram.
+Four SymPy scripts in [`tests/symbolic/`](../tests/symbolic) run with the other tests and need neither Lean nor Wolfram.
 
 - `feedback.py` starts from the master equation of a watched oscillator and derives every closed form of `feedback`: the filter, `variances`, `purity`, `control`
   and its price, `energy`, `floor`, their limits, and the integrals in `stepper`. It holds them against the library's own Python code, which it runs on symbols.
@@ -145,6 +146,7 @@ Three SymPy scripts in [`tests/symbolic/`](../tests/symbolic) run with the other
   energy, sound and what the loop does to it, the limits on the step and on the loop, the camera's heat, noise and gains, the budget between scales, the spectra at any wave number, a
   vortex's spectrum, other ways to damp, and a vortex between round walls.
   `fluid.wls` does most of it once more in the Wolfram Language.
+- `standard-model.py` derives the closed forms of [the Standard Model lab](../docs/standard-model.md): charges, Mandelstam's sum, QED and Bhabha, the Thomson limit, Schwinger, Uehling and the Higgs triangle, then holds the lab's numbers against them. `standard-model.wls` does the same in the Wolfram Language.
 
 The Wolfram paclet's own tests have a few of the same formulas by another route, such as the best force from `RiccatiSolve`. They are a second opinion: nothing here rests on them.
 
@@ -194,6 +196,7 @@ python3 lean/bridge/leading_term.py       # the error's first term is -[A,[A,B]]
 python3 tests/symbolic/feedback.py        # the formulas of `feedback`, from the master equation; needs SymPy
 python3 tests/symbolic/monitor.py         # the step of `lindblad.monitor`; needs SymPy and NumPy
 python3 tests/symbolic/fluid.py           # the formulas of the quantum fluid; needs SymPy and NumPy
+python3 tests/symbolic/standard-model.py  # the formulas of the Standard Model lab; needs SymPy and Node
 ```
 
 `bridge/model.py` is the Lean definitions written out in NumPy by hand. If a definition changes in one, change it in the other.

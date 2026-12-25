@@ -180,6 +180,8 @@ test("the lab is deterministic, and every view says something sound", () => {
   assert.equal(mumu.external.length, 4);
   const dragged = dropOn(preset("mumu"), { id: "v2", kind: "ffg" }, 105, 120);
   assert.equal(simple(dragged.diagram), true);
+  const ends = dragged.diagram.links.flatMap((l) => [`${l.a}:${l.aleg}`, `${l.b}:${l.bleg}`]);
+  assert.equal(ends.length, new Set(ends).size);
   const photons = dragged.diagram.links.filter((l) => l.kind === "photon");
   assert.equal(photons.length, 1);
   assert.equal(photons[0].aleg, "boson");
@@ -193,8 +195,9 @@ test("the lab is deterministic, and every view says something sound", () => {
   assert.equal(compton.external.filter((k) => k === "fermion").length, 2);
   assert.equal(compton.unassigned.filter((k) => k === "photon").length, 2);
   const hzz = inspect(preset("hzz"));
-  assert.ok(hzz.external.includes("higgs"));
+  assert.deepEqual(hzz.external.slice().sort(), ["Z", "Z", "higgs"]);
   assert.equal(hzz.external.length, 3);
+  assert.ok(hzz.unassigned.includes("higgs") || hzz.incoming.includes("higgs") || hzz.outgoing.includes("higgs"));
   const box = { top: 54, bottom: 420, tray: 384, left: 8, right: 632, w: 640 };
   const model = new Model(settle(demo, { view: "sandbox", start: "empty" }));
   model.down(20, 400, box);
