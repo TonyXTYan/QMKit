@@ -21380,6 +21380,791 @@ const it_ = define({
 return { default: it_, GREEN, HOLES, Golf };
 })();
 
+// demos/parts/gravity.js
+const m_demos_parts_gravity_js = (() => {
+// Two masses, each in two places at once, that pull at each other: the phases of the four ways the pair can be, the entanglement they make, what a gas takes
+// away, and what the measurements of it show. After Bose et al., Phys. Rev. Lett. 119, 240401 (2017), and Marletto and Vedral, 240402. SI units, plain numbers.
+
+const { qm } = m_demos_kit_qm_js;
+
+const { PI, abs, cos, exp, hypot, max, min, sin, sinh, sqrt } = Math;
+const G = 6.6743e-11; // m³/(kg s²), CODATA 2022
+const HBAR = 1.054571817e-34;
+const [LIGHT, BOLTZMANN, HELIUM] = [299792458, 1.380649e-23, 6.6464731e-27];
+
+/** The four ways, first where A is and then where B is, each on its own left (0) or right (1). */
+const WAYS = [[0, 0], [0, 1], [1, 0], [1, 1]];
+const radius = (mass, density) => ((3 * mass) / (4 * PI * density)) ** (1 / 3);
+
+/** How far A is from B in each of the ways. In line, `gap` is from A's right place to B's left one; side by side, between two places that face each other. */
+const distances = ({ layout, split, gap }) => (layout === "line"
+  ? [gap + split, gap + 2 * split, gap, gap + split]
+  : [gap, hypot(gap, split), hypot(gap, split), gap]);
+
+/** How fast gravity turns the phase of a pair at a distance r, in radians a second: −U/ħ. */
+const pull = (mass, r) => (G * mass * mass) / (HBAR * r);
+/** The same for the Casimir–Polder attraction of two small spheres far apart, U = −(23ħc/4π) ((ε−1)/(ε+2))² R⁶/r⁷. */
+const casimir = (size, eps, r) => ((23 * LIGHT) / (4 * PI)) * ((eps - 1) / (eps + 2)) ** 2 * (size ** 6 / r ** 7);
+/** The part of four phases that neither mass has by itself. Only this one entangles. */
+const joint = ([ll, lr, rl, rr]) => ll + rr - lr - rl;
+/** The four phases without that part: what is left are a phase for A's place and one for B's. */
+const apart = (phases) => phases.map((phase, k) => phase - (joint(phases) / 4) * (k === 0 || k === 3 ? 1 : -1));
+
+/**
+ * How often an atom of a thin helium gas hits a sphere, a second: n v̄ · 2πR², twice the sphere's outline, because the wave that goes past bends too. Its wavelength is far
+ * shorter than any split here, so a single hit tells where the mass is and takes the coherence between its two places.
+ */
+const hits = ({ pressure, temperature, size }) => (8 * PI * size * size * pressure) / sqrt(2 * PI * HELIUM * BOLTZMANN * temperature);
+
+/** The density matrix of the pair, in the order of WAYS, with `keep` the share of its coherence that each mass still has. */
+function pairOf(phases, keep) {
+  const rho = { n: 4, re: new Float64Array(16), im: new Float64Array(16) };
+  WAYS.forEach(([a, b], i) => WAYS.forEach(([c, d], j) => {
+    const size = 0.25 * (a === c ? 1 : keep) * (b === d ? 1 : keep);
+    rho.re[4 * i + j] = size * cos(phases[i] - phases[j]);
+    rho.im[4 * i + j] = size * sin(phases[i] - phases[j]);
+  }));
+  return rho;
+}
+/** Twice the size of the negative eigenvalue that the matrix has once B's half is transposed: 0 without entanglement and 1 at most. It is the concurrence for these states. */
+function entanglement({ re, im }) {
+  const turned = { n: 4, re: new Float64Array(16), im: new Float64Array(16) };
+  WAYS.forEach(([a, b], i) => WAYS.forEach(([c, d], j) => {
+    const from = 4 * (2 * a + d) + 2 * c + b;
+    turned.re[4 * i + j] = re[from];
+    turned.im[4 * i + j] = im[from];
+  }));
+  return max(0, -2 * min(...qm.matrix.eigh(turned).values));
+}
+/** The same in closed form, for an entangling phase and the coherence that is kept. */
+const known = (phase, keep) => max(0, keep * abs(sin(phase / 2)) - (1 - keep * keep) / 2);
+/** Whether there is any: |sin(Φ/2)| > sinh(γt), with keep = exp(−γt). So Φ has to grow faster than 2γ from the start, or never makes it. */
+const entangles = (phase, lost) => abs(sin(phase / 2)) > sinh(lost);
+
+// --- what is measured. Each mass comes back together, and its spin has kept where it was: Z tells the place, and X and Y, or any phase between them, the fringes. ------
+const [RE, IM] = [0, 1];
+const PAULI = { I: [[[1, 0], [0, 0]], [[0, 0], [1, 0]]], X: [[[0, 0], [1, 0]], [[1, 0], [0, 0]]], Y: [[[0, 0], [0, -1]], [[0, 1], [0, 0]]], Z: [[[1, 0], [0, 0]], [[0, 0], [-1, 0]]] };
+/** The mean of a product such as "YZ", A's part first. */
+function mean({ re, im }, [first, second]) {
+  let sum = 0;
+  WAYS.forEach(([a, b], i) => WAYS.forEach(([c, d], j) => {
+    const [p, q] = [PAULI[first][c][a], PAULI[second][d][b]];
+    sum += re[4 * i + j] * (p[RE] * q[RE] - p[IM] * q[IM]) - im[4 * i + j] * (p[RE] * q[IM] + p[IM] * q[RE]);
+  }));
+  return sum;
+}
+/** The chances of A's two exits together with B's two answers to `other`, once A's fringe is moved by `turn`: [++, +−, −+, −−]. */
+function chances(rho, turn, other) {
+  const along = (b) => cos(turn) * mean(rho, `X${b}`) + sin(turn) * mean(rho, `Y${b}`);
+  const [a, b, both] = [along("I"), mean(rho, `I${other}`), along(other)];
+  return [1 + a + b + both, 1 + a - b - both, 1 - a + b - both, 1 - a - b + both].map((v) => max(v / 4, 0));
+}
+/** The three products that the witness of Chevalier, Paige and Kim adds up (Phys. Rev. A 102, 022428). No state without entanglement gets 1 − XX ∓ (YZ + ZY) below 0. */
+const WITNESS = ["XX", "YZ", "ZY"];
+const witness = ([xx, yz, zy], side) => 1 - xx - side * (yz + zy);
+/** The largest S of a Bell test that the state allows, over all settings (Horodecki 1995). */
+function bell(rho) {
+  const T = ["X", "Y", "Z"].map((a) => ["X", "Y", "Z"].map((b) => mean(rho, a + b)));
+  const U = { n: 3, re: new Float64Array(9), im: new Float64Array(9) };
+  for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) U.re[3 * i + j] = T.reduce((s, row) => s + row[i] * row[j], 0);
+  const [, second, first] = qm.matrix.eigh(U).values;
+  return 2 * sqrt(max(first + second, 0));
+}
+/** What gas is left of the coherence after a time. */
+const kept = (rate, time) => exp(-rate * time);
+
+// --- two pictures of it ------------------------------------------------------------------------------------------------------------------
+/** The amplitude that both masses leave by their upper exits, with a phase set at A and one at B, before anything is lost: [re, im]. */
+const amplitude = (phase, a, b) => {
+  const [together, against] = [cos((a + b) / 2) / 2, cos((a - b) / 2) / 2];
+  return [cos(phase / 4) * (together + against), sin(phase / 4) * (together - against)];
+};
+/** The chance of the same, with what is left of the coherence. */
+const both = (phase, keep, a, b) => (1 + keep * cos(phase / 2) * (cos(a) + cos(b)) + keep * keep * cos(a) * cos(b)) / 4;
+
+/**
+ * What stands in the way for two masses that come as near as `gap`, if gravity is a quantum link: `"touch"`, `"casimir"` where that force adds more than a tenth to what gravity does,
+ * `"gas"` where coherence goes faster than gravity alone could entangle them, or null. `time` is how long gravity alone would take to
+ * entangle them fully if nothing were lost, and `rate` and `lost` are what `most` needs to say how far it gets.
+ */
+function verdict({ layout, split, gap, mass, density, eps, near, pressure, temperature, loss }) {
+  const size = radius(mass, density);
+  const r = distances({ layout, split, gap });
+  const falls = abs(joint(r.map((v) => pull(mass, v))));
+  const lost = hits({ pressure, temperature, size }) + loss;
+  // Casimir comes before the gas: where that force is strong it can entangle the pair however fast the gas is, so "never" would be wrong there.
+  const why = gap < 2.5 * size ? "touch" : near && abs(joint(r.map((v) => casimir(size, eps, v)))) > falls / 10 ? "casimir" : lost >= falls / 2 ? "gas" : null;
+  return { why, time: PI / falls, rate: falls, lost };
+}
+/** The most entanglement that a phase growing at `rate` reaches against a loss of coherence `lost`, and when: `{ value, time }`. */
+function most(rate, lost) {
+  // The loss takes ever more, so the best comes before the phase is at π. There the curve has one top, which halving the stretch between a rise and a fall finds.
+  const slope = (t) => exp(-lost * t) * ((rate / 2) * cos((rate * t) / 2) - lost * sin((rate * t) / 2)) - lost * exp(-2 * lost * t);
+  let [low, high] = [0, PI / rate];
+  if (lost >= rate / 2) return { value: 0, time: 0 };
+  for (let i = 0; i < 60; i++) {
+    const mid = (low + high) / 2;
+    if (slope(mid) > 0) low = mid;
+    else high = mid;
+  }
+  return { value: known(rate * low, exp(-lost * low)), time: low };
+}
+return { G, HBAR, WAYS, radius, distances, pull, casimir, joint, apart, hits, pairOf, entanglement, known, entangles, mean, chances, WITNESS, witness, bell, kept, amplitude, both, verdict, most };
+})();
+
+// demos/parts/gravity-view.js
+const m_demos_parts_gravity_view_js = (() => {
+// The pictures of demos/gravity-entanglement.js: both masses' fringes as one map, with the masses, A's state and the entanglement beside it, and a second map of
+// the masses and distances for which it could work. What a hand does on them is here too.
+
+const { axes, legend } = m_demos_kit_axes_js;
+const { css, phaseColour } = m_demos_kit_colour_js;
+const { NIGHT, SANS, disc, pixels, polyline } = m_demos_kit_draw_js;
+const { WAYS, amplitude, both, most, radius, verdict } = m_demos_parts_gravity_js;
+
+const { PI, abs, cos, floor, hypot, log10, max, min, sin, sqrt } = Math;
+const REACH = 3 * PI; // of the phases on the map, either way from 0
+const PICO = 1e-15; // a picogram in kg
+const MICRO = 1e-6; // a micrometre in m
+const UP = ["⁰", "¹", "²", "³", "⁴", "⁵", "⁶", "⁷", "⁸", "⁹"];
+const power = (e) => `10${e < 0 ? "⁻" : ""}${[...String(abs(e))].map((d) => UP[d]).join("")}`;
+/** "3 × 10⁻¹⁴", with as many digits as asked for at most. */
+function times(v, digits = 2) {
+  const e = floor(log10(v) + 1e-9);
+  const lead = Number((v / 10 ** e).toPrecision(digits));
+  return lead === 1 ? power(e) : lead >= 10 ? power(e + 1) : `${lead} × ${power(e)}`;
+}
+const micro = (v) => `${v < 9.95 ? +v.toFixed(1) : Math.round(v)} µm`;
+const seconds = (v) => (v >= 0.0995 ? `${v < 9.95 ? v.toFixed(1) : Math.round(v)} s` : `${+(1000 * v).toPrecision(2)} ms`);
+const sizeOf = (p) => radius(p.mass * PICO, 1000 * p.density);
+
+// --- where things are ---------------------------------------------------------------------------------------------------------------------
+/** The map at the left with a strip for each mass's own fringes, and beside it the masses, the arrows and the curve. On a phone all of that goes under the map, and where it is
+ *  short too, the arrows and the curve stay beside it. */
+function layoutOf({ w, h, room = 0, head = 0 }) {
+  const small = w < 620;
+  const [top, bottom] = [head + (head ? 36 : 26), h - room - 8];
+  const short = small && bottom - top < 520;
+  const strip = short ? 28 : small ? 34 : 46; // for the fringes of one mass
+  const lead = strip + 20;
+  if (w < 300 && short) { // a stamp: the map by itself
+    const size = max(min(w - lead - 8, bottom - top - strip - 12), 0);
+    return { small, map: { x: (w - size + strip + 12) / 2, y: top, size, strip }, lab: { x: 0, y: 0, w: 0, h: 0 }, arrows: [0, 0, 0], curve: [0, 0, 0, 0] };
+  }
+  if (short) {
+    const foot = bottom - top < 280 ? 0 : 0.33 * (bottom - top); // on a phone held sideways there is no room for the masses
+    const side = max(min(bottom - top - foot - strip - (foot ? 52 : 20), w - lead - 150), 0);
+    const map = { x: 10 + lead, y: top, size: side, strip };
+    const x = map.x + side + 54;
+    const wide = max(w - 14 - x, 0);
+    const r = min(wide / 2, 0.19 * (side + strip));
+    const under = top + 2 * r + 50;
+    return { small, map, lab: { x: 14, y: bottom - foot, w: w - 28, h: foot }, arrows: [x - 8 + wide / 2, top + r + 15, r], curve: [x, under, wide, max(top + side + strip - under, 0)] };
+  }
+  if (small) {
+    const side = min(w - lead - 14, 0.47 * (bottom - top));
+    const map = { x: (w - side - lead) / 2 + lead, y: top, size: side, strip };
+    const from = top + side + strip + 54;
+    const foot = bottom - from;
+    const lab = { x: 14, y: from, w: w - 28, h: 0.45 * foot };
+    const under = from + lab.h + 36;
+    const half = (w - 28 - 44) / 2;
+    return { small, map, lab, arrows: [14 + half / 2, (under + bottom) / 2, min(half, bottom - under) / 2 - 16], curve: [14 + half + 44, under, half, bottom - under - 22] };
+  }
+  const side = min(bottom - top - strip - 40, 0.61 * w - lead - 24);
+  const map = { x: 24 + lead, y: top, size: side, strip };
+  const x = map.x + side + 40;
+  const wide = w - 20 - x;
+  const lab = { x, y: top + 6, w: wide, h: 0.46 * (bottom - top) };
+  const under = lab.y + lab.h + 44;
+  const half = (wide - 46) / 2;
+  const tall = min(bottom - under - 26, half * 1.15);
+  return { small: wide < 420, map, lab, arrows: [x + half / 2, under + tall / 2, min(half, tall) / 2 - 16], curve: [x + half + 46, under, half, tall] };
+}
+/** The second picture: masses along it and distances up it. */
+const RANGE = { mass: [0.1, 1e4], gap: [5, 1000] };
+const frameOf = ({ w, h, room = 0, head = 0 }) => [w < 620 ? 66 : 84, head + (head ? 36 : 26), max(w - (w < 620 ? 80 : 114), 0), max(h - room - 48 - head - (head ? 36 : 26), 0)];
+const LEAST = 20; // Points across or up. What gets less than that in a very small picture is left out.
+const roomFor = (lab) => min(lab.w, lab.h) > 2 * LEAST;
+const scales = ([x, y, w, h]) => {
+  const go = ([a, b], v) => log10(v / a) / log10(b / a);
+  const back = ([a, b], s) => a * (b / a) ** min(max(s, 0), 1);
+  return { px: (m) => x + w * go(RANGE.mass, m), py: (d) => y + h * (1 - go(RANGE.gap, d)), mass: (px) => back(RANGE.mass, (px - x) / w), gap: (py) => back(RANGE.gap, 1 - (py - y) / h) };
+};
+const settingsAt = (p, mass, gap) => ({
+  layout: p.layout, split: p.split * MICRO, gap: gap * MICRO, mass: mass * PICO, density: 1000 * p.density, eps: p.eps, near: p.casimir === "on", pressure: 10 ** p.pressure, temperature: p.temperature, loss: p.loss,
+});
+
+/** The next width of the view, in µm, that everything fits into. It goes in steps, so that a change of a distance can be seen. */
+const roomy = (v) => {
+  const p = 10 ** floor(log10(v));
+  return [1, 1.4, 2, 2.8, 4, 5.6, 8, 10].map((m) => m * p).find((x) => x >= v * 1.001);
+};
+/** Where the four places are on the picture: A's left and right, then B's. */
+function places(lab, { layout, split, gap, mass }, view) {
+  const line = layout === "line";
+  const wide = roomy(line ? 2 * split + gap : split * 1.25);
+  const tall = roomy(line ? 1 : gap * 1.2);
+  const size = min(max(17 * (mass / 10) ** (1 / 6), 9), 0.042 * lab.w, 28);
+  const across = lab.w - 2 * size - 8;
+  // In line everything is to scale along the line. Side by side both directions share one scale.
+  const scale = view ?? (line ? across / wide : min(across / wide, (lab.h - 2 * size - (lab.h < 150 ? 18 : 40)) / tall));
+  const [cx, cy] = [lab.x + lab.w / 2, lab.y + lab.h * (line ? 0.5 : 0.48)];
+  const at = line
+    ? [-split - gap / 2, -gap / 2, gap / 2, gap / 2 + split].map((v) => [cx + v * scale, cy])
+    : [[-split, -gap], [split, -gap], [-split, gap], [split, gap]].map(([x, y]) => [cx + (x * scale) / 2, cy + (y * scale) / 2]);
+  return { at, scale, size: max(min(size, 0.36 * split * scale, 0.36 * gap * scale), 4), line, cx, cy };
+}
+
+
+// --- a hand: pull a mass, and the distances follow, or pull the point on the second picture --------------------------------------------------
+const found = (p, state) => {
+  const { lab } = layoutOf(state);
+  if (!roomFor(lab)) return null;
+  const spot = places(lab, state.params);
+  const reach = max(spot.size + 8, p.touch ? 24 : 0);
+  const near = spot.at.map(([x, y], k) => [hypot(p.x - x, p.y - y), k]).sort((a, b) => a[0] - b[0])[0];
+  return near[0] < reach ? { k: near[1], spot } : null;
+};
+const fit = (v, low = 5, high = 1000) => min(max(v, low), high);
+function point(p, state, view) {
+  const at = scales(frameOf(state));
+  view.set({ mass: Number(at.mass(p.x).toPrecision(3)), gap: Math.round(at.gap(p.y)) });
+}
+const hand = {
+  cursor: "default",
+  scroll: "free",
+  down(p, state, view) {
+    if (state.params.show === "where") {
+      const [x, y, w, h] = frameOf(state);
+      if (p.x < x || p.y < y || p.x > x + w || p.y > y + h) return false;
+      state.keep.held = { point: true };
+      return point(p, state, view);
+    }
+    const it = found(p, state);
+    if (!it) return false;
+    const { split, gap } = state.params;
+    state.keep.held = { ...it, x: p.x, y: p.y, split, gap, scale: it.spot.scale };
+  },
+  move(p, state, view) {
+    const it = state.keep.held;
+    if (!it) return false;
+    if (it.point) return point(p, state, view);
+    const [dx, dy] = [(p.x - it.x) / it.scale, (p.y - it.y) / it.scale];
+    const { k, spot: { line } } = it;
+    const whole = (v) => Math.round(fit(v));
+    // In line the outer places change how far each mass is split, and the inner ones how near the two come.
+    if (!line) view.set({ split: whole(it.split + 2 * (k % 2 ? dx : -dx)), gap: whole(it.gap + 2 * (k > 1 ? dy : -dy)) });
+    else if (k === 0 || k === 3) view.set({ split: whole(it.split + (k === 3 ? dx : -dx)) });
+    else view.set({ gap: whole(it.gap + 2 * (k === 2 ? dx : -dx)) });
+  },
+  up: (p, state) => (state.keep.held = null),
+  cancel: (p, state) => (state.keep.held = null),
+  over: (p, state) => (state.keep.over = state.params.show === "map" ? found(p, state)?.k ?? null : null),
+  leave: (p, state) => (state.keep.over = null),
+};
+
+// --- drawing ------------------------------------------------------------------------------------------------------------------------------
+function draw(c, state) {
+  const { frame, params, theme, keep, hands, still } = state;
+  if (params.show === "where") return where(c, theme, frameOf(state), params, keep, still);
+  const on = layoutOf(state);
+  map(c, theme, on, frame, keep, still);
+  masses(c, theme, on, frame, params, hands ? keep : {});
+  arrows(c, theme, on, frame);
+  curve(c, theme, on.curve, frame, params);
+}
+
+const say = (c, text, x, y, style, { size = 13, align = "left", weight = "" } = {}) => {
+  c.font = `${weight} ${size}px ${SANS}`.trim();
+  c.textAlign = align;
+  c.fillStyle = style;
+  c.fillText(text, x, y);
+};
+const bend = (a, b, lift) => Array.from({ length: 33 }, (_, i) => {
+  const s = i / 32;
+  return [a[0] + (b[0] - a[0]) * s, a[1] + (b[1] - a[1]) * s - 4 * lift * s * (1 - s)];
+});
+
+const encode = (v) => 255 * (v <= 0.0031308 ? 12.92 * v : 1.055 * min(v, 1) ** (1 / 2.4) - 0.055);
+
+/** How often both masses leave by their upper exits, against the phase set at A and the one set at B. Along the edges is what each does by itself. */
+function map(c, theme, { map: { x, y, size, strip } }, f, keep, still) {
+  if (size < LEAST) return;
+  const cells = still ? 200 : 120;
+  const { light, ground } = theme;
+  const sure = f.keep * f.keep; // what is left of the phase between the ways
+  keep.map ??= {};
+  pixels(c, {
+    width: cells, height: cells, at: [x, y, size, size], keep: keep.map, key: [f.phase.toFixed(3), f.keep.toFixed(4), theme.name, cells].join(),
+    fill: (out) => {
+      for (let j = 0, q = 0; j < cells; j++) {
+        const b = REACH * (1 - (2 * j + 1) / cells);
+        for (let i = 0; i < cells; i++, q += 4) {
+          const a = REACH * ((2 * i + 1) / cells - 1);
+          const rgb = phaseColour(...amplitude(f.phase, a, b));
+          const glow = both(f.phase, f.keep, a, b);
+          for (let k = 0; k < 3; k++) {
+            const hue = 0.35 + (rgb[k] - 0.35) * sure;
+            out[q + k] = encode(ground[k] - glow * (ground[k] - hue * (light ? 0.8 : 1)));
+          }
+          out[q + 3] = 255;
+        }
+      }
+    },
+  });
+  const [px, py] = [(a) => x + ((a + REACH) / (2 * REACH)) * size, (b) => y + ((REACH - b) / (2 * REACH)) * size];
+  for (const [a, b] of f.landed) disc(c, px(a), py(b), 1.3, theme.strong);
+  c.strokeStyle = theme.rule;
+  c.lineWidth = 1;
+  c.strokeRect(x, y, size, size);
+  for (const turn of [-1, 0, 1]) {
+    polyline(c, [[px(2 * PI * turn), y + size], [px(2 * PI * turn), y + size + 4]], theme.rule, 1);
+    polyline(c, [[x - 4, py(2 * PI * turn)], [x, py(2 * PI * turn)]], theme.rule, 1);
+  }
+  // Either mass alone, whatever the other does: ½ (1 + contrast · cos), between 0 and 1 across the strip.
+  const own = f.keep * cos(f.phase / 2);
+  const steps = Array.from({ length: 121 }, (_, i) => REACH * (i / 60 - 1));
+  const wave = (a) => (strip - 8) * (0.5 + 0.5 * own * cos(a));
+  polyline(c, steps.map((a) => [px(a), y + size + strip - wave(a)]), theme.strong, 2);
+  polyline(c, steps.map((b) => [x - 6 - wave(b), py(b)]), theme.strong, 2);
+  say(c, "Both take their upper exit", x, y - 9, theme.soft);
+  say(c, size < 200 ? "A alone" : "A alone, against the phase set at A", x + size / 2, y + size + strip + 15, theme.soft, { size: 12, align: "center" });
+  c.save();
+  c.translate(x - strip - 6, y + size / 2);
+  c.rotate(-PI / 2);
+  say(c, size < 200 ? "B alone" : "B alone, against the phase set at B", 0, 0, theme.soft, { size: 12, align: "center" });
+  c.restore();
+}
+
+/** A's state on the equator of its ball, seen from above: if B was left, if B was right, and by itself, which is the middle of the two. */
+function arrows(c, theme, { arrows: [x, y, r], small }, f) {
+  if (r < 12) return;
+  disc(c, x, y, r, null, theme.rule, 1.25);
+  const arrow = (angle, long, colour, wide, dash = []) => {
+    const end = [x - r * long * sin(angle), y - r * long * cos(angle)];
+    polyline(c, [[x, y], end], colour, wide, dash);
+    disc(c, ...end, wide + 2.5, colour);
+    return end;
+  };
+  const hue = (angle) => css(phaseColour(cos(angle), sin(angle)), theme.light ? 0.8 : 1);
+  const half = f.phase / 2;
+  const ends = [arrow(-half, f.keep, hue(-half), 2.5), arrow(half, f.keep, hue(half), 2.5, [5, 4])];
+  polyline(c, ends, theme.rule, 1);
+  arrow(0, f.keep * cos(half), theme.strong, 4);
+  if (r > 32 && abs(sin(half)) > 0.3 && f.keep > 0.3) { // room for the words
+    for (const [k, words] of [[0, "B left"], [1, "B right"]]) {
+      const [u, v] = ends[k];
+      const down = cos(half) < 0; // past the sides the words go under the tips
+      say(c, words, x + (u - x) * 0.92, v + (down ? 21 : -11), theme.soft, { size: 12, align: "center" });
+    }
+  }
+  say(c, "A's state", x, y - r - 24, theme.soft, { align: "center" });
+}
+
+function masses(c, theme, { lab, small }, f, p, keep) {
+  if (!roomFor(lab)) return;
+  const spot = places(lab, p, keep.held?.scale);
+  const { at, size, line } = spot;
+  c.textBaseline = "alphabetic";
+  say(c, { quantum: lab.w < 300 ? "Four ways at once" : "Four ways at once, each with a phase of its own", measured: "Four ways, watched by gravity", mean: "Each feels the other's average place", none: "Four ways, and no gravity" }[p.gravity], lab.x, lab.y - 14, theme.soft);
+
+  // Each way is a line between a place of A and one of B, as strong as the pull there, with a dial that shows its phase.
+  const dial = min(small ? 10 : 15, line ? 15 : 0.2 * hypot(at[2][0] - at[0][0], at[2][1] - at[0][1]));
+  const pulled = f.apart.map((r) => min(...f.apart) / r);
+  const high = lab.h / 2 - dial - 8;
+  WAYS.forEach(([a, b], k) => {
+    const [from, to] = [at[a], at[2 + b]];
+    const inner = line && k === 2;
+    const cramped = inner && to[0] - from[0] < 2 * (size + dial + 5);
+    const lift = !line ? 0 : [0.62 * high, high, 0, -0.8 * high][k];
+    const path = bend(from, to, lift);
+    const active = p.gravity !== "none" || p.casimir === "on";
+    polyline(c, path, theme.veil(active ? 0.22 + 0.4 * pulled[k] ** 2 : 0.14), 1 + 4.5 * pulled[k] ** 2, p.gravity === "quantum" ? [] : [5, 5]);
+    // Diagonals cross, so their dials sit a third of the way along.
+    let [x, y] = line ? path[16] : path[[16, 10, 10, 16][k]];
+    if (cramped) y -= size + dial + 6;
+    const angle = f.phases[k];
+    disc(c, x, y, dial, css(phaseColour(cos(angle), sin(angle)), theme.light ? 0.85 : 1), theme.paper, 3);
+    polyline(c, [[x, y], [x + (dial - 3) * sin(angle), y - (dial - 3) * cos(angle)]], NIGHT.black, 2.5);
+    if (!small || !line) {
+      const words = micro(f.apart[k] / MICRO);
+      if (line ? !cramped : k === 0 || k === 3) say(c, words, line ? x : x + (k ? dial + 7 : -dial - 7), line ? y + (k === 3 ? dial + 15 : -dial - 6) : y + 4, theme.soft, { size: 12, align: line ? "center" : k ? "left" : "right" });
+    }
+  });
+
+  // The masses. Each is in both of its places, so both are half there.
+  ["A", "B"].forEach((name, m) => {
+    const [l, r] = [at[2 * m], at[2 * m + 1]];
+    polyline(c, [l, r], theme.rule, 1.5, [2, 5]);
+    for (const [s, q] of [[0, l], [1, r]]) {
+      const lit = keep.over === 2 * m + s || keep.held?.k === 2 * m + s;
+      disc(c, ...q, size, theme.paper);
+      disc(c, ...q, size, m ? theme.veil(0.08) : theme.veil(0.5), lit ? theme.strong : theme.ink, lit ? 3 : 1.75);
+      if (size > 8) {
+        c.textBaseline = "middle";
+        say(c, name, q[0], q[1] + 0.5, theme.strong, { align: "center", weight: "600", size: min(15, size) });
+        c.textBaseline = "alphabetic";
+      }
+    }
+  });
+
+  // What the distances are, along the bottom.
+  const y = lab.y + lab.h - 2;
+  const spans = line ? [[at[0][0], at[1][0], p.split], [at[1][0], at[2][0], p.gap], [at[2][0], at[3][0], p.split]] : [[at[2][0], at[3][0], p.split]];
+  for (const [x0, x1, v] of spans) {
+    polyline(c, [[x0, y - 4], [x0, y + 4]], theme.rule, 1);
+    polyline(c, [[x1, y - 4], [x1, y + 4]], theme.rule, 1);
+    polyline(c, [[x0, y], [x1, y]], theme.rule, 1);
+    c.font = `12px ${SANS}`;
+    const words = micro(v);
+    const wide = c.measureText(words).width;
+    if (wide + 14 < x1 - x0) {
+      c.fillStyle = theme.paper;
+      c.fillRect((x0 + x1) / 2 - wide / 2 - 5, y - 8, wide + 10, 16);
+      say(c, words, (x0 + x1) / 2, y + 4, theme.soft, { size: 12, align: "center" });
+    }
+  }
+}
+
+function curve(c, theme, box, f, p) {
+  const [x, y, w, h] = box;
+  if (min(w, h) < LEAST) return;
+  const px = (s) => x + s * w;
+  const py = (v) => y + h - v * h;
+  c.font = `12px ${SANS}`;
+  axes(c, theme, box, {
+    bottom: { at: (s) => px(s), ticks: [[0, "0"], [0.5, seconds(f.held / 2)], [1, seconds(f.held)]] },
+    left: { at: py, ticks: [[0, "0"], [0.5, "½"], [1, "1"]] },
+  });
+  say(c, "Entanglement", x - 34, y - 13, theme.soft);
+  const at = (list, to = 1) => {
+    const out = [];
+    const n = list.length - 1;
+    for (let i = 0; i <= n * to; i++) out.push([px(i / n), py(list[i])]);
+    return out;
+  };
+  if (p.gravity === "quantum") polyline(c, at(f.clean), theme.rule, 1.25, [3, 4]);
+  polyline(c, at(f.curve), theme.bar, 1.5);
+  const done = [...at(f.curve, f.at), [px(f.at), py(f.entangled)]];
+  c.beginPath();
+  done.forEach(([a, b], i) => c[i ? "lineTo" : "moveTo"](a, b));
+  c.lineTo(px(f.at), py(0));
+  c.lineTo(px(0), py(0));
+  c.fillStyle = theme.veil(0.12);
+  c.fill();
+  polyline(c, done, theme.strong, 2.5);
+  disc(c, px(f.at), py(f.entangled), 5, theme.strong);
+  if (p.gravity === "quantum" && w > 270) legend(c, theme, [["gravity alone, no gas", theme.rule, 1.25, [3, 4]]], [x + w - 144, y - 13, 160]);
+}
+
+// --- where it could work --------------------------------------------------------------------------------------------------------------------
+const WHY = { gas: "The loss is faster", casimir: "The Casimir force is too strong", touch: "They would touch", null: "Gravity could show here" };
+function where(c, theme, box, p, keep, still) {
+  const [x, y, w, h] = box;
+  if (min(w, h) < LEAST) return;
+  const { px, py, mass, gap } = scales(box);
+  const [cols, rows] = [Math.round(w / 2), Math.round(h / 2)];
+  keep.where ??= {};
+  const sums = {}; // the middle of each part, for its name
+  const key = [p.layout, p.split, p.density, p.eps, p.casimir, p.pressure, p.temperature, p.loss, theme.name, cols, rows].join();
+  if (keep.whereKey !== key || still) {
+    for (let j = 0; j < 40; j++) for (let i = 0; i < 40; i++) {
+      const { why } = verdict(settingsAt(p, mass(x + ((i + 0.5) * w) / 40), gap(y + ((j + 0.5) * h) / 40)));
+      const s = (sums[why] ??= { n: 0, x: 0, y: 0 });
+      s.n++;
+      s.x += (i + 0.5) / 40;
+      s.y += (j + 0.5) / 40;
+    }
+    keep.whereKey = key;
+    keep.whereSums = sums;
+  }
+  // Greys only: plain and light where it could work, stippled for gas, hatched for the Casimir force, dark where the masses would touch.
+  pixels(c, {
+    width: cols, height: rows, at: [x, y, w, h], smooth: false, keep: keep.where, key,
+    fill: (out) => {
+      for (let j = 0, q = 0; j < rows; j++) for (let i = 0; i < cols; i++, q += 4) {
+        const { why } = verdict(settingsAt(p, mass(x + ((i + 0.5) * w) / cols), gap(y + ((j + 0.5) * h) / rows)));
+        const shade = why === null ? 0.24 : why === "gas" ? (i % 7 === 0 && j % 7 === 0 ? 0.42 : 0.03) : why === "casimir" ? ((i + j) % 8 === 0 ? 0.3 : 0.06) : 0;
+        for (let k = 0; k < 3; k++) out[q + k] = theme.tone(k, shade);
+        out[q + 3] = 255;
+      }
+    },
+  });
+  // The lossless time, in which gravity alone would entangle them fully: Φ grows as the mass squared, so each line is known in closed form.
+  c.save();
+  c.beginPath();
+  c.rect(x, y, w, h);
+  c.clip();
+  for (const t of [0.01, 1, 100, 1e4]) {
+    const line = Array.from({ length: 61 }, (_, i) => {
+      const d = RANGE.gap[0] * (RANGE.gap[1] / RANGE.gap[0]) ** (i / 60);
+      return [px(10 * sqrt(verdict(settingsAt(p, 10, d)).time / t)), py(d)];
+    });
+    polyline(c, line, theme.veil(0.5), 1, [2, 4]);
+    const at = line.findLast(([a, b]) => a > x + 24 && a < x + w - 44 && b < y + h - 14 && b > y + 18);
+    if (at) say(c, t >= 1e4 ? "3 hours" : seconds(t), at[0] + 5, at[1] + 10, theme.soft, { size: 12 });
+  }
+  c.restore();
+  c.font = `12px ${SANS}`;
+  axes(c, theme, box, {
+    bottom: { at: px, ticks: [0.1, 1, 10, 100, 1000, 1e4].map((m) => [m, `${times(m * PICO)}${w < 480 ? "" : " kg"}`]), name: "Each mass" + (w < 480 ? ", kg" : "") },
+    left: { at: py, ticks: [5, 10, 20, 50, 100, 200, 500, 1000].map((d) => [d, micro(d)]) },
+  });
+  say(c, w < 480 ? "How near they come, if gravity is quantum" : `How near they come, if gravity is quantum and each mass is split by ${micro(p.split)}`, x - 60, y - 10, theme.soft);
+  // What is set now, and the words beside it.
+  const now = verdict(settingsAt(p, p.mass, p.gap));
+  const [mx, my] = [px(p.mass), py(p.gap)];
+  const top = most(now.rate, now.lost);
+  const when = top.time < 1e4 ? seconds(top.time) : `${times(top.time)} s`;
+  const words = now.why === null ? (top.value > 0.97 ? `fully entangled in ${when}` : top.value < 0.01 ? "hardly entangled" : `at most ${top.value.toFixed(2)}, after ${when}`) : now.why === "casimir" ? "not by gravity alone" : now.why === "gas" ? "never by gravity alone" : "touching";
+  c.font = `13px ${SANS}`;
+  const told = c.measureText(words).width;
+  const right = mx + told + 20 > x + w;
+  const left = right ? mx - 18 - told : mx + 10;
+  // What each part is called.
+  for (const [why, s] of Object.entries(keep.whereSums)) {
+    if (s.n < 60) continue;
+    const words = WHY[why];
+    c.font = `600 13px ${SANS}`;
+    const wide = c.measureText(words).width;
+    const cx = fit(x + (s.x / s.n) * w, x + wide / 2 + 8, x + w - wide / 2 - 8);
+    let cy = y + (s.y / s.n) * h;
+    if (abs(cy - 3 - (my - 14)) < 21 && cx - wide / 2 - 6 < left + told + 8 && cx + wide / 2 + 6 > left) cy = my - 36; // off the words at the point
+    if (cy < y + 14) continue;
+    c.fillStyle = theme.sheer(0.75);
+    c.fillRect(cx - wide / 2 - 6, cy - 13, wide + 12, 19);
+    say(c, words, cx, cy + 1, theme.strong, { align: "center", weight: "600" });
+  }
+  // The proposal has a ring of its own.
+  const [ax, ay] = [px(10), py(200)];
+  disc(c, ax, ay, 5, theme.paper, theme.strong, 1.75);
+  say(c, "2017", ax - 9, ay + 4, theme.ink, { size: 12, align: "right" });
+  disc(c, mx, my, 8, theme.strong, theme.paper, 2);
+  c.fillStyle = theme.sheer(0.75);
+  c.fillRect(left, my - 23, told + 8, 18);
+  say(c, words, right ? mx - 14 : mx + 14, my - 9, theme.strong, { align: right ? "right" : "left" });
+}
+return { PICO, MICRO, times, micro, seconds, sizeOf, layoutOf, frameOf, settingsAt, hand, draw };
+})();
+
+// demos/gravity-entanglement.js
+const m_demos_gravity_entanglement_js = (() => {
+// Two masses, each in two places at once, and nothing between them but gravity. The four ways that the pair can be turn their phases at four rates, and that
+// entangles the masses, if gravity can carry it. The physics is in demos/parts/gravity.js.
+
+const { STORY, choice, define, range } = m_demos_kit_define_js;
+const { count, signed } = m_demos_kit_draw_js;
+const { canvas } = m_demos_kit_pictures_js;
+const { WITNESS, apart, bell, both, casimir, distances, entanglement, entangles, hits, joint, kept, known, mean, pairOf, pull, radius, verdict, witness } = m_demos_parts_gravity_js;
+const { MICRO, PICO, draw, hand, micro, seconds, settingsAt, sizeOf, times } = m_demos_parts_gravity_view_js;
+
+
+const { PI, abs, cos, max, min, sin, sqrt } = Math;
+const CURVE = 240;
+/** How far each phase of the map goes either way from 0. */
+const REACH = 3 * PI;
+const short = (v) => (v === 0 ? "0" : v < 1e-3 ? times(v, 1) : v < 0.0995 ? v.toFixed(3) : v < 9.95 ? v.toFixed(2) : v < 999.5 ? String(Math.round(v)) : times(v));
+
+class Pair {
+  t = 0;
+  end = 1;
+  constructor(params, { random = Math.random } = {}) {
+    const { gravity, layout, mass, split, gap, held, casimir: near, eps, pressure, temperature, loss, runs, pairs } = params;
+    this.held = held;
+    this.size = sizeOf(params);
+    this.apart = distances({ layout, split: split * MICRO, gap: gap * MICRO });
+    const falls = this.apart.map((r) => (gravity === "none" ? 0 : pull(mass * PICO, r)));
+    const drawn = this.apart.map((r) => (near === "on" ? casimir(this.size, eps, r) : 0)); // always a quantum force, whatever gravity is
+    this.pull = joint(falls);
+    this.near = joint(drawn);
+    // Only as a quantum link does gravity turn the four ways one by one. A mean pull gives each mass a phase of its own. A link that measures and answers turns them too, and
+    // cannot do without noise, of which this is the least there can be (Kafri, Taylor and Milburn 2014).
+    this.rates = (gravity === "mean" ? apart(falls) : falls).map((v, k) => v + drawn[k]);
+    this.noise = gravity === "measured" ? abs(this.pull) / 2 : 0;
+    this.gas = hits({ pressure: 10 ** pressure, temperature, size: this.size }) + loss;
+    this.lost = this.gas + this.noise;
+    this.rate = joint(this.rates);
+    this.curve = Array.from({ length: CURVE + 1 }, (_, i) => known((this.rate * held * i) / CURVE, kept(this.lost, (held * i) / CURVE)));
+    this.clean = Array.from({ length: CURVE + 1 }, (_, i) => known((this.pull * held * i) / CURVE, 1));
+    // One list of dice for each thing that is measured, thrown once. What they come to is read off anew at every time, so a time always gives the same counts.
+    this.runs = Math.round(runs);
+    this.dice = WITNESS.map(() => Float64Array.from({ length: this.runs }, random).sort());
+    // For the map, each pair has two phases set at random and one throw that says whether both masses leave by their upper exits.
+    this.tries = Array.from({ length: Math.round(pairs) }, () => [(2 * random() - 1) * REACH, (2 * random() - 1) * REACH, random()]);
+  }
+  seek(t) {
+    this.t = min(max(t, 0), this.end);
+  }
+  advance(by) {
+    this.seek(this.t + by);
+  }
+  /** How many of a list of dice fall to each of some chances that add up to 1. */
+  #counts(dice, odds) {
+    let [sum, before] = [0, 0];
+    return odds.map((p, k) => {
+      sum += p;
+      let [lo, hi] = [0, dice.length];
+      while (lo < hi) {
+        const mid = (lo + hi) >> 1;
+        if (dice[mid] < sum) lo = mid + 1;
+        else hi = mid;
+      }
+      const upTo = k === odds.length - 1 ? dice.length : lo;
+      const mine = upTo - before;
+      before = upTo;
+      return mine;
+    });
+  }
+  frame() {
+    const time = this.t * this.held;
+    const all = this.rates.map((v) => v * time);
+    const keep = kept(this.lost, time);
+    const phase = joint(all);
+    // Each mass's own phase is taken out, as one does by finding the middle of its fringes, and only what the two share is left.
+    const own = apart(all);
+    const rho = pairOf(all.map((v, k) => v - own[k]), keep);
+    const side = -Math.sign(sin(phase / 2)) || 1; // which of the witness's two signs fits, as one would work out beforehand
+    const means = WITNESS.map((name) => mean(rho, name));
+    const seen = means.map((m, k) => {
+      const [plus] = this.#counts(this.dice[k], [(1 + m) / 2, (1 - m) / 2]);
+      return (2 * plus) / this.runs - 1;
+    });
+    const spread = sqrt(means.reduce((s, m) => s + 1 - m * m, 0));
+    const w = witness(means, side);
+    return {
+      at: this.t, time, held: this.held, phases: all, phase, keep, rho: { re: rho.re, im: rho.im },
+      entangled: entanglement(rho), S: bell(rho), contrast: abs(keep * cos(phase / 2)), witness: w, seen: witness(seen, side), error: spread / sqrt(this.runs),
+      needs: w < 0 ? (3 * 25 * spread * spread) / (w * w) : Infinity, // runs in all three settings, until it lies five standard errors below 0
+      runs: this.runs, landed: this.tries.filter(([a, b, u]) => u < both(phase, keep, a, b)), tried: this.tries.length, curve: this.curve, clean: this.clean, best: max(...this.curve),
+      apart: this.apart, rates: this.rates, rate: this.rate, pull: this.pull, near: this.near, lost: this.lost, gas: this.gas, noise: this.noise, size: this.size,
+      alive: entangles(phase, this.lost * time),
+    };
+  }
+}
+
+const PLAIN = {
+  gravity: "quantum", layout: "line", mass: 40, split: 350, gap: 300, held: 4.9, casimir: "on", pressure: -17, temperature: 4, loss: 0, density: 3.51, eps: 5.7,
+};
+/** Casimir's share of the entangling phase, against gravity's. */
+const share = ({ pull: g, near }) => (g ? abs(near / g) : near ? Infinity : 0);
+
+const it_ = define({
+  name: "gravity-entanglement",
+  title: "Entangled by gravity",
+  tab: "Gravity entanglement",
+  line: "Two masses, each in two places, and only gravity between them.",
+  shape: "desk",
+  modes: "show",
+  thumb: { from: 0, to: 1, seconds: 8, width: 640 },
+  groups: [["gravity", "Gravity"], ["masses", "Masses"], ["lab", "Vacuum"]],
+  params: {
+    gravity: choice("Gravity between the masses", [["quantum", "Quantum"], ["measured", "Classical, by measuring"], ["mean", "Classical, by the average"], ["none", "Switched off"]], PLAIN.gravity, { group: "gravity" }),
+    show: choice("Large picture", [["map", "Both masses"], ["where", "Where it could work"]], "map", { look: true, group: "gravity" }),
+    layout: choice("The places lie", [["line", "In line"], ["beside", "Side by side"]], PLAIN.layout, { group: "masses" }),
+    mass: range("Each mass", [0.1, 10000, 0.1], PLAIN.mass, { group: "masses", log: true, text: (v) => `${times(v * PICO)} kg` }),
+    split: range("Its two places are apart by", [5, 1000, 1], PLAIN.split, { group: "masses", log: true, text: micro }),
+    gap: range("The masses come as near as", [5, 1000, 1], PLAIN.gap, { group: "masses", log: true, text: micro, limits: (p) => [max(5, 2.5e6 * sizeOf(p)), 1000] }),
+    held: range("Held for", [0.01, 200, 0.01], PLAIN.held, { group: "gravity", log: true, text: seconds }),
+    pressure: range("Gas that is left", [-19, -11, 0.1], PLAIN.pressure, { group: "lab", text: (v) => `${times(10 ** v)} Pa` }),
+    casimir: choice("Casimir attraction", [["on", "On, as in nature"], ["off", "Left out"]], PLAIN.casimir, { group: "gravity" }),
+    pairs: range("Pairs on the map", [0, 4000, 50], 1500, { group: "gravity", whole: true, text: count }),
+    runs: range("Runs for the witness", [50, 20000, 10], 1000, { group: "gravity", log: true, whole: true, text: count }),
+    temperature: range("Temperature of the gas", [0.1, 300, 0.1], PLAIN.temperature, { group: "lab", log: true, text: (v) => `${+v.toPrecision(2)} K`, note: "Helium, whose atoms each tell where a mass is when they hit it." }),
+    loss: range("Other loss of coherence", [0, 2, 0.005], PLAIN.loss, { group: "lab", text: (v) => `${v.toFixed(3)} a second`, note: "On top of the gas, for each mass: heat radiation, shaking, stray fields, or a collapse of the wave." }),
+    density: range("Density of the masses", [1, 22, 0.01], PLAIN.density, { group: "masses", advanced: true, text: (v) => `${v.toFixed(2)} g/cm³`, note: "3.51 is diamond. It sets the size, and with it the gas and the Casimir attraction." }),
+    eps: range("Their dielectric constant", [1, 20, 0.1], PLAIN.eps, { group: "masses", advanced: true, text: (v) => v.toFixed(1), note: "5.7 is diamond. For the Casimir attraction." }),
+  },
+  presets: {
+    "There and back": { ...PLAIN },
+    "The 2017 proposal": { ...PLAIN, mass: 10, split: 250, gap: 200, held: 2.5, temperature: 0.15, pressure: -15 },
+    "2017 in a better vacuum": { ...PLAIN, mass: 10, split: 250, gap: 200, held: 2.5, temperature: 0.15 },
+    "Side by side": { ...PLAIN, layout: "beside" },
+    "Too close": { ...PLAIN, mass: 10, split: 250, gap: 70, held: 0.6 },
+    "Too much gas": { ...PLAIN, pressure: -13.8 },
+  },
+  clock: { unit: "of the time held", end: 1, rest: 1.4, step: 0.02, pace: () => 0.1, real: { unit: "s", per: (p) => p.held } },
+  still: 0.36,
+  scrub: { label: "Time", step: 0.002, text: (t, p) => seconds(t * p.held) },
+  simulate: (p, { random }) => new Pair(p, { random }),
+  readings: (f) => ({ entanglement: f.entangled, phase: f.phase, coherence: f.keep, witness: f.witness, measured: f.seen, error: f.error, S: f.S, contrast: f.contrast, loss: f.lost, casimir: f.near / (f.pull + f.near || 1) }),
+
+  pictures: {
+    stage: canvas(draw, {
+      label: "A map of how often both masses leave by their upper exits, against the phase set at each, with each mass's own fringes along two edges. Beside it the masses with their four distances, A's state as arrows, and the entanglement against time. A second picture shows for which masses and distances gravity could entangle them.",
+      hand,
+    }),
+  },
+
+  words: [
+    STORY,
+    "Each mass is in two places at once, so the pair can be in four ways, one for each line in the small picture, and gravity is stronger in the ways where the two are closer. Energy turns the phase of a wave, so the four ways turn at four rates. Once they no longer agree, neither mass has a state of its own: the two are entangled, though they never touched.",
+    "Nobody has done this. The heaviest grain yet sent along two paths at once, of sodium, had 3 × 10⁻²² kg, and the smallest whose pull has been measured is a gold ball of 90 mg. The masses here lie in between, a long way from both.",
+  ],
+  tell: (f, p) => {
+    const by = share(f);
+    const sigma = f.seen / f.error;
+    const start = f.at < 0.02;
+    const story = () => {
+      if (p.show === "where") {
+        return {
+          gas: "Too light or too far apart. The gas finds out where a mass is before gravity has entangled the two. Pump harder, under Vacuum, and the dotted corner shrinks.",
+          casimir: "Too close. The Casimir attraction adds more than a tenth to what gravity does, so an entangled pair would say little about gravity. Pull the point up.",
+          touch: "The two masses would touch. Pull the point up or to the left.",
+          null: "Here the entanglement would come from gravity, and faster than the gas can take it. Heavier and closer is quicker, until the Casimir attraction takes over. Pull the point about.",
+        }[verdict(settingsAt(p, p.mass, p.gap)).why];
+      }
+      if (p.gravity === "none") {
+        return f.near && f.entangled > 0.005 ? "Gravity is off, and the masses are entangled all the same. The Casimir attraction did that. An experiment has to rule this out, so it keeps the masses far apart."
+          : "With gravity off the four phases stay together, and nothing happens. A real experiment would need a run like this one to compare with.";
+      }
+      if (p.gravity !== "quantum" && f.entangled > 0.005) return "This gravity is classical and entangles nothing. What you see is the Casimir attraction, which is a quantum force at any distance. Move the masses apart and it is gone.";
+      if (p.gravity === "mean") return "Each mass feels the pull of the other's average place. That is a phase of A alone and one of B alone, so the grid stays a grid and A's arrows never part. No entanglement, ever.";
+      if (p.gravity === "measured") return "Here gravity finds out where each mass is and pushes the other one to fit. A's arrows still part, but finding out costs coherence, so they shrink and the map fades. Even the least it can cost is just enough to keep the pair from getting entangled.";
+      if (by > 1 && f.lost < abs(f.rate) / 2) return `The masses come so close that the Casimir attraction entangles them ${by > 20 ? "long before" : "faster than"} gravity does. This would say nothing about gravity.`;
+      if (start) return "Both masses have just been split. The bright spots stand in a grid: what A does has nothing to do with B.";
+      if (f.entangled === 0) return abs(f.pull) / 2 > f.lost ? "The gas has won. Too many atoms have hit a mass and found out where it was, and what was entangled is now only a mixture." 
+        : `The gas is faster than gravity. Atoms that hit a mass find out where it is before there is any entanglement.${f.lost < 1.5 * abs(f.pull) ? " It is a close call, though, and the rate of hits is only good to a factor of a few." : ""}`;
+      if (f.entangled > 0.97) return "As entangled as two such masses can be. The map is a checkerboard, yet along its edges there are no fringes left: each mass by itself looks like pure chance, and only the two together have a pattern.";
+      const turned = abs(f.phase) % (2 * PI); // where it is on its way there and back
+      if (abs(f.phase) > PI && (turned > 1.2 * PI || turned < 0.1 * PI)) return f.contrast > 0.99 ? "The four phases agree again, up to what each mass has by itself, and the entanglement is gone. Hold them longer and it comes back." : "The phases have gone past the point where they differ most, and the checkerboard turns back into a grid.";
+      if (f.best < 0.4) return "A little entanglement, and it still counts. One pair does not show it, but many runs do.";
+      return "Where B was turns A's state one way or the other. B was in both places, so A by itself is only the middle of the two, and it shrinks. Its fringes fade from the edge of the map while the map itself stays sharp.";
+    };
+    return {
+      story: story(),
+      figure: [f.entangled.toFixed(2), `entangled of 1, after ${seconds(f.time)}`],
+      bar: { value: f.entangled, mark: f.best > 0.005 ? f.best : null },
+      rows: [
+        ["Phase Φ", `${abs(f.phase) < 1000 ? signed(abs(f.phase), 2) : times(abs(f.phase))} rad`],
+        ["Witness", `${signed(f.seen, 2)} ± ${f.error.toFixed(2)}`],
+        ["Below 0 by", sigma < -50 ? "over 50 σ" : sigma < -0.05 ? `${(-sigma).toFixed(1)} σ` : "nothing"],
+        ["Runs for 5 σ", Number.isFinite(f.needs) && f.needs < 1e12 ? (f.needs < 30 ? "under 30" : f.needs < 1e6 ? count(Number(f.needs.toPrecision(2))) : times(f.needs)) : "never"],
+        ["Best Bell S", f.S.toFixed(2)],
+        ["Loss", `${short(f.lost)} /s`],
+        ["Its limit", `${short(abs(f.rate) / 2)} /s`],
+        ["Casimir adds", p.gravity === "none" ? "alone" : by < 0.001 ? "under 0.1%" : by < 1 ? `${(100 * by).toFixed(by < 0.0995 ? 1 : 0)}%` : `${short(by)} times`],
+      ],
+    };
+  },
+  notes: [
+    ["The proposal", "Bose and others, and Marletto and Vedral, put it forward in 2017 (Physical Review Letters 119, 240401 and 240402), after a thought of Feynman's from 1957. A way in which the masses are r apart turns at Gm²/ħr. What entangles is only the sum Φ = φ(near) + φ(far) − 2φ(between), because the rest is a phase of one mass alone. With no loss the concurrence is |sin(Φ/2)|."],
+    ["The numbers", "“The 2017 proposal” has two diamonds of 10⁻¹⁴ kg, 250 µm between a mass's places and 200 µm between the masses, for 2.5 s, in helium of 10⁻¹⁵ Pa and 0.15 K. By gravity alone that gives Φ = 0.31 and 0.16 of the most entanglement. With the rate of hits worked out here the gas just takes it all, but that rate is only good to a factor of a few, so this says that the vacuum is close to the limit and not that the experiment cannot work. “2017 in a better vacuum” has a hundredth of the gas, and there it shows. “There and back” takes four times that mass a little further apart, so that it all happens within seconds. The masses and dials in the small picture are drawn far too large."],
+    ["Losing it", "Every helium atom that hits a mass tells where it is. If each mass keeps a share e^(−γt) of its coherence, the pair is entangled as long as |sin(Φ/2)| > sinh(γt), so γ must be below half the rate of Φ. The rate of hits is worked out for a hard ball, good to a factor of a few. By it, the 10⁻¹⁵ Pa and 0.15 K named in 2017 come out right at that limit, so a real experiment wants better. Heat radiation is not in it."],
+    ["Too close", "Any two bits of matter also attract by the Casimir–Polder force, which falls as 1/r⁷ and entangles as well. For diamonds of any size gravity is ten times stronger only from 157 µm on, and weaker below 107 µm. The formula holds for small balls far apart. A metal plate between the masses can block this force and lets them come closer (van de Kamp and others, Physical Review A 102, 062807)."],
+    ["The map", "Each mass ends in an interferometer with two exits. The map has the chance that both take the upper one, ¼(1 + gc(cos α + cos β) + g² cos α cos β), for a phase α set at A and β at B, up to one and a half turns either way. Here c = cos(Φ/2), and g = e^(−γt) is the coherence that is left. Each dot is a pair whose two phases were set at random and that did take both. Colour is the phase of the amplitude, and it fades with the coherence. One could also think of two screens on which the masses land, but for grains this heavy the fringes there would be some 10⁻¹⁷ m apart after a second."],
+    ["The arrows", "A's state is a point on a ball, and all that happens here is on its equator, drawn from above, with the phase running anticlockwise. The two thin arrows are A's state if B was found left or right, and the thick one is A with nothing known about B, which is halfway between their tips. Its length is the contrast of A's fringes."],
+    ["How it is seen", "Each mass's spin remembers its place. The two spins are measured in three pairs of directions, and 1 − XX − YZ − ZY adds up to less than 0 only for an entangled pair (Chevalier, Paige and Kim, Physical Review A 102, 022428). The map shows XX, and the arrows YZ. Neither proves anything by itself, since the measuring gravity has some of both. It takes them together. The signs are for the masses in line at first. They turn for side by side, and each time the entanglement comes back."],
+    ["Where it could work", "The second picture keeps your vacuum, your split and your way of placing the masses, and asks for each mass and distance whether a quantum gravity could be seen: entanglement has to come faster than the gas takes it, and the Casimir attraction must add less than a tenth. Dotted lines give the lossless time, in which gravity alone would entangle them fully if nothing were lost, and the words at the point say how far they get with what is lost. The open ring is where the 2017 proposal has its masses, with a split of its own."],
+    ["What it would show", "The claim: two systems that only touch something classical between them cannot become entangled, so if gravity is what passes between the masses, gravity is not classical. That would rule out both classical gravities offered here. It would not catch a graviton, and all of it is worked out with Newton's 1/r."],
+    ["What is disputed", "The argument takes for granted that gravity is a separate go-between, with states of its own, that meets one mass at a time. Hall and Reginatto (2018) have a classical model that breaks the rule. Fragkos, Kopp and Pikovski (2022) say that relativity does not force a go-between on us, and Di Biagio (2025) that quantum field theory itself does not have one in that sense. Trillo and Navascués (2025) find entanglement in the model of Diósi and Penrose, whose gravity is classical. Aziz and Howl (Nature 646, 813, 2025) find some with any classical gravity, once matter is a quantum field. Diósi, and Marletto, Oppenheim, Vedral and Wilson, answered that it is not there or that gravity did not carry it. Even so, Fragkos and colleagues say, it would be the first test of the gravity of something in two places at once."],
+    ["The two classical gravities", "“The average pull” is Newton's law with the mean place of the other mass, the simplest form of what is called semiclassical gravity. “It measures and answers” is the model of Kafri, Taylor and Milburn (New Journal of Physics 16, 065020, 2014) with the least noise that it can have. They are two examples and do not stand for every classical theory."],
+    ["What is left out", "The masses are balls that stand still in their places, held there from one moment to the next. Splitting them, bringing them together and their fall take no time here. Clocks run alike everywhere, so nothing here is about how gravity acts on time."],
+  ],
+});
+return { layoutOf: m_demos_parts_gravity_view_js.layoutOf, times: m_demos_parts_gravity_view_js.times, default: it_, REACH, Pair };
+})();
+
 // demos/grover.js
 const m_demos_grover_js = (() => {
 // Grover's search over a floor of places: every place is a column as high as its amplitude and coloured by its phase, and beside them
@@ -36689,6 +37474,7 @@ const fourierFlight = m_demos_fourier_flight_js.default;
 const galton = m_demos_galton_js.default;
 const ghost = m_demos_ghost_js.default;
 const golf = m_demos_golf_js.default;
+const gravityEntanglement = m_demos_gravity_entanglement_js.default;
 const grover = m_demos_grover_js.default;
 const hanburyBrownTwiss = m_demos_hanbury_brown_twiss_js.default;
 const hongOuMandel = m_demos_hong_ou_mandel_js.default;
@@ -36723,7 +37509,7 @@ const { know } = m_demos_kit_known_js;
 
 const demos = [
   tunnelling, doubleSlit, interpretations, pathIntegral, aharonovBohm, carpet, blochOscillations, cat, qubitDecoherence, collapse, hydrogen,
-  bloch, jaynesCummings, zeno, bell, eraser, ghost, hongOuMandel, referenceFrames,
+  bloch, jaynesCummings, zeno, bell, eraser, ghost, hongOuMandel, referenceFrames, gravityEntanglement,
   grover, shor, ionGate,
   hanburyBrownTwiss, condensate, calmCondensate, feedbackCooling, sternGerlach, squeezing, teleportation,
   sandbox, eigenstates, fourierFlight, bowling, golf, galton, sculptor, catchElectron, interferometer, stirapCourier, topologicalConveyor, noughts, starlight, periodic,
