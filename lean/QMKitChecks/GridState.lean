@@ -31,15 +31,15 @@ noncomputable def places (n : ℕ) : Fin (Fintype.card (Fin n)) ≃ Fin n := Fin
 noncomputable def slot (n : ℕ) : Fin n ≃ Fin n := (Fin.revPerm.trans (finCongr (Fintype.card_fin n).symm)).trans (places n)
 
 lemma eigenvalues_slot (i : Fin n) : hA.eigenvalues (slot n i) = level hA i := by
-  have h1 : ∀ k, hA.eigenvalues k = hA.eigenvalues₀ ((places n).symm k) := fun _ => rfl
-  have h2 : slot n i = places n (Fin.cast (Fintype.card_fin n).symm i.rev) := rfl
-  rw [h1, h2, Equiv.symm_apply_apply]; rfl
+  have h1 : ∀ k, hA.eigenvalues k = hA.eigenvalues₀ ((places n).symm k) := fun k => by unfold Matrix.IsHermitian.eigenvalues places; with_reducible rfl
+  have h2 : slot n i = places n (Fin.cast (Fintype.card_fin n).symm i.rev) := by simp only [slot, Equiv.trans_apply, Fin.revPerm_apply, finCongr_apply]
+  rw [h1, h2, Equiv.symm_apply_apply, level]
 
 /-- How much of the state `i` is in `x`. -/
 noncomputable def share (x : Fin n → ℝ) (i : Fin n) : ℝ := along hA x (slot n i)
 
-lemma sum_share (x y : Fin n → ℝ) : ∑ i, share hA x i * share hA y i = x ⬝ᵥ y := by
-  rw [← sum_along hA x y, ← Equiv.sum_comp (slot n)]; rfl
+lemma sum_share (x y : Fin n → ℝ) : ∑ i, share hA x i * share hA y i = x ⬝ᵥ y :=
+  (Equiv.sum_comp (slot n) fun i => along hA x i * along hA y i).trans (sum_along hA x y)
 
 lemma share_sub (x y : Fin n → ℝ) (i : Fin n) : share hA (x - y) i = share hA x i - share hA y i := by simp [share, map_sub]
 lemma share_smul (r : ℝ) (x : Fin n → ℝ) (i : Fin n) : share hA (r • x) i = r * share hA x i := by simp [share, map_smul]

@@ -189,7 +189,7 @@ theorem mismatch_zero {h c E : ℝ} (hh : 0 < h) (hc : 0 < c) {n : ℕ} (v : ℕ
       · exact hn
     refine ⟨fun i => shoot h g (i + 1), fun h2 => ?_, (eq _).mpr fun i => ?_⟩
     · have := congrFun h2 ⟨0, hn⟩
-      simp only [zero_add, shoot, Pi.zero_apply] at this
+      simp only [shoot, Pi.zero_apply] at this
       exact hh.ne' this
     · have hw : ∀ k ≤ n + 1, wall (fun i : Fin n => shoot h g (i + 1)) k = shoot h g k := fun k hk => by
         cases k with
@@ -309,7 +309,7 @@ theorem numerov_near {h c E K : ℝ} (hh : 0 < h) (hc : 0 < c) {n : ℕ} {V ψ �
     have h1 := blend_long r
     have h2 : (blend n *ᵥ r) ⬝ᵥ (blend n *ᵥ r) ≤ n * (7 / 720 * (c * K * h ^ 4)) ^ 2 := by
       simp only [dotProduct]
-      refine (Finset.sum_le_sum fun j _ => ?_).trans_eq (by simp; rfl)
+      refine (Finset.sum_le_sum (g := fun _ => (7 / 720 * (c * K * h ^ 4)) ^ 2) fun j _ => ?_).trans_eq (by rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul])
       have := pow_le_pow_left₀ (abs_nonneg _) (hr j) 2
       rw [sq_abs, sq] at this
       exact this
