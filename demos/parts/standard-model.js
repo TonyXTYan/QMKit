@@ -26,8 +26,8 @@ const boson = (id, name, kind, mass, more = {}) => ({ id, name, gen: 0, mass, ki
 /** The seventeen, column by column as they are usually drawn. Light quarks have their MS-bar mass at 2 GeV, c and b theirs at their own mass, and t what is measured directly. */
 export const PARTICLES = Object.freeze([
   quark("u", 1, 0.00216, true), quark("d", 1, 0.0047, false), neutrino("ve", "νₑ", 1), lepton("e", "e", 1, 0.00051099895),
-  quark("c", 2, 1.2729, true), quark("s", 2, 0.0929, false), neutrino("vm", "ν_μ", 2), lepton("m", "μ", 2, 0.1056583755),
-  { ...quark("t", 3, 172.6, true), width: 1.42 }, quark("b", 3, 4.186, false), neutrino("vt", "ν_τ", 3), lepton("l", "τ", 3, 1.77693),
+  quark("c", 2, 1.2729, true), quark("s", 2, 0.0929, false), neutrino("vm", "νμ", 2), lepton("m", "μ", 2, 0.1056583755),
+  { ...quark("t", 3, 172.6, true), width: 1.42 }, quark("b", 3, 4.186, false), neutrino("vt", "ντ", 3), lepton("l", "τ", 3, 1.77693),
   boson("g", "g", "gluon", 0, { colours: 8 }), boson("A", "γ", "photon", 0), boson("Z", "Z", "Z", MZ, { width: 2.4955 }),
   boson("W", "W", "W", MW, { width: 2.085, Q: 1, T3: 1 }), boson("H", "H", "higgs", MH, { width: 0.0041, spin: 0, T3: -1 / 2 }),
 ].map(Object.freeze));
