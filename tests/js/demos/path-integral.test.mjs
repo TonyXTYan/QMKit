@@ -10,7 +10,7 @@ import { randomFrom } from "../../../demos/kit/run.js";
 import { settle } from "../../../demos/kit/define.js";
 import { read } from "../../../demos/kit/given.js";
 import { run } from "../../../demos/index.js";
-import { CUT, KinkSum, RandomPaths, Slices, kernels } from "../../../demos/parts/path-sums.js";
+import { CUT, KinkSum, MAP, RandomPaths, Slices, kernels } from "../../../demos/parts/path-sums.js";
 
 const settings = (more = {}) => ({ ...defaults(find("path-integral")), ...more });
 const near = (a, b, tolerance, words = "") => assert.ok(Math.abs(a - b) <= tolerance, `${words} got ${a}, wanted ${b} ± ${tolerance}`);
@@ -172,7 +172,7 @@ test("slices: with no trap the slits let through what the closed form says", () 
   const closed = new KinkSum(p).frame();
   near(f.sum[0] ** 2 + f.sum[1] ** 2, closed.brightness, 1e-4);
   f.guess.forEach(([, v], i) => near(v, closed.pattern[i][1], 1e-4));
-  assert.ok(f.map.re.length === 3 * 96 && f.map.re.every(Number.isFinite));
+  assert.ok(f.map.re.length === 3 * MAP.rows && f.map.re.every(Number.isFinite));
 });
 test("imaginary time: the weights settle on the exact sum, with as few paths for infinitely many kinks as for one, and make no fringes", () => {
   const N = 4000;

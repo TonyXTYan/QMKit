@@ -326,7 +326,7 @@ export function kernels(slices, dt, trap) {
 }
 /** The exact kernel over a time. */
 const swing = (t, trap) => ({ A: Math.cos(trap * t), B: trap ? Math.sin(trap * t) / trap : t });
-export const MAP = { rows: 96, column: 5 };
+export const MAP = { rows: 128 };
 const BLUR = 0.12; // over how wide a stretch of places the map shows what is left
 
 /** The clock counts slices. With a wall there are as many before it as after it. */

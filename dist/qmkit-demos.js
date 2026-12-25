@@ -28910,7 +28910,7 @@ function kernels(slices, dt, trap) {
 }
 /** The exact kernel over a time. */
 const swing = (t, trap) => ({ A: Math.cos(trap * t), B: trap ? Math.sin(trap * t) / trap : t });
-const MAP = { rows: 96, column: 5 };
+const MAP = { rows: 128 };
 const BLUR = 0.12; // over how wide a stretch of places the map shows what is left
 
 /** The clock counts slices. With a wall there are as many before it as after it. */
@@ -29374,10 +29374,13 @@ const closer = (v) => {
 function columns(c, { frame, theme, keep, x, space }) {
   const { map, n } = frame;
   if (!map) return;
-  const { rows, column } = MAP;
+  const { rows } = MAP;
+  // Bars at most 26 points wide, with a gap between each and the next.
+  const column = n < 14 ? 25 : 5;
+  const bar = Math.min(0.6, (26 * n) / space.w) * column;
   const width = (n - 1) * column;
   pixels(c, {
-    width, height: rows, at: [x(0.5 / n), space.y, x(1 - 0.5 / n) - x(0.5 / n), space.h], smooth: false, keep, key: null,
+    width, height: rows, at: [x(0.5 / n), space.y, x(1 - 0.5 / n) - x(0.5 / n), space.h], keep,
     fill: (out) => {
       for (let j = 0; j < n - 1; j++) {
         for (let r = 0; r < rows; r++) {
@@ -29385,7 +29388,7 @@ function columns(c, { frame, theme, keep, x, space }) {
           const size = Math.min(Math.hypot(re, im), 1);
           const colour = phaseColour(re, im).map((v, i) => theme.ground[i] + size * ((theme.light ? 0.62 : 1) * v - theme.ground[i]));
           for (let i = 0; i < column; i++) {
-            const at = i === 0 || i === column - 1 ? theme.ground : colour; // with a gap between a column and the next
+            const at = Math.abs(2 * i + 1 - column) > bar ? theme.ground : colour;
             const q = 4 * (r * width + j * column + i);
             for (let k = 0; k < 3; k++) out[q + k] = 255 * Math.min(Math.max(at[k], 0), 1) ** (1 / 2.2);
             out[q + 3] = 255;
