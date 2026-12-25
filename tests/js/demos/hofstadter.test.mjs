@@ -221,3 +221,18 @@ test("a bulk packet is a Gaussian in the interior, and the lab's pictures draw o
   const told = hofstadter.tell(new Run(hofstadter).frame, settle(hofstadter));
   assert.doesNotMatch(JSON.stringify(told), /NaN|undefined/);
 });
+
+test("a slider value beside 1/3 is worked as 1/3, and a cached frame stays quick", () => {
+  const exact = run({ flux: 1 / 3, lattice: "clean", packet: "edge" });
+  const rounded = run({ flux: 0.33, lattice: "clean", packet: "edge" });
+  assert.equal(rounded.alpha, 1 / 3);
+  near(exact.frame().energy, rounded.frame().energy, 1e-12);
+  const weak = hofstadter.tell(run({ flux: 0.02, lattice: "clean" }).frame(), settle(hofstadter, { flux: 0.02, lattice: "clean" }));
+  assert.doesNotMatch(weak.story, /With no flux/);
+  const live = run({ flux: 0.25 });
+  live.frame();
+  const t0 = performance.now();
+  for (let i = 0; i < 20; i++) live.frame();
+  const each = (performance.now() - t0) / 20;
+  assert.ok(each < 20, `a cached frame took ${each.toFixed(1)} ms`);
+});
