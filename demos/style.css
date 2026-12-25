@@ -148,13 +148,18 @@ select { width: 100%; min-height: 38px; padding: 0 10px; font: inherit; font-siz
 
 /* Settings a little closer together than elsewhere, so that more of them show at once. */
 .column .controls { gap: 9px; }
-.column .choice span { min-height: 34px; padding: 0 11px; font-size: 14px; }
+.column .choice span { min-height: 34px; padding: 4px 11px; font-size: 14px; white-space: normal; text-align: center; line-height: 1.25; }
 .column .choice { gap: 5px; }
 .column .choice legend, .column .slide { font-size: 14px; }
 .column .slide input[type="range"] { height: 24px; }
 .column small { font-size: 13px; }
 .column .buttons button { min-height: 36px; padding: 0 12px; font-size: 14px; }
 .column .stay { min-height: 34px; font-size: 14px; }
+/* Words that are too long for a narrow column go on in a second line. */
+.column .choice label { max-width: 100%; }
+.column dl > div { flex-wrap: wrap; gap: 0 16px; }
+.column dt, .column dd { overflow-wrap: anywhere; }
+.column dd { margin-left: auto; }
 .grouped .numbers { border-top: 1px solid var(--line); padding-top: 8px; }
 .grouped .numbers .figure b { font-size: 1.7rem; }
 .grouped .numbers dl { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; margin-top: 4px; font-size: 13px; }
