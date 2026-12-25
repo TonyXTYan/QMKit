@@ -290,6 +290,57 @@ for N in (3, 9, 15, 21, 33, 35, 55, 91, 128, 187):                              
     case(f"shor N={N}", [qubits, r, pow(a, exponent, N), *(v for found in lists for e in found for v in e), *periods, *combs, *chances], run,
          ["shor", dict(N=N, a=a, r=r, qubits=qubits, exponent=exponent, readings=readings, offsets=one if Q < 5000 else [])])
 
+step_off = 0.0                                                                                       # the error of a loop, as a share of what is proved
+for n in ((4, 4), (8, 4), (4, 8)):                                                                   # evolve2d_error_field with masked_error; the others are parts of it
+    for with_A, masked in ((False, False), (True, False), (False, True), (True, True)):
+        L = tuple(rng.uniform(3, 8, 2)); gx, gy = M.Grid(n[0], L[0], -L[0] / 2), M.Grid(n[1], L[1], -L[1] / 2)
+        m, hb, dt, N, V = rng.uniform(.5, 2), rng.uniform(.5, 2), rng.uniform(.002, .02), 20, rng.normal(size=n) * 3
+        A, fade = rng.normal(size=(2, *n)) * with_A, rng.uniform(0, 3, n) * masked
+        (Lx, tx), (Ly, ty) = gauge(A[0], gx, 0, hb), gauge(A[1], gy, 1, hb)
+        X, Y = M.matrixOf(M.genA(Lx, -tx(m, 1), M.fwdX, M.invX), n), M.matrixOf(M.genA(Ly, -ty(m, 1), M.fwdY, M.invY), n)
+        D, phi, r = np.diag((-1j * V / hb - fade).ravel()), wave(n), np.exp(-dt / 2 * fade)
+        true = r * (M.exponential(N * dt * (D + X + Y)) @ phi.ravel()).reshape(n)
+        most = N * dt**3 * (M.size(X, Y) * with_A + M.size(D, X + Y)) * np.linalg.norm(phi)
+        for qm in modules.values():
+            got = qm.evolve2d.split_step(qm.Grid2D.periodic(n, L), V, dt, m, hb, r * r if masked else None, tuple(A) if with_A else None).step(r * phi, N)
+            step_off = max(step_off, np.linalg.norm(got - true) / most)
+
+line_off = 0.0
+for n in (12, 16, 17, 24):                                                                           # evolve1d_continuum, in V = a cos(2 pi x/L) + b sin(4 pi x/L)
+    m, hb, L, N, dt, (a, b) = rng.uniform(.5, 2), rng.uniform(.5, 2), rng.uniform(3, 8), 40, rng.uniform(.002, .01), rng.normal(size=2) * 2
+    g, k = M.Grid(n, L, 0), np.arange(-40, 41)
+    H = np.diag(hb**2 * (k * g.dk)**2 / (2 * m) + 0j) + sum(np.eye(81, k=q) * z for q, z in ((1, a / 2), (-1, a / 2), (2, b / 2j), (-2, -b / 2j))).T
+    start, one = np.exp(-np.abs(k) * 1.1) * np.exp(2j * np.pi * rng.uniform(size=81)), M.exponential(-1j * dt / hb * H)
+    there, c, lost = lambda c: np.exp(1j * np.outer(g.x, k * g.dk)) @ c, start, 0
+    kept = (k >= -(n // 2)) & (k < n - n // 2)
+    for i in range(N + 1):
+        lost = max(lost, np.sum(k**2 * abs(c) * ~kept))
+        c = one @ c if i < N else c
+    V = a * np.cos(g.dk * g.x) + b * np.sin(2 * g.dk * g.x)
+    B, D = M.matrixOf(lambda f: M.idft(1j * g.kineticAngle(m, hb, 1) * M.dft(f)), (n,)), np.diag(-1j * V / hb)
+    most = N * dt**3 * M.size(D, B) * np.linalg.norm(there(start)) + N * dt * n**.5 * hb * g.dk**2 / (2 * m) * lost
+    for qm in modules.values():
+        got = qm.evolve1d.split_step(qm.Grid.periodic(n, L, L / 2), V, dt, m, hb).step(there(start), N)
+        line_off = max(line_off, np.linalg.norm(got - there(c)) / most)
+
+mean_off, (at, weight) = 0.0, np.polynomial.hermite_e.hermegauss(40)
+for n, dt in ((2, .1), (2, .03), (3, .05)):                                                          # mean_step and mean_step_error, for one watched jump beside one that is not
+    A, L, other, B = (wave((n, n)) for _ in range(4))
+    H, L, other, rho = A + A.conj().T, (L - np.trace(L) / n * np.eye(n)) / 2, (other - np.trace(other) / n * np.eye(n)) / 2, B @ B.conj().T
+    rho, eta, hb = rho / np.trace(rho).real, rng.uniform(.3, 1), rng.uniform(.6, 1.6)
+    whole = M.flow(-1j * H / hb - (L.conj().T @ L + other.conj().T @ other) / 2, [L, other])         # the master equation
+    kick = M.flow(np.sqrt(eta) * L, [])
+    most_of = lambda S: np.sqrt(n) * M.norm(S)                                                       # no less than the size of S as a map on matrices
+    half = kick @ kick / 2
+    most = np.exp(dt * (most_of(whole - half) + most_of(half))) * dt**3 * M.size(whole - half, half, most_of) * M.norm(rho)
+    true = (M.exponential(dt * whole) @ rho.ravel()).reshape(n, n)
+    for qm in modules.values():
+        step, mean = qm.lindblad.monitor(H, [other, L], dt, [0, eta], [], hb), 0
+        for w, p in zip(at * dt**.5, weight / np.sqrt(2 * np.pi)):
+            chance = p * np.trace(M.raw(H, [(other, 0, 0), (L, eta, w / dt)], dt, hb, rho)).real
+            mean = mean + chance * np.asarray(step.follow(rho, [0, w / dt]))
+        mean_off = max(mean_off, M.norm(mean - true) / most)
+
 # --- the labs' own formulas, which only the site's JavaScript has
 nodes = lambda n: np.polynomial.legendre.leggauss(n)
 (u, wu), (c, wc), f = nodes(8), nodes(8), 2 * np.pi * np.arange(12) / 12
@@ -381,4 +432,5 @@ print(f"Largest cut-off error of the path integral, as a share of the proved bou
 print(f"Levels out of place by more than the proved bound, by a count in fractions: {skipped}")
 print(f"Levels further from the true ones than the grid's proved bound: {outside}. The worst comes to {near:.2f} of it, and {high} are too high")
 print(f"The grid's states and Numerov's levels come to {near_wave:.2f} and {near_numerov:.2f} of what is proved, and {numerov_off} of the levels are not where the rule turns")
-sys.exit(1 if bad or margin > 1 or skipped or outside or numerov_off or max(near_wave, near_numerov) > 1 else 0)
+print(f"Of what is proved for it, the error of the 2D loop comes to {step_off:.2f}, that of the 1D loop against the Schrödinger equation to {line_off:.2f}, and that of a watched step's mean to {mean_off:.3f}")
+sys.exit(1 if bad or skipped or outside or numerov_off or max(margin, near_wave, near_numerov, step_off, line_off, mean_off) > 1 else 0)

@@ -4,8 +4,11 @@ import QMKitChecks.Grid
 import QMKitChecks.SplitStep
 import QMKitChecks.Strang
 import QMKitChecks.StepError
+import QMKitChecks.StepBounds
+import QMKitChecks.Continuum
 import QMKitChecks.PathTail
 import QMKitChecks.Monitor
+import QMKitChecks.MeanStep
 import QMKitChecks.Feedback
 import QMKitChecks.Settle
 import QMKitChecks.Fluid

@@ -63,7 +63,16 @@ For [the exponential](evolution.md) that the time step stands in for, and [the p
 - **The exponential:** every solution of $`i\hbar\,\partial_t\psi = H\psi`$ is $e^{-iHt/\hbar}\psi(0)$ ([`eq_evol_of_hasDerivAt`](https://github.com/TonyXTYan/physlib_QuantumMechanics/blob/6a29ac25dfa680854c4dbc8edb0c095527011028/PhyslibQuantumMechanics/Dynamics/TimeEvolution.lean#L123)), and it keeps the norm where $H$ is self-adjoint ([`norm_evol_apply`](https://github.com/TonyXTYan/physlib_QuantumMechanics/blob/6a29ac25dfa680854c4dbc8edb0c095527011028/PhyslibQuantumMechanics/Dynamics/TimeEvolution.lean#L174)). $H$ has to be bounded, as it is on a grid. On the whole line $p^2/2m$ is not, and that case is not covered.
 - **Energy states:** the factor in time is $e^{-iEt/\hbar}$ ([`separated_time`](https://github.com/TonyXTYan/physlib_QuantumMechanics/blob/6a29ac25dfa680854c4dbc8edb0c095527011028/PhyslibQuantumMechanics/OneDimension/ProbabilityFlow.lean#L483)), on a line too.
 
-How far the split step is from that exponential is proved in [`lean/`](../lean/README.md).
+How far QMKit's own loop is from that is proved in the repository, in [`StepError.lean`](../lean/QMKitChecks/StepError.lean), [`StepBounds.lean`](../lean/QMKitChecks/StepBounds.lean) and [`Continuum.lean`](../lean/QMKitChecks/Continuum.lean). With $A = -iV/\hbar$, $B = -iT/\hbar$ and $[A, B] = AB - BA$:
+
+- **The step:** $N$ steps of `evolve1d` or `evolve2d` differ from the exact motion of the grid by at most (`evolve1d_error`, `evolve2d_error`), as a share of the wave,
+
+```math
+N\,dt^3\left(\frac{\lVert[A,[A,B]]\rVert}{24} + \frac{\lVert[B,[A,B]]\rVert}{12}\right)
+```
+
+- **A vector potential, an absorbing edge:** in a vector potential $B$ is split once more, into $x$ and $y$, and the two errors add up (`evolve2d_error_field`). A mask that multiplies by $e^{-\gamma dt}$ in every step is the potential $-i\hbar\gamma$, with the same bound (`masked_error`).
+- **The Schrödinger equation itself:** a grid keeps $n$ waves $e^{ikx}$, and their kinetic energy is exact (`grid_kinetic`). What it adds to the error of `evolve1d` comes from the waves that it does not keep (`evolve1d_continuum`), and for a smooth $\psi$ that falls faster than any power of $dx$. The wave lives on a ring there, as it does on the grid.
 
 ## A driven two-level atom
 
@@ -137,6 +146,7 @@ For [`spin.rotation`](atoms.md#a-big-spin) with $j = \tfrac12$: a spin that is u
 For [`lindblad.monitor`](small-systems.md#watched-all-the-time) and [`feedback`](small-systems.md#steering-an-oscillator). These proofs are about QMKit's own formulas, so they are in the repository, in [`Monitor.lean`](../lean/QMKitChecks/Monitor.lean), [`Feedback.lean`](../lean/QMKitChecks/Feedback.lean) and [`Settle.lean`](../lean/QMKitChecks/Settle.lean).
 
 - **A step gives a state:** whatever the record says and however long the step is, a density matrix comes out positive and with a trace that is not 0 (`step_state`). Where nothing is missed a pure state stays pure (`step_pure`).
+- **The mean of a step:** if nobody reads the record, the states of a step, each with the chance of its record, add up to what the master equation gives, to within a constant times $dt^3$ (`mean_step`, `mean_step_error` in [`MeanStep.lean`](../lean/QMKitChecks/MeanStep.lean)). That is for one jump that is watched, and with the chances that the step itself gives. The code draws its records from a normal law close to them.
 - **The filter settles:** at `variances`, from every start (`settles`), and nowhere else (`settled_unique`).
 - **The force:** the loop is stable (`loop_stable`), no force at all gets below `floor` (`floor_le`), and none does better than `control` at its price (`control_is_best`).
 - **An exact step:** the closed forms in `stepper` are the integrals they stand for (`push_eq`, `stir_eq`), and no step leaves a state that uncertainty forbids (`after_physical`).

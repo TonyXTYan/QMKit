@@ -27,7 +27,7 @@ For jumps `L j`, each seen with the share `η j`, the code takes `e^(D dt/2) e^(
 * `step_state`, `step_pure` : the same for the whole step, for any record and any `dt`, and its trace is never 0.
 * `middle_out`, `middle_tells` : a jump without its middle `c` is the same equation, with a constant off its record.
 
-Of the size of the error nothing is proved here: `tests/symbolic/monitor.py` finds its order.
+`MeanStep.lean` bounds how far the mean of a step is from the master equation.
 -/
 
 namespace QMKitChecks.Monitor
