@@ -5,7 +5,17 @@ exactly stands above it there. *Physlib* means a theorem of the two physics libr
 
 A row says what a mistake in the code would run into. **Open** under a table is what has no proof, and why. [`bridge/compare.py`](bridge/compare.py) holds the code against the definitions that the theorems are about.
 
-Not listed yet: `bell`, `bragg`, `density`, `eraser`, `evolve2d`, `fluid`, `grid`, `grid2d`, `hbt`, `hom`, `hubbard`, `lattice`, `levels`, `lindblad`, `matrix`, `paths`, `qubit`, `solve1d`, `solve2d`, `spin`, `uncertainty`, and the code of the labs. What [the README](README.md#what-is-proved) says about them is proved.
+Not listed yet: `bell`, `density`, `eraser`, `evolve2d`, `fluid`, `grid`, `grid2d`, `hbt`, `hom`, `lattice`, `matrix`, `paths`, `qubit`, `solve1d`, `solve2d`, `spin`, and the code of the labs. What [the README](README.md#what-is-proved) says about them is proved.
+
+## bragg
+
+| Function | What is proved | Theorem |
+|---|---|---|
+| `Pulse.drive`, `Pulse.envelope` | the tones and the shapes, and their areas | `Bragg.tones_eq`, `Bragg.two_tones`, `Bragg.rise_le`, `Bragg.areas` |
+| `Pulse.amplitudes`, `Pulse.transfer`, `Pulse.trace` | every step is unitary to $10^{-16}$, meets the conditions of the fourth order, and is exact without light or without energies | `Bragg.carry_error`, `Bragg.fourth_order`, `Bragg.light_exact`, `Bragg.no_light`, `Bragg.no_turning`, `Bragg.step_length` |
+| `effective_rabi`, `two_level` | the products and the sine that they stand for. For order 1 and a square pulse *physlib* bounds what leaving out the other states costs | `Bragg.effectiveRabi_eq`, `Bragg.detuning`, `Bragg.twoLevel_share` |
+
+**Open:** a number for the error of a step where light and energies both act, and what cutting the ladder costs. Counting hops gives a bound larger than 1 for the pulses in use.
 
 ## cavity
 
@@ -95,6 +105,16 @@ Not listed yet: `bell`, `bragg`, `density`, `eraser`, `evolve2d`, `fluid`, `grid
 | `Search` (`best`) | no whole number of steps comes nearer to the first top | `Search.best_nearest`, `Search.best_success` |
 | `Search.classical` | the share of all ways to open so many places | `Search.classical_eq` |
 
+## hubbard
+
+| Function | What is proved | Theorem |
+|---|---|---|
+| `chain`, `Chain.numbers`, `Chain.variance` | every way to put the atoms is there once, in order, and hops go to the right places | `Chain.occupations_once`, `Chain.occupations_order`, `Chain.hop_is`, `Chain.numbers_sum`, `Chain.variance_eq` |
+| `Chain.ground` | the matrix is the Hamiltonian, it has one ground state, of one sign, and the search ends in it. Its stop rule says how far off it is | `Chain.act_is`, `Chain.one_ground`, `Chain.even_start`, `Lanczos.basis_normal`, `Lanczos.stop_rule`, `Lanczos.ground_found` |
+| `Chain.evolve` | $e^{-iHT/\hbar}\psi$ to about $N\sqrt n\cdot10^{-16}$, in $N$ parts on $n$ states | `SeriesUse.chain_error` |
+| `Chain.coherence`, `Chain.momentum` | what is asked of a density matrix and of a density | `Chain.coherence_is`, `Chain.coherence_positive`, `Chain.momentum_nonneg`, `Chain.momentum_sum` |
+| `lobe` | where the insulator of mean-field theory ends | `Chain.lobe_second_order`, `Chain.lobe_inside`, `Chain.lobe_outside` |
+
 ## hydrogen
 
 | Function | What is proved | Theorem |
@@ -115,6 +135,26 @@ Not listed yet: `bell`, `bragg`, `density`, `eraser`, `evolve2d`, `fluid`, `grid
 | `design` | every loop closes, and without heating the pair ends entangled for certain | `Gate.loop_closes`, `Gate.design_works` |
 
 **Open:** that heating blurs by the integral which `blur` takes.
+
+## levels
+
+| Function | What is proved | Theorem |
+|---|---|---|
+| `evolve` | every step is unitary, exact for an $H$ that stands still, and off by the seventh power of its length. The rougher step beside it is off by the fifth, which is what sets the length | `Magnus.go_unitary`, `Magnus.exponent_still`, `Magnus.gauss`, `Magnus.step_order`, `MagnusError.fine_order`, `MagnusError.rough_order`, `Series.turnLevels_error` |
+| `follow` | the lines are a rearrangement of the levels, with orthonormal states | `Lines.rearranged`, `Lines.made_orthonormal`, `Lines.clear_enough` |
+
+**Open:** a number for the error of a whole run, and that `follow` finds every crossing.
+
+## lindblad
+
+| Function | What is proved | Theorem |
+|---|---|---|
+| `evolve`, `stepper`, `Stepper.step` | $e^{tℒ}\rho$ to a given share, which is a state again, and errors never grow | `Master.exp_state`, `Master.never_apart`, `Master.flowCode_error` |
+| `steady` | the turns converge to a state that stands still, and `count` is how many there are | `Steady.fixed_iff`, `Steady.iterate_rate`, `Steady.steady_found`, `SteadyCount.count_steady` |
+| `trajectory` | the halving finds the click, and the mean over all runs is the master equation | `Runs.click_found`, `Runs.which_share`, `Runs.runs_mean` |
+| `monitor`, `Monitor.step`, `Monitor.follow` | a state stays a state whatever the record says, and the mean of a step is the master equation's to $dt^3$ | `Monitor.step_state`, `Monitor.step_pure`, `MeanStep.mean_step_error` |
+
+**Open:** the error of a single run of `monitor`.
 
 ## packets
 
@@ -164,6 +204,16 @@ Not listed yet: `bell`, `bragg`, `density`, `eraser`, `evolve2d`, `fluid`, `grid
 |---|---|---|
 | `arrows`, `fix` | worked out on three qubits, noise in the pair included. Without the answer nothing arrives | `Teleport.protocol`, `Teleport.fix_turns`, `Teleport.fixed`, `Teleport.nothing_early` |
 | `fidelity` | how well a pure state arrives | `Teleport.fidelity_eq` |
+
+## uncertainty
+
+| Function | What is proved | Theorem |
+|---|---|---|
+| `covariance` | it gives a matrix that errors can have | `Errors.covariance_possible`, `Errors.never_refused`, `Errors.accepted_near` |
+| `propagate` | $`J\,\mathrm{cov}\,J^T`$ for straight lines, five points exact up to the ninth power, and `sigma_error` bounds what is left out for polynomials of the kinds named there | `Errors.propagate_linear`, `Errors.five_exact`, `Errors.slope_exact`, `Errors.stray_exact`, `Errors.derivative_near`, `Errors.quadratic_exact` |
+| `propagate` by samples | normal numbers with the right covariance | `Errors.normals_law`, `Errors.root_exact`, `Errors.samples_spread` |
+
+**Open:** the mean and spread of finitely many samples, which are random themselves.
 
 ## units
 

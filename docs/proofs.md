@@ -108,7 +108,7 @@ With momenta in $\hbar k$, rates in $\omega_r$ and $|q| < \tfrac43$, the bound i
 \frac{\Omega}{8 - 6|q|}\left(1 + \frac t4\sqrt{3\Omega^2 + 16q^2}\right)
 ```
 
-The theorems assume a lattice at rest with a constant depth, and atoms that do not meet. They are about every solution of the equations, and that there is one is not proved. `bragg.pulse` also takes other shapes, higher orders and several tones, and always keeps the other states. None of that has a theorem. The lattice there is $\cos(Kx + \varphi)$, so $\varphi$ is minus the phase of a tone here.
+The theorems assume a lattice at rest with a constant depth, and atoms that do not meet. They are about every solution of the equations, and that there is one is not proved. `bragg.pulse` also takes other shapes, higher orders and several tones, and always keeps the other states. For all of these its steps are unitary to $10^{-16}$, meet the conditions of the fourth order, and are exact without light (`carry_error`, `fourth_order`, `no_light` in [`Bragg.lean`](../lean/QMKitChecks/Bragg.lean)). How far a step is from the Schrödinger equation has no number there. The lattice there is $\cos(Kx + \varphi)$, so $\varphi$ is minus the phase of a tone here.
 
 ## Bell's inequality
 
@@ -200,11 +200,20 @@ For [`lindblad.monitor`](small-systems.md#watched-all-the-time) and [`feedback`]
 
 - **A step gives a state:** whatever the record says and however long the step is, a density matrix comes out positive and with a trace that is not 0 (`step_state`). Where nothing is missed a pure state stays pure (`step_pure`).
 - **The mean of a step:** if nobody reads the record, the states of a step, each with the chance of its record, add up to what the master equation gives, to within a constant times $dt^3$, and the chances to 1, to the same order (`mean_step`, `mean_step_error`, `chances_whole` in [`MeanStep.lean`](../lean/QMKitChecks/MeanStep.lean)). That is for one jump that is watched, and with the chances that the step itself gives. The code draws its records from a normal law close to them.
+- **Without a watcher:** `evolve` gives $e^{tℒ}\rho$ to about $10^{-12}$ for each part of the way and each entry of the matrix, that is a density matrix again, and an error once made does not grow (`exp_state`, `never_apart`, `flowCode_error` in [`Master.lean`](../lean/QMKitChecks/Master.lean)). `steady` converges to a state that stands still (`steady_found` in [`Steady.lean`](../lean/QMKitChecks/Steady.lean)), and `count` is how many there are (`count_steady` in [`SteadyCount.lean`](../lean/QMKitChecks/SteadyCount.lean)).
+- **Runs with clicks:** the mean over all runs of `trajectory` is the master equation (`runs_mean` in [`Runs.lean`](../lean/QMKitChecks/Runs.lean)).
 - **The filter settles:** at `variances`, from every start (`settles`), and nowhere else (`settled_unique`).
 - **The force:** the loop is stable (`loop_stable`), no force at all gets below `floor` (`floor_le`), and none does better than `control` at its price (`control_is_best`).
 - **An exact step:** the closed forms in `stepper` are the integrals they stand for (`push_eq`, `stir_eq`), and no step leaves a state that uncertainty forbids (`after_physical`).
 
 They start from the equations for the means and the variances. That those follow from the master equation is [derived with SymPy](../tests/symbolic/feedback.py), not proved, and so is [the order of a step](../tests/symbolic/monitor.py).
+
+## Levels that change, chains and errors
+
+- **A power series that knows when to stop:** `levels`, `hubbard`, `spin`, `lindblad` and `bragg` add up an exponential and stop when two terms are small. What is left out is then below the last term times a known factor, for any matrix (`left_out` in [`Series.lean`](../lean/QMKitChecks/Series.lean)).
+- **Levels in time:** every step of `levels.evolve` is unitary. For a short step it is off by the seventh power of its length, and the rougher one beside it by the fifth (`go_unitary`, `fine_order`, `rough_order` in [`Magnus.lean`](../lean/QMKitChecks/Magnus.lean) and [`MagnusError.lean`](../lean/QMKitChecks/MagnusError.lean)). `follow` never loses a level or gives one twice (`rearranged` in [`Lines.lean`](../lean/QMKitChecks/Lines.lean)).
+- **Atoms on a chain:** `hubbard.chain` lists every way to put the atoms on the sites once, its matrix is the Hamiltonian, and that has one ground state (`occupations_once`, `act_is`, `one_ground` in [`Chain.lean`](../lean/QMKitChecks/Chain.lean)). The search for it ends there, and says at every turn how far off it can be (`ground_found`, `stop_rule` in [`Lanczos.lean`](../lean/QMKitChecks/Lanczos.lean)).
+- **Errors:** `uncertainty.propagate` is exact for straight lines, and its five points are for every polynomial up to the ninth power (`propagate_linear`, `five_exact` in [`Errors.lean`](../lean/QMKitChecks/Errors.lean)).
 
 ## A quantum fluid
 
@@ -269,6 +278,9 @@ $`\delta\,dx`$ is how far the jump is from the middle between two points. If a p
 ```
 
 With a jump in $V$ neither of the last two applies.
+
+- **Walls of any shape:** `solve2d.eigen` finds the rooms that the walls leave, and the levels of the whole are those of the rooms (`pieces_right`, `whole_levels` in [`Shapes.lean`](../lean/QMKitChecks/Shapes.lean)). Its elimination is the inverse of the matrix (`piece_inverse`), each energy that passes its test is within about $10^{-9}$ of a level, and none is below the level of its place (`energies_of_blocks`, `blocks_never_below` in [`Lanczos.lean`](../lean/QMKitChecks/Lanczos.lean)). How far the levels of that grid are from those of the walls has no bound here.
+- **With $g|\psi|^2$:** where the search of `solve1d.condensate` stops, the Gross–Pitaevskii equation holds as nearly as its `gain` says (`residual_small` in [`Minimise.lean`](../lean/QMKitChecks/Minimise.lean)). For $g \ge 0$ a solution that is the lowest state in its own density has the least energy of all (`least_energy`). That the search always arrives is not proved.
 
 ## A pilot wave
 
