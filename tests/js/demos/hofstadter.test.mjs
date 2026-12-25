@@ -144,6 +144,12 @@ test("an edge packet at α = +1/4 runs right along the top, and α → −α rev
   }
   assert.equal(edgeLaunch(0.5).chiral, false);
   assert.equal(edgeLaunch(0.16).chiral, false);
+  for (const flux of [0.4, -0.4]) {
+    const start = run({ flux, lattice: "notch", packet: "edge" });
+    const obs = observables(start.re, start.im, start.mask, flux);
+    assert.ok(obs.past < 0.05, `α=${flux} past starts at ${obs.past}`);
+    assert.ok(obs.back > 0.8, `α=${flux} back starts at ${obs.back}`);
+  }
 });
 
 test("a notch is bypassed at α = 1/4 and diffracts the packet at α = 0", () => {

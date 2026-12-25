@@ -509,7 +509,8 @@ export function observables(re, im, mask, alpha) {
   let past = 0;
   let back = 0;
   let top = 0;
-  const goLeft = alpha < -0.02;
+  const launch = edgeLaunch(alpha);
+  const goLeft = launch.vg < 0 || (launch.vg === 0 && alpha < -0.02);
   for (let y = 0; y < NY; y++) {
     for (let x = 0; x < NX; x++) {
       const idx = y * NX + x;
@@ -981,14 +982,14 @@ export default define({
           : `The packet stays on the edge, runs ${way}, and follows the walls of the cut. A gap with a Chern number has no channel that would carry it the other way along the same edge.`;
     return {
       story,
-      figure: [percent(frame.past), params.flux < -0.02 ? "of the particle to the left of the cut" : "of the particle to the right of the cut"],
+      figure: [percent(frame.past), launch.vg < 0 || (launch.vg === 0 && params.flux < -0.02) ? "of the particle to the left of the cut" : "of the particle to the right of the cut"],
       rows: [
         ["Time", `${frame.t.toFixed(1)} ħ/J`],
         ["Flux α", fluxWords(params.flux)],
         ["Norm ‖ψ‖²", frame.norm.toFixed(8)],
         ["Mean energy ⟨E⟩ / J", signed(frame.energy, 3)],
         ["On the edge, within two sites", percent(frame.edge)],
-        [params.flux < -0.02 ? "To the right of the start" : "To the left of the start", percent(frame.back)],
+        [launch.vg < 0 || (launch.vg === 0 && params.flux < -0.02) ? "To the right of the start" : "To the left of the start", percent(frame.back)],
         ["Sites cut out", String(frame.carved)],
       ],
     };
