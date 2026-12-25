@@ -25,6 +25,9 @@ export default define({
     share: range("Share of the second", [5, 95, 5], 50, { text: (v, p) => (single(p) ? "" : `${Math.round(v)}%`), off: single }),
     gain: range("How soon the cloud turns solid", [2, 80, 1], GAIN, { advanced: true, log: true, look: true, note: "Low values let you see through it, and high ones bring out its faint parts." }),
     cut: range("Leave out what is thin", [0, 60, 1], 0, { advanced: true, look: true, text: (v) => (v ? `below ${v}%` : "nothing") }),
+    field: range("Magnetic field along z", [0, 100, 1], 0, {
+      advanced: true, text: (v) => (v ? `${Math.round(v)} T` : "none"), note: "It shifts each state by m × 58 µeV for every tesla. Two states of one level then beat after all, and the cloud turns about the field: try 2p₀ with 2p₁. The strongest steady magnets reach 45 T. Spin is left out.",
+    }),
   },
   // One swing takes 4.5 seconds to watch, whatever its real length. A single energy has nothing to count.
   clock: { unit: "beats", real: { unit: "fs", per: (p, run) => femtoseconds(run.atom) }, step: 0.05, pace: (p, run) => (run.atom.period ? 1 / 4.5 : 0) },
@@ -56,18 +59,18 @@ export default define({
           : swing > 1e-9
             ? "Two energies at once, and the cloud swings from side to side. The moving charge is a tiny aerial, and it swings at exactly the frequency of the light the atom gives off when it drops from one level to the other."
             : "The cloud changes shape as the two states slip past each other, but its middle never moves. With no swinging charge, this jump gives off almost no light: it is a forbidden one.",
-      figure: fs ? [fs.toFixed(fs < 1 ? 3 : 2), "femtoseconds for one full beat"] : ["still", alone ? "one energy, so nothing beats" : "the two energies are equal"],
+      figure: fs ? fs < 1e3 ? [fs.toFixed(fs < 1 ? 3 : 2), "femtoseconds for one full beat"] : [(fs / 1e3).toPrecision(3), "picoseconds for one full beat"] : ["still", alone ? "one energy, so nothing beats" : "the two energies are equal"],
       key: "The electron's mean position over one beat. Line: along z. Dashed: along x.",
       rows: [
         ["Energies", [...new Set(atom.energies.map((e) => `−${Math.abs(e * units.energy).toFixed(2)} eV`))].join(" and ")],
-        ["Light of the same frequency", fs ? `${nm.toFixed(nm < 200 ? 1 : 0)} nm` : "none"],
+        ["Light of the same frequency", !fs ? "none" : nm < 1e5 ? `${nm.toFixed(nm < 200 ? 1 : 0)} nm` : `${(nm / 1e6).toPrecision(3)} mm`],
         ["Swing of the mean position", fs ? (swing > 1e-9 ? `${swing.toFixed(2)} a₀ either way` : "none") : off > 1e-9 ? `none, it stays ${off.toFixed(2)} a₀ off centre` : "none"],
         ["Width of the cloud shown", `${Math.round(2 * atom.radius)} a₀, or ${(2 * atom.radius * units.length).toFixed(1)} nm`],
       ],
     };
   },
   notes: [
-    ["The states", "Exact states of an electron round a fixed nucleus, without spin or relativity. The small numbers are m, the turns of phase round z."],
+    ["The states", "Exact states of an electron round a fixed nucleus, without spin or relativity. A magnetic field, if there is one, adds only the energy of the orbit in it, which is linear in the field. The small numbers are m, the turns of phase round z."],
     ["The picture", "Brightness follows |ψ|², counted from its value where the electron is likeliest to be, so the bright centre of an s state is cut short. The phase that both states share is taken out."],
     ["Time", "One beat is slowed down to 4.5 seconds, whatever its real length."],
   ],

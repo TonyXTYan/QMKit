@@ -121,3 +121,23 @@ test("page controls dispatch, show a win, unlock the next contract and preserve 
     assert.equal(Object.keys(view.shown.frame.records).length,1);
   } finally { view.destroy(); }
 });
+
+test("a relay that loses: what is left and what is lost add up, and Stokes first loses least", () => {
+  for (const loss of [0, 0.3, 5]) {
+    const {fidelity, points, lost, normError} = stirap.evolve({duration: 75, delay: .19, loss});
+    const {initial, intermediate} = points.at(-1);
+    close(initial + intermediate + fidelity + lost, 1, 1e-5);
+    assert.ok(normError < 1e-5);
+  }
+  // With the relay cut off from the destination, and driven weakly, it empties the origin at the rate P²/Γ.
+  const weak = stirap.evolve({duration: 400, amplitude: .05, width: .5, delay: 0, loss: 4, twoPhoton: 50});
+  const area = Array.from({length: 4000}, (_, i) => (.05 * Math.exp(-.5 * (((i + .5) / 4000 - .5) / .5) ** 2)) ** 2 * .1).reduce((a, b) => a + b);
+  close(weak.points.at(-1).initial, Math.exp(-area / 4), 1e-3);
+  const [first, last] = [.19, -.19].map((delay) => stirap.evolve({duration: 75, amplitude: 2, delay, loss: 1}).lost);
+  assert.ok(first < .1 && last > .9, `${first}, ${last}`);
+  assert.throws(() => stirap.evolve({loss: -1}), RangeError);
+  const run = new Courier({mission: 0, duration: 60, amplitude: 1.25, delay: .19, width: .14, loss: .1});
+  run.launch();
+  run.advance(60);
+  assert.deepEqual(run.frame().records, {}, "with a loss of one's own no contract is cleared");
+});

@@ -1,4 +1,4 @@
-// Stimulated Raman adiabatic passage (STIRAP): an ideal closed three-level Lambda system.
+// Stimulated Raman adiabatic passage (STIRAP): a three-level Lambda system, closed unless its middle state loses.
 // Units: ħ = 1; all frequencies are angular frequencies; time is in reciprocal frequency units.
 // In JavaScript only: it stands beside qmkit.js and is no part of the library that every implementation has. docs/stirap-courier.md says more.
 //
@@ -16,16 +16,18 @@ export const stirap = Object.freeze({
   /**
    * Integrate i dψ/dt = Hψ, initially |1>. H = [[0,P/2,0],[P/2,Δ,S/2],[0,S/2,δ]].
    * Positive delay means Stokes first. Delay and Gaussian sigma are fractions of total duration.
-   * Both pulse envelopes have peak amplitude Ω. No decay, measurement, or normalization correction.
+   * Both pulse envelopes have peak amplitude Ω. No measurement or normalization correction.
+   * `loss` is the rate at which |e> decays out of the three states: H then has −i·loss/2 there, and populations are shares of all that started.
+   * `lost` is that rate times the time spent in |e>, and `normError` how far that and what is left miss 1.
    * RK4 at fixed steps, sampled uniformly, with a conservative default bound on the angular phase per step.
    */
-  evolve({ duration = 60, amplitude = 1, delay = 0.2, width = 0.12, detuning = 0, twoPhoton = 0, steps, samples = 240 } = {}) {
-    if (![duration, amplitude, delay, width, detuning, twoPhoton].every(Number.isFinite)
-      || duration <= 0 || amplitude < 0 || Math.abs(delay) > 1 || width <= 0 || width > 0.5) {
-      throw new RangeError("stirap: require finite frequencies, duration > 0, amplitude >= 0, |delay| <= 1 and 0 < width <= 0.5");
+  evolve({ duration = 60, amplitude = 1, delay = 0.2, width = 0.12, detuning = 0, twoPhoton = 0, loss = 0, steps, samples = 240 } = {}) {
+    if (![duration, amplitude, delay, width, detuning, twoPhoton, loss].every(Number.isFinite)
+      || loss < 0 || duration <= 0 || amplitude < 0 || Math.abs(delay) > 1 || width <= 0 || width > 0.5) {
+      throw new RangeError("stirap: require finite frequencies, loss >= 0, duration > 0, amplitude >= 0, |delay| <= 1 and 0 < width <= 0.5");
     }
     if (!Number.isInteger(samples) || samples < 1 || samples > 10000) throw new RangeError("stirap: samples must be 1..10000");
-    const rate = Math.max(amplitude + Math.abs(detuning), amplitude / 2 + Math.abs(twoPhoton), 1 / (duration * width));
+    const rate = Math.max(amplitude + Math.abs(detuning), amplitude / 2 + Math.abs(twoPhoton), loss, 1 / (duration * width));
     steps ??= Math.max(samples, 240, Math.ceil(24 * duration * rate));
     if (!Number.isInteger(steps) || steps < samples || steps > 1000000) throw new RangeError("stirap: steps must be an integer between samples and 1000000");
     const pulse = (t) => {
@@ -38,8 +40,8 @@ export const stirap = Object.freeze({
     const deriv = (p, s, v, k) => {
       p *= 0.5; s *= 0.5;
       k[0] = p * v[3]; k[1] = -p * v[2];
-      k[2] = p * v[1] + detuning * v[3] + s * v[5];
-      k[3] = -p * v[0] - detuning * v[2] - s * v[4];
+      k[2] = p * v[1] + detuning * v[3] + s * v[5] - (loss / 2) * v[2];
+      k[3] = -p * v[0] - detuning * v[2] - s * v[4] - (loss / 2) * v[3];
       k[4] = s * v[3] + twoPhoton * v[5]; k[5] = -s * v[2] - twoPhoton * v[4];
     };
     const mix = (k, by) => { for (let j = 0; j < 6; j++) z[j] = y[j] + by * k[j]; };
@@ -61,10 +63,10 @@ export const stirap = Object.freeze({
       for (let j = 0; j < 6; j++) y[j] += h * (k1[j] + 2 * k2[j] + 2 * k3[j] + k4[j]) / 6;
       const middle = pop(1);
       maximumIntermediate = Math.max(maximumIntermediate, middle);
-      normError = Math.max(normError, Math.abs(pop(0) + middle + pop(2) - 1));
       exposure += 0.5 * h * (before + middle); before = middle;
+      normError = Math.max(normError, Math.abs(pop(0) + middle + pop(2) + loss * exposure - 1));
       if (i >= Math.ceil(next * steps / samples)) { record(i * h, ...c); next++; }
     }
-    return { points, steps, fidelity: pop(2), maximumIntermediate, exposure, normError };
+    return { points, steps, fidelity: pop(2), maximumIntermediate, exposure, lost: loss * exposure, normError };
   },
 });

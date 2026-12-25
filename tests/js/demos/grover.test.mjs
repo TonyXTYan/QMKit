@@ -5,9 +5,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { find } from "../../../demos/all.js";
-import { Hunt } from "../../../demos/grover.js";
+import { Hunt, Turned } from "../../../demos/grover.js";
 import { Run, randomFrom } from "../../../demos/kit/run.js";
 import { still } from "../../../demos/kit/still.js";
+import * as qm from "../../../js/qmkit.js";
 
 const near = (a, b, tolerance, words = "") => assert.ok(Math.abs(a - b) <= tolerance, `${words} got ${a}, wanted ${b} ± ${tolerance}`);
 const size = ([re, im]) => re * re + im * im;
@@ -71,4 +72,23 @@ test("looks find what they should as often as they should, and each one ends its
     assert.deepEqual([run.frame().found, run.frame().steps], [null, 0]);
   }
   near(run.hits, wanted, 4 * Math.sqrt(3000 / 4));
+});
+
+test("with the right turn a whole number of steps never misses, and with half a turn it is Grover's own step", () => {
+  const search = qm.grover.search({ items: 64, marked: 3 });
+  const same = new Turned(search, Math.PI);
+  for (const steps of [0, 0.3, 1, 2.8, 5.5]) {
+    for (const part of ["marked", "rest"]) for (const k of ["re", "im"]) near(same.amplitudes(steps)[part][k], search.amplitudes(steps)[part][k], 1e-12);
+  }
+  assert.equal(same.best, search.best);
+  for (const [items, marked] of [[16, 1], [256, 1], [1024, 5]]) {
+    const { angle } = qm.grover.search({ items, marked });
+    const steps = Math.floor((Math.PI / 2 - angle) / (2 * angle)) + 1;
+    const turn = 2 * Math.asin(Math.sin(Math.PI / (4 * steps + 2)) / Math.sin(angle)); // Long's angle
+    const it = new Turned(qm.grover.search({ items, marked }), turn);
+    near(it.success(steps), 1, 1e-12, `${marked} of ${items}`);
+    assert.equal(it.best, steps);
+    const { marked: m, rest } = it.amplitudes(1.7);
+    near(marked * (m.re ** 2 + m.im ** 2) + (items - marked) * (rest.re ** 2 + rest.im ** 2), 1, 1e-12, "nothing gets lost on the way");
+  }
 });

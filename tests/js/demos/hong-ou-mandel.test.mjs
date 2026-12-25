@@ -47,3 +47,21 @@ test("setting the delay by hand keeps the counts and adds to that delay alone", 
   assert.deepEqual(after.map((n, i) => n - before[i]), before.map((_, i) => (i === at ? 500 : 0)));
   assert.equal(run.set({ purity: 50 }), "fresh");
 });
+
+test("other spectra give the dip their own shape, equally wide lines and the same depth", () => {
+  const usual = defaults(find("hong-ou-mandel"));
+  const dip = (more, delay) => 1 - 2 * chances({ ...usual, ...more }, delay)[0]; // how alike the two are
+  const wide = 2 * Math.sqrt(2 * Math.log(2)) * usual.sigma;
+  for (const delay of [0, 40, 137, 266.8]) {
+    near(dip({ line: "decay" }, delay), Math.exp(-wide * delay), 1e-12);
+    // The square of the Fourier transform of a square line, summed up.
+    let re = 0;
+    for (let i = 0; i < 2000; i++) re += Math.cos(wide * ((i + 0.5) / 2000 - 0.5) * delay) / 2000;
+    near(dip({ line: "square" }, delay), re * re, 1e-6);
+  }
+  for (const line of ["gauss", "square", "decay"]) {
+    near(dip({ line, purity: 60 }, 0), 0.6, 1e-6, `${line}: the depth is the purity`);
+    near(dip({ line, angle: 90 }, 0), 0, 1e-12);
+    assert.ok(dip({ line, purity: 60 }, 150) > dip({ line }, 150), "jitter makes the dip wider");
+  }
+});

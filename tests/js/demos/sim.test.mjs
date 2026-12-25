@@ -5,7 +5,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  Atom, BELL, BellRun, CAT, CatState, DoubleSlit, ERASER, EraserRun, GHOST, GhostRun, OBJECTS, Qubit, Tunnelling, atomicUnits, carpetState, carpetTexture, fringePhase, measure, rabiCurve, ramseyCurve,
+  Atom, BELL, BellRun, CAT, CatState, DoubleSlit, ERASER, EraserRun, GHOST, GhostRun, OBJECTS, Qubit, TESLA, Tunnelling, atomicUnits, carpetState, carpetTexture, fades, fringePhase, measure, rabiCurve, rabiFading, ramseyCurve, ramseyFading,
   returned, sampleRow, sequence,
 } from "../../../demos/parts/sim.js";
 import * as qm from "../../../js/qmkit.js";
@@ -319,4 +319,70 @@ test("only entanglement beats the bound that a sharp image in both planes sets",
   for (const source of ["classical", "thermal"]) assert.ok(new GhostRun({ source, delta: 0.1 }).pairs.product > 1 - 1e-12);
   const [near, far] = ["position", "momentum"].map((plane) => new GhostRun({ plane }));
   assert.ok(Math.abs(near.blur - far.blur) < 1e-12 && Math.abs(near.chance - far.chance) < 1e-12, "the lens keeps the two pictures alike");
+});
+
+test("a dip in the ground lets through what its closed form says", { concurrency: true }, () => {
+  const s = finish(new Tunnelling({ shape: "well", height: 12, size: 0.5, energy: 2 }));
+  assert.ok(s.expected < 0.9, "some of it is turned back");
+  assert.ok(Math.abs(s.shares().beyond - s.expected) < 0.008, `got ${s.shares().beyond}, closed form ${s.expected}`);
+});
+test("several slits stand evenly round the middle", () => {
+  assert.deepEqual(new DoubleSlit({ count: 3, separation: 4, width: 1 }).slits, [[3.5, 4.5], [-0.5, 0.5], [-4.5, -3.5]]);
+  assert.deepEqual(new DoubleSlit({ open: "upper", count: 5 }).slits, new DoubleSlit({ open: "upper" }).slits);
+});
+
+test("spins that go unseen take S down as Garg and Mermin have it, and give no model of fixed answers more than 2", () => {
+  for (const [params, seed] of [[{ missed: 0.1 }, 3], [{ missed: 0.3, wrong: 0.05, visibility: 0.9 }, 4], [{ missed: 0.3, source: "local" }, 5]]) {
+    const run = new BellRun(params, { random: seeded(seed) });
+    for (const p of run.chances) assert.ok(Math.abs(total(p) - 1) < 1e-12);
+    run.fire(200000);
+    const { S, sigmaS } = run.estimate();
+    assert.ok(Math.abs(S - run.limit) < 4.5 * sigmaS, `${S} against ${run.limit}`);
+  }
+  const limit = (missed, source) => new BellRun({ missed, source }).limit;
+  const least = 1 - 2 / (1 + Math.SQRT2);
+  assert.ok(Math.abs(limit(least) - 2) < 1e-12);
+  assert.ok(limit(least - 0.01) > 2 && limit(least + 0.01) < 2 && limit(0.4, "local") <= 2);
+});
+
+test("a qubit that fades: T₁ and Tφ by themselves, and curves that join the exact ones as both grow long", () => {
+  const p = { rabi: 0.7, detuning: 0.3, wait: 2, window: 4 };
+  assert.equal(fades(p), false);
+  const slow = { ...p, t1: 99.9, tphi: 99.9 };
+  assert.ok(fades(slow));
+  for (const [t, p1] of rabiFading(slow)) assert.ok(Math.abs(p1 - rabiCurve(p, t)) < 0.05);
+  const q = new Qubit();
+  q.v = [0.6, 0, -0.8];
+  for (let i = 0; i < 100; i++) q.fade(0.02, { t1: 3, tphi: 5 });
+  assert.ok(Math.abs(q.p1 - 0.9 * Math.exp(-2 / 3)) < 1e-12 && Math.abs(q.v[0] - 0.6 * Math.exp(-2 / 6 - 2 / 5)) < 1e-12);
+  // Driven on resonance with Tφ alone, x stays 0 and z swings as a damped oscillator: z″ + z′/Tφ + Ω²z = 0.
+  const [omega, g] = [2 * Math.PI * 0.7, 1 / 4];
+  const w = Math.sqrt(omega ** 2 - g ** 2);
+  for (const [t, p1] of rabiFading({ ...p, detuning: 0, tphi: 2 })) {
+    const z = Math.exp(-g * t) * (Math.cos(w * t) + (g / w) * Math.sin(w * t));
+    assert.ok(Math.abs(p1 - (1 - z) / 2) < 1e-3, `${t}: ${p1}`);
+  }
+  const half = ramseyFading({ rabi: 50, wait: 2, tphi: 2 }, 0);
+  assert.ok(Math.abs(half - (1 + Math.exp(-1)) / 2) < 5e-3, `Ramsey's contrast falls as e^(−t/Tφ): ${half}`);
+});
+
+test("a carpet whose energies bend does not come back, and a magnetic field turns two states of one level", () => {
+  const [straight, bent] = [0, 2e-5].map((bend) => carpetState({ sigma: 0.025, bend }));
+  assert.ok(Math.abs(returned(straight.state, straight.period) - 1) < 1e-9);
+  assert.ok(returned(bent.state, bent.period) < 0.9);
+  assert.equal(bent.period, straight.period);
+  const still = new Atom({ first: [2, 1, 0], second: [2, 1, 1] });
+  const turning = new Atom({ first: [2, 1, 0], second: [2, 1, 1], larmor: 10 * TESLA });
+  assert.equal(still.period, null);
+  const { time } = atomicUnits();
+  assert.ok(Math.abs(turning.period * time - 7144.8) < 5, `h/μ_B·10 T is 7.145 ps, got ${turning.period * time} fs`);
+});
+
+test("false clicks behind the object keep photons at random, and as many as expected", () => {
+  const run = new GhostRun({ dark: 0.2 }, { random: seeded(11) });
+  run.fire(60000);
+  const { clicks, sent, counted, expected, genuine } = { ...run.frame() };
+  assert.ok(Math.abs(clicks / sent - run.chance) < 4 * Math.sqrt(0.25 / sent));
+  assert.ok(Math.abs(total(counted) / total(expected) - 1) < 0.03);
+  assert.ok(genuine < 0.7 && new GhostRun().frame().genuine === 1);
 });
