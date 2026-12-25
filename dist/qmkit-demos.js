@@ -19613,7 +19613,7 @@ const it_ = define({
   title: "The EPR argument",
   line: "Learn where a particle is, or how fast it goes, from another one far away.",
   thumb: { from: 300, to: 304, seconds: 8, width: 520, params: { rate: 0.4 } },
-  shape: "tall",
+  shape: "full",
   params: {
     measure: choice("Measure on particle I", [["x", "Position"], ["p", "Momentum"], ["chance", "Either, by chance"]], "chance"),
     check: choice("Then measure on particle II", [["same", "The same"], ["other", "The other one"]], "same"),
@@ -19676,25 +19676,27 @@ const it_ = define({
   ],
 });
 
-/** Where the flight goes, and the two squares: [x, y, side]. One above the other on a phone, the first one larger. */
+/** Where the flight goes, and the two squares: [x, y, side]. Side by side, or on a phone one above the other if that leaves them more room. */
 function place(w, h, { head, room }) {
-  const gutter = w < 620 ? 14 : Math.min(40, 0.035 * w);
-  const top = head ? head + 6 : 8;
-  const flight = Math.min(64, Math.max(40, h * 0.12));
+  const small = w < 620;
+  const gutter = small ? 14 : Math.min(40, 0.035 * w);
+  const top = head ? head + (small ? 2 : 6) : 8;
+  const flight = Math.min(64, Math.max(40, h * (small ? 0.08 : 0.12)));
   const from = top + flight + 30;
   const space = h - from - 36 - Math.max(room, 4);
   const axis = 38;
-  if (w < 620 && h > 1.05 * w) {
-    const gap = 66;
-    const one = Math.min((space - gap) * 0.58, w - 2 * gutter - axis);
-    const two = Math.min(space - gap - one, w - 2 * gutter - axis);
-    return { small: true, gutter, beam: top + flight / 2, state: [(w - one + axis - 10) / 2, from, one], plane: [(w - two + axis - 10) / 2, from + one + gap, two] };
-  }
-  const gap = axis + (w < 620 ? 14 : 34);
+  const rows = 62; // between two that stand one above the other
+  const gap = axis + (small ? 14 : 34);
   const side = Math.min(space, (w - 2 * gutter - axis - gap) / 2);
+  if (small && (space - rows) * 0.46 > side) {
+    const wide = w - 2 * gutter - axis;
+    const two = Math.min((space - rows) * 0.46, wide);
+    const one = Math.min(space - rows - two, wide);
+    return { small, gutter, beam: top + flight / 2, state: [(w - one + axis - 10) / 2, from, one], plane: [(w - two + axis - 10) / 2, from + one + rows, two] };
+  }
   const left = (w - 2 * side - gap + axis - 6) / 2;
   const y = from + (space - side) / 2;
-  return { small: w < 620, gutter, beam: top + flight / 2, state: [left, y, side], plane: [left + side + gap, y, side] };
+  return { small, gutter, beam: top + flight / 2, state: [left, y, side], plane: [left + side + gap, y, side] };
 }
 
 function draw(c, state) {
@@ -19843,9 +19845,10 @@ function plane(c, { state, found, pair: { first }, product, sigma }, params, the
   };
   const short = side < 260;
   const idle = state.p.left > 0.95 * state.p.size; // the momentum of I tells nothing, so two of the marks are one, and the other two as well
-  const crowded = !idle && before[0] - corner[0] < 120; // then only what is known now has its name
+  const crowded = !idle && before[0] - corner[0] < 0.4 * side; // four marks in one place
+  const few = crowded || side < 200; // then only what is known now has its name
   const names = idle ? ["", short ? "" : "x₁ known", "p₁ known, or nothing"]
-    : ["I not measured", ...(short ? ["x₁ known", "p₁ known"] : ["position of I known", "momentum of I known"])].map((it, i) => (crowded && i !== (first ? BOTH.indexOf(first.of) + 1 : 0) ? "" : it));
+    : ["I not measured", ...(short ? ["x₁ known", "p₁ known"] : ["position of I known", "momentum of I known"])].map((it, i) => (few && i !== (first ? BOTH.indexOf(first.of) + 1 : 0) ? "" : it));
   const edge = x0 + side - 6;
   if (!idle) mark(before, names[0], !first, crowded ? [edge - before[0], -14] : [-9, -9], "right");
   mark(after.x, names[1], first?.of === "x", crowded ? [edge - after.x[0], -14] : [10, 18], crowded ? "right" : "left");
@@ -19865,7 +19868,7 @@ function plane(c, { state, found, pair: { first }, product, sigma }, params, the
   c.textAlign = crowded ? "right" : "left";
   c.fillText(short ? "both" : "both predictions", seen[0] + (crowded ? -11 : 11), seen[1] - 7);
   c.textAlign = "left";
-  const head = ["How sharp can II be? Shaded: too sharp for any wave function", "Shaded: too sharp for any wave function", "Shaded: no wave function"];
+  const head = ["How sharp can II be? Shaded: too sharp for any wave function", "Shaded: too sharp for any wave function", "Shaded: no wave function", "How sharp is II?"];
   c.fillText(head.find((it) => c.measureText(it).width < side + 6) ?? head.at(-1), x0, y0 - 9);
 }
 
