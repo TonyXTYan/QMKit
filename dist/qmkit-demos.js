@@ -19617,7 +19617,7 @@ const it_ = define({
   thumb: { from: 300, to: 304, seconds: 10, width: 520, params: { rate: 0.4 } },
   shape: "full",
   params: {
-    measure: choice("Measure on particle I", [["x", "Position"], ["p", "Momentum"], ["chance", "Either, by chance"]], "chance"),
+    measure: choice("Measure on particle I", [["x", "Position"], ["p", "Momentum"], ["chance", "Either"]], "chance"),
     check: choice("Then measure on particle II", [["same", "The same"], ["other", "The other one"]], "same"),
     carry: choice("What particle II carries", [["state", "A quantum state"], ["values", "Both values from the start"]], "state", { look: true }),
     rate: choice("Pairs each second", [[0.3, "One at a time"], [20, "20"], [1000, "1,000"]], 0.3),
