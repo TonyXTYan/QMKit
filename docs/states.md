@@ -351,4 +351,4 @@ Abs[atom["psi", {1, 0, 0}, 0, 0, 0]]^2          (* 1/Pi  at the nucleus *)
 atom["position_matrix", {2, 1, 0}, {1, 0, 0}]   (* {0, 0, (128 Sqrt[2])/243}  <2p0|z|1s> is the last, 0.7449 *)
 ```
 
-The last number is what makes the atom shine: a mix of 1s and 2p has a charge that swings, and `position_matrix` is how far. It and the mean radius are [proved in Lean](proofs.md#hydrogen). The [hydrogen demo](https://tonyxtyan.github.io/QMKit/demo/hydrogen/) shows the swing.
+The last number is what makes the atom shine: a mix of 1s and 2p has a charge that swings, and `position_matrix` is how far. It and the mean radius are [proved in Lean](proofs.md#hydrogen). The [hydrogen lab](https://tonyxtyan.github.io/QMKit/demo/hydrogen/) shows the swing.

@@ -465,8 +465,9 @@ export default define({
   name: "scars",
   title: "Quantum scars",
   tab: "Scars",
-  kind: "educational",
+  kind: "research",
   line: "In a chaotic stadium, some states gather along the few paths that repeat.",
+  model: "One electron between hard walls, in its lowest 500 states. It has no second electron, and no soft or rough edges.",
   thumb: { from: 0, to: 28.494, seconds: 8, fade: 0, width: 520 }, // once round for the ball
   params: {
     shape: choice("Box", [["stadium", "Stadium"], ["circle", "Circle"]], "stadium"),
@@ -551,6 +552,8 @@ export default define({
     ["The blurred picture", `A state is a standing wave, so it is all peaks and gaps, half a wavelength apart. Blurring its density over ${BLUR} of a wavelength takes those out and leaves where the state is. Nothing else is done to it. Hide the dashed path to judge for yourself.`],
     ["The circle", "A circle has the same round wall and no chaos: the turning of a ball about the middle never changes. A state then has a definite amount of turning too, |L|, though not a direction: the ones here are standing waves, made of equal parts that go round each way. One with little turning reaches the middle, and lies along every diameter. So its chart has high dots too, for a plain reason."],
     ["Size and time", "The box is 12 nm long, about the size of a quantum dot, and the clock counts femtoseconds. Real walls are not infinitely high, so real levels lie a little lower. The ball has the speed that goes with the wavelength, ħk/m."],
+    ["Checks", "In the circle the levels are the zeros of Bessel functions, with none missing and none twice. In the stadium there are as many as Weyl's law says, all the way up, and the lowest agree to about a hundredth with those found on a grid. Every state that was tried vanishes at the walls to within 3% of its usual size. The strongest scars do lie where a wave comes back in step."],
+    ["Where it stops being right", "One electron, with no second one to push on it, between walls that are smooth and infinitely hard. A real quantum dot has soft and uneven edges, which shift its levels and can move a scar from one to another. The levels named here belong to this shape and size, and are not those of a device."],
     ["Where to read more", "E. J. Heller, Physical Review Letters 53, 1515 (1984), for scars. E. Vergini and M. Saraceno, Physical Review E 52, 2204 (1995), for the method. Leonid Bunimovich proved in the 1970s that the stadium is chaotic."],
   ],
 });

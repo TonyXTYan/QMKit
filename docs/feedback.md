@@ -399,7 +399,7 @@ All five languages have to give the same reference values. [Accuracy and tests](
 
 - **A delay.** The force answers the record at once. In a laboratory it comes late, and before the delay reaches a quarter of a turn the push that was meant to brake goes along with the motion.
 - **A force with a limit.** The best force is best for a price on its square, not for a largest value.
-- **Many modes.** The condensate demo is one classical wave with noise put in, and says so. Atoms lost from it, and correlations between them, need more.
+- **Many modes.** [Calming a condensate](https://tonyxtyan.github.io/QMKit/demo/calm-condensate/) is one classical wave with noise put in, and says so. Atoms lost from it, and correlations between them, need more.
 - **Clicks with a reference beam.** `trajectory` has [clicks](small-systems.md#single-runs), and `monitor` has the limit of many.
 
 ## Reading

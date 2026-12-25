@@ -212,7 +212,7 @@ export default define({
     ["Many qubits", "They all feel the same disturbance, as atoms in one trap feel one noisy magnetic field, and so they stay one spin n/2, which is what one ball can show. A cat from pole to pole then loses its stripes n² times as fast as one qubit loses its phase. If each qubit had noise of its own it would be n times, but the state would leave this one spin, so that is not here."],
     ["The superposition remaining", "How large the coherence between the cat's two places is, ⟨a|ρ|b⟩, against the start. The diagonal of ρ is left out, because it only says how likely each number of ones is. So it begins at 100% and goes to 0 when the qubits all end in 0, or when nothing but those chances is left."],
     ["The ball", "The Wigner function of a spin, as Stratonovich and Agarwal defined it, scaled so that its mean over the ball is 1/(n+1). One hue is above zero and the opposite one below. The white arrow is the average direction."],
-    ["How it is worked out", "Each of these disturbances keeps the diagonals of ρ apart, so each is a small problem of its own, solved for any time at once and not in steps, as in the cat state demo."],
+    ["How it is worked out", "Each of these disturbances keeps the diagonals of ρ apart, so each is a small problem of its own, solved for any time at once and not in steps, as for the cat state."],
   ],
 });
 

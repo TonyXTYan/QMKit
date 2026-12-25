@@ -22,7 +22,7 @@ Needs["QMKit`"]
 
 ## Every path adds an arrow
 
-`paths` · [demo](https://tonyxtyan.github.io/QMKit/demo/path-integral/)
+`paths` · [lab](https://tonyxtyan.github.io/QMKit/demo/path-integral/)
 
 A free particle goes from $a$ to $b$ in a time $t$. Each path adds an arrow $e^{iS/\hbar}$ with its action $`S = \int \tfrac12 mv^2\,dt`$. For the straight path $S = m(b-a)^2/2t$, and the sum over all of them is the propagator
 
@@ -79,7 +79,7 @@ Abs[PathsMeanArrow[20, 1]]                        (* 1/32 *)
 
 ## A record of the path
 
-`eraser` · [demo](https://tonyxtyan.github.io/QMKit/demo/eraser/)
+`eraser` · [lab](https://tonyxtyan.github.io/QMKit/demo/eraser/)
 
 A particle passes two slits, and a partner is left in state $|0\rangle$ or $|1\rangle$ according to which: $(|A\rangle|0\rangle + |B\rangle|1\rangle)/\sqrt2$. On the screen the two ways have the amplitudes $\psi_A(x)$ and $\psi_B(x)$, and the density is $\tfrac12(|\psi_A|^2 + |\psi_B|^2)$. The cross term comes with $\langle 0|1\rangle = 0$, so there are no fringes.
 
@@ -138,7 +138,7 @@ Simplify[v^2 + d^2, Element[theta, Reals]]        (* 1  at every angle *)
 
 ## Correlations no list can hold
 
-`bell` · [demo](https://tonyxtyan.github.io/QMKit/demo/bell/)
+`bell` · [lab](https://tonyxtyan.github.io/QMKit/demo/bell/)
 
 Two spins in the singlet state are measured along $a$ and $b$. The state looks the same from every direction, so the correlation depends on the angle between them only, and it is $E = -\cos(a - b)$.
 
@@ -189,7 +189,7 @@ N[{r["S"], r["sigma_S"]}]                         (* {2.72, 0.147} *)
 
 ## Two photons, one mirror
 
-`hom` · [demo](https://tonyxtyan.github.io/QMKit/demo/hong-ou-mandel/)
+`hom` · [lab](https://tonyxtyan.github.io/QMKit/demo/hong-ou-mandel/)
 
 Two photons meet at a mirror that reflects a share $R$ and passes $T = 1 - R$. One in each output can happen in two ways: both reflected or both passed. Keeping probabilities requires a relative minus sign between them, so for identical photons the amplitude is $R - T$, and at a half mirror it vanishes. They leave together.
 
@@ -226,7 +226,7 @@ HomClassical[1]                                                   (* 1/2  light 
 
 ## A picture from light that missed the object
 
-`ghost` · [demo](https://tonyxtyan.github.io/QMKit/demo/ghost/)
+`ghost` · [lab](https://tonyxtyan.github.io/QMKit/demo/ghost/)
 
 One photon of a pair meets an object with a detector behind it that only says "something came". The other goes to a camera. Counting the camera's photons together with the clicks gives a picture of the object.
 
@@ -260,7 +260,7 @@ The joint density in the position plane is the same for the two sources, so ther
 
 ## A state in two places, and how it fades
 
-`phase_space` · [demo](https://tonyxtyan.github.io/QMKit/demo/cat/)
+`phase_space` · [lab](https://tonyxtyan.github.io/QMKit/demo/cat/)
 
 The Wigner function puts a state on the plane of position and momentum:
 
@@ -323,7 +323,7 @@ w[[65, 41]] Pi                                    (* -1.0000  one quantum, at th
 
 ## The frame can be in two places too
 
-`frames` · [demo](https://tonyxtyan.github.io/QMKit/demo/reference-frames/)
+`frames` · [lab](https://tonyxtyan.github.io/QMKit/demo/reference-frames/)
 
 Only distances between bodies mean anything. From a laboratory C, particles A and B have the positions $x_A, x_B$. From A, the laboratory is at $q_C = -x_A$ and B at $q_B = x_B - x_A$. Put that into the wavefunction:
 

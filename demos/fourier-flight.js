@@ -24,7 +24,7 @@ export function prepare(grid, scene) {
     // The coherent zero-phase spectrum is inverse transformed, not a painted initial Gaussian.
     const { width, height, values } = portrait;
     const left = Math.floor((grid.nx-width)/2), bottom = Math.floor((grid.ny-height)/2);
-    if (left < 0 || bottom < 0) throw new RangeError("portrait requires the demo sampling grid");
+    if (left < 0 || bottom < 0) throw new RangeError("portrait requires the lab's sampling grid");
     for (let y=0;y<height;y++) for (let x=0;x<width;x++) {
       re[(x+left)*grid.ny + (height-1-y+bottom)] = sqrt(values[y*width+x]/255);
     }

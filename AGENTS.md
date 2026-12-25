@@ -11,15 +11,21 @@ For AI agents, and for anyone new to the code. The [README](README.md) says what
 - **Signs, factors and geometry** are fixed in [`spec/conventions.md`](spec/conventions.md). Arguments are plain numbers, `m` and `hbar` are 1 unless given, and nothing reads a global setting.
 - **Wolfram is an extra.** Everything builds, runs and passes its tests without it. What only Wolfram gives has to be named as such: [`wolfram/README.md`](wolfram/README.md).
 - **`dist/` is made** from `js/` and `demos/` by `node tools/bundle.mjs`. Run it after a change to either, and commit both.
-- **Addresses are public.** `demo/<name>/`, `embed/<name>/?setting=…`, `docs/<page>/` and the names of demos and settings are used on other pages and slides, so they stay.
+- **Addresses are public.** `demo/<name>/`, `embed/<name>/?setting=…`, `docs/<page>/` and the names of labs and settings are used on other pages and slides, so they stay.
   `tests/docs/public-names.json` keeps the list.
 - **`main` is live.** Every push to it publishes the site at once, whatever the tests say. Work on a branch and open a pull request.
 
-## Demos
+## Labs
 
-One file in `demos/`, called by its name, and a line in each list of `demos/all.js`. Its page follows from that.
-[`docs/demos.md`](docs/demos.md#writing-a-demo) is the guide, with the rules that keep a demo usable elsewhere: chance only from `random`, the library only by way of `kit/qm.js`, colours only from the theme.
-What two demos share goes in `demos/parts/`, and drawing in `demos/kit/`.
+What the site shows are **labs**. In code, file names and addresses each is still a `demo`, its first name, because other projects use those. So write "lab" in whatever a person reads
+on a page, in the guides or in a message, and leave `demos/`, `demo/<name>/`, `define(demo)` and `qmkit-demos.js` as they are. For a room with instruments, write "laboratory".
+
+One file in `demos/`, called by its name, and a line in each list of `demos/all.js`. Its page follows from that, with a link to the documentation, for which `tools/guides.mjs` needs a line.
+[`docs/demos.md`](docs/demos.md#writing-a-lab) is the guide, with the rules that keep a lab usable elsewhere: chance only from `random`, the library only by way of `kit/qm.js`, colours only from the theme.
+What two labs share goes in `demos/parts/`, and drawing in `demos/kit/`.
+
+A lab of the kind `research` is on a question from the research literature that has no ready formula, in real units. It names its `model` and what that leaves out, and its notes say what it was
+checked against and where it stops being right. A picture of an idea is not one, however new the idea is.
 
 ## Documentation
 

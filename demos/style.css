@@ -28,6 +28,8 @@ a:hover { text-decoration-color: var(--ink); }
 .card h3 { font-size: 1.4rem; margin-top: 14px; }
 .card:hover h3 { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 0.2em; }
 .card p { margin-top: 6px; font-size: 15px; }
+.card .model { font-size: 14px; }
+.model b { font-weight: 500; color: var(--ink); }
 .motion { justify-self: end; }
 /* The row that stays at the top of a page: links, and at the right the button for the style, which does not scroll with them. */
 .head { position: sticky; top: 0; z-index: 2; display: flex; background: var(--paper); border-bottom: 1px solid var(--line); }
@@ -48,6 +50,8 @@ a:hover { text-decoration-color: var(--ink); }
 section[id] { padding: 40px 0 32px; scroll-margin-top: 40px; }
 section[id] > h2, section[id] > p { max-width: 1500px; margin-inline: auto; padding: 0 var(--gutter); }
 section[id]:last-child { padding-bottom: 72px; }
+/* The research labs stand apart from the rest. */
+#research { background: var(--well); border-block: 1px solid var(--line); padding-bottom: 48px; margin-top: 24px; }
 
 /* --- links to the other demos: one row that stays at the top, and scrolls sideways where it does not fit --- */
 .skip { position: absolute; left: -999px; }
