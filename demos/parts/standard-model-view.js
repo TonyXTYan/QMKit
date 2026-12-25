@@ -226,7 +226,7 @@ function score(c, state, { board: [x, y, w, h], shelf }) {
   const { frame, theme } = state;
   const [a, b, wide] = [x + 14, y + h - (shelf[3] ? 30 : 11), w - 28];
   words(c, frame.read, a, b - 9, theme.strong, { size: 15, bold: true });
-  if (frame.rate) words(c, `${frame.share >= 0.995 ? "the best there is" : `${frame.share < 0.001 ? "less than 0.1" : +(100 * frame.share).toPrecision(2)}% of the best`}`, a + wide, b - 9, theme.soft, { align: "right" });
+  if (frame.rate) words(c, `${frame.share >= 0.995 ? "the best there is" : `${frame.share < 1e-4 ? "less than 0.01" : +(100 * frame.share).toPrecision(2)}% of the best`}`, a + wide, b - 9, theme.soft, { align: "right" });
   c.fillStyle = theme.line;
   c.fillRect(a, b, wide, 6);
   c.fillStyle = theme.strong;

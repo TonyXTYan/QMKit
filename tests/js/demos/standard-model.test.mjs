@@ -527,6 +527,7 @@ test("a level: draw, choose, tune, and collect stars", () => {
   // Any end can be made another particle, and then it is no longer what was asked for, or it is worth less.
   const strange = play("strange", { tune: 80.4 });
   strange.act("feed", 1);
+  assert.equal(strange.frame.target, "s~", "from an up quark and an antidown only a strange antiquark can come");
   strange.act("put", "ffW", 0.3, 0.5, size);
   strange.act("put", "ffW", 0.7, 0.5, size);
   assert.deepEqual([plain(strange), strange.frame.stars], ["u d̄ → u s̄", 1]);

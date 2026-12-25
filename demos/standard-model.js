@@ -292,7 +292,7 @@ export class Model {
     else if (ready) shown = drawnOut(board, Object.fromEntries(geometry(board, [0, 0, this.size[0] + 68, this.size[1]]).ends.map((e) => [e.end.join(":"), e.tip[1]])));
     const { state, rate = 0, share = 0, stars = 0, ins, outs, name = null, index = null, E = null } = is;
     return {
-      level: { index: i + 1, id: level.id, name: level.name }, target: level.make === "W" ? "W+" : level.make, twice: Boolean(level.twice), beams: level.from, beam, parts: level.parts, steps: STARS, slots: 0, stamps: [], found: [], given: [],
+      level: { index: i + 1, id: level.id, name: level.name }, target: level.show ?? (level.make === "W" ? "W+" : level.make), twice: Boolean(level.twice), beams: level.from, beam, parts: level.parts, steps: STARS, slots: 0, stamps: [], found: [], given: [],
       board, shown, sides: null, state: this.script ? "shown" : state, ins, outs, name, index, E, rate, share, stars, read: rate ? rateIn(level, rate) : "Not enough energy",
       won: this.won[level.id] ?? null, all: this.won, trace: [...this.trace].map(([n, seen]) => [n, [...seen].sort((a, b) => a[0] - b[0])]),
       mine: true, note: this.note, fly: this.fly, done: this.done, showing: Boolean(this.script), back: this.past.length > 0,

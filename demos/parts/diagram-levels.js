@@ -7,7 +7,7 @@ import { running } from "./rates.js";
 import { boardFor, join, loose, reachOut, read, solve } from "./feynman-sandbox.js";
 
 /**
- * `make` is the particle that has to come out, itself or its antiparticle, once or `twice`. `from` lists what may go in, `parts` the vertices on the tray, all if there are
+ * `make` is the particle that has to come out, itself or its antiparticle, once or `twice`, and `show` the one of the two that the board names if it can only be that. `from` lists what may go in, `parts` the vertices on the tray, all if there are
  * none. `span` is the range of energies in GeV and `start` where the slider stands at first. `best` is the best there is, as [what goes in, what comes out, energy, rate in
  * pb or, for a decay, in GeV], which the tests find again by trying everything.
  */
@@ -28,9 +28,9 @@ export const LEVELS = Object.freeze([
     won: "This is Glashow's resonance of 1960. In 2016 an antineutrino from far outside our galaxy hit an electron in the ice of the South Pole with just the energy for it, and the IceCube detector saw what came of it.",
   },
   {
-    id: "strange", name: "Turning strange", make: "s", from: [["c", "d~"], ["u", "d~"]], parts: ["ffW"], span: [20, 300], start: 40, best: [["u", "d~"], ["c", "s~"], 80.38, 24252],
-    ask: "Nothing on the left is strange. Make a strange quark, again with only the W. What comes out beside it matters: press the end of a line to make it another particle.",
-    won: "A strange quark goes best with a charm quark. With an up it happens 19 times less often, because a W crosses from one generation to another only now and then.",
+    id: "strange", name: "Turning strange", make: "s", show: "s~", from: [["c", "d~"], ["u", "d~"]], parts: ["ffW"], span: [20, 300], start: 40, best: [["u", "d~"], ["c", "s~"], 80.38, 24252],
+    ask: "Nothing on the left is strange. Make a strange antiquark, again with only the W. What comes out beside it matters: press the end of a line to make it another particle.",
+    won: "A strange antiquark goes best with a charm quark. With an up it happens 19 times less often, because a W crosses from one generation to another only now and then.",
   },
   {
     id: "matter", name: "Matter from light", make: "e", from: [["A", "A"]], parts: ["ffA"], span: [0.00105, 0.05], start: 0.02, best: [["A", "A"], ["e", "e~"], 0.0014337, 1.7006e11],

@@ -37906,7 +37906,7 @@ const { running } = m_demos_parts_rates_js;
 const { boardFor, join, loose, reachOut, read, solve } = m_demos_parts_feynman_sandbox_js;
 
 /**
- * `make` is the particle that has to come out, itself or its antiparticle, once or `twice`. `from` lists what may go in, `parts` the vertices on the tray, all if there are
+ * `make` is the particle that has to come out, itself or its antiparticle, once or `twice`, and `show` the one of the two that the board names if it can only be that. `from` lists what may go in, `parts` the vertices on the tray, all if there are
  * none. `span` is the range of energies in GeV and `start` where the slider stands at first. `best` is the best there is, as [what goes in, what comes out, energy, rate in
  * pb or, for a decay, in GeV], which the tests find again by trying everything.
  */
@@ -37927,9 +37927,9 @@ const LEVELS = Object.freeze([
     won: "This is Glashow's resonance of 1960. In 2016 an antineutrino from far outside our galaxy hit an electron in the ice of the South Pole with just the energy for it, and the IceCube detector saw what came of it.",
   },
   {
-    id: "strange", name: "Turning strange", make: "s", from: [["c", "d~"], ["u", "d~"]], parts: ["ffW"], span: [20, 300], start: 40, best: [["u", "d~"], ["c", "s~"], 80.38, 24252],
-    ask: "Nothing on the left is strange. Make a strange quark, again with only the W. What comes out beside it matters: press the end of a line to make it another particle.",
-    won: "A strange quark goes best with a charm quark. With an up it happens 19 times less often, because a W crosses from one generation to another only now and then.",
+    id: "strange", name: "Turning strange", make: "s", show: "s~", from: [["c", "d~"], ["u", "d~"]], parts: ["ffW"], span: [20, 300], start: 40, best: [["u", "d~"], ["c", "s~"], 80.38, 24252],
+    ask: "Nothing on the left is strange. Make a strange antiquark, again with only the W. What comes out beside it matters: press the end of a line to make it another particle.",
+    won: "A strange antiquark goes best with a charm quark. With an up it happens 19 times less often, because a W crosses from one generation to another only now and then.",
   },
   {
     id: "matter", name: "Matter from light", make: "e", from: [["A", "A"]], parts: ["ffA"], span: [0.00105, 0.05], start: 0.02, best: [["A", "A"], ["e", "e~"], 0.0014337, 1.7006e11],
@@ -38581,7 +38581,7 @@ function score(c, state, { board: [x, y, w, h], shelf }) {
   const { frame, theme } = state;
   const [a, b, wide] = [x + 14, y + h - (shelf[3] ? 30 : 11), w - 28];
   words(c, frame.read, a, b - 9, theme.strong, { size: 15, bold: true });
-  if (frame.rate) words(c, `${frame.share >= 0.995 ? "the best there is" : `${frame.share < 0.001 ? "less than 0.1" : +(100 * frame.share).toPrecision(2)}% of the best`}`, a + wide, b - 9, theme.soft, { align: "right" });
+  if (frame.rate) words(c, `${frame.share >= 0.995 ? "the best there is" : `${frame.share < 1e-4 ? "less than 0.01" : +(100 * frame.share).toPrecision(2)}% of the best`}`, a + wide, b - 9, theme.soft, { align: "right" });
   c.fillStyle = theme.line;
   c.fillRect(a, b, wide, 6);
   c.fillStyle = theme.strong;
@@ -39320,7 +39320,7 @@ class Model {
     else if (ready) shown = drawnOut(board, Object.fromEntries(geometry(board, [0, 0, this.size[0] + 68, this.size[1]]).ends.map((e) => [e.end.join(":"), e.tip[1]])));
     const { state, rate = 0, share = 0, stars = 0, ins, outs, name = null, index = null, E = null } = is;
     return {
-      level: { index: i + 1, id: level.id, name: level.name }, target: level.make === "W" ? "W+" : level.make, twice: Boolean(level.twice), beams: level.from, beam, parts: level.parts, steps: STARS, slots: 0, stamps: [], found: [], given: [],
+      level: { index: i + 1, id: level.id, name: level.name }, target: level.show ?? (level.make === "W" ? "W+" : level.make), twice: Boolean(level.twice), beams: level.from, beam, parts: level.parts, steps: STARS, slots: 0, stamps: [], found: [], given: [],
       board, shown, sides: null, state: this.script ? "shown" : state, ins, outs, name, index, E, rate, share, stars, read: rate ? rateIn(level, rate) : "Not enough energy",
       won: this.won[level.id] ?? null, all: this.won, trace: [...this.trace].map(([n, seen]) => [n, [...seen].sort((a, b) => a[0] - b[0])]),
       mine: true, note: this.note, fly: this.fly, done: this.done, showing: Boolean(this.script), back: this.past.length > 0,
