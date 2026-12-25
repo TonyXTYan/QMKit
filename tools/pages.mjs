@@ -139,7 +139,7 @@ const card = (d, at) => {
 /** The grid, in parts by kind, with links to the parts. A kind without a demo is left out. It runs no demo:
  *  its pictures are recordings from tools/thumbs.mjs, or a still where there is none yet. `at` is the way to the demos, `links` are LINKS, and `xr` is XR. */
 export const grid = ({ at = "", links = [], all = [...demos, ...PAGES], xr = null } = {}) => `${head({
-  title: "QMKit: quantum mechanics, live in your browser",
+  title: "QMKit: quantum mechanics labs, live in your browser",
   up: at,
   description: `Quantum mechanics solved live in the browser with QMKit, in ${demos.length} labs: ${demos.map((d) => d.title).join(", ")}.`,
   more: `${links.length ? '<link rel="alternate" type="text/markdown" href="llms.txt" title="The documentation as Markdown, for programs">\n' : ""}<script>
@@ -153,7 +153,7 @@ export const grid = ({ at = "", links = [], all = [...demos, ...PAGES], xr = nul
 
 <header class="top">
 <h1>QMKit</h1>
-<p>Quantum mechanics, solved in your browser while you watch. ${wheel()} Colour is the phase of ψ, and brightness is its size.</p>
+<p>Quantum mechanics in ${demos.length} labs, solved in your browser while you watch. ${wheel()} Colour is the phase of ψ, and brightness is its size.</p>
 <button class="motion" type="button" hidden>Pause the pictures</button>
 </header>
 
