@@ -9,10 +9,8 @@ import QMKitChecks.BallSpace
 # Two particles and their phase space
 
 A rate is `|ℳ|²` summed over all momenta that the particles in the end can have, `(2π)⁴ δ⁴(P − Σp) Π d³p/((2π)³ 2E)`. That is the only thing taken for granted here. A delta
-function is not a
-function, so `g(E₁ + E₂)` stands in its place with any `g`, and what is left multiplying `g(E)` is the phase space at the energy `E`. All integrals are of what is not negative, so
-none needs to
-be shown to be finite.
+function is not a function, so `g(E₁ + E₂)` stands in its place with any `g`, and what is left multiplying `g(E)` is the phase space at the energy `E`. All integrals are of what is not negative, so none
+needs to be shown to be finite.
 
 * `axial` : `∫ d³p` of what depends on `|p|` and on the angle to some direction is `2π ∫ p² dp ∫ dcos θ`.
 * `momentum_of_energies`, `energies_add`, `energy_share` : `momentum` is the one momentum with which two particles have the energy `E` together, and how they share it.

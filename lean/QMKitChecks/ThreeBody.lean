@@ -12,8 +12,7 @@ As in `Kinematics.lean`, from `(2π)⁴ δ⁴(P − Σp) Π d³p/((2π)³ 2E)` a
 * `dalitz_flat` : **in the energies of two of them phase space is flat**, `dE₁ dE₃/(32π³)`, over the energies for which some angle fits.
 * `moved_sq` : the energies that the code gets with `boost` belong to momenta on shell.
 * `three_body` : **the same is `q p₃/(64π³ √s₁₂ W) ds₁₂ dcos θ`**, over `s₁₂` from `(m₁ + m₂)²` to `(W − m₃)²` and all angles in the pair 1 2, which is what `width` adds up. The
-  limits are not put in:
-  they come out as the edge of the Dalitz plot.
+  limits are not put in: they come out as the edge of the Dalitz plot.
 -/
 
 namespace QMKitChecks.ThreeBody

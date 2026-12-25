@@ -12,8 +12,7 @@ import QMKitChecks.HiggsDecays
 # The Higgs into light and into gluons
 
 * `triangle_re`, `triangle_im` : **`f(τ)` is `−½ ∫ ln(1 − 4τx(1−x)) dx/x`**, the arcsine below `τ = 1`, both at it, and the logarithm above it, where the real and the imaginary
-  part are checked
-  one by one. So the two branches fit together.
+  part are checked one by one. So the two branches fit together.
 * `half_loop` : **`half` is `4 ∫∫ (1 − 4xy)/(1 − 4τxy) dy dx`**, the loop of a particle of spin ½, for `τ < 1`. `one_loop` : `one` in the same two integrals.
 * `triangle_low`, `heavy` : `f = τ + τ²/3 + …`, and with that `half → 4/3` and `one → −7` for what is much heavier than the Higgs.
 * `photons`, `gluons` : the numbers in front in `toPhotons` and `toGluons`, from the size of the amplitude. Gluons differ from photons only by `α_s` and `tr(T^aT^b) = ½δ^ab`.
