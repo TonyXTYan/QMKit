@@ -15,8 +15,10 @@ import { OPAL, PROCESSES, REACTIONS, arrowsOf, byAngle, cardsOf, curves, namesOf
 import { drawBoard, geometry, under } from "../../../demos/parts/diagram-picture.js";
 import { LAGRANGIAN, equationOf } from "../../../demos/parts/diagram-equation.js";
 import { alike } from "../../../demos/parts/equation-sheet.js";
+import { needed, termsWith } from "../../../demos/parts/lagrangian.js";
+import { besides } from "../../../demos/parts/lagrangian-view.js";
 import { SCHEMES, keyHigh, lineIn, termIn, tinted, vertexIn } from "../../../demos/parts/diagram-colours.js";
-import { galleryPlaces, mapPlaces, room, sandboxPlaces, smooth } from "../../../demos/parts/standard-model-view.js";
+import { NAMES, galleryPlaces, mapPlaces, processPlaces, room, sandboxPlaces, smooth, tablePlaces } from "../../../demos/parts/standard-model-view.js";
 import * as nucleons from "../../../demos/parts/nucleons.js";
 import { nucleonPlaces } from "../../../demos/parts/nucleon-view.js";
 import { Recorder, themes } from "../../../demos/kit/draw.js";
@@ -644,7 +646,7 @@ test("a press picks an event, a quark or a level, and nothing stands outside the
   for (const [w, h] of [[990, 820], [700, 420], [390, 560], [560, 250]]) {
     const run = new Run(demo, { view: "nucleons", event: "hit" }, { seed: 1 });
     const state = { w, h, head: 50, room: 40, frame: run.frame, params: run.params, keep: {} };
-    const it = nucleonPlaces(state);
+    const it = nucleonPlaces(besides(state).inner);
     for (const [x, y, wide, high] of [...it.cards, it.picture, it.chart]) assert.ok(x >= 0 && y >= 50 && x + wide <= w && y + high <= h - 40 && wide > 0 && high > 0, `${w} × ${h}`);
     const got = {};
     const view = { set: (p) => Object.assign(got, p) };
@@ -781,6 +783,111 @@ test("the sheet stands beside the board or under it, and pointing at a piece fin
   }
 });
 
+// --- the Lagrangian in the other views --------------------------------------------------------------------------------------------
+const ids = LAGRANGIAN.map((t) => t.id);
+const lagrangianOf = (params) => {
+  const { frame } = new Run(demo, params, { seed: 1 });
+  assert.deepEqual(JSON.parse(JSON.stringify(frame.lagrangian)), frame.lagrangian, "plain data");
+  return frame.lagrangian;
+};
+test("every view says which terms of the Lagrangian it needs", () => {
+  for (const [process] of demo.params.process.options) {
+    const { now, had } = lagrangianOf({ view: "processes", process, loops: 3 });
+    assert.ok(now.length > 2 && now.every((id) => ids.includes(id) && had.includes(id)), process);
+  }
+  assert.deepEqual(lagrangianOf({ view: "processes", process: "muons" }).now, ["A", "f", "Z", "H", "ffA", "ffZ", "ffH"]);
+  const light = lagrangianOf({ view: "processes", process: "muons", diagrams: "1" });
+  assert.deepEqual([light.now, light.had.length, light.matter], [["A", "f", "ffA"], 7, ["e", "m"]]);
+  assert.deepEqual(lagrangianOf({ view: "processes", process: "muons", diagrams: "none" }).now, []);
+  // Quantum electrodynamics is all that the loops need, however many there are. The boards of the same diagrams say so too.
+  for (const loops of [1, 2, 5]) assert.deepEqual(lagrangianOf({ view: "loops", loops }).now, ["A", "f", "ffA"]);
+  assert.match(lagrangianOf({ view: "loops", loops: 5 }).note, /all 12,672/);
+  for (const event of ["beta", "catch"]) assert.deepEqual(lagrangianOf({ view: "nucleons", event }).now, ["f", "W", "ffW"]);
+  assert.deepEqual(lagrangianOf({ view: "nucleons", event: "hit" }).now, ["A", "f", "ffA"]);
+  assert.deepEqual(lagrangianOf({ view: "nucleons", event: "pion" }).now, ["g", "f", "ffg", "ggg", "gggg"]);
+  for (const v of VERTICES) assert.ok(lagrangianOf({ view: "vertices", vertex: v.id }).now.includes(v.id));
+  assert.deepEqual(lagrangianOf({ view: "vertices", vertex: "WWA" }).now, ["A", "W", "WWA"]);
+  assert.deepEqual(termsWith("ve"), ["f", "ffZ", "ffW"], "a neutrino meets only the weak force");
+  assert.deepEqual(termsWith("g"), ["g", "ffg", "ggg", "gggg"]);
+  assert.deepEqual([...new Set(["u", "e", "A", "g", "W", "Z", "H"].flatMap(termsWith))].sort(), [...ids].sort(), "together all 25");
+  assert.equal(needed({ view: "sandbox" }, {}, NAMES), null, "the sandbox has a sheet of its own");
+  assert.equal(new Run(demo, { view: "particles", equation: "off" }, { seed: 1 }).frame.lagrangian, undefined);
+});
+
+test("the Lagrangian stands beside or under a view, takes nothing from it, and answers a press", () => {
+  const { hand, still: paint } = demo.pictures.stage;
+  const middle = ([x, y, w, h]) => ({ x: x + w / 2, y: y + h / 2 });
+  for (const view of ["processes", "loops", "nucleons", "vertices", "particles"]) for (const [w, h] of [[1300, 760], [1000, 560], [700, 640], [390, 560], [390, 420], [560, 250]]) {
+    const run = new Run(demo, { view, colours: w === 1000 || h === 560 ? "particles" : "plain" }, { seed: 1 });
+    const state = { w, h, head: 40, room: 40, t: 0.2, theme: themes.light, still: true, ratio: 1, frame: run.frame, params: run.params, keep: {} };
+    const { inner, box, beside } = besides(state);
+    paint(new Recorder("t"), state);
+    assert.equal(Boolean(state.keep.sheet), Boolean(box));
+    if (!box) {
+      assert.ok(w < 900 && h < 460, `${view} at ${w} × ${h} has room for it`);
+      continue;
+    }
+    assert.ok(beside ? inner.w <= box[0] : h - inner.room - 10 - inner.key <= box[1], "the two stand apart");
+    assert.ok(box[0] + box[2] <= w && box[1] + box[3] <= h - 40);
+    const terms = () => new Set(state.keep.sheet.filter(([, of]) => of.term).map(([, of]) => of.term));
+    assert.equal(terms().size, beside ? 25 : run.frame.lagrangian.now.length, `${view} at ${w} × ${h}`);
+    for (const [[x, y, a, b]] of state.keep.sheet) assert.ok(x >= box[0] - 1 && y >= box[1] - 1 && x + a <= box[0] + box[2] + 1 && y + b <= box[1] + box[3] + 1, `${view} at ${w} × ${h}`);
+    if (!beside) { // a strip opens to the whole of it, and closes again
+      const head = () => middle(state.keep.sheet.find(([, of]) => of.page)[0]);
+      assert.ok(hand.down(head(), state, {}));
+      paint(new Recorder("t"), state);
+      assert.equal(terms().size, 25);
+      assert.ok(hand.down(head(), state, {}));
+      paint(new Recorder("t"), state);
+      assert.ok(terms().size < 25);
+    }
+    let got = null;
+    const [spot, of] = state.keep.sheet.find(([, q]) => VERTICES.some((v) => v.id === q.term));
+    assert.ok(hand.over(middle(spot), state));
+    assert.deepEqual(state.keep.over, { term: of.term });
+    paint(new Recorder("t"), state);
+    hand.down(middle(spot), state, { set: (p) => (got = p) });
+    assert.deepEqual([got.view, got.vertex], ["vertices", of.term]);
+  }
+  // Pointing at a thing lights its terms, and its presses land where it now stands.
+  const run = new Run(demo, { view: "processes" }, { seed: 1 });
+  const state = { w: 1300, h: 760, head: 40, room: 40, t: 0, frame: run.frame, params: run.params, keep: {} };
+  const { cards, cell } = processPlaces(besides(state).inner);
+  const p = { x: cards[0] + 1.5 * cell[0], y: cards[1] + 0.5 * cell[1] };
+  assert.ok(hand.over(p, state));
+  assert.deepEqual(state.keep.over.terms.toSorted(), ["Z", "f", "ffZ"]);
+  let got = null;
+  hand.down(p, state, { set: (q) => (got = q) });
+  assert.equal(got.diagrams, "1+3+4+5+6+7");
+  const table = { ...state, params: { ...run.params, view: "particles", particle: "e" }, keep: {} };
+  const [, higgs] = tablePlaces(besides(table).inner).cells.find(([id]) => id === "H");
+  assert.ok(hand.over(middle(higgs), table));
+  assert.deepEqual(table.keep.over.terms, termsWith("H"));
+});
+
+test("a level has the equation and the Lagrangian too, and they are whole once the level is", () => {
+  const run = new Run(demo, { view: "levels" }, { seed: 1 });
+  const state = () => ({ w: 1300, h: 760, head: 40, room: 40, t: run.t, theme: themes.light, still: true, ratio: 1, frame: run.frame, params: run.params, keep: {} });
+  const seen = () => {
+    const s = state();
+    demo.pictures.stage.still(new Recorder("t"), s);
+    return s.keep.sheet.map(([, of]) => of);
+  };
+  assert.equal(new Set(seen().filter((of) => of.term).map((of) => of.term)).size, 25);
+  assert.equal(seen().filter((of) => of.vertex).length, 0);
+  run.act("put", "ffA", 0.3, 0.5);
+  run.act("put", "ffA", 0.7, 0.5);
+  assert.equal(run.frame.state, "made", run.frame.note);
+  assert.equal(new Set(seen().filter((of) => of.vertex).map((of) => of.vertex)).size, 2);
+  assert.deepEqual([...run.frame.used.terms].sort(), ["A", "f", "ffA"]);
+  const e = equationOf(run.frame.shown);
+  assert.ok(e.done && e.of > 1 && e.loops === 0);
+  for (const [w, h] of [[390, 560], [390, 470], [700, 420]]) {
+    const it = sandboxPlaces({ ...state(), w, h });
+    assert.ok(it.board[3] > 100 && it.paper[1] + it.paper[3] <= it.tray[1], `${w} × ${h}: ${it.board}`);
+  }
+});
+
 // --- the colours -----------------------------------------------------------------------------------------------------------------
 test("each scheme colours a line, a vertex and a term by the same thing", () => {
   const { matter, carriers, steps, bar, ink, soft, strong } = themes.dark;
@@ -806,7 +913,7 @@ test("each scheme colours a line, a vertex and a term by the same thing", () => 
 });
 test("a scheme shows in every view and both styles with its key, and leaves room for all that was there", () => {
   const board = laidOut(reactionOf(["e", "e~"], ["W-", "W+"]), 1);
-  for (const [scheme] of SCHEMES) for (const theme of Object.values(themes)) for (const view of ["sandbox", "levels", "processes", "nucleons", "vertices", "particles"]) for (const [w, h] of [[1100, 640], [360, 460], [480, 270]]) {
+  for (const [scheme] of SCHEMES) for (const theme of Object.values(themes)) for (const view of ["sandbox", "levels", "processes", "loops", "nucleons", "vertices", "particles"]) for (const [w, h] of [[1100, 640], [360, 460], [480, 270]]) {
     const params = { ...new Run(demo, { view, colours: scheme, ...(view === "sandbox" ? { goal: "pairs" } : {}) }).params };
     const model = demo.simulate(params);
     model.seek(0.1);
@@ -833,6 +940,21 @@ test("a scheme shows in every view and both styles with its key, and leaves room
     assert.ok(high > 0.8 * h - 20 && y + high + keyHigh(scheme, w) <= h, what);
     if (view !== "sandbox" || !state.keep.sheet) continue;
     assert.equal(new Set(state.keep.sheet.filter(([, of]) => of.vertex).map(([, of]) => of.vertex)).size, 2, `${what}: all of the equation is there`);
+  }
+});
+test("on a very small picture the key gives way, and as much is drawn as without colours", () => {
+  const { stage } = demo.pictures;
+  for (const view of ["sandbox", "levels", "processes", "loops", "nucleons", "vertices", "particles"]) for (const [w, h, head] of [[320, 120, 0], [240, 120, 0], [320, 160, 0], [320, 200, 0], [390, 300, 40]]) {
+    const drawn = SCHEMES.map(([colours]) => {
+      const run = new Run(demo, { view, colours }, { seed: 1 });
+      const c = new Recorder("t");
+      const state = { w, h, head, room: 50, t: 0.2, theme: themes.dark, still: true, ratio: 1, frame: run.frame, params: run.params, keep: {} };
+      stage.still(c, state);
+      const [, , , high] = room(state);
+      assert.ok(high >= min(160, h - head - 70), `${view}, ${colours}, ${w} × ${h}: ${high}`);
+      return (c.svg(w, h, { title: "t", paper: themes.dark.paper }).match(/<path/g) ?? []).length;
+    });
+    for (const n of drawn) assert.ok(n >= drawn[0], `${view} at ${w} × ${h}: ${drawn}`);
   }
 });
 

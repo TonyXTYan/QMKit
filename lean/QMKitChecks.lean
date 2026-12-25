@@ -164,6 +164,7 @@ import QMKitChecks.Transfer
 import QMKitChecks.Trap
 import QMKitChecks.Trees
 import QMKitChecks.Turned
+import QMKitChecks.TwoLoops
 import QMKitChecks.WatchedDecay
 import QMKitChecks.Watching
 import QMKitChecks.Waves

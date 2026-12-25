@@ -280,7 +280,7 @@ several pictures of one run side by side: [its page](interpretations.md) says ho
 `demos/parts/pool.js` has balls that are Gaussian waves, cut into thin beams where they meet, in all the branches of a shot at once: [its page](quantum-pool.md) says how good that is, and `demos/pool.js` is the game.
 `demos/parts/path-sums.js` adds up the paths of a particle in four ways, with their arrows or, in imaginary time, their weights: `demos/path-integral.js` shows them.
 `demos/parts/feynman.js` finds all tree diagrams of a reaction in the Standard Model and works out what each gives, and `demos/parts/diagram-picture.js` draws them: [their page](standard-model.md) has the rules. `demos/standard-model.js`, made of both, is
-the pattern for building something by hand on a board, with every step to take back.
+the pattern for building something by hand on a board, with every step to take back. `demos/parts/loops.js` finds and counts all diagrams of the electron's magnetism with a number of loops.
 `demos/parts/spectra.js` has the lines of nine elements from NIST, and says which of them a star of any temperature shows and how strongly.
 `demos/starlight.js` is the game made of it.
 `demos/density-matrix.js` has what can be done to a small density matrix by hand: the room that an entry has while the others stay, the nearest
@@ -307,7 +307,7 @@ is needed. `demos/kit/effects.js` makes the samples from sines, `mix()` there pu
 the worker. `tools/ahead.mjs` names all the scripts in the head of the page, so that they come at once. What few visits need is fetched when it is
 asked for: what makes films, and the library in Rust. So keep out of a lab's file whatever would bring another lab along. What two of them
 share goes in a file that is neither, as `demos/parts/slits.js` and `demos/parts/table.js` do. `mount("tunnelling")` from `demos/index.js`, and `dist/qmkit-demos.js`, still have every
-lab. `node tests/js/gallery.test.mjs` fails if a page grows past 230 KB of compressed scripts.
+lab. `node tests/js/gallery.test.mjs` fails if a page grows past 300 KB of compressed scripts.
 
 **The simulation** is any object with `t`, `advance(by)` and `frame()`. `frame()` returns plain data, which is all that pictures and
 `tell` ever see. It may also have

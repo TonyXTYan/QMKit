@@ -8,6 +8,7 @@ import { moved, reachOut } from "./feynman-sandbox.js";
 import { LEVELS, dock, levelOf } from "./diagram-levels.js";
 import { drawBoard, drawVertex, formula, geometry, lettered, letters, runners, sidesOf, strand, under } from "./diagram-picture.js";
 import { termsOf } from "./diagram-equation.js";
+import { termsOn, termsWith } from "./lagrangian.js";
 import { alike, drawSheet, equationFor, sheetPlace } from "./equation-sheet.js";
 import { drawHues, keyHigh, lineIn, tinted } from "./diagram-colours.js";
 
@@ -41,13 +42,18 @@ function lines(c, text, x, y, wide, colour, { size = 12, most = 9, lead = 1.4 } 
   if (row) put();
   return y + n * size * lead;
 }
-/** The part of the stage that no button covers, and that the key of the colours leaves. */
-export const room = ({ w, h, head = 0, room: low = 0, params }) => [0, (head || 0) + 10, w, h - (head || 0) - (low || 0) - 20 - keyHigh(params?.colours, w)];
+/** How much height the key of the colours takes. Where that would leave too little for the picture, there is none. */
+export const keyOf = ({ w, h, head, room: low, params }) => {
+  const high = keyHigh(params?.colours, w);
+  return h - (head || 0) - (low || 0) - 20 - high < 160 ? 0 : high;
+};
+/** The part of the stage that no button covers, and that the key of the colours leaves. `key` is how high that is, where it is not as wide as the picture. */
+export const room = ({ w, h, head = 0, room: low = 0, params, key = keyOf({ w, h, head, room: low, params }) }) => [0, (head || 0) + 10, w, h - (head || 0) - (low || 0) - 20 - key];
 /** What all pictures on the stage have in common: the colours that are picked, with their key at the bottom. */
 export const coloured = (picture) => (c, state) => {
   const theme = tinted(state.theme, state.params.colours);
   picture(c, { ...state, theme });
-  if (!theme.hue) return;
+  if (!theme.hue || !keyOf(state)) return;
   const [x, y, w, h] = room(state);
   drawHues(c, [x, y + h + 6, w], theme);
 };
@@ -354,8 +360,9 @@ function processes(c, state) {
   frame.cards.forEach((board, i) => {
     const box = cardAt(i, it);
     const on = frame.on[i];
-    c.strokeStyle = on ? theme.rule : theme.line;
-    c.lineWidth = 1;
+    const has = hasTerm(state, () => termsOn(board).terms);
+    c.strokeStyle = has ? theme.strong : on ? theme.rule : theme.line;
+    c.lineWidth = has ? 1.8 : 1;
     c.strokeRect(...box);
     const size = clamp(min(box[2] / 210, box[3] / 130)) * 0.4 + 0.42;
     const label = frame.captions?.[i];
@@ -520,7 +527,7 @@ function vertices(c, state) {
   for (const [name, x, y] of it.titles ?? []) words(c, name, x, y, theme.soft, { size: it.wide ? 12 : 11 });
   for (const [id, [x, y, w, h]] of it.cells) {
     const on = id === params.vertex;
-    c.strokeStyle = on ? theme.strong : theme.line;
+    c.strokeStyle = on || hasTerm(state, () => [id]) ? theme.strong : theme.line;
     c.lineWidth = on ? 1.6 : 1;
     c.strokeRect(x, y, w, h);
     const named = h > 62;
@@ -607,7 +614,7 @@ function particles(c, state) {
       c.fillStyle = theme.well;
       c.fillRect(x, y, w, h);
     }
-    c.strokeStyle = on ? theme.strong : lit ? theme.soft : theme.line;
+    c.strokeStyle = on || hasTerm(state, () => termsWith(id)) ? theme.strong : lit ? theme.soft : theme.line;
     c.lineWidth = on ? 2 : 1;
     c.strokeRect(x, y, w, h);
     const hue = theme.hue?.line(id === "W" ? "W+" : id);
@@ -670,9 +677,24 @@ export function masses(c, { params, w, h, theme }) {
 
 // --- all of them ----------------------------------------------------------------------------------------------------------------
 /** The large picture. `state.plot(c, box, theme)` draws the chart of the second view. */
-export const draw = coloured((c, state) => {
+export function draw(c, state) {
   ({ sandbox, levels: sandbox, processes, vertices, particles })[state.params.view](c, state);
-});
+}
+
+/** Whether the term of the Lagrangian that is pointed at is among those of a thing. */
+const hasTerm = ({ keep }, terms) => Boolean(keep.over?.term) && terms().includes(keep.over.term);
+/** The terms of the card, tile or particle at a point, as { terms }, or null. */
+export function pointed(p, state) {
+  const { view } = state.params;
+  const hit = (cells) => cells.find(([, box]) => inside(p, box))?.[0];
+  if (view === "processes") {
+    const it = processPlaces(state);
+    const card = state.frame.cards.find((_, i) => inside(p, cardAt(i, it)));
+    return card ? { terms: termsOn(card).terms } : null;
+  }
+  const id = view === "vertices" ? hit(galleryPlaces(state).cells) : view === "particles" ? hit(tablePlaces(state).cells) : null;
+  return id ? { terms: view === "vertices" ? [id] : termsWith(id) } : null;
+}
 
 const press = {
   levels(p, state, view) {
@@ -748,12 +770,12 @@ export const hand = {
   /** A mouse that only passes over: what it points at lights up with all that belongs to it. */
   over(p, state) {
     const { keep, frame } = state;
-    if (state.params.view !== "sandbox" || !frame.equation) return false;
+    if (!frame.equation) return false;
     const it = sandboxPlaces(state);
     let on = it.paper ? onSheet(p, keep) : null;
     if (on?.page) on = null;
     else if (!on && it.paper && !keep.covered && inside(p, it.board)) {
-      const what = under(geometry(frame.board, it.field), p.x, p.y);
+      const what = under(geometry(frame.shown ?? frame.board, it.field), p.x, p.y);
       if (what) on = what.vertex ? { vertex: what.vertex } : what.end ? { end: what.end } : { line: what.line };
     } else if (!on && it.paper && cellAt(p, it)) on = { term: cellAt(p, it) };
     if (JSON.stringify(on) === JSON.stringify(keep.over ?? null)) return false;

@@ -5,7 +5,7 @@ import { kindOf } from "./standard-model.js";
 import { along, lettered, letters, runners, strand } from "./diagram-picture.js";
 import { lineIn, vertexIn } from "./diagram-colours.js";
 import { EVENTS, quarkLines } from "./nucleons.js";
-import { coloured, inside, room, words } from "./standard-model-view.js";
+import { inside, room, words } from "./standard-model-view.js";
 
 const { max, min } = Math;
 const FULL = { n: "neutron", p: "proton" };
@@ -74,7 +74,7 @@ function lines(c, it, [x, y, w, h], theme, { names = true, phase = 0, front = nu
 
 /** How long one run from left to right takes, and the rest after it, in seconds. */
 const RUN = [3.4, 0.7];
-export const nucleons = coloured((c, state) => {
+export function nucleons(c, state) {
   const { frame, params, theme, t, still } = state;
   const it = nucleonPlaces(state);
   it.cards.forEach((box, i) => {
@@ -90,7 +90,7 @@ export const nucleons = coloured((c, state) => {
   const u = (t % (RUN[0] + RUN[1])) / RUN[0];
   lines(c, frame.quarks, it.picture, theme, { phase: still ? 0.2 : 0.7 * t, front: still || u > 1 ? null : u });
   if (it.chart[3] > 90) state.plot(c, it.chart, theme);
-});
+}
 /** A press picks a card, or the quark that the photon goes to. */
 export function pressNucleons(p, state, view) {
   const it = nucleonPlaces(state);
