@@ -13,8 +13,8 @@ export const MISSIONS = [
     clue: "This relay is slightly detuned. Balance pulse overlap, speed and power." },
 ];
 const missionOf = (p) => MISSIONS[Math.round(p.mission)];
-/** Detunings of one's own come on top of the contract's. That is for trying things out: it changes the task, so no contract is cleared by it. */
-const altered = ({ extra = 0, offset = 0 }) => extra !== 0 || offset !== 0;
+/** Detunings or a loss of one's own come on top of the contract's. That is for trying things out: it changes the task, so no contract is cleared by it. */
+const altered = ({ extra = 0, offset = 0, loss = 0 }) => extra !== 0 || offset !== 0 || loss !== 0;
 const detuningsOf = (p) => {
   const { detuning, twoPhoton } = missionOf(p);
   return { detuning: detuning + (p.extra ?? 0), twoPhoton: twoPhoton + (p.offset ?? 0) };
@@ -101,7 +101,7 @@ export class Courier {
       peak: u === 1 ? b.maximumIntermediate : Math.max(a.maximumIntermediate, now.intermediate),
       points: this.points,
       outcome: evaluate(this.params, r), fidelity: r.fidelity, maximumIntermediate: r.maximumIntermediate,
-      normError: r.normError, records: { ...this.records }, attempts: this.attempts[n] ?? 0 };
+      normError: r.normError, lost: r.lost, records: { ...this.records }, attempts: this.attempts[n] ?? 0 };
   }
 }
 
@@ -119,6 +119,7 @@ export default define({
     width: range("Pulse width σ", [0.065, 0.22, 0.005], 0.12, { text: v => (v * 100).toFixed(1) + "% of time" }),
     extra: range("One-photon detuning Δ, on top of the contract's", [-3, 3, 0.05], 0, { advanced: true, exact: true, unit: "/τ", text: v => signed(v, 2) + " /τ", note: "How far both lasers are off the relay's own frequency." }),
     offset: range("Two-photon detuning δ, on top of the contract's", [-0.3, 0.3, 0.005], 0, { advanced: true, exact: true, unit: "/τ", text: v => signed(v, 3) + " /τ", note: "How far the two lasers together miss the destination. While either of these is not zero, deliveries do not count." }),
+    loss: range("The relay loses its load at a rate Γ", [0, 5, 0.05], 0, { advanced: true, exact: true, unit: "/τ", text: v => v ? v.toFixed(2) + " /τ" : "never", note: "A real relay state decays, and what decays there is gone. With Stokes first little is ever in it, and the less the stronger and longer the pulses are. The other way round nearly everything goes that way. Deliveries do not count while this is not zero." }),
   },
   presets: {
     "Start from scratch": { duration: 75, amplitude: 1, delay: -0.18, width: 0.12 },
@@ -140,7 +141,7 @@ export default define({
     const m = missionOf(p);
     const delivered = f.finished && f.scored;
     const { detuning, twoPhoton } = detuningsOf(p);
-    const story = delivered ? (f.outcome.won ? altered(p) ? "The state arrived within the limits, but with detunings of your own, so the contract stays open." : "Contract cleared. The destination received the state without overloading the relay."
+    const story = delivered ? (f.outcome.won ? altered(p) ? "The state arrived within the limits, but with settings of your own, so the contract stays open." : "Contract cleared. The destination received the state without overloading the relay."
       : "Contract missed. Check the failed conditions and adjust your pulse plan before another dispatch.")
       : f.active ? "Courier in flight: the circles show probability in each state, not a particle's path."
       : "Plan your two pulses, check the limits, and dispatch. " + m.clue;
@@ -153,6 +154,7 @@ export default define({
         ["Time / coupling cap", m.duration + " τ / " + m.power + " /τ"],
         ["Relay detunings Δ, δ", +detuning.toFixed(3) + ", " + +twoPhoton.toFixed(3) + " /τ"],
         ["Peak relay so far", percent(f.peak)],
+        ["Lost from the relay", p.loss ? f.finished ? percent(f.lost) : "after dispatch" : null],
         ["Final destination", f.finished ? percent(f.fidelity) : "after dispatch"],
         ["Failed checks", f.finished ? f.outcome.tests.filter(([, pass])=>!pass).map(([label])=>label).join(", ") || "none" : null],
         ["Best score", f.records[Math.round(p.mission)] ? String(f.records[Math.round(p.mission)]) : "not yet cleared"],
@@ -162,8 +164,8 @@ export default define({
     };
   },
   notes: [
-    ["Real physics", "The complex state evolves under the three-level rotating-wave Hamiltonian H/ħ = [[0, P/2, 0], [P/2, Δ, S/2], [0, S/2, δ]]. P and S are real Gaussian Rabi frequencies; Δ is one-photon detuning and δ two-photon detuning. The dark state on δ=0 is proportional to S|1⟩ − P|3⟩. Stokes first carries it from origin to destination. The game integrates the full equation using fourth-order Runge–Kutta, not the adiabatic approximation. The three colours tell the states apart. They are not phases, as colours are in the other labs."],
-    ["Rules and limits", "Your contract succeeds only if numerical final fidelity, peak intermediate population, time and peak coupling meet its specified limits. The score is a game metric, not a measured physical observable. The relay is an internal atomic state; no spatial flight, real hardware, spontaneous decay, or photon-counting model is included. The dimensionless time τ sets the reciprocal frequency unit; translate to an experiment only with calibrated Rabi frequencies."],
+    ["Real physics", "The complex state evolves under the three-level rotating-wave Hamiltonian H/ħ = [[0, P/2, 0], [P/2, Δ − iΓ/2, S/2], [0, S/2, δ]], where Γ is 0 unless the advanced settings say otherwise. P and S are real Gaussian Rabi frequencies; Δ is one-photon detuning and δ two-photon detuning. The dark state on δ=0 is proportional to S|1⟩ − P|3⟩. Stokes first carries it from origin to destination. The game integrates the full equation using fourth-order Runge–Kutta, not the adiabatic approximation. The three colours tell the states apart. They are not phases, as colours are in the other labs."],
+    ["Rules and limits", "Your contract succeeds only if numerical final fidelity, peak intermediate population, time and peak coupling meet its specified limits. The score is a game metric, not a measured physical observable. The relay is an internal atomic state; no spatial flight, real hardware, or photon-counting model is included. The dimensionless time τ sets the reciprocal frequency unit; translate to an experiment only with calibrated Rabi frequencies."],
   ],
 });
 

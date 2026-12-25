@@ -181,3 +181,16 @@ test("a place in a picture and the place on the table under it belong together",
   near(at[1], -2, 1e-4);
   assert.equal(onFloor(camera({ target: [0, 0, 0], yaw: 0, pitch: 0.1, distance: 50, aspect: 2 }).matrix, 0, 0.9), null, "there is no floor above the horizon");
 });
+
+test("a sloping table pulls a wave along as it would a ball", () => {
+  const table = new Table({ ...SANDBOX, slope: 0.4 });
+  table.throwIn({ x: -12, y: 0, kx: 1, ky: 0, sigma: 2 });
+  table.advance(200);
+  const { grid } = table;
+  const t = 200 * SANDBOX.dt;
+  near(grid.moments(table.psi).meanX, -12 + t + (0.4 * t * t) / 2, 1e-3);
+});
+test("a table without its absorbing edge shows all of itself", () => {
+  const { extent, grid } = new Table({ ...SANDBOX, edge: 0 });
+  assert.deepEqual([extent.x0, extent.x1], [grid.x[0], grid.x.at(-1)]);
+});

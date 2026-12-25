@@ -2,7 +2,7 @@
 
 [Quantum Courier](https://tonyxtyan.github.io/QMKit/demo/stirap-courier/) is a lab, and `js/stirap.js` the module under it. The game solves the
 equation below and is not an animation of it.
-`stirap.evolve()` integrates an ideal closed three-level Lambda system with real
+`stirap.evolve()` integrates a three-level Lambda system with real
 Gaussian pump and Stokes couplings. Use it without the UI:
 
 ```js
@@ -28,7 +28,10 @@ step, integrated intermediate population, and max norm drift. The peak is
 an estimate at finite time steps, not an analytic upper bound. The default
 steps conservatively scale with duration, coupling and detuning; refine
 `steps` and compare for research. Gaussian tails are truncated at the
-finite interval, and the initial state is exactly $|1\rangle$. No decay, spatial
+finite interval, and the initial state is exactly $|1\rangle$. With `loss`, a rate
+$\Gamma$, the relay decays out of the three states: its entry in the Hamiltonian becomes
+$\Delta - i\Gamma/2$, `lost` is $`\Gamma\int P_e\,dt`$, and the fidelity counts what is lost
+as not delivered. It is 0 unless you set it. No spatial
 movement, pulse noise, or laboratory hardware is modelled.
 
 ## Playing

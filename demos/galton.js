@@ -18,10 +18,12 @@ const { atan2, cos, exp, floor, max, min, round, sin, sqrt, PI } = Math;
  * `watched` is the chance, at each row, that something notes which way the ball went. That multiplies what the density matrix has
  * between two different ways by 1 − watched, which is done exactly, for all balls at once.
  *
+ * `rough(row)` gives the phase that each way out of a row picks up, for a board whose pegs are not all alike.
+ *
  * Gives for each stage, from the way in to the bins, the chances `p` of all ways and `a`, the amplitude of the part that nobody
  * ever noted, whose size falls as (1 − watched)^{n/2}.
  */
-export function walk({ rows, watched, way, straight = 0.5 }) {
+export function walk({ rows, watched, way, straight = 0.5, rough = null }) {
   const [on, back] = straight === 0.5 ? [Math.SQRT1_2, Math.SQRT1_2] : [sqrt(straight), sqrt(1 - straight)];
   let size = 2;
   // The density matrix ρ = |a⟩⟨a|, row by row, as real and imaginary parts.
@@ -60,6 +62,17 @@ export function walk({ rows, watched, way, straight = 0.5 }) {
     const [br, bi] = [new Float64Array(next), new Float64Array(next)];
     split(ar, ai, 0, 1, size, br, bi, 0, 1, 1);
     a = Array.from(br, (v, i) => [v * sqrt(kept), bi[i] * sqrt(kept)]);
+    if (rough) {
+      const turns = Array.from(rough(row), (f) => [cos(f), sin(f)]);
+      a = a.map(([x, y], i) => [x * turns[i][0] - y * turns[i][1], x * turns[i][1] + y * turns[i][0]]);
+      for (let i = 0; i < next; i++) {
+        for (let j = 0; j < next; j++) {
+          const [c, s] = [turns[i][0] * turns[j][0] + turns[i][1] * turns[j][1], turns[i][1] * turns[j][0] - turns[i][0] * turns[j][1]];
+          const q = i * next + j;
+          [r2[q], i2[q]] = [r2[q] * c - i2[q] * s, r2[q] * s + i2[q] * c];
+        }
+      }
+    }
     [re, im, size] = [r2, i2, next];
     note();
   }
@@ -83,6 +96,18 @@ const wayIn = ({ from, phase }) => {
   return from === "one" ? [[0, 0], [1, 0]] : [[h, 0], [h * cos(a), h * sin(a)]];
 };
 
+/**
+ * Phases for a rough board, of at most ±`most`. With `column` all the pegs that stand above one another have the same, so a wave meets it
+ * again on its way down and is caught (Anderson localisation). Otherwise each peg has its own, and the wave forgets its phase.
+ */
+export function roughness({ rows, most, column, random }) {
+  const wide = 2 * rows + 1; // columns, half a peg apart
+  const pick = () => most * (2 * random() - 1);
+  const same = Array.from({ length: wide }, pick);
+  const table = Array.from({ length: rows }, (_, row) => Array.from({ length: row + 2 }, (_, j) => (column ? same[2 * j - row - 1 + rows] : pick())));
+  return (row) => table[row].flatMap((f) => [f, f]);
+}
+
 /** Balls dropped down the board, `rate` in every drop. The clock counts drops. */
 export const LANDS = 0.86; // the share of a drop after which its balls are in the bins
 export class Board {
@@ -92,7 +117,8 @@ export class Board {
     this.random = random;
     this.params = params;
     const board = { rows: params.rows, way: wayIn(params), straight: params.straight / 100 };
-    this.stages = walk({ ...board, watched: params.watched / 100 });
+    const rough = params.rough ? roughness({ rows: params.rows, most: (params.rough / 100) * PI, column: params.along !== "none", random }) : null;
+    this.stages = walk({ ...board, watched: params.watched / 100, rough });
     // What a ball gives that goes one way at each peg. With pegs that do not let half of it on, its next way depends on its last.
     this.bell = params.straight === 50 ? binomial(params.rows) : bins(walk({ ...board, watched: 1 }).at(-1));
     this.odds = bins(this.stages.at(-1));
@@ -181,7 +207,8 @@ function draw(c, state) {
   const across = min((w - 24) / (rows + 2), down * 2.4);
   const stretch = across / down;
   const key = [rows, params.watched, params.from, params.phase, stretch.toFixed(2)].join();
-  if (keep.key !== key) Object.assign(keep, { key, light: field(stages, round(stretch * 100) / 100) });
+  // Another board is another set of stages, also where only its pegs differ.
+  if (keep.key !== key || keep.stages !== stages) Object.assign(keep, { key, stages, light: field(stages, round(stretch * 100) / 100) });
   const { light: { W, H, reach, re, im, all } } = keep;
   // Each drop is a pulse that runs down the board over a faint picture of the whole way.
   const share = (t % 1) / LANDS;
@@ -256,6 +283,12 @@ export default define({
     straight: range("A peg lets straight on", [5, 95, 1], 50, {
       advanced: true, text: (v) => `${round(v)}%`, note: "The rest is turned back. The dashed line is then for a ball that goes one way at each peg, with these chances.",
     }),
+    rough: range("Pegs that differ", [0, 100, 1], 0, {
+      advanced: true, text: (v) => (v ? `by up to ±${round(1.8 * v)}°` : "not at all"), note: "Each peg adds a phase of its own, drawn at random when the board is made. Another sample is another board.",
+    }),
+    along: choice("Which of them are alike", [["column", "Those above one another"], ["none", "None"]], "column", {
+      advanced: true, when: ({ rough }) => rough > 0, note: "Where a wave meets the same phase again further down, its ways back interfere and it stays near the middle. This is Anderson localisation, which holds electrons still in a dirty metal.",
+    }),
   },
   clock: { unit: "drops", step: 0.1, pace: () => 1 / 2.6 },
   still: 3.55,
@@ -264,7 +297,7 @@ export default define({
   simulate: (params, { random }) => new Board({ ...params, rows: round(params.rows) }, { random }),
   readings: ({ odds, bell, n }) => ({ n, spread: spread(odds), bell: spread(bell) }),
   again: { label: "Empty the bins", act: "clear", play: false },
-  presets: { "Nobody watches": { watched: 0 }, "Watched a little": { watched: 15 }, "Always watched": { watched: 100 } },
+  presets: { "Nobody watches": { watched: 0 }, "Watched a little": { watched: 15 }, "Always watched": { watched: 100 }, "Caught by dirt": { watched: 0, rough: 100, along: "column", rows: 20, from: "both" } },
   pictures: {
     stage: canvas(draw, {
       label: "A triangle of pegs with beams of light between them, coloured by phase, and bins below. Bars count the balls in each bin. A line gives the chances they are drawn from, and a dashed line the bell curve of an ordinary board.",

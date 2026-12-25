@@ -116,21 +116,24 @@ export const doubleSlit = slits(false, {
   title: "Double slit",
   line: "Particles land one at a time, and fringes build up out of the dots.",
   thumb: { from: 2, to: 4, seconds: 7 },
-  settings: ({ open, separation, width, wave, beam, grid, steps }) => ({ open, separation, width, k: (2 * Math.PI) / wave, beam, grid, steps }),
+  settings: ({ open, slits, separation, width, wave, beam, grid, steps }) => ({ open, count: slits, separation, width, k: (2 * Math.PI) / wave, beam, grid, steps }),
   params: {
     open: choice("Slits open", [["both", "Both"], ["upper", "Far one"], ["lower", "Near one"]], "both"),
     rate: fired("Particles fired each pass", [10, 100, 1000, 10000]),
     separation: range("Slit separation", [3, 10, 0.25], 6, { text: two }),
     width: range("Slit width", [0.5, 2.5, 0.1], 1.2, { text: (v) => v.toFixed(1) }),
     wave,
+    slits: range("Slits when all are open", [2, 5, 1], 2, { advanced: true, whole: true, when: (p) => p.open === "both", note: "With more slits this is a grating. The screen is too near for the pattern of a textbook, which needs a far one. This close, a grating draws images of itself. Spread the packet along the wall so that it lights all of them." }),
     ...more,
   },
   words: ["Every dot is one particle, found at a random place with probability |ψ|². No dot shows a pattern. The fringes only appear as the dots pile up.", STORY],
-  tell: (frame, { open }) => ({
-    story: "Close one slit and the dark bands fill in.",
+  tell: (frame, { open, slits, separation, wave }) => ({
+    story: open === "both" && slits > 2 ? "This close behind several slits the wave draws them again. Where the screen stands a whole Talbot length behind the wall, there is a bright band behind each slit. At half of it the bands stand between them, and in between they are finer." : "Close one slit and the dark bands fill in.",
     figure: dotted(frame),
     key: key(frame),
-    rows: [["Fringe spacing, λD/d", open === "both" ? frame.fringe.toFixed(1) : "one slit, no fringes"]],
+    rows: open === "both" && slits > 2
+      ? [["From the wall to the screen", (SLITS.screen - SLITS.wall[1]).toFixed(1)], ["Talbot length, 2d²/λ", ((2 * separation ** 2) / wave).toFixed(1)]]
+      : [["Fringe spacing, λD/d", open === "both" ? frame.fringe.toFixed(1) : "one slit, no fringes"]],
   }),
   notes: [UNITS, METHOD, HEIGHT, DETECTIONS],
 });
@@ -141,27 +144,28 @@ export const aharonovBohm = slits(true, {
   tab: "Aharonov–Bohm",
   line: "A magnetic field that the electron never meets still moves its fringes.",
   thumb: { from: 2, to: 4, seconds: 7 },
-  settings: ({ flux, separation, wave, beam, grid, steps }) => ({ flux, separation, k: (2 * Math.PI) / wave, beam, grid, steps }),
+  settings: ({ flux, charge, separation, wave, beam, grid, steps }) => ({ flux: flux * charge, separation, k: (2 * Math.PI) / wave, beam, grid, steps }),
   params: {
     flux: range("Flux in the coil", [0, 2, 0.05], 0.5, { text: (v) => `${v.toFixed(2)} h/e` }),
     separation: range("Slit separation", [4, 10, 0.25], 6, { text: two }),
     wave,
     rate: fired("Electrons fired each pass", [100, 1000, 10000]),
+    charge: choice("What is fired", [[1, "Electrons"], [2, "Pairs of electrons, charge 2e"]], 1, { advanced: true, whole: true, note: "Twice the charge turns twice as far for the same flux, so half a flux quantum already brings the fringes back. That the flux in a superconductor comes in steps of h/2e is how its pairs were found. The wavelength stays as you set it." }),
     ...more,
   },
   words: ["A long coil stands inside the wall, between the slits, in a sleeve the electron cannot enter. All of its magnetic field is inside the coil. Where the electron goes there is none, and yet the flux moves the fringes.", STORY],
-  tell: (frame, { flux }) => ({
+  tell: (frame, { flux: coil, charge }, flux = coil * charge) => ({
     story: flux === 0
       ? "With no current in the coil this is an ordinary double slit."
       : flux % 1 === 0
-        ? "A whole number of flux quanta turns the two paths against each other by full circles, so the fringes are back where they were."
+        ? "A whole number of flux quanta, for this charge, turns the two paths against each other by full circles, so the fringes are back where they were."
         : flux % 1 === 0.5
-          ? "Half a flux quantum puts the two paths exactly out of step. Where the brightest band was, there is now a dark one."
+          ? "Half a flux quantum, for this charge, puts the two paths exactly out of step. Where the brightest band was, there is now a dark one."
           : "The two paths pick up different phases as they pass the coil on either side, so the fringes slide along under the same envelope.",
     figure: dotted(frame),
     key: `${key(frame)} Dashed: the same with no flux.`,
     rows: [
-      ["Phase between the paths, 2πΦe/h", `${Math.round(360 * flux) % 360}°`],
+      [`Phase between the paths, 2πΦ${charge === 2 ? "·2e" : "e"}/h`, `${Math.round(360 * flux) % 360}°`],
       ["Fringe shift in the simulation", frame.finished ? `${Math.round(frame.shift ?? 0) % 360}°` : "after one pass"],
       ["Chance of being in the field", frame.inTube < 1e-6 ? "less than 1 in a million" : percent(frame.inTube)],
     ],
