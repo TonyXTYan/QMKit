@@ -907,3 +907,24 @@ test("an equation never runs out of letters: each index stands at one end, or at
     assert.equal(colours.size, legs * n - (n - 1) + (kind === "gggg" ? n : 0), `${n} × ${kind}: a colour for each gluon`);
   }
 });
+test("a decay takes as long however what falls apart is turned", () => {
+  for (const [a, ...outs] of [["Z", "e", "e~"], ["W+", "e~", "ve"], ["t", "b", "W+"], ["m", "vm", "e", "ve~"], ["H", "Z", "e", "e~"]]) {
+    const r = reactionOf([a], outs);
+    const k = fitting(r, particle(kindOf(a).id).mass);
+    const whole = total(width(r, k));
+    for (const h of helicities(a)) near(total(width(r, k, { only: [[h]] })), whole, 1e-12, `${a} with ${h}`);
+    // What comes out can still be picked, and the parts make the whole
+    const parts = helicities(outs[0]).map((h) => total(width(r, k, { only: [null, [h]] })));
+    near(parts.reduce((x, y) => x + y), whole, 1e-12, `${a}, by the helicity of ${outs[0]}`);
+  }
+  // Turned by hand: the rate into every direction for one spin of a Z, added up over the sphere, is the same for all three
+  const r = reactionOf(["Z"], ["e", "e~"]);
+  const k = fitting(r, MZ);
+  const p = MZ / 2;
+  const q = Math.sqrt(p * p - particle("e").mass ** 2);
+  const each = helicities("Z").map((h) => integral((c) => {
+    const s = Math.sqrt(1 - c * c);
+    return total(squared(r, [[MZ, 0, 0, 0], [p, q * s, 0, q * c], [p, -q * s, 0, -q * c]], k, { only: [[h]] })) / 2;
+  }, -1, 1, 8) * q / (8 * PI * MZ * MZ));
+  for (const v of each) near(v, total(width(r, k)), 1e-9, "over the sphere");
+});
