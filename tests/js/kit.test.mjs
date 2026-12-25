@@ -108,7 +108,7 @@ test("stills and runs need nothing from a page, also as one plain script, and th
 });
 
 test("a wrong name or value is refused with what would be right", () => {
-  assert.throws(() => run("nothing"), /no demo called "nothing": there are tunnelling/);
+  assert.throws(() => run("nothing"), /no lab called "nothing": there are tunnelling/);
   assert.throws(() => run("bell", { angle: 3 }), /angle is not one of its settings, which are source, rate/);
   assert.throws(() => run("bell", { a: "wide" }), /must be a number, not "wide"/);
   assert.throws(() => run("bell", { source: "x" }), /can be quantum, local/);

@@ -20,7 +20,7 @@ Needs["QMKit`"]
 
 ## A driven two-level atom
 
-`qubit` · [demo](https://tonyxtyan.github.io/QMKit/demo/bloch/)
+`qubit` · [lab](https://tonyxtyan.github.io/QMKit/demo/bloch/)
 
 In the frame that turns with the drive, an atom with levels 0 and 1 has the Hamiltonian
 
@@ -66,7 +66,7 @@ It would be 0 for pulses that take no time.
 
 ## Watched atoms
 
-`zeno` · [demo](https://tonyxtyan.github.io/QMKit/demo/zeno/)
+`zeno` · [lab](https://tonyxtyan.github.io/QMKit/demo/zeno/)
 
 A state starts to leave slowly. The amplitude to have left grows as $t$, so the chance grows as $t^2$, and a look that finds the atom still there starts it again from the beginning. $n$ looks in a fixed time leave a chance of order $n\cdot(1/n)^2 = 1/n$. For a pulse that would turn the atom over once,
 
@@ -111,7 +111,7 @@ decay["watched_rate", 0.01]                           (* 0.0050  looked at all t
 
 ## A particle in a lattice
 
-`lattice` · [demo](https://tonyxtyan.github.io/QMKit/demo/bloch-oscillations/)
+`lattice` · [lab](https://tonyxtyan.github.io/QMKit/demo/bloch-oscillations/)
 
 $V = V_0\sin^2(\pi x/d)$ joins only plane waves whose wavenumbers differ by $2\pi/d$. For each $k$ that leaves a small matrix, and its eigenvalues are the bands $E_n(k)$, each repeating with $2\pi/d$. The natural unit of energy is the recoil, $E_R = \pi^2\hbar^2/2md^2$.
 
@@ -208,7 +208,7 @@ two["transfer", {-0.25, 0, 0.25}]                     (* {0.997, 0.000, 0.997} *
 
 ## Atoms that arrive together
 
-`hbt` · [demo](https://tonyxtyan.github.io/QMKit/demo/hanbury-brown-twiss/)
+`hbt` · [lab](https://tonyxtyan.github.io/QMKit/demo/hanbury-brown-twiss/)
 
 Two atoms leave a small source of size $s$ and two detectors click. There are two ways that can happen, straight and crossed. For identical atoms nothing records which, so the amplitudes add, for bosons with a plus and for fermions with a minus. The phase between the two ways depends on where in the source the atoms began. Averaged over a Gaussian source,
 
@@ -266,7 +266,7 @@ Jeltes and others compared the two isotopes in such a fall in 2007 (*Nature* 445
 
 ## A big spin
 
-`spin` · [Stern–Gerlach demo](https://tonyxtyan.github.io/QMKit/demo/stern-gerlach/) · [squeezing demo](https://tonyxtyan.github.io/QMKit/demo/squeezing/) · [decoherence demo](https://tonyxtyan.github.io/QMKit/demo/qubit-decoherence/)
+`spin` · [Stern–Gerlach lab](https://tonyxtyan.github.io/QMKit/demo/stern-gerlach/) · [squeezing lab](https://tonyxtyan.github.io/QMKit/demo/squeezing/) · [decoherence lab](https://tonyxtyan.github.io/QMKit/demo/qubit-decoherence/)
 
 A spin $j$ behaves like $2j$ spins of one half that do everything together. Turn it by an angle and measure again: the chances are the squares of the rotation matrix's elements ([proof](proofs.md#a-spin-one-half) for one half).
 
@@ -354,7 +354,7 @@ Those of the P function grow as $2^n$ and nearly cancel, so with it a small erro
 
 ## Atoms in one wave
 
-`condensate` · [demo](https://tonyxtyan.github.io/QMKit/demo/condensate/)
+`condensate` · [lab](https://tonyxtyan.github.io/QMKit/demo/condensate/)
 
 In a harmonic trap at a temperature $T$, with $\omega$ the geometric mean of its three frequencies, the excited states hold at most $\zeta(3)(kT/\hbar\omega)^3$ bosons, because their occupation cannot pass that of a gas with zero chemical potential. Below the temperature at which that number equals $N$, the rest have only the ground state to go to:
 

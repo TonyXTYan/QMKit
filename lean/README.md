@@ -1,6 +1,6 @@
 # Proofs about QMKit's algorithms
 
-Lean 4 proofs of what the time stepper, the momentum grid, the path-integral demo, the filter and force of `feedback`, the step of `lindblad.monitor` and the quantum fluid of `fluid` and `js/fluid.js` claim. Nothing else in QMKit
+Lean 4 proofs of what the time stepper, the momentum grid, the path-integral lab, the filter and force of `feedback`, the step of `lindblad.monitor` and the quantum fluid of `fluid` and `js/fluid.js` claim. Nothing else in QMKit
 needs Lean: not the library, not the site, not `tools/check_all.sh`. Lean and Mathlib are v4.36.0.
 
 ## What is proved
@@ -20,8 +20,8 @@ Everything is about the formulas, in exact arithmetic, with no `sorry` and no ax
 | What is left plus what `absorbed` holds is constant, for any real mask | `books_close`, `absorbed_density` | `evolve2d` |
 | One Strang step is within $dt^3\big(\lVert[A,[A,B]]\rVert/24 + \lVert[B,[A,B]]\rVert/12\big)$ of $e^{dt(A+B)}$, and $N$ steps within $N$ times that | `Strang.strang_error`, `Strang.strang_global_error` | any split step |
 | The same for the 1D loop itself against $e^{-iHt/\hbar}$, $H$ the grid's Hamiltonian | `strang_mulVec`, `Grid.evolve1d_error` | `evolve1d` |
-| No two momenta on a 2D grid can be coupled by a resonance of the step when $dt \cdot E_\text{max}/\hbar < 2\pi$, $E_\text{max}$ taken over both axes | `no_step_resonance` | the choice of $dt$ in the demos |
-| Kinks up to $R$ either side of the straight path miss the propagator by at most $(2/\pi) \texttt{zone}/R$ of its size | `Paths.fresnel`, `Paths.kinks_error` | the path-integral demo |
+| No two momenta on a 2D grid can be coupled by a resonance of the step when $dt \cdot E_\text{max}/\hbar < 2\pi$, $E_\text{max}$ taken over both axes | `no_step_resonance` | the choice of $dt$ in the site's labs |
+| Kinks up to $R$ either side of the straight path miss the propagator by at most $(2/\pi) \texttt{zone}/R$ of its size | `Paths.fresnel`, `Paths.kinks_error` | the path-integral lab |
 | `variances` stand still under the filter, nothing else with $\texttt{xx} \ge 0$ does, uncertainty allows them, and `purity` is their $\hbar/2\sqrt{\det}$ | `Atom.settled`, `Atom.settled_unique`, `Atom.settled_physical`, `Atom.purity_eq` | `feedback.oscillator` |
 | The variances get there from every start. How far off they are, as $\mathrm{tr}(V^{-1}V') + \mathrm{tr}(V'^{-1}V) - 4$, falls at the rate $4\eta k\cdot\texttt{xx}$ at least | `Atom.settles`, `Atom.apart_le` | the same |
 | No force that holds a steady state has a mean energy below `floor`, whatever it makes of the record, and every `control` is above it | `Atom.floor_le`, `Atom.floor_lt_energy` | the same |
@@ -65,13 +65,13 @@ Everything is about the formulas, in exact arithmetic, with no `sorry` and no ax
   to it, and the vector potential's inner splitting has no bound yet.
 
 The error bound shows the order for certain, and is a useful number only for smooth potentials or coarse grids: it is about
-7 to 16 times the worst case on small 1D examples, and says nothing for the tunnelling demo's wall (bound 23, true error 0.002).
+7 to 16 times the worst case on small 1D examples, and says nothing for the tunnelling lab's wall (bound 23, true error 0.002).
 
 ## What turned up
 
 In `js/fluid.js`, three limits that early versions had wrong. The first took steps up to $dx^2/\pi$, which leaves out the push of the atoms on each other, so
 a fluid at rest boiled within 200 steps of 0.29 with points 1 apart, where the limit is 0.2657. And its loop pulled on waves too short for the pace at which
-it looks, which heated a thin fluid at some settings of the demo. The third was in the filter for the camera. It used the gains of a camera that looks all the time, multiplied by the time
+it looks, which heated a thin fluid at some settings of the lab. The third was in the filter for the camera. It used the gains of a camera that looks all the time, multiplied by the time
 between looks, and in strong light those feed the filter's own errors. `steadyGains` has replaced them.
 
 Light that only switches on and off does not heat by itself, however strong it is (`switch_cools`). It does when a filter stands between the fluid and the switch, for which `fluid.py` has an
@@ -79,7 +79,7 @@ example, or when it holds its answer for too long.
 
 In the other algorithms, no mistake. One note: the comment on `TUNNEL` in `demos/parts/sim.js` sets the limit on $dt$ from $k_x$
 alone. That is right for a straight wall, which does not touch $k_y$. A pillar couples both, and `no_step_resonance` then asks
-for $dt$ below 0.01357, just under the 0.014 in use. Running the demo's own code at 0.014, with the default pillar and with a high
+for $dt$ below 0.01357, just under the 0.014 in use. Running the lab's own code at 0.014, with the default pillar and with a high
 wide one, less than one part in ten million of the wave ends up at the spurious energies, so nothing on the page is wrong.
 
 ## Symbolic checks
@@ -99,21 +99,21 @@ The Wolfram paclet's own tests have a few of the same formulas by another route,
 
 ## Ranking
 
-By what a proof buys: easy to get wrong, hard to see in a picture, shared by many demos.
+By what a proof buys: easy to get wrong, hard to see in a picture, shared by many labs.
 
 | | Algorithm | Shared by | Why there |
 |---|---|---|---|
-| 1 | Split step, 1D and 2D: merged loop, mask, gauge | tunnelling, both slit demos, sandbox, bowling, golf, catch, Bloch oscillations | a wrong half step or gauge still looks like a wave. **Done**, but for the last item above |
+| 1 | Split step, 1D and 2D: merged loop, mask, gauge | tunnelling, both slit labs, sandbox, bowling, golf, catch, Bloch oscillations | a wrong half step or gauge still looks like a wave. **Done**, but for the last item above |
 | 2 | Momentum axis and bin order | the same, and every momentum picture | off by one bin or by 1% is invisible. **Done** |
 | 3 | Time-step choice | the same | a resonance is faint and passes for diffraction. **Criterion done** |
-| 4 | Path-integral cut-off | one demo | the error falls so slowly that it is easy to quote too small. **Done** |
-| 5 | A watched step keeps a state a state; where the filter settles; the force | `lindblad.monitor`, `feedback`, two demos | a chance slightly below 0, or a wrong factor in the noise, drowns in the noise. **Done**, but for the order of the step |
-| 6 | How long a step of the quantum fluid may be, and how hard its loop may pull | `js/fluid.js`, `fluid`, one demo | both look fine until something boils. **Done** for small waves, with a camera too |
+| 4 | Path-integral cut-off | one lab | the error falls so slowly that it is easy to quote too small. **Done** |
+| 5 | A watched step keeps a state a state; where the filter settles; the force | `lindblad.monitor`, `feedback`, two labs | a chance slightly below 0, or a wrong factor in the noise, drowns in the noise. **Done**, but for the order of the step |
+| 6 | How long a step of the quantum fluid may be, and how hard its loop may pull | `js/fluid.js`, `fluid`, one lab | both look fine until something boils. **Done** for small waves, with a camera too |
 | 7 | Lowest states of a tridiagonal matrix: Sturm count, bisection | `solve1d`, the lattice | a skipped level looks like a correct list |
 | 8 | Finite-well brackets hold exactly one root each | `wells` | the same |
 | 9 | Three-point stencil and Numerov error | `solve1d` | the error has a closed form for the infinite well |
 | 10 | Transfer matrix: $R + T = 1$, $t$ from $\det M = 1$ | the scattering curves | $R$ is computed on its own, so tests would see it |
-| 11 | Shor: the first good convergent is the order | one demo | exact integers, checked against brute force |
+| 11 | Shor: the first good convergent is the order | one lab | exact integers, checked against brute force |
 | 12 | Fast transforms | every grid | widely shared, but a mistake breaks every picture and test at once |
 | 13 | Closed forms: hydrogen, spin, Bell, eraser, ghost, ions, Zeno, condensate | one or two each | held against high-precision values or a second route in the tests; the general ones are proved in `physlib_*`, see below |
 

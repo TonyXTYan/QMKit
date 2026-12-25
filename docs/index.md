@@ -1,6 +1,6 @@
 # QMKit documentation
 
-QMKit computes the quantum mechanics of an introductory course and a good way past it: wavefunctions on grids, their evolution in one and two dimensions, the textbook systems in closed form, and the physics behind a gallery of live demos. The same names work in Python, JavaScript, Rust, Julia and the Wolfram Language.
+QMKit computes the quantum mechanics of an introductory course and a good way past it: wavefunctions on grids, their evolution in one and two dimensions, the textbook systems in closed form, and the physics behind a gallery of labs that run live in the browser. The same names work in Python, JavaScript, Rust, Julia and the Wolfram Language.
 
 ```python
 import qmkit as qm
@@ -54,8 +54,8 @@ Expand[state["mean_x", state["beat_period", 1, 2]/2]]   (* 1/2 + 16/(9 Pi^2)  ha
 - **To let a system lose energy, be watched, or be part of a larger one:** [Small systems](small-systems.md) holds it in a matrix, and [Counting quanta](quanta.md) does so for light in a cavity and atoms in a lattice.
 - **To put in measured numbers, or compare with a book:** [Units, errors and conventions](units.md) converts units, carries errors through a calculation, and translates textbook conventions.
 - **To see why a formula holds:** the pages on [interference and entanglement](interference.md), [atoms and spins](atoms.md), [quantum information](computing.md) and [measurement and feedback](feedback.md) derive what each module computes, from as little as it takes. [Proofs in Lean](proofs.md) lists the formulas that are proved, and what each proof assumes.
-- **To put a demo in your own page, notebook or slides:** [the guide](embed.md) has each way ready to copy, and [Every demo's settings](settings.md) says what each can be told. [Using and writing demos](demos.md) is for changing one or making a new one.
-- **To see how one demo works inside:** [a quantum fluid](quantum-fluid.md), [Fourier flight](fourier-flight.md), [Quantum Courier](stirap-courier.md) and the [topological conveyor](topological-conveyor.md) have a page each. The others say it under their picture.
+- **To put a lab in your own page, notebook or slides:** [the guide](embed.md) has each way ready to copy, and [Every lab's settings](settings.md) says what each can be told. [Using and writing labs](demos.md) is for changing one or making a new one.
+- **To see how one lab works inside:** [a quantum fluid](quantum-fluid.md), [Fourier flight](fourier-flight.md), [Quantum Courier](stirap-courier.md) and the [topological conveyor](topological-conveyor.md) have a page each. The others say it under their picture, and link to the part of these pages that is closest to them.
 - **To look up a name:** the [API](../spec/api.md) lists everything, and [Conventions](../spec/conventions.md) fixes signs, factors and geometry.
 
 ## Three habits of the library

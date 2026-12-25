@@ -540,8 +540,9 @@ export default define({
   name: "superposed-bragg",
   title: "Superposed Bragg pulses",
   tab: "Superposed Bragg pulses",
-  kind: "utilities",
+  kind: "research",
   line: "Address two velocities with one pulse of light, and give each its own phase.",
+  model: "One atom in one dimension, with every momentum state that could matter. It has no collisions, gravity, uneven beams or laser noise.",
   thumb: { from: 0, to: (_, end) => end, params: { separation: 21, modulation: 0.25 }, hold: 1.2, width: 520 },
   params: {
     atom: choice("Atom", [["he4", "Helium-4"], ["he3", "Helium-3"]], "he4"),

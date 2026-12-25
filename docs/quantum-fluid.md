@@ -1,6 +1,6 @@
 # A quantum fluid under control
 
-[A quantum fluid under control](https://tonyxtyan.github.io/QMKit/demo/quantum-fluid/) is a demo, and `js/fluid.js` the module under it: a flat box
+[A quantum fluid under control](https://tonyxtyan.github.io/QMKit/demo/quantum-fluid/) is a research lab on this site, and `js/fluid.js` the module under it: a flat box
 of rubidium that can be stirred with beams of light, cooled or fed at length scales of your choice by a loop that watches its density, and taken apart
 into vortices and sound while it runs. This page says how each part works, how it was tested, and what came of it.
 
@@ -14,7 +14,7 @@ gas.vortices().length;                                           // 2
 rubidium({ density: 60, squeeze: 4 }).length;                    // 0.327, the healing length in µm
 ```
 
-## The demo
+## The lab
 
 `demos/quantum-fluid.js` has the settings and the words, `demos/parts/fluid-run.js` the run and `demos/parts/fluid-view.js` the picture. The settings are in five groups:
 
@@ -51,7 +51,7 @@ energies in $\mu = gn_0$, and $|\psi|^2 = 1$ where nothing is in the way. Then o
 | $\xi/c$ | 0.88 ms | 0.15 ms | 0.09 ms |
 | a box of 74 µm | $`92\,\xi`$ | $`227\,\xi`$ | $`292\,\xi`$ |
 
-Turbulence needs room between the box and $\xi$, so the demo starts at 60 atoms/µm². It has a slider for $\xi$, and the density follows from that. The model is one classical field. It has no atoms outside the condensate and no
+Turbulence needs room between the box and $\xi$, so this lab starts at 60 atoms/µm². It has a slider for $\xi$, and the density follows from that. The model is one classical field. It has no atoms outside the condensate and no
 correlations between atoms.
 
 A step is a Strang splitting, as in [`evolve2d`](evolution.md), with the push of the atoms and everything that changes in time added to the potential. With points one
@@ -112,7 +112,7 @@ $\omega_k T < \pi/2$ for every wave that the loop acts on.
 ```
 
 and at larger $\Gamma$ the loop feeds it. From $\omega_k\tau = \pi/2$ on, which is $k = 2.14/\xi$ here, no $\Gamma$ is small enough. `cool` gives each wave at most half of what this allows, and none beyond, whatever `rate` asks for:
-`fastestFading` is the limit. The demo also looks more often, up to every step, when it is to act on waves so short that they need it. A loop with a camera knows how fast each wave changes at the
+`fastestFading` is the limit. On its page the loop also looks more often, up to every step, when it is to act on waves so short that they need it. A loop with a camera knows how fast each wave changes at the
 moment of the look, and its limit is wider: $\Gamma < (\omega_k/2) \cot(\omega_k\tau/2)$, up to $\omega_k\tau = \pi$.
 
 **Which waves, and how.** `rate(k, kx, ky)` can be any function, so the loop can act on a band of lengths, on a lattice of one length, or on waves along one direction. How it goes with $k$ is what tells one way of damping from another:
@@ -177,7 +177,7 @@ That needs more Fourier transforms and takes about 2.5 times as long. With `{ ed
 
 `energies()` gives the four totals alone, at any moment and in a fraction of that time.
 
-**Vortices.** The phase runs once around each. `vortices()` counts how often $\psi$ crosses the negative real axis around every square of four points, and in which sense. The demo follows them from look to look, $`1\,\xi/c`$ apart.
+**Vortices.** The phase runs once around each. `vortices()` counts how often $\psi$ crosses the negative real axis around every square of four points, and in which sense. The page follows them from look to look, $`1\,\xi/c`$ apart.
 
 **The flow of energy between scales.** A slope of $-5/3$ in a spectrum does not show a cascade. `flux(list)` measures the energy that changes hands. For each $K$ the density and the current are smoothed with $e^{-k^2/2K^2}$, to $\bar n$ and $\bar j$, and the energy of the smooth motion is
 $\int \bar j^2/2\bar n$. It changes by four things, and `flux` gives each:
@@ -196,7 +196,7 @@ The four add up to the rate of change, which the tests check to 2%, as long as n
 **Sound can be cleaned out.** With 48 vortices and sound in a box of 74 µm, the flow of sound starts with 0.19 nK an atom, soon shares that
 with the squeezing of the gas, and stays near 0.095 nK as long as nothing acts on it. How much the loop leaves depends on the shortest wave that it acts on (means over 2 ms, three seeds):
 
-| Sound, nK an atom | no loop | waves longer than 2.8 µm, as the demo starts | waves longer than 1.5 µm |
+| Sound, nK an atom | no loop | waves longer than 2.8 µm, as the page starts | waves longer than 1.5 µm |
 |---|---|---|---|
 | 20 ms after the loop starts | 0.094 to 0.097 | 0.011 to 0.013 | 0.004 |
 | 46 ms after | 0.093 to 0.096 | 0.008 to 0.009 | 0.002 |
@@ -265,7 +265,7 @@ The same with points $`0.7\,\xi`$ apart in place of $`1\,\xi`$:
 
 All this is for these paddles, up to 300 µm and 1.2 s, in a mean field, with few runs of each kind. It is not a proof that no way of stirring could do it.
 
-**What these numbers are.** `up` here is the work of the stresses, as in the table of `flux` further up. `flux` itself works out its four parts from how $\psi$ would change at that moment by the beams, the loop and the atoms' own motion. The warm cloud is not among them, so with a cloud the four do not add up to the growth, which is given by itself. Even without one their means match it only roughly, since the parts swing much and a run has 16 looks, 15 ms apart. With points $`1\,\xi`$ apart, as in the demo, the
+**What these numbers are.** `up` here is the work of the stresses, as in the table of `flux` further up. `flux` itself works out its four parts from how $\psi$ would change at that moment by the beams, the loop and the atoms' own motion. The warm cloud is not among them, so with a cloud the four do not add up to the growth, which is given by itself. Even without one their means match it only roughly, since the parts swing much and a run has 16 looks, 15 ms apart. With points $`1\,\xi`$ apart, as on the page, the
 `up` of `flux` also comes out lower than the work of the stresses: by 0.07 nK a second at 53 µm, 0.2 at 38 µm, 0.55 at 27 µm and 1 at 19 µm. That is an error of the grid in the numbers, since cores are hardly wider than the distance between two points, and not a force that was measured. For the same $\psi$ worked out between the points as well, `flux` agrees with the stresses, and so
 it does in the runs with $`0.7\,\xi`$, except late in those without a cloud, which fill with short sound.
 
@@ -274,8 +274,8 @@ The runs are those of `tests/reference/wide_boxes.c`, read by `tests/reference/w
 
 ## In every language
 
-The parts that do not belong to the demo alone are in the library, as [`fluid`](../spec/api.md#fluid), in Python, JavaScript, Rust, Julia and the Wolfram Language. There the units are yours: `gas` takes `g`, the usual density, `m` and `hbar`, and
-with none of them given it counts in the fluid's own units like `js/fluid.js`. For the atoms of the demo:
+The parts that do not belong to this lab alone are in the library, as [`fluid`](../spec/api.md#fluid), in Python, JavaScript, Rust, Julia and the Wolfram Language. There the units are yours: `gas` takes `g`, the usual density, `m` and `hbar`, and
+with none of them given it counts in the fluid's own units like `js/fluid.js`. For the rubidium above:
 
 ```python
 import numpy as np
@@ -466,7 +466,7 @@ fn main() -> qmkit_core::Result<()> {
 }
 ```
 
-What stays with the demo is the loop with a camera, the warm cloud, the spectra with the phase in them, the beams that move, the scales of rubidium as the demo shows them, and the picture. In a page the steps and the loop can go on the graphics card, with $\psi$ staying there until it is asked for
+What stays with the page is the loop with a camera, the warm cloud, the spectra with the phase in them, the beams that move, the scales of rubidium as it shows them, and the picture. In a page the steps and the loop can go on the graphics card, with $\psi$ staying there until it is asked for
 ([API](../spec/api.md#on-the-gpu-jsqmkit-webgpujs)):
 
 ```js
@@ -478,7 +478,7 @@ card.run(200);
 (await card.interleaved()).length;                                        // 8192, the real and imaginary parts in turn
 ```
 
-## What works the demo out
+## What works this lab out
 
 `js/fluid.js` spends its time in four passes: the transforms there and back, the turn of each wave and the kick by the potential. `js/fluid-rust.js` has
 them in Rust (`rust/qmkit-rows`), which does the same sums in the same order. So a fluid that goes by them has the same numbers to the last bit, but for a warm cloud. With
@@ -486,14 +486,14 @@ them in Rust (`rust/qmkit-rows`), which does the same sums in the same order. So
 
 On a graphics card (`fluid.lend(card)`, `await fluid.runOn(steps)`) the steps and the loop stay there, and $\psi$ comes back for every look at the vortices. The card counts in single
 precision, and after 44 steps $\psi$ is off by $5\cdot10^{-6}$ with beams, a loop or a late one. A loop that is changed while it runs goes on there as it does here, from the last look and with the same potential until the next. The loop's `work` is not added up there. The loop with a camera and the warm cloud are worked out on the processor even then.
-Milliseconds a step on one core of a server, with a loop that looks every two steps, and in brackets with all that the demo measures on the way:
+Milliseconds a step on one core of a server, with a loop that looks every two steps, and in brackets with all that the page measures on the way:
 
 | Points | JavaScript | Rust |
 |---|---|---|
 | 256 × 256 | 8.3 (11) | 4.0 (8) |
 | 512 × 512 | 46 (71) | 18 (30) |
 
-The demo takes a graphics card where there is one, and otherwise tries Rust against JavaScript: [what works a demo out](demos.md#what-works-a-demo-out).
+The page takes a graphics card where there is one, and otherwise tries Rust against JavaScript: [what works a lab out](demos.md#what-works-a-lab-out).
 
 ## What is left out
 

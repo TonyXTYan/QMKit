@@ -1,10 +1,10 @@
 # QMKit
 
 Quantum mechanics for teaching and simulation: grids and transforms, wavepacket evolution in one and two dimensions, the textbook
-systems in closed form, and a gallery of demos that solve it all live in the browser.
+systems in closed form, and a gallery of labs that solve it all live in the browser.
 
-**[See the demos](https://tonyxtyan.github.io/QMKit/)**: more than forty of them, from tunnelling and the hydrogen atom to Bell tests,
-Shor's algorithm and quantum mini golf.
+**[See the labs](https://tonyxtyan.github.io/QMKit/)**: more than forty of them, from tunnelling and the hydrogen atom to Bell tests,
+Shor's algorithm and quantum mini golf, and [three on questions from research](https://tonyxtyan.github.io/QMKit/#research).
 
 **[Read the documentation](https://tonyxtyan.github.io/QMKit/docs/)**: how to install and use it, how the methods work, the physics each module computes,
 and the whole API. AI agents and other programs find it as Markdown in [`llms.txt`](https://tonyxtyan.github.io/QMKit/llms.txt).
@@ -68,10 +68,10 @@ qm.scatter.barrier({ V0: 6, a: 0.5 }).T(4.5);     // 0.4393
 **Wolfram Language:** the paclet in [`wolfram/`](wolfram), as in `WellsInfinite[L]["energy", n]`, which gives the formula. Its
 [README](wolfram/README.md) says how names carry over.
 
-## Demos
+## Labs
 
-The front page of the site is a grid with a moving thumbnail for every demo, and each has a page of its own. The grid has a part for each `kind`: educational,
-games and sandboxes, and utilities. To build it and look at it (Node 20.19 or later):
+The front page of the site is a grid with a moving thumbnail for every lab, and each has a page of its own. The grid has a part for each `kind`: educational,
+games and sandboxes, research, and utilities. Labs were called demos at first, and the code, the files and the addresses still say `demo`. To build it and look at it (Node 20.19 or later):
 
 ```sh
 tools/build_site.sh /tmp/site && python3 -m http.server -d /tmp/site
@@ -83,7 +83,7 @@ tools/build_site.sh /tmp/site && python3 -m http.server -d /tmp/site
 Under "WebXR Experience" the site also has scenes to stand inside, in a headset such as Apple Vision Pro. They live in [`xr/`](xr), and
 [`docs/demos.md`](docs/demos.md#in-a-headset) says how they are made.
 
-The site is only the first user of the demos. Each one can also run in any page, as SVG without a page, or on a
+The site is only the first user of the labs. Each one can also run in any page, as SVG without a page, or on a
 [TeXCast](https://github.com/TonyXTYan/TeXCast) slide, with its settings in the slide's `.tex`:
 
 ```html
@@ -97,9 +97,9 @@ still("bell", { time: 5000, width: 480, height: 280 });                // SVG te
 \Component[script=qmkit-demos.js,width=88,height=56,params={time=30},at={2}{time=5000}]{qmkit-bell}
 ```
 
-**[In your own page or slides](docs/embed.md)** has each of these ready to copy, and every demo's settings are [listed](https://tonyxtyan.github.io/QMKit/docs/settings/). [`docs/demos.md`](docs/demos.md) is for those who write code with the demos, or a new one, and [`examples/texcast/`](examples/texcast) is a deck that works.
+**[In your own page or slides](docs/embed.md)** has each of these ready to copy, and every lab's settings are [listed](https://tonyxtyan.github.io/QMKit/docs/settings/). [`docs/demos.md`](docs/demos.md) is for those who write code with the labs, or a new one, and [`examples/texcast/`](examples/texcast) is a deck that works.
 
-Each demo's page says what is computed, what is only drawn, and where the model stops. The surfaces and clouds use WebGL 2 where there is
+Each lab's page says what is computed, what is only drawn, and where the model stops. The surfaces and clouds use WebGL 2 where there is
 one and a flat picture where there is not. The pages load one font from Google Fonts and work without it.
 
 ## What is where
@@ -110,26 +110,26 @@ one and a flat picture where there is not. The pages load one font from Google F
 | `oracle/` | high-precision reference values (`generate.py`, mpmath) in `oracle.csv` |
 | `python/qmkit/` | Python track, NumPy |
 | `js/qmkit.js` | JavaScript track, one dependency-free ES module |
-| `js/stirap.js` | stimulated Raman adiabatic passage, for one demo. In JavaScript only, so not a part of the library |
-| `js/free-flight.js` | free flight into the far field, for one demo. In JavaScript only, so not a part of the library |
-| `js/fluid.js` | a two-dimensional quantum fluid with vortices, beams and a loop, and its spectra, for one demo. `js/fluid-rust.js` has its passes from `rust/qmkit-rows`. What is of use beyond the demo is in the library, as `fluid` |
-| `js/rice-mele.js` | a Thouless pump, for one demo. In JavaScript only, so not a part of the library |
+| `js/stirap.js` | stimulated Raman adiabatic passage, for one lab. In JavaScript only, so not a part of the library |
+| `js/free-flight.js` | free flight into the far field, for one lab. In JavaScript only, so not a part of the library |
+| `js/fluid.js` | a two-dimensional quantum fluid with vortices, beams and a loop, and its spectra, for one lab. `js/fluid-rust.js` has its passes from `rust/qmkit-rows`. What is of use beyond that lab is in the library, as `fluid` |
+| `js/rice-mele.js` | a Thouless pump, for one lab. In JavaScript only, so not a part of the library |
 | `rust/qmkit-core/` | Rust track core |
 | `rust/qmkit-wasm/` | the core compiled to WebAssembly, with its loader `js/qmkit_wasm.js` |
-| `rust/qmkit-stepper/` | one 2D stepper in WebAssembly that keeps its wave, for the demos and the benchmark page |
+| `rust/qmkit-stepper/` | one 2D stepper in WebAssembly that keeps its wave, for the labs and the benchmark page |
 | `rust/qmkit-rows/` | the passes of `js/fluid.js` in WebAssembly, for the quantum fluid |
 | `rust/qmkit-py/` | the core as the Python module `qmkit_rs`, built with maturin |
 | `julia/` | the Julia package, with its own tests |
 | `wolfram/` | the Wolfram Language paclet, with its own tests |
-| `demos/` | one file for each demo, called by its name, and what puts them on a page: `all.js` lists them, `index.js` is what another project imports |
-| `demos/parts/` | what several demos share, such as `sim.js`, `table.js` and Wigner functions of mixed states in `phase-space.js`, and the second file of a long one |
+| `demos/` | one file for each lab, called by its name, and what puts them on a page: `all.js` lists them, `index.js` is what another project imports |
+| `demos/parts/` | what several labs share, such as `sim.js`, `table.js` and Wigner functions of mixed states in `phase-space.js`, and the second file of a long one |
 | `demos/kit/` | what runs and draws them, on the site or in another project |
 | `demos/gpu/`, `demos/thumbs/` | the CPU and GPU benchmark, a page of its own, and the recorded thumbnails |
 | `xr/` | the WebXR scenes, with what they share in `xr/kit/` |
-| `dist/` | the library and the demos as plain scripts for other projects, written by `tools/bundle.mjs` |
-| `examples/texcast/` | three demos on TeXCast slides |
+| `dist/` | the library and the labs as plain scripts for other projects, written by `tools/bundle.mjs` |
+| `examples/texcast/` | three labs on TeXCast slides |
 | `docs/` | the documentation, which `tools/build_docs.sh` turns into pages together with `spec/`, and into Markdown for programs. `docs/notes/` has the design and plans, which are not pages |
-| `tests/` | one Python suite and one JavaScript suite (`library.test.mjs`), each run against both of its implementations. `tests/js/demos/` has a file for each demo, the rest of `tests/js/` what all demos share and the site |
+| `tests/` | one Python suite and one JavaScript suite (`library.test.mjs`), each run against both of its implementations. `tests/js/demos/` has a file for each lab, the rest of `tests/js/` what all labs share and the site |
 | `lean/` | Lean proofs about the time stepper, the momentum grid, the path integral, feedback, the watched step and the quantum fluid, and a check that the code computes what they prove |
 | `benchmarks/solver/` | how long four of the implementations take over the same 29 cases, and how close they come |
 | `benchmarks/cross/` | the same work timed in every implementation, by `tools/bench.py`, which also compares two runs |
@@ -145,7 +145,7 @@ tools/check_all.sh
 ```
 
 It also needs [rustup](https://rustup.rs), which fetches the pinned toolchain by itself, and Node 20.19 or later. It runs formatting, lints,
-the Rust tests, the WebAssembly and `qmkit_rs` builds, both suites, the demos' physics, what every demo promises to a project that uses it,
+the Rust tests, the WebAssembly and `qmkit_rs` builds, both suites, the labs' physics, what every lab promises to a project that uses it,
 and the site's pages. Where there is a `julia` (1.10 or later), or a `wolframscript` with a licence, it tests those packages too, and otherwise it says that it did not. `--oracle` also works the reference values out again (needs `mpmath`, a few minutes). Name one or more parts, as in `tools/check_all.sh demos`, to run only those.
 
 [`tests.yml`](.github/workflows/tests.yml) runs the same script on every pull request and on `main`, its parts side by side, with Julia 1.10 and the newest, and with the WebGPU
@@ -164,5 +164,5 @@ for Julia the packages `FFTW.jl`, `AbstractFFTs.jl` and `SpecialFunctions.jl` (M
 ## Credits
 
 QMKit was written with [Claude Code](https://claude.com/claude-code), Anthropic's coding agent, directed by Tony Yan: the library, the
-demos, the tests and the documents. ChatGPT Dot, also directed by him, wrote the solver benchmark,
+labs, the tests and the documents. ChatGPT Dot, also directed by him, wrote the solver benchmark,
 the topological conveyor, Fourier flight and Quantum Courier.

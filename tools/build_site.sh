@@ -15,11 +15,11 @@ out="${1:?usage: tools/build_site.sh OUT}"
 # does not hold back the rest.
 if ! command -v cargo > /dev/null || ! "$root/tools/build_wasm.sh" "$out/demo/gpu/wasm"; then
   rm -rf "$out/demo/gpu/wasm"
-  echo "warning: the site has no WebAssembly, so its demos run in JavaScript alone" >&2
+  echo "warning: the site has no WebAssembly, so its labs run in JavaScript alone" >&2
 fi
 # Read by tonyxtyan.github.io/previews/, which lists every site of the account.
 sha="$(git -C "$root" rev-parse --short=7 HEAD 2>/dev/null || true)"
-printf '{\n  "schema": 1,\n  "site": "QMKit",\n  "visibility": "public",\n  "previews": [\n    { "path": "./", "label": "QMKit demos", "branch": "main"%s }\n  ]\n}\n' \
+printf '{\n  "schema": 1,\n  "site": "QMKit",\n  "visibility": "public",\n  "previews": [\n    { "path": "./", "label": "QMKit labs", "branch": "main"%s }\n  ]\n}\n' \
   "${sha:+, \"sha\": \"$sha\"}" > "$out/previews.json"
 "$root/tools/build_docs.sh" "$out/docs"
 mv "$out/docs/llms.txt" "$out/llms.txt" # the list of the documentation for AI agents and other programs, at the top of the site
