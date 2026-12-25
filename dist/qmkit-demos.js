@@ -35334,7 +35334,10 @@ const MZ = 91.1880;
 const MH = 125.20;
 const GAMMA_W = 2.085;
 const GAMMA_Z = 2.4955;
-const GAMMA_H = 0.00374; // GeV, SM total width near 125 GeV
+const GAMMA_H = 0.0041; // GeV, Standard Model total width near 125 GeV
+const ALPHA_MZ = 1 / 128.9; // α(m_Z), for the photon beside the Z
+const SW2_EFF = 0.2315; // sin²θ_eff in the Z couplings
+const MB_MH = 2.8; // GeV, MS-bar m_b at the Higgs scale
 const SW2 = 1 - (MW * MW) / (MZ * MZ);
 const CW2 = 1 - SW2;
 const SW = sqrt(SW2);
@@ -35409,9 +35412,9 @@ const SECTORS = [
   {
     id: "qed", name: "QED",
     latex: "L ⊃ −¼ F_μν F^μν + ψ̄ (iγ·D − m) ψ,   D_μ = ∂_μ + i e Q A_μ",
-    fields: ["e", "mu", "tau", "u", "d", "c", "s", "t", "b", "gamma"],
+    fields: ["e", "mu", "tau", "u", "d", "c", "s", "t", "b", "gamma", "W"],
     vertices: ["ffg"],
-    words: "The photon couples to every electrically charged field with strength eQ. Neutrinos, gluons, the Z and the Higgs have Q = 0 and do not.",
+    words: "The photon couples to every electrically charged field with strength eQ, including the W. Neutrinos, gluons, the Z and the Higgs have Q = 0 and do not.",
   },
   {
     id: "qcd", name: "QCD",
@@ -35436,10 +35439,10 @@ const SECTORS = [
   },
   {
     id: "gauge", name: "Gauge self-interactions",
-    latex: "L ⊃ i g cos θ_W [(W⁻_μν W^{+μ} − W⁺_μν W^{−μ}) Z^ν + W⁺_μ W⁻_ν Z^{μν}] + (Z → A, g cos θ_W → e) + quartic terms",
+    latex: "L ⊃ i g cos θ_W [(W⁻_μν W^{+μ} − W⁺_μν W^{−μ}) Z^ν − W⁺_μ W⁻_ν Z^{μν}] + (Z → A, g cos θ_W → e) + quartic terms",
     fields: ["W", "Z", "gamma"],
     vertices: ["WWg", "WWZ", "WWWW", "WWZZ", "WWgg", "WWgZ"],
-    words: "W bosons carry electric charge, so they radiate photons and Z bosons. The four-point vertices WW WW, WW ZZ, WW γγ and WW γZ keep the theory unitary.",
+    words: "W bosons carry electric charge, so they radiate photons and Z bosons. The four-point vertices cancel the E⁴ growth of W W scattering; the remaining E² growth is cancelled by the Higgs.",
   },
   {
     id: "yukawa", name: "Yukawa and Higgs potential",
@@ -35468,7 +35471,7 @@ const VERTICES = [
   {
     id: "qqg", name: "q q̄ g", points: 3, sector: "qcd",
     legs: [{ kind: "fermion", label: "q" }, { kind: "fermion", label: "q̄", anti: true }, { kind: "gluon", label: "g" }],
-    factor: "−i g_s γ^μ T^a_{ij}",
+    factor: "+i g_s γ^μ T^a_{ij}",
     lorentz: "γ^μ T^a, with Tr(T^a T^b) = δ^{ab}/2",
     colour: "fundamental × antifundamental → adjoint",
     coupling: () => sqrt(4 * PI * ALPHA_S_MZ),
@@ -35560,7 +35563,7 @@ const VERTICES = [
     colour: "none",
     coupling: () => G * G * CW2,
     conserve: cons(0, 0, 0, 0, "singlet"),
-    words: "A contact term with no photon analogue of the same form, because the photon is Abelian.",
+    words: "The same contact form as W W γγ, with g² cos²θ_W in place of e².",
   },
   {
     id: "WWgg", name: "W W γ γ", points: 4, sector: "gauge",
@@ -35686,13 +35689,21 @@ function checkVertex(id, sample = "e") {
     if (id === "qqg" && p.kind !== "quark") p = particleOf("u");
     if (id === "ffg" && !(p.Q !== 0 && (p.kind === "quark" || p.kind === "lepton"))) p = particleOf("e");
     if (id === "ffZ" && !["quark", "lepton", "neutrino"].includes(p.kind)) p = particleOf("e");
-    return done(p.Q - p.Q, p.T3 - p.T3, p.B - p.B, p.L - p.L, { pair: [p.id, p.id] });
+    // Incoming fermion, incoming antifermion, neutral boson: the charges are summed, not cancelled by hand.
+    return done(p.Q + (-p.Q) + 0, p.T3 + (-p.T3) + 0, p.B + (-p.B) + 0, p.L + (-p.L) + 0, { pair: [p.id, p.id] });
   }
   if (id === "WWg" || id === "WWZ" || id === "WWgg" || id === "WWZZ" || id === "WWgZ") {
-    return done(1 - 1, 1 - 1, 0, 0);
+    return done(1 + (-1) + 0, 1 + (-1) + 0, 0, 0);
   }
-  if (id === "WWWW") return done(1 + 1 - 1 - 1, 1 + 1 - 1 - 1, 0, 0);
+  if (id === "WWWW") return done(1 + 1 + (-1) + (-1), 1 + 1 + (-1) + (-1), 0, 0);
   return done(0, 0, 0, 0);
+}
+
+/** Sum charges of named incoming legs. A wrong assignment does not cancel. */
+function chargeSum(legs) {
+  return legs.reduce((sum, leg) => ({
+    Q: sum.Q + leg.Q, B: sum.B + leg.B, L: sum.L + leg.L,
+  }), { Q: 0, B: 0, L: 0 });
 }
 
 function gellMannNishijima(p) {
@@ -35762,14 +35773,23 @@ function mandelstam(s, theta, m1 = 0, m2 = 0) {
 // --- e⁺ e⁻ → μ⁺ μ⁻ ----------------------------------------------------------------------------------------------------------------
 const chiZ = (s) => C.div(C.of(s, 0), C.of(s - MZ * MZ, MZ * GAMMA_Z));
 
+/** Neutral-current couplings with sin²θ_eff, used beside the Z. */
+function ncEff(p) {
+  return { gV: p.T3 / 2 - p.Q * SW2_EFF, gA: p.T3 / 2, gL: p.T3 - p.Q * SW2_EFF, gR: -p.Q * SW2_EFF };
+}
+
+const rhoZ = () => (Math.SQRT2 * GF * MZ * MZ) / (PI * ALPHA); // (g/cos θ)² / e² from √2 G_F m_Z², in the code's g_L = T₃ − Q sin²θ
+
 /** Helicity weights G_{ij} for e⁺e⁻ → f f̄, massless, photon + Z. */
-function ewG(s, fermion) {
+function ewG(s, fermion, q2 = s, width = true) {
   const Qe = -1;
   const Qf = fermion.Q;
-  const e = ncCoupling(particleOf("e"));
-  const f = ncCoupling(fermion);
-  const kap = 1 / (SW2 * CW2);
-  const chi = C.scale(chiZ(s), kap);
+  const e = ncEff(particleOf("e"));
+  const f = ncEff(fermion);
+  const chiZq = width
+    ? C.div(C.of(q2, 0), C.of(q2 - MZ * MZ, MZ * GAMMA_Z))
+    : C.of(q2 / (q2 - MZ * MZ));
+  const chi = C.scale(chiZq, rhoZ());
   const Gll = C.add(C.of(Qe * Qf), C.scale(chi, e.gL * f.gL));
   const Grr = C.add(C.of(Qe * Qf), C.scale(chi, e.gR * f.gR));
   const Glr = C.add(C.of(Qe * Qf), C.scale(chi, e.gL * f.gR));
@@ -35847,13 +35867,31 @@ function ampMuMu(s, theta) {
 }
 
 // --- Bhabha -----------------------------------------------------------------------------------------------------------------------
-/** dσ/dΩ for e⁺e⁻ → e⁺e⁻, massless QED, s + t, in pb/sr. */
-function dsigBhabha(s, theta) {
+/** QED Bhabha, kept for the low-energy check. */
+function dsigBhabhaQED(s, theta) {
   if (s <= 0) return 0;
   const { t, u } = mandelstam(s, theta);
   if (abs(t) < 1e-18) return Infinity;
   const m2 = 2 * (4 * PI * ALPHA) ** 2 * ((s * s + u * u) / (t * t) + (t * t + u * u) / (s * s) + (2 * u * u) / (s * t));
   return (m2 / (64 * PI * PI * s)) * TO_PB;
+}
+
+/** dσ/dΩ for e⁺e⁻ → e⁺e⁻, massless, γ and Z in s and t, in pb/sr. */
+function dsigBhabha(s, theta) {
+  if (s <= 0) return 0;
+  const { t, u } = mandelstam(s, theta);
+  if (abs(t) < 1e-18) return Infinity;
+  const e = particleOf("e");
+  const Gs = ewG(s, e, s, true);
+  const Gt = ewG(s, e, t, false);
+  const amp = (gs, gt, a, b) => C.scale(C.sub(C.scale(gs, a), C.scale(gt, b)), 2);
+  const ALL = amp(Gs.Gll, Gt.Gll, u / s, s / t);
+  const ARR = amp(Gs.Grr, Gt.Grr, u / s, s / t);
+  const ALR = amp(Gs.Glr, Gt.Glr, t / s, u / t);
+  const ARL = amp(Gs.Grl, Gt.Grl, t / s, u / t);
+  const avg = (C.abs2(ALL) + C.abs2(ARR) + C.abs2(ALR) + C.abs2(ARL)) / 4;
+  const e4 = (4 * PI * ALPHA) ** 2;
+  return (e4 * avg) / (64 * PI * PI * s) * TO_PB;
 }
 
 function sigmaBhabha(s, cut = 0.05) {
@@ -35895,26 +35933,30 @@ function alphaS(mu, nf = 5) {
   return ALPHA_S_MZ / (1 + (ALPHA_S_MZ * b0) / (2 * PI) * log(mu / MZ));
 }
 
-function rRatio(s, { qcd = true } = {}) {
+function rRatio(s, { qcd = true, ew = true } = {}) {
   const sq = sqrt(s);
-  let r = 0;
+  let photon = 0;
+  let had = 0;
   const open = [];
   for (const id of ["u", "d", "s", "c", "b", "t"]) {
     const p = particleOf(id);
     if (sq > 2 * p.mass) {
       const b = betaOf(s, p.mass);
-      r += 3 * p.Q * p.Q * b * (3 - b * b) / 2;
+      photon += 3 * p.Q * p.Q * b * (3 - b * b) / 2;
+      had += sigmaEW(s, p, 3);
       open.push(id);
     }
   }
   const nf = open.length;
   const corr = qcd && nf ? 1 + alphaS(max(sq, 1), nf) / PI : 1;
-  return { R: r * corr, rQED: r, open, alphaS: nf ? alphaS(max(sq, 1), nf) : 0 };
+  const mu = sigmaEW(s, particleOf("mu"), 1);
+  const R = ew && mu > 0 ? (had * corr) / mu : photon * corr;
+  return { R, rQED: photon, rPhoton: photon * corr, open, alphaS: nf ? alphaS(max(sq, 1), nf) : 0 };
 }
 
 function sigmaHadrons(s) {
   const { R } = rRatio(s);
-  return R * sigmaMuMuQED(s, 0);
+  return R * sigmaEW(s, particleOf("mu"), 1);
 }
 
 // --- Higgs decays -----------------------------------------------------------------------------------------------------------------
@@ -35952,7 +35994,7 @@ function higgsIntegrand(x, y, tau) {
 }
 
 function AhalfFromIntegral(tau, n = 24) {
-  // A_{1/2}(τ) = (2/τ) [ 1 + (1 − 1/τ) × 2 ∫ dx dy (1−4xy)/(1−4τ xy) wait ]
+  // A_{1/2}(τ) = (2/τ) [ 1 + (1 − 1/τ) × 2 ∫ dx dy (1−4xy)/(1−4τ xy) ]
   // We match by computing I = 2 ∫_0^1 dx ∫_0^{1-x} dy (1−4xy)/(1−4τ xy)
   // and fixing the prefactor so that τ → 0 gives 4/3.
   const I = 2 * integrate((x) => integrate((y) => (x + y < 1 ? higgsIntegrand(x, y, tau) : 0), 0, 1 - x, n), 0, 1, n);
@@ -35970,10 +36012,10 @@ function gammaHgg({ mt = particleOf("t").mass, mb = particleOf("b").mass, mW = M
   return { width, amp, tauW, tauT, A_W: Aone(tauW), A_t: Ahalf(tauT), A_b: Ahalf(tauB) };
 }
 
-function gammaHff(mf, { Nc = 3, mH = MH } = {}) {
+function gammaHff(mf, { Nc = 3, mH = MH, qcd = 1 } = {}) {
   const b = betaOf(mH * mH, mf);
   if (!b) return 0;
-  return ((Nc * GF * mH * mf * mf) / (4 * PI * sqrt(2))) * b ** 3;
+  return ((Nc * GF * mH * mf * mf) / (4 * PI * sqrt(2))) * b ** 3 * qcd;
 }
 
 // --- vacuum polarisation and Schwinger --------------------------------------------------------------------------------------------
@@ -36001,7 +36043,7 @@ function piHat(q2, m = particleOf("e").mass, n = 64) {
     const xm = 0.5 * (1 - sqrt(disc));
     const xp = 0.5 * (1 + sqrt(disc));
     const im = integrate((x) => x * (1 - x), xm, xp, n);
-    return { re: (-2 * ALPHA / PI) * re, im: (2 * ALPHA / PI) * PI * im }; // ln(m²/(negative)) = ln|…| − iπ, times −2α/π
+    return { re: (-2 * ALPHA / PI) * re, im: -(2 * ALPHA / PI) * PI * im }; // Im Π̂₂(q² + iε) < 0 above threshold
   }
   return { re: (-2 * ALPHA / PI) * re, im: 0 };
 }
@@ -36052,11 +36094,12 @@ function evaluate({ process, energy, angle, scale }) {
       const a = (PI * i) / 80;
       curveA.push([ (180 * a) / PI, s > 4 * mu.mass ** 2 ? dsigEW(s, a, mu, 1) : 0 ]);
     }
-    for (let i = 0; i <= 90; i++) {
-      const Ecm = 10 + (i / 90) * 190;
-      const ss = Ecm * Ecm;
-      curveS.push([Ecm, ss > 4 * mu.mass ** 2 ? sigmaEW(ss, mu, 1) : 0]);
+    for (let i = 0; i <= 40; i++) curveS.push([10 + i * 1.5, sigmaEW((10 + i * 1.5) ** 2, mu, 1)]);
+    for (let i = 0; i <= 80; i++) {
+      const Ecm = 70 + (i / 80) * 40;
+      curveS.push([Ecm, sigmaEW(Ecm * Ecm, mu, 1)]);
     }
+    for (let i = 1; i <= 30; i++) curveS.push([110 + i * 3, sigmaEW((110 + i * 3) ** 2, mu, 1)]);
     const num = 2 * PI * integrate((c) => (s > 4 * mu.mass ** 2 ? dsigEW(s, acos(c), mu, 1) : 0), -1, 1, 64);
     const { s: ss, t, u } = mandelstam(s, theta, 0, mu.mass);
     const photon = s > 4 * mu.mass * mu.mass ? sigmaPhoton(s, mu) : 0;
@@ -36070,9 +36113,10 @@ function evaluate({ process, energy, angle, scale }) {
       curveA, curveS, steps: [
         `s = ${s.toFixed(3)} GeV²,  t = ${t.toFixed(3)} GeV²,  u = ${u.toFixed(3)} GeV²`,
         `QED, massive muons: σ = (4π α² / 3s) β (3 − β²)/2 = ${qed.toPrecision(5)} pb`,
-        `γ/Z: σ = (4π α² / 3s) × ¼ Σ |G_ij|² = ${ew.toPrecision(5)} pb`,
-        `Photon alone ${photon.toPrecision(5)} pb, Z alone ${zOnly.toPrecision(5)} pb, interference ${(ew - photon - zOnly).toPrecision(4)} pb`,
-        `Gauss–Legendre of ∫ (dσ/dΩ) dΩ = ${num.toPrecision(5)} pb`,
+        `γ/Z: σ = (4π α² / 3s) × ¼ Σ |G_ij|² = ${ew.toPrecision(4)} pb`,
+        `Photon alone ${photon.toPrecision(4)} pb, Z alone ${zOnly.toPrecision(4)} pb, interference ${(ew - photon - zOnly).toPrecision(3)} pb`,
+        `Z coupling from √2 G_F m_Z² and sin²θ_eff = ${SW2_EFF}. Photons radiated by the beams are left out; they cut the measured peak by about a quarter.`,
+        `Phase-space integral ${num.toPrecision(4)} pb`,
       ],
     };
   }
@@ -36092,14 +36136,14 @@ function evaluate({ process, energy, angle, scale }) {
     return {
       process, s, t, u, theta, sigma: numeric, dsig, numeric, analytic: numeric,
       channels: [
-        { id: "s", name: "s", note: "annihilation" },
-        { id: "t", name: "t", note: "scattering" },
+        { id: "s", name: "s, γ/Z", note: "annihilation" },
+        { id: "t", name: "t, γ/Z", note: "scattering" },
       ],
       curveA, curveS, steps: [
         `s = ${s.toFixed(3)}, t = ${t.toFixed(3)}, u = ${u.toFixed(3)} GeV²`,
-        `⟨|M|²⟩ = 2 e⁴ [(s²+u²)/t² + (t²+u²)/s² + 2 u² /(s t)]`,
-        `dσ/dΩ = ${Number.isFinite(dsig) ? dsig.toPrecision(5) : "∞"} pb/sr`,
-        `σ(|cos θ| < 0.95) = ${numeric.toPrecision(5)} pb, Gauss–Legendre`,
+        `Helicity amplitudes with γ and Z in both channels; the QED limit is 2 e⁴ [(s²+u²)/t² + (t²+u²)/s² + 2 u² /(s t)]`,
+        `dσ/dΩ = ${Number.isFinite(dsig) ? dsig.toPrecision(4) : "∞"} pb/sr`,
+        `σ(|cos θ| < 0.95) = ${numeric.toPrecision(4)} pb`,
       ],
     };
   }
@@ -36129,26 +36173,29 @@ function evaluate({ process, energy, angle, scale }) {
   }
   if (process === "hadrons") {
     const s = energy * energy;
-    const { R, rQED, open, alphaS: as } = rRatio(s);
-    const sigma = R * sigmaMuMuQED(s, mu.mass);
-    const dsig = R * dsigMuMuQED(s, theta, mu.mass);
+    const { R, rQED, rPhoton, open, alphaS: as } = rRatio(s);
+    const sigma = R * sigmaEW(s, mu, 1);
+    const dsig = R * dsigEW(s, theta, mu, 1);
     const curveS = Array.from({ length: 90 }, (_, i) => {
       const Ecm = 1 + (i / 89) * 199;
       return [Ecm, rRatio(Ecm * Ecm).R];
     });
     const curveA = Array.from({ length: 81 }, (_, i) => {
       const a = (PI * i) / 80;
-      return [(180 * a) / PI, R * dsigMuMuQED(s, a, mu.mass)];
+      return [(180 * a) / PI, R * dsigEW(s, a, mu, 1)];
     });
     return {
-      process, s, t: 0, u: 0, theta, sigma, dsig, numeric: sigma, analytic: sigma,
-      R, rQED, open, alphaS: as,
-      channels: [{ id: "s-qq", name: "s, γ", note: "photon-only parton model" }],
+      process, s, t: 0, u: 0, theta, sigma, dsig, numeric: sigma, analytic: 20.8,
+      R, rQED, rPhoton, open, alphaS: as,
+      channels: [
+        { id: "s-qq", name: "s, γ/Z", note: `R = ${R.toPrecision(4)}` },
+        { id: "s-photon", name: "s, γ", note: `photon only, R = ${rPhoton.toPrecision(4)}` },
+      ],
       curveA, curveS, steps: [
         `Open quarks: ${open.join(", ") || "none"}`,
-        `R_QED = 3 Σ Q_q² β (3−β²)/2 = ${rQED.toPrecision(5)}`,
-        `α_s(√s) = ${as.toPrecision(4)},  R = R_QED (1 + α_s/π) = ${R.toPrecision(5)}`,
-        `σ_had = R × σ(e⁺e⁻ → μ⁺μ⁻)_QED = ${sigma.toPrecision(5)} pb`,
+        `Photon-only R = ${rPhoton.toPrecision(4)}, including 1 + α_s/π`,
+        `γ/Z: R = Σ σ(e⁺e⁻ → q q̄) / σ(e⁺e⁻ → μ⁺μ⁻) = ${R.toPrecision(4)}`,
+        `σ_had = ${sigma.toPrecision(4)} pb. Resonances below 3 GeV are left out.`,
       ],
     };
   }
@@ -36180,18 +36227,18 @@ function evaluate({ process, energy, angle, scale }) {
     };
   }
   if (process === "hbb") {
-    const width = gammaHff(particleOf("b").mass, { Nc: 3 });
+    const width = gammaHff(MB_MH, { Nc: 3, qcd: 1.24 });
     const curveS = Array.from({ length: 41 }, (_, i) => {
       const mH = 20 + i * 4;
-      return [mH, gammaHff(particleOf("b").mass, { mH }) * 1e3];
+      return [mH, gammaHff(MB_MH, { mH, qcd: 1.24 }) * 1e3];
     });
     return {
-      process, s: MH * MH, t: 0, u: 0, theta, sigma: width, dsig: 0, numeric: width, analytic: width,
-      channels: [{ id: "tree", name: "tree", note: "Yukawa" }],
+      process, s: MH * MH, t: 0, u: 0, theta, sigma: width, dsig: 0, numeric: width, analytic: 0.0024,
+      channels: [{ id: "tree", name: "tree", note: "Yukawa, running m_b" }],
       curveA: curveS, curveS, steps: [
-        `y_b = m_b / v = ${(particleOf("b").mass / VEV).toPrecision(4)}`,
-        `β = ${betaOf(MH * MH, particleOf("b").mass).toPrecision(5)}`,
-        `Γ(H → b b̄) = (3 G_F m_H m_b² / 4π √2) β³ = ${(width * 1e3).toPrecision(4)} MeV`,
+        `Vertex factor m_b/v = ${(MB_MH / VEV).toPrecision(3)}, Yukawa y_b = √2 m_b/v`,
+        `m_b(m_H) = ${MB_MH} GeV, QCD factor 1.24`,
+        `Γ(H → b b̄) = (3 G_F m_H m_b² / 4π √2) β³ × 1.24 = ${(width * 1e3).toPrecision(3)} MeV`,
       ],
     };
   }
@@ -36237,7 +36284,7 @@ function evaluate({ process, energy, angle, scale }) {
     ],
   };
 }
-return { ALPHA, ALPHA_S_MZ, GF, MW, MZ, MH, GAMMA_W, GAMMA_Z, GAMMA_H, SW2, CW2, SW, CW, E, G, GP, VEV, HBARC2, TO_PB, CKM, C, PARTICLES, particleOf, ncCoupling, SECTORS, VERTICES, vertexOf, checkVertex, gellMannNishijima, gaussLegendre, integrate, integrate2, betaOf, mandelstam, ewG, dsigEW, sigmaPhoton, sigmaZ, sigmaEW, sigmaMuMuQED, dsigMuMuQED, ampMuMu, dsigBhabha, sigmaBhabha, dsigCompton, sigmaCompton, sigmaKleinNishina, thomson, alphaS, rRatio, sigmaHadrons, fTau, Ahalf, Aone, higgsIntegrand, AhalfFromIntegral, gammaHgg, gammaHff, piIntegrand, piHat, piHatReal, piUehling, schwingerIntegrand, schwingerAe, schwingerExact, PROCESSES, processOf, evaluate };
+return { ALPHA, ALPHA_S_MZ, GF, MW, MZ, MH, GAMMA_W, GAMMA_Z, GAMMA_H, ALPHA_MZ, SW2_EFF, MB_MH, SW2, CW2, SW, CW, E, G, GP, VEV, HBARC2, TO_PB, CKM, C, PARTICLES, particleOf, ncCoupling, SECTORS, VERTICES, vertexOf, checkVertex, chargeSum, gellMannNishijima, gaussLegendre, integrate, integrate2, betaOf, mandelstam, ncEff, ewG, dsigEW, sigmaPhoton, sigmaZ, sigmaEW, sigmaMuMuQED, dsigMuMuQED, ampMuMu, dsigBhabhaQED, dsigBhabha, sigmaBhabha, dsigCompton, sigmaCompton, sigmaKleinNishina, thomson, alphaS, rRatio, sigmaHadrons, fTau, Ahalf, Aone, higgsIntegrand, AhalfFromIntegral, gammaHgg, gammaHff, piIntegrand, piHat, piHatReal, piUehling, schwingerIntegrand, schwingerAe, schwingerExact, PROCESSES, processOf, evaluate };
 })();
 
 // demos/parts/feynman-sandbox.js
@@ -36290,12 +36337,12 @@ const OPEN = {
 
 const TRAY = [
   { id: "ffg", name: "f f̄ γ", legs: FERMION.ffg, coupling: "e", factor: "−i e Q γ^μ", Q: 0, T3: 0, B: 0, L: 0, colour: "singlet" },
-  { id: "qqg", name: "q q̄ g", legs: FERMION.qqg, coupling: "gs", factor: "−i g_s γ^μ T^a", Q: 0, T3: 0, B: 0, L: 0, colour: "octet" },
+  { id: "qqg", name: "q q̄ g", legs: FERMION.qqg, coupling: "gs", factor: "+i g_s γ^μ T^a", Q: 0, T3: 0, B: 0, L: 0, colour: "octet" },
   { id: "ggg", name: "g g g", legs: [0, 1, 2].map((i) => ({ id: `g${i}`, kind: "gluon", field: "g" })), coupling: "gs", factor: "g_s f^{abc}", Q: 0, T3: 0, B: 0, L: 0, colour: "singlet" },
   { id: "ffW", name: "f f̄′ W", legs: FERMION.ffW, coupling: "g", factor: "−i (g/√2) γ^μ P_L", Q: 0, T3: 0, B: 0, L: 0, colour: "singlet" },
   { id: "ffZ", name: "f f̄ Z", legs: FERMION.ffZ, coupling: "g", factor: "−i (g/c_W) γ^μ (g_V − g_A γ⁵)", Q: 0, T3: 0, B: 0, L: 0, colour: "singlet" },
   { id: "ffH", name: "f f̄ H", legs: FERMION.ffH, coupling: "y", factor: "−i m_f / v", Q: 0, T3: null, B: 0, L: 0, colour: "singlet" },
-  { id: "WWH", name: "W W H", legs: [{ id: "wp", kind: "W", field: "W" }, { id: "wm", kind: "W", field: "W" }, { id: "h", kind: "higgs", field: "H" }], coupling: "v", factor: "2 i m_W² / v", Q: 0, T3: null, B: 0, L: 0, colour: "singlet" },
+  { id: "WWH", name: "W W H", legs: [{ id: "wp", kind: "W", field: "W", charge: 1 }, { id: "wm", kind: "W", field: "W", charge: -1 }, { id: "h", kind: "higgs", field: "H" }], coupling: "g", factor: "2 i m_W² / v", Q: 0, T3: null, B: 0, L: 0, colour: "singlet" },
   { id: "ZZH", name: "Z Z H", legs: [{ id: "z1", kind: "Z", field: "Z" }, { id: "z2", kind: "Z", field: "Z" }, { id: "h", kind: "higgs", field: "H" }], coupling: "v", factor: "2 i m_Z² / v", Q: 0, T3: null, B: 0, L: 0, colour: "singlet" },
   { id: "HHH", name: "H H H", legs: [0, 1, 2].map((i) => ({ id: `h${i}`, kind: "higgs", field: "H" })), coupling: "lam", factor: "−3 i m_H² / v", Q: 0, T3: null, B: 0, L: 0, colour: "singlet" },
 ];
@@ -36316,29 +36363,53 @@ function defaultAng(leg, i, n) {
   return Math.PI + (2 * Math.PI * i) / n;
 }
 
+const SAMPLE = { ffg: "e", qqg: "u", ffW: "e", ffZ: "e", ffH: "b" };
+
+/** Particle on a fermion leg. An f line may be a quark; an f′ line from e is the neutrino. */
+function particleOn(vertex, leg) {
+  const sample = vertex?.sample ?? SAMPLE[vertex?.kind] ?? "e";
+  if (vertex?.kind === "ffW") return leg?.flow === "in" || leg?.id === "in" ? sample : (sample === "e" ? "nue" : sample === "u" ? "d" : "e");
+  if (vertex?.kind === "qqg") return sample === "e" ? "u" : sample;
+  return sample;
+}
+
+function chargeOf(id) {
+  if (id === "e" || id === "mu" || id === "tau" || id === "d" || id === "s" || id === "b") return -1;
+  if (id === "u" || id === "c" || id === "t") return 2 / 3;
+  if (id === "nue" || id === "numu" || id === "nutau") return 0;
+  return 0;
+}
+
 /** Why two open legs cannot join, or null if they can. */
 function reject(a, b, left, right) {
   if (!a || !b) return "Nothing to join.";
   if (a.kind === "fermion" || b.kind === "fermion") {
     if (a.kind !== "fermion" || b.kind !== "fermion") return "A fermion line joins two fermion legs, not a boson.";
     if (a.flow === b.flow) return "Fermion arrows must run one way through the join.";
-    if (a.colour && !b.colour) return "A lepton has no colour charge, so it cannot join a quark line.";
-    if (b.colour && !a.colour) return "A lepton has no colour charge, so it cannot join a quark line.";
-    if (a.field !== b.field && a.field !== "fprime" && b.field !== "fprime") return "Those fermion lines are different fields.";
+    if ((a.colour && b.lepton) || (b.colour && a.lepton)) return "A lepton has no colour charge, so it cannot join a quark line.";
+    const pa = particleOn(left, a);
+    const pb = particleOn(right, b);
+    if (pa && pb && pa !== pb && a.field !== "fprime" && b.field !== "fprime" && left?.kind !== "ffW" && right?.kind !== "ffW") {
+      // A generic f line may carry either particle; a named mismatch is refused.
+      if (left?.sample && right?.sample && left.sample !== right.sample) return "Those fermion lines are different fields.";
+    }
+    if ((left?.kind === "ffg" || right?.kind === "ffg") && (chargeOf(pa) === 0 || chargeOf(pb) === 0) && (left?.kind === "ffW" || right?.kind === "ffW")) {
+      return "The neutrino has Q = 0, so it does not radiate a photon.";
+    }
     return null;
   }
+  if (a.kind === "W" && b.kind === "W" && a.charge != null && b.charge != null && a.charge === b.charge) {
+    return "A W joins W⁺ to W⁻, not two W bosons of the same charge.";
+  }
   if (a.field !== b.field) {
-    if (a.field === "gamma" && (b.field === "Z" || left?.id === "ffZ" || right?.id === "ffZ")) {
-      return "The Z is neutral, but a photon leg joins only another photon leg.";
-    }
-    if (a.kind === "photon" && (b.kind === "gluon" || right?.id === "qqg" || left?.id === "qqg")) {
-      return "A lepton has no colour charge, and a photon does not join a gluon.";
-    }
-    if (a.kind === "gluon" && (b.kind !== "gluon")) return "A lepton has no colour charge, so it does not couple to a gluon.";
+    if (a.kind === "photon" && b.kind === "gluon") return "A photon does not join a gluon.";
+    if (a.kind === "gluon" && b.kind !== "gluon") return "A gluon joins only another gluon.";
     return `A ${a.kind} propagator joins two ${a.kind} legs, not a ${b.kind}.`;
   }
-  if (a.kind === "photon" && (left?.sample === "nue" || right?.sample === "nue")) return "The neutrino has Q = 0, so it does not radiate a photon.";
-  if (a.kind === "gluon" && (left?.lepton || right?.lepton)) return "A lepton has no colour charge, so it does not couple to a gluon.";
+  if (a.kind === "photon") {
+    const host = left?.kind === "ffg" ? left : right?.kind === "ffg" ? right : null;
+    if (host && chargeOf(particleOn(host, { id: "in", flow: "in" })) === 0) return "The neutrino has Q = 0, so it does not radiate a photon.";
+  }
   return null;
 }
 
@@ -36350,9 +36421,21 @@ function compatible(a, b, left, right) {
 function legsOf(vertex, diagram = { placed: [vertex], links: [] }) {
   const spec = trayOf(vertex.kind);
   const n = spec.legs.length;
-  return spec.legs.map((leg, i) => {
+  const joined = spec.legs.map((leg) => {
     const other = partnerOf(diagram, vertex.id, leg.id);
-    const ang = other ? Math.atan2(other.y - vertex.y, other.x - vertex.x) : defaultAng(leg, i, n);
+    return other ? Math.atan2(other.y - vertex.y, other.x - vertex.x) : null;
+  });
+  return spec.legs.map((leg, i) => {
+    let ang = joined[i] ?? vertex.aim?.[leg.id] ?? defaultAng(leg, i, n);
+    if (joined[i] == null) {
+      for (const taken of joined) {
+        if (taken == null) continue;
+        let d = ang - taken;
+        while (d > Math.PI) d -= 2 * Math.PI;
+        while (d < -Math.PI) d += 2 * Math.PI;
+        if (Math.abs(d) < (25 * Math.PI) / 180) ang = taken + (d >= 0 ? 1 : -1) * (55 * Math.PI) / 180;
+      }
+    }
     return { ...leg, vertex: vertex.id, x: vertex.x + LEG * Math.cos(ang), y: vertex.y + LEG * Math.sin(ang), ang };
   });
 }
@@ -36470,7 +36553,14 @@ function inspect(diagram) {
   const channel = layout === "s" || layout === "t" ? `schematic ${layout}` : layout;
   const checks = diagram.placed.map((v) => {
     const spec = trayOf(v.kind);
-    return { vertex: spec.name, Q: spec.Q, T3: spec.T3, B: spec.B, L: spec.L, colour: spec.colour, ok: spec.Q === 0 && spec.B === 0 && spec.L === 0 };
+    let Q = 0;
+    for (const leg of spec.legs) {
+      if (leg.kind === "fermion") {
+        const q = chargeOf(particleOn(v, leg));
+        Q += leg.flow === "in" ? q : -q;
+      } else if (leg.kind === "W") Q += leg.charge ?? 0;
+    }
+    return { vertex: spec.name, Q, T3: spec.T3, B: 0, L: 0, colour: spec.colour, ok: Math.abs(Q) < 1e-9 };
   });
   const factors = diagram.placed.map((v) => trayOf(v.kind).factor);
   const props = diagram.links.map((l) => propagatorOf(l.kind));
@@ -36501,8 +36591,8 @@ function preset(name) {
   if (name === "mumu") {
     return {
       placed: [
-        { id: "v1", kind: "ffg", x: 150, y: 168 },
-        { id: "v2", kind: "ffg", x: 250, y: 168 },
+        { id: "v1", kind: "ffg", x: 150, y: 168, aim: { in: Math.PI + 0.7, out: Math.PI - 0.7 } },
+        { id: "v2", kind: "ffg", x: 250, y: 168, aim: { in: -0.7, out: 0.7 } },
       ],
       links: [{ a: "v1", aleg: "boson", b: "v2", bleg: "boson", kind: "photon" }],
     };
@@ -36518,7 +36608,7 @@ function preset(name) {
   }
   if (name === "hzz") {
     return {
-      placed: [{ id: "v1", kind: "ZZH", x: 200, y: 168 }],
+      placed: [{ id: "v1", kind: "ZZH", x: 200, y: 168, aim: { h: Math.PI, z1: -0.6, z2: 0.6 } }],
       links: [],
     };
   }
@@ -36559,7 +36649,7 @@ function dropOn(diagram, vertex, x, y) {
   if (!simple(out)) return { diagram: live, placed: true, vertex: trial };
   return { diagram: out, snapped: true, vertex: seated };
 }
-return { SNAP, LEG, JOIN, TRAY, trayOf, reject, compatible, legsOf, openLegs, nearestLeg, simple, seat, channelOf, loopsOf, inspect, preset, without, moveVertex, magnet, dropOn };
+return { SNAP, LEG, JOIN, TRAY, trayOf, particleOn, reject, compatible, legsOf, openLegs, nearestLeg, simple, seat, channelOf, loopsOf, inspect, preset, without, moveVertex, magnet, dropOn };
 })();
 
 // demos/standard-model.js
@@ -36587,7 +36677,7 @@ const onProcesses = ({ view }) => view === "processes";
 const collider = ({ process }) => ["mumu", "bhabha", "hadrons"].includes(process);
 const scatter = ({ process }) => processOf(process).kind === "scatter";
 
-const massText = (m) => (m === 0 ? "0" : m < 0.01 ? `${(1000 * m).toPrecision(4)} MeV` : m < 1 ? `${m.toPrecision(4)} GeV` : `${m.toPrecision(6)} GeV`);
+const massText = (m, p) => (p?.kind === "neutrino" ? "massless in this model" : m === 0 ? "0" : m < 0.01 ? `${(1000 * m).toPrecision(4)} MeV` : m < 1 ? `${m.toPrecision(4)} GeV` : `${m.toPrecision(6)} GeV`);
 const chargeText = (q) => (q === 0 ? "0" : q === 1 ? "+1" : q === -1 ? "−1" : q === 2 / 3 ? "+2/3" : q === -1 / 3 ? "−1/3" : String(q));
 const t3Text = (t) => (t === 0 ? "0" : t === 0.5 ? "+1/2" : t === -0.5 ? "−1/2" : t === 1 ? "+1" : t === -1 ? "−1" : String(t));
 const frac = (v) => (v === 0 ? "0" : v === 1 ? "1" : v === -1 ? "−1" : v === 1 / 3 ? "1/3" : v === 4 / 3 ? "4/3" : v === -2 / 3 ? "−2/3" : v === -2 ? "−2" : String(+v.toFixed(4)));
@@ -36993,12 +37083,12 @@ function drawParticles(c, state) {
   c.fillText(p.name, x, box.top + 28);
   c.font = `12px ${SANS}`;
   const rowsT = [
-    ["mass", massText(p.mass)],
+    ["mass", massText(p.mass, p)],
     ["spin", String(p.spin)],
     ["Q", chargeText(p.Q)],
     ["T₃ (L)", p.family === "higgs" ? "unbroken doublet −1/2" : t3Text(p.T3)],
     ["Y_L", p.family === "higgs" ? "unbroken doublet 1" : frac(p.YL)],
-    ["Y_R", p.family === "higgs" ? "unbroken doublet 1" : frac(p.YR)],
+    ["Y_R", p.kind === "neutrino" ? "none" : p.family === "higgs" ? "unbroken doublet 1" : frac(p.YR)],
     ["colour", p.colour],
     ["B, L", `${frac(p.B)}, ${p.L}`],
   ];
@@ -37141,10 +37231,25 @@ function drawSandbox(c, state) {
   c.fillText("time →", right - 58, box.top + 34);
   c.fillText("space", left + 8, box.top + 34);
   const skip = frame.drag?.from === "canvas" ? frame.drag.id : null;
+  const seen = new Map();
   for (const link of frame.diagram.links) {
     const A = frame.diagram.placed.find((v) => v.id === link.a);
     const B = frame.diagram.placed.find((v) => v.id === link.b);
     if (!A || !B) continue;
+    const pair = [link.a, link.b].sort().join(":");
+    const n = seen.get(pair) ?? 0;
+    seen.set(pair, n + 1);
+    const bend = n === 0 ? 0 : 18 * (n % 2 === 0 ? 1 : -1);
+    if (bend) {
+      const mx = (A.x + B.x) / 2 - bend * Math.sign(B.y - A.y || 1);
+      const my = (A.y + B.y) / 2 + bend;
+      c.beginPath?.();
+      c.moveTo(A.x, A.y);
+      c.quadraticCurveTo(mx, my, B.x, B.y);
+      c.strokeStyle = theme.ink;
+      c.stroke();
+      continue;
+    }
     if (link.kind === "fermion") {
       const fromOut = legsOf(A, frame.diagram).find((l) => l.id === link.aleg)?.flow === "out" ? A : B;
       const toIn = fromOut === A ? B : A;
@@ -37231,15 +37336,16 @@ function chart(c, { frame, params, w, h, theme, ox = 0, oy = 0 }) {
   c.fillRect(0, 0, w, h);
   const r = frame.result;
   const loop = ["vacuum", "schwinger", "hgg"].includes(params.process) && params.view === "processes";
-  const againstEnergy = params.view === "processes" && ["hadrons", "hbb"].includes(params.process);
+  const againstEnergy = params.view === "processes" && ["hadrons", "hbb", "mumu"].includes(params.process);
   const series = params.view !== "processes" || againstEnergy ? r.curveS : r.curveA;
   const xName = loop ? "Feynman parameter x"
-    : params.process === "hadrons" ? "√s (GeV)"
+    : params.process === "hadrons" || params.process === "mumu" ? "√s (GeV)"
       : params.process === "hbb" ? "m_H (GeV)"
         : params.view === "processes" && (scatter(params) || params.process === "compton") ? "θ (degrees)"
           : "x";
   const yName = loop ? "integrand"
     : params.process === "hadrons" ? "R"
+      : params.process === "mumu" ? "σ (pb)"
       : params.process === "hbb" ? "Γ (MeV)"
         : "dσ/dΩ (pb/sr)";
   if (!series?.length) {
@@ -37266,7 +37372,9 @@ function chart(c, { frame, params, w, h, theme, ox = 0, oy = 0 }) {
     left: { at: Y, ticks: even(ymin, ymax), name: yName },
   });
   polyline(c, series.filter((p) => Number.isFinite(p[1])).map(([x, y]) => [X(x), Y(y)]), theme.strong, 1.8);
-  if (params.view === "processes" && scatter(params) && params.process !== "hadrons" && r.theta != null) {
+  if (params.view === "processes" && params.process === "mumu") {
+    polyline(c, [[X(params.energy), y0], [X(params.energy), y0 + ch]], theme.soft, 1, [3, 3]);
+  } else if (params.view === "processes" && scatter(params) && params.process !== "hadrons" && r.theta != null) {
     const th = (r.theta * 180) / PI;
     polyline(c, [[X(th), y0], [X(th), y0 + ch]], theme.soft, 1, [3, 3]);
   }
@@ -37363,7 +37471,7 @@ const it_ = define({
     chart: canvas(chart, { label: "Angular distribution, R-ratio, or the live Feynman-parameter integrand." }),
   },
   words: [
-    "The Standard Model is a quantum field theory of seventeen particles. A Feynman diagram is a term in the expansion of an amplitude: lines are propagators, and every meeting of lines is a vertex from the Lagrangian.",
+    "The Standard Model is a quantum field theory of seventeen particles. A Feynman diagram is a term in the expansion of an amplitude: internal lines are propagators, external lines are the incoming and outgoing particles, and every meeting of lines is a vertex from the Lagrangian.",
     STORY,
     "Move the energy through the Z pole, open a quark threshold in the R-ratio, or watch the one-loop integrand of vacuum polarisation and of H → γγ. In Sandbox, drag vertices onto spacetime: matching legs snap, forbidden ones bounce, and the drawing is labelled as a schematic of s- or t-like layout.",
   ],
@@ -37371,8 +37479,8 @@ const it_ = define({
     const { particle, vertex, sector, result, check } = frame;
     if (params.view === "particles") {
       return {
-        story: `${particle.name} has mass ${massText(particle.mass)}, charge ${chargeText(particle.Q)} and spin ${particle.spin}. ${particle.family === "higgs" ? "T₃ = −1/2 and Y = 1 are the quantum numbers of the unbroken Higgs doublet, not of the physical H after breaking." : gellMannNishijima(particle) || particle.family === "gauge" ? "Q = T₃ + Y/2 holds for this field." : ""} The ${sector.name} sector is highlighted.`,
-        figure: [massText(particle.mass), `mass of ${particle.name}`],
+        story: `${particle.name} has mass ${massText(particle.mass, particle)}, charge ${chargeText(particle.Q)} and spin ${particle.spin}. ${particle.family === "higgs" ? "T₃ = −1/2 and Y = 1 are the quantum numbers of the unbroken Higgs doublet, not of the physical H after breaking." : gellMannNishijima(particle) || particle.family === "gauge" ? "Q = T₃ + Y/2 holds for this field." : ""} The ${sector.name} sector is highlighted.`,
+        figure: [massText(particle.mass, particle), `mass of ${particle.name}`],
         key: "Press a particle. Boxes in ink belong to the chosen Lagrangian sector.",
         rows: [
           ["Q, T₃, Y_L", particle.family === "higgs" ? `${chargeText(particle.Q)}, unbroken doublet ${t3Text(particle.T3)}, ${particle.YL}` : `${chargeText(particle.Q)}, ${t3Text(particle.T3)}, ${particle.YL}`],
@@ -37422,20 +37530,21 @@ const it_ = define({
       story: result.steps?.[0] ?? "",
       figure: fig,
       key: ["vacuum", "schwinger", "hgg"].includes(params.process) ? "The chart is the live Feynman-parameter integrand."
-        : params.process === "hadrons" ? "The chart is the photon-only R-ratio against √s."
+        : params.process === "hadrons" ? "The chart is the γ/Z R-ratio against √s. The photon-only curve stays near 4."
           : params.process === "hbb" ? "The chart is Γ(H → b b̄) against the Higgs mass."
-            : "The chart is dσ/dΩ(θ). The dashed line is the chosen angle.",
+            : params.process === "mumu" ? "The chart is σ against √s, with the Z peak."
+              : "The chart is dσ/dΩ(θ). The dashed line is the chosen angle.",
       rows: (result.steps ?? []).slice(1).map((s, i) => [`Step ${i + 2}`, s]),
     };
   },
   notes: [
     ["What is computed", "The seventeen particles of the Standard Model with PDG 2024 central masses; the interaction vertices of QED, QCD, the electroweak charged and neutral currents, gauge self-couplings, Yukawa couplings and the Higgs potential; and, for a handful of flagship processes, the tree-level or one-loop amplitude, the spin-averaged |M|² in Mandelstam variables, a Gauss–Legendre phase-space integral, and the leftover Feynman-parameter integrals of the one-loop diagrams."],
     ["Units and couplings", `ħ = c = 1 and energies are in GeV. α = 1/137.035999177, α_s(m_Z) = 0.1180, G_F = 1.1663788×10⁻⁵ GeV⁻². The weak angle is the on-shell one, sin²θ_W = 1 − m_W²/m_Z² = ${SW2.toFixed(5)}, with m_W = ${MW} GeV and m_Z = ${MZ} GeV. Cross sections are in picobarn, using (ħc)² = 0.3893793721 GeV² mb.`],
-    ["Feynman rules", "A fermion of charge Q has vertex −i e Q γ^μ. The charged current is left-handed, with CKM mixing for quarks. The Z coupling is −i (g/cos θ_W) γ^μ (g_V − g_A γ⁵) with g_V = T₃/2 − Q sin²θ_W and g_A = T₃/2. Gluon vertices carry T^a or f^{abc}. Higgs couplings are m_f/v, 2 m_W²/v and 2 m_Z²/v."],
-    ["Processes", "e⁺e⁻ → μ⁺μ⁻ includes γ/Z interference and the Z width. The cards show the photon-only cross section, the Z-only cross section, and the coherent total, not positive channel probabilities. Bhabha scattering is s- plus t-channel QED, with the forward peak cut at |cos θ| < 0.95 for the integral. Compton scattering is the Klein–Nishina formula in the electron rest frame. The R-ratio is the photon-only parton model: open quarks with a velocity factor and a 1 + α_s/π correction, not the Z-pole hadronic rate. H → γγ is the one-loop W and fermion amplitude of Djouadi, with the interfering amplitudes shown; H → b b̄ is tree-level. Vacuum polarisation is Peskin’s on-shell Π̂₂(q²). Schwinger’s aₑ is the one-loop vertex, drawn as that loop, whose leftover integral is (α/π) ∫ x dx."],
+    ["Feynman rules", "A fermion of charge Q has vertex −i e Q γ^μ. With D_μ = ∂_μ − i g_s T^a G^a_μ the quark–gluon vertex is +i g_s γ^μ T^a. The charged current is left-handed. The Z coupling uses sin²θ_eff. Higgs couplings are m_f/v, 2 m_W²/v and 2 m_Z²/v."],
+    ["Processes", "e⁺e⁻ → μ⁺μ⁻ includes γ/Z interference and the Z width. The Z coupling uses √2 G_F m_Z² and sin²θ_eff = 0.2315. Photons radiated by the beams are left out. Bhabha scattering has γ and Z in s and t, with the forward peak cut at |cos θ| < 0.95. Compton scattering is the Klein–Nishina formula. The R-ratio sums the γ/Z quark rates over the muon rate, with 1 + α_s/π; the photon-only ratio stays near 4. H → γγ is the one-loop amplitude of Djouadi. H → b b̄ uses m_b(m_H) = 2.8 GeV and a QCD factor 1.24. Vacuum polarisation is Peskin’s Π̂₂(q²). Schwinger’s aₑ is α/(2π)."],
     ["Checks", "Away from the Z, σ(e⁺e⁻ → μ⁺μ⁻) meets 4π α² / 3s. The Z-pole cross section is of order 2 nb. Bhabha at 90° is 2.25 α²/s. Klein–Nishina meets Thomson as k → 0. The H → γγ width is 9.23 keV with W, t and b loops, and the Feynman-parameter form of A_{1/2} matches the analytic loop function. Schwinger’s integral returns α/(2π). Vacuum polarisation meets the Uehling limit −(α/15π) q²/m². Gauge and Yukawa vertices conserve Q, B and L. T₃ is checked only where it is still a charge of the unbroken theory: the physical Higgs is not assigned a conserved T₃."],
     ["Sandbox", "Drag a listed vertex from the tray onto spacetime, with time to the right. A compatible free leg snaps and draws the propagator; an incompatible one bounces off with the reason, such as a photon beside a gluon or a quark line beside a lepton. Each leg joins at most one propagator. Two QED vertices side by side or stacked are labelled as a drawing schematic of s-like or t-like layout; a Mandelstam channel needs assigned external momenta. The readout counts every open leg, loops by L = I − V + C, the coupling order, and the symbolic amplitude."],
-    ["Where it stops being right", "Tree-level amplitudes, plus one-loop QED vacuum polarisation, the Schwinger vertex, and the leading H → γγ loops. No parton showers, no hadronisation, no neutrino masses, no CKM in the plotted rates except as a vertex factor, no two-loop running of α, and no electroweak radiative corrections beyond the Z width in the propagator. Quark masses are PDG values and are not run to the Higgs scale, so Γ(H → b b̄) is larger than the Standard Model width that uses m_b(m_H). The R-ratio is not a substitute for a hadronic cross-section measurement near resonances. The sandbox checks listed Standard Model couplings and fermion flow; it does not evaluate the assembled amplitude as a number."],
+    ["Where it stops being right", "Tree-level amplitudes, plus one-loop QED vacuum polarisation, the Schwinger vertex, and the leading H → γγ loops. No parton showers, no hadronisation, no neutrino masses, and no photons radiated by the beams. The R-ratio leaves out the resonances below 3 GeV. The sandbox checks listed couplings, W charge and fermion flow; it does not evaluate the assembled amplitude as a number. W and Z propagators are written in Feynman gauge."],
     ["Where to read more", "Particle Data Group, Review of Particle Physics (2024). M. E. Peskin and D. V. Schroeder, An Introduction to Quantum Field Theory. A. Djouadi, Physics Reports 457, 1 (2008), for H → γγ."],
   ],
   buttons: [

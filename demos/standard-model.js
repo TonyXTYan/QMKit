@@ -24,7 +24,7 @@ const onProcesses = ({ view }) => view === "processes";
 const collider = ({ process }) => ["mumu", "bhabha", "hadrons"].includes(process);
 const scatter = ({ process }) => processOf(process).kind === "scatter";
 
-const massText = (m) => (m === 0 ? "0" : m < 0.01 ? `${(1000 * m).toPrecision(4)} MeV` : m < 1 ? `${m.toPrecision(4)} GeV` : `${m.toPrecision(6)} GeV`);
+const massText = (m, p) => (p?.kind === "neutrino" ? "massless in this model" : m === 0 ? "0" : m < 0.01 ? `${(1000 * m).toPrecision(4)} MeV` : m < 1 ? `${m.toPrecision(4)} GeV` : `${m.toPrecision(6)} GeV`);
 const chargeText = (q) => (q === 0 ? "0" : q === 1 ? "+1" : q === -1 ? "−1" : q === 2 / 3 ? "+2/3" : q === -1 / 3 ? "−1/3" : String(q));
 const t3Text = (t) => (t === 0 ? "0" : t === 0.5 ? "+1/2" : t === -0.5 ? "−1/2" : t === 1 ? "+1" : t === -1 ? "−1" : String(t));
 const frac = (v) => (v === 0 ? "0" : v === 1 ? "1" : v === -1 ? "−1" : v === 1 / 3 ? "1/3" : v === 4 / 3 ? "4/3" : v === -2 / 3 ? "−2/3" : v === -2 ? "−2" : String(+v.toFixed(4)));
@@ -430,12 +430,12 @@ function drawParticles(c, state) {
   c.fillText(p.name, x, box.top + 28);
   c.font = `12px ${SANS}`;
   const rowsT = [
-    ["mass", massText(p.mass)],
+    ["mass", massText(p.mass, p)],
     ["spin", String(p.spin)],
     ["Q", chargeText(p.Q)],
     ["T₃ (L)", p.family === "higgs" ? "unbroken doublet −1/2" : t3Text(p.T3)],
     ["Y_L", p.family === "higgs" ? "unbroken doublet 1" : frac(p.YL)],
-    ["Y_R", p.family === "higgs" ? "unbroken doublet 1" : frac(p.YR)],
+    ["Y_R", p.kind === "neutrino" ? "none" : p.family === "higgs" ? "unbroken doublet 1" : frac(p.YR)],
     ["colour", p.colour],
     ["B, L", `${frac(p.B)}, ${p.L}`],
   ];
@@ -578,10 +578,25 @@ function drawSandbox(c, state) {
   c.fillText("time →", right - 58, box.top + 34);
   c.fillText("space", left + 8, box.top + 34);
   const skip = frame.drag?.from === "canvas" ? frame.drag.id : null;
+  const seen = new Map();
   for (const link of frame.diagram.links) {
     const A = frame.diagram.placed.find((v) => v.id === link.a);
     const B = frame.diagram.placed.find((v) => v.id === link.b);
     if (!A || !B) continue;
+    const pair = [link.a, link.b].sort().join(":");
+    const n = seen.get(pair) ?? 0;
+    seen.set(pair, n + 1);
+    const bend = n === 0 ? 0 : 18 * (n % 2 === 0 ? 1 : -1);
+    if (bend) {
+      const mx = (A.x + B.x) / 2 - bend * Math.sign(B.y - A.y || 1);
+      const my = (A.y + B.y) / 2 + bend;
+      c.beginPath?.();
+      c.moveTo(A.x, A.y);
+      c.quadraticCurveTo(mx, my, B.x, B.y);
+      c.strokeStyle = theme.ink;
+      c.stroke();
+      continue;
+    }
     if (link.kind === "fermion") {
       const fromOut = legsOf(A, frame.diagram).find((l) => l.id === link.aleg)?.flow === "out" ? A : B;
       const toIn = fromOut === A ? B : A;
@@ -668,15 +683,16 @@ function chart(c, { frame, params, w, h, theme, ox = 0, oy = 0 }) {
   c.fillRect(0, 0, w, h);
   const r = frame.result;
   const loop = ["vacuum", "schwinger", "hgg"].includes(params.process) && params.view === "processes";
-  const againstEnergy = params.view === "processes" && ["hadrons", "hbb"].includes(params.process);
+  const againstEnergy = params.view === "processes" && ["hadrons", "hbb", "mumu"].includes(params.process);
   const series = params.view !== "processes" || againstEnergy ? r.curveS : r.curveA;
   const xName = loop ? "Feynman parameter x"
-    : params.process === "hadrons" ? "√s (GeV)"
+    : params.process === "hadrons" || params.process === "mumu" ? "√s (GeV)"
       : params.process === "hbb" ? "m_H (GeV)"
         : params.view === "processes" && (scatter(params) || params.process === "compton") ? "θ (degrees)"
           : "x";
   const yName = loop ? "integrand"
     : params.process === "hadrons" ? "R"
+      : params.process === "mumu" ? "σ (pb)"
       : params.process === "hbb" ? "Γ (MeV)"
         : "dσ/dΩ (pb/sr)";
   if (!series?.length) {
@@ -703,7 +719,9 @@ function chart(c, { frame, params, w, h, theme, ox = 0, oy = 0 }) {
     left: { at: Y, ticks: even(ymin, ymax), name: yName },
   });
   polyline(c, series.filter((p) => Number.isFinite(p[1])).map(([x, y]) => [X(x), Y(y)]), theme.strong, 1.8);
-  if (params.view === "processes" && scatter(params) && params.process !== "hadrons" && r.theta != null) {
+  if (params.view === "processes" && params.process === "mumu") {
+    polyline(c, [[X(params.energy), y0], [X(params.energy), y0 + ch]], theme.soft, 1, [3, 3]);
+  } else if (params.view === "processes" && scatter(params) && params.process !== "hadrons" && r.theta != null) {
     const th = (r.theta * 180) / PI;
     polyline(c, [[X(th), y0], [X(th), y0 + ch]], theme.soft, 1, [3, 3]);
   }
@@ -800,7 +818,7 @@ export default define({
     chart: canvas(chart, { label: "Angular distribution, R-ratio, or the live Feynman-parameter integrand." }),
   },
   words: [
-    "The Standard Model is a quantum field theory of seventeen particles. A Feynman diagram is a term in the expansion of an amplitude: lines are propagators, and every meeting of lines is a vertex from the Lagrangian.",
+    "The Standard Model is a quantum field theory of seventeen particles. A Feynman diagram is a term in the expansion of an amplitude: internal lines are propagators, external lines are the incoming and outgoing particles, and every meeting of lines is a vertex from the Lagrangian.",
     STORY,
     "Move the energy through the Z pole, open a quark threshold in the R-ratio, or watch the one-loop integrand of vacuum polarisation and of H → γγ. In Sandbox, drag vertices onto spacetime: matching legs snap, forbidden ones bounce, and the drawing is labelled as a schematic of s- or t-like layout.",
   ],
@@ -808,8 +826,8 @@ export default define({
     const { particle, vertex, sector, result, check } = frame;
     if (params.view === "particles") {
       return {
-        story: `${particle.name} has mass ${massText(particle.mass)}, charge ${chargeText(particle.Q)} and spin ${particle.spin}. ${particle.family === "higgs" ? "T₃ = −1/2 and Y = 1 are the quantum numbers of the unbroken Higgs doublet, not of the physical H after breaking." : gellMannNishijima(particle) || particle.family === "gauge" ? "Q = T₃ + Y/2 holds for this field." : ""} The ${sector.name} sector is highlighted.`,
-        figure: [massText(particle.mass), `mass of ${particle.name}`],
+        story: `${particle.name} has mass ${massText(particle.mass, particle)}, charge ${chargeText(particle.Q)} and spin ${particle.spin}. ${particle.family === "higgs" ? "T₃ = −1/2 and Y = 1 are the quantum numbers of the unbroken Higgs doublet, not of the physical H after breaking." : gellMannNishijima(particle) || particle.family === "gauge" ? "Q = T₃ + Y/2 holds for this field." : ""} The ${sector.name} sector is highlighted.`,
+        figure: [massText(particle.mass, particle), `mass of ${particle.name}`],
         key: "Press a particle. Boxes in ink belong to the chosen Lagrangian sector.",
         rows: [
           ["Q, T₃, Y_L", particle.family === "higgs" ? `${chargeText(particle.Q)}, unbroken doublet ${t3Text(particle.T3)}, ${particle.YL}` : `${chargeText(particle.Q)}, ${t3Text(particle.T3)}, ${particle.YL}`],
@@ -859,20 +877,21 @@ export default define({
       story: result.steps?.[0] ?? "",
       figure: fig,
       key: ["vacuum", "schwinger", "hgg"].includes(params.process) ? "The chart is the live Feynman-parameter integrand."
-        : params.process === "hadrons" ? "The chart is the photon-only R-ratio against √s."
+        : params.process === "hadrons" ? "The chart is the γ/Z R-ratio against √s. The photon-only curve stays near 4."
           : params.process === "hbb" ? "The chart is Γ(H → b b̄) against the Higgs mass."
-            : "The chart is dσ/dΩ(θ). The dashed line is the chosen angle.",
+            : params.process === "mumu" ? "The chart is σ against √s, with the Z peak."
+              : "The chart is dσ/dΩ(θ). The dashed line is the chosen angle.",
       rows: (result.steps ?? []).slice(1).map((s, i) => [`Step ${i + 2}`, s]),
     };
   },
   notes: [
     ["What is computed", "The seventeen particles of the Standard Model with PDG 2024 central masses; the interaction vertices of QED, QCD, the electroweak charged and neutral currents, gauge self-couplings, Yukawa couplings and the Higgs potential; and, for a handful of flagship processes, the tree-level or one-loop amplitude, the spin-averaged |M|² in Mandelstam variables, a Gauss–Legendre phase-space integral, and the leftover Feynman-parameter integrals of the one-loop diagrams."],
     ["Units and couplings", `ħ = c = 1 and energies are in GeV. α = 1/137.035999177, α_s(m_Z) = 0.1180, G_F = 1.1663788×10⁻⁵ GeV⁻². The weak angle is the on-shell one, sin²θ_W = 1 − m_W²/m_Z² = ${SW2.toFixed(5)}, with m_W = ${MW} GeV and m_Z = ${MZ} GeV. Cross sections are in picobarn, using (ħc)² = 0.3893793721 GeV² mb.`],
-    ["Feynman rules", "A fermion of charge Q has vertex −i e Q γ^μ. The charged current is left-handed, with CKM mixing for quarks. The Z coupling is −i (g/cos θ_W) γ^μ (g_V − g_A γ⁵) with g_V = T₃/2 − Q sin²θ_W and g_A = T₃/2. Gluon vertices carry T^a or f^{abc}. Higgs couplings are m_f/v, 2 m_W²/v and 2 m_Z²/v."],
-    ["Processes", "e⁺e⁻ → μ⁺μ⁻ includes γ/Z interference and the Z width. The cards show the photon-only cross section, the Z-only cross section, and the coherent total, not positive channel probabilities. Bhabha scattering is s- plus t-channel QED, with the forward peak cut at |cos θ| < 0.95 for the integral. Compton scattering is the Klein–Nishina formula in the electron rest frame. The R-ratio is the photon-only parton model: open quarks with a velocity factor and a 1 + α_s/π correction, not the Z-pole hadronic rate. H → γγ is the one-loop W and fermion amplitude of Djouadi, with the interfering amplitudes shown; H → b b̄ is tree-level. Vacuum polarisation is Peskin’s on-shell Π̂₂(q²). Schwinger’s aₑ is the one-loop vertex, drawn as that loop, whose leftover integral is (α/π) ∫ x dx."],
+    ["Feynman rules", "A fermion of charge Q has vertex −i e Q γ^μ. With D_μ = ∂_μ − i g_s T^a G^a_μ the quark–gluon vertex is +i g_s γ^μ T^a. The charged current is left-handed. The Z coupling uses sin²θ_eff. Higgs couplings are m_f/v, 2 m_W²/v and 2 m_Z²/v."],
+    ["Processes", "e⁺e⁻ → μ⁺μ⁻ includes γ/Z interference and the Z width. The Z coupling uses √2 G_F m_Z² and sin²θ_eff = 0.2315. Photons radiated by the beams are left out. Bhabha scattering has γ and Z in s and t, with the forward peak cut at |cos θ| < 0.95. Compton scattering is the Klein–Nishina formula. The R-ratio sums the γ/Z quark rates over the muon rate, with 1 + α_s/π; the photon-only ratio stays near 4. H → γγ is the one-loop amplitude of Djouadi. H → b b̄ uses m_b(m_H) = 2.8 GeV and a QCD factor 1.24. Vacuum polarisation is Peskin’s Π̂₂(q²). Schwinger’s aₑ is α/(2π)."],
     ["Checks", "Away from the Z, σ(e⁺e⁻ → μ⁺μ⁻) meets 4π α² / 3s. The Z-pole cross section is of order 2 nb. Bhabha at 90° is 2.25 α²/s. Klein–Nishina meets Thomson as k → 0. The H → γγ width is 9.23 keV with W, t and b loops, and the Feynman-parameter form of A_{1/2} matches the analytic loop function. Schwinger’s integral returns α/(2π). Vacuum polarisation meets the Uehling limit −(α/15π) q²/m². Gauge and Yukawa vertices conserve Q, B and L. T₃ is checked only where it is still a charge of the unbroken theory: the physical Higgs is not assigned a conserved T₃."],
     ["Sandbox", "Drag a listed vertex from the tray onto spacetime, with time to the right. A compatible free leg snaps and draws the propagator; an incompatible one bounces off with the reason, such as a photon beside a gluon or a quark line beside a lepton. Each leg joins at most one propagator. Two QED vertices side by side or stacked are labelled as a drawing schematic of s-like or t-like layout; a Mandelstam channel needs assigned external momenta. The readout counts every open leg, loops by L = I − V + C, the coupling order, and the symbolic amplitude."],
-    ["Where it stops being right", "Tree-level amplitudes, plus one-loop QED vacuum polarisation, the Schwinger vertex, and the leading H → γγ loops. No parton showers, no hadronisation, no neutrino masses, no CKM in the plotted rates except as a vertex factor, no two-loop running of α, and no electroweak radiative corrections beyond the Z width in the propagator. Quark masses are PDG values and are not run to the Higgs scale, so Γ(H → b b̄) is larger than the Standard Model width that uses m_b(m_H). The R-ratio is not a substitute for a hadronic cross-section measurement near resonances. The sandbox checks listed Standard Model couplings and fermion flow; it does not evaluate the assembled amplitude as a number."],
+    ["Where it stops being right", "Tree-level amplitudes, plus one-loop QED vacuum polarisation, the Schwinger vertex, and the leading H → γγ loops. No parton showers, no hadronisation, no neutrino masses, and no photons radiated by the beams. The R-ratio leaves out the resonances below 3 GeV. The sandbox checks listed couplings, W charge and fermion flow; it does not evaluate the assembled amplitude as a number. W and Z propagators are written in Feynman gauge."],
     ["Where to read more", "Particle Data Group, Review of Particle Physics (2024). M. E. Peskin and D. V. Schroeder, An Introduction to Quantum Field Theory. A. Djouadi, Physics Reports 457, 1 (2008), for H → γγ."],
   ],
   buttons: [

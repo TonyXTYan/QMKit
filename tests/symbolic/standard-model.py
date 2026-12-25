@@ -94,13 +94,14 @@ check("a tree of V vertices has L = 0, and one extra line on a connected diagram
 
 # 9. THE LAB'S OWN NUMBERS ---------------------------------------------------------------------------------------------------------
 js = r"""
-import { ALPHA, dsigBhabha, dsigMuMuQED, sigmaKleinNishina, sigmaMuMuQED, schwingerAe, schwingerExact, thomson, piUehling, piHatReal }
+import { ALPHA, dsigBhabha, dsigBhabhaQED, dsigMuMuQED, sigmaKleinNishina, sigmaMuMuQED, schwingerAe, schwingerExact, thomson, piUehling, piHatReal }
   from "./demos/parts/qft.js";
 const s = 1000;
 const out = {
   qed: sigmaMuMuQED(s, 0),
   qedClosed: (4 * Math.PI * ALPHA * ALPHA) / (3 * s) * 0.3893793721e9,
-  bhabha: dsigBhabha(s, Math.PI / 2),
+  bhabha: dsigBhabhaQED(s, Math.PI / 2),
+  bhabhaEW: dsigBhabha(s, Math.PI / 2),
   bhabhaClosed: 2.25 * ALPHA * ALPHA / s * 0.3893793721e9,
   thomson: thomson(),
   kn: sigmaKleinNishina(1e-6),
@@ -115,6 +116,7 @@ raw = subprocess.check_output(["node", "--input-type=module", "-e", js], cwd=roo
 got = json.loads(raw)
 assert abs(got["qed"] / got["qedClosed"] - 1) < 1e-12, got
 assert abs(got["bhabha"] / got["bhabhaClosed"] - 1) < 1e-12, got
+assert abs(got["bhabhaEW"] / got["bhabhaClosed"] - 1) < 0.08, got
 assert abs(got["kn"] / got["thomson"] - 1) < 0.01, got
 assert abs(got["schwinger"] / got["schwingerExact"] - 1) < 1e-12, got
 assert abs(got["pi"] / got["uehling"] - 1) < 0.02, got

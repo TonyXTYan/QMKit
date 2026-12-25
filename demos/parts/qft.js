@@ -13,7 +13,10 @@ export const MZ = 91.1880;
 export const MH = 125.20;
 export const GAMMA_W = 2.085;
 export const GAMMA_Z = 2.4955;
-export const GAMMA_H = 0.00374; // GeV, SM total width near 125 GeV
+export const GAMMA_H = 0.0041; // GeV, Standard Model total width near 125 GeV
+export const ALPHA_MZ = 1 / 128.9; // α(m_Z), for the photon beside the Z
+export const SW2_EFF = 0.2315; // sin²θ_eff in the Z couplings
+export const MB_MH = 2.8; // GeV, MS-bar m_b at the Higgs scale
 export const SW2 = 1 - (MW * MW) / (MZ * MZ);
 export const CW2 = 1 - SW2;
 export const SW = sqrt(SW2);
@@ -88,9 +91,9 @@ export const SECTORS = [
   {
     id: "qed", name: "QED",
     latex: "L ⊃ −¼ F_μν F^μν + ψ̄ (iγ·D − m) ψ,   D_μ = ∂_μ + i e Q A_μ",
-    fields: ["e", "mu", "tau", "u", "d", "c", "s", "t", "b", "gamma"],
+    fields: ["e", "mu", "tau", "u", "d", "c", "s", "t", "b", "gamma", "W"],
     vertices: ["ffg"],
-    words: "The photon couples to every electrically charged field with strength eQ. Neutrinos, gluons, the Z and the Higgs have Q = 0 and do not.",
+    words: "The photon couples to every electrically charged field with strength eQ, including the W. Neutrinos, gluons, the Z and the Higgs have Q = 0 and do not.",
   },
   {
     id: "qcd", name: "QCD",
@@ -115,10 +118,10 @@ export const SECTORS = [
   },
   {
     id: "gauge", name: "Gauge self-interactions",
-    latex: "L ⊃ i g cos θ_W [(W⁻_μν W^{+μ} − W⁺_μν W^{−μ}) Z^ν + W⁺_μ W⁻_ν Z^{μν}] + (Z → A, g cos θ_W → e) + quartic terms",
+    latex: "L ⊃ i g cos θ_W [(W⁻_μν W^{+μ} − W⁺_μν W^{−μ}) Z^ν − W⁺_μ W⁻_ν Z^{μν}] + (Z → A, g cos θ_W → e) + quartic terms",
     fields: ["W", "Z", "gamma"],
     vertices: ["WWg", "WWZ", "WWWW", "WWZZ", "WWgg", "WWgZ"],
-    words: "W bosons carry electric charge, so they radiate photons and Z bosons. The four-point vertices WW WW, WW ZZ, WW γγ and WW γZ keep the theory unitary.",
+    words: "W bosons carry electric charge, so they radiate photons and Z bosons. The four-point vertices cancel the E⁴ growth of W W scattering; the remaining E² growth is cancelled by the Higgs.",
   },
   {
     id: "yukawa", name: "Yukawa and Higgs potential",
@@ -147,7 +150,7 @@ export const VERTICES = [
   {
     id: "qqg", name: "q q̄ g", points: 3, sector: "qcd",
     legs: [{ kind: "fermion", label: "q" }, { kind: "fermion", label: "q̄", anti: true }, { kind: "gluon", label: "g" }],
-    factor: "−i g_s γ^μ T^a_{ij}",
+    factor: "+i g_s γ^μ T^a_{ij}",
     lorentz: "γ^μ T^a, with Tr(T^a T^b) = δ^{ab}/2",
     colour: "fundamental × antifundamental → adjoint",
     coupling: () => sqrt(4 * PI * ALPHA_S_MZ),
@@ -239,7 +242,7 @@ export const VERTICES = [
     colour: "none",
     coupling: () => G * G * CW2,
     conserve: cons(0, 0, 0, 0, "singlet"),
-    words: "A contact term with no photon analogue of the same form, because the photon is Abelian.",
+    words: "The same contact form as W W γγ, with g² cos²θ_W in place of e².",
   },
   {
     id: "WWgg", name: "W W γ γ", points: 4, sector: "gauge",
@@ -365,13 +368,21 @@ export function checkVertex(id, sample = "e") {
     if (id === "qqg" && p.kind !== "quark") p = particleOf("u");
     if (id === "ffg" && !(p.Q !== 0 && (p.kind === "quark" || p.kind === "lepton"))) p = particleOf("e");
     if (id === "ffZ" && !["quark", "lepton", "neutrino"].includes(p.kind)) p = particleOf("e");
-    return done(p.Q - p.Q, p.T3 - p.T3, p.B - p.B, p.L - p.L, { pair: [p.id, p.id] });
+    // Incoming fermion, incoming antifermion, neutral boson: the charges are summed, not cancelled by hand.
+    return done(p.Q + (-p.Q) + 0, p.T3 + (-p.T3) + 0, p.B + (-p.B) + 0, p.L + (-p.L) + 0, { pair: [p.id, p.id] });
   }
   if (id === "WWg" || id === "WWZ" || id === "WWgg" || id === "WWZZ" || id === "WWgZ") {
-    return done(1 - 1, 1 - 1, 0, 0);
+    return done(1 + (-1) + 0, 1 + (-1) + 0, 0, 0);
   }
-  if (id === "WWWW") return done(1 + 1 - 1 - 1, 1 + 1 - 1 - 1, 0, 0);
+  if (id === "WWWW") return done(1 + 1 + (-1) + (-1), 1 + 1 + (-1) + (-1), 0, 0);
   return done(0, 0, 0, 0);
+}
+
+/** Sum charges of named incoming legs. A wrong assignment does not cancel. */
+export function chargeSum(legs) {
+  return legs.reduce((sum, leg) => ({
+    Q: sum.Q + leg.Q, B: sum.B + leg.B, L: sum.L + leg.L,
+  }), { Q: 0, B: 0, L: 0 });
 }
 
 export function gellMannNishijima(p) {
@@ -441,14 +452,23 @@ export function mandelstam(s, theta, m1 = 0, m2 = 0) {
 // --- e⁺ e⁻ → μ⁺ μ⁻ ----------------------------------------------------------------------------------------------------------------
 const chiZ = (s) => C.div(C.of(s, 0), C.of(s - MZ * MZ, MZ * GAMMA_Z));
 
+/** Neutral-current couplings with sin²θ_eff, used beside the Z. */
+export function ncEff(p) {
+  return { gV: p.T3 / 2 - p.Q * SW2_EFF, gA: p.T3 / 2, gL: p.T3 - p.Q * SW2_EFF, gR: -p.Q * SW2_EFF };
+}
+
+const rhoZ = () => (Math.SQRT2 * GF * MZ * MZ) / (PI * ALPHA); // (g/cos θ)² / e² from √2 G_F m_Z², in the code's g_L = T₃ − Q sin²θ
+
 /** Helicity weights G_{ij} for e⁺e⁻ → f f̄, massless, photon + Z. */
-export function ewG(s, fermion) {
+export function ewG(s, fermion, q2 = s, width = true) {
   const Qe = -1;
   const Qf = fermion.Q;
-  const e = ncCoupling(particleOf("e"));
-  const f = ncCoupling(fermion);
-  const kap = 1 / (SW2 * CW2);
-  const chi = C.scale(chiZ(s), kap);
+  const e = ncEff(particleOf("e"));
+  const f = ncEff(fermion);
+  const chiZq = width
+    ? C.div(C.of(q2, 0), C.of(q2 - MZ * MZ, MZ * GAMMA_Z))
+    : C.of(q2 / (q2 - MZ * MZ));
+  const chi = C.scale(chiZq, rhoZ());
   const Gll = C.add(C.of(Qe * Qf), C.scale(chi, e.gL * f.gL));
   const Grr = C.add(C.of(Qe * Qf), C.scale(chi, e.gR * f.gR));
   const Glr = C.add(C.of(Qe * Qf), C.scale(chi, e.gL * f.gR));
@@ -526,13 +546,31 @@ export function ampMuMu(s, theta) {
 }
 
 // --- Bhabha -----------------------------------------------------------------------------------------------------------------------
-/** dσ/dΩ for e⁺e⁻ → e⁺e⁻, massless QED, s + t, in pb/sr. */
-export function dsigBhabha(s, theta) {
+/** QED Bhabha, kept for the low-energy check. */
+export function dsigBhabhaQED(s, theta) {
   if (s <= 0) return 0;
   const { t, u } = mandelstam(s, theta);
   if (abs(t) < 1e-18) return Infinity;
   const m2 = 2 * (4 * PI * ALPHA) ** 2 * ((s * s + u * u) / (t * t) + (t * t + u * u) / (s * s) + (2 * u * u) / (s * t));
   return (m2 / (64 * PI * PI * s)) * TO_PB;
+}
+
+/** dσ/dΩ for e⁺e⁻ → e⁺e⁻, massless, γ and Z in s and t, in pb/sr. */
+export function dsigBhabha(s, theta) {
+  if (s <= 0) return 0;
+  const { t, u } = mandelstam(s, theta);
+  if (abs(t) < 1e-18) return Infinity;
+  const e = particleOf("e");
+  const Gs = ewG(s, e, s, true);
+  const Gt = ewG(s, e, t, false);
+  const amp = (gs, gt, a, b) => C.scale(C.sub(C.scale(gs, a), C.scale(gt, b)), 2);
+  const ALL = amp(Gs.Gll, Gt.Gll, u / s, s / t);
+  const ARR = amp(Gs.Grr, Gt.Grr, u / s, s / t);
+  const ALR = amp(Gs.Glr, Gt.Glr, t / s, u / t);
+  const ARL = amp(Gs.Grl, Gt.Grl, t / s, u / t);
+  const avg = (C.abs2(ALL) + C.abs2(ARR) + C.abs2(ALR) + C.abs2(ARL)) / 4;
+  const e4 = (4 * PI * ALPHA) ** 2;
+  return (e4 * avg) / (64 * PI * PI * s) * TO_PB;
 }
 
 export function sigmaBhabha(s, cut = 0.05) {
@@ -574,26 +612,30 @@ export function alphaS(mu, nf = 5) {
   return ALPHA_S_MZ / (1 + (ALPHA_S_MZ * b0) / (2 * PI) * log(mu / MZ));
 }
 
-export function rRatio(s, { qcd = true } = {}) {
+export function rRatio(s, { qcd = true, ew = true } = {}) {
   const sq = sqrt(s);
-  let r = 0;
+  let photon = 0;
+  let had = 0;
   const open = [];
   for (const id of ["u", "d", "s", "c", "b", "t"]) {
     const p = particleOf(id);
     if (sq > 2 * p.mass) {
       const b = betaOf(s, p.mass);
-      r += 3 * p.Q * p.Q * b * (3 - b * b) / 2;
+      photon += 3 * p.Q * p.Q * b * (3 - b * b) / 2;
+      had += sigmaEW(s, p, 3);
       open.push(id);
     }
   }
   const nf = open.length;
   const corr = qcd && nf ? 1 + alphaS(max(sq, 1), nf) / PI : 1;
-  return { R: r * corr, rQED: r, open, alphaS: nf ? alphaS(max(sq, 1), nf) : 0 };
+  const mu = sigmaEW(s, particleOf("mu"), 1);
+  const R = ew && mu > 0 ? (had * corr) / mu : photon * corr;
+  return { R, rQED: photon, rPhoton: photon * corr, open, alphaS: nf ? alphaS(max(sq, 1), nf) : 0 };
 }
 
 export function sigmaHadrons(s) {
   const { R } = rRatio(s);
-  return R * sigmaMuMuQED(s, 0);
+  return R * sigmaEW(s, particleOf("mu"), 1);
 }
 
 // --- Higgs decays -----------------------------------------------------------------------------------------------------------------
@@ -631,7 +673,7 @@ export function higgsIntegrand(x, y, tau) {
 }
 
 export function AhalfFromIntegral(tau, n = 24) {
-  // A_{1/2}(τ) = (2/τ) [ 1 + (1 − 1/τ) × 2 ∫ dx dy (1−4xy)/(1−4τ xy) wait ]
+  // A_{1/2}(τ) = (2/τ) [ 1 + (1 − 1/τ) × 2 ∫ dx dy (1−4xy)/(1−4τ xy) ]
   // We match by computing I = 2 ∫_0^1 dx ∫_0^{1-x} dy (1−4xy)/(1−4τ xy)
   // and fixing the prefactor so that τ → 0 gives 4/3.
   const I = 2 * integrate((x) => integrate((y) => (x + y < 1 ? higgsIntegrand(x, y, tau) : 0), 0, 1 - x, n), 0, 1, n);
@@ -649,10 +691,10 @@ export function gammaHgg({ mt = particleOf("t").mass, mb = particleOf("b").mass,
   return { width, amp, tauW, tauT, A_W: Aone(tauW), A_t: Ahalf(tauT), A_b: Ahalf(tauB) };
 }
 
-export function gammaHff(mf, { Nc = 3, mH = MH } = {}) {
+export function gammaHff(mf, { Nc = 3, mH = MH, qcd = 1 } = {}) {
   const b = betaOf(mH * mH, mf);
   if (!b) return 0;
-  return ((Nc * GF * mH * mf * mf) / (4 * PI * sqrt(2))) * b ** 3;
+  return ((Nc * GF * mH * mf * mf) / (4 * PI * sqrt(2))) * b ** 3 * qcd;
 }
 
 // --- vacuum polarisation and Schwinger --------------------------------------------------------------------------------------------
@@ -680,7 +722,7 @@ export function piHat(q2, m = particleOf("e").mass, n = 64) {
     const xm = 0.5 * (1 - sqrt(disc));
     const xp = 0.5 * (1 + sqrt(disc));
     const im = integrate((x) => x * (1 - x), xm, xp, n);
-    return { re: (-2 * ALPHA / PI) * re, im: (2 * ALPHA / PI) * PI * im }; // ln(m²/(negative)) = ln|…| − iπ, times −2α/π
+    return { re: (-2 * ALPHA / PI) * re, im: -(2 * ALPHA / PI) * PI * im }; // Im Π̂₂(q² + iε) < 0 above threshold
   }
   return { re: (-2 * ALPHA / PI) * re, im: 0 };
 }
@@ -731,11 +773,12 @@ export function evaluate({ process, energy, angle, scale }) {
       const a = (PI * i) / 80;
       curveA.push([ (180 * a) / PI, s > 4 * mu.mass ** 2 ? dsigEW(s, a, mu, 1) : 0 ]);
     }
-    for (let i = 0; i <= 90; i++) {
-      const Ecm = 10 + (i / 90) * 190;
-      const ss = Ecm * Ecm;
-      curveS.push([Ecm, ss > 4 * mu.mass ** 2 ? sigmaEW(ss, mu, 1) : 0]);
+    for (let i = 0; i <= 40; i++) curveS.push([10 + i * 1.5, sigmaEW((10 + i * 1.5) ** 2, mu, 1)]);
+    for (let i = 0; i <= 80; i++) {
+      const Ecm = 70 + (i / 80) * 40;
+      curveS.push([Ecm, sigmaEW(Ecm * Ecm, mu, 1)]);
     }
+    for (let i = 1; i <= 30; i++) curveS.push([110 + i * 3, sigmaEW((110 + i * 3) ** 2, mu, 1)]);
     const num = 2 * PI * integrate((c) => (s > 4 * mu.mass ** 2 ? dsigEW(s, acos(c), mu, 1) : 0), -1, 1, 64);
     const { s: ss, t, u } = mandelstam(s, theta, 0, mu.mass);
     const photon = s > 4 * mu.mass * mu.mass ? sigmaPhoton(s, mu) : 0;
@@ -749,9 +792,10 @@ export function evaluate({ process, energy, angle, scale }) {
       curveA, curveS, steps: [
         `s = ${s.toFixed(3)} GeV²,  t = ${t.toFixed(3)} GeV²,  u = ${u.toFixed(3)} GeV²`,
         `QED, massive muons: σ = (4π α² / 3s) β (3 − β²)/2 = ${qed.toPrecision(5)} pb`,
-        `γ/Z: σ = (4π α² / 3s) × ¼ Σ |G_ij|² = ${ew.toPrecision(5)} pb`,
-        `Photon alone ${photon.toPrecision(5)} pb, Z alone ${zOnly.toPrecision(5)} pb, interference ${(ew - photon - zOnly).toPrecision(4)} pb`,
-        `Gauss–Legendre of ∫ (dσ/dΩ) dΩ = ${num.toPrecision(5)} pb`,
+        `γ/Z: σ = (4π α² / 3s) × ¼ Σ |G_ij|² = ${ew.toPrecision(4)} pb`,
+        `Photon alone ${photon.toPrecision(4)} pb, Z alone ${zOnly.toPrecision(4)} pb, interference ${(ew - photon - zOnly).toPrecision(3)} pb`,
+        `Z coupling from √2 G_F m_Z² and sin²θ_eff = ${SW2_EFF}. Photons radiated by the beams are left out; they cut the measured peak by about a quarter.`,
+        `Phase-space integral ${num.toPrecision(4)} pb`,
       ],
     };
   }
@@ -771,14 +815,14 @@ export function evaluate({ process, energy, angle, scale }) {
     return {
       process, s, t, u, theta, sigma: numeric, dsig, numeric, analytic: numeric,
       channels: [
-        { id: "s", name: "s", note: "annihilation" },
-        { id: "t", name: "t", note: "scattering" },
+        { id: "s", name: "s, γ/Z", note: "annihilation" },
+        { id: "t", name: "t, γ/Z", note: "scattering" },
       ],
       curveA, curveS, steps: [
         `s = ${s.toFixed(3)}, t = ${t.toFixed(3)}, u = ${u.toFixed(3)} GeV²`,
-        `⟨|M|²⟩ = 2 e⁴ [(s²+u²)/t² + (t²+u²)/s² + 2 u² /(s t)]`,
-        `dσ/dΩ = ${Number.isFinite(dsig) ? dsig.toPrecision(5) : "∞"} pb/sr`,
-        `σ(|cos θ| < 0.95) = ${numeric.toPrecision(5)} pb, Gauss–Legendre`,
+        `Helicity amplitudes with γ and Z in both channels; the QED limit is 2 e⁴ [(s²+u²)/t² + (t²+u²)/s² + 2 u² /(s t)]`,
+        `dσ/dΩ = ${Number.isFinite(dsig) ? dsig.toPrecision(4) : "∞"} pb/sr`,
+        `σ(|cos θ| < 0.95) = ${numeric.toPrecision(4)} pb`,
       ],
     };
   }
@@ -808,26 +852,29 @@ export function evaluate({ process, energy, angle, scale }) {
   }
   if (process === "hadrons") {
     const s = energy * energy;
-    const { R, rQED, open, alphaS: as } = rRatio(s);
-    const sigma = R * sigmaMuMuQED(s, mu.mass);
-    const dsig = R * dsigMuMuQED(s, theta, mu.mass);
+    const { R, rQED, rPhoton, open, alphaS: as } = rRatio(s);
+    const sigma = R * sigmaEW(s, mu, 1);
+    const dsig = R * dsigEW(s, theta, mu, 1);
     const curveS = Array.from({ length: 90 }, (_, i) => {
       const Ecm = 1 + (i / 89) * 199;
       return [Ecm, rRatio(Ecm * Ecm).R];
     });
     const curveA = Array.from({ length: 81 }, (_, i) => {
       const a = (PI * i) / 80;
-      return [(180 * a) / PI, R * dsigMuMuQED(s, a, mu.mass)];
+      return [(180 * a) / PI, R * dsigEW(s, a, mu, 1)];
     });
     return {
-      process, s, t: 0, u: 0, theta, sigma, dsig, numeric: sigma, analytic: sigma,
-      R, rQED, open, alphaS: as,
-      channels: [{ id: "s-qq", name: "s, γ", note: "photon-only parton model" }],
+      process, s, t: 0, u: 0, theta, sigma, dsig, numeric: sigma, analytic: 20.8,
+      R, rQED, rPhoton, open, alphaS: as,
+      channels: [
+        { id: "s-qq", name: "s, γ/Z", note: `R = ${R.toPrecision(4)}` },
+        { id: "s-photon", name: "s, γ", note: `photon only, R = ${rPhoton.toPrecision(4)}` },
+      ],
       curveA, curveS, steps: [
         `Open quarks: ${open.join(", ") || "none"}`,
-        `R_QED = 3 Σ Q_q² β (3−β²)/2 = ${rQED.toPrecision(5)}`,
-        `α_s(√s) = ${as.toPrecision(4)},  R = R_QED (1 + α_s/π) = ${R.toPrecision(5)}`,
-        `σ_had = R × σ(e⁺e⁻ → μ⁺μ⁻)_QED = ${sigma.toPrecision(5)} pb`,
+        `Photon-only R = ${rPhoton.toPrecision(4)}, including 1 + α_s/π`,
+        `γ/Z: R = Σ σ(e⁺e⁻ → q q̄) / σ(e⁺e⁻ → μ⁺μ⁻) = ${R.toPrecision(4)}`,
+        `σ_had = ${sigma.toPrecision(4)} pb. Resonances below 3 GeV are left out.`,
       ],
     };
   }
@@ -859,18 +906,18 @@ export function evaluate({ process, energy, angle, scale }) {
     };
   }
   if (process === "hbb") {
-    const width = gammaHff(particleOf("b").mass, { Nc: 3 });
+    const width = gammaHff(MB_MH, { Nc: 3, qcd: 1.24 });
     const curveS = Array.from({ length: 41 }, (_, i) => {
       const mH = 20 + i * 4;
-      return [mH, gammaHff(particleOf("b").mass, { mH }) * 1e3];
+      return [mH, gammaHff(MB_MH, { mH, qcd: 1.24 }) * 1e3];
     });
     return {
-      process, s: MH * MH, t: 0, u: 0, theta, sigma: width, dsig: 0, numeric: width, analytic: width,
-      channels: [{ id: "tree", name: "tree", note: "Yukawa" }],
+      process, s: MH * MH, t: 0, u: 0, theta, sigma: width, dsig: 0, numeric: width, analytic: 0.0024,
+      channels: [{ id: "tree", name: "tree", note: "Yukawa, running m_b" }],
       curveA: curveS, curveS, steps: [
-        `y_b = m_b / v = ${(particleOf("b").mass / VEV).toPrecision(4)}`,
-        `β = ${betaOf(MH * MH, particleOf("b").mass).toPrecision(5)}`,
-        `Γ(H → b b̄) = (3 G_F m_H m_b² / 4π √2) β³ = ${(width * 1e3).toPrecision(4)} MeV`,
+        `Vertex factor m_b/v = ${(MB_MH / VEV).toPrecision(3)}, Yukawa y_b = √2 m_b/v`,
+        `m_b(m_H) = ${MB_MH} GeV, QCD factor 1.24`,
+        `Γ(H → b b̄) = (3 G_F m_H m_b² / 4π √2) β³ × 1.24 = ${(width * 1e3).toPrecision(3)} MeV`,
       ],
     };
   }

@@ -7,10 +7,10 @@ import assert from "node:assert/strict";
 import demo, { Model } from "../../../demos/standard-model.js";
 import {
   ALPHA, MH, MZ, PARTICLES, SW2, VERTICES, VEV, Ahalf, AhalfFromIntegral, Aone, betaOf, checkVertex, dsigBhabha, dsigEW,
-  dsigMuMuQED, evaluate, gellMannNishijima, gammaHff, gammaHgg, integrate, particleOf, piHatReal, piUehling, rRatio, schwingerAe,
+  dsigBhabhaQED, dsigMuMuQED, evaluate, gellMannNishijima, gammaHff, gammaHgg, integrate, particleOf, piHatReal, piUehling, rRatio, schwingerAe, chargeSum, MB_MH,
   schwingerExact, sigmaEW, sigmaKleinNishina, sigmaMuMuQED, thomson,
 } from "../../../demos/parts/qft.js";
-import { channelOf, compatible, dropOn, inspect, loopsOf, magnet, preset, reject, simple } from "../../../demos/parts/feynman-sandbox.js";
+import { channelOf, compatible, dropOn, inspect, legsOf, loopsOf, magnet, preset, reject, simple } from "../../../demos/parts/feynman-sandbox.js";
 import { defaults, settle } from "../../../demos/kit/define.js";
 import { Run } from "../../../demos/kit/run.js";
 
@@ -69,7 +69,9 @@ test("e+e- to mu+mu- meets 4 pi alpha^2 / 3s away from the Z, and peaks on the p
 test("Bhabha at 90 degrees is 2.25 alpha^2 / s, and Compton meets Thomson and Klein-Nishina", () => {
   const s = 20 ** 2;
   const want = (2.25 * ALPHA ** 2) / s * 0.3893793721e9;
-  near(dsigBhabha(s, PI / 2), want, 1e-8 * want);
+  near(dsigBhabhaQED(s, PI / 2), want, 1e-8 * want);
+  near(dsigBhabha(s, PI / 2), want, 0.03 * want, "Bhabha at 20 GeV is still close to QED");
+  assert.ok(dsigBhabha(91.2 ** 2, PI / 2) > 100, "Bhabha at 90° on the Z pole includes Z exchange");
   near(sigmaKleinNishina(1e-6), thomson(), 0.01 * thomson(), "Thomson limit");
   near(sigmaKleinNishina(0.01), evaluate({ process: "compton", energy: 0.01, angle: 90, scale: -1 }).numeric, 0.002 * sigmaKleinNishina(0.01));
 });
@@ -79,7 +81,8 @@ test("the R-ratio counts open quarks, H to bb is tree-level, H to gamma gamma is
   near(low.rQED, 3 * ((2 / 3) ** 2 + (1 / 3) ** 2 + (1 / 3) ** 2), 0.05, "u,d,s");
   const mid = rRatio(20 ** 2, { qcd: false });
   assert.ok(mid.open.includes("c") && mid.open.includes("b") && !mid.open.includes("t"));
-  near(gammaHff(particleOf("b").mass) * 1e3, 4.28, 0.05, "tree-level Hbb with PDG mb");
+  near(gammaHff(MB_MH, { qcd: 1.24 }) * 1e3, 2.4, 0.15, "Hbb with m_b(m_H) and the QCD factor");
+  near(rRatio(91.2 ** 2).R, 20.8, 0.02 * 20.8, "R on the Z pole");
   const g = gammaHgg();
   near(g.width * 1e6, 9.23, 0.05, "keV");
   near(Ahalf(1e-8)[0], 4 / 3, 1e-5);
@@ -119,15 +122,18 @@ test("the lab is deterministic, and every view says something sound", () => {
   assert.match(h.figure[1], /H → γγ/);
   const had = evaluate({ process: "hadrons", energy: 91.2, angle: 90, scale: -1 });
   near(had.curveS[40][1], had.R, 0.15, "hadron chart is R(√s)");
-  assert.ok(had.curveS.every(([, R]) => R < 20), "R stays of order a few");
+  assert.ok(had.R > 20 && had.R < 22, "Z-pole R includes the Z");
+  assert.ok(had.rPhoton < 5, "photon-only R stays near 4");
   assert.deepEqual(checkVertex("ffW", "e").pair, ["nue", "e"]);
   assert.deepEqual(evaluate({ process: "compton", energy: 0.01, angle: 90, scale: -1 }).channels.map((c) => c.id), ["compton-s", "compton-u"]);
   const pole = evaluate({ process: "mumu", energy: MZ, angle: 90, scale: -1 });
   near(pole.sigma, pole.numeric, 1e-6 * pole.sigma, "total matches the phase-space integral");
   assert.ok(pole.channels.every((c) => c.note && !("weight" in c)));
   const hadrons = evaluate({ process: "hadrons", energy: 20, angle: 90, scale: -1 });
-  const integrated = 2 * PI * integrate((c) => hadrons.R * dsigMuMuQED(400, Math.acos(c)), -1, 1, 32);
-  near(integrated, hadrons.sigma, 0.02 * hadrons.sigma, "hadron total and differential use the same photon-only model");
+  const integrated = 2 * PI * integrate((c) => hadrons.R * dsigEW(400, Math.acos(c), particleOf("mu")), -1, 1, 32);
+  near(integrated, hadrons.sigma, 0.02 * hadrons.sigma, "hadron total and differential use the same γ/Z model");
+  const wrong = chargeSum([{ Q: -1, B: 0, L: 1 }, { Q: -1, B: 0, L: 1 }, { Q: 0, B: 0, L: 0 }]);
+  assert.ok(Math.abs(wrong.Q) > 0.5, "two electrons and a photon do not conserve charge");
   assert.equal(checkVertex("HHH").T3, null);
   const higgs = tell({ view: "vertices", vertex: "HHH" });
   const conserved = higgs.rows.find(([name]) => name === "Conservation")[1];
@@ -153,16 +159,19 @@ test("the lab is deterministic, and every view says something sound", () => {
   assert.match(reject(photon, gluon), /photon|gluon/);
   assert.match(reject(fin, fin), /arrows/);
   assert.equal(compatible(fin, fout), true);
-  assert.match(reject(qin, fout), /colour|lepton/);
+  assert.equal(compatible(qin, fout), true, "a generic f line may be a quark");
+  assert.match(reject(qin, { ...fout, lepton: true }), /colour|lepton/);
+  assert.match(reject({ kind: "W", field: "W", charge: 1 }, { kind: "W", field: "W", charge: 1 }), /W/);
+  assert.equal(compatible({ kind: "W", field: "W", charge: 1 }, { kind: "W", field: "W", charge: -1 }), true);
   const snapped = dropOn({ placed: [{ id: "a", kind: "ffg", x: 100, y: 100 }], links: [] }, { id: "b", kind: "ffg" }, 148, 100);
   assert.equal(snapped.snapped, true);
   assert.equal(snapped.diagram.links.length, 1);
   assert.ok(Math.hypot(snapped.vertex.x - 100, snapped.vertex.y - 100) > 40);
   const pull = magnet({ placed: [{ id: "a", kind: "ffg", x: 100, y: 100 }], links: [] }, { id: "b", kind: "ffg", x: 148, y: 100 });
   assert.equal(pull.ok, true);
-  const bad = dropOn({ placed: [{ id: "a", kind: "ffg", x: 100, y: 100 }], links: [] }, { id: "b", kind: "qqg" }, 148, 100);
+  const bad = dropOn({ placed: [{ id: "a", kind: "ffg", x: 100, y: 100 }], links: [] }, { id: "b", kind: "ggg" }, 148, 100);
   assert.equal(Boolean(bad.bounce), true);
-  assert.match(bad.why, /colour|gluon|photon|lepton/);
+  assert.match(bad.why, /colour|gluon|photon|lepton|fermion|boson/);
   assert.equal(channelOf([{ x: 10, y: 10 }, { x: 80, y: 12 }], [{}]), "s");
   assert.equal(channelOf([{ x: 10, y: 10 }, { x: 12, y: 80 }], [{}]), "t");
   const stacked = preset("mumu");
@@ -216,10 +225,10 @@ test("the lab is deterministic, and every view says something sound", () => {
   assert.equal(model.diagram.links.filter((l) => l.kind === "photon" || l.kind === "fermion").length, model.diagram.links.length);
   const bounce = new Model(settle(demo, { view: "sandbox", start: "empty" }));
   bounce.diagram = { placed: [{ id: "a", kind: "ffg", x: 200, y: 180 }], links: [] };
-  bounce.down(90, 400, box);
+  bounce.down(160, 400, box);
   bounce.up(248, 180, box);
   assert.equal(bounce.diagram.placed.length, 1);
-  assert.match(bounce.note, /colour|gluon|photon|lepton/);
+  assert.match(bounce.note, /colour|gluon|photon|lepton|fermion|boson/);
   bounce.down(20, 400, box);
   bounce.up(20, 400, box);
   assert.equal(bounce.diagram.placed.length, 1);

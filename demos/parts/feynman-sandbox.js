@@ -46,12 +46,12 @@ const OPEN = {
 
 export const TRAY = [
   { id: "ffg", name: "f f̄ γ", legs: FERMION.ffg, coupling: "e", factor: "−i e Q γ^μ", Q: 0, T3: 0, B: 0, L: 0, colour: "singlet" },
-  { id: "qqg", name: "q q̄ g", legs: FERMION.qqg, coupling: "gs", factor: "−i g_s γ^μ T^a", Q: 0, T3: 0, B: 0, L: 0, colour: "octet" },
+  { id: "qqg", name: "q q̄ g", legs: FERMION.qqg, coupling: "gs", factor: "+i g_s γ^μ T^a", Q: 0, T3: 0, B: 0, L: 0, colour: "octet" },
   { id: "ggg", name: "g g g", legs: [0, 1, 2].map((i) => ({ id: `g${i}`, kind: "gluon", field: "g" })), coupling: "gs", factor: "g_s f^{abc}", Q: 0, T3: 0, B: 0, L: 0, colour: "singlet" },
   { id: "ffW", name: "f f̄′ W", legs: FERMION.ffW, coupling: "g", factor: "−i (g/√2) γ^μ P_L", Q: 0, T3: 0, B: 0, L: 0, colour: "singlet" },
   { id: "ffZ", name: "f f̄ Z", legs: FERMION.ffZ, coupling: "g", factor: "−i (g/c_W) γ^μ (g_V − g_A γ⁵)", Q: 0, T3: 0, B: 0, L: 0, colour: "singlet" },
   { id: "ffH", name: "f f̄ H", legs: FERMION.ffH, coupling: "y", factor: "−i m_f / v", Q: 0, T3: null, B: 0, L: 0, colour: "singlet" },
-  { id: "WWH", name: "W W H", legs: [{ id: "wp", kind: "W", field: "W" }, { id: "wm", kind: "W", field: "W" }, { id: "h", kind: "higgs", field: "H" }], coupling: "v", factor: "2 i m_W² / v", Q: 0, T3: null, B: 0, L: 0, colour: "singlet" },
+  { id: "WWH", name: "W W H", legs: [{ id: "wp", kind: "W", field: "W", charge: 1 }, { id: "wm", kind: "W", field: "W", charge: -1 }, { id: "h", kind: "higgs", field: "H" }], coupling: "g", factor: "2 i m_W² / v", Q: 0, T3: null, B: 0, L: 0, colour: "singlet" },
   { id: "ZZH", name: "Z Z H", legs: [{ id: "z1", kind: "Z", field: "Z" }, { id: "z2", kind: "Z", field: "Z" }, { id: "h", kind: "higgs", field: "H" }], coupling: "v", factor: "2 i m_Z² / v", Q: 0, T3: null, B: 0, L: 0, colour: "singlet" },
   { id: "HHH", name: "H H H", legs: [0, 1, 2].map((i) => ({ id: `h${i}`, kind: "higgs", field: "H" })), coupling: "lam", factor: "−3 i m_H² / v", Q: 0, T3: null, B: 0, L: 0, colour: "singlet" },
 ];
@@ -72,29 +72,53 @@ function defaultAng(leg, i, n) {
   return Math.PI + (2 * Math.PI * i) / n;
 }
 
+const SAMPLE = { ffg: "e", qqg: "u", ffW: "e", ffZ: "e", ffH: "b" };
+
+/** Particle on a fermion leg. An f line may be a quark; an f′ line from e is the neutrino. */
+export function particleOn(vertex, leg) {
+  const sample = vertex?.sample ?? SAMPLE[vertex?.kind] ?? "e";
+  if (vertex?.kind === "ffW") return leg?.flow === "in" || leg?.id === "in" ? sample : (sample === "e" ? "nue" : sample === "u" ? "d" : "e");
+  if (vertex?.kind === "qqg") return sample === "e" ? "u" : sample;
+  return sample;
+}
+
+function chargeOf(id) {
+  if (id === "e" || id === "mu" || id === "tau" || id === "d" || id === "s" || id === "b") return -1;
+  if (id === "u" || id === "c" || id === "t") return 2 / 3;
+  if (id === "nue" || id === "numu" || id === "nutau") return 0;
+  return 0;
+}
+
 /** Why two open legs cannot join, or null if they can. */
 export function reject(a, b, left, right) {
   if (!a || !b) return "Nothing to join.";
   if (a.kind === "fermion" || b.kind === "fermion") {
     if (a.kind !== "fermion" || b.kind !== "fermion") return "A fermion line joins two fermion legs, not a boson.";
     if (a.flow === b.flow) return "Fermion arrows must run one way through the join.";
-    if (a.colour && !b.colour) return "A lepton has no colour charge, so it cannot join a quark line.";
-    if (b.colour && !a.colour) return "A lepton has no colour charge, so it cannot join a quark line.";
-    if (a.field !== b.field && a.field !== "fprime" && b.field !== "fprime") return "Those fermion lines are different fields.";
+    if ((a.colour && b.lepton) || (b.colour && a.lepton)) return "A lepton has no colour charge, so it cannot join a quark line.";
+    const pa = particleOn(left, a);
+    const pb = particleOn(right, b);
+    if (pa && pb && pa !== pb && a.field !== "fprime" && b.field !== "fprime" && left?.kind !== "ffW" && right?.kind !== "ffW") {
+      // A generic f line may carry either particle; a named mismatch is refused.
+      if (left?.sample && right?.sample && left.sample !== right.sample) return "Those fermion lines are different fields.";
+    }
+    if ((left?.kind === "ffg" || right?.kind === "ffg") && (chargeOf(pa) === 0 || chargeOf(pb) === 0) && (left?.kind === "ffW" || right?.kind === "ffW")) {
+      return "The neutrino has Q = 0, so it does not radiate a photon.";
+    }
     return null;
   }
+  if (a.kind === "W" && b.kind === "W" && a.charge != null && b.charge != null && a.charge === b.charge) {
+    return "A W joins W⁺ to W⁻, not two W bosons of the same charge.";
+  }
   if (a.field !== b.field) {
-    if (a.field === "gamma" && (b.field === "Z" || left?.id === "ffZ" || right?.id === "ffZ")) {
-      return "The Z is neutral, but a photon leg joins only another photon leg.";
-    }
-    if (a.kind === "photon" && (b.kind === "gluon" || right?.id === "qqg" || left?.id === "qqg")) {
-      return "A lepton has no colour charge, and a photon does not join a gluon.";
-    }
-    if (a.kind === "gluon" && (b.kind !== "gluon")) return "A lepton has no colour charge, so it does not couple to a gluon.";
+    if (a.kind === "photon" && b.kind === "gluon") return "A photon does not join a gluon.";
+    if (a.kind === "gluon" && b.kind !== "gluon") return "A gluon joins only another gluon.";
     return `A ${a.kind} propagator joins two ${a.kind} legs, not a ${b.kind}.`;
   }
-  if (a.kind === "photon" && (left?.sample === "nue" || right?.sample === "nue")) return "The neutrino has Q = 0, so it does not radiate a photon.";
-  if (a.kind === "gluon" && (left?.lepton || right?.lepton)) return "A lepton has no colour charge, so it does not couple to a gluon.";
+  if (a.kind === "photon") {
+    const host = left?.kind === "ffg" ? left : right?.kind === "ffg" ? right : null;
+    if (host && chargeOf(particleOn(host, { id: "in", flow: "in" })) === 0) return "The neutrino has Q = 0, so it does not radiate a photon.";
+  }
   return null;
 }
 
@@ -106,9 +130,21 @@ export function compatible(a, b, left, right) {
 export function legsOf(vertex, diagram = { placed: [vertex], links: [] }) {
   const spec = trayOf(vertex.kind);
   const n = spec.legs.length;
-  return spec.legs.map((leg, i) => {
+  const joined = spec.legs.map((leg) => {
     const other = partnerOf(diagram, vertex.id, leg.id);
-    const ang = other ? Math.atan2(other.y - vertex.y, other.x - vertex.x) : defaultAng(leg, i, n);
+    return other ? Math.atan2(other.y - vertex.y, other.x - vertex.x) : null;
+  });
+  return spec.legs.map((leg, i) => {
+    let ang = joined[i] ?? vertex.aim?.[leg.id] ?? defaultAng(leg, i, n);
+    if (joined[i] == null) {
+      for (const taken of joined) {
+        if (taken == null) continue;
+        let d = ang - taken;
+        while (d > Math.PI) d -= 2 * Math.PI;
+        while (d < -Math.PI) d += 2 * Math.PI;
+        if (Math.abs(d) < (25 * Math.PI) / 180) ang = taken + (d >= 0 ? 1 : -1) * (55 * Math.PI) / 180;
+      }
+    }
     return { ...leg, vertex: vertex.id, x: vertex.x + LEG * Math.cos(ang), y: vertex.y + LEG * Math.sin(ang), ang };
   });
 }
@@ -226,7 +262,14 @@ export function inspect(diagram) {
   const channel = layout === "s" || layout === "t" ? `schematic ${layout}` : layout;
   const checks = diagram.placed.map((v) => {
     const spec = trayOf(v.kind);
-    return { vertex: spec.name, Q: spec.Q, T3: spec.T3, B: spec.B, L: spec.L, colour: spec.colour, ok: spec.Q === 0 && spec.B === 0 && spec.L === 0 };
+    let Q = 0;
+    for (const leg of spec.legs) {
+      if (leg.kind === "fermion") {
+        const q = chargeOf(particleOn(v, leg));
+        Q += leg.flow === "in" ? q : -q;
+      } else if (leg.kind === "W") Q += leg.charge ?? 0;
+    }
+    return { vertex: spec.name, Q, T3: spec.T3, B: 0, L: 0, colour: spec.colour, ok: Math.abs(Q) < 1e-9 };
   });
   const factors = diagram.placed.map((v) => trayOf(v.kind).factor);
   const props = diagram.links.map((l) => propagatorOf(l.kind));
@@ -257,8 +300,8 @@ export function preset(name) {
   if (name === "mumu") {
     return {
       placed: [
-        { id: "v1", kind: "ffg", x: 150, y: 168 },
-        { id: "v2", kind: "ffg", x: 250, y: 168 },
+        { id: "v1", kind: "ffg", x: 150, y: 168, aim: { in: Math.PI + 0.7, out: Math.PI - 0.7 } },
+        { id: "v2", kind: "ffg", x: 250, y: 168, aim: { in: -0.7, out: 0.7 } },
       ],
       links: [{ a: "v1", aleg: "boson", b: "v2", bleg: "boson", kind: "photon" }],
     };
@@ -274,7 +317,7 @@ export function preset(name) {
   }
   if (name === "hzz") {
     return {
-      placed: [{ id: "v1", kind: "ZZH", x: 200, y: 168 }],
+      placed: [{ id: "v1", kind: "ZZH", x: 200, y: 168, aim: { h: Math.PI, z1: -0.6, z2: 0.6 } }],
       links: [],
     };
   }
