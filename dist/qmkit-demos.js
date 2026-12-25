@@ -32137,15 +32137,16 @@ const sides = { held: "height", photon: "rise" };
 
 function draw(c, { frame, params, w, h, theme, keep, still, room }) {
   const { scheme, t, end, upper, each } = frame;
-  const small = w < 620;
+  const [small, tiny] = [w < 620, w < 300]; // a tiny one has no words above it
   const pad = small ? 12 : Math.min(44, 0.035 * w);
   const bottom = h - 8 - room;
   const left = pad + (small ? 34 : 46);
   const band = small ? Math.max(30, 0.09 * w) : Math.min(0.1 * w, 110);
   const wide = w - left - pad - band - (small ? 10 : 22);
-  const below = Math.max(Math.min((bottom - 30) * 0.24, 118), 34);
-  const box = [left, 30, wide, bottom - 30 - below - 62];
-  if (scheme === "ion") return trapped(c, { frame, params, theme, keep, still, box, band, below, small, bottom });
+  const curve = bottom > 170; // in less there is room for the painting only
+  const below = curve ? Math.max(Math.min((bottom - 30) * 0.24, 118), 34) : 0;
+  const box = [left, 30, wide, Math.max(bottom - 30 - (curve ? below + 62 : 0), 20)];
+  if (scheme === "ion") return trapped(c, { frame, theme, keep, box, band, below, small, tiny });
   const own = params.seen === "clock";
   const it = scene({ ...frame, route: params.route }, params.seen);
   const [x, y] = [(s) => box[0] + s * box[2], (z) => box[1] + (1 - (z - LOW) / TALL) * box[3]];
@@ -32181,8 +32182,8 @@ function draw(c, { frame, params, w, h, theme, keep, still, room }) {
   c.textBaseline = "alphabetic";
   c.textAlign = "left";
   c.fillStyle = theme.ink;
-  c.fillText(`${scheme === "twin" && params.route === "both" ? "Both travel, in turn" : NAMES[scheme]}${own && !small ? (scheme === "falling" ? ", seen falling along" : ", seen from the clock") : ""}`, left, 20);
-  if (it.by > 1) {
+  if (!tiny) c.fillText(`${scheme === "twin" && params.route === "both" ? "Both travel, in turn" : NAMES[scheme]}${own && !small ? (scheme === "falling" ? ", seen falling along" : ", seen from the clock") : ""}`, left, 20);
+  if (it.by > 1 && !tiny) {
     c.textAlign = "right";
     c.fillStyle = theme.soft;
     c.fillText(small ? `leads × ${it.by.toLocaleString("en-AU")}` : `Leads drawn ${it.by.toLocaleString("en-AU")} times too large`, left + wide, 20);
@@ -32215,7 +32216,7 @@ function draw(c, { frame, params, w, h, theme, keep, still, room }) {
     }
   }
   beside(c, theme, frame, [left + wide + (small ? 8 : 20), box[1], band, box[3]], keep, small);
-  under(c, theme, frame, params, [left, box[1] + box[3] + 24, wide, below], x, now, small);
+  if (curve) under(c, theme, frame, [left, box[1] + box[3] + 24, wide, below], x, now, small);
 }
 
 const PULSE = 0.05; // of the picture's width, for the width of a photon's pulse
@@ -32239,7 +32240,7 @@ function pulses(out, [width, height], { ahead, width: long, cycles }, now, { gro
 }
 
 /** One ion's place and speed, as a cloud for each level of its clock, both squeezed. The fast turning of the trap, common to both, is left out. */
-function trapped(c, { frame, params, theme, keep, still, box, band, below, small, bottom }) {
+function trapped(c, { frame, theme, keep, box, band, below, small, tiny }) {
   const { t, end, squeeze, lead } = frame;
   const [bx, by, bw, bh] = box;
   const cells = [Math.min(Math.round(bw), 640), Math.min(Math.round(bh), 400)];
@@ -32284,14 +32285,14 @@ function trapped(c, { frame, params, theme, keep, still, box, band, below, small
   c.font = `13px ${SANS}`;
   c.textAlign = "left";
   c.fillStyle = theme.ink;
-  c.fillText(NAMES.ion, bx, 20);
+  if (!tiny) c.fillText(NAMES.ion, bx, 20);
   c.fillStyle = theme.soft;
   c.textAlign = "right";
-  c.fillText("place →", bx + bw - 6, my - 6);
+  if (!tiny) c.fillText("place →", bx + bw - 6, my - 6);
   c.save();
   c.translate(mx - 6, by + 6);
   c.rotate(-Math.PI / 2);
-  c.fillText("speed →", 0, 0);
+  if (!tiny) c.fillText("speed →", 0, 0);
   c.restore();
   // Which cloud is which, at the ends that lie to the right and upwards.
   const scale = bw / cells[0];
@@ -32301,10 +32302,10 @@ function trapped(c, { frame, params, theme, keep, still, box, band, below, small
     c.textAlign = ex > mx + 10 ? "left" : ex < mx - 10 ? "right" : "center";
     c.fillText(words, Math.min(Math.max(ex + (ex > mx + 10 ? 8 : ex < mx - 10 ? -8 : 0), bx + 90), bx + bw - 90), Math.min(Math.max(ey + 4, by + 16), by + bh - 8));
   };
-  name("lower level", 0, -1, 26);
+  if (!tiny) name("lower level", 0, -1, 26);
   if (!small) name("upper level", lead, 1);
   beside(c, theme, frame, [bx + bw + (small ? 8 : 20), by, band, bh], keep, small);
-  under(c, theme, frame, params, [bx, by + bh + 24, bw, below], (s) => bx + s * bw, t / end, small);
+  if (below) under(c, theme, frame, [bx, by + bh + 24, bw, below], (s) => bx + s * bw, t / end, small);
 }
 
 /** What comes out, if the paths are joined now: brighter where more atoms go one way, against the phase that the lab adds, upwards. */
@@ -32328,12 +32329,12 @@ function beside(c, theme, frame, [x, y, w, h], keep, small) {
   c.strokeRect(x, y, w, h);
   c.textAlign = "center";
   c.fillStyle = theme.soft;
-  c.fillText(small ? "Out" : "Comes out", x + w / 2, 20);
+  if (h > 90) c.fillText(small ? "Out" : "Comes out", x + w / 2, 20);
 }
 
 const TIME = { held: "Seconds held at two heights", twin: "Seconds since they parted", three: "Seconds", photon: "Milliseconds in the fibre", falling: "Seconds since the paths parted", ion: "Seconds in the trap" };
 /** How strong the fringe is, over the same time as the painting. */
-function under(c, theme, frame, params, box, x, now, small) {
+function under(c, theme, frame, box, x, now, small) {
   const { scheme, curve, contrast, turns, end, start, apex } = frame;
   c.textAlign = "left";
   c.font = `${small ? 11 : 12}px ${SANS}`;

@@ -285,7 +285,7 @@ test("the clock's part draws and speaks without a hole, whatever is set", () => 
     for (const words of [told.story, told.key, ...told.figure, ...told.rows.flat()]) assert.ok(words === null || !/NaN|undefined|Infinity|null/.test(words), words);
     assert.deepEqual(structuredClone(it.frame), it.frame);
     if (share !== 0.13) continue;
-    for (const [width, height] of [[1200, 560], [440, 260], [390, 500]]) for (const picture of ["stage", "chart"]) {
+    for (const [width, height] of [[1200, 560], [440, 260], [390, 500], [200, 125]]) for (const picture of ["stage", "chart"]) {
       const svg = still(demo, { params: it.params, time: it.t, width, height, picture });
       assert.ok(svg.length > 700 && !/NaN|undefined|Infinity/.test(svg.replace(/base64,[^"]*/g, "")), `${picture} at ${width} × ${height}`);
       for (const [, x, y] of svg.matchAll(/<text x="([-\d.]+)" y="([-\d.]+)"/g)) assert.ok(+x >= -1 && +x <= width + 1 && +y >= 0 && +y <= height + 6, `words at ${x}, ${y}`);
